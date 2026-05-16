@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Project Pace — Crew Rig Prototype</title>
+    <style>
+      :root {
+        --bg: #0a0a0a;
+        --panel: #181820;
+        --ink: #d0d0d8;
+        --ink-dim: #707078;
+        --accent: #4a9eff;
+        --grid: #1c1c24;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.4;
+        min-height: 100vh;
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 14px;
+        font-weight: normal;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        margin: 0 0 4px 0;
+      }
+      .sub {
+        color: var(--ink-dim);
+        margin-bottom: 8px;
+      }
+      canvas {
+        background: var(--panel);
+        display: block;
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+        image-rendering: -moz-crisp-edges;
+        image-rendering: crisp-edges;
+        border: 1px solid #222;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        padding: 10px;
+        background: var(--panel);
+        border: 1px solid #222;
+      }
+      .control {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .control label {
+        color: var(--ink-dim);
+        display: flex;
+        justify-content: space-between;
+      }
+      .control label span:last-child {
+        color: var(--accent);
+      }
+      .control input[type='range'] {
+        width: 100%;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+      .section-header {
+        grid-column: 1 / -1;
+        color: var(--ink-dim);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        font-size: 10px;
+        padding-top: 6px;
+        border-top: 1px solid #222;
+      }
+      .section-header:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+      button {
+        background: #222;
+        color: var(--ink);
+        border: 1px solid #333;
+        padding: 6px 10px;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 12px;
+      }
+      button:hover { background: #2a2a32; }
+      .row {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .legend {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 4px 12px;
+        padding: 8px 10px;
+        background: var(--panel);
+        border: 1px solid #222;
+        color: var(--ink-dim);
+        font-size: 11px;
+      }
+      .legend .dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      .dot.head { background: #ffce66; }
+      .dot.torso { background: #66a3ff; }
+      .dot.arm { background: #ff6688; }
+      .dot.leg { background: #66ddaa; }
+      .dot.bone { background: #888; }
+      .dot.target { background: #ff4444; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Crew Rig — Prototype 01</h1>
+      <div class="sub">
+        Piece 1 of the procedural sprite system. Joint skeleton + 2-bone IK +
+        slight-iso projection. No body geometry, no clothing, no walk yet —
+        rig math only. IK ported from project-fist <code>parts/constants.js</code>.
+      </div>
+
+      <canvas id="stage" width="360" height="440"></canvas>
+
+      <div class="legend">
+        <span><span class="dot head"></span>head pivot</span>
+        <span><span class="dot torso"></span>shoulder / hip</span>
+        <span><span class="dot arm"></span>elbow / hand</span>
+        <span><span class="dot leg"></span>knee / foot</span>
+        <span><span class="dot bone"></span>bone (interp)</span>
+        <span><span class="dot target"></span>IK target</span>
+      </div>
+
+      <div class="controls" id="controls"></div>
+
+      <div class="row">
+        <button id="reset">reset</button>
+        <button id="randomize">randomize pose</button>
+        <button id="dump">dump joints to console</button>
+      </div>
+    </div>
+
+    <script type="module">
+      // ─────────────────────────────────────────────────────────
+      // IK math — ported verbatim from project-fist
+      //   src/engine/fighter/parts/constants.js
+      //
+      // Segment lengths kept at fist canonical (L1=8 upper arm, L2=7
+      // forearm) for now. Project Pace can retune once we lock the
+      // crew proportions; for piece 1 the goal is to prove the math
+      // and projection work, not to land final proportions.
+      // ─────────────────────────────────────────────────────────
+      const L1_ARM = 8;
+      const L2_ARM = 7;
+      const L1_LEG = 8; // thigh
+      const L2_LEG = 8; // shin
+      const ARM_STRETCH = 1.3;
+
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+      }
+
+      // solveElbow — ported from constants.js solveElbow.
+      // Given shoulder (sx,sy), hand (hx,hy), bend dir (+1 or -1),
+      // returns elbow {x,y}.
+      function solveElbow(sx, sy, hx, hy, dir, L1, L2) {
+        const dx = hx - sx;
+        const dy = hy - sy;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= L1 + L2 - 0.5) {
+          return { x: sx + (dx * L1) / d, y: sy + (dy * L1) / d };
+        }
+        if (d < 0.5) return { x: sx, y: sy + L1 * dir };
+        const cosA = (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d);
+        const a = Math.acos(Math.max(-1, Math.min(1, cosA)));
+        const la = Math.atan2(dy, dx);
+        return {
+          x: sx + Math.cos(la + dir * a) * L1,
+          y: sy + Math.sin(la + dir * a) * L1,
+        };
+      }
+
+      // solveArm — ported from constants.js solveArm. Used for cases
+      // where the TARGET may exceed natural reach (weapon-hold pointing
+      // at a target past arm length). Returns both elbow AND clamped hand.
+      function solveArm(sx, sy, tx, ty, dir, L1, L2, stretch = ARM_STRETCH) {
+        const dx = tx - sx;
+        const dy = ty - sy;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 0.5) {
+          return { elbow: { x: sx, y: sy + L1 * dir }, hand: { x: tx, y: ty } };
+        }
+        const reach = (L1 + L2) * stretch;
+        let hx = tx, hy = ty, dh = d;
+        if (d > reach) {
+          hx = sx + (dx * reach) / d;
+          hy = sy + (dy * reach) / d;
+          dh = reach;
+        }
+        const cosA = (L1 * L1 + dh * dh - L2 * L2) / (2 * L1 * dh);
+        const a = Math.acos(Math.max(-1, Math.min(1, cosA)));
+        const la = Math.atan2(hy - sy, hx - sx);
+        return {
+          elbow: { x: sx + Math.cos(la + dir * a) * L1, y: sy + Math.sin(la + dir * a) * L1 },
+          hand: { x: hx, y: hy },
+        };
+      }
+
+      // ─────────────────────────────────────────────────────────
+      // Slight-iso projection
+      //
+      // The rig is computed in a clean 2D "world" plane (origin at the
+      // figure's feet, +Y up, +X right). For slight-iso, we shear that
+      // plane: a point at world (x, y) projects to screen
+      //   sx = x
+      //   sy = -y * cos(tilt) - x * sin(tilt) * skew
+      // where tilt is the rake angle off pure side-view and skew is a
+      // small per-X-position vertical offset (the "slight" in slight-iso).
+      //
+      // At tilt=0, skew=0 → identical to side-view (pure 2D).
+      // At tilt=0.2, skew=0.2 → light iso rake, readable as 2.5D.
+      // ─────────────────────────────────────────────────────────
+      function project(x, y, tilt, skew) {
+        return {
+          x: x,
+          y: -y * Math.cos(tilt) - x * Math.sin(tilt) * skew,
+        };
+      }
+
+      // ─────────────────────────────────────────────────────────
+      // Skeleton spec — body anchors in world-plane coordinates
+      // (origin at midpoint between feet; +Y up).
+      //
+      // These are placeholder proportions for the prototype. Don't
+      // hand-tune yet — the point of piece 1 is to prove the system.
+      // Real proportions come in piece 2 once Mac signs off the rig.
+      // ─────────────────────────────────────────────────────────
+      const REST = {
+        // Spine / head
+        hipMidY: 18,        // hip midpoint height above ground
+        shoulderMidY: 30,   // shoulder midpoint height
+        neckY: 32,
+        headPivotY: 36,
+        headRadius: 3.5,
+
+        // Lateral spacing
+        hipSpread: 3,       // ±x from centerline to each hip
+        shoulderSpread: 5,  // ±x from centerline to each shoulder
+
+        // Bone lengths (mirrors L1/L2 above)
+        upperArm: L1_ARM,
+        forearm: L2_ARM,
+        thigh: L1_LEG,
+        shin: L2_LEG,
+      };
+
+      // ─────────────────────────────────────────────────────────
+      // Pose state — what the sliders manipulate.
+      // Hand/foot positions are in world coords (origin at feet center).
+      // ─────────────────────────────────────────────────────────
+      const pose = {
+        // Camera
+        tilt: 0.18,        // slight-iso rake angle (rad)
+        skew: 0.25,        // per-X vertical offset factor
+        zoom: 4,           // px-per-world-unit (canvas scale)
+
+        // Body
+        bodyAngle: 0,      // torso lean (rad)
+        bodyTwist: 0,      // hip→shoulder twist (rad) — affects shoulder spacing in 2D
+
+        // Hand targets (world coords)
+        lHandX: -8,
+        lHandY: 26,
+        rHandX: 8,
+        rHandY: 26,
+
+        // Foot positions
+        lFootX: -3,
+        lFootY: 0,
+        rFootX: 3,
+        rFootY: 0,
+      };
+
+      const defaultPose = JSON.parse(JSON.stringify(pose));
+
+      // ─────────────────────────────────────────────────────────
+      // Joint resolver — single function, returns all joint positions
+      // in world coords. Mirrors the shape of project-fist's getJoints
+      // but stripped to just rest pose + slider-driven hand/foot targets.
+      // No animation phase, no fatigue, no archetype IK. Those come
+      // later (pieces 2+).
+      // ─────────────────────────────────────────────────────────
+      function resolveJoints(p) {
+        // Body axis — angle from vertical applied to the spine column.
+        const lean = p.bodyAngle;
+        const cosL = Math.cos(lean);
+        const sinL = Math.sin(lean);
+
+        // Hip midpoint at REST.hipMidY along world Y, with lean tilting
+        // the whole spine column from the foot-midpoint origin.
+        const hipMid = { x: sinL * REST.hipMidY, y: cosL * REST.hipMidY };
+        const shoulderMid = {
+          x: sinL * REST.shoulderMidY,
+          y: cosL * REST.shoulderMidY,
+        };
+        const neck = { x: sinL * REST.neckY, y: cosL * REST.neckY };
+        const headPivot = { x: sinL * REST.headPivotY, y: cosL * REST.headPivotY };
+
+        // Hip + shoulder lateral split. Twist subtracts from shoulder
+        // spread on one side (front) and adds on the other (back) —
+        // simple z-twist proxy in pure 2D.
+        const twist = p.bodyTwist;
+        const lShoulder = {
+          x: shoulderMid.x - REST.shoulderSpread * Math.cos(twist),
+          y: shoulderMid.y - REST.shoulderSpread * Math.sin(twist) * 0.3,
+        };
+        const rShoulder = {
+          x: shoulderMid.x + REST.shoulderSpread * Math.cos(twist),
+          y: shoulderMid.y + REST.shoulderSpread * Math.sin(twist) * 0.3,
+        };
+        const lHip = { x: hipMid.x - REST.hipSpread, y: hipMid.y };
+        const rHip = { x: hipMid.x + REST.hipSpread, y: hipMid.y };
+
+        // Arms — solveArm because the slider hand targets can roam
+        // anywhere on canvas including past natural reach.
+        // Bend convention: left arm bends elbow OUTWARD (dir = +1 in
+        // canvas Y-up world means elbow goes -Y when projected, which
+        // reads as "down-and-out"). Right arm mirrors.
+        const lArm = solveArm(
+          lShoulder.x, lShoulder.y, p.lHandX, p.lHandY,
+          -1, REST.upperArm, REST.forearm,
+        );
+        const rArm = solveArm(
+          rShoulder.x, rShoulder.y, p.rHandX, p.rHandY,
+          +1, REST.upperArm, REST.forearm,
+        );
+
+        // Legs — solveElbow is fine because foot targets are always
+        // within reach (feet on or near the ground plane).
+        const lKnee = solveElbow(
+          lHip.x, lHip.y, p.lFootX, p.lFootY,
+          -1, REST.thigh, REST.shin,
+        );
+        const rKnee = solveElbow(
+          rHip.x, rHip.y, p.rFootX, p.rFootY,
+          +1, REST.thigh, REST.shin,
+        );
+
+        return {
+          headPivot,
+          neck,
+          shoulderMid,
+          lShoulder, rShoulder,
+          lElbow: lArm.elbow, rElbow: rArm.elbow,
+          lHand: lArm.hand, rHand: rArm.hand,
+          hipMid,
+          lHip, rHip,
+          lKnee, rKnee,
+          lFoot: { x: p.lFootX, y: p.lFootY },
+          rFoot: { x: p.rFootX, y: p.rFootY },
+          // Targets (for HUD visualization — these are the IK INPUT, not
+          // the solved output. When out of reach, lHand/rHand will differ).
+          lTarget: { x: p.lHandX, y: p.lHandY },
+          rTarget: { x: p.rHandX, y: p.rHandY },
+        };
+      }
+
+      // ─────────────────────────────────────────────────────────
+      // Rendering
+      // ─────────────────────────────────────────────────────────
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      function worldToScreen(wx, wy, p) {
+        const proj = project(wx, wy, p.tilt, p.skew);
+        return {
+          x: canvas.width / 2 + proj.x * p.zoom,
+          y: canvas.height - 40 + proj.y * p.zoom,
+        };
+      }
+
+      function drawGrid(p) {
+        ctx.strokeStyle = '#1c1c24';
+        ctx.lineWidth = 1;
+        // Ground plane — projected horizontal lines at world Y=0.
+        ctx.beginPath();
+        for (let wx = -40; wx <= 40; wx += 5) {
+          const a = worldToScreen(wx, 0, p);
+          const b = worldToScreen(wx, 40, p);
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+        }
+        for (let wy = 0; wy <= 40; wy += 5) {
+          const a = worldToScreen(-40, wy, p);
+          const b = worldToScreen(40, wy, p);
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+        }
+        ctx.stroke();
+      }
+
+      function dot(wx, wy, p, color, r = 3) {
+        const s = worldToScreen(wx, wy, p);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function bone(ax, ay, bx, by, p, color = '#888', w = 2) {
+        const a = worldToScreen(ax, ay, p);
+        const b = worldToScreen(bx, by, p);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+
+      function render() {
+        ctx.fillStyle = '#181820';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawGrid(pose);
+
+        const j = resolveJoints(pose);
+
+        // Bones — interpolated lines between joints.
+        // Spine.
+        bone(j.hipMid.x, j.hipMid.y, j.shoulderMid.x, j.shoulderMid.y, pose, '#666');
+        bone(j.shoulderMid.x, j.shoulderMid.y, j.neck.x, j.neck.y, pose, '#666');
+        bone(j.neck.x, j.neck.y, j.headPivot.x, j.headPivot.y, pose, '#666');
+        // Shoulder bar.
+        bone(j.lShoulder.x, j.lShoulder.y, j.rShoulder.x, j.rShoulder.y, pose, '#444');
+        // Hip bar.
+        bone(j.lHip.x, j.lHip.y, j.rHip.x, j.rHip.y, pose, '#444');
+        // Arms.
+        bone(j.lShoulder.x, j.lShoulder.y, j.lElbow.x, j.lElbow.y, pose, '#888');
+        bone(j.lElbow.x, j.lElbow.y, j.lHand.x, j.lHand.y, pose, '#888');
+        bone(j.rShoulder.x, j.rShoulder.y, j.rElbow.x, j.rElbow.y, pose, '#888');
+        bone(j.rElbow.x, j.rElbow.y, j.rHand.x, j.rHand.y, pose, '#888');
+        // Legs.
+        bone(j.lHip.x, j.lHip.y, j.lKnee.x, j.lKnee.y, pose, '#888');
+        bone(j.lKnee.x, j.lKnee.y, j.lFoot.x, j.lFoot.y, pose, '#888');
+        bone(j.rHip.x, j.rHip.y, j.rKnee.x, j.rKnee.y, pose, '#888');
+        bone(j.rKnee.x, j.rKnee.y, j.rFoot.x, j.rFoot.y, pose, '#888');
+
+        // Head circle.
+        const hs = worldToScreen(j.headPivot.x, j.headPivot.y, pose);
+        ctx.fillStyle = '#ffce66';
+        ctx.beginPath();
+        ctx.arc(hs.x, hs.y, REST.headRadius * pose.zoom, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Joint dots.
+        dot(j.shoulderMid.x, j.shoulderMid.y, pose, '#66a3ff', 2);
+        dot(j.lShoulder.x, j.lShoulder.y, pose, '#66a3ff');
+        dot(j.rShoulder.x, j.rShoulder.y, pose, '#66a3ff');
+        dot(j.hipMid.x, j.hipMid.y, pose, '#66a3ff', 2);
+        dot(j.lHip.x, j.lHip.y, pose, '#66a3ff');
+        dot(j.rHip.x, j.rHip.y, pose, '#66a3ff');
+        dot(j.lElbow.x, j.lElbow.y, pose, '#ff6688');
+        dot(j.rElbow.x, j.rElbow.y, pose, '#ff6688');
+        dot(j.lHand.x, j.lHand.y, pose, '#ff6688');
+        dot(j.rHand.x, j.rHand.y, pose, '#ff6688');
+        dot(j.lKnee.x, j.lKnee.y, pose, '#66ddaa');
+        dot(j.rKnee.x, j.rKnee.y, pose, '#66ddaa');
+        dot(j.lFoot.x, j.lFoot.y, pose, '#66ddaa');
+        dot(j.rFoot.x, j.rFoot.y, pose, '#66ddaa');
+
+        // IK targets — drawn LAST so they sit over the hand if reachable,
+        // and offset from it if clamped. Visual proof that out-of-reach
+        // targets are properly handled.
+        dot(j.lTarget.x, j.lTarget.y, pose, '#ff4444', 2);
+        dot(j.rTarget.x, j.rTarget.y, pose, '#ff4444', 2);
+
+        // Ground line for reference.
+        ctx.strokeStyle = '#2a2a32';
+        ctx.lineWidth = 1;
+        const gA = worldToScreen(-40, 0, pose);
+        const gB = worldToScreen(40, 0, pose);
+        ctx.beginPath();
+        ctx.moveTo(gA.x, gA.y);
+        ctx.lineTo(gB.x, gB.y);
+        ctx.stroke();
+      }
+
+      // ─────────────────────────────────────────────────────────
+      // Controls — generated from spec.
+      // ─────────────────────────────────────────────────────────
+      const CONTROLS = [
+        { section: 'Camera' },
+        { key: 'tilt', label: 'iso tilt (rad)', min: 0, max: 0.8, step: 0.01 },
+        { key: 'skew', label: 'iso skew', min: 0, max: 0.6, step: 0.01 },
+        { key: 'zoom', label: 'zoom (px/unit)', min: 2, max: 8, step: 0.5 },
+        { section: 'Body' },
+        { key: 'bodyAngle', label: 'lean (rad)', min: -0.4, max: 0.4, step: 0.01 },
+        { key: 'bodyTwist', label: 'twist (rad)', min: -0.6, max: 0.6, step: 0.01 },
+        { section: 'Left arm target' },
+        { key: 'lHandX', label: 'L hand X', min: -25, max: 25, step: 0.5 },
+        { key: 'lHandY', label: 'L hand Y', min: 0, max: 40, step: 0.5 },
+        { section: 'Right arm target' },
+        { key: 'rHandX', label: 'R hand X', min: -25, max: 25, step: 0.5 },
+        { key: 'rHandY', label: 'R hand Y', min: 0, max: 40, step: 0.5 },
+        { section: 'Feet' },
+        { key: 'lFootX', label: 'L foot X', min: -8, max: 4, step: 0.25 },
+        { key: 'lFootY', label: 'L foot Y', min: -2, max: 8, step: 0.25 },
+        { key: 'rFootX', label: 'R foot X', min: -4, max: 8, step: 0.25 },
+        { key: 'rFootY', label: 'R foot Y', min: -2, max: 8, step: 0.25 },
+      ];
+
+      const controlsEl = document.getElementById('controls');
+      const liveValues = {};
+
+      for (const c of CONTROLS) {
+        if (c.section) {
+          const h = document.createElement('div');
+          h.className = 'section-header';
+          h.textContent = c.section;
+          controlsEl.appendChild(h);
+          continue;
+        }
+        const wrap = document.createElement('div');
+        wrap.className = 'control';
+        const lab = document.createElement('label');
+        const valSpan = document.createElement('span');
+        valSpan.textContent = pose[c.key].toFixed(2);
+        lab.innerHTML = `<span>${c.label}</span>`;
+        lab.appendChild(valSpan);
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = c.min;
+        inp.max = c.max;
+        inp.step = c.step;
+        inp.value = pose[c.key];
+        inp.addEventListener('input', () => {
+          pose[c.key] = parseFloat(inp.value);
+          valSpan.textContent = pose[c.key].toFixed(2);
+          render();
+        });
+        wrap.appendChild(lab);
+        wrap.appendChild(inp);
+        controlsEl.appendChild(wrap);
+        liveValues[c.key] = { inp, valSpan };
+      }
+
+      document.getElementById('reset').addEventListener('click', () => {
+        for (const k in defaultPose) pose[k] = defaultPose[k];
+        for (const k in liveValues) {
+          liveValues[k].inp.value = pose[k];
+          liveValues[k].valSpan.textContent = pose[k].toFixed(2);
+        }
+        render();
+      });
+
+      document.getElementById('randomize').addEventListener('click', () => {
+        for (const c of CONTROLS) {
+          if (c.section) continue;
+          if (c.key === 'tilt' || c.key === 'skew' || c.key === 'zoom') continue;
+          pose[c.key] = c.min + Math.random() * (c.max - c.min);
+          liveValues[c.key].inp.value = pose[c.key];
+          liveValues[c.key].valSpan.textContent = pose[c.key].toFixed(2);
+        }
+        render();
+      });
+
+      document.getElementById('dump').addEventListener('click', () => {
+        console.log('pose:', JSON.parse(JSON.stringify(pose)));
+        console.log('joints:', resolveJoints(pose));
+      });
+
+      render();
+    </script>
+  </body>
+</html>

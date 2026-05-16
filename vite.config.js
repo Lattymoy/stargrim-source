@@ -12,8 +12,9 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
+        crewRigPrototype: resolve(__dirname, 'crew-rig-prototype.html'),
         // Add prototypes here as they get authored, e.g.:
-        // crewPrototype: resolve(__dirname, 'crew-prototype.html'),
+        // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
       },
     },
   },
