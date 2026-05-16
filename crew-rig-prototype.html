@@ -563,10 +563,10 @@
       // Hair, eyebrows, and facial hair are the defining features.
       // Faces read by silhouette + hair/brow detailing.
       //
-      // Scaled up 2026-05-16 to 9 wide × 14 tall world-units (was
-      // 5×8, then 7×12) to give richer pixel-art budget per region.
-      // Multi-layer shading per band + hair detail (hairHi/hairSh)
-      // + accent shadow color (skinDeep).
+      // Mac update 2026-05-16: drop the nose-notch experiment entirely.
+      // Priority is legibility + extreme detail. Clean silhouette,
+      // proper anatomy (visible ear), multi-tone shading, hair
+      // detail at the strand level.
       //
       // Anchored at headPivot. Pixel rectangles snapped to the screen
       // grid; facing applied via ctx.scale at the draw call so the
@@ -574,15 +574,19 @@
       // +y = up).
       //
       // Layout (local coords, headPivot at chin):
-      //   Hair peak       ly 13-14   5 wide
-      //   Hair main       ly 10-13   9 wide
-      //   Forehead        ly  6-10   9 wide   (brow zone, widest)
-      //   Brow stroke     ly  6-7    3 wide   forward, on forehead
-      //   Nose-notch step ly  6→6    (9→7 silhouette step at this row)
-      //   Mid-face        ly  3-6    7 wide
+      //   Hair crown      ly 13-14   5 wide
+      //   Hair main       ly 10-13   9 wide  (overhangs face by 1 each side)
+      //   Forehead        ly  7-10   7 wide
+      //   Brow stroke     ly  7-8    3 wide  forward, on forehead
+      //   Cheek/temple    ly  3-7    7 wide  (largest zone — cheekbone shading lives here)
+      //   Ear             ly  5-7    1 wide  protruding from back column at lx -4
       //   Jaw band        ly  1-3    5 wide
       //   Chin            ly  0-1    3 wide
-      //   Multi-layer skin shading + hair highlights/shadows
+      //
+      // 5-tone skin palette: skinHi (peak highlight) → skin (base) →
+      // skinSh (mid shadow) → skinDeep (edge accent) plus alpha layering
+      // for smooth gradients. Hair has its own 3-tone system: hairHi
+      // (top sheen), hair (base), hairSh (back depth + underside).
       //
       // Palette is hardcoded default. Procedural variation = piece 9.
       // ─────────────────────────────────────────────────────────
@@ -590,7 +594,7 @@
         skin: 0xe6b690,
         skinHi: 0xf5d3a8,
         skinSh: 0xa07355,
-        skinDeep: 0x6e4d36, // deeper accent shadow — used sparingly at silhouette edges
+        skinDeep: 0x6e4d36,
         hair: 0x3a2a1e,
         hairHi: 0x5a4434,
         hairSh: 0x1f160f,
@@ -628,55 +632,79 @@
           ctx.fillRect(sx, sy, sw, sh);
         }
 
-        // ── Skin base — 4-band tapered silhouette ──
-        // chin (3) → jaw (5) → mid-face (7) → forehead (9)
-        // Two silhouette steps create the nose-notch + cheekbone read.
+        // ═══════ SKIN BASE — clean tapered silhouette ═══════
+        // chin (3) → jaw (5) → cheek (7) → forehead (7). No notches.
         px(-1, 0, 3, 1, pl.skin);   // chin
         px(-2, 1, 5, 2, pl.skin);   // jaw band
-        px(-3, 3, 7, 3, pl.skin);   // mid-face (front edge at +4)
-        px(-4, 6, 9, 4, pl.skin);   // forehead (front edge at +5; nose-notch step here)
+        px(-3, 3, 7, 4, pl.skin);   // cheek/temple zone (4 rows — biggest band)
+        px(-3, 7, 7, 3, pl.skin);   // forehead
 
-        // ── Hair mass ──
-        px(-4, 10, 9, 3, pl.hair);  // main hair cap
-        px(-2, 13, 5, 1, pl.hair);  // peak / crown
-        px(-4, 6, 1, 4, pl.hair);   // back-skull drop down the forehead row's back column
-        px(3, 9, 2, 1, pl.hair);    // forward fringe peeking down over forehead-front edge
+        // ═══════ EAR — back-mid protrusion ═══════
+        // Small 1×2 bump on the back column, mid-face height. Reads as
+        // anatomy without competing with brow/hair for attention.
+        px(-4, 5, 1, 2, pl.skin);
 
-        // ── Skin shading — multi-layer ──
-        // Front column (facing direction) lit. Highlights in skinHi.
-        px(4, 6, 1, 4, pl.skinHi, 0.55);  // forehead front column highlight
-        px(2, 7, 2, 2, pl.skinHi, 0.25);  // forehead mid-tone soft highlight
-        px(3, 4, 1, 2, pl.skinHi, 0.5);   // cheek front highlight
-        px(1, 5, 2, 1, pl.skinHi, 0.22);  // cheek upper soft highlight
+        // ═══════ HAIR MASS ═══════
+        // Main cap overhangs face by 1 column each side (face is 7 wide,
+        // hair is 9 wide). Crown peak tapers above.
+        px(-4, 10, 9, 3, pl.hair);  // main mass
+        px(-2, 13, 5, 1, pl.hair);  // crown peak
+        px(-4, 7, 1, 3, pl.hair);   // back-skull drop into temple
 
-        // Back column shadowed. Shallow shadow on most, deep on edges.
-        px(-3, 6, 1, 4, pl.skinSh, 0.4);  // back temple
-        px(-4, 6, 1, 4, pl.skinDeep, 0.55); // back temple edge (deeper accent)
-        px(-3, 3, 1, 3, pl.skinSh, 0.35); // back mid-cheek
-        px(-2, 1, 1, 2, pl.skinSh, 0.4);  // back jaw
+        // ═══════ SKIN SHADING — front highlights ═══════
+        // Light from facing direction. Strongest highlight on forehead
+        // front column, secondary highlight 1 column inward (smoother
+        // gradient than a sharp edge).
+        px(3, 7, 1, 3, pl.skinHi, 0.6);  // forehead front column
+        px(2, 7, 1, 3, pl.skinHi, 0.25); // forehead 2nd column (soft)
+        // Cheekbone — peak highlight at the cheekbone height, soft
+        // mid-tone above and below.
+        px(3, 5, 1, 2, pl.skinHi, 0.55); // cheekbone front
+        px(2, 5, 1, 1, pl.skinHi, 0.3);  // cheek above
+        px(3, 4, 1, 1, pl.skinHi, 0.3);  // cheek below (rounds the cheekbone)
+        // Jaw front highlight + chin tip.
+        px(2, 1, 1, 2, pl.skinHi, 0.45); // jaw front
+        px(1, 0, 1, 1, pl.skinHi, 0.4);  // chin tip
 
-        // Jaw underside shadow — definition line under the jaw band.
-        px(-2, 1, 5, 1, pl.skinSh, 0.2);
+        // ═══════ SKIN SHADING — back shadows ═══════
+        // Layered: shallow over the body, deeper at the silhouette edge.
+        px(-2, 7, 1, 3, pl.skinSh, 0.4);   // back temple
+        px(-3, 7, 1, 3, pl.skinDeep, 0.4); // back temple edge (deep accent)
+        px(-2, 3, 1, 4, pl.skinSh, 0.35);  // back cheek
+        px(-3, 3, 1, 4, pl.skinDeep, 0.3); // back cheek edge
+        px(-1, 1, 1, 2, pl.skinSh, 0.4);   // back jaw
+        px(-2, 1, 1, 2, pl.skinDeep, 0.35); // back jaw edge
+        px(0, 0, 1, 1, pl.skinSh, 0.3);    // chin back
 
-        // Nose-notch shadow — fills the silhouette step from forehead
-        // (front edge +5) to mid-face (front edge +4). Reads as the
-        // underside of the brow / top of cheekbone.
-        px(4, 5, 1, 1, pl.skinDeep, 0.6);
+        // ═══════ SKIN DEFINITION — micro-shadows ═══════
+        // Jaw underline (separation from neck). Subtle, low alpha.
+        px(-2, 1, 5, 1, pl.skinSh, 0.18);
+        // Soft cheek hollow under the cheekbone — gives depth without
+        // implying any specific feature.
+        px(0, 6, 2, 1, pl.skinSh, 0.15);
 
-        // Below-brow indent — soft shadow on the forehead-front just
-        // under the brow stroke, separating brow from cheek visually.
-        px(2, 5, 2, 1, pl.skinSh, 0.35);
+        // ═══════ EAR SHADING ═══════
+        // Inner ear shadow + lobe definition.
+        px(-4, 5, 1, 1, pl.skinSh, 0.5); // ear shadow (lower half)
+        px(-4, 6, 1, 1, pl.skinHi, 0.3); // ear top highlight (subtle)
 
-        // ── Hair detail layers ──
-        px(-2, 12, 5, 1, pl.hairHi, 0.45); // top of hair sheen
-        px(-3, 11, 2, 1, pl.hairHi, 0.3);  // side highlight
-        px(-4, 10, 9, 1, pl.hairSh, 0.3);  // hair underside shadow line (along forehead-hair boundary)
-        px(-4, 10, 1, 3, pl.hairSh, 0.55); // hair back depth
+        // ═══════ HAIR DETAIL ═══════
+        // Top sheen across most of the hair mass.
+        px(-3, 12, 7, 1, pl.hairHi, 0.55);
+        // Side highlights — front + back at the second row down.
+        px(2, 11, 3, 1, pl.hairHi, 0.3);   // forward hair sheen
+        px(-4, 11, 2, 1, pl.hairHi, 0.25); // back hair soft sheen
+        // Hair underside / hairline shadow (where hair meets forehead).
+        px(-4, 10, 9, 1, pl.hairSh, 0.4);
+        // Back-skull depth (1 column down the back of the hair).
+        px(-4, 10, 1, 3, pl.hairSh, 0.55);
 
-        // ── Eyebrow ──
-        // 3×1 hair-colored stroke on forehead front, sitting just
-        // above the nose-notch shadow. The defining facial feature.
-        px(2, 6, 3, 1, pl.brow);
+        // ═══════ EYEBROW ═══════
+        // 3×1 hair-colored stroke on forehead front + 1×1 tail back +
+        // 3×1 soft skinSh shadow below (under-brow definition).
+        px(2, 6, 3, 1, pl.skinSh, 0.4); // brow underside indent
+        px(2, 7, 3, 1, pl.brow);        // brow main stroke
+        px(1, 7, 1, 1, pl.brow, 0.6);   // brow tail (back-side, softer)
 
         ctx.restore();
       }
