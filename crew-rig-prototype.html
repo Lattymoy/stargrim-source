@@ -700,11 +700,37 @@
         px(-4, 10, 1, 3, pl.hairSh, 0.55);
 
         // ═══════ EYEBROW ═══════
-        // 3×1 hair-colored stroke on forehead front + 1×1 tail back +
-        // 3×1 soft skinSh shadow below (under-brow definition).
-        px(2, 6, 3, 1, pl.skinSh, 0.4); // brow underside indent
-        px(2, 7, 3, 1, pl.brow);        // brow main stroke
-        px(1, 7, 1, 1, pl.brow, 0.6);   // brow tail (back-side, softer)
+        // Bushy brow with arch toward the temple, hair-strand texture,
+        // and a defined under-shadow. ~8 fillRects.
+        //
+        // Anatomy: in side view, the brow's arch peaks toward the
+        // back/temple, so the upper "bushy" row exists at the back
+        // portion of the brow only — front is single-row, back is
+        // double-row. Tail fades into the temple.
+        //
+        //   under-shadow  ly 6     (4 wide, deeper than rest of forehead)
+        //   main row      ly 7     (3 wide solid + 1 wide back tail)
+        //   upper row     ly 8     (2 wide arch toward back + 1 wide soft fade)
+        //   strand hi     scattered (hairHi accents at 1-pixel level)
+
+        // Under-brow shadow — defines the brow's bottom edge against
+        // the forehead skin. Two segments to match the main brow's taper.
+        px(1, 6, 3, 1, pl.skinSh, 0.45);   // main shadow band
+        px(0, 6, 1, 1, pl.skinSh, 0.25);   // back tail of shadow
+
+        // Main brow row (ly 7) — full-strength stroke + back tail.
+        px(1, 7, 3, 1, pl.brow);           // main brow stroke
+        px(0, 7, 1, 1, pl.brow, 0.5);      // back tail extending toward temple
+
+        // Upper brow row (ly 8) — bushy on the back half only, creating
+        // the arch read where the brow rises toward the temple.
+        px(1, 8, 2, 1, pl.brow, 0.65);     // upper brow (back half)
+        px(0, 8, 1, 1, pl.brow, 0.3);      // soft tail at back-top
+
+        // Individual brow-hair strand highlights — single brighter
+        // pixels that read as individual hairs catching the light.
+        px(2, 7, 1, 1, pl.hairHi, 0.5);    // strand in main row
+        px(1, 8, 1, 1, pl.hairHi, 0.4);    // strand in upper row
 
         ctx.restore();
       }
