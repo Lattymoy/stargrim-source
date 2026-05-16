@@ -448,7 +448,7 @@
         let fHandX = p.fHandX;
         let bHandX = p.bHandX;
         if (mode === 'walk') {
-          const phase = af * 2.2;
+          const phase = af * p.walkSpeed * 2.2;
           fHandX = p.fHandX - Math.sin(phase) * p.walkArmSwing;
           bHandX = p.bHandX + Math.sin(phase) * p.walkArmSwing;
         }
