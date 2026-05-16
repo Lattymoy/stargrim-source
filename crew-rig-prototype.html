@@ -157,6 +157,9 @@
         <span class="label">facing:</span>
         <button class="toggle" data-facing="-1">&larr; left</button>
         <button class="toggle active" data-facing="1">right &rarr;</button>
+        <span class="label" style="margin-left: 12px;">mode:</span>
+        <button class="toggle active" data-mode="static">static</button>
+        <button class="toggle" data-mode="walk">walking</button>
       </div>
 
       <div class="legend">
@@ -286,28 +289,94 @@
         fFootY: 0,
         bFootX: -2,
         bFootY: 0,
+
+        // Piece 2 — walk anim parameters. Only consumed when mode === 'walk'.
+        // af = accumulated animation time (seconds) × walkSpeed. Phase math
+        // ports verbatim from project-fist walkGeo.js (lines 64-86).
+        walkSpeed: 3.0,
+        walkStride: 2.4,   // s-unit horizontal stride amplitude
+        walkHipSway: 0.6,  // hipShift amplitude factor
+        walkLiftPeak: 1.5, // foot-lift peak height in s-units
+        walkKneePush: 1.8, // mid-swing knee-forward push factor
       };
 
       let facing = 1;
+      let mode = 'static';  // 'static' | 'walk'
+      let af = 0;           // running animation phase counter
+      let lastFrameTime = 0;
       const defaultPose = JSON.parse(JSON.stringify(pose));
 
       // ─────────────────────────────────────────────────────────
       // Joint resolver — pure 2D, no projection. Returns world coords.
       // Facing flip handled at draw time.
+      //
+      // Architecture:
+      //   1. Compute walk-phase values (foot positions, lifts, hip bob)
+      //   2. Compute spine column with body lean
+      //   3. Apply hip bob uniformly to every upper-body joint
+      //   4. Solve arms (slider hand targets)
+      //   5. Solve legs (placed hips → computed feet) + knee-forward push
       // ─────────────────────────────────────────────────────────
       function resolveJoints(p) {
+        // ─── 1. Walk values ──────────────────────────────────────
+        // Defaults pass through slider feet for static mode.
+        let fFootX = p.fFootX;
+        let fFootY = p.fFootY;
+        let bFootX = p.bFootX;
+        let bFootY = p.bFootY;
+        let fLift = 0;
+        let bLift = 0;
+        let hipBob = 0;
+
+        if (mode === 'walk') {
+          const phase = af * 2.2;
+          const stride = Math.sin(phase) * p.walkStride;
+          // Stride: front foot leads in +X (forward); back foot opposite.
+          fFootX = REST.frontHipX + stride;
+          bFootX = REST.backHipX - stride;
+          // Alternating foot lift — front rises while back plants, swap
+          // every half-cycle. cos(phase)>0 lifts front; cos<0 lifts back.
+          fLift = Math.max(0, Math.cos(phase)) * p.walkLiftPeak;
+          bLift = Math.max(0, -Math.cos(phase)) * p.walkLiftPeak;
+          fFootY = fLift;
+          bFootY = bLift;
+          // Hip vertical bob — body rises when both feet are near-planted
+          // (cos near 0), settles when one foot is fully lifted. Uses
+          // |cos(2·phase)| / 2 to get a 2× cadence bob with peaks at
+          // both cross-overs (planted, planted) and troughs at lifts.
+          // Magnitude tuned via slider. Re-routed from Fight Life's
+          // horizontal hipShift since horizontal sway needs depth cues
+          // to read; vertical bob reads natively in side view.
+          hipBob = (1 - Math.abs(Math.cos(phase))) * p.walkHipSway;
+        }
+
+        // ─── 2. Spine column with body lean ──────────────────────
         const lean = p.bodyAngle;
         const sinL = Math.sin(lean);
         const cosL = Math.cos(lean);
 
-        const hipMid = { x: sinL * REST.hipMidY, y: cosL * REST.hipMidY };
+        // Body Y offset = hip bob applied uniformly to every joint
+        // anchored to the hip (everything except feet).
+        const bobY = hipBob;
+
+        const hipMid = {
+          x: sinL * REST.hipMidY,
+          y: cosL * REST.hipMidY + bobY,
+        };
         const shoulderMid = {
           x: sinL * REST.shoulderMidY,
-          y: cosL * REST.shoulderMidY,
+          y: cosL * REST.shoulderMidY + bobY,
         };
-        const neck = { x: sinL * REST.neckY, y: cosL * REST.neckY };
-        const headPivot = { x: sinL * REST.headPivotY, y: cosL * REST.headPivotY };
+        const neck = {
+          x: sinL * REST.neckY,
+          y: cosL * REST.neckY + bobY,
+        };
+        const headPivot = {
+          x: sinL * REST.headPivotY,
+          y: cosL * REST.headPivotY + bobY,
+        };
 
+        // ─── 3. Shoulder + hip split (bob already in parents) ─────
         const fShoulder = {
           x: shoulderMid.x + REST.frontShoulderX,
           y: shoulderMid.y + REST.frontShoulderY,
@@ -319,9 +388,9 @@
         const fHip = { x: hipMid.x + REST.frontHipX, y: hipMid.y };
         const bHip = { x: hipMid.x + REST.backHipX, y: hipMid.y };
 
-        // Arms — solveArm because slider targets can roam past reach.
-        // World Y is up here, so dir = -1 puts the elbow below the
-        // shoulder-hand line, which reads as the natural rest pose.
+        // ─── 4. Arms — solveArm (targets can roam past reach) ────
+        // World Y is up, so dir = -1 puts the elbow below the
+        // shoulder-hand line — natural rest pose.
         const fArm = solveArm(
           fShoulder.x, fShoulder.y, p.fHandX, p.fHandY,
           -1, REST.upperArm, REST.forearm,
@@ -331,16 +400,29 @@
           -1, REST.upperArm, REST.forearm,
         );
 
-        // Legs — solveElbow (feet always within reach of hip).
-        // dir = +1 puts knees forward of the leg line, natural bend.
-        const fKnee = solveElbow(
-          fHip.x, fHip.y, p.fFootX, p.fFootY,
+        // ─── 5. Legs — solveElbow + lift-driven knee-forward push ─
+        // Ported from walkGeo.js line 308:
+        //   kneeX = hipX*0.3 + footX*0.7 + lift * KNEE_FWD_PUSH * fc
+        // The IK gives natural Y; we nudge X forward during mid-swing
+        // so the leg reads as bent (knee-up, shin folding) instead of
+        // straight-leg. At lift=0 collapses to natural IK — static pose
+        // stays identical.
+        const fKneeRaw = solveElbow(
+          fHip.x, fHip.y, fFootX, fFootY,
           +1, REST.thigh, REST.shin,
         );
-        const bKnee = solveElbow(
-          bHip.x, bHip.y, p.bFootX, p.bFootY,
+        const bKneeRaw = solveElbow(
+          bHip.x, bHip.y, bFootX, bFootY,
           +1, REST.thigh, REST.shin,
         );
+        const fKnee = {
+          x: fKneeRaw.x + fLift * p.walkKneePush,
+          y: fKneeRaw.y,
+        };
+        const bKnee = {
+          x: bKneeRaw.x + bLift * p.walkKneePush,
+          y: bKneeRaw.y,
+        };
 
         return {
           headPivot,
@@ -352,8 +434,8 @@
           hipMid,
           fHip, bHip,
           fKnee, bKnee,
-          fFoot: { x: p.fFootX, y: p.fFootY },
-          bFoot: { x: p.bFootX, y: p.bFootY },
+          fFoot: { x: fFootX, y: fFootY },
+          bFoot: { x: bFootX, y: bFootY },
           fTarget: { x: p.fHandX, y: p.fHandY },
           bTarget: { x: p.bHandX, y: p.bHandY },
         };
@@ -490,6 +572,12 @@
         { key: 'fFootY', label: 'F foot Y', min: -2, max: 8, step: 0.25 },
         { key: 'bFootX', label: 'B foot X', min: -8, max: 4, step: 0.25 },
         { key: 'bFootY', label: 'B foot Y', min: -2, max: 8, step: 0.25 },
+        { section: 'Walk (only active when walking)' },
+        { key: 'walkSpeed', label: 'speed (rad/s)', min: 0.5, max: 8, step: 0.1 },
+        { key: 'walkStride', label: 'stride amp', min: 0.5, max: 5, step: 0.1 },
+        { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 4, step: 0.1 },
+        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 2, step: 0.05 },
+        { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 4, step: 0.1 },
       ];
 
       const controlsEl = document.getElementById('controls');
@@ -536,19 +624,65 @@
         });
       });
 
+      // ─────────────────────────────────────────────────────────
+      // Mode toggle + animation loop (piece 2)
+      //
+      // RAF runs only when mode === 'walk'. In static mode the canvas
+      // is rendered once per user input (slider/facing/reset) — no
+      // tick — so the static prototype experience from piece 1 is
+      // unchanged.
+      //
+      // af advances by deltaTime × walkSpeed each frame. The walk
+      // math reads phase = af * 2.2 directly (per walkGeo.js line 65),
+      // so walkSpeed of 1.0 gives ~1 cycle every 2.85s, and 3.0
+      // (default) gives ~1 cycle every 0.95s — a natural casual walk
+      // cadence. Slider exposes 0.5-8 rad/s for full tuning range.
+      // ─────────────────────────────────────────────────────────
+      const modeButtons = document.querySelectorAll('.toggle[data-mode]');
+      let rafHandle = null;
+      function tick(now) {
+        const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        af += dt * pose.walkSpeed;
+        render();
+        rafHandle = requestAnimationFrame(tick);
+      }
+      function startLoop() {
+        if (rafHandle != null) return;
+        lastFrameTime = performance.now();
+        rafHandle = requestAnimationFrame(tick);
+      }
+      function stopLoop() {
+        if (rafHandle != null) cancelAnimationFrame(rafHandle);
+        rafHandle = null;
+      }
+      modeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          mode = btn.getAttribute('data-mode');
+          modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
+          if (mode === 'walk') startLoop();
+          else { stopLoop(); render(); }
+        });
+      });
+
       document.getElementById('reset').addEventListener('click', () => {
         for (const k in defaultPose) pose[k] = defaultPose[k];
         for (const k in liveValues) {
           liveValues[k].inp.value = pose[k];
           liveValues[k].valSpan.textContent = pose[k].toFixed(2);
         }
+        af = 0;
         render();
       });
 
       document.getElementById('randomize').addEventListener('click', () => {
         for (const c of CONTROLS) {
           if (c.section) continue;
+          // Don't randomize camera or walk-tuning params — they're
+          // calibration knobs, not pose state. User tunes walk
+          // explicitly; randomize affects pose only.
           if (c.key === 'zoom') continue;
+          if (c.key.startsWith('walk')) continue;
           pose[c.key] = c.min + Math.random() * (c.max - c.min);
           liveValues[c.key].inp.value = pose[c.key];
           liveValues[c.key].valSpan.textContent = pose[c.key].toFixed(2);
@@ -558,7 +692,7 @@
 
       document.getElementById('dump').addEventListener('click', () => {
         console.log('pose:', JSON.parse(JSON.stringify(pose)));
-        console.log('facing:', facing);
+        console.log('facing:', facing, 'mode:', mode, 'af:', af);
         console.log('joints:', resolveJoints(pose));
       });
 
