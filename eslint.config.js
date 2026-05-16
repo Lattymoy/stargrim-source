@@ -34,7 +34,9 @@ export default [
       'no-undef': 'error',
       'no-console': 'off', // allow during dev; tighten later
       'prefer-const': 'error',
-      eqeqeq: ['error', 'always'],
+      // Allow `== null` — the idiomatic null-or-undefined check.
+      // Everything else still must be ===.
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
     },
   },
 ];

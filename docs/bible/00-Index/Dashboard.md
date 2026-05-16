@@ -31,7 +31,8 @@ See [[Game Vision]] for pillars.
 
 | System | Status | Notes |
 |---|---|---|
-| Boot → Title scene flow | SPEC DRAFT | Step 6 of first-session checklist |
+| Boot → Title scene flow | LIVE | Placeholder Phaser text on Title (Fight Life font pending) |
+| Scene transition contract | LIVE | Ported from vestige-gps. Empty cleanup body, fills as systems land |
 | Save layer | SPEC DRAFT | Port from project-fist `src/career/save/` |
 | Bitmap font | SPEC DRAFT | Port from **project-fist** (Fight Life). Path TBD — deferred. |
 | Crew | SPEC DRAFT | Pillar 1 — design not started |
@@ -58,3 +59,5 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 | Date | What |
 |---|---|
 | 2026-05-16 | Bible bootstrapped. Vision pitch + pillars 1–2 locked. |
+| 2026-05-16 | Repo created, configs in place, Pages enabled. |
+| 2026-05-16 | Boot → Title flow live. Scene transition contract ported from vestige-gps. |
