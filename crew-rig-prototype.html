@@ -151,7 +151,7 @@
         project-fist <code>parts/constants.js</code>.
       </div>
 
-      <canvas id="stage" width="360" height="320"></canvas>
+      <canvas id="stage" width="360" height="480"></canvas>
 
       <div class="row">
         <span class="label">facing:</span>
@@ -186,14 +186,14 @@
       // IK math — ported verbatim from project-fist
       //   src/engine/fighter/parts/constants.js
       //
-      // 2026-05-16: limb lengths scaled 2× from fist canonical (8/7).
-      // First scale-up 1.5×, then 1.33× to give more pixel-art budget
-      // per body region.
+      // 2026-05-16: limb lengths scaled 3× from fist canonical (8/7).
+      // Iterative: first 1.5×, then 2×, now 3× — chasing pixel-art
+      // detail budget per body region.
       // ─────────────────────────────────────────────────────────
-      const L1_ARM = 16;
-      const L2_ARM = 15;
-      const L1_LEG = 16;
-      const L2_LEG = 16;
+      const L1_ARM = 24;
+      const L2_ARM = 22;
+      const L1_LEG = 24;
+      const L2_LEG = 24;
       const ARM_STRETCH = 1.3;
 
       // solveElbow — ported from constants.js.
@@ -247,22 +247,23 @@
       // Origin = midpoint between feet at ground level. +Y = up,
       // +X = forward (in the direction the figure faces).
       //
-      // 2026-05-16: scaled 2× from original piece-1 values. Body
-      // height 36 → 72 world units; head budget 5×8 → 9×14 in pixels.
+      // 2026-05-16: scaled 3× from original piece-1 values. Body
+      // height 36 → 108 world units; head budget 5×8 → 13×21 in pixels.
+      // Canvas raised to 480 tall to fit new figure.
       // ─────────────────────────────────────────────────────────
       const REST = {
-        hipMidY: 36,
-        shoulderMidY: 60,
-        neckY: 64,
-        headPivotY: 72,
-        headRadius: 7,
+        hipMidY: 54,
+        shoulderMidY: 90,
+        neckY: 96,
+        headPivotY: 108,
+        headRadius: 10.5,
 
-        frontShoulderX: 3,
-        backShoulderX: -3,
+        frontShoulderX: 4.5,
+        backShoulderX: -4.5,
         frontShoulderY: 0,
-        backShoulderY: 1,
-        frontHipX: 2,
-        backHipX: -2,
+        backShoulderY: 1.5,
+        frontHipX: 3,
+        backHipX: -3,
 
         upperArm: L1_ARM,
         forearm: L2_ARM,
@@ -279,30 +280,30 @@
 
         bodyAngle: 0,
 
-        fHandX: 8,
-        fHandY: 33,
-        bHandX: -4,
-        bHandY: 33,
+        fHandX: 12,
+        fHandY: 50,
+        bHandX: -6,
+        bHandY: 50,
 
-        fFootX: 4,
+        fFootX: 6,
         fFootY: 0,
-        bFootX: -4,
+        bFootX: -6,
         bFootY: 0,
 
         // Piece 2 — walk anim parameters. Only consumed when mode === 'walk'.
-        // Amplitudes scaled 2× from original.
+        // Amplitudes scaled 3× from original.
         walkSpeed: 3.0,
-        walkStride: 4.8,    // s-unit horizontal stride amplitude
-        walkHipSway: 1.2,   // hipShift amplitude factor
-        walkLiftPeak: 3.0,  // foot-lift peak height in s-units
-        walkKneePush: 3.6,  // mid-swing knee-forward push factor
-        walkArmSwing: 4.0,  // arm swing amplitude (X offset around hand baseline)
+        walkStride: 7.2,    // s-unit horizontal stride amplitude
+        walkHipSway: 1.8,   // hipShift amplitude factor
+        walkLiftPeak: 4.5,  // foot-lift peak height in s-units
+        walkKneePush: 5.4,  // mid-swing knee-forward push factor
+        walkArmSwing: 6.0,  // arm swing amplitude (X offset around hand baseline)
 
         // Piece 4 — idle breath parameters. Active when mode === 'idle'.
-        // Amplitudes scaled 2× from original.
+        // Amplitudes scaled 3× from original.
         idleSpeed: 1.2,        // rad/s — slow, ~1 cycle per 2.6s = relaxed breath rate
-        idleBobAmp: 0.8,       // s-units — body rise/fall amplitude
-        idleShoulderAmp: 0.5,  // s-units — additional shoulder lift on inhale
+        idleBobAmp: 1.2,       // s-units — body rise/fall amplitude
+        idleShoulderAmp: 0.75, // s-units — additional shoulder lift on inhale
       };
 
       let facing = 1;
@@ -561,34 +562,22 @@
       //
       // Style direction (Mac, 2026-05-16): NO eyes/nose/mouth detail.
       // Hair, eyebrows, and facial hair are the defining features.
-      // Faces read by silhouette + hair/brow detailing.
       //
-      // Mac update 2026-05-16: drop the nose-notch experiment entirely.
-      // Priority is legibility + extreme detail. Clean silhouette,
-      // proper anatomy (visible ear), multi-tone shading, hair
-      // detail at the strand level.
-      //
-      // Anchored at headPivot. Pixel rectangles snapped to the screen
-      // grid; facing applied via ctx.scale at the draw call so the
-      // body of drawHead works in unflipped local coords (+x = forward,
-      // +y = up).
+      // Scaled up again 2026-05-16 to 13 wide × 21 tall world-units.
+      // Brow alone has 5×3 pixels of space now (was 4×2). Hair has
+      // real room for layering, sideburn, fringe variation.
       //
       // Layout (local coords, headPivot at chin):
-      //   Hair crown      ly 13-14   5 wide
-      //   Hair main       ly 10-13   9 wide  (overhangs face by 1 each side)
-      //   Forehead        ly  7-10   7 wide
-      //   Brow stroke     ly  7-8    3 wide  forward, on forehead
-      //   Cheek/temple    ly  3-7    7 wide  (largest zone — cheekbone shading lives here)
-      //   Ear             ly  5-7    1 wide  protruding from back column at lx -4
-      //   Jaw band        ly  1-3    5 wide
-      //   Chin            ly  0-1    3 wide
-      //
-      // 5-tone skin palette: skinHi (peak highlight) → skin (base) →
-      // skinSh (mid shadow) → skinDeep (edge accent) plus alpha layering
-      // for smooth gradients. Hair has its own 3-tone system: hairHi
-      // (top sheen), hair (base), hairSh (back depth + underside).
-      //
-      // Palette is hardcoded default. Procedural variation = piece 9.
+      //   Hair crown      ly 19-21   7 wide
+      //   Hair main       ly 14-19   13 wide (overhangs face by 2 each side)
+      //   Forehead        ly 10-14    9 wide   ← brow zone
+      //   Brow stroke     ly 10-13    5 wide (multi-row with arch + strands)
+      //   Cheek/temple    ly  5-10    9 wide (biggest band, 5 rows)
+      //   Ear             ly  6-10    1 wide  back-column protrusion w/ inner detail
+      //   Sideburn        ly 12-14    1 wide  hair extending down past forehead
+      //   Jaw upper       ly  3-5     7 wide
+      //   Jaw lower       ly  1-3     5 wide
+      //   Chin            ly  0-1     3 wide
       // ─────────────────────────────────────────────────────────
       const HEAD_PALETTE = {
         skin: 0xe6b690,
@@ -601,7 +590,6 @@
         brow: 0x2a1c12,
       };
 
-      // Convert 0xRRGGBB integer (Fight Life convention) → rgba string.
       function rgba(hex, a = 1) {
         const r = (hex >> 16) & 0xff;
         const g = (hex >> 8) & 0xff;
@@ -613,16 +601,12 @@
         const z = p.zoom;
         const pl = HEAD_PALETTE;
 
-        // Translate to headPivot, flip X for left-facing. After this
-        // every fillRect uses local "forward = +x, up = +y" coords.
-        // Local (0, 0) = chin (where the head meets the neck).
         const cx = ORIGIN_X + j.headPivot.x * z * facing;
         const cy = ORIGIN_Y - j.headPivot.y * z;
         ctx.save();
         ctx.translate(Math.floor(cx), Math.floor(cy));
         ctx.scale(facing, 1);
 
-        // Local pixel helper — snaps to screen grid.
         function px(lx, ly, w, h, color, a = 1) {
           const sx = Math.floor(lx * z);
           const sy = Math.floor(-(ly + h) * z);
@@ -632,105 +616,122 @@
           ctx.fillRect(sx, sy, sw, sh);
         }
 
-        // ═══════ SKIN BASE — clean tapered silhouette ═══════
-        // chin (3) → jaw (5) → cheek (7) → forehead (7). No notches.
-        px(-1, 0, 3, 1, pl.skin);   // chin
-        px(-2, 1, 5, 2, pl.skin);   // jaw band
-        px(-3, 3, 7, 4, pl.skin);   // cheek/temple zone (4 rows — biggest band)
-        px(-3, 7, 7, 3, pl.skin);   // forehead
+        // ═══════ SKIN BASE — tapered silhouette ═══════
+        px(-1, 0, 3, 1, pl.skin);    // chin tip
+        px(-2, 1, 5, 2, pl.skin);    // lower jaw
+        px(-3, 3, 7, 2, pl.skin);    // upper jaw (transition to cheek)
+        px(-4, 5, 9, 5, pl.skin);    // cheek/temple (biggest band)
+        px(-4, 10, 9, 4, pl.skin);   // forehead
 
-        // ═══════ EAR — back-mid protrusion ═══════
-        // Small 1×2 bump on the back column, mid-face height. Reads as
-        // anatomy without competing with brow/hair for attention.
-        px(-4, 5, 1, 2, pl.skin);
+        // ═══════ EAR — back-column protrusion ═══════
+        // 1 wide × 3 tall ear on the back. At new scale we can add an
+        // ear shell highlight + lobe shadow for proper anatomy.
+        px(-5, 6, 1, 3, pl.skin);    // ear outer silhouette
+        px(-5, 8, 1, 1, pl.skinHi, 0.4);  // ear top highlight
+        px(-5, 6, 1, 1, pl.skinSh, 0.5);  // ear lobe shadow (lower part)
+        px(-5, 7, 1, 1, pl.skinDeep, 0.45); // ear shell deep accent (middle)
 
         // ═══════ HAIR MASS ═══════
-        // Main cap overhangs face by 1 column each side (face is 7 wide,
-        // hair is 9 wide). Crown peak tapers above.
-        px(-4, 10, 9, 3, pl.hair);  // main mass
-        px(-2, 13, 5, 1, pl.hair);  // crown peak
-        px(-4, 7, 1, 3, pl.hair);   // back-skull drop into temple
+        px(-5, 14, 13, 5, pl.hair);   // main hair mass (overhangs face)
+        px(-3, 19, 7, 2, pl.hair);    // crown peak
+        px(-5, 10, 1, 4, pl.hair);    // back-skull drop into forehead/temple
+        px(-5, 12, 1, 2, pl.hair);    // sideburn down past temple
+        px(5, 13, 1, 1, pl.hair);     // forward fringe lock
+        px(4, 13, 1, 1, pl.hair, 0.7); // fringe softer edge
 
-        // ═══════ SKIN SHADING — front highlights ═══════
-        // Light from facing direction. Strongest highlight on forehead
-        // front column, secondary highlight 1 column inward (smoother
-        // gradient than a sharp edge).
-        px(3, 7, 1, 3, pl.skinHi, 0.6);  // forehead front column
-        px(2, 7, 1, 3, pl.skinHi, 0.25); // forehead 2nd column (soft)
-        // Cheekbone — peak highlight at the cheekbone height, soft
-        // mid-tone above and below.
-        px(3, 5, 1, 2, pl.skinHi, 0.55); // cheekbone front
-        px(2, 5, 1, 1, pl.skinHi, 0.3);  // cheek above
-        px(3, 4, 1, 1, pl.skinHi, 0.3);  // cheek below (rounds the cheekbone)
-        // Jaw front highlight + chin tip.
-        px(2, 1, 1, 2, pl.skinHi, 0.45); // jaw front
-        px(1, 0, 1, 1, pl.skinHi, 0.4);  // chin tip
+        // ═══════ SKIN SHADING — front column highlights ═══════
+        // Forehead — strongest highlight on front column, soft gradient
+        // inward to the brow zone.
+        px(4, 10, 1, 4, pl.skinHi, 0.6);   // forehead front column
+        px(3, 10, 1, 4, pl.skinHi, 0.3);   // forehead 2nd column
+        px(2, 10, 1, 2, pl.skinHi, 0.15);  // forehead 3rd column (below brow only)
 
-        // ═══════ SKIN SHADING — back shadows ═══════
-        // Layered: shallow over the body, deeper at the silhouette edge.
-        px(-2, 7, 1, 3, pl.skinSh, 0.4);   // back temple
-        px(-3, 7, 1, 3, pl.skinDeep, 0.4); // back temple edge (deep accent)
-        px(-2, 3, 1, 4, pl.skinSh, 0.35);  // back cheek
-        px(-3, 3, 1, 4, pl.skinDeep, 0.3); // back cheek edge
-        px(-1, 1, 1, 2, pl.skinSh, 0.4);   // back jaw
-        px(-2, 1, 1, 2, pl.skinDeep, 0.35); // back jaw edge
-        px(0, 0, 1, 1, pl.skinSh, 0.3);    // chin back
+        // Cheekbone — peak highlight where the cheekbone sits, soft
+        // mid-tones around for rounded read.
+        px(4, 7, 1, 3, pl.skinHi, 0.6);    // cheekbone front peak
+        px(3, 7, 1, 3, pl.skinHi, 0.3);    // cheekbone soft 2nd
+        px(4, 5, 1, 2, pl.skinHi, 0.35);   // lower cheek front
+        px(3, 5, 1, 1, pl.skinHi, 0.2);    // cheek soft
 
-        // ═══════ SKIN DEFINITION — micro-shadows ═══════
-        // Jaw underline (separation from neck). Subtle, low alpha.
-        px(-2, 1, 5, 1, pl.skinSh, 0.18);
-        // Soft cheek hollow under the cheekbone — gives depth without
-        // implying any specific feature.
-        px(0, 6, 2, 1, pl.skinSh, 0.15);
+        // Jaw — front column highlight.
+        px(2, 3, 1, 2, pl.skinHi, 0.4);    // upper jaw front
+        px(2, 1, 1, 2, pl.skinHi, 0.45);   // lower jaw front
 
-        // ═══════ EAR SHADING ═══════
-        // Inner ear shadow + lobe definition.
-        px(-4, 5, 1, 1, pl.skinSh, 0.5); // ear shadow (lower half)
-        px(-4, 6, 1, 1, pl.skinHi, 0.3); // ear top highlight (subtle)
+        // Chin tip highlight.
+        px(1, 0, 1, 1, pl.skinHi, 0.5);    // chin tip front
+
+        // ═══════ SKIN SHADING — back column shadows ═══════
+        // Every back band: skinSh body + skinDeep edge accent for a
+        // defined silhouette without harsh black outline.
+        px(-3, 10, 1, 4, pl.skinSh, 0.4);  // back temple body
+        px(-4, 10, 1, 4, pl.skinDeep, 0.4); // back temple edge accent
+        px(-3, 5, 1, 5, pl.skinSh, 0.35);  // back cheek body
+        px(-4, 5, 1, 5, pl.skinDeep, 0.3); // back cheek edge
+        px(-2, 3, 1, 2, pl.skinSh, 0.4);   // upper jaw back
+        px(-3, 3, 1, 2, pl.skinDeep, 0.35); // upper jaw back edge
+        px(-1, 1, 1, 2, pl.skinSh, 0.45);  // lower jaw back
+        px(-2, 1, 1, 2, pl.skinDeep, 0.4); // lower jaw back edge
+        px(0, 0, 1, 1, pl.skinSh, 0.35);   // chin back
+
+        // ═══════ DEFINITION — micro-shadows ═══════
+        // Jaw underline — separation from neck.
+        px(-2, 1, 5, 1, pl.skinSh, 0.2);
+        // Cheek hollow — soft depression under the cheekbone, no
+        // explicit feature, just implied depth.
+        px(0, 8, 2, 1, pl.skinSh, 0.18);
+        px(1, 9, 1, 1, pl.skinSh, 0.12);
+        // Temple shadow at the hairline — gives hair-meets-skin depth.
+        px(-2, 13, 5, 1, pl.skinSh, 0.2);
 
         // ═══════ HAIR DETAIL ═══════
         // Top sheen across most of the hair mass.
-        px(-3, 12, 7, 1, pl.hairHi, 0.55);
-        // Side highlights — front + back at the second row down.
-        px(2, 11, 3, 1, pl.hairHi, 0.3);   // forward hair sheen
-        px(-4, 11, 2, 1, pl.hairHi, 0.25); // back hair soft sheen
-        // Hair underside / hairline shadow (where hair meets forehead).
-        px(-4, 10, 9, 1, pl.hairSh, 0.4);
-        // Back-skull depth (1 column down the back of the hair).
-        px(-4, 10, 1, 3, pl.hairSh, 0.55);
+        px(-3, 18, 9, 1, pl.hairHi, 0.55);
+        // Mid-hair highlight bands (forward + back).
+        px(-4, 17, 3, 1, pl.hairHi, 0.35);  // back-side sheen
+        px(2, 17, 4, 1, pl.hairHi, 0.4);    // forward sheen
+        // Lower hair-strand highlights.
+        px(0, 16, 3, 1, pl.hairHi, 0.25);   // middle-band soft sheen
+        // Hair underside shadow — strong band where hair meets forehead.
+        px(-5, 14, 13, 1, pl.hairSh, 0.45);
+        // Hair back depth — column of darker hair on the back.
+        px(-5, 14, 1, 5, pl.hairSh, 0.6);
+        // Hair back-column secondary depth.
+        px(-4, 14, 1, 5, pl.hairSh, 0.3);
+        // Fringe underside.
+        px(4, 13, 2, 1, pl.hairSh, 0.55);
 
         // ═══════ EYEBROW ═══════
-        // Bushy brow with arch toward the temple, hair-strand texture,
-        // and a defined under-shadow. ~8 fillRects.
-        //
-        // Anatomy: in side view, the brow's arch peaks toward the
-        // back/temple, so the upper "bushy" row exists at the back
-        // portion of the brow only — front is single-row, back is
-        // double-row. Tail fades into the temple.
-        //
-        //   under-shadow  ly 6     (4 wide, deeper than rest of forehead)
-        //   main row      ly 7     (3 wide solid + 1 wide back tail)
-        //   upper row     ly 8     (2 wide arch toward back + 1 wide soft fade)
-        //   strand hi     scattered (hairHi accents at 1-pixel level)
+        // Real detail now that we have 5×3 budget. Anatomy:
+        //   - Lower row (ly 10):  main brow base, full strength
+        //   - Middle row (ly 11): bushy core, arches toward temple
+        //   - Upper row (ly 12):  soft top edge, fades into forehead
+        //   - Back tail (lx 0):   fades toward temple
+        //   - Front edge (lx 5):  drops to single-row at the front
+        //   - Strands: 3 hairHi accent pixels for individual brow hairs
 
-        // Under-brow shadow — defines the brow's bottom edge against
-        // the forehead skin. Two segments to match the main brow's taper.
-        px(1, 6, 3, 1, pl.skinSh, 0.45);   // main shadow band
-        px(0, 6, 1, 1, pl.skinSh, 0.25);   // back tail of shadow
+        // Under-brow shadow — definition against forehead skin below.
+        px(1, 9, 5, 1, pl.skinSh, 0.5);    // main shadow body
+        px(0, 9, 1, 1, pl.skinSh, 0.3);    // back tail of shadow
 
-        // Main brow row (ly 7) — full-strength stroke + back tail.
-        px(1, 7, 3, 1, pl.brow);           // main brow stroke
-        px(0, 7, 1, 1, pl.brow, 0.5);      // back tail extending toward temple
+        // Lower brow row — main solid stroke + back tail.
+        px(1, 10, 5, 1, pl.brow);          // main brow stroke (5 wide)
+        px(0, 10, 1, 1, pl.brow, 0.55);    // back tail toward temple
 
-        // Upper brow row (ly 8) — bushy on the back half only, creating
-        // the arch read where the brow rises toward the temple.
-        px(1, 8, 2, 1, pl.brow, 0.65);     // upper brow (back half)
-        px(0, 8, 1, 1, pl.brow, 0.3);      // soft tail at back-top
+        // Middle brow row — bushy core, full strength at center +
+        // back, single-pixel at front (front of brow is thinner).
+        px(1, 11, 4, 1, pl.brow);          // bushy middle
+        px(0, 11, 1, 1, pl.brow, 0.4);     // back tail middle
+        // Note: middle row stops at lx 5 (1 column short of main row's
+        // lx 6) — front of brow is thinner, back is bushier. Arch.
 
-        // Individual brow-hair strand highlights — single brighter
-        // pixels that read as individual hairs catching the light.
-        px(2, 7, 1, 1, pl.hairHi, 0.5);    // strand in main row
-        px(1, 8, 1, 1, pl.hairHi, 0.4);    // strand in upper row
+        // Upper brow row — fades into forehead skin. Only on back half.
+        px(1, 12, 3, 1, pl.brow, 0.55);    // upper brow back portion
+        px(0, 12, 1, 1, pl.brow, 0.25);    // upper brow back-most soft
+
+        // Brow-hair strand highlights — individual bright pixels.
+        px(2, 10, 1, 1, pl.hairHi, 0.5);   // strand in main row
+        px(3, 11, 1, 1, pl.hairHi, 0.45);  // strand in middle row
+        px(2, 12, 1, 1, pl.hairHi, 0.35);  // strand in upper row
 
         ctx.restore();
       }
@@ -789,31 +790,31 @@
       // ─────────────────────────────────────────────────────────
       const CONTROLS = [
         { section: 'Camera' },
-        { key: 'zoom', label: 'zoom (px/unit)', min: 1.5, max: 8, step: 0.5 },
+        { key: 'zoom', label: 'zoom (px/unit)', min: 1, max: 6, step: 0.5 },
         { section: 'Body' },
         { key: 'bodyAngle', label: 'lean (rad)', min: -0.4, max: 0.4, step: 0.01 },
         { section: 'Front arm target' },
-        { key: 'fHandX', label: 'F hand X (fwd)', min: -20, max: 50, step: 0.5 },
-        { key: 'fHandY', label: 'F hand Y', min: 0, max: 80, step: 0.5 },
+        { key: 'fHandX', label: 'F hand X (fwd)', min: -30, max: 75, step: 0.5 },
+        { key: 'fHandY', label: 'F hand Y', min: 0, max: 120, step: 0.5 },
         { section: 'Back arm target' },
-        { key: 'bHandX', label: 'B hand X (fwd)', min: -50, max: 20, step: 0.5 },
-        { key: 'bHandY', label: 'B hand Y', min: 0, max: 80, step: 0.5 },
+        { key: 'bHandX', label: 'B hand X (fwd)', min: -75, max: 30, step: 0.5 },
+        { key: 'bHandY', label: 'B hand Y', min: 0, max: 120, step: 0.5 },
         { section: 'Feet' },
-        { key: 'fFootX', label: 'F foot X', min: -8, max: 16, step: 0.25 },
-        { key: 'fFootY', label: 'F foot Y', min: -4, max: 16, step: 0.25 },
-        { key: 'bFootX', label: 'B foot X', min: -16, max: 8, step: 0.25 },
-        { key: 'bFootY', label: 'B foot Y', min: -4, max: 16, step: 0.25 },
+        { key: 'fFootX', label: 'F foot X', min: -12, max: 24, step: 0.5 },
+        { key: 'fFootY', label: 'F foot Y', min: -6, max: 24, step: 0.5 },
+        { key: 'bFootX', label: 'B foot X', min: -24, max: 12, step: 0.5 },
+        { key: 'bFootY', label: 'B foot Y', min: -6, max: 24, step: 0.5 },
         { section: 'Walk (only active when walking)' },
         { key: 'walkSpeed', label: 'speed (rad/s)', min: 0.5, max: 8, step: 0.1 },
-        { key: 'walkStride', label: 'stride amp', min: 0.5, max: 10, step: 0.1 },
-        { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 8, step: 0.1 },
-        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 4, step: 0.05 },
-        { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 8, step: 0.1 },
-        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 12, step: 0.1 },
+        { key: 'walkStride', label: 'stride amp', min: 0.5, max: 15, step: 0.1 },
+        { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 12, step: 0.1 },
+        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 6, step: 0.05 },
+        { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 12, step: 0.1 },
+        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 18, step: 0.1 },
         { section: 'Idle (only active when idle)' },
         { key: 'idleSpeed', label: 'breath rate (rad/s)', min: 0.3, max: 4, step: 0.1 },
-        { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 3, step: 0.05 },
-        { key: 'idleShoulderAmp', label: 'shoulder lift amp', min: 0, max: 2, step: 0.05 },
+        { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 4, step: 0.05 },
+        { key: 'idleShoulderAmp', label: 'shoulder lift amp', min: 0, max: 3, step: 0.05 },
       ];
 
       const controlsEl = document.getElementById('controls');
