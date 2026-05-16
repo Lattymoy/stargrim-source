@@ -67,3 +67,4 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 | 2026-05-16 | Procedural sprite system piece 3 — arm swing during walk. Anti-phase to legs (contralateral coupling), modulates around slider hand baseline. |
 | 2026-05-16 | Procedural sprite system piece 4 — idle breath. Slow body bob + shoulder lift on inhale. Tick refactored to accumulate pure time; speed applied per-mode. |
 | 2026-05-16 | Procedural sprite system piece 5 — pixel-art head replacing yellow circle. Side-view tapered silhouette, hair cap, single eye pixel, front-lit shading. Default palette only (variation in piece 9). |
+| 2026-05-16 | Rig scale-up 1.5×. REST proportions, limb lengths, walk/idle amplitudes, head pixel-art budget (5×8 → 7×12) all scaled. Default zoom 5→4 to fit canvas. Nose-notch silhouette step (forehead 7-wide → mid-face 5-wide) made explicit. |
