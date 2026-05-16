@@ -186,14 +186,14 @@
       // IK math — ported verbatim from project-fist
       //   src/engine/fighter/parts/constants.js
       //
-      // 2026-05-16: limb lengths scaled 1.5× from fist canonical (8/7)
-      // to match the 1.5× rig scale-up. Arm forearm rounded up 10.5→11
-      // to keep arm reach functional at the new scale.
+      // 2026-05-16: limb lengths scaled 2× from fist canonical (8/7).
+      // First scale-up 1.5×, then 1.33× to give more pixel-art budget
+      // per body region.
       // ─────────────────────────────────────────────────────────
-      const L1_ARM = 12;
-      const L2_ARM = 11;
-      const L1_LEG = 12;
-      const L2_LEG = 12;
+      const L1_ARM = 16;
+      const L2_ARM = 15;
+      const L1_LEG = 16;
+      const L2_LEG = 16;
       const ARM_STRETCH = 1.3;
 
       // solveElbow — ported from constants.js.
@@ -247,26 +247,22 @@
       // Origin = midpoint between feet at ground level. +Y = up,
       // +X = forward (in the direction the figure faces).
       //
-      // 2026-05-16: scaled 1.5× from original piece-1 values to give
-      // pixel-art budget room across head/torso/limbs. Body height
-      // 36 → 54 world units, limb lengths 8 → 12.
-      //
-      // Facing flip is applied at draw time via canvas X-scale, so
-      // these world coords stay +X-forward for both facings.
+      // 2026-05-16: scaled 2× from original piece-1 values. Body
+      // height 36 → 72 world units; head budget 5×8 → 9×14 in pixels.
       // ─────────────────────────────────────────────────────────
       const REST = {
-        hipMidY: 27,
-        shoulderMidY: 45,
-        neckY: 48,
-        headPivotY: 54,
-        headRadius: 5.25,
+        hipMidY: 36,
+        shoulderMidY: 60,
+        neckY: 64,
+        headPivotY: 72,
+        headRadius: 7,
 
-        frontShoulderX: 2.25,
-        backShoulderX: -2.25,
+        frontShoulderX: 3,
+        backShoulderX: -3,
         frontShoulderY: 0,
-        backShoulderY: 0.75,
-        frontHipX: 1.5,
-        backHipX: -1.5,
+        backShoulderY: 1,
+        frontHipX: 2,
+        backHipX: -2,
 
         upperArm: L1_ARM,
         forearm: L2_ARM,
@@ -279,36 +275,34 @@
       // at render time only. f* = front, b* = back.
       // ─────────────────────────────────────────────────────────
       const pose = {
-        zoom: 4,
+        zoom: 3,
 
         bodyAngle: 0,
 
-        fHandX: 6,
-        fHandY: 25,
-        bHandX: -3,
-        bHandY: 25,
+        fHandX: 8,
+        fHandY: 33,
+        bHandX: -4,
+        bHandY: 33,
 
-        fFootX: 3,
+        fFootX: 4,
         fFootY: 0,
-        bFootX: -3,
+        bFootX: -4,
         bFootY: 0,
 
         // Piece 2 — walk anim parameters. Only consumed when mode === 'walk'.
-        // af = accumulated animation time (seconds) × walkSpeed. Phase math
-        // ports verbatim from project-fist walkGeo.js (lines 64-86).
-        // Amplitudes scaled 1.5× from original (matching rig scale-up).
+        // Amplitudes scaled 2× from original.
         walkSpeed: 3.0,
-        walkStride: 3.6,    // s-unit horizontal stride amplitude
-        walkHipSway: 0.9,   // hipShift amplitude factor
-        walkLiftPeak: 2.25, // foot-lift peak height in s-units
-        walkKneePush: 2.7,  // mid-swing knee-forward push factor
-        walkArmSwing: 3.0,  // arm swing amplitude (X offset around hand baseline)
+        walkStride: 4.8,    // s-unit horizontal stride amplitude
+        walkHipSway: 1.2,   // hipShift amplitude factor
+        walkLiftPeak: 3.0,  // foot-lift peak height in s-units
+        walkKneePush: 3.6,  // mid-swing knee-forward push factor
+        walkArmSwing: 4.0,  // arm swing amplitude (X offset around hand baseline)
 
         // Piece 4 — idle breath parameters. Active when mode === 'idle'.
-        // Amplitudes scaled 1.5× from original.
+        // Amplitudes scaled 2× from original.
         idleSpeed: 1.2,        // rad/s — slow, ~1 cycle per 2.6s = relaxed breath rate
-        idleBobAmp: 0.6,       // s-units — body rise/fall amplitude
-        idleShoulderAmp: 0.4,  // s-units — additional shoulder lift on inhale
+        idleBobAmp: 0.8,       // s-units — body rise/fall amplitude
+        idleShoulderAmp: 0.5,  // s-units — additional shoulder lift on inhale
       };
 
       let facing = 1;
@@ -569,11 +563,10 @@
       // Hair, eyebrows, and facial hair are the defining features.
       // Faces read by silhouette + hair/brow detailing.
       //
-      // Scaled up 2026-05-16 to 7 wide × 12 tall world-units (was 5×8)
-      // to give more pixel-art budget per region. Leans into the
-      // silhouette "nose notch" Mac flagged — the forehead-to-mid step
-      // is now explicit (7→5 wide drop reads as the underside of a
-      // stylized nose/brow).
+      // Scaled up 2026-05-16 to 9 wide × 14 tall world-units (was
+      // 5×8, then 7×12) to give richer pixel-art budget per region.
+      // Multi-layer shading per band + hair detail (hairHi/hairSh)
+      // + accent shadow color (skinDeep).
       //
       // Anchored at headPivot. Pixel rectangles snapped to the screen
       // grid; facing applied via ctx.scale at the draw call so the
@@ -581,15 +574,15 @@
       // +y = up).
       //
       // Layout (local coords, headPivot at chin):
-      //   Hair peak       ly 11-12   3 wide
-      //   Hair top        ly  9-11   7 wide
-      //   Forehead        ly  6-9    7 wide  ← brow zone (widest)
-      //   Brow stroke     ly  6-7    3 wide  forward (on forehead)
-      //   Nose-notch step ly  6 → 6  (7→5 wide silhouette step here)
-      //   Mid-face        ly  3-6    5 wide
+      //   Hair peak       ly 13-14   5 wide
+      //   Hair main       ly 10-13   9 wide
+      //   Forehead        ly  6-10   9 wide   (brow zone, widest)
+      //   Brow stroke     ly  6-7    3 wide   forward, on forehead
+      //   Nose-notch step ly  6→6    (9→7 silhouette step at this row)
+      //   Mid-face        ly  3-6    7 wide
       //   Jaw band        ly  1-3    5 wide
       //   Chin            ly  0-1    3 wide
-      //   Front highlights + back shadows = layered alpha fills
+      //   Multi-layer skin shading + hair highlights/shadows
       //
       // Palette is hardcoded default. Procedural variation = piece 9.
       // ─────────────────────────────────────────────────────────
@@ -597,7 +590,10 @@
         skin: 0xe6b690,
         skinHi: 0xf5d3a8,
         skinSh: 0xa07355,
+        skinDeep: 0x6e4d36, // deeper accent shadow — used sparingly at silhouette edges
         hair: 0x3a2a1e,
+        hairHi: 0x5a4434,
+        hairSh: 0x1f160f,
         brow: 0x2a1c12,
       };
 
@@ -611,9 +607,9 @@
 
       function drawHead(j, p) {
         const z = p.zoom;
-        const palette = HEAD_PALETTE;
+        const pl = HEAD_PALETTE;
 
-        // Translate to headPivot, then flip X for left-facing. After this
+        // Translate to headPivot, flip X for left-facing. After this
         // every fillRect uses local "forward = +x, up = +y" coords.
         // Local (0, 0) = chin (where the head meets the neck).
         const cx = ORIGIN_X + j.headPivot.x * z * facing;
@@ -633,34 +629,54 @@
         }
 
         // ── Skin base — 4-band tapered silhouette ──
-        // The chin→jaw→mid→forehead progression creates two silhouette
-        // steps. The mid-to-forehead step (5→7 wide) is the "nose notch"
-        // — Mac flagged it as a happy accident in piece 5 v1; now made
-        // explicit with the wider forehead band.
-        px(-1, 0, 3, 1, palette.skin);  // chin
-        px(-2, 1, 5, 2, palette.skin);  // jaw band
-        px(-2, 3, 5, 3, palette.skin);  // mid-face (front edge at +3)
-        px(-3, 6, 7, 3, palette.skin);  // forehead (front edge at +4 → 1px nose-notch step)
+        // chin (3) → jaw (5) → mid-face (7) → forehead (9)
+        // Two silhouette steps create the nose-notch + cheekbone read.
+        px(-1, 0, 3, 1, pl.skin);   // chin
+        px(-2, 1, 5, 2, pl.skin);   // jaw band
+        px(-3, 3, 7, 3, pl.skin);   // mid-face (front edge at +4)
+        px(-4, 6, 9, 4, pl.skin);   // forehead (front edge at +5; nose-notch step here)
 
-        // ── Hair ──
-        px(-3, 9, 7, 2, palette.hair);  // hair top
-        px(-1, 11, 3, 1, palette.hair); // hair peak (crown)
-        px(-3, 6, 1, 3, palette.hair);  // back-skull drop (back column of forehead row)
+        // ── Hair mass ──
+        px(-4, 10, 9, 3, pl.hair);  // main hair cap
+        px(-2, 13, 5, 1, pl.hair);  // peak / crown
+        px(-4, 6, 1, 4, pl.hair);   // back-skull drop down the forehead row's back column
+        px(3, 9, 2, 1, pl.hair);    // forward fringe peeking down over forehead-front edge
 
-        // ── Shading ──
-        // Light from FRONT: highlights on front column, shadows on back.
-        px(3, 6, 1, 3, palette.skinHi, 0.55); // forehead front highlight
-        px(2, 3, 1, 2, palette.skinHi, 0.45); // cheek front highlight
-        px(-2, 6, 1, 3, palette.skinSh, 0.35); // back temple shadow
-        px(-1, 1, 1, 2, palette.skinSh, 0.30); // back jaw shadow
-        // Nose-notch shadow — fills the silhouette step, reads as the
-        // underside of the brow / top of the cheekbone.
-        px(3, 5, 1, 1, palette.skinSh, 0.55);
+        // ── Skin shading — multi-layer ──
+        // Front column (facing direction) lit. Highlights in skinHi.
+        px(4, 6, 1, 4, pl.skinHi, 0.55);  // forehead front column highlight
+        px(2, 7, 2, 2, pl.skinHi, 0.25);  // forehead mid-tone soft highlight
+        px(3, 4, 1, 2, pl.skinHi, 0.5);   // cheek front highlight
+        px(1, 5, 2, 1, pl.skinHi, 0.22);  // cheek upper soft highlight
+
+        // Back column shadowed. Shallow shadow on most, deep on edges.
+        px(-3, 6, 1, 4, pl.skinSh, 0.4);  // back temple
+        px(-4, 6, 1, 4, pl.skinDeep, 0.55); // back temple edge (deeper accent)
+        px(-3, 3, 1, 3, pl.skinSh, 0.35); // back mid-cheek
+        px(-2, 1, 1, 2, pl.skinSh, 0.4);  // back jaw
+
+        // Jaw underside shadow — definition line under the jaw band.
+        px(-2, 1, 5, 1, pl.skinSh, 0.2);
+
+        // Nose-notch shadow — fills the silhouette step from forehead
+        // (front edge +5) to mid-face (front edge +4). Reads as the
+        // underside of the brow / top of cheekbone.
+        px(4, 5, 1, 1, pl.skinDeep, 0.6);
+
+        // Below-brow indent — soft shadow on the forehead-front just
+        // under the brow stroke, separating brow from cheek visually.
+        px(2, 5, 2, 1, pl.skinSh, 0.35);
+
+        // ── Hair detail layers ──
+        px(-2, 12, 5, 1, pl.hairHi, 0.45); // top of hair sheen
+        px(-3, 11, 2, 1, pl.hairHi, 0.3);  // side highlight
+        px(-4, 10, 9, 1, pl.hairSh, 0.3);  // hair underside shadow line (along forehead-hair boundary)
+        px(-4, 10, 1, 3, pl.hairSh, 0.55); // hair back depth
 
         // ── Eyebrow ──
-        // 3×1 hair-colored stroke on forehead front, just above the
-        // nose notch. Defining facial feature in the no-features style.
-        px(1, 6, 3, 1, palette.brow);
+        // 3×1 hair-colored stroke on forehead front, sitting just
+        // above the nose-notch shadow. The defining facial feature.
+        px(2, 6, 3, 1, pl.brow);
 
         ctx.restore();
       }
@@ -719,31 +735,31 @@
       // ─────────────────────────────────────────────────────────
       const CONTROLS = [
         { section: 'Camera' },
-        { key: 'zoom', label: 'zoom (px/unit)', min: 2, max: 10, step: 0.5 },
+        { key: 'zoom', label: 'zoom (px/unit)', min: 1.5, max: 8, step: 0.5 },
         { section: 'Body' },
         { key: 'bodyAngle', label: 'lean (rad)', min: -0.4, max: 0.4, step: 0.01 },
         { section: 'Front arm target' },
-        { key: 'fHandX', label: 'F hand X (fwd)', min: -15, max: 38, step: 0.5 },
-        { key: 'fHandY', label: 'F hand Y', min: 0, max: 60, step: 0.5 },
+        { key: 'fHandX', label: 'F hand X (fwd)', min: -20, max: 50, step: 0.5 },
+        { key: 'fHandY', label: 'F hand Y', min: 0, max: 80, step: 0.5 },
         { section: 'Back arm target' },
-        { key: 'bHandX', label: 'B hand X (fwd)', min: -38, max: 15, step: 0.5 },
-        { key: 'bHandY', label: 'B hand Y', min: 0, max: 60, step: 0.5 },
+        { key: 'bHandX', label: 'B hand X (fwd)', min: -50, max: 20, step: 0.5 },
+        { key: 'bHandY', label: 'B hand Y', min: 0, max: 80, step: 0.5 },
         { section: 'Feet' },
-        { key: 'fFootX', label: 'F foot X', min: -6, max: 12, step: 0.25 },
-        { key: 'fFootY', label: 'F foot Y', min: -3, max: 12, step: 0.25 },
-        { key: 'bFootX', label: 'B foot X', min: -12, max: 6, step: 0.25 },
-        { key: 'bFootY', label: 'B foot Y', min: -3, max: 12, step: 0.25 },
+        { key: 'fFootX', label: 'F foot X', min: -8, max: 16, step: 0.25 },
+        { key: 'fFootY', label: 'F foot Y', min: -4, max: 16, step: 0.25 },
+        { key: 'bFootX', label: 'B foot X', min: -16, max: 8, step: 0.25 },
+        { key: 'bFootY', label: 'B foot Y', min: -4, max: 16, step: 0.25 },
         { section: 'Walk (only active when walking)' },
         { key: 'walkSpeed', label: 'speed (rad/s)', min: 0.5, max: 8, step: 0.1 },
-        { key: 'walkStride', label: 'stride amp', min: 0.5, max: 8, step: 0.1 },
-        { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 6, step: 0.1 },
-        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 3, step: 0.05 },
-        { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 6, step: 0.1 },
-        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 9, step: 0.1 },
+        { key: 'walkStride', label: 'stride amp', min: 0.5, max: 10, step: 0.1 },
+        { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 8, step: 0.1 },
+        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 4, step: 0.05 },
+        { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 8, step: 0.1 },
+        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 12, step: 0.1 },
         { section: 'Idle (only active when idle)' },
         { key: 'idleSpeed', label: 'breath rate (rad/s)', min: 0.3, max: 4, step: 0.1 },
-        { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 2.5, step: 0.05 },
-        { key: 'idleShoulderAmp', label: 'shoulder lift amp', min: 0, max: 1.5, step: 0.05 },
+        { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 3, step: 0.05 },
+        { key: 'idleShoulderAmp', label: 'shoulder lift amp', min: 0, max: 2, step: 0.05 },
       ];
 
       const controlsEl = document.getElementById('controls');
