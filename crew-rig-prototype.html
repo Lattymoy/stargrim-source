@@ -564,31 +564,34 @@
       // ─────────────────────────────────────────────────────────
       // Piece 5 — head pixel-art renderer
       //
+      // Style direction (Mac, 2026-05-16): NO eyes/nose/mouth. Hair,
+      // eyebrows, and facial hair are the defining features. Faces
+      // read by silhouette + hair/brow detailing rather than features.
+      //
       // Replaces the placeholder yellow circle with a side-view head.
       // Anchored on the headPivot joint. Pixel rectangles snapped to
       // the screen grid; facing applied via ctx.scale at the draw call
       // so the body of drawHead works in unflipped local coords
       // (+x = forward, +y = up).
       //
-      // Layout (local coords, headPivot at origin):
-      //   Hair top         ly +3 to +4   5 wide
-      //   Hair fringe top  ly +4 to +5   3 wide
-      //   Skin upper       ly +1 to +3   5 wide  (forehead + temple)
-      //   Skin mid         ly -1 to +1   5 wide  (eye + cheek)
-      //   Skin lower       ly -3 to -1   3 wide  (jaw + chin taper)
-      //   Eye pixel        (+2, 0 to +1)  1×1
-      //   Front highlights, back shadows = layered alpha fills
+      // Layout (local coords, headPivot at chin):
+      //   Hair fringe top  ly 7 to 8     3 wide
+      //   Hair top         ly 6 to 7     5 wide
+      //   Forehead         ly 4 to 6     5 wide skin (hair drops down back column)
+      //   Eyebrow          ly 4 to 5     2 wide   (front, hair-colored)
+      //   Mid-face         ly 2 to 4     5 wide
+      //   Jaw/chin         ly 0 to 2     3 wide
+      //   Front highlights + back shadows = layered alpha fills
       //
       // Palette is a hardcoded default for piece 5. Procedural variation
-      // (different skin tones, hair styles, palettes per crew member)
-      // is a later piece — piece 9 in the planned trajectory.
+      // (hair styles, facial hair, skin tones) is piece 9.
       // ─────────────────────────────────────────────────────────
       const HEAD_PALETTE = {
         skin: 0xe6b690,
         skinHi: 0xf5d3a8,
         skinSh: 0xa07355,
         hair: 0x3a2a1e,
-        eye: 0x1a1a1a,
+        brow: 0x2a1c12, // slightly darker than hair — reads as a distinct stroke
       };
 
       // Convert 0xRRGGBB integer (Fight Life convention) → rgba string.
@@ -654,9 +657,11 @@
         px(-1, 4, 1, 2, palette.skinSh, 0.35); // upper temple shadow
         px(0, 0, 1, 2, palette.skinSh, 0.3);   // jaw back shadow
 
-        // ── Eye ──
-        // 1×1 dark pixel on the front-mid row.
-        px(2, 3, 1, 1, palette.eye);
+        // ── Eyebrow ──
+        // 2×1 hair-colored stroke just above the eye line, front side.
+        // The defining facial feature in the no-features style: brow
+        // shape/position/color carries character where eyes would.
+        px(1, 4, 2, 1, palette.brow);
 
         ctx.restore();
       }
