@@ -159,6 +159,7 @@
         <button class="toggle active" data-facing="1">right &rarr;</button>
         <span class="label" style="margin-left: 12px;">mode:</span>
         <button class="toggle active" data-mode="static">static</button>
+        <button class="toggle" data-mode="idle">idle</button>
         <button class="toggle" data-mode="walk">walking</button>
       </div>
 
@@ -299,6 +300,14 @@
         walkLiftPeak: 1.5, // foot-lift peak height in s-units
         walkKneePush: 1.8, // mid-swing knee-forward push factor
         walkArmSwing: 2.0, // arm swing amplitude (X offset around hand baseline)
+
+        // Piece 4 — idle breath parameters. Active when mode === 'idle'.
+        // Slow vertical body bob (chest rise/fall) + a smaller shoulder
+        // rise/fall on the same phase. Hands ride the shoulder, so they
+        // breathe naturally via IK without their own driver.
+        idleSpeed: 1.2,        // rad/s — slow, ~1 cycle per 2.6s = relaxed breath rate
+        idleBobAmp: 0.4,       // s-units — body rise/fall amplitude
+        idleShoulderAmp: 0.25, // s-units — additional shoulder lift on inhale
       };
 
       let facing = 1;
@@ -330,7 +339,11 @@
         let hipBob = 0;
 
         if (mode === 'walk') {
-          const phase = af * 2.2;
+          // Phase coefficient 2.2 retained verbatim from project-fist
+          // walkGeo.js line 65. walkSpeed is the user-facing tuning knob
+          // applied at the math site (not the tick site, so swapping
+          // modes doesn't carry walkSpeed scaling into idle).
+          const phase = af * p.walkSpeed * 2.2;
           const stride = Math.sin(phase) * p.walkStride;
           // Stride: front foot leads in +X (forward); back foot opposite.
           fFootX = REST.frontHipX + stride;
@@ -343,12 +356,29 @@
           bFootY = bLift;
           // Hip vertical bob — body rises when both feet are near-planted
           // (cos near 0), settles when one foot is fully lifted. Uses
-          // |cos(2·phase)| / 2 to get a 2× cadence bob with peaks at
-          // both cross-overs (planted, planted) and troughs at lifts.
-          // Magnitude tuned via slider. Re-routed from Fight Life's
-          // horizontal hipShift since horizontal sway needs depth cues
-          // to read; vertical bob reads natively in side view.
+          // (1 - |cos(phase)|) so peaks at both cross-overs (planted,
+          // planted) and troughs at lifts. Re-routed from Fight Life's
+          // horizontal hipShift since side view without iso depth
+          // doesn't read horizontal sway; vertical bob reads natively.
           hipBob = (1 - Math.abs(Math.cos(phase))) * p.walkHipSway;
+        } else if (mode === 'idle') {
+          // ─── Idle breath (piece 4) ─────────────────────────────
+          // Slow phase, single channel. Body rises and falls on the
+          // breath cycle (inhale up / exhale down). Shoulders add a
+          // bit of extra lift on inhale — chest expansion proxy. Hands
+          // ride the shoulder via IK, so they breathe automatically
+          // without their own driver. Feet stay planted (slider Y).
+          //
+          // Half-rectified sine: rest baseline + |sin| envelope. The
+          // body never dips BELOW rest — breathing is a rise from
+          // rest and return, not an oscillation around it. Reads more
+          // naturally than a centered sin.
+          // ──────────────────────────────────────────────────────────
+          const phase = af * p.idleSpeed;
+          hipBob = Math.abs(Math.sin(phase)) * p.idleBobAmp;
+          // Shoulder lift is applied as an additional Y offset on the
+          // shoulder joints AFTER hip bob. Computed here, applied at
+          // shoulder-split below via a captured local.
         }
 
         // ─── 2. Spine column with body lean ──────────────────────
@@ -378,13 +408,20 @@
         };
 
         // ─── 3. Shoulder + hip split (bob already in parents) ─────
+        // Idle adds an extra shoulder lift on inhale (on top of bob).
+        // Walk leaves it at 0.
+        let shoulderLift = 0;
+        if (mode === 'idle') {
+          const phase = af * p.idleSpeed;
+          shoulderLift = Math.abs(Math.sin(phase)) * p.idleShoulderAmp;
+        }
         const fShoulder = {
           x: shoulderMid.x + REST.frontShoulderX,
-          y: shoulderMid.y + REST.frontShoulderY,
+          y: shoulderMid.y + REST.frontShoulderY + shoulderLift,
         };
         const bShoulder = {
           x: shoulderMid.x + REST.backShoulderX,
-          y: shoulderMid.y + REST.backShoulderY,
+          y: shoulderMid.y + REST.backShoulderY + shoulderLift,
         };
         const fHip = { x: hipMid.x + REST.frontHipX, y: hipMid.y };
         const bHip = { x: hipMid.x + REST.backHipX, y: hipMid.y };
@@ -603,6 +640,10 @@
         { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 2, step: 0.05 },
         { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 4, step: 0.1 },
         { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 6, step: 0.1 },
+        { section: 'Idle (only active when idle)' },
+        { key: 'idleSpeed', label: 'breath rate (rad/s)', min: 0.3, max: 4, step: 0.1 },
+        { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 1.5, step: 0.05 },
+        { key: 'idleShoulderAmp', label: 'shoulder lift amp', min: 0, max: 1, step: 0.05 },
       ];
 
       const controlsEl = document.getElementById('controls');
@@ -650,25 +691,22 @@
       });
 
       // ─────────────────────────────────────────────────────────
-      // Mode toggle + animation loop (piece 2)
+      // Mode toggle + animation loop (pieces 2-4)
       //
-      // RAF runs only when mode === 'walk'. In static mode the canvas
-      // is rendered once per user input (slider/facing/reset) — no
-      // tick — so the static prototype experience from piece 1 is
-      // unchanged.
+      // RAF runs when mode is 'walk' or 'idle'. Static mode is single-
+      // render-on-input — no tick — so piece 1's static prototype
+      // experience is preserved.
       //
-      // af advances by deltaTime × walkSpeed each frame. The walk
-      // math reads phase = af * 2.2 directly (per walkGeo.js line 65),
-      // so walkSpeed of 1.0 gives ~1 cycle every 2.85s, and 3.0
-      // (default) gives ~1 cycle every 0.95s — a natural casual walk
-      // cadence. Slider exposes 0.5-8 rad/s for full tuning range.
+      // af accumulates pure elapsed time (seconds). Each mode applies
+      // its own speed multiplier inside resolveJoints, so walkSpeed
+      // doesn't leak into idle and vice versa.
       // ─────────────────────────────────────────────────────────
       const modeButtons = document.querySelectorAll('.toggle[data-mode]');
       let rafHandle = null;
       function tick(now) {
         const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
         lastFrameTime = now;
-        af += dt * pose.walkSpeed;
+        af += dt;
         render();
         rafHandle = requestAnimationFrame(tick);
       }
@@ -685,7 +723,7 @@
         btn.addEventListener('click', () => {
           mode = btn.getAttribute('data-mode');
           modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
-          if (mode === 'walk') startLoop();
+          if (mode === 'walk' || mode === 'idle') startLoop();
           else { stopLoop(); render(); }
         });
       });
@@ -703,11 +741,11 @@
       document.getElementById('randomize').addEventListener('click', () => {
         for (const c of CONTROLS) {
           if (c.section) continue;
-          // Don't randomize camera or walk-tuning params — they're
-          // calibration knobs, not pose state. User tunes walk
-          // explicitly; randomize affects pose only.
+          // Don't randomize camera or anim-tuning params — they're
+          // calibration knobs, not pose state. User tunes anim explicitly.
           if (c.key === 'zoom') continue;
           if (c.key.startsWith('walk')) continue;
+          if (c.key.startsWith('idle')) continue;
           pose[c.key] = c.min + Math.random() * (c.max - c.min);
           liveValues[c.key].inp.value = pose[c.key];
           liveValues[c.key].valSpan.textContent = pose[c.key].toFixed(2);
