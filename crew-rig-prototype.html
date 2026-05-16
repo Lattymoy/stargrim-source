@@ -298,6 +298,7 @@
         walkHipSway: 0.6,  // hipShift amplitude factor
         walkLiftPeak: 1.5, // foot-lift peak height in s-units
         walkKneePush: 1.8, // mid-swing knee-forward push factor
+        walkArmSwing: 2.0, // arm swing amplitude (X offset around hand baseline)
       };
 
       let facing = 1;
@@ -391,12 +392,35 @@
         // ─── 4. Arms — solveArm (targets can roam past reach) ────
         // World Y is up, so dir = -1 puts the elbow below the
         // shoulder-hand line — natural rest pose.
+        //
+        // Walk arm swing (piece 3): in walk mode the hand X target gets
+        // a phase-driven offset around the slider-defined baseline.
+        // Anti-phase to same-side leg — front arm peaks BACK when front
+        // leg peaks FORWARD. Diagonal coupling: front arm in-phase with
+        // back leg, back arm in-phase with front leg. Reads as a natural
+        // contralateral swing.
+        //
+        //   front leg X drives off  sin(phase)            (peaks fwd at π/2)
+        //   front arm X drives off  sin(phase + π) ≡ -sin → peaks BACK at π/2
+        //   back leg X drives off  -sin(phase)            (peaks back at π/2)
+        //   back arm X drives off   sin(phase)            (peaks FWD at π/2)
+        //
+        // Y is unmodulated for now — the shoulder bob from hip bob
+        // propagates upward naturally, giving subtle vertical motion to
+        // the hand via the IK without explicit Y swing.
+        let fHandX = p.fHandX;
+        let bHandX = p.bHandX;
+        if (mode === 'walk') {
+          const phase = af * 2.2;
+          fHandX = p.fHandX - Math.sin(phase) * p.walkArmSwing;
+          bHandX = p.bHandX + Math.sin(phase) * p.walkArmSwing;
+        }
         const fArm = solveArm(
-          fShoulder.x, fShoulder.y, p.fHandX, p.fHandY,
+          fShoulder.x, fShoulder.y, fHandX, p.fHandY,
           -1, REST.upperArm, REST.forearm,
         );
         const bArm = solveArm(
-          bShoulder.x, bShoulder.y, p.bHandX, p.bHandY,
+          bShoulder.x, bShoulder.y, bHandX, p.bHandY,
           -1, REST.upperArm, REST.forearm,
         );
 
@@ -578,6 +602,7 @@
         { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 4, step: 0.1 },
         { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 2, step: 0.05 },
         { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 4, step: 0.1 },
+        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 6, step: 0.1 },
       ];
 
       const controlsEl = document.getElementById('controls');

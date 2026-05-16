@@ -33,7 +33,7 @@ See [[Game Vision]] for pillars.
 |---|---|---|
 | Boot → Title scene flow | LIVE | Placeholder Phaser text on Title (Fight Life font pending) |
 | Scene transition contract | LIVE | Ported from vestige-gps. Empty cleanup body, fills as systems land |
-| Procedural sprite system | PARTIAL | Pieces 1-2 (rig core + IK + walk cycle) in `crew-rig-prototype.html`. Pieces 3+ pending. |
+| Procedural sprite system | PARTIAL | Pieces 1-3 (rig + IK + walk legs + walk arms) in `crew-rig-prototype.html`. Pieces 4+ pending. |
 | Save layer | SPEC DRAFT | Port from project-fist `src/career/save/` |
 | Bitmap font | SPEC DRAFT | Port from **project-fist** (Fight Life). Path TBD — deferred. |
 | Crew | SPEC DRAFT | Pillar 1 — design not started |
@@ -64,3 +64,4 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 | 2026-05-16 | Boot → Title flow live. Scene transition contract ported from vestige-gps. |
 | 2026-05-16 | Procedural sprite system piece 1 — rig core + 2-bone IK, posable. Iso dropped; pure 2D side-view + facing flip per Mac's direction. |
 | 2026-05-16 | Procedural sprite system piece 2 — walk cycle, ported from project-fist `walkGeo.js`. Legs only (arms slider-static); RAF loop at walkSpeed. |
+| 2026-05-16 | Procedural sprite system piece 3 — arm swing during walk. Anti-phase to legs (contralateral coupling), modulates around slider hand baseline. |
