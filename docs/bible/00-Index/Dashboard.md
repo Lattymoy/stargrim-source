@@ -33,7 +33,7 @@ See [[Game Vision]] for pillars.
 |---|---|---|
 | Boot → Title scene flow | LIVE | Placeholder Phaser text on Title (Fight Life font pending) |
 | Scene transition contract | LIVE | Ported from vestige-gps. Empty cleanup body, fills as systems land |
-| Procedural sprite system | PARTIAL | Pieces 1-4 (rig + IK + walk legs + walk arms + idle breath) in `crew-rig-prototype.html`. Pieces 5+ pending. |
+| Procedural sprite system | PARTIAL | Pieces 1-5 (rig + IK + walk + idle + pixel-art head) in `crew-rig-prototype.html`. Pieces 6+ pending. |
 | Save layer | SPEC DRAFT | Port from project-fist `src/career/save/` |
 | Bitmap font | SPEC DRAFT | Port from **project-fist** (Fight Life). Path TBD — deferred. |
 | Crew | SPEC DRAFT | Pillar 1 — design not started |
@@ -66,3 +66,4 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 | 2026-05-16 | Procedural sprite system piece 2 — walk cycle, ported from project-fist `walkGeo.js`. Legs only (arms slider-static); RAF loop at walkSpeed. |
 | 2026-05-16 | Procedural sprite system piece 3 — arm swing during walk. Anti-phase to legs (contralateral coupling), modulates around slider hand baseline. |
 | 2026-05-16 | Procedural sprite system piece 4 — idle breath. Slow body bob + shoulder lift on inhale. Tick refactored to accumulate pure time; speed applied per-mode. |
+| 2026-05-16 | Procedural sprite system piece 5 — pixel-art head replacing yellow circle. Side-view tapered silhouette, hair cap, single eye pixel, front-lit shading. Default palette only (variation in piece 9). |
