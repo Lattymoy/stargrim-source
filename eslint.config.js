@@ -1,0 +1,40 @@
+// ESLint v9 flat config.
+// Quiet by default — warnings are noise during build, errors only.
+
+export default [
+  {
+    files: ['src/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: {
+        // Browser
+        window: 'readonly',
+        document: 'readonly',
+        navigator: 'readonly',
+        console: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        setInterval: 'readonly',
+        clearInterval: 'readonly',
+        requestAnimationFrame: 'readonly',
+        cancelAnimationFrame: 'readonly',
+        localStorage: 'readonly',
+        sessionStorage: 'readonly',
+        indexedDB: 'readonly',
+        fetch: 'readonly',
+        Image: 'readonly',
+        Audio: 'readonly',
+        // Phaser global if loaded via script tag; harmless when imported.
+        Phaser: 'readonly',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      'no-undef': 'error',
+      'no-console': 'off', // allow during dev; tighten later
+      'prefer-const': 'error',
+      eqeqeq: ['error', 'always'],
+    },
+  },
+];

@@ -1,0 +1,30 @@
+# Game Vision
+
+## Pitch
+
+Mobile-first space RPG: scour solar systems, keep your crew alive, fight 2D slight-iso ground combat.
+
+## Pillars
+
+### 1. Crew is your lifeline
+
+Your crew is your lifeline to the stars. Maintain their well-being as you traverse a galaxy within the far reaches of space. Every member is a person with needs, not a stat block — neglect breaks the run before any enemy does.
+
+### 2. A known galaxy, uncharted by your kind
+
+Explore a known galaxy in the far universe — mapped by others, but never by humanity. Systems, worlds, and ruins exist before you arrive; your role is to discover what's already there, not to generate it.
+
+### 3. [DEFERRED]
+
+Third pillar reserved — to be decided in a later session. Likely candidate space: combat identity, progression shape, or persistence model. Do not invent in the interim.
+
+## What makes it different
+
+[TODO — fill once pillar 3 lands. This section reconciles the pillars into a one-paragraph differentiator versus FTL, Starsector, Cobalt Core, etc.]
+
+## Status
+
+- Pitch: **LOCKED** 2026-05-16
+- Pillars 1–2: **LOCKED** 2026-05-16
+- Pillar 3: **DEFERRED**
+- Differentiator paragraph: **TODO** (blocked on pillar 3)

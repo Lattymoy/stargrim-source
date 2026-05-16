@@ -1,0 +1,69 @@
+# Critical Rules
+
+Universal rules — proven across project-fist, starfire, vestige-gps. These are non-negotiable.
+
+---
+
+## Code
+
+- Canvas-rendered pixel art only — no SVG or DOM in the game world.
+- **ZERO emoji in rendering code** (atlas/canvas only).
+- VestigeFont (or whatever bitmap font ships) minimum scale 2 — scale 1 is unreadable on mobile.
+- Tier/rarity colors come from `CONFIG.tiers[...].color` — never hardcode hex.
+- Never remove comments/notes — they're intentional documentation.
+
+---
+
+## Scene lifecycle
+
+- Every `fadeTo` scene MUST call `cameras.main.fadeIn()` in `create()`.
+- Every `scene.start()` MUST be preceded by `SceneTransitionRenderer.cleanup(this)` + `validateTransition(target, data)`.
+- Every scene MUST have `shutdown()` that calls `SceneTransitionRenderer.cleanup(this)`.
+- Null ALL guarded refs in `init()` reset block. When `scene.start()` restarts, Phaser destroys objects but JS refs survive on `this` — guards like `if (this.X) return` see destroyed objects and skip recreation.
+- All renderer functions using `scene.add` must guard against destroyed scenes: `if (!scene || !scene.add) return`.
+
+---
+
+## Context discipline
+
+- **GREP FIRST.** Before saying "X doesn't exist," asking Mac to recall a value, or running `ls`/`find` — run `grep -rn` for content keywords across the tree. Filenames rarely match topics; content does. #1 repeated failure across sessions.
+- grep tight patterns → `view_range` on hits only. **Never** full-file read >200 lines.
+- One target at a time; don't re-read context.
+- `str_replace` over rewriting.
+
+---
+
+## Refactor methodology
+
+- **Byte-level verification every commit** — extract bodies pre/post, diff for equivalence. Harnesses miss cold-path drift.
+- **Audit → deep review → revise → execute.** Deep review catches what audit misses.
+- Lock scope before code but allow reality to revise.
+- Recognize when to STOP — deferral isn't refusal-to-finish if cost-benefit is honest.
+
+---
+
+## Component/feature redesign
+
+- Develop pieces **1-by-1** — design → solo-tune → lock → next.
+- Bulk design **forbidden**.
+- Re-tuning a locked piece needs explicit Mac approval.
+- Solo-tune in standalone prototype HTMLs at repo root.
+
+---
+
+## Visual changes
+
+- When Mac says a visual is wrong, his eyes are right — don't defend math.
+- After 2 failed iterations, stop and ask.
+- "Don't touch X" / "just do Y" = hard constraints. Reverts = stop signal, not cue to retry.
+- New visual treatment commits ship before/after gallery in `public/visual-changes/<feature>/`. Rollout commits (existing treatment applied to new surfaces) do not need gallery entries.
+
+---
+
+## Forbidden phrases unless Mac approves
+
+"Known limitation," "deferred," "accepted tradeoff" — these are refusal-to-finish signals. Default to building, not specifying. Out-of-budget mid-flight: checkpoint as working code with TODOs, never a design-doc commit. Go big or go home.
+
+---
+
+Source: `NEW-PROJECT-INSTRUCTIONS.md` (project root). If this file diverges from the source, the source wins — re-sync immediately.

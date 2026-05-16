@@ -1,0 +1,60 @@
+# Dashboard
+
+**Active arc:** Bootstrap — repo + bible + Tier A ports + first deploy.
+
+---
+
+## Project
+
+| | |
+|---|---|
+| **Codename** | Project Pace (final name TBD) |
+| **Version** | 0.1.0 |
+| **Stack** | HTML5 + Phaser 3.60 + Vite |
+| **Language** | JavaScript (ES modules) |
+| **Platform** | Mobile-first, PC secondary |
+| **Saves** | TBD (IndexedDB or localStorage — decide before save layer lands) |
+| **Source** | `Lattymoy/project-pace` (private) |
+| **Deploy** | `https://lattymoy.github.io/project-pace/` |
+
+---
+
+## Pitch
+
+Mobile-first space RPG: scour solar systems, keep your crew alive, fight 2D slight-iso ground combat.
+
+See [[Game Vision]] for pillars.
+
+---
+
+## Systems
+
+| System | Status | Notes |
+|---|---|---|
+| Boot → Title scene flow | SPEC DRAFT | Step 6 of first-session checklist |
+| Save layer | SPEC DRAFT | Port from project-fist `src/career/save/` |
+| Bitmap font | SPEC DRAFT | Port from **project-fist** (Fight Life). Path TBD — deferred. |
+| Crew | SPEC DRAFT | Pillar 1 — design not started |
+| Solar system exploration | SPEC DRAFT | Pillar 2 — design not started |
+| Ground combat (2D slight-iso) | SPEC DRAFT | Design deferred |
+| Static-analysis script | SPEC DRAFT | Port from starfire `scripts/starfire-check.mjs` |
+| Release-notes validator | SPEC DRAFT | Port from project-fist `test-harness/audit-release-process.mjs` |
+
+Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` / `DEFERRED` / `SUPERSEDED`.
+
+---
+
+## Open decisions
+
+- **Pillar 3** — deferred to later session. Blocks differentiator paragraph in [[Game Vision]].
+- **Final game name** — placeholder "Project Pace" until locked.
+- **Save backend** — IndexedDB vs localStorage. Pick before porting save layer.
+- **Font source path** — Fight Life font from project-fist, exact path deferred. Resolve before Tier A port.
+
+---
+
+## Recent activity
+
+| Date | What |
+|---|---|
+| 2026-05-16 | Bible bootstrapped. Vision pitch + pillars 1–2 locked. |

@@ -1,0 +1,24 @@
+import { defineConfig } from 'vite';
+import { resolve } from 'path';
+
+// IMPORTANT: base path matches gh-pages deploy URL https://lattymoy.github.io/project-pace/
+// Prototype HTMLs at repo root MUST be added to rollupOptions.input or they 404 on gh-pages.
+// See NEW-PROJECT-INSTRUCTIONS.md → "Standalone prototypes".
+
+export default defineConfig({
+  base: '/project-pace/',
+  build: {
+    target: 'es2020',
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        // Add prototypes here as they get authored, e.g.:
+        // crewPrototype: resolve(__dirname, 'crew-prototype.html'),
+      },
+    },
+  },
+  server: {
+    host: true, // bind to LAN for mobile device testing
+    port: 5173,
+  },
+});
