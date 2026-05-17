@@ -695,10 +695,12 @@
       // ─────────────────────────────────────────────────────────
       const ALL_FRAMES = {
         idle: [
-          // idle frame 1 — RE-EXTRACTED at F=8 center sampling.
-          // Native: 14×22 (was 11×18 at wrong F=10).
-          // 146 runs preserving exact reference pixels.
-          // Canonical template — everything else derives from this.
+          // idle frame 1 — F=8 center sampling + BG-color-distance mask.
+          // Native: 14×22, 156 runs.
+          // Previous extraction had eye pupil dropped by overly-aggressive
+          // brightness-based BG mask. Switched to RGB-distance from sampled
+          // BG color (36,36,38) so near-black sprite pixels (eye pupil,
+          // gun-shadow, boot detail) are preserved instead of being dropped.
           {
             size: [14, 22],
             anchorX: 4.714286,
@@ -716,6 +718,7 @@
               { y: 1, x: 8, w: 1, c:"#1b110b" },
               { y: 1, x: 9, w: 1, c:"#372315" },
               { y: 1, x:10, w: 1, c:"#372415" },
+              { y: 2, x: 0, w: 1, c:"#1d140e" },
               { y: 2, x: 1, w: 1, c:"#372315" },
               { y: 2, x: 2, w: 1, c:"#3b2616" },
               { y: 2, x: 3, w: 1, c:"#573b23" },
@@ -742,27 +745,34 @@
               { y: 6, x: 4, w: 1, c:"#71482a" },
               { y: 6, x: 5, w: 1, c:"#fcc488" },
               { y: 6, x: 6, w: 1, c:"#ffc68d" },
+              { y: 6, x: 8, w: 1, c:"#110b0c" },
               { y: 6, x: 9, w: 1, c:"#493122" },
               { y: 7, x: 3, w: 1, c:"#402a18" },
               { y: 7, x: 4, w: 1, c:"#8e552f" },
               { y: 7, x: 5, w: 1, c:"#fcb67c" },
               { y: 7, x: 6, w: 1, c:"#fbb278" },
+              { y: 7, x: 7, w: 1, c:"#080708" },
               { y: 7, x: 8, w: 1, c:"#d8ac7a" },
               { y: 7, x: 9, w: 1, c:"#3d332b" },
+              { y: 7, x:10, w: 1, c:"#151818" },
+              { y: 7, x:11, w: 1, c:"#141212" },
+              { y: 7, x:12, w: 1, c:"#161514" },
               { y: 8, x: 3, w: 1, c:"#2e304a" },
               { y: 8, x: 4, w: 1, c:"#fbb375" },
               { y: 8, x: 5, w: 1, c:"#f9b47a" },
               { y: 8, x: 6, w: 1, c:"#f6b37c" },
+              { y: 8, x: 8, w: 1, c:"#383636" },
+              { y: 8, x: 9, w: 1, c:"#363433" },
               { y: 8, x:10, w: 1, c:"#4b494a" },
               { y: 8, x:11, w: 1, c:"#797777" },
               { y: 8, x:12, w: 1, c:"#6d6c6b" },
               { y: 8, x:13, w: 1, c:"#464544" },
-              { y: 9, x: 1, w: 1, c:"#1d252f" },
               { y: 9, x: 2, w: 1, c:"#202d4e" },
               { y: 9, x: 3, w: 1, c:"#17254a" },
               { y: 9, x: 4, w: 1, c:"#fab782" },
               { y: 9, x: 5, w: 1, c:"#1f3157" },
               { y: 9, x: 6, w: 1, c:"#1e2b4b" },
+              { y: 9, x: 7, w: 1, c:"#1a1918" },
               { y: 9, x: 8, w: 1, c:"#7b7b78" },
               { y: 9, x: 9, w: 1, c:"#797878" },
               { y: 9, x:10, w: 1, c:"#716f6f" },
@@ -806,6 +816,7 @@
               { y:15, x: 4, w: 1, c:"#3a1907" },
               { y:15, x: 5, w: 1, c:"#faf2eb" },
               { y:15, x: 6, w: 1, c:"#fefdfd" },
+              { y:15, x: 7, w: 1, c:"#0e0905" },
               { y:15, x: 8, w: 1, c:"#fcbb80" },
               { y:16, x: 1, w: 1, c:"#462815" },
               { y:16, x: 2, w: 1, c:"#371b0c" },
@@ -813,6 +824,7 @@
               { y:16, x: 4, w: 1, c:"#512a12" },
               { y:16, x: 5, w: 1, c:"#ffffff" },
               { y:16, x: 6, w: 1, c:"#f8f8f8" },
+              { y:16, x: 7, w: 1, c:"#040302" },
               { y:16, x: 8, w: 1, c:"#fabd86" },
               { y:17, x: 1, w: 1, c:"#472716" },
               { y:17, x: 2, w: 1, c:"#492715" },
@@ -2828,14 +2840,9 @@
       // ─────────────────────────────────────────────────────────
       // Body parts — idle 1 decomposed for rig articulation.
       //
-      // HEAD = pixels at sprite y >= 14 (hair + face + chin).
-      //        Local origin at chin. Attaches to headPivot joint.
-      // BODY = pixels at sprite y <  14 (shirt + arms + gun + 
-      //        legs + boots). Local origin at hipMid level.
-      //        Attaches to hipMid joint.
-      //
-      // run.x / run.y are LOCAL coords relative to the joint.
-      // Source: scripts/split_idle1_parts.py from idle1-F8.json.
+      // V2: re-split from BG-fixed F=8 extraction. Eye pupil and
+      // other near-black sprite pixels now preserved (were being
+      // dropped as background in v1).
       // ─────────────────────────────────────────────────────────
       const IDLE_PARTS = {
         head: {
@@ -2853,6 +2860,7 @@
             { y:  1, x: -0.71, w: 1, c:"#3a1907" },
             { y:  1, x:  0.29, w: 1, c:"#faf2eb" },
             { y:  1, x:  1.29, w: 1, c:"#fefdfd" },
+            { y:  1, x:  2.29, w: 1, c:"#0e0905" },
             { y:  1, x:  3.29, w: 1, c:"#fcbb80" },
             { y:  2, x: -3.71, w: 1, c:"#462815" },
             { y:  2, x: -2.71, w: 1, c:"#371b0c" },
@@ -2860,6 +2868,7 @@
             { y:  2, x: -0.71, w: 1, c:"#512a12" },
             { y:  2, x:  0.29, w: 1, c:"#ffffff" },
             { y:  2, x:  1.29, w: 1, c:"#f8f8f8" },
+            { y:  2, x:  2.29, w: 1, c:"#040302" },
             { y:  2, x:  3.29, w: 1, c:"#fabd86" },
             { y:  3, x: -3.71, w: 1, c:"#472716" },
             { y:  3, x: -2.71, w: 1, c:"#492715" },
@@ -2914,6 +2923,7 @@
             { y: -6, x:  3.29, w: 1, c:"#1b110b" },
             { y: -6, x:  4.29, w: 1, c:"#372315" },
             { y: -6, x:  5.29, w: 1, c:"#372415" },
+            { y: -5, x: -4.71, w: 1, c:"#1d140e" },
             { y: -5, x: -3.71, w: 1, c:"#372315" },
             { y: -5, x: -2.71, w: 1, c:"#3b2616" },
             { y: -5, x: -1.71, w: 1, c:"#573b23" },
@@ -2940,27 +2950,34 @@
             { y: -1, x: -0.71, w: 1, c:"#71482a" },
             { y: -1, x:  0.29, w: 1, c:"#fcc488" },
             { y: -1, x:  1.29, w: 1, c:"#ffc68d" },
+            { y: -1, x:  3.29, w: 1, c:"#110b0c" },
             { y: -1, x:  4.29, w: 1, c:"#493122" },
             { y:  0, x: -1.71, w: 1, c:"#402a18" },
             { y:  0, x: -0.71, w: 1, c:"#8e552f" },
             { y:  0, x:  0.29, w: 1, c:"#fcb67c" },
             { y:  0, x:  1.29, w: 1, c:"#fbb278" },
+            { y:  0, x:  2.29, w: 1, c:"#080708" },
             { y:  0, x:  3.29, w: 1, c:"#d8ac7a" },
             { y:  0, x:  4.29, w: 1, c:"#3d332b" },
+            { y:  0, x:  5.29, w: 1, c:"#151818" },
+            { y:  0, x:  6.29, w: 1, c:"#141212" },
+            { y:  0, x:  7.29, w: 1, c:"#161514" },
             { y:  1, x: -1.71, w: 1, c:"#2e304a" },
             { y:  1, x: -0.71, w: 1, c:"#fbb375" },
             { y:  1, x:  0.29, w: 1, c:"#f9b47a" },
             { y:  1, x:  1.29, w: 1, c:"#f6b37c" },
+            { y:  1, x:  3.29, w: 1, c:"#383636" },
+            { y:  1, x:  4.29, w: 1, c:"#363433" },
             { y:  1, x:  5.29, w: 1, c:"#4b494a" },
             { y:  1, x:  6.29, w: 1, c:"#797777" },
             { y:  1, x:  7.29, w: 1, c:"#6d6c6b" },
             { y:  1, x:  8.29, w: 1, c:"#464544" },
-            { y:  2, x: -3.71, w: 1, c:"#1d252f" },
             { y:  2, x: -2.71, w: 1, c:"#202d4e" },
             { y:  2, x: -1.71, w: 1, c:"#17254a" },
             { y:  2, x: -0.71, w: 1, c:"#fab782" },
             { y:  2, x:  0.29, w: 1, c:"#1f3157" },
             { y:  2, x:  1.29, w: 1, c:"#1e2b4b" },
+            { y:  2, x:  2.29, w: 1, c:"#1a1918" },
             { y:  2, x:  3.29, w: 1, c:"#7b7b78" },
             { y:  2, x:  4.29, w: 1, c:"#797878" },
             { y:  2, x:  5.29, w: 1, c:"#716f6f" },
