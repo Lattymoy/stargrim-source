@@ -39,17 +39,12 @@ OUT.mkdir(parents=True, exist_ok=True)
 def load_rgb(p): return np.array(Image.open(p).convert("RGB"), dtype=np.uint8)
 
 
-def downscale_mode(arr, F):
-    """Mode-downsample by factor F: most common color in each F×F block."""
+def downscale_center(arr, F):
+    """Center-pixel sampling: pick pixel at (F/2, F/2) of each F×F block.
+    Preserves exact native pixels when upscale is clean integer."""
     h, w, _ = arr.shape
     H, W = (h // F) * F, (w // F) * F
-    out = np.zeros((H // F, W // F, 3), dtype=np.uint8)
-    for y in range(H // F):
-        for x in range(W // F):
-            block = arr[y*F:(y+1)*F, x*F:(x+1)*F].reshape(-1, 3)
-            pixels = [tuple(p) for p in block]
-            out[y, x] = Counter(pixels).most_common(1)[0][0]
-    return out
+    return arr[:H, :W][F // 2::F, F // 2::F].copy()
 
 
 def is_bg_mask(arr):
@@ -206,7 +201,7 @@ sources = {}
 for fname, F in [("14751.png", 10), ("14763.png", 13)]:
     arr = load_rgb(Path(f"/mnt/user-data/uploads/{fname}"))
     print(f"  {fname}: {arr.shape[1]}×{arr.shape[0]}, F={F}")
-    native = downscale_mode(arr, F)
+    native = downscale_center(arr, F)
     sources[fname] = native
     print(f"    native: {native.shape[1]}×{native.shape[0]}")
 
