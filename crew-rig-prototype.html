@@ -162,6 +162,11 @@
         <button class="toggle" data-mode="idle">idle</button>
         <button class="toggle" data-mode="walk">walking</button>
       </div>
+      <div class="row">
+        <span class="label">render:</span>
+        <button class="toggle active" data-render="ref">reference (1-to-1)</button>
+        <button class="toggle" data-render="rig">rig (debug)</button>
+      </div>
 
       <div class="legend">
         <span><span class="dot head"></span>head pivot</span>
@@ -319,6 +324,7 @@
 
       let facing = 1;
       let mode = 'static';  // 'static' | 'walk'
+      let showRef = true;   // when true, render reference-extracted pixels instead of bone rig
       let af = 0;           // running animation phase counter
       let lastFrameTime = 0;
       const defaultPose = JSON.parse(JSON.stringify(pose));
@@ -661,10 +667,164 @@
         ctx.restore();
       }
 
+      // ─────────────────────────────────────────────────────────
+      // Reference frame data
+      //
+      // Extracted from /mnt/user-data/uploads/14751.png (sheet F=10
+      // mode-downsampled) — idle frame 1. Each entry is a horizontal
+      // run of identical pixel color at world coords (x, y), y=0 is
+      // the BOTTOM row (feet), y=17 is the TOP (hair).
+      //
+      // anchorX: where the feet's mid-line sits in the sprite. The
+      // render function uses this so the character's feet are at
+      // world (0, 0) regardless of sprite asymmetry.
+      //
+      // colors are exact RGB values from the reference (~80 distinct
+      // values due to source compression noise — palette quantization
+      // is a piece-9 modular-variation concern, NOT a 1-to-1-match
+      // concern). See scripts/export_idle1_runs.py.
+      // ─────────────────────────────────────────────────────────
+      const IDLE_1 = {
+        size: [10, 18],
+        anchorX: 3.857142857142857,
+        runs: [
+          { y: 0, x: 0, w: 1, c:"#1d130b" },
+          { y: 0, x: 1, w: 1, c:"#1b120b" },
+          { y: 0, x: 2, w: 2, c:"#1d130c" },
+          { y: 0, x: 6, w: 1, c:"#1e140d" },
+          { y: 0, x: 7, w: 1, c:"#1c130b" },
+          { y: 0, x: 8, w: 1, c:"#1b120b" },
+          { y: 1, x: 0, w: 1, c:"#1c130c" },
+          { y: 1, x: 1, w: 1, c:"#372315" },
+          { y: 1, x: 2, w: 1, c:"#352214" },
+          { y: 1, x: 6, w: 1, c:"#1e140d" },
+          { y: 1, x: 7, w: 1, c:"#372316" },
+          { y: 1, x: 8, w: 1, c:"#382516" },
+          { y: 2, x: 1, w: 1, c:"#382517" },
+          { y: 2, x: 2, w: 1, c:"#5e3d23" },
+          { y: 2, x: 3, w: 1, c:"#5d3c23" },
+          { y: 2, x: 7, w: 1, c:"#593a22" },
+          { y: 3, x: 2, w: 1, c:"#623f24" },
+          { y: 3, x: 3, w: 1, c:"#634024" },
+          { y: 3, x: 6, w: 1, c:"#372315" },
+          { y: 3, x: 7, w: 1, c:"#634024" },
+          { y: 4, x: 3, w: 1, c:"#644023" },
+          { y: 4, x: 4, w: 1, c:"#3c2718" },
+          { y: 4, x: 5, w: 1, c:"#442b19" },
+          { y: 4, x: 7, w: 1, c:"#614026" },
+          { y: 5, x: 3, w: 1, c:"#5d3a22" },
+          { y: 5, x: 4, w: 1, c:"#faba82" },
+          { y: 5, x: 5, w: 1, c:"#ffc88d" },
+          { y: 5, x: 7, w: 1, c:"#452c20" },
+          { y: 6, x: 2, w: 1, c:"#1e2c48" },
+          { y: 6, x: 3, w: 1, c:"#fab47a" },
+          { y: 6, x: 4, w: 1, c:"#fab377" },
+          { y: 6, x: 5, w: 1, c:"#fab479" },
+          { y: 7, x: 2, w: 1, c:"#223254" },
+          { y: 7, x: 3, w: 1, c:"#f8b784" },
+          { y: 7, x: 4, w: 1, c:"#203055" },
+          { y: 7, x: 5, w: 1, c:"#1e2b4a" },
+          { y: 7, x: 7, w: 1, c:"#797979" },
+          { y: 7, x: 8, w: 1, c:"#737373" },
+          { y: 7, x: 9, w: 1, c:"#757474" },
+          { y: 8, x: 1, w: 1, c:"#1f2e52" },
+          { y: 8, x: 2, w: 1, c:"#1e2e51" },
+          { y: 8, x: 3, w: 1, c:"#1e2c4d" },
+          { y: 8, x: 4, w: 1, c:"#1f2d4f" },
+          { y: 8, x: 5, w: 1, c:"#202f52" },
+          { y: 8, x: 6, w: 1, c:"#1f2e50" },
+          { y: 9, x: 1, w: 1, c:"#1f2d4f" },
+          { y: 9, x: 2, w: 1, c:"#1e2d4f" },
+          { y: 9, x: 3, w: 1, c:"#1f2e51" },
+          { y: 9, x: 4, w: 1, c:"#202e51" },
+          { y: 9, x: 5, w: 1, c:"#1f2e50" },
+          { y: 9, x: 6, w: 1, c:"#1f2e51" },
+          { y:10, x: 2, w: 1, c:"#1f2f52" },
+          { y:10, x: 3, w: 1, c:"#1f2e51" },
+          { y:10, x: 4, w: 1, c:"#202e4e" },
+          { y:10, x: 5, w: 1, c:"#202f4e" },
+          { y:10, x: 6, w: 1, c:"#1d2e52" },
+          { y:11, x: 3, w: 1, c:"#402312" },
+          { y:11, x: 4, w: 1, c:"#fdb579" },
+          { y:11, x: 5, w: 1, c:"#fdb478" },
+          { y:11, x: 6, w: 1, c:"#fcb67b" },
+          { y:12, x: 3, w: 1, c:"#4b2711" },
+          { y:12, x: 4, w: 1, c:"#fdfdfd" },
+          { y:12, x: 5, w: 1, c:"#fcfcfc" },
+          { y:13, x: 1, w: 1, c:"#462715" },
+          { y:13, x: 2, w: 1, c:"#482814" },
+          { y:13, x: 3, w: 1, c:"#512a12" },
+          { y:13, x: 4, w: 1, c:"#ffffff" },
+          { y:13, x: 5, w: 1, c:"#fbfbfb" },
+          { y:13, x: 7, w: 1, c:"#fabf8c" },
+          { y:14, x: 1, w: 1, c:"#482715" },
+          { y:14, x: 2, w: 1, c:"#703a1c" },
+          { y:14, x: 3, w: 1, c:"#723b1b" },
+          { y:14, x: 4, w: 1, c:"#6d381c" },
+          { y:14, x: 5, w: 1, c:"#6d381a" },
+          { y:14, x: 6, w: 1, c:"#fdbc7f" },
+          { y:14, x: 7, w: 1, c:"#64341a" },
+          { y:15, x: 2, w: 1, c:"#703a1c" },
+          { y:15, x: 3, w: 1, c:"#723b1c" },
+          { y:15, x: 4, w: 1, c:"#713a1b" },
+          { y:15, x: 5, w: 1, c:"#6f381a" },
+          { y:15, x: 6, w: 1, c:"#6e3719" },
+          { y:15, x: 7, w: 1, c:"#70391b" },
+          { y:15, x: 8, w: 1, c:"#703a1b" },
+          { y:16, x: 3, w: 1, c:"#70391b" },
+          { y:16, x: 4, w: 1, c:"#723a1b" },
+          { y:16, x: 5, w: 1, c:"#70391a" },
+          { y:16, x: 6, w: 1, c:"#6e381a" },
+          { y:16, x: 7, w: 1, c:"#6a371b" },
+          { y:17, x: 4, w: 1, c:"#6e381a" },
+          { y:17, x: 5, w: 1, c:"#6e381b" },
+          { y:17, x: 6, w: 1, c:"#70391a" },
+        ],
+      };
+
+      // ─────────────────────────────────────────────────────────
+      // drawReferenceFrame — render extracted reference pixel data.
+      //
+      // Anchors the sprite's feet-mid at world (0, 0). Applies the
+      // current `facing` value so character flips correctly.
+      //
+      // Local pixel coords: y=0 = bottom row, increases upward.
+      // x relative to sprite-left; we subtract anchorX so x=0 sits
+      // at feet-mid.
+      // ─────────────────────────────────────────────────────────
+      function drawReferenceFrame(frame, p) {
+        const z = p.zoom;
+        ctx.save();
+        // Anchor at world (0, 0) = feet-mid.
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(facing, 1);
+
+        for (const run of frame.runs) {
+          const lx = run.x - frame.anchorX;
+          const ly = run.y;
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z); // top edge of pixel
+          const sw = Math.ceil(run.w * z);
+          const sh = Math.ceil(z);
+          ctx.fillStyle = run.c;
+          ctx.fillRect(sx, sy, sw, sh);
+        }
+
+        ctx.restore();
+      }
+
       function render() {
         ctx.fillStyle = '#181820';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         drawGround();
+
+        if (showRef) {
+          // 1-to-1 reference render — exact pixels from idle frame 1.
+          // No bones, no joints, no IK. Will be animated via per-frame
+          // grids once walk/aim/shoot frames are extracted.
+          drawReferenceFrame(IDLE_1, pose);
+          return;
+        }
 
         const j = resolveJoints(pose);
 
@@ -782,6 +942,15 @@
         btn.addEventListener('click', () => {
           facing = parseInt(btn.getAttribute('data-facing'), 10);
           facingButtons.forEach((b) => b.classList.toggle('active', b === btn));
+          render();
+        });
+      });
+
+      const renderButtons = document.querySelectorAll('.toggle[data-render]');
+      renderButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          showRef = btn.getAttribute('data-render') === 'ref';
+          renderButtons.forEach((b) => b.classList.toggle('active', b === btn));
           render();
         });
       });
