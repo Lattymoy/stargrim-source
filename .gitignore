@@ -5,3 +5,5 @@ dist
 .env
 .env.local
 .vite
+scripts/out/
+scripts/__pycache__/
