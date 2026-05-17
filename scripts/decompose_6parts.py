@@ -48,15 +48,20 @@ def classify(sx, sy):
         if sx <= 1: return "bArm"
         if sx >= 6: return "fArm"
         return "torso"
-    return "legs"
+    # legs split at x=3 (the gap between legs in the sprite)
+    if sx < 3: return "bLeg"
+    return "fLeg"
 
 # Pivots in sprite coords
+# bHip sprite x = anchor_x + REST.backHipX = 3.5 + (-1) = 2.5
+# fHip sprite x = anchor_x + REST.frontHipX = 3.5 + 1 = 4.5
 PIVOTS = {
     "head":  (ax,         14),
     "torso": (ax,         13),
     "bArm":  (ax - 1.5,   13),
     "fArm":  (ax + 1.5,   13),
-    "legs":  (ax,          5),
+    "bLeg":  (ax - 1.0,    5),
+    "fLeg":  (ax + 1.0,    5),
 }
 
 # Joint each part attaches to (rig joint name)
@@ -65,7 +70,8 @@ ATTACHES = {
     "torso": "shoulderMid",
     "bArm":  "bShoulder",
     "fArm":  "fShoulder",
-    "legs":  "hipMid",
+    "bLeg":  "bHip",
+    "fLeg":  "fHip",
 }
 
 parts = {k: {"runs": [], "pivotSprite": list(PIVOTS[k]), "attachJoint": ATTACHES[k]} for k in PIVOTS}
