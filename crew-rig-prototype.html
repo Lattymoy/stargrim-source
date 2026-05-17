@@ -166,8 +166,9 @@
       </div>
       <div class="row">
         <span class="label">render:</span>
-        <button class="toggle active" data-render="ref">reference (1-to-1)</button>
-        <button class="toggle" data-render="rig">rig (debug)</button>
+        <button class="toggle active" data-render="rigged">rigged (parts at joints)</button>
+        <button class="toggle" data-render="flat">flat (reference)</button>
+        <button class="toggle" data-render="debug">debug (bones)</button>
       </div>
 
       <div class="legend">
@@ -262,19 +263,26 @@
       // Vertical map (foot at y=0):
       //   y 0–2   boots
       //   y 2–7   pants
-      //   y 7–11  shirt / torso
-      //   y 11–12 neck
-      //   y 12–17 head (chin to top-of-hair)
+      //   y 0-2    boots
+      //   y 2-7    pants
+      //   y 7-13   shirt / torso
+      //   y 13-14  neck
+      //   y 14-22  head (chin to top-of-hair)
+      //
+      // 2026-05-16: re-measured against the F=8 idle 1 extraction
+      // (14×22 sprite). headPivotY moved from 12 → 14, shoulderMidY
+      // from 11 → 13 to match the actual chin/shoulder positions in
+      // the reference pixel grid.
       // ─────────────────────────────────────────────────────────
       const REST = {
         hipMidY: 7,
-        shoulderMidY: 11,
-        neckY: 12,
-        headPivotY: 12,    // chin
+        shoulderMidY: 13,
+        neckY: 13.5,
+        headPivotY: 14,    // chin
         headRadius: 2,     // unused for pixel-art head, kept for joint dot
 
-        frontShoulderX: 1,
-        backShoulderX: -1,
+        frontShoulderX: 1.5,
+        backShoulderX: -1.5,
         frontShoulderY: 0,
         backShoulderY: 0.5,
         frontHipX: 1,
@@ -325,8 +333,8 @@
       };
 
       let facing = 1;
-      let mode = 'static';  // 'static' | 'walk'
-      let showRef = true;   // when true, render reference-extracted pixels instead of bone rig
+      let mode = 'static';  // 'static' | 'walk' | 'idle' | 'aim' | 'shoot'
+      let renderMode = 'rigged';  // 'rigged' | 'flat' | 'debug'
       let af = 0;           // running animation phase counter
       let lastFrameTime = 0;
       const defaultPose = JSON.parse(JSON.stringify(pose));
@@ -2805,6 +2813,222 @@
       }
 
       // ─────────────────────────────────────────────────────────
+      // IDLE_PARTS — idle 1 decomposed into body parts.
+      //
+      // Each part's runs are stored in LOCAL coords relative to the
+      // part's joint anchor. drawRiggedPart() translates each part to
+      // its joint's WORLD position and renders.
+      //
+      // In idle pose, joints are at REST → rigged output is identical
+      // to the flat reference render. When joints move, parts move
+      // with them (head bob, walk, etc.).
+      //
+      // Source: scripts/split_idle1_parts.py.
+      // ─────────────────────────────────────────────────────────
+      // ─────────────────────────────────────────────────────────
+      // Body parts — idle 1 decomposed for rig articulation.
+      //
+      // HEAD = pixels at sprite y >= 14 (hair + face + chin).
+      //        Local origin at chin. Attaches to headPivot joint.
+      // BODY = pixels at sprite y <  14 (shirt + arms + gun + 
+      //        legs + boots). Local origin at hipMid level.
+      //        Attaches to hipMid joint.
+      //
+      // run.x / run.y are LOCAL coords relative to the joint.
+      // Source: scripts/split_idle1_parts.py from idle1-F8.json.
+      // ─────────────────────────────────────────────────────────
+      const IDLE_PARTS = {
+        head: {
+          attachJoint: "headPivot",
+          runs: [
+            { y:  0, x: -1.71, w: 1, c:"#402313" },
+            { y:  0, x: -0.71, w: 1, c:"#fab073" },
+            { y:  0, x:  0.29, w: 1, c:"#fdb67b" },
+            { y:  0, x:  1.29, w: 1, c:"#fdb578" },
+            { y:  0, x:  2.29, w: 1, c:"#fcb578" },
+            { y:  0, x:  3.29, w: 1, c:"#f9b077" },
+            { y:  1, x: -3.71, w: 1, c:"#482a16" },
+            { y:  1, x: -2.71, w: 1, c:"#30190e" },
+            { y:  1, x: -1.71, w: 1, c:"#f4b984" },
+            { y:  1, x: -0.71, w: 1, c:"#3a1907" },
+            { y:  1, x:  0.29, w: 1, c:"#faf2eb" },
+            { y:  1, x:  1.29, w: 1, c:"#fefdfd" },
+            { y:  1, x:  3.29, w: 1, c:"#fcbb80" },
+            { y:  2, x: -3.71, w: 1, c:"#462815" },
+            { y:  2, x: -2.71, w: 1, c:"#371b0c" },
+            { y:  2, x: -1.71, w: 1, c:"#f7ba84" },
+            { y:  2, x: -0.71, w: 1, c:"#512a12" },
+            { y:  2, x:  0.29, w: 1, c:"#ffffff" },
+            { y:  2, x:  1.29, w: 1, c:"#f8f8f8" },
+            { y:  2, x:  3.29, w: 1, c:"#fabd86" },
+            { y:  3, x: -3.71, w: 1, c:"#472716" },
+            { y:  3, x: -2.71, w: 1, c:"#492715" },
+            { y:  3, x: -1.71, w: 1, c:"#4a2814" },
+            { y:  3, x: -0.71, w: 1, c:"#6b361b" },
+            { y:  3, x:  0.29, w: 1, c:"#fab475" },
+            { y:  3, x:  1.29, w: 1, c:"#f8ac6d" },
+            { y:  3, x:  2.29, w: 1, c:"#fdbc7f" },
+            { y:  3, x:  3.29, w: 1, c:"#fbbc82" },
+            { y:  4, x: -3.71, w: 1, c:"#733e1f" },
+            { y:  4, x: -2.71, w: 1, c:"#723b1c" },
+            { y:  4, x: -1.71, w: 1, c:"#713a1b" },
+            { y:  4, x: -0.71, w: 1, c:"#723a1c" },
+            { y:  4, x:  0.29, w: 1, c:"#6e381b" },
+            { y:  4, x:  1.29, w: 1, c:"#6c371a" },
+            { y:  4, x:  2.29, w: 1, c:"#713a1a" },
+            { y:  4, x:  3.29, w: 1, c:"#733a1a" },
+            { y:  4, x:  4.29, w: 1, c:"#64341a" },
+            { y:  5, x: -1.71, w: 1, c:"#6f391c" },
+            { y:  5, x: -0.71, w: 1, c:"#6f381b" },
+            { y:  5, x:  0.29, w: 1, c:"#72391a" },
+            { y:  5, x:  1.29, w: 1, c:"#70381a" },
+            { y:  5, x:  2.29, w: 2, c:"#6e3719" },
+            { y:  5, x:  4.29, w: 1, c:"#703a1b" },
+            { y:  6, x: -1.71, w: 1, c:"#703b1d" },
+            { y:  6, x: -0.71, w: 1, c:"#743b1b" },
+            { y:  6, x:  0.29, w: 1, c:"#70391a" },
+            { y:  6, x:  1.29, w: 1, c:"#70391b" },
+            { y:  6, x:  2.29, w: 1, c:"#6f381a" },
+            { y:  6, x:  3.29, w: 1, c:"#6b371b" },
+            { y:  6, x:  4.29, w: 1, c:"#6c391b" },
+            { y:  7, x: -0.71, w: 1, c:"#713a1a" },
+            { y:  7, x:  0.29, w: 1, c:"#6f391b" },
+            { y:  7, x:  1.29, w: 1, c:"#6e381b" },
+            { y:  7, x:  2.29, w: 1, c:"#6f391b" },
+            { y:  7, x:  3.29, w: 1, c:"#71391a" },
+          ],
+        },
+        body: {
+          attachJoint: "hipMid",
+          runs: [
+            { y: -7, x: -4.71, w: 1, c:"#1c120b" },
+            { y: -7, x: -3.71, w: 1, c:"#1b120b" },
+            { y: -7, x: -2.71, w: 2, c:"#1d130c" },
+            { y: -7, x:  3.29, w: 1, c:"#1e140d" },
+            { y: -7, x:  4.29, w: 1, c:"#1d130c" },
+            { y: -7, x:  5.29, w: 1, c:"#1c130c" },
+            { y: -6, x: -4.71, w: 1, c:"#1d130d" },
+            { y: -6, x: -3.71, w: 1, c:"#3c2717" },
+            { y: -6, x: -2.71, w: 1, c:"#352214" },
+            { y: -6, x: -1.71, w: 1, c:"#352216" },
+            { y: -6, x:  3.29, w: 1, c:"#1b110b" },
+            { y: -6, x:  4.29, w: 1, c:"#372315" },
+            { y: -6, x:  5.29, w: 1, c:"#372415" },
+            { y: -5, x: -3.71, w: 1, c:"#372315" },
+            { y: -5, x: -2.71, w: 1, c:"#3b2616" },
+            { y: -5, x: -1.71, w: 1, c:"#573b23" },
+            { y: -5, x:  3.29, w: 1, c:"#26190f" },
+            { y: -5, x:  4.29, w: 1, c:"#4f351f" },
+            { y: -4, x: -3.71, w: 1, c:"#3a2415" },
+            { y: -4, x: -2.71, w: 1, c:"#332117" },
+            { y: -4, x: -1.71, w: 1, c:"#5e3c23" },
+            { y: -4, x: -0.71, w: 1, c:"#603e25" },
+            { y: -4, x:  3.29, w: 1, c:"#3a2514" },
+            { y: -4, x:  4.29, w: 1, c:"#623e23" },
+            { y: -3, x: -1.71, w: 1, c:"#623f24" },
+            { y: -3, x: -0.71, w: 1, c:"#634125" },
+            { y: -3, x:  2.29, w: 1, c:"#362215" },
+            { y: -3, x:  3.29, w: 1, c:"#603e24" },
+            { y: -3, x:  4.29, w: 1, c:"#624023" },
+            { y: -2, x: -1.71, w: 1, c:"#613e23" },
+            { y: -2, x: -0.71, w: 1, c:"#603d23" },
+            { y: -2, x:  0.29, w: 1, c:"#3d2819" },
+            { y: -2, x:  1.29, w: 1, c:"#3e281a" },
+            { y: -2, x:  3.29, w: 1, c:"#603f26" },
+            { y: -2, x:  4.29, w: 1, c:"#664227" },
+            { y: -1, x: -1.71, w: 1, c:"#3d2816" },
+            { y: -1, x: -0.71, w: 1, c:"#71482a" },
+            { y: -1, x:  0.29, w: 1, c:"#fcc488" },
+            { y: -1, x:  1.29, w: 1, c:"#ffc68d" },
+            { y: -1, x:  4.29, w: 1, c:"#493122" },
+            { y:  0, x: -1.71, w: 1, c:"#402a18" },
+            { y:  0, x: -0.71, w: 1, c:"#8e552f" },
+            { y:  0, x:  0.29, w: 1, c:"#fcb67c" },
+            { y:  0, x:  1.29, w: 1, c:"#fbb278" },
+            { y:  0, x:  3.29, w: 1, c:"#d8ac7a" },
+            { y:  0, x:  4.29, w: 1, c:"#3d332b" },
+            { y:  1, x: -1.71, w: 1, c:"#2e304a" },
+            { y:  1, x: -0.71, w: 1, c:"#fbb375" },
+            { y:  1, x:  0.29, w: 1, c:"#f9b47a" },
+            { y:  1, x:  1.29, w: 1, c:"#f6b37c" },
+            { y:  1, x:  5.29, w: 1, c:"#4b494a" },
+            { y:  1, x:  6.29, w: 1, c:"#797777" },
+            { y:  1, x:  7.29, w: 1, c:"#6d6c6b" },
+            { y:  1, x:  8.29, w: 1, c:"#464544" },
+            { y:  2, x: -3.71, w: 1, c:"#1d252f" },
+            { y:  2, x: -2.71, w: 1, c:"#202d4e" },
+            { y:  2, x: -1.71, w: 1, c:"#17254a" },
+            { y:  2, x: -0.71, w: 1, c:"#fab782" },
+            { y:  2, x:  0.29, w: 1, c:"#1f3157" },
+            { y:  2, x:  1.29, w: 1, c:"#1e2b4b" },
+            { y:  2, x:  3.29, w: 1, c:"#7b7b78" },
+            { y:  2, x:  4.29, w: 1, c:"#797878" },
+            { y:  2, x:  5.29, w: 1, c:"#716f6f" },
+            { y:  2, x:  6.29, w: 1, c:"#60605e" },
+            { y:  3, x: -3.71, w: 1, c:"#1f2e53" },
+            { y:  3, x: -2.71, w: 1, c:"#1e2d50" },
+            { y:  3, x: -1.71, w: 1, c:"#1e2b4b" },
+            { y:  3, x: -0.71, w: 1, c:"#1d2b47" },
+            { y:  3, x:  0.29, w: 1, c:"#1e2c4e" },
+            { y:  3, x:  1.29, w: 1, c:"#202f52" },
+            { y:  3, x:  2.29, w: 1, c:"#1f2e50" },
+            { y:  3, x:  3.29, w: 1, c:"#1a2b4a" },
+            { y:  4, x: -3.71, w: 1, c:"#203052" },
+            { y:  4, x: -2.71, w: 2, c:"#1f2d4f" },
+            { y:  4, x: -0.71, w: 1, c:"#1f2e50" },
+            { y:  4, x:  0.29, w: 1, c:"#1f2e51" },
+            { y:  4, x:  1.29, w: 2, c:"#202e50" },
+            { y:  4, x:  3.29, w: 1, c:"#203051" },
+            { y:  5, x: -3.71, w: 1, c:"#1f3050" },
+            { y:  5, x: -2.71, w: 1, c:"#202f52" },
+            { y:  5, x: -1.71, w: 1, c:"#1f2e51" },
+            { y:  5, x: -0.71, w: 1, c:"#1f2d4f" },
+            { y:  5, x:  0.29, w: 1, c:"#1f2e4d" },
+            { y:  5, x:  1.29, w: 1, c:"#1f2f4e" },
+            { y:  5, x:  2.29, w: 1, c:"#1e2f52" },
+            { y:  5, x:  3.29, w: 1, c:"#1e2e50" },
+            { y:  6, x: -1.71, w: 1, c:"#1e2d4c" },
+            { y:  6, x: -0.71, w: 1, c:"#1e2c49" },
+            { y:  6, x:  0.29, w: 1, c:"#3f2f2a" },
+            { y:  6, x:  1.29, w: 1, c:"#412f2b" },
+            { y:  6, x:  2.29, w: 1, c:"#18294a" },
+          ],
+        },
+      };
+
+      // Draw a single rig-anchored body part at a world position.
+      // jointX, jointY = world coords of the joint to attach to.
+      function drawRiggedPart(part, jointX, jointY, p) {
+        const z = p.zoom;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(facing, 1);
+
+        for (const run of part.runs) {
+          const lx = jointX + run.x;
+          const ly = jointY + run.y;
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z);
+          const sw = Math.ceil(run.w * z);
+          const sh = Math.ceil(z);
+          ctx.fillStyle = run.c;
+          ctx.fillRect(sx, sy, sw, sh);
+        }
+
+        ctx.restore();
+      }
+
+      // Render the idle character via rig-anchored parts.
+      // For idle pose this looks identical to the flat reference render
+      // (sanity check). When joints move (e.g. headPivot bob), the head
+      // part follows.
+      function drawRiggedIdle(p) {
+        const j = resolveJoints(p);
+        drawRiggedPart(IDLE_PARTS.body, j.hipMid.x, j.hipMid.y, p);
+        drawRiggedPart(IDLE_PARTS.head, j.headPivot.x, j.headPivot.y, p);
+      }
+
+      // ─────────────────────────────────────────────────────────
       // Frame selection: which extracted reference frame is active
       // right now, given mode + accumulated time (`af`).
       //
@@ -2833,13 +3057,20 @@
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         drawGround();
 
-        if (showRef) {
-          // 1-to-1 reference render — exact pixels from extracted frames.
-          // No bones, no IK. Frame is picked by current mode + anim phase.
+        // 3 render modes:
+        //   'rigged' — body parts at joint positions (idle 1 only, for now)
+        //   'flat'   — flat reference grid (any anim frame)
+        //   'debug'  — bones + joints + procedural head
+        if (renderMode === 'rigged') {
+          drawRiggedIdle(pose);
+          return;
+        }
+        if (renderMode === 'flat') {
           drawReferenceFrame(getCurrentFrame(), pose);
           return;
         }
 
+        // debug mode — original bone/joint visualization
         const j = resolveJoints(pose);
 
         // Draw order: back limbs first so front limbs overlay on cross.
@@ -2963,7 +3194,7 @@
       const renderButtons = document.querySelectorAll('.toggle[data-render]');
       renderButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
-          showRef = btn.getAttribute('data-render') === 'ref';
+          renderMode = btn.getAttribute('data-render');
           renderButtons.forEach((b) => b.classList.toggle('active', b === btn));
           render();
         });
