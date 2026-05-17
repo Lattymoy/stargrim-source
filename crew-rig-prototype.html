@@ -186,14 +186,16 @@
       // IK math — ported verbatim from project-fist
       //   src/engine/fighter/parts/constants.js
       //
-      // 2026-05-16: limb lengths scaled 1.5× from fist canonical (8/7).
-      // Came down from 3× → 2× → 1.5× as the art direction shifted
-      // toward color-value-driven legibility rather than detail-driven.
+      // 2026-05-16: limb lengths reset to match the reference sprite
+      // sheet proportions. Native sprite is ~17 px tall — each world
+      // unit = 1 native pixel.
+      //   Arm: shoulder to wrist ~4 (L1=2 upper, L2=2 forearm)
+      //   Leg: hip to ankle  ~6 (L1=3 thigh, L2=3 shin)
       // ─────────────────────────────────────────────────────────
-      const L1_ARM = 12;
-      const L2_ARM = 11;
-      const L1_LEG = 12;
-      const L2_LEG = 12;
+      const L1_ARM = 2;
+      const L2_ARM = 2;
+      const L1_LEG = 3;
+      const L2_LEG = 3;
       const ARM_STRETCH = 1.3;
 
       // solveElbow — ported from constants.js.
@@ -243,26 +245,33 @@
       }
 
       // ─────────────────────────────────────────────────────────
-      // Skeleton spec — placeholder side-view proportions.
+      // Skeleton spec — reference-matched proportions.
       //
-      // 2026-05-16: settled at 1.5× scale from original after the
-      // 3× / 2× iterations didn't land. Art direction shift — going
-      // for color-value-driven legibility (solid palette + outline)
-      // rather than per-pixel detail.
+      // 2026-05-16: Mac locked in 1-to-1 reference match (uploads
+      // 14751.png + 14763.png). Body is 17 world units tall total,
+      // each unit ≈ 1 native pixel. Joint anchor Y-coords below were
+      // derived from analysis of the idle pose in the reference sheet.
+      //
+      // Vertical map (foot at y=0):
+      //   y 0–2   boots
+      //   y 2–7   pants
+      //   y 7–11  shirt / torso
+      //   y 11–12 neck
+      //   y 12–17 head (chin to top-of-hair)
       // ─────────────────────────────────────────────────────────
       const REST = {
-        hipMidY: 27,
-        shoulderMidY: 45,
-        neckY: 48,
-        headPivotY: 54,
-        headRadius: 5.25,
+        hipMidY: 7,
+        shoulderMidY: 11,
+        neckY: 12,
+        headPivotY: 12,    // chin
+        headRadius: 2,     // unused for pixel-art head, kept for joint dot
 
-        frontShoulderX: 2.25,
-        backShoulderX: -2.25,
+        frontShoulderX: 1,
+        backShoulderX: -1,
         frontShoulderY: 0,
-        backShoulderY: 0.75,
-        frontHipX: 1.5,
-        backHipX: -1.5,
+        backShoulderY: 0.5,
+        frontHipX: 1,
+        backHipX: -1,
 
         upperArm: L1_ARM,
         forearm: L2_ARM,
@@ -275,30 +284,37 @@
       // at render time only. f* = front, b* = back.
       // ─────────────────────────────────────────────────────────
       const pose = {
-        zoom: 4,
+        zoom: 10,
 
         bodyAngle: 0,
 
-        fHandX: 6,
-        fHandY: 25,
-        bHandX: -3,
-        bHandY: 25,
+        // Idle baseline: front hand in front of hip at gun-holding height,
+        // back hand tucked at hip. Will be refined to match reference idle
+        // frame 1 once body geometry is in.
+        fHandX: 2,
+        fHandY: 7,
+        bHandX: -1,
+        bHandY: 7,
 
-        fFootX: 3,
+        // Feet planted at ground (y=0). Slight stagger to read as standing.
+        fFootX: 1.5,
         fFootY: 0,
-        bFootX: -3,
+        bFootX: -1.5,
         bFootY: 0,
 
+        // Walk anim — placeholder amps at new scale. Will be replaced
+        // by keyframe data extracted from reference walk frames.
         walkSpeed: 3.0,
-        walkStride: 3.6,
-        walkHipSway: 0.9,
-        walkLiftPeak: 2.25,
-        walkKneePush: 2.7,
-        walkArmSwing: 3.0,
+        walkStride: 1.2,
+        walkHipSway: 0.3,
+        walkLiftPeak: 0.8,
+        walkKneePush: 0.9,
+        walkArmSwing: 1.0,
 
+        // Idle breath — same as before, amps small at new scale.
         idleSpeed: 1.2,
-        idleBobAmp: 0.6,
-        idleShoulderAmp: 0.4,
+        idleBobAmp: 0.2,
+        idleShoulderAmp: 0.15,
       };
 
       let facing = 1;
@@ -553,62 +569,57 @@
       }
 
       // ─────────────────────────────────────────────────────────
-      // Piece 5 — head pixel-art renderer
+      // Piece 5 — head pixel-art renderer (reference-matched)
       //
-      // Style direction (Mac, 2026-05-16): NO eyes/nose/mouth detail.
-      // Hair, eyebrows, and facial hair are the defining features.
+      // 2026-05-16: Mac locked in 1-to-1 reference match. NO-EYES rule
+      // from earlier in this session is REVERSED. Reference shows
+      // visible eye (white sclera + dark pupil) on the front side of
+      // the face.
       //
-      // Art-direction shift 2026-05-16: COLOR VALUES drive legibility,
-      // not per-pixel detail. Solid color blocks, no alpha blending.
-      // Each pixel column gets a specific tone from a 4-step skin
-      // gradient (skinDeep → skinSh → skin → skinHi, back to front).
-      // The darkest tone (skinDeep) at the back column acts as an
-      // outline against the background.
+      // Palette derived from K-means analysis of the reference sprites
+      // (see docs/bible/05-Art/Locked Specs.md and scripts/extract_palette.py).
       //
-      // Anchored at headPivot. Pixel rectangles snapped to the screen
-      // grid; facing applied via ctx.scale.
+      // Layout (5 wide × 5 tall, headPivot at chin):
+      //   ly 4-5  hair top tuft         3 wide (lx -1 to +1)
+      //   ly 3-4  hair main             5 wide (lx -2 to +2)
+      //   ly 2-3  forehead              5 wide: hair back / skin front
+      //   ly 1-2  face / eye row        5 wide with eye-white + eye-dark
+      //   ly 0-1  chin / jaw            3 wide skin
       //
-      // Layout (7 wide × 12 tall, headPivot at chin):
-      //   Hair peak    ly 11    3 wide
-      //   Hair main    ly 9-10  5 wide  (2 rows)
-      //   Forehead     ly 6-8   5 wide  (3 rows, brow on row 7)
-      //   Mid-face     ly 3-5   5 wide  (3 rows)
-      //   Jaw          ly 1-2   5 wide  (2 rows)
-      //   Chin         ly 0     3 wide  (1 row)
-      //
-      // Per-column palette (each band, back to front):
-      //   5-wide: skinDeep | skinSh | skin | skin | skinHi
-      //   3-wide: skinSh   | skin   | skinHi
-      //
-      // ~20 fillRects total. Procedural variation = piece 9.
+      // Solid colors, no alpha. Each pixel is a deliberate color from
+      // the reference palette.
       // ─────────────────────────────────────────────────────────
-      const HEAD_PALETTE = {
-        skin: 0xe6b690,
-        skinHi: 0xf5d3a8,
-        skinSh: 0xa07355,
-        skinDeep: 0x4e3624, // darker than before — acts as silhouette outline
-        hair: 0x3a2a1e,
-        hairSh: 0x1f160f,
-        brow: 0x2a1c12,
+      const PALETTE = {
+        hair: 0x69391d,
+        hairLight: 0x845c3e,
+        skin: 0xe5ae80,
+        skinShadow: 0xc39169,
+        shirt: 0x202c47,
+        shirtShadow: 0x1a2233,
+        pants: 0x462f20,
+        boots: 0x2f2016,
+        gun: 0x676465,
+        gunHi: 0x918f8d,
+        gunShadow: 0x504c4e,
+        eyeWhite: 0xe5d8b8,
+        eyeDark: 0x24180f,
       };
 
-      // Convert 0xRRGGBB → hex string. No alpha needed — every pixel
-      // is a solid color in this design.
       function rgb(hex) {
         return '#' + hex.toString(16).padStart(6, '0');
       }
 
       function drawHead(j, p) {
         const z = p.zoom;
-        const pl = HEAD_PALETTE;
+        const pl = PALETTE;
 
+        // Translate to headPivot, flip X for left-facing.
         const cx = ORIGIN_X + j.headPivot.x * z * facing;
         const cy = ORIGIN_Y - j.headPivot.y * z;
         ctx.save();
         ctx.translate(Math.floor(cx), Math.floor(cy));
         ctx.scale(facing, 1);
 
-        // Solid-color pixel helper. No alpha.
         function px(lx, ly, w, h, color) {
           const sx = Math.floor(lx * z);
           const sy = Math.floor(-(ly + h) * z);
@@ -618,45 +629,34 @@
           ctx.fillRect(sx, sy, sw, sh);
         }
 
-        // ═══════ CHIN (3 wide, row 0) ═══════
-        // 3-tone: skinSh | skin | skinHi
-        px(-1, 0, 1, 1, pl.skinSh);
-        px(0, 0, 1, 1, pl.skin);
-        px(1, 0, 1, 1, pl.skinHi);
+        // ─── Hair top tuft ───
+        // Narrow 3-wide top to suggest tousled crown.
+        px(-1, 4, 3, 1, pl.hair);
 
-        // ═══════ JAW (5 wide, rows 1-2) ═══════
-        // 4-tone gradient: skinDeep | skinSh | skin | skin | skinHi
-        px(-2, 1, 1, 2, pl.skinDeep);
-        px(-1, 1, 1, 2, pl.skinSh);
-        px(0, 1, 2, 2, pl.skin);
-        px(2, 1, 1, 2, pl.skinHi);
+        // ─── Hair main ───
+        // Full 5-wide hair mass with the lighter tone on top reading as sheen.
+        px(-2, 3, 5, 1, pl.hair);
 
-        // ═══════ MID-FACE (5 wide, rows 3-5) ═══════
-        px(-2, 3, 1, 3, pl.skinDeep);
-        px(-1, 3, 1, 3, pl.skinSh);
-        px(0, 3, 2, 3, pl.skin);
-        px(2, 3, 1, 3, pl.skinHi);
+        // ─── Forehead / hairline ───
+        // Back of head still has hair (lx -2 to -1); front has skin showing.
+        px(-2, 2, 2, 1, pl.hair);          // back hair
+        px(0, 2, 3, 1, pl.skin);           // forehead skin (front 3 cols)
 
-        // ═══════ FOREHEAD (5 wide, rows 6-8) ═══════
-        px(-2, 6, 1, 3, pl.skinDeep);
-        px(-1, 6, 1, 3, pl.skinSh);
-        px(0, 6, 2, 3, pl.skin);
-        px(2, 6, 1, 3, pl.skinHi);
+        // ─── Face / eye row ───
+        // Back column = hair-side (dark side of head visible),
+        // mid = skin-shadow + skin,
+        // front 2 cols = eye-white + eye-dark pupil.
+        px(-2, 1, 1, 1, pl.hair);          // hair side at face level
+        px(-1, 1, 1, 1, pl.skinShadow);    // back of cheek
+        px(0, 1, 1, 1, pl.skin);           // mid face
+        px(1, 1, 1, 1, pl.eyeWhite);       // eye sclera
+        px(2, 1, 1, 1, pl.eyeDark);        // eye pupil (front)
 
-        // ═══════ HAIR MAIN (5 wide, rows 9-10) ═══════
-        // Back 2 cols = hairSh (depth), front 3 cols = hair (lit).
-        px(-2, 9, 2, 2, pl.hairSh);
-        px(0, 9, 3, 2, pl.hair);
-
-        // ═══════ HAIR PEAK (3 wide, row 11) ═══════
-        px(-1, 11, 1, 1, pl.hairSh);
-        px(0, 11, 2, 1, pl.hair);
-
-        // ═══════ EYEBROW (3 wide, row 7) ═══════
-        // Solid stroke overdrawing the forehead row at the brow line.
-        // Brow color is the same family as hair — reads as matched
-        // hair/brow identity.
-        px(0, 7, 3, 1, pl.brow);
+        // ─── Chin / jaw ───
+        // Narrower 3-wide bottom row.
+        px(-1, 0, 1, 1, pl.skinShadow);    // back of jaw
+        px(0, 0, 1, 1, pl.skin);           // mid chin
+        px(1, 0, 1, 1, pl.skin);           // chin front
 
         ctx.restore();
       }
@@ -715,31 +715,31 @@
       // ─────────────────────────────────────────────────────────
       const CONTROLS = [
         { section: 'Camera' },
-        { key: 'zoom', label: 'zoom (px/unit)', min: 2, max: 10, step: 0.5 },
+        { key: 'zoom', label: 'zoom (px/unit)', min: 4, max: 20, step: 1 },
         { section: 'Body' },
         { key: 'bodyAngle', label: 'lean (rad)', min: -0.4, max: 0.4, step: 0.01 },
         { section: 'Front arm target' },
-        { key: 'fHandX', label: 'F hand X (fwd)', min: -15, max: 38, step: 0.5 },
-        { key: 'fHandY', label: 'F hand Y', min: 0, max: 60, step: 0.5 },
+        { key: 'fHandX', label: 'F hand X (fwd)', min: -5, max: 15, step: 0.25 },
+        { key: 'fHandY', label: 'F hand Y', min: 0, max: 18, step: 0.25 },
         { section: 'Back arm target' },
-        { key: 'bHandX', label: 'B hand X (fwd)', min: -38, max: 15, step: 0.5 },
-        { key: 'bHandY', label: 'B hand Y', min: 0, max: 60, step: 0.5 },
+        { key: 'bHandX', label: 'B hand X (fwd)', min: -15, max: 5, step: 0.25 },
+        { key: 'bHandY', label: 'B hand Y', min: 0, max: 18, step: 0.25 },
         { section: 'Feet' },
-        { key: 'fFootX', label: 'F foot X', min: -6, max: 12, step: 0.25 },
-        { key: 'fFootY', label: 'F foot Y', min: -3, max: 12, step: 0.25 },
-        { key: 'bFootX', label: 'B foot X', min: -12, max: 6, step: 0.25 },
-        { key: 'bFootY', label: 'B foot Y', min: -3, max: 12, step: 0.25 },
+        { key: 'fFootX', label: 'F foot X', min: -3, max: 5, step: 0.25 },
+        { key: 'fFootY', label: 'F foot Y', min: -1, max: 4, step: 0.25 },
+        { key: 'bFootX', label: 'B foot X', min: -5, max: 3, step: 0.25 },
+        { key: 'bFootY', label: 'B foot Y', min: -1, max: 4, step: 0.25 },
         { section: 'Walk (only active when walking)' },
         { key: 'walkSpeed', label: 'speed (rad/s)', min: 0.5, max: 8, step: 0.1 },
-        { key: 'walkStride', label: 'stride amp', min: 0.5, max: 8, step: 0.1 },
-        { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 6, step: 0.1 },
-        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 3, step: 0.05 },
-        { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 6, step: 0.1 },
-        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 9, step: 0.1 },
+        { key: 'walkStride', label: 'stride amp', min: 0.2, max: 3, step: 0.05 },
+        { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.1, max: 2, step: 0.05 },
+        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 1, step: 0.02 },
+        { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 2, step: 0.05 },
+        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 3, step: 0.05 },
         { section: 'Idle (only active when idle)' },
         { key: 'idleSpeed', label: 'breath rate (rad/s)', min: 0.3, max: 4, step: 0.1 },
-        { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 2.5, step: 0.05 },
-        { key: 'idleShoulderAmp', label: 'shoulder lift amp', min: 0, max: 1.5, step: 0.05 },
+        { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 0.8, step: 0.02 },
+        { key: 'idleShoulderAmp', label: 'shoulder lift amp', min: 0, max: 0.5, step: 0.02 },
       ];
 
       const controlsEl = document.getElementById('controls');
