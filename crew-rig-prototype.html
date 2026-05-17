@@ -695,12 +695,10 @@
       // ─────────────────────────────────────────────────────────
       const ALL_FRAMES = {
         idle: [
-          // idle frame 1 — F=8 center sampling + BG-color-distance mask.
+          // idle frame 1 — F=8 + BG-color-distance + eye-height shortened.
           // Native: 14×22, 156 runs.
-          // Previous extraction had eye pupil dropped by overly-aggressive
-          // brightness-based BG mask. Switched to RGB-distance from sampled
-          // BG color (36,36,38) so near-black sprite pixels (eye pupil,
-          // gun-shadow, boot detail) are preserved instead of being dropped.
+          // Eye compressed from 2 rows tall to 1 row (was making elements
+          // appear different vs reference — eye now reads correct in side-view).
           {
             size: [14, 22],
             anchorX: 4.714286,
@@ -813,10 +811,10 @@
               { y:15, x: 1, w: 1, c:"#482a16" },
               { y:15, x: 2, w: 1, c:"#30190e" },
               { y:15, x: 3, w: 1, c:"#f4b984" },
-              { y:15, x: 4, w: 1, c:"#3a1907" },
-              { y:15, x: 5, w: 1, c:"#faf2eb" },
-              { y:15, x: 6, w: 1, c:"#fefdfd" },
-              { y:15, x: 7, w: 1, c:"#0e0905" },
+              { y:15, x: 4, w: 1, c:"#fdb578" },
+              { y:15, x: 5, w: 1, c:"#fdb578" },
+              { y:15, x: 6, w: 1, c:"#fdb578" },
+              { y:15, x: 7, w: 1, c:"#fdb578" },
               { y:15, x: 8, w: 1, c:"#fcbb80" },
               { y:16, x: 1, w: 1, c:"#462815" },
               { y:16, x: 2, w: 1, c:"#371b0c" },
@@ -2840,9 +2838,8 @@
       // ─────────────────────────────────────────────────────────
       // Body parts — idle 1 decomposed for rig articulation.
       //
-      // V2: re-split from BG-fixed F=8 extraction. Eye pupil and
-      // other near-black sprite pixels now preserved (were being
-      // dropped as background in v1).
+      // V3: eye compressed to single row (was 2 rows tall, made
+      // elements appear different vs reference).
       // ─────────────────────────────────────────────────────────
       const IDLE_PARTS = {
         head: {
@@ -2857,10 +2854,10 @@
             { y:  1, x: -3.71, w: 1, c:"#482a16" },
             { y:  1, x: -2.71, w: 1, c:"#30190e" },
             { y:  1, x: -1.71, w: 1, c:"#f4b984" },
-            { y:  1, x: -0.71, w: 1, c:"#3a1907" },
-            { y:  1, x:  0.29, w: 1, c:"#faf2eb" },
-            { y:  1, x:  1.29, w: 1, c:"#fefdfd" },
-            { y:  1, x:  2.29, w: 1, c:"#0e0905" },
+            { y:  1, x: -0.71, w: 1, c:"#fdb578" },
+            { y:  1, x:  0.29, w: 1, c:"#fdb578" },
+            { y:  1, x:  1.29, w: 1, c:"#fdb578" },
+            { y:  1, x:  2.29, w: 1, c:"#fdb578" },
             { y:  1, x:  3.29, w: 1, c:"#fcbb80" },
             { y:  2, x: -3.71, w: 1, c:"#462815" },
             { y:  2, x: -2.71, w: 1, c:"#371b0c" },
