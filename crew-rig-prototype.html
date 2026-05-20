@@ -170,6 +170,10 @@
         <button class="toggle" data-render="flat">flat (reference)</button>
         <button class="toggle" data-render="debug">debug (bones)</button>
       </div>
+      <div class="row">
+        <span class="label">overlay:</span>
+        <button class="toggle" data-grid="off" id="gridToggle">grid coords: OFF</button>
+      </div>
 
       <div class="legend">
         <span><span class="dot head"></span>head pivot</span>
@@ -340,6 +344,7 @@
       let facing = 1;
       let mode = 'static';  // 'static' | 'walk' | 'idle' | 'aim' | 'shoot'
       let renderMode = 'rigged';  // 'rigged' | 'flat' | 'debug'
+      let gridOverlay = false;    // grid coords overlay (for pixel-precise feedback)
       let af = 0;           // running animation phase counter
       let lastFrameTime = 0;
       const defaultPose = JSON.parse(JSON.stringify(pose));
@@ -3068,11 +3073,74 @@
         return frames[idx];
       }
 
+      // ─────────────────────────────────────────────────────────
+      // Grid coordinate overlay — draws the native sprite grid with
+      // x/y axis numbers, using the SAME pixel→screen mapping as
+      // drawReferenceFrame. Lets Mac screenshot and refer to exact
+      // cells: "make (1,10) skin", "(6,8) is wrong", etc.
+      //
+      // Coordinate convention shown matches the run data:
+      //   x = 0..W-1  (sprite columns, left to right)
+      //   y = 0..H-1  (sprite rows, 0 = bottom, increasing UP)
+      // ─────────────────────────────────────────────────────────
+      function drawGridOverlay(p) {
+        const frame = getCurrentFrame();
+        const W = frame.size[0];
+        const H = frame.size[1];
+        const z = p.zoom;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        // NOTE: overlay is NOT facing-flipped — coords stay absolute
+        // so screenshots are unambiguous regardless of facing.
+
+        // cell borders
+        ctx.strokeStyle = 'rgba(120,200,255,0.35)';
+        ctx.lineWidth = 1;
+        const x0 = -frame.anchorX;
+        for (let gx = 0; gx <= W; gx++) {
+          const sx = Math.floor((x0 + gx) * z);
+          ctx.beginPath();
+          ctx.moveTo(sx, -H * z);
+          ctx.lineTo(sx, 0);
+          ctx.stroke();
+        }
+        for (let gy = 0; gy <= H; gy++) {
+          const sy = Math.floor(-gy * z);
+          ctx.beginPath();
+          ctx.moveTo(x0 * z, sy);
+          ctx.lineTo((x0 + W) * z, sy);
+          ctx.stroke();
+        }
+
+        // axis numbers
+        ctx.fillStyle = 'rgba(150,220,255,0.9)';
+        ctx.font = `${Math.max(8, Math.floor(z * 0.5))}px monospace`;
+        ctx.textBaseline = 'middle';
+        // x labels along the top
+        ctx.textAlign = 'center';
+        for (let gx = 0; gx < W; gx++) {
+          const cx = Math.floor((x0 + gx + 0.5) * z);
+          ctx.fillText(String(gx), cx, -H * z - z * 0.5);
+        }
+        // y labels down the left
+        ctx.textAlign = 'right';
+        for (let gy = 0; gy < H; gy++) {
+          const cy = Math.floor(-(gy + 0.5) * z);
+          ctx.fillText(String(gy), x0 * z - 3, cy);
+        }
+
+        ctx.restore();
+      }
+
       function render() {
         ctx.fillStyle = '#181820';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         drawGround();
+        drawBody();
+        if (gridOverlay) drawGridOverlay(pose);
+      }
 
+      function drawBody() {
         // 3 render modes:
         //   'rigged' — body parts at joint positions (idle 1 only, for now)
         //   'flat'   — flat reference grid (any anim frame)
@@ -3214,6 +3282,15 @@
           renderButtons.forEach((b) => b.classList.toggle('active', b === btn));
           render();
         });
+      });
+
+      // Grid coordinate overlay toggle.
+      const gridToggle = document.getElementById('gridToggle');
+      gridToggle.addEventListener('click', () => {
+        gridOverlay = !gridOverlay;
+        gridToggle.textContent = 'grid coords: ' + (gridOverlay ? 'ON' : 'OFF');
+        gridToggle.classList.toggle('active', gridOverlay);
+        render();
       });
 
       // ─────────────────────────────────────────────────────────
