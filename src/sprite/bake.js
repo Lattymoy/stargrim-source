@@ -30,9 +30,11 @@ import { LM } from './anatomy.js';
 const PART_BOUNDS = {
   // Each part covers a Y range in trunk-grid sprite coords.
   // Joint anchor's Y is the value below; pixel run y = (pixelY - anchorY).
-  legs: { anchorY: LM.BRIEF_BAND, yMin: 0, yMax: 4 }, // anchor=5,  pixels 0..4
-  torso: { anchorY: LM.SHOULDER, yMin: 5, yMax: 13 }, // anchor=13, pixels 5..13 (includes shoulder row)
-  head: { anchorY: LM.CHIN, yMin: 14, yMax: 21 }, // anchor=14, pixels 14..21
+  //
+  // FRONT VIEW (11×25): brief band y=10, shoulder y=18, chin y=19.
+  legs: { anchorY: LM.BRIEF_BAND, yMin: 0, yMax: 9 }, //  anchor=10, pixels 0..9
+  torso: { anchorY: LM.SHOULDER, yMin: 10, yMax: 18 }, // anchor=18, pixels 10..18
+  head: { anchorY: LM.CHIN, yMin: 19, yMax: 24 }, //     anchor=19, pixels 19..24
 };
 
 /**
@@ -51,7 +53,7 @@ function bakeTrunk(trunk) {
         if (c === '') continue;
         runs.push({
           y: y - b.anchorY, // relative to joint
-          x: x - 0.5, // match IDLE_PARTS sub-pixel convention
+          x, //               integer X (front view, anchorX=5, symmetric -5..+5)
           w: 1,
           c,
         });
@@ -97,32 +99,30 @@ function pivotForPart(name, trunk) {
  * @returns {object} { attachJoint, pivotSprite, runs }
  */
 function bakeArm(arm, side) {
-  // Place arm pixels at the right world X.
+  // FRONT VIEW (iter10 fix): arms attach AT the shoulder column,
+  // not one column past. At y=18 (shoulder row, 7 wide x=-3..+3) the
+  // arm overlaps the body. Below y=18 the torso narrows to 5 wide
+  // (x=-2..+2), so the arm shaft at x=±3 stands alone as a visible
+  // 1-wide column on each side. No empty gap between body and arm.
   //
-  // Body world-x extent at shoulders: centers from -2.5 to +1.5
-  // (5 pixels). Shoulder joints at world x = ±1.5.
+  // Shoulder joints at world x = ±3.
+  // Arm shaft (local x=0) → world x = ±3 → run.x = 0
+  // Hand widen (local x=+1) → curls INWARD toward body center.
+  //   LEFT  arm: world x = -3 + 1 = -2 → run.x = +1
+  //   RIGHT arm: world x = +3 - 1 = +2 → run.x = -1
   //
-  // Target world-x for arm pixels (1 column past body edge):
-  //   bArm shaft (outer) at world -3.5 → run x = -3.5 - (-1.5) = -2
-  //   bArm hand  (inner) at world -2.5 → run x = -1
-  //   fArm shaft (outer) at world +2.5 → run x = +2.5 - (+1.5) = +1
-  //   fArm hand  (outer forward) at world +3.5 → run x = +2
-  //
-  // Arm grid is authored shoulder-local: local x=0 is the shaft,
-  // local x=+1 is the hand-widen column (in +X / forward direction).
-  // Since hand-widen always points forward in world space, the
-  // mapping per side is a simple additive offset (NOT a mirror):
-  //   bArm: run.x = local_x - 2     (local 0 → -2, local 1 → -1)
-  //   fArm: run.x = local_x + 1     (local 0 → +1, local 1 → +2)
-  const offset = side === 'back' ? -2 : 1;
+  // Mapping:
+  //   bArm (left):  run.x = local_x        (0→0, 1→+1)
+  //   fArm (right): run.x = -local_x       (0→0, 1→-1)
   const runs = [];
   for (let y = 0; y < arm.height; y++) {
     for (let x = -arm.anchorX; x <= arm.width - arm.anchorX - 1; x++) {
       const c = arm.get(x, y);
       if (c === '') continue;
+      const runX = side === 'back' ? x : -x;
       runs.push({
-        y: y - 7, // shoulder at sprite-y=7 → run y=0
-        x: x + offset,
+        y: y - 5, // shoulder at sprite-y=5 (top of 6-tall arm) → run y=0
+        x: runX,
         w: 1,
         c,
       });
@@ -130,7 +130,7 @@ function bakeArm(arm, side) {
   }
   return {
     attachJoint: side === 'back' ? 'bShoulder' : 'fShoulder',
-    pivotSprite: [0, 7],
+    pivotSprite: [0, 5],
     runs,
   };
 }

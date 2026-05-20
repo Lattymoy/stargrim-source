@@ -21,20 +21,20 @@ import os
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
-# Rig REST anchors (must match anatomy.js LM constants).
+# Rig REST anchors (front view 11×25).
 REST = {
-    'hipMidX': 0, 'hipMidY': 5,
-    'shoulderMidX': 0, 'shoulderMidY': 13,
-    'headPivotX': 0, 'headPivotY': 14,
-    'bShoulderX': -1.5, 'bShoulderY': 13,
-    'fShoulderX':  1.5, 'fShoulderY': 13,
+    'hipMidX': 0, 'hipMidY': 10,
+    'shoulderMidX': 0, 'shoulderMidY': 18,
+    'headPivotX': 0, 'headPivotY': 19,
+    'bShoulderX': -3, 'bShoulderY': 18,    # LEFT shoulder
+    'fShoulderX':  3, 'fShoulderY': 18,    # RIGHT shoulder
 }
 
-# Composite canvas size (world units). Generous padding around 22-tall sprite.
-COMPOSITE_W = 16   # x from -8 to +8
-COMPOSITE_H = 26   # y from -2 to +24
-COMPOSITE_ANCHOR_X = 8   # x=0 maps to column 8
-COMPOSITE_ANCHOR_Y_FROMBOTTOM = 2  # y=0 (ground) is at row (h - 2)
+# Composite canvas (world units). Wider + taller to fit 11×25 sprite.
+COMPOSITE_W = 20   # x from -10 to +10
+COMPOSITE_H = 30   # y from -2 to +27
+COMPOSITE_ANCHOR_X = 10
+COMPOSITE_ANCHOR_Y_FROMBOTTOM = 2
 
 
 def hex_to_rgb(h):
@@ -81,7 +81,7 @@ def render_composite(parts, zoom=16, draw_skeleton=False, draw_grid=False):
         return col_left, row_top
 
     JX = {'hipMid': 0, 'shoulderMid': 0, 'headPivot': 0,
-          'bShoulder': -1.5, 'fShoulder': 1.5}
+          'bShoulder': REST['bShoulderX'], 'fShoulder': REST['fShoulderX']}
     JY = {'hipMid': REST['hipMidY'], 'shoulderMid': REST['shoulderMidY'],
           'headPivot': REST['headPivotY'],
           'bShoulder': REST['bShoulderY'], 'fShoulder': REST['fShoulderY']}

@@ -37,19 +37,26 @@
   </head>
   <body>
     <div class="wrap">
-      <h1>Procedural Sprite — Base Body (Piece 6)</h1>
+      <h1>Procedural Sprite — Base Body (Piece 6, front-view morph)</h1>
       <p class="meta">
         Locked: 2026-05-20 &nbsp;·&nbsp;
-        <span class="pill">NEW VISUAL TREATMENT</span> &nbsp;·&nbsp;
+        <span class="pill">FRONT-VIEW PIVOT</span> &nbsp;·&nbsp;
         Live prototype: <a href="../../procedural-base-prototype.html"><code>procedural-base-prototype.html</code></a>
       </p>
 
       <p>
         Piece 6 of the procedural sprite system: a generated nude body — skin,
-        eyes, mouth, undergarments — that mounts to the existing 5-joint rig.
-        Replaces handpainted base pixel data with a parametric pipeline that
-        composes the body from anatomical landmarks, light direction, and
-        named palette ramps.
+        eyes, mouth, undergarments — that mounts to the rig. Mac's original
+        ask said "eyes" (plural) — front-facing; my first 7 iterations
+        misread that as side view (the rig's view) and built a profile base.
+        After Mac dropped a reference target showing the chunky front-facing
+        proportions he wanted, the base pivoted: 11 wide × 25 tall, two eyes,
+        two arms and two legs visible, symmetric around x=0. Rig REST anchors
+        scaled accordingly (<code>hipMidY=10</code>,
+        <code>shoulderMidY=18</code>, <code>headPivotY=19</code>; bone lengths
+        <code>L1_LEG=L2_LEG=5</code>, <code>L1_ARM=L2_ARM=3</code>). These
+        diverge from the side-view <code>crew-rig-prototype.html</code> until
+        that prototype migrates too.
       </p>
 
       <h2>Pipeline</h2>

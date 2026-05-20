@@ -172,18 +172,26 @@
       import { bakeParts } from './src/sprite/bake.js';
 
       // ─────────────────────────────────────────────────────────────
-      // RIG MATH — ported verbatim from crew-rig-prototype.html so the
-      // procedural base sees the same idle breath / walk cycle / IK
-      // that the reference handpainted IDLE_PARTS sees.
+      // RIG MATH — front-view 11×25 base requires re-scaled REST
+      // anchors and bone lengths. These DIVERGE from the side-view
+      // 9×22 crew-rig-prototype.html numbers; that prototype keeps its
+      // own values. If the procedural front-view base graduates to
+      // become the project canonical, crew-rig-prototype will need to
+      // migrate to these numbers too.
       //
-      // Any divergence between these constants and the rig prototype
-      // is a bug — they MUST stay in sync. (When the procedural
-      // pipeline ports into src/, this rig math will move there too.)
+      // New scale: ~2× the side-view rig.
+      //   hipMidY: 5  → 10
+      //   shoulderMidY: 13 → 18
+      //   headPivotY: 14 → 19
+      //   L1_LEG, L2_LEG: 3 → 5  (10-unit total leg = hip-to-floor)
+      //   L1_ARM, L2_ARM: 2 → 3  (6-unit total arm = shoulder-to-mid-thigh)
+      //   shoulder X: ±1.5 → ±3 (matches body shoulder edge in front view)
+      //   hip X: ±1 → ±1 (legs are 2 wide each with gap at x=0)
       // ─────────────────────────────────────────────────────────────
-      const L1_ARM = 2;
-      const L2_ARM = 2;
-      const L1_LEG = 3;
-      const L2_LEG = 3;
+      const L1_ARM = 3;
+      const L2_ARM = 3;
+      const L1_LEG = 5;
+      const L2_LEG = 5;
       const ARM_STRETCH = 1.3;
 
       function solveElbow(sx, sy, hx, hy, dir, L1, L2) {
@@ -204,23 +212,23 @@
       }
 
       const REST = {
-        hipMidY: 5,
-        shoulderMidY: 13,
-        neckY: 13.5,
-        headPivotY: 14,
-        frontShoulderX: 1.5,
-        backShoulderX: -1.5,
+        hipMidY: 10,
+        shoulderMidY: 18,
+        neckY: 18.5,
+        headPivotY: 19,
+        frontShoulderX: 3,
+        backShoulderX: -3,
         frontShoulderY: 0,
-        backShoulderY: 0.5,
+        backShoulderY: 0,           // FRONT VIEW — both shoulders at same Y
         frontHipX: 1,
         backHipX: -1,
       };
 
       const pose = {
-        zoom: 8,
+        zoom: 6,
         bodyAngle: 0,
-        fHandX: 2, fHandY: 7,
-        bHandX: -1, bHandY: 7,
+        fHandX: 4, fHandY: 12,      // hand near hip in front view
+        bHandX: -4, bHandY: 12,
         fFootX: 1.5, fFootY: 0,
         bFootX: -1.5, bFootY: 0,
         walkSpeed: 3.0,
