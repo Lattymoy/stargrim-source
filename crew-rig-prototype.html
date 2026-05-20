@@ -279,25 +279,18 @@
       // light/shadow tones.
       // ─────────────────────────────────────────────────────────
       const REST = {
-        // Calibrated to the idle sprite via grid-coord feedback.
-        // Mac's points (pixel x,y) -> world (x-anchorX, y), anchorX=3.5:
-        //   shoulderMid (3.5,12) -> world (0,12)
-        //   bShoulder   (0,12)   -> world (-3.5,12)
-        //   fShoulder   (6,12)   -> world (+2.5,12)
-        //   bHip "waist L" (1,5) -> world (-2.5,5)
-        //   fHip "waist R" (5,5) -> world (+1.5,5)
         hipMidY: 5,
-        shoulderMidY: 12,
-        neckY: 12.5,
+        shoulderMidY: 13,
+        neckY: 13.5,
         headPivotY: 14,   // chin
         headRadius: 2,
 
-        frontShoulderX: 2.5,
-        backShoulderX: -3.5,
+        frontShoulderX: 1.5,
+        backShoulderX: -1.5,
         frontShoulderY: 0,
         backShoulderY: 0,
-        frontHipX: 1.5,
-        backHipX: -2.5,
+        frontHipX: 1,
+        backHipX: -1,
 
         upperArm: L1_ARM,
         forearm: L2_ARM,
@@ -314,16 +307,16 @@
 
         bodyAngle: 0,
 
-        // Hand + foot IK targets — calibrated to the idle sprite via
-        // grid-coord feedback. Mac's pixel points -> world (x-3.5, y):
-        //   hand L (2,7) -> (-1.5,7)   hand R (7,7) -> (+3.5,7)
-        //   foot L (2,0) -> (-1.5,0)   foot R (6,0) -> (+2.5,0)
-        fHandX: 3.5,
+        // Idle baseline: front hand in front of hip at gun-holding height,
+        // back hand tucked at hip. Will be refined to match reference idle
+        // frame 1 once body geometry is in.
+        fHandX: 2,
         fHandY: 7,
-        bHandX: -1.5,
+        bHandX: -1,
         bHandY: 7,
 
-        fFootX: 2.5,
+        // Feet planted at ground (y=0). Slight stagger to read as standing.
+        fFootX: 1.5,
         fFootY: 0,
         bFootX: -1.5,
         bFootY: 0,
