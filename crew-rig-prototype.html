@@ -279,23 +279,25 @@
       // light/shadow tones.
       // ─────────────────────────────────────────────────────────
       const REST = {
+        // Calibrated to the idle sprite via grid-coord feedback.
+        // Mac's points (pixel x,y) -> world (x-anchorX, y), anchorX=3.5:
+        //   shoulderMid (3.5,12) -> world (0,12)
+        //   bShoulder   (0,12)   -> world (-3.5,12)
+        //   fShoulder   (6,12)   -> world (+2.5,12)
+        //   bHip "waist L" (1,5) -> world (-2.5,5)
+        //   fHip "waist R" (5,5) -> world (+1.5,5)
         hipMidY: 5,
-        shoulderMidY: 13,
-        neckY: 13.5,
+        shoulderMidY: 12,
+        neckY: 12.5,
         headPivotY: 14,   // chin
         headRadius: 2,
 
-        frontShoulderX: 1.5,
-        backShoulderX: -1.5,
+        frontShoulderX: 2.5,
+        backShoulderX: -3.5,
         frontShoulderY: 0,
-        backShoulderY: 0, // was 0.5 — a half-pixel stagger that served
-        // no visible purpose at this sprite scale and pushed the
-        // bShoulder joint to a fractional world-Y (13.5). That made
-        // the bArm part render ~1px off in static mode (the rear arm
-        // didn't sit flush with the shirt — visible gap). Integer
-        // joint Y keeps rigged+static pixel-identical to flat.
-        frontHipX: 1,
-        backHipX: -1,
+        backShoulderY: 0,
+        frontHipX: 1.5,
+        backHipX: -2.5,
 
         upperArm: L1_ARM,
         forearm: L2_ARM,
@@ -312,16 +314,16 @@
 
         bodyAngle: 0,
 
-        // Idle baseline: front hand in front of hip at gun-holding height,
-        // back hand tucked at hip. Will be refined to match reference idle
-        // frame 1 once body geometry is in.
-        fHandX: 2,
+        // Hand + foot IK targets — calibrated to the idle sprite via
+        // grid-coord feedback. Mac's pixel points -> world (x-3.5, y):
+        //   hand L (2,7) -> (-1.5,7)   hand R (7,7) -> (+3.5,7)
+        //   foot L (2,0) -> (-1.5,0)   foot R (6,0) -> (+2.5,0)
+        fHandX: 3.5,
         fHandY: 7,
-        bHandX: -1,
+        bHandX: -1.5,
         bHandY: 7,
 
-        // Feet planted at ground (y=0). Slight stagger to read as standing.
-        fFootX: 1.5,
+        fFootX: 2.5,
         fFootY: 0,
         bFootX: -1.5,
         bFootY: 0,
@@ -2851,7 +2853,6 @@
             { y: -5, x:  0.50, w: 1, c:"#24130b" },
             { y: -5, x:  1.50, w: 1, c:"#20130a" },
             { y: -5, x:  2.50, w: 1, c:"#1f1509" },
-            { y: -5, x:  3.50, w: 1, c:"#211813" },
             { y: -4, x: -2.50, w: 1, c:"#3f2210" },
             { y: -4, x: -1.50, w: 1, c:"#3f2317" },
             { y: -4, x:  0.50, w: 1, c:"#211104" },
@@ -2933,7 +2934,6 @@
             // ref (0,12) — navy shirt-sleeve pixel (Mac request).
             { y: -1, x: -2.00, w: 1, c:"#202e51" },
             { y: -1, x: -1.00, w: 1, c:"#202e51" },
-            { y:  0, x: -1.00, w: 1, c:"#232b42" },
           ],
         },
         head: {
@@ -3002,9 +3002,9 @@
           pivotSprite: [5.0, 13],
           runs: [
             { y: -7, x:  1.00, w: 1, c:"#ad7b5a" },
-            { y: -7, x:  2.00, w: 1, c:"#3f2f20" },
+            { y: -7, x:  2.00, w: 1, c:"#ab7956" },
             { y: -6, x:  1.00, w: 1, c:"#ab7956" },
-            { y: -6, x:  2.00, w: 1, c:"#5f3f30" },
+            { y: -6, x:  2.00, w: 1, c:"#ab7956" },
             { y: -5, x:  1.00, w: 1, c:"#a76f4c" },
             { y: -4, x:  1.00, w: 1, c:"#a97867" },
             // ref (6,10),(6,11),(6,12) — faint perspective-blue: the
