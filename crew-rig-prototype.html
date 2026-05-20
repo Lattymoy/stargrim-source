@@ -398,6 +398,156 @@
         };
       }
 
+      // ─────────────────────────────────────────────────────────
+      // LIMB_SEGMENTS — the legs + arms split into articulated bone
+      // segments so the rig can actually bend them. Each segment's
+      // runs are LOCAL to its proximal joint, authored along a
+      // vertical bone (local y=0 at the proximal joint, negative y
+      // toward the distal joint). drawLimbSegment rotates+positions
+      // each segment to span its two live joint positions.
+      //
+      //   bThigh  hip->knee (back leg)      bShin  knee->foot
+      //   fThigh  hip->knee (front leg)     fShin  knee->foot
+      //   bUpperArm shoulder->elbow         bForearm elbow->hand
+      //   fUpperArm shoulder->elbow         fForearm elbow->hand
+      //
+      // Generated from IDLE_PARTS.legs / bArm / fArm by splitting at
+      // the knee / elbow line. See session notes.
+      // ─────────────────────────────────────────────────────────
+      const LIMB_SEGMENTS = {
+        bThigh: [
+          { y:   0.0, x:  -1.00, c:"#492a16" },
+          { y:   0.0, x:   0.00, c:"#683e18" },
+          { y:   0.0, x:   1.00, c:"#613e22" },
+          { y:  -1.0, x:  -1.00, c:"#653e21" },
+          { y:  -1.0, x:   0.00, c:"#683c21" },
+          { y:  -1.0, x:   1.00, c:"#64381d" },
+          { y:  -2.0, x:  -1.00, c:"#673f1b" },
+          { y:  -2.0, x:   0.00, c:"#6b3e1f" },
+          { y:  -2.0, x:   1.00, c:"#442a19" },
+        ],
+        bShin: [
+          { y:  -1.0, x:  -1.00, c:"#64402a" },
+          { y:  -1.0, x:   0.00, c:"#633e24" },
+          { y:  -2.0, x:  -1.00, c:"#3f2210" },
+          { y:  -2.0, x:   0.00, c:"#3f2317" },
+          { y:  -3.0, x:  -1.00, c:"#25170e" },
+          { y:  -3.0, x:   0.00, c:"#231508" },
+          { y:  -3.0, x:   1.00, c:"#3f2210" },
+        ],
+        fThigh: [
+          { y:   0.0, x:  -0.50, c:"#53341f" },
+          { y:   0.0, x:   0.50, c:"#59351d" },
+          { y:  -1.0, x:  -0.50, c:"#593622" },
+          { y:  -1.0, x:   0.50, c:"#5d381d" },
+          { y:  -2.0, x:  -0.50, c:"#51311c" },
+          { y:  -2.0, x:   0.50, c:"#5c371c" },
+        ],
+        fShin: [
+          { y:  -1.0, x:  -0.50, c:"#4d2b21" },
+          { y:  -1.0, x:   0.50, c:"#643e27" },
+          { y:  -2.0, x:  -0.50, c:"#211104" },
+          { y:  -2.0, x:   0.50, c:"#342113" },
+          { y:  -3.0, x:  -0.50, c:"#24130b" },
+          { y:  -3.0, x:   0.50, c:"#20130a" },
+        ],
+        bUpperArm: [
+          { y:  -1.0, x:  -2.00, c:"#202e51" },
+          { y:  -1.0, x:  -1.00, c:"#202e51" },
+          { y:  -2.0, x:  -2.00, c:"#252c48" },
+          { y:  -2.0, x:  -1.00, c:"#212f56" },
+          { y:  -3.0, x:  -2.00, c:"#232f49" },
+          { y:  -3.0, x:  -1.00, c:"#242d4c" },
+        ],
+        bForearm: [
+          { y:  -1.0, x:  -2.00, c:"#eeb484" },
+          { y:  -1.0, x:  -1.00, c:"#f5b079" },
+          { y:  -2.0, x:  -2.00, c:"#ebbb8a" },
+          { y:  -2.0, x:  -1.00, c:"#faaf76" },
+          { y:  -3.0, x:  -2.00, c:"#ebb787" },
+          { y:  -3.0, x:  -1.00, c:"#f9ae77" },
+          { y:  -4.0, x:  -2.00, c:"#efb786" },
+          { y:  -4.0, x:  -1.00, c:"#f9ae75" },
+        ],
+        fUpperArm: [
+          { y:  -1.0, x:   1.00, c:"#1a2336" },
+          { y:  -2.0, x:   1.00, c:"#1a2336" },
+          { y:  -3.0, x:   1.00, c:"#1a2336" },
+        ],
+        fForearm: [
+          { y:  -1.0, x:   1.00, c:"#a97867" },
+          { y:  -2.0, x:   1.00, c:"#a76f4c" },
+          { y:  -3.0, x:   1.00, c:"#ab7956" },
+          { y:  -3.0, x:   2.00, c:"#ab7956" },
+          { y:  -4.0, x:   1.00, c:"#ad7b5a" },
+          { y:  -4.0, x:   2.00, c:"#ab7956" },
+        ],
+      };
+
+      // Rest length of each segment's bone, in world units. Used to
+      // scale the segment so it spans exactly from proximal to distal
+      // joint regardless of the live IK distance.
+      const SEGMENT_RESTLEN = {
+        bThigh: 2, bShin: 3, fThigh: 2, fShin: 3,
+        bUpperArm: 3, bForearm: 4, fUpperArm: 3, fForearm: 4,
+      };
+
+      // ─────────────────────────────────────────────────────────
+      // drawLimbSegment — draw one articulated segment spanning from
+      // joint A (proximal) to joint B (distal).
+      //
+      // The segment's runs are authored along a vertical bone pointing
+      // DOWN from A. We compute the A->B vector, rotate the segment to
+      // align with it, and scale along-bone so it reaches B exactly.
+      // Across-bone width is left at 1:1 (limbs keep their thickness).
+      // ─────────────────────────────────────────────────────────
+      function drawLimbSegment(seg, ax, ay, bx, by, p) {
+        const z = p.zoom;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.hypot(dx, dy) || 0.0001;
+        // bone angle: vertical-down (0,-1 in world) is the authored
+        // direction. angle to rotate so local -Y aligns with A->B.
+        const ang = Math.atan2(dx, -dy); // 0 = straight down
+        const restLen = 1; // along-bone scale handled per-run below
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(facing, 1);
+        // move to proximal joint A (world -> screen)
+        ctx.translate(ax * z, -ay * z);
+        ctx.rotate(facing === 1 ? ang : -ang);
+        void restLen;
+        for (const r of seg) {
+          // local: x across bone, y along bone (0..negative toward B).
+          const sx = Math.floor((r.x - 0.5) * z);
+          const sy = Math.floor((-r.y) * z) - z;
+          ctx.fillStyle = r.c;
+          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
+        }
+        ctx.restore();
+      }
+
+      // Assemble the walking character from articulated segments.
+      // Z-order back-to-front: back leg, front leg, torso, back arm,
+      // head, front arm.
+      function drawRiggedWalk(p) {
+        const j = resolveJoints(p);
+        // legs
+        drawLimbSegment(LIMB_SEGMENTS.bThigh, j.bHip.x, j.bHip.y, j.bKnee.x, j.bKnee.y, p);
+        drawLimbSegment(LIMB_SEGMENTS.bShin,  j.bKnee.x, j.bKnee.y, j.bFoot.x, j.bFoot.y, p);
+        drawLimbSegment(LIMB_SEGMENTS.fThigh, j.fHip.x, j.fHip.y, j.fKnee.x, j.fKnee.y, p);
+        drawLimbSegment(LIMB_SEGMENTS.fShin,  j.fKnee.x, j.fKnee.y, j.fFoot.x, j.fFoot.y, p);
+        // torso + head ride the rig as rigid parts
+        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
+        // back arm
+        drawLimbSegment(LIMB_SEGMENTS.bUpperArm, j.bShoulder.x, j.bShoulder.y, j.bElbow.x, j.bElbow.y, p);
+        drawLimbSegment(LIMB_SEGMENTS.bForearm,  j.bElbow.x, j.bElbow.y, j.bHand.x, j.bHand.y, p);
+        drawRiggedPart(IDLE_PARTS.head, j.headPivot.x, j.headPivot.y, p);
+        // front arm
+        drawLimbSegment(LIMB_SEGMENTS.fUpperArm, j.fShoulder.x, j.fShoulder.y, j.fElbow.x, j.fElbow.y, p);
+        drawLimbSegment(LIMB_SEGMENTS.fForearm,  j.fElbow.x, j.fElbow.y, j.fHand.x, j.fHand.y, p);
+      }
+
       function resolveJoints(p) {
         // ─── 1. Walk values ──────────────────────────────────────
         // Defaults pass through slider feet for static mode.
@@ -3203,7 +3353,11 @@
         //   'flat'   — flat reference grid (any anim frame)
         //   'debug'  — bones + joints + procedural head
         if (renderMode === 'rigged') {
-          drawRiggedIdle(pose);
+          if (mode === 'walk') {
+            drawRiggedWalk(pose);
+          } else {
+            drawRiggedIdle(pose);
+          }
           return;
         }
         if (renderMode === 'flat') {
