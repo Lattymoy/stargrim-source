@@ -1,50 +1,56 @@
 #!/usr/bin/env python3
 """
 Re-derive the 5 IDLE_PARTS (legs / torso / bArm / head / fArm) from the
-reference idle frame, in correct joint-LOCAL coordinates.
+reference idle frame, with each part's runs in correct joint-LOCAL
+coordinates.
 
-NATIVE: 11 wide x 26 tall (anchorX = 5.5). The earlier 9x22 native was
-too coarse — it merged the rear arm into the body and dropped the rear
-hand. 11x26 is the modest bump that holds that detail.
+Why this exists
+---------------
+Hand-transcribing arm runs and eyeballing them against the reference
+kept producing arms that didn't match. The robust fix is to take the
+extracted reference frame (the source of truth, rendered pixel-perfect
+by `flat` mode) and split it programmatically:
 
   reference pixel (rx, ry)  ->  world (rx - anchorX, ry)
   part-local run            =  world - jointWorldRest
 
-At REST the rigged render reproduces the flat reference exactly.
+At REST the rigged render then reproduces the flat reference exactly,
+because each part is just translated back to its joint.
 
-Region assignment (11x26 reference idle frame, y=0 bottom). Verified
-from the material map:
+Region assignment (reference idle[0]: 9 wide x 22 tall, anchorX=3.5,
+y=0 bottom). Material map verified from the extracted frame:
 
-   y15-25  hair + face        -> head
-   y8-14   navy torso center  -> torso
-   y7-14   arm columns:
-             x1,x2   skin   -> bArm (rear arm)
-             x8,x9   skin   -> fArm (lead arm)
-   y0-7    legs / boots       -> legs
+   y14-21  hair + face        -> head
+   y10-13  navy torso          -> torso
+   y6-9    arm band:
+             x0,1,2  bright skin  -> bArm (rear arm)
+             x3,4,5  navy         -> torso
+             x6,7    darker skin  -> fArm (lead arm)
+   y0-5    legs / boots        -> legs
 
-Joint REST world positions (must match the prototype REST block):
-   hipMid       (0,  7)
-   shoulderMid  (0,  15)
-   bShoulder    (-2, 15)
-   fShoulder    (2,  15)
-   headPivot    (0,  16)
+Joint REST world positions (from the prototype REST block):
+   hipMid       (0,    5)
+   shoulderMid  (0,    13)
+   bShoulder    (-1.5, 13)
+   fShoulder    (1.5,  13)
+   headPivot    (0,    14)
 
-Input:  /tmp/idle0_11x26.json   (11x26 extracted reference frame)
-Output: IDLE_PARTS JS to stdout, diagnostics to stderr.
+Input:  /tmp/idle0.json  (extracted reference frame; see extract step)
+Output: IDLE_PARTS JS object printed to stdout, diagnostics to stderr.
 """
 import json
 import sys
 
-FRAME = json.load(open('/tmp/idle0_11x26.json'))
-ANCHOR_X = FRAME['anchorX']        # 5.5
+FRAME = json.load(open('/tmp/idle0.json'))
+ANCHOR_X = FRAME['anchorX']
 GRID = {(r['x'], r['y']): r['c'] for r in FRAME['runs']}
 
 JOINT = {
-    'hipMid': (0.0, 7.0),
-    'shoulderMid': (0.0, 15.0),
-    'bShoulder': (-2.0, 15.0),
-    'fShoulder': (2.0, 15.0),
-    'headPivot': (0.0, 16.0),
+    'hipMid': (0.0, 5.0),
+    'shoulderMid': (0.0, 13.0),
+    'bShoulder': (-1.5, 13.0),
+    'fShoulder': (1.5, 13.0),
+    'headPivot': (0.0, 14.0),
 }
 ATTACH = {
     'legs': 'hipMid',
@@ -56,17 +62,26 @@ ATTACH = {
 
 
 def region_for(rx, ry):
-    """Which part owns reference pixel (rx, ry)."""
-    if ry <= 7:
+    """Which part owns reference pixel (rx, ry).
+
+    Verified against the old hand-authored split:
+      legs  = y0..5
+      head  = y14..21
+      bArm  = ref columns x0,x1  over y6..13  (rear arm + its navy
+              sleeve where the shirt covers the upper arm)
+      fArm  = ref columns x6,x7  over y6..13  (lead arm + hand)
+      torso = ref columns x2..x5 over y6..13  (navy shirt body)
+    """
+    if ry <= 5:
         return 'legs'
-    if ry >= 15:
+    if ry >= 14:
         return 'head'
-    # torso/arm band y8..14
-    if rx <= 2:
-        return 'bArm'   # rear arm columns x1,x2
-    if rx >= 8:
-        return 'fArm'   # lead arm columns x8,x9
-    return 'torso'      # navy center x3..x7
+    # torso band y6..13 — arms are the two outer column pairs
+    if rx <= 1:
+        return 'bArm'   # rear arm (ref x0, x1)
+    if rx >= 6:
+        return 'fArm'   # lead arm (ref x6, x7)
+    return 'torso'      # navy center (ref x2..x5)
 
 
 def main():
@@ -74,7 +89,7 @@ def main():
     for (rx, ry), c in GRID.items():
         part = region_for(rx, ry)
         jx, jy = JOINT[ATTACH[part]]
-        wx, wy = rx - ANCHOR_X, ry
+        wx, wy = rx - ANCHOR_X, ry            # world position
         parts[part].append({'y': wy - jy, 'x': wx - jx, 'w': 1, 'c': c})
 
     for name in parts:
@@ -85,6 +100,7 @@ def main():
     for name in order:
         joint = ATTACH[name]
         jx, jy = JOINT[joint]
+        # pivotSprite = reference pixel coord sitting at the joint
         out.append(f'        {name}: {{')
         out.append(f'          attachJoint: "{joint}",')
         out.append(f'          pivotSprite: [{jx + ANCHOR_X:.1f}, {jy:.0f}],')
