@@ -355,6 +355,49 @@
       //   4. Solve arms (slider hand targets)
       //   5. Solve legs (placed hips → computed feet) + knee-forward push
       // ─────────────────────────────────────────────────────────
+      // ─────────────────────────────────────────────────────────
+      // WALK_KEYFRAMES — foot positions extracted from the 8 embedded
+      // reference walk frames (ALL_FRAMES.walk). Each entry is the
+      // world-X of the left/right foot at that frame.
+      //
+      // This keeps the walk PROCEDURAL: the rig interpolates foot
+      // targets through these keyframes by cycle phase, and the IK
+      // solves knees from hip+foot. Speed-scalable, blendable — but
+      // the foot path matches what the reference artist drew, instead
+      // of a generic sine wave.
+      //
+      // Extracted by analyzing each frame's leg/boot pixel clusters.
+      // Cycle: F0/F4/F7 = feet-together (passing), F1-F3 = right-lead
+      // stride, F5-F6 = left-lead stride. Reads as alternating gait.
+      // ─────────────────────────────────────────────────────────
+      const WALK_KEYFRAMES = [
+        { footL: +0.0, footR: +0.0 },  // F0 — passing
+        { footL: -2.7, footR: +1.8 },  // F1
+        { footL: -2.5, footR: +3.0 },  // F2
+        { footL: -1.83, footR: +4.17 }, // F3 — right fully forward
+        { footL: +0.0, footR: +0.0 },  // F4 — passing
+        { footL: -2.7, footR: +1.8 },  // F5
+        { footL: -4.25, footR: +1.25 }, // F6 — left fully back
+        { footL: +0.0, footR: +0.0 },  // F7 — passing
+      ];
+
+      // Sample WALK_KEYFRAMES at a continuous cycle phase [0,1),
+      // linearly interpolating between the two bracketing frames.
+      function sampleWalk(phase01) {
+        const n = WALK_KEYFRAMES.length;
+        const t = ((phase01 % 1) + 1) % 1; // wrap to [0,1)
+        const fpos = t * n;
+        const i0 = Math.floor(fpos) % n;
+        const i1 = (i0 + 1) % n;
+        const frac = fpos - Math.floor(fpos);
+        const a = WALK_KEYFRAMES[i0];
+        const b = WALK_KEYFRAMES[i1];
+        return {
+          footL: a.footL + (b.footL - a.footL) * frac,
+          footR: a.footR + (b.footR - a.footR) * frac,
+        };
+      }
+
       function resolveJoints(p) {
         // ─── 1. Walk values ──────────────────────────────────────
         // Defaults pass through slider feet for static mode.
@@ -367,28 +410,35 @@
         let hipBob = 0;
 
         if (mode === 'walk') {
-          // Phase coefficient 2.2 retained verbatim from project-fist
-          // walkGeo.js line 65. walkSpeed is the user-facing tuning knob
-          // applied at the math site (not the tick site, so swapping
-          // modes doesn't carry walkSpeed scaling into idle).
-          const phase = af * p.walkSpeed * 2.2;
-          const stride = Math.sin(phase) * p.walkStride;
-          // Stride: front foot leads in +X (forward); back foot opposite.
-          fFootX = REST.frontHipX + stride;
-          bFootX = REST.backHipX - stride;
-          // Alternating foot lift — front rises while back plants, swap
-          // every half-cycle. cos(phase)>0 lifts front; cos<0 lifts back.
-          fLift = Math.max(0, Math.cos(phase)) * p.walkLiftPeak;
-          bLift = Math.max(0, -Math.cos(phase)) * p.walkLiftPeak;
+          // Procedural walk driven by WALK_KEYFRAMES — foot targets
+          // extracted from the 8 reference walk frames. walkSpeed sets
+          // how fast the cycle plays; the foot PATH comes from the
+          // reference, not a sine wave.
+          //
+          // One full cycle = phase 0..1. walkSpeed * 0.35 gives a
+          // natural stride cadence at the default speed=3.
+          const cycle = af * p.walkSpeed * 0.35;
+          const w = sampleWalk(cycle);
+          // bFoot = left foot, fFoot = right foot (front = lead = +X).
+          bFootX = w.footL;
+          fFootX = w.footR;
+          // Foot lift: a foot rises while it's swinging FORWARD (its
+          // X increasing toward the lead extreme). Derive lift from the
+          // phase derivative — sample slightly ahead and compare.
+          const wNext = sampleWalk(cycle + 0.04);
+          const fMoving = wNext.footR - w.footR; // right foot velocity
+          const bMoving = wNext.footL - w.footL; // left foot velocity
+          // A foot lifts when swinging forward (+ velocity for the lead
+          // direction). Magnitude scaled to walkLiftPeak.
+          fLift = Math.max(0, fMoving) * 0.9 * p.walkLiftPeak;
+          bLift = Math.max(0, bMoving) * 0.9 * p.walkLiftPeak;
           fFootY = fLift;
           bFootY = bLift;
-          // Hip vertical bob — body rises when both feet are near-planted
-          // (cos near 0), settles when one foot is fully lifted. Uses
-          // (1 - |cos(phase)|) so peaks at both cross-overs (planted,
-          // planted) and troughs at lifts. Re-routed from Fight Life's
-          // horizontal hipShift since side view without iso depth
-          // doesn't read horizontal sway; vertical bob reads natively.
-          hipBob = (1 - Math.abs(Math.cos(phase))) * p.walkHipSway;
+          // Hip vertical bob — body rises at the passing poses (feet
+          // together, F0/F4/F7) and dips mid-stride. Feet-together is
+          // when both foot X are near 0.
+          const spread = (Math.abs(w.footL) + Math.abs(w.footR)) * 0.5;
+          hipBob = Math.max(0, 1 - spread * 0.5) * p.walkHipSway;
         } else if (mode === 'idle') {
           // ─── Idle breath (piece 4) ─────────────────────────────
           // Slow phase, single channel. Body rises and falls on the
@@ -476,9 +526,15 @@
         let fHandX = p.fHandX;
         let bHandX = p.bHandX;
         if (mode === 'walk') {
-          const phase = af * p.walkSpeed * 2.2;
-          fHandX = p.fHandX - Math.sin(phase) * p.walkArmSwing;
-          bHandX = p.bHandX + Math.sin(phase) * p.walkArmSwing;
+          // Arms counter-swing the legs. Same keyframe cycle as the
+          // feet (sampleWalk), but arms mirror the opposite leg: the
+          // front/right arm swings with the LEFT foot, back/left arm
+          // with the RIGHT foot. Amplitude scaled by walkArmSwing.
+          const cycle = af * p.walkSpeed * 0.35;
+          const w = sampleWalk(cycle);
+          // foot positions average ~0; use them as the swing signal.
+          fHandX = p.fHandX + w.footL * 0.45 * p.walkArmSwing;
+          bHandX = p.bHandX + w.footR * 0.45 * p.walkArmSwing;
         }
         const fArm = solveArm(
           fShoulder.x, fShoulder.y, fHandX, p.fHandY,
