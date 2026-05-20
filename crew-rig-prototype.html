@@ -496,33 +496,42 @@
       // drawLimbSegment — draw one articulated segment spanning from
       // joint A (proximal) to joint B (distal).
       //
-      // The segment's runs are authored along a vertical bone pointing
-      // DOWN from A. We compute the A->B vector, rotate the segment to
-      // align with it, and scale along-bone so it reaches B exactly.
-      // Across-bone width is left at 1:1 (limbs keep their thickness).
+      // Segment runs are authored along a vertical bone: local y=0 is
+      // the proximal joint, negative y runs toward the distal joint.
+      // The authored bone length is restLen.
+      //
+      // At draw time we:
+      //   1. translate to A,
+      //   2. rotate so the bone aligns with the live A->B vector,
+      //   3. scale ALONG the bone by (liveLen / restLen) so the
+      //      segment reaches B exactly — this closes the joint gaps
+      //      that appear when the IK distance != rest length.
+      // The proximal run (y=0) stays pinned at A; the distal run
+      // lands on B. Across-bone width is kept 1:1 so limbs don't
+      // get thinner/fatter as they stretch.
       // ─────────────────────────────────────────────────────────
-      function drawLimbSegment(seg, ax, ay, bx, by, p) {
+      function drawLimbSegment(seg, ax, ay, bx, by, p, restLen) {
         const z = p.zoom;
         const dx = bx - ax;
         const dy = by - ay;
-        const len = Math.hypot(dx, dy) || 0.0001;
-        // bone angle: vertical-down (0,-1 in world) is the authored
-        // direction. angle to rotate so local -Y aligns with A->B.
+        const liveLen = Math.hypot(dx, dy) || 0.0001;
         const ang = Math.atan2(dx, -dy); // 0 = straight down
-        const restLen = 1; // along-bone scale handled per-run below
+        // along-bone scale so the authored restLen spans liveLen
+        const yScale = liveLen / (restLen || 1);
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
-        // move to proximal joint A (world -> screen)
         ctx.translate(ax * z, -ay * z);
         ctx.rotate(facing === 1 ? ang : -ang);
-        void restLen;
         for (const r of seg) {
-          // local: x across bone, y along bone (0..negative toward B).
+          // x = across bone (centered), y = along bone (0 at A,
+          // negative toward B). Scale y by yScale so the segment
+          // reaches B; overdraw each cell slightly (+1px) to cover
+          // the seams that rotation+scale would otherwise leave.
           const sx = Math.floor((r.x - 0.5) * z);
-          const sy = Math.floor((-r.y) * z) - z;
+          const sy = Math.floor(r.y * yScale * z) - Math.ceil(z * yScale);
           ctx.fillStyle = r.c;
-          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
+          ctx.fillRect(sx, sy, Math.ceil(z) + 1, Math.ceil(z * yScale) + 1);
         }
         ctx.restore();
       }
@@ -532,20 +541,21 @@
       // head, front arm.
       function drawRiggedWalk(p) {
         const j = resolveJoints(p);
+        const RL = SEGMENT_RESTLEN;
         // legs
-        drawLimbSegment(LIMB_SEGMENTS.bThigh, j.bHip.x, j.bHip.y, j.bKnee.x, j.bKnee.y, p);
-        drawLimbSegment(LIMB_SEGMENTS.bShin,  j.bKnee.x, j.bKnee.y, j.bFoot.x, j.bFoot.y, p);
-        drawLimbSegment(LIMB_SEGMENTS.fThigh, j.fHip.x, j.fHip.y, j.fKnee.x, j.fKnee.y, p);
-        drawLimbSegment(LIMB_SEGMENTS.fShin,  j.fKnee.x, j.fKnee.y, j.fFoot.x, j.fFoot.y, p);
+        drawLimbSegment(LIMB_SEGMENTS.bThigh, j.bHip.x, j.bHip.y, j.bKnee.x, j.bKnee.y, p, RL.bThigh);
+        drawLimbSegment(LIMB_SEGMENTS.bShin,  j.bKnee.x, j.bKnee.y, j.bFoot.x, j.bFoot.y, p, RL.bShin);
+        drawLimbSegment(LIMB_SEGMENTS.fThigh, j.fHip.x, j.fHip.y, j.fKnee.x, j.fKnee.y, p, RL.fThigh);
+        drawLimbSegment(LIMB_SEGMENTS.fShin,  j.fKnee.x, j.fKnee.y, j.fFoot.x, j.fFoot.y, p, RL.fShin);
         // torso + head ride the rig as rigid parts
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
         // back arm
-        drawLimbSegment(LIMB_SEGMENTS.bUpperArm, j.bShoulder.x, j.bShoulder.y, j.bElbow.x, j.bElbow.y, p);
-        drawLimbSegment(LIMB_SEGMENTS.bForearm,  j.bElbow.x, j.bElbow.y, j.bHand.x, j.bHand.y, p);
+        drawLimbSegment(LIMB_SEGMENTS.bUpperArm, j.bShoulder.x, j.bShoulder.y, j.bElbow.x, j.bElbow.y, p, RL.bUpperArm);
+        drawLimbSegment(LIMB_SEGMENTS.bForearm,  j.bElbow.x, j.bElbow.y, j.bHand.x, j.bHand.y, p, RL.bForearm);
         drawRiggedPart(IDLE_PARTS.head, j.headPivot.x, j.headPivot.y, p);
         // front arm
-        drawLimbSegment(LIMB_SEGMENTS.fUpperArm, j.fShoulder.x, j.fShoulder.y, j.fElbow.x, j.fElbow.y, p);
-        drawLimbSegment(LIMB_SEGMENTS.fForearm,  j.fElbow.x, j.fElbow.y, j.fHand.x, j.fHand.y, p);
+        drawLimbSegment(LIMB_SEGMENTS.fUpperArm, j.fShoulder.x, j.fShoulder.y, j.fElbow.x, j.fElbow.y, p, RL.fUpperArm);
+        drawLimbSegment(LIMB_SEGMENTS.fForearm,  j.fElbow.x, j.fElbow.y, j.fHand.x, j.fHand.y, p, RL.fForearm);
       }
 
       function resolveJoints(p) {
