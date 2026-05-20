@@ -2843,18 +2843,17 @@
           attachJoint: "hipMid",
           pivotSprite: [3.5, 5],
           runs: [
-            { y: -5, x: -3.50, w: 1, c:"#25160f" },
             { y: -5, x: -2.50, w: 1, c:"#25170e" },
             { y: -5, x: -1.50, w: 1, c:"#231508" },
-            { y: -5, x: -0.50, w: 1, c:"#271509" },
+            // ref (3,0) — recolored to mimic the other leg's shoe
+            // front tone (Mac request). Was #271509.
+            { y: -5, x: -0.50, w: 1, c:"#3f2210" },
             { y: -5, x:  0.50, w: 1, c:"#24130b" },
             { y: -5, x:  1.50, w: 1, c:"#20130a" },
             { y: -5, x:  2.50, w: 1, c:"#1f1509" },
             { y: -5, x:  3.50, w: 1, c:"#211813" },
-            { y: -4, x: -3.50, w: 1, c:"#1e140a" },
             { y: -4, x: -2.50, w: 1, c:"#3f2210" },
             { y: -4, x: -1.50, w: 1, c:"#3f2317" },
-            { y: -4, x: -0.50, w: 1, c:"#392315" },
             { y: -4, x:  0.50, w: 1, c:"#211104" },
             { y: -4, x:  1.50, w: 1, c:"#342113" },
             { y: -3, x: -2.50, w: 1, c:"#64402a" },
@@ -2931,6 +2930,8 @@
             { y: -3, x: -1.00, w: 1, c:"#242d4c" },
             { y: -2, x: -2.00, w: 1, c:"#252c48" },
             { y: -2, x: -1.00, w: 1, c:"#212f56" },
+            // ref (0,12) — navy shirt-sleeve pixel (Mac request).
+            { y: -1, x: -2.00, w: 1, c:"#202e51" },
             { y: -1, x: -1.00, w: 1, c:"#202e51" },
             { y:  0, x: -1.00, w: 1, c:"#232b42" },
           ],
@@ -3006,6 +3007,13 @@
             { y: -6, x:  2.00, w: 1, c:"#5f3f30" },
             { y: -5, x:  1.00, w: 1, c:"#a76f4c" },
             { y: -4, x:  1.00, w: 1, c:"#a97867" },
+            // ref (6,10),(6,11),(6,12) — faint perspective-blue: the
+            // far arm reading behind/beside the body, connecting up
+            // toward the rear hand (Mac request). Desaturated dark
+            // navy so it sits back in depth.
+            { y: -3, x:  1.00, w: 1, c:"#1a2336" },
+            { y: -2, x:  1.00, w: 1, c:"#1a2336" },
+            { y: -1, x:  1.00, w: 1, c:"#1a2336" },
           ],
         },
       };
