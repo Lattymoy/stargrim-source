@@ -33,7 +33,7 @@ See [[Game Vision]] for pillars.
 |---|---|---|
 | Boot → Title scene flow | LIVE | Placeholder Phaser text on Title (Fight Life font pending) |
 | Scene transition contract | LIVE | Ported from vestige-gps. Empty cleanup body, fills as systems land |
-| Procedural sprite system | PARTIAL | Pieces 1-5 (rig + IK + walk + idle + pixel-art head) in `crew-rig-prototype.html`. Pieces 6+ pending. |
+| Procedural sprite system | PARTIAL | Pieces 1-5 (rig + IK + walk + idle + pixel-art head) in `crew-rig-prototype.html`. Piece 6 (procedural base body — skin/eyes/mouth/briefs) in `src/sprite/` + `procedural-base-prototype.html`; mounts to the existing rig via `generateBase()`. Pieces 7+ (hair, clothing layers, walk-frame leg art) pending. |
 | Save layer | SPEC DRAFT | Port from project-fist `src/career/save/` |
 | Bitmap font | SPEC DRAFT | Port from **project-fist** (Fight Life). Path TBD — deferred. |
 | Crew | SPEC DRAFT | Pillar 1 — design not started |
@@ -59,6 +59,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-20 | Procedural sprite system piece 6 — base body. `src/sprite/{palette,grid,anatomy,compose,bake,index}.js`. Standalone tuning HTML `procedural-base-prototype.html` mounts the procedural parts on the live rig (idle breath, walk hip-bob, palette swaps in real time). Body native 9×22, mounts via the existing `drawRiggedPart` contract. Visual gallery at `public/visual-changes/procedural-base/`. |
 | 2026-05-16 | Bible bootstrapped. Vision pitch + pillars 1–2 locked. |
 | 2026-05-16 | Repo created, configs in place, Pages enabled. |
 | 2026-05-16 | Boot → Title flow live. Scene transition contract ported from vestige-gps. |

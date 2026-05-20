@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         crewRigPrototype: resolve(__dirname, 'crew-rig-prototype.html'),
+        proceduralBasePrototype: resolve(__dirname, 'procedural-base-prototype.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
       },
