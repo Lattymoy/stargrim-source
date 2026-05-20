@@ -59,6 +59,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-20 | Procedural base — DETAIL SCALE-UP (iter13-15). Native rescaled 11×25 → 21×49 (2×, ~3.7× pixel budget). Real headroom for sclera+pupil eyes, nose, mouth, articulated chest/legs/hands. Rig REST scaled accordingly (hipMidY 10→21, shoulderMidY 18→36, headPivotY 19→38; bone lengths L1/L2 LEG 5→10, ARM 3→7; shoulder X ±3→±6). Default prototype zoom 6→4 (sprite ~84×196 px on screen). |
 | 2026-05-20 | Procedural base — FRONT-VIEW pivot (iter08→iter12). Native rescaled 9×22 → 11×25 (matches Mac's chunky-pixel-art reference). Rig REST anchors scaled accordingly in `procedural-base-prototype.html` (hipMidY 5→10, shoulderMidY 13→18, headPivotY 14→19; bone lengths L1/L2 LEG 3→5, ARM 2→3; shoulder X ±1.5→±3). Two eyes, two arms, two legs visible, symmetric around x=0. `crew-rig-prototype.html` keeps its side-view REST values for now — divergence intentional and documented. |
 | 2026-05-20 | Procedural sprite system piece 6 — base body. `src/sprite/{palette,grid,anatomy,compose,bake,index}.js`. Standalone tuning HTML `procedural-base-prototype.html` mounts the procedural parts on the live rig (idle breath, walk hip-bob, palette swaps in real time). Body native 9×22, mounts via the existing `drawRiggedPart` contract. Visual gallery at `public/visual-changes/procedural-base/`. |
 | 2026-05-16 | Bible bootstrapped. Vision pitch + pillars 1–2 locked. |

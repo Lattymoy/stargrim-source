@@ -21,19 +21,19 @@ import os
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
-# Rig REST anchors (front view 11×25).
+# Rig REST anchors (front view 21×49).
 REST = {
-    'hipMidX': 0, 'hipMidY': 10,
-    'shoulderMidX': 0, 'shoulderMidY': 18,
-    'headPivotX': 0, 'headPivotY': 19,
-    'bShoulderX': -3, 'bShoulderY': 18,    # LEFT shoulder
-    'fShoulderX':  3, 'fShoulderY': 18,    # RIGHT shoulder
+    'hipMidX': 0, 'hipMidY': 21,
+    'shoulderMidX': 0, 'shoulderMidY': 36,
+    'headPivotX': 0, 'headPivotY': 38,
+    'bShoulderX': -6, 'bShoulderY': 36,
+    'fShoulderX':  6, 'fShoulderY': 36,
 }
 
-# Composite canvas (world units). Wider + taller to fit 11×25 sprite.
-COMPOSITE_W = 20   # x from -10 to +10
-COMPOSITE_H = 30   # y from -2 to +27
-COMPOSITE_ANCHOR_X = 10
+# Composite canvas (world units). Wider + taller for 21×49.
+COMPOSITE_W = 32
+COMPOSITE_H = 54
+COMPOSITE_ANCHOR_X = 16
 COMPOSITE_ANCHOR_Y_FROMBOTTOM = 2
 
 

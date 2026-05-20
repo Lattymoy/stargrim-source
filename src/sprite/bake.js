@@ -28,13 +28,10 @@
 import { LM } from './anatomy.js';
 
 const PART_BOUNDS = {
-  // Each part covers a Y range in trunk-grid sprite coords.
-  // Joint anchor's Y is the value below; pixel run y = (pixelY - anchorY).
-  //
-  // FRONT VIEW (11×25): brief band y=10, shoulder y=18, chin y=19.
-  legs: { anchorY: LM.BRIEF_BAND, yMin: 0, yMax: 9 }, //  anchor=10, pixels 0..9
-  torso: { anchorY: LM.SHOULDER, yMin: 10, yMax: 18 }, // anchor=18, pixels 10..18
-  head: { anchorY: LM.CHIN, yMin: 19, yMax: 24 }, //     anchor=19, pixels 19..24
+  // 21×49 FRONT VIEW: brief band y=21, shoulder y=36, chin y=38.
+  legs: { anchorY: LM.BRIEF_BAND, yMin: 0, yMax: 20 }, //  anchor=21, pixels 0..20 (21 rows)
+  torso: { anchorY: LM.SHOULDER, yMin: 21, yMax: 37 }, // anchor=36, pixels 21..37 (17 rows, includes neck)
+  head: { anchorY: LM.CHIN, yMin: 38, yMax: 48 }, //      anchor=38, pixels 38..48 (11 rows)
 };
 
 /**
@@ -99,29 +96,38 @@ function pivotForPart(name, trunk) {
  * @returns {object} { attachJoint, pivotSprite, runs }
  */
 function bakeArm(arm, side) {
-  // FRONT VIEW (iter10 fix): arms attach AT the shoulder column,
-  // not one column past. At y=18 (shoulder row, 7 wide x=-3..+3) the
-  // arm overlaps the body. Below y=18 the torso narrows to 5 wide
-  // (x=-2..+2), so the arm shaft at x=±3 stands alone as a visible
-  // 1-wide column on each side. No empty gap between body and arm.
+  // FRONT VIEW (21×49): shoulder joints at world x = ±6.
+  // Arm grid local x=0 is the OUTER column (away from body),
+  // local x=+1 is the INNER column (toward body).
   //
-  // Shoulder joints at world x = ±3.
-  // Arm shaft (local x=0) → world x = ±3 → run.x = 0
-  // Hand widen (local x=+1) → curls INWARD toward body center.
-  //   LEFT  arm: world x = -3 + 1 = -2 → run.x = +1
-  //   RIGHT arm: world x = +3 - 1 = +2 → run.x = -1
+  // Both arms hang OUTSIDE body. Arm shaft outer at world x = ±7
+  // (1 column outside the body shoulder edge at ±6). Body torso below
+  // shoulder is 9 wide (x=-4..+4), so arms at x=±6..±7 stand clear
+  // of the torso silhouette.
+  //
+  // Wait — that creates the same gap problem as iter09. Better:
+  // arm shaft INNER at world x = ±6 (body shoulder column), outer at
+  // ±7. Body shoulder ROW (y=36) is 13 wide (x=-6..+6) so arm overlaps
+  // body shoulder. Below the shoulder, body narrows to 9 wide (x=-4..+4),
+  // arms continue at world x=±6..±7, standing clear as visible limbs.
+  //
+  // So shoulder joint at world ±6 — arm inner (local x=+1) lands AT
+  // body shoulder column (run.x = 0), arm outer (local x=0) lands at
+  // ±7 (run.x = -1 for left, +1 for right).
   //
   // Mapping:
-  //   bArm (left):  run.x = local_x        (0→0, 1→+1)
-  //   fArm (right): run.x = -local_x       (0→0, 1→-1)
+  //   bArm (left):  local 0 → run.x = -1; local 1 → run.x = 0
+  //                 formula: run.x = local_x - 1
+  //   fArm (right): local 0 → run.x = +1; local 1 → run.x = 0
+  //                 formula: run.x = 1 - local_x
   const runs = [];
   for (let y = 0; y < arm.height; y++) {
     for (let x = -arm.anchorX; x <= arm.width - arm.anchorX - 1; x++) {
       const c = arm.get(x, y);
       if (c === '') continue;
-      const runX = side === 'back' ? x : -x;
+      const runX = side === 'back' ? x - 1 : 1 - x;
       runs.push({
-        y: y - 5, // shoulder at sprite-y=5 (top of 6-tall arm) → run y=0
+        y: y - 14, // shoulder at sprite-y=14 (top of 15-tall arm) → run y=0
         x: runX,
         w: 1,
         c,
@@ -130,7 +136,7 @@ function bakeArm(arm, side) {
   }
   return {
     attachJoint: side === 'back' ? 'bShoulder' : 'fShoulder',
-    pivotSprite: [0, 5],
+    pivotSprite: [0, 14],
     runs,
   };
 }

@@ -1,43 +1,32 @@
 // ─────────────────────────────────────────────────────────────────
-// Compose — pixel pipeline orchestrator (FRONT VIEW).
+// Compose — pixel pipeline orchestrator (FRONT VIEW, 21×49).
 //
 // Pipeline stages (each MUTATES grid in place; order matters):
-//   1. silhouetteTrunk  — fill body shape with skin BASE
-//   2. silhouetteArm    — fill arm grid with skin tone (per side)
-//   3. shadeTrunk       — symmetric front-lit shading + AO accents
-//   4. shadeArm         — arm shading per side
-//   5. featuresHead     — 2 eyes, brows, mouth, ear hints
-//   6. featuresTorso    — nipples (2), navel, sternum, ab definition
-//   7. featuresHand     — knuckle accent
-//   8. featuresFoot     — toe/heel articulation per foot
-//   9. briefs           — overlay underwear at hip/upper-thigh zone
+//   1. silhouetteTrunk  — fill body with skin BASE
+//   2. silhouetteArm    — fill arm grid (3 wide × 15 tall)
+//   3. shadeTrunk       — symmetric front-lit edge shading + region highlights
+//   4. shadeArm         — per-arm tonal shaping
+//   5. featuresHead     — sclera+pupil eyes, brows, nose, mouth, ears, chin
+//   6. featuresTorso    — pec curves, nipples, sternum line, ab segments, navel, hip bones
+//   7. featuresFoot     — toes + ankle bones per foot
+//   8. featuresHand     — knuckles + thumb
+//   9. briefs           — overlay underwear (waistband, body, leg holes)
 //
-// Lighting model (FRONT VIEW):
-//   Key light from camera-front-top. Front-facing surfaces (chest,
-//   forehead, thighs) catch light. Symmetric — both sides treated the
-//   same. Center column gets slight extra light (closer to camera in
-//   a barrel-chest sense). Vertical centerline shadows (sternum,
-//   linea alba, between-legs gap) act as AO crevices.
-//
-// SIDE NOTES:
-//   - The trunkWidthAt(y) profile returns EITHER {back, front} for
-//     a single span row, OR {ranges: [[a,b], [c,d]]} for rows with
-//     multiple disjoint spans (e.g. the legs with their gap). The
-//     silhouette code handles both cases.
-//   - "back/front" in the profile mean left-edge/right-edge in front
-//     view — naming kept for code compatibility with side-view era.
+// Lighting model: key light from front-top, symmetric. Front-facing
+// surfaces (forehead, pec front, ab plane, kneecap, foot toes) catch
+// LIGHT. Edges (head edge, shoulder outer, waist sides) get MID
+// shadow. Crevices (sternum groove, linea alba, inner thigh, mouth
+// seam, navel pit) get SHADOW or DEEP.
 // ─────────────────────────────────────────────────────────────────
 
 import { Grid } from './grid.js';
 import { T } from './palette.js';
 import { trunkWidthAt, armProfileLocalSpriteY } from './anatomy.js';
 
-// helper: set only if grid has a pixel at this coord
 function setIfPresent(grid, x, y, color) {
   if (grid.has(x, y)) grid.set(x, y, color);
 }
 
-// helper: iterate every span of the trunk profile at row y
 function forEachSpan(y, cb) {
   const w = trunkWidthAt(y);
   if (!w) return;
@@ -49,7 +38,7 @@ function forEachSpan(y, cb) {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// SILHOUETTE STAGE — fill body shape with skin BASE.
+// SILHOUETTE — fill with BASE.
 // ─────────────────────────────────────────────────────────────────
 export function silhouetteTrunk(grid, palette) {
   const base = palette.skin[T.BASE];
@@ -61,259 +50,397 @@ export function silhouetteTrunk(grid, palette) {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// SHADING STAGE — symmetric front-lit + AO accents.
-//
-// Pass A: edge darkening — for each span row, the leftmost and
-//   rightmost columns get MID_SHADOW (body curves away from camera
-//   at the edges). Interior stays BASE.
-//
-// Pass B: anatomical accents:
-//   - Center vertical: slight LIGHT down the chest centerline
-//     (closer to camera)
-//   - Sternum/linea alba: SHADOW down the center (crevice)
-//   - Under-jaw shadow on shoulders/upper chest
-//   - Top-of-shoulder rim highlight (catches overhead light)
-//   - Crown highlight
-//   - Inner-thigh shadow (each leg's inner edge)
+// SHADING — edge falloff + centerline accents.
 // ─────────────────────────────────────────────────────────────────
 export function shadeTrunk(grid, palette) {
   const skin = palette.skin;
 
-  // ─── PASS A: edge darkening ───
+  // Pass A: darken both edge columns of every span (symmetric falloff).
   for (let y = 0; y < grid.height; y++) {
     forEachSpan(y, (x0, x1) => {
-      const span = x1 - x0;
-      if (span >= 2) {
-        // For wide spans, darken both edges (symmetric front-view shading).
+      if (x1 - x0 >= 2) {
         grid.set(x0, y, skin[T.MID_SHADOW]);
         grid.set(x1, y, skin[T.MID_SHADOW]);
-      } else if (span === 1) {
-        // 2-wide row — leave both BASE (will be hit by accents if needed).
       }
     });
   }
 
-  // ─── PASS B: vertical accents (centerline + symmetric pairs) ───
+  // Pass B: regional accents.
 
-  // Crown / top of head: center pixel LIGHT (overhead key light catches
-  // the top of the skull most directly).
+  // ── HEAD ──
+  // Crown highlight (top): brightest where light hits the skull.
+  setIfPresent(grid, 0, 48, skin[T.LIGHT]);
+  setIfPresent(grid, -1, 48, skin[T.LIGHT]);
+  setIfPresent(grid, 1, 48, skin[T.LIGHT]);
+  // Forehead plane (front-lit).
+  setIfPresent(grid, 0, 47, skin[T.LIGHT]);
+  setIfPresent(grid, -1, 47, skin[T.LIGHT]);
+  setIfPresent(grid, 1, 47, skin[T.LIGHT]);
+  setIfPresent(grid, 0, 46, skin[T.LIGHT]);
+
+  // Temple sides slightly darker (sides of skull are in slight shadow).
+  setIfPresent(grid, -3, 46, skin[T.BASE]);
+  setIfPresent(grid, 3, 46, skin[T.BASE]);
+  setIfPresent(grid, -3, 45, skin[T.BASE]);
+  setIfPresent(grid, 3, 45, skin[T.BASE]);
+
+  // Cheek plane y=40..41 — front-lit area below eyes.
+  for (let x = -2; x <= 2; x++) {
+    setIfPresent(grid, x, 40, skin[T.LIGHT]);
+  }
+
+  // Chin / jaw highlight at y=38 (chin tip).
+  setIfPresent(grid, 0, 38, skin[T.LIGHT]);
+
+  // Neck shadow at y=37 (under-jaw cast shadow).
+  setIfPresent(grid, -2, 37, skin[T.SHADOW]);
+  setIfPresent(grid, -1, 37, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 0, 37, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 37, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 2, 37, skin[T.SHADOW]);
+
+  // ── SHOULDERS / TORSO ──
+  // Shoulder cap LIGHT at deltoid bulge (just inside the outer edge).
+  setIfPresent(grid, -5, 36, skin[T.LIGHT]);
+  setIfPresent(grid, -4, 36, skin[T.LIGHT]);
+  setIfPresent(grid, 4, 36, skin[T.LIGHT]);
+  setIfPresent(grid, 5, 36, skin[T.LIGHT]);
+  // Suprasternal notch (between collarbones, center) MID.
+  setIfPresent(grid, 0, 36, skin[T.MID_SHADOW]);
+  setIfPresent(grid, -1, 36, skin[T.SHADOW]);
+  setIfPresent(grid, 1, 36, skin[T.SHADOW]);
+
+  // Clavicle ridge at y=35 — LIGHT line catches light.
+  setIfPresent(grid, -3, 35, skin[T.LIGHT]);
+  setIfPresent(grid, -2, 35, skin[T.LIGHT]);
+  setIfPresent(grid, 2, 35, skin[T.LIGHT]);
+  setIfPresent(grid, 3, 35, skin[T.LIGHT]);
+  // Suprasternal notch continues
+  setIfPresent(grid, 0, 35, skin[T.MID_SHADOW]);
+
+  // ── PEC CURVES y=32..34 ──
+  // Pec front (x=-3..-1 and x=+1..+3) catches light at upper pec.
+  // Pec underline (y=32) gets shadow band.
+  setIfPresent(grid, -3, 34, skin[T.LIGHT]);
+  setIfPresent(grid, -2, 34, skin[T.LIGHT]);
+  setIfPresent(grid, -1, 34, skin[T.BASE]);
+  setIfPresent(grid, 0, 34, skin[T.MID_SHADOW]); // sternum centerline
+  setIfPresent(grid, 1, 34, skin[T.BASE]);
+  setIfPresent(grid, 2, 34, skin[T.LIGHT]);
+  setIfPresent(grid, 3, 34, skin[T.LIGHT]);
+
+  setIfPresent(grid, 0, 33, skin[T.MID_SHADOW]); // sternum
+  setIfPresent(grid, -3, 33, skin[T.BASE]);
+  setIfPresent(grid, 3, 33, skin[T.BASE]);
+
+  // Pec underline y=32: a SUBTLE shadow at bottom of pecs. iter14 had
+  // MID_SHADOW across 3+3 cols which read as a heavy chest band. Drop
+  // to single pixels at the outer pec corners only.
+  setIfPresent(grid, -3, 32, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 3, 32, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 0, 32, skin[T.SHADOW]); // sternum bottom (deepest)
+
+  // ── ABDOMEN y=24..30 ──
+  // Linea alba (vertical center groove) — MID continues from sternum.
+  setIfPresent(grid, 0, 31, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 0, 30, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 0, 29, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 0, 28, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 0, 27, skin[T.MID_SHADOW]);
+  // (y=26 waist will be center LIGHT — front of belly)
+  setIfPresent(grid, 0, 26, skin[T.LIGHT]);
+  setIfPresent(grid, 0, 25, skin[T.LIGHT]);
   setIfPresent(grid, 0, 24, skin[T.LIGHT]);
 
-  // Forehead: center column LIGHT (frontal forehead plane catches light).
-  setIfPresent(grid, 0, 23, skin[T.LIGHT]);
+  // Ab segments (subtle definition on the abs).
+  // Each ab block is 1px LIGHT on the front-facing top edge.
+  setIfPresent(grid, -2, 30, skin[T.LIGHT]); // upper ab right
+  setIfPresent(grid, 2, 30, skin[T.LIGHT]); // upper ab left
+  setIfPresent(grid, -2, 28, skin[T.LIGHT]); // mid ab right
+  setIfPresent(grid, 2, 28, skin[T.LIGHT]); // mid ab left
+  // Subtle dark transverse band between ab rows.
+  setIfPresent(grid, -2, 29, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 2, 29, skin[T.MID_SHADOW]);
 
-  // Brow ridge — implicit through the brow feature pixels. No shading.
+  // ── HIP BONES y=22..24 ──
+  // Hip bone (anterior superior iliac spine) — LIGHT at x=±3 y=23.
+  setIfPresent(grid, -3, 23, skin[T.LIGHT]);
+  setIfPresent(grid, 3, 23, skin[T.LIGHT]);
 
-  // Cheek light at y=21: x=±1 (just inside the head edge) — cheek bone.
-  // These are 1 column inside each side of the face.
-  setIfPresent(grid, -1, 21, skin[T.LIGHT]);
-  setIfPresent(grid, 1, 21, skin[T.LIGHT]);
-
-  // Chin: y=19 center pixel LIGHT (chin catches front light).
-  setIfPresent(grid, 0, 19, skin[T.LIGHT]);
-
-  // Neck/shoulder transition: top of shoulder row (y=18) at x=0
-  // gets a subtle MID for the suprasternal notch.
-  setIfPresent(grid, 0, 18, skin[T.MID_SHADOW]);
-
-  // Shoulder caps at y=18, x=±2 (just inside the shoulder edge):
-  // LIGHT for the deltoid bulge.
-  setIfPresent(grid, -2, 18, skin[T.LIGHT]);
-  setIfPresent(grid, 2, 18, skin[T.LIGHT]);
-
-  // Clavicle line at y=17: center LIGHT (clavicle ridge catches light).
-  setIfPresent(grid, 0, 17, skin[T.LIGHT]);
-
-  // Pec / chest: iter11 strips out the busy centerline. Edge shading
-  // from Pass A + the navel below = enough chest definition. Adding
-  // sternum + linea alba + pec front lights made the body read as
-  // ladder-of-dark-pixels, not anatomy.
-
-  // Waist y=12: center LIGHT (front of belly catches light).
-  setIfPresent(grid, 0, 12, skin[T.LIGHT]);
-
-  // ─── INNER-THIGH SHADOWS ───
-  // Each leg has an INNER edge at x=±1 (the gap-facing side). Real
-  // anatomy: inner thighs are in self-shadow. Apply MID to inner.
-  for (let y = 2; y <= 7; y++) {
-    setIfPresent(grid, -1, y, skin[T.MID_SHADOW]); // inner of left leg
-    setIfPresent(grid, 1, y, skin[T.MID_SHADOW]); // inner of right leg
+  // ── INNER THIGH SHADOWS ──
+  // Inner edge of each leg (x=±1) at y=12..16 — MID_SHADOW for inner-thigh shade.
+  for (let y = 12; y <= 16; y++) {
+    setIfPresent(grid, -1, y, skin[T.MID_SHADOW]);
+    setIfPresent(grid, 1, y, skin[T.MID_SHADOW]);
   }
-  // Outer thigh stays BASE (front-lit).
 
-  // Knee y=4: inner stays MID (above), but add x=±2 BASE highlight
-  // since the kneecap reads as the front-most plane.
-  // (No-op; already BASE from silhouette.)
+  // ── KNEE ──
+  // Kneecap at y=11 catches light (front-facing knee plane).
+  setIfPresent(grid, -3, 11, skin[T.LIGHT]);
+  setIfPresent(grid, -2, 11, skin[T.LIGHT]);
+  setIfPresent(grid, 2, 11, skin[T.LIGHT]);
+  setIfPresent(grid, 3, 11, skin[T.LIGHT]);
+
+  // ── CALF MUSCLE ──
+  // Outer calf bulge — LIGHT at y=7..8 on outer edge of each leg.
+  setIfPresent(grid, -3, 8, skin[T.LIGHT]);
+  setIfPresent(grid, -3, 7, skin[T.LIGHT]);
+  setIfPresent(grid, 3, 8, skin[T.LIGHT]);
+  setIfPresent(grid, 3, 7, skin[T.LIGHT]);
+
+  // ── SHIN ──
+  // Front shin (inner-front column) catches light.
+  setIfPresent(grid, -2, 6, skin[T.LIGHT]);
+  setIfPresent(grid, -2, 5, skin[T.LIGHT]);
+  setIfPresent(grid, 2, 6, skin[T.LIGHT]);
+  setIfPresent(grid, 2, 5, skin[T.LIGHT]);
 }
 
 // ─────────────────────────────────────────────────────────────────
 // FEATURES — HEAD.
 //
-// FRONT VIEW: two eyes, brows, mouth, ear hints on both sides.
+// Eyes: 2-pixel wide with sclera + pupil. Left eye sclera at x=-3,
+// pupil at x=-2. Right eye pupil at x=+2, sclera at x=+3. Looking
+// forward = pupils at INNER side of each eye.
 //
-//   Eyes:   y=22, x=-1 and x=+1 (two single dark pixels)
-//   Brows:  y=23, x=-1 and x=+1 (brow tones)
-//   Mouth:  y=20, x=0 (single mouth seam pixel at center)
-//   Ear:    y=21, x=-2 and x=+2 (ear at head edge — slight skin
-//           shadow tone for ear-in-shade)
+// Brows: 3 wide, lash-tone above each eye.
+//
+// Nose: vertical 3-tall ridge at center, with nostrils at base.
+//
+// Mouth: 3-wide seam at y=41 with subtle lip light.
+//
+// Ears: x=±4 head edges with cartilage darker spot.
 // ─────────────────────────────────────────────────────────────────
 export function featuresHead(grid, palette) {
   const eye = palette.eye;
+  const mouth = palette.mouth;
   const brow = palette.brow;
+  const skin = palette.skin;
 
-  // ─── EYES (y=22) ───
-  // Two single-pixel eyes. iter11: use lash tone (warm dark brown)
-  // instead of pupil (near-black). At 11×25 native, pupil-black reads
-  // as huge glaring eyeholes; lash is dark enough to register as eyes
-  // but soft enough to belong to the face.
-  grid.set(-1, 22, eye.lash);
-  grid.set(1, 22, eye.lash);
+  // ─── EYES (y=43) ───
+  // Each eye 2 wide. Sclera (off-white) + pupil (dark).
+  // Eyes spread from x=-3..-2 and x=+2..+3, gap at x=-1..+1 for nose.
+  grid.set(-3, 43, eye.sclera);
+  grid.set(-2, 43, eye.iris ?? eye.pupil);
+  grid.set(2, 43, eye.iris ?? eye.pupil);
+  grid.set(3, 43, eye.sclera);
 
-  // ─── BROWS (y=23) ───
-  // One pixel above each eye. Brow tone is dark — matches hair color
-  // when hair layer is added later.
-  grid.set(-1, 23, brow);
-  grid.set(1, 23, brow);
+  // ─── BROWS (y=45) ───
+  // 3 wide each, just above eyes.
+  for (let x = -3; x <= -1; x++) grid.set(x, 45, brow);
+  for (let x = 1; x <= 3; x++) grid.set(x, 45, brow);
+  // Inner brow tail slightly lighter (lash tone) — natural brow gradient.
+  grid.set(-1, 45, eye.lash);
+  grid.set(1, 45, eye.lash);
 
-  // ─── MOUTH ───
-  // iter11: dropped. Even MID_SHADOW at center-face reads as a smudge
-  // at this scale. The reference uses no mouth at all (Stardew/Steve
-  // style — the face is just eyes + cheek tone). If we want a mouth
-  // later it'll need to be a 2-pixel horizontal seam on the mouth row.
+  // ─── NOSE (y=41..43) ───
+  // iter14: simpler. Just the tip pixel at y=42 (front-lit), bridge
+  // BASE at y=43, and a single subtle nostril dot at y=41.
+  // iter13 had 5 nose pixels stacked with the mouth which read as a
+  // mustache.
+  setIfPresent(grid, 0, 43, skin[T.BASE]); // bridge
+  setIfPresent(grid, 0, 42, skin[T.LIGHT]); // tip catches light
 
-  // ─── EARS (y=21) ───
-  // Ear edges at x=±2 (head-edge), y=21 (cheek-line level). Already
-  // MID_SHADOW from edge pass — leave them. iter11: don't reinforce
-  // (the explicit MID_SHADOW set was making the head edges feel
-  // hard-stamped; let the edge pass output stand).
-  // iter12: dropped the nose pixel at (0, 21) — between two cheek
-  // lights it read as a mustache, not a nose.
+  // ─── MOUTH (y=40) ───
+  // ONE pixel. Three was a mustache. Two reads as moustache-lite.
+  // One pixel is the canonical pixel-art mouth at this scale.
+  grid.set(0, 40, mouth.seam);
+
+  // ─── EARS (y=42..43) ───
+  // Ear pixels at head edge (x=±4) y=42..43.
+  setIfPresent(grid, -4, 43, skin[T.SHADOW]); // ear shadow
+  setIfPresent(grid, -4, 42, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 4, 43, skin[T.SHADOW]);
+  setIfPresent(grid, 4, 42, skin[T.MID_SHADOW]);
+
+  // ─── CHEEKBONE ───
+  // y=42 x=±2: subtle BASE (let directional handle, don't override).
+  // iter13 had LIGHT which read as bright spots flanking the nose.
+  setIfPresent(grid, -2, 42, skin[T.BASE]);
+  setIfPresent(grid, 2, 42, skin[T.BASE]);
 }
 
 // ─────────────────────────────────────────────────────────────────
 // FEATURES — TORSO.
 //
-// FRONT VIEW: two nipples, navel.
+// Nipples: small MID_SHADOW dot at each pec front (x=±2 y=33).
+// Navel: DEEP at center y=25.
 // ─────────────────────────────────────────────────────────────────
 export function featuresTorso(grid, palette) {
   const skin = palette.skin;
 
-  // ─── NIPPLES ───
-  // Two MID_SHADOW pixels at y=16, x=±1 — already set to LIGHT by
-  // shadeTrunk pec front. Override here for nipple darkness.
-  // Actually iter08-style restraint: skip nipples for now (too busy
-  // alongside sternum + cheek detail). Add later if needed.
-  // (Intentional no-op.)
+  // Nipples — 1px MID_SHADOW each.
+  setIfPresent(grid, -3, 33, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 3, 33, skin[T.MID_SHADOW]);
 
-  // ─── NAVEL ───
-  // Single DEEP pixel at y=11, x=0. Center of lower abdomen.
-  grid.set(0, 11, skin[T.DEEP]);
+  // Navel — DEEP at center.
+  grid.set(0, 25, skin[T.DEEP]);
+  // Slight ring of MID around navel for depth.
+  setIfPresent(grid, -1, 25, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 25, skin[T.MID_SHADOW]);
 }
 
 // ─────────────────────────────────────────────────────────────────
 // FEATURES — FOOT.
 //
-// Each foot is 3 wide at ground (y=0): inner toe, mid, outer toe.
-// Symmetric anatomy per side.
+// Each foot 5-6 wide. Big toe at inner side, smaller toes outward.
 // ─────────────────────────────────────────────────────────────────
 export function featuresFoot(grid, palette) {
   const skin = palette.skin;
 
-  // y=0 ground row: each foot is 3 cols wide.
-  //   Left foot:  x=-2 (outer), x=-1 (mid), x=0 (inner toe)
-  //   Right foot: x=+1 (inner toe), x=+2 (mid), x=+3 (outer)
-  // (Symmetric; the inner toe touches the centerline.)
-  setIfPresent(grid, -2, 0, skin[T.MID_SHADOW]); // outer of left foot
-  setIfPresent(grid, -1, 0, skin[T.BASE]);
-  setIfPresent(grid, 0, 0, skin[T.LIGHT]); // inner toe catches light
-  setIfPresent(grid, 1, 0, skin[T.LIGHT]); // inner toe of right foot
-  setIfPresent(grid, 2, 0, skin[T.BASE]);
-  setIfPresent(grid, 3, 0, skin[T.MID_SHADOW]); // outer of right foot
+  // y=0 sole + toes:
+  // LEFT foot: x=-5..0 (6 wide). Big toe at x=0 (inner), small toes outward.
+  // RIGHT foot: x=+1..+6 (6 wide). Big toe at x=+1 (inner).
+  // Toes catch front-light, sole edge is in shadow.
 
-  // y=1 ankle row: each foot 2 cols. Ankle bone at outer side (slight
-  // MID_SHADOW to define the bone).
-  setIfPresent(grid, -2, 1, skin[T.MID_SHADOW]); // outer ankle
-  setIfPresent(grid, -1, 1, skin[T.BASE]);
-  setIfPresent(grid, 1, 1, skin[T.BASE]);
-  setIfPresent(grid, 2, 1, skin[T.MID_SHADOW]);
+  // Left foot toes
+  setIfPresent(grid, -5, 0, skin[T.MID_SHADOW]); // outer toe
+  setIfPresent(grid, -4, 0, skin[T.BASE]);
+  setIfPresent(grid, -3, 0, skin[T.BASE]);
+  setIfPresent(grid, -2, 0, skin[T.LIGHT]);
+  setIfPresent(grid, -1, 0, skin[T.LIGHT]);
+  setIfPresent(grid, 0, 0, skin[T.LIGHT]); // big toe (inner)
 
-  // Add a SHADOW pixel between the feet at y=0, x=0/1 boundary?
-  // The legs already have a gap at x=0; the feet touch at x=0..+1.
-  // Leave as is — they touch naturally.
+  // Right foot toes (mirror)
+  setIfPresent(grid, 1, 0, skin[T.LIGHT]); // big toe
+  setIfPresent(grid, 2, 0, skin[T.LIGHT]);
+  setIfPresent(grid, 3, 0, skin[T.LIGHT]);
+  setIfPresent(grid, 4, 0, skin[T.BASE]);
+  setIfPresent(grid, 5, 0, skin[T.BASE]);
+  setIfPresent(grid, 6, 0, skin[T.MID_SHADOW]); // outer toe
+
+  // y=1 ankle/mid-foot — 5 wide each (x=-5..-1, x=+1..+5)
+  // Ankle bone at outer side: MID_SHADOW
+  setIfPresent(grid, -5, 1, skin[T.MID_SHADOW]); // outer ankle (lateral malleolus)
+  setIfPresent(grid, -4, 1, skin[T.BASE]);
+  setIfPresent(grid, -3, 1, skin[T.BASE]);
+  setIfPresent(grid, -2, 1, skin[T.BASE]);
+  setIfPresent(grid, -1, 1, skin[T.MID_SHADOW]); // inner ankle (medial malleolus)
+  setIfPresent(grid, 1, 1, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 2, 1, skin[T.BASE]);
+  setIfPresent(grid, 3, 1, skin[T.BASE]);
+  setIfPresent(grid, 4, 1, skin[T.BASE]);
+  setIfPresent(grid, 5, 1, skin[T.MID_SHADOW]);
 }
 
 // ─────────────────────────────────────────────────────────────────
-// BRIEFS — overlay underwear at y=8..10.
+// BRIEFS — overlay underwear at y=17..21 (5 rows).
 // ─────────────────────────────────────────────────────────────────
 export function briefs(grid, palette) {
   const b = palette.brief;
 
-  // y=10 waistband (top — has the RIM highlight band)
-  for (let x = -2; x <= 2; x++) setIfPresent(grid, x, 10, b[T.LIGHT]);
-  setIfPresent(grid, -2, 10, b[T.MID_SHADOW]); // edges darker
-  setIfPresent(grid, 2, 10, b[T.MID_SHADOW]);
-  setIfPresent(grid, 0, 10, b[T.RIM]); // center waistband shine
+  // y=21 waistband (top, with RIM highlight at center)
+  for (let x = -4; x <= 4; x++) setIfPresent(grid, x, 21, b[T.LIGHT]);
+  setIfPresent(grid, -4, 21, b[T.MID_SHADOW]);
+  setIfPresent(grid, 4, 21, b[T.MID_SHADOW]);
+  // RIM band thin highlight near top of waistband
+  for (let x = -2; x <= 2; x++) setIfPresent(grid, x, 21, b[T.RIM]);
 
-  // y=9 main brief
-  for (let x = -2; x <= 2; x++) setIfPresent(grid, x, 9, b[T.BASE]);
-  setIfPresent(grid, -2, 9, b[T.SHADOW]);
-  setIfPresent(grid, 2, 9, b[T.SHADOW]);
-  setIfPresent(grid, 0, 9, b[T.LIGHT]); // front center catches light
+  // y=20 waistband body (BASE)
+  for (let x = -4; x <= 4; x++) setIfPresent(grid, x, 20, b[T.BASE]);
+  setIfPresent(grid, -4, 20, b[T.SHADOW]);
+  setIfPresent(grid, 4, 20, b[T.SHADOW]);
 
-  // y=8 brief bottom — slightly darker (fabric crease)
-  for (let x = -2; x <= 2; x++) setIfPresent(grid, x, 8, b[T.MID_SHADOW]);
-  setIfPresent(grid, -2, 8, b[T.DEEP]);
-  setIfPresent(grid, 2, 8, b[T.DEEP]);
+  // y=19 main brief
+  for (let x = -4; x <= 4; x++) setIfPresent(grid, x, 19, b[T.BASE]);
+  setIfPresent(grid, -4, 19, b[T.SHADOW]);
+  setIfPresent(grid, 4, 19, b[T.SHADOW]);
+  // Subtle front-center highlight
+  setIfPresent(grid, 0, 19, b[T.LIGHT]);
+
+  // y=18 main brief (lower)
+  for (let x = -4; x <= 4; x++) setIfPresent(grid, x, 18, b[T.BASE]);
+  setIfPresent(grid, -4, 18, b[T.SHADOW]);
+  setIfPresent(grid, 4, 18, b[T.SHADOW]);
+
+  // y=17 leg holes (brief bottom + leg-opening curves)
+  // Outer edges DEEP for leg-hole shadow.
+  for (let x = -4; x <= 4; x++) setIfPresent(grid, x, 17, b[T.MID_SHADOW]);
+  setIfPresent(grid, -4, 17, b[T.DEEP]);
+  setIfPresent(grid, -3, 17, b[T.DEEP]);
+  setIfPresent(grid, 3, 17, b[T.DEEP]);
+  setIfPresent(grid, 4, 17, b[T.DEEP]);
+  // Center crotch fabric stays as MID
 }
 
 // ─────────────────────────────────────────────────────────────────
 // ARM — silhouette + shading + hand.
 //
-// Arm grid: 2 wide × 6 tall.
-//   sprite-y=5: shoulder cap (top)
-//   sprite-y=0: hand (bottom)
-//   local x=0: shaft column
-//   local x=+1: hand-widen (in +X direction, toward camera-right)
-//
-// Both arms are SKIN tone (front-lit). The Z-order in front view
-// doesn't matter much (no real occlusion since arms are at body
-// EDGES, not front/back of body).
+// 2 wide × 15 tall. Despite being 2 wide, the 15 rows of vertical
+// length allow real arm articulation through TONAL variation across
+// rows (shoulder cap LIGHT, bicep BASE, elbow MID, forearm BASE,
+// wrist MID, hand BASE+knuckle MID).
 // ─────────────────────────────────────────────────────────────────
 export function silhouetteArm(grid, palette, _side) {
   const skin = palette.skin;
-  for (let spriteY = 0; spriteY <= 5; spriteY++) {
-    const w = armProfileLocalSpriteY(spriteY);
+  for (let y = 0; y < grid.height; y++) {
+    const w = armProfileLocalSpriteY(y);
     if (!w) continue;
     for (let x = w.back; x <= w.front; x++) {
-      grid.set(x, spriteY, skin[T.BASE]);
+      grid.set(x, y, skin[T.BASE]);
     }
   }
 }
 
 export function shadeArm(grid, palette, _side) {
   const skin = palette.skin;
-  // Shoulder cap (top of arm) — catches overhead light.
-  setIfPresent(grid, 0, 5, skin[T.LIGHT]);
-  // Mid bicep — base tone.
-  // Elbow — slight MID dark.
-  setIfPresent(grid, 0, 3, skin[T.MID_SHADOW]);
-  // Wrist — MID.
+  // y=14 shoulder cap (top) — both pixels LIGHT (overhead light catches).
+  setIfPresent(grid, 0, 14, skin[T.LIGHT]);
+  setIfPresent(grid, 1, 14, skin[T.LIGHT]);
+  // y=13 upper bicep
+  setIfPresent(grid, 0, 13, skin[T.LIGHT]);
+  setIfPresent(grid, 1, 13, skin[T.BASE]);
+  // y=12 bicep mid — outer is MID (edge), inner is BASE
+  setIfPresent(grid, 0, 12, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 12, skin[T.BASE]);
+  // y=11 lower bicep
+  setIfPresent(grid, 0, 11, skin[T.MID_SHADOW]);
+  // y=10 elbow — slight shadow
+  setIfPresent(grid, 0, 10, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 10, skin[T.MID_SHADOW]);
+  // y=9 upper forearm
+  setIfPresent(grid, 0, 9, skin[T.BASE]);
+  setIfPresent(grid, 1, 9, skin[T.LIGHT]); // inner forearm catches light
+  // y=8..7 forearm
+  setIfPresent(grid, 0, 8, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 8, skin[T.BASE]);
+  setIfPresent(grid, 0, 7, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 7, skin[T.BASE]);
+  // y=6 forearm lower
+  setIfPresent(grid, 0, 6, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 6, skin[T.BASE]);
+  // y=5 wrist — MID
+  setIfPresent(grid, 0, 5, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 5, skin[T.MID_SHADOW]);
+  // y=4 hand back
+  setIfPresent(grid, 0, 4, skin[T.BASE]);
+  setIfPresent(grid, 1, 4, skin[T.LIGHT]);
+  // y=3..2 knuckles
+  setIfPresent(grid, 0, 3, skin[T.BASE]);
+  setIfPresent(grid, 1, 3, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 0, 2, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 2, skin[T.BASE]);
+  // y=1 finger
   setIfPresent(grid, 0, 1, skin[T.MID_SHADOW]);
+  setIfPresent(grid, 1, 1, skin[T.MID_SHADOW]);
+  // y=0 finger tip — anatomy returns 1-wide at this Y (only inner col)
+  setIfPresent(grid, 1, 0, skin[T.MID_SHADOW]);
 }
 
 export function featuresHand(grid, palette, _side) {
   const skin = palette.skin;
-  // Hand at sprite-y=0. x=0 (back of hand) BASE, x=+1 (knuckle) MID.
-  setIfPresent(grid, 0, 0, skin[T.BASE]);
-  setIfPresent(grid, 1, 0, skin[T.MID_SHADOW]);
+  // Thumb hint: y=3 inner side
+  setIfPresent(grid, 1, 3, skin[T.MID_SHADOW]);
+  // Knuckle line: y=2 outer
+  setIfPresent(grid, 0, 2, skin[T.SHADOW]);
 }
 
 // ─────────────────────────────────────────────────────────────────
-// ORCHESTRATOR — assemble full base body grids.
+// ORCHESTRATOR
 // ─────────────────────────────────────────────────────────────────
 export function composeBase(palette, opts = {}) {
-  const trunkW = opts.width ?? 11;
-  const trunkH = opts.height ?? 25;
+  const trunkW = opts.width ?? 21;
+  const trunkH = opts.height ?? 49;
   const anchorX = opts.anchorX ?? Math.floor(trunkW / 2);
 
   const trunk = new Grid(trunkW, trunkH, anchorX);
@@ -324,9 +451,9 @@ export function composeBase(palette, opts = {}) {
   featuresFoot(trunk, palette);
   briefs(trunk, palette);
 
-  // Arms: 2 wide × 6 tall
+  // Arms: 2 wide × 15 tall
   const armW = 2;
-  const armH = 6;
+  const armH = 15;
   const armAnchorX = 0;
 
   const bArm = new Grid(armW, armH, armAnchorX);
