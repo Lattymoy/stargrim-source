@@ -1,91 +1,130 @@
 #!/usr/bin/env python3
 """
-Split idle1-F8.json into rig-anchored body parts.
+Re-derive the 5 IDLE_PARTS (legs / torso / bArm / head / fArm) from the
+reference idle frame, with each part's runs in correct joint-LOCAL
+coordinates.
 
-For the first cut, split into 2 layers:
-  HEAD:  y >= 14 (hair + face + eye + chin)
-  BODY:  y <  14 (everything else: shirt, arms, hand, gun, pants, boots)
+Why this exists
+---------------
+Hand-transcribing arm runs and eyeballing them against the reference
+kept producing arms that didn't match. The robust fix is to take the
+extracted reference frame (the source of truth, rendered pixel-perfect
+by `flat` mode) and split it programmatically:
 
-Each part's runs are stored relative to a PIVOT (the joint anchor point
-within the part). In sprite-coords:
-  HEAD pivot = (anchor_x, 14)   → maps to headPivot joint
-  BODY pivot = (anchor_x, 7)    → maps to hipMid joint
+  reference pixel (rx, ry)  ->  world (rx - anchorX, ry)
+  part-local run            =  world - jointWorldRest
 
-Render: at world coord of joint, draw pixel at (run.x - pivot.x, run.y - pivot.y).
-For idle pose where joints are at REST, this produces the same visual as
-flat-rendering at world (0, 0).
+At REST the rigged render then reproduces the flat reference exactly,
+because each part is just translated back to its joint.
+
+Region assignment (reference idle[0]: 9 wide x 22 tall, anchorX=3.5,
+y=0 bottom). Material map verified from the extracted frame:
+
+   y14-21  hair + face        -> head
+   y10-13  navy torso          -> torso
+   y6-9    arm band:
+             x0,1,2  bright skin  -> bArm (rear arm)
+             x3,4,5  navy         -> torso
+             x6,7    darker skin  -> fArm (lead arm)
+   y0-5    legs / boots        -> legs
+
+Joint REST world positions (from the prototype REST block):
+   hipMid       (0,    5)
+   shoulderMid  (0,    13)
+   bShoulder    (-1.5, 13)
+   fShoulder    (1.5,  13)
+   headPivot    (0,    14)
+
+Input:  /tmp/idle0.json  (extracted reference frame; see extract step)
+Output: IDLE_PARTS JS object printed to stdout, diagnostics to stderr.
 """
-
 import json
-from pathlib import Path
+import sys
 
-OUT = Path("/home/claude/project-pace/scripts/out")
-with open(OUT / "idle1-F8.json") as f:
-    src = json.load(f)
+FRAME = json.load(open('/tmp/idle0.json'))
+ANCHOR_X = FRAME['anchorX']
+GRID = {(r['x'], r['y']): r['c'] for r in FRAME['runs']}
 
-cw, ch = src["size"]
-anchor_x = src["anchorX"]
-print(f"source: {cw}×{ch}, anchor_x={anchor_x:.3f}")
-
-# Split runs by y zone.
-SPLIT_Y = 14  # head pixels at y >= 14, body at y < 14
-HEAD_PIVOT = (anchor_x, 14)  # chin (bottom of head). headPivot joint = (0, 14) world.
-BODY_PIVOT = (anchor_x, 7)   # hipMid level. hipMid joint = (0, 7) world.
-
-head_runs = []
-body_runs = []
-for r in src["runs"]:
-    if r["y"] >= SPLIT_Y:
-        # Relative to HEAD pivot. y_rel = y - 14, x_rel = x - anchor_x.
-        head_runs.append({
-            "y": r["y"] - HEAD_PIVOT[1],
-            "x": r["x"] - HEAD_PIVOT[0],
-            "w": r["w"],
-            "c": r["c"],
-        })
-    else:
-        body_runs.append({
-            "y": r["y"] - BODY_PIVOT[1],
-            "x": r["x"] - BODY_PIVOT[0],
-            "w": r["w"],
-            "c": r["c"],
-        })
-
-print(f"  HEAD: {len(head_runs)} runs (y_rel range: {min(r['y'] for r in head_runs)} to {max(r['y'] for r in head_runs)})")
-print(f"  BODY: {len(body_runs)} runs (y_rel range: {min(r['y'] for r in body_runs)} to {max(r['y'] for r in body_runs)})")
-
-# Output
-output = {
-    "source": "idle1-F8 split into HEAD (y>=14) + BODY (y<14)",
-    "head_attached_to": "headPivot",
-    "body_attached_to": "hipMid",
-    "head": {"runs": head_runs, "pivot_in_sprite": list(HEAD_PIVOT)},
-    "body": {"runs": body_runs, "pivot_in_sprite": list(BODY_PIVOT)},
+JOINT = {
+    'hipMid': (0.0, 5.0),
+    'shoulderMid': (0.0, 13.0),
+    'bShoulder': (-1.5, 13.0),
+    'fShoulder': (1.5, 13.0),
+    'headPivot': (0.0, 14.0),
 }
-with open(OUT / "idle1-parts.json", "w") as f:
-    json.dump(output, f, indent=2)
-print(f"wrote {OUT}/idle1-parts.json")
+ATTACH = {
+    'legs': 'hipMid',
+    'torso': 'shoulderMid',
+    'bArm': 'bShoulder',
+    'head': 'headPivot',
+    'fArm': 'fShoulder',
+}
 
-# Also generate JS literal for embedding.
-print()
-print("// === HEAD ===")
-print("const IDLE_HEAD = {")
-print("  runs: [")
-for r in head_runs:
-    print(f'    {{ y:{r["y"]:>3}, x:{r["x"]:>5}, w:{r["w"]:>2}, c:"{r["c"]}" }},')
-print("  ],")
-print("};")
 
-print()
-print("// === BODY ===")
-print("const IDLE_BODY = {")
-print("  runs: [")
-for r in body_runs:
-    # x can be negative or fractional
-    if isinstance(r["x"], float):
-        xstr = f"{r['x']:>6.2f}"
-    else:
-        xstr = f"{r['x']:>6}"
-    print(f'    {{ y:{r["y"]:>3}, x:{xstr}, w:{r["w"]:>2}, c:"{r["c"]}" }},')
-print("  ],")
-print("};")
+def region_for(rx, ry):
+    """Which part owns reference pixel (rx, ry).
+
+    Verified against the old hand-authored split:
+      legs  = y0..5
+      head  = y14..21
+      bArm  = ref columns x0,x1  over y6..13  (rear arm + its navy
+              sleeve where the shirt covers the upper arm)
+      fArm  = ref columns x6,x7  over y6..13  (lead arm + hand)
+      torso = ref columns x2..x5 over y6..13  (navy shirt body)
+    """
+    if ry <= 5:
+        return 'legs'
+    if ry >= 14:
+        return 'head'
+    # torso band y6..13 — arms are the two outer column pairs
+    if rx <= 1:
+        return 'bArm'   # rear arm (ref x0, x1)
+    if rx >= 6:
+        return 'fArm'   # lead arm (ref x6, x7)
+    return 'torso'      # navy center (ref x2..x5)
+
+
+def main():
+    parts = {name: [] for name in ATTACH}
+    for (rx, ry), c in GRID.items():
+        part = region_for(rx, ry)
+        jx, jy = JOINT[ATTACH[part]]
+        wx, wy = rx - ANCHOR_X, ry            # world position
+        parts[part].append({'y': wy - jy, 'x': wx - jx, 'w': 1, 'c': c})
+
+    for name in parts:
+        parts[name].sort(key=lambda r: (-r['y'], r['x']))
+
+    order = ['legs', 'torso', 'bArm', 'head', 'fArm']
+    out = ['      const IDLE_PARTS = {']
+    for name in order:
+        joint = ATTACH[name]
+        jx, jy = JOINT[joint]
+        # pivotSprite = reference pixel coord sitting at the joint
+        out.append(f'        {name}: {{')
+        out.append(f'          attachJoint: "{joint}",')
+        out.append(f'          pivotSprite: [{jx + ANCHOR_X:.1f}, {jy:.0f}],')
+        out.append('          runs: [')
+        for r in parts[name]:
+            out.append(
+                f'            {{ y: {r["y"]:5.1f}, x: {r["x"]:6.2f}, '
+                f'w: {r["w"]}, c:"{r["c"]}" }},'
+            )
+        out.append('          ],')
+        out.append('        },')
+    out.append('      };')
+    print('\n'.join(out))
+
+    for name in order:
+        ys = [r['y'] for r in parts[name]]
+        xs = [r['x'] for r in parts[name]]
+        print(f'{name:6s}: {len(parts[name]):3d} runs  '
+              f'y[{min(ys):+.1f}..{max(ys):+.1f}]  '
+              f'x[{min(xs):+.2f}..{max(xs):+.2f}]', file=sys.stderr)
+    total = sum(len(parts[n]) for n in order)
+    print(f'total: {total} runs (reference has {len(FRAME["runs"])})',
+          file=sys.stderr)
+
+
+if __name__ == '__main__':
+    main()

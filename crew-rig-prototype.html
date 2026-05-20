@@ -284,7 +284,12 @@
         frontShoulderX: 1.5,
         backShoulderX: -1.5,
         frontShoulderY: 0,
-        backShoulderY: 0.5,
+        backShoulderY: 0, // was 0.5 — a half-pixel stagger that served
+        // no visible purpose at this sprite scale and pushed the
+        // bShoulder joint to a fractional world-Y (13.5). That made
+        // the bArm part render ~1px off in static mode (the rear arm
+        // didn't sit flush with the shirt — visible gap). Integer
+        // joint Y keeps rigged+static pixel-identical to flat.
         frontHipX: 1,
         backHipX: -1,
 
