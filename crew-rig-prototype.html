@@ -2909,20 +2909,28 @@
           attachJoint: "bShoulder",
           pivotSprite: [2.0, 13],
           runs: [
-            { y: -7, x: -2.00, w: 1, c:"#efb786" },
-            { y: -7, x: -1.00, w: 1, c:"#f9ae75" },
-            { y: -6, x: -2.00, w: 1, c:"#ebb787" },
-            { y: -6, x: -1.00, w: 1, c:"#f9ae77" },
-            { y: -5, x: -2.00, w: 1, c:"#ebbb8a" },
-            { y: -5, x: -1.00, w: 1, c:"#faaf76" },
-            { y: -4, x: -2.00, w: 1, c:"#eeb484" },
-            { y: -4, x: -1.00, w: 1, c:"#f5b079" },
-            { y: -3, x: -2.00, w: 1, c:"#232f49" },
-            { y: -3, x: -1.00, w: 1, c:"#242d4c" },
-            { y: -2, x: -2.00, w: 1, c:"#252c48" },
-            { y: -2, x: -1.00, w: 1, c:"#212f56" },
+            // run.y = 0 is the TOP (shoulder); negative y goes DOWN
+            // toward the hand.
+            //
+            // y=0,-1: navy short sleeve (rear shoulder, clothed) —
+            // matches the reference, which shows the rear arm's
+            // shoulder is shirt-sleeve, not bare skin.
+            { y:  0, x: -2.00, w: 1, c:"#1e2c49" },
+            { y:  0, x: -1.00, w: 1, c:"#212f54" },
+            { y: -1, x: -2.00, w: 1, c:"#1d2b48" },
             { y: -1, x: -1.00, w: 1, c:"#202e51" },
-            { y:  0, x: -1.00, w: 1, c:"#232b42" },
+            // y=-2,-3: bare skin (lower bicep / forearm).
+            { y: -2, x: -2.00, w: 1, c:"#ebbb8a" },
+            { y: -2, x: -1.00, w: 1, c:"#faaf76" },
+            { y: -3, x: -2.00, w: 1, c:"#eeb484" },
+            { y: -3, x: -1.00, w: 1, c:"#f5b079" },
+            // y=-4..-7: lower arm + hand (navy, as original).
+            { y: -4, x: -2.00, w: 1, c:"#232f49" },
+            { y: -4, x: -1.00, w: 1, c:"#242d4c" },
+            { y: -5, x: -2.00, w: 1, c:"#252c48" },
+            { y: -5, x: -1.00, w: 1, c:"#212f56" },
+            { y: -6, x: -1.00, w: 1, c:"#202e51" },
+            { y: -7, x: -1.00, w: 1, c:"#232b42" },
           ],
         },
         head: {
@@ -2990,12 +2998,21 @@
           attachJoint: "fShoulder",
           pivotSprite: [5.0, 13],
           runs: [
-            { y: -7, x:  1.00, w: 1, c:"#ad7b5a" },
-            { y: -7, x:  2.00, w: 1, c:"#3f2f20" },
-            { y: -6, x:  1.00, w: 1, c:"#ab7956" },
-            { y: -6, x:  2.00, w: 1, c:"#5f3f30" },
-            { y: -5, x:  1.00, w: 1, c:"#a76f4c" },
-            { y: -4, x:  1.00, w: 1, c:"#a97867" },
+            // run.y = 0 is the TOP (shoulder); negative y goes DOWN
+            // toward the hand. Arm hangs from the shoulder joint.
+            //
+            // y=0,-1: navy short sleeve (front shoulder, clothed).
+            { y:  0, x:  1.00, w: 1, c:"#202e51" },
+            { y:  0, x:  2.00, w: 1, c:"#1d2b48" },
+            { y: -1, x:  1.00, w: 1, c:"#212f54" },
+            { y: -1, x:  2.00, w: 1, c:"#1e2c49" },
+            // y=-2,-3: bare forearm (skin, back-of-forearm shade).
+            { y: -2, x:  1.00, w: 1, c:"#a76f4c" },
+            { y: -3, x:  1.00, w: 1, c:"#a97867" },
+            // y=-4: the HAND — 2px wide, bright skin from the reference
+            // idle frame. Was 1px; now 2px outward per the reference.
+            { y: -4, x:  1.00, w: 1, c:"#f5ab6f" },
+            { y: -4, x:  2.00, w: 1, c:"#f3a874" },
           ],
         },
       };
