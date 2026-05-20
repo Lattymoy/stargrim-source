@@ -145,15 +145,59 @@ function bakeArm(arm, side) {
  * Bake a composed base body into the full rig parts dict.
  *
  * @param {{trunk, bArm, fArm}} composed — from compose.composeBase
- * @returns {{legs, torso, bArm, head, fArm}} parts ready for drawRiggedPart
+ * @returns {object} parts ready for drawRiggedPart
  */
 export function bakeParts(composed) {
   const trunkParts = bakeTrunk(composed.trunk);
+  // Split legs by X sign so each leg attaches at its own hip joint.
+  // Used by the prototype to rotate each leg independently per stride
+  // during walk mode. Old `legs` part kept for back-compat (other
+  // callers that still want one rigid sprite attached at hipMid).
+  const legs = trunkParts.legs;
+  const leftLeg = splitLegBySign(legs, -1, 'bHip'); // x < 0 → left leg, attaches at left hip
+  const rightLeg = splitLegBySign(legs, +1, 'fHip'); // x > 0 → right leg, attaches at right hip
   return {
-    legs: trunkParts.legs,
+    legs, // legacy: combined legs (back-compat)
+    leftLeg, // NEW: left leg only, attaches at bHip (world x=-2)
+    rightLeg, // NEW: right leg only, attaches at fHip (world x=+2)
     torso: trunkParts.torso,
     bArm: bakeArm(composed.bArm, 'back'),
     head: trunkParts.head,
     fArm: bakeArm(composed.fArm, 'front'),
+  };
+}
+
+/**
+ * Take the combined legs part (attached at hipMid = world x=0) and
+ * return a new part containing only the runs on one side, with runs
+ * re-anchored to the corresponding hip joint at world x=±2.
+ *
+ * sign:   -1 for left leg (x<0), +1 for right leg (x>0)
+ * joint:  'bHip' or 'fHip'
+ *
+ * Re-anchor math: original runs are relative to hipMid (world x=0).
+ * To re-anchor to bHip (world x=-2), we ADD +2 to all x values
+ * (run.x_new = run.x_old + 2). For fHip (world x=+2), we SUBTRACT 2
+ * (run.x_new = run.x_old - 2).
+ */
+function splitLegBySign(legsPart, sign, joint) {
+  const hipDX = sign === -1 ? -2 : 2; // joint world x
+  const runs = [];
+  for (const r of legsPart.runs) {
+    // Boundary: x=0 belongs to LEFT leg (left foot big toe sits at
+    // x=0 — see anatomy.js LEG_RANGES y=0). x>0 belongs to right leg.
+    if (sign === -1 && r.x > 0) continue;
+    if (sign === +1 && r.x <= 0) continue;
+    runs.push({
+      y: r.y,
+      x: r.x - hipDX, // re-anchor to side hip joint
+      w: r.w,
+      c: r.c,
+    });
+  }
+  return {
+    attachJoint: joint,
+    pivotSprite: legsPart.pivotSprite,
+    runs,
   };
 }

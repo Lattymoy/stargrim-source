@@ -232,9 +232,9 @@
         fFootX: 2, fFootY: 0,
         bFootX: -2, bFootY: 0,
         walkSpeed: 3.0,
-        walkStride: 1.2,
-        walkHipSway: 0.3,
-        walkLiftPeak: 0.8,
+        walkStride: 4.0,        // was 1.2 — at 21-unit leg length, 1.2 = 3° tilt (barely visible). 4.0 = 11° = ~4px lateral shift at the foot.
+        walkHipSway: 0.5,
+        walkLiftPeak: 1.5,
         walkKneePush: 0.9,
         walkArmSwing: 1.0,
         idleSpeed: 1.2,
@@ -256,14 +256,43 @@
         let bobY = 0, shoulderLift = 0;
 
         if (mode === 'walk') {
+          // FRONT-VIEW walk math (differs from the side-view rig math
+          // in crew-rig-prototype.html). In a front view we can't show
+          // "front foot forward" because forward is INTO the camera —
+          // we'd just see depth, no horizontal motion. Instead each
+          // foot stays on its own side of the body and lifts/swings
+          // forward-back through small horizontal range. Opposite
+          // phase so feet alternate.
+          //
+          // Walk gait we're approximating: like running on a treadmill
+          // viewed head-on. Feet swing forward (slight +X for right
+          // foot, slight -X for left foot — both AWAY from body
+          // center) and back (toward body center) within a small range
+          // around each hip's rest position. Hip bob and arm swing
+          // double the stride frequency (each foot strike = 1 bob).
           const phase = af * p.walkSpeed;
-          const fPhase = Math.sin(phase);
-          const bPhase = Math.sin(phase + Math.PI);
-          const stride = fPhase * p.walkStride;
-          fFootX = REST.frontHipX + stride;
-          bFootX = REST.backHipX - stride;
+          const fPhase = Math.sin(phase); // right leg (front in side-view) phase
+          const bPhase = Math.sin(phase + Math.PI); // left leg phase
+
+          // Each foot swings around its hip's rest position. Small
+          // amplitude so legs stay on their respective sides (no
+          // crossing). Sign: fPhase positive = right foot kicks
+          // forward (+X, away from body); bPhase positive = left foot
+          // kicks forward (-X).
+          //
+          // To make the cycle clearly readable in front view we let
+          // each foot swing on its own side: right foot's footX
+          // oscillates between (rightHip - stride) and (rightHip +
+          // stride). Same for left. Foot stays on its side.
+          fFootX = REST.frontHipX + fPhase * p.walkStride * 0.35;
+          bFootX = REST.backHipX + bPhase * p.walkStride * 0.35;
+
+          // Foot lift: each foot rises when its phase is positive
+          // (mid-air part of stride).
           fFootY = Math.max(0, fPhase) * p.walkLiftPeak;
           bFootY = Math.max(0, bPhase) * p.walkLiftPeak;
+
+          // Hip bob: down on each foot-strike (2 strikes per cycle).
           bobY = -Math.abs(Math.sin(phase * 2)) * p.walkHipSway;
         } else if (mode === 'idle') {
           const phase = af * p.idleSpeed;
@@ -372,6 +401,42 @@
       }
 
       // ─────────────────────────────────────────────────────────────
+      // ROTATED leg part — used during walk mode so each leg swings
+      // around its hip joint based on the rig's per-side foot position.
+      //
+      // Standing pose: foot directly below hip → leg renders straight
+      // down (no rotation). Walking: stride X moves foot fwd/back of
+      // hip → leg rotates by ~atan2(stride, leg_length) ≈ small angle.
+      //
+      // Canvas rotation produces non-axis-aligned pixels at fractional
+      // angles which look soft. For prototype motion that's fine. The
+      // final game will use pre-baked per-frame leg sprites instead.
+      // ─────────────────────────────────────────────────────────────
+      function drawRotatedLeg(part, hipX, hipY, footX, footY, p) {
+        const z = p.zoom;
+        // Deviation from straight-down. atan2(dx, dy) where dx=stride
+        // (footX - hipX) and dy=hip-foot height (hipY - footY).
+        const dx = footX - hipX;
+        const dy = hipY - footY;
+        const angle = Math.atan2(dx, dy); // 0 = straight down
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(facing, 1);
+        // World pixel origin: hip joint
+        ctx.translate(hipX * z, -hipY * z);
+        ctx.rotate(angle);
+        for (const run of part.runs) {
+          const sx = Math.floor(run.x * z);
+          const sy = Math.floor(-(run.y + 1) * z);
+          const sw = Math.ceil(run.w * z);
+          const sh = Math.ceil(z);
+          ctx.fillStyle = run.c;
+          ctx.fillRect(sx, sy, sw, sh);
+        }
+        ctx.restore();
+      }
+
+      // ─────────────────────────────────────────────────────────────
       // Procedural base — re-bake when palette controls change.
       // ─────────────────────────────────────────────────────────────
       const paletteOpts = {
@@ -391,8 +456,18 @@
 
       function drawRiggedBase(p) {
         const j = resolveJoints(p);
-        // Z-order: back-to-front (legs, torso, bArm, head, fArm)
-        drawRiggedPart(parts.legs,  j.hipMid.x,      j.hipMid.y,      p);
+        // Z-order: back-to-front
+        //
+        // WALK or IDLE-with-stride: render each leg independently
+        // rotated around its hip joint, using the rig's per-side
+        // foot positions.
+        // STATIC: render the unified `legs` part at hipMid (no rotation).
+        if (mode === 'walk') {
+          drawRotatedLeg(parts.leftLeg,  j.bHip.x, j.bHip.y, j.bFoot.x, j.bFoot.y, p);
+          drawRotatedLeg(parts.rightLeg, j.fHip.x, j.fHip.y, j.fFoot.x, j.fFoot.y, p);
+        } else {
+          drawRiggedPart(parts.legs, j.hipMid.x, j.hipMid.y, p);
+        }
         drawRiggedPart(parts.torso, j.shoulderMid.x, j.shoulderMid.y, p);
         drawRiggedPart(parts.bArm,  j.bShoulder.x,   j.bShoulder.y,   p);
         drawRiggedPart(parts.head,  j.headPivot.x,   j.headPivot.y,   p);
