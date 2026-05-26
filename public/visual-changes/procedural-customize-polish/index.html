@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — Procedural Customize Polish (visual changes)</title>
+    <style>
+      body {
+        background: #0a0a0a;
+        color: #d0d0d8;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.55;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap { max-width: 1280px; margin: 0 auto; }
+      h1 { font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; }
+      h2 { font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 36px; color: #b0c8e0; }
+      h3 { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: #88a0b8; margin-top: 24px; margin-bottom: 4px; }
+      p { color: #b8b8c0; }
+      .meta { color: #707078; font-size: 11px; }
+      .pill {
+        display: inline-block; background: #1a2030; color: #8caee0;
+        padding: 2px 8px; border-radius: 3px; font-size: 11px;
+      }
+      img {
+        width: 100%; max-width: 1280px; border: 1px solid #222;
+        image-rendering: pixelated; display: block; margin: 8px 0 16px;
+      }
+      img.strip { max-width: 1280px; }
+      code {
+        background: #161620; padding: 1px 4px; border-radius: 2px;
+        color: #d0e0ff;
+      }
+      ul li { margin-bottom: 4px; }
+      a { color: #4a9eff; }
+      .grid {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+        margin: 8px 0 16px;
+      }
+      .grid figure { margin: 0; }
+      .grid figcaption {
+        color: #8c8c98; font-size: 11px; padding-top: 4px;
+        text-transform: lowercase; letter-spacing: 0.04em;
+      }
+      .grid img { margin: 0; }
+      .three { grid-template-columns: 1fr 1fr 1fr; }
+      .delta { color: #c0e0a0; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Procedural Sprite Customization — Polish Round 2</h1>
+      <p class="meta">
+        Locked: 2026-05-26 &nbsp;·&nbsp;
+        <span class="pill">CREW RIG</span> &nbsp;·&nbsp;
+        <span class="pill">HAIR + WAIST + JOINTS</span> &nbsp;·&nbsp;
+        Live prototype: <a href="../../crew-rig-prototype.html"><code>crew-rig-prototype.html</code></a>
+        &nbsp;·&nbsp; Previous: <a href="../procedural-customize/">procedural-customize/</a>
+      </p>
+
+      <p>
+        Three specific items off the round-1 ship: hair styles needed to be
+        actual pixel hairstyles (not just dropped pixels that left scalp
+        holes), the waistband row had to belong to the pants instead of the
+        shirt, and the rig's joints needed a formal registry with debug
+        labels for animation work. All three are in this commit.
+      </p>
+
+      <h2>1. Hair styles — real silhouettes with synthesized scalp</h2>
+      <p>
+        The artist (Mac) didn't draw scalp pixels beneath the hair — the
+        hair sits directly where the skull would be. So when a style drops
+        a hair pixel, we now synthesize a <strong>scalp-skin pixel</strong>
+        in its place with subtle position-based shading (top of skull
+        brighter, sides darker). No more holes.
+      </p>
+      <p>
+        Five styles now, each with a distinct silhouette. Mohawk and long
+        also add <strong>extra pixels</strong> (spike, drape) via the
+        <code>HAIR_EXTRAS</code> table — coords are head-top-relative so
+        they anchor consistently across rigged / walk / flat modes.
+      </p>
+      <img class="strip" src="hair_styles_strip.png" alt="five hair styles in a row" />
+
+      <div class="grid three">
+        <figure>
+          <img src="hair_default.png" alt="default" />
+          <figcaption>default — original art</figcaption>
+        </figure>
+        <figure>
+          <img src="hair_buzzcut.png" alt="buzzcut" />
+          <figcaption>buzzcut — top 4 rows of cap, sideburns replaced with scalp</figcaption>
+        </figure>
+        <figure>
+          <img src="hair_mohawk.png" alt="mohawk" />
+          <figcaption>mohawk — center strip + 2px spike up + scalp sides</figcaption>
+        </figure>
+        <figure>
+          <img src="hair_long.png" alt="long" />
+          <figcaption>long — default cap + extras draping past shoulders</figcaption>
+        </figure>
+        <figure>
+          <img src="hair_bald.png" alt="bald" />
+          <figcaption>bald — full scalp, position-based shading</figcaption>
+        </figure>
+      </div>
+
+      <h2>2. Waistband — pants, not shirt</h2>
+      <p>
+        The artist organized pixels into anatomical parts
+        (<code>legs</code>, <code>torso</code>, <code>bArm</code>,
+        <code>head</code>, <code>fArm</code>). Round 1 used pure sprite-Y
+        zones with the boundary at <code>sy &lt; 5.0</code>, which routed
+        the waistband row at sy=5 into the shirt zone. Round 2 uses the
+        <strong>part assignment as the primary classifier cue</strong>:
+      </p>
+      <ul>
+        <li><code>partHint === 'legs'</code> → pants (boots at sy 0-1)</li>
+        <li><code>partHint === 'head'</code> → eye / sclera / skin / hair sub-zones</li>
+        <li><code>partHint === 'torso' | 'bArm' | 'fArm'</code> → skin (arms) + shirt + belt + accent</li>
+        <li>For <code>ALL_FRAMES</code> (no part info), pants boundary extended to sy=5.5 and a hue-based belt detection catches warm-brown transition pixels at sy 5.5-6.5.</li>
+      </ul>
+      <p>
+        Inside the torso branch, the shirt is detected <strong>positively</strong>
+        (by navy hue) instead of detecting warm-brown transitions
+        negatively. This catches mid-tone warm shadows the old rule
+        missed (e.g. <code>#875530</code> at l=0.36,
+        <code>#7f6451</code> at l=0.41) that were getting red-shifted to
+        teal when the user picked a non-navy shirt.
+      </p>
+      <div class="grid">
+        <figure>
+          <img src="waistband_fixed.png" alt="waistband fixed" />
+          <figcaption>red shirt + green pants — clean transition, no rogue pixels</figcaption>
+        </figure>
+        <figure>
+          <img src="waistband_aim.png" alt="waistband aim" />
+          <figcaption>aim pose in flat mode — same fix applies to ALL_FRAMES</figcaption>
+        </figure>
+      </div>
+      <p>
+        Side benefit caught during this work: <code>drawWalkFramePart</code>
+        wasn't routing through <code>recolor()</code> at all, so walk mode
+        rendered raw artist colors regardless of user palette. Walk mode
+        now goes through the full recolor pipeline like idle and aim do.
+      </p>
+      <img src="walk_custom.png" alt="walk with custom palette" />
+
+      <h2>3. Joint registry — formal SSOT for animation tooling</h2>
+      <p>
+        Every joint <code>resolveJoints()</code> returns is now declared in
+        a <code>JOINTS</code> array with its name, parent (kinematic
+        chain), and REST position. <code>JOINT_BY_NAME</code> indexes them
+        for O(1) lookup. The registry is the source of truth for any tool
+        that wants to draw a debug overlay, export skeleton metadata,
+        apply animation deltas, or validate that resolveJoints() returns
+        every declared joint.
+      </p>
+      <p>
+        Eighteen joints total: <code>hipMid</code>,
+        <code>shoulderMid</code>, <code>neck</code>,
+        <code>headPivot</code>, <code>f/bShoulder</code>,
+        <code>f/bHip</code>, <code>f/bElbow</code>, <code>f/bKnee</code>,
+        <code>f/bHand</code>, <code>f/bFoot</code>, plus
+        <code>f/bTarget</code> (IK targets, linked via the
+        <code>ikTarget</code> field).
+      </p>
+      <p>
+        <code>drawJointLabels()</code> uses the registry to render colored
+        text next to each dot in debug mode. Front joints label right of
+        the dot, back joints label left, trunk joints stagger to clear
+        the f/b labels. Tier colors:
+        <span style="color:#88bbff">trunk (blue)</span>,
+        <span style="color:#ff99bb">arms (pink)</span>,
+        <span style="color:#88ddaa">legs (green)</span>,
+        <span style="color:#ff6666">IK targets (red)</span>.
+      </p>
+      <img src="joint_labels.png" alt="joint labels in debug mode" />
+
+      <h2>Hair extras through animations</h2>
+      <p>
+        Mohawk and long require coordinates that anchor to the head across
+        all render modes. The shared anchor is <code>_headTop</code>
+        (highest hair pixel sy). In rigged mode that's <code>headPivot.y + 7</code>;
+        in walk and flat modes it's computed at init from each frame's
+        head pixels.
+      </p>
+      <div class="grid">
+        <figure>
+          <img src="mohawk_walk.png" alt="mohawk in walk" />
+          <figcaption>mohawk walk — spike + bob, anchored to frame's head top</figcaption>
+        </figure>
+        <figure>
+          <img src="long_aim_flat.png" alt="long aim flat" />
+          <figcaption>long hair in aim/flat — drape goes behind body</figcaption>
+        </figure>
+      </div>
+
+      <h2>Default fidelity check</h2>
+      <p>
+        The default render with the default palette must reproduce the
+        original art byte-for-byte. HSL-delta arithmetic gives zero shift
+        when user palette equals default. Confirmed unchanged from round 1:
+      </p>
+      <img src="default.png" alt="default palette" />
+
+      <h2>UI</h2>
+      <p>
+        Hair style dropdown gained <strong>mohawk</strong> and
+        <strong>long</strong> options. Everything else in the panel is
+        unchanged from round 1.
+      </p>
+      <img src="full_ui.png" alt="customize panel" />
+
+      <h2>Files touched</h2>
+      <ul>
+        <li><code>crew-rig-prototype.html</code> — procedural module + render path edits, all surgical via <code>str_replace</code>. Net: 4058 → 4302 lines.</li>
+        <li><code>public/visual-changes/procedural-customize-polish/</code> — this gallery.</li>
+      </ul>
+
+      <p class="meta" style="margin-top: 48px;">
+        <a href="../../crew-rig-prototype.html">↑ live prototype</a>
+        &nbsp;·&nbsp; <a href="..">↑ visual changes index</a>
+      </p>
+    </div>
+  </body>
+</html>

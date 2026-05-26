@@ -264,6 +264,8 @@
           <select data-cust="hair.style">
             <option value="default">default</option>
             <option value="buzzcut">buzzcut</option>
+            <option value="mohawk">mohawk</option>
+            <option value="long">long</option>
             <option value="bald">bald</option>
           </select>
         </div>
@@ -598,11 +600,13 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
         for (const run of part) {
+          const out = recolor(run);
+          if (out === null) continue;
           const lx = run.x - anchorX;
           const ly = run.y + offY;
           const sx = Math.floor(lx * z);
           const sy = Math.floor(-(ly + 1) * z);
-          ctx.fillStyle = run.c;
+          ctx.fillStyle = out;
           ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
         }
         ctx.restore();
@@ -627,6 +631,118 @@
         drawWalkFramePart(fr.legs, fr.anchorX, p, 0);
         drawWalkFramePart(fr.torso, fr.anchorX, p, bob);
         drawWalkFramePart(fr.head, fr.anchorX, p, bob);
+        // Hair extras at the frame's head TOP + bob
+        if (fr._headCenter != null && fr._headTop != null) {
+          drawHairExtras(fr._headCenter, fr._headTop + bob, p);
+        }
+      }
+
+      // ─────────────────────────────────────────────────────────
+      // JOINTS — formal registry for animation tooling.
+      //
+      // Every joint that resolveJoints() returns is declared here with
+      // its name, parent (kinematic chain), and REST position. This is
+      // the SSOT for any tool that wants to:
+      //   - draw a debug overlay (drawJointLabels uses this)
+      //   - export skeleton metadata
+      //   - apply animation pose deltas
+      //   - validate that resolveJoints() returns every declared joint
+      //
+      // restPos is in world-units (matches REST.* constants). null
+      // restPos means the joint is computed from IK (elbow/knee/hand/
+      // foot follow their target). ikTarget links handles to their
+      // driving target joint for IK animation.
+      // ─────────────────────────────────────────────────────────
+      const JOINTS = [
+        // Trunk
+        { name: 'hipMid',      parent: null,          restPos: [ 0,    5  ] },
+        { name: 'shoulderMid', parent: 'hipMid',      restPos: [ 0,   13  ] },
+        { name: 'neck',        parent: 'shoulderMid', restPos: [ 0,   13.5] },
+        { name: 'headPivot',   parent: 'neck',        restPos: [ 0,   14  ] },
+        // Shoulders / hips (cross-anchors)
+        { name: 'fShoulder',   parent: 'shoulderMid', restPos: [ 1.5, 13  ] },
+        { name: 'bShoulder',   parent: 'shoulderMid', restPos: [-1.5, 13  ] },
+        { name: 'fHip',        parent: 'hipMid',      restPos: [ 1,    5  ] },
+        { name: 'bHip',        parent: 'hipMid',      restPos: [-1,    5  ] },
+        // IK-driven joints
+        { name: 'fElbow',      parent: 'fShoulder',   restPos: null },
+        { name: 'bElbow',      parent: 'bShoulder',   restPos: null },
+        { name: 'fHand',       parent: 'fElbow',      restPos: null },
+        { name: 'bHand',       parent: 'bElbow',      restPos: null },
+        { name: 'fKnee',       parent: 'fHip',        restPos: null },
+        { name: 'bKnee',       parent: 'bHip',        restPos: null },
+        { name: 'fFoot',       parent: 'fKnee',       restPos: [ 1.5, 0  ] },
+        { name: 'bFoot',       parent: 'bKnee',       restPos: [-1.5, 0  ] },
+        // IK targets (driven by pose sliders)
+        { name: 'fTarget',     parent: null,          restPos: null, ikTarget: 'fHand' },
+        { name: 'bTarget',     parent: null,          restPos: null, ikTarget: 'bHand' },
+      ];
+
+      // Indexed lookup: JOINT_BY_NAME[name] → registry entry
+      const JOINT_BY_NAME = JOINTS.reduce((acc, j) => { acc[j.name] = j; return acc; }, {});
+
+      // Debug-mode label rendering. Front joints label to the RIGHT of
+      // the dot, back joints label to the LEFT (right-aligned). Trunk
+      // joints (no f/b prefix) go right. IK targets go below. This
+      // keeps the front/back pairs from stacking on top of each other
+      // in static pose where they share screen-X.
+      function drawJointLabels(j, p) {
+        ctx.save();
+        ctx.font = '8px ui-monospace, Menlo, monospace';
+        ctx.textBaseline = 'middle';
+        for (const jr of JOINTS) {
+          const pos = j[jr.name];
+          if (!pos) continue;
+          // Skip IK targets that sit exactly on their driving hand
+          if (jr.ikTarget) {
+            const hand = j[jr.ikTarget];
+            if (hand && Math.abs(hand.x - pos.x) < 0.05 && Math.abs(hand.y - pos.y) < 0.05) continue;
+          }
+          const sx = ORIGIN_X + pos.x * p.zoom * facing;
+          const sy = ORIGIN_Y - pos.y * p.zoom;
+
+          // Label offset by joint kind:
+          //   trunk (no prefix) → left-aligned (clears f/b dots which sit
+          //                       on either side of trunk midline)
+          //   front (f*)        → right + 2 down
+          //   back  (b*)        → left, right-aligned, 2 up
+          //   IK targets        → same side as front/back, but 10 below
+          let labelDx = 6, labelDy = 0, align = 'left';
+          const isBack = jr.name.charAt(0) === 'b' && jr.name.length > 1;
+          const isFront = jr.name.charAt(0) === 'f' && jr.name.length > 1;
+          const isTrunk = !isBack && !isFront && !jr.ikTarget;
+          if (isBack) { labelDx = -6; labelDy = -2; align = 'right'; }
+          else if (isFront) { labelDy = 2; }
+          else if (isTrunk) {
+            // Spread the 4 trunk joints out vertically so they don't pile up
+            // (hipMid is well-separated; shoulderMid / neck / headPivot are
+            // within 1 unit of each other so they need distinct dy offsets).
+            if (jr.name === 'hipMid')      { labelDx = -6; labelDy = 0;  align = 'right'; }
+            if (jr.name === 'shoulderMid') { labelDx = -6; labelDy = 4;  align = 'right'; }
+            if (jr.name === 'neck')        { labelDx = -6; labelDy = -4; align = 'right'; }
+            if (jr.name === 'headPivot')   { labelDx = 6;  labelDy = -2; align = 'left';  }
+          }
+          if (jr.ikTarget) labelDy = isBack ? -10 : 10;
+
+          // Tier color
+          let color = '#cccccc';
+          if (['hipMid','shoulderMid','neck','headPivot'].includes(jr.name)) color = '#88bbff';
+          else if (jr.name.includes('Shoulder') || jr.name.includes('Elbow') || jr.name.includes('Hand')) color = '#ff99bb';
+          else if (jr.name.includes('Hip') || jr.name.includes('Knee') || jr.name.includes('Foot')) color = '#88ddaa';
+          else if (jr.ikTarget) color = '#ff6666';
+
+          const text = jr.name;
+          const w = ctx.measureText(text).width;
+          const padX = 3;
+          const bgX = (align === 'right') ? (sx + labelDx - w - padX) : (sx + labelDx - padX);
+          ctx.fillStyle = 'rgba(8, 10, 14, 0.88)';
+          ctx.fillRect(bgX, sy + labelDy - 5, w + padX * 2, 10);
+
+          ctx.textAlign = align;
+          ctx.fillStyle = color;
+          ctx.fillText(text, sx + labelDx, sy + labelDy);
+        }
+        ctx.restore();
       }
 
       function resolveJoints(p) {
@@ -1072,46 +1188,88 @@
         return best;
       }
 
-      // Zone-aware classifier — uses frame-relative position so it
-      // works equally for the idle (22-tall) and aim (17-tall) frames.
-      // Anatomy is anchored to bottom (feet=y0) and top (head=topD0):
-      //   shoes  — sy 0-1   (bottom 2 rows)
-      //   pants  — sy 2-4
-      //   head   — topD 0-7 (top 8 rows = frameH - 8 .. frameH - 1)
-      //   shirt  — everything between (arms = skin pockets via seed match)
-      function classifyCat(frameH, sy, rgb, hue, sat, l) {
-        // Bottom-anchored: shoes + pants
+      // Part-aware classifier — uses the run's part assignment when
+      // available (IDLE_PARTS, WALK_FRAME_PARTS) since the artist
+      // organized pixels into anatomical parts. Falls back to frame-Y
+      // zones for ALL_FRAMES which has no part info.
+      //
+      // Part assignments are authoritative for IDLE_PARTS / WALK:
+      //   legs  → boots (sy<2) + pants
+      //   head  → eye/sclera/skin/hair sub-zones by Y + seed match
+      //   torso / bArm / fArm → shirt + skin (arms) + belt (warm-brown
+      //                          low pixel) + accent (gun, sat<0.08)
+      //
+      // For ALL_FRAMES, the boundary at sy=5 was extended to sy=5.5 so
+      // the artist's waistband row gets pants (was bleeding into shirt).
+      // Belt detection by hue handles dark warm pixels at sy 5.5-6.5.
+      function classifyCat(frameH, sy, sx, rgb, hue, sat, l, partHint) {
+        // ─── Part-aware fast path ───────────────────────────────
+        if (partHint === 'legs') {
+          if (sy < 2.0) return 'b';
+          return 'p';
+        }
+        if (partHint === 'head') {
+          if (nearestDist(rgb, EYE_WHITE_SEEDS_RGB) < 30) return 'w';
+          if (l < 0.10 && sat < 0.6 && sy >= 14.5 && sy <= 16.5) return 'e';
+          if (nearestDist(rgb, SKIN_SEEDS_RGB) < 130) return 's';
+          return 'h';
+        }
+        if (partHint === 'torso' || partHint === 'bArm' || partHint === 'fArm') {
+          if (nearestDist(rgb, SKIN_SEEDS_RGB) < 80) return 's';
+          if (sat < 0.08) return 'a';
+          // Shirt is navy in the source art (hue ~0.55-0.70). Anything
+          // NOT in the navy hue band is a transition detail — either belt
+          // (low sy) or arm-tuck / muscle shadow / skin shadow (higher sy).
+          // We detect navy positively rather than warm-brown negatively,
+          // which catches mid-tone warm shadows the old narrow-l rule
+          // missed (e.g. #875530 at l=0.36, #7f6451 at l=0.41).
+          const isNavyHue = hue >= 0.50 && hue <= 0.75;
+          if (!isNavyHue && l < 0.55) {
+            return (sy <= 6.5) ? 'p' : 's';
+          }
+          return 't';
+        }
+
+        // ─── Fallback for ALL_FRAMES (no part info) ─────────────
         if (sy < 2.0) return 'b';
-        if (sy < 5.0) {
+        // Extended pants zone (sy<5.5) — catches the waistband row
+        if (sy < 5.5) {
           if (nearestDist(rgb, SKIN_SEEDS_RGB) < 40) return 's';
           return 'p';
         }
-        // Top-anchored: head zone — top 8 rows of frame
-        const topD = (frameH - 1) - sy; // 0 = top row
+        // Belt transition: warm-brown pixels at sy 5.5-6.5 → pants
+        if (sy <= 6.5 && hue > 0.02 && hue < 0.13 && sat > 0.3 && l < 0.30) return 'p';
+
+        const topD = (frameH - 1) - sy;
         if (topD <= 7) {
-          // Head zone
           if (nearestDist(rgb, EYE_WHITE_SEEDS_RGB) < 30) return 'w';
-          // Face sub-zone: lower half of head (topD 4-7 ≈ chin..eyes)
           if (topD >= 4) {
             if (l < 0.10 && sat < 0.6) return 'e';
             if (nearestDist(rgb, SKIN_SEEDS_RGB) < 130) return 's';
             return 'h';
           }
-          // Hair-cap sub-zone: top half of head (topD 0-3)
           if (nearestDist(rgb, SKIN_SEEDS_RGB) < 60) return 's';
           return 'h';
         }
-        // Middle: shirt + arms
         if (nearestDist(rgb, SKIN_SEEDS_RGB) < 80) return 's';
         if (sat < 0.08) return 'a';
+        // Same inversion as part-aware torso: shirt is navy; everything
+        // else in the middle zone is shadow/belt/transition.
+        const isNavyHue = hue >= 0.50 && hue <= 0.75;
+        if (!isNavyHue && l < 0.55) {
+          return (sy <= 6.5) ? 'p' : 's';
+        }
         return 't';
       }
 
       // ─── Init pass ────────────────────────────────────────────
       // Each run gets _h/_s/_l (original HSL), _sx/_sy (sprite coords),
-      // _fh (frame height — for top-anchored head zone), _c (category).
+      // _fh (frame height), _c (category code), _part (part name when
+      // available — primary classification cue for part-organized data).
+      // Also computes _headCenter / _headTop on each walk/all frame so
+      // hair extras (mohawk spike, long drape) can attach in flat mode.
       function classifyAllRuns() {
-        function processRun(run, sx, sy, fh) {
+        function processRun(run, sx, sy, fh, partHint) {
           const rgb = hexToRgb(run.c);
           const hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
           run._h = hsl[0];
@@ -1120,9 +1278,10 @@
           run._sy = sy;
           run._sx = sx;
           run._fh = fh;
-          run._c = classifyCat(fh, sy, rgb, hsl[0], hsl[1], hsl[2]);
+          run._part = partHint || null;
+          run._c = classifyCat(fh, sy, sx, rgb, hsl[0], hsl[1], hsl[2], partHint);
         }
-        // IDLE_PARTS — idle reference is 22 tall
+        // IDLE_PARTS — 22-tall reference; pivotSprite gives sprite anchor
         if (typeof IDLE_PARTS !== 'undefined') {
           const IDLE_H = 22;
           for (const name in IDLE_PARTS) {
@@ -1130,10 +1289,10 @@
             if (!part || !part.runs) continue;
             const px = (part.pivotSprite && part.pivotSprite[0]) || 0;
             const py = (part.pivotSprite && part.pivotSprite[1]) || 0;
-            for (const run of part.runs) processRun(run, px + run.x, py + run.y, IDLE_H);
+            for (const run of part.runs) processRun(run, px + run.x, py + run.y, IDLE_H, name);
           }
         }
-        // ALL_FRAMES — frame size carries height
+        // ALL_FRAMES — no part info, frame size carries height
         if (typeof ALL_FRAMES !== 'undefined') {
           for (const anim in ALL_FRAMES) {
             const frames = ALL_FRAMES[anim];
@@ -1141,24 +1300,60 @@
             for (const frame of frames) {
               const ax = frame.anchorX || 0;
               const fh = (frame.size && frame.size[1]) || 22;
-              for (const run of frame.runs) processRun(run, run.x - ax, run.y, fh);
+              for (const run of frame.runs) processRun(run, run.x - ax, run.y, fh, null);
+              computeHeadAnchor(frame, frame.runs);
             }
           }
         }
-        // WALK_FRAME_PARTS — each frame has its own size
+        // WALK_FRAME_PARTS — per-frame, per-part arrays (NOT wrapped in
+        // {runs:...}). Use part name directly as partHint. anchorX is
+        // on the frame; pivotSprite comes from matching IDLE_PARTS.
         if (typeof WALK_FRAME_PARTS !== 'undefined') {
           for (const frame of WALK_FRAME_PARTS) {
             const fh = (frame.size && frame.size[1]) || 16;
-            for (const name in frame) {
+            const ax = frame.anchorX || 0;
+            for (const name of ['legs', 'torso', 'bArm', 'head', 'fArm']) {
               const part = frame[name];
-              if (!part || !part.runs) continue;
-              const refPart = (typeof IDLE_PARTS !== 'undefined') ? IDLE_PARTS[name] : null;
-              const pivot = (refPart && refPart.pivotSprite) || [0, 0];
-              const px = pivot[0] || 0;
-              const py = pivot[1] || 0;
-              for (const run of part.runs) processRun(run, px + run.x, py + run.y, fh);
+              if (!Array.isArray(part)) continue;
+              for (const run of part) processRun(run, run.x - ax, run.y, fh, name);
             }
+            // Collect head runs for anchor calc
+            const headRuns = (frame.head || []).filter(r => Array.isArray(frame.head));
+            computeHeadAnchor(frame, frame.head || [], ax);
           }
+        }
+      }
+
+      // For ALL_FRAMES + WALK_FRAME_PARTS — find where the head sits in
+      // sprite-local space so hair extras (mohawk spike, long drape)
+      // can attach properly even in flat / walk mode.
+      // Computes:
+      //   _headCenter: average sx of TOPMOST hair pixels (above-the-head anchor)
+      //   _headTop:    highest sy of any hair pixel
+      //   _headBottom: lowest sy of any hair pixel (== head-pivot equivalent
+      //                used by HAIR_EXTRAS — extras' y values are relative
+      //                to this, matching the rigged-mode headPivot anchor)
+      function computeHeadAnchor(frame, runs, anchorXOffset) {
+        const xOff = (anchorXOffset != null) ? anchorXOffset : (frame.anchorX || 0);
+        let topSy = -Infinity;
+        let bottomSy = Infinity;
+        let topPixSxSum = 0, topPixSxCount = 0;
+        for (const r of runs) {
+          if (r._c !== 'h') continue;
+          const sx = (r._sx != null) ? r._sx : (r.x - xOff);
+          const sy = (r._sy != null) ? r._sy : r.y;
+          if (sy > topSy) { topSy = sy; topPixSxSum = sx; topPixSxCount = 1; }
+          else if (sy === topSy) { topPixSxSum += sx; topPixSxCount++; }
+          if (sy < bottomSy) bottomSy = sy;
+        }
+        if (topPixSxCount === 0) {
+          frame._headCenter = null;
+          frame._headTop = null;
+          frame._headBottom = null;
+        } else {
+          frame._headCenter = topPixSxSum / topPixSxCount;
+          frame._headTop = topSy;
+          frame._headBottom = bottomSy;
         }
       }
 
@@ -1182,18 +1377,109 @@
         return color;
       }
 
-      // ─── Hair-style mask ──────────────────────────────────────
-      function applyHairStyle(color, sx, sy, fh) {
+      // ─── Hair-style mask + scalp fill ─────────────────────────
+      // The artist (me) didn't draw scalp pixels beneath the hair — hair
+      // sits directly where the skull would be. So when a style drops a
+      // hair pixel we have to synthesize a scalp-skin pixel in its place,
+      // otherwise we get gaping holes. scalpSkinColor() does that with
+      // subtle position-based shading (top brighter, sides darker) so the
+      // bald head reads as a real 3D skull, not a flat patch.
+      function scalpSkinColor(sx, sy, fh, originalRunL) {
+        const topD = (fh - 1) - sy;
+        // Use the original hair pixel's lightness as a subtle hint so
+        // shading variation tracks the artist's silhouette, but anchor
+        // the overall range to a skin-appropriate band (0.40 - 0.66).
+        let scalpL;
+        if (topD <= 1) scalpL = 0.62;         // top of skull — highlight
+        else if (topD <= 4) scalpL = 0.52;    // mid scalp
+        else scalpL = 0.44;                   // side / shadow
+        // Nudge slightly by original lightness to keep texture
+        if (originalRunL != null) scalpL += (originalRunL - 0.20) * 0.15;
+        scalpL = Math.max(0.35, Math.min(0.72, scalpL));
+        return applyPaletteShift('s', 0.07, 0.42, scalpL, userPalette.skin.base);
+      }
+
+      // Returns either the recolored hair color, a scalp-skin color, or
+      // null. Null is used by 'long' for extras that opt out per-pixel;
+      // for the four mask styles we ALWAYS return a color (either hair
+      // or scalp) so the body never gets see-through patches.
+      function applyHairStyle(color, sx, sy, fh, origL) {
         const style = userPalette.hair.style;
         if (style === 'default') return color;
-        if (style === 'bald') return null;
+        const topD = (fh - 1) - sy;
+
+        if (style === 'bald') {
+          return scalpSkinColor(sx, sy, fh, origL);
+        }
         if (style === 'buzzcut') {
-          // Keep only top 4 rows of hair (top-anchored)
-          const topD = (fh - 1) - sy;
-          if (topD > 3) return null;
-          return shiftLightness(color, -0.06);
+          // Keep top 4 rows of hair (the close-crop cap).
+          if (topD <= 3) return shiftLightness(color, -0.06);
+          return scalpSkinColor(sx, sy, fh, origL);
+        }
+        if (style === 'mohawk') {
+          // Keep only center two columns (sx -0.5 .. +0.5) of the top
+          // 4 rows. Everything else becomes scalp. Extras add the spike.
+          if (topD <= 3 && sx >= -0.6 && sx <= 0.6) {
+            return shiftLightness(color, -0.04);
+          }
+          return scalpSkinColor(sx, sy, fh, origL);
+        }
+        if (style === 'long') {
+          // Keep all default hair pixels; extras add the drape below.
+          return color;
         }
         return color;
+      }
+
+      // ─── Hair extras — additional pixels appended at draw time ──
+      // Coords are relative to the HEAD TOP (highest hair pixel). Positive
+      // y = above the hair; negative y = down the side/back. This works
+      // consistently for rigged idle (head top = headPivot.y + 7), walk
+      // mode (frame._headTop + bob), and flat mode (frame._headTop).
+      // Each: { x: head-local-x, y: head-top-relative-y, l: lightness 0-1 }.
+      const HAIR_EXTRAS = {
+        mohawk: [
+          // 2-pixel spike above the cap, centered
+          { x: -0.5, y: 1, l: 0.22 },
+          { x:  0.5, y: 1, l: 0.22 },
+          { x: -0.5, y: 2, l: 0.18 },
+          { x:  0.5, y: 2, l: 0.18 },
+        ],
+        long: [
+          // Drape down the back-side of the head & neck
+          { x: -3.5, y: -8, l: 0.20 },
+          { x: -3.5, y: -9, l: 0.18 },
+          { x: -3.5, y: -10, l: 0.16 },
+          { x: -3.5, y: -11, l: 0.15 },
+          { x: -3.5, y: -12, l: 0.14 },
+          // Smaller drape on the front-side
+          { x:  4.5, y: -8, l: 0.20 },
+          { x:  4.5, y: -9, l: 0.18 },
+          { x:  4.5, y: -10, l: 0.17 },
+        ],
+      };
+
+      // Draw extras at the head's position. In rigged mode the caller
+      // passes the resolved headPivot world coords. In flat/walk mode
+      // the caller passes the frame's head center sprite coords.
+      function drawHairExtras(headX, headY, p) {
+        const style = userPalette.hair.style;
+        const extras = HAIR_EXTRAS[style];
+        if (!extras || extras.length === 0) return;
+        const z = p.zoom;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(facing, 1);
+        for (const ex of extras) {
+          const lx = headX + ex.x;
+          const ly = headY + ex.y;
+          const col = applyPaletteShift('h', 0.07, 0.6, ex.l, userPalette.hair.base);
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z);
+          ctx.fillStyle = col;
+          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
+        }
+        ctx.restore();
       }
 
       // ─── Core recolor ─────────────────────────────────────────
@@ -1216,7 +1502,7 @@
 
         const shifted = applyPaletteShift(cat, run._h, run._s, run._l, target);
 
-        if (cat === 'h') return applyHairStyle(shifted, run._sx, run._sy, run._fh);
+        if (cat === 'h') return applyHairStyle(shifted, run._sx, run._sy, run._fh, run._l);
         if (cat === 't') return applyTexture(shifted, userPalette.shirt.texture, run._sx, run._sy);
         if (cat === 'p') return applyTexture(shifted, userPalette.pants.texture, run._sx, run._sy);
         if (cat === 'b') return applyTexture(shifted, userPalette.shoes.texture, run._sx, run._sy);
@@ -3409,8 +3695,11 @@
           ctx.fillStyle = out;
           ctx.fillRect(sx, sy, sw, sh);
         }
-
         ctx.restore();
+        // Hair extras at frame's head TOP (consistent with rigged + walk)
+        if (frame._headCenter != null && frame._headTop != null) {
+          drawHairExtras(frame._headCenter, frame._headTop, p);
+        }
       }
 
       // ─────────────────────────────────────────────────────────
@@ -3650,6 +3939,9 @@
         drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x,   j.bShoulder.y,   p);
         drawRiggedPart(IDLE_PARTS.head,  j.headPivot.x,   j.headPivot.y,   p);
         drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x,   j.fShoulder.y,   p);
+        // Hair extras attach to the head TOP (pivot + 7, since hair in
+        // IDLE_PARTS.head goes from y=0 at pivot to y=7 at top).
+        drawHairExtras(j.headPivot.x, j.headPivot.y + 7, p);
       }
 
       // ─────────────────────────────────────────────────────────
@@ -3804,6 +4096,10 @@
         dot(j.bKnee.x, j.bKnee.y, pose, '#3a8868');
         dot(j.fFoot.x, j.fFoot.y, pose, '#66ddaa');
         dot(j.bFoot.x, j.bFoot.y, pose, '#3a8868');
+
+        // Joint labels — name + tier color, drawn after dots so they
+        // sit on top in z-order.
+        drawJointLabels(j, pose);
 
         // IK targets — sit on top of the hand if in reach, offset beyond
         // when clamped (visual proof of the stretch limit).
