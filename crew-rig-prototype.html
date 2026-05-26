@@ -139,6 +139,71 @@
       .dot.leg { background: #66ddaa; }
       .dot.bone { background: #888; }
       .dot.target { background: #ff4444; }
+      .customize {
+        background: var(--panel);
+        border: 1px solid #28282e;
+        border-radius: 4px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .customize-header {
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-dim);
+        margin-bottom: 2px;
+        border-bottom: 1px solid #28282e;
+        padding-bottom: 6px;
+      }
+      .cust-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .cust-row label {
+        flex: 0 0 56px;
+        font-size: 12px;
+        color: var(--ink-dim);
+        text-transform: lowercase;
+        letter-spacing: 0.04em;
+      }
+      .cust-row input[type='color'] {
+        flex: 0 0 44px;
+        height: 30px;
+        background: transparent;
+        border: 1px solid #28282e;
+        border-radius: 3px;
+        padding: 1px;
+        cursor: pointer;
+      }
+      .cust-row input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+      .cust-row input[type='color']::-webkit-color-swatch { border: none; border-radius: 2px; }
+      .cust-row select {
+        flex: 1;
+        background: #0d0d11;
+        color: var(--ink);
+        border: 1px solid #28282e;
+        border-radius: 3px;
+        padding: 6px 8px;
+        font-family: inherit;
+        font-size: 12px;
+      }
+      .cust-row button {
+        background: #1c1c24;
+        color: var(--ink);
+        border: 1px solid #28282e;
+        border-radius: 3px;
+        padding: 6px 12px;
+        font-family: inherit;
+        font-size: 11px;
+        text-transform: lowercase;
+        letter-spacing: 0.08em;
+        cursor: pointer;
+      }
+      .cust-row button:hover { background: #25252e; }
+      .cust-row button:active { background: #15151b; }
     </style>
   </head>
   <body>
@@ -182,6 +247,69 @@
         <span><span class="dot leg"></span>knee / foot</span>
         <span><span class="dot bone"></span>bone</span>
         <span><span class="dot target"></span>IK target (when out of reach)</span>
+      </div>
+
+      <!-- ═══ Procedural Customization ═══ -->
+      <div class="customize" id="customize">
+        <div class="customize-header">customize</div>
+
+        <div class="cust-row">
+          <label>skin</label>
+          <input type="color" data-cust="skin.base" />
+        </div>
+
+        <div class="cust-row">
+          <label>hair</label>
+          <input type="color" data-cust="hair.base" />
+          <select data-cust="hair.style">
+            <option value="default">default</option>
+            <option value="buzzcut">buzzcut</option>
+            <option value="bald">bald</option>
+          </select>
+        </div>
+
+        <div class="cust-row">
+          <label>eye</label>
+          <input type="color" data-cust="eye.base" />
+        </div>
+
+        <div class="cust-row">
+          <label>shirt</label>
+          <input type="color" data-cust="shirt.base" />
+          <select data-cust="shirt.texture">
+            <option value="solid">solid</option>
+            <option value="stripes">stripes</option>
+            <option value="speckle">speckle</option>
+            <option value="plaid">plaid</option>
+          </select>
+        </div>
+
+        <div class="cust-row">
+          <label>pants</label>
+          <input type="color" data-cust="pants.base" />
+          <select data-cust="pants.texture">
+            <option value="solid">solid</option>
+            <option value="stripes">stripes</option>
+            <option value="speckle">speckle</option>
+            <option value="plaid">plaid</option>
+          </select>
+        </div>
+
+        <div class="cust-row">
+          <label>shoes</label>
+          <input type="color" data-cust="shoes.base" />
+          <select data-cust="shoes.texture">
+            <option value="solid">solid</option>
+            <option value="stripes">stripes</option>
+            <option value="speckle">speckle</option>
+            <option value="plaid">plaid</option>
+          </select>
+        </div>
+
+        <div class="cust-row" style="justify-content: flex-end;">
+          <button id="randomize-look">randomize look</button>
+          <button id="reset-look">reset look</button>
+        </div>
       </div>
 
       <div class="controls" id="controls"></div>
@@ -784,6 +912,317 @@
         eyeWhite: 0xe5d8b8,
         eyeDark: 0x24180f,
       };
+
+      // ═════════════════════════════════════════════════════════
+      // PROCEDURAL CUSTOMIZATION — piece 9
+      //
+      // Per-pixel HSL preservation. Each run's original HSL is stored
+      // at init; recolor() applies the user's chosen base by:
+      //   - additive delta on hue   (H_out = H_orig + (H_user - H_default))
+      //   - additive delta on sat   (S_out = S_orig + (S_user - S_default))
+      //   - multiplicative on lum   (L_out = L_user * L_orig / L_default)
+      // With default palette all deltas are zero → exact reproduction.
+      // With user palette shifted, the artist's per-pixel hue/sat
+      // variation is preserved while the whole figure shifts smoothly.
+      //
+      // Classification is ZONE-AWARE (sprite-Y per the file's vertical
+      // map): y 0-2 boots, y 2-5 pants, y 5-13 shirt+arms,
+      // y 14-21 head. Head zone has finer sub-zones for face vs hair.
+      //
+      // Six axes: skin, hair (color+style), eye, shirt (color+texture),
+      // pants (color+texture), shoes (color+texture). Persisted to
+      // localStorage. Reset / Randomize buttons in the UI.
+      // ═════════════════════════════════════════════════════════
+
+      const DEFAULT_PALETTE = {
+        skin:  { base: '#e5ae80' },
+        hair:  { base: '#69391d', style: 'default' },
+        eye:   { base: '#24180f' },
+        shirt: { base: '#202c47', texture: 'solid' },
+        pants: { base: '#462f20', texture: 'solid' },
+        shoes: { base: '#2f2016', texture: 'solid' },
+      };
+
+      const userPalette = (() => {
+        try {
+          const saved = localStorage.getItem('crew-rig-palette-v1');
+          if (saved) return JSON.parse(saved);
+        } catch (e) {}
+        return JSON.parse(JSON.stringify(DEFAULT_PALETTE));
+      })();
+      function savePalette() {
+        try { localStorage.setItem('crew-rig-palette-v1', JSON.stringify(userPalette)); } catch (e) {}
+      }
+
+      // ─── Color math ──────────────────────────────────────────
+      function hexToRgb(hex) {
+        const h = hex.replace('#', '');
+        return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+      }
+      function rgbToHex(r, g, b) {
+        const c = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2,'0');
+        return '#' + c(r) + c(g) + c(b);
+      }
+      function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r,g,b), min = Math.min(r,g,b);
+        let h = 0, s = 0, l = (max + min) / 2;
+        if (max !== min) {
+          const d = max - min;
+          s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+          if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+          else if (max === g) h = (b - r) / d + 2;
+          else h = (r - g) / d + 4;
+          h /= 6;
+        }
+        return [h, s, l];
+      }
+      function hslToRgb(h, s, l) {
+        let r, g, b;
+        if (s === 0) { r = g = b = l; }
+        else {
+          const hue2rgb = (p, q, t) => {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1/6) return p + (q - p) * 6 * t;
+            if (t < 1/2) return q;
+            if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+            return p;
+          };
+          const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+          const p = 2 * l - q;
+          r = hue2rgb(p, q, h + 1/3);
+          g = hue2rgb(p, q, h);
+          b = hue2rgb(p, q, h - 1/3);
+        }
+        return [r * 255, g * 255, b * 255];
+      }
+      function shiftLightness(hex, dl) {
+        const [r, g, b] = hexToRgb(hex);
+        let [h, s, l] = rgbToHsl(r, g, b);
+        l = Math.max(0, Math.min(1, l + dl));
+        const [nr, ng, nb] = hslToRgb(h, s, l);
+        return rgbToHex(nr, ng, nb);
+      }
+
+      // Default base HSL per category — used to compute deltas.
+      const DEFAULT_BASE_HSL = (() => {
+        const out = {};
+        const map = { s:'skin', h:'hair', t:'shirt', p:'pants', b:'shoes', e:'eye' };
+        for (const code in map) {
+          const [r, g, b] = hexToRgb(DEFAULT_PALETTE[map[code]].base);
+          out[code] = rgbToHsl(r, g, b);
+        }
+        return out;
+      })();
+
+      // Apply HSL deltas: hue+sat additive, lightness proportional.
+      function applyPaletteShift(cat, origH, origS, origL, userBaseHex) {
+        const [ur, ug, ub] = hexToRgb(userBaseHex);
+        const [uh, us, ul] = rgbToHsl(ur, ug, ub);
+        const [dh, ds, dl] = DEFAULT_BASE_HSL[cat] || [0, 0, 0.5];
+
+        // Hue: additive shortest-path delta (handles wrap)
+        let dhDelta = uh - dh;
+        if (dhDelta > 0.5) dhDelta -= 1;
+        if (dhDelta < -0.5) dhDelta += 1;
+        let outH = origH + dhDelta;
+        outH = ((outH % 1) + 1) % 1;
+
+        // Saturation: additive
+        let outS = Math.max(0, Math.min(1, origS + (us - ds)));
+
+        // Lightness: proportional. Falls back to additive if defaultL
+        // is near zero (avoids division blow-up).
+        let outL;
+        if (dl > 0.02) {
+          outL = ul * (origL / dl);
+          // Soft-fold any over-1 lightness back into range
+          if (outL > 1) outL = 1 - (outL - 1) * 0.5;
+        } else {
+          outL = ul + (origL - dl);
+        }
+        outL = Math.max(0, Math.min(1, outL));
+
+        const [nr, ng, nb] = hslToRgb(outH, outS, outL);
+        return rgbToHex(nr, ng, nb);
+      }
+
+      // ─── Classifier seeds ────────────────────────────────────
+      const SKIN_SEEDS_RGB = [
+        [229, 174, 128], [251, 178, 121], [195, 145, 105],
+        [249, 176, 118], [252, 194, 148], [248, 173, 122],
+        [241, 176, 134], [208, 128,  90],
+      ];
+      const EYE_WHITE_SEEDS_RGB = [
+        [229, 216, 184], [244, 246, 241], [253, 249, 248], [255, 246, 229],
+      ];
+
+      function rgbDist(a, b) {
+        const rmean = (a[0] + b[0]) / 2;
+        const dr = a[0]-b[0], dg = a[1]-b[1], db = a[2]-b[2];
+        return Math.sqrt((2+rmean/256)*dr*dr + 4*dg*dg + (2+(255-rmean)/256)*db*db);
+      }
+      function nearestDist(rgb, seeds) {
+        let best = Infinity;
+        for (let i = 0; i < seeds.length; i++) {
+          const d = rgbDist(rgb, seeds[i]);
+          if (d < best) best = d;
+        }
+        return best;
+      }
+
+      // Zone-aware classifier — uses frame-relative position so it
+      // works equally for the idle (22-tall) and aim (17-tall) frames.
+      // Anatomy is anchored to bottom (feet=y0) and top (head=topD0):
+      //   shoes  — sy 0-1   (bottom 2 rows)
+      //   pants  — sy 2-4
+      //   head   — topD 0-7 (top 8 rows = frameH - 8 .. frameH - 1)
+      //   shirt  — everything between (arms = skin pockets via seed match)
+      function classifyCat(frameH, sy, rgb, hue, sat, l) {
+        // Bottom-anchored: shoes + pants
+        if (sy < 2.0) return 'b';
+        if (sy < 5.0) {
+          if (nearestDist(rgb, SKIN_SEEDS_RGB) < 40) return 's';
+          return 'p';
+        }
+        // Top-anchored: head zone — top 8 rows of frame
+        const topD = (frameH - 1) - sy; // 0 = top row
+        if (topD <= 7) {
+          // Head zone
+          if (nearestDist(rgb, EYE_WHITE_SEEDS_RGB) < 30) return 'w';
+          // Face sub-zone: lower half of head (topD 4-7 ≈ chin..eyes)
+          if (topD >= 4) {
+            if (l < 0.10 && sat < 0.6) return 'e';
+            if (nearestDist(rgb, SKIN_SEEDS_RGB) < 130) return 's';
+            return 'h';
+          }
+          // Hair-cap sub-zone: top half of head (topD 0-3)
+          if (nearestDist(rgb, SKIN_SEEDS_RGB) < 60) return 's';
+          return 'h';
+        }
+        // Middle: shirt + arms
+        if (nearestDist(rgb, SKIN_SEEDS_RGB) < 80) return 's';
+        if (sat < 0.08) return 'a';
+        return 't';
+      }
+
+      // ─── Init pass ────────────────────────────────────────────
+      // Each run gets _h/_s/_l (original HSL), _sx/_sy (sprite coords),
+      // _fh (frame height — for top-anchored head zone), _c (category).
+      function classifyAllRuns() {
+        function processRun(run, sx, sy, fh) {
+          const rgb = hexToRgb(run.c);
+          const hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+          run._h = hsl[0];
+          run._s = hsl[1];
+          run._l = hsl[2];
+          run._sy = sy;
+          run._sx = sx;
+          run._fh = fh;
+          run._c = classifyCat(fh, sy, rgb, hsl[0], hsl[1], hsl[2]);
+        }
+        // IDLE_PARTS — idle reference is 22 tall
+        if (typeof IDLE_PARTS !== 'undefined') {
+          const IDLE_H = 22;
+          for (const name in IDLE_PARTS) {
+            const part = IDLE_PARTS[name];
+            if (!part || !part.runs) continue;
+            const px = (part.pivotSprite && part.pivotSprite[0]) || 0;
+            const py = (part.pivotSprite && part.pivotSprite[1]) || 0;
+            for (const run of part.runs) processRun(run, px + run.x, py + run.y, IDLE_H);
+          }
+        }
+        // ALL_FRAMES — frame size carries height
+        if (typeof ALL_FRAMES !== 'undefined') {
+          for (const anim in ALL_FRAMES) {
+            const frames = ALL_FRAMES[anim];
+            if (!frames || !frames.length) continue;
+            for (const frame of frames) {
+              const ax = frame.anchorX || 0;
+              const fh = (frame.size && frame.size[1]) || 22;
+              for (const run of frame.runs) processRun(run, run.x - ax, run.y, fh);
+            }
+          }
+        }
+        // WALK_FRAME_PARTS — each frame has its own size
+        if (typeof WALK_FRAME_PARTS !== 'undefined') {
+          for (const frame of WALK_FRAME_PARTS) {
+            const fh = (frame.size && frame.size[1]) || 16;
+            for (const name in frame) {
+              const part = frame[name];
+              if (!part || !part.runs) continue;
+              const refPart = (typeof IDLE_PARTS !== 'undefined') ? IDLE_PARTS[name] : null;
+              const pivot = (refPart && refPart.pivotSprite) || [0, 0];
+              const px = pivot[0] || 0;
+              const py = pivot[1] || 0;
+              for (const run of part.runs) processRun(run, px + run.x, py + run.y, fh);
+            }
+          }
+        }
+      }
+
+      // ─── Texture engine ───────────────────────────────────────
+      function applyTexture(color, texture, sx, sy) {
+        if (!texture || texture === 'solid') return color;
+        const ix = Math.floor(sx);
+        const iy = Math.floor(sy);
+        if (texture === 'stripes') {
+          return (iy % 2 === 0) ? shiftLightness(color, -0.12) : color;
+        }
+        if (texture === 'speckle') {
+          const hash = ((ix * 73856093) ^ (iy * 19349663)) & 0xff;
+          if (hash < 64) return shiftLightness(color, -0.16);
+          if (hash > 230) return shiftLightness(color, 0.08);
+          return color;
+        }
+        if (texture === 'plaid') {
+          return ((ix & 1) ^ (iy & 1)) ? shiftLightness(color, -0.10) : color;
+        }
+        return color;
+      }
+
+      // ─── Hair-style mask ──────────────────────────────────────
+      function applyHairStyle(color, sx, sy, fh) {
+        const style = userPalette.hair.style;
+        if (style === 'default') return color;
+        if (style === 'bald') return null;
+        if (style === 'buzzcut') {
+          // Keep only top 4 rows of hair (top-anchored)
+          const topD = (fh - 1) - sy;
+          if (topD > 3) return null;
+          return shiftLightness(color, -0.06);
+        }
+        return color;
+      }
+
+      // ─── Core recolor ─────────────────────────────────────────
+      function recolor(run) {
+        const cat = run._c;
+        if (!cat) return run.c;
+        if (cat === 'w') return run.c; // sclera stays at reference
+        if (cat === 'a') return run.c; // accent (gun/metal) stays at reference
+
+        let target;
+        switch (cat) {
+          case 'e': target = userPalette.eye.base;   break;
+          case 's': target = userPalette.skin.base;  break;
+          case 'h': target = userPalette.hair.base;  break;
+          case 't': target = userPalette.shirt.base; break;
+          case 'p': target = userPalette.pants.base; break;
+          case 'b': target = userPalette.shoes.base; break;
+          default:  return run.c;
+        }
+
+        const shifted = applyPaletteShift(cat, run._h, run._s, run._l, target);
+
+        if (cat === 'h') return applyHairStyle(shifted, run._sx, run._sy, run._fh);
+        if (cat === 't') return applyTexture(shifted, userPalette.shirt.texture, run._sx, run._sy);
+        if (cat === 'p') return applyTexture(shifted, userPalette.pants.texture, run._sx, run._sy);
+        if (cat === 'b') return applyTexture(shifted, userPalette.shoes.texture, run._sx, run._sy);
+        return shifted;
+      }
+
 
       function rgb(hex) {
         return '#' + hex.toString(16).padStart(6, '0');
@@ -2959,13 +3398,15 @@
         ctx.scale(facing, 1);
 
         for (const run of frame.runs) {
+          const out = recolor(run);
+          if (out === null) continue;
           const lx = run.x - frame.anchorX;
           const ly = run.y;
           const sx = Math.floor(lx * z);
           const sy = Math.floor(-(ly + 1) * z); // top edge of pixel
           const sw = Math.ceil(run.w * z);
           const sh = Math.ceil(z);
-          ctx.fillStyle = run.c;
+          ctx.fillStyle = out;
           ctx.fillRect(sx, sy, sw, sh);
         }
 
@@ -3179,13 +3620,15 @@
         ctx.scale(facing, 1);
 
         for (const run of part.runs) {
+          const out = recolor(run);
+          if (out === null) continue;
           const lx = jointX + run.x;
           const ly = jointY + run.y;
           const sx = Math.floor(lx * z);
           const sy = Math.floor(-(ly + 1) * z);
           const sw = Math.ceil(run.w * z);
           const sh = Math.ceil(z);
-          ctx.fillStyle = run.c;
+          ctx.fillStyle = out;
           ctx.fillRect(sx, sy, sw, sh);
         }
 
@@ -3224,6 +3667,11 @@
         aim: 4,    // 4 fps — subtle gun adjustments
         shoot: 12,  // 12 fps — 4 frames / 0.33s, fast snap
       };
+
+      // ─── Init: classify every pixel run by sprite-Y zone ──
+      // After this runs, every run carries _c / _t / _sx / _sy.
+      classifyAllRuns();
+
       function getCurrentFrame() {
         if (mode === 'static') return ALL_FRAMES.idle[0];
         const frames = ALL_FRAMES[mode];
@@ -3528,6 +3976,83 @@
       });
 
       render();
+
+      // ─────────────────────────────────────────────────────────
+      // Customize panel wiring — palette + style + texture inputs
+      // ─────────────────────────────────────────────────────────
+      function setPath(obj, path, value) {
+        const keys = path.split('.');
+        let o = obj;
+        for (let i = 0; i < keys.length - 1; i++) {
+          if (!o[keys[i]]) o[keys[i]] = {};
+          o = o[keys[i]];
+        }
+        o[keys[keys.length - 1]] = value;
+      }
+      function getPath(obj, path) {
+        return path.split('.').reduce((o, k) => (o ? o[k] : undefined), obj);
+      }
+      function syncCustomizeUI() {
+        document.querySelectorAll('[data-cust]').forEach((el) => {
+          const path = el.getAttribute('data-cust');
+          const v = getPath(userPalette, path);
+          if (v != null) el.value = v;
+        });
+      }
+      document.querySelectorAll('#customize [data-cust]').forEach((el) => {
+        el.addEventListener('input', () => {
+          setPath(userPalette, el.getAttribute('data-cust'), el.value);
+          savePalette();
+          render();
+        });
+      });
+      const resetLookBtn = document.getElementById('reset-look');
+      if (resetLookBtn) {
+        resetLookBtn.addEventListener('click', () => {
+          Object.assign(userPalette, JSON.parse(JSON.stringify(DEFAULT_PALETTE)));
+          savePalette();
+          syncCustomizeUI();
+          render();
+        });
+      }
+      const randomBtn = document.getElementById('randomize-look');
+      if (randomBtn) {
+        randomBtn.addEventListener('click', () => {
+          // Random palette: hue-shift each base, keep luminance roughly
+          function randHex() {
+            const h = Math.random();
+            const s = 0.30 + Math.random() * 0.45;
+            const l = 0.20 + Math.random() * 0.45;
+            const [r, g, b] = hslToRgb(h, s, l);
+            return rgbToHex(r, g, b);
+          }
+          function randSkin() {
+            // Skin: warm hues only, mid lightness
+            const h = 0.04 + Math.random() * 0.06; // 14-36° (peach-amber range)
+            const s = 0.30 + Math.random() * 0.30;
+            const l = 0.35 + Math.random() * 0.40;
+            const [r, g, b] = hslToRgb(h, s, l);
+            return rgbToHex(r, g, b);
+          }
+          const hairStyles = ['default', 'buzzcut', 'bald'];
+          const textures = ['solid', 'stripes', 'speckle', 'plaid'];
+          userPalette.skin.base = randSkin();
+          userPalette.hair.base = randHex();
+          userPalette.hair.style = hairStyles[Math.floor(Math.random() * hairStyles.length)];
+          userPalette.eye.base = randHex();
+          userPalette.shirt.base = randHex();
+          userPalette.shirt.texture = textures[Math.floor(Math.random() * textures.length)];
+          userPalette.pants.base = randHex();
+          userPalette.pants.texture = textures[Math.floor(Math.random() * textures.length)];
+          userPalette.shoes.base = randHex();
+          userPalette.shoes.texture = textures[Math.floor(Math.random() * textures.length)];
+          savePalette();
+          syncCustomizeUI();
+          render();
+        });
+      }
+      syncCustomizeUI();
+
     </script>
   </body>
 </html>

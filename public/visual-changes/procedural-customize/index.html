@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — Procedural Customization (visual changes)</title>
+    <style>
+      body {
+        background: #0a0a0a;
+        color: #d0d0d8;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap { max-width: 1280px; margin: 0 auto; }
+      h1 { font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; }
+      h2 { font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 32px; color: #b0c8e0; }
+      p { color: #b8b8c0; }
+      .meta { color: #707078; font-size: 11px; }
+      .pill {
+        display: inline-block; background: #1a2030; color: #8caee0;
+        padding: 2px 8px; border-radius: 3px; font-size: 11px;
+      }
+      img {
+        width: 100%; max-width: 1280px; border: 1px solid #222;
+        image-rendering: pixelated; display: block; margin: 8px 0 16px;
+      }
+      img.strip { max-width: 1280px; }
+      code {
+        background: #161620; padding: 1px 4px; border-radius: 2px;
+        color: #d0e0ff;
+      }
+      ul li { margin-bottom: 4px; }
+      a { color: #4a9eff; }
+      .grid {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+        margin: 8px 0 16px;
+      }
+      .grid figure { margin: 0; }
+      .grid figcaption {
+        color: #8c8c98; font-size: 11px; padding-top: 4px;
+        text-transform: lowercase; letter-spacing: 0.04em;
+      }
+      .grid img { margin: 0; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Procedural Sprite Customization — Piece 9 (six-axis palette + style + texture)</h1>
+      <p class="meta">
+        Locked: 2026-05-26 &nbsp;·&nbsp;
+        <span class="pill">CREW RIG</span> &nbsp;·&nbsp;
+        <span class="pill">PROCEDURAL RECOLOR</span> &nbsp;·&nbsp;
+        Live prototype: <a href="../../crew-rig-prototype.html"><code>crew-rig-prototype.html</code></a>
+      </p>
+
+      <p>
+        Piece 9 makes the crew-rig sprite procedural. The reference frames
+        (idle / walk / aim / shoot) and the rig-anchored idle parts data
+        previously baked their hex colors directly into ~1,457 unique pixel
+        runs. They now route through a per-pixel <code>recolor(run)</code>
+        function that preserves the artist's HSL variation while letting the
+        player pick the base color for six axes: <strong>skin</strong>,
+        <strong>hair</strong> (color + style),
+        <strong>eye</strong> (iris),
+        <strong>shirt</strong> (color + texture),
+        <strong>pants</strong> (color + texture),
+        and <strong>shoes</strong> (color + texture).
+      </p>
+
+      <h2>Variants — what the six axes unlock</h2>
+      <p>
+        Default art on the left, then four palettes that exercise different
+        combinations of hue, lightness, hair style, and texture. Every variant
+        is the <em>same underlying pixel data</em> — only the customize-panel
+        inputs differ.
+      </p>
+      <img class="strip" src="variants.png" alt="five variants in a row" />
+
+      <h2>Before / After</h2>
+      <p>
+        Default palette (<code>before.png</code>) reproduces the original art
+        exactly — when user palette equals default, every hue/sat delta is
+        zero and the lightness ratio is one, so each pixel renders to its
+        original hex. The "after" is a frontier-themed palette swap with
+        plaid shirt texture.
+      </p>
+      <div class="grid">
+        <figure>
+          <img src="before.png" alt="default palette" />
+          <figcaption>before — default palette (artist's reference)</figcaption>
+        </figure>
+        <figure>
+          <img src="after.png" alt="frontier-themed palette" />
+          <figcaption>after — tan / rust / plaid shirt / brown pants</figcaption>
+        </figure>
+      </div>
+
+      <h2>How it works</h2>
+      <ul>
+        <li>
+          <strong>Zone-aware classifier.</strong> Each pixel is bucketed by
+          its sprite-Y position using the vertical map already documented in
+          the prototype (<code>y 0-2</code> boots, <code>y 2-5</code> pants,
+          <code>y 5-13</code> shirt+arms, <code>y 14-21</code> head). The
+          head zone is <em>top-anchored</em> (top 8 rows of the frame) so
+          the same logic works for 22-tall idle and 17-tall aim frames.
+        </li>
+        <li>
+          <strong>HSL-preserving recolor.</strong> Each run carries its
+          original H, S, L. The recolor applies an additive hue delta
+          (shortest-path around the wheel), an additive sat delta, and a
+          proportional lightness ratio relative to the default base. Result:
+          the artist's per-pixel shading is preserved through any palette
+          shift.
+        </li>
+        <li>
+          <strong>Sub-zones in the head.</strong> The top half of the head
+          (topD 0-3) defaults to hair with skin highlights allowed; the
+          bottom half (topD 4-7) defaults to skin with a very-dark-pupil
+          carve-out for the eye iris.
+        </li>
+        <li>
+          <strong>Hair styles</strong> = sprite-Y masks. <code>default</code>
+          draws every hair pixel; <code>buzzcut</code> keeps only topD 0-3
+          (top 4 rows); <code>bald</code> drops them all. Masks are applied
+          in sprite-local coords so the silhouette stays consistent through
+          animation.
+        </li>
+        <li>
+          <strong>Clothing textures</strong> = pixel-local pattern functions.
+          <code>solid</code> passes through; <code>stripes</code> darkens
+          every other row; <code>plaid</code> is a 2D checker;
+          <code>speckle</code> is a stable per-cell hash that randomly
+          darkens or lightens individual pixels. All in sprite-local space
+          so patterns don't crawl during walk / idle.
+        </li>
+        <li>
+          <strong>Accent passthrough.</strong> Low-saturation pixels in the
+          shirt zone (sat &lt; 0.08) are tagged as accent and kept at their
+          reference color. This is how the gun stays grey when the player
+          picks a red shirt.
+        </li>
+        <li>
+          <strong>State persists.</strong> The full <code>userPalette</code>
+          is written to localStorage (<code>crew-rig-palette-v1</code>) on
+          every input. <em>Randomize look</em> generates a fresh palette
+          (warm-hue-only skin); <em>Reset look</em> restores defaults.
+        </li>
+      </ul>
+
+      <h2>Animation states</h2>
+      <p>
+        The same recolor pipeline runs through every animation. Walk frames
+        use <code>WALK_FRAME_PARTS</code>; aim/shoot use <code>ALL_FRAMES</code>
+        via <code>drawReferenceFrame</code>. Both flow through
+        <code>recolor(run)</code> identically.
+      </p>
+      <div class="grid">
+        <figure>
+          <img src="default_walk.png" alt="walk frame" />
+          <figcaption>walk (rigged) — default palette</figcaption>
+        </figure>
+        <figure>
+          <img src="default_aim.png" alt="aim frame" />
+          <figcaption>aim (flat reference) — gun stays grey via accent passthrough</figcaption>
+        </figure>
+      </div>
+
+      <h2>UI</h2>
+      <p>
+        The customize panel sits between the controls grid and the rig
+        sliders. Six rows — one per axis — plus a randomize/reset row. Color
+        pickers use native <code>&lt;input type="color"&gt;</code> for
+        zero-overhead mobile support.
+      </p>
+      <img src="full_ui.png" alt="customize panel inside the prototype UI" />
+
+      <p class="meta" style="margin-top: 48px;">
+        <a href="../../crew-rig-prototype.html">↑ live prototype</a>
+        &nbsp;·&nbsp; <a href="..">↑ visual changes index</a>
+      </p>
+    </div>
+  </body>
+</html>
