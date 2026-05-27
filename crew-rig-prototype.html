@@ -1502,13 +1502,295 @@
 
         const shifted = applyPaletteShift(cat, run._h, run._s, run._l, target);
 
-        if (cat === 'h') return applyHairStyle(shifted, run._sx, run._sy, run._fh, run._l);
+        if (cat === 'h') {
+          // Skip the legacy mask for authored head runs — those are
+          // already pre-filtered to the active style.
+          if (run._noMask) return shifted;
+          return applyHairStyle(shifted, run._sx, run._sy, run._fh, run._l);
+        }
         if (cat === 't') return applyTexture(shifted, userPalette.shirt.texture, run._sx, run._sy);
         if (cat === 'p') return applyTexture(shifted, userPalette.pants.texture, run._sx, run._sy);
         if (cat === 'b') return applyTexture(shifted, userPalette.shoes.texture, run._sx, run._sy);
         return shifted;
       }
 
+
+
+      // ═════════════════════════════════════════════════════════
+      // AUTHORED HEAD ASSEMBLY (round 3)
+      //
+      // The RIGGED sprite gets actual pixel-art hair styles, not
+      // classifier masks. HEAD_BASE_FACE + HEAD_BASE_SCALP form the
+      // bald skull (face skin + eye + synthesized scalp at every
+      // position the original art had hair). Each style in
+      // HAIR_STYLES is an authored pixel pattern drawn on top.
+      //
+      // At init, buildHeadPartsByStyle() assembles a pre-classified
+      // run array per style. drawHeadAssembled() picks the active
+      // style and draws it through the standard recolor() pipeline,
+      // so user palette shifts (skin / hair colors) apply normally.
+      //
+      // Scope: rigged idle / aim / shoot. Walk and flat reference
+      // continue with mask-based filtering + scalp synthesis from
+      // the previous round.
+      // ═════════════════════════════════════════════════════════
+      const HEAD_BASE_FACE = [
+            { y:0, x: -1.5, w:1, c:"#f5c390", k:"s" },
+            { y:0, x: -0.5, w:1, c:"#f7b47d", k:"s" },
+            { y:0, x:  0.5, w:1, c:"#f8b37c", k:"s" },
+            { y:0, x:  1.5, w:1, c:"#f9b07d", k:"s" },
+            { y:0, x:  2.5, w:1, c:"#fcb17a", k:"s" },
+            { y:1, x: -2.5, w:1, c:"#f1b086", k:"s" },
+            { y:1, x:  0.5, w:1, c:"#fff6e5", k:"w" },
+            { y:1, x:  1.5, w:1, c:"#190600", k:"e" },
+            { y:1, x:  2.5, w:1, c:"#f6ba7b", k:"s" },
+            { y:2, x: -2.5, w:1, c:"#f9b177", k:"s" },
+            { y:2, x:  0.5, w:1, c:"#fcf8f5", k:"w" },
+            { y:2, x:  1.5, w:1, c:"#060807", k:"e" },
+            { y:2, x:  2.5, w:1, c:"#feb887", k:"s" },
+            { y:3, x:  0.5, w:1, c:"#fbae76", k:"s" },
+            { y:3, x:  1.5, w:1, c:"#f8b173", k:"s" },
+            { y:3, x:  2.5, w:1, c:"#f9b27a", k:"s" },
+      ];
+      const HEAD_BASE_SCALP = [
+            { y:0, x: -2.5, w:1, c:"#9f6841", k:"s" },
+            { y:1, x: -3.5, w:1, c:"#905f3b", k:"s" },
+            { y:1, x: -1.5, w:1, c:"#ad7246", k:"s" },
+            { y:1, x: -0.5, w:1, c:"#b87c51", k:"s" },
+            { y:2, x: -3.5, w:1, c:"#98633e", k:"s" },
+            { y:2, x: -1.5, w:1, c:"#b57649", k:"s" },
+            { y:2, x: -0.5, w:1, c:"#ba8158", k:"s" },
+            { y:3, x: -3.5, w:1, c:"#9f6841", k:"s" },
+            { y:3, x: -2.5, w:1, c:"#b57649", k:"s" },
+            { y:3, x: -1.5, w:1, c:"#ba8158", k:"s" },
+            { y:3, x: -0.5, w:1, c:"#c08c66", k:"s" },
+            { y:4, x: -3.5, w:1, c:"#a66d44", k:"s" },
+            { y:4, x: -2.5, w:1, c:"#ba8158", k:"s" },
+            { y:4, x: -1.5, w:1, c:"#c3926e", k:"s" },
+            { y:4, x: -0.5, w:1, c:"#c69775", k:"s" },
+            { y:4, x:  0.5, w:1, c:"#c99d7c", k:"s" },
+            { y:4, x:  1.5, w:1, c:"#c99d7c", k:"s" },
+            { y:4, x:  2.5, w:1, c:"#c69775", k:"s" },
+            { y:4, x:  3.5, w:1, c:"#bd875f", k:"s" },
+            { y:4, x:  4.5, w:1, c:"#ad7246", k:"s" },
+            { y:5, x: -3.5, w:1, c:"#9f6841", k:"s" },
+            { y:5, x: -2.5, w:1, c:"#bd875f", k:"s" },
+            { y:5, x: -1.5, w:1, c:"#c69775", k:"s" },
+            { y:5, x: -0.5, w:1, c:"#c99d7c", k:"s" },
+            { y:5, x:  0.5, w:1, c:"#cca283", k:"s" },
+            { y:5, x:  1.5, w:1, c:"#cca283", k:"s" },
+            { y:5, x:  2.5, w:1, c:"#c99d7c", k:"s" },
+            { y:5, x:  3.5, w:1, c:"#ba8158", k:"s" },
+            { y:5, x:  4.5, w:1, c:"#a66d44", k:"s" },
+            { y:6, x: -2.5, w:1, c:"#ba8158", k:"s" },
+            { y:6, x: -1.5, w:1, c:"#c69775", k:"s" },
+            { y:6, x: -0.5, w:1, c:"#cca283", k:"s" },
+            { y:6, x:  0.5, w:1, c:"#cfa78b", k:"s" },
+            { y:6, x:  1.5, w:1, c:"#cfa78b", k:"s" },
+            { y:6, x:  2.5, w:1, c:"#c99d7c", k:"s" },
+            { y:6, x:  3.5, w:1, c:"#ba8158", k:"s" },
+            { y:6, x:  4.5, w:1, c:"#9f6841", k:"s" },
+            { y:7, x: -1.5, w:1, c:"#c69775", k:"s" },
+            { y:7, x: -0.5, w:1, c:"#cca283", k:"s" },
+            { y:7, x:  0.5, w:1, c:"#d2ad92", k:"s" },
+            { y:7, x:  1.5, w:1, c:"#cfa78b", k:"s" },
+            { y:7, x:  2.5, w:1, c:"#c69775", k:"s" },
+      ];
+      const HAIR_STYLES = {
+        default: [
+            { y:0, x: -2.5, w:1, c:"#472813" },
+            { y:1, x: -3.5, w:1, c:"#472c17" },
+            { y:1, x: -1.5, w:1, c:"#481b04" },
+            { y:1, x: -0.5, w:1, c:"#3d1806" },
+            { y:2, x: -3.5, w:1, c:"#492a16" },
+            { y:2, x: -1.5, w:1, c:"#492004" },
+            { y:2, x: -0.5, w:1, c:"#3a1a0d" },
+            { y:3, x: -3.5, w:1, c:"#49291a" },
+            { y:3, x: -2.5, w:1, c:"#4d2816" },
+            { y:3, x: -1.5, w:1, c:"#6f3d1a" },
+            { y:3, x: -0.5, w:1, c:"#75360d" },
+            { y:4, x: -3.5, w:1, c:"#773a1d" },
+            { y:4, x: -2.5, w:1, c:"#743b1d" },
+            { y:4, x: -1.5, w:1, c:"#6f381a" },
+            { y:4, x: -0.5, w:1, c:"#723a17" },
+            { y:4, x:  0.5, w:1, c:"#743c1b" },
+            { y:4, x:  1.5, w:2, c:"#723b1d" },
+            { y:4, x:  3.5, w:1, c:"#743c17" },
+            { y:4, x:  4.5, w:1, c:"#3d2719" },
+            { y:5, x: -3.5, w:1, c:"#502d19" },
+            { y:5, x: -2.5, w:1, c:"#733c1d" },
+            { y:5, x: -1.5, w:2, c:"#723b1c" },
+            { y:5, x:  0.5, w:2, c:"#733a1c" },
+            { y:5, x:  2.5, w:1, c:"#753a1c" },
+            { y:5, x:  3.5, w:1, c:"#78391a" },
+            { y:5, x:  4.5, w:1, c:"#3d271a" },
+            { y:6, x: -2.5, w:1, c:"#71391e" },
+            { y:6, x: -1.5, w:1, c:"#763c16" },
+            { y:6, x: -0.5, w:1, c:"#743b1d" },
+            { y:6, x:  0.5, w:1, c:"#733a1c" },
+            { y:6, x:  1.5, w:1, c:"#733a1d" },
+            { y:6, x:  2.5, w:1, c:"#733b1a" },
+            { y:6, x:  3.5, w:1, c:"#713c1c" },
+            { y:6, x:  4.5, w:1, c:"#3e2c22" },
+            { y:7, x: -1.5, w:1, c:"#683a22" },
+            { y:7, x: -0.5, w:1, c:"#743c19" },
+            { y:7, x:  0.5, w:1, c:"#743b1d" },
+            { y:7, x:  1.5, w:1, c:"#733a1c" },
+            { y:7, x:  2.5, w:1, c:"#733b1a" },
+        ],
+        buzzcut: [
+            { y:4, x: -2.5, w:1, c:"#341e0e" },
+            { y:4, x: -1.5, w:1, c:"#482913" },
+            { y:4, x: -0.5, w:1, c:"#583218" },
+            { y:4, x:  0.5, w:1, c:"#583218" },
+            { y:4, x:  1.5, w:1, c:"#583218" },
+            { y:4, x:  2.5, w:1, c:"#482913" },
+            { y:5, x: -2.5, w:1, c:"#341e0e" },
+            { y:5, x: -1.5, w:1, c:"#583218" },
+            { y:5, x: -0.5, w:1, c:"#583218" },
+            { y:5, x:  0.5, w:1, c:"#6c3e1d" },
+            { y:5, x:  1.5, w:1, c:"#6c3e1d" },
+            { y:5, x:  2.5, w:1, c:"#482913" },
+            { y:6, x: -1.5, w:1, c:"#482913" },
+            { y:6, x: -0.5, w:1, c:"#6c3e1d" },
+            { y:6, x:  0.5, w:1, c:"#804a23" },
+            { y:6, x:  1.5, w:1, c:"#6c3e1d" },
+            { y:6, x:  2.5, w:1, c:"#482913" },
+            { y:7, x: -0.5, w:1, c:"#583218" },
+            { y:7, x:  0.5, w:1, c:"#6c3e1d" },
+            { y:7, x:  1.5, w:1, c:"#583218" },
+        ],
+        mohawk: [
+            { y:4, x: -0.5, w:1, c:"#341e0e" },
+            { y:4, x:  0.5, w:1, c:"#482913" },
+            { y:4, x:  1.5, w:1, c:"#341e0e" },
+            { y:5, x: -0.5, w:1, c:"#482913" },
+            { y:5, x:  0.5, w:1, c:"#583218" },
+            { y:5, x:  1.5, w:1, c:"#482913" },
+            { y:6, x: -0.5, w:1, c:"#583218" },
+            { y:6, x:  0.5, w:1, c:"#6c3e1d" },
+            { y:6, x:  1.5, w:1, c:"#583218" },
+            { y:7, x: -0.5, w:1, c:"#583218" },
+            { y:7, x:  0.5, w:1, c:"#804a23" },
+            { y:7, x:  1.5, w:1, c:"#583218" },
+            { y:8, x:  0.5, w:1, c:"#6c3e1d" },
+            { y:8, x:  1.5, w:1, c:"#583218" },
+            { y:9, x:  0.5, w:1, c:"#482913" },
+            { y:9, x:  1.5, w:1, c:"#341e0e" },
+        ],
+        long: [
+            { y:0, x: -2.5, w:1, c:"#472813" },
+            { y:1, x: -3.5, w:1, c:"#472c17" },
+            { y:1, x: -1.5, w:1, c:"#481b04" },
+            { y:1, x: -0.5, w:1, c:"#3d1806" },
+            { y:2, x: -3.5, w:1, c:"#492a16" },
+            { y:2, x: -1.5, w:1, c:"#492004" },
+            { y:2, x: -0.5, w:1, c:"#3a1a0d" },
+            { y:3, x: -3.5, w:1, c:"#49291a" },
+            { y:3, x: -2.5, w:1, c:"#4d2816" },
+            { y:3, x: -1.5, w:1, c:"#6f3d1a" },
+            { y:3, x: -0.5, w:1, c:"#75360d" },
+            { y:4, x: -3.5, w:1, c:"#773a1d" },
+            { y:4, x: -2.5, w:1, c:"#743b1d" },
+            { y:4, x: -1.5, w:1, c:"#6f381a" },
+            { y:4, x: -0.5, w:1, c:"#723a17" },
+            { y:4, x:  0.5, w:1, c:"#743c1b" },
+            { y:4, x:  1.5, w:2, c:"#723b1d" },
+            { y:4, x:  3.5, w:1, c:"#743c17" },
+            { y:4, x:  4.5, w:1, c:"#3d2719" },
+            { y:5, x: -3.5, w:1, c:"#502d19" },
+            { y:5, x: -2.5, w:1, c:"#733c1d" },
+            { y:5, x: -1.5, w:2, c:"#723b1c" },
+            { y:5, x:  0.5, w:2, c:"#733a1c" },
+            { y:5, x:  2.5, w:1, c:"#753a1c" },
+            { y:5, x:  3.5, w:1, c:"#78391a" },
+            { y:5, x:  4.5, w:1, c:"#3d271a" },
+            { y:6, x: -2.5, w:1, c:"#71391e" },
+            { y:6, x: -1.5, w:1, c:"#763c16" },
+            { y:6, x: -0.5, w:1, c:"#743b1d" },
+            { y:6, x:  0.5, w:1, c:"#733a1c" },
+            { y:6, x:  1.5, w:1, c:"#733a1d" },
+            { y:6, x:  2.5, w:1, c:"#733b1a" },
+            { y:6, x:  3.5, w:1, c:"#713c1c" },
+            { y:6, x:  4.5, w:1, c:"#3e2c22" },
+            { y:7, x: -1.5, w:1, c:"#683a22" },
+            { y:7, x: -0.5, w:1, c:"#743c19" },
+            { y:7, x:  0.5, w:1, c:"#743b1d" },
+            { y:7, x:  1.5, w:1, c:"#733a1c" },
+            { y:7, x:  2.5, w:1, c:"#733b1a" },
+            { y:-1, x: -3.5, w:1, c:"#482913" },
+            { y:-2, x: -3.5, w:1, c:"#482913" },
+            { y:-3, x: -3.5, w:1, c:"#341e0e" },
+            { y:-4, x: -3.5, w:1, c:"#341e0e" },
+            { y:-5, x: -3.5, w:1, c:"#28170a" },
+            { y:-6, x: -3.5, w:1, c:"#28170a" },
+            { y:-1, x:  4.5, w:1, c:"#482913" },
+            { y:-2, x:  4.5, w:1, c:"#341e0e" },
+            { y:-3, x:  4.5, w:1, c:"#341e0e" },
+            { y:-4, x:  4.5, w:1, c:"#28170a" },
+            { y:5, x: -4.5, w:1, c:"#341e0e" },
+            { y:6, x: -3.5, w:1, c:"#341e0e" },
+        ],
+        bald: [],
+      };
+
+      // Pre-classify a run with explicit category override (skips the
+      // zone classifier — these runs are authored with known intent).
+      function classifyAuthored(run, cat) {
+        const rgb = hexToRgb(run.c);
+        const hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+        run._h = hsl[0];
+        run._s = hsl[1];
+        run._l = hsl[2];
+        run._sx = 3.5 + run.x;   // head pivot sx
+        run._sy = 14 + run.y;    // head pivot sy
+        run._fh = 22;
+        run._c = cat;
+        run._noMask = true;      // tell recolor to skip applyHairStyle
+      }
+
+      // Build a pre-classified head part for each style.
+      // HEAD_PARTS_BY_STYLE[style] = { runs: [...], pivotSprite: [3.5, 14] }
+      const HEAD_PARTS_BY_STYLE = {};
+      function buildHeadPartsByStyle() {
+        // Pre-classify FACE pixels (kind 's' / 'e' / 'w' → cat 's' / 'e' / 'w')
+        const faceRuns = HEAD_BASE_FACE.map(r => {
+          const o = { y: r.y, x: r.x, w: r.w, c: r.c };
+          classifyAuthored(o, r.k);
+          return o;
+        });
+        // Pre-classify SCALP pixels (all 's')
+        const scalpRuns = HEAD_BASE_SCALP.map(r => {
+          const o = { y: r.y, x: r.x, w: r.w, c: r.c };
+          classifyAuthored(o, 's');
+          return o;
+        });
+        // For each style, build runs = face + scalp + hair (all pre-classified)
+        for (const style in HAIR_STYLES) {
+          const hairRuns = HAIR_STYLES[style].map(r => {
+            const o = { y: r.y, x: r.x, w: r.w, c: r.c };
+            classifyAuthored(o, 'h');
+            return o;
+          });
+          // Draw order: scalp first (occluded by face + hair where they overlap),
+          // then face (occluded by hair only at sideburn positions for default),
+          // then hair (always on top).
+          HEAD_PARTS_BY_STYLE[style] = {
+            runs: [...scalpRuns, ...faceRuns, ...hairRuns],
+            pivotSprite: [3.5, 14],
+          };
+        }
+      }
+
+      // drawHeadAssembled — replace drawRiggedPart(IDLE_PARTS.head, ...)
+      // in rigged-idle mode. Picks the active style's head part and
+      // routes through the standard drawRiggedPart so recolor + facing
+      // + zoom + translate behavior all stay identical.
+      function drawHeadAssembled(jointX, jointY, p) {
+        const style = (userPalette.hair && userPalette.hair.style) || 'default';
+        const part = HEAD_PARTS_BY_STYLE[style] || HEAD_PARTS_BY_STYLE.default;
+        drawRiggedPart(part, jointX, jointY, p);
+      }
 
       function rgb(hex) {
         return '#' + hex.toString(16).padStart(6, '0');
@@ -3937,11 +4219,8 @@
         drawRiggedPart(IDLE_PARTS.legs,  j.hipMid.x,      j.hipMid.y,      p);
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
         drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x,   j.bShoulder.y,   p);
-        drawRiggedPart(IDLE_PARTS.head,  j.headPivot.x,   j.headPivot.y,   p);
+        drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);  // authored hair styles
         drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x,   j.fShoulder.y,   p);
-        // Hair extras attach to the head TOP (pivot + 7, since hair in
-        // IDLE_PARTS.head goes from y=0 at pivot to y=7 at top).
-        drawHairExtras(j.headPivot.x, j.headPivot.y + 7, p);
       }
 
       // ─────────────────────────────────────────────────────────
@@ -3963,6 +4242,7 @@
       // ─── Init: classify every pixel run by sprite-Y zone ──
       // After this runs, every run carries _c / _t / _sx / _sy.
       classifyAllRuns();
+      buildHeadPartsByStyle();
 
       function getCurrentFrame() {
         if (mode === 'static') return ALL_FRAMES.idle[0];

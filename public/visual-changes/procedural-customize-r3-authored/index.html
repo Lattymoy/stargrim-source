@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — Authored Hair Styles (round 3)</title>
+    <style>
+      body {
+        background: #0a0a0a;
+        color: #d0d0d8;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.55;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap { max-width: 1280px; margin: 0 auto; }
+      h1 { font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; }
+      h2 { font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 36px; color: #b0c8e0; }
+      p { color: #b8b8c0; }
+      .meta { color: #707078; font-size: 11px; }
+      .pill {
+        display: inline-block; background: #1a2030; color: #8caee0;
+        padding: 2px 8px; border-radius: 3px; font-size: 11px;
+      }
+      img {
+        width: 100%; max-width: 1280px; border: 1px solid #222;
+        image-rendering: pixelated; display: block; margin: 8px 0 16px;
+      }
+      code { background: #161620; padding: 1px 4px; border-radius: 2px; color: #d0e0ff; }
+      ul li { margin-bottom: 4px; }
+      a { color: #4a9eff; }
+      .grid {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+        margin: 8px 0 16px;
+      }
+      .grid figure { margin: 0; }
+      .grid figcaption { color: #8c8c98; font-size: 11px; padding-top: 4px; }
+      .grid img { margin: 0; }
+      .three { grid-template-columns: 1fr 1fr 1fr; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Authored Hair Styles — Rigged Sprite (round 3)</h1>
+      <p class="meta">
+        Locked: 2026-05-26 &nbsp;·&nbsp;
+        <span class="pill">CREW RIG</span> &nbsp;·&nbsp;
+        <span class="pill">ROUND 3</span> &nbsp;·&nbsp;
+        Live: <a href="../../crew-rig-prototype.html"><code>crew-rig-prototype.html</code></a>
+        &nbsp;·&nbsp; Prior:
+        <a href="../procedural-customize/">round 1</a>
+        / <a href="../procedural-customize-polish/">round 2</a>
+      </p>
+
+      <p>
+        Mac's feedback after round 2: I was constraining hair design to
+        fit the reference frames. The rigged sprite is the focus — so
+        new hair styles get built as <strong>actual pixel art</strong>,
+        not classifier masks. Reference frames keep the round-2
+        mask-based behavior; what changes is the rigged head.
+      </p>
+
+      <p>The head is now assembled from three layers, drawn back-to-front:</p>
+      <ul>
+        <li><code>HEAD_BASE_FACE</code> — face skin + eye (sclera, pupil) pixels, extracted from the original head art.</li>
+        <li><code>HEAD_BASE_SCALP</code> — synthesized skin pixels at <em>every</em> position the original art had hair, with subtle position-based shading (top brighter, sides darker) so the bald skull reads as 3D.</li>
+        <li><code>HAIR_STYLES[style]</code> — authored pixel art per style. <code>default</code> reproduces the original art exactly (byte-identical when palette equals default); others are hand-drawn silhouettes.</li>
+      </ul>
+
+      <h2>The five styles</h2>
+      <img src="hair_styles_strip.png" alt="five styles side by side" />
+      <div class="grid three">
+        <figure>
+          <img src="hair_default.png" alt="default" />
+          <figcaption>default — original messy hair with sideburns</figcaption>
+        </figure>
+        <figure>
+          <img src="hair_buzzcut.png" alt="buzzcut" />
+          <figcaption>buzzcut — close cropped cap, scalp showing where sideburns were</figcaption>
+        </figure>
+        <figure>
+          <img src="hair_mohawk.png" alt="mohawk" />
+          <figcaption>mohawk — narrow center strip + 2-pixel spike up, shaved sides</figcaption>
+        </figure>
+        <figure>
+          <img src="hair_long.png" alt="long" />
+          <figcaption>long — default volume + drape down both sides past shoulders</figcaption>
+        </figure>
+        <figure>
+          <img src="hair_bald.png" alt="bald" />
+          <figcaption>bald — synthesized scalp, position-based 3D shading</figcaption>
+        </figure>
+      </div>
+
+      <h2>Architecture</h2>
+      <p>
+        At init, <code>buildHeadPartsByStyle()</code> assembles a
+        pre-classified run array per style (face + scalp + that style's
+        hair). Each run carries <code>_noMask = true</code> so the
+        recolor pipeline skips the legacy <code>applyHairStyle</code>
+        masking — these runs are already pre-filtered to the active
+        style. <code>drawHeadAssembled()</code> picks the active style's
+        part and draws it via the standard <code>drawRiggedPart</code>,
+        which means user palette shifts (skin/hair colors) apply
+        through the same HSL preservation pipeline as everything else.
+      </p>
+      <p>
+        Pixel counts per style: default 94, buzzcut 75, mohawk 71,
+        long 106, bald 55. The variation is the hair layer; face and
+        scalp are constant.
+      </p>
+
+      <h2>Scope</h2>
+      <ul>
+        <li><strong>Rigged idle / aim / shoot</strong>: authored hair styles via the new system.</li>
+        <li><strong>Rigged walk</strong>: keeps round-2 mask-based filtering with scalp synthesis (the walk frames have per-frame baked head art that I preserve for walk-cycle fidelity).</li>
+        <li><strong>Flat reference mode</strong>: same as walk — mask-based.</li>
+      </ul>
+
+      <h2>Default fidelity</h2>
+      <p>
+        Default style with default palette reproduces the original head
+        art byte-for-byte. The HEAD_BASE_FACE pixels carry the artist's
+        exact hex values; HAIR_STYLES.default carries the artist's exact
+        hair pixels (including the <code>w=2</code> runs). HSL deltas
+        all zero when user palette equals default.
+      </p>
+      <img src="default.png" alt="default render — byte-identical" />
+
+      <h2>Custom palette</h2>
+      <p>
+        User palette shifts apply via HSL preservation — the scalp
+        recolors with the skin palette (so dark skin gets a darker
+        scalp), and the authored hair styles recolor with the hair
+        palette. Mohawk + bald shown with a non-default palette
+        (red shirt, green pants, darker skin):
+      </p>
+      <div class="grid">
+        <figure>
+          <img src="custom_mohawk.png" alt="mohawk on custom palette" />
+          <figcaption>mohawk — full palette shift applies cleanly</figcaption>
+        </figure>
+        <figure>
+          <img src="custom_bald.png" alt="bald on custom palette" />
+          <figcaption>bald — scalp shifts with skin palette, eye preserved</figcaption>
+        </figure>
+      </div>
+
+      <h2>Files touched</h2>
+      <ul>
+        <li><code>crew-rig-prototype.html</code> — added HEAD_BASE_FACE / HEAD_BASE_SCALP / HAIR_STYLES / buildHeadPartsByStyle / drawHeadAssembled; updated drawRiggedIdle. Net 4302 → 4631 lines.</li>
+        <li><code>public/visual-changes/procedural-customize-r3-authored/</code> — this gallery.</li>
+      </ul>
+
+      <p class="meta" style="margin-top: 48px;">
+        <a href="../../crew-rig-prototype.html">↑ live prototype</a>
+        &nbsp;·&nbsp;
+        <a href="..">↑ visual changes index</a>
+      </p>
+    </div>
+  </body>
+</html>
