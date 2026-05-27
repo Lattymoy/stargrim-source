@@ -4379,6 +4379,53 @@
       // Caller passes counter-phase to the same-side leg's stride
       // so the arms move opposite to the legs (contralateral swing).
       // ═════════════════════════════════════════════════════════
+      // ═════════════════════════════════════════════════════════
+      // drawWalkTorso — torso renderer for walk that replaces the
+      // baked-in LEAD HAND pixels with shirt/shoulder tones.
+      //
+      // IDLE_PARTS.torso has two skin-tone pixels at (y=-7, x=-1.5)
+      // and (y=-6, x=-1.5) — these bake the lead hand into the
+      // torso at the at-rest position. They overlap exactly with
+      // the bArm's hand pixels (back arm anchored at bShoulder,
+      // canonical x=1 → world -1.5; canonical x=2 → world -0.5).
+      // In idle, the bArm draws ON TOP of these baked pixels so
+      // they're indistinguishable. The lead hand reads as one
+      // mass.
+      //
+      // In walk, the back arm swings. The bArm hand pixels shift
+      // off their idle position. The baked torso pixels stay where
+      // they were — left behind as a 'ghost hand' on the torso.
+      //
+      // Fix without changing idle: when rendering torso during walk,
+      // override those two specific pixels' colors to match the
+      // surrounding shirt/shoulder tones, so when the arm leaves
+      // the area reads as shirt, not orphaned skin. The actual back
+      // arm renders separately at its swung position.
+      // ═════════════════════════════════════════════════════════
+      function drawWalkTorso(jointX, jointY, p) {
+        const z = p.zoom;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(facing, 1);
+
+        for (const run of IDLE_PARTS.torso.runs) {
+          let drawColor = run.c;
+          if (run.y === -7 && run.x === -1.5) {
+            drawColor = '#422610'; // shoulder dark, matches y=-7 x=1.5
+          } else if (run.y === -6 && run.x === -1.5) {
+            drawColor = '#1f2a46'; // shirt navy, matches y=-6 x=1.5
+          }
+          const lx = jointX + run.x;
+          const ly = jointY + run.y;
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z);
+          ctx.fillStyle = drawColor;
+          ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
+        }
+
+        ctx.restore();
+      }
+
       function drawWalkArm(part, shoulderX, shoulderY, swingX, p) {
         const z = p.zoom;
         ctx.save();
@@ -4542,7 +4589,7 @@
 
         // Background pass — 'front' half (x>=0 pixels) + hip block.
         drawWalkLegsHalf(j, p, 'front', /*drawHipBlock=*/true);
-        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
+        drawWalkTorso(j.shoulderMid.x, j.shoulderMid.y, p);
         drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, p);
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
         drawWalkArm(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, fSwingX, p);
