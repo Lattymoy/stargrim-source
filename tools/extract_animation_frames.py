@@ -132,6 +132,47 @@ def main():
     (OUT_DIR / 'melee.json').write_text(json.dumps(melee_data, indent=1))
     print(f"Wrote {len(melee_data)} melee frames")
 
+    # Emit JS run-array source (paste-into-prototype format)
+    (OUT_DIR / 'weapon_hold_frames.js').write_text(
+        emit_js_runs('WEAPON_HOLD_FRAMES', weapon_data))
+    (OUT_DIR / 'melee_frames.js').write_text(
+        emit_js_runs('MELEE_SWING_FRAMES', melee_data))
+    print("Wrote JS run-array sources")
+
+
+def emit_js_runs(const_name, frames_dict):
+    """Convert {frame_name: 7x22 RGB grid} → JS constant of frame objects
+       compatible with drawWalkFramePart.
+
+       Run format: {y, x, w:1, c} where y/x are local frame coords (bottom-up).
+       Background pixels (sheet dark) are dropped.
+       Frame size: [SRC_W, SRC_H] = [7, 22]. anchorX = SRC_W / 2 = 3.5.
+
+       y conversion: json_y (top-down 0..21) → world y = (SRC_H - 1) - json_y.
+       So json_y=0 (top of head) → world y=21
+          json_y=21 (foot)         → world y=0
+    """
+    BG_THRESHOLD = 28  # any channel below this on all 3 = background
+    lines = [f"const {const_name} = [", ]
+    for fname, grid in frames_dict.items():
+        runs = []
+        for jy in range(SRC_H):
+            for jx in range(SRC_W):
+                r, g, b = grid[jy][jx]
+                # Background skip
+                if r < BG_THRESHOLD and g < BG_THRESHOLD and b < BG_THRESHOLD:
+                    continue
+                world_y = (SRC_H - 1) - jy
+                world_x = jx
+                hex_col = f"#{r:02x}{g:02x}{b:02x}"
+                runs.append(f"{{y:{world_y},x:{world_x},w:1,c:\"{hex_col}\"}}")
+        runs_str = ", ".join(runs)
+        lines.append(f"  // === {fname} ===")
+        lines.append(f"  {{ anchorX: 3.5, size: [{SRC_W}, {SRC_H}],")
+        lines.append(f"    body: [{runs_str}] }},")
+    lines.append("];")
+    return "\n".join(lines) + "\n"
+
 
 if __name__ == '__main__':
     main()
