@@ -770,7 +770,7 @@
           // |cos(2π · cycle)| → 1 at phase 0 & 0.5 (strikes), 0 at
           // phase 0.25 & 0.75 (passings). Capped at ~3.4° so the head
           // doesn't visibly drift away from the shoulders.
-          walkLeanRad = Math.abs(Math.cos(cycle * 2 * Math.PI)) * 0.06;
+          walkLeanRad = Math.abs(Math.cos(cycle * 2 * Math.PI)) * 0.10;
         } else if (mode === 'idle') {
           // ─── Idle breath (piece 4) ─────────────────────────────
           // Slow phase, single channel. Body rises and falls on the
@@ -4454,9 +4454,9 @@
         // controls amplitude). Translate the rigid arm parts by a
         // fraction of that swing so the arm visibly slides forward/back
         // through the cycle instead of staying nailed to the shoulder.
-        // 0.55 ratio reads as a believable arm swing without making the
-        // shoulder appear to detach from the torso.
-        const armSwingRatio = 0.55;
+        // 0.7 ratio gives a clearly visible swing while still keeping
+        // the shoulder visually attached to the torso silhouette.
+        const armSwingRatio = 0.7;
         const fArmDx = (j.fHand.x - p.fHandX) * armSwingRatio;
         const bArmDx = (j.bHand.x - p.bHandX) * armSwingRatio;
 
