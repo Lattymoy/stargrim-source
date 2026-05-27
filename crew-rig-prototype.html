@@ -4465,19 +4465,43 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
 
-        // Arm articulation — per-row swing scale that builds from
-        // anchored shoulder through forearm to a HAND that swings
-        // MORE than the forearm (wrist whip). Applied to BOTH arms
-        // — the rear arm uses the same per-row scales so its
-        // hand whip animation survives the asymmetric-amplitude
-        // shaping done at the swingX level in drawRiggedWalk.
+        // ═════════════════════════════════════════════════════════
+        // Arm articulation — per-row swing scale.
         //
-        //   y >= -4 (shoulder + upper arm + elbow): dx = 0
-        //   y = -5 (lower upper arm):               dx = swingX · 0.4
-        //   y = -6 (forearm):                       dx = swingX · 0.75
-        //   y = -7 (hand):                          dx = swingX · 1.2
+        // PRESERVED (Mac: 'keep the hands how they were'):
+        //   y=-5 (forearm):  0.4
+        //   y=-6 (wrist):    0.75
+        //   y=-7 (hand):     1.2
+        // These three are the original whip values that give the
+        // hand its read at peak swing.
+        //
+        // ADDED (Mac: 'animate the upper arms'):
+        //   y=-1 (shoulder cap):  0     — anchored at body
+        //   y=-2 (upper sleeve):  0.2
+        //   y=-3 (lower sleeve):  0.35
+        //   y=-4 (forearm top):   0.4   — flows into y=-5 forearm
+        //
+        // The sleeve at y=-2 and y=-3 picks up small motion that
+        // reads as the upper arm tilting at the shoulder; y=-1
+        // stays anchored so the sleeve top remains welded to the
+        // shoulder joint. y=-4 (previously 0, anchored) now matches
+        // y=-5 (0.4) so the elbow row joins the forearm as one
+        // moving block rather than producing a hard step.
+        //
+        // QUANTIZATION (applied below as Math.round on the final
+        // dx): each row snaps to integer sprite-pixel positions
+        // per frame. The continuous scale curve discretizes
+        // cleanly: at peak swing 2.6, the seven rows quantize to
+        // dx = 0, 1, 1, 1, 1, 2, 3 — a clean staircase. At lower
+        // swings, the upper rows hold at 0 and only the lower
+        // rows shift, so the animation reads as the hand whipping
+        // around a mostly-still upper arm.
+        // ═════════════════════════════════════════════════════════
         function rowSwingScale(rowY) {
-          if (rowY >= -4) return 0;
+          if (rowY === -1) return 0;
+          if (rowY === -2) return 0.2;
+          if (rowY === -3) return 0.35;
+          if (rowY === -4) return 0.4;
           if (rowY === -5) return 0.4;
           if (rowY === -6) return 0.75;
           if (rowY === -7) return 1.2;
@@ -4589,8 +4613,16 @@
           if (isBackPixel !== isBack) continue;
 
           const off = rowOffsets(run.y);
-          let dx = off.dx;
-          let dy = off.dy;
+          // Quantize leg dx and dy to integer sprite-pixel steps —
+          // same Math.round treatment the arms use. The kneeOffset
+          // curve (1, 0.75, 0.5, 0.33, 0.17 across rows at peak
+          // stride) and liftDy fractions produce sub-pixel positions
+          // that visually jitter the leg between screen pixels per
+          // frame. Rounding snaps each row to whole sprite-pixel
+          // world positions so the leg moves in clean discrete
+          // steps. Sprite design unchanged.
+          let dx = Math.round(off.dx);
+          let dy = Math.round(off.dy);
 
           // Top-right pant pixel — y=-1 at canonical x=+1.5, the
           // front leg's only y=-1 pant col. Above it sits the
@@ -4648,8 +4680,11 @@
         if (Math.abs(stepDx) > 0.05) {
           const seamX = isBack ? -0.5 : 0.5;
           const seamColor = isBack ? '#64381d' : '#593622'; // sampled from y=-1 row
-          const cx = seamX + stepDx;
-          const cy = -1 + (liftDy * 0.2); // matches y=-1's lift fraction
+          // Match the leg's quantized motion — connector dx/dy
+          // also round to integer sprite pixels so it tracks the
+          // moved leg edge cleanly.
+          const cx = seamX + Math.round(stepDx);
+          const cy = -1 + Math.round(liftDy * 0.2);
           const lx = j.hipMid.x + cx;
           const ly = j.hipMid.y + cy;
           const sx = Math.floor(lx * z);
@@ -4686,24 +4721,26 @@
         // anchors the shoulder (no torso-arm seam break) while the
         // hand carries the full swing.
         const ARM_SWING_AMP = 2.6;
-        // CONTRALATERAL — each arm tracks the OPPOSITE-side foot.
-        // bArm (LEFT image) follows fFoot (RIGHT leg): swings
-        // forward when the right leg swings forward.
-        // fArm (RIGHT image) follows bFoot (LEFT leg): swings
-        // forward when the left leg swings forward.
-        // The previous wiring used each arm's own-side foot with a
-        // negation. That's only contralateral if the two feet are
-        // perfectly antiphase, but the walk keyframes have
-        // asymmetric magnitudes per foot (e.g., K0 lStep 0.65,
-        // rStep -0.40) — so each arm was inheriting its own-side
-        // foot's exact phase and magnitude rather than locking
-        // onto the opposite leg.
-        const bSwingX = (j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
-        // Rear arm — same opposite-foot wiring, plus the forward
-        // damp (20 percent of amplitude) that contains its forward
-        // reach past the body's right edge. fSwingX > 0 = swinging
-        // forward (+x, direction of motion).
-        let fSwingX = (j.bFoot.x - p.bFootX) * ARM_SWING_AMP;
+        // Wiring: each arm tied to its SAME-SIDE foot with a sign
+        // flip so the arm swings opposite to the foot it's
+        // attached to. The cross-wire-to-opposite-foot approach
+        // tried earlier reversed the visible hand direction on
+        // the lead arm at intermediate keyframes (e.g., K1) and
+        // Mac flagged the hands as moving the wrong way — reverted.
+        //
+        //   bSwingX = -(bFoot.x - bFootX) * AMP
+        //   fSwingX = -(fFoot.x - fFootX) * AMP
+        //
+        // With the walk keyframes both feet alternate (lStep and
+        // rStep are 180-degree-offset on the 4-keyframe cycle),
+        // so each arm reads as contralateral to the OPPOSITE leg
+        // by virtue of the legs being antiphase.
+        const bSwingX = -(j.bFoot.x - p.bFootX) * ARM_SWING_AMP;
+        // Rear arm — same wiring, plus the forward damp (20% of
+        // amplitude) that contains its forward reach past the
+        // body's right edge. fSwingX > 0 = swinging forward in
+        // the +x direction (direction of motion).
+        let fSwingX = -(j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
         if (fSwingX > 0) fSwingX *= 0.2;
 
         // Background pass — 'front' half (x>=0 pixels) + hip block.
