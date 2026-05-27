@@ -4461,28 +4461,19 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
 
-        // Arm articulation — branches by arm.
+        // Arm articulation — per-row swing scale that builds from
+        // anchored shoulder through forearm to a HAND that swings
+        // MORE than the forearm (wrist whip). Applied to BOTH arms
+        // — the rear arm uses the same per-row scales so its
+        // hand whip animation survives the asymmetric-amplitude
+        // shaping done at the swingX level in drawRiggedWalk.
         //
-        // REAR ARM (shoulderX > 0, the far-side arm rendered with
-        // fArmWalk in walk): RIGID forearm+hand. All rows from
-        // y=-4 down translate by the SAME swingX·scale. This
-        // eliminates the per-row x-shear that opens horizontal
-        // gaps at row boundaries — no more see-through under the
-        // arm as it swings. The sleeve (y=-1..-3) stays anchored
-        // at the shoulder so the arm connects to the body.
-        //
-        // LEAD ARM (shoulderX < 0): per-row pendulum whip as
-        // before (y=-5 small, y=-6 medium, y=-7 large) — the
-        // hand-shape clarity for the lead arm is being addressed
-        // in a separate pass; keep current behavior here.
+        //   y >= -4 (shoulder + upper arm + elbow): dx = 0
+        //   y = -5 (lower upper arm):               dx = swingX · 0.4
+        //   y = -6 (forearm):                       dx = swingX · 0.75
+        //   y = -7 (hand):                          dx = swingX · 1.2
         function rowSwingScale(rowY) {
-          if (rowY >= -3) return 0;
-          if (shoulderX > 0) {
-            // Rear arm — rigid forearm+hand (single scale, no shear).
-            return 0.4;
-          }
-          // Lead arm — per-row whip (current).
-          if (rowY === -4) return 0;
+          if (rowY >= -4) return 0;
           if (rowY === -5) return 0.4;
           if (rowY === -6) return 0.75;
           if (rowY === -7) return 1.2;
