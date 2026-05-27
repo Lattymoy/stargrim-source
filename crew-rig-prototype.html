@@ -4582,6 +4582,18 @@
           let dx = off.dx;
           let dy = off.dy;
 
+          // Top-right pant pixel — y=-1 at canonical x=+1.5, the
+          // front leg's only y=-1 pant col. Above it sits the
+          // anchored y=0 belt at the same canonical x. With stride
+          // dx applied, the y=-1 col jogs left/right by ~0.17 world
+          // units (~2 screen px) relative to the anchored y=0 above,
+          // showing a single-pixel offset where the pant top edge
+          // meets the belt. Anchored to eliminate that jog.
+          if (run.y === -1 && run.x === 1.5) {
+            dx = 0;
+            dy = 0;
+          }
+
           // Foot toe-down — only at the boot row (y=-5) during lift.
           // INTEGER Y offset only (no fractional drops that would
           // break the boot's pixel-row coherence). At peak lift:
@@ -4609,38 +4621,31 @@
           ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
         }
 
-        // Connector pant pixels — bridge the gap between the
-        // anchored hip-seam (y=-1, x=-0.5/+0.5) and the leg's
-        // moving outer pixels during stride. Two single pixels per
-        // leg pass: y=-1 at the hip seam, y=-3 at the knee row
-        // (the widest-gap row at peak stride). NOT a vertical
-        // strip — each pixel is at its row's own dx, blends with
-        // that row's pant tone.
+        // Connector pant pixel at y=-1 — bridges the gap that opens
+        // between the anchored hip-seam and the leg's moving outer
+        // pixels during stride. Drawn on the leg-pass (back or front)
+        // at the position where the seam pixel WOULD have been if it
+        // travelled with the leg.
+        //
+        // For the back leg pass: connector at run.x = -0.5 + stepDx
+        // — extends the back leg's hip-row out toward whatever
+        // direction the leg is striding.
+        // For the front leg pass: connector at run.x = 0.5 + stepDx.
+        //
+        // Without this, anchoring the seam at -0.5/0.5 leaves the
+        // moving outer-pant pixels (x=-2.5,-1.5 back; x=1.5 front)
+        // disconnected from the hip seam during stride.
         if (Math.abs(stepDx) > 0.05) {
           const seamX = isBack ? -0.5 : 0.5;
-          // y=-1 hip seam connector
-          {
-            const cx = seamX + stepDx;
-            const cy = -1 + (liftDy * 0.2);
-            const lx = j.hipMid.x + cx;
-            const ly = j.hipMid.y + cy;
-            const sx = Math.floor(lx * z);
-            const sy = Math.floor(-(ly + 1) * z);
-            ctx.fillStyle = isBack ? '#64381d' : '#593622';
-            ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
-          }
-          // y=-3 knee connector
-          {
-            const off = rowOffsets(-3);
-            const cx = seamX + off.dx;
-            const cy = -3 + off.dy;
-            const lx = j.hipMid.x + cx;
-            const ly = j.hipMid.y + cy;
-            const sx = Math.floor(lx * z);
-            const sy = Math.floor(-(ly + 1) * z);
-            ctx.fillStyle = isBack ? '#633e24' : '#643e27';
-            ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
-          }
+          const seamColor = isBack ? '#64381d' : '#593622'; // sampled from y=-1 row
+          const cx = seamX + stepDx;
+          const cy = -1 + (liftDy * 0.2); // matches y=-1's lift fraction
+          const lx = j.hipMid.x + cx;
+          const ly = j.hipMid.y + cy;
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z);
+          ctx.fillStyle = seamColor;
+          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
         }
 
         ctx.restore();
