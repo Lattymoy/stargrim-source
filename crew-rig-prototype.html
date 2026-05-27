@@ -3966,9 +3966,11 @@
           runs: [
             { y: -5, x: -2.50, w: 1, c:"#25170e" },
             { y: -5, x: -1.50, w: 1, c:"#231508" },
-            // ref (3,0) — recolored to mimic the other leg's shoe
-            // front tone (Mac request). Was #271509.
-            { y: -5, x: -0.50, w: 1, c:"#3f2210" },
+            // ref (3,0) — center boot pixel REMOVED 2026-05-27 per
+            // Mac. In idle it bridged the two boots into one
+            // silhouette which read as a connecting pixel; in walk
+            // it hung between the separating boots. Removed from
+            // the source data so both modes render without it.
             { y: -5, x:  0.50, w: 1, c:"#24130b" },
             { y: -5, x:  1.50, w: 1, c:"#20130a" },
             { y: -5, x:  2.50, w: 1, c:"#1f1509" },
@@ -4372,18 +4374,10 @@
         const liftDy = isBack ? (j.bFoot.y - p.bFootY) : (j.fFoot.y - p.fFootY);
 
         for (const run of IDLE_PARTS.legs.runs) {
-          // Skip the center connecting pixel at the boot row
-          // (y=-5, x=-0.5) — in idle it bridges the two leg boots
-          // into one silhouette, but in walk it reads as a stray
-          // pixel hanging between the two separating boots.
-          if (run.y === -5 && run.x === -0.5) continue;
-
           // Rows y=-5, -4, -3, -2 split into back/front halves
           // and translate with each foot. y=-1, 0 are the top of
           // the hip block — they stay anchored at hipMid because
-          // the hip doesn't separate during walk. Was y <= -3;
-          // extended to -2 so the thigh row moves with the leg,
-          // reads as the thigh rotating forward at the hip.
+          // the hip doesn't separate during walk.
           const isJoinedRow = run.y >= -1;
           if (isJoinedRow) {
             if (!isBack) continue;
