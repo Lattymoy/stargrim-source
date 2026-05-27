@@ -298,62 +298,75 @@ F2 = cells(
 #   Arms swapping their swing direction
 # ────────────────────────────────────────────────────────────────────
 F3 = cells(
-    (13, -1, SHIRT_DARK),  (13, 0, SHIRT_BODY), (13, 1, SHIRT_MID),  (13, 2, SHIRT_LIGHT),
+    # ─── REACH — between F2 PASSING and F4 STRIKE_L. The swing foot has
+    #     descended from the passing peak and is now extending FORWARD past
+    #     the planted foot, about to land as the new lead.
 
-    (12, -1, SHIRT_DARK),  (12, 0, SHIRT_BODY), (12, 1, SHIRT_MID),  (12, 2, SHIRT_LIGHT),
-    (12, 3, SKIN_LIGHT),   # front arm now swinging forward
-    (12, -2, SKIN_BRIGHT), # back arm starting backward swing
+    # ─── y=9 — shoulders ───
+    (9, -2, SHIRT_DARK),
+    (9, -1, SHIRT_BODY),
+    (9,  0, SHIRT_MID),
+    (9,  1, SHIRT_MID),
+    (9,  2, SHIRT_LIGHT),
 
-    (11, -1, SHIRT_DARK),  (11, 0, SHIRT_BODY), (11, 1, SHIRT_MID),  (11, 2, SHIRT_LIGHT),
-    (11, 3, SKIN_BRIGHT),
-    (11, -2, SKIN_MID),
+    # ─── y=8 — arms beginning the F4 swing pattern (front going forward) ───
+    (8, -2, SKIN_LIGHT),
+    (8, -1, SHIRT_DARK),
+    (8,  0, SHIRT_BODY),
+    (8,  1, SHIRT_MID),
+    (8,  2, SHIRT_LIGHT),
+    (8,  3, SKIN_LIGHT),
+    (8,  4, SKIN_MID),     # front arm starting to reach forward
 
-    (10, -1, SHIRT_DARK),  (10, 0, SHIRT_BODY), (10, 1, SHIRT_MID),  (10, 2, SHIRT_LIGHT),
-    (10, 3, SKIN_PEAK),    # front hand swinging forward, apex visible
+    # ─── y=7 ───
+    (7, -2, SKIN_MID),
+    (7, -1, SHIRT_DARK),
+    (7,  0, SHIRT_BODY),
+    (7,  1, SHIRT_MID),
+    (7,  2, SHIRT_LIGHT),
+    (7,  3, SKIN_BRIGHT),  # front hand starting to extend
 
-    (9, -1, BELT_DARK),    (9, 0, BELT_MID),    (9, 1, BELT_MID),    (9, 2, BELT_DARK),
+    # ─── y=6 ───
+    (6, -2, SKIN_BRIGHT),  # back hand at hip
+    (6, -1, SHIRT_DARK),
+    (6,  0, SHIRT_BODY),
+    (6,  1, SHIRT_MID),
+    (6,  2, SHIRT_LIGHT),
 
-    (8, -1, PANT_DARK),    (8, 0, PANT_BODY),   (8, 1, PANT_MID),    (8, 2, PANT_LIGHT),
+    # ─── y=5 — belt ───
+    (5, -2, BELT_DARK),
+    (5, -1, BELT_DARK),
+    (5,  0, BELT_MID),
+    (5,  1, BELT_MID),
+    (5,  2, BELT_DARK),
 
-    # Back leg reaching forward — its foot now extends AHEAD
-    (7, -1, PANT_BODY),    # old back thigh moving forward
-    (7,  1, PANT_MID),     # old front thigh (now becoming back)
-    (7,  2, PANT_LIGHT),
+    # ─── y=4 — hips ───
+    (4, -1, PANT_DARK),
+    (4,  0, PANT_BODY),
+    (4,  1, PANT_MID),
+    (4,  2, PANT_LIGHT),
 
-    # y=6 — both legs visible side-by-side
-    (6,  0, PANT_BODY),    # new front thigh
-    (6,  1, PANT_BODY),    # old front thigh
-    (6,  2, PANT_LIGHT),
+    # ─── y=3 — planted leg vertical, lead leg angling forward ───
+    (3,  1, PANT_MID),     # planted thigh
+    (3,  2, PANT_LIGHT),
+    (3,  3, PANT_BODY),    # lead leg thigh angling forward
 
-    # y=5 — knees
-    (5,  1, PANT_MID),     # old front thigh
-    (5,  2, PANT_LIGHT),
-    (5,  0, PANT_BODY),    # new front leg knee
+    # ─── y=2 — planted shin, lead leg shin ───
+    (2,  1, PANT_MID),
+    (2,  2, PANT_LIGHT),
+    (2,  3, PANT_DARK),
+    (2,  4, PANT_BODY),
 
-    # y=4 — old front leg vertical-ish, new front extending forward
-    (4,  1, PANT_DARK),
-    (4,  2, PANT_BODY),
-    (4,  3, PANT_MID),     # new front shin reaching forward
-    (4,  4, PANT_LIGHT),
+    # ─── y=1 — lead foot reaching just above ground ───
+    (1,  1, PANT_DARK),    # planted ankle
+    (1,  2, PANT_BODY),
+    (1,  3, BOOT_MID),
+    (1,  4, BOOT_DARK),    # lead foot extended, about to plant
 
-    # y=3 — old front shin, new front extending
-    (3,  1, PANT_DARK),
-    (3,  2, PANT_BODY),
-    (3,  4, PANT_MID),
-
-    # y=2 — old front foot heel-down, new front foot reaching out
-    (2,  1, PANT_DARK),
-    (2,  2, BOOT_EDGE),
-    (2,  4, PANT_DARK),
-
-    # y=1 — old front foot heel-rise, new front foot near ground
-    (1,  2, BOOT_DARK),
-    (1,  3, BOOT_DARK),
-    (1,  4, BOOT_MID),
-
-    # y=0 — both feet at ground level, transition
-    (0,  2, BOOT_DARK),
-    (0,  3, BOOT_DARK),
+    # ─── y=0 — planted foot still on ground, lead foot toe just touching ───
+    (0,  1, BOOT_DARK),
+    (0,  2, BOOT_MID),
+    (0,  4, BOOT_DARK),    # lead foot toe at +4 (one pixel ahead of planted)
 )
 
 
@@ -600,7 +613,7 @@ F7 = cells(
 #   F0 STRIKE_R → F2 PASSING → F4 STRIKE_L → F2 PASSING → back to F0.
 # Pair-up gives a clean 4-beat rhythm; in-between authoring will smooth
 # the transitions later (F1=F0→F2 lerp, F3=F2→F4, etc).
-FRAMES = [F0, F1, F2, F2, F4, F1, F2, F2]
+FRAMES = [F0, F1, F2, F3, F4, F1, F2, F3]
 
 
 # ────────────────────────────────────────────────────────────────────
