@@ -4372,12 +4372,21 @@
         const liftDy = isBack ? (j.bFoot.y - p.bFootY) : (j.fFoot.y - p.fFootY);
 
         for (const run of IDLE_PARTS.legs.runs) {
-          const isJoinedRow = run.y >= -2; // hip block: y=-2, -1, 0
+          // Skip the center connecting pixel at the boot row
+          // (y=-5, x=-0.5) — in idle it bridges the two leg boots
+          // into one silhouette, but in walk it reads as a stray
+          // pixel hanging between the two separating boots.
+          if (run.y === -5 && run.x === -0.5) continue;
+
+          // Rows y=-5, -4, -3, -2 split into back/front halves
+          // and translate with each foot. y=-1, 0 are the top of
+          // the hip block — they stay anchored at hipMid because
+          // the hip doesn't separate during walk. Was y <= -3;
+          // extended to -2 so the thigh row moves with the leg,
+          // reads as the thigh rotating forward at the hip.
+          const isJoinedRow = run.y >= -1;
           if (isJoinedRow) {
-            // Hip block: draw it only on the back half pass so it
-            // doesn't get rendered twice and lands BEHIND the torso.
             if (!isBack) continue;
-            // No per-leg offset.
             const lx = j.hipMid.x + run.x;
             const ly = j.hipMid.y + run.y;
             const sx = Math.floor(lx * z);
@@ -4385,11 +4394,9 @@
             ctx.fillStyle = run.c;
             ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
           } else {
-            // Split row (lower leg + boot): assign each pixel to a
-            // half by its X sign. x < 0 → back leg, x >= 0 → front
-            // leg. Boundary at 0 keeps idle's center column (x=-0.5
-            // in y=-5) with the back leg, which matches the
-            // anatomical 'back foot' position when at rest.
+            // Split row (lower leg + boot + thigh): assign each
+            // pixel to a half by its X sign. x < 0 → back leg,
+            // x >= 0 → front leg.
             const isBackPixel = run.x < 0;
             if (isBackPixel !== isBack) continue;
             const lx = j.hipMid.x + run.x + stepDx;
