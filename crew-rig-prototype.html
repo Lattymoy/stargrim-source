@@ -4256,6 +4256,20 @@
         drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x,   j.fShoulder.y,   p);
       }
 
+      // Skin-tone detector for walk-reference filtering. The artist
+      // baked hand/arm pixels into some leg rows (top row of the
+      // stride pose, around the hip). When we draw walk legs alone
+      // those skin pixels show up where the body should be — looks
+      // like floating hands. Strip them so only pant/boot pixels
+      // make it to the canvas.
+      function isSkinColor(hex) {
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        // Warm peach/orange: R > B significantly, G between, all bright
+        return r >= 200 && g >= 130 && g <= 220 && b >= 60 && b <= 180 && r > b + 30;
+      }
+
       // ═════════════════════════════════════════════════════════
       // RIGGED WALK — reference legs + idle upper body.
       //
@@ -4287,13 +4301,20 @@
         // strikes, 1 at passing.
         const bob = (1 - Math.cos(Math.PI * idx / 2)) / 2;
 
-        // 1. Walk reference legs — animated stride, no idle backing.
-        drawWalkFramePart(fr.legs, fr.anchorX, p, 0);
+        // 1. Walk reference legs — animated stride. Filter out skin
+        //    pixels (the artist baked arm/hand pixels into the leg
+        //    row near the hip; those would show as floating hands).
+        const legRuns = fr.legs.filter(r => !isSkinColor(r.c));
+        drawWalkFramePart(legRuns, fr.anchorX, p, 0);
 
-        // 2. Hip seam — top row of idle's leg part (y=0 relative =
-        //    world y=5). Bridges walk legs ↔ idle torso seamlessly.
-        const hipSeam = IDLE_PARTS.legs.runs.filter(r => r.y === 0);
-        drawRiggedPart({ runs: hipSeam }, 0, REST.hipMidY, p);
+        // 2. Hip bridge — top two rows of idle's leg part (y=0 and
+        //    y=-1 relative = world y=4 and y=5). Covers the top of
+        //    the walk-leg silhouette with proper pant pixels and
+        //    bridges into the idle torso above. The walk legs'
+        //    sparse y=4 row would otherwise show canvas through
+        //    the gaps; these idle rows fill it in cleanly.
+        const hipBridge = IDLE_PARTS.legs.runs.filter(r => r.y === 0 || r.y === -1);
+        drawRiggedPart({ runs: hipBridge }, 0, REST.hipMidY, p);
 
         // 3. Idle torso + arms + head — bobbing with the cycle so
         //    the upper body moves as one unit with the stride.
