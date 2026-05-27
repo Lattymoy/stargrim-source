@@ -4223,186 +4223,6 @@
         },
       };
 
-      // ═════════════════════════════════════════════════════════
-      // LEG_POSES — hand-authored single-leg pixel art, keyed by
-      // the kinematic state of the leg. selectLegPose() reads joint
-      // state and picks one; drawRiggedPart() draws it at the hip
-      // joint position. Runs are positioned RELATIVE TO the hip,
-      // extending downward (negative y) toward the foot.
-      //
-      // Each leg is 3 columns wide (x = -1, 0, +1) so it has mass
-      // to match idle proportions, with side-to-side shading
-      // gradient: x=-1 is shadow side, x=+1 catches the light.
-      //
-      // Pose vocabulary:
-      //   planted     foot directly under hip, leg vertical, fully extended
-      //   heel-rise   foot still touching ground but heel just rising
-      //   lift        foot mid-air at ~half height, knee bending
-      //   peak        foot tucked up near hip, knee folded all the way
-      //   reach       foot ahead of hip at ground level, leg straightening
-      // ═════════════════════════════════════════════════════════
-      const LEG_POSES = {
-        // ─── PLANTED — vertical leg, foot at y=-5 (5 below hip) ───
-        planted: {
-          runs: [
-            // y=-1: thigh top
-            { y: -1, x: -1, w: 1, c: "#0e0703", k: "p" },  // shadow side
-            { y: -1, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -1, x:  1, w: 1, c: "#2c1a0e", k: "p" },  // light side
-            // y=-2: thigh mid
-            { y: -2, x: -1, w: 1, c: "#1a0e05", k: "p" },
-            { y: -2, x:  0, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -2, x:  1, w: 1, c: "#48291a", k: "p" },
-            // y=-3: knee (slight specular)
-            { y: -3, x: -1, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -3, x:  0, w: 1, c: "#48291a", k: "p" },
-            { y: -3, x:  1, w: 1, c: "#5e3a23", k: "p" },
-            // y=-4: shin
-            { y: -4, x: -1, w: 1, c: "#1a0e05", k: "p" },
-            { y: -4, x:  0, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -4, x:  1, w: 1, c: "#48291a", k: "p" },
-            // y=-5: boot — shows toe + heel
-            { y: -5, x: -1, w: 1, c: "#080404", k: "b" },
-            { y: -5, x:  0, w: 1, c: "#16100c", k: "b" },
-            { y: -5, x:  1, w: 1, c: "#2c1a14", k: "b" },
-          ],
-        },
-
-        // ─── HEEL-RISE — toe still touching, heel just lifted ───
-        // Used during the foot-strike → swing transition. Reads as
-        // "the foot is rotating around its toe, about to lift off."
-        'heel-rise': {
-          runs: [
-            // Thigh + shin similar to planted but slightly compressed
-            { y: -1, x: -1, w: 1, c: "#0e0703", k: "p" },
-            { y: -1, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -1, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -2, x: -1, w: 1, c: "#1a0e05", k: "p" },
-            { y: -2, x:  0, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -2, x:  1, w: 1, c: "#48291a", k: "p" },
-            { y: -3, x: -1, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -3, x:  0, w: 1, c: "#48291a", k: "p" },
-            { y: -3, x:  1, w: 1, c: "#5e3a23", k: "p" },
-            // Lower shin angled slightly back as ankle pivots
-            { y: -4, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -4, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            // Heel rises 1 px while toe stays grounded
-            { y: -4, x: -1, w: 1, c: "#080404", k: "b" },  // heel up here
-            { y: -5, x:  0, w: 1, c: "#080404", k: "b" },  // toe at ground
-            { y: -5, x:  1, w: 1, c: "#16100c", k: "b" },
-          ],
-        },
-
-        // ─── LIFT — foot mid-swing at y=-3, knee bending forward ───
-        lift: {
-          runs: [
-            // Thigh top (under hip)
-            { y: -1, x: -1, w: 1, c: "#0e0703", k: "p" },
-            { y: -1, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -1, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            // Thigh swinging forward — knee leading
-            { y: -2, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -2, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -2, x:  2, w: 1, c: "#48291a", k: "p" },
-            // Knee at apex of forward push, slight highlight
-            { y: -3, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -3, x:  2, w: 1, c: "#5e3a23", k: "p" },
-            // Foot at mid-lift (3 below hip), pulled back under knee
-            { y: -3, x:  0, w: 1, c: "#080404", k: "b" },
-            { y: -4, x:  1, w: 1, c: "#16100c", k: "b" },
-          ],
-        },
-
-        // ─── PEAK — foot tucked under hip (y=-1 to y=-2), max knee fold ───
-        peak: {
-          runs: [
-            // Thigh angles forward + up — knee at hip level
-            { y: -1, x: -1, w: 1, c: "#1a0e05", k: "p" },
-            { y: -1, x:  0, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -1, x:  1, w: 1, c: "#48291a", k: "p" },
-            { y: -1, x:  2, w: 1, c: "#5e3a23", k: "p" },  // knee at the far edge
-            // Shin folded back under hip — visible at hip level
-            { y: -2, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -2, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -2, x: -1, w: 1, c: "#1a0e05", k: "p" },
-            // Foot tucked at calf height (just below hip)
-            { y: -2, x: -2, w: 1, c: "#080404", k: "b" },
-            { y: -3, x: -1, w: 1, c: "#16100c", k: "b" },
-          ],
-        },
-
-        // ─── REACH — foot ahead of hip at ground level ───
-        reach: {
-          runs: [
-            // Thigh top
-            { y: -1, x: -1, w: 1, c: "#0e0703", k: "p" },
-            { y: -1, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -1, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            // Thigh continuing diagonal forward
-            { y: -2, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -2, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -2, x:  2, w: 1, c: "#48291a", k: "p" },
-            // Knee out forward
-            { y: -3, x:  1, w: 1, c: "#1a0e05", k: "p" },
-            { y: -3, x:  2, w: 1, c: "#2c1a0e", k: "p" },
-            { y: -3, x:  3, w: 1, c: "#5e3a23", k: "p" },
-            // Shin extending toward forward foot
-            { y: -4, x:  2, w: 1, c: "#1a0e05", k: "p" },
-            { y: -4, x:  3, w: 1, c: "#2c1a0e", k: "p" },
-            // Foot landing far forward
-            { y: -5, x:  2, w: 1, c: "#080404", k: "b" },
-            { y: -5, x:  3, w: 1, c: "#16100c", k: "b" },
-            { y: -5, x:  4, w: 1, c: "#2c1a14", k: "b" },  // toe highlight
-          ],
-        },
-
-        // ─── REACH-BACK — foot behind hip at ground level ───
-        // The trailing-leg moment: foot fully back, leg straightened
-        // backward, push-off about to happen. Mirror of reach but
-        // re-shaded so the front (visible from screen) side reads as
-        // the bright column even though the leg's geometric heading
-        // is reversed.
-        'reach-back': {
-          runs: [
-            // Thigh top
-            { y: -1, x: -1, w: 1, c: "#0e0703", k: "p" },
-            { y: -1, x:  0, w: 1, c: "#1a0e05", k: "p" },
-            { y: -1, x:  1, w: 1, c: "#2c1a0e", k: "p" },
-            // Thigh angling back
-            { y: -2, x: -2, w: 1, c: "#0e0703", k: "p" },
-            { y: -2, x: -1, w: 1, c: "#1a0e05", k: "p" },
-            { y: -2, x:  0, w: 1, c: "#2c1a0e", k: "p" },
-            // Knee back, slight highlight on the inner (front-facing) side
-            { y: -3, x: -3, w: 1, c: "#0e0703", k: "p" },
-            { y: -3, x: -2, w: 1, c: "#1a0e05", k: "p" },
-            { y: -3, x: -1, w: 1, c: "#48291a", k: "p" },
-            // Shin extending toward back foot
-            { y: -4, x: -3, w: 1, c: "#1a0e05", k: "p" },
-            { y: -4, x: -2, w: 1, c: "#2c1a0e", k: "p" },
-            // Foot planted behind hip — heel back, toe pointing forward (visible)
-            { y: -5, x: -4, w: 1, c: "#080404", k: "b" },  // heel
-            { y: -5, x: -3, w: 1, c: "#16100c", k: "b" },
-            { y: -5, x: -2, w: 1, c: "#2c1a14", k: "b" },  // toe (front-facing edge)
-          ],
-        },
-      };
-
-      // Pre-classify every LEG_POSES run so recolor() can swap palettes.
-      (function classifyLegPoses() {
-        for (const key of Object.keys(LEG_POSES)) {
-          for (const run of LEG_POSES[key].runs) {
-            const rgb = hexToRgb(run.c);
-            const hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
-            run._h = hsl[0];
-            run._s = hsl[1];
-            run._l = hsl[2];
-            run._sx = run.x;
-            run._sy = run.y;
-            run._fh = 6;
-            run._c = run.k;  // 'p' (pants) or 'b' (boots)
-          }
-        }
-      })();
 
       // Draw a single rig-anchored body part at a world position.
       // jointX, jointY = world coords of the joint to attach to.
@@ -4465,56 +4285,19 @@
         // controls amplitude). Translate the rigid arm parts by a
         // fraction of that swing so the arm visibly slides forward/back
         // through the cycle instead of staying nailed to the shoulder.
-        // 0.7 ratio gives a clearly visible swing while still keeping
-        // the shoulder visually attached to the torso silhouette.
         const armSwingRatio = 0.7;
         const fArmDx = (j.fHand.x - p.fHandX) * armSwingRatio;
         const bArmDx = (j.bHand.x - p.bHandX) * armSwingRatio;
 
-        // BACK leg pose first (drawn behind torso)
-        const bPoseKey = selectLegPose(j.bHip, j.bKnee, j.bFoot);
-        drawRiggedPart(LEG_POSES[bPoseKey], j.bHip.x, j.bHip.y, p);
-
-        // TORSO at the shoulder anchor (rides hip bob via joint math)
+        // Walking uses the SAME parts as idle. resolveJoints already
+        // drives the body motion (hip bob, body lean, feet keyframes,
+        // arm IK swing, shoulder twist). Just draw idle parts at the
+        // joints that have moved.
+        drawRiggedPart(IDLE_PARTS.legs,  j.hipMid.x,      j.hipMid.y,      p);
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
-
-        // BACK ARM, shifted by partial back-hand swing
         drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x + bArmDx,  j.bShoulder.y,   p);
-
-        // HEAD at the head pivot (bobs with the body)
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
-
-        // FRONT ARM in front of the torso, shifted by front-hand swing
         drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x + fArmDx,  j.fShoulder.y,   p);
-
-        // FRONT leg pose drawn LAST so it sits in front of the body
-        const fPoseKey = selectLegPose(j.fHip, j.fKnee, j.fFoot);
-        drawRiggedPart(LEG_POSES[fPoseKey], j.fHip.x, j.fHip.y, p);
-      }
-
-      // Pick which leg pose draws given the joint state of one side.
-      // Reads foot lift (Y above ground) + foot offset from hip + knee
-      // bend amount, returns a key into LEG_POSES.
-      //
-      // Priority order matters: a foot can simultaneously be high AND
-      // offset, but if it's HIGH that's the dominant signal (peak/lift)
-      // — we want it tucked-up regardless of x. Reach only applies when
-      // the foot is at ground level but offset (the stride spread).
-      function selectLegPose(hip, knee, foot) {
-        const liftY = foot.y;                // 0 = ground, +y = lifted
-        const reachX = foot.x - hip.x;       // - = behind hip, + = ahead
-
-        // High lift → peak/tuck pose
-        if (liftY > 2.5) return 'peak';
-        // Mid-air swing
-        if (liftY > 0.75) return 'lift';
-        // Foot barely lifted (heel about to leave ground)
-        if (liftY > 0.25) return 'heel-rise';
-        // Foot at ground level but visibly offset → reaching in either direction
-        if (reachX > 1.2) return 'reach';
-        if (reachX < -1.2) return 'reach-back';
-        // Default: planted directly under hip
-        return 'planted';
       }
 
       // ─────────────────────────────────────────────────────────
