@@ -4609,47 +4609,31 @@
           ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
         }
 
-        // Connector pant pixels at y=-1, -2, -3, -4 — bridge the
-        // inter-leg gap that opens during stride. Each row's
-        // connector sits at canonical x = seamX + (row's dx) using
-        // the same rowOffsets the leg pixels use, so the connector
-        // tracks the row's knee-bend curve AND its lift fraction
-        // (cy includes off.dy).
+        // Connector pant pixel at y=-1 — bridges the gap that opens
+        // between the anchored hip-seam and the leg's moving outer
+        // pixels during stride. Drawn on the leg-pass (back or front)
+        // at the position where the seam pixel WOULD have been if it
+        // travelled with the leg.
         //
-        // Idle is untouched — guard `Math.abs(stepDx) > 0.05` keeps
-        // all connectors off when the leg isn't striding, so the
-        // designed inter-leg gap visible at y=-2 down to the boots
-        // in the idle sprite stays intact.
+        // For the back leg pass: connector at run.x = -0.5 + stepDx
+        // — extends the back leg's hip-row out toward whatever
+        // direction the leg is striding.
+        // For the front leg pass: connector at run.x = 0.5 + stepDx.
         //
-        // Colors are sampled from each row's existing canonical
-        // x=-1.5 (back) / x=+1.5 (front) inner-pant pixel so each
-        // connector blends with that row's shading.
+        // Without this, anchoring the seam at -0.5/0.5 leaves the
+        // moving outer-pant pixels (x=-2.5,-1.5 back; x=1.5 front)
+        // disconnected from the hip seam during stride.
         if (Math.abs(stepDx) > 0.05) {
           const seamX = isBack ? -0.5 : 0.5;
-          const ROW_COLORS_BACK = {
-            '-1': '#683c21',
-            '-2': '#6b3e1f',
-            '-3': '#633e24',
-            '-4': '#3f2317',
-          };
-          const ROW_COLORS_FRONT = {
-            '-1': '#5d381d',
-            '-2': '#5c371c',
-            '-3': '#643e27',
-            '-4': '#342113',
-          };
-          const rowColors = isBack ? ROW_COLORS_BACK : ROW_COLORS_FRONT;
-          for (const rowY of [-1, -2, -3, -4]) {
-            const off = rowOffsets(rowY);
-            const cx = seamX + off.dx;
-            const cy = rowY + off.dy;
-            const lx = j.hipMid.x + cx;
-            const ly = j.hipMid.y + cy;
-            const sx = Math.floor(lx * z);
-            const sy = Math.floor(-(ly + 1) * z);
-            ctx.fillStyle = rowColors[rowY];
-            ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
-          }
+          const seamColor = isBack ? '#64381d' : '#593622'; // sampled from y=-1 row
+          const cx = seamX + stepDx;
+          const cy = -1 + (liftDy * 0.2); // matches y=-1's lift fraction
+          const lx = j.hipMid.x + cx;
+          const ly = j.hipMid.y + cy;
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z);
+          ctx.fillStyle = seamColor;
+          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
         }
 
         ctx.restore();
