@@ -147,64 +147,70 @@ F0 = cells(
 #   Arms continuing their swing
 # ────────────────────────────────────────────────────────────────────
 F1 = cells(
-    # Shoulder + upper torso (slight forward shift +0.5 px conceptually)
-    (13, -1, SHIRT_DARK),  (13, 0, SHIRT_BODY), (13, 1, SHIRT_MID),  (13, 2, SHIRT_LIGHT),
+    # ─── RECOIL — between F0 STRIKE and F2 PASSING. Back foot mid-lift.
+    #     Knee starting to fold; foot at y=2 (between y=1 strike and y=4 pass).
 
-    (12, -2, SKIN_SHADOW),
-    (12, -1, SHIRT_DARK),  (12, 0, SHIRT_BODY), (12, 1, SHIRT_MID),  (12, 2, SHIRT_LIGHT),
-    (12, 3, SKIN_BRIGHT),  # front arm starting return swing
+    # ─── y=9 — shoulders ───
+    (9, -2, SHIRT_DARK),
+    (9, -1, SHIRT_BODY),
+    (9,  0, SHIRT_MID),
+    (9,  1, SHIRT_MID),
+    (9,  2, SHIRT_LIGHT),
 
-    (11, -2, SKIN_MID),    # back arm completing its forward swing
-    (11, -1, SHIRT_DARK),  (11, 0, SHIRT_BODY), (11, 1, SHIRT_MID),  (11, 2, SHIRT_LIGHT),
-    (11, 3, SKIN_LIGHT),
+    # ─── y=8 — arms drawing inward from F0's extended pose ───
+    (8, -2, SKIN_LIGHT),   # back arm shoulder (no extension)
+    (8, -1, SHIRT_DARK),
+    (8,  0, SHIRT_BODY),
+    (8,  1, SHIRT_MID),
+    (8,  2, SHIRT_LIGHT),
+    (8,  3, SKIN_MID),     # front arm shoulder
 
-    (10, -2, SKIN_SHADOW), # back arm reaching down/forward
-    (10, -1, SHIRT_DARK),  (10, 0, SHIRT_BODY), (10, 1, SHIRT_MID),  (10, 2, SHIRT_LIGHT),
+    # ─── y=7 ───
+    (7, -3, SKIN_MID),     # back arm forearm still visible at edge (not full reach)
+    (7, -2, SHIRT_DARK),
+    (7, -1, SHIRT_BODY),
+    (7,  0, SHIRT_MID),
+    (7,  1, SHIRT_MID),
+    (7,  2, SHIRT_LIGHT),
+    (7,  3, SKIN_LIGHT),
 
-    # Belt
-    (9, -1, BELT_DARK),    (9, 0, BELT_MID),    (9, 1, BELT_MID),    (9, 2, BELT_DARK),
+    # ─── y=6 — hands at hip area ───
+    (6, -2, SKIN_BRIGHT),  # back hand
+    (6, -1, SHIRT_DARK),
+    (6,  0, SHIRT_BODY),
+    (6,  1, SHIRT_MID),
+    (6,  2, SKIN_LIGHT),   # front hand
 
-    # Waistband / hip
-    (8, -1, PANT_DARK),    (8, 0, PANT_BODY),   (8, 1, PANT_MID),    (8, 2, PANT_LIGHT),
+    # ─── y=5 — belt ───
+    (5, -2, BELT_DARK),
+    (5, -1, BELT_DARK),
+    (5,  0, BELT_MID),
+    (5,  1, BELT_MID),
+    (5,  2, BELT_DARK),
 
-    # Thighs — back leg knee starting to lift higher
-    (7, -2, PANT_DARK),
-    (7, -1, PANT_BODY),
-    (7,  0, PANT_BODY),    # back thigh continuing under hip as knee lifts
-    (7,  1, PANT_MID),
-    (7,  2, PANT_LIGHT),
-
-    # y=6 — back knee lifting (now visible folded under hip)
-    (6, -1, PANT_DARK),    # back thigh swinging up
-    (6,  1, PANT_BODY),
-    (6,  2, PANT_LIGHT),
-
-    # y=5 — back shin folding up, front leg vertical
-    (5, -1, PANT_BODY),
-    (5,  1, PANT_MID),
-    (5,  2, PANT_LIGHT),
-
-    # y=4 — front shin
+    # ─── y=4 — hips ───
+    (4, -2, PANT_DARK),
+    (4, -1, PANT_BODY),
+    (4,  0, PANT_BODY),
     (4,  1, PANT_MID),
     (4,  2, PANT_LIGHT),
-    # back foot peeking out at y=3-4 (foot lifted high, behind body)
-    (4, -2, PANT_DARK),
 
-    # y=3 — front shin, back foot
-    (3, -2, BOOT_MID),    # back boot lifted to ~waist level
-    (3,  1, PANT_DARK),
-    (3,  2, PANT_MID),
+    # ─── y=3 — back thigh angled INWARD (knee starting to bend), front thigh straight ───
+    (3, -1, PANT_DARK),    # back thigh swinging in toward center
+    (3,  1, PANT_MID),
+    (3,  2, PANT_LIGHT),
 
-    # y=2
-    (2, -2, BOOT_DARK),
-    (2,  1, PANT_DARK),
-    (2,  2, PANT_BODY),
+    # ─── y=2 — back foot LIFTED to mid-height, front shin ───
+    (2, -1, BOOT_MID),     # back boot at mid-lift height (y=2 instead of y=1)
+    (2, -2, BOOT_DARK),    # back heel still extending back
+    (2,  1, PANT_MID),
+    (2,  2, PANT_LIGHT),
 
-    # y=1 — only front boot near ground level
-    (1,  1, BOOT_DARK),
-    (1,  2, BOOT_MID),
+    # ─── y=1 — front ankle ───
+    (1,  1, PANT_DARK),
+    (1,  2, PANT_BODY),
 
-    # y=0 — front boot fully planted
+    # ─── y=0 — front foot planted ───
     (0,  1, BOOT_DARK),
     (0,  2, BOOT_MID),
 )
@@ -594,7 +600,7 @@ F7 = cells(
 #   F0 STRIKE_R → F2 PASSING → F4 STRIKE_L → F2 PASSING → back to F0.
 # Pair-up gives a clean 4-beat rhythm; in-between authoring will smooth
 # the transitions later (F1=F0→F2 lerp, F3=F2→F4, etc).
-FRAMES = [F0, F0, F2, F2, F4, F4, F2, F2]
+FRAMES = [F0, F1, F2, F2, F4, F1, F2, F2]
 
 
 # ────────────────────────────────────────────────────────────────────
