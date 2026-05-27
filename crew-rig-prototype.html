@@ -4462,26 +4462,21 @@
         ctx.scale(facing, 1);
 
         // Arm articulation — per-row swing scale that builds from
-        // a small motion at the shoulder cap up to a HAND that
-        // whips. Pendulum-like progression: top of arm barely
-        // shifts (sleeve sways), middle of arm (forearm) swings,
-        // hand whips past 1.0.
+        // anchored shoulder through forearm to a HAND that swings
+        // MORE than the forearm (wrist whip). Applied to BOTH arms
+        // — the rear arm uses the same per-row scales so its
+        // hand whip animation survives the asymmetric-amplitude
+        // shaping done at the swingX level in drawRiggedWalk.
         //
-        //   y = -1 (sleeve top, near shoulder): dx = swingX · 0.05
-        //   y = -2 (sleeve mid):                dx = swingX · 0.10
-        //   y = -3 (sleeve bottom):             dx = swingX · 0.18
-        //   y = -4 (upper forearm):             dx = swingX · 0.30
-        //   y = -5 (lower forearm):             dx = swingX · 0.50
-        //   y = -6 (wrist):                     dx = swingX · 0.80
-        //   y = -7 (hand):                      dx = swingX · 1.20
+        //   y >= -4 (shoulder + upper arm + elbow): dx = 0
+        //   y = -5 (lower upper arm):               dx = swingX · 0.4
+        //   y = -6 (forearm):                       dx = swingX · 0.75
+        //   y = -7 (hand):                          dx = swingX · 1.2
         function rowSwingScale(rowY) {
-          if (rowY === -1) return 0.05;
-          if (rowY === -2) return 0.10;
-          if (rowY === -3) return 0.18;
-          if (rowY === -4) return 0.30;
-          if (rowY === -5) return 0.50;
-          if (rowY === -6) return 0.80;
-          if (rowY === -7) return 1.20;
+          if (rowY >= -4) return 0;
+          if (rowY === -5) return 0.4;
+          if (rowY === -6) return 0.75;
+          if (rowY === -7) return 1.2;
           return 0;
         }
 
@@ -4589,14 +4584,16 @@
           //   heel = full lift_y (highest)
           //   mid  = full lift_y (paired with heel for sprite mass)
           //   toe  = lift_y - 1  (1 row below — toe touches ground)
-          // Toe keeps its idle color (#3f2210 back / #1f1509 front)
-          // per Mac so the pixel doesn't shift tone between idle and
-          // lift — only its Y position changes.
+          // The original toe-pixel color (#3f2210, the lighter idle
+          // 'bridge' tone) breaks the shoe silhouette when isolated
+          // below the heel. Override with the heel/mid dark shoe
+          // tone so the dropped toe reads as part of the boot.
           let drawColor = run.c;
           if (run.y === -5 && liftDy > 0) {
             const isToe = isBack ? (run.x === -0.5) : (run.x === 2.5);
             if (isToe) {
               dy -= 1;
+              drawColor = '#25170e'; // heel dark — matches boot mass
             }
           }
 
