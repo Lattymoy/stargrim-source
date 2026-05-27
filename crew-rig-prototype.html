@@ -4485,7 +4485,17 @@
         }
 
         for (const run of part.runs) {
-          const dx = swingX * rowSwingScale(run.y);
+          // Quantize each row's dx to integer sprite-pixel steps.
+          // The per-row scales (1.2, 0.75, 0.4) produce fractional
+          // world-x positions that float at sub-pixel offsets
+          // between frames — the smooth pendulum interpolation
+          // didn't match the discrete pixel-step feel the legs
+          // get from their integer-amplitude stride. Math.round
+          // snaps each row to whole sprite-pixel positions per
+          // frame so the arm moves in clean discrete steps
+          // (matches the legs visually, sprite design and per-row
+          // scales unchanged).
+          const dx = Math.round(swingX * rowSwingScale(run.y));
           const lx = shoulderX + run.x + dx;
           const ly = shoulderY + run.y;
           const sx = Math.floor(lx * z);
