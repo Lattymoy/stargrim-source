@@ -4279,10 +4279,10 @@
       // pixel-quality at every kinematic moment.
       // ═════════════════════════════════════════════════════════
       function drawRiggedWalk(p) {
-        // Phase through the 8-frame extracted reference cycle.
-        // walkSpeed scales cadence. Each frame's legs + torso are the
-        // artist's pixels from the reference walk JPGs — full sprite
-        // fidelity, no procedural redraw.
+        // Phase through the 8-frame extracted reference cycle for the
+        // STRIDE — but only the legs ride that phase. Above the hips,
+        // the character uses idle parts at idle scale so the walking
+        // sprite matches the idle's overall height + proportions.
         const cycle = af * p.walkSpeed * 0.35;
         const n = WALK_FRAME_PARTS.length;
         let idx = Math.floor(((cycle % 1) + 1) % 1 * n) % n;
@@ -4293,18 +4293,27 @@
         const fr = WALK_FRAME_PARTS[idx];
 
         // Procedural body bob — head rises at passing poses (F2/F6),
-        // dips at strikes (F0/F4). (1 - cos(π·idx/2)) / 2 → 0 at
-        // strikes, 1 at passing.
+        // dips at strikes (F0/F4).
         const bob = (1 - Math.cos(Math.PI * idx / 2)) / 2;
 
-        // Body from reference walk frames (legs at ground, torso bobs).
-        drawWalkFramePart(fr.legs, fr.anchorX, p, 0);
-        drawWalkFramePart(fr.torso, fr.anchorX, p, bob);
+        // 1. Idle legs first (full y=0..5 silhouette including hip row
+        //    at y=5 — this connects to the idle torso above).
+        drawRiggedPart(IDLE_PARTS.legs, 0, REST.hipMidY, p);
 
-        // Head via the assembled head system so user-selected hair
-        // style and palette stay consistent during walking (the
-        // reference frame's baked head is replaced).
-        drawHeadAssembled(0, 10 + bob, p);
+        // 2. Walk-frame legs overdraw the LOWER portion (y=0..4) with
+        //    the per-frame stride animation. The idle's hip row at y=5
+        //    stays visible above them, so the leg silhouette transitions
+        //    seamlessly into the idle torso. Pant proportions match
+        //    idle because we're keeping idle's hip and torso intact.
+        drawWalkFramePart(fr.legs, fr.anchorX, p, 0);
+
+        // 3. Idle torso + arms + head — all at REST positions with bob
+        //    applied. The body is full idle height, just lifted slightly
+        //    at passing poses and settled at strikes.
+        drawRiggedPart(IDLE_PARTS.torso, 0, REST.shoulderMidY + bob, p);
+        drawRiggedPart(IDLE_PARTS.bArm,  REST.backShoulderX,  REST.shoulderMidY + bob, p);
+        drawHeadAssembled(0, REST.headPivotY + bob, p);
+        drawRiggedPart(IDLE_PARTS.fArm,  REST.frontShoulderX, REST.shoulderMidY + bob, p);
       }
 
       // ─────────────────────────────────────────────────────────
