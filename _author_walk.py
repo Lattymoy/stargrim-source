@@ -218,54 +218,67 @@ F1 = cells(
 #   Arms crossing center (mid-swing)
 # ────────────────────────────────────────────────────────────────────
 F2 = cells(
-    (13, -1, SHIRT_DARK),  (13, 0, SHIRT_BODY), (13, 1, SHIRT_MID),  (13, 2, SHIRT_LIGHT),
+    # ─── PASSING POSE — back foot at peak swing (knee bent, foot at hip-knee height) ───
+    # Feet closer together vertically; back foot tucked up.
+    # Body sits 1px higher than F0 (handled by procedural bob).
 
-    (12, -1, SHIRT_DARK),  (12, 0, SHIRT_BODY), (12, 1, SHIRT_MID),  (12, 2, SHIRT_LIGHT),
-    (12, 3, SKIN_MID),     # front arm at apex of return
+    # ─── y=9 — shoulders ───
+    (9, -2, SHIRT_DARK),
+    (9, -1, SHIRT_BODY),
+    (9,  0, SHIRT_MID),
+    (9,  1, SHIRT_MID),
+    (9,  2, SHIRT_LIGHT),
 
-    (11, -1, SHIRT_DARK),  (11, 0, SHIRT_BODY), (11, 1, SHIRT_MID),  (11, 2, SHIRT_LIGHT),
-    (11, 3, SKIN_LIGHT),
+    # ─── y=8 — upper torso, arms at MID swing (closer to body) ───
+    (8, -2, SKIN_LIGHT),   # back arm at body edge, not extended out
+    (8, -1, SHIRT_DARK),
+    (8,  0, SHIRT_BODY),
+    (8,  1, SHIRT_MID),
+    (8,  2, SHIRT_LIGHT),
+    (8,  3, SKIN_LIGHT),   # front arm at body edge
 
-    (10, -2, SKIN_LIGHT),  # back arm forward apex (visible past body)
-    (10, -1, SHIRT_DARK),  (10, 0, SHIRT_BODY), (10, 1, SHIRT_MID),  (10, 2, SHIRT_LIGHT),
+    # ─── y=7 — mid torso ───
+    (7, -2, SKIN_MID),
+    (7, -1, SHIRT_DARK),
+    (7,  0, SHIRT_BODY),
+    (7,  1, SHIRT_MID),
+    (7,  2, SHIRT_LIGHT),
+    (7,  3, SKIN_MID),
 
-    (9, -2, SKIN_MID),     # back hand reaching further forward
-    (9, -1, BELT_DARK),    (9, 0, BELT_MID),    (9, 1, BELT_MID),    (9, 2, BELT_DARK),
+    # ─── y=6 — lower torso ───
+    (6, -2, SKIN_BRIGHT),  # back hand tucked at hip
+    (6, -1, SHIRT_DARK),
+    (6,  0, SHIRT_BODY),
+    (6,  1, SHIRT_MID),
+    (6,  2, SKIN_BRIGHT),  # front hand also at hip (mid-swing)
 
-    (8, -1, PANT_DARK),    (8, 0, PANT_BODY),   (8, 1, PANT_MID),    (8, 2, PANT_LIGHT),
+    # ─── y=5 — belt ───
+    (5, -2, BELT_DARK),
+    (5, -1, BELT_DARK),
+    (5,  0, BELT_MID),
+    (5,  1, BELT_MID),
+    (5,  2, BELT_DARK),
 
-    # Both thighs now converging — back leg folded up to hip level
-    (7, -1, PANT_BODY),   # back thigh tucked under
-    (7,  0, PANT_DARK),
-    (7,  1, PANT_MID),
-    (7,  2, PANT_LIGHT),
-
-    # y=6 — back foot at this height (max lift), front leg vertical
-    (6,  0, PANT_BODY),   # back leg knee
-    (6,  1, BOOT_DARK),   # back boot at hip height
-    (6,  2, BOOT_MID),
-
-    # y=5 — front thigh-to-shin
-    (5,  1, PANT_MID),
-    (5,  2, PANT_LIGHT),
-
-    # y=4 — front shin
+    # ─── y=4 — hips / pants top, back FOOT visible here (peak swing) ───
+    (4, -1, BOOT_DARK),    # back foot at hip level (lifted high)
+    (4,  0, PANT_BODY),
     (4,  1, PANT_MID),
     (4,  2, PANT_LIGHT),
 
-    # y=3
-    (3,  1, PANT_BODY),
-    (3,  2, PANT_MID),
+    # ─── y=3 — back shin/knee bent, front thigh ───
+    (3, -1, PANT_DARK),    # back knee bent up
+    (3,  1, PANT_MID),     # front thigh
+    (3,  2, PANT_LIGHT),
 
-    # y=2 — front ankle
-    (2,  1, PANT_DARK),
-    (2,  2, PANT_BODY),
+    # ─── y=2 — front shin ───
+    (2,  1, PANT_MID),
+    (2,  2, PANT_LIGHT),
 
-    # y=1
-    (1,  1, BOOT_DARK),
-    (1,  2, BOOT_MID),
+    # ─── y=1 — front ankle ───
+    (1,  1, PANT_DARK),
+    (1,  2, PANT_BODY),
 
-    # y=0 — front foot planted
+    # ─── y=0 — front foot planted CENTERED ───
     (0,  1, BOOT_DARK),
     (0,  2, BOOT_MID),
 )
@@ -556,7 +569,9 @@ F7 = cells(
 )
 
 
-FRAMES = [F0, F1, F2, F3, F4, F5, F6, F7]
+# 4-pose cycle: F0 (strike) / F2 (passing) / F0 / F2 ... — drives motion.
+# F1/F3/F5/F7 are halfway frames; for now they reuse nearest anchor pose.
+FRAMES = [F0, F0, F2, F2, F0, F0, F2, F2]
 
 
 # ────────────────────────────────────────────────────────────────────
