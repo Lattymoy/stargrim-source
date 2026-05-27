@@ -817,6 +817,8 @@
         // the hand via the IK without explicit Y swing.
         let fHandX = p.fHandX;
         let bHandX = p.bHandX;
+        let fHandY = p.fHandY;
+        let bHandY = p.bHandY;
         if (mode === 'walk') {
           // Arms swing in counter-phase: when one is forward, the other
           // is back. One full swing cycle spans 2 hops (so each step
@@ -827,13 +829,20 @@
           const amp = (p.walkArmSwing != null ? p.walkArmSwing : 1.0) * 1.5;
           fHandX = p.fHandX + swing * amp;
           bHandX = p.bHandX - swing * amp;
+          // Hands rise with the hop too — without this the arm has to
+          // compress/extend each hop to keep the hand at a fixed world
+          // Y. Propagating hipBob makes the arms travel UP with the
+          // body so the whole chain (shoulder → elbow → hand) rides
+          // the hop together.
+          fHandY = p.fHandY + hipBob;
+          bHandY = p.bHandY + hipBob;
         }
         const fArm = solveArm(
-          fShoulder.x, fShoulder.y, fHandX, p.fHandY,
+          fShoulder.x, fShoulder.y, fHandX, fHandY,
           -1, REST.upperArm, REST.forearm,
         );
         const bArm = solveArm(
-          bShoulder.x, bShoulder.y, bHandX, p.bHandY,
+          bShoulder.x, bShoulder.y, bHandX, bHandY,
           -1, REST.upperArm, REST.forearm,
         );
 
