@@ -4279,131 +4279,32 @@
       // pixel-quality at every kinematic moment.
       // ═════════════════════════════════════════════════════════
       function drawRiggedWalk(p) {
-        const j = resolveJoints(p);
-
-        // The hand X already swings via resolveJoints (walkArmSwing
-        // controls amplitude). Translate the rigid arm parts by a
-        // fraction of that swing so the arm visibly slides forward/back
-        // through the cycle instead of staying nailed to the shoulder.
-        const armSwingRatio = 0.7;
-        const fArmDx = (j.fHand.x - p.fHandX) * armSwingRatio;
-        const bArmDx = (j.bHand.x - p.bHandX) * armSwingRatio;
-
-        // Legs drawn procedurally per row: thigh = hip→knee, shin = knee→foot.
-        // BACK leg first (drawn behind torso).
-        drawProceduralLeg(j.bHip, j.bKnee, j.bFoot, -1, p);
-
-        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
-        drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x + bArmDx,  j.bShoulder.y,   p);
-        drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
-        drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x + fArmDx,  j.fShoulder.y,   p);
-
-        // FRONT leg drawn LAST so it sits in front of the torso.
-        drawProceduralLeg(j.fHip, j.fKnee, j.fFoot, +1, p);
-      }
-
-      // ═════════════════════════════════════════════════════════
-      // Procedural leg renderer — adapted from Project Fist's
-      // parts/legs.js. Each leg is drawn ROW BY ROW from the hip joint
-      // down to the foot, with X position interpolated between hip→knee
-      // (thigh segment, above the knee pivot row) and knee→foot (shin
-      // segment, below it). When the foot lifts and offsets from the
-      // hip, the X interpolation produces a natural bent-leg silhouette
-      // — no rotation, just per-row pixel placement following the
-      // joint chain.
-      //
-      // The "knee push" is already baked into joint state: when a foot
-      // lifts, the IK solver bends the knee forward. So we just read
-      // j.bKnee / j.fKnee and the leg follows.
-      //
-      // Each row gets 3 columns at the interpolated cx:
-      //   side=-1 (back leg):  outer=cx-1, mid=cx,  inner=cx+1 (shadow inner)
-      //   side=+1 (front leg): outer=cx+1, mid=cx,  inner=cx-1 (shadow inner)
-      // Inner column uses the darker pant tone to read as the gap
-      // between the two legs in side view.
-      //
-      // Foot drawn after the shin as a small boot block at the foot
-      // joint position.
-      // ═════════════════════════════════════════════════════════
-      function drawProceduralLeg(hip, knee, foot, side, p) {
-        const z = p.zoom;
-        ctx.save();
-        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-        ctx.scale(facing, 1);
-
-        // Pant palette (warm-brown tones matching IDLE_PARTS.legs)
-        const PANT_OUTER = "#5c371c";   // outer column (sun-side highlight)
-        const PANT_MID   = "#48291a";   // middle column
-        const PANT_INNER = "#21140b";   // inner column (shadow toward other leg)
-        const PANT_KNEE  = "#643e27";   // knee highlight row
-        const BOOT_DARK  = "#1a110a";   // boot/ankle
-        const BOOT_MID   = "#2c1a14";   // boot mid
-
-        // Y range: leg top sits at hip joint y, foot at foot.y, boot
-        // occupies the row just above and at foot.y so the silhouette
-        // touches ground (y=0) when planted.
-        //
-        // World Y is up: hip.y > foot.y. We iterate from hip.y down to
-        // footY+1 (where the boot starts).
-        const legTopY = Math.floor(hip.y);
-        const footY = Math.floor(foot.y);
-        const shinBotY = footY + 1; // bare leg ends 1 row above the boot's top
-        if (legTopY <= shinBotY) {
-          // Foot is too high — leg fully collapsed. Just draw the boot.
-          drawBoot(foot.x, footY);
-          ctx.restore();
-          return;
+        // Phase through the 8-frame extracted reference cycle.
+        // walkSpeed scales cadence. Each frame's legs + torso are the
+        // artist's pixels from the reference walk JPGs — full sprite
+        // fidelity, no procedural redraw.
+        const cycle = af * p.walkSpeed * 0.35;
+        const n = WALK_FRAME_PARTS.length;
+        let idx = Math.floor(((cycle % 1) + 1) % 1 * n) % n;
+        // Debug override (Playwright renderer uses this to step frames)
+        if (typeof window !== 'undefined' && window.__forceFrameIdx != null) {
+          idx = window.__forceFrameIdx % n;
         }
+        const fr = WALK_FRAME_PARTS[idx];
 
-        // Knee pivot row — halfway down the rendered span. Span shrinks
-        // when the foot lifts (footY rises), so the knee row rises with
-        // it — the leg FOLDS rather than telescopes. This is the key
-        // mechanic from Project Fist.
-        const span = legTopY - shinBotY;
-        const kneePivotY = legTopY - Math.floor(span * 0.5);
+        // Procedural body bob — head rises at passing poses (F2/F6),
+        // dips at strikes (F0/F4). (1 - cos(π·idx/2)) / 2 → 0 at
+        // strikes, 1 at passing.
+        const bob = (1 - Math.cos(Math.PI * idx / 2)) / 2;
 
-        // Per-row interp + pixel draw
-        for (let y = legTopY; y >= shinBotY; y--) {
-          let cx;
-          if (y >= kneePivotY) {
-            // Thigh segment: hip → knee (going down: legTopY → kneePivotY)
-            const denom = legTopY - kneePivotY;
-            const t = denom > 0 ? (legTopY - y) / denom : 0;
-            cx = hip.x * (1 - t) + knee.x * t;
-          } else {
-            // Shin segment: knee → foot (kneePivotY → shinBotY)
-            const denom = kneePivotY - shinBotY;
-            const t = denom > 0 ? (kneePivotY - y) / denom : 1;
-            cx = knee.x * (1 - t) + foot.x * t;
-          }
-          const cxR = Math.round(cx);
-          const outerX = side < 0 ? cxR - 1 : cxR + 1;
-          const midX = cxR;
-          const innerX = side < 0 ? cxR + 1 : cxR - 1;
-          // Knee row gets a slight highlight tone on the outer side.
-          const isKneeRow = y === kneePivotY;
-          drawLegPixel(outerX, y, isKneeRow ? PANT_KNEE : PANT_OUTER);
-          drawLegPixel(midX,   y, isKneeRow ? PANT_OUTER : PANT_MID);
-          drawLegPixel(innerX, y, PANT_INNER);
-        }
+        // Body from reference walk frames (legs at ground, torso bobs).
+        drawWalkFramePart(fr.legs, fr.anchorX, p, 0);
+        drawWalkFramePart(fr.torso, fr.anchorX, p, bob);
 
-        // Boot: 3 wide × 1 row at foot.y (touching ground when planted)
-        drawBoot(foot.x, footY);
-
-        ctx.restore();
-
-        function drawLegPixel(wx, wy, color) {
-          const sx = Math.floor(wx * z);
-          const sy = Math.floor(-(wy + 1) * z);
-          ctx.fillStyle = color;
-          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
-        }
-        function drawBoot(wx, wy) {
-          const cxR = Math.round(wx);
-          drawLegPixel(cxR - 1, wy, BOOT_DARK);
-          drawLegPixel(cxR,     wy, BOOT_MID);
-          drawLegPixel(cxR + 1, wy, BOOT_DARK);
-        }
+        // Head via the assembled head system so user-selected hair
+        // style and palette stay consistent during walking (the
+        // reference frame's baked head is replaced).
+        drawHeadAssembled(0, 10 + bob, p);
       }
 
       // ─────────────────────────────────────────────────────────
