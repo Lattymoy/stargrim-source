@@ -616,7 +616,11 @@
         // Phase through the 8-frame cycle. walkSpeed scales cadence.
         const cycle = af * p.walkSpeed * 0.35;
         const n = WALK_FRAME_PARTS.length;
-        const idx = Math.floor(((cycle % 1) + 1) % 1 * n) % n;
+        let idx = Math.floor(((cycle % 1) + 1) % 1 * n) % n;
+        // Debug override
+        if (typeof window !== 'undefined' && window.__forceFrameIdx != null) {
+          idx = window.__forceFrameIdx % n;
+        }
         const fr = WALK_FRAME_PARTS[idx];
 
         // Procedural body bob — torso + head rise at the passing
@@ -4291,6 +4295,10 @@
         if (mode === 'static') return ALL_FRAMES.idle[0];
         const frames = ALL_FRAMES[mode];
         if (!frames || frames.length === 0) return ALL_FRAMES.idle[0];
+        // Debug override for screenshot tooling
+        if (typeof window !== 'undefined' && window.__forceFrameIdx != null) {
+          return frames[window.__forceFrameIdx % frames.length] || frames[0];
+        }
         const fps = FRAME_RATES[mode] || 6;
         const idx = Math.floor(af * fps) % frames.length;
         return frames[idx];

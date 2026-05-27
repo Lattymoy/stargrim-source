@@ -14,6 +14,7 @@ export default defineConfig({
         main: resolve(__dirname, 'index.html'),
         crewRigPrototype: resolve(__dirname, 'crew-rig-prototype.html'),
         proceduralBasePrototype: resolve(__dirname, 'procedural-base-prototype.html'),
+        walkCycleStudio: resolve(__dirname, 'walk-cycle-studio.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
       },
