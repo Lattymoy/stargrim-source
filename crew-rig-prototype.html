@@ -823,16 +823,27 @@
         // Idle adds an extra shoulder lift on inhale (on top of bob).
         // Walk leaves it at 0.
         let shoulderLift = 0;
+        let fShoulderTwist = 0;
+        let bShoulderTwist = 0;
         if (mode === 'idle') {
           const phase = af * p.idleSpeed;
           shoulderLift = Math.abs(Math.sin(phase)) * p.idleShoulderAmp;
+        } else if (mode === 'walk') {
+          // Torso twist — shoulders follow their hand's swing direction
+          // at a small ratio, so when the arm swings forward the shoulder
+          // also nudges forward. 0.2 is subtle but enough to read as the
+          // torso rotating instead of staying frozen square-on.
+          const fSwingAmt = sampleWalk(af * p.walkSpeed * 0.35).footL * 0.45 * p.walkArmSwing;
+          const bSwingAmt = sampleWalk(af * p.walkSpeed * 0.35).footR * 0.45 * p.walkArmSwing;
+          fShoulderTwist = fSwingAmt * 0.2;
+          bShoulderTwist = bSwingAmt * 0.2;
         }
         const fShoulder = {
-          x: shoulderMid.x + REST.frontShoulderX,
+          x: shoulderMid.x + REST.frontShoulderX + fShoulderTwist,
           y: shoulderMid.y + REST.frontShoulderY + shoulderLift,
         };
         const bShoulder = {
-          x: shoulderMid.x + REST.backShoulderX,
+          x: shoulderMid.x + REST.backShoulderX + bShoulderTwist,
           y: shoulderMid.y + REST.backShoulderY + shoulderLift,
         };
         const fHip = { x: hipMid.x + REST.frontHipX, y: hipMid.y };
