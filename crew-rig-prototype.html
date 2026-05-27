@@ -4371,22 +4371,48 @@
         ctx.scale(facing, 1);
 
         const isBack = half === 'back';
-        // Per-leg deltas from baseline foot position. Step = X
-        // offset (stride); liftDy = Y offset (foot raise).
+        // Step (X) and lift (Y) deltas from baseline foot position.
         const stepDx = isBack ? (j.bFoot.x - p.bFootX) : (j.fFoot.x - p.fFootX);
-        const liftDy = isBack ? (j.bFoot.y - p.bFootY) : (j.fFoot.y - p.fFootY);
+        const liftDy = isBack ? j.bFoot.y : j.fFoot.y; // ground = 0
+
+        // Knee forward push — extra X bias on the knee row during
+        // lift. The leg flexes forward at the knee, then the shin
+        // folds back toward the foot. Without this, the per-row
+        // interp produces a straight diagonal leg — no visible bend.
+        const KNEE_FWD_PUSH = 1.5;
+        const kneePush = liftDy * KNEE_FWD_PUSH;
+
+        // Per-row deformation lookup — pixel deformation that
+        // mimics sprite-art frame-to-frame articulation. The 4 split
+        // rows (y=-2 thigh top, y=-3 mid-thigh, y=-4 shin/knee
+        // region, y=-5 boot) get piecewise linear X/Y offsets along
+        // the hip→knee→foot chain, so when the foot lifts the leg
+        // visibly BENDS at the knee instead of translating as a rigid
+        // block.
+        //
+        // Derivation: knee.x = (hip.x + foot.x)/2 + kneePush.
+        // Hip stays anchored, so hip-offset = 0 and the offset at
+        // each row is a linear interp through the hip-knee-foot
+        // chain:
+        //   y=-2: 0 (hip anchor)
+        //   y=-3: stepDx/4 + kneePush/2  (between hip and knee)
+        //   y=-4: 3·stepDx/4 + kneePush/2  (between knee and foot)
+        //   y=-5: stepDx (foot follows fully)
+        // Y offset is linear hip→foot:
+        //   y=-2: 0, y=-3: liftDy/3, y=-4: 2·liftDy/3, y=-5: liftDy
+        function rowOffsets(rowY) {
+          switch (rowY) {
+            case -2: return { dx: 0,                       dy: 0 };
+            case -3: return { dx: stepDx * 0.25 + kneePush * 0.5, dy: liftDy * 0.33 };
+            case -4: return { dx: stepDx * 0.75 + kneePush * 0.5, dy: liftDy * 0.67 };
+            case -5: return { dx: stepDx,                  dy: liftDy };
+            default: return { dx: 0, dy: 0 };
+          }
+        }
 
         for (const run of IDLE_PARTS.legs.runs) {
-          // Rows y=-5, -4, -3, -2 split into back/front halves
-          // and translate with each foot. y=-1, 0 are the top of
-          // the hip block — they stay anchored at hipMid because
-          // the hip doesn't separate during walk.
-          const isJoinedRow = run.y >= -1;
-
+          const isJoinedRow = run.y >= -1; // hip block: y=-1, 0
           if (isJoinedRow) {
-            // Hip block: drawn ONLY on the pass with drawHipBlock=true
-            // (the background pass, behind the torso). Caller routes
-            // it onto whichever leg pass is the background.
             if (!drawHipBlock) continue;
             const lx = j.hipMid.x + run.x;
             const ly = j.hipMid.y + run.y;
@@ -4395,13 +4421,33 @@
             ctx.fillStyle = run.c;
             ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
           } else {
-            // Split row: assign each pixel to a half by X sign.
-            // x < 0 → back leg (visually LEFT in canonical render),
-            // x >= 0 → front leg (visually RIGHT in canonical).
             const isBackPixel = run.x < 0;
             if (isBackPixel !== isBack) continue;
-            const lx = j.hipMid.x + run.x + stepDx;
-            const ly = j.hipMid.y + run.y + liftDy;
+
+            const off = rowOffsets(run.y);
+            let dx = off.dx;
+            let dy = off.dy;
+
+            // Foot toe-down articulation — when the foot is lifted,
+            // the TOE pixel (forward-most of each foot in canonical
+            // facing) drops 1 row below the heel. Reads as the foot
+            // angling downward through the swing, like a real walk
+            // gait's ankle articulation. Gated on liftDy > 0 so the
+            // planted boot stays flat to the ground.
+            //   back leg toe = x=-0.5 (front of back foot)
+            //   front leg toe = x=2.5 (front of front foot)
+            // Mid pixel of each foot also dips slightly (half drop)
+            // for a smoother arc — heel stays at full lift, mid is
+            // halfway between, toe at the bottom.
+            if (run.y === -5 && liftDy > 0) {
+              const isToe = isBack ? (run.x === -0.5) : (run.x === 2.5);
+              const isMid = isBack ? (run.x === -1.5) : (run.x === 1.5);
+              if (isToe) dy -= 1.0;
+              else if (isMid) dy -= 0.5;
+            }
+
+            const lx = j.hipMid.x + run.x + dx;
+            const ly = j.hipMid.y + run.y + dy;
             const sx = Math.floor(lx * z);
             const sy = Math.floor(-(ly + 1) * z);
             ctx.fillStyle = run.c;
