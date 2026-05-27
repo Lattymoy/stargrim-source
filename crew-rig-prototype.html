@@ -1552,49 +1552,57 @@
             { y:3, x:  1.5, w:1, c:"#f8b173", k:"s" },
             { y:3, x:  2.5, w:1, c:"#f9b27a", k:"s" },
       ];
+      // HEAD_BASE_SKULL — the underlying head shape. Stands on its own
+      // as a complete silhouette: solid skull dome at y=4-7, back of
+      // head extending down on the left (y=1-3), and skin fill between
+      // cheek and eye at y=1-2. Classified as 's' so it recolors with
+      // the user's skin palette. Light from upper-right (right side
+      // brighter, left side / back darker).
       const HEAD_BASE_SCALP = [
-            { y:0, x: -2.5, w:1, c:"#9f6841", k:"s" },
-            { y:1, x: -3.5, w:1, c:"#905f3b", k:"s" },
-            { y:1, x: -1.5, w:1, c:"#ad7246", k:"s" },
-            { y:1, x: -0.5, w:1, c:"#b87c51", k:"s" },
-            { y:2, x: -3.5, w:1, c:"#98633e", k:"s" },
-            { y:2, x: -1.5, w:1, c:"#b57649", k:"s" },
-            { y:2, x: -0.5, w:1, c:"#ba8158", k:"s" },
-            { y:3, x: -3.5, w:1, c:"#9f6841", k:"s" },
-            { y:3, x: -2.5, w:1, c:"#b57649", k:"s" },
-            { y:3, x: -1.5, w:1, c:"#ba8158", k:"s" },
-            { y:3, x: -0.5, w:1, c:"#c08c66", k:"s" },
-            { y:4, x: -3.5, w:1, c:"#a66d44", k:"s" },
-            { y:4, x: -2.5, w:1, c:"#ba8158", k:"s" },
-            { y:4, x: -1.5, w:1, c:"#c3926e", k:"s" },
-            { y:4, x: -0.5, w:1, c:"#c69775", k:"s" },
-            { y:4, x:  0.5, w:1, c:"#c99d7c", k:"s" },
-            { y:4, x:  1.5, w:1, c:"#c99d7c", k:"s" },
-            { y:4, x:  2.5, w:1, c:"#c69775", k:"s" },
-            { y:4, x:  3.5, w:1, c:"#bd875f", k:"s" },
-            { y:4, x:  4.5, w:1, c:"#ad7246", k:"s" },
-            { y:5, x: -3.5, w:1, c:"#9f6841", k:"s" },
-            { y:5, x: -2.5, w:1, c:"#bd875f", k:"s" },
-            { y:5, x: -1.5, w:1, c:"#c69775", k:"s" },
-            { y:5, x: -0.5, w:1, c:"#c99d7c", k:"s" },
-            { y:5, x:  0.5, w:1, c:"#cca283", k:"s" },
-            { y:5, x:  1.5, w:1, c:"#cca283", k:"s" },
-            { y:5, x:  2.5, w:1, c:"#c99d7c", k:"s" },
-            { y:5, x:  3.5, w:1, c:"#ba8158", k:"s" },
-            { y:5, x:  4.5, w:1, c:"#a66d44", k:"s" },
-            { y:6, x: -2.5, w:1, c:"#ba8158", k:"s" },
-            { y:6, x: -1.5, w:1, c:"#c69775", k:"s" },
-            { y:6, x: -0.5, w:1, c:"#cca283", k:"s" },
-            { y:6, x:  0.5, w:1, c:"#cfa78b", k:"s" },
-            { y:6, x:  1.5, w:1, c:"#cfa78b", k:"s" },
-            { y:6, x:  2.5, w:1, c:"#c99d7c", k:"s" },
-            { y:6, x:  3.5, w:1, c:"#ba8158", k:"s" },
-            { y:6, x:  4.5, w:1, c:"#9f6841", k:"s" },
-            { y:7, x: -1.5, w:1, c:"#c69775", k:"s" },
-            { y:7, x: -0.5, w:1, c:"#cca283", k:"s" },
-            { y:7, x:  0.5, w:1, c:"#d2ad92", k:"s" },
-            { y:7, x:  1.5, w:1, c:"#cfa78b", k:"s" },
-            { y:7, x:  2.5, w:1, c:"#c69775", k:"s" },
+            // ─── Back of head — left side, below the dome ──────────
+            // Lowest, deepest shadow (jaw/neck join behind ear)
+            { y:1, x: -3.5, w:1, c:"#9f7450", k:"s" },
+            { y:2, x: -3.5, w:1, c:"#b4845c", k:"s" },
+            // Brow level back of skull
+            { y:3, x: -3.5, w:1, c:"#b4845c", k:"s" },
+            { y:3, x: -2.5, w:1, c:"#c7946a", k:"s" },
+            { y:3, x: -1.5, w:1, c:"#d9a579", k:"s" },
+            { y:3, x: -0.5, w:1, c:"#e7b88e", k:"s" },
+
+            // ─── Cheek-to-eye fill — skin between cheek and eye ────
+            { y:1, x: -1.5, w:1, c:"#d9a579", k:"s" },
+            { y:1, x: -0.5, w:1, c:"#e7b88e", k:"s" },
+            { y:2, x: -1.5, w:1, c:"#d9a579", k:"s" },
+            { y:2, x: -0.5, w:1, c:"#e7b88e", k:"s" },
+
+            // ─── Skull dome — solid silhouette across full top ─────
+            // y=4 (forehead/temple band)
+            { y:4, x: -2.5, w:1, c:"#b4845c", k:"s" },
+            { y:4, x: -1.5, w:1, c:"#c7946a", k:"s" },
+            { y:4, x: -0.5, w:1, c:"#d9a579", k:"s" },
+            { y:4, x:  0.5, w:1, c:"#e7b88e", k:"s" },
+            { y:4, x:  1.5, w:1, c:"#f0c7a1", k:"s" },
+            { y:4, x:  2.5, w:1, c:"#d9a579", k:"s" },
+            // y=5 (upper skull)
+            { y:5, x: -2.5, w:1, c:"#c7946a", k:"s" },
+            { y:5, x: -1.5, w:1, c:"#d9a579", k:"s" },
+            { y:5, x: -0.5, w:1, c:"#e7b88e", k:"s" },
+            { y:5, x:  0.5, w:1, c:"#f0c7a1", k:"s" },
+            { y:5, x:  1.5, w:1, c:"#f0c7a1", k:"s" },
+            { y:5, x:  2.5, w:1, c:"#e7b88e", k:"s" },
+            // y=6 (top sides)
+            { y:6, x: -2.5, w:1, c:"#d9a579", k:"s" },
+            { y:6, x: -1.5, w:1, c:"#e7b88e", k:"s" },
+            { y:6, x: -0.5, w:1, c:"#f0c7a1", k:"s" },
+            { y:6, x:  0.5, w:1, c:"#f0c7a1", k:"s" },
+            { y:6, x:  1.5, w:1, c:"#f0c7a1", k:"s" },
+            { y:6, x:  2.5, w:1, c:"#e7b88e", k:"s" },
+            // y=7 (crown — rounded, narrower)
+            { y:7, x: -1.5, w:1, c:"#e7b88e", k:"s" },
+            { y:7, x: -0.5, w:1, c:"#f0c7a1", k:"s" },
+            { y:7, x:  0.5, w:1, c:"#f0c7a1", k:"s" },
+            { y:7, x:  1.5, w:1, c:"#e7b88e", k:"s" },
+            { y:7, x:  2.5, w:1, c:"#d9a579", k:"s" },
       ];
       // Hair palette tier reference (HSL-preserved through user palette):
       //   #14140a (darkest)  #281a09 (dark)    #3a2410 (edge)
