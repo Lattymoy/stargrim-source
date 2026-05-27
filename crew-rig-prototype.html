@@ -4332,26 +4332,95 @@
       }
 
       // ═════════════════════════════════════════════════════════
-      // RIGGED WALK — procedural legs + idle upper body.
+      // drawWalkLegsHalf — render half of IDLE_PARTS.legs at the
+      // walk-current joint positions.
       //
-      // Legs are drawn procedurally per row from joint positions
-      // (hip → knee → foot via per-row interp). Body above the hips
-      // uses idle parts at their resolved joint positions, which
-      // ride small bob/twist from the walk-mode shoulder twist + arm
-      // swing. Order is identical to drawRiggedIdle except the leg
-      // call is procedural instead of part-blit.
+      // The idle legs sprite is a single artwork with both legs
+      // baked into one silhouette. The bottom 3 rows (y=-5, -4, -3)
+      // show the two legs as distinct shapes (back leg pixels at
+      // negative X, front leg pixels at positive X, with a visible
+      // gap at the center in y=-4 / y=-3 and a continuous boot row
+      // at y=-5). The top 3 rows (y=-2, -1, 0) merge into one hip
+      // block (5 cols, no gap).
+      //
+      // For walk, each leg's pixels translate INDEPENDENTLY with
+      // that leg's foot position: lower rows (y <= -3) shift X by
+      // (foot.x - baseline_foot_x) and shift Y by foot.y (lift).
+      // Upper rows (y >= -2) stay anchored at hipMid (the hips
+      // don't separate during walk; only the lower legs do).
+      //
+      // 1-to-1 pixel match with idle: same runs, same colors, same
+      // half-integer X grid. When feet are at the idle baseline
+      // positions (no stride, no lift), the walk render is BYTE-
+      // IDENTICAL to drawing IDLE_PARTS.legs at hipMid.
+      //
+      // half: 'back' draws the back leg + hip block (so the hip
+      //       block is rendered before the body z-order).
+      //       'front' draws only the front leg pixels (after body,
+      //       so the front leg sits in front of the torso).
+      // ═════════════════════════════════════════════════════════
+      function drawWalkLegsHalf(j, p, half) {
+        const z = p.zoom;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(facing, 1);
+
+        const isBack = half === 'back';
+        // Per-leg deltas from baseline foot position. Step = X
+        // offset (stride); liftDy = Y offset (foot raise).
+        const stepDx = isBack ? (j.bFoot.x - p.bFootX) : (j.fFoot.x - p.fFootX);
+        const liftDy = isBack ? (j.bFoot.y - p.bFootY) : (j.fFoot.y - p.fFootY);
+
+        for (const run of IDLE_PARTS.legs.runs) {
+          const isJoinedRow = run.y >= -2; // hip block: y=-2, -1, 0
+          if (isJoinedRow) {
+            // Hip block: draw it only on the back half pass so it
+            // doesn't get rendered twice and lands BEHIND the torso.
+            if (!isBack) continue;
+            // No per-leg offset.
+            const lx = j.hipMid.x + run.x;
+            const ly = j.hipMid.y + run.y;
+            const sx = Math.floor(lx * z);
+            const sy = Math.floor(-(ly + 1) * z);
+            ctx.fillStyle = run.c;
+            ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
+          } else {
+            // Split row (lower leg + boot): assign each pixel to a
+            // half by its X sign. x < 0 → back leg, x >= 0 → front
+            // leg. Boundary at 0 keeps idle's center column (x=-0.5
+            // in y=-5) with the back leg, which matches the
+            // anatomical 'back foot' position when at rest.
+            const isBackPixel = run.x < 0;
+            if (isBackPixel !== isBack) continue;
+            const lx = j.hipMid.x + run.x + stepDx;
+            const ly = j.hipMid.y + run.y + liftDy;
+            const sx = Math.floor(lx * z);
+            const sy = Math.floor(-(ly + 1) * z);
+            ctx.fillStyle = run.c;
+            ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // ═════════════════════════════════════════════════════════
+      // RIGGED WALK — idle leg sprite + per-foot offsets, in
+      // proper z-order around the body.
+      //
+      // Back leg + hip block draws first (behind torso), then
+      // torso + bArm + head + fArm, then front leg on top. At
+      // foot-baseline positions this composes pixel-for-pixel
+      // identically to drawRiggedIdle.
       // ═════════════════════════════════════════════════════════
       function drawRiggedWalk(p) {
         const j = resolveJoints(p);
-        // Back leg first (background), then torso/arms/head, then
-        // front leg (foreground) — matches the Z order from idle's
-        // canonical layering.
-        drawProceduralLeg(j.bHip, j.bKnee, j.bFoot, -1, p);
+        drawWalkLegsHalf(j, p, 'back');
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
         drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x,   j.bShoulder.y,   p);
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
         drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x,   j.fShoulder.y,   p);
-        drawProceduralLeg(j.fHip, j.fKnee, j.fFoot, +1, p);
+        drawWalkLegsHalf(j, p, 'front');
       }
 
       // ═════════════════════════════════════════════════════════
