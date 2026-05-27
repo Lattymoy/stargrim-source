@@ -4162,48 +4162,52 @@
         // fArmWalk mirrors the bArm's chunky structure: 2-col sleeve
         // (y=-1..-3), 2-col forearm (y=-4,-5), 3-col hand (y=-6,-7).
         //
+        // POSITION: shifted INWARD by 1 vs the visible idle peek so
+        // the OUTER edge matches idle (forearm/sleeve rightmost at
+        // world 2.5 = run.x 1; hand rightmost at world 3.5 = run.x
+        // 2). The INNER cols (run.x 0, world 1.5) sit inside the
+        // torso silhouette and are over-drawn by the torso pass.
+        // At zero swing, only the same set of cols visible in idle
+        // shows here — no thickness pop on entering walk. The
+        // chunky structure reveals only as the arm swings forward
+        // past the torso right edge.
+        //
         // HAND ORIENTATION: the lead arm's hand has its extra (3rd)
         // col on the FORWARD side of the forearm (bArm x=0, world
         // -1.5 — forward of the bArm's x=-2,-1 forearm cols since
-        // the character faces +x). Both hands should point the same
+        // the character faces +x). Both hands point the same
         // direction anatomically — thumbs forward — so the rear-arm
-        // hand's extra col also goes on the FORWARD side: x=3,
-        // world 4.5, outside the forearm's x=1,2 (world 2.5,3.5).
+        // hand's extra col also goes on the FORWARD side: x=2,
+        // world 3.5, outside the forearm's x=0,1 (world 1.5, 2.5).
         //
         // PERSPECTIVE: drawRiggedWalk renders fArmWalk BEFORE the
         // torso, so any fArm pixel that lands inside the torso
         // silhouette is OVER-DRAWN by the torso — the rear arm
-        // sits BEHIND the body where they overlap, visible only
-        // where the arm pokes past the body's right edge. No
-        // skin-on-torso overlap during swing.
-        //
-        // Colors copy the row's existing fArm col (perspective-
-        // desaturated to match the far-side reading) — same value
-        // outer-vs-inner to keep the rear arm reading flat-in-depth.
+        // sits BEHIND the body where they overlap.
         // ═════════════════════════════════════════════════════════
         fArmWalk: {
           attachJoint: "fShoulder",
           pivotSprite: [5.0, 13],
           runs: [
-            // hand: 3 cols (extra col on FORWARD side at x=3)
+            // hand: 3 cols (extra col on FORWARD side at x=2)
+            { y: -7, x:  0.00, w: 1, c:"#ad7b5a" },
             { y: -7, x:  1.00, w: 1, c:"#ad7b5a" },
             { y: -7, x:  2.00, w: 1, c:"#ab7956" },
-            { y: -7, x:  3.00, w: 1, c:"#ab7956" },
+            { y: -6, x:  0.00, w: 1, c:"#ab7956" },
             { y: -6, x:  1.00, w: 1, c:"#ab7956" },
-            { y: -6, x:  2.00, w: 1, c:"#ab7956" },
-            { y: -6, x:  3.00, w: 1, c:"#ad7b5a" },
+            { y: -6, x:  2.00, w: 1, c:"#ad7b5a" },
             // forearm: 2 cols
+            { y: -5, x:  0.00, w: 1, c:"#a76f4c" },
             { y: -5, x:  1.00, w: 1, c:"#a76f4c" },
-            { y: -5, x:  2.00, w: 1, c:"#a76f4c" },
+            { y: -4, x:  0.00, w: 1, c:"#a97867" },
             { y: -4, x:  1.00, w: 1, c:"#a97867" },
-            { y: -4, x:  2.00, w: 1, c:"#a97867" },
             // sleeve: 2 cols (perspective-blue, sits back in depth)
+            { y: -3, x:  0.00, w: 1, c:"#1a2336" },
             { y: -3, x:  1.00, w: 1, c:"#1a2336" },
-            { y: -3, x:  2.00, w: 1, c:"#1a2336" },
+            { y: -2, x:  0.00, w: 1, c:"#1a2336" },
             { y: -2, x:  1.00, w: 1, c:"#1a2336" },
-            { y: -2, x:  2.00, w: 1, c:"#1a2336" },
+            { y: -1, x:  0.00, w: 1, c:"#1a2336" },
             { y: -1, x:  1.00, w: 1, c:"#1a2336" },
-            { y: -1, x:  2.00, w: 1, c:"#1a2336" },
           ],
         },
       };
