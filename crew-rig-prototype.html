@@ -453,10 +453,10 @@
         bFootX: -1.5,
         bFootY: 0,
 
-        // Walk (hop) — single amplitude parameter. walkSpeed scales
-        // hop cadence; walkHopAmp scales how high the body lifts.
+        // Walk (hop) — body lifts as one unit; arms swing on top.
         walkSpeed: 3.0,
         walkHopAmp: 2.5,
+        walkArmSwing: 1.0,
 
         // Idle breath — same as before, amps small at new scale.
         idleSpeed: 1.2,
@@ -775,9 +775,16 @@
         if (mode === 'idle') {
           const phase = af * p.idleSpeed;
           shoulderLift = Math.abs(Math.sin(phase)) * p.idleShoulderAmp;
+        } else if (mode === 'walk') {
+          // Shoulder twist follows the arm swing at ~0.2 ratio — when
+          // the front arm pushes forward, the front shoulder nudges
+          // forward with it. Same phase rate as the arm swing below.
+          const phase = af * p.walkSpeed * 0.5;
+          const swing = Math.sin(phase * 0.5);
+          const tw = (p.walkArmSwing != null ? p.walkArmSwing : 1.0) * 0.3;
+          fShoulderTwist =  swing * tw;
+          bShoulderTwist = -swing * tw;
         }
-        // walk mode: no shoulder twist — hopping walk uses idle composition
-        // with bigger bob; shoulders ride the hip bob through shoulderMid.y.
         const fShoulder = {
           x: shoulderMid.x + REST.frontShoulderX + fShoulderTwist,
           y: shoulderMid.y + REST.frontShoulderY + shoulderLift,
@@ -810,7 +817,17 @@
         // the hand via the IK without explicit Y swing.
         let fHandX = p.fHandX;
         let bHandX = p.bHandX;
-        // walk mode: no arm swing — hopping walk uses idle arm targets.
+        if (mode === 'walk') {
+          // Arms swing in counter-phase: when one is forward, the other
+          // is back. One full swing cycle spans 2 hops (so each step
+          // moves the arms a quarter-cycle). walkArmSwing scales how
+          // far the hands roam from their slider baseline.
+          const phase = af * p.walkSpeed * 0.5;
+          const swing = Math.sin(phase * 0.5);
+          const amp = (p.walkArmSwing != null ? p.walkArmSwing : 1.0) * 1.5;
+          fHandX = p.fHandX + swing * amp;
+          bHandX = p.bHandX - swing * amp;
+        }
         const fArm = solveArm(
           fShoulder.x, fShoulder.y, fHandX, p.fHandY,
           -1, REST.upperArm, REST.forearm,
@@ -4435,6 +4452,7 @@
         { section: 'Walk (hop — only active when walking)' },
         { key: 'walkSpeed', label: 'hop rate (rad/s)', min: 0.5, max: 8, step: 0.1 },
         { key: 'walkHopAmp', label: 'hop height', min: 0, max: 6, step: 0.25 },
+        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 3, step: 0.05 },
         { section: 'Idle (only active when idle)' },
         { key: 'idleSpeed', label: 'breath rate (rad/s)', min: 0.3, max: 4, step: 0.1 },
         { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 0.8, step: 0.02 },
