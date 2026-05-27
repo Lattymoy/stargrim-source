@@ -493,7 +493,7 @@
 
         // Walk — ported from Project Fist's walkGeo.js tuning,
         // tuned for Pace's small side-view character.
-        walkSpeed: 1.8,         // cadence — faster than FL baseline
+        walkSpeed: 2.8,         // cadence — brisk walk pace
         walkStride: 0.5,        // foot X amplitude (subtle shuffle)
         walkLiftPeak: 1.0,      // peak foot lift (rounded to integer)
         walkKneePush: 0,        // knee X push (IK natural; slider exposed)
@@ -893,32 +893,28 @@
           -1, REST.upperArm, REST.forearm,
         );
 
-        // ─── 5. Legs — IK knees + lift X forward push ────────────
-        // Ported from walkGeo.js (line 308):
-        //   kneeX = hipX*0.3 + footX*0.7 + lift * KNEE_FWD_PUSH * fc
-        // The 2-bone IK gives a natural knee position for any
-        // hip/foot pair. We nudge knee X FORWARD in the facing
-        // direction by `lift × KNEE_FWD_PUSH` so the swing leg's
-        // knee visibly leads the foot — reads as the lifted leg
-        // cocking forward before heel-strike. At lift=0 the push
-        // vanishes and IK X is unchanged; planted poses render with
-        // a straight IK knee.
-        const KNEE_FWD_PUSH = (p.walkKneePush != null ? p.walkKneePush : 2.07);
-        const fKneeRaw = solveElbow(
-          fHip.x, fHip.y, fFootX, fFootY,
-          +1, REST.thigh, REST.shin,
-        );
-        const bKneeRaw = solveElbow(
-          bHip.x, bHip.y, bFootX, bFootY,
-          +1, REST.thigh, REST.shin,
-        );
+        // ─── 5. Legs — knees at hip↔foot midpoint ────────────────
+        // IK perpendicular bend (solveElbow) was puttng the knee
+        // visibly OFF the hip-foot chord — at stride peaks the
+        // bend pushed the knee 'forward' enough that it read as
+        // poking out of the leg silhouette. Mac flagged it.
+        //
+        // For Pace's small character + pant-covered legs, a flat
+        // midpoint reads cleaner: knee.x = midpoint(hip.x, foot.x),
+        // knee.y = midpoint(hip.y, foot.y). The per-row pant
+        // interp then draws an almost-straight leg with a subtle
+        // X kink at the pivot — bend without poke. KNEE_FWD_PUSH
+        // (slider walkKneePush) still adds a lift-driven X nudge
+        // on top so the swing leg can lean forward if the slider
+        // is dialed up; default = 0 so the bend stays tame.
+        const KNEE_FWD_PUSH = (p.walkKneePush != null ? p.walkKneePush : 0);
         const fKnee = {
-          x: fKneeRaw.x + fLift * KNEE_FWD_PUSH * facing,
-          y: fKneeRaw.y,
+          x: (fHip.x + fFootX) * 0.5 + fLift * KNEE_FWD_PUSH * facing,
+          y: (fHip.y + fFootY) * 0.5,
         };
         const bKnee = {
-          x: bKneeRaw.x + bLift * KNEE_FWD_PUSH * facing,
-          y: bKneeRaw.y,
+          x: (bHip.x + bFootX) * 0.5 + bLift * KNEE_FWD_PUSH * facing,
+          y: (bHip.y + bFootY) * 0.5,
         };
 
         return {
