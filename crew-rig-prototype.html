@@ -491,14 +491,21 @@
         bFootX: -1.5,
         bFootY: 0,
 
-        // Walk — ported from Project Fist's walkGeo.js tuning.
-        // Procedural keyframe-driven stride + lift + IK knee bend.
-        walkSpeed: 1.0,         // cadence multiplier (phase = af · speed · 2.2)
-        walkStride: 1.56,       // foot X amplitude (FL: 2.4 × 0.65)
-        walkLiftPeak: 1.8,      // peak foot lift (FL: LIFT_PEAK × 1.2)
-        walkKneePush: 2.07,     // lift-driven knee X push forward (FL locked)
-        walkHipSway: 1.0,       // hip bob peak (rounded to integer pixels)
-        walkArmSwing: 1.0,      // contralateral arm swing amplitude (reserved)
+        // Walk — ported from Project Fist's walkGeo.js tuning,
+        // then dialed WAY DOWN for Pace's smaller side-view character.
+        // FL's character is bigger AND boxers in 3/4 view show bare
+        // legs that read knee bend naturally. Pace's character is
+        // small, side view, wearing pants — wide stride + per-row
+        // angled interp at this scale produces visible diagonal
+        // pixel stair-steps that read as stretched / distorted, not
+        // articulated. Subtle values, no knee X push (the IK alone
+        // gives natural bend), small lift.
+        walkSpeed: 1.0,         // cadence (phase = af · speed · 2.2)
+        walkStride: 0.5,        // foot X amplitude (small subtle shuffle)
+        walkLiftPeak: 1.0,      // peak foot lift (1 px, rounded to integer)
+        walkKneePush: 0,        // knee forward push DISABLED — IK alone
+        walkHipSway: 1.0,       // hip bob peak (rounded to integer)
+        walkArmSwing: 1.0,      // reserved (arms ride hipBob only)
 
         // Idle breath — same as before, amps small at new scale.
         idleSpeed: 1.2,
@@ -742,8 +749,6 @@
         let bFootY = p.bFootY;
         let fLift = 0;
         let bLift = 0;
-        let fLiftRatio = 0;  // raw (pre-round) lift / liftPeak, [0..1]
-        let bLiftRatio = 0;
         let hipBob = 0;
         let walkLeanRad = 0; // unused — kept for trivial backward compatibility
 
@@ -769,38 +774,14 @@
           const r = interpWalkKeyframes(phase, stride, liftPeak, facing);
           fFootX = p.fFootX + r.lStep;
           bFootX = p.bFootX + r.rStep;
-          // Cross-pull — the lifted foot drifts toward the body
-          // centerline (FL's LIFT_CROSS_PULL = 2.5). Without this the
-          // two feet sweep through the cycle on parallel lines and
-          // the silhouette reads like two pendulums. WITH it, the
-          // lifted foot retreats past center mid-swing so the legs
-          // visibly pass each other — the difference between "walking"
-          // and "shuffling in place". Scaled by liftRatio (raw, pre-
-          // round) so the pull tapers smoothly with the lift curve.
-          //   pullX = -baseFootX × liftRatio × CROSS_PULL
-          // At peak lift (ratio=1), foot X retreats by
-          // baseFootX × CROSS_PULL toward 0. Negative because the
-          // foot baseline is offset from center; pulling AGAINST that
-          // offset brings the foot inward.
-          const CROSS_PULL = 1.5;
-          const fLiftRatioRaw = liftPeak > 0 ? r.lLift / liftPeak : 0;
-          const bLiftRatioRaw = liftPeak > 0 ? r.rLift / liftPeak : 0;
-          fFootX += -p.fFootX * fLiftRatioRaw * CROSS_PULL;
-          bFootX += -p.bFootX * bLiftRatioRaw * CROSS_PULL;
-          // Surface the raw lift ratios for the knee solve below
-          // (knee Y pull-up uses the same continuous lift curve, not
-          // the rounded integer lift).
-          fLiftRatio = fLiftRatioRaw;
-          bLiftRatio = bLiftRatioRaw;
           // Lifts rounded to integer for clean pixel boot positions.
           fLift = Math.round(r.lLift);
           bLift = Math.round(r.rLift);
           fFootY = fLift;
           bFootY = bLift;
-          // Vertical hip bob — peaks at cross-over moments, zero at
-          // peak stride. Rounded to integer; binary 0/1 at default
-          // walkHipSway = 1.0. Body rises 1 px during cross-over,
-          // settles to baseline during extreme stride.
+          // Vertical hip bob — rounded to integer (Math.round
+          // discipline, see FL's getBodyOffset). Default
+          // walkHipSway = 1.0 gives binary 0/1 bob.
           const hipSway = (p.walkHipSway != null ? p.walkHipSway : 1.0);
           hipBob = Math.round((1 - Math.abs(Math.cos(phase))) * hipSway);
         } else if (mode === 'idle') {
@@ -919,26 +900,17 @@
           -1, REST.upperArm, REST.forearm,
         );
 
-        // ─── 5. Legs — IK knees with lift-driven Y pull-up + X push ─
-        // Ported from walkGeo.js (lines 308-369):
+        // ─── 5. Legs — IK knees + lift X forward push ────────────
+        // Ported from walkGeo.js (line 308):
         //   kneeX = hipX*0.3 + footX*0.7 + lift * KNEE_FWD_PUSH * fc
-        //   kneeY = midspan - WALK_KNEE_Y_LIFT_PX * liftFrac
-        //
-        // The 2-bone IK gives a natural knee position for any hip/foot
-        // pair. We then:
-        //   1. X push: nudge the knee FORWARD in the facing direction
-        //      by `lift × KNEE_FWD_PUSH` so the swing leg's knee
-        //      visibly leads the foot. Reads as the lifted leg
-        //      cocking forward before heel-strike. At lift=0 the
-        //      push vanishes and IK X is unchanged.
-        //   2. Y pull-up: lift the knee row by `liftRatio × KNEE_Y_LIFT`
-        //      so the swing leg folds tighter (knee closer to hip).
-        //      Without this the natural IK Y can read as a straight
-        //      "high-step" instead of a "fold-and-swing" cycle.
-        // Both modulations vanish at lift=0, so planted legs render
-        // byte-identical to a straight IK knee.
+        // The 2-bone IK gives a natural knee position for any
+        // hip/foot pair. We nudge knee X FORWARD in the facing
+        // direction by `lift × KNEE_FWD_PUSH` so the swing leg's
+        // knee visibly leads the foot — reads as the lifted leg
+        // cocking forward before heel-strike. At lift=0 the push
+        // vanishes and IK X is unchanged; planted poses render with
+        // a straight IK knee.
         const KNEE_FWD_PUSH = (p.walkKneePush != null ? p.walkKneePush : 2.07);
-        const KNEE_Y_LIFT = 0.9;
         const fKneeRaw = solveElbow(
           fHip.x, fHip.y, fFootX, fFootY,
           +1, REST.thigh, REST.shin,
@@ -949,11 +921,11 @@
         );
         const fKnee = {
           x: fKneeRaw.x + fLift * KNEE_FWD_PUSH * facing,
-          y: fKneeRaw.y + fLiftRatio * KNEE_Y_LIFT,
+          y: fKneeRaw.y,
         };
         const bKnee = {
           x: bKneeRaw.x + bLift * KNEE_FWD_PUSH * facing,
-          y: bKneeRaw.y + bLiftRatio * KNEE_Y_LIFT,
+          y: bKneeRaw.y,
         };
 
         return {
@@ -4277,52 +4249,43 @@
           return;
         }
 
-        // Knee pivot row — clamped IK knee Y. The IK puts the knee
-        // at the natural anatomical bend, including the lift-driven
-        // Y pull-up applied in resolveJoints. Clamped to span so
-        // edge cases (foot near hip) don't push the pivot outside
-        // the leg. Pre-IK-pivot we used midspan, which gave the same
-        // result for symmetric (planted) poses but didn't follow the
-        // lift-driven bend through the swing phase.
+        // Knee pivot row — midspan of the leg. Span shrinks
+        // naturally with foot lift; knee row rises with the foot.
         const span = legTopY - shinBotY;
-        const ikKneeY = Math.round(knee.y);
-        const kneePivotY = Math.max(shinBotY + 1, Math.min(legTopY - 1, ikKneeY));
+        const kneePivotY = legTopY - Math.floor(span * 0.5);
 
+        // 2-col leg (was 3-col + 4th thigh-bulge). The wider 3+1
+        // layout produced a silhouette ~60% wider than IDLE's
+        // single-sprite legs, which read as chunky / distorted at
+        // Pace's character scale. 2-col matches IDLE's compactness
+        // and the silhouette stays clean through the stride.
+        //
+        // side=-1 (back leg):  outer=cx-1 (deeper toward back),
+        //                      inner=cx   (toward front leg)
+        // side=+1 (front leg): inner=cx-1 (toward back leg),
+        //                      outer=cx   (deeper toward front)
+        // PANT_OUTER on outer col, PANT_INNER (shadow) on inner —
+        // gives each leg dimension without an extra width column.
         for (let y = legTopY; y >= shinBotY; y--) {
           let cx;
           if (y >= kneePivotY) {
-            // Thigh: hip → knee (going down: legTopY → kneePivotY)
             const denom = legTopY - kneePivotY;
             const t = denom > 0 ? (legTopY - y) / denom : 0;
             cx = hip.x * (1 - t) + knee.x * t;
           } else {
-            // Shin: knee → foot (kneePivotY → shinBotY)
             const denom = kneePivotY - shinBotY;
             const t = denom > 0 ? (kneePivotY - y) / denom : 1;
             cx = knee.x * (1 - t) + foot.x * t;
           }
           const cxR = Math.round(cx);
-          const outerX = side < 0 ? cxR - 1 : cxR + 1;
-          const midX   = cxR;
-          const innerX = side < 0 ? cxR + 1 : cxR - 1;
+          // 2 cols: one outer, one inner. Side determines orientation.
+          const outerX = side < 0 ? cxR - 1 : cxR;
+          const innerX = side < 0 ? cxR     : cxR - 1;
           const isTopRow = y === legTopY;
-          const isKneeRow = y === kneePivotY;
-          // Top-of-thigh shadow under the trunk hem (PANT_TOP).
-          // Knee row gets a highlight on the outer (front-facing)
-          // column — reads as the kneecap catching overhead light.
-          // Inner column at the knee row stays PANT_INNER (deep
-          // shadow behind the kneecap).
-          drawLegPixel(outerX, y, isTopRow ? PANT_TOP : (isKneeRow ? PANT_TOP : PANT_OUTER));
-          drawLegPixel(midX,   y, isTopRow ? PANT_TOP : PANT_MID);
-          drawLegPixel(innerX, y, PANT_INNER);
-          // Thigh-bulge: 4th outer-side column on the thigh segment.
-          // The bulge is OUTBOARD of the leg silhouette, so it
-          // tapers off the leg shape — adds visual mass to the
-          // thigh muscle without widening the shin.
-          if (y >= kneePivotY) {
-            const thighX = side < 0 ? cxR - 2 : cxR + 2;
-            drawLegPixel(thighX, y, isTopRow ? PANT_TOP : PANT_OUTER);
-          }
+          // Top row uses PANT_TOP (shadow under trunk hem). Knee
+          // row also gets a subtle highlight on the outer col.
+          drawLegPixel(outerX, y, isTopRow ? PANT_TOP : PANT_OUTER);
+          drawLegPixel(innerX, y, isTopRow ? PANT_TOP : PANT_INNER);
         }
 
         // Boot — 4 wide. Heel block (cx-1 + cx) + toe block (cx+1 +
@@ -4341,30 +4304,18 @@
           ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
         }
         function drawBoot(cx, fy, lift) {
-          // Boot top row — ankle catch, slightly lighter than the
-          // boot body. Sits 1 row ABOVE the ground (boot rises out
-          // of the pant). For the canonical right-facing boot:
-          //   cx-1   cx   cx+1   cx+2
-          //   heel   heel  toe    toe-tip
-          // The 'toe' end (cx+1, cx+2) is the forward direction.
-          // When the foot lifts, toe drops 1 row → boot rotates
-          // down at the toe.
+          // Boot — 3 wide, sized to match the 2-col leg above with
+          // one heel pixel back and one toe pixel forward (canonical
+          // facing-right orientation):
+          //   cx-1   cx   cx+1
+          //   heel   mid  toe
+          // On lift > 0.5 the toe drops 1 row below the heel/mid
+          // for foot articulation through the swing (foot-down).
           const toeAir = lift > 0.5;
-          // Heel column (back, 2 wide): cx-1 + cx at fy
           drawLegPixel(cx - 1, fy, BOOT_DARK);
           drawLegPixel(cx,     fy, BOOT_MID);
-          // Toe extension — 2 cols forward of the heel.
-          // toeY: drops 1 row below ground if foot lifted enough
-          //       to articulate the toe-down (foot pointing down
-          //       through the air).
           const toeY = toeAir ? fy - 1 : fy;
-          drawLegPixel(cx + 1, toeY, BOOT_MID);
-          drawLegPixel(cx + 2, toeY, BOOT_DARK);
-          // Boot ankle highlight — 1 pixel on top of the heel for
-          // the rim. Stays at fy + 1 (one row above ground / boot
-          // body) regardless of lift since the ankle sits with the
-          // shin above the boot.
-          drawLegPixel(cx, fy + 1, BOOT_HI);
+          drawLegPixel(cx + 1, toeY, BOOT_DARK);
         }
       }
 
