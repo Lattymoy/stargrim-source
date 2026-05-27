@@ -4465,43 +4465,19 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
 
-        // ═════════════════════════════════════════════════════════
-        // Arm articulation — per-row swing scale.
+        // Arm articulation — per-row swing scale that builds from
+        // anchored shoulder through forearm to a HAND that swings
+        // MORE than the forearm (wrist whip). Applied to BOTH arms
+        // — the rear arm uses the same per-row scales so its
+        // hand whip animation survives the asymmetric-amplitude
+        // shaping done at the swingX level in drawRiggedWalk.
         //
-        // PRESERVED (Mac: 'keep the hands how they were'):
-        //   y=-5 (forearm):  0.4
-        //   y=-6 (wrist):    0.75
-        //   y=-7 (hand):     1.2
-        // These three are the original whip values that give the
-        // hand its read at peak swing.
-        //
-        // ADDED (Mac: 'animate the upper arms'):
-        //   y=-1 (shoulder cap):  0     — anchored at body
-        //   y=-2 (upper sleeve):  0.2
-        //   y=-3 (lower sleeve):  0.35
-        //   y=-4 (forearm top):   0.4   — flows into y=-5 forearm
-        //
-        // The sleeve at y=-2 and y=-3 picks up small motion that
-        // reads as the upper arm tilting at the shoulder; y=-1
-        // stays anchored so the sleeve top remains welded to the
-        // shoulder joint. y=-4 (previously 0, anchored) now matches
-        // y=-5 (0.4) so the elbow row joins the forearm as one
-        // moving block rather than producing a hard step.
-        //
-        // QUANTIZATION (applied below as Math.round on the final
-        // dx): each row snaps to integer sprite-pixel positions
-        // per frame. The continuous scale curve discretizes
-        // cleanly: at peak swing 2.6, the seven rows quantize to
-        // dx = 0, 1, 1, 1, 1, 2, 3 — a clean staircase. At lower
-        // swings, the upper rows hold at 0 and only the lower
-        // rows shift, so the animation reads as the hand whipping
-        // around a mostly-still upper arm.
-        // ═════════════════════════════════════════════════════════
+        //   y >= -4 (shoulder + upper arm + elbow): dx = 0
+        //   y = -5 (lower upper arm):               dx = swingX · 0.4
+        //   y = -6 (forearm):                       dx = swingX · 0.75
+        //   y = -7 (hand):                          dx = swingX · 1.2
         function rowSwingScale(rowY) {
-          if (rowY === -1) return 0;
-          if (rowY === -2) return 0.2;
-          if (rowY === -3) return 0.35;
-          if (rowY === -4) return 0.4;
+          if (rowY >= -4) return 0;
           if (rowY === -5) return 0.4;
           if (rowY === -6) return 0.75;
           if (rowY === -7) return 1.2;
@@ -4509,17 +4485,7 @@
         }
 
         for (const run of part.runs) {
-          // Quantize each row's dx to integer sprite-pixel steps.
-          // The per-row scales (1.2, 0.75, 0.4) produce fractional
-          // world-x positions that float at sub-pixel offsets
-          // between frames — the smooth pendulum interpolation
-          // didn't match the discrete pixel-step feel the legs
-          // get from their integer-amplitude stride. Math.round
-          // snaps each row to whole sprite-pixel positions per
-          // frame so the arm moves in clean discrete steps
-          // (matches the legs visually, sprite design and per-row
-          // scales unchanged).
-          const dx = Math.round(swingX * rowSwingScale(run.y));
+          const dx = swingX * rowSwingScale(run.y);
           const lx = shoulderX + run.x + dx;
           const ly = shoulderY + run.y;
           const sx = Math.floor(lx * z);
@@ -4710,10 +4676,14 @@
         // anchors the shoulder (no torso-arm seam break) while the
         // hand carries the full swing.
         const ARM_SWING_AMP = 2.6;
-        // Arms swing in the SAME direction as their same-side foot,
-        // full amplitude in both directions, no damping.
-        const bSwingX = (j.bFoot.x - p.bFootX) * ARM_SWING_AMP;
-        const fSwingX = (j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
+        const bSwingX = -(j.bFoot.x - p.bFootX) * ARM_SWING_AMP;
+        // Rear arm — ASYMMETRIC. Forward swing damped hard (don't
+        // reach far to the right out past the body); backward swing
+        // kept at full amplitude so the arm reads as swinging behind
+        // the body. fSwingX < 0 = swinging backward (toward body),
+        // > 0 = swinging forward (away from body).
+        let fSwingX = -(j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
+        if (fSwingX > 0) fSwingX *= 0.2;
 
         // Background pass — 'front' half (x>=0 pixels) + hip block.
         // Z-order: rear arm (fArm) goes BEFORE torso so the torso
