@@ -69,68 +69,72 @@ def cells(*args):
 #   Back arm (far side, partial) swinging FORWARD
 # ────────────────────────────────────────────────────────────────────
 F0 = cells(
-    # ── y=13: shoulder line (top of torso) ──
-    (13, -1, SHIRT_DARK),  (13, 0, SHIRT_BODY), (13, 1, SHIRT_MID),  (13, 2, SHIRT_LIGHT),
+    # ─── y=9 — shoulder line (5 wide for fuller silhouette) ───
+    (9, -2, SHIRT_DARK),
+    (9, -1, SHIRT_BODY),
+    (9,  0, SHIRT_MID),
+    (9,  1, SHIRT_MID),
+    (9,  2, SHIRT_LIGHT),
 
-    # ── y=12: upper torso + arm starts ──
-    (12, -2, SKIN_SHADOW),                       # back arm (peeking behind torso)
-    (12, -1, SHIRT_DARK),  (12, 0, SHIRT_BODY),  (12, 1, SHIRT_MID),  (12, 2, SHIRT_LIGHT),
-    (12, 3, SKIN_BRIGHT),                        # front arm (swinging back)
+    # ─── y=8 — upper torso, back arm visible at left, front arm hint at right ───
+    (8, -3, SKIN_LIGHT),   # back arm reaches further left at the swing apex
+    (8, -2, SHIRT_DARK),
+    (8, -1, SHIRT_BODY),
+    (8,  0, SHIRT_MID),
+    (8,  1, SHIRT_MID),
+    (8,  2, SHIRT_LIGHT),
+    (8,  3, SKIN_MID),     # front arm peeking forward (partially behind body)
 
-    # ── y=11: mid torso, both arms visible ──
-    (11, -2, SKIN_SHADOW),
-    (11, -1, SHIRT_DARK),  (11, 0, SHIRT_BODY),  (11, 1, SHIRT_MID),  (11, 2, SHIRT_LIGHT),
-    (11, 3, SKIN_LIGHT),                         # front arm continuing back
+    # ─── y=7 — mid torso, both arms continuing ───
+    (7, -3, SKIN_MID),     # back arm forearm
+    (7, -2, SHIRT_DARK),
+    (7, -1, SHIRT_BODY),
+    (7,  0, SHIRT_MID),
+    (7,  1, SHIRT_MID),
+    (7,  2, SHIRT_LIGHT),
+    (7,  3, SKIN_BRIGHT),  # front arm forearm
 
-    # ── y=10: lower torso, arms hanging ──
-    (10, -1, SHIRT_DARK),   (10, 0, SHIRT_BODY), (10, 1, SHIRT_MID),  (10, 2, SHIRT_LIGHT),
-    (10, 3, SKIN_MID),                           # front hand (back swing apex)
+    # ─── y=6 — lower torso, back hand at hip level ───
+    (6, -3, SKIN_BRIGHT),  # back HAND (apex of forward swing)
+    (6, -2, SHIRT_DARK),
+    (6, -1, SHIRT_BODY),
+    (6,  0, SHIRT_MID),
+    (6,  1, SHIRT_LIGHT),
+    (6,  2, SKIN_LIGHT),   # front hand at hip (back-swing)
 
-    # ── y=9: belt line ──
-    (9, -1, BELT_DARK),    (9, 0, BELT_MID),    (9, 1, BELT_MID),    (9, 2, BELT_DARK),
+    # ─── y=5 — belt ───
+    (5, -2, BELT_DARK),
+    (5, -1, BELT_DARK),
+    (5,  0, BELT_MID),
+    (5,  1, BELT_MID),
+    (5,  2, BELT_DARK),
 
-    # ── y=8: hip / waistband (pants top) ──
-    (8, -1, PANT_DARK),    (8, 0, PANT_BODY),   (8, 1, PANT_MID),    (8, 2, PANT_LIGHT),
-
-    # ── y=7: upper thigh — legs starting to separate ──
-    (7, -2, PANT_DARK),                          # back leg shifted left
-    (7, -1, PANT_BODY),
-    (7,  1, PANT_MID),                           # front leg right side
-    (7,  2, PANT_LIGHT),
-
-    # ── y=6: thighs continuing ──
-    (6, -2, PANT_DARK),
-    (6,  1, PANT_BODY),
-    (6,  2, PANT_LIGHT),
-
-    # ── y=5: knees — back knee bending higher, front knee straight ──
-    (5, -2, PANT_BODY),                          # back thigh (knee folded up)
-    (5,  1, PANT_MID),                           # front thigh→shin
-    (5,  2, PANT_LIGHT),
-
-    # ── y=4: back shin diagonal up, front shin straight ──
-    (4, -3, PANT_DARK),                          # back shin reaching back
-    (4, -2, PANT_BODY),
+    # ─── y=4 — hips / pants top ───
+    (4, -2, PANT_DARK),
+    (4, -1, PANT_BODY),
+    (4,  0, PANT_BODY),
     (4,  1, PANT_MID),
     (4,  2, PANT_LIGHT),
 
-    # ── y=3: back shin lowering, front shin continuing ──
-    (3, -3, PANT_BODY),
-    (3,  1, PANT_DARK),
-    (3,  2, PANT_MID),
+    # ─── y=3 — thighs (back leg angling out-left, front leg straight) ───
+    (3, -2, PANT_DARK),    # back thigh
+    (3, -1, PANT_BODY),    # back thigh inner
+    (3,  1, PANT_MID),     # front thigh
+    (3,  2, PANT_LIGHT),
 
-    # ── y=2: back foot heel lifting, front shin/ankle ──
-    (2, -3, PANT_DARK),
-    (2,  1, PANT_DARK),
-    (2,  2, PANT_BODY),
+    # ─── y=2 — shins ───
+    (2, -3, PANT_DARK),    # back shin reaching back
+    (2, -2, PANT_BODY),    # back shin
+    (2,  1, PANT_MID),
+    (2,  2, PANT_LIGHT),
 
-    # ── y=1: back boot raised off ground ──
-    (1, -3, BOOT_MID),
-    (1, -2, BOOT_DARK),
-    (1,  1, BOOT_DARK),
-    (1,  2, BOOT_MID),
+    # ─── y=1 — back foot LIFTED at heel, front leg ankle ───
+    (1, -3, BOOT_DARK),    # back heel (raised)
+    (1, -2, BOOT_MID),     # back foot
+    (1,  1, PANT_DARK),
+    (1,  2, PANT_BODY),
 
-    # ── y=0: front boot planted on ground ──
+    # ─── y=0 — front foot planted firmly ───
     (0,  1, BOOT_DARK),
     (0,  2, BOOT_MID),
 )
