@@ -4710,20 +4710,10 @@
         // anchors the shoulder (no torso-arm seam break) while the
         // hand carries the full swing.
         const ARM_SWING_AMP = 2.6;
-        // Both arms swing BACKWARD-BIASED — the backward half of
-        // the cycle carries full amplitude, the forward half is
-        // damped. Reads as the arms swinging back behind the body
-        // more visibly than they reach forward past it.
-        //
-        // The lead arm's forward swing is damped harder than the
-        // rear arm's — the rear arm needs visible FRONT motion to
-        // read (otherwise the body silhouette eats its backward
-        // swing entirely and the arm looks frozen). Per Mac the
-        // rear arm gets a 'more prominent front swing.'
-        let bSwingX = -(j.bFoot.x - p.bFootX) * ARM_SWING_AMP;
-        if (bSwingX > 0) bSwingX *= 0.4; // lead arm: forward swing 40%
-        let fSwingX = -(j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
-        if (fSwingX > 0) fSwingX *= 0.7; // rear arm: forward swing 70% (was 20%)
+        // Arms swing in the SAME direction as their same-side foot,
+        // full amplitude in both directions, no damping.
+        const bSwingX = (j.bFoot.x - p.bFootX) * ARM_SWING_AMP;
+        const fSwingX = (j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
 
         // Background pass — 'front' half (x>=0 pixels) + hip block.
         // Z-order: rear arm (fArm) goes BEFORE torso so the torso
