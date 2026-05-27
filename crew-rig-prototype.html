@@ -4440,25 +4440,32 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
 
-        // Arm articulation — piecewise hinge at the elbow (y=-5,
-        // where the sleeve meets the bare forearm in the sprite).
-        // Upper arm (y=-1 sleeve cap down to y=-5 sleeve-to-skin
-        // transition) stays welded to the torso with zero swing,
-        // so the shoulder/sleeve silhouette never separates. The
-        // forearm + hand (y=-6, y=-7) swing as a UNIT, producing a
-        // visible elbow KINK instead of a diagonal tilt.
-        //
-        // Earlier linear per-row interp was mechanically correct but
-        // read as a tilted strip — no elbow. Hinge gives clear
-        // articulated motion: upper arm = anchor, forearm = swing
-        // about the elbow.
-        const ELBOW_Y = -5;
+        // Arm articulation — per-row swing scale that builds from
+        // anchored shoulder through forearm to a HAND that swings
+        // MORE than the forearm (wrist whip). The arm sprite has 2
+        // hand-end pixels per row at y=-7 (the actual hand) and 2
+        // at y=-6 (the forearm/wrist). Previously these were
+        // welded together with the same swingX, so the 2 hand
+        // pixels were just along for the ride. Now they articulate
+        // distinctly:
+        //   y >= -4 (shoulder + upper arm + elbow): dx = 0
+        //   y = -5 (lower upper arm):               dx = swingX · 0.4
+        //   y = -6 (forearm):                       dx = swingX · 0.75
+        //   y = -7 (hand):                          dx = swingX · 1.2
+        // Hand exceeds 1.0 — the pendulum-end-whip effect. The 2
+        // hand pixels travel further per phase than the forearm
+        // beneath them, reading as a wrist bending forward at the
+        // end of each swing arc.
+        function rowSwingScale(rowY) {
+          if (rowY >= -4) return 0;
+          if (rowY === -5) return 0.4;
+          if (rowY === -6) return 0.75;
+          if (rowY === -7) return 1.2;
+          return 0;
+        }
 
         for (const run of part.runs) {
-          // run.y > ELBOW_Y (closer to shoulder) → no swing.
-          // run.y <= ELBOW_Y → full swing (forearm + hand).
-          const dx = run.y < ELBOW_Y ? swingX : 0;
-
+          const dx = swingX * rowSwingScale(run.y);
           const lx = shoulderX + run.x + dx;
           const ly = shoulderY + run.y;
           const sx = Math.floor(lx * z);
@@ -4528,8 +4535,26 @@
             continue;
           }
 
-          // Rows y=-1 through y=-5 split by X sign and animate
-          // with each foot.
+          // Hip-seam pixels at y=-1, x=-0.5 (sprite 3,4) and
+          // x=0.5 (sprite 4,4) stay ANCHORED at hipMid even
+          // during stride. If they travelled with their leg they
+          // would cross the centerline at peak stride and overlap
+          // the opposite leg's pant pixels. Anchored, they form a
+          // permanent hip seam — both legs still connect to the
+          // body at the same place regardless of stride.
+          if (run.y === -1 && (run.x === -0.5 || run.x === 0.5)) {
+            if (!drawHipBlock) continue;
+            const lx = j.hipMid.x + run.x;
+            const ly = j.hipMid.y + run.y;
+            const sx = Math.floor(lx * z);
+            const sy = Math.floor(-(ly + 1) * z);
+            ctx.fillStyle = run.c;
+            ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
+            continue;
+          }
+
+          // Rows y=-1 through y=-5 (except the anchored seam pixels
+          // above) split by X sign and animate with each foot.
           const isBackPixel = run.x < 0;
           if (isBackPixel !== isBack) continue;
 
@@ -4562,6 +4587,33 @@
           const sy = Math.floor(-(ly + 1) * z);
           ctx.fillStyle = drawColor;
           ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
+        }
+
+        // Connector pant pixel at y=-1 — bridges the gap that opens
+        // between the anchored hip-seam and the leg's moving outer
+        // pixels during stride. Drawn on the leg-pass (back or front)
+        // at the position where the seam pixel WOULD have been if it
+        // travelled with the leg.
+        //
+        // For the back leg pass: connector at run.x = -0.5 + stepDx
+        // — extends the back leg's hip-row out toward whatever
+        // direction the leg is striding.
+        // For the front leg pass: connector at run.x = 0.5 + stepDx.
+        //
+        // Without this, anchoring the seam at -0.5/0.5 leaves the
+        // moving outer-pant pixels (x=-2.5,-1.5 back; x=1.5 front)
+        // disconnected from the hip seam during stride.
+        if (Math.abs(stepDx) > 0.05) {
+          const seamX = isBack ? -0.5 : 0.5;
+          const seamColor = isBack ? '#64381d' : '#593622'; // sampled from y=-1 row
+          const cx = seamX + stepDx;
+          const cy = -1 + (liftDy * 0.2); // matches y=-1's lift fraction
+          const lx = j.hipMid.x + cx;
+          const ly = j.hipMid.y + cy;
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z);
+          ctx.fillStyle = seamColor;
+          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
         }
 
         ctx.restore();
