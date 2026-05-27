@@ -1681,37 +1681,35 @@
             { y:4, x:  2.5, w:1, c:"#281a09" },
         ],
 
-        // MOHAWK — 3-wide center strip, dramatic 4-row spike.
-        // Sides shaved, scalp visible. Tall punk silhouette.
+        // MOHAWK — side-view fin rising from the top of the skull.
+        // We see the side profile: base sits on the crown at y=8, fin
+        // tapers up to a single-pixel tip at y=12. No hair at face/
+        // temple level — those areas are the shaved sides of the head,
+        // and in side view we're LOOKING AT one of those shaved sides
+        // (skull is visible there).
         mohawk: [
-            // y=4 — base of strip at brow
-            { y:4, x: -0.5, w:1, c:"#281a09" },
-            { y:4, x:  0.5, w:1, c:"#4f3018" },
-            { y:4, x:  1.5, w:1, c:"#281a09" },
-            // y=5 — mid strip
-            { y:5, x: -0.5, w:1, c:"#3a2410" },
-            { y:5, x:  0.5, w:1, c:"#623820" },
-            { y:5, x:  1.5, w:1, c:"#3a2410" },
-            // y=6 — upper strip
-            { y:6, x: -0.5, w:1, c:"#4f3018" },
-            { y:6, x:  0.5, w:1, c:"#7a4628" },
-            { y:6, x:  1.5, w:1, c:"#4f3018" },
-            // y=7 — crown of strip
-            { y:7, x: -0.5, w:1, c:"#623820" },
-            { y:7, x:  0.5, w:1, c:"#985832" },
-            { y:7, x:  1.5, w:1, c:"#623820" },
-            // y=8 — spike begins (still 3 wide)
+            // y=8 — broad base, sits on the skull crown (5 wide)
+            { y:8, x: -1.5, w:1, c:"#281a09" },
             { y:8, x: -0.5, w:1, c:"#3a2410" },
-            { y:8, x:  0.5, w:1, c:"#7a4628" },
-            { y:8, x:  1.5, w:1, c:"#3a2410" },
-            // y=9 — spike (narrowing to 2)
+            { y:8, x:  0.5, w:1, c:"#4f3018" },
+            { y:8, x:  1.5, w:1, c:"#7a4628" },
+            { y:8, x:  2.5, w:1, c:"#4f3018" },
+            // y=9 — still 5 wide, brighter highlight at +1.5
+            { y:9, x: -1.5, w:1, c:"#281a09" },
+            { y:9, x: -0.5, w:1, c:"#3a2410" },
             { y:9, x:  0.5, w:1, c:"#623820" },
-            { y:9, x:  1.5, w:1, c:"#281a09" },
-            // y=10 — spike (still 2)
-            { y:10, x: 0.5, w:1, c:"#3a2410" },
-            { y:10, x: 1.5, w:1, c:"#14140a" },
-            // y=11 — spike tip (1 pixel)
-            { y:11, x: 0.5, w:1, c:"#281a09" },
+            { y:9, x:  1.5, w:1, c:"#985832" },
+            { y:9, x:  2.5, w:1, c:"#623820" },
+            // y=10 — narrows to 4 (drops the back -1.5)
+            { y:10, x: -0.5, w:1, c:"#3a2410" },
+            { y:10, x:  0.5, w:1, c:"#7a4628" },
+            { y:10, x:  1.5, w:1, c:"#7a4628" },
+            { y:10, x:  2.5, w:1, c:"#4f3018" },
+            // y=11 — 2 wide (sharp narrowing)
+            { y:11, x:  0.5, w:1, c:"#623820" },
+            { y:11, x:  1.5, w:1, c:"#4f3018" },
+            // y=12 — 1 pixel tip
+            { y:12, x:  0.5, w:1, c:"#281a09" },
         ],
 
         // LONG — full top + cascade down both sides past the shoulders.
