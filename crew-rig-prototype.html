@@ -266,7 +266,6 @@
           <select data-cust="hair.style">
             <option value="default">default</option>
             <option value="buzzcut">buzzcut</option>
-            <option value="mohawk">mohawk</option>
             <option value="long">long</option>
             <option value="bald">bald</option>
           </select>
@@ -1273,7 +1272,7 @@
       // _fh (frame height), _c (category code), _part (part name when
       // available — primary classification cue for part-organized data).
       // Also computes _headCenter / _headTop on each walk/all frame so
-      // hair extras (mohawk spike, long drape) can attach in flat mode.
+      // hair extras (long drape) can attach in flat mode.
       function classifyAllRuns() {
         function processRun(run, sx, sy, fh, partHint) {
           const rgb = hexToRgb(run.c);
@@ -1314,7 +1313,7 @@
       }
 
       // For ALL_FRAMES + WALK_FRAME_PARTS — find where the head sits in
-      // sprite-local space so hair extras (mohawk spike, long drape)
+      // sprite-local space so hair extras (long drape)
       // can attach properly even in flat / walk mode.
       // Computes:
       //   _headCenter: average sx of TOPMOST hair pixels (above-the-head anchor)
@@ -1405,14 +1404,6 @@
           if (topD <= 3) return shiftLightness(color, -0.06);
           return scalpSkinColor(sx, sy, fh, origL);
         }
-        if (style === 'mohawk') {
-          // Keep only center two columns (sx -0.5 .. +0.5) of the top
-          // 4 rows. Everything else becomes scalp. Extras add the spike.
-          if (topD <= 3 && sx >= -0.6 && sx <= 0.6) {
-            return shiftLightness(color, -0.04);
-          }
-          return scalpSkinColor(sx, sy, fh, origL);
-        }
         if (style === 'long') {
           // Keep all default hair pixels; extras add the drape below.
           return color;
@@ -1427,13 +1418,6 @@
       // mode (frame._headTop + bob), and flat mode (frame._headTop).
       // Each: { x: head-local-x, y: head-top-relative-y, l: lightness 0-1 }.
       const HAIR_EXTRAS = {
-        mohawk: [
-          // 2-pixel spike above the cap, centered
-          { x: -0.5, y: 1, l: 0.22 },
-          { x:  0.5, y: 1, l: 0.22 },
-          { x: -0.5, y: 2, l: 0.18 },
-          { x:  0.5, y: 2, l: 0.18 },
-        ],
         long: [
           // Drape down the back-side of the head & neck
           { x: -3.5, y: -8, l: 0.20 },
@@ -1581,12 +1565,6 @@
             { y:6, x:  0.5, w:1, c:"#f0c7a1", k:"s" },
             { y:6, x:  1.5, w:1, c:"#f0c7a1", k:"s" },
             { y:6, x:  2.5, w:1, c:"#e7b88e", k:"s" },
-            // y=7 (crown — rounded, narrower)
-            { y:7, x: -1.5, w:1, c:"#e7b88e", k:"s" },
-            { y:7, x: -0.5, w:1, c:"#f0c7a1", k:"s" },
-            { y:7, x:  0.5, w:1, c:"#f0c7a1", k:"s" },
-            { y:7, x:  1.5, w:1, c:"#e7b88e", k:"s" },
-            { y:7, x:  2.5, w:1, c:"#d9a579", k:"s" },
       ];
       // Hair palette tier reference (HSL-preserved through user palette):
       //   #14140a (darkest)  #281a09 (dark)    #3a2410 (edge)
@@ -1597,15 +1575,8 @@
         // DEFAULT — tousled short with sweeping fringe + left-side back.
         // Volume on top, gentle asymmetry. The character's natural look.
         default: [
-            // y=8 — tousled flick on top
-            { y:8, x:  1.5, w:1, c:"#3a2410" },
-            // y=7 — crown (5 wide, rounded)
-            { y:7, x: -1.5, w:1, c:"#3a2410" },
-            { y:7, x: -0.5, w:1, c:"#4f3018" },
-            { y:7, x:  0.5, w:1, c:"#623820" },
-            { y:7, x:  1.5, w:1, c:"#7a4628" },
-            { y:7, x:  2.5, w:1, c:"#4f3018" },
-            // y=6 — wide top
+            // y=6 — top (was y=8 flick + y=7 crown; both removed to match
+            // the shorter scalp). This is now the topmost hair row.
             { y:6, x: -2.5, w:1, c:"#281a09" },
             { y:6, x: -1.5, w:1, c:"#3a2410" },
             { y:6, x: -0.5, w:1, c:"#4f3018" },
@@ -1641,13 +1612,8 @@
         // BUZZCUT — clean military crop, squared hairline at brow.
         // Tight 4-row cap, scalp visible at sideburn positions.
         buzzcut: [
-            // y=7 — crown (rounded, 5 wide)
-            { y:7, x: -1.5, w:1, c:"#3a2410" },
-            { y:7, x: -0.5, w:1, c:"#4f3018" },
-            { y:7, x:  0.5, w:1, c:"#7a4628" },
-            { y:7, x:  1.5, w:1, c:"#985832" },
-            { y:7, x:  2.5, w:1, c:"#4f3018" },
-            // y=6 — top of skull
+            // y=6 — top of skull (was y=7 crown + y=6 top; y=7 removed
+            // to match the shorter scalp).
             { y:6, x: -2.5, w:1, c:"#281a09" },
             { y:6, x: -1.5, w:1, c:"#3a2410" },
             { y:6, x: -0.5, w:1, c:"#623820" },
@@ -1670,51 +1636,12 @@
             { y:4, x:  2.5, w:1, c:"#281a09" },
         ],
 
-        // MOHAWK — side-view fin rising from the top of the skull.
-        // We see the side profile: base sits on the crown at y=8, fin
-        // tapers up to a single-pixel tip at y=12. No hair at face/
-        // temple level — those areas are the shaved sides of the head,
-        // and in side view we're LOOKING AT one of those shaved sides
-        // (skull is visible there).
-        mohawk: [
-            // y=8 — broad base, sits on the skull crown (5 wide)
-            { y:8, x: -1.5, w:1, c:"#281a09" },
-            { y:8, x: -0.5, w:1, c:"#3a2410" },
-            { y:8, x:  0.5, w:1, c:"#4f3018" },
-            { y:8, x:  1.5, w:1, c:"#7a4628" },
-            { y:8, x:  2.5, w:1, c:"#4f3018" },
-            // y=9 — still 5 wide, brighter highlight at +1.5
-            { y:9, x: -1.5, w:1, c:"#281a09" },
-            { y:9, x: -0.5, w:1, c:"#3a2410" },
-            { y:9, x:  0.5, w:1, c:"#623820" },
-            { y:9, x:  1.5, w:1, c:"#985832" },
-            { y:9, x:  2.5, w:1, c:"#623820" },
-            // y=10 — narrows to 4 (drops the back -1.5)
-            { y:10, x: -0.5, w:1, c:"#3a2410" },
-            { y:10, x:  0.5, w:1, c:"#7a4628" },
-            { y:10, x:  1.5, w:1, c:"#7a4628" },
-            { y:10, x:  2.5, w:1, c:"#4f3018" },
-            // y=11 — 2 wide (sharp narrowing)
-            { y:11, x:  0.5, w:1, c:"#623820" },
-            { y:11, x:  1.5, w:1, c:"#4f3018" },
-            // y=12 — 1 pixel tip
-            { y:12, x:  0.5, w:1, c:"#281a09" },
-        ],
-
         // LONG — full top + cascade down both sides past the shoulders.
         // Distinctly LONGER silhouette than default. Drape on both
         // back (sx=-3.5) and front (sx=+3.5/+4.5) sides.
         long: [
-            // y=8 — extra volume on top (small lift)
-            { y:8, x:  0.5, w:1, c:"#3a2410" },
-            { y:8, x:  1.5, w:1, c:"#4f3018" },
-            // y=7 — crown (wider than default — fuller)
-            { y:7, x: -1.5, w:1, c:"#3a2410" },
-            { y:7, x: -0.5, w:1, c:"#4f3018" },
-            { y:7, x:  0.5, w:1, c:"#623820" },
-            { y:7, x:  1.5, w:1, c:"#7a4628" },
-            { y:7, x:  2.5, w:1, c:"#4f3018" },
-            // y=6 — top
+            // y=6 — top (was y=8 volume + y=7 crown; both removed to
+            // match the shorter scalp).
             { y:6, x: -2.5, w:1, c:"#3a2410" },
             { y:6, x: -1.5, w:1, c:"#4f3018" },
             { y:6, x: -0.5, w:1, c:"#623820" },
