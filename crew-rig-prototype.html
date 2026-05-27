@@ -4661,13 +4661,13 @@
         // hand carries the full swing.
         const ARM_SWING_AMP = 2.0;
         const bSwingX = -(j.bFoot.x - p.bFootX) * ARM_SWING_AMP;
-        // Rear arm — ASYMMETRIC. Forward swing damped (don't reach
-        // far to the right out past the body); backward swing kept
-        // at full amplitude so the arm reads as swinging behind
+        // Rear arm — ASYMMETRIC. Forward swing damped hard (don't
+        // reach far to the right out past the body); backward swing
+        // kept at full amplitude so the arm reads as swinging behind
         // the body. fSwingX < 0 = swinging backward (toward body),
         // > 0 = swinging forward (away from body).
         let fSwingX = -(j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
-        if (fSwingX > 0) fSwingX *= 0.35;
+        if (fSwingX > 0) fSwingX *= 0.2;
 
         // Background pass — 'front' half (x>=0 pixels) + hip block.
         // Z-order: rear arm (fArm) goes BEFORE torso so the torso
