@@ -458,50 +458,64 @@ F4 = cells(
 
 # FRAME 5 — Weight onto front (mirror of F1)
 F5 = cells(
-    (13, -1, SHIRT_DARK),  (13, 0, SHIRT_BODY), (13, 1, SHIRT_MID),  (13, 2, SHIRT_LIGHT),
+    # ─── RECOIL MIRROR — between F4 STRIKE_L and F6 PASSING. Kinematically
+    #     identical to F1 (back foot lifting mid-height) but arm phase
+    #     reversed: front arm drawing BACK from forward apex, back arm
+    #     extending forward into the next swing.
 
-    (12, -2, SKIN_BRIGHT),
-    (12, -1, SHIRT_DARK),  (12, 0, SHIRT_BODY), (12, 1, SHIRT_MID),  (12, 2, SHIRT_LIGHT),
-    (12, 3, SKIN_SHADOW),
+    (9, -2, SHIRT_DARK),
+    (9, -1, SHIRT_BODY),
+    (9,  0, SHIRT_MID),
+    (9,  1, SHIRT_MID),
+    (9,  2, SHIRT_LIGHT),
 
-    (11, -2, SKIN_LIGHT),
-    (11, -1, SHIRT_DARK),  (11, 0, SHIRT_BODY), (11, 1, SHIRT_MID),  (11, 2, SHIRT_LIGHT),
-    (11, 3, SKIN_MID),
+    # Arms: back arm starting to extend forward, front arm pulling back
+    (8, -2, SKIN_MID),     # back arm shoulder (less than F1)
+    (8, -1, SHIRT_DARK),
+    (8,  0, SHIRT_BODY),
+    (8,  1, SHIRT_MID),
+    (8,  2, SHIRT_LIGHT),
+    (8,  3, SKIN_LIGHT),   # front arm shoulder (drawing back)
 
-    (10, -2, SKIN_BRIGHT), (10, -1, SHIRT_DARK),
-    (10, 0, SHIRT_BODY),   (10, 1, SHIRT_MID),  (10, 2, SHIRT_LIGHT),
+    (7, -3, SKIN_LIGHT),   # back arm forearm starting extension
+    (7, -2, SHIRT_DARK),
+    (7, -1, SHIRT_BODY),
+    (7,  0, SHIRT_MID),
+    (7,  1, SHIRT_MID),
+    (7,  2, SHIRT_LIGHT),
+    (7,  3, SKIN_MID),     # front arm forearm
 
-    (9, -1, BELT_DARK),    (9, 0, BELT_MID),    (9, 1, BELT_MID),    (9, 2, BELT_DARK),
-    (8, -1, PANT_DARK),    (8, 0, PANT_BODY),   (8, 1, PANT_MID),    (8, 2, PANT_LIGHT),
+    (6, -3, SKIN_BRIGHT),  # back HAND visible (apex starting)
+    (6, -2, SHIRT_DARK),
+    (6, -1, SHIRT_BODY),
+    (6,  0, SHIRT_MID),
+    (6,  1, SHIRT_LIGHT),
+    (6,  2, SKIN_BRIGHT),  # front hand at hip
 
-    (7, -2, PANT_DARK),
-    (7, -1, PANT_BODY),
-    (7,  0, PANT_BODY),
-    (7,  1, PANT_MID),
-    (7,  2, PANT_LIGHT),
+    (5, -2, BELT_DARK),
+    (5, -1, BELT_DARK),
+    (5,  0, BELT_MID),
+    (5,  1, BELT_MID),
+    (5,  2, BELT_DARK),
 
-    (6, -1, PANT_DARK),
-    (6,  1, PANT_BODY),
-    (6,  2, PANT_LIGHT),
-
-    (5, -1, PANT_BODY),
-    (5,  1, PANT_MID),
-    (5,  2, PANT_LIGHT),
-
+    (4, -2, PANT_DARK),
+    (4, -1, PANT_BODY),
+    (4,  0, PANT_BODY),
     (4,  1, PANT_MID),
     (4,  2, PANT_LIGHT),
-    (4, -2, PANT_DARK),
 
-    (3, -2, BOOT_MID),
-    (3,  1, PANT_DARK),
-    (3,  2, PANT_MID),
+    # Legs same as F1: back foot mid-lift
+    (3, -1, PANT_DARK),
+    (3,  1, PANT_MID),
+    (3,  2, PANT_LIGHT),
 
+    (2, -1, BOOT_MID),
     (2, -2, BOOT_DARK),
-    (2,  1, PANT_DARK),
-    (2,  2, PANT_BODY),
+    (2,  1, PANT_MID),
+    (2,  2, PANT_LIGHT),
 
-    (1,  1, BOOT_DARK),
-    (1,  2, BOOT_MID),
+    (1,  1, PANT_DARK),
+    (1,  2, PANT_BODY),
 
     (0,  1, BOOT_DARK),
     (0,  2, BOOT_MID),
@@ -510,45 +524,62 @@ F5 = cells(
 
 # FRAME 6 — Passing (mirror of F2)
 F6 = cells(
-    (13, -1, SHIRT_DARK),  (13, 0, SHIRT_BODY), (13, 1, SHIRT_MID),  (13, 2, SHIRT_LIGHT),
+    # ─── PASSING MIRROR — between F5 and F7. Same leg kinematics as F2
+    #     (back foot tucked up at hip level). Arm phase mirrors F2:
+    #     back arm at apex of FORWARD swing (extending out left),
+    #     front arm tucked back at body edge.
 
-    (12, -1, SHIRT_DARK),  (12, 0, SHIRT_BODY), (12, 1, SHIRT_MID),  (12, 2, SHIRT_LIGHT),
-    (12, 3, SKIN_MID),
+    (9, -2, SHIRT_DARK),
+    (9, -1, SHIRT_BODY),
+    (9,  0, SHIRT_MID),
+    (9,  1, SHIRT_MID),
+    (9,  2, SHIRT_LIGHT),
 
-    (11, -1, SHIRT_DARK),  (11, 0, SHIRT_BODY), (11, 1, SHIRT_MID),  (11, 2, SHIRT_LIGHT),
-    (11, 3, SKIN_LIGHT),
+    # Arms: back arm reaching forward APEX, front arm tucked
+    (8, -3, SKIN_LIGHT),   # back arm shoulder extension
+    (8, -2, SHIRT_DARK),
+    (8, -1, SHIRT_BODY),
+    (8,  0, SHIRT_MID),
+    (8,  1, SHIRT_MID),
+    (8,  2, SHIRT_LIGHT),
+    (8,  3, SKIN_LIGHT),   # front arm at body edge (tucked)
 
-    (10, -2, SKIN_LIGHT),
-    (10, -1, SHIRT_DARK),  (10, 0, SHIRT_BODY), (10, 1, SHIRT_MID),  (10, 2, SHIRT_LIGHT),
+    (7, -3, SKIN_BRIGHT),  # back forearm apex
+    (7, -2, SHIRT_DARK),
+    (7, -1, SHIRT_BODY),
+    (7,  0, SHIRT_MID),
+    (7,  1, SHIRT_MID),
+    (7,  2, SHIRT_LIGHT),
+    (7,  3, SKIN_MID),     # front forearm tucked
 
-    (9, -2, SKIN_MID),
-    (9, -1, BELT_DARK),    (9, 0, BELT_MID),    (9, 1, BELT_MID),    (9, 2, BELT_DARK),
+    (6, -3, SKIN_PEAK),    # back HAND at apex of forward swing
+    (6, -2, SHIRT_DARK),
+    (6, -1, SHIRT_BODY),
+    (6,  0, SHIRT_MID),
+    (6,  1, SHIRT_LIGHT),
+    (6,  2, SKIN_LIGHT),   # front hand at hip (tucked)
 
-    (8, -1, PANT_DARK),    (8, 0, PANT_BODY),   (8, 1, PANT_MID),    (8, 2, PANT_LIGHT),
+    (5, -2, BELT_DARK),
+    (5, -1, BELT_DARK),
+    (5,  0, BELT_MID),
+    (5,  1, BELT_MID),
+    (5,  2, BELT_DARK),
 
-    (7, -1, PANT_BODY),
-    (7,  0, PANT_DARK),
-    (7,  1, PANT_MID),
-    (7,  2, PANT_LIGHT),
-
-    (6,  0, PANT_BODY),
-    (6,  1, BOOT_DARK),
-    (6,  2, BOOT_MID),
-
-    (5,  1, PANT_MID),
-    (5,  2, PANT_LIGHT),
-
+    # Legs same as F2: back foot tucked high
+    (4, -1, BOOT_DARK),
+    (4,  0, PANT_BODY),
     (4,  1, PANT_MID),
     (4,  2, PANT_LIGHT),
 
-    (3,  1, PANT_BODY),
-    (3,  2, PANT_MID),
+    (3, -1, PANT_DARK),
+    (3,  1, PANT_MID),
+    (3,  2, PANT_LIGHT),
 
-    (2,  1, PANT_DARK),
-    (2,  2, PANT_BODY),
+    (2,  1, PANT_MID),
+    (2,  2, PANT_LIGHT),
 
-    (1,  1, BOOT_DARK),
-    (1,  2, BOOT_MID),
+    (1,  1, PANT_DARK),
+    (1,  2, PANT_BODY),
 
     (0,  1, BOOT_DARK),
     (0,  2, BOOT_MID),
@@ -557,55 +588,70 @@ F6 = cells(
 
 # FRAME 7 — Reaching (mirror of F3, the other foot reaches forward to start cycle again)
 F7 = cells(
-    (13, -1, SHIRT_DARK),  (13, 0, SHIRT_BODY), (13, 1, SHIRT_MID),  (13, 2, SHIRT_LIGHT),
+    # ─── REACH MIRROR — between F6 and F0. Same leg kinematics as F3
+    #     (lead foot reaching forward) but arm phase mirrors F3.
+    #     The arm pattern slides into the F0 strike position.
 
-    (12, -1, SHIRT_DARK),  (12, 0, SHIRT_BODY), (12, 1, SHIRT_MID),  (12, 2, SHIRT_LIGHT),
-    (12, 3, SKIN_SHADOW),  # front arm starts back swing
-    (12, -2, SKIN_LIGHT),  # back arm peaking forward
+    (9, -2, SHIRT_DARK),
+    (9, -1, SHIRT_BODY),
+    (9,  0, SHIRT_MID),
+    (9,  1, SHIRT_MID),
+    (9,  2, SHIRT_LIGHT),
 
-    (11, -1, SHIRT_DARK),  (11, 0, SHIRT_BODY), (11, 1, SHIRT_MID),  (11, 2, SHIRT_LIGHT),
-    (11, 3, SKIN_MID),
-    (11, -2, SKIN_BRIGHT),
+    # Arms: back arm completing forward extension (apex passing),
+    # front arm coming back from F6 receding to F0 back-swing.
+    (8, -3, SKIN_MID),     # back arm dropping from peak forward
+    (8, -2, SHIRT_DARK),
+    (8, -1, SHIRT_BODY),
+    (8,  0, SHIRT_MID),
+    (8,  1, SHIRT_MID),
+    (8,  2, SHIRT_LIGHT),
+    (8,  3, SKIN_MID),     # front arm body edge
 
-    (10, -1, SHIRT_DARK),  (10, 0, SHIRT_BODY), (10, 1, SHIRT_MID),  (10, 2, SHIRT_LIGHT),
-    (10, -2, SKIN_PEAK),   # back hand peak forward
+    (7, -3, SKIN_LIGHT),
+    (7, -2, SHIRT_DARK),
+    (7, -1, SHIRT_BODY),
+    (7,  0, SHIRT_MID),
+    (7,  1, SHIRT_MID),
+    (7,  2, SHIRT_LIGHT),
+    (7,  3, SKIN_LIGHT),
 
-    (9, -1, BELT_DARK),    (9, 0, BELT_MID),    (9, 1, BELT_MID),    (9, 2, BELT_DARK),
+    (6, -3, SKIN_BRIGHT),  # back hand
+    (6, -2, SHIRT_DARK),
+    (6, -1, SHIRT_BODY),
+    (6,  0, SHIRT_MID),
+    (6,  1, SHIRT_LIGHT),
+    (6,  2, SKIN_MID),     # front hand
 
-    (8, -1, PANT_DARK),    (8, 0, PANT_BODY),   (8, 1, PANT_MID),    (8, 2, PANT_LIGHT),
+    (5, -2, BELT_DARK),
+    (5, -1, BELT_DARK),
+    (5,  0, BELT_MID),
+    (5,  1, BELT_MID),
+    (5,  2, BELT_DARK),
 
-    (7, -1, PANT_BODY),
-    (7,  1, PANT_MID),
-    (7,  2, PANT_LIGHT),
+    (4, -1, PANT_DARK),
+    (4,  0, PANT_BODY),
+    (4,  1, PANT_MID),
+    (4,  2, PANT_LIGHT),
 
-    (6, -1, PANT_BODY),
-    (6,  0, PANT_BODY),
-    (6,  2, PANT_LIGHT),
+    # Legs same as F3: planted + lead reaching forward
+    (3,  1, PANT_MID),
+    (3,  2, PANT_LIGHT),
+    (3,  3, PANT_BODY),
 
-    (5, -2, PANT_BODY),
-    (5, -1, PANT_MID),
-    (5,  1, PANT_DARK),
-    (5,  2, PANT_BODY),
+    (2,  1, PANT_MID),
+    (2,  2, PANT_LIGHT),
+    (2,  3, PANT_DARK),
+    (2,  4, PANT_BODY),
 
-    (4, -3, PANT_MID),
-    (4, -2, PANT_LIGHT),
-    (4,  1, PANT_DARK),
-    (4,  2, PANT_BODY),
+    (1,  1, PANT_DARK),
+    (1,  2, PANT_BODY),
+    (1,  3, BOOT_MID),
+    (1,  4, BOOT_DARK),
 
-    (3, -3, PANT_MID),
-    (3,  1, PANT_DARK),
-    (3,  2, PANT_BODY),
-
-    (2, -3, PANT_DARK),
-    (2,  1, PANT_DARK),
-    (2,  2, BOOT_EDGE),
-
-    (1, -3, BOOT_DARK),
-    (1, -2, BOOT_MID),
-    (1,  2, BOOT_DARK),
-
-    (0, -3, BOOT_DARK),
-    (0,  2, BOOT_DARK),
+    (0,  1, BOOT_DARK),
+    (0,  2, BOOT_MID),
+    (0,  4, BOOT_DARK),
 )
 
 
@@ -613,7 +659,7 @@ F7 = cells(
 #   F0 STRIKE_R → F2 PASSING → F4 STRIKE_L → F2 PASSING → back to F0.
 # Pair-up gives a clean 4-beat rhythm; in-between authoring will smooth
 # the transitions later (F1=F0→F2 lerp, F3=F2→F4, etc).
-FRAMES = [F0, F1, F2, F3, F4, F1, F2, F3]
+FRAMES = [F0, F1, F2, F3, F4, F5, F6, F7]
 
 
 # ────────────────────────────────────────────────────────────────────
