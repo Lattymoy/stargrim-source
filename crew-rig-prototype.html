@@ -732,6 +732,7 @@
         let fLift = 0;
         let bLift = 0;
         let hipBob = 0;
+        let walkLeanRad = 0;
 
         if (mode === 'walk') {
           // Procedural walk driven by WALK_KEYFRAMES — foot targets
@@ -763,6 +764,13 @@
           // when both foot X are near 0.
           const spread = (Math.abs(w.footL) + Math.abs(w.footR)) * 0.5;
           hipBob = Math.max(0, 1 - spread * 0.5) * p.walkHipSway;
+          // Stride-modulated forward lean — peaks at strikes (when one
+          // foot is just planted, body weight pitching into it), zeros
+          // out at the passing peak (upright moment over single foot).
+          // |cos(2π · cycle)| → 1 at phase 0 & 0.5 (strikes), 0 at
+          // phase 0.25 & 0.75 (passings). Capped at ~3.4° so the head
+          // doesn't visibly drift away from the shoulders.
+          walkLeanRad = Math.abs(Math.cos(cycle * 2 * Math.PI)) * 0.06;
         } else if (mode === 'idle') {
           // ─── Idle breath (piece 4) ─────────────────────────────
           // Slow phase, single channel. Body rises and falls on the
@@ -784,7 +792,9 @@
         }
 
         // ─── 2. Spine column with body lean ──────────────────────
-        const lean = p.bodyAngle;
+        // Slider lean plus stride-modulated forward lean from walk
+        // kinematics. walkLeanRad is 0 outside of walk mode.
+        const lean = p.bodyAngle + walkLeanRad;
         const sinL = Math.sin(lean);
         const cosL = Math.cos(lean);
 
