@@ -4440,38 +4440,28 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
 
-        // Arm articulation — SINGLE HINGE at sleeve/forearm
-        // boundary (between y=-3 sleeve and y=-4 first skin row).
-        // The forearm+hand swings as one RIGID BLOCK.
-        //
-        // The bArm sprite is 2 cols wide top to bottom. The HAND
-        // (y=-7 + y=-6) forms a 2x2 skin cluster. The FOREARM
-        // (y=-5 + y=-4) is another 2x2 skin cluster directly below.
-        // Together y=-7..-4 is a 2-col-wide × 4-row-tall skin block
-        // that IS the visible hand+forearm.
-        //
-        // Earlier this function used per-row swing scales — y=-7
-        // at 1.2, y=-6 at 0.75, y=-5 at 0.4, y=-4 at 0 — meant to
-        // simulate a pendulum whip. In practice it SHEARED the 2x2
-        // hand cluster into a diagonal of single pixels and pinned
-        // the y=-4 row in place. The pinned y=-4 skin row left a
-        // STATIC HAND-COLORED PATCH at the idle hand position while
-        // the rest smeared away — exactly Mac's 'baked hand on the
-        // lead arm.'
-        //
-        // The fix: ONE scale for the entire forearm+hand. The 2x2
-        // hand cluster stays a 2x2 cluster; the forearm stays a 2x2
-        // cluster; the whole thing translates together with swingX
-        // as a rigid pendulum from the shoulder hinge.
-        //
-        //   y >= -3 (sleeve): scale 0   (anchored at shoulder)
-        //   y <= -4 (forearm + hand):    scale 0.4 (rigid swing)
-        //
-        // Hand reads as a hand at every phase of the cycle — no
-        // diagonal smear, no leftover y=-4 skin patch.
+        // Arm articulation — per-row swing scale that builds from
+        // anchored shoulder through forearm to a HAND that swings
+        // MORE than the forearm (wrist whip). The arm sprite has 2
+        // hand-end pixels per row at y=-7 (the actual hand) and 2
+        // at y=-6 (the forearm/wrist). Previously these were
+        // welded together with the same swingX, so the 2 hand
+        // pixels were just along for the ride. Now they articulate
+        // distinctly:
+        //   y >= -4 (shoulder + upper arm + elbow): dx = 0
+        //   y = -5 (lower upper arm):               dx = swingX · 0.4
+        //   y = -6 (forearm):                       dx = swingX · 0.75
+        //   y = -7 (hand):                          dx = swingX · 1.2
+        // Hand exceeds 1.0 — the pendulum-end-whip effect. The 2
+        // hand pixels travel further per phase than the forearm
+        // beneath them, reading as a wrist bending forward at the
+        // end of each swing arc.
         function rowSwingScale(rowY) {
-          if (rowY >= -3) return 0;
-          return 0.4;
+          if (rowY >= -4) return 0;
+          if (rowY === -5) return 0.4;
+          if (rowY === -6) return 0.75;
+          if (rowY === -7) return 1.2;
+          return 0;
         }
 
         for (const run of part.runs) {
@@ -4613,50 +4603,17 @@
         // Without this, anchoring the seam at -0.5/0.5 leaves the
         // moving outer-pant pixels (x=-2.5,-1.5 back; x=1.5 front)
         // disconnected from the hip seam during stride.
-        // Connector pant pixels at y=-1, -2, -3, -4 — bridge the
-        // inter-leg gap that opens during stride. Each row's
-        // connector sits at canonical x = seamX + (row's dx) using
-        // the same rowOffsets the leg pixels use, so it follows the
-        // same knee-bend / lift curve.
-        //
-        // y=-1: hip seam (anchored at hipMid) — connector extends
-        //   from seam out to where the moving leg's pant edge is.
-        // y=-2: idle data had a center pixel at (3,3)/canonical
-        //   x=-0.5 that Mac REMOVED earlier; the row now has 4 cols
-        //   with a center gap. Stride widens that gap visibly.
-        // y=-3, y=-4: idle data has GAPS at x=-0.5 (no center
-        //   pixel). Stride widens these gaps into visible holes
-        //   between the legs — the 'rear groin region' Mac flagged.
-        //
-        // Each row uses a pant color sampled from that row's own
-        // canonical x=-1.5 (back-pass) / +1.5 (front-pass) idle col,
-        // so the connector blends with the row's shading.
         if (Math.abs(stepDx) > 0.05) {
           const seamX = isBack ? -0.5 : 0.5;
-          const ROW_COLORS_BACK = {
-            '-1': '#683c21',
-            '-2': '#6b3e1f',
-            '-3': '#633e24',
-            '-4': '#3f2317',
-          };
-          const ROW_COLORS_FRONT = {
-            '-1': '#5d381d',
-            '-2': '#5c371c',
-            '-3': '#643e27',
-            '-4': '#342113',
-          };
-          const rowColors = isBack ? ROW_COLORS_BACK : ROW_COLORS_FRONT;
-          for (const rowY of [-1, -2, -3, -4]) {
-            const off = rowOffsets(rowY);
-            const cx = seamX + off.dx;
-            const cy = rowY + off.dy;
-            const lx = j.hipMid.x + cx;
-            const ly = j.hipMid.y + cy;
-            const sx = Math.floor(lx * z);
-            const sy = Math.floor(-(ly + 1) * z);
-            ctx.fillStyle = rowColors[rowY];
-            ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
-          }
+          const seamColor = isBack ? '#64381d' : '#593622'; // sampled from y=-1 row
+          const cx = seamX + stepDx;
+          const cy = -1 + (liftDy * 0.2); // matches y=-1's lift fraction
+          const lx = j.hipMid.x + cx;
+          const ly = j.hipMid.y + cy;
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z);
+          ctx.fillStyle = seamColor;
+          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
         }
 
         ctx.restore();
