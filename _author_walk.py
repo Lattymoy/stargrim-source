@@ -361,56 +361,77 @@ F3 = cells(
 #   In screen terms: front foot still at +x (same position), but it's a different leg
 #   The leg variation can show subtle differences (slightly different boot tone, slightly different lean)
 F4 = cells(
-    (13, -1, SHIRT_DARK),  (13, 0, SHIRT_BODY), (13, 1, SHIRT_MID),  (13, 2, SHIRT_LIGHT),
+    # ─── STRIKE MIRROR — same leg geometry as F0 (planted+lifted),
+    #     but arms swung opposite phase. Back arm now at peak BACK swing
+    #     (tucked toward hip, less extended), front arm at peak FORWARD
+    #     swing (extended forward visibly past body silhouette).
 
-    (12, -2, SKIN_BRIGHT), # back arm SWINGING BACK now (was forward in F0)
-    (12, -1, SHIRT_DARK),  (12, 0, SHIRT_BODY), (12, 1, SHIRT_MID),  (12, 2, SHIRT_LIGHT),
-    (12, 3, SKIN_SHADOW),  # front arm SWINGING FORWARD now
+    # ─── y=9 — shoulders ───
+    (9, -2, SHIRT_DARK),
+    (9, -1, SHIRT_BODY),
+    (9,  0, SHIRT_MID),
+    (9,  1, SHIRT_MID),
+    (9,  2, SHIRT_LIGHT),
 
-    (11, -2, SKIN_LIGHT),
-    (11, -1, SHIRT_DARK),  (11, 0, SHIRT_BODY), (11, 1, SHIRT_MID),  (11, 2, SHIRT_LIGHT),
-    (11, 3, SKIN_SHADOW),
+    # ─── y=8 — back arm now TUCKED (only at x=-2), front arm REACHING ───
+    (8, -2, SKIN_MID),     # back arm shoulder (no further extension)
+    (8, -1, SHIRT_DARK),
+    (8,  0, SHIRT_BODY),
+    (8,  1, SHIRT_MID),
+    (8,  2, SHIRT_LIGHT),
+    (8,  3, SKIN_LIGHT),   # front arm shoulder
+    (8,  4, SKIN_BRIGHT),  # front arm extending forward past body
 
-    (10, -2, SKIN_MID),    # back arm reaching down at apex back
-    (10, -1, SHIRT_DARK),  (10, 0, SHIRT_BODY), (10, 1, SHIRT_MID),  (10, 2, SHIRT_LIGHT),
+    # ─── y=7 — mid torso ───
+    (7, -2, SKIN_LIGHT),
+    (7, -1, SHIRT_DARK),
+    (7,  0, SHIRT_BODY),
+    (7,  1, SHIRT_MID),
+    (7,  2, SHIRT_LIGHT),
+    (7,  3, SKIN_BRIGHT),  # front arm forearm
+    (7,  4, SKIN_PEAK),    # front HAND apex forward
 
-    (9, -1, BELT_DARK),    (9, 0, BELT_MID),    (9, 1, BELT_MID),    (9, 2, BELT_DARK),
+    # ─── y=6 — lower torso, back hand tucked AT hip, front hand high apex ───
+    (6, -2, SKIN_BRIGHT),  # back hand tucked at hip
+    (6, -1, SHIRT_DARK),
+    (6,  0, SHIRT_BODY),
+    (6,  1, SHIRT_MID),
+    (6,  2, SHIRT_LIGHT),
+    # (front arm hand was at y=7 x=4 — apex is higher than hip for forward swing)
 
-    (8, -1, PANT_DARK),    (8, 0, PANT_BODY),   (8, 1, PANT_MID),    (8, 2, PANT_LIGHT),
+    # ─── y=5 — belt ───
+    (5, -2, BELT_DARK),
+    (5, -1, BELT_DARK),
+    (5,  0, BELT_MID),
+    (5,  1, BELT_MID),
+    (5,  2, BELT_DARK),
 
-    # Now LEFT leg (negative x) is FORWARD, RIGHT leg is BACK
-    # Front leg (the "new" lead) — slightly different angle from F0 to vary
-    (7, -2, PANT_DARK),                          # back leg (was right, was front)
-    (7, -1, PANT_BODY),
-    (7,  1, PANT_MID),
-    (7,  2, PANT_LIGHT),
-
-    (6, -2, PANT_DARK),
-    (6,  1, PANT_BODY),
-    (6,  2, PANT_LIGHT),
-
-    (5, -2, PANT_BODY),
-    (5,  1, PANT_MID),
-    (5,  2, PANT_LIGHT),
-
-    (4, -3, PANT_DARK),
-    (4, -2, PANT_BODY),
+    # ─── y=4 — hips ───
+    (4, -2, PANT_DARK),
+    (4, -1, PANT_BODY),
+    (4,  0, PANT_BODY),
     (4,  1, PANT_MID),
     (4,  2, PANT_LIGHT),
 
-    (3, -3, PANT_BODY),
-    (3,  1, PANT_DARK),
-    (3,  2, PANT_MID),
+    # ─── y=3 — thighs ───
+    (3, -2, PANT_DARK),
+    (3, -1, PANT_BODY),
+    (3,  1, PANT_MID),
+    (3,  2, PANT_LIGHT),
 
+    # ─── y=2 — shins ───
     (2, -3, PANT_DARK),
-    (2,  1, PANT_DARK),
-    (2,  2, PANT_BODY),
+    (2, -2, PANT_BODY),
+    (2,  1, PANT_MID),
+    (2,  2, PANT_LIGHT),
 
-    (1, -3, BOOT_MID),
-    (1, -2, BOOT_DARK),
-    (1,  1, BOOT_DARK),
-    (1,  2, BOOT_MID),
+    # ─── y=1 — back foot lifted, front ankle ───
+    (1, -3, BOOT_DARK),
+    (1, -2, BOOT_MID),
+    (1,  1, PANT_DARK),
+    (1,  2, PANT_BODY),
 
+    # ─── y=0 — front foot planted ───
     (0,  1, BOOT_DARK),
     (0,  2, BOOT_MID),
 )
@@ -569,9 +590,11 @@ F7 = cells(
 )
 
 
-# 4-pose cycle: F0 (strike) / F2 (passing) / F0 / F2 ... — drives motion.
-# F1/F3/F5/F7 are halfway frames; for now they reuse nearest anchor pose.
-FRAMES = [F0, F0, F2, F2, F0, F0, F2, F2]
+# 8-frame cycle with 3 distinct authored anchors, each held for 2 frames:
+#   F0 STRIKE_R → F2 PASSING → F4 STRIKE_L → F2 PASSING → back to F0.
+# Pair-up gives a clean 4-beat rhythm; in-between authoring will smooth
+# the transitions later (F1=F0→F2 lerp, F3=F2→F4, etc).
+FRAMES = [F0, F0, F2, F2, F4, F4, F2, F2]
 
 
 # ────────────────────────────────────────────────────────────────────
