@@ -497,7 +497,8 @@
         walkStride: 1.56,       // foot X amplitude (FL: 2.4 × 0.65)
         walkLiftPeak: 1.8,      // peak foot lift (FL: LIFT_PEAK × 1.2)
         walkKneePush: 2.07,     // lift-driven knee X push forward (FL locked)
-        walkArmSwing: 1.0,      // contralateral arm swing amplitude
+        walkHipSway: 1.0,       // hip bob peak (rounded to integer pixels)
+        walkArmSwing: 1.0,      // contralateral arm swing amplitude (reserved)
 
         // Idle breath — same as before, amps small at new scale.
         idleSpeed: 1.2,
@@ -741,31 +742,67 @@
         let bFootY = p.bFootY;
         let fLift = 0;
         let bLift = 0;
+        let fLiftRatio = 0;  // raw (pre-round) lift / liftPeak, [0..1]
+        let bLiftRatio = 0;
         let hipBob = 0;
         let walkLeanRad = 0; // unused — kept for trivial backward compatibility
 
         if (mode === 'walk') {
           // Ported from Project Fist's walkGeo.js walk branch.
-          // phase = af * 2.2 (Fight Life baseline cadence).
+          // phase = af * walkSpeed * 2.2 (FL baseline cadence).
           //
-          // 1. Interpolate WALK_KEYFRAMES → lStep, rStep, lLift, rLift.
-          //    stride = 1.56 baseline (FL: 2.4 × 0.65). liftPeak = 1.8.
-          // 2. Foot positions: hip_baseX + step. Foot Y = ground - lift.
-          // 3. Knees solved via 2-bone IK at the END of resolveJoints
-          //    (where hips/feet/lift are all in scope). Knee X gets a
-          //    forward push proportional to lift (KNEE_FWD_PUSH = 2.07).
+          // 1. interpWalkKeyframes → per-foot stride + lift channels.
+          // 2. Foot Y rises with lift (world Y up; ground = 0).
+          // 3. hipBob — body rises at cross-over, drops at extreme
+          //    stride. ROUNDED to integer so body + legs both move by
+          //    whole-pixel steps and stay aligned (matches FL's
+          //    Math.round(getBodyOffset(...)) discipline — sub-pixel
+          //    bob otherwise creates a 1-pixel gap between body and
+          //    legs because drawRiggedPart's floor(-(y+1)*z) crosses
+          //    pixel thresholds at different fractional Y than the
+          //    procedural leg's per-row iteration).
+          // 4. Knees solved via solveElbow IK + knee-forward push at
+          //    the bottom of resolveJoints.
           const phase = af * p.walkSpeed * 2.2;
           const stride = (p.walkStride != null ? p.walkStride : 1.56);
           const liftPeak = (p.walkLiftPeak != null ? p.walkLiftPeak : 1.8);
           const r = interpWalkKeyframes(phase, stride, liftPeak, facing);
-          // bFoot = back (left in canonical), fFoot = front (right).
-          // resolveJoints uses world-positive X for front-facing.
           fFootX = p.fFootX + r.lStep;
           bFootX = p.bFootX + r.rStep;
-          fLift = r.lLift;
-          bLift = r.rLift;
-          fFootY = fLift; // world Y up; lift raises foot above ground (y=0)
+          // Cross-pull — the lifted foot drifts toward the body
+          // centerline (FL's LIFT_CROSS_PULL = 2.5). Without this the
+          // two feet sweep through the cycle on parallel lines and
+          // the silhouette reads like two pendulums. WITH it, the
+          // lifted foot retreats past center mid-swing so the legs
+          // visibly pass each other — the difference between "walking"
+          // and "shuffling in place". Scaled by liftRatio (raw, pre-
+          // round) so the pull tapers smoothly with the lift curve.
+          //   pullX = -baseFootX × liftRatio × CROSS_PULL
+          // At peak lift (ratio=1), foot X retreats by
+          // baseFootX × CROSS_PULL toward 0. Negative because the
+          // foot baseline is offset from center; pulling AGAINST that
+          // offset brings the foot inward.
+          const CROSS_PULL = 1.5;
+          const fLiftRatioRaw = liftPeak > 0 ? r.lLift / liftPeak : 0;
+          const bLiftRatioRaw = liftPeak > 0 ? r.rLift / liftPeak : 0;
+          fFootX += -p.fFootX * fLiftRatioRaw * CROSS_PULL;
+          bFootX += -p.bFootX * bLiftRatioRaw * CROSS_PULL;
+          // Surface the raw lift ratios for the knee solve below
+          // (knee Y pull-up uses the same continuous lift curve, not
+          // the rounded integer lift).
+          fLiftRatio = fLiftRatioRaw;
+          bLiftRatio = bLiftRatioRaw;
+          // Lifts rounded to integer for clean pixel boot positions.
+          fLift = Math.round(r.lLift);
+          bLift = Math.round(r.rLift);
+          fFootY = fLift;
           bFootY = bLift;
+          // Vertical hip bob — peaks at cross-over moments, zero at
+          // peak stride. Rounded to integer; binary 0/1 at default
+          // walkHipSway = 1.0. Body rises 1 px during cross-over,
+          // settles to baseline during extreme stride.
+          const hipSway = (p.walkHipSway != null ? p.walkHipSway : 1.0);
+          hipBob = Math.round((1 - Math.abs(Math.cos(phase))) * hipSway);
         } else if (mode === 'idle') {
           // ─── Idle breath (piece 4) ─────────────────────────────
           // Slow phase, single channel. Body rises and falls on the
@@ -823,15 +860,15 @@
         if (mode === 'idle') {
           const phase = af * p.idleSpeed;
           shoulderLift = Math.abs(Math.sin(phase)) * p.idleShoulderAmp;
-        } else if (mode === 'walk') {
-          // Shoulder twist follows the contralateral arm swing at 0.3
-          // ratio. Same phase variable as the leg keyframe interp.
-          const phase = af * p.walkSpeed * 2.2;
-          const swing = Math.sin(phase);
-          const tw = (p.walkArmSwing != null ? p.walkArmSwing : 1.0) * 0.3;
-          fShoulderTwist =  swing * tw;
-          bShoulderTwist = -swing * tw;
         }
+        // walk mode: NO shoulder twist. The arm parts (fArm/bArm) are
+        // single-piece sprites anchored at the shoulder X; twisting
+        // the shoulder X without also moving the torso silhouette
+        // creates a visible gap between the body and the arm. Body
+        // and arm stay rigidly attached at shoulderMid.x + REST
+        // offsets, and the entire upper body (incl. arms) rides
+        // hipBob — that's the walk-cadence motion that reads on a
+        // sprite arm, without needing per-joint arm IK rendering.
         const fShoulder = {
           x: shoulderMid.x + REST.frontShoulderX + fShoulderTwist,
           y: shoulderMid.y + REST.frontShoulderY + shoulderLift,
@@ -866,18 +903,13 @@
         let bHandX = p.bHandX;
         let fHandY = p.fHandY;
         let bHandY = p.bHandY;
-        if (mode === 'walk') {
-          // Arms counter-phase the legs: front hand goes back when
-          // front leg is forward, vice versa. Same phase as the leg
-          // keyframe interp. walkArmSwing scales amplitude.
-          const phase = af * p.walkSpeed * 2.2;
-          const swing = Math.sin(phase);
-          const amp = (p.walkArmSwing != null ? p.walkArmSwing : 1.0) * 1.5;
-          // Anti-phase to same-side leg (front foot leads on +sin
-          // peaks; front hand should lead on -sin = phase + π).
-          fHandX = p.fHandX - swing * amp;
-          bHandX = p.bHandX + swing * amp;
-        }
+        // walk mode: NO hand-X swing. The arms render as single-piece
+        // sprites (IDLE_PARTS.fArm/bArm) anchored at the shoulder —
+        // they don't pose to per-joint elbow/hand positions, so an
+        // IK-driven hand swing would compute hand coords that the
+        // renderer never reads. The arms' walking motion comes from
+        // the hipBob propagating up the spine into shoulderMid.y,
+        // which the arm sprite anchor inherits and rides cleanly.
         const fArm = solveArm(
           fShoulder.x, fShoulder.y, fHandX, fHandY,
           -1, REST.upperArm, REST.forearm,
@@ -887,14 +919,26 @@
           -1, REST.upperArm, REST.forearm,
         );
 
-        // ─── 5. Legs — solveElbow + lift-driven knee-forward push ─
-        // Ported from walkGeo.js line 308:
+        // ─── 5. Legs — IK knees with lift-driven Y pull-up + X push ─
+        // Ported from walkGeo.js (lines 308-369):
         //   kneeX = hipX*0.3 + footX*0.7 + lift * KNEE_FWD_PUSH * fc
-        // The IK gives natural Y; we nudge X forward during mid-swing
-        // so the leg reads as bent (knee-up, shin folding) instead of
-        // straight-leg. At lift=0 collapses to natural IK — static pose
-        // stays identical.
+        //   kneeY = midspan - WALK_KNEE_Y_LIFT_PX * liftFrac
+        //
+        // The 2-bone IK gives a natural knee position for any hip/foot
+        // pair. We then:
+        //   1. X push: nudge the knee FORWARD in the facing direction
+        //      by `lift × KNEE_FWD_PUSH` so the swing leg's knee
+        //      visibly leads the foot. Reads as the lifted leg
+        //      cocking forward before heel-strike. At lift=0 the
+        //      push vanishes and IK X is unchanged.
+        //   2. Y pull-up: lift the knee row by `liftRatio × KNEE_Y_LIFT`
+        //      so the swing leg folds tighter (knee closer to hip).
+        //      Without this the natural IK Y can read as a straight
+        //      "high-step" instead of a "fold-and-swing" cycle.
+        // Both modulations vanish at lift=0, so planted legs render
+        // byte-identical to a straight IK knee.
         const KNEE_FWD_PUSH = (p.walkKneePush != null ? p.walkKneePush : 2.07);
+        const KNEE_Y_LIFT = 0.9;
         const fKneeRaw = solveElbow(
           fHip.x, fHip.y, fFootX, fFootY,
           +1, REST.thigh, REST.shin,
@@ -905,11 +949,11 @@
         );
         const fKnee = {
           x: fKneeRaw.x + fLift * KNEE_FWD_PUSH * facing,
-          y: fKneeRaw.y,
+          y: fKneeRaw.y + fLiftRatio * KNEE_Y_LIFT,
         };
         const bKnee = {
           x: bKneeRaw.x + bLift * KNEE_FWD_PUSH * facing,
-          y: bKneeRaw.y,
+          y: bKneeRaw.y + bLiftRatio * KNEE_Y_LIFT,
         };
 
         return {
@@ -4202,35 +4246,47 @@
         //   #48291a  mid
         //   #21140b  deep (inner/shadow side)
         //   #683e21  top-row shadow (under trunk hem)
-        //   #1a110a  boot dark
-        //   #2c1a14  boot mid
+        // Boot palette — darker, slightly grey-brown:
+        //   #1a110a  boot dark (heel rim + toe tip)
+        //   #2c1a14  boot mid (boot body)
+        //   #3a2418  boot highlight (top of boot, where ankle meets)
         const PANT_OUTER = "#5c371c";
         const PANT_MID   = "#48291a";
         const PANT_INNER = "#21140b";
         const PANT_TOP   = "#683e21";
         const BOOT_DARK  = "#1a110a";
         const BOOT_MID   = "#2c1a14";
+        const BOOT_HI    = "#3a2418";
+
+        // Determine ground level for the lift signal (how high above
+        // ground the foot is). Used to gate toe-drop articulation.
+        const liftAmount = Math.max(0, foot.y);
 
         const hx = Math.round(hip.x);
         const fx = Math.round(foot.x);
         const kx = Math.round(knee.x);
         const legTopY = Math.floor(hip.y);
         const footY = Math.floor(foot.y);
-        // Bare leg ends 1 row above the boot top (boot occupies foot.y row)
+        // Bare leg ends 1 row above the boot top (boot ankle row at
+        // footY + 1; leg pant runs above that)
         const shinBotY = footY + 1;
         if (legTopY <= shinBotY) {
           // Foot too high — leg fully collapsed; just draw boot.
-          drawBoot(fx, footY);
+          drawBoot(fx, footY, liftAmount);
           ctx.restore();
           return;
         }
 
-        // Knee pivot row — halfway down the rendered span. Span
-        // shrinks naturally when the foot lifts (footY rises with
-        // ground at 0), so the knee row rises with the foot. Leg
-        // FOLDS rather than telescopes.
+        // Knee pivot row — clamped IK knee Y. The IK puts the knee
+        // at the natural anatomical bend, including the lift-driven
+        // Y pull-up applied in resolveJoints. Clamped to span so
+        // edge cases (foot near hip) don't push the pivot outside
+        // the leg. Pre-IK-pivot we used midspan, which gave the same
+        // result for symmetric (planted) poses but didn't follow the
+        // lift-driven bend through the swing phase.
         const span = legTopY - shinBotY;
-        const kneePivotY = legTopY - Math.floor(span * 0.5);
+        const ikKneeY = Math.round(knee.y);
+        const kneePivotY = Math.max(shinBotY + 1, Math.min(legTopY - 1, ikKneeY));
 
         for (let y = legTopY; y >= shinBotY; y--) {
           let cx;
@@ -4250,18 +4306,31 @@
           const midX   = cxR;
           const innerX = side < 0 ? cxR + 1 : cxR - 1;
           const isTopRow = y === legTopY;
-          drawLegPixel(outerX, y, isTopRow ? PANT_TOP : PANT_OUTER);
+          const isKneeRow = y === kneePivotY;
+          // Top-of-thigh shadow under the trunk hem (PANT_TOP).
+          // Knee row gets a highlight on the outer (front-facing)
+          // column — reads as the kneecap catching overhead light.
+          // Inner column at the knee row stays PANT_INNER (deep
+          // shadow behind the kneecap).
+          drawLegPixel(outerX, y, isTopRow ? PANT_TOP : (isKneeRow ? PANT_TOP : PANT_OUTER));
           drawLegPixel(midX,   y, isTopRow ? PANT_TOP : PANT_MID);
           drawLegPixel(innerX, y, PANT_INNER);
-          // Thigh-bulge: 4th outer-side column on the thigh segment
+          // Thigh-bulge: 4th outer-side column on the thigh segment.
+          // The bulge is OUTBOARD of the leg silhouette, so it
+          // tapers off the leg shape — adds visual mass to the
+          // thigh muscle without widening the shin.
           if (y >= kneePivotY) {
             const thighX = side < 0 ? cxR - 2 : cxR + 2;
             drawLegPixel(thighX, y, isTopRow ? PANT_TOP : PANT_OUTER);
           }
         }
 
-        // Boot — 3 wide at foot.y, touching ground (y=0) when planted
-        drawBoot(fx, footY);
+        // Boot — 4 wide. Heel block (cx-1 + cx) + toe block (cx+1 +
+        // cx+2) in canonical facing-right orientation. On lift > 0.5
+        // the toe drops 1 row below the heel for swing articulation
+        // (foot points down through the air; FL's WALK_ANKLE_TILT
+        // approximation).
+        drawBoot(fx, footY, liftAmount);
 
         ctx.restore();
 
@@ -4271,10 +4340,31 @@
           ctx.fillStyle = color;
           ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
         }
-        function drawBoot(wx, wy) {
-          drawLegPixel(wx - 1, wy, BOOT_DARK);
-          drawLegPixel(wx,     wy, BOOT_MID);
-          drawLegPixel(wx + 1, wy, BOOT_DARK);
+        function drawBoot(cx, fy, lift) {
+          // Boot top row — ankle catch, slightly lighter than the
+          // boot body. Sits 1 row ABOVE the ground (boot rises out
+          // of the pant). For the canonical right-facing boot:
+          //   cx-1   cx   cx+1   cx+2
+          //   heel   heel  toe    toe-tip
+          // The 'toe' end (cx+1, cx+2) is the forward direction.
+          // When the foot lifts, toe drops 1 row → boot rotates
+          // down at the toe.
+          const toeAir = lift > 0.5;
+          // Heel column (back, 2 wide): cx-1 + cx at fy
+          drawLegPixel(cx - 1, fy, BOOT_DARK);
+          drawLegPixel(cx,     fy, BOOT_MID);
+          // Toe extension — 2 cols forward of the heel.
+          // toeY: drops 1 row below ground if foot lifted enough
+          //       to articulate the toe-down (foot pointing down
+          //       through the air).
+          const toeY = toeAir ? fy - 1 : fy;
+          drawLegPixel(cx + 1, toeY, BOOT_MID);
+          drawLegPixel(cx + 2, toeY, BOOT_DARK);
+          // Boot ankle highlight — 1 pixel on top of the heel for
+          // the rim. Stays at fy + 1 (one row above ground / boot
+          // body) regardless of lift since the ankle sits with the
+          // shin above the boot.
+          drawLegPixel(cx, fy + 1, BOOT_HI);
         }
       }
 
@@ -4543,7 +4633,7 @@
         { key: 'walkStride', label: 'stride amp', min: 0.3, max: 3, step: 0.05 },
         { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 4, step: 0.1 },
         { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 4, step: 0.05 },
-        { key: 'walkArmSwing', label: 'arm swing amp', min: 0, max: 3, step: 0.05 },
+        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 2, step: 0.05 },
         { section: 'Idle (only active when idle)' },
         { key: 'idleSpeed', label: 'breath rate (rad/s)', min: 0.3, max: 4, step: 0.1 },
         { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 0.8, step: 0.02 },
