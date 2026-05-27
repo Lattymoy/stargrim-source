@@ -492,18 +492,11 @@
         bFootY: 0,
 
         // Walk — ported from Project Fist's walkGeo.js tuning,
-        // then dialed WAY DOWN for Pace's smaller side-view character.
-        // FL's character is bigger AND boxers in 3/4 view show bare
-        // legs that read knee bend naturally. Pace's character is
-        // small, side view, wearing pants — wide stride + per-row
-        // angled interp at this scale produces visible diagonal
-        // pixel stair-steps that read as stretched / distorted, not
-        // articulated. Subtle values, no knee X push (the IK alone
-        // gives natural bend), small lift.
-        walkSpeed: 1.0,         // cadence (phase = af · speed · 2.2)
-        walkStride: 0.5,        // foot X amplitude (small subtle shuffle)
-        walkLiftPeak: 1.0,      // peak foot lift (1 px, rounded to integer)
-        walkKneePush: 0,        // knee forward push DISABLED — IK alone
+        // tuned for Pace's small side-view character.
+        walkSpeed: 1.8,         // cadence — faster than FL baseline
+        walkStride: 0.5,        // foot X amplitude (subtle shuffle)
+        walkLiftPeak: 1.0,      // peak foot lift (rounded to integer)
+        walkKneePush: 0,        // knee X push (IK natural; slider exposed)
         walkHipSway: 1.0,       // hip bob peak (rounded to integer)
         walkArmSwing: 1.0,      // reserved (arms ride hipBob only)
 
@@ -4213,87 +4206,97 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
 
-        // Pant palette sampled from IDLE_PARTS.legs:
-        //   #5c371c  warm light (outer/sun side)
-        //   #48291a  mid
-        //   #21140b  deep (inner/shadow side)
-        //   #683e21  top-row shadow (under trunk hem)
-        // Boot palette — darker, slightly grey-brown:
-        //   #1a110a  boot dark (heel rim + toe tip)
-        //   #2c1a14  boot mid (boot body)
-        //   #3a2418  boot highlight (top of boot, where ankle meets)
-        const PANT_OUTER = "#5c371c";
-        const PANT_MID   = "#48291a";
-        const PANT_INNER = "#21140b";
-        const PANT_TOP   = "#683e21";
-        const BOOT_DARK  = "#1a110a";
-        const BOOT_MID   = "#2c1a14";
-        const BOOT_HI    = "#3a2418";
-
-        // Determine ground level for the lift signal (how high above
-        // ground the foot is). Used to gate toe-drop articulation.
-        const liftAmount = Math.max(0, foot.y);
+        // Palettes sampled DIRECTLY from IDLE_PARTS.legs runs so the
+        // walk legs read as the same garment as idle. Row index 0 =
+        // just above the boot (deepest pant row); higher indices =
+        // toward the hip (warmer tones at top).
+        //
+        // Each entry: [outer, mid, inner]. side=-1 (back leg) swaps
+        // outer/inner so the LIT face stays away from the camera-
+        // facing midline; side=+1 (front leg) keeps the conventional
+        // order so the lit side catches the light from the front.
+        const PANT_PALETTE = [
+          // row 0 (just-above-boot, was idle y=-3) — saturated dark
+          ['#643e27', '#633e24', '#4d2b21'],
+          // row 1 (mid pant, idle y=-2) — bright outer
+          ['#5c371c', '#6b3e1f', '#442a19'],
+          // row 2 (upper pant, idle y=-1) — warm mid
+          ['#5d381d', '#683c21', '#64381d'],
+          // row 3 (just-below-hip, idle y=0) — warm top
+          ['#59351d', '#683e18', '#613e22'],
+          // row 4+ (extras above — same warm top tone if leg is
+          // taller than idle's 4 pant rows; only fires when hipBob
+          // is at peak and the leg span stretches by 1 row)
+          ['#59351d', '#683e18', '#613e22'],
+        ];
+        // Boot — 2-row dark band sampled from idle's bottom rows
+        // (y=-5 and y=-4). Row 0 (ground row, was y=-5) is the
+        // darkest; row 1 (just above ground, was y=-4) slightly
+        // lighter, transitioning into the pant.
+        const BOOT_BOTTOM = ['#231508', '#25170e', '#1f1509'];  // outer, mid, inner — was idle y=-5
+        const BOOT_TOP    = ['#3f2210', '#3f2317', '#211104'];  // was idle y=-4
 
         const hx = Math.round(hip.x);
         const fx = Math.round(foot.x);
         const kx = Math.round(knee.x);
         const legTopY = Math.floor(hip.y);
         const footY = Math.floor(foot.y);
-        // Bare leg ends 1 row above the boot top (boot ankle row at
-        // footY + 1; leg pant runs above that)
-        const shinBotY = footY + 1;
-        if (legTopY <= shinBotY) {
-          // Foot too high — leg fully collapsed; just draw boot.
-          drawBoot(fx, footY, liftAmount);
+        // Boot occupies footY (ground row) AND footY+1 (just above);
+        // pant runs above the boot from footY+2 up to legTopY.
+        const pantBotY = footY + 2;
+        if (legTopY < pantBotY) {
+          // Leg fully collapsed (foot near hip) — just boot.
+          drawBoot(fx, footY, foot.y, hip.x - foot.x);
           ctx.restore();
           return;
         }
 
-        // Knee pivot row — midspan of the leg. Span shrinks
-        // naturally with foot lift; knee row rises with the foot.
-        const span = legTopY - shinBotY;
+        // Knee pivot row — midspan of the pant span. Span shrinks
+        // with foot lift; pivot rises naturally so the leg folds
+        // rather than telescopes.
+        const span = legTopY - pantBotY;
         const kneePivotY = legTopY - Math.floor(span * 0.5);
 
-        // 2-col leg (was 3-col + 4th thigh-bulge). The wider 3+1
-        // layout produced a silhouette ~60% wider than IDLE's
-        // single-sprite legs, which read as chunky / distorted at
-        // Pace's character scale. 2-col matches IDLE's compactness
-        // and the silhouette stays clean through the stride.
-        //
-        // side=-1 (back leg):  outer=cx-1 (deeper toward back),
-        //                      inner=cx   (toward front leg)
-        // side=+1 (front leg): inner=cx-1 (toward back leg),
-        //                      outer=cx   (deeper toward front)
-        // PANT_OUTER on outer col, PANT_INNER (shadow) on inner —
-        // gives each leg dimension without an extra width column.
-        for (let y = legTopY; y >= shinBotY; y--) {
+        // PANT — 3 cols per leg matching the per-row IDLE palette.
+        // Row index increases from bottom-most pant row up to leg
+        // top, mapping into PANT_PALETTE.
+        const pantRows = legTopY - pantBotY + 1;
+        for (let y = legTopY; y >= pantBotY; y--) {
           let cx;
           if (y >= kneePivotY) {
             const denom = legTopY - kneePivotY;
             const t = denom > 0 ? (legTopY - y) / denom : 0;
             cx = hip.x * (1 - t) + knee.x * t;
           } else {
-            const denom = kneePivotY - shinBotY;
+            const denom = kneePivotY - pantBotY;
             const t = denom > 0 ? (kneePivotY - y) / denom : 1;
             cx = knee.x * (1 - t) + foot.x * t;
           }
           const cxR = Math.round(cx);
-          // 2 cols: one outer, one inner. Side determines orientation.
-          const outerX = side < 0 ? cxR - 1 : cxR;
-          const innerX = side < 0 ? cxR     : cxR - 1;
-          const isTopRow = y === legTopY;
-          // Top row uses PANT_TOP (shadow under trunk hem). Knee
-          // row also gets a subtle highlight on the outer col.
-          drawLegPixel(outerX, y, isTopRow ? PANT_TOP : PANT_OUTER);
-          drawLegPixel(innerX, y, isTopRow ? PANT_TOP : PANT_INNER);
+          // Map row to palette index: pantBotY → 0, legTopY → pantRows-1
+          const rowIdx = Math.min(PANT_PALETTE.length - 1, y - pantBotY);
+          const pal = PANT_PALETTE[rowIdx];
+          // 3 cols: cxR-1, cxR, cxR+1. side determines which side is outer.
+          const outerColor = pal[0];
+          const midColor = pal[1];
+          const innerColor = pal[2];
+          // side<0 = back leg: outer toward -x, inner toward +x (body)
+          // side>0 = front leg: outer toward +x, inner toward -x (body)
+          if (side < 0) {
+            drawLegPixel(cxR - 1, y, outerColor);
+            drawLegPixel(cxR,     y, midColor);
+            drawLegPixel(cxR + 1, y, innerColor);
+          } else {
+            drawLegPixel(cxR - 1, y, innerColor);
+            drawLegPixel(cxR,     y, midColor);
+            drawLegPixel(cxR + 1, y, outerColor);
+          }
         }
 
-        // Boot — 4 wide. Heel block (cx-1 + cx) + toe block (cx+1 +
-        // cx+2) in canonical facing-right orientation. On lift > 0.5
-        // the toe drops 1 row below the heel for swing articulation
-        // (foot points down through the air; FL's WALK_ANKLE_TILT
-        // approximation).
-        drawBoot(fx, footY, liftAmount);
+        // Boot — 2 rows, 3 cols each. The boot lives at footY and
+        // footY+1; sits at foot.x position (which carries through
+        // the stride and lift). Both rows are dark.
+        drawBoot(fx, footY, foot.y, hip.x - foot.x);
 
         ctx.restore();
 
@@ -4303,19 +4306,32 @@
           ctx.fillStyle = color;
           ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
         }
-        function drawBoot(cx, fy, lift) {
-          // Boot — 3 wide, sized to match the 2-col leg above with
-          // one heel pixel back and one toe pixel forward (canonical
-          // facing-right orientation):
-          //   cx-1   cx   cx+1
-          //   heel   mid  toe
-          // On lift > 0.5 the toe drops 1 row below the heel/mid
-          // for foot articulation through the swing (foot-down).
-          const toeAir = lift > 0.5;
-          drawLegPixel(cx - 1, fy, BOOT_DARK);
-          drawLegPixel(cx,     fy, BOOT_MID);
-          const toeY = toeAir ? fy - 1 : fy;
-          drawLegPixel(cx + 1, toeY, BOOT_DARK);
+        function drawBoot(cx, fy, footYReal, hipDx) {
+          // Boot 3 cols × 2 rows matching idle's bottom 2 rows.
+          // Bottom row (ground, fy) uses BOOT_BOTTOM, top row
+          // (fy+1) uses BOOT_TOP (lighter, transition into pant).
+          //
+          // side-aware col ordering: when the foot is ahead of the
+          // hip (hipDx < 0, foot has stepped forward), the toe side
+          // is at +x; when behind, toe is at -x. The boot's lighter
+          // 'inner' col leans toward the body, darker 'outer' away.
+          const bottomOuter = BOOT_BOTTOM[0];
+          const bottomMid = BOOT_BOTTOM[1];
+          const bottomInner = BOOT_BOTTOM[2];
+          const topOuter = BOOT_TOP[0];
+          const topMid = BOOT_TOP[1];
+          const topInner = BOOT_TOP[2];
+          // hipDx < 0 means foot is forward of hip in canonical
+          // facing → toe-side is +x. side variable (-1=back leg,
+          // +1=front leg) already tracks visible-side orientation
+          // for cohesion with pant cols.
+          const toeOnRight = side > 0;
+          drawLegPixel(cx - 1, fy, toeOnRight ? bottomInner : bottomOuter);
+          drawLegPixel(cx,     fy, bottomMid);
+          drawLegPixel(cx + 1, fy, toeOnRight ? bottomOuter : bottomInner);
+          drawLegPixel(cx - 1, fy + 1, toeOnRight ? topInner : topOuter);
+          drawLegPixel(cx,     fy + 1, topMid);
+          drawLegPixel(cx + 1, fy + 1, toeOnRight ? topOuter : topInner);
         }
       }
 
