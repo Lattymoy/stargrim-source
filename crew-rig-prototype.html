@@ -4334,6 +4334,36 @@
             { y: -5, x:  4, w: 1, c: "#2c1a14", k: "b" },  // toe highlight
           ],
         },
+
+        // ─── REACH-BACK — foot behind hip at ground level ───
+        // The trailing-leg moment: foot fully back, leg straightened
+        // backward, push-off about to happen. Mirror of reach but
+        // re-shaded so the front (visible from screen) side reads as
+        // the bright column even though the leg's geometric heading
+        // is reversed.
+        'reach-back': {
+          runs: [
+            // Thigh top
+            { y: -1, x: -1, w: 1, c: "#0e0703", k: "p" },
+            { y: -1, x:  0, w: 1, c: "#1a0e05", k: "p" },
+            { y: -1, x:  1, w: 1, c: "#2c1a0e", k: "p" },
+            // Thigh angling back
+            { y: -2, x: -2, w: 1, c: "#0e0703", k: "p" },
+            { y: -2, x: -1, w: 1, c: "#1a0e05", k: "p" },
+            { y: -2, x:  0, w: 1, c: "#2c1a0e", k: "p" },
+            // Knee back, slight highlight on the inner (front-facing) side
+            { y: -3, x: -3, w: 1, c: "#0e0703", k: "p" },
+            { y: -3, x: -2, w: 1, c: "#1a0e05", k: "p" },
+            { y: -3, x: -1, w: 1, c: "#48291a", k: "p" },
+            // Shin extending toward back foot
+            { y: -4, x: -3, w: 1, c: "#1a0e05", k: "p" },
+            { y: -4, x: -2, w: 1, c: "#2c1a0e", k: "p" },
+            // Foot planted behind hip — heel back, toe pointing forward (visible)
+            { y: -5, x: -4, w: 1, c: "#080404", k: "b" },  // heel
+            { y: -5, x: -3, w: 1, c: "#16100c", k: "b" },
+            { y: -5, x: -2, w: 1, c: "#2c1a14", k: "b" },  // toe (front-facing edge)
+          ],
+        },
       };
 
       // Pre-classify every LEG_POSES run so recolor() can swap palettes.
@@ -4410,6 +4440,16 @@
       function drawRiggedWalk(p) {
         const j = resolveJoints(p);
 
+        // The hand X already swings via resolveJoints (walkArmSwing
+        // controls amplitude). Translate the rigid arm parts by a
+        // fraction of that swing so the arm visibly slides forward/back
+        // through the cycle instead of staying nailed to the shoulder.
+        // 0.55 ratio reads as a believable arm swing without making the
+        // shoulder appear to detach from the torso.
+        const armSwingRatio = 0.55;
+        const fArmDx = (j.fHand.x - p.fHandX) * armSwingRatio;
+        const bArmDx = (j.bHand.x - p.bHandX) * armSwingRatio;
+
         // BACK leg pose first (drawn behind torso)
         const bPoseKey = selectLegPose(j.bHip, j.bKnee, j.bFoot);
         drawRiggedPart(LEG_POSES[bPoseKey], j.bHip.x, j.bHip.y, p);
@@ -4417,14 +4457,14 @@
         // TORSO at the shoulder anchor (rides hip bob via joint math)
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
 
-        // BACK ARM at back shoulder
-        drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x,   j.bShoulder.y,   p);
+        // BACK ARM, shifted by partial back-hand swing
+        drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x + bArmDx,  j.bShoulder.y,   p);
 
         // HEAD at the head pivot (bobs with the body)
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
 
-        // FRONT ARM in front of the torso
-        drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x,   j.fShoulder.y,   p);
+        // FRONT ARM in front of the torso, shifted by front-hand swing
+        drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x + fArmDx,  j.fShoulder.y,   p);
 
         // FRONT leg pose drawn LAST so it sits in front of the body
         const fPoseKey = selectLegPose(j.fHip, j.fKnee, j.fFoot);
@@ -4449,8 +4489,9 @@
         if (liftY > 0.75) return 'lift';
         // Foot barely lifted (heel about to leave ground)
         if (liftY > 0.25) return 'heel-rise';
-        // Foot at ground level but visibly offset → reaching
-        if (Math.abs(reachX) > 1.2) return 'reach';
+        // Foot at ground level but visibly offset → reaching in either direction
+        if (reachX > 1.2) return 'reach';
+        if (reachX < -1.2) return 'reach-back';
         // Default: planted directly under hip
         return 'planted';
       }
