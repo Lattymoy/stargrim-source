@@ -4364,6 +4364,47 @@
       //       'front' draws only the front leg pixels (after body,
       //       so the front leg sits in front of the torso).
       // ═════════════════════════════════════════════════════════
+      // ═════════════════════════════════════════════════════════
+      // drawWalkArm — render an arm sprite with per-row X swing.
+      //
+      // The arm sprites (fArm/bArm) span rows y=-7 (shoulder cap) to
+      // y=-1 (hand). For walking arm swing without breaking the
+      // body-arm seam, the SHOULDER row stays welded to the torso
+      // (dx=0) while the HAND end gets the full swing X. Rows in
+      // between linearly interpolate — so the upper arm tilts and
+      // the forearm trails, producing a natural-looking swing arc
+      // out of a static sprite.
+      //
+      // swingX is the world-X offset to apply at the hand row.
+      // Caller passes counter-phase to the same-side leg's stride
+      // so the arms move opposite to the legs (contralateral swing).
+      // ═════════════════════════════════════════════════════════
+      function drawWalkArm(part, shoulderX, shoulderY, swingX, p) {
+        const z = p.zoom;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(facing, 1);
+
+        const TOP_Y = -7; // shoulder cap row
+        const BOT_Y = -1; // hand row
+        const SPAN = TOP_Y - BOT_Y; // -6
+
+        for (const run of part.runs) {
+          // t = 0 at shoulder, 1 at hand
+          const t = (TOP_Y - run.y) / SPAN;
+          const dx = swingX * t;
+
+          const lx = shoulderX + run.x + dx;
+          const ly = shoulderY + run.y;
+          const sx = Math.floor(lx * z);
+          const sy = Math.floor(-(ly + 1) * z);
+          ctx.fillStyle = run.c;
+          ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
+        }
+
+        ctx.restore();
+      }
+
       function drawWalkLegsHalf(j, p, half, drawHipBlock) {
         const z = p.zoom;
         ctx.save();
@@ -4475,14 +4516,24 @@
       // ═════════════════════════════════════════════════════════
       function drawRiggedWalk(p) {
         const j = resolveJoints(p);
+
+        // Arm swing — contralateral to same-side leg. When a foot
+        // strides forward, the same-side arm swings BACK and vice
+        // versa. Amplitude is 1.5x the leg's stepDx for visible
+        // swing on a small sprite; the per-row interp in drawWalkArm
+        // anchors the shoulder (no torso-arm seam break) while the
+        // hand carries the full swing.
+        const ARM_SWING_AMP = 2.0;
+        const bSwingX = -(j.bFoot.x - p.bFootX) * ARM_SWING_AMP;
+        const fSwingX = -(j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
+
         // Background pass — 'front' half (x>=0 pixels) + hip block.
         drawWalkLegsHalf(j, p, 'front', /*drawHipBlock=*/true);
-        // Body, drawn over the background leg.
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
-        drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x,   j.bShoulder.y,   p);
+        drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, p);
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
-        drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x,   j.fShoulder.y,   p);
-        // Foreground pass — lead leg ('back' half, x<0 pixels) on top.
+        drawWalkArm(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, fSwingX, p);
+        // Foreground pass — lead leg ('back' half) on top.
         drawWalkLegsHalf(j, p, 'back', /*drawHipBlock=*/false);
       }
 
