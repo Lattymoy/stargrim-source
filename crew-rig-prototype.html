@@ -4434,39 +4434,66 @@
         ctx.restore();
       }
 
-      function drawWalkArm(part, shoulderX, shoulderY, swingX, p) {
+      function drawWalkArm(part, shoulderX, shoulderY, swingX, p, isBack) {
         const z = p.zoom;
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
 
         // Arm articulation — per-row swing scale that builds from
-        // anchored shoulder through forearm to a HAND that swings
-        // MORE than the forearm (wrist whip). The arm sprite has 2
-        // hand-end pixels per row at y=-7 (the actual hand) and 2
-        // at y=-6 (the forearm/wrist). Previously these were
-        // welded together with the same swingX, so the 2 hand
-        // pixels were just along for the ride. Now they articulate
-        // distinctly:
-        //   y >= -4 (shoulder + upper arm + elbow): dx = 0
-        //   y = -5 (lower upper arm):               dx = swingX · 0.4
-        //   y = -6 (forearm):                       dx = swingX · 0.75
-        //   y = -7 (hand):                          dx = swingX · 1.2
-        // Hand exceeds 1.0 — the pendulum-end-whip effect. The 2
-        // hand pixels travel further per phase than the forearm
-        // beneath them, reading as a wrist bending forward at the
-        // end of each swing arc.
+        // anchored shoulder (sleeve rows) through forearm to a HAND
+        // that swings MORE than the forearm (wrist whip).
+        //
+        // bArm sprite structure: rows y=-1 to y=-3 are SLEEVE (navy,
+        // 2 cols at canonical x=-1, x=-2). Rows y=-4 to y=-7 are
+        // SKIN — y=-7 and y=-6 are the HAND (2 cols), y=-5 and y=-4
+        // are the FOREARM (2 cols full thickness).
+        //
+        // Earlier the elbow was at y=-5, so y=-4 skin stayed
+        // anchored. The static y=-4 row LOOKED like a baked-on
+        // hand even as the rest of the forearm swung beneath it.
+        // The elbow is actually at the sleeve/skin boundary (y=-4
+        // is the first skin row, just below the sleeve), so the
+        // whole y=-4 to y=-7 forearm should swing.
+        //
+        //   y >= -3 (sleeve): scale 0   (anchored)
+        //   y = -4 (upper forearm):  scale 0.3
+        //   y = -5 (mid forearm):    scale 0.6
+        //   y = -6 (wrist/forearm):  scale 0.95
+        //   y = -7 (hand):           scale 1.3  (pendulum whip)
         function rowSwingScale(rowY) {
-          if (rowY >= -4) return 0;
-          if (rowY === -5) return 0.4;
-          if (rowY === -6) return 0.75;
-          if (rowY === -7) return 1.2;
+          if (rowY >= -3) return 0;
+          if (rowY === -4) return 0.3;
+          if (rowY === -5) return 0.6;
+          if (rowY === -6) return 0.95;
+          if (rowY === -7) return 1.3;
           return 0;
         }
 
+        // Torso interior clipping — when bArm swings forward (or
+        // fArm swings back), the hand/forearm pixels enter the
+        // torso silhouette. Drawing them on top of the torso reads
+        // as the arm OVERLAPPING the body, which breaks the side-
+        // view perspective (the back arm should pass BEHIND the
+        // body, not in front of it). Skip pixels whose post-swing
+        // world x lands inside the torso interior.
+        //
+        // Torso runs span world x=-2.5..1.5 (5 cols at half-integer
+        // x with shoulderMid.x = 0). For back arm we hide when world
+        // x > -2 (past torso left col, into interior). For front arm
+        // we hide when world x < 2 (past torso right col).
+        const torsoLeft = -2;
+        const torsoRight = 2;
+
         for (const run of part.runs) {
           const dx = swingX * rowSwingScale(run.y);
-          const lx = shoulderX + run.x + dx;
+          const worldX = shoulderX + run.x + dx;
+
+          // Skip if inside torso interior (perspective-hidden).
+          if (isBack && worldX > torsoLeft) continue;
+          if (!isBack && worldX < torsoRight) continue;
+
+          const lx = worldX;
           const ly = shoulderY + run.y;
           const sx = Math.floor(lx * z);
           const sy = Math.floor(-(ly + 1) * z);
@@ -4589,31 +4616,60 @@
           ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
         }
 
-        // Connector pant pixel at y=-1 — bridges the gap that opens
-        // between the anchored hip-seam and the leg's moving outer
-        // pixels during stride. Drawn on the leg-pass (back or front)
-        // at the position where the seam pixel WOULD have been if it
-        // travelled with the leg.
+        // Connector pant pixels at y=-1, -2, -3, -4 — bridge the
+        // inter-leg gap that opens during stride.
         //
-        // For the back leg pass: connector at run.x = -0.5 + stepDx
-        // — extends the back leg's hip-row out toward whatever
-        // direction the leg is striding.
-        // For the front leg pass: connector at run.x = 0.5 + stepDx.
+        // Each row's connector sits at canonical x = seamX + (row's
+        // dx), where seamX = -0.5 for the back leg pass and +0.5 for
+        // the front leg pass. The row's dx and dy come from the same
+        // rowOffsets function the leg pixels use, so the connector
+        // follows the same knee-bend / lift curve as the rest of the
+        // leg.
         //
-        // Without this, anchoring the seam at -0.5/0.5 leaves the
-        // moving outer-pant pixels (x=-2.5,-1.5 back; x=1.5 front)
-        // disconnected from the hip seam during stride.
+        // y=-1: hip seam — the seam pixel itself is anchored at
+        //   hipMid, so this connector extends the leg's row out to
+        //   meet the moving outer-pant pixels (x=-2.5,-1.5 back;
+        //   x=1.5 front).
+        // y=-2: hip-to-thigh transition. In idle the (3,3)/(0.5)
+        //   seam pixel was REMOVED by Mac, so the row has 4 cols
+        //   with a center gap. During stride that gap WIDENS — the
+        //   connector fills it.
+        // y=-3, y=-4: thigh and lower thigh. Idle data has GAPS
+        //   at x=-0.5 (no center pixel). Stride widens these gaps
+        //   into visible holes between the legs (rear groin region).
+        //
+        // Each row uses a per-row pant color sampled from that row's
+        // own canonical-x=-1.5 / +1.5 pixel, so the connector blends
+        // with the row's shading.
         if (Math.abs(stepDx) > 0.05) {
           const seamX = isBack ? -0.5 : 0.5;
-          const seamColor = isBack ? '#64381d' : '#593622'; // sampled from y=-1 row
-          const cx = seamX + stepDx;
-          const cy = -1 + (liftDy * 0.2); // matches y=-1's lift fraction
-          const lx = j.hipMid.x + cx;
-          const ly = j.hipMid.y + cy;
-          const sx = Math.floor(lx * z);
-          const sy = Math.floor(-(ly + 1) * z);
-          ctx.fillStyle = seamColor;
-          ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
+          // Per-row colors sampled from IDLE_PARTS.legs at the leg's
+          // inner-edge column for each row. Back uses x=-1.5 colors,
+          // front uses x=+1.5 colors.
+          const ROW_COLORS_BACK = {
+            '-1': '#683c21', // y=-1 x=-1.5 idle pant
+            '-2': '#6b3e1f', // y=-2 x=-1.5
+            '-3': '#633e24', // y=-3 x=-1.5
+            '-4': '#3f2317', // y=-4 x=-1.5 (transition shadow)
+          };
+          const ROW_COLORS_FRONT = {
+            '-1': '#5d381d', // y=-1 x=1.5
+            '-2': '#5c371c', // y=-2 x=1.5
+            '-3': '#643e27', // y=-3 x=1.5
+            '-4': '#342113', // y=-4 x=1.5
+          };
+          const rowColors = isBack ? ROW_COLORS_BACK : ROW_COLORS_FRONT;
+          for (const rowY of [-1, -2, -3, -4]) {
+            const off = rowOffsets(rowY);
+            const cx = seamX + off.dx;
+            const cy = rowY + off.dy;
+            const lx = j.hipMid.x + cx;
+            const ly = j.hipMid.y + cy;
+            const sx = Math.floor(lx * z);
+            const sy = Math.floor(-(ly + 1) * z);
+            ctx.fillStyle = rowColors[rowY];
+            ctx.fillRect(sx, sy, Math.ceil(z), Math.ceil(z));
+          }
         }
 
         ctx.restore();
@@ -4650,9 +4706,9 @@
         // Background pass — 'front' half (x>=0 pixels) + hip block.
         drawWalkLegsHalf(j, p, 'front', /*drawHipBlock=*/true);
         drawWalkTorso(j.shoulderMid.x, j.shoulderMid.y, p);
-        drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, p);
+        drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, p, /*isBack=*/true);
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
-        drawWalkArm(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, fSwingX, p);
+        drawWalkArm(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, fSwingX, p, /*isBack=*/false);
         // Foreground pass — lead leg ('back' half) on top.
         drawWalkLegsHalf(j, p, 'back', /*drawHipBlock=*/false);
       }
