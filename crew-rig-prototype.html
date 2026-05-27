@@ -483,6 +483,64 @@
       //   4. Solve arms (slider hand targets)
       //   5. Solve legs (placed hips → computed feet) + knee-forward push
       // ─────────────────────────────────────────────────────────
+      // ─────────────────────────────────────────────────────────
+      // WALK_FRAME_PARTS — 8-frame walk cycle, full pixel art per frame.
+      // Each frame is a complete reference frame (legs, torso, head,
+      // arms baked in) extracted from the original walk reference JPGs.
+      // Used by drawRiggedWalk for the LEGS only (the animated stride);
+      // upper body comes from idle parts so the walk matches idle scale.
+      // ─────────────────────────────────────────────────────────
+      const WALK_FRAME_PARTS = [
+        {
+          anchorX: 2.5000, size: [6, 16],
+          legs: [{y:0,x:0,w:1,c:"#23150a"}, {y:0,x:1,w:1,c:"#24160b"}, {y:0,x:2,w:1,c:"#23150a"}, {y:0,x:3,w:1,c:"#1f1108"}, {y:0,x:4,w:2,c:"#21140b"}, {y:1,x:1,w:1,c:"#3b2114"}, {y:1,x:3,w:1,c:"#2a180c"}, {y:1,x:4,w:1,c:"#361d09"}, {y:2,x:1,w:1,c:"#693c1d"}, {y:2,x:2,w:1,c:"#362418"}, {y:2,x:3,w:1,c:"#482813"}, {y:2,x:4,w:1,c:"#573720"}, {y:3,x:1,w:1,c:"#4c2810"}, {y:3,x:2,w:1,c:"#61391f"}, {y:3,x:3,w:1,c:"#52321b"}, {y:3,x:4,w:1,c:"#5c371d"}, {y:4,x:0,w:1,c:"#fcc38e"}, {y:4,x:1,w:1,c:"#f5ae70"}, {y:4,x:2,w:1,c:"#332616"}, {y:4,x:3,w:1,c:"#5d351b"}, {y:4,x:4,w:1,c:"#3e281a"}, {y:4,x:5,w:1,c:"#331500"}],
+          torso: [{y:5,x:0,w:1,c:"#f6bf87"}, {y:5,x:1,w:1,c:"#f8b076"}, {y:5,x:2,w:1,c:"#1b2b42"}, {y:5,x:3,w:1,c:"#1d3050"}, {y:5,x:4,w:1,c:"#1d2a3d"}, {y:5,x:5,w:1,c:"#be7049"}, {y:6,x:0,w:1,c:"#f9c490"}, {y:6,x:1,w:1,c:"#f8ad76"}, {y:6,x:2,w:1,c:"#232c49"}, {y:6,x:3,w:1,c:"#202e53"}, {y:6,x:4,w:1,c:"#22344c"}, {y:7,x:1,w:1,c:"#362627"}, {y:7,x:2,w:1,c:"#1e2f4b"}, {y:7,x:3,w:1,c:"#202e51"}, {y:7,x:4,w:1,c:"#213057"}, {y:8,x:0,w:1,c:"#23314e"}, {y:8,x:1,w:1,c:"#222e54"}, {y:8,x:2,w:1,c:"#1f2e4d"}, {y:8,x:3,w:1,c:"#202d50"}, {y:8,x:4,w:1,c:"#243151"}, {y:9,x:1,w:1,c:"#202d50"}, {y:9,x:2,w:1,c:"#1f304c"}, {y:9,x:4,w:1,c:"#202739"}],
+          head: [{y:10,x:1,w:1,c:"#4e2b15"}, {y:10,x:2,w:1,c:"#fbb27d"}, {y:10,x:3,w:1,c:"#f9b378"}, {y:10,x:4,w:1,c:"#faaf78"}, {y:10,x:5,w:1,c:"#1c1209"}, {y:11,x:0,w:1,c:"#4d2d16"}, {y:11,x:1,w:1,c:"#f8b277"}, {y:11,x:2,w:1,c:"#382008"}, {y:11,x:3,w:1,c:"#f4f6f1"}, {y:11,x:4,w:1,c:"#120400"}, {y:11,x:5,w:1,c:"#190c06"}, {y:12,x:0,w:1,c:"#482a12"}, {y:12,x:1,w:1,c:"#4b2d15"}, {y:12,x:2,w:1,c:"#6f3917"}, {y:12,x:3,w:1,c:"#f7b17d"}, {y:12,x:4,w:1,c:"#fab071"}, {y:12,x:5,w:1,c:"#1a0d07"}, {y:13,x:0,w:1,c:"#733c15"}, {y:13,x:1,w:1,c:"#713d18"}, {y:13,x:2,w:1,c:"#71381b"}, {y:13,x:3,w:1,c:"#743b1d"}, {y:13,x:4,w:1,c:"#6e361b"}, {y:13,x:5,w:1,c:"#69351d"}, {y:14,x:1,w:1,c:"#713922"}, {y:14,x:2,w:1,c:"#753a1a"}, {y:14,x:3,w:1,c:"#733a1c"}, {y:14,x:4,w:1,c:"#753a1c"}, {y:14,x:5,w:1,c:"#733b1a"}, {y:15,x:2,w:1,c:"#733a1c"}, {y:15,x:3,w:1,c:"#743b1d"}, {y:15,x:4,w:1,c:"#733a1c"}, {y:15,x:5,w:1,c:"#321f19"}],
+        },
+        {
+          anchorX: 3.2000, size: [7, 16],
+          legs: [{y:0,x:0,w:2,c:"#20130b"}, {y:0,x:4,w:1,c:"#26150d"}, {y:0,x:5,w:1,c:"#24160d"}, {y:0,x:6,w:1,c:"#20130b"}, {y:1,x:0,w:1,c:"#2e1c10"}, {y:1,x:4,w:1,c:"#65371d"}, {y:1,x:5,w:1,c:"#382214"}, {y:2,x:0,w:1,c:"#352116"}, {y:2,x:1,w:1,c:"#492912"}, {y:2,x:2,w:1,c:"#402514"}, {y:2,x:3,w:1,c:"#34261b"}, {y:2,x:4,w:1,c:"#663d21"}, {y:3,x:1,w:1,c:"#3d2616"}, {y:3,x:2,w:1,c:"#391e0d"}, {y:3,x:3,w:1,c:"#683b1a"}, {y:3,x:4,w:1,c:"#673e22"}, {y:4,x:1,w:1,c:"#2d2018"}, {y:4,x:2,w:1,c:"#633a1e"}, {y:4,x:3,w:1,c:"#683b1c"}, {y:4,x:4,w:1,c:"#301a0c"}],
+          torso: [{y:5,x:0,w:1,c:"#feaf74"}, {y:5,x:2,w:1,c:"#1c2f4d"}, {y:5,x:3,w:1,c:"#1f3356"}, {y:5,x:4,w:1,c:"#142134"}, {y:5,x:5,w:1,c:"#240a00"}, {y:5,x:6,w:1,c:"#d1804b"}, {y:6,x:0,w:1,c:"#fbad6f"}, {y:6,x:2,w:2,c:"#202e51"}, {y:6,x:4,w:1,c:"#16253c"}, {y:6,x:5,w:1,c:"#c18058"}, {y:6,x:6,w:1,c:"#be7d53"}, {y:7,x:0,w:1,c:"#875530"}, {y:7,x:1,w:1,c:"#7f6451"}, {y:7,x:2,w:1,c:"#19283b"}, {y:7,x:3,w:1,c:"#1f2f51"}, {y:7,x:4,w:1,c:"#1e2d4c"}, {y:7,x:5,w:1,c:"#4f3e37"}, {y:8,x:1,w:1,c:"#223053"}, {y:8,x:2,w:1,c:"#21304f"}, {y:8,x:3,w:1,c:"#1e2d4e"}, {y:8,x:4,w:1,c:"#202d4f"}, {y:8,x:5,w:1,c:"#1d2530"}, {y:9,x:1,w:1,c:"#1c2834"}, {y:9,x:2,w:1,c:"#222d4b"}, {y:9,x:3,w:1,c:"#2a2d3e"}, {y:9,x:4,w:1,c:"#1a273a"}],
+          head: [{y:10,x:1,w:1,c:"#40281e"}, {y:10,x:2,w:1,c:"#fcc294"}, {y:10,x:3,w:1,c:"#fbb077"}, {y:10,x:4,w:1,c:"#f7af74"}, {y:10,x:5,w:1,c:"#f7ac73"}, {y:11,x:0,w:1,c:"#30231b"}, {y:11,x:1,w:1,c:"#daa573"}, {y:11,x:2,w:1,c:"#401400"}, {y:11,x:3,w:1,c:"#fdf9f8"}, {y:11,x:5,w:1,c:"#f1b97e"}, {y:12,x:1,w:1,c:"#4d2913"}, {y:12,x:2,w:1,c:"#723f22"}, {y:12,x:3,w:1,c:"#f0ac7b"}, {y:12,x:4,w:1,c:"#f3ae75"}, {y:12,x:5,w:1,c:"#fbb57a"}, {y:13,x:0,w:1,c:"#37231a"}, {y:13,x:1,w:1,c:"#7a3b18"}, {y:13,x:2,w:1,c:"#743a15"}, {y:13,x:3,w:1,c:"#74381c"}, {y:13,x:4,w:1,c:"#723e19"}, {y:13,x:5,w:1,c:"#6f3a1b"}, {y:13,x:6,w:1,c:"#78401b"}, {y:14,x:1,w:1,c:"#6a3c24"}, {y:14,x:2,w:1,c:"#703a18"}, {y:14,x:3,w:1,c:"#75381b"}, {y:14,x:4,w:1,c:"#743919"}, {y:14,x:5,w:1,c:"#753a1c"}, {y:14,x:6,w:1,c:"#713b19"}, {y:15,x:2,w:1,c:"#6f452d"}, {y:15,x:3,w:1,c:"#73371b"}, {y:15,x:4,w:1,c:"#72391c"}, {y:15,x:5,w:1,c:"#7b3c1d"}],
+        },
+        {
+          anchorX: 3.0000, size: [8, 16],
+          legs: [{y:0,x:0,w:1,c:"#241a11"}, {y:0,x:1,w:1,c:"#1f1209"}, {y:0,x:5,w:1,c:"#23160d"}, {y:0,x:6,w:1,c:"#211509"}, {y:1,x:0,w:1,c:"#1e1108"}, {y:1,x:1,w:1,c:"#322014"}, {y:1,x:5,w:1,c:"#392912"}, {y:1,x:6,w:1,c:"#382113"}, {y:1,x:7,w:1,c:"#21140b"}, {y:2,x:1,w:1,c:"#462712"}, {y:2,x:2,w:1,c:"#462713"}, {y:2,x:4,w:1,c:"#6a3f1d"}, {y:2,x:5,w:1,c:"#644026"}, {y:3,x:1,w:1,c:"#2b2219"}, {y:3,x:2,w:1,c:"#422513"}, {y:3,x:3,w:1,c:"#614631"}, {y:3,x:4,w:1,c:"#6c3e1d"}, {y:3,x:5,w:1,c:"#231a13"}, {y:4,x:2,w:1,c:"#4d2c19"}, {y:4,x:3,w:1,c:"#6e3d1c"}, {y:4,x:4,w:1,c:"#684420"}],
+          torso: [{y:5,x:0,w:1,c:"#fab480"}, {y:5,x:2,w:1,c:"#1e3152"}, {y:5,x:3,w:1,c:"#1e3350"}, {y:5,x:4,w:1,c:"#252e55"}, {y:5,x:5,w:1,c:"#1d2532"}, {y:6,x:0,w:1,c:"#f3ac6e"}, {y:6,x:2,w:1,c:"#223053"}, {y:6,x:3,w:1,c:"#202f50"}, {y:6,x:4,w:1,c:"#202d4f"}, {y:6,x:5,w:1,c:"#1c2230"}, {y:6,x:7,w:1,c:"#f4ad77"}, {y:7,x:0,w:1,c:"#7a5636"}, {y:7,x:1,w:1,c:"#946d4e"}, {y:7,x:2,w:1,c:"#1c283e"}, {y:7,x:3,w:1,c:"#202e51"}, {y:7,x:4,w:1,c:"#202b49"}, {y:7,x:5,w:1,c:"#16243f"}, {y:7,x:6,w:1,c:"#f8ab67"}, {y:7,x:7,w:1,c:"#56381c"}, {y:8,x:1,w:1,c:"#25315b"}, {y:8,x:2,w:1,c:"#213155"}, {y:8,x:3,w:1,c:"#222d4d"}, {y:8,x:4,w:1,c:"#1e2d4c"}, {y:8,x:5,w:1,c:"#212e4e"}, {y:9,x:2,w:1,c:"#1d2a3d"}, {y:9,x:3,w:1,c:"#1f2d50"}, {y:9,x:5,w:1,c:"#1d2434"}],
+          head: [{y:10,x:2,w:1,c:"#4d2d14"}, {y:10,x:3,w:1,c:"#fab478"}, {y:10,x:4,w:1,c:"#f9ae75"}, {y:10,x:5,w:1,c:"#fbaf75"}, {y:10,x:6,w:1,c:"#1b282e"}, {y:11,x:1,w:1,c:"#4b2b16"}, {y:11,x:2,w:1,c:"#f8b277"}, {y:11,x:3,w:1,c:"#4a240f"}, {y:11,x:4,w:1,c:"#f8f9f4"}, {y:12,x:1,w:1,c:"#472617"}, {y:12,x:2,w:1,c:"#4c2c17"}, {y:12,x:3,w:1,c:"#61381a"}, {y:12,x:4,w:1,c:"#f4a56d"}, {y:12,x:5,w:1,c:"#f9b47d"}, {y:13,x:1,w:1,c:"#733b1a"}, {y:13,x:2,w:1,c:"#6f3a1b"}, {y:13,x:3,w:1,c:"#733b1a"}, {y:13,x:4,w:1,c:"#743b1d"}, {y:13,x:5,w:1,c:"#6c341b"}, {y:13,x:6,w:1,c:"#7d3e1d"}, {y:14,x:2,w:1,c:"#70371c"}, {y:14,x:3,w:1,c:"#70371a"}, {y:14,x:4,w:1,c:"#72391b"}, {y:14,x:5,w:1,c:"#74391b"}, {y:14,x:6,w:1,c:"#75381b"}, {y:15,x:3,w:1,c:"#73381a"}, {y:15,x:4,w:1,c:"#6f3819"}, {y:15,x:5,w:1,c:"#773a1d"}],
+        },
+        {
+          anchorX: 2.3333, size: [8, 16],
+          legs: [{y:0,x:0,w:1,c:"#22130c"}, {y:0,x:1,w:1,c:"#24180c"}, {y:0,x:6,w:1,c:"#1f140e"}, {y:1,x:0,w:1,c:"#231508"}, {y:1,x:1,w:1,c:"#2f1f12"}, {y:1,x:6,w:1,c:"#22150c"}, {y:1,x:7,w:1,c:"#23150c"}, {y:2,x:0,w:1,c:"#1a1007"}, {y:2,x:1,w:1,c:"#431e03"}, {y:2,x:2,w:1,c:"#3f230e"}, {y:2,x:5,w:1,c:"#412613"}, {y:2,x:6,w:1,c:"#452a19"}, {y:2,x:7,w:1,c:"#2f1b10"}, {y:3,x:1,w:1,c:"#291e18"}, {y:3,x:2,w:1,c:"#694022"}, {y:3,x:3,w:1,c:"#664a32"}, {y:3,x:4,w:1,c:"#2e1a0f"}, {y:3,x:5,w:1,c:"#422716"}, {y:3,x:6,w:1,c:"#2c231c"}, {y:4,x:2,w:1,c:"#673c1c"}, {y:4,x:3,w:1,c:"#6c3f20"}, {y:4,x:4,w:1,c:"#55311b"}, {y:4,x:5,w:1,c:"#2a1d15"}],
+          torso: [{y:5,x:1,w:1,c:"#6e462c"}, {y:5,x:2,w:1,c:"#25354f"}, {y:5,x:3,w:1,c:"#223249"}, {y:5,x:4,w:1,c:"#1f334e"}, {y:5,x:6,w:1,c:"#f8b37a"}, {y:5,x:7,w:1,c:"#f3a96c"}, {y:6,x:1,w:1,c:"#b97244"}, {y:6,x:2,w:1,c:"#1f2e4b"}, {y:6,x:3,w:1,c:"#223254"}, {y:6,x:4,w:1,c:"#223256"}, {y:6,x:5,w:1,c:"#624c34"}, {y:6,x:6,w:1,c:"#f8ad74"}, {y:6,x:7,w:1,c:"#f0aa6c"}, {y:7,x:1,w:1,c:"#754426"}, {y:7,x:2,w:1,c:"#1c3554"}, {y:7,x:3,w:1,c:"#202e51"}, {y:7,x:4,w:1,c:"#1a263e"}, {y:7,x:5,w:1,c:"#8e6f6a"}, {y:7,x:6,w:1,c:"#674426"}, {y:8,x:2,w:1,c:"#162636"}, {y:8,x:3,w:2,c:"#212f54"}, {y:8,x:5,w:1,c:"#1e2b4d"}, {y:9,x:2,w:1,c:"#1b2433"}, {y:9,x:3,w:1,c:"#202f56"}, {y:9,x:4,w:1,c:"#212e50"}, {y:9,x:5,w:1,c:"#202835"}],
+          head: [{y:10,x:2,w:1,c:"#442a1b"}, {y:10,x:3,w:1,c:"#f2b17b"}, {y:10,x:4,w:1,c:"#f9b079"}, {y:10,x:5,w:1,c:"#fbaf73"}, {y:10,x:6,w:1,c:"#f7ac73"}, {y:11,x:1,w:1,c:"#442a19"}, {y:11,x:2,w:1,c:"#fbbe87"}, {y:11,x:3,w:1,c:"#4a250a"}, {y:11,x:4,w:1,c:"#fbf7f4"}, {y:11,x:6,w:1,c:"#fdb57b"}, {y:12,x:1,w:1,c:"#432b1f"}, {y:12,x:2,w:1,c:"#4a2a13"}, {y:12,x:3,w:1,c:"#77411f"}, {y:12,x:4,w:1,c:"#eca36c"}, {y:12,x:5,w:1,c:"#fbb27d"}, {y:12,x:6,w:1,c:"#f7ac72"}, {y:13,x:1,w:1,c:"#6e3f2b"}, {y:13,x:2,w:1,c:"#733a1d"}, {y:13,x:3,w:1,c:"#723c1a"}, {y:13,x:4,w:1,c:"#793d1b"}, {y:13,x:5,w:1,c:"#703b1b"}, {y:13,x:6,w:1,c:"#6f3c21"}, {y:13,x:7,w:1,c:"#7e3a13"}, {y:14,x:2,w:1,c:"#773b19"}, {y:14,x:3,w:1,c:"#76391c"}, {y:14,x:4,w:2,c:"#71381a"}, {y:14,x:6,w:1,c:"#703b1b"}, {y:14,x:7,w:1,c:"#6a3a24"}, {y:15,x:3,w:1,c:"#6b381d"}, {y:15,x:4,w:1,c:"#72391b"}, {y:15,x:5,w:1,c:"#743919"}, {y:15,x:6,w:1,c:"#753917"}],
+        },
+        {
+          anchorX: 2.0000, size: [6, 16],
+          legs: [{y:0,x:0,w:1,c:"#25170e"}, {y:0,x:1,w:1,c:"#23150c"}, {y:0,x:2,w:1,c:"#22140b"}, {y:0,x:3,w:1,c:"#1f120a"}, {y:0,x:4,w:1,c:"#211308"}, {y:1,x:0,w:1,c:"#342417"}, {y:1,x:1,w:1,c:"#42230f"}, {y:1,x:2,w:1,c:"#241309"}, {y:1,x:3,w:1,c:"#26180f"}, {y:2,x:0,w:1,c:"#63442f"}, {y:2,x:1,w:1,c:"#674023"}, {y:2,x:2,w:1,c:"#291403"}, {y:2,x:3,w:1,c:"#392315"}, {y:3,x:0,w:1,c:"#382c20"}, {y:3,x:1,w:1,c:"#633a1c"}, {y:3,x:2,w:1,c:"#624229"}, {y:3,x:3,w:1,c:"#472814"}, {y:4,x:0,w:1,c:"#e6c09b"}, {y:4,x:1,w:1,c:"#eead73"}, {y:4,x:2,w:1,c:"#261207"}, {y:4,x:3,w:1,c:"#492a16"}],
+          torso: [{y:5,x:0,w:1,c:"#e1b590"}, {y:5,x:1,w:1,c:"#f9b272"}, {y:5,x:2,w:1,c:"#14192c"}, {y:5,x:3,w:1,c:"#1e2f4b"}, {y:6,x:0,w:1,c:"#e8c19a"}, {y:6,x:1,w:1,c:"#f4af78"}, {y:6,x:2,w:1,c:"#1f2d4a"}, {y:6,x:3,w:1,c:"#203054"}, {y:6,x:4,w:1,c:"#160805"}, {y:7,x:1,w:1,c:"#47342e"}, {y:7,x:2,w:1,c:"#262e53"}, {y:7,x:3,w:1,c:"#212f54"}, {y:8,x:0,w:1,c:"#273244"}, {y:8,x:1,w:1,c:"#1f2e55"}, {y:8,x:2,w:1,c:"#202f50"}, {y:8,x:3,w:1,c:"#212e50"}, {y:8,x:4,w:1,c:"#19253b"}, {y:9,x:1,w:1,c:"#1f304c"}, {y:9,x:2,w:1,c:"#242d4c"}, {y:9,x:3,w:1,c:"#21273d"}],
+          head: [{y:10,x:1,w:1,c:"#3f1000"}, {y:10,x:2,w:1,c:"#f9b177"}, {y:10,x:3,w:1,c:"#fbb379"}, {y:10,x:4,w:1,c:"#f8ad76"}, {y:11,x:0,w:1,c:"#542f12"}, {y:11,x:1,w:1,c:"#f9b47b"}, {y:11,x:2,w:1,c:"#2d120b"}, {y:11,x:4,w:1,c:"#f4b97d"}, {y:12,x:0,w:1,c:"#482718"}, {y:12,x:1,w:1,c:"#482311"}, {y:12,x:2,w:1,c:"#713513"}, {y:12,x:3,w:1,c:"#fab57e"}, {y:12,x:4,w:1,c:"#fcb774"}, {y:13,x:0,w:1,c:"#773b17"}, {y:13,x:1,w:1,c:"#70391a"}, {y:13,x:2,w:1,c:"#783c18"}, {y:13,x:3,w:1,c:"#6d3b1a"}, {y:13,x:4,w:1,c:"#70371a"}, {y:13,x:5,w:1,c:"#753a1c"}, {y:14,x:1,w:1,c:"#75391d"}, {y:14,x:2,w:1,c:"#71381a"}, {y:14,x:3,w:1,c:"#753a1a"}, {y:14,x:4,w:1,c:"#723a19"}, {y:14,x:5,w:1,c:"#6d3b16"}, {y:15,x:1,w:1,c:"#311e0f"}, {y:15,x:2,w:1,c:"#733a1c"}, {y:15,x:3,w:1,c:"#723b1c"}, {y:15,x:4,w:1,c:"#70381d"}],
+        },
+        {
+          anchorX: 3.2000, size: [7, 16],
+          legs: [{y:0,x:0,w:1,c:"#20130a"}, {y:0,x:1,w:1,c:"#23150c"}, {y:0,x:4,w:1,c:"#1e1109"}, {y:0,x:5,w:1,c:"#22130c"}, {y:0,x:6,w:1,c:"#221409"}, {y:1,x:0,w:1,c:"#221107"}, {y:1,x:1,w:1,c:"#2b1d10"}, {y:1,x:4,w:1,c:"#29150a"}, {y:1,x:5,w:1,c:"#361f0f"}, {y:1,x:6,w:1,c:"#2c211b"}, {y:2,x:0,w:1,c:"#1f150c"}, {y:2,x:1,w:1,c:"#472a18"}, {y:2,x:2,w:1,c:"#442813"}, {y:2,x:4,w:1,c:"#693c1d"}, {y:2,x:5,w:1,c:"#633c1f"}, {y:3,x:1,w:1,c:"#2d261c"}, {y:3,x:2,w:1,c:"#392210"}, {y:3,x:3,w:1,c:"#4d2d14"}, {y:3,x:4,w:1,c:"#643d1c"}, {y:3,x:5,w:1,c:"#261c13"}, {y:4,x:1,w:1,c:"#291f16"}, {y:4,x:2,w:1,c:"#f2b17b"}, {y:4,x:3,w:1,c:"#d7a27a"}, {y:4,x:4,w:1,c:"#633a1a"}],
+          torso: [{y:5,x:1,w:1,c:"#2b241a"}, {y:5,x:2,w:1,c:"#f7b175"}, {y:5,x:3,w:1,c:"#a3825f"}, {y:5,x:4,w:1,c:"#1b2c57"}, {y:5,x:5,w:1,c:"#192535"}, {y:5,x:6,w:1,c:"#bf7948"}, {y:6,x:1,w:1,c:"#2e251e"}, {y:6,x:2,w:1,c:"#f6b17a"}, {y:6,x:3,w:1,c:"#19253d"}, {y:6,x:4,w:1,c:"#223055"}, {y:6,x:5,w:1,c:"#1d2d44"}, {y:6,x:6,w:1,c:"#b87548"}, {y:7,x:2,w:1,c:"#3f2f2f"}, {y:7,x:3,w:1,c:"#162640"}, {y:7,x:4,w:1,c:"#202e55"}, {y:7,x:5,w:1,c:"#1f2f49"}, {y:8,x:2,w:1,c:"#1f2d54"}, {y:8,x:3,w:1,c:"#1f2e4d"}, {y:8,x:4,w:1,c:"#1f2d52"}, {y:8,x:5,w:1,c:"#1e2c47"}, {y:9,x:2,w:1,c:"#1f2d50"}, {y:9,x:3,w:1,c:"#202e51"}, {y:9,x:4,w:1,c:"#262b49"}, {y:9,x:5,w:1,c:"#1c2939"}],
+          head: [{y:10,x:2,w:1,c:"#46251c"}, {y:10,x:3,w:1,c:"#fbb579"}, {y:10,x:4,w:1,c:"#f8b076"}, {y:10,x:5,w:1,c:"#fbae76"}, {y:10,x:6,w:1,c:"#29180e"}, {y:11,x:1,w:1,c:"#482813"}, {y:11,x:2,w:1,c:"#f9b27a"}, {y:11,x:3,w:1,c:"#412210"}, {y:11,x:4,w:1,c:"#f7f9f6"}, {y:11,x:5,w:1,c:"#130000"}, {y:12,x:1,w:1,c:"#442513"}, {y:12,x:2,w:1,c:"#4f2c16"}, {y:12,x:3,w:1,c:"#67381a"}, {y:12,x:4,w:1,c:"#f8ab75"}, {y:12,x:5,w:1,c:"#f8af7c"}, {y:13,x:1,w:1,c:"#783e16"}, {y:13,x:2,w:1,c:"#72391c"}, {y:13,x:3,w:1,c:"#6e3313"}, {y:13,x:4,w:1,c:"#6f371c"}, {y:13,x:5,w:1,c:"#75391d"}, {y:13,x:6,w:1,c:"#7d3e1f"}, {y:14,x:2,w:1,c:"#77371e"}, {y:14,x:3,w:1,c:"#71381a"}, {y:14,x:4,w:1,c:"#733a1c"}, {y:14,x:5,w:1,c:"#72391b"}, {y:14,x:6,w:1,c:"#713c1a"}, {y:15,x:3,w:2,c:"#72391b"}, {y:15,x:5,w:1,c:"#71381a"}],
+        },
+        {
+          anchorX: 4.7500, size: [8, 16],
+          legs: [{y:0,x:1,w:1,c:"#21140b"}, {y:0,x:5,w:1,c:"#1a110a"}, {y:0,x:6,w:1,c:"#23150a"}, {y:0,x:7,w:1,c:"#1c130c"}, {y:1,x:0,w:1,c:"#1e140b"}, {y:1,x:1,w:1,c:"#341e10"}, {y:1,x:5,w:1,c:"#633e23"}, {y:1,x:6,w:1,c:"#3b1f11"}, {y:1,x:7,w:1,c:"#372416"}, {y:2,x:0,w:1,c:"#21170e"}, {y:2,x:1,w:1,c:"#31190d"}, {y:2,x:2,w:1,c:"#432815"}, {y:2,x:4,w:1,c:"#301e10"}, {y:2,x:5,w:1,c:"#724119"}, {y:2,x:7,w:1,c:"#2c231c"}, {y:3,x:2,w:1,c:"#422714"}, {y:3,x:3,w:1,c:"#583925"}, {y:3,x:4,w:1,c:"#70421e"}, {y:3,x:5,w:1,c:"#5c3c25"}, {y:4,x:2,w:1,c:"#301e10"}, {y:4,x:3,w:1,c:"#633c1b"}, {y:4,x:4,w:1,c:"#6a3b1d"}],
+          torso: [{y:5,x:0,w:1,c:"#f7be89"}, {y:5,x:1,w:1,c:"#fab479"}, {y:5,x:2,w:1,c:"#1f2e4f"}, {y:5,x:3,w:1,c:"#1f304e"}, {y:5,x:4,w:1,c:"#1d324d"}, {y:5,x:5,w:1,c:"#182335"}, {y:6,x:0,w:1,c:"#fdca9b"}, {y:6,x:1,w:1,c:"#f3ae73"}, {y:6,x:2,w:1,c:"#233253"}, {y:6,x:3,w:1,c:"#202e53"}, {y:6,x:4,w:1,c:"#1f2d50"}, {y:6,x:5,w:1,c:"#16253a"}, {y:6,x:7,w:1,c:"#f2a972"}, {y:7,x:1,w:1,c:"#f7a969"}, {y:7,x:2,w:1,c:"#272942"}, {y:7,x:3,w:1,c:"#1e2e48"}, {y:7,x:4,w:1,c:"#1b2a49"}, {y:7,x:5,w:1,c:"#1d2c4b"}, {y:7,x:6,w:1,c:"#76533f"}, {y:7,x:7,w:1,c:"#f4b27e"}, {y:8,x:1,w:1,c:"#232939"}, {y:8,x:2,w:1,c:"#232d50"}, {y:8,x:3,w:1,c:"#1f2e4d"}, {y:8,x:4,w:1,c:"#202f50"}, {y:8,x:5,w:1,c:"#203054"}, {y:8,x:6,w:1,c:"#13253d"}, {y:9,x:2,w:1,c:"#1c2840"}, {y:9,x:3,w:1,c:"#1e2d54"}, {y:9,x:4,w:1,c:"#272d45"}, {y:9,x:5,w:1,c:"#1b2b44"}],
+          head: [{y:10,x:2,w:1,c:"#462a1c"}, {y:10,x:3,w:1,c:"#f9b578"}, {y:10,x:4,w:1,c:"#f9b177"}, {y:10,x:5,w:1,c:"#f9b176"}, {y:10,x:6,w:1,c:"#f9ae74"}, {y:11,x:1,w:1,c:"#422b19"}, {y:11,x:2,w:1,c:"#ecb07a"}, {y:11,x:3,w:1,c:"#472309"}, {y:11,x:4,w:1,c:"#f4f5f7"}, {y:11,x:6,w:1,c:"#f7b376"}, {y:12,x:1,w:1,c:"#472712"}, {y:12,x:2,w:1,c:"#4c2913"}, {y:12,x:3,w:1,c:"#6e3b1e"}, {y:12,x:4,w:1,c:"#eea76f"}, {y:12,x:5,w:1,c:"#f8b27e"}, {y:12,x:6,w:1,c:"#f5ae70"}, {y:13,x:1,w:1,c:"#733e1f"}, {y:13,x:2,w:1,c:"#763e1d"}, {y:13,x:3,w:1,c:"#743b1d"}, {y:13,x:4,w:1,c:"#79391d"}, {y:13,x:5,w:1,c:"#713519"}, {y:13,x:6,w:1,c:"#723d1e"}, {y:13,x:7,w:1,c:"#753a1a"}, {y:14,x:2,w:1,c:"#70381d"}, {y:14,x:3,w:1,c:"#713a1c"}, {y:14,x:4,w:1,c:"#753a1a"}, {y:14,x:5,w:1,c:"#76391a"}, {y:14,x:6,w:1,c:"#763b1d"}, {y:14,x:7,w:1,c:"#763a1e"}, {y:15,x:3,w:1,c:"#7b3b1f"}, {y:15,x:4,w:1,c:"#72391c"}, {y:15,x:5,w:1,c:"#733a1c"}, {y:15,x:6,w:1,c:"#7d3e1d"}],
+        },
+        {
+          anchorX: 2.0000, size: [6, 16],
+          legs: [{y:0,x:0,w:1,c:"#24160b"}, {y:0,x:1,w:1,c:"#22150c"}, {y:0,x:2,w:1,c:"#211308"}, {y:0,x:3,w:1,c:"#20130a"}, {y:0,x:4,w:1,c:"#21140b"}, {y:1,x:0,w:1,c:"#221109"}, {y:1,x:1,w:1,c:"#382214"}, {y:1,x:2,w:1,c:"#331e0d"}, {y:1,x:3,w:1,c:"#342113"}, {y:1,x:4,w:1,c:"#312016"}, {y:2,x:1,w:1,c:"#673b1e"}, {y:2,x:2,w:1,c:"#391d08"}, {y:2,x:3,w:1,c:"#5d391f"}, {y:3,x:1,w:1,c:"#5e3b1b"}, {y:3,x:2,w:1,c:"#3f1e0d"}, {y:3,x:3,w:1,c:"#55331a"}, {y:4,x:0,w:1,c:"#f5b47a"}, {y:4,x:1,w:1,c:"#f9b176"}, {y:4,x:2,w:1,c:"#3c2515"}, {y:4,x:3,w:1,c:"#41220e"}, {y:4,x:4,w:1,c:"#a8795f"}],
+          torso: [{y:5,x:0,w:1,c:"#f9ae74"}, {y:5,x:1,w:1,c:"#fab782"}, {y:5,x:2,w:1,c:"#203054"}, {y:5,x:3,w:1,c:"#1b2c48"}, {y:5,x:4,w:1,c:"#ab7a5a"}, {y:6,x:0,w:1,c:"#fab479"}, {y:6,x:1,w:1,c:"#201010"}, {y:6,x:2,w:1,c:"#222e54"}, {y:6,x:3,w:1,c:"#1f2f51"}, {y:6,x:4,w:1,c:"#b28367"}, {y:7,x:1,w:1,c:"#171f32"}, {y:7,x:2,w:1,c:"#1a3055"}, {y:7,x:3,w:1,c:"#1f2d50"}, {y:8,x:0,w:1,c:"#212f54"}, {y:8,x:1,w:1,c:"#1d2b4e"}, {y:8,x:2,w:1,c:"#1e2c4f"}, {y:8,x:3,w:1,c:"#202e51"}, {y:8,x:4,w:1,c:"#162232"}, {y:9,x:1,w:1,c:"#1d304e"}, {y:9,x:2,w:1,c:"#2f2e40"}, {y:9,x:3,w:1,c:"#1b263a"}],
+          head: [{y:10,x:1,w:1,c:"#c8956a"}, {y:10,x:2,w:1,c:"#f5b170"}, {y:10,x:3,w:1,c:"#fbb077"}, {y:10,x:4,w:1,c:"#fbb67d"}, {y:11,x:0,w:1,c:"#4a260c"}, {y:11,x:1,w:1,c:"#7f512d"}, {y:11,x:2,w:1,c:"#f5eee8"}, {y:11,x:4,w:1,c:"#f5bb8b"}, {y:12,x:0,w:1,c:"#4d2a17"}, {y:12,x:1,w:1,c:"#64361c"}, {y:12,x:2,w:1,c:"#dd9e72"}, {y:12,x:3,w:1,c:"#f6b983"}, {y:12,x:4,w:1,c:"#fcb36f"}, {y:13,x:0,w:1,c:"#793a17"}, {y:13,x:1,w:1,c:"#743d1f"}, {y:13,x:2,w:1,c:"#763b1b"}, {y:13,x:3,w:1,c:"#6b3a1c"}, {y:13,x:4,w:1,c:"#6f381a"}, {y:13,x:5,w:1,c:"#754322"}, {y:14,x:0,w:1,c:"#312320"}, {y:14,x:1,w:1,c:"#70391b"}, {y:14,x:2,w:1,c:"#713a1c"}, {y:14,x:3,w:1,c:"#71381a"}, {y:14,x:4,w:1,c:"#72391b"}, {y:14,x:5,w:1,c:"#703b1b"}, {y:15,x:1,w:1,c:"#583c2e"}, {y:15,x:2,w:1,c:"#71391e"}, {y:15,x:3,w:1,c:"#743b1d"}, {y:15,x:4,w:1,c:"#6f3a1b"}],
+        },
+      ];
+
       // WEAPON_HOLD_FRAMES — 7-frame transition from idle into a
       // one-hand or two-hand weapon ready stance. Extracted from
       // reference-sheets/weapon-grip-and-melee.png via the
@@ -4199,26 +4257,50 @@
       }
 
       // ═════════════════════════════════════════════════════════
-      // RIGGED WALK — hopping walk.
+      // RIGGED WALK — reference legs + idle upper body.
       //
-      // Uses the SAME idle composition for every body part. The only
-      // difference between idle and walk is in resolveJoints: walk
-      // mode sets hipBob to |sin(walkSpeed · 0.5 · af)| · walkHopAmp,
-      // and that bob propagates to every joint anchored to the hip —
-      // torso, shoulders, arms, head, AND legs (since idle's leg part
-      // anchors at hipMid). The whole body lifts as one unit and the
-      // feet visibly leave the ground.
+      // The LEGS animate from the 8-frame walk reference (the per-
+      // frame stride — what makes it read as walking). Above the
+      // hips, the body is full idle composition: torso, arms, head
+      // all idle parts at idle scale. A procedural bob derived from
+      // the frame index lifts the upper body at passing poses and
+      // drops it at strikes. The hip seam (one row of idle leg top)
+      // bridges between the walk legs and the idle torso so there's
+      // no visible gap.
       //
-      // No per-frame reference, no keyframes, no leg pose dictionary,
-      // no arm swing, no lean — just one variable (hipBob).
+      // No idle legs drawn under the walk legs (that's what caused
+      // the static-overlay artifact in earlier attempts). The walk
+      // frame legs stand alone at the bottom — their sparse rows
+      // give the stride spread silhouette without any backing.
       // ═════════════════════════════════════════════════════════
       function drawRiggedWalk(p) {
-        const j = resolveJoints(p);
-        drawRiggedPart(IDLE_PARTS.legs,  j.hipMid.x,      j.hipMid.y,      p);
-        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
-        drawRiggedPart(IDLE_PARTS.bArm,  j.bShoulder.x,   j.bShoulder.y,   p);
-        drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
-        drawRiggedPart(IDLE_PARTS.fArm,  j.fShoulder.x,   j.fShoulder.y,   p);
+        const cycle = af * p.walkSpeed * 0.35;
+        const n = WALK_FRAME_PARTS.length;
+        let idx = Math.floor(((cycle % 1) + 1) % 1 * n) % n;
+        if (typeof window !== 'undefined' && window.__forceFrameIdx != null) {
+          idx = window.__forceFrameIdx % n;
+        }
+        const fr = WALK_FRAME_PARTS[idx];
+
+        // Procedural body bob — head rises at passing poses (F2/F6),
+        // dips at strikes (F0/F4). (1 - cos(π·idx/2)) / 2 → 0 at
+        // strikes, 1 at passing.
+        const bob = (1 - Math.cos(Math.PI * idx / 2)) / 2;
+
+        // 1. Walk reference legs — animated stride, no idle backing.
+        drawWalkFramePart(fr.legs, fr.anchorX, p, 0);
+
+        // 2. Hip seam — top row of idle's leg part (y=0 relative =
+        //    world y=5). Bridges walk legs ↔ idle torso seamlessly.
+        const hipSeam = IDLE_PARTS.legs.runs.filter(r => r.y === 0);
+        drawRiggedPart({ runs: hipSeam }, 0, REST.hipMidY, p);
+
+        // 3. Idle torso + arms + head — bobbing with the cycle so
+        //    the upper body moves as one unit with the stride.
+        drawRiggedPart(IDLE_PARTS.torso, 0, REST.shoulderMidY + bob, p);
+        drawRiggedPart(IDLE_PARTS.bArm,  REST.backShoulderX,  REST.shoulderMidY + bob, p);
+        drawHeadAssembled(0, REST.headPivotY + bob, p);
+        drawRiggedPart(IDLE_PARTS.fArm,  REST.frontShoulderX, REST.shoulderMidY + bob, p);
       }
 
       // ═════════════════════════════════════════════════════════
