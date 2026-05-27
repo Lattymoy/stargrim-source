@@ -4385,23 +4385,24 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(facing, 1);
 
-        // run.y values run from -7 (the LOWEST world Y of the arm,
-        // the hand end since arms hang DOWN from the shoulder) to
-        // -1 (the HIGHEST world Y of the arm, the shoulder cap).
-        // World Y is up; jointY+run.y for run.y=-1 is closest to
-        // the shoulder, run.y=-7 is furthest below. So:
-        //   anchor (no swing) = the shoulder end = run.y closest to 0
-        //   full swing = the hand end = run.y most negative
-        // Earlier this was inverted, which welded the HAND to the
-        // torso and swung the SHOULDER away — visible body-arm gap.
-        const SHOULDER_Y = -1;
-        const HAND_Y = -7;
-        const SPAN = SHOULDER_Y - HAND_Y; // 6
+        // Arm articulation — piecewise hinge at the elbow (y=-5,
+        // where the sleeve meets the bare forearm in the sprite).
+        // Upper arm (y=-1 sleeve cap down to y=-5 sleeve-to-skin
+        // transition) stays welded to the torso with zero swing,
+        // so the shoulder/sleeve silhouette never separates. The
+        // forearm + hand (y=-6, y=-7) swing as a UNIT, producing a
+        // visible elbow KINK instead of a diagonal tilt.
+        //
+        // Earlier linear per-row interp was mechanically correct but
+        // read as a tilted strip — no elbow. Hinge gives clear
+        // articulated motion: upper arm = anchor, forearm = swing
+        // about the elbow.
+        const ELBOW_Y = -5;
 
         for (const run of part.runs) {
-          // t = 0 at shoulder (anchor), 1 at hand (full swing)
-          const t = (SHOULDER_Y - run.y) / SPAN;
-          const dx = swingX * t;
+          // run.y > ELBOW_Y (closer to shoulder) → no swing.
+          // run.y <= ELBOW_Y → full swing (forearm + hand).
+          const dx = run.y < ELBOW_Y ? swingX : 0;
 
           const lx = shoulderX + run.x + dx;
           const ly = shoulderY + run.y;
@@ -4487,19 +4488,24 @@
           //   heel = full lift_y (highest)
           //   mid  = full lift_y (paired with heel for sprite mass)
           //   toe  = lift_y - 1  (1 row below — toe touches ground)
-          // Reads as a coherent 2px-high boot with the toe dropping
-          // off the front, instead of 3 pixels scattered across half-
-          // rows.
+          // The original toe-pixel color (#3f2210, the lighter idle
+          // 'bridge' tone) breaks the shoe silhouette when isolated
+          // below the heel. Override with the heel/mid dark shoe
+          // tone so the dropped toe reads as part of the boot.
+          let drawColor = run.c;
           if (run.y === -5 && liftDy > 0) {
             const isToe = isBack ? (run.x === -0.5) : (run.x === 2.5);
-            if (isToe) dy -= 1;
+            if (isToe) {
+              dy -= 1;
+              drawColor = '#25170e'; // heel dark — matches boot mass
+            }
           }
 
           const lx = j.hipMid.x + run.x + dx;
           const ly = j.hipMid.y + run.y + dy;
           const sx = Math.floor(lx * z);
           const sy = Math.floor(-(ly + 1) * z);
-          ctx.fillStyle = run.c;
+          ctx.fillStyle = drawColor;
           ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
         }
 
