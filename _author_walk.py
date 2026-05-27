@@ -69,23 +69,23 @@ def cells(*args):
 #   Back arm (far side, partial) swinging FORWARD
 # ────────────────────────────────────────────────────────────────────
 F0 = cells(
-    # ─── y=9 — shoulder line (5 wide for fuller silhouette) ───
-    (9, -2, SHIRT_DARK),
-    (9, -1, SHIRT_BODY),
-    (9,  0, SHIRT_MID),
+    # ─── y=9 — shoulder line LEANED forward (+1 X for body lean) ───
+    (9, -1, SHIRT_DARK),
+    (9,  0, SHIRT_BODY),
     (9,  1, SHIRT_MID),
-    (9,  2, SHIRT_LIGHT),
+    (9,  2, SHIRT_MID),
+    (9,  3, SHIRT_LIGHT),
 
-    # ─── y=8 — upper torso, back arm visible at left, front arm hint at right ───
+    # ─── y=8 — upper torso LEANED forward, arms at lateral positions ───
     (8, -3, SKIN_LIGHT),   # back arm reaches further left at the swing apex
-    (8, -2, SHIRT_DARK),
-    (8, -1, SHIRT_BODY),
-    (8,  0, SHIRT_MID),
+    (8, -1, SHIRT_DARK),
+    (8,  0, SHIRT_BODY),
     (8,  1, SHIRT_MID),
-    (8,  2, SHIRT_LIGHT),
-    (8,  3, SKIN_MID),     # front arm peeking forward (partially behind body)
+    (8,  2, SHIRT_MID),
+    (8,  3, SHIRT_LIGHT),
+    (8,  4, SKIN_MID),     # front arm peeking forward (also leans +1)
 
-    # ─── y=7 — mid torso, both arms continuing ───
+    # ─── y=7 — mid torso lean half (between upper +1 and belt fixed) ───
     (7, -3, SKIN_MID),     # back arm forearm
     (7, -2, SHIRT_DARK),
     (7, -1, SHIRT_BODY),
@@ -94,7 +94,7 @@ F0 = cells(
     (7,  2, SHIRT_LIGHT),
     (7,  3, SKIN_BRIGHT),  # front arm forearm
 
-    # ─── y=6 — lower torso, back hand at hip level ───
+    # ─── y=6 — lower torso transitions back to vertical at belt ───
     (6, -3, SKIN_BRIGHT),  # back HAND (apex of forward swing)
     (6, -2, SHIRT_DARK),
     (6, -1, SHIRT_BODY),
@@ -102,39 +102,39 @@ F0 = cells(
     (6,  1, SHIRT_LIGHT),
     (6,  2, SKIN_LIGHT),   # front hand at hip (back-swing)
 
-    # ─── y=5 — belt ───
+    # ─── y=5 — belt (fixed at hip, no lean) ───
     (5, -2, BELT_DARK),
     (5, -1, BELT_DARK),
     (5,  0, BELT_MID),
     (5,  1, BELT_MID),
     (5,  2, BELT_DARK),
 
-    # ─── y=4 — hips / pants top ───
+    # ─── y=4 — hips ───
     (4, -2, PANT_DARK),
     (4, -1, PANT_BODY),
     (4,  0, PANT_BODY),
     (4,  1, PANT_MID),
     (4,  2, PANT_LIGHT),
 
-    # ─── y=3 — thighs (back leg angling out-left, front leg straight) ───
-    (3, -2, PANT_DARK),    # back thigh
-    (3, -1, PANT_BODY),    # back thigh inner
-    (3,  1, PANT_MID),     # front thigh
+    # ─── y=3 — thighs ───
+    (3, -2, PANT_DARK),
+    (3, -1, PANT_BODY),
+    (3,  1, PANT_MID),
     (3,  2, PANT_LIGHT),
 
     # ─── y=2 — shins ───
-    (2, -3, PANT_DARK),    # back shin reaching back
-    (2, -2, PANT_BODY),    # back shin
+    (2, -3, PANT_DARK),
+    (2, -2, PANT_BODY),
     (2,  1, PANT_MID),
     (2,  2, PANT_LIGHT),
 
-    # ─── y=1 — back foot LIFTED at heel, front leg ankle ───
-    (1, -3, BOOT_DARK),    # back heel (raised)
-    (1, -2, BOOT_MID),     # back foot
+    # ─── y=1 — back foot lifted ───
+    (1, -3, BOOT_DARK),
+    (1, -2, BOOT_MID),
     (1,  1, PANT_DARK),
     (1,  2, PANT_BODY),
 
-    # ─── y=0 — front foot planted firmly ───
+    # ─── y=0 — front foot planted ───
     (0,  1, BOOT_DARK),
     (0,  2, BOOT_MID),
 )
@@ -380,43 +380,41 @@ F3 = cells(
 #   In screen terms: front foot still at +x (same position), but it's a different leg
 #   The leg variation can show subtle differences (slightly different boot tone, slightly different lean)
 F4 = cells(
-    # ─── STRIKE MIRROR — same leg geometry as F0 (planted+lifted),
-    #     but arms swung opposite phase. Back arm now at peak BACK swing
-    #     (tucked toward hip, less extended), front arm at peak FORWARD
-    #     swing (extended forward visibly past body silhouette).
+    # ─── STRIKE MIRROR — body LEANED forward at top (y=8,9 shift +1).
+    #     Arms swung opposite to F0: back arm tucked, front arm extending.
 
-    # ─── y=9 — shoulders ───
-    (9, -2, SHIRT_DARK),
-    (9, -1, SHIRT_BODY),
-    (9,  0, SHIRT_MID),
+    # ─── y=9 — shoulders LEANED ───
+    (9, -1, SHIRT_DARK),
+    (9,  0, SHIRT_BODY),
     (9,  1, SHIRT_MID),
-    (9,  2, SHIRT_LIGHT),
+    (9,  2, SHIRT_MID),
+    (9,  3, SHIRT_LIGHT),
 
-    # ─── y=8 — back arm now TUCKED (only at x=-2), front arm REACHING ───
-    (8, -2, SKIN_MID),     # back arm shoulder (no further extension)
+    # ─── y=8 — upper torso LEANED, front arm REACHING forward apex ───
+    (8, -2, SKIN_MID),     # back arm shoulder tucked
     (8, -1, SHIRT_DARK),
     (8,  0, SHIRT_BODY),
     (8,  1, SHIRT_MID),
-    (8,  2, SHIRT_LIGHT),
-    (8,  3, SKIN_LIGHT),   # front arm shoulder
-    (8,  4, SKIN_BRIGHT),  # front arm extending forward past body
+    (8,  2, SHIRT_MID),
+    (8,  3, SHIRT_LIGHT),
+    (8,  4, SKIN_LIGHT),
+    (8,  5, SKIN_BRIGHT),  # front arm extending further forward
 
-    # ─── y=7 — mid torso ───
+    # ─── y=7 — mid torso half-lean ───
     (7, -2, SKIN_LIGHT),
     (7, -1, SHIRT_DARK),
     (7,  0, SHIRT_BODY),
     (7,  1, SHIRT_MID),
     (7,  2, SHIRT_LIGHT),
-    (7,  3, SKIN_BRIGHT),  # front arm forearm
-    (7,  4, SKIN_PEAK),    # front HAND apex forward
+    (7,  3, SKIN_BRIGHT),
+    (7,  4, SKIN_PEAK),    # front HAND apex (visibly reaching out)
 
-    # ─── y=6 — lower torso, back hand tucked AT hip, front hand high apex ───
-    (6, -2, SKIN_BRIGHT),  # back hand tucked at hip
+    # ─── y=6 — lower torso vertical at belt ───
+    (6, -2, SKIN_BRIGHT),
     (6, -1, SHIRT_DARK),
     (6,  0, SHIRT_BODY),
     (6,  1, SHIRT_MID),
     (6,  2, SHIRT_LIGHT),
-    # (front arm hand was at y=7 x=4 — apex is higher than hip for forward swing)
 
     # ─── y=5 — belt ───
     (5, -2, BELT_DARK),
@@ -432,25 +430,25 @@ F4 = cells(
     (4,  1, PANT_MID),
     (4,  2, PANT_LIGHT),
 
-    # ─── y=3 — thighs ───
+    # ─── y=3 ───
     (3, -2, PANT_DARK),
     (3, -1, PANT_BODY),
     (3,  1, PANT_MID),
     (3,  2, PANT_LIGHT),
 
-    # ─── y=2 — shins ───
+    # ─── y=2 ───
     (2, -3, PANT_DARK),
     (2, -2, PANT_BODY),
     (2,  1, PANT_MID),
     (2,  2, PANT_LIGHT),
 
-    # ─── y=1 — back foot lifted, front ankle ───
+    # ─── y=1 ───
     (1, -3, BOOT_DARK),
     (1, -2, BOOT_MID),
     (1,  1, PANT_DARK),
     (1,  2, PANT_BODY),
 
-    # ─── y=0 — front foot planted ───
+    # ─── y=0 ───
     (0,  1, BOOT_DARK),
     (0,  2, BOOT_MID),
 )

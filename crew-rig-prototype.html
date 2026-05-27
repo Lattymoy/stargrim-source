@@ -593,16 +593,16 @@
       const WALK_BODY_FRAMES = [
         // ─── frame 0 ─────────────────────────────────────
         [
-          { y: 9, x: -2, w:1, c:"#0f1828", k:"t" },
-          { y: 9, x: -1, w:1, c:"#1a2438", k:"t" },
-          { y: 9, x:  0, w:2, c:"#243054", k:"t" },
-          { y: 9, x:  2, w:1, c:"#3a4878", k:"t" },
+          { y: 9, x: -1, w:1, c:"#0f1828", k:"t" },
+          { y: 9, x:  0, w:1, c:"#1a2438", k:"t" },
+          { y: 9, x:  1, w:2, c:"#243054", k:"t" },
+          { y: 9, x:  3, w:1, c:"#3a4878", k:"t" },
           { y: 8, x: -3, w:1, c:"#d9a579", k:"s" },
-          { y: 8, x: -2, w:1, c:"#0f1828", k:"t" },
-          { y: 8, x: -1, w:1, c:"#1a2438", k:"t" },
-          { y: 8, x:  0, w:2, c:"#243054", k:"t" },
-          { y: 8, x:  2, w:1, c:"#3a4878", k:"t" },
-          { y: 8, x:  3, w:1, c:"#c7946a", k:"s" },
+          { y: 8, x: -1, w:1, c:"#0f1828", k:"t" },
+          { y: 8, x:  0, w:1, c:"#1a2438", k:"t" },
+          { y: 8, x:  1, w:2, c:"#243054", k:"t" },
+          { y: 8, x:  3, w:1, c:"#3a4878", k:"t" },
+          { y: 8, x:  4, w:1, c:"#c7946a", k:"s" },
           { y: 7, x: -3, w:1, c:"#c7946a", k:"s" },
           { y: 7, x: -2, w:1, c:"#0f1828", k:"t" },
           { y: 7, x: -1, w:1, c:"#1a2438", k:"t" },
@@ -767,17 +767,17 @@
         ],
         // ─── frame 4 ─────────────────────────────────────
         [
-          { y: 9, x: -2, w:1, c:"#0f1828", k:"t" },
-          { y: 9, x: -1, w:1, c:"#1a2438", k:"t" },
-          { y: 9, x:  0, w:2, c:"#243054", k:"t" },
-          { y: 9, x:  2, w:1, c:"#3a4878", k:"t" },
+          { y: 9, x: -1, w:1, c:"#0f1828", k:"t" },
+          { y: 9, x:  0, w:1, c:"#1a2438", k:"t" },
+          { y: 9, x:  1, w:2, c:"#243054", k:"t" },
+          { y: 9, x:  3, w:1, c:"#3a4878", k:"t" },
           { y: 8, x: -2, w:1, c:"#c7946a", k:"s" },
           { y: 8, x: -1, w:1, c:"#0f1828", k:"t" },
           { y: 8, x:  0, w:1, c:"#1a2438", k:"t" },
-          { y: 8, x:  1, w:1, c:"#243054", k:"t" },
-          { y: 8, x:  2, w:1, c:"#3a4878", k:"t" },
-          { y: 8, x:  3, w:1, c:"#d9a579", k:"s" },
-          { y: 8, x:  4, w:1, c:"#e7b88e", k:"s" },
+          { y: 8, x:  1, w:2, c:"#243054", k:"t" },
+          { y: 8, x:  3, w:1, c:"#3a4878", k:"t" },
+          { y: 8, x:  4, w:1, c:"#d9a579", k:"s" },
+          { y: 8, x:  5, w:1, c:"#e7b88e", k:"s" },
           { y: 7, x: -2, w:1, c:"#d9a579", k:"s" },
           { y: 7, x: -1, w:1, c:"#0f1828", k:"t" },
           { y: 7, x:  0, w:1, c:"#1a2438", k:"t" },
@@ -1021,8 +1021,11 @@
 
         // ── HEAD ──
         // Always via the assembled head system so user-selected hair
-        // style and palette stay consistent during walking.
-        drawHeadAssembled(0, 10 + bob, p);
+        // style and palette stay consistent during walking. X-shifted
+        // forward at strike poses to match the body lean (F0/F4 strikes
+        // have upper torso shifted +1px so the head moves with it).
+        const headLeanX = (idx === 0 || idx === 4) ? 1 : 0;
+        drawHeadAssembled(headLeanX, 10 + bob, p);
       }
 
       // Draw a walk-body frame at world coords. Each run carries _c
