@@ -4160,10 +4160,15 @@
         // there's no body to read as a moving arm.
         //
         // fArmWalk mirrors the bArm's chunky structure: 2-col sleeve
-        // (y=-1..-3), 2-col forearm (y=-4,-5), 3-col hand (y=-6,-7
-        // — innermost col at run.x=0, world x=1.5 = torso right
-        // edge, becomes visible only when the hand swings out past
-        // the torso).
+        // (y=-1..-3), 2-col forearm (y=-4,-5), 3-col hand (y=-6,-7).
+        //
+        // HAND ORIENTATION: the lead arm's hand has its extra (3rd)
+        // col on the FORWARD side of the forearm (bArm x=0, world
+        // -1.5 — forward of the bArm's x=-2,-1 forearm cols since
+        // the character faces +x). Both hands should point the same
+        // direction anatomically — thumbs forward — so the rear-arm
+        // hand's extra col also goes on the FORWARD side: x=3,
+        // world 4.5, outside the forearm's x=1,2 (world 2.5,3.5).
         //
         // PERSPECTIVE: drawRiggedWalk renders fArmWalk BEFORE the
         // torso, so any fArm pixel that lands inside the torso
@@ -4180,14 +4185,13 @@
           attachJoint: "fShoulder",
           pivotSprite: [5.0, 13],
           runs: [
-            // hand: 3 cols (innermost at run.x=0 hides behind torso
-            // unless arm swings forward past the body's right edge)
-            { y: -7, x:  0.00, w: 1, c:"#ad7b5a" },
+            // hand: 3 cols (extra col on FORWARD side at x=3)
             { y: -7, x:  1.00, w: 1, c:"#ad7b5a" },
             { y: -7, x:  2.00, w: 1, c:"#ab7956" },
-            { y: -6, x:  0.00, w: 1, c:"#ab7956" },
+            { y: -7, x:  3.00, w: 1, c:"#ab7956" },
             { y: -6, x:  1.00, w: 1, c:"#ab7956" },
             { y: -6, x:  2.00, w: 1, c:"#ab7956" },
+            { y: -6, x:  3.00, w: 1, c:"#ad7b5a" },
             // forearm: 2 cols
             { y: -5, x:  1.00, w: 1, c:"#a76f4c" },
             { y: -5, x:  2.00, w: 1, c:"#a76f4c" },
