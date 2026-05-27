@@ -4150,6 +4150,58 @@
             { y: -1, x:  1.00, w: 1, c:"#1a2336" },
           ],
         },
+        // ═════════════════════════════════════════════════════════
+        // fArmWalk — WALK-ONLY full-thickness rear arm.
+        //
+        // The default IDLE_PARTS.fArm is a thin 1-col forearm/sleeve
+        // designed to peek behind the body in idle (perspective: far
+        // arm partially hidden by torso). In walk that thin strip
+        // shears into a sliver under the per-row swing scales —
+        // there's no body to read as a moving arm.
+        //
+        // fArmWalk mirrors the bArm's chunky structure: 2-col sleeve
+        // (y=-1..-3), 2-col forearm (y=-4,-5), 3-col hand (y=-6,-7
+        // — innermost col at run.x=0, world x=1.5 = torso right
+        // edge, becomes visible only when the hand swings out past
+        // the torso).
+        //
+        // PERSPECTIVE: drawRiggedWalk renders fArmWalk BEFORE the
+        // torso, so any fArm pixel that lands inside the torso
+        // silhouette is OVER-DRAWN by the torso — the rear arm
+        // sits BEHIND the body where they overlap, visible only
+        // where the arm pokes past the body's right edge. No
+        // skin-on-torso overlap during swing.
+        //
+        // Colors copy the row's existing fArm col (perspective-
+        // desaturated to match the far-side reading) — same value
+        // outer-vs-inner to keep the rear arm reading flat-in-depth.
+        // ═════════════════════════════════════════════════════════
+        fArmWalk: {
+          attachJoint: "fShoulder",
+          pivotSprite: [5.0, 13],
+          runs: [
+            // hand: 3 cols (innermost at run.x=0 hides behind torso
+            // unless arm swings forward past the body's right edge)
+            { y: -7, x:  0.00, w: 1, c:"#ad7b5a" },
+            { y: -7, x:  1.00, w: 1, c:"#ad7b5a" },
+            { y: -7, x:  2.00, w: 1, c:"#ab7956" },
+            { y: -6, x:  0.00, w: 1, c:"#ab7956" },
+            { y: -6, x:  1.00, w: 1, c:"#ab7956" },
+            { y: -6, x:  2.00, w: 1, c:"#ab7956" },
+            // forearm: 2 cols
+            { y: -5, x:  1.00, w: 1, c:"#a76f4c" },
+            { y: -5, x:  2.00, w: 1, c:"#a76f4c" },
+            { y: -4, x:  1.00, w: 1, c:"#a97867" },
+            { y: -4, x:  2.00, w: 1, c:"#a97867" },
+            // sleeve: 2 cols (perspective-blue, sits back in depth)
+            { y: -3, x:  1.00, w: 1, c:"#1a2336" },
+            { y: -3, x:  2.00, w: 1, c:"#1a2336" },
+            { y: -2, x:  1.00, w: 1, c:"#1a2336" },
+            { y: -2, x:  2.00, w: 1, c:"#1a2336" },
+            { y: -1, x:  1.00, w: 1, c:"#1a2336" },
+            { y: -1, x:  2.00, w: 1, c:"#1a2336" },
+          ],
+        },
       };
 
 
@@ -4613,11 +4665,15 @@
         const fSwingX = -(j.fFoot.x - p.fFootX) * ARM_SWING_AMP;
 
         // Background pass — 'front' half (x>=0 pixels) + hip block.
+        // Z-order: rear arm (fArm) goes BEFORE torso so the torso
+        // hides any fArm pixels that swing into the body silhouette
+        // — perspective-correct hide for the far arm. Lead arm
+        // (bArm) stays AFTER torso (near arm, visible on top).
         drawWalkLegsHalf(j, p, 'front', /*drawHipBlock=*/true);
+        drawWalkArm(IDLE_PARTS.fArmWalk, j.fShoulder.x, j.fShoulder.y, fSwingX, p);
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
         drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, p);
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
-        drawWalkArm(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, fSwingX, p);
         // Foreground pass — lead leg ('back' half) on top.
         drawWalkLegsHalf(j, p, 'back', /*drawHipBlock=*/false);
       }
