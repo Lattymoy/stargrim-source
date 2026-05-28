@@ -121,12 +121,12 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="stage" width="180" height="320"></canvas>
+      <canvas id="stage" width="320" height="568"></canvas>
       <div id="hud">
         <div class="row">
           <span class="label">pos</span><span class="val" id="hud-x">0</span><span class="val" id="hud-y">0</span>
           <span class="label">spd</span><span class="val" id="hud-spd">0.0</span>
-          <span class="label">walkSpd</span><span class="val" id="hud-walkspd">0.00</span>
+          <span class="label">afRate</span><span class="val" id="hud-walkspd">0.00</span>
         </div>
       </div>
       <div id="joystick-zone"></div>
@@ -165,11 +165,14 @@
         DEAD_ZONE: 0.08,          // joystick magnitude below this counts as 0
         JOY_RADIUS: 60,           // max knob travel from base center (screen px)
         FACING_LERP: 14,          // facing-direction smoothing (1/sec)
-        // Walk speed at idle (slow shuffle) and full speed (brisk pace) —
-        // both interpreted through resolveJoints' phase = af*walkSpeed*2.2
-        // formula. Movement linearly interpolates between them.
-        WALK_SPEED_MIN: 1.4,
-        WALK_SPEED_MAX: 2.8,
+        // Walk cadence — pose.walkSpeed is held constant (= WALK_SPEED_MAX,
+        // the rig's brisk-pace tuning) and the af accumulator advances at
+        // a speed-scaled rate instead. This keeps phase smooth (no
+        // af * Δ_walkSpeed jump term) while still tying cycle rate to
+        // ground speed.
+        WALK_SPEED_MAX: 2.8,      // constant cadence multiplier in resolveJoints
+        AF_RATE_MIN: 0.5,         // af-advance rate at zero movement (slow shuffle)
+        AF_RATE_MAX: 1.0,         // af-advance rate at full movement (brisk)
         IDLE_THRESHOLD: 4,        // ground speed below this -> mode='idle'
       };
 
@@ -4535,11 +4538,22 @@
         // walk pose on tiny residual velocities at the end of a stop.
         if (speed > TUNING.IDLE_THRESHOLD) mode = 'walk'; else mode = 'idle';
 
-        // Walk speed scales with ground speed — slow movement gives
-        // a relaxed cadence, full joystick gives the brisk pace.
+        // ─── Jitter-free cadence ────────────────────────────────
+        // The rig computes phase = af * walkSpeed * 2.2. If we vary
+        // walkSpeed each frame while af keeps accumulating, the phase
+        // jumps by (af * Δ_walkSpeed * 2.2) every time walkSpeed
+        // changes — and that error grows with af. After 10 seconds
+        // of walking, a 0.01 walkSpeed change is a ~0.22 rad phase
+        // jump every frame -> visible jitter.
+        //
+        // Hold walkSpeed CONSTANT and vary the *rate of af* instead.
+        // Faster movement => af advances faster => cycle plays
+        // faster, with no af*Δ jump term.
+        pose.walkSpeed = TUNING.WALK_SPEED_MAX;
         const speedFrac = Math.min(1, speed / TUNING.MAX_SPEED);
-        pose.walkSpeed = TUNING.WALK_SPEED_MIN +
-          speedFrac * (TUNING.WALK_SPEED_MAX - TUNING.WALK_SPEED_MIN);
+        const afRate = (mode === 'walk')
+          ? TUNING.AF_RATE_MIN + speedFrac * (TUNING.AF_RATE_MAX - TUNING.AF_RATE_MIN)
+          : 1.0; // idle breath ticks with real time
 
         // Facing — discrete target from sign(vx) when |vx| > threshold;
         // smoothed so direction wobble at low speed doesn't flip the
@@ -4553,9 +4567,8 @@
         moveState.renderFacing += (moveState.targetFacingDir - moveState.renderFacing) * fLerp;
         facing = moveState.renderFacing > 0 ? 1 : -1;
 
-        // af ticks with real time — phase = af * walkSpeed * 2.2 in
-        // resolveJoints, so cycle rate scales naturally with walkSpeed.
-        af += dt;
+        // Advance af at the chosen rate — smooth, no jumps.
+        af += afRate * dt;
 
         // Render
         renderScene();
@@ -4564,7 +4577,7 @@
         hudX.textContent = moveState.x.toFixed(0);
         hudY.textContent = moveState.y.toFixed(0);
         hudSpd.textContent = speed.toFixed(1);
-        hudWalkSpd.textContent = pose.walkSpeed.toFixed(2);
+        hudWalkSpd.textContent = afRate.toFixed(2);
 
         requestAnimationFrame(tick);
       }
