@@ -462,7 +462,7 @@
       // offset, angle, scale.
       // ════════════════════════════════════════════════════════════
       const HOLSTERS = {
-        pistol: { slot: 'thigh', anchor: 'hip', dx: -3.5, dy: 1.5, angle: -81, scale: 0.65 },
+        pistol: { slot: 'thigh', anchor: 'hip', dx: -3.5, dy: 1.5, angle: -81, scale: 0.65, side: 1 },
         rifle: { slot: 'back', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
         machete: { slot: 'back', anchor: 'pack', dx: -6.75, dy: 4.25, angle: 270, scale: 0.65, side: -1 },
       };
@@ -471,7 +471,7 @@
       // of the pack; only the side facing the camera (side*FACING > 0) is
       // near (drawn in front of the pack), the other is far (behind it).
       function holsterPhase(h) {
-        if (h.slot === 'thigh') return 'thigh';
+        if (h.slot === 'thigh') return h.side * FACING > 0 ? 'thigh' : null; // one hip only
         return h.side * FACING > 0 ? 'backNear' : 'backFar';
       }
       function drawHolsters(j, z, phase, all) {
@@ -1029,6 +1029,7 @@
           // trail, weapon arm + blade.
           drawHolsters(j, z, 'backFar');
           drawPack(j, pose, 'body'); // rucksack behind the legs + torso
+          drawHolsters(j, z, 'thigh'); // hip sidearm: behind the legs so it never clips the walking thigh
           if (walking) drawWalkLegsHalf(j, pose, 'front', true);
           else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
           drawHolsters(j, z, 'backNear'); // weapon on the near pack side
@@ -1038,7 +1039,6 @@
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawPack(j, pose, 'strapBack'); // left strap
           drawPack(j, pose, 'strap'); // right strap
-          drawHolsters(j, z, 'thigh'); // hip sidearm over the shirt
           drawMeleeTrail(t, z);
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
           drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z);
@@ -1113,6 +1113,7 @@
         // drawn later, after the torso, so it overlaps the shirt.
         drawHolsters(j, z, 'backFar');
         drawPack(j, pose, 'body'); // rucksack behind the legs + torso
+        drawHolsters(j, z, 'thigh'); // hip sidearm: behind the legs so it never clips the walking thigh
         if (walking) {
           drawWalkLegsHalf(j, pose, 'front', true);
         } else {
@@ -1140,7 +1141,6 @@
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawPack(j, pose, 'strapBack'); // left strap
           drawPack(j, pose, 'strap'); // right strap
-          drawHolsters(j, z, 'thigh'); // hip sidearm: over shirt, behind arms
           drawArmLimbs(supSh, supF.elbow, supF.hand, z); // front arm
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z); // rear arm
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
@@ -1159,7 +1159,6 @@
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawPack(j, pose, 'strapBack'); // left strap
           drawPack(j, pose, 'strap'); // right strap
-          drawHolsters(j, z, 'thigh'); // hip sidearm: over shirt, behind arms
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
           drawHand(gunArm.hand, z);
