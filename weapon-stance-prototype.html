@@ -418,6 +418,30 @@
       }
 
       // ════════════════════════════════════════════════════════════
+      // HOLSTERS - the two NON-active weapons ride on the body. The
+      // sidearm sits on the thigh (over the front leg, side-on / facing
+      // the player); the mainhand + melee sit on the back (behind the
+      // torso, obscured but with the stock/handle + muzzle/blade poking
+      // past the silhouette). Anchored to rig joints so they bob/walk
+      // with the body. Per-weapon: slot (draw phase), anchor joint,
+      // offset, angle, scale.
+      // ════════════════════════════════════════════════════════════
+      const HOLSTERS = {
+        pistol: { slot: 'thigh', anchor: 'hip', dx: 2, dy: -1.5, angle: -70, scale: 0.8 },
+        rifle: { slot: 'back', anchor: 'shoulder', dx: -1, dy: -1.5, angle: 252, scale: 0.8 },
+        machete: { slot: 'back', anchor: 'shoulder', dx: -2.5, dy: -0.5, angle: 236, scale: 0.8 },
+      };
+      function drawHolsters(j, z, phase) {
+        for (const name in HOLSTERS) {
+          if (name === currentWeapon) continue; // active weapon is in-hand
+          const h = HOLSTERS[name];
+          if (h.slot !== phase) continue;
+          const anchor = h.anchor === 'hip' ? j.hipMid : j.shoulderMid;
+          drawWeapon(WEAPONS[name], anchor.x + h.dx, anchor.y + h.dy, h.angle, h.scale, z, false);
+        }
+      }
+
+      // ════════════════════════════════════════════════════════════
       // SHOOTING / RECOIL. fire() stamps a time; drawStance reads the
       // recoil envelope each frame and offsets the gun-hand target back
       // along the aim axis + climbs the muzzle, so the arms (and the
@@ -920,9 +944,12 @@
           }
           while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
 
-          // Depth: legs, guard arm (behind), torso, head, trail, weapon arm + blade.
+          // Depth: back holsters, legs, thigh holster, guard arm (behind),
+          // torso, head, trail, weapon arm + blade.
+          drawHolsters(j, z, 'back');
           if (walking) drawWalkLegsHalf(j, pose, 'front', true);
           else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+          drawHolsters(j, z, 'thigh');
           drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
@@ -996,12 +1023,14 @@
         const rlp = reloading ? (t - reloadStart) / RELOAD[currentWeapon].dur : -1;
         const hideMag = reloading && rlp >= RELEASE_T && rlp < RELOAD[currentWeapon].seatT;
 
-        // 1. Legs - walking (front half + hip block) or idle sprite.
+        // 1. Back holsters (behind), legs, thigh holster (front).
+        drawHolsters(j, z, 'back');
         if (walking) {
           drawWalkLegsHalf(j, pose, 'front', true);
         } else {
           drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         }
+        drawHolsters(j, z, 'thigh');
 
         if (weapon.foreGrip) {
           // ── RIFLE: two-hand hold. The gun (rear) hand holds the grip;
