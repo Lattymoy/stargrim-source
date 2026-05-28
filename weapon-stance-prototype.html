@@ -355,6 +355,26 @@
       const T = { ...DEFAULTS };
 
       // ════════════════════════════════════════════════════════════
+      // Shirt waist fill — the pants reach 1px further left (x=-2.5)
+      // than the 4-wide torso (left edge -1.5), so the body pinches in
+      // 1px at the waist on the lead-arm side. Mirror the torso's
+      // left-edge column out to -2.5 (using each row's own color) so
+      // the shirt is as wide as the pants and the torso->pants reads
+      // as one continuous silhouette. Drawn right after the torso.
+      // ════════════════════════════════════════════════════════════
+      const TORSO_LEFT = {}; // run.y -> color of the torso's x=-1.5 column
+      for (const r of IDLE_PARTS.torso.runs) if (r.x === -1.5) TORSO_LEFT[r.y] = r.c;
+      function drawShirtWaistFill(j, z) {
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        for (const ry in TORSO_LEFT) {
+          worldPx(j.shoulderMid.x - 2.5, Math.round(j.shoulderMid.y + Number(ry)), TORSO_LEFT[ry], z);
+        }
+        ctx.restore();
+      }
+
+      // ════════════════════════════════════════════════════════════
       // Stance composition. Base joints from resolveJoints (idle, so
       // the torso/head/legs breathe), arms re-solved to the weapon
       // targets, drawn in depth order:
@@ -378,8 +398,9 @@
         drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         // 2. Support arm (behind torso)
         drawWeaponArm(j.bShoulder, supArm.elbow, supArm.hand, z);
-        // 3. Torso
+        // 3. Torso (+ 1px waist fill so the shirt meets the pants width)
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+        drawShirtWaistFill(j, z);
         // 4. Head
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
         // 5. Gun arm LIMBS (behind the pistol), then pistol, then the
