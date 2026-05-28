@@ -124,6 +124,7 @@
         <div class="actions">
           <button id="fire">fire</button>
           <button id="auto">auto</button>
+          <button id="reload">reload</button>
           <button id="reset">reset</button>
           <button id="copy">copy tuning</button>
         </div>
@@ -442,6 +443,21 @@
       let lastStanceT = 0;
       const WALK_DRIFT = 7;    // advance speed while walking (world units / s)
 
+      // A shell casing sprite (local, centred): a brass cartridge seen
+      // from the side - base/rim at the back, case mouth at the front,
+      // a lit top edge and a bright highlight. Rotated smoothly so it
+      // tumbles naturally instead of flicker-swapping two pixels.
+      const CASING_PX = [
+        { dx: -1.5, dy: -0.5, c: '#b8902f' }, // base/rim (back, lower)
+        { dx: -0.5, dy: -0.5, c: '#caa340' },
+        { dx: 0.5, dy: -0.5, c: '#bd9a3a' },
+        { dx: 1.5, dy: -0.5, c: '#9c7c2c' },  // mouth (front, lower - darker)
+        { dx: -1.5, dy: 0.5, c: '#efce6f' },  // rim cap (back, upper - bright)
+        { dx: -0.5, dy: 0.5, c: '#f7e29a' },  // highlight
+        { dx: 0.5, dy: 0.5, c: '#dcb850' },
+        { dx: 1.5, dy: 0.5, c: '#b8902f' },   // mouth (front, upper)
+      ];
+
       function fire() {
         fireTime = performance.now() / 1000;
         // Eject a casing with a scattered velocity (varies direction +
@@ -453,7 +469,10 @@
         const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
         casings.push({
           spawnT: fireTime, ox, oy, vx, vy, tLand,
-          xLand: ox + vx * tLand, spawnScroll: groundScroll, spin: Math.random(),
+          xLand: ox + vx * tLand, spawnScroll: groundScroll,
+          spinRate: (9 + Math.random() * 9) * (Math.random() < 0.5 ? -1 : 1), // rad/s
+          spinPhase: Math.random() * Math.PI * 2,
+          restAng: (Math.random() - 0.5) * 0.5, // settled tilt on the floor
         });
         if (casings.length > MAX_CASINGS) casings.shift();
       }
@@ -477,28 +496,32 @@
         ctx.restore();
       }
 
-      // Draw all casings - flying ones arc + tumble; landed ones lie
-      // flat on the floor and persist (the pile builds up).
+      // Draw all casings - flying ones arc + spin smoothly; landed ones
+      // settle flat on the floor and persist (the pile builds up, and
+      // flows backward while walking).
       function drawCasings(t, z) {
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(FACING, 1);
-        const BR = '#d8b24e', BRD = '#a8842f', HI = '#f0d27a';
         for (const c of casings) {
           const tt = t - c.spawnT;
           if (tt < 0) continue;
           const shift = -(groundScroll - c.spawnScroll); // flow back while walking
+          let cx, cy, ang;
           if (tt < c.tLand) {
-            // flying - tumbling 2px casing
-            const x = Math.round(c.ox + c.vx * tt + shift);
-            const y = Math.round(c.oy + c.vy * tt + 0.5 * CASING_G * tt * tt);
-            if (Math.floor((tt + c.spin) * 40) % 2) { worldPx(x, y, HI, z); worldPx(x, y + 1, BRD, z); }
-            else { worldPx(x, y, BR, z); worldPx(x + 1, y, BRD, z); }
+            cx = c.ox + c.vx * tt + shift;
+            cy = c.oy + c.vy * tt + 0.5 * CASING_G * tt * tt;
+            ang = c.spinPhase + c.spinRate * tt; // smooth continuous spin
           } else {
-            // landed - lies flat on the floor and stays (flows while walking)
-            const x = Math.round(c.xLand + shift);
-            worldPx(x, FLOOR_Y, BR, z);
-            worldPx(x + 1, FLOOR_Y, BRD, z);
+            cx = c.xLand + shift;
+            cy = FLOOR_Y + 0.5; // settled on the floor
+            ang = c.restAng;
+          }
+          const ca = Math.cos(ang), sa = Math.sin(ang);
+          for (const px of CASING_PX) {
+            const rx = px.dx * ca - px.dy * sa;
+            const ry = px.dx * sa + px.dy * ca;
+            worldPx(Math.round(cx + rx), Math.round(cy + ry), px.c, z);
           }
         }
         ctx.restore();
@@ -650,6 +673,88 @@
       function startAttack(i) {
         meleeAttack = i;
         meleeStart = performance.now() / 1000;
+      }
+
+      // ════════════════════════════════════════════════════════════
+      // RELOAD - the SUPPORT hand drops to grab a fresh magazine, brings
+      // it up to the magwell, seats it, and returns. Keyframes are
+      // support-hand offsets from its home (pistol: braced position;
+      // rifle: the foregrip), plus a `mag` flag for when the magazine
+      // sprite is in the hand. Per-weapon because the magwell geometry
+      // differs (pistol mag goes up into the grip; rifle mag goes
+      // back+down into the receiver).
+      // ════════════════════════════════════════════════════════════
+      const RELOAD = {
+        pistol: {
+          dur: 1.0,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, mag: 0 },       // braced
+            { t: 0.18, dx: -2, dy: -6, mag: 0 },    // drop to belt
+            { t: 0.3, dx: -2, dy: -6, mag: 1 },     // grab a mag
+            { t: 0.52, dx: 3.5, dy: -3, mag: 1 },   // up to the magwell (below grip)
+            { t: 0.64, dx: 3.5, dy: -1.25, mag: 1 },// seat it (push up)
+            { t: 0.72, dx: 3.5, dy: -1.25, mag: 0 },// seated
+            { t: 1.0, dx: 0, dy: 0, mag: 0 },       // return to brace
+          ],
+        },
+        rifle: {
+          dur: 1.1,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, mag: 0 },       // on the foregrip
+            { t: 0.18, dx: -3, dy: -6, mag: 0 },    // hand off, drop to belt
+            { t: 0.32, dx: -3, dy: -6, mag: 1 },    // grab a mag
+            { t: 0.54, dx: -3, dy: -3, mag: 1 },    // up to the magwell (back+down)
+            { t: 0.66, dx: -3, dy: -1.6, mag: 1 },  // seat it
+            { t: 0.74, dx: -3, dy: -1.6, mag: 0 },  // seated
+            { t: 1.0, dx: 0, dy: 0, mag: 0 },       // back to the foregrip
+          ],
+        },
+      };
+      let reloading = false;
+      let reloadStart = -999;
+
+      function startReload() {
+        if (reloading) return;
+        reloading = true;
+        reloadStart = performance.now() / 1000;
+        autoFire = false;
+      }
+
+      // Current reload pose: support-hand offset (dx,dy) from home + mag.
+      function reloadPose(t) {
+        const rl = RELOAD[currentWeapon];
+        if (!rl) return { dx: 0, dy: 0, mag: 0 };
+        const p = (t - reloadStart) / rl.dur;
+        if (p >= 1) { reloading = false; return { dx: 0, dy: 0, mag: 0 }; }
+        const k = rl.keys;
+        let i = 0;
+        while (i < k.length - 2 && p > k[i + 1].t) i++;
+        const a = k[i], b = k[i + 1];
+        const seg = b.t - a.t || 1;
+        let f = (p - a.t) / seg;
+        f = Math.max(0, Math.min(1, f));
+        const e = f * f * (3 - 2 * f); // smoothstep
+        return {
+          dx: a.dx + (b.dx - a.dx) * e,
+          dy: a.dy + (b.dy - a.dy) * e,
+          mag: f < 0.5 ? a.mag : b.mag,
+        };
+      }
+
+      // A magazine held in the support hand (drawn during the reload
+      // carry phase). Small box: dark body, brass top round, hung below
+      // the hand.
+      function drawMag(hx, hy, z) {
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        const D = '#2b3039', DD = '#1b1f26', T = '#caa340', TL = '#e8c860';
+        const rx = Math.round(hx), ry = Math.round(hy);
+        worldPx(rx, ry, TL, z); worldPx(rx + 1, ry, T, z);          // top round
+        worldPx(rx, ry - 1, D, z); worldPx(rx + 1, ry - 1, DD, z);  // body
+        worldPx(rx, ry - 2, D, z); worldPx(rx + 1, ry - 2, DD, z);
+        worldPx(rx, ry - 3, DD, z); worldPx(rx + 1, ry - 3, DD, z); // base
+        ctx.restore();
       }
 
       // Current melee pose: hand offset (dx,dy) from ready + angle offset.
@@ -806,11 +911,17 @@
         gunSh.x -= kx * shK; gunSh.y += (leadUp - ky) * shK;
         supSh.x -= kx * shK; supSh.y += (leadUp - ky) * shK;
 
+        // Reload: the support hand follows the reload path (offsets from
+        // its home) instead of bracing / holding the foregrip.
+        const rp = reloading ? reloadPose(t) : null;
+
         const gunArm = solveArm(
           gunSh.x, gunSh.y, T.gunHandX - kx, T.gunHandY + bob - ky + leadUp,
           T.gunElbowDir, REST.upperArm, REST.forearm);
         const supArm = solveArm(
-          supSh.x, supSh.y, T.supHandX - kx, T.supHandY + bob - ky + leadUp,
+          supSh.x, supSh.y,
+          rp ? T.supHandX + rp.dx : T.supHandX - kx,
+          rp ? T.supHandY + bob + rp.dy : T.supHandY + bob - ky + leadUp,
           T.supElbowDir, REST.upperArm, REST.forearm);
 
         const aR = (aimEff * Math.PI) / 180, ac = Math.cos(aR), as = Math.sin(aR);
@@ -832,11 +943,13 @@
           //    the rifle is drawn there tilted by aimEff; the support
           //    hand auto-targets the rifle's foreGrip (grip-relative,
           //    rotated by aim) so it always grips the handguard. Both
-          //    arms forward in front of the body.
+          //    arms forward in front of the body. During a reload the
+          //    support hand leaves the foregrip and works the magwell.
           const fdx = weapon.foreGrip[0] - weapon.grip[0];
           const fdy = weapon.foreGrip[1] - weapon.grip[1];
-          const foreWX = gripWX + (fdx * ac - fdy * as);
-          const foreWY = gripWY + (fdx * as + fdy * ac);
+          let foreWX = gripWX + (fdx * ac - fdy * as);
+          let foreWY = gripWY + (fdx * as + fdy * ac);
+          if (rp) { foreWX += rp.dx; foreWY += rp.dy; }
           const supF = solveArm(supSh.x, supSh.y, foreWX, foreWY,
             T.supElbowDir, REST.upperArm, REST.forearm);
 
@@ -848,16 +961,22 @@
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z);
           drawHand(supF.hand, z); // both hands grip on top
           drawHand(gunArm.hand, z);
+          if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
         } else {
           // ── PISTOL: support arm braced behind the torso; gun arm +
-          //    pistol on top.
-          drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+          //    pistol on top. During a reload the support hand works the
+          //    magwell, so draw it (and the magazine) in FRONT.
+          if (!rp) drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z);
           drawHand(gunArm.hand, z);
+          if (rp) {
+            drawWeaponArm(supSh, supArm.elbow, supArm.hand, z); // reload arm in front
+            if (rp.mag) drawMag(supArm.hand.x, supArm.hand.y, z);
+          }
         }
 
         // Muzzle flash + ejected shell, drawn on top. The flash is
@@ -992,6 +1111,7 @@
       const meleeRow = document.getElementById('melee-row');
       const fireBtnEl = document.getElementById('fire');
       const autoBtnEl = document.getElementById('auto');
+      const reloadBtnEl = document.getElementById('reload');
       function selectWeapon(name, btn) {
         currentWeapon = name;
         T = TUNING[name];
@@ -1002,12 +1122,18 @@
         meleeRow.style.display = melee ? '' : 'none';
         fireBtnEl.style.display = melee ? 'none' : '';
         autoBtnEl.style.display = melee ? 'none' : '';
+        reloadBtnEl.style.display = melee ? 'none' : '';
         if (melee) { autoFire = false; autoBtnEl.classList.remove('active'); }
+        reloading = false; // cancel any in-flight reload on weapon switch
         buildSliders(); // the visible slider set depends on the weapon
       }
       wpPistol.addEventListener('click', () => selectWeapon('pistol', wpPistol));
       wpRifle.addEventListener('click', () => selectWeapon('rifle', wpRifle));
       wpMachete.addEventListener('click', () => selectWeapon('machete', wpMachete));
+      reloadBtnEl.addEventListener('click', () => {
+        if (viewMode !== 'stance') vStance.click();
+        startReload();
+      });
       document.getElementById('atk-slash').addEventListener('click', () => {
         if (viewMode !== 'stance') vStance.click();
         startAttack(0);
