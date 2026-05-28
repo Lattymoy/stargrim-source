@@ -202,8 +202,10 @@
       // =========================================================
       import {
         init, setState, createDefaultPose,
-        drawRiggedIdle, drawRiggedWalk, drawWeaponHold, drawMeleeSwing,
-        resolveJoints, packAnchor, PACK_TUNE,
+        drawWeaponHold, drawMeleeSwing,
+        drawPack, drawRiggedPart, drawHeadAssembled,
+        drawWalkLegsHalf, drawWalkArm,
+        resolveJoints, packAnchor, PACK_TUNE, IDLE_PARTS,
       } from './src/crew-rig.mjs';
 
       const canvas = document.getElementById('stage');
@@ -400,21 +402,25 @@
         ctx.restore();
       }
 
-      // drawHolsters - place the two non-active weapons on the body
-      // using resolved joints (hipMid + packAnchor) as anchors. We
-      // skip the far-side back holster so it doesn't poke through
-      // the pack from behind.
-      function drawHolsters(activeKey, originX, originY, facing) {
+      // Which z-phase a holster belongs to. Back-mounted weapons
+      // sit on a SIDE of the pack: facing-side -> 'backNear' (drawn
+      // in front of the pack, behind front arm), opposite side ->
+      // 'backFar' (behind the pack). Thigh holster only renders on
+      // the camera-facing hip. Matches weapon-stance-prototype.
+      function holsterPhase(h, facing) {
+        if (h.anchor === 'hip') return h.side * facing > 0 ? 'thigh' : null;
+        return h.side * facing > 0 ? 'backNear' : 'backFar';
+      }
+      // Draw only the holsters whose z-phase matches. Called multiple
+      // times per frame at the right interleave points so back-far
+      // sits behind the pack, thigh sits behind the front arm, etc.
+      function drawHolstersPhase(phase, activeKey, originX, originY, facing) {
         const j = resolveJoints(pose);
         const z = pose.zoom;
         for (const key in HOLSTERS) {
           if (key === activeKey) continue;
           const h = HOLSTERS[key];
-          // Skip wrong-side holsters - they'd render through the
-          // body / pack from behind. The weapon-stance-prototype
-          // draws far-side back ones BEHIND the pack with the
-          // proper z-order; here we just hide them.
-          if (h.side * facing < 0) continue;
+          if (holsterPhase(h, facing) !== phase) continue;
           let bx, by;
           if (h.anchor === 'hip') {
             bx = j.hipMid.x; by = j.hipMid.y;
@@ -424,6 +430,46 @@
             by = a.y + PACK_TUNE.dy;
           }
           drawWeapon(WEAPON_SPRITES[key], bx + h.dx, by + h.dy, h.angle, h.scale, z, originX, originY, facing);
+        }
+      }
+
+      // Manual rig composition - replicates drawRiggedIdle /
+      // drawRiggedWalk from src/crew-rig.mjs with holster calls
+      // interleaved at the right z-depth points. Pattern matches
+      // weapon-stance-prototype's drawStance: back-far behind pack,
+      // thigh behind front leg/arm, back-near in front of pack but
+      // behind front arm.
+      function drawPlayerBodyComposed(walking, activeKey, originX, originY, facing) {
+        const j = resolveJoints(pose);
+        drawHolstersPhase('backFar', activeKey, originX, originY, facing);
+        drawPack(j, pose, 'body');
+        drawHolstersPhase('thigh', activeKey, originX, originY, facing);
+        if (walking) {
+          drawWalkLegsHalf(j, pose, 'front', /*drawHipBlock=*/ true);
+        } else {
+          drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+        }
+        drawHolstersPhase('backNear', activeKey, originX, originY, facing);
+        if (walking) {
+          // Arm swing math from drawRiggedWalk in the rig.
+          const ARM_SWING_AMP = 2.6;
+          const bSwingX = -(j.bFoot.x - pose.bFootX) * ARM_SWING_AMP;
+          let fSwingX = -(j.fFoot.x - pose.fFootX) * ARM_SWING_AMP;
+          if (fSwingX > 0) fSwingX *= 0.2;
+          drawWalkArm(IDLE_PARTS.fArmWalk, j.fShoulder.x, j.fShoulder.y, fSwingX, pose);
+          drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+          drawPack(j, pose, 'strapBack');
+          drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, pose);
+          drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+          drawPack(j, pose, 'strap');
+          drawWalkLegsHalf(j, pose, 'back', /*drawHipBlock=*/ false);
+        } else {
+          drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+          drawPack(j, pose, 'strapBack');
+          drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, pose);
+          drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+          drawPack(j, pose, 'strap');
+          drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
         }
       }
 
@@ -759,30 +805,8 @@
         const py = sy(player.y) + playerBobY;
         init({ canvas, originX: px, originY: py });
 
-        // Pick the rig animation based on weapon + attack state.
-        // - melee swing in progress -> drawMeleeSwing (af mapped from
-        //   attackAnimT so the 8-frame cycle plays once over the
-        //   0.14s attack window)
-        // - walking -> drawRiggedWalk (regardless of weapon, since
-        //   there's no walk-with-weapon-ready combined animation)
-        // - idle + ranged -> drawWeaponHold frozen on the last frame
-        //   (af=6 lands on idx=6 in the 7-frame cycle = full ready
-        //   stance, not the idle->ready transition loop)
-        // - idle + melee or no-weapon -> drawRiggedIdle
         const w = curWeapon();
         const inMeleeSwing = player.attackAnimT >= 0 && w.melee;
-        let drawFn = drawRiggedIdle;
-        let useAf = af;
-        if (inMeleeSwing) {
-          drawFn = drawMeleeSwing;
-          useAf = (player.attackAnimT / 0.14) / 0.4; // map flash to swing cycle
-        } else if (mode === 'walk') {
-          drawFn = drawRiggedWalk;
-        } else if (!w.melee) {
-          drawFn = drawWeaponHold;
-          useAf = 6; // freeze on the full ready-stance frame
-        }
-        setState({ facing, mode, af: useAf });
 
         // Squash & stretch on mode transitions.
         const yScale = squashYScale();
@@ -793,17 +817,45 @@
           ctx.scale(1, yScale);
           ctx.translate(-px, -py);
         }
-        drawFn(pose);
+
+        if (inMeleeSwing) {
+          // Melee swing - drawMeleeSwing is a single drawHybridFrame
+          // blob, can't interleave between body parts. Best we can
+          // do is split holsters before (behind body) / after (in
+          // front). af mapped from attackAnimT so the 8-frame cycle
+          // plays once over the 0.14s attack window.
+          const swingAf = (player.attackAnimT / 0.14) / 0.4;
+          setState({ facing, mode, af: swingAf });
+          drawHolstersPhase('backFar', w.key, px, py, facing);
+          drawMeleeSwing(pose);
+          drawHolstersPhase('thigh', w.key, px, py, facing);
+          drawHolstersPhase('backNear', w.key, px, py, facing);
+        } else if (mode === 'walk') {
+          // Walk - decomposed rig with holsters interleaved at
+          // proper z-depth (matches drawRiggedWalk's layering).
+          setState({ facing, mode, af });
+          drawPlayerBodyComposed(true, w.key, px, py, facing);
+        } else if (!w.melee) {
+          // Idle + ranged - weapon-ready stance via drawWeaponHold.
+          // Same single-blob limitation as melee swing; holsters
+          // split before/after. af=6 freezes on the full ready
+          // frame at the end of the 7-frame cycle.
+          setState({ facing, mode, af: 6 });
+          drawHolstersPhase('backFar', w.key, px, py, facing);
+          drawWeaponHold(pose);
+          drawHolstersPhase('thigh', w.key, px, py, facing);
+          drawHolstersPhase('backNear', w.key, px, py, facing);
+        } else {
+          // Idle + melee/none - decomposed idle with holsters
+          // interleaved (matches drawRiggedIdle's layering).
+          setState({ facing, mode, af });
+          drawPlayerBodyComposed(false, w.key, px, py, facing);
+        }
+
         if (applyScale) ctx.restore();
 
-        // Holsters - the two non-active weapons ride on the body.
-        // Drawn AFTER the rig so they're visible on top (the proper
-        // z-order would interleave between body parts, but for the
-        // prototype this is good enough).
-        drawHolsters(w.key, px, py, facing);
-
-        // Muzzle flash for ranged attacks (the melee arc is replaced
-        // by drawMeleeSwing's full-body swing animation above).
+        // Muzzle flash for ranged attacks (the melee arc was removed
+        // when drawMeleeSwing took over the swing visual above).
         if (player.attackAnimT >= 0 && !w.melee) {
           const k = 1 - player.attackAnimT / 0.14;
           if (k > 0) {
