@@ -214,6 +214,12 @@
         WALK_ENTER: 30,           // ground speed above this -> mode='walk'
         FACING_FLIP: 30,          // |vx| above this in the OPPOSITE direction flips facing
         VISUAL_SPEED_LERP: 4,     // cadence-smoothing rate (higher = less jitter, more lag)
+        // --- camera feel ---
+        CAM_FOLLOW_LERP: 18,      // how snappily the camera tracks the player (higher = tighter)
+        LOOKAHEAD: 16,            // world px the camera leans ahead in the facing direction
+        LOOKAHEAD_LERP: 6,        // how quickly the look-ahead transitions when you turn
+        // --- juice ---
+        SPEED_LINE_MIN: 80,       // speed above which floor speed-lines spawn
         // --- sprite ---
         ZOOM: 2.5,
         // --- corridor (screen Y band where feet stand) ---
@@ -284,8 +290,16 @@
       // shimmer between rounding boundaries. visualSpeed lags behind
       // the noisy instantaneous speed so the walk-cycle phase doesn't
       // twitch when the joystick + velocity smoothing wobble it.
+      // camFollowX + lookAheadX are the FLOAT camera position; camX
+      // is the rounded integer used for actor rendering. Floor stripes
+      // use the float (sub-pixel) so the ground glides between steps.
       let camX = 0;
+      let camFollowX = 0;
+      let lookAheadX = 0;
       let visualSpeed = 0;
+      let lastWalkPhase = 0;
+      let speedLineSpawnT = 0;
+      const particles = []; // {x (world), y (depth), t, life, kind, ...}
 
       const sx = (wx) => Math.round(wx) - camX + (W >> 1);
       const sy = (depth) => Math.round(TUNING.CORRIDOR_TOP + depth); // feet Y
@@ -365,13 +379,18 @@
         ctx.fillRect(0, top - 2, W, 2);
         ctx.fillStyle = '#0a0c12';
         ctx.fillRect(0, bot, W, 2);
-        // scrolling floor stripes (vertical lines) to read horizontal motion
+        // Sub-pixel floor scroll: stripes use the FLOAT camera position
+        // (camFollowX + lookAheadX) instead of the rounded integer, so
+        // the floor glides between integer camera steps. Canvas AA on
+        // the non-half-integer x positions softens the transition into
+        // smooth motion - actors stay pixel-snapped against camX.
+        const stripe = 32;
+        const camFloat = camFollowX + lookAheadX;
+        const off = -((camFloat % stripe) + stripe) % stripe;
         ctx.strokeStyle = '#232a3c';
         ctx.lineWidth = 1;
-        const stripe = 32;
-        const off = -((camX % stripe) + stripe) % stripe;
         for (let x = off; x < W; x += stripe) {
-          const xi = Math.floor(x) + 0.5;
+          const xi = x + 0.5; // float position - intentionally not floored
           ctx.beginPath(); ctx.moveTo(xi, top); ctx.lineTo(xi, bot); ctx.stroke();
         }
       }
@@ -381,6 +400,31 @@
         ctx.beginPath();
         ctx.ellipse(scrX, scrY, r, r * 0.4, 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      function drawParticles() {
+        for (const p of particles) {
+          const k = 1 - p.t / p.life; // 1 -> 0 over life
+          if (k <= 0) continue;
+          const x = sx(p.x), y = sy(p.y);
+          if (p.kind === 'dust') {
+            // small kicked-up puff that grows + fades
+            const r = 1.5 + (1 - k) * 2.5;
+            ctx.fillStyle = `rgba(205,210,220,${0.5 * k})`;
+            ctx.beginPath();
+            ctx.arc(x, y - r * 0.4, r, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (p.kind === 'streak') {
+            // horizontal speed-line on the floor behind the player
+            const len = 14 + (1 - k) * 10;
+            ctx.strokeStyle = `rgba(220,228,240,${0.32 * k})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, y - 1);
+            ctx.lineTo(x - p.facing * len, y - 1);
+            ctx.stroke();
+          }
+        }
       }
 
       function drawEnemy(e) {
@@ -470,6 +514,7 @@
         drawArena();
         // pickups sit on the floor, behind actors
         for (const p of pickups) drawPickup(p);
+        drawParticles(); // dust + speed-lines on the floor, behind actors
         // depth-sort actors (player + enemies) back-to-front by corridor Y
         const actors = enemies.filter((e) => !e.dead).map((e) => ({ kind: 'e', y: e.y, e }));
         actors.push({ kind: 'p', y: player.y });
@@ -552,6 +597,10 @@
         { key: 'IDLE_THRESHOLD',    min: 1,   max: 15,  step: 1    },
         { key: 'WALK_ENTER',        min: 5,   max: 30,  step: 1    },
         { key: 'FACING_FLIP',       min: 5,   max: 30,  step: 1    },
+        { key: 'CAM_FOLLOW_LERP',   min: 4,   max: 30,  step: 1    },
+        { key: 'LOOKAHEAD',         min: 0,   max: 40,  step: 1    },
+        { key: 'LOOKAHEAD_LERP',    min: 1,   max: 14,  step: 0.5  },
+        { key: 'SPEED_LINE_MIN',    min: 30,  max: 180, step: 5    },
         { key: 'ZOOM',              min: 2,   max: 5,   step: 0.5  },
         { key: 'CORRIDOR_TOP',      min: 100, max: 320, step: 5    },
         { key: 'CORRIDOR_BOTTOM',   min: 200, max: 440, step: 5    },
@@ -688,11 +737,54 @@
         // respawn player if dead (prototype: just reset hp)
         if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
 
-        // Snap the camera to whole pixels for this frame. Everything
-        // world-relative (entities, floor stripes) renders against this
-        // integer offset so motion is in clean pixel steps.
-        camX = Math.round(player.x);
+        // Camera: damped follow toward player, plus a look-ahead offset
+        // that leans in the facing direction. Both are float; camX is
+        // the integer the actors render against. Floor stripes use the
+        // float (sub-pixel) so the ground glides smoothly even when
+        // the integer camera step is uneven.
+        camFollowX += (player.x - camFollowX) * (1 - Math.exp(-TUNING.CAM_FOLLOW_LERP * dt));
+        const lookTarget = player.renderFacing * TUNING.LOOKAHEAD;
+        lookAheadX += (lookTarget - lookAheadX) * (1 - Math.exp(-TUNING.LOOKAHEAD_LERP * dt));
+        camX = Math.round(camFollowX + lookAheadX);
         pose.zoom = TUNING.ZOOM;  // live from slider
+
+        // Footstep dust on each phase-PI crossing while walking. The rig
+        // plants alternating feet every PI of walk phase; spawn a small
+        // puff at the player's feet with an alternating side offset.
+        const walkPhase = af * pose.walkSpeed * 2.2;
+        const stepIdx = Math.floor(walkPhase / Math.PI);
+        const lastStepIdx = Math.floor(lastWalkPhase / Math.PI);
+        if (mode === 'walk' && stepIdx > lastStepIdx) {
+          const side = (stepIdx & 1) ? -1 : 1;
+          particles.push({
+            kind: 'dust',
+            x: player.x + side * 1.5 * TUNING.ZOOM,
+            y: player.y,
+            t: 0, life: 0.35,
+          });
+        }
+        lastWalkPhase = walkPhase;
+
+        // Speed lines on the floor when moving fast. Spawn at a fixed
+        // rate behind the player; each streak is world-anchored so it
+        // scrolls past as the camera moves on.
+        speedLineSpawnT -= dt;
+        if (speed > TUNING.SPEED_LINE_MIN && speedLineSpawnT <= 0) {
+          particles.push({
+            kind: 'streak',
+            x: player.x - player.renderFacing * 3 * TUNING.ZOOM,
+            y: player.y + (Math.random() - 0.5) * 14,
+            t: 0, life: 0.28,
+            facing: player.renderFacing,
+          });
+          speedLineSpawnT = 0.05;
+        }
+
+        // Advance + cull particles.
+        for (let i = particles.length - 1; i >= 0; i--) {
+          particles[i].t += dt;
+          if (particles[i].t >= particles[i].life) particles.splice(i, 1);
+        }
 
         render();
 
