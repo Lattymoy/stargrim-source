@@ -116,6 +116,8 @@
         </div>
         <div id="sliders"></div>
         <div class="actions">
+          <button id="fire">fire</button>
+          <button id="auto">auto</button>
           <button id="reset">reset</button>
           <button id="copy">copy tuning</button>
         </div>
@@ -371,6 +373,63 @@
       }
 
       // ════════════════════════════════════════════════════════════
+      // SHOOTING / RECOIL. fire() stamps a time; drawStance reads the
+      // recoil envelope each frame and offsets the gun-hand target back
+      // along the aim axis + climbs the muzzle, so the arms (and the
+      // rifle's support hand, which follows the foregrip) absorb the
+      // kick and spring back. A muzzle flash + an ejected shell casing
+      // add the detail.
+      // ════════════════════════════════════════════════════════════
+      let fireTime = -999;     // s timestamp of the last shot
+      let shellTime = -999;    // s timestamp for the ejected casing
+      let shellOrigin = { x: 0, y: 0 }; // ejection-port world pos at fire
+      let lastEject = { x: 0, y: 0 };   // cached each frame from the gun body
+      let autoFire = false;
+      const FIRE_INTERVAL = 0.34; // auto-fire cadence (s)
+
+      function fire() {
+        fireTime = performance.now() / 1000;
+        shellTime = fireTime;
+        shellOrigin = { x: lastEject.x, y: lastEject.y };
+      }
+
+      // Muzzle flash — a star at the muzzle, oriented along aim, that
+      // blooms at the shot (env~1) and collapses to a core as it fades.
+      function drawMuzzleFlash(mx, my, aimDeg, env, z) {
+        const aR = (aimDeg * Math.PI) / 180, c = Math.cos(aR), s = Math.sin(aR);
+        const core = '#fff7d0', mid = '#ffd24f', tip = '#ff8a2a';
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        const px = (fx, fy, col) => {
+          const wx = mx + (fx * c - fy * s);
+          const wy = my + (fx * s + fy * c);
+          worldPx(Math.round(wx), Math.round(wy), col, z);
+        };
+        px(0, 0, core); px(1, 0, core);          // core
+        if (env > 0.25) { px(2, 0, mid); px(1, 1, mid); px(1, -1, mid); }
+        if (env > 0.55) { px(3, 0, tip); px(2, 1, tip); px(2, -1, tip); px(0, 1, mid); px(0, -1, mid); }
+        ctx.restore();
+      }
+
+      // Ejected shell casing — a brass pixel arcing up + back, falling
+      // under gravity, over ~0.45s.
+      function drawShell(t, z) {
+        const tt = t - shellTime;
+        if (tt < 0 || tt > 0.45) return;
+        const vx = -2, vy = 10, g = -55; // up + back (toward shooter), gravity
+        const x = shellOrigin.x + vx * tt;
+        const y = shellOrigin.y + vy * tt + 0.5 * g * tt * tt;
+        const flick = Math.floor(tt * 30) % 2;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        worldPx(Math.round(x), Math.round(y), '#d8b24e', z);
+        if (flick) worldPx(Math.round(x) + 1, Math.round(y), '#a8842f', z);
+        ctx.restore();
+      }
+
+      // ════════════════════════════════════════════════════════════
       // TUNING — the stance parameters. The gun arm reaches a forward
       // hand target; the support arm reaches a braced target; the
       // pistol sits at the gun hand with a grip offset + aim angle.
@@ -391,6 +450,9 @@
           gripOffX: 0,
           gripOffY: 0,
           weaponScale: 1,
+          recoilBack: 2,    // kick back along the aim axis (world units)
+          recoilClimb: 16,  // muzzle climb (deg added to aim at peak)
+          recoilDur: 0.18,  // recoil settle time (s)
         },
         // Rifle: rear hand near the chest, support hand forward on the
         // handguard. The rifle aims along the line between the hands.
@@ -409,6 +471,9 @@
           gripOffX: 0,
           gripOffY: 0,
           weaponScale: 1,
+          recoilBack: 2.5,  // rifles kick back a touch more...
+          recoilClimb: 8,   // ...but climb less (stock braced)
+          recoilDur: 0.16,
         },
       };
       // Live tuning per weapon (edited in place); T points at the current one.
@@ -463,19 +528,37 @@
         // the torso bobs underneath). 13 = the neutral shoulder Y.
         const bob = walking ? j.shoulderMid.y - 13 : 0;
 
+        // Recoil envelope — ease-out spring from the shot. Offsets the
+        // gun-hand target back along the aim axis (kick) and climbs the
+        // muzzle (aimEff); the arms absorb it and settle back.
+        const since = t - fireTime;
+        const RDUR = T.recoilDur || 0.18;
+        let renv = 0;
+        if (since >= 0 && since < RDUR) { const x = since / RDUR; renv = (1 - x) * (1 - x); }
+        const aimBaseR = (T.aimDeg * Math.PI) / 180;
+        const kick = T.recoilBack * renv;
+        const kx = kick * Math.cos(aimBaseR), ky = kick * Math.sin(aimBaseR);
+        const aimEff = T.aimDeg + T.recoilClimb * renv;
+
         // Shoulder positions (rig anchor + tunable offset).
         const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
         const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
 
         const gunArm = solveArm(
-          gunSh.x, gunSh.y, T.gunHandX, T.gunHandY + bob,
+          gunSh.x, gunSh.y, T.gunHandX - kx, T.gunHandY + bob - ky,
           T.gunElbowDir, REST.upperArm, REST.forearm);
         const supArm = solveArm(
-          supSh.x, supSh.y, T.supHandX, T.supHandY + bob,
+          supSh.x, supSh.y, T.supHandX - kx, T.supHandY + bob - ky,
           T.supElbowDir, REST.upperArm, REST.forearm);
 
         const z = pose.zoom;
         const weapon = WEAPONS[currentWeapon];
+        const aR = (aimEff * Math.PI) / 180, ac = Math.cos(aR), as = Math.sin(aR);
+        const gripWX = gunArm.hand.x + T.gripOffX;
+        const gripWY = gunArm.hand.y + T.gripOffY;
+        // Cache the ejection port (gun body, fwd+up from the grip) so a
+        // fire() can spawn the shell casing from there.
+        lastEject = { x: gripWX + (1.5 * ac - 1.5 * as), y: gripWY + (1.5 * as + 1.5 * ac) };
 
         // 1. Legs — walking (front half + hip block) or idle sprite.
         if (walking) {
@@ -486,16 +569,14 @@
 
         if (weapon.foreGrip) {
           // ── RIFLE: two-hand hold. The gun (rear) hand holds the grip;
-          //    the rifle is drawn there tilted by aimDeg; the support
+          //    the rifle is drawn there tilted by aimEff; the support
           //    hand auto-targets the rifle's foreGrip (grip-relative,
           //    rotated by aim) so it always grips the handguard. Both
           //    arms forward in front of the body.
-          const aimRad = (T.aimDeg * Math.PI) / 180;
-          const ca = Math.cos(aimRad), sa = Math.sin(aimRad);
           const fdx = weapon.foreGrip[0] - weapon.grip[0];
           const fdy = weapon.foreGrip[1] - weapon.grip[1];
-          const foreWX = gunArm.hand.x + (fdx * ca - fdy * sa);
-          const foreWY = gunArm.hand.y + (fdx * sa + fdy * ca);
+          const foreWX = gripWX + (fdx * ac - fdy * as);
+          const foreWY = gripWY + (fdx * as + fdy * ac);
           const supF = solveArm(supSh.x, supSh.y, foreWX, foreWY,
             T.supElbowDir, REST.upperArm, REST.forearm);
 
@@ -504,8 +585,7 @@
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawArmLimbs(supSh, supF.elbow, supF.hand, z); // front arm
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z); // rear arm
-          drawWeapon(weapon, gunArm.hand.x + T.gripOffX, gunArm.hand.y + T.gripOffY,
-            T.aimDeg, T.weaponScale, z);
+          drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z);
           drawHand(supF.hand, z); // both hands grip on top
           drawHand(gunArm.hand, z);
         } else {
@@ -516,10 +596,21 @@
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-          drawWeapon(weapon, gunArm.hand.x + T.gripOffX, gunArm.hand.y + T.gripOffY,
-            T.aimDeg, T.weaponScale, z);
+          drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z);
           drawHand(gunArm.hand, z);
         }
+
+        // Muzzle flash + ejected shell, drawn on top.
+        const mdx = weapon.muzzle[0] - weapon.grip[0];
+        const mdy = weapon.muzzle[1] - weapon.grip[1];
+        const muzWX = gripWX + (mdx * ac - mdy * as);
+        const muzWY = gripWY + (mdx * as + mdy * ac);
+        const FLASH_DUR = 0.05;
+        if (since >= 0 && since < FLASH_DUR) {
+          drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
+        }
+        drawShell(t, z);
+
         // Lead leg ('back' half) on top, walking only.
         if (walking) drawWalkLegsHalf(j, pose, 'back', false);
       }
@@ -581,11 +672,29 @@
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = '#0d0f15';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (autoFire) {
+          const now = performance.now() / 1000;
+          if (now - fireTime >= FIRE_INTERVAL) fire();
+        }
         if (viewMode === 'stance') drawStance();
         else drawDesign();
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
+
+      // ─── Fire controls ────────────────────────────────────────────
+      const fireBtn = document.getElementById('fire');
+      const autoBtn = document.getElementById('auto');
+      fireBtn.addEventListener('click', () => {
+        fire();
+        // Firing implies the stance view (not the design grid).
+        if (viewMode !== 'stance') vStance.click();
+      });
+      autoBtn.addEventListener('click', () => {
+        autoFire = !autoFire;
+        autoBtn.classList.toggle('active', autoFire);
+        if (autoFire && viewMode !== 'stance') vStance.click();
+      });
 
       // ─── View toggle ──────────────────────────────────────────────
       const vStance = document.getElementById('view-stance');
@@ -640,6 +749,9 @@
         { key: 'gripOffX', label: 'grip offset X', min: -3, max: 3, step: 0.25 },
         { key: 'gripOffY', label: 'grip offset Y', min: -3, max: 3, step: 0.25 },
         { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1 },
+        { key: 'recoilBack', label: 'recoil kick', min: 0, max: 5, step: 0.25 },
+        { key: 'recoilClimb', label: 'recoil climb', min: 0, max: 40, step: 1 },
+        { key: 'recoilDur', label: 'recoil time', min: 0.05, max: 0.4, step: 0.01 },
       ];
       const slidersEl = document.getElementById('sliders');
       const valEls = {};
