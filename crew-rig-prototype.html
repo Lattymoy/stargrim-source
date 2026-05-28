@@ -4188,27 +4188,38 @@
         fArmWalk: {
           attachJoint: "fShoulder",
           pivotSprite: [5.0, 13],
-          runs: [
-            // hand: 3 cols (extra col on FORWARD side at x=2)
-            { y: -7, x:  0.00, w: 1, c:"#ad7b5a" },
-            { y: -7, x:  1.00, w: 1, c:"#ad7b5a" },
-            { y: -7, x:  2.00, w: 1, c:"#ab7956" },
-            { y: -6, x:  0.00, w: 1, c:"#ab7956" },
-            { y: -6, x:  1.00, w: 1, c:"#ab7956" },
-            { y: -6, x:  2.00, w: 1, c:"#ad7b5a" },
-            // forearm: 2 cols
-            { y: -5, x:  0.00, w: 1, c:"#a76f4c" },
-            { y: -5, x:  1.00, w: 1, c:"#a76f4c" },
-            { y: -4, x:  0.00, w: 1, c:"#a97867" },
-            { y: -4, x:  1.00, w: 1, c:"#a97867" },
-            // sleeve: 2 cols (perspective-blue, sits back in depth)
-            { y: -3, x:  0.00, w: 1, c:"#1a2336" },
-            { y: -3, x:  1.00, w: 1, c:"#1a2336" },
-            { y: -2, x:  0.00, w: 1, c:"#1a2336" },
-            { y: -2, x:  1.00, w: 1, c:"#1a2336" },
-            { y: -1, x:  0.00, w: 1, c:"#1a2336" },
-            { y: -1, x:  1.00, w: 1, c:"#1a2336" },
-          ],
+          // Live-derived from IDLE_PARTS.fArm so any color change
+          // to the idle far-arm sprite propagates to the walk
+          // chunky version. STRUCTURE (cols per row) is fixed
+          // here — that's what makes the walk arm chunky vs the
+          // idle 1-col peek — but every COLOR is looked up at
+          // draw time. New cols (the extra inner / forward x's
+          // that don't exist in the idle 1-col sprite) take the
+          // color of the nearest existing idle col at that row.
+          get runs() {
+            const idle = IDLE_PARTS.fArm.runs;
+            const colorAt = (y, x) => {
+              const exact = idle.find(r => r.y === y && r.x === x);
+              if (exact) return exact.c;
+              const sameY = idle.filter(r => r.y === y);
+              if (!sameY.length) return '#000000';
+              return sameY.reduce((b, r) =>
+                Math.abs(r.x - x) < Math.abs(b.x - x) ? r : b
+              ).c;
+            };
+            const layout = [
+              { y: -7, xs: [0, 1, 2] }, { y: -6, xs: [0, 1, 2] },
+              { y: -5, xs: [0, 1] },    { y: -4, xs: [0, 1] },
+              { y: -3, xs: [0, 1] },    { y: -2, xs: [0, 1] }, { y: -1, xs: [0, 1] },
+            ];
+            const result = [];
+            for (const { y, xs } of layout) {
+              for (const x of xs) {
+                result.push({ y, x, w: 1, c: colorAt(y, x) });
+              }
+            }
+            return result;
+          },
         },
       };
 
@@ -4630,7 +4641,13 @@
             const isToe = isBack ? (run.x === -0.5) : (run.x === 2.5);
             if (isToe) {
               dy -= 1;
-              drawColor = '#25170e'; // heel dark — matches boot mass
+              // Heel-dark tone for the dropped toe — looked up from
+              // IDLE_PARTS.legs at the back-boot outer pixel so any
+              // edit to that pixel's color propagates to the lifted-
+              // toe override (previously a hardcoded copy).
+              drawColor = IDLE_PARTS.legs.runs.find(
+                r => r.y === -5 && r.x === -2.5
+              ).c;
             }
           }
 
@@ -4658,7 +4675,14 @@
         // disconnected from the hip seam during stride.
         if (Math.abs(stepDx) > 0.05) {
           const seamX = isBack ? -0.5 : 0.5;
-          const seamColor = isBack ? '#64381d' : '#593622'; // sampled from y=-1 row
+          // Connector color looked up from IDLE_PARTS.legs at the
+          // y=-1 hip-seam pixel for this side — back uses x=-0.5,
+          // front uses x=+0.5 (the anchored seam pixels). Edits to
+          // those idle pixels now propagate to the connector,
+          // which previously held a hardcoded copy.
+          const seamColor = IDLE_PARTS.legs.runs.find(
+            r => r.y === -1 && r.x === seamX
+          ).c;
           const cx = seamX + stepDx;
           const cy = -1 + (liftDy * 0.2); // matches y=-1's lift fraction
           const lx = j.hipMid.x + cx;
