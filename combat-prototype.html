@@ -26,12 +26,11 @@
       }
       #app {
         position: fixed; inset: 0;
-        max-width: 480px; left: 50%; transform: translateX(-50%);
-        display: flex; flex-direction: column;
       }
       #stage {
-        width: 100%; flex: 1 1 auto; min-height: 0;
-        object-fit: contain; image-rendering: pixelated;
+        position: absolute; inset: 0;
+        width: 100%; height: 100%;
+        image-rendering: pixelated;
         background: #0d0f15; touch-action: none;
       }
       #hud {
@@ -52,7 +51,7 @@
       #wave-line { color: #8b93a5; }
 
       #joystick-zone {
-        position: absolute; left: 0; right: 0; bottom: 0; height: 56%;
+        position: absolute; left: 0; right: 0; bottom: 0; height: 60%;
         z-index: 3;
       }
       #joystick-visual {
@@ -88,7 +87,7 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="stage" width="320" height="300"></canvas>
+      <canvas id="stage" width="320" height="568"></canvas>
       <div id="hud">
         <div class="bar-wrap"><span class="bar-label">HP</span><div class="bar"><span id="hp-fill" style="width:100%"></span></div></div>
         <div id="wpn-line">PISTOL <span class="ammo" id="ammo-txt">12 / 12</span></div>
@@ -143,8 +142,8 @@
         // --- sprite ---
         ZOOM: 3,                  // bigger than movement proto's 2
         // --- corridor (screen Y band where feet stand) ---
-        CORRIDOR_TOP: 100,        // far edge of the walkable floor
-        CORRIDOR_BOTTOM: 210,     // near edge of the walkable floor
+        CORRIDOR_TOP: 230,        // far edge of the walkable floor
+        CORRIDOR_BOTTOM: 360,     // near edge of the walkable floor
         // --- enemies ---
         ENEMY_HP: 30,
         ENEMY_SPEED: 42,          // world px/sec approach
