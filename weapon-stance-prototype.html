@@ -113,8 +113,14 @@
         <div class="actions" id="weapon-sel">
           <button id="wp-pistol" class="active">Pistol</button>
           <button id="wp-rifle">Rifle</button>
+          <button id="wp-machete">Melee</button>
         </div>
         <div id="sliders"></div>
+        <div class="actions" id="melee-row" style="display:none">
+          <button id="atk-slash">slash</button>
+          <button id="atk-thrust">thrust</button>
+          <button id="atk-overhead">overhead</button>
+        </div>
         <div class="actions">
           <button id="fire">fire</button>
           <button id="auto">auto</button>
@@ -259,7 +265,45 @@
         ],
       };
 
-      const WEAPONS = { pistol: PISTOL, rifle: RIFLE };
+      // ════════════════════════════════════════════════════════════
+      // MACHETE — one-hand melee weapon. Same template (runs + grip)
+      // plus a `tip` anchor (blade point, for the swing trail) and a
+      // `melee: true` flag. Origin at the grip/guard; +x toward the
+      // tip. Held in the lead hand; swung through the 3 attacks below.
+      // ════════════════════════════════════════════════════════════
+      const BLADE = {
+        STEEL: '#aeb7c4', // blade body
+        EDGE: '#e9eef6',  // bright cutting edge / tip
+        SPINE: '#69707d', // dark spine (top)
+        GUARD: '#33373f', // crossguard
+        GRIP: '#5a3f2a',  // wrapped handle
+        GRIPD: '#362517', // handle shadow
+      };
+      const MACHETE = {
+        melee: true,
+        grip: [0, 0],     // hand holds at the guard
+        tip: [10, 0],     // blade point (trail origin)
+        gripAngle: 0,
+        runs: [
+          // pommel + wrapped handle (behind the grip)
+          { y: 0, x: -3, w: 1, c: BLADE.GRIPD }, // pommel
+          { y: 0, x: -2, w: 2, c: BLADE.GRIP },  // handle x=-2,-1
+          { y: -1, x: -2, w: 2, c: BLADE.GRIPD },// handle underside
+          // crossguard (small, at the grip)
+          { y: 1, x: 0, w: 1, c: BLADE.GUARD },
+          { y: 0, x: 0, w: 1, c: BLADE.GUARD },
+          { y: -1, x: 0, w: 1, c: BLADE.GUARD },
+          // blade: spine (top), steel body, bright cutting edge (bottom)
+          { y: 1, x: 1, w: 8, c: BLADE.SPINE },  // spine x=1..8
+          { y: 0, x: 1, w: 9, c: BLADE.STEEL },  // body x=1..9
+          { y: -1, x: 1, w: 8, c: BLADE.EDGE },  // cutting edge x=1..8
+          // tip taper
+          { y: 0, x: 10, w: 1, c: BLADE.EDGE },  // point
+          { y: 1, x: 9, w: 1, c: BLADE.STEEL },  // upper taper
+        ],
+      };
+
+      const WEAPONS = { pistol: PISTOL, rifle: RIFLE, machete: MACHETE };
       let currentWeapon = 'pistol';
 
       // ─── Arm/skin palette (sampled to match the rig's idle arm) ───
@@ -452,6 +496,29 @@
         ctx.restore();
       }
 
+      // Blade swing trail — recent tip positions as a fading bright
+      // smear (the "whoosh" of the swing). Points are recorded in the
+      // melee branch each frame during an attack.
+      function drawMeleeTrail(t, z) {
+        if (meleeTrail.length < 2) return;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        for (let i = 0; i < meleeTrail.length; i++) {
+          const pnt = meleeTrail[i];
+          const age = t - pnt.t;
+          if (age > TRAIL_LIFE) continue;
+          const a = 1 - age / TRAIL_LIFE;
+          const col = `rgba(222,233,246,${(a * 0.6).toFixed(3)})`;
+          worldPx(Math.round(pnt.x), Math.round(pnt.y), col, z);
+          if (i < meleeTrail.length - 1) {
+            const n = meleeTrail[i + 1];
+            worldPx(Math.round((pnt.x + n.x) / 2), Math.round((pnt.y + n.y) / 2), col, z);
+          }
+        }
+        ctx.restore();
+      }
+
       // ════════════════════════════════════════════════════════════
       // TUNING — the stance parameters. The gun arm reaches a forward
       // hand target; the support arm reaches a braced target; the
@@ -498,13 +565,105 @@
           recoilClimb: 8,   // ...but climb less (stock braced)
           recoilDur: 0.16,
         },
+        // Machete: one-hand melee. The weapon (lead) hand holds the
+        // blade in a ready pose; the support hand guards near the chest.
+        // readyAngle = the blade angle at rest; the attacks swing
+        // relative to it.
+        machete: {
+          gunHandX: 3.5,
+          gunHandY: 11.5,
+          gunShoulderDX: -1,
+          gunShoulderDY: -1,
+          gunElbowDir: -1,
+          supHandX: 1.5,
+          supHandY: 12,
+          supShoulderDX: 1,
+          supShoulderDY: -0.5,
+          supElbowDir: 1,
+          readyAngle: 55,   // blade up-forward at rest (deg)
+          gripOffX: 0,
+          gripOffY: 0,
+          weaponScale: 1,
+        },
       };
       // Live tuning per weapon (edited in place); T points at the current one.
       const TUNING = {
         pistol: { ...WEAPON_DEFAULTS.pistol },
         rifle: { ...WEAPON_DEFAULTS.rifle },
+        machete: { ...WEAPON_DEFAULTS.machete },
       };
       let T = TUNING[currentWeapon];
+
+      // ════════════════════════════════════════════════════════════
+      // MELEE ATTACKS — three swings. Each is a keyframed path for the
+      // weapon hand (dx/dy offsets from the ready hand position) plus an
+      // angle offset (added to readyAngle), interpolated with smoothstep.
+      // The keyframe `t` spacing sets the speed: tight gaps = a fast
+      // strike. dx>0 forward, dy>0 up, ang>0 rotates the blade CCW (tip
+      // up). Tuned by feel — windup, strike, then recover to ready.
+      // ════════════════════════════════════════════════════════════
+      const MELEE_ATTACKS = [
+        {
+          name: 'slash', dur: 0.5,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, ang: 0 },     // ready
+            { t: 0.2, dx: -2, dy: 2, ang: 85 },   // windup: cock up + back
+            { t: 0.42, dx: 5, dy: 0, ang: -70 },  // strike: sweep down-forward
+            { t: 0.55, dx: 6, dy: -2, ang: -100 },// followthrough
+            { t: 1.0, dx: 0, dy: 0, ang: 0 },     // recover
+          ],
+        },
+        {
+          name: 'thrust', dur: 0.42,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, ang: 0 },     // ready
+            { t: 0.24, dx: -2, dy: 0.5, ang: -50 }, // chamber: pull back, level blade
+            { t: 0.4, dx: 8.5, dy: 0, ang: -55 }, // thrust forward
+            { t: 0.52, dx: 8.5, dy: 0, ang: -55 },// hold
+            { t: 1.0, dx: 0, dy: 0, ang: 0 },     // retract
+          ],
+        },
+        {
+          name: 'overhead', dur: 0.56,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, ang: 0 },     // ready
+            { t: 0.26, dx: -1, dy: 5, ang: 55 },  // raise overhead (tip up)
+            { t: 0.48, dx: 4, dy: -3, ang: -115 },// chop down
+            { t: 0.6, dx: 5, dy: -4, ang: -135 }, // followthrough
+            { t: 1.0, dx: 0, dy: 0, ang: 0 },     // recover
+          ],
+        },
+      ];
+      let meleeAttack = -1;     // index into MELEE_ATTACKS, or -1 (ready)
+      let meleeStart = -999;
+      const meleeTrail = [];    // {x, y, t} recent blade-tip positions
+      const TRAIL_LIFE = 0.13;  // s a trail point lives
+
+      function startAttack(i) {
+        meleeAttack = i;
+        meleeStart = performance.now() / 1000;
+      }
+
+      // Current melee pose: hand offset (dx,dy) from ready + angle offset.
+      function meleePose(t) {
+        if (meleeAttack < 0) return { dx: 0, dy: 0, ang: 0 };
+        const atk = MELEE_ATTACKS[meleeAttack];
+        const p = (t - meleeStart) / atk.dur;
+        if (p >= 1) { meleeAttack = -1; return { dx: 0, dy: 0, ang: 0 }; }
+        const k = atk.keys;
+        let i = 0;
+        while (i < k.length - 2 && p > k[i + 1].t) i++;
+        const a = k[i], b = k[i + 1];
+        const seg = b.t - a.t || 1;
+        let f = (p - a.t) / seg;
+        f = Math.max(0, Math.min(1, f));
+        const e = f * f * (3 - 2 * f); // smoothstep
+        return {
+          dx: a.dx + (b.dx - a.dx) * e,
+          dy: a.dy + (b.dy - a.dy) * e,
+          ang: a.ang + (b.ang - a.ang) * e,
+        };
+      }
 
       // ════════════════════════════════════════════════════════════
       // Shirt waist fill — the pants reach 1px further left (x=-2.5)
@@ -550,6 +709,56 @@
         // the body (rather than the arm IK stabilising the gun while
         // the torso bobs underneath). 13 = the neutral shoulder Y.
         const bob = walking ? j.shoulderMid.y - 13 : 0;
+        const z = pose.zoom;
+        const weapon = WEAPONS[currentWeapon];
+
+        // Shoulder positions (rig anchor + tunable offset).
+        const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
+        const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
+
+        if (weapon.melee) {
+          // ── MELEE: the weapon (lead) hand swings the blade through the
+          //    current attack (or holds the ready pose); the support hand
+          //    guards near the chest. No recoil / flash / casings.
+          const mp = meleePose(t);
+          const handX = T.gunHandX + mp.dx;
+          const handY = T.gunHandY + bob + mp.dy;
+          const weaponAngle = T.readyAngle + mp.ang;
+          const gunArm = solveArm(gunSh.x, gunSh.y, handX, handY,
+            T.gunElbowDir, REST.upperArm, REST.forearm);
+          const supArm = solveArm(supSh.x, supSh.y, T.supHandX, T.supHandY + bob,
+            T.supElbowDir, REST.upperArm, REST.forearm);
+          const gripWX = gunArm.hand.x + T.gripOffX;
+          const gripWY = gunArm.hand.y + T.gripOffY;
+
+          // Record the blade tip for the swing trail while attacking.
+          if (meleeAttack >= 0) {
+            const waR = (weaponAngle * Math.PI) / 180;
+            const wc = Math.cos(waR), ws = Math.sin(waR);
+            const tdx = weapon.tip[0] - weapon.grip[0];
+            const tdy = weapon.tip[1] - weapon.grip[1];
+            meleeTrail.push({
+              x: gripWX + (tdx * wc - tdy * ws) * T.weaponScale,
+              y: gripWY + (tdx * ws + tdy * wc) * T.weaponScale,
+              t,
+            });
+          }
+          while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
+
+          // Depth: legs, guard arm (behind), torso, head, trail, weapon arm + blade.
+          if (walking) drawWalkLegsHalf(j, pose, 'front', true);
+          else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+          drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+          drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+          drawShirtWaistFill(j, z);
+          drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+          drawMeleeTrail(t, z);
+          drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
+          drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z);
+          drawHand(gunArm.hand, z);
+          if (walking) drawWalkLegsHalf(j, pose, 'back', false);
+          return;
+        }
 
         // Recoil envelope — ease-out spring from the shot. Offsets the
         // gun-hand target back along the aim axis (kick) and climbs the
@@ -568,11 +777,7 @@
         // give it (and the braced support hand) the same upward jerk,
         // scaled off the climb. Rifle keeps leadUp 0 (its lead is the
         // foregrip-following front hand).
-        const leadUp = WEAPONS[currentWeapon].foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
-
-        // Shoulder positions (rig anchor + tunable offset).
-        const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
-        const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
+        const leadUp = weapon.foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
 
         const gunArm = solveArm(
           gunSh.x, gunSh.y, T.gunHandX - kx, T.gunHandY + bob - ky + leadUp,
@@ -581,8 +786,6 @@
           supSh.x, supSh.y, T.supHandX - kx, T.supHandY + bob - ky + leadUp,
           T.supElbowDir, REST.upperArm, REST.forearm);
 
-        const z = pose.zoom;
-        const weapon = WEAPONS[currentWeapon];
         const aR = (aimEff * Math.PI) / 180, ac = Math.cos(aR), as = Math.sin(aR);
         const gripWX = gunArm.hand.x + T.gripOffX;
         const gripWY = gunArm.hand.y + T.gripOffY;
@@ -686,13 +889,15 @@
           ctx.fill();
         };
         mk(weapon.grip[0], weapon.grip[1], '#3fd07a');
-        mk(weapon.muzzle[0], weapon.muzzle[1], '#e0503f');
+        const pt = weapon.muzzle || weapon.tip; // guns have a muzzle, melee a tip
+        const ptLabel = weapon.muzzle ? 'muzzle' : 'tip';
+        mk(pt[0], pt[1], '#e0503f');
         if (weapon.foreGrip) mk(weapon.foreGrip[0], weapon.foreGrip[1], '#4f9fe0');
         // labels
         ctx.fillStyle = '#8a8f9e';
         ctx.font = '12px monospace';
         ctx.fillText('grip', ox + (weapon.grip[0] + 0.8) * z, oy - (weapon.grip[1] + 0.5) * z + 4);
-        ctx.fillText('muzzle', ox + (weapon.muzzle[0] + 0.8) * z, oy - (weapon.muzzle[1] + 0.5) * z + 4);
+        ctx.fillText(ptLabel, ox + (pt[0] + 0.8) * z, oy - (pt[1] + 0.5) * z + 4);
         if (weapon.foreGrip) ctx.fillText('fore', ox + (weapon.foreGrip[0] + 0.8) * z, oy - (weapon.foreGrip[1] + 0.5) * z + 4);
       }
 
@@ -753,15 +958,38 @@
       // ─── Weapon selector (each weapon has its own stance tuning) ───
       const wpPistol = document.getElementById('wp-pistol');
       const wpRifle = document.getElementById('wp-rifle');
+      const wpMachete = document.getElementById('wp-machete');
+      const meleeRow = document.getElementById('melee-row');
+      const fireBtnEl = document.getElementById('fire');
+      const autoBtnEl = document.getElementById('auto');
       function selectWeapon(name, btn) {
         currentWeapon = name;
         T = TUNING[name];
         wpPistol.classList.toggle('active', btn === wpPistol);
         wpRifle.classList.toggle('active', btn === wpRifle);
-        refreshSliders();
+        wpMachete.classList.toggle('active', btn === wpMachete);
+        const melee = name === 'machete';
+        meleeRow.style.display = melee ? '' : 'none';
+        fireBtnEl.style.display = melee ? 'none' : '';
+        autoBtnEl.style.display = melee ? 'none' : '';
+        if (melee) { autoFire = false; autoBtnEl.classList.remove('active'); }
+        buildSliders(); // the visible slider set depends on the weapon
       }
       wpPistol.addEventListener('click', () => selectWeapon('pistol', wpPistol));
       wpRifle.addEventListener('click', () => selectWeapon('rifle', wpRifle));
+      wpMachete.addEventListener('click', () => selectWeapon('machete', wpMachete));
+      document.getElementById('atk-slash').addEventListener('click', () => {
+        if (viewMode !== 'stance') vStance.click();
+        startAttack(0);
+      });
+      document.getElementById('atk-thrust').addEventListener('click', () => {
+        if (viewMode !== 'stance') vStance.click();
+        startAttack(1);
+      });
+      document.getElementById('atk-overhead').addEventListener('click', () => {
+        if (viewMode !== 'stance') vStance.click();
+        startAttack(2);
+      });
 
       // ─── Sliders ──────────────────────────────────────────────────
       const SLIDER_DEFS = [
@@ -779,6 +1007,7 @@
         { key: 'gripOffX', label: 'grip offset X', min: -3, max: 3, step: 0.25 },
         { key: 'gripOffY', label: 'grip offset Y', min: -3, max: 3, step: 0.25 },
         { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1 },
+        { key: 'readyAngle', label: 'ready angle', min: -30, max: 130, step: 1 },
         { key: 'recoilBack', label: 'recoil kick', min: 0, max: 5, step: 0.25 },
         { key: 'recoilClimb', label: 'recoil climb', min: 0, max: 40, step: 1 },
         { key: 'recoilDur', label: 'recoil time', min: 0.05, max: 0.4, step: 0.01 },
@@ -787,7 +1016,9 @@
       const valEls = {};
       function buildSliders() {
         slidersEl.innerHTML = '';
+        for (const k in valEls) delete valEls[k];
         for (const def of SLIDER_DEFS) {
+          if (!(def.key in T)) continue; // only show keys this weapon has
           const row = document.createElement('div');
           row.className = 'slider-row';
           const lab = document.createElement('label');
