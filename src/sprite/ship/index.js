@@ -23,8 +23,16 @@
 
 import { makeShipPalette, HULL_RAMPS, ACCENT_RAMPS, GLASS_RAMPS, GLOW_RAMPS } from './palette.js';
 import { computeLayout, clamp, clamp01 } from './anatomy.js';
-import { composeShipTop, composeShipSide } from './compose.js';
+import { composeShipTop, composeShipSide, composeShipRear, composeShipFront } from './compose.js';
 import { bakeView } from './bake.js';
+import { FRAMES } from './modules.js';
+
+const VIEW_COMPOSERS = {
+  top: composeShipTop,
+  side: composeShipSide,
+  rear: composeShipRear,
+  front: composeShipFront,
+};
 
 const PROFILES = ['spindle', 'wedge', 'slab'];
 const WING_STYLES = ['delta', 'straight', 'forked', 'none'];
@@ -152,29 +160,56 @@ export function sanitizeSpec(input = {}) {
 }
 
 /**
- * Build both baked views for a spec.
+ * Build baked sprites for every view of a spec (static, phase 0).
  * @param {object} rawSpec ShipSpec (will be sanitized)
- * @returns {{ top, side, spec, layout }}
+ * @returns {{ top, side, rear, front, spec, layout }}
  */
 export function generateShip(rawSpec = defaultShipSpec()) {
   const spec = sanitizeSpec(rawSpec);
   const palette = makeShipPalette(spec.palette);
   const layout = computeLayout(spec);
-  const top = bakeView(composeShipTop(spec, palette, layout), 'top');
-  const side = bakeView(composeShipSide(spec, palette, layout), 'side');
-  return { top, side, spec, layout };
+  const opts = { phase: 0 };
+  return {
+    spec,
+    layout,
+    top: bakeView(composeShipTop(spec, palette, layout, opts), 'top'),
+    side: bakeView(composeShipSide(spec, palette, layout, opts), 'side'),
+    rear: bakeView(composeShipRear(spec, palette, layout, opts), 'rear'),
+    front: bakeView(composeShipFront(spec, palette, layout, opts), 'front'),
+  };
 }
 
-/** Lower-level: composed Grids without baking (for PNG inspection). */
-export function generateShipGrids(rawSpec = defaultShipSpec()) {
+/**
+ * Animation frames for one view (engine boosters loop over phase).
+ * @param {object} rawSpec ShipSpec
+ * @param {'top'|'side'|'rear'|'front'} view
+ * @param {number} [n] frame count (default FRAMES)
+ * @returns {{ frames: object[], view: string, spec: object }} baked frames
+ */
+export function generateShipFrames(rawSpec = defaultShipSpec(), view = 'rear', n = FRAMES) {
+  const spec = sanitizeSpec(rawSpec);
+  const palette = makeShipPalette(spec.palette);
+  const layout = computeLayout(spec);
+  const composer = VIEW_COMPOSERS[view] || composeShipRear;
+  const frames = [];
+  for (let i = 0; i < n; i++) {
+    frames.push(bakeView(composer(spec, palette, layout, { phase: i / n }), view));
+  }
+  return { frames, view, spec };
+}
+
+/** Lower-level: composed Grids for every view (for PNG inspection). */
+export function generateShipGrids(rawSpec = defaultShipSpec(), opts = {}) {
   const spec = sanitizeSpec(rawSpec);
   const palette = makeShipPalette(spec.palette);
   const layout = computeLayout(spec);
   return {
-    top: composeShipTop(spec, palette, layout).grid,
-    side: composeShipSide(spec, palette, layout).grid,
     spec,
     layout,
+    top: composeShipTop(spec, palette, layout, opts).grid,
+    side: composeShipSide(spec, palette, layout, opts).grid,
+    rear: composeShipRear(spec, palette, layout, opts).grid,
+    front: composeShipFront(spec, palette, layout, opts).grid,
   };
 }
 
