@@ -107,6 +107,7 @@
           <button id="toggle-walk">Walk</button>
           <button id="view-design">Design</button>
           <button id="view-holster">Holsters</button>
+          <button id="view-pack">Pack</button>
         </div>
       </div>
       <div id="panel">
@@ -137,7 +138,7 @@
         init, setState, createDefaultPose,
         resolveJoints, solveArm,
         drawRiggedPart, drawWalkLegsHalf, drawHeadAssembled,
-        IDLE_PARTS, REST, userPalette, drawPack, drawRiggedIdle,
+        IDLE_PARTS, REST, userPalette, drawPack, drawRiggedIdle, PACK_TUNE,
       } from './src/crew-rig.mjs';
 
       // ════════════════════════════════════════════════════════════
@@ -1174,6 +1175,15 @@
         drawHolsters(j, z, 'thigh', true); // sidearm on the front thigh
       }
 
+      // Pack tuning view: just the idle body (which now includes the
+      // pack), so its position + size can be dialed in.
+      function drawPackTune() {
+        const t = performance.now() / 1000;
+        refreshArmPalette();
+        setState({ facing: FACING, mode: 'idle', af: t });
+        drawRiggedIdle(pose);
+      }
+
       // ─── Render loop ──────────────────────────────────────────────
       let viewMode = 'stance';
       function frame() {
@@ -1186,6 +1196,7 @@
         }
         if (viewMode === 'stance') drawStance();
         else if (viewMode === 'holster') drawHolsterTune();
+        else if (viewMode === 'pack') drawPackTune();
         else drawDesign();
         requestAnimationFrame(frame);
       }
@@ -1209,10 +1220,11 @@
       const vStance = document.getElementById('view-stance');
       const vDesign = document.getElementById('view-design');
       const vHolster = document.getElementById('view-holster');
+      const vPack = document.getElementById('view-pack');
       const tWalk = document.getElementById('toggle-walk');
       const panelTitle = document.getElementById('panel-title');
       function setActiveView(btn) {
-        for (const b of [vStance, vDesign, vHolster]) b.classList.toggle('active', b === btn);
+        for (const b of [vStance, vDesign, vHolster, vPack]) b.classList.toggle('active', b === btn);
       }
       vStance.addEventListener('click', () => {
         viewMode = 'stance'; setActiveView(vStance);
@@ -1226,6 +1238,11 @@
       vHolster.addEventListener('click', () => {
         viewMode = 'holster'; setActiveView(vHolster);
         panelTitle.textContent = 'Holster tuning - pick a weapon, position its holster';
+        buildSliders();
+      });
+      vPack.addEventListener('click', () => {
+        viewMode = 'pack'; setActiveView(vPack);
+        panelTitle.textContent = 'Pack tuning - position + size the backpack';
         buildSliders();
       });
       // Walk is a modifier on the stance: toggles the walk/bob anim.
@@ -1310,14 +1327,20 @@
         { key: 'angle', label: 'holster angle', min: -180, max: 270, step: 1 },
         { key: 'scale', label: 'holster scale', min: 0.4, max: 1.5, step: 0.05 },
       ];
+      const PACK_DEFS = [
+        { key: 'dx', label: 'pack X', min: -6, max: 6, step: 0.25 },
+        { key: 'dy', label: 'pack Y', min: -6, max: 6, step: 0.25 },
+        { key: 'scale', label: 'pack size', min: 0.5, max: 2, step: 0.05 },
+      ];
+      const PACK_DEFAULTS = { dx: 0, dy: 0, scale: 1 };
       const slidersEl = document.getElementById('sliders');
       const valEls = {};
       // The slider panel edits either the weapon's stance (T) or its
       // holster transform (HOLSTERS[weapon]), depending on the view.
       function tuneTarget() {
-        return viewMode === 'holster'
-          ? { obj: HOLSTERS[currentWeapon], defs: HOLSTER_DEFS }
-          : { obj: T, defs: SLIDER_DEFS };
+        if (viewMode === 'holster') return { obj: HOLSTERS[currentWeapon], defs: HOLSTER_DEFS };
+        if (viewMode === 'pack') return { obj: PACK_TUNE, defs: PACK_DEFS };
+        return { obj: T, defs: SLIDER_DEFS };
       }
       function buildSliders() {
         const { obj, defs } = tuneTarget();
@@ -1356,6 +1379,8 @@
       document.getElementById('reset').addEventListener('click', () => {
         if (viewMode === 'holster') {
           Object.assign(HOLSTERS[currentWeapon], HOLSTER_DEFAULTS[currentWeapon]);
+        } else if (viewMode === 'pack') {
+          Object.assign(PACK_TUNE, PACK_DEFAULTS);
         } else {
           Object.assign(T, WEAPON_DEFAULTS[currentWeapon]);
         }
@@ -1370,6 +1395,8 @@
             body += `  ${n}: { slot: '${h.slot}', anchor: '${h.anchor}', dx: ${h.dx}, dy: ${h.dy}, angle: ${h.angle}, scale: ${h.scale} },\n`;
           }
           out = `const HOLSTERS = {\n${body}};`;
+        } else if (viewMode === 'pack') {
+          out = `const PACK_TUNE = { dx: ${PACK_TUNE.dx}, dy: ${PACK_TUNE.dy}, scale: ${PACK_TUNE.scale} };`;
         } else {
           const lines = Object.entries(T).map(([k, v]) => `  ${k}: ${v},`).join('\n');
           out = `const ${currentWeapon.toUpperCase()}_STANCE = {\n${lines}\n};`;

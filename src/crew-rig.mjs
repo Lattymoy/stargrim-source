@@ -6453,6 +6453,10 @@ function packShade(hex, f) {
 function packAnchor(j) {
   return { x: (j.shoulderMid.x + j.hipMid.x) / 2, y: (j.shoulderMid.y + j.hipMid.y) / 2 };
 }
+// Runtime tuning for the pack BODY: position offset + overall size.
+// (The strap stays anchored to the shoulder.) Mutable so the prototype
+// can dial it; bake the values here once locked.
+const PACK_TUNE = { dx: 0, dy: 0, scale: 1 };
 function drawPack(j, p, phase) {
   const z = p.zoom;
   const base = (userPalette.pack && userPalette.pack.base) || '#4a4334';
@@ -6463,16 +6467,22 @@ function drawPack(j, p, phase) {
   const STRAP = packShade(base, 0.88);
   const BUCKLE = packShade(base, 1.55);
   const a = packAnchor(j);
+  // Body is offset + scaled by PACK_TUNE; the strap is left untouched.
+  const body = phase === 'body';
+  const sc = body ? PACK_TUNE.scale : 1;
+  const ax = a.x + (body ? PACK_TUNE.dx : 0);
+  const ay = a.y + (body ? PACK_TUNE.dy : 0);
   ctx.save();
   ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
   ctx.scale(facing, 1);
   const px = (dx, dy, c) => {
     ctx.fillStyle = c;
+    const s = sc * z;
     ctx.fillRect(
-      Math.floor((a.x + dx) * z),
-      Math.floor(-(a.y + dy + 1) * z),
-      Math.ceil(z),
-      Math.ceil(z),
+      Math.floor((ax + dx * sc) * z),
+      Math.floor(-(ay + dy * sc + sc) * z),
+      Math.ceil(s),
+      Math.ceil(s),
     );
   };
 
@@ -7188,6 +7198,7 @@ export {
   drawPack,
   packAnchor,
   packMounts,
+  PACK_TUNE,
   drawWalkFramePart,
   drawWalkLegsHalf,
   drawWalkArm,
