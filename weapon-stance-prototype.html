@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Weapon Stance Prototype — Project Pace</title>
+    <style>
+      :root {
+        --bg: #11131a;
+        --panel: #1a1d27;
+        --panel-2: #232734;
+        --border: #2c3142;
+        --text: #d6d9e3;
+        --muted: #8a8f9e;
+        --accent: #ffaa3d;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0;
+        background: var(--bg); color: var(--text);
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 13px;
+        overflow: hidden;
+        touch-action: manipulation;
+        -webkit-user-select: none; user-select: none;
+        height: 100dvh; width: 100vw;
+      }
+      #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+      #stagewrap {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        background: #0d0f15;
+      }
+      #stage {
+        position: absolute; inset: 0;
+        width: 100%; height: 100%;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        display: block;
+      }
+      #topbar {
+        position: absolute;
+        top: env(safe-area-inset-top, 0); left: 0; right: 0;
+        display: flex; gap: 6px; padding: 8px;
+        z-index: 10;
+      }
+      #topbar button {
+        flex: 1; min-height: 40px;
+        background: rgba(35,39,52,0.9); backdrop-filter: blur(4px);
+        color: var(--text); border: 1px solid var(--border);
+        border-radius: 6px; font-family: inherit; font-size: 13px;
+        cursor: pointer;
+      }
+      #topbar button.active { background: var(--accent); color: #1a1308; border-color: var(--accent); }
+      /* Tuning panel */
+      #panel {
+        flex: 0 0 auto;
+        max-height: 44%;
+        overflow-y: auto;
+        background: var(--panel);
+        border-top: 1px solid var(--border);
+        padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0));
+      }
+      .slider-row { margin-bottom: 10px; }
+      .slider-row label {
+        display: flex; justify-content: space-between;
+        font-size: 12px; color: var(--muted); margin-bottom: 3px;
+      }
+      .slider-row label .v { color: var(--text); font-variant-numeric: tabular-nums; }
+      .slider-row input[type=range] {
+        width: 100%; height: 28px; -webkit-appearance: none; appearance: none;
+        background: transparent; cursor: pointer;
+      }
+      .slider-row input[type=range]::-webkit-slider-runnable-track {
+        height: 4px; background: var(--panel-2); border-radius: 2px;
+      }
+      .slider-row input[type=range]::-webkit-slider-thumb {
+        -webkit-appearance: none; appearance: none;
+        width: 26px; height: 26px; margin-top: -11px;
+        background: var(--accent); border-radius: 50%; border: 2px solid #1a1308;
+      }
+      .slider-row input[type=range]::-moz-range-track { height: 4px; background: var(--panel-2); border-radius: 2px; }
+      .slider-row input[type=range]::-moz-range-thumb {
+        width: 26px; height: 26px; background: var(--accent); border: 2px solid #1a1308; border-radius: 50%;
+      }
+      #panel .actions { display: flex; gap: 8px; margin-top: 4px; }
+      #panel .actions button {
+        flex: 1; min-height: 44px;
+        background: var(--panel-2); color: var(--text);
+        border: 1px solid var(--border); border-radius: 6px;
+        font-family: inherit; font-size: 13px; cursor: pointer;
+      }
+      #panel .actions button:active { background: var(--accent); color: #1a1308; }
+      .section-title { font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; margin: 4px 0 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="stagewrap">
+        <canvas id="stage" width="320" height="420"></canvas>
+        <div id="topbar">
+          <button id="view-stance" class="active">Stance</button>
+          <button id="view-design">Pistol</button>
+        </div>
+      </div>
+      <div id="panel">
+        <div class="section-title" id="panel-title">Stance tuning</div>
+        <div id="sliders"></div>
+        <div class="actions">
+          <button id="reset">reset</button>
+          <button id="copy">copy tuning</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import {
+        init, setState, createDefaultPose,
+        resolveJoints, solveArm,
+        drawRiggedPart, drawHeadAssembled,
+        IDLE_PARTS, REST,
+      } from './src/crew-rig.mjs';
+
+      // ════════════════════════════════════════════════════════════
+      // WEAPON STANCE PROTOTYPE — Project Pace
+      //
+      // Two things in one file:
+      //   1. A procedural pixel PISTOL (runs-based, same "pixel
+      //      method" as the rig sprites) with grip + muzzle anchors.
+      //   2. A weapon STANCE — the character posed to hold it, using
+      //      a NEW procedural IK-arm renderer (the rig solves arm IK
+      //      but its walk/idle arm renderer ignores the IK joints and
+      //      draws a fixed hanging sprite; a weapon reach needs the
+      //      arm to actually follow shoulder->elbow->hand, so that
+      //      renderer is built here).
+      //
+      // Built to be a TEMPLATE: future weapons drop into the same
+      // { runs, grip, muzzle, gripAngle } shape and the stance + arm
+      // rig pick them up unchanged.
+      // ════════════════════════════════════════════════════════════
+
+      // ─── Transform (shared by rig parts + custom drawing) ─────────
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      // World->screen origin. Character centered horizontally; feet a
+      // bit below center so the upper body (where the action is) sits
+      // in the comfortable middle of the frame.
+      let ORIGIN_X = canvas.width / 2;
+      let ORIGIN_Y = Math.round(canvas.height * 0.66);
+      const FACING = 1; // face right for the whole prototype
+
+      const pose = createDefaultPose();
+      pose.zoom = 8;            // stance view zoom
+      pose.idleSpeed = 1.0;     // gentle breathing
+      init({ canvas, originX: ORIGIN_X, originY: ORIGIN_Y });
+
+      // ════════════════════════════════════════════════════════════
+      // PIXEL PISTOL
+      //
+      // Local frame: origin (0,0) = the grip point the hand wraps
+      // around. +x points toward the muzzle (forward), +y is up.
+      // Authored ~8 units long so it reads at the character's scale
+      // (arcade-exaggerated — a real pistol would be ~2 units, far
+      // too small to read; this is Punch-Out / Metal Slug sizing).
+      //
+      // Palette — gunmetal:
+      //   EDGE  dark outline / slide-top + grip backstrap
+      //   BODY  main gunmetal (slide + frame)
+      //   LIT   top highlight on the slide
+      //   GRIP  grip shadow / stipple texture
+      //   DET   near-black detail (muzzle bore, trigger, ejection)
+      //   SIGHT same as BODY, raised 1px at rear + front
+      //   GUARD trigger-guard frame tone
+      // ════════════════════════════════════════════════════════════
+      const GUN = {
+        EDGE: '#1c1f26',  // dark outline / slide-top + backstrap
+        BODY: '#3a404b',  // main gunmetal (slide + frame)
+        LIT:  '#5a6272',  // top highlight
+        GRIP: '#282d36',  // grip body
+        GRIPD:'#1f232b',  // grip stipple/shadow
+        DET:  '#131519',  // muzzle bore / trigger
+        GUARD:'#30353f',  // trigger-guard frame
+      };
+      const PISTOL = {
+        // grip anchor (local) — where the hand center sits. The hand
+        // wraps the upper grip / backstrap.
+        grip: [-1, -1],
+        // muzzle (local) — barrel tip (aim / projectile spawn later)
+        muzzle: [5, 0],
+        gripAngle: -10, // grip rakes back ~10deg from vertical
+        runs: [
+          // ── slide top edge (the long dark crown of the gun) ──
+          { y: 1, x: -2, w: 7, c: GUN.EDGE },
+          // ── slide body: back edge, lit strip, body, muzzle bore ──
+          { y: 0, x: -2, w: 1, c: GUN.EDGE },
+          { y: 0, x: -1, w: 1, c: GUN.LIT },
+          { y: 0, x: 0,  w: 5, c: GUN.BODY },
+          { y: 0, x: 5,  w: 1, c: GUN.DET },   // muzzle bore
+          // ── frame + trigger + guard top ──
+          { y: -1, x: -2, w: 1, c: GUN.EDGE },
+          { y: -1, x: -1, w: 2, c: GUN.BODY },
+          { y: -1, x: 1,  w: 1, c: GUN.DET },  // trigger
+          { y: -1, x: 2,  w: 1, c: GUN.GUARD },// guard top
+          // ── grip + guard side ──
+          { y: -2, x: -2, w: 1, c: GUN.EDGE },
+          { y: -2, x: -1, w: 1, c: GUN.GRIP },
+          { y: -2, x: 0,  w: 1, c: GUN.GRIPD },
+          { y: -2, x: 2,  w: 1, c: GUN.GUARD },// guard right
+          // ── grip base (raked) + guard bottom ──
+          { y: -3, x: -2, w: 1, c: GUN.EDGE },
+          { y: -3, x: -1, w: 1, c: GUN.GRIP },
+          { y: -3, x: 1,  w: 2, c: GUN.GUARD },// guard bottom
+          // ── magazine baseplate ──
+          { y: -4, x: -1, w: 1, c: GUN.EDGE },
+        ],
+      };
+
+      // ─── Arm/skin palette (sampled to match the rig's idle arm) ───
+      const SKIN = {
+        TOP: '#b98a63',  // lit upper edge
+        MID: '#a97867',  // mid skin
+        BOT: '#8c5f49',  // shadow underside
+      };
+      const SLEEVE = {
+        TOP: '#243150',  // lit sleeve
+        MID: '#1a2336',  // sleeve (matches idle fArm sleeve)
+        BOT: '#121a2a',  // sleeve shadow
+      };
+
+      // ════════════════════════════════════════════════════════════
+      // Low-level world-pixel draw — matches the rig's exact
+      // transform: translate(floor ORIGIN), scale(facing), and a
+      // pixel at world (wx,wy) fills [wx*z, -(wy+1)*z] sized z*z.
+      // Caller wraps in ctx.save/translate/scale.
+      // ════════════════════════════════════════════════════════════
+      function worldPx(wx, wy, color, z) {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.floor(wx * z), Math.floor(-(wy + 1) * z), Math.ceil(z), Math.ceil(z));
+      }
+
+      // ════════════════════════════════════════════════════════════
+      // drawLimb — thick pixel line from world A to world B, following
+      // the bone. Three perpendicular tones (lit top / mid / shadow
+      // bottom) give the limb form. colorFn(t) picks the palette for
+      // position t along the bone (0=A shoulder side, 1=B hand side)
+      // so we can run sleeve->skin down the upper arm.
+      // ════════════════════════════════════════════════════════════
+      function drawLimb(ax, ay, bx, by, halfW, colorFn, z) {
+        const dx = bx - ax, dy = by - ay;
+        const len = Math.hypot(dx, dy) || 1e-6;
+        const nx = -dy / len, ny = dx / len; // perpendicular unit
+        const steps = Math.max(1, Math.ceil(len * 2.2));
+        const cells = new Map(); // "x,y" -> color, top wins on overlap
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const cx = ax + dx * t, cy = ay + dy * t;
+          const pal = colorFn(t);
+          for (let w = halfW; w >= -halfW; w--) {
+            const wx = Math.round(cx + nx * w);
+            const wy = Math.round(cy + ny * w);
+            const key = wx + ',' + wy;
+            if (cells.has(key)) continue;
+            const col = w === halfW ? pal.TOP : (w === -halfW ? pal.BOT : pal.MID);
+            cells.set(key, col);
+          }
+        }
+        for (const [key, col] of cells) {
+          const [wx, wy] = key.split(',').map(Number);
+          worldPx(wx, wy, col, z);
+        }
+      }
+
+      // ════════════════════════════════════════════════════════════
+      // Arm rendering — split so the gun hand can be drawn OVER the
+      // pistol grip (fingers wrapping) while the limbs stay behind.
+      // ════════════════════════════════════════════════════════════
+      function drawArmLimbs(shoulder, elbow, hand, z) {
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        // Upper arm: sleeve for the top third, skin below.
+        drawLimb(shoulder.x, shoulder.y, elbow.x, elbow.y, 1,
+          (t) => (t < 0.45 ? SLEEVE : SKIN), z);
+        // Forearm: all skin.
+        drawLimb(elbow.x, elbow.y, hand.x, hand.y, 1, () => SKIN, z);
+        ctx.restore();
+      }
+      function drawHand(hand, z) {
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        // 2x2 skin block centered on the hand joint.
+        for (let hx = 0; hx <= 1; hx++)
+          for (let hy = 0; hy <= 1; hy++)
+            worldPx(Math.round(hand.x) - 1 + hx, Math.round(hand.y) - 1 + hy,
+              hy === 1 ? SKIN.TOP : SKIN.MID, z);
+        ctx.restore();
+      }
+      // Whole arm (limbs + hand) — used for the support arm.
+      function drawWeaponArm(shoulder, elbow, hand, z) {
+        drawArmLimbs(shoulder, elbow, hand, z);
+        drawHand(hand, z);
+      }
+
+      // ════════════════════════════════════════════════════════════
+      // drawPistol — pistol at a grip world-position, rotated by
+      // aimDeg (about the grip anchor). Pixel rotation is kept to
+      // small angles; for level aim (0) it's crisp & axis-aligned.
+      // ════════════════════════════════════════════════════════════
+      function drawPistol(gripWX, gripWY, aimDeg, scale, z) {
+        const a = (aimDeg * Math.PI) / 180;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const [gx, gy] = PISTOL.grip;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        // Draw back-to-front by run order. Grip-relative local coords
+        // (lx,ly) -> rotate about grip anchor -> scale -> translate to
+        // grip world position.
+        for (const run of PISTOL.runs) {
+          for (let i = 0; i < run.w; i++) {
+            const lx = (run.x + i - gx) * scale;
+            const ly = (run.y - gy) * scale;
+            const rx = lx * ca - ly * sa;
+            const ry = lx * sa + ly * ca;
+            worldPx(Math.round(gripWX + rx), Math.round(gripWY + ry), run.c, z);
+          }
+        }
+        ctx.restore();
+      }
+
+      // ════════════════════════════════════════════════════════════
+      // TUNING — the stance parameters. The gun arm reaches a forward
+      // hand target; the support arm reaches a braced target; the
+      // pistol sits at the gun hand with a grip offset + aim angle.
+      // ════════════════════════════════════════════════════════════
+      const DEFAULTS = {
+        gunHandX: 7.5,     // gun-hand target (world units, forward)
+        gunHandY: 11.5,    // gun-hand target height (~shoulder)
+        gunElbowDir: -1,   // IK elbow side (-1 elbow below line)
+        supHandX: 4.0,     // support-hand target X
+        supHandY: 10.5,    // support-hand target Y
+        supElbowDir: -1,
+        aimDeg: 0,         // pistol tilt (deg, + = muzzle up)
+        gripOffX: 0,       // pistol grip offset from hand (fwd)
+        gripOffY: 0,       // pistol grip offset from hand (down)
+        weaponScale: 1.0,  // pistol size multiplier
+      };
+      const T = { ...DEFAULTS };
+
+      // ════════════════════════════════════════════════════════════
+      // Stance composition. Base joints from resolveJoints (idle, so
+      // the torso/head/legs breathe), arms re-solved to the weapon
+      // targets, drawn in depth order:
+      //   legs -> support arm -> torso -> head -> gun arm + pistol
+      // ════════════════════════════════════════════════════════════
+      function drawStance() {
+        setState({ facing: FACING, mode: 'idle', af: performance.now() / 1000 });
+        const j = resolveJoints(pose);
+
+        // Solve both arms to their weapon targets.
+        const gunArm = solveArm(
+          j.fShoulder.x, j.fShoulder.y, T.gunHandX, T.gunHandY,
+          T.gunElbowDir, REST.upperArm, REST.forearm);
+        const supArm = solveArm(
+          j.bShoulder.x, j.bShoulder.y, T.supHandX, T.supHandY,
+          T.supElbowDir, REST.upperArm, REST.forearm);
+
+        const z = pose.zoom;
+
+        // 1. Legs (idle stance)
+        drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+        // 2. Support arm (behind torso)
+        drawWeaponArm(j.bShoulder, supArm.elbow, supArm.hand, z);
+        // 3. Torso
+        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+        // 4. Head
+        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+        // 5. Gun arm LIMBS (behind the pistol), then pistol, then the
+        //    gun HAND on top so the fingers wrap visibly over the grip.
+        drawArmLimbs(j.fShoulder, gunArm.elbow, gunArm.hand, z);
+        const gripWX = gunArm.hand.x + T.gripOffX;
+        const gripWY = gunArm.hand.y + T.gripOffY;
+        drawPistol(gripWX, gripWY, T.aimDeg, T.weaponScale, z);
+        drawHand(gunArm.hand, z);
+      }
+
+      // ════════════════════════════════════════════════════════════
+      // Design view — pistol large, on a pixel grid, with grip (green)
+      // and muzzle (red) anchor markers. For judging the sprite.
+      // ════════════════════════════════════════════════════════════
+      function drawDesign() {
+        const z = 22;
+        const ox = canvas.width / 2 - 12;
+        const oy = canvas.height / 2 + 40;
+        // grid
+        ctx.strokeStyle = '#1d212b';
+        ctx.lineWidth = 1;
+        for (let gx = -6; gx <= 9; gx++) {
+          const sx = ox + gx * z;
+          ctx.beginPath(); ctx.moveTo(sx + 0.5, 0); ctx.lineTo(sx + 0.5, canvas.height); ctx.stroke();
+        }
+        for (let gy = -7; gy <= 7; gy++) {
+          const sy = oy - gy * z;
+          ctx.beginPath(); ctx.moveTo(0, sy + 0.5); ctx.lineTo(canvas.width, sy + 0.5); ctx.stroke();
+        }
+        // axes
+        ctx.strokeStyle = '#33394a';
+        ctx.beginPath(); ctx.moveTo(0, oy + 0.5); ctx.lineTo(canvas.width, oy + 0.5); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ox + 0.5, 0); ctx.lineTo(ox + 0.5, canvas.height); ctx.stroke();
+        // pistol pixels
+        for (const run of PISTOL.runs) {
+          ctx.fillStyle = run.c;
+          for (let i = 0; i < run.w; i++) {
+            const sx = ox + (run.x + i) * z;
+            const sy = oy - (run.y + 1) * z;
+            ctx.fillRect(sx, sy, z, z);
+          }
+        }
+        // grip marker (green) + muzzle marker (red)
+        const mk = (lx, ly, col) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(ox + (lx + 0.5) * z, oy - (ly + 0.5) * z, 5, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        mk(PISTOL.grip[0], PISTOL.grip[1], '#3fd07a');
+        mk(PISTOL.muzzle[0], PISTOL.muzzle[1], '#e0503f');
+        // label
+        ctx.fillStyle = '#8a8f9e';
+        ctx.font = '12px monospace';
+        ctx.fillText('grip', ox + (PISTOL.grip[0] + 0.8) * z, oy - (PISTOL.grip[1] + 0.5) * z + 4);
+        ctx.fillText('muzzle', ox + (PISTOL.muzzle[0] + 0.8) * z, oy - (PISTOL.muzzle[1] + 0.5) * z + 4);
+      }
+
+      // ─── Render loop ──────────────────────────────────────────────
+      let viewMode = 'stance';
+      function frame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#0d0f15';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (viewMode === 'stance') drawStance();
+        else drawDesign();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // ─── View toggle ──────────────────────────────────────────────
+      const vStance = document.getElementById('view-stance');
+      const vDesign = document.getElementById('view-design');
+      const panelTitle = document.getElementById('panel-title');
+      vStance.addEventListener('click', () => {
+        viewMode = 'stance'; vStance.classList.add('active'); vDesign.classList.remove('active');
+        panelTitle.textContent = 'Stance tuning';
+      });
+      vDesign.addEventListener('click', () => {
+        viewMode = 'design'; vDesign.classList.add('active'); vStance.classList.remove('active');
+        panelTitle.textContent = 'Pistol (design view — green=grip, red=muzzle)';
+      });
+
+      // ─── Sliders ──────────────────────────────────────────────────
+      const SLIDER_DEFS = [
+        { key: 'gunHandX', label: 'gun hand X', min: -2, max: 12, step: 0.25 },
+        { key: 'gunHandY', label: 'gun hand Y', min: 4, max: 16, step: 0.25 },
+        { key: 'gunElbowDir', label: 'gun elbow side', min: -1, max: 1, step: 2 },
+        { key: 'supHandX', label: 'support hand X', min: -4, max: 10, step: 0.25 },
+        { key: 'supHandY', label: 'support hand Y', min: 4, max: 16, step: 0.25 },
+        { key: 'supElbowDir', label: 'support elbow side', min: -1, max: 1, step: 2 },
+        { key: 'aimDeg', label: 'aim angle', min: -45, max: 45, step: 1 },
+        { key: 'gripOffX', label: 'grip offset X', min: -3, max: 3, step: 0.25 },
+        { key: 'gripOffY', label: 'grip offset Y', min: -3, max: 3, step: 0.25 },
+        { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1 },
+      ];
+      const slidersEl = document.getElementById('sliders');
+      const valEls = {};
+      function buildSliders() {
+        slidersEl.innerHTML = '';
+        for (const def of SLIDER_DEFS) {
+          const row = document.createElement('div');
+          row.className = 'slider-row';
+          const lab = document.createElement('label');
+          const name = document.createElement('span'); name.textContent = def.label;
+          const val = document.createElement('span'); val.className = 'v'; val.textContent = T[def.key];
+          lab.appendChild(name); lab.appendChild(val);
+          const input = document.createElement('input');
+          input.type = 'range'; input.min = def.min; input.max = def.max;
+          input.step = def.step; input.value = T[def.key];
+          input.addEventListener('input', () => {
+            T[def.key] = parseFloat(input.value);
+            val.textContent = T[def.key];
+          });
+          valEls[def.key] = { input, val };
+          row.appendChild(lab); row.appendChild(input);
+          slidersEl.appendChild(row);
+        }
+      }
+      buildSliders();
+
+      document.getElementById('reset').addEventListener('click', () => {
+        Object.assign(T, DEFAULTS);
+        for (const def of SLIDER_DEFS) {
+          valEls[def.key].input.value = T[def.key];
+          valEls[def.key].val.textContent = T[def.key];
+        }
+      });
+      document.getElementById('copy').addEventListener('click', async () => {
+        const lines = Object.entries(T).map(([k, v]) => `  ${k}: ${v},`).join('\n');
+        const out = `const STANCE = {\n${lines}\n};`;
+        try { await navigator.clipboard.writeText(out); }
+        catch { window.prompt('Copy this:', out); }
+      });
+    </script>
+  </body>
+</html>
