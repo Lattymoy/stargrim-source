@@ -99,7 +99,7 @@ function sideThickFrac(profile, s, noseTaper, tailTaper) {
   const tail = clamp01(tailTaper);
   const nose = clamp01(noseTaper);
   if (s <= hump) {
-    const u = hump === 0 ? 1 : s / hump;
+    const u = s / hump;
     return mix(mix(0.42, 0.7, tail), 1, smoothstep(u));
   }
   const u = (s - hump) / (1 - hump);
