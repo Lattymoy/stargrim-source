@@ -629,23 +629,23 @@
       // ════════════════════════════════════════════════════════════
       const WEAPON_DEFAULTS = {
         pistol: {
-          gunHandX: 8.25,
-          gunHandY: 11.75,
-          gunShoulderDX: -1,
+          gunHandX: 10.25,
+          gunHandY: 12.5,
+          gunShoulderDX: -3.5,
           gunShoulderDY: -1,
           gunElbowDir: -1,
-          armLen: 1, // IK bone-length multiplier (reach)
-          supHandX: 4.75,
-          supHandY: 10.25,
-          supShoulderDX: 1.75,
-          supShoulderDY: -0.75,
+          armLen: 1.2, // IK bone-length multiplier (reach)
+          supHandX: 6,
+          supHandY: 12.25,
+          supShoulderDX: 0.75,
+          supShoulderDY: 0,
           supElbowDir: -1,
           aimDeg: 0,
           gripOffX: 0,
-          gripOffY: 0,
+          gripOffY: 0.5,
           weaponScale: 1,
-          recoilBack: 2,    // kick back along the aim axis (world units)
-          recoilClimb: 16,  // muzzle climb (deg added to aim at peak)
+          recoilBack: 2.75, // kick back along the aim axis (world units)
+          recoilClimb: 24,  // muzzle climb (deg added to aim at peak)
           recoilDur: 0.18,  // recoil settle time (s)
         },
         // Rifle: rear hand near the chest, support hand forward on the
@@ -675,20 +675,20 @@
         // readyAngle = the blade angle at rest; the attacks swing
         // relative to it.
         machete: {
-          gunHandX: 4.25,
-          gunHandY: 10.25,
-          gunShoulderDX: -1.5,
-          gunShoulderDY: -1.5,
+          gunHandX: 7,
+          gunHandY: 9.25,
+          gunShoulderDX: -3.25,
+          gunShoulderDY: -2.25,
           gunElbowDir: -1,
-          armLen: 1, // IK bone-length multiplier (reach)
-          supHandX: 1.5,
-          supHandY: 12,
-          supShoulderDX: 1,
-          supShoulderDY: -0.5,
+          armLen: 1.25, // IK bone-length multiplier (reach)
+          supHandX: 6.75,
+          supHandY: 8.5,
+          supShoulderDX: 1.5,
+          supShoulderDY: 0.25,
           supElbowDir: 1,
           readyAngle: 91,   // blade angle relative to the forearm (deg)
-          gripOffX: 0.25,
-          gripOffY: 0.25,
+          gripOffX: 0.5,
+          gripOffY: 1.25,
           weaponScale: 0.8,
         },
       };
