@@ -634,6 +634,7 @@
           gunShoulderDX: -1,
           gunShoulderDY: -1,
           gunElbowDir: -1,
+          armLen: 1, // IK bone-length multiplier (reach)
           supHandX: 4.75,
           supHandY: 10.25,
           supShoulderDX: 1.75,
@@ -655,6 +656,7 @@
           gunShoulderDX: -3.25,
           gunShoulderDY: -1,
           gunElbowDir: -1,
+          armLen: 1, // IK bone-length multiplier (reach)
           supHandX: 6.75,
           supHandY: 12.25,
           supShoulderDX: 3.75,
@@ -678,6 +680,7 @@
           gunShoulderDX: -1.5,
           gunShoulderDY: -1.5,
           gunElbowDir: -1,
+          armLen: 1, // IK bone-length multiplier (reach)
           supHandX: 1.5,
           supHandY: 12,
           supShoulderDX: 1,
@@ -993,9 +996,9 @@
           const handX = T.gunHandX + mp.dx;
           const handY = T.gunHandY + bob + mp.dy;
           const gunArm = solveArm(gunSh.x, gunSh.y, handX, handY,
-            T.gunElbowDir, REST.upperArm, REST.forearm);
+            T.gunElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
           const supArm = solveArm(supSh.x, supSh.y, T.supHandX, T.supHandY + bob,
-            T.supElbowDir, REST.upperArm, REST.forearm);
+            T.supElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
           const gripWX = gunArm.hand.x + T.gripOffX;
           const gripWY = gunArm.hand.y + T.gripOffY;
           // The blade follows the FOREARM (elbow -> hand) direction, so it
@@ -1077,12 +1080,12 @@
 
         const gunArm = solveArm(
           gunSh.x, gunSh.y, T.gunHandX - kx, T.gunHandY + bob - ky + leadUp,
-          T.gunElbowDir, REST.upperArm, REST.forearm);
+          T.gunElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
         const supArm = solveArm(
           supSh.x, supSh.y,
           rp ? T.supHandX + rp.dx : T.supHandX - kx,
           rp ? T.supHandY + bob + rp.dy : T.supHandY + bob - ky + leadUp,
-          T.supElbowDir, REST.upperArm, REST.forearm);
+          T.supElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
 
         const aR = (aimEff * Math.PI) / 180, ac = Math.cos(aR), as = Math.sin(aR);
         const gripWX = gunArm.hand.x + T.gripOffX;
@@ -1130,7 +1133,7 @@
           let foreWY = gripWY + (fdx * as + fdy * ac);
           if (rp) { foreWX += rp.dx; foreWY += rp.dy; }
           const supF = solveArm(supSh.x, supSh.y, foreWX, foreWY,
-            T.supElbowDir, REST.upperArm, REST.forearm);
+            T.supElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
 
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
@@ -1401,6 +1404,7 @@
         { key: 'gunShoulderDX', label: 'gun shoulder X', min: -4, max: 4, step: 0.25 },
         { key: 'gunShoulderDY', label: 'gun shoulder Y', min: -4, max: 4, step: 0.25 },
         { key: 'gunElbowDir', label: 'gun elbow side', min: -1, max: 1, step: 2 },
+        { key: 'armLen', label: 'arm length', min: 1, max: 2.5, step: 0.05 },
         { key: 'supHandX', label: 'support hand X', min: -4, max: 10, step: 0.25 },
         { key: 'supHandY', label: 'support hand Y', min: 4, max: 16, step: 0.25 },
         { key: 'supShoulderDX', label: 'support shoulder X', min: -4, max: 4, step: 0.25 },
