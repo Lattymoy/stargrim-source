@@ -325,11 +325,10 @@
       }
       let SKIN, SLEEVE;
       function refreshArmPalette() {
-        // Sampled from the rig's RENDERED idle arm (recolor applied to
-        // IDLE_PARTS.fArm at the default palette), so the stance/IK arm
-        // matches the idle + holster arms instead of the lighter head.
-        SKIN = { TOP: '#ffb84f', MID: '#ffaa3d', BOT: '#e09433' };
-        SLEEVE = { TOP: '#2c3142', MID: '#232734', BOT: '#1a1d29' };
+        const skin = userPalette.skin.base;
+        SKIN = { TOP: shadeHex(skin, 1.1), MID: skin, BOT: shadeHex(skin, 0.82) };
+        const shirt = userPalette.shirt.base;
+        SLEEVE = { TOP: shadeHex(shirt, 1.35), MID: shirt, BOT: shadeHex(shirt, 0.75) };
       }
       refreshArmPalette();
 
