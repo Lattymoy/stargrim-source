@@ -228,7 +228,7 @@
           { y: -3, x: -2, w: 1, c: GUN.EDGE },
           { y: -3, x: -1, w: 1, c: GUN.GRIP },
           // ── magazine baseplate ──
-          { y: -4, x: -1, w: 1, c: GUN.EDGE },
+          { y: -4, x: -1, w: 1, c: GUN.EDGE, mag: true },
         ],
       };
 
@@ -259,9 +259,9 @@
           { y: -1, x: -1, w: 2, c: GUN.GRIP },
           { y: -2, x: -1, w: 2, c: GUN.GRIPD },
           // magazine - forward of the grip, drops lower (x=1..2)
-          { y: -1, x: 1, w: 2, c: GUN.BODY },
-          { y: -2, x: 1, w: 2, c: GUN.GRIP },
-          { y: -3, x: 1, w: 2, c: GUN.GRIPD },
+          { y: -1, x: 1, w: 2, c: GUN.BODY, mag: true },
+          { y: -2, x: 1, w: 2, c: GUN.GRIP, mag: true },
+          { y: -3, x: 1, w: 2, c: GUN.GRIPD, mag: true },
         ],
       };
 
@@ -397,7 +397,7 @@
       // drawWeapon - any weapon at a grip world-position, rotated by
       // aimDeg about its grip anchor.
       // ════════════════════════════════════════════════════════════
-      function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z) {
+      function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z, hideMag) {
         const a = (aimDeg * Math.PI) / 180;
         const ca = Math.cos(a), sa = Math.sin(a);
         const [gx, gy] = weapon.grip;
@@ -405,6 +405,7 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(FACING, 1);
         for (const run of weapon.runs) {
+          if (hideMag && run.mag) continue; // mag is out (ejected during reload)
           for (let i = 0; i < run.w; i++) {
             const lx = (run.x + i - gx) * scale;
             const ly = (run.y - gy) * scale;
@@ -683,6 +684,7 @@
       const RELOAD = {
         pistol: {
           dur: 1.0,
+          seatT: 0.72, // new mag seated -> gun's mag visible again
           keys: [
             { t: 0.0, dx: 0, dy: 0, mag: 0 },       // braced
             { t: 0.18, dx: -2, dy: -6, mag: 0 },    // drop to belt
@@ -695,6 +697,7 @@
         },
         rifle: {
           dur: 1.1,
+          seatT: 0.74,
           keys: [
             { t: 0.0, dx: 0, dy: 0, mag: 0 },       // on the foregrip
             { t: 0.18, dx: -3, dy: -6, mag: 0 },    // hand off, drop to belt
@@ -988,6 +991,10 @@
           spawnDroppedMag(gripWX + (mwx * ac - mwy * as), gripWY + (mwx * as + mwy * ac));
           magDropped = true;
         }
+        // The gun's own magazine is hidden while it's out: from the eject
+        // until the fresh mag is seated.
+        const rlp = reloading ? (t - reloadStart) / RELOAD[currentWeapon].dur : -1;
+        const hideMag = reloading && rlp >= RELEASE_T && rlp < RELOAD[currentWeapon].seatT;
 
         // 1. Legs - walking (front half + hip block) or idle sprite.
         if (walking) {
@@ -1016,7 +1023,7 @@
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawArmLimbs(supSh, supF.elbow, supF.hand, z); // front arm
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z); // rear arm
-          drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z);
+          drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
           drawHand(supF.hand, z); // both hands grip on top
           drawHand(gunArm.hand, z);
           if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
@@ -1029,7 +1036,7 @@
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-          drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z);
+          drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
           drawHand(gunArm.hand, z);
           if (rp) {
             drawWeaponArm(supSh, supArm.elbow, supArm.hand, z); // reload arm in front
