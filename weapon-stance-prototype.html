@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>Weapon Stance Prototype — Project Pace</title>
+    <title>Weapon Stance Prototype - Project Pace</title>
     <style>
       :root {
         --bg: #11131a;
@@ -139,12 +139,12 @@
       } from './src/crew-rig.mjs';
 
       // ════════════════════════════════════════════════════════════
-      // WEAPON STANCE PROTOTYPE — Project Pace
+      // WEAPON STANCE PROTOTYPE - Project Pace
       //
       // Two things in one file:
       //   1. A procedural pixel PISTOL (runs-based, same "pixel
       //      method" as the rig sprites) with grip + muzzle anchors.
-      //   2. A weapon STANCE — the character posed to hold it, using
+      //   2. A weapon STANCE - the character posed to hold it, using
       //      a NEW procedural IK-arm renderer (the rig solves arm IK
       //      but its walk/idle arm renderer ignores the IK joints and
       //      draws a fixed hanging sprite; a weapon reach needs the
@@ -179,10 +179,10 @@
       // Local frame: origin (0,0) = the grip point the hand wraps
       // around. +x points toward the muzzle (forward), +y is up.
       // Authored ~8 units long so it reads at the character's scale
-      // (arcade-exaggerated — a real pistol would be ~2 units, far
+      // (arcade-exaggerated - a real pistol would be ~2 units, far
       // too small to read; this is Punch-Out / Metal Slug sizing).
       //
-      // Palette — gunmetal:
+      // Palette - gunmetal:
       //   EDGE  dark outline / slide-top + grip backstrap
       //   BODY  main gunmetal (slide + frame)
       //   LIT   top highlight on the slide
@@ -201,10 +201,10 @@
         GUARD:'#30353f',  // trigger-guard frame
       };
       const PISTOL = {
-        // grip anchor (local) — where the hand center sits. The hand
+        // grip anchor (local) - where the hand center sits. The hand
         // wraps the upper grip / backstrap.
         grip: [-1, -1],
-        // muzzle (local) — barrel tip (aim / projectile spawn later)
+        // muzzle (local) - barrel tip (aim / projectile spawn later)
         muzzle: [5, 0],
         gripAngle: -10, // grip rakes back ~10deg from vertical
         runs: [
@@ -234,17 +234,17 @@
       };
 
       // ════════════════════════════════════════════════════════════
-      // RIFLE — longer, two-hand weapon. Same template as the pistol
+      // RIFLE - longer, two-hand weapon. Same template as the pistol
       // plus a `foreGrip` anchor (where the support hand holds the
       // handguard). Origin at the rear pistol grip; +x toward muzzle.
       // ════════════════════════════════════════════════════════════
       const RIFLE = {
-        grip: [-0.5, -1],     // rear hand — pistol grip
-        foreGrip: [4.5, 0.5], // front hand — handguard
+        grip: [-0.5, -1],     // rear hand - pistol grip
+        foreGrip: [4.5, 0.5], // front hand - handguard
         muzzle: [10, 0],      // bore (muzzle flash sits here, on the barrel line)
         gripAngle: -90,
         runs: [
-          // top crown (dark edge) — stock through barrel
+          // top crown (dark edge) - stock through barrel
           { y: 1, x: -3, w: 14, c: GUN.EDGE },  // x=-3..10
           // body row: stock / receiver / handguard / barrel / muzzle
           { y: 0, x: -3, w: 1, c: GUN.GRIP },   // buttstock back
@@ -255,10 +255,10 @@
           { y: 0, x: 10, w: 1, c: GUN.DET },    // muzzle bore
           // front sight bump
           { y: 2, x: 7, w: 1, c: GUN.BODY },
-          // pistol grip (rear hand) — drops down at x=-1..0
+          // pistol grip (rear hand) - drops down at x=-1..0
           { y: -1, x: -1, w: 2, c: GUN.GRIP },
           { y: -2, x: -1, w: 2, c: GUN.GRIPD },
-          // magazine — forward of the grip, drops lower (x=1..2)
+          // magazine - forward of the grip, drops lower (x=1..2)
           { y: -1, x: 1, w: 2, c: GUN.BODY },
           { y: -2, x: 1, w: 2, c: GUN.GRIP },
           { y: -3, x: 1, w: 2, c: GUN.GRIPD },
@@ -266,7 +266,7 @@
       };
 
       // ════════════════════════════════════════════════════════════
-      // MACHETE — one-hand melee weapon. Same template (runs + grip)
+      // MACHETE - one-hand melee weapon. Same template (runs + grip)
       // plus a `tip` anchor (blade point, for the swing trail) and a
       // `melee: true` flag. Origin at the grip/guard; +x toward the
       // tip. Held in the lead hand; swung through the 3 attacks below.
@@ -319,7 +319,7 @@
       };
 
       // ════════════════════════════════════════════════════════════
-      // Low-level world-pixel draw — matches the rig's exact
+      // Low-level world-pixel draw - matches the rig's exact
       // transform: translate(floor ORIGIN), scale(facing), and a
       // pixel at world (wx,wy) fills [wx*z, -(wy+1)*z] sized z*z.
       // Caller wraps in ctx.save/translate/scale.
@@ -330,7 +330,7 @@
       }
 
       // ════════════════════════════════════════════════════════════
-      // drawLimb — thick pixel line from world A to world B, following
+      // drawLimb - thick pixel line from world A to world B, following
       // the bone. Three perpendicular tones (lit top / mid / shadow
       // bottom) give the limb form. colorFn(t) picks the palette for
       // position t along the bone (0=A shoulder side, 1=B hand side)
@@ -362,7 +362,7 @@
       }
 
       // ════════════════════════════════════════════════════════════
-      // Arm rendering — split so the gun hand can be drawn OVER the
+      // Arm rendering - split so the gun hand can be drawn OVER the
       // pistol grip (fingers wrapping) while the limbs stay behind.
       // ════════════════════════════════════════════════════════════
       function drawArmLimbs(shoulder, elbow, hand, z) {
@@ -387,14 +387,14 @@
               hy === 1 ? SKIN.TOP : SKIN.MID, z);
         ctx.restore();
       }
-      // Whole arm (limbs + hand) — used for the support arm.
+      // Whole arm (limbs + hand) - used for the support arm.
       function drawWeaponArm(shoulder, elbow, hand, z) {
         drawArmLimbs(shoulder, elbow, hand, z);
         drawHand(hand, z);
       }
 
       // ════════════════════════════════════════════════════════════
-      // drawWeapon — any weapon at a grip world-position, rotated by
+      // drawWeapon - any weapon at a grip world-position, rotated by
       // aimDeg about its grip anchor.
       // ════════════════════════════════════════════════════════════
       function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z) {
@@ -429,7 +429,7 @@
       let autoFire = false;
       const FIRE_INTERVAL = 0.34; // auto-fire cadence (s)
 
-      // Ejected shell casings — each is a physical sprite that arcs out,
+      // Ejected shell casings - each is a physical sprite that arcs out,
       // falls under gravity, lands on the floor and STAYS there (the
       // pile accumulates, capped). Each casing's position is recomputed
       // from its spawn state every frame; past its landing time it rests.
@@ -451,7 +451,7 @@
         if (casings.length > MAX_CASINGS) casings.shift();
       }
 
-      // Muzzle flash — a star at the muzzle, oriented along aim, that
+      // Muzzle flash - a star at the muzzle, oriented along aim, that
       // blooms at the shot (env~1) and collapses to a core as it fades.
       function drawMuzzleFlash(mx, my, aimDeg, env, z) {
         const aR = (aimDeg * Math.PI) / 180, c = Math.cos(aR), s = Math.sin(aR);
@@ -470,7 +470,7 @@
         ctx.restore();
       }
 
-      // Draw all casings — flying ones arc + tumble; landed ones lie
+      // Draw all casings - flying ones arc + tumble; landed ones lie
       // flat on the floor and persist (the pile builds up).
       function drawCasings(t, z) {
         ctx.save();
@@ -481,13 +481,13 @@
           const tt = t - c.spawnT;
           if (tt < 0) continue;
           if (tt < c.tLand) {
-            // flying — tumbling 2px casing
+            // flying - tumbling 2px casing
             const x = Math.round(c.ox + c.vx * tt);
             const y = Math.round(c.oy + c.vy * tt + 0.5 * CASING_G * tt * tt);
             if (Math.floor(tt * 38) % 2) { worldPx(x, y, HI, z); worldPx(x, y + 1, BRD, z); }
             else { worldPx(x, y, BR, z); worldPx(x + 1, y, BRD, z); }
           } else {
-            // landed — lies flat on the floor and stays
+            // landed - lies flat on the floor and stays
             const x = Math.round(c.xLand);
             worldPx(x, FLOOR_Y, BR, z);
             worldPx(x + 1, FLOOR_Y, BRD, z);
@@ -496,7 +496,7 @@
         ctx.restore();
       }
 
-      // Blade swing trail — recent tip positions as a fading bright
+      // Blade swing trail - recent tip positions as a fading bright
       // smear (the "whoosh" of the swing). Points are recorded in the
       // melee branch each frame during an attack.
       function drawMeleeTrail(t, z) {
@@ -520,7 +520,7 @@
       }
 
       // ════════════════════════════════════════════════════════════
-      // TUNING — the stance parameters. The gun arm reaches a forward
+      // TUNING - the stance parameters. The gun arm reaches a forward
       // hand target; the support arm reaches a braced target; the
       // pistol sits at the gun hand with a grip offset + aim angle.
       // ════════════════════════════════════════════════════════════
@@ -595,12 +595,12 @@
       let T = TUNING[currentWeapon];
 
       // ════════════════════════════════════════════════════════════
-      // MELEE ATTACKS — three swings. Each is a keyframed path for the
+      // MELEE ATTACKS - three swings. Each is a keyframed path for the
       // weapon hand (dx/dy offsets from the ready hand position) plus an
       // angle offset (added to readyAngle), interpolated with smoothstep.
       // The keyframe `t` spacing sets the speed: tight gaps = a fast
       // strike. dx>0 forward, dy>0 up, ang>0 rotates the blade CCW (tip
-      // up). Tuned by feel — windup, strike, then recover to ready.
+      // up). Tuned by feel - windup, strike, then recover to ready.
       // ════════════════════════════════════════════════════════════
       const MELEE_ATTACKS = [
         {
@@ -666,7 +666,7 @@
       }
 
       // ════════════════════════════════════════════════════════════
-      // Shirt waist fill — the pants reach 1px further left (x=-2.5)
+      // Shirt waist fill - the pants reach 1px further left (x=-2.5)
       // than the 4-wide torso (left edge -1.5), so the body pinches in
       // 1px at the waist on the lead-arm side. Mirror the torso's
       // left-edge column out to -2.5 (using each row's own color) so
@@ -760,7 +760,7 @@
           return;
         }
 
-        // Recoil envelope — ease-out spring from the shot. Offsets the
+        // Recoil envelope - ease-out spring from the shot. Offsets the
         // gun-hand target back along the aim axis (kick) and climbs the
         // muzzle (aimEff); the arms absorb it and settle back.
         const since = t - fireTime;
@@ -773,7 +773,7 @@
         const aimEff = T.aimDeg + T.recoilClimb * renv;
         // Lead-arm kick: the rifle's front (lead) hand already rises with
         // the muzzle climb because it follows the foregrip. The pistol's
-        // lead hand is the gun hand, which otherwise only kicks back — so
+        // lead hand is the gun hand, which otherwise only kicks back - so
         // give it (and the braced support hand) the same upward jerk,
         // scaled off the climb. Rifle keeps leadUp 0 (its lead is the
         // foregrip-following front hand).
@@ -793,7 +793,7 @@
         // fire() can spawn the shell casing from there.
         lastEject = { x: gripWX + (1.5 * ac - 1.5 * as), y: gripWY + (1.5 * as + 1.5 * ac) };
 
-        // 1. Legs — walking (front half + hip block) or idle sprite.
+        // 1. Legs - walking (front half + hip block) or idle sprite.
         if (walking) {
           drawWalkLegsHalf(j, pose, 'front', true);
         } else {
@@ -849,7 +849,7 @@
       }
 
       // ════════════════════════════════════════════════════════════
-      // Design view — pistol large, on a pixel grid, with grip (green)
+      // Design view - pistol large, on a pixel grid, with grip (green)
       // and muzzle (red) anchor markers. For judging the sprite.
       // ════════════════════════════════════════════════════════════
       function drawDesign() {
@@ -942,7 +942,7 @@
       });
       vDesign.addEventListener('click', () => {
         viewMode = 'design'; vDesign.classList.add('active'); vStance.classList.remove('active');
-        panelTitle.textContent = 'Design view — green=grip, red=muzzle, blue=fore';
+        panelTitle.textContent = 'Design view - green=grip, red=muzzle, blue=fore';
       });
       // Walk is a modifier on the stance: toggles the walk/bob anim.
       tWalk.addEventListener('click', () => {
