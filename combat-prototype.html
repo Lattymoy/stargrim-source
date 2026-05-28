@@ -220,6 +220,14 @@
         LOOKAHEAD_LERP: 6,        // how quickly the look-ahead transitions when you turn
         // --- juice ---
         SPEED_LINE_MIN: 80,       // speed above which floor speed-lines spawn
+        CAM_BOB: 1.5,             // px - sinusoidal vertical player bob amplitude (speed-scaled)
+        STEP_WEIGHT: 1.0,         // px - impulse dip applied to the player on each foot-plant
+        STEP_DECAY: 16,           // 1/s exponential decay of the step impulse (higher = snappier)
+        START_SQUASH: 0.08,       // fraction Y compression on idle->walk (8% pulls body toward feet)
+        STOP_STRETCH: 0.05,       // fraction Y stretch on walk->idle
+        SQUASH_DUR: 0.12,         // seconds the squash / stretch eases in and back out
+        SKID_THRESHOLD: 600,      // px/s^2 deceleration that triggers a skid burst
+        SKID_MIN_SPEED: 50,       // px/s - don't skid from a creep, only from a real run
         // --- sprite ---
         ZOOM: 2.5,
         // --- corridor (screen Y band where feet stand) ---
@@ -247,6 +255,15 @@
       // Exponential smoothing factor - shared by velocity, facing, cadence,
       // and the two camera lerps so the formula isn't copy-pasted 5 times.
       const smoothK = (rate, dt) => 1 - Math.exp(-rate * dt);
+      // Squash & stretch easing: returns the Y scale factor for the rig
+      // given the current squash state. 1 = neutral; <1 compressed;
+      // >1 stretched. The amount eases in and out over SQUASH_DUR via
+      // sin(0..pi), so the peak deformation is halfway through.
+      function squashYScale() {
+        if (squash.t >= TUNING.SQUASH_DUR || squash.amount === 0) return 1;
+        const phase = (squash.t / TUNING.SQUASH_DUR) * Math.PI;
+        return 1 + squash.amount * Math.sin(phase);
+      }
 
       // --- weapons ----------------------------------------------------
       // range/melee in world px; fireRate in shots/sec; ammo finite for
@@ -302,6 +319,17 @@
       let lastWalkPhase = 0;
       let speedLineSpawnT = 0;
       const particles = []; // {x (world), y (depth), t, life, kind, ...}
+      // Locomotion juice state - all driven by the tick loop and read
+      // by drawPlayer / drawTracers. Only the PLAYER bobs (per-character
+      // bob, not full camera bob) so enemies / pickups / floor stay
+      // visually stable while the player visibly bounces with each step.
+      let playerBobY = 0;        // total integer Y offset on the player rig
+      let camYBob = 0;           // smooth sin component of bob (twice walk cycle)
+      let stepImpulse = 0;       // sharp foot-plant impulse, decays each frame
+      let lastMode = 'idle';     // for detecting idle<->walk transitions (squash)
+      const squash = { t: 999, amount: 0 }; // t>=DUR means inactive
+      let lastSpeed = 0;         // previous tick's speed (skid detection)
+      let skidCooldown = 0;      // prevents skid retriggering every frame
 
       const sx = (wx) => Math.round(wx) - camX + (W >> 1);
       const sy = (depth) => Math.round(TUNING.CORRIDOR_TOP + depth); // feet Y
@@ -404,28 +432,73 @@
         ctx.fill();
       }
 
+      // ---------------------------------------------------------------
+      // Particles - dust puffs (foot-plant + skid) and motion streaks.
+      // Both render as integer-positioned fillRect clusters so they
+      // match the pixel-art aesthetic of the rest of the canvas; no
+      // anti-aliased arcs or lineWidth strokes. Position / size /
+      // length come from the spawn-time params; the draw functions
+      // disperse + fade them over their life.
+      // ---------------------------------------------------------------
       function drawParticles() {
         for (const p of particles) {
-          const k = 1 - p.t / p.life; // 1 -> 0 over life
+          const k = 1 - p.t / p.life; // 1 (fresh) -> 0 (gone)
           if (k <= 0) continue;
-          const x = sx(p.x), y = sy(p.y);
-          if (p.kind === 'dust') {
-            // small kicked-up puff that grows + fades
-            const r = 1.5 + (1 - k) * 2.5;
-            ctx.fillStyle = `rgba(205,210,220,${0.5 * k})`;
-            ctx.beginPath();
-            ctx.arc(x, y - r * 0.4, r, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (p.kind === 'streak') {
-            // horizontal speed-line on the floor behind the player
-            const len = 14 + (1 - k) * 10;
-            ctx.strokeStyle = `rgba(220,228,240,${0.32 * k})`;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(x, y - 1);
-            ctx.lineTo(x - p.facing * len, y - 1);
-            ctx.stroke();
-          }
+          const px = sx(p.x), py = sy(p.y);
+          if (p.kind === 'dust') drawDustPixels(px, py, k, p);
+          else if (p.kind === 'streak') drawStreakPixels(px, py, k, p);
+        }
+      }
+
+      function drawDustPixels(x, y, k, p) {
+        // Integer-positioned pixel cluster that disperses outward as
+        // it ages. size 1-3 chooses the cluster's pixel count; skid
+        // dust is slightly bigger + brighter. Spread (sp) grows from
+        // 0 to ~size as k goes 1 -> 0, so the puff visibly expands.
+        const size = p.size || 2;
+        const sp = Math.round((1 - k) * (size + (p.skid ? 1 : 0)));
+        const x0 = Math.round(x);
+        const y0 = Math.round(y) - 1 - sp;
+        const alpha = 0.6 * k * (p.skid ? 1.3 : 1);
+        ctx.fillStyle = `rgba(200,210,225,${alpha})`;
+        // Cluster pattern - integer offsets only. Pixels added by
+        // size tier so a small puff is 3 px and a big one is 7-9.
+        const cells = [[0, 0], [1, 0], [-1, 1]];
+        if (size >= 2) cells.push([2 + sp, 0], [-2 - sp, 1]);
+        if (size >= 3) cells.push([sp, -1], [-sp, 1 + sp]);
+        if (p.skid)    cells.push([1 + sp, 2], [-1 - sp, 2], [0, 2 + sp]);
+        for (const [dx, dy] of cells) ctx.fillRect(x0 + dx, y0 + dy, 1, 1);
+        // Brighter highlight pixel while the puff is fresh.
+        if (k > 0.6) {
+          ctx.fillStyle = `rgba(240,245,255,${alpha * 0.7})`;
+          ctx.fillRect(x0, y0 - 1, 1, 1);
+        }
+      }
+
+      function drawStreakPixels(x, y, k, p) {
+        // 1-pixel-tall horizontal row at integer y. Length stays at
+        // the spawn-time value (set by speed) and only the alpha
+        // fades, so the line doesn't flicker as it shrinks at low
+        // frame budgets. Skid streaks add a fainter secondary row
+        // below for grit.
+        const facing = p.facing;
+        const len = Math.max(2, Math.round(p.length || 14));
+        const alpha = (p.skid ? 0.5 : 0.32) * k;
+        const xR = Math.round(x);
+        const yR = Math.round(y) - 1;
+        ctx.fillStyle = `rgba(220,228,240,${alpha})`;
+        // facing>0: streak extends to the LEFT (behind the player as
+        // he moves right). facing<0: extends right.
+        if (facing > 0) ctx.fillRect(xR - len, yR, len, 1);
+        else            ctx.fillRect(xR,       yR, len, 1);
+        if (p.skid) {
+          // Secondary row offset down 2 px, 60% of the main length,
+          // shifted inward 20% - reads as scuff marks behind the lead.
+          const skidLen = Math.max(2, Math.floor(len * 0.6));
+          const inset = Math.floor(len * 0.2);
+          ctx.fillStyle = `rgba(220,228,240,${alpha * 0.55})`;
+          if (facing > 0) ctx.fillRect(xR - len + inset, yR + 2, skidLen, 1);
+          else            ctx.fillRect(xR + inset,        yR + 2, skidLen, 1);
         }
       }
 
@@ -470,15 +543,31 @@
       }
 
       function drawPlayer() {
-        // Position the rig at the player's CAMERA-projected position
-        // (sx(player.x)) so the player drifts with the look-ahead camera
-        // and stays in the same reference frame as enemies / pickups
-        // / particles. init() only sets canvas/ctx/origin so it's cheap
-        // to call every frame.
+        // Per-character bob: only the player carries the locomotion
+        // bob + step-impulse, so enemies / pickups / floor stay
+        // visually stable while the player visibly bounces with each
+        // step. py here is the bobbed feet position; effects attached
+        // to the player (melee arc, muzzle flash, tracer origin) all
+        // share this so they stay welded to the rig as it dips.
         const px = sx(player.x);
-        init({ canvas, originX: px, originY: sy(player.y) });
+        const py = sy(player.y) + playerBobY;
+        init({ canvas, originX: px, originY: py });
         setState({ facing, mode, af });
+
+        // Squash & stretch on mode transitions. ctx.scale(1, yScale)
+        // around (px, py) compresses or stretches the rig vertically
+        // while keeping the feet anchored. yScale = 1 (the steady
+        // state) is a free pass that skips the save/restore.
+        const yScale = squashYScale();
+        const applyScale = yScale !== 1;
+        if (applyScale) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.scale(1, yScale);
+          ctx.translate(-px, -py);
+        }
         if (mode === 'walk') drawRiggedWalk(pose); else drawRiggedIdle(pose);
+        if (applyScale) ctx.restore();
 
         // attack flash / melee arc (screen space, drawn over the rig)
         if (player.attackAnimT >= 0) {
@@ -488,18 +577,26 @@
             if (w.melee) {
               ctx.strokeStyle = `rgba(220,228,238,${k})`;
               ctx.lineWidth = 3;
-              const cx = px, cy = sy(player.y) - 8 * TUNING.ZOOM;
+              const cx = px, cy = py - 8 * TUNING.ZOOM;
               const dir = player.renderFacing > 0 ? 1 : -1;
               ctx.beginPath();
               ctx.arc(cx, cy, 16 * TUNING.ZOOM / 2, dir > 0 ? -0.9 : Math.PI + 0.9,
                       dir > 0 ? 0.9 : Math.PI - 0.9, dir < 0);
               ctx.stroke();
             } else {
-              // muzzle flash
+              // Pixel-art muzzle flash: a small plus-shape cluster
+              // with a brighter core, rather than an anti-aliased arc,
+              // so it matches the rest of the pixel-art elements.
+              const mxR = Math.round(px + (player.renderFacing > 0 ? 7 : -7) * TUNING.ZOOM);
+              const myR = Math.round(py - 11 * TUNING.ZOOM);
               ctx.fillStyle = `rgba(255,210,120,${k})`;
-              const mx = px + (player.renderFacing > 0 ? 7 : -7) * TUNING.ZOOM;
-              const my = sy(player.y) - 11 * TUNING.ZOOM;
-              ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.fill();
+              const flashPx = [[0, 0], [1, 0], [-1, 0], [0, -1], [0, 1]];
+              for (const [dx, dy] of flashPx) ctx.fillRect(mxR + dx, myR + dy, 1, 1);
+              if (k > 0.5) {
+                // bright inner core for the first half of the flash life
+                ctx.fillStyle = `rgba(255,245,210,${(k - 0.5) * 2})`;
+                ctx.fillRect(mxR, myR, 1, 1);
+              }
             }
           }
         }
@@ -509,11 +606,12 @@
         if (tracers.length === 0) return;
         const handUp = 11 * TUNING.ZOOM;
         const enemyChest = 6 * TUNING.ZOOM;
-        // Muzzle anchored to the player's LIVE position so it stays at
-        // the barrel as he moves. Target endpoint re-projects from the
-        // world coord stored at fire time, so the line scrolls past
-        // with the rest of the world.
-        const x1 = sx(player.x), y1 = sy(player.y) - handUp;
+        // Muzzle anchored to the player's LIVE position INCLUDING the
+        // per-frame bob, so the tracer's origin stays welded to the
+        // gun barrel as the player dips on each foot-plant. Target
+        // endpoint re-projects from the world coord stored at fire
+        // time, so the line scrolls past with the rest of the world.
+        const x1 = sx(player.x), y1 = sy(player.y) + playerBobY - handUp;
         for (const tr of tracers) {
           const a = 1 - tr.t / 0.08;
           if (a <= 0) continue;
@@ -615,6 +713,14 @@
         { key: 'LOOKAHEAD',         min: 0,   max: 40,  step: 1    },
         { key: 'LOOKAHEAD_LERP',    min: 1,   max: 14,  step: 0.5  },
         { key: 'SPEED_LINE_MIN',    min: 30,  max: 180, step: 5    },
+        { key: 'CAM_BOB',           min: 0,   max: 4,   step: 0.25 },
+        { key: 'STEP_WEIGHT',       min: 0,   max: 3,   step: 0.25 },
+        { key: 'STEP_DECAY',        min: 4,   max: 30,  step: 1    },
+        { key: 'START_SQUASH',      min: 0,   max: 0.2, step: 0.01 },
+        { key: 'STOP_STRETCH',      min: 0,   max: 0.2, step: 0.01 },
+        { key: 'SQUASH_DUR',        min: 0.06, max: 0.3, step: 0.01 },
+        { key: 'SKID_THRESHOLD',    min: 200, max: 1500, step: 50  },
+        { key: 'SKID_MIN_SPEED',    min: 20,  max: 120, step: 5    },
         { key: 'ZOOM',              min: 2,   max: 5,   step: 0.5  },
         { key: 'CORRIDOR_TOP',      min: 100, max: 320, step: 5    },
         { key: 'CORRIDOR_BOTTOM',   min: 200, max: 440, step: 5    },
@@ -768,7 +874,7 @@
         // respawn player if dead (prototype: just reset hp)
         if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
 
-        // Camera: damped follow toward player, plus a look-ahead offset
+        // Camera X: damped follow toward player, plus a look-ahead offset
         // that leans in the facing direction. Both are float; camX is
         // the integer the actors render against. Floor stripes use the
         // float (sub-pixel) so the ground glides smoothly even when
@@ -779,25 +885,68 @@
         camX = Math.round(camFollowX + lookAheadX);
         pose.zoom = TUNING.ZOOM;  // live from slider
 
-        // Footstep dust on each phase-PI crossing while walking. The rig
-        // plants alternating feet every PI of walk phase; spawn a small
-        // puff at the player's feet with an alternating side offset.
+        // -----------------------------------------------------------
+        // Locomotion juice: per-player bob, step impulse, squash &
+        // stretch on mode transitions, hard-decel skid. All scale with
+        // visualSpeed so a stationary character is fully still.
+        // -----------------------------------------------------------
+        const speedFrac = Math.min(1, visualSpeed / TUNING.MAX_SPEED);
+        // Walk phase: two foot-plants per cycle. The rig plants every
+        // PI of walkPhase; stepIdx increments each plant.
         const walkPhase = af * pose.walkSpeed * 2.2;
         const stepIdx = Math.floor(walkPhase / Math.PI);
         const lastStepIdx = Math.floor(lastWalkPhase / Math.PI);
+
+        // Smooth bob: two oscillations per walk cycle (one per foot).
+        // cos(walkPhase * 2) peaks at foot-plants (positive bob = rig
+        // drawn LOWER on screen, body dips into the ground at impact)
+        // and bottoms at mid-swing (negative = rig lifted up). Scaled
+        // by speed so idle = no bob.
+        camYBob = Math.cos(walkPhase * 2) * TUNING.CAM_BOB * speedFrac;
+        // Step impulse: an additional sharp downward push the moment a
+        // foot plants. Decays exponentially so each step is a discrete
+        // thud on top of the smooth bob, not a constant offset.
+        stepImpulse *= Math.exp(-TUNING.STEP_DECAY * dt);
+
+        // Footstep effects (dust + step impulse) on each phase-PI cross.
         if (mode === 'walk' && stepIdx > lastStepIdx) {
           const side = (stepIdx & 1) ? -1 : 1;
+          // Dust size + life scale with speed so a slow walk gives a
+          // small puff and a sprint kicks up a bigger cloud.
+          const size = 1 + Math.floor(speedFrac * 2); // 1, 2, or 3
           particles.push({
             kind: 'dust',
             x: player.x + side * 1.5 * TUNING.ZOOM,
             y: player.y,
-            t: 0, life: 0.35,
+            t: 0, life: 0.28 + 0.18 * speedFrac, // 0.28-0.46s
+            size,
           });
+          // Step weight - bigger thud at higher speed (positive = rig
+          // pushed DOWN on screen at the impact frame)
+          stepImpulse += TUNING.STEP_WEIGHT * speedFrac;
         }
         lastWalkPhase = walkPhase;
 
-        // Speed lines on the floor when moving fast. Spawn at a fixed
-        // rate behind the player; each streak is world-anchored so it
+        // Combined per-player Y offset, integer-snapped for pixel-art
+        playerBobY = Math.round(camYBob + stepImpulse);
+
+        // Squash & stretch on idle <-> walk transitions. amount<0 =
+        // compress (start of walk - body absorbs into legs); amount>0
+        // = stretch (stop of walk - body recoils up). squash.t advances
+        // every frame; squashYScale() returns 1 once t exceeds DUR.
+        if (mode !== lastMode) {
+          if (lastMode === 'idle' && mode === 'walk') {
+            squash.t = 0; squash.amount = -TUNING.START_SQUASH;
+          } else if (lastMode === 'walk' && mode === 'idle') {
+            squash.t = 0; squash.amount = TUNING.STOP_STRETCH;
+          }
+        }
+        lastMode = mode;
+        squash.t += dt;
+
+        // Speed-line streaks. Length + life + spawn cadence all scale
+        // with speed: at threshold = short rare streaks, at MAX_SPEED =
+        // long dense streaks. Stored world-anchored so each streak
         // scrolls past as the camera moves on.
         speedLineSpawnT -= dt;
         if (speed > TUNING.SPEED_LINE_MIN && speedLineSpawnT <= 0) {
@@ -805,11 +954,48 @@
             kind: 'streak',
             x: player.x - player.renderFacing * 3 * TUNING.ZOOM,
             y: player.y + (Math.random() - 0.5) * 14,
-            t: 0, life: 0.28,
+            t: 0, life: 0.2 + 0.18 * speedFrac, // 0.2-0.38s
             facing: player.renderFacing,
+            length: 10 + speedFrac * 18, // 10-28 px
           });
-          speedLineSpawnT = 0.05;
+          // Spawn faster at higher speed (0.1s -> 0.04s)
+          speedLineSpawnT = 0.1 - speedFrac * 0.06;
         }
+
+        // Skid: hard deceleration spawns a burst of dust and a long
+        // skid streak. skidCooldown prevents retriggering every frame
+        // during the brief decel window. lastSpeed is the previous
+        // tick's speed; the rate is (lastSpeed - speed) / dt.
+        const decelRate = (lastSpeed - speed) / Math.max(0.001, dt);
+        if (decelRate > TUNING.SKID_THRESHOLD && lastSpeed > TUNING.SKID_MIN_SPEED && skidCooldown <= 0) {
+          // Direction we WERE going (before decel). Math.sign(vx) is
+          // still in the original direction during the decel frame.
+          const skidFacing = Math.sign(player.vx) || player.renderFacing;
+          // Burst of bigger dust puffs around the feet
+          for (let i = 0; i < 4; i++) {
+            particles.push({
+              kind: 'dust',
+              x: player.x + (Math.random() - 0.5) * 4 * TUNING.ZOOM,
+              y: player.y + (Math.random() - 0.5) * 4,
+              t: 0, life: 0.4 + Math.random() * 0.15,
+              size: 3,
+              skid: true,
+            });
+          }
+          // Long bright streak
+          particles.push({
+            kind: 'streak',
+            x: player.x,
+            y: player.y,
+            t: 0, life: 0.45,
+            facing: skidFacing,
+            length: 28 + speedFrac * 14,
+            skid: true,
+          });
+          skidCooldown = 0.3;
+        }
+        skidCooldown -= dt;
+        lastSpeed = speed;
 
         // Advance + cull particles.
         for (let i = particles.length - 1; i >= 0; i--) {
