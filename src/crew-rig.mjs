@@ -6465,7 +6465,6 @@ function drawPack(j, p, phase) {
   const DK = packShade(base, 0.72);
   const EDGE = packShade(base, 0.55);
   const STRAP = packShade(base, 0.88);
-  const BUCKLE = packShade(base, 1.55);
   const a = packAnchor(j);
   // Body rides the spine anchor + PACK_TUNE (offset/scaled). Straps are
   // anchored to the SHOULDER (same reference as the torso) so they track
@@ -6520,7 +6519,6 @@ function drawPack(j, p, phase) {
     px(-2, -3, STRAP);
     px(-2, -4, STRAP);
     px(-2, -5, STRAP);
-    px(-2, -5, BUCKLE);
   } else {
     // Right (near) shoulder strap, under the front arm.
     px(2, -1, STRAP);
@@ -6528,7 +6526,6 @@ function drawPack(j, p, phase) {
     px(2, -3, STRAP);
     px(2, -4, STRAP);
     px(2, -5, STRAP);
-    px(2, -5, BUCKLE); // buckle near the chest
   }
   ctx.restore();
 }
