@@ -203,21 +203,21 @@
 
       const TUNING = {
         // --- movement feel ---
-        MAX_SPEED: 120,           // world px/sec at full joystick (was 90: snappier)
-        ACCEL: 14,                // velocity smoothing - higher = snappier
-        DEAD_ZONE: 0.08,
+        MAX_SPEED: 140,           // world px/sec at full joystick
+        ACCEL: 30,                // velocity smoothing - higher = snappier
+        DEAD_ZONE: 0.06,
         JOY_RADIUS: 60,
-        FACING_LERP: 18,
-        WALK_SPEED: 2.8,
-        DIST_PER_CYCLE: 26,
-        IDLE_THRESHOLD: 5,        // hysteresis: drop to idle below this
-        WALK_ENTER: 14,           // ground speed above this -> mode='walk'
-        FACING_FLIP: 14,          // |vx| above this in the OPPOSITE direction flips facing
-        VISUAL_SPEED_LERP: 12,    // cadence-smoothing rate (higher = less jitter, more lag)
+        FACING_LERP: 11,
+        WALK_SPEED: 5,
+        DIST_PER_CYCLE: 44,
+        IDLE_THRESHOLD: 6,        // hysteresis: drop to idle below this
+        WALK_ENTER: 30,           // ground speed above this -> mode='walk'
+        FACING_FLIP: 30,          // |vx| above this in the OPPOSITE direction flips facing
+        VISUAL_SPEED_LERP: 4,     // cadence-smoothing rate (higher = less jitter, more lag)
         // --- sprite ---
-        ZOOM: 3,                  // bigger than movement proto's 2
+        ZOOM: 2.5,
         // --- corridor (screen Y band where feet stand) ---
-        CORRIDOR_TOP: 230,        // far edge of the walkable floor
+        CORRIDOR_TOP: 170,        // far edge of the walkable floor
         CORRIDOR_BOTTOM: 360,     // near edge of the walkable floor
         // --- enemies ---
         ENEMY_HP: 30,
