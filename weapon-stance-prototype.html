@@ -614,31 +614,31 @@
         {
           name: 'slash', dur: 0.5,
           keys: [
-            { t: 0.0, dx: 0, dy: 0, ang: 0 },     // ready
-            { t: 0.2, dx: -2, dy: 2, ang: 85 },   // windup: cock up + back
-            { t: 0.42, dx: 5, dy: 0, ang: -70 },  // strike: sweep down-forward
-            { t: 0.55, dx: 6, dy: -2, ang: -100 },// followthrough
-            { t: 1.0, dx: 0, dy: 0, ang: 0 },     // recover
+            { t: 0.0, dx: 0, dy: 0, ang: 0 },      // ready
+            { t: 0.2, dx: -3.5, dy: 4, ang: 15 },  // windup: raise hand up + back
+            { t: 0.42, dx: 4, dy: -2, ang: -15 },  // strike: sweep down-forward
+            { t: 0.55, dx: 4, dy: -3.5, ang: -25 },// followthrough
+            { t: 1.0, dx: 0, dy: 0, ang: 0 },      // recover
           ],
         },
         {
           name: 'thrust', dur: 0.42,
           keys: [
-            { t: 0.0, dx: 0, dy: 0, ang: 0 },     // ready
-            { t: 0.24, dx: -2, dy: 0.5, ang: -50 }, // chamber: pull back, level blade
-            { t: 0.4, dx: 8.5, dy: 0, ang: -55 }, // thrust forward
-            { t: 0.52, dx: 8.5, dy: 0, ang: -55 },// hold
-            { t: 1.0, dx: 0, dy: 0, ang: 0 },     // retract
+            { t: 0.0, dx: 0, dy: 0, ang: 0 },        // ready
+            { t: 0.24, dx: -2, dy: 0.5, ang: -30 },  // chamber: draw hand back, level blade
+            { t: 0.4, dx: 4.5, dy: -0.5, ang: -50 }, // thrust: extend, blade inline with arm
+            { t: 0.52, dx: 4.5, dy: -0.5, ang: -50 },// hold
+            { t: 1.0, dx: 0, dy: 0, ang: 0 },        // retract
           ],
         },
         {
           name: 'overhead', dur: 0.56,
           keys: [
-            { t: 0.0, dx: 0, dy: 0, ang: 0 },     // ready
-            { t: 0.26, dx: -1, dy: 5, ang: 55 },  // raise overhead (tip up)
-            { t: 0.48, dx: 4, dy: -3, ang: -115 },// chop down
-            { t: 0.6, dx: 5, dy: -4, ang: -135 }, // followthrough
-            { t: 1.0, dx: 0, dy: 0, ang: 0 },     // recover
+            { t: 0.0, dx: 0, dy: 0, ang: 0 },       // ready
+            { t: 0.26, dx: -2, dy: 5, ang: 30 },    // raise hand overhead
+            { t: 0.48, dx: 4, dy: -3, ang: -30 },   // chop the hand down-forward
+            { t: 0.6, dx: 4, dy: -3.5, ang: -45 },  // followthrough
+            { t: 1.0, dx: 0, dy: 0, ang: 0 },       // recover
           ],
         },
       ];
@@ -735,13 +735,20 @@
           const mp = meleePose(t);
           const handX = T.gunHandX + mp.dx;
           const handY = T.gunHandY + bob + mp.dy;
-          const weaponAngle = T.readyAngle + mp.ang;
           const gunArm = solveArm(gunSh.x, gunSh.y, handX, handY,
             T.gunElbowDir, REST.upperArm, REST.forearm);
           const supArm = solveArm(supSh.x, supSh.y, T.supHandX, T.supHandY + bob,
             T.supElbowDir, REST.upperArm, REST.forearm);
           const gripWX = gunArm.hand.x + T.gripOffX;
           const gripWY = gunArm.hand.y + T.gripOffY;
+          // The blade follows the FOREARM (elbow -> hand) direction, so it
+          // stays visually attached to the arm and the swing is driven by
+          // the arm sweeping rather than the blade spinning on its own.
+          // readyAngle = blade angle relative to the forearm; mp.ang is a
+          // small per-attack wrist flourish layered on top.
+          const faAng = (Math.atan2(gunArm.hand.y - gunArm.elbow.y,
+            gunArm.hand.x - gunArm.elbow.x) * 180) / Math.PI;
+          const weaponAngle = faAng + T.readyAngle + mp.ang;
 
           // Record the blade tip for the swing trail while attacking.
           if (meleeAttack >= 0) {
@@ -1030,7 +1037,7 @@
         { key: 'gripOffX', label: 'grip offset X', min: -3, max: 3, step: 0.25 },
         { key: 'gripOffY', label: 'grip offset Y', min: -3, max: 3, step: 0.25 },
         { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1 },
-        { key: 'readyAngle', label: 'ready angle', min: -30, max: 130, step: 1 },
+        { key: 'readyAngle', label: 'ready angle', min: -90, max: 120, step: 1 },
         { key: 'recoilBack', label: 'recoil kick', min: 0, max: 5, step: 0.25 },
         { key: 'recoilClimb', label: 'recoil climb', min: 0, max: 40, step: 1 },
         { key: 'recoilDur', label: 'recoil time', min: 0.05, max: 0.4, step: 0.01 },
