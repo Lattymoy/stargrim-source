@@ -138,7 +138,9 @@
         FACING_LERP: 18,
         WALK_SPEED: 2.8,
         DIST_PER_CYCLE: 26,
-        IDLE_THRESHOLD: 5,
+        IDLE_THRESHOLD: 5,        // hysteresis: drop to idle below this
+        WALK_ENTER: 14,           // ground speed above this -> mode='walk'
+        FACING_FLIP: 14,          // |vx| above this in the OPPOSITE direction flips facing
         // --- sprite ---
         ZOOM: 3,                  // bigger than movement proto's 2
         // --- corridor (screen Y band where feet stand) ---
@@ -202,7 +204,16 @@
       // world -> screen. camX follows the player so they stay centered
       // horizontally; depth maps straight onto the corridor band (no
       // vertical camera scroll - this keeps the narrow corridor framing).
-      const sx = (wx) => Math.round(wx - player.x + W / 2);
+      // Integer-snapped camera and smoothed cadence speed. camX is
+      // recomputed each tick from player.x (rounded); the world scrolls
+      // in whole pixels per frame so floor stripes + actors don't
+      // shimmer between rounding boundaries. visualSpeed lags behind
+      // the noisy instantaneous speed so the walk-cycle phase doesn't
+      // twitch when the joystick + velocity smoothing wobble it.
+      let camX = 0;
+      let visualSpeed = 0;
+
+      const sx = (wx) => Math.round(wx) - camX + (W >> 1);
       const sy = (depth) => Math.round(TUNING.CORRIDOR_TOP + depth); // feet Y
 
       // =========================================================
@@ -284,7 +295,7 @@
         ctx.strokeStyle = '#232a3c';
         ctx.lineWidth = 1;
         const stripe = 32;
-        const off = -((player.x % stripe) + stripe) % stripe;
+        const off = -((camX % stripe) + stripe) % stripe;
         for (let x = off; x < W; x += stripe) {
           const xi = Math.floor(x) + 0.5;
           ctx.beginPath(); ctx.moveTo(xi, top); ctx.lineTo(xi, bot); ctx.stroke();
@@ -475,13 +486,24 @@
         player.y += player.vy * dt;
         player.y = Math.max(0, Math.min(CORRIDOR_DEPTH, player.y)); // clamp to corridor
         const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
-        mode = speed > TUNING.IDLE_THRESHOLD ? 'walk' : 'idle';
+        // Idle/walk hysteresis: enter walk above WALK_ENTER, drop to
+        // idle below IDLE_THRESHOLD. Stops single-threshold flicker
+        // when the speed hovers around the boundary at start/stop.
+        if (mode === 'idle' && speed > TUNING.WALK_ENTER) mode = 'walk';
+        else if (mode === 'walk' && speed < TUNING.IDLE_THRESHOLD) mode = 'idle';
+        // Smooth the cadence driver so the leg phase doesn't twitch
+        // with every speed wobble.
+        visualSpeed += (speed - visualSpeed) * (1 - Math.exp(-12 * dt));
         pose.walkSpeed = TUNING.WALK_SPEED;
-        const afRate = mode === 'walk' ? speed * AF_DIST_FACTOR : 1.0;
+        const afRate = mode === 'walk' ? visualSpeed * AF_DIST_FACTOR : 1.0;
         af += afRate * dt;
 
         // facing - follow movement, but combat override happens in doAttack
-        if (Math.abs(player.vx) > 6) player.targetFacingDir = player.vx > 0 ? 1 : -1;
+        // Facing hysteresis: only flip when |vx| clearly exceeds the
+        // threshold in the OPPOSITE direction. Stops the sprite flipping
+        // every frame on a direction reversal.
+        if (player.targetFacingDir > 0 && player.vx < -TUNING.FACING_FLIP) player.targetFacingDir = -1;
+        else if (player.targetFacingDir < 0 && player.vx > TUNING.FACING_FLIP) player.targetFacingDir = 1;
         const fl = 1 - Math.exp(-TUNING.FACING_LERP * dt);
         player.renderFacing += (player.targetFacingDir - player.renderFacing) * fl;
         facing = player.renderFacing > 0 ? 1 : -1;
@@ -538,6 +560,11 @@
 
         // respawn player if dead (prototype: just reset hp)
         if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
+
+        // Snap the camera to whole pixels for this frame. Everything
+        // world-relative (entities, floor stripes) renders against this
+        // integer offset so motion is in clean pixel steps.
+        camX = Math.round(player.x);
 
         render();
 
