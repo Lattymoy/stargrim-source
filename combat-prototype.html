@@ -105,8 +105,8 @@
       }
       #sliders { flex: 1; overflow-y: auto; padding: 8px 0 16px; }
       .slider-row {
-        padding: 10px 16px 6px;
-        display: flex; flex-direction: column; gap: 4px;
+        padding: 12px 16px 8px;
+        display: flex; flex-direction: column; gap: 6px;
         touch-action: pan-y;
       }
       .slider-row label {
@@ -114,27 +114,36 @@
         font-size: 12px; color: #8b93a5;
       }
       .slider-row label .val { color: var(--accent); font-weight: bold; }
-      .slider-row input[type=range] {
-        width: 100%; height: 32px; touch-action: pan-y;
-        -webkit-appearance: none; appearance: none;
-        background: transparent; padding: 0;
+      /* Custom slider: only the thumb captures touches, so tapping
+         the track / row scrolls the panel instead of changing the
+         value. touch-action on the track keeps vertical pans flowing
+         to the scroll container; the thumb has touch-action: none so
+         it owns its drag gesture. */
+      .slider-row .track {
+        position: relative;
+        height: 32px;
+        touch-action: pan-y;
+        display: flex; align-items: center;
       }
-      .slider-row input[type=range]::-webkit-slider-runnable-track {
+      .slider-row .track-bar {
+        position: absolute; left: 0; right: 0;
         height: 6px; background: #2a3045; border-radius: 3px;
+        pointer-events: none;
       }
-      .slider-row input[type=range]::-moz-range-track {
-        height: 6px; background: #2a3045; border-radius: 3px;
+      .slider-row .track-fill {
+        position: absolute; left: 0; top: 0; bottom: 0;
+        background: var(--accent); border-radius: 3px;
+        opacity: 0.55; pointer-events: none;
       }
-      .slider-row input[type=range]::-webkit-slider-thumb {
-        -webkit-appearance: none; appearance: none;
+      .slider-row .thumb {
+        position: absolute;
         width: 28px; height: 28px; border-radius: 50%;
         background: var(--accent); border: 2px solid #1a1308;
-        margin-top: -11px;
+        transform: translate(-50%, 0);
+        touch-action: none;
+        cursor: grab;
       }
-      .slider-row input[type=range]::-moz-range-thumb {
-        width: 28px; height: 28px; border-radius: 50%;
-        background: var(--accent); border: 2px solid #1a1308;
-      }
+      .slider-row .thumb:active { cursor: grabbing; }
       #tune-panel .footer {
         padding: 12px 16px; border-top: 1px solid #2a3045;
       }
@@ -808,23 +817,77 @@
           row.className = 'slider-row';
           const lbl = document.createElement('label');
           const name = document.createElement('span'); name.textContent = def.key;
-          const val = document.createElement('span'); val.className = 'val'; val.textContent = TUNING[def.key];
+          const val = document.createElement('span'); val.className = 'val';
           lbl.appendChild(name); lbl.appendChild(val);
-          const inp = document.createElement('input');
-          inp.type = 'range'; inp.min = def.min; inp.max = def.max; inp.step = def.step;
-          inp.value = TUNING[def.key];
-          inp.addEventListener('input', () => {
-            let v = parseFloat(inp.value);
-            // Keep the corridor band at least 30px deep so the sliders
-            // can't invert it (TOP must stay below BOTTOM).
+
+          // Track holds the bar, fill and thumb. The thumb is the
+          // ONLY interactive element - the track itself is
+          // touch-action: pan-y so taps and vertical drags pass
+          // through to the panel scroll.
+          const track = document.createElement('div');
+          track.className = 'track';
+          const bar = document.createElement('div');
+          bar.className = 'track-bar';
+          const fill = document.createElement('div');
+          fill.className = 'track-fill';
+          fill.style.height = '6px';
+          fill.style.top = '50%';
+          fill.style.marginTop = '-3px';
+          const thumb = document.createElement('div');
+          thumb.className = 'thumb';
+          thumb.style.top = '50%';
+          thumb.style.marginTop = '-14px';
+          track.appendChild(bar);
+          track.appendChild(fill);
+          track.appendChild(thumb);
+          row.appendChild(lbl);
+          row.appendChild(track);
+          slidersBox.appendChild(row);
+
+          // ----- value handling -----
+          const decimals = (String(def.step).split('.')[1] || '').length;
+          const fmt = (v) => decimals ? v.toFixed(decimals) : String(v);
+
+          function applyValue(v) {
+            // Snap to step, clamp to range
+            v = Math.round(v / def.step) * def.step;
+            v = Math.max(def.min, Math.min(def.max, v));
+            v = +v.toFixed(6); // kill FP noise from rounding
+            // Corridor mutual constraint (TOP must stay below BOTTOM)
             if (def.key === 'CORRIDOR_TOP' && v > TUNING.CORRIDOR_BOTTOM - 30) v = TUNING.CORRIDOR_BOTTOM - 30;
             if (def.key === 'CORRIDOR_BOTTOM' && v < TUNING.CORRIDOR_TOP + 30) v = TUNING.CORRIDOR_TOP + 30;
             TUNING[def.key] = v;
-            val.textContent = v;
-            if (parseFloat(inp.value) !== v) inp.value = v;
+            const frac = (v - def.min) / (def.max - def.min);
+            thumb.style.left = (frac * 100) + '%';
+            fill.style.width = (frac * 100) + '%';
+            val.textContent = fmt(v);
+          }
+          applyValue(TUNING[def.key]);
+
+          // ----- pointer drag on the THUMB only -----
+          let dragging = false;
+          function setFromClientX(clientX) {
+            const r = track.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+            applyValue(def.min + frac * (def.max - def.min));
+          }
+          thumb.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            thumb.setPointerCapture(e.pointerId);
+            e.preventDefault();
+            e.stopPropagation();
           });
-          row.appendChild(lbl); row.appendChild(inp);
-          slidersBox.appendChild(row);
+          thumb.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            setFromClientX(e.clientX);
+          });
+          const endDrag = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            try { thumb.releasePointerCapture(e.pointerId); } catch {}
+          };
+          thumb.addEventListener('pointerup', endDrag);
+          thumb.addEventListener('pointercancel', endDrag);
         }
       }
       buildSliders();
