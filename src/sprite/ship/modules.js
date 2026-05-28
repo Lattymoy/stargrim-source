@@ -278,42 +278,56 @@ function thrustersSide(grid, layout, P, spec, opts) {
 // REAR VIEW (3/4 chase) - the hero view.
 // ═════════════════════════════════════════════════════════════════
 
-function hullRear(grid, layout, P) {
+// Top-deck plane width as a fraction of the silhouette half. Inside =
+// the lit upper deck; beyond the chine the flank planes fall to shadow.
+// This is what gives all three views the same hard-surface read.
+const CHINE = { spindle: 0.5, wedge: 0.46, slab: 0.72 };
+
+function hullRear(grid, layout, P, spec) {
   const r = layout.rear;
   const h = P.hull;
   const a = P.accent;
+  const chineFrac = CHINE[spec.hull.profile] ?? CHINE.spindle;
 
   for (let y = 0; y < r.h; y++) {
     const half = Math.round(r.edgeAt(y));
     if (half < 0) continue;
     const u = y / (r.h - 1);
-    // Cylindrical cross-section: bright spine, flanks falling to shadow.
+    const chine = Math.max(1, Math.round(half * chineFrac));
+    const spineW = half >= 6 ? 1 : 0;
+    // Faceted cross-section (mirrors the side's tone stack rotated onto
+    // the deck): lit crown -> BASE deck -> hard step to MID flank ->
+    // SHADOW silhouette edge. The BASE->MID step IS the chine edge.
     for (let x = -half; x <= half; x++) {
-      const t = Math.abs(x) / (half || 1);
-      let col =
-        t > 0.84 ? h[T.SHADOW] : t > 0.56 ? h[T.MID_SHADOW] : t < 0.2 ? h[T.LIGHT] : h[T.BASE];
-      if (u < 0.18) col = t < 0.5 ? h[T.MID_SHADOW] : h[T.SHADOW]; // shadowed stern underside
-      if (u > 0.86) col = t < 0.4 ? h[T.LIGHT] : h[T.BASE]; // lit far deck
+      const ax = Math.abs(x);
+      let col;
+      if (ax <= spineW)
+        col = h[T.LIGHT]; // dorsal crown
+      else if (ax <= chine)
+        col = h[T.BASE]; // top deck plane
+      else if (ax < half)
+        col = h[T.MID_SHADOW]; // flank plane
+      else col = h[T.SHADOW]; // edge
+      if (u < 0.15 && col === h[T.BASE]) col = h[T.MID_SHADOW]; // shadowed stern
       grid.set(x, y, col);
     }
+    if (u > 0.86 && chine >= 1) setSpan(grid, y, -chine, chine, h[T.LIGHT]); // lit far deck
   }
 
-  // Converging longitudinal panel lines toward the distant nose.
-  for (let y = r.ebH; y < r.h - 1; y++) {
+  // Converging panel seams on the deck (angular plating, like the side).
+  for (let y = r.ebH + 1; y < r.h - 2; y++) {
     const half = Math.round(r.edgeAt(y));
-    if (half < 4) continue;
-    const px = Math.round(half * 0.6);
+    const chine = Math.round(half * chineFrac);
+    if (chine < 2) continue;
+    const px = Math.round(chine * 0.62);
     grid.set(-px, y, h[T.DEEP]);
     grid.set(px, y, h[T.DEEP]);
   }
-  // Lateral rib seams (tighter toward the top = perspective).
-  for (const df of [0.34, 0.62, 0.84]) {
-    const y = Math.round(r.ebH + df * (r.deckH - 1));
-    const half = Math.round(r.edgeAt(y));
-    if (half >= 3) setSpan(grid, y, -(half - 2), half - 2, h[T.MID_SHADOW]);
+  // Accent trim flanking the spine (matches the side's painted stripe).
+  for (let y = r.ebH + 2; y < r.h - 3; y += 3) {
+    const chine = Math.round(Math.round(r.edgeAt(y)) * chineFrac);
+    if (chine >= 2) grid.set(chine - 1, y, a[T.BASE]);
   }
-  // Accent spine trim, fading into the distance.
-  for (let y = r.ebH + 2; y < r.h - 2; y += 3) grid.set(0, y, a[T.BASE]);
   // Soft far-nose tip.
   const topHalf = Math.round(r.edgeAt(r.h - 1));
   setSpan(grid, r.h - 1, -Math.max(0, topHalf), Math.max(0, topHalf), h[T.RIM]);
@@ -443,19 +457,27 @@ function thrustersRear(grid, layout, P, spec, opts) {
 // FRONT VIEW (3/4 approaching) - the canopy is the hero.
 // ═════════════════════════════════════════════════════════════════
 
-function hullFront(grid, layout, P) {
+function hullFront(grid, layout, P, spec) {
   const f = layout.front;
   const h = P.hull;
+  const chineFrac = CHINE[spec.hull.profile] ?? CHINE.spindle;
 
   for (let y = 0; y < f.h; y++) {
     const half = Math.round(f.edgeAt(y));
     if (half < 0) continue;
     const u = y / (f.h - 1);
+    const chine = Math.max(1, Math.round(half * chineFrac));
+    const spineW = half >= 6 ? 1 : 0;
+    // Same faceted stack as the rear/side: lit central fuselage crown,
+    // BASE body, hard step to MID cheeks, SHADOW edge.
     for (let x = -half; x <= half; x++) {
-      const t = Math.abs(x) / (half || 1);
-      let col =
-        t > 0.82 ? h[T.SHADOW] : t > 0.54 ? h[T.MID_SHADOW] : t < 0.2 ? h[T.LIGHT] : h[T.BASE];
-      if (u > 0.74) col = t < 0.45 ? h[T.MID_SHADOW] : h[T.SHADOW]; // far tail in shadow
+      const ax = Math.abs(x);
+      let col;
+      if (ax <= spineW) col = h[T.LIGHT];
+      else if (ax <= chine) col = h[T.BASE];
+      else if (ax < half) col = h[T.MID_SHADOW];
+      else col = h[T.SHADOW];
+      if (u > 0.76 && col !== h[T.SHADOW]) col = h[T.MID_SHADOW]; // far tail in shadow
       grid.set(x, y, col);
     }
   }
@@ -465,13 +487,20 @@ function hullFront(grid, layout, P) {
   setSpan(grid, 0, -noseHalf, noseHalf, h[T.RIM]);
   if (f.h > 2) setSpan(grid, 2, -Math.max(0, noseHalf - 1), Math.max(0, noseHalf - 1), h[T.DEEP]);
 
-  // Converging panel lines + shoulder intake vents.
+  // Converging panel seams on the deck (angular plating).
   for (let y = 3; y < f.h - 2; y++) {
     const half = Math.round(f.edgeAt(y));
-    if (half < 3) continue;
-    const px = Math.round(half * 0.62);
+    const chine = Math.round(half * chineFrac);
+    if (chine < 2) continue;
+    const px = Math.round(chine * 0.6);
     grid.set(-px, y, h[T.DEEP]);
     grid.set(px, y, h[T.DEEP]);
+  }
+  // Accent trim along the chine (shared with the side + rear).
+  const a = P.accent;
+  for (let y = 4; y < f.h - 5; y += 3) {
+    const chine = Math.round(Math.round(f.edgeAt(y)) * chineFrac);
+    if (chine >= 2) grid.set(chine - 1, y, a[T.BASE]);
   }
 }
 

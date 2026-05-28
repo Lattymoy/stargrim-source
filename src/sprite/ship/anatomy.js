@@ -197,10 +197,12 @@ export function computeLayout(spec) {
     if (y < 0 || y >= rearH) return -1;
     const u = y / (rearH - 1);
     if (u <= rearShoulderU) {
-      return beamNearHalf * mix(0.64, 1, smoothstep(u / (rearShoulderU || 1)));
+      // Straight rise from a drawn-in stern to the shoulder (angular).
+      return beamNearHalf * mix(0.72, 1, u / (rearShoulderU || 1));
     }
+    // Straight tapering flanks to the far nose (clean diagonal edges).
     const v = (u - rearShoulderU) / (1 - rearShoulderU);
-    return beamNearHalf * mix(1, beamFarHalf / beamNearHalf, Math.pow(smoothstep(v), 1.15));
+    return beamNearHalf * mix(1, beamFarHalf / beamNearHalf, v);
   };
   const rearCockY = Math.round(mix(ebH + 2, rearH - 3, cockT));
   const rearWingRootY = ebH;
@@ -222,11 +224,10 @@ export function computeLayout(spec) {
   const frontEdgeAt = (y) => {
     if (y < 0 || y >= frontH) return -1;
     const u = y / (frontH - 1);
-    if (u < 0.07) return mix(noseHalfF * 0.45, noseHalfF, smoothstep(u / 0.07)); // rounded chin
-    if (u < frontShoulderU)
-      return mix(noseHalfF, bodyHalfF, smoothstep((u - 0.07) / (frontShoulderU - 0.07)));
-    if (u < 0.66) return bodyHalfF;
-    return mix(bodyHalfF, tailHalfF, Math.pow(smoothstep((u - 0.66) / 0.34), 1.1));
+    if (u < 0.07) return mix(noseHalfF * 0.45, noseHalfF, u / 0.07); // rounded chin
+    if (u < frontShoulderU) return mix(noseHalfF, bodyHalfF, (u - 0.07) / (frontShoulderU - 0.07));
+    if (u < 0.66) return bodyHalfF; // straight-sided body
+    return mix(bodyHalfF, tailHalfF, (u - 0.66) / 0.34); // straight taper to tail
   };
   const frontCockY = Math.round(mix(frontH * 0.5, 4, cockT)); // canopy forward = low
   const frontWingRootY = Math.round(frontH * 0.4);
