@@ -343,9 +343,13 @@
       const DEFAULTS = {
         gunHandX: 7.5,     // gun-hand target (world units, forward)
         gunHandY: 10.5,    // gun-hand target height (lowered lead arm)
+        gunShoulderDX: 0,  // gun-arm shoulder offset X (move the arm root)
+        gunShoulderDY: 0,  // gun-arm shoulder offset Y
         gunElbowDir: -1,   // IK elbow side (-1 elbow below line)
         supHandX: 4.0,     // support-hand target X
         supHandY: 10.5,    // support-hand target Y
+        supShoulderDX: 0,  // support-arm shoulder offset X
+        supShoulderDY: 0,  // support-arm shoulder offset Y
         supElbowDir: -1,
         aimDeg: 0,         // pistol tilt (deg, + = muzzle up)
         gripOffX: 0,       // pistol grip offset from hand (fwd)
@@ -384,12 +388,18 @@
         setState({ facing: FACING, mode: 'idle', af: performance.now() / 1000 });
         const j = resolveJoints(pose);
 
+        // Shoulder positions (rig anchor + tunable offset, so the
+        // whole arm root can shift). Both the IK solve and the limb
+        // draw use these so the arm stays attached at the moved root.
+        const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
+        const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
+
         // Solve both arms to their weapon targets.
         const gunArm = solveArm(
-          j.fShoulder.x, j.fShoulder.y, T.gunHandX, T.gunHandY,
+          gunSh.x, gunSh.y, T.gunHandX, T.gunHandY,
           T.gunElbowDir, REST.upperArm, REST.forearm);
         const supArm = solveArm(
-          j.bShoulder.x, j.bShoulder.y, T.supHandX, T.supHandY,
+          supSh.x, supSh.y, T.supHandX, T.supHandY,
           T.supElbowDir, REST.upperArm, REST.forearm);
 
         const z = pose.zoom;
@@ -397,7 +407,7 @@
         // 1. Legs (idle stance)
         drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         // 2. Support arm (behind torso)
-        drawWeaponArm(j.bShoulder, supArm.elbow, supArm.hand, z);
+        drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
         // 3. Torso (+ 1px waist fill so the shirt meets the pants width)
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
         drawShirtWaistFill(j, z);
@@ -405,7 +415,7 @@
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
         // 5. Gun arm LIMBS (behind the pistol), then pistol, then the
         //    gun HAND on top so the fingers wrap visibly over the grip.
-        drawArmLimbs(j.fShoulder, gunArm.elbow, gunArm.hand, z);
+        drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
         const gripWX = gunArm.hand.x + T.gripOffX;
         const gripWY = gunArm.hand.y + T.gripOffY;
         drawPistol(gripWX, gripWY, T.aimDeg, T.weaponScale, z);
@@ -489,9 +499,13 @@
       const SLIDER_DEFS = [
         { key: 'gunHandX', label: 'gun hand X', min: -2, max: 12, step: 0.25 },
         { key: 'gunHandY', label: 'gun hand Y', min: 4, max: 16, step: 0.25 },
+        { key: 'gunShoulderDX', label: 'gun shoulder X', min: -4, max: 4, step: 0.25 },
+        { key: 'gunShoulderDY', label: 'gun shoulder Y', min: -4, max: 4, step: 0.25 },
         { key: 'gunElbowDir', label: 'gun elbow side', min: -1, max: 1, step: 2 },
         { key: 'supHandX', label: 'support hand X', min: -4, max: 10, step: 0.25 },
         { key: 'supHandY', label: 'support hand Y', min: 4, max: 16, step: 0.25 },
+        { key: 'supShoulderDX', label: 'support shoulder X', min: -4, max: 4, step: 0.25 },
+        { key: 'supShoulderDY', label: 'support shoulder Y', min: -4, max: 4, step: 0.25 },
         { key: 'supElbowDir', label: 'support elbow side', min: -1, max: 1, step: 2 },
         { key: 'aimDeg', label: 'aim angle', min: -45, max: 45, step: 1 },
         { key: 'gripOffX', label: 'grip offset X', min: -3, max: 3, step: 0.25 },
