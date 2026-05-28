@@ -218,16 +218,13 @@
           // ── frame + guard top ──
           { y: -1, x: -2, w: 1, c: GUN.EDGE },
           { y: -1, x: -1, w: 2, c: GUN.BODY },
-          { y: -1, x: 2,  w: 1, c: GUN.GUARD },// guard top
           // ── grip + guard side ──
           { y: -2, x: -2, w: 1, c: GUN.EDGE },
           { y: -2, x: -1, w: 1, c: GUN.GRIP },
           { y: -2, x: 0,  w: 1, c: GUN.GRIPD },
-          { y: -2, x: 2,  w: 1, c: GUN.GUARD },// guard right
-          // ── grip base (raked) + guard bottom ──
+          // ── grip base (raked) ──
           { y: -3, x: -2, w: 1, c: GUN.EDGE },
           { y: -3, x: -1, w: 1, c: GUN.GRIP },
-          { y: -3, x: 1,  w: 2, c: GUN.GUARD },// guard bottom
           // ── magazine baseplate ──
           { y: -4, x: -1, w: 1, c: GUN.EDGE },
         ],
@@ -437,17 +434,27 @@
       const CASING_G = -55;    // gravity (world units / s^2)
       const MAX_CASINGS = 30;
       const casings = [];
+      // While walking the character advances (in place), so the casings -
+      // airborne and on the ground - flow backwards past it. groundScroll
+      // accumulates that advance; each casing remembers the scroll at its
+      // spawn and is drawn shifted by the delta.
+      let groundScroll = 0;
+      let lastStanceT = 0;
+      const WALK_DRIFT = 7;    // advance speed while walking (world units / s)
 
       function fire() {
         fireTime = performance.now() / 1000;
-        // Eject a casing up + forward from the gun body; precompute the
-        // landing time so it can rest on the floor afterwards.
+        // Eject a casing with a scattered velocity (varies direction +
+        // height per shot); precompute the landing time so it can rest.
         const ox = lastEject.x, oy = lastEject.y;
-        const vx = 1.5 + Math.random() * 1.5;  // forward
-        const vy = 8 + Math.random() * 3;       // up
+        const vx = Math.random() * 5.5 - 2;  // scatter: ~ -2 .. +3.5
+        const vy = 6 + Math.random() * 5;     // up, varied height
         const a = 0.5 * CASING_G, b = vy, cc = oy - FLOOR_Y;
         const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
-        casings.push({ spawnT: fireTime, ox, oy, vx, vy, tLand, xLand: ox + vx * tLand });
+        casings.push({
+          spawnT: fireTime, ox, oy, vx, vy, tLand,
+          xLand: ox + vx * tLand, spawnScroll: groundScroll, spin: Math.random(),
+        });
         if (casings.length > MAX_CASINGS) casings.shift();
       }
 
@@ -480,15 +487,16 @@
         for (const c of casings) {
           const tt = t - c.spawnT;
           if (tt < 0) continue;
+          const shift = -(groundScroll - c.spawnScroll); // flow back while walking
           if (tt < c.tLand) {
             // flying - tumbling 2px casing
-            const x = Math.round(c.ox + c.vx * tt);
+            const x = Math.round(c.ox + c.vx * tt + shift);
             const y = Math.round(c.oy + c.vy * tt + 0.5 * CASING_G * tt * tt);
-            if (Math.floor(tt * 38) % 2) { worldPx(x, y, HI, z); worldPx(x, y + 1, BRD, z); }
+            if (Math.floor((tt + c.spin) * 40) % 2) { worldPx(x, y, HI, z); worldPx(x, y + 1, BRD, z); }
             else { worldPx(x, y, BR, z); worldPx(x + 1, y, BRD, z); }
           } else {
-            // landed - lies flat on the floor and stays
-            const x = Math.round(c.xLand);
+            // landed - lies flat on the floor and stays (flows while walking)
+            const x = Math.round(c.xLand + shift);
             worldPx(x, FLOOR_Y, BR, z);
             worldPx(x + 1, FLOOR_Y, BRD, z);
           }
@@ -696,6 +704,10 @@
 
       function drawStance() {
         const t = performance.now() / 1000;
+        // Advance the ground scroll while walking so casings flow back.
+        const dt = lastStanceT ? Math.min(t - lastStanceT, 0.1) : 0;
+        lastStanceT = t;
+        if (walking) groundScroll += WALK_DRIFT * dt;
         if (walking) {
           pose.walkSpeed = WALK_SPEED;
           setState({ facing: FACING, mode: 'walk', af: t });
@@ -779,6 +791,14 @@
         // foregrip-following front hand).
         const leadUp = weapon.foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
 
+        // Pistol: the WHOLE lead arm reacts - jolt the shoulder back + up
+        // too (the hand kicks the full amount, the shoulder ~70%), so the
+        // arm recoils as one piece rather than only bending at the elbow.
+        // Rifle unchanged (its braced two-hand hold reads via the foregrip).
+        const shK = weapon.foreGrip ? 0 : 0.7;
+        gunSh.x -= kx * shK; gunSh.y += (leadUp - ky) * shK;
+        supSh.x -= kx * shK; supSh.y += (leadUp - ky) * shK;
+
         const gunArm = solveArm(
           gunSh.x, gunSh.y, T.gunHandX - kx, T.gunHandY + bob - ky + leadUp,
           T.gunElbowDir, REST.upperArm, REST.forearm);
@@ -833,11 +853,14 @@
           drawHand(gunArm.hand, z);
         }
 
-        // Muzzle flash + ejected shell, drawn on top.
+        // Muzzle flash + ejected shell, drawn on top. The flash is
+        // nudged forward along the bore so it sits just off the muzzle
+        // END (emanating from the barrel tip) rather than on top of it.
         const mdx = weapon.muzzle[0] - weapon.grip[0];
         const mdy = weapon.muzzle[1] - weapon.grip[1];
-        const muzWX = gripWX + (mdx * ac - mdy * as);
-        const muzWY = gripWY + (mdx * as + mdy * ac);
+        const FLASH_FWD = 1.0;
+        const muzWX = gripWX + (mdx * ac - mdy * as) + FLASH_FWD * ac;
+        const muzWY = gripWY + (mdx * as + mdy * ac) + FLASH_FWD * as;
         const FLASH_DUR = 0.05;
         if (since >= 0 && since < FLASH_DUR) {
           drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
