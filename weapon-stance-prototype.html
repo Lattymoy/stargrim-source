@@ -74,6 +74,7 @@
       .slider-row input[type=range] {
         width: 100%; height: 28px; -webkit-appearance: none; appearance: none;
         background: transparent; cursor: pointer;
+        touch-action: pan-y; /* vertical swipe scrolls the panel; horizontal drag still moves the slider */
       }
       .slider-row input[type=range]::-webkit-slider-runnable-track {
         height: 4px; background: var(--panel-2); border-radius: 2px;
@@ -88,8 +89,6 @@
         width: 26px; height: 26px; background: var(--accent); border: 2px solid #1a1308; border-radius: 50%;
       }
       #panel .actions { display: flex; gap: 8px; margin-top: 4px; }
-      /* When locked, sliders ignore touches so the panel scrolls freely. */
-      #sliders.locked input[type=range] { pointer-events: none; opacity: 0.5; }
       #panel .actions button {
         flex: 1; min-height: 44px;
         background: var(--panel-2); color: var(--text);
@@ -111,7 +110,6 @@
           <button id="view-holster">Holsters</button>
           <button id="view-pack">Pack</button>
           <button id="view-flip">Flip</button>
-          <button id="view-lock">Lock</button>
         </div>
       </div>
       <div id="panel">
@@ -1334,11 +1332,6 @@
       vFlip.addEventListener('click', () => {
         FACING = -FACING; // reveal the other pack side
         vFlip.classList.toggle('active', FACING === -1);
-      });
-      const vLock = document.getElementById('view-lock');
-      vLock.addEventListener('click', () => {
-        const locked = slidersEl.classList.toggle('locked');
-        vLock.classList.toggle('active', locked); // sliders ignore touch -> panel scrolls
       });
       // Walk is a modifier on the stance: toggles the walk/bob anim.
       tWalk.addEventListener('click', () => {
