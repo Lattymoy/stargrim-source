@@ -165,16 +165,25 @@
         DEAD_ZONE: 0.08,          // joystick magnitude below this counts as 0
         JOY_RADIUS: 60,           // max knob travel from base center (screen px)
         FACING_LERP: 14,          // facing-direction smoothing (1/sec)
-        // Walk cadence — pose.walkSpeed is held constant (= WALK_SPEED_MAX,
-        // the rig's brisk-pace tuning) and the af accumulator advances at
-        // a speed-scaled rate instead. This keeps phase smooth (no
-        // af * Δ_walkSpeed jump term) while still tying cycle rate to
-        // ground speed.
-        WALK_SPEED_MAX: 2.8,      // constant cadence multiplier in resolveJoints
-        AF_RATE_MIN: 0.5,         // af-advance rate at zero movement (slow shuffle)
-        AF_RATE_MAX: 1.0,         // af-advance rate at full movement (brisk)
+        // Walk cadence — DISTANCE-LOCKED. One full walk cycle per
+        // DIST_PER_CYCLE world px of travel, regardless of speed. Half
+        // speed -> half cycles-per-second AND half ground covered, so
+        // steps-per-meter stays constant. Matches the first prototype's
+        // cycle model.
+        //
+        // pose.walkSpeed stays constant (the rig's brisk-pace tuning)
+        // and af advances by (speed * dt * AF_DIST_FACTOR), where the
+        // factor is derived from DIST_PER_CYCLE + WALK_SPEED so the rig's
+        // phase = af * walkSpeed * 2.2 lands at 2π per DIST_PER_CYCLE.
+        WALK_SPEED: 2.8,          // pose.walkSpeed (held constant)
+        DIST_PER_CYCLE: 28,       // world px per full walk cycle
         IDLE_THRESHOLD: 4,        // ground speed below this -> mode='idle'
       };
+      // af_per_distance = (2π/DIST_PER_CYCLE) / (walkSpeed · 2.2)
+      // 2π is the cycle radians; walkSpeed·2.2 is the rig's phase
+      // multiplier inside resolveJoints.
+      const AF_DIST_FACTOR =
+        (Math.PI * 2 / TUNING.DIST_PER_CYCLE) / (TUNING.WALK_SPEED * 2.2);
 
       // ─── Joystick state ────────────────────────────────────────
       const joy = {
@@ -4538,22 +4547,17 @@
         // walk pose on tiny residual velocities at the end of a stop.
         if (speed > TUNING.IDLE_THRESHOLD) mode = 'walk'; else mode = 'idle';
 
-        // ─── Jitter-free cadence ────────────────────────────────
-        // The rig computes phase = af * walkSpeed * 2.2. If we vary
-        // walkSpeed each frame while af keeps accumulating, the phase
-        // jumps by (af * Δ_walkSpeed * 2.2) every time walkSpeed
-        // changes — and that error grows with af. After 10 seconds
-        // of walking, a 0.01 walkSpeed change is a ~0.22 rad phase
-        // jump every frame -> visible jitter.
-        //
-        // Hold walkSpeed CONSTANT and vary the *rate of af* instead.
-        // Faster movement => af advances faster => cycle plays
-        // faster, with no af*Δ jump term.
-        pose.walkSpeed = TUNING.WALK_SPEED_MAX;
-        const speedFrac = Math.min(1, speed / TUNING.MAX_SPEED);
+        // ─── Distance-locked cadence ────────────────────────────
+        // pose.walkSpeed stays at WALK_SPEED (the rig's brisk-pace
+        // tuning). af advances by (speed * dt * AF_DIST_FACTOR) so
+        // phase = af * walkSpeed * 2.2 lands at exactly 2π per
+        // DIST_PER_CYCLE of travel. Same model the first prototype
+        // used: one cycle per N world px regardless of speed, so
+        // steps-per-meter stays constant.
+        pose.walkSpeed = TUNING.WALK_SPEED;
         const afRate = (mode === 'walk')
-          ? TUNING.AF_RATE_MIN + speedFrac * (TUNING.AF_RATE_MAX - TUNING.AF_RATE_MIN)
-          : 1.0; // idle breath ticks with real time
+          ? speed * AF_DIST_FACTOR    // distance-driven (af per second = speed * factor)
+          : 1.0;                       // idle breath ticks with real time
 
         // Facing — discrete target from sign(vx) when |vx| > threshold;
         // smoothed so direction wobble at low speed doesn't flip the
@@ -4567,7 +4571,6 @@
         moveState.renderFacing += (moveState.targetFacingDir - moveState.renderFacing) * fLerp;
         facing = moveState.renderFacing > 0 ? 1 : -1;
 
-        // Advance af at the chosen rate — smooth, no jumps.
         af += afRate * dt;
 
         // Render
