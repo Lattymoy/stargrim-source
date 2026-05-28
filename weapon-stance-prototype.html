@@ -358,8 +358,8 @@
         ctx.fillStyle = color;
         ctx.fillRect(Math.round(wx * z), Math.round(-(wy + 1) * z), Math.ceil(z) + 1, Math.ceil(z) + 1);
       }
-      function drawPosedArmSprite(sprite, shJX, shJY, cx, splitY, handY, shDeg, elDeg, z) {
-        const pivX = shJX + cx, pivY = shJY;
+      function drawPosedArmSprite(sprite, shJX, shJY, dy, cx, splitY, handY, shDeg, elDeg, z) {
+        const pivX = shJX + cx, pivY = shJY + dy;
         const [eRx, eRy] = rot(0, splitY, shDeg);
         const elbowX = pivX + eRx, elbowY = pivY + eRy;
         ctx.save();
@@ -394,18 +394,44 @@
       // as the gun arm (forward, on top); the thin far arm (fArm) is
       // the rear/support arm behind the torso. Both poseable.
       // ════════════════════════════════════════════════════════════
+      // Shirt-side fill — the torso sprite is 4px wide but the pants
+      // are ~6px and in idle the hanging arm fills the body's side.
+      // When an arm lifts, that side opens to background and the
+      // shirt->pants silhouette breaks. Fill shirt navy in the side
+      // columns (matching pants width) so the body stays solid and
+      // the area under the lead arm reads as shirt. Drawn after the
+      // torso, before the arms.
+      function drawShirtSides(j, z) {
+        const navy = '#1f2d50';
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        // Lead-arm (bShoulder) side is where the gun arm lifts from and
+        // where the pants are 1 column wider than the 4-wide torso
+        // (pants left edge = -2.5, torso left edge = -1.5). Fill that
+        // outer column with shirt navy from the shoulder down to the
+        // pants top so the body silhouette is continuous shirt->pants
+        // and the area under the lead arm reads as shirt.
+        const xL = Math.round(j.shoulderMid.x - 2.5);
+        const yTop = Math.round(j.shoulderMid.y - 1);
+        const yBot = Math.round(j.hipMid.y);
+        for (let wy = yBot; wy <= yTop; wy++) worldPx(xL, wy, navy, z);
+        ctx.restore();
+      }
+
       function drawPose() {
         setState({ facing: FACING, mode: 'idle', af: performance.now() / 1000 });
         const j = resolveJoints(pose);
         const z = pose.zoom;
         drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         // rear/support arm (thin fArm), behind torso
-        drawPosedArmSprite(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y,
+        drawPosedArmSprite(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, T.farShoulderDY,
           FAR_CX, SPLIT_Y, HAND_Y, T.farShoulderDeg, T.farElbowDeg, z);
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+        drawShirtSides(j, z); // keep the shirt->pants silhouette solid
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
         // gun arm (chunky bArm), posed forward, on top + pistol
-        const gunHand = drawPosedArmSprite(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y,
+        const gunHand = drawPosedArmSprite(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, T.nearShoulderDY,
           NEAR_CX, SPLIT_Y, HAND_Y, T.nearShoulderDeg, T.nearElbowDeg, z);
         const gripWX = gunHand.x + T.gripOffX;
         const gripWY = gunHand.y + T.gripOffY;
@@ -420,8 +446,10 @@
         // POSE mode — sprite-arm rotation (degrees)
         nearShoulderDeg: 70,  // gun arm raise (0=idle down, ~90=forward)
         nearElbowDeg: -10,    // gun arm elbow bend
+        nearShoulderDY: 0,    // gun arm vertical shift (world units)
         farShoulderDeg: 0,    // rear arm raise (0=idle hang)
         farElbowDeg: 0,       // rear arm elbow bend
+        farShoulderDY: 0,     // rear arm vertical shift
         // shared
         aimDeg: 0,            // pistol tilt (+ = muzzle up)
         gripOffX: 0,          // pistol grip offset from hand (fwd)
@@ -551,8 +579,10 @@
         // POSE mode — sprite-arm rotation
         { key: 'nearShoulderDeg', label: 'gun arm raise', min: 0, max: 130, step: 1, modes: ['pose'] },
         { key: 'nearElbowDeg', label: 'gun arm elbow', min: -90, max: 60, step: 1, modes: ['pose'] },
+        { key: 'nearShoulderDY', label: 'gun arm Y shift', min: -6, max: 6, step: 0.25, modes: ['pose'] },
         { key: 'farShoulderDeg', label: 'rear arm raise', min: 0, max: 130, step: 1, modes: ['pose'] },
         { key: 'farElbowDeg', label: 'rear arm elbow', min: -90, max: 60, step: 1, modes: ['pose'] },
+        { key: 'farShoulderDY', label: 'rear arm Y shift', min: -6, max: 6, step: 0.25, modes: ['pose'] },
         // shared
         { key: 'aimDeg', label: 'aim angle', min: -45, max: 45, step: 1, modes: ['pose', 'aim'] },
         { key: 'gripOffX', label: 'grip offset X', min: -4, max: 4, step: 0.25, modes: ['pose', 'aim'] },
