@@ -105,11 +105,15 @@
         <div id="topbar">
           <button id="view-stance" class="active">Stance</button>
           <button id="toggle-walk">Walk</button>
-          <button id="view-design">Pistol</button>
+          <button id="view-design">Design</button>
         </div>
       </div>
       <div id="panel">
         <div class="section-title" id="panel-title">Stance tuning</div>
+        <div class="actions" id="weapon-sel">
+          <button id="wp-pistol" class="active">Pistol</button>
+          <button id="wp-rifle">Rifle</button>
+        </div>
         <div id="sliders"></div>
         <div class="actions">
           <button id="reset">reset</button>
@@ -203,10 +207,9 @@
           { y: 0, x: -1, w: 1, c: GUN.LIT },
           { y: 0, x: 0,  w: 5, c: GUN.BODY },
           { y: 0, x: 5,  w: 1, c: GUN.DET },   // muzzle bore
-          // ── frame + trigger + guard top ──
+          // ── frame + guard top ──
           { y: -1, x: -2, w: 1, c: GUN.EDGE },
           { y: -1, x: -1, w: 2, c: GUN.BODY },
-          { y: -1, x: 1,  w: 1, c: GUN.DET },  // trigger
           { y: -1, x: 2,  w: 1, c: GUN.GUARD },// guard top
           // ── grip + guard side ──
           { y: -2, x: -2, w: 1, c: GUN.EDGE },
@@ -221,6 +224,41 @@
           { y: -4, x: -1, w: 1, c: GUN.EDGE },
         ],
       };
+
+      // ════════════════════════════════════════════════════════════
+      // RIFLE — longer, two-hand weapon. Same template as the pistol
+      // plus a `foreGrip` anchor (where the support hand holds the
+      // handguard). Origin at the rear pistol grip; +x toward muzzle.
+      // ════════════════════════════════════════════════════════════
+      const RIFLE = {
+        grip: [-0.5, -1],     // rear hand — pistol grip
+        foreGrip: [4.5, 0.5], // front hand — handguard
+        muzzle: [10, 1],
+        gripAngle: -90,
+        runs: [
+          // top crown (dark edge) — stock through barrel
+          { y: 1, x: -3, w: 14, c: GUN.EDGE },  // x=-3..10
+          // body row: stock / receiver / handguard / barrel / muzzle
+          { y: 0, x: -3, w: 1, c: GUN.GRIP },   // buttstock back
+          { y: 0, x: -2, w: 1, c: GUN.LIT },    // stock highlight
+          { y: 0, x: -1, w: 4, c: GUN.BODY },   // receiver x=-1..2
+          { y: 0, x: 3,  w: 4, c: GUN.BODY },   // handguard x=3..6
+          { y: 0, x: 7,  w: 3, c: GUN.BODY },   // barrel x=7..9
+          { y: 0, x: 10, w: 1, c: GUN.DET },    // muzzle bore
+          // front sight bump
+          { y: 2, x: 7, w: 1, c: GUN.BODY },
+          // pistol grip (rear hand) — drops down at x=-1..0
+          { y: -1, x: -1, w: 2, c: GUN.GRIP },
+          { y: -2, x: -1, w: 2, c: GUN.GRIPD },
+          // magazine — forward of the grip, drops lower (x=1..2)
+          { y: -1, x: 1, w: 2, c: GUN.BODY },
+          { y: -2, x: 1, w: 2, c: GUN.GRIP },
+          { y: -3, x: 1, w: 2, c: GUN.GRIPD },
+        ],
+      };
+
+      const WEAPONS = { pistol: PISTOL, rifle: RIFLE };
+      let currentWeapon = 'pistol';
 
       // ─── Arm/skin palette (sampled to match the rig's idle arm) ───
       const SKIN = {
@@ -310,21 +348,17 @@
       }
 
       // ════════════════════════════════════════════════════════════
-      // drawPistol — pistol at a grip world-position, rotated by
-      // aimDeg (about the grip anchor). Pixel rotation is kept to
-      // small angles; for level aim (0) it's crisp & axis-aligned.
+      // drawWeapon — any weapon at a grip world-position, rotated by
+      // aimDeg about its grip anchor.
       // ════════════════════════════════════════════════════════════
-      function drawPistol(gripWX, gripWY, aimDeg, scale, z) {
+      function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z) {
         const a = (aimDeg * Math.PI) / 180;
         const ca = Math.cos(a), sa = Math.sin(a);
-        const [gx, gy] = PISTOL.grip;
+        const [gx, gy] = weapon.grip;
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(FACING, 1);
-        // Draw back-to-front by run order. Grip-relative local coords
-        // (lx,ly) -> rotate about grip anchor -> scale -> translate to
-        // grip world position.
-        for (const run of PISTOL.runs) {
+        for (const run of weapon.runs) {
           for (let i = 0; i < run.w; i++) {
             const lx = (run.x + i - gx) * scale;
             const ly = (run.y - gy) * scale;
@@ -341,23 +375,48 @@
       // hand target; the support arm reaches a braced target; the
       // pistol sits at the gun hand with a grip offset + aim angle.
       // ════════════════════════════════════════════════════════════
-      const DEFAULTS = {
-        gunHandX: 8.25,
-        gunHandY: 11.75,
-        gunShoulderDX: -1,
-        gunShoulderDY: -1,
-        gunElbowDir: -1,
-        supHandX: 4.75,
-        supHandY: 10.25,
-        supShoulderDX: 1.75,
-        supShoulderDY: -0.75,
-        supElbowDir: -1,
-        aimDeg: 0,
-        gripOffX: 0,
-        gripOffY: 0,
-        weaponScale: 1,
+      const WEAPON_DEFAULTS = {
+        pistol: {
+          gunHandX: 8.25,
+          gunHandY: 11.75,
+          gunShoulderDX: -1,
+          gunShoulderDY: -1,
+          gunElbowDir: -1,
+          supHandX: 4.75,
+          supHandY: 10.25,
+          supShoulderDX: 1.75,
+          supShoulderDY: -0.75,
+          supElbowDir: -1,
+          aimDeg: 0,
+          gripOffX: 0,
+          gripOffY: 0,
+          weaponScale: 1,
+        },
+        // Rifle: rear hand near the chest, support hand forward on the
+        // handguard. The rifle aims along the line between the hands.
+        rifle: {
+          gunHandX: 2.5,
+          gunHandY: 11,
+          gunShoulderDX: -0.5,
+          gunShoulderDY: -1,
+          gunElbowDir: -1,
+          supHandX: 7,
+          supHandY: 11.5,
+          supShoulderDX: 2.5,
+          supShoulderDY: -0.5,
+          supElbowDir: -1,
+          aimDeg: 0,        // rifle tilt (foregrip + support hand follow)
+          gripOffX: 0,
+          gripOffY: 0,
+          weaponScale: 1,
+        },
       };
-      const T = { ...DEFAULTS };
+      // Live tuning per weapon (edited in place); T points at the current one.
+      const TUNING = {
+        pistol: { ...WEAPON_DEFAULTS.pistol },
+        rifle: { ...WEAPON_DEFAULTS.rifle },
+      };
+      let T = TUNING[currentWeapon];
 
       // ════════════════════════════════════════════════════════════
       // Shirt waist fill — the pants reach 1px further left (x=-2.5)
@@ -416,6 +475,7 @@
           T.supElbowDir, REST.upperArm, REST.forearm);
 
         const z = pose.zoom;
+        const weapon = WEAPONS[currentWeapon];
 
         // 1. Legs — walking (front half + hip block) or idle sprite.
         if (walking) {
@@ -423,21 +483,44 @@
         } else {
           drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         }
-        // 2. Support arm (behind torso)
-        drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
-        // 3. Torso (+ 1px waist fill so the shirt meets the pants width)
-        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
-        drawShirtWaistFill(j, z);
-        // 4. Head
-        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
-        // 5. Gun arm LIMBS (behind the pistol), then pistol, then the
-        //    gun HAND on top so the fingers wrap visibly over the grip.
-        drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-        const gripWX = gunArm.hand.x + T.gripOffX;
-        const gripWY = gunArm.hand.y + T.gripOffY;
-        drawPistol(gripWX, gripWY, T.aimDeg, T.weaponScale, z);
-        drawHand(gunArm.hand, z);
-        // 6. Lead leg ('back' half) on top, walking only.
+
+        if (weapon.foreGrip) {
+          // ── RIFLE: two-hand hold. The gun (rear) hand holds the grip;
+          //    the rifle is drawn there tilted by aimDeg; the support
+          //    hand auto-targets the rifle's foreGrip (grip-relative,
+          //    rotated by aim) so it always grips the handguard. Both
+          //    arms forward in front of the body.
+          const aimRad = (T.aimDeg * Math.PI) / 180;
+          const ca = Math.cos(aimRad), sa = Math.sin(aimRad);
+          const fdx = weapon.foreGrip[0] - weapon.grip[0];
+          const fdy = weapon.foreGrip[1] - weapon.grip[1];
+          const foreWX = gunArm.hand.x + (fdx * ca - fdy * sa);
+          const foreWY = gunArm.hand.y + (fdx * sa + fdy * ca);
+          const supF = solveArm(supSh.x, supSh.y, foreWX, foreWY,
+            T.supElbowDir, REST.upperArm, REST.forearm);
+
+          drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+          drawShirtWaistFill(j, z);
+          drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+          drawArmLimbs(supSh, supF.elbow, supF.hand, z); // front arm
+          drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z); // rear arm
+          drawWeapon(weapon, gunArm.hand.x + T.gripOffX, gunArm.hand.y + T.gripOffY,
+            T.aimDeg, T.weaponScale, z);
+          drawHand(supF.hand, z); // both hands grip on top
+          drawHand(gunArm.hand, z);
+        } else {
+          // ── PISTOL: support arm braced behind the torso; gun arm +
+          //    pistol on top.
+          drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+          drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+          drawShirtWaistFill(j, z);
+          drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+          drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
+          drawWeapon(weapon, gunArm.hand.x + T.gripOffX, gunArm.hand.y + T.gripOffY,
+            T.aimDeg, T.weaponScale, z);
+          drawHand(gunArm.hand, z);
+        }
+        // Lead leg ('back' half) on top, walking only.
         if (walking) drawWalkLegsHalf(j, pose, 'back', false);
       }
 
@@ -446,6 +529,7 @@
       // and muzzle (red) anchor markers. For judging the sprite.
       // ════════════════════════════════════════════════════════════
       function drawDesign() {
+        const weapon = WEAPONS[currentWeapon];
         const z = 22;
         const ox = canvas.width / 2 - 12;
         const oy = canvas.height / 2 + 40;
@@ -464,8 +548,8 @@
         ctx.strokeStyle = '#33394a';
         ctx.beginPath(); ctx.moveTo(0, oy + 0.5); ctx.lineTo(canvas.width, oy + 0.5); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(ox + 0.5, 0); ctx.lineTo(ox + 0.5, canvas.height); ctx.stroke();
-        // pistol pixels
-        for (const run of PISTOL.runs) {
+        // weapon pixels
+        for (const run of weapon.runs) {
           ctx.fillStyle = run.c;
           for (let i = 0; i < run.w; i++) {
             const sx = ox + (run.x + i) * z;
@@ -473,20 +557,22 @@
             ctx.fillRect(sx, sy, z, z);
           }
         }
-        // grip marker (green) + muzzle marker (red)
+        // anchor markers: grip (green), muzzle (red), foreGrip (blue)
         const mk = (lx, ly, col) => {
           ctx.fillStyle = col;
           ctx.beginPath();
           ctx.arc(ox + (lx + 0.5) * z, oy - (ly + 0.5) * z, 5, 0, Math.PI * 2);
           ctx.fill();
         };
-        mk(PISTOL.grip[0], PISTOL.grip[1], '#3fd07a');
-        mk(PISTOL.muzzle[0], PISTOL.muzzle[1], '#e0503f');
-        // label
+        mk(weapon.grip[0], weapon.grip[1], '#3fd07a');
+        mk(weapon.muzzle[0], weapon.muzzle[1], '#e0503f');
+        if (weapon.foreGrip) mk(weapon.foreGrip[0], weapon.foreGrip[1], '#4f9fe0');
+        // labels
         ctx.fillStyle = '#8a8f9e';
         ctx.font = '12px monospace';
-        ctx.fillText('grip', ox + (PISTOL.grip[0] + 0.8) * z, oy - (PISTOL.grip[1] + 0.5) * z + 4);
-        ctx.fillText('muzzle', ox + (PISTOL.muzzle[0] + 0.8) * z, oy - (PISTOL.muzzle[1] + 0.5) * z + 4);
+        ctx.fillText('grip', ox + (weapon.grip[0] + 0.8) * z, oy - (weapon.grip[1] + 0.5) * z + 4);
+        ctx.fillText('muzzle', ox + (weapon.muzzle[0] + 0.8) * z, oy - (weapon.muzzle[1] + 0.5) * z + 4);
+        if (weapon.foreGrip) ctx.fillText('fore', ox + (weapon.foreGrip[0] + 0.8) * z, oy - (weapon.foreGrip[1] + 0.5) * z + 4);
       }
 
       // ─── Render loop ──────────────────────────────────────────────
@@ -512,7 +598,7 @@
       });
       vDesign.addEventListener('click', () => {
         viewMode = 'design'; vDesign.classList.add('active'); vStance.classList.remove('active');
-        panelTitle.textContent = 'Pistol (design view — green=grip, red=muzzle)';
+        panelTitle.textContent = 'Design view — green=grip, red=muzzle, blue=fore';
       });
       // Walk is a modifier on the stance: toggles the walk/bob anim.
       tWalk.addEventListener('click', () => {
@@ -524,6 +610,19 @@
           panelTitle.textContent = 'Stance tuning';
         }
       });
+
+      // ─── Weapon selector (each weapon has its own stance tuning) ───
+      const wpPistol = document.getElementById('wp-pistol');
+      const wpRifle = document.getElementById('wp-rifle');
+      function selectWeapon(name, btn) {
+        currentWeapon = name;
+        T = TUNING[name];
+        wpPistol.classList.toggle('active', btn === wpPistol);
+        wpRifle.classList.toggle('active', btn === wpRifle);
+        refreshSliders();
+      }
+      wpPistol.addEventListener('click', () => selectWeapon('pistol', wpPistol));
+      wpRifle.addEventListener('click', () => selectWeapon('rifle', wpRifle));
 
       // ─── Sliders ──────────────────────────────────────────────────
       const SLIDER_DEFS = [
@@ -566,17 +665,22 @@
         }
       }
       buildSliders();
-
-      document.getElementById('reset').addEventListener('click', () => {
-        Object.assign(T, DEFAULTS);
+      function refreshSliders() {
         for (const def of SLIDER_DEFS) {
+          if (!valEls[def.key]) continue;
           valEls[def.key].input.value = T[def.key];
           valEls[def.key].val.textContent = T[def.key];
         }
+      }
+
+      document.getElementById('reset').addEventListener('click', () => {
+        Object.assign(T, WEAPON_DEFAULTS[currentWeapon]);
+        refreshSliders();
       });
       document.getElementById('copy').addEventListener('click', async () => {
         const lines = Object.entries(T).map(([k, v]) => `  ${k}: ${v},`).join('\n');
-        const out = `const STANCE = {\n${lines}\n};`;
+        const name = currentWeapon.toUpperCase();
+        const out = `const ${name}_STANCE = {\n${lines}\n};`;
         try { await navigator.clipboard.writeText(out); }
         catch { window.prompt('Copy this:', out); }
       });
