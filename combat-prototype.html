@@ -244,6 +244,9 @@
       // update them live without a restart.
       const afDistFactor = () => (Math.PI * 2 / TUNING.DIST_PER_CYCLE) / (TUNING.WALK_SPEED * 2.2);
       const corridorDepth = () => TUNING.CORRIDOR_BOTTOM - TUNING.CORRIDOR_TOP;
+      // Exponential smoothing factor - shared by velocity, facing, cadence,
+      // and the two camera lerps so the formula isn't copy-pasted 5 times.
+      const smoothK = (rate, dt) => 1 - Math.exp(-rate * dt);
 
       // --- weapons ----------------------------------------------------
       // range/melee in world px; fireRate in shots/sec; ammo finite for
@@ -265,20 +268,19 @@
         hp: TUNING.PLAYER_HP,
         attackCd: 0,        // time until next attack allowed
         attackAnimT: -1,    // >=0 while a melee/fire flash plays
-        attackTargetSX: 0, attackTargetSY: 0,
       };
 
       const enemies = [];   // {x, y, hp, hitCd, dead}
       const pickups = [];   // {x, y, type:'hp'|'ammo'}
       const tracers = [];   // {x1,y1,x2,y2,t} screen-space muzzle tracers
       let spawnTimer = 1.0;
-      let enemyIdSeed = 0;
 
       // --- rig driver -------------------------------------------------
       let facing = 1, mode = 'idle', af = 0;
       const pose = createDefaultPose();
-      pose.zoom = TUNING.ZOOM;
-      // init once; origin gets repositioned per-frame before the player draw.
+      // pose.zoom is synced from TUNING.ZOOM every tick (live slider).
+      // The module-level init() below wires canvas/ctx; drawPlayer
+      // overrides originX/Y each frame.
       init({ canvas, originX: W / 2, originY: TUNING.CORRIDOR_TOP });
 
       // world -> screen. camX follows the player so they stay centered
@@ -313,7 +315,8 @@
         const side = Math.random() < 0.5 ? -1 : 1;
         const ex = player.x + side * (W / 2 + 30);
         const ey = Math.random() * corridorDepth();
-        enemies.push({ id: ++enemyIdSeed, x: ex, y: ey, hp: TUNING.ENEMY_HP, hitCd: 0, dead: false });
+        const hp = TUNING.ENEMY_HP;
+        enemies.push({ x: ex, y: ey, hp, maxHp: hp, hitCd: 0, dead: false });
       }
 
       function dropPickup(x, y) {
@@ -340,18 +343,17 @@
         const w = curWeapon();
         // face the target
         player.targetFacingDir = target.e.x >= player.x ? 1 : -1;
-        // hand height (world px up from feet) - rough muzzle/blade origin
-        const handUp = 11 * TUNING.ZOOM;
-        const px = sx(player.x), py = sy(player.y) - handUp;
-        const tx = sx(target.e.x), ty = sy(target.e.y) - 6 * TUNING.ZOOM;
         player.attackAnimT = 0;
-        player.attackTargetSX = tx; player.attackTargetSY = ty;
         if (w.melee) {
           target.e.hp -= w.dmg;
         } else {
           w.ammo -= 1;
           target.e.hp -= w.dmg;
-          tracers.push({ x1: px, y1: py, x2: tx, y2: ty, t: 0 });
+          // Tracer endpoint anchored to the enemy's WORLD position at
+          // fire time (re-projected each frame in drawTracers so the
+          // line scrolls with the camera). The muzzle end uses the
+          // player's live position so it stays at the gun barrel.
+          tracers.push({ wx2: target.e.x, wy2: target.e.y, t: 0 });
         }
         if (target.e.hp <= 0 && !target.e.dead) {
           target.e.dead = true;
@@ -444,7 +446,7 @@
         const dir = player.x >= e.x ? 1 : -1;
         ctx.fillRect(Math.round(x - hs / 2 + (dir > 0 ? hs - 4 : 1)), Math.round(feet - bh - hs + 4), 3, 3);
         // hp bar
-        const frac = Math.max(0, e.hp / TUNING.ENEMY_HP);
+        const frac = Math.max(0, e.hp / e.maxHp);
         const hbw = bw + 4;
         ctx.fillStyle = '#000'; ctx.fillRect(Math.round(x - hbw / 2), Math.round(feet - bh - hs - 6), hbw, 4);
         ctx.fillStyle = frac > 0.4 ? '#6fd66f' : '#e2a555';
@@ -468,10 +470,13 @@
       }
 
       function drawPlayer() {
-        // reposition the rig origin to the player's feet on screen, then
-        // draw the walk/idle rig. init() only sets canvas/ctx/origin so
-        // it is cheap to call every frame.
-        init({ canvas, originX: W / 2, originY: sy(player.y) });
+        // Position the rig at the player's CAMERA-projected position
+        // (sx(player.x)) so the player drifts with the look-ahead camera
+        // and stays in the same reference frame as enemies / pickups
+        // / particles. init() only sets canvas/ctx/origin so it's cheap
+        // to call every frame.
+        const px = sx(player.x);
+        init({ canvas, originX: px, originY: sy(player.y) });
         setState({ facing, mode, af });
         if (mode === 'walk') drawRiggedWalk(pose); else drawRiggedIdle(pose);
 
@@ -483,7 +488,7 @@
             if (w.melee) {
               ctx.strokeStyle = `rgba(220,228,238,${k})`;
               ctx.lineWidth = 3;
-              const cx = W / 2, cy = sy(player.y) - 8 * TUNING.ZOOM;
+              const cx = px, cy = sy(player.y) - 8 * TUNING.ZOOM;
               const dir = player.renderFacing > 0 ? 1 : -1;
               ctx.beginPath();
               ctx.arc(cx, cy, 16 * TUNING.ZOOM / 2, dir > 0 ? -0.9 : Math.PI + 0.9,
@@ -492,7 +497,7 @@
             } else {
               // muzzle flash
               ctx.fillStyle = `rgba(255,210,120,${k})`;
-              const mx = W / 2 + (player.renderFacing > 0 ? 7 : -7) * TUNING.ZOOM;
+              const mx = px + (player.renderFacing > 0 ? 7 : -7) * TUNING.ZOOM;
               const my = sy(player.y) - 11 * TUNING.ZOOM;
               ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.fill();
             }
@@ -501,12 +506,21 @@
       }
 
       function drawTracers() {
+        if (tracers.length === 0) return;
+        const handUp = 11 * TUNING.ZOOM;
+        const enemyChest = 6 * TUNING.ZOOM;
+        // Muzzle anchored to the player's LIVE position so it stays at
+        // the barrel as he moves. Target endpoint re-projects from the
+        // world coord stored at fire time, so the line scrolls past
+        // with the rest of the world.
+        const x1 = sx(player.x), y1 = sy(player.y) - handUp;
         for (const tr of tracers) {
           const a = 1 - tr.t / 0.08;
           if (a <= 0) continue;
+          const x2 = sx(tr.wx2), y2 = sy(tr.wy2) - enemyChest;
           ctx.strokeStyle = `rgba(255,225,150,${a})`;
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         }
       }
 
@@ -606,6 +620,18 @@
         { key: 'CORRIDOR_BOTTOM',   min: 200, max: 440, step: 5    },
         { key: 'JOY_RADIUS',        min: 40,  max: 100, step: 5    },
         { key: 'DEAD_ZONE',         min: 0.02, max: 0.2, step: 0.01 },
+        // --- gameplay ---
+        { key: 'PLAYER_HP',         min: 20,  max: 200, step: 10   },
+        { key: 'ENEMY_HP',          min: 10,  max: 100, step: 5    },
+        { key: 'ENEMY_SPEED',       min: 10,  max: 120, step: 5    },
+        { key: 'ENEMY_CONTACT_RANGE', min: 8, max: 40,  step: 2    },
+        { key: 'ENEMY_DMG',         min: 1,   max: 20,  step: 1    },
+        { key: 'ENEMY_HIT_CD',      min: 0.2, max: 2.0, step: 0.1  },
+        { key: 'SPAWN_INTERVAL',    min: 0.5, max: 6.0, step: 0.25 },
+        { key: 'MAX_ENEMIES',       min: 1,   max: 20,  step: 1    },
+        { key: 'PICKUP_RADIUS',     min: 8,   max: 40,  step: 2    },
+        { key: 'HEAL_AMOUNT',       min: 5,   max: 50,  step: 5    },
+        { key: 'AMMO_AMOUNT',       min: 1,   max: 20,  step: 1    },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
@@ -621,9 +647,14 @@
           inp.type = 'range'; inp.min = def.min; inp.max = def.max; inp.step = def.step;
           inp.value = TUNING[def.key];
           inp.addEventListener('input', () => {
-            const v = parseFloat(inp.value);
+            let v = parseFloat(inp.value);
+            // Keep the corridor band at least 30px deep so the sliders
+            // can't invert it (TOP must stay below BOTTOM).
+            if (def.key === 'CORRIDOR_TOP' && v > TUNING.CORRIDOR_BOTTOM - 30) v = TUNING.CORRIDOR_BOTTOM - 30;
+            if (def.key === 'CORRIDOR_BOTTOM' && v < TUNING.CORRIDOR_TOP + 30) v = TUNING.CORRIDOR_TOP + 30;
             TUNING[def.key] = v;
             val.textContent = v;
+            if (parseFloat(inp.value) !== v) inp.value = v;
           });
           row.appendChild(lbl); row.appendChild(inp);
           slidersBox.appendChild(row);
@@ -655,7 +686,7 @@
         // movement
         player.targetVx = joy.nx * TUNING.MAX_SPEED;
         player.targetVy = joy.ny * TUNING.MAX_SPEED;
-        const a = 1 - Math.exp(-TUNING.ACCEL * dt);
+        const a = smoothK(TUNING.ACCEL, dt);
         player.vx += (player.targetVx - player.vx) * a;
         player.vy += (player.targetVy - player.vy) * a;
         player.x += player.vx * dt;
@@ -669,7 +700,7 @@
         else if (mode === 'walk' && speed < TUNING.IDLE_THRESHOLD) mode = 'idle';
         // Smooth the cadence driver so the leg phase doesn't twitch
         // with every speed wobble.
-        visualSpeed += (speed - visualSpeed) * (1 - Math.exp(-TUNING.VISUAL_SPEED_LERP * dt));
+        visualSpeed += (speed - visualSpeed) * smoothK(TUNING.VISUAL_SPEED_LERP, dt);
         pose.walkSpeed = TUNING.WALK_SPEED;
         const afRate = mode === 'walk' ? visualSpeed * afDistFactor() : 1.0;
         af += afRate * dt;
@@ -680,7 +711,7 @@
         // every frame on a direction reversal.
         if (player.targetFacingDir > 0 && player.vx < -TUNING.FACING_FLIP) player.targetFacingDir = -1;
         else if (player.targetFacingDir < 0 && player.vx > TUNING.FACING_FLIP) player.targetFacingDir = 1;
-        const fl = 1 - Math.exp(-TUNING.FACING_LERP * dt);
+        const fl = smoothK(TUNING.FACING_LERP, dt);
         player.renderFacing += (player.targetFacingDir - player.renderFacing) * fl;
         facing = player.renderFacing > 0 ? 1 : -1;
 
@@ -742,9 +773,9 @@
         // the integer the actors render against. Floor stripes use the
         // float (sub-pixel) so the ground glides smoothly even when
         // the integer camera step is uneven.
-        camFollowX += (player.x - camFollowX) * (1 - Math.exp(-TUNING.CAM_FOLLOW_LERP * dt));
+        camFollowX += (player.x - camFollowX) * smoothK(TUNING.CAM_FOLLOW_LERP, dt);
         const lookTarget = player.renderFacing * TUNING.LOOKAHEAD;
-        lookAheadX += (lookTarget - lookAheadX) * (1 - Math.exp(-TUNING.LOOKAHEAD_LERP * dt));
+        lookAheadX += (lookTarget - lookAheadX) * smoothK(TUNING.LOOKAHEAD_LERP, dt);
         camX = Math.round(camFollowX + lookAheadX);
         pose.zoom = TUNING.ZOOM;  // live from slider
 
