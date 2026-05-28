@@ -3199,6 +3199,7 @@ const DEFAULT_PALETTE = {
   shirt: { base: '#202c47', texture: 'solid' },
   pants: { base: '#462f20', texture: 'solid' },
   shoes: { base: '#2f2016', texture: 'solid' },
+  pack: { base: '#4a4334' },
 };
 
 const userPalette = (() => {
@@ -6431,7 +6432,93 @@ function drawRiggedPart(part, jointX, jointY, p) {
   ctx.restore();
 }
 
-// Render the idle character via rig-anchored parts.
+// ═════════════════════════════════════════════════════════
+// drawPack - a procedural rucksack worn on the back. Drawn in
+// two phases so the body sits BEHIND the torso (poking out the
+// back of the silhouette) while a shoulder strap reads in FRONT.
+// Anchored to the mid-spine so it bobs/walks with the body.
+// Colors derive from the procedural `pack` palette axis (lit /
+// mid / shadow), so each character's pack adapts. The two SIDE
+// faces also host the back-weapon holster slots (see packMounts).
+// ═════════════════════════════════════════════════════════
+function packShade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((n & 255) * f));
+  return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+// Mid-spine anchor + the pack's local box, shared by drawPack and
+// packMounts so holster slots line up with the rendered pack.
+function packAnchor(j) {
+  return { x: (j.shoulderMid.x + j.hipMid.x) / 2, y: (j.shoulderMid.y + j.hipMid.y) / 2 };
+}
+function drawPack(j, p, phase) {
+  const z = p.zoom;
+  const base = (userPalette.pack && userPalette.pack.base) || '#4a4334';
+  const MID = base;
+  const LIT = packShade(base, 1.2);
+  const DK = packShade(base, 0.72);
+  const EDGE = packShade(base, 0.55);
+  const STRAP = packShade(base, 0.88);
+  const BUCKLE = packShade(base, 1.55);
+  const a = packAnchor(j);
+  ctx.save();
+  ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+  ctx.scale(facing, 1);
+  const px = (dx, dy, c) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(
+      Math.floor((a.x + dx) * z),
+      Math.floor(-(a.y + dy + 1) * z),
+      Math.ceil(z),
+      Math.ceil(z),
+    );
+  };
+  const rn = (dx, dy, w, c) => {
+    for (let i = 0; i < w; i++) px(dx + i, dy, c);
+  };
+
+  if (phase === 'body') {
+    // Rucksack body, sitting behind the back (-x). Rows bottom->top.
+    rn(-4, -3, 3, EDGE); // rounded bottom
+    rn(-4, -2, 1, EDGE);
+    rn(-3, -2, 2, DK);
+    rn(-4, -1, 1, EDGE);
+    rn(-3, -1, 2, MID);
+    rn(-4, 0, 1, EDGE);
+    rn(-3, 0, 2, MID); // mid lash strap (cinch)
+    rn(-4, 1, 1, EDGE);
+    rn(-3, 1, 2, MID);
+    rn(-4, 2, 1, EDGE);
+    rn(-3, 2, 2, LIT); // upper body catches light
+    rn(-4, 3, 4, LIT); // top lid (overhangs toward body)
+    rn(-4, 4, 3, MID); // lid top edge
+    // cinch strap detail across the body
+    rn(-4, 0, 3, DK);
+  } else {
+    // Shoulder strap over the FRONT shoulder, down the chest.
+    px(2, 3, STRAP);
+    px(2, 2, STRAP);
+    px(2, 1, STRAP);
+    px(2, 0, STRAP);
+    px(2, -1, STRAP);
+    px(2, -1, BUCKLE); // buckle near the chest
+  }
+  ctx.restore();
+}
+// Side-slot mount points on the pack for the back-weapon holsters.
+// Each character facing reveals the NEAR side; the far side is
+// hidden behind the pack. Returns world grip anchors per side.
+function packMounts(j) {
+  const a = packAnchor(j);
+  return {
+    near: { x: a.x - 2.5, y: a.y + 1 }, // visible side face
+    far: { x: a.x - 2.5, y: a.y + 1 }, // same locus; depth differs at draw
+    top: a.y + 4,
+  };
+}
+
 // 5-part decomposition: legs/torso/bArm/head/fArm.
 // Draw order is back-to-front for proper occlusion:
 //   1. LEGS (lowest layer, behind everything)
@@ -6442,9 +6529,11 @@ function drawRiggedPart(part, jointX, jointY, p) {
 function drawRiggedIdle(p) {
   const j = resolveJoints(p);
   drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, p);
+  drawPack(j, p, 'body'); // rucksack body behind the torso
   drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
   drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, p);
   drawHeadAssembled(j.headPivot.x, j.headPivot.y, p); // authored hair styles
+  drawPack(j, p, 'strap'); // shoulder strap in front of the chest
   drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, p);
 }
 
@@ -6930,10 +7019,12 @@ function drawRiggedWalk(p) {
   // — perspective-correct hide for the far arm. Lead arm
   // (bArm) stays AFTER torso (near arm, visible on top).
   drawWalkLegsHalf(j, p, 'front', /*drawHipBlock=*/ true);
+  drawPack(j, p, 'body'); // rucksack body behind the torso
   drawWalkArm(IDLE_PARTS.fArmWalk, j.fShoulder.x, j.fShoulder.y, fSwingX, p);
   drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
   drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, p);
   drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
+  drawPack(j, p, 'strap'); // shoulder strap in front of the chest
   // Foreground pass — lead leg ('back' half) on top.
   drawWalkLegsHalf(j, p, 'back', /*drawHipBlock=*/ false);
 }
@@ -7102,6 +7193,9 @@ export {
   drawGridOverlay,
   drawJointLabels,
   drawRiggedPart,
+  drawPack,
+  packAnchor,
+  packMounts,
   drawWalkFramePart,
   drawWalkLegsHalf,
   drawWalkArm,

@@ -137,7 +137,7 @@
         init, setState, createDefaultPose,
         resolveJoints, solveArm,
         drawRiggedPart, drawWalkLegsHalf, drawHeadAssembled,
-        IDLE_PARTS, REST, userPalette,
+        IDLE_PARTS, REST, userPalette, drawPack,
       } from './src/crew-rig.mjs';
 
       // ════════════════════════════════════════════════════════════
@@ -961,10 +961,12 @@
           if (walking) drawWalkLegsHalf(j, pose, 'front', true);
           else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
           drawHolsters(j, z, 'thigh');
+          drawPack(j, pose, 'body'); // rucksack behind the torso
           drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+          drawPack(j, pose, 'strap'); // shoulder strap on the chest
           drawMeleeTrail(t, z);
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
           drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z);
@@ -1042,6 +1044,7 @@
           drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         }
         drawHolsters(j, z, 'thigh');
+        drawPack(j, pose, 'body'); // rucksack behind the torso
 
         if (weapon.foreGrip) {
           // ── RIFLE: two-hand hold. The gun (rear) hand holds the grip;
@@ -1083,6 +1086,7 @@
             if (rp.mag) drawMag(supArm.hand.x, supArm.hand.y, z);
           }
         }
+        drawPack(j, pose, 'strap'); // shoulder strap on the chest
 
         // Muzzle flash + ejected shell, drawn on top. The flash is
         // nudged forward along the bore so it sits just off the muzzle
@@ -1172,10 +1176,12 @@
         drawHolsters(j, z, 'back', true);
         drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         drawHolsters(j, z, 'thigh', true);
+        drawPack(j, pose, 'body');
         drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
         drawShirtWaistFill(j, z);
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+        drawPack(j, pose, 'strap');
         drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
         drawHand(gunArm.hand, z);
       }
