@@ -34,6 +34,7 @@ See [[Game Vision]] for pillars.
 | Boot → Title scene flow | LIVE | Placeholder Phaser text on Title (Fight Life font pending) |
 | Scene transition contract | LIVE | Ported from vestige-gps. Empty cleanup body, fills as systems land |
 | Procedural sprite system | PARTIAL | Pieces 1-5 (rig + IK + walk + idle + pixel-art head) in `crew-rig-prototype.html`. Piece 6 (procedural base body — skin/eyes/mouth/briefs) in `src/sprite/` + `procedural-base-prototype.html`; mounts to the existing rig via `generateBase()`. Pieces 7+ (hair, clothing layers, walk-frame leg art) pending. |
+| Equipment / pack / holsters | PARTIAL | Backpack rig element (`drawPack` + `pack` palette) wired into idle/walk; holster system (hip + pack-side, facing reveal) + tuning views in `weapon-stance-prototype.html`. Back-weapon mounts not yet eye-tuned. See [[Equipment Layering]]. |
 | Save layer | SPEC DRAFT | Port from project-fist `src/career/save/` |
 | Bitmap font | SPEC DRAFT | Port from **project-fist** (Fight Life). Path TBD — deferred. |
 | Crew | SPEC DRAFT | Pillar 1 — design not started |
@@ -59,6 +60,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-28 | Equipment system - backpack rig element (`drawPack`: tall rucksack body + dual shoulder straps + `pack` palette axis, `PACK_TUNE` baked dx0.5/dy0.75/scale1.2), wired into `drawRiggedIdle`/`drawRiggedWalk`. Holster system in `weapon-stance-prototype.html`: hip pistol (over shirt, behind arms) + rifle/machete on pack side slots with facing reveal. Canonical `DEPTH` layer order documented; layer-spanning elements split (reload arm upper-behind / forearm-front). Flip + Lock controls. See [[Equipment Layering]]. |
 | 2026-05-20 | Procedural base — DETAIL SCALE-UP (iter13-15). Native rescaled 11×25 → 21×49 (2×, ~3.7× pixel budget). Real headroom for sclera+pupil eyes, nose, mouth, articulated chest/legs/hands. Rig REST scaled accordingly (hipMidY 10→21, shoulderMidY 18→36, headPivotY 19→38; bone lengths L1/L2 LEG 5→10, ARM 3→7; shoulder X ±3→±6). Default prototype zoom 6→4 (sprite ~84×196 px on screen). |
 | 2026-05-20 | Procedural base — FRONT-VIEW pivot (iter08→iter12). Native rescaled 9×22 → 11×25 (matches Mac's chunky-pixel-art reference). Rig REST anchors scaled accordingly in `procedural-base-prototype.html` (hipMidY 5→10, shoulderMidY 13→18, headPivotY 14→19; bone lengths L1/L2 LEG 3→5, ARM 2→3; shoulder X ±1.5→±3). Two eyes, two arms, two legs visible, symmetric around x=0. `crew-rig-prototype.html` keeps its side-view REST values for now — divergence intentional and documented. |
 | 2026-05-20 | Procedural sprite system piece 6 — base body. `src/sprite/{palette,grid,anatomy,compose,bake,index}.js`. Standalone tuning HTML `procedural-base-prototype.html` mounts the procedural parts on the live rig (idle breath, walk hip-bob, palette swaps in real time). Body native 9×22, mounts via the existing `drawRiggedPart` contract. Visual gallery at `public/visual-changes/procedural-base/`. |
