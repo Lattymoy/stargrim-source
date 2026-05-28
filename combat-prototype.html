@@ -202,7 +202,8 @@
       // =========================================================
       import {
         init, setState, createDefaultPose,
-        drawRiggedIdle, drawRiggedWalk,
+        drawRiggedIdle, drawRiggedWalk, drawWeaponHold, drawMeleeSwing,
+        resolveJoints, packAnchor, PACK_TUNE,
       } from './src/crew-rig.mjs';
 
       const canvas = document.getElementById('stage');
@@ -276,14 +277,152 @@
 
       // --- weapons ----------------------------------------------------
       // range/melee in world px; fireRate in shots/sec; ammo finite for
-      // ranged, machete is melee (infinite, no ammo).
+      // ranged, machete is melee (infinite, no ammo). `key` is the
+      // lowercase id used to look up the sprite + holster data below.
       const WEAPONS = [
-        { name: 'PISTOL',  melee: false, range: 130, fireRate: 2.5, dmg: 12, ammo: 12, maxAmmo: 12, color: '#ffd27a' },
-        { name: 'RIFLE',   melee: false, range: 200, fireRate: 6.0, dmg: 8,  ammo: 30, maxAmmo: 30, color: '#9fd2ff' },
-        { name: 'MACHETE', melee: true,  range: 34,  fireRate: 2.2, dmg: 26, ammo: Infinity, maxAmmo: Infinity, color: '#d7dde6' },
+        { name: 'PISTOL',  key: 'pistol',  melee: false, range: 130, fireRate: 2.5, dmg: 12, ammo: 12, maxAmmo: 12, color: '#ffd27a' },
+        { name: 'RIFLE',   key: 'rifle',   melee: false, range: 200, fireRate: 6.0, dmg: 8,  ammo: 30, maxAmmo: 30, color: '#9fd2ff' },
+        { name: 'MACHETE', key: 'machete', melee: true,  range: 34,  fireRate: 2.2, dmg: 26, ammo: Infinity, maxAmmo: Infinity, color: '#d7dde6' },
       ];
       let weaponIdx = 0;
       const curWeapon = () => WEAPONS[weaponIdx];
+
+      // ----------------------------------------------------------------
+      // Weapon sprites + holsters (ported from weapon-stance-prototype).
+      // Each weapon is built procedurally from a list of pixel `runs`
+      // and a `grip` anchor (where the hand sits). Holstered weapons
+      // ride on the body at fixed offsets from hip / pack joints.
+      // ----------------------------------------------------------------
+      const GUN = {
+        EDGE: '#1c1f26', BODY: '#3a404b', LIT: '#5a6272',
+        GRIP: '#282d36', GRIPD: '#1f232b', DET: '#131519',
+        GUARD: '#30353f',
+      };
+      const BLADE = {
+        STEEL: '#aeb7c4', EDGE: '#e9eef6', SPINE: '#69707d',
+        GUARD: '#33373f', GRIP: '#5a3f2a', GRIPD: '#362517',
+      };
+      // PISTOL - short one-hand gun. Grip at [-1,-1]; muzzle at +x.
+      const SPRITE_PISTOL = {
+        grip: [-1, -1],
+        runs: [
+          { y: 1, x: -2, w: 7, c: GUN.EDGE },
+          { y: 0, x: -2, w: 1, c: GUN.EDGE },
+          { y: 0, x: -1, w: 1, c: GUN.LIT },
+          { y: 0, x: 0,  w: 5, c: GUN.BODY },
+          { y: 0, x: 5,  w: 1, c: GUN.DET },
+          { y: -1, x: -2, w: 1, c: GUN.EDGE },
+          { y: -1, x: -1, w: 2, c: GUN.BODY },
+          { y: -2, x: -2, w: 1, c: GUN.EDGE },
+          { y: -2, x: -1, w: 1, c: GUN.GRIP },
+          { y: -2, x: 0,  w: 1, c: GUN.GRIPD },
+          { y: -3, x: -2, w: 1, c: GUN.EDGE },
+          { y: -3, x: -1, w: 1, c: GUN.GRIP },
+          { y: -4, x: -1, w: 1, c: GUN.EDGE },
+        ],
+      };
+      // RIFLE - long two-hand gun. Grip at the rear, muzzle at +x=10.
+      const SPRITE_RIFLE = {
+        grip: [-0.5, -1],
+        runs: [
+          { y: 1, x: -3, w: 14, c: GUN.EDGE },
+          { y: 0, x: -3, w: 1, c: GUN.GRIP },
+          { y: 0, x: -2, w: 1, c: GUN.LIT },
+          { y: 0, x: -1, w: 4, c: GUN.BODY },
+          { y: 0, x: 3,  w: 4, c: GUN.BODY },
+          { y: 0, x: 7,  w: 3, c: GUN.BODY },
+          { y: 0, x: 10, w: 1, c: GUN.DET },
+          { y: 2, x: 7, w: 1, c: GUN.BODY },
+          { y: -1, x: -1, w: 2, c: GUN.GRIP },
+          { y: -2, x: -1, w: 2, c: GUN.GRIPD },
+          { y: -1, x: 1, w: 2, c: GUN.BODY },
+          { y: -2, x: 1, w: 2, c: GUN.GRIP },
+          { y: -3, x: 1, w: 2, c: GUN.GRIPD },
+        ],
+      };
+      // MACHETE - one-hand blade. Grip at the guard, tip at +x=10.
+      const SPRITE_MACHETE = {
+        grip: [0, 0],
+        runs: [
+          { y: 0, x: -3, w: 1, c: BLADE.GRIPD },
+          { y: 0, x: -2, w: 2, c: BLADE.GRIP },
+          { y: -1, x: -2, w: 2, c: BLADE.GRIPD },
+          { y: 1, x: 0, w: 1, c: BLADE.GUARD },
+          { y: 0, x: 0, w: 1, c: BLADE.GUARD },
+          { y: -1, x: 0, w: 1, c: BLADE.GUARD },
+          { y: 1, x: 1, w: 8, c: BLADE.SPINE },
+          { y: 0, x: 1, w: 9, c: BLADE.STEEL },
+          { y: -1, x: 1, w: 8, c: BLADE.EDGE },
+          { y: 0, x: 10, w: 1, c: BLADE.EDGE },
+          { y: 1, x: 9, w: 1, c: BLADE.STEEL },
+        ],
+      };
+      const WEAPON_SPRITES = { pistol: SPRITE_PISTOL, rifle: SPRITE_RIFLE, machete: SPRITE_MACHETE };
+
+      // Holstered positions. anchor=hip rides the hipMid joint;
+      // anchor=pack rides the pack center. side controls which side
+      // of the body it sits on (1 = facing-side, -1 = far side -
+      // we skip the far-side one to avoid drawing through the pack).
+      const HOLSTERS = {
+        pistol:  { anchor: 'hip',  dx: -3.5,  dy: 1.5,  angle: -81, scale: 0.65, side: 1 },
+        rifle:   { anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87,  scale: 1,    side: 1 },
+        machete: { anchor: 'pack', dx: -6.75, dy: 4.25,  angle: 270, scale: 0.65, side: -1 },
+      };
+
+      // drawWeapon - render a weapon sprite at world (gripWX, gripWY)
+      // rotated by aimDeg about its grip anchor. Adapted from
+      // weapon-stance-prototype to take origin + facing as params
+      // (the global ORIGIN_X/FACING approach didn't transplant well -
+      // here drawPlayer's sx(player.x) + sy(player.y)+bobY drive it).
+      function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z, originX, originY, facing) {
+        const a = (aimDeg * Math.PI) / 180;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const [gx, gy] = weapon.grip;
+        ctx.save();
+        ctx.translate(Math.floor(originX), Math.floor(originY));
+        ctx.scale(facing, 1);
+        for (const run of weapon.runs) {
+          ctx.fillStyle = run.c;
+          for (let i = 0; i < run.w; i++) {
+            const lx = (run.x + i - gx) * scale;
+            const ly = (run.y - gy) * scale;
+            const rx = lx * ca - ly * sa;
+            const ry = lx * sa + ly * ca;
+            const wx = Math.round(gripWX + rx);
+            const wy = Math.round(gripWY + ry);
+            ctx.fillRect(
+              Math.floor(wx * z),
+              Math.floor(-(wy + 1) * z),
+              Math.ceil(z), Math.ceil(z)
+            );
+          }
+        }
+        ctx.restore();
+      }
+
+      // drawHolsters - place the two non-active weapons on the body
+      // using resolved joints (hipMid + packAnchor) as anchors. We
+      // skip the far-side back holster so it doesn't poke through
+      // the pack from behind.
+      function drawHolsters(activeKey, originX, originY, facing) {
+        const j = resolveJoints(pose);
+        const z = pose.zoom;
+        for (const key in HOLSTERS) {
+          if (key === activeKey) continue;
+          const h = HOLSTERS[key];
+          // Skip far-side back holster (would render through pack)
+          if (h.anchor === 'pack' && h.side * facing < 0) continue;
+          let bx, by;
+          if (h.anchor === 'hip') {
+            bx = j.hipMid.x; by = j.hipMid.y;
+          } else { // pack
+            const a = packAnchor(j);
+            bx = a.x + PACK_TUNE.dx;
+            by = a.y + PACK_TUNE.dy;
+          }
+          drawWeapon(WEAPON_SPRITES[key], bx + h.dx, by + h.dy, h.angle, h.scale, z, originX, originY, facing);
+        }
+      }
 
       // --- player -----------------------------------------------------
       // x = world horizontal (scrolls), y = depth within corridor (0..DEPTH).
@@ -613,21 +752,36 @@
       }
 
       function drawPlayer() {
-        // Per-character bob: only the player carries the locomotion
-        // bob + step-impulse, so enemies / pickups / floor stay
-        // visually stable while the player visibly bounces with each
-        // step. py here is the bobbed feet position; effects attached
-        // to the player (melee arc, muzzle flash, tracer origin) all
-        // share this so they stay welded to the rig as it dips.
         const px = sx(player.x);
         const py = sy(player.y) + playerBobY;
         init({ canvas, originX: px, originY: py });
-        setState({ facing, mode, af });
 
-        // Squash & stretch on mode transitions. ctx.scale(1, yScale)
-        // around (px, py) compresses or stretches the rig vertically
-        // while keeping the feet anchored. yScale = 1 (the steady
-        // state) is a free pass that skips the save/restore.
+        // Pick the rig animation based on weapon + attack state.
+        // - melee swing in progress -> drawMeleeSwing (af mapped from
+        //   attackAnimT so the 8-frame cycle plays once over the
+        //   0.14s attack window)
+        // - walking -> drawRiggedWalk (regardless of weapon, since
+        //   there's no walk-with-weapon-ready combined animation)
+        // - idle + ranged -> drawWeaponHold frozen on the last frame
+        //   (af=6 lands on idx=6 in the 7-frame cycle = full ready
+        //   stance, not the idle->ready transition loop)
+        // - idle + melee or no-weapon -> drawRiggedIdle
+        const w = curWeapon();
+        const inMeleeSwing = player.attackAnimT >= 0 && w.melee;
+        let drawFn = drawRiggedIdle;
+        let useAf = af;
+        if (inMeleeSwing) {
+          drawFn = drawMeleeSwing;
+          useAf = (player.attackAnimT / 0.14) / 0.4; // map flash to swing cycle
+        } else if (mode === 'walk') {
+          drawFn = drawRiggedWalk;
+        } else if (!w.melee) {
+          drawFn = drawWeaponHold;
+          useAf = 6; // freeze on the full ready-stance frame
+        }
+        setState({ facing, mode, af: useAf });
+
+        // Squash & stretch on mode transitions.
         const yScale = squashYScale();
         const applyScale = yScale !== 1;
         if (applyScale) {
@@ -636,37 +790,28 @@
           ctx.scale(1, yScale);
           ctx.translate(-px, -py);
         }
-        if (mode === 'walk') drawRiggedWalk(pose); else drawRiggedIdle(pose);
+        drawFn(pose);
         if (applyScale) ctx.restore();
 
-        // attack flash / melee arc (screen space, drawn over the rig)
-        if (player.attackAnimT >= 0) {
-          const w = curWeapon();
-          const k = 1 - player.attackAnimT / 0.14; // 0..1 fading
+        // Holsters - the two non-active weapons ride on the body.
+        // Drawn AFTER the rig so they're visible on top (the proper
+        // z-order would interleave between body parts, but for the
+        // prototype this is good enough).
+        drawHolsters(w.key, px, py, facing);
+
+        // Muzzle flash for ranged attacks (the melee arc is replaced
+        // by drawMeleeSwing's full-body swing animation above).
+        if (player.attackAnimT >= 0 && !w.melee) {
+          const k = 1 - player.attackAnimT / 0.14;
           if (k > 0) {
-            if (w.melee) {
-              ctx.strokeStyle = `rgba(220,228,238,${k})`;
-              ctx.lineWidth = 3;
-              const cx = px, cy = py - 8 * TUNING.ZOOM;
-              const dir = player.renderFacing > 0 ? 1 : -1;
-              ctx.beginPath();
-              ctx.arc(cx, cy, 16 * TUNING.ZOOM / 2, dir > 0 ? -0.9 : Math.PI + 0.9,
-                      dir > 0 ? 0.9 : Math.PI - 0.9, dir < 0);
-              ctx.stroke();
-            } else {
-              // Pixel-art muzzle flash: a small plus-shape cluster
-              // with a brighter core, rather than an anti-aliased arc,
-              // so it matches the rest of the pixel-art elements.
-              const mxR = Math.round(px + (player.renderFacing > 0 ? 7 : -7) * TUNING.ZOOM);
-              const myR = Math.round(py - 11 * TUNING.ZOOM);
-              ctx.fillStyle = `rgba(255,210,120,${k})`;
-              const flashPx = [[0, 0], [1, 0], [-1, 0], [0, -1], [0, 1]];
-              for (const [dx, dy] of flashPx) ctx.fillRect(mxR + dx, myR + dy, 1, 1);
-              if (k > 0.5) {
-                // bright inner core for the first half of the flash life
-                ctx.fillStyle = `rgba(255,245,210,${(k - 0.5) * 2})`;
-                ctx.fillRect(mxR, myR, 1, 1);
-              }
+            const mxR = Math.round(px + (player.renderFacing > 0 ? 7 : -7) * TUNING.ZOOM);
+            const myR = Math.round(py - 11 * TUNING.ZOOM);
+            ctx.fillStyle = `rgba(255,210,120,${k})`;
+            const flashPx = [[0, 0], [1, 0], [-1, 0], [0, -1], [0, 1]];
+            for (const [dx, dy] of flashPx) ctx.fillRect(mxR + dx, myR + dy, 1, 1);
+            if (k > 0.5) {
+              ctx.fillStyle = `rgba(255,245,210,${(k - 0.5) * 2})`;
+              ctx.fillRect(mxR, myR, 1, 1);
             }
           }
         }
