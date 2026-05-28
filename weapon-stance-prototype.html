@@ -88,6 +88,8 @@
         width: 26px; height: 26px; background: var(--accent); border: 2px solid #1a1308; border-radius: 50%;
       }
       #panel .actions { display: flex; gap: 8px; margin-top: 4px; }
+      /* When locked, sliders ignore touches so the panel scrolls freely. */
+      #sliders.locked input[type=range] { pointer-events: none; opacity: 0.5; }
       #panel .actions button {
         flex: 1; min-height: 44px;
         background: var(--panel-2); color: var(--text);
@@ -109,6 +111,7 @@
           <button id="view-holster">Holsters</button>
           <button id="view-pack">Pack</button>
           <button id="view-flip">Flip</button>
+          <button id="view-lock">Lock</button>
         </div>
       </div>
       <div id="panel">
@@ -384,6 +387,23 @@
         drawLimb(shoulder.x, shoulder.y, elbow.x, elbow.y, 1,
           (t) => (t < 0.45 ? SLEEVE : SKIN), z);
         // Forearm: all skin.
+        drawLimb(elbow.x, elbow.y, hand.x, hand.y, 1, () => SKIN, z);
+        ctx.restore();
+      }
+      // The two arm segments drawn separately, so an arm can span depth
+      // layers (e.g. reload: upper arm BEHIND the torso, forearm in FRONT).
+      function drawArmUpper(shoulder, elbow, z) {
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        drawLimb(shoulder.x, shoulder.y, elbow.x, elbow.y, 1,
+          (t) => (t < 0.45 ? SLEEVE : SKIN), z);
+        ctx.restore();
+      }
+      function drawArmForearm(elbow, hand, z) {
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
         drawLimb(elbow.x, elbow.y, hand.x, hand.y, 1, () => SKIN, z);
         ctx.restore();
       }
@@ -909,6 +929,31 @@
       let walking = false;       // preview the stance while walking
       const WALK_SPEED = 2.8;    // walk cadence (phase = af * walkSpeed * 2.2)
 
+      // ════════════════════════════════════════════════════════════
+      // DEPTH LAYERS - canonical back-to-front draw order. Every state
+      // (stance, holster-tune, and the rig's idle/walk) draws in THIS
+      // order so occlusion is consistent and new gear slots into a known
+      // layer instead of being patched per-state. Elements that cross a
+      // layer boundary are SPLIT rather than drawn whole - e.g. a reload
+      // arm uses drawArmUpper (behind torso) + drawArmForearm (in front).
+      // ════════════════════════════════════════════════════════════
+      const DEPTH = {
+        BACK_WEAPON_FAR: 0, // holstered weapon on the far pack side
+        PACK_BODY: 1, // rucksack body (behind legs + torso)
+        BACK_WEAPON_NEAR: 2, // holstered weapon on the near pack side
+        LEGS: 3,
+        TORSO: 4, // shirt + waist fill
+        HIP_HOLSTER: 5, // sidearm: over the shirt, behind the arms
+        STRAP_BACK: 6, // left strap + any arm-upper that belongs behind
+        BACK_ARM: 7,
+        HEAD: 8,
+        STRAP_FRONT: 9, // right strap
+        FRONT_ARM: 10,
+        WEAPON: 11, // held weapon + hands
+        FX: 12, // muzzle flash, casings, dropped mags
+      };
+      void DEPTH; // reference order; paths below follow it explicitly
+
       function drawStance() {
         const t = performance.now() / 1000;
         refreshArmPalette(); // keep arms matched to the procedural palette
@@ -1097,9 +1142,11 @@
           if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
         } else {
           // ── PISTOL: support arm braced behind the torso; gun arm +
-          //    pistol on top. During a reload the support hand works the
-          //    magwell, so draw it (and the magazine) in FRONT.
-          if (!rp) drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+          //    pistol on top. During a reload the support FOREARM works
+          //    the magwell in front, but the upper arm stays behind the
+          //    torso (so the rear arm no longer shows over the chest).
+          if (rp) drawArmUpper(supSh, supArm.elbow, z); // upper arm behind torso
+          else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z); // braced, fully behind
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
@@ -1110,7 +1157,8 @@
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
           drawHand(gunArm.hand, z);
           if (rp) {
-            drawWeaponArm(supSh, supArm.elbow, supArm.hand, z); // reload arm in front
+            drawArmForearm(supArm.elbow, supArm.hand, z); // forearm in front
+            drawHand(supArm.hand, z);
             if (rp.mag) drawMag(supArm.hand.x, supArm.hand.y, z);
           }
         }
@@ -1286,6 +1334,11 @@
       vFlip.addEventListener('click', () => {
         FACING = -FACING; // reveal the other pack side
         vFlip.classList.toggle('active', FACING === -1);
+      });
+      const vLock = document.getElementById('view-lock');
+      vLock.addEventListener('click', () => {
+        const locked = slidersEl.classList.toggle('locked');
+        vLock.classList.toggle('active', locked); // sliders ignore touch -> panel scrolls
       });
       // Walk is a modifier on the stance: toggles the walk/bob anim.
       tWalk.addEventListener('click', () => {
