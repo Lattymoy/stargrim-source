@@ -83,6 +83,67 @@
       }
       #controls button:active { background: var(--accent); color: #1a1308; }
       #swap-wpn { font-size: 13px; }
+
+      /* ---- tuning panel (mobile sliders) ---------------------- */
+      #tune-panel {
+        position: fixed; inset: 0; z-index: 100;
+        background: rgba(10, 14, 22, 0.97);
+        display: flex; flex-direction: column;
+        color: var(--text); font-family: inherit;
+      }
+      #tune-panel.hidden { display: none; }
+      #tune-panel .header {
+        padding: 14px 16px; display: flex; align-items: center;
+        justify-content: space-between;
+        font-weight: bold; border-bottom: 1px solid #2a3045;
+        font-size: 14px;
+      }
+      #tune-close {
+        width: 44px; height: 44px; background: none; border: none;
+        color: var(--text); font-size: 28px; line-height: 1;
+        font-family: inherit;
+      }
+      #sliders { flex: 1; overflow-y: auto; padding: 8px 0 16px; }
+      .slider-row {
+        padding: 10px 16px 6px;
+        display: flex; flex-direction: column; gap: 4px;
+        touch-action: pan-y;
+      }
+      .slider-row label {
+        display: flex; justify-content: space-between;
+        font-size: 12px; color: #8b93a5;
+      }
+      .slider-row label .val { color: var(--accent); font-weight: bold; }
+      .slider-row input[type=range] {
+        width: 100%; height: 32px; touch-action: pan-y;
+        -webkit-appearance: none; appearance: none;
+        background: transparent; padding: 0;
+      }
+      .slider-row input[type=range]::-webkit-slider-runnable-track {
+        height: 6px; background: #2a3045; border-radius: 3px;
+      }
+      .slider-row input[type=range]::-moz-range-track {
+        height: 6px; background: #2a3045; border-radius: 3px;
+      }
+      .slider-row input[type=range]::-webkit-slider-thumb {
+        -webkit-appearance: none; appearance: none;
+        width: 28px; height: 28px; border-radius: 50%;
+        background: var(--accent); border: 2px solid #1a1308;
+        margin-top: -11px;
+      }
+      .slider-row input[type=range]::-moz-range-thumb {
+        width: 28px; height: 28px; border-radius: 50%;
+        background: var(--accent); border: 2px solid #1a1308;
+      }
+      #tune-panel .footer {
+        padding: 12px 16px; border-top: 1px solid #2a3045;
+      }
+      #copy-tune {
+        width: 100%; min-height: 48px; background: var(--accent);
+        color: #1a1308; border: none; border-radius: 8px;
+        font-weight: bold; font-size: 14px; font-family: inherit;
+      }
+      #tune-btn { font-size: 13px; }
     </style>
   </head>
   <body>
@@ -99,7 +160,18 @@
         <div class="knob"></div>
       </div>
       <div id="controls">
+        <button id="tune-btn">TUNE</button>
         <button id="swap-wpn">WEAPON</button>
+      </div>
+      <div id="tune-panel" class="hidden">
+        <div class="header">
+          <span>TUNING</span>
+          <button id="tune-close" aria-label="close">&times;</button>
+        </div>
+        <div id="sliders"></div>
+        <div class="footer">
+          <button id="copy-tune">COPY TUNING</button>
+        </div>
       </div>
     </div>
 
@@ -141,6 +213,7 @@
         IDLE_THRESHOLD: 5,        // hysteresis: drop to idle below this
         WALK_ENTER: 14,           // ground speed above this -> mode='walk'
         FACING_FLIP: 14,          // |vx| above this in the OPPOSITE direction flips facing
+        VISUAL_SPEED_LERP: 12,    // cadence-smoothing rate (higher = less jitter, more lag)
         // --- sprite ---
         ZOOM: 3,                  // bigger than movement proto's 2
         // --- corridor (screen Y band where feet stand) ---
@@ -161,9 +234,10 @@
         // --- player ---
         PLAYER_HP: 100,
       };
-      const AF_DIST_FACTOR =
-        (Math.PI * 2 / TUNING.DIST_PER_CYCLE) / (TUNING.WALK_SPEED * 2.2);
-      const CORRIDOR_DEPTH = TUNING.CORRIDOR_BOTTOM - TUNING.CORRIDOR_TOP;
+      // Derived from TUNING - recomputed each frame so the sliders
+      // update them live without a restart.
+      const afDistFactor = () => (Math.PI * 2 / TUNING.DIST_PER_CYCLE) / (TUNING.WALK_SPEED * 2.2);
+      const corridorDepth = () => TUNING.CORRIDOR_BOTTOM - TUNING.CORRIDOR_TOP;
 
       // --- weapons ----------------------------------------------------
       // range/melee in world px; fireRate in shots/sec; ammo finite for
@@ -179,7 +253,7 @@
       // --- player -----------------------------------------------------
       // x = world horizontal (scrolls), y = depth within corridor (0..DEPTH).
       const player = {
-        x: 0, y: CORRIDOR_DEPTH * 0.5,
+        x: 0, y: corridorDepth() * 0.5,
         vx: 0, vy: 0, targetVx: 0, targetVy: 0,
         targetFacingDir: 1, renderFacing: 1,
         hp: TUNING.PLAYER_HP,
@@ -224,7 +298,7 @@
         // spawn just off either screen edge, at a random corridor depth
         const side = Math.random() < 0.5 ? -1 : 1;
         const ex = player.x + side * (W / 2 + 30);
-        const ey = Math.random() * CORRIDOR_DEPTH;
+        const ey = Math.random() * corridorDepth();
         enemies.push({ id: ++enemyIdSeed, x: ex, y: ey, hp: TUNING.ENEMY_HP, hitCd: 0, dead: false });
       }
 
@@ -464,6 +538,59 @@
         refreshWeaponHud();
       });
 
+      // ---- tuning sliders -------------------------------------------
+      // Movement feel + cadence + hysteresis on top; arena/sprite next;
+      // joystick/dead-zone at the bottom. Each row dispatches 'input'
+      // live, so the prototype responds without restart.
+      const SLIDER_DEFS = [
+        { key: 'MAX_SPEED',         min: 60,  max: 220, step: 5    },
+        { key: 'ACCEL',             min: 4,   max: 30,  step: 1    },
+        { key: 'FACING_LERP',       min: 4,   max: 30,  step: 1    },
+        { key: 'VISUAL_SPEED_LERP', min: 4,   max: 30,  step: 1    },
+        { key: 'WALK_SPEED',        min: 1,   max: 5,   step: 0.1  },
+        { key: 'DIST_PER_CYCLE',    min: 14,  max: 44,  step: 2    },
+        { key: 'IDLE_THRESHOLD',    min: 1,   max: 15,  step: 1    },
+        { key: 'WALK_ENTER',        min: 5,   max: 30,  step: 1    },
+        { key: 'FACING_FLIP',       min: 5,   max: 30,  step: 1    },
+        { key: 'ZOOM',              min: 2,   max: 5,   step: 0.5  },
+        { key: 'CORRIDOR_TOP',      min: 100, max: 320, step: 5    },
+        { key: 'CORRIDOR_BOTTOM',   min: 200, max: 440, step: 5    },
+        { key: 'JOY_RADIUS',        min: 40,  max: 100, step: 5    },
+        { key: 'DEAD_ZONE',         min: 0.02, max: 0.2, step: 0.01 },
+      ];
+      const slidersBox = document.getElementById('sliders');
+      function buildSliders() {
+        slidersBox.innerHTML = '';
+        for (const def of SLIDER_DEFS) {
+          const row = document.createElement('div');
+          row.className = 'slider-row';
+          const lbl = document.createElement('label');
+          const name = document.createElement('span'); name.textContent = def.key;
+          const val = document.createElement('span'); val.className = 'val'; val.textContent = TUNING[def.key];
+          lbl.appendChild(name); lbl.appendChild(val);
+          const inp = document.createElement('input');
+          inp.type = 'range'; inp.min = def.min; inp.max = def.max; inp.step = def.step;
+          inp.value = TUNING[def.key];
+          inp.addEventListener('input', () => {
+            const v = parseFloat(inp.value);
+            TUNING[def.key] = v;
+            val.textContent = v;
+          });
+          row.appendChild(lbl); row.appendChild(inp);
+          slidersBox.appendChild(row);
+        }
+      }
+      buildSliders();
+      const tunePanel = document.getElementById('tune-panel');
+      document.getElementById('tune-btn').addEventListener('click', () => tunePanel.classList.remove('hidden'));
+      document.getElementById('tune-close').addEventListener('click', () => tunePanel.classList.add('hidden'));
+      document.getElementById('copy-tune').addEventListener('click', async () => {
+        const lines = Object.entries(TUNING).map(([k, v]) => `  ${k}: ${v},`).join('\n');
+        const out = `const TUNING = {\n${lines}\n};`;
+        try { await navigator.clipboard.writeText(out); }
+        catch { window.prompt('Copy this:', out); }
+      });
+
       const hpFill = document.getElementById('hp-fill');
       const enemyCnt = document.getElementById('enemy-cnt');
 
@@ -484,7 +611,7 @@
         player.vy += (player.targetVy - player.vy) * a;
         player.x += player.vx * dt;
         player.y += player.vy * dt;
-        player.y = Math.max(0, Math.min(CORRIDOR_DEPTH, player.y)); // clamp to corridor
+        player.y = Math.max(0, Math.min(corridorDepth(), player.y)); // clamp to corridor
         const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
         // Idle/walk hysteresis: enter walk above WALK_ENTER, drop to
         // idle below IDLE_THRESHOLD. Stops single-threshold flicker
@@ -493,9 +620,9 @@
         else if (mode === 'walk' && speed < TUNING.IDLE_THRESHOLD) mode = 'idle';
         // Smooth the cadence driver so the leg phase doesn't twitch
         // with every speed wobble.
-        visualSpeed += (speed - visualSpeed) * (1 - Math.exp(-12 * dt));
+        visualSpeed += (speed - visualSpeed) * (1 - Math.exp(-TUNING.VISUAL_SPEED_LERP * dt));
         pose.walkSpeed = TUNING.WALK_SPEED;
-        const afRate = mode === 'walk' ? visualSpeed * AF_DIST_FACTOR : 1.0;
+        const afRate = mode === 'walk' ? visualSpeed * afDistFactor() : 1.0;
         af += afRate * dt;
 
         // facing - follow movement, but combat override happens in doAttack
@@ -565,6 +692,7 @@
         // world-relative (entities, floor stripes) renders against this
         // integer offset so motion is in clean pixel steps.
         camX = Math.round(player.x);
+        pose.zoom = TUNING.ZOOM;  // live from slider
 
         render();
 
