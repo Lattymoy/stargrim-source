@@ -103,13 +103,12 @@
       <div id="stagewrap">
         <canvas id="stage" width="320" height="420"></canvas>
         <div id="topbar">
-          <button id="view-idle" class="active">Idle</button>
-          <button id="view-aim">Aim</button>
+          <button id="view-stance" class="active">Stance</button>
           <button id="view-design">Pistol</button>
         </div>
       </div>
       <div id="panel">
-        <div class="section-title" id="panel-title">Idle hold — pistol in the idle hand</div>
+        <div class="section-title" id="panel-title">Stance tuning</div>
         <div id="sliders"></div>
         <div class="actions">
           <button id="reset">reset</button>
@@ -122,7 +121,7 @@
       import {
         init, setState, createDefaultPose,
         resolveJoints, solveArm,
-        drawRiggedPart, drawRiggedIdle, drawHeadAssembled,
+        drawRiggedPart, drawHeadAssembled,
         IDLE_PARTS, REST,
       } from './src/crew-rig.mjs';
 
@@ -356,34 +355,12 @@
       const T = { ...DEFAULTS };
 
       // ════════════════════════════════════════════════════════════
-      // IDLE HOLD — the character's real idle pose, sprite unchanged
-      // (drawRiggedIdle: legs/torso/bArm/head/fArm exactly as authored),
-      // with the pistol seated into the lead (fArm) hand.
-      //
-      // The idle fArm hand skin sits at sprite-run (x~1.5, y~-6.5)
-      // relative to fShoulder, so deriving the grip point from
-      // j.fShoulder each frame makes the pistol track the breathing
-      // shoulder lift automatically — gun stays glued to the hand.
-      // ════════════════════════════════════════════════════════════
-      const IDLE_HAND_DX = 1.5;   // lead-hand offset from fShoulder (sprite)
-      const IDLE_HAND_DY = -6.5;
-      function drawIdleHold() {
-        setState({ facing: FACING, mode: 'idle', af: performance.now() / 1000 });
-        const j = resolveJoints(pose);
-        const z = pose.zoom;
-        drawRiggedIdle(pose); // full idle, pose + sprite untouched
-        const gripWX = j.fShoulder.x + IDLE_HAND_DX + T.gripOffX;
-        const gripWY = j.fShoulder.y + IDLE_HAND_DY + T.gripOffY;
-        drawPistol(gripWX, gripWY, T.aimDeg, T.weaponScale, z);
-      }
-
-      // ════════════════════════════════════════════════════════════
-      // AIM — active stance: idle base (torso/head/legs breathe), but
-      // both arms re-solved to weapon targets via solveArm + drawn
-      // with the procedural IK-arm renderer. Draw order:
+      // Stance composition. Base joints from resolveJoints (idle, so
+      // the torso/head/legs breathe), arms re-solved to the weapon
+      // targets, drawn in depth order:
       //   legs -> support arm -> torso -> head -> gun arm + pistol
       // ════════════════════════════════════════════════════════════
-      function drawAim() {
+      function drawStance() {
         setState({ facing: FACING, mode: 'idle', af: performance.now() / 1000 });
         const j = resolveJoints(pose);
 
@@ -463,56 +440,48 @@
       }
 
       // ─── Render loop ──────────────────────────────────────────────
-      let viewMode = 'idle'; // 'idle' | 'aim' | 'design'
+      let viewMode = 'stance';
       function frame() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = '#0d0f15';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        if (viewMode === 'idle') drawIdleHold();
-        else if (viewMode === 'aim') drawAim();
+        if (viewMode === 'stance') drawStance();
         else drawDesign();
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
 
       // ─── View toggle ──────────────────────────────────────────────
-      const vIdle = document.getElementById('view-idle');
-      const vAim = document.getElementById('view-aim');
+      const vStance = document.getElementById('view-stance');
       const vDesign = document.getElementById('view-design');
       const panelTitle = document.getElementById('panel-title');
-      const allViewBtns = [vIdle, vAim, vDesign];
-      function setView(mode, btn, title) {
-        viewMode = mode;
-        allViewBtns.forEach((b) => b.classList.toggle('active', b === btn));
-        panelTitle.textContent = title;
-        buildSliders(mode);
-      }
-      vIdle.addEventListener('click', () => setView('idle', vIdle, 'Idle hold — pistol in the idle hand'));
-      vAim.addEventListener('click', () => setView('aim', vAim, 'Aim stance — procedural IK arm'));
-      vDesign.addEventListener('click', () => setView('design', vDesign, 'Pistol (design view — green=grip, red=muzzle)'));
+      vStance.addEventListener('click', () => {
+        viewMode = 'stance'; vStance.classList.add('active'); vDesign.classList.remove('active');
+        panelTitle.textContent = 'Stance tuning';
+      });
+      vDesign.addEventListener('click', () => {
+        viewMode = 'design'; vDesign.classList.add('active'); vStance.classList.remove('active');
+        panelTitle.textContent = 'Pistol (design view — green=grip, red=muzzle)';
+      });
 
       // ─── Sliders ──────────────────────────────────────────────────
       const SLIDER_DEFS = [
-        // idle + aim share grip/aim/scale
-        { key: 'gripOffX', label: 'grip offset X', min: -4, max: 4, step: 0.25, modes: ['idle', 'aim'] },
-        { key: 'gripOffY', label: 'grip offset Y', min: -4, max: 4, step: 0.25, modes: ['idle', 'aim'] },
-        { key: 'aimDeg', label: 'aim angle', min: -45, max: 45, step: 1, modes: ['idle', 'aim'] },
-        { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1, modes: ['idle', 'aim'] },
-        // aim-only arm targets
-        { key: 'gunHandX', label: 'gun hand X', min: -2, max: 12, step: 0.25, modes: ['aim'] },
-        { key: 'gunHandY', label: 'gun hand Y', min: 4, max: 16, step: 0.25, modes: ['aim'] },
-        { key: 'gunElbowDir', label: 'gun elbow side', min: -1, max: 1, step: 2, modes: ['aim'] },
-        { key: 'supHandX', label: 'support hand X', min: -4, max: 10, step: 0.25, modes: ['aim'] },
-        { key: 'supHandY', label: 'support hand Y', min: 4, max: 16, step: 0.25, modes: ['aim'] },
-        { key: 'supElbowDir', label: 'support elbow side', min: -1, max: 1, step: 2, modes: ['aim'] },
+        { key: 'gunHandX', label: 'gun hand X', min: -2, max: 12, step: 0.25 },
+        { key: 'gunHandY', label: 'gun hand Y', min: 4, max: 16, step: 0.25 },
+        { key: 'gunElbowDir', label: 'gun elbow side', min: -1, max: 1, step: 2 },
+        { key: 'supHandX', label: 'support hand X', min: -4, max: 10, step: 0.25 },
+        { key: 'supHandY', label: 'support hand Y', min: 4, max: 16, step: 0.25 },
+        { key: 'supElbowDir', label: 'support elbow side', min: -1, max: 1, step: 2 },
+        { key: 'aimDeg', label: 'aim angle', min: -45, max: 45, step: 1 },
+        { key: 'gripOffX', label: 'grip offset X', min: -3, max: 3, step: 0.25 },
+        { key: 'gripOffY', label: 'grip offset Y', min: -3, max: 3, step: 0.25 },
+        { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1 },
       ];
       const slidersEl = document.getElementById('sliders');
       const valEls = {};
-      function buildSliders(mode) {
+      function buildSliders() {
         slidersEl.innerHTML = '';
-        for (const k in valEls) delete valEls[k];
-        const defs = SLIDER_DEFS.filter((d) => !d.modes || d.modes.includes(mode));
-        for (const def of defs) {
+        for (const def of SLIDER_DEFS) {
           const row = document.createElement('div');
           row.className = 'slider-row';
           const lab = document.createElement('label');
@@ -531,13 +500,13 @@
           slidersEl.appendChild(row);
         }
       }
-      buildSliders('idle');
+      buildSliders();
 
       document.getElementById('reset').addEventListener('click', () => {
         Object.assign(T, DEFAULTS);
-        for (const key in valEls) {
-          valEls[key].input.value = T[key];
-          valEls[key].val.textContent = T[key];
+        for (const def of SLIDER_DEFS) {
+          valEls[def.key].input.value = T[def.key];
+          valEls[def.key].val.textContent = T[def.key];
         }
       });
       document.getElementById('copy').addEventListener('click', async () => {
