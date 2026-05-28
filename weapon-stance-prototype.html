@@ -137,7 +137,7 @@
         init, setState, createDefaultPose,
         resolveJoints, solveArm,
         drawRiggedPart, drawWalkLegsHalf, drawHeadAssembled,
-        IDLE_PARTS, REST, userPalette, drawPack,
+        IDLE_PARTS, REST, userPalette, drawPack, drawRiggedIdle,
       } from './src/crew-rig.mjs';
 
       // ════════════════════════════════════════════════════════════
@@ -1169,21 +1169,9 @@
         setState({ facing: FACING, mode: 'idle', af: t });
         const j = resolveJoints(pose);
         const z = pose.zoom;
-        const gunSh = { x: j.fShoulder.x, y: j.fShoulder.y };
-        const supSh = { x: j.bShoulder.x, y: j.bShoulder.y };
-        const gunArm = solveArm(gunSh.x, gunSh.y, 2.5, 6.5, -1, REST.upperArm, REST.forearm);
-        const supArm = solveArm(supSh.x, supSh.y, -1, 7, 1, REST.upperArm, REST.forearm);
-        drawHolsters(j, z, 'back', true);
-        drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
-        drawHolsters(j, z, 'thigh', true);
-        drawPack(j, pose, 'body');
-        drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
-        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
-        drawShirtWaistFill(j, z);
-        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
-        drawPack(j, pose, 'strap');
-        drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-        drawHand(gunArm.hand, z);
+        drawHolsters(j, z, 'back', true); // behind the body
+        drawRiggedIdle(pose); // authentic idle body (legs, pack, torso, arms, head, strap)
+        drawHolsters(j, z, 'thigh', true); // sidearm on the front thigh
       }
 
       // ─── Render loop ──────────────────────────────────────────────
