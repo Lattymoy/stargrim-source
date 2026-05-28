@@ -6475,27 +6475,19 @@ function drawPack(j, p, phase) {
       Math.ceil(z),
     );
   };
-  const rn = (dx, dy, w, c) => {
-    for (let i = 0; i < w; i++) px(dx + i, dy, c);
-  };
 
   if (phase === 'body') {
-    // Rucksack body, sitting behind the back (-x). Rows bottom->top.
-    rn(-4, -3, 3, EDGE); // rounded bottom
-    rn(-4, -2, 1, EDGE);
-    rn(-3, -2, 2, DK);
-    rn(-4, -1, 1, EDGE);
-    rn(-3, -1, 2, MID);
-    rn(-4, 0, 1, EDGE);
-    rn(-3, 0, 2, MID); // mid lash strap (cinch)
-    rn(-4, 1, 1, EDGE);
-    rn(-3, 1, 2, MID);
-    rn(-4, 2, 1, EDGE);
-    rn(-3, 2, 2, LIT); // upper body catches light
-    rn(-4, 3, 4, LIT); // top lid (overhangs toward body)
-    rn(-4, 4, 3, MID); // lid top edge
-    // cinch strap detail across the body
-    rn(-4, 0, 3, DK);
+    // A compact rounded bump on the upper-mid back. The inner columns
+    // tuck BEHIND the torso (back edge ~x=-2), so only the rounded
+    // bulge protrudes past the back of the silhouette - it reads as a
+    // worn pack, not a slab layered behind the whole body.
+    const row = (lx, dy, cols) => cols.forEach((c, i) => px(lx + i, dy, c));
+    row(-3, 5, [EDGE, MID, MID]); // top cap (rounded)
+    row(-4, 4, [EDGE, LIT, LIT, MID]);
+    row(-5, 3, [EDGE, MID, MID, MID, MID]); // widest point of the bulge
+    row(-5, 2, [EDGE, DK, MID, MID, MID]); // cinch strap line
+    row(-4, 1, [EDGE, MID, DK, MID]);
+    row(-3, 0, [EDGE, DK, DK]); // bottom cap (rounded)
   } else {
     // Shoulder strap over the FRONT shoulder, down the chest.
     px(2, 3, STRAP);
