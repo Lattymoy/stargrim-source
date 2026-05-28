@@ -235,7 +235,7 @@
       const RIFLE = {
         grip: [-0.5, -1],     // rear hand — pistol grip
         foreGrip: [4.5, 0.5], // front hand — handguard
-        muzzle: [10, 1],
+        muzzle: [10, 0],      // bore (muzzle flash sits here, on the barrel line)
         gripAngle: -90,
         runs: [
           // top crown (dark edge) — stock through barrel
@@ -381,16 +381,30 @@
       // add the detail.
       // ════════════════════════════════════════════════════════════
       let fireTime = -999;     // s timestamp of the last shot
-      let shellTime = -999;    // s timestamp for the ejected casing
-      let shellOrigin = { x: 0, y: 0 }; // ejection-port world pos at fire
       let lastEject = { x: 0, y: 0 };   // cached each frame from the gun body
       let autoFire = false;
       const FIRE_INTERVAL = 0.34; // auto-fire cadence (s)
 
+      // Ejected shell casings — each is a physical sprite that arcs out,
+      // falls under gravity, lands on the floor and STAYS there (the
+      // pile accumulates, capped). Each casing's position is recomputed
+      // from its spawn state every frame; past its landing time it rests.
+      const FLOOR_Y = 0;       // feet / floor world Y
+      const CASING_G = -55;    // gravity (world units / s^2)
+      const MAX_CASINGS = 30;
+      const casings = [];
+
       function fire() {
         fireTime = performance.now() / 1000;
-        shellTime = fireTime;
-        shellOrigin = { x: lastEject.x, y: lastEject.y };
+        // Eject a casing up + forward from the gun body; precompute the
+        // landing time so it can rest on the floor afterwards.
+        const ox = lastEject.x, oy = lastEject.y;
+        const vx = 1.5 + Math.random() * 1.5;  // forward
+        const vy = 8 + Math.random() * 3;       // up
+        const a = 0.5 * CASING_G, b = vy, cc = oy - FLOOR_Y;
+        const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
+        casings.push({ spawnT: fireTime, ox, oy, vx, vy, tLand, xLand: ox + vx * tLand });
+        if (casings.length > MAX_CASINGS) casings.shift();
       }
 
       // Muzzle flash — a star at the muzzle, oriented along aim, that
@@ -412,20 +426,29 @@
         ctx.restore();
       }
 
-      // Ejected shell casing — a brass pixel arcing up + back, falling
-      // under gravity, over ~0.45s.
-      function drawShell(t, z) {
-        const tt = t - shellTime;
-        if (tt < 0 || tt > 0.45) return;
-        const vx = -2, vy = 10, g = -55; // up + back (toward shooter), gravity
-        const x = shellOrigin.x + vx * tt;
-        const y = shellOrigin.y + vy * tt + 0.5 * g * tt * tt;
-        const flick = Math.floor(tt * 30) % 2;
+      // Draw all casings — flying ones arc + tumble; landed ones lie
+      // flat on the floor and persist (the pile builds up).
+      function drawCasings(t, z) {
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(FACING, 1);
-        worldPx(Math.round(x), Math.round(y), '#d8b24e', z);
-        if (flick) worldPx(Math.round(x) + 1, Math.round(y), '#a8842f', z);
+        const BR = '#d8b24e', BRD = '#a8842f', HI = '#f0d27a';
+        for (const c of casings) {
+          const tt = t - c.spawnT;
+          if (tt < 0) continue;
+          if (tt < c.tLand) {
+            // flying — tumbling 2px casing
+            const x = Math.round(c.ox + c.vx * tt);
+            const y = Math.round(c.oy + c.vy * tt + 0.5 * CASING_G * tt * tt);
+            if (Math.floor(tt * 38) % 2) { worldPx(x, y, HI, z); worldPx(x, y + 1, BRD, z); }
+            else { worldPx(x, y, BR, z); worldPx(x + 1, y, BRD, z); }
+          } else {
+            // landed — lies flat on the floor and stays
+            const x = Math.round(c.xLand);
+            worldPx(x, FLOOR_Y, BR, z);
+            worldPx(x + 1, FLOOR_Y, BRD, z);
+          }
+        }
         ctx.restore();
       }
 
@@ -539,16 +562,23 @@
         const kick = T.recoilBack * renv;
         const kx = kick * Math.cos(aimBaseR), ky = kick * Math.sin(aimBaseR);
         const aimEff = T.aimDeg + T.recoilClimb * renv;
+        // Lead-arm kick: the rifle's front (lead) hand already rises with
+        // the muzzle climb because it follows the foregrip. The pistol's
+        // lead hand is the gun hand, which otherwise only kicks back — so
+        // give it (and the braced support hand) the same upward jerk,
+        // scaled off the climb. Rifle keeps leadUp 0 (its lead is the
+        // foregrip-following front hand).
+        const leadUp = WEAPONS[currentWeapon].foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
 
         // Shoulder positions (rig anchor + tunable offset).
         const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
         const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
 
         const gunArm = solveArm(
-          gunSh.x, gunSh.y, T.gunHandX - kx, T.gunHandY + bob - ky,
+          gunSh.x, gunSh.y, T.gunHandX - kx, T.gunHandY + bob - ky + leadUp,
           T.gunElbowDir, REST.upperArm, REST.forearm);
         const supArm = solveArm(
-          supSh.x, supSh.y, T.supHandX - kx, T.supHandY + bob - ky,
+          supSh.x, supSh.y, T.supHandX - kx, T.supHandY + bob - ky + leadUp,
           T.supElbowDir, REST.upperArm, REST.forearm);
 
         const z = pose.zoom;
@@ -609,7 +639,7 @@
         if (since >= 0 && since < FLASH_DUR) {
           drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
         }
-        drawShell(t, z);
+        drawCasings(t, z);
 
         // Lead leg ('back' half) on top, walking only.
         if (walking) drawWalkLegsHalf(j, pose, 'back', false);
