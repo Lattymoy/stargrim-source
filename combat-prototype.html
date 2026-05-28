@@ -1237,11 +1237,6 @@
           drawHand(gunArm.hand, z);
           if (walking) drawWalkLegsHalf(j, pose, 'back', false);
           if (applyScale) ctx.restore();
-          // World-anchored ground litter persists across weapon
-          // switches (drawn for melee too, even though it only
-          // spawns from ranged fire / reload).
-          drawCasings(t, z);
-          drawDroppedMags(t, z);
           return;
         }
 
@@ -1345,11 +1340,6 @@
 
         if (walking) drawWalkLegsHalf(j, pose, 'back', false);
         if (applyScale) ctx.restore();
-        // World-anchored ground litter, drawn after the squash wrapper
-        // so it isn't scaled with the player + projects through the
-        // camera in fixed world space.
-        drawCasings(t, z);
-        drawDroppedMags(t, z);
       }
 
       function drawTracers() {
@@ -1377,6 +1367,12 @@
         // pickups sit on the floor, behind actors
         for (const p of pickups) drawPickup(p);
         drawParticles(); // dust + speed-lines on the floor, behind actors
+        // World-anchored ground litter (shell casings, ejected mags)
+        // on the floor BEHIND the actors, so the player + enemies walk
+        // OVER it rather than it overlapping them.
+        const litterT = performance.now() / 1000;
+        drawCasings(litterT, pose.zoom);
+        drawDroppedMags(litterT, pose.zoom);
         // depth-sort actors (player + enemies) back-to-front by corridor Y
         const actors = enemies.filter((e) => !e.dead).map((e) => ({ kind: 'e', y: e.y, e }));
         actors.push({ kind: 'p', y: player.y });
