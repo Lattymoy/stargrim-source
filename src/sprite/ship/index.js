@@ -1,0 +1,189 @@
+// ─────────────────────────────────────────────────────────────────
+// Procedural Ship System - public entry.
+//
+// A ship is described by a ShipSpec (plain data). generateShip() turns
+// it into two baked sprite payloads (top + side) ready for a renderer.
+//
+//   import { generateShip, defaultShipSpec } from './src/sprite/ship/index.js';
+//   const ship = generateShip(defaultShipSpec());
+//   // ship.top.runs / ship.side.runs  -> draw with the rig run renderer
+//
+// ShipSpec schema (every field has a sane default via sanitizeSpec):
+//   hull:    { length, beam, noseTaper(0..1), tailTaper(0..1),
+//              profile: 'spindle'|'wedge'|'slab' }
+//   cockpit: { size, posT(0..1 toward nose), tint(GLASS key),
+//              style: 'bubble'|'slit' }
+//   engines: { count(1..3), size, glow(GLOW key), intensity(0..1),
+//              spread(0..1), style: 'single'|'twin'|'triple'|'none' }
+//   wings:   { span, sweep(-1..1), rootT(0..1),
+//              style: 'delta'|'straight'|'forked'|'none' }
+//   greebles:{ density(0..1), seed }
+//   palette: { hull(HULL key), accent(ACCENT key) }
+// ─────────────────────────────────────────────────────────────────
+
+import { makeShipPalette, HULL_RAMPS, ACCENT_RAMPS, GLASS_RAMPS, GLOW_RAMPS } from './palette.js';
+import { computeLayout, clamp, clamp01 } from './anatomy.js';
+import { composeShipTop, composeShipSide } from './compose.js';
+import { bakeView } from './bake.js';
+
+const PROFILES = ['spindle', 'wedge', 'slab'];
+const WING_STYLES = ['delta', 'straight', 'forked', 'none'];
+
+/** A clean, balanced default ship. */
+export function defaultShipSpec() {
+  return {
+    hull: { length: 28, beam: 16, noseTaper: 0.18, tailTaper: 0.68, profile: 'spindle' },
+    cockpit: { size: 3, posT: 0.66, tint: 'teal', style: 'bubble' },
+    engines: { count: 2, size: 2, glow: 'ionBlue', intensity: 0.65, spread: 0.7, style: 'twin' },
+    wings: { span: 6, sweep: 0.5, rootT: 0.4, style: 'delta' },
+    greebles: { density: 0.45, seed: 1 },
+    palette: { hull: 'gunmetal', accent: 'ion' },
+  };
+}
+
+/** Pick from a list deterministically by hashing the seed + salt. */
+function pick(list, r) {
+  return list[Math.floor(clamp01(r) * list.length) % list.length];
+}
+
+function rng(seed) {
+  let s = (seed | 0) >>> 0 || 1;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967295;
+  };
+}
+
+/** Generate a coherent random ship from a single integer seed. */
+export function randomShipSpec(seed = (Math.random() * 1e9) | 0) {
+  const r = rng(seed);
+  const hullKeys = Object.keys(HULL_RAMPS);
+  const accentKeys = Object.keys(ACCENT_RAMPS);
+  const glassKeys = Object.keys(GLASS_RAMPS);
+  const glowKeys = Object.keys(GLOW_RAMPS);
+  const count = 1 + Math.floor(r() * 3);
+  const styleByCount = { 1: 'single', 2: 'twin', 3: 'triple' };
+  return {
+    hull: {
+      length: Math.round(22 + r() * 16),
+      beam: Math.round(11 + r() * 12),
+      noseTaper: 0.1 + r() * 0.35,
+      tailTaper: 0.45 + r() * 0.45,
+      profile: pick(PROFILES, r()),
+    },
+    cockpit: {
+      size: 2 + Math.floor(r() * 3),
+      posT: 0.5 + r() * 0.3,
+      tint: pick(glassKeys, r()),
+      style: 'bubble',
+    },
+    engines: {
+      count,
+      size: 1 + Math.floor(r() * 3),
+      glow: pick(glowKeys, r()),
+      intensity: 0.4 + r() * 0.55,
+      spread: 0.4 + r() * 0.55,
+      style: styleByCount[count],
+    },
+    wings: {
+      span: 3 + Math.floor(r() * 7),
+      sweep: r() * 2 - 1,
+      rootT: 0.3 + r() * 0.35,
+      style: pick(WING_STYLES, r()),
+    },
+    greebles: { density: 0.2 + r() * 0.6, seed: seed ^ 0x1234 },
+    palette: { hull: pick(hullKeys, r()), accent: pick(accentKeys, r()) },
+  };
+}
+
+/** Clamp/fill a partial or untrusted spec into a valid one. */
+export function sanitizeSpec(input = {}) {
+  const d = defaultShipSpec();
+  const s = input;
+  const h = s.hull || {};
+  const c = s.cockpit || {};
+  const e = s.engines || {};
+  const w = s.wings || {};
+  const g = s.greebles || {};
+  const p = s.palette || {};
+  const oneOf = (val, list, def) => (list.includes(val) ? val : def);
+  const count = clamp(e.count ?? d.engines.count, 1, 3) | 0;
+  return {
+    hull: {
+      length: clamp(Math.round(h.length ?? d.hull.length), 8, 64),
+      beam: clamp(Math.round(h.beam ?? d.hull.beam), 4, 40),
+      noseTaper: clamp01(h.noseTaper ?? d.hull.noseTaper),
+      tailTaper: clamp01(h.tailTaper ?? d.hull.tailTaper),
+      profile: oneOf(h.profile, PROFILES, d.hull.profile),
+    },
+    cockpit: {
+      size: clamp(Math.round(c.size ?? d.cockpit.size), 1, 8),
+      posT: clamp01(c.posT ?? d.cockpit.posT),
+      tint: oneOf(c.tint, Object.keys(GLASS_RAMPS), d.cockpit.tint),
+      style: oneOf(c.style, ['bubble', 'slit'], d.cockpit.style),
+    },
+    engines: {
+      count,
+      size: clamp(Math.round(e.size ?? d.engines.size), 1, 5),
+      glow: oneOf(e.glow, Object.keys(GLOW_RAMPS), d.engines.glow),
+      intensity: clamp01(e.intensity ?? d.engines.intensity),
+      spread: clamp01(e.spread ?? d.engines.spread),
+      style: oneOf(
+        e.style,
+        ['single', 'twin', 'triple', 'none'],
+        { 1: 'single', 2: 'twin', 3: 'triple' }[count],
+      ),
+    },
+    wings: {
+      span: clamp(Math.round(w.span ?? d.wings.span), 0, 20),
+      sweep: clamp(w.sweep ?? d.wings.sweep, -1, 1),
+      rootT: clamp01(w.rootT ?? d.wings.rootT),
+      style: oneOf(w.style, WING_STYLES, d.wings.style),
+    },
+    greebles: {
+      density: clamp01(g.density ?? d.greebles.density),
+      seed: (g.seed ?? d.greebles.seed) | 0,
+    },
+    palette: {
+      hull: oneOf(p.hull, Object.keys(HULL_RAMPS), d.palette.hull),
+      accent: oneOf(p.accent, Object.keys(ACCENT_RAMPS), d.palette.accent),
+    },
+  };
+}
+
+/**
+ * Build both baked views for a spec.
+ * @param {object} rawSpec ShipSpec (will be sanitized)
+ * @returns {{ top, side, spec, layout }}
+ */
+export function generateShip(rawSpec = defaultShipSpec()) {
+  const spec = sanitizeSpec(rawSpec);
+  const palette = makeShipPalette(spec.palette);
+  const layout = computeLayout(spec);
+  const top = bakeView(composeShipTop(spec, palette, layout), 'top');
+  const side = bakeView(composeShipSide(spec, palette, layout), 'side');
+  return { top, side, spec, layout };
+}
+
+/** Lower-level: composed Grids without baking (for PNG inspection). */
+export function generateShipGrids(rawSpec = defaultShipSpec()) {
+  const spec = sanitizeSpec(rawSpec);
+  const palette = makeShipPalette(spec.palette);
+  const layout = computeLayout(spec);
+  return {
+    top: composeShipTop(spec, palette, layout).grid,
+    side: composeShipSide(spec, palette, layout).grid,
+    spec,
+    layout,
+  };
+}
+
+export {
+  makeShipPalette,
+  HULL_RAMPS,
+  ACCENT_RAMPS,
+  GLASS_RAMPS,
+  GLOW_RAMPS,
+  PROFILES,
+  WING_STYLES,
+};
