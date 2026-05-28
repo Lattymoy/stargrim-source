@@ -6465,6 +6465,7 @@ function drawPack(j, p, phase) {
   const DK = packShade(base, 0.72);
   const EDGE = packShade(base, 0.55);
   const STRAP = packShade(base, 0.88);
+  const BUCKLE = packShade(base, 1.55);
   const a = packAnchor(j);
   // Body rides the spine anchor + PACK_TUNE (offset/scaled). Straps are
   // anchored to the SHOULDER (same reference as the torso) so they track
@@ -6492,6 +6493,18 @@ function drawPack(j, p, phase) {
     for (let i = 0; i < w; i++) px(dx + i, dy, c);
   };
 
+  // Thin strap: half a unit wide, anchored to the INTERIOR edge (toward
+  // the body centre). The outer half of the column is dropped so the
+  // strap reads as a thin line rather than a full body-width block.
+  const full = Math.ceil(z);
+  const tw = Math.max(1, Math.round(z * 0.5));
+  const spx = (dx, dy, c) => {
+    ctx.fillStyle = c;
+    const x0 = Math.floor((ax + dx) * z);
+    const x = dx > 0 ? x0 : x0 + full - tw; // right keeps left edge, left keeps right edge
+    ctx.fillRect(x, Math.floor(-(ay + dy + 1) * z), tw, Math.ceil(z));
+  };
+
   if (phase === 'body') {
     // Original rucksack body: a tall rounded box sitting behind the
     // back (-x). It is drawn BEFORE the torso/arms (see draw order), so
@@ -6512,20 +6525,22 @@ function drawPack(j, p, phase) {
     rn(-4, 4, 3, MID); // lid top edge
     rn(-4, 0, 3, DK); // cinch strap detail
   } else if (phase === 'strapBack') {
-    // Left (far) shoulder strap. Drawn just before the back arm so the
-    // arm covers it - matching the near strap under the front arm.
-    px(-2, -1, STRAP);
-    px(-2, -2, STRAP);
-    px(-2, -3, STRAP);
-    px(-2, -4, STRAP);
-    px(-2, -5, STRAP);
+    // Left (far) shoulder strap - thin, interior edge. Drawn just before
+    // the back arm so the arm covers it.
+    spx(-2, -1, STRAP);
+    spx(-2, -2, STRAP);
+    spx(-2, -3, STRAP);
+    spx(-2, -4, STRAP);
+    spx(-2, -5, STRAP);
+    spx(-2, -5, BUCKLE);
   } else {
-    // Right (near) shoulder strap, under the front arm.
-    px(2, -1, STRAP);
-    px(2, -2, STRAP);
-    px(2, -3, STRAP);
-    px(2, -4, STRAP);
-    px(2, -5, STRAP);
+    // Right (near) shoulder strap - thin, interior edge, under the front arm.
+    spx(2, -1, STRAP);
+    spx(2, -2, STRAP);
+    spx(2, -3, STRAP);
+    spx(2, -4, STRAP);
+    spx(2, -5, STRAP);
+    spx(2, -5, BUCKLE);
   }
   ctx.restore();
 }
