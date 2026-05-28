@@ -552,6 +552,8 @@
       const casings = [];
       let fireTime = -999;
       let lastEject = { x: 0, y: 0 };
+      let lastMuzzle = { x: 0, y: 0 }; // barrel-tip local rig-units (bullet spawn)
+      const bullets = [];              // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
       const CASING_PX = [
         { dx: -1, dy: 0, c: '#efce6f' },
         { dx: 0, dy: 0, c: '#d8b24e' },
@@ -837,7 +839,7 @@
 
       const enemies = [];   // {x, y, hp, hitCd, dead}
       const pickups = [];   // {x, y, type:'hp'|'ammo'}
-      const tracers = [];   // {x1,y1,x2,y2,t} screen-space muzzle tracers
+      // (ranged fire spawns world-anchored pixel bullets - see `bullets`)
       let spawnTimer = 1.0;
 
       // --- rig driver -------------------------------------------------
@@ -868,7 +870,7 @@
       let speedLineSpawnT = 0;
       const particles = []; // {x (world), y (depth), t, life, kind, ...}
       // Locomotion juice state - all driven by the tick loop and read
-      // by drawPlayer / drawTracers. Only the PLAYER bobs (per-character
+      // by drawPlayer. Only the PLAYER bobs (per-character
       // bob, not full camera bob) so enemies / pickups / floor stay
       // visually stable while the player visibly bounces with each step.
       let playerBobY = 0;        // total integer Y offset on the player rig
@@ -929,11 +931,17 @@
           w.ammo -= 1;
           fire(); // recoil envelope + muzzle flash + ejected casing
           target.e.hp -= w.dmg;
-          // Tracer endpoint anchored to the enemy's WORLD position at
-          // fire time (re-projected each frame in drawTracers so the
-          // line scrolls with the camera). The muzzle end uses the
-          // player's live position so it stays at the gun barrel.
-          tracers.push({ wx2: target.e.x, wy2: target.e.y, t: 0 });
+          // Spawn a pixel bullet from the barrel tip (world-anchored)
+          // to the enemy chest. lastMuzzle is the gun's muzzle anchor
+          // in local rig-units (cached each frame in drawPlayer); convert
+          // to world via the facing + zoom so the round exits the barrel
+          // accurately and flies to the target.
+          const z = pose.zoom;
+          bullets.push({
+            t: 0, life: 0.07,
+            x0: player.x + facing * lastMuzzle.x * z, d0: player.y, h0: lastMuzzle.y,
+            x1: target.e.x, d1: target.e.y, h1: 6,
+          });
         }
         if (target.e.hp <= 0 && !target.e.dead) {
           target.e.dead = true;
@@ -1333,6 +1341,7 @@
         const FLASH_FWD = 1.0;
         const muzWX = gripWX + (mdx * ac - mdy * as) + FLASH_FWD * ac;
         const muzWY = gripWY + (mdx * as + mdy * ac) + FLASH_FWD * as;
+        lastMuzzle = { x: muzWX, y: muzWY }; // barrel tip for bullet spawn
         const FLASH_DUR = 0.05;
         if (since >= 0 && since < FLASH_DUR) {
           drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
@@ -1342,23 +1351,37 @@
         if (applyScale) ctx.restore();
       }
 
-      function drawTracers() {
-        if (tracers.length === 0) return;
-        const handUp = 11 * TUNING.ZOOM;
-        const enemyChest = 6 * TUNING.ZOOM;
-        // Muzzle anchored to the player's LIVE position INCLUDING the
-        // per-frame bob, so the tracer's origin stays welded to the
-        // gun barrel as the player dips on each foot-plant. Target
-        // endpoint re-projects from the world coord stored at fire
-        // time, so the line scrolls past with the rest of the world.
-        const x1 = sx(player.x), y1 = sy(player.y) + playerBobY - handUp;
-        for (const tr of tracers) {
-          const a = 1 - tr.t / 0.08;
-          if (a <= 0) continue;
-          const x2 = sx(tr.wx2), y2 = sy(tr.wy2) - enemyChest;
-          ctx.strokeStyle = `rgba(255,225,150,${a})`;
-          ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      function drawBullets() {
+        if (bullets.length === 0) return;
+        const z = pose.zoom;
+        const blk = Math.ceil(z);
+        for (const b of bullets) {
+          const p = Math.min(1, b.t / b.life);
+          // Current head position (lerp muzzle -> target), projected.
+          const wx = b.x0 + (b.x1 - b.x0) * p;
+          const depth = b.d0 + (b.d1 - b.d0) * p;
+          const h = b.h0 + (b.h1 - b.h0) * p;
+          const headX = Math.round(sx(wx));
+          const headY = Math.round(sy(depth) - h * z);
+          // Flight direction in screen space (muzzle -> target).
+          const s0x = sx(b.x0), s0y = sy(b.d0) - b.h0 * z;
+          const ex = sx(b.x1), ey = sy(b.d1) - b.h1 * z;
+          let dx = ex - s0x, dy = ey - s0y;
+          const len = Math.hypot(dx, dy) || 1;
+          dx /= len; dy /= len;
+          // Detailed pixel bullet: white-hot tip tapering to an orange
+          // tail, blocks stepped backward by one pixel-unit along -dir.
+          const body = ['#fffbe6', '#ffe79a', '#ffc24f', '#ff8a2a'];
+          for (let i = 0; i < body.length; i++) {
+            ctx.fillStyle = body[i];
+            ctx.fillRect(headX - Math.round(dx * i * z), headY - Math.round(dy * i * z), blk, blk);
+          }
+          // Bright muzzle-side spark on the first couple frames so the
+          // round visibly leaves the barrel.
+          if (p < 0.25) {
+            ctx.fillStyle = '#fffbe6';
+            ctx.fillRect(Math.round(s0x), Math.round(s0y), blk, blk);
+          }
         }
       }
 
@@ -1380,7 +1403,7 @@
         for (const a of actors) {
           if (a.kind === 'e') drawEnemy(a.e); else drawPlayer();
         }
-        drawTracers();
+        drawBullets();
       }
 
       // =========================================================
@@ -1670,9 +1693,9 @@
           }
         }
 
-        // cull dead enemies + advance tracers
+        // cull dead enemies + advance bullets
         for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
-        for (let i = tracers.length - 1; i >= 0; i--) { tracers[i].t += dt; if (tracers[i].t > 0.08) tracers.splice(i, 1); }
+        for (let i = bullets.length - 1; i >= 0; i--) { bullets[i].t += dt; if (bullets[i].t > bullets[i].life) bullets.splice(i, 1); }
 
         // respawn player if dead (prototype: just reset hp)
         if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
