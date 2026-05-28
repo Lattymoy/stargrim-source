@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Combat Prototype - Project Pace</title>
+    <style>
+      :root {
+        --bg: #0d0f15;
+        --text: #c8ceda;
+        --accent: #ffaa3d;
+        --joystick-base: rgba(120, 130, 160, 0.18);
+        --joystick-ring: rgba(180, 195, 230, 0.35);
+        --joystick-knob: rgba(255, 200, 100, 0.85);
+        --joystick-knob-active: rgba(255, 220, 130, 1);
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        height: 100%; overflow: hidden;
+        background: var(--bg); color: var(--text);
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        touch-action: none; user-select: none; -webkit-user-select: none;
+      }
+      #app {
+        position: fixed; inset: 0;
+        max-width: 480px; left: 50%; transform: translateX(-50%);
+        display: flex; flex-direction: column;
+      }
+      #stage {
+        width: 100%; flex: 1 1 auto; min-height: 0;
+        object-fit: contain; image-rendering: pixelated;
+        background: #0d0f15; touch-action: none;
+      }
+      #hud {
+        position: absolute; top: 0; left: 0; right: 0;
+        padding: 8px 10px; font-size: 12px; line-height: 1.5;
+        pointer-events: none; z-index: 5;
+        display: flex; flex-direction: column; gap: 4px;
+      }
+      .bar-wrap {
+        display: flex; align-items: center; gap: 6px;
+      }
+      .bar-label { width: 34px; color: #8b93a5; }
+      .bar { flex: 1; height: 10px; max-width: 160px; border: 1px solid #2a3040; border-radius: 2px; overflow: hidden; background: #161a24; }
+      .bar > span { display: block; height: 100%; }
+      #hp-fill { background: #e25555; }
+      #wpn-line { color: var(--accent); font-weight: bold; }
+      #wpn-line .ammo { color: var(--text); font-weight: normal; }
+      #wave-line { color: #8b93a5; }
+
+      #joystick-zone {
+        position: absolute; left: 0; right: 0; bottom: 0; height: 56%;
+        z-index: 3;
+      }
+      #joystick-visual {
+        position: absolute; width: 0; height: 0; display: none; z-index: 4;
+        pointer-events: none;
+      }
+      #joystick-visual.active { display: block; }
+      #joystick-visual .base {
+        position: absolute; width: 96px; height: 96px; left: -48px; top: -48px;
+        border-radius: 50%; background: var(--joystick-base);
+        border: 2px solid var(--joystick-ring);
+      }
+      #joystick-visual .knob {
+        position: absolute; width: 44px; height: 44px; left: -22px; top: -22px;
+        border-radius: 50%; background: var(--joystick-knob);
+        transition: background 0.06s;
+      }
+      #joystick-visual.active .knob { background: var(--joystick-knob-active); }
+
+      #controls {
+        position: absolute; right: 12px; bottom: 24px; z-index: 6;
+        display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+      }
+      #controls button {
+        min-height: 56px; min-width: 56px; padding: 0 16px;
+        border: 1px solid #3a4255; border-radius: 12px;
+        background: rgba(35, 39, 52, 0.92); color: var(--text);
+        font-family: inherit; font-size: 14px; font-weight: bold;
+      }
+      #controls button:active { background: var(--accent); color: #1a1308; }
+      #swap-wpn { font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="stage" width="320" height="300"></canvas>
+      <div id="hud">
+        <div class="bar-wrap"><span class="bar-label">HP</span><div class="bar"><span id="hp-fill" style="width:100%"></span></div></div>
+        <div id="wpn-line">PISTOL <span class="ammo" id="ammo-txt">12 / 12</span></div>
+        <div id="wave-line">enemies: <span id="enemy-cnt">0</span></div>
+      </div>
+      <div id="joystick-zone"></div>
+      <div id="joystick-visual">
+        <div class="base"></div>
+        <div class="knob"></div>
+      </div>
+      <div id="controls">
+        <button id="swap-wpn">WEAPON</button>
+      </div>
+    </div>
+
+    <script type="module">
+      // =========================================================
+      // Combat Prototype - Project Pace
+      //
+      // Corridor arena. Joystick moves the player (X scrolls, Y is
+      // clamped to the corridor depth). Placeholder enemies approach
+      // and the player AUTO-targets/attacks the nearest in range:
+      // ranged weapons hitscan + spend ammo, melee swings in close.
+      // Enemies drop health / ammo pickups so ammo is finite.
+      // The WEAPON button cycles pistol -> rifle -> machete.
+      //
+      // Built on movement-prototype.html (joystick + crew-rig
+      // distance-locked walk cadence). Enemies are simple shapes;
+      // only the player uses the rig (init() repositions its origin
+      // each frame so it can stand anywhere in the corridor).
+      // =========================================================
+      import {
+        init, setState, createDefaultPose,
+        drawRiggedIdle, drawRiggedWalk,
+      } from './src/crew-rig.mjs';
+
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      const W = canvas.width, H = canvas.height;
+
+      const TUNING = {
+        // --- movement feel ---
+        MAX_SPEED: 120,           // world px/sec at full joystick (was 90: snappier)
+        ACCEL: 14,                // velocity smoothing - higher = snappier
+        DEAD_ZONE: 0.08,
+        JOY_RADIUS: 60,
+        FACING_LERP: 18,
+        WALK_SPEED: 2.8,
+        DIST_PER_CYCLE: 26,
+        IDLE_THRESHOLD: 5,
+        // --- sprite ---
+        ZOOM: 3,                  // bigger than movement proto's 2
+        // --- corridor (screen Y band where feet stand) ---
+        CORRIDOR_TOP: 100,        // far edge of the walkable floor
+        CORRIDOR_BOTTOM: 210,     // near edge of the walkable floor
+        // --- enemies ---
+        ENEMY_HP: 30,
+        ENEMY_SPEED: 42,          // world px/sec approach
+        ENEMY_CONTACT_RANGE: 18,  // how close before it can hit the player
+        ENEMY_DMG: 6,             // damage per hit
+        ENEMY_HIT_CD: 0.8,        // seconds between an enemy's hits
+        SPAWN_INTERVAL: 2.0,      // seconds between spawns
+        MAX_ENEMIES: 5,
+        // --- pickups ---
+        PICKUP_RADIUS: 16,
+        HEAL_AMOUNT: 20,
+        AMMO_AMOUNT: 8,
+        // --- player ---
+        PLAYER_HP: 100,
+      };
+      const AF_DIST_FACTOR =
+        (Math.PI * 2 / TUNING.DIST_PER_CYCLE) / (TUNING.WALK_SPEED * 2.2);
+      const CORRIDOR_DEPTH = TUNING.CORRIDOR_BOTTOM - TUNING.CORRIDOR_TOP;
+
+      // --- weapons ----------------------------------------------------
+      // range/melee in world px; fireRate in shots/sec; ammo finite for
+      // ranged, machete is melee (infinite, no ammo).
+      const WEAPONS = [
+        { name: 'PISTOL',  melee: false, range: 130, fireRate: 2.5, dmg: 12, ammo: 12, maxAmmo: 12, color: '#ffd27a' },
+        { name: 'RIFLE',   melee: false, range: 200, fireRate: 6.0, dmg: 8,  ammo: 30, maxAmmo: 30, color: '#9fd2ff' },
+        { name: 'MACHETE', melee: true,  range: 34,  fireRate: 2.2, dmg: 26, ammo: Infinity, maxAmmo: Infinity, color: '#d7dde6' },
+      ];
+      let weaponIdx = 0;
+      const curWeapon = () => WEAPONS[weaponIdx];
+
+      // --- player -----------------------------------------------------
+      // x = world horizontal (scrolls), y = depth within corridor (0..DEPTH).
+      const player = {
+        x: 0, y: CORRIDOR_DEPTH * 0.5,
+        vx: 0, vy: 0, targetVx: 0, targetVy: 0,
+        targetFacingDir: 1, renderFacing: 1,
+        hp: TUNING.PLAYER_HP,
+        attackCd: 0,        // time until next attack allowed
+        attackAnimT: -1,    // >=0 while a melee/fire flash plays
+        attackTargetSX: 0, attackTargetSY: 0,
+      };
+
+      const enemies = [];   // {x, y, hp, hitCd, dead}
+      const pickups = [];   // {x, y, type:'hp'|'ammo'}
+      const tracers = [];   // {x1,y1,x2,y2,t} screen-space muzzle tracers
+      let spawnTimer = 1.0;
+      let enemyIdSeed = 0;
+
+      // --- rig driver -------------------------------------------------
+      let facing = 1, mode = 'idle', af = 0;
+      const pose = createDefaultPose();
+      pose.zoom = TUNING.ZOOM;
+      // init once; origin gets repositioned per-frame before the player draw.
+      init({ canvas, originX: W / 2, originY: TUNING.CORRIDOR_TOP });
+
+      // world -> screen. camX follows the player so they stay centered
+      // horizontally; depth maps straight onto the corridor band (no
+      // vertical camera scroll - this keeps the narrow corridor framing).
+      const sx = (wx) => Math.round(wx - player.x + W / 2);
+      const sy = (depth) => Math.round(TUNING.CORRIDOR_TOP + depth); // feet Y
+
+      // =========================================================
+      // Spawning + AI
+      // =========================================================
+      function spawnEnemy() {
+        if (enemies.length >= TUNING.MAX_ENEMIES) return;
+        // spawn just off either screen edge, at a random corridor depth
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const ex = player.x + side * (W / 2 + 30);
+        const ey = Math.random() * CORRIDOR_DEPTH;
+        enemies.push({ id: ++enemyIdSeed, x: ex, y: ey, hp: TUNING.ENEMY_HP, hitCd: 0, dead: false });
+      }
+
+      function dropPickup(x, y) {
+        const type = Math.random() < 0.5 ? 'hp' : 'ammo';
+        pickups.push({ x, y, type });
+      }
+
+      // =========================================================
+      // Combat - auto target + attack
+      // =========================================================
+      function nearestEnemyInRange(range) {
+        let best = null, bestD = Infinity;
+        for (const e of enemies) {
+          if (e.dead) continue;
+          const dx = e.x - player.x;
+          const dy = e.y - player.y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d <= range && d < bestD) { bestD = d; best = e; }
+        }
+        return best ? { e: best, d: bestD } : null;
+      }
+
+      function doAttack(target) {
+        const w = curWeapon();
+        // face the target
+        player.targetFacingDir = target.e.x >= player.x ? 1 : -1;
+        // hand height (world px up from feet) - rough muzzle/blade origin
+        const handUp = 11 * TUNING.ZOOM;
+        const px = sx(player.x), py = sy(player.y) - handUp;
+        const tx = sx(target.e.x), ty = sy(target.e.y) - 6 * TUNING.ZOOM;
+        player.attackAnimT = 0;
+        player.attackTargetSX = tx; player.attackTargetSY = ty;
+        if (w.melee) {
+          target.e.hp -= w.dmg;
+        } else {
+          w.ammo -= 1;
+          target.e.hp -= w.dmg;
+          tracers.push({ x1: px, y1: py, x2: tx, y2: ty, t: 0 });
+        }
+        if (target.e.hp <= 0 && !target.e.dead) {
+          target.e.dead = true;
+          dropPickup(target.e.x, target.e.y);
+        }
+        player.attackCd = 1 / w.fireRate;
+      }
+
+      // =========================================================
+      // Rendering
+      // =========================================================
+      function drawArena() {
+        const top = TUNING.CORRIDOR_TOP, bot = TUNING.CORRIDOR_BOTTOM;
+        // far wall (above the corridor)
+        ctx.fillStyle = '#10131c';
+        ctx.fillRect(0, 0, W, top);
+        // floor band (the corridor)
+        ctx.fillStyle = '#1b2030';
+        ctx.fillRect(0, top, W, bot - top);
+        // near foreground (below the corridor)
+        ctx.fillStyle = '#0c0e15';
+        ctx.fillRect(0, bot, W, H - bot);
+        // wall base + floor near edge highlight lines
+        ctx.fillStyle = '#2a3145';
+        ctx.fillRect(0, top - 2, W, 2);
+        ctx.fillStyle = '#0a0c12';
+        ctx.fillRect(0, bot, W, 2);
+        // scrolling floor stripes (vertical lines) to read horizontal motion
+        ctx.strokeStyle = '#232a3c';
+        ctx.lineWidth = 1;
+        const stripe = 32;
+        const off = -((player.x % stripe) + stripe) % stripe;
+        for (let x = off; x < W; x += stripe) {
+          const xi = Math.floor(x) + 0.5;
+          ctx.beginPath(); ctx.moveTo(xi, top); ctx.lineTo(xi, bot); ctx.stroke();
+        }
+      }
+
+      function drawShadow(scrX, scrY, r) {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(scrX, scrY, r, r * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawEnemy(e) {
+        const x = sx(e.x), feet = sy(e.y);
+        const z = TUNING.ZOOM;
+        const bw = 6 * z, bh = 13 * z; // body box (placeholder)
+        drawShadow(x, feet, bw * 0.7);
+        // body
+        ctx.fillStyle = '#7a2f33';
+        ctx.fillRect(Math.round(x - bw / 2), Math.round(feet - bh), bw, bh - 5 * z);
+        // head
+        ctx.fillStyle = '#9a3d42';
+        const hs = 5 * z;
+        ctx.fillRect(Math.round(x - hs / 2), Math.round(feet - bh - hs + 2), hs, hs);
+        // eyes (face the player)
+        ctx.fillStyle = '#ffd2a0';
+        const dir = player.x >= e.x ? 1 : -1;
+        ctx.fillRect(Math.round(x - hs / 2 + (dir > 0 ? hs - 4 : 1)), Math.round(feet - bh - hs + 4), 3, 3);
+        // hp bar
+        const frac = Math.max(0, e.hp / TUNING.ENEMY_HP);
+        const hbw = bw + 4;
+        ctx.fillStyle = '#000'; ctx.fillRect(Math.round(x - hbw / 2), Math.round(feet - bh - hs - 6), hbw, 4);
+        ctx.fillStyle = frac > 0.4 ? '#6fd66f' : '#e2a555';
+        ctx.fillRect(Math.round(x - hbw / 2) + 1, Math.round(feet - bh - hs - 6) + 1, Math.round((hbw - 2) * frac), 2);
+      }
+
+      function drawPickup(p) {
+        const x = sx(p.x), feet = sy(p.y);
+        drawShadow(x, feet, 8);
+        const s = 10, y = feet - 12;
+        if (p.type === 'hp') {
+          ctx.fillStyle = '#1c241c'; ctx.fillRect(x - s / 2, y - s / 2, s, s);
+          ctx.fillStyle = '#6fd66f';
+          ctx.fillRect(x - 1, y - 4, 2, 8); ctx.fillRect(x - 4, y - 1, 8, 2);
+        } else {
+          ctx.fillStyle = '#2a2412'; ctx.fillRect(x - s / 2, y - s / 2, s, s);
+          ctx.fillStyle = '#ffd27a';
+          ctx.fillRect(x - 3, y - 3, 6, 6);
+          ctx.fillStyle = '#a8791f'; ctx.fillRect(x - 3, y - 3, 6, 2);
+        }
+      }
+
+      function drawPlayer() {
+        // reposition the rig origin to the player's feet on screen, then
+        // draw the walk/idle rig. init() only sets canvas/ctx/origin so
+        // it is cheap to call every frame.
+        init({ canvas, originX: W / 2, originY: sy(player.y) });
+        setState({ facing, mode, af });
+        if (mode === 'walk') drawRiggedWalk(pose); else drawRiggedIdle(pose);
+
+        // attack flash / melee arc (screen space, drawn over the rig)
+        if (player.attackAnimT >= 0) {
+          const w = curWeapon();
+          const k = 1 - player.attackAnimT / 0.14; // 0..1 fading
+          if (k > 0) {
+            if (w.melee) {
+              ctx.strokeStyle = `rgba(220,228,238,${k})`;
+              ctx.lineWidth = 3;
+              const cx = W / 2, cy = sy(player.y) - 8 * TUNING.ZOOM;
+              const dir = player.renderFacing > 0 ? 1 : -1;
+              ctx.beginPath();
+              ctx.arc(cx, cy, 16 * TUNING.ZOOM / 2, dir > 0 ? -0.9 : Math.PI + 0.9,
+                      dir > 0 ? 0.9 : Math.PI - 0.9, dir < 0);
+              ctx.stroke();
+            } else {
+              // muzzle flash
+              ctx.fillStyle = `rgba(255,210,120,${k})`;
+              const mx = W / 2 + (player.renderFacing > 0 ? 7 : -7) * TUNING.ZOOM;
+              const my = sy(player.y) - 11 * TUNING.ZOOM;
+              ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        }
+      }
+
+      function drawTracers() {
+        for (const tr of tracers) {
+          const a = 1 - tr.t / 0.08;
+          if (a <= 0) continue;
+          ctx.strokeStyle = `rgba(255,225,150,${a})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke();
+        }
+      }
+
+      function render() {
+        drawArena();
+        // pickups sit on the floor, behind actors
+        for (const p of pickups) drawPickup(p);
+        // depth-sort actors (player + enemies) back-to-front by corridor Y
+        const actors = enemies.filter((e) => !e.dead).map((e) => ({ kind: 'e', y: e.y, e }));
+        actors.push({ kind: 'p', y: player.y });
+        actors.sort((a, b) => a.y - b.y);
+        for (const a of actors) {
+          if (a.kind === 'e') drawEnemy(a.e); else drawPlayer();
+        }
+        drawTracers();
+      }
+
+      // =========================================================
+      // Joystick (bottom 56% spawns a floating stick)
+      // =========================================================
+      const joy = { active: false, pointerId: null, baseX: 0, baseY: 0, knobX: 0, knobY: 0, nx: 0, ny: 0, mag: 0 };
+      const joyZone = document.getElementById('joystick-zone');
+      const joyVisual = document.getElementById('joystick-visual');
+      const joyKnob = joyVisual.querySelector('.knob');
+
+      function updateJoyVisual() {
+        if (!joy.active) { joyVisual.classList.remove('active'); return; }
+        joyVisual.classList.add('active');
+        joyVisual.style.left = joy.baseX + 'px';
+        joyVisual.style.top = joy.baseY + 'px';
+        joyKnob.style.transform = `translate(${joy.knobX - joy.baseX}px, ${joy.knobY - joy.baseY}px)`;
+      }
+      function updateJoyOutput() {
+        const dx = joy.knobX - joy.baseX, dy = joy.knobY - joy.baseY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const clamped = Math.min(dist, TUNING.JOY_RADIUS);
+        if (dist > 0) { joy.nx = (dx / dist) * (clamped / TUNING.JOY_RADIUS); joy.ny = (dy / dist) * (clamped / TUNING.JOY_RADIUS); }
+        else { joy.nx = 0; joy.ny = 0; }
+        joy.mag = clamped / TUNING.JOY_RADIUS;
+        if (joy.mag < TUNING.DEAD_ZONE) { joy.nx = 0; joy.ny = 0; joy.mag = 0; }
+        if (dist > TUNING.JOY_RADIUS) { joy.knobX = joy.baseX + (dx / dist) * TUNING.JOY_RADIUS; joy.knobY = joy.baseY + (dy / dist) * TUNING.JOY_RADIUS; }
+      }
+      joyZone.addEventListener('pointerdown', (e) => {
+        if (joy.active) return;
+        e.preventDefault();
+        joy.active = true; joy.pointerId = e.pointerId;
+        joy.baseX = e.clientX; joy.baseY = e.clientY; joy.knobX = e.clientX; joy.knobY = e.clientY;
+        updateJoyOutput(); updateJoyVisual();
+        joyZone.setPointerCapture(e.pointerId);
+      });
+      joyZone.addEventListener('pointermove', (e) => {
+        if (!joy.active || e.pointerId !== joy.pointerId) return;
+        joy.knobX = e.clientX; joy.knobY = e.clientY; updateJoyOutput(); updateJoyVisual();
+      });
+      function endJoy(e) {
+        if (!joy.active || e.pointerId !== joy.pointerId) return;
+        joy.active = false; joy.pointerId = null; joy.nx = 0; joy.ny = 0; joy.mag = 0; updateJoyVisual();
+      }
+      joyZone.addEventListener('pointerup', endJoy);
+      joyZone.addEventListener('pointercancel', endJoy);
+
+      // weapon swap
+      const wpnLine = document.getElementById('wpn-line');
+      const ammoTxt = document.getElementById('ammo-txt');
+      function refreshWeaponHud() {
+        const w = curWeapon();
+        wpnLine.firstChild.textContent = w.name + ' ';
+        ammoTxt.textContent = w.melee ? '-- melee --' : `${w.ammo} / ${w.maxAmmo}`;
+        wpnLine.style.color = w.color;
+      }
+      document.getElementById('swap-wpn').addEventListener('click', () => {
+        weaponIdx = (weaponIdx + 1) % WEAPONS.length;
+        refreshWeaponHud();
+      });
+
+      const hpFill = document.getElementById('hp-fill');
+      const enemyCnt = document.getElementById('enemy-cnt');
+
+      // =========================================================
+      // Tick
+      // =========================================================
+      let lastT = performance.now() / 1000;
+      function tick(now) {
+        const t = now / 1000;
+        const dt = Math.min(0.05, t - lastT);
+        lastT = t;
+
+        // movement
+        player.targetVx = joy.nx * TUNING.MAX_SPEED;
+        player.targetVy = joy.ny * TUNING.MAX_SPEED;
+        const a = 1 - Math.exp(-TUNING.ACCEL * dt);
+        player.vx += (player.targetVx - player.vx) * a;
+        player.vy += (player.targetVy - player.vy) * a;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        player.y = Math.max(0, Math.min(CORRIDOR_DEPTH, player.y)); // clamp to corridor
+        const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
+        mode = speed > TUNING.IDLE_THRESHOLD ? 'walk' : 'idle';
+        pose.walkSpeed = TUNING.WALK_SPEED;
+        const afRate = mode === 'walk' ? speed * AF_DIST_FACTOR : 1.0;
+        af += afRate * dt;
+
+        // facing - follow movement, but combat override happens in doAttack
+        if (Math.abs(player.vx) > 6) player.targetFacingDir = player.vx > 0 ? 1 : -1;
+        const fl = 1 - Math.exp(-TUNING.FACING_LERP * dt);
+        player.renderFacing += (player.targetFacingDir - player.renderFacing) * fl;
+        facing = player.renderFacing > 0 ? 1 : -1;
+
+        // spawning
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) { spawnEnemy(); spawnTimer = TUNING.SPAWN_INTERVAL; }
+
+        // enemy AI - approach the player; hit when in contact range
+        for (const e of enemies) {
+          if (e.dead) continue;
+          const dx = player.x - e.x, dy = player.y - e.y;
+          const d = Math.sqrt(dx * dx + dy * dy) || 1;
+          if (d > TUNING.ENEMY_CONTACT_RANGE) {
+            e.x += (dx / d) * TUNING.ENEMY_SPEED * dt;
+            e.y += (dy / d) * TUNING.ENEMY_SPEED * dt;
+          }
+          e.hitCd -= dt;
+          if (d <= TUNING.ENEMY_CONTACT_RANGE && e.hitCd <= 0) {
+            player.hp = Math.max(0, player.hp - TUNING.ENEMY_DMG);
+            e.hitCd = TUNING.ENEMY_HIT_CD;
+          }
+        }
+
+        // auto target + attack
+        player.attackCd -= dt;
+        const w = curWeapon();
+        if (player.attackCd <= 0) {
+          const tgt = nearestEnemyInRange(w.range);
+          if (tgt && (w.melee || w.ammo > 0)) doAttack(tgt);
+        }
+        if (player.attackAnimT >= 0) {
+          player.attackAnimT += dt;
+          if (player.attackAnimT > 0.14) player.attackAnimT = -1;
+        }
+
+        // pickups - collect when the player walks over them
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const p = pickups[i];
+          const dx = p.x - player.x, dy = p.y - player.y;
+          if (Math.sqrt(dx * dx + dy * dy) <= TUNING.PICKUP_RADIUS) {
+            if (p.type === 'hp') player.hp = Math.min(TUNING.PLAYER_HP, player.hp + TUNING.HEAL_AMOUNT);
+            else { // ammo: refill all ranged weapons a bit
+              for (const ww of WEAPONS) if (!ww.melee) ww.ammo = Math.min(ww.maxAmmo, ww.ammo + TUNING.AMMO_AMOUNT);
+            }
+            pickups.splice(i, 1);
+            refreshWeaponHud();
+          }
+        }
+
+        // cull dead enemies + advance tracers
+        for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
+        for (let i = tracers.length - 1; i >= 0; i--) { tracers[i].t += dt; if (tracers[i].t > 0.08) tracers.splice(i, 1); }
+
+        // respawn player if dead (prototype: just reset hp)
+        if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
+
+        render();
+
+        // hud
+        hpFill.style.width = (player.hp / TUNING.PLAYER_HP * 100) + '%';
+        enemyCnt.textContent = enemies.length;
+        ammoTxt.textContent = w.melee ? '-- melee --' : `${w.ammo} / ${w.maxAmmo}`;
+
+        requestAnimationFrame(tick);
+      }
+      refreshWeaponHud();
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>

@@ -16,6 +16,7 @@ export default defineConfig({
         proceduralBasePrototype: resolve(__dirname, 'procedural-base-prototype.html'),
         walkCycleStudio: resolve(__dirname, 'walk-cycle-studio.html'),
         movementPrototype: resolve(__dirname, 'movement-prototype.html'),
+        combatPrototype: resolve(__dirname, 'combat-prototype.html'),
         weaponStancePrototype: resolve(__dirname, 'weapon-stance-prototype.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
