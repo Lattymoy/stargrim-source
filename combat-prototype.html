@@ -221,7 +221,7 @@
         JOY_RADIUS: 60,
         FACING_LERP: 11,
         WALK_SPEED: 5,
-        DIST_PER_CYCLE: 44,
+        DIST_PER_CYCLE: 66,
         IDLE_THRESHOLD: 6,        // hysteresis: drop to idle below this
         WALK_ENTER: 30,           // ground speed above this -> mode='walk'
         FACING_FLIP: 30,          // |vx| above this in the OPPOSITE direction flips facing
@@ -394,9 +394,9 @@
       // --- holster positions (the two non-active weapons ride on the
       //     body). anchor=hip rides hipMid; anchor=pack rides the pack. ---
       const HOLSTERS = {
-        pistol:  { anchor: 'hip',  dx: -3.5,  dy: 1.5,  angle: -81, scale: 0.65, side: 1 },
-        rifle:   { anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87,  scale: 1,    side: 1 },
-        machete: { anchor: 'pack', dx: -6.75, dy: 4.25,  angle: 270, scale: 0.65, side: -1 },
+        pistol:  { slot: 'thigh', anchor: 'hip',  dx: -3.5,  dy: 1.5,  angle: -81, scale: 0.65, side: 1 },
+        rifle:   { slot: 'back',  anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87,  scale: 1,    side: 1 },
+        machete: { slot: 'back',  anchor: 'pack', dx: -6.75, dy: 4.25,  angle: 270, scale: 0.65, side: -1 },
       };
 
       // --- arm palette derived from the rig's procedural palette ---
@@ -509,7 +509,7 @@
 
       // --- holsters: phase-aware z-interleave (backFar/thigh/backNear) ---
       function holsterPhase(h) {
-        if (h.anchor === 'hip') return h.side * FACING > 0 ? 'thigh' : null;
+        if (h.slot === 'thigh') return h.side * FACING > 0 ? 'thigh' : null;
         return h.side * FACING > 0 ? 'backNear' : 'backFar';
       }
       function drawHolsters(j, z, phase) {
