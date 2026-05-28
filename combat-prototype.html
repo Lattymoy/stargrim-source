@@ -264,6 +264,20 @@
         const phase = (squash.t / TUNING.SQUASH_DUR) * Math.PI;
         return 1 + squash.amount * Math.sin(phase);
       }
+      // Seeded RNG (mulberry32). Returns a function producing
+      // deterministic 0..1 values from `seed`. Used by particle draw
+      // code so a single streak's dash pattern stays stable across
+      // frames (no flickering as it ages) while differing between
+      // spawns. Cheap: a handful of int ops per call.
+      function seededRand(seed) {
+        let s = seed | 0;
+        return () => {
+          s = (s + 0x6D2B79F5) | 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), t | 61)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
 
       // --- weapons ----------------------------------------------------
       // range/melee in world px; fireRate in shots/sec; ammo finite for
@@ -529,65 +543,111 @@
       }
 
       function drawStreakPixels(x, y, k, p) {
-        // Main 1-pixel row + a shorter secondary row at +1 Y for
-        // depth (reads as the streak having "body" instead of a flat
-        // line), + a bright tail-spark pixel at the trailing edge for
-        // a "spark" feel at the very back. Skid adds a scratch row
-        // 2 px below the main + grit pixels scattered along the
-        // length.
+        // Multi-strand dashed pattern, per-particle seed so each
+        // streak gets its own irregular layout (no two streaks look
+        // the same and a single streak doesn't flicker as it ages).
+        // Three parallel strands at Y offsets -1, 0, +1 give vertical
+        // thickness without a literal 2px-tall row. Within each
+        // strand, the seeded RNG walks from the LEADING edge (player
+        // side) to the trailing edge, placing chunks of 2-4 px with
+        // 1-2 px gaps. Two gradients across the length:
+        //   density - chance to draw each chunk drops 100% -> 50%
+        //             from leading to trailing
+        //   alpha   - brightness drops 100% -> 45% over the same
+        // so the streak reads as "energy emitting from the player,
+        // dissipating into nothing behind." Bright leading spark
+        // anchors the bright end. Skid adds 2 extra strands BELOW the
+        // main + scattered grit pixels for floor debris.
         const facing = p.facing;
         const len = Math.max(2, Math.round(p.length || 14));
-        const alpha = (p.skid ? 0.5 : 0.32) * k;
+        const baseAlpha = (p.skid ? 0.55 : 0.36) * k;
         const xR = Math.round(x);
         const yR = Math.round(y) - 1;
+        const seed = p.seed || 0;
 
-        // Main row - full length at base alpha
-        ctx.fillStyle = `rgba(220,228,240,${alpha})`;
-        const mainStart = facing > 0 ? xR - len : xR;
-        ctx.fillRect(mainStart, yR, len, 1);
+        // Strand definitions: [yOff, strengthMul]. Main row at Y=0
+        // gets full strength; above/below strands are dimmer.
+        const strands = p.skid
+          ? [[-1, 0.7], [0, 1.0], [1, 0.9], [2, 0.6], [3, 0.4]]
+          : [[-1, 0.6], [0, 1.0], [1, 0.7]];
 
-        // Secondary row at +1 Y, half length, fainter - depth/thickness
-        const secLen = Math.floor(len * 0.55);
-        const secStart = facing > 0 ? xR - secLen : xR;
-        ctx.fillStyle = `rgba(220,228,240,${alpha * 0.5})`;
-        ctx.fillRect(secStart, yR + 1, secLen, 1);
+        for (let si = 0; si < strands.length; si++) {
+          const yOff = strands[si][0];
+          const strength = strands[si][1];
+          // Per-strand RNG offset so the strands' dash patterns don't
+          // align into a solid bar.
+          const rand = seededRand(seed + si * 7919);
+          let pos = 0; // distance from leading edge along the streak
+          while (pos < len) {
+            const chunkLen = 2 + Math.floor(rand() * 3); // 2-4 px
+            const gap      = 1 + Math.floor(rand() * 2); // 1-2 px
+            const distFrac = pos / len;                  // 0->1 leading->trail
+            const drawProb = 1 - distFrac * 0.5;         // density gradient
+            if (rand() < drawProb) {
+              const a = baseAlpha * strength * (1 - distFrac * 0.55);
+              ctx.fillStyle = `rgba(220,228,240,${a})`;
+              const drawLen = Math.min(chunkLen, len - pos);
+              const drawX = facing > 0 ? xR - pos - drawLen : xR + pos;
+              ctx.fillRect(drawX, yR + yOff, drawLen, 1);
+            }
+            pos += chunkLen + gap;
+          }
+        }
 
-        // Bright tail spark - single brightest pixel at trailing edge
-        const tailX = facing > 0 ? xR - len : xR + len - 1;
-        ctx.fillStyle = `rgba(255,252,240,${Math.min(1, alpha * 1.5)})`;
-        ctx.fillRect(tailX, yR, 1, 1);
+        // Bright leading spark - the energy source. Single pixel at
+        // the player-side end, brightest pixel in the streak.
+        const sparkX = facing > 0 ? xR - 1 : xR;
+        ctx.fillStyle = `rgba(255,252,240,${Math.min(1, baseAlpha * 2.0)})`;
+        ctx.fillRect(sparkX, yR, 1, 1);
 
         if (p.skid) {
-          // Tertiary scratch row 2 px below the main, inset 20%
-          const scLen = Math.max(2, Math.floor(len * 0.6));
-          const inset = Math.floor(len * 0.2);
-          const scStart = facing > 0 ? xR - len + inset : xR + inset;
-          ctx.fillStyle = `rgba(220,228,240,${alpha * 0.55})`;
-          ctx.fillRect(scStart, yR + 2, scLen, 1);
-          // Grit pixels scattered along the length, 3 px below main -
-          // discrete points of debris kicked along the skid path.
-          ctx.fillStyle = `rgba(180,190,210,${alpha * 0.75})`;
-          for (let i = 1; i < 4; i++) {
-            const dxx = Math.floor(len * i / 4);
-            const gx = facing > 0 ? xR - dxx : xR + dxx;
-            ctx.fillRect(gx, yR + 3, 1, 1);
+          // Scattered grit pixels along the path, mostly below the
+          // main strand - discrete dirt particles kicked by the brake.
+          const grand = seededRand(seed + 31337);
+          for (let i = 0; i < 6; i++) {
+            const gx = facing > 0
+              ? xR - Math.floor(grand() * len)
+              : xR + Math.floor(grand() * len);
+            const gy = yR + 2 + Math.floor(grand() * 3); // +2..+4 Y
+            const ga = baseAlpha * 0.7 * (0.5 + grand() * 0.5);
+            ctx.fillStyle = `rgba(180,190,210,${ga})`;
+            ctx.fillRect(gx, gy, 1, 1);
           }
         }
       }
 
+      // Designed scuff variants - each is a list of [dx, dy, alphaMul]
+      // pixels forming a distinct footprint / scuff mark on the floor.
+      // 5 variants total (indexed 0-4) for variety; variant 4 is the
+      // longest "drag" pattern, biased to skids.
+      const SCUFF_VARIANTS = [
+        // 0: heel print - 3 across + a trailing dot
+        [[-1,0,1.0], [0,0,1.0], [1,0,1.0], [2,1,0.6]],
+        // 1: scuff drag - 3 across with diagonal tail
+        [[-1,0,1.0], [0,0,1.0], [1,0,1.0], [1,1,0.7], [2,2,0.4]],
+        // 2: double cluster - two separated stubs
+        [[-2,0,0.85], [-1,0,1.0], [1,0,1.0], [2,0,0.7]],
+        // 3: angled smudge - 3 across + offset cluster below-left
+        [[-1,0,1.0], [0,0,1.0], [1,0,1.0], [-2,1,0.7], [-1,1,0.85]],
+        // 4: long drag (skid bias) - 5 across + extended tail
+        [[-2,0,1.0], [-1,0,1.0], [0,0,1.0], [1,0,1.0], [2,0,1.0],
+         [0,1,0.7], [1,1,0.6], [1,2,0.4]],
+      ];
+
       function drawScuffPixels(x, y, k, p) {
-        // Footprint scuff - dark 2-pixel dash on the floor at the foot
-        // position, lifetime 1.4s so a trail of recent footsteps
-        // lingers behind the walker. Optional 1-pixel scratch offset
-        // gives variety (40% of scuffs).
-        const alpha = 0.32 * k;
+        // Pick the variant pattern. p.variant is set at spawn so the
+        // scuff mark stays stable as it fades. Alpha attenuates with
+        // life; each pixel can also have its own intra-pattern alpha
+        // multiplier for shape definition (heavier center, lighter
+        // tail).
+        const pattern = SCUFF_VARIANTS[(p.variant | 0) % SCUFF_VARIANTS.length];
+        const baseAlpha = 0.34 * k;
         const xR = Math.round(x);
         const yR = Math.round(y);
-        ctx.fillStyle = `rgba(0,0,0,${alpha})`;
-        ctx.fillRect(xR - 1, yR, 2, 1);
-        if (p.scratch) {
-          ctx.fillStyle = `rgba(0,0,0,${alpha * 0.7})`;
-          ctx.fillRect(xR + 1, yR + 1, 1, 1);
+        for (let i = 0; i < pattern.length; i++) {
+          const cell = pattern[i];
+          ctx.fillStyle = `rgba(0,0,0,${baseAlpha * cell[2]})`;
+          ctx.fillRect(xR + cell[0], yR + cell[1], 1, 1);
         }
       }
 
@@ -1018,14 +1078,15 @@
             variant: Math.floor(Math.random() * 3),
           });
           // Scuff mark on the floor - long lifetime so a trail of
-          // recent footsteps lingers. ~40% get a scratch offset for
-          // variety.
+          // recent footsteps lingers. Designed variants 0-3 (heel
+          // print, drag, double cluster, angled smudge) chosen at
+          // random so consecutive footprints differ.
           particles.push({
             kind: 'scuff',
             x: footX,
             y: player.y,
             t: 0, life: 1.4,
-            scratch: Math.random() < 0.4,
+            variant: Math.floor(Math.random() * 4),
           });
           // Step weight - bigger thud at higher speed (positive = rig
           // pushed DOWN on screen at the impact frame)
@@ -1063,6 +1124,7 @@
             t: 0, life: 0.2 + 0.18 * speedFrac, // 0.2-0.38s
             facing: player.renderFacing,
             length: 10 + speedFrac * 18, // 10-28 px
+            seed: (Math.random() * 0x7fffffff) | 0,
           });
           // Spawn faster at higher speed (0.1s -> 0.04s)
           speedLineSpawnT = 0.1 - speedFrac * 0.06;
@@ -1091,7 +1153,10 @@
               variant: Math.floor(Math.random() * 3),
             });
           }
-          // Long bright streak
+          // Long bright streak - seeded so the dashed pattern is
+          // stable. Skid streaks use the full 5-strand layout with
+          // scattered grit, so they read very differently from the
+          // 3-strand speed lines.
           particles.push({
             kind: 'streak',
             x: player.x,
@@ -1100,16 +1165,17 @@
             facing: skidFacing,
             length: 28 + speedFrac * 14,
             skid: true,
+            seed: (Math.random() * 0x7fffffff) | 0,
           });
-          // Heavier scuff mark at the skid's leading point - longer
-          // and darker than a footstep scuff, with the scratch detail
-          // so the brake leaves a visible mark on the floor.
+          // Heavy scuff at the brake origin - variant 4 is the long
+          // 8-pixel drag pattern, the most explicit "skid mark" of
+          // the five.
           particles.push({
             kind: 'scuff',
             x: player.x,
             y: player.y,
             t: 0, life: 2.0,
-            scratch: true,
+            variant: 4,
           });
           skidCooldown = 0.3;
         }
