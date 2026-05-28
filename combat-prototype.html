@@ -633,42 +633,65 @@
       // MELEE: 3 keyframed swings (hand offset + angle), smoothstep
       // interpolated, plus a fading blade-tip trail.
       // ════════════════════════════════════════════════════════════
+      // ════════════════════════════════════════════════════════════
+      // MELEE: 4 keyframed swings. Each key carries the lead-hand
+      // offset (dx fwd, dy up), a blade angle flourish (ang), and a
+      // body LUNGE (lx, rig-units the whole rig steps forward into the
+      // strike). Timing is shaped for weight: a slow anticipation
+      // windup, a fast snap on the strike, a short follow-through, then
+      // an eased recovery. strikeT marks the contact moment (impact
+      // spark + the snappiest part of the motion).
+      // ════════════════════════════════════════════════════════════
       const MELEE_ATTACKS = [
-        { name: 'slash', dur: 0.5, keys: [
-          { t: 0.0, dx: 0, dy: 0, ang: 0 },
-          { t: 0.2, dx: -3.5, dy: 4, ang: 15 },
-          { t: 0.42, dx: 4, dy: -2, ang: -15 },
-          { t: 0.55, dx: 4, dy: -3.5, ang: -25 },
-          { t: 1.0, dx: 0, dy: 0, ang: 0 },
+        // Diagonal downward slash.
+        { name: 'slash', dur: 0.46, strikeT: 0.44, keys: [
+          { t: 0.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },
+          { t: 0.32, dx: -4,   dy: 5,    ang: 22,  lx: -1.2 }, // windup: cock back + up, weight back
+          { t: 0.44, dx: 5.5,  dy: -2,   ang: -22, lx: 3.2 },  // STRIKE: snap down-forward + lunge in
+          { t: 0.56, dx: 5,    dy: -4,   ang: -32, lx: 2.8 },  // follow-through
+          { t: 1.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },    // recover
         ] },
-        { name: 'thrust', dur: 0.42, keys: [
-          { t: 0.0, dx: 0, dy: 0, ang: 0 },
-          { t: 0.24, dx: -2, dy: 0.5, ang: -30 },
-          { t: 0.4, dx: 4.5, dy: -0.5, ang: -50 },
-          { t: 0.52, dx: 4.5, dy: -0.5, ang: -50 },
-          { t: 1.0, dx: 0, dy: 0, ang: 0 },
+        // Straight stab.
+        { name: 'thrust', dur: 0.4, strikeT: 0.44, keys: [
+          { t: 0.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },
+          { t: 0.3,  dx: -3.5, dy: 1,    ang: -38, lx: -1.8 }, // chamber: draw back, level blade
+          { t: 0.44, dx: 6.5,  dy: -0.5, ang: -58, lx: 4.2 },  // THRUST: explode forward, deep lunge
+          { t: 0.56, dx: 6.5,  dy: -0.5, ang: -58, lx: 4 },    // hold the extension
+          { t: 1.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },    // retract
         ] },
-        { name: 'overhead', dur: 0.56, keys: [
-          { t: 0.0, dx: 0, dy: 0, ang: 0 },
-          { t: 0.26, dx: -2, dy: 5, ang: 30 },
-          { t: 0.48, dx: 4, dy: -3, ang: -30 },
-          { t: 0.6, dx: 4, dy: -3.5, ang: -45 },
-          { t: 1.0, dx: 0, dy: 0, ang: 0 },
+        // Vertical overhead chop.
+        { name: 'overhead', dur: 0.52, strikeT: 0.5, keys: [
+          { t: 0.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },
+          { t: 0.34, dx: -2.5, dy: 6.5,  ang: 42,  lx: -1.2 }, // raise overhead
+          { t: 0.5,  dx: 4.5,  dy: -4,   ang: -42, lx: 3.2 },  // CHOP down-forward
+          { t: 0.62, dx: 4.5,  dy: -5.5, ang: -58, lx: 2.6 },  // follow-through
+          { t: 1.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },    // recover
+        ] },
+        // Rising upward slash.
+        { name: 'rising', dur: 0.46, strikeT: 0.46, keys: [
+          { t: 0.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },
+          { t: 0.32, dx: -3.5, dy: -3,   ang: -18, lx: -1.2 }, // low windup
+          { t: 0.46, dx: 3.5,  dy: 5.5,  ang: 38,  lx: 2.8 },  // RISE: up-forward
+          { t: 0.58, dx: 4.5,  dy: 7,    ang: 50,  lx: 2.2 },  // follow-through
+          { t: 1.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },    // recover
         ] },
       ];
       let meleeAttack = -1;
       let meleeStart = -999;
+      let meleeStruck = false;        // has this swing fired its impact spark yet?
       const meleeTrail = [];
-      const TRAIL_LIFE = 0.13;
+      const TRAIL_LIFE = 0.16;
+      const meleeSparks = [];         // {wx, depth, h, spawnT, life, rays}
       function startAttack(i) {
         meleeAttack = i;
         meleeStart = performance.now() / 1000;
+        meleeStruck = false;
       }
       function meleePose(t) {
-        if (meleeAttack < 0) return { dx: 0, dy: 0, ang: 0 };
+        if (meleeAttack < 0) return { dx: 0, dy: 0, ang: 0, lx: 0 };
         const atk = MELEE_ATTACKS[meleeAttack];
         const p = (t - meleeStart) / atk.dur;
-        if (p >= 1) { meleeAttack = -1; return { dx: 0, dy: 0, ang: 0 }; }
+        if (p >= 1) { meleeAttack = -1; return { dx: 0, dy: 0, ang: 0, lx: 0 }; }
         const k = atk.keys;
         let i = 0;
         while (i < k.length - 2 && p > k[i + 1].t) i++;
@@ -676,31 +699,70 @@
         const seg = b.t - a.t || 1;
         let f = (p - a.t) / seg;
         f = Math.max(0, Math.min(1, f));
-        const e = f * f * (3 - 2 * f);
+        const e = f * f * (3 - 2 * f); // smoothstep
         return {
           dx: a.dx + (b.dx - a.dx) * e,
           dy: a.dy + (b.dy - a.dy) * e,
           ang: a.ang + (b.ang - a.ang) * e,
+          lx: a.lx + (b.lx - a.lx) * e,
         };
       }
+      // Impact spark - a small radial burst at the blade tip on contact.
+      function spawnMeleeSpark(wx, depth, h) {
+        const rays = [];
+        const n = 6 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < n; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          rays.push({ ax: Math.cos(ang), ay: Math.sin(ang) * 0.8, spd: 7 + Math.random() * 11 });
+        }
+        meleeSparks.push({ wx, depth, h, spawnT: performance.now() / 1000, life: 0.17, rays });
+      }
+      function drawMeleeSparks(t, z) {
+        for (const s of meleeSparks) {
+          const age = t - s.spawnT;
+          if (age > s.life) continue;
+          const k = 1 - age / s.life;
+          const baseX = sx(s.wx);
+          const baseY = sy(s.depth) - s.h * z;
+          const col = k > 0.6 ? '#fffbe6' : (k > 0.3 ? '#ffe79a' : '#ff8a2a');
+          const blk = Math.max(1, Math.round(z * 0.7));
+          ctx.fillStyle = col;
+          for (const r of s.rays) {
+            const dist = r.spd * age * z; // screen px traveled
+            ctx.fillRect(Math.round(baseX + r.ax * dist), Math.round(baseY + r.ay * dist), blk, blk);
+          }
+          if (k > 0.65) { // bright flash core on the first frames
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(Math.round(baseX), Math.round(baseY), blk, blk);
+          }
+        }
+      }
+      // World-anchored blade-swing trail: a fading smear that's
+      // brightest + leading at the newest points, projected through
+      // the camera so it stays welded to where the blade swept.
       function drawMeleeTrail(t, z) {
         if (meleeTrail.length < 2) return;
-        ctx.save();
-        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-        ctx.scale(FACING, 1);
+        const blk = Math.ceil(z);
         for (let i = 0; i < meleeTrail.length; i++) {
           const pnt = meleeTrail[i];
           const age = t - pnt.t;
           if (age > TRAIL_LIFE) continue;
           const a = 1 - age / TRAIL_LIFE;
-          const col = `rgba(222,233,246,${(a * 0.6).toFixed(3)})`;
-          worldPx(Math.round(pnt.x), Math.round(pnt.y), col, z);
+          const lead = meleeTrail.length > 1 ? i / (meleeTrail.length - 1) : 1; // 0 old .. 1 new
+          const bright = Math.min(1, a * (0.35 + 0.65 * lead));
+          const col = bright > 0.6 ? `rgba(245,250,255,${bright.toFixed(3)})`
+                                   : `rgba(200,225,245,${bright.toFixed(3)})`;
+          const px = sx(pnt.wx);
+          const py = Math.round(sy(pnt.depth) - pnt.h * z);
+          ctx.fillStyle = col;
+          ctx.fillRect(Math.round(px), py, blk, blk);
           if (i < meleeTrail.length - 1) {
             const n = meleeTrail[i + 1];
-            worldPx(Math.round((pnt.x + n.x) / 2), Math.round((pnt.y + n.y) / 2), col, z);
+            const mx = sx((pnt.wx + n.wx) / 2);
+            const my = Math.round((sy(pnt.depth) - pnt.h * z + sy(n.depth) - n.h * z) / 2);
+            ctx.fillRect(Math.round(mx), my, blk, blk);
           }
         }
-        ctx.restore();
       }
 
       // ════════════════════════════════════════════════════════════
@@ -1200,6 +1262,11 @@
           // ── MELEE: lead hand swings the blade (or holds ready); the
           //    support hand counter-moves so the body winds through.
           const mp = meleePose(t);
+          // Body lunge: step the whole rig forward into the strike.
+          // Re-init the origin so body + weapon + holsters move as one;
+          // world-anchored litter / sparks (drawn via sx/sy) don't.
+          ORIGIN_X = px + facing * mp.lx * z;
+          init({ canvas, originX: ORIGIN_X, originY: py });
           const handX = T.gunHandX + mp.dx;
           const handY = T.gunHandY + bob + mp.dy;
           const gunArm = solveArm(gunSh.x, gunSh.y, handX, handY,
@@ -1219,11 +1286,20 @@
             const wc = Math.cos(waR), ws = Math.sin(waR);
             const tdx = weapon.tip[0] - weapon.grip[0];
             const tdy = weapon.tip[1] - weapon.grip[1];
-            meleeTrail.push({
-              x: gripWX + (tdx * wc - tdy * ws) * T.weaponScale,
-              y: gripWY + (tdx * ws + tdy * wc) * T.weaponScale,
-              t,
-            });
+            // Blade-tip local rig-units (relative to the player feet,
+            // including the lunge), then world-anchored for the trail.
+            const tipLX = mp.lx + gripWX + (tdx * wc - tdy * ws) * T.weaponScale;
+            const tipLY = gripWY + (tdx * ws + tdy * wc) * T.weaponScale;
+            const tipWX = player.x + facing * tipLX * z;
+            meleeTrail.push({ wx: tipWX, depth: player.y, h: tipLY, t });
+            // Impact spark at the blade tip the instant the swing
+            // crosses its contact point.
+            const atk = MELEE_ATTACKS[meleeAttack];
+            const prog = (t - meleeStart) / atk.dur;
+            if (!meleeStruck && prog >= atk.strikeT) {
+              meleeStruck = true;
+              spawnMeleeSpark(tipWX, player.y, tipLY);
+            }
           }
           while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
 
@@ -1404,6 +1480,7 @@
           if (a.kind === 'e') drawEnemy(a.e); else drawPlayer();
         }
         drawBullets();
+        drawMeleeSparks(performance.now() / 1000, pose.zoom);
       }
 
       // =========================================================
@@ -1696,6 +1773,7 @@
         // cull dead enemies + advance bullets
         for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
         for (let i = bullets.length - 1; i >= 0; i--) { bullets[i].t += dt; if (bullets[i].t > bullets[i].life) bullets.splice(i, 1); }
+        for (let i = meleeSparks.length - 1; i >= 0; i--) { if (t - meleeSparks[i].spawnT > meleeSparks[i].life) meleeSparks.splice(i, 1); }
 
         // respawn player if dead (prototype: just reset hp)
         if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
