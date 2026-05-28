@@ -6456,7 +6456,7 @@ function packAnchor(j) {
 // Runtime tuning for the pack BODY: position offset + overall size.
 // (The strap stays anchored to the shoulder.) Mutable so the prototype
 // can dial it; bake the values here once locked.
-const PACK_TUNE = { dx: 0.5, dy: 0.75, scaleX: 1.2, scaleY: 1.2 };
+const PACK_TUNE = { dx: 2, dy: 0.5, scaleX: 1.9, scaleY: 0.95 };
 function drawPack(j, p, phase) {
   const z = p.zoom;
   const base = (userPalette.pack && userPalette.pack.base) || '#4a4334';
