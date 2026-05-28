@@ -106,6 +106,7 @@
           <button id="view-stance" class="active">Stance</button>
           <button id="toggle-walk">Walk</button>
           <button id="view-design">Design</button>
+          <button id="view-holster">Holsters</button>
         </div>
       </div>
       <div id="panel">
@@ -136,7 +137,7 @@
         init, setState, createDefaultPose,
         resolveJoints, solveArm,
         drawRiggedPart, drawWalkLegsHalf, drawHeadAssembled,
-        IDLE_PARTS, REST,
+        IDLE_PARTS, REST, userPalette,
       } from './src/crew-rig.mjs';
 
       // ════════════════════════════════════════════════════════════
@@ -306,17 +307,25 @@
       const WEAPONS = { pistol: PISTOL, rifle: RIFLE, machete: MACHETE };
       let currentWeapon = 'pistol';
 
-      // ─── Arm/skin palette (sampled to match the rig's idle arm) ───
-      const SKIN = {
-        TOP: '#b98a63',  // lit upper edge
-        MID: '#a97867',  // mid skin
-        BOT: '#8c5f49',  // shadow underside
-      };
-      const SLEEVE = {
-        TOP: '#243150',  // lit sleeve
-        MID: '#1a2336',  // sleeve (matches idle fArm sleeve)
-        BOT: '#121a2a',  // sleeve shadow
-      };
+      // ─── Arm palette - derived from the rig's PROCEDURAL palette so the
+      //     arms match the head's skin and the shirt's sleeve, and adapt
+      //     if the palette changes. MID = base; lit/shadow tones are
+      //     scaled from it (skin ratio ~matches the rig's skinShadow).
+      function shadeHex(hex, f) {
+        const n = parseInt(hex.slice(1), 16);
+        const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+        const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+        const b = Math.min(255, Math.round((n & 255) * f));
+        return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+      }
+      let SKIN, SLEEVE;
+      function refreshArmPalette() {
+        const skin = userPalette.skin.base;
+        SKIN = { TOP: shadeHex(skin, 1.1), MID: skin, BOT: shadeHex(skin, 0.82) };
+        const shirt = userPalette.shirt.base;
+        SLEEVE = { TOP: shadeHex(shirt, 1.35), MID: shirt, BOT: shadeHex(shirt, 0.75) };
+      }
+      refreshArmPalette();
 
       // ════════════════════════════════════════════════════════════
       // Low-level world-pixel draw - matches the rig's exact
@@ -431,9 +440,10 @@
         rifle: { slot: 'back', anchor: 'shoulder', dx: -1, dy: -1.5, angle: 252, scale: 0.8 },
         machete: { slot: 'back', anchor: 'shoulder', dx: -2.5, dy: -0.5, angle: 236, scale: 0.8 },
       };
-      function drawHolsters(j, z, phase) {
+      const HOLSTER_DEFAULTS = JSON.parse(JSON.stringify(HOLSTERS));
+      function drawHolsters(j, z, phase, all) {
         for (const name in HOLSTERS) {
-          if (name === currentWeapon) continue; // active weapon is in-hand
+          if (!all && name === currentWeapon) continue; // active weapon is in-hand
           const h = HOLSTERS[name];
           if (h.slot !== phase) continue;
           const anchor = h.anchor === 'hip' ? j.hipMid : j.shoulderMid;
@@ -884,6 +894,7 @@
 
       function drawStance() {
         const t = performance.now() / 1000;
+        refreshArmPalette(); // keep arms matched to the procedural palette
         // Advance the ground scroll while walking so casings flow back.
         const dt = lastStanceT ? Math.min(t - lastStanceT, 0.1) : 0;
         lastStanceT = t;
@@ -1145,17 +1156,42 @@
         if (weapon.foreGrip) ctx.fillText('fore', ox + (weapon.foreGrip[0] + 0.8) * z, oy - (weapon.foreGrip[1] + 0.5) * z + 4);
       }
 
+      // Holster tuning view: a neutral idle body with ALL weapons
+      // holstered (arms relaxed, empty hands), so the slot positions can
+      // be dialed in. Sliders edit HOLSTERS[currentWeapon].
+      function drawHolsterTune() {
+        const t = performance.now() / 1000;
+        refreshArmPalette();
+        setState({ facing: FACING, mode: 'idle', af: t });
+        const j = resolveJoints(pose);
+        const z = pose.zoom;
+        const gunSh = { x: j.fShoulder.x, y: j.fShoulder.y };
+        const supSh = { x: j.bShoulder.x, y: j.bShoulder.y };
+        const gunArm = solveArm(gunSh.x, gunSh.y, 2.5, 6.5, -1, REST.upperArm, REST.forearm);
+        const supArm = solveArm(supSh.x, supSh.y, -1, 7, 1, REST.upperArm, REST.forearm);
+        drawHolsters(j, z, 'back', true);
+        drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+        drawHolsters(j, z, 'thigh', true);
+        drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+        drawShirtWaistFill(j, z);
+        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+        drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
+        drawHand(gunArm.hand, z);
+      }
+
       // ─── Render loop ──────────────────────────────────────────────
       let viewMode = 'stance';
       function frame() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = '#0d0f15';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        if (autoFire) {
+        if (autoFire && viewMode === 'stance') {
           const now = performance.now() / 1000;
           if (now - fireTime >= FIRE_INTERVAL) fire();
         }
         if (viewMode === 'stance') drawStance();
+        else if (viewMode === 'holster') drawHolsterTune();
         else drawDesign();
         requestAnimationFrame(frame);
       }
@@ -1178,15 +1214,25 @@
       // ─── View toggle ──────────────────────────────────────────────
       const vStance = document.getElementById('view-stance');
       const vDesign = document.getElementById('view-design');
+      const vHolster = document.getElementById('view-holster');
       const tWalk = document.getElementById('toggle-walk');
       const panelTitle = document.getElementById('panel-title');
+      function setActiveView(btn) {
+        for (const b of [vStance, vDesign, vHolster]) b.classList.toggle('active', b === btn);
+      }
       vStance.addEventListener('click', () => {
-        viewMode = 'stance'; vStance.classList.add('active'); vDesign.classList.remove('active');
+        viewMode = 'stance'; setActiveView(vStance);
         panelTitle.textContent = 'Stance tuning';
+        buildSliders();
       });
       vDesign.addEventListener('click', () => {
-        viewMode = 'design'; vDesign.classList.add('active'); vStance.classList.remove('active');
+        viewMode = 'design'; setActiveView(vDesign);
         panelTitle.textContent = 'Design view - green=grip, red=muzzle, blue=fore';
+      });
+      vHolster.addEventListener('click', () => {
+        viewMode = 'holster'; setActiveView(vHolster);
+        panelTitle.textContent = 'Holster tuning - pick a weapon, position its holster';
+        buildSliders();
       });
       // Walk is a modifier on the stance: toggles the walk/bob anim.
       tWalk.addEventListener('click', () => {
@@ -1194,8 +1240,9 @@
         tWalk.classList.toggle('active', walking);
         // Showing the walk implies the stance view.
         if (viewMode !== 'stance') {
-          viewMode = 'stance'; vStance.classList.add('active'); vDesign.classList.remove('active');
+          viewMode = 'stance'; setActiveView(vStance);
           panelTitle.textContent = 'Stance tuning';
+          buildSliders();
         }
       });
 
@@ -1263,25 +1310,39 @@
         { key: 'recoilClimb', label: 'recoil climb', min: 0, max: 40, step: 1 },
         { key: 'recoilDur', label: 'recoil time', min: 0.05, max: 0.4, step: 0.01 },
       ];
+      const HOLSTER_DEFS = [
+        { key: 'dx', label: 'holster X', min: -8, max: 8, step: 0.25 },
+        { key: 'dy', label: 'holster Y', min: -8, max: 8, step: 0.25 },
+        { key: 'angle', label: 'holster angle', min: -180, max: 270, step: 1 },
+        { key: 'scale', label: 'holster scale', min: 0.4, max: 1.5, step: 0.05 },
+      ];
       const slidersEl = document.getElementById('sliders');
       const valEls = {};
+      // The slider panel edits either the weapon's stance (T) or its
+      // holster transform (HOLSTERS[weapon]), depending on the view.
+      function tuneTarget() {
+        return viewMode === 'holster'
+          ? { obj: HOLSTERS[currentWeapon], defs: HOLSTER_DEFS }
+          : { obj: T, defs: SLIDER_DEFS };
+      }
       function buildSliders() {
+        const { obj, defs } = tuneTarget();
         slidersEl.innerHTML = '';
         for (const k in valEls) delete valEls[k];
-        for (const def of SLIDER_DEFS) {
-          if (!(def.key in T)) continue; // only show keys this weapon has
+        for (const def of defs) {
+          if (!(def.key in obj)) continue; // only show keys this target has
           const row = document.createElement('div');
           row.className = 'slider-row';
           const lab = document.createElement('label');
           const name = document.createElement('span'); name.textContent = def.label;
-          const val = document.createElement('span'); val.className = 'v'; val.textContent = T[def.key];
+          const val = document.createElement('span'); val.className = 'v'; val.textContent = obj[def.key];
           lab.appendChild(name); lab.appendChild(val);
           const input = document.createElement('input');
           input.type = 'range'; input.min = def.min; input.max = def.max;
-          input.step = def.step; input.value = T[def.key];
+          input.step = def.step; input.value = obj[def.key];
           input.addEventListener('input', () => {
-            T[def.key] = parseFloat(input.value);
-            val.textContent = T[def.key];
+            obj[def.key] = parseFloat(input.value);
+            val.textContent = obj[def.key];
           });
           valEls[def.key] = { input, val };
           row.appendChild(lab); row.appendChild(input);
@@ -1290,21 +1351,35 @@
       }
       buildSliders();
       function refreshSliders() {
-        for (const def of SLIDER_DEFS) {
+        const { obj, defs } = tuneTarget();
+        for (const def of defs) {
           if (!valEls[def.key]) continue;
-          valEls[def.key].input.value = T[def.key];
-          valEls[def.key].val.textContent = T[def.key];
+          valEls[def.key].input.value = obj[def.key];
+          valEls[def.key].val.textContent = obj[def.key];
         }
       }
 
       document.getElementById('reset').addEventListener('click', () => {
-        Object.assign(T, WEAPON_DEFAULTS[currentWeapon]);
+        if (viewMode === 'holster') {
+          Object.assign(HOLSTERS[currentWeapon], HOLSTER_DEFAULTS[currentWeapon]);
+        } else {
+          Object.assign(T, WEAPON_DEFAULTS[currentWeapon]);
+        }
         refreshSliders();
       });
       document.getElementById('copy').addEventListener('click', async () => {
-        const lines = Object.entries(T).map(([k, v]) => `  ${k}: ${v},`).join('\n');
-        const name = currentWeapon.toUpperCase();
-        const out = `const ${name}_STANCE = {\n${lines}\n};`;
+        let out;
+        if (viewMode === 'holster') {
+          let body = '';
+          for (const n in HOLSTERS) {
+            const h = HOLSTERS[n];
+            body += `  ${n}: { slot: '${h.slot}', anchor: '${h.anchor}', dx: ${h.dx}, dy: ${h.dy}, angle: ${h.angle}, scale: ${h.scale} },\n`;
+          }
+          out = `const HOLSTERS = {\n${body}};`;
+        } else {
+          const lines = Object.entries(T).map(([k, v]) => `  ${k}: ${v},`).join('\n');
+          out = `const ${currentWeapon.toUpperCase()}_STANCE = {\n${lines}\n};`;
+        }
         try { await navigator.clipboard.writeText(out); }
         catch { window.prompt('Copy this:', out); }
       });
