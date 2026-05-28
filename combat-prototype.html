@@ -543,74 +543,87 @@
       }
 
       function drawStreakPixels(x, y, k, p) {
-        // Multi-strand dashed pattern, per-particle seed so each
-        // streak gets its own irregular layout (no two streaks look
-        // the same and a single streak doesn't flicker as it ages).
-        // Three parallel strands at Y offsets -1, 0, +1 give vertical
-        // thickness without a literal 2px-tall row. Within each
-        // strand, the seeded RNG walks from the LEADING edge (player
-        // side) to the trailing edge, placing chunks of 2-4 px with
-        // 1-2 px gaps. Two gradients across the length:
-        //   density - chance to draw each chunk drops 100% -> 50%
-        //             from leading to trailing
+        // Single dashed strand with a per-particle SLOPE so each
+        // streak angles from leading edge to trailing edge instead
+        // of running flat-horizontal. Seeded RNG drives the dash
+        // pattern (deterministic per particle, no flicker) and the
+        // slope direction. Two gradients across the length:
+        //   density - chance to draw each chunk drops 100% -> 60%
+        //             leading -> trailing
         //   alpha   - brightness drops 100% -> 45% over the same
-        // so the streak reads as "energy emitting from the player,
-        // dissipating into nothing behind." Bright leading spark
-        // anchors the bright end. Skid adds 2 extra strands BELOW the
-        // main + scattered grit pixels for floor debris.
+        // so the streak dissipates into nothing at the back. Bright
+        // leading spark at the player-side end is the energy source.
+        // Skid adds a shorter shadow strand below + 3 grit pixels
+        // concentrated near the player end (not scattered along the
+        // whole length).
         const facing = p.facing;
         const len = Math.max(2, Math.round(p.length || 14));
-        const baseAlpha = (p.skid ? 0.55 : 0.36) * k;
+        const baseAlpha = (p.skid ? 0.55 : 0.4) * k;
         const xR = Math.round(x);
         const yR = Math.round(y) - 1;
         const seed = p.seed || 0;
+        const rand = seededRand(seed);
 
-        // Strand definitions: [yOff, strengthMul]. Main row at Y=0
-        // gets full strength; above/below strands are dimmer.
-        const strands = p.skid
-          ? [[-1, 0.7], [0, 1.0], [1, 0.9], [2, 0.6], [3, 0.4]]
-          : [[-1, 0.6], [0, 1.0], [1, 0.7]];
+        // Slope: rise/fall in Y from leading (pos=0) to trailing
+        // (pos=len). 70% of streaks rise (slopeDir=-1, wake lifts
+        // in air); 30% fall (slopeDir=+1, settles toward floor) -
+        // gives the wake some turbulence variety. Total slope 2-3 px
+        // across the streak's length.
+        const slopeDir = rand() < 0.7 ? -1 : 1;
+        const totalSlope = (2 + Math.floor(rand() * 2)) * slopeDir;
 
-        for (let si = 0; si < strands.length; si++) {
-          const yOff = strands[si][0];
-          const strength = strands[si][1];
-          // Per-strand RNG offset so the strands' dash patterns don't
-          // align into a solid bar.
-          const rand = seededRand(seed + si * 7919);
-          let pos = 0; // distance from leading edge along the streak
-          while (pos < len) {
-            const chunkLen = 2 + Math.floor(rand() * 3); // 2-4 px
-            const gap      = 1 + Math.floor(rand() * 2); // 1-2 px
-            const distFrac = pos / len;                  // 0->1 leading->trail
-            const drawProb = 1 - distFrac * 0.5;         // density gradient
-            if (rand() < drawProb) {
-              const a = baseAlpha * strength * (1 - distFrac * 0.55);
-              ctx.fillStyle = `rgba(220,228,240,${a})`;
-              const drawLen = Math.min(chunkLen, len - pos);
-              const drawX = facing > 0 ? xR - pos - drawLen : xR + pos;
-              ctx.fillRect(drawX, yR + yOff, drawLen, 1);
-            }
-            pos += chunkLen + gap;
+        // Walk along the streak from leading edge to trailing,
+        // placing chunks.
+        let pos = 0;
+        while (pos < len) {
+          const chunkLen = 2 + Math.floor(rand() * 2); // 2-3 px
+          const gap      = 2 + Math.floor(rand() * 2); // 2-3 px
+          const distFrac = pos / len;
+          if (rand() < 1 - distFrac * 0.4) {
+            const a = baseAlpha * (1 - distFrac * 0.55);
+            ctx.fillStyle = `rgba(220,228,240,${a})`;
+            const yOff = Math.round(distFrac * totalSlope);
+            const drawLen = Math.min(chunkLen, len - pos);
+            const drawX = facing > 0 ? xR - pos - drawLen : xR + pos;
+            ctx.fillRect(drawX, yR + yOff, drawLen, 1);
           }
+          pos += chunkLen + gap;
         }
 
-        // Bright leading spark - the energy source. Single pixel at
-        // the player-side end, brightest pixel in the streak.
+        // Leading bright spark - single pixel at the player-side end.
         const sparkX = facing > 0 ? xR - 1 : xR;
-        ctx.fillStyle = `rgba(255,252,240,${Math.min(1, baseAlpha * 2.0)})`;
+        ctx.fillStyle = `rgba(255,252,240,${Math.min(1, baseAlpha * 1.7)})`;
         ctx.fillRect(sparkX, yR, 1, 1);
 
         if (p.skid) {
-          // Scattered grit pixels along the path, mostly below the
-          // main strand - discrete dirt particles kicked by the brake.
+          // Shadow strand 2 px below the main, settling 1 px toward
+          // the floor over its length (always +1 slope - skid debris
+          // is heavy, drops). Shorter than main (65%).
+          let p2 = 0;
+          const len2 = Math.floor(len * 0.65);
+          while (p2 < len2) {
+            const ch = 2 + Math.floor(rand() * 2);
+            const gp = 2 + Math.floor(rand() * 2);
+            const df = p2 / len2;
+            if (rand() < 1 - df * 0.4) {
+              const a = baseAlpha * 0.5 * (1 - df * 0.5);
+              ctx.fillStyle = `rgba(220,228,240,${a})`;
+              const yOff = Math.round(df * 1);
+              const dl = Math.min(ch, len2 - p2);
+              const dx = facing > 0 ? xR - p2 - dl : xR + p2;
+              ctx.fillRect(dx, yR + 2 + yOff, dl, 1);
+            }
+            p2 += ch + gp;
+          }
+          // Concentrated grit at the player end - 3 pixels within
+          // the first 40% of length (not scattered along the whole
+          // streak as before).
           const grand = seededRand(seed + 31337);
-          for (let i = 0; i < 6; i++) {
-            const gx = facing > 0
-              ? xR - Math.floor(grand() * len)
-              : xR + Math.floor(grand() * len);
-            const gy = yR + 2 + Math.floor(grand() * 3); // +2..+4 Y
-            const ga = baseAlpha * 0.7 * (0.5 + grand() * 0.5);
-            ctx.fillStyle = `rgba(180,190,210,${ga})`;
+          for (let i = 0; i < 3; i++) {
+            const dist = Math.floor(grand() * len * 0.4);
+            const gx = facing > 0 ? xR - 2 - dist : xR + 2 + dist;
+            const gy = yR + 1 + Math.floor(grand() * 3);
+            ctx.fillStyle = `rgba(180,190,210,${baseAlpha * 0.6})`;
             ctx.fillRect(gx, gy, 1, 1);
           }
         }
