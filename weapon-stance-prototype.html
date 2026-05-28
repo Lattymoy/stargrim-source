@@ -103,12 +103,13 @@
       <div id="stagewrap">
         <canvas id="stage" width="320" height="420"></canvas>
         <div id="topbar">
-          <button id="view-stance" class="active">Stance</button>
+          <button id="view-pose" class="active">Pose</button>
+          <button id="view-aim">Aim</button>
           <button id="view-design">Pistol</button>
         </div>
       </div>
       <div id="panel">
-        <div class="section-title" id="panel-title">Stance tuning</div>
+        <div class="section-title" id="panel-title">Pose — rotate the idle arm sprites</div>
         <div id="sliders"></div>
         <div class="actions">
           <button id="reset">reset</button>
@@ -336,31 +337,108 @@
       }
 
       // ════════════════════════════════════════════════════════════
-      // TUNING — the stance parameters. The gun arm reaches a forward
-      // hand target; the support arm reaches a braced target; the
-      // pistol sits at the gun hand with a grip offset + aim angle.
+      // POSED ARM SPRITE — rotate an idle arm sprite (IDLE_PARTS.bArm /
+      // fArm) about the shoulder + bend at the elbow. This "utilizes
+      // the sprite" — the actual authored arm pixels — but lets the
+      // arm be posed away from its idle hang.
+      //
+      // The sprite is split at splitY into upper-arm (rotates about
+      // the shoulder by shDeg) and forearm+hand (rotates about the
+      // elbow by shDeg+elDeg). At shDeg=0, elDeg=0 it reproduces the
+      // idle hanging arm pixel-for-pixel. shDeg 0 = down (idle),
+      // ~90 = pointing forward. Returns the hand world pos for the gun.
+      //
+      // posedPx fills ceil(z)+1 (1px overlap) to close rotation seams.
+      // ════════════════════════════════════════════════════════════
+      function rot(x, y, deg) {
+        const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+        return [x * c - y * s, x * s + y * c];
+      }
+      function posedPx(wx, wy, color, z) {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(wx * z), Math.round(-(wy + 1) * z), Math.ceil(z) + 1, Math.ceil(z) + 1);
+      }
+      function drawPosedArmSprite(sprite, shJX, shJY, cx, splitY, handY, shDeg, elDeg, z) {
+        const pivX = shJX + cx, pivY = shJY;
+        const [eRx, eRy] = rot(0, splitY, shDeg);
+        const elbowX = pivX + eRx, elbowY = pivY + eRy;
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        for (const run of sprite.runs) {
+          for (let i = 0; i < run.w; i++) {
+            const lx = run.x + i, ly = run.y;
+            let wx, wy;
+            if (ly >= splitY) {
+              const [rx, ry] = rot(lx - cx, ly, shDeg);
+              wx = pivX + rx; wy = pivY + ry;
+            } else {
+              const [rx, ry] = rot(lx - cx, ly - splitY, shDeg + elDeg);
+              wx = elbowX + rx; wy = elbowY + ry;
+            }
+            posedPx(wx, wy, run.c, z);
+          }
+        }
+        ctx.restore();
+        const [hRx, hRy] = rot(0, handY - splitY, shDeg + elDeg);
+        return { x: elbowX + hRx, y: elbowY + hRy };
+      }
+
+      // Arm-sprite geometry (where the elbow splits + where the hand
+      // sits, in sprite-local units relative to the shoulder anchor).
+      const NEAR_CX = -1.5, FAR_CX = 1.0, SPLIT_Y = -3.5, HAND_Y = -6.5;
+
+      // ════════════════════════════════════════════════════════════
+      // POSE — idle body, but the arms are posed by rotating the idle
+      // arm SPRITES. Draw order puts the chunky near arm (bArm) last
+      // as the gun arm (forward, on top); the thin far arm (fArm) is
+      // the rear/support arm behind the torso. Both poseable.
+      // ════════════════════════════════════════════════════════════
+      function drawPose() {
+        setState({ facing: FACING, mode: 'idle', af: performance.now() / 1000 });
+        const j = resolveJoints(pose);
+        const z = pose.zoom;
+        drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+        // rear/support arm (thin fArm), behind torso
+        drawPosedArmSprite(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y,
+          FAR_CX, SPLIT_Y, HAND_Y, T.farShoulderDeg, T.farElbowDeg, z);
+        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+        // gun arm (chunky bArm), posed forward, on top + pistol
+        const gunHand = drawPosedArmSprite(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y,
+          NEAR_CX, SPLIT_Y, HAND_Y, T.nearShoulderDeg, T.nearElbowDeg, z);
+        const gripWX = gunHand.x + T.gripOffX;
+        const gripWY = gunHand.y + T.gripOffY;
+        drawPistol(gripWX, gripWY, T.aimDeg, T.weaponScale, z);
+      }
+
+      // ════════════════════════════════════════════════════════════
+      // TUNING — pose mode rotates the idle arm sprites (shoulder +
+      // elbow angles); aim mode re-solves arms to IK hand targets.
       // ════════════════════════════════════════════════════════════
       const DEFAULTS = {
-        gunHandX: 7.5,     // gun-hand target (world units, forward)
-        gunHandY: 10.5,    // gun-hand target height (lowered lead arm)
-        gunElbowDir: -1,   // IK elbow side (-1 elbow below line)
-        supHandX: 4.0,     // support-hand target X
-        supHandY: 10.5,    // support-hand target Y
-        supElbowDir: -1,
-        aimDeg: 0,         // pistol tilt (deg, + = muzzle up)
-        gripOffX: 0,       // pistol grip offset from hand (fwd)
-        gripOffY: 0,       // pistol grip offset from hand (down)
-        weaponScale: 1.0,  // pistol size multiplier
+        // POSE mode — sprite-arm rotation (degrees)
+        nearShoulderDeg: 70,  // gun arm raise (0=idle down, ~90=forward)
+        nearElbowDeg: -10,    // gun arm elbow bend
+        farShoulderDeg: 0,    // rear arm raise (0=idle hang)
+        farElbowDeg: 0,       // rear arm elbow bend
+        // shared
+        aimDeg: 0,            // pistol tilt (+ = muzzle up)
+        gripOffX: 0,          // pistol grip offset from hand (fwd)
+        gripOffY: 0,          // pistol grip offset from hand (down)
+        weaponScale: 1.0,
+        // AIM mode — procedural IK targets
+        gunHandX: 7.5, gunHandY: 10.5, gunElbowDir: -1,
+        supHandX: 4.0, supHandY: 10.5, supElbowDir: -1,
       };
       const T = { ...DEFAULTS };
 
       // ════════════════════════════════════════════════════════════
-      // Stance composition. Base joints from resolveJoints (idle, so
-      // the torso/head/legs breathe), arms re-solved to the weapon
-      // targets, drawn in depth order:
+      // AIM — active stance via the procedural IK-arm renderer. Both
+      // arms re-solved to weapon hand targets. Draw order:
       //   legs -> support arm -> torso -> head -> gun arm + pistol
       // ════════════════════════════════════════════════════════════
-      function drawStance() {
+      function drawAim() {
         setState({ facing: FACING, mode: 'idle', af: performance.now() / 1000 });
         const j = resolveJoints(pose);
 
@@ -440,48 +518,61 @@
       }
 
       // ─── Render loop ──────────────────────────────────────────────
-      let viewMode = 'stance';
+      let viewMode = 'pose'; // 'pose' | 'aim' | 'design'
       function frame() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = '#0d0f15';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        if (viewMode === 'stance') drawStance();
+        if (viewMode === 'pose') drawPose();
+        else if (viewMode === 'aim') drawAim();
         else drawDesign();
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
 
       // ─── View toggle ──────────────────────────────────────────────
-      const vStance = document.getElementById('view-stance');
+      const vPose = document.getElementById('view-pose');
+      const vAim = document.getElementById('view-aim');
       const vDesign = document.getElementById('view-design');
       const panelTitle = document.getElementById('panel-title');
-      vStance.addEventListener('click', () => {
-        viewMode = 'stance'; vStance.classList.add('active'); vDesign.classList.remove('active');
-        panelTitle.textContent = 'Stance tuning';
-      });
-      vDesign.addEventListener('click', () => {
-        viewMode = 'design'; vDesign.classList.add('active'); vStance.classList.remove('active');
-        panelTitle.textContent = 'Pistol (design view — green=grip, red=muzzle)';
-      });
+      const allViewBtns = [vPose, vAim, vDesign];
+      function setView(mode, btn, title) {
+        viewMode = mode;
+        allViewBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        panelTitle.textContent = title;
+        buildSliders(mode);
+      }
+      vPose.addEventListener('click', () => setView('pose', vPose, 'Pose — rotate the idle arm sprites'));
+      vAim.addEventListener('click', () => setView('aim', vAim, 'Aim — procedural IK arm'));
+      vDesign.addEventListener('click', () => setView('design', vDesign, 'Pistol (design view — green=grip, red=muzzle)'));
 
       // ─── Sliders ──────────────────────────────────────────────────
       const SLIDER_DEFS = [
-        { key: 'gunHandX', label: 'gun hand X', min: -2, max: 12, step: 0.25 },
-        { key: 'gunHandY', label: 'gun hand Y', min: 4, max: 16, step: 0.25 },
-        { key: 'gunElbowDir', label: 'gun elbow side', min: -1, max: 1, step: 2 },
-        { key: 'supHandX', label: 'support hand X', min: -4, max: 10, step: 0.25 },
-        { key: 'supHandY', label: 'support hand Y', min: 4, max: 16, step: 0.25 },
-        { key: 'supElbowDir', label: 'support elbow side', min: -1, max: 1, step: 2 },
-        { key: 'aimDeg', label: 'aim angle', min: -45, max: 45, step: 1 },
-        { key: 'gripOffX', label: 'grip offset X', min: -3, max: 3, step: 0.25 },
-        { key: 'gripOffY', label: 'grip offset Y', min: -3, max: 3, step: 0.25 },
-        { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1 },
+        // POSE mode — sprite-arm rotation
+        { key: 'nearShoulderDeg', label: 'gun arm raise', min: 0, max: 130, step: 1, modes: ['pose'] },
+        { key: 'nearElbowDeg', label: 'gun arm elbow', min: -90, max: 60, step: 1, modes: ['pose'] },
+        { key: 'farShoulderDeg', label: 'rear arm raise', min: 0, max: 130, step: 1, modes: ['pose'] },
+        { key: 'farElbowDeg', label: 'rear arm elbow', min: -90, max: 60, step: 1, modes: ['pose'] },
+        // shared
+        { key: 'aimDeg', label: 'aim angle', min: -45, max: 45, step: 1, modes: ['pose', 'aim'] },
+        { key: 'gripOffX', label: 'grip offset X', min: -4, max: 4, step: 0.25, modes: ['pose', 'aim'] },
+        { key: 'gripOffY', label: 'grip offset Y', min: -4, max: 4, step: 0.25, modes: ['pose', 'aim'] },
+        { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1, modes: ['pose', 'aim'] },
+        // AIM mode — IK hand targets
+        { key: 'gunHandX', label: 'gun hand X', min: -2, max: 12, step: 0.25, modes: ['aim'] },
+        { key: 'gunHandY', label: 'gun hand Y', min: 4, max: 16, step: 0.25, modes: ['aim'] },
+        { key: 'gunElbowDir', label: 'gun elbow side', min: -1, max: 1, step: 2, modes: ['aim'] },
+        { key: 'supHandX', label: 'support hand X', min: -4, max: 10, step: 0.25, modes: ['aim'] },
+        { key: 'supHandY', label: 'support hand Y', min: 4, max: 16, step: 0.25, modes: ['aim'] },
+        { key: 'supElbowDir', label: 'support elbow side', min: -1, max: 1, step: 2, modes: ['aim'] },
       ];
       const slidersEl = document.getElementById('sliders');
       const valEls = {};
-      function buildSliders() {
+      function buildSliders(mode) {
         slidersEl.innerHTML = '';
-        for (const def of SLIDER_DEFS) {
+        for (const k in valEls) delete valEls[k];
+        const defs = SLIDER_DEFS.filter((d) => !d.modes || d.modes.includes(mode));
+        for (const def of defs) {
           const row = document.createElement('div');
           row.className = 'slider-row';
           const lab = document.createElement('label');
@@ -500,13 +591,13 @@
           slidersEl.appendChild(row);
         }
       }
-      buildSliders();
+      buildSliders('pose');
 
       document.getElementById('reset').addEventListener('click', () => {
         Object.assign(T, DEFAULTS);
-        for (const def of SLIDER_DEFS) {
-          valEls[def.key].input.value = T[def.key];
-          valEls[def.key].val.textContent = T[def.key];
+        for (const key in valEls) {
+          valEls[key].input.value = T[key];
+          valEls[key].val.textContent = T[key];
         }
       });
       document.getElementById('copy').addEventListener('click', async () => {
