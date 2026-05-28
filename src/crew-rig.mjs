@@ -7103,6 +7103,8 @@ export {
   drawJointLabels,
   drawRiggedPart,
   drawWalkFramePart,
+  drawWalkLegsHalf,
+  drawWalkArm,
   drawHybridFrame,
 
   // Solvers / utilities

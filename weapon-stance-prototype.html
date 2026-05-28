@@ -104,6 +104,7 @@
         <canvas id="stage" width="320" height="420"></canvas>
         <div id="topbar">
           <button id="view-stance" class="active">Stance</button>
+          <button id="toggle-walk">Walk</button>
           <button id="view-design">Pistol</button>
         </div>
       </div>
@@ -121,7 +122,7 @@
       import {
         init, setState, createDefaultPose,
         resolveJoints, solveArm,
-        drawRiggedPart, drawHeadAssembled,
+        drawRiggedPart, drawWalkLegsHalf, drawHeadAssembled,
         IDLE_PARTS, REST,
       } from './src/crew-rig.mjs';
 
@@ -341,20 +342,20 @@
       // pistol sits at the gun hand with a grip offset + aim angle.
       // ════════════════════════════════════════════════════════════
       const DEFAULTS = {
-        gunHandX: 7.5,     // gun-hand target (world units, forward)
-        gunHandY: 10.5,    // gun-hand target height (lowered lead arm)
-        gunShoulderDX: 0,  // gun-arm shoulder offset X (move the arm root)
-        gunShoulderDY: 0,  // gun-arm shoulder offset Y
-        gunElbowDir: -1,   // IK elbow side (-1 elbow below line)
-        supHandX: 4.0,     // support-hand target X
-        supHandY: 10.5,    // support-hand target Y
-        supShoulderDX: 0,  // support-arm shoulder offset X
-        supShoulderDY: 0,  // support-arm shoulder offset Y
+        gunHandX: 8.25,
+        gunHandY: 11.75,
+        gunShoulderDX: -1,
+        gunShoulderDY: -1,
+        gunElbowDir: -1,
+        supHandX: 4.75,
+        supHandY: 10.25,
+        supShoulderDX: 1.75,
+        supShoulderDY: -0.75,
         supElbowDir: -1,
-        aimDeg: 0,         // pistol tilt (deg, + = muzzle up)
-        gripOffX: 0,       // pistol grip offset from hand (fwd)
-        gripOffY: 0,       // pistol grip offset from hand (down)
-        weaponScale: 1.0,  // pistol size multiplier
+        aimDeg: 0,
+        gripOffX: 0,
+        gripOffY: 0,
+        weaponScale: 1,
       };
       const T = { ...DEFAULTS };
 
@@ -384,28 +385,44 @@
       // targets, drawn in depth order:
       //   legs -> support arm -> torso -> head -> gun arm + pistol
       // ════════════════════════════════════════════════════════════
+      let walking = false;       // preview the stance while walking
+      const WALK_SPEED = 2.8;    // walk cadence (phase = af * walkSpeed * 2.2)
+
       function drawStance() {
-        setState({ facing: FACING, mode: 'idle', af: performance.now() / 1000 });
+        const t = performance.now() / 1000;
+        if (walking) {
+          pose.walkSpeed = WALK_SPEED;
+          setState({ facing: FACING, mode: 'walk', af: t });
+        } else {
+          setState({ facing: FACING, mode: 'idle', af: t });
+        }
         const j = resolveJoints(pose);
 
-        // Shoulder positions (rig anchor + tunable offset, so the
-        // whole arm root can shift). Both the IK solve and the limb
-        // draw use these so the arm stays attached at the moved root.
+        // In walk mode the shoulders bob with the hip. Add that bob to
+        // the hand targets so the whole arm + gun rides the bob with
+        // the body (rather than the arm IK stabilising the gun while
+        // the torso bobs underneath). 13 = the neutral shoulder Y.
+        const bob = walking ? j.shoulderMid.y - 13 : 0;
+
+        // Shoulder positions (rig anchor + tunable offset).
         const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
         const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
 
-        // Solve both arms to their weapon targets.
         const gunArm = solveArm(
-          gunSh.x, gunSh.y, T.gunHandX, T.gunHandY,
+          gunSh.x, gunSh.y, T.gunHandX, T.gunHandY + bob,
           T.gunElbowDir, REST.upperArm, REST.forearm);
         const supArm = solveArm(
-          supSh.x, supSh.y, T.supHandX, T.supHandY,
+          supSh.x, supSh.y, T.supHandX, T.supHandY + bob,
           T.supElbowDir, REST.upperArm, REST.forearm);
 
         const z = pose.zoom;
 
-        // 1. Legs (idle stance)
-        drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+        // 1. Legs — walking (front half + hip block) or idle sprite.
+        if (walking) {
+          drawWalkLegsHalf(j, pose, 'front', true);
+        } else {
+          drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+        }
         // 2. Support arm (behind torso)
         drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
         // 3. Torso (+ 1px waist fill so the shirt meets the pants width)
@@ -420,6 +437,8 @@
         const gripWY = gunArm.hand.y + T.gripOffY;
         drawPistol(gripWX, gripWY, T.aimDeg, T.weaponScale, z);
         drawHand(gunArm.hand, z);
+        // 6. Lead leg ('back' half) on top, walking only.
+        if (walking) drawWalkLegsHalf(j, pose, 'back', false);
       }
 
       // ════════════════════════════════════════════════════════════
@@ -485,6 +504,7 @@
       // ─── View toggle ──────────────────────────────────────────────
       const vStance = document.getElementById('view-stance');
       const vDesign = document.getElementById('view-design');
+      const tWalk = document.getElementById('toggle-walk');
       const panelTitle = document.getElementById('panel-title');
       vStance.addEventListener('click', () => {
         viewMode = 'stance'; vStance.classList.add('active'); vDesign.classList.remove('active');
@@ -493,6 +513,16 @@
       vDesign.addEventListener('click', () => {
         viewMode = 'design'; vDesign.classList.add('active'); vStance.classList.remove('active');
         panelTitle.textContent = 'Pistol (design view — green=grip, red=muzzle)';
+      });
+      // Walk is a modifier on the stance: toggles the walk/bob anim.
+      tWalk.addEventListener('click', () => {
+        walking = !walking;
+        tWalk.classList.toggle('active', walking);
+        // Showing the walk implies the stance view.
+        if (viewMode !== 'stance') {
+          viewMode = 'stance'; vStance.classList.add('active'); vDesign.classList.remove('active');
+          panelTitle.textContent = 'Stance tuning';
+        }
       });
 
       // ─── Sliders ──────────────────────────────────────────────────
