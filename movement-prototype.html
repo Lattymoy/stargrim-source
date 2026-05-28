@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Movement Prototype — Project Pace</title>
+    <style>
+      :root {
+        --bg: #11131a;
+        --panel: #1a1d27;
+        --panel-2: #232734;
+        --border: #2c3142;
+        --text: #d6d9e3;
+        --muted: #8a8f9e;
+        --accent: #ffaa3d;
+        --joystick-base: rgba(120, 130, 160, 0.18);
+        --joystick-ring: rgba(180, 195, 230, 0.35);
+        --joystick-knob: rgba(255, 200, 100, 0.85);
+        --joystick-knob-active: rgba(255, 220, 130, 1);
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 14px;
+        overflow: hidden;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        height: 100dvh;
+        width: 100vw;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        padding: 0;
+      }
+      #hud {
+        position: absolute;
+        top: env(safe-area-inset-top, 0);
+        left: 0;
+        right: 0;
+        padding: 10px 14px;
+        z-index: 10;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        background: rgba(20, 22, 30, 0.78);
+        backdrop-filter: blur(4px);
+        padding: 6px 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      .row .label { color: var(--muted); }
+      .row .val { color: var(--text); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+      #stage {
+        position: absolute;
+        inset: 0;
+        display: block;
+        background: #0d0f15;
+        touch-action: none;
+      }
+      #stage canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        image-rendering: -moz-crisp-edges;
+        image-rendering: crisp-edges;
+        display: block;
+      }
+      #controls {
+        position: absolute;
+        bottom: env(safe-area-inset-bottom, 0);
+        left: 0;
+        right: 0;
+        padding: 12px 14px 18px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+        z-index: 10;
+        pointer-events: none;
+      }
+      #controls .button-row {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        pointer-events: auto;
+      }
+      #controls button {
+        min-height: 44px;
+        padding: 0 14px;
+        background: rgba(35, 39, 52, 0.85);
+        backdrop-filter: blur(4px);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      #controls button:active {
+        background: var(--accent);
+        color: #1a1308;
+        border-color: var(--accent);
+      }
+      /* Joystick anchor — full bottom-half is touch-active for joystick,
+         but the visible ring/knob spawn wherever the touch lands. */
+      #joystick-zone {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 55%;
+        z-index: 5;
+        pointer-events: auto;
+        touch-action: none;
+      }
+      #joystick-visual {
+        position: absolute;
+        pointer-events: none;
+        z-index: 6;
+        width: 140px;
+        height: 140px;
+        transform: translate(-50%, -50%);
+        display: none;
+      }
+      #joystick-visual.active { display: block; }
+      #joystick-visual .base {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: var(--joystick-base);
+        border: 2px solid var(--joystick-ring);
+      }
+      #joystick-visual .knob {
+        position: absolute;
+        width: 56px;
+        height: 56px;
+        left: 50%;
+        top: 50%;
+        margin-left: -28px;
+        margin-top: -28px;
+        border-radius: 50%;
+        background: var(--joystick-knob);
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        transition: background 0.06s;
+      }
+      #joystick-visual.active .knob { background: var(--joystick-knob-active); }
+      .pill {
+        display: inline-block;
+        padding: 2px 8px;
+        background: rgba(255, 170, 61, 0.18);
+        color: var(--accent);
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage">
+        <canvas id="cv" width="320" height="568"></canvas>
+      </div>
+      <div id="hud">
+        <div class="row">
+          <span class="label">pos</span><span class="val" id="hud-x">0</span><span class="val" id="hud-y">0</span>
+          <span class="label">spd</span><span class="val" id="hud-spd">0.00</span>
+          <span class="label">dir</span><span class="val" id="hud-dir">—</span>
+        </div>
+      </div>
+      <div id="joystick-zone"></div>
+      <div id="joystick-visual">
+        <div class="base"></div>
+        <div class="knob"></div>
+      </div>
+      <div id="controls">
+        <div class="button-row">
+          <button id="reset">reset</button>
+        </div>
+        <div class="button-row">
+          <button id="copy-tuning">copy tuning</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      // ═════════════════════════════════════════════════════════
+      // Movement prototype — Project Pace
+      //
+      // X/Y joystick drives a character on a 2D plane. Walk-cycle
+      // phase advances proportional to movement SPEED so the
+      // animation timing matches the actual ground speed.
+      //
+      // Touch the bottom 55% of the screen to spawn a joystick at
+      // that point — drag from there. Release to recenter.
+      //
+      // Tunable constants live in TUNING — tap "copy tuning" to
+      // grab the current values as a JS literal for paste into
+      // production.
+      // ═════════════════════════════════════════════════════════
+
+      const TUNING = {
+        MAX_SPEED: 90,          // world px/sec at full joystick
+        ACCEL: 8,               // smoothing — higher = snappier response
+        DEAD_ZONE: 0.08,        // joystick magnitude below this counts as 0
+        JOY_RADIUS: 60,         // max knob travel from base center (in px)
+        CYCLE_LENGTH: 28,       // walk cycle distance for one full cycle (world px)
+        FACING_LERP: 14,        // facing-direction smoothing (1/sec)
+        IDLE_BOB_HZ: 0.5,       // idle pose vertical bob frequency
+        IDLE_BOB_AMP: 0.6,      // idle pose vertical bob amplitude (world px)
+      };
+
+      const cv = document.getElementById('cv');
+      const ctx = cv.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      // Logical (world) coordinate system. Character moves on a flat
+      // plane; canvas internal resolution stays low for pixel-art
+      // crispness, scaled by CSS to fill the viewport.
+      const WORLD_W = cv.width;
+      const WORLD_H = cv.height;
+
+      function fitCanvasToScreen() {
+        // Match canvas internal resolution to viewport aspect so the
+        // character renders at consistent world coordinates.
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        // Target ~180px wide world for pixel-art feel.
+        const targetW = 180;
+        const targetH = Math.round((vh / vw) * targetW);
+        cv.width = targetW;
+        cv.height = targetH;
+        ctx.imageSmoothingEnabled = false;
+      }
+      fitCanvasToScreen();
+      window.addEventListener('resize', fitCanvasToScreen);
+
+      // ─────────────────────────────────────────────────────────
+      // State
+      // ─────────────────────────────────────────────────────────
+      const state = {
+        x: 0, y: 0,             // character position (world px)
+        vx: 0, vy: 0,           // current velocity (world px/sec)
+        targetVx: 0, targetVy: 0, // desired velocity from joystick
+        facing: 1,              // -1 left, +1 right (smoothed)
+        targetFacing: 1,        // discrete target from velocity direction
+        phase: 0,               // walk cycle phase (radians)
+        bobT: 0,                // idle bob accumulator
+      };
+
+      function resetState() {
+        state.x = 0; state.y = 0;
+        state.vx = 0; state.vy = 0;
+        state.targetVx = 0; state.targetVy = 0;
+        state.phase = 0;
+        state.bobT = 0;
+      }
+
+      // ─────────────────────────────────────────────────────────
+      // Joystick — pointer-based, supports touch + mouse.
+      // ─────────────────────────────────────────────────────────
+      const joy = {
+        active: false,
+        pointerId: null,
+        baseX: 0, baseY: 0,     // base center (screen px)
+        knobX: 0, knobY: 0,     // knob position (screen px)
+        nx: 0, ny: 0,           // normalised output (-1..+1)
+        mag: 0,                 // normalised magnitude (0..1)
+      };
+
+      const joyZone = document.getElementById('joystick-zone');
+      const joyVisual = document.getElementById('joystick-visual');
+      const joyKnob = joyVisual.querySelector('.knob');
+
+      function updateJoystickVisual() {
+        if (!joy.active) {
+          joyVisual.classList.remove('active');
+          return;
+        }
+        joyVisual.classList.add('active');
+        joyVisual.style.left = joy.baseX + 'px';
+        joyVisual.style.top = joy.baseY + 'px';
+        const dx = joy.knobX - joy.baseX;
+        const dy = joy.knobY - joy.baseY;
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      }
+
+      function updateJoyOutput() {
+        const dx = joy.knobX - joy.baseX;
+        const dy = joy.knobY - joy.baseY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const clampedDist = Math.min(dist, TUNING.JOY_RADIUS);
+        if (dist > 0) {
+          joy.nx = (dx / dist) * (clampedDist / TUNING.JOY_RADIUS);
+          joy.ny = (dy / dist) * (clampedDist / TUNING.JOY_RADIUS);
+        } else {
+          joy.nx = 0; joy.ny = 0;
+        }
+        joy.mag = clampedDist / TUNING.JOY_RADIUS;
+        if (joy.mag < TUNING.DEAD_ZONE) {
+          joy.nx = 0; joy.ny = 0; joy.mag = 0;
+        }
+        // Update knob visual to clamped position
+        if (dist > TUNING.JOY_RADIUS) {
+          joy.knobX = joy.baseX + (dx / dist) * TUNING.JOY_RADIUS;
+          joy.knobY = joy.baseY + (dy / dist) * TUNING.JOY_RADIUS;
+        }
+      }
+
+      joyZone.addEventListener('pointerdown', (e) => {
+        if (joy.active) return;
+        e.preventDefault();
+        joy.active = true;
+        joy.pointerId = e.pointerId;
+        joy.baseX = e.clientX;
+        joy.baseY = e.clientY;
+        joy.knobX = e.clientX;
+        joy.knobY = e.clientY;
+        updateJoyOutput();
+        updateJoystickVisual();
+        joyZone.setPointerCapture(e.pointerId);
+      });
+      joyZone.addEventListener('pointermove', (e) => {
+        if (!joy.active || e.pointerId !== joy.pointerId) return;
+        joy.knobX = e.clientX;
+        joy.knobY = e.clientY;
+        updateJoyOutput();
+        updateJoystickVisual();
+      });
+      function endJoy(e) {
+        if (!joy.active || e.pointerId !== joy.pointerId) return;
+        joy.active = false;
+        joy.pointerId = null;
+        joy.nx = 0; joy.ny = 0; joy.mag = 0;
+        updateJoystickVisual();
+      }
+      joyZone.addEventListener('pointerup', endJoy);
+      joyZone.addEventListener('pointercancel', endJoy);
+      joyZone.addEventListener('pointerleave', endJoy);
+
+      // ─────────────────────────────────────────────────────────
+      // Render
+      // ─────────────────────────────────────────────────────────
+      function drawScene() {
+        ctx.clearRect(0, 0, cv.width, cv.height);
+
+        // Ground reference — a simple grid that scrolls with character
+        // motion so the player sees they're actually moving.
+        ctx.fillStyle = '#181b25';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.strokeStyle = '#222632';
+        ctx.lineWidth = 1;
+        const gridSize = 16;
+        const ox = -((state.x % gridSize) + gridSize) % gridSize;
+        const oy = -((state.y % gridSize) + gridSize) % gridSize;
+        for (let x = ox; x < cv.width; x += gridSize) {
+          ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, cv.height); ctx.stroke();
+        }
+        for (let y = oy; y < cv.height; y += gridSize) {
+          ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(cv.width, y + 0.5); ctx.stroke();
+        }
+
+        // Character — always at screen center; world position scrolls
+        // the grid instead. Simple placeholder figure with a body and
+        // head indicating facing direction. Vertical bob from walk
+        // cycle phase or idle bob.
+        const speed = Math.sqrt(state.vx * state.vx + state.vy * state.vy);
+        const isMoving = speed > 0.1;
+        const cycleBob = isMoving
+          ? Math.sin(state.phase * 2) * 1.2 // 2x phase = two bobs per cycle (one per step)
+          : Math.sin(state.bobT * TUNING.IDLE_BOB_HZ * 2 * Math.PI) * TUNING.IDLE_BOB_AMP;
+
+        const cx = Math.floor(cv.width / 2);
+        const cy = Math.floor(cv.height / 2) + Math.floor(cycleBob);
+
+        // Body — 6x10 block
+        ctx.fillStyle = '#3a5d8a';
+        ctx.fillRect(cx - 3, cy - 8, 6, 8);
+        // Head — 4x4 above
+        ctx.fillStyle = '#d09465';
+        ctx.fillRect(cx - 2, cy - 12, 4, 4);
+        // Facing indicator — a 2x1 pip on the facing side at head level
+        ctx.fillStyle = '#1a1f2c';
+        const eyeX = cx + (state.facing > 0 ? 1 : -2);
+        ctx.fillRect(eyeX, cy - 11, 1, 1);
+        // Legs — show stride based on phase
+        ctx.fillStyle = '#3d2616';
+        if (isMoving) {
+          const leftStep = Math.sin(state.phase);
+          const rightStep = Math.sin(state.phase + Math.PI);
+          ctx.fillRect(cx - 3, cy + Math.round(leftStep < 0 ? -0.5 : 0), 2, 3);
+          ctx.fillRect(cx + 1, cy + Math.round(rightStep < 0 ? -0.5 : 0), 2, 3);
+        } else {
+          ctx.fillRect(cx - 3, cy, 2, 3);
+          ctx.fillRect(cx + 1, cy, 2, 3);
+        }
+
+        // Velocity vector overlay — small line pointing in movement
+        // direction from character center, length proportional to speed.
+        if (isMoving) {
+          ctx.strokeStyle = 'rgba(255, 170, 61, 0.75)';
+          ctx.lineWidth = 1;
+          const len = Math.min(20, (speed / TUNING.MAX_SPEED) * 20);
+          const ang = Math.atan2(state.vy, state.vx);
+          ctx.beginPath();
+          ctx.moveTo(cx + 0.5, cy - 4 + 0.5);
+          ctx.lineTo(cx + 0.5 + Math.cos(ang) * len, cy - 4 + 0.5 + Math.sin(ang) * len);
+          ctx.stroke();
+        }
+      }
+
+      // ─────────────────────────────────────────────────────────
+      // Update loop
+      // ─────────────────────────────────────────────────────────
+      const hudX = document.getElementById('hud-x');
+      const hudY = document.getElementById('hud-y');
+      const hudSpd = document.getElementById('hud-spd');
+      const hudDir = document.getElementById('hud-dir');
+
+      let lastT = performance.now() / 1000;
+      function tick(now) {
+        const t = now / 1000;
+        const dt = Math.min(0.05, t - lastT);
+        lastT = t;
+
+        // Joystick -> target velocity
+        state.targetVx = joy.nx * TUNING.MAX_SPEED;
+        state.targetVy = joy.ny * TUNING.MAX_SPEED;
+
+        // Smooth current velocity toward target
+        const a = 1 - Math.exp(-TUNING.ACCEL * dt);
+        state.vx += (state.targetVx - state.vx) * a;
+        state.vy += (state.targetVy - state.vy) * a;
+
+        // Integrate position
+        state.x += state.vx * dt;
+        state.y += state.vy * dt;
+
+        // Walk-cycle phase advances proportional to GROUND SPEED.
+        // One full cycle = CYCLE_LENGTH world px. Phase wraps at 2*PI.
+        const speed = Math.sqrt(state.vx * state.vx + state.vy * state.vy);
+        const phasePerSec = (speed / TUNING.CYCLE_LENGTH) * (2 * Math.PI);
+        state.phase += phasePerSec * dt;
+        if (state.phase > 2 * Math.PI) state.phase -= 2 * Math.PI;
+
+        // Idle bob accumulator (only ticks when not moving — pauses
+        // mid-bob when the character stops, so the rest pose is
+        // settled rather than jittering between bob extremes).
+        if (speed < 0.5) state.bobT += dt;
+
+        // Facing — driven by sign of vx, but smoothed so a tiny
+        // direction wobble at low speeds doesn't flip the sprite.
+        if (Math.abs(state.vx) > 5) {
+          state.targetFacing = state.vx > 0 ? 1 : -1;
+        }
+        const fLerp = 1 - Math.exp(-TUNING.FACING_LERP * dt);
+        state.facing += (state.targetFacing - state.facing) * fLerp;
+
+        // Draw
+        drawScene();
+
+        // HUD
+        hudX.textContent = state.x.toFixed(0);
+        hudY.textContent = state.y.toFixed(0);
+        hudSpd.textContent = speed.toFixed(1);
+        if (speed > 1) {
+          const ang = Math.atan2(state.vy, state.vx) * 180 / Math.PI;
+          hudDir.textContent = ang.toFixed(0) + '°';
+        } else {
+          hudDir.textContent = '—';
+        }
+
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      // ─────────────────────────────────────────────────────────
+      // UI buttons
+      // ─────────────────────────────────────────────────────────
+      document.getElementById('reset').addEventListener('click', resetState);
+
+      document.getElementById('copy-tuning').addEventListener('click', async () => {
+        const lines = Object.entries(TUNING)
+          .map(([k, v]) => `  ${k}: ${v},`)
+          .join('\n');
+        const out = `const TUNING = {\n${lines}\n};`;
+        try {
+          await navigator.clipboard.writeText(out);
+        } catch {
+          window.prompt('Copy this:', out);
+        }
+      });
+    </script>
+  </body>
+</html>
