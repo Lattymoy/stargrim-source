@@ -443,19 +443,13 @@
       let lastStanceT = 0;
       const WALK_DRIFT = 7;    // advance speed while walking (world units / s)
 
-      // A shell casing sprite (local, centred): a brass cartridge seen
-      // from the side - base/rim at the back, case mouth at the front,
-      // a lit top edge and a bright highlight. Rotated smoothly so it
-      // tumbles naturally instead of flicker-swapping two pixels.
+      // A shell casing sprite (local, centred): a small brass cartridge -
+      // bright rim/base, body, darker case mouth - kept to a thin 3px line
+      // so it reads small. Rotated smoothly so it still tumbles naturally.
       const CASING_PX = [
-        { dx: -1.5, dy: -0.5, c: '#b8902f' }, // base/rim (back, lower)
-        { dx: -0.5, dy: -0.5, c: '#caa340' },
-        { dx: 0.5, dy: -0.5, c: '#bd9a3a' },
-        { dx: 1.5, dy: -0.5, c: '#9c7c2c' },  // mouth (front, lower - darker)
-        { dx: -1.5, dy: 0.5, c: '#efce6f' },  // rim cap (back, upper - bright)
-        { dx: -0.5, dy: 0.5, c: '#f7e29a' },  // highlight
-        { dx: 0.5, dy: 0.5, c: '#dcb850' },
-        { dx: 1.5, dy: 0.5, c: '#b8902f' },   // mouth (front, upper)
+        { dx: -1, dy: 0, c: '#efce6f' }, // rim / base (bright)
+        { dx: 0, dy: 0, c: '#d8b24e' },  // body
+        { dx: 1, dy: 0, c: '#9c7c2c' },  // case mouth (dark)
       ];
 
       function fire() {
@@ -514,7 +508,7 @@
             ang = c.spinPhase + c.spinRate * tt; // smooth continuous spin
           } else {
             cx = c.xLand + shift;
-            cy = FLOOR_Y + 0.5; // settled on the floor
+            cy = FLOOR_Y; // settled flat on the floor
             ang = c.restAng;
           }
           const ca = Math.cos(ang), sa = Math.sin(ang);
