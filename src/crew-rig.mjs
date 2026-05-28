@@ -6486,26 +6486,47 @@ function drawPack(j, p, phase) {
     );
   };
 
+  const rn = (dx, dy, w, c) => {
+    for (let i = 0; i < w; i++) px(dx + i, dy, c);
+  };
+
   if (phase === 'body') {
-    // A compact rounded bump on the upper-mid back. The inner columns
-    // tuck BEHIND the torso (back edge ~x=-2), so only the rounded
-    // bulge protrudes past the back of the silhouette - it reads as a
-    // worn pack, not a slab layered behind the whole body.
-    const row = (lx, dy, cols) => cols.forEach((c, i) => px(lx + i, dy, c));
-    row(-3, 5, [EDGE, MID, MID]); // top cap (rounded)
-    row(-4, 4, [EDGE, LIT, LIT, MID]);
-    row(-5, 3, [EDGE, MID, MID, MID, MID]); // widest point of the bulge
-    row(-5, 2, [EDGE, DK, MID, MID, MID]); // cinch strap line
-    row(-4, 1, [EDGE, MID, DK, MID]);
-    row(-3, 0, [EDGE, DK, DK]); // bottom cap (rounded)
+    // Original rucksack body: a tall rounded box sitting behind the
+    // back (-x). It is drawn BEFORE the torso/arms (see draw order), so
+    // everything from the back edge inward is occluded by the body and
+    // only the back columns protrude - it never overlaps the character.
+    rn(-4, -3, 3, EDGE); // rounded bottom
+    rn(-4, -2, 1, EDGE);
+    rn(-3, -2, 2, DK);
+    rn(-4, -1, 1, EDGE);
+    rn(-3, -1, 2, MID);
+    rn(-4, 0, 1, EDGE);
+    rn(-3, 0, 2, MID);
+    rn(-4, 1, 1, EDGE);
+    rn(-3, 1, 2, MID);
+    rn(-4, 2, 1, EDGE);
+    rn(-3, 2, 2, LIT); // upper body catches light
+    rn(-4, 3, 4, LIT); // top lid (overhangs toward body)
+    rn(-4, 4, 3, MID); // lid top edge
+    rn(-4, 0, 3, DK); // cinch strap detail
   } else {
-    // Shoulder strap over the FRONT shoulder, down the chest.
+    // Shoulder straps over BOTH shoulders, down the chest. Drawn at sc=1
+    // with no PACK_TUNE offset, so they stay the SAME SIZE in every
+    // state regardless of how the body is sized/positioned.
+    // Right (near) strap.
     px(2, 3, STRAP);
     px(2, 2, STRAP);
     px(2, 1, STRAP);
     px(2, 0, STRAP);
     px(2, -1, STRAP);
     px(2, -1, BUCKLE); // buckle near the chest
+    // Left (far) strap - mirrors the right, next to the left arm.
+    px(-2, 3, STRAP);
+    px(-2, 2, STRAP);
+    px(-2, 1, STRAP);
+    px(-2, 0, STRAP);
+    px(-2, -1, STRAP);
+    px(-2, -1, BUCKLE);
   }
   ctx.restore();
 }
