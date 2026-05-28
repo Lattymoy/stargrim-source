@@ -410,8 +410,11 @@
         for (const key in HOLSTERS) {
           if (key === activeKey) continue;
           const h = HOLSTERS[key];
-          // Skip far-side back holster (would render through pack)
-          if (h.anchor === 'pack' && h.side * facing < 0) continue;
+          // Skip wrong-side holsters - they'd render through the
+          // body / pack from behind. The weapon-stance-prototype
+          // draws far-side back ones BEHIND the pack with the
+          // proper z-order; here we just hide them.
+          if (h.side * facing < 0) continue;
           let bx, by;
           if (h.anchor === 'hip') {
             bx = j.hipMid.x; by = j.hipMid.y;
