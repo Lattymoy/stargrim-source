@@ -2,66 +2,233 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>Project Pace: Ship Sprite Prototype</title>
     <style>
       :root {
-        --bg: #07080c; --panel: #14161e; --panel2: #1c1f2a;
-        --ink: #d6d8e2; --ink-dim: #767a88; --accent: #4a9eff; --line: #262a36;
+        --bg: #07080c;
+        --panel: #14161e;
+        --panel2: #1c1f2a;
+        --ink: #d6d8e2;
+        --ink-dim: #767a88;
+        --accent: #4a9eff;
+        --line: #262a36;
       }
-      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-      html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink);
-        font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.4; min-height: 100vh; }
-      .wrap { display: flex; flex-direction: column; gap: 10px; padding: 12px; max-width: 760px; margin: 0 auto; }
-      h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; margin: 0; }
-      .sub { color: var(--ink-dim); margin: -4px 0 2px; }
-      .stage { position: sticky; top: 0; z-index: 5; background: linear-gradient(180deg, #07080c 74%, rgba(7,8,12,0)); padding-bottom: 10px; }
-      .view .cap { color: var(--ink-dim); margin-bottom: 3px; display: flex; justify-content: space-between; }
-      .view .cap .hot { color: var(--accent); }
-      .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.4;
+        min-height: 100vh;
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px;
+        max-width: 760px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin: 0;
+      }
+      .sub {
+        color: var(--ink-dim);
+        margin: -4px 0 2px;
+      }
+      .stage {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: linear-gradient(180deg, #07080c 74%, rgba(7, 8, 12, 0));
+        padding-bottom: 10px;
+      }
+      .view .cap {
+        color: var(--ink-dim);
+        margin-bottom: 3px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .view .cap .hot {
+        color: var(--accent);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 8px;
+      }
       .canvas-box {
         background:
           radial-gradient(1px 1px at 18% 28%, #2a3050 50%, transparent 50%),
           radial-gradient(1px 1px at 72% 58%, #2a3050 50%, transparent 50%),
-          radial-gradient(1px 1px at 42% 82%, #232840 50%, transparent 50%),
-          var(--panel);
-        border: 1px solid var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center;
-        padding: 6px; min-height: 96px; }
-      .canvas-box.hero { min-height: 150px; }
-      canvas { image-rendering: pixelated; image-rendering: crisp-edges; max-width: 100%; height: auto; }
-      .btnrow { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; margin-top: 8px; }
-      button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; background: var(--panel2); color: var(--ink);
-        border: 1px solid var(--line); border-radius: 6px; font: inherit; cursor: pointer; white-space: nowrap; }
-      button:active { background: #2a3140; }
-      button.primary { background: #1d3a5e; border-color: #2f6098; color: #cfe6ff; }
-      button.toggle.on { background: #1d3a5e; border-color: #2f6098; color: #cfe6ff; }
-      .rcsrow { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
-      .rcsrow .lab { color: var(--ink-dim); flex: 0 0 auto; }
-      .rcsrow button { min-width: 46px; padding: 0 10px; }
-      .group { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
-      .group > .title { color: var(--accent); letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; margin-bottom: 8px; }
-      .row { display: flex; align-items: center; gap: 10px; margin: 9px 0; }
-      .row label { flex: 0 0 84px; color: var(--ink-dim); }
-      .row .val { flex: 0 0 46px; text-align: right; color: var(--ink); }
-      input[type="range"] { flex: 1; min-width: 0; height: 26px; accent-color: var(--accent); background: transparent; }
-      input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); border: 2px solid #0a1830; }
-      select { flex: 1; min-width: 0; min-height: 36px; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font: inherit; padding: 0 8px; }
-      .hint { color: var(--ink-dim); font-size: 11px; }
-      .err { color: #ff7a7a; white-space: pre-wrap; }
+          radial-gradient(1px 1px at 42% 82%, #232840 50%, transparent 50%), var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px;
+        min-height: 96px;
+      }
+      .canvas-box.hero {
+        min-height: 150px;
+      }
+      canvas {
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        max-width: 100%;
+        height: auto;
+      }
+      .btnrow {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        -webkit-overflow-scrolling: touch;
+        margin-top: 8px;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 14px;
+        background: var(--panel2);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button:active {
+        background: #2a3140;
+      }
+      button.primary {
+        background: #1d3a5e;
+        border-color: #2f6098;
+        color: #cfe6ff;
+      }
+      button.toggle.on {
+        background: #1d3a5e;
+        border-color: #2f6098;
+        color: #cfe6ff;
+      }
+      .rcsrow {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin-top: 8px;
+      }
+      .rcsrow .lab {
+        color: var(--ink-dim);
+        flex: 0 0 auto;
+      }
+      .rcsrow button {
+        min-width: 46px;
+        padding: 0 10px;
+      }
+      .group {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 10px 12px;
+      }
+      .group > .title {
+        color: var(--accent);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        font-size: 11px;
+        margin-bottom: 8px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 9px 0;
+      }
+      .row label {
+        flex: 0 0 84px;
+        color: var(--ink-dim);
+      }
+      .row .val {
+        flex: 0 0 46px;
+        text-align: right;
+        color: var(--ink);
+      }
+      input[type='range'] {
+        flex: 1;
+        min-width: 0;
+        height: 26px;
+        accent-color: var(--accent);
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #0a1830;
+      }
+      select {
+        flex: 1;
+        min-width: 0;
+        min-height: 36px;
+        background: var(--panel2);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font: inherit;
+        padding: 0 8px;
+      }
+      .hint {
+        color: var(--ink-dim);
+        font-size: 11px;
+      }
+      .err {
+        color: #ff7a7a;
+        white-space: pre-wrap;
+      }
     </style>
   </head>
   <body>
     <div class="wrap">
       <div>
         <h1>Ship Sprite Prototype</h1>
-        <div class="sub">Modular procedural ship. Rear / front / side, animated boosters + RCS.</div>
+        <div class="sub">
+          Modular procedural ship. Rear / front / side, animated boosters + RCS.
+        </div>
       </div>
 
       <div class="stage">
-        <div class="view"><div class="cap"><span>REAR (chase)</span><span class="hot" id="rearDim"></span></div><div class="canvas-box hero"><canvas id="rearCanvas"></canvas></div></div>
+        <div class="view">
+          <div class="cap"><span>REAR (chase)</span><span class="hot" id="rearDim"></span></div>
+          <div class="canvas-box hero"><canvas id="rearCanvas"></canvas></div>
+        </div>
         <div class="pair">
-          <div class="view"><div class="cap"><span>FRONT</span><span class="hint" id="frontDim"></span></div><div class="canvas-box"><canvas id="frontCanvas"></canvas></div></div>
-          <div class="view"><div class="cap"><span>SIDE</span><span class="hint" id="sideDim"></span></div><div class="canvas-box"><canvas id="sideCanvas"></canvas></div></div>
+          <div class="view">
+            <div class="cap"><span>FRONT</span><span class="hint" id="frontDim"></span></div>
+            <div class="canvas-box"><canvas id="frontCanvas"></canvas></div>
+          </div>
+          <div class="view">
+            <div class="cap"><span>SIDE</span><span class="hint" id="sideDim"></span></div>
+            <div class="canvas-box"><canvas id="sideCanvas"></canvas></div>
+          </div>
         </div>
         <div class="rcsrow">
           <span class="lab">RCS</span>
@@ -78,20 +245,41 @@
           <button id="rerollBtn">Reroll detail</button>
           <button id="copyBtn">Copy tuning</button>
         </div>
-        <div class="row" style="margin:8px 2px 0">
-          <label>Zoom</label><input type="range" id="zoom" min="2" max="12" step="1" /><span class="val" id="zoomVal"></span>
+        <div class="row" style="margin: 8px 2px 0">
+          <label>Zoom</label><input type="range" id="zoom" min="2" max="12" step="1" /><span
+            class="val"
+            id="zoomVal"
+          ></span>
+        </div>
+        <div class="row" style="margin: 8px 2px 0">
+          <label>Thrust</label><input type="range" id="thrust" min="0" max="1" step="0.05" /><span
+            class="val"
+            id="thrustVal"
+          ></span>
         </div>
       </div>
 
       <div id="controls"></div>
       <div id="err" class="err"></div>
-      <div class="hint">Imports src/sprite/ship/index.js. Copy tuning emits a ShipSpec literal.</div>
+      <div class="hint">
+        Imports src/sprite/ship/index.js. Copy tuning emits a ShipSpec literal.
+      </div>
     </div>
 
     <script type="module">
       import {
-        defaultShipSpec, randomShipSpec, sanitizeSpec, generateShipGrids,
-        HULL_RAMPS, ACCENT_RAMPS, GLASS_RAMPS, GLOW_RAMPS, PROFILES, WING_STYLES,
+        defaultShipSpec,
+        randomShipSpec,
+        sanitizeSpec,
+        generateShipGrids,
+        HULL_RAMPS,
+        ACCENT_RAMPS,
+        GLASS_RAMPS,
+        GLOW_RAMPS,
+        PROFILES,
+        WING_STYLES,
+        ENGINE_SHAPES,
+        ENGINE_ANIMS,
       } from './src/sprite/ship/index.js';
 
       const $ = (id) => document.getElementById(id);
@@ -101,31 +289,57 @@
       let playing = true;
       let phase = 0;
       let rcs = 'none';
+      let thrust = 0;
 
       const SLIDERS = [
-        ['hull', 'length', 8, 64, 1], ['hull', 'beam', 4, 40, 1],
-        ['hull', 'noseTaper', 0, 1, 0.01], ['hull', 'tailTaper', 0, 1, 0.01],
-        ['cockpit', 'size', 1, 8, 1], ['cockpit', 'posT', 0, 1, 0.01],
-        ['engines', 'count', 1, 3, 1], ['engines', 'size', 1, 5, 1],
-        ['engines', 'intensity', 0, 1, 0.01], ['engines', 'spread', 0, 1, 0.01],
-        ['wings', 'span', 0, 20, 1], ['wings', 'sweep', -1, 1, 0.01], ['wings', 'rootT', 0, 1, 0.01],
+        ['hull', 'length', 8, 64, 1],
+        ['hull', 'beam', 4, 40, 1],
+        ['hull', 'noseTaper', 0, 1, 0.01],
+        ['hull', 'tailTaper', 0, 1, 0.01],
+        ['cockpit', 'size', 1, 8, 1],
+        ['cockpit', 'posT', 0, 1, 0.01],
+        ['engines', 'count', 1, 3, 1],
+        ['engines', 'size', 1, 5, 1],
+        ['engines', 'intensity', 0, 1, 0.01],
+        ['engines', 'spread', 0, 1, 0.01],
+        ['wings', 'span', 0, 20, 1],
+        ['wings', 'sweep', -1, 1, 0.01],
+        ['wings', 'rootT', 0, 1, 0.01],
         ['greebles', 'density', 0, 1, 0.01],
       ];
       const SELECTS = [
         ['hull', 'profile', PROFILES],
         ['cockpit', 'tint', Object.keys(GLASS_RAMPS)],
         ['engines', 'glow', Object.keys(GLOW_RAMPS)],
+        ['engines', 'shape', ENGINE_SHAPES],
+        ['engines', 'anim', ENGINE_ANIMS],
         ['wings', 'style', WING_STYLES],
         ['palette', 'hull', Object.keys(HULL_RAMPS)],
         ['palette', 'accent', Object.keys(ACCENT_RAMPS)],
       ];
       const GROUPS = {
-        Hull: { sliders: ['length', 'beam', 'noseTaper', 'tailTaper'], selects: [['hull', 'profile']] },
+        Hull: {
+          sliders: ['length', 'beam', 'noseTaper', 'tailTaper'],
+          selects: [['hull', 'profile']],
+        },
         Cockpit: { sliders: ['size', 'posT'], selects: [['cockpit', 'tint']] },
-        Engines: { sliders: ['count', 'size', 'intensity', 'spread'], selects: [['engines', 'glow']] },
+        Engines: {
+          sliders: ['count', 'size', 'intensity', 'spread'],
+          selects: [
+            ['engines', 'glow'],
+            ['engines', 'shape'],
+            ['engines', 'anim'],
+          ],
+        },
         Wings: { sliders: ['span', 'sweep', 'rootT'], selects: [['wings', 'style']] },
         Greebles: { sliders: ['density'], selects: [] },
-        Palette: { sliders: [], selects: [['palette', 'hull'], ['palette', 'accent']] },
+        Palette: {
+          sliders: [],
+          selects: [
+            ['palette', 'hull'],
+            ['palette', 'accent'],
+          ],
+        },
       };
 
       function buildControls() {
@@ -143,10 +357,18 @@
             row.innerHTML = `<label>${key}</label><input type="range" min="${min}" max="${max}" step="${step}" /><span class="val"></span>`;
             const inp = row.querySelector('input');
             const val = row.querySelector('.val');
-            const sync = () => { val.textContent = String(spec[sec][key]); inp.value = spec[sec][key]; };
-            inp.addEventListener('input', () => { spec[sec][key] = step < 1 ? parseFloat(inp.value) : parseInt(inp.value, 10); val.textContent = String(spec[sec][key]); draw(); });
+            const sync = () => {
+              val.textContent = String(spec[sec][key]);
+              inp.value = spec[sec][key];
+            };
+            inp.addEventListener('input', () => {
+              spec[sec][key] = step < 1 ? parseFloat(inp.value) : parseInt(inp.value, 10);
+              val.textContent = String(spec[sec][key]);
+              draw();
+            });
             box.appendChild(row);
-            inp._sync = sync; sync();
+            inp._sync = sync;
+            sync();
           }
           for (const [sec, key] of g.selects) {
             const opts = SELECTS.find((s) => s[0] === sec && s[1] === key)[2];
@@ -154,24 +376,36 @@
             row.className = 'row';
             row.innerHTML = `<label>${key}</label><select>${opts.map((o) => `<option value="${o}">${o}</option>`).join('')}</select>`;
             const sel = row.querySelector('select');
-            const sync = () => { sel.value = spec[sec][key]; };
-            sel.addEventListener('change', () => { spec[sec][key] = sel.value; draw(); });
+            const sync = () => {
+              sel.value = spec[sec][key];
+            };
+            sel.addEventListener('change', () => {
+              spec[sec][key] = sel.value;
+              draw();
+            });
             box.appendChild(row);
-            sel._sync = sync; sync();
+            sel._sync = sync;
+            sync();
           }
           root.appendChild(box);
         }
       }
-      function syncControls() { document.querySelectorAll('#controls input, #controls select').forEach((el) => el._sync && el._sync()); }
+      function syncControls() {
+        document
+          .querySelectorAll('#controls input, #controls select')
+          .forEach((el) => el._sync && el._sync());
+      }
 
       function drawGrid(canvas, grid, mirror) {
-        const w = grid.width, h = grid.height;
-        canvas.width = w * zoom; canvas.height = h * zoom;
+        const w = grid.width,
+          h = grid.height;
+        canvas.width = w * zoom;
+        canvas.height = h * zoom;
         const ctx = canvas.getContext('2d');
         ctx.imageSmoothingEnabled = false;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         for (const p of grid.toFlatPixels()) {
-          const col = mirror ? (w - 1 - p.col) : p.col;
+          const col = mirror ? w - 1 - p.col : p.col;
           ctx.fillStyle = p.c;
           ctx.fillRect(col * zoom, p.row * zoom, zoom, zoom);
         }
@@ -181,7 +415,7 @@
         try {
           $('err').textContent = '';
           spec = sanitizeSpec(spec);
-          const g = generateShipGrids(spec, { phase, rcs });
+          const g = generateShipGrids(spec, { phase, rcs, thrust });
           drawGrid($('rearCanvas'), g.rear, false);
           drawGrid($('frontCanvas'), g.front, false);
           drawGrid($('sideCanvas'), g.side, flip);
@@ -195,7 +429,11 @@
 
       let last = 0;
       function loop(ts) {
-        if (playing && ts - last > 80) { phase = (phase + 1 / 8) % 1; last = ts; draw(); }
+        if (playing && ts - last > 80) {
+          phase = (phase + 1 / 8) % 1;
+          last = ts;
+          draw();
+        }
         requestAnimationFrame(loop);
       }
 
@@ -206,7 +444,7 @@
           '{\n' +
           `  hull: { length: ${s.hull.length}, beam: ${s.hull.beam}, noseTaper: ${f(s.hull.noseTaper)}, tailTaper: ${f(s.hull.tailTaper)}, profile: '${s.hull.profile}' },\n` +
           `  cockpit: { size: ${s.cockpit.size}, posT: ${f(s.cockpit.posT)}, tint: '${s.cockpit.tint}', style: '${s.cockpit.style}' },\n` +
-          `  engines: { count: ${s.engines.count}, size: ${s.engines.size}, glow: '${s.engines.glow}', intensity: ${f(s.engines.intensity)}, spread: ${f(s.engines.spread)}, style: '${s.engines.style}' },\n` +
+          `  engines: { count: ${s.engines.count}, size: ${s.engines.size}, glow: '${s.engines.glow}', intensity: ${f(s.engines.intensity)}, spread: ${f(s.engines.spread)}, style: '${s.engines.style}', shape: '${s.engines.shape}', anim: '${s.engines.anim}' },\n` +
           `  wings: { span: ${s.wings.span}, sweep: ${f(s.wings.sweep)}, rootT: ${f(s.wings.rootT)}, style: '${s.wings.style}' },\n` +
           `  greebles: { density: ${f(s.greebles.density)}, seed: ${s.greebles.seed} },\n` +
           `  palette: { hull: '${s.palette.hull}', accent: '${s.palette.accent}' },\n` +
@@ -218,7 +456,9 @@
         btn.addEventListener('click', () => {
           const dir = btn.dataset.rcs;
           rcs = rcs === dir ? 'none' : dir;
-          document.querySelectorAll('.rcsrow button').forEach((b) => b.classList.toggle('on', b.dataset.rcs === rcs));
+          document
+            .querySelectorAll('.rcsrow button')
+            .forEach((b) => b.classList.toggle('on', b.dataset.rcs === rcs));
           draw();
         });
       });
@@ -233,16 +473,40 @@
         $('flipBtn').textContent = flip ? 'Flip side ▶' : 'Flip side ◀';
         draw();
       });
-      $('randBtn').addEventListener('click', () => { spec = randomShipSpec(); syncControls(); draw(); });
-      $('rerollBtn').addEventListener('click', () => { spec.greebles.seed = (Math.random() * 1e9) | 0; draw(); });
+      $('randBtn').addEventListener('click', () => {
+        spec = randomShipSpec();
+        syncControls();
+        draw();
+      });
+      $('rerollBtn').addEventListener('click', () => {
+        spec.greebles.seed = (Math.random() * 1e9) | 0;
+        draw();
+      });
       $('copyBtn').addEventListener('click', async () => {
         const text = specLiteral();
-        try { await navigator.clipboard.writeText(text); $('copyBtn').textContent = 'Copied ✓'; setTimeout(() => ($('copyBtn').textContent = 'Copy tuning'), 1200); }
-        catch { window.prompt('Copy ship spec:', text); }
+        try {
+          await navigator.clipboard.writeText(text);
+          $('copyBtn').textContent = 'Copied ✓';
+          setTimeout(() => ($('copyBtn').textContent = 'Copy tuning'), 1200);
+        } catch {
+          window.prompt('Copy ship spec:', text);
+        }
       });
-      $('zoom').addEventListener('input', () => { zoom = parseInt($('zoom').value, 10); $('zoomVal').textContent = zoom + '×'; draw(); });
+      $('zoom').addEventListener('input', () => {
+        zoom = parseInt($('zoom').value, 10);
+        $('zoomVal').textContent = zoom + '×';
+        draw();
+      });
+      $('thrust').addEventListener('input', () => {
+        thrust = parseFloat($('thrust').value);
+        $('thrustVal').textContent = thrust.toFixed(2);
+        draw();
+      });
 
-      $('zoom').value = zoom; $('zoomVal').textContent = zoom + '×';
+      $('zoom').value = zoom;
+      $('zoomVal').textContent = zoom + '×';
+      $('thrust').value = thrust;
+      $('thrustVal').textContent = thrust.toFixed(2);
       buildControls();
       draw();
       requestAnimationFrame(loop);

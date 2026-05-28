@@ -90,12 +90,27 @@ function triFill(grid, p0, p1, p2, color) {
 
 export const FRAMES = 8;
 
-function boost(opts, intensity) {
+function boost(opts, intensity, anim) {
   const phase = ((((opts && opts.phase) || 0) % 1) + 1) % 1;
-  const pulse = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2);
+  let pulse;
+  switch (anim) {
+    case 'steady': // near-constant burn with a faint shimmer
+      pulse = 0.82 + 0.12 * Math.sin(phase * Math.PI * 2);
+      break;
+    case 'strobe': // sharp on / off blink
+      pulse = phase < 0.4 ? 1 : 0.18;
+      break;
+    case 'surge': // sawtooth: ramp up, quick drop
+      pulse = phase < 0.8 ? phase / 0.8 : 1 - (phase - 0.8) / 0.2;
+      break;
+    case 'ripple': // base sine; the travelling bands are spatial (below)
+    case 'pulse':
+    default:
+      pulse = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2);
+  }
   const frame = Math.floor(phase * FRAMES);
   const lenScale = 0.78 + 0.34 * pulse * clamp01(intensity + 0.3);
-  return { phase, pulse, frame, lenScale };
+  return { phase, pulse, frame, lenScale, anim: anim || 'pulse' };
 }
 
 function flick(frame, i, seed) {
@@ -212,8 +227,10 @@ function enginesSide(grid, layout, P, spec, opts) {
   const h = P.hull;
   const g = P.glow;
   const intensity = clamp01(spec.engines.intensity);
-  const b = boost(opts, intensity);
+  const b = boost(opts, intensity, spec.engines.anim);
   const seed = spec.greebles.seed;
+  const thrust = clamp01((opts && opts.thrust) || 0);
+  const ripple = b.anim === 'ripple';
 
   const env = s.envAt(s.hullX0);
   if (!env) return;
@@ -229,14 +246,36 @@ function enginesSide(grid, layout, P, spec, opts) {
     grid.set(s.hullX0, ty, b.pulse > 0.5 ? g[T.RIM] : g[T.LIGHT]);
   }
 
+  // Core flame, length pulsing with the animation.
   const reach = Math.max(1, Math.round(s.plume * (0.55 + 0.45 * b.lenScale)));
   for (let x = s.hullX0; x >= s.hullX0 - reach; x--) {
     const k = (x - (s.hullX0 - reach)) / (reach || 1);
     let hh = Math.max(0, Math.round(mix(0, bandHalf, k)));
     if (k < 0.45 && flick(b.frame, x, seed) < 0.4) hh = Math.max(0, hh - 1);
-    const col = k > 0.78 ? g[T.RIM] : k > 0.5 ? g[T.LIGHT] : k > 0.25 ? g[T.BASE] : g[T.SHADOW];
+    let col = k > 0.78 ? g[T.RIM] : k > 0.5 ? g[T.LIGHT] : k > 0.25 ? g[T.BASE] : g[T.SHADOW];
+    if (ripple) {
+      const band = Math.sin(x * 0.9 - b.phase * Math.PI * 4);
+      if (band > 0.4) col = g[T.RIM];
+      else if (band < -0.4) col = g[T.BASE];
+    }
     setSpan(grid, x, midY - hh, midY + hh, col);
     if (k > 0.55 && k < 0.95) grid.set(x, midY, g[T.RIM]);
+  }
+
+  // Streaming trail (space-combat wake): drifting dashes that taper +
+  // fade, length scaling with thrust. Clamped to the grid edge.
+  if (thrust > 0.02) {
+    const trailLen = reach + Math.round(thrust * s.plume * 3.2);
+    for (let x = s.hullX0 - reach - 1; x >= s.hullX0 - trailLen; x--) {
+      if (x + s.anchorX < 0) break; // stay on-grid
+      const k = (x - (s.hullX0 - trailLen)) / (trailLen - reach || 1); // 0 tip -> 1 flame
+      const hh = Math.max(0, Math.round(mix(0, bandHalf * 0.55, k)));
+      const moving = Math.sin(x * 0.7 + b.phase * Math.PI * 4);
+      const lit = moving > 0.7 - 1.4 * k;
+      if (!lit && flick(b.frame, x * 2, seed) > 0.25 + 0.5 * k) continue;
+      setSpan(grid, x, midY - hh, midY + hh, k > 0.6 ? g[T.BASE] : g[T.SHADOW]);
+      if (k > 0.45 && lit) grid.set(x, midY, g[T.LIGHT]);
+    }
   }
 }
 
@@ -383,13 +422,101 @@ function greeblesRear(grid, layout, P, spec) {
   }
 }
 
+// Draw one rear-facing nozzle in the chosen shape (housing + glow).
+function drawNozzleRear(grid, P, e, shape, pulse) {
+  const h = P.hull;
+  const g = P.glow;
+  const r = e.r;
+  const coreR = Math.max(1, Math.round((r - 1) * (0.45 + 0.45 * pulse)));
+
+  if (shape === 'block') {
+    for (let dy = -r - 1; dy <= r + 1; dy++) {
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        const m = Math.max(Math.abs(dx), Math.abs(dy));
+        if (m <= r + 1) grid.set(e.cx + dx, e.cy + dy, m === r + 1 ? h[T.DEEP] : h[T.SHADOW]);
+      }
+    }
+    for (let dy = -(r - 1); dy <= r - 1; dy++) {
+      for (let dx = -(r - 1); dx <= r - 1; dx++) {
+        const m = Math.max(Math.abs(dx), Math.abs(dy));
+        grid.set(
+          e.cx + dx,
+          e.cy + dy,
+          m <= coreR - 1
+            ? g[T.RIM]
+            : m <= coreR
+              ? g[T.LIGHT]
+              : m <= r - 1
+                ? g[T.BASE]
+                : g[T.SHADOW],
+        );
+      }
+    }
+    return;
+  }
+  if (shape === 'slot') {
+    const sw = Math.max(1, Math.round(r * 0.5));
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -sw - 1; dx <= sw + 1; dx++) {
+        grid.set(e.cx + dx, e.cy + dy, Math.abs(dx) >= sw + 1 ? h[T.DEEP] : h[T.SHADOW]);
+      }
+    }
+    for (let dy = -(r - 1); dy <= r - 1; dy++) {
+      setSpan(
+        grid,
+        e.cy + dy,
+        e.cx - sw,
+        e.cx + sw,
+        Math.abs(dy) / (r || 1) < 0.4 ? g[T.LIGHT] : g[T.BASE],
+      );
+    }
+    const ch = Math.max(0, Math.round((r - 1) * pulse));
+    for (let dy = -ch; dy <= ch; dy++) grid.set(e.cx, e.cy + dy, g[T.RIM]);
+    return;
+  }
+  if (shape === 'ring') {
+    disc(grid, e.cx, e.cy, r + 1, h[T.DEEP]);
+    disc(grid, e.cx, e.cy, r, h[T.SHADOW]);
+    disc(grid, e.cx, e.cy, r - 1, g[T.LIGHT]);
+    disc(grid, e.cx, e.cy, Math.max(1, r - 2), g[T.RIM]);
+    disc(grid, e.cx, e.cy, Math.max(0, r - 3), h[T.DEEP]); // dark throat
+    if (pulse > 0.5) disc(grid, e.cx, e.cy, Math.max(0, r - 3), g[T.RIM]); // flares hot
+    return;
+  }
+  if (shape === 'cluster') {
+    disc(grid, e.cx, e.cy, r + 1, h[T.DEEP]);
+    disc(grid, e.cx, e.cy, r, h[T.SHADOW]);
+    const o = Math.max(1, Math.round(r * 0.5));
+    for (const [dx, dy] of [
+      [-o, -o],
+      [o, -o],
+      [-o, o],
+      [o, o],
+    ]) {
+      grid.set(e.cx + dx, e.cy + dy, pulse > 0.4 ? g[T.RIM] : g[T.LIGHT]);
+    }
+    grid.set(e.cx, e.cy, g[T.BASE]);
+    return;
+  }
+  // bell (default): beveled housing + layered glow to a hot core.
+  disc(grid, e.cx, e.cy, r + 1, h[T.DEEP]);
+  disc(grid, e.cx, e.cy, r, h[T.SHADOW]);
+  grid.set(e.cx, e.cy - r, h[T.LIGHT]); // top rim catch
+  disc(grid, e.cx, e.cy, Math.max(1, r - 1), g[T.BASE]);
+  disc(grid, e.cx, e.cy, coreR, g[T.LIGHT]);
+  disc(grid, e.cx, e.cy, Math.max(0, coreR - 1), g[T.RIM]);
+  grid.set(e.cx, e.cy, g[T.RIM]);
+}
+
 function enginesRear(grid, layout, P, spec, opts) {
   const r = layout.rear;
   if (!r.nozzles.length) return;
-  const h = P.hull;
   const g = P.glow;
-  const b = boost(opts, clamp01(spec.engines.intensity));
+  const b = boost(opts, clamp01(spec.engines.intensity), spec.engines.anim);
   const seed = spec.greebles.seed | 0;
+  const thrust = clamp01((opts && opts.thrust) || 0);
+  const shape = spec.engines.shape || 'bell';
+  const round = shape !== 'block' && shape !== 'slot';
 
   // Exhaust light bleeding onto the lower deck (the teal cast), pulsing.
   for (let y = r.ebH; y < r.ebH + 3; y++) {
@@ -401,19 +528,9 @@ function enginesRear(grid, layout, P, spec, opts) {
   }
 
   for (const e of r.nozzles) {
-    // Beveled metal nacelle housing.
-    disc(grid, e.cx, e.cy, e.r + 1, h[T.DEEP]);
-    disc(grid, e.cx, e.cy, e.r, h[T.SHADOW]);
-    grid.set(e.cx, e.cy - e.r, h[T.LIGHT]); // top rim catch
-    // Layered glow to a pulsing hot core.
-    disc(grid, e.cx, e.cy, Math.max(1, e.r - 1), g[T.SHADOW]);
-    disc(grid, e.cx, e.cy, Math.max(1, e.r - 1), g[T.BASE]);
-    const coreR = Math.max(1, Math.round((e.r - 1) * (0.45 + 0.45 * b.pulse)));
-    disc(grid, e.cx, e.cy, coreR, g[T.LIGHT]);
-    disc(grid, e.cx, e.cy, Math.max(0, coreR - 1), g[T.RIM]);
-    grid.set(e.cx, e.cy, g[T.RIM]);
-    // Pulsing 4-point glint.
-    if (b.pulse > 0.4) {
+    drawNozzleRear(grid, P, e, shape, b.pulse);
+    // Pulsing 4-point glint (round shapes only).
+    if (round && b.pulse > 0.4) {
       grid.set(e.cx, e.cy - e.r, g[T.RIM]);
       grid.set(e.cx, e.cy + e.r, g[T.RIM]);
       grid.set(e.cx - e.r, e.cy, g[T.RIM]);
@@ -431,9 +548,11 @@ function enginesRear(grid, layout, P, spec, opts) {
         );
       }
     }
-    // Exhaust haze toward the camera (below the nacelle).
-    for (let y = e.cy - e.r - 1; y >= Math.max(0, e.cy - e.r - 2); y--) {
+    // Exhaust haze toward the camera; depth grows with thrust.
+    const hazeRows = 2 + Math.round(thrust * 4);
+    for (let y = e.cy - e.r - 1; y >= Math.max(0, e.cy - e.r - hazeRows); y--) {
       const wHaze = Math.max(0, e.r - (e.cy - e.r - y));
+      if (wHaze <= 0) continue;
       if (flick(b.frame, y * 3 + e.cx, seed) < 0.5)
         setSpan(grid, y, e.cx - wHaze, e.cx + wHaze, g[T.SHADOW]);
     }
@@ -573,13 +692,16 @@ function enginesFront(grid, layout, P, spec, opts) {
   const f = layout.front;
   if (!f.engineCount) return;
   const g = P.glow;
-  const b = boost(opts, clamp01(spec.engines.intensity));
+  const b = boost(opts, clamp01(spec.engines.intensity), spec.engines.anim);
+  const thrust = clamp01((opts && opts.thrust) || 0);
   const y = f.glowY;
   const half = Math.round(f.edgeAt(y));
   // A soft engine-glow halo peeking over the distant tail (drawn behind
   // the hull, so it haloes the upper edge), pulsing in spread + heat.
-  const spread = Math.max(1, Math.round(half * (0.6 + 0.3 * b.pulse)));
-  for (let yy = y; yy < Math.min(f.h, y + 2); yy++) {
+  // Thrust widens + deepens the bloom (the wake going away from us).
+  const spread = Math.max(1, Math.round(half * (0.6 + 0.3 * b.pulse + 0.5 * thrust)));
+  const rows = 2 + Math.round(thrust * 2);
+  for (let yy = y; yy < Math.min(f.h, y + rows); yy++) {
     for (let x = -spread; x <= spread; x++) {
       const t = Math.abs(x) / (spread || 1);
       const col = t < 0.3 ? g[T.LIGHT] : t < 0.65 ? g[T.BASE] : g[T.SHADOW];

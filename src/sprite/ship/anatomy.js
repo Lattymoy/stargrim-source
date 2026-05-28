@@ -114,7 +114,9 @@ export function computeLayout(spec) {
   // Ships are flatter than they are wide, so the side profile is a low
   // lens, not the full beam on edge.
   const sideThickMax = Math.max(2, Math.round(halfMax * 0.92));
-  const tailPad = plume; // plume extends behind the tail (toward -X)
+  // Tail reservation behind the engine block: the static plume plus
+  // headroom for an animated streaming trail (space-combat wake).
+  const tailPad = plume + (eng.style === 'none' ? 0 : Math.round(plume * 1.4));
   const sideLen = L + tailPad;
   const sideW = sideLen + 2; // +2 nose tip room at +X end
   const sideAnchorX = Math.floor(sideLen / 2) - Math.floor(tailPad / 2);
