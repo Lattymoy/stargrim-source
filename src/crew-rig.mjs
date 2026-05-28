@@ -6467,11 +6467,14 @@ function drawPack(j, p, phase) {
   const STRAP = packShade(base, 0.88);
   const BUCKLE = packShade(base, 1.55);
   const a = packAnchor(j);
-  // Body is offset + scaled by PACK_TUNE; the strap is left untouched.
+  // Body rides the spine anchor + PACK_TUNE (offset/scaled). Straps are
+  // anchored to the SHOULDER (same reference as the torso) so they track
+  // the shirt identically in every state - no bob drift between idle,
+  // walk and stance - and at a fixed size.
   const body = phase === 'body';
   const sc = body ? PACK_TUNE.scale : 1;
-  const ax = a.x + (body ? PACK_TUNE.dx : 0);
-  const ay = a.y + (body ? PACK_TUNE.dy : 0);
+  const ax = body ? a.x + PACK_TUNE.dx : j.shoulderMid.x;
+  const ay = body ? a.y + PACK_TUNE.dy : j.shoulderMid.y;
   ctx.save();
   ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
   ctx.scale(facing, 1);
@@ -6512,20 +6515,20 @@ function drawPack(j, p, phase) {
   } else if (phase === 'strapBack') {
     // Left (far) shoulder strap. Drawn just before the back arm so the
     // arm covers it - matching the near strap under the front arm.
-    px(-2, 3, STRAP);
-    px(-2, 2, STRAP);
-    px(-2, 1, STRAP);
-    px(-2, 0, STRAP);
     px(-2, -1, STRAP);
-    px(-2, -1, BUCKLE);
+    px(-2, -2, STRAP);
+    px(-2, -3, STRAP);
+    px(-2, -4, STRAP);
+    px(-2, -5, STRAP);
+    px(-2, -5, BUCKLE);
   } else {
     // Right (near) shoulder strap, under the front arm.
-    px(2, 3, STRAP);
-    px(2, 2, STRAP);
-    px(2, 1, STRAP);
-    px(2, 0, STRAP);
     px(2, -1, STRAP);
-    px(2, -1, BUCKLE); // buckle near the chest
+    px(2, -2, STRAP);
+    px(2, -3, STRAP);
+    px(2, -4, STRAP);
+    px(2, -5, STRAP);
+    px(2, -5, BUCKLE); // buckle near the chest
   }
   ctx.restore();
 }
