@@ -997,7 +997,11 @@
           const handY = T.gunHandY + bob + mp.dy;
           const gunArm = solveArm(gunSh.x, gunSh.y, handX, handY,
             T.gunElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
-          const supArm = solveArm(supSh.x, supSh.y, T.supHandX, T.supHandY + bob,
+          // Both arms drive the swing: the off (support) hand counter-moves
+          // so the body reads as winding through the strike, not just the
+          // lead arm. Scaled + inverted from the lead's attack offset.
+          const supArm = solveArm(supSh.x, supSh.y,
+            T.supHandX - mp.dx * 0.5, T.supHandY + bob - mp.dy * 0.4,
             T.supElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
           const gripWX = gunArm.hand.x + T.gripOffX;
           const gripWY = gunArm.hand.y + T.gripOffY;
