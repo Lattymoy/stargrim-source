@@ -6456,7 +6456,7 @@ function packAnchor(j) {
 // Runtime tuning for the pack BODY: position offset + overall size.
 // (The strap stays anchored to the shoulder.) Mutable so the prototype
 // can dial it; bake the values here once locked.
-const PACK_TUNE = { dx: 0.5, dy: 0.75, scale: 1.2 };
+const PACK_TUNE = { dx: 0.5, dy: 0.75, scaleX: 1.2, scaleY: 1.2 };
 function drawPack(j, p, phase) {
   const z = p.zoom;
   const base = (userPalette.pack && userPalette.pack.base) || '#4a4334';
@@ -6472,7 +6472,8 @@ function drawPack(j, p, phase) {
   // the shirt identically in every state - no bob drift between idle,
   // walk and stance - and at a fixed size.
   const body = phase === 'body';
-  const sc = body ? PACK_TUNE.scale : 1;
+  const scx = body ? PACK_TUNE.scaleX : 1;
+  const scy = body ? PACK_TUNE.scaleY : 1;
   const ax = body ? a.x + PACK_TUNE.dx : j.shoulderMid.x;
   const ay = body ? a.y + PACK_TUNE.dy : j.shoulderMid.y;
   ctx.save();
@@ -6480,12 +6481,11 @@ function drawPack(j, p, phase) {
   ctx.scale(facing, 1);
   const px = (dx, dy, c) => {
     ctx.fillStyle = c;
-    const s = sc * z;
     ctx.fillRect(
-      Math.floor((ax + dx * sc) * z),
-      Math.floor(-(ay + dy * sc + sc) * z),
-      Math.ceil(s),
-      Math.ceil(s),
+      Math.floor((ax + dx * scx) * z),
+      Math.floor(-(ay + dy * scy + scy) * z),
+      Math.ceil(scx * z),
+      Math.ceil(scy * z),
     );
   };
 

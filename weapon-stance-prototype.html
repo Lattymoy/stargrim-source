@@ -325,10 +325,11 @@
       }
       let SKIN, SLEEVE;
       function refreshArmPalette() {
-        const skin = userPalette.skin.base;
-        SKIN = { TOP: shadeHex(skin, 1.1), MID: skin, BOT: shadeHex(skin, 0.82) };
-        const shirt = userPalette.shirt.base;
-        SLEEVE = { TOP: shadeHex(shirt, 1.35), MID: shirt, BOT: shadeHex(shirt, 0.75) };
+        // Sampled from the rig's RENDERED idle arm (recolor applied to
+        // IDLE_PARTS.fArm at the default palette), so the stance/IK arm
+        // matches the idle + holster arms instead of the lighter head.
+        SKIN = { TOP: '#ffb84f', MID: '#ffaa3d', BOT: '#e09433' };
+        SLEEVE = { TOP: '#2c3142', MID: '#232734', BOT: '#1a1d29' };
       }
       refreshArmPalette();
 
@@ -1425,9 +1426,10 @@
       const PACK_DEFS = [
         { key: 'dx', label: 'pack X', min: -6, max: 6, step: 0.25 },
         { key: 'dy', label: 'pack Y', min: -6, max: 6, step: 0.25 },
-        { key: 'scale', label: 'pack size', min: 0.5, max: 2, step: 0.05 },
+        { key: 'scaleX', label: 'pack width', min: 0.5, max: 2, step: 0.05 },
+        { key: 'scaleY', label: 'pack height', min: 0.5, max: 2, step: 0.05 },
       ];
-      const PACK_DEFAULTS = { dx: 0.5, dy: 0.75, scale: 1.2 };
+      const PACK_DEFAULTS = { dx: 0.5, dy: 0.75, scaleX: 1.2, scaleY: 1.2 };
       const slidersEl = document.getElementById('sliders');
       const valEls = {};
       // The slider panel edits either the weapon's stance (T) or its
@@ -1491,7 +1493,7 @@
           }
           out = `const HOLSTERS = {\n${body}};`;
         } else if (viewMode === 'pack') {
-          out = `const PACK_TUNE = { dx: ${PACK_TUNE.dx}, dy: ${PACK_TUNE.dy}, scale: ${PACK_TUNE.scale} };`;
+          out = `const PACK_TUNE = { dx: ${PACK_TUNE.dx}, dy: ${PACK_TUNE.dy}, scaleX: ${PACK_TUNE.scaleX}, scaleY: ${PACK_TUNE.scaleY} };`;
         } else {
           const lines = Object.entries(T).map(([k, v]) => `  ${k}: ${v},`).join('\n');
           out = `const ${currentWeapon.toUpperCase()}_STANCE = {\n${lines}\n};`;
