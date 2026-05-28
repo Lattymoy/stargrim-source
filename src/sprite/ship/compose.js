@@ -5,7 +5,8 @@
 // Sibling of src/sprite/compose.js (the body), but where the body has
 // one hard-coded silhouette this builds from the resolved layout, so
 // grid size + module placement come entirely from the spec. An
-// optional opts.phase (0..1, looping) animates the engine boosters.
+// optional opts.phase (0..1, looping) animates the engine boosters and
+// opts.rcs ('none'|'left'|'right'|'up'|'down') fires the thrusters.
 // ─────────────────────────────────────────────────────────────────
 
 import { Grid } from '../grid.js';
@@ -17,11 +18,6 @@ function composeView(view, spec, palette, layout, opts) {
   const grid = new Grid(v.w, v.h, v.anchorX);
   for (const id of ZORDER[view]) MODULES[id][view](grid, layout, palette, spec, opts);
   return { grid, layout };
-}
-
-/** TOP (traversal) view. */
-export function composeShipTop(spec, palette, layout = computeLayout(spec), opts = {}) {
-  return composeView('top', spec, palette, layout, opts);
 }
 
 /** SIDE (flippable profile) view. Always right-facing; mirror for left. */

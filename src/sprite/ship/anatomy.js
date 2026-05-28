@@ -64,31 +64,8 @@ export function hash(n, seed) {
 }
 
 // ─── Profile primitives ──────────────────────────────────────────
-// Both views share the same idea: a fraction-of-max curve along the
-// hull's long axis, with a forward "shoulder" peak and tapered ends.
-// `profile` warps where the peak sits and how hard the ends pinch.
-
-const SHOULDER_T = { spindle: 0.58, wedge: 0.72, slab: 0.5 };
-
-/**
- * Top-view half-beam fraction (0..1 of max) at long-axis position t,
- * where t=0 is the tail and t=1 is the nose tip.
- */
-function topBeamFrac(profile, t, noseTaper, tailTaper) {
-  const sh = SHOULDER_T[profile] ?? SHOULDER_T.spindle;
-  const tail = clamp01(tailTaper);
-  const nose = clamp01(noseTaper);
-  if (t <= sh) {
-    const u = sh === 0 ? 1 : t / sh; // tail -> shoulder
-    if (profile === 'wedge') return mix(tail, 1, u);
-    if (profile === 'slab') return mix(mix(tail, 1, 0.7), 1, smoothstep(u));
-    return mix(tail, 1, smoothstep(u));
-  }
-  const u = (t - sh) / (1 - sh); // shoulder -> nose
-  if (profile === 'wedge') return mix(1, nose, smoothstep(u));
-  if (profile === 'slab') return mix(1, mix(nose, 1, 0.15), smoothstep(u));
-  return mix(1, nose, Math.pow(smoothstep(u), 1.25));
-}
+// The side profile uses a fraction-of-max thickness curve along the
+// hull's long axis, with a forward hump and tapered ends.
 
 /**
  * Side-view thickness fraction (0..1 of max) at long-axis position s,
@@ -118,7 +95,6 @@ function sideThickFrac(profile, s, noseTaper, tailTaper) {
 export function computeLayout(spec) {
   const hull = spec.hull;
   const L = Math.max(8, Math.round(hull.length)); // hull rows (top) / cols (side)
-  const beam = Math.max(4, Math.round(hull.beam));
   const halfMax = Math.max(1, hull.beam / 2);
 
   // Engine plume length scales with thrust intensity.
@@ -129,67 +105,10 @@ export function computeLayout(spec) {
   const wings = spec.wings;
   const wingHalf = wings.style === 'none' ? 0 : Math.max(0, Math.round(wings.span));
 
-  // ── TOP VIEW ──
-  const topMaxHalf = Math.ceil(Math.max(halfMax, halfMax * 0.5 + wingHalf)) + 1;
-  const topW = topMaxHalf * 2 + 1;
-  const topAnchorX = topMaxHalf;
-  const hullY0 = plume; // hull starts above the plume reservation
-  const hullY1 = hullY0 + (L - 1);
-  const topH = hullY1 + 2; // +2 nose breathing room
-
-  const topHalfAt = (y) => {
-    if (y < hullY0 || y > hullY1) return -1;
-    const t = (y - hullY0) / (L - 1);
-    return halfMax * topBeamFrac(hull.profile, t, hull.noseTaper, hull.tailTaper);
-  };
-
-  // Engine nozzles spread across the tail beam.
-  const tailHalf = Math.max(1, topHalfAt(hullY0));
-  const topEngines = [];
-  if (plume > 0) {
-    const n = clamp(eng.count | 0, 1, 3);
-    const size = Math.max(1, Math.round(eng.size));
-    if (n === 1) {
-      topEngines.push({ cx: 0, cy: hullY0, r: size });
-    } else {
-      const spread = clamp01(eng.spread) * (tailHalf - size * 0.5);
-      const off = Math.round(Math.max(size, spread));
-      if (n === 2) {
-        topEngines.push({ cx: -off, cy: hullY0, r: size }, { cx: off, cy: hullY0, r: size });
-      } else {
-        topEngines.push(
-          { cx: -off, cy: hullY0, r: size },
-          { cx: 0, cy: hullY0, r: size },
-          { cx: off, cy: hullY0, r: size },
-        );
-      }
-    }
-  }
-
-  // Cockpit placement along the hull (posT toward nose).
+  // Cockpit fraction toward the nose + canopy half-size (shared by the
+  // side / rear / front views).
   const cockT = clamp01(spec.cockpit.posT);
-  const cockY = Math.round(hullY0 + cockT * (L - 1));
   const cockHalf = Math.max(1, Math.round(spec.cockpit.size));
-  const cockLen = Math.max(2, Math.round(spec.cockpit.size * 1.6));
-
-  // Wing geometry (a mirrored pair). Root chord centered at rootT,
-  // tip pushed out by span and fore/aft by sweep.
-  let topWings = null;
-  if (wingHalf > 0) {
-    const rootT = clamp01(wings.rootT);
-    const rootY = Math.round(hullY0 + rootT * (L - 1));
-    const chord = Math.max(2, Math.round(L * 0.22));
-    const sweep = clamp(wings.sweep, -1, 1);
-    const tipY = clamp(rootY + Math.round(-sweep * chord * 1.3), hullY0, hullY1);
-    topWings = {
-      style: wings.style,
-      rootY,
-      chord,
-      tipY,
-      span: wingHalf,
-      rootHalf: Math.max(1, topHalfAt(rootY)),
-    };
-  }
 
   // ── SIDE VIEW ──
   // Ships are flatter than they are wide, so the side profile is a low
@@ -234,84 +153,88 @@ export function computeLayout(spec) {
     sideWings = { style: wings.style, rootX, chord: Math.max(2, Math.round(L * 0.2)) };
   }
 
-  // ── REAR VIEW (3/4 receding, chase cam) ──
-  // We sit behind + above the ship: the engine block is the large near
-  // plane at the bottom, the dorsal deck recedes upward to a small
-  // distant nose. Nozzles face the camera (the glowing discs).
-  const nozzleR = Math.max(2, Math.round(eng.size * 1.4));
-  const ebH = nozzleR * 2 + 3; // engine block band height (near plane)
-  const deckH = Math.max(8, Math.round(L * 0.58)); // foreshortened hull length
-  const rearH = ebH + deckH;
-  const rearW = beam + wingHalf * 2 + 3;
-  const rearAnchorX = Math.floor(rearW / 2);
-  const beamNearHalf = Math.max(2, Math.round(halfMax));
-  const beamFarHalf = Math.max(1, Math.round(halfMax * 0.34));
+  // ── REAR VIEW (3/4 chase) ──
+  // Engine nacelles are the large near plane; the hull recedes upward
+  // to a small distant nose. The silhouette is a rounded lozenge with
+  // protruding pods, never a flat-faced rectangle.
+  const nozzleR = Math.max(2, Math.round(eng.size * 1.3));
+  const rn = eng.style === 'none' ? 0 : clamp(eng.count | 0, 1, 3);
+  // Centre spacing that guarantees the housing rings (r+1) never merge.
+  const minGap = 2 * nozzleR + 3;
+  const spacing = Math.max(minGap, Math.round(minGap + clamp01(eng.spread) * nozzleR * 2));
+  const rcy = nozzleR + 2; // nacelle centre height above the belly
+  const rearNozzles = [];
+  if (rn === 1) {
+    rearNozzles.push({ cx: 0, cy: rcy, r: nozzleR });
+  } else if (rn === 2) {
+    const o = Math.round(spacing / 2);
+    rearNozzles.push({ cx: -o, cy: rcy, r: nozzleR }, { cx: o, cy: rcy, r: nozzleR });
+  } else if (rn === 3) {
+    rearNozzles.push(
+      { cx: -spacing, cy: rcy, r: nozzleR },
+      { cx: 0, cy: rcy, r: nozzleR },
+      { cx: spacing, cy: rcy, r: nozzleR },
+    );
+  }
+  const engineHalf = rearNozzles.length
+    ? Math.max(...rearNozzles.map((e) => Math.abs(e.cx))) + nozzleR + 1
+    : 0;
 
+  const ebH = rcy + nozzleR + 2; // engine band height (near plane)
+  const deckH = Math.max(9, Math.round(L * 0.6)); // foreshortened hull length
+  const rearH = ebH + deckH;
+  const beamNearHalf = Math.max(Math.round(halfMax), engineHalf - 1, 3);
+  const beamFarHalf = Math.max(1, Math.round(halfMax * 0.3));
+  const rearWingReach = wingHalf > 0 ? beamNearHalf + wingHalf : 0;
+  const rearMaxHalf = Math.max(beamNearHalf, engineHalf, rearWingReach) + 1;
+  const rearW = rearMaxHalf * 2 + 1;
+  const rearAnchorX = rearMaxHalf;
+
+  // Rounded lozenge: widest at the shoulder just above the nacelles,
+  // rounding inward to the belly and curving to a soft far-nose tip.
+  const rearShoulderU = clamp01((ebH * 0.82) / (rearH - 1));
   const rearEdgeAt = (y) => {
     if (y < 0 || y >= rearH) return -1;
-    if (y < ebH) return beamNearHalf; // engine block as wide as the stern
-    const u = (y - ebH) / (deckH - 1 || 1);
-    return mix(beamNearHalf, beamFarHalf, smoothstep(u));
-  };
-
-  const rcy = Math.round(ebH * 0.5);
-  const rearNozzles = [];
-  if (eng.style !== 'none') {
-    const rn = clamp(eng.count | 0, 1, 3);
-    if (rn === 1) {
-      rearNozzles.push({ cx: 0, cy: rcy, r: nozzleR });
-    } else {
-      const off = Math.round(Math.max(nozzleR + 1, clamp01(eng.spread) * (beamNearHalf - nozzleR)));
-      if (rn === 2)
-        rearNozzles.push({ cx: -off, cy: rcy, r: nozzleR }, { cx: off, cy: rcy, r: nozzleR });
-      else
-        rearNozzles.push(
-          { cx: -off, cy: rcy, r: nozzleR },
-          { cx: 0, cy: rcy, r: nozzleR },
-          { cx: off, cy: rcy, r: nozzleR },
-        );
+    const u = y / (rearH - 1);
+    if (u <= rearShoulderU) {
+      return beamNearHalf * mix(0.64, 1, smoothstep(u / (rearShoulderU || 1)));
     }
-  }
-  // Cockpit is forward, so in the rear view it sits far away (high up).
+    const v = (u - rearShoulderU) / (1 - rearShoulderU);
+    return beamNearHalf * mix(1, beamFarHalf / beamNearHalf, Math.pow(smoothstep(v), 1.15));
+  };
   const rearCockY = Math.round(mix(ebH + 2, rearH - 3, cockT));
+  const rearWingRootY = ebH;
+  const rearRcsY = Math.round(ebH + deckH * 0.42); // lateral RCS port height
 
-  // ── FRONT VIEW (3/4 receding, approaching) ──
-  // Nose is the near plane at the bottom; the canopy faces us; the deck
-  // recedes upward to the small distant tail (with a faint glow rim).
-  const frontH = Math.max(12, Math.round(L * 0.62)) + 3;
-  const frontW = beam + wingHalf * 2 + 3;
-  const frontAnchorX = Math.floor(frontW / 2);
-  const noseHalfF = Math.max(1, Math.round(halfMax * 0.36));
-  const bodyHalfF = Math.max(2, Math.round(halfMax));
-  const tailHalfF = Math.max(1, Math.round(halfMax * 0.52));
+  // ── FRONT VIEW (3/4 approaching) ──
+  // Nose is the near plane (bottom); the canopy faces us; the deck
+  // recedes upward to a small distant tail crowned by an engine glow.
+  const frontH = Math.max(14, Math.round(L * 0.66)) + 3;
+  const noseHalfF = Math.max(2, Math.round(halfMax * 0.42));
+  const bodyHalfF = Math.max(3, Math.round(halfMax * 1.02));
+  const tailHalfF = Math.max(1, Math.round(halfMax * 0.42));
+  const frontWingReach = wingHalf > 0 ? bodyHalfF + wingHalf : 0;
+  const frontMaxHalf = Math.max(bodyHalfF, frontWingReach) + 1;
+  const frontW = frontMaxHalf * 2 + 1;
+  const frontAnchorX = frontMaxHalf;
 
+  const frontShoulderU = 0.42;
   const frontEdgeAt = (y) => {
     if (y < 0 || y >= frontH) return -1;
-    const u = y / (frontH - 1); // 0 near nose (bottom) -> 1 far tail (top)
-    if (u < 0.34) return mix(noseHalfF, bodyHalfF, smoothstep(u / 0.34));
-    if (u < 0.62) return bodyHalfF;
-    return mix(bodyHalfF, tailHalfF, smoothstep((u - 0.62) / 0.38));
+    const u = y / (frontH - 1);
+    if (u < 0.07) return mix(noseHalfF * 0.45, noseHalfF, smoothstep(u / 0.07)); // rounded chin
+    if (u < frontShoulderU)
+      return mix(noseHalfF, bodyHalfF, smoothstep((u - 0.07) / (frontShoulderU - 0.07)));
+    if (u < 0.66) return bodyHalfF;
+    return mix(bodyHalfF, tailHalfF, Math.pow(smoothstep((u - 0.66) / 0.34), 1.1));
   };
-  // Canopy is forward (near) -> low in the front view.
-  const frontCockY = Math.round(mix(frontH * 0.48, 3, cockT));
-  const frontEngineY = frontH - 2; // distant exhaust glow rim
+  const frontCockY = Math.round(mix(frontH * 0.5, 4, cockT)); // canopy forward = low
   const frontWingRootY = Math.round(frontH * 0.4);
-  const rearWingRootY = ebH + 1;
+  const frontGlowY = frontH - 2; // distant engine glow rim
+  const frontRcsY = Math.round(frontH * 0.46);
 
   return {
     spec,
-    top: {
-      w: topW,
-      h: topH,
-      anchorX: topAnchorX,
-      hullY0,
-      hullY1,
-      plume,
-      halfAt: topHalfAt,
-      engines: topEngines,
-      cockpit: { cy: cockY, half: cockHalf, len: cockLen },
-      wings: topWings,
-    },
     side: {
       w: sideW,
       h: sideH,
@@ -325,6 +248,7 @@ export function computeLayout(spec) {
       engineX: sideEngineX,
       cockpit: { cx: sideCockX, half: cockHalf },
       wings: sideWings,
+      rcsX: Math.round((hullX0 + hullX1) / 2), // dorsal/ventral RCS at mid-length
     },
     rear: {
       w: rearW,
@@ -339,6 +263,7 @@ export function computeLayout(spec) {
       nozzles: rearNozzles,
       cockpit: { cy: rearCockY, half: cockHalf },
       wings: wingHalf > 0 ? { style: wings.style, rootY: rearWingRootY, span: wingHalf } : null,
+      rcsY: rearRcsY,
     },
     front: {
       w: frontW,
@@ -349,10 +274,11 @@ export function computeLayout(spec) {
       bodyHalf: bodyHalfF,
       tailHalf: tailHalfF,
       cockpit: { cy: frontCockY, half: Math.max(2, cockHalf) },
-      engineY: frontEngineY,
+      glowY: frontGlowY,
       nozzleR: Math.max(1, nozzleR - 1),
       engineCount: eng.style === 'none' ? 0 : clamp(eng.count | 0, 1, 3),
       wings: wingHalf > 0 ? { style: wings.style, rootY: frontWingRootY, span: wingHalf } : null,
+      rcsY: frontRcsY,
     },
   };
 }

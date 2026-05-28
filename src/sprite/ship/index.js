@@ -2,11 +2,11 @@
 // Procedural Ship System - public entry.
 //
 // A ship is described by a ShipSpec (plain data). generateShip() turns
-// it into two baked sprite payloads (top + side) ready for a renderer.
+// it into baked sprite payloads (side + rear + front) for a renderer.
 //
 //   import { generateShip, defaultShipSpec } from './src/sprite/ship/index.js';
 //   const ship = generateShip(defaultShipSpec());
-//   // ship.top.runs / ship.side.runs  -> draw with the rig run renderer
+//   // ship.rear.runs / ship.side.runs  -> draw with the rig run renderer
 //
 // ShipSpec schema (every field has a sane default via sanitizeSpec):
 //   hull:    { length, beam, noseTaper(0..1), tailTaper(0..1),
@@ -23,12 +23,11 @@
 
 import { makeShipPalette, HULL_RAMPS, ACCENT_RAMPS, GLASS_RAMPS, GLOW_RAMPS } from './palette.js';
 import { computeLayout, clamp, clamp01 } from './anatomy.js';
-import { composeShipTop, composeShipSide, composeShipRear, composeShipFront } from './compose.js';
+import { composeShipSide, composeShipRear, composeShipFront } from './compose.js';
 import { bakeView } from './bake.js';
 import { FRAMES } from './modules.js';
 
 const VIEW_COMPOSERS = {
-  top: composeShipTop,
   side: composeShipSide,
   rear: composeShipRear,
   front: composeShipFront,
@@ -162,7 +161,7 @@ export function sanitizeSpec(input = {}) {
 /**
  * Build baked sprites for every view of a spec (static, phase 0).
  * @param {object} rawSpec ShipSpec (will be sanitized)
- * @returns {{ top, side, rear, front, spec, layout }}
+ * @returns {{ side, rear, front, spec, layout }}
  */
 export function generateShip(rawSpec = defaultShipSpec()) {
   const spec = sanitizeSpec(rawSpec);
@@ -172,7 +171,6 @@ export function generateShip(rawSpec = defaultShipSpec()) {
   return {
     spec,
     layout,
-    top: bakeView(composeShipTop(spec, palette, layout, opts), 'top'),
     side: bakeView(composeShipSide(spec, palette, layout, opts), 'side'),
     rear: bakeView(composeShipRear(spec, palette, layout, opts), 'rear'),
     front: bakeView(composeShipFront(spec, palette, layout, opts), 'front'),
@@ -182,7 +180,7 @@ export function generateShip(rawSpec = defaultShipSpec()) {
 /**
  * Animation frames for one view (engine boosters loop over phase).
  * @param {object} rawSpec ShipSpec
- * @param {'top'|'side'|'rear'|'front'} view
+ * @param {'side'|'rear'|'front'} view
  * @param {number} [n] frame count (default FRAMES)
  * @returns {{ frames: object[], view: string, spec: object }} baked frames
  */
@@ -206,7 +204,6 @@ export function generateShipGrids(rawSpec = defaultShipSpec(), opts = {}) {
   return {
     spec,
     layout,
-    top: composeShipTop(spec, palette, layout, opts).grid,
     side: composeShipSide(spec, palette, layout, opts).grid,
     rear: composeShipRear(spec, palette, layout, opts).grid,
     front: composeShipFront(spec, palette, layout, opts).grid,

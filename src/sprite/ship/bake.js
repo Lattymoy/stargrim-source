@@ -22,7 +22,7 @@
 /**
  * Bake one composed view.
  * @param {object} composed { grid, layout } from compose*
- * @param {'top'|'side'|'rear'|'front'} view
+ * @param {'side'|'rear'|'front'} view
  * @returns {object} bake payload (see header)
  */
 export function bakeView(composed, view) {
@@ -30,10 +30,7 @@ export function bakeView(composed, view) {
   const v = layout[view];
   let pivotX;
   let pivotY;
-  if (view === 'top') {
-    pivotX = 0; // centerline
-    pivotY = Math.round((v.hullY0 + v.hullY1) / 2); // hull mid (rotation center)
-  } else if (view === 'side') {
+  if (view === 'side') {
     pivotX = Math.round((v.hullX0 + v.hullX1) / 2); // length mid (flip center)
     const env = v.envAt(pivotX);
     pivotY = env ? Math.round((env.bottom + env.top) / 2) : Math.round(v.h / 2);

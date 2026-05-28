@@ -15,10 +15,10 @@
       .wrap { display: flex; flex-direction: column; gap: 10px; padding: 12px; max-width: 760px; margin: 0 auto; }
       h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; margin: 0; }
       .sub { color: var(--ink-dim); margin: -4px 0 2px; }
-      .stage { position: sticky; top: 0; z-index: 5; background: linear-gradient(180deg, #07080c 72%, rgba(7,8,12,0)); padding-bottom: 10px; }
-      .views { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .stage { position: sticky; top: 0; z-index: 5; background: linear-gradient(180deg, #07080c 74%, rgba(7,8,12,0)); padding-bottom: 10px; }
       .view .cap { color: var(--ink-dim); margin-bottom: 3px; display: flex; justify-content: space-between; }
       .view .cap .hot { color: var(--accent); }
+      .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
       .canvas-box {
         background:
           radial-gradient(1px 1px at 18% 28%, #2a3050 50%, transparent 50%),
@@ -27,6 +27,7 @@
           var(--panel);
         border: 1px solid var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center;
         padding: 6px; min-height: 96px; }
+      .canvas-box.hero { min-height: 150px; }
       canvas { image-rendering: pixelated; image-rendering: crisp-edges; max-width: 100%; height: auto; }
       .btnrow { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; margin-top: 8px; }
       button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; background: var(--panel2); color: var(--ink);
@@ -34,6 +35,9 @@
       button:active { background: #2a3140; }
       button.primary { background: #1d3a5e; border-color: #2f6098; color: #cfe6ff; }
       button.toggle.on { background: #1d3a5e; border-color: #2f6098; color: #cfe6ff; }
+      .rcsrow { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+      .rcsrow .lab { color: var(--ink-dim); flex: 0 0 auto; }
+      .rcsrow button { min-width: 46px; padding: 0 10px; }
       .group { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
       .group > .title { color: var(--accent); letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; margin-bottom: 8px; }
       .row { display: flex; align-items: center; gap: 10px; margin: 9px 0; }
@@ -50,15 +54,22 @@
     <div class="wrap">
       <div>
         <h1>Ship Sprite Prototype</h1>
-        <div class="sub">Modular procedural ship. 4 views, animated boosters.</div>
+        <div class="sub">Modular procedural ship. Rear / front / side, animated boosters + RCS.</div>
       </div>
 
       <div class="stage">
-        <div class="views">
-          <div class="view"><div class="cap"><span>REAR</span><span class="hot" id="rearDim"></span></div><div class="canvas-box"><canvas id="rearCanvas"></canvas></div></div>
+        <div class="view"><div class="cap"><span>REAR (chase)</span><span class="hot" id="rearDim"></span></div><div class="canvas-box hero"><canvas id="rearCanvas"></canvas></div></div>
+        <div class="pair">
           <div class="view"><div class="cap"><span>FRONT</span><span class="hint" id="frontDim"></span></div><div class="canvas-box"><canvas id="frontCanvas"></canvas></div></div>
-          <div class="view"><div class="cap"><span>TOP</span><span class="hint" id="topDim"></span></div><div class="canvas-box"><canvas id="topCanvas"></canvas></div></div>
           <div class="view"><div class="cap"><span>SIDE</span><span class="hint" id="sideDim"></span></div><div class="canvas-box"><canvas id="sideCanvas"></canvas></div></div>
+        </div>
+        <div class="rcsrow">
+          <span class="lab">RCS</span>
+          <button class="toggle" data-rcs="left">◀</button>
+          <button class="toggle" data-rcs="right">▶</button>
+          <button class="toggle" data-rcs="up">▲</button>
+          <button class="toggle" data-rcs="down">▼</button>
+          <span class="hint">L/R: rear+front. U/D: side.</span>
         </div>
         <div class="btnrow">
           <button id="playBtn" class="toggle on">⏸ Boosters</button>
@@ -89,6 +100,7 @@
       let zoom = 6;
       let playing = true;
       let phase = 0;
+      let rcs = 'none';
 
       const SLIDERS = [
         ['hull', 'length', 8, 64, 1], ['hull', 'beam', 4, 40, 1],
@@ -169,21 +181,18 @@
         try {
           $('err').textContent = '';
           spec = sanitizeSpec(spec);
-          const g = generateShipGrids(spec, { phase });
+          const g = generateShipGrids(spec, { phase, rcs });
           drawGrid($('rearCanvas'), g.rear, false);
           drawGrid($('frontCanvas'), g.front, false);
-          drawGrid($('topCanvas'), g.top, false);
           drawGrid($('sideCanvas'), g.side, flip);
           $('rearDim').textContent = g.rear.width + '×' + g.rear.height;
           $('frontDim').textContent = g.front.width + '×' + g.front.height;
-          $('topDim').textContent = g.top.width + '×' + g.top.height;
           $('sideDim').textContent = g.side.width + '×' + g.side.height;
         } catch (e) {
           $('err').textContent = 'render error: ' + (e && e.message ? e.message : e);
         }
       }
 
-      // animation loop (engine boosters). ~12 fps step keeps it cheap.
       let last = 0;
       function loop(ts) {
         if (playing && ts - last > 80) { phase = (phase + 1 / 8) % 1; last = ts; draw(); }
@@ -205,6 +214,14 @@
         );
       }
 
+      document.querySelectorAll('.rcsrow button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const dir = btn.dataset.rcs;
+          rcs = rcs === dir ? 'none' : dir;
+          document.querySelectorAll('.rcsrow button').forEach((b) => b.classList.toggle('on', b.dataset.rcs === rcs));
+          draw();
+        });
+      });
       $('playBtn').addEventListener('click', () => {
         playing = !playing;
         $('playBtn').classList.toggle('on', playing);
