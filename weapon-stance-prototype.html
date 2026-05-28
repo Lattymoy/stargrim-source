@@ -108,6 +108,7 @@
           <button id="view-design">Design</button>
           <button id="view-holster">Holsters</button>
           <button id="view-pack">Pack</button>
+          <button id="view-flip">Flip</button>
         </div>
       </div>
       <div id="panel">
@@ -138,7 +139,7 @@
         init, setState, createDefaultPose,
         resolveJoints, solveArm,
         drawRiggedPart, drawWalkLegsHalf, drawHeadAssembled,
-        IDLE_PARTS, REST, userPalette, drawPack, drawRiggedIdle, PACK_TUNE,
+        IDLE_PARTS, REST, userPalette, drawPack, drawRiggedIdle, PACK_TUNE, packAnchor,
       } from './src/crew-rig.mjs';
 
       // ════════════════════════════════════════════════════════════
@@ -169,7 +170,7 @@
       // in the comfortable middle of the frame.
       let ORIGIN_X = canvas.width / 2;
       let ORIGIN_Y = Math.round(canvas.height * 0.66);
-      const FACING = 1; // face right for the whole prototype
+      let FACING = 1; // face right (flippable to reveal the other pack side)
 
       const pose = createDefaultPose();
       pose.zoom = 8;            // stance view zoom
@@ -438,17 +439,32 @@
       // ════════════════════════════════════════════════════════════
       const HOLSTERS = {
         pistol: { slot: 'thigh', anchor: 'hip', dx: 2, dy: -1.5, angle: -70, scale: 0.8 },
-        rifle: { slot: 'back', anchor: 'shoulder', dx: -1, dy: -1.5, angle: 252, scale: 0.8 },
-        machete: { slot: 'back', anchor: 'shoulder', dx: -2.5, dy: -0.5, angle: 236, scale: 0.8 },
+        rifle: { slot: 'back', anchor: 'pack', dx: -2, dy: 1, angle: 250, scale: 0.8, side: 1 },
+        machete: { slot: 'back', anchor: 'pack', dx: -2, dy: 1, angle: 250, scale: 0.8, side: -1 },
       };
       const HOLSTER_DEFAULTS = JSON.parse(JSON.stringify(HOLSTERS));
+      // Which draw phase a holster belongs to. Back weapons sit on a SIDE
+      // of the pack; only the side facing the camera (side*FACING > 0) is
+      // near (drawn in front of the pack), the other is far (behind it).
+      function holsterPhase(h) {
+        if (h.slot === 'thigh') return 'thigh';
+        return h.side * FACING > 0 ? 'backNear' : 'backFar';
+      }
       function drawHolsters(j, z, phase, all) {
         for (const name in HOLSTERS) {
           if (!all && name === currentWeapon) continue; // active weapon is in-hand
           const h = HOLSTERS[name];
-          if (h.slot !== phase) continue;
-          const anchor = h.anchor === 'hip' ? j.hipMid : j.shoulderMid;
-          drawWeapon(WEAPONS[name], anchor.x + h.dx, anchor.y + h.dy, h.angle, h.scale, z, false);
+          if (holsterPhase(h) !== phase) continue;
+          let bx, by;
+          if (h.anchor === 'hip') {
+            bx = j.hipMid.x; by = j.hipMid.y;
+          } else if (h.anchor === 'pack') {
+            const a = packAnchor(j);
+            bx = a.x + PACK_TUNE.dx; by = a.y + PACK_TUNE.dy; // ride the tuned pack
+          } else {
+            bx = j.shoulderMid.x; by = j.shoulderMid.y;
+          }
+          drawWeapon(WEAPONS[name], bx + h.dx, by + h.dy, h.angle, h.scale, z, false);
         }
       }
 
@@ -956,18 +972,20 @@
           }
           while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
 
-          // Depth: back holsters, legs, thigh holster, guard arm (behind),
-          // torso, head, trail, weapon arm + blade.
-          drawHolsters(j, z, 'back');
+          // Depth: far-side back holster, legs, pack body, near-side back
+          // holster, guard arm, torso, head, strap, thigh (over shirt),
+          // trail, weapon arm + blade.
+          drawHolsters(j, z, 'backFar');
           if (walking) drawWalkLegsHalf(j, pose, 'front', true);
           else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
-          drawHolsters(j, z, 'thigh');
           drawPack(j, pose, 'body'); // rucksack behind the torso
+          drawHolsters(j, z, 'backNear'); // weapon on the near pack side
           drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawPack(j, pose, 'strap'); // shoulder strap on the chest
+          drawHolsters(j, z, 'thigh'); // hip sidearm over the shirt
           drawMeleeTrail(t, z);
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
           drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z);
@@ -1037,15 +1055,17 @@
         const rlp = reloading ? (t - reloadStart) / RELOAD[currentWeapon].dur : -1;
         const hideMag = reloading && rlp >= RELEASE_T && rlp < RELOAD[currentWeapon].seatT;
 
-        // 1. Back holsters (behind), legs, thigh holster (front).
-        drawHolsters(j, z, 'back');
+        // Depth: far-side back holster (behind pack), legs, pack body,
+        // near-side back holster (in front of pack). Thigh holster is
+        // drawn later, after the torso, so it overlaps the shirt.
+        drawHolsters(j, z, 'backFar');
         if (walking) {
           drawWalkLegsHalf(j, pose, 'front', true);
         } else {
           drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         }
-        drawHolsters(j, z, 'thigh');
         drawPack(j, pose, 'body'); // rucksack behind the torso
+        drawHolsters(j, z, 'backNear'); // weapon on the near pack side
 
         if (weapon.foreGrip) {
           // ── RIFLE: two-hand hold. The gun (rear) hand holds the grip;
@@ -1088,6 +1108,7 @@
           }
         }
         drawPack(j, pose, 'strap'); // shoulder strap on the chest
+        drawHolsters(j, z, 'thigh'); // hip sidearm over the shirt
 
         // Muzzle flash + ejected shell, drawn on top. The flash is
         // nudged forward along the bore so it sits just off the muzzle
@@ -1170,8 +1191,9 @@
         setState({ facing: FACING, mode: 'idle', af: t });
         const j = resolveJoints(pose);
         const z = pose.zoom;
-        drawHolsters(j, z, 'back', true); // behind the body
+        drawHolsters(j, z, 'backFar', true); // far pack side, behind body
         drawRiggedIdle(pose); // authentic idle body (legs, pack, torso, arms, head, strap)
+        drawHolsters(j, z, 'backNear', true); // near pack side (on top for tuning)
         drawHolsters(j, z, 'thigh', true); // sidearm on the front thigh
       }
 
@@ -1244,6 +1266,11 @@
         viewMode = 'pack'; setActiveView(vPack);
         panelTitle.textContent = 'Pack tuning - position + size the backpack';
         buildSliders();
+      });
+      const vFlip = document.getElementById('view-flip');
+      vFlip.addEventListener('click', () => {
+        FACING = -FACING; // reveal the other pack side
+        vFlip.classList.toggle('active', FACING === -1);
       });
       // Walk is a modifier on the stance: toggles the walk/bob anim.
       tWalk.addEventListener('click', () => {
