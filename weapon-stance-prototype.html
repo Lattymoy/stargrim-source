@@ -1088,6 +1088,7 @@
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawPack(j, pose, 'strapBack'); // left strap
           drawPack(j, pose, 'strap'); // right strap
+          drawHolsters(j, z, 'thigh'); // hip sidearm: over shirt, behind arms
           drawArmLimbs(supSh, supF.elbow, supF.hand, z); // front arm
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z); // rear arm
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
@@ -1104,6 +1105,7 @@
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
           drawPack(j, pose, 'strapBack'); // left strap
           drawPack(j, pose, 'strap'); // right strap
+          drawHolsters(j, z, 'thigh'); // hip sidearm: over shirt, behind arms
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
           drawHand(gunArm.hand, z);
@@ -1112,7 +1114,6 @@
             if (rp.mag) drawMag(supArm.hand.x, supArm.hand.y, z);
           }
         }
-        drawHolsters(j, z, 'thigh'); // hip sidearm over the shirt
 
         // Muzzle flash + ejected shell, drawn on top. The flash is
         // nudged forward along the bore so it sits just off the muzzle
@@ -1195,10 +1196,20 @@
         setState({ facing: FACING, mode: 'idle', af: t });
         const j = resolveJoints(pose);
         const z = pose.zoom;
-        drawHolsters(j, z, 'backFar', true); // far pack side, behind body
-        drawRiggedIdle(pose); // authentic idle body (legs, pack, torso, arms, head, strap)
-        drawHolsters(j, z, 'backNear', true); // near pack side (on top for tuning)
-        drawHolsters(j, z, 'thigh', true); // sidearm on the front thigh
+        // Mirror drawRiggedIdle's order, injecting the holsters so they sit
+        // BEHIND the arms: back weapons behind the body, hip pistol over
+        // the shirt but behind the arms.
+        drawHolsters(j, z, 'backFar', true); // far pack side, behind pack
+        drawPack(j, pose, 'body');
+        drawHolsters(j, z, 'backNear', true); // near pack side, behind body/arms
+        drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+        drawHolsters(j, z, 'thigh', true); // hip sidearm: over shirt, behind arms
+        drawPack(j, pose, 'strapBack');
+        drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, pose);
+        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+        drawPack(j, pose, 'strap');
+        drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
       }
 
       // Pack tuning view: just the idle body (which now includes the
