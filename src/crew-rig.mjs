@@ -6551,8 +6551,8 @@ function packMounts(j) {
 //   5. FRONT_ARM (in front of torso)
 function drawRiggedIdle(p) {
   const j = resolveJoints(p);
+  drawPack(j, p, 'body'); // rucksack body behind the legs + torso
   drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, p);
-  drawPack(j, p, 'body'); // rucksack body behind the torso
   drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
   drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, p);
   drawHeadAssembled(j.headPivot.x, j.headPivot.y, p); // authored hair styles
@@ -7041,8 +7041,8 @@ function drawRiggedWalk(p) {
   // hides any fArm pixels that swing into the body silhouette
   // — perspective-correct hide for the far arm. Lead arm
   // (bArm) stays AFTER torso (near arm, visible on top).
+  drawPack(j, p, 'body'); // rucksack body behind the legs + torso
   drawWalkLegsHalf(j, p, 'front', /*drawHipBlock=*/ true);
-  drawPack(j, p, 'body'); // rucksack body behind the torso
   drawWalkArm(IDLE_PARTS.fArmWalk, j.fShoulder.x, j.fShoulder.y, fSwingX, p);
   drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
   drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, p);

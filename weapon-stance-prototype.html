@@ -976,9 +976,9 @@
           // holster, guard arm, torso, head, strap, thigh (over shirt),
           // trail, weapon arm + blade.
           drawHolsters(j, z, 'backFar');
+          drawPack(j, pose, 'body'); // rucksack behind the legs + torso
           if (walking) drawWalkLegsHalf(j, pose, 'front', true);
           else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
-          drawPack(j, pose, 'body'); // rucksack behind the torso
           drawHolsters(j, z, 'backNear'); // weapon on the near pack side
           drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
@@ -1059,12 +1059,12 @@
         // near-side back holster (in front of pack). Thigh holster is
         // drawn later, after the torso, so it overlaps the shirt.
         drawHolsters(j, z, 'backFar');
+        drawPack(j, pose, 'body'); // rucksack behind the legs + torso
         if (walking) {
           drawWalkLegsHalf(j, pose, 'front', true);
         } else {
           drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         }
-        drawPack(j, pose, 'body'); // rucksack behind the torso
         drawHolsters(j, z, 'backNear'); // weapon on the near pack side
 
         if (weapon.foreGrip) {
