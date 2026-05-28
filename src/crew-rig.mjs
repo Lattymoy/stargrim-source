@@ -6509,24 +6509,23 @@ function drawPack(j, p, phase) {
     rn(-4, 3, 4, LIT); // top lid (overhangs toward body)
     rn(-4, 4, 3, MID); // lid top edge
     rn(-4, 0, 3, DK); // cinch strap detail
-  } else {
-    // Shoulder straps over BOTH shoulders, down the chest. Drawn at sc=1
-    // with no PACK_TUNE offset, so they stay the SAME SIZE in every
-    // state regardless of how the body is sized/positioned.
-    // Right (near) strap.
-    px(2, 3, STRAP);
-    px(2, 2, STRAP);
-    px(2, 1, STRAP);
-    px(2, 0, STRAP);
-    px(2, -1, STRAP);
-    px(2, -1, BUCKLE); // buckle near the chest
-    // Left (far) strap - mirrors the right, next to the left arm.
+  } else if (phase === 'strapBack') {
+    // Left (far) shoulder strap. Drawn just before the back arm so the
+    // arm covers it - matching the near strap under the front arm.
     px(-2, 3, STRAP);
     px(-2, 2, STRAP);
     px(-2, 1, STRAP);
     px(-2, 0, STRAP);
     px(-2, -1, STRAP);
     px(-2, -1, BUCKLE);
+  } else {
+    // Right (near) shoulder strap, under the front arm.
+    px(2, 3, STRAP);
+    px(2, 2, STRAP);
+    px(2, 1, STRAP);
+    px(2, 0, STRAP);
+    px(2, -1, STRAP);
+    px(2, -1, BUCKLE); // buckle near the chest
   }
   ctx.restore();
 }
@@ -6554,9 +6553,10 @@ function drawRiggedIdle(p) {
   drawPack(j, p, 'body'); // rucksack body behind the legs + torso
   drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, p);
   drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
+  drawPack(j, p, 'strapBack'); // left strap, under the back arm
   drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, p);
   drawHeadAssembled(j.headPivot.x, j.headPivot.y, p); // authored hair styles
-  drawPack(j, p, 'strap'); // shoulder strap in front of the chest
+  drawPack(j, p, 'strap'); // right strap, under the front arm
   drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, p);
 }
 
@@ -7045,9 +7045,10 @@ function drawRiggedWalk(p) {
   drawWalkLegsHalf(j, p, 'front', /*drawHipBlock=*/ true);
   drawWalkArm(IDLE_PARTS.fArmWalk, j.fShoulder.x, j.fShoulder.y, fSwingX, p);
   drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
+  drawPack(j, p, 'strapBack'); // left strap, under the lead arm
   drawWalkArm(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, bSwingX, p);
   drawHeadAssembled(j.headPivot.x, j.headPivot.y, p);
-  drawPack(j, p, 'strap'); // shoulder strap in front of the chest
+  drawPack(j, p, 'strap'); // right strap in front of the chest
   // Foreground pass — lead leg ('back' half) on top.
   drawWalkLegsHalf(j, p, 'back', /*drawHipBlock=*/ false);
 }

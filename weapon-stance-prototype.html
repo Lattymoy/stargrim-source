@@ -984,7 +984,8 @@
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
-          drawPack(j, pose, 'strap'); // shoulder strap on the chest
+          drawPack(j, pose, 'strapBack'); // left strap
+          drawPack(j, pose, 'strap'); // right strap
           drawHolsters(j, z, 'thigh'); // hip sidearm over the shirt
           drawMeleeTrail(t, z);
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
@@ -1085,7 +1086,8 @@
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
-          drawPack(j, pose, 'strap'); // strap under the arms (matches idle)
+          drawPack(j, pose, 'strapBack'); // left strap
+          drawPack(j, pose, 'strap'); // right strap
           drawArmLimbs(supSh, supF.elbow, supF.hand, z); // front arm
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z); // rear arm
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
@@ -1100,7 +1102,8 @@
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
-          drawPack(j, pose, 'strap'); // strap under the arms (matches idle)
+          drawPack(j, pose, 'strapBack'); // left strap
+          drawPack(j, pose, 'strap'); // right strap
           drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
           drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
           drawHand(gunArm.hand, z);
