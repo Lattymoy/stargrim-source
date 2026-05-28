@@ -207,6 +207,7 @@
         grip: [-1, -1],
         // muzzle (local) - barrel tip (aim / projectile spawn later)
         muzzle: [5, 0],
+        magwell: [-1, -4], // mag baseplate (old mag drops from here)
         gripAngle: -10, // grip rakes back ~10deg from vertical
         runs: [
           // ── slide top edge (the long dark crown of the gun) ──
@@ -240,6 +241,7 @@
         grip: [-0.5, -1],     // rear hand - pistol grip
         foreGrip: [4.5, 0.5], // front hand - handguard
         muzzle: [10, 0],      // bore (muzzle flash sits here, on the barrel line)
+        magwell: [1.5, -3],   // mag well (old mag drops from here)
         gripAngle: -90,
         runs: [
           // top crown (dark edge) - stock through barrel
@@ -706,11 +708,14 @@
       };
       let reloading = false;
       let reloadStart = -999;
+      let magDropped = false;       // old mag ejected this reload?
+      const RELEASE_T = 0.08;       // reload progress at which the old mag drops
 
       function startReload() {
         if (reloading) return;
         reloading = true;
         reloadStart = performance.now() / 1000;
+        magDropped = false;
         autoFire = false;
       }
 
@@ -735,20 +740,69 @@
         };
       }
 
-      // A magazine held in the support hand (drawn during the reload
-      // carry phase). Small box: dark body, brass top round, hung below
-      // the hand.
-      function drawMag(hx, hy, z) {
+      // A magazine sprite (local, centred): brass top rounds + dark body
+      // + base. Used both in-hand during the reload and as the ejected
+      // old mag that falls to the ground.
+      const MAG_PX = [
+        { dx: -0.5, dy: 1.5, c: '#e8c860' }, { dx: 0.5, dy: 1.5, c: '#caa340' }, // top rounds
+        { dx: -0.5, dy: 0.5, c: '#2b3039' }, { dx: 0.5, dy: 0.5, c: '#1b1f26' }, // body
+        { dx: -0.5, dy: -0.5, c: '#2b3039' }, { dx: 0.5, dy: -0.5, c: '#1b1f26' },
+        { dx: -0.5, dy: -1.5, c: '#1b1f26' }, { dx: 0.5, dy: -1.5, c: '#1b1f26' }, // base
+      ];
+      function drawMagSprite(cx, cy, ang, z) {
+        const ca = Math.cos(ang), sa = Math.sin(ang);
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(FACING, 1);
-        const D = '#2b3039', DD = '#1b1f26', T = '#caa340', TL = '#e8c860';
-        const rx = Math.round(hx), ry = Math.round(hy);
-        worldPx(rx, ry, TL, z); worldPx(rx + 1, ry, T, z);          // top round
-        worldPx(rx, ry - 1, D, z); worldPx(rx + 1, ry - 1, DD, z);  // body
-        worldPx(rx, ry - 2, D, z); worldPx(rx + 1, ry - 2, DD, z);
-        worldPx(rx, ry - 3, DD, z); worldPx(rx + 1, ry - 3, DD, z); // base
+        for (const px of MAG_PX) {
+          const rx = px.dx * ca - px.dy * sa;
+          const ry = px.dx * sa + px.dy * ca;
+          worldPx(Math.round(cx + rx), Math.round(cy + ry), px.c, z);
+        }
         ctx.restore();
+      }
+
+      // The fresh magazine held in the support hand during the carry/seat
+      // phase of a reload (hangs below the hand, upright).
+      function drawMag(hx, hy, z) {
+        drawMagSprite(hx, hy - 1.5, 0, z);
+      }
+
+      // Ejected OLD magazines - drop from the magwell, fall under gravity,
+      // land on the floor lying flat, and persist (flow while walking).
+      const droppedMags = [];
+      const MAX_MAGS = 10;
+      function spawnDroppedMag(ox, oy) {
+        const vx = (Math.random() - 0.5) * 2;   // slight scatter
+        const vy = 0.5 + Math.random() * 1.5;    // tiny pop, then falls
+        const a = 0.5 * CASING_G, b = vy, cc = oy - FLOOR_Y;
+        const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
+        droppedMags.push({
+          spawnT: performance.now() / 1000, ox, oy, vx, vy, tLand,
+          xLand: ox + vx * tLand, spawnScroll: groundScroll,
+          spinRate: (4 + Math.random() * 5) * (Math.random() < 0.5 ? -1 : 1),
+          spinPhase: Math.random() * Math.PI * 2,
+          restAng: Math.PI / 2 + (Math.random() - 0.5) * 0.5, // lies on its side
+        });
+        if (droppedMags.length > MAX_MAGS) droppedMags.shift();
+      }
+      function drawDroppedMags(t, z) {
+        for (const m of droppedMags) {
+          const tt = t - m.spawnT;
+          if (tt < 0) continue;
+          const shift = -(groundScroll - m.spawnScroll);
+          let cx, cy, ang;
+          if (tt < m.tLand) {
+            cx = m.ox + m.vx * tt + shift;
+            cy = m.oy + m.vy * tt + 0.5 * CASING_G * tt * tt;
+            ang = m.spinPhase + m.spinRate * tt;
+          } else {
+            cx = m.xLand + shift;
+            cy = FLOOR_Y + 0.5; // lying flat on the floor
+            ang = m.restAng;
+          }
+          drawMagSprite(cx, cy, ang, z);
+        }
       }
 
       // Current melee pose: hand offset (dx,dy) from ready + angle offset.
@@ -925,6 +979,16 @@
         // fire() can spawn the shell casing from there.
         lastEject = { x: gripWX + (1.5 * ac - 1.5 * as), y: gripWY + (1.5 * as + 1.5 * ac) };
 
+        // Reload: eject the OLD magazine from the magwell once, early in
+        // the sequence, so it falls to the floor before the fresh mag is
+        // carried in.
+        if (reloading && !magDropped && (t - reloadStart) / RELOAD[currentWeapon].dur >= RELEASE_T) {
+          const mw = weapon.magwell || weapon.grip;
+          const mwx = mw[0] - weapon.grip[0], mwy = mw[1] - weapon.grip[1];
+          spawnDroppedMag(gripWX + (mwx * ac - mwy * as), gripWY + (mwx * as + mwy * ac));
+          magDropped = true;
+        }
+
         // 1. Legs - walking (front half + hip block) or idle sprite.
         if (walking) {
           drawWalkLegsHalf(j, pose, 'front', true);
@@ -986,6 +1050,7 @@
           drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
         }
         drawCasings(t, z);
+        drawDroppedMags(t, z);
 
         // Lead leg ('back' half) on top, walking only.
         if (walking) drawWalkLegsHalf(j, pose, 'back', false);
