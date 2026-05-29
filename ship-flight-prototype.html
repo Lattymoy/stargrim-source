@@ -238,6 +238,7 @@
         generateShipGrids,
         SHIP_ARCHETYPES,
         shipName,
+        makeShipPalette,
       } from './src/sprite/ship/index.js';
 
       // ── Responsive virtual buffer (same model as space-flight-prototype) ──
@@ -311,6 +312,7 @@
           shipLabel = entry.name;
         }
         const cls = { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' }[spec.hull.profile];
+        plumeRamp = buildPlumeRamp(spec);
         document.getElementById('hud-ship').textContent = `${shipLabel}  (${cls})`;
         document.getElementById('ship-name-row').textContent = `${shipLabel}  (${cls})`;
       }
@@ -358,7 +360,18 @@
       const embers = [];
       const EMBER_MAX = 160;
       // cold edge -> hot core
-      const PLUME_RAMP = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
+      // Plume colors come from each ship's own engine glow ramp (same palette
+      // the sprite uses), so every ship's exhaust matches its engine color.
+      function buildPlumeRamp(sp) {
+        const glow = makeShipPalette({
+          hull: sp.palette.hull,
+          accent: sp.palette.accent,
+          glass: sp.cockpit.tint,
+          glow: sp.engines.glow,
+        }).glow; // [DEEP, SHADOW, MID_SHADOW, BASE, LIGHT, RIM]
+        return [glow[0], glow[1], glow[3], glow[4], glow[5]]; // cold edge -> hot core
+      }
+      let plumeRamp = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
       let plumeTick = 0;
 
       // Emitter origins are tunable (TRAIL_X spacing, TRAIL_Y depth) in the
@@ -420,7 +433,7 @@
               if (f > 0.8) tier = Math.max(0, tier - 1); // cool toward the tip
               const px = e.x + dirX * d + perpX * (bend + wv);
               const py = e.y + dirY * d + perpY * (bend + wv);
-              ctx.fillStyle = PLUME_RAMP[tier];
+              ctx.fillStyle = plumeRamp[tier];
               ctx.fillRect(Math.floor(px / PX) * PX, Math.floor(py / PX) * PX, PX, PX);
             }
           }
@@ -452,7 +465,7 @@
             continue;
           }
           const tier = p.life > 0.6 ? 2 : p.life > 0.3 ? 1 : 0;
-          ctx.fillStyle = PLUME_RAMP[tier];
+          ctx.fillStyle = plumeRamp[tier];
           ctx.fillRect(Math.floor(p.x / PX) * PX, Math.floor(p.y / PX) * PX, PX, PX);
         }
         ctx.restore();
