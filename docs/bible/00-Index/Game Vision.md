@@ -1,5 +1,14 @@
 # Game Vision
 
+> **Stargrim** (renamed from Project Pace, 2026-05-29). The vision has evolved
+> toward hardcore survival + extraction-lite; the full current synopsis and the
+> object function/influence model live in [[Universe Objects]]. The Pitch +
+> Pillars below are the LOCKED 2026-05-16 baseline, now being reconciled with
+> the Stargrim framing (solo starfarer + recruitable allies, ship-as-lifeline,
+> ecosystem-by-star). Reconciliation is OPEN: do not treat the conflict as
+> resolved.
+
+
 ## Pitch
 
 Mobile-first space RPG: scour solar systems, keep your crew alive, fight 2D slight-iso ground combat.

@@ -8,7 +8,7 @@
 
 |              |                                                                  |
 | ------------ | ---------------------------------------------------------------- |
-| **Codename** | Project Pace (final name TBD)                                    |
+| **Codename** | **Stargrim** (renamed from Project Pace 2026-05-29)                                    |
 | **Version**  | 0.1.0                                                            |
 | **Stack**    | HTML5 + Phaser 3.60 + Vite                                       |
 | **Language** | JavaScript (ES modules)                                          |
@@ -21,9 +21,9 @@
 
 ## Pitch
 
-Mobile-first space RPG: scour solar systems, keep your crew alive, fight 2D slight-iso ground combat.
+Mobile-first hardcore survival, extraction-lite space RPG: stranded on a dead world, scavenge a way to the stars, then survive the void (wild creatures and horrors, enemy foes, recruitable allies, a starship to keep running). A world's ecosystem is set by its star type and orbital distance; neutron systems are brutal, the galactic-core black hole holds the greatest mysteries.
 
-See [[Game Vision]] for pillars.
+See [[Game Vision]] for the vision and [[Universe Objects]] for the object function/influence model.
 
 ---
 

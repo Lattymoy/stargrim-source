@@ -1,0 +1,186 @@
+# Universe Objects (Stargrim)
+
+**Status:** DRAFT, started 2026-05-29. The function + influence layer of the
+cosmos. Companion to the celestial polish pass: that pass gives each object
+its FORM (visuals); this doc defines its FUNCTION (what the player does with
+it) and its INFLUENCE (how it shapes the universe around it). The three feed
+each other - an object's function should be legible in its form.
+
+Sources: [[Game Vision]], [[Celestial Bodies]] (form + polish targets),
+[[Space Map Arc]] (the map the objects live on), [[Space Integration Arc]].
+
+> Labels in this doc: **CANON** = Mac's stated vision, do not contradict.
+> **PROPOSED** = a framework drafted for ratification, change freely.
+> **OPEN** = unresolved decision, do not invent past it.
+
+---
+
+## Vision (CANON)
+
+**Stargrim** (formerly Project Pace) is a hardcore survival, extraction-lite
+space RPG. The player chooses from a selection of starfarers and is thrust
+onto a desolate planet devoid of life. On the brink of survival, they
+scavenge for gear and hope for a ship.
+
+Once offworld, they are thrust into the stars: encountering wild creatures
+and horrors, enemy foes, friendly recruitable allies, and maintaining their
+starship as they long for survival.
+
+A planet's ecosystem is determined by its distance from its star and the
+star's type. Neutron star systems present unprecedented challenges, and the
+black hole at the centre of each galaxy holds the greatest mysteries.
+
+**The loop:** survive -> scavenge -> escape -> traverse -> maintain -> survive
+deeper. Death (or loss of the ship) is the failure that ends a run; the
+universe is indifferent and mostly hostile.
+
+---
+
+## The three faces of every object
+
+Every object in Stargrim is defined on three axes. The polish pass and this
+doc advance together, one class at a time.
+
+1. **Form** - the procedural visuals ([[Celestial Bodies]]). Already built for
+   16 classes; polish pass adds detail.
+2. **Function** - what the player can DO with/to it: land, scavenge, mine,
+   dock, fight, recruit, refuel, fast-travel, investigate.
+3. **Influence** - what it DOES to the universe regardless of the player:
+   sets a system's ecosystem, projects a hazard field, anchors a galaxy,
+   gates travel, seeds threats.
+
+Design rule (PROPOSED): **function must be legible in form.** A resource-rich
+asteroid looks mineral-veined; an irradiated star looks violent; a derelict
+that still has power flickers. The polish pass implements the visual cues that
+this doc assigns meaning to.
+
+---
+
+## Classification (PROPOSED)
+
+A taxonomy, not a flat type tag: **Category -> Class -> Traits**. Traits are
+seeded modifiers that vary an instance's function/influence (a star can be
+`flaring`; an asteroid `metallic`; a derelict `powered` / `infested`).
+
+| Category | Classes | Role in Stargrim |
+|---|---|---|
+| **Stars** | yellow dwarf, red dwarf, white dwarf, blue giant, red giant | System anchor + light source; sets the ecosystem gradient + system hazard |
+| **Worlds** | scorched, rocky, temperate, ice, gas giant (+ moons) | Survival surfaces: where you land, scavenge, fight, and nearly die |
+| **Minor bodies** | asteroid / field, comet, cracked planetoid | Raw + volatile resources; navigation hazards; ambush/anomaly sites |
+| **Structures** | station, derelict, stargate | Player-facing function nodes: trade/recruit/repair, scavenge, travel |
+| **Phenomena** | neutron star, black hole, rings | Extreme-challenge + endgame mystery; resource/hazard bands |
+| **Ambience** | backdrop / panorama | Non-interactive mood + lore (never a target) |
+
+---
+
+## Keystone: the ecosystem gradient (CANON mechanic, PROPOSED model)
+
+> "A planet's ecosystem is determined by its distance from its star and the
+> star's type." This is the rule the whole world model hangs on.
+
+**Model (PROPOSED):** each star class emits an energy profile that defines a
+**habitable band** at some orbital-distance range. A world's ecosystem is a
+function of where its orbit falls relative to that band:
+
+```
+ecosystem(world) = bandPosition(world.orbitRadius, star.class)
+   inner of band  -> scorched / molten     (too hot: heat + radiation kill)
+   within band    -> temperate / habitable  (life possible: the rare green)
+   outer of band  -> ice / frozen           (too cold: exposure kills)
+   no atmosphere  -> rocky / airless         (variable, always exposure-lethal)
+   gas giant      -> no surface; its MOONS run the same band test
+```
+
+Star class shifts + scales the band (PROPOSED starting intuitions, to tune):
+
+| Star class | Band character |
+|---|---|
+| Red dwarf | Dim: tight, close-in band; habitable worlds are tidally stressed |
+| Yellow dwarf | The "kind" star: a clean, moderate band (best odds of green) |
+| White dwarf | Cooling remnant: faint, shrunken band; mostly frozen system |
+| Blue giant | Violent + bright: band pushed far out, brutal inner radiation |
+| Red giant | Bloated: inner worlds scorched/engulfed, band far out |
+| **Neutron star** | **No habitable band. Entire system hostile (radiation, pulsar sweeps). Unprecedented challenge; rare high-value resources.** (CANON) |
+
+This means **planet type should be an OUTCOME of (star class, orbit), not
+rolled independently.** Current `generateSystem` assigns types more freely; a
+generation pass (later) should derive type/ecosystem from the gradient so the
+map reads as a coherent system. (OPEN: how hard to retrofit vs regenerate.)
+
+**Galaxy scale (CANON):** the black hole at each galaxy's centre holds the
+greatest mysteries - the endgame anchor (extreme hazard, greatest secrets).
+Influence propagation by tier:
+
+- **Object-local:** hazard/benefit fields with a radius (star heat + flare
+  radiation, black-hole pull, neutron pulsar sweep, stargate safe corridor).
+- **System:** the star sets every world's ecosystem + the system-wide hazard
+  baseline.
+- **Galaxy:** centre black hole = mystery/endgame; arm position may bias
+  density/danger.
+- **Universe:** which galaxies are reachable / themed (later).
+
+---
+
+## Per-class Function + Influence (PROPOSED, living table)
+
+Filled + ratified as we polish each class. `Function` = player interaction;
+`Influence` = effect on universe/survival; `Form hook` = the visual cue the
+polish pass should add so the function reads at a glance.
+
+| Class | Function (player) | Influence (universe/survival) | Form hook |
+|---|---|---|---|
+| **Star** | Navigation landmark; possible solar charging in-band; lethal if approached | Defines the system's ecosystem band + hazard temperature; flares irradiate inner orbits | Hotter/violent stars show flares + heavy corona |
+| **Scorched world** | Land for rare heat-forged resources at extreme risk | Inner-band death zone; ambient heat/radiation drains survival | Lava rivers, ember glow = "this will cook you" |
+| **Rocky world** | Scavenge surface; airless = pure exposure survival | Variable; often the desperate early foothold | Cratered, barren, no atmosphere rim |
+| **Temperate world** | The prize: liveable-ish, richest scavenging, creatures + allies | The rare green band; supports ecosystems (and horrors) | Biome tints, clouds, night-side life cues |
+| **Ice world** | Land for water/volatiles; cold-exposure survival | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
+| **Gas giant** | No landing; its moons + rings are the targets | Anchors a moon system; ring resources | Bands + storms; ring opt-in |
+| **Moon** | Sub-world surface; common station/outpost host | Runs the band test around its planet | (inherits world hooks at small scale) |
+| **Asteroid / field** | Mine raw ore; navigate the field; ambush cover | Resource band; navigation hazard | Mineral-vein tints, metallic glint |
+| **Comet** | Harvest volatiles (water/fuel?); transient window | Moving hazard; seasonal resource | Tail streamers, nucleus jets |
+| **Cracked planetoid** | High-risk extraction of exposed core riches | Catastrophe site; molten hazard; possible anomaly | Molten rift, lava plumes |
+| **Station** | Trade, **recruit allies**, repair/refuel ship, missions | Safe harbour or faction node; rare civilisation | Blinking lights, docking glow = "alive/safe" |
+| **Derelict** | **Scavenge gear + ship parts** (early "hope for a ship"); danger aboard | Wreck; may harbour horrors; lore | Powered flicker vs dead-dark; breaches |
+| **Stargate** | **Fast-travel / system exit** (the network) | Connects systems; gates progression; safe corridor | Portal energy; per-destination colour |
+| **Neutron star** | Endgame-tier system: brave the hazard for rare loot | Whole-system radiation; no habitable band (CANON) | Pulsar beams, magnetic arcs = menace |
+| **Black hole** | Galaxy-centre mystery; greatest risk + secrets (CANON) | Anchors the galaxy; gravitational menace; endgame | Accretion + lensing; deepest dread |
+| **Rings** | Skim for resources; hazard band | Resource/debris band around a giant | Density waves, shepherd gaps |
+| **Backdrop** | None (ambience) | Mood + lore only | Nebula, star bands |
+
+---
+
+## Data model sketch (PROPOSED, not built)
+
+Single source of truth in `src/space/` that the renderer, the map, AND the
+survival sim all read - one definition, no drift:
+
+- An **object taxonomy module** (e.g. `src/space/objects/taxonomy.js`):
+  category, class, default traits, and the function/influence metadata
+  (resource kinds, hazard type + radius, can-land, dockable, travel-node).
+- The **ecosystem function** (e.g. `src/space/ecosystem.js`):
+  `ecosystem(orbitRadius, starClass) -> { band, type, hazards, resources }`,
+  pure + deterministic. `generateSystem` calls it so a world's type is a
+  consequence of its place, not an independent roll.
+- The map/renderer read taxonomy for icons/labels/visual hooks; the sim reads
+  it for hazards, resources, and interactions.
+
+Keep it pure + harness-tested like the rest of the space layer
+(`test:fast`).
+
+---
+
+## Open decisions (OPEN)
+
+- **Resource taxonomy:** what categories exist (ore, volatiles, salvage, bio,
+  data/lore?) and how they feed survival vs ship vs progression.
+- **Survival pressures:** what actually drains (heat/cold/radiation/hunger/
+  oxygen/ship integrity?) and which objects relieve vs worsen each.
+- **Ecosystem retrofit:** derive planet type from the gradient by reworking
+  `generateSystem`, or regenerate the cosmos under the new rule. Determinism +
+  any saved seeds must survive the change.
+- **Allies + creatures + horrors:** where they spawn (which ecosystems), and
+  whether they are objects in this taxonomy or a separate entity layer.
+- **Extraction-lite specifics:** what "extraction" means here (extract WHAT, to
+  WHERE, with what risk-on-death). Defines the core risk/reward.
+- **Pillar reconciliation:** the old [[Game Vision]] pillars (crew-first) need
+  re-alignment to the Stargrim solo-survival + recruitable-allies framing.
