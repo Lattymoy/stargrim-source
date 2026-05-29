@@ -276,6 +276,7 @@
         SHIP_RETURN: 0.002,
         SHIP_SCALE: 3, // ship sprite pixels per cell (chase-cam size)
         SHIP_Y_FRAC: 0.52, // ship vertical anchor as a fraction of buffer height
+        SHIP_BANK: 0.08, // how far the ship banks/angles when strafing (radians)
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -493,7 +494,7 @@
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
         const offFrac = S.shipOffX / (W * 0.35);
         const tilt = Math.max(-1, Math.min(1, offFrac + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3));
-        const rot = tilt * 0.08;
+        const rot = tilt * TUNING.SHIP_BANK;
         const w = g.width * TUNING.SHIP_SCALE,
           h = g.height * TUNING.SHIP_SCALE;
         // Ignition (engine flame) is gated by thrust inside the ship module now.
@@ -817,6 +818,7 @@
       const SLIDER_DEFS = [
         { key: 'SHIP_SCALE', min: 1, max: 8, step: 1 },
         { key: 'SHIP_Y_FRAC', min: 0.3, max: 0.85, step: 0.01 },
+        { key: 'SHIP_BANK', min: 0, max: 0.5, step: 0.01 },
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
         { key: 'ROTATE_RATE', min: 0.0005, max: 0.006, step: 0.0005 },
