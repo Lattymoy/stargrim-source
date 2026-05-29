@@ -9,14 +9,13 @@
 //   // ship.rear.runs / ship.side.runs  -> draw with the rig run renderer
 //
 // ShipSpec schema (every field has a sane default via sanitizeSpec):
-//   hull:    { length, beam, noseTaper(0..1), tailTaper(0..1),
-//              profile: 'spindle'|'wedge'|'slab' }
-//   cockpit: { size, posT(0..1 toward nose), tint(GLASS key),
-//              style: 'bubble'|'slit' }
+//   hull:    { length, beam, profile: 'spindle'|'wedge'|'slab' }
+//   cockpit: { size, posT(0..1 toward nose), tint(GLASS key) }
 //   engines: { count(1..3), size, glow(GLOW key), intensity(0..1),
 //              spread(0..1), style: 'single'|'twin'|'triple'|'none' }
-//   wings:   { span, sweep(-1..1), rootT(0..1),
+//   wings:   { span, rootT(0..1),
 //              style: 'delta'|'straight'|'forked'|'none' }
+//   weapons: { style: 'none'|'hardpoint', mount: 'wing'|'nose'|'hull', count }
 //   greebles:{ density(0..1), seed }
 //   palette: { hull(HULL key), accent(ACCENT key) }
 // ─────────────────────────────────────────────────────────────────
@@ -48,14 +47,14 @@ const PROFILES = ['spindle', 'wedge', 'slab'];
 const WING_STYLES = ['delta', 'straight', 'forked', 'none'];
 const ENGINE_SHAPES = ['bell', 'ring', 'block', 'slot', 'cluster', 'long'];
 const ENGINE_ANIMS = ['pulse', 'steady', 'strobe', 'surge', 'ripple'];
-const WEAPON_STYLES = ['none', 'cannon', 'laser', 'missile', 'turret'];
+const WEAPON_STYLES = ['none', 'hardpoint'];
 const WEAPON_MOUNTS = ['wing', 'nose', 'hull'];
 
 /** A clean, balanced default ship. */
 export function defaultShipSpec() {
   return {
-    hull: { length: 28, beam: 16, noseTaper: 0.18, tailTaper: 0.68, profile: 'spindle' },
-    cockpit: { size: 3, posT: 0.66, tint: 'teal', style: 'bubble' },
+    hull: { length: 28, beam: 16, profile: 'spindle' },
+    cockpit: { size: 3, posT: 0.66, tint: 'teal' },
     engines: {
       count: 2,
       size: 2,
@@ -66,8 +65,8 @@ export function defaultShipSpec() {
       shape: 'bell',
       anim: 'pulse',
     },
-    wings: { span: 6, sweep: 0.5, rootT: 0.4, style: 'delta' },
-    weapons: { style: 'cannon', mount: 'wing', count: 2, size: 1 },
+    wings: { span: 6, rootT: 0.4, style: 'delta' },
+    weapons: { style: 'hardpoint', mount: 'wing', count: 2 },
     greebles: { density: 0.45, seed: 1 },
     palette: { hull: 'gunmetal', accent: 'ion' },
   };
@@ -99,15 +98,12 @@ export function randomShipSpec(seed = (Math.random() * 1e9) | 0) {
     hull: {
       length: Math.round(22 + r() * 16),
       beam: Math.round(11 + r() * 12),
-      noseTaper: 0.1 + r() * 0.35,
-      tailTaper: 0.45 + r() * 0.45,
       profile: pick(PROFILES, r()),
     },
     cockpit: {
       size: 2 + Math.floor(r() * 3),
       posT: 0.5 + r() * 0.3,
       tint: pick(glassKeys, r()),
-      style: 'bubble',
     },
     engines: {
       count,
@@ -121,7 +117,6 @@ export function randomShipSpec(seed = (Math.random() * 1e9) | 0) {
     },
     wings: {
       span: 3 + Math.floor(r() * 7),
-      sweep: r() * 2 - 1,
       rootT: 0.3 + r() * 0.35,
       style: pick(WING_STYLES, r()),
     },
@@ -129,7 +124,6 @@ export function randomShipSpec(seed = (Math.random() * 1e9) | 0) {
       style: pick(WEAPON_STYLES, r()),
       mount: pick(WEAPON_MOUNTS, r()),
       count: Math.floor(r() * 5),
-      size: 1 + Math.floor(r() * 3),
     },
     greebles: { density: 0.2 + r() * 0.6, seed: seed ^ 0x1234 },
     palette: { hull: pick(hullKeys, r()), accent: pick(accentKeys, r()) },
@@ -152,15 +146,12 @@ export function sanitizeSpec(input = {}) {
     hull: {
       length: clamp(Math.round(h.length ?? d.hull.length), 8, 64),
       beam: clamp(Math.round(h.beam ?? d.hull.beam), 4, 40),
-      noseTaper: clamp01(h.noseTaper ?? d.hull.noseTaper),
-      tailTaper: clamp01(h.tailTaper ?? d.hull.tailTaper),
       profile: oneOf(h.profile, PROFILES, d.hull.profile),
     },
     cockpit: {
       size: clamp(Math.round(c.size ?? d.cockpit.size), 1, 8),
       posT: clamp01(c.posT ?? d.cockpit.posT),
       tint: oneOf(c.tint, Object.keys(GLASS_RAMPS), d.cockpit.tint),
-      style: oneOf(c.style, ['bubble', 'slit'], d.cockpit.style),
     },
     engines: {
       count,
@@ -178,7 +169,6 @@ export function sanitizeSpec(input = {}) {
     },
     wings: {
       span: clamp(Math.round(w.span ?? d.wings.span), 0, 20),
-      sweep: clamp(w.sweep ?? d.wings.sweep, -1, 1),
       rootT: clamp01(w.rootT ?? d.wings.rootT),
       style: oneOf(w.style, WING_STYLES, d.wings.style),
     },
@@ -186,7 +176,6 @@ export function sanitizeSpec(input = {}) {
       style: oneOf((s.weapons || {}).style, WEAPON_STYLES, d.weapons.style),
       mount: oneOf((s.weapons || {}).mount, WEAPON_MOUNTS, d.weapons.mount),
       count: clamp(Math.round((s.weapons || {}).count ?? d.weapons.count), 0, 4) | 0,
-      size: clamp(Math.round((s.weapons || {}).size ?? d.weapons.size), 1, 3),
     },
     greebles: {
       density: clamp01(g.density ?? d.greebles.density),

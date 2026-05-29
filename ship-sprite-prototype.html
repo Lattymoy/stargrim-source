@@ -314,8 +314,6 @@
       const SLIDERS = [
         ['hull', 'length', 8, 64, 1],
         ['hull', 'beam', 4, 40, 1],
-        ['hull', 'noseTaper', 0, 1, 0.01],
-        ['hull', 'tailTaper', 0, 1, 0.01],
         ['cockpit', 'size', 1, 8, 1],
         ['cockpit', 'posT', 0, 1, 0.01],
         ['engines', 'count', 1, 3, 1],
@@ -323,11 +321,9 @@
         ['engines', 'intensity', 0, 1, 0.01],
         ['engines', 'spread', 0, 1, 0.01],
         ['wings', 'span', 0, 20, 1],
-        ['wings', 'sweep', -1, 1, 0.01],
         ['wings', 'rootT', 0, 1, 0.01],
         ['greebles', 'density', 0, 1, 0.01],
         ['weapons', 'count', 0, 4, 1],
-        ['weapons', 'size', 1, 3, 1],
       ];
       const SELECTS = [
         ['hull', 'profile', PROFILES],
@@ -343,7 +339,7 @@
       ];
       const GROUPS = {
         Hull: {
-          sliders: ['length', 'beam', 'noseTaper', 'tailTaper'],
+          sliders: ['length', 'beam'],
           selects: [['hull', 'profile']],
         },
         Cockpit: { sliders: ['size', 'posT'], selects: [['cockpit', 'tint']] },
@@ -355,10 +351,10 @@
             ['engines', 'anim'],
           ],
         },
-        Wings: { sliders: ['span', 'sweep', 'rootT'], selects: [['wings', 'style']] },
+        Wings: { sliders: ['span', 'rootT'], selects: [['wings', 'style']] },
         Greebles: { sliders: ['density'], selects: [] },
         Weapons: {
-          sliders: ['count', 'size'],
+          sliders: ['count'],
           selects: [
             ['weapons', 'style'],
             ['weapons', 'mount'],
@@ -474,11 +470,11 @@
         const f = (n) => (Number.isInteger(n) ? n : Math.round(n * 100) / 100);
         return (
           '{\n' +
-          `  hull: { length: ${s.hull.length}, beam: ${s.hull.beam}, noseTaper: ${f(s.hull.noseTaper)}, tailTaper: ${f(s.hull.tailTaper)}, profile: '${s.hull.profile}' },\n` +
-          `  cockpit: { size: ${s.cockpit.size}, posT: ${f(s.cockpit.posT)}, tint: '${s.cockpit.tint}', style: '${s.cockpit.style}' },\n` +
+          `  hull: { length: ${s.hull.length}, beam: ${s.hull.beam}, profile: '${s.hull.profile}' },\n` +
+          `  cockpit: { size: ${s.cockpit.size}, posT: ${f(s.cockpit.posT)}, tint: '${s.cockpit.tint}' },\n` +
           `  engines: { count: ${s.engines.count}, size: ${s.engines.size}, glow: '${s.engines.glow}', intensity: ${f(s.engines.intensity)}, spread: ${f(s.engines.spread)}, style: '${s.engines.style}', shape: '${s.engines.shape}', anim: '${s.engines.anim}' },\n` +
-          `  wings: { span: ${s.wings.span}, sweep: ${f(s.wings.sweep)}, rootT: ${f(s.wings.rootT)}, style: '${s.wings.style}' },\n` +
-          `  weapons: { style: '${s.weapons.style}', mount: '${s.weapons.mount}', count: ${s.weapons.count}, size: ${s.weapons.size} },\n` +
+          `  wings: { span: ${s.wings.span}, rootT: ${f(s.wings.rootT)}, style: '${s.wings.style}' },\n` +
+          `  weapons: { style: '${s.weapons.style}', mount: '${s.weapons.mount}', count: ${s.weapons.count} },\n` +
           `  greebles: { density: ${f(s.greebles.density)}, seed: ${s.greebles.seed} },\n` +
           `  palette: { hull: '${s.palette.hull}', accent: '${s.palette.accent}' },\n` +
           '}'
