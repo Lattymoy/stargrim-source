@@ -60,7 +60,7 @@
       import { BLACKHOLE_TUNING, renderBlackHole } from './src/space/celestial/blackHole.js';
       import { NEUTRON_TUNING, renderNeutronStar } from './src/space/celestial/neutronStar.js';
       import { BH_DISK_RAMPS, NEUTRON_RAMPS } from './src/space/celestial/palette.js';
-      import { renderBackdrop } from './src/space/celestial/backdrop.js';
+      import { renderPanorama, drawPanoramaSlice } from './src/space/celestial/backdrop.js';
       import { COMET_TUNING, renderComet } from './src/space/celestial/comet.js';
       import { COMET_ION_RAMPS } from './src/space/celestial/palette.js';
       import { STATION_ACCENTS } from './src/space/celestial/palette.js';
@@ -69,8 +69,8 @@
       const canvas = document.getElementById('stage');
       const ctx = canvas.getContext('2d');
       let W = 0, H = 0;
-      let skyCanvas = null; let skySeed = 20250529;
-      function bakeSky() { if (W > 0 && H > 0) skyCanvas = renderBackdrop(W, H, skySeed); }
+      let panoCanvas = null; let skySeed = 20250529; let camAngle = 0;
+      function bakeSky() { if (W > 0 && H > 0) panoCanvas = renderPanorama(W * 3, H, skySeed); }
       function resize() { W = window.innerWidth || 360; H = window.innerHeight || 640; canvas.width = W; canvas.height = H; ctx.imageSmoothingEnabled = false; bakeSky(); }
       function hexA(hex, a) { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; }
 
@@ -205,7 +205,7 @@
       function body() { return BODIES[BODY_KEYS[bodyIdx]]; }
 
       function draw() {
-        if (skyCanvas) { ctx.drawImage(skyCanvas, 0, 0); } else { ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); }
+        if (panoCanvas) { drawPanoramaSlice(ctx, panoCanvas, camAngle, W, H); } else { ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); }
         const bd = body();
         const T = bd.tuning;
         const vi = varIdx % bd.variants.length;
@@ -279,6 +279,14 @@
         const out = `// body: ${bd.label}  variant: ${bd.variants[varIdx % bd.variants.length]}  seed: ${seed}\nconst TUNING = {\n${lines}\n};`;
         try { await navigator.clipboard.writeText(out); } catch { window.prompt('Copy this:', out); }
       });
+
+      // Drag the sky to yaw the camera (rotate the panorama).
+      let skyDrag = false, skyLastX = 0;
+      canvas.addEventListener('pointerdown', (e) => { skyDrag = true; skyLastX = e.clientX; canvas.setPointerCapture(e.pointerId); });
+      canvas.addEventListener('pointermove', (e) => { if (!skyDrag || panoCanvas == null) return; camAngle -= ((e.clientX - skyLastX) / panoCanvas.width) * Math.PI * 2; skyLastX = e.clientX; });
+      const endSkyDrag = (e) => { if (!skyDrag) return; skyDrag = false; try { canvas.releasePointerCapture(e.pointerId); } catch (err) { void err; } };
+      canvas.addEventListener('pointerup', endSkyDrag);
+      canvas.addEventListener('pointercancel', endSkyDrag);
 
       resize(); window.addEventListener('resize', resize); requestAnimationFrame(frame);
     </script>

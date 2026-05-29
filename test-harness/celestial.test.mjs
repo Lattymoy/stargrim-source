@@ -368,4 +368,22 @@ okC('cometConfig valid + varied', (() => {
 okC('comet ramps 6-stop hex', [...Object.values(COMET_ION_RAMPS), COMET_DUST, COMET_NUC].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 
 console.log(`celestial-comet: ${p12} passed, ${f12} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 ? 1 : 0);
+
+// ── panorama seam wrap ──
+import { tileFbmX } from '../src/space/celestial/backdrop.js';
+
+let p13 = 0, f13 = 0;
+const okD = (n, c) => { if (c) p13++; else { f13++; console.error('FAIL:', n); } };
+
+okD('tileFbmX wraps exactly at the seam', (() => {
+  for (let k = 0; k < 60; k++) { const y = k * 0.13; if (tileFbmX(0, y, 42, 4, 5) !== tileFbmX(1, y, 42, 4, 5)) return false; }
+  return true;
+})());
+okD('tileFbmX deterministic', tileFbmX(0.3, 1.7, 7, 4, 4) === tileFbmX(0.3, 1.7, 7, 4, 4));
+okD('tileFbmX in [0,1]', (() => {
+  for (let i = 0; i < 500; i++) { const v = tileFbmX((i * 0.013) % 1, i * 0.07, 9, 4, 6); if (v < 0 || v > 1.0001) return false; }
+  return true;
+})());
+
+console.log(`celestial-panorama: ${p13} passed, ${f13} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 ? 1 : 0);

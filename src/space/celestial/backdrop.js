@@ -10,7 +10,7 @@
 // and (later) the flight view. See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
-import { fbm, randSeed } from './noise.js';
+import { fbm, hash2, randSeed } from './noise.js';
 import { NEBULA_PALETTES } from './palette.js';
 
 const PAL_KEYS = Object.keys(NEBULA_PALETTES);
@@ -140,4 +140,184 @@ export function renderBackdrop(W, H, seed) {
   }
 
   return main;
+}
+
+// ── Seamless panorama (for the rotating flight view) ──
+// Tiling value noise: the X lattice wraps at period P, so the strip
+// joins seamlessly when the camera yaws past the seam.
+function tHash(ix, iy, seed, P) {
+  const wx = ((ix % P) + P) % P;
+  return hash2(wx, iy, seed);
+}
+function tVnoise(x, y, seed, P) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const a = tHash(ix, iy, seed, P);
+  const b = tHash(ix + 1, iy, seed, P);
+  const c = tHash(ix, iy + 1, seed, P);
+  const d = tHash(ix + 1, iy + 1, seed, P);
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+/**
+ * fbm that tiles seamlessly in u (period 1): tileFbmX(0,y) === tileFbmX(1,y).
+ * @param {number} u  normalized longitude (wraps at 1)
+ * @param {number} y  vertical coord (does not wrap)
+ * @param {number} seed
+ * @param {number} oct
+ * @param {number} baseCells  integer lattice cells around the full circle
+ * @returns {number}
+ */
+export function tileFbmX(u, y, seed, oct, baseCells) {
+  let f = 0;
+  let amp = 0.5;
+  let frq = 1;
+  let norm = 0;
+  for (let i = 0; i < oct; i++) {
+    const P = baseCells * frq;
+    f += amp * tVnoise(u * P, y, seed + i * 1013, P);
+    norm += amp;
+    amp *= 0.5;
+    frq *= 2;
+  }
+  return f / norm;
+}
+
+/**
+ * Render a seamless 360 degree panorama strip (wraps in X). Bake once;
+ * the caller blits a yaw-offset slice each frame with drawPanoramaSlice.
+ * @param {number} panoW  strip width (full 360 deg)
+ * @param {number} panoH  strip height (= screen height)
+ * @param {number} seed
+ * @returns {HTMLCanvasElement}
+ */
+export function renderPanorama(panoW, panoH, seed) {
+  const cfg = backdropConfig(seed);
+  const cols = NEBULA_PALETTES[cfg.palette];
+  const main = document.createElement('canvas');
+  main.width = panoW;
+  main.height = panoH;
+  const ctx = /** @type {CanvasRenderingContext2D} */ (main.getContext('2d'));
+
+  const g = ctx.createLinearGradient(0, 0, 0, panoH);
+  g.addColorStop(0, '#04050d');
+  g.addColorStop(1, '#020308');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, panoW, panoH);
+
+  const sc = 4;
+  const nw = Math.max(2, Math.ceil(panoW / sc));
+  const nh = Math.max(2, Math.ceil(panoH / sc));
+  const neb = document.createElement('canvas');
+  neb.width = nw;
+  neb.height = nh;
+  const nctx = /** @type {CanvasRenderingContext2D} */ (neb.getContext('2d'));
+  const nimg = nctx.createImageData(nw, nh);
+  const nd = nimg.data;
+  const bandCenter = 0.42 + (randSeed(seed, 905) - 0.5) * 0.24;
+
+  for (let y = 0; y < nh; y++) {
+    for (let x = 0; x < nw; x++) {
+      const u = x / nw;
+      const fy = y / nh;
+      const wu = u + 0.14 * (tileFbmX(u, fy * 3, seed + 1, 3, 5) - 0.5);
+      const wy = fy * 3 + 1.2 * (tileFbmX(u, fy * 3 + 5, seed + 2, 3, 5) - 0.5);
+      let r = 4;
+      let gg = 5;
+      let b = 13;
+      for (let li = 0; li < 3; li++) {
+        const n = tileFbmX(wu, wy * (0.8 + li * 0.4), seed + 10 + li * 7, 4, 4 + li * 2);
+        const m = Math.max(0, (n - 0.3) / 0.16);
+        const inten = Math.min(1, Math.pow(m, 1.5)) * (0.5 - li * 0.1) * cfg.density;
+        r += cols[li][0] * inten;
+        gg += cols[li][1] * inten;
+        b += cols[li][2] * inten;
+      }
+      const bandY = bandCenter + 0.06 * (tileFbmX(u, 7, seed + 3, 2, 3) - 0.5);
+      const band = Math.exp(-((fy - bandY) * (fy - bandY)) / 0.01) * cfg.bandStrength;
+      r += 28 * band;
+      gg += 26 * band;
+      b += 40 * band;
+      const o = (y * nw + x) * 4;
+      nd[o] = Math.min(255, r);
+      nd[o + 1] = Math.min(255, gg);
+      nd[o + 2] = Math.min(255, b);
+      nd[o + 3] = 255;
+    }
+  }
+  nctx.putImageData(nimg, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(neb, 0, 0, panoW, panoH);
+
+  // Stars by longitude (periodic in X, so they wrap with the slice).
+  const layers = [
+    { n: Math.round(panoW * panoH * 0.0011 * cfg.density), size: 1, lo: 30, hi: 90, glint: false },
+    {
+      n: Math.round(panoW * panoH * 0.00038 * cfg.density),
+      size: 1,
+      lo: 90,
+      hi: 170,
+      glint: false,
+    },
+    {
+      n: Math.round(panoW * panoH * 0.00009 * cfg.density),
+      size: 2,
+      lo: 170,
+      hi: 255,
+      glint: true,
+    },
+  ];
+  let si = 0;
+  for (const ly of layers) {
+    for (let i = 0; i < ly.n; i++) {
+      si++;
+      const sx = Math.floor(randSeed(si * 13 + 1, seed + 700) * panoW);
+      const sy = Math.floor(randSeed(si * 13 + 2, seed + 800) * panoH);
+      const tint = STAR_TINTS[Math.floor(randSeed(si * 13 + 4, seed + 900) * STAR_TINTS.length)];
+      const br = ly.lo + randSeed(si * 13 + 5, seed + 950) * (ly.hi - ly.lo);
+      const f = br / 255;
+      ctx.fillStyle = `rgb(${Math.round(tint[0] * f)},${Math.round(tint[1] * f)},${Math.round(tint[2] * f)})`;
+      ctx.fillRect(sx, sy, ly.size, ly.size);
+      if (ly.glint && br > 220) {
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(sx - 1, sy, 1, 1);
+        ctx.fillRect(sx + ly.size, sy, 1, 1);
+        ctx.fillRect(sx, sy - 1, 1, 1);
+        ctx.fillRect(sx, sy + ly.size, 1, 1);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  return main;
+}
+
+/**
+ * Blit the slice of a panorama the camera is looking at, wrapping at
+ * the seam. The visible width W maps to W panorama px (FOV = 360*W/PW).
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {HTMLCanvasElement} pano
+ * @param {number} camAngle  yaw in radians
+ * @param {number} W
+ * @param {number} H
+ */
+export function drawPanoramaSlice(ctx, pano, camAngle, W, H) {
+  const PW = pano.width;
+  const PH = pano.height;
+  let ox = ((camAngle / (Math.PI * 2)) * PW) % PW;
+  ox = ((ox % PW) + PW) % PW;
+  ctx.imageSmoothingEnabled = false;
+  const first = Math.min(W, PW - ox);
+  ctx.drawImage(pano, ox, 0, first, PH, 0, 0, first, H);
+  let destX = first;
+  let rem = W - first;
+  while (rem > 0) {
+    const w = Math.min(rem, PW);
+    ctx.drawImage(pano, 0, 0, w, PH, destX, 0, w, H);
+    destX += w;
+    rem -= w;
+  }
 }
