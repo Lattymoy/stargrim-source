@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
-// Tuner integrity audit (catches a recurring bug class)
+// Class Editor integrity audit (catches a recurring bug class)
 //
-// The celestial-tuner uses a flat RANGES map keyed by slider name, and
+// The Class Editor uses a flat RANGES map keyed by slider name, and
 // buildSliders() clamps each body's tuning value into its slider range at
 // build time. That made three silent failures possible, all of which bit
 // us: (1) DUPLICATE keys in RANGES (two bodies reuse a slider name with
@@ -10,7 +10,7 @@
 // clamped on body switch, e.g. galaxy NATIVE 180 pinned to 96), (3) a
 // slider whose range can't resolve (buildSliders throws). eslint only
 // lints src/, not the inline HTML script, so none of these are caught
-// there. This harness runs the tuner's real init under a DOM mock and
+// there. This harness runs the Class Editor's real init under a DOM mock and
 // asserts the BODIES/RANGES tables are internally consistent.
 // ─────────────────────────────────────────────────────────────
 
@@ -21,7 +21,7 @@ import { dirname, join } from 'path';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 
-// ── Minimal canvas/DOM mock so the tuner's inline module can run ──
+// ── Minimal canvas/DOM mock so the Class Editor's inline module can run ──
 function ctxStub() {
   return {
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(1, w * h) * 4) }),
@@ -103,10 +103,10 @@ globalThis.performance = { now: () => Date.now() };
 globalThis.requestAnimationFrame = () => {};
 
 // ── Extract the inline module, absolutize its imports, expose tables ──
-const html = readFileSync(join(root, 'celestial-tuner.html'), 'utf8');
+const html = readFileSync(join(root, 'class-editor.html'), 'utf8');
 const m = html.match(/<script type="module">([\s\S]*?)<\/script>/);
 if (!m) {
-  console.log('tuner-audit: FAILED to find inline module script');
+  console.log('class-editor-audit: FAILED to find inline module script');
   process.exit(1);
 }
 let script = m[1];
@@ -114,7 +114,7 @@ const srcUrl = pathToFileURL(join(root, 'src')).href;
 script = script.replace(/from '\.\/src\//g, `from '${srcUrl}/`);
 script += '\n;globalThis.__BODIES = BODIES; globalThis.__RANGES = RANGES;\n';
 
-const tmp = join(here, '.tuner-audit-tmp.mjs');
+const tmp = join(here, '.class-editor-audit-tmp.mjs');
 writeFileSync(tmp, script);
 
 let B, R;
@@ -124,7 +124,7 @@ try {
   R = globalThis.__RANGES;
 } catch (e) {
   unlinkSync(tmp);
-  console.log('tuner-audit: tuner init THREW ->', e && e.message ? e.message : e);
+  console.log('class-editor-audit: Class Editor init THREW ->', e && e.message ? e.message : e);
   process.exit(1);
 } finally {
   try {
@@ -168,7 +168,7 @@ for (const key of Object.keys(B)) {
 
 const total = Object.keys(B).length;
 if (failed) {
-  console.log(`\ntuner-audit: ${failed} failed across ${total} bodies`);
+  console.log(`\nclass-editor-audit: ${failed} failed across ${total} bodies`);
   process.exit(1);
 }
-console.log(`tuner-audit: ${total} bodies passed (no dup ranges, no clamps, no dead sliders)`);
+console.log(`class-editor-audit: ${total} bodies passed (no dup ranges, no clamps, no dead sliders)`);

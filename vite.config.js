@@ -21,7 +21,7 @@ export default defineConfig({
         shipSideTuner: resolve(__dirname, 'ship-side-tuner.html'),
         spaceFlightPrototype: resolve(__dirname, 'space-flight-prototype.html'),
         shipFlightPrototype: resolve(__dirname, 'ship-flight-prototype.html'),
-        celestialTuner: resolve(__dirname, 'celestial-tuner.html'),
+        classEditor: resolve(__dirname, 'class-editor.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
       },

@@ -14,7 +14,7 @@
 //   anchorX:  10 (signed-X runs -10..+10, symmetric around 0)
 //   y=0 is the GROUND row; y=48 is top of scalp.
 //
-// Rig REST anchors (paired with procedural-base-prototype.html):
+// Rig REST anchors (base-body coordinate pairing):
 //   ground         y =  0
 //   foot top       y =  3  (boot/sole zone y=0..3 — 4 rows)
 //   ankle          y =  4

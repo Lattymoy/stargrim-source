@@ -163,7 +163,7 @@ across bodies, so a reused name with a different range, or a default outside
 its range, silently breaks. Found + fixed: CORE (3-way collision), NATIVE
 (galaxy 180 / universe 200 clamped to 96 on body switch), SPAN (star map
 ~1300 vs universe 2-16), PULSE (cracked default 3 vs range 4-16). Now
-guarded permanently by `test-harness/tuner-audit.mjs` (in `test:fast`): it
+guarded permanently by `test-harness/class-editor-audit.mjs` (in `test:fast`): it
 runs the tuner init under a DOM mock and asserts no duplicate ranges, no
 out-of-range defaults, no unresolved/dead sliders.
 
