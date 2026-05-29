@@ -706,7 +706,15 @@
             'ROT_SPEED',
           ],
           render: (seed, rot, T, vi) =>
-            renderGalaxy({ seed, rotation: rot, tuning: T, forceType: GALAXY_TYPES[vi] }),
+            renderGalaxy({
+              seed,
+              rotation: rot,
+              tuning: T,
+              forceType: GALAXY_TYPES[vi],
+              panX: galaxyPanX,
+              panY: galaxyPanY,
+              zoom: galaxyZoom,
+            }),
           post: null,
         },
       };
