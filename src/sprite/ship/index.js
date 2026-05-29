@@ -243,6 +243,7 @@ export function generateShipGrids(rawSpec = defaultShipSpec(), opts = {}) {
 }
 
 export {
+  computeLayout,
   makeShipPalette,
   shipName,
   SHIP_ARCHETYPES,

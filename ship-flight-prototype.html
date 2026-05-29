@@ -239,6 +239,7 @@
         SHIP_ARCHETYPES,
         shipName,
         makeShipPalette,
+        computeLayout,
       } from './src/sprite/ship/index.js';
 
       // ── Responsive virtual buffer (same model as space-flight-prototype) ──
@@ -262,21 +263,21 @@
         CRUISE_SPEED: 0.4,
         PULSE_SPEED: 1.0,
         ROTATE_RATE: 0.002, // heading change per (offset_frac * delta_ms)
-        TRAIL_RATE: 0.08, // ember-tail density (with speed)
-        TRAIL_LEN: 80, // plume length in px (with speed)
-        TRAIL_X: 14, // emitter half-spacing from ship centerline (px)
-        TRAIL_Y: 28, // emitter depth below ship center (px)
-        TRAIL_W: 6, // plume half-width at the nozzle (px)
-        TRAIL_BEND: 1.3, // how far the plume angles when strafing
-        SPEED_LERP: 0.05, // speed easing toward target
-        MOVE_SCALE: 0.02, // world units per (speed*delta_ms)
+        TRAIL_RATE: 0, // ember-tail density (with speed)
+        TRAIL_LEN: 30, // plume length in px (with speed)
+        TRAIL_X: 0, // lateral nudge on the auto-placed emitters (px)
+        TRAIL_Y: 0, // depth nudge on the auto-placed emitters (+ = toward camera, px)
+        TRAIL_W: 1, // plume width multiplier (x the nozzle radius)
+        TRAIL_BEND: 3.9, // how far the plume angles when strafing
+        SPEED_LERP: 0.03, // speed easing toward target
+        MOVE_SCALE: 0.01, // world units per (speed*delta_ms)
         SHIP_ACCEL: 0.003,
         SHIP_DRAG: 0.96,
-        SHIP_MAX_VEL: 1.2,
+        SHIP_MAX_VEL: 1.3,
         SHIP_RETURN: 0.002,
-        SHIP_SCALE: 3, // ship sprite pixels per cell (chase-cam size)
-        SHIP_Y_FRAC: 0.52, // ship vertical anchor as a fraction of buffer height
-        SHIP_BANK: 0.08, // how far the ship banks/angles when strafing (radians)
+        SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
+        SHIP_Y_FRAC: 0.64, // ship vertical anchor as a fraction of buffer height
+        SHIP_BANK: 0.15, // how far the ship banks/angles when strafing (radians)
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -315,6 +316,28 @@
         }
         const cls = { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' }[spec.hull.profile];
         plumeRamp = buildPlumeRamp(spec);
+        // Auto-place plume emitters on this ship's actual nozzles (exact
+        // positions + radius from the layout), so placement is correct for
+        // every ship rather than a single fixed offset.
+        {
+          const rg = generateShipGrids(spec, {
+            phase: 0,
+            thrust: 0,
+            rcs: 'none',
+            deploy: 0,
+            damage: 0,
+            dead: false,
+          }).rear;
+          const lay = computeLayout(spec);
+          const W = rg.width,
+            H = rg.height,
+            ax = rg.anchorX;
+          shipEmitters = (lay.rear.nozzles || []).map((e) => ({
+            cgx: e.cx + ax + 0.5 - W / 2, // grid-centered X (cells)
+            cgy: H / 2 - 0.5 - e.cy, // grid-centered Y, +down (cells)
+            hw: e.r, // nozzle radius (cells)
+          }));
+        }
         document.getElementById('hud-ship').textContent = `${shipLabel}  (${cls})`;
         document.getElementById('ship-name-row').textContent = `${shipLabel}  (${cls})`;
       }
@@ -374,21 +397,25 @@
         return [glow[0], glow[1], glow[3], glow[4], glow[5]]; // cold edge -> hot core
       }
       let plumeRamp = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
+      let shipEmitters = []; // per-ship plume emitter offsets (grid cells)
       let plumeTick = 0;
 
       // Emitter origins are tunable (TRAIL_X spacing, TRAIL_Y depth) in the
       // ship's local frame, so the plume can be placed exactly on the nozzles.
-      function engineExits(sx, sy, rot, count) {
-        const tx = TUNING.TRAIL_X,
-          ty = TUNING.TRAIL_Y;
-        const offs = count >= 3 ? [-tx, 0, tx] : count === 2 ? [-tx, tx] : [0];
+      function engineExits(sx, sy, rot) {
+        const sc = TUNING.SHIP_SCALE;
         const c = Math.cos(rot),
           s = Math.sin(rot);
-        return offs.map((lx) => ({
-          x: sx + lx * c - ty * s,
-          y: sy + lx * s + ty * c,
-          r: Math.max(1, TUNING.TRAIL_W),
-        }));
+        const src = shipEmitters.length ? shipEmitters : [{ cgx: 0, cgy: 4, hw: 3 }];
+        return src.map((e) => {
+          const lx = e.cgx * sc + TUNING.TRAIL_X; // lateral nudge
+          const ly = e.cgy * sc + TUNING.TRAIL_Y; // depth nudge (+toward camera)
+          return {
+            x: sx + lx * c - ly * s,
+            y: sy + lx * s + ly * c,
+            r: Math.max(1, e.hw * sc * TUNING.TRAIL_W),
+          };
+        });
       }
 
       // Pseudo-noise for flicker (cheap, deterministic per slice/frame).
@@ -499,7 +526,7 @@
           h = g.height * TUNING.SHIP_SCALE;
         // Ignition (engine flame) is gated by thrust inside the ship module now.
         const ign = thrust;
-        const exits = dead ? [] : engineExits(sx, sy, rot, spec.engines.count || 1);
+        const exits = dead ? [] : engineExits(sx, sy, rot);
 
         // Ship sprite first...
         ctx.save();
@@ -824,9 +851,9 @@
         { key: 'ROTATE_RATE', min: 0.0005, max: 0.006, step: 0.0005 },
         { key: 'TRAIL_RATE', min: 0.0, max: 0.3, step: 0.02 },
         { key: 'TRAIL_LEN', min: 20, max: 160, step: 10 },
-        { key: 'TRAIL_X', min: 0, max: 80, step: 1 },
-        { key: 'TRAIL_Y', min: 0, max: 120, step: 1 },
-        { key: 'TRAIL_W', min: 1, max: 20, step: 1 },
+        { key: 'TRAIL_X', min: -40, max: 40, step: 1 },
+        { key: 'TRAIL_Y', min: -40, max: 60, step: 1 },
+        { key: 'TRAIL_W', min: 0.3, max: 3, step: 0.1 },
         { key: 'TRAIL_BEND', min: 0, max: 4, step: 0.1 },
         { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
         { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
