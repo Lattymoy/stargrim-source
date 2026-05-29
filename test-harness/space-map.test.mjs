@@ -324,5 +324,50 @@ ok('galaxyDensity deterministic', () => {
   return galaxyDensity(0.3, -0.4, g) === galaxyDensity(0.3, -0.4, g);
 });
 
+// ── universe field (Phase 3) ──
+import { universeChunk, queryUniverse, CHUNK } from '../src/space/map/universeGen.js';
+import { galaxyTypeOf } from '../src/space/map/galaxyGen.js';
+
+ok('galaxyTypeOf matches generateGalaxy.type', () => {
+  for (let s = 0; s < 4000; s++) {
+    if (galaxyTypeOf(s * 131 + 7) !== generateGalaxy(s * 131 + 7).type) return false;
+  }
+  return true;
+});
+
+ok('universeChunk deterministic + valid (incl negative coords)', () => {
+  for (const [cx, cy] of [
+    [0, 0],
+    [3, -2],
+    [-5, -7],
+    [99, 4],
+  ]) {
+    const a = universeChunk(42, cx, cy);
+    const b = universeChunk(42, cx, cy);
+    if (JSON.stringify(a) !== JSON.stringify(b)) return false;
+    if (a.length < 2 || a.length > 5) return false;
+    for (const n of a) {
+      if (!Number.isInteger(n.galaxySeed) || n.galaxySeed < 0 || n.galaxySeed > 0xffffffff)
+        return false;
+      if (!GALAXY_TYPES.includes(n.type)) return false;
+      if (n.x < cx * CHUNK || n.x > (cx + 1) * CHUNK) return false;
+      if (n.y < cy * CHUNK || n.y > (cy + 1) * CHUNK) return false;
+      if (n.radius <= 0 || n.mag < 0 || n.mag > 1) return false;
+    }
+  }
+  return true;
+});
+
+ok('queryUniverse returns in-bounds, non-trivial, reproducible', () => {
+  const a = queryUniverse(42, -3, -3, 3, 3);
+  const b = queryUniverse(42, -3, -3, 3, 3);
+  if (a.length !== b.length || a.length < 50) return false;
+  return a.every((n) => n.x >= -3.5 && n.x <= 3.5 && n.y >= -3.5 && n.y <= 3.5);
+});
+
+ok('different universe seeds -> different fields', () => {
+  return JSON.stringify(universeChunk(1, 0, 0)) !== JSON.stringify(universeChunk(2, 0, 0));
+});
+
 console.log(`space-map: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

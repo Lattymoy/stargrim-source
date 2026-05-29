@@ -1,0 +1,130 @@
+// ─────────────────────────────────────────────────────────────
+// Universe renderer (Space Map Arc Phase 3)
+//
+// Draws the endless galaxy field top-down. Each galaxy is the Phase 2
+// renderer shrunk to a small sprite (cached by seed + size bucket), so
+// the universe is literally made of galaxies (self-similarity). Same
+// viewport primitive as the galaxy map (zoom + pan in world units), so
+// flying the universe feels continuous with flying a galaxy. LOD: far
+// galaxies are type-tinted dots, near ones are full sprites; cull the
+// rest. See [[Space Map Arc]].
+// ─────────────────────────────────────────────────────────────
+
+import { queryUniverse } from './universeGen.js';
+import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
+
+/** Visual tuning. */
+export const UNIVERSE_RENDER_TUNING = {
+  NATIVE: 200,
+  ZOOM: 1,
+  SPAN: 6, // world units across the view at zoom 1
+  SPRITE: 1, // apparent galaxy-size multiplier
+  ROT_SPEED: 0,
+};
+
+// Representative tint per morphology (for the far-away dots).
+const TYPE_TINT = {
+  spiral: [150, 180, 255],
+  barred: [160, 175, 250],
+  elliptical: [255, 210, 150],
+  lenticular: [255, 224, 170],
+  irregular: [150, 220, 255],
+  ring: [140, 220, 200],
+};
+
+// Cache shrunk galaxy sprites by seed + size bucket (renderGalaxy reuses
+// one canvas, so we copy into our own keepable canvas).
+const _spriteCache = new Map();
+function galaxySprite(galaxySeed, apx) {
+  const bucket = apx <= 20 ? 20 : apx <= 36 ? 36 : apx <= 56 ? 56 : 80;
+  const key = galaxySeed + ':' + bucket;
+  let c = _spriteCache.get(key);
+  if (!c) {
+    const res = renderGalaxy({
+      seed: galaxySeed,
+      rotation: 0,
+      tuning: { ...GALAXY_RENDER_TUNING, NATIVE: bucket, POINTS: 0.5, TURB: 0.4 },
+    });
+    c = document.createElement('canvas');
+    c.width = bucket;
+    c.height = bucket;
+    c.getContext('2d').drawImage(res.canvas, 0, 0);
+    _spriteCache.set(key, c);
+    if (_spriteCache.size > 400) _spriteCache.delete(_spriteCache.keys().next().value);
+  }
+  return c;
+}
+
+let _canvas = null;
+let _ctx = null;
+function ensureCanvas() {
+  if (!_canvas) {
+    _canvas = document.createElement('canvas');
+    _ctx = /** @type {CanvasRenderingContext2D} */ (_canvas.getContext('2d'));
+  }
+  return _ctx;
+}
+
+/**
+ * Render the universe field top-down.
+ * @param {object} spec { seed, zoom?, panX?, panY?, tuning? }
+ * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number }}
+ */
+export function renderUniverse(spec) {
+  const T = spec.tuning || UNIVERSE_RENDER_TUNING;
+  const uSeed = spec.seed >>> 0 || 1;
+  const zoom = spec.zoom != null ? spec.zoom : T.ZOOM != null ? T.ZOOM : 1;
+  const panX = spec.panX || 0;
+  const panY = spec.panY || 0;
+  const span = T.SPAN || 6;
+
+  const N = Math.max(48, Math.round(T.NATIVE));
+  const cctx = ensureCanvas();
+  _canvas.width = N;
+  _canvas.height = N;
+  const half = N / 2;
+
+  // Deep-space backdrop + subtle vignette.
+  cctx.fillStyle = '#03040a';
+  cctx.fillRect(0, 0, N, N);
+  const vg = cctx.createRadialGradient(half, half, N * 0.1, half, half, N * 0.72);
+  vg.addColorStop(0, 'rgba(20,22,40,0.5)');
+  vg.addColorStop(1, 'rgba(2,3,8,0)');
+  cctx.fillStyle = vg;
+  cctx.fillRect(0, 0, N, N);
+
+  const pxPerUnit = (N * zoom) / span;
+  const spanW = span / zoom;
+  const minX = panX - spanW / 2 - 0.5;
+  const maxX = panX + spanW / 2 + 0.5;
+  const minY = panY - spanW / 2 - 0.5;
+  const maxY = panY + spanW / 2 + 0.5;
+
+  const nodes = queryUniverse(uSeed, minX, minY, maxX, maxY);
+  // Big galaxies last so they sit on top.
+  nodes.sort((a, b) => a.radius - b.radius);
+
+  cctx.imageSmoothingEnabled = false;
+  let drawn = 0;
+  for (const n of nodes) {
+    const sx = half + (n.x - panX) * pxPerUnit;
+    const sy = half + (n.y - panY) * pxPerUnit;
+    const apx = n.radius * 2 * pxPerUnit * T.SPRITE;
+    if (sx < -apx || sx > N + apx || sy < -apx || sy > N + apx) continue;
+
+    if (apx < 7) {
+      const t = TYPE_TINT[n.type] || [200, 200, 220];
+      const a = (0.35 + 0.5 * n.mag).toFixed(2);
+      cctx.fillStyle = `rgba(${t[0]},${t[1]},${t[2]},${a})`;
+      cctx.fillRect((sx | 0) - 1, (sy | 0) - 1, 2, 2);
+      cctx.fillStyle = `rgba(${t[0]},${t[1]},${t[2]},0.15)`;
+      cctx.fillRect((sx | 0) - 2, (sy | 0) - 2, 4, 4);
+    } else if (drawn < 220) {
+      const sprite = galaxySprite(n.galaxySeed, apx | 0);
+      cctx.drawImage(sprite, sx - apx / 2, sy - apx / 2, apx, apx);
+      drawn++;
+    }
+  }
+
+  return { canvas: _canvas, N, surfaceR: half };
+}

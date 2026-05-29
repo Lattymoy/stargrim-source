@@ -172,6 +172,17 @@ function clamp01(v) {
 }
 
 /**
+ * The galaxy type a seed yields, without generating its nodes. Matches
+ * generateGalaxy(seed).type exactly (same first rng draw). Cheap enough
+ * to label every universe node with its galaxy's morphology.
+ * @param {number} seed
+ * @returns {string}
+ */
+export function galaxyTypeOf(seed) {
+  return pickType(makeRng(seed >>> 0));
+}
+
+/**
  * Generate a deterministic galaxy from a seed.
  * @param {number} galaxySeed
  * @param {string|null} forceType  optional: override the rolled type (tuning)

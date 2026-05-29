@@ -280,6 +280,8 @@
       let galaxyPanX = 0,
         galaxyPanY = 0,
         galaxyZoom = 1;
+      let universePanX = 0,
+        universePanY = 0;
       function bakeSky() {
         if (W > 0 && H > 0) panoCanvas = renderPanorama(W * 3, H, skySeed);
       }
@@ -717,6 +719,22 @@
             }),
           post: null,
         },
+        universe: {
+          label: 'UNIVERSE',
+          tuning: { ...UNIVERSE_RENDER_TUNING },
+          variants: ['field'],
+          variantLabel: 'VIEW',
+          sliders: ['NATIVE', 'SPAN', 'SPRITE', 'ROT_SPEED'],
+          render: (seed, rot, T) =>
+            renderUniverse({
+              seed,
+              zoom: galaxyZoom,
+              panX: universePanX,
+              panY: universePanY,
+              tuning: T,
+            }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -919,8 +937,8 @@
       const zoomRange = document.getElementById('zoom-range');
       const zoomVal = document.getElementById('zoom-val');
       function refreshZoomBar() {
-        const isGalaxy = BODY_KEYS[bodyIdx] === 'galaxy';
-        zoomBar.style.display = isGalaxy ? 'flex' : 'none';
+        const k = BODY_KEYS[bodyIdx];
+        zoomBar.style.display = k === 'galaxy' || k === 'universe' ? 'flex' : 'none';
       }
       zoomRange.addEventListener('input', () => {
         galaxyZoom = parseFloat(zoomRange.value);
@@ -930,6 +948,7 @@
         bodyIdx = (bodyIdx + 1) % BODY_KEYS.length;
         varIdx = 0;
         galaxyPanX = galaxyPanY = 0;
+        universePanX = universePanY = 0;
         galaxyZoom = 1;
         zoomRange.value = '1';
         zoomVal.textContent = '1.0x';
@@ -944,6 +963,7 @@
         seed = (Math.random() * 0xffffffff) >>> 0;
         skySeed = (Math.random() * 0xffffffff) >>> 0;
         galaxyPanX = galaxyPanY = 0;
+        universePanX = universePanY = 0;
         bakeSky();
       });
       const animBtn = document.getElementById('anim-btn');
@@ -1059,11 +1079,16 @@
         const dy = e.clientY - skyLastY;
         skyLastX = e.clientX;
         skyLastY = e.clientY;
-        if (BODY_KEYS[bodyIdx] === 'galaxy') {
-          const z = body().tuning.ZOOM || 1;
-          const perUnit = Math.min(W, H) * 0.31 * z;
+        const dragKey = BODY_KEYS[bodyIdx];
+        if (dragKey === 'galaxy') {
+          const perUnit = Math.min(W, H) * 0.31 * galaxyZoom;
           galaxyPanX = Math.max(-1, Math.min(1, galaxyPanX - dx / perUnit));
           galaxyPanY = Math.max(-1, Math.min(1, galaxyPanY - dy / perUnit));
+        } else if (dragKey === 'universe') {
+          const span = body().tuning.SPAN || 6;
+          const perUnit = (Math.min(W, H) * 0.62 * galaxyZoom) / span;
+          universePanX -= dx / perUnit;
+          universePanY -= dy / perUnit;
         } else if (panoCanvas != null) {
           camAngle -= (dx / panoCanvas.width) * Math.PI * 2;
         }
