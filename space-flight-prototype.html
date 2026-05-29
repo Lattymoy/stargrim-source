@@ -8,11 +8,7 @@
     />
     <title>Space Flight Prototype - Project Pace</title>
     <style>
-      :root {
-        --bg: #05070d;
-        --text: #c8ceda;
-        --accent: #6fd3ff;
-      }
+      :root { --bg: #06080c; --text: #c8ceda; --accent: #6fd3ff; }
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body {
         height: 100%; overflow: hidden;
@@ -23,46 +19,22 @@
       #app { position: fixed; inset: 0; }
       #stage {
         position: absolute; inset: 0; width: 100%; height: 100%;
-        image-rendering: pixelated; background: #05070d; touch-action: none;
+        image-rendering: pixelated; background: #06080c; touch-action: none;
       }
       #hud {
         position: absolute; top: 0; left: 0; right: 0;
         padding: 8px 10px; font-size: 11px; line-height: 1.5;
-        pointer-events: none; z-index: 5;
-        text-shadow: 0 1px 2px #000;
+        pointer-events: none; z-index: 5; text-shadow: 0 1px 2px #000;
       }
       #hud .sys { color: var(--accent); font-weight: bold; }
       #hud .near { color: #ffd27f; }
-      #joystick-zone {
-        position: absolute; left: 0; right: 0; bottom: 0; height: 62%; z-index: 3;
-      }
-      #joystick-visual {
-        position: absolute; width: 0; height: 0; display: none; z-index: 4;
-        pointer-events: none;
-      }
-      #joystick-visual.active { display: block; }
-      #joystick-visual .ring {
-        position: absolute; width: 120px; height: 120px; left: -60px; top: -60px;
-        border: 2px solid rgba(150, 200, 255, 0.3); border-radius: 50%;
-        background: rgba(80, 130, 200, 0.1);
-      }
-      #joystick-visual .knob {
-        position: absolute; width: 44px; height: 44px; left: -22px; top: -22px;
-        background: rgba(120, 210, 255, 0.85); border-radius: 50%;
-      }
-      #controls {
-        position: absolute; top: 6px; right: 8px; z-index: 6;
-        display: flex; gap: 6px;
-      }
+      #gesture { position: absolute; inset: 0; z-index: 3; }
+      #controls { position: absolute; top: 6px; right: 8px; z-index: 6; display: flex; gap: 6px; }
       #controls button, #tune-panel button {
         font-family: inherit; font-size: 11px; padding: 7px 9px; min-height: 34px;
-        background: #182234; color: var(--text); border: 1px solid #2a3a52;
-        border-radius: 4px;
+        background: #182234; color: var(--text); border: 1px solid #2a3a52; border-radius: 4px;
       }
-      #tune-panel {
-        position: absolute; inset: 0; z-index: 10; background: rgba(5, 7, 13, 0.94);
-        padding: 12px; overflow-y: auto; -webkit-overflow-scrolling: touch;
-      }
+      #tune-panel { position: absolute; inset: 0; z-index: 10; background: rgba(6,8,12,0.94); padding: 12px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
       #tune-panel.hidden { display: none; }
       #tune-panel h2 { font-size: 13px; margin-bottom: 8px; color: var(--accent); }
       #tune-head { display: flex; justify-content: space-between; margin-bottom: 10px; }
@@ -87,13 +59,9 @@
         <button id="new-btn">NEW SYSTEM</button>
         <button id="tune-btn">TUNE</button>
       </div>
-      <div id="joystick-zone"></div>
-      <div id="joystick-visual"><div class="ring"></div><div class="knob"></div></div>
+      <div id="gesture"></div>
       <div id="tune-panel" class="hidden">
-        <div id="tune-head">
-          <h2>FLIGHT TUNING</h2>
-          <button id="tune-close">CLOSE</button>
-        </div>
+        <div id="tune-head"><h2>FLIGHT TUNING</h2><button id="tune-close">CLOSE</button></div>
         <button id="copy-tune" style="margin-bottom:10px;">COPY TUNING</button>
         <div id="sliders"></div>
       </div>
@@ -113,290 +81,370 @@
         const aspect = (window.innerWidth || 1) / (window.innerHeight || 1);
         H = VIRTUAL_H;
         W = Math.max(180, Math.round(VIRTUAL_H * aspect));
-        canvas.width = W;
-        canvas.height = H;
+        canvas.width = W; canvas.height = H;
         ctx.imageSmoothingEnabled = false;
-        buildStarfield();
       }
 
+      // Faithful Starfire flight constants. TURN/SWIPE fixed; the rest tunable.
+      const TURN = Math.PI / 2;
+      const SWIPE_THRESHOLD = 30;
       const TUNING = {
-        SCALE: 0.45,        // screen px per world unit (zoom)
-        THRUST: 220,        // accel along heading (world u/s^2) at full stick
-        DRAG: 1.4,          // exponential drag per second (coast slowdown)
-        MAX_SPEED: 160,     // world u/s cap
-        TURN_LERP: 9,       // heading chase rate toward stick angle
-        DEAD_ZONE: 0.08,
-        JOY_RADIUS: 60,
-        STAR_PARALLAX: 0.25, // backdrop drift fraction of camera motion
-        NEARBY_MULT: 2.2,    // body collisionRadius multiplier for "near" prompt
+        CRUISE_SPEED: 0.4,
+        PULSE_SPEED: 1.0,
+        ANGLE_CHASE: 0.06,    // heading interpolation toward targetAngle
+        SPEED_LERP: 0.05,     // speed easing toward target
+        MOVE_SCALE: 0.02,     // world units per (speed*delta_ms)
+        SHIP_ACCEL: 0.003,
+        SHIP_DRAG: 0.96,
+        SHIP_MAX_VEL: 1.2,
+        SHIP_RETURN: 0.002,
       };
 
-      // ── State ──
+      // ── State (faithful to SpaceScene.init) ──
       let seed = getDefaultSeed();
       let system = null;
-      let bodies = [];
-      const ship = { x: 0, y: 0, vx: 0, vy: 0, angle: -Math.PI / 2 };
+      let worldObjects = [];
+      let nearbyTarget = null;
+      const S = {
+        worldX: 0, worldY: 0, angle: 0, targetAngle: 0,
+        speedState: 0, speed: 0,
+        shipOffX: 0, shipOffY: 0, shipVelX: 0, shipVelY: 0,
+        tick: 0,
+      };
 
       function loadSystem(s) {
         seed = s >>> 0;
         system = getSystem(seed);
         gameClock.reset();
-        ship.x = system.spawn ? system.spawn.x : 0;
-        ship.y = system.spawn ? system.spawn.y : system.bounds;
-        ship.vx = 0; ship.vy = 0;
-        ship.angle = system.spawnAngle != null ? system.spawnAngle : -Math.PI / 2;
+        S.worldX = system.spawn ? system.spawn.x : 0;
+        S.worldY = system.spawn ? system.spawn.y : system.bounds;
+        S.angle = system.spawnAngle != null ? system.spawnAngle : -Math.PI / 2;
+        S.targetAngle = S.angle;
+        S.speedState = 0; S.speed = 0;
+        S.shipOffX = 0; S.shipOffY = 0; S.shipVelX = 0; S.shipVelY = 0;
         document.getElementById('hud-sys').textContent =
           `${system.name}  (${system.center.class})  seed ${seed}`;
+        worldObjects = computeOrbits(system, 0).map((o) => ({ ...o, x: o.worldX, y: o.worldY }));
       }
 
-      // ── World <-> screen (top-down, ship-centered) ──
-      const camX = () => ship.x;
-      const camY = () => ship.y;
-      const sx = (wx) => Math.round((wx - camX()) * TUNING.SCALE) + (W >> 1);
-      const sy = (wy) => Math.round((wy - camY()) * TUNING.SCALE) + (H >> 1);
-
-      // ── Parallax starfield (screen-space, wraps; drifts with camera) ──
-      let starsFar = [], starsNear = [];
-      function hash(n) {
-        let h = (n * 2654435761) >>> 0;
-        h = ((h >> 15) ^ h) * 0x45d9f3b;
-        h = ((h >> 13) ^ h) >>> 0;
-        return h / 4294967296;
-      }
-      function buildStarfield() {
-        starsFar = []; starsNear = [];
-        const far = Math.round((W * H) / 2600);
-        const near = Math.round((W * H) / 5200);
-        for (let i = 0; i < far; i++) {
-          starsFar.push({ x: hash(i * 2 + 1) * W, y: hash(i * 2 + 2) * H, b: 30 + Math.floor(hash(i * 3) * 50) });
-        }
-        for (let i = 0; i < near; i++) {
-          starsNear.push({ x: hash(i * 5 + 99) * W, y: hash(i * 5 + 100) * H, b: 90 + Math.floor(hash(i * 7) * 110) });
-        }
-      }
-      function wrap(v, m) { return ((v % m) + m) % m; }
-      function drawStarfield() {
-        const pf = TUNING.STAR_PARALLAX * 0.4 * TUNING.SCALE;
-        const pn = TUNING.STAR_PARALLAX * TUNING.SCALE;
-        for (const s of starsFar) {
-          const x = wrap(s.x - camX() * pf, W) | 0;
-          const y = wrap(s.y - camY() * pf, H) | 0;
-          ctx.fillStyle = `rgb(${(s.b * 0.8) | 0},${(s.b * 0.9) | 0},${s.b})`;
-          ctx.fillRect(x, y, 1, 1);
-        }
-        for (const s of starsNear) {
-          const x = wrap(s.x - camX() * pn, W) | 0;
-          const y = wrap(s.y - camY() * pn, H) | 0;
-          ctx.fillStyle = `rgb(${s.b},${s.b},${(s.b * 0.95) | 0})`;
-          ctx.fillRect(x, y, 1, 1);
-        }
+      // ── Renderer (faithful forward-perspective projection) ──
+      function cellHash(cx, cy, i) {
+        let h = (cx * 374761 + cy * 668265 + i * 1013904223) >>> 0;
+        h = ((h >> 16) ^ h) * 0x45d9f3b;
+        h = ((h >> 16) ^ h) * 0x45d9f3b;
+        h = (h >> 16) ^ h;
+        return (h >>> 0) / 4294967296;
       }
 
-      const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
-      function disc(x, y, r, fill) {
-        ctx.fillStyle = fill;
-        ctx.beginPath();
-        ctx.arc(x, y, Math.max(1, r), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      function ring(cxw, cyw, radiusW, color) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(sx(cxw), sy(cyw), radiusW * TUNING.SCALE, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // ── Render ──
       function render() {
-        ctx.fillStyle = '#05070d';
+        const camX = S.worldX, camY = S.worldY, camAngle = S.angle;
+        const cosA = Math.cos(camAngle), sinA = Math.sin(camAngle);
+        const vpY = H * 0.28; // vanishing point
+
+        ctx.fillStyle = '#06080c';
         ctx.fillRect(0, 0, W, H);
-        drawStarfield();
 
-        const cx = system.center.x, cy = system.center.y;
-        // Orbit rings (static guides around the star)
-        ctx.save();
-        for (const p of system.planets) ring(cx, cy, p.orbitRadius, 'rgba(90,120,170,0.18)');
-        ctx.restore();
+        // ── Backdrop stars (fixed sky, shift with camera rotation) ──
+        const starCount = 120;
+        const time = performance.now() / 1000;
+        let starSeed = 12345;
+        const starRng = () => { starSeed = (starSeed * 1664525 + 1013904223) >>> 0; return starSeed / 4294967296; };
+        const halfFov = Math.PI * 0.55;
+        for (let i = 0; i < starCount; i++) {
+          const worldAngle = starRng() * Math.PI * 2;
+          const skyY = starRng() * H * 0.7;
+          const baseBright = 40 + starRng() * 100;
+          const twinkles = starRng() < 0.15;
+          const twinkleSpeed = 1 + starRng() * 2;
+          const twinklePhase = starRng() * 6.28;
+          const warm = starRng() < 0.08;
+          let diff = worldAngle - camAngle;
+          diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          if (Math.abs(diff) > halfFov) continue;
+          const sxp = W / 2 - (diff / halfFov) * (W / 2);
+          const twinkle = twinkles
+            ? 0.3 + Math.sin(time * twinkleSpeed + twinklePhase) * 0.7
+            : 0.7 + Math.sin(time * 0.3 + worldAngle) * 0.1;
+          const b = Math.floor(baseBright * twinkle);
+          if (b < 4) continue;
+          ctx.fillStyle = warm
+            ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
+            : `rgb(${Math.floor(b * 0.85)},${Math.floor(b * 0.9)},${b})`;
+          ctx.fillRect(Math.floor(sxp), Math.floor(skyY), 1, 1);
+        }
 
-        // Bodies (depth order is irrelevant top-down; draw belt, then big bodies, then ship)
-        for (const o of bodies) {
-          const x = sx(o.worldX), y = sy(o.worldY);
-          if (x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
-          if (o.type === 'asteroid') { disc(x, y, o.size * TUNING.SCALE, '#6b6359'); continue; }
-          if (o.type === 'bgstar') continue;
-          const r = Math.max(1.5, (o.size || 8) * 0.18 * TUNING.SCALE);
-          if (o.type === 'star') {
-            disc(x, y, r * 1.15, rgb(o.color));
-            ctx.globalAlpha = 0.18; disc(x, y, r * 1.9, rgb(o.color)); ctx.globalAlpha = 1;
-          } else if (o.type === 'stargate') {
-            ctx.strokeStyle = rgb(o.color); ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.arc(x, y, Math.max(4, r), 0, Math.PI * 2); ctx.stroke();
-          } else if (o.type === 'station') {
-            ctx.fillStyle = rgb(o.color);
-            const sw2 = Math.max(2, r);
-            ctx.fillRect(x - sw2, y - 1, sw2 * 2, 2);
-            ctx.fillRect(x - 1, y - sw2, 2, sw2 * 2);
-          } else {
-            disc(x, y, r, rgb(o.color));
+        // ── Space dust (grid-based, nearby parallax) ──
+        const CELL = 5, DUST_PER_CELL = 3, GRID_RANGE = 8;
+        const cellX = Math.floor(camX / CELL), cellY = Math.floor(camY / CELL);
+        for (let cy = cellY - GRID_RANGE; cy <= cellY + GRID_RANGE; cy++) {
+          for (let cx = cellX - GRID_RANGE; cx <= cellX + GRID_RANGE; cx++) {
+            for (let i = 0; i < DUST_PER_CELL; i++) {
+              const px = (cx + cellHash(cx, cy, i * 3)) * CELL;
+              const py = (cy + cellHash(cx, cy, i * 3 + 1)) * CELL;
+              const pz = (cellHash(cx, cy, i * 3 + 2) - 0.5) * 15;
+              const dx = px - camX, dy = py - camY;
+              const vx = dx * sinA - dy * cosA;
+              const vy = dx * cosA + dy * sinA;
+              if (vy < 0.3 || vy > 10) continue;
+              const screenX = W / 2 + (vx / vy) * W * 0.45;
+              const screenY = vpY + (H * 0.35) / vy + (pz / vy) * H * 0.25;
+              if (screenX < -1 || screenX > W + 1 || screenY < -1 || screenY > H * 0.8) continue;
+              const bBase = 100 + cellHash(cx, cy, i * 3 + 7) * 155;
+              const bMul = Math.min(1, 1.5 / vy);
+              const b = Math.min(255, Math.floor(bBase * bMul));
+              if (b < 15) continue;
+              const tint = cellHash(cx, cy, i * 3 + 9) < 0.12;
+              ctx.fillStyle = tint
+                ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
+                : `rgb(${Math.floor(b * 0.8)},${Math.floor(b * 0.9)},${b})`;
+              const sz = vy < 3 ? 2 : 1;
+              ctx.fillRect(Math.floor(screenX), Math.floor(screenY), sz, sz);
+            }
           }
         }
 
-        // Moon orbit rings (around live planet positions)
+        // ── Orbit lines (projected) ──
+        const orbitLines = [];
         for (const p of system.planets) {
-          if (!p.moon) continue;
-          const pObj = bodies.find((b) => b.id === p.id);
-          if (pObj) ring(pObj.worldX, pObj.worldY, p.moon.orbitRadius, 'rgba(120,120,140,0.14)');
+          orbitLines.push({ cx: system.center.x, cy: system.center.y, radius: p.orbitRadius });
+          if (p.moon) {
+            const pObj = worldObjects.find((o) => o.id === p.id);
+            if (pObj) orbitLines.push({ cx: pObj.x, cy: pObj.y, radius: p.moon.orbitRadius });
+          }
+        }
+        ctx.strokeStyle = 'rgba(232, 228, 216, 0.04)';
+        ctx.lineWidth = 1;
+        for (const orbit of orbitLines) {
+          const ocx = orbit.cx - camX, ocy = orbit.cy - camY;
+          ctx.beginPath();
+          let started = false;
+          for (let a = 0; a < Math.PI * 2; a += 0.1) {
+            const px = ocx + Math.cos(a) * orbit.radius;
+            const py = ocy + Math.sin(a) * orbit.radius;
+            const vx = px * sinA - py * cosA;
+            const vy = px * cosA + py * sinA;
+            if (vy < 0.5) { started = false; continue; }
+            const sxp = W / 2 + (vx / vy) * W * 0.45;
+            const syp = vpY + (H * 0.35) / vy;
+            if (!started) { ctx.moveTo(sxp, syp); started = true; }
+            else ctx.lineTo(sxp, syp);
+          }
+          ctx.stroke();
         }
 
-        // Nearby-target bracket
-        if (nearby) {
-          const x = sx(nearby.worldX), y = sy(nearby.worldY);
-          const br = Math.max(8, (nearby.size || 8) * 0.18 * TUNING.SCALE + 6);
-          ctx.strokeStyle = '#ffd27f'; ctx.lineWidth = 1;
-          ctx.strokeRect(x - br, y - br, br * 2, br * 2);
+        // ── World objects (projected, far-to-near). Placeholder discs ──
+        const projected = [];
+        for (const obj of worldObjects) {
+          const dx = obj.x - camX, dy = obj.y - camY;
+          const vx = dx * sinA - dy * cosA;
+          const vy = dx * cosA + dy * sinA;
+          if (vy < 0.3) continue;
+          const scale = Math.min(20, 24 / vy);
+          const screenX = W / 2 + (vx / vy) * W * 0.45;
+          const screenY = vpY + (H * 0.35) / vy;
+          const drawSize = Math.max(1, Math.floor((obj.size || 4) * scale));
+          if (screenX < -drawSize * 2 || screenX > W + drawSize * 2) continue;
+          if (screenY < -drawSize || screenY > H * 0.8) continue;
+          projected.push({ obj, screenX, screenY, drawSize, vy });
+        }
+        projected.sort((a, b) => b.vy - a.vy);
+        for (const p of projected) {
+          const { obj, screenX, screenY, drawSize } = p;
+          const [r, g, b] = obj.color || [200, 200, 200];
+          if (obj.type === 'star') {
+            // placeholder: bright core + glow halo
+            const grad = ctx.createRadialGradient(screenX, screenY, drawSize * 0.2, screenX, screenY, drawSize * 0.85);
+            grad.addColorStop(0, `rgba(${r},${g},${b},0.9)`);
+            grad.addColorStop(0.5, `rgba(${r},${g},${b},0.4)`);
+            grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+            ctx.fillStyle = grad;
+            ctx.fillRect(screenX - drawSize, screenY - drawSize, drawSize * 2, drawSize * 2);
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            ctx.beginPath(); ctx.arc(screenX, screenY, Math.max(2, drawSize * 0.35), 0, Math.PI * 2); ctx.fill();
+          } else if (obj.type === 'planet' || obj.type === 'moon') {
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            ctx.beginPath(); ctx.arc(screenX, screenY, Math.max(1, drawSize / 2), 0, Math.PI * 2); ctx.fill();
+          } else if (obj.type === 'station') {
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            const hs = Math.max(2, drawSize / 2);
+            ctx.beginPath();
+            ctx.moveTo(screenX, screenY - hs); ctx.lineTo(screenX + hs, screenY);
+            ctx.lineTo(screenX, screenY + hs); ctx.lineTo(screenX - hs, screenY);
+            ctx.closePath(); ctx.fill();
+          } else if (obj.type === 'stargate') {
+            ctx.strokeStyle = `rgb(${r},${g},${b})`; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(screenX, screenY, Math.max(3, drawSize / 2), 0, Math.PI * 2); ctx.stroke();
+          } else if (obj.type === 'asteroid') {
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            ctx.fillRect(Math.floor(screenX), Math.floor(screenY), Math.max(1, drawSize), Math.max(1, drawSize));
+          }
         }
 
         drawShip();
       }
 
+      // Placeholder ship (real Pace ship sprite = Phase 4). Points "into"
+      // the screen; turning rotates the world, ship banks with tilt.
       function drawShip() {
-        const x = W >> 1, y = H >> 1;
-        const a = ship.angle;
-        const speed = Math.hypot(ship.vx, ship.vy);
+        const sx = W / 2 + S.shipOffX;
+        const sy = H * 0.52 + S.shipOffY;
+        const tilt = Math.max(-1, Math.min(1, S.shipVelX / TUNING.SHIP_MAX_VEL + (S.targetAngle - S.angle) * -1.5));
         ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(a);
-        // thrust flame
-        if (joy.mag > TUNING.DEAD_ZONE) {
-          ctx.fillStyle = 'rgba(255,170,60,0.9)';
-          ctx.beginPath();
-          ctx.moveTo(-6, -3); ctx.lineTo(-6 - 5 * joy.mag, 0); ctx.lineTo(-6, 3);
-          ctx.closePath(); ctx.fill();
+        ctx.translate(sx, sy);
+        ctx.rotate(tilt * 0.08);
+        if (S.speed > 0.01) {
+          const fl = 8 + Math.min(1, S.speed) * 14;
+          const g = ctx.createLinearGradient(0, 6, 0, 6 + fl);
+          g.addColorStop(0, 'rgba(160,120,245,0.6)');
+          g.addColorStop(1, 'rgba(60,30,130,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(-3, 6, 6, fl);
         }
-        // hull (triangle pointing +x = heading)
         ctx.fillStyle = '#dfeaff';
         ctx.beginPath();
-        ctx.moveTo(8, 0); ctx.lineTo(-6, -5); ctx.lineTo(-3, 0); ctx.lineTo(-6, 5);
+        ctx.moveTo(0, -10); ctx.lineTo(7, 7); ctx.lineTo(0, 3); ctx.lineTo(-7, 7);
         ctx.closePath(); ctx.fill();
         ctx.restore();
-        void speed;
       }
 
-      // ── Flight + sim step ──
-      let nearby = null;
-      function step(dt) {
-        // Heading chases the stick direction; thrust along heading.
-        if (joy.mag > TUNING.DEAD_ZONE) {
-          const desired = Math.atan2(joy.ny, joy.nx);
-          let d = desired - ship.angle;
-          d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          ship.angle += d * Math.min(1, TUNING.TURN_LERP * dt);
-          const thrust = TUNING.THRUST * joy.mag;
-          ship.vx += Math.cos(ship.angle) * thrust * dt;
-          ship.vy += Math.sin(ship.angle) * thrust * dt;
-        }
-        // Exponential drag (frame-rate independent).
-        const dragF = Math.exp(-TUNING.DRAG * dt);
-        ship.vx *= dragF; ship.vy *= dragF;
-        // Clamp speed.
-        const sp = Math.hypot(ship.vx, ship.vy);
-        if (sp > TUNING.MAX_SPEED) {
-          const k = TUNING.MAX_SPEED / sp;
-          ship.vx *= k; ship.vy *= k;
-        }
-        ship.x += ship.vx * dt;
-        ship.y += ship.vy * dt;
+      // ── Sim step (faithful to SpaceScene.update) ──
+      function step(deltaMs) {
+        gameClock.update(deltaMs);
 
-        // Live orbits.
-        gameClock.update(dt * 1000);
-        bodies = computeOrbits(system, gameClock.getElapsed());
+        // smooth turn
+        const ad = S.targetAngle - S.angle;
+        if (Math.abs(ad) > 0.001) {
+          let diff = ((ad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          S.angle += diff * TUNING.ANGLE_CHASE;
+        }
+        // speed
+        const target = S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
+        S.speed += (target - S.speed) * TUNING.SPEED_LERP;
+        if (Math.abs(S.speed - target) < 0.005) S.speed = target;
+        // move in facing direction
+        if (S.speed > 0.01) {
+          S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+          S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+        }
 
-        // Collision: push ship out of solid bodies (skip belt/bgstar).
-        nearby = null;
-        let nearestD = Infinity;
-        for (const o of bodies) {
-          if (o.type === 'asteroid' || o.type === 'bgstar' || !o.collisionRadius) continue;
-          const dx = ship.x - o.worldX, dy = ship.y - o.worldY;
-          const dist = Math.hypot(dx, dy) || 0.0001;
-          if (dist < o.collisionRadius) {
+        // orbital positions
+        S.tick++;
+        worldObjects = computeOrbits(system, gameClock.getElapsed()).map((o) => ({ ...o, x: o.worldX, y: o.worldY }));
+
+        // collision push-out
+        for (const o of worldObjects) {
+          if (!o.collisionRadius) continue;
+          const dx = S.worldX - o.x, dy = S.worldY - o.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < o.collisionRadius && dist > 0) {
             const push = o.collisionRadius - dist + 0.1;
-            ship.x += (dx / dist) * push;
-            ship.y += (dy / dist) * push;
-            ship.vx *= 0.3; ship.vy *= 0.3;
+            S.worldX += (dx / dist) * push;
+            S.worldY += (dy / dist) * push;
+            S.speed *= 0.3;
           }
-          const nearR = o.collisionRadius * TUNING.NEARBY_MULT + 6;
-          if (dist < nearR && dist < nearestD) { nearestD = dist; nearby = o; }
         }
+
+        // nearby target (for future orbit/land)
+        nearbyTarget = null;
+        for (const o of worldObjects) {
+          if (o.type === 'asteroid' || o.type === 'bgstar' || !o.collisionRadius) continue;
+          const dx = S.worldX - o.x, dy = S.worldY - o.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < o.collisionRadius * 1.8 + 5) { nearbyTarget = o; break; }
+        }
+
+        // ship screen-offset physics (joystick nudge)
+        const maxOffX = W * 0.35, maxOffY = H * 0.15, shipBaseY = H * 0.52;
+        if (joy.active) {
+          S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL;
+          S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL;
+        } else {
+          S.shipVelX -= S.shipOffX * TUNING.SHIP_RETURN;
+          S.shipVelY -= S.shipOffY * TUNING.SHIP_RETURN;
+        }
+        S.shipVelX *= TUNING.SHIP_DRAG; S.shipVelY *= TUNING.SHIP_DRAG;
+        S.shipVelX = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelX));
+        S.shipVelY = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelY));
+        S.shipOffX += S.shipVelX; S.shipOffY += S.shipVelY;
+        S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
+        S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
+        if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
       }
 
       // ── HUD ──
       const hudStat = document.getElementById('hud-stat');
       const hudNear = document.getElementById('hud-near');
       function updateHud() {
-        const sp = Math.hypot(ship.vx, ship.vy);
-        hudStat.textContent =
-          `spd ${sp.toFixed(0)}  pos ${ship.x.toFixed(0)},${ship.y.toFixed(0)}  t ${gameClock.getElapsed().toFixed(0)}s`;
-        hudNear.textContent = nearby ? `NEAR ${nearby.name || nearby.id} (${nearby.type})` : '';
+        const st = S.speedState === 2 ? 'PULSE' : S.speedState === 1 ? 'CRUISE' : 'STOP';
+        hudStat.textContent = `${st}  hdg ${((S.angle * 180 / Math.PI) % 360).toFixed(0)}  pos ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
+        hudNear.textContent = nearbyTarget ? `NEAR ${nearbyTarget.name || nearbyTarget.id} (${nearbyTarget.type})` : '';
       }
 
-      // ── Joystick (floating, bottom 62%) ──
-      const joy = { active: false, pointerId: null, baseX: 0, baseY: 0, knobX: 0, knobY: 0, nx: 0, ny: 0, mag: 0 };
-      const joyZone = document.getElementById('joystick-zone');
-      const joyVisual = document.getElementById('joystick-visual');
-      const joyKnob = joyVisual.querySelector('.knob');
-      function updateJoyVisual() {
-        if (!joy.active) { joyVisual.classList.remove('active'); return; }
-        joyVisual.classList.add('active');
-        joyVisual.style.left = joy.baseX + 'px';
-        joyVisual.style.top = joy.baseY + 'px';
-        joyKnob.style.transform = `translate(${joy.knobX - joy.baseX}px, ${joy.knobY - joy.baseY}px)`;
+      // ── Input: joystick (ship offset) + swipe (turn / throttle) ──
+      const joy = { active: false, pointerId: null, inputX: 0, inputY: 0, cx: 0, cy: 0, radius: 50 };
+      function joyZone(px, py) {
+        const dx = px - joy.cx, dy = py - joy.cy;
+        return Math.sqrt(dx * dx + dy * dy) < joy.radius * 1.3;
       }
-      function updateJoyOutput() {
-        const dx = joy.knobX - joy.baseX, dy = joy.knobY - joy.baseY;
-        const dist = Math.hypot(dx, dy);
-        const clamped = Math.min(dist, TUNING.JOY_RADIUS);
-        if (dist > 0) { joy.nx = (dx / dist); joy.ny = (dy / dist); }
-        else { joy.nx = 0; joy.ny = 0; }
-        joy.mag = clamped / TUNING.JOY_RADIUS;
-        if (joy.mag < TUNING.DEAD_ZONE) { joy.mag = 0; }
-        if (dist > TUNING.JOY_RADIUS) { joy.knobX = joy.baseX + joy.nx * TUNING.JOY_RADIUS; joy.knobY = joy.baseY + joy.ny * TUNING.JOY_RADIUS; }
+      function joyUpdate(px, py) {
+        let dx = px - joy.cx, dy = py - joy.cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > joy.radius) { dx = (dx / dist) * joy.radius; dy = (dy / dist) * joy.radius; }
+        if (dist < 5) { joy.inputX = 0; joy.inputY = 0; }
+        else { joy.inputX = dx / joy.radius; joy.inputY = dy / joy.radius; }
       }
-      joyZone.addEventListener('pointerdown', (e) => {
-        if (joy.active) return;
+      const swipe = { active: false, sx: 0, sy: 0 };
+      const gesture = document.getElementById('gesture');
+      function placeJoy() { joy.cx = (window.innerWidth || 1) / 2; joy.cy = (window.innerHeight || 1) - 70; }
+      gesture.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        joy.active = true; joy.pointerId = e.pointerId;
-        joy.baseX = e.clientX; joy.baseY = e.clientY; joy.knobX = e.clientX; joy.knobY = e.clientY;
-        updateJoyOutput(); updateJoyVisual();
-        joyZone.setPointerCapture(e.pointerId);
+        if (joyZone(e.clientX, e.clientY)) {
+          joy.active = true; joy.pointerId = e.pointerId; joyUpdate(e.clientX, e.clientY);
+          gesture.setPointerCapture(e.pointerId);
+        } else {
+          swipe.active = true; swipe.sx = e.clientX; swipe.sy = e.clientY;
+        }
       });
-      joyZone.addEventListener('pointermove', (e) => {
-        if (!joy.active || e.pointerId !== joy.pointerId) return;
-        joy.knobX = e.clientX; joy.knobY = e.clientY; updateJoyOutput(); updateJoyVisual();
+      gesture.addEventListener('pointermove', (e) => {
+        if (joy.active && e.pointerId === joy.pointerId) joyUpdate(e.clientX, e.clientY);
       });
-      function endJoy(e) {
-        if (!joy.active || e.pointerId !== joy.pointerId) return;
-        joy.active = false; joy.pointerId = null; joy.nx = 0; joy.ny = 0; joy.mag = 0; updateJoyVisual();
+      function endPointer(e) {
+        if (joy.active && e.pointerId === joy.pointerId) {
+          joy.active = false; joy.pointerId = null; joy.inputX = 0; joy.inputY = 0;
+        }
+        if (swipe.active) {
+          swipe.active = false;
+          const dx = e.clientX - swipe.sx, dy = e.clientY - swipe.sy;
+          const ax = Math.abs(dx), ay = Math.abs(dy);
+          if (ax < SWIPE_THRESHOLD && ay < SWIPE_THRESHOLD) return;
+          if (ax > ay && ax > SWIPE_THRESHOLD) {
+            S.targetAngle += dx > 0 ? -TURN : TURN;
+          } else if (ay > ax && ay > SWIPE_THRESHOLD) {
+            if (dy < 0) { if (S.speedState < 2) S.speedState++; }
+            else { if (S.speedState > 0) S.speedState--; }
+          }
+        }
       }
-      joyZone.addEventListener('pointerup', endJoy);
-      joyZone.addEventListener('pointercancel', endJoy);
-
-      // ── Controls ──
-      document.getElementById('new-btn').addEventListener('click', () => {
-        loadSystem((Math.random() * 0xffffffff) >>> 0);
+      gesture.addEventListener('pointerup', endPointer);
+      gesture.addEventListener('pointercancel', endPointer);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a') S.targetAngle += TURN;
+        else if (e.key === 'ArrowRight' || e.key === 'd') S.targetAngle -= TURN;
+        else if (e.key === 'w' || e.key === 'ArrowUp') { if (S.speedState < 2) S.speedState++; }
+        else if (e.key === 's' || e.key === 'ArrowDown') { if (S.speedState > 0) S.speedState--; }
       });
 
-      // ── Tuning UI ──
+      // ── Controls + tuning UI ──
+      document.getElementById('new-btn').addEventListener('click', () => loadSystem((Math.random() * 0xffffffff) >>> 0));
       const SLIDER_DEFS = [
-        { key: 'SCALE', min: 0.2, max: 0.9, step: 0.05 },
-        { key: 'THRUST', min: 50, max: 600, step: 10 },
-        { key: 'DRAG', min: 0.2, max: 4, step: 0.1 },
-        { key: 'MAX_SPEED', min: 40, max: 400, step: 10 },
-        { key: 'TURN_LERP', min: 3, max: 20, step: 0.5 },
-        { key: 'DEAD_ZONE', min: 0.02, max: 0.2, step: 0.01 },
-        { key: 'JOY_RADIUS', min: 40, max: 100, step: 5 },
-        { key: 'STAR_PARALLAX', min: 0.05, max: 0.6, step: 0.05 },
-        { key: 'NEARBY_MULT', min: 1.2, max: 4, step: 0.1 },
+        { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
+        { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
+        { key: 'ANGLE_CHASE', min: 0.02, max: 0.2, step: 0.01 },
+        { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
+        { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
+        { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
+        { key: 'SHIP_DRAG', min: 0.85, max: 0.99, step: 0.01 },
+        { key: 'SHIP_MAX_VEL', min: 0.4, max: 3.0, step: 0.1 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
@@ -428,8 +476,8 @@
           applyValue(TUNING[def.key]);
           let dragging = false;
           function setFromClientX(clientX) {
-            const r = track.getBoundingClientRect();
-            const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+            const rr = track.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (clientX - rr.left) / rr.width));
             applyValue(def.min + frac * (def.max - def.min));
           }
           thumb.addEventListener('pointerdown', (e) => { dragging = true; thumb.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); });
@@ -446,21 +494,17 @@
       document.getElementById('copy-tune').addEventListener('click', async () => {
         const lines = Object.entries(TUNING).map(([k, v]) => `  ${k}: ${v},`).join('\n');
         const out = `const TUNING = {\n${lines}\n};`;
-        try { await navigator.clipboard.writeText(out); }
-        catch { window.prompt('Copy this:', out); }
+        try { await navigator.clipboard.writeText(out); } catch { window.prompt('Copy this:', out); }
       });
 
       // ── Boot + loop ──
-      resize();
-      window.addEventListener('resize', resize);
+      resize(); placeJoy();
+      window.addEventListener('resize', () => { resize(); placeJoy(); });
       loadSystem(seed);
-      bodies = computeOrbits(system, 0);
-
       let last = performance.now();
       function frame(now) {
-        let dt = (now - last) / 1000;
-        last = now;
-        if (dt > 0.05) dt = 0.05; // clamp tab-resume spikes
+        let dt = now - last; last = now;
+        if (dt > 50) dt = 50;
         step(dt);
         render();
         updateHud();
