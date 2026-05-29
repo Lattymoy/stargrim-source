@@ -337,6 +337,11 @@
         ['palette', 'hull', Object.keys(HULL_RAMPS)],
         ['palette', 'accent', Object.keys(ACCENT_RAMPS)],
       ];
+      // Display-only relabeling (internal spec keys/values are unchanged).
+      const CTRL_LABELS = { profile: 'Ship Type' };
+      const OPTION_LABELS = {
+        'hull.profile': { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' },
+      };
       const GROUPS = {
         Hull: {
           sliders: ['length', 'beam'],
@@ -402,7 +407,7 @@
             const opts = SELECTS.find((s) => s[0] === sec && s[1] === key)[2];
             const row = document.createElement('div');
             row.className = 'row';
-            row.innerHTML = `<label>${key}</label><select>${opts.map((o) => `<option value="${o}">${o}</option>`).join('')}</select>`;
+            row.innerHTML = `<label>${CTRL_LABELS[key] || key}</label><select>${opts.map((o) => `<option value="${o}">${(OPTION_LABELS[sec + '.' + key] || {})[o] || o}</option>`).join('')}</select>`;
             const sel = row.querySelector('select');
             const sync = () => {
               sel.value = spec[sec][key];
