@@ -321,4 +321,30 @@ okA('exotic configs vary across seeds', (() => {
 okA('exotic ramps 6-stop hex', [...Object.values(BH_DISK_RAMPS), ...Object.values(NEUTRON_RAMPS)].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 
 console.log(`celestial-exotic: ${p10} passed, ${f10} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 ? 1 : 0);
+
+// ── deep-space backdrop config ──
+import { NEBULA_PALETTES } from '../src/space/celestial/palette.js';
+import { backdropConfig } from '../src/space/celestial/backdrop.js';
+
+let p11 = 0, f11 = 0;
+const okB = (n, c) => { if (c) p11++; else { f11++; console.error('FAIL:', n); } };
+
+okB('backdropConfig deterministic', (() => {
+  const a = backdropConfig(444), b = backdropConfig(444);
+  return a.palette === b.palette && a.bandAngle === b.bandAngle && a.density === b.density;
+})());
+okB('backdropConfig valid + varied', (() => {
+  const keys = Object.keys(NEBULA_PALETTES);
+  const seen = new Set();
+  for (let s = 0; s < 300; s++) {
+    const c = backdropConfig(s * 6151);
+    if (!keys.includes(c.palette)) return false;
+    if (c.density <= 0 || c.bandStrength <= 0) return false;
+    seen.add(c.palette);
+  }
+  return seen.size >= 2;
+})());
+okB('nebula palettes are 3 rgb layers', Object.values(NEBULA_PALETTES).every((p) => p.length === 3 && p.every((c) => c.length === 3 && c.every((v) => v >= 0 && v <= 255))));
+
+console.log(`celestial-backdrop: ${p11} passed, ${f11} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 ? 1 : 0);

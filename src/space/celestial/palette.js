@@ -158,3 +158,27 @@ export const NEUTRON_RAMPS = {
 export const NEUTRON_RAMP_RGB = Object.fromEntries(
   Object.entries(NEUTRON_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Nebula cloud palettes (3 additive color layers each), by mood. */
+export const NEBULA_PALETTES = {
+  emberveil: [
+    [120, 40, 90],
+    [40, 60, 140],
+    [165, 95, 45],
+  ],
+  oxide: [
+    [40, 120, 120],
+    [90, 50, 140],
+    [150, 70, 95],
+  ],
+  auric: [
+    [60, 80, 165],
+    [155, 125, 45],
+    [120, 45, 120],
+  ],
+  abyss: [
+    [30, 50, 125],
+    [60, 35, 115],
+    [40, 95, 135],
+  ],
+};

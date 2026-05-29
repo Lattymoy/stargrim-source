@@ -60,15 +60,17 @@
       import { BLACKHOLE_TUNING, renderBlackHole } from './src/space/celestial/blackHole.js';
       import { NEUTRON_TUNING, renderNeutronStar } from './src/space/celestial/neutronStar.js';
       import { BH_DISK_RAMPS, NEUTRON_RAMPS } from './src/space/celestial/palette.js';
+      import { renderBackdrop } from './src/space/celestial/backdrop.js';
       import { STATION_ACCENTS } from './src/space/celestial/palette.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
       const canvas = document.getElementById('stage');
       const ctx = canvas.getContext('2d');
       let W = 0, H = 0;
-      function resize() { W = window.innerWidth || 360; H = window.innerHeight || 640; canvas.width = W; canvas.height = H; ctx.imageSmoothingEnabled = false; }
+      let skyCanvas = null; let skySeed = 20250529;
+      function bakeSky() { if (W > 0 && H > 0) skyCanvas = renderBackdrop(W, H, skySeed); }
+      function resize() { W = window.innerWidth || 360; H = window.innerHeight || 640; canvas.width = W; canvas.height = H; ctx.imageSmoothingEnabled = false; bakeSky(); }
       function hexA(hex, a) { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; }
-      function hash(n) { let h = (n * 2654435761) >>> 0; h = ((h >> 15) ^ h) * 0x45d9f3b; return ((h >> 13) ^ h) >>> 0; }
 
       const STAR_CLASSES = Object.keys(STAR_RAMPS);
 
@@ -191,13 +193,7 @@
       function body() { return BODIES[BODY_KEYS[bodyIdx]]; }
 
       function draw() {
-        ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H);
-        for (let i = 0; i < 90; i++) {
-          const sx = (hash(i * 2 + 1) % 10000) / 10000 * W, sy = (hash(i * 2 + 2) % 10000) / 10000 * H;
-          const b = 30 + (hash(i * 3) % 70);
-          ctx.fillStyle = `rgb(${(b * 0.8) | 0},${(b * 0.9) | 0},${b})`;
-          ctx.fillRect(sx | 0, sy | 0, 1, 1);
-        }
+        if (skyCanvas) { ctx.drawImage(skyCanvas, 0, 0); } else { ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); }
         const bd = body();
         const T = bd.tuning;
         const vi = varIdx % bd.variants.length;
@@ -221,7 +217,7 @@
       function refreshVarLabel() { varBtn.textContent = body().variantLabel; }
       document.getElementById('body-btn').addEventListener('click', () => { bodyIdx = (bodyIdx + 1) % BODY_KEYS.length; varIdx = 0; refreshVarLabel(); buildSliders(); });
       varBtn.addEventListener('click', () => { varIdx = (varIdx + 1) % body().variants.length; });
-      document.getElementById('new-btn').addEventListener('click', () => { seed = (Math.random() * 0xffffffff) >>> 0; });
+      document.getElementById('new-btn').addEventListener('click', () => { seed = (Math.random() * 0xffffffff) >>> 0; skySeed = (Math.random() * 0xffffffff) >>> 0; bakeSky(); });
       const animBtn = document.getElementById('anim-btn');
       animBtn.addEventListener('click', () => { anim = !anim; animBtn.classList.toggle('on', anim); });
 
