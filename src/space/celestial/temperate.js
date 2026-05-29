@@ -19,9 +19,11 @@ import {
   TEMPERATE_LAND_RAMP_RGB,
 } from './palette.js';
 import { renderLitBody } from './litBody.js';
+import { varyTuning } from './vary.js';
 
 /** Temperate look (shared; variant swaps the land ramp). */
 export const TEMPERATE_TUNING = {
+  VARIANCE: 0.6, // 0 = exact baseline; >0 spreads instances by seed
   NATIVE: 56,
   SURFACE: 0.82,
   AMBIENT: 0.07,
@@ -98,8 +100,17 @@ export function temperateSurface(lon, lat, seed, T) {
  * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number }}
  */
 export function renderTemperate(spec) {
-  const T = spec.tuning || TEMPERATE_TUNING;
+  const TEMPERATE_VARY = [
+    { key: 'SEA_LEVEL', lo: 0.16, hi: 0.5, spread: 0.7 },
+    { key: 'CONT_FREQ', lo: 2, hi: 6, spread: 0.5 },
+    { key: 'CLOUD_THRESH', lo: 0.18, hi: 0.42, spread: 0.6 },
+    { key: 'CAP_LAT', lo: 0.7, hi: 1.5, spread: 0.5 },
+    { key: 'LAND_DETAIL', lo: 0.08, hi: 0.4, spread: 0.4 },
+  ];
+
+  const base = spec.tuning || TEMPERATE_TUNING;
   const seed = spec.seed >>> 0;
+  const T = varyTuning(seed, base, TEMPERATE_VARY);
   const variant = spec.variant != null ? spec.variant : seed % TEMPERATE_VARIANTS.length;
   const land = TEMPERATE_LAND_RAMP_RGB[TEMPERATE_VARIANTS[variant]];
   // Clouds drift relative to the surface: sample them at a different

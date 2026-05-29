@@ -190,4 +190,46 @@ ok6('temperate ramps 6-stop hex', [TEMPERATE_OCEAN, TEMPERATE_CAP, TEMPERATE_CLO
 ok6('temperate variants match land ramps', TEMPERATE_VARIANTS.length === Object.keys(TEMPERATE_LAND_RAMPS).length);
 
 console.log(`celestial-temperate: ${p6} passed, ${f6} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 ? 1 : 0);
+
+// ── per-instance variation ──
+import { varyTuning } from '../src/space/celestial/vary.js';
+
+let p7 = 0, f7 = 0;
+const ok7 = (n, c) => { if (c) p7++; else { f7++; console.error('FAIL:', n); } };
+
+const VSPEC = [
+  { key: 'A', lo: 0, hi: 10, spread: 0.6 },
+  { key: 'B', lo: 1, hi: 4, spread: 0.5, round: true },
+];
+ok7('VARIANCE 0 returns base unchanged', (() => {
+  const base = { A: 5, B: 2, VARIANCE: 0 };
+  return varyTuning(123, base, VSPEC) === base;
+})());
+ok7('deterministic per seed', (() => {
+  const base = { A: 5, B: 2, VARIANCE: 0.6 };
+  const x = varyTuning(123, base, VSPEC), y = varyTuning(123, base, VSPEC);
+  return x.A === y.A && x.B === y.B;
+})());
+ok7('different seeds differ', (() => {
+  const base = { A: 5, B: 2, VARIANCE: 0.8 };
+  let diff = 0;
+  for (let s = 0; s < 50; s++) if (varyTuning(s, base, VSPEC).A !== 5) diff++;
+  return diff > 0;
+})());
+ok7('stays within [lo,hi] + rounds', (() => {
+  const base = { A: 5, B: 2, VARIANCE: 1 };
+  for (let s = 0; s < 500; s++) {
+    const o = varyTuning(s, base, VSPEC);
+    if (o.A < 0 || o.A > 10) return false;
+    if (o.B < 1 || o.B > 4 || o.B !== Math.round(o.B)) return false;
+  }
+  return true;
+})());
+ok7('does not mutate base', (() => {
+  const base = { A: 5, B: 2, VARIANCE: 0.6 };
+  varyTuning(7, base, VSPEC);
+  return base.A === 5 && base.B === 2;
+})());
+
+console.log(`celestial-vary: ${p7} passed, ${f7} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 ? 1 : 0);

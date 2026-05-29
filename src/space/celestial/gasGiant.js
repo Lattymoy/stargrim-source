@@ -11,9 +11,11 @@
 import { fbm, hashSeed } from './noise.js';
 import { GAS_RAMP_RGB } from './palette.js';
 import { renderLitBody } from './litBody.js';
+import { varyTuning } from './vary.js';
 
 /** Gas-giant look (shared across variants; variant swaps the ramp). */
 export const GAS_TUNING = {
+  VARIANCE: 0.6, // 0 = exact baseline; >0 spreads instances by seed
   NATIVE: 56,
   SURFACE: 0.84,
   AMBIENT: 0.06,
@@ -78,8 +80,17 @@ export function gasSurface(lon, lat, seed, T) {
  * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number }}
  */
 export function renderGasGiant(spec) {
-  const T = spec.tuning || GAS_TUNING;
+  const GAS_VARY = [
+    { key: 'BAND_FREQ', lo: 5, hi: 16, spread: 0.6, round: true },
+    { key: 'BAND_WARP', lo: 0.2, hi: 0.9, spread: 0.5 },
+    { key: 'STORM_STRENGTH', lo: 0, hi: 1, spread: 0.7 },
+    { key: 'STORM_W', lo: 0.3, hi: 1.1, spread: 0.5 },
+    { key: 'DETAIL_AMP', lo: 0.08, hi: 0.28, spread: 0.5 },
+  ];
+
+  const base = spec.tuning || GAS_TUNING;
   const seed = spec.seed >>> 0;
+  const T = varyTuning(seed, base, GAS_VARY);
   const variant = spec.variant != null ? spec.variant : seed % GAS_VARIANTS.length;
   const ramp = GAS_RAMP_RGB[GAS_VARIANTS[variant]];
   return renderLitBody({

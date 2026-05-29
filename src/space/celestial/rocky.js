@@ -11,9 +11,11 @@
 import { fbm, hashSeed } from './noise.js';
 import { ROCK_RAMP_RGB } from './palette.js';
 import { renderLitBody } from './litBody.js';
+import { varyTuning } from './vary.js';
 
 /** Rocky body look (shared; variant swaps the ramp). */
 export const ROCK_TUNING = {
+  VARIANCE: 0.6, // 0 = exact baseline; >0 spreads instances by seed
   NATIVE: 56,
   SURFACE: 0.82,
   AMBIENT: 0.05,
@@ -78,8 +80,16 @@ export function rockSurface(lon, lat, seed, T) {
  * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number }}
  */
 export function renderRock(spec) {
-  const T = spec.tuning || ROCK_TUNING;
+  const ROCK_VARY = [
+    { key: 'CRATER_COUNT', lo: 4, hi: 26, spread: 0.6, round: true },
+    { key: 'ROCK_CONTRAST', lo: 0.3, hi: 0.9, spread: 0.5 },
+    { key: 'CRATER_DEPTH', lo: 0.2, hi: 0.6, spread: 0.4 },
+    { key: 'ROCK_BASE', lo: 0.4, hi: 0.6, spread: 0.4 },
+  ];
+
+  const base = spec.tuning || ROCK_TUNING;
   const seed = spec.seed >>> 0;
+  const T = varyTuning(seed, base, ROCK_VARY);
   const variant = spec.variant != null ? spec.variant : seed % ROCK_VARIANTS.length;
   const ramp = ROCK_RAMP_RGB[ROCK_VARIANTS[variant]];
   return renderLitBody({

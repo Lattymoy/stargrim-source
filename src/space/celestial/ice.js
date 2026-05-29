@@ -10,9 +10,11 @@
 import { fbm } from './noise.js';
 import { ICE_RAMP_RGB } from './palette.js';
 import { renderLitBody } from './litBody.js';
+import { varyTuning } from './vary.js';
 
 /** Ice-world look (shared; variant swaps the ramp). */
 export const ICE_TUNING = {
+  VARIANCE: 0.6, // 0 = exact baseline; >0 spreads instances by seed
   NATIVE: 56,
   SURFACE: 0.82,
   AMBIENT: 0.08,
@@ -64,8 +66,16 @@ export function iceSurface(lon, lat, seed, T) {
  * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number }}
  */
 export function renderIce(spec) {
-  const T = spec.tuning || ICE_TUNING;
+  const ICE_VARY = [
+    { key: 'CRACK_FREQ', lo: 6, hi: 14, spread: 0.5, round: true },
+    { key: 'CRACK_WIDTH', lo: 0.15, hi: 0.45, spread: 0.5 },
+    { key: 'CRACK_DEPTH', lo: 0.2, hi: 0.55, spread: 0.5 },
+    { key: 'ICE_BASE', lo: 0.68, hi: 0.9, spread: 0.4 },
+  ];
+
+  const base = spec.tuning || ICE_TUNING;
   const seed = spec.seed >>> 0;
+  const T = varyTuning(seed, base, ICE_VARY);
   const variant = spec.variant != null ? spec.variant : seed % ICE_VARIANTS.length;
   const ramp = ICE_RAMP_RGB[ICE_VARIANTS[variant]];
   return renderLitBody({

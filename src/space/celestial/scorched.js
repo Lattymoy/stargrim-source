@@ -12,9 +12,11 @@
 import { fbm } from './noise.js';
 import { SCORCHED_CRUST_RGB, LAVA_RAMP_RGB } from './palette.js';
 import { renderLitBody } from './litBody.js';
+import { varyTuning } from './vary.js';
 
 /** Scorched look (shared; variant swaps the lava ramp). */
 export const SCORCHED_TUNING = {
+  VARIANCE: 0.6, // 0 = exact baseline; >0 spreads instances by seed
   NATIVE: 56,
   SURFACE: 0.82,
   AMBIENT: 0.04,
@@ -75,8 +77,17 @@ export function scorchedSurface(lon, lat, seed, T) {
  * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number }}
  */
 export function renderScorched(spec) {
-  const T = spec.tuning || SCORCHED_TUNING;
+  const SCORCHED_VARY = [
+    { key: 'LAVA_WIDTH', lo: 0.1, hi: 0.4, spread: 0.5 },
+    { key: 'POOL_THRESH', lo: 0.5, hi: 0.8, spread: 0.5 },
+    { key: 'POOL_STRENGTH', lo: 0.5, hi: 1, spread: 0.4 },
+    { key: 'LAVA_FLOOR', lo: 0.25, hi: 0.5, spread: 0.4 },
+    { key: 'CRUST_CONTRAST', lo: 0.3, hi: 0.7, spread: 0.4 },
+  ];
+
+  const base = spec.tuning || SCORCHED_TUNING;
   const seed = spec.seed >>> 0;
+  const T = varyTuning(seed, base, SCORCHED_VARY);
   const variant = spec.variant != null ? spec.variant : seed % SCORCHED_VARIANTS.length;
   const lava = LAVA_RAMP_RGB[SCORCHED_VARIANTS[variant]];
   return renderLitBody({

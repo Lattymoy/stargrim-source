@@ -15,9 +15,11 @@
 
 import { fbm, hash2 } from './noise.js';
 import { STAR_RAMP_RGB } from './palette.js';
+import { varyTuning } from './vary.js';
 
 /** Locked star look. Shared across all classes; class swaps the ramp. */
 export const STAR_TUNING = {
+  VARIANCE: 0.6, // 0 = exact baseline; >0 spreads instances by seed
   NATIVE: 56, // native render diameter (px)
   SURFACE: 0.72, // surface disc radius as fraction of native/2
   LIMB: 0.55, // limb darkening exponent
@@ -52,9 +54,16 @@ function ensureCanvas() {
  * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number }}
  */
 export function renderStar(spec) {
-  const T = spec.tuning || STAR_TUNING;
+  const STAR_VARY = [
+    { key: 'GRAN_FREQ', lo: 3, hi: 9, spread: 0.5 },
+    { key: 'FLARE_THRESH', lo: 0.6, hi: 0.85, spread: 0.5 },
+    { key: 'GRAN_LO', lo: 0.5, hi: 0.75, spread: 0.4 },
+  ];
+
+  const base = spec.tuning || STAR_TUNING;
   const classId = spec.classId;
   const seed = spec.seed >>> 0;
+  const T = varyTuning(seed, base, STAR_VARY);
   const rotation = spec.rotation || 0;
   const ramp = STAR_RAMP_RGB[classId] || STAR_RAMP_RGB.yellow_dwarf;
 
