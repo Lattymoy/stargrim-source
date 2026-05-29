@@ -222,13 +222,46 @@ function hullSide(grid, layout, P) {
   }
 }
 
+// Edge-on wing detail for the side view: a swept blade riding the lower
+// flank with a lit leading edge + root nav light. Forked adds a second
+// thinner blade; delta tapers off aft; straight runs the full chord.
+function wingsSide(grid, layout, P) {
+  const s = layout.side;
+  const w = s.wings;
+  if (!w || w.style === 'none') return;
+  const h = P.hull;
+  const a = P.accent;
+  const chord = w.chord;
+  const blades = w.style === 'forked' ? [0.4, 0.24] : [0.34];
+  for (const frac of blades) {
+    for (let i = 0; i <= chord; i++) {
+      const x = w.rootX - i; // sweep aft from the root
+      const env = s.envAt(x);
+      if (!env) continue;
+      const bot = Math.round(env.bottom);
+      const top = Math.round(env.top);
+      const u = i / chord;
+      if (w.style === 'delta' && u > 0.72) continue; // delta tapers to a point
+      const y = bot + Math.round((top - bot) * frac);
+      grid.set(x, y, h[T.MID_SHADOW]); // wing underside
+      grid.set(x, y + 1, h[T.LIGHT]); // lit upper edge
+    }
+    const le = s.envAt(w.rootX);
+    if (le) {
+      const bot = Math.round(le.bottom);
+      const top = Math.round(le.top);
+      grid.set(w.rootX, bot + Math.round((top - bot) * frac) + 1, a[T.RIM]); // root nav light
+    }
+  }
+}
+
 function cockpitSide(grid, layout, P) {
   const s = layout.side;
   const gl = P.glass;
   const h = P.hull;
   const c = s.cockpit;
   const half = Math.max(1, c.half);
-  const peak = Math.max(2, half); // flatter, hull-hugging bubble
+  const peak = Math.max(1, half); // dome height scales with size (1 vs 2 differ)
   // A faired canopy dome: height tapers to zero at both ends so it
   // sits flush on the dorsal line. Tinted glass body, dark frame, and a
   // raked reflection streak so it reads as a bubble, not a dark lump.
@@ -1183,7 +1216,7 @@ function weaponsFront(grid, layout, P, spec) {
 }
 
 export const MODULES = {
-  wings: { rear: wingsRear, front: wingsFront },
+  wings: { side: wingsSide, rear: wingsRear, front: wingsFront },
   hull: { side: hullSide, rear: hullRear, front: hullFront },
   engines: { side: enginesSide, rear: enginesRear, front: enginesFront },
   cockpit: { side: cockpitSide, front: cockpitFront },
@@ -1196,7 +1229,7 @@ export const MODULES = {
 // halo draws first (behind the hull), the canopy face sits on top.
 // Weapons sit on top of the hull surface (after greebles).
 export const ZORDER = {
-  side: ['hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
+  side: ['hull', 'wings', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
   rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters'],
   front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters'],
 };

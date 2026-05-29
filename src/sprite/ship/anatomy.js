@@ -311,7 +311,7 @@ export function computeLayout(spec) {
       thickMax: sideThickMax,
       envAt: sideEnvAt,
       engineX: sideEngineX,
-      cockpit: { cx: sideCockX, half: Math.min(3, cockHalf) },
+      cockpit: { cx: sideCockX, half: Math.min(2, cockHalf) },
       wings: sideWings,
       rcsX: Math.round((hullX0 + hullX1) / 2), // dorsal/ventral RCS at mid-length
     },
