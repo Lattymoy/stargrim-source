@@ -226,6 +226,8 @@
         WALK_ENTER: 30,           // ground speed above this -> mode='walk'
         FACING_FLIP: 30,          // |vx| above this in the OPPOSITE direction flips facing
         VISUAL_SPEED_LERP: 4,     // cadence-smoothing rate (higher = less jitter, more lag)
+        // --- weapon ---
+        AIM_LERP: 12,             // how snappily the gun tracks the locked target (higher = tighter)
         // --- camera feel ---
         CAM_FOLLOW_LERP: 18,      // how snappily the camera tracks the player (higher = tighter)
         LOOKAHEAD: 16,            // world px the camera leans ahead in the facing direction
@@ -554,6 +556,15 @@
       let lastEject = { x: 0, y: 0 };
       let lastMuzzle = { x: 0, y: 0 }; // barrel-tip local rig-units (bullet spawn)
       const bullets = [];              // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
+      let aimSmooth = 0;               // smoothed gun aim angle (deg), tracks locked target
+      const smokePuffs = [];           // {wx,depth,h,spawnT,life,shape} world-anchored
+      const MAX_SMOKE = 48;
+      // Smoke puff shapes: [dx, dy, tone] - tone 0 light core, 1 darker.
+      const SMOKE_SHAPES = [
+        [[0, 0, 0], [1, 0, 1], [-1, 0, 1], [0, -1, 1], [1, -1, 1]],
+        [[0, 0, 0], [-1, 0, 1], [0, 1, 1], [1, -1, 1], [-1, 1, 1]],
+        [[0, 0, 0], [1, 1, 1], [-1, -1, 1], [0, 1, 1], [1, 0, 1]],
+      ];
       const CASING_PX = [
         { dx: -1, dy: 0, c: '#efce6f' },
         { dx: 0, dy: 0, c: '#d8b24e' },
@@ -985,8 +996,8 @@
         player.targetFacingDir = target.e.x >= player.x ? 1 : -1;
         player.attackAnimT = 0;
         if (w.melee) {
-          // Pick one of the 3 swings at random so repeated strikes
-          // vary (slash / thrust / overhead).
+          // Pick one of the swings at random so repeated strikes vary
+          // (slash / thrust / overhead / rising).
           startAttack(Math.floor(Math.random() * MELEE_ATTACKS.length));
           target.e.hp -= w.dmg;
         } else {
@@ -999,11 +1010,13 @@
           // to world via the facing + zoom so the round exits the barrel
           // accurately and flies to the target.
           const z = pose.zoom;
+          const bx0 = player.x + facing * lastMuzzle.x * z;
           bullets.push({
             t: 0, life: 0.07,
-            x0: player.x + facing * lastMuzzle.x * z, d0: player.y, h0: lastMuzzle.y,
+            x0: bx0, d0: player.y, h0: lastMuzzle.y,
             x1: target.e.x, d1: target.e.y, h1: 6,
           });
+          spawnSmokeTrail(bx0, player.y, lastMuzzle.y, target.e.x, target.e.y, 6);
         }
         if (target.e.hp <= 0 && !target.e.dead) {
           target.e.dead = true;
@@ -1330,10 +1343,13 @@
         const RDUR = T.recoilDur || 0.18;
         let renv = 0;
         if (since >= 0 && since < RDUR) { const x = since / RDUR; renv = (1 - x) * (1 - x); }
-        const aimBaseR = (T.aimDeg * Math.PI) / 180;
+        // Dynamic aim: the gun tracks the locked target (aimSmooth,
+        // updated in the tick). Recoil kick + climb add on top, so the
+        // kick rides back along the real barrel axis.
+        const aimBaseR = (aimSmooth * Math.PI) / 180;
         const kick = T.recoilBack * renv;
         const kx = kick * Math.cos(aimBaseR), ky = kick * Math.sin(aimBaseR);
-        const aimEff = T.aimDeg + T.recoilClimb * renv;
+        const aimEff = aimSmooth + T.recoilClimb * renv;
         const leadUp = weapon.foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
         const shK = weapon.foreGrip ? 0 : 0.7;
         gunSh.x -= kx * shK; gunSh.y += (leadUp - ky) * shK;
@@ -1427,6 +1443,47 @@
         if (applyScale) ctx.restore();
       }
 
+      // Detailed smoke trail left by an expended round: a string of
+      // world-anchored puffs along the muzzle->target line, densest and
+      // longest-lived near the muzzle. Each puff blooms, drifts up, and
+      // fades. Capped at MAX_SMOKE.
+      function spawnSmokeTrail(x0, d0, h0, x1, d1, h1) {
+        const n = 6;
+        const now = performance.now() / 1000;
+        for (let i = 0; i < n; i++) {
+          const f = (i / n) * 0.55; // smoke hangs over the first half of the path
+          const near = 1 - i / n;   // 1 at the muzzle .. 0 down-range
+          smokePuffs.push({
+            wx: x0 + (x1 - x0) * f + (Math.random() - 0.5) * 3,
+            depth: d0 + (d1 - d0) * f,
+            h: h0 + (h1 - h0) * f + (Math.random() - 0.5) * 1.5,
+            spawnT: now,
+            life: 0.4 + near * 0.35 + Math.random() * 0.15, // longer near the muzzle
+            grow: 7 + near * 5,                              // bigger bloom near the muzzle
+            shape: SMOKE_SHAPES[Math.floor(Math.random() * SMOKE_SHAPES.length)],
+          });
+        }
+        if (smokePuffs.length > MAX_SMOKE) smokePuffs.splice(0, smokePuffs.length - MAX_SMOKE);
+      }
+      function drawSmoke(t, z) {
+        if (smokePuffs.length === 0) return;
+        const blk = Math.max(1, Math.round(z * 0.8));
+        for (const s of smokePuffs) {
+          const age = t - s.spawnT;
+          if (age > s.life) continue;
+          const k = 1 - age / s.life;          // 1 fresh .. 0 gone
+          const exp = 1 + age * s.grow;        // expanding bloom (screen px)
+          const baseX = sx(s.wx);
+          const baseY = Math.round(sy(s.depth) - (s.h + age * 7) * z); // drifts up
+          const alpha = (k * 0.45).toFixed(3);
+          const core = `rgba(210,210,216,${alpha})`;
+          const outer = `rgba(150,150,162,${alpha})`;
+          for (const o of s.shape) {
+            ctx.fillStyle = o[2] === 0 ? core : outer;
+            ctx.fillRect(Math.round(baseX + o[0] * exp), Math.round(baseY + o[1] * exp), blk, blk);
+          }
+        }
+      }
       function drawBullets() {
         if (bullets.length === 0) return;
         const z = pose.zoom;
@@ -1479,8 +1536,10 @@
         for (const a of actors) {
           if (a.kind === 'e') drawEnemy(a.e); else drawPlayer();
         }
+        const fxT = performance.now() / 1000;
+        drawSmoke(fxT, pose.zoom);
         drawBullets();
-        drawMeleeSparks(performance.now() / 1000, pose.zoom);
+        drawMeleeSparks(fxT, pose.zoom);
       }
 
       // =========================================================
@@ -1549,6 +1608,7 @@
         { key: 'MAX_SPEED',         min: 60,  max: 220, step: 5    },
         { key: 'ACCEL',             min: 4,   max: 30,  step: 1    },
         { key: 'FACING_LERP',       min: 4,   max: 30,  step: 1    },
+        { key: 'AIM_LERP',          min: 3,   max: 30,  step: 1    },
         { key: 'VISUAL_SPEED_LERP', min: 4,   max: 30,  step: 1    },
         { key: 'WALK_SPEED',        min: 1,   max: 5,   step: 0.1  },
         { key: 'DIST_PER_CYCLE',    min: 14,  max: 100, step: 2    },
@@ -1748,6 +1808,25 @@
           const tgt = nearestEnemyInRange(w.range);
           if (tgt && (w.melee || w.ammo > 0)) doAttack(tgt);
         }
+        // Dynamic aim: rotate the gun toward the nearest in-range enemy,
+        // smoothly lerped so it tracks without twitching. The aim angle
+        // is the grip->chest vector in screen space (camera + bob
+        // independent), measured in the gun's local frame so it works
+        // for either facing. Returns to neutral (0) when nothing is in
+        // range. drawPlayer reads aimSmooth for the barrel rotation, so
+        // the muzzle flash / casing / bullet all exit along it.
+        if (!w.melee) {
+          const z = pose.zoom;
+          const at = WEAPON_DEFAULTS[w.key];
+          const tgt = nearestEnemyInRange(w.range);
+          let targetAim = 0;
+          if (tgt) {
+            const dxScreen = (tgt.e.x - player.x) - facing * at.gunHandX * z;
+            const dyScreen = (tgt.e.y - player.y) + (at.gunHandY - 6) * z;
+            targetAim = (Math.atan2(-dyScreen, facing * dxScreen) * 180) / Math.PI;
+          }
+          aimSmooth += (targetAim - aimSmooth) * smoothK(TUNING.AIM_LERP, dt);
+        }
         // Auto-reload a ranged weapon once it runs dry (the support
         // hand works the magwell; reloadPose refills ammo when seated).
         if (!w.melee && w.ammo <= 0 && !reloading) startReload();
@@ -1774,6 +1853,7 @@
         for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
         for (let i = bullets.length - 1; i >= 0; i--) { bullets[i].t += dt; if (bullets[i].t > bullets[i].life) bullets.splice(i, 1); }
         for (let i = meleeSparks.length - 1; i >= 0; i--) { if (t - meleeSparks[i].spawnT > meleeSparks[i].life) meleeSparks.splice(i, 1); }
+        for (let i = smokePuffs.length - 1; i >= 0; i--) { if (t - smokePuffs[i].spawnT > smokePuffs[i].life) smokePuffs.splice(i, 1); }
 
         // respawn player if dead (prototype: just reset hp)
         if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
