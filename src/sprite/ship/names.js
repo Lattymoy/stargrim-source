@@ -119,6 +119,16 @@ function rng(seed) {
   };
 }
 
+// Avalanche-mix the seed before use. A plain LCG's first output barely
+// depends on the low seed bits, so without this, sequential identity
+// seeds (ship IDs, greeble seeds) collapse onto a single core per class.
+function mixSeed(x) {
+  x = (x ^ 0x5e1f) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 2246822507) >>> 0;
+  x = Math.imul(x ^ (x >>> 13), 3266489909) >>> 0;
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
 function pick(list, r) {
   return list[Math.floor(r * list.length) % list.length];
 }
@@ -132,7 +142,7 @@ function pick(list, r) {
 export function shipName(profileKey, seed = 0) {
   const cls = CLASS_BY_PROFILE[profileKey] || 'fighter';
   const v = VOCAB[cls];
-  const r = rng((seed | 0) ^ 0x5e1f);
+  const r = rng(mixSeed(seed | 0));
   const core = pick(v.core, r());
   switch (Math.floor(r() * 4)) {
     case 0:
