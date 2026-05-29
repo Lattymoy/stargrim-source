@@ -116,7 +116,7 @@
         left: 0;
         right: 0;
         bottom: 0;
-        max-height: 50%;
+        max-height: 40%;
         z-index: 10;
         background: rgba(8, 11, 18, 0.9);
         padding: 12px;
@@ -263,6 +263,9 @@
         ROTATE_RATE: 0.002, // heading change per (offset_frac * delta_ms)
         TRAIL_RATE: 0.08, // ember-tail density (with speed)
         TRAIL_LEN: 80, // plume length in px (with speed)
+        TRAIL_X: 14, // emitter half-spacing from ship centerline (px)
+        TRAIL_Y: 28, // emitter depth below ship center (px)
+        TRAIL_W: 6, // plume half-width at the nozzle (px)
         SPEED_LERP: 0.05, // speed easing toward target
         MOVE_SCALE: 0.02, // world units per (speed*delta_ms)
         SHIP_ACCEL: 0.003,
@@ -358,17 +361,19 @@
       const PLUME_RAMP = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
       let plumeTick = 0;
 
-      function engineExits(sx, sy, w, h, rot, count) {
-        const ly = h * 0.5; // nozzle mouth = sprite bottom edge
-        const offs = count >= 3 ? [-0.16, 0, 0.16] : count === 2 ? [-0.13, 0.13] : [0];
+      // Emitter origins are tunable (TRAIL_X spacing, TRAIL_Y depth) in the
+      // ship's local frame, so the plume can be placed exactly on the nozzles.
+      function engineExits(sx, sy, rot, count) {
+        const tx = TUNING.TRAIL_X,
+          ty = TUNING.TRAIL_Y;
+        const offs = count >= 3 ? [-tx, 0, tx] : count === 2 ? [-tx, tx] : [0];
         const c = Math.cos(rot),
           s = Math.sin(rot);
-        // rNoz: nozzle half-width in screen px (scaled from engine size)
-        const rNoz = Math.max(2, (3 + (spec.engines.size || 3)) * TUNING.SHIP_SCALE * 0.45);
-        return offs.map((f) => {
-          const lx = f * w;
-          return { x: sx + lx * c - ly * s, y: sy + lx * s + ly * c, r: rNoz };
-        });
+        return offs.map((lx) => ({
+          x: sx + lx * c - ty * s,
+          y: sy + lx * s + ty * c,
+          r: Math.max(1, TUNING.TRAIL_W),
+        }));
       }
 
       // Pseudo-noise for flicker (cheap, deterministic per slice/frame).
@@ -453,11 +458,8 @@
         ctx.restore();
       }
 
-      function panelOpen() {
-        return (
-          !document.getElementById('tune-panel').classList.contains('hidden') ||
-          !document.getElementById('ship-panel').classList.contains('hidden')
-        );
+      function tunePanelOpen() {
+        return !document.getElementById('tune-panel').classList.contains('hidden');
       }
 
       function drawShip(phase) {
@@ -473,9 +475,7 @@
         const g = grids.rear;
         paintGrid(g);
         const sx = W / 2 + S.shipOffX;
-        // Lift the ship into the clear upper area while a bottom-sheet panel is open.
-        const yFrac = panelOpen() ? Math.min(TUNING.SHIP_Y_FRAC, 0.26) : TUNING.SHIP_Y_FRAC;
-        const sy = H * yFrac + S.shipOffY;
+        const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
         const offFrac = S.shipOffX / (W * 0.35);
         const tilt = Math.max(-1, Math.min(1, offFrac + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3));
         const rot = tilt * 0.08;
@@ -483,7 +483,7 @@
           h = g.height * TUNING.SHIP_SCALE;
         // Ignition (engine flame) is gated by thrust inside the ship module now.
         const ign = thrust;
-        const exits = dead ? [] : engineExits(sx, sy, w, h, rot, spec.engines.count || 1);
+        const exits = dead ? [] : engineExits(sx, sy, rot, spec.engines.count || 1);
 
         // Exhaust plume emits from the nozzles, behind the ship.
         drawPlume(frameDt, exits, rot, ign, S.shipVelX);
@@ -494,6 +494,22 @@
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(off, -w / 2, -h / 2, w, h);
         ctx.restore();
+
+        // While the TUNE panel is open, mark each plume emitter so it can be
+        // placed exactly on the nozzles (TRAIL_X / TRAIL_Y / TRAIL_W).
+        if (tunePanelOpen()) {
+          ctx.save();
+          ctx.fillStyle = '#ff3df0';
+          for (const e of exits) {
+            const ex = Math.round(e.x),
+              ey = Math.round(e.y);
+            ctx.fillRect(ex - 1, ey - 5, 2, 11);
+            ctx.fillRect(ex - 5, ey - 1, 11, 2);
+            ctx.globalAlpha = 0.35;
+            ctx.fillRect(ex - e.r, ey - 1, e.r * 2, 2); // width guide
+          }
+          ctx.restore();
+        }
       }
 
       // ── Renderer (faithful forward-perspective starfield; no bodies) ──
@@ -789,6 +805,9 @@
         { key: 'ROTATE_RATE', min: 0.0005, max: 0.006, step: 0.0005 },
         { key: 'TRAIL_RATE', min: 0.0, max: 0.3, step: 0.02 },
         { key: 'TRAIL_LEN', min: 20, max: 160, step: 10 },
+        { key: 'TRAIL_X', min: 0, max: 80, step: 1 },
+        { key: 'TRAIL_Y', min: 0, max: 120, step: 1 },
+        { key: 'TRAIL_W', min: 1, max: 20, step: 1 },
         { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
         { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
