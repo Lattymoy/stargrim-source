@@ -54,6 +54,7 @@
       import { GAS_TUNING, GAS_VARIANTS } from './src/space/celestial/gasGiant.js';
       import { ROCK_TUNING, ROCK_VARIANTS, renderRock } from './src/space/celestial/rocky.js';
       import { ICE_TUNING, ICE_VARIANTS, renderIce } from './src/space/celestial/ice.js';
+      import { SCORCHED_TUNING, SCORCHED_VARIANTS, renderScorched } from './src/space/celestial/scorched.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
       const canvas = document.getElementById('stage');
@@ -110,6 +111,14 @@
           render: (seed, rot, T, vi) => renderIce({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
+        scorched: {
+          label: 'SCORCHED',
+          tuning: { ...SCORCHED_TUNING },
+          variants: SCORCHED_VARIANTS, variantLabel: 'VARIANT',
+          sliders: ['NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'CRUST_FREQ', 'CRUST_OCT', 'CRUST_CONTRAST', 'CRUST_BASE', 'LAVA_FREQ', 'LAVA_WIDTH', 'POOL_FREQ', 'POOL_THRESH', 'POOL_STRENGTH', 'LAVA_FLOOR', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderScorched({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -127,6 +136,8 @@
         CRATER_COUNT: [0, 30, 1], CRATER_MIN: [0.05, 0.3, 0.01], CRATER_MAX: [0.2, 0.6, 0.02], CRATER_DEPTH: [0, 0.7, 0.05], CRATER_RIM: [0, 0.6, 0.05],
         ICE_FREQ: [3, 12, 0.5], ICE_OCT: [1, 4, 1], ICE_CONTRAST: [0, 0.8, 0.05], ICE_BASE: [0.5, 0.95, 0.02],
         CRACK_FREQ: [3, 14, 0.5], CRACK_WIDTH: [0.05, 0.4, 0.01], CRACK_DEPTH: [0, 0.7, 0.05],
+        CRUST_FREQ: [3, 14, 0.5], CRUST_OCT: [1, 4, 1], CRUST_CONTRAST: [0, 1, 0.05], CRUST_BASE: [0.2, 0.6, 0.02],
+        LAVA_FREQ: [2, 12, 0.5], LAVA_WIDTH: [0.05, 0.5, 0.01], POOL_FREQ: [1, 8, 0.5], POOL_THRESH: [0.4, 0.85, 0.02], POOL_STRENGTH: [0, 1, 0.05], LAVA_FLOOR: [0.1, 0.6, 0.05],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;

@@ -83,3 +83,19 @@ export const ICE_RAMPS = {
 export const ICE_RAMP_RGB = Object.fromEntries(
   Object.entries(ICE_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Scorched-world crust (dark warm basalt) + emissive lava ramps. */
+export const SCORCHED_CRUST = ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'];
+export const SCORCHED_CRUST_RGB = rampRgb(SCORCHED_CRUST);
+
+/** Lava glow ramps (deep ember -> white-hot), one per scorched variant. */
+export const LAVA_RAMPS = {
+  ember: ['#2a0a04', '#6e1605', '#b83a08', '#f07014', '#ffb43c', '#fff0c0'],
+  sulfur: ['#241a04', '#5a4008', '#9a7410', '#d6b020', '#f2e060', '#fffac8'],
+  azure: ['#04122a', '#0a3a6e', '#1670b8', '#34a8f0', '#88d4ff', '#e8f8ff'],
+};
+
+/** Precomputed rgb form of the lava ramps (keyed by variant). */
+export const LAVA_RAMP_RGB = Object.fromEntries(
+  Object.entries(LAVA_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);

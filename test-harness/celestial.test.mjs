@@ -128,4 +128,31 @@ ok4('ice ramps 6-stop hex', Object.values(ICE_RAMPS).every((r) => r.length === 6
 ok4('ice variants match ramps', ICE_VARIANTS.length === Object.keys(ICE_RAMPS).length);
 
 console.log(`celestial-ice: ${p4} passed, ${f4} failed`);
-process.exit(fail + f2 + f3 + f4 ? 1 : 0);
+
+// ── scorched world pure surface sampler ──
+import { LAVA_RAMPS, SCORCHED_CRUST } from '../src/space/celestial/palette.js';
+import { scorchedSurface, SCORCHED_TUNING, SCORCHED_VARIANTS } from '../src/space/celestial/scorched.js';
+
+let p5 = 0, f5 = 0;
+const ok5 = (n, c) => { if (c) p5++; else { f5++; console.error('FAIL:', n); } };
+
+let scoOk = true, scoRange = true, sawLava = false, sawCrust = false;
+for (let i = 0; i < 3000; i++) {
+  const lon = (i * 0.137) % (Math.PI * 2) - Math.PI;
+  const lat = ((i * 0.071) % 1) - 0.5;
+  const a = scorchedSurface(lon, lat, 5150, SCORCHED_TUNING);
+  const b = scorchedSurface(lon, lat, 5150, SCORCHED_TUNING);
+  if (a.tone !== b.tone || a.mat !== b.mat || a.emit !== b.emit) scoOk = false;
+  if (a.tone < 0 || a.tone > 1 || (a.mat !== 0 && a.mat !== 1)) scoRange = false;
+  if (a.mat === 1) { sawLava = true; if (a.emit !== 1) scoRange = false; }
+  if (a.mat === 0) { sawCrust = true; if (a.emit !== 0) scoRange = false; }
+}
+ok5('scorchedSurface deterministic', scoOk);
+ok5('scorchedSurface tone[0,1], mat 0|1, emit matches', scoRange);
+ok5('scorched has both lava + crust', sawLava && sawCrust);
+ok5('lava ramps 6-stop hex', Object.values(LAVA_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+ok5('crust ramp 6-stop hex', SCORCHED_CRUST.length === 6 && SCORCHED_CRUST.every((h) => /^#[0-9a-f]{6}$/i.test(h)));
+ok5('scorched variants match lava ramps', SCORCHED_VARIANTS.length === Object.keys(LAVA_RAMPS).length);
+
+console.log(`celestial-scorched: ${p5} passed, ${f5} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 ? 1 : 0);

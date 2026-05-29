@@ -84,7 +84,13 @@ export function renderLitBody(spec) {
         const lon = Math.atan2(nx, z) + rotation;
         const lat = Math.asin(Math.max(-1, Math.min(1, ny)));
         const s = surfaceFn(lon, lat, seed, T);
-        const bright = shade * (albedoLo + (1 - albedoLo) * s.tone);
+        // Emissive surfaces (e.g. lava) glow on their own, so they ignore
+        // the day/night shade (kept dim toward the night side only by a
+        // small diffuse term). Non-emissive bodies take the unchanged
+        // lit path: shade * albedo.
+        const bright = s.emit
+          ? s.tone * (0.75 + 0.25 * diffuse)
+          : shade * (albedoLo + (1 - albedoLo) * s.tone);
         const idx = Math.max(0, Math.min(5, Math.round(bright * 5)));
         const c = ramps[s.mat || 0][idx];
         data[o] = c[0];
