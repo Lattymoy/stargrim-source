@@ -19,7 +19,7 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { T } from './palette.js';
-import { clamp01, mix, hash, smoothstep } from './anatomy.js';
+import { clamp01, mix, hash } from './anatomy.js';
 
 // ─── Raster helpers ──────────────────────────────────────────────
 
@@ -142,8 +142,12 @@ const PANEL_FRACS = [0.42, 0.7];
 function hullSide(grid, layout, P) {
   const s = layout.side;
   const h = P.hull;
+  const a = P.accent;
   const len = s.hullX1 - s.hullX0;
 
+  // Faceted longitudinal structure mirroring the front/rear cross-section:
+  // lit dorsal spine -> BASE deck plane -> hard chine -> MID flank ->
+  // SHADOW belly -> crisp DEEP keel.
   for (let x = s.hullX0; x <= s.hullX1; x++) {
     const env = s.envAt(x);
     if (!env) continue;
@@ -151,39 +155,43 @@ function hullSide(grid, layout, P) {
     const top = Math.round(env.top);
     const frac = (x - s.hullX0) / len;
     const span = Math.max(1, top - bot);
-    // Top-lit rounded cross-section: dorsal highlight -> lit upper flank
-    // -> shaded lower flank -> dark belly.
+    const chineY = bot + Math.round(span * 0.5); // hard chine: deck above, flank below
+    const bellyY = bot + Math.max(1, Math.round(span * 0.24));
     for (let y = bot; y <= top; y++) {
-      const v = (y - bot) / span; // 0 keel .. 1 dorsal
-      grid.set(
-        x,
-        y,
-        v >= 0.88 ? h[T.LIGHT] : v >= 0.52 ? h[T.BASE] : v >= 0.26 ? h[T.MID_SHADOW] : h[T.SHADOW],
-      );
+      let col;
+      if (y === top)
+        col = h[T.LIGHT]; // dorsal ridge / spine
+      else if (y > chineY)
+        col = h[T.BASE]; // lit upper deck plane
+      else if (y > bellyY)
+        col = h[T.MID_SHADOW]; // shaded lower flank
+      else col = h[T.SHADOW]; // belly
+      grid.set(x, y, col);
     }
-    grid.set(x, top, h[T.LIGHT]); // dorsal ridge
     grid.set(x, bot, h[T.DEEP]); // crisp keel
     if (frac < 0.1) for (let y = bot; y <= top; y++) grid.set(x, y, h[T.SHADOW]); // shadowed stern
   }
 
-  // Painted trim stripe through the forward half.
-  const a = P.accent;
+  // Chine accent stripe (waterline) — matches the front/rear chine accent.
   for (let x = s.hullX0; x <= s.hullX1; x++) {
     const env = s.envAt(x);
     if (!env) continue;
     const frac = (x - s.hullX0) / len;
-    if (frac < 0.3 || frac > 0.92) continue;
-    grid.set(x, Math.round(mix(env.bottom, env.top, 0.62)), a[T.BASE]);
+    if (frac < 0.14 || frac > 0.9) continue;
+    const bot = Math.round(env.bottom);
+    const top = Math.round(env.top);
+    grid.set(x, bot + Math.round((top - bot) * 0.5), a[T.BASE]);
   }
 
-  // Panel seams as short grooves in the lit upper flank.
+  // Converging deck panel seams (bold plating like the front/rear deck).
   for (const pf of PANEL_FRACS) {
     const x = Math.round(s.hullX0 + pf * len);
     const env = s.envAt(x);
     if (!env) continue;
-    const lo = Math.round(mix(env.bottom, env.top, 0.55));
-    const hi = Math.round(mix(env.bottom, env.top, 0.85));
-    for (let y = lo; y <= hi; y++) grid.set(x, y, h[T.MID_SHADOW]);
+    const bot = Math.round(env.bottom);
+    const top = Math.round(env.top);
+    const lo = bot + Math.round((top - bot) * 0.55);
+    for (let y = lo; y < top; y++) grid.set(x, y, h[T.DEEP]);
   }
 
   const noseEnv = s.envAt(s.hullX1);
@@ -195,8 +203,7 @@ function hullSide(grid, layout, P) {
     grid.set(s.hullX1 - 1, upper, a[T.RIM]); // forward sensor dot
   }
 
-  // ── Underside features: ventral pods + a forward intake scoop so the
-  // belly isn't a flat keel line. ──
+  // ── Underside features: ventral pods + a forward intake scoop. ──
   for (const vf of [0.32, 0.5, 0.7]) {
     const x = Math.round(s.hullX0 + vf * len);
     const e = s.envAt(x);
@@ -206,7 +213,6 @@ function hullSide(grid, layout, P) {
     grid.set(x, bot - 1, h[T.MID_SHADOW]); // pod body hanging below
     grid.set(x + 1, bot - 1, h[T.SHADOW]);
   }
-  // Forward chin intake scoop (accent-lipped).
   const ix = Math.round(s.hullX0 + 0.82 * len);
   const ie = s.envAt(ix);
   if (ie) {
@@ -221,30 +227,24 @@ function wingsSide(grid, layout, P) {
   const w = s.wings;
   if (!w || w.style === 'none') return;
   const h = P.hull;
+  const a = P.accent;
   const len = s.hullX1 - s.hullX0;
-  // A clean swept dorsal fin: tall vertical leading edge sweeping down
-  // toward the tail (shark-fin), seated along the dorsal line.
-  const rootX = Math.round(s.hullX0 + 0.2 * len);
-  const chord = Math.max(3, Math.round(len * 0.2));
-  const finH = Math.max(2, Math.round(s.thickMax * 0.5));
+  // Side profile of the rear/front spoiler: a raised airfoil over the
+  // aft deck on a strut, with an accent nav light at the trailing tip.
+  const rootX = Math.round(s.hullX0 + 0.18 * len);
+  const env = s.envAt(rootX);
+  if (!env) return;
+  const deck = Math.round(env.top);
+  const strutH = 2;
+  const wingY = deck + strutH + 1;
+  const chord = Math.max(3, Math.round(len * 0.18));
+  for (let yy = 1; yy <= strutH; yy++) grid.set(rootX, deck + yy, h[T.SHADOW]); // strut
   for (let i = 0; i <= chord; i++) {
-    const x = rootX + i;
-    const env = s.envAt(x);
-    if (!env) continue;
-    const top = Math.round(env.top);
-    const u = i / chord; // 0 leading (front) .. 1 trailing (rear)
-    const hgt = Math.round(finH * (1 - smoothstep(u)));
-    for (let yy = 1; yy <= hgt; yy++) {
-      grid.set(x, top + yy, yy === hgt ? h[T.LIGHT] : h[T.MID_SHADOW]);
-    }
+    const x = rootX - i; // airfoil extends aft
+    grid.set(x, wingY, h[T.MID_SHADOW]);
+    grid.set(x, wingY + 1, h[T.LIGHT]); // lit upper surface
   }
-  // Lit leading edge + a nav light at the peak.
-  const le = s.envAt(rootX);
-  if (le) {
-    const top = Math.round(le.top);
-    for (let yy = 1; yy <= finH; yy++) grid.set(rootX, top + yy, h[T.LIGHT]);
-    grid.set(rootX, top + finH, P.accent[T.RIM]);
-  }
+  grid.set(rootX - chord, wingY, a[T.RIM]); // trailing nav light
 }
 
 function cockpitSide(grid, layout, P) {
