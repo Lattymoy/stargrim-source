@@ -163,6 +163,8 @@ function hullSide(grid, layout, P) {
     const top = Math.round(env.top);
     const frac = (x - s.hullX0) / len;
     setCol(grid, x, bot, top, h[T.BASE]);
+    const belly = Math.round(mix(env.bottom, env.top, 0.24));
+    for (let y = bot + 1; y <= belly; y++) grid.set(x, y, h[T.MID_SHADOW]); // shaded belly plane
     grid.set(x, top, h[T.LIGHT]); // dorsal ridge
     grid.set(x, bot, h[T.SHADOW]); // keel
     if (top - bot >= 3) grid.set(x, top - 1, h[T.MID_SHADOW]);
@@ -191,6 +193,26 @@ function hullSide(grid, layout, P) {
 
   const noseEnv = s.envAt(s.hullX1);
   if (noseEnv) grid.set(s.hullX1, Math.round(mix(noseEnv.bottom, noseEnv.top, 0.5)), h[T.RIM]);
+
+  // ── Underside features: ventral pods + a forward intake scoop so the
+  // belly isn't a flat keel line. ──
+  for (const vf of [0.32, 0.5, 0.7]) {
+    const x = Math.round(s.hullX0 + vf * len);
+    const e = s.envAt(x);
+    if (!e) continue;
+    const bot = Math.round(e.bottom);
+    grid.set(x, bot, h[T.LIGHT]); // lit pod mount on the keel
+    grid.set(x, bot - 1, h[T.MID_SHADOW]); // pod body hanging below
+    grid.set(x + 1, bot - 1, h[T.SHADOW]);
+  }
+  // Forward chin intake scoop (accent-lipped).
+  const ix = Math.round(s.hullX0 + 0.82 * len);
+  const ie = s.envAt(ix);
+  if (ie) {
+    const bot = Math.round(ie.bottom);
+    grid.set(ix, bot - 1, a[T.SHADOW]);
+    grid.set(ix - 1, bot - 1, a[T.BASE]); // scoop lip
+  }
 }
 
 function wingsSide(grid, layout, P) {
@@ -411,17 +433,20 @@ function hullRear(grid, layout, P, spec) {
   const topHalf = Math.round(r.edgeAt(r.h - 1));
   setSpan(grid, r.h - 1, -Math.max(0, topHalf), Math.max(0, topHalf), h[T.RIM]);
 
-  // ── Rear spoiler: a raised airfoil across the main hull body, lifted
-  // on twin endplate struts (the standout dorsal element). ──
-  const spoilerY = r.ebH + Math.round(r.deckH * 0.22);
-  const sBase = Math.round(r.edgeAt(spoilerY));
-  if (sBase >= 5) {
-    const span = sBase + 2;
-    const wingY = spoilerY + 3;
+  // ── Rear spoiler: a raised airfoil mounted just above the engines on
+  // twin struts. Aero ships only (mirrors the wings), so not every ship
+  // carries one. ──
+  if (r.wings && r.wings.style !== 'none') {
+    const spread = r.nozzles.length
+      ? Math.max(...r.nozzles.map((e) => Math.abs(e.cx) + e.r))
+      : Math.round(r.edgeAt(r.ebH));
+    const span = spread + 1;
+    const deckY = r.ebH + 2; // sits just above the engine block
+    const wingY = deckY + 2;
     setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
     setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]); // lit leading edge
-    const ep = Math.round(span * 0.62);
-    for (let y = spoilerY; y <= wingY; y++) {
+    const ep = Math.max(1, Math.round(span * 0.6));
+    for (let y = deckY; y <= wingY; y++) {
       grid.set(-ep, y, h[T.SHADOW]);
       grid.set(ep, y, h[T.SHADOW]);
     }
@@ -716,6 +741,31 @@ function hullFront(grid, layout, P, spec) {
     const chine = Math.round(Math.round(f.edgeAt(y)) * chineFrac);
     if (chine >= 2) grid.set(chine - 1, y, a[T.BASE]);
   }
+
+  // ── Flared skirts on the lower-body shoulders (mirrors the rear's
+  // side skirts) so the front carries the same silhouette. ──
+  for (let y = 3; y <= 11; y++) {
+    const half = Math.round(f.edgeAt(y));
+    if (half < f.bodyHalf - 3) continue;
+    const flare = y >= 6 && y <= 10 ? 2 : 1;
+    for (let k = 2; k <= flare; k++) {
+      grid.set(-(half + k), y, h[T.SHADOW]);
+      grid.set(half + k, y, h[T.SHADOW]);
+    }
+    grid.set(-(half + 1), y, h[T.LIGHT]); // lit skirt shoulder
+    grid.set(half + 1, y, h[T.LIGHT]);
+  }
+
+  // ── Rear spoiler seen at the far tail (aero ships only), echoing the
+  // rear view's airfoil. ──
+  if (f.wings && f.wings.style !== 'none') {
+    const wingY = f.h - 2;
+    const span = Math.round(f.edgeAt(wingY)) + 3;
+    setSpan(grid, f.h - 1, -span, span, h[T.LIGHT]); // lit far edge
+    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
+    grid.set(-span, f.h - 1, a[T.RIM]); // wingtip nav lights
+    grid.set(span, f.h - 1, a[T.RIM]);
+  }
 }
 
 function wingsFront(grid, layout, P) {
@@ -791,24 +841,22 @@ function enginesFront(grid, layout, P, spec, opts) {
   const thrust = clamp01((opts && opts.thrust) || 0);
   const y = f.glowY;
   const half = Math.round(f.edgeAt(y));
-  // A soft engine-glow halo peeking over the distant tail (drawn behind
-  // the hull, so it haloes the upper edge), pulsing in spread + heat.
-  // Thrust widens + deepens the bloom (the wake going away from us).
-  const spread = Math.max(1, Math.round(half * (0.6 + 0.3 * b.pulse + 0.5 * thrust)));
+  const seed = spec.greebles.seed | 0;
   const rows = 2 + Math.round(thrust * 2);
-  for (let yy = y; yy < Math.min(f.h, y + rows); yy++) {
-    for (let x = -spread; x <= spread; x++) {
-      const t = Math.abs(x) / (spread || 1);
-      const col = t < 0.3 ? g[T.LIGHT] : t < 0.65 ? g[T.BASE] : g[T.SHADOW];
-      if (t > 0.8 && flick(b.frame, x + yy, spec.greebles.seed) < 0.4) continue;
-      grid.set(x, yy, col);
-    }
-  }
-  // Hot cores per engine.
+  // One bloom per engine (mirrors the twin nozzles of the rear view)
+  // peeking over the distant tail, pulsing in heat + thrust.
   const n = f.engineCount;
   for (let i = 0; i < n; i++) {
-    const cx = n === 1 ? 0 : Math.round(mix(-half * 0.5, half * 0.5, i / (n - 1)));
-    grid.set(cx, y, g[T.RIM]);
+    const cx = n === 1 ? 0 : Math.round(mix(-half * 0.55, half * 0.55, i / (n - 1)));
+    const br = Math.max(1, Math.round(f.nozzleR * (0.9 + 0.4 * b.pulse) + thrust * 1.5));
+    for (let yy = y; yy < Math.min(f.h, y + rows); yy++) {
+      for (let dx = -br; dx <= br; dx++) {
+        const t = Math.abs(dx) / (br || 1);
+        if (t > 0.8 && flick(b.frame, dx + yy + cx, seed) < 0.4) continue;
+        grid.set(cx + dx, yy, t < 0.35 ? g[T.LIGHT] : t < 0.7 ? g[T.BASE] : g[T.SHADOW]);
+      }
+    }
+    grid.set(cx, y, g[T.RIM]); // hot core
   }
 }
 
