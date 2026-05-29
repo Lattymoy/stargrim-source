@@ -256,6 +256,8 @@
         CRUISE_SPEED: 0.4,
         PULSE_SPEED: 1.0,
         ROTATE_RATE: 0.002, // heading change per (offset_frac * delta_ms)
+        TRAIL_RATE: 0.1, // booster trail emission scale (with speed)
+        TRAIL_LEN: 320, // booster trail length scale (with speed)
         SPEED_LERP: 0.05, // speed easing toward target
         MOVE_SCALE: 0.02, // world units per (speed*delta_ms)
         SHIP_ACCEL: 0.003,
@@ -341,6 +343,71 @@
         return 'none';
       }
 
+      // ── Booster trail (NMS-style): speed-reactive exhaust particles ──
+      const trail = [];
+      const TRAIL_MAX = 320;
+      function engineExits(sx, sy, w, h, rot, count) {
+        const ly = h * 0.46; // exhaust exits near the sprite bottom
+        const offs = count >= 3 ? [-0.16, 0, 0.16] : count === 2 ? [-0.12, 0.12] : [0];
+        const c = Math.cos(rot),
+          s = Math.sin(rot);
+        return offs.map((f) => {
+          const lx = f * w;
+          return { x: sx + lx * c - ly * s, y: sy + lx * s + ly * c };
+        });
+      }
+      function updateDrawTrail(dt, exits, rot, ign, velX) {
+        // Plume points "down" in the ship's frame (toward the camera).
+        const dirX = -Math.sin(rot),
+          dirY = Math.cos(rot);
+        const perpX = dirY,
+          perpY = -dirX;
+        // Emit: rate + brightness + lifetime all scale with ignition (speed).
+        if (ign > 0.02) {
+          for (const e of exits) {
+            const emit = ign * TUNING.TRAIL_RATE * dt;
+            let n = Math.floor(emit) + (Math.random() < emit % 1 ? 1 : 0);
+            for (let i = 0; i < n && trail.length < TRAIL_MAX; i++) {
+              const j = (Math.random() - 0.5) * 4;
+              const sp = 2.2 + Math.random() * 1.4;
+              trail.push({
+                x: e.x + perpX * j,
+                y: e.y + perpY * j,
+                vx: dirX * sp - velX * 1.6 + perpX * (Math.random() - 0.5) * 0.5,
+                vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.5,
+                life: 1,
+                decay: 1 / (90 + ign * TUNING.TRAIL_LEN),
+                size: 2 + Math.random() * 2 + ign * 3,
+                heat: ign,
+              });
+            }
+          }
+        }
+        // Update + draw (additive glow).
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = trail.length - 1; i >= 0; i--) {
+          const p = trail[i];
+          p.x += p.vx * dt * 0.06;
+          p.y += p.vy * dt * 0.06;
+          p.life -= p.decay * dt;
+          if (p.life <= 0) {
+            trail.splice(i, 1);
+            continue;
+          }
+          const a = p.life;
+          const r = Math.floor(90 + 165 * a);
+          const g = Math.floor(150 + 90 * a);
+          ctx.globalAlpha = a * 0.45 * Math.min(1, p.heat * 1.5);
+          ctx.fillStyle = `rgb(${r},${g},255)`;
+          const s = p.size * (0.5 + a * 0.5);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       function drawShip(phase) {
         const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
         const grids = generateShipGrids(spec, {
@@ -357,14 +424,41 @@
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
         const offFrac = S.shipOffX / (W * 0.35);
         const tilt = Math.max(-1, Math.min(1, offFrac + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3));
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(tilt * 0.08);
-        ctx.imageSmoothingEnabled = false;
+        const rot = tilt * 0.08;
         const w = g.width * TUNING.SHIP_SCALE,
           h = g.height * TUNING.SHIP_SCALE;
+        const ign = thrust; // ignition aligns with speed: 0 speed = boosters off
+        const exits = dead ? [] : engineExits(sx, sy, w, h, rot, spec.engines.count || 1);
+
+        // Trail goes behind / under the ship.
+        updateDrawTrail(frameDt, exits, rot, ign, S.shipVelX);
+
+        // Ship sprite.
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(rot);
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(off, -w / 2, -h / 2, w, h);
         ctx.restore();
+
+        // Speed-gated nozzle ignition glow on top of the engines.
+        if (ign > 0.01) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const flick = 0.85 + Math.sin(phase * Math.PI * 2 * 6) * 0.15;
+          for (const e of exits) {
+            const rad = (3 + ign * 7) * flick;
+            const grd = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, rad);
+            grd.addColorStop(0, `rgba(215,238,255,${0.85 * ign})`);
+            grd.addColorStop(0.5, `rgba(110,170,255,${0.4 * ign})`);
+            grd.addColorStop(1, 'rgba(80,120,255,0)');
+            ctx.fillStyle = grd;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
       }
 
       // ── Renderer (faithful forward-perspective starfield; no bodies) ──
@@ -658,6 +752,8 @@
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
         { key: 'ROTATE_RATE', min: 0.0005, max: 0.006, step: 0.0005 },
+        { key: 'TRAIL_RATE', min: 0.02, max: 0.4, step: 0.02 },
+        { key: 'TRAIL_LEN', min: 80, max: 700, step: 20 },
         { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
         { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
@@ -757,10 +853,12 @@
       window.addEventListener('resize', resize);
       loadShip(shipIdx);
       let last = performance.now();
+      let frameDt = 16;
       function frame(now) {
         let dt = now - last;
         last = now;
         if (dt > 50) dt = 50;
+        frameDt = dt;
         const phase = (now / 640) % 1;
         step(dt);
         render(phase);
