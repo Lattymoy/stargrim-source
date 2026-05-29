@@ -940,11 +940,11 @@ function enginesFront(grid, layout, P, spec, opts) {
   const n = f.engineCount;
   for (let i = 0; i < n; i++) {
     const cx = n === 1 ? 0 : Math.round(mix(-half * 0.55, half * 0.55, i / (n - 1)));
-    const br = Math.max(2, Math.round(f.nozzleR * (1.4 + 0.5 * b.pulse) + thrust * 1.5));
-    for (let dy = -1; dy <= rows; dy++) {
+    const br = Math.max(3, Math.round(f.nozzleR * (1.9 + 0.5 * b.pulse) + thrust * 2));
+    for (let dy = -2; dy <= rows; dy++) {
       const yy = y - dy;
       if (yy < 0 || yy >= f.h) continue;
-      const rad = Math.max(1, br - Math.floor(Math.max(0, dy) * 0.6));
+      const rad = Math.max(1, br - Math.floor(Math.max(0, dy) * 0.5));
       for (let dx = -rad - 1; dx <= rad + 1; dx++) {
         const t = Math.abs(dx) / (rad || 1);
         if (t > 1) {
@@ -1198,5 +1198,5 @@ export const MODULES = {
 export const ZORDER = {
   side: ['hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
   rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters'],
-  front: ['wings', 'hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
+  front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters'],
 };
