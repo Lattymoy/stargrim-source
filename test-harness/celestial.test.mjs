@@ -67,4 +67,35 @@ ok2('gas ramps 6-stop hex', Object.values(GAS_RAMPS).every((r) => r.length === 6
 ok2('gas variants match ramps', GAS_VARIANTS.length === Object.keys(GAS_RAMPS).length);
 
 console.log(`celestial-gas: ${p2} passed, ${f2} failed`);
-process.exit(fail + f2 ? 1 : 0);
+
+// ── rocky body pure surface sampler ──
+import { ROCK_RAMPS } from '../src/space/celestial/palette.js';
+import { rockSurface, ROCK_TUNING, ROCK_VARIANTS } from '../src/space/celestial/rocky.js';
+
+let p3 = 0, f3 = 0;
+const ok3 = (n, c) => { if (c) p3++; else { f3++; console.error('FAIL:', n); } };
+
+let rockOk = true, rockRange = true;
+for (let i = 0; i < 2000; i++) {
+  const lon = (i * 0.137) % (Math.PI * 2) - Math.PI;
+  const lat = ((i * 0.071) % 1) - 0.5;
+  const a = rockSurface(lon, lat, 4242, ROCK_TUNING);
+  const b = rockSurface(lon, lat, 4242, ROCK_TUNING);
+  if (a.tone !== b.tone || a.mat !== b.mat) rockOk = false;
+  if (a.tone < 0 || a.tone > 1 || a.mat !== 0) rockRange = false;
+}
+ok3('rockSurface deterministic', rockOk);
+ok3('rockSurface tone in [0,1], mat 0', rockRange);
+ok3('rockSurface craters modulate tone', (() => {
+  // with craters on vs off, some samples should differ
+  const on = { ...ROCK_TUNING, CRATER_COUNT: 18 };
+  const off = { ...ROCK_TUNING, CRATER_COUNT: 0 };
+  let diff = 0;
+  for (let i = 0; i < 400; i++) { const lo = i * 0.21 - 3, la = (i % 7) * 0.12 - 0.4; if (rockSurface(lo, la, 4242, on).tone !== rockSurface(lo, la, 4242, off).tone) diff++; }
+  return diff > 0;
+})());
+ok3('rock ramps 6-stop hex', Object.values(ROCK_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+ok3('rock variants match ramps', ROCK_VARIANTS.length === Object.keys(ROCK_RAMPS).length);
+
+console.log(`celestial-rock: ${p3} passed, ${f3} failed`);
+process.exit(fail + f2 + f3 ? 1 : 0);

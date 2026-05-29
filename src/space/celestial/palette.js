@@ -59,3 +59,15 @@ export const GAS_RAMPS = {
 export const GAS_RAMP_RGB = Object.fromEntries(
   Object.entries(GAS_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Rocky / cratered ramp variants (barren planets + moons). */
+export const ROCK_RAMPS = {
+  lunar: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'],
+  rust: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'],
+  basalt: ['#101216', '#222630', '#363c48', '#4e5460', '#6e7682', '#9aa2ae'],
+};
+
+/** Precomputed rgb form of the rock ramps (keyed by variant). */
+export const ROCK_RAMP_RGB = Object.fromEntries(
+  Object.entries(ROCK_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);

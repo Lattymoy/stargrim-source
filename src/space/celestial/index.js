@@ -11,9 +11,10 @@
 
 import { renderStar, STAR_TUNING } from './star.js';
 import { renderGasGiant } from './gasGiant.js';
+import { renderRock } from './rocky.js';
 import { STAR_RAMPS } from './palette.js';
 
-export { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant };
+export { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant, renderRock };
 
 /**
  * Render a celestial body to an offscreen canvas, or null if the
@@ -23,8 +24,12 @@ export { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant };
  */
 export function renderBody(spec) {
   if (spec.type === 'star') return renderStar(spec);
-  if ((spec.type === 'planet' || spec.type === 'moon') && spec.planetType === 'gas_giant') {
-    return renderGasGiant(spec);
+  if (spec.type === 'moon') {
+    return renderRock({ ...spec, variant: spec.variant != null ? spec.variant : 0 });
+  }
+  if (spec.type === 'planet') {
+    if (spec.planetType === 'gas_giant') return renderGasGiant(spec);
+    if (spec.planetType === 'barren') return renderRock(spec);
   }
   return null; // other body types not built yet
 }

@@ -52,6 +52,7 @@
     <script type="module">
       import { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant } from './src/space/celestial/index.js';
       import { GAS_TUNING, GAS_VARIANTS } from './src/space/celestial/gasGiant.js';
+      import { ROCK_TUNING, ROCK_VARIANTS, renderRock } from './src/space/celestial/rocky.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
       const canvas = document.getElementById('stage');
@@ -92,6 +93,14 @@
           render: (seed, rot, T, vi) => renderGasGiant({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
+        rock: {
+          label: 'BARREN / MOON',
+          tuning: { ...ROCK_TUNING },
+          variants: ROCK_VARIANTS, variantLabel: 'VARIANT',
+          sliders: ['NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'ROCK_FREQ', 'ROCK_OCT', 'ROCK_CONTRAST', 'ROCK_BASE', 'CRATER_COUNT', 'CRATER_MIN', 'CRATER_MAX', 'CRATER_DEPTH', 'CRATER_RIM', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderRock({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -105,6 +114,8 @@
         DETAIL_FREQ: [3, 16, 0.5], DETAIL_AMP: [0, 0.4, 0.02],
         STORM_W: [0.2, 1.4, 0.05], STORM_H: [0.1, 0.7, 0.02], STORM_STRENGTH: [0, 1, 0.05],
         ATMO_THICK: [0, 0.15, 0.01], ATMO_STRENGTH: [0, 1, 0.05],
+        ROCK_FREQ: [3, 14, 0.5], ROCK_OCT: [1, 4, 1], ROCK_CONTRAST: [0, 1, 0.05], ROCK_BASE: [0.3, 0.7, 0.02],
+        CRATER_COUNT: [0, 30, 1], CRATER_MIN: [0.05, 0.3, 0.01], CRATER_MAX: [0.2, 0.6, 0.02], CRATER_DEPTH: [0, 0.7, 0.05], CRATER_RIM: [0, 0.6, 0.05],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;
