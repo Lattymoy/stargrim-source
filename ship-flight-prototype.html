@@ -343,12 +343,13 @@
         return 'none';
       }
 
-      // ── Booster trail (NMS-style): speed-reactive exhaust particles ──
+      // ── Booster trail: chunky pixel-art exhaust from the nozzles ──
       const trail = [];
-      const TRAIL_MAX = 320;
+      const TRAIL_MAX = 260;
+      const TRAIL_RAMP = ['#1e3a8f', '#3460cf', '#4f8dff', '#8fcaff', '#e8f5ff']; // cold -> hot
       function engineExits(sx, sy, w, h, rot, count) {
-        const ly = h * 0.46; // exhaust exits near the sprite bottom
-        const offs = count >= 3 ? [-0.16, 0, 0.16] : count === 2 ? [-0.12, 0.12] : [0];
+        const ly = h * 0.5; // emit right at the nozzle mouth (sprite bottom edge)
+        const offs = count >= 3 ? [-0.16, 0, 0.16] : count === 2 ? [-0.13, 0.13] : [0];
         const c = Math.cos(rot),
           s = Math.sin(rot);
         return offs.map((f) => {
@@ -357,35 +358,33 @@
         });
       }
       function updateDrawTrail(dt, exits, rot, ign, velX) {
-        // Plume points "down" in the ship's frame (toward the camera).
-        const dirX = -Math.sin(rot),
+        const dirX = -Math.sin(rot), // plume axis: "down" in the ship frame
           dirY = Math.cos(rot);
         const perpX = dirY,
           perpY = -dirX;
-        // Emit: rate + brightness + lifetime all scale with ignition (speed).
+        const PX = Math.max(2, Math.round(TUNING.SHIP_SCALE)); // match ship pixel size
+        // Emit: rate + lifetime scale with ignition (speed).
         if (ign > 0.02) {
           for (const e of exits) {
             const emit = ign * TUNING.TRAIL_RATE * dt;
             let n = Math.floor(emit) + (Math.random() < emit % 1 ? 1 : 0);
             for (let i = 0; i < n && trail.length < TRAIL_MAX; i++) {
-              const j = (Math.random() - 0.5) * 4;
-              const sp = 2.2 + Math.random() * 1.4;
+              const j = (Math.random() - 0.5) * PX * 2; // small lateral spread
+              const sp = 2.0 + Math.random() * 1.2;
               trail.push({
                 x: e.x + perpX * j,
                 y: e.y + perpY * j,
-                vx: dirX * sp - velX * 1.6 + perpX * (Math.random() - 0.5) * 0.5,
-                vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.5,
+                vx: dirX * sp - velX * 1.6 + perpX * (Math.random() - 0.5) * 0.4,
+                vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.4,
                 life: 1,
                 decay: 1 / (90 + ign * TUNING.TRAIL_LEN),
-                size: 2 + Math.random() * 2 + ign * 3,
-                heat: ign,
               });
             }
           }
         }
-        // Update + draw (additive glow).
+        // Draw as snapped solid pixels: no blur, no gradient, no soft alpha.
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
+        ctx.imageSmoothingEnabled = false;
         for (let i = trail.length - 1; i >= 0; i--) {
           const p = trail[i];
           p.x += p.vx * dt * 0.06;
@@ -395,15 +394,12 @@
             trail.splice(i, 1);
             continue;
           }
-          const a = p.life;
-          const r = Math.floor(90 + 165 * a);
-          const g = Math.floor(150 + 90 * a);
-          ctx.globalAlpha = a * 0.45 * Math.min(1, p.heat * 1.5);
-          ctx.fillStyle = `rgb(${r},${g},255)`;
-          const s = p.size * (0.5 + a * 0.5);
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, s, 0, Math.PI * 2);
-          ctx.fill();
+          const idx = Math.min(
+            TRAIL_RAMP.length - 1,
+            Math.max(0, Math.round(p.life * (TRAIL_RAMP.length - 1))),
+          );
+          ctx.fillStyle = TRAIL_RAMP[idx];
+          ctx.fillRect(Math.floor(p.x / PX) * PX, Math.floor(p.y / PX) * PX, PX, PX);
         }
         ctx.restore();
       }
@@ -427,38 +423,19 @@
         const rot = tilt * 0.08;
         const w = g.width * TUNING.SHIP_SCALE,
           h = g.height * TUNING.SHIP_SCALE;
-        const ign = thrust; // ignition aligns with speed: 0 speed = boosters off
+        // Ignition (engine flame) is gated by thrust inside the ship module now.
+        const ign = thrust;
         const exits = dead ? [] : engineExits(sx, sy, w, h, rot, spec.engines.count || 1);
 
-        // Trail goes behind / under the ship.
+        // Exhaust trail emits from the nozzles, behind the ship.
         updateDrawTrail(frameDt, exits, rot, ign, S.shipVelX);
 
-        // Ship sprite.
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(rot);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(off, -w / 2, -h / 2, w, h);
         ctx.restore();
-
-        // Speed-gated nozzle ignition glow on top of the engines.
-        if (ign > 0.01) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const flick = 0.85 + Math.sin(phase * Math.PI * 2 * 6) * 0.15;
-          for (const e of exits) {
-            const rad = (3 + ign * 7) * flick;
-            const grd = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, rad);
-            grd.addColorStop(0, `rgba(215,238,255,${0.85 * ign})`);
-            grd.addColorStop(0.5, `rgba(110,170,255,${0.4 * ign})`);
-            grd.addColorStop(1, 'rgba(80,120,255,0)');
-            ctx.fillStyle = grd;
-            ctx.beginPath();
-            ctx.arc(e.x, e.y, rad, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        }
       }
 
       // ── Renderer (faithful forward-perspective starfield; no bodies) ──

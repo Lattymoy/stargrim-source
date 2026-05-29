@@ -104,12 +104,47 @@ function boost(opts, intensity, anim) {
       pulse = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2);
   }
   const frame = Math.floor(phase * FRAMES);
-  const lenScale = 0.78 + 0.34 * pulse * clamp01(intensity + 0.3);
+  let lenScale = 0.78 + 0.34 * pulse * clamp01(intensity + 0.3);
+  // Ignition scales with throttle: thrust 0 = engine cold/off, thrust 1 =
+  // full burn. Undefined thrust defaults to 1, so callers that don't pass it
+  // (bake, viewers) are byte-identical to before.
+  const thrust = opts && opts.thrust != null ? clamp01(opts.thrust) : 1;
+  pulse *= thrust;
+  lenScale *= thrust;
   return { phase, pulse, frame, lenScale, anim: anim || 'pulse' };
 }
 
 function flick(frame, i, seed) {
   return hash(frame * 131 + i * 17 + 1, (seed | 0) ^ 0x9e37);
+}
+
+// Cool the engine glow toward the hull's dark tones as ignition drops, so a
+// throttled-down engine reads as cold/off. Only used for thrust < 1 (callers
+// at full or unspecified thrust keep the exact original ramp).
+function mixHex(a, b, t) {
+  const pa = [
+    parseInt(a.slice(1, 3), 16),
+    parseInt(a.slice(3, 5), 16),
+    parseInt(a.slice(5, 7), 16),
+  ];
+  const pb = [
+    parseInt(b.slice(1, 3), 16),
+    parseInt(b.slice(3, 5), 16),
+    parseInt(b.slice(5, 7), 16),
+  ];
+  return (
+    '#' +
+    pa
+      .map((v, i) =>
+        Math.round(v + (pb[i] - v) * t)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  );
+}
+function coolGlow(glow, hull, ig) {
+  return glow.map((c, i) => mixHex(hull[i <= 1 ? T.DEEP : T.SHADOW], c, ig));
 }
 
 /** A short tapering RCS jet from a port outward along (dx,dy). */
@@ -648,9 +683,8 @@ function greeblesRear(grid, layout, P, spec) {
 }
 
 // Draw one rear-facing nozzle in the chosen shape (housing + glow).
-function drawNozzleRear(grid, P, e, shape, pulse) {
+function drawNozzleRear(grid, P, e, shape, pulse, g) {
   const h = P.hull;
-  const g = P.glow;
   const r = e.r;
   const coreR = Math.max(1, Math.round((r - 1) * (0.45 + 0.45 * pulse)));
 
@@ -734,9 +768,8 @@ function drawNozzleRear(grid, P, e, shape, pulse) {
 }
 
 // Millennium-Falcon-style wide thrust band for the rear view.
-function drawLongBandRear(grid, P, e, b, thrust, seed) {
+function drawLongBandRear(grid, P, e, b, thrust, seed, g) {
   const h = P.hull;
-  const g = P.glow;
   const hw = e.halfW || e.r * 3;
   const hh = e.r;
   // Housing bar with rounded ends.
@@ -774,7 +807,10 @@ function drawLongBandRear(grid, P, e, b, thrust, seed) {
 function enginesRear(grid, layout, P, spec, opts) {
   const r = layout.rear;
   if (!r.nozzles.length) return;
-  const g = P.glow;
+  // Ignition gate: undefined thrust = full (bake/viewers unchanged), else the
+  // glow cools toward cold hull tones as thrust drops to 0 (engine off).
+  const ignite = opts && opts.thrust != null ? clamp01(opts.thrust) : 1;
+  const g = ignite >= 1 ? P.glow : coolGlow(P.glow, P.hull, ignite);
   const b = boost(opts, clamp01(spec.engines.intensity), spec.engines.anim);
   const seed = spec.greebles.seed | 0;
   const thrust = clamp01((opts && opts.thrust) || 0);
@@ -794,7 +830,7 @@ function enginesRear(grid, layout, P, spec, opts) {
   // Long thrust band: one wide bar + flanking top/bottom verniers.
   if (isLong) {
     const e = r.nozzles[0];
-    drawLongBandRear(grid, P, e, b, thrust, seed);
+    drawLongBandRear(grid, P, e, b, thrust, seed, g);
     return;
   }
 
@@ -821,7 +857,7 @@ function enginesRear(grid, layout, P, spec, opts) {
   }
 
   for (const e of r.nozzles) {
-    drawNozzleRear(grid, P, e, shape, b.pulse);
+    drawNozzleRear(grid, P, e, shape, b.pulse, g);
     // Pulsing 4-point glint (round shapes only).
     if (round && b.pulse > 0.4) {
       grid.set(e.cx, e.cy - e.r, g[T.RIM]);

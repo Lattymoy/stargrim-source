@@ -58,8 +58,14 @@
         justify-content: center;
         padding: 0 0 6px;
       }
-      .archrow label { font-size: 12px; opacity: 0.7; }
-      .archrow select { font-size: 13px; padding: 3px 6px; }
+      .archrow label {
+        font-size: 12px;
+        opacity: 0.7;
+      }
+      .archrow select {
+        font-size: 13px;
+        padding: 3px 6px;
+      }
       .shipname {
         text-align: center;
         font-weight: 700;
@@ -236,7 +242,9 @@
         <div class="shipname" id="shipName">—</div>
         <div class="archrow">
           <label>Archetype</label>
-          <select id="archSel"><option value="">— custom —</option></select>
+          <select id="archSel">
+            <option value="">— custom —</option>
+          </select>
         </div>
         <div class="view">
           <div class="cap"><span>REAR (chase)</span><span class="hot" id="rearDim"></span></div>
@@ -331,7 +339,7 @@
       let playing = true;
       let phase = 0;
       let rcs = 'none';
-      let thrust = 0;
+      let thrust = 1;
       let deploy = 0;
       let damage = 0;
       let dead = false;
