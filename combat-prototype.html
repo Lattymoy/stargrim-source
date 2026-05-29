@@ -226,6 +226,12 @@
         WALK_ENTER: 30,           // ground speed above this -> mode='walk'
         FACING_FLIP: 30,          // |vx| above this in the OPPOSITE direction flips facing
         VISUAL_SPEED_LERP: 4,     // cadence-smoothing rate (higher = less jitter, more lag)
+        // --- dodge (swipe to dash + i-frames) ---
+        SWIPE_VEL: 1000,          // flick speed (screen px/sec) that triggers a dodge
+        DODGE_SPEED: 700,         // peak dash speed (world px/sec), eases out over DODGE_DUR
+        DODGE_DUR: 0.28,          // dash duration (sec)
+        DODGE_IFRAME: 0.22,       // invulnerable window from dash start (sec)
+        DODGE_CD: 0.5,            // cooldown before another dodge (sec)
         // --- weapon ---
         AIM_LERP: 12,             // how snappily the gun tracks the locked target (higher = tighter)
         // --- camera feel ---
@@ -909,6 +915,31 @@
         attackCd: 0,        // time until next attack allowed
         attackAnimT: -1,    // >=0 while a melee/fire flash plays
       };
+      // Swipe-dodge: a flick on the joystick fires a committed dash in
+      // the swipe direction with i-frames. t = elapsed dash time (-1 =
+      // not dodging), nx/ny = world dash direction, cd = cooldown left,
+      // ghosts = recent positions for the afterimage trail.
+      const dodge = { t: -1, nx: 0, ny: 0, cd: 0, ghosts: [] };
+      function tryDodge(nx, ny) {
+        if (dodge.t >= 0 || dodge.cd > 0) return; // already dashing / on cooldown
+        const m = Math.hypot(nx, ny);
+        if (m < 0.01) return;
+        dodge.nx = nx / m; dodge.ny = ny / m;
+        dodge.t = 0;
+        dodge.cd = TUNING.DODGE_CD;
+        dodge.ghosts.length = 0;
+        // Kick of dust off the back foot at the dash start.
+        for (let i = 0; i < 4; i++) {
+          particles.push({
+            kind: 'dust',
+            x: player.x - dodge.nx * 2 * TUNING.ZOOM + (Math.random() - 0.5) * 6,
+            y: player.y - dodge.ny * 1.5 * TUNING.ZOOM,
+            t: 0, life: 0.35 + Math.random() * 0.2,
+            size: 2 + Math.floor(Math.random() * 2),
+            variant: Math.floor(Math.random() * 3),
+          });
+        }
+      }
 
       const enemies = [];   // {x, y, hp, hitCd, dead}
       const pickups = [];   // {x, y, type:'hp'|'ammo'}
@@ -1551,7 +1582,26 @@
         actors.push({ kind: 'p', y: player.y });
         actors.sort((a, b) => a.y - b.y);
         for (const a of actors) {
-          if (a.kind === 'e') drawEnemy(a.e); else drawPlayer();
+          if (a.kind === 'e') {
+            drawEnemy(a.e);
+          } else {
+            // Dash afterimage: re-render the rig at recent positions
+            // with rising transparency (older = fainter) behind the
+            // live player. player.x/y are restored before the real draw.
+            if (dodge.t >= 0 && dodge.ghosts.length) {
+              const rx = player.x, ry = player.y;
+              const n = dodge.ghosts.length;
+              for (let i = 0; i < n; i++) {
+                const g = dodge.ghosts[i];
+                ctx.globalAlpha = 0.1 + 0.22 * (i / n);
+                player.x = g.x; player.y = g.y;
+                drawPlayer();
+              }
+              ctx.globalAlpha = 1;
+              player.x = rx; player.y = ry;
+            }
+            drawPlayer();
+          }
         }
         const fxT = performance.now() / 1000;
         drawSmoke(fxT, pose.zoom);
@@ -1589,11 +1639,23 @@
         e.preventDefault();
         joy.active = true; joy.pointerId = e.pointerId;
         joy.baseX = e.clientX; joy.baseY = e.clientY; joy.knobX = e.clientX; joy.knobY = e.clientY;
+        joy.lastMoveT = performance.now(); joy.lastX = e.clientX; joy.lastY = e.clientY;
         updateJoyOutput(); updateJoyVisual();
         joyZone.setPointerCapture(e.pointerId);
       });
       joyZone.addEventListener('pointermove', (e) => {
         if (!joy.active || e.pointerId !== joy.pointerId) return;
+        // Flick detection: a high-velocity swipe (distinct from a slow
+        // move-drag) fires a dodge in the swipe direction. Screen dir
+        // maps 1:1 to world dir (x = x, screen-down = +depth).
+        const now = performance.now();
+        const mdt = (now - joy.lastMoveT) / 1000;
+        if (mdt > 0) {
+          const vsx = (e.clientX - joy.lastX) / mdt;
+          const vsy = (e.clientY - joy.lastY) / mdt;
+          if (Math.hypot(vsx, vsy) > TUNING.SWIPE_VEL) tryDodge(vsx, vsy);
+        }
+        joy.lastMoveT = now; joy.lastX = e.clientX; joy.lastY = e.clientY;
         joy.knobX = e.clientX; joy.knobY = e.clientY; updateJoyOutput(); updateJoyVisual();
       });
       function endJoy(e) {
@@ -1626,6 +1688,11 @@
         { key: 'ACCEL',             min: 4,   max: 30,  step: 1    },
         { key: 'FACING_LERP',       min: 4,   max: 30,  step: 1    },
         { key: 'AIM_LERP',          min: 3,   max: 30,  step: 1    },
+        { key: 'SWIPE_VEL',         min: 400, max: 2500, step: 50  },
+        { key: 'DODGE_SPEED',       min: 300, max: 1200, step: 20  },
+        { key: 'DODGE_DUR',         min: 0.15, max: 0.5, step: 0.01 },
+        { key: 'DODGE_IFRAME',      min: 0.1, max: 0.5, step: 0.01 },
+        { key: 'DODGE_CD',          min: 0.1, max: 1.5, step: 0.05 },
         { key: 'VISUAL_SPEED_LERP', min: 4,   max: 30,  step: 1    },
         { key: 'WALK_SPEED',        min: 1,   max: 5,   step: 0.1  },
         { key: 'DIST_PER_CYCLE',    min: 14,  max: 100, step: 2    },
@@ -1767,11 +1834,29 @@
         lastT = t;
 
         // movement
-        player.targetVx = joy.nx * TUNING.MAX_SPEED;
-        player.targetVy = joy.ny * TUNING.MAX_SPEED;
-        const a = smoothK(TUNING.ACCEL, dt);
-        player.vx += (player.targetVx - player.vx) * a;
-        player.vy += (player.targetVy - player.vy) * a;
+        dodge.cd = Math.max(0, dodge.cd - dt);
+        if (dodge.t >= 0) {
+          // Committed dash: ease-out burst along the swipe direction,
+          // joystick steering is ignored for the duration. Capture the
+          // trail for the afterimage ghosts.
+          dodge.t += dt;
+          const tau = dodge.t / TUNING.DODGE_DUR;
+          if (tau >= 1) {
+            dodge.t = -1; player.vx = 0; player.vy = 0;
+          } else {
+            const spd = TUNING.DODGE_SPEED * (1 - tau) * (1 - tau);
+            player.vx = dodge.nx * spd;
+            player.vy = dodge.ny * spd;
+            dodge.ghosts.push({ x: player.x, y: player.y, facing });
+            if (dodge.ghosts.length > 5) dodge.ghosts.shift();
+          }
+        } else {
+          player.targetVx = joy.nx * TUNING.MAX_SPEED;
+          player.targetVy = joy.ny * TUNING.MAX_SPEED;
+          const a = smoothK(TUNING.ACCEL, dt);
+          player.vx += (player.targetVx - player.vx) * a;
+          player.vy += (player.targetVy - player.vy) * a;
+        }
         player.x += player.vx * dt;
         player.y += player.vy * dt;
         player.y = Math.max(0, Math.min(corridorDepth(), player.y)); // clamp to corridor
@@ -1803,6 +1888,7 @@
         if (spawnTimer <= 0) { spawnEnemy(); spawnTimer = TUNING.SPAWN_INTERVAL; }
 
         // enemy AI - approach the player; hit when in contact range
+        const invuln = dodge.t >= 0 && dodge.t < TUNING.DODGE_IFRAME;
         for (const e of enemies) {
           if (e.dead) continue;
           const dx = player.x - e.x, dy = player.y - e.y;
@@ -1812,7 +1898,7 @@
             e.y += (dy / d) * TUNING.ENEMY_SPEED * dt;
           }
           e.hitCd -= dt;
-          if (d <= TUNING.ENEMY_CONTACT_RANGE && e.hitCd <= 0) {
+          if (d <= TUNING.ENEMY_CONTACT_RANGE && e.hitCd <= 0 && !invuln) {
             player.hp = Math.max(0, player.hp - TUNING.ENEMY_DMG);
             e.hitCd = TUNING.ENEMY_HIT_CD;
           }
@@ -1827,9 +1913,9 @@
           // threat...
           player.targetFacingDir = tgt.e.x >= player.x ? 1 : -1;
           // ...and only strike once actually facing it. No shooting (or
-          // swinging) over the shoulder - the turn happens first, the
-          // hit lands once facing has caught up.
-          if (player.attackCd <= 0 && (w.melee || w.ammo > 0) && facing === player.targetFacingDir) {
+          // swinging) over the shoulder, and no attacking mid-dodge -
+          // the dash is a committed defensive move.
+          if (player.attackCd <= 0 && dodge.t < 0 && (w.melee || w.ammo > 0) && facing === player.targetFacingDir) {
             doAttack(tgt);
           }
         }
