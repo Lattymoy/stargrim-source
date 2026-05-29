@@ -116,3 +116,17 @@ export const TEMPERATE_CLOUD_RGB = rampRgb(TEMPERATE_CLOUD);
 export const TEMPERATE_LAND_RAMP_RGB = Object.fromEntries(
   Object.entries(TEMPERATE_LAND_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Station hull (metal) + solar-panel ramps, in the ship art language. */
+export const STATION_HULL = ['#15171c', '#2a2f38', '#444c58', '#646e7c', '#8893a0', '#b6c0cc'];
+export const STATION_PANEL = ['#0a1428', '#13203e', '#1d3360', '#2c4f92', '#4a78c8', '#88b0e8'];
+export const STATION_HULL_RGB = rampRgb(STATION_HULL);
+export const STATION_PANEL_RGB = rampRgb(STATION_PANEL);
+
+/** Emissive accent colors (nav beacons), picked per station by seed. */
+export const STATION_ACCENTS = {
+  red: [240, 60, 60],
+  green: [70, 230, 110],
+  cyan: [80, 210, 240],
+  amber: [245, 180, 50],
+};

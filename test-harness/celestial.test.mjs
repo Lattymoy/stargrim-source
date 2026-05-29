@@ -232,4 +232,30 @@ ok7('does not mutate base', (() => {
 })());
 
 console.log(`celestial-vary: ${p7} passed, ${f7} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 ? 1 : 0);
+
+// ── station (built structure) discrete config + ramps ──
+import { STATION_HULL, STATION_PANEL, STATION_ACCENTS } from '../src/space/celestial/palette.js';
+import { stationConfig } from '../src/space/celestial/station.js';
+
+let p8 = 0, f8 = 0;
+const ok8 = (n, c) => { if (c) p8++; else { f8++; console.error('FAIL:', n); } };
+
+ok8('stationConfig deterministic', (() => {
+  const a = stationConfig(909), b = stationConfig(909);
+  return a.ringStyle === b.ringStyle && a.accent === b.accent;
+})());
+ok8('stationConfig ringStyle 0..2, accent valid', (() => {
+  const keys = Object.keys(STATION_ACCENTS);
+  for (let s = 0; s < 300; s++) { const c = stationConfig(s * 4099); if (c.ringStyle < 0 || c.ringStyle > 2 || !keys.includes(c.accent)) return false; }
+  return true;
+})());
+ok8('station configs vary across seeds', (() => {
+  const styles = new Set();
+  for (let s = 0; s < 200; s++) styles.add(stationConfig(s * 131).ringStyle);
+  return styles.size >= 2;
+})());
+ok8('station ramps 6-stop hex', [STATION_HULL, STATION_PANEL].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+ok8('station accents are rgb triples', Object.values(STATION_ACCENTS).every((c) => c.length === 3 && c.every((v) => v >= 0 && v <= 255)));
+
+console.log(`celestial-station: ${p8} passed, ${f8} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 ? 1 : 0);

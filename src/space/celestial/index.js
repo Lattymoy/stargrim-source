@@ -15,6 +15,7 @@ import { renderRock } from './rocky.js';
 import { renderIce } from './ice.js';
 import { renderScorched } from './scorched.js';
 import { renderTemperate } from './temperate.js';
+import { renderStation } from './station.js';
 import { STAR_RAMPS } from './palette.js';
 
 export {
@@ -26,6 +27,7 @@ export {
   renderIce,
   renderScorched,
   renderTemperate,
+  renderStation,
 };
 
 /**
@@ -36,6 +38,7 @@ export {
  */
 export function renderBody(spec) {
   if (spec.type === 'star') return renderStar(spec);
+  if (spec.type === 'station') return renderStation(spec);
   if (spec.type === 'moon') {
     return renderRock({ ...spec, variant: spec.variant != null ? spec.variant : 0 });
   }
