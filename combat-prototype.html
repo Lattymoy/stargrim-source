@@ -1357,13 +1357,30 @@
 
         const rp = reloading ? reloadPose(t) : null;
 
+        // Arm raise: orbit the hand targets around the shoulders by the
+        // aim angle so the whole arm lifts (up) / lowers (down) to
+        // track the target, not just the wrist rotating the gun. At
+        // aim 0 this reduces to the original rest pose. Support hand is
+        // left at the magwell while reloading.
+        const aimR = (aimSmooth * Math.PI) / 180;
+        const aca = Math.cos(aimR), asa = Math.sin(aimR);
+        const grhx = T.gunHandX - gunSh.x, grhy = T.gunHandY - gunSh.y;
+        const gunHandX = gunSh.x + (grhx * aca - grhy * asa) - kx;
+        const gunHandY = gunSh.y + (grhx * asa + grhy * aca) + bob - ky + leadUp;
         const gunArm = solveArm(
-          gunSh.x, gunSh.y, T.gunHandX - kx, T.gunHandY + bob - ky + leadUp,
+          gunSh.x, gunSh.y, gunHandX, gunHandY,
           T.gunElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
+        let supHandX, supHandY;
+        if (rp) {
+          supHandX = T.supHandX + rp.dx;
+          supHandY = T.supHandY + bob + rp.dy;
+        } else {
+          const srhx = T.supHandX - supSh.x, srhy = T.supHandY - supSh.y;
+          supHandX = supSh.x + (srhx * aca - srhy * asa) - kx;
+          supHandY = supSh.y + (srhx * asa + srhy * aca) + bob - ky + leadUp;
+        }
         const supArm = solveArm(
-          supSh.x, supSh.y,
-          rp ? T.supHandX + rp.dx : T.supHandX - kx,
-          rp ? T.supHandY + bob + rp.dy : T.supHandY + bob - ky + leadUp,
+          supSh.x, supSh.y, supHandX, supHandY,
           T.supElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
 
         const aR = (aimEff * Math.PI) / 180, ac = Math.cos(aR), as = Math.sin(aR);
@@ -1801,24 +1818,31 @@
           }
         }
 
-        // auto target + attack
+        // auto target + attack + aim (single target lookup, shared)
         player.attackCd -= dt;
         const w = curWeapon();
-        if (player.attackCd <= 0) {
-          const tgt = nearestEnemyInRange(w.range);
-          if (tgt && (w.melee || w.ammo > 0)) doAttack(tgt);
+        const tgt = nearestEnemyInRange(w.range);
+        if (tgt) {
+          // Square up to the nearest in-range enemy: turn to face the
+          // threat...
+          player.targetFacingDir = tgt.e.x >= player.x ? 1 : -1;
+          // ...and only strike once actually facing it. No shooting (or
+          // swinging) over the shoulder - the turn happens first, the
+          // hit lands once facing has caught up.
+          if (player.attackCd <= 0 && (w.melee || w.ammo > 0) && facing === player.targetFacingDir) {
+            doAttack(tgt);
+          }
         }
-        // Dynamic aim: rotate the gun toward the nearest in-range enemy,
-        // smoothly lerped so it tracks without twitching. The aim angle
-        // is the grip->chest vector in screen space (camera + bob
-        // independent), measured in the gun's local frame so it works
-        // for either facing. Returns to neutral (0) when nothing is in
-        // range. drawPlayer reads aimSmooth for the barrel rotation, so
-        // the muzzle flash / casing / bullet all exit along it.
+        // Dynamic aim: rotate the gun toward the locked target, smoothly
+        // lerped so it tracks without twitching. The aim angle is the
+        // grip->chest vector in screen space (camera + bob independent),
+        // measured in the gun's local frame so it works for either
+        // facing. Returns to neutral (0) when nothing is in range.
+        // drawPlayer reads aimSmooth for the barrel + arm raise, so the
+        // muzzle flash / casing / bullet all exit along it.
         if (!w.melee) {
           const z = pose.zoom;
           const at = WEAPON_DEFAULTS[w.key];
-          const tgt = nearestEnemyInRange(w.range);
           let targetAim = 0;
           if (tgt) {
             const dxScreen = (tgt.e.x - player.x) - facing * at.gunHandX * z;
