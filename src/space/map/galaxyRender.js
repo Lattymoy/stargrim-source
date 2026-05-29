@@ -279,7 +279,7 @@ export function renderGalaxy(spec) {
   }
 
   // ── Navigable system nodes (class-coloured markers) ──
-  if (N >= 120) {
+  if (N >= 120 && g.nodes) {
     const dot = zoom >= 3 ? 2 : 1;
     const glow = Math.max(3, Math.round(1 + zoom));
     for (const n of g.nodes) {

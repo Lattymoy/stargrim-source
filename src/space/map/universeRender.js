@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { queryUniverse } from './universeGen.js';
+import { generateGalaxyLite } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 
 /** Visual tuning. */
@@ -35,13 +36,21 @@ const TYPE_TINT = {
 // Cache shrunk galaxy sprites by seed + size bucket (renderGalaxy reuses
 // one canvas, so we copy into our own keepable canvas).
 const _spriteCache = new Map();
+function bucketFor(apx) {
+  return apx <= 20 ? 20 : apx <= 36 ? 36 : apx <= 56 ? 56 : 80;
+}
+function spriteKey(galaxySeed, apx) {
+  return galaxySeed + ':' + bucketFor(apx);
+}
 function galaxySprite(galaxySeed, apx) {
-  const bucket = apx <= 20 ? 20 : apx <= 36 ? 36 : apx <= 56 ? 56 : 80;
+  const bucket = bucketFor(apx);
   const key = galaxySeed + ':' + bucket;
   let c = _spriteCache.get(key);
   if (!c) {
+    // Lite galaxy: no system nodes (never shown at sprite scale), so a
+    // sprite costs a haze render, not hundreds of node generations.
     const res = renderGalaxy({
-      seed: galaxySeed,
+      galaxy: generateGalaxyLite(galaxySeed),
       rotation: 0,
       tuning: { ...GALAXY_RENDER_TUNING, NATIVE: bucket, POINTS: 0.5, TURB: 0.4 },
     });
@@ -105,24 +114,26 @@ export function renderUniverse(spec) {
   nodes.sort((a, b) => a.radius - b.radius);
 
   cctx.imageSmoothingEnabled = false;
-  let drawn = 0;
+  let genBudget = 14; // cap NEW sprite renders per frame; uncached -> dot for now
   for (const n of nodes) {
     const sx = half + (n.x - panX) * pxPerUnit;
     const sy = half + (n.y - panY) * pxPerUnit;
     const apx = n.radius * 2 * pxPerUnit * T.SPRITE;
     if (sx < -apx || sx > N + apx || sy < -apx || sy > N + apx) continue;
 
-    if (apx < 7) {
+    const asDot = apx < 7;
+    const cached = !asDot && _spriteCache.has(spriteKey(n.galaxySeed, apx | 0));
+    if (asDot || (!cached && genBudget <= 0)) {
       const t = TYPE_TINT[n.type] || [200, 200, 220];
       const a = (0.35 + 0.5 * n.mag).toFixed(2);
       cctx.fillStyle = `rgba(${t[0]},${t[1]},${t[2]},${a})`;
       cctx.fillRect((sx | 0) - 1, (sy | 0) - 1, 2, 2);
       cctx.fillStyle = `rgba(${t[0]},${t[1]},${t[2]},0.15)`;
       cctx.fillRect((sx | 0) - 2, (sy | 0) - 2, 4, 4);
-    } else if (drawn < 220) {
+    } else {
+      if (!cached) genBudget--;
       const sprite = galaxySprite(n.galaxySeed, apx | 0);
       cctx.drawImage(sprite, sx - apx / 2, sy - apx / 2, apx, apx);
-      drawn++;
     }
   }
 

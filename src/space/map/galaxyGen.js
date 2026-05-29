@@ -182,6 +182,41 @@ export function galaxyTypeOf(seed) {
   return pickType(makeRng(seed >>> 0));
 }
 
+// Shared prefix: type, orientation, params, black-hole - identical rng
+// order for both the full and lite generators (so a lite sprite matches
+// the real galaxy exactly).
+function galaxyShape(galaxySeed, forceType) {
+  const seed = galaxySeed >>> 0;
+  const rng = makeRng(seed);
+  let type = pickType(rng);
+  if (forceType && GALAXY_TYPES.includes(forceType)) type = forceType;
+  const orientation = rng() * Math.PI * 2;
+  const params = buildParams(type, rng);
+  const hasBlackHole = type === 'irregular' ? rng() < 0.5 : true;
+  return { seed, rng, type, orientation, params, hasBlackHole };
+}
+
+/**
+ * Galaxy WITHOUT its system nodes (params/type/orientation/black-hole
+ * only). For drawing a galaxy as a small sprite, where the navigable
+ * nodes are never shown - skips generating hundreds of nodes per sprite.
+ * Identical type/params/orientation to generateGalaxy for the same seed.
+ * @param {number} galaxySeed
+ * @param {string|null} forceType
+ * @returns {object}
+ */
+export function generateGalaxyLite(galaxySeed, forceType = null) {
+  const { seed, type, orientation, params, hasBlackHole } = galaxyShape(galaxySeed, forceType);
+  return {
+    seed,
+    name: `PCG-${seed.toString(36).toUpperCase()}`,
+    type,
+    orientation,
+    hasBlackHole,
+    params,
+  };
+}
+
 /**
  * Generate a deterministic galaxy from a seed.
  * @param {number} galaxySeed
@@ -193,13 +228,7 @@ export function galaxyTypeOf(seed) {
  * }}
  */
 export function generateGalaxy(galaxySeed, forceType = null) {
-  const seed = galaxySeed >>> 0;
-  const rng = makeRng(seed);
-  let type = pickType(rng);
-  if (forceType && GALAXY_TYPES.includes(forceType)) type = forceType;
-  const orientation = rng() * Math.PI * 2;
-  const params = buildParams(type, rng);
-  const hasBlackHole = type === 'irregular' ? rng() < 0.5 : true;
+  const { seed, rng, type, orientation, params, hasBlackHole } = galaxyShape(galaxySeed, forceType);
   const nodeCount = baseCount(type, rng);
 
   const nodes = [];
