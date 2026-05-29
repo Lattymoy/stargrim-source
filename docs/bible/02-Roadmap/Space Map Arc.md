@@ -106,3 +106,27 @@ name uniqueness.
 - Node star class MUST equal `generateSystem(node.systemSeed).center.class`
   (shared `pickStarClass`) so a node's sprite never lies about its system.
 - Determinism is sacred: same seed, same cosmos, verified by harness.
+
+## Map backdrops (shipped)
+
+Parallax backdrops in `src/space/map/mapBackdrop.js`, opt-in so they never
+touch the universe sprite path:
+
+- **Galaxy** (`drawGalaxyBackdrop`, `renderGalaxy` via `spec.backdrop:true`):
+  deep-space fill + near-fixed intergalactic starfield + a scatter of
+  distant galaxy-cluster smudges at moderate parallax (pan + zoom response
+  scaled down so they sit behind the galaxy). Clusters are synthetic-from-
+  seed today; the fn also accepts a real-neighbours array, so the Phase 5
+  map shell can pass the galaxy's actual universe neighbours (the smudges
+  in the distance become places you can fly to). Haze is alpha-blended over
+  the backdrop (separate canvas) instead of `putImageData`, preserving the
+  transparent-void sprite path. Tuning: BG_BRIGHT/BG_DUST/BG_CLUSTERS/
+  BG_PARALLAX.
+- **Universe** (`drawUniverseBackdrop`): base fill + vignette + two endless
+  cell-hashed parallax layers (slow far starfield, dimmer distant galaxy
+  smudges) drifting at a fraction of camera pan; navigable galaxies read as
+  the near layer. Endless via `mixSeed` per-cell hashing with a cell-count
+  guard for extreme zoom-out. Tuning: BG_BRIGHT/BG_DUST/BG_FAR/BG_PARALLAX.
+
+Both verified by executing the renderers under a canvas mock (no throws,
+all galaxy types + universe at multiple zoom/pan).
