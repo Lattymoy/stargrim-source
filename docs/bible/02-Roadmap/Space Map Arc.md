@@ -6,14 +6,15 @@ one persistent cosmos.
 
 ## The hierarchy
 
-| Tier | What | Mode |
-|---|---|---|
-| **Star map** | The current solar system (star/black-hole center, planets on orbits, station, stargate). Reads `generateSystem()`. | Nav UI only (not piloted) |
-| **Galaxy map** | A full galaxy of seeded system-nodes (star sprites), black hole at center, layout shaped by galaxy type. | Nav UI picker **and** piloted top-down traversal |
-| **Universe map** | A near-infinite field of seeded galaxy-nodes (galaxy sprites). | Nav UI picker **and** piloted top-down traversal |
+| Tier             | What                                                                                                               | Mode                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| **Star map**     | The current solar system (star/black-hole center, planets on orbits, station, stargate). Reads `generateSystem()`. | Nav UI only (not piloted)                        |
+| **Galaxy map**   | A full galaxy of seeded system-nodes (star sprites), black hole at center, layout shaped by galaxy type.           | Nav UI picker **and** piloted top-down traversal |
+| **Universe map** | A near-infinite field of seeded galaxy-nodes (galaxy sprites).                                                     | Nav UI picker **and** piloted top-down traversal |
 
 Galaxy and universe are the **same component** (seeded node field + pan/zoom
-+ target-a-node + pilot-across), differing only in node sprite and scale.
+
+- target-a-node + pilot-across), differing only in node sprite and scale.
 
 ## Two load-bearing ideas
 
@@ -23,7 +24,7 @@ Galaxy and universe are the **same component** (seeded node field + pan/zoom
    root seed, same universe, forever. The infinite universe is generated per
    visible chunk (chunk seed = `mixSeed(universeSeed, chunkX, chunkY)`), so
    it is endless but cheap and reproducible.
-2. **Self-similarity.** A galaxy rendered small *is* a universe node sprite.
+2. **Self-similarity.** A galaxy rendered small _is_ a universe node sprite.
    One galaxy renderer serves the galaxy tier (full screen) and the universe
    node (tiny).
 
@@ -81,6 +82,7 @@ aggregate distribution matches the weights to within 2%; no LCG first-draw
 bias; no degenerate galaxies.
 
 Fixes applied:
+
 - **Names** are now `PCG-<seed base36>` (unique per uint32 seed). The old
   `seed % 100000` repeated every 100k seeds.
 - **Rim soft-clamp.** `clampDisc` used to hard-pin overflow nodes onto the
@@ -142,9 +144,28 @@ flight-view seed mapping), moon/station markers, real cached star sprite
 at centre, real cached stargate sprite at the system edge (fly-out point).
 World-unit pan + zoom (same primitive as galaxy/universe). Per-seed cache
 of system + star/gate sprites. Tuner STAR MAP body with orbital-time
-animation (TIME_SCALE * ROT).
+animation (TIME_SCALE \* ROT).
 
 Fixed alongside: the flat-RANGES key collisions the map tier exposed.
 `buildSliders` now honours a per-body `ranges` override; galaxy/universe
 carry NATIVE overrides (180/200 were clamped to 96 on body switch via the
 shared NATIVE [16,96]) and starmap carries NATIVE + SPAN overrides.
+
+## Deep audit (2026-05-29)
+
+Whole arc + tuner audited before the celestial-polish phase. Result: data
+layer + renderers determinism-clean (`space-data` 43, `celestial` all green,
+`space-map` 26), all 17 tuner bodies + 3 map tiers execute without throwing
+under a canvas mock at multiple zoom/pan/time.
+
+Bug class fixed (flat RANGES + build-time clamp): slider names are shared
+across bodies, so a reused name with a different range, or a default outside
+its range, silently breaks. Found + fixed: CORE (3-way collision), NATIVE
+(galaxy 180 / universe 200 clamped to 96 on body switch), SPAN (star map
+~1300 vs universe 2-16), PULSE (cracked default 3 vs range 4-16). Now
+guarded permanently by `test-harness/tuner-audit.mjs` (in `test:fast`): it
+runs the tuner init under a DOM mock and asserts no duplicate ranges, no
+out-of-range defaults, no unresolved/dead sliders.
+
+Star-map follow-up noted for polish: it draws its own seeded starfield and
+ignores `sys.bgStars`; using `sys.bgStars` would match the flight view.

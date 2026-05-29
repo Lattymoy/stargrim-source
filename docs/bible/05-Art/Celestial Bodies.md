@@ -52,6 +52,7 @@ LOCKED at the `STAR_TUNING` defaults in `src/space/celestial/star.js` (shared ac
 ### Planets / moon / station / stargate / asteroids
 
 Not built yet. Each is a new surface sampler on the shared model:
+
 - gas_giant: [LOCKED 2026-05-29] latitude bands warped by turbulence + fine detail + a seeded storm oval, lit, 4 ramp variants. `gasGiant.js` (`gasSurface` pure sampler + `renderGasGiant`); `GAS_TUNING` defaults are the locked look.
 - temperate: ocean/continent noise threshold + polar ice caps + optional clouds + atmosphere rim, lit.
 - scorched: dark crust + hot lava-crack network (partly self-lit), lit.
@@ -68,3 +69,37 @@ Not built yet. Each is a new surface sampler on the shared model:
 - `celestial-tuner.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
+
+---
+
+## Polish pass targets (next phase, 2026-05-29)
+
+Procedural-richness pass across every class/POI. Workflow unchanged: one
+body at a time, design -> solo-tune in `celestial-tuner.html` -> lock ->
+next. Bulk design forbidden. Re-tuning a LOCKED body (#1-5) needs explicit
+approval. Items below are CANDIDATES, not commitments.
+
+| Body                | Candidate procedural additions                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Star                | Solar flares / prominences arcing off the limb; seeded sunspots; class-specific corona shape + density; occasional CME flicker |
+| Gas giant           | More/varied storm ovals; band turbulence + eddies; polar vortex; differential band rotation; ring opt-in tuning                |
+| Rocky               | Impact rays; tectonic ridges/canyons; albedo patches; light polar frost on some seeds                                          |
+| Ice                 | Fracture lines; subsurface-ocean tint; cryovolcano plumes; fresh-ice bright patches                                            |
+| Scorched            | Pulsing lava-flow rivers; ash plumes; cooling-crust crackle; ember flicker                                                     |
+| Temperate           | Night-side city lights; independently drifting cloud systems; polar aurora; biome tint variety (desert/forest/tundra)          |
+| Station             | Blinking nav/hazard lights; rotating section; docking-bay glow; antenna/panel variety; hull weathering                         |
+| Black hole          | Disk hotspots + flicker; jet variation; lensed star-streaks; photon-ring shimmer                                               |
+| Neutron star        | Beam-sweep variety; magnetic-field arcs; surface glow pulse                                                                    |
+| Comet               | Tail streamers + flicker; nucleus jets; coma turbulence; fragment debris on some seeds                                         |
+| Asteroid / field    | Mineral-vein tints; tumble variety; field size distribution + dust haze; rare metallic glint                                   |
+| Stargate            | Portal energy arcs/lightning; node-blink patterns; hull battle-scars; per-destination colour variant                           |
+| Derelict            | Flickering power lights; venting gas; sparks; varied wreck silhouettes; debris density                                         |
+| Cracked (shattered) | Animated lava plumes; debris-orbit variety; cooling-crust gradient; secondary fractures                                        |
+| Rings               | Shepherd gaps; density waves; colour variation; shadow cast onto planet                                                        |
+| Backdrop (panorama) | Nebula clouds; star-density bands; distant-galaxy hints; dust lanes                                                            |
+
+Each body's `*Config` purity fn is the seeded hook for new feature layers
+(see `asteroidConfig`, `cometConfig`, `crackedConfig`, `derelictConfig`,
+`stargateConfig`, `stationConfig`, `neutronConfig`, `blackHoleConfig`,
+`ringConfig`, `backdropConfig`). Keep feature gates + variation on
+`randSeed` (uniform), not `hashSeed` (lossy, locked-surface placement only).
