@@ -1341,12 +1341,40 @@ function hardpointFront(grid, P, x, y, deploy, pulse) {
   }
 }
 
-function hardpointRear(grid, P, x, y, deploy) {
+function hardpointRear(grid, P, x, y, deploy, pulse) {
   const h = P.hull;
   const a = P.accent;
-  grid.set(x, y, h[T.MID_SHADOW]); // housing back
+  const g = P.glow;
+  // Armored blister pod (always): lit crown over a shadowed skirt.
+  grid.set(x, y, h[T.MID_SHADOW]);
   grid.set(x, y - 1, h[T.LIGHT]);
-  if (deploy > 0.5) grid.set(x, y, deploy > 0.85 ? a[T.RIM] : h[T.DEEP]); // bay opens + powers
+  grid.set(x - 1, y, h[T.SHADOW]);
+  grid.set(x + 1, y, h[T.SHADOW]);
+  if (deploy <= 0.05) {
+    grid.set(x, y, a[T.SHADOW]); // closed seam
+    return;
+  }
+  if (deploy <= 0.85) {
+    // Opening: bay panels split aside, breech begins charging.
+    grid.set(x - 1, y, h[T.DEEP]);
+    grid.set(x + 1, y, h[T.DEEP]);
+    grid.set(x, y - 1, h[T.MID_SHADOW]); // crown lifts
+    grid.set(x, y, deploy > 0.5 ? a[T.BASE] : a[T.SHADOW]); // charging core
+    return;
+  }
+  // ACTIVATED: powered emitter - hot core, glow halo, pulsing side vents,
+  // with the housing frame still reading around it.
+  grid.set(x - 1, y - 1, h[T.LIGHT]);
+  grid.set(x + 1, y - 1, h[T.LIGHT]);
+  grid.set(x, y - 1, g[T.LIGHT]); // upper glow
+  grid.set(x, y + 1, g[T.BASE]); // lower vent
+  grid.set(x, y, g[T.RIM]); // hot core
+  grid.set(x - 1, y, pulse > 0.5 ? a[T.RIM] : g[T.BASE]); // side vents pulse
+  grid.set(x + 1, y, pulse > 0.5 ? a[T.RIM] : g[T.BASE]);
+  if (pulse > 0.6) {
+    grid.set(x - 1, y + 1, a[T.LIGHT]); // charge flare
+    grid.set(x + 1, y + 1, a[T.LIGHT]);
+  }
 }
 
 function weaponsSide(grid, layout, P, spec, opts) {
@@ -1363,8 +1391,10 @@ function weaponsRear(grid, layout, P, spec, opts) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
   const deploy = clamp01((opts && opts.deploy) || 0);
+  const phase = (((((opts && opts.phase) || 0) % 1) + 1) % 1) * Math.PI * 2;
+  const pulse = 0.5 + 0.5 * Math.sin(phase);
   for (const p of rearHardpoints(layout.rear, w.mount, w.count))
-    hardpointRear(grid, P, p.x, p.y, deploy);
+    hardpointRear(grid, P, p.x, p.y, deploy, pulse);
 }
 
 function weaponsFront(grid, layout, P, spec, opts) {
