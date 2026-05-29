@@ -1844,7 +1844,11 @@
           const z = pose.zoom;
           const at = WEAPON_DEFAULTS[w.key];
           let targetAim = 0;
-          if (tgt) {
+          // Only track the target while actually facing it. With the
+          // player's back to the enemy the arm holds neutral (forward
+          // in the facing direction) instead of reaching backward, and
+          // eases back onto the target as the turn completes.
+          if (tgt && facing === (tgt.e.x >= player.x ? 1 : -1)) {
             const dxScreen = (tgt.e.x - player.x) - facing * at.gunHandX * z;
             const dyScreen = (tgt.e.y - player.y) + (at.gunHandY - 6) * z;
             targetAim = (Math.atan2(-dyScreen, facing * dxScreen) * 180) / Math.PI;
