@@ -597,6 +597,60 @@ function drawNozzleRear(grid, P, e, shape, pulse) {
   grid.set(e.cx, e.cy, g[T.RIM]);
 }
 
+// Millennium-Falcon-style wide thrust band for the rear view.
+function drawLongBandRear(grid, P, e, b, thrust, seed) {
+  const h = P.hull;
+  const g = P.glow;
+  const hw = e.halfW || e.r * 3;
+  const hh = e.r;
+  // Housing bar with rounded ends.
+  for (let dy = -hh - 1; dy <= hh + 1; dy++) {
+    const edge = Math.abs(dy) >= hh + 1;
+    const rowW = edge ? hw - 1 : hw + 1;
+    setSpan(grid, e.cy + dy, e.cx - rowW, e.cx + rowW, edge ? h[T.DEEP] : h[T.SHADOW]);
+  }
+  // Glow band, vertical tonal ramp, slightly inset at the top/bottom rows.
+  for (let dy = -hh; dy <= hh; dy++) {
+    const ty = Math.abs(dy) / (hh || 1);
+    const rowW = Math.abs(dy) === hh ? hw - 1 : hw;
+    const col = ty < 0.34 ? g[T.LIGHT] : ty < 0.7 ? g[T.BASE] : g[T.SHADOW];
+    setSpan(grid, e.cy + dy, e.cx - rowW, e.cx + rowW, col);
+  }
+  // Hot pulsing core line + glowing end caps.
+  const ch = Math.round(hw * (0.45 + 0.5 * b.pulse));
+  setSpan(grid, e.cy, e.cx - ch, e.cx + ch, g[T.RIM]);
+  grid.set(e.cx - hw, e.cy, g[T.BASE]);
+  grid.set(e.cx + hw, e.cy, g[T.BASE]);
+  // Sparkle flicker along the upper edge.
+  for (let i = -hw; i <= hw; i += 2) {
+    if (flick(b.frame, i + e.cx, seed) < 0.3) grid.set(e.cx + i, e.cy - hh, g[T.BASE]);
+  }
+  // Exhaust haze toward the camera (downward), depth grows with thrust.
+  const hazeRows = 1 + Math.round(thrust * 3);
+  for (let yy = e.cy - hh - 1; yy >= Math.max(0, e.cy - hh - hazeRows); yy--) {
+    const w = Math.max(0, hw - (e.cy - hh - yy) * 2);
+    if (w > 0 && flick(b.frame, yy * 3 + e.cx, seed) < 0.5)
+      setSpan(grid, yy, e.cx - w, e.cx + w, g[T.SHADOW]);
+  }
+}
+
+// Small top + bottom vernier thrusters flanking a main nozzle (rear view).
+function rearSubBoosters(grid, P, e, b, seed) {
+  const g = P.glow;
+  const h = P.hull;
+  const span = (e.halfW || e.r) + 1;
+  for (const dy of [e.r + 2, -e.r - 2]) {
+    const cy = e.cy + dy;
+    if (cy < 0 || cy >= grid.height) continue;
+    for (const sx of e.halfW ? [-span + 1, 0, span - 1] : [0]) {
+      const cx = e.cx + sx;
+      disc(grid, cx, cy, 1, h[T.SHADOW]); // housing
+      grid.set(cx, cy, b.pulse > 0.4 ? g[T.RIM] : g[T.LIGHT]); // glow core
+      if (flick(b.frame, cy + cx, seed) < 0.4) grid.set(cx, cy + (dy > 0 ? 1 : -1), g[T.BASE]);
+    }
+  }
+}
+
 function enginesRear(grid, layout, P, spec, opts) {
   const r = layout.rear;
   if (!r.nozzles.length) return;
@@ -605,7 +659,8 @@ function enginesRear(grid, layout, P, spec, opts) {
   const seed = spec.greebles.seed | 0;
   const thrust = clamp01((opts && opts.thrust) || 0);
   const shape = spec.engines.shape || 'bell';
-  const round = shape !== 'block' && shape !== 'slot';
+  const isLong = shape === 'long';
+  const round = shape !== 'block' && shape !== 'slot' && !isLong;
 
   // Exhaust light bleeding onto the lower deck (the teal cast), pulsing.
   for (let y = r.ebH; y < r.ebH + 3; y++) {
@@ -614,6 +669,14 @@ function enginesRear(grid, layout, P, spec, opts) {
       if (grid.has(x, y) && hash(x * 7 + y * 13, seed) < 0.22 * b.pulse)
         grid.set(x, y, g[T.SHADOW]);
     }
+  }
+
+  // Long thrust band: one wide bar + flanking top/bottom verniers.
+  if (isLong) {
+    const e = r.nozzles[0];
+    drawLongBandRear(grid, P, e, b, thrust, seed);
+    rearSubBoosters(grid, P, e, b, seed);
+    return;
   }
 
   // Raised engine housing: a collar ring lifts each nozzle out of the
@@ -667,6 +730,7 @@ function enginesRear(grid, layout, P, spec, opts) {
       if (flick(b.frame, y * 3 + e.cx, seed) < 0.5)
         setSpan(grid, y, e.cx - wHaze, e.cx + wHaze, g[T.SHADOW]);
     }
+    rearSubBoosters(grid, P, e, b, seed); // top + bottom vernier thrusters
   }
 }
 
@@ -833,21 +897,46 @@ function enginesFront(grid, layout, P, spec, opts) {
   const y = f.glowY;
   const half = Math.round(f.edgeAt(y));
   const seed = spec.greebles.seed | 0;
-  const rows = 2 + Math.round(thrust * 2);
-  // One bloom per engine (mirrors the twin nozzles of the rear view)
-  // peeking over the distant tail, pulsing in heat + thrust.
+
+  // Long thrust band: a wide glow bar peeking over the distant tail.
+  if (spec.engines.shape === 'long') {
+    const hw = Math.max(3, Math.round(half * 0.72));
+    const rows = 3 + Math.round(thrust * 2);
+    for (let yy = y; yy < Math.min(f.h, y + rows); yy++) {
+      const k = (yy - y) / rows;
+      const rowW = Math.round(hw * (1 - k * 0.3));
+      for (let dx = -rowW; dx <= rowW; dx++) {
+        const t = Math.abs(dx) / (rowW || 1);
+        if (t > 0.85 && flick(b.frame, dx + yy, seed) < 0.4) continue;
+        grid.set(dx, yy, t < 0.3 ? g[T.LIGHT] : t < 0.7 ? g[T.BASE] : g[T.SHADOW]);
+      }
+    }
+    const ch = Math.round(hw * (0.4 + 0.5 * b.pulse));
+    setSpan(grid, y, -ch, ch, g[T.RIM]);
+    return;
+  }
+
+  const rows = 3 + Math.round(thrust * 2);
+  // One bloom per engine (mirrors the rear nozzles) peeking over the
+  // distant tail, pulsing in heat + thrust. Bigger + a soft outer halo
+  // so the boosters read clearly from the front.
   const n = f.engineCount;
   for (let i = 0; i < n; i++) {
     const cx = n === 1 ? 0 : Math.round(mix(-half * 0.55, half * 0.55, i / (n - 1)));
-    const br = Math.max(1, Math.round(f.nozzleR * (0.9 + 0.4 * b.pulse) + thrust * 1.5));
+    const br = Math.max(2, Math.round(f.nozzleR * (1.25 + 0.5 * b.pulse) + thrust * 1.5));
     for (let yy = y; yy < Math.min(f.h, y + rows); yy++) {
-      for (let dx = -br; dx <= br; dx++) {
+      for (let dx = -br - 1; dx <= br + 1; dx++) {
         const t = Math.abs(dx) / (br || 1);
+        if (t > 1) {
+          if (flick(b.frame, dx + yy + cx, seed) < 0.3) grid.set(cx + dx, yy, g[T.SHADOW]); // halo
+          continue;
+        }
         if (t > 0.8 && flick(b.frame, dx + yy + cx, seed) < 0.4) continue;
-        grid.set(cx + dx, yy, t < 0.35 ? g[T.LIGHT] : t < 0.7 ? g[T.BASE] : g[T.SHADOW]);
+        grid.set(cx + dx, yy, t < 0.34 ? g[T.LIGHT] : t < 0.7 ? g[T.BASE] : g[T.SHADOW]);
       }
     }
     grid.set(cx, y, g[T.RIM]); // hot core
+    if (y + 1 < f.h) grid.set(cx, y + 1, g[T.RIM]);
   }
 }
 
@@ -1041,7 +1130,7 @@ function weaponsSide(grid, layout, P, spec) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
   for (const p of sideHardpoints(layout.side, w.mount, w.count))
-    drawWeaponSide(grid, P, p.x, p.y, w.style, w.size);
+    drawWeaponSide(grid, P, p.x, p.y, w.style, 1); // front/side weapons fixed at size 1
 }
 
 function weaponsRear(grid, layout, P, spec) {
@@ -1055,7 +1144,7 @@ function weaponsFront(grid, layout, P, spec) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
   for (const p of frontHardpoints(layout.front, w.mount, w.count))
-    drawWeaponFront(grid, P, p.x, p.y, w.style, w.size);
+    drawWeaponFront(grid, P, p.x, p.y, w.style, 1); // front/side weapons fixed at size 1
 }
 
 export const MODULES = {

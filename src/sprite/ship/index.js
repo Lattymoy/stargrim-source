@@ -46,7 +46,7 @@ function paletteFor(spec) {
 
 const PROFILES = ['spindle', 'wedge', 'slab'];
 const WING_STYLES = ['delta', 'straight', 'forked', 'none'];
-const ENGINE_SHAPES = ['bell', 'ring', 'block', 'slot', 'cluster'];
+const ENGINE_SHAPES = ['bell', 'ring', 'block', 'slot', 'cluster', 'long'];
 const ENGINE_ANIMS = ['pulse', 'steady', 'strobe', 'surge', 'ripple'];
 const WEAPON_STYLES = ['none', 'cannon', 'laser', 'missile', 'turret'];
 const WEAPON_MOUNTS = ['wing', 'nose', 'hull'];

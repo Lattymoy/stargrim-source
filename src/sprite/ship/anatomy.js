@@ -215,12 +215,17 @@ export function computeLayout(spec) {
   // protruding pods, never a flat-faced rectangle.
   const nozzleR = Math.max(2, Math.round(eng.size * 1.3));
   const rn = eng.style === 'none' ? 0 : clamp(eng.count | 0, 1, 3);
+  const isLong = eng.style !== 'none' && eng.shape === 'long';
   // Centre spacing that guarantees the housing rings (r+1) never merge.
   const minGap = 2 * nozzleR + 3;
   const spacing = Math.max(minGap, Math.round(minGap + clamp01(eng.spread) * nozzleR * 2));
   const rcy = nozzleR + 2; // nacelle centre height above the belly
   const rearNozzles = [];
-  if (rn === 1) {
+  if (isLong) {
+    // Millennium-Falcon-style wide thrust band spanning most of the beam.
+    const halfW = Math.max(4, Math.round(halfMax * 0.85));
+    rearNozzles.push({ cx: 0, cy: rcy, r: nozzleR, halfW });
+  } else if (rn === 1) {
     rearNozzles.push({ cx: 0, cy: rcy, r: nozzleR });
   } else if (rn === 2) {
     const o = Math.round(spacing / 2);
@@ -233,7 +238,7 @@ export function computeLayout(spec) {
     );
   }
   const engineHalf = rearNozzles.length
-    ? Math.max(...rearNozzles.map((e) => Math.abs(e.cx))) + nozzleR + 1
+    ? Math.max(...rearNozzles.map((e) => Math.abs(e.cx) + (e.halfW || e.r))) + 1
     : 0;
 
   const ebH = rcy + nozzleR + 2; // engine band height (near plane)
