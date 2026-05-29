@@ -64,6 +64,27 @@
         z-index: 3;
         touch-action: none;
       }
+      #joy-base,
+      #joy-thumb {
+        position: absolute;
+        z-index: 4;
+        pointer-events: none;
+        border-radius: 50%;
+        display: none;
+      }
+      #joy-base {
+        width: 100px;
+        height: 100px;
+        margin: -50px 0 0 -50px;
+        border: 2px solid rgba(111, 211, 255, 0.35);
+        background: rgba(111, 211, 255, 0.06);
+      }
+      #joy-thumb {
+        width: 44px;
+        height: 44px;
+        margin: -22px 0 0 -22px;
+        background: rgba(111, 211, 255, 0.5);
+      }
       #controls {
         position: absolute;
         top: 6px;
@@ -175,6 +196,8 @@
         <button id="tune-btn">TUNE</button>
       </div>
       <div id="gesture"></div>
+      <div id="joy-base"></div>
+      <div id="joy-thumb"></div>
       <div id="ship-panel" class="hidden">
         <div id="tune-head">
           <h2>SHIP TEST</h2>
@@ -501,10 +524,27 @@
         cy: 0,
         radius: 50,
       };
-      function joyZone(px, py) {
-        const dx = px - joy.cx,
-          dy = py - joy.cy;
-        return Math.sqrt(dx * dx + dy * dy) < joy.radius * 1.3;
+      const joyBaseEl = document.getElementById('joy-base');
+      const joyThumbEl = document.getElementById('joy-thumb');
+      // Floating joystick: the whole LEFT half is a strafe stick whose origin
+      // snaps to wherever you press. The RIGHT half stays swipe (turn/throttle).
+      function inJoyHalf(px) {
+        return px < (window.innerWidth || 1) * 0.5;
+      }
+      function showJoy() {
+        joyBaseEl.style.left = joy.cx + 'px';
+        joyBaseEl.style.top = joy.cy + 'px';
+        joyBaseEl.style.display = 'block';
+        joyThumbEl.style.display = 'block';
+        moveJoyThumb();
+      }
+      function moveJoyThumb() {
+        joyThumbEl.style.left = joy.cx + joy.inputX * joy.radius + 'px';
+        joyThumbEl.style.top = joy.cy + joy.inputY * joy.radius + 'px';
+      }
+      function hideJoy() {
+        joyBaseEl.style.display = 'none';
+        joyThumbEl.style.display = 'none';
       }
       function joyUpdate(px, py) {
         let dx = px - joy.cx,
@@ -521,13 +561,10 @@
           joy.inputX = dx / joy.radius;
           joy.inputY = dy / joy.radius;
         }
+        moveJoyThumb();
       }
       const swipe = { active: false, pointerId: null, sx: 0, sy: 0 };
       const gesture = document.getElementById('gesture');
-      function placeJoy() {
-        joy.cx = (window.innerWidth || 1) / 2;
-        joy.cy = (window.innerHeight || 1) - 70;
-      }
       gesture.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         try {
@@ -535,10 +572,14 @@
         } catch (err) {
           void err;
         }
-        if (!joy.active && joyZone(e.clientX, e.clientY)) {
+        if (!joy.active && inJoyHalf(e.clientX)) {
           joy.active = true;
           joy.pointerId = e.pointerId;
-          joyUpdate(e.clientX, e.clientY);
+          joy.cx = e.clientX;
+          joy.cy = e.clientY;
+          joy.inputX = 0;
+          joy.inputY = 0;
+          showJoy();
         } else if (!swipe.active) {
           swipe.active = true;
           swipe.pointerId = e.pointerId;
@@ -555,6 +596,7 @@
           joy.pointerId = null;
           joy.inputX = 0;
           joy.inputY = 0;
+          hideJoy();
           return;
         }
         if (swipe.active && e.pointerId === swipe.pointerId) {
@@ -719,11 +761,7 @@
 
       // ── Boot + loop ──
       resize();
-      placeJoy();
-      window.addEventListener('resize', () => {
-        resize();
-        placeJoy();
-      });
+      window.addEventListener('resize', resize);
       loadShip(shipIdx);
       let last = performance.now();
       function frame(now) {
