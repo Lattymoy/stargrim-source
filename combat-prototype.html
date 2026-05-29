@@ -247,6 +247,7 @@
         // --- weapon ---
         AIM_LERP: 12,             // how snappily the gun tracks the locked target (higher = tighter)
         SHAKE_FIRE: 0.5,          // screen-shake trauma added per shot (0-1)
+        SHAKE_MELEE: 0.7,         // screen-shake trauma added on a melee impact (0-1)
         SHAKE_MAX: 6,             // max shake offset in canvas px at full trauma
         SHAKE_DECAY: 8,           // trauma bleed-off per second (higher = snappier settle)
         // --- camera feel ---
@@ -1338,6 +1339,7 @@
             if (!meleeStruck && prog >= atk.strikeT) {
               meleeStruck = true;
               spawnMeleeSpark(tipWX, player.y, tipLY);
+              shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE); // impact punch
             }
           }
           while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
@@ -1663,6 +1665,7 @@
         { key: 'FACING_LERP',       min: 4,   max: 30,  step: 1    },
         { key: 'AIM_LERP',          min: 3,   max: 30,  step: 1    },
         { key: 'SHAKE_FIRE',        min: 0,   max: 1,   step: 0.05 },
+        { key: 'SHAKE_MELEE',       min: 0,   max: 1,   step: 0.05 },
         { key: 'SHAKE_MAX',         min: 0,   max: 8,   step: 0.5  },
         { key: 'SHAKE_DECAY',       min: 2,   max: 16,  step: 0.5  },
         { key: 'VISUAL_SPEED_LERP', min: 4,   max: 30,  step: 1    },
