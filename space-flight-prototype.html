@@ -28,7 +28,7 @@
       }
       #hud .sys { color: var(--accent); font-weight: bold; }
       #hud .near { color: #ffd27f; }
-      #gesture { position: absolute; inset: 0; z-index: 3; }
+      #gesture { position: absolute; inset: 0; z-index: 3; touch-action: none; }
       #controls { position: absolute; top: 6px; right: 8px; z-index: 6; display: flex; gap: 6px; }
       #controls button, #tune-panel button {
         font-family: inherit; font-size: 11px; padding: 7px 9px; min-height: 34px;
@@ -393,40 +393,45 @@
         if (dist < 5) { joy.inputX = 0; joy.inputY = 0; }
         else { joy.inputX = dx / joy.radius; joy.inputY = dy / joy.radius; }
       }
-      const swipe = { active: false, sx: 0, sy: 0 };
+      const swipe = { active: false, pointerId: null, sx: 0, sy: 0 };
       const gesture = document.getElementById('gesture');
       function placeJoy() { joy.cx = (window.innerWidth || 1) / 2; joy.cy = (window.innerHeight || 1) - 70; }
       gesture.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        if (joyZone(e.clientX, e.clientY)) {
+        try { gesture.setPointerCapture(e.pointerId); } catch (err) { void err; }
+        if (!joy.active && joyZone(e.clientX, e.clientY)) {
           joy.active = true; joy.pointerId = e.pointerId; joyUpdate(e.clientX, e.clientY);
-          gesture.setPointerCapture(e.pointerId);
-        } else {
-          swipe.active = true; swipe.sx = e.clientX; swipe.sy = e.clientY;
+        } else if (!swipe.active) {
+          swipe.active = true; swipe.pointerId = e.pointerId; swipe.sx = e.clientX; swipe.sy = e.clientY;
         }
       });
       gesture.addEventListener('pointermove', (e) => {
         if (joy.active && e.pointerId === joy.pointerId) joyUpdate(e.clientX, e.clientY);
       });
-      function endPointer(e) {
+      function releasePointer(e) {
+        // Each pointer is owned by exactly one gesture; releasing one never
+        // disturbs the other (this is what broke before: a shared pointer).
         if (joy.active && e.pointerId === joy.pointerId) {
           joy.active = false; joy.pointerId = null; joy.inputX = 0; joy.inputY = 0;
+          return;
         }
-        if (swipe.active) {
-          swipe.active = false;
+        if (swipe.active && e.pointerId === swipe.pointerId) {
+          swipe.active = false; swipe.pointerId = null;
+          if (e.type === 'pointercancel') return; // cancelled gesture = no turn
           const dx = e.clientX - swipe.sx, dy = e.clientY - swipe.sy;
           const ax = Math.abs(dx), ay = Math.abs(dy);
           if (ax < SWIPE_THRESHOLD && ay < SWIPE_THRESHOLD) return;
-          if (ax > ay && ax > SWIPE_THRESHOLD) {
+          if (ax > ay) {
             S.targetAngle += dx > 0 ? -TURN : TURN;
-          } else if (ay > ax && ay > SWIPE_THRESHOLD) {
-            if (dy < 0) { if (S.speedState < 2) S.speedState++; }
-            else { if (S.speedState > 0) S.speedState--; }
+          } else if (dy < 0) {
+            if (S.speedState < 2) S.speedState++;
+          } else if (S.speedState > 0) {
+            S.speedState--;
           }
         }
       }
-      gesture.addEventListener('pointerup', endPointer);
-      gesture.addEventListener('pointercancel', endPointer);
+      gesture.addEventListener('pointerup', releasePointer);
+      gesture.addEventListener('pointercancel', releasePointer);
       window.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowLeft' || e.key === 'a') S.targetAngle += TURN;
         else if (e.key === 'ArrowRight' || e.key === 'd') S.targetAngle -= TURN;
