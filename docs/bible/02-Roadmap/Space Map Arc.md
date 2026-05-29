@@ -57,8 +57,11 @@ rng.js (makeRng)            systemGenerator.js (generateSystem, pickStarClass)
 - **Phase 1 (DONE):** data layer. `cosmosSeeds.js` (seed nesting),
   `galaxyGen.js` (6 types, type-shaped nodes, class-consistent with the
   systems they descend into). Pure, harness `space-map.test.mjs` (15).
-- **Phase 2:** galaxy renderer (type-shaped star-dust body + arms/bulge/bar
-  + central black hole sprite; works full-screen and shrunk). Tuner entry.
+- **Phase 2 (DONE):** `galaxyRender.js`. `galaxyDensity` (pure morphology
+  field) drives haze + core bloom + dust lanes; star-dust rejection-sampled;
+  navigable nodes as class-coloured markers; black-hole sprite at centre; LOD
+  by size so it doubles as the universe node sprite. Tuner GALAXY entry (all
+  six types). Harness 22.
 - **Phase 3:** universe generator (chunked infinite galaxy-node field) +
   galaxy sprites at nodes (reuses Phase 2 renderer shrunk).
 - **Phase 4:** star map renderer (top-down system from `generateSystem`,
