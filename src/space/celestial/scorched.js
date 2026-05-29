@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// Scorched world (celestial body, IN TUNING)
+// Scorched world (celestial body #5, LOCKED 2026-05-29)
 //
 // Volcanic body: a near-black crust lit normally, overlaid with a
 // glowing lava network (ridged-noise fissures + molten pools) that

@@ -38,7 +38,7 @@ See [[Game Vision]] for pillars.
 | Rendering & display | LIVE | Full-screen-ready responsive virtual buffer (fixed virtual height, width tracks viewport aspect - no letterbox/distortion on any device), flat-2D corridor coordinate system, render pipeline, screen shake. See [[Rendering & Display]]. |
 | Solar-system data layer | LIVE | `src/space/` - seeded RNG, game clock, orbital mechanics, `generateSystem(seed)` + `systemRegistry`. Tested (`test:fast`, 43). Phases 1-2 of [[Space Integration Arc]]. |
 | Space flight | PROTOTYPE | `space-flight-prototype.html` - FAITHFUL Starfire forward-perspective flight (raw-canvas responsive buffer), live procedural systems, swipe turn/throttle + joystick offset, collision, nearby-target. Placeholder disc bodies (celestial pixel-art is a separate track) + placeholder ship (Phase 4). Phase 3 of [[Space Integration Arc]]. |
-| Celestial bodies | IN PROGRESS | `src/space/celestial/` (`renderBody` API) - procedural pixel-art bodies (flat disc, sphere-normal lighting + rotation, seeded surfaces, our tone ramps). Body #1 STAR + #2 GAS GIANT LOCKED; #1-4 LOCKED; #5 SCORCHED (emissive lava) in tuning. Temperate/station/gate/asteroids next. Tuner: `celestial-tuner.html`. [[Celestial Bodies]]. |
+| Celestial bodies | IN PROGRESS | `src/space/celestial/` (`renderBody` API) - procedural pixel-art bodies (flat disc, sphere-normal lighting + rotation, seeded surfaces, our tone ramps). Body #1 STAR + #2 GAS GIANT LOCKED; #1-5 LOCKED (incl emissive scorched). Temperate/station/gate/asteroids next. Tuner: `celestial-tuner.html`. [[Celestial Bodies]]. |
 | Ground combat (2D corridor) | PROTOTYPE | Playable in `combat-prototype.html`: 2D move, auto-target/auto-fire, 3 weapons (pistol/rifle/machete), dynamic aim + arm raise + facing gate, pixel bullets, smoke trails, world-anchored casings/mags, 4-swing melee (lunge/trail/impact sparks), screen shake. **Design direction intentionally open.** See [[Combat Prototype]]. |
 | Save layer | SPEC DRAFT | Port from project-fist `src/career/save/` |
 | Bitmap font | SPEC DRAFT | Port from **project-fist** (Fight Life). Path TBD — deferred. |
@@ -64,6 +64,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | LOCKED celestial body #5 SCORCHED (`SCORCHED_TUNING`). 5 lit bodies + emissive path done on the shared core. Next: temperate (multi-material: ocean/continent/ice-cap/clouds) - the last lit body. [[Celestial Bodies]]. |
 | 2026-05-29 | Celestial body #5 SCORCHED: near-black crust + self-lit lava network (added a backward-compatible emit path to the lit core; locked bodies byte-unchanged). 3 lava colorways. In tuning. Next: temperate (multi-material). [[Celestial Bodies]]. |
 | 2026-05-29 | LOCKED celestial body #4 ICE (tuned: heavier texture ICE_OCT 4 / CONTRAST 0.8, denser cracks FREQ 14 / WIDTH 0.4). 4 lit bodies done on the shared core. Next: scorched (self-lit lava cracks) then temperate (multi-material). [[Celestial Bodies]]. |
 | 2026-05-29 | Celestial body #4 ICE (`ice.js`): bright surface + ridged-noise fracture cracks + faint atmosphere, reuses the lit core; 3 variants. Tuner + harness updated. In tuning. [[Celestial Bodies]]. |
