@@ -248,6 +248,7 @@
         AIM_LERP: 12,             // how snappily the gun tracks the locked target (higher = tighter)
         SHAKE_FIRE: 0.5,          // screen-shake trauma added per shot (0-1)
         SHAKE_MELEE: 0.7,         // screen-shake trauma added on a melee impact (0-1)
+        HITSTOP: 0.05,            // freeze-frame duration on a melee impact (sec)
         SHAKE_MAX: 6,             // max shake offset in canvas px at full trauma
         SHAKE_DECAY: 8,           // trauma bleed-off per second (higher = snappier settle)
         // --- camera feel ---
@@ -580,6 +581,8 @@
       const bullets = [];              // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
       let aimSmooth = 0;               // smoothed gun aim angle (deg), tracks locked target
       let shakeTrauma = 0;             // 0-1 screen-shake energy, bumped on fire, decays in tick
+      let hitstopT = 0;                // >0 = sim frozen this many secs (melee impact freeze-frame)
+      let slashArc = null;             // {pts:[{wx,depth,h}], spawnT, life} bright crescent on impact
       const smokePuffs = [];           // {wx,depth,h,spawnT,life,shape} world-anchored
       const MAX_SMOKE = 48;
       // Smoke puff shapes: [dx, dy, tone] - tone 0 light core, 1 darker.
@@ -1340,6 +1343,15 @@
               meleeStruck = true;
               spawnMeleeSpark(tipWX, player.y, tipLY);
               shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE); // impact punch
+              hitstopT = TUNING.HITSTOP;                                   // freeze-frame on contact
+              // Slash arc: snapshot the swing path so far into a bold
+              // bright crescent that flashes over the contact.
+              if (meleeTrail.length >= 2) {
+                slashArc = {
+                  pts: meleeTrail.map((p) => ({ wx: p.wx, depth: p.depth, h: p.h })),
+                  spawnT: t, life: 0.13,
+                };
+              }
             }
           }
           while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
@@ -1529,6 +1541,36 @@
           }
         }
       }
+      function drawSlashArc(t, z) {
+        if (!slashArc) return;
+        const age = t - slashArc.spawnT;
+        if (age > slashArc.life) { slashArc = null; return; }
+        const k = 1 - age / slashArc.life;          // 1 fresh .. 0 gone
+        const pts = slashArc.pts;
+        const n = pts.length;
+        const blk = Math.ceil(z);
+        const halo = blk + 2;
+        const off = (halo - blk) >> 1;
+        // Bold bright crescent along the swing path: amber halo under a
+        // white core, thicker + brighter toward the leading (newest)
+        // end, fading fast.
+        const stamp = (px, py, lead) => {
+          const x = Math.round(px), y = Math.round(py);
+          ctx.fillStyle = `rgba(255,178,86,${(k * 0.5 * (0.35 + 0.65 * lead)).toFixed(3)})`;
+          ctx.fillRect(x - off, y - off, halo, halo);
+          ctx.fillStyle = `rgba(255,255,255,${(k * (0.45 + 0.55 * lead)).toFixed(3)})`;
+          ctx.fillRect(x, y, blk, blk);
+        };
+        for (let i = 0; i < n; i++) {
+          const lead = n > 1 ? i / (n - 1) : 1;
+          const p = pts[i];
+          stamp(sx(p.wx), sy(p.depth) - p.h * z, lead);
+          if (i < n - 1) {
+            const q = pts[i + 1];
+            stamp(sx((p.wx + q.wx) / 2), (sy(p.depth) - p.h * z + sy(q.depth) - q.h * z) / 2, lead);
+          }
+        }
+      }
       function drawBullets() {
         if (bullets.length === 0) return;
         const z = pose.zoom;
@@ -1593,6 +1635,7 @@
         const fxT = performance.now() / 1000;
         drawSmoke(fxT, pose.zoom);
         drawBullets();
+        drawSlashArc(fxT, pose.zoom);
         drawMeleeSparks(fxT, pose.zoom);
         ctx.restore();
       }
@@ -1666,6 +1709,7 @@
         { key: 'AIM_LERP',          min: 3,   max: 30,  step: 1    },
         { key: 'SHAKE_FIRE',        min: 0,   max: 1,   step: 0.05 },
         { key: 'SHAKE_MELEE',       min: 0,   max: 1,   step: 0.05 },
+        { key: 'HITSTOP',           min: 0,   max: 0.12, step: 0.01 },
         { key: 'SHAKE_MAX',         min: 0,   max: 8,   step: 0.5  },
         { key: 'SHAKE_DECAY',       min: 2,   max: 16,  step: 0.5  },
         { key: 'VISUAL_SPEED_LERP', min: 4,   max: 30,  step: 1    },
@@ -1807,6 +1851,19 @@
         const t = now / 1000;
         const dt = Math.min(0.05, t - lastT);
         lastT = t;
+
+        // Hitstop: on a melee impact the whole sim freezes for a few
+        // frames so the blow reads as biting in, not swishing through.
+        // meleeStart is pushed forward so the swing's real-time clock
+        // holds at the contact frame instead of skipping ahead; the
+        // frame still renders (the freeze IS the effect).
+        if (hitstopT > 0) {
+          hitstopT -= dt;
+          meleeStart += dt;
+          render();
+          requestAnimationFrame(tick);
+          return;
+        }
 
         // movement
         player.targetVx = joy.nx * TUNING.MAX_SPEED;
