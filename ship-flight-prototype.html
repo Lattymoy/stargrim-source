@@ -526,10 +526,11 @@
       };
       const joyBaseEl = document.getElementById('joy-base');
       const joyThumbEl = document.getElementById('joy-thumb');
-      // Floating joystick: the whole LEFT half is a strafe stick whose origin
-      // snaps to wherever you press. The RIGHT half stays swipe (turn/throttle).
-      function inJoyHalf(px) {
-        return px < (window.innerWidth || 1) * 0.5;
+      // Floating joystick: the whole BOTTOM half is a strafe stick whose
+      // origin snaps to wherever you press (any x). The TOP half stays swipe
+      // (turn / throttle).
+      function inJoyZone(py) {
+        return py > (window.innerHeight || 1) * 0.5;
       }
       function showJoy() {
         joyBaseEl.style.left = joy.cx + 'px';
@@ -572,7 +573,7 @@
         } catch (err) {
           void err;
         }
-        if (!joy.active && inJoyHalf(e.clientX)) {
+        if (!joy.active && inJoyZone(e.clientY)) {
           joy.active = true;
           joy.pointerId = e.pointerId;
           joy.cx = e.clientX;
