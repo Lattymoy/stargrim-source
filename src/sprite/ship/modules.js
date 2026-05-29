@@ -1521,6 +1521,6 @@ export const MODULES = {
 // Weapons sit on top of the hull surface (after greebles).
 export const ZORDER = {
   side: ['hull', 'wings', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
-  rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters', 'damage'],
+  rear: ['wings', 'weapons', 'hull', 'greebles', 'engines', 'thrusters', 'damage'],
   front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
 };
