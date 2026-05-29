@@ -51,6 +51,15 @@
         color: var(--ink-dim);
         margin: -4px 0 2px;
       }
+      .archrow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        justify-content: center;
+        padding: 0 0 6px;
+      }
+      .archrow label { font-size: 12px; opacity: 0.7; }
+      .archrow select { font-size: 13px; padding: 3px 6px; }
       .shipname {
         text-align: center;
         font-weight: 700;
@@ -225,6 +234,10 @@
 
       <div class="stage">
         <div class="shipname" id="shipName">—</div>
+        <div class="archrow">
+          <label>Archetype</label>
+          <select id="archSel"><option value="">— custom —</option></select>
+        </div>
         <div class="view">
           <div class="cap"><span>REAR (chase)</span><span class="hot" id="rearDim"></span></div>
           <div class="canvas-box hero"><canvas id="rearCanvas"></canvas></div>
@@ -298,6 +311,7 @@
         sanitizeSpec,
         generateShipGrids,
         shipName,
+        SHIP_ARCHETYPES,
         HULL_RAMPS,
         ACCENT_RAMPS,
         GLASS_RAMPS,
@@ -322,6 +336,7 @@
       let damage = 0;
       let dead = false;
       let nameSeed = spec.greebles.seed; // name tracks ship identity by default
+      let lockedName = null; // archetype canonical name (overrides generator)
 
       const SLIDERS = [
         ['hull', 'length', 8, 64, 1],
@@ -467,7 +482,7 @@
           $('rearDim').textContent = g.rear.width + '×' + g.rear.height;
           $('frontDim').textContent = g.front.width + '×' + g.front.height;
           $('sideDim').textContent = g.side.width + '×' + g.side.height;
-          $('shipName').textContent = shipName(spec.hull.profile, nameSeed);
+          $('shipName').textContent = lockedName ?? shipName(spec.hull.profile, nameSeed);
         } catch (e) {
           $('err').textContent = 'render error: ' + (e && e.message ? e.message : e);
         }
@@ -523,13 +538,46 @@
       $('randBtn').addEventListener('click', () => {
         spec = randomShipSpec();
         nameSeed = spec.greebles.seed; // new ship -> its canonical name
+        lockedName = null;
+        $('archSel').value = '';
         syncControls();
         draw();
       });
       $('nameBtn').addEventListener('click', () => {
         nameSeed = (Math.random() * 1e9) | 0; // manual override for this ship
+        lockedName = null;
+        $('archSel').value = '';
         draw();
       });
+      // Populate the archetype dropdown, grouped by class.
+      (() => {
+        const sel = $('archSel');
+        const classes = [
+          ['scout', 'Scout'],
+          ['fighter', 'Fighter'],
+          ['hauler', 'Hauler'],
+        ];
+        for (const [cls, label] of classes) {
+          const og = document.createElement('optgroup');
+          og.label = label;
+          for (const a of SHIP_ARCHETYPES.filter((x) => x.class === cls)) {
+            const o = document.createElement('option');
+            o.value = a.id;
+            o.textContent = a.name;
+            og.appendChild(o);
+          }
+          sel.appendChild(og);
+        }
+        sel.addEventListener('change', () => {
+          const a = SHIP_ARCHETYPES.find((x) => x.id === sel.value);
+          if (!a) return;
+          spec = sanitizeSpec(a.spec);
+          lockedName = a.name;
+          nameSeed = spec.greebles.seed;
+          syncControls();
+          draw();
+        });
+      })();
       $('rerollBtn').addEventListener('click', () => {
         spec.greebles.seed = (Math.random() * 1e9) | 0;
         draw();

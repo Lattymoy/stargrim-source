@@ -22,6 +22,7 @@
 
 import { makeShipPalette, HULL_RAMPS, ACCENT_RAMPS, GLASS_RAMPS, GLOW_RAMPS } from './palette.js';
 import { shipName } from './names.js';
+import { SHIP_ARCHETYPES, getArchetype } from './archetypes.js';
 import { computeLayout, clamp, clamp01 } from './anatomy.js';
 import { composeShipSide, composeShipRear, composeShipFront } from './compose.js';
 import { bakeView } from './bake.js';
@@ -244,6 +245,8 @@ export function generateShipGrids(rawSpec = defaultShipSpec(), opts = {}) {
 export {
   makeShipPalette,
   shipName,
+  SHIP_ARCHETYPES,
+  getArchetype,
   HULL_RAMPS,
   ACCENT_RAMPS,
   GLASS_RAMPS,
