@@ -71,51 +71,16 @@ export function hash(n, seed) {
  * Side-view thickness fraction (0..1 of max) at long-axis position s,
  * s=0 tail, s=1 nose. Hump sits slightly forward (spine + canopy).
  */
-// Side silhouette as base-hull + superstructure fractions (each 0..1).
-// The superstructure (command tower / bridge / module stack) stepping
-// up off the hull is what makes the profile read as a ship, not a flat
-// car or jet.
-function sideShape(profile, s, noseTaper, tailTaper) {
-  const tail = clamp01(tailTaper);
-  const nose = clamp01(noseTaper);
-  // Raised block over [lo,hi] with ramped shoulders (small ramp = hard
-  // vertical step, larger = raked).
-  const block = (lo, hi, rampL, rampR) => {
-    if (s <= lo - rampL || s >= hi + rampR) return 0;
-    if (s < lo) return smoothstep((s - (lo - rampL)) / rampL);
-    if (s > hi) return 1 - smoothstep((s - hi) / rampR);
-    return 1;
-  };
-  if (profile === 'wedge') {
-    // Capital wedge: hull thickest at the stern wedging to a fine nose,
-    // crowned by a tall hard-edged command tower near the stern.
-    const noseMin = mix(0.1, 0.3, nose);
-    const deck = Math.max(noseMin, mix(mix(0.72, 0.95, tail), noseMin, Math.pow(s, 0.85)));
-    return { deck, sup: block(0.16, 0.3, 0.05, 0.06) };
+function sideThickFrac(profile, s, noseTaper, tailTaper) {
+  // Smooth dorsal hump peaking near the cockpit third, tapering to a
+  // slim engine pod at the stern and a fine point at the nose.
+  const peak = profile === 'wedge' ? 0.42 : profile === 'slab' ? 0.5 : 0.46;
+  const tailMin = mix(0.3, 0.5, clamp01(tailTaper)); // stern fullness
+  const noseMin = mix(0.16, 0.4, clamp01(noseTaper)); // nose fullness
+  if (s <= peak) {
+    return mix(tailMin, 1, smoothstep(s / (peak || 1)));
   }
-  if (profile === 'slab') {
-    // Hauler: flat hull plateau with two boxy stacked deck modules.
-    const tEnd = mix(0.5, 0.78, tail);
-    const nEnd = mix(0.45, 0.7, nose);
-    const deck =
-      s < 0.12
-        ? mix(tEnd, 0.9, smoothstep(s / 0.12))
-        : s > 0.86
-          ? mix(0.9, nEnd, smoothstep((s - 0.86) / 0.14))
-          : 0.9;
-    const fwd = block(0.32, 0.48, 0.03, 0.03) * 0.6; // forward module
-    const aft = block(0.54, 0.78, 0.03, 0.03) * 0.92; // taller aft module
-    return { deck, sup: Math.max(fwd, aft) };
-  }
-  // spindle: sleek frigate hull with a raked bridge over the rear-mid.
-  const peak = 0.5;
-  const noseMin = mix(0.16, 0.4, nose);
-  const tailMin = mix(0.4, 0.55, tail);
-  const deck =
-    s <= peak
-      ? mix(tailMin, 0.82, smoothstep(s / peak))
-      : mix(0.82, noseMin, smoothstep((s - peak) / (1 - peak)));
-  return { deck, sup: block(0.5, 0.68, 0.12, 0.1) * 0.82 };
+  return mix(1, noseMin, smoothstep((s - peak) / (1 - peak)));
 }
 
 // ─── Layout ──────────────────────────────────────────────────────
@@ -146,11 +111,9 @@ export function computeLayout(spec) {
   const cockHalf = Math.max(1, Math.round(spec.cockpit.size));
 
   // ── SIDE VIEW ──
-  // Ships read as ships from the side when the hull carries a raised
-  // superstructure. Budget = keel pad + base hull + superstructure.
-  const baseThick = Math.max(2, Math.round(halfMax * 0.72)); // main hull body
-  const supMax = Math.max(3, Math.round(baseThick * 0.95)); // superstructure rise
-  const sideThickMax = baseThick; // kept name (hull thickness / exports)
+  // Ships are flatter than they are wide, so the side profile is a low
+  // lens, not the full beam on edge (V1 proportions).
+  const sideThickMax = Math.max(2, Math.round(halfMax * 0.92));
   // Tail reservation behind the engine block: the static plume plus
   // headroom for an animated streaming trail (space-combat wake).
   const tailPad = plume + (eng.style === 'none' ? 0 : Math.round(plume * 1.4));
@@ -160,28 +123,30 @@ export function computeLayout(spec) {
   // x range of the hull body in signed-X
   const hullX0 = -sideAnchorX + tailPad; // tail (engine face)
   const hullX1 = hullX0 + (L - 1); // nose
-  const sideH = 1 + baseThick + supMax + 3;
+  const sideH = sideThickMax + 4;
 
   const sideEnvAt = (x) => {
     if (x < hullX0 || x > hullX1) return null;
     const s = (x - hullX0) / (L - 1);
-    const prof = hull.profile;
-    const sh = sideShape(prof, s, hull.noseTaper, hull.tailTaper);
+    const thick = Math.max(
+      1,
+      sideThickMax * sideThickFrac(hull.profile, s, hull.noseTaper, hull.tailTaper),
+    );
+    // Flat keel.
     let bottom = 1;
-    const deckTop = bottom + Math.max(1, sh.deck * baseThick); // hull deck line
-    let top = deckTop + sh.sup * supMax; // + superstructure
-    // Stern: round the engine pod's upper-rear corner of the hull deck.
-    const sternAmt = prof === 'slab' ? 0.12 : 0.32;
-    const stern = smoothstep(clamp01((0.1 - s) / 0.1)); // 1 at stern -> 0
-    top = mix(top, (bottom + top) / 2, stern * sternAmt);
-    // Prow: slab is blunt, wedge runs a long sharp nose, spindle
-    // moderate. Bottom + deck converge to a tip (tower is clear of the nose).
-    const prowLen = prof === 'slab' ? 0.08 : prof === 'wedge' ? 0.32 : 0.2;
-    const conv = smoothstep(clamp01((s - (1 - prowLen)) / prowLen));
-    const mid = (bottom + deckTop) / 2;
-    bottom = mix(bottom, mid, conv * (prof === 'slab' ? 0.4 : 0.9));
-    top = mix(top, mid + 0.5, conv * (prof === 'slab' ? 0.35 : 0.75));
-    return { bottom, top, deckTop, sup: sh.sup, s };
+    let top = bottom + thick;
+    // Stern: round the engine pod's upper-rear corner down toward the
+    // nozzle centre over the rear 12% so the tail reads as a pod.
+    const stern = smoothstep(clamp01((0.12 - s) / 0.12)); // 1 at stern -> 0
+    const pod = (bottom + top) / 2;
+    top = mix(top, pod, stern * 0.5);
+    // Pointed prow: over the forward 18%, draw bottom and top toward a
+    // shared midline so the nose comes to a tip instead of a blunt face.
+    const conv = smoothstep(clamp01((s - 0.82) / 0.18));
+    const mid = (bottom + top) / 2;
+    bottom = mix(bottom, mid, conv * 0.95);
+    top = mix(top, mid + 0.5, conv * 0.7);
+    return { bottom, top, s };
   };
 
   const sideEngineX = hullX0; // nozzles on the tail face
