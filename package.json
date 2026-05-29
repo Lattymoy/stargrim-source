@@ -13,7 +13,7 @@
     "format:check": "prettier --check src/",
     "typecheck": "tsc --project jsconfig.json --noEmit",
     "check": "npm run lint && npm run format:check && npm run typecheck",
-    "test:fast": "echo 'wire harnesses here'",
+    "test:fast": "node test-harness/space-data.test.mjs",
     "prepare": "husky"
   },
   "dependencies": {
