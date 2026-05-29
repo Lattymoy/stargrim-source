@@ -1220,102 +1220,72 @@ function sideHardpoints(s, mount, count) {
   return pts;
 }
 
-function drawWeaponFront(grid, P, x, y, style, size) {
+// ── Default hardpoint: a low blister housing that always reads as a
+// weapon bay; on deploy (0..1) the bore opens and the barrel telescopes
+// out, charging at full extension. One design for every weapon. ──
+function hardpointSide(grid, P, x, y, deploy) {
   const h = P.hull;
   const a = P.accent;
-  const r = Math.max(1, size);
-  if (style === 'laser') {
-    disc(grid, x, y, r, h[T.DEEP]);
-    grid.set(x, y, a[T.RIM]);
-    if (r >= 2) grid.set(x, y - 1, a[T.LIGHT]);
-    return;
-  }
-  if (style === 'missile') {
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        const edge = Math.max(Math.abs(dx), Math.abs(dy)) === r;
-        grid.set(x + dx, y + dy, edge ? h[T.DEEP] : h[T.MID_SHADOW]);
-      }
-    }
-    grid.set(x, y, h[T.DEEP]);
-    if (r >= 1) {
-      grid.set(x - 1, y, h[T.DEEP]);
-      grid.set(x + 1, y, h[T.DEEP]);
-    }
-    grid.set(x, y - r, h[T.LIGHT]);
-    return;
-  }
-  if (style === 'turret') {
-    disc(grid, x, y, r, h[T.MID_SHADOW]);
-    disc(grid, x, y, Math.max(0, r - 1), h[T.BASE]);
-    grid.set(x, y - r, h[T.LIGHT]);
-    grid.set(x, y, h[T.DEEP]);
-    return;
-  }
-  // cannon: a dark muzzle ringed in metal.
-  disc(grid, x, y, r, h[T.SHADOW]);
-  disc(grid, x, y, Math.max(0, r - 1), h[T.DEEP]);
-  grid.set(x, y - r, h[T.LIGHT]);
-}
-
-function drawWeaponRear(grid, P, x, y, style, size) {
-  const h = P.hull;
-  const a = P.accent;
-  const r = Math.max(1, size - 1);
-  disc(grid, x, y, r, style === 'turret' ? h[T.MID_SHADOW] : h[T.SHADOW]);
-  grid.set(x, y, style === 'laser' ? a[T.RIM] : h[T.DEEP]);
-  grid.set(x, y - r, h[T.LIGHT]);
-}
-
-function drawWeaponSide(grid, P, x, y, style, size) {
-  const h = P.hull;
-  const a = P.accent;
-  const len = size + 1;
-  if (style === 'laser') {
-    for (let i = 0; i <= len; i++) grid.set(x + i, y, h[T.SHADOW]);
-    grid.set(x + len, y, a[T.RIM]);
-    return;
-  }
-  if (style === 'missile') {
-    for (let i = 0; i < len; i++) {
-      grid.set(x + i, y, h[T.MID_SHADOW]);
-      grid.set(x + i, y - 1, h[T.MID_SHADOW]);
-    }
-    grid.set(x + len - 1, y, h[T.DEEP]);
-    grid.set(x + len - 1, y - 1, h[T.DEEP]);
-    grid.set(x, y - 1, h[T.LIGHT]);
-    return;
-  }
-  if (style === 'turret') {
-    disc(grid, x - 1, y, 1, h[T.BASE]);
-    for (let i = 0; i < len; i++) grid.set(x + i, y, i === len - 1 ? h[T.DEEP] : h[T.MID_SHADOW]);
-    grid.set(x, y - 1, h[T.LIGHT]);
-    return;
-  }
-  // cannon barrel
-  for (let i = 0; i < len; i++) grid.set(x + i, y, i === len - 1 ? h[T.DEEP] : h[T.MID_SHADOW]);
+  const g = P.glow;
+  // Low blister seated on the flank: lit crown, shadowed aft skirt.
+  grid.set(x - 1, y, h[T.SHADOW]);
+  grid.set(x, y, h[T.MID_SHADOW]);
   grid.set(x, y - 1, h[T.LIGHT]);
+  grid.set(x + 1, y, h[T.MID_SHADOW]);
+  grid.set(x + 1, y - 1, h[T.LIGHT]);
+  const ext = Math.round(clamp01(deploy) * 3);
+  if (ext > 0) {
+    grid.set(x + 1, y, h[T.DEEP]); // bay split opens
+    for (let i = 1; i <= ext; i++) grid.set(x + 1 + i, y, i === ext ? h[T.DEEP] : h[T.MID_SHADOW]); // barrel
+    if (deploy > 0.85) grid.set(x + 1 + ext, y, g[T.RIM]); // muzzle charge
+  } else {
+    grid.set(x + 1, y, a[T.SHADOW]); // closed seam
+  }
 }
 
-function weaponsSide(grid, layout, P, spec) {
+function hardpointFront(grid, P, x, y, deploy) {
+  const h = P.hull;
+  const a = P.accent;
+  const g = P.glow;
+  grid.set(x, y, h[T.MID_SHADOW]); // blister flush with the hull
+  grid.set(x, y - 1, h[T.LIGHT]); // lit crown
+  grid.set(x - 1, y, h[T.SHADOW]);
+  grid.set(x + 1, y, h[T.SHADOW]);
+  if (deploy > 0.05) {
+    grid.set(x, y, h[T.DEEP]); // bore opens toward the camera
+    if (deploy > 0.5) grid.set(x, y, deploy > 0.85 ? g[T.RIM] : a[T.RIM]); // charging muzzle
+  }
+}
+
+function hardpointRear(grid, P, x, y, deploy) {
+  const h = P.hull;
+  grid.set(x, y, h[T.MID_SHADOW]); // housing back
+  grid.set(x, y - 1, h[T.LIGHT]);
+  if (deploy > 0.5) grid.set(x, y, h[T.DEEP]); // bay opens away from camera
+}
+
+function weaponsSide(grid, layout, P, spec, opts) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
+  const deploy = clamp01((opts && opts.deploy) || 0);
   for (const p of sideHardpoints(layout.side, w.mount, w.count))
-    drawWeaponSide(grid, P, p.x, p.y, w.style, 1); // front/side weapons fixed at size 1
+    hardpointSide(grid, P, p.x, p.y, deploy);
 }
 
-function weaponsRear(grid, layout, P, spec) {
+function weaponsRear(grid, layout, P, spec, opts) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
+  const deploy = clamp01((opts && opts.deploy) || 0);
   for (const p of rearHardpoints(layout.rear, w.mount, w.count))
-    drawWeaponRear(grid, P, p.x, p.y, w.style, w.size);
+    hardpointRear(grid, P, p.x, p.y, deploy);
 }
 
-function weaponsFront(grid, layout, P, spec) {
+function weaponsFront(grid, layout, P, spec, opts) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
+  const deploy = clamp01((opts && opts.deploy) || 0);
   for (const p of frontHardpoints(layout.front, w.mount, w.count))
-    drawWeaponFront(grid, P, p.x, p.y, w.style, 1); // front/side weapons fixed at size 1
+    hardpointFront(grid, P, p.x, p.y, deploy);
 }
 
 export const MODULES = {
