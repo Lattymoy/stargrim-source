@@ -19,7 +19,7 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { T } from './palette.js';
-import { clamp01, mix, hash, smoothstep } from './anatomy.js';
+import { clamp01, mix, hash, smoothstep, HP_REACH, HP_POD } from './anatomy.js';
 
 // ─── Raster helpers ──────────────────────────────────────────────
 
@@ -1203,7 +1203,6 @@ function thrustersFront(grid, layout, P, spec, opts) {
 // always the pair.
 
 const HP_BAY_Y = 0.52; // vertical bay position (fraction of view height)
-const HP_BEAM_LEN = 7; // max holographic beam reach (px outboard)
 
 // deploy -> a single overlapping stage progress, eased.
 function hpStage(a, b, d) {
@@ -1245,36 +1244,50 @@ function drawHardpointFolded(grid, P, x, y, sgn) {
   grid.set(x, y - 1, h[T.LIGHT]);
 }
 
-// Hardpoint unfolded into the ready weapon. Front sees the muzzle, rear
-// sees the charged breech; both pulse when live.
-function drawWeaponForm(grid, P, x, y, sgn, p3, pulse, isFront) {
+// Hardpoint unfolded into a large pod-racer module on the beam's end. It
+// expands with p3; the front view shows the intake maw, the rear shows the
+// glowing exhaust. Procedural detail + animation (pulsing core, toggling
+// vents) give it life.
+function drawPod(grid, P, cx, cy, p3, pulse, ph, isFront) {
   const h = P.hull;
   const a = P.accent;
   const g = P.glow;
-  grid.set(x, y, h[T.MID_SHADOW]); // housing
-  grid.set(x, y - 1, h[T.LIGHT]);
-  grid.set(x, y + 1, h[T.SHADOW]);
-  if (p3 > 0.5) {
-    grid.set(x, y - 1, a[T.LIGHT]); // fins unfold
-    grid.set(x, y + 1, a[T.RIM]);
-  }
-  const bl = 1 + Math.round(p3 * 2); // barrel telescopes out
-  for (let i = 1; i <= bl; i++) grid.set(x + sgn * i, y, i === bl ? h[T.DEEP] : h[T.MID_SHADOW]);
-  const mz = x + sgn * bl;
+  const R = Math.max(1, Math.round(mix(1.5, HP_POD, p3)));
+  // armored housing with rim catch
+  disc(grid, cx, cy, R, h[T.DEEP]);
+  disc(grid, cx, cy, R - 1, h[T.SHADOW]);
+  grid.set(cx, cy - R, h[T.LIGHT]);
+  grid.set(cx - 1, cy - R + 1, h[T.MID_SHADOW]);
+  grid.set(cx + 1, cy - R + 1, h[T.MID_SHADOW]);
   if (isFront) {
-    grid.set(mz, y, g[T.RIM]); // hot muzzle toward camera
-    grid.set(mz - sgn, y, g[T.BASE]);
-    if (pulse > 0.5) {
-      grid.set(mz + sgn, y, g[T.LIGHT]);
-      grid.set(mz, y - 1, g[T.LIGHT]);
+    // intake maw: dark throat ringed with a glowing core
+    disc(grid, cx, cy, Math.max(1, R - 2), h[T.DEEP]);
+    disc(grid, cx, cy, Math.max(0, R - 3), g[T.BASE]);
+    disc(grid, cx, cy, Math.max(0, R - 4), g[T.LIGHT]);
+    grid.set(cx, cy, g[T.RIM]);
+    if (R >= 3) {
+      // intake guard vanes
+      grid.set(cx, cy - (R - 2), h[T.MID_SHADOW]);
+      grid.set(cx, cy + (R - 2), h[T.MID_SHADOW]);
     }
   } else {
-    grid.set(x, y, g[T.RIM]); // charged breech toward camera
-    grid.set(x - sgn, y, g[T.BASE]);
-    if (pulse > 0.5) {
-      grid.set(x, y - 1, a[T.RIM]);
-      grid.set(x, y + 1, a[T.RIM]);
-    }
+    // exhaust nozzle: glowing bell that pulses
+    disc(grid, cx, cy, Math.max(1, R - 2), g[T.SHADOW]);
+    disc(grid, cx, cy, Math.max(0, R - 3), g[T.BASE]);
+    const cr = Math.max(0, Math.round((R - 3) * (0.55 + 0.45 * pulse)));
+    disc(grid, cx, cy, cr, g[T.RIM]);
+    grid.set(cx, cy, g[T.RIM]);
+  }
+  // dorsal/ventral fins once mostly unfolded
+  if (R >= 3 && p3 > 0.7) {
+    grid.set(cx, cy - R - 1, a[T.LIGHT]);
+    grid.set(cx, cy + R + 1, a[T.LIGHT]);
+  }
+  // animated side vents (toggle on the beat)
+  if (R >= 4) {
+    const lit = Math.floor(ph * 6) % 2 === 0;
+    grid.set(cx - R + 1, cy, lit ? a[T.RIM] : g[T.BASE]);
+    grid.set(cx + R - 1, cy, lit ? g[T.BASE] : a[T.RIM]);
   }
 }
 
@@ -1299,13 +1312,13 @@ function weaponDeploy(grid, lay, P, spec, opts, isFront) {
     }
     drawBayPanels(grid, P, x0, yBay, sgn, p1);
     if (p2 <= 0.02) continue;
-    // keep the beam + unfolded weapon inside the grid envelope
-    const room = (sgn < 0 ? lay.anchorX : lay.w - 1 - lay.anchorX) - edge - 4;
-    const len = Math.max(1, Math.min(Math.round(HP_BEAM_LEN * p2), room));
+    // extend the beam outboard; keep the pod inside the reserved envelope
+    const room = (sgn < 0 ? lay.anchorX : lay.w - 1 - lay.anchorX) - edge - HP_POD - 1;
+    const len = Math.max(1, Math.min(Math.round(HP_REACH * p2), room));
     drawHoloBeam(grid, P, x0, len, yBay, sgn, flick);
     const end = x0 + sgn * len;
     if (p3 <= 0.02) drawHardpointFolded(grid, P, end, yBay, sgn);
-    else drawWeaponForm(grid, P, end, yBay, sgn, p3, pulse, isFront);
+    else drawPod(grid, P, end, yBay, p3, pulse, ph, isFront);
   }
 }
 

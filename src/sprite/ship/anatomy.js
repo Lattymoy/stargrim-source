@@ -138,6 +138,12 @@ function sideThickFrac(p, s) {
  * @param {object} spec see index.js defaultShipSpec() for the schema
  * @returns {object} { top, side } layout
  */
+// Deployed-hardpoint envelope: the holographic beam reaches HP_REACH px
+// outboard of the hull, with a pod of half-size HP_POD at the end. The
+// rear/front grids reserve this room so the pod never clips off-grid.
+export const HP_REACH = 15;
+export const HP_POD = 5;
+
 export function computeLayout(spec) {
   const hull = spec.hull;
   const L = Math.max(8, Math.round(hull.length)); // hull rows (top) / cols (side)
@@ -149,6 +155,12 @@ export function computeLayout(spec) {
 
   // Wing lateral reach (top view only; edge-on in side view).
   const wings = spec.wings;
+  const hasWeapons = !!(
+    spec.weapons &&
+    spec.weapons.style !== 'none' &&
+    (spec.weapons.count | 0) > 0
+  );
+  const hpReserve = hasWeapons ? HP_REACH + HP_POD + 1 : 0;
   const wingHalf = wings.style === 'none' ? 0 : Math.max(0, Math.round(wings.span));
 
   // Cockpit fraction toward the nose + canopy half-size (shared by the
@@ -250,7 +262,8 @@ export function computeLayout(spec) {
   const beamNearHalf = Math.max(Math.round(halfMax), engineHalf - 1, 3);
   const beamFarHalf = Math.max(1, Math.round(halfMax * 0.3));
   const rearWingReach = wingHalf > 0 ? beamNearHalf + wingHalf : 0;
-  const rearMaxHalf = Math.max(beamNearHalf, engineHalf, rearWingReach) + 1;
+  const rearMaxHalf =
+    Math.max(beamNearHalf, engineHalf, rearWingReach, beamNearHalf + hpReserve) + 1;
   const rearW = rearMaxHalf * 2 + 1;
   const rearAnchorX = rearMaxHalf;
 
@@ -280,7 +293,7 @@ export function computeLayout(spec) {
   const bodyHalfF = Math.max(3, Math.round(halfMax * 1.02));
   const tailHalfF = Math.max(1, Math.round(halfMax * 0.42));
   const frontWingReach = wingHalf > 0 ? bodyHalfF + wingHalf : 0;
-  const frontMaxHalf = Math.max(bodyHalfF, frontWingReach) + 1;
+  const frontMaxHalf = Math.max(bodyHalfF, frontWingReach, bodyHalfF + hpReserve) + 1;
   const frontW = frontMaxHalf * 2 + 1;
   const frontAnchorX = frontMaxHalf;
 
