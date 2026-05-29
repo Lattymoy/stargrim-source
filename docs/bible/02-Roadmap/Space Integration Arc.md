@@ -30,6 +30,8 @@ The space layer is where the **ship sprite system** lives; the planet layer is w
 2. **Scale / display:** the flight scene uses the same responsive full-screen virtual buffer as combat (fixed virtual height, width tracks viewport aspect, no letterbox). See [[Rendering & Display]]. NOT Starfire's full-window `Scale.RESIZE`.
 3. **Procedural systems:** the galaxy is procedurally generated, not hand-authored. Reconciled with Pillar 2 ("a known galaxy... discover what's already there, not generate it") by **deterministic seeding**: a system's seed produces the same star, planets, orbits, and names every time. The galaxy exists and is fixed/discoverable; it just was not placed by hand.
 
+4. **Engine model:** flight (and gameplay generally) is built **raw-canvas** on the responsive virtual buffer, the same model as the combat prototype - NOT a Phaser display-list scene. Decided 2026-05-29: the locked combat gameplay is raw-canvas and `Rendering & Display.md` calls that buffer the foundation for every scene, so building flight the same way gives flight and ground combat one shared rendering foundation (clean Phase 6 handoff) instead of two engines bolted together. Phaser stays a thin shell for title/menu; whether gameplay ever lives inside Phaser is a separate, later decision. This supersedes the earlier "SpaceScene becomes a Phaser scene" framing below.
+
 ---
 
 ## What ports vs what is net-new
@@ -42,7 +44,7 @@ The space layer is where the **ship sprite system** lives; the planet layer is w
 - System definition **shape** (from `TryhornSystem.js`) - the data contract `computeOrbits` consumes: `center` (star), `planets[]` (each with `orbitPeriod`, `rotationPeriod`, type, optional `moon`), optional `station`.
 
 **Adapts on port (conform to Pace):**
-- `SpaceScene.js` - the flight core. Rework to Pace's scene contract (`fadeIn` in `create`, `cleanup` in `shutdown`, `init` resets guarded refs, add a `SpaceScene` entry to `SceneContracts`) and the responsive buffer.
+- Flight core (Starfire `SpaceScene.js`) - port the LOGIC (nav modes, momentum, drag, collision, live orbits, nearby-target detection) into a raw-canvas prototype on the responsive buffer. Starfire's forward-perspective `SpaceRenderer` + Three.js `CelestialRenderer` are NOT ported; Pace renders top-down (flat-2D fit, draws our orbital data directly).
 - `SpaceRenderer.js`, `CelestialRenderer.js` - space + celestial-body rendering, on the responsive buffer / Pace coordinate conventions.
 - `VirtualJoystick.js` - flight input (Pace's combat joystick is prototype-local; the Phaser shell needs this one).
 - `Compass.js`, `SystemMap.js` - flight UI. Text uses placeholder fonts until the bitmap font lands (deferred, see Dashboard).
@@ -64,7 +66,7 @@ Each phase ships independently, byte-verified where it is a port, with a pure-lo
 
 1. **Solar-system data layer.** [SHIPPED 2026-05-29] Ported `OrbitalMechanics`, `GameClock`, and the `SystemGenerator` name/type/class generators into `src/space/`, plus a Node harness (`test-harness/space-data.test.mjs`, wired into `test:fast`). Design changes during the port: extracted the seeded RNG into `src/space/rng.js` (Starfire coupled mechanics->generator through it); tightened `validateSystem` to also check `orbitRadius` + `orbitOffset` (the fields `computeOrbits` dereferences - the original only checked periods, so a missing radius/offset silently produced NaN positions). `SystemRegistry` moved to Phase 2, where it pairs with `generateSystem` (resolve a seed to a generated system) instead of wrapping authored systems.
 2. **Full procedural generator.** [SHIPPED 2026-05-29] `generateSystem(seed)` -> complete `validateSystem`-passing definition (star class, N planets with orbit radii / periods / types / optional moons, optional station), plus a `SystemRegistry` that resolves a seed to a generated system. Deterministic. Harness: same seed -> identical system; generated systems always pass `validateSystem`; sane orbit spacing / counts.
-3. **SpaceScene + renderers.** The flight scene on the responsive buffer, conforming to the scene contract. `computeOrbits` drives `CelestialRenderer`. Nav modes (free / orbit / locked), joystick + throttle. Player ship is a placeholder rect until phase 4. Wire into `src/main.js` + `SceneContracts`.
+3. **Flight prototype.** [SHIPPED 2026-05-29 - `space-flight-prototype.html`] Top-down raw-canvas flight on the responsive buffer. `computeOrbits` drives a live solar system (orbit rings, star/planets/moons/station/stargate/belt from `src/space` data); parallax starfield; momentum + drag + speed-cap flight; single-thumb stick = steer + throttle; collision push-out; nearby-target detect; NEW SYSTEM reseed; TUNE + COPY TUNING. Placeholder triangle ship until Phase 4. Orbit/lock nav MODES and the land/dock handoff are deferred to later slices (Phase 5 UI / Phase 6 land).
 4. **Ship sprite plug-in.** Pace's ship sprite system renders the player ship in `SpaceScene` (facing / rotation from the flight heading).
 5. **Flight UI.** `Compass` + `SystemMap`, placeholder font.
 6. **Planet landing handoff.** `_landOnPlanet` -> `PlanetScene`. Stand up the surface scene and mount the combat-prototype systems (rig + combat) on it. The space-to-ground integration.
