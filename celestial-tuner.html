@@ -42,168 +42,45 @@
         <button id="tune-btn">TUNE</button>
       </div>
       <div id="tune-panel" class="hidden">
-        <div id="tune-head"><h2>STAR TUNING</h2><button id="tune-close">CLOSE</button></div>
+        <div id="tune-head"><h2>STAR TUNING (locked defaults)</h2><button id="tune-close">CLOSE</button></div>
         <button id="copy-tune" style="margin-bottom:10px;">COPY TUNING</button>
         <div id="sliders"></div>
       </div>
     </div>
 
     <script type="module">
-      // ─────────────────────────────────────────────────────────────
-      // Celestial tuner - body #1: STAR.
-      //
-      // Procedural pixel-art bodies in Pace's language: native-res grid,
-      // 6-stop tone ramps, deterministic from seed. The STAR is emissive
-      // (it IS the light), so it ignores external lighting and instead
-      // renders granulation + flares + limb darkening + corona, slowly
-      // rotating. Planets/moons (lit by the star via sphere-normal
-      // shading) come as later bodies and reuse this framework.
-      // ─────────────────────────────────────────────────────────────
+      // Tuner is now a thin harness over the LOCKED star module - it
+      // imports the renderer + defaults so the two can never drift.
+      import { renderStar, STAR_TUNING, STAR_RAMPS } from './src/space/celestial/index.js';
+      import { hexRgb } from './src/space/celestial/palette.js';
 
       const canvas = document.getElementById('stage');
       const ctx = canvas.getContext('2d');
       let W = 0, H = 0;
-      function resize() {
-        W = window.innerWidth || 360; H = window.innerHeight || 640;
-        canvas.width = W; canvas.height = H; ctx.imageSmoothingEnabled = false;
-      }
+      function resize() { W = window.innerWidth || 360; H = window.innerHeight || 640; canvas.width = W; canvas.height = H; ctx.imageSmoothingEnabled = false; }
 
-      // ── Star-class emissive ramps (6-stop, cool limb -> white-hot core) ──
-      // Same value-curve discipline as the ship ramps; index 0 = coolest /
-      // dimmest (limb), 5 = white-hot (core + flares).
-      const STAR_RAMPS = {
-        yellow_dwarf: ['#5a2e08', '#8a4e10', '#c07c1a', '#e8b038', '#f8de78', '#fffce0'],
-        red_giant:    ['#3a0c06', '#6e1c0a', '#a83414', '#dc6020', '#f0a050', '#ffe6c0'],
-        red_dwarf:    ['#2a0806', '#4e1208', '#7a2410', '#a8401e', '#cc6838', '#f0b070'],
-        blue_giant:   ['#0a1838', '#143a72', '#2a6ab0', '#5298dc', '#9cc8f0', '#ffffff'],
-        white_dwarf:  ['#222a3a', '#42506e', '#6e7e9e', '#9aa8c4', '#cdd6e6', '#ffffff'],
-      };
       const CLASS_IDS = Object.keys(STAR_RAMPS);
-      function hexRgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
-      const RAMP_RGB = {};
-      for (const k of CLASS_IDS) RAMP_RGB[k] = STAR_RAMPS[k].map(hexRgb);
+      const TUNING = { ...STAR_TUNING, BLOOM: 0.32, BLOOM_R: 2.2 }; // BLOOM is scene-side, kept here for preview
+      let classIdx = 0, seed = 77777, rot = 0, anim = true;
 
-      // ── Seeded value noise + fbm (deterministic surface) ──
-      function hash2(ix, iy, seed) {
-        let n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) >>> 0;
-        n = ((n ^ (n >> 13)) * 1274126177) >>> 0;
-        return ((n ^ (n >> 16)) >>> 0) / 4294967296;
-      }
-      function vnoise(x, y, seed) {
-        const ix = Math.floor(x), iy = Math.floor(y);
-        const fx = x - ix, fy = y - iy;
-        const a = hash2(ix, iy, seed), b = hash2(ix + 1, iy, seed);
-        const c = hash2(ix, iy + 1, seed), d = hash2(ix + 1, iy + 1, seed);
-        const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-        return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-      }
-      function fbm(x, y, seed, oct) {
-        let f = 0, amp = 0.5, frq = 1, norm = 0;
-        for (let i = 0; i < oct; i++) { f += amp * vnoise(x * frq, y * frq, seed + i * 1013); norm += amp; amp *= 0.5; frq *= 2; }
-        return f / norm;
-      }
+      function hexA(hex, a) { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; }
+      function hash(n) { let h = (n * 2654435761) >>> 0; h = ((h >> 15) ^ h) * 0x45d9f3b; return ((h >> 13) ^ h) >>> 0; }
 
-      const TUNING = {
-        NATIVE: 56,        // native render diameter (px). detail resolution.
-        SURFACE: 0.72,     // surface disc radius as fraction of native/2
-        LIMB: 0.55,        // limb darkening exponent (edge dimming)
-        GRAN_FREQ: 5.5,    // granulation noise frequency
-        GRAN_OCT: 3,       // granulation octaves
-        GRAN_LO: 0.62,     // granulation brightness floor
-        FLARE_FREQ: 4.0,   // flare noise frequency
-        FLARE_THRESH: 0.74,// higher = fewer/sparser flares
-        FLARE_BOOST: 0.35, // brightness add at a flare
-        CORONA: 0.98,      // corona outer radius as fraction of native/2
-        CORONA_DENSITY: 0.5, // dithered corona pixel density
-        BLOOM: 0.32,       // soft radial bloom alpha (display-scale glow)
-        BLOOM_R: 2.2,      // bloom radius as multiple of surface radius
-        ROT_SPEED: 0.22,   // rotation rad/s when SPIN on
-      };
-
-      let classIdx = 0;
-      let seed = 77777;
-      let rot = 0;
-      let anim = true;
-
-      // Offscreen native body canvas (reused). Returns the canvas.
-      const bodyCanvas = document.createElement('canvas');
-      const bodyCtx = bodyCanvas.getContext('2d');
-
-      function renderStar(classId, sd, rotation) {
-        const N = Math.max(8, Math.round(TUNING.NATIVE));
-        bodyCanvas.width = N; bodyCanvas.height = N;
-        const img = bodyCtx.createImageData(N, N);
-        const data = img.data;
-        const ramp = RAMP_RGB[classId];
-        const cx = (N - 1) / 2, cy = (N - 1) / 2;
-        const half = N / 2;
-        const surfaceR = half * TUNING.SURFACE;
-        const coronaR = half * Math.max(TUNING.SURFACE + 0.02, TUNING.CORONA);
-
-        for (let py = 0; py < N; py++) {
-          for (let px = 0; px < N; px++) {
-            const dx = px - cx, dy = py - cy;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            const o = (py * N + px) * 4;
-
-            if (dist <= surfaceR) {
-              // Map to fake-sphere lon/lat so granulation wraps + rotates.
-              const nx = dx / surfaceR, ny = dy / surfaceR;
-              const d2 = Math.min(1, nx * nx + ny * ny);
-              const z = Math.sqrt(1 - d2);
-              const lon = Math.atan2(nx, z) + rotation;
-              const lat = Math.asin(Math.max(-1, Math.min(1, ny)));
-
-              // Emissive brightness: limb darkening * granulation, plus flares.
-              const ld = Math.pow(z, TUNING.LIMB);
-              const g = fbm(lon * TUNING.GRAN_FREQ, lat * TUNING.GRAN_FREQ, sd, Math.round(TUNING.GRAN_OCT));
-              let b = ld * (TUNING.GRAN_LO + (1 - TUNING.GRAN_LO) * g);
-              const fl = fbm(lon * TUNING.FLARE_FREQ + 19.3, lat * TUNING.FLARE_FREQ - 7.1, sd ^ 0x9e37, 2);
-              if (fl > TUNING.FLARE_THRESH) b += TUNING.FLARE_BOOST * ld;
-              b = Math.max(0, Math.min(1, b));
-
-              const idx = Math.max(0, Math.min(5, Math.round(b * 5)));
-              const c = ramp[idx];
-              data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
-            } else if (dist <= coronaR) {
-              // Dithered pixel corona: sparser + cooler toward the outer edge.
-              const t = (coronaR - dist) / (coronaR - surfaceR); // 1 at surface -> 0 outer
-              const ang = Math.atan2(dy, dx);
-              const streak = fbm(Math.cos(ang) * 3 + 50, Math.sin(ang) * 3 - 30, sd + 5, 2);
-              const dens = TUNING.CORONA_DENSITY * t * (0.6 + 0.8 * streak);
-              if (hash2(px, py, sd + 999) < dens) {
-                const idx = t > 0.6 ? 2 : t > 0.3 ? 1 : 0;
-                const c = ramp[idx];
-                const a = Math.round(120 + 135 * t);
-                data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = a;
-              } else { data[o + 3] = 0; }
-            } else { data[o + 3] = 0; }
-          }
-        }
-        bodyCtx.putImageData(img, 0, 0);
-        return { canvas: bodyCanvas, N, surfaceR };
-      }
-
-      // ── Display: integer-scale the native body, soft bloom underneath ──
       function draw() {
         ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H);
-        // starfield backdrop for context
         for (let i = 0; i < 90; i++) {
-          const sx = hash2(i, 1, 7) * W, sy = hash2(i, 2, 7) * H;
-          const b = 30 + Math.floor(hash2(i, 3, 7) * 70);
+          const sx = (hash(i * 2 + 1) % 10000) / 10000 * W, sy = (hash(i * 2 + 2) % 10000) / 10000 * H;
+          const b = 30 + (hash(i * 3) % 70);
           ctx.fillStyle = `rgb(${(b * 0.8) | 0},${(b * 0.9) | 0},${b})`;
           ctx.fillRect(sx | 0, sy | 0, 1, 1);
         }
-
         const classId = CLASS_IDS[classIdx];
-        const { canvas: body, N, surfaceR } = renderStar(classId, seed, rot);
+        const { canvas: body, N, surfaceR } = renderStar({ classId, seed, rotation: rot, tuning: TUNING });
         const target = Math.min(W, H) * 0.62;
         const scale = Math.max(1, Math.floor(target / N));
         const drawN = N * scale;
         const dx = Math.round((W - drawN) / 2), dy = Math.round((H - drawN) / 2);
         const cxs = dx + drawN / 2, cys = dy + drawN / 2;
-
-        // Soft bloom (display-scale glow; the scene would own this in flight)
         if (TUNING.BLOOM > 0) {
           const r0 = surfaceR * scale, r1 = surfaceR * scale * TUNING.BLOOM_R;
           const ramp = STAR_RAMPS[classId];
@@ -211,33 +88,22 @@
           grad.addColorStop(0, hexA(ramp[4], TUNING.BLOOM));
           grad.addColorStop(0.5, hexA(ramp[2], TUNING.BLOOM * 0.5));
           grad.addColorStop(1, hexA(ramp[0], 0));
-          ctx.fillStyle = grad;
-          ctx.fillRect(cxs - r1, cys - r1, r1 * 2, r1 * 2);
+          ctx.fillStyle = grad; ctx.fillRect(cxs - r1, cys - r1, r1 * 2, r1 * 2);
         }
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(body, dx, dy, drawN, drawN);
-
         document.getElementById('hud-ttl').textContent = `STAR  ${classId}`;
-        document.getElementById('hud-sub').textContent = `seed ${seed}   native ${N}px   x${scale}`;
+        document.getElementById('hud-sub').textContent = `seed ${seed}   native ${N}px   x${scale}   [LOCKED]`;
       }
-      function hexA(hex, a) { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; }
 
-      // ── Loop ──
       let last = performance.now();
-      function frame(now) {
-        let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05;
-        if (anim) rot += TUNING.ROT_SPEED * dt;
-        draw();
-        requestAnimationFrame(frame);
-      }
+      function frame(now) { let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; if (anim) rot += TUNING.ROT_SPEED * dt; draw(); requestAnimationFrame(frame); }
 
-      // ── Controls ──
       document.getElementById('class-btn').addEventListener('click', () => { classIdx = (classIdx + 1) % CLASS_IDS.length; });
       document.getElementById('new-btn').addEventListener('click', () => { seed = (Math.random() * 0xffffffff) >>> 0; });
       const animBtn = document.getElementById('anim-btn');
       animBtn.addEventListener('click', () => { anim = !anim; animBtn.classList.toggle('on', anim); });
 
-      // ── Tuning UI ──
       const SLIDER_DEFS = [
         { key: 'NATIVE', min: 16, max: 96, step: 2 },
         { key: 'SURFACE', min: 0.5, max: 0.95, step: 0.01 },
@@ -255,46 +121,35 @@
         { key: 'ROT_SPEED', min: 0.0, max: 1.5, step: 0.02 },
       ];
       const slidersBox = document.getElementById('sliders');
-      function buildSliders() {
-        slidersBox.innerHTML = '';
-        for (const def of SLIDER_DEFS) {
-          const row = document.createElement('div'); row.className = 'slider-row';
-          const lbl = document.createElement('label');
-          const name = document.createElement('span'); name.textContent = def.key;
-          const val = document.createElement('span'); val.className = 'val';
-          lbl.appendChild(name); lbl.appendChild(val);
-          const track = document.createElement('div'); track.className = 'track';
-          const bar = document.createElement('div'); bar.className = 'track-bar';
-          const fill = document.createElement('div'); fill.className = 'track-fill';
-          const thumb = document.createElement('div'); thumb.className = 'thumb';
-          track.appendChild(bar); track.appendChild(fill); track.appendChild(thumb);
-          row.appendChild(lbl); row.appendChild(track); slidersBox.appendChild(row);
-          const decimals = (String(def.step).split('.')[1] || '').length;
-          const fmt = (v) => decimals ? v.toFixed(decimals) : String(v);
-          function applyValue(v) {
-            v = Math.round(v / def.step) * def.step;
-            v = Math.max(def.min, Math.min(def.max, v));
-            v = +v.toFixed(6);
-            TUNING[def.key] = v;
-            const frac = (v - def.min) / (def.max - def.min);
-            thumb.style.left = (frac * 100) + '%'; fill.style.width = (frac * 100) + '%';
-            val.textContent = fmt(v);
-          }
-          applyValue(TUNING[def.key]);
-          let dragging = false;
-          function setFromClientX(clientX) {
-            const r = track.getBoundingClientRect();
-            const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-            applyValue(def.min + frac * (def.max - def.min));
-          }
-          thumb.addEventListener('pointerdown', (e) => { dragging = true; thumb.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); });
-          thumb.addEventListener('pointermove', (e) => { if (dragging) setFromClientX(e.clientX); });
-          const endDrag = (e) => { if (!dragging) return; dragging = false; try { thumb.releasePointerCapture(e.pointerId); } catch (err) { void err; } };
-          thumb.addEventListener('pointerup', endDrag);
-          thumb.addEventListener('pointercancel', endDrag);
+      for (const def of SLIDER_DEFS) {
+        const row = document.createElement('div'); row.className = 'slider-row';
+        const lbl = document.createElement('label');
+        const name = document.createElement('span'); name.textContent = def.key;
+        const val = document.createElement('span'); val.className = 'val';
+        lbl.appendChild(name); lbl.appendChild(val);
+        const track = document.createElement('div'); track.className = 'track';
+        const bar = document.createElement('div'); bar.className = 'track-bar';
+        const fill = document.createElement('div'); fill.className = 'track-fill';
+        const thumb = document.createElement('div'); thumb.className = 'thumb';
+        track.appendChild(bar); track.appendChild(fill); track.appendChild(thumb);
+        row.appendChild(lbl); row.appendChild(track); slidersBox.appendChild(row);
+        const decimals = (String(def.step).split('.')[1] || '').length;
+        const fmt = (v) => decimals ? v.toFixed(decimals) : String(v);
+        function applyValue(v) {
+          v = Math.round(v / def.step) * def.step; v = Math.max(def.min, Math.min(def.max, v)); v = +v.toFixed(6);
+          TUNING[def.key] = v;
+          const frac = (v - def.min) / (def.max - def.min);
+          thumb.style.left = (frac * 100) + '%'; fill.style.width = (frac * 100) + '%'; val.textContent = fmt(v);
         }
+        applyValue(TUNING[def.key] ?? def.min);
+        let dragging = false;
+        function setFromClientX(clientX) { const r = track.getBoundingClientRect(); const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width)); applyValue(def.min + frac * (def.max - def.min)); }
+        thumb.addEventListener('pointerdown', (e) => { dragging = true; thumb.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); });
+        thumb.addEventListener('pointermove', (e) => { if (dragging) setFromClientX(e.clientX); });
+        const endDrag = (e) => { if (!dragging) return; dragging = false; try { thumb.releasePointerCapture(e.pointerId); } catch (err) { void err; } };
+        thumb.addEventListener('pointerup', endDrag);
+        thumb.addEventListener('pointercancel', endDrag);
       }
-      buildSliders();
       const tunePanel = document.getElementById('tune-panel');
       document.getElementById('tune-btn').addEventListener('click', () => tunePanel.classList.remove('hidden'));
       document.getElementById('tune-close').addEventListener('click', () => tunePanel.classList.add('hidden'));
@@ -304,9 +159,7 @@
         try { await navigator.clipboard.writeText(out); } catch { window.prompt('Copy this:', out); }
       });
 
-      resize();
-      window.addEventListener('resize', resize);
-      requestAnimationFrame(frame);
+      resize(); window.addEventListener('resize', resize); requestAnimationFrame(frame);
     </script>
   </body>
 </html>
