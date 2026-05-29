@@ -541,6 +541,7 @@
         },
         neutron: {
           label: 'NEUTRON STAR',
+          ranges: { CORE: [0.05, 0.18, 0.01] },
           tuning: { ...NEUTRON_TUNING },
           variants: Object.keys(NEUTRON_RAMPS),
           variantLabel: 'COLOR',
@@ -612,6 +613,7 @@
         },
         stargate: {
           label: 'STARGATE',
+          ranges: { CORE: [0.05, 0.4, 0.02] },
           tuning: { ...STARGATE_TUNING },
           variants: Object.keys(STARGATE_ENERGY_RAMPS),
           variantLabel: 'ENERGY',
@@ -839,7 +841,6 @@
         DOPPLER: [0, 1, 0.05],
         SWIRL: [0, 2, 0.1],
         HALO: [0, 1.2, 0.05],
-        CORE: [0.05, 0.18, 0.01],
         JET_LEN: [0.4, 1.0, 0.02],
         JET_W: [0.02, 0.14, 0.01],
         JET_ANGLE: [-45, 45, 1],
@@ -875,7 +876,6 @@
         RIM_GLOW: [0, 1, 0.05],
         SWIRL_ARMS: [1, 6, 1],
         SWIRL_SPEED: [0, 4, 0.1],
-        CORE: [0.05, 0.4, 0.02],
         LENGTH: [0.4, 0.95, 0.02],
         WIDTH: [0.1, 0.4, 0.02],
         DAMAGE: [0, 0.85, 0.05],
@@ -1007,7 +1007,7 @@
         slidersBox.innerHTML = '';
         const T = body().tuning;
         for (const key of body().sliders) {
-          const [min, max, step] = RANGES[key];
+          const [min, max, step] = (body().ranges && body().ranges[key]) || RANGES[key];
           const row = document.createElement('div');
           row.className = 'slider-row';
           const lbl = document.createElement('label');
