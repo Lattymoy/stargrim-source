@@ -17,7 +17,7 @@ export default defineConfig({
         movementPrototype: resolve(__dirname, 'movement-prototype.html'),
         combatPrototype: resolve(__dirname, 'combat-prototype.html'),
         weaponStancePrototype: resolve(__dirname, 'weapon-stance-prototype.html'),
-        shipSpritePrototype: resolve(__dirname, 'ship-sprite-prototype.html'),
+        shipEditor: resolve(__dirname, 'ship-editor.html'),
         shipSideTuner: resolve(__dirname, 'ship-side-tuner.html'),
         spaceFlightPrototype: resolve(__dirname, 'space-flight-prototype.html'),
         shipFlightPrototype: resolve(__dirname, 'ship-flight-prototype.html'),

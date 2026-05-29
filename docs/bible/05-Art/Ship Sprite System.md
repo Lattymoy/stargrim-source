@@ -1,6 +1,6 @@
 # Ship Sprite System
 
-**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in `ship-sprite-prototype.html` (main) and `ship-side-tuner.html` (silhouette). This is the ship that plugs into [[Space Integration Arc]] Phase 4 (the flight prototype currently flies a placeholder).
+**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in the **Ship Editor** (`ship-editor.html`, main) and `ship-side-tuner.html` (silhouette). This is the ship that plugs into [[Space Integration Arc]] Phase 4 (the flight prototype currently flies a placeholder).
 
 Shares the `src/sprite/grid.js` primitive and tone-ramp approach with the crew base body, but ships are their own pipeline: grid size and every module placement come from the resolved layout, so the whole ship is spec-driven.
 
@@ -148,10 +148,10 @@ The registry is a curated starter set, not a cap: `randomShipSpec` still produce
 
 ## Tools
 
-- **`ship-sprite-prototype.html`** - main tuner. All spec controls (grouped), Ship Type select, Archetype dropdown, name + reroll, Zoom/Thrust/Deploy/Damage sliders, RCS buttons, Destroyed toggle, Randomize / Reroll detail / Copy tuning. Mobile-first.
+- **Ship Editor** (`ship-editor.html`) - main editor. All spec controls (grouped), Ship Type select, Archetype dropdown, name + reroll, Zoom/Thrust/Deploy/Overheat/Damage sliders, RCS buttons, Destroyed toggle, Randomize / Reroll detail / Copy tuning. Mobile-first.
 - **`ship-side-tuner.html`** - dedicated side-silhouette tuner; the source of the locked `SIDE_TUNING`.
 
-Both registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy.github.io/project-pace/ship-sprite-prototype.html` and `.../ship-side-tuner.html`.
+Both registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy.github.io/project-pace/ship-editor.html` and `.../ship-side-tuner.html`.
 
 ---
 
