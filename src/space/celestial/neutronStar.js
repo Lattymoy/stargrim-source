@@ -1,19 +1,19 @@
 // ─────────────────────────────────────────────────────────────
-// Neutron star / pulsar (exotic class, IN TUNING)
+// Neutron star / pulsar (exotic class, IN TUNING) - deep pass
 //
-// Emissive, no external light. A tiny intensely-bright core, twin
-// polar jets along a (seeded, tilted) magnetic axis that FLASH like
-// a lighthouse as the star spins (pulsar beam), a soft radial bloom,
-// and an optional thin equatorial accretion ring. Jets have a bright
-// spine, taper to the tips, and carry brightness knots. neutronConfig
-// is pure. Browser render. See [[Celestial Bodies]].
+// Emissive, no external light. A tiny intensely-bright core with
+// rotating surface hotspots (fast spin), twin polar jets along a
+// seeded tilted axis that FLASH like a lighthouse (rapid pulsar
+// strobe) and carry plasma KNOTS traveling outward, a bloom that
+// pulses with the spin, and an optional thin equatorial accretion
+// ring. neutronConfig is pure. See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
 import { fbm, randSeed } from './noise.js';
 import { NEUTRON_RAMP_RGB } from './palette.js';
 import { varyTuning } from './vary.js';
 
-/** Neutron-star look (baseline = center of variation). */
+/** Neutron-star look (baseline = center of variation). Fast spin. */
 export const NEUTRON_TUNING = {
   VARIANCE: 0.5,
   NATIVE: 96,
@@ -22,9 +22,10 @@ export const NEUTRON_TUNING = {
   JET_W: 0.07, // jet half-width (fraction of native/2)
   JET_ANGLE: 0, // magnetic-axis tilt from vertical (deg; varies by seed)
   GLOW: 0.7, // core bloom strength
-  PULSE: 6, // lighthouse flash rate
+  PULSE: 10, // lighthouse flash rate
+  KNOT_SPEED: 3.2, // plasma-knot travel speed along jets
   RING_CHANCE: 0.4, // probability of an equatorial accretion ring
-  ROT_SPEED: 1.0,
+  ROT_SPEED: 4.0, // FAST spin (drives pulse + hotspots + knots)
 };
 
 const NEUTRON_VARY = [
@@ -32,7 +33,7 @@ const NEUTRON_VARY = [
   { key: 'JET_LEN', lo: 0.6, hi: 1.0, spread: 0.6 },
   { key: 'JET_W', lo: 0.04, hi: 0.11, spread: 0.5 },
   { key: 'JET_ANGLE', lo: -42, hi: 42, spread: 0.8 },
-  { key: 'PULSE', lo: 3, hi: 10, spread: 0.6 },
+  { key: 'PULSE', lo: 6, hi: 14, spread: 0.6 },
 ];
 
 const NEUTRON_COLORS = Object.keys(NEUTRON_RAMP_RGB);
@@ -93,11 +94,12 @@ export function renderNeutronStar(spec) {
   const jetW = half * T.JET_W;
 
   const aRad = T.JET_ANGLE * (Math.PI / 180);
-  const ax = Math.sin(aRad); // magnetic-axis direction (mostly vertical)
+  const ax = Math.sin(aRad);
   const ay = -Math.cos(aRad);
-  // Lighthouse pulse: sharp flashes as the beam sweeps past the viewer.
+  // Rapid lighthouse strobe.
   const pulse = Math.pow(Math.max(0, Math.sin(rot * T.PULSE)), 2);
-  const jetGain = 0.32 + 0.68 * pulse;
+  const jetGain = 0.28 + 0.72 * pulse;
+  const bloomGain = 0.7 + 0.3 * pulse;
 
   const ringR = half * 0.46;
   const ringTh = Math.max(1, half * 0.05);
@@ -118,7 +120,12 @@ export function renderNeutronStar(spec) {
 
       if (distC <= coreR) {
         const nz = Math.sqrt(Math.max(0, 1 - (distC / coreR) ** 2));
-        const b = 0.72 + 0.28 * nz;
+        // Two rotating surface hotspots (fast spin).
+        const sang = Math.atan2(dy, dx);
+        const hs =
+          Math.pow(Math.max(0, Math.cos(sang - rot)), 10) +
+          Math.pow(Math.max(0, Math.cos(sang - rot + Math.PI)), 10);
+        const b = clamp01(0.62 + 0.3 * nz + 0.3 * hs);
         c = ramp[Math.max(0, Math.min(5, Math.round(b * 5)))];
         a = 255;
       } else {
@@ -126,19 +133,20 @@ export function renderNeutronStar(spec) {
         if (aalong > coreR * 0.5 && aalong <= jetLen && Math.abs(perp) <= width) {
           const spine = 1 - Math.abs(perp) / width;
           const taper = 1 - aalong / jetLen;
-          const knot = 0.7 + 0.5 * fbm(aalong * 0.3, seed % 7, seed + 7, 2);
-          const b = clamp01((0.4 + 0.6 * spine) * taper * knot * jetGain + 0.18 * spine);
+          // Plasma knots traveling outward.
+          const knot =
+            0.55 +
+            0.6 * fbm(aalong * 0.32 - rot * T.KNOT_SPEED, (seed % 5) + perp * 0.2, seed + 7, 2);
+          const b = clamp01((0.38 + 0.62 * spine) * taper * knot * jetGain + 0.18 * spine);
           c = ramp[Math.max(0, Math.min(5, Math.round(b * 5)))];
           a = Math.min(255, Math.round((0.5 + 0.5 * spine) * 255));
         } else {
-          // Equatorial accretion ring (perpendicular to the jet axis).
           let ringB = 0;
           if (cfg.hasRing && Math.abs(along) < ringTh && distC > coreR) {
             const rr = Math.abs(distC - ringR);
-            if (rr < ringTh) ringB = (1 - rr / ringTh) * 0.7;
+            if (rr < ringTh) ringB = (1 - rr / ringTh) * 0.65;
           }
-          // Core bloom.
-          const glow = T.GLOW * Math.exp(-distC / (coreR * 3.2));
+          const glow = T.GLOW * bloomGain * Math.exp(-distC / (coreR * 3.2));
           const b = Math.max(ringB, glow);
           if (b > 0.05) {
             c = ramp[Math.max(0, Math.min(5, Math.round((0.25 + b) * 5)))];

@@ -145,7 +145,7 @@
           label: 'BLACK HOLE',
           tuning: { ...BLACKHOLE_TUNING },
           variants: Object.keys(BH_DISK_RAMPS), variantLabel: 'DISK',
-          sliders: ['VARIANCE', 'NATIVE', 'SHADOW', 'TILT', 'DISK_IN', 'DISK_OUT', 'PHOTON', 'DOPPLER', 'SWIRL', 'HALO', 'ROT_SPEED'],
+          sliders: ['VARIANCE', 'NATIVE', 'SHADOW', 'TILT', 'DISK_IN', 'DISK_OUT', 'PHOTON', 'DOPPLER', 'DOPPLER_COLOR', 'SWIRL', 'SPIRAL', 'INNER', 'LENS', 'ROT_SPEED'],
           render: (seed, rot, T, vi) => renderBlackHole({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
@@ -153,7 +153,7 @@
           label: 'NEUTRON STAR',
           tuning: { ...NEUTRON_TUNING },
           variants: Object.keys(NEUTRON_RAMPS), variantLabel: 'COLOR',
-          sliders: ['VARIANCE', 'NATIVE', 'CORE', 'JET_LEN', 'JET_W', 'JET_ANGLE', 'GLOW', 'PULSE', 'RING_CHANCE', 'ROT_SPEED'],
+          sliders: ['VARIANCE', 'NATIVE', 'CORE', 'JET_LEN', 'JET_W', 'JET_ANGLE', 'GLOW', 'PULSE', 'KNOT_SPEED', 'RING_CHANCE', 'ROT_SPEED'],
           render: (seed, rot, T, vi) => renderNeutronStar({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
@@ -166,7 +166,7 @@
         GRAN_FREQ: [2, 14, 0.5], GRAN_OCT: [1, 4, 1], GRAN_LO: [0.3, 0.95, 0.02],
         FLARE_FREQ: [2, 12, 0.5], FLARE_THRESH: [0.5, 0.95, 0.01], FLARE_BOOST: [0.05, 0.6, 0.05],
         CORONA: [0.74, 1.0, 0.01], CORONA_DENSITY: [0, 0.9, 0.05], BLOOM: [0, 0.6, 0.02], BLOOM_R: [1.2, 3.5, 0.1],
-        ROT_SPEED: [0, 1.5, 0.02],
+        ROT_SPEED: [0, 6, 0.1],
         AMBIENT: [0, 0.3, 0.01], LIGHT_Z: [0.1, 0.9, 0.05], LIGHT_ANGLE: [0, 360, 5], ALBEDO_LO: [0.2, 0.7, 0.02],
         BAND_FREQ: [3, 20, 1], BAND_WARP: [0, 1.2, 0.05], TURB_FREQ: [2, 12, 0.5],
         DETAIL_FREQ: [3, 16, 0.5], DETAIL_AMP: [0, 0.4, 0.02],
@@ -183,7 +183,8 @@
         CORE_HW: [4, 10, 1], CORE_HH: [8, 24, 1], CORE_R: [2, 8, 1], RING_RX: [12, 28, 1], RING_RY: [4, 14, 1], RING_TH: [0.08, 0.3, 0.01],
         PANEL_INNER: [5, 14, 1], PANEL_OUTER: [16, 30, 1], PANEL_HH: [3, 10, 1], PANEL_GRID: [2, 8, 1], WINDOWS: [4, 18, 1],
         SHADOW: [0.2, 0.42, 0.01], TILT: [0.12, 0.7, 0.02], DISK_IN: [1.05, 1.5, 0.05], DISK_OUT: [1.8, 3.2, 0.05], PHOTON: [0.02, 0.12, 0.01], DOPPLER: [0, 1, 0.05], SWIRL: [0, 2, 0.1], HALO: [0, 1.2, 0.05],
-        CORE: [0.05, 0.18, 0.01], JET_LEN: [0.4, 1.0, 0.02], JET_W: [0.02, 0.14, 0.01], JET_ANGLE: [-45, 45, 1], GLOW: [0, 1.2, 0.05], PULSE: [1, 12, 0.5],
+        CORE: [0.05, 0.18, 0.01], JET_LEN: [0.4, 1.0, 0.02], JET_W: [0.02, 0.14, 0.01], JET_ANGLE: [-45, 45, 1], GLOW: [0, 1.2, 0.05], PULSE: [4, 16, 0.5], KNOT_SPEED: [0, 8, 0.2],
+        DOPPLER_COLOR: [0, 2.5, 0.1], SPIRAL: [1, 5, 0.1], INNER: [0, 2, 0.05], LENS: [0, 1.5, 0.05],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;
