@@ -19,7 +19,7 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { T } from './palette.js';
-import { clamp01, mix, hash } from './anatomy.js';
+import { clamp01, mix, hash, smoothstep } from './anatomy.js';
 
 // ─── Raster helpers ──────────────────────────────────────────────
 
@@ -1192,219 +1192,142 @@ function thrustersFront(grid, layout, P, spec, opts) {
 // ─── Module registry + per-view z-order ──────────────────────────
 
 // ═════════════════════════════════════════════════════════════════
-// WEAPONS - per-ship hardpoint / port system
+// WEAPONS - deployable hardpoint system
 // ═════════════════════════════════════════════════════════════════
-// Weapons mount at hardpoints derived from the ship's own geometry:
-//   mount 'wing' -> along the wings (falls back to hull flanks)
-//   mount 'nose' -> forward, near the nose (centreline + flanks)
-//   mount 'hull' -> on the hull flanks, mid-body
-// count (0..4) places symmetric pairs (+ a centreline gun when odd,
-// nose mount only). style sets the look; size scales it. Front shows
-// muzzles facing camera; side shows barrels; rear shows back nubs.
+// One symmetric pair of hull bays (left + right), driven entirely by
+// deploy (0..1): the bay panels hinge open, an engine-coloured
+// holographic beam extends a mechanical hardpoint outboard, and at full
+// deploy the hardpoint unfolds into the ready weapon. Only the front and
+// rear views play the sequence (the bays open laterally); the side view
+// shows just the closed seam. count/mount no longer place it - it is
+// always the pair.
 
-function clampHP(x, maxHalf, size) {
-  const lim = Math.max(0, maxHalf - size - 1);
-  return Math.max(-lim, Math.min(lim, x));
+const HP_BAY_Y = 0.52; // vertical bay position (fraction of view height)
+const HP_BEAM_LEN = 7; // max holographic beam reach (px outboard)
+
+// deploy -> a single overlapping stage progress, eased.
+function hpStage(a, b, d) {
+  return smoothstep(clamp01((d - a) / (b - a)));
 }
 
-function frontHardpoints(f, mount, count) {
-  if (count <= 0) return [];
-  const pts = [];
-  const pairs = Math.min(2, Math.ceil(count / 2));
-  const odd = count % 2 === 1;
-  if (mount === 'nose') {
-    const y = Math.max(2, Math.round(f.h * 0.16));
-    const nh = Math.round(f.edgeAt(y));
-    if (odd) pts.push({ x: 0, y });
-    for (let i = 0; i < pairs; i++) {
-      const x = Math.round(nh * (0.5 + 0.4 * i));
-      pts.push({ x: -x, y }, { x, y });
-    }
-  } else if (mount === 'hull' || !f.wings) {
-    const y = Math.round(f.h * 0.42);
-    const half = Math.round(f.edgeAt(y));
-    for (let i = 0; i < pairs; i++) {
-      const x = Math.max(1, half - 1 - i * 2);
-      pts.push({ x: -x, y }, { x, y });
-    }
-  } else {
-    const y = f.wings.rootY;
-    const base = Math.round(f.edgeAt(y));
-    for (let i = 0; i < pairs; i++) {
-      const frac = pairs === 1 ? 0.95 : 0.95 - i * 0.5;
-      const x = Math.round(base + f.wings.span * frac);
-      pts.push({ x: -x, y }, { x, y });
-    }
-  }
-  return pts.map((p) => ({ x: clampHP(p.x, f.anchorX, 2), y: p.y }));
+// Closed bay: a flush seam with a lit lip on the hull flank.
+function drawBaySeam(grid, P, x, y) {
+  grid.set(x, y, P.accent[T.SHADOW]);
+  grid.set(x, y - 1, P.hull[T.LIGHT]);
+  grid.set(x, y + 1, P.hull[T.SHADOW]);
 }
 
-function rearHardpoints(r, mount, count) {
-  if (count <= 0) return [];
-  const pts = [];
-  const pairs = Math.min(2, Math.ceil(count / 2));
-  const odd = count % 2 === 1;
-  if (mount === 'nose') {
-    const y = r.h - 3;
-    const nh = Math.round(r.edgeAt(y));
-    if (odd) pts.push({ x: 0, y });
-    for (let i = 0; i < pairs; i++) {
-      const x = Math.round(nh * (0.5 + 0.4 * i));
-      pts.push({ x: -x, y }, { x, y });
-    }
-  } else if (mount === 'hull' || !r.wings) {
-    const y = Math.round(r.ebH + r.deckH * 0.5);
-    const half = Math.round(r.edgeAt(y));
-    for (let i = 0; i < pairs; i++) {
-      const x = Math.max(1, half - 1 - i * 2);
-      pts.push({ x: -x, y }, { x, y });
-    }
-  } else {
-    const y = r.wings.rootY;
-    const base = Math.round(r.edgeAt(y));
-    for (let i = 0; i < pairs; i++) {
-      const frac = pairs === 1 ? 0.95 : 0.95 - i * 0.5;
-      const x = Math.round(base + r.wings.span * frac);
-      pts.push({ x: -x, y }, { x, y });
-    }
-  }
-  return pts.map((p) => ({ x: clampHP(p.x, r.anchorX, 2), y: p.y }));
-}
-
-function sideHardpoints(s, mount, count) {
-  if (count <= 0) return [];
-  const len = s.hullX1 - s.hullX0;
-  let bx;
-  if (mount === 'nose') bx = s.hullX1 - 1;
-  else if (mount === 'hull') bx = Math.round(s.hullX0 + 0.5 * len);
-  else bx = Math.round(s.hullX0 + 0.24 * len); // wing root
-  const env = s.envAt(bx);
-  if (!env) return [];
-  const pts = [{ x: bx, y: Math.round(mix(env.bottom, env.top, 0.36)) }];
-  if (count >= 3) pts.push({ x: bx, y: Math.round(mix(env.bottom, env.top, 0.64)) });
-  return pts;
-}
-
-// ── Default hardpoint: a low blister housing that always reads as a
-// weapon bay; on deploy (0..1) the bore opens and the barrel telescopes
-// out, charging at full extension. One design for every weapon. ──
-function hardpointSide(grid, P, x, y, deploy, pulse) {
+// Bay panels hinge outward, revealing the dark bay throat.
+function drawBayPanels(grid, P, x, y, sgn, p1) {
   const h = P.hull;
-  const a = P.accent;
+  const open = 1 + Math.round(p1 * 2); // 1..3 px
+  for (let i = 0; i < open; i++) grid.set(x + sgn * i, y, h[T.DEEP]); // throat
+  grid.set(x + sgn * open, y, h[T.MID_SHADOW]); // outboard lip
+  grid.set(x + sgn * open, y - 1, h[T.LIGHT]); // upper panel edge
+  grid.set(x + sgn * open, y + 1, h[T.SHADOW]); // lower panel edge
+}
+
+// Engine-coloured holographic beam: dithered + flickering, translucent.
+function drawHoloBeam(grid, P, x0, len, y, sgn, flick) {
   const g = P.glow;
-  // Low blister seated on the flank: lit crown, shadowed aft skirt.
-  grid.set(x - 1, y, h[T.SHADOW]);
+  grid.set(x0 + sgn, y, g[T.RIM]); // bright emitter root
+  for (let i = 2; i <= len; i++) {
+    if ((i + flick) % 3 === 0) continue; // gaps read as holographic
+    grid.set(x0 + sgn * i, y, i % 2 === 0 ? g[T.LIGHT] : g[T.BASE]);
+  }
+}
+
+// Folded mechanical hardpoint riding the beam (pre-transform).
+function drawHardpointFolded(grid, P, x, y, sgn) {
+  const h = P.hull;
+  grid.set(x - sgn, y, h[T.SHADOW]); // mount toward beam
   grid.set(x, y, h[T.MID_SHADOW]);
   grid.set(x, y - 1, h[T.LIGHT]);
-  grid.set(x + 1, y, h[T.MID_SHADOW]);
-  grid.set(x + 1, y - 1, h[T.LIGHT]);
-  const ext = Math.round(clamp01(deploy) * 3);
-  if (ext > 0) {
-    grid.set(x + 1, y, deploy < 0.85 ? a[T.RIM] : h[T.DEEP]); // bay split / charging seam glow
-    for (let i = 1; i <= ext; i++) grid.set(x + 1 + i, y, i === ext ? h[T.DEEP] : h[T.MID_SHADOW]); // barrel
-    const mx = x + 1 + ext;
-    if (deploy > 0.85) {
-      grid.set(mx, y, g[T.RIM]); // hot muzzle
-      grid.set(mx - 1, y, g[T.BASE]); // inner glow
-      if (pulse > 0.45) grid.set(mx + 1, y, g[T.LIGHT]); // pulsing fore glint
-    } else {
-      grid.set(mx, y, g[T.BASE]); // charging
+}
+
+// Hardpoint unfolded into the ready weapon. Front sees the muzzle, rear
+// sees the charged breech; both pulse when live.
+function drawWeaponForm(grid, P, x, y, sgn, p3, pulse, isFront) {
+  const h = P.hull;
+  const a = P.accent;
+  const g = P.glow;
+  grid.set(x, y, h[T.MID_SHADOW]); // housing
+  grid.set(x, y - 1, h[T.LIGHT]);
+  grid.set(x, y + 1, h[T.SHADOW]);
+  if (p3 > 0.5) {
+    grid.set(x, y - 1, a[T.LIGHT]); // fins unfold
+    grid.set(x, y + 1, a[T.RIM]);
+  }
+  const bl = 1 + Math.round(p3 * 2); // barrel telescopes out
+  for (let i = 1; i <= bl; i++) grid.set(x + sgn * i, y, i === bl ? h[T.DEEP] : h[T.MID_SHADOW]);
+  const mz = x + sgn * bl;
+  if (isFront) {
+    grid.set(mz, y, g[T.RIM]); // hot muzzle toward camera
+    grid.set(mz - sgn, y, g[T.BASE]);
+    if (pulse > 0.5) {
+      grid.set(mz + sgn, y, g[T.LIGHT]);
+      grid.set(mz, y - 1, g[T.LIGHT]);
     }
   } else {
-    grid.set(x + 1, y, a[T.SHADOW]); // closed seam
-  }
-}
-
-function hardpointFront(grid, P, x, y, deploy, pulse) {
-  const h = P.hull;
-  const a = P.accent;
-  const g = P.glow;
-  grid.set(x, y, h[T.MID_SHADOW]); // blister flush with the hull
-  grid.set(x, y - 1, h[T.LIGHT]); // lit crown
-  grid.set(x - 1, y, h[T.SHADOW]);
-  grid.set(x + 1, y, h[T.SHADOW]);
-  if (deploy > 0.05) {
-    grid.set(x, y, deploy > 0.5 ? (deploy > 0.85 ? g[T.RIM] : g[T.BASE]) : h[T.DEEP]); // bore charges
-    if (deploy > 0.85) {
-      // activation glare facing the camera: 4-point glint shimmering on
-      // the pulse, soft accent halo between beats.
-      grid.set(x, y - 1, g[T.LIGHT]);
-      if (pulse > 0.4) {
-        grid.set(x - 1, y, g[T.LIGHT]);
-        grid.set(x + 1, y, g[T.LIGHT]);
-        grid.set(x, y + 1, g[T.LIGHT]);
-      } else {
-        grid.set(x - 1, y, a[T.RIM]);
-        grid.set(x + 1, y, a[T.RIM]);
-      }
+    grid.set(x, y, g[T.RIM]); // charged breech toward camera
+    grid.set(x - sgn, y, g[T.BASE]);
+    if (pulse > 0.5) {
+      grid.set(x, y - 1, a[T.RIM]);
+      grid.set(x, y + 1, a[T.RIM]);
     }
   }
 }
 
-function hardpointRear(grid, P, x, y, deploy, pulse) {
-  const h = P.hull;
-  const a = P.accent;
-  const g = P.glow;
-  // Armored blister pod (always): lit crown over a shadowed skirt.
-  grid.set(x, y, h[T.MID_SHADOW]);
-  grid.set(x, y - 1, h[T.LIGHT]);
-  grid.set(x - 1, y, h[T.SHADOW]);
-  grid.set(x + 1, y, h[T.SHADOW]);
-  if (deploy <= 0.05) {
-    grid.set(x, y, a[T.SHADOW]); // closed seam
-    return;
-  }
-  if (deploy <= 0.85) {
-    // Opening: bay panels split aside, breech begins charging.
-    grid.set(x - 1, y, h[T.DEEP]);
-    grid.set(x + 1, y, h[T.DEEP]);
-    grid.set(x, y - 1, h[T.MID_SHADOW]); // crown lifts
-    grid.set(x, y, deploy > 0.5 ? a[T.BASE] : a[T.SHADOW]); // charging core
-    return;
-  }
-  // ACTIVATED: powered emitter - hot core, glow halo, pulsing side vents,
-  // with the housing frame still reading around it.
-  grid.set(x - 1, y - 1, h[T.LIGHT]);
-  grid.set(x + 1, y - 1, h[T.LIGHT]);
-  grid.set(x, y - 1, g[T.LIGHT]); // upper glow
-  grid.set(x, y + 1, g[T.BASE]); // lower vent
-  grid.set(x, y, g[T.RIM]); // hot core
-  grid.set(x - 1, y, pulse > 0.5 ? a[T.RIM] : g[T.BASE]); // side vents pulse
-  grid.set(x + 1, y, pulse > 0.5 ? a[T.RIM] : g[T.BASE]);
-  if (pulse > 0.6) {
-    grid.set(x - 1, y + 1, a[T.LIGHT]); // charge flare
-    grid.set(x + 1, y + 1, a[T.LIGHT]);
+// Orchestrate the symmetric pair for a head-on (front/rear) view.
+function weaponDeploy(grid, lay, P, spec, opts, isFront) {
+  const w = spec.weapons;
+  if (!w || w.style === 'none' || w.count <= 0) return;
+  const d = clamp01((opts && opts.deploy) || 0);
+  const ph = (opts && opts.phase) || 0;
+  const pulse = 0.5 + 0.5 * Math.sin((((ph % 1) + 1) % 1) * Math.PI * 2);
+  const flick = Math.floor(ph * 8) % 7;
+  const yBay = Math.round(lay.h * HP_BAY_Y);
+  const edge = Math.round(lay.edgeAt(yBay));
+  const p1 = hpStage(0, 0.22, d);
+  const p2 = hpStage(0.18, 0.62, d);
+  const p3 = hpStage(0.58, 1, d);
+  for (const sgn of [-1, 1]) {
+    const x0 = sgn * edge;
+    if (d < 0.04) {
+      drawBaySeam(grid, P, x0, yBay);
+      continue;
+    }
+    drawBayPanels(grid, P, x0, yBay, sgn, p1);
+    if (p2 <= 0.02) continue;
+    // keep the beam + unfolded weapon inside the grid envelope
+    const room = (sgn < 0 ? lay.anchorX : lay.w - 1 - lay.anchorX) - edge - 4;
+    const len = Math.max(1, Math.min(Math.round(HP_BEAM_LEN * p2), room));
+    drawHoloBeam(grid, P, x0, len, yBay, sgn, flick);
+    const end = x0 + sgn * len;
+    if (p3 <= 0.02) drawHardpointFolded(grid, P, end, yBay, sgn);
+    else drawWeaponForm(grid, P, end, yBay, sgn, p3, pulse, isFront);
   }
 }
 
 function weaponsSide(grid, layout, P, spec, opts) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
-  const deploy = clamp01((opts && opts.deploy) || 0);
-  const phase = (((((opts && opts.phase) || 0) % 1) + 1) % 1) * Math.PI * 2;
-  const pulse = 0.5 + 0.5 * Math.sin(phase);
-  for (const p of sideHardpoints(layout.side, w.mount, w.count))
-    hardpointSide(grid, P, p.x, p.y, deploy, pulse);
+  void opts;
+  // Bays open toward/away from camera here, so only the closed seam shows.
+  const s = layout.side;
+  const x = s.rcsX;
+  const y = Math.round(s.h * 0.5);
+  grid.set(x, y, P.accent[T.SHADOW]);
+  grid.set(x, y - 1, P.hull[T.LIGHT]);
+  grid.set(x, y + 1, P.hull[T.SHADOW]);
 }
 
 function weaponsRear(grid, layout, P, spec, opts) {
-  const w = spec.weapons;
-  if (!w || w.style === 'none' || w.count <= 0) return;
-  const deploy = clamp01((opts && opts.deploy) || 0);
-  const phase = (((((opts && opts.phase) || 0) % 1) + 1) % 1) * Math.PI * 2;
-  const pulse = 0.5 + 0.5 * Math.sin(phase);
-  for (const p of rearHardpoints(layout.rear, w.mount, w.count))
-    hardpointRear(grid, P, p.x, p.y, deploy, pulse);
+  weaponDeploy(grid, layout.rear, P, spec, opts, false);
 }
 
 function weaponsFront(grid, layout, P, spec, opts) {
-  const w = spec.weapons;
-  if (!w || w.style === 'none' || w.count <= 0) return;
-  const deploy = clamp01((opts && opts.deploy) || 0);
-  const phase = (((((opts && opts.phase) || 0) % 1) + 1) % 1) * Math.PI * 2;
-  const pulse = 0.5 + 0.5 * Math.sin(phase);
-  for (const p of frontHardpoints(layout.front, w.mount, w.count))
-    hardpointFront(grid, P, p.x, p.y, deploy, pulse);
+  weaponDeploy(grid, layout.front, P, spec, opts, true);
 }
 
 // ── Damage overlay: progressive battle damage driven by opts.damage
@@ -1521,6 +1444,6 @@ export const MODULES = {
 // Weapons sit on top of the hull surface (after greebles).
 export const ZORDER = {
   side: ['hull', 'wings', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
-  rear: ['wings', 'weapons', 'hull', 'greebles', 'engines', 'thrusters', 'damage'],
+  rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters', 'damage'],
   front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
 };
