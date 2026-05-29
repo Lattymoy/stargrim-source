@@ -295,7 +295,7 @@ export function computeLayout(spec) {
   };
   const frontCockY = Math.round(mix(frontH * 0.5, 4, cockT)); // canopy forward = low
   const frontWingRootY = Math.round(frontH * 0.4);
-  const frontGlowY = frontH - 2; // distant engine glow rim
+  const frontGlowY = frontH - 3; // engine glow band (room for blooms + verniers)
   const frontRcsY = Math.round(frontH * 0.46);
 
   return {

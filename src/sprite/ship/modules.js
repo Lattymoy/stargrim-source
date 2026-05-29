@@ -635,18 +635,35 @@ function drawLongBandRear(grid, P, e, b, thrust, seed) {
 }
 
 // Small top + bottom vernier thrusters flanking a main nozzle (rear view).
-function rearSubBoosters(grid, P, e, b, seed) {
+function rearSubBoosters(grid, P, e, b, thrust, seed) {
   const g = P.glow;
   const h = P.hull;
   const span = (e.halfW || e.r) + 1;
-  for (const dy of [e.r + 2, -e.r - 2]) {
-    const cy = e.cy + dy;
-    if (cy < 0 || cy >= grid.height) continue;
-    for (const sx of e.halfW ? [-span + 1, 0, span - 1] : [0]) {
+  const xs = e.halfW ? [-span + 1, 0, span - 1] : [0];
+  // Top vernier sits in the housing above the nozzle; bottom sits in the
+  // belly just under it (clamped onto the grid). Drawn after the main
+  // exhaust haze so the burn never buries them.
+  const topY = Math.min(grid.height - 2, e.cy + e.r + 2);
+  const botY = Math.max(1, e.cy - e.r - 1);
+  for (const [cy, dir] of [
+    [topY, 1],
+    [botY, -1],
+  ]) {
+    for (const sx of xs) {
       const cx = e.cx + sx;
-      disc(grid, cx, cy, 1, h[T.SHADOW]); // housing
-      grid.set(cx, cy, b.pulse > 0.4 ? g[T.RIM] : g[T.LIGHT]); // glow core
-      if (flick(b.frame, cy + cx, seed) < 0.4) grid.set(cx, cy + (dy > 0 ? 1 : -1), g[T.BASE]);
+      disc(grid, cx, cy, 1, h[T.SHADOW]); // housing cup
+      grid.set(cx, cy, b.pulse > 0.4 ? g[T.RIM] : g[T.LIGHT]); // bright core
+      grid.set(cx - 1, cy, g[T.BASE]); // wider glow
+      grid.set(cx + 1, cy, g[T.BASE]);
+      // thrust flame pointing outward (up for top, down for bottom)
+      const tip = cy + dir;
+      if (tip >= 0 && tip < grid.height && (b.pulse > 0.3 || thrust > 0))
+        grid.set(cx, tip, g[T.LIGHT]);
+      if (thrust > 0.3) {
+        const tip2 = cy + dir * 2;
+        if (tip2 >= 0 && tip2 < grid.height && flick(b.frame, cx + cy, seed) < 0.7)
+          grid.set(cx, tip2, g[T.BASE]);
+      }
     }
   }
 }
@@ -675,7 +692,7 @@ function enginesRear(grid, layout, P, spec, opts) {
   if (isLong) {
     const e = r.nozzles[0];
     drawLongBandRear(grid, P, e, b, thrust, seed);
-    rearSubBoosters(grid, P, e, b, seed);
+    rearSubBoosters(grid, P, e, b, thrust, seed);
     return;
   }
 
@@ -730,7 +747,7 @@ function enginesRear(grid, layout, P, spec, opts) {
       if (flick(b.frame, y * 3 + e.cx, seed) < 0.5)
         setSpan(grid, y, e.cx - wHaze, e.cx + wHaze, g[T.SHADOW]);
     }
-    rearSubBoosters(grid, P, e, b, seed); // top + bottom vernier thrusters
+    rearSubBoosters(grid, P, e, b, thrust, seed); // top + bottom vernier thrusters
   }
 }
 
@@ -917,27 +934,45 @@ function enginesFront(grid, layout, P, spec, opts) {
   }
 
   const rows = 3 + Math.round(thrust * 2);
-  // One bloom per engine (mirrors the rear nozzles) peeking over the
-  // distant tail, pulsing in heat + thrust. Bigger + a soft outer halo
-  // so the boosters read clearly from the front.
+  // One bloom per engine peeking over the distant tail, growing DOWN into
+  // the body (up is the top edge) so it never clips. Bright multi-tone
+  // core + halo, with top/bottom verniers flanking each bloom.
   const n = f.engineCount;
   for (let i = 0; i < n; i++) {
     const cx = n === 1 ? 0 : Math.round(mix(-half * 0.55, half * 0.55, i / (n - 1)));
-    const br = Math.max(2, Math.round(f.nozzleR * (1.25 + 0.5 * b.pulse) + thrust * 1.5));
-    for (let yy = y; yy < Math.min(f.h, y + rows); yy++) {
-      for (let dx = -br - 1; dx <= br + 1; dx++) {
-        const t = Math.abs(dx) / (br || 1);
+    const br = Math.max(2, Math.round(f.nozzleR * (1.4 + 0.5 * b.pulse) + thrust * 1.5));
+    for (let dy = -1; dy <= rows; dy++) {
+      const yy = y - dy;
+      if (yy < 0 || yy >= f.h) continue;
+      const rad = Math.max(1, br - Math.floor(Math.max(0, dy) * 0.6));
+      for (let dx = -rad - 1; dx <= rad + 1; dx++) {
+        const t = Math.abs(dx) / (rad || 1);
         if (t > 1) {
           if (flick(b.frame, dx + yy + cx, seed) < 0.3) grid.set(cx + dx, yy, g[T.SHADOW]); // halo
           continue;
         }
-        if (t > 0.8 && flick(b.frame, dx + yy + cx, seed) < 0.4) continue;
-        grid.set(cx + dx, yy, t < 0.34 ? g[T.LIGHT] : t < 0.7 ? g[T.BASE] : g[T.SHADOW]);
+        const fade = Math.max(t, Math.max(0, dy) / (rows + 1));
+        if (fade > 0.82 && flick(b.frame, dx + yy + cx, seed) < 0.4) continue;
+        grid.set(cx + dx, yy, fade < 0.34 ? g[T.LIGHT] : fade < 0.7 ? g[T.BASE] : g[T.SHADOW]);
       }
     }
     grid.set(cx, y, g[T.RIM]); // hot core
     if (y + 1 < f.h) grid.set(cx, y + 1, g[T.RIM]);
+    frontVernier(grid, P, cx, Math.min(f.h - 1, y + br + 1), b, thrust, seed, 1); // top
+    frontVernier(grid, P, cx, Math.max(0, y - rows - 1), b, thrust, seed, -1); // bottom
   }
+}
+
+// A small top/bottom maneuvering thruster on the front view.
+function frontVernier(grid, P, cx, cy, b, thrust, seed, dir) {
+  const g = P.glow;
+  const h = P.hull;
+  disc(grid, cx, cy, 1, h[T.SHADOW]); // housing cup
+  grid.set(cx, cy, b.pulse > 0.4 ? g[T.RIM] : g[T.LIGHT]); // core
+  grid.set(cx - 1, cy, g[T.BASE]);
+  grid.set(cx + 1, cy, g[T.BASE]);
+  const tip = cy + dir;
+  if (tip >= 0 && tip < grid.height && (b.pulse > 0.3 || thrust > 0)) grid.set(cx, tip, g[T.LIGHT]);
 }
 
 function thrustersFront(grid, layout, P, spec, opts) {
@@ -1163,5 +1198,5 @@ export const MODULES = {
 export const ZORDER = {
   side: ['hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
   rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters'],
-  front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters'],
+  front: ['wings', 'hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
 };
