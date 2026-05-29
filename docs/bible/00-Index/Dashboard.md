@@ -65,6 +65,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | REDESIGN cracked core -> SHATTERED PLANETOID (`crackedCore.js`): body split in two by a jagged rift, molten core blazing in the gap (hot spine + turbulence + pulse), heated cut walls, core bleeding out (halo + erupting plumes), orbiting debris hot on core-facing edges. Dropped intact-sphere model. POI queue: Milky Way map, universe map. [[Celestial Bodies]]. |
 | 2026-05-29 | POI CRACKED CORE (`crackedCore.js`): dark lit crust + branching ridged-noise fissure network with emissive lava-ramp core glow (hottest at crack centers, shimmer+pulse) + optional blown-open breach (great-circle) exposing core w/ cooling rim. ember/sulfur/azure. POI queue: Milky Way map, universe map. [[Celestial Bodies]]. |
 | 2026-05-29 | POI DERELICT (`derelict.js`): fractured hull spine (snapped-segment gaps) + torn fbm edges + hull breaches (interior + ribs) + scorch + drifting debris shards + one sputtering light. Lit metal, tumbling. POI queue: cracked-core planet, Milky Way map, universe map. [[Celestial Bodies]]. |
 | 2026-05-29 | Class STARGATE (`stargate.js`): segmented hull ring (torus shade + seams + blinking power nodes) framing a swirling spiral portal (log-spiral + turbulence + dark throat + pulse, emissive energy ramp) with inner rim glow. cyan/violet/teal. CELESTIAL BESTIARY COMPLETE. Next: flight integration. [[Celestial Bodies]]. |
