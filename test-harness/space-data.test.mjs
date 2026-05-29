@@ -15,7 +15,9 @@ import {
   generatePlanetType,
   generateStarName,
   getStarClass,
+  generateSystem,
 } from '../src/space/systemGenerator.js';
+import { getSystem, getDefaultSeed, clearSystemCache } from '../src/space/systemRegistry.js';
 
 let pass = 0;
 let fail = 0;
@@ -241,6 +243,80 @@ ok('validate: orbitOffset = 0 is allowed (finite, not >0)', (() => {
 
   ok('gen: getStarClass known id', getStarClass('red_giant').size === 400);
   ok('gen: getStarClass fallback', getStarClass('nonsense').name === 'Yellow Dwarf');
+}
+
+// ── full system generator (Phase 2) ──
+{
+  const a = generateSystem(77777);
+  const b = generateSystem(77777);
+  const c = generateSystem(12321);
+
+  ok('generate: same seed -> identical system', JSON.stringify(a) === JSON.stringify(b));
+  ok('generate: different seed -> different system', JSON.stringify(a) !== JSON.stringify(c));
+  ok('generate: carries its seed', a.seed === 77777);
+
+  // Every generated system must pass validation, across many seeds,
+  // and stay structurally sane.
+  let allValid = true;
+  let allDeterministic = true;
+  let countsSane = true;
+  let orbitsIncrease = true;
+  for (let seed = 1; seed <= 200; seed++) {
+    let sys;
+    try {
+      sys = generateSystem(seed);
+      validateSystem(sys); // generator self-checks, assert again
+    } catch {
+      allValid = false;
+      break;
+    }
+    if (JSON.stringify(sys) !== JSON.stringify(generateSystem(seed))) allDeterministic = false;
+    if (sys.planets.length < 2 || sys.planets.length > 5) countsSane = false;
+    for (let i = 1; i < sys.planets.length; i++) {
+      if (sys.planets[i].orbitRadius <= sys.planets[i - 1].orbitRadius) orbitsIncrease = false;
+    }
+    // computeOrbits must run cleanly and place every planet finitely.
+    const placed = computeOrbits(sys, 1234);
+    for (const o of placed) {
+      if (!Number.isFinite(o.worldX) || !Number.isFinite(o.worldY)) countsSane = false;
+    }
+  }
+  ok('generate: 200 seeds all pass validateSystem', allValid);
+  ok('generate: 200 seeds all deterministic', allDeterministic);
+  ok('generate: planet counts in [2,5]', countsSane);
+  ok('generate: orbit radii strictly increasing', orbitsIncrease);
+
+  // Station, when present, references a real planet.
+  const withStation = (() => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const sys = generateSystem(seed);
+      if (sys.station) return sys;
+    }
+    return null;
+  })();
+  ok('generate: produces some systems with a station', withStation !== null);
+  ok(
+    'generate: station parentPlanet is a real planet',
+    !withStation || withStation.planets.some((p) => p.id === withStation.station.parentPlanet),
+  );
+}
+
+// ── system registry ──
+{
+  clearSystemCache();
+  const s1 = getSystem(4242);
+  const s2 = getSystem(4242);
+  ok('registry: returns same cached instance for a seed', s1 === s2);
+  ok('registry: matches direct generation by value', JSON.stringify(s1) === JSON.stringify(generateSystem(4242)));
+  ok('registry: default seed resolves to a valid system', (() => {
+    try {
+      validateSystem(getSystem(getDefaultSeed()));
+      return true;
+    } catch {
+      return false;
+    }
+  })());
+  ok('registry: coerces seed to uint32 (same key)', getSystem(4242) === getSystem(4242 >>> 0));
 }
 
 console.log(`\nspace-data: ${pass} passed, ${fail} failed`);

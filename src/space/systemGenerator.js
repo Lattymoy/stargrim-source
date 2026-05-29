@@ -1,19 +1,21 @@
 // ─────────────────────────────────────────────────────────────
 // SystemGenerator
 //
-// Procedural building blocks for solar systems: name generation
-// (planet / moon / star), planet-type assignment by orbital band,
-// and star classes. Everything is driven by a seeded rng (see
-// rng.js) so a seed reproduces the same system.
-//
-// PHASE 1 scope: the generator PRIMITIVES below. The full
-// `generateSystem(seed)` that assembles a complete, validateSystem
-// -passing definition (star + N planets + orbits + moons + station)
-// is Phase 2 and lands here. See [[Space Integration Arc]].
+// Procedural building blocks plus the full system assembler.
+// Name generation (planet / moon / star), planet-type assignment by
+// orbital band, star classes, and generateSystem(seed) which lays
+// out a complete, validateSystem-passing solar system. All driven by
+// a seeded rng (see rng.js) so a seed reproduces the same system.
 //
 // Ported from project-starfire engine/generation/SystemGenerator.js
-// (makeRng extracted to rng.js).
+// (makeRng extracted to rng.js). The full generateSystem below is
+// net-new - Starfire only ever hand-authored a single system.
 // ─────────────────────────────────────────────────────────────
+
+import { makeRng } from './rng.js';
+import { validateSystem } from './orbitalMechanics.js';
+
+const TAU = Math.PI * 2;
 
 // ── Name generation ──
 
@@ -287,4 +289,206 @@ export function getStarClass(classId) {
 /** All star class ids (for the Phase 2 generator to pick from). */
 export function getStarClassIds() {
   return Object.keys(STAR_CLASSES);
+}
+
+// ── Full system generator ──
+
+// Star class weights - dwarfs common, giants rare.
+const STAR_CLASS_WEIGHTS = {
+  yellow_dwarf: 0.34,
+  red_dwarf: 0.3,
+  white_dwarf: 0.16,
+  blue_giant: 0.12,
+  red_giant: 0.08,
+};
+
+function pickStarClass(rng) {
+  const roll = rng();
+  let cumulative = 0;
+  let chosen = 'yellow_dwarf';
+  for (const [id, w] of Object.entries(STAR_CLASS_WEIGHTS)) {
+    cumulative += w;
+    if (roll < cumulative) {
+      chosen = id;
+      break;
+    }
+  }
+  return chosen;
+}
+
+// Planet render size by type (deterministic from rng).
+function planetSizeFor(type, rng) {
+  if (type === 'gas_giant') return Math.round(90 + rng() * 30); // 90-120
+  if (type === 'temperate') return Math.round(70 + rng() * 25); // 70-95
+  return Math.round(55 + rng() * 35); // 55-90
+}
+
+// Orbital band for a planet index within the system.
+function bandFor(index, count) {
+  const frac = count <= 1 ? 0 : index / (count - 1);
+  if (frac < 0.34) return 'inner';
+  if (frac < 0.67) return 'middle';
+  return 'outer';
+}
+
+/**
+ * Generate a complete solar system from a seed. Deterministic: the
+ * same seed always produces an identical, validateSystem-passing
+ * definition. This is the procedural-but-known galaxy (Pillar 2).
+ * @param {number} seed
+ * @returns {object} system definition (see OrbitalMechanics shape)
+ */
+export function generateSystem(seed) {
+  const rng = makeRng(seed);
+
+  // ── Star ──
+  const classId = pickStarClass(rng);
+  const star = getStarClass(classId);
+  const starName = generateStarName(rng);
+  const center = {
+    id: `star_${seed}`,
+    name: starName,
+    type: 'star',
+    class: classId,
+    x: 0,
+    y: 0,
+    size: star.size,
+    color: star.color.slice(),
+    collisionRadius: Math.max(20, Math.round(star.size * 0.1)),
+    damageRadius: star.damageRadius,
+    rotationPeriod: Math.round(600 + rng() * 600), // 10-20 min, slow
+  };
+
+  // ── Planets ──
+  const planetCount = 2 + Math.floor(rng() * 4); // 2-5
+  const planets = [];
+  let radius = 150 + rng() * 100; // first orbit 150-250
+  for (let i = 0; i < planetCount; i++) {
+    if (i > 0) radius += 90 + rng() * 120; // gap 90-210, strictly increasing
+    const band = bandFor(i, planetCount);
+    const pType = generatePlanetType(band, rng);
+    const name = generatePlanetName(rng);
+    const size = planetSizeFor(pType.type, rng);
+    const periodFactor = 6 + rng() * 3; // outer planets slower
+
+    const planet = {
+      id: `planet_${i}`,
+      name,
+      type: pType.type,
+      typeName: pType.name,
+      size,
+      color: pType.color.slice(),
+      collisionRadius: Math.max(4, Math.round(size * 0.12)),
+      orbitRadius: Math.round(radius),
+      orbitPeriod: Math.round(radius * periodFactor),
+      rotationPeriod: Math.round(150 + rng() * 400), // day length 150-550
+      orbitOffset: rng() * TAU,
+    };
+
+    // ── Moon (gas giants always; others ~50%) ──
+    const moonRoll = rng();
+    if (pType.type === 'gas_giant' || moonRoll < 0.5) {
+      const moonPeriod = Math.round(60 + rng() * 60); // 60-120
+      planet.moon = {
+        id: `moon_${i}`,
+        name: generateMoonName(name, rng),
+        size: Math.round(18 + rng() * 14), // 18-32
+        color: [120, 120, 110],
+        collisionRadius: 4,
+        orbitRadius: Math.round(22 + rng() * 14), // 22-36
+        orbitPeriod: moonPeriod,
+        rotationPeriod: moonPeriod, // tidally locked
+        orbitOffset: rng() * TAU,
+      };
+    }
+
+    planets.push(planet);
+  }
+
+  const outerRadius = planets[planets.length - 1].orbitRadius;
+
+  // ── Station (orbits a non-innermost planet) ──
+  const stationRoll = rng();
+  let station;
+  if (stationRoll < 0.55 && planets.length >= 2) {
+    const parentIdx = 1 + Math.floor(rng() * (planets.length - 1));
+    const parent = planets[parentIdx];
+    station = {
+      id: `station_${seed}`,
+      name: `${parent.name} Station`,
+      parentPlanet: parent.id,
+      orbitRadius: Math.round(30 + rng() * 15), // 30-45
+      orbitPeriod: Math.round(800 + rng() * 400), // 800-1200
+      orbitOffset: rng() * TAU,
+      size: Math.round(35 + rng() * 10),
+      color: [160, 170, 190],
+      collisionRadius: 10,
+      dockRadius: 16,
+    };
+  }
+
+  // ── Asteroid belt (sits in a gap, slow drift) ──
+  const beltRoll = rng();
+  let asteroidBelt;
+  if (beltRoll < 0.55 && planets.length >= 2) {
+    // Place between two random adjacent planet orbits.
+    const gapIdx = Math.floor(rng() * (planets.length - 1));
+    const inner = planets[gapIdx].orbitRadius;
+    const outer = planets[gapIdx + 1].orbitRadius;
+    asteroidBelt = {
+      orbitRadius: Math.round((inner + outer) / 2),
+      width: Math.round(8 + rng() * 8), // 8-16
+      density: 30 + Math.floor(rng() * 20), // 30-49
+      seed: (seed + 500) >>> 0,
+    };
+  }
+
+  // ── Stargate (fixed, at the system edge; spawn anchor) ──
+  const bounds = Math.round(outerRadius + 120);
+  const stargate = {
+    id: `gate_${seed}`,
+    name: `${starName} Bridge`,
+    x: 0,
+    y: bounds,
+    size: 90,
+    collisionRadius: 26,
+  };
+
+  // ── Background stars (render-only; separate seed for stability) ──
+  const bgRng = makeRng((seed + 999) >>> 0);
+  const bgStars = [];
+  for (let i = 0; i < 200; i++) {
+    const angle = bgRng() * TAU;
+    const dist = 200 + bgRng() * 300;
+    const b = 80 + Math.floor(bgRng() * 175);
+    bgStars.push({
+      x: Math.cos(angle) * dist,
+      y: Math.sin(angle) * dist,
+      type: 'bgstar',
+      size: bgRng() < 0.15 ? 2 : 1,
+      color:
+        bgRng() < 0.12
+          ? [b, Math.floor(b * 0.85), Math.floor(b * 0.6)]
+          : [Math.floor(b * 0.8), Math.floor(b * 0.9), b],
+    });
+  }
+
+  const system = {
+    id: `sys_${seed}`,
+    name: starName,
+    seed,
+    bounds,
+    spawn: { x: 0, y: bounds - 40 },
+    spawnAngle: -Math.PI / 2,
+    center,
+    planets,
+    stargate,
+    bgStars,
+  };
+  if (station) system.station = station;
+  if (asteroidBelt) system.asteroidBelt = asteroidBelt;
+
+  // Defensive: the generator must never emit an invalid system.
+  validateSystem(system);
+  return system;
 }
