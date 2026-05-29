@@ -65,6 +65,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | Seeded per-instance VARIATION across all 6 bodies (`vary.js`): structural params jitter around each locked baseline by body seed (VARIANCE 0..1, baseline = center). Same-type bodies now read distinct; temperate can hit all-ocean. Tuner gains VARIANCE per body. Harness +5. [[Celestial Bodies]]. |
 | 2026-05-29 | Celestial body #6 TEMPERATE: 4-material (ocean/land/cap/cloud) via the mat path, drifting clouds, atmosphere, 3 land colorways. Caught fbm clusters ~[0.05,0.46] not [0,1] (fixed thresholds). All surface body types built; structures (station/gate) + asteroids remain. In tuning. [[Celestial Bodies]]. |
 | 2026-05-29 | Bible: documented the ship sprite system. New [[Ship Sprite System]] (pipeline, ShipSpec schema, 3 views, ship types + locked SIDE_TUNING, render opts, hardpoint, RCS, damage/death, name generator, archetype registry, tools, gates, open items). Systems row + activity synced. |
 | 2026-05-29 | Ship archetype registry - `src/sprite/ship/archetypes.js`: 9 named, frozen ShipSpec templates, 3 per class (Wisp/Kestrel/Needle, Striker/Talon/Warden, Atlas/Mule/Behemoth) + `getArchetype`. Prototype Archetype dropdown loads + name-locks. Curated starter set, not a cap (random gen + append-only). See [[Ship Sprite System]]. |

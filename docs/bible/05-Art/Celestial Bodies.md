@@ -26,6 +26,8 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 **fbm range gotcha:** `fbm` averages octaves, so it clusters in ~[0.05, 0.46] around a ~0.245 mean, NOT [0,1]. Any threshold/normalization against fbm (sea level, cloud cover, etc.) must use that band; centering detail on 0.5 biases it dark. (The locked bodies tuned around this; new bodies should use the real bounds.)
 
+**Per-instance variety:** `vary.js` `varyTuning(seed, base, specs)` jitters each body's structural params around its baseline, deterministically from the body seed, so two bodies of one type look distinct (band count, sea level, crater density, cloud cover, lava amount, ...). The LOCKED tuning is the CENTER; `VARIANCE` (0..1, default 0.6) scales the spread (0 = exact baseline). E.g. a temperate seed can push SEA_LEVEL past the land threshold for an all-ocean world. Baselines are unchanged.
+
 **Shared lit core:** `renderLitBody` (src/space/celestial/litBody.js) does the sphere-normal lighting + atmosphere rim for every lit body; each body type only supplies a pure `surfaceFn(lon, lat, seed) -> { mat, tone }` sampler and its ramps. Stars bypass it (emissive).
 
 **API (drop-in for the old CelestialRenderer):** `renderBody(spec) -> canvas`, spec `{ type, planetType, seed, sizePx, rotation, lightX, lightY, starColor, ... }`, returns a native-res offscreen canvas (transparent outside the body) that the flight view scales crisp to the projected `drawSize`. This keeps the flight renderer's call site identical to what it used for the 3D renderer.
