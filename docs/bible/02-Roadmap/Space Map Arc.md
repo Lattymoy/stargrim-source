@@ -130,3 +130,21 @@ touch the universe sprite path:
 
 Both verified by executing the renderers under a canvas mock (no throws,
 all galaxy types + universe at multiple zoom/pan).
+
+## Star map (Phase 4, shipped)
+
+`src/space/map/starMap.js` `renderStarMap({ seed, zoom, panX, panY, time, tuning })`:
+top-down single system from `generateSystem()` + `computeOrbits(time)`.
+Layers: deep-space starfield backdrop, faint orbit rings, asteroid-belt
+speckle annulus, planets as star-lit shaded colour discs at nav scale
+(NOT real scale; celestial-sprite swap deferred to Phase 5 pending the
+flight-view seed mapping), moon/station markers, real cached star sprite
+at centre, real cached stargate sprite at the system edge (fly-out point).
+World-unit pan + zoom (same primitive as galaxy/universe). Per-seed cache
+of system + star/gate sprites. Tuner STAR MAP body with orbital-time
+animation (TIME_SCALE * ROT).
+
+Fixed alongside: the flat-RANGES key collisions the map tier exposed.
+`buildSliders` now honours a per-body `ranges` override; galaxy/universe
+carry NATIVE overrides (180/200 were clamped to 96 on body switch via the
+shared NATIVE [16,96]) and starmap carries NATIVE + SPAN overrides.
