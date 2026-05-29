@@ -84,6 +84,51 @@
         border-color: #6e5420;
         color: var(--accent);
       }
+      #zoom-bar {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        bottom: 16px;
+        z-index: 7;
+        display: none;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        background: rgba(8, 12, 22, 0.82);
+        border: 1px solid #2a3a5e;
+        border-radius: 8px;
+      }
+      #zoom-bar span {
+        color: var(--accent);
+        font-size: 11px;
+        font-weight: bold;
+        white-space: nowrap;
+      }
+      #zoom-range {
+        flex: 1;
+        -webkit-appearance: none;
+        appearance: none;
+        height: 6px;
+        border-radius: 3px;
+        background: #2a3a5e;
+        outline: none;
+      }
+      #zoom-range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #0a0e16;
+      }
+      #zoom-range::-moz-range-thumb {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #0a0e16;
+      }
       #tune-panel {
         position: absolute;
         inset: 0;
@@ -168,6 +213,11 @@
         <button id="anim-btn" class="on">SPIN</button>
         <button id="tune-btn">TUNE</button>
       </div>
+      <div id="zoom-bar">
+        <span>ZOOM</span>
+        <input id="zoom-range" type="range" min="1" max="10" step="0.1" value="1" />
+        <span id="zoom-val">1.0x</span>
+      </div>
       <div id="tune-panel" class="hidden">
         <div id="tune-head">
           <h2 id="tune-title">TUNING</h2>
@@ -228,7 +278,8 @@
       let skySeed = 20250529;
       let camAngle = 0;
       let galaxyPanX = 0,
-        galaxyPanY = 0;
+        galaxyPanY = 0,
+        galaxyZoom = 1;
       function bakeSky() {
         if (W > 0 && H > 0) panoCanvas = renderPanorama(W * 3, H, skySeed);
       }
@@ -856,10 +907,25 @@
       function refreshVarLabel() {
         varBtn.textContent = body().variantLabel;
       }
+      const zoomBar = document.getElementById('zoom-bar');
+      const zoomRange = document.getElementById('zoom-range');
+      const zoomVal = document.getElementById('zoom-val');
+      function refreshZoomBar() {
+        const isGalaxy = BODY_KEYS[bodyIdx] === 'galaxy';
+        zoomBar.style.display = isGalaxy ? 'flex' : 'none';
+      }
+      zoomRange.addEventListener('input', () => {
+        galaxyZoom = parseFloat(zoomRange.value);
+        zoomVal.textContent = galaxyZoom.toFixed(1) + 'x';
+      });
       document.getElementById('body-btn').addEventListener('click', () => {
         bodyIdx = (bodyIdx + 1) % BODY_KEYS.length;
         varIdx = 0;
         galaxyPanX = galaxyPanY = 0;
+        galaxyZoom = 1;
+        zoomRange.value = '1';
+        zoomVal.textContent = '1.0x';
+        refreshZoomBar();
         refreshVarLabel();
         buildSliders();
       });
@@ -1007,6 +1073,7 @@
       canvas.addEventListener('pointercancel', endSkyDrag);
 
       resize();
+      refreshZoomBar();
       window.addEventListener('resize', resize);
       requestAnimationFrame(frame);
     </script>
