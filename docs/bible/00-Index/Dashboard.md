@@ -65,6 +65,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | Class STARGATE (`stargate.js`): segmented hull ring (torus shade + seams + blinking power nodes) framing a swirling spiral portal (log-spiral + turbulence + dark throat + pulse, emissive energy ramp) with inner rim glow. cyan/violet/teal. CELESTIAL BESTIARY COMPLETE. Next: flight integration. [[Celestial Bodies]]. |
 | 2026-05-29 | Class ASTEROID (`asteroid.js`): irregular closed silhouette (circle-sampled fbm, periodic) + local-normal lighting + craters + dark edge + tumble; COUNT>1 = scattered field. Reuses rock ramps. Queue: wormhole/stargate. [[Celestial Bodies]]. |
 | 2026-05-29 | Backdrop made flight-ready: seamless 360 PANORAMA (`renderPanorama` + `tileFbmX` tiling noise, exact seam wrap; `drawPanoramaSlice` yaw slice). Tuner renders rotating sky + drag-to-rotate. Far sky yaws rigidly; parallax is the flight near-dust layer's job. [[Celestial Bodies]]. |
 | 2026-05-29 | Class COMET (`comet.js`): icy nucleus + coma + straight ion tail + curved dust tail, both streaming anti-sun (SUN_ANGLE) and shimmering. ice/jade variants. Queue: asteroid, wormhole/stargate. [[Celestial Bodies]]. |
