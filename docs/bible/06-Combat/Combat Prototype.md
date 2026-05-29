@@ -60,7 +60,13 @@ Four keyframed swings (`MELEE_ATTACKS`), one picked at random per strike: **slas
 
 - **Lunge:** a per-keyframe body-lunge channel (`lx`) steps the whole rig forward into the strike (re-inits the origin so body + weapon + holsters move as one) and eases back. Purely visual - the gameplay `x` is untouched.
 - **Trail:** a world-anchored blade-tip smear welded to where the blade swept, thicker + tapered bright-to-dim, ~0.16s life.
-- **Impact spark:** a one-shot radial burst at the blade tip the instant the swing crosses its contact point (`strikeT`); 6-8 rays expanding white -> amber -> orange.
+
+Contact feedback fires once per swing the instant it crosses `strikeT` (every swing is a real hit, since swings only trigger when a target is in range):
+
+- **Impact spark:** a radial burst at the blade tip; 6-8 rays expanding white -> amber -> orange.
+- **Slash arc:** a bold bright crescent snapshotted from the swing path (the `meleeTrail` points) - amber halo under a white core, thicker / brighter toward the leading edge - flashing over the contact and fading in ~0.13s. Reads as one decisive arc on top of the trailing smear.
+- **Hitstop:** the whole sim freezes for `HITSTOP` (slider, default 0.05s). At the top of the tick, while frozen, it holds the swing at the contact frame (`meleeStart += dt` so the real-time swing clock does not skip ahead) and still renders. Because trauma decay lives in the skipped tick, the screen shake holds at full through the freeze - the actors stop dead while the screen punches, then everything releases.
+- **Screen shake:** trauma bump of `SHAKE_MELEE` (own slider, heavier than a gunshot by default) - see [[Rendering & Display]].
 
 ---
 
@@ -84,7 +90,7 @@ All live in the `TUNING` object, exposed as sliders. Exact defaults drift; the g
 
 - **movement feel** - max speed, accel, dead zone, joystick radius, facing lerp, walk cadence / cycle distance, idle / walk hysteresis.
 - **camera feel** - follow lerp, look-ahead distance + lerp.
-- **weapon** - aim lerp, screen-shake (fire / max / decay).
+- **weapon** - aim lerp, screen-shake (fire / melee / max / decay), melee hitstop.
 - **enemy** - speed, contact range, damage, hit cooldown, spawn.
 - **juice** - speed-line thresholds, step weight, squash, etc.
 

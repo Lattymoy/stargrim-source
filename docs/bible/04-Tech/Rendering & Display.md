@@ -61,12 +61,13 @@ Flat 2D corridor (NOT true iso, despite the "slight-iso" pitch language - there 
 
 ## Screen shake
 
-Trauma model, hooked on `fire()`:
+Trauma model, hooked on `fire()` and on melee impact:
 
-- `shakeTrauma` (0-1) bumps by `SHAKE_FIRE` per shot, decays by `SHAKE_DECAY`/sec in the tick.
+- `shakeTrauma` (0-1) bumps by `SHAKE_FIRE` per shot / `SHAKE_MELEE` per melee impact, decays by `SHAKE_DECAY`/sec in the tick.
 - `render()` offsets the whole frame by `round(random * shakeTrauma * SHAKE_MAX)` on each axis, rounded to stay pixel-crisp.
 - `drawArena` overscans its fills by `ceil(SHAKE_MAX) + 1` so no edge gap shows.
-- Tuned restrained: single shots = quick punch, sustained fire = light vibration. `SHAKE_FIRE` / `SHAKE_MAX` / `SHAKE_DECAY` are sliders.
+- During a melee hitstop the tick (and so the trauma decay) is skipped, so the shake holds at full through the freeze for max punch.
+- Tuned restrained: single shots = quick punch, sustained fire = light vibration. `SHAKE_FIRE` / `SHAKE_MELEE` / `SHAKE_MAX` / `SHAKE_DECAY` are sliders.
 
 ---
 

@@ -1607,9 +1607,10 @@
 
       function render() {
         // Screen shake: a small random whole-frame offset that scales
-        // with current trauma (bumped per shot, decays fast). drawArena
-        // overscans by SHAKE_BLEED so the shifted edge never reveals
-        // unpainted canvas. Rounded to integers to stay pixel-crisp.
+        // with current trauma (bumped on each shot / melee impact,
+        // decays fast). drawArena overscans by ceil(SHAKE_MAX)+1 so the
+        // shifted edge never reveals unpainted canvas. Rounded to
+        // integers to stay pixel-crisp.
         const sAmt = shakeTrauma * TUNING.SHAKE_MAX;
         const skx = Math.round((Math.random() * 2 - 1) * sAmt);
         const sky = Math.round((Math.random() * 2 - 1) * sAmt);
