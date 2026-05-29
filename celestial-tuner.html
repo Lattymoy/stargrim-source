@@ -925,7 +925,12 @@
         last = now;
         if (dt > 0.05) dt = 0.05;
         if (anim) rot += (body().tuning.ROT_SPEED || 0) * dt;
-        draw();
+        try {
+          draw();
+        } catch (err) {
+          const sub = document.getElementById('hud-sub');
+          if (sub) sub.textContent = 'ERR ' + (err && err.message ? err.message : err);
+        }
         requestAnimationFrame(frame);
       }
 
