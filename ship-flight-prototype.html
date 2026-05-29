@@ -70,13 +70,11 @@
         right: 8px;
         z-index: 6;
         display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
         gap: 6px;
-        max-width: 60%;
       }
       #controls button,
-      #tune-panel button {
+      #tune-panel button,
+      #ship-panel button {
         font-family: inherit;
         font-size: 11px;
         padding: 7px 9px;
@@ -86,12 +84,13 @@
         border: 1px solid #2a3a52;
         border-radius: 4px;
       }
-      #controls button.on {
+      #ship-panel button.on {
         background: #1e4a63;
         border-color: var(--accent);
         color: #eaf6ff;
       }
-      #tune-panel {
+      #tune-panel,
+      #ship-panel {
         position: absolute;
         inset: 0;
         z-index: 10;
@@ -100,10 +99,12 @@
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
       }
-      #tune-panel.hidden {
+      #tune-panel.hidden,
+      #ship-panel.hidden {
         display: none;
       }
-      #tune-panel h2 {
+      #tune-panel h2,
+      #ship-panel h2 {
         font-size: 13px;
         margin-bottom: 8px;
         color: var(--accent);
@@ -170,13 +171,23 @@
         <div id="hud-hint">swipe L/R turn · up/down throttle · joystick strafe + RCS</div>
       </div>
       <div id="controls">
-        <button id="ship-btn">SHIP &#9656;</button>
-        <button id="deploy-btn">DEPLOY</button>
-        <button id="dmg-btn">DMG 0</button>
-        <button id="dead-btn">&#128165;</button>
+        <button id="ship-btn">SHIP</button>
         <button id="tune-btn">TUNE</button>
       </div>
       <div id="gesture"></div>
+      <div id="ship-panel" class="hidden">
+        <div id="tune-head">
+          <h2>SHIP TEST</h2>
+          <button id="ship-close">CLOSE</button>
+        </div>
+        <div id="ship-name-row" style="margin-bottom: 10px; color: var(--accent)">-</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <button id="next-btn">NEXT SHIP &#9656;</button>
+          <button id="deploy-btn">DEPLOY</button>
+          <button id="dmg-btn">DMG 0</button>
+          <button id="dead-btn">&#128165; DESTROY</button>
+        </div>
+      </div>
       <div id="tune-panel" class="hidden">
         <div id="tune-head">
           <h2>FLIGHT TUNING</h2>
@@ -229,8 +240,9 @@
         SHIP_DRAG: 0.96,
         SHIP_MAX_VEL: 1.2,
         SHIP_RETURN: 0.002,
+        SHIP_SCALE: 3, // ship sprite pixels per cell (chase-cam size)
+        SHIP_Y_FRAC: 0.52, // ship vertical anchor as a fraction of buffer height
       };
-      const SHIP_SCALE = 5; // pixels per sprite cell
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
       const S = {
@@ -269,6 +281,7 @@
         }
         const cls = { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' }[spec.hull.profile];
         document.getElementById('hud-ship').textContent = `${shipLabel}  (${cls})`;
+        document.getElementById('ship-name-row').textContent = `${shipLabel}  (${cls})`;
       }
 
       // ── Ship sprite blit (rear/chase view) ──
@@ -322,7 +335,7 @@
         const g = grids.rear;
         paintGrid(g);
         const sx = W / 2 + S.shipOffX;
-        const sy = H * 0.52 + S.shipOffY;
+        const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
         const tilt = Math.max(
           -1,
           Math.min(1, S.shipVelX / TUNING.SHIP_MAX_VEL + (S.targetAngle - S.angle) * -1.5),
@@ -331,8 +344,8 @@
         ctx.translate(sx, sy);
         ctx.rotate(tilt * 0.08);
         ctx.imageSmoothingEnabled = false;
-        const w = g.width * SHIP_SCALE,
-          h = g.height * SHIP_SCALE;
+        const w = g.width * TUNING.SHIP_SCALE,
+          h = g.height * TUNING.SHIP_SCALE;
         ctx.drawImage(off, -w / 2, -h / 2, w, h);
         ctx.restore();
       }
@@ -448,7 +461,7 @@
         // ship screen-offset physics (joystick nudge)
         const maxOffX = W * 0.35,
           maxOffY = H * 0.15,
-          shipBaseY = H * 0.52;
+          shipBaseY = H * TUNING.SHIP_Y_FRAC;
         if (joy.active) {
           S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL;
           S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL;
@@ -574,12 +587,18 @@
         }
       });
 
-      // ── Test controls ──
-      const shipBtn = document.getElementById('ship-btn');
+      // ── Test controls (in the SHIP panel, off the flight surface) ──
+      const shipPanel = document.getElementById('ship-panel');
       const deployBtn = document.getElementById('deploy-btn');
       const dmgBtn = document.getElementById('dmg-btn');
       const deadBtn = document.getElementById('dead-btn');
-      shipBtn.addEventListener('click', () => {
+      document
+        .getElementById('ship-btn')
+        .addEventListener('click', () => shipPanel.classList.remove('hidden'));
+      document
+        .getElementById('ship-close')
+        .addEventListener('click', () => shipPanel.classList.add('hidden'));
+      document.getElementById('next-btn').addEventListener('click', () => {
         shipIdx = (shipIdx + 1) % SHIP_LIST.length;
         loadShip(shipIdx);
       });
@@ -599,6 +618,8 @@
 
       // ── Flight tuning panel ──
       const SLIDER_DEFS = [
+        { key: 'SHIP_SCALE', min: 1, max: 8, step: 1 },
+        { key: 'SHIP_Y_FRAC', min: 0.3, max: 0.85, step: 0.01 },
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
         { key: 'ANGLE_CHASE', min: 0.02, max: 0.2, step: 0.01 },
