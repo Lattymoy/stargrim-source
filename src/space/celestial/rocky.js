@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// Rocky body - barren planets + moons (IN TUNING)
+// Rocky body - barren planets + moons (LOCKED 2026-05-29)
 //
 // Airless cratered rock, lit by the shared lit-sphere core. The
 // surface is rocky fbm mottling plus seeded craters (dark floor +
