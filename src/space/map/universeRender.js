@@ -13,6 +13,7 @@
 import { queryUniverse } from './universeGen.js';
 import { generateGalaxyLite } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
+import { drawUniverseBackdrop } from './mapBackdrop.js';
 
 /** Visual tuning. */
 export const UNIVERSE_RENDER_TUNING = {
@@ -21,6 +22,10 @@ export const UNIVERSE_RENDER_TUNING = {
   SPAN: 6, // world units across the view at zoom 1
   SPRITE: 1, // apparent galaxy-size multiplier
   DENSITY: 1, // galaxies-per-chunk multiplier (lower = more void)
+  BG_BRIGHT: 1.0, // backdrop brightness
+  BG_DUST: 1.0, // far starfield density
+  BG_FAR: 1.0, // distant (unreachable) galaxy-smudge density
+  BG_PARALLAX: 1.0, // backdrop parallax strength
   ROT_SPEED: 0,
 };
 
@@ -94,14 +99,8 @@ export function renderUniverse(spec) {
   _canvas.height = N;
   const half = N / 2;
 
-  // Deep-space backdrop + subtle vignette.
-  cctx.fillStyle = '#03040a';
-  cctx.fillRect(0, 0, N, N);
-  const vg = cctx.createRadialGradient(half, half, N * 0.1, half, half, N * 0.72);
-  vg.addColorStop(0, 'rgba(20,22,40,0.5)');
-  vg.addColorStop(1, 'rgba(2,3,8,0)');
-  cctx.fillStyle = vg;
-  cctx.fillRect(0, 0, N, N);
+  // Parallax deep-field backdrop (base fill + vignette + far layers).
+  drawUniverseBackdrop(cctx, N, { seed: uSeed, panX, panY, zoom, span, tuning: T });
 
   const pxPerUnit = (N * zoom) / span;
   const spanW = span / zoom;

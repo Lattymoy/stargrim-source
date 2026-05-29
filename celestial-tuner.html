@@ -730,7 +730,17 @@
           tuning: { ...UNIVERSE_RENDER_TUNING },
           variants: ['field'],
           variantLabel: 'VIEW',
-          sliders: ['NATIVE', 'SPAN', 'DENSITY', 'SPRITE', 'ROT_SPEED'],
+          sliders: [
+            'NATIVE',
+            'SPAN',
+            'DENSITY',
+            'SPRITE',
+            'BG_BRIGHT',
+            'BG_DUST',
+            'BG_FAR',
+            'BG_PARALLAX',
+            'ROT_SPEED',
+          ],
           render: (seed, rot, T) =>
             renderUniverse({
               seed,
@@ -893,6 +903,7 @@
         BG_DUST: [0, 2, 0.05],
         BG_CLUSTERS: [0, 20, 1],
         BG_PARALLAX: [0, 2, 0.05],
+        BG_FAR: [0, 3, 0.1],
         SPAN: [2, 16, 0.5],
         SPRITE: [0.5, 2, 0.05],
         DENSITY: [0.2, 2, 0.1],

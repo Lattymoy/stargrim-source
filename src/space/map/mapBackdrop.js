@@ -11,7 +11,7 @@
 // own content composites on top. See [[Space Map Arc]].
 // ─────────────────────────────────────────────────────────────
 
-import { makeRng, childSeed } from './cosmosSeeds.js';
+import { makeRng, childSeed, mixSeed } from './cosmosSeeds.js';
 
 // Distant-cluster tints (loosely by morphology feel: cool spirals, warm
 // ellipticals). Picked per cluster from its own sub-seed.
@@ -112,6 +112,90 @@ export function drawGalaxyBackdrop(ctx, N, opts) {
     ctx.fillStyle = `rgba(255,250,235,${(nb * 0.8).toFixed(3)})`;
     ctx.fillRect((sx | 0) - 1, (sy | 0) - 1, 2, 2);
   }
+}
+
+/**
+ * Draw the universe view's parallax deep-field backdrop onto ctx (fills
+ * the whole NxN canvas opaque, including the vignette). Call BEFORE the
+ * navigable galaxies. Two endless cell-hashed layers (a slow far
+ * starfield and dimmer distant galaxy smudges) drift at a fraction of
+ * the camera pan, so the navigable galaxies read as the near layer.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} N
+ * @param {object} opts { seed, panX, panY, zoom, span, tuning }
+ */
+export function drawUniverseBackdrop(ctx, N, opts) {
+  const T = opts.tuning || {};
+  const bright = T.BG_BRIGHT != null ? T.BG_BRIGHT : 1;
+  const dustGain = T.BG_DUST != null ? T.BG_DUST : 1;
+  const farGain = T.BG_FAR != null ? T.BG_FAR : 1;
+  const parallax = T.BG_PARALLAX != null ? T.BG_PARALLAX : 1;
+  const seed = opts.seed >>> 0 || 1;
+  const panX = opts.panX || 0;
+  const panY = opts.panY || 0;
+  const zoom = opts.zoom != null ? opts.zoom : 1;
+  const span = opts.span || 6;
+  const half = N / 2;
+  const ppu = (N * zoom) / span;
+
+  // ── Base deep-space fill + vignette ──
+  ctx.fillStyle = '#03040a';
+  ctx.fillRect(0, 0, N, N);
+  const vg = ctx.createRadialGradient(half, half, N * 0.1, half, half, N * 0.72);
+  vg.addColorStop(0, `rgba(18,20,38,${(0.5 * bright).toFixed(3)})`);
+  vg.addColorStop(1, 'rgba(2,3,8,0)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, N, N);
+
+  // Endless cell-hashed layer: items live in world space, but the camera
+  // offset is scaled by panFactor so the layer drifts slower (= deeper).
+  const layer = (salt, panFactor, cellW, density, render) => {
+    const offX = panX * panFactor * parallax;
+    const offY = panY * panFactor * parallax;
+    const hw = span / (2 * zoom);
+    const c0x = Math.floor((offX - hw - cellW) / cellW);
+    const c1x = Math.floor((offX + hw + cellW) / cellW);
+    const c0y = Math.floor((offY - hw - cellW) / cellW);
+    const c1y = Math.floor((offY + hw + cellW) / cellW);
+    if ((c1x - c0x + 1) * (c1y - c0y + 1) > 6000) return; // degrade gracefully if zoomed way out
+    for (let cy = c0y; cy <= c1y; cy++) {
+      for (let cx = c0x; cx <= c1x; cx++) {
+        const rng = makeRng(mixSeed(seed, cx >>> 0, cy >>> 0, salt));
+        let cnt = Math.floor(density);
+        if (rng() < density - cnt) cnt++;
+        for (let i = 0; i < cnt; i++) {
+          const wx = (cx + rng()) * cellW;
+          const wy = (cy + rng()) * cellW;
+          const sx = half + (wx - offX) * ppu;
+          const sy = half + (wy - offY) * ppu;
+          if (sx < -8 || sx > N + 8 || sy < -8 || sy > N + 8) continue;
+          render(sx, sy, rng);
+        }
+      }
+    }
+  };
+
+  // Far starfield: slow parallax, single faint pixels.
+  layer(0x5747, 0.15, 0.4, 3 * dustGain, (sx, sy, rng) => {
+    const t = rng();
+    const c = t > 0.88 ? [255, 224, 180] : t > 0.62 ? [200, 215, 255] : [225, 230, 245];
+    const a = (0.1 + 0.3 * rng()) * bright;
+    ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+    ctx.fillRect(sx | 0, sy | 0, 1, 1);
+  });
+
+  // Distant galaxy smudges: mid parallax, small + dim (unreachable depth).
+  layer(0x9c3d, 0.32, 1.4, 0.7 * farGain, (sx, sy, rng) => {
+    const tint = CLUSTER_TINTS[(rng() * CLUSTER_TINTS.length) | 0];
+    const R = 2 + rng() * 4;
+    const a = (0.12 + 0.3 * rng()) * bright;
+    const grd = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
+    grd.addColorStop(0, `rgba(${tint[0]},${tint[1]},${tint[2]},${a.toFixed(3)})`);
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(sx - R, sy - R, R * 2, R * 2);
+  });
 }
 
 // Synthetic distant clusters seeded from the galaxy seed (used when the
