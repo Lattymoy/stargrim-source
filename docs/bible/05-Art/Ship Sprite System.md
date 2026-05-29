@@ -38,7 +38,7 @@ engines: { count(1..3), size, glow(GLOW key), intensity(0..1),
            spread(0..1), style: 'single'|'twin'|'triple'|'none',
            shape: bell|ring|block|slot|cluster|long, anim: pulse|steady|strobe|surge|ripple }
 wings:   { span, rootT(0..1), style: 'delta'|'straight'|'forked'|'none' }
-weapons: { style: 'none'|'hardpoint', mount: 'wing'|'nose'|'hull', count }
+weapons: { style: 'none'|'hardpoint', mount(legacy): 'wing'|'nose'|'hull', count, system: 'arm'|'orbital' }
 greebles:{ density(0..1), seed }
 palette: { hull(HULL key), accent(ACCENT key) }
 ```
@@ -89,16 +89,20 @@ The display relabeling lives only in the prototype (`CTRL_LABELS`/`OPTION_LABELS
 | `thrust` | 0..1 | Main-engine burn intensity. |
 | `rcs` | none/left/right/up/down | Fires maneuvering thrusters. L/R on rear+front (lateral flank ports); U/D as dorsal+ventral port clusters on rear+front and dorsal/ventral on side. |
 | `deploy` | 0..1 | Weapon hardpoint stow to deploy (see below). |
+| `overheat` | 0..1 | Bleeds the weapon energy colour toward red over the engine hue. |
 | `damage` | 0..1 | Progressive battle damage (see below). |
 | `dead` | bool | Renders the split-wreck death state. |
 
-### Weapons: one default animated hardpoint
+### Weapons: deployable pod-racer hardpoint
 
-There is a single hardpoint design for every weapon (the old per-style cannon/laser/missile/turret art was removed). `weapons.style` is now just on/off (`none`/`hardpoint`); `mount` (wing/nose/hull) and `count` still place them.
+One symmetric pair of hull bays (left + right), driven by `deploy` (0..1) and `overheat` (0..1). Only the **front/rear** views play the sequence (the bays open laterally); the **side** view shows a closed seam. `weapons.style` is on/off (`none`/`hardpoint`); `count` just gates active/inactive; `mount` is legacy (no longer places it - it is always the pair). The layout reserves a lateral envelope (`HP_REACH` + `HP_POD`) on the front/rear grids when weapons are present, so the deployed pod never clips; no-weapon ships are unaffected.
 
-- **Stowed (`deploy`=0):** a low flush blister, so the ship stays sleek.
-- **Deploying:** side barrel telescopes forward out of the bay; front bore opens toward the camera; rear bay opens away.
-- **Activation glare:** the bay seam glows as it opens, then at full deploy a hot muzzle with a pulsing glint (front shows a 4-point glint facing the camera).
+Sequence: bay panels hinge open -> a slim mechanical spine telescopes out first -> an engine-coloured **holographic tether** forms along it (wobbling centreline, travelling energy bands, holographic gaps, occasional flare streaks) -> at full reach the tip blooms into the hardpoint. `overheat` mixes the whole energy ramp toward red (engine hue kept in the mix). An emitter node at the hull fires the tether.
+
+Two systems, chosen per ship by `weapons.system` (`arm`/`orbital`; randomised, sanitised, tuner-selectable):
+
+- **arm:** the tip unfolds into a mechanical module where the glow only *fuels* the design (not *is* it). Six silhouettes by greeble seed: Bastion (octagon + lens/breech), Lance (breech + long barrel), Halo (hollow ring + suspended eye), Trident (three forward prongs), Coil (segmented rail with travelling charge seams), Spire (vertical blade + glowing edge). Front shows the business end, rear the breech.
+- **orbital:** the tether feeds a glowing energy core with detailed mechanical shards (plate/rod/bracket/chip) tumbling around it, tied back by energy filaments with arc flashes. Three configs by seed: ring (even orbit), cluster (outboard swarm), binary (twin cores).
 
 ### Maneuvering thrusters (RCS)
 

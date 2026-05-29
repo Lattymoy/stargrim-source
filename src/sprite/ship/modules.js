@@ -377,7 +377,7 @@ function enginesSide(grid, layout, P, spec, opts) {
   const intensity = clamp01(spec.engines.intensity);
   const b = boost(opts, intensity, spec.engines.anim);
   const seed = spec.greebles.seed;
-  const thrust = clamp01((opts && opts.thrust) || 0);
+  const thrust = opts && opts.thrust != null ? clamp01(opts.thrust) : 1;
   const ripple = b.anim === 'ripple';
 
   const env = s.envAt(s.hullX0);
@@ -861,7 +861,7 @@ function enginesRear(grid, layout, P, spec, opts) {
   const g = ignite >= 1 ? P.glow : coolGlow(P.glow, P.hull, ignite);
   const b = boost(opts, clamp01(spec.engines.intensity), spec.engines.anim);
   const seed = spec.greebles.seed | 0;
-  const thrust = clamp01((opts && opts.thrust) || 0);
+  const thrust = opts && opts.thrust != null ? clamp01(opts.thrust) : 1;
   const shape = spec.engines.shape || 'bell';
   const isLong = shape === 'long';
   const round = shape !== 'block' && shape !== 'slot' && !isLong;
@@ -1123,7 +1123,7 @@ function enginesFront(grid, layout, P, spec, opts) {
   if (!f.engineCount) return;
   const g = P.glow;
   const b = boost(opts, clamp01(spec.engines.intensity), spec.engines.anim);
-  const thrust = clamp01((opts && opts.thrust) || 0);
+  const thrust = opts && opts.thrust != null ? clamp01(opts.thrust) : 1;
   const y = f.glowY;
   const half = Math.round(f.edgeAt(y));
   const seed = spec.greebles.seed | 0;
