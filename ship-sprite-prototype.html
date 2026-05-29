@@ -51,6 +51,14 @@
         color: var(--ink-dim);
         margin: -4px 0 2px;
       }
+      .shipname {
+        text-align: center;
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: 0.04em;
+        color: #cfe6ff;
+        padding: 2px 0 4px;
+      }
       .stage {
         position: sticky;
         top: 0;
@@ -216,6 +224,7 @@
       </div>
 
       <div class="stage">
+        <div class="shipname" id="shipName">—</div>
         <div class="view">
           <div class="cap"><span>REAR (chase)</span><span class="hot" id="rearDim"></span></div>
           <div class="canvas-box hero"><canvas id="rearCanvas"></canvas></div>
@@ -242,6 +251,7 @@
           <button id="playBtn" class="toggle on">⏸ Boosters</button>
           <button id="flipBtn" class="toggle">Flip side ◀</button>
           <button id="randBtn" class="primary">Randomize</button>
+          <button id="nameBtn">🎲 Name</button>
           <button id="rerollBtn">Reroll detail</button>
           <button id="copyBtn">Copy tuning</button>
         </div>
@@ -287,6 +297,7 @@
         randomShipSpec,
         sanitizeSpec,
         generateShipGrids,
+        shipName,
         HULL_RAMPS,
         ACCENT_RAMPS,
         GLASS_RAMPS,
@@ -310,6 +321,7 @@
       let deploy = 0;
       let damage = 0;
       let dead = false;
+      let nameSeed = (Math.random() * 1e9) | 0;
 
       const SLIDERS = [
         ['hull', 'length', 8, 64, 1],
@@ -455,6 +467,7 @@
           $('rearDim').textContent = g.rear.width + '×' + g.rear.height;
           $('frontDim').textContent = g.front.width + '×' + g.front.height;
           $('sideDim').textContent = g.side.width + '×' + g.side.height;
+          $('shipName').textContent = shipName(spec.hull.profile, nameSeed);
         } catch (e) {
           $('err').textContent = 'render error: ' + (e && e.message ? e.message : e);
         }
@@ -509,7 +522,12 @@
       });
       $('randBtn').addEventListener('click', () => {
         spec = randomShipSpec();
+        nameSeed = (Math.random() * 1e9) | 0;
         syncControls();
+        draw();
+      });
+      $('nameBtn').addEventListener('click', () => {
+        nameSeed = (Math.random() * 1e9) | 0;
         draw();
       });
       $('rerollBtn').addEventListener('click', () => {
