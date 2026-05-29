@@ -19,6 +19,7 @@
       html,
       body {
         margin: 0;
+        height: 100%;
         background: var(--bg);
         color: var(--ink);
         font:
@@ -26,10 +27,14 @@
           sans-serif;
         -webkit-text-size-adjust: 100%;
       }
+      body {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        overflow: hidden;
+      }
       header {
-        position: sticky;
-        top: 0;
-        z-index: 5;
+        flex: 0 0 auto;
         background: var(--bg);
         border-bottom: 1px solid var(--line);
         padding: 8px 10px;
@@ -66,9 +71,16 @@
         filter: brightness(1.3);
       }
       .stage {
+        flex: 0 0 auto;
         background: #090b10;
         border-bottom: 1px solid var(--line);
         padding: 10px;
+      }
+      #main {
+        max-height: 32vh;
+        width: auto;
+        max-width: 100%;
+        margin: 0 auto;
       }
       canvas {
         width: 100%;
@@ -97,7 +109,10 @@
         color: var(--acc);
       }
       .controls {
-        padding: 10px 10px 80px;
+        flex: 1 1 auto;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 10px 10px 16px;
         display: flex;
         flex-direction: column;
         gap: 14px;
@@ -155,10 +170,7 @@
         margin-top: 2px;
       }
       footer {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
+        flex: 0 0 auto;
         display: flex;
         gap: 8px;
         padding: 8px 10px;
@@ -308,9 +320,8 @@
         const H = 1 + ventRoom + thickMaxPx + 3;
         const ctx = canvas.getContext('2d');
         // device pixels
-        const zoom = zoomFit
-          ? Math.max(2, Math.floor((canvas.clientWidth || 320) / W))
-          : Math.max(1, Math.floor((canvas.clientWidth || 90) / W));
+        const avail = zoomFit ? window.innerWidth - 24 : canvas.clientWidth || 90;
+        const zoom = zoomFit ? Math.max(2, Math.floor(avail / W)) : Math.max(1, Math.floor(avail / W));
         canvas.width = W * zoom;
         canvas.height = H * zoom;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
