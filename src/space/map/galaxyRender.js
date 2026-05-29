@@ -17,6 +17,7 @@ import { GALAXY_PALETTES, STAR_RAMPS, hexRgb } from '../celestial/palette.js';
 import { renderBlackHole } from '../celestial/blackHole.js';
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
+import { drawGalaxyBackdrop } from './mapBackdrop.js';
 
 /** Visual tuning (structure comes from the galaxy; this is the look). */
 export const GALAXY_RENDER_TUNING = {
@@ -29,6 +30,10 @@ export const GALAXY_RENDER_TUNING = {
   TURB: 0.5, // haze break-up
   POINTS: 1.0, // star-dust point density
   BH_SIZE: 0.18, // black-hole sprite size (fraction of native)
+  BG_BRIGHT: 1.0, // backdrop brightness (galaxy view only)
+  BG_DUST: 1.0, // far intergalactic starfield density
+  BG_CLUSTERS: 8, // distant galaxy-cluster smudges in the background
+  BG_PARALLAX: 1.0, // backdrop parallax strength vs camera
   ROT_SPEED: 0.15,
 };
 
@@ -145,6 +150,20 @@ function ensureCanvas() {
   return _ctx;
 }
 
+// Separate canvas used to alpha-blend the haze over a backdrop (the haze
+// is built as ImageData, and putImageData would overwrite the backdrop).
+let _haze = null;
+let _hazeCtx = null;
+function ensureHaze(N) {
+  if (!_haze) {
+    _haze = document.createElement('canvas');
+    _hazeCtx = /** @type {CanvasRenderingContext2D} */ (_haze.getContext('2d'));
+  }
+  _haze.width = N;
+  _haze.height = N;
+  return _hazeCtx;
+}
+
 /**
  * Render a galaxy top-down.
  * @param {object} spec { seed, rotation?, tuning?, forceType?, galaxy? }
@@ -229,7 +248,19 @@ export function renderGalaxy(spec) {
       data[o + 3] = Math.min(255, Math.round((b * 0.7 + (b > 0.02 ? 0.3 : 0)) * 255));
     }
   }
-  cctx.putImageData(img, 0, 0);
+  // Compose. With a backdrop (full galaxy view), fill deep space + distant
+  // clusters first, then alpha-blend the haze over it. Without (the default,
+  // incl. universe sprite path), keep the transparent void via putImageData.
+  if (spec.backdrop) {
+    drawGalaxyBackdrop(cctx, N, { seed: g.seed, panX, panY, zoom, rot, tuning: T });
+    const hctx = ensureHaze(N);
+    hctx.clearRect(0, 0, N, N);
+    hctx.putImageData(img, 0, 0);
+    cctx.imageSmoothingEnabled = false;
+    cctx.drawImage(_haze, 0, 0);
+  } else {
+    cctx.putImageData(img, 0, 0);
+  }
 
   // ── Star-dust points (sampled from the visible viewport box, so on-screen
   //    density stays constant as you zoom in) ──

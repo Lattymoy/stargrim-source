@@ -1,0 +1,137 @@
+// ─────────────────────────────────────────────────────────────
+// Map backdrops (Space Map Arc)
+//
+// Parallax backdrops for the top-down map views. Each backdrop is a set
+// of depth layers that respond to the camera (pan + zoom) at reduced
+// strength, so distant things drift slower and barely grow: that gap in
+// motion reads as depth. For the GALAXY view the far layer is a scatter
+// of distant galaxy-cluster smudges (the neighbours you could fly to),
+// over an almost-fixed intergalactic starfield. Seeded + deterministic.
+// Drawn directly to the caller's context (opaque base), so the view's
+// own content composites on top. See [[Space Map Arc]].
+// ─────────────────────────────────────────────────────────────
+
+import { makeRng, childSeed } from './cosmosSeeds.js';
+
+// Distant-cluster tints (loosely by morphology feel: cool spirals, warm
+// ellipticals). Picked per cluster from its own sub-seed.
+const CLUSTER_TINTS = [
+  [150, 180, 255], // cool spiral
+  [170, 200, 255],
+  [255, 210, 150], // warm elliptical
+  [255, 224, 180],
+  [150, 220, 255], // icy irregular
+  [150, 225, 205], // teal ring
+  [210, 190, 255], // violet
+];
+
+/**
+ * Draw the galaxy view's parallax backdrop onto ctx (fills the whole NxN
+ * canvas opaque). Call BEFORE compositing the galaxy itself.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} N  native canvas size
+ * @param {object} opts { seed, panX, panY, zoom, rot, tuning, clusters? }
+ *   clusters (optional): real neighbours to show instead of synthetic
+ *   ones, each { ux, uy, tint:[r,g,b], size, mag } in sky-units [-1.3,1.3].
+ */
+export function drawGalaxyBackdrop(ctx, N, opts) {
+  const T = opts.tuning || {};
+  const bright = T.BG_BRIGHT != null ? T.BG_BRIGHT : 1;
+  const dustGain = T.BG_DUST != null ? T.BG_DUST : 1;
+  const clusterCount = Math.max(0, Math.round(T.BG_CLUSTERS != null ? T.BG_CLUSTERS : 8));
+  const parallax = T.BG_PARALLAX != null ? T.BG_PARALLAX : 1;
+  const seed = opts.seed >>> 0 || 1;
+  const panX = opts.panX || 0;
+  const panY = opts.panY || 0;
+  const zoom = opts.zoom != null ? opts.zoom : 1;
+  const half = N / 2;
+
+  // Resting position of a sky-unit point (ux,uy) under a parallax layer.
+  // panFactor < 1 -> drifts slower than the foreground; zoomFactor < 1 ->
+  // barely grows when you zoom in. Both sell "this is far behind".
+  const place = (ux, uy, panFactor, zoomFactor) => {
+    const z = 1 + (zoom - 1) * zoomFactor;
+    const sx = half + ux * half - panX * half * zoom * panFactor * parallax;
+    const sy = half + uy * half - panY * half * zoom * panFactor * parallax;
+    return [sx, sy, z];
+  };
+
+  // ── Base deep-space fill + faint intergalactic glow ──
+  ctx.fillStyle = '#03040b';
+  ctx.fillRect(0, 0, N, N);
+  const glow = ctx.createRadialGradient(half, half, N * 0.06, half, half, N * 0.72);
+  glow.addColorStop(0, `rgba(26,30,54,${(0.45 * bright).toFixed(3)})`);
+  glow.addColorStop(1, 'rgba(2,3,9,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, N, N);
+
+  // ── Far intergalactic starfield (almost fixed: tiny parallax) ──
+  const sr = makeRng(childSeed(seed, 0xb9f1));
+  const stars = Math.floor(N * N * 0.004 * dustGain);
+  for (let i = 0; i < stars; i++) {
+    const ux = sr() * 2.6 - 1.3;
+    const uy = sr() * 2.6 - 1.3;
+    const [sx, sy] = place(ux, uy, 0.08, 0.05);
+    if (sx < 0 || sx >= N || sy < 0 || sy >= N) continue;
+    const t = sr();
+    // mostly cool-white, a few amber
+    const c = t > 0.85 ? [255, 224, 180] : t > 0.6 ? [200, 215, 255] : [225, 230, 245];
+    const a = (0.12 + 0.32 * sr()) * bright;
+    ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+    ctx.fillRect(sx | 0, sy | 0, 1, 1);
+  }
+
+  // ── Distant galaxy-cluster smudges (moderate parallax = mid-depth) ──
+  const clusters =
+    opts.clusters && opts.clusters.length
+      ? opts.clusters.slice(0, clusterCount)
+      : synthClusters(seed, clusterCount);
+  ctx.imageSmoothingEnabled = false;
+  for (const cl of clusters) {
+    const [sx, sy, z] = place(cl.ux, cl.uy, 0.24, 0.3);
+    const R = Math.max(3, cl.size * N * 0.5 * z);
+    if (sx < -R || sx > N + R || sy < -R || sy > N + R) continue;
+    const tint = cl.tint || [180, 195, 255];
+    const a = Math.min(0.9, (0.22 + 0.5 * cl.mag) * bright);
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(cl.ang);
+    ctx.scale(1, cl.squash);
+    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    grd.addColorStop(0, `rgba(${tint[0]},${tint[1]},${tint[2]},${a.toFixed(3)})`);
+    grd.addColorStop(0.45, `rgba(${tint[0]},${tint[1]},${tint[2]},${(a * 0.35).toFixed(3)})`);
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(-R, -R, R * 2, R * 2);
+    ctx.restore();
+
+    // brighter nucleus (drawn unsquashed so it stays a point)
+    const nb = Math.min(1, a + 0.2);
+    ctx.fillStyle = `rgba(255,250,235,${(nb * 0.8).toFixed(3)})`;
+    ctx.fillRect((sx | 0) - 1, (sy | 0) - 1, 2, 2);
+  }
+}
+
+// Synthetic distant clusters seeded from the galaxy seed (used when the
+// caller doesn't supply real universe neighbours). Spread around the sky,
+// small and dim so they read as far away.
+function synthClusters(seed, count) {
+  const rng = makeRng(childSeed(seed, 0xc1a7));
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const ang0 = rng() * Math.PI * 2;
+    const rad = 0.35 + rng() * 0.95; // sky radius from center
+    out.push({
+      ux: Math.cos(ang0) * rad,
+      uy: Math.sin(ang0) * rad,
+      tint: CLUSTER_TINTS[(rng() * CLUSTER_TINTS.length) | 0],
+      size: 0.05 + rng() * 0.09, // small
+      mag: 0.3 + rng() * 0.6,
+      ang: rng() * Math.PI,
+      squash: 0.4 + rng() * 0.5,
+    });
+  }
+  return out;
+}
