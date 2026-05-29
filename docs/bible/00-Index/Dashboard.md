@@ -1,6 +1,6 @@
 # Dashboard
 
-**Active arc:** Ground-combat prototype - mechanics built + feeling good, design direction open (deliberately sitting on it). Full-screen-ready display foundation locked.
+**Active arc:** Space Integration - porting Starfire's flight + procedural solar systems into Pace as the spine that connects ship-sprite flight to crew-rig/combat ground gameplay. Plan: [[Space Integration Arc]]. Combat prototype + full-screen display foundation locked.
 
 ---
 
@@ -61,6 +61,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | Planned the Space Integration arc - port Starfire's flight (`SpaceScene` + space/celestial renderers + nav) and solar-system data layer (`OrbitalMechanics` + `GameClock` + seeded `SystemGenerator`) into Pace; Pace ship sprite plugs in, combat-scale responsive buffer, deterministic procedural systems (seeded = reconciles Pillar 2). Net-new: full seed->system generator (unfinished in Starfire) + `PlanetScene` hosting the combat systems at the `_landOnPlanet` handoff. 7-phase plan, data layer first. See [[Space Integration Arc]]. |
 | 2026-05-29 | Removed `procedural-base-prototype.html` (old standalone base-body tuner, superseded by tuning the character in `combat-prototype.html`). Dropped from vite rollup inputs. Kept `src/sprite/*` (shared with the ship sprite system + bake/render scripts) and the `visual-changes/procedural-base/` gallery (historical). |
 | 2026-05-29 | Bible overhaul - documented the ground-combat prototype + display foundation. New [[Combat Prototype]] (loop, weapons, dynamic aim + arm raise + facing gate, pixel bullets, smoke trails, casings/mags, 4-swing melee, controls, tuning) and [[Rendering & Display]] (responsive virtual buffer, coordinate system + facing convention, render pipeline, screen shake). Systems table + active arc synced to reality. |
 | 2026-05-29 | Full-screen-ready display - responsive virtual buffer. Fixed virtual height (568) + width tracking the live viewport aspect, recomputed on resize. Buffer aspect matches viewport, so the CSS stretch is uniform: no letterbox, no distortion. Portrait phones get a narrower slice, desktop/landscape a wider corridor, both edge-to-edge. Portable pattern for all future scenes. See [[Rendering & Display]]. |
