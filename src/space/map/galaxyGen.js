@@ -51,8 +51,12 @@ function gauss(rng) {
 
 function clampDisc(x, y) {
   const r = Math.hypot(x, y);
-  if (r > 1) return [x / r, y / r];
-  return [x, y];
+  if (r <= 0.92) return [x, y];
+  // Soft-compress the outer band so overflow spreads through [0.92, 1.0)
+  // by how far it overshot, instead of hard-pinning a false rim at r=1.
+  const r2 = 0.92 + 0.08 * (1 - Math.exp(-(r - 0.92) * 3));
+  const k = r2 / r;
+  return [x * k, y * k];
 }
 
 function baseCount(type, rng) {
@@ -110,7 +114,7 @@ function placeNode(type, params, orientation, rng) {
     const t = Math.pow(rng(), 0.6);
     const armBase = orientation + arm * ((Math.PI * 2) / params.armCount);
     const theta = armBase + params.armTwist * t + gauss(rng) * ((1 - t) * 0.5 + 0.08);
-    const r = t + gauss(rng) * 0.03;
+    const r = Math.max(0, t + gauss(rng) * 0.03);
     return clampDisc(r * Math.cos(theta), r * Math.sin(theta));
   }
 
@@ -197,7 +201,7 @@ export function generateGalaxy(galaxySeed) {
 
   return {
     seed,
-    name: `PCG-${seed % 100000}`,
+    name: `PCG-${seed.toString(36).toUpperCase()}`,
     type,
     orientation,
     hasBlackHole,

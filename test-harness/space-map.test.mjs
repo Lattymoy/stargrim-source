@@ -190,5 +190,82 @@ ok(
   })(),
 );
 
+// ── audit guards ──
+ok(
+  'aggregate star-class distribution matches weights',
+  (() => {
+    const want = {
+      yellow_dwarf: 0.34,
+      red_dwarf: 0.3,
+      white_dwarf: 0.16,
+      blue_giant: 0.12,
+      red_giant: 0.08,
+    };
+    const cnt = {};
+    let n = 0;
+    for (let s = 0; s < 1500; s++) {
+      for (const node of generateGalaxy(s * 53 + 11).nodes) {
+        cnt[node.starClass] = (cnt[node.starClass] || 0) + 1;
+        n++;
+      }
+    }
+    for (const k of Object.keys(want)) {
+      if (Math.abs((cnt[k] || 0) / n - want[k]) > 0.02) return false;
+    }
+    return true;
+  })(),
+);
+
+ok(
+  'no node escapes the unit disc (rim soft-clamp holds)',
+  (() => {
+    let maxR = 0;
+    for (let s = 0; s < 2000; s++) {
+      for (const node of generateGalaxy(s * 131 + 9).nodes) {
+        const r = Math.hypot(node.x, node.y);
+        if (r > maxR) maxR = r;
+      }
+    }
+    return maxR < 1.0;
+  })(),
+);
+
+ok(
+  'per-type params stay in range',
+  (() => {
+    const seen = new Set();
+    for (let s = 0; s < 6000 && seen.size < 6; s++) {
+      const g = generateGalaxy(s * 29 + 5);
+      const p = g.params;
+      if (p.armTwist < 2.5 || p.armTwist > 5.5) return false;
+      if (g.type === 'spiral' && (p.armCount < 2 || p.armCount > 4)) return false;
+      if (g.type === 'barred' && (p.armCount !== 2 || p.barLength < 0.22 || p.barLength > 0.42))
+        return false;
+      if (g.type !== 'barred' && p.barLength !== 0) return false;
+      if (g.type === 'ring' && (p.ringRadius < 0.5 || p.ringRadius > 0.75)) return false;
+      if (g.type !== 'ring' && p.ringRadius !== 0) return false;
+      if (
+        g.type === 'elliptical' &&
+        (p.coreRadius !== 0 || p.ellipticity < 0.45 || p.ellipticity > 0.95)
+      )
+        return false;
+      if (g.type === 'lenticular' && (p.ellipticity < 0.9 || p.ellipticity > 1.0)) return false;
+      if (g.type === 'irregular' && (p.clumps.length < 2 || p.clumps.length > 5)) return false;
+      if (g.type !== 'irregular' && p.clumps.length !== 0) return false;
+      seen.add(g.type);
+    }
+    return seen.size === 6;
+  })(),
+);
+
+ok(
+  'galaxy names unique per seed (base36)',
+  (() => {
+    const names = new Set();
+    for (let s = 0; s < 5000; s++) names.add(generateGalaxy(s * 7 + 1).name);
+    return names.size === 5000;
+  })(),
+);
+
 console.log(`space-map: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

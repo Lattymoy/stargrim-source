@@ -67,6 +67,34 @@ rng.js (makeRng)            systemGenerator.js (generateSystem, pickStarClass)
   marker, target selection, descend/ascend tier stack, wired to the stargate
   exit and the flight view.
 
+## Phase 1 audit (2026-05-29)
+
+Verified by probe + harness: determinism holds; the seed hash is high
+quality (avalanche 15.9 / 32 bits, zero collisions over 200k sequential
+inputs); the per-node star class matches `generateSystem` exactly and the
+aggregate distribution matches the weights to within 2%; no LCG first-draw
+bias; no degenerate galaxies.
+
+Fixes applied:
+- **Names** are now `PCG-<seed base36>` (unique per uint32 seed). The old
+  `seed % 100000` repeated every 100k seeds.
+- **Rim soft-clamp.** `clampDisc` used to hard-pin overflow nodes onto the
+  exact `r=1` circle (4.3% of irregular, 1.7% of spiral nodes), a false
+  rim. It now compresses the outer band into `[0.92, 1.0)` by overshoot, so
+  nothing sits on the rim (verified max r < 1.0).
+- **Spiral radius** clamped to `>= 0` (gaussian jitter could push a
+  near-center node to a negative radius = reflection through origin).
+
+Known limit (accepted, documented): the system seed is a uint32, so across
+the near-infinite universe ~0.03% of nested seeds collide (birthday-paradox
+rate, not a hash defect), meaning a handful of systems are byte-identical
+somewhere. Bounded by `generateSystem` taking a uint32; not fixable without
+widening that contract.
+
+Harness `space-map.test.mjs` now 19: adds aggregate class distribution,
+rim-clamp invariant (max r < 1.0), per-type param ranges (all six), and
+name uniqueness.
+
 ## Principles
 
 - Data layer pure + Node-tested before any renderer is built.
