@@ -771,39 +771,6 @@ function drawLongBandRear(grid, P, e, b, thrust, seed) {
 }
 
 // Small top + bottom vernier thrusters flanking a main nozzle (rear view).
-function rearSubBoosters(grid, P, e, b, thrust, seed) {
-  const g = P.glow;
-  const h = P.hull;
-  const span = (e.halfW || e.r) + 1;
-  const xs = e.halfW ? [-span + 1, 0, span - 1] : [0];
-  // Top vernier sits in the housing above the nozzle; bottom sits in the
-  // belly just under it (clamped onto the grid). Drawn after the main
-  // exhaust haze so the burn never buries them.
-  const topY = Math.min(grid.height - 2, e.cy + e.r + 2);
-  const botY = Math.max(1, e.cy - e.r - 1);
-  for (const [cy, dir] of [
-    [topY, 1],
-    [botY, -1],
-  ]) {
-    for (const sx of xs) {
-      const cx = e.cx + sx;
-      disc(grid, cx, cy, 1, h[T.SHADOW]); // housing cup
-      grid.set(cx, cy, b.pulse > 0.4 ? g[T.RIM] : g[T.LIGHT]); // bright core
-      grid.set(cx - 1, cy, g[T.BASE]); // wider glow
-      grid.set(cx + 1, cy, g[T.BASE]);
-      // thrust flame pointing outward (up for top, down for bottom)
-      const tip = cy + dir;
-      if (tip >= 0 && tip < grid.height && (b.pulse > 0.3 || thrust > 0))
-        grid.set(cx, tip, g[T.LIGHT]);
-      if (thrust > 0.3) {
-        const tip2 = cy + dir * 2;
-        if (tip2 >= 0 && tip2 < grid.height && flick(b.frame, cx + cy, seed) < 0.7)
-          grid.set(cx, tip2, g[T.BASE]);
-      }
-    }
-  }
-}
-
 function enginesRear(grid, layout, P, spec, opts) {
   const r = layout.rear;
   if (!r.nozzles.length) return;
@@ -828,7 +795,6 @@ function enginesRear(grid, layout, P, spec, opts) {
   if (isLong) {
     const e = r.nozzles[0];
     drawLongBandRear(grid, P, e, b, thrust, seed);
-    rearSubBoosters(grid, P, e, b, thrust, seed);
     return;
   }
 
@@ -883,7 +849,32 @@ function enginesRear(grid, layout, P, spec, opts) {
       if (flick(b.frame, y * 3 + e.cx, seed) < 0.5)
         setSpan(grid, y, e.cx - wHaze, e.cx + wHaze, g[T.SHADOW]);
     }
-    rearSubBoosters(grid, P, e, b, thrust, seed); // top + bottom vernier thrusters
+  }
+}
+
+// Up/down maneuvering RCS for the rear + front views: paired dorsal and
+// ventral port clusters flanking centre (clear of the main engine) that
+// puff up / down on the matching rcs input.
+function dorsalVentralRCS(grid, v, P, spec, opts) {
+  const h = P.hull;
+  const b = boost(opts, clamp01(spec.engines.intensity));
+  const rcs = (opts && opts.rcs) || 'none';
+  const seed = spec.greebles.seed | 0;
+  const upY = v.h - 3;
+  const dnY = 2;
+  const upHalf = Math.round(v.edgeAt(upY));
+  const dnHalf = Math.round(v.edgeAt(dnY));
+  for (const sgn of [-1, 1]) {
+    if (upHalf >= 2) {
+      const ux = sgn * Math.max(1, Math.round(upHalf * 0.5));
+      grid.set(ux, upY, h[T.DEEP]); // dorsal port
+      if (rcs === 'up') rcsPuff(grid, P, ux, upY + 1, 0, 1, 2, b.frame, seed + sgn);
+    }
+    if (dnHalf >= 2) {
+      const vx = sgn * Math.max(1, Math.round(dnHalf * 0.45));
+      grid.set(vx, dnY, h[T.DEEP]); // ventral port
+      if (rcs === 'down') rcsPuff(grid, P, vx, dnY - 1, 0, -1, 2, b.frame, seed + sgn);
+    }
   }
 }
 
@@ -891,13 +882,15 @@ function thrustersRear(grid, layout, P, spec, opts) {
   const r = layout.rear;
   const h = P.hull;
   const half = Math.round(r.edgeAt(r.rcsY));
-  if (half < 2) return;
-  grid.set(-half, r.rcsY, h[T.DEEP]); // port nubs
-  grid.set(half, r.rcsY, h[T.DEEP]);
-  const b = boost(opts, clamp01(spec.engines.intensity));
-  const rcs = (opts && opts.rcs) || 'none';
-  if (rcs === 'left') rcsPuff(grid, P, -half - 1, r.rcsY, -1, 0, 4, b.frame, spec.greebles.seed);
-  if (rcs === 'right') rcsPuff(grid, P, half + 1, r.rcsY, 1, 0, 4, b.frame, spec.greebles.seed);
+  if (half >= 2) {
+    grid.set(-half, r.rcsY, h[T.DEEP]); // lateral port nubs
+    grid.set(half, r.rcsY, h[T.DEEP]);
+    const b = boost(opts, clamp01(spec.engines.intensity));
+    const rcs = (opts && opts.rcs) || 'none';
+    if (rcs === 'left') rcsPuff(grid, P, -half - 1, r.rcsY, -1, 0, 4, b.frame, spec.greebles.seed);
+    if (rcs === 'right') rcsPuff(grid, P, half + 1, r.rcsY, 1, 0, 4, b.frame, spec.greebles.seed);
+  }
+  dorsalVentralRCS(grid, r, P, spec, opts);
 }
 
 // ═════════════════════════════════════════════════════════════════
@@ -1094,34 +1087,22 @@ function enginesFront(grid, layout, P, spec, opts) {
     }
     grid.set(cx, y, g[T.RIM]); // hot core
     if (y + 1 < f.h) grid.set(cx, y + 1, g[T.RIM]);
-    frontVernier(grid, P, cx, Math.min(f.h - 1, y + br + 1), b, thrust, seed, 1); // top
-    frontVernier(grid, P, cx, Math.max(0, y - rows - 1), b, thrust, seed, -1); // bottom
   }
-}
-
-// A small top/bottom maneuvering thruster on the front view.
-function frontVernier(grid, P, cx, cy, b, thrust, seed, dir) {
-  const g = P.glow;
-  const h = P.hull;
-  disc(grid, cx, cy, 1, h[T.SHADOW]); // housing cup
-  grid.set(cx, cy, b.pulse > 0.4 ? g[T.RIM] : g[T.LIGHT]); // core
-  grid.set(cx - 1, cy, g[T.BASE]);
-  grid.set(cx + 1, cy, g[T.BASE]);
-  const tip = cy + dir;
-  if (tip >= 0 && tip < grid.height && (b.pulse > 0.3 || thrust > 0)) grid.set(cx, tip, g[T.LIGHT]);
 }
 
 function thrustersFront(grid, layout, P, spec, opts) {
   const f = layout.front;
   const h = P.hull;
   const half = Math.round(f.edgeAt(f.rcsY));
-  if (half < 2) return;
-  grid.set(-half, f.rcsY, h[T.DEEP]);
-  grid.set(half, f.rcsY, h[T.DEEP]);
-  const b = boost(opts, clamp01(spec.engines.intensity));
-  const rcs = (opts && opts.rcs) || 'none';
-  if (rcs === 'left') rcsPuff(grid, P, -half - 1, f.rcsY, -1, 0, 4, b.frame, spec.greebles.seed);
-  if (rcs === 'right') rcsPuff(grid, P, half + 1, f.rcsY, 1, 0, 4, b.frame, spec.greebles.seed);
+  if (half >= 2) {
+    grid.set(-half, f.rcsY, h[T.DEEP]);
+    grid.set(half, f.rcsY, h[T.DEEP]);
+    const b = boost(opts, clamp01(spec.engines.intensity));
+    const rcs = (opts && opts.rcs) || 'none';
+    if (rcs === 'left') rcsPuff(grid, P, -half - 1, f.rcsY, -1, 0, 4, b.frame, spec.greebles.seed);
+    if (rcs === 'right') rcsPuff(grid, P, half + 1, f.rcsY, 1, 0, 4, b.frame, spec.greebles.seed);
+  }
+  dorsalVentralRCS(grid, f, P, spec, opts);
 }
 
 // ─── Module registry + per-view z-order ──────────────────────────
