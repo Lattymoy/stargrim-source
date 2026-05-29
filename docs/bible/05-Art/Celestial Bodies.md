@@ -50,7 +50,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 - temperate: ocean/continent noise threshold + polar ice caps + optional clouds + atmosphere rim, lit.
 - scorched: dark crust + hot lava-crack network (partly self-lit), lit.
 - ice: bright base + crack lines + high albedo, lit.
-- barren / moon: rock noise + seeded craters, lit, airless (crisp limb).
+- barren / moon: [IN TUNING] rock fbm mottling + seeded craters (dark floor + bright rim), lit, airless (crisp limb). `rocky.js` (`rockSurface` + `renderRock`), 3 ramp variants.
 - station / stargate: small built structures (hull/accent ramps, like mini-ships) rather than spheres.
 - asteroids: small irregular rock lumps.
 
@@ -58,7 +58,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 ## Key files
 
-- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `celestial-tuner.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
