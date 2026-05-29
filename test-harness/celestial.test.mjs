@@ -386,4 +386,37 @@ okD('tileFbmX in [0,1]', (() => {
 })());
 
 console.log(`celestial-panorama: ${p13} passed, ${f13} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 ? 1 : 0);
+
+// ── asteroid: closed silhouette + config ──
+import { ROCK_RAMPS as ROCK_RAMPS_A } from '../src/space/celestial/palette.js';
+import { asteroidConfig, silhouetteRadius, ASTEROID_TUNING } from '../src/space/celestial/asteroid.js';
+
+let p14 = 0, f14 = 0;
+const okE = (n, c) => { if (c) p14++; else { f14++; console.error('FAIL:', n); } };
+
+okE('asteroidConfig deterministic', (() => {
+  const a = asteroidConfig(246), b = asteroidConfig(246);
+  return a.rock === b.rock && a.phase === b.phase;
+})());
+okE('asteroidConfig valid rock', (() => {
+  const keys = Object.keys(ROCK_RAMPS_A);
+  for (let s = 0; s < 200; s++) if (!keys.includes(asteroidConfig(s * 3301).rock)) return false;
+  return true;
+})());
+okE('silhouette closes (radius 0 == radius 2pi)', (() => {
+  const cfg = asteroidConfig(246);
+  for (let k = 0; k < 30; k++) {
+    const seed = k * 911;
+    const ph = asteroidConfig(seed).phase;
+    if (Math.abs(silhouetteRadius(0, seed, ASTEROID_TUNING, ph) - silhouetteRadius(Math.PI * 2, seed, ASTEROID_TUNING, ph)) > 1e-9) return false;
+  }
+  void cfg;
+  return true;
+})());
+okE('silhouette radius positive + bounded', (() => {
+  for (let i = 0; i < 1000; i++) { const r = silhouetteRadius((i * 0.137) % (Math.PI * 2), (i % 50) * 17, ASTEROID_TUNING, 1.2); if (r <= 0 || r > 2) return false; }
+  return true;
+})());
+
+console.log(`celestial-asteroid: ${p14} passed, ${f14} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 ? 1 : 0);

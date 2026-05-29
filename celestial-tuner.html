@@ -63,6 +63,8 @@
       import { renderPanorama, drawPanoramaSlice } from './src/space/celestial/backdrop.js';
       import { COMET_TUNING, renderComet } from './src/space/celestial/comet.js';
       import { COMET_ION_RAMPS } from './src/space/celestial/palette.js';
+      import { ASTEROID_TUNING, renderAsteroid } from './src/space/celestial/asteroid.js';
+      import { ROCK_RAMPS } from './src/space/celestial/palette.js';
       import { STATION_ACCENTS } from './src/space/celestial/palette.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
@@ -169,6 +171,14 @@
           render: (seed, rot, T, vi) => renderComet({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
+        asteroid: {
+          label: 'ASTEROID',
+          tuning: { ...ASTEROID_TUNING },
+          variants: Object.keys(ROCK_RAMPS), variantLabel: 'ROCK',
+          sliders: ['VARIANCE', 'NATIVE', 'COUNT', 'SPREAD', 'SIZE', 'IRREGULAR', 'LUMPS', 'ELONGATE', 'CRATERS', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderAsteroid({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -199,6 +209,7 @@
         DOPPLER_COLOR: [0, 2.5, 0.1], SPIRAL: [1, 5, 0.1], INNER: [0, 2, 0.05], LENS: [0, 1.5, 0.05],
         NUC: [0.02, 0.1, 0.005], COMA: [0, 1, 0.05], COMA_R: [0.06, 0.24, 0.01], ION_LEN: [0.4, 1.2, 0.02], ION_W: [0.02, 0.1, 0.005],
         DUST_LEN: [0.3, 0.95, 0.02], DUST_W: [0.06, 0.26, 0.01], DUST_CURVE: [0, 1.2, 0.05], SUN_ANGLE: [0, 360, 5], FLOW: [0, 5, 0.1],
+        SIZE: [0.35, 0.95, 0.02], IRREGULAR: [0.1, 0.8, 0.02], LUMPS: [1.5, 6, 0.25], ELONGATE: [0, 0.8, 0.05], CRATERS: [0, 16, 1], COUNT: [1, 24, 1], SPREAD: [0.2, 0.95, 0.05],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;
