@@ -269,6 +269,9 @@
             id="damageVal"
           ></span>
         </div>
+        <div class="row" style="margin: 8px 2px 0">
+          <button class="toggle" id="deadBtn" style="width: 100%">💥 Destroyed</button>
+        </div>
       </div>
 
       <div id="controls"></div>
@@ -306,6 +309,7 @@
       let thrust = 0;
       let deploy = 0;
       let damage = 0;
+      let dead = false;
 
       const SLIDERS = [
         ['hull', 'length', 8, 64, 1],
@@ -443,7 +447,7 @@
         try {
           $('err').textContent = '';
           spec = sanitizeSpec(spec);
-          const g = generateShipGrids(spec, { phase, rcs, thrust, deploy, damage });
+          const g = generateShipGrids(spec, { phase, rcs, thrust, deploy, damage, dead });
           drawGrid($('rearCanvas'), g.rear, false);
           drawGrid($('frontCanvas'), g.front, false);
           drawGrid($('sideCanvas'), g.side, flip);
@@ -550,6 +554,11 @@
       });
       $('damage').value = damage;
       $('damageVal').textContent = damage.toFixed(2);
+      $('deadBtn').addEventListener('click', () => {
+        dead = !dead;
+        $('deadBtn').classList.toggle('on', dead);
+        draw();
+      });
       buildControls();
       draw();
       requestAnimationFrame(loop);
