@@ -227,6 +227,8 @@
       let panoCanvas = null;
       let skySeed = 20250529;
       let camAngle = 0;
+      let galaxyPanX = 0,
+        galaxyPanY = 0;
       function bakeSky() {
         if (W > 0 && H > 0) panoCanvas = renderPanorama(W * 3, H, skySeed);
       }
@@ -857,6 +859,7 @@
       document.getElementById('body-btn').addEventListener('click', () => {
         bodyIdx = (bodyIdx + 1) % BODY_KEYS.length;
         varIdx = 0;
+        galaxyPanX = galaxyPanY = 0;
         refreshVarLabel();
         buildSliders();
       });
@@ -866,6 +869,7 @@
       document.getElementById('new-btn').addEventListener('click', () => {
         seed = (Math.random() * 0xffffffff) >>> 0;
         skySeed = (Math.random() * 0xffffffff) >>> 0;
+        galaxyPanX = galaxyPanY = 0;
         bakeSky();
       });
       const animBtn = document.getElementById('anim-btn');
@@ -968,15 +972,27 @@
       // Drag the sky to yaw the camera (rotate the panorama).
       let skyDrag = false,
         skyLastX = 0;
+      let skyLastY = 0;
       canvas.addEventListener('pointerdown', (e) => {
         skyDrag = true;
         skyLastX = e.clientX;
+        skyLastY = e.clientY;
         canvas.setPointerCapture(e.pointerId);
       });
       canvas.addEventListener('pointermove', (e) => {
-        if (!skyDrag || panoCanvas == null) return;
-        camAngle -= ((e.clientX - skyLastX) / panoCanvas.width) * Math.PI * 2;
+        if (!skyDrag) return;
+        const dx = e.clientX - skyLastX;
+        const dy = e.clientY - skyLastY;
         skyLastX = e.clientX;
+        skyLastY = e.clientY;
+        if (BODY_KEYS[bodyIdx] === 'galaxy') {
+          const z = body().tuning.ZOOM || 1;
+          const perUnit = Math.min(W, H) * 0.31 * z;
+          galaxyPanX = Math.max(-1, Math.min(1, galaxyPanX - dx / perUnit));
+          galaxyPanY = Math.max(-1, Math.min(1, galaxyPanY - dy / perUnit));
+        } else if (panoCanvas != null) {
+          camAngle -= (dx / panoCanvas.width) * Math.PI * 2;
+        }
       });
       const endSkyDrag = (e) => {
         if (!skyDrag) return;

@@ -21,6 +21,7 @@ import { makeRng, childSeed } from './cosmosSeeds.js';
 /** Visual tuning (structure comes from the galaxy; this is the look). */
 export const GALAXY_RENDER_TUNING = {
   NATIVE: 180,
+  ZOOM: 1, // viewport zoom (1 = whole galaxy; higher = fly in)
   HAZE: 1.0, // overall luminous-haze gain
   CORE: 1.0, // core-bulge bloom gain
   ARM_WIDTH: 1.0, // arm thickness multiplier
@@ -168,13 +169,26 @@ export function renderGalaxy(spec) {
   const core = Math.max(0.05, g.params.coreRadius || 0.12);
   const widthMul = T.ARM_WIDTH;
 
+  // Viewport: zoom in and pan across the galaxy (galaxy-space center).
+  // The visible width spans 2/zoom galaxy units around (panX, panY).
+  const zoom = spec.zoom != null ? spec.zoom : T.ZOOM != null ? T.ZOOM : 1;
+  const panX = spec.panX || 0;
+  const panY = spec.panY || 0;
+  // Project a galaxy-frame point to screen pixels (world = rotated frame).
+  const project = (Px, Py) => {
+    const [wx, wy] = rot2(Px, Py, rot);
+    return [cx + (wx - panX) * zoom * half, cy + (wy - panY) * zoom * half];
+  };
+
   // ── Haze + core bloom (per pixel, in galaxy frame) ──
   for (let py = 0; py < N; py++) {
     for (let px = 0; px < N; px++) {
       const o = (py * N + px) * 4;
       const sxn = (px - cx) / half;
       const syn = (py - cy) / half;
-      const [gx, gy] = rot2(sxn, syn, -rot);
+      const wx = panX + sxn / zoom;
+      const wy = panY + syn / zoom;
+      const [gx, gy] = rot2(wx, wy, -rot);
       const r = Math.hypot(gx, gy);
       if (r > 1.06) {
         data[o + 3] = 0;
@@ -217,31 +231,32 @@ export function renderGalaxy(spec) {
   }
   cctx.putImageData(img, 0, 0);
 
-  // ── Star-dust points (rejection-sampled from the density field) ──
+  // ── Star-dust points (sampled from the visible viewport box, so on-screen
+  //    density stays constant as you zoom in) ──
   if (N >= 80) {
     const dr = makeRng(childSeed(g.seed, 0xdec0));
-    const target = Math.min(1800, Math.floor(N * N * 0.05 * T.POINTS));
+    const target = Math.min(2500, Math.floor(N * N * 0.05 * T.POINTS));
     let placed = 0;
     let att = 0;
-    const maxAtt = target * 9;
+    const maxAtt = target * 12;
     while (placed < target && att < maxAtt) {
       att++;
-      const gx = dr() * 2 - 1;
-      const gy = dr() * 2 - 1;
+      const wx = panX + (dr() * 2 - 1) / zoom;
+      const wy = panY + (dr() * 2 - 1) / zoom;
+      const [gx, gy] = rot2(wx, wy, -rot);
       const r = Math.hypot(gx, gy);
       if (r > 1.04) continue;
       const d = galaxyDensity(gx, gy, g);
       if (dr() > Math.min(1, d * 1.15)) continue;
       placed++;
-      const [sx, sy] = rot2(gx, gy, rot);
       const ang = 0.5 + 0.5 * Math.exp(-(r * r) / (2 * core * core)); // core-ness
       const cr = pal.arm[0] * (1 - ang) + pal.core[0] * ang;
       const cg = pal.arm[1] * (1 - ang) + pal.core[1] * ang;
       const cb = pal.arm[2] * (1 - ang) + pal.core[2] * ang;
       const bright = 0.5 + 0.5 * dr();
       cctx.fillStyle = `rgb(${Math.min(255, cr * bright) | 0},${Math.min(255, cg * bright) | 0},${Math.min(255, cb * bright) | 0})`;
-      const ox = cx + sx * half;
-      const oy = cy + sy * half;
+      const ox = cx + (wx - panX) * zoom * half;
+      const oy = cy + (wy - panY) * zoom * half;
       const knot = d > 0.8 && dr() > 0.82;
       cctx.fillRect(ox | 0, oy | 0, knot ? 2 : 1, knot ? 2 : 1);
     }
@@ -249,30 +264,36 @@ export function renderGalaxy(spec) {
 
   // ── Central black hole (sprite at large N, bright core dot when tiny) ──
   if (g.hasBlackHole) {
+    const [bx, by] = project(0, 0);
     if (N >= 100) {
       const bh = renderBlackHole({ seed: g.seed, rotation: rot * 2 });
-      const bs = Math.max(12, Math.round(N * T.BH_SIZE));
-      cctx.imageSmoothingEnabled = false;
-      cctx.drawImage(bh.canvas, cx - bs / 2, cy - bs / 2, bs, bs);
+      const bs = Math.max(12, Math.round(N * T.BH_SIZE * zoom));
+      if (bx > -bs && bx < N + bs && by > -bs && by < N + bs) {
+        cctx.imageSmoothingEnabled = false;
+        cctx.drawImage(bh.canvas, bx - bs / 2, by - bs / 2, bs, bs);
+      }
     } else {
       cctx.fillStyle = '#fffef2';
-      cctx.fillRect(Math.round(cx) - 1, Math.round(cy) - 1, 2, 2);
+      cctx.fillRect(Math.round(bx) - 1, Math.round(by) - 1, 2, 2);
     }
   }
 
   // ── Navigable system nodes (class-coloured markers) ──
   if (N >= 120) {
+    const dot = zoom >= 3 ? 2 : 1;
+    const glow = Math.max(3, Math.round(1 + zoom));
     for (const n of g.nodes) {
-      const [sx, sy] = rot2(n.x, n.y, rot);
-      const ox = Math.round(cx + sx * half);
-      const oy = Math.round(cy + sy * half);
+      const [px2, py2] = project(n.x, n.y);
+      if (px2 < -glow || px2 > N + glow || py2 < -glow || py2 > N + glow) continue;
+      const ox = Math.round(px2);
+      const oy = Math.round(py2);
       const ramp = STAR_RAMPS[n.starClass] || STAR_RAMPS.yellow_dwarf;
       const c = hexRgb(ramp[4]);
       const b = 0.6 + 0.4 * n.mag;
-      cctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${(0.35).toFixed(2)})`;
-      cctx.fillRect(ox - 1, oy - 1, 3, 3); // faint glow
+      cctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},0.30)`;
+      cctx.fillRect(ox - (glow >> 1), oy - (glow >> 1), glow, glow); // glow
       cctx.fillStyle = `rgb(${Math.min(255, c[0] * b + 40) | 0},${Math.min(255, c[1] * b + 40) | 0},${Math.min(255, c[2] * b + 40) | 0})`;
-      cctx.fillRect(ox, oy, 1, 1); // system core
+      cctx.fillRect(ox - (dot >> 1), oy - (dot >> 1), dot, dot); // system core
     }
   }
 
