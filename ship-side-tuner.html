@@ -192,18 +192,18 @@
     <header>
       <h1>SHIP SIDE PROFILE TUNER</h1>
       <div class="row" id="profiles">
-        <button data-p="spindle" class="on">Spindle</button>
-        <button data-p="wedge">Wedge</button>
-        <button data-p="slab">Slab</button>
+        <button data-p="spindle" class="on">Balanced</button>
+        <button data-p="wedge">Framed</button>
+        <button data-p="slab">Slim</button>
       </div>
     </header>
 
     <div class="stage">
       <canvas id="main"></canvas>
       <div class="mini">
-        <div><canvas id="m_spindle"></canvas><span>spindle</span></div>
-        <div><canvas id="m_wedge"></canvas><span>wedge</span></div>
-        <div><canvas id="m_slab"></canvas><span>slab</span></div>
+        <div><canvas id="m_spindle"></canvas><span data-p="spindle">Balanced</span></div>
+        <div><canvas id="m_wedge"></canvas><span data-p="wedge">Framed</span></div>
+        <div><canvas id="m_slab"></canvas><span data-p="slab">Slim</span></div>
       </div>
     </div>
 
@@ -418,7 +418,7 @@
           renderTo(document.getElementById('m_' + prof), state[prof], LEN, BEAM, false);
         }
         document.querySelectorAll('.mini span').forEach((s) => {
-          s.classList.toggle('on', s.textContent === active);
+          s.classList.toggle('on', s.dataset.p === active);
         });
       }
 
