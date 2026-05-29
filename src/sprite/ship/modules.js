@@ -253,6 +253,27 @@ function wingsSide(grid, layout, P) {
       grid.set(w.rootX, bot + Math.round((top - bot) * frac) + 1, a[T.RIM]); // root nav light
     }
   }
+
+  // Aft-dorsal spoiler airfoil on twin struts (mirrors rear/front), both
+  // feet seated on the deck so it never floats over the sloping tail.
+  const len = s.hullX1 - s.hullX0;
+  const foreX = Math.round(s.hullX0 + 0.22 * len);
+  const aftX = Math.round(s.hullX0 + 0.08 * len);
+  const fe = s.envAt(foreX);
+  const ae = s.envAt(aftX);
+  if (fe && ae) {
+    const barY = Math.round(fe.top) + 3; // raised above the fore deck
+    for (let x = aftX; x <= foreX; x++) {
+      grid.set(x, barY, h[T.LIGHT]); // lit upper surface
+      grid.set(x, barY - 1, h[T.MID_SHADOW]); // airfoil body
+    }
+    for (const fx of [foreX, aftX]) {
+      const e = s.envAt(fx);
+      if (!e) continue;
+      for (let y = Math.round(e.top) + 1; y < barY - 1; y++) grid.set(fx, y, h[T.SHADOW]); // strut
+    }
+    grid.set(aftX, barY, a[T.RIM]); // trailing nav light
+  }
 }
 
 function cockpitSide(grid, layout, P) {
@@ -502,6 +523,23 @@ function hullRear(grid, layout, P, spec) {
     }
     grid.set(-(half + 1), y, h[T.LIGHT]); // lit skirt shoulder
     grid.set(half + 1, y, h[T.LIGHT]);
+  }
+
+  // ── Ventral underframe: edge the flat bottom + keel strake & vents so
+  // the belly reads as a structured frame, not a flat bar. ──
+  const bHalf = Math.round(r.edgeAt(0));
+  if (bHalf >= 2) {
+    setSpan(grid, 0, -bHalf, bHalf, h[T.DEEP]); // defined bottom edge
+    for (const sgn of [-1, 1]) {
+      grid.set(sgn * (bHalf + 1), 0, h[T.SHADOW]); // flared corner skid
+      grid.set(sgn * bHalf, 1, h[T.LIGHT]); // lit inner shoulder
+      const vx = sgn * Math.round(bHalf * 0.6);
+      grid.set(vx, 1, h[T.MID_SHADOW]); // ventral vent housing
+      grid.set(vx, 0, a[T.SHADOW]); // vent port
+    }
+    const kw = Math.max(1, Math.round(bHalf * 0.26)); // central keel strake
+    setSpan(grid, 1, -kw, kw, h[T.MID_SHADOW]);
+    grid.set(0, 1, h[T.LIGHT]);
   }
 }
 
