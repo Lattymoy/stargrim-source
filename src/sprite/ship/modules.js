@@ -1192,17 +1192,28 @@ function thrustersFront(grid, layout, P, spec, opts) {
 // ─── Module registry + per-view z-order ──────────────────────────
 
 // ═════════════════════════════════════════════════════════════════
-// WEAPONS - deployable hardpoint system
+// WEAPONS - deployable pod-racer hardpoint
 // ═════════════════════════════════════════════════════════════════
-// One symmetric pair of hull bays (left + right), driven entirely by
-// deploy (0..1): the bay panels hinge open, an engine-coloured
-// holographic beam extends a mechanical hardpoint outboard, and at full
-// deploy the hardpoint unfolds into the ready weapon. Only the front and
-// rear views play the sequence (the bays open laterally); the side view
-// shows just the closed seam. count/mount no longer place it - it is
-// always the pair.
+// One symmetric pair of hull bays (left + right), driven by deploy (0..1)
+// and opts.overheat (0..1). Sequence: the bay opens, a slim mechanical
+// spine telescopes out first, an engine-coloured holographic tether forms
+// along it (distorted, pulsing, unstable - it spits flare streaks), and at
+// full reach the spine's tip blooms into a unique mechanical hardpoint
+// where the glow fuels the design rather than being it. As a weapon
+// overheats the energy colour bleeds toward red over the engine hue. Only
+// the front/rear views play it (the bays open laterally); the side shows a
+// closed seam. count/mount no longer place it - it is always the pair.
 
 const HP_BAY_Y = 0.52; // vertical bay position (fraction of view height)
+const OVERHEAT_RED = '#ff3a24';
+
+// Engine glow ramp bled toward red as the weapon overheats (engine hue is
+// kept in the mix, not replaced).
+function heatRamp(g, oh) {
+  if (oh <= 0.001) return g;
+  const k = oh * 0.72;
+  return g.map((c) => mixHex(c, OVERHEAT_RED, k));
+}
 
 // deploy -> a single overlapping stage progress, eased.
 function hpStage(a, b, d) {
@@ -1226,68 +1237,109 @@ function drawBayPanels(grid, P, x, y, sgn, p1) {
   grid.set(x + sgn * open, y + 1, h[T.SHADOW]); // lower panel edge
 }
 
-// Engine-coloured holographic beam: dithered + flickering, translucent.
-function drawHoloBeam(grid, P, x0, len, y, sgn, flick) {
-  const g = P.glow;
-  grid.set(x0 + sgn, y, g[T.RIM]); // bright emitter root
-  for (let i = 2; i <= len; i++) {
-    if ((i + flick) % 3 === 0) continue; // gaps read as holographic
-    grid.set(x0 + sgn * i, y, i % 2 === 0 ? g[T.LIGHT] : g[T.BASE]);
+// Projector node at the hull: the mechanical emitter that fires the tether.
+function drawEmitterNode(grid, P, gh, x0, y, sgn, t) {
+  const h = P.hull;
+  grid.set(x0 - sgn, y, h[T.SHADOW]); // inboard back
+  grid.set(x0, y, h[T.MID_SHADOW]); // housing
+  grid.set(x0, y - 1, h[T.LIGHT]);
+  grid.set(x0, y + 1, h[T.SHADOW]);
+  const pu = 0.5 + 0.5 * Math.sin(t * 5);
+  grid.set(x0 + sgn, y, pu > 0.5 ? gh[T.RIM] : gh[T.LIGHT]); // hot aperture
+  grid.set(x0 + sgn * 2, y, gh[T.BASE]);
+}
+
+// Slim mechanical spine that telescopes out ahead of the tether, capped by
+// a leading tip (the seed of the hardpoint).
+function drawSpine(grid, P, x0, end, y, sgn) {
+  const h = P.hull;
+  const len = Math.abs(end - x0);
+  for (let i = 1; i < len; i++) {
+    const xx = x0 + sgn * i;
+    grid.set(xx, y, h[T.MID_SHADOW]); // spine
+    if (i % 2 === 0) grid.set(xx, y - 1, h[T.SHADOW]); // machined top ridge
+  }
+  grid.set(end, y, h[T.LIGHT]); // tip head
+  grid.set(end, y - 1, h[T.MID_SHADOW]);
+  grid.set(end + sgn, y, h[T.SHADOW]);
+}
+
+// Distorted, pulsing, unstable holographic tether. Energy bands travel out
+// to the pod, the centreline wobbles, nodes bulge, and it spits the odd
+// flare streak. Holographic gaps keep it translucent. Fills to pBeam.
+function drawHoloTether(grid, P, gh, x0, end, y, sgn, t, pBeam) {
+  const len = Math.abs(end - x0);
+  for (let i = 1; i <= len; i++) {
+    const f = i / len; // 0 base .. 1 tip
+    if (f > pBeam) break; // tether fills outward behind the spine
+    const xx = x0 + sgn * i;
+    const wob = Math.round(Math.sin(i * 0.8 + t * 2.4) * (0.5 + 1.1 * f)); // grows outward
+    const cy = y + wob;
+    if (Math.floor(i * 1.3 + t * 3) % 4 === 0 && f > 0.08) continue; // holographic gaps
+    const band = 0.5 + 0.5 * Math.sin(i * 0.55 - t * 4.2); // travelling energy
+    const core = band > 0.62 ? gh[T.RIM] : band > 0.34 ? gh[T.LIGHT] : gh[T.BASE];
+    grid.set(xx, cy, core);
+    if (Math.sin(i * 0.7 - t * 3.1) > 0.45) {
+      grid.set(xx, cy + 1, gh[T.BASE]); // unstable node bulge
+      grid.set(xx, cy - 1, gh[T.SHADOW]);
+    }
+    const flare = Math.floor(i * 2.7 + t * 5);
+    if (flare % 11 === 0 && f > 0.15 && f < 0.96) {
+      const dir = flare % 2 === 0 ? 1 : -1;
+      grid.set(xx, cy + dir * 2, gh[T.LIGHT]); // flare streak spits off
+      grid.set(xx - sgn, cy + dir * 3, gh[T.BASE]); // trailing wisp
+    }
   }
 }
 
-// Folded mechanical hardpoint riding the beam (pre-transform).
-function drawHardpointFolded(grid, P, x, y, sgn) {
-  const h = P.hull;
-  grid.set(x - sgn, y, h[T.SHADOW]); // mount toward beam
-  grid.set(x, y, h[T.MID_SHADOW]);
-  grid.set(x, y - 1, h[T.LIGHT]);
-}
-
-// Hardpoint unfolded into a large pod-racer module on the beam's end. It
-// expands with p3; the front view shows the intake maw, the rear shows the
-// glowing exhaust. Procedural detail + animation (pulsing core, toggling
-// vents) give it life.
-function drawPod(grid, P, cx, cy, p3, pulse, ph, isFront) {
+// The unfolded hardpoint: a beveled mechanical housing (metal is the design)
+// with deploying fins and a power core / emitter where the glow only fuels
+// it. Front shows the focused lens, rear the charged breech + vents. Grows
+// with pf out of the spine tip.
+function drawHardpoint(grid, P, gh, cx, cy, sgn, pf, t, isFront) {
   const h = P.hull;
   const a = P.accent;
-  const g = P.glow;
-  const R = Math.max(1, Math.round(mix(1.5, HP_POD, p3)));
-  // armored housing with rim catch
-  disc(grid, cx, cy, R, h[T.DEEP]);
-  disc(grid, cx, cy, R - 1, h[T.SHADOW]);
-  grid.set(cx, cy - R, h[T.LIGHT]);
-  grid.set(cx - 1, cy - R + 1, h[T.MID_SHADOW]);
-  grid.set(cx + 1, cy - R + 1, h[T.MID_SHADOW]);
-  if (isFront) {
-    // intake maw: dark throat ringed with a glowing core
-    disc(grid, cx, cy, Math.max(1, R - 2), h[T.DEEP]);
-    disc(grid, cx, cy, Math.max(0, R - 3), g[T.BASE]);
-    disc(grid, cx, cy, Math.max(0, R - 4), g[T.LIGHT]);
-    grid.set(cx, cy, g[T.RIM]);
-    if (R >= 3) {
-      // intake guard vanes
-      grid.set(cx, cy - (R - 2), h[T.MID_SHADOW]);
-      grid.set(cx, cy + (R - 2), h[T.MID_SHADOW]);
+  const R = Math.max(1, Math.round(mix(1, 4, pf)));
+  const pu = 0.5 + 0.5 * Math.sin(t * 4.5);
+  // beveled octagonal housing
+  for (let dx = -R; dx <= R; dx++) {
+    for (let dy = -R; dy <= R; dy++) {
+      if (Math.abs(dx) + Math.abs(dy) > R + 1) continue; // cut corners
+      let col;
+      if (dy <= -R + 1)
+        col = h[T.LIGHT]; // top catch
+      else if (dy < 0) col = h[T.MID_SHADOW];
+      else if (dy < R - 1) col = h[T.SHADOW];
+      else col = h[T.DEEP]; // shadowed underside
+      grid.set(cx + dx, cy + dy, col);
     }
-  } else {
-    // exhaust nozzle: glowing bell that pulses
-    disc(grid, cx, cy, Math.max(1, R - 2), g[T.SHADOW]);
-    disc(grid, cx, cy, Math.max(0, R - 3), g[T.BASE]);
-    const cr = Math.max(0, Math.round((R - 3) * (0.55 + 0.45 * pulse)));
-    disc(grid, cx, cy, cr, g[T.RIM]);
-    grid.set(cx, cy, g[T.RIM]);
   }
-  // dorsal/ventral fins once mostly unfolded
-  if (R >= 3 && p3 > 0.7) {
+  if (R >= 3) {
+    for (let dy = -R + 2; dy <= R - 2; dy++) grid.set(cx, cy + dy, h[T.DEEP]); // panel seam
+    grid.set(cx - sgn, cy - R, h[T.LIGHT]); // machined rim catch
+  }
+  // deploying fins + inboard mount (mechanical detail)
+  if (pf > 0.55 && R >= 3) {
     grid.set(cx, cy - R - 1, a[T.LIGHT]);
     grid.set(cx, cy + R + 1, a[T.LIGHT]);
+    grid.set(cx - sgn * (R + 1), cy, h[T.MID_SHADOW]);
   }
-  // animated side vents (toggle on the beat)
-  if (R >= 4) {
-    const lit = Math.floor(ph * 6) % 2 === 0;
-    grid.set(cx - R + 1, cy, lit ? a[T.RIM] : g[T.BASE]);
-    grid.set(cx + R - 1, cy, lit ? g[T.BASE] : a[T.RIM]);
+  // glow FUEL: small, threaded through the metal, not the whole object
+  if (isFront) {
+    const lx = cx + sgn * Math.max(1, R - 1);
+    grid.set(lx, cy, pu > 0.4 ? gh[T.RIM] : gh[T.LIGHT]); // focused lens
+    grid.set(lx - sgn, cy, gh[T.BASE]);
+    if (R >= 3) {
+      grid.set(cx, cy, gh[T.BASE]); // core seam
+      if (pu > 0.6) grid.set(cx, cy - 1, gh[T.LIGHT]);
+    }
+  } else {
+    grid.set(cx, cy, pu > 0.4 ? gh[T.RIM] : gh[T.BASE]); // charged breech
+    if (R >= 3) {
+      grid.set(cx + sgn, cy, gh[T.BASE]);
+      grid.set(cx, cy - R + 1, pu > 0.5 ? gh[T.LIGHT] : h[T.MID_SHADOW]); // vent
+      grid.set(cx, cy + R - 1, pu > 0.5 ? h[T.MID_SHADOW] : gh[T.LIGHT]); // alt vent
+    }
   }
 }
 
@@ -1296,29 +1348,31 @@ function weaponDeploy(grid, lay, P, spec, opts, isFront) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
   const d = clamp01((opts && opts.deploy) || 0);
+  const oh = clamp01((opts && opts.overheat) || 0);
   const ph = (opts && opts.phase) || 0;
-  const pulse = 0.5 + 0.5 * Math.sin((((ph % 1) + 1) % 1) * Math.PI * 2);
-  const flick = Math.floor(ph * 8) % 7;
+  const t = (((ph % 1) + 1) % 1) * Math.PI * 2;
+  const gh = heatRamp(P.glow, oh);
   const yBay = Math.round(lay.h * HP_BAY_Y);
   const edge = Math.round(lay.edgeAt(yBay));
-  const p1 = hpStage(0, 0.22, d);
-  const p2 = hpStage(0.18, 0.62, d);
-  const p3 = hpStage(0.58, 1, d);
+  const pOpen = hpStage(0, 0.14, d);
+  const pArm = hpStage(0.1, 0.55, d);
+  const pBeam = hpStage(0.3, 0.72, d);
+  const pForm = hpStage(0.66, 1, d);
   for (const sgn of [-1, 1]) {
     const x0 = sgn * edge;
     if (d < 0.04) {
       drawBaySeam(grid, P, x0, yBay);
       continue;
     }
-    drawBayPanels(grid, P, x0, yBay, sgn, p1);
-    if (p2 <= 0.02) continue;
-    // extend the beam outboard; keep the pod inside the reserved envelope
+    drawBayPanels(grid, P, x0, yBay, sgn, pOpen);
+    if (pArm <= 0.02) continue;
     const room = (sgn < 0 ? lay.anchorX : lay.w - 1 - lay.anchorX) - edge - HP_POD - 1;
-    const len = Math.max(1, Math.min(Math.round(HP_REACH * p2), room));
-    drawHoloBeam(grid, P, x0, len, yBay, sgn, flick);
-    const end = x0 + sgn * len;
-    if (p3 <= 0.02) drawHardpointFolded(grid, P, end, yBay, sgn);
-    else drawPod(grid, P, end, yBay, p3, pulse, ph, isFront);
+    const armLen = Math.max(1, Math.min(Math.round(HP_REACH * pArm), room));
+    const end = x0 + sgn * armLen;
+    drawSpine(grid, P, x0, end, yBay, sgn); // slim mechanical piece leads
+    if (pBeam > 0.02) drawHoloTether(grid, P, gh, x0, end, yBay, sgn, t, pBeam); // tether follows
+    drawEmitterNode(grid, P, gh, x0, yBay, sgn, t);
+    if (pForm > 0.02) drawHardpoint(grid, P, gh, end, yBay, sgn, pForm, t, isFront); // blooms
   }
 }
 

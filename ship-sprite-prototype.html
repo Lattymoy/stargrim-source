@@ -295,6 +295,13 @@
           ></span>
         </div>
         <div class="row" style="margin: 8px 2px 0">
+          <label>Overheat</label
+          ><input type="range" id="overheat" min="0" max="1" step="0.05" /><span
+            class="val"
+            id="overheatVal"
+          ></span>
+        </div>
+        <div class="row" style="margin: 8px 2px 0">
           <label>Damage</label><input type="range" id="damage" min="0" max="1" step="0.05" /><span
             class="val"
             id="damageVal"
@@ -341,6 +348,7 @@
       let rcs = 'none';
       let thrust = 1;
       let deploy = 0;
+      let overheat = 0;
       let damage = 0;
       let dead = false;
       let nameSeed = spec.greebles.seed; // name tracks ship identity by default
@@ -483,7 +491,7 @@
         try {
           $('err').textContent = '';
           spec = sanitizeSpec(spec);
-          const g = generateShipGrids(spec, { phase, rcs, thrust, deploy, damage, dead });
+          const g = generateShipGrids(spec, { phase, rcs, thrust, deploy, overheat, damage, dead });
           drawGrid($('rearCanvas'), g.rear, false);
           drawGrid($('frontCanvas'), g.front, false);
           drawGrid($('sideCanvas'), g.side, flip);
@@ -622,6 +630,13 @@
       });
       $('deploy').value = deploy;
       $('deployVal').textContent = deploy.toFixed(2);
+      $('overheat').addEventListener('input', () => {
+        overheat = parseFloat($('overheat').value);
+        $('overheatVal').textContent = overheat.toFixed(2);
+        draw();
+      });
+      $('overheat').value = overheat;
+      $('overheatVal').textContent = overheat.toFixed(2);
       $('damage').addEventListener('input', () => {
         damage = parseFloat($('damage').value);
         $('damageVal').textContent = damage.toFixed(2);
