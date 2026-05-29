@@ -228,6 +228,9 @@
         VISUAL_SPEED_LERP: 4,     // cadence-smoothing rate (higher = less jitter, more lag)
         // --- weapon ---
         AIM_LERP: 12,             // how snappily the gun tracks the locked target (higher = tighter)
+        SHAKE_FIRE: 0.5,          // screen-shake trauma added per shot (0-1)
+        SHAKE_MAX: 3,             // max shake offset in canvas px at full trauma
+        SHAKE_DECAY: 8,           // trauma bleed-off per second (higher = snappier settle)
         // --- camera feel ---
         CAM_FOLLOW_LERP: 18,      // how snappily the camera tracks the player (higher = tighter)
         LOOKAHEAD: 16,            // world px the camera leans ahead in the facing direction
@@ -557,6 +560,7 @@
       let lastMuzzle = { x: 0, y: 0 }; // barrel-tip local rig-units (bullet spawn)
       const bullets = [];              // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
       let aimSmooth = 0;               // smoothed gun aim angle (deg), tracks locked target
+      let shakeTrauma = 0;             // 0-1 screen-shake energy, bumped on fire, decays in tick
       const smokePuffs = [];           // {wx,depth,h,spawnT,life,shape} world-anchored
       const MAX_SMOKE = 48;
       // Smoke puff shapes: [dx, dy, tone] - tone 0 light core, 1 darker.
@@ -572,6 +576,7 @@
       ];
       function fire() {
         fireTime = performance.now() / 1000;
+        shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_FIRE); // recoil punch
         const z = pose.zoom;
         const ox = lastEject.x, oy = lastEject.y;
         const vx = Math.random() * 5.5 - 2;
@@ -1030,20 +1035,23 @@
       // =========================================================
       function drawArena() {
         const top = TUNING.CORRIDOR_TOP, bot = TUNING.CORRIDOR_BOTTOM;
+        // Overscan margin so the screen-shake translate never reveals
+        // unpainted canvas at the shifted edges.
+        const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
         // far wall (above the corridor)
         ctx.fillStyle = '#10131c';
-        ctx.fillRect(0, 0, W, top);
+        ctx.fillRect(-M, -M, W + 2 * M, top + M);
         // floor band (the corridor)
         ctx.fillStyle = '#1b2030';
-        ctx.fillRect(0, top, W, bot - top);
+        ctx.fillRect(-M, top, W + 2 * M, bot - top);
         // near foreground (below the corridor)
         ctx.fillStyle = '#0c0e15';
-        ctx.fillRect(0, bot, W, H - bot);
+        ctx.fillRect(-M, bot, W + 2 * M, H - bot + M);
         // wall base + floor near edge highlight lines
         ctx.fillStyle = '#2a3145';
-        ctx.fillRect(0, top - 2, W, 2);
+        ctx.fillRect(-M, top - 2, W + 2 * M, 2);
         ctx.fillStyle = '#0a0c12';
-        ctx.fillRect(0, bot, W, 2);
+        ctx.fillRect(-M, bot, W + 2 * M, 2);
         // Sub-pixel floor scroll: stripes use the FLOAT camera position
         // (camFollowX + lookAheadX) instead of the rounded integer, so
         // the floor glides between integer camera steps. Canvas AA on
@@ -1536,6 +1544,15 @@
       }
 
       function render() {
+        // Screen shake: a small random whole-frame offset that scales
+        // with current trauma (bumped per shot, decays fast). drawArena
+        // overscans by SHAKE_BLEED so the shifted edge never reveals
+        // unpainted canvas. Rounded to integers to stay pixel-crisp.
+        const sAmt = shakeTrauma * TUNING.SHAKE_MAX;
+        const skx = Math.round((Math.random() * 2 - 1) * sAmt);
+        const sky = Math.round((Math.random() * 2 - 1) * sAmt);
+        ctx.save();
+        ctx.translate(skx, sky);
         drawArena();
         // pickups sit on the floor, behind actors
         for (const p of pickups) drawPickup(p);
@@ -1557,6 +1574,7 @@
         drawSmoke(fxT, pose.zoom);
         drawBullets();
         drawMeleeSparks(fxT, pose.zoom);
+        ctx.restore();
       }
 
       // =========================================================
@@ -1626,6 +1644,9 @@
         { key: 'ACCEL',             min: 4,   max: 30,  step: 1    },
         { key: 'FACING_LERP',       min: 4,   max: 30,  step: 1    },
         { key: 'AIM_LERP',          min: 3,   max: 30,  step: 1    },
+        { key: 'SHAKE_FIRE',        min: 0,   max: 1,   step: 0.05 },
+        { key: 'SHAKE_MAX',         min: 0,   max: 8,   step: 0.5  },
+        { key: 'SHAKE_DECAY',       min: 2,   max: 16,  step: 0.5  },
         { key: 'VISUAL_SPEED_LERP', min: 4,   max: 30,  step: 1    },
         { key: 'WALK_SPEED',        min: 1,   max: 5,   step: 0.1  },
         { key: 'DIST_PER_CYCLE',    min: 14,  max: 100, step: 2    },
@@ -1882,6 +1903,7 @@
         for (let i = bullets.length - 1; i >= 0; i--) { bullets[i].t += dt; if (bullets[i].t > bullets[i].life) bullets.splice(i, 1); }
         for (let i = meleeSparks.length - 1; i >= 0; i--) { if (t - meleeSparks[i].spawnT > meleeSparks[i].life) meleeSparks.splice(i, 1); }
         for (let i = smokePuffs.length - 1; i >= 0; i--) { if (t - smokePuffs[i].spawnT > smokePuffs[i].life) smokePuffs.splice(i, 1); }
+        shakeTrauma = Math.max(0, shakeTrauma - TUNING.SHAKE_DECAY * dt);
 
         // respawn player if dead (prototype: just reset hp)
         if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
