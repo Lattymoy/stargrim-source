@@ -174,11 +174,13 @@ function rcsPuff(grid, P, px, py, dx, dy, len, frame, seed) {
 
 const PANEL_FRACS = [0.42, 0.7];
 
-function hullSide(grid, layout, P) {
+function hullSide(grid, layout, P, spec) {
   const s = layout.side;
   const h = P.hull;
   const a = P.accent;
   const len = s.hullX1 - s.hullX0;
+  const seed = (spec && spec.greebles ? spec.greebles.seed : 0) | 0;
+  const prowKind = Math.floor(hash(seed, 70) * 4) % 4; // 0 sensor 1 ram 2 needle 3 split
 
   // Faceted longitudinal structure mirroring the front/rear cross-section:
   // lit dorsal spine -> BASE deck plane -> hard chine -> MID flank ->
@@ -207,7 +209,8 @@ function hullSide(grid, layout, P) {
     if (frac < 0.1) for (let y = bot; y <= top; y++) grid.set(x, y, h[T.SHADOW]); // shadowed stern
   }
 
-  // Chine accent stripe (waterline) — matches the front/rear chine accent.
+  // Chine accent stripe (waterline) — a real deck-edge panel break: lit lip
+  // above, accent line, and a recessed shadow on the flank below it.
   for (let x = s.hullX0; x <= s.hullX1; x++) {
     const env = s.envAt(x);
     if (!env) continue;
@@ -215,7 +218,9 @@ function hullSide(grid, layout, P) {
     if (frac < 0.14 || frac > 0.9) continue;
     const bot = Math.round(env.bottom);
     const top = Math.round(env.top);
-    grid.set(x, bot + Math.round((top - bot) * 0.5), a[T.BASE]);
+    const cy = bot + Math.round((top - bot) * 0.5);
+    grid.set(x, cy, a[T.BASE]); // accent waterline
+    grid.set(x, cy - 1, h[T.SHADOW]); // deck-lip shadow on the flank below
   }
 
   // Converging deck panel seams (bold plating like the front/rear deck).
@@ -231,18 +236,45 @@ function hullSide(grid, layout, P) {
 
   const noseEnv = s.envAt(s.hullX1);
   if (noseEnv) {
+    const nx = s.hullX1;
     const ny = Math.round(mix(noseEnv.bottom, noseEnv.top, 0.5));
-    grid.set(s.hullX1, ny, h[T.RIM]); // nose cone tip catch
-    grid.set(s.hullX1 - 1, ny, h[T.LIGHT]); // lit nose
     const upper = Math.round(mix(noseEnv.bottom, noseEnv.top, 0.72));
-    grid.set(s.hullX1 - 1, upper, a[T.RIM]); // forward sensor dot
     const lower = Math.round(mix(noseEnv.bottom, noseEnv.top, 0.28));
-    grid.set(s.hullX1 - 1, lower, h[T.MID_SHADOW]); // chin radome
-    grid.set(s.hullX1 - 2, lower, a[T.SHADOW]); // radome shadow
+    if (prowKind === 1) {
+      // Blunt ram: a heavy armored cap, no fine sensors.
+      for (let y = lower; y <= upper; y++) grid.set(nx, y, h[T.MID_SHADOW]);
+      grid.set(nx, ny, h[T.LIGHT]);
+      grid.set(nx - 1, upper, h[T.LIGHT]); // top catch
+      grid.set(nx - 1, lower, h[T.DEEP]); // shadowed underbite
+    } else if (prowKind === 2) {
+      // Needle / probe: a thin mast spearing forward past the tip.
+      grid.set(nx, ny, h[T.LIGHT]);
+      grid.set(nx + 1, ny, h[T.RIM]); // probe shaft
+      grid.set(nx + 2, ny, a[T.RIM]); // probe tip light
+      grid.set(nx - 1, ny, h[T.LIGHT]);
+    } else if (prowKind === 3) {
+      // Split prow: upper + lower mandibles with a dark notch between.
+      grid.set(nx, upper, h[T.RIM]); // upper tine
+      grid.set(nx, lower, h[T.RIM]); // lower tine
+      grid.set(nx, ny, h[T.DEEP]); // notch gap
+      grid.set(nx - 1, upper, h[T.LIGHT]);
+      grid.set(nx - 1, lower, h[T.MID_SHADOW]);
+    } else {
+      // Sensor cluster (default): tip catch + forward sensor + chin radome.
+      grid.set(nx, ny, h[T.RIM]); // nose cone tip catch
+      grid.set(nx - 1, ny, h[T.LIGHT]); // lit nose
+      grid.set(nx - 1, upper, a[T.RIM]); // forward sensor dot
+      grid.set(nx - 1, lower, h[T.MID_SHADOW]); // chin radome
+      grid.set(nx - 2, lower, a[T.SHADOW]); // radome shadow
+    }
   }
 
-  // ── Underside features: ventral pods + a forward intake scoop. ──
-  for (const vf of [0.32, 0.5, 0.7]) {
+  // ── Underside features: ventral pods + a forward intake scoop, count and
+  // placement varied per ship by greeble seed. ──
+  const podCount = 2 + Math.floor(hash(seed, 31) * 3); // 2..4 pods
+  for (let i = 0; i < podCount; i++) {
+    const base = podCount > 1 ? 0.3 + 0.42 * (i / (podCount - 1)) : 0.5;
+    const vf = clamp01(base + (hash(seed, 50 + i) - 0.5) * 0.08);
     const x = Math.round(s.hullX0 + vf * len);
     const e = s.envAt(x);
     if (!e) continue;
@@ -250,8 +282,9 @@ function hullSide(grid, layout, P) {
     grid.set(x, bot, h[T.LIGHT]); // lit pod mount on the keel
     grid.set(x, bot - 1, h[T.MID_SHADOW]); // pod body hanging below
     grid.set(x + 1, bot - 1, h[T.SHADOW]);
+    if (hash(seed, 80 + i) > 0.55) grid.set(x, bot - 2, h[T.SHADOW]); // deeper pod
   }
-  const ix = Math.round(s.hullX0 + 0.82 * len);
+  const ix = Math.round(s.hullX0 + clamp01(0.82 + (hash(seed, 60) - 0.5) * 0.06) * len);
   const ie = s.envAt(ix);
   if (ie) {
     const bot = Math.round(ie.bottom);
@@ -261,7 +294,7 @@ function hullSide(grid, layout, P) {
 
   // Upper-forward intake: a recessed well on the upper flank, lit lip
   // facing the nose + a faint inner-duct glow.
-  const uix = Math.round(s.hullX0 + 0.66 * len);
+  const uix = Math.round(s.hullX0 + clamp01(0.66 + (hash(seed, 61) - 0.5) * 0.06) * len);
   const uie = s.envAt(uix);
   if (uie) {
     const bot = Math.round(uie.bottom);
@@ -1010,6 +1043,23 @@ function hullFront(grid, layout, P, spec) {
   const noseHalf = Math.round(f.edgeAt(0));
   setSpan(grid, 0, -noseHalf, noseHalf, h[T.RIM]);
   if (f.h > 2) setSpan(grid, 2, -Math.max(0, noseHalf - 1), Math.max(0, noseHalf - 1), h[T.DEEP]);
+  // Prow echo (matches the side-view prow variant by seed).
+  const prowKind = Math.floor(hash(spec.greebles.seed | 0, 70) * 4) % 4;
+  if (prowKind === 1) {
+    if (f.h > 1) setSpan(grid, 1, -noseHalf, noseHalf, h[T.LIGHT]); // ram: heavy cap row
+  } else if (prowKind === 2) {
+    grid.set(0, 0, P.accent[T.RIM]); // needle: sharp centre point
+  } else if (prowKind === 3) {
+    grid.set(0, 0, h[T.DEEP]); // split: centre notch
+    if (noseHalf >= 2) {
+      const o = Math.round(noseHalf * 0.6);
+      grid.set(-o, 0, P.accent[T.RIM]);
+      grid.set(o, 0, P.accent[T.RIM]);
+    }
+  } else if (noseHalf >= 2) {
+    grid.set(-1, 0, P.accent[T.RIM]); // sensor cluster: flanking dots
+    grid.set(1, 0, P.accent[T.RIM]);
+  }
 
   // Converging panel seams on the deck (angular plating).
   for (let y = 3; y < f.h - 2; y++) {
