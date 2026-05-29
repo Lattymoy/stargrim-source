@@ -65,6 +65,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | Class COMET (`comet.js`): icy nucleus + coma + straight ion tail + curved dust tail, both streaming anti-sun (SUN_ANGLE) and shimmering. ice/jade variants. Queue: asteroid, wormhole/stargate. [[Celestial Bodies]]. |
 | 2026-05-29 | Deep-space BACKDROP asset (`backdrop.js`): domain-warped nebula clouds (4 palettes) + galactic dust band + 3 star depth-layers, seeded, baked offscreen for reuse (tuner + flight). Tuner renders bodies against it. Queue: comet/asteroid/wormhole classes + more assets. [[Celestial Bodies]]. |
 | 2026-05-29 | Deep pass on exotics. Black hole: Keplerian differential rotation, spiral filaments, hot inner edge, Doppler color+brightness shift, shimmering photon ring, lensed secondary image (over-top/under-bottom arcs). Neutron star: fast spin (ROT_SPEED 4) + rapid strobe, rotating core hotspots, traveling jet knots, pulsing bloom. New sliders. [[Celestial Bodies]]. |
 | 2026-05-29 | Two exotic classes: BLACK HOLE (`blackHole.js`: shadow + photon ring + Doppler accretion disk + lensed halo) and NEUTRON STAR (`neutronStar.js`: core + pulsing polar jets + bloom + opt ring). Dispatched as star classes black_hole/neutron_star. Tuner + harness (+6). In tuning. [[Celestial Bodies]]. |
