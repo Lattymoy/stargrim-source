@@ -1,0 +1,167 @@
+# Ship Sprite System
+
+**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in `ship-sprite-prototype.html` (main) and `ship-side-tuner.html` (silhouette). This is the ship that plugs into [[Space Integration Arc]] Phase 4 (the flight prototype currently flies a placeholder).
+
+Shares the `src/sprite/grid.js` primitive and tone-ramp approach with the crew base body, but ships are their own pipeline: grid size and every module placement come from the resolved layout, so the whole ship is spec-driven.
+
+---
+
+## Pipeline
+
+`src/sprite/ship/` (each stage is a pure step):
+
+| File | Role |
+|---|---|
+| `palette.js` | 6-stop tone ramps per material. `makeShipPalette({hull,accent,glass,glow})` builds `{hull,accent,glass,glow}` ramps. Ramp banks: `HULL_RAMPS`, `ACCENT_RAMPS`, `GLASS_RAMPS`, `GLOW_RAMPS`. Ramp index enum `T` = DEEP/SHADOW/MID_SHADOW/BASE/LIGHT/RIM (0..5). |
+| `anatomy.js` | `computeLayout(spec)` resolves the spec into per-view geometry `{side, rear, front}` (envelopes, anchors, edge functions, module anchor points). Holds the locked `SIDE_TUNING`. Exports clamp/mix/smoothstep/hash. |
+| `modules.js` | Every drawable part as a per-view function, the `MODULES` registry, and `ZORDER`. Raster helpers (`setSpan` horizontal, `setCol` vertical, `disc`, `triFill`), `boost`/`flick` animation helpers, `FRAMES` (8). |
+| `compose.js` | `composeBase` runs the z-order into a sized `Grid`. `composeView` branches to the death transform when `opts.dead`. `composeShipSide/Rear/Front`. |
+| `bake.js` | Sheet/frame baking path (palette-aware). |
+| `names.js` | `shipName(profileKey, seed)` class-flavored name generator. |
+| `archetypes.js` | `SHIP_ARCHETYPES` curated registry + `getArchetype(id)`. |
+| `index.js` | Public API + spec functions + constants. |
+
+**Public API (`index.js`):** `defaultShipSpec()`, `randomShipSpec(seed)`, `sanitizeSpec(spec)`, `generateShipGrids(spec, opts)` (the runtime path, returns `{side, rear, front}` grids), `generateShip`/`generateShipFrames` (bake path), `makeShipPalette`, `shipName`, `SHIP_ARCHETYPES`, `getArchetype`, plus the option-list constants.
+
+All grids use the shared convention: y=0 is BOTTOM, x is signed with `anchorX` storing the column of x=0.
+
+---
+
+## ShipSpec schema
+
+Every field has a default and is clamped by `sanitizeSpec` (which also drops legacy fields and migrates old values):
+
+```
+hull:    { length, beam, profile: 'spindle'|'wedge'|'slab' }
+cockpit: { size, posT(0..1 toward nose), tint(GLASS key) }
+engines: { count(1..3), size, glow(GLOW key), intensity(0..1),
+           spread(0..1), style: 'single'|'twin'|'triple'|'none',
+           shape: bell|ring|block|slot|cluster|long, anim: pulse|steady|strobe|surge|ripple }
+wings:   { span, rootT(0..1), style: 'delta'|'straight'|'forked'|'none' }
+weapons: { style: 'none'|'hardpoint', mount: 'wing'|'nose'|'hull', count }
+greebles:{ density(0..1), seed }
+palette: { hull(HULL key), accent(ACCENT key) }
+```
+
+`cockpit.tint` drives the glass ramp; `engines.glow` drives the glow ramp.
+
+---
+
+## Three views
+
+| View | Role | Notes |
+|---|---|---|
+| **side** | hero / flippable profile | Always right-facing; mirror for left. Silhouette driven by `SIDE_TUNING`. |
+| **rear** | chase | Engines face the camera. |
+| **front** | approach | Canopy faces the camera; engines drawn under the hull (occluded), corona spills past. |
+
+Each view has its own ordered module list (`ZORDER`), every list ending in `damage` so battle damage scars the finished sprite.
+
+---
+
+## Ship types (profile)
+
+The hull profile is surfaced in the UI as the **ship type**:
+
+| Profile (internal key) | Ship type | Character |
+|---|---|---|
+| `slab` | **Scout** | slim, thin envelope |
+| `spindle` | **Fighter** | balanced (the default) |
+| `wedge` | **Hauler** | broad, heavy |
+
+The display relabeling lives only in the prototype (`CTRL_LABELS`/`OPTION_LABELS`); internal keys are unchanged.
+
+**Confirmed intent:** `hull.profile` only drives the **side** silhouette (via `SIDE_TUNING`) plus chine shading. Rear/front outlines are profile-independent (a Scout and a Hauler share rear/front silhouettes; size differs via length/beam). Accepted because those views are foreshortened.
+
+### SIDE_TUNING (locked)
+
+`anatomy.js` holds a locked per-profile tuning table that shapes the side envelope (thickness curve, bow/stern sheer, belly bulge, stern chamfer, pointed prow). It is tuned in `ship-side-tuner.html` (mobile-first, mirrors the envelope math 1:1) via the COPY ALL button, then pasted back as the `SIDE_TUNING` literal. The tuner labels profiles Balanced/Framed/Slim (shape-descriptive, kept distinct from the game-facing Scout/Fighter/Hauler).
+
+---
+
+## Render opts
+
+`generateShipGrids(spec, opts)` accepts:
+
+| Opt | Range | Effect |
+|---|---|---|
+| `phase` | 0..1 loop | Animates engine boosters and all flicker/pulse (drives `FRAMES`). |
+| `thrust` | 0..1 | Main-engine burn intensity. |
+| `rcs` | none/left/right/up/down | Fires maneuvering thrusters. L/R on rear+front (lateral flank ports); U/D as dorsal+ventral port clusters on rear+front and dorsal/ventral on side. |
+| `deploy` | 0..1 | Weapon hardpoint stow to deploy (see below). |
+| `damage` | 0..1 | Progressive battle damage (see below). |
+| `dead` | bool | Renders the split-wreck death state. |
+
+### Weapons: one default animated hardpoint
+
+There is a single hardpoint design for every weapon (the old per-style cannon/laser/missile/turret art was removed). `weapons.style` is now just on/off (`none`/`hardpoint`); `mount` (wing/nose/hull) and `count` still place them.
+
+- **Stowed (`deploy`=0):** a low flush blister, so the ship stays sleek.
+- **Deploying:** side barrel telescopes forward out of the bay; front bore opens toward the camera; rear bay opens away.
+- **Activation glare:** the bay seam glows as it opens, then at full deploy a hot muzzle with a pulsing glint (front shows a 4-point glint facing the camera).
+
+### Maneuvering thrusters (RCS)
+
+Lateral ports sit on the lower-deck flank (rear) / mid-body (front), clear of the spoiler. Up/down are paired dorsal+ventral clusters flanking centre, clear of the main engine. The main engines carry no always-on verniers (those were removed; up/down are real RCS that only fire on input).
+
+---
+
+## Damage + death states
+
+**Progressive damage** (`damageView`, last in every z-order, driven by `opts.damage`):
+
+1. scorch / charring accrues across the hull,
+2. electrical short-circuit arcs flicker on at mid damage,
+3. hull breaches carve holes with fire embers,
+4. smoke wisps drift up from breaches,
+5. engine glow sputters and dies (thrusters giving out).
+
+**Death / split** (`deathTransform` in `compose.js`, `opts.dead`): composes the heavily-damaged ship, tears it along a jagged seam, shears the two halves apart so they angle away with a slight tumble, renders into a larger grid, and surrounds the wreck with a drifting debris field, molten torn edges, lingering fire + smoke.
+
+Damage and death use fixed hex colours (fire/spark/smoke), independent of hull paint. NOTE: these bypass the bake palette remap, so the bake/sheet path is not currently damage-aware (runtime/prototype path only). Low priority until sheets need damaged frames.
+
+---
+
+## Name generator
+
+`shipName(profileKey, seed)` returns a deterministic, class-appropriate name from per-class vocab (Scout reads fast/recon, Fighter aggressive, Hauler heavy/industrial) across four patterns (core+designation, prefix+core, core+roman, prefix+core+roman). The seed is avalanche-mixed before the LCG so sequential identity seeds spread across all cores instead of collapsing onto one (fixed an LCG low-bit weakness). In the prototype the name derives from the ship's identity (`greebles.seed`) so it is stable, persists through detail rerolls, and the Name button manually overrides.
+
+---
+
+## Archetype registry
+
+`SHIP_ARCHETYPES` (in `archetypes.js`): nine hand-designed, named, frozen ShipSpec templates, three per class, each with a distinct size/palette/engine/armament. `getArchetype(id)` looks one up. The prototype loads them via the Archetype dropdown (grouped by class), locking the canonical name.
+
+| Class | Ships |
+|---|---|
+| Scout | Wisp, Kestrel, Needle |
+| Fighter | Striker, Talon, Warden |
+| Hauler | Atlas, Mule, Behemoth |
+
+The registry is a curated starter set, not a cap: `randomShipSpec` still produces unlimited procedural ships, and the registry is append-only (one literal per ship). Open question for when the list grows: tag ships beyond class (faction/role/tier) so the game can query e.g. "a mid-tier Hauler".
+
+---
+
+## Tools
+
+- **`ship-sprite-prototype.html`** - main tuner. All spec controls (grouped), Ship Type select, Archetype dropdown, name + reroll, Zoom/Thrust/Deploy/Damage sliders, RCS buttons, Destroyed toggle, Randomize / Reroll detail / Copy tuning. Mobile-first.
+- **`ship-side-tuner.html`** - dedicated side-silhouette tuner; the source of the locked `SIDE_TUNING`.
+
+Both registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy.github.io/project-pace/ship-sprite-prototype.html` and `.../ship-side-tuner.html`.
+
+---
+
+## Validation gates (run before every ship commit)
+
+- 300-ship bounds sweep: assert `toFlatPixels` col/row on-grid across all three views with every opt swept (phase/rcs/thrust/deploy/damage/dead), 0 throws.
+- `npm run typecheck`, `prettier --write` then `npm run lint` / `format:check`, `npm run build`.
+- Headless Playwright smoke (serve `dist/`, capture pageerror/console errors, exercise the changed control).
+- Render via node import to PIL zoom strips for eye review.
+
+---
+
+## Open / deferred
+
+- **Larger classes (Corvette, Flagship)** - deferred. Needs structure the generator lacks (raised bridge/superstructure, multiple engine banks, hull segmentation), and "class" is currently welded to profile. Decide capital ships as new profiles vs a separate size-tier axis before building. See Dashboard open decisions.
+- **Archetype taxonomy** - add faction/role/tier tags before the registry gets long.
+- **Bake damage-awareness** - damage/death colours bypass palette remap (low priority).
