@@ -225,25 +225,36 @@
           peakFull: 1.0, // thickness at the hump (×max)
           tailMin: 0.4, // stern thickness fraction
           noseMin: 0.28, // nose thickness fraction
-          keelRise: 0.0, // keel lift at the engine block
           sternChamfer: 0.5, // round the stern's upper-rear corner
           prowLen: 0.18, // forward fraction over which the nose points
           prowAmt: 0.95, // how far the keel converges at the nose
           prowTop: 0.7, // how far the deck converges at the nose
+          // keel / underside
+          bowLift: 0.45, // keel sweeps up toward the nose
+          sternLift: 0.2, // keel lifts toward the engine block
+          bellyDepth: 0.0, // ventral bulge drop (hangar / sensor pod)
+          bellyPos: 0.45, // along-axis centre of the bulge
+          bellyWidth: 0.22, // half-width of the bulge
         };
       }
 
-      const SPEC = [
+      const SPEC_TOP = [
         ['thickMaxFrac', 0.5, 1.3, 0.01],
         ['peak', 0.2, 0.8, 0.01],
         ['peakFull', 0.7, 1.0, 0.01],
         ['tailMin', 0.1, 0.95, 0.01],
         ['noseMin', 0.05, 0.6, 0.01],
-        ['keelRise', 0.0, 0.35, 0.01],
         ['sternChamfer', 0.0, 0.85, 0.01],
         ['prowLen', 0.04, 0.5, 0.01],
         ['prowAmt', 0.4, 1.0, 0.01],
         ['prowTop', 0.2, 1.0, 0.01],
+      ];
+      const SPEC_KEEL = [
+        ['bowLift', 0.0, 1.0, 0.01],
+        ['sternLift', 0.0, 1.0, 0.01],
+        ['bellyDepth', 0.0, 1.0, 0.01],
+        ['bellyPos', 0.2, 0.85, 0.01],
+        ['bellyWidth', 0.05, 0.5, 0.01],
       ];
 
       // preview size (not part of the tuning output)
@@ -257,14 +268,23 @@
         if (s <= p.peak) return mix(p.tailMin, p.peakFull, smoothstep(s / (p.peak || 1)));
         return mix(p.peakFull, p.noseMin, smoothstep((s - p.peak) / (1 - p.peak)));
       }
+      function ventRoomFor(thickMaxPx) {
+        return Math.max(2, Math.round(thickMaxPx * 0.5));
+      }
       function envAt(s, p, thickMaxPx) {
-        const thick = Math.max(1, thickMaxPx * thickFrac(s, p));
-        const tailRise = smoothstep(clamp01((0.09 - s) / 0.09)) * thickMaxPx * p.keelRise;
-        let bottom = 1 + tailRise;
-        let top = bottom + thick;
-        const stern = smoothstep(clamp01((0.12 - s) / 0.12));
-        const pod = (bottom + top) / 2;
-        top = mix(top, pod, stern * p.sternChamfer);
+        const ventRoom = ventRoomFor(thickMaxPx);
+        const base = 1 + ventRoom; // normal keel line; ventRoom rows below for belly
+        let top = base + Math.max(1, thickMaxPx * thickFrac(s, p));
+        // Keel sheer: ends sweep up; a ventral bulge drops the belly down.
+        const bow = smoothstep(clamp01((s - 0.65) / 0.35)) * p.bowLift * ventRoom;
+        const stern = smoothstep(clamp01((0.14 - s) / 0.14)) * p.sternLift * ventRoom;
+        const dd = Math.abs(s - p.bellyPos) / Math.max(0.02, p.bellyWidth);
+        const bulge = dd < 1 ? (1 - smoothstep(dd)) * p.bellyDepth * ventRoom : 0;
+        let bottom = base + bow + stern - bulge;
+        // Stern chamfer: round the deck's upper-rear corner.
+        const sc = smoothstep(clamp01((0.12 - s) / 0.12));
+        top = mix(top, (bottom + top) / 2, sc * p.sternChamfer);
+        // Pointed prow: deck + keel converge to a tip at the nose.
         const conv = smoothstep(clamp01((s - (1 - p.prowLen)) / p.prowLen));
         const mid = (bottom + top) / 2;
         bottom = mix(bottom, mid, conv * p.prowAmt);
@@ -283,8 +303,9 @@
       function renderTo(canvas, p, len, beam, zoomFit) {
         const halfMax = Math.max(1, beam / 2);
         const thickMaxPx = Math.max(2, Math.round(halfMax * p.thickMaxFrac));
+        const ventRoom = ventRoomFor(thickMaxPx);
         const W = len + 2;
-        const H = thickMaxPx + 4;
+        const H = 1 + ventRoom + thickMaxPx + 3;
         const ctx = canvas.getContext('2d');
         // device pixels
         const zoom = zoomFit
@@ -324,15 +345,17 @@
       function buildControls() {
         const root = document.getElementById('controls');
         root.innerHTML = '';
-        const seg1 = document.createElement('div');
-        seg1.className = 'seg';
-        seg1.textContent = 'silhouette (tuned, copied)';
-        root.appendChild(seg1);
-        for (const [key, min, max, step] of SPEC) root.appendChild(slider(key, min, max, step));
-        const seg2 = document.createElement('div');
-        seg2.className = 'seg';
-        seg2.textContent = 'preview size (not copied)';
-        root.appendChild(seg2);
+        const head = (t) => {
+          const d = document.createElement('div');
+          d.className = 'seg';
+          d.textContent = t;
+          root.appendChild(d);
+        };
+        head('dorsal + outline (tuned, copied)');
+        for (const [key, min, max, step] of SPEC_TOP) root.appendChild(slider(key, min, max, step));
+        head('keel / underside (tuned, copied)');
+        for (const [key, min, max, step] of SPEC_KEEL) root.appendChild(slider(key, min, max, step));
+        head('preview size (not copied)');
         root.appendChild(previewSlider('length', 16, 64, 1, LEN, (v) => (LEN = v)));
         root.appendChild(previewSlider('beam', 8, 40, 1, BEAM, (v) => (BEAM = v)));
       }
@@ -406,7 +429,13 @@
 
       function fmt(p) {
         const k = (n) => p[n].toFixed(2);
-        return `{ thickMaxFrac: ${k('thickMaxFrac')}, peak: ${k('peak')}, peakFull: ${k('peakFull')}, tailMin: ${k('tailMin')}, noseMin: ${k('noseMin')}, keelRise: ${k('keelRise')}, sternChamfer: ${k('sternChamfer')}, prowLen: ${k('prowLen')}, prowAmt: ${k('prowAmt')}, prowTop: ${k('prowTop')} }`;
+        return (
+          `{ thickMaxFrac: ${k('thickMaxFrac')}, peak: ${k('peak')}, peakFull: ${k('peakFull')}, ` +
+          `tailMin: ${k('tailMin')}, noseMin: ${k('noseMin')}, sternChamfer: ${k('sternChamfer')}, ` +
+          `prowLen: ${k('prowLen')}, prowAmt: ${k('prowAmt')}, prowTop: ${k('prowTop')}, ` +
+          `bowLift: ${k('bowLift')}, sternLift: ${k('sternLift')}, bellyDepth: ${k('bellyDepth')}, ` +
+          `bellyPos: ${k('bellyPos')}, bellyWidth: ${k('bellyWidth')} }`
+        );
       }
       function copy(text) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
