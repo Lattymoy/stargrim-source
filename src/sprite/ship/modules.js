@@ -682,8 +682,56 @@ function greeblesRear(grid, layout, P, spec) {
   }
 }
 
-// Draw one rear-facing nozzle in the chosen shape (housing + glow).
-function drawNozzleRear(grid, P, e, shape, pulse, g) {
+// Cold, textured nozzle that heats up with ignition. At full ignition the
+// dispatcher hands off to drawNozzleFull (the byte-identical locked look); for
+// partial/zero ignition the bell gets a real metallic interior plus a heat core
+// that grows and warms through the glow ramp (not just a dimmed glow).
+function drawBellCold(grid, P, e, pulse, ig) {
+  const h = P.hull;
+  const gp = P.glow;
+  const r = e.r;
+  const cx = e.cx;
+  const cy = e.cy;
+  // Beveled metal housing.
+  disc(grid, cx, cy, r + 1, h[T.DEEP]);
+  disc(grid, cx, cy, r, h[T.SHADOW]);
+  // Dished interior: concentric metal rings reading as a cone into a throat.
+  disc(grid, cx, cy, Math.max(1, r - 1), h[T.MID_SHADOW]);
+  disc(grid, cx, cy, Math.max(1, r - 2), h[T.SHADOW]);
+  disc(grid, cx, cy, Math.max(0, r - 4), h[T.DEEP]); // dark throat
+  // Curvature catches: bright top rim + faint upper-flank speculars.
+  grid.set(cx, cy - r, h[T.LIGHT]);
+  if (r >= 3) {
+    grid.set(cx - 1, cy - (r - 1), h[T.LIGHT]);
+    grid.set(cx + 1, cy - (r - 1), h[T.MID_SHADOW]);
+  }
+  // Heat core: an ember that grows + warms with ignition, flickering on pulse.
+  if (ig > 0.03) {
+    const flickR = 1 + 0.25 * pulse;
+    const eR = Math.min(r - 1, Math.max(0, Math.round((r - 1) * ig * flickR)));
+    const outer = ig < 0.4 ? gp[T.SHADOW] : gp[T.BASE];
+    const mid = ig < 0.3 ? gp[T.BASE] : gp[T.LIGHT];
+    const hot = ig < 0.5 ? gp[T.LIGHT] : gp[T.RIM];
+    if (eR >= 1) disc(grid, cx, cy, eR, outer);
+    const midR = Math.max(0, Math.round(eR * (0.55 + 0.25 * pulse)));
+    if (midR >= 1) {
+      disc(grid, cx, cy, midR, mid);
+      disc(grid, cx, cy, Math.max(0, midR - 1), hot);
+    }
+    grid.set(cx, cy, hot);
+  }
+}
+
+// Dispatch: full ignition = locked look; otherwise cold/heat-ramp nozzle.
+function drawNozzleRear(grid, P, e, shape, pulse, ignite, g) {
+  if (ignite >= 1) return drawNozzleFull(grid, P, e, shape, pulse, P.glow);
+  if (shape === 'block' || shape === 'slot' || shape === 'ring' || shape === 'cluster')
+    return drawNozzleFull(grid, P, e, shape, pulse, g); // housing + cooled glow
+  return drawBellCold(grid, P, e, pulse, ignite); // bell + bell-like shapes
+}
+
+// Full (ignited) nozzle in the chosen shape - the locked full-thrust look.
+function drawNozzleFull(grid, P, e, shape, pulse, g) {
   const h = P.hull;
   const r = e.r;
   const coreR = Math.max(1, Math.round((r - 1) * (0.45 + 0.45 * pulse)));
@@ -857,7 +905,7 @@ function enginesRear(grid, layout, P, spec, opts) {
   }
 
   for (const e of r.nozzles) {
-    drawNozzleRear(grid, P, e, shape, b.pulse, g);
+    drawNozzleRear(grid, P, e, shape, b.pulse, ignite, g);
     // Pulsing 4-point glint (round shapes only).
     if (round && b.pulse > 0.4) {
       grid.set(e.cx, e.cy - e.r, g[T.RIM]);

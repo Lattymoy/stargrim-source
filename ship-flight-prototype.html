@@ -113,12 +113,17 @@
       #tune-panel,
       #ship-panel {
         position: absolute;
-        inset: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 50%;
         z-index: 10;
-        background: rgba(6, 8, 12, 0.94);
+        background: rgba(8, 11, 18, 0.9);
         padding: 12px;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
+        border-top: 1px solid #2a3a52;
+        border-radius: 12px 12px 0 0;
       }
       #tune-panel.hidden,
       #ship-panel.hidden {
@@ -256,8 +261,8 @@
         CRUISE_SPEED: 0.4,
         PULSE_SPEED: 1.0,
         ROTATE_RATE: 0.002, // heading change per (offset_frac * delta_ms)
-        TRAIL_RATE: 0.1, // booster trail emission scale (with speed)
-        TRAIL_LEN: 320, // booster trail length scale (with speed)
+        TRAIL_RATE: 0.08, // ember-tail density (with speed)
+        TRAIL_LEN: 80, // plume length in px (with speed)
         SPEED_LERP: 0.05, // speed easing toward target
         MOVE_SCALE: 0.02, // world units per (speed*delta_ms)
         SHIP_ACCEL: 0.003,
@@ -343,65 +348,116 @@
         return 'none';
       }
 
-      // ── Booster trail: chunky pixel-art exhaust from the nozzles ──
-      const trail = [];
-      const TRAIL_MAX = 260;
-      const TRAIL_RAMP = ['#1e3a8f', '#3460cf', '#4f8dff', '#8fcaff', '#e8f5ff']; // cold -> hot
+      // ── Booster plume: structured pixel-art exhaust from each nozzle ──
+      // A tapered, banded plume (hot core + sheath + shock diamonds, flickering)
+      // drawn straight off the nozzle, plus a sparse drifting ember tail. All
+      // snapped to the ship's pixel size and quantized; no blur/gradients.
+      const embers = [];
+      const EMBER_MAX = 160;
+      // cold edge -> hot core
+      const PLUME_RAMP = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
+      let plumeTick = 0;
+
       function engineExits(sx, sy, w, h, rot, count) {
-        const ly = h * 0.5; // emit right at the nozzle mouth (sprite bottom edge)
+        const ly = h * 0.5; // nozzle mouth = sprite bottom edge
         const offs = count >= 3 ? [-0.16, 0, 0.16] : count === 2 ? [-0.13, 0.13] : [0];
         const c = Math.cos(rot),
           s = Math.sin(rot);
+        // rNoz: nozzle half-width in screen px (scaled from engine size)
+        const rNoz = Math.max(2, (3 + (spec.engines.size || 3)) * TUNING.SHIP_SCALE * 0.45);
         return offs.map((f) => {
           const lx = f * w;
-          return { x: sx + lx * c - ly * s, y: sy + lx * s + ly * c };
+          return { x: sx + lx * c - ly * s, y: sy + lx * s + ly * c, r: rNoz };
         });
       }
-      function updateDrawTrail(dt, exits, rot, ign, velX) {
-        const dirX = -Math.sin(rot), // plume axis: "down" in the ship frame
+
+      // Pseudo-noise for flicker (cheap, deterministic per slice/frame).
+      function pn(a) {
+        const s = Math.sin(a * 12.9898) * 43758.5453;
+        return s - Math.floor(s);
+      }
+
+      function drawPlume(dt, exits, rot, ign, velX) {
+        plumeTick += dt;
+        const PX = Math.max(2, Math.round(TUNING.SHIP_SCALE));
+        const dirX = -Math.sin(rot),
           dirY = Math.cos(rot);
         const perpX = dirY,
           perpY = -dirX;
-        const PX = Math.max(2, Math.round(TUNING.SHIP_SCALE)); // match ship pixel size
-        // Emit: rate + lifetime scale with ignition (speed).
-        if (ign > 0.02) {
-          for (const e of exits) {
-            const emit = ign * TUNING.TRAIL_RATE * dt;
-            let n = Math.floor(emit) + (Math.random() < emit % 1 ? 1 : 0);
-            for (let i = 0; i < n && trail.length < TRAIL_MAX; i++) {
-              const j = (Math.random() - 0.5) * PX * 2; // small lateral spread
-              const sp = 2.0 + Math.random() * 1.2;
-              trail.push({
-                x: e.x + perpX * j,
-                y: e.y + perpY * j,
-                vx: dirX * sp - velX * 1.6 + perpX * (Math.random() - 0.5) * 0.4,
-                vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.4,
-                life: 1,
-                decay: 1 / (90 + ign * TUNING.TRAIL_LEN),
-              });
-            }
-          }
-        }
-        // Draw as snapped solid pixels: no blur, no gradient, no soft alpha.
+        if (ign <= 0.02) return;
         ctx.save();
         ctx.imageSmoothingEnabled = false;
-        for (let i = trail.length - 1; i >= 0; i--) {
-          const p = trail[i];
+        const tphase = plumeTick * 0.03;
+        for (const e of exits) {
+          const len = (8 + ign * TUNING.TRAIL_LEN) * (0.92 + 0.08 * Math.sin(tphase * 1.7));
+          const steps = Math.max(1, Math.floor(len / PX));
+          for (let i = 0; i <= steps; i++) {
+            const d = i * PX;
+            const f = d / len; // 0 nozzle .. 1 tip
+            // per-slice flicker + lateral wander, and strafe bend (grows downstream)
+            const fl = 0.8 + 0.35 * pn(i * 1.7 + tphase);
+            const bend = -velX * 1.3 * f * f + (pn(i * 0.6 + tphase * 1.3) - 0.5) * PX * f;
+            // width: full at mouth, tapers to a point; widens slightly with speed
+            const halfW = Math.max(0, e.r * (1 - f * 0.92) * fl * (0.55 + 0.45 * ign));
+            // shock diamonds: periodic bright constrictions along the core
+            const diamond = Math.sin(f * Math.PI * 4 - tphase) > 0.55 ? 1.18 : 1;
+            const baseX = e.x + dirX * d + perpX * bend;
+            const baseY = e.y + dirY * d + perpY * bend;
+            for (let wv = -halfW; wv <= halfW; wv += PX) {
+              const rr = halfW > 0 ? Math.abs(wv) / halfW : 0; // 0 core .. 1 edge
+              const heat = (1 - f * 0.85) * diamond * (1 - rr * 0.7);
+              let tier;
+              if (heat > 0.85) tier = 4;
+              else if (heat > 0.62) tier = 3;
+              else if (heat > 0.38) tier = 2;
+              else if (heat > 0.18) tier = 1;
+              else tier = 0;
+              if (f > 0.8) tier = Math.max(0, tier - 1); // cool toward the tip
+              const px = e.x + dirX * d + perpX * (bend + wv);
+              const py = e.y + dirY * d + perpY * (bend + wv);
+              ctx.fillStyle = PLUME_RAMP[tier];
+              ctx.fillRect(Math.floor(px / PX) * PX, Math.floor(py / PX) * PX, PX, PX);
+            }
+          }
+          // Emit drifting embers at the plume tip (dissipating tail).
+          const tipX = e.x + dirX * len,
+            tipY = e.y + dirY * len;
+          const emit = ign * TUNING.TRAIL_RATE * dt;
+          let n = Math.floor(emit) + (Math.random() < emit % 1 ? 1 : 0);
+          for (let k = 0; k < n && embers.length < EMBER_MAX; k++) {
+            const sp = 1.2 + Math.random() * 1.2;
+            embers.push({
+              x: tipX + perpX * (Math.random() - 0.5) * e.r,
+              y: tipY + perpY * (Math.random() - 0.5) * e.r,
+              vx: dirX * sp - velX * 1.4 + perpX * (Math.random() - 0.5) * 0.8,
+              vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.8,
+              life: 1,
+              decay: 1 / (110 + ign * 220),
+            });
+          }
+        }
+        // Update + draw embers (cool tier of the ramp).
+        for (let i = embers.length - 1; i >= 0; i--) {
+          const p = embers[i];
           p.x += p.vx * dt * 0.06;
           p.y += p.vy * dt * 0.06;
           p.life -= p.decay * dt;
           if (p.life <= 0) {
-            trail.splice(i, 1);
+            embers.splice(i, 1);
             continue;
           }
-          const idx = Math.min(
-            TRAIL_RAMP.length - 1,
-            Math.max(0, Math.round(p.life * (TRAIL_RAMP.length - 1))),
-          );
-          ctx.fillStyle = TRAIL_RAMP[idx];
+          const tier = p.life > 0.6 ? 2 : p.life > 0.3 ? 1 : 0;
+          ctx.fillStyle = PLUME_RAMP[tier];
           ctx.fillRect(Math.floor(p.x / PX) * PX, Math.floor(p.y / PX) * PX, PX, PX);
         }
         ctx.restore();
+      }
+
+      function panelOpen() {
+        return (
+          !document.getElementById('tune-panel').classList.contains('hidden') ||
+          !document.getElementById('ship-panel').classList.contains('hidden')
+        );
       }
 
       function drawShip(phase) {
@@ -417,7 +473,9 @@
         const g = grids.rear;
         paintGrid(g);
         const sx = W / 2 + S.shipOffX;
-        const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+        // Lift the ship into the clear upper area while a bottom-sheet panel is open.
+        const yFrac = panelOpen() ? Math.min(TUNING.SHIP_Y_FRAC, 0.26) : TUNING.SHIP_Y_FRAC;
+        const sy = H * yFrac + S.shipOffY;
         const offFrac = S.shipOffX / (W * 0.35);
         const tilt = Math.max(-1, Math.min(1, offFrac + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3));
         const rot = tilt * 0.08;
@@ -427,8 +485,8 @@
         const ign = thrust;
         const exits = dead ? [] : engineExits(sx, sy, w, h, rot, spec.engines.count || 1);
 
-        // Exhaust trail emits from the nozzles, behind the ship.
-        updateDrawTrail(frameDt, exits, rot, ign, S.shipVelX);
+        // Exhaust plume emits from the nozzles, behind the ship.
+        drawPlume(frameDt, exits, rot, ign, S.shipVelX);
 
         ctx.save();
         ctx.translate(sx, sy);
@@ -729,8 +787,8 @@
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
         { key: 'ROTATE_RATE', min: 0.0005, max: 0.006, step: 0.0005 },
-        { key: 'TRAIL_RATE', min: 0.02, max: 0.4, step: 0.02 },
-        { key: 'TRAIL_LEN', min: 80, max: 700, step: 20 },
+        { key: 'TRAIL_RATE', min: 0.0, max: 0.3, step: 0.02 },
+        { key: 'TRAIL_LEN', min: 20, max: 160, step: 10 },
         { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
         { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
