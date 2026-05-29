@@ -1293,6 +1293,104 @@ function weaponsFront(grid, layout, P, spec, opts) {
     hardpointFront(grid, P, p.x, p.y, deploy, pulse);
 }
 
+// ── Damage overlay: progressive battle damage driven by opts.damage
+// (0 pristine .. 1 critical). Scorch + charring accrue first, then
+// electrical short-circuit arcs, hull breaches with fire, rising smoke,
+// and the engine glow sputtering out. Fixed damage colours (fire is fire
+// regardless of hull paint). Drawn last so it scars everything. ──
+const DMG = {
+  char: '#171b22',
+  scorch: '#0c0e12',
+  ember: '#ff6a1f',
+  emberHot: '#ffd24a',
+  spark: '#bfe8ff',
+  sparkHot: '#ffffff',
+  smoke: '#363b44',
+};
+
+function damageView(grid, layout, P, spec, opts) {
+  const d = clamp01((opts && opts.damage) || 0);
+  if (d <= 0) return;
+  const seed = (spec.greebles.seed | 0) ^ 0x00da;
+  const phase = ((((opts && opts.phase) || 0) % 1) + 1) % 1;
+  const frame = Math.floor(phase * FRAMES);
+
+  // Occupied hull cells (already-drawn pixels) to scar.
+  const cells = [];
+  for (let row = 0; row < grid.height; row++) {
+    for (let col = 0; col < grid.width; col++) {
+      const x = col - grid.anchorX;
+      const y = grid.height - 1 - row;
+      if (grid.has(x, y)) cells.push([x, y]);
+    }
+  }
+  const n = cells.length;
+  if (!n) return;
+
+  // 1) Scorch / charring — accrues with damage.
+  const scorchN = Math.round(d * n * 0.1);
+  for (let i = 0; i < scorchN; i++) {
+    const [x, y] = cells[Math.floor(hash(i * 3 + 1, seed) * n)];
+    grid.set(x, y, hash(i * 7 + 2, seed) < 0.4 ? DMG.scorch : DMG.char);
+  }
+
+  // 2) Short-circuit arcs (mid damage) — flickering electrical sparks.
+  if (d > 0.35) {
+    const sparkN = 2 + Math.round(d * 4);
+    for (let i = 0; i < sparkN; i++) {
+      if (flick(frame, i * 11 + 3, seed) > 0.45) continue; // intermittent
+      const [x, y] = cells[Math.floor(hash(i * 5 + 9, seed) * n)];
+      grid.set(x, y, hash(i, seed) < 0.5 ? DMG.sparkHot : DMG.spark);
+      const ax = x + (hash(i * 2, seed) < 0.5 ? 1 : -1);
+      if (grid.has(ax, y)) grid.set(ax, y, DMG.spark); // jagged arc
+    }
+  }
+
+  // 3) Hull breaches (high damage) — carved holes with fire embers.
+  if (d > 0.5) {
+    const breachN = 1 + Math.round((d - 0.5) * 4);
+    for (let i = 0; i < breachN; i++) {
+      const [bx, by] = cells[Math.floor(hash(i * 13 + 21, seed) * n)];
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          if (Math.abs(dx) + Math.abs(dy) <= 1) grid.set(bx + dx, by + dy, DMG.scorch);
+      grid.set(bx, by, flick(frame, i + bx, seed) < 0.6 ? DMG.emberHot : DMG.ember); // fire core
+      grid.set(bx, by + 1, DMG.ember);
+    }
+  }
+
+  // 4) Smoke (high damage) — gray wisps drifting up from breach points.
+  if (d > 0.55) {
+    const smokeN = 1 + Math.round((d - 0.55) * 4);
+    for (let i = 0; i < smokeN; i++) {
+      const [sx, sy] = cells[Math.floor(hash(i * 17 + 31, seed) * n)];
+      const top = 2 + Math.round(d * 3);
+      for (let k = 1; k <= top; k++) {
+        const yy = sy + k;
+        if (yy >= grid.height) break;
+        if (flick(frame, k * 3 + i, seed) < 0.35) continue;
+        const drift = Math.round(Math.sin(phase * Math.PI * 2 + k) * (k * 0.4));
+        grid.set(sx + drift, yy, DMG.smoke);
+      }
+    }
+  }
+
+  // 5) Thrusters giving out — kill a rising fraction of engine-glow
+  //    pixels, flickering (sputter), with the odd electrical spark.
+  if (d > 0.4) {
+    const g = P.glow;
+    const glowset = [g[T.RIM], g[T.LIGHT], g[T.BASE]];
+    let gi = 0;
+    for (const [x, y] of cells) {
+      if (!glowset.includes(grid.get(x, y))) continue;
+      gi++;
+      if (hash(gi * 3, seed) < (d - 0.4) * 1.6 && flick(frame, gi + x, seed) < 0.7) {
+        grid.set(x, y, hash(gi, seed) < 0.3 ? DMG.spark : P.hull[T.SHADOW]); // dead / sputter
+      }
+    }
+  }
+}
+
 export const MODULES = {
   wings: { side: wingsSide, rear: wingsRear, front: wingsFront },
   hull: { side: hullSide, rear: hullRear, front: hullFront },
@@ -1301,13 +1399,14 @@ export const MODULES = {
   greebles: { side: greeblesSide, rear: greeblesRear, front: greeblesFront },
   weapons: { side: weaponsSide, rear: weaponsRear, front: weaponsFront },
   thrusters: { side: thrustersSide, rear: thrustersRear, front: thrustersFront },
+  damage: { side: damageView, rear: damageView, front: damageView },
 };
 
 // Rear: glowing nacelles draw last (nearest). Front: the engine glow
 // halo draws first (behind the hull), the canopy face sits on top.
 // Weapons sit on top of the hull surface (after greebles).
 export const ZORDER = {
-  side: ['hull', 'wings', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
-  rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters'],
-  front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters'],
+  side: ['hull', 'wings', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
+  rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters', 'damage'],
+  front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
 };
