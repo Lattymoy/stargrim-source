@@ -725,7 +725,7 @@
           tuning: { ...UNIVERSE_RENDER_TUNING },
           variants: ['field'],
           variantLabel: 'VIEW',
-          sliders: ['NATIVE', 'SPAN', 'SPRITE', 'ROT_SPEED'],
+          sliders: ['NATIVE', 'SPAN', 'DENSITY', 'SPRITE', 'ROT_SPEED'],
           render: (seed, rot, T) =>
             renderUniverse({
               seed,
@@ -884,6 +884,9 @@
         TURB: [0, 1.2, 0.05],
         POINTS: [0, 2.5, 0.05],
         BH_SIZE: [0.05, 0.35, 0.01],
+        SPAN: [2, 16, 0.5],
+        SPRITE: [0.5, 2, 0.05],
+        DENSITY: [0.2, 2, 0.1],
       };
 
       let bodyIdx = 0,

@@ -20,6 +20,7 @@ export const UNIVERSE_RENDER_TUNING = {
   ZOOM: 1,
   SPAN: 6, // world units across the view at zoom 1
   SPRITE: 1, // apparent galaxy-size multiplier
+  DENSITY: 1, // galaxies-per-chunk multiplier (lower = more void)
   ROT_SPEED: 0,
 };
 
@@ -109,7 +110,7 @@ export function renderUniverse(spec) {
   const minY = panY - spanW / 2 - 0.5;
   const maxY = panY + spanW / 2 + 0.5;
 
-  const nodes = queryUniverse(uSeed, minX, minY, maxX, maxY);
+  const nodes = queryUniverse(uSeed, minX, minY, maxX, maxY, T.DENSITY != null ? T.DENSITY : 1);
   // Big galaxies last so they sit on top.
   nodes.sort((a, b) => a.radius - b.radius);
 

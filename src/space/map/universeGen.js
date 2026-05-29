@@ -22,12 +22,13 @@ export const CHUNK = 1.0;
  * @param {number} uSeed  universe seed
  * @param {number} cx  chunk x (may be negative)
  * @param {number} cy  chunk y (may be negative)
+ * @param {number} density  galaxies-per-chunk multiplier (1 = baseline)
  * @returns {Array<{ x:number, y:number, galaxySeed:number, type:string, radius:number, mag:number }>}
  */
-export function universeChunk(uSeed, cx, cy) {
+export function universeChunk(uSeed, cx, cy, density = 1) {
   const cs = mixSeed(uSeed >>> 0, cx >>> 0, cy >>> 0, 0x6abe1);
   const rng = makeRng(cs);
-  const count = 2 + Math.floor(rng() * 4); // 2-5 galaxies per chunk
+  const count = Math.max(1, Math.round((1 + Math.floor(rng() * 3)) * density)); // ~1-3 at density 1
   const nodes = [];
   for (let i = 0; i < count; i++) {
     const lx = rng();
@@ -38,7 +39,7 @@ export function universeChunk(uSeed, cx, cy) {
       y: cy * CHUNK + ly * CHUNK,
       galaxySeed,
       type: galaxyTypeOf(galaxySeed),
-      radius: 0.2 + rng() * 0.22, // world radius (apparent size)
+      radius: 0.1 + rng() * 0.16, // world radius (apparent size) - small, so voids read
       mag: 0.5 + rng() * 0.5,
     });
   }
@@ -52,9 +53,10 @@ export function universeChunk(uSeed, cx, cy) {
  * @param {number} minY
  * @param {number} maxX
  * @param {number} maxY
+ * @param {number} density
  * @returns {Array} galaxy-nodes (see universeChunk)
  */
-export function queryUniverse(uSeed, minX, minY, maxX, maxY) {
+export function queryUniverse(uSeed, minX, minY, maxX, maxY, density = 1) {
   const c0x = Math.floor(minX / CHUNK);
   const c1x = Math.floor(maxX / CHUNK);
   const c0y = Math.floor(minY / CHUNK);
@@ -62,7 +64,7 @@ export function queryUniverse(uSeed, minX, minY, maxX, maxY) {
   const out = [];
   for (let cy = c0y; cy <= c1y; cy++) {
     for (let cx = c0x; cx <= c1x; cx++) {
-      const chunk = universeChunk(uSeed, cx, cy);
+      const chunk = universeChunk(uSeed, cx, cy, density);
       for (let i = 0; i < chunk.length; i++) {
         const n = chunk[i];
         if (n.x >= minX - 0.5 && n.x <= maxX + 0.5 && n.y >= minY - 0.5 && n.y <= maxY + 0.5) {

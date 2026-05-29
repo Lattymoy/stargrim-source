@@ -345,7 +345,7 @@ ok('universeChunk deterministic + valid (incl negative coords)', () => {
     const a = universeChunk(42, cx, cy);
     const b = universeChunk(42, cx, cy);
     if (JSON.stringify(a) !== JSON.stringify(b)) return false;
-    if (a.length < 2 || a.length > 5) return false;
+    if (a.length < 1 || a.length > 3) return false;
     for (const n of a) {
       if (!Number.isInteger(n.galaxySeed) || n.galaxySeed < 0 || n.galaxySeed > 0xffffffff)
         return false;
