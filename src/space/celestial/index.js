@@ -21,6 +21,7 @@ import { renderStation } from './station.js';
 import { renderComet } from './comet.js';
 import { renderAsteroid } from './asteroid.js';
 import { renderStargate } from './stargate.js';
+import { renderDerelict } from './derelict.js';
 import { STAR_RAMPS } from './palette.js';
 
 export {
@@ -38,6 +39,7 @@ export {
   renderComet,
   renderAsteroid,
   renderStargate,
+  renderDerelict,
 };
 
 /**
@@ -56,6 +58,7 @@ export function renderBody(spec) {
   if (spec.type === 'comet') return renderComet(spec);
   if (spec.type === 'asteroid') return renderAsteroid(spec);
   if (spec.type === 'stargate') return renderStargate(spec);
+  if (spec.type === 'derelict') return renderDerelict(spec);
   if (spec.type === 'moon') {
     return renderRock({ ...spec, variant: spec.variant != null ? spec.variant : 0 });
   }

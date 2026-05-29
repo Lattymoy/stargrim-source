@@ -437,4 +437,28 @@ okF('stargateConfig valid + varied', (() => {
 okF('stargate energy ramps 6-stop hex', Object.values(STARGATE_ENERGY_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 
 console.log(`celestial-stargate: ${p15} passed, ${f15} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 + f15 ? 1 : 0);
+
+// ── derelict: config + hull width ──
+import { derelictConfig, hullHalfWidth, DERELICT_TUNING } from '../src/space/celestial/derelict.js';
+
+let p16 = 0, f16 = 0;
+const okG = (n, c) => { if (c) p16++; else { f16++; console.error('FAIL:', n); } };
+
+okG('derelictConfig deterministic', (() => {
+  const a = derelictConfig(468), b = derelictConfig(468);
+  return a.flicker === b.flicker && a.light === b.light;
+})());
+okG('hullHalfWidth >= 0, 0 off the ends', (() => {
+  const L = 80, maxW = 12;
+  for (let i = 0; i < 500; i++) { const ux = (i / 500) * 120 - 60; const w = hullHalfWidth(ux, (i % 40) * 31, DERELICT_TUNING, L, maxW); if (w < 0 || w > maxW * 1.001) return false; }
+  return hullHalfWidth(-100, 7, DERELICT_TUNING, L, maxW) === 0 && hullHalfWidth(100, 7, DERELICT_TUNING, L, maxW) === 0;
+})());
+okG('hull has gaps (fractured)', (() => {
+  const L = 80, maxW = 12;
+  let gaps = 0;
+  for (let s = 0; s < 60; s++) { let g = false; for (let k = 0; k < 40; k++) { if (hullHalfWidth((k / 40) * L - L / 2, s * 13, DERELICT_TUNING, L, maxW) === 0) g = true; } if (g) gaps++; }
+  return gaps > 10;
+})());
+
+console.log(`celestial-derelict: ${p16} passed, ${f16} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 + f15 + f16 ? 1 : 0);

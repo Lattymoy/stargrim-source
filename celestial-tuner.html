@@ -67,6 +67,7 @@
       import { ROCK_RAMPS } from './src/space/celestial/palette.js';
       import { STARGATE_TUNING, renderStargate } from './src/space/celestial/stargate.js';
       import { STARGATE_ENERGY_RAMPS } from './src/space/celestial/palette.js';
+      import { DERELICT_TUNING, renderDerelict } from './src/space/celestial/derelict.js';
       import { STATION_ACCENTS } from './src/space/celestial/palette.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
@@ -189,6 +190,14 @@
           render: (seed, rot, T, vi) => renderStargate({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
+        derelict: {
+          label: 'DERELICT',
+          tuning: { ...DERELICT_TUNING },
+          variants: ['default'], variantLabel: 'WRECK',
+          sliders: ['VARIANCE', 'NATIVE', 'LENGTH', 'WIDTH', 'SEGMENTS', 'DAMAGE', 'BREACH', 'SCORCH', 'FRAGMENTS', 'FLICKER', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ROT_SPEED'],
+          render: (seed, rot, T) => renderDerelict({ seed, rotation: rot, tuning: T }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -220,7 +229,8 @@
         NUC: [0.02, 0.1, 0.005], COMA: [0, 1, 0.05], COMA_R: [0.06, 0.24, 0.01], ION_LEN: [0.4, 1.2, 0.02], ION_W: [0.02, 0.1, 0.005],
         DUST_LEN: [0.3, 0.95, 0.02], DUST_W: [0.06, 0.26, 0.01], DUST_CURVE: [0, 1.2, 0.05], SUN_ANGLE: [0, 360, 5], FLOW: [0, 5, 0.1],
         SIZE: [0.35, 0.95, 0.02], IRREGULAR: [0.1, 0.8, 0.02], LUMPS: [1.5, 6, 0.25], ELONGATE: [0, 0.8, 0.05], CRATERS: [0, 16, 1], COUNT: [1, 24, 1], SPREAD: [0.2, 0.95, 0.05],
-        RING_OUT: [0.7, 0.98, 0.02], RING_IN: [0.4, 0.72, 0.02], SEGMENTS: [6, 20, 1], NODE_EVERY: [1, 6, 1], RIM_W: [0.05, 0.4, 0.02], RIM_GLOW: [0, 1, 0.05], SWIRL_ARMS: [1, 6, 1], SWIRL_SPEED: [0, 4, 0.1], CORE: [0.05, 0.4, 0.02],
+        RING_OUT: [0.7, 0.98, 0.02], RING_IN: [0.4, 0.72, 0.02], SEGMENTS: [3, 20, 1], NODE_EVERY: [1, 6, 1], RIM_W: [0.05, 0.4, 0.02], RIM_GLOW: [0, 1, 0.05], SWIRL_ARMS: [1, 6, 1], SWIRL_SPEED: [0, 4, 0.1], CORE: [0.05, 0.4, 0.02],
+        LENGTH: [0.4, 0.95, 0.02], WIDTH: [0.1, 0.4, 0.02], DAMAGE: [0, 0.85, 0.05], BREACH: [0, 0.9, 0.05], SCORCH: [0, 1, 0.05], FRAGMENTS: [0, 8, 1], FLICKER: [0, 1, 0.05],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;
