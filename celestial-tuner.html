@@ -268,6 +268,7 @@
         GALAXY_TYPES,
       } from './src/space/map/galaxyRender.js';
       import { UNIVERSE_RENDER_TUNING, renderUniverse } from './src/space/map/universeRender.js';
+      import { STAR_MAP_TUNING, renderStarMap } from './src/space/map/starMap.js';
       import { STATION_ACCENTS } from './src/space/celestial/palette.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
@@ -283,6 +284,8 @@
         galaxyZoom = 1;
       let universePanX = 0,
         universePanY = 0;
+      let starPanX = 0,
+        starPanY = 0;
       function bakeSky() {
         if (W > 0 && H > 0) panoCanvas = renderPanorama(W * 3, H, skySeed);
       }
@@ -696,6 +699,7 @@
         },
         galaxy: {
           label: 'GALAXY',
+          ranges: { NATIVE: [60, 260, 4] },
           tuning: { ...GALAXY_RENDER_TUNING },
           variants: GALAXY_TYPES,
           variantLabel: 'TYPE',
@@ -729,6 +733,7 @@
         },
         universe: {
           label: 'UNIVERSE',
+          ranges: { NATIVE: [80, 320, 4] },
           tuning: { ...UNIVERSE_RENDER_TUNING },
           variants: ['field'],
           variantLabel: 'VIEW',
@@ -750,6 +755,35 @@
               panX: universePanX,
               panY: universePanY,
               tuning: T,
+            }),
+          post: null,
+        },
+        starmap: {
+          label: 'STAR MAP',
+          tuning: { ...STAR_MAP_TUNING },
+          ranges: { NATIVE: [80, 320, 4], SPAN: [400, 3000, 50] },
+          variants: ['system'],
+          variantLabel: 'VIEW',
+          sliders: [
+            'NATIVE',
+            'SPAN',
+            'ORBIT_RING',
+            'BELT',
+            'STAR_SIZE',
+            'GATE_SIZE',
+            'PLANET_SIZE',
+            'BG_DUST',
+            'TIME_SCALE',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T) =>
+            renderStarMap({
+              seed,
+              time: rot * (T.TIME_SCALE || 30),
+              tuning: T,
+              panX: starPanX,
+              panY: starPanY,
+              zoom: galaxyZoom,
             }),
           post: null,
         },
@@ -904,6 +938,12 @@
         BG_CLUSTERS: [0, 20, 1],
         BG_PARALLAX: [0, 2, 0.05],
         BG_FAR: [0, 3, 0.1],
+        ORBIT_RING: [0, 1.5, 0.05],
+        BELT: [0, 3, 0.1],
+        STAR_SIZE: [0.05, 0.4, 0.01],
+        GATE_SIZE: [0.04, 0.3, 0.01],
+        PLANET_SIZE: [0.3, 3, 0.1],
+        TIME_SCALE: [0, 200, 5],
         SPAN: [2, 16, 0.5],
         SPRITE: [0.5, 2, 0.05],
         DENSITY: [0.2, 2, 0.1],
@@ -967,7 +1007,8 @@
       const zoomVal = document.getElementById('zoom-val');
       function refreshZoomBar() {
         const k = BODY_KEYS[bodyIdx];
-        zoomBar.style.display = k === 'galaxy' || k === 'universe' ? 'flex' : 'none';
+        zoomBar.style.display =
+          k === 'galaxy' || k === 'universe' || k === 'starmap' ? 'flex' : 'none';
       }
       zoomRange.addEventListener('input', () => {
         galaxyZoom = parseFloat(zoomRange.value);
@@ -978,6 +1019,7 @@
         varIdx = 0;
         galaxyPanX = galaxyPanY = 0;
         universePanX = universePanY = 0;
+        starPanX = starPanY = 0;
         galaxyZoom = 1;
         zoomRange.value = '1';
         zoomVal.textContent = '1.0x';
@@ -993,6 +1035,7 @@
         skySeed = (Math.random() * 0xffffffff) >>> 0;
         galaxyPanX = galaxyPanY = 0;
         universePanX = universePanY = 0;
+        starPanX = starPanY = 0;
         bakeSky();
       });
       const animBtn = document.getElementById('anim-btn');
@@ -1118,6 +1161,11 @@
           const perUnit = (Math.min(W, H) * 0.62 * galaxyZoom) / span;
           universePanX -= dx / perUnit;
           universePanY -= dy / perUnit;
+        } else if (dragKey === 'starmap') {
+          const span = body().tuning.SPAN || 1300;
+          const perUnit = (Math.min(W, H) * 0.62 * galaxyZoom) / span;
+          starPanX -= dx / perUnit;
+          starPanY -= dy / perUnit;
         } else if (panoCanvas != null) {
           camAngle -= (dx / panoCanvas.width) * Math.PI * 2;
         }
