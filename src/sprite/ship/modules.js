@@ -1223,7 +1223,7 @@ function sideHardpoints(s, mount, count) {
 // ── Default hardpoint: a low blister housing that always reads as a
 // weapon bay; on deploy (0..1) the bore opens and the barrel telescopes
 // out, charging at full extension. One design for every weapon. ──
-function hardpointSide(grid, P, x, y, deploy) {
+function hardpointSide(grid, P, x, y, deploy, pulse) {
   const h = P.hull;
   const a = P.accent;
   const g = P.glow;
@@ -1235,15 +1235,22 @@ function hardpointSide(grid, P, x, y, deploy) {
   grid.set(x + 1, y - 1, h[T.LIGHT]);
   const ext = Math.round(clamp01(deploy) * 3);
   if (ext > 0) {
-    grid.set(x + 1, y, h[T.DEEP]); // bay split opens
+    grid.set(x + 1, y, deploy < 0.85 ? a[T.RIM] : h[T.DEEP]); // bay split / charging seam glow
     for (let i = 1; i <= ext; i++) grid.set(x + 1 + i, y, i === ext ? h[T.DEEP] : h[T.MID_SHADOW]); // barrel
-    if (deploy > 0.85) grid.set(x + 1 + ext, y, g[T.RIM]); // muzzle charge
+    const mx = x + 1 + ext;
+    if (deploy > 0.85) {
+      grid.set(mx, y, g[T.RIM]); // hot muzzle
+      grid.set(mx - 1, y, g[T.BASE]); // inner glow
+      if (pulse > 0.45) grid.set(mx + 1, y, g[T.LIGHT]); // pulsing fore glint
+    } else {
+      grid.set(mx, y, g[T.BASE]); // charging
+    }
   } else {
     grid.set(x + 1, y, a[T.SHADOW]); // closed seam
   }
 }
 
-function hardpointFront(grid, P, x, y, deploy) {
+function hardpointFront(grid, P, x, y, deploy, pulse) {
   const h = P.hull;
   const a = P.accent;
   const g = P.glow;
@@ -1252,24 +1259,39 @@ function hardpointFront(grid, P, x, y, deploy) {
   grid.set(x - 1, y, h[T.SHADOW]);
   grid.set(x + 1, y, h[T.SHADOW]);
   if (deploy > 0.05) {
-    grid.set(x, y, h[T.DEEP]); // bore opens toward the camera
-    if (deploy > 0.5) grid.set(x, y, deploy > 0.85 ? g[T.RIM] : a[T.RIM]); // charging muzzle
+    grid.set(x, y, deploy > 0.5 ? (deploy > 0.85 ? g[T.RIM] : g[T.BASE]) : h[T.DEEP]); // bore charges
+    if (deploy > 0.85) {
+      // activation glare facing the camera: 4-point glint shimmering on
+      // the pulse, soft accent halo between beats.
+      grid.set(x, y - 1, g[T.LIGHT]);
+      if (pulse > 0.4) {
+        grid.set(x - 1, y, g[T.LIGHT]);
+        grid.set(x + 1, y, g[T.LIGHT]);
+        grid.set(x, y + 1, g[T.LIGHT]);
+      } else {
+        grid.set(x - 1, y, a[T.RIM]);
+        grid.set(x + 1, y, a[T.RIM]);
+      }
+    }
   }
 }
 
 function hardpointRear(grid, P, x, y, deploy) {
   const h = P.hull;
+  const a = P.accent;
   grid.set(x, y, h[T.MID_SHADOW]); // housing back
   grid.set(x, y - 1, h[T.LIGHT]);
-  if (deploy > 0.5) grid.set(x, y, h[T.DEEP]); // bay opens away from camera
+  if (deploy > 0.5) grid.set(x, y, deploy > 0.85 ? a[T.RIM] : h[T.DEEP]); // bay opens + powers
 }
 
 function weaponsSide(grid, layout, P, spec, opts) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
   const deploy = clamp01((opts && opts.deploy) || 0);
+  const phase = (((((opts && opts.phase) || 0) % 1) + 1) % 1) * Math.PI * 2;
+  const pulse = 0.5 + 0.5 * Math.sin(phase);
   for (const p of sideHardpoints(layout.side, w.mount, w.count))
-    hardpointSide(grid, P, p.x, p.y, deploy);
+    hardpointSide(grid, P, p.x, p.y, deploy, pulse);
 }
 
 function weaponsRear(grid, layout, P, spec, opts) {
@@ -1284,8 +1306,10 @@ function weaponsFront(grid, layout, P, spec, opts) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
   const deploy = clamp01((opts && opts.deploy) || 0);
+  const phase = (((((opts && opts.phase) || 0) % 1) + 1) % 1) * Math.PI * 2;
+  const pulse = 0.5 + 0.5 * Math.sin(phase);
   for (const p of frontHardpoints(layout.front, w.mount, w.count))
-    hardpointFront(grid, P, p.x, p.y, deploy);
+    hardpointFront(grid, P, p.x, p.y, deploy, pulse);
 }
 
 export const MODULES = {
