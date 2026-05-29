@@ -732,19 +732,213 @@ function thrustersFront(grid, layout, P, spec, opts) {
 
 // ─── Module registry + per-view z-order ──────────────────────────
 
+// ═════════════════════════════════════════════════════════════════
+// WEAPONS - per-ship hardpoint / port system
+// ═════════════════════════════════════════════════════════════════
+// Weapons mount at hardpoints derived from the ship's own geometry:
+//   mount 'wing' -> along the wings (falls back to hull flanks)
+//   mount 'nose' -> forward, near the nose (centreline + flanks)
+//   mount 'hull' -> on the hull flanks, mid-body
+// count (0..4) places symmetric pairs (+ a centreline gun when odd,
+// nose mount only). style sets the look; size scales it. Front shows
+// muzzles facing camera; side shows barrels; rear shows back nubs.
+
+function clampHP(x, maxHalf, size) {
+  const lim = Math.max(0, maxHalf - size - 1);
+  return Math.max(-lim, Math.min(lim, x));
+}
+
+function frontHardpoints(f, mount, count) {
+  if (count <= 0) return [];
+  const pts = [];
+  const pairs = Math.min(2, Math.ceil(count / 2));
+  const odd = count % 2 === 1;
+  if (mount === 'nose') {
+    const y = Math.max(2, Math.round(f.h * 0.16));
+    const nh = Math.round(f.edgeAt(y));
+    if (odd) pts.push({ x: 0, y });
+    for (let i = 0; i < pairs; i++) {
+      const x = Math.round(nh * (0.5 + 0.4 * i));
+      pts.push({ x: -x, y }, { x, y });
+    }
+  } else if (mount === 'hull' || !f.wings) {
+    const y = Math.round(f.h * 0.42);
+    const half = Math.round(f.edgeAt(y));
+    for (let i = 0; i < pairs; i++) {
+      const x = Math.max(1, half - 1 - i * 2);
+      pts.push({ x: -x, y }, { x, y });
+    }
+  } else {
+    const y = f.wings.rootY;
+    const base = Math.round(f.edgeAt(y));
+    for (let i = 0; i < pairs; i++) {
+      const frac = pairs === 1 ? 0.95 : 0.95 - i * 0.5;
+      const x = Math.round(base + f.wings.span * frac);
+      pts.push({ x: -x, y }, { x, y });
+    }
+  }
+  return pts.map((p) => ({ x: clampHP(p.x, f.anchorX, 2), y: p.y }));
+}
+
+function rearHardpoints(r, mount, count) {
+  if (count <= 0) return [];
+  const pts = [];
+  const pairs = Math.min(2, Math.ceil(count / 2));
+  const odd = count % 2 === 1;
+  if (mount === 'nose') {
+    const y = r.h - 3;
+    const nh = Math.round(r.edgeAt(y));
+    if (odd) pts.push({ x: 0, y });
+    for (let i = 0; i < pairs; i++) {
+      const x = Math.round(nh * (0.5 + 0.4 * i));
+      pts.push({ x: -x, y }, { x, y });
+    }
+  } else if (mount === 'hull' || !r.wings) {
+    const y = Math.round(r.ebH + r.deckH * 0.5);
+    const half = Math.round(r.edgeAt(y));
+    for (let i = 0; i < pairs; i++) {
+      const x = Math.max(1, half - 1 - i * 2);
+      pts.push({ x: -x, y }, { x, y });
+    }
+  } else {
+    const y = r.wings.rootY;
+    const base = Math.round(r.edgeAt(y));
+    for (let i = 0; i < pairs; i++) {
+      const frac = pairs === 1 ? 0.95 : 0.95 - i * 0.5;
+      const x = Math.round(base + r.wings.span * frac);
+      pts.push({ x: -x, y }, { x, y });
+    }
+  }
+  return pts.map((p) => ({ x: clampHP(p.x, r.anchorX, 2), y: p.y }));
+}
+
+function sideHardpoints(s, mount, count) {
+  if (count <= 0) return [];
+  const len = s.hullX1 - s.hullX0;
+  let bx;
+  if (mount === 'nose') bx = s.hullX1 - 1;
+  else if (mount === 'hull') bx = Math.round(s.hullX0 + 0.5 * len);
+  else bx = Math.round(s.hullX0 + 0.24 * len); // wing root
+  const env = s.envAt(bx);
+  if (!env) return [];
+  const pts = [{ x: bx, y: Math.round(mix(env.bottom, env.top, 0.36)) }];
+  if (count >= 3) pts.push({ x: bx, y: Math.round(mix(env.bottom, env.top, 0.64)) });
+  return pts;
+}
+
+function drawWeaponFront(grid, P, x, y, style, size) {
+  const h = P.hull;
+  const a = P.accent;
+  const r = Math.max(1, size);
+  if (style === 'laser') {
+    disc(grid, x, y, r, h[T.DEEP]);
+    grid.set(x, y, a[T.RIM]);
+    if (r >= 2) grid.set(x, y - 1, a[T.LIGHT]);
+    return;
+  }
+  if (style === 'missile') {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const edge = Math.max(Math.abs(dx), Math.abs(dy)) === r;
+        grid.set(x + dx, y + dy, edge ? h[T.DEEP] : h[T.MID_SHADOW]);
+      }
+    }
+    grid.set(x, y, h[T.DEEP]);
+    if (r >= 1) {
+      grid.set(x - 1, y, h[T.DEEP]);
+      grid.set(x + 1, y, h[T.DEEP]);
+    }
+    grid.set(x, y - r, h[T.LIGHT]);
+    return;
+  }
+  if (style === 'turret') {
+    disc(grid, x, y, r, h[T.MID_SHADOW]);
+    disc(grid, x, y, Math.max(0, r - 1), h[T.BASE]);
+    grid.set(x, y - r, h[T.LIGHT]);
+    grid.set(x, y, h[T.DEEP]);
+    return;
+  }
+  // cannon: a dark muzzle ringed in metal.
+  disc(grid, x, y, r, h[T.SHADOW]);
+  disc(grid, x, y, Math.max(0, r - 1), h[T.DEEP]);
+  grid.set(x, y - r, h[T.LIGHT]);
+}
+
+function drawWeaponRear(grid, P, x, y, style, size) {
+  const h = P.hull;
+  const a = P.accent;
+  const r = Math.max(1, size - 1);
+  disc(grid, x, y, r, style === 'turret' ? h[T.MID_SHADOW] : h[T.SHADOW]);
+  grid.set(x, y, style === 'laser' ? a[T.RIM] : h[T.DEEP]);
+  grid.set(x, y - r, h[T.LIGHT]);
+}
+
+function drawWeaponSide(grid, P, x, y, style, size) {
+  const h = P.hull;
+  const a = P.accent;
+  const len = size + 1;
+  if (style === 'laser') {
+    for (let i = 0; i <= len; i++) grid.set(x + i, y, h[T.SHADOW]);
+    grid.set(x + len, y, a[T.RIM]);
+    return;
+  }
+  if (style === 'missile') {
+    for (let i = 0; i < len; i++) {
+      grid.set(x + i, y, h[T.MID_SHADOW]);
+      grid.set(x + i, y - 1, h[T.MID_SHADOW]);
+    }
+    grid.set(x + len - 1, y, h[T.DEEP]);
+    grid.set(x + len - 1, y - 1, h[T.DEEP]);
+    grid.set(x, y - 1, h[T.LIGHT]);
+    return;
+  }
+  if (style === 'turret') {
+    disc(grid, x - 1, y, 1, h[T.BASE]);
+    for (let i = 0; i < len; i++) grid.set(x + i, y, i === len - 1 ? h[T.DEEP] : h[T.MID_SHADOW]);
+    grid.set(x, y - 1, h[T.LIGHT]);
+    return;
+  }
+  // cannon barrel
+  for (let i = 0; i < len; i++) grid.set(x + i, y, i === len - 1 ? h[T.DEEP] : h[T.MID_SHADOW]);
+  grid.set(x, y - 1, h[T.LIGHT]);
+}
+
+function weaponsSide(grid, layout, P, spec) {
+  const w = spec.weapons;
+  if (!w || w.style === 'none' || w.count <= 0) return;
+  for (const p of sideHardpoints(layout.side, w.mount, w.count))
+    drawWeaponSide(grid, P, p.x, p.y, w.style, w.size);
+}
+
+function weaponsRear(grid, layout, P, spec) {
+  const w = spec.weapons;
+  if (!w || w.style === 'none' || w.count <= 0) return;
+  for (const p of rearHardpoints(layout.rear, w.mount, w.count))
+    drawWeaponRear(grid, P, p.x, p.y, w.style, w.size);
+}
+
+function weaponsFront(grid, layout, P, spec) {
+  const w = spec.weapons;
+  if (!w || w.style === 'none' || w.count <= 0) return;
+  for (const p of frontHardpoints(layout.front, w.mount, w.count))
+    drawWeaponFront(grid, P, p.x, p.y, w.style, w.size);
+}
+
 export const MODULES = {
   wings: { side: wingsSide, rear: wingsRear, front: wingsFront },
   hull: { side: hullSide, rear: hullRear, front: hullFront },
   engines: { side: enginesSide, rear: enginesRear, front: enginesFront },
   cockpit: { side: cockpitSide, rear: cockpitRear, front: cockpitFront },
   greebles: { side: greeblesSide, rear: greeblesRear, front: greeblesFront },
+  weapons: { side: weaponsSide, rear: weaponsRear, front: weaponsFront },
   thrusters: { side: thrustersSide, rear: thrustersRear, front: thrustersFront },
 };
 
 // Rear: glowing nacelles draw last (nearest). Front: the engine glow
 // halo draws first (behind the hull), the canopy face sits on top.
+// Weapons sit on top of the hull surface (after greebles).
 export const ZORDER = {
-  side: ['wings', 'hull', 'engines', 'cockpit', 'greebles', 'thrusters'],
-  rear: ['wings', 'hull', 'cockpit', 'greebles', 'engines', 'thrusters'],
-  front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'thrusters'],
+  side: ['wings', 'hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
+  rear: ['wings', 'hull', 'cockpit', 'greebles', 'weapons', 'engines', 'thrusters'],
+  front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters'],
 };

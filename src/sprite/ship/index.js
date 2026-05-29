@@ -48,6 +48,8 @@ const PROFILES = ['spindle', 'wedge', 'slab'];
 const WING_STYLES = ['delta', 'straight', 'forked', 'none'];
 const ENGINE_SHAPES = ['bell', 'ring', 'block', 'slot', 'cluster'];
 const ENGINE_ANIMS = ['pulse', 'steady', 'strobe', 'surge', 'ripple'];
+const WEAPON_STYLES = ['none', 'cannon', 'laser', 'missile', 'turret'];
+const WEAPON_MOUNTS = ['wing', 'nose', 'hull'];
 
 /** A clean, balanced default ship. */
 export function defaultShipSpec() {
@@ -65,6 +67,7 @@ export function defaultShipSpec() {
       anim: 'pulse',
     },
     wings: { span: 6, sweep: 0.5, rootT: 0.4, style: 'delta' },
+    weapons: { style: 'cannon', mount: 'wing', count: 2, size: 1 },
     greebles: { density: 0.45, seed: 1 },
     palette: { hull: 'gunmetal', accent: 'ion' },
   };
@@ -122,6 +125,12 @@ export function randomShipSpec(seed = (Math.random() * 1e9) | 0) {
       rootT: 0.3 + r() * 0.35,
       style: pick(WING_STYLES, r()),
     },
+    weapons: {
+      style: pick(WEAPON_STYLES, r()),
+      mount: pick(WEAPON_MOUNTS, r()),
+      count: Math.floor(r() * 5),
+      size: 1 + Math.floor(r() * 3),
+    },
     greebles: { density: 0.2 + r() * 0.6, seed: seed ^ 0x1234 },
     palette: { hull: pick(hullKeys, r()), accent: pick(accentKeys, r()) },
   };
@@ -172,6 +181,12 @@ export function sanitizeSpec(input = {}) {
       sweep: clamp(w.sweep ?? d.wings.sweep, -1, 1),
       rootT: clamp01(w.rootT ?? d.wings.rootT),
       style: oneOf(w.style, WING_STYLES, d.wings.style),
+    },
+    weapons: {
+      style: oneOf((s.weapons || {}).style, WEAPON_STYLES, d.weapons.style),
+      mount: oneOf((s.weapons || {}).mount, WEAPON_MOUNTS, d.weapons.mount),
+      count: clamp(Math.round((s.weapons || {}).count ?? d.weapons.count), 0, 4) | 0,
+      size: clamp(Math.round((s.weapons || {}).size ?? d.weapons.size), 1, 3),
     },
     greebles: {
       density: clamp01(g.density ?? d.greebles.density),
@@ -246,4 +261,6 @@ export {
   WING_STYLES,
   ENGINE_SHAPES,
   ENGINE_ANIMS,
+  WEAPON_STYLES,
+  WEAPON_MOUNTS,
 };

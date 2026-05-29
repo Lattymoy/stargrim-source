@@ -306,6 +306,8 @@
         ['wings', 'sweep', -1, 1, 0.01],
         ['wings', 'rootT', 0, 1, 0.01],
         ['greebles', 'density', 0, 1, 0.01],
+        ['weapons', 'count', 0, 4, 1],
+        ['weapons', 'size', 1, 3, 1],
       ];
       const SELECTS = [
         ['hull', 'profile', PROFILES],
@@ -314,6 +316,8 @@
         ['engines', 'shape', ENGINE_SHAPES],
         ['engines', 'anim', ENGINE_ANIMS],
         ['wings', 'style', WING_STYLES],
+        ['weapons', 'style', WEAPON_STYLES],
+        ['weapons', 'mount', WEAPON_MOUNTS],
         ['palette', 'hull', Object.keys(HULL_RAMPS)],
         ['palette', 'accent', Object.keys(ACCENT_RAMPS)],
       ];
@@ -333,6 +337,13 @@
         },
         Wings: { sliders: ['span', 'sweep', 'rootT'], selects: [['wings', 'style']] },
         Greebles: { sliders: ['density'], selects: [] },
+        Weapons: {
+          sliders: ['count', 'size'],
+          selects: [
+            ['weapons', 'style'],
+            ['weapons', 'mount'],
+          ],
+        },
         Palette: {
           sliders: [],
           selects: [
@@ -349,9 +360,10 @@
           const box = document.createElement('div');
           box.className = 'group';
           box.innerHTML = `<div class="title">${gname}</div>`;
+          const groupSec = gname.toLowerCase();
           for (const key of g.sliders) {
-            const sec = SLIDERS.find((s) => s[1] === key)[0];
-            const [, , min, max, step] = SLIDERS.find((s) => s[1] === key);
+            const sec = groupSec;
+            const [, , min, max, step] = SLIDERS.find((s) => s[0] === sec && s[1] === key);
             const row = document.createElement('div');
             row.className = 'row';
             row.innerHTML = `<label>${key}</label><input type="range" min="${min}" max="${max}" step="${step}" /><span class="val"></span>`;
@@ -446,6 +458,7 @@
           `  cockpit: { size: ${s.cockpit.size}, posT: ${f(s.cockpit.posT)}, tint: '${s.cockpit.tint}', style: '${s.cockpit.style}' },\n` +
           `  engines: { count: ${s.engines.count}, size: ${s.engines.size}, glow: '${s.engines.glow}', intensity: ${f(s.engines.intensity)}, spread: ${f(s.engines.spread)}, style: '${s.engines.style}', shape: '${s.engines.shape}', anim: '${s.engines.anim}' },\n` +
           `  wings: { span: ${s.wings.span}, sweep: ${f(s.wings.sweep)}, rootT: ${f(s.wings.rootT)}, style: '${s.wings.style}' },\n` +
+          `  weapons: { style: '${s.weapons.style}', mount: '${s.weapons.mount}', count: ${s.weapons.count}, size: ${s.weapons.size} },\n` +
           `  greebles: { density: ${f(s.greebles.density)}, seed: ${s.greebles.seed} },\n` +
           `  palette: { hull: '${s.palette.hull}', accent: '${s.palette.accent}' },\n` +
           '}'
