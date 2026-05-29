@@ -197,7 +197,10 @@ export function computeLayout(spec) {
   };
 
   const sideEngineX = hullX0; // nozzles on the tail face
-  const sideCockX = Math.round(hullX0 + cockT * (L - 1));
+  // Side canopy reads best on the forward shoulder; remap posT into the
+  // tuned 0.80-0.88 band (rear/front keep the raw posT).
+  const sideCockT = mix(0.8, 0.88, cockT);
+  const sideCockX = Math.round(hullX0 + sideCockT * (L - 1));
 
   let sideWings = null;
   if (wingHalf > 0) {
