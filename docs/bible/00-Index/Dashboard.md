@@ -65,6 +65,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | Space Map Arc Phase 3 (`universeGen.js`+`universeRender.js`): endless deterministic chunked galaxy field; each node a cached shrunk Phase 2 galaxy sprite (self-similarity), LOD dots->sprites, world-unit pan/zoom continuous w/ galaxy view. `galaxyTypeOf` cheap+consistent. Tuner UNIVERSE. Harness 26. Next: Phase 4 star map. [[Space Map Arc]]. |
 | 2026-05-29 | Space Map Arc Phase 2 (`galaxyRender.js`): top-down galaxy renderer, all 6 morphologies. Pure `galaxyDensity` field -> haze + core bloom + dust lanes + rejection-sampled star-dust + class-coloured system nodes + central black-hole sprite. LOD by size (doubles as universe node sprite). Tuner GALAXY (TYPE variant). Harness 22. Next: Phase 3 universe field. [[Space Map Arc]]. |
 | 2026-05-29 | Space Map Arc Phase 1 AUDIT: confirmed correct (determinism, hash avalanche 15.9/32, class-consistency + dist within 2%). Fixed base36 names (was %100000 repeat), rim soft-clamp (killed false r=1 ring), spiral r>=0 clamp. Documented uint32 dup-seed bound. Harness 15->19. [[Space Map Arc]]. |
 | 2026-05-29 | SPACE MAP ARC Phase 1 (`src/space/map/`): deterministic cosmos data layer. `cosmosSeeds.js` (mixSeed/childSeed nested seeds) + `galaxyGen.js` (6 real galaxy types, type-shaped system-nodes, class-consistent w/ generateSystem). Pure, harness 15/15. Foundation for star/galaxy/universe maps. Next: Phase 2 galaxy renderer. [[Space Map Arc]]. |

@@ -62,8 +62,10 @@ rng.js (makeRng)            systemGenerator.js (generateSystem, pickStarClass)
   navigable nodes as class-coloured markers; black-hole sprite at centre; LOD
   by size so it doubles as the universe node sprite. Tuner GALAXY entry (all
   six types). Harness 22.
-- **Phase 3:** universe generator (chunked infinite galaxy-node field) +
-  galaxy sprites at nodes (reuses Phase 2 renderer shrunk).
+- **Phase 3 (DONE):** `universeGen.js` (chunked infinite field, mixSeed per
+  chunk, `galaxyTypeOf` consistency) + `universeRender.js` (each node a cached
+  shrunk Phase 2 galaxy sprite, LOD dots->sprites, world-unit pan/zoom). Tuner
+  UNIVERSE entry. Harness 26.
 - **Phase 4:** star map renderer (top-down system from `generateSystem`,
   nav overlay).
 - **Phase 5:** map shell - pan/zoom camera, LOD node draw, hit-test, pilot
