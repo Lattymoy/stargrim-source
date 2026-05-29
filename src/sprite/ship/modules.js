@@ -201,6 +201,9 @@ function hullSide(grid, layout, P) {
     grid.set(s.hullX1 - 1, ny, h[T.LIGHT]); // lit nose
     const upper = Math.round(mix(noseEnv.bottom, noseEnv.top, 0.72));
     grid.set(s.hullX1 - 1, upper, a[T.RIM]); // forward sensor dot
+    const lower = Math.round(mix(noseEnv.bottom, noseEnv.top, 0.28));
+    grid.set(s.hullX1 - 1, lower, h[T.MID_SHADOW]); // chin radome
+    grid.set(s.hullX1 - 2, lower, a[T.SHADOW]); // radome shadow
   }
 
   // ── Underside features: ventral pods + a forward intake scoop. ──
@@ -219,6 +222,20 @@ function hullSide(grid, layout, P) {
     const bot = Math.round(ie.bottom);
     grid.set(ix, bot - 1, a[T.SHADOW]);
     grid.set(ix - 1, bot - 1, a[T.BASE]); // scoop lip
+  }
+
+  // Upper-forward intake: a recessed well on the upper flank, lit lip
+  // facing the nose + a faint inner-duct glow.
+  const uix = Math.round(s.hullX0 + 0.66 * len);
+  const uie = s.envAt(uix);
+  if (uie) {
+    const bot = Math.round(uie.bottom);
+    const top = Math.round(uie.top);
+    const wy = bot + Math.round((top - bot) * 0.68);
+    grid.set(uix, wy, h[T.DEEP]); // recessed intake
+    grid.set(uix - 1, wy, h[T.DEEP]);
+    grid.set(uix + 1, wy, h[T.LIGHT]); // lit forward lip
+    grid.set(uix, wy + 1, a[T.SHADOW]); // inner duct
   }
 }
 
@@ -395,7 +412,7 @@ function enginesSide(grid, layout, P, spec, opts) {
   }
 }
 
-function greeblesSide(grid, layout, P, spec) {
+function greeblesSide(grid, layout, P, spec, opts) {
   const s = layout.side;
   const density = clamp01(spec.greebles.density);
   if (density <= 0) return;
@@ -413,6 +430,54 @@ function greeblesSide(grid, layout, P, spec) {
     const r = hash(i * 5 + 9, seed);
     grid.set(x, y, r < 0.16 ? a[T.RIM] : r < 0.42 ? h[T.LIGHT] : h[T.MID_SHADOW]);
   }
+
+  // ── Deliberate hull furniture so the side reads as a real machine. ──
+  const at = (frac) => {
+    const x = Math.round(s.hullX0 + frac * len);
+    const e = s.envAt(x);
+    return e ? { x, bot: Math.round(e.bottom), top: Math.round(e.top) } : null;
+  };
+  // Louvered vents on the forward-lower flank.
+  const v = at(0.3);
+  if (v) {
+    const vy = v.bot + Math.round((v.top - v.bot) * 0.42);
+    for (let k = 0; k < 3; k++) grid.set(v.x - k, vy, h[T.DEEP]);
+    grid.set(v.x + 1, vy, h[T.LIGHT]);
+  }
+  // Access hatch (paneled square) on the upper flank.
+  const ha = at(0.4);
+  if (ha) {
+    const hy = ha.bot + Math.round((ha.top - ha.bot) * 0.62);
+    grid.set(ha.x, hy, h[T.DEEP]);
+    grid.set(ha.x - 1, hy, h[T.DEEP]);
+    grid.set(ha.x, hy + 1, h[T.MID_SHADOW]);
+    grid.set(ha.x - 1, hy + 1, h[T.MID_SHADOW]);
+    grid.set(ha.x + 1, hy, h[T.LIGHT]); // lit edge
+  }
+  // Registry decal: a short accent mark on the deck.
+  const d = at(0.48);
+  if (d) {
+    grid.set(d.x, d.top - 1, a[T.BASE]);
+    grid.set(d.x - 1, d.top - 1, a[T.BASE]);
+    grid.set(d.x - 2, d.top - 1, a[T.RIM]);
+  }
+  // Dorsal sensor mast + dish rising off the spine.
+  const m = at(0.56);
+  if (m) {
+    grid.set(m.x, m.top + 1, h[T.SHADOW]); // mast
+    grid.set(m.x, m.top + 2, h[T.MID_SHADOW]); // dish hub
+    grid.set(m.x - 1, m.top + 2, a[T.RIM]); // dish
+    grid.set(m.x + 1, m.top + 2, h[T.LIGHT]);
+  }
+
+  // ── Nav / beacon lights, blinking on the FRAMES cycle. ──
+  const frame = Math.floor((((((opts && opts.phase) || 0) % 1) + 1) % 1) * FRAMES);
+  const bd = at(0.5);
+  if (bd && frame < 2) grid.set(bd.x, bd.top, a[T.RIM]); // dorsal beacon (slow blink)
+  const nose = at(0.95);
+  if (nose && frame % 4 < 2) grid.set(nose.x, Math.round(mix(nose.bot, nose.top, 0.5)), a[T.RIM]);
+  const tail = at(0.08);
+  if (tail && (frame + 2) % 4 < 2) grid.set(tail.x, tail.top, a[T.RIM]);
 }
 
 function thrustersSide(grid, layout, P, spec, opts) {
