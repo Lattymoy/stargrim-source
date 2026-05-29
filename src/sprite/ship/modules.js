@@ -222,31 +222,6 @@ function hullSide(grid, layout, P) {
   }
 }
 
-function wingsSide(grid, layout, P) {
-  const s = layout.side;
-  const w = s.wings;
-  if (!w || w.style === 'none') return;
-  const h = P.hull;
-  const a = P.accent;
-  const len = s.hullX1 - s.hullX0;
-  // Side profile of the rear/front spoiler: a raised airfoil over the
-  // aft deck on a strut, with an accent nav light at the trailing tip.
-  const rootX = Math.round(s.hullX0 + 0.18 * len);
-  const env = s.envAt(rootX);
-  if (!env) return;
-  const deck = Math.round(env.top);
-  const strutH = 2;
-  const wingY = deck + strutH + 1;
-  const chord = Math.max(3, Math.round(len * 0.18));
-  for (let yy = 1; yy <= strutH; yy++) grid.set(rootX, deck + yy, h[T.SHADOW]); // strut
-  for (let i = 0; i <= chord; i++) {
-    const x = rootX - i; // airfoil extends aft
-    grid.set(x, wingY, h[T.MID_SHADOW]);
-    grid.set(x, wingY + 1, h[T.LIGHT]); // lit upper surface
-  }
-  grid.set(rootX - chord, wingY, a[T.RIM]); // trailing nav light
-}
-
 function cockpitSide(grid, layout, P) {
   const s = layout.side;
   const gl = P.glass;
@@ -1084,7 +1059,7 @@ function weaponsFront(grid, layout, P, spec) {
 }
 
 export const MODULES = {
-  wings: { side: wingsSide, rear: wingsRear, front: wingsFront },
+  wings: { rear: wingsRear, front: wingsFront },
   hull: { side: hullSide, rear: hullRear, front: hullFront },
   engines: { side: enginesSide, rear: enginesRear, front: enginesFront },
   cockpit: { side: cockpitSide, front: cockpitFront },
@@ -1097,7 +1072,7 @@ export const MODULES = {
 // halo draws first (behind the hull), the canopy face sits on top.
 // Weapons sit on top of the hull surface (after greebles).
 export const ZORDER = {
-  side: ['wings', 'hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
+  side: ['hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
   rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters'],
   front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters'],
 };
