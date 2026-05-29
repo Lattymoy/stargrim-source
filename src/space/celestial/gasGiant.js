@@ -1,11 +1,11 @@
 // ─────────────────────────────────────────────────────────────
-// Gas giant (celestial body, IN TUNING)
+// Gas giant (celestial body #2, LOCKED 2026-05-29)
 //
 // First star-LIT body: latitude bands warped by turbulence, fine
 // detail, and a seeded storm oval, all lit by the shared lit-sphere
 // core (renderLitBody). gasSurface is pure (Node-testable); the
 // render wrapper picks a ramp variant by seed and adds an atmosphere
-// rim. See [[Celestial Bodies]].
+// rim. GAS_TUNING below is the LOCKED look. See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
 import { fbm, hashSeed } from './noise.js';

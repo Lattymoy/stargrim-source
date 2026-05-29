@@ -46,7 +46,7 @@ LOCKED at the `STAR_TUNING` defaults in `src/space/celestial/star.js` (shared ac
 ### Planets / moon / station / stargate / asteroids
 
 Not built yet. Each is a new surface sampler on the shared model:
-- gas_giant: [IN TUNING] latitude bands warped by turbulence + fine detail + a seeded storm oval, lit, 4 ramp variants. `gasGiant.js` (`gasSurface` pure sampler + `renderGasGiant`).
+- gas_giant: [LOCKED 2026-05-29] latitude bands warped by turbulence + fine detail + a seeded storm oval, lit, 4 ramp variants. `gasGiant.js` (`gasSurface` pure sampler + `renderGasGiant`); `GAS_TUNING` defaults are the locked look.
 - temperate: ocean/continent noise threshold + polar ice caps + optional clouds + atmosphere rim, lit.
 - scorched: dark crust + hot lava-crack network (partly self-lit), lit.
 - ice: bright base + crack lines + high albedo, lit.
@@ -58,7 +58,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 ## Key files
 
-- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `celestial-tuner.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
