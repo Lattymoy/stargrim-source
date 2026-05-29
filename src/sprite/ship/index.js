@@ -51,6 +51,7 @@ const ENGINE_SHAPES = ['bell', 'ring', 'block', 'slot', 'cluster', 'long'];
 const ENGINE_ANIMS = ['pulse', 'steady', 'strobe', 'surge', 'ripple'];
 const WEAPON_STYLES = ['none', 'hardpoint'];
 const WEAPON_MOUNTS = ['wing', 'nose', 'hull'];
+const WEAPON_SYSTEMS = ['arm', 'orbital']; // deployable hardpoint kind
 
 /** A clean, balanced default ship. */
 export function defaultShipSpec() {
@@ -68,7 +69,7 @@ export function defaultShipSpec() {
       anim: 'pulse',
     },
     wings: { span: 6, rootT: 0.4, style: 'delta' },
-    weapons: { style: 'hardpoint', mount: 'wing', count: 2 },
+    weapons: { style: 'hardpoint', mount: 'wing', count: 2, system: 'arm' },
     greebles: { density: 0.45, seed: 1 },
     palette: { hull: 'gunmetal', accent: 'ion' },
   };
@@ -126,6 +127,7 @@ export function randomShipSpec(seed = (Math.random() * 1e9) | 0) {
       style: pick(WEAPON_STYLES, r()),
       mount: pick(WEAPON_MOUNTS, r()),
       count: Math.floor(r() * 5),
+      system: pick(WEAPON_SYSTEMS, r()),
     },
     greebles: { density: 0.2 + r() * 0.6, seed: seed ^ 0x1234 },
     palette: { hull: pick(hullKeys, r()), accent: pick(accentKeys, r()) },
@@ -178,6 +180,7 @@ export function sanitizeSpec(input = {}) {
       style: oneOf((s.weapons || {}).style, WEAPON_STYLES, d.weapons.style),
       mount: oneOf((s.weapons || {}).mount, WEAPON_MOUNTS, d.weapons.mount),
       count: clamp(Math.round((s.weapons || {}).count ?? d.weapons.count), 0, 4) | 0,
+      system: oneOf((s.weapons || {}).system, WEAPON_SYSTEMS, d.weapons.system),
     },
     greebles: {
       density: clamp01(g.density ?? d.greebles.density),
@@ -258,4 +261,5 @@ export {
   ENGINE_ANIMS,
   WEAPON_STYLES,
   WEAPON_MOUNTS,
+  WEAPON_SYSTEMS,
 };

@@ -337,6 +337,7 @@
         ENGINE_ANIMS,
         WEAPON_STYLES,
         WEAPON_MOUNTS,
+        WEAPON_SYSTEMS,
       } from './src/sprite/ship/index.js';
 
       const $ = (id) => document.getElementById(id);
@@ -377,6 +378,7 @@
         ['wings', 'style', WING_STYLES],
         ['weapons', 'style', WEAPON_STYLES],
         ['weapons', 'mount', WEAPON_MOUNTS],
+        ['weapons', 'system', WEAPON_SYSTEMS],
         ['palette', 'hull', Object.keys(HULL_RAMPS)],
         ['palette', 'accent', Object.keys(ACCENT_RAMPS)],
       ];
@@ -405,6 +407,7 @@
           sliders: ['count'],
           selects: [
             ['weapons', 'style'],
+            ['weapons', 'system'],
             ['weapons', 'mount'],
           ],
         },
