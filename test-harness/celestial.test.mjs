@@ -155,4 +155,39 @@ ok5('crust ramp 6-stop hex', SCORCHED_CRUST.length === 6 && SCORCHED_CRUST.every
 ok5('scorched variants match lava ramps', SCORCHED_VARIANTS.length === Object.keys(LAVA_RAMPS).length);
 
 console.log(`celestial-scorched: ${p5} passed, ${f5} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 ? 1 : 0);
+
+// ── temperate world pure surface sampler (multi-material) ──
+import {
+  TEMPERATE_OCEAN, TEMPERATE_CAP, TEMPERATE_CLOUD, TEMPERATE_LAND_RAMPS,
+} from '../src/space/celestial/palette.js';
+import { temperateSurface, TEMPERATE_TUNING, TEMPERATE_VARIANTS } from '../src/space/celestial/temperate.js';
+
+let p6 = 0, f6 = 0;
+const ok6 = (n, c) => { if (c) p6++; else { f6++; console.error('FAIL:', n); } };
+
+let tOk = true, tRange = true;
+const matsSeen = new Set();
+for (let i = 0; i < 6000; i++) {
+  const lon = (i * 0.137) % (Math.PI * 2) - Math.PI;
+  const lat = ((i * 0.017) % 3) - 1.5; // span poles for caps
+  const a = temperateSurface(lon, lat, 1337, TEMPERATE_TUNING);
+  const b = temperateSurface(lon, lat, 1337, TEMPERATE_TUNING);
+  if (a.tone !== b.tone || a.mat !== b.mat) tOk = false;
+  if (a.tone < 0 || a.tone > 1 || a.mat < 0 || a.mat > 3) tRange = false;
+  matsSeen.add(a.mat);
+}
+ok6('temperateSurface deterministic', tOk);
+ok6('temperateSurface tone[0,1], mat 0..3', tRange);
+ok6('all four materials appear (ocean/land/cap/cloud)', matsSeen.has(0) && matsSeen.has(1) && matsSeen.has(2) && matsSeen.has(3));
+ok6('cloud drift: CLOUD_PHASE shifts cloud sampling', (() => {
+  const noDrift = { ...TEMPERATE_TUNING, CLOUD_PHASE: 0 };
+  const drift = { ...TEMPERATE_TUNING, CLOUD_PHASE: 1.5 };
+  let diff = 0;
+  for (let i = 0; i < 800; i++) { const lo = i * 0.13 - 3, la = (i % 11) * 0.06 - 0.3; if (temperateSurface(lo, la, 1337, noDrift).mat !== temperateSurface(lo, la, 1337, drift).mat) diff++; }
+  return diff > 0;
+})());
+ok6('temperate ramps 6-stop hex', [TEMPERATE_OCEAN, TEMPERATE_CAP, TEMPERATE_CLOUD, ...Object.values(TEMPERATE_LAND_RAMPS)].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+ok6('temperate variants match land ramps', TEMPERATE_VARIANTS.length === Object.keys(TEMPERATE_LAND_RAMPS).length);
+
+console.log(`celestial-temperate: ${p6} passed, ${f6} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 ? 1 : 0);

@@ -14,6 +14,7 @@ import { renderGasGiant } from './gasGiant.js';
 import { renderRock } from './rocky.js';
 import { renderIce } from './ice.js';
 import { renderScorched } from './scorched.js';
+import { renderTemperate } from './temperate.js';
 import { STAR_RAMPS } from './palette.js';
 
 export {
@@ -24,6 +25,7 @@ export {
   renderRock,
   renderIce,
   renderScorched,
+  renderTemperate,
 };
 
 /**
@@ -42,6 +44,7 @@ export function renderBody(spec) {
     if (spec.planetType === 'barren') return renderRock(spec);
     if (spec.planetType === 'ice') return renderIce(spec);
     if (spec.planetType === 'scorched') return renderScorched(spec);
+    if (spec.planetType === 'temperate') return renderTemperate(spec);
   }
   return null; // other body types not built yet
 }

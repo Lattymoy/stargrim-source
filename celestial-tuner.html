@@ -55,6 +55,7 @@
       import { ROCK_TUNING, ROCK_VARIANTS, renderRock } from './src/space/celestial/rocky.js';
       import { ICE_TUNING, ICE_VARIANTS, renderIce } from './src/space/celestial/ice.js';
       import { SCORCHED_TUNING, SCORCHED_VARIANTS, renderScorched } from './src/space/celestial/scorched.js';
+      import { TEMPERATE_TUNING, TEMPERATE_VARIANTS, renderTemperate } from './src/space/celestial/temperate.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
       const canvas = document.getElementById('stage');
@@ -119,6 +120,14 @@
           render: (seed, rot, T, vi) => renderScorched({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
+        temperate: {
+          label: 'TEMPERATE',
+          tuning: { ...TEMPERATE_TUNING },
+          variants: TEMPERATE_VARIANTS, variantLabel: 'LAND',
+          sliders: ['NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'CONT_FREQ', 'CONT_OCT', 'SEA_LEVEL', 'LAND_FREQ', 'LAND_DETAIL', 'CAP_LAT', 'CAP_WOBBLE', 'CLOUD_FREQ', 'CLOUD_THRESH', 'CLOUD_DRIFT', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderTemperate({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -138,6 +147,8 @@
         CRACK_FREQ: [3, 14, 0.5], CRACK_WIDTH: [0.05, 0.4, 0.01], CRACK_DEPTH: [0, 0.7, 0.05],
         CRUST_FREQ: [3, 14, 0.5], CRUST_OCT: [1, 4, 1], CRUST_CONTRAST: [0, 1, 0.05], CRUST_BASE: [0.2, 0.6, 0.02],
         LAVA_FREQ: [2, 12, 0.5], LAVA_WIDTH: [0.05, 0.5, 0.01], POOL_FREQ: [1, 8, 0.5], POOL_THRESH: [0.4, 0.85, 0.02], POOL_STRENGTH: [0, 1, 0.05], LAVA_FLOOR: [0.1, 0.6, 0.05],
+        CONT_FREQ: [1.5, 8, 0.5], CONT_OCT: [1, 5, 1], SEA_LEVEL: [0.1, 0.4, 0.01], LAND_FREQ: [3, 14, 0.5], LAND_DETAIL: [0, 0.5, 0.02],
+        CAP_LAT: [0.6, 1.5, 0.05], CAP_WOBBLE: [0, 0.6, 0.05], CLOUD_FREQ: [2, 10, 0.5], CLOUD_THRESH: [0.15, 0.45, 0.01], CLOUD_DRIFT: [0.5, 2, 0.05],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;

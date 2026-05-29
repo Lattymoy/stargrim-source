@@ -99,3 +99,20 @@ export const LAVA_RAMPS = {
 export const LAVA_RAMP_RGB = Object.fromEntries(
   Object.entries(LAVA_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Temperate world materials: ocean, polar cap, clouds, + land variants. */
+export const TEMPERATE_OCEAN = ['#04122e', '#0a2a52', '#124a7e', '#2a6ea8', '#52a0d0', '#a0d8f0'];
+export const TEMPERATE_CAP = ['#5a6a76', '#7e92a0', '#a2b6c0', '#c2d4dc', '#dceaee', '#f4fafc'];
+export const TEMPERATE_CLOUD = ['#6a7682', '#8a96a2', '#a6b2be', '#c2ccd6', '#dde4ea', '#ffffff'];
+export const TEMPERATE_LAND_RAMPS = {
+  verdant: ['#16240e', '#2c4016', '#4c6a26', '#76904a', '#a89a64', '#d2c69a'],
+  arid: ['#2a1c10', '#46301a', '#6e4a26', '#9a7038', '#c29a5c', '#e6cc98'],
+  alien: ['#1a1228', '#322046', '#543870', '#7a5aa0', '#a888c8', '#d8c4ea'],
+};
+
+export const TEMPERATE_OCEAN_RGB = rampRgb(TEMPERATE_OCEAN);
+export const TEMPERATE_CAP_RGB = rampRgb(TEMPERATE_CAP);
+export const TEMPERATE_CLOUD_RGB = rampRgb(TEMPERATE_CLOUD);
+export const TEMPERATE_LAND_RAMP_RGB = Object.fromEntries(
+  Object.entries(TEMPERATE_LAND_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);
