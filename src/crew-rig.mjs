@@ -6854,7 +6854,16 @@ function drawWalkLegsHalf(j, p, half, drawHipBlock) {
   ctx.scale(facing, 1);
 
   const isBack = half === 'back';
-  const stepDx = isBack ? j.bFoot.x - p.bFootX : j.fFoot.x - p.fFootX;
+  // Foot stride offset. interpWalkKeyframes already multiplies the
+  // step by `facing` (it bakes the flip into the resolved foot x), and
+  // this function then draws inside ctx.scale(facing, 1) - a double
+  // flip (facing^2 = 1) that left the legs striding the same screen
+  // direction whichever way the body faced (moonwalk when facing left).
+  // Multiply by `facing` here to undo the baked-in flip, leaving a
+  // facing-neutral local stride that the scale() then mirrors
+  // correctly. facing=+1 is unchanged, so right-facing walks are
+  // unaffected; this only corrects the left-facing case.
+  const stepDx = (isBack ? j.bFoot.x - p.bFootX : j.fFoot.x - p.fFootX) * facing;
   const liftDy = isBack ? j.bFoot.y : j.fFoot.y;
 
   // Knee forward push during lift — knee.x = (hip + foot)/2
