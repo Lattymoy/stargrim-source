@@ -72,16 +72,30 @@ export function hash(n, seed) {
  * s=0 tail, s=1 nose. Hump sits slightly forward (spine + canopy).
  */
 function sideThickFrac(profile, s, noseTaper, tailTaper) {
-  // Smooth dorsal hump peaking near the cockpit third, tapering to a
-  // slim engine pod at the stern and a fine point at the nose. Keeping
-  // the stern well under full height stops it reading as a slab box.
-  const peak = profile === 'wedge' ? 0.42 : profile === 'slab' ? 0.5 : 0.46;
-  const tailMin = mix(0.3, 0.5, clamp01(tailTaper)); // stern fullness
-  const noseMin = mix(0.16, 0.4, clamp01(noseTaper)); // nose fullness
-  if (s <= peak) {
-    return mix(tailMin, 1, smoothstep(s / (peak || 1)));
+  const tail = clamp01(tailTaper);
+  const nose = clamp01(noseTaper);
+  if (profile === 'wedge') {
+    // Arrowhead: thickest at the stern, near-linear wedge to a fine nose.
+    const noseMin = mix(0.08, 0.3, nose);
+    const tailFull = mix(0.82, 1, tail);
+    return Math.max(noseMin, mix(tailFull, noseMin, Math.pow(s, 0.8)));
   }
-  return mix(1, noseMin, smoothstep((s - peak) / (1 - peak)));
+  if (profile === 'slab') {
+    // Brick / freighter: tall constant plateau with blunt ramped ends.
+    const tEnd = mix(0.5, 0.78, tail);
+    const nEnd = mix(0.5, 0.78, nose);
+    const plateau = 0.96;
+    if (s < 0.14) return mix(tEnd, plateau, smoothstep(s / 0.14));
+    if (s > 0.84) return mix(plateau, nEnd, smoothstep((s - 0.84) / 0.16));
+    return plateau;
+  }
+  // spindle: fusiform hump peaking mid, tapering to points at both ends.
+  const peak = 0.46;
+  const tailMin = mix(0.3, 0.5, tail);
+  const noseMin = mix(0.14, 0.4, nose);
+  return s <= peak
+    ? mix(tailMin, 1, smoothstep(s / peak))
+    : mix(1, noseMin, smoothstep((s - peak) / (1 - peak)));
 }
 
 // ─── Layout ──────────────────────────────────────────────────────
@@ -129,25 +143,27 @@ export function computeLayout(spec) {
   const sideEnvAt = (x) => {
     if (x < hullX0 || x > hullX1) return null;
     const s = (x - hullX0) / (L - 1);
+    const prof = hull.profile;
     const thick = Math.max(
       1,
-      sideThickMax * sideThickFrac(hull.profile, s, hull.noseTaper, hull.tailTaper),
+      sideThickMax * sideThickFrac(prof, s, hull.noseTaper, hull.tailTaper),
     );
     // Flat keel.
     let bottom = 1;
     let top = bottom + thick;
-    // Stern: round the engine pod's upper-rear corner down toward the
-    // nozzle centre over the rear 12% so the tail reads as a pod, not
-    // a tall flat face.
+    // Stern: round the engine pod's upper-rear corner down (blunt for
+    // a slab, fuller chamfer for sleeker hulls).
+    const sternAmt = prof === 'slab' ? 0.18 : 0.5;
     const stern = smoothstep(clamp01((0.12 - s) / 0.12)); // 1 at stern -> 0
     const pod = (bottom + top) / 2;
-    top = mix(top, pod, stern * 0.5);
-    // Pointed prow: over the forward 18%, draw bottom and top toward a
-    // shared midline so the nose comes to a tip instead of a blunt face.
-    const conv = smoothstep(clamp01((s - 0.82) / 0.18));
+    top = mix(top, pod, stern * sternAmt);
+    // Prow: slab is blunt (short convergence), wedge runs a long sharp
+    // nose, spindle is moderate. Bottom + top converge to a tip.
+    const prowLen = prof === 'slab' ? 0.08 : prof === 'wedge' ? 0.34 : 0.18;
+    const conv = smoothstep(clamp01((s - (1 - prowLen)) / prowLen));
     const mid = (bottom + top) / 2;
-    bottom = mix(bottom, mid, conv * 0.95);
-    top = mix(top, mid + 0.5, conv * 0.7);
+    bottom = mix(bottom, mid, conv * (prof === 'slab' ? 0.45 : 0.95));
+    top = mix(top, mid + 0.5, conv * (prof === 'slab' ? 0.35 : 0.7));
     return { bottom, top, s };
   };
 
