@@ -8,6 +8,7 @@ import { generateSystem } from '../src/space/systemGenerator.js';
 let pass = 0;
 let fail = 0;
 const ok = (n, c) => {
+  if (typeof c === 'function') c = c();
   if (c) pass++;
   else {
     fail++;
@@ -266,6 +267,62 @@ ok(
     return names.size === 5000;
   })(),
 );
+
+// ── galaxy density field (Phase 2 renderer core) ──
+import { galaxyDensity } from '../src/space/map/galaxyRender.js';
+
+ok('galaxyDensity finite, >=0, zero outside the disc (all types)', () => {
+  for (const t of GALAXY_TYPES) {
+    let g = null;
+    for (let s = 0; s < 9999 && !g; s++) {
+      const c = generateGalaxy(s, t);
+      if (c.type === t) g = c;
+    }
+    if (!g) return false;
+    for (let i = 0; i < 3000; i++) {
+      const a = (i / 3000) * Math.PI * 2;
+      const rad = ((i * 7) % 130) / 100; // 0..1.3
+      const d = galaxyDensity(rad * Math.cos(a), rad * Math.sin(a), g);
+      if (!Number.isFinite(d) || d < 0) return false;
+      if (rad > 1.05 && d !== 0) return false;
+    }
+  }
+  return true;
+});
+
+ok('galaxyDensity: disc cores bright, ring core dim vs annulus', () => {
+  const get = (t) => {
+    for (let s = 0; s < 9999; s++) {
+      const c = generateGalaxy(s, t);
+      if (c.type === t) return c;
+    }
+    return null;
+  };
+  const sp = get('spiral');
+  if (galaxyDensity(0, 0, sp) < 0.5) return false;
+  const el = get('elliptical');
+  if (galaxyDensity(0, 0, el) < 0.5) return false;
+  const ring = get('ring');
+  const centerD = galaxyDensity(0, 0, ring);
+  // sample the annulus at ringRadius
+  let annMax = 0;
+  for (let a = 0; a < Math.PI * 2; a += 0.2) {
+    annMax = Math.max(
+      annMax,
+      galaxyDensity(
+        ring.params.ringRadius * Math.cos(a),
+        ring.params.ringRadius * Math.sin(a),
+        ring,
+      ),
+    );
+  }
+  return annMax > centerD;
+});
+
+ok('galaxyDensity deterministic', () => {
+  const g = generateGalaxy(77777, 'barred');
+  return galaxyDensity(0.3, -0.4, g) === galaxyDensity(0.3, -0.4, g);
+});
 
 console.log(`space-map: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

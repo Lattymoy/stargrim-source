@@ -174,16 +174,18 @@ function clamp01(v) {
 /**
  * Generate a deterministic galaxy from a seed.
  * @param {number} galaxySeed
+ * @param {string|null} forceType  optional: override the rolled type (tuning)
  * @returns {{
  *   seed: number, name: string, type: string, orientation: number,
  *   hasBlackHole: boolean, params: object, nodeCount: number,
  *   nodes: Array<{ x: number, y: number, systemSeed: number, starClass: string, mag: number }>
  * }}
  */
-export function generateGalaxy(galaxySeed) {
+export function generateGalaxy(galaxySeed, forceType = null) {
   const seed = galaxySeed >>> 0;
   const rng = makeRng(seed);
-  const type = pickType(rng);
+  let type = pickType(rng);
+  if (forceType && GALAXY_TYPES.includes(forceType)) type = forceType;
   const orientation = rng() * Math.PI * 2;
   const params = buildParams(type, rng);
   const hasBlackHole = type === 'irregular' ? rng() < 0.5 : true;

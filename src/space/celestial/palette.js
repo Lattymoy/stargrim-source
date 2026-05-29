@@ -205,3 +205,12 @@ export const STARGATE_ENERGY_RAMPS = {
 export const STARGATE_ENERGY_RAMP_RGB = Object.fromEntries(
   Object.entries(STARGATE_ENERGY_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Top-down galaxy colorways: warm core, cooler arms/disc, dark dust. */
+export const GALAXY_PALETTES = {
+  classic: { core: [255, 238, 200], arm: [150, 180, 255], dust: [60, 30, 24] },
+  golden: { core: [255, 224, 160], arm: [232, 192, 132], dust: [70, 42, 28] },
+  azure: { core: [222, 236, 255], arm: [120, 170, 255], dust: [40, 34, 64] },
+  rose: { core: [255, 220, 226], arm: [214, 150, 212], dust: [62, 28, 42] },
+  emerald: { core: [226, 255, 232], arm: [120, 212, 172], dust: [28, 52, 42] },
+};

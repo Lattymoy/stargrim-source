@@ -1,40 +1,166 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>Celestial Tuner - Project Pace</title>
     <style>
-      :root { --bg: #04060c; --text: #c8ceda; --accent: #ffcf6f; }
-      * { box-sizing: border-box; margin: 0; padding: 0; }
-      html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
-        font-family: ui-monospace, Menlo, Consolas, monospace; touch-action: none; user-select: none; -webkit-user-select: none; }
-      #app { position: fixed; inset: 0; }
-      #stage { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; background: #04060c; }
-      #hud { position: absolute; top: 0; left: 0; right: 0; padding: 8px 10px; font-size: 11px; line-height: 1.5; pointer-events: none; z-index: 5; text-shadow: 0 1px 2px #000; }
-      #hud .ttl { color: var(--accent); font-weight: bold; }
-      #controls { position: absolute; top: 6px; right: 8px; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 74%; }
-      #controls button, #tune-panel button {
-        font-family: inherit; font-size: 11px; padding: 7px 9px; min-height: 34px;
-        background: #18223a; color: var(--text); border: 1px solid #2a3a5e; border-radius: 4px; }
-      #controls button.on { background: #3a2c10; border-color: #6e5420; color: var(--accent); }
-      #tune-panel { position: absolute; inset: 0; z-index: 10; background: rgba(4,6,12,0.95); padding: 12px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-      #tune-panel.hidden { display: none; }
-      #tune-panel h2 { font-size: 13px; margin-bottom: 8px; color: var(--accent); }
-      #tune-head { display: flex; justify-content: space-between; margin-bottom: 10px; }
-      .slider-row { margin-bottom: 12px; }
-      .slider-row label { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; }
-      .slider-row .val { color: var(--accent); }
-      .track { position: relative; height: 30px; touch-action: pan-y; }
-      .track-bar { position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: #1d2940; border-radius: 2px; }
-      .track-fill { position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; background: #6a5320; border-radius: 2px; }
-      .thumb { position: absolute; top: 50%; margin-top: -14px; width: 28px; height: 28px; margin-left: -14px; background: var(--accent); border-radius: 50%; }
+      :root {
+        --bg: #04060c;
+        --text: #c8ceda;
+        --accent: #ffcf6f;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        background: #04060c;
+      }
+      #hud {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 8px 10px;
+        font-size: 11px;
+        line-height: 1.5;
+        pointer-events: none;
+        z-index: 5;
+        text-shadow: 0 1px 2px #000;
+      }
+      #hud .ttl {
+        color: var(--accent);
+        font-weight: bold;
+      }
+      #controls {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        z-index: 6;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: flex-end;
+        max-width: 74%;
+      }
+      #controls button,
+      #tune-panel button {
+        font-family: inherit;
+        font-size: 11px;
+        padding: 7px 9px;
+        min-height: 34px;
+        background: #18223a;
+        color: var(--text);
+        border: 1px solid #2a3a5e;
+        border-radius: 4px;
+      }
+      #controls button.on {
+        background: #3a2c10;
+        border-color: #6e5420;
+        color: var(--accent);
+      }
+      #tune-panel {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        background: rgba(4, 6, 12, 0.95);
+        padding: 12px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      #tune-panel.hidden {
+        display: none;
+      }
+      #tune-panel h2 {
+        font-size: 13px;
+        margin-bottom: 8px;
+        color: var(--accent);
+      }
+      #tune-head {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .slider-row {
+        margin-bottom: 12px;
+      }
+      .slider-row label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        margin-bottom: 4px;
+      }
+      .slider-row .val {
+        color: var(--accent);
+      }
+      .track {
+        position: relative;
+        height: 30px;
+        touch-action: pan-y;
+      }
+      .track-bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        margin-top: -2px;
+        background: #1d2940;
+        border-radius: 2px;
+      }
+      .track-fill {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        height: 4px;
+        margin-top: -2px;
+        background: #6a5320;
+        border-radius: 2px;
+      }
+      .thumb {
+        position: absolute;
+        top: 50%;
+        margin-top: -14px;
+        width: 28px;
+        height: 28px;
+        margin-left: -14px;
+        background: var(--accent);
+        border-radius: 50%;
+      }
     </style>
   </head>
   <body>
     <div id="app">
       <canvas id="stage"></canvas>
-      <div id="hud"><div class="ttl" id="hud-ttl">-</div><div id="hud-sub">-</div></div>
+      <div id="hud">
+        <div class="ttl" id="hud-ttl">-</div>
+        <div id="hud-sub">-</div>
+      </div>
       <div id="controls">
         <button id="body-btn">BODY</button>
         <button id="var-btn">VARIANT</button>
@@ -43,19 +169,35 @@
         <button id="tune-btn">TUNE</button>
       </div>
       <div id="tune-panel" class="hidden">
-        <div id="tune-head"><h2 id="tune-title">TUNING</h2><button id="tune-close">CLOSE</button></div>
-        <button id="copy-tune" style="margin-bottom:10px;">COPY TUNING</button>
+        <div id="tune-head">
+          <h2 id="tune-title">TUNING</h2>
+          <button id="tune-close">CLOSE</button>
+        </div>
+        <button id="copy-tune" style="margin-bottom: 10px">COPY TUNING</button>
         <div id="sliders"></div>
       </div>
     </div>
 
     <script type="module">
-      import { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant } from './src/space/celestial/index.js';
+      import {
+        renderStar,
+        STAR_TUNING,
+        STAR_RAMPS,
+        renderGasGiant,
+      } from './src/space/celestial/index.js';
       import { GAS_TUNING, GAS_VARIANTS } from './src/space/celestial/gasGiant.js';
       import { ROCK_TUNING, ROCK_VARIANTS, renderRock } from './src/space/celestial/rocky.js';
       import { ICE_TUNING, ICE_VARIANTS, renderIce } from './src/space/celestial/ice.js';
-      import { SCORCHED_TUNING, SCORCHED_VARIANTS, renderScorched } from './src/space/celestial/scorched.js';
-      import { TEMPERATE_TUNING, TEMPERATE_VARIANTS, renderTemperate } from './src/space/celestial/temperate.js';
+      import {
+        SCORCHED_TUNING,
+        SCORCHED_VARIANTS,
+        renderScorched,
+      } from './src/space/celestial/scorched.js';
+      import {
+        TEMPERATE_TUNING,
+        TEMPERATE_VARIANTS,
+        renderTemperate,
+      } from './src/space/celestial/temperate.js';
       import { STATION_TUNING, renderStation } from './src/space/celestial/station.js';
       import { BLACKHOLE_TUNING, renderBlackHole } from './src/space/celestial/blackHole.js';
       import { NEUTRON_TUNING, renderNeutronStar } from './src/space/celestial/neutronStar.js';
@@ -70,16 +212,36 @@
       import { DERELICT_TUNING, renderDerelict } from './src/space/celestial/derelict.js';
       import { CRACKED_TUNING, renderCrackedCore } from './src/space/celestial/crackedCore.js';
       import { LAVA_RAMPS } from './src/space/celestial/palette.js';
+      import {
+        GALAXY_RENDER_TUNING,
+        renderGalaxy,
+        GALAXY_TYPES,
+      } from './src/space/map/galaxyRender.js';
       import { STATION_ACCENTS } from './src/space/celestial/palette.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
       const canvas = document.getElementById('stage');
       const ctx = canvas.getContext('2d');
-      let W = 0, H = 0;
-      let panoCanvas = null; let skySeed = 20250529; let camAngle = 0;
-      function bakeSky() { if (W > 0 && H > 0) panoCanvas = renderPanorama(W * 3, H, skySeed); }
-      function resize() { W = window.innerWidth || 360; H = window.innerHeight || 640; canvas.width = W; canvas.height = H; ctx.imageSmoothingEnabled = false; bakeSky(); }
-      function hexA(hex, a) { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; }
+      let W = 0,
+        H = 0;
+      let panoCanvas = null;
+      let skySeed = 20250529;
+      let camAngle = 0;
+      function bakeSky() {
+        if (W > 0 && H > 0) panoCanvas = renderPanorama(W * 3, H, skySeed);
+      }
+      function resize() {
+        W = window.innerWidth || 360;
+        H = window.innerHeight || 640;
+        canvas.width = W;
+        canvas.height = H;
+        ctx.imageSmoothingEnabled = false;
+        bakeSky();
+      }
+      function hexA(hex, a) {
+        const [r, g, b] = hexRgb(hex);
+        return `rgba(${r},${g},${b},${a})`;
+      }
 
       const STAR_CLASSES = Object.keys(STAR_RAMPS);
 
@@ -90,122 +252,408 @@
         star: {
           label: 'STAR',
           tuning: { ...STAR_TUNING, BLOOM: 0.32, BLOOM_R: 2.2 },
-          variants: STAR_CLASSES, variantLabel: 'CLASS',
-          sliders: ['VARIANCE', 'NATIVE', 'SURFACE', 'LIMB', 'GRAN_FREQ', 'GRAN_OCT', 'GRAN_LO', 'FLARE_FREQ', 'FLARE_THRESH', 'FLARE_BOOST', 'CORONA', 'CORONA_DENSITY', 'BLOOM', 'BLOOM_R', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderStar({ classId: STAR_CLASSES[vi], seed, rotation: rot, tuning: T }),
+          variants: STAR_CLASSES,
+          variantLabel: 'CLASS',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'SURFACE',
+            'LIMB',
+            'GRAN_FREQ',
+            'GRAN_OCT',
+            'GRAN_LO',
+            'FLARE_FREQ',
+            'FLARE_THRESH',
+            'FLARE_BOOST',
+            'CORONA',
+            'CORONA_DENSITY',
+            'BLOOM',
+            'BLOOM_R',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderStar({ classId: STAR_CLASSES[vi], seed, rotation: rot, tuning: T }),
           post: (T, vi, cxs, cys, surfaceR, scale) => {
             if (T.BLOOM <= 0) return;
-            const r0 = surfaceR * scale, r1 = surfaceR * scale * T.BLOOM_R;
+            const r0 = surfaceR * scale,
+              r1 = surfaceR * scale * T.BLOOM_R;
             const ramp = STAR_RAMPS[STAR_CLASSES[vi]];
             const grad = ctx.createRadialGradient(cxs, cys, r0 * 0.5, cxs, cys, r1);
             grad.addColorStop(0, hexA(ramp[4], T.BLOOM));
             grad.addColorStop(0.5, hexA(ramp[2], T.BLOOM * 0.5));
             grad.addColorStop(1, hexA(ramp[0], 0));
-            ctx.fillStyle = grad; ctx.fillRect(cxs - r1, cys - r1, r1 * 2, r1 * 2);
+            ctx.fillStyle = grad;
+            ctx.fillRect(cxs - r1, cys - r1, r1 * 2, r1 * 2);
           },
         },
         gas: {
           label: 'GAS GIANT',
           tuning: { ...GAS_TUNING },
-          variants: GAS_VARIANTS, variantLabel: 'VARIANT',
-          sliders: ['VARIANCE', 'RING_CHANCE', 'NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'BAND_FREQ', 'BAND_WARP', 'TURB_FREQ', 'DETAIL_FREQ', 'DETAIL_AMP', 'STORM_W', 'STORM_H', 'STORM_STRENGTH', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderGasGiant({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: GAS_VARIANTS,
+          variantLabel: 'VARIANT',
+          sliders: [
+            'VARIANCE',
+            'RING_CHANCE',
+            'NATIVE',
+            'SURFACE',
+            'AMBIENT',
+            'LIGHT_Z',
+            'LIGHT_ANGLE',
+            'ALBEDO_LO',
+            'BAND_FREQ',
+            'BAND_WARP',
+            'TURB_FREQ',
+            'DETAIL_FREQ',
+            'DETAIL_AMP',
+            'STORM_W',
+            'STORM_H',
+            'STORM_STRENGTH',
+            'ATMO_THICK',
+            'ATMO_STRENGTH',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderGasGiant({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         rock: {
           label: 'BARREN / MOON',
           tuning: { ...ROCK_TUNING },
-          variants: ROCK_VARIANTS, variantLabel: 'VARIANT',
-          sliders: ['VARIANCE', 'NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'ROCK_FREQ', 'ROCK_OCT', 'ROCK_CONTRAST', 'ROCK_BASE', 'CRATER_COUNT', 'CRATER_MIN', 'CRATER_MAX', 'CRATER_DEPTH', 'CRATER_RIM', 'ROT_SPEED'],
+          variants: ROCK_VARIANTS,
+          variantLabel: 'VARIANT',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'SURFACE',
+            'AMBIENT',
+            'LIGHT_Z',
+            'LIGHT_ANGLE',
+            'ALBEDO_LO',
+            'ROCK_FREQ',
+            'ROCK_OCT',
+            'ROCK_CONTRAST',
+            'ROCK_BASE',
+            'CRATER_COUNT',
+            'CRATER_MIN',
+            'CRATER_MAX',
+            'CRATER_DEPTH',
+            'CRATER_RIM',
+            'ROT_SPEED',
+          ],
           render: (seed, rot, T, vi) => renderRock({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         ice: {
           label: 'ICE',
           tuning: { ...ICE_TUNING },
-          variants: ICE_VARIANTS, variantLabel: 'VARIANT',
-          sliders: ['VARIANCE', 'NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'ICE_FREQ', 'ICE_OCT', 'ICE_CONTRAST', 'ICE_BASE', 'CRACK_FREQ', 'CRACK_WIDTH', 'CRACK_DEPTH', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
+          variants: ICE_VARIANTS,
+          variantLabel: 'VARIANT',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'SURFACE',
+            'AMBIENT',
+            'LIGHT_Z',
+            'LIGHT_ANGLE',
+            'ALBEDO_LO',
+            'ICE_FREQ',
+            'ICE_OCT',
+            'ICE_CONTRAST',
+            'ICE_BASE',
+            'CRACK_FREQ',
+            'CRACK_WIDTH',
+            'CRACK_DEPTH',
+            'ATMO_THICK',
+            'ATMO_STRENGTH',
+            'ROT_SPEED',
+          ],
           render: (seed, rot, T, vi) => renderIce({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         scorched: {
           label: 'SCORCHED',
           tuning: { ...SCORCHED_TUNING },
-          variants: SCORCHED_VARIANTS, variantLabel: 'VARIANT',
-          sliders: ['VARIANCE', 'NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'CRUST_FREQ', 'CRUST_OCT', 'CRUST_CONTRAST', 'CRUST_BASE', 'LAVA_FREQ', 'LAVA_WIDTH', 'POOL_FREQ', 'POOL_THRESH', 'POOL_STRENGTH', 'LAVA_FLOOR', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderScorched({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: SCORCHED_VARIANTS,
+          variantLabel: 'VARIANT',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'SURFACE',
+            'AMBIENT',
+            'LIGHT_Z',
+            'LIGHT_ANGLE',
+            'ALBEDO_LO',
+            'CRUST_FREQ',
+            'CRUST_OCT',
+            'CRUST_CONTRAST',
+            'CRUST_BASE',
+            'LAVA_FREQ',
+            'LAVA_WIDTH',
+            'POOL_FREQ',
+            'POOL_THRESH',
+            'POOL_STRENGTH',
+            'LAVA_FLOOR',
+            'ATMO_THICK',
+            'ATMO_STRENGTH',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderScorched({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         temperate: {
           label: 'TEMPERATE',
           tuning: { ...TEMPERATE_TUNING },
-          variants: TEMPERATE_VARIANTS, variantLabel: 'LAND',
-          sliders: ['VARIANCE', 'NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'CONT_FREQ', 'CONT_OCT', 'SEA_LEVEL', 'LAND_FREQ', 'LAND_DETAIL', 'CAP_LAT', 'CAP_WOBBLE', 'CLOUD_FREQ', 'CLOUD_THRESH', 'CLOUD_DRIFT', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderTemperate({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: TEMPERATE_VARIANTS,
+          variantLabel: 'LAND',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'SURFACE',
+            'AMBIENT',
+            'LIGHT_Z',
+            'LIGHT_ANGLE',
+            'ALBEDO_LO',
+            'CONT_FREQ',
+            'CONT_OCT',
+            'SEA_LEVEL',
+            'LAND_FREQ',
+            'LAND_DETAIL',
+            'CAP_LAT',
+            'CAP_WOBBLE',
+            'CLOUD_FREQ',
+            'CLOUD_THRESH',
+            'CLOUD_DRIFT',
+            'ATMO_THICK',
+            'ATMO_STRENGTH',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderTemperate({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         station: {
           label: 'STATION',
           tuning: { ...STATION_TUNING },
-          variants: Object.keys(STATION_ACCENTS), variantLabel: 'ACCENT',
-          sliders: ['VARIANCE', 'NATIVE', 'CORE_HW', 'CORE_HH', 'CORE_R', 'RING_RX', 'RING_RY', 'RING_TH', 'PANEL_INNER', 'PANEL_OUTER', 'PANEL_HH', 'PANEL_GRID', 'WINDOWS', 'LIGHT_ANGLE', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderStation({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: Object.keys(STATION_ACCENTS),
+          variantLabel: 'ACCENT',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'CORE_HW',
+            'CORE_HH',
+            'CORE_R',
+            'RING_RX',
+            'RING_RY',
+            'RING_TH',
+            'PANEL_INNER',
+            'PANEL_OUTER',
+            'PANEL_HH',
+            'PANEL_GRID',
+            'WINDOWS',
+            'LIGHT_ANGLE',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderStation({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         blackhole: {
           label: 'BLACK HOLE',
           tuning: { ...BLACKHOLE_TUNING },
-          variants: Object.keys(BH_DISK_RAMPS), variantLabel: 'DISK',
-          sliders: ['VARIANCE', 'NATIVE', 'SHADOW', 'TILT', 'DISK_IN', 'DISK_OUT', 'PHOTON', 'DOPPLER', 'DOPPLER_COLOR', 'SWIRL', 'SPIRAL', 'INNER', 'LENS', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderBlackHole({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: Object.keys(BH_DISK_RAMPS),
+          variantLabel: 'DISK',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'SHADOW',
+            'TILT',
+            'DISK_IN',
+            'DISK_OUT',
+            'PHOTON',
+            'DOPPLER',
+            'DOPPLER_COLOR',
+            'SWIRL',
+            'SPIRAL',
+            'INNER',
+            'LENS',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderBlackHole({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         neutron: {
           label: 'NEUTRON STAR',
           tuning: { ...NEUTRON_TUNING },
-          variants: Object.keys(NEUTRON_RAMPS), variantLabel: 'COLOR',
-          sliders: ['VARIANCE', 'NATIVE', 'CORE', 'JET_LEN', 'JET_W', 'JET_ANGLE', 'GLOW', 'PULSE', 'KNOT_SPEED', 'RING_CHANCE', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderNeutronStar({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: Object.keys(NEUTRON_RAMPS),
+          variantLabel: 'COLOR',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'CORE',
+            'JET_LEN',
+            'JET_W',
+            'JET_ANGLE',
+            'GLOW',
+            'PULSE',
+            'KNOT_SPEED',
+            'RING_CHANCE',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderNeutronStar({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         comet: {
           label: 'COMET',
           tuning: { ...COMET_TUNING },
-          variants: Object.keys(COMET_ION_RAMPS), variantLabel: 'TAIL',
-          sliders: ['VARIANCE', 'NATIVE', 'NUC', 'COMA', 'COMA_R', 'ION_LEN', 'ION_W', 'DUST_LEN', 'DUST_W', 'DUST_CURVE', 'SUN_ANGLE', 'FLOW', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderComet({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: Object.keys(COMET_ION_RAMPS),
+          variantLabel: 'TAIL',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'NUC',
+            'COMA',
+            'COMA_R',
+            'ION_LEN',
+            'ION_W',
+            'DUST_LEN',
+            'DUST_W',
+            'DUST_CURVE',
+            'SUN_ANGLE',
+            'FLOW',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderComet({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         asteroid: {
           label: 'ASTEROID',
           tuning: { ...ASTEROID_TUNING },
-          variants: Object.keys(ROCK_RAMPS), variantLabel: 'ROCK',
-          sliders: ['VARIANCE', 'NATIVE', 'COUNT', 'SPREAD', 'SIZE', 'IRREGULAR', 'LUMPS', 'ELONGATE', 'CRATERS', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderAsteroid({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: Object.keys(ROCK_RAMPS),
+          variantLabel: 'ROCK',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'COUNT',
+            'SPREAD',
+            'SIZE',
+            'IRREGULAR',
+            'LUMPS',
+            'ELONGATE',
+            'CRATERS',
+            'AMBIENT',
+            'LIGHT_Z',
+            'LIGHT_ANGLE',
+            'ALBEDO_LO',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderAsteroid({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         stargate: {
           label: 'STARGATE',
           tuning: { ...STARGATE_TUNING },
-          variants: Object.keys(STARGATE_ENERGY_RAMPS), variantLabel: 'ENERGY',
-          sliders: ['VARIANCE', 'NATIVE', 'RING_OUT', 'RING_IN', 'SEGMENTS', 'NODE_EVERY', 'RIM_W', 'RIM_GLOW', 'SWIRL_ARMS', 'SWIRL_SPEED', 'SPIRAL', 'CORE', 'PULSE', 'AMBIENT', 'LIGHT_ANGLE', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderStargate({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: Object.keys(STARGATE_ENERGY_RAMPS),
+          variantLabel: 'ENERGY',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'RING_OUT',
+            'RING_IN',
+            'SEGMENTS',
+            'NODE_EVERY',
+            'RIM_W',
+            'RIM_GLOW',
+            'SWIRL_ARMS',
+            'SWIRL_SPEED',
+            'SPIRAL',
+            'CORE',
+            'PULSE',
+            'AMBIENT',
+            'LIGHT_ANGLE',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderStargate({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
         derelict: {
           label: 'DERELICT',
           tuning: { ...DERELICT_TUNING },
-          variants: ['default'], variantLabel: 'WRECK',
-          sliders: ['VARIANCE', 'NATIVE', 'LENGTH', 'WIDTH', 'SEGMENTS', 'DAMAGE', 'BREACH', 'SCORCH', 'FRAGMENTS', 'FLICKER', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ROT_SPEED'],
+          variants: ['default'],
+          variantLabel: 'WRECK',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'LENGTH',
+            'WIDTH',
+            'SEGMENTS',
+            'DAMAGE',
+            'BREACH',
+            'SCORCH',
+            'FRAGMENTS',
+            'FLICKER',
+            'AMBIENT',
+            'LIGHT_Z',
+            'LIGHT_ANGLE',
+            'ROT_SPEED',
+          ],
           render: (seed, rot, T) => renderDerelict({ seed, rotation: rot, tuning: T }),
           post: null,
         },
         cracked: {
           label: 'CRACKED CORE',
           tuning: { ...CRACKED_TUNING },
-          variants: Object.keys(LAVA_RAMPS), variantLabel: 'CORE',
-          sliders: ['VARIANCE', 'NATIVE', 'SIZE', 'IRREGULAR', 'LUMPS', 'RIFT_W', 'RIFT_BULGE', 'HEAT_EDGE', 'CORE_GLOW', 'PLUMES', 'PLUME_LEN', 'DEBRIS', 'DEBRIS_RING', 'CRUST_DARK', 'PULSE', 'FLOW', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ROT_SPEED'],
-          render: (seed, rot, T, vi) => renderCrackedCore({ seed, rotation: rot, tuning: T, variant: vi }),
+          variants: Object.keys(LAVA_RAMPS),
+          variantLabel: 'CORE',
+          sliders: [
+            'VARIANCE',
+            'NATIVE',
+            'SIZE',
+            'IRREGULAR',
+            'LUMPS',
+            'RIFT_W',
+            'RIFT_BULGE',
+            'HEAT_EDGE',
+            'CORE_GLOW',
+            'PLUMES',
+            'PLUME_LEN',
+            'DEBRIS',
+            'DEBRIS_RING',
+            'CRUST_DARK',
+            'PULSE',
+            'FLOW',
+            'AMBIENT',
+            'LIGHT_Z',
+            'LIGHT_ANGLE',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderCrackedCore({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
+        galaxy: {
+          label: 'GALAXY',
+          tuning: { ...GALAXY_RENDER_TUNING },
+          variants: GALAXY_TYPES,
+          variantLabel: 'TYPE',
+          sliders: [
+            'NATIVE',
+            'HAZE',
+            'CORE',
+            'ARM_WIDTH',
+            'DUST',
+            'TURB',
+            'POINTS',
+            'BH_SIZE',
+            'ROT_SPEED',
+          ],
+          render: (seed, rot, T, vi) =>
+            renderGalaxy({ seed, rotation: rot, tuning: T, forceType: GALAXY_TYPES[vi] }),
           post: null,
         },
       };
@@ -213,43 +661,167 @@
       const RANGES = {
         VARIANCE: [0, 1, 0.05],
         RING_CHANCE: [0, 1, 0.05],
-        NATIVE: [16, 96, 2], SURFACE: [0.5, 0.95, 0.01], LIMB: [0.1, 1.5, 0.05],
-        GRAN_FREQ: [2, 14, 0.5], GRAN_OCT: [1, 4, 1], GRAN_LO: [0.3, 0.95, 0.02],
-        FLARE_FREQ: [2, 12, 0.5], FLARE_THRESH: [0.5, 0.95, 0.01], FLARE_BOOST: [0.05, 0.6, 0.05],
-        CORONA: [0.74, 1.0, 0.01], CORONA_DENSITY: [0, 0.9, 0.05], BLOOM: [0, 0.6, 0.02], BLOOM_R: [1.2, 3.5, 0.1],
+        NATIVE: [16, 96, 2],
+        SURFACE: [0.5, 0.95, 0.01],
+        LIMB: [0.1, 1.5, 0.05],
+        GRAN_FREQ: [2, 14, 0.5],
+        GRAN_OCT: [1, 4, 1],
+        GRAN_LO: [0.3, 0.95, 0.02],
+        FLARE_FREQ: [2, 12, 0.5],
+        FLARE_THRESH: [0.5, 0.95, 0.01],
+        FLARE_BOOST: [0.05, 0.6, 0.05],
+        CORONA: [0.74, 1.0, 0.01],
+        CORONA_DENSITY: [0, 0.9, 0.05],
+        BLOOM: [0, 0.6, 0.02],
+        BLOOM_R: [1.2, 3.5, 0.1],
         ROT_SPEED: [0, 6, 0.1],
-        AMBIENT: [0, 0.3, 0.01], LIGHT_Z: [0.1, 0.9, 0.05], LIGHT_ANGLE: [0, 360, 5], ALBEDO_LO: [0.2, 0.7, 0.02],
-        BAND_FREQ: [3, 20, 1], BAND_WARP: [0, 1.2, 0.05], TURB_FREQ: [2, 12, 0.5],
-        DETAIL_FREQ: [3, 16, 0.5], DETAIL_AMP: [0, 0.4, 0.02],
-        STORM_W: [0.2, 1.4, 0.05], STORM_H: [0.1, 0.7, 0.02], STORM_STRENGTH: [0, 1, 0.05],
-        ATMO_THICK: [0, 0.15, 0.01], ATMO_STRENGTH: [0, 1, 0.05],
-        ROCK_FREQ: [3, 14, 0.5], ROCK_OCT: [1, 4, 1], ROCK_CONTRAST: [0, 1, 0.05], ROCK_BASE: [0.3, 0.7, 0.02],
-        CRATER_COUNT: [0, 30, 1], CRATER_MIN: [0.05, 0.3, 0.01], CRATER_MAX: [0.2, 0.6, 0.02], CRATER_DEPTH: [0, 0.7, 0.05], CRATER_RIM: [0, 0.6, 0.05],
-        ICE_FREQ: [3, 12, 0.5], ICE_OCT: [1, 4, 1], ICE_CONTRAST: [0, 0.8, 0.05], ICE_BASE: [0.5, 0.95, 0.02],
-        CRACK_FREQ: [3, 14, 0.5], CRACK_WIDTH: [0.05, 0.4, 0.01], CRACK_DEPTH: [0, 0.7, 0.05],
-        CRUST_FREQ: [3, 14, 0.5], CRUST_OCT: [1, 4, 1], CRUST_CONTRAST: [0, 1, 0.05], CRUST_BASE: [0.2, 0.6, 0.02],
-        LAVA_FREQ: [2, 12, 0.5], LAVA_WIDTH: [0.05, 0.5, 0.01], POOL_FREQ: [1, 8, 0.5], POOL_THRESH: [0.4, 0.85, 0.02], POOL_STRENGTH: [0, 1, 0.05], LAVA_FLOOR: [0.1, 0.6, 0.05],
-        CONT_FREQ: [1.5, 8, 0.5], CONT_OCT: [1, 5, 1], SEA_LEVEL: [0.1, 0.4, 0.01], LAND_FREQ: [3, 14, 0.5], LAND_DETAIL: [0, 0.5, 0.02],
-        CAP_LAT: [0.6, 1.5, 0.05], CAP_WOBBLE: [0, 0.6, 0.05], CLOUD_FREQ: [2, 10, 0.5], CLOUD_THRESH: [0.15, 0.45, 0.01], CLOUD_DRIFT: [0.5, 2, 0.05],
-        CORE_HW: [4, 10, 1], CORE_HH: [8, 24, 1], CORE_R: [2, 8, 1], RING_RX: [12, 28, 1], RING_RY: [4, 14, 1], RING_TH: [0.08, 0.3, 0.01],
-        PANEL_INNER: [5, 14, 1], PANEL_OUTER: [16, 30, 1], PANEL_HH: [3, 10, 1], PANEL_GRID: [2, 8, 1], WINDOWS: [4, 18, 1],
-        SHADOW: [0.2, 0.42, 0.01], TILT: [0.12, 0.7, 0.02], DISK_IN: [1.05, 1.5, 0.05], DISK_OUT: [1.8, 3.2, 0.05], PHOTON: [0.02, 0.12, 0.01], DOPPLER: [0, 1, 0.05], SWIRL: [0, 2, 0.1], HALO: [0, 1.2, 0.05],
-        CORE: [0.05, 0.18, 0.01], JET_LEN: [0.4, 1.0, 0.02], JET_W: [0.02, 0.14, 0.01], JET_ANGLE: [-45, 45, 1], GLOW: [0, 1.2, 0.05], PULSE: [4, 16, 0.5], KNOT_SPEED: [0, 8, 0.2],
-        DOPPLER_COLOR: [0, 2.5, 0.1], SPIRAL: [1, 5, 0.1], INNER: [0, 2, 0.05], LENS: [0, 1.5, 0.05],
-        NUC: [0.02, 0.1, 0.005], COMA: [0, 1, 0.05], COMA_R: [0.06, 0.24, 0.01], ION_LEN: [0.4, 1.2, 0.02], ION_W: [0.02, 0.1, 0.005],
-        DUST_LEN: [0.3, 0.95, 0.02], DUST_W: [0.06, 0.26, 0.01], DUST_CURVE: [0, 1.2, 0.05], SUN_ANGLE: [0, 360, 5], FLOW: [0, 5, 0.1],
-        SIZE: [0.35, 0.95, 0.02], IRREGULAR: [0.1, 0.8, 0.02], LUMPS: [1.5, 6, 0.25], ELONGATE: [0, 0.8, 0.05], CRATERS: [0, 16, 1], COUNT: [1, 24, 1], SPREAD: [0.2, 0.95, 0.05],
-        RING_OUT: [0.7, 0.98, 0.02], RING_IN: [0.4, 0.72, 0.02], SEGMENTS: [3, 20, 1], NODE_EVERY: [1, 6, 1], RIM_W: [0.05, 0.4, 0.02], RIM_GLOW: [0, 1, 0.05], SWIRL_ARMS: [1, 6, 1], SWIRL_SPEED: [0, 4, 0.1], CORE: [0.05, 0.4, 0.02],
-        LENGTH: [0.4, 0.95, 0.02], WIDTH: [0.1, 0.4, 0.02], DAMAGE: [0, 0.85, 0.05], BREACH: [0, 0.9, 0.05], SCORCH: [0, 1, 0.05], FRAGMENTS: [0, 8, 1], FLICKER: [0, 1, 0.05],
+        AMBIENT: [0, 0.3, 0.01],
+        LIGHT_Z: [0.1, 0.9, 0.05],
+        LIGHT_ANGLE: [0, 360, 5],
+        ALBEDO_LO: [0.2, 0.7, 0.02],
+        BAND_FREQ: [3, 20, 1],
+        BAND_WARP: [0, 1.2, 0.05],
+        TURB_FREQ: [2, 12, 0.5],
+        DETAIL_FREQ: [3, 16, 0.5],
+        DETAIL_AMP: [0, 0.4, 0.02],
+        STORM_W: [0.2, 1.4, 0.05],
+        STORM_H: [0.1, 0.7, 0.02],
+        STORM_STRENGTH: [0, 1, 0.05],
+        ATMO_THICK: [0, 0.15, 0.01],
+        ATMO_STRENGTH: [0, 1, 0.05],
+        ROCK_FREQ: [3, 14, 0.5],
+        ROCK_OCT: [1, 4, 1],
+        ROCK_CONTRAST: [0, 1, 0.05],
+        ROCK_BASE: [0.3, 0.7, 0.02],
+        CRATER_COUNT: [0, 30, 1],
+        CRATER_MIN: [0.05, 0.3, 0.01],
+        CRATER_MAX: [0.2, 0.6, 0.02],
+        CRATER_DEPTH: [0, 0.7, 0.05],
+        CRATER_RIM: [0, 0.6, 0.05],
+        ICE_FREQ: [3, 12, 0.5],
+        ICE_OCT: [1, 4, 1],
+        ICE_CONTRAST: [0, 0.8, 0.05],
+        ICE_BASE: [0.5, 0.95, 0.02],
+        CRACK_FREQ: [3, 14, 0.5],
+        CRACK_WIDTH: [0.05, 0.4, 0.01],
+        CRACK_DEPTH: [0, 0.7, 0.05],
+        CRUST_FREQ: [3, 14, 0.5],
+        CRUST_OCT: [1, 4, 1],
+        CRUST_CONTRAST: [0, 1, 0.05],
+        CRUST_BASE: [0.2, 0.6, 0.02],
+        LAVA_FREQ: [2, 12, 0.5],
+        LAVA_WIDTH: [0.05, 0.5, 0.01],
+        POOL_FREQ: [1, 8, 0.5],
+        POOL_THRESH: [0.4, 0.85, 0.02],
+        POOL_STRENGTH: [0, 1, 0.05],
+        LAVA_FLOOR: [0.1, 0.6, 0.05],
+        CONT_FREQ: [1.5, 8, 0.5],
+        CONT_OCT: [1, 5, 1],
+        SEA_LEVEL: [0.1, 0.4, 0.01],
+        LAND_FREQ: [3, 14, 0.5],
+        LAND_DETAIL: [0, 0.5, 0.02],
+        CAP_LAT: [0.6, 1.5, 0.05],
+        CAP_WOBBLE: [0, 0.6, 0.05],
+        CLOUD_FREQ: [2, 10, 0.5],
+        CLOUD_THRESH: [0.15, 0.45, 0.01],
+        CLOUD_DRIFT: [0.5, 2, 0.05],
+        CORE_HW: [4, 10, 1],
+        CORE_HH: [8, 24, 1],
+        CORE_R: [2, 8, 1],
+        RING_RX: [12, 28, 1],
+        RING_RY: [4, 14, 1],
+        RING_TH: [0.08, 0.3, 0.01],
+        PANEL_INNER: [5, 14, 1],
+        PANEL_OUTER: [16, 30, 1],
+        PANEL_HH: [3, 10, 1],
+        PANEL_GRID: [2, 8, 1],
+        WINDOWS: [4, 18, 1],
+        SHADOW: [0.2, 0.42, 0.01],
+        TILT: [0.12, 0.7, 0.02],
+        DISK_IN: [1.05, 1.5, 0.05],
+        DISK_OUT: [1.8, 3.2, 0.05],
+        PHOTON: [0.02, 0.12, 0.01],
+        DOPPLER: [0, 1, 0.05],
+        SWIRL: [0, 2, 0.1],
+        HALO: [0, 1.2, 0.05],
+        CORE: [0.05, 0.18, 0.01],
+        JET_LEN: [0.4, 1.0, 0.02],
+        JET_W: [0.02, 0.14, 0.01],
+        JET_ANGLE: [-45, 45, 1],
+        GLOW: [0, 1.2, 0.05],
+        PULSE: [4, 16, 0.5],
+        KNOT_SPEED: [0, 8, 0.2],
+        DOPPLER_COLOR: [0, 2.5, 0.1],
+        SPIRAL: [1, 5, 0.1],
+        INNER: [0, 2, 0.05],
+        LENS: [0, 1.5, 0.05],
+        NUC: [0.02, 0.1, 0.005],
+        COMA: [0, 1, 0.05],
+        COMA_R: [0.06, 0.24, 0.01],
+        ION_LEN: [0.4, 1.2, 0.02],
+        ION_W: [0.02, 0.1, 0.005],
+        DUST_LEN: [0.3, 0.95, 0.02],
+        DUST_W: [0.06, 0.26, 0.01],
+        DUST_CURVE: [0, 1.2, 0.05],
+        SUN_ANGLE: [0, 360, 5],
+        FLOW: [0, 5, 0.1],
+        SIZE: [0.35, 0.95, 0.02],
+        IRREGULAR: [0.1, 0.8, 0.02],
+        LUMPS: [1.5, 6, 0.25],
+        ELONGATE: [0, 0.8, 0.05],
+        CRATERS: [0, 16, 1],
+        COUNT: [1, 24, 1],
+        SPREAD: [0.2, 0.95, 0.05],
+        RING_OUT: [0.7, 0.98, 0.02],
+        RING_IN: [0.4, 0.72, 0.02],
+        SEGMENTS: [3, 20, 1],
+        NODE_EVERY: [1, 6, 1],
+        RIM_W: [0.05, 0.4, 0.02],
+        RIM_GLOW: [0, 1, 0.05],
+        SWIRL_ARMS: [1, 6, 1],
+        SWIRL_SPEED: [0, 4, 0.1],
+        CORE: [0.05, 0.4, 0.02],
+        LENGTH: [0.4, 0.95, 0.02],
+        WIDTH: [0.1, 0.4, 0.02],
+        DAMAGE: [0, 0.85, 0.05],
+        BREACH: [0, 0.9, 0.05],
+        SCORCH: [0, 1, 0.05],
+        FRAGMENTS: [0, 8, 1],
+        FLICKER: [0, 1, 0.05],
         CRUST_DARK: [0.6, 2, 0.05],
-        RIFT_W: [0.08, 0.36, 0.01], RIFT_BULGE: [0, 1, 0.05], HEAT_EDGE: [0.02, 0.3, 0.01], CORE_GLOW: [0.3, 1.6, 0.05], PLUMES: [0, 6, 1], PLUME_LEN: [0.2, 1, 0.05], DEBRIS: [0, 16, 1], DEBRIS_RING: [0.85, 1.5, 0.05],
+        RIFT_W: [0.08, 0.36, 0.01],
+        RIFT_BULGE: [0, 1, 0.05],
+        HEAT_EDGE: [0.02, 0.3, 0.01],
+        CORE_GLOW: [0.3, 1.6, 0.05],
+        PLUMES: [0, 6, 1],
+        PLUME_LEN: [0.2, 1, 0.05],
+        DEBRIS: [0, 16, 1],
+        DEBRIS_RING: [0.85, 1.5, 0.05],
+        HAZE: [0.3, 2, 0.05],
+        CORE: [0.3, 2.5, 0.05],
+        ARM_WIDTH: [0.4, 2, 0.05],
+        DUST: [0, 1.2, 0.05],
+        TURB: [0, 1.2, 0.05],
+        POINTS: [0, 2.5, 0.05],
+        BH_SIZE: [0.05, 0.35, 0.01],
       };
 
-      let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;
-      function body() { return BODIES[BODY_KEYS[bodyIdx]]; }
+      let bodyIdx = 0,
+        varIdx = 0,
+        seed = 77777,
+        rot = 0,
+        anim = true;
+      function body() {
+        return BODIES[BODY_KEYS[bodyIdx]];
+      }
 
       function draw() {
-        if (panoCanvas) { drawPanoramaSlice(ctx, panoCanvas, camAngle, W, H); } else { ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); }
+        if (panoCanvas) {
+          drawPanoramaSlice(ctx, panoCanvas, camAngle, W, H);
+        } else {
+          ctx.fillStyle = '#04060c';
+          ctx.fillRect(0, 0, W, H);
+        }
         const bd = body();
         const T = bd.tuning;
         const vi = varIdx % bd.variants.length;
@@ -257,8 +829,10 @@
         const target = Math.min(W, H) * 0.62;
         const scale = Math.max(1, Math.floor(target / N));
         const drawN = N * scale;
-        const dx = Math.round((W - drawN) / 2), dy = Math.round((H - drawN) / 2);
-        const cxs = dx + drawN / 2, cys = dy + drawN / 2;
+        const dx = Math.round((W - drawN) / 2),
+          dy = Math.round((H - drawN) / 2);
+        const cxs = dx + drawN / 2,
+          cys = dy + drawN / 2;
         if (bd.post) bd.post(T, vi, cxs, cys, surfaceR, scale);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(bodyC, dx, dy, drawN, drawN);
@@ -267,15 +841,38 @@
       }
 
       let last = performance.now();
-      function frame(now) { let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; if (anim) rot += (body().tuning.ROT_SPEED || 0) * dt; draw(); requestAnimationFrame(frame); }
+      function frame(now) {
+        let dt = (now - last) / 1000;
+        last = now;
+        if (dt > 0.05) dt = 0.05;
+        if (anim) rot += (body().tuning.ROT_SPEED || 0) * dt;
+        draw();
+        requestAnimationFrame(frame);
+      }
 
       const varBtn = document.getElementById('var-btn');
-      function refreshVarLabel() { varBtn.textContent = body().variantLabel; }
-      document.getElementById('body-btn').addEventListener('click', () => { bodyIdx = (bodyIdx + 1) % BODY_KEYS.length; varIdx = 0; refreshVarLabel(); buildSliders(); });
-      varBtn.addEventListener('click', () => { varIdx = (varIdx + 1) % body().variants.length; });
-      document.getElementById('new-btn').addEventListener('click', () => { seed = (Math.random() * 0xffffffff) >>> 0; skySeed = (Math.random() * 0xffffffff) >>> 0; bakeSky(); });
+      function refreshVarLabel() {
+        varBtn.textContent = body().variantLabel;
+      }
+      document.getElementById('body-btn').addEventListener('click', () => {
+        bodyIdx = (bodyIdx + 1) % BODY_KEYS.length;
+        varIdx = 0;
+        refreshVarLabel();
+        buildSliders();
+      });
+      varBtn.addEventListener('click', () => {
+        varIdx = (varIdx + 1) % body().variants.length;
+      });
+      document.getElementById('new-btn').addEventListener('click', () => {
+        seed = (Math.random() * 0xffffffff) >>> 0;
+        skySeed = (Math.random() * 0xffffffff) >>> 0;
+        bakeSky();
+      });
       const animBtn = document.getElementById('anim-btn');
-      animBtn.addEventListener('click', () => { anim = !anim; animBtn.classList.toggle('on', anim); });
+      animBtn.addEventListener('click', () => {
+        anim = !anim;
+        animBtn.classList.toggle('on', anim);
+      });
 
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
@@ -284,55 +881,118 @@
         const T = body().tuning;
         for (const key of body().sliders) {
           const [min, max, step] = RANGES[key];
-          const row = document.createElement('div'); row.className = 'slider-row';
+          const row = document.createElement('div');
+          row.className = 'slider-row';
           const lbl = document.createElement('label');
-          const name = document.createElement('span'); name.textContent = key;
-          const val = document.createElement('span'); val.className = 'val';
-          lbl.appendChild(name); lbl.appendChild(val);
-          const track = document.createElement('div'); track.className = 'track';
-          const bar = document.createElement('div'); bar.className = 'track-bar';
-          const fill = document.createElement('div'); fill.className = 'track-fill';
-          const thumb = document.createElement('div'); thumb.className = 'thumb';
-          track.appendChild(bar); track.appendChild(fill); track.appendChild(thumb);
-          row.appendChild(lbl); row.appendChild(track); slidersBox.appendChild(row);
+          const name = document.createElement('span');
+          name.textContent = key;
+          const val = document.createElement('span');
+          val.className = 'val';
+          lbl.appendChild(name);
+          lbl.appendChild(val);
+          const track = document.createElement('div');
+          track.className = 'track';
+          const bar = document.createElement('div');
+          bar.className = 'track-bar';
+          const fill = document.createElement('div');
+          fill.className = 'track-fill';
+          const thumb = document.createElement('div');
+          thumb.className = 'thumb';
+          track.appendChild(bar);
+          track.appendChild(fill);
+          track.appendChild(thumb);
+          row.appendChild(lbl);
+          row.appendChild(track);
+          slidersBox.appendChild(row);
           const decimals = (String(step).split('.')[1] || '').length;
-          const fmt = (v) => decimals ? v.toFixed(decimals) : String(v);
+          const fmt = (v) => (decimals ? v.toFixed(decimals) : String(v));
           function applyValue(v) {
-            v = Math.round(v / step) * step; v = Math.max(min, Math.min(max, v)); v = +v.toFixed(6);
+            v = Math.round(v / step) * step;
+            v = Math.max(min, Math.min(max, v));
+            v = +v.toFixed(6);
             T[key] = v;
             const frac = (v - min) / (max - min);
-            thumb.style.left = (frac * 100) + '%'; fill.style.width = (frac * 100) + '%'; val.textContent = fmt(v);
+            thumb.style.left = frac * 100 + '%';
+            fill.style.width = frac * 100 + '%';
+            val.textContent = fmt(v);
           }
           applyValue(T[key] != null ? T[key] : min);
           let dragging = false;
-          function setFromClientX(clientX) { const r = track.getBoundingClientRect(); const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width)); applyValue(min + frac * (max - min)); }
-          thumb.addEventListener('pointerdown', (e) => { dragging = true; thumb.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); });
-          thumb.addEventListener('pointermove', (e) => { if (dragging) setFromClientX(e.clientX); });
-          const endDrag = (e) => { if (!dragging) return; dragging = false; try { thumb.releasePointerCapture(e.pointerId); } catch (err) { void err; } };
+          function setFromClientX(clientX) {
+            const r = track.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+            applyValue(min + frac * (max - min));
+          }
+          thumb.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            thumb.setPointerCapture(e.pointerId);
+            e.preventDefault();
+            e.stopPropagation();
+          });
+          thumb.addEventListener('pointermove', (e) => {
+            if (dragging) setFromClientX(e.clientX);
+          });
+          const endDrag = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            try {
+              thumb.releasePointerCapture(e.pointerId);
+            } catch (err) {
+              void err;
+            }
+          };
           thumb.addEventListener('pointerup', endDrag);
           thumb.addEventListener('pointercancel', endDrag);
         }
       }
-      buildSliders(); refreshVarLabel();
+      buildSliders();
+      refreshVarLabel();
       const tunePanel = document.getElementById('tune-panel');
-      document.getElementById('tune-btn').addEventListener('click', () => tunePanel.classList.remove('hidden'));
-      document.getElementById('tune-close').addEventListener('click', () => tunePanel.classList.add('hidden'));
+      document
+        .getElementById('tune-btn')
+        .addEventListener('click', () => tunePanel.classList.remove('hidden'));
+      document
+        .getElementById('tune-close')
+        .addEventListener('click', () => tunePanel.classList.add('hidden'));
       document.getElementById('copy-tune').addEventListener('click', async () => {
         const bd = body();
         const lines = bd.sliders.map((k) => `  ${k}: ${bd.tuning[k]},`).join('\n');
         const out = `// body: ${bd.label}  variant: ${bd.variants[varIdx % bd.variants.length]}  seed: ${seed}\nconst TUNING = {\n${lines}\n};`;
-        try { await navigator.clipboard.writeText(out); } catch { window.prompt('Copy this:', out); }
+        try {
+          await navigator.clipboard.writeText(out);
+        } catch {
+          window.prompt('Copy this:', out);
+        }
       });
 
       // Drag the sky to yaw the camera (rotate the panorama).
-      let skyDrag = false, skyLastX = 0;
-      canvas.addEventListener('pointerdown', (e) => { skyDrag = true; skyLastX = e.clientX; canvas.setPointerCapture(e.pointerId); });
-      canvas.addEventListener('pointermove', (e) => { if (!skyDrag || panoCanvas == null) return; camAngle -= ((e.clientX - skyLastX) / panoCanvas.width) * Math.PI * 2; skyLastX = e.clientX; });
-      const endSkyDrag = (e) => { if (!skyDrag) return; skyDrag = false; try { canvas.releasePointerCapture(e.pointerId); } catch (err) { void err; } };
+      let skyDrag = false,
+        skyLastX = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        skyDrag = true;
+        skyLastX = e.clientX;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!skyDrag || panoCanvas == null) return;
+        camAngle -= ((e.clientX - skyLastX) / panoCanvas.width) * Math.PI * 2;
+        skyLastX = e.clientX;
+      });
+      const endSkyDrag = (e) => {
+        if (!skyDrag) return;
+        skyDrag = false;
+        try {
+          canvas.releasePointerCapture(e.pointerId);
+        } catch (err) {
+          void err;
+        }
+      };
       canvas.addEventListener('pointerup', endSkyDrag);
       canvas.addEventListener('pointercancel', endSkyDrag);
 
-      resize(); window.addEventListener('resize', resize); requestAnimationFrame(frame);
+      resize();
+      window.addEventListener('resize', resize);
+      requestAnimationFrame(frame);
     </script>
   </body>
 </html>
