@@ -287,4 +287,38 @@ ok9('ring radii valid (rout > rin, sane tilt)', (() => {
 ok9('ring ramps 6-stop hex', Object.values(RING_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 
 console.log(`celestial-rings: ${p9} passed, ${f9} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 ? 1 : 0);
+
+// ── exotic classes: black hole + neutron star configs ──
+import { BH_DISK_RAMPS, NEUTRON_RAMPS } from '../src/space/celestial/palette.js';
+import { blackHoleConfig } from '../src/space/celestial/blackHole.js';
+import { neutronConfig } from '../src/space/celestial/neutronStar.js';
+
+let p10 = 0, f10 = 0;
+const okA = (n, c) => { if (c) p10++; else { f10++; console.error('FAIL:', n); } };
+
+okA('blackHoleConfig deterministic', (() => {
+  const a = blackHoleConfig(808), b = blackHoleConfig(808);
+  return a.style === b.style && a.dopplerSign === b.dopplerSign;
+})());
+okA('blackHoleConfig valid', (() => {
+  const keys = Object.keys(BH_DISK_RAMPS);
+  for (let s = 0; s < 300; s++) { const c = blackHoleConfig(s * 5003); if (!keys.includes(c.style) || (c.dopplerSign !== 1 && c.dopplerSign !== -1)) return false; }
+  return true;
+})());
+okA('neutronConfig deterministic', (() => {
+  const a = neutronConfig(909, 0.4), b = neutronConfig(909, 0.4);
+  return a.color === b.color && a.hasRing === b.hasRing;
+})());
+okA('neutron ring chance 0/1 bounds', (() => {
+  for (let s = 0; s < 200; s++) { if (neutronConfig(s * 31, 0).hasRing) return false; if (!neutronConfig(s * 31, 1).hasRing) return false; }
+  return true;
+})());
+okA('exotic configs vary across seeds', (() => {
+  const styles = new Set(), colors = new Set();
+  for (let s = 0; s < 200; s++) { styles.add(blackHoleConfig(s * 97).style); colors.add(neutronConfig(s * 89, 0.4).color); }
+  return styles.size >= 2 && colors.size >= 2;
+})());
+okA('exotic ramps 6-stop hex', [...Object.values(BH_DISK_RAMPS), ...Object.values(NEUTRON_RAMPS)].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+
+console.log(`celestial-exotic: ${p10} passed, ${f10} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 ? 1 : 0);

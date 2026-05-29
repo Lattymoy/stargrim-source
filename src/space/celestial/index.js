@@ -10,6 +10,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import { renderStar, STAR_TUNING } from './star.js';
+import { renderBlackHole } from './blackHole.js';
+import { renderNeutronStar } from './neutronStar.js';
 import { renderGasGiant } from './gasGiant.js';
 import { renderRock } from './rocky.js';
 import { renderIce } from './ice.js';
@@ -22,6 +24,8 @@ export {
   renderStar,
   STAR_TUNING,
   STAR_RAMPS,
+  renderBlackHole,
+  renderNeutronStar,
   renderGasGiant,
   renderRock,
   renderIce,
@@ -37,7 +41,11 @@ export {
  * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number } | null}
  */
 export function renderBody(spec) {
-  if (spec.type === 'star') return renderStar(spec);
+  if (spec.type === 'star') {
+    if (spec.classId === 'black_hole') return renderBlackHole(spec);
+    if (spec.classId === 'neutron_star') return renderNeutronStar(spec);
+    return renderStar(spec);
+  }
   if (spec.type === 'station') return renderStation(spec);
   if (spec.type === 'moon') {
     return renderRock({ ...spec, variant: spec.variant != null ? spec.variant : 0 });

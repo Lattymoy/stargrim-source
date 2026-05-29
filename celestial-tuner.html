@@ -57,6 +57,9 @@
       import { SCORCHED_TUNING, SCORCHED_VARIANTS, renderScorched } from './src/space/celestial/scorched.js';
       import { TEMPERATE_TUNING, TEMPERATE_VARIANTS, renderTemperate } from './src/space/celestial/temperate.js';
       import { STATION_TUNING, renderStation } from './src/space/celestial/station.js';
+      import { BLACKHOLE_TUNING, renderBlackHole } from './src/space/celestial/blackHole.js';
+      import { NEUTRON_TUNING, renderNeutronStar } from './src/space/celestial/neutronStar.js';
+      import { BH_DISK_RAMPS, NEUTRON_RAMPS } from './src/space/celestial/palette.js';
       import { STATION_ACCENTS } from './src/space/celestial/palette.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
@@ -138,6 +141,22 @@
           render: (seed, rot, T, vi) => renderStation({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
+        blackhole: {
+          label: 'BLACK HOLE',
+          tuning: { ...BLACKHOLE_TUNING },
+          variants: Object.keys(BH_DISK_RAMPS), variantLabel: 'DISK',
+          sliders: ['VARIANCE', 'NATIVE', 'SHADOW', 'TILT', 'DISK_IN', 'DISK_OUT', 'PHOTON', 'DOPPLER', 'SWIRL', 'HALO', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderBlackHole({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
+        neutron: {
+          label: 'NEUTRON STAR',
+          tuning: { ...NEUTRON_TUNING },
+          variants: Object.keys(NEUTRON_RAMPS), variantLabel: 'COLOR',
+          sliders: ['VARIANCE', 'NATIVE', 'CORE', 'JET_LEN', 'JET_W', 'JET_ANGLE', 'GLOW', 'PULSE', 'RING_CHANCE', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderNeutronStar({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -163,6 +182,8 @@
         CAP_LAT: [0.6, 1.5, 0.05], CAP_WOBBLE: [0, 0.6, 0.05], CLOUD_FREQ: [2, 10, 0.5], CLOUD_THRESH: [0.15, 0.45, 0.01], CLOUD_DRIFT: [0.5, 2, 0.05],
         CORE_HW: [4, 10, 1], CORE_HH: [8, 24, 1], CORE_R: [2, 8, 1], RING_RX: [12, 28, 1], RING_RY: [4, 14, 1], RING_TH: [0.08, 0.3, 0.01],
         PANEL_INNER: [5, 14, 1], PANEL_OUTER: [16, 30, 1], PANEL_HH: [3, 10, 1], PANEL_GRID: [2, 8, 1], WINDOWS: [4, 18, 1],
+        SHADOW: [0.2, 0.42, 0.01], TILT: [0.12, 0.7, 0.02], DISK_IN: [1.05, 1.5, 0.05], DISK_OUT: [1.8, 3.2, 0.05], PHOTON: [0.02, 0.12, 0.01], DOPPLER: [0, 1, 0.05], SWIRL: [0, 2, 0.1], HALO: [0, 1.2, 0.05],
+        CORE: [0.05, 0.18, 0.01], JET_LEN: [0.4, 1.0, 0.02], JET_W: [0.02, 0.14, 0.01], JET_ANGLE: [-45, 45, 1], GLOW: [0, 1.2, 0.05], PULSE: [1, 12, 0.5],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;

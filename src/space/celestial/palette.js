@@ -139,3 +139,22 @@ export const RING_RAMPS = {
 export const RING_RAMP_RGB = Object.fromEntries(
   Object.entries(RING_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Black-hole accretion-disk ramps (hot). Photon ring is near-white. */
+export const BH_DISK_RAMPS = {
+  fire: ['#2a0604', '#7a1a06', '#c85410', '#f59030', '#ffd070', '#fff4d8'],
+  plasma: ['#08142e', '#162a6e', '#3a5ac0', '#6a90e8', '#a8c8f8', '#ffffff'],
+};
+export const BH_DISK_RAMP_RGB = Object.fromEntries(
+  Object.entries(BH_DISK_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);
+
+/** Neutron-star ramps (blue-white core + jets), by colorway. */
+export const NEUTRON_RAMPS = {
+  ice: ['#08142e', '#1c3a6e', '#3a6ab0', '#6aa0e0', '#a8d0f8', '#ffffff'],
+  violet: ['#160a2e', '#341870', '#5a30b4', '#8a60e4', '#c0a0f8', '#ffffff'],
+  white: ['#1a1f2a', '#3a4250', '#646e80', '#9aa6b8', '#cdd6e6', '#ffffff'],
+};
+export const NEUTRON_RAMP_RGB = Object.fromEntries(
+  Object.entries(NEUTRON_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);
