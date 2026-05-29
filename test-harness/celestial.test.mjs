@@ -461,4 +461,29 @@ okG('hull has gaps (fractured)', (() => {
 })());
 
 console.log(`celestial-derelict: ${p16} passed, ${f16} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 + f15 + f16 ? 1 : 0);
+
+// ── cracked core: config + breach bounds ──
+import { LAVA_RAMPS as LAVA_C } from '../src/space/celestial/palette.js';
+import { crackedConfig } from '../src/space/celestial/crackedCore.js';
+
+let p17 = 0, f17 = 0;
+const okH = (n, c) => { if (c) p17++; else { f17++; console.error('FAIL:', n); } };
+
+okH('crackedConfig deterministic', (() => {
+  const a = crackedConfig(579), b = crackedConfig(579);
+  return a.core === b.core && a.hasBreach === b.hasBreach && a.blon === b.blon && a.blat === b.blat;
+})());
+okH('crackedConfig valid core + varied breach', (() => {
+  const keys = Object.keys(LAVA_C);
+  let breached = 0, clear = 0;
+  for (let s = 0; s < 400; s++) { const c = crackedConfig(s * 4099); if (!keys.includes(c.core)) return false; if (Math.abs(c.blat) > Math.PI / 2 || Math.abs(c.blon) > Math.PI) return false; c.hasBreach ? breached++ : clear++; }
+  return breached > 50 && clear > 50;
+})());
+okH('crackedConfig breach chance honored', (() => {
+  let n = 0;
+  for (let s = 0; s < 400; s++) if (crackedConfig(s * 17, 0).hasBreach) n++;
+  return n === 0;
+})());
+
+console.log(`celestial-cracked: ${p17} passed, ${f17} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 + f15 + f16 + f17 ? 1 : 0);
