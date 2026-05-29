@@ -1,0 +1,61 @@
+# Celestial Bodies
+
+**Status:** IN PROGRESS (2026-05-29). Procedural pixel-art celestial bodies in Pace's own visual language. NOT Starfire's Three.js spheres, not flat color discs. Each body is generated deterministically from its seed and rendered as a flat disc that runs the same systems a 3D renderer would.
+
+See [[Space Integration Arc]] (decision 6), [[Locked Specs]] (palette/ramp discipline), and `space-flight-prototype.html` (where these slot in, replacing the placeholder discs).
+
+---
+
+## Principles
+
+- **Flat disc, real systems.** Bodies are flat discs (no 3D mesh, no perspective projection), but they still perform the systems the 3D renderer did: directional lighting from the star, rotation, per-type surface detail, limb darkening. The "flat" only removes geometry cost, not behaviour.
+- **Our language.** Native-resolution pixel grids authored in 6-stop tone ramps (DEEP -> SHADOW -> MID_SHADOW -> BASE -> LIGHT -> RIM), same value-curve discipline as the ship ramps in [[Locked Specs]] and `src/sprite/ship/palette.js`. Crisp integer-scaled at draw, no smoothing.
+- **Procedural + deterministic.** A body's surface is a function of its seed + type. Same seed = same body, every time (matches the seeded galaxy, Pillar 2). Rotation and light direction are runtime params, not baked, so a body animates while its identity stays fixed.
+- **One body at a time.** Design -> solo-tune -> lock -> next, each in the celestial tuner. Star first (it anchors the system and is the light source), then planet types, moon, station, stargate, asteroids. Bulk design forbidden.
+
+---
+
+## The shared render model
+
+The fake-sphere trick gives 3D-looking shading on a flat disc:
+
+- Per disc pixel, normalized offset from centre `(nx, ny)`; `z = sqrt(1 - (nx^2 + ny^2))`. Surface normal `N = (nx, ny, z)`.
+- **Lit bodies** (planets, moons, station): `diffuse = max(0, N . L)` where `L` is the star's direction (the flight view already computes this as the view-space light vector). Plus a small ambient floor. `shade` maps to a ramp index. This produces the lit crescent, terminator, and limb darkening for free.
+- **Emissive bodies** (stars): ignore `L`. Brightness comes from limb darkening (`z^LIMB`) + surface, mapped to the class ramp.
+- **Rotation + surface:** pixel -> `lon = atan2(nx, z) + rotation`, `lat = asin(ny)`. The per-type surface sampler reads `(lon, lat)`, so detail scrolls as the body spins. Surfaces are built from seeded fbm value-noise + placed features (storms, craters, caps).
+
+**API (drop-in for the old CelestialRenderer):** `renderBody(spec) -> canvas`, spec `{ type, planetType, seed, sizePx, rotation, lightX, lightY, starColor, ... }`, returns a native-res offscreen canvas (transparent outside the body) that the flight view scales crisp to the projected `drawSize`. This keeps the flight renderer's call site identical to what it used for the 3D renderer.
+
+---
+
+## Bodies
+
+### Star (body #1, IN TUNING)
+
+Tuner: `celestial-tuner.html`. Emissive disc:
+
+- Class-temperature ramps (yellow_dwarf, red_dwarf, red_giant, blue_giant, white_dwarf), 6 stops cool-limb -> white-hot core.
+- Limb darkening (`z^LIMB`), fbm granulation (freq / octaves / brightness floor), sparse flares (noise threshold -> brightness boost), dithered pixel corona (density falls off + cools toward the outer edge).
+- Soft radial bloom is a DISPLAY-scale effect, not part of the body sprite. In flight the scene owns the star glow (as the old renderer did), so the body canvas stays a tight disc.
+- Slow rotation scrolls granulation/flares.
+
+Tunables (see `STAR_TUNING` from COPY TUNING): NATIVE, SURFACE, LIMB, GRAN_FREQ/OCT/LO, FLARE_FREQ/THRESH/BOOST, CORONA, CORONA_DENSITY, BLOOM, BLOOM_R, ROT_SPEED. Lock the look with Mac, record the per-class values, then move to planets.
+
+### Planets / moon / station / stargate / asteroids
+
+Not built yet. Each is a new surface sampler on the shared model:
+- gas_giant: latitude bands + a seeded storm oval, lit.
+- temperate: ocean/continent noise threshold + polar ice caps + optional clouds + atmosphere rim, lit.
+- scorched: dark crust + hot lava-crack network (partly self-lit), lit.
+- ice: bright base + crack lines + high albedo, lit.
+- barren / moon: rock noise + seeded craters, lit, airless (crisp limb).
+- station / stargate: small built structures (hull/accent ramps, like mini-ships) rather than spheres.
+- asteroids: small irregular rock lumps.
+
+---
+
+## Key files
+
+- `celestial-tuner.html` - the design/tuning prototype (body #1 = star).
+- Slots into `space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
+- Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
