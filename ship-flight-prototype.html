@@ -267,6 +267,7 @@
         TRAIL_X: 14, // emitter half-spacing from ship centerline (px)
         TRAIL_Y: 28, // emitter depth below ship center (px)
         TRAIL_W: 6, // plume half-width at the nozzle (px)
+        TRAIL_BEND: 1.3, // how far the plume angles when strafing
         SPEED_LERP: 0.05, // speed easing toward target
         MOVE_SCALE: 0.02, // world units per (speed*delta_ms)
         SHIP_ACCEL: 0.003,
@@ -414,7 +415,8 @@
             const f = d / len; // 0 nozzle .. 1 tip
             // per-slice flicker + lateral wander, and strafe bend (grows downstream)
             const fl = 0.8 + 0.35 * pn(i * 1.7 + tphase);
-            const bend = -velX * 1.3 * f * f + (pn(i * 0.6 + tphase * 1.3) - 0.5) * PX * f;
+            const bend =
+              -velX * TUNING.TRAIL_BEND * f * f + (pn(i * 0.6 + tphase * 1.3) - 0.5) * PX * f;
             // width: full at mouth, tapers to a point; widens slightly with speed
             const halfW = Math.max(0, e.r * (1 - f * 0.92) * fl * (0.55 + 0.45 * ign));
             // shock diamonds: periodic bright constrictions along the core
@@ -447,7 +449,7 @@
             embers.push({
               x: tipX + perpX * (Math.random() - 0.5) * e.r,
               y: tipY + perpY * (Math.random() - 0.5) * e.r,
-              vx: dirX * sp - velX * 1.4 + perpX * (Math.random() - 0.5) * 0.8,
+              vx: dirX * sp - velX * TUNING.TRAIL_BEND + perpX * (Math.random() - 0.5) * 0.8,
               vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.8,
               life: 1,
               decay: 1 / (110 + ign * 220),
@@ -823,6 +825,7 @@
         { key: 'TRAIL_X', min: 0, max: 80, step: 1 },
         { key: 'TRAIL_Y', min: 0, max: 120, step: 1 },
         { key: 'TRAIL_W', min: 1, max: 20, step: 1 },
+        { key: 'TRAIL_BEND', min: 0, max: 4, step: 0.1 },
         { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
         { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
