@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Ship Flight Prototype - Project Pace</title>
+    <style>
+      :root {
+        --bg: #06080c;
+        --text: #c8ceda;
+        --accent: #6fd3ff;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        background: #06080c;
+        touch-action: none;
+      }
+      #hud {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 8px 10px;
+        font-size: 11px;
+        line-height: 1.5;
+        pointer-events: none;
+        z-index: 5;
+        text-shadow: 0 1px 2px #000;
+      }
+      #hud .ship {
+        color: var(--accent);
+        font-weight: bold;
+      }
+      #gesture {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        touch-action: none;
+      }
+      #controls {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        z-index: 6;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+        max-width: 60%;
+      }
+      #controls button,
+      #tune-panel button {
+        font-family: inherit;
+        font-size: 11px;
+        padding: 7px 9px;
+        min-height: 34px;
+        background: #182234;
+        color: var(--text);
+        border: 1px solid #2a3a52;
+        border-radius: 4px;
+      }
+      #controls button.on {
+        background: #1e4a63;
+        border-color: var(--accent);
+        color: #eaf6ff;
+      }
+      #tune-panel {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        background: rgba(6, 8, 12, 0.94);
+        padding: 12px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      #tune-panel.hidden {
+        display: none;
+      }
+      #tune-panel h2 {
+        font-size: 13px;
+        margin-bottom: 8px;
+        color: var(--accent);
+      }
+      #tune-head {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .slider-row {
+        margin-bottom: 12px;
+      }
+      .slider-row label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        margin-bottom: 4px;
+      }
+      .slider-row .val {
+        color: var(--accent);
+      }
+      .track {
+        position: relative;
+        height: 30px;
+        touch-action: pan-y;
+      }
+      .track-bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        margin-top: -2px;
+        background: #1d2940;
+        border-radius: 2px;
+      }
+      .track-fill {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        height: 4px;
+        margin-top: -2px;
+        background: #3a6ea5;
+        border-radius: 2px;
+      }
+      .thumb {
+        position: absolute;
+        top: 50%;
+        margin-top: -14px;
+        width: 28px;
+        height: 28px;
+        margin-left: -14px;
+        background: var(--accent);
+        border-radius: 50%;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="stage"></canvas>
+      <div id="hud">
+        <div class="ship" id="hud-ship">-</div>
+        <div id="hud-stat">-</div>
+        <div id="hud-hint">swipe L/R turn · up/down throttle · joystick strafe + RCS</div>
+      </div>
+      <div id="controls">
+        <button id="ship-btn">SHIP &#9656;</button>
+        <button id="deploy-btn">DEPLOY</button>
+        <button id="dmg-btn">DMG 0</button>
+        <button id="dead-btn">&#128165;</button>
+        <button id="tune-btn">TUNE</button>
+      </div>
+      <div id="gesture"></div>
+      <div id="tune-panel" class="hidden">
+        <div id="tune-head">
+          <h2>FLIGHT TUNING</h2>
+          <button id="tune-close">CLOSE</button>
+        </div>
+        <button id="copy-tune" style="margin-bottom: 10px">COPY TUNING</button>
+        <div id="sliders"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      // Flight sandbox: the faithful Starfire flight control scheme, with the
+      // solar system stripped out, flying the real Pace ship sprite (rear /
+      // chase view). For testing flight feel + the ship module's animation
+      // hooks (thrust, RCS, deploy, damage, death) in isolation.
+      import {
+        defaultShipSpec,
+        randomShipSpec,
+        sanitizeSpec,
+        generateShipGrids,
+        SHIP_ARCHETYPES,
+        shipName,
+      } from './src/sprite/ship/index.js';
+
+      // ── Responsive virtual buffer (same model as space-flight-prototype) ──
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      const VIRTUAL_H = 568;
+      let W = 0,
+        H = 0;
+      function resize() {
+        const aspect = (window.innerWidth || 1) / (window.innerHeight || 1);
+        H = VIRTUAL_H;
+        W = Math.max(180, Math.round(VIRTUAL_H * aspect));
+        canvas.width = W;
+        canvas.height = H;
+        ctx.imageSmoothingEnabled = false;
+      }
+
+      // Faithful Starfire flight constants. TURN/SWIPE fixed; the rest tunable.
+      const TURN = Math.PI / 2;
+      const SWIPE_THRESHOLD = 30;
+      const TUNING = {
+        CRUISE_SPEED: 0.4,
+        PULSE_SPEED: 1.0,
+        ANGLE_CHASE: 0.06, // heading interpolation toward targetAngle
+        SPEED_LERP: 0.05, // speed easing toward target
+        MOVE_SCALE: 0.02, // world units per (speed*delta_ms)
+        SHIP_ACCEL: 0.003,
+        SHIP_DRAG: 0.96,
+        SHIP_MAX_VEL: 1.2,
+        SHIP_RETURN: 0.002,
+      };
+      const SHIP_SCALE = 5; // pixels per sprite cell
+
+      // ── State (faithful to SpaceScene flight; world bodies removed) ──
+      const S = {
+        worldX: 0,
+        worldY: 0,
+        angle: -Math.PI / 2,
+        targetAngle: -Math.PI / 2,
+        speedState: 0,
+        speed: 0,
+        shipOffX: 0,
+        shipOffY: 0,
+        shipVelX: 0,
+        shipVelY: 0,
+      };
+
+      // ── Ship under test ──
+      const SHIP_LIST = [{ id: '__random', name: 'Random', random: true }, ...SHIP_ARCHETYPES];
+      let shipIdx = SHIP_LIST.indexOf(SHIP_ARCHETYPES.find((a) => a.id === 'striker'));
+      if (shipIdx < 0) shipIdx = 1;
+      let spec = defaultShipSpec();
+      let shipLabel = '-';
+      let deployTarget = 0,
+        deploy = 0;
+      const DMG_STEPS = [0, 0.4, 0.8];
+      let dmgIdx = 0;
+      let dead = false;
+
+      function loadShip(idx) {
+        const entry = SHIP_LIST[idx];
+        if (entry.random) {
+          spec = randomShipSpec((Math.random() * 1e9) | 0);
+          shipLabel = shipName(spec.hull.profile, spec.greebles.seed);
+        } else {
+          spec = sanitizeSpec(entry.spec);
+          shipLabel = entry.name;
+        }
+        const cls = { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' }[spec.hull.profile];
+        document.getElementById('hud-ship').textContent = `${shipLabel}  (${cls})`;
+      }
+
+      // ── Ship sprite blit (rear/chase view) ──
+      const off = document.createElement('canvas');
+      const offCtx = off.getContext('2d');
+      function paintGrid(g) {
+        if (off.width !== g.width || off.height !== g.height) {
+          off.width = g.width;
+          off.height = g.height;
+        }
+        const img = offCtx.createImageData(g.width, g.height);
+        const d = img.data;
+        for (const p of g.toFlatPixels()) {
+          const o = (p.row * g.width + p.col) * 4;
+          const c = p.c;
+          d[o] = parseInt(c.slice(1, 3), 16);
+          d[o + 1] = parseInt(c.slice(3, 5), 16);
+          d[o + 2] = parseInt(c.slice(5, 7), 16);
+          d[o + 3] = 255;
+        }
+        offCtx.putImageData(img, 0, 0);
+      }
+
+      function currentRcs() {
+        // Joystick strafe drives the matching RCS; turning fires lateral too.
+        if (joy.active) {
+          if (Math.abs(joy.inputX) >= Math.abs(joy.inputY)) {
+            if (joy.inputX > 0.3) return 'right';
+            if (joy.inputX < -0.3) return 'left';
+          } else {
+            if (joy.inputY < -0.3) return 'up';
+            if (joy.inputY > 0.3) return 'down';
+          }
+        }
+        const ad = S.targetAngle - S.angle;
+        if (ad > 0.05) return 'left';
+        if (ad < -0.05) return 'right';
+        return 'none';
+      }
+
+      function drawShip(phase) {
+        const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
+        const grids = generateShipGrids(spec, {
+          phase,
+          thrust,
+          rcs: currentRcs(),
+          deploy,
+          damage: DMG_STEPS[dmgIdx],
+          dead,
+        });
+        const g = grids.rear;
+        paintGrid(g);
+        const sx = W / 2 + S.shipOffX;
+        const sy = H * 0.52 + S.shipOffY;
+        const tilt = Math.max(
+          -1,
+          Math.min(1, S.shipVelX / TUNING.SHIP_MAX_VEL + (S.targetAngle - S.angle) * -1.5),
+        );
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(tilt * 0.08);
+        ctx.imageSmoothingEnabled = false;
+        const w = g.width * SHIP_SCALE,
+          h = g.height * SHIP_SCALE;
+        ctx.drawImage(off, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+
+      // ── Renderer (faithful forward-perspective starfield; no bodies) ──
+      function cellHash(cx, cy, i) {
+        let h = (cx * 374761 + cy * 668265 + i * 1013904223) >>> 0;
+        h = ((h >> 16) ^ h) * 0x45d9f3b;
+        h = ((h >> 16) ^ h) * 0x45d9f3b;
+        h = (h >> 16) ^ h;
+        return (h >>> 0) / 4294967296;
+      }
+
+      function render(phase) {
+        const camX = S.worldX,
+          camY = S.worldY,
+          camAngle = S.angle;
+        const cosA = Math.cos(camAngle),
+          sinA = Math.sin(camAngle);
+        const vpY = H * 0.28;
+
+        ctx.fillStyle = '#06080c';
+        ctx.fillRect(0, 0, W, H);
+
+        // Backdrop stars (fixed sky, shift with camera rotation)
+        const starCount = 120;
+        const time = performance.now() / 1000;
+        let starSeed = 12345;
+        const starRng = () => {
+          starSeed = (starSeed * 1664525 + 1013904223) >>> 0;
+          return starSeed / 4294967296;
+        };
+        const halfFov = Math.PI * 0.55;
+        for (let i = 0; i < starCount; i++) {
+          const worldAngle = starRng() * Math.PI * 2;
+          const skyY = starRng() * H * 0.7;
+          const baseBright = 40 + starRng() * 100;
+          const twinkles = starRng() < 0.15;
+          const twinkleSpeed = 1 + starRng() * 2;
+          const twinklePhase = starRng() * 6.28;
+          const warm = starRng() < 0.08;
+          let diff = worldAngle - camAngle;
+          diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          if (Math.abs(diff) > halfFov) continue;
+          const sxp = W / 2 - (diff / halfFov) * (W / 2);
+          const twinkle = twinkles
+            ? 0.3 + Math.sin(time * twinkleSpeed + twinklePhase) * 0.7
+            : 0.7 + Math.sin(time * 0.3 + worldAngle) * 0.1;
+          const b = Math.floor(baseBright * twinkle);
+          if (b < 4) continue;
+          ctx.fillStyle = warm
+            ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
+            : `rgb(${Math.floor(b * 0.85)},${Math.floor(b * 0.9)},${b})`;
+          ctx.fillRect(Math.floor(sxp), Math.floor(skyY), 1, 1);
+        }
+
+        // Space dust (grid-based, nearby parallax) - conveys speed + turn
+        const CELL = 5,
+          DUST_PER_CELL = 3,
+          GRID_RANGE = 8;
+        const cellX = Math.floor(camX / CELL),
+          cellY = Math.floor(camY / CELL);
+        for (let cy = cellY - GRID_RANGE; cy <= cellY + GRID_RANGE; cy++) {
+          for (let cx = cellX - GRID_RANGE; cx <= cellX + GRID_RANGE; cx++) {
+            for (let i = 0; i < DUST_PER_CELL; i++) {
+              const px = (cx + cellHash(cx, cy, i * 3)) * CELL;
+              const py = (cy + cellHash(cx, cy, i * 3 + 1)) * CELL;
+              const pz = (cellHash(cx, cy, i * 3 + 2) - 0.5) * 15;
+              const dx = px - camX,
+                dy = py - camY;
+              const vx = dx * sinA - dy * cosA;
+              const vy = dx * cosA + dy * sinA;
+              if (vy < 0.3 || vy > 10) continue;
+              const screenX = W / 2 + (vx / vy) * W * 0.45;
+              const screenY = vpY + (H * 0.35) / vy + (pz / vy) * H * 0.25;
+              if (screenX < -1 || screenX > W + 1 || screenY < -1 || screenY > H * 0.8) continue;
+              const bBase = 100 + cellHash(cx, cy, i * 3 + 7) * 155;
+              const bMul = Math.min(1, 1.5 / vy);
+              const b = Math.min(255, Math.floor(bBase * bMul));
+              if (b < 15) continue;
+              const tint = cellHash(cx, cy, i * 3 + 9) < 0.12;
+              ctx.fillStyle = tint
+                ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
+                : `rgb(${Math.floor(b * 0.8)},${Math.floor(b * 0.9)},${b})`;
+              const sz = vy < 3 ? 2 : 1;
+              ctx.fillRect(Math.floor(screenX), Math.floor(screenY), sz, sz);
+            }
+          }
+        }
+
+        drawShip(phase);
+      }
+
+      // ── Sim step (faithful flight; orbits/collision/nearby removed) ──
+      function step(deltaMs) {
+        // smooth turn
+        const ad = S.targetAngle - S.angle;
+        if (Math.abs(ad) > 0.001) {
+          let diff = ((ad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          S.angle += diff * TUNING.ANGLE_CHASE;
+        }
+        // speed
+        const target =
+          S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
+        S.speed += (target - S.speed) * TUNING.SPEED_LERP;
+        if (Math.abs(S.speed - target) < 0.005) S.speed = target;
+        // move in facing direction
+        if (S.speed > 0.01) {
+          S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+          S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+        }
+
+        // ship screen-offset physics (joystick nudge)
+        const maxOffX = W * 0.35,
+          maxOffY = H * 0.15,
+          shipBaseY = H * 0.52;
+        if (joy.active) {
+          S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL;
+          S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL;
+        } else {
+          S.shipVelX -= S.shipOffX * TUNING.SHIP_RETURN;
+          S.shipVelY -= S.shipOffY * TUNING.SHIP_RETURN;
+        }
+        S.shipVelX *= TUNING.SHIP_DRAG;
+        S.shipVelY *= TUNING.SHIP_DRAG;
+        S.shipVelX = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelX));
+        S.shipVelY = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelY));
+        S.shipOffX += S.shipVelX;
+        S.shipOffY += S.shipVelY;
+        S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
+        S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
+        if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
+
+        // deploy easing
+        deploy += (deployTarget - deploy) * 0.12;
+        if (Math.abs(deploy - deployTarget) < 0.01) deploy = deployTarget;
+      }
+
+      // ── HUD ──
+      const hudStat = document.getElementById('hud-stat');
+      function updateHud() {
+        const st = S.speedState === 2 ? 'PULSE' : S.speedState === 1 ? 'CRUISE' : 'STOP';
+        hudStat.textContent = `${st}  hdg ${(((S.angle * 180) / Math.PI) % 360).toFixed(0)}`;
+      }
+
+      // ── Input: joystick (ship offset) + swipe (turn / throttle) ──
+      const joy = {
+        active: false,
+        pointerId: null,
+        inputX: 0,
+        inputY: 0,
+        cx: 0,
+        cy: 0,
+        radius: 50,
+      };
+      function joyZone(px, py) {
+        const dx = px - joy.cx,
+          dy = py - joy.cy;
+        return Math.sqrt(dx * dx + dy * dy) < joy.radius * 1.3;
+      }
+      function joyUpdate(px, py) {
+        let dx = px - joy.cx,
+          dy = py - joy.cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > joy.radius) {
+          dx = (dx / dist) * joy.radius;
+          dy = (dy / dist) * joy.radius;
+        }
+        if (dist < 5) {
+          joy.inputX = 0;
+          joy.inputY = 0;
+        } else {
+          joy.inputX = dx / joy.radius;
+          joy.inputY = dy / joy.radius;
+        }
+      }
+      const swipe = { active: false, pointerId: null, sx: 0, sy: 0 };
+      const gesture = document.getElementById('gesture');
+      function placeJoy() {
+        joy.cx = (window.innerWidth || 1) / 2;
+        joy.cy = (window.innerHeight || 1) - 70;
+      }
+      gesture.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        try {
+          gesture.setPointerCapture(e.pointerId);
+        } catch (err) {
+          void err;
+        }
+        if (!joy.active && joyZone(e.clientX, e.clientY)) {
+          joy.active = true;
+          joy.pointerId = e.pointerId;
+          joyUpdate(e.clientX, e.clientY);
+        } else if (!swipe.active) {
+          swipe.active = true;
+          swipe.pointerId = e.pointerId;
+          swipe.sx = e.clientX;
+          swipe.sy = e.clientY;
+        }
+      });
+      gesture.addEventListener('pointermove', (e) => {
+        if (joy.active && e.pointerId === joy.pointerId) joyUpdate(e.clientX, e.clientY);
+      });
+      function releasePointer(e) {
+        if (joy.active && e.pointerId === joy.pointerId) {
+          joy.active = false;
+          joy.pointerId = null;
+          joy.inputX = 0;
+          joy.inputY = 0;
+          return;
+        }
+        if (swipe.active && e.pointerId === swipe.pointerId) {
+          swipe.active = false;
+          swipe.pointerId = null;
+          if (e.type === 'pointercancel') return;
+          const dx = e.clientX - swipe.sx,
+            dy = e.clientY - swipe.sy;
+          const ax = Math.abs(dx),
+            ay = Math.abs(dy);
+          if (ax < SWIPE_THRESHOLD && ay < SWIPE_THRESHOLD) return;
+          if (ax > ay) {
+            S.targetAngle += dx > 0 ? -TURN : TURN;
+          } else if (dy < 0) {
+            if (S.speedState < 2) S.speedState++;
+          } else if (S.speedState > 0) {
+            S.speedState--;
+          }
+        }
+      }
+      gesture.addEventListener('pointerup', releasePointer);
+      gesture.addEventListener('pointercancel', releasePointer);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a') S.targetAngle += TURN;
+        else if (e.key === 'ArrowRight' || e.key === 'd') S.targetAngle -= TURN;
+        else if (e.key === 'w' || e.key === 'ArrowUp') {
+          if (S.speedState < 2) S.speedState++;
+        } else if (e.key === 's' || e.key === 'ArrowDown') {
+          if (S.speedState > 0) S.speedState--;
+        }
+      });
+
+      // ── Test controls ──
+      const shipBtn = document.getElementById('ship-btn');
+      const deployBtn = document.getElementById('deploy-btn');
+      const dmgBtn = document.getElementById('dmg-btn');
+      const deadBtn = document.getElementById('dead-btn');
+      shipBtn.addEventListener('click', () => {
+        shipIdx = (shipIdx + 1) % SHIP_LIST.length;
+        loadShip(shipIdx);
+      });
+      deployBtn.addEventListener('click', () => {
+        deployTarget = deployTarget > 0.5 ? 0 : 1;
+        deployBtn.classList.toggle('on', deployTarget > 0.5);
+      });
+      dmgBtn.addEventListener('click', () => {
+        dmgIdx = (dmgIdx + 1) % DMG_STEPS.length;
+        dmgBtn.textContent = `DMG ${DMG_STEPS[dmgIdx]}`;
+        dmgBtn.classList.toggle('on', dmgIdx > 0);
+      });
+      deadBtn.addEventListener('click', () => {
+        dead = !dead;
+        deadBtn.classList.toggle('on', dead);
+      });
+
+      // ── Flight tuning panel ──
+      const SLIDER_DEFS = [
+        { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
+        { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
+        { key: 'ANGLE_CHASE', min: 0.02, max: 0.2, step: 0.01 },
+        { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
+        { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
+        { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
+        { key: 'SHIP_DRAG', min: 0.85, max: 0.99, step: 0.01 },
+        { key: 'SHIP_MAX_VEL', min: 0.4, max: 3.0, step: 0.1 },
+      ];
+      const slidersBox = document.getElementById('sliders');
+      function buildSliders() {
+        slidersBox.innerHTML = '';
+        for (const def of SLIDER_DEFS) {
+          const row = document.createElement('div');
+          row.className = 'slider-row';
+          const lbl = document.createElement('label');
+          const name = document.createElement('span');
+          name.textContent = def.key;
+          const val = document.createElement('span');
+          val.className = 'val';
+          lbl.appendChild(name);
+          lbl.appendChild(val);
+          const track = document.createElement('div');
+          track.className = 'track';
+          const bar = document.createElement('div');
+          bar.className = 'track-bar';
+          const fill = document.createElement('div');
+          fill.className = 'track-fill';
+          const thumb = document.createElement('div');
+          thumb.className = 'thumb';
+          track.appendChild(bar);
+          track.appendChild(fill);
+          track.appendChild(thumb);
+          row.appendChild(lbl);
+          row.appendChild(track);
+          slidersBox.appendChild(row);
+          const decimals = (String(def.step).split('.')[1] || '').length;
+          const fmt = (v) => (decimals ? v.toFixed(decimals) : String(v));
+          function applyValue(v) {
+            v = Math.round(v / def.step) * def.step;
+            v = Math.max(def.min, Math.min(def.max, v));
+            v = +v.toFixed(6);
+            TUNING[def.key] = v;
+            const frac = (v - def.min) / (def.max - def.min);
+            thumb.style.left = frac * 100 + '%';
+            fill.style.width = frac * 100 + '%';
+            val.textContent = fmt(v);
+          }
+          applyValue(TUNING[def.key]);
+          let dragging = false;
+          function setFromClientX(clientX) {
+            const rr = track.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (clientX - rr.left) / rr.width));
+            applyValue(def.min + frac * (def.max - def.min));
+          }
+          thumb.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            thumb.setPointerCapture(e.pointerId);
+            e.preventDefault();
+            e.stopPropagation();
+          });
+          thumb.addEventListener('pointermove', (e) => {
+            if (dragging) setFromClientX(e.clientX);
+          });
+          const endDrag = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            try {
+              thumb.releasePointerCapture(e.pointerId);
+            } catch (err) {
+              void err;
+            }
+          };
+          thumb.addEventListener('pointerup', endDrag);
+          thumb.addEventListener('pointercancel', endDrag);
+        }
+      }
+      buildSliders();
+      const tunePanel = document.getElementById('tune-panel');
+      document
+        .getElementById('tune-btn')
+        .addEventListener('click', () => tunePanel.classList.remove('hidden'));
+      document
+        .getElementById('tune-close')
+        .addEventListener('click', () => tunePanel.classList.add('hidden'));
+      document.getElementById('copy-tune').addEventListener('click', async () => {
+        const lines = Object.entries(TUNING)
+          .map(([k, v]) => `  ${k}: ${v},`)
+          .join('\n');
+        const out = `const TUNING = {\n${lines}\n};`;
+        try {
+          await navigator.clipboard.writeText(out);
+        } catch {
+          window.prompt('Copy this:', out);
+        }
+      });
+
+      // ── Boot + loop ──
+      resize();
+      placeJoy();
+      window.addEventListener('resize', () => {
+        resize();
+        placeJoy();
+      });
+      loadShip(shipIdx);
+      let last = performance.now();
+      function frame(now) {
+        let dt = now - last;
+        last = now;
+        if (dt > 50) dt = 50;
+        const phase = (now / 640) % 1;
+        step(dt);
+        render(phase);
+        updateHud();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
