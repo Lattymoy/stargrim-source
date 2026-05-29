@@ -211,7 +211,25 @@
       const canvas = document.getElementById('stage');
       const ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
-      const W = canvas.width, H = canvas.height;
+      // Full-screen-ready virtual buffer. The virtual HEIGHT is fixed
+      // (so the corridor layout, character size and ZOOM stay constant
+      // across every device), and the virtual WIDTH tracks the live
+      // viewport aspect ratio. Because the buffer aspect then matches
+      // the viewport, the CSS 100%x100% stretch is uniform - no
+      // distortion. Portrait phones see a narrower slice of corridor,
+      // desktop/landscape sees a wider one; both fill the screen.
+      const VIRTUAL_H = 568;
+      let W = 0, H = 0;
+      function resize() {
+        const aspect = (window.innerWidth || 1) / (window.innerHeight || 1);
+        H = VIRTUAL_H;
+        W = Math.max(180, Math.round(VIRTUAL_H * aspect)); // floor so an ultra-tall window still has play width
+        canvas.width = W;
+        canvas.height = H;
+        ctx.imageSmoothingEnabled = false; // resetting the buffer clears ctx state
+      }
+      resize();
+      window.addEventListener('resize', resize);
 
       const TUNING = {
         // --- movement feel ---
