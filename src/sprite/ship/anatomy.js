@@ -270,7 +270,7 @@ export function computeLayout(spec) {
   };
   const rearCockY = Math.round(mix(ebH + 2, rearH - 3, cockT));
   const rearWingRootY = ebH;
-  const rearRcsY = Math.round(ebH + deckH * 0.42); // lateral RCS port height
+  const rearRcsY = Math.max(1, ebH + 1); // lateral RCS on the lower-deck flank, below the spoiler
 
   // ── FRONT VIEW (3/4 approaching) ──
   // Nose is the near plane (bottom); the canopy faces us; the deck
