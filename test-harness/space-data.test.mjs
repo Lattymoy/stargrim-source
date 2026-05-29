@@ -158,6 +158,21 @@ throws('validate: rejects station missing parentPlanet', () => {
   delete s.station.parentPlanet;
   validateSystem(s);
 });
+throws('validate: rejects station parentPlanet not matching a planet', () => {
+  const s = makeFixture();
+  s.station.parentPlanet = 'does_not_exist';
+  validateSystem(s);
+});
+throws('validate: rejects planet missing id', () => {
+  const s = makeFixture();
+  delete s.planets[0].id;
+  validateSystem(s);
+});
+throws('validate: rejects moon missing id', () => {
+  const s = makeFixture();
+  delete s.planets[0].moon.id;
+  validateSystem(s);
+});
 throws('validate: rejects negative orbitPeriod', () => {
   const s = makeFixture();
   s.planets[0].orbitPeriod = -5;

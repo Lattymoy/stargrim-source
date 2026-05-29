@@ -66,8 +66,11 @@ export function validateSystem(sys) {
   requireNumber(sys.center, 'y', false, `System ${sys.id} center`);
 
   if (!Array.isArray(sys.planets)) throw new Error(`System ${sys.id} missing planets[]`);
+  const planetIds = new Set();
   for (const p of sys.planets) {
     const label = `Planet ${p.id}`;
+    if (typeof p.id !== 'string' || !p.id) throw new Error(`${label}: missing id`);
+    planetIds.add(p.id);
     requireNumber(p, 'orbitPeriod', true, label);
     requireNumber(p, 'rotationPeriod', true, label);
     requireNumber(p, 'orbitRadius', true, label);
@@ -75,6 +78,7 @@ export function validateSystem(sys) {
 
     if (p.moon) {
       const ml = `Moon ${p.moon.id}`;
+      if (typeof p.moon.id !== 'string' || !p.moon.id) throw new Error(`${ml}: missing id`);
       requireNumber(p.moon, 'orbitPeriod', true, ml);
       requireNumber(p.moon, 'rotationPeriod', true, ml);
       requireNumber(p.moon, 'orbitRadius', true, ml);
@@ -84,11 +88,13 @@ export function validateSystem(sys) {
 
   if (sys.station) {
     const sl = `Station ${sys.station.id}`;
+    if (typeof sys.station.id !== 'string' || !sys.station.id) throw new Error(`${sl}: missing id`);
     requireNumber(sys.station, 'orbitPeriod', true, sl);
     requireNumber(sys.station, 'orbitRadius', true, sl);
     requireNumber(sys.station, 'orbitOffset', false, sl);
-    if (typeof sys.station.parentPlanet !== 'string') {
-      throw new Error(`${sl} missing parentPlanet`);
+    // Must orbit a real planet, or computeOrbits silently drops it.
+    if (!planetIds.has(sys.station.parentPlanet)) {
+      throw new Error(`${sl}: parentPlanet "${sys.station.parentPlanet}" is not a planet id`);
     }
   }
 
