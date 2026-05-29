@@ -71,3 +71,15 @@ export const ROCK_RAMPS = {
 export const ROCK_RAMP_RGB = Object.fromEntries(
   Object.entries(ROCK_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Ice-world ramp variants (bright, cold tones). */
+export const ICE_RAMPS = {
+  glacier: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'],
+  frost: ['#202e34', '#374e52', '#567074', '#7e9e9c', '#aecac4', '#ecf8f0'],
+  methane: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'],
+};
+
+/** Precomputed rgb form of the ice ramps (keyed by variant). */
+export const ICE_RAMP_RGB = Object.fromEntries(
+  Object.entries(ICE_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);

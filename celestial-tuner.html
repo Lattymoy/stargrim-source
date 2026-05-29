@@ -53,6 +53,7 @@
       import { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant } from './src/space/celestial/index.js';
       import { GAS_TUNING, GAS_VARIANTS } from './src/space/celestial/gasGiant.js';
       import { ROCK_TUNING, ROCK_VARIANTS, renderRock } from './src/space/celestial/rocky.js';
+      import { ICE_TUNING, ICE_VARIANTS, renderIce } from './src/space/celestial/ice.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
       const canvas = document.getElementById('stage');
@@ -101,6 +102,14 @@
           render: (seed, rot, T, vi) => renderRock({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
+        ice: {
+          label: 'ICE',
+          tuning: { ...ICE_TUNING },
+          variants: ICE_VARIANTS, variantLabel: 'VARIANT',
+          sliders: ['NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'ICE_FREQ', 'ICE_OCT', 'ICE_CONTRAST', 'ICE_BASE', 'CRACK_FREQ', 'CRACK_WIDTH', 'CRACK_DEPTH', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderIce({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -116,6 +125,8 @@
         ATMO_THICK: [0, 0.15, 0.01], ATMO_STRENGTH: [0, 1, 0.05],
         ROCK_FREQ: [3, 14, 0.5], ROCK_OCT: [1, 4, 1], ROCK_CONTRAST: [0, 1, 0.05], ROCK_BASE: [0.3, 0.7, 0.02],
         CRATER_COUNT: [0, 30, 1], CRATER_MIN: [0.05, 0.3, 0.01], CRATER_MAX: [0.2, 0.6, 0.02], CRATER_DEPTH: [0, 0.7, 0.05], CRATER_RIM: [0, 0.6, 0.05],
+        ICE_FREQ: [3, 12, 0.5], ICE_OCT: [1, 4, 1], ICE_CONTRAST: [0, 0.8, 0.05], ICE_BASE: [0.5, 0.95, 0.02],
+        CRACK_FREQ: [3, 14, 0.5], CRACK_WIDTH: [0.05, 0.4, 0.01], CRACK_DEPTH: [0, 0.7, 0.05],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;

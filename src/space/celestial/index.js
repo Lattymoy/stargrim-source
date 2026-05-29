@@ -12,9 +12,10 @@
 import { renderStar, STAR_TUNING } from './star.js';
 import { renderGasGiant } from './gasGiant.js';
 import { renderRock } from './rocky.js';
+import { renderIce } from './ice.js';
 import { STAR_RAMPS } from './palette.js';
 
-export { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant, renderRock };
+export { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant, renderRock, renderIce };
 
 /**
  * Render a celestial body to an offscreen canvas, or null if the
@@ -30,6 +31,7 @@ export function renderBody(spec) {
   if (spec.type === 'planet') {
     if (spec.planetType === 'gas_giant') return renderGasGiant(spec);
     if (spec.planetType === 'barren') return renderRock(spec);
+    if (spec.planetType === 'ice') return renderIce(spec);
   }
   return null; // other body types not built yet
 }

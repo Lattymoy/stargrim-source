@@ -98,4 +98,34 @@ ok3('rock ramps 6-stop hex', Object.values(ROCK_RAMPS).every((r) => r.length ===
 ok3('rock variants match ramps', ROCK_VARIANTS.length === Object.keys(ROCK_RAMPS).length);
 
 console.log(`celestial-rock: ${p3} passed, ${f3} failed`);
-process.exit(fail + f2 + f3 ? 1 : 0);
+
+// ── ice world pure surface sampler ──
+import { ICE_RAMPS } from '../src/space/celestial/palette.js';
+import { iceSurface, ICE_TUNING, ICE_VARIANTS } from '../src/space/celestial/ice.js';
+
+let p4 = 0, f4 = 0;
+const ok4 = (n, c) => { if (c) p4++; else { f4++; console.error('FAIL:', n); } };
+
+let iceOk = true, iceRange = true;
+for (let i = 0; i < 2000; i++) {
+  const lon = (i * 0.137) % (Math.PI * 2) - Math.PI;
+  const lat = ((i * 0.071) % 1) - 0.5;
+  const a = iceSurface(lon, lat, 8181, ICE_TUNING);
+  const b = iceSurface(lon, lat, 8181, ICE_TUNING);
+  if (a.tone !== b.tone || a.mat !== b.mat) iceOk = false;
+  if (a.tone < 0 || a.tone > 1 || a.mat !== 0) iceRange = false;
+}
+ok4('iceSurface deterministic', iceOk);
+ok4('iceSurface tone in [0,1], mat 0', iceRange);
+ok4('iceSurface cracks darken some samples', (() => {
+  const on = { ...ICE_TUNING, CRACK_DEPTH: 0.5 };
+  const off = { ...ICE_TUNING, CRACK_DEPTH: 0 };
+  let diff = 0;
+  for (let i = 0; i < 600; i++) { const lo = i * 0.19 - 3, la = (i % 9) * 0.1 - 0.4; if (iceSurface(lo, la, 8181, on).tone !== iceSurface(lo, la, 8181, off).tone) diff++; }
+  return diff > 0;
+})());
+ok4('ice ramps 6-stop hex', Object.values(ICE_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+ok4('ice variants match ramps', ICE_VARIANTS.length === Object.keys(ICE_RAMPS).length);
+
+console.log(`celestial-ice: ${p4} passed, ${f4} failed`);
+process.exit(fail + f2 + f3 + f4 ? 1 : 0);
