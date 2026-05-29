@@ -195,3 +195,13 @@ export const COMET_DUST = ['#241c0e', '#4c3e20', '#786236', '#a88f56', '#cdb888'
 export const COMET_DUST_RGB = rampRgb(COMET_DUST);
 export const COMET_NUC = ['#14161c', '#2a2e36', '#444a54', '#666e7a', '#9098a4', '#c6ccd6'];
 export const COMET_NUC_RGB = rampRgb(COMET_NUC);
+
+/** Stargate aperture energy ramps (emissive glow), by colorway. */
+export const STARGATE_ENERGY_RAMPS = {
+  cyan: ['#04121e', '#0a3048', '#147088', '#2ab0c8', '#7ce0f0', '#ffffff'],
+  violet: ['#100428', '#2a0e58', '#5020a0', '#8a4ce0', '#c090f8', '#ffffff'],
+  teal: ['#04201a', '#0a4838', '#148868', '#2ec8a0', '#7ef0d0', '#ffffff'],
+};
+export const STARGATE_ENERGY_RAMP_RGB = Object.fromEntries(
+  Object.entries(STARGATE_ENERGY_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);

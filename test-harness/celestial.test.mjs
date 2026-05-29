@@ -419,4 +419,22 @@ okE('silhouette radius positive + bounded', (() => {
 })());
 
 console.log(`celestial-asteroid: ${p14} passed, ${f14} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 ? 1 : 0);
+
+// ── stargate: config + energy ramps ──
+import { STARGATE_ENERGY_RAMPS } from '../src/space/celestial/palette.js';
+import { stargateConfig } from '../src/space/celestial/stargate.js';
+
+let p15 = 0, f15 = 0;
+const okF = (n, c) => { if (c) p15++; else { f15++; console.error('FAIL:', n); } };
+
+okF('stargateConfig deterministic', stargateConfig(357).energy === stargateConfig(357).energy);
+okF('stargateConfig valid + varied', (() => {
+  const keys = Object.keys(STARGATE_ENERGY_RAMPS);
+  const seen = new Set();
+  for (let s = 0; s < 300; s++) { const e = stargateConfig(s * 5237).energy; if (!keys.includes(e)) return false; seen.add(e); }
+  return seen.size >= 2;
+})());
+okF('stargate energy ramps 6-stop hex', Object.values(STARGATE_ENERGY_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+
+console.log(`celestial-stargate: ${p15} passed, ${f15} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 + f15 ? 1 : 0);
