@@ -250,13 +250,12 @@
         ctx.imageSmoothingEnabled = false;
       }
 
-      // Faithful Starfire flight constants. TURN/SWIPE fixed; the rest tunable.
-      const TURN = Math.PI / 2;
+      // Flight constants. SWIPE_THRESHOLD fixed; the rest tunable.
       const SWIPE_THRESHOLD = 30;
       const TUNING = {
         CRUISE_SPEED: 0.4,
         PULSE_SPEED: 1.0,
-        ANGLE_CHASE: 0.06, // heading interpolation toward targetAngle
+        ROTATE_RATE: 0.002, // heading change per (offset_frac * delta_ms)
         SPEED_LERP: 0.05, // speed easing toward target
         MOVE_SCALE: 0.02, // world units per (speed*delta_ms)
         SHIP_ACCEL: 0.003,
@@ -272,7 +271,6 @@
         worldX: 0,
         worldY: 0,
         angle: -Math.PI / 2,
-        targetAngle: -Math.PI / 2,
         speedState: 0,
         speed: 0,
         shipOffX: 0,
@@ -329,19 +327,17 @@
       }
 
       function currentRcs() {
-        // Joystick strafe drives the matching RCS; turning fires lateral too.
+        // Inverted: a booster fires opposite the push (it pushes the ship that
+        // way). Joystick up -> down thruster, left -> right, etc.
         if (joy.active) {
           if (Math.abs(joy.inputX) >= Math.abs(joy.inputY)) {
-            if (joy.inputX > 0.3) return 'right';
-            if (joy.inputX < -0.3) return 'left';
+            if (joy.inputX > 0.3) return 'left';
+            if (joy.inputX < -0.3) return 'right';
           } else {
-            if (joy.inputY < -0.3) return 'up';
-            if (joy.inputY > 0.3) return 'down';
+            if (joy.inputY < -0.3) return 'down';
+            if (joy.inputY > 0.3) return 'up';
           }
         }
-        const ad = S.targetAngle - S.angle;
-        if (ad > 0.05) return 'left';
-        if (ad < -0.05) return 'right';
         return 'none';
       }
 
@@ -359,10 +355,8 @@
         paintGrid(g);
         const sx = W / 2 + S.shipOffX;
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
-        const tilt = Math.max(
-          -1,
-          Math.min(1, S.shipVelX / TUNING.SHIP_MAX_VEL + (S.targetAngle - S.angle) * -1.5),
-        );
+        const offFrac = S.shipOffX / (W * 0.35);
+        const tilt = Math.max(-1, Math.min(1, offFrac + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3));
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(tilt * 0.08);
@@ -464,12 +458,6 @@
 
       // ── Sim step (faithful flight; orbits/collision/nearby removed) ──
       function step(deltaMs) {
-        // smooth turn
-        const ad = S.targetAngle - S.angle;
-        if (Math.abs(ad) > 0.001) {
-          let diff = ((ad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          S.angle += diff * TUNING.ANGLE_CHASE;
-        }
         // speed
         const target =
           S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
@@ -501,6 +489,11 @@
         S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
         S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
         if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
+
+        // Rotation: driven by how far the ship is pushed left/right. Holding it
+        // to an edge rotates smoothly; centered = no rotation.
+        const offFrac = maxOffX ? S.shipOffX / maxOffX : 0;
+        S.angle -= offFrac * TUNING.ROTATE_RATE * deltaMs;
 
         // deploy easing
         deploy += (deployTarget - deploy) * 0.12;
@@ -608,10 +601,9 @@
             dy = e.clientY - swipe.sy;
           const ax = Math.abs(dx),
             ay = Math.abs(dy);
-          if (ax < SWIPE_THRESHOLD && ay < SWIPE_THRESHOLD) return;
-          if (ax > ay) {
-            S.targetAngle += dx > 0 ? -TURN : TURN;
-          } else if (dy < 0) {
+          // Rotation is via ship movement now; swipe only throttles (vertical).
+          if (ay < SWIPE_THRESHOLD || ax > ay) return;
+          if (dy < 0) {
             if (S.speedState < 2) S.speedState++;
           } else if (S.speedState > 0) {
             S.speedState--;
@@ -621,8 +613,8 @@
       gesture.addEventListener('pointerup', releasePointer);
       gesture.addEventListener('pointercancel', releasePointer);
       window.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowLeft' || e.key === 'a') S.targetAngle += TURN;
-        else if (e.key === 'ArrowRight' || e.key === 'd') S.targetAngle -= TURN;
+        if (e.key === 'ArrowLeft' || e.key === 'a') S.angle += 0.12;
+        else if (e.key === 'ArrowRight' || e.key === 'd') S.angle -= 0.12;
         else if (e.key === 'w' || e.key === 'ArrowUp') {
           if (S.speedState < 2) S.speedState++;
         } else if (e.key === 's' || e.key === 'ArrowDown') {
@@ -665,7 +657,7 @@
         { key: 'SHIP_Y_FRAC', min: 0.3, max: 0.85, step: 0.01 },
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
-        { key: 'ANGLE_CHASE', min: 0.02, max: 0.2, step: 0.01 },
+        { key: 'ROTATE_RATE', min: 0.0005, max: 0.006, step: 0.0005 },
         { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
         { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
