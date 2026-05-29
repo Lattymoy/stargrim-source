@@ -462,7 +462,7 @@ okG('hull has gaps (fractured)', (() => {
 
 console.log(`celestial-derelict: ${p16} passed, ${f16} failed`);
 
-// ── cracked core: config + breach bounds ──
+// ── shattered planetoid: config ──
 import { LAVA_RAMPS as LAVA_C } from '../src/space/celestial/palette.js';
 import { crackedConfig } from '../src/space/celestial/crackedCore.js';
 
@@ -471,18 +471,18 @@ const okH = (n, c) => { if (c) p17++; else { f17++; console.error('FAIL:', n); }
 
 okH('crackedConfig deterministic', (() => {
   const a = crackedConfig(579), b = crackedConfig(579);
-  return a.core === b.core && a.hasBreach === b.hasBreach && a.blon === b.blon && a.blat === b.blat;
+  return a.core === b.core && a.splitAngle === b.splitAngle;
 })());
-okH('crackedConfig valid core + varied breach', (() => {
+okH('crackedConfig valid core + split angle in [0,pi)', (() => {
   const keys = Object.keys(LAVA_C);
-  let breached = 0, clear = 0;
-  for (let s = 0; s < 400; s++) { const c = crackedConfig(s * 4099); if (!keys.includes(c.core)) return false; if (Math.abs(c.blat) > Math.PI / 2 || Math.abs(c.blon) > Math.PI) return false; c.hasBreach ? breached++ : clear++; }
-  return breached > 50 && clear > 50;
+  const seen = new Set();
+  for (let s = 0; s < 400; s++) { const c = crackedConfig(s * 4099); if (!keys.includes(c.core)) return false; if (c.splitAngle < 0 || c.splitAngle >= Math.PI) return false; seen.add(c.core); }
+  return seen.size >= 2;
 })());
-okH('crackedConfig breach chance honored', (() => {
-  let n = 0;
-  for (let s = 0; s < 400; s++) if (crackedConfig(s * 17, 0).hasBreach) n++;
-  return n === 0;
+okH('split angles spread across the circle', (() => {
+  const buckets = new Set();
+  for (let s = 0; s < 400; s++) buckets.add(Math.floor(crackedConfig(s * 131).splitAngle / (Math.PI / 4)));
+  return buckets.size >= 3;
 })());
 
 console.log(`celestial-cracked: ${p17} passed, ${f17} failed`);

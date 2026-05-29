@@ -204,7 +204,7 @@
           label: 'CRACKED CORE',
           tuning: { ...CRACKED_TUNING },
           variants: Object.keys(LAVA_RAMPS), variantLabel: 'CORE',
-          sliders: ['VARIANCE', 'NATIVE', 'CRACK_FREQ', 'CRACK_THRESH', 'CRACK_GLOW', 'CRUST_DARK', 'BREACH_CHANCE', 'BREACH_R', 'PULSE', 'FLOW', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ROT_SPEED'],
+          sliders: ['VARIANCE', 'NATIVE', 'SIZE', 'IRREGULAR', 'LUMPS', 'RIFT_W', 'RIFT_BULGE', 'HEAT_EDGE', 'CORE_GLOW', 'PLUMES', 'PLUME_LEN', 'DEBRIS', 'DEBRIS_RING', 'CRUST_DARK', 'PULSE', 'FLOW', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ROT_SPEED'],
           render: (seed, rot, T, vi) => renderCrackedCore({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
@@ -241,7 +241,8 @@
         SIZE: [0.35, 0.95, 0.02], IRREGULAR: [0.1, 0.8, 0.02], LUMPS: [1.5, 6, 0.25], ELONGATE: [0, 0.8, 0.05], CRATERS: [0, 16, 1], COUNT: [1, 24, 1], SPREAD: [0.2, 0.95, 0.05],
         RING_OUT: [0.7, 0.98, 0.02], RING_IN: [0.4, 0.72, 0.02], SEGMENTS: [3, 20, 1], NODE_EVERY: [1, 6, 1], RIM_W: [0.05, 0.4, 0.02], RIM_GLOW: [0, 1, 0.05], SWIRL_ARMS: [1, 6, 1], SWIRL_SPEED: [0, 4, 0.1], CORE: [0.05, 0.4, 0.02],
         LENGTH: [0.4, 0.95, 0.02], WIDTH: [0.1, 0.4, 0.02], DAMAGE: [0, 0.85, 0.05], BREACH: [0, 0.9, 0.05], SCORCH: [0, 1, 0.05], FRAGMENTS: [0, 8, 1], FLICKER: [0, 1, 0.05],
-        CRACK_FREQ: [3, 10, 0.5], CRACK_THRESH: [0.55, 0.85, 0.01], CRACK_GLOW: [0.3, 1.5, 0.05], CRUST_DARK: [0.6, 2, 0.05], BREACH_CHANCE: [0, 1, 0.05], BREACH_R: [0.2, 1.2, 0.05],
+        CRUST_DARK: [0.6, 2, 0.05],
+        RIFT_W: [0.08, 0.36, 0.01], RIFT_BULGE: [0, 1, 0.05], HEAT_EDGE: [0.02, 0.3, 0.01], CORE_GLOW: [0.3, 1.6, 0.05], PLUMES: [0, 6, 1], PLUME_LEN: [0.2, 1, 0.05], DEBRIS: [0, 16, 1], DEBRIS_RING: [0.85, 1.5, 0.05],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;
