@@ -30,7 +30,7 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 ## Bodies
 
-### Star (body #1, IN TUNING)
+### Star (body #1, LOCKED 2026-05-29)
 
 Tuner: `celestial-tuner.html`. Emissive disc:
 
@@ -39,7 +39,7 @@ Tuner: `celestial-tuner.html`. Emissive disc:
 - Soft radial bloom is a DISPLAY-scale effect, not part of the body sprite. In flight the scene owns the star glow (as the old renderer did), so the body canvas stays a tight disc.
 - Slow rotation scrolls granulation/flares.
 
-Tunables (see `STAR_TUNING` from COPY TUNING): NATIVE, SURFACE, LIMB, GRAN_FREQ/OCT/LO, FLARE_FREQ/THRESH/BOOST, CORONA, CORONA_DENSITY, BLOOM, BLOOM_R, ROT_SPEED. Lock the look with Mac, record the per-class values, then move to planets.
+LOCKED at the `STAR_TUNING` defaults in `src/space/celestial/star.js` (shared across classes; class swaps only the ramp). Extracted from the tuner into the canonical module so flight + future bodies reuse one source of truth; the tuner now imports it and can't drift. BLOOM/BLOOM_R live tuner/scene-side (the scene owns the glow).
 
 ### Planets / moon / station / stargate / asteroids
 
@@ -56,6 +56,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 ## Key files
 
-- `celestial-tuner.html` - the design/tuning prototype (body #1 = star).
+- `src/space/celestial/` - LOCKED module: `noise.js` (fbm), `palette.js` (ramps), `star.js` (renderStar + STAR_TUNING), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `celestial-tuner.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
