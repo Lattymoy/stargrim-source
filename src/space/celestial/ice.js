@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────
-// Ice world (celestial body, IN TUNING)
+// Ice world (celestial body #4, LOCKED 2026-05-29)
 //
 // Bright high-albedo frozen surface with a dark fracture-line
 // network (ridged noise peaks darken into cracks), lit by the
 // shared lit-sphere core, with a faint cold atmosphere rim.
-// iceSurface is pure (Node-testable). See [[Celestial Bodies]].
+// iceSurface is pure (Node-testable). ICE_TUNING below is the LOCKED look. See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
 import { fbm } from './noise.js';
@@ -19,11 +19,11 @@ export const ICE_TUNING = {
   LIGHT_Z: 0.4,
   ALBEDO_LO: 0.58, // high floor: ice stays bright
   ICE_FREQ: 5, // surface variation frequency
-  ICE_OCT: 3,
-  ICE_CONTRAST: 0.3,
+  ICE_OCT: 4,
+  ICE_CONTRAST: 0.8,
   ICE_BASE: 0.78, // bright base albedo
-  CRACK_FREQ: 7, // fracture-network frequency
-  CRACK_WIDTH: 0.18, // how wide the crack lines are
+  CRACK_FREQ: 14, // fracture-network frequency
+  CRACK_WIDTH: 0.4, // how wide the crack lines are
   CRACK_DEPTH: 0.4, // how dark the cracks go
   ATMO_THICK: 0.04,
   ATMO_STRENGTH: 0.3,
