@@ -65,6 +65,7 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | Two exotic classes: BLACK HOLE (`blackHole.js`: shadow + photon ring + Doppler accretion disk + lensed halo) and NEUTRON STAR (`neutronStar.js`: core + pulsing polar jets + bloom + opt ring). Dispatched as star classes black_hole/neutron_star. Tuner + harness (+6). In tuning. [[Celestial Bodies]]. |
 | 2026-05-29 | Feature-layer system started: planetary RINGS (`rings.js`, tilted ellipse + occlusion + bands + Cassini gap + planet shadow; gas giants opt in by seed). Added `randSeed` (uniform Math.imul hash) for feature gates + variation; hashSeed stays for locked surface placement. Queue: flares, city lights, atmosphere types, station modules, asteroid shapes. [[Celestial Bodies]]. |
 | 2026-05-29 | Celestial body #7 STATION (first non-sphere, ship art language): hull spindle + rotating-window habitation ring (seed ring style) + solar panels + outline + blinking nav beacons. Tuner + harness (+5). In tuning. Next: stargate, asteroids. [[Celestial Bodies]]. |
 | 2026-05-29 | Seeded per-instance VARIATION across all 6 bodies (`vary.js`): structural params jitter around each locked baseline by body seed (VARIANCE 0..1, baseline = center). Same-type bodies now read distinct; temperate can hit all-ocean. Tuner gains VARIANCE per body. Harness +5. [[Celestial Bodies]]. |

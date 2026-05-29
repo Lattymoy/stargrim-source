@@ -64,7 +64,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 ## Key files
 
-- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` + `neutronStar.js` (exotic classes, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `celestial-tuner.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
