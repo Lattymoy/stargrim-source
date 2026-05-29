@@ -71,16 +71,62 @@ export function hash(n, seed) {
  * Side-view thickness fraction (0..1 of max) at long-axis position s,
  * s=0 tail, s=1 nose. Hump sits slightly forward (spine + canopy).
  */
-function sideThickFrac(profile, s, noseTaper, tailTaper) {
-  // Smooth dorsal hump peaking near the cockpit third, tapering to a
-  // slim engine pod at the stern and a fine point at the nose.
-  const peak = profile === 'wedge' ? 0.42 : profile === 'slab' ? 0.5 : 0.46;
-  const tailMin = mix(0.3, 0.5, clamp01(tailTaper)); // stern fullness
-  const noseMin = mix(0.16, 0.4, clamp01(noseTaper)); // nose fullness
-  if (s <= peak) {
-    return mix(tailMin, 1, smoothstep(s / (peak || 1)));
-  }
-  return mix(1, noseMin, smoothstep((s - peak) / (1 - peak)));
+// Per-profile side silhouette tuning, locked from the side-profile tuner
+// (ship-side-tuner.html). thickFrac/sideEnvAt below mirror that tool 1:1.
+const SIDE_TUNING = {
+  spindle: {
+    thickMaxFrac: 0.95,
+    peak: 0.66,
+    peakFull: 0.95,
+    tailMin: 0.64,
+    noseMin: 0.46,
+    sternChamfer: 0.0,
+    prowLen: 0.06,
+    prowAmt: 0.64,
+    prowTop: 1.0,
+    bowLift: 0.61,
+    sternLift: 0.77,
+    bellyDepth: 0.38,
+    bellyPos: 0.48,
+    bellyWidth: 0.5,
+  },
+  wedge: {
+    thickMaxFrac: 1.18,
+    peak: 0.74,
+    peakFull: 0.98,
+    tailMin: 0.72,
+    noseMin: 0.05,
+    sternChamfer: 0.16,
+    prowLen: 0.44,
+    prowAmt: 0.44,
+    prowTop: 0.31,
+    bowLift: 0.68,
+    sternLift: 0.43,
+    bellyDepth: 0.52,
+    bellyPos: 0.64,
+    bellyWidth: 0.5,
+  },
+  slab: {
+    thickMaxFrac: 0.61,
+    peak: 0.62,
+    peakFull: 0.9,
+    tailMin: 0.73,
+    noseMin: 0.42,
+    sternChamfer: 0.65,
+    prowLen: 0.08,
+    prowAmt: 0.75,
+    prowTop: 0.69,
+    bowLift: 0.18,
+    sternLift: 0.26,
+    bellyDepth: 1.0,
+    bellyPos: 0.42,
+    bellyWidth: 0.5,
+  },
+};
+
+function sideThickFrac(p, s) {
+  if (s <= p.peak) return mix(p.tailMin, p.peakFull, smoothstep(s / (p.peak || 1)));
+  return mix(p.peakFull, p.noseMin, smoothstep((s - p.peak) / (1 - p.peak)));
 }
 
 // ─── Layout ──────────────────────────────────────────────────────
@@ -111,9 +157,12 @@ export function computeLayout(spec) {
   const cockHalf = Math.max(1, Math.round(spec.cockpit.size));
 
   // ── SIDE VIEW ──
-  // Ships are flatter than they are wide, so the side profile is a low
-  // lens, not the full beam on edge (V1 proportions).
-  const sideThickMax = Math.max(2, Math.round(halfMax * 0.92));
+  // Silhouette is driven by the locked per-profile tuning (SIDE_TUNING):
+  // a base hull plus a shaped keel (bow/stern sheer + ventral bulge).
+  const tune = SIDE_TUNING[hull.profile] || SIDE_TUNING.spindle;
+  const thickMaxPx = Math.max(2, Math.round(halfMax * tune.thickMaxFrac));
+  const sideThickMax = thickMaxPx; // kept name / export
+  const ventRoom = Math.max(2, Math.round(thickMaxPx * 0.5)); // rows under the keel
   // Tail reservation behind the engine block: the static plume plus
   // headroom for an animated streaming trail (space-combat wake).
   const tailPad = plume + (eng.style === 'none' ? 0 : Math.round(plume * 1.4));
@@ -123,29 +172,27 @@ export function computeLayout(spec) {
   // x range of the hull body in signed-X
   const hullX0 = -sideAnchorX + tailPad; // tail (engine face)
   const hullX1 = hullX0 + (L - 1); // nose
-  const sideH = sideThickMax + 4;
+  const sideH = 1 + ventRoom + thickMaxPx + 3;
 
   const sideEnvAt = (x) => {
     if (x < hullX0 || x > hullX1) return null;
     const s = (x - hullX0) / (L - 1);
-    const thick = Math.max(
-      1,
-      sideThickMax * sideThickFrac(hull.profile, s, hull.noseTaper, hull.tailTaper),
-    );
-    // Flat keel.
-    let bottom = 1;
-    let top = bottom + thick;
-    // Stern: round the engine pod's upper-rear corner down toward the
-    // nozzle centre over the rear 12% so the tail reads as a pod.
-    const stern = smoothstep(clamp01((0.12 - s) / 0.12)); // 1 at stern -> 0
-    const pod = (bottom + top) / 2;
-    top = mix(top, pod, stern * 0.5);
-    // Pointed prow: over the forward 18%, draw bottom and top toward a
-    // shared midline so the nose comes to a tip instead of a blunt face.
-    const conv = smoothstep(clamp01((s - 0.82) / 0.18));
+    const base = 1 + ventRoom; // normal keel; ventRoom rows below for belly
+    let top = base + Math.max(1, thickMaxPx * sideThickFrac(tune, s));
+    // Keel sheer: ends sweep up; a ventral bulge drops the belly down.
+    const bow = smoothstep(clamp01((s - 0.65) / 0.35)) * tune.bowLift * ventRoom;
+    const stern = smoothstep(clamp01((0.14 - s) / 0.14)) * tune.sternLift * ventRoom;
+    const dd = Math.abs(s - tune.bellyPos) / Math.max(0.02, tune.bellyWidth);
+    const bulge = dd < 1 ? (1 - smoothstep(dd)) * tune.bellyDepth * ventRoom : 0;
+    let bottom = base + bow + stern - bulge;
+    // Stern chamfer: round the deck's upper-rear corner.
+    const sc = smoothstep(clamp01((0.12 - s) / 0.12));
+    top = mix(top, (bottom + top) / 2, sc * tune.sternChamfer);
+    // Pointed prow: deck + keel converge to a tip at the nose.
+    const conv = smoothstep(clamp01((s - (1 - tune.prowLen)) / tune.prowLen));
     const mid = (bottom + top) / 2;
-    bottom = mix(bottom, mid, conv * 0.95);
-    top = mix(top, mid + 0.5, conv * 0.7);
+    bottom = mix(bottom, mid, conv * tune.prowAmt);
+    top = mix(top, mid + 0.5, conv * tune.prowTop);
     return { bottom, top, s };
   };
 
