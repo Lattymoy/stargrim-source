@@ -47,18 +47,6 @@ function disc(grid, cx, cy, r, color) {
 }
 
 /** Filled axis-aligned ellipse (canopy). halfW/halfH are radii. */
-function ellipse(grid, cx, cy, halfW, halfH, color) {
-  const hw = Math.max(0.5, halfW);
-  const hh = Math.max(0.5, halfH);
-  for (let dy = -Math.ceil(hh); dy <= Math.ceil(hh); dy++) {
-    for (let dx = -Math.ceil(hw); dx <= Math.ceil(hw); dx++) {
-      const nx = dx / hw;
-      const ny = dy / hh;
-      if (nx * nx + ny * ny <= 1.0) grid.set(cx + dx, cy + dy, color);
-    }
-  }
-}
-
 /** Scanline-fill a triangle given three [x,y] verts (sprite coords). */
 function triFill(grid, p0, p1, p2, color) {
   const ys = [p0[1], p1[1], p2[1]];
@@ -527,17 +515,6 @@ function wingsRear(grid, layout, P) {
     }
     grid.set(tipX, baseY - 1, a[T.RIM]); // nav light
   }
-}
-
-function cockpitRear(grid, layout, P) {
-  const r = layout.rear;
-  const gl = P.glass;
-  const c = r.cockpit;
-  const edge = Math.round(r.edgeAt(c.cy));
-  const half = Math.max(1, Math.min(c.half, edge - 1));
-  ellipse(grid, 0, c.cy, half + 0.4, half, gl[T.DEEP]);
-  ellipse(grid, 0, c.cy, Math.max(0.6, half - 0.4), Math.max(0.6, half - 0.6), gl[T.SHADOW]);
-  grid.set(0, c.cy + 1, gl[T.RIM]);
 }
 
 function greeblesRear(grid, layout, P, spec) {
@@ -1110,7 +1087,7 @@ export const MODULES = {
   wings: { side: wingsSide, rear: wingsRear, front: wingsFront },
   hull: { side: hullSide, rear: hullRear, front: hullFront },
   engines: { side: enginesSide, rear: enginesRear, front: enginesFront },
-  cockpit: { side: cockpitSide, rear: cockpitRear, front: cockpitFront },
+  cockpit: { side: cockpitSide, front: cockpitFront },
   greebles: { side: greeblesSide, rear: greeblesRear, front: greeblesFront },
   weapons: { side: weaponsSide, rear: weaponsRear, front: weaponsFront },
   thrusters: { side: thrustersSide, rear: thrustersRear, front: thrustersFront },
@@ -1121,6 +1098,6 @@ export const MODULES = {
 // Weapons sit on top of the hull surface (after greebles).
 export const ZORDER = {
   side: ['wings', 'hull', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters'],
-  rear: ['wings', 'hull', 'cockpit', 'greebles', 'weapons', 'engines', 'thrusters'],
+  rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters'],
   front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters'],
 };

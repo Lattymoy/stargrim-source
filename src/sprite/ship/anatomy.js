@@ -205,7 +205,10 @@ export function computeLayout(spec) {
     : 0;
 
   const ebH = rcy + nozzleR + 2; // engine band height (near plane)
-  const deckH = Math.max(9, Math.round(L * 0.6)); // foreshortened hull length
+  // Rear/front views use a fixed foreshortened length (8) so their depth
+  // stays constant regardless of the side-view hull length.
+  const rfL = 8;
+  const deckH = Math.max(9, Math.round(rfL * 0.6)); // foreshortened hull length
   const rearH = ebH + deckH;
   const beamNearHalf = Math.max(Math.round(halfMax), engineHalf - 1, 3);
   const beamFarHalf = Math.max(1, Math.round(halfMax * 0.3));
@@ -235,7 +238,7 @@ export function computeLayout(spec) {
   // ── FRONT VIEW (3/4 approaching) ──
   // Nose is the near plane (bottom); the canopy faces us; the deck
   // recedes upward to a small distant tail crowned by an engine glow.
-  const frontH = Math.max(14, Math.round(L * 0.66)) + 3;
+  const frontH = Math.max(14, Math.round(rfL * 0.66)) + 3;
   const noseHalfF = Math.max(2, Math.round(halfMax * 0.42));
   const bodyHalfF = Math.max(3, Math.round(halfMax * 1.02));
   const tailHalfF = Math.max(1, Math.round(halfMax * 0.42));
