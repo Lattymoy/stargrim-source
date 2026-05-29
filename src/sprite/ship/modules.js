@@ -19,7 +19,7 @@
 // ─────────────────────────────────────────────────────────────────
 
 import { T } from './palette.js';
-import { clamp01, mix, hash } from './anatomy.js';
+import { clamp01, mix, hash, smoothstep } from './anatomy.js';
 
 // ─── Raster helpers ──────────────────────────────────────────────
 
@@ -162,13 +162,20 @@ function hullSide(grid, layout, P) {
     const bot = Math.round(env.bottom);
     const top = Math.round(env.top);
     const frac = (x - s.hullX0) / len;
-    setCol(grid, x, bot, top, h[T.BASE]);
-    const belly = Math.round(mix(env.bottom, env.top, 0.24));
-    for (let y = bot + 1; y <= belly; y++) grid.set(x, y, h[T.MID_SHADOW]); // shaded belly plane
+    const span = Math.max(1, top - bot);
+    // Top-lit rounded cross-section: dorsal highlight -> lit upper flank
+    // -> shaded lower flank -> dark belly.
+    for (let y = bot; y <= top; y++) {
+      const v = (y - bot) / span; // 0 keel .. 1 dorsal
+      grid.set(
+        x,
+        y,
+        v >= 0.88 ? h[T.LIGHT] : v >= 0.52 ? h[T.BASE] : v >= 0.26 ? h[T.MID_SHADOW] : h[T.SHADOW],
+      );
+    }
     grid.set(x, top, h[T.LIGHT]); // dorsal ridge
-    grid.set(x, bot, h[T.SHADOW]); // keel
-    if (top - bot >= 3) grid.set(x, top - 1, h[T.MID_SHADOW]);
-    if (frac < 0.12) setCol(grid, x, bot, top, h[T.SHADOW]); // shadowed stern
+    grid.set(x, bot, h[T.DEEP]); // crisp keel
+    if (frac < 0.1) for (let y = bot; y <= top; y++) grid.set(x, y, h[T.SHADOW]); // shadowed stern
   }
 
   // Painted trim stripe through the forward half.
@@ -181,18 +188,24 @@ function hullSide(grid, layout, P) {
     grid.set(x, Math.round(mix(env.bottom, env.top, 0.62)), a[T.BASE]);
   }
 
-  // Short mid-height panel seams (subtle grooves, not dark bars).
+  // Panel seams as short grooves in the lit upper flank.
   for (const pf of PANEL_FRACS) {
     const x = Math.round(s.hullX0 + pf * len);
     const env = s.envAt(x);
     if (!env) continue;
-    const lo = Math.round(mix(env.bottom, env.top, 0.35));
-    const hi = Math.round(mix(env.bottom, env.top, 0.62));
+    const lo = Math.round(mix(env.bottom, env.top, 0.55));
+    const hi = Math.round(mix(env.bottom, env.top, 0.85));
     for (let y = lo; y <= hi; y++) grid.set(x, y, h[T.MID_SHADOW]);
   }
 
   const noseEnv = s.envAt(s.hullX1);
-  if (noseEnv) grid.set(s.hullX1, Math.round(mix(noseEnv.bottom, noseEnv.top, 0.5)), h[T.RIM]);
+  if (noseEnv) {
+    const ny = Math.round(mix(noseEnv.bottom, noseEnv.top, 0.5));
+    grid.set(s.hullX1, ny, h[T.RIM]); // nose cone tip catch
+    grid.set(s.hullX1 - 1, ny, h[T.LIGHT]); // lit nose
+    const upper = Math.round(mix(noseEnv.bottom, noseEnv.top, 0.72));
+    grid.set(s.hullX1 - 1, upper, a[T.RIM]); // forward sensor dot
+  }
 
   // ── Underside features: ventral pods + a forward intake scoop so the
   // belly isn't a flat keel line. ──
@@ -220,15 +233,30 @@ function wingsSide(grid, layout, P) {
   const w = s.wings;
   if (!w || w.style === 'none') return;
   const h = P.hull;
-  const finX = Math.round(s.hullX0 + 0.16 * (s.hullX1 - s.hullX0));
-  const env = s.envAt(finX);
-  if (!env) return;
-  const top = Math.round(env.top);
-  const finH = Math.max(2, Math.round(s.thickMax * 0.55));
-  triFill(grid, [finX, top], [finX + finH, top], [finX - 1, top + finH], h[T.MID_SHADOW]);
-  for (let yy = 1; yy <= finH; yy++)
-    grid.set(finX - 1 + Math.round(yy / finH), top + yy, h[T.LIGHT]);
-  grid.set(finX - 1, top + finH, h[T.RIM]);
+  const len = s.hullX1 - s.hullX0;
+  // A clean swept dorsal fin: tall vertical leading edge sweeping down
+  // toward the tail (shark-fin), seated along the dorsal line.
+  const rootX = Math.round(s.hullX0 + 0.2 * len);
+  const chord = Math.max(3, Math.round(len * 0.2));
+  const finH = Math.max(2, Math.round(s.thickMax * 0.5));
+  for (let i = 0; i <= chord; i++) {
+    const x = rootX + i;
+    const env = s.envAt(x);
+    if (!env) continue;
+    const top = Math.round(env.top);
+    const u = i / chord; // 0 leading (front) .. 1 trailing (rear)
+    const hgt = Math.round(finH * (1 - smoothstep(u)));
+    for (let yy = 1; yy <= hgt; yy++) {
+      grid.set(x, top + yy, yy === hgt ? h[T.LIGHT] : h[T.MID_SHADOW]);
+    }
+  }
+  // Lit leading edge + a nav light at the peak.
+  const le = s.envAt(rootX);
+  if (le) {
+    const top = Math.round(le.top);
+    for (let yy = 1; yy <= finH; yy++) grid.set(rootX, top + yy, h[T.LIGHT]);
+    grid.set(rootX, top + finH, P.accent[T.RIM]);
+  }
 }
 
 function cockpitSide(grid, layout, P) {
@@ -239,7 +267,8 @@ function cockpitSide(grid, layout, P) {
   const half = Math.max(1, c.half);
   const peak = Math.max(2, half); // flatter, hull-hugging bubble
   // A faired canopy dome: height tapers to zero at both ends so it
-  // sits flush on the dorsal line instead of floating.
+  // sits flush on the dorsal line. Tinted glass body, dark frame, and a
+  // raked reflection streak so it reads as a bubble, not a dark lump.
   for (let i = -half; i <= half; i++) {
     const x = c.cx + i;
     const env = s.envAt(x);
@@ -250,13 +279,21 @@ function cockpitSide(grid, layout, P) {
     grid.set(x, top, h[T.MID_SHADOW]); // fairing seam onto the deck
     for (let yy = 1; yy <= dome; yy++) {
       const y = top + yy;
-      grid.set(x, y, yy === dome ? gl[T.DEEP] : i < 0 ? gl[T.SHADOW] : gl[T.MID_SHADOW]);
+      let col;
+      if (yy === dome)
+        col = gl[T.DEEP]; // canopy frame / crown
+      else if (i < -half * 0.35)
+        col = gl[T.SHADOW]; // shaded rear glass
+      else col = gl[T.BASE]; // lit glass body
+      grid.set(x, y, col);
     }
   }
-  // Single forward glint + framed leading/trailing edges flush to hull.
-  const glintX = c.cx + Math.max(0, Math.round(half * 0.4));
-  const ge = s.envAt(glintX);
-  if (ge) grid.set(glintX, Math.round(ge.top) + 1, gl[T.RIM]);
+  // Raked reflection streak across the forward glass + framed edges.
+  for (let k = 0; k <= 1; k++) {
+    const x = c.cx + Math.round(half * 0.3) + k;
+    const ge = s.envAt(x);
+    if (ge) grid.set(x, Math.round(ge.top) + Math.max(1, Math.round(peak * 0.55) - k), gl[T.RIM]);
+  }
   for (const ex of [c.cx - half, c.cx + half]) {
     const ee = s.envAt(ex);
     if (ee) grid.set(ex, Math.round(ee.top), gl[T.DEEP]);
@@ -349,13 +386,15 @@ function greeblesSide(grid, layout, P, spec) {
   const a = P.accent;
   const seed = (spec.greebles.seed | 0) ^ 0x5a5a;
   const len = s.hullX1 - s.hullX0;
-  const count = Math.round(density * len * 0.4);
+  const count = Math.round(density * len * 0.28);
   for (let i = 0; i < count; i++) {
-    const x = s.hullX0 + Math.floor(hash(i * 2 + 1, seed) * len);
+    const x = s.hullX0 + 1 + Math.floor(hash(i * 2 + 1, seed) * (len - 2));
     const env = s.envAt(x);
     if (!env) continue;
-    const y = Math.round(mix(env.bottom + 1, env.top - 1, hash(i * 3 + 5, seed)));
-    grid.set(x, y, hash(i * 5 + 9, seed) < 0.22 ? a[T.RIM] : h[T.DEEP]);
+    // Keep detail on the lit upper flank, away from the edges.
+    const y = Math.round(mix(env.bottom + 1, env.top - 1, 0.4 + 0.45 * hash(i * 3 + 5, seed)));
+    const r = hash(i * 5 + 9, seed);
+    grid.set(x, y, r < 0.16 ? a[T.RIM] : r < 0.42 ? h[T.LIGHT] : h[T.MID_SHADOW]);
   }
 }
 
