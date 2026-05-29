@@ -485,15 +485,17 @@
         const ign = thrust;
         const exits = dead ? [] : engineExits(sx, sy, rot, spec.engines.count || 1);
 
-        // Exhaust plume emits from the nozzles, behind the ship.
-        drawPlume(frameDt, exits, rot, ign, S.shipVelX);
-
+        // Ship sprite first...
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(rot);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(off, -w / 2, -h / 2, w, h);
         ctx.restore();
+
+        // ...then the exhaust plume on top: in a forward chase cam the exhaust
+        // is the closest thing to the camera, so it reads in front of the ship.
+        drawPlume(frameDt, exits, rot, ign, S.shipVelX);
 
         // While the TUNE panel is open, mark each plume emitter so it can be
         // placed exactly on the nozzles (TRAIL_X / TRAIL_Y / TRAIL_W).
