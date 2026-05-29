@@ -46,3 +46,16 @@ export function rampRgb(ramp) {
 export const STAR_RAMP_RGB = Object.fromEntries(
   Object.entries(STAR_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
 );
+
+/** Gas-giant ramp variants (banded gas tones), picked by seed. */
+export const GAS_RAMPS = {
+  jovian: ['#241a10', '#43311d', '#6a4d2c', '#9a7440', '#c4a066', '#ecd6a0'],
+  saturn: ['#2a2414', '#4c4327', '#766838', '#a4945a', '#ccbd86', '#efe4bc'],
+  neptune: ['#091830', '#153153', '#244f82', '#3a74b2', '#5e9ada', '#aacef2'],
+  jade: ['#0a201a', '#16382a', '#245442', '#3a7e62', '#5ea88a', '#9ed8c0'],
+};
+
+/** Precomputed rgb form of the gas ramps (keyed by variant). */
+export const GAS_RAMP_RGB = Object.fromEntries(
+  Object.entries(GAS_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);

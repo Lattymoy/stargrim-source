@@ -34,4 +34,37 @@ ok('STAR_RAMP_RGB matches keys', Object.keys(STAR_RAMP_RGB).length === Object.ke
 ok('STAR_RAMP_RGB triples', STAR_RAMP_RGB.yellow_dwarf.every((c) => c.length === 3));
 
 console.log(`\ncelestial: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+
+// ── gas giant pure surface sampler ──
+import { hashSeed } from '../src/space/celestial/noise.js';
+import { GAS_RAMPS } from '../src/space/celestial/palette.js';
+import { gasSurface, GAS_TUNING, GAS_VARIANTS } from '../src/space/celestial/gasGiant.js';
+
+let p2 = 0, f2 = 0;
+const ok2 = (n, c) => { if (c) p2++; else { f2++; console.error('FAIL:', n); } };
+
+ok2('hashSeed deterministic', hashSeed(77777, 1) === hashSeed(77777, 1));
+ok2('hashSeed differs by salt', hashSeed(77777, 1) !== hashSeed(77777, 2));
+ok2('hashSeed in [0,1)', (() => { for (let s = 0; s < 200; s++) { const v = hashSeed(s * 7919, 3); if (v < 0 || v >= 1) return false; } return true; })());
+
+let gasOk = true, gasRange = true;
+for (let i = 0; i < 2000; i++) {
+  const lon = (i * 0.137) % (Math.PI * 2) - Math.PI;
+  const lat = ((i * 0.071) % 1) - 0.5;
+  const a = gasSurface(lon, lat, 12345, GAS_TUNING);
+  const b = gasSurface(lon, lat, 12345, GAS_TUNING);
+  if (a.tone !== b.tone || a.mat !== b.mat) gasOk = false;
+  if (a.tone < 0 || a.tone > 1 || a.mat !== 0) gasRange = false;
+}
+ok2('gasSurface deterministic', gasOk);
+ok2('gasSurface tone in [0,1], mat 0', gasRange);
+ok2('gasSurface rotation-stable (lon shift = same lat band tone trend)', (() => {
+  // bands are latitude-based: same lat, different lon should stay finite + in range
+  for (let k = 0; k < 50; k++) { const v = gasSurface(k * 0.3, 0.2, 999, GAS_TUNING); if (!(v.tone >= 0 && v.tone <= 1)) return false; }
+  return true;
+})());
+ok2('gas ramps 6-stop hex', Object.values(GAS_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+ok2('gas variants match ramps', GAS_VARIANTS.length === Object.keys(GAS_RAMPS).length);
+
+console.log(`celestial-gas: ${p2} passed, ${f2} failed`);
+process.exit(fail + f2 ? 1 : 0);

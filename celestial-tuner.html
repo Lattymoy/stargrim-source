@@ -13,7 +13,7 @@
       #stage { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; background: #04060c; }
       #hud { position: absolute; top: 0; left: 0; right: 0; padding: 8px 10px; font-size: 11px; line-height: 1.5; pointer-events: none; z-index: 5; text-shadow: 0 1px 2px #000; }
       #hud .ttl { color: var(--accent); font-weight: bold; }
-      #controls { position: absolute; top: 6px; right: 8px; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 70%; }
+      #controls { position: absolute; top: 6px; right: 8px; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 74%; }
       #controls button, #tune-panel button {
         font-family: inherit; font-size: 11px; padding: 7px 9px; min-height: 34px;
         background: #18223a; color: var(--text); border: 1px solid #2a3a5e; border-radius: 4px; }
@@ -34,37 +34,81 @@
   <body>
     <div id="app">
       <canvas id="stage"></canvas>
-      <div id="hud"><div class="ttl" id="hud-ttl">STAR</div><div id="hud-sub">-</div></div>
+      <div id="hud"><div class="ttl" id="hud-ttl">-</div><div id="hud-sub">-</div></div>
       <div id="controls">
-        <button id="class-btn">CLASS</button>
+        <button id="body-btn">BODY</button>
+        <button id="var-btn">VARIANT</button>
         <button id="new-btn">NEW SEED</button>
         <button id="anim-btn" class="on">SPIN</button>
         <button id="tune-btn">TUNE</button>
       </div>
       <div id="tune-panel" class="hidden">
-        <div id="tune-head"><h2>STAR TUNING (locked defaults)</h2><button id="tune-close">CLOSE</button></div>
+        <div id="tune-head"><h2 id="tune-title">TUNING</h2><button id="tune-close">CLOSE</button></div>
         <button id="copy-tune" style="margin-bottom:10px;">COPY TUNING</button>
         <div id="sliders"></div>
       </div>
     </div>
 
     <script type="module">
-      // Tuner is now a thin harness over the LOCKED star module - it
-      // imports the renderer + defaults so the two can never drift.
-      import { renderStar, STAR_TUNING, STAR_RAMPS } from './src/space/celestial/index.js';
+      import { renderStar, STAR_TUNING, STAR_RAMPS, renderGasGiant } from './src/space/celestial/index.js';
+      import { GAS_TUNING, GAS_VARIANTS } from './src/space/celestial/gasGiant.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
       const canvas = document.getElementById('stage');
       const ctx = canvas.getContext('2d');
       let W = 0, H = 0;
       function resize() { W = window.innerWidth || 360; H = window.innerHeight || 640; canvas.width = W; canvas.height = H; ctx.imageSmoothingEnabled = false; }
-
-      const CLASS_IDS = Object.keys(STAR_RAMPS);
-      const TUNING = { ...STAR_TUNING, BLOOM: 0.32, BLOOM_R: 2.2 }; // BLOOM is scene-side, kept here for preview
-      let classIdx = 0, seed = 77777, rot = 0, anim = true;
-
       function hexA(hex, a) { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; }
       function hash(n) { let h = (n * 2654435761) >>> 0; h = ((h >> 15) ^ h) * 0x45d9f3b; return ((h >> 13) ^ h) >>> 0; }
+
+      const STAR_CLASSES = Object.keys(STAR_RAMPS);
+
+      // Body registry. Each: tuning copy, slider defs, variants, render fn,
+      // and optional post-draw (star bloom). LIGHT_ANGLE on lit bodies is a
+      // slider so the terminator can be dragged around.
+      const BODIES = {
+        star: {
+          label: 'STAR',
+          tuning: { ...STAR_TUNING, BLOOM: 0.32, BLOOM_R: 2.2 },
+          variants: STAR_CLASSES, variantLabel: 'CLASS',
+          sliders: ['NATIVE', 'SURFACE', 'LIMB', 'GRAN_FREQ', 'GRAN_OCT', 'GRAN_LO', 'FLARE_FREQ', 'FLARE_THRESH', 'FLARE_BOOST', 'CORONA', 'CORONA_DENSITY', 'BLOOM', 'BLOOM_R', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderStar({ classId: STAR_CLASSES[vi], seed, rotation: rot, tuning: T }),
+          post: (T, vi, cxs, cys, surfaceR, scale) => {
+            if (T.BLOOM <= 0) return;
+            const r0 = surfaceR * scale, r1 = surfaceR * scale * T.BLOOM_R;
+            const ramp = STAR_RAMPS[STAR_CLASSES[vi]];
+            const grad = ctx.createRadialGradient(cxs, cys, r0 * 0.5, cxs, cys, r1);
+            grad.addColorStop(0, hexA(ramp[4], T.BLOOM));
+            grad.addColorStop(0.5, hexA(ramp[2], T.BLOOM * 0.5));
+            grad.addColorStop(1, hexA(ramp[0], 0));
+            ctx.fillStyle = grad; ctx.fillRect(cxs - r1, cys - r1, r1 * 2, r1 * 2);
+          },
+        },
+        gas: {
+          label: 'GAS GIANT',
+          tuning: { ...GAS_TUNING },
+          variants: GAS_VARIANTS, variantLabel: 'VARIANT',
+          sliders: ['NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'BAND_FREQ', 'BAND_WARP', 'TURB_FREQ', 'DETAIL_FREQ', 'DETAIL_AMP', 'STORM_W', 'STORM_H', 'STORM_STRENGTH', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderGasGiant({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
+      };
+      const BODY_KEYS = Object.keys(BODIES);
+      const RANGES = {
+        NATIVE: [16, 96, 2], SURFACE: [0.5, 0.95, 0.01], LIMB: [0.1, 1.5, 0.05],
+        GRAN_FREQ: [2, 14, 0.5], GRAN_OCT: [1, 4, 1], GRAN_LO: [0.3, 0.95, 0.02],
+        FLARE_FREQ: [2, 12, 0.5], FLARE_THRESH: [0.5, 0.95, 0.01], FLARE_BOOST: [0.05, 0.6, 0.05],
+        CORONA: [0.74, 1.0, 0.01], CORONA_DENSITY: [0, 0.9, 0.05], BLOOM: [0, 0.6, 0.02], BLOOM_R: [1.2, 3.5, 0.1],
+        ROT_SPEED: [0, 1.5, 0.02],
+        AMBIENT: [0, 0.3, 0.01], LIGHT_Z: [0.1, 0.9, 0.05], LIGHT_ANGLE: [0, 360, 5], ALBEDO_LO: [0.2, 0.7, 0.02],
+        BAND_FREQ: [3, 20, 1], BAND_WARP: [0, 1.2, 0.05], TURB_FREQ: [2, 12, 0.5],
+        DETAIL_FREQ: [3, 16, 0.5], DETAIL_AMP: [0, 0.4, 0.02],
+        STORM_W: [0.2, 1.4, 0.05], STORM_H: [0.1, 0.7, 0.02], STORM_STRENGTH: [0, 1, 0.05],
+        ATMO_THICK: [0, 0.15, 0.01], ATMO_STRENGTH: [0, 1, 0.05],
+      };
+
+      let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;
+      function body() { return BODIES[BODY_KEYS[bodyIdx]]; }
 
       function draw() {
         ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H);
@@ -74,88 +118,77 @@
           ctx.fillStyle = `rgb(${(b * 0.8) | 0},${(b * 0.9) | 0},${b})`;
           ctx.fillRect(sx | 0, sy | 0, 1, 1);
         }
-        const classId = CLASS_IDS[classIdx];
-        const { canvas: body, N, surfaceR } = renderStar({ classId, seed, rotation: rot, tuning: TUNING });
+        const bd = body();
+        const T = bd.tuning;
+        const vi = varIdx % bd.variants.length;
+        const { canvas: bodyC, N, surfaceR } = bd.render(seed, rot, T, vi);
         const target = Math.min(W, H) * 0.62;
         const scale = Math.max(1, Math.floor(target / N));
         const drawN = N * scale;
         const dx = Math.round((W - drawN) / 2), dy = Math.round((H - drawN) / 2);
         const cxs = dx + drawN / 2, cys = dy + drawN / 2;
-        if (TUNING.BLOOM > 0) {
-          const r0 = surfaceR * scale, r1 = surfaceR * scale * TUNING.BLOOM_R;
-          const ramp = STAR_RAMPS[classId];
-          const grad = ctx.createRadialGradient(cxs, cys, r0 * 0.5, cxs, cys, r1);
-          grad.addColorStop(0, hexA(ramp[4], TUNING.BLOOM));
-          grad.addColorStop(0.5, hexA(ramp[2], TUNING.BLOOM * 0.5));
-          grad.addColorStop(1, hexA(ramp[0], 0));
-          ctx.fillStyle = grad; ctx.fillRect(cxs - r1, cys - r1, r1 * 2, r1 * 2);
-        }
+        if (bd.post) bd.post(T, vi, cxs, cys, surfaceR, scale);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(body, dx, dy, drawN, drawN);
-        document.getElementById('hud-ttl').textContent = `STAR  ${classId}`;
-        document.getElementById('hud-sub').textContent = `seed ${seed}   native ${N}px   x${scale}   [LOCKED]`;
+        ctx.drawImage(bodyC, dx, dy, drawN, drawN);
+        document.getElementById('hud-ttl').textContent = `${bd.label}  ${bd.variants[vi]}`;
+        document.getElementById('hud-sub').textContent = `seed ${seed}   native ${N}px   x${scale}`;
       }
 
       let last = performance.now();
-      function frame(now) { let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; if (anim) rot += TUNING.ROT_SPEED * dt; draw(); requestAnimationFrame(frame); }
+      function frame(now) { let dt = (now - last) / 1000; last = now; if (dt > 0.05) dt = 0.05; if (anim) rot += (body().tuning.ROT_SPEED || 0) * dt; draw(); requestAnimationFrame(frame); }
 
-      document.getElementById('class-btn').addEventListener('click', () => { classIdx = (classIdx + 1) % CLASS_IDS.length; });
+      const varBtn = document.getElementById('var-btn');
+      function refreshVarLabel() { varBtn.textContent = body().variantLabel; }
+      document.getElementById('body-btn').addEventListener('click', () => { bodyIdx = (bodyIdx + 1) % BODY_KEYS.length; varIdx = 0; refreshVarLabel(); buildSliders(); });
+      varBtn.addEventListener('click', () => { varIdx = (varIdx + 1) % body().variants.length; });
       document.getElementById('new-btn').addEventListener('click', () => { seed = (Math.random() * 0xffffffff) >>> 0; });
       const animBtn = document.getElementById('anim-btn');
       animBtn.addEventListener('click', () => { anim = !anim; animBtn.classList.toggle('on', anim); });
 
-      const SLIDER_DEFS = [
-        { key: 'NATIVE', min: 16, max: 96, step: 2 },
-        { key: 'SURFACE', min: 0.5, max: 0.95, step: 0.01 },
-        { key: 'LIMB', min: 0.1, max: 1.5, step: 0.05 },
-        { key: 'GRAN_FREQ', min: 2, max: 14, step: 0.5 },
-        { key: 'GRAN_OCT', min: 1, max: 4, step: 1 },
-        { key: 'GRAN_LO', min: 0.3, max: 0.95, step: 0.02 },
-        { key: 'FLARE_FREQ', min: 2, max: 12, step: 0.5 },
-        { key: 'FLARE_THRESH', min: 0.5, max: 0.95, step: 0.01 },
-        { key: 'FLARE_BOOST', min: 0.05, max: 0.6, step: 0.05 },
-        { key: 'CORONA', min: 0.74, max: 1.0, step: 0.01 },
-        { key: 'CORONA_DENSITY', min: 0.0, max: 0.9, step: 0.05 },
-        { key: 'BLOOM', min: 0.0, max: 0.6, step: 0.02 },
-        { key: 'BLOOM_R', min: 1.2, max: 3.5, step: 0.1 },
-        { key: 'ROT_SPEED', min: 0.0, max: 1.5, step: 0.02 },
-      ];
       const slidersBox = document.getElementById('sliders');
-      for (const def of SLIDER_DEFS) {
-        const row = document.createElement('div'); row.className = 'slider-row';
-        const lbl = document.createElement('label');
-        const name = document.createElement('span'); name.textContent = def.key;
-        const val = document.createElement('span'); val.className = 'val';
-        lbl.appendChild(name); lbl.appendChild(val);
-        const track = document.createElement('div'); track.className = 'track';
-        const bar = document.createElement('div'); bar.className = 'track-bar';
-        const fill = document.createElement('div'); fill.className = 'track-fill';
-        const thumb = document.createElement('div'); thumb.className = 'thumb';
-        track.appendChild(bar); track.appendChild(fill); track.appendChild(thumb);
-        row.appendChild(lbl); row.appendChild(track); slidersBox.appendChild(row);
-        const decimals = (String(def.step).split('.')[1] || '').length;
-        const fmt = (v) => decimals ? v.toFixed(decimals) : String(v);
-        function applyValue(v) {
-          v = Math.round(v / def.step) * def.step; v = Math.max(def.min, Math.min(def.max, v)); v = +v.toFixed(6);
-          TUNING[def.key] = v;
-          const frac = (v - def.min) / (def.max - def.min);
-          thumb.style.left = (frac * 100) + '%'; fill.style.width = (frac * 100) + '%'; val.textContent = fmt(v);
+      function buildSliders() {
+        document.getElementById('tune-title').textContent = body().label + ' TUNING';
+        slidersBox.innerHTML = '';
+        const T = body().tuning;
+        for (const key of body().sliders) {
+          const [min, max, step] = RANGES[key];
+          const row = document.createElement('div'); row.className = 'slider-row';
+          const lbl = document.createElement('label');
+          const name = document.createElement('span'); name.textContent = key;
+          const val = document.createElement('span'); val.className = 'val';
+          lbl.appendChild(name); lbl.appendChild(val);
+          const track = document.createElement('div'); track.className = 'track';
+          const bar = document.createElement('div'); bar.className = 'track-bar';
+          const fill = document.createElement('div'); fill.className = 'track-fill';
+          const thumb = document.createElement('div'); thumb.className = 'thumb';
+          track.appendChild(bar); track.appendChild(fill); track.appendChild(thumb);
+          row.appendChild(lbl); row.appendChild(track); slidersBox.appendChild(row);
+          const decimals = (String(step).split('.')[1] || '').length;
+          const fmt = (v) => decimals ? v.toFixed(decimals) : String(v);
+          function applyValue(v) {
+            v = Math.round(v / step) * step; v = Math.max(min, Math.min(max, v)); v = +v.toFixed(6);
+            T[key] = v;
+            const frac = (v - min) / (max - min);
+            thumb.style.left = (frac * 100) + '%'; fill.style.width = (frac * 100) + '%'; val.textContent = fmt(v);
+          }
+          applyValue(T[key] != null ? T[key] : min);
+          let dragging = false;
+          function setFromClientX(clientX) { const r = track.getBoundingClientRect(); const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width)); applyValue(min + frac * (max - min)); }
+          thumb.addEventListener('pointerdown', (e) => { dragging = true; thumb.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); });
+          thumb.addEventListener('pointermove', (e) => { if (dragging) setFromClientX(e.clientX); });
+          const endDrag = (e) => { if (!dragging) return; dragging = false; try { thumb.releasePointerCapture(e.pointerId); } catch (err) { void err; } };
+          thumb.addEventListener('pointerup', endDrag);
+          thumb.addEventListener('pointercancel', endDrag);
         }
-        applyValue(TUNING[def.key] ?? def.min);
-        let dragging = false;
-        function setFromClientX(clientX) { const r = track.getBoundingClientRect(); const frac = Math.max(0, Math.min(1, (clientX - r.left) / r.width)); applyValue(def.min + frac * (def.max - def.min)); }
-        thumb.addEventListener('pointerdown', (e) => { dragging = true; thumb.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); });
-        thumb.addEventListener('pointermove', (e) => { if (dragging) setFromClientX(e.clientX); });
-        const endDrag = (e) => { if (!dragging) return; dragging = false; try { thumb.releasePointerCapture(e.pointerId); } catch (err) { void err; } };
-        thumb.addEventListener('pointerup', endDrag);
-        thumb.addEventListener('pointercancel', endDrag);
       }
+      buildSliders(); refreshVarLabel();
       const tunePanel = document.getElementById('tune-panel');
       document.getElementById('tune-btn').addEventListener('click', () => tunePanel.classList.remove('hidden'));
       document.getElementById('tune-close').addEventListener('click', () => tunePanel.classList.add('hidden'));
       document.getElementById('copy-tune').addEventListener('click', async () => {
-        const lines = Object.entries(TUNING).map(([k, v]) => `  ${k}: ${v},`).join('\n');
-        const out = `// star class: ${CLASS_IDS[classIdx]}  seed: ${seed}\nconst STAR_TUNING = {\n${lines}\n};`;
+        const bd = body();
+        const lines = bd.sliders.map((k) => `  ${k}: ${bd.tuning[k]},`).join('\n');
+        const out = `// body: ${bd.label}  variant: ${bd.variants[varIdx % bd.variants.length]}  seed: ${seed}\nconst TUNING = {\n${lines}\n};`;
         try { await navigator.clipboard.writeText(out); } catch { window.prompt('Copy this:', out); }
       });
 

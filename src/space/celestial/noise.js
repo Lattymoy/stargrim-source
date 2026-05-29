@@ -63,3 +63,14 @@ export function fbm(x, y, seed, octaves) {
   }
   return f / norm;
 }
+
+/**
+ * A deterministic scalar in [0, 1) from a body seed + a salt. Used to
+ * place seeded features (storm position, crater layout, etc.).
+ * @param {number} seed
+ * @param {number} salt
+ * @returns {number}
+ */
+export function hashSeed(seed, salt) {
+  return hash2(salt * 2 + 1, salt ^ 0x5bd1e995, seed >>> 0);
+}
