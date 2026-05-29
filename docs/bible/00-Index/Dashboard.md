@@ -1,6 +1,6 @@
 # Dashboard
 
-**Active arc:** Bootstrap — repo + bible + Tier A ports + first deploy.
+**Active arc:** Ground-combat prototype - mechanics built + feeling good, design direction open (deliberately sitting on it). Full-screen-ready display foundation locked.
 
 ---
 
@@ -34,12 +34,13 @@ See [[Game Vision]] for pillars.
 | Boot → Title scene flow | LIVE | Placeholder Phaser text on Title (Fight Life font pending) |
 | Scene transition contract | LIVE | Ported from vestige-gps. Empty cleanup body, fills as systems land |
 | Procedural sprite system | PARTIAL | Pieces 1-5 (rig + IK + walk + idle + pixel-art head) in `crew-rig-prototype.html`. Piece 6 (procedural base body — skin/eyes/mouth/briefs) in `src/sprite/` + `procedural-base-prototype.html`; mounts to the existing rig via `generateBase()`. Pieces 7+ (hair, clothing layers, walk-frame leg art) pending. |
-| Equipment / pack / holsters | PARTIAL | Backpack rig element (`drawPack` + `pack` palette) wired into idle/walk; holster system (hip + pack-side, facing reveal) + tuning views in `weapon-stance-prototype.html`. Back-weapon mounts not yet eye-tuned. See [[Equipment Layering]]. |
+| Equipment / pack / holsters | PARTIAL | Backpack rig element (`drawPack` + `pack` palette) wired into idle/walk; holster system (hip + pack-side, facing reveal) + tuning views in `weapon-stance-prototype.html`. Weapon-stance rendering ported 1-to-1 into the combat prototype. Back-weapon mounts not yet eye-tuned. See [[Equipment Layering]]. |
+| Rendering & display | LIVE | Full-screen-ready responsive virtual buffer (fixed virtual height, width tracks viewport aspect - no letterbox/distortion on any device), flat-2D corridor coordinate system, render pipeline, screen shake. See [[Rendering & Display]]. |
+| Ground combat (2D corridor) | PROTOTYPE | Playable in `combat-prototype.html`: 2D move, auto-target/auto-fire, 3 weapons (pistol/rifle/machete), dynamic aim + arm raise + facing gate, pixel bullets, smoke trails, world-anchored casings/mags, 4-swing melee (lunge/trail/impact sparks), screen shake. **Design direction intentionally open.** See [[Combat Prototype]]. |
 | Save layer | SPEC DRAFT | Port from project-fist `src/career/save/` |
 | Bitmap font | SPEC DRAFT | Port from **project-fist** (Fight Life). Path TBD — deferred. |
 | Crew | SPEC DRAFT | Pillar 1 — design not started |
 | Solar system exploration | SPEC DRAFT | Pillar 2 — design not started |
-| Ground combat (2D slight-iso) | SPEC DRAFT | Design deferred |
 | Static-analysis script | SPEC DRAFT | Port from starfire `scripts/starfire-check.mjs` |
 | Release-notes validator | SPEC DRAFT | Port from project-fist `test-harness/audit-release-process.mjs` |
 
@@ -60,6 +61,12 @@ Status values: `LIVE` / `PARTIAL` / `NOT CONNECTED` / `SPEC DRAFT` / `DESIGNED` 
 
 | Date | What |
 |---|---|
+| 2026-05-29 | Bible overhaul - documented the ground-combat prototype + display foundation. New [[Combat Prototype]] (loop, weapons, dynamic aim + arm raise + facing gate, pixel bullets, smoke trails, casings/mags, 4-swing melee, controls, tuning) and [[Rendering & Display]] (responsive virtual buffer, coordinate system + facing convention, render pipeline, screen shake). Systems table + active arc synced to reality. |
+| 2026-05-29 | Full-screen-ready display - responsive virtual buffer. Fixed virtual height (568) + width tracking the live viewport aspect, recomputed on resize. Buffer aspect matches viewport, so the CSS stretch is uniform: no letterbox, no distortion. Portrait phones get a narrower slice, desktop/landscape a wider corridor, both edge-to-edge. Portable pattern for all future scenes. See [[Rendering & Display]]. |
+| 2026-05-29 | Combat juice - screen shake on shooting (trauma model, per-shot bump + fast decay, whole-frame offset, arena overscan so no edge gap). 3 sliders. |
+| 2026-05-29 | Combat - dynamic gun aim tracking the locked target (smoothed), arm-raise so the whole arm tracks not just the wrist, facing gate (turn to face before firing/swinging, hold neutral aim with back turned), bullet smoke trails. |
+| 2026-05-29 | Combat - pixel bullets exiting the real barrel (replaced tracer line), deep melee overhaul (4 swings, body lunge, world-anchored blade trail, impact sparks), casings/mags moved behind actors (walked over). |
+| 2026-05-29 | Rig fix - walk legs stride the correct direction when facing left (double facing-flip cancellation in `drawWalkLegsHalf`). Pre-existing shared-rig bug; right-facing byte-identical. See [[Rendering & Display]] facing convention. |
 | 2026-05-28 | Equipment system - backpack rig element (`drawPack`: tall rucksack body + dual shoulder straps + `pack` palette axis, `PACK_TUNE` baked dx0.5/dy0.75/scale1.2), wired into `drawRiggedIdle`/`drawRiggedWalk`. Holster system in `weapon-stance-prototype.html`: hip pistol (over shirt, behind arms) + rifle/machete on pack side slots with facing reveal. Canonical `DEPTH` layer order documented; layer-spanning elements split (reload arm upper-behind / forearm-front). Flip + Lock controls. See [[Equipment Layering]]. |
 | 2026-05-20 | Procedural base — DETAIL SCALE-UP (iter13-15). Native rescaled 11×25 → 21×49 (2×, ~3.7× pixel budget). Real headroom for sclera+pupil eyes, nose, mouth, articulated chest/legs/hands. Rig REST scaled accordingly (hipMidY 10→21, shoulderMidY 18→36, headPivotY 19→38; bone lengths L1/L2 LEG 5→10, ARM 3→7; shoulder X ±3→±6). Default prototype zoom 6→4 (sprite ~84×196 px on screen). |
 | 2026-05-20 | Procedural base — FRONT-VIEW pivot (iter08→iter12). Native rescaled 9×22 → 11×25 (matches Mac's chunky-pixel-art reference). Rig REST anchors scaled accordingly in `procedural-base-prototype.html` (hipMidY 5→10, shoulderMidY 13→18, headPivotY 14→19; bone lengths L1/L2 LEG 3→5, ARM 2→3; shoulder X ±1.5→±3). Two eyes, two arms, two legs visible, symmetric around x=0. `crew-rig-prototype.html` keeps its side-view REST values for now — divergence intentional and documented. |
