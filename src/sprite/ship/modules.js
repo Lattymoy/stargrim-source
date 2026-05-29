@@ -1379,41 +1379,189 @@ function armHalo(grid, P, gh, cx, cy, sgn, R, pu, isFront) {
   if (R >= 3) grid.set(cx + (isFront ? sgn : -sgn), cy, gh[T.BASE]);
 }
 
+// Trident: a breech with three forward prongs and tip/centre glow.
+function armTrident(grid, P, gh, cx, cy, sgn, R, pu, isFront) {
+  const h = P.hull;
+  for (let dx = -2; dx <= 0; dx++) {
+    for (let dy = -R + 1; dy <= R - 1; dy++) {
+      const col =
+        dy <= -R + 2 ? h[T.LIGHT] : dy < 0 ? h[T.MID_SHADOW] : dy < R - 1 ? h[T.SHADOW] : h[T.DEEP];
+      grid.set(cx + sgn * dx, cy + dy, col);
+    }
+  }
+  grid.set(cx - sgn * 3, cy, h[T.MID_SHADOW]); // mount
+  const tines = R >= 3 ? [-2, 0, 2] : [0];
+  const pl = R + 1;
+  for (const ty of tines) {
+    for (let k = 1; k <= pl; k++)
+      grid.set(cx + sgn * k, cy + ty, k === pl ? h[T.LIGHT] : h[T.MID_SHADOW]);
+    if (isFront) grid.set(cx + sgn * pl, cy + ty, pu > 0.4 ? gh[T.RIM] : gh[T.LIGHT]);
+  }
+  if (!isFront) {
+    grid.set(cx + sgn, cy, pu > 0.4 ? gh[T.RIM] : gh[T.BASE]);
+    if (R >= 3) {
+      grid.set(cx + sgn, cy - 2, gh[T.SHADOW]);
+      grid.set(cx + sgn, cy + 2, gh[T.SHADOW]);
+    }
+  } else if (R >= 3) {
+    grid.set(cx, cy, gh[T.BASE]);
+  }
+}
+
+// Coil: a segmented rail with energy seams charging along the barrel.
+function armCoil(grid, P, gh, cx, cy, sgn, R, pu, t, isFront) {
+  const h = P.hull;
+  for (let dx = -2; dx <= 0; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      const col =
+        dy <= -2 ? h[T.LIGHT] : dy < 0 ? h[T.MID_SHADOW] : dy < 2 ? h[T.SHADOW] : h[T.DEEP];
+      grid.set(cx + sgn * dx, cy + dy, col);
+    }
+  }
+  grid.set(cx - sgn * 3, cy, h[T.MID_SHADOW]);
+  const bl = R + 3;
+  for (let k = 1; k <= bl; k++) {
+    const xx = cx + sgn * k;
+    if (k % 2 === 1) {
+      grid.set(xx, cy, h[T.MID_SHADOW]);
+      grid.set(xx, cy - 1, h[T.LIGHT]);
+      grid.set(xx, cy + 1, h[T.SHADOW]);
+    } else {
+      grid.set(xx, cy, Math.sin(k * 0.9 - t * 4) > 0 ? gh[T.RIM] : gh[T.BASE]); // travelling charge
+    }
+  }
+  const mz = cx + sgn * bl;
+  if (isFront) {
+    grid.set(mz, cy, pu > 0.4 ? gh[T.RIM] : gh[T.LIGHT]);
+    grid.set(mz + sgn, cy, gh[T.BASE]);
+  } else {
+    grid.set(cx - sgn, cy, pu > 0.4 ? gh[T.LIGHT] : gh[T.BASE]);
+  }
+}
+
+// Spire: a vertical blade emitter with a flickering glowing leading edge.
+function armSpire(grid, P, gh, cx, cy, sgn, R, pu) {
+  const h = P.hull;
+  const H = R + 2;
+  for (let dy = -H; dy <= H; dy++) {
+    const taper = Math.round((1 - Math.abs(dy) / (H + 1)) * R);
+    for (let dx = 0; dx <= taper; dx++)
+      grid.set(cx - sgn * dx, cy + dy, dx === 0 ? h[T.MID_SHADOW] : h[T.SHADOW]);
+    grid.set(cx, cy + dy, Math.abs(dy) <= 1 ? h[T.LIGHT] : h[T.MID_SHADOW]); // lit spine
+  }
+  for (let dy = -H + 1; dy <= H - 1; dy++) {
+    if ((dy + Math.floor(pu * 4)) % 2 === 0) grid.set(cx + sgn, cy + dy, gh[T.LIGHT]); // energy edge
+  }
+  grid.set(cx + sgn, cy, gh[T.RIM]);
+  grid.set(cx - sgn * (R + 1), cy, h[T.MID_SHADOW]); // mount
+}
+
 function drawHardpoint(grid, P, gh, cx, cy, sgn, pf, t, isFront, design) {
   const R = Math.max(1, Math.round(mix(1, 4, pf)));
   const pu = 0.5 + 0.5 * Math.sin(t * 4.5);
-  if (design === 1) armLance(grid, P, gh, cx, cy, sgn, R, pu, isFront);
-  else if (design === 2) armHalo(grid, P, gh, cx, cy, sgn, R, pu, isFront);
-  else armBastion(grid, P, gh, cx, cy, sgn, R, pu, isFront);
+  switch (design) {
+    case 1:
+      return armLance(grid, P, gh, cx, cy, sgn, R, pu, isFront);
+    case 2:
+      return armHalo(grid, P, gh, cx, cy, sgn, R, pu, isFront);
+    case 3:
+      return armTrident(grid, P, gh, cx, cy, sgn, R, pu, isFront);
+    case 4:
+      return armCoil(grid, P, gh, cx, cy, sgn, R, pu, t, isFront);
+    case 5:
+      return armSpire(grid, P, gh, cx, cy, sgn, R, pu);
+    default:
+      return armBastion(grid, P, gh, cx, cy, sgn, R, pu, isFront);
+  }
 }
 
-// ── Orbital system: a glowing energy orb with mechanical shards floating
-// around it, suspended by the field. Shards orbit on the phase and spread
-// with pf; the orb pulses. Here the glow IS the core and the metal is the
-// debris held in its field. ──
-function drawOrbitalHardpoint(grid, P, gh, cx, cy, pf, t, seed) {
+// ── Orbital system: a glowing energy core (or cores) with detailed
+// mechanical shards tumbling around it, suspended by the field. Three
+// configs (ring / cluster / binary) chosen per ship. The glow is the core;
+// the metal is the suspended debris, tied back by faint energy filaments. ──
+
+// A small mechanical fragment: plate, rod, bracket, or chip; tumbles by o.
+function drawShard(grid, h, px, py, tp, o, big) {
+  if (tp === 0) {
+    // plate
+    const s = big ? 1 : 0;
+    for (let dx = -s; dx <= 1; dx++)
+      for (let dy = -s; dy <= 1; dy++)
+        grid.set(
+          px + dx,
+          py + dy,
+          dx + dy <= -s ? h[T.LIGHT] : dx + dy < 1 ? h[T.MID_SHADOW] : h[T.SHADOW],
+        );
+  } else if (tp === 1) {
+    // rod
+    const d = [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+      [1, -1],
+    ][o];
+    grid.set(px, py, h[T.LIGHT]);
+    grid.set(px + d[0], py + d[1], h[T.MID_SHADOW]);
+    grid.set(px - d[0], py - d[1], h[T.SHADOW]);
+    if (big) grid.set(px + 2 * d[0], py + 2 * d[1], h[T.DEEP]);
+  } else if (tp === 2) {
+    // bracket / L
+    const d = [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ][o];
+    grid.set(px, py, h[T.LIGHT]);
+    grid.set(px + d[0], py + d[1], h[T.MID_SHADOW]);
+    grid.set(px + d[1], py - d[0], h[T.SHADOW]);
+  } else {
+    // chip
+    grid.set(px, py, h[T.LIGHT]);
+    grid.set(px + (o < 2 ? 1 : -1), py + (o % 2 ? 1 : 0), h[T.SHADOW]);
+  }
+}
+
+function drawOrbitalHardpoint(grid, P, gh, cx, cy, sgn, pf, t, seed, config) {
   const h = P.hull;
   const pu = 0.5 + 0.5 * Math.sin(t * 4.5);
-  const rO = Math.max(0, Math.round(mix(0.4, 2.4, pf)));
-  if (rO >= 1) {
-    disc(grid, cx, cy, rO, gh[T.BASE]);
-    disc(grid, cx, cy, Math.max(0, rO - 1), pu > 0.5 ? gh[T.LIGHT] : gh[T.BASE]);
+  const cores =
+    config === 2
+      ? [
+          { x: cx - sgn * 2, y: cy, r: mix(0.4, 1.8, pf) },
+          { x: cx + sgn * 2, y: cy, r: mix(0.3, 1.3, pf) },
+        ]
+      : [{ x: cx, y: cy, r: mix(0.4, 2.4, pf) }];
+  for (const c of cores) {
+    const r = Math.max(0, Math.round(c.r));
+    if (r >= 1) {
+      disc(grid, c.x, c.y, r, gh[T.BASE]);
+      disc(grid, c.x, c.y, Math.max(0, r - 1), pu > 0.5 ? gh[T.LIGHT] : gh[T.BASE]);
+    }
+    grid.set(c.x, c.y, gh[T.RIM]);
   }
-  grid.set(cx, cy, gh[T.RIM]); // hot core
-  const N = 5;
+  const N = config === 1 ? 7 : 5;
   const spread = mix(0, HP_POD, pf);
   for (let k = 0; k < N; k++) {
-    const ang = (k / N) * Math.PI * 2 + t * 0.6 + hash(k + 1, seed) * 0.8;
-    const dist = spread * (0.7 + 0.3 * hash(k + 7, seed));
+    let ang, dist;
+    if (config === 1) {
+      // cluster: a bunched swarm trailing outboard
+      const base = sgn > 0 ? 0 : Math.PI;
+      ang = base - 0.7 + 1.4 * hash(k + 1, seed) + t * 0.4;
+      dist = spread * (0.45 + 0.5 * hash(k + 7, seed));
+    } else {
+      ang = (k / N) * Math.PI * 2 + t * 0.55 + hash(k + 1, seed) * 0.8;
+      dist = spread * (0.7 + 0.3 * hash(k + 7, seed));
+    }
     const px = cx + Math.round(Math.cos(ang) * dist);
     const py = cy + Math.round(Math.sin(ang) * dist);
-    grid.set(px, py, h[T.LIGHT]); // floating shard
-    if (hash(k + 3, seed) > 0.5) grid.set(px - (Math.cos(ang) >= 0 ? 1 : -1), py, h[T.SHADOW]);
-    else grid.set(px, py + (Math.sin(ang) >= 0 ? -1 : 1), h[T.MID_SHADOW]);
+    const tp = Math.floor(hash(k + 3, seed) * 4) % 4;
+    const o = ((Math.floor(ang / (Math.PI / 2) + t) % 4) + 4) % 4;
+    drawShard(grid, h, px, py, tp, o, k === 0);
     if (dist > 2) {
-      const mx = cx + Math.round(Math.cos(ang) * dist * 0.5);
-      const my = cy + Math.round(Math.sin(ang) * dist * 0.5);
-      grid.set(mx, my, gh[T.SHADOW]); // energy filament
+      const mx = cx + Math.round(Math.cos(ang) * dist * 0.55);
+      const my = cy + Math.round(Math.sin(ang) * dist * 0.55);
+      grid.set(mx, my, (k + Math.floor(t * 2)) % 5 === 0 ? gh[T.LIGHT] : gh[T.SHADOW]); // filament / arc
     }
   }
 }
@@ -1429,7 +1577,8 @@ function weaponDeploy(grid, lay, P, spec, opts, isFront) {
   const gh = heatRamp(P.glow, oh);
   const orbital = w.system === 'orbital';
   const seed = spec.greebles.seed | 0;
-  const design = Math.floor(hash(seed, 91) * 3) % 3;
+  const design = Math.floor(hash(seed, 91) * 6) % 6;
+  const config = Math.floor(hash(seed, 53) * 3) % 3;
   const yBay = Math.round(lay.h * HP_BAY_Y);
   const edge = Math.round(lay.edgeAt(yBay));
   const pOpen = hpStage(0, 0.14, d);
@@ -1451,7 +1600,7 @@ function weaponDeploy(grid, lay, P, spec, opts, isFront) {
     if (pBeam > 0.02) drawHoloTether(grid, P, gh, x0, end, yBay, sgn, t, pBeam); // tether follows
     drawEmitterNode(grid, P, gh, x0, yBay, sgn, t);
     if (pForm > 0.02) {
-      if (orbital) drawOrbitalHardpoint(grid, P, gh, end, yBay, pForm, t, seed);
+      if (orbital) drawOrbitalHardpoint(grid, P, gh, end, yBay, sgn, pForm, t, seed, config);
       else drawHardpoint(grid, P, gh, end, yBay, sgn, pForm, t, isFront, design);
     } else if (orbital) {
       grid.set(end, yBay, gh[T.RIM]); // leading energy seed
