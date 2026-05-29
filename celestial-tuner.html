@@ -61,6 +61,8 @@
       import { NEUTRON_TUNING, renderNeutronStar } from './src/space/celestial/neutronStar.js';
       import { BH_DISK_RAMPS, NEUTRON_RAMPS } from './src/space/celestial/palette.js';
       import { renderBackdrop } from './src/space/celestial/backdrop.js';
+      import { COMET_TUNING, renderComet } from './src/space/celestial/comet.js';
+      import { COMET_ION_RAMPS } from './src/space/celestial/palette.js';
       import { STATION_ACCENTS } from './src/space/celestial/palette.js';
       import { hexRgb } from './src/space/celestial/palette.js';
 
@@ -159,6 +161,14 @@
           render: (seed, rot, T, vi) => renderNeutronStar({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
+        comet: {
+          label: 'COMET',
+          tuning: { ...COMET_TUNING },
+          variants: Object.keys(COMET_ION_RAMPS), variantLabel: 'TAIL',
+          sliders: ['VARIANCE', 'NATIVE', 'NUC', 'COMA', 'COMA_R', 'ION_LEN', 'ION_W', 'DUST_LEN', 'DUST_W', 'DUST_CURVE', 'SUN_ANGLE', 'FLOW', 'ROT_SPEED'],
+          render: (seed, rot, T, vi) => renderComet({ seed, rotation: rot, tuning: T, variant: vi }),
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -187,6 +197,8 @@
         SHADOW: [0.2, 0.42, 0.01], TILT: [0.12, 0.7, 0.02], DISK_IN: [1.05, 1.5, 0.05], DISK_OUT: [1.8, 3.2, 0.05], PHOTON: [0.02, 0.12, 0.01], DOPPLER: [0, 1, 0.05], SWIRL: [0, 2, 0.1], HALO: [0, 1.2, 0.05],
         CORE: [0.05, 0.18, 0.01], JET_LEN: [0.4, 1.0, 0.02], JET_W: [0.02, 0.14, 0.01], JET_ANGLE: [-45, 45, 1], GLOW: [0, 1.2, 0.05], PULSE: [4, 16, 0.5], KNOT_SPEED: [0, 8, 0.2],
         DOPPLER_COLOR: [0, 2.5, 0.1], SPIRAL: [1, 5, 0.1], INNER: [0, 2, 0.05], LENS: [0, 1.5, 0.05],
+        NUC: [0.02, 0.1, 0.005], COMA: [0, 1, 0.05], COMA_R: [0.06, 0.24, 0.01], ION_LEN: [0.4, 1.2, 0.02], ION_W: [0.02, 0.1, 0.005],
+        DUST_LEN: [0.3, 0.95, 0.02], DUST_W: [0.06, 0.26, 0.01], DUST_CURVE: [0, 1.2, 0.05], SUN_ANGLE: [0, 360, 5], FLOW: [0, 5, 0.1],
       };
 
       let bodyIdx = 0, varIdx = 0, seed = 77777, rot = 0, anim = true;

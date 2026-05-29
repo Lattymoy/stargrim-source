@@ -347,4 +347,25 @@ okB('backdropConfig valid + varied', (() => {
 okB('nebula palettes are 3 rgb layers', Object.values(NEBULA_PALETTES).every((p) => p.length === 3 && p.every((c) => c.length === 3 && c.every((v) => v >= 0 && v <= 255))));
 
 console.log(`celestial-backdrop: ${p11} passed, ${f11} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 ? 1 : 0);
+
+// ── comet config + ramps ──
+import { COMET_ION_RAMPS, COMET_DUST, COMET_NUC } from '../src/space/celestial/palette.js';
+import { cometConfig } from '../src/space/celestial/comet.js';
+
+let p12 = 0, f12 = 0;
+const okC = (n, c) => { if (c) p12++; else { f12++; console.error('FAIL:', n); } };
+
+okC('cometConfig deterministic', (() => {
+  const a = cometConfig(321), b = cometConfig(321);
+  return a.ion === b.ion && a.dustSide === b.dustSide;
+})());
+okC('cometConfig valid + varied', (() => {
+  const keys = Object.keys(COMET_ION_RAMPS);
+  const seen = new Set();
+  for (let s = 0; s < 300; s++) { const c = cometConfig(s * 7919); if (!keys.includes(c.ion) || (c.dustSide !== 1 && c.dustSide !== -1)) return false; seen.add(c.ion + c.dustSide); }
+  return seen.size >= 2;
+})());
+okC('comet ramps 6-stop hex', [...Object.values(COMET_ION_RAMPS), COMET_DUST, COMET_NUC].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+
+console.log(`celestial-comet: ${p12} passed, ${f12} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 ? 1 : 0);

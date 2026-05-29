@@ -182,3 +182,16 @@ export const NEBULA_PALETTES = {
     [40, 95, 135],
   ],
 };
+
+/** Comet ramps: ion-tail colorways (cool) + a warm dust tail + nucleus. */
+export const COMET_ION_RAMPS = {
+  ice: ['#08203a', '#10446e', '#2a78a8', '#5aa8d0', '#a0d8f0', '#ffffff'],
+  jade: ['#082a20', '#104e3a', '#1f8060', '#3fb088', '#86e0c0', '#ffffff'],
+};
+export const COMET_ION_RAMP_RGB = Object.fromEntries(
+  Object.entries(COMET_ION_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);
+export const COMET_DUST = ['#241c0e', '#4c3e20', '#786236', '#a88f56', '#cdb888', '#fff0d0'];
+export const COMET_DUST_RGB = rampRgb(COMET_DUST);
+export const COMET_NUC = ['#14161c', '#2a2e36', '#444a54', '#666e7a', '#9098a4', '#c6ccd6'];
+export const COMET_NUC_RGB = rampRgb(COMET_NUC);

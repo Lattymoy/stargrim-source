@@ -18,6 +18,7 @@ import { renderIce } from './ice.js';
 import { renderScorched } from './scorched.js';
 import { renderTemperate } from './temperate.js';
 import { renderStation } from './station.js';
+import { renderComet } from './comet.js';
 import { STAR_RAMPS } from './palette.js';
 
 export {
@@ -32,6 +33,7 @@ export {
   renderScorched,
   renderTemperate,
   renderStation,
+  renderComet,
 };
 
 /**
@@ -47,6 +49,7 @@ export function renderBody(spec) {
     return renderStar(spec);
   }
   if (spec.type === 'station') return renderStation(spec);
+  if (spec.type === 'comet') return renderComet(spec);
   if (spec.type === 'moon') {
     return renderRock({ ...spec, variant: spec.variant != null ? spec.variant : 0 });
   }
