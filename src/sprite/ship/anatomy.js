@@ -72,15 +72,16 @@ export function hash(n, seed) {
  * s=0 tail, s=1 nose. Hump sits slightly forward (spine + canopy).
  */
 function sideThickFrac(profile, s, noseTaper, tailTaper) {
-  const hump = profile === 'wedge' ? 0.55 : profile === 'slab' ? 0.5 : 0.46;
-  const tail = clamp01(tailTaper);
-  const nose = clamp01(noseTaper);
-  if (s <= hump) {
-    const u = s / hump;
-    return mix(mix(0.42, 0.7, tail), 1, smoothstep(u));
+  // Smooth dorsal hump peaking near the cockpit third, tapering to a
+  // slim engine pod at the stern and a fine point at the nose. Keeping
+  // the stern well under full height stops it reading as a slab box.
+  const peak = profile === 'wedge' ? 0.42 : profile === 'slab' ? 0.5 : 0.46;
+  const tailMin = mix(0.3, 0.5, clamp01(tailTaper)); // stern fullness
+  const noseMin = mix(0.16, 0.4, clamp01(noseTaper)); // nose fullness
+  if (s <= peak) {
+    return mix(tailMin, 1, smoothstep(s / (peak || 1)));
   }
-  const u = (s - hump) / (1 - hump);
-  return mix(1, mix(0.18, 0.42, nose), smoothstep(u));
+  return mix(1, noseMin, smoothstep((s - peak) / (1 - peak)));
 }
 
 // ─── Layout ──────────────────────────────────────────────────────
@@ -132,10 +133,15 @@ export function computeLayout(spec) {
       1,
       sideThickMax * sideThickFrac(hull.profile, s, hull.noseTaper, hull.tailTaper),
     );
-    // Flat keel with a small rise where it meets the engine block.
-    const tailRise = smoothstep(clamp01((0.09 - s) / 0.09)) * sideThickMax * 0.14;
-    let bottom = 1 + tailRise;
+    // Flat keel.
+    let bottom = 1;
     let top = bottom + thick;
+    // Stern: round the engine pod's upper-rear corner down toward the
+    // nozzle centre over the rear 12% so the tail reads as a pod, not
+    // a tall flat face.
+    const stern = smoothstep(clamp01((0.12 - s) / 0.12)); // 1 at stern -> 0
+    const pod = (bottom + top) / 2;
+    top = mix(top, pod, stern * 0.5);
     // Pointed prow: over the forward 18%, draw bottom and top toward a
     // shared midline so the nose comes to a tip instead of a blunt face.
     const conv = smoothstep(clamp01((s - 0.82) / 0.18));

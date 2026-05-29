@@ -28,6 +28,13 @@ function setSpan(grid, y, x0, x1, color) {
   const b = Math.max(x0, x1);
   for (let x = a; x <= b; x++) grid.set(x, y, color);
 }
+// Vertical span at a fixed column x, from y0..y1 (used by side-view
+// passes where the iteration variable is the column, not the row).
+function setCol(grid, x, y0, y1, color) {
+  const a = Math.min(y0, y1);
+  const b = Math.max(y0, y1);
+  for (let y = a; y <= b; y++) grid.set(x, y, color);
+}
 
 /** Filled disc (nozzle housings, nav lights). */
 function disc(grid, cx, cy, r, color) {
@@ -155,11 +162,11 @@ function hullSide(grid, layout, P) {
     const bot = Math.round(env.bottom);
     const top = Math.round(env.top);
     const frac = (x - s.hullX0) / len;
-    setSpan(grid, x, bot, top, h[T.BASE]);
+    setCol(grid, x, bot, top, h[T.BASE]);
     grid.set(x, top, h[T.LIGHT]); // dorsal ridge
     grid.set(x, bot, h[T.SHADOW]); // keel
     if (top - bot >= 3) grid.set(x, top - 1, h[T.MID_SHADOW]);
-    if (frac < 0.12) setSpan(grid, x, bot, top, h[T.SHADOW]); // shadowed stern
+    if (frac < 0.12) setCol(grid, x, bot, top, h[T.SHADOW]); // shadowed stern
   }
 
   // Painted trim stripe through the forward half.
@@ -172,14 +179,14 @@ function hullSide(grid, layout, P) {
     grid.set(x, Math.round(mix(env.bottom, env.top, 0.62)), a[T.BASE]);
   }
 
-  // Short mid-height panel seams (full-height bars read as boxes).
+  // Short mid-height panel seams (subtle grooves, not dark bars).
   for (const pf of PANEL_FRACS) {
     const x = Math.round(s.hullX0 + pf * len);
     const env = s.envAt(x);
     if (!env) continue;
-    const lo = Math.round(mix(env.bottom, env.top, 0.3));
-    const hi = Math.round(mix(env.bottom, env.top, 0.75));
-    for (let y = lo; y <= hi; y++) grid.set(x, y, h[T.DEEP]);
+    const lo = Math.round(mix(env.bottom, env.top, 0.35));
+    const hi = Math.round(mix(env.bottom, env.top, 0.62));
+    for (let y = lo; y <= hi; y++) grid.set(x, y, h[T.MID_SHADOW]);
   }
 
   const noseEnv = s.envAt(s.hullX1);
@@ -205,19 +212,32 @@ function wingsSide(grid, layout, P) {
 function cockpitSide(grid, layout, P) {
   const s = layout.side;
   const gl = P.glass;
+  const h = P.hull;
   const c = s.cockpit;
   const half = Math.max(1, c.half);
+  const peak = Math.max(2, half); // flatter, hull-hugging bubble
+  // A faired canopy dome: height tapers to zero at both ends so it
+  // sits flush on the dorsal line instead of floating.
   for (let i = -half; i <= half; i++) {
     const x = c.cx + i;
     const env = s.envAt(x);
     if (!env) continue;
     const top = Math.round(env.top);
-    const u = (i + half) / (2 * half || 1); // 0 rear -> 1 fore
-    const rise = Math.max(0, Math.round((1 - u) * (half + 1)));
-    for (let yy = 1; yy <= rise; yy++) {
-      grid.set(x, top + yy, yy === rise ? gl[T.RIM] : i < 0 ? gl[T.SHADOW] : gl[T.MID_SHADOW]);
+    const t = i / half; // -1 rear .. 1 fore
+    const dome = Math.max(0, Math.round(peak * Math.sqrt(Math.max(0, 1 - t * t))));
+    grid.set(x, top, h[T.MID_SHADOW]); // fairing seam onto the deck
+    for (let yy = 1; yy <= dome; yy++) {
+      const y = top + yy;
+      grid.set(x, y, yy === dome ? gl[T.DEEP] : i < 0 ? gl[T.SHADOW] : gl[T.MID_SHADOW]);
     }
-    grid.set(x, top, gl[T.DEEP]);
+  }
+  // Single forward glint + framed leading/trailing edges flush to hull.
+  const glintX = c.cx + Math.max(0, Math.round(half * 0.4));
+  const ge = s.envAt(glintX);
+  if (ge) grid.set(glintX, Math.round(ge.top) + 1, gl[T.RIM]);
+  for (const ex of [c.cx - half, c.cx + half]) {
+    const ee = s.envAt(ex);
+    if (ee) grid.set(ex, Math.round(ee.top), gl[T.DEEP]);
   }
 }
 
@@ -239,11 +259,31 @@ function enginesSide(grid, layout, P, spec, opts) {
   const midY = Math.round((bot + top) / 2);
   const bandHalf = Math.max(1, Math.round((top - bot) / 2));
 
-  setSpan(grid, s.hullX0, bot, top, h[T.DEEP]); // engine block face
+  setCol(grid, s.hullX0, bot, top, h[T.DEEP]); // engine block face
   const n = Math.max(1, Math.min(3, spec.engines.count | 0));
   for (let i = 0; i < n; i++) {
     const ty = n === 1 ? midY : Math.round(mix(bot + 1, top - 1, i / (n - 1)));
     grid.set(s.hullX0, ty, b.pulse > 0.5 ? g[T.RIM] : g[T.LIGHT]);
+  }
+
+  // ── Engine-to-hull integration: a raised collar where the nozzle
+  // meets the hull, plus dashed feed conduits running forward. ──
+  const a = P.accent;
+  for (let dx = 1; dx <= 2; dx++) {
+    const e2 = s.envAt(s.hullX0 + dx);
+    if (!e2) continue;
+    const t2 = Math.round(e2.top);
+    const b2 = Math.round(e2.bottom);
+    grid.set(s.hullX0 + dx, t2, h[T.LIGHT]); // lit collar crown
+    grid.set(s.hullX0 + dx, b2, h[T.SHADOW]); // collar underside
+    if (dx === 1)
+      for (let y = b2 + 1; y <= t2 - 1; y++) if (y % 2 === 0) grid.set(s.hullX0 + dx, y, a[T.BASE]); // intake ring
+  }
+  const condLen = Math.round((s.hullX1 - s.hullX0) * 0.42);
+  for (let x = s.hullX0 + 2; x <= s.hullX0 + condLen; x++) {
+    const ce = s.envAt(x);
+    if (!ce) continue;
+    grid.set(x, Math.round(mix(ce.bottom, ce.top, 0.32)), a[T.SHADOW]); // feed conduit along the lower flank
   }
 
   // Core flame, length pulsing with the animation.
@@ -258,7 +298,7 @@ function enginesSide(grid, layout, P, spec, opts) {
       if (band > 0.4) col = g[T.RIM];
       else if (band < -0.4) col = g[T.BASE];
     }
-    setSpan(grid, x, midY - hh, midY + hh, col);
+    setCol(grid, x, midY - hh, midY + hh, col);
     if (k > 0.55 && k < 0.95) grid.set(x, midY, g[T.RIM]);
   }
 
@@ -273,7 +313,7 @@ function enginesSide(grid, layout, P, spec, opts) {
       const moving = Math.sin(x * 0.7 + b.phase * Math.PI * 4);
       const lit = moving > 0.7 - 1.4 * k;
       if (!lit && flick(b.frame, x * 2, seed) > 0.25 + 0.5 * k) continue;
-      setSpan(grid, x, midY - hh, midY + hh, k > 0.6 ? g[T.BASE] : g[T.SHADOW]);
+      setCol(grid, x, midY - hh, midY + hh, k > 0.6 ? g[T.BASE] : g[T.SHADOW]);
       if (k > 0.45 && lit) grid.set(x, midY, g[T.LIGHT]);
     }
   }
@@ -370,6 +410,39 @@ function hullRear(grid, layout, P, spec) {
   // Soft far-nose tip.
   const topHalf = Math.round(r.edgeAt(r.h - 1));
   setSpan(grid, r.h - 1, -Math.max(0, topHalf), Math.max(0, topHalf), h[T.RIM]);
+
+  // ── Rear spoiler: a raised airfoil across the main hull body, lifted
+  // on twin endplate struts (the standout dorsal element). ──
+  const spoilerY = r.ebH + Math.round(r.deckH * 0.22);
+  const sBase = Math.round(r.edgeAt(spoilerY));
+  if (sBase >= 5) {
+    const span = sBase + 2;
+    const wingY = spoilerY + 3;
+    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]); // lit leading edge
+    const ep = Math.round(span * 0.62);
+    for (let y = spoilerY; y <= wingY; y++) {
+      grid.set(-ep, y, h[T.SHADOW]);
+      grid.set(ep, y, h[T.SHADOW]);
+    }
+    grid.set(-span, wingY, a[T.RIM]); // wingtip nav lights
+    grid.set(span, wingY, a[T.RIM]);
+  }
+
+  // ── Side skirts: flared strakes wrapping the lower flanks around the
+  // engine block, widest at the engine plane. ──
+  const skirtTop = Math.max(1, r.ebH);
+  for (let y = 0; y < skirtTop; y++) {
+    const half = Math.round(r.edgeAt(y));
+    if (half < 1) continue;
+    const flare = 1 + Math.round((1 - y / skirtTop) * 1.5);
+    for (let k = 2; k <= flare; k++) {
+      grid.set(-(half + k), y, h[T.SHADOW]);
+      grid.set(half + k, y, h[T.SHADOW]);
+    }
+    grid.set(-(half + 1), y, h[T.LIGHT]); // lit skirt shoulder
+    grid.set(half + 1, y, h[T.LIGHT]);
+  }
 }
 
 function wingsRear(grid, layout, P) {
@@ -525,6 +598,28 @@ function enginesRear(grid, layout, P, spec, opts) {
       if (grid.has(x, y) && hash(x * 7 + y * 13, seed) < 0.22 * b.pulse)
         grid.set(x, y, g[T.SHADOW]);
     }
+  }
+
+  // Raised engine housing: a collar ring lifts each nozzle out of the
+  // deck, with short cooling fins tying the hub up into the hull.
+  const hh = P.hull;
+  for (const e of r.nozzles) {
+    const hubR = e.r + 1;
+    for (let s = 0; s < 20; s++) {
+      const ang = (s / 20) * Math.PI * 2;
+      const x = Math.round(e.cx + Math.cos(ang) * hubR);
+      const y = Math.round(e.cy + Math.sin(ang) * hubR);
+      grid.set(
+        x,
+        y,
+        Math.sin(ang) > 0.25
+          ? hh[T.LIGHT]
+          : Math.sin(ang) < -0.25
+            ? hh[T.SHADOW]
+            : hh[T.MID_SHADOW],
+      );
+    }
+    for (let dy = 1; dy <= 2; dy++) grid.set(e.cx, e.cy + e.r + dy, hh[T.SHADOW]); // cooling fin
   }
 
   for (const e of r.nozzles) {
