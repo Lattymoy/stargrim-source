@@ -11,7 +11,7 @@
 // See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
-import { hashSeed } from './noise.js';
+import { randSeed } from './noise.js';
 
 /**
  * @typedef {{ key: string, lo: number, hi: number, spread: number, round?: boolean }} VarySpec
@@ -30,7 +30,7 @@ export function varyTuning(seed, base, specs) {
   const out = { ...base };
   for (let i = 0; i < specs.length; i++) {
     const s = specs[i];
-    const j = (hashSeed(seed, 4096 + i) * 2 - 1) * s.spread * v; // [-spread*v, +spread*v]
+    const j = (randSeed(seed, 4096 + i) * 2 - 1) * s.spread * v; // [-spread*v, +spread*v]
     let val = base[s.key] + j * (s.hi - s.lo);
     if (val < s.lo) val = s.lo;
     else if (val > s.hi) val = s.hi;

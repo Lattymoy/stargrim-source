@@ -130,3 +130,12 @@ export const STATION_ACCENTS = {
   cyan: [80, 210, 240],
   amber: [245, 180, 50],
 };
+
+/** Planetary ring ramps (icy / sandy), picked per ring system by seed. */
+export const RING_RAMPS = {
+  icy: ['#3a4048', '#566069', '#727e88', '#94a0aa', '#bcc6ce', '#e8eef2'],
+  sandy: ['#2e2418', '#4a3c28', '#6e5c40', '#94805a', '#bca884', '#e6d6b4'],
+};
+export const RING_RAMP_RGB = Object.fromEntries(
+  Object.entries(RING_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
+);

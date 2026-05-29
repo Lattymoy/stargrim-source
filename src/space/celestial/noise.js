@@ -74,3 +74,21 @@ export function fbm(x, y, seed, octaves) {
 export function hashSeed(seed, salt) {
   return hash2(salt * 2 + 1, salt ^ 0x5bd1e995, seed >>> 0);
 }
+
+/**
+ * A well-distributed deterministic scalar in [0, 1) from seed + salt,
+ * using Math.imul (exact 32-bit, bit-identical across JS engines, no
+ * float-precision loss). Use this for feature gates and variation where
+ * a uniform distribution matters; hashSeed (the lossy one) stays for the
+ * locked bodies' surface placement so their look is unchanged.
+ * @param {number} seed
+ * @param {number} salt
+ * @returns {number}
+ */
+export function randSeed(seed, salt) {
+  let h = Math.imul((seed >>> 0) ^ 0x9e3779b9, 2654435761);
+  h = Math.imul(h ^ (((salt >>> 0) + 0x85ebca6b) | 0), 2246822519);
+  h = Math.imul(h ^ (h >>> 15), 3266489917);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}

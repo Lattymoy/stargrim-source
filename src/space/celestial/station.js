@@ -10,7 +10,7 @@
 // (Node-testable). Browser render. See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
-import { hashSeed } from './noise.js';
+import { randSeed } from './noise.js';
 import { varyTuning } from './vary.js';
 import { STATION_HULL_RGB, STATION_PANEL_RGB, STATION_ACCENTS } from './palette.js';
 
@@ -50,8 +50,8 @@ const ACCENT_KEYS = Object.keys(STATION_ACCENTS);
  * @returns {{ ringStyle: number, accent: string }}
  */
 export function stationConfig(seed) {
-  const ringStyle = Math.floor(hashSeed(seed, 201) * 3); // 0 none / 1 single / 2 double
-  const accent = ACCENT_KEYS[Math.floor(hashSeed(seed, 202) * ACCENT_KEYS.length)];
+  const ringStyle = Math.floor(randSeed(seed, 201) * 3); // 0 none / 1 single / 2 double
+  const accent = ACCENT_KEYS[Math.floor(randSeed(seed, 202) * ACCENT_KEYS.length)];
   return { ringStyle, accent };
 }
 

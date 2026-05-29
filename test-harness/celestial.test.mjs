@@ -258,4 +258,33 @@ ok8('station ramps 6-stop hex', [STATION_HULL, STATION_PANEL].every((r) => r.len
 ok8('station accents are rgb triples', Object.values(STATION_ACCENTS).every((c) => c.length === 3 && c.every((v) => v >= 0 && v <= 255)));
 
 console.log(`celestial-station: ${p8} passed, ${f8} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 ? 1 : 0);
+
+// ── planetary rings (feature layer) config ──
+import { RING_RAMPS } from '../src/space/celestial/palette.js';
+import { ringConfig } from '../src/space/celestial/rings.js';
+
+let p9 = 0, f9 = 0;
+const ok9 = (n, c) => { if (c) p9++; else { f9++; console.error('FAIL:', n); } };
+
+ok9('ringConfig deterministic', (() => {
+  const a = ringConfig(555, 0.5), b = ringConfig(555, 0.5);
+  return a.present === b.present && a.tilt === b.tilt && a.rin === b.rin && a.rout === b.rout;
+})());
+ok9('ring chance 0 -> never, 1 -> always', (() => {
+  for (let s = 0; s < 200; s++) { if (ringConfig(s * 17, 0).present) return false; if (!ringConfig(s * 17, 1).present) return false; }
+  return true;
+})());
+ok9('ring present-rate ~ chance', (() => {
+  let n = 0;
+  for (let s = 0; s < 2000; s++) if (ringConfig(s * 2657, 0.4).present) n++;
+  const rate = n / 2000;
+  return rate > 0.3 && rate < 0.5;
+})());
+ok9('ring radii valid (rout > rin, sane tilt)', (() => {
+  for (let s = 0; s < 300; s++) { const c = ringConfig(s * 4001, 1); if (c.rout <= c.rin || c.tilt <= 0 || c.tilt > 1) return false; }
+  return true;
+})());
+ok9('ring ramps 6-stop hex', Object.values(RING_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
+
+console.log(`celestial-rings: ${p9} passed, ${f9} failed`);
+process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 ? 1 : 0);

@@ -11,11 +11,13 @@
 import { fbm, hashSeed } from './noise.js';
 import { GAS_RAMP_RGB } from './palette.js';
 import { renderLitBody } from './litBody.js';
+import { ringConfig, renderRings } from './rings.js';
 import { varyTuning } from './vary.js';
 
 /** Gas-giant look (shared across variants; variant swaps the ramp). */
 export const GAS_TUNING = {
   VARIANCE: 0.6, // 0 = exact baseline; >0 spreads instances by seed
+  RING_CHANCE: 0.45, // probability this gas giant has a ring system
   NATIVE: 56,
   SURFACE: 0.84,
   AMBIENT: 0.06,
@@ -93,7 +95,7 @@ export function renderGasGiant(spec) {
   const T = varyTuning(seed, base, GAS_VARY);
   const variant = spec.variant != null ? spec.variant : seed % GAS_VARIANTS.length;
   const ramp = GAS_RAMP_RGB[GAS_VARIANTS[variant]];
-  return renderLitBody({
+  const res = renderLitBody({
     seed,
     rotation: spec.rotation,
     lightAngle: spec.lightAngle,
@@ -102,4 +104,10 @@ export function renderGasGiant(spec) {
     surfaceFn: gasSurface,
     atmosphere: { ramp, strength: T.ATMO_STRENGTH },
   });
+  const rc = ringConfig(seed, T.RING_CHANCE);
+  if (rc.present) {
+    const lightAngle = spec.lightAngle != null ? spec.lightAngle : T.LIGHT_ANGLE;
+    return renderRings(res, { seed, lightAngle }, rc);
+  }
+  return res;
 }

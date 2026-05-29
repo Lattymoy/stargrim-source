@@ -94,7 +94,7 @@
           label: 'GAS GIANT',
           tuning: { ...GAS_TUNING },
           variants: GAS_VARIANTS, variantLabel: 'VARIANT',
-          sliders: ['VARIANCE', 'NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'BAND_FREQ', 'BAND_WARP', 'TURB_FREQ', 'DETAIL_FREQ', 'DETAIL_AMP', 'STORM_W', 'STORM_H', 'STORM_STRENGTH', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
+          sliders: ['VARIANCE', 'RING_CHANCE', 'NATIVE', 'SURFACE', 'AMBIENT', 'LIGHT_Z', 'LIGHT_ANGLE', 'ALBEDO_LO', 'BAND_FREQ', 'BAND_WARP', 'TURB_FREQ', 'DETAIL_FREQ', 'DETAIL_AMP', 'STORM_W', 'STORM_H', 'STORM_STRENGTH', 'ATMO_THICK', 'ATMO_STRENGTH', 'ROT_SPEED'],
           render: (seed, rot, T, vi) => renderGasGiant({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
         },
@@ -142,6 +142,7 @@
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
         VARIANCE: [0, 1, 0.05],
+        RING_CHANCE: [0, 1, 0.05],
         NATIVE: [16, 96, 2], SURFACE: [0.5, 0.95, 0.01], LIMB: [0.1, 1.5, 0.05],
         GRAN_FREQ: [2, 14, 0.5], GRAN_OCT: [1, 4, 1], GRAN_LO: [0.3, 0.95, 0.02],
         FLARE_FREQ: [2, 12, 0.5], FLARE_THRESH: [0.5, 0.95, 0.01], FLARE_BOOST: [0.05, 0.6, 0.05],
