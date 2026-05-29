@@ -24,6 +24,8 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 - **Emissive bodies** (stars): ignore `L`. Brightness comes from limb darkening (`z^LIMB`) + surface, mapped to the class ramp.
 - **Rotation + surface:** pixel -> `lon = atan2(nx, z) + rotation`, `lat = asin(ny)`. The per-type surface sampler reads `(lon, lat)`, so detail scrolls as the body spins. Surfaces are built from seeded fbm value-noise + placed features (storms, craters, caps).
 
+**fbm range gotcha:** `fbm` averages octaves, so it clusters in ~[0.05, 0.46] around a ~0.245 mean, NOT [0,1]. Any threshold/normalization against fbm (sea level, cloud cover, etc.) must use that band; centering detail on 0.5 biases it dark. (The locked bodies tuned around this; new bodies should use the real bounds.)
+
 **Shared lit core:** `renderLitBody` (src/space/celestial/litBody.js) does the sphere-normal lighting + atmosphere rim for every lit body; each body type only supplies a pure `surfaceFn(lon, lat, seed) -> { mat, tone }` sampler and its ramps. Stars bypass it (emissive).
 
 **API (drop-in for the old CelestialRenderer):** `renderBody(spec) -> canvas`, spec `{ type, planetType, seed, sizePx, rotation, lightX, lightY, starColor, ... }`, returns a native-res offscreen canvas (transparent outside the body) that the flight view scales crisp to the projected `drawSize`. This keeps the flight renderer's call site identical to what it used for the 3D renderer.
@@ -58,7 +60,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 ## Key files
 
-- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `celestial-tuner.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
