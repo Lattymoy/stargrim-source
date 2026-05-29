@@ -1,0 +1,208 @@
+// ─────────────────────────────────────────────────────────────
+// Galaxy generator (data layer, pure)
+//
+// galaxySeed -> a deterministic galaxy: a TYPE (the real morphologies)
+// shaping the layout of navigable system-nodes inside a unit disc,
+// structural params shared with the renderer (arms, bulge, bar, ring,
+// clumps, ellipticity), and a central black hole for all but some
+// irregulars. Each node carries the systemSeed it descends into and
+// the star class generateSystem() will pick for it (via the shared
+// pickStarClass), so the node sprite matches the real system.
+//
+// Navigable nodes only - the dense decorative star-dust of the galaxy
+// body is a render-time concern that reuses these same params.
+// See [[Space Map Arc]].
+// ─────────────────────────────────────────────────────────────
+
+import { makeRng, childSeed } from './cosmosSeeds.js';
+import { pickStarClass } from '../systemGenerator.js';
+
+/** The real galaxy morphologies the map can represent. */
+export const GALAXY_TYPES = ['spiral', 'barred', 'elliptical', 'lenticular', 'irregular', 'ring'];
+
+// Spirals + ellipticals dominate the real universe; rings are rare.
+const TYPE_WEIGHTS = {
+  spiral: 0.26,
+  barred: 0.24,
+  elliptical: 0.18,
+  lenticular: 0.12,
+  irregular: 0.12,
+  ring: 0.08,
+};
+
+function pickType(rng) {
+  const r = rng();
+  let c = 0;
+  for (const [t, w] of Object.entries(TYPE_WEIGHTS)) {
+    c += w;
+    if (r < c) return t;
+  }
+  return 'spiral';
+}
+
+// Standard-normal sample from two uniforms (deterministic Box-Muller).
+function gauss(rng) {
+  let u = 0;
+  let v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function clampDisc(x, y) {
+  const r = Math.hypot(x, y);
+  if (r > 1) return [x / r, y / r];
+  return [x, y];
+}
+
+function baseCount(type, rng) {
+  const r = rng();
+  switch (type) {
+    case 'spiral':
+      return Math.round(180 + r * 140);
+    case 'barred':
+      return Math.round(170 + r * 140);
+    case 'elliptical':
+      return Math.round(220 + r * 160);
+    case 'lenticular':
+      return Math.round(140 + r * 100);
+    case 'irregular':
+      return Math.round(80 + r * 90);
+    case 'ring':
+      return Math.round(120 + r * 90);
+    default:
+      return 200;
+  }
+}
+
+function buildParams(type, rng) {
+  const armCount = type === 'barred' ? 2 : type === 'spiral' ? 2 + Math.floor(rng() * 3) : 0;
+  const armTwist = 2.5 + rng() * 3;
+  const coreRadius = type === 'elliptical' ? 0 : 0.1 + rng() * 0.1;
+  const barLength = type === 'barred' ? 0.22 + rng() * 0.2 : 0;
+  const ellipticity =
+    type === 'elliptical' ? 0.45 + rng() * 0.5 : type === 'lenticular' ? 0.9 + rng() * 0.1 : 1;
+  const ringRadius = type === 'ring' ? 0.5 + rng() * 0.25 : 0;
+  const clumps = [];
+  if (type === 'irregular') {
+    const n = 2 + Math.floor(rng() * 4);
+    for (let i = 0; i < n; i++) {
+      clumps.push({
+        cx: (rng() * 2 - 1) * 0.6,
+        cy: (rng() * 2 - 1) * 0.6,
+        spread: 0.12 + rng() * 0.22,
+      });
+    }
+  }
+  return { armCount, armTwist, coreRadius, barLength, ellipticity, ringRadius, clumps };
+}
+
+function placeNode(type, params, orientation, rng) {
+  // Central bulge fraction (shared by disc morphologies).
+  if ((type === 'spiral' || type === 'barred' || type === 'lenticular') && rng() < 0.18) {
+    const br = Math.abs(gauss(rng)) * params.coreRadius;
+    const ba = rng() * Math.PI * 2;
+    return clampDisc(br * Math.cos(ba), br * Math.sin(ba));
+  }
+
+  if (type === 'spiral') {
+    const arm = Math.floor(rng() * params.armCount);
+    const t = Math.pow(rng(), 0.6);
+    const armBase = orientation + arm * ((Math.PI * 2) / params.armCount);
+    const theta = armBase + params.armTwist * t + gauss(rng) * ((1 - t) * 0.5 + 0.08);
+    const r = t + gauss(rng) * 0.03;
+    return clampDisc(r * Math.cos(theta), r * Math.sin(theta));
+  }
+
+  if (type === 'barred') {
+    const t = Math.pow(rng(), 0.6);
+    if (t < params.barLength) {
+      const along = (rng() * 2 - 1) * params.barLength;
+      const across = gauss(rng) * 0.04;
+      const x = along * Math.cos(orientation) - across * Math.sin(orientation);
+      const y = along * Math.sin(orientation) + across * Math.cos(orientation);
+      return clampDisc(x, y);
+    }
+    const end = rng() < 0.5 ? 1 : -1;
+    const armBase = orientation + (end < 0 ? Math.PI : 0);
+    const bx = end * params.barLength * Math.cos(orientation);
+    const by = end * params.barLength * Math.sin(orientation);
+    const theta =
+      armBase + params.armTwist * (t - params.barLength) + gauss(rng) * ((1 - t) * 0.45 + 0.08);
+    const r = t - params.barLength;
+    return clampDisc(bx + r * Math.cos(theta), by + r * Math.sin(theta));
+  }
+
+  if (type === 'elliptical' || type === 'lenticular') {
+    const r = Math.pow(rng(), type === 'elliptical' ? 1.6 : 1.0);
+    const a = rng() * Math.PI * 2;
+    const px = r * Math.cos(a);
+    const py = r * Math.sin(a);
+    // Squash the minor axis in the galaxy frame.
+    const fx = px * Math.cos(-orientation) - py * Math.sin(-orientation);
+    const fy = (px * Math.sin(-orientation) + py * Math.cos(-orientation)) * params.ellipticity;
+    return clampDisc(
+      fx * Math.cos(orientation) - fy * Math.sin(orientation),
+      fx * Math.sin(orientation) + fy * Math.cos(orientation),
+    );
+  }
+
+  if (type === 'irregular') {
+    const cl = params.clumps[Math.floor(rng() * params.clumps.length)];
+    return clampDisc(cl.cx + gauss(rng) * cl.spread, cl.cy + gauss(rng) * cl.spread);
+  }
+
+  // ring
+  if (rng() < 0.12) {
+    const br = Math.abs(gauss(rng)) * 0.1;
+    const ba = rng() * Math.PI * 2;
+    return clampDisc(br * Math.cos(ba), br * Math.sin(ba));
+  }
+  const a = rng() * Math.PI * 2;
+  const rr = params.ringRadius + gauss(rng) * 0.08;
+  return clampDisc(rr * Math.cos(a), rr * Math.sin(a));
+}
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/**
+ * Generate a deterministic galaxy from a seed.
+ * @param {number} galaxySeed
+ * @returns {{
+ *   seed: number, name: string, type: string, orientation: number,
+ *   hasBlackHole: boolean, params: object, nodeCount: number,
+ *   nodes: Array<{ x: number, y: number, systemSeed: number, starClass: string, mag: number }>
+ * }}
+ */
+export function generateGalaxy(galaxySeed) {
+  const seed = galaxySeed >>> 0;
+  const rng = makeRng(seed);
+  const type = pickType(rng);
+  const orientation = rng() * Math.PI * 2;
+  const params = buildParams(type, rng);
+  const hasBlackHole = type === 'irregular' ? rng() < 0.5 : true;
+  const nodeCount = baseCount(type, rng);
+
+  const nodes = [];
+  for (let i = 0; i < nodeCount; i++) {
+    const [x, y] = placeNode(type, params, orientation, rng);
+    const systemSeed = childSeed(seed, i + 1);
+    const starClass = pickStarClass(makeRng(systemSeed));
+    const r = Math.hypot(x, y);
+    const mag = clamp01(1 - r * 0.55 + (rng() - 0.5) * 0.3);
+    nodes.push({ x, y, systemSeed, starClass, mag });
+  }
+
+  return {
+    seed,
+    name: `PCG-${seed % 100000}`,
+    type,
+    orientation,
+    hasBlackHole,
+    params,
+    nodeCount,
+    nodes,
+  };
+}

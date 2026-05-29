@@ -302,7 +302,14 @@ const STAR_CLASS_WEIGHTS = {
   red_giant: 0.08,
 };
 
-function pickStarClass(rng) {
+/**
+ * Pick a star class from the weighted distribution (dwarfs common,
+ * giants rare). Exported so the galaxy generator can label a node
+ * with the exact class the system will generate into.
+ * @param {() => number} rng
+ * @returns {string}
+ */
+export function pickStarClass(rng) {
   const roll = rng();
   let cumulative = 0;
   let chosen = 'yellow_dwarf';

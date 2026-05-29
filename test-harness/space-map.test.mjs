@@ -1,0 +1,194 @@
+// Space Map Arc - Phase 1 data layer (pure). Determinism, galaxy
+// morphologies, nested-seed integrity, node/system class consistency.
+
+import { mixSeed, childSeed, makeRng } from '../src/space/map/cosmosSeeds.js';
+import { generateGalaxy, GALAXY_TYPES } from '../src/space/map/galaxyGen.js';
+import { generateSystem } from '../src/space/systemGenerator.js';
+
+let pass = 0;
+let fail = 0;
+const ok = (n, c) => {
+  if (c) pass++;
+  else {
+    fail++;
+    console.error('FAIL:', n);
+  }
+};
+
+// ── cosmos seeds ──
+ok('mixSeed deterministic', mixSeed(1, 2, 3) === mixSeed(1, 2, 3));
+ok(
+  'mixSeed uint32',
+  (() => {
+    for (let i = 0; i < 1000; i++) {
+      const h = mixSeed(i, i * 7, i * 131);
+      if (!Number.isInteger(h) || h < 0 || h > 0xffffffff) return false;
+    }
+    return true;
+  })(),
+);
+ok('mixSeed order-sensitive', mixSeed(1, 2) !== mixSeed(2, 1));
+ok(
+  'mixSeed input-sensitive (low collisions)',
+  (() => {
+    const seen = new Set();
+    for (let i = 0; i < 5000; i++) seen.add(mixSeed(99, i));
+    return seen.size > 4990;
+  })(),
+);
+ok(
+  'childSeed deterministic + per-salt distinct',
+  (() => {
+    if (childSeed(5, 9) !== childSeed(5, 9)) return false;
+    const s = new Set();
+    for (let i = 0; i < 2000; i++) s.add(childSeed(42, i));
+    return s.size === 2000;
+  })(),
+);
+ok(
+  'makeRng deterministic + ranged',
+  (() => {
+    const a = makeRng(123);
+    const b = makeRng(123);
+    let sum = 0;
+    for (let i = 0; i < 10000; i++) {
+      const x = a();
+      const y = b();
+      if (x !== y || x < 0 || x >= 1) return false;
+      sum += x;
+    }
+    const mean = sum / 10000;
+    return mean > 0.46 && mean < 0.54;
+  })(),
+);
+
+// ── galaxy generation ──
+ok(
+  'generateGalaxy fully deterministic',
+  (() => {
+    for (const seed of [0, 1, 77777, 999999, 31337]) {
+      if (JSON.stringify(generateGalaxy(seed)) !== JSON.stringify(generateGalaxy(seed)))
+        return false;
+    }
+    return true;
+  })(),
+);
+ok(
+  'all six types appear over seeds',
+  (() => {
+    const seen = new Set();
+    for (let s = 0; s < 4000; s++) seen.add(generateGalaxy(s * 97 + 3).type);
+    return GALAXY_TYPES.every((t) => seen.has(t));
+  })(),
+);
+
+const STAR_CLASSES = ['yellow_dwarf', 'red_dwarf', 'white_dwarf', 'blue_giant', 'red_giant'];
+
+ok(
+  'every galaxy: valid bounded nodes',
+  (() => {
+    for (let s = 0; s < 1500; s++) {
+      const g = generateGalaxy(s * 53 + 11);
+      if (!GALAXY_TYPES.includes(g.type)) return false;
+      if (g.nodeCount <= 0 || g.nodes.length !== g.nodeCount) return false;
+      for (const n of g.nodes) {
+        if (!Number.isFinite(n.x) || !Number.isFinite(n.y)) return false;
+        if (Math.hypot(n.x, n.y) > 1.0001) return false;
+        if (!Number.isInteger(n.systemSeed) || n.systemSeed < 0 || n.systemSeed > 0xffffffff)
+          return false;
+        if (!STAR_CLASSES.includes(n.starClass)) return false;
+        if (n.mag < 0 || n.mag > 1) return false;
+      }
+    }
+    return true;
+  })(),
+);
+
+ok(
+  'node systemSeeds unique within a galaxy',
+  (() => {
+    for (const seed of [1, 1234, 77777, 424242]) {
+      const g = generateGalaxy(seed);
+      if (new Set(g.nodes.map((n) => n.systemSeed)).size !== g.nodes.length) return false;
+    }
+    return true;
+  })(),
+);
+
+ok(
+  'hasBlackHole: bool, always for non-irregular',
+  (() => {
+    for (let s = 0; s < 3000; s++) {
+      const g = generateGalaxy(s * 17 + 1);
+      if (typeof g.hasBlackHole !== 'boolean') return false;
+      if (g.type !== 'irregular' && g.hasBlackHole !== true) return false;
+    }
+    return true;
+  })(),
+);
+
+ok(
+  'different galaxy seeds -> different cosmos',
+  (() => {
+    const a = generateGalaxy(100);
+    const b = generateGalaxy(101);
+    return JSON.stringify(a.nodes[0]) !== JSON.stringify(b.nodes[0]);
+  })(),
+);
+
+// ── the consistency invariant ──
+ok(
+  'node.starClass === the system its seed generates',
+  (() => {
+    let checked = 0;
+    for (const seed of [7, 555, 77777, 31337, 909090]) {
+      const g = generateGalaxy(seed);
+      for (let i = 0; i < g.nodes.length; i += 17) {
+        const n = g.nodes[i];
+        if (generateSystem(n.systemSeed).center.class !== n.starClass) return false;
+        checked++;
+      }
+    }
+    return checked > 30;
+  })(),
+);
+
+// ── per-type structural sanity ──
+ok(
+  'spiral/barred have arms, elliptical has none',
+  (() => {
+    let sp = 0;
+    let el = 0;
+    for (let s = 0; s < 4000 && (sp < 5 || el < 5); s++) {
+      const g = generateGalaxy(s * 29 + 5);
+      if (g.type === 'spiral') {
+        if (g.params.armCount < 2) return false;
+        sp++;
+      }
+      if (g.type === 'elliptical') {
+        if (g.params.armCount !== 0 || g.params.ellipticity <= 0 || g.params.ellipticity > 1)
+          return false;
+        el++;
+      }
+    }
+    return sp >= 5 && el >= 5;
+  })(),
+);
+ok(
+  'ring galaxies place a populated annulus',
+  (() => {
+    for (let s = 0; s < 6000; s++) {
+      const g = generateGalaxy(s * 13 + 2);
+      if (g.type !== 'ring') continue;
+      if (g.params.ringRadius < 0.4) return false;
+      const inRing = g.nodes.filter(
+        (n) => Math.abs(Math.hypot(n.x, n.y) - g.params.ringRadius) < 0.18,
+      ).length;
+      return inRing > g.nodeCount * 0.4;
+    }
+    return false;
+  })(),
+);
+
+console.log(`space-map: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
