@@ -71,6 +71,11 @@ export const STAR_STATES = {
     flashChance: 0.12,
     flashBoost: 0.5,
     flashRate: 0.25,
+    // sunspots: a held magnetic field. Overactive has none - pure churn.
+    spotDensity: 0.0,
+    spotFreq: 0,
+    spotDark: 0.0,
+    spotGrow: 0.0,
   },
   // Prime: slow even corona breath, modest occasional flares + the odd small
   // prominence. The reference the others bend from.
@@ -94,6 +99,10 @@ export const STAR_STATES = {
     flashChance: 0.0,
     flashBoost: 0.0,
     flashRate: 0.0,
+    spotDensity: 0.06, // a few small specks drifting past
+    spotFreq: 7,
+    spotDark: 0.45,
+    spotGrow: 0.0,
   },
   // Going out: corona nearly gone (a couple of ragged arcs), dead-calm limb -
   // nothing thrown off. (Pulse / sunspots / rim-cool land next; the pulse will
@@ -118,6 +127,10 @@ export const STAR_STATES = {
     flashChance: 0.0,
     flashBoost: 0.0,
     flashRate: 0.0,
+    spotDensity: 0.16, // big cold blotches, mottled + sick
+    spotFreq: 4,
+    spotDark: 0.6,
+    spotGrow: 1.0, // grow across the pulse cycle (wired in the pulse stage)
   },
 };
 
@@ -210,6 +223,15 @@ export function renderStar(spec) {
           2,
         );
         if (fl > S.flareThresh) b += S.flareBoost * ld;
+        // sunspots: cooler dark blotches, drifting with rotation (lon carries it)
+        if (S.spotDensity > 0) {
+          const sp = fbm(lon * S.spotFreq + 5.0, lat * S.spotFreq - 9.0, seed ^ 0x51e3, 2);
+          const thr = 0.46 - S.spotDensity; // higher density -> lower thresh -> more coverage
+          if (sp > thr) {
+            const k = Math.min(1, (sp - thr) / 0.12); // soft core
+            b *= 1 - S.spotDark * k;
+          }
+        }
         b += flash * ld;
         b = Math.max(0, Math.min(1, b));
 
