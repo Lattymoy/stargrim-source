@@ -316,6 +316,32 @@ export function computeLayout(spec) {
   const frontGlowY = frontH - 2; // engine glow peeks over the distant tail rim
   const frontRcsY = Math.round(frontH * 0.46);
 
+  // ── TOP-DOWN VIEW (plan) ──
+  // Looking straight down: length runs vertically (tail at the bottom, nose at
+  // the top), beam runs horizontally. Hull plan-width tapers stern->body->nose;
+  // wings spread laterally; engines sit on the stern face and stream aft.
+  const topLen = L + tailPad;
+  const topH = topLen;
+  const topMaxHalf = Math.max(bodyHalfF, bodyHalfF + wingHalf, bodyHalfF + hpReserve) + 1;
+  const topW = topMaxHalf * 2 + 1;
+  const topAnchorX = topMaxHalf;
+  const topHullY0 = tailPad; // stern (engine face)
+  const topHullY1 = topH - 1; // nose tip
+  const topHalfAt = (s) => {
+    if (s < 0.06) return mix(tailHalfF * 0.7, tailHalfF, s / 0.06); // stern round-in
+    if (s < 0.2) return mix(tailHalfF, bodyHalfF, (s - 0.06) / 0.14); // shoulders out
+    if (s < 0.62) return bodyHalfF; // widest body
+    if (s < 0.92) return mix(bodyHalfF, noseHalfF, (s - 0.62) / 0.3); // taper toward nose
+    return mix(noseHalfF, 0.6, (s - 0.92) / 0.08); // converge to a point
+  };
+  const topEdgeAt = (y) => {
+    if (y < topHullY0 || y > topHullY1) return -1;
+    return topHalfAt((y - topHullY0) / (L - 1));
+  };
+  const topWingRootY = topHullY0 + Math.round(0.4 * (L - 1));
+  const topCockY = topHullY0 + Math.round(0.72 * (L - 1));
+  const topEngCount = eng.style === 'none' ? 0 : clamp(eng.count | 0, 1, 3);
+
   return {
     spec,
     side: {
@@ -362,6 +388,21 @@ export function computeLayout(spec) {
       engineCount: eng.style === 'none' ? 0 : clamp(eng.count | 0, 1, 3),
       wings: wingHalf > 0 ? { style: wings.style, rootY: frontWingRootY, span: wingHalf } : null,
       rcsY: frontRcsY,
+    },
+    top: {
+      w: topW,
+      h: topH,
+      anchorX: topAnchorX,
+      hullY0: topHullY0,
+      hullY1: topHullY1,
+      edgeAt: topEdgeAt,
+      bodyHalf: bodyHalfF,
+      tailPad,
+      plume,
+      nozzleR,
+      engCount: topEngCount,
+      cockpit: { cy: topCockY, half: Math.max(2, cockHalf) },
+      wings: wingHalf > 0 ? { style: wings.style, rootY: topWingRootY, span: wingHalf } : null,
     },
   };
 }

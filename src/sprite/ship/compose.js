@@ -130,3 +130,8 @@ export function composeShipRear(spec, palette, layout = computeLayout(spec), opt
 export function composeShipFront(spec, palette, layout = computeLayout(spec), opts = {}) {
   return composeView('front', spec, palette, layout, opts);
 }
+
+/** TOP-DOWN (plan) view. Nose up, tail down, beam across. */
+export function composeShipTop(spec, palette, layout = computeLayout(spec), opts = {}) {
+  return composeView('top', spec, palette, layout, opts);
+}

@@ -1777,15 +1777,134 @@ function damageView(grid, layout, P, spec, opts) {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────
+// TOP-DOWN (plan) view renderers. Length runs vertically (tail at the
+// bottom, nose at the top), beam horizontally. Lit from above: a bright
+// dorsal centreline falling off to shadowed edges.
+// ─────────────────────────────────────────────────────────────────
+function hullTop(grid, layout, P, spec) {
+  const t = layout.top;
+  const h = P.hull;
+  const a = P.accent;
+  const seed = spec.greebles.seed | 0;
+  for (let y = t.hullY0; y <= t.hullY1; y++) {
+    const half = Math.round(t.edgeAt(y));
+    if (half < 0) continue;
+    const spineW = half >= 5 ? 1 : 0;
+    const chine = Math.max(1, Math.round(half * 0.62));
+    for (let x = -half; x <= half; x++) {
+      const ax = Math.abs(x);
+      let col;
+      if (ax <= spineW)
+        col = h[T.LIGHT]; // lit dorsal centreline
+      else if (ax <= chine)
+        col = h[T.BASE]; // deck plane
+      else if (ax < half)
+        col = h[T.MID_SHADOW]; // flank rolloff
+      else col = h[T.SHADOW]; // shadowed edge
+      grid.set(x, y, col);
+    }
+    // chine accent lines running fore-aft
+    const s = (y - t.hullY0) / (t.hullY1 - t.hullY0 || 1);
+    if (s > 0.14 && s < 0.86 && chine >= 2) {
+      grid.set(-chine, y, a[T.BASE]);
+      grid.set(chine, y, a[T.BASE]);
+    }
+  }
+  // Nose tip catch + stern (engine-deck) shadow band.
+  grid.set(0, t.hullY1, h[T.RIM]);
+  const sternHalf = Math.round(t.edgeAt(t.hullY0));
+  for (let x = -sternHalf; x <= sternHalf; x++) grid.set(x, t.hullY0, h[T.DEEP]);
+  // A few lateral panel seams across the deck.
+  for (const pf of [0.34, 0.55, 0.74]) {
+    const y = t.hullY0 + Math.round(pf * (t.hullY1 - t.hullY0));
+    const half = Math.round(t.edgeAt(y));
+    for (let x = -half + 1; x <= half - 1; x++) if ((x + seed) % 2 === 0) grid.set(x, y, h[T.DEEP]);
+  }
+}
+
+function wingsTop(grid, layout, P) {
+  const t = layout.top;
+  const w = t.wings;
+  if (!w || w.style === 'none') return;
+  const h = P.hull;
+  const a = P.accent;
+  const rootY = w.rootY;
+  const span = w.span;
+  const rootHalf = Math.round(t.edgeAt(rootY));
+  for (const sgn of [-1, 1]) {
+    for (let k = 1; k <= span; k++) {
+      const x = sgn * (rootHalf + k);
+      const sweep = w.style === 'straight' ? 0 : Math.round(k * 0.6); // aft sweep outboard
+      const chord =
+        w.style === 'delta'
+          ? Math.max(1, Math.round((span - k + 1) * 0.7)) // tapers to a point
+          : w.style === 'forked'
+            ? 2
+            : 3;
+      for (let c = 0; c <= chord; c++) {
+        const y = rootY - sweep - c;
+        grid.set(x, y, c === 0 ? h[T.LIGHT] : c === chord ? h[T.SHADOW] : h[T.MID_SHADOW]);
+      }
+      if (w.style === 'forked' && k > span * 0.5) grid.set(x, rootY - sweep + 1, h[T.MID_SHADOW]); // split tip
+      if (k === span) grid.set(x, rootY - sweep, a[T.RIM]); // wingtip nav light
+    }
+  }
+}
+
+function enginesTop(grid, layout, P, spec, opts) {
+  const t = layout.top;
+  if (!t.engCount) return;
+  const g = P.glow;
+  const h = P.hull;
+  const thrust = opts && opts.thrust != null ? clamp01(opts.thrust) : 1;
+  const b = boost(opts, clamp01(spec.engines.intensity), spec.engines.anim);
+  const sternHalf = Math.round(t.edgeAt(t.hullY0));
+  const n = t.engCount;
+  const r = Math.max(1, t.nozzleR - 1);
+  for (let i = 0; i < n; i++) {
+    const cx = n === 1 ? 0 : Math.round(mix(-sternHalf * 0.6, sternHalf * 0.6, i / (n - 1)));
+    const cy = t.hullY0;
+    disc(grid, cx, cy, r, h[T.MID_SHADOW]); // nozzle housing
+    disc(grid, cx, cy, Math.max(0, r - 1), g[T.BASE]); // throat glow
+    grid.set(cx, cy, b.pulse > 0.5 ? g[T.RIM] : g[T.LIGHT]); // hot core
+    const len = Math.round(thrust * t.plume * (0.6 + 0.4 * b.pulse)); // plume streams aft (down)
+    for (let k = 1; k <= len; k++) {
+      const yy = cy - k;
+      const col = k < len * 0.4 ? g[T.LIGHT] : k < len * 0.75 ? g[T.BASE] : g[T.SHADOW];
+      grid.set(cx, yy, col);
+      if (r > 1 && k < len * 0.5) {
+        grid.set(cx - 1, yy, g[T.SHADOW]);
+        grid.set(cx + 1, yy, g[T.SHADOW]);
+      }
+    }
+  }
+}
+
+function cockpitTop(grid, layout, P) {
+  const t = layout.top;
+  const c = t.cockpit;
+  const gl = P.glass;
+  const hw = c.half;
+  for (let dy = -hw; dy <= hw; dy++) {
+    const w = Math.round(hw * (1 - Math.abs(dy) / (hw + 1)));
+    for (let dx = -w; dx <= w; dx++) {
+      const col = dy < 0 ? gl[T.LIGHT] : dx === 0 ? gl[T.RIM] : gl[T.BASE];
+      grid.set(dx, c.cy + dy, col);
+    }
+  }
+  grid.set(0, c.cy - hw, gl[T.RIM]); // forward canopy glint
+}
+
 export const MODULES = {
-  wings: { side: wingsSide, rear: wingsRear, front: wingsFront },
-  hull: { side: hullSide, rear: hullRear, front: hullFront },
-  engines: { side: enginesSide, rear: enginesRear, front: enginesFront },
-  cockpit: { side: cockpitSide, front: cockpitFront },
+  wings: { side: wingsSide, rear: wingsRear, front: wingsFront, top: wingsTop },
+  hull: { side: hullSide, rear: hullRear, front: hullFront, top: hullTop },
+  engines: { side: enginesSide, rear: enginesRear, front: enginesFront, top: enginesTop },
+  cockpit: { side: cockpitSide, front: cockpitFront, top: cockpitTop },
   greebles: { side: greeblesSide, rear: greeblesRear, front: greeblesFront },
   weapons: { side: weaponsSide, rear: weaponsRear, front: weaponsFront },
   thrusters: { side: thrustersSide, rear: thrustersRear, front: thrustersFront },
-  damage: { side: damageView, rear: damageView, front: damageView },
+  damage: { side: damageView, rear: damageView, front: damageView, top: damageView },
 };
 
 // Rear: glowing nacelles draw last (nearest). Front: the engine glow
@@ -1795,4 +1914,5 @@ export const ZORDER = {
   side: ['hull', 'wings', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
   rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters', 'damage'],
   front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
+  top: ['hull', 'wings', 'engines', 'cockpit', 'damage'],
 };
