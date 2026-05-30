@@ -124,7 +124,12 @@ inside it. Bands nest galaxy -> region -> system.
 **Neutron star (CANON):** the MOST DANGEROUS class and RARE. Exists at two
 scales - a generatable star class with its own no-habitable-band hostile system
 (radiation, pulsar sweeps; rare high-value reward), and a galaxy-level regional
-influencer. Not yet in the worldgen roll or galaxy placement - to build.
+influencer. STATUS: the star class is BUILT (`systemGenerator`: rare 2% weight,
+hostile orbit table so a neutron system is never temperate - scorched/barren/ice
+only, damageRadius 90; appears as galaxy nodes via the shared `pickStarClass`).
+The REGIONAL INFLUENCE band still to build - it layers on the galaxy danger/reward
+gradient (the black-hole core-ward field, also canon-only), so build the two
+together as one galaxy-field pass rather than in isolation.
 
 - **Object-local:** hazard/benefit fields with a radius (star heat + flare
   radiation, black-hole pull, neutron pulsar sweep, stargate safe corridor).

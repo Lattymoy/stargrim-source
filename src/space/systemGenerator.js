@@ -242,14 +242,25 @@ const ORBIT_TYPE_WEIGHTS = {
   outer: { ice: 0.4, gas_giant: 0.3, barren: 0.2, temperate: 0.05, scorched: 0.05 },
 };
 
+// Neutron systems are uniformly hostile: NO habitable band, ever (CANON). Same
+// inner->outer gradient, but irradiated dead worlds only - scorched/barren inner,
+// frozen barren/ice outer. Never temperate, never a green world.
+const NEUTRON_ORBIT_WEIGHTS = {
+  inner: { scorched: 0.6, barren: 0.4, ice: 0, temperate: 0, gas_giant: 0 },
+  middle: { scorched: 0.4, barren: 0.5, ice: 0.1, temperate: 0, gas_giant: 0 },
+  outer: { barren: 0.45, ice: 0.5, scorched: 0.05, temperate: 0, gas_giant: 0 },
+};
+
 /**
  * Pick a planet type weighted by orbital band.
  * @param {'inner'|'middle'|'outer'} orbit
  * @param {() => number} rng
+ * @param {boolean} [hostile] neutron systems: irradiated, never temperate
  * @returns {{ type: string, name: string, color: number[], desc: string }}
  */
-export function generatePlanetType(orbit, rng) {
-  const weights = ORBIT_TYPE_WEIGHTS[orbit] || ORBIT_TYPE_WEIGHTS.middle;
+export function generatePlanetType(orbit, rng, hostile) {
+  const table = hostile ? NEUTRON_ORBIT_WEIGHTS : ORBIT_TYPE_WEIGHTS;
+  const weights = table[orbit] || table.middle;
   const roll = rng();
   let cumulative = 0;
   let type = 'barren';
@@ -315,6 +326,15 @@ const STAR_CLASSES = {
     band: 0.22,
     bandWidth: 0.22,
   },
+  neutron_star: {
+    name: 'Neutron Star',
+    color: [200, 210, 255], // ice-white remnant (matches the neutron art ramp)
+    size: 30, // tiny ultra-dense remnant
+    damageRadius: 90, // brutal: the widest lethal zone (radiation + pulsar sweep)
+    band: 0.25, // only drives the scorched->ice gradient; the hostile orbit
+    bandWidth: 0.3, // table never yields temperate, so the system is never green
+    hostile: true, // entire system irradiated; no habitable band (CANON)
+  },
 };
 
 /**
@@ -335,11 +355,12 @@ export function getStarClassIds() {
 
 // Star class weights - dwarfs common, giants rare.
 const STAR_CLASS_WEIGHTS = {
-  yellow_dwarf: 0.34,
+  yellow_dwarf: 0.33,
   red_dwarf: 0.3,
   white_dwarf: 0.16,
-  blue_giant: 0.12,
+  blue_giant: 0.11,
   red_giant: 0.08,
+  neutron_star: 0.02, // RARE + the most dangerous class (CANON)
 };
 
 /**
@@ -419,7 +440,7 @@ export function generateSystem(seed) {
   for (let i = 0; i < planetCount; i++) {
     if (i > 0) radius += 90 + rng() * 120; // gap 90-210, strictly increasing
     const band = bandFor(i, planetCount, star);
-    const pType = generatePlanetType(band, rng);
+    const pType = generatePlanetType(band, rng, star.hostile);
     const name = generatePlanetName(rng);
     const size = planetSizeFor(pType.type, rng);
     const periodFactor = 6 + rng() * 3; // outer planets slower

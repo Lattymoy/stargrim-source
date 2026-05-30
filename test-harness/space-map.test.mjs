@@ -3,7 +3,7 @@
 
 import { mixSeed, childSeed, makeRng } from '../src/space/map/cosmosSeeds.js';
 import { generateGalaxy, GALAXY_TYPES } from '../src/space/map/galaxyGen.js';
-import { generateSystem } from '../src/space/systemGenerator.js';
+import { generateSystem, getStarClassIds } from '../src/space/systemGenerator.js';
 
 let pass = 0;
 let fail = 0;
@@ -83,7 +83,7 @@ ok(
   })(),
 );
 
-const STAR_CLASSES = ['yellow_dwarf', 'red_dwarf', 'white_dwarf', 'blue_giant', 'red_giant'];
+const STAR_CLASSES = getStarClassIds(); // stays in sync with the source (no drift)
 
 ok(
   'every galaxy: valid bounded nodes',
