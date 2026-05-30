@@ -262,7 +262,7 @@
       const TUNING = {
         CRUISE_SPEED: 0.4,
         PULSE_SPEED: 1.0,
-        ROTATE_RATE: 0.0028, // heading change per (stick_input * delta_ms) - DIRECT steering
+        ROTATE_RATE: 0.001, // heading change per (stick_input * delta_ms) - DIRECT steering
         TRAIL_RATE: 0, // ember-tail density (with speed)
         TRAIL_LEN: 30, // plume length in px (with speed)
         TRAIL_X: 0, // lateral nudge on the auto-placed emitters (px)
@@ -278,9 +278,18 @@
         SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
         SHIP_Y_FRAC: 0.64, // ship vertical anchor as a fraction of buffer height
         SHIP_BANK: 0.15, // how far the ship banks/angles when strafing (radians)
-        STREAK: 8, // debris streak length (x per-frame screen motion)
-        DUST_DENSITY: 6, // near-field debris motes per grid cell
+        STREAK: 20, // debris streak length (x per-frame screen motion)
+        DUST_DENSITY: 10, // near-field debris motes per grid cell
         PULSE_SHAKE: 2, // camera rumble amplitude at full speed (px)
+        // Flight space (environment projection + density)
+        VP_Y: 0.28, // vanishing-point height (fraction of buffer H)
+        FOV: 0.45, // lateral spread of the perspective field (wider = stronger FOV)
+        DEPTH: 0.35, // depth foreshortening / approach rate
+        FIELD_RANGE: 7, // debris grid radius (how far the field extends)
+        FIELD_CLIP: 11, // debris far clip (max depth drawn)
+        FIELD_Z: 16, // debris vertical thickness
+        STAR_COUNT: 120, // backdrop star count
+        STAR_FOV: 0.55, // backdrop star field-of-view (fraction of PI)
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -577,7 +586,7 @@
           camAngle = S.angle;
         const cosA = Math.cos(camAngle),
           sinA = Math.sin(camAngle);
-        const vpY = H * 0.28;
+        const vpY = H * TUNING.VP_Y;
 
         ctx.fillStyle = '#06080c';
         ctx.fillRect(0, 0, W, H);
@@ -589,14 +598,14 @@
           ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
 
         // Backdrop stars (fixed sky, shift with camera rotation)
-        const starCount = 120;
+        const starCount = Math.round(TUNING.STAR_COUNT);
         const time = performance.now() / 1000;
         let starSeed = 12345;
         const starRng = () => {
           starSeed = (starSeed * 1664525 + 1013904223) >>> 0;
           return starSeed / 4294967296;
         };
-        const halfFov = Math.PI * 0.55;
+        const halfFov = Math.PI * TUNING.STAR_FOV;
         for (let i = 0; i < starCount; i++) {
           const worldAngle = starRng() * Math.PI * 2;
           const skyY = starRng() * H * 0.7;
@@ -627,7 +636,7 @@
         // debris chunks (lit corner + shadow side) - the hero detail.
         const CELL = 4,
           DUST_PER_CELL = Math.round(TUNING.DUST_DENSITY),
-          GRID_RANGE = 7;
+          GRID_RANGE = Math.round(TUNING.FIELD_RANGE);
         const cellX = Math.floor(camX / CELL),
           cellY = Math.floor(camY / CELL);
         const pCamX = camX - cosA * S.fwd,
@@ -641,8 +650,8 @@
           const vy = ddx * cc + ddy * ss;
           if (vy < 0.3) return null;
           return {
-            x: W / 2 + (vx / vy) * W * 0.45,
-            y: vpY + (H * 0.35) / vy + (pz / vy) * H * 0.25,
+            x: W / 2 + (vx / vy) * W * TUNING.FOV,
+            y: vpY + (H * TUNING.DEPTH) / vy + (pz / vy) * H * 0.25,
             vy,
           };
         };
@@ -651,9 +660,9 @@
             for (let i = 0; i < DUST_PER_CELL; i++) {
               const px = (cx + cellHash(cx, cy, i * 4)) * CELL;
               const py = (cy + cellHash(cx, cy, i * 4 + 1)) * CELL;
-              const pz = (cellHash(cx, cy, i * 4 + 2) - 0.5) * 16;
+              const pz = (cellHash(cx, cy, i * 4 + 2) - 0.5) * TUNING.FIELD_Z;
               const now = projDust(px, py, pz, camX, camY, cosA, sinA);
-              if (!now || now.vy > 11) continue;
+              if (!now || now.vy > TUNING.FIELD_CLIP) continue;
               if (now.x < -4 || now.x > W + 4 || now.y < -4 || now.y > H * 0.84) continue;
               const vy = now.vy;
               const bBase = 120 + cellHash(cx, cy, i * 4 + 7) * 135;
@@ -919,11 +928,12 @@
 
       // ── Flight tuning panel ──
       const SLIDER_DEFS = [
+        { group: 'SHIP & FEEL' },
         { key: 'SHIP_SCALE', min: 1, max: 8, step: 1 },
         { key: 'SHIP_Y_FRAC', min: 0.3, max: 0.85, step: 0.01 },
         { key: 'SHIP_BANK', min: 0, max: 0.5, step: 0.01 },
-        { key: 'STREAK', min: 0, max: 20, step: 1 },
-        { key: 'DUST_DENSITY', min: 2, max: 10, step: 1 },
+        { key: 'STREAK', min: 0, max: 40, step: 1 },
+        { key: 'DUST_DENSITY', min: 2, max: 16, step: 1 },
         { key: 'PULSE_SHAKE', min: 0, max: 6, step: 0.5 },
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
@@ -939,11 +949,28 @@
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.02, step: 0.001 },
         { key: 'SHIP_DRAG', min: 0.85, max: 0.99, step: 0.01 },
         { key: 'SHIP_MAX_VEL', min: 0.4, max: 3.0, step: 0.1 },
+        { group: 'FLIGHT SPACE' },
+        { key: 'VP_Y', min: 0.15, max: 0.45, step: 0.01 },
+        { key: 'FOV', min: 0.25, max: 0.7, step: 0.01 },
+        { key: 'DEPTH', min: 0.2, max: 0.6, step: 0.01 },
+        { key: 'FIELD_RANGE', min: 4, max: 12, step: 1 },
+        { key: 'FIELD_CLIP', min: 6, max: 16, step: 1 },
+        { key: 'FIELD_Z', min: 6, max: 30, step: 1 },
+        { key: 'STAR_COUNT', min: 40, max: 240, step: 10 },
+        { key: 'STAR_FOV', min: 0.3, max: 0.8, step: 0.05 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
         slidersBox.innerHTML = '';
         for (const def of SLIDER_DEFS) {
+          if (def.group) {
+            const hd = document.createElement('div');
+            hd.textContent = def.group;
+            hd.style.cssText =
+              'margin:12px 0 4px;font-size:11px;opacity:0.55;letter-spacing:1.5px;font-weight:600;';
+            slidersBox.appendChild(hd);
+            continue;
+          }
           const row = document.createElement('div');
           row.className = 'slider-row';
           const lbl = document.createElement('label');
