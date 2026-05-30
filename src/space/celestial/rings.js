@@ -114,10 +114,19 @@ export function renderRings(planet, opts, rc) {
           const band = 0.5 + 0.5 * Math.sin(t * 22 + gapPhase);
           const fine = fbm(t * 40, rc.tilt * 10, seed + 401, 2);
           let b = 0.45 + 0.4 * band + 0.15 * (fine - 0.5);
-          // Planet shadow across the rings (far side from the star).
-          const along = dx * lx + dy * ly;
+          // Planet shadow across the rings (cast away from the star). The leading
+          // edge is already round - the planet disc occludes the band between its
+          // limbs, so the shadow emerges along the planet's circular silhouette.
+          // The boxiness came from the hard parallel SIDES of the band: soften
+          // those so the shadow reads as a rounded smudge, not a rectangle.
+          const along = dx * lx + dy * ly; // + toward the star
           const perp = Math.abs(-dx * ly + dy * lx);
-          if (along < 0 && perp < pr) b *= 0.35;
+          const pw = pr * 1.04;
+          if (along < 0 && perp < pw) {
+            const side = Math.min(1, (1 - perp / pw) * 2.6); // soft, rounded sides
+            const cap = Math.exp(-((-along / (pr * 2)) ** 2)); // rounded far end (fades out)
+            b *= 1 - 0.6 * side * cap;
+          }
           b = b < 0 ? 0 : b > 1 ? 1 : b;
           const c = ramp[Math.round(b * 5)];
           rr = c[0];
