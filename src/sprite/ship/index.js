@@ -47,6 +47,7 @@ function paletteFor(spec) {
 
 const PROFILES = ['spindle', 'wedge', 'slab'];
 const WING_STYLES = ['delta', 'straight', 'forked', 'none'];
+const SPOILER_TYPES = ['none', 'wing', 'dual', 'swept', 'vfin', 'whale'];
 const ENGINE_SHAPES = ['bell', 'ring', 'block', 'slot', 'cluster', 'long'];
 const ENGINE_ANIMS = ['pulse', 'steady', 'strobe', 'surge', 'ripple'];
 const WEAPON_STYLES = ['none', 'hardpoint'];
@@ -68,7 +69,7 @@ export function defaultShipSpec() {
       shape: 'bell',
       anim: 'pulse',
     },
-    wings: { span: 6, rootT: 0.4, style: 'delta' },
+    wings: { span: 6, rootT: 0.4, style: 'delta', spoiler: 'wing', spoilerSlots: false },
     weapons: { style: 'hardpoint', mount: 'wing', count: 2, system: 'arm' },
     greebles: { density: 0.45, seed: 1 },
     palette: { hull: 'gunmetal', accent: 'ion' },
@@ -122,6 +123,8 @@ export function randomShipSpec(seed = (Math.random() * 1e9) | 0) {
       span: 3 + Math.floor(r() * 7),
       rootT: 0.3 + r() * 0.35,
       style: pick(WING_STYLES, r()),
+      spoiler: r() < 0.78 ? pick(SPOILER_TYPES.slice(1), r()) : 'none',
+      spoilerSlots: r() < 0.32,
     },
     weapons: {
       style: pick(WEAPON_STYLES, r()),
@@ -175,6 +178,13 @@ export function sanitizeSpec(input = {}) {
       span: clamp(Math.round(w.span ?? d.wings.span), 0, 20),
       rootT: clamp01(w.rootT ?? d.wings.rootT),
       style: oneOf(w.style, WING_STYLES, d.wings.style),
+      spoiler: oneOf(
+        w.spoiler,
+        SPOILER_TYPES,
+        // legacy specs had a spoiler iff they had wings
+        oneOf(w.style, WING_STYLES, d.wings.style) === 'none' ? 'none' : 'wing',
+      ),
+      spoilerSlots: !!(w.spoilerSlots ?? d.wings.spoilerSlots),
     },
     weapons: {
       style: oneOf((s.weapons || {}).style, WEAPON_STYLES, d.weapons.style),
@@ -258,6 +268,7 @@ export {
   GLOW_RAMPS,
   PROFILES,
   WING_STYLES,
+  SPOILER_TYPES,
   ENGINE_SHAPES,
   ENGINE_ANIMS,
   WEAPON_STYLES,

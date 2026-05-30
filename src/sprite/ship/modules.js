@@ -338,27 +338,6 @@ function wingsSide(grid, layout, P) {
       grid.set(w.rootX, bot + Math.round((top - bot) * frac) + 1, a[T.RIM]); // root nav light
     }
   }
-
-  // Aft-dorsal spoiler airfoil on twin struts (mirrors rear/front), both
-  // feet seated on the deck so it never floats over the sloping tail.
-  const len = s.hullX1 - s.hullX0;
-  const foreX = Math.round(s.hullX0 + 0.22 * len);
-  const aftX = Math.round(s.hullX0 + 0.08 * len);
-  const fe = s.envAt(foreX);
-  const ae = s.envAt(aftX);
-  if (fe && ae) {
-    const barY = Math.round(fe.top) + 3; // raised above the fore deck
-    for (let x = aftX; x <= foreX; x++) {
-      grid.set(x, barY, h[T.LIGHT]); // lit upper surface
-      grid.set(x, barY - 1, h[T.MID_SHADOW]); // airfoil body
-    }
-    for (const fx of [foreX, aftX]) {
-      const e = s.envAt(fx);
-      if (!e) continue;
-      for (let y = Math.round(e.top) + 1; y < barY - 1; y++) grid.set(fx, y, h[T.SHADOW]); // strut
-    }
-    grid.set(aftX, barY, a[T.RIM]); // trailing nav light
-  }
 }
 
 function cockpitSide(grid, layout, P) {
@@ -621,26 +600,6 @@ function hullRear(grid, layout, P, spec) {
   // Soft far-nose tip.
   const topHalf = Math.round(r.edgeAt(r.h - 1));
   setSpan(grid, r.h - 1, -Math.max(0, topHalf), Math.max(0, topHalf), h[T.RIM]);
-
-  // ── Rear spoiler: a raised airfoil mounted just above the engines on
-  // twin struts. Aero ships only (mirrors the wings). ──
-  if (r.wings && r.wings.style !== 'none') {
-    const spread = r.nozzles.length
-      ? Math.max(...r.nozzles.map((e) => Math.abs(e.cx) + e.r))
-      : Math.round(r.edgeAt(r.ebH));
-    const span = spread + 1;
-    const deckY = r.ebH + 2; // sits just above the engine block
-    const wingY = deckY + 2;
-    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]); // lit leading edge
-    const ep = Math.max(1, Math.round(span * 0.6));
-    for (let y = deckY; y <= wingY; y++) {
-      grid.set(-ep, y, h[T.SHADOW]);
-      grid.set(ep, y, h[T.SHADOW]);
-    }
-    grid.set(-span, wingY, a[T.RIM]); // wingtip nav lights
-    grid.set(span, wingY, a[T.RIM]);
-  }
 
   // ── Side skirts: flared strakes wrapping the lower flanks around the
   // engine block, widest at the engine plane. ──
@@ -1089,17 +1048,6 @@ function hullFront(grid, layout, P, spec) {
     }
     grid.set(-(half + 1), y, h[T.LIGHT]); // lit skirt shoulder
     grid.set(half + 1, y, h[T.LIGHT]);
-  }
-
-  // ── Rear spoiler seen at the far tail (aero ships only), echoing the
-  // rear view's airfoil. ──
-  if (f.wings && f.wings.style !== 'none') {
-    const wingY = f.h - 2;
-    const span = Math.round(f.edgeAt(wingY)) + 3;
-    setSpan(grid, f.h - 1, -span, span, h[T.LIGHT]); // lit far edge
-    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
-    grid.set(-span, f.h - 1, a[T.RIM]); // wingtip nav lights
-    grid.set(span, f.h - 1, a[T.RIM]);
   }
 }
 
@@ -1944,8 +1892,309 @@ function thrustersTop(grid, layout, P, spec, opts) {
   if (rcs === 'down') rcsPuff(grid, P, 0, t.hullY0, 0, -1, 4, b.frame, seed); // aft jets
 }
 
+// ─────────────────────────────────────────────────────────────────────
+// Spoilers / tail aero. A typed component (spec.wings.spoiler) drawn in
+// every view so the silhouette reads consistently from all angles.
+// Optional engine slots (spec.wings.spoilerSlots) add small glowing
+// nacelle pods at the tips of types that carry them.
+//   none  - nothing
+//   wing  - single airfoil bar on twin struts (classic GT wing)
+//   dual  - stacked twin-deck airfoil
+//   swept - blade with up-/aft-kicked tips
+//   vfin  - twin angled fins forming a V (vertical stabilisers)
+//   whale - wide bar with vertical tip endplates
+// ─────────────────────────────────────────────────────────────────────
+function spoilerHasTips(type) {
+  return type === 'wing' || type === 'dual' || type === 'whale';
+}
+function spoilerSlotsOn(spec, type) {
+  return !!(spec.wings && spec.wings.spoilerSlots) && spoilerHasTips(type);
+}
+function spoilerType(spec) {
+  return (spec.wings && spec.wings.spoiler) || 'none';
+}
+
+// REAR (head-on): mounted just above the engine block.
+function spoilerRear(grid, layout, P, spec) {
+  const type = spoilerType(spec);
+  if (type === 'none') return;
+  const r = layout.rear;
+  const h = P.hull;
+  const a = P.accent;
+  const gl = P.glow;
+  const spread = r.nozzles.length
+    ? Math.max(...r.nozzles.map((e) => Math.abs(e.cx) + e.r))
+    : Math.round(r.edgeAt(r.ebH));
+  const span = Math.max(2, spread + 1);
+  const deckY = r.ebH + 2;
+  const ep = Math.max(1, Math.round(span * 0.6));
+  const slots = spoilerSlotsOn(spec, type);
+  const strut = (x, y0, y1) => {
+    for (let y = y0; y <= y1; y++) grid.set(x, y, h[T.SHADOW]);
+  };
+  const pod = (x, y) => {
+    grid.set(x, y, gl[T.LIGHT]);
+    grid.set(x, y + 1, gl[T.RIM]);
+  };
+  if (type === 'wing' || type === 'swept') {
+    const wingY = deckY + 2;
+    const lift = type === 'swept' ? 1 : 0; // kicked-up tips
+    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]);
+    strut(-ep, deckY, wingY);
+    strut(ep, deckY, wingY);
+    for (const sx of [-span, span]) {
+      grid.set(sx, wingY + lift, a[T.RIM]);
+      if (lift) grid.set(sx, wingY + 1, h[T.LIGHT]);
+    }
+    if (slots) {
+      pod(-span, wingY + lift);
+      pod(span, wingY + lift);
+    }
+  } else if (type === 'dual') {
+    const loY = deckY + 1;
+    const hiY = deckY + 3;
+    setSpan(grid, loY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, hiY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, hiY + 1, -span, span, h[T.LIGHT]);
+    strut(-ep, deckY, hiY);
+    strut(ep, deckY, hiY);
+    grid.set(-span, hiY, a[T.RIM]);
+    grid.set(span, hiY, a[T.RIM]);
+    if (slots) {
+      pod(-span, hiY + 1);
+      pod(span, hiY + 1);
+    }
+  } else if (type === 'vfin') {
+    const topY = deckY + 4;
+    for (let i = 0; i <= span; i++) {
+      const yy = deckY + Math.round((topY - deckY) * (i / (span || 1)));
+      const tip = i === span;
+      grid.set(-i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
+      grid.set(i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
+      if (i > 0) {
+        grid.set(-i, yy - 1, h[T.LIGHT]);
+        grid.set(i, yy - 1, h[T.LIGHT]);
+      }
+    }
+  } else if (type === 'whale') {
+    const wingY = deckY + 2;
+    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]);
+    strut(-ep, deckY, wingY);
+    strut(ep, deckY, wingY);
+    for (const sx of [-span, span]) {
+      grid.set(sx, wingY, h[T.MID_SHADOW]); // vertical endplate
+      grid.set(sx, wingY + 2, a[T.RIM]);
+    }
+    if (slots) {
+      pod(-span, wingY + 2);
+      pod(span, wingY + 2);
+    }
+  }
+}
+
+// SIDE (profile): aft-dorsal, struts seated on the deck.
+function spoilerSide(grid, layout, P, spec) {
+  const type = spoilerType(spec);
+  if (type === 'none') return;
+  const s = layout.side;
+  const h = P.hull;
+  const a = P.accent;
+  const gl = P.glow;
+  const len = s.hullX1 - s.hullX0;
+  const foreX = Math.round(s.hullX0 + 0.22 * len);
+  const aftX = Math.round(s.hullX0 + 0.08 * len);
+  const fe = s.envAt(foreX);
+  const ae = s.envAt(aftX);
+  if (!fe || !ae) return;
+  const deckTop = Math.round(fe.top);
+  const barY = deckTop + 3;
+  const slots = spoilerSlotsOn(spec, type);
+  const strutDown = (x, yTo) => {
+    const e = s.envAt(x);
+    if (!e) return;
+    for (let yy = Math.round(e.top) + 1; yy < yTo; yy++) grid.set(x, yy, h[T.SHADOW]);
+  };
+  const pod = (x, y) => {
+    grid.set(x, y, gl[T.LIGHT]);
+    grid.set(x, y + 1, gl[T.RIM]);
+  };
+  if (type === 'wing' || type === 'whale') {
+    for (let x = aftX; x <= foreX; x++) {
+      grid.set(x, barY, h[T.LIGHT]);
+      grid.set(x, barY - 1, h[T.MID_SHADOW]);
+    }
+    strutDown(foreX, barY - 1);
+    strutDown(aftX, barY - 1);
+    grid.set(aftX, barY, a[T.RIM]);
+    if (type === 'whale') {
+      grid.set(aftX, barY + 1, h[T.MID_SHADOW]); // endplate tick
+      grid.set(foreX, barY + 1, h[T.MID_SHADOW]);
+    }
+    if (slots) {
+      pod(aftX, barY + 1);
+      pod(foreX, barY + 1);
+    }
+  } else if (type === 'swept') {
+    for (let x = aftX; x <= foreX; x++) {
+      const tt = (x - aftX) / (foreX - aftX || 1);
+      const yy = barY + Math.round((1 - tt) * 1); // aft end rides higher
+      grid.set(x, yy, h[T.LIGHT]);
+      grid.set(x, yy - 1, h[T.MID_SHADOW]);
+    }
+    strutDown(foreX, barY - 1);
+    strutDown(aftX, barY);
+    grid.set(aftX, barY + 1, a[T.RIM]);
+  } else if (type === 'dual') {
+    for (let x = aftX; x <= foreX; x++) {
+      grid.set(x, deckTop + 2, h[T.MID_SHADOW]);
+      grid.set(x, barY + 1, h[T.LIGHT]);
+    }
+    strutDown(foreX, barY + 1);
+    strutDown(aftX, barY + 1);
+    grid.set(aftX, barY + 1, a[T.RIM]);
+    if (slots) {
+      pod(aftX, barY + 2);
+      pod(foreX, barY + 2);
+    }
+  } else if (type === 'vfin') {
+    const finX = Math.round((aftX + foreX) / 2);
+    const baseY = deckTop + 1;
+    const tipY = deckTop + 5;
+    triFill(grid, [aftX, baseY], [foreX, baseY], [finX, tipY], h[T.MID_SHADOW]);
+    for (let yy = baseY; yy <= tipY; yy++) grid.set(finX, yy, h[T.LIGHT]);
+    grid.set(finX, tipY, a[T.RIM]);
+  }
+}
+
+// FRONT (far-tail echo, dimmer and at the top edge).
+function spoilerFront(grid, layout, P, spec) {
+  const type = spoilerType(spec);
+  if (type === 'none') return;
+  const f = layout.front;
+  const h = P.hull;
+  const a = P.accent;
+  const gl = P.glow;
+  const topY = f.h - 1;
+  const wingY = f.h - 2;
+  const span = Math.round(f.edgeAt(wingY)) + 3;
+  const slots = spoilerSlotsOn(spec, type);
+  const pod = (x, y) => {
+    grid.set(x, y, gl[T.LIGHT]);
+    grid.set(x, y - 1, gl[T.RIM]);
+  };
+  if (type === 'wing' || type === 'swept') {
+    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, topY, -span, span, h[T.LIGHT]);
+    grid.set(-span, topY, a[T.RIM]);
+    grid.set(span, topY, a[T.RIM]);
+    if (slots) {
+      pod(-span, topY);
+      pod(span, topY);
+    }
+  } else if (type === 'dual') {
+    setSpan(grid, wingY - 1, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, topY, -span, span, h[T.LIGHT]);
+    grid.set(-span, topY, a[T.RIM]);
+    grid.set(span, topY, a[T.RIM]);
+    if (slots) {
+      pod(-span, topY);
+      pod(span, topY);
+    }
+  } else if (type === 'vfin') {
+    for (let i = 0; i <= span; i++) {
+      const yy = topY - Math.round(2 * (i / (span || 1)));
+      const tip = i === span;
+      grid.set(-i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
+      grid.set(i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
+    }
+  } else if (type === 'whale') {
+    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, topY, -span, span, h[T.LIGHT]);
+    grid.set(-span, wingY - 1, h[T.LIGHT]); // endplates up
+    grid.set(span, wingY - 1, h[T.LIGHT]);
+    grid.set(-span, topY, a[T.RIM]);
+    grid.set(span, topY, a[T.RIM]);
+    if (slots) {
+      pod(-span, wingY - 1);
+      pod(span, wingY - 1);
+    }
+  }
+}
+
+// TOP (plan): a lateral element across the tail near the stern.
+function spoilerTop(grid, layout, P, spec) {
+  const type = spoilerType(spec);
+  if (type === 'none') return;
+  const t = layout.top;
+  const h = P.hull;
+  const a = P.accent;
+  const gl = P.glow;
+  const baseY = t.hullY0 + 2; // near the stern
+  const half = Math.round(t.edgeAt(baseY));
+  const span = Math.max(2, half + 2);
+  const slots = spoilerSlotsOn(spec, type);
+  const pod = (x, y) => {
+    grid.set(x, y, gl[T.LIGHT]);
+    grid.set(x, y + 1, gl[T.RIM]);
+  };
+  if (type === 'wing') {
+    setSpan(grid, baseY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, baseY + 1, -span, span, h[T.LIGHT]);
+    grid.set(-span, baseY, a[T.RIM]);
+    grid.set(span, baseY, a[T.RIM]);
+    if (slots) {
+      pod(-span, baseY);
+      pod(span, baseY);
+    }
+  } else if (type === 'swept') {
+    for (let i = 0; i <= span; i++) {
+      const yy = baseY + 1 - Math.round(1 * (i / (span || 1))); // tips sweep aft
+      grid.set(-i, yy, h[T.MID_SHADOW]);
+      grid.set(i, yy, h[T.MID_SHADOW]);
+      grid.set(-i, yy + 1, h[T.LIGHT]);
+      grid.set(i, yy + 1, h[T.LIGHT]);
+    }
+    grid.set(-span, baseY, a[T.RIM]);
+    grid.set(span, baseY, a[T.RIM]);
+    if (slots) {
+      pod(-span, baseY);
+      pod(span, baseY);
+    }
+  } else if (type === 'dual') {
+    setSpan(grid, baseY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, baseY + 2, -span, span, h[T.LIGHT]);
+    grid.set(-span, baseY + 2, a[T.RIM]);
+    grid.set(span, baseY + 2, a[T.RIM]);
+    if (slots) {
+      pod(-span, baseY + 2);
+      pod(span, baseY + 2);
+    }
+  } else if (type === 'vfin') {
+    for (let i = 0; i <= span; i++) {
+      const yy = baseY + Math.round(1 * (i / (span || 1)));
+      const tip = i === span;
+      grid.set(-i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
+      grid.set(i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
+    }
+  } else if (type === 'whale') {
+    setSpan(grid, baseY, -span, span, h[T.MID_SHADOW]);
+    setSpan(grid, baseY + 1, -span, span, h[T.LIGHT]);
+    for (const sx of [-span, span]) {
+      grid.set(sx, baseY - 1, h[T.MID_SHADOW]); // fore-aft endplate ticks
+      grid.set(sx, baseY + 1, a[T.RIM]);
+    }
+    if (slots) {
+      pod(-span, baseY);
+      pod(span, baseY);
+    }
+  }
+}
+
 export const MODULES = {
   wings: { side: wingsSide, rear: wingsRear, front: wingsFront, top: wingsTop },
+  spoiler: { side: spoilerSide, rear: spoilerRear, front: spoilerFront, top: spoilerTop },
   hull: { side: hullSide, rear: hullRear, front: hullFront, top: hullTop },
   engines: { side: enginesSide, rear: enginesRear, front: enginesFront, top: enginesTop },
   cockpit: { side: cockpitSide, front: cockpitFront, top: cockpitTop },
@@ -1959,8 +2208,38 @@ export const MODULES = {
 // halo draws first (behind the hull), the canopy face sits on top.
 // Weapons sit on top of the hull surface (after greebles).
 export const ZORDER = {
-  side: ['hull', 'wings', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
-  rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters', 'damage'],
-  front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
-  top: ['hull', 'wings', 'greebles', 'engines', 'weapons', 'thrusters', 'cockpit', 'damage'],
+  side: [
+    'hull',
+    'wings',
+    'spoiler',
+    'engines',
+    'cockpit',
+    'greebles',
+    'weapons',
+    'thrusters',
+    'damage',
+  ],
+  rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'spoiler', 'thrusters', 'damage'],
+  front: [
+    'engines',
+    'wings',
+    'hull',
+    'spoiler',
+    'cockpit',
+    'greebles',
+    'weapons',
+    'thrusters',
+    'damage',
+  ],
+  top: [
+    'hull',
+    'wings',
+    'spoiler',
+    'greebles',
+    'engines',
+    'weapons',
+    'thrusters',
+    'cockpit',
+    'damage',
+  ],
 };
