@@ -1,9 +1,9 @@
 # Ship Combat (Stargrim)
 
 **Status:** BUILDING, started 2026-05-30. The space-combat model: how the
-player's ship fights in flight. **Identity LOCKED**; **Phase 1 (combat stats) +
-the combat sandbox tab in the Ship Tuner are BUILT**; phases 2-6 below are
-PROPOSED. Distinct from the on-foot [[Combat Prototype]] (ground combat) - this
+player's ship fights in flight. **Identity LOCKED**; **Phases 1 (combat stats) + 2 (lock +
+auto-fire core) are BUILT** in the Ship Tuner's COMBAT mode; phases 3-6 below
+are PROPOSED. Distinct from the on-foot [[Combat Prototype]] (ground combat) - this
 is the ship-in-flight layer.
 
 Sources: [[Game Vision]], [[Ships]] (stats + form), [[Ship Sprite System]],
@@ -92,9 +92,11 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 
 1. **Combat stats** - BUILT. firepower + durability in `shipStats` (+ harness, in
    the Tuner's COMBAT readout). Model A locked.
-2. **Lock + auto-fire core** - in a combat sandbox: a target, positional lock-on
-   (range / arc), lock decay on break-away, hardpoint auto-fire while locked, a
-   switch-target button for multiple targets.
+2. **Lock + auto-fire core** - BUILT (COMBAT mode). Targets in the flight space;
+   range + arc positional lock with build / decay; auto-fire at full lock; a
+   switch-target button. Lock numbers are COMBAT sliders (tuned on device).
+   Targets are placeholder blips and the firing tracer is a placeholder - the
+   real arm / orbital visuals are phase 3.
 3. **Hardpoint firing visuals** - the arm + orbital weapons actually firing
    (projectiles / beams, muzzle flash, travel, impacts) at the plume fidelity
    bar. Per system, one-by-one.
@@ -111,15 +113,13 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 ## Open decisions (OPEN)
 
 - **Lock numbers:** range, firing arc, build + decay rates. Tune in the sandbox.
-- **Lock trigger:** pure range, or range + firing arc / facing. (CANON: "moving
-  away" drains it; the exact gate is a tuning detail.)
+- **Lock trigger:** RESOLVED - range + firing arc (you must point at the target
+  AND be close). Both are sliders; widen the arc toward pure-range if wanted.
 - **Boss limbs:** how destructible limbs map onto / extend the procedural ship
   form. A boss is bigger than the generator currently builds - relates to the
   deferred Corvette / Flagship classes in [[Ship Sprite System]].
 - **Loot / resources:** what drops and how it feeds survival - blocked on the
   resource taxonomy (OPEN in [[Universe Objects]]).
-- **Where combat lives:** extend the Ship Tuner into a combat sandbox, or a new
-  combat-flight prototype. Lean: a dedicated combat sandbox so the Tuner stays a
-  pure feel tool.
+- **Where combat lives:** RESOLVED - a FEEL / COMBAT mode tab in the Ship Tuner.
 - **Enemy AI depth:** approach patterns, strafing, formations - how smart foes
   are.

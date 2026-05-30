@@ -135,6 +135,31 @@
         border-color: var(--accent);
         color: #eaf6ff;
       }
+      #combat-bar {
+        position: absolute;
+        top: 46px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 6;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--text);
+        background: rgba(8, 12, 20, 0.6);
+        padding: 4px 8px;
+        border-radius: 4px;
+      }
+      #combat-bar button {
+        font-family: inherit;
+        font-size: 11px;
+        padding: 6px 10px;
+        min-height: 32px;
+        background: #182234;
+        color: var(--text);
+        border: 1px solid #2a3a52;
+        border-radius: 4px;
+      }
       #tune-panel,
       #ship-panel {
         position: absolute;
@@ -228,6 +253,10 @@
       <div id="mode-tabs">
         <button id="feel-tab" class="on">FEEL</button>
         <button id="combat-tab">COMBAT</button>
+      </div>
+      <div id="combat-bar" class="hidden">
+        <span id="combat-hud">LOCK 0%</span>
+        <button id="switch-btn">&#8635; TARGET</button>
       </div>
       <div id="gesture"></div>
       <div id="joy-base"></div>
@@ -325,6 +354,13 @@
         FIELD_Z: 16, // debris vertical thickness
         STAR_COUNT: 120, // backdrop star count
         STAR_FOV: 0.55, // backdrop star field-of-view (fraction of PI)
+        // Combat (COMBAT mode: lock-on + auto-fire). All OPEN, tuned here.
+        LOCK_RANGE: 36, // world units: max range to build/hold a lock
+        LOCK_ARC: 0.42, // radians: half-angle of the firing cone (~24 deg)
+        LOCK_BUILD: 0.0022, // lock gained per ms while target is in range + arc
+        LOCK_DECAY: 0.0016, // lock lost per ms while not engaged (peeling away)
+        FIRE_RATE: 8, // shots/sec once fully locked
+        TARGET_COUNT: 3, // sandbox: how many targets in play
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -789,7 +825,171 @@
         }
 
         drawShip(phase);
+        if (mode === 'combat') drawCombat();
         ctx.restore();
+      }
+
+      // ── Combat sandbox (phase 2: lock-on + auto-fire), active only in COMBAT
+      // mode. Targets are placeholder blips in the flight space (procedural-ship
+      // enemies are phase 4); the firing tracer is a phase-2 placeholder (the
+      // arm/orbital firing visuals are phase 3). docs/bible/06-Combat/Ship Combat.md
+      const clmp = (v, a, b) => Math.max(a, Math.min(b, v));
+      const combatBar = document.getElementById('combat-bar');
+      const combatHud = document.getElementById('combat-hud');
+      let targets = [];
+      let activeTarget = -1;
+      let lock = 0; // 0..1 on the active target
+      let lockEngaged = false; // active target currently in range + arc
+      let fireTimer = 0;
+      let shots = []; // { ti, life } tracer placeholders
+      function spawnTarget(i) {
+        const ahead = 14 + Math.random() * 26;
+        const lateral = (Math.random() - 0.5) * 26;
+        const ca = Math.cos(S.angle),
+          sa = Math.sin(S.angle);
+        targets[i] = {
+          wx: S.worldX + ca * ahead - sa * lateral,
+          wy: S.worldY + sa * ahead + ca * lateral,
+        };
+      }
+      function initTargets() {
+        targets = [];
+        const n = Math.round(TUNING.TARGET_COUNT);
+        for (let i = 0; i < n; i++) spawnTarget(i);
+        activeTarget = -1;
+        lock = 0;
+        shots = [];
+      }
+      function targetMetric(t) {
+        const ca = Math.cos(S.angle),
+          sa = Math.sin(S.angle);
+        const ddx = t.wx - S.worldX,
+          ddy = t.wy - S.worldY;
+        const vx = ddx * sa - ddy * ca;
+        const vy = ddx * ca + ddy * sa;
+        return { range: Math.hypot(ddx, ddy), bearing: Math.atan2(vx, vy), vy };
+      }
+      function pickNearestFront() {
+        let best = -1,
+          bestR = Infinity;
+        for (let i = 0; i < targets.length; i++) {
+          const m = targetMetric(targets[i]);
+          if (m.vy > 0 && m.range < bestR) {
+            bestR = m.range;
+            best = i;
+          }
+        }
+        return best;
+      }
+      function switchTarget() {
+        if (!targets.length) return;
+        for (let k = 1; k <= targets.length; k++) {
+          const idx = (activeTarget + k + targets.length) % targets.length;
+          if (idx === activeTarget) continue;
+          if (targetMetric(targets[idx]).vy > 0) {
+            activeTarget = idx;
+            lock = 0;
+            return;
+          }
+        }
+      }
+      function combatStep(dt) {
+        if (!targets.length) initTargets();
+        for (let i = 0; i < targets.length; i++) {
+          const m = targetMetric(targets[i]);
+          if (m.vy < -8 || m.range > TUNING.LOCK_RANGE * 2.4) spawnTarget(i);
+        }
+        if (activeTarget < 0 || activeTarget >= targets.length) {
+          activeTarget = pickNearestFront();
+          lock = 0;
+        }
+        lockEngaged = false;
+        if (activeTarget >= 0) {
+          const m = targetMetric(targets[activeTarget]);
+          lockEngaged =
+            m.vy > 0 && Math.abs(m.bearing) < TUNING.LOCK_ARC && m.range < TUNING.LOCK_RANGE;
+          lock = clmp(lock + (lockEngaged ? TUNING.LOCK_BUILD : -TUNING.LOCK_DECAY) * dt, 0, 1);
+        }
+        if (activeTarget >= 0 && lock >= 1) {
+          fireTimer += dt;
+          const interval = 1000 / Math.max(1, TUNING.FIRE_RATE);
+          while (fireTimer >= interval) {
+            fireTimer -= interval;
+            shots.push({ ti: activeTarget, life: 70 });
+          }
+        } else {
+          fireTimer = 0;
+        }
+        for (const sh of shots) sh.life -= dt;
+        shots = shots.filter((sh) => sh.life > 0);
+        if (combatHud) {
+          const state = lock >= 1 ? 'LOCKED' : lockEngaged ? 'locking' : 'no lock';
+          combatHud.textContent = `LOCK ${Math.round(lock * 100)}%  ${state}  \u00b7  targets ${targets.length}`;
+        }
+      }
+      function projTarget(t) {
+        const ca = Math.cos(S.angle),
+          sa = Math.sin(S.angle);
+        const ddx = t.wx - S.worldX,
+          ddy = t.wy - S.worldY;
+        const vx = ddx * sa - ddy * ca,
+          vy = ddx * ca + ddy * sa;
+        if (vy < 0.3) return null;
+        return {
+          x: W / 2 + (vx / vy) * W * TUNING.FOV,
+          y: H * TUNING.VP_Y + (H * TUNING.DEPTH) / vy,
+          vy,
+        };
+      }
+      function drawBracket(x, y, r) {
+        const a = Math.max(2, Math.round(r * 0.5));
+        for (const [gx, gy] of [
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1],
+        ]) {
+          ctx.beginPath();
+          ctx.moveTo(x + gx * r, y + gy * r - gy * a);
+          ctx.lineTo(x + gx * r, y + gy * r);
+          ctx.lineTo(x + gx * r - gx * a, y + gy * r);
+          ctx.stroke();
+        }
+      }
+      function drawCombat() {
+        if (!targets.length) return;
+        const sx = W / 2 + S.shipOffX,
+          sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+        for (const sh of shots) {
+          const t = targets[sh.ti];
+          if (!t) continue;
+          const p = projTarget(t);
+          if (!p) continue;
+          ctx.strokeStyle = `rgba(255,210,120,${Math.max(0, sh.life / 70)})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 6);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2);
+        }
+        for (let i = 0; i < targets.length; i++) {
+          const p = projTarget(targets[i]);
+          if (!p || p.vy > TUNING.FIELD_CLIP * 2.4) continue;
+          const px = Math.round(p.x),
+            py = Math.round(p.y);
+          if (i !== activeTarget) {
+            ctx.fillStyle = 'rgba(150,180,210,0.55)';
+            ctx.fillRect(px - 1, py - 1, 3, 3);
+            continue;
+          }
+          ctx.strokeStyle = lock >= 1 ? '#ff5a4a' : lockEngaged ? '#ffcf4a' : '#9fb6cc';
+          ctx.lineWidth = 1;
+          drawBracket(px, py, Math.round(4 + 10 * (1 - lock)));
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.fillRect(px, py, 1, 1);
+        }
       }
 
       // ── Sim step (faithful flight; orbits/collision/nearby removed) ──
@@ -845,6 +1045,8 @@
         // deploy easing
         deploy += (deployTarget - deploy) * 0.12;
         if (Math.abs(deploy - deployTarget) < 0.01) deploy = deployTarget;
+
+        if (mode === 'combat') combatStep(deltaMs);
       }
 
       // ── HUD ──
@@ -1010,10 +1212,13 @@
         feelTab.classList.toggle('on', m === 'feel');
         combatTab.classList.toggle('on', m === 'combat');
         document.getElementById('hud-hint').textContent = m === 'combat' ? HINT_COMBAT : HINT_FEEL;
+        combatBar.classList.toggle('hidden', m !== 'combat');
+        if (m === 'combat') initTargets();
         refreshShipHud();
       }
       feelTab.addEventListener('click', () => setMode('feel'));
       combatTab.addEventListener('click', () => setMode('combat'));
+      document.getElementById('switch-btn').addEventListener('click', switchTarget);
 
       // ── Flight tuning panel ──
       const SLIDER_DEFS = [
@@ -1052,6 +1257,13 @@
         { key: 'FIELD_Z', min: 6, max: 30, step: 1 },
         { key: 'STAR_COUNT', min: 40, max: 240, step: 10 },
         { key: 'STAR_FOV', min: 0.3, max: 0.8, step: 0.05 },
+        { group: 'COMBAT' },
+        { key: 'LOCK_RANGE', min: 12, max: 80, step: 1 },
+        { key: 'LOCK_ARC', min: 0.1, max: 1.2, step: 0.02 },
+        { key: 'LOCK_BUILD', min: 0.0005, max: 0.006, step: 0.0001 },
+        { key: 'LOCK_DECAY', min: 0.0005, max: 0.006, step: 0.0001 },
+        { key: 'FIRE_RATE', min: 2, max: 20, step: 1 },
+        { key: 'TARGET_COUNT', min: 1, max: 6, step: 1 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
