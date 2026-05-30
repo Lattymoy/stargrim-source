@@ -43,7 +43,7 @@ export const STAR_TUNING = {
 // core:     hot dense core brightness; coreTight: its falloff exponent (higher = tighter pinpoint)
 // pulseAmp/pulseRate: slow brightness breathing on the time clock
 // mottle:   convective cell contrast (signed)
-// spot/spotFreq: dark cool starspots (depth / size; lower freq = bigger spots)
+// spot/spotSize: discrete sunspots (count bias / radius scale); umbra + filamentary penumbra
 // crust:    crystallizing crack-crust (white dwarf): dark cooled crust + faint glowing crack filigree
 // distort:  per-angle limb wobble (lumpy outline)
 // First-pass; tuned here against headless captures.
@@ -57,7 +57,7 @@ export const STAR_CHARACTER = {
     pulseRate: 0.9,
     mottle: 0.5,
     spot: 0.0,
-    spotFreq: 0,
+    spotSize: 0,
     crust: 0.0,
     distort: 0.04,
   },
@@ -70,7 +70,7 @@ export const STAR_CHARACTER = {
     pulseRate: 0.35,
     mottle: 0.18,
     spot: 0.28,
-    spotFreq: 6,
+    spotSize: 0.9,
     crust: 0.0,
     distort: 0.0,
   },
@@ -84,8 +84,8 @@ export const STAR_CHARACTER = {
     pulseAmp: 0.03,
     pulseRate: 0.2,
     mottle: 0.28,
-    spot: 0.55,
-    spotFreq: 4,
+    spot: 0.72,
+    spotSize: 1.05,
     crust: 0.0,
     distort: 0.03,
   },
@@ -98,8 +98,8 @@ export const STAR_CHARACTER = {
     pulseAmp: 0.18,
     pulseRate: 0.12,
     mottle: 0.5,
-    spot: 0.3,
-    spotFreq: 3,
+    spot: 0.32,
+    spotSize: 1.7,
     crust: 0.0,
     distort: 0.13,
   },
@@ -113,7 +113,7 @@ export const STAR_CHARACTER = {
     pulseRate: 0.0,
     mottle: 0.08,
     spot: 0.0,
-    spotFreq: 0,
+    spotSize: 0,
     crust: 0.85,
     distort: 0.0,
   },
@@ -156,6 +156,27 @@ export function renderStar(spec) {
   const ch = STAR_CHARACTER[classId] || STAR_CHARACTER.yellow_dwarf;
 
   const pulse = 1 + ch.pulseAmp * Math.sin(time * ch.pulseRate * TWO_PI);
+
+  // Roll discrete sunspots: mid-latitude sites, foreshortened on the sphere,
+  // drifting with rotation. Count + size biased by class, placed by seed.
+  const spots = [];
+  const spotCount = Math.round((ch.spot || 0) * 9);
+  for (let i = 0; i < spotCount; i++) {
+    const h1 = hash2(i * 2 + 1, 7, seed ^ 0xa53);
+    const h2 = hash2(i * 2 + 2, 9, seed ^ 0xa53);
+    const h3 = hash2(i + 3, 13, seed ^ 0xb17);
+    const latC = (h2 - 0.5) * 1.3; // bias toward mid-latitudes
+    const rO = (0.13 + 0.2 * h3) * (0.6 + (ch.spotSize || 1) * 0.8);
+    spots.push({
+      lonC: h1 * TWO_PI,
+      latC,
+      rO,
+      rI: rO * 0.5,
+      slat: Math.sin(latC),
+      clat: Math.cos(latC),
+      salt: (seed ^ (i * 0x9e37)) >>> 0,
+    });
+  }
 
   const N = Math.max(8, Math.round(T.NATIVE));
   const cctx = ensureCanvas();
@@ -205,10 +226,28 @@ export function renderStar(spec) {
           const m = fbm(lon * T.GRAN_FREQ * 2.3, lat * T.GRAN_FREQ * 2.3, seed + 33, 2) - 0.245;
           b += ch.mottle * m * ld;
         }
-        // dark cool starspots
-        if (ch.spot > 0) {
-          const sf = fbm(lon * ch.spotFreq + 5, lat * ch.spotFreq - 9, seed ^ 0x51e3, 2);
-          if (sf > 0.3) b *= 1 - ch.spot * Math.min(1, (sf - 0.3) / 0.12);
+        // discrete sunspots: dark umbra + filamentary penumbra, foreshortened
+        if (spots.length) {
+          const slat = Math.sin(lat);
+          const clatP = Math.cos(lat);
+          let darken = 0;
+          for (let i = 0; i < spots.length; i++) {
+            const sp = spots[i];
+            const cosd = sp.slat * slat + sp.clat * clatP * Math.cos(lon - sp.lonC);
+            const d = Math.acos(Math.max(-1, Math.min(1, cosd)));
+            if (d >= sp.rO) continue;
+            let k;
+            if (d < sp.rI) {
+              k = 1; // umbra core
+            } else {
+              k = 1 - (d - sp.rI) / (sp.rO - sp.rI); // penumbra falloff
+              const fa = Math.atan2(lat - sp.latC, lon - sp.lonC);
+              const fil = fbm(Math.cos(fa) * 6, Math.sin(fa) * 6, sp.salt, 2);
+              k *= 0.45 + 0.9 * fil; // radial filaments
+            }
+            if (k > darken) darken = k;
+          }
+          if (darken > 0) b *= 1 - 0.82 * darken;
         }
         // crystallizing crack-crust (dead white dwarf): dark crust + glowing filigree
         if (ch.crust > 0) {
