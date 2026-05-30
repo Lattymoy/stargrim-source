@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// Station (built structure - procedural SOLID bodies, IN TUNING 2026-05-30)
+// Station (built structure - procedural SOLID bodies, LOCKED 2026-05-30 Mac dial)
 //
 // Researched redesign: iconic stations are LARGE solid bodies that spin for
 // gravity, not thin armatures. Four archetypes - torus wheel, Ocellus sphere,
@@ -19,27 +19,27 @@ import { STATION_HULL_RGB, STATION_ACCENTS } from './palette.js';
 
 /** Station look. Body radius etc. are FRACTIONS of the native canvas. */
 export const STATION_TUNING = {
-  VARIANCE: 0.5,
-  NATIVE: 128,
-  BODY: 0.4, // body radius (frac of N)
-  AMBIENT: 0.12,
-  PLATE: 0.075, // plating cell size (frac of N) - surface panel scale
-  BEVEL: 0.9, // plate relief strength
-  WINDOW_DENSITY: 0.35, // 0..1 lit city-window cells
-  TUBE: 0.34, // torus tube thickness (frac of ring radius)
-  CYL_LEN: 0.92, // cylinder length (frac of 2*BODY)
-  MOUTH_W: 0.26, // docking mouth width (frac of body span)
-  MOUTH_H: 0.17, // docking mouth height
+  VARIANCE: 0.05,
+  NATIVE: 54,
+  BODY: 0.3, // body radius (frac of N)
+  AMBIENT: 0.16,
+  PLATE: 0.12, // plating cell size (frac of N) - surface panel scale
+  BEVEL: 1.45, // plate relief strength
+  WINDOW_DENSITY: 1, // 0..1 lit city-window cells
+  TUBE: 0.2, // torus tube thickness (frac of ring radius)
+  CYL_LEN: 1.1, // cylinder length (frac of 2*BODY)
+  MOUTH_W: 0.2, // docking mouth width (frac of body span)
+  MOUTH_H: 0.12, // docking mouth height
   FACETS: 1, // 1 = faceted shading on the polyhedron
-  LIGHT_ANGLE: 35,
-  ROT_SPEED: 0.25,
+  LIGHT_ANGLE: 230,
+  ROT_SPEED: 1.2,
 };
 
 const STATION_VARY = [
-  { key: 'BODY', lo: 0.34, hi: 0.45, spread: 0.4 },
-  { key: 'PLATE', lo: 0.05, hi: 0.1, spread: 0.5 },
-  { key: 'WINDOW_DENSITY', lo: 0.25, hi: 0.6, spread: 0.5 },
-  { key: 'TUBE', lo: 0.26, hi: 0.42, spread: 0.5 },
+  { key: 'BODY', lo: 0.3, hi: 0.45, spread: 0.4 },
+  { key: 'PLATE', lo: 0.05, hi: 0.12, spread: 0.5 },
+  { key: 'WINDOW_DENSITY', lo: 0.25, hi: 1, spread: 0.5 },
+  { key: 'TUBE', lo: 0.2, hi: 0.42, spread: 0.5 },
   { key: 'MOUTH_W', lo: 0.2, hi: 0.32, spread: 0.4 },
 ];
 

@@ -60,14 +60,15 @@ Not built yet. Each is a new surface sampler on the shared model:
 - scorched: dark crust + hot lava-crack network (partly self-lit), lit.
 - ice: [LOCKED 2026-05-30 relief rework] relief fracture system lit as bump-mapped relief by the core - major great-circle lineae (raised ridge + grooved crack centre, Europa style), fine ridged-noise fracture web, jumbled chaos patches, grit; albedo cue (bright ridges / dark grooves); cold atmosphere rim. `ice.js` (`iceSurface` + `renderIce`), NATIVE 72, 3 ramp variants. `ice-capture.mjs` dev eye.
 - barren / moon: [LOCKED 2026-05-30 relief rework] procedural relief height field - crater bowls (rim ridge + central peak), sinuous valleys, maria basins, fine grit - lit as bump-mapped relief by the core (`surfaceFn` returns a relief gradient), plus dark-floor/bright-rim albedo cue. Airless (crisp limb). `rocky.js` (`rockSurface` + `renderRock`), NATIVE 72, 3 ramp variants. `moon-capture.mjs` dev eye.
-- station / stargate: small built structures (hull/accent ramps, like mini-ships) rather than spheres.
+- station: [LOCKED 2026-05-30 solid redesign, Mac dial] a LARGE star-lit SOLID body, not a thin armature. Four archetypes (torus wheel / Ocellus sphere / O'Neill cylinder / faceted polyhedron) with a plated "city in space" surface (panel grid + light-facing beveled relief + dark seams + clustered night-side city-light windows), built accents (sphere equatorial belt, torus running lights, cylinder ribs, faceted edge inking), silhouette masts + a comms dish, and ONE bold recessed docking mouth (mailslot): retracting doors w/ chevrons or a see-through phase gate, framed by green (approach) / red (rear) beacons. `station.js` (`renderStation` + `stationConfig` arch 0..3). `station-capture.mjs` dev eye.
+- stargate: small built structure (hull/accent ramps) rather than a sphere.
 - asteroids: small irregular rock lumps.
 
 ---
 
 ## Key files
 
-- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED relief rework), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` (exotic, LOCKED) + `neutronStar.js` (exotic, LOCKED), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED relief rework), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, LOCKED solid redesign), `blackHole.js` (exotic, LOCKED) + `neutronStar.js` (exotic, LOCKED), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `editors/class-editor.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `prototypes/space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
