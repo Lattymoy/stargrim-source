@@ -285,6 +285,9 @@ export function generatePlanetType(orbit, rng, hostile) {
 // purely as where the band sits: hotter star -> band pushed outward, so the
 // inner system cooks. white_dwarf's band sits inside the star (negative), so no
 // orbit ever lands in it - a dead, all-cold system. THIS is the thermostat.
+/**
+ * @type {Record<string, { name: string; color: number[]; size: number; damageRadius: number; band: number; bandWidth: number; hostile?: boolean }>}
+ */
 const STAR_CLASSES = {
   red_giant: {
     name: 'Red Giant',
@@ -340,7 +343,7 @@ const STAR_CLASSES = {
 /**
  * Look up a star class by id, falling back to yellow_dwarf.
  * @param {string} classId
- * @returns {{ name: string, color: number[], size: number, damageRadius: number, band: number, bandWidth: number }}
+ * @returns {{ name: string, color: number[], size: number, damageRadius: number, band: number, bandWidth: number, hostile?: boolean }}
  */
 export function getStarClass(classId) {
   return STAR_CLASSES[classId] || STAR_CLASSES.yellow_dwarf;
