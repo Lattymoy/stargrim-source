@@ -1,11 +1,12 @@
 // ─────────────────────────────────────────────────────────────
-// Rocky body - barren planets + moons (LOCKED 2026-05-29)
+// Rocky body - barren planets + moons (relief rework 2026-05-30, pending re-lock)
 //
-// Airless cratered rock, lit by the shared lit-sphere core. The
-// surface is rocky fbm mottling plus seeded craters (dark floor +
-// bright rim). No atmosphere, so the limb stays crisp (the N.L
-// limb darkening is the whole edge). rockSurface is pure
-// (Node-testable). See [[Celestial Bodies]].
+// Airless cratered rock, lit by the shared lit-sphere core. The surface is a
+// procedural RELIEF height field - crater bowls (sunk floor, raised rim ridge,
+// central peak on large ones), sinuous valleys, broad maria basins and fine grit -
+// returned to the core as a gradient so the star shades the relief (bump mapping),
+// plus an albedo cue (dark floors, bright rims). No atmosphere, so the limb stays
+// crisp. rockSurface is pure (Node-testable). See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
 import { fbm, hashSeed } from './noise.js';
@@ -71,18 +72,16 @@ function buildFeatures(seed, T) {
   if (_featKey === key) return _feat;
   const craters = [];
   const nc = Math.round(T.CRATER_COUNT);
-  const big = T.CRATER_MIN + 0.62 * (T.CRATER_MAX - T.CRATER_MIN);
+  const bigR = T.CRATER_MIN + 0.62 * (T.CRATER_MAX - T.CRATER_MIN);
   for (let i = 0; i < nc; i++) {
     const u = hashSeed(seed, i * 4 + 12);
     const cR = T.CRATER_MIN + u ** 1.5 * (T.CRATER_MAX - T.CRATER_MIN); // bias toward small/medium
-    const v = 0.7 + 0.6 * hashSeed(seed, i * 4 + 13);
     craters.push({
       cLon: (hashSeed(seed, i * 4 + 10) * 2 - 1) * Math.PI,
       cLat: (hashSeed(seed, i * 4 + 11) - 0.5) * Math.PI * 0.9,
       cR,
-      depth: T.CRATER_DEPTH * v,
-      rim: T.CRATER_RIM * v,
-      peak: cR > big ? T.CRATER_RIM * 1.2 : 0,
+      v: 0.7 + 0.6 * hashSeed(seed, i * 4 + 13), // depth/rim variation factor (live)
+      big: cR > bigR, // gets a central peak
     });
   }
   const valleys = [];
@@ -93,8 +92,8 @@ function buildFeatures(seed, T) {
       amp: (0.08 + 0.22 * hashSeed(seed, i * 4 + 61)) * Math.PI,
       freq: 1 + Math.floor(hashSeed(seed, i * 4 + 62) * 3),
       phase: hashSeed(seed, i * 4 + 63) * Math.PI * 2,
-      depth: T.VALLEY_DEPTH * (0.7 + 0.6 * hashSeed(seed, i * 4 + 61)),
-      width: T.VALLEY_WIDTH * (0.7 + 0.6 * hashSeed(seed, i * 4 + 63)),
+      df: 0.7 + 0.6 * hashSeed(seed, i * 4 + 61), // depth/width factors (live)
+      wf: 0.7 + 0.6 * hashSeed(seed, i * 4 + 63),
     });
   }
   const maria = [];
@@ -122,13 +121,17 @@ function heightAt(lon, lat, feat, seed, T) {
     const dx = dlon * cosLat;
     const dy = lat - c.cLat;
     const d = Math.sqrt(dx * dx + dy * dy) / c.cR;
-    if (d < 1) h += craterH(d, c.depth, c.rim, c.peak);
+    if (d < 1) {
+      const depth = T.CRATER_DEPTH * c.v;
+      const rim = T.CRATER_RIM * c.v;
+      h += craterH(d, depth, rim, c.big ? T.CRATER_RIM * 1.2 : 0);
+    }
   }
   for (let i = 0; i < feat.valleys.length; i++) {
     const v = feat.valleys[i];
     const pathLat = v.baseLat + v.amp * Math.sin(lon * v.freq + v.phase);
-    const dd = (lat - pathLat) / v.width;
-    if (dd > -1 && dd < 1) h -= v.depth * (1 - dd * dd);
+    const dd = (lat - pathLat) / (T.VALLEY_WIDTH * v.wf);
+    if (dd > -1 && dd < 1) h -= T.VALLEY_DEPTH * v.df * (1 - dd * dd);
   }
   h += (fbm(lon * T.ROCK_FREQ * 2.3, lat * T.ROCK_FREQ * 2.3, seed + 7, 2) - 0.5) * T.MICRO_RELIEF;
   return h;

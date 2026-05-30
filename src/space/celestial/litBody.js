@@ -5,8 +5,9 @@
 // temperate/scorched/ice/barren planets, moons). Per disc pixel it
 // builds a sphere normal, lights it from the star direction
 // (diffuse = N . L + ambient), maps the position to rotating
-// lon/lat, asks a per-type surfaceFn for { mat, tone }, and writes
-// ramps[mat][toned + lit]. Optionally draws a lit atmosphere rim.
+// lon/lat, asks a per-type surfaceFn for { mat, tone, emit?, relief? }, and
+// writes ramps[mat][toned + lit]. If surfaceFn returns a relief gradient the
+// normal is tilted by it first (bump mapping). Optionally draws an atmosphere rim.
 //
 // Emissive bodies (stars) do NOT use this - they have no external
 // light (see star.js). Browser-only (offscreen canvas).

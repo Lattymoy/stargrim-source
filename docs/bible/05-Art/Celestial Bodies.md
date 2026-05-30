@@ -20,7 +20,7 @@ See [[Space Integration Arc]] (decision 6), [[Locked Specs]] (palette/ramp disci
 The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 - Per disc pixel, normalized offset from centre `(nx, ny)`; `z = sqrt(1 - (nx^2 + ny^2))`. Surface normal `N = (nx, ny, z)`.
-- **Lit bodies** (planets, moons, station): `diffuse = max(0, N . L)` where `L` is the star's direction (the flight view already computes this as the view-space light vector). Plus a small ambient floor. `shade` maps to a ramp index. This produces the lit crescent, terminator, and limb darkening for free.
+- **Lit bodies** (planets, moons, station): `diffuse = max(0, N . L)` where `L` is the star's direction (the flight view already computes this as the view-space light vector). Plus a small ambient floor. `shade` maps to a ramp index. This produces the lit crescent, terminator, and limb darkening for free. A `surfaceFn` may also return a `relief` gradient `[d/dlon, d/dlat]`; the core tilts the normal by it before `N . L` (bump mapping) so surface relief (e.g. moon craters/valleys) is shaded by the real star direction. Additive: bodies returning no relief are byte-identical.
 - **Emissive bodies** (stars): ignore `L`. Brightness comes from limb darkening (`z^LIMB`) + surface, mapped to the class ramp.
 - **Rotation + surface:** pixel -> `lon = atan2(nx, z) + rotation`, `lat = asin(ny)`. The per-type surface sampler reads `(lon, lat)`, so detail scrolls as the body spins. Surfaces are built from seeded fbm value-noise + placed features (storms, craters, caps).
 
@@ -58,7 +58,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 - temperate: ocean/continent noise threshold + polar ice caps + optional clouds + atmosphere rim, lit.
 - scorched: dark crust + hot lava-crack network (partly self-lit), lit.
 - ice: bright base + crack lines + high albedo, lit.
-- barren / moon: [LOCKED 2026-05-29] rock fbm mottling + seeded craters (dark floor + bright rim), lit, airless (crisp limb). `rocky.js` (`rockSurface` + `renderRock`), 3 ramp variants.
+- barren / moon: [relief rework 2026-05-30, pending re-lock] procedural relief height field - crater bowls (rim ridge + central peak), sinuous valleys, maria basins, fine grit - lit as bump-mapped relief by the core (`surfaceFn` returns a relief gradient), plus dark-floor/bright-rim albedo cue. Airless (crisp limb). `rocky.js` (`rockSurface` + `renderRock`), NATIVE 72, 3 ramp variants. `moon-capture.mjs` dev eye.
 - station / stargate: small built structures (hull/accent ramps, like mini-ships) rather than spheres.
 - asteroids: small irregular rock lumps.
 
@@ -66,7 +66,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 ## Key files
 
-- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` (exotic, LOCKED) + `neutronStar.js` (exotic, LOCKED), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, relief rework pending re-lock), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` (exotic, LOCKED) + `neutronStar.js` (exotic, LOCKED), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `editors/class-editor.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `prototypes/space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
