@@ -1738,39 +1738,105 @@ function hullTop(grid, layout, P, spec) {
   const h = P.hull;
   const a = P.accent;
   const seed = spec.greebles.seed | 0;
-  for (let y = t.hullY0; y <= t.hullY1; y++) {
+  const prowKind = Math.floor(hash(seed, 70) * 4) % 4; // matches side: 0 sensor 1 ram 2 needle 3 split
+  const y0 = t.hullY0;
+  const y1 = t.hullY1;
+  const span = y1 - y0 || 1;
+
+  // ── Faceted deck. Hard-edged bands give the plan view a chiselled read:
+  // a sharp dorsal ridge, a lit deck plane, a chine bevel, a shaded flank,
+  // and a crisp dark edge. The deck/chine fractions tighten toward the
+  // nose so the facets taper into the prow (angular, not domed). ──
+  for (let y = y0; y <= y1; y++) {
     const half = Math.round(t.edgeAt(y));
     if (half < 0) continue;
-    const spineW = half >= 5 ? 1 : 0;
-    const chine = Math.max(1, Math.round(half * 0.62));
+    const s = (y - y0) / span;
+    const taper = mix(1, 0.7, clamp01((s - 0.55) / 0.45)); // facets pinch forward
+    const ridge = half >= 5 ? 1 : 0;
+    const deckEdge = Math.max(ridge + 1, Math.round(half * 0.44 * taper));
+    const chine = Math.max(deckEdge + 1, Math.round(half * 0.74 * taper));
     for (let x = -half; x <= half; x++) {
       const ax = Math.abs(x);
       let col;
-      if (ax <= spineW)
-        col = h[T.LIGHT]; // lit dorsal centreline
+      if (ax === 0 && ridge)
+        col = h[T.RIM]; // sharp ridge crest
+      else if (ax <= ridge)
+        col = h[T.LIGHT]; // ridge shoulder
+      else if (ax <= deckEdge)
+        col = h[T.BASE]; // lit deck facet
       else if (ax <= chine)
-        col = h[T.BASE]; // deck plane
+        col = h[T.MID_SHADOW]; // chine bevel facet
       else if (ax < half)
-        col = h[T.MID_SHADOW]; // flank rolloff
-      else col = h[T.SHADOW]; // shadowed edge
+        col = h[T.SHADOW]; // flank facet
+      else col = h[T.DEEP]; // crisp edge
       grid.set(x, y, col);
     }
-    // chine accent lines running fore-aft
-    const s = (y - t.hullY0) / (t.hullY1 - t.hullY0 || 1);
-    if (s > 0.14 && s < 0.86 && chine >= 2) {
+    // Hard chine accent line, angled with the taper.
+    if (s > 0.1 && s < 0.9 && chine >= 2 && chine < half) {
       grid.set(-chine, y, a[T.BASE]);
       grid.set(chine, y, a[T.BASE]);
     }
   }
-  // Nose tip catch + stern (engine-deck) shadow band.
-  grid.set(0, t.hullY1, h[T.RIM]);
-  const sternHalf = Math.round(t.edgeAt(t.hullY0));
-  for (let x = -sternHalf; x <= sternHalf; x++) grid.set(x, t.hullY0, h[T.DEEP]);
-  // A few lateral panel seams across the deck.
-  for (const pf of [0.34, 0.55, 0.74]) {
-    const y = t.hullY0 + Math.round(pf * (t.hullY1 - t.hullY0));
-    const half = Math.round(t.edgeAt(y));
-    for (let x = -half + 1; x <= half - 1; x++) if ((x + seed) % 2 === 0) grid.set(x, y, h[T.DEEP]);
+
+  // ── Stern engine deck: an angular recessed bay, stepped/beveled inward,
+  // darker, framing where the nozzles mount. ──
+  const sternHalf = Math.round(t.edgeAt(y0));
+  for (let dy = 0; dy <= 2; dy++) {
+    const w = Math.max(1, sternHalf - dy); // beveled corners
+    setSpan(grid, y0 + dy, -w, w, h[T.DEEP]);
+  }
+  const lip = Math.round(sternHalf * 0.7);
+  setSpan(grid, y0 + 3, -lip, lip, h[T.MID_SHADOW]); // lit bay lip
+
+  // ── Intake notches on the shoulder flanks (angular scoops). ──
+  const shoulderY = y0 + Math.round(0.26 * span);
+  const sh = Math.round(t.edgeAt(shoulderY));
+  if (sh >= 4) {
+    for (const sx of [-1, 1]) {
+      grid.set(sx * sh, shoulderY, h[T.DEEP]); // notch cut into the edge
+      grid.set(sx * (sh - 1), shoulderY, a[T.BASE]); // lit scoop lip
+      grid.set(sx * sh, shoulderY + 1, h[T.LIGHT]); // aft edge catch
+    }
+  }
+
+  // ── Chevron panel facets across the deck (angular plating, points fore). ──
+  for (const pf of [0.4, 0.6, 0.8]) {
+    const cy = y0 + Math.round(pf * span);
+    const half = Math.round(t.edgeAt(cy));
+    for (let x = -half + 1; x <= half - 1; x++) {
+      const yy = cy - Math.round(Math.abs(x) * 0.34);
+      if (yy >= y0 && (x + seed) % 2 === 0) grid.set(x, yy, h[T.DEEP]);
+    }
+  }
+
+  // ── Angular prow echoing the side-view nose variant. ──
+  // Bevel the last rows into an arrowhead first.
+  for (let dy = 0; dy <= Math.min(3, span); dy++) {
+    const yy = y1 - dy;
+    const hw = Math.round(t.edgeAt(yy));
+    grid.set(-hw, yy, h[T.DEEP]);
+    grid.set(hw, yy, h[T.DEEP]);
+  }
+  const noseHalf = Math.max(1, Math.round(t.edgeAt(y1 - 1)));
+  if (prowKind === 1) {
+    // Blunt ram: heavy flat cap, chamfered corners.
+    setSpan(grid, y1, -noseHalf, noseHalf, h[T.MID_SHADOW]);
+    setSpan(grid, y1, -1, 1, h[T.LIGHT]);
+  } else if (prowKind === 2) {
+    // Needle / probe: a bright spear at the very tip.
+    grid.set(0, y1, a[T.RIM]);
+    grid.set(0, y1 - 1, h[T.LIGHT]);
+  } else if (prowKind === 3) {
+    // Split prow: forked tip, two tines with a dark notch.
+    grid.set(0, y1, h[T.DEEP]); // notch
+    grid.set(-1, y1, h[T.RIM]);
+    grid.set(1, y1, h[T.RIM]);
+    grid.set(-1, y1 - 1, h[T.LIGHT]);
+    grid.set(1, y1 - 1, h[T.LIGHT]);
+  } else {
+    // Sensor cluster: tip catch + forward sensor dot.
+    grid.set(0, y1, h[T.RIM]);
+    grid.set(0, y1 - 1, a[T.RIM]);
   }
 }
 
