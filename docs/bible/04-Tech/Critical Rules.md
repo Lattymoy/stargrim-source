@@ -47,7 +47,7 @@ Universal rules — proven across project-fist, starfire, vestige-gps. These are
 - Develop pieces **1-by-1** — design → solo-tune → lock → next.
 - Bulk design **forbidden**.
 - Re-tuning a locked piece needs explicit Mac approval.
-- Solo-tune in standalone prototype HTMLs at repo root.
+- Solo-tune in standalone prototype HTMLs in `prototypes/`. Durable authoring tools live in `editors/` (Class Editor, Ship Editor).
 
 ---
 
@@ -63,6 +63,12 @@ Universal rules — proven across project-fist, starfire, vestige-gps. These are
 ## Forbidden phrases unless Mac approves
 
 "Known limitation," "deferred," "accepted tradeoff" — these are refusal-to-finish signals. Default to building, not specifying. Out-of-budget mid-flight: checkpoint as working code with TODOs, never a design-doc commit. Go big or go home.
+
+## Tooling layout
+
+- `editors/` = durable authoring tools (Class Editor, Ship Editor). `prototypes/` = experiments/tuners. `index.html` (root) = game entry. Tools stay separate from experiments.
+- Any HTML in `editors/`/`prototypes/` MUST register in `vite.config.js` `rollupOptions.input` with its folder path or it 404s on gh-pages.
+- Subfolder HTMLs import via `../src/...` (one level up), not `./src/...`.
 
 ---
 

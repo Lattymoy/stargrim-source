@@ -71,7 +71,7 @@
 - Develop pieces **1-by-1** — design → solo-tune → lock → next.
 - Bulk design **forbidden**.
 - Re-tuning a locked piece needs explicit Mac approval.
-- Solo-tune in standalone prototype HTMLs at repo root.
+- Solo-tune in standalone prototype HTMLs in `prototypes/`. Durable authoring tools live in `editors/` (e.g. Class Editor, Ship Editor).
 
 ### Visual changes
 - When Mac says a visual is wrong, his eyes are right — don't defend math.
@@ -107,10 +107,11 @@
 - Standalone harnesses live in `test-harness/` — pure Node, fast, deterministic.
 - **Idempotency stress:** any sanitize/normalize/migrate fn gets a 10000-op random-mutation harness with re-sanitize equality assertion. Highest-yield invariant for catching schema migration bugs.
 
-### Standalone prototypes
+### Tooling layout (editors vs prototypes)
 
-- Prototype HTMLs at repo root MUST be registered in `vite.config.js` `rollupOptions.input` or they 404 on gh-pages.
-- Each `<thing>-prototype.html` gets a `thingPrototype: resolve(__dirname, 'thing-prototype.html')` entry.
+- `editors/` = durable authoring tools (Class Editor, Ship Editor). `prototypes/` = experiments/tuners. `index.html` (root) = the game entry. Keep the tools separate from the experiments.
+- Any HTML in `editors/` or `prototypes/` MUST be registered in `vite.config.js` `rollupOptions.input` with its folder path or it 404s on gh-pages (e.g. `classEditor: resolve(__dirname, 'editors/class-editor.html')`).
+- Files in a subfolder import `src/` via `../src/...` (one level up), not `./src/...`.
 
 ---
 
