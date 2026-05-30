@@ -262,7 +262,7 @@
       const TUNING = {
         CRUISE_SPEED: 0.4,
         PULSE_SPEED: 1.0,
-        ROTATE_RATE: 0.002, // heading change per (offset_frac * delta_ms)
+        ROTATE_RATE: 0.0028, // heading change per (stick_input * delta_ms) - DIRECT steering
         TRAIL_RATE: 0, // ember-tail density (with speed)
         TRAIL_LEN: 30, // plume length in px (with speed)
         TRAIL_X: 0, // lateral nudge on the auto-placed emitters (px)
@@ -271,13 +271,15 @@
         TRAIL_BEND: 3.9, // how far the plume angles when strafing
         SPEED_LERP: 0.03, // speed easing toward target
         MOVE_SCALE: 0.01, // world units per (speed*delta_ms)
-        SHIP_ACCEL: 0.003,
+        SHIP_ACCEL: 0.009,
         SHIP_DRAG: 0.96,
         SHIP_MAX_VEL: 1.3,
-        SHIP_RETURN: 0.002,
+        SHIP_RETURN: 0.006,
         SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
         SHIP_Y_FRAC: 0.64, // ship vertical anchor as a fraction of buffer height
         SHIP_BANK: 0.15, // how far the ship banks/angles when strafing (radians)
+        STREAK: 8, // dust speed-streak length (px per unit speed, near dust)
+        PULSE_SHAKE: 2, // camera rumble amplitude at full speed (px)
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -577,6 +579,12 @@
         ctx.fillStyle = '#06080c';
         ctx.fillRect(0, 0, W, H);
 
+        // Speed rumble: jitter the camera with velocity (sells the pulse).
+        const shakeAmp = TUNING.PULSE_SHAKE * Math.pow(S.speed / (TUNING.PULSE_SPEED || 1), 2);
+        ctx.save();
+        if (shakeAmp > 0.05)
+          ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
+
         // Backdrop stars (fixed sky, shift with camera rotation)
         const starCount = 120;
         const time = performance.now() / 1000;
@@ -634,16 +642,40 @@
               const b = Math.min(255, Math.floor(bBase * bMul));
               if (b < 15) continue;
               const tint = cellHash(cx, cy, i * 3 + 9) < 0.12;
-              ctx.fillStyle = tint
-                ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
-                : `rgb(${Math.floor(b * 0.8)},${Math.floor(b * 0.9)},${b})`;
               const sz = vy < 3 ? 2 : 1;
-              ctx.fillRect(Math.floor(screenX), Math.floor(screenY), sz, sz);
+              // Speed streak: trail back toward the vanishing point, length with speed.
+              const sl = Math.min(14, (S.speed * TUNING.STREAK) / Math.max(0.6, vy));
+              if (sl >= 1.5) {
+                let ux = screenX - W / 2,
+                  uy = screenY - vpY;
+                const dl = Math.hypot(ux, uy) || 1;
+                ux /= dl;
+                uy /= dl;
+                const steps = Math.round(sl);
+                for (let ts = steps; ts >= 0; ts--) {
+                  const bb = Math.floor(b * (1 - (ts / steps) * 0.75));
+                  ctx.fillStyle = tint
+                    ? `rgb(${bb},${Math.floor(bb * 0.85)},${Math.floor(bb * 0.6)})`
+                    : `rgb(${Math.floor(bb * 0.8)},${Math.floor(bb * 0.9)},${bb})`;
+                  ctx.fillRect(
+                    Math.floor(screenX - ux * ts),
+                    Math.floor(screenY - uy * ts),
+                    sz,
+                    sz,
+                  );
+                }
+              } else {
+                ctx.fillStyle = tint
+                  ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
+                  : `rgb(${Math.floor(b * 0.8)},${Math.floor(b * 0.9)},${b})`;
+                ctx.fillRect(Math.floor(screenX), Math.floor(screenY), sz, sz);
+              }
             }
           }
         }
 
         drawShip(phase);
+        ctx.restore();
       }
 
       // ── Sim step (faithful flight; orbits/collision/nearby removed) ──
@@ -682,8 +714,10 @@
 
         // Rotation: driven by how far the ship is pushed left/right. Holding it
         // to an edge rotates smoothly; centered = no rotation.
-        const offFrac = maxOffX ? S.shipOffX / maxOffX : 0;
-        S.angle -= offFrac * TUNING.ROTATE_RATE * deltaMs;
+        // Direct steering: heading responds to the stick immediately. The ship
+        // screen-offset (above) is now purely visual lean, not the turn source.
+        const turnInput = joy.active ? joy.inputX : 0;
+        S.angle -= turnInput * TUNING.ROTATE_RATE * deltaMs;
 
         // deploy easing
         deploy += (deployTarget - deploy) * 0.12;
@@ -846,9 +880,11 @@
         { key: 'SHIP_SCALE', min: 1, max: 8, step: 1 },
         { key: 'SHIP_Y_FRAC', min: 0.3, max: 0.85, step: 0.01 },
         { key: 'SHIP_BANK', min: 0, max: 0.5, step: 0.01 },
+        { key: 'STREAK', min: 0, max: 20, step: 1 },
+        { key: 'PULSE_SHAKE', min: 0, max: 6, step: 0.5 },
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
-        { key: 'ROTATE_RATE', min: 0.0005, max: 0.006, step: 0.0005 },
+        { key: 'ROTATE_RATE', min: 0.0005, max: 0.008, step: 0.0005 },
         { key: 'TRAIL_RATE', min: 0.0, max: 0.3, step: 0.02 },
         { key: 'TRAIL_LEN', min: 20, max: 160, step: 10 },
         { key: 'TRAIL_X', min: -40, max: 40, step: 1 },
@@ -857,7 +893,7 @@
         { key: 'TRAIL_BEND', min: 0, max: 4, step: 0.1 },
         { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
         { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
-        { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
+        { key: 'SHIP_ACCEL', min: 0.001, max: 0.02, step: 0.001 },
         { key: 'SHIP_DRAG', min: 0.85, max: 0.99, step: 0.01 },
         { key: 'SHIP_MAX_VEL', min: 0.4, max: 3.0, step: 0.1 },
       ];
