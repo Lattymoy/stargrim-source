@@ -848,7 +848,7 @@ function drawLongBandRear(grid, P, e, b, thrust, seed, g) {
 }
 
 // Small top + bottom vernier thrusters flanking a main nozzle (rear view).
-function drawEngineMountsRear(grid, hh, nozzles) {
+function drawEngineMountsRear(grid, hh, nozzles, shape) {
   if (!nozzles.length) return;
   // Shared mounting deck plate spanning the cluster (the panel the boosters
   // seat on): lit top lip, plate face, recessed underside, riveted.
@@ -859,18 +859,53 @@ function drawEngineMountsRear(grid, hh, nozzles) {
   setSpan(grid, railY, minX, maxX, hh[T.MID_SHADOW]); // plate face
   setSpan(grid, railY + 1, minX, maxX, hh[T.DEEP]); // recessed underside
   for (let x = minX + 1; x <= maxX - 1; x += 2) grid.set(x, railY, hh[T.RIM]); // rivets
-  // Per-nozzle beveled bezel framing the throat, with corner bolts.
+  // Per-nozzle bezel framing the throat, shaped to match the nozzle: round
+  // ring for bell/ring/cluster, a tall rectangle for slot, square for block.
   for (const e of nozzles) {
-    const m = e.r + 2;
-    for (let dx = -m; dx <= m; dx++) {
-      grid.set(e.cx + dx, e.cy - m, hh[T.LIGHT]); // top-lit bezel edge
-      grid.set(e.cx + dx, e.cy + m, hh[T.SHADOW]); // shadowed lower edge
+    if (shape === 'slot') {
+      const mw = Math.max(1, Math.round(e.r * 0.5)) + 2;
+      const mh = e.r + 1;
+      for (let dx = -mw; dx <= mw; dx++) {
+        grid.set(e.cx + dx, e.cy - mh, hh[T.LIGHT]);
+        grid.set(e.cx + dx, e.cy + mh, hh[T.SHADOW]);
+      }
+      for (let dy = -mh + 1; dy <= mh - 1; dy++) {
+        grid.set(e.cx - mw, e.cy + dy, hh[T.MID_SHADOW]);
+        grid.set(e.cx + mw, e.cy + dy, hh[T.MID_SHADOW]);
+      }
+      for (const sx of [-mw, mw])
+        for (const sy of [-mh, mh]) grid.set(e.cx + sx, e.cy + sy, hh[T.RIM]);
+    } else if (shape === 'block') {
+      const m = e.r + 2;
+      for (let dx = -m; dx <= m; dx++) {
+        grid.set(e.cx + dx, e.cy - m, hh[T.LIGHT]);
+        grid.set(e.cx + dx, e.cy + m, hh[T.SHADOW]);
+      }
+      for (let dy = -m + 1; dy <= m - 1; dy++) {
+        grid.set(e.cx - m, e.cy + dy, hh[T.MID_SHADOW]);
+        grid.set(e.cx + m, e.cy + dy, hh[T.MID_SHADOW]);
+      }
+      for (const sx of [-m, m]) for (const sy of [-m, m]) grid.set(e.cx + sx, e.cy + sy, hh[T.RIM]);
+    } else {
+      // round shapes: an octagonal collar ring + diagonal bolts
+      const m = e.r + 2;
+      const steps = Math.max(16, m * 6);
+      for (let st = 0; st < steps; st++) {
+        const ang = (st / steps) * Math.PI * 2;
+        const x = Math.round(e.cx + Math.cos(ang) * m);
+        const y = Math.round(e.cy + Math.sin(ang) * m);
+        const sn = Math.sin(ang);
+        grid.set(x, y, sn > 0.35 ? hh[T.LIGHT] : sn < -0.35 ? hh[T.SHADOW] : hh[T.MID_SHADOW]);
+      }
+      const bd = Math.max(1, Math.round(m * 0.7));
+      for (const [bx, by] of [
+        [-bd, -bd],
+        [bd, -bd],
+        [-bd, bd],
+        [bd, bd],
+      ])
+        grid.set(e.cx + bx, e.cy + by, hh[T.RIM]);
     }
-    for (let dy = -m + 1; dy <= m - 1; dy++) {
-      grid.set(e.cx - m, e.cy + dy, hh[T.MID_SHADOW]);
-      grid.set(e.cx + m, e.cy + dy, hh[T.MID_SHADOW]);
-    }
-    for (const sx of [-m, m]) for (const sy of [-m, m]) grid.set(e.cx + sx, e.cy + sy, hh[T.RIM]); // corner bolts
   }
 }
 
@@ -911,7 +946,7 @@ function enginesRear(grid, layout, P, spec, opts) {
   // a lit top lip, recessed underside, and bolt rivets — plus a beveled
   // bezel + corner bolts framing each nozzle, so the engines read as
   // bolted-on modules rather than holes in the hull. ──
-  drawEngineMountsRear(grid, hh, r.nozzles);
+  drawEngineMountsRear(grid, hh, r.nozzles, shape);
   for (const e of r.nozzles) {
     const hubR = e.r + 1;
     for (let s = 0; s < 20; s++) {
@@ -1961,22 +1996,52 @@ function enginesTop(grid, layout, P, spec, opts) {
   const sternHalf = Math.round(t.edgeAt(t.hullY0));
   const n = t.engCount;
   const r = Math.max(1, t.nozzleR - 1);
+  const shape = spec.engines.shape || 'bell';
   for (let i = 0; i < n; i++) {
     const cx = n === 1 ? 0 : Math.round(mix(-sternHalf * 0.6, sternHalf * 0.6, i / (n - 1)));
     const cy = t.hullY0;
-    // Mount bracket the booster seats on: lit fore lip (toward the hull),
-    // shadowed aft rim, side rails, and fore bolts.
-    const m = r + 1;
-    for (let dx = -m; dx <= m; dx++) {
-      grid.set(cx + dx, cy + m, h[T.LIGHT]); // fore lip
-      grid.set(cx + dx, cy - m, h[T.DEEP]); // aft rim
+    // Mount the booster seats on, shaped to match the nozzle (round ring for
+    // bell/ring/cluster, tall frame for slot, square for block). Fore side
+    // (toward the hull) is lit; aft rim shadowed.
+    if (shape === 'block') {
+      const m = r + 1;
+      for (let dx = -m; dx <= m; dx++) {
+        grid.set(cx + dx, cy + m, h[T.LIGHT]);
+        grid.set(cx + dx, cy - m, h[T.DEEP]);
+      }
+      for (let dy = -m + 1; dy <= m - 1; dy++) {
+        grid.set(cx - m, cy + dy, h[T.MID_SHADOW]);
+        grid.set(cx + m, cy + dy, h[T.MID_SHADOW]);
+      }
+      grid.set(cx - m, cy + m, h[T.RIM]);
+      grid.set(cx + m, cy + m, h[T.RIM]);
+    } else if (shape === 'slot') {
+      const mw = Math.max(1, Math.round(r * 0.5)) + 1;
+      const mh = r + 1;
+      for (let dx = -mw; dx <= mw; dx++) {
+        grid.set(cx + dx, cy + mh, h[T.LIGHT]);
+        grid.set(cx + dx, cy - mh, h[T.DEEP]);
+      }
+      for (let dy = -mh + 1; dy <= mh - 1; dy++) {
+        grid.set(cx - mw, cy + dy, h[T.MID_SHADOW]);
+        grid.set(cx + mw, cy + dy, h[T.MID_SHADOW]);
+      }
+      grid.set(cx - mw, cy + mh, h[T.RIM]);
+      grid.set(cx + mw, cy + mh, h[T.RIM]);
+    } else {
+      const m = r + 1;
+      const steps = Math.max(12, m * 6);
+      for (let st = 0; st < steps; st++) {
+        const ang = (st / steps) * Math.PI * 2;
+        const x = Math.round(cx + Math.cos(ang) * m);
+        const y = Math.round(cy + Math.sin(ang) * m);
+        const sn = Math.sin(ang); // +y = fore (toward hull) = lit
+        grid.set(x, y, sn > 0.35 ? h[T.LIGHT] : sn < -0.35 ? h[T.DEEP] : h[T.MID_SHADOW]);
+      }
+      const bd = Math.max(1, Math.round(m * 0.7));
+      grid.set(cx - bd, cy + bd, h[T.RIM]);
+      grid.set(cx + bd, cy + bd, h[T.RIM]);
     }
-    for (let dy = -m + 1; dy <= m - 1; dy++) {
-      grid.set(cx - m, cy + dy, h[T.MID_SHADOW]);
-      grid.set(cx + m, cy + dy, h[T.MID_SHADOW]);
-    }
-    grid.set(cx - m, cy + m, h[T.RIM]); // fore bolts
-    grid.set(cx + m, cy + m, h[T.RIM]);
     disc(grid, cx, cy, r, h[T.MID_SHADOW]); // nozzle housing
     disc(grid, cx, cy, Math.max(0, r - 1), g[T.BASE]); // throat glow
     grid.set(cx, cy, b.pulse > 0.5 ? g[T.RIM] : g[T.LIGHT]); // hot core
