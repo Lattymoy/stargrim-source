@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// Rocky body - barren planets + moons (relief rework 2026-05-30, pending re-lock)
+// Rocky body - barren planets + moons (relief rework LOCKED 2026-05-30)
 //
 // Airless cratered rock, lit by the shared lit-sphere core. The surface is a
 // procedural RELIEF height field - crater bowls (sunk floor, raised rim ridge,
