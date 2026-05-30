@@ -130,7 +130,12 @@ export const STAR_STATES = {
     spotDensity: 0.16, // big cold blotches, mottled + sick
     spotFreq: 4,
     spotDark: 0.6,
-    spotGrow: 1.0, // grow across the pulse cycle (wired in the pulse stage)
+    spotGrow: 1.0, // grow across the pulse cycle
+    // dying pulse: slow labored brightness swell, capped low (never white-hot)
+    pulseAmp: 0.5,
+    pulseRate: 0.22,
+    brightCap: 0.7, // ceiling on surface brightness -> no hot white core
+    rimCool: 1.0, // cool the rim toward ember-red, stronger at the trough
   },
 };
 
@@ -197,6 +202,17 @@ export function renderStar(spec) {
     }
   }
 
+  // Dying only: a slow, irregular, labored pulse. 0 = trough (cold, nearly
+  // dead), 1 = a faint swell. Two sines beat for an uneven rhythm.
+  let pulse = 1;
+  if (S.pulseAmp > 0) {
+    const p1 = Math.sin(time * S.pulseRate * TWO_PI);
+    const p2 = Math.sin(time * S.pulseRate * TWO_PI * 0.37 + 1.3);
+    pulse = 0.5 + 0.5 * (0.7 * p1 + 0.3 * p2);
+  }
+  // The photosphere contracts a touch at the trough - the limb breathes.
+  const sR = S.pulseAmp > 0 ? surfaceR * (1 - 0.06 * (1 - pulse)) : surfaceR;
+
   for (let py = 0; py < N; py++) {
     for (let px = 0; px < N; px++) {
       const dx = px - cx;
@@ -204,10 +220,10 @@ export function renderStar(spec) {
       const dist = Math.sqrt(dx * dx + dy * dy);
       const o = (py * N + px) * 4;
 
-      if (dist <= surfaceR) {
+      if (dist <= sR) {
         // fake-sphere lon/lat so granulation wraps + rotates
-        const nx = dx / surfaceR;
-        const ny = dy / surfaceR;
+        const nx = dx / sR;
+        const ny = dy / sR;
         const d2 = Math.min(1, nx * nx + ny * ny);
         const z = Math.sqrt(1 - d2);
         const lon = Math.atan2(nx, z) + rotation;
@@ -226,20 +242,31 @@ export function renderStar(spec) {
         // sunspots: cooler dark blotches, drifting with rotation (lon carries it)
         if (S.spotDensity > 0) {
           const sp = fbm(lon * S.spotFreq + 5.0, lat * S.spotFreq - 9.0, seed ^ 0x51e3, 2);
-          const thr = 0.46 - S.spotDensity; // higher density -> lower thresh -> more coverage
+          const thr = 0.46 - S.spotDensity - S.spotGrow * 0.08 * (1 - pulse); // grow at the trough
           if (sp > thr) {
             const k = Math.min(1, (sp - thr) / 0.12); // soft core
             b *= 1 - S.spotDark * k;
           }
         }
+        if (S.pulseAmp > 0) b *= 1 - S.pulseAmp * (1 - pulse); // labored swell
         b += flash * ld;
-        b = Math.max(0, Math.min(1, b));
+        const cap = S.brightCap == null ? 1 : S.brightCap;
+        b = Math.max(0, Math.min(cap, b));
 
         const idx = Math.max(0, Math.min(5, Math.round(b * 5)));
         const c = ramp[idx];
-        data[o] = c[0];
-        data[o + 1] = c[1];
-        data[o + 2] = c[2];
+        const rr = c[0];
+        let gg = c[1],
+          bb = c[2];
+        // dying rim cools toward ember-red near the limb, worse at the trough
+        if (S.rimCool > 0) {
+          const coolK = S.rimCool * Math.pow(1 - z, 1.6) * (0.55 + 0.45 * (1 - pulse));
+          gg *= 1 - coolK * 0.6;
+          bb *= 1 - coolK * 0.85;
+        }
+        data[o] = rr;
+        data[o + 1] = gg;
+        data[o + 2] = bb;
         data[o + 3] = 255;
         continue;
       }
@@ -254,7 +281,7 @@ export function renderStar(spec) {
       }
       const coronaR = half * Math.max(T.SURFACE + 0.02, reach);
 
-      const promReachR = surfaceR + S.promReach * half;
+      const promReachR = sR + S.promReach * half;
       const outerR = Math.max(coronaR, promReachR);
       if (dist > outerR) {
         data[o + 3] = 0;
@@ -268,7 +295,7 @@ export function renderStar(spec) {
 
       // dithered corona
       if (dist <= coronaR) {
-        const t = (coronaR - dist) / (coronaR - surfaceR);
+        const t = (coronaR - dist) / (coronaR - sR);
         const streak = fbm(
           Math.cos(ang) * 3 + 50 + time * S.coronaDrift,
           Math.sin(ang) * 3 - 30,
@@ -276,6 +303,8 @@ export function renderStar(spec) {
           2,
         );
         let dens = S.coronaDensity * t * (0.6 + 0.8 * streak) * breath;
+        // dying: the broken arcs wink out entirely at the pulse trough
+        if (S.pulseAmp > 0) dens *= Math.max(0, pulse * 1.3 - 0.15);
         if (S.coronaBroken) {
           const arc = fbm(Math.cos(ang) * 1.5, Math.sin(ang) * 1.5, seed + 7, 2);
           if (arc < S.arcThresh) dens = 0;
@@ -292,7 +321,7 @@ export function renderStar(spec) {
 
       // prominences: bright plasma tongues anchored at the limb, fading out
       if (S.promReach > 0 && dist <= promReachR) {
-        const pr = (dist - surfaceR) / (S.promReach * half);
+        const pr = (dist - sR) / (S.promReach * half);
         const site = fbm(ang * S.promFreq + time * S.promRate, 0, seed + 21, 2);
         if (site > S.promThresh) {
           const shape = fbm(ang * S.promFreq * 1.7 + time * S.promRate * 1.3, pr * 3, seed + 23, 2);
