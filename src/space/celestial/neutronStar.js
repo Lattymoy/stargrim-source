@@ -9,7 +9,7 @@
 // ring. neutronConfig is pure. See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
-import { fbm, randSeed } from './noise.js';
+import { fbm, hash2, randSeed } from './noise.js';
 import { NEUTRON_RAMP_RGB } from './palette.js';
 import { varyTuning } from './vary.js';
 
@@ -119,38 +119,49 @@ export function renderNeutronStar(spec) {
       let a = 0;
 
       if (distC <= coreR) {
+        // tiny dense hot core: fine surface texture + two rotating hotspots
         const nz = Math.sqrt(Math.max(0, 1 - (distC / coreR) ** 2));
-        // Two rotating surface hotspots (fast spin).
         const sang = Math.atan2(dy, dx);
         const hs =
-          Math.pow(Math.max(0, Math.cos(sang - rot)), 10) +
-          Math.pow(Math.max(0, Math.cos(sang - rot + Math.PI)), 10);
-        const b = clamp01(0.62 + 0.3 * nz + 0.3 * hs);
+          Math.pow(Math.max(0, Math.cos(sang - rot)), 8) +
+          Math.pow(Math.max(0, Math.cos(sang - rot + Math.PI)), 8);
+        const g = fbm(dx * 0.5, dy * 0.5, seed + 3, 2) - 0.245;
+        const b = clamp01(0.7 + 0.24 * nz + 0.26 * hs + 0.5 * g);
         c = ramp[Math.max(0, Math.min(5, Math.round(b * 5)))];
         a = 255;
       } else {
-        const width = jetW * (0.45 + 0.55 * (aalong / jetLen));
-        if (aalong > coreR * 0.5 && aalong <= jetLen && Math.abs(perp) <= width) {
+        const width = jetW * (0.5 + 0.6 * (aalong / jetLen));
+        const inJet = aalong > coreR * 0.4 && aalong <= jetLen && Math.abs(perp) <= width;
+        if (inJet) {
+          // pulsar beam: hot spine + cooler edges, granular knots travelling out,
+          // strobing; the edge is dithered for a pixel-art falloff (no soft alpha)
           const spine = 1 - Math.abs(perp) / width;
-          const taper = 1 - aalong / jetLen;
-          // Plasma knots traveling outward.
-          const knot =
-            0.55 +
-            0.6 * fbm(aalong * 0.32 - rot * T.KNOT_SPEED, (seed % 5) + perp * 0.2, seed + 7, 2);
-          const b = clamp01((0.38 + 0.62 * spine) * taper * knot * jetGain + 0.18 * spine);
-          c = ramp[Math.max(0, Math.min(5, Math.round(b * 5)))];
-          a = Math.min(255, Math.round((0.5 + 0.5 * spine) * 255));
-        } else {
+          const taper = clamp01(1 - aalong / jetLen);
+          const knot = clamp01(
+            (fbm(aalong * 0.34 - rot * T.KNOT_SPEED, perp * 0.3 + (seed % 7), seed + 7, 3) - 0.05) *
+              2.3,
+          );
+          const dens = spine * taper * jetGain * (0.45 + 0.85 * knot);
+          const b = clamp01(0.32 + 0.95 * dens);
+          if (spine > 0.55 || hash2(px, py, seed + 5) < 0.35 + 0.8 * dens) {
+            c = ramp[Math.max(1, Math.min(5, Math.round(b * 5)))];
+            a = 255;
+          }
+        }
+        if (!c) {
+          // optional equatorial ring + COMPACT dithered bloom (stippled, not a
+          // smooth alpha gradient) - matches the surface/corona pixel language
           let ringB = 0;
           if (cfg.hasRing && Math.abs(along) < ringTh && distC > coreR) {
             const rr = Math.abs(distC - ringR);
-            if (rr < ringTh) ringB = (1 - rr / ringTh) * 0.65;
+            if (rr < ringTh) ringB = (1 - rr / ringTh) * 0.7;
           }
-          const glow = T.GLOW * bloomGain * Math.exp(-distC / (coreR * 3.2));
+          const gv = 0.6 + 0.8 * fbm(dx * 0.3, dy * 0.3, seed + 19, 2);
+          const glow = T.GLOW * bloomGain * Math.exp(-distC / (coreR * 2.1)) * gv;
           const b = Math.max(ringB, glow);
-          if (b > 0.05) {
-            c = ramp[Math.max(0, Math.min(5, Math.round((0.25 + b) * 5)))];
-            a = Math.min(255, Math.round(b * 255));
+          if (b > 0.06 && (ringB > 0.2 || hash2(px, py, seed + 31) < clamp01(b * 1.3))) {
+            c = ramp[Math.max(1, Math.min(5, Math.round((0.3 + 0.8 * b) * 5)))];
+            a = 255;
           }
         }
       }
