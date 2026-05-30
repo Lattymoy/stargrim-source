@@ -29,7 +29,7 @@ function ensureCanvas() {
  * @param {number} [spec.rotation]    radians; scrolls the surface in lon
  * @param {number} [spec.lightAngle]  star direction on the disc, degrees
  * @param {number[][][]} spec.ramps   array of rgb ramps (each 6 x [r,g,b])
- * @param {(lon:number,lat:number,seed:number,T:object)=>{mat:number,tone:number,emit?:number}} spec.surfaceFn
+ * @param {(lon:number,lat:number,seed:number,T:object)=>{mat:number,tone:number,emit?:number,relief?:number[]}} spec.surfaceFn
  * @param {object} spec.tuning        { NATIVE, SURFACE, AMBIENT, LIGHT_Z, ALBEDO_LO, LIGHT_ANGLE, ATMO_THICK? }
  * @param {{ramp:number[][], strength:number}} [spec.atmosphere]
  * @returns {{ canvas: HTMLCanvasElement, N: number, surfaceR: number }}
