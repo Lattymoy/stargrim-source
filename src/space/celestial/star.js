@@ -46,6 +46,7 @@ export const STAR_TUNING = {
 // spot/spotSize: discrete sunspots (count bias / radius scale); umbra + filamentary penumbra
 // crust:    crystallizing crack-crust (white dwarf): dark cooled crust + faint glowing crack filigree
 // corona:   per-class corona strength (0..1); seed can roll it to none
+// flare:    per-class prominence-loop activity (count bias)
 // distort:  per-angle limb wobble (lumpy outline)
 // First-pass; tuned here against headless captures.
 export const STAR_CHARACTER = {
@@ -55,6 +56,7 @@ export const STAR_CHARACTER = {
     core: 0.34,
     coreTight: 4,
     corona: 0.9,
+    flare: 0.8,
     pulseAmp: 0.04,
     pulseRate: 0.9,
     mottle: 0.5,
@@ -69,6 +71,7 @@ export const STAR_CHARACTER = {
     core: 0.12,
     coreTight: 4,
     corona: 0.6,
+    flare: 0.5,
     pulseAmp: 0.05,
     pulseRate: 0.35,
     mottle: 0.18,
@@ -85,6 +88,7 @@ export const STAR_CHARACTER = {
     core: 0.0,
     coreTight: 4,
     corona: 0.4,
+    flare: 0.7,
     pulseAmp: 0.03,
     pulseRate: 0.2,
     mottle: 0.28,
@@ -100,6 +104,7 @@ export const STAR_CHARACTER = {
     core: 0.05,
     coreTight: 4,
     corona: 1.0,
+    flare: 0.35,
     pulseAmp: 0.18,
     pulseRate: 0.12,
     mottle: 0.5,
@@ -115,6 +120,7 @@ export const STAR_CHARACTER = {
     core: 0.4,
     coreTight: 6,
     corona: 0.12,
+    flare: 0.0,
     pulseAmp: 0.0,
     pulseRate: 0.0,
     mottle: 0.08,
@@ -199,6 +205,21 @@ export function renderStar(spec) {
   const sPhase = uni(11, seed & 255, seed ^ 0x5e1) * TWO_PI;
   const sX0 = Math.cos(sPhase) * 3;
   const sY0 = Math.sin(sPhase) * 3;
+
+  // Roll prominence loops: each anchored at a limb angle, arcing out and back to
+  // two footpoints, on its own erupt->peak->fade lifecycle (period + phase).
+  const flares = [];
+  const flareCount = Math.round((ch.flare || 0) * 5);
+  for (let i = 0; i < flareCount; i++) {
+    flares.push({
+      theta: uni(i * 3 + 1, 5, seed ^ 0xf1a) * TWO_PI, // limb angle
+      phi: 0.1 + 0.14 * uni(i * 3 + 2, 6, seed ^ 0xf1a), // half base width (rad)
+      h: 0.22 + 0.4 * uni(i * 3 + 3, 7, seed ^ 0xf2b), // peak height (frac of surfaceR)
+      period: 2.2 + 3.5 * uni(i + 9, 8, seed ^ 0xf3c), // seconds
+      phase: uni(i + 13, 9, seed ^ 0xf4d),
+      activeFrac: 0.3 + 0.3 * uni(i + 17, 10, seed ^ 0xf5e), // fraction of cycle erupting
+    });
+  }
 
   const N = Math.max(8, Math.round(T.NATIVE));
   const cctx = ensureCanvas();
@@ -321,6 +342,50 @@ export function renderStar(spec) {
         }
       } else {
         data[o + 3] = 0;
+      }
+    }
+  }
+
+  // ── prominence-loop pass (drawn over surface + corona) ──
+  const plot = (x, y, c, a) => {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    if (ix < 0 || iy < 0 || ix >= N || iy >= N) return;
+    const o = (iy * N + ix) * 4;
+    if (a > data[o + 3]) {
+      data[o] = c[0];
+      data[o + 1] = c[1];
+      data[o + 2] = c[2];
+      data[o + 3] = a;
+    }
+  };
+  for (let fi = 0; fi < flares.length; fi++) {
+    const f = flares[fi];
+    const cyc = (((time / f.period + f.phase) % 1) + 1) % 1;
+    if (cyc >= f.activeFrac) continue; // dormant most of the cycle
+    const life = Math.sin((Math.PI * cyc) / f.activeFrac); // 0 -> 1 -> 0
+    if (life <= 0.03) continue;
+    const peakH = f.h * surfaceR * life;
+    const segs = Math.max(10, Math.ceil((2 * f.phi * surfaceR + peakH * 2) * 1.6));
+    for (let sIdx = 0; sIdx <= segs; sIdx++) {
+      const u = sIdx / segs;
+      const a = f.theta - f.phi + 2 * f.phi * u;
+      // organic arc: sine bulge + a little fbm wobble so it isn't a clean staple
+      const jit = (fbm(u * 4 + fi, fi * 2.3, seed ^ 0xbee, 2) - 0.245) * peakH * 0.35;
+      const r = surfaceR + peakH * Math.sin(Math.PI * u) + jit;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      const along = 0.6 + 0.4 * (1 - Math.sin(Math.PI * u)); // hotter at the feet
+      const al = Math.round(215 * life * along);
+      // fat plasma strand in the star's hue: coloured hot core + soft glow (~5px)
+      for (let oy = -2; oy <= 2; oy++) {
+        for (let ox = -2; ox <= 2; ox++) {
+          const dd = ox * ox + oy * oy;
+          if (dd > 4) continue;
+          const fall = dd === 0 ? 1 : dd <= 1 ? 0.75 : dd <= 2 ? 0.5 : 0.3;
+          const col = dd === 0 ? ramp[4] : dd <= 2 ? ramp[3] : ramp[1];
+          plot(x + ox, y + oy, col, Math.round(al * fall));
+        }
       }
     }
   }
