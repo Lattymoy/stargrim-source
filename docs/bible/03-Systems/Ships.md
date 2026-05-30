@@ -109,6 +109,56 @@ before the registry grows long.
 
 ---
 
+## Movement stats (PROPOSED)
+
+The first slice of `shipStats(spec)`: how a ship MOVES. Combat and damage-taken
+are deliberately out of scope here (later passes). The rule holds: stats are
+DERIVED from the visual spec, never authored, so a ship's look IS its handling.
+
+**Two inputs, read off the hull:**
+
+- **mass** - hull bulk (`length * beam`, scaled by profile: slab light, spindle
+  mid, wedge heavy). How much ship there is to move.
+- **thrust** - engine output (`engines.count * size * intensity`). How much push
+  it has.
+
+**Three movement stats out:**
+
+| Stat | Derived from | What it governs |
+|---|---|---|
+| **Speed** | thrust vs mass | top traverse speed (how fast you cross a system) |
+| **Agility** | thrust + hull slimness, fought by mass | turn rate + how sharply it corners |
+| **Weight** | mass itself | inertia: how slowly it winds up + how much a turn carries (the heft) |
+
+Acceleration and turn-weight are NOT separate stats - they fall out of Weight.
+Three readouts, rich behaviour, nothing to balloon.
+
+**The three classes fall out automatically** (same design -> same numbers, no
+per-ship tuning):
+
+| Class (profile) | Speed | Agility | Weight |
+|---|---|---|---|
+| **Scout** (slab) | high | high | low - darts, light on its feet |
+| **Fighter** (spindle) | mid | mid | mid - the baseline |
+| **Hauler** (wedge) | mid, slow to wind up | low | high - wallows, carries momentum |
+
+**Maps onto the already-tuned flight feel** (the Ship Tuner sliders):
+
+- Speed -> `CRUISE_SPEED` / `PULSE_SPEED`
+- Agility -> `ROTATE_RATE`
+- Weight -> `SPEED_LERP` + `TURN_SMOOTH` + drag
+
+The current global Tuner values become the **Fighter** baseline; Scout and
+Hauler scale off it by their derived stats, so every ship flies its own design
+with zero hand-tuning, reusing the feel already locked in.
+
+**OPEN:** the exact curves (how steep the Scout-to-Hauler spread is) get tuned
+once `shipStats` is wired and the spread can be felt in the Tuner. Whether Weight
+is a visible third stat or implied behind Speed + Agility is a UI call (lean
+visible - it is what makes a Hauler feel like a Hauler).
+
+---
+
 ## Design-to-code (the gap)
 
 **Today the `ShipSpec` is cosmetic only.** It fully describes a ship's FORM but
@@ -123,12 +173,12 @@ in form - stats are **read off the visual spec**, never authored separately:
 
 ```
 shipStats(spec) -> {
-  role,        // from hull.profile (scout | fighter | hauler)
-  capacity,    // from hull.length * beam (berths + cargo + salvage)
-  agility,     // from engines.count + intensity vs hull mass
-  range,       // from engine output vs hull mass
-  durability,  // from hull size (the integrity pool the `damage` opt depletes)
-  firepower,   // from weapons.style + count + system
+  role,                    // from hull.profile (scout | fighter | hauler)
+  // movement (this pass - see Movement stats above)
+  mass, thrust,            // the two derived inputs
+  speed, agility, weight,  // the three movement stats
+  // later passes (combat / damage / survival - all OPEN)
+  // capacity, durability, firepower, range
 }
 ```
 
