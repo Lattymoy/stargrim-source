@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// Ice world (celestial body #4, relief rework 2026-05-30, pending re-lock)
+// Ice world (celestial body #4, relief rework LOCKED 2026-05-30, Mac dial)
 //
 // Bright high-albedo frozen crust cut by a relief fracture system, lit by the
 // shared lit-sphere core with a faint cold atmosphere rim. The surface returns a
@@ -24,10 +24,10 @@ export const ICE_TUNING = {
   LIGHT_Z: 0.4,
   ALBEDO_LO: 0.58, // high floor: ice stays bright
   RELIEF: 0.5, // bump strength: how hard the star shades the fracture relief
-  ICE_FREQ: 5, // surface variation frequency
-  ICE_OCT: 4,
+  ICE_FREQ: 9, // surface variation frequency
+  ICE_OCT: 3,
   ICE_CONTRAST: 0.5,
-  ICE_BASE: 0.8, // bright base albedo
+  ICE_BASE: 0.52, // base albedo (Mac dial: glacier)
   ICE_ALBEDO: 0.6, // relief -> albedo tint (bright ridges, dark grooves)
   MICRO_RELIEF: 0.05, // fine surface grit (relief height)
   CRACK_FREQ: 16, // fine fracture-network frequency
@@ -36,14 +36,14 @@ export const ICE_TUNING = {
   CRACK_RELIEF: 0.07, // raised welt height of the fine fracture web
   LINEA_COUNT: 4, // major sweeping ridges (great-circle lineae)
   LINEA_WIDTH: 0.12,
-  LINEA_RIDGE: 0.1, // raised ridge height
+  LINEA_RIDGE: 0, // raised ridge height (Mac dial: grooves only)
   LINEA_GROOVE: 0.06, // central crack groove depth
-  CHAOS_COUNT: 2, // jumbled chaos-terrain patches
+  CHAOS_COUNT: 5, // jumbled chaos-terrain patches
   CHAOS_RELIEF: 0.09,
-  ATMO_THICK: 0.04,
-  ATMO_STRENGTH: 0.3,
+  ATMO_THICK: 0,
+  ATMO_STRENGTH: 0.6,
   LIGHT_ANGLE: 35,
-  ROT_SPEED: 0.12,
+  ROT_SPEED: 0.1,
 };
 
 export const ICE_VARIANTS = Object.keys(ICE_RAMP_RGB);
@@ -167,8 +167,8 @@ export function renderIce(spec) {
     { key: 'CRACK_FREQ', lo: 10, hi: 22, spread: 0.5, round: true },
     { key: 'CRACK_DEPTH', lo: 0.2, hi: 0.5, spread: 0.5 },
     { key: 'LINEA_COUNT', lo: 2, hi: 7, spread: 0.6, round: true },
-    { key: 'CHAOS_COUNT', lo: 0, hi: 4, spread: 0.7, round: true },
-    { key: 'ICE_BASE', lo: 0.7, hi: 0.9, spread: 0.4 },
+    { key: 'CHAOS_COUNT', lo: 0, hi: 7, spread: 0.7, round: true },
+    { key: 'ICE_BASE', lo: 0.45, hi: 0.9, spread: 0.4 },
   ];
 
   const base = spec.tuning || ICE_TUNING;
