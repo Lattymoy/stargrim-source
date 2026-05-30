@@ -361,6 +361,8 @@
         LOCK_DECAY: 0.0016, // lock lost per ms while not engaged (peeling away)
         FIRE_RATE: 8, // shots/sec once fully locked
         TARGET_COUNT: 3, // sandbox: how many targets in play
+        ENGAGE_RANGE: 50, // world units: closing inside this commits the engagement
+        ENGAGE_CONE: 1.2, // radians: max heading deviation from the enemy while engaged
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -840,6 +842,7 @@
       let activeTarget = -1;
       let lock = 0; // 0..1 on the active target
       let lockEngaged = false; // active target currently in range + arc
+      let engaged = false; // committed to an engagement (constrained turn, no flee)
       let fireTimer = 0;
       let shots = []; // { ti, life } tracer placeholders
       function spawnTarget(i) {
@@ -858,6 +861,7 @@
         for (let i = 0; i < n; i++) spawnTarget(i);
         activeTarget = -1;
         lock = 0;
+        engaged = false;
         shots = [];
       }
       function targetMetric(t) {
@@ -895,20 +899,39 @@
       }
       function combatStep(dt) {
         if (!targets.length) initTargets();
+        // recycle only NON-engaged targets - you cannot leave an engaged enemy.
         for (let i = 0; i < targets.length; i++) {
+          if (engaged && i === activeTarget) continue;
           const m = targetMetric(targets[i]);
           if (m.vy < -8 || m.range > TUNING.LOCK_RANGE * 2.4) spawnTarget(i);
         }
-        if (activeTarget < 0 || activeTarget >= targets.length) {
+        // auto-acquire nearest target ahead ONLY while not engaged.
+        if (!engaged && (activeTarget < 0 || activeTarget >= targets.length)) {
           activeTarget = pickNearestFront();
           lock = 0;
         }
+        if (activeTarget < 0) engaged = false;
         lockEngaged = false;
         if (activeTarget >= 0) {
-          const m = targetMetric(targets[activeTarget]);
+          const t = targets[activeTarget];
+          const m = targetMetric(t);
+          // commit once close enough; hardcore = no disengage, so it latches
+          // (only the switch button reorients; only the enemy's death ends it - phase 4).
+          if (m.range < TUNING.ENGAGE_RANGE) engaged = true;
           lockEngaged =
             m.vy > 0 && Math.abs(m.bearing) < TUNING.LOCK_ARC && m.range < TUNING.LOCK_RANGE;
           lock = clmp(lock + (lockEngaged ? TUNING.LOCK_BUILD : -TUNING.LOCK_DECAY) * dt, 0, 1);
+          // CONSTRAINED TURN: while engaged the heading is clamped to a cone around
+          // the enemy - you can swing to aim / dodge but cannot turn away to flee.
+          if (engaged) {
+            const wb = Math.atan2(t.wy - S.worldY, t.wx - S.worldX);
+            let d = S.angle - wb;
+            d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            if (Math.abs(d) > TUNING.ENGAGE_CONE) {
+              S.angle = wb + Math.sign(d) * TUNING.ENGAGE_CONE;
+              S.turnRate = 0;
+            }
+          }
         }
         if (activeTarget >= 0 && lock >= 1) {
           fireTimer += dt;
@@ -924,7 +947,7 @@
         shots = shots.filter((sh) => sh.life > 0);
         if (combatHud) {
           const state = lock >= 1 ? 'LOCKED' : lockEngaged ? 'locking' : 'no lock';
-          combatHud.textContent = `LOCK ${Math.round(lock * 100)}%  ${state}  \u00b7  targets ${targets.length}`;
+          combatHud.textContent = `LOCK ${Math.round(lock * 100)}%  ${state}${engaged ? '  [ENGAGED]' : ''}  \u00b7  targets ${targets.length}`;
         }
       }
       function projTarget(t) {
@@ -1264,6 +1287,8 @@
         { key: 'LOCK_DECAY', min: 0.0005, max: 0.006, step: 0.0001 },
         { key: 'FIRE_RATE', min: 2, max: 20, step: 1 },
         { key: 'TARGET_COUNT', min: 1, max: 6, step: 1 },
+        { key: 'ENGAGE_RANGE', min: 20, max: 100, step: 1 },
+        { key: 'ENGAGE_CONE', min: 0.4, max: 2.0, step: 0.05 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
