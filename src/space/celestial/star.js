@@ -76,6 +76,12 @@ export const STAR_STATES = {
     spotFreq: 0,
     spotDark: 0.0,
     spotGrow: 0.0,
+    // abnormal wrong-spectrum streaks: blue + red bands cutting across the disc
+    // and bleeding into the corona, shimmering on their own clock (not spin).
+    streakAmt: 1.0,
+    streakFreq: 3.5,
+    streakDrift: 0.7,
+    coreBlowout: 0.7, // overbright blown-out white core
   },
   // Prime: slow even corona breath, modest occasional flares + the odd small
   // prominence. The reference the others bend from.
@@ -248,6 +254,7 @@ export function renderStar(spec) {
             b *= 1 - S.spotDark * k;
           }
         }
+        if (S.coreBlowout > 0) b += S.coreBlowout * Math.pow(z, 4) * 0.5; // blown core
         if (S.pulseAmp > 0) b *= 1 - S.pulseAmp * (1 - pulse); // labored swell
         b += flash * ld;
         const cap = S.brightCap == null ? 1 : S.brightCap;
@@ -347,6 +354,43 @@ export function renderStar(spec) {
         data[o + 3] = ca;
       } else {
         data[o + 3] = 0;
+      }
+    }
+  }
+
+  // Overactive abnormal streaks: a post-pass so the wrong-spectrum bands cut
+  // across everything that's lit (disc, corona, prominences) on their own clock.
+  if (S.streakAmt > 0) {
+    for (let py = 0; py < N; py++) {
+      for (let px = 0; px < N; px++) {
+        const o = (py * N + px) * 4;
+        if (data[o + 3] === 0) continue;
+        const sx = (px - cx) / half;
+        const sy = (py - cy) / half;
+        const sb = fbm(
+          sx * S.streakFreq + time * S.streakDrift,
+          sy * S.streakFreq * 0.5 + 3,
+          seed ^ 0x7b1,
+          2,
+        );
+        const srd = fbm(
+          sx * S.streakFreq - time * S.streakDrift * 0.8 + 11,
+          sy * S.streakFreq * 0.5 - 5,
+          seed ^ 0x3c9,
+          2,
+        );
+        const bk = Math.min(0.8, Math.max(0, (sb - 0.33) * 5) * S.streakAmt);
+        const rk = Math.min(0.8, Math.max(0, (srd - 0.33) * 5) * S.streakAmt);
+        if (bk <= 0 && rk <= 0) continue;
+        let r = data[o],
+          g = data[o + 1],
+          bl = data[o + 2];
+        r += (90 - r) * bk + (255 - r) * rk;
+        g += (150 - g) * bk + (50 - g) * rk;
+        bl += (255 - bl) * bk + (40 - bl) * rk;
+        data[o] = r;
+        data[o + 1] = g;
+        data[o + 2] = bl;
       }
     }
   }
