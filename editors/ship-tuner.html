@@ -361,8 +361,12 @@
         LOCK_DECAY: 0.0016, // lock lost per ms while not engaged (peeling away)
         FIRE_RATE: 8, // shots/sec once fully locked
         TARGET_COUNT: 3, // sandbox: how many targets in play
-        ENGAGE_RANGE: 50, // world units: closing inside this commits the engagement
+        ENGAGE_RANGE: 40, // world units: closing inside this commits the engagement
         ENGAGE_CONE: 1.2, // radians: max heading deviation from the enemy while engaged
+        MIN_RANGE: 8, // closest you can hold (floored so you never fly through)
+        MAX_RANGE: 48, // farthest you can back off while engaged (still no fleeing)
+        RANGE_RATE: 14, // world units/sec the throttle opens/closes range
+        ORBIT_SPEED: 20, // world units/sec of lateral strafe-orbit around the enemy
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -843,10 +847,12 @@
       let lock = 0; // 0..1 on the active target
       let lockEngaged = false; // active target currently in range + arc
       let engaged = false; // committed to an engagement (constrained turn, no flee)
+      let combatRange = 30; // desired standoff range while engaged (throttle adjusts)
+      let engRange = 0; // actual range, for the HUD
       let fireTimer = 0;
       let shots = []; // { ti, life } tracer placeholders
       function spawnTarget(i) {
-        const ahead = 14 + Math.random() * 26;
+        const ahead = 50 + Math.random() * 60;
         const lateral = (Math.random() - 0.5) * 26;
         const ca = Math.cos(S.angle),
           sa = Math.sin(S.angle);
@@ -862,6 +868,7 @@
         activeTarget = -1;
         lock = 0;
         engaged = false;
+        combatRange = 30;
         shots = [];
       }
       function targetMetric(t) {
@@ -903,7 +910,7 @@
         for (let i = 0; i < targets.length; i++) {
           if (engaged && i === activeTarget) continue;
           const m = targetMetric(targets[i]);
-          if (m.vy < -8 || m.range > TUNING.LOCK_RANGE * 2.4) spawnTarget(i);
+          if (m.vy < -8 || m.range > 180) spawnTarget(i);
         }
         // auto-acquire nearest target ahead ONLY while not engaged.
         if (!engaged && (activeTarget < 0 || activeTarget >= targets.length)) {
@@ -915,22 +922,43 @@
         if (activeTarget >= 0) {
           const t = targets[activeTarget];
           const m = targetMetric(t);
-          // commit once close enough; hardcore = no disengage, so it latches
-          // (only the switch button reorients; only the enemy's death ends it - phase 4).
-          if (m.range < TUNING.ENGAGE_RANGE) engaged = true;
+          // commit once close enough; hardcore = no disengage, so it latches.
+          if (m.range < TUNING.ENGAGE_RANGE) {
+            if (!engaged) combatRange = clmp(m.range, TUNING.MIN_RANGE, TUNING.MAX_RANGE);
+            engaged = true;
+          }
           lockEngaged =
             m.vy > 0 && Math.abs(m.bearing) < TUNING.LOCK_ARC && m.range < TUNING.LOCK_RANGE;
           lock = clmp(lock + (lockEngaged ? TUNING.LOCK_BUILD : -TUNING.LOCK_DECAY) * dt, 0, 1);
-          // CONSTRAINED TURN: while engaged the heading is clamped to a cone around
-          // the enemy - you can swing to aim / dodge but cannot turn away to flee.
           if (engaged) {
+            // Relative engagement motion: hold range + strafe-orbit + eased
+            // auto-face. No forced forward traverse, so you never fly through and
+            // never spin; you orbit at a controlled range and dodge by strafing.
+            const dx = S.worldX - t.wx,
+              dy = S.worldY - t.wy;
+            let R = Math.hypot(dx, dy) || 0.001;
+            let orbit = Math.atan2(dy, dx);
+            // throttle controls range: pulse closes, stop backs off, cruise holds.
+            const rr = (TUNING.RANGE_RATE * dt) / 1000;
+            if (S.speedState === 2) combatRange -= rr;
+            else if (S.speedState === 0) combatRange += rr;
+            combatRange = clmp(combatRange, TUNING.MIN_RANGE, TUNING.MAX_RANGE);
+            R += (combatRange - R) * 0.12;
+            // strafe (joystick X) orbits the enemy; /R keeps linear speed ~constant.
+            const strafe = joy.active ? joy.inputX : 0;
+            orbit += (strafe * TUNING.ORBIT_SPEED * dt) / 1000 / R;
+            S.worldX = t.wx + Math.cos(orbit) * R;
+            S.worldY = t.wy + Math.sin(orbit) * R;
+            engRange = R;
+            // eased auto-face the enemy (bounded turn to aim), clamped to the cone.
             const wb = Math.atan2(t.wy - S.worldY, t.wx - S.worldX);
-            let d = S.angle - wb;
-            d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-            if (Math.abs(d) > TUNING.ENGAGE_CONE) {
-              S.angle = wb + Math.sign(d) * TUNING.ENGAGE_CONE;
-              S.turnRate = 0;
-            }
+            const hd = ((wb - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            S.angle += hd * 0.18;
+            const cc = ((S.angle - wb + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            if (Math.abs(cc) > TUNING.ENGAGE_CONE)
+              S.angle = wb + Math.sign(cc) * TUNING.ENGAGE_CONE;
+            S.turnRate = 0;
+            S.angVel = 0;
           }
         }
         if (activeTarget >= 0 && lock >= 1) {
@@ -947,7 +975,7 @@
         shots = shots.filter((sh) => sh.life > 0);
         if (combatHud) {
           const state = lock >= 1 ? 'LOCKED' : lockEngaged ? 'locking' : 'no lock';
-          combatHud.textContent = `LOCK ${Math.round(lock * 100)}%  ${state}${engaged ? '  [ENGAGED]' : ''}  \u00b7  targets ${targets.length}`;
+          combatHud.textContent = `LOCK ${Math.round(lock * 100)}%  ${state}${engaged ? `  [ENGAGED R${Math.round(engRange)}]` : ''}  \u00b7  targets ${targets.length}`;
         }
       }
       function projTarget(t) {
@@ -1026,7 +1054,7 @@
         if (Math.abs(S.speed - target) < 0.005) S.speed = target;
         // move in facing direction
         S.fwd = S.speed > 0.01 ? S.speed * deltaMs * TUNING.MOVE_SCALE : 0;
-        if (S.fwd) {
+        if (S.fwd && !(mode === 'combat' && engaged)) {
           S.worldX += Math.cos(S.angle) * S.fwd;
           S.worldY += Math.sin(S.angle) * S.fwd;
         }
@@ -1059,11 +1087,13 @@
         // screen-offset (above) is now purely visual lean, not the turn source.
         // Weighted steering: the turn rate eases toward its target (spin-up +
         // spin-down inertia) so turns carry heft, while staying responsive.
-        const turnInput = joy.active ? joy.inputX : 0;
-        const targetRate = -turnInput * TUNING.ROTATE_RATE * sm.agility;
-        S.turnRate += (targetRate - S.turnRate) * Math.min(0.95, TUNING.TURN_SMOOTH / sm.weight);
-        S.angVel = S.turnRate * deltaMs;
-        S.angle += S.angVel;
+        if (!(mode === 'combat' && engaged)) {
+          const turnInput = joy.active ? joy.inputX : 0;
+          const targetRate = -turnInput * TUNING.ROTATE_RATE * sm.agility;
+          S.turnRate += (targetRate - S.turnRate) * Math.min(0.95, TUNING.TURN_SMOOTH / sm.weight);
+          S.angVel = S.turnRate * deltaMs;
+          S.angle += S.angVel;
+        }
 
         // deploy easing
         deploy += (deployTarget - deploy) * 0.12;
@@ -1289,6 +1319,10 @@
         { key: 'TARGET_COUNT', min: 1, max: 6, step: 1 },
         { key: 'ENGAGE_RANGE', min: 20, max: 100, step: 1 },
         { key: 'ENGAGE_CONE', min: 0.4, max: 2.0, step: 0.05 },
+        { key: 'MIN_RANGE', min: 4, max: 30, step: 1 },
+        { key: 'MAX_RANGE', min: 20, max: 80, step: 1 },
+        { key: 'RANGE_RATE', min: 4, max: 40, step: 1 },
+        { key: 'ORBIT_SPEED', min: 4, max: 50, step: 1 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {

@@ -56,13 +56,22 @@ maneuvering / flight feel becomes the core of combat, and it fits the hardcore
 spine: you commit to the fight, you do not get to run. (Disengage by destroying
 the enemy or by an explicit extract - NOT by turning. Exact extract rule OPEN.)
 
-This reshapes the COMBAT-mode control scheme: free-flight steering (FEEL mode)
-turns the heading freely to roam; combat holds you on the enemy. **BUILT** as a
-**constrained turn** - while engaged the heading is clamped to a cone
-(`ENGAGE_CONE`) around the enemy, so you swing to aim and dodge (strafe is the
-maneuvering) but cannot rotate away to flee. The engagement latches once you
-close inside `ENGAGE_RANGE` and does not release (no disengage); the phase-2 lock
-build/decay + auto-fire are unchanged.
+This reshapes the COMBAT-mode control scheme. Free flight (FEEL, and combat while
+NOT yet engaged) traverses normally to approach. Once you close inside
+`ENGAGE_RANGE` the engagement **latches** (no disengage) and motion switches to a
+**relative model** around the enemy:
+- **Throttle = range.** Pulse closes, stop backs off, cruise holds - eased and
+  clamped to `[MIN_RANGE, MAX_RANGE]`, floored so you never fly through and
+  ceilinged so you can never open far enough to flee.
+- **Strafe (joystick) = orbit.** Lateral input circles the enemy at the held
+  range; this is the dodging / repositioning maneuver.
+- **Bounded turn to aim** is realized as an **eased auto-face**: the heading
+  tracks the enemy (clamped to `ENGAGE_CONE`), so you stay aimed without the
+  hard snap. (The first cut forced forward traverse + a hard heading clamp, which
+  drove the ship through the target and spun it; that was replaced by this
+  relative model.)
+The phase-2 lock build/decay + auto-fire are unchanged (closing tightens lock,
+backing off drains it).
 
 ---
 
@@ -112,9 +121,10 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
    the Tuner's COMBAT readout). Model A locked.
 2. **Lock + auto-fire core** - BUILT (COMBAT mode). Targets in the flight space;
    range + arc positional lock with build / decay; auto-fire at full lock; a
-   switch-target button; and the **constrained-turn engagement** (heading clamped
-   to a cone around the enemy once committed, no disengage). Lock + engage numbers
-   are COMBAT sliders (tuned on device). Targets are placeholder blips and the
+   switch-target button; and the **relative engagement** (once committed: throttle
+   = range floored/ceilinged, strafe = orbit, eased auto-face within the cone, no
+   fly-through, no flee, no disengage). Lock + engage + range/orbit numbers are
+   COMBAT sliders (tuned on device). Targets are placeholder blips and the
    firing tracer is a placeholder - the real arm / orbital visuals are phase 3.
 3. **Hardpoint firing visuals** - the arm + orbital weapons actually firing
    (projectiles / beams, muzzle flash, travel, impacts) at the plume fidelity
@@ -142,10 +152,10 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 - **Where combat lives:** RESOLVED - a FEEL / COMBAT mode tab in the Ship Tuner.
 - **Enemy AI depth:** approach patterns, strafing, formations - how smart foes
   are.
-- **Engagement-lock control:** RESOLVED - **constrained turn**. While engaged the
-  heading is clamped to a cone (`ENGAGE_CONE`) around the enemy: you swing to aim
-  and dodge but cannot rotate away to flee. Strafe is the maneuvering. BUILT in
-  COMBAT mode.
+- **Engagement-lock control:** RESOLVED + BUILT - relative engagement motion:
+  throttle = range (floored/ceilinged), strafe = orbit, eased auto-face within
+  `ENGAGE_CONE` (bounded turn to aim). The earlier forced-forward + hard-clamp cut
+  spun the ship and was replaced.
 - **Disengage / extract:** RESOLVED - **you don't.** No extract from a fight; an
   engagement ends only when the enemy is destroyed (phase 4) or you die. Fits the
   hardcore nature.
