@@ -50,7 +50,7 @@ export const STAR_CHARACTER = {
   // Hottest, violent: blown white-hot core, turbulent face, a fast faint flutter.
   blue_giant: {
     dim: 0.0,
-    bright: 0.5,
+    bright: 0.34,
     pulseAmp: 0.04,
     pulseRate: 0.9,
     irregular: 0.5,
@@ -67,11 +67,11 @@ export const STAR_CHARACTER = {
   },
   // Dim, cool, stable: darker overall, calm and round, the faintest slow pulse.
   red_dwarf: {
-    dim: 0.4,
+    dim: 0.34,
     bright: 0.0,
     pulseAmp: 0.03,
     pulseRate: 0.2,
-    irregular: 0.1,
+    irregular: 0.12,
     distort: 0.0,
   },
   // Bloated, late-life, unstable: cooler, visibly breathing (these really do
@@ -81,14 +81,14 @@ export const STAR_CHARACTER = {
     bright: 0.05,
     pulseAmp: 0.18,
     pulseRate: 0.12,
-    irregular: 0.5,
-    distort: 0.08,
+    irregular: 0.42,
+    distort: 0.13,
   },
   // Dead ember: very dim, a hard bright pinpoint core, smooth and featureless,
   // no pulse.
   white_dwarf: {
-    dim: 0.55,
-    bright: 0.2,
+    dim: 0.5,
+    bright: 0.45,
     pulseAmp: 0.0,
     pulseRate: 0.0,
     irregular: 0.0,
@@ -182,7 +182,7 @@ export function renderStar(spec) {
           const turb = fbm(lon * T.GRAN_FREQ * 2.3, lat * T.GRAN_FREQ * 2.3, seed + 33, 2) - 0.245;
           b += ch.irregular * turb * ld;
         }
-        if (ch.bright > 0) b += ch.bright * Math.pow(z, 3); // blown hot core
+        if (ch.bright > 0) b += ch.bright * Math.pow(z, 4); // blown hot core (tight pinpoint)
         b *= 1 - ch.dim; // overall dimness
         b *= pulse; // the breath
         b = Math.max(0, Math.min(1, b));

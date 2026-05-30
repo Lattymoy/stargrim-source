@@ -7,3 +7,5 @@ dist
 .vite
 scripts/out/
 scripts/__pycache__/
+test-harness/output/
+__star-capture.html
