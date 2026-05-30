@@ -83,7 +83,7 @@ ok(
   })(),
 );
 
-const STAR_CLASSES = ['yellow_dwarf', 'red_dwarf', 'white_dwarf', 'blue_giant', 'red_giant'];
+const STAR_CLASSES = ['overactive', 'active', 'dying'];
 
 ok(
   'every galaxy: valid bounded nodes',
@@ -196,11 +196,9 @@ ok(
   'aggregate star-class distribution matches weights',
   (() => {
     const want = {
-      yellow_dwarf: 0.34,
-      red_dwarf: 0.3,
-      white_dwarf: 0.16,
-      blue_giant: 0.12,
-      red_giant: 0.08,
+      active: 0.6,
+      overactive: 0.32,
+      dying: 0.08,
     };
     const cnt = {};
     let n = 0;

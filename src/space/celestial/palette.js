@@ -13,11 +13,10 @@
 
 /** Star-class emissive ramps (cool limb -> white-hot core). LOCKED. */
 export const STAR_RAMPS = {
-  yellow_dwarf: ['#5a2e08', '#8a4e10', '#c07c1a', '#e8b038', '#f8de78', '#fffce0'],
-  red_giant: ['#3a0c06', '#6e1c0a', '#a83414', '#dc6020', '#f0a050', '#ffe6c0'],
-  red_dwarf: ['#2a0806', '#4e1208', '#7a2410', '#a8401e', '#cc6838', '#f0b070'],
-  blue_giant: ['#0a1838', '#143a72', '#2a6ab0', '#5298dc', '#9cc8f0', '#ffffff'],
-  white_dwarf: ['#222a3a', '#42506e', '#6e7e9e', '#9aa8c4', '#cdd6e6', '#ffffff'],
+  // Three game star classes (palette a star rolls within). See [[Universe Objects]].
+  overactive: ['#400a16', '#6e1a52', '#3a5ec8', '#86b0f2', '#dcebff', '#ffffff'],
+  active: ['#3a1206', '#7c2e0c', '#c25a18', '#ee9a2e', '#f9d65e', '#fff4c8'],
+  dying: ['#1c0e30', '#3a2068', '#2e4e9a', '#2f8482', '#52c08a', '#c2f0d4'],
 };
 
 /**

@@ -19,11 +19,9 @@ const UNIT_M = { m: 1, km: 1000, Rsun: 696000000, ly: 9.461e15 };
 export const SCALE = {
   star: {
     byVariant: {
-      red_dwarf: { realSize: 0.3, unit: 'Rsun', perimeterMul: 1.6 },
-      yellow_dwarf: { realSize: 1.0, unit: 'Rsun', perimeterMul: 1.6 },
-      white_dwarf: { realSize: 0.012, unit: 'Rsun', perimeterMul: 2.0 },
-      blue_giant: { realSize: 8.0, unit: 'Rsun', perimeterMul: 1.8 },
-      red_giant: { realSize: 50.0, unit: 'Rsun', perimeterMul: 1.5 },
+      overactive: { realSize: 1.6, unit: 'Rsun', perimeterMul: 1.9 },
+      active: { realSize: 1.0, unit: 'Rsun', perimeterMul: 1.6 },
+      dying: { realSize: 0.8, unit: 'Rsun', perimeterMul: 1.6 },
     },
     default: { realSize: 1.0, unit: 'Rsun', perimeterMul: 1.6 },
   },

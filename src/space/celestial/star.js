@@ -65,7 +65,7 @@ export function renderStar(spec) {
   const seed = spec.seed >>> 0;
   const T = varyTuning(seed, base, STAR_VARY);
   const rotation = spec.rotation || 0;
-  const ramp = STAR_RAMP_RGB[classId] || STAR_RAMP_RGB.yellow_dwarf;
+  const ramp = STAR_RAMP_RGB[classId] || STAR_RAMP_RGB.active;
 
   const N = Math.max(8, Math.round(T.NATIVE));
   const cctx = ensureCanvas();

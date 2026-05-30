@@ -270,20 +270,18 @@ export function generatePlanetType(orbit, rng) {
 // ── Star classes ──
 
 const STAR_CLASSES = {
-  red_giant: { name: 'Red Giant', color: [220, 80, 40], size: 400, damageRadius: 60 },
-  blue_giant: { name: 'Blue Giant', color: [80, 140, 240], size: 110, damageRadius: 22 },
-  yellow_dwarf: { name: 'Yellow Dwarf', color: [240, 220, 100], size: 60, damageRadius: 15 },
-  white_dwarf: { name: 'White Dwarf', color: [230, 230, 250], size: 35, damageRadius: 10 },
-  red_dwarf: { name: 'Red Dwarf', color: [180, 60, 40], size: 40, damageRadius: 12 },
+  overactive: { name: 'Overactive', color: [220, 235, 255], size: 80, damageRadius: 40 },
+  active: { name: 'Active', color: [245, 200, 90], size: 64, damageRadius: 18 },
+  dying: { name: 'Dying', color: [110, 200, 150], size: 52, damageRadius: 10 },
 };
 
 /**
- * Look up a star class by id, falling back to yellow_dwarf.
+ * Look up a star class by id, falling back to active.
  * @param {string} classId
  * @returns {{ name: string, color: number[], size: number, damageRadius: number }}
  */
 export function getStarClass(classId) {
-  return STAR_CLASSES[classId] || STAR_CLASSES.yellow_dwarf;
+  return STAR_CLASSES[classId] || STAR_CLASSES.active;
 }
 
 /** All star class ids (for the Phase 2 generator to pick from). */
@@ -293,18 +291,16 @@ export function getStarClassIds() {
 
 // ── Full system generator ──
 
-// Star class weights - dwarfs common, giants rare.
+// Star class weights - active common, overactive uncommon, dying very rare.
 const STAR_CLASS_WEIGHTS = {
-  yellow_dwarf: 0.34,
-  red_dwarf: 0.3,
-  white_dwarf: 0.16,
-  blue_giant: 0.12,
-  red_giant: 0.08,
+  active: 0.6,
+  overactive: 0.32,
+  dying: 0.08,
 };
 
 /**
- * Pick a star class from the weighted distribution (dwarfs common,
- * giants rare). Exported so the galaxy generator can label a node
+ * Pick a star class from the weighted distribution (active common,
+ * dying very rare). Exported so the galaxy generator can label a node
  * with the exact class the system will generate into.
  * @param {() => number} rng
  * @returns {string}
@@ -312,7 +308,7 @@ const STAR_CLASS_WEIGHTS = {
 export function pickStarClass(rng) {
   const roll = rng();
   let cumulative = 0;
-  let chosen = 'yellow_dwarf';
+  let chosen = 'active';
   for (const [id, w] of Object.entries(STAR_CLASS_WEIGHTS)) {
     cumulative += w;
     if (roll < cumulative) {

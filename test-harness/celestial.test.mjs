@@ -31,7 +31,7 @@ for (const [k, ramp] of Object.entries(STAR_RAMPS)) {
 ok('star ramps are 6-stop hex', rampsOk);
 ok('hexRgb parses', JSON.stringify(hexRgb('#ffcf6f')) === JSON.stringify([255, 207, 111]));
 ok('STAR_RAMP_RGB matches keys', Object.keys(STAR_RAMP_RGB).length === Object.keys(STAR_RAMPS).length);
-ok('STAR_RAMP_RGB triples', STAR_RAMP_RGB.yellow_dwarf.every((c) => c.length === 3));
+ok('STAR_RAMP_RGB triples', STAR_RAMP_RGB.active.every((c) => c.length === 3));
 
 console.log(`\ncelestial: ${pass} passed, ${fail} failed`);
 

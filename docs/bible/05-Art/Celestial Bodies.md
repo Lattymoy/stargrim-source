@@ -38,16 +38,16 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 ## Bodies
 
-### Star (body #1, LOCKED 2026-05-29)
+### Star (body #1, RE-OPENED 2026-05-30 for the 3-class redesign)
 
 Tuner: `editors/class-editor.html`. Emissive disc:
 
-- Class-temperature ramps (yellow_dwarf, red_dwarf, red_giant, blue_giant, white_dwarf), 6 stops cool-limb -> white-hot core.
+- Three game classes (a palette a star rolls within), each a 6-stop ramp dark-limb -> hot core: Overactive (white core, blue+red streaks; violent system), Active (yellow/orange/red; the standard system), Dying (green/purple/blue; cold, strange, rare). These replace the old astro variants across the renderer, system-gen spawn weights, star map, and galaxy render.
 - Limb darkening (`z^LIMB`), fbm granulation (freq / octaves / brightness floor), sparse flares (noise threshold -> brightness boost), dithered pixel corona (density falls off + cools toward the outer edge).
 - Soft radial bloom is a DISPLAY-scale effect, not part of the body sprite. In flight the scene owns the star glow (as the old renderer did), so the body canvas stays a tight disc.
 - Slow rotation scrolls granulation/flares.
 
-LOCKED at the `STAR_TUNING` defaults in `src/space/celestial/star.js` (shared across classes; class swaps only the ramp). Extracted from the tuner into the canonical module so flight + future bodies reuse one source of truth; the tuner now imports it and can't drift. BLOOM/BLOOM_R live tuner/scene-side (the scene owns the glow).
+Renderer core stays shared (the locked `STAR_TUNING` surface model); a class swaps only the ramp (`STAR_RAMPS` in `palette.js`, editor variants auto-derived from its keys). Size is a scalar off a baseline (visual only for now). DEFERRED until system-gen is the active task: per-class planet weights + orbital bands (the keystone star -> planet character link; `generatePlanetType` is still band-only, class-independent). Palettes are first-pass, in tuning with Mac; detail (OA blue+red streaks, per-class corona) layered next, one at a time.
 
 ### Planets / moon / station / stargate / asteroids
 
