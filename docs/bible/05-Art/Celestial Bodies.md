@@ -66,7 +66,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 ## Key files
 
-- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` + `neutronStar.js` (exotic classes, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` (exotic, LOCKED) + `neutronStar.js` (exotic, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `editors/class-editor.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `prototypes/space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
@@ -89,7 +89,7 @@ approval. Items below are CANDIDATES, not commitments.
 | Scorched            | Pulsing lava-flow rivers; ash plumes; cooling-crust crackle; ember flicker                                                     |
 | Temperate           | Night-side city lights; independently drifting cloud systems; polar aurora; biome tint variety (desert/forest/tundra)          |
 | Station             | Blinking nav/hazard lights; rotating section; docking-bay glow; antenna/panel variety; hull weathering                         |
-| Black hole          | Disk hotspots + flicker; jet variation; lensed star-streaks; photon-ring shimmer                                               |
+| Black hole          | LOCKED. Shadow + complete brilliant photon ring (Doppler-brighter approaching side) + tilted disk with two-scale granular plasma, Keplerian swirl, smooth Doppler (no seam), lensed far-side arc over the top. |
 | Neutron star        | Beam-sweep variety; magnetic-field arcs; surface glow pulse                                                                    |
 | Comet               | Tail streamers + flicker; nucleus jets; coma turbulence; fragment debris on some seeds                                         |
 | Asteroid / field    | Mineral-vein tints; tumble variety; field size distribution + dust haze; rare metallic glint                                   |

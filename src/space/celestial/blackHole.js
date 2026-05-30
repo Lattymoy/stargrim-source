@@ -30,7 +30,6 @@ export const BLACKHOLE_TUNING = {
   DISK_OUT: 2.7, // outer disk radius
   PHOTON: 0.045, // photon-ring thickness (fraction of native/2)
   DOPPLER: 0.7, // approaching-side brightening
-  DOPPLER_COLOR: 1.2, // approaching-side color (ramp index) shift
   SWIRL: 1.0, // rotation rate factor
   SPIRAL: 2.6, // spiral-filament tightness
   INNER: 1.0, // hot inner-edge boost
@@ -114,10 +113,11 @@ export function renderBlackHole(spec) {
     const kep = rot * T.SWIRL * Math.pow(diskIn / Math.max(diskIn, rp), 1.5) * 4;
     // logarithmic spiral filaments
     const spiral = 0.78 + 0.22 * Math.sin(ang * 2 - Math.log(Math.max(0.5, rp)) * T.SPIRAL + kep);
-    const turb =
-      0.5 +
-      0.5 * fbm(Math.cos(ang + kep) * 3 + tr * 5, Math.sin(ang + kep) * 3 + mat, seed + 11, 3);
-    return radial * (0.55 + 0.45 * turb) * spiral;
+    // fine granular plasma (two scales) to match the surface fidelity bar
+    const turb = fbm(Math.cos(ang + kep) * 6 + tr * 9, Math.sin(ang + kep) * 6 + mat, seed + 11, 4);
+    const fine = fbm(Math.cos(ang + kep) * 14, Math.sin(ang + kep) * 14 + tr * 18, seed + 41, 2);
+    const tex = clamp01((turb - 0.05) * 2.3) * 0.7 + clamp01((fine - 0.05) * 2.3) * 0.3;
+    return radial * (0.35 + 0.85 * tex) * spiral;
   }
 
   for (let py = 0; py < N; py++) {
@@ -138,55 +138,55 @@ export function renderBlackHole(spec) {
       let a = 0;
 
       const writeDisk = (bRaw, dim) => {
-        let b = bRaw * (1 + T.DOPPLER * dnorm);
+        let b = bRaw * (1 + T.DOPPLER * dnorm); // approaching side brighter (smooth, no seam)
         if (dim) b *= 0.6;
-        const idx = Math.round(clamp01(b) * 5) + Math.round(T.DOPPLER_COLOR * dnorm);
+        const idx = Math.round(clamp01(b) * 5);
         c = ramp[Math.max(0, Math.min(5, idx))];
         a = 255;
       };
 
-      if (front && inBand) {
-        const b = diskEmission(rp, ang, 0);
-        if (b > 0.05) {
-          writeDisk(b, false);
-        } else {
-          // thin gap inside disk -> let shadow/photon/lens show through
-          c = null;
-        }
+      // 1) photon ring: a thin brilliant ring hugging the shadow, complete all the
+      // way around, brighter on the approaching side - drawn in front of the disk.
+      if (distC > shadowR - 0.5 && distC <= shadowR + photonW) {
+        const rAng = Math.atan2(dy, dx);
+        const rd = Math.cos(rAng) * cfg.dopplerSign;
+        const shimmer = 0.9 + 0.1 * Math.sin(rAng * 10 + rot * 4);
+        const pb = clamp01((0.8 + 0.45 * rd * T.DOPPLER) * shimmer);
+        c = pb > 0.72 ? [255, 252, 240] : ramp[5];
+        a = 255;
       }
 
+      // 2) event-horizon shadow
+      if (!c && distC <= shadowR) {
+        c = [4, 4, 8];
+        a = 255;
+      }
+
+      // 3) front disk (dy > 0)
+      if (!c && front && inBand) {
+        const b = diskEmission(rp, ang, 0);
+        if (b > 0.05) writeDisk(b, false);
+      }
+
+      // 4) back disk + lensed secondary image beyond the silhouette
       if (!c) {
-        if (distC <= shadowR) {
-          c = [4, 4, 8]; // event horizon
-          a = 255;
-        } else if (distC <= shadowR + photonW) {
-          const rAng = Math.atan2(dy, dx);
-          const rd = Math.cos(rAng) * cfg.dopplerSign;
-          const shimmer = 0.85 + 0.15 * Math.sin(rAng * 8 + rot * 4);
-          const pb = clamp01((0.82 + 0.4 * rd * T.DOPPLER) * shimmer);
-          c = pb > 0.78 ? [255, 252, 240] : ramp[5];
-          a = 255;
-        } else {
-          // back disk + lensed secondary image (whichever is brighter)
-          let b = 0;
-          let dim = true;
-          if (inBand) b = diskEmission(rp, ang, 0);
-          // Lensed secondary: far side wrapped into top/bottom arcs.
-          const lt = (distC - shadowR) / Math.max(1, shadowR * 1.1);
-          if (lt >= 0 && lt < 1) {
-            const verticality = Math.abs(dy) / (distC + 0.001);
-            const lAng = Math.atan2(dy, dx);
-            const lkep = rot * T.SWIRL * 1.4;
-            const lturb =
-              0.5 + 0.5 * fbm(Math.cos(lAng + lkep) * 4, Math.sin(lAng + lkep) * 4, seed + 23, 2);
-            const lb = T.LENS * Math.pow(1 - lt, 1.2) * (0.45 + 0.55 * lturb) * verticality;
-            if (lb > b) {
-              b = lb;
-              dim = false;
-            }
+        let b = 0;
+        let dim = true;
+        if (inBand) b = diskEmission(rp, ang, 0);
+        const lt = (distC - shadowR) / Math.max(1, shadowR * 1.1);
+        if (lt >= 0 && lt < 1) {
+          const verticality = Math.abs(dy) / (distC + 0.001);
+          const lAng = Math.atan2(dy, dx);
+          const lkep = rot * T.SWIRL * 1.4;
+          const lturb =
+            0.5 + 0.5 * fbm(Math.cos(lAng + lkep) * 5, Math.sin(lAng + lkep) * 5, seed + 23, 3);
+          const lb = T.LENS * Math.pow(1 - lt, 1.2) * (0.45 + 0.55 * lturb) * verticality;
+          if (lb > b) {
+            b = lb;
+            dim = false;
           }
-          if (b > 0.06) writeDisk(b, dim);
         }
+        if (b > 0.06) writeDisk(b, dim);
       }
 
       if (c) {
