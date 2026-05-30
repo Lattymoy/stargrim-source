@@ -26,9 +26,11 @@ space shooters. Two encounter types:
 
 - Closing on an enemy (within `ENGAGE_RANGE`) locks you into a duel on one screen:
   the camera **heading is frozen** (never rotates) and the enemy is framed ahead,
-  pivoting to face you. But you **keep flying** - the full motion feel (streaming
-  dust, camera rumble, engine plume, bank) stays live, like an on-rails pass. You
-  **auto-fire** at the enemy.
+  pivoting to face you. The camera **orbits the enemy as its anchor**, so the full
+  motion feel applies on every axis: flanking pans the dust + stars around it,
+  throttle streams them in/out, rumble + plume stay live. Only the enemy's facing
+  changes (front / side / rear), not the framing - it never spins. You **auto-fire**
+  at the enemy.
 - **Throttle = range.** Pulse closes in (more danger, the enemy looms larger),
   stop backs off (safer), cruise holds - clamped, no fleeing.
 - **Strafe = analog flank + dodge.** Lean the stick to **ease around** the enemy
@@ -57,9 +59,11 @@ space shooters. Two encounter types:
 
 **Engagement (CANON).** Closing inside `ENGAGE_RANGE` locks you into a fixed-camera
 duel (a Star Fox boss pass): the camera **heading never rotates** and the enemy is
-framed on a fixed screen anchor - but you **keep flying**, so speed, streaming
-dust, camera rumble, engine plume and bank all stay live and combat feels like
-maneuvering at speed, not a frozen diorama. Within it you have three controls -
+framed on a fixed screen anchor - but the camera **orbits that anchor**, so the
+full flight motion feel applies on every axis: flanking pans the starfield + dust
+around the enemy (left/right), throttle streams them in/out (forward/back), and
+rumble + plume stay live. It feels like maneuvering at speed around the enemy, not
+a frozen diorama. Within it you have three controls -
 **throttle = range + speed** (burn in to close + stream harder, back off to ease
 + open range), **analog flank** (lean to ease around the enemy front -> flank ->
 rear, proportional to deflection; quick jukes just dodge), and **up/down = vertical

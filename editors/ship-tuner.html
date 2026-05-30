@@ -863,8 +863,11 @@
       let hitFlash = 0; // ms remaining of the got-hit flash
       let hits = 0; // placeholder hit counter (real HP/damage is phase 4)
       let flankAngle = 0; // your azimuth around the enemy: 0 = its front, +/-PI = its rear
-      let range = 24; // duel range (throttle adjusts); scales the framed enemy
+      let range = 24; // duel range (throttle adjusts); scales the framed enemy + orbit radius
       let enemyShip = null; // { spec, front, side, rear } generated once per duel
+      let anchorX = 0; // the enemy's world point; the camera orbits this in a duel
+      let anchorY = 0;
+      let orbitBase = 0; // ship's starting angle around the anchor (flankAngle adds to it)
       function spawnTarget(i) {
         const ahead = 50 + Math.random() * 60;
         const lateral = (Math.random() - 0.5) * 26;
@@ -913,17 +916,20 @@
       function startDuel() {
         const t = targets[activeTarget];
         if (!t) return;
-        // snap to face the enemy + freeze the flight; the duel itself is framed on a
-        // fixed screen anchor (not the flight projection), so the camera never moves.
+        // snap to face the enemy and anchor the duel on its world point; the camera
+        // orbits this anchor, so flanking/ranging moves the starfield + dust around it.
         S.angle = Math.atan2(t.wy - S.worldY, t.wx - S.worldX);
         S.turnRate = 0;
         S.angVel = 0;
-        if (S.speedState < 1) S.speedState = 1; // baseline cruise so motion feel is alive
+        if (S.speedState < 1) S.speedState = 1; // baseline cruise so rumble/plume stay alive
         engaged = true;
         enemyShots = [];
         enemyFireTimer = 0;
         flankAngle = 0;
         range = TUNING.DUEL_START_RANGE;
+        anchorX = S.worldX + Math.cos(S.angle) * range;
+        anchorY = S.worldY + Math.sin(S.angle) * range;
+        orbitBase = Math.atan2(S.worldY - anchorY, S.worldX - anchorX);
         // a real procedural-ship enemy (pulled forward from phase 4) so flanking
         // actually reveals its side / rear facings.
         const eg = generateShipGrids(randomShipSpec((Math.random() * 1e9) | 0), {});
@@ -962,10 +968,11 @@
         if (activeTarget < 0) engaged = false;
 
         if (engaged && activeTarget >= 0) {
-          // FLANK DUEL: heading is frozen (no camera rotation) and the enemy is framed
-          // on a fixed screen anchor, but the ship KEEPS FLYING - speed/traverse run as
-          // in flight so the whole motion feel (streaming dust, camera rumble, engine
-          // plume, bank) carries over. It reads like an on-rails Star Fox pass.
+          // FLANK DUEL: the camera orbits the enemy's world anchor, so the full motion
+          // feel applies on every axis - flank sweeps it around (stars + dust pan
+          // left/right), range moves it in/out (streams forward/back), rumble + plume
+          // stay live. The enemy sprite is screen-anchored, so only the background
+          // conveys the orbit (no enemy spin).
           // throttle = range: pulse closes (more danger), stop backs off, cruise holds.
           const rr = (TUNING.RANGE_RATE * dt) / 1000;
           if (S.speedState === 2) range -= rr;
@@ -983,6 +990,15 @@
             -Math.PI,
             Math.PI,
           );
+          // orbit the enemy anchor: flank sweeps the camera around it (pans stars +
+          // dust), range is the orbit radius (in/out streams). Camera faces the anchor
+          // so the starfield pans with the orbit; the enemy sprite stays screen-framed.
+          const orbitAngle = orbitBase + flankAngle;
+          S.worldX = anchorX + Math.cos(orbitAngle) * range;
+          S.worldY = anchorY + Math.sin(orbitAngle) * range;
+          S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+          S.turnRate = 0;
+          S.angVel = 0;
           // fire loops anchored to the framed enemy (incoming fire = placeholder; the
           // per-angle thinning is piece 2, real enemy AI is phase 4).
           const ex = W / 2,
@@ -1157,9 +1173,9 @@
         if (Math.abs(S.speed - target) < 0.005) S.speed = target;
         // move in facing direction
         S.fwd = S.speed > 0.01 ? S.speed * deltaMs * TUNING.MOVE_SCALE : 0;
-        if (S.fwd) {
-          // In a duel the heading is frozen (turn gate below) so this streams the field
-          // straight ahead - the enemy is screen-anchored, so it stays framed regardless.
+        if (S.fwd && !(mode === 'combat' && engaged)) {
+          // Free-flight traverse. In a duel the camera position is owned by the orbital
+          // positioning in combatStep (it circles the enemy anchor), so this is gated.
           S.worldX += Math.cos(S.angle) * S.fwd;
           S.worldY += Math.sin(S.angle) * S.fwd;
         }
