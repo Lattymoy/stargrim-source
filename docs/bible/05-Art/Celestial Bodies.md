@@ -26,7 +26,7 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 **fbm range gotcha:** `fbm` averages octaves, so it clusters in ~[0.05, 0.46] around a ~0.245 mean, NOT [0,1]. Any threshold/normalization against fbm (sea level, cloud cover, etc.) must use that band; centering detail on 0.5 biases it dark. (The locked bodies tuned around this; new bodies should use the real bounds.)
 
-**Feature layers (variance of KIND):** beyond `varyTuning` (degree), optional seeded feature layers change a body's identity/silhouette. `rings.js` (planetary rings: tilted ellipse, near half over the planet / far half occluded, banding + Cassini gap + planet shadow; generic, gas giants opt in via RING_CHANCE). Queue: solar flares, night-side city lights, atmosphere types, more station modules, asteroid shapes. Feature gates + variation use `randSeed` (uniform Math.imul hash); `hashSeed` (lossy) stays for locked surface placement only.
+**Feature layers (variance of KIND):** beyond `varyTuning` (degree), optional seeded feature layers change a body's identity/silhouette. `rings.js` (planetary rings: tilted ellipse, near half over the planet / far half occluded, banding + Cassini gap + planet shadow; generic, gas giants opt in via RING_CHANCE). Queue: night-side city lights, atmosphere types, more station modules, asteroid shapes. Feature gates + variation use `randSeed` (uniform Math.imul hash); `hashSeed` (lossy) stays for locked surface placement only.
 
 **Per-instance variety:** `vary.js` `varyTuning(seed, base, specs)` jitters each body's structural params around its baseline, deterministically from the body seed, so two bodies of one type look distinct (band count, sea level, crater density, cloud cover, lava amount, ...). The LOCKED tuning is the CENTER; `VARIANCE` (0..1, default 0.6) scales the spread (0 = exact baseline). E.g. a temperate seed can push SEA_LEVEL past the land threshold for an all-ocean world. Baselines are unchanged.
 
@@ -38,14 +38,15 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 ## Bodies
 
-### Star (body #1, LOCKED 2026-05-29)
+### Star (body #1, LOCKED 2026-05-30)
 
 Tuner: `editors/class-editor.html`. Emissive disc:
 
 - Class-temperature ramps (yellow_dwarf, red_dwarf, red_giant, blue_giant, white_dwarf), 6 stops cool-limb -> white-hot core.
-- Limb darkening (`z^LIMB`), fbm granulation (freq / octaves / brightness floor), sparse flares (noise threshold -> brightness boost), dithered pixel corona (density falls off + cools toward the outer edge).
+- Limb darkening (`z^LIMB`), fbm granulation (freq / octaves / brightness floor), surface flare-speck brightening (noise threshold), and convective mottle. Per-class CHARACTER (`STAR_CHARACTER`): hot dense core, slow pulse, mottle strength, discrete sunspots (umbra + filamentary penumbra, mid-latitude, foreshortened, drift with rotation; count/size by class), white-dwarf crystallizing crack-crust, and corona strength.
+- Structured corona: a few helmet streamers (count 2-5 rolled per seed) with dark coronal-hole gaps, time shimmer; ~12% of stars roll NO corona; dense/dead stars carry little or none.
 - Soft radial bloom is a DISPLAY-scale effect, not part of the body sprite. In flight the scene owns the star glow (as the old renderer did), so the body canvas stays a tight disc.
-- Slow rotation scrolls granulation/flares.
+- Slow rotation scrolls the granulation + sunspots; the pulse rides `spec.time`.
 
 LOCKED at the `STAR_TUNING` defaults in `src/space/celestial/star.js` (shared across classes; class swaps only the ramp). Extracted from the tuner into the canonical module so flight + future bodies reuse one source of truth; the tuner now imports it and can't drift. BLOOM/BLOOM_R live tuner/scene-side (the scene owns the glow).
 
@@ -81,7 +82,7 @@ approval. Items below are CANDIDATES, not commitments.
 
 | Body                | Candidate procedural additions                                                                                                 |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Star                | Solar flares / prominences arcing off the limb; seeded sunspots; class-specific corona shape + density; occasional CME flicker |
+| Star                | LOCKED. Surface detail complete: granulation, sunspots, structured corona (+ no-corona roll), white-dwarf crust, pulse, mottle. Solar flares + cosmetic binary tried then removed - see [[abandoned-explorations]]. |
 | Gas giant           | More/varied storm ovals; band turbulence + eddies; polar vortex; differential band rotation; ring opt-in tuning                |
 | Rocky               | Impact rays; tectonic ridges/canyons; albedo patches; light polar frost on some seeds                                          |
 | Ice                 | Fracture lines; subsurface-ocean tint; cryovolcano plumes; fresh-ice bright patches                                            |
