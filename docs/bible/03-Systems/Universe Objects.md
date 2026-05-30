@@ -159,7 +159,7 @@ polish pass should add so the function reads at a glance.
 | **Temperate world** | The prize: liveable-ish, richest scavenging, creatures + allies | The rare green band; supports ecosystems (and horrors) | Biome tints, clouds, night-side life cues |
 | **Ice world** | Land for water/volatiles; cold-exposure survival | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
 | **Gas giant** | Ship-traversal section: dive into the atmosphere to search for resources while encountering strange beings (CANON) | Most dangerous + richest planet (risk/reward) | Bands + storms; ring opt-in |
-| **Moon** | Sub-world surface; common station/outpost host | Runs the band test around its planet | (inherits world hooks at small scale) |
+| **Moon** | Medium risk / medium reward (CANON): usually the safest expedition pick when avoiding the strain of planets/gas giants; difficulty can vary | Runs the band test around its planet; common station/outpost host | (inherits world hooks at small scale) |
 | **Asteroid / field** | Mine raw ore; navigate the field; ambush cover | Resource band; navigation hazard | Mineral-vein tints, metallic glint |
 | **Comet** | Harvest volatiles (water/fuel?); transient window | Moving hazard; seasonal resource | Tail streamers, nucleus jets |
 | **Cracked planetoid** | High-risk extraction of exposed core riches | Catastrophe site; molten hazard; possible anomaly | Molten rift, lava plumes |
@@ -182,6 +182,12 @@ This supersedes the earlier "no landing; go for the moons/rings" framing. Build 
 deferred: the dive leans on the flight system + the solar-system exploration pillar
 (both still prototype/spec), so the role is recorded now and the section is built
 when those land.
+
+### Moon gameplay (CANON, 2026-05-30)
+
+Medium risk / medium reward. The safer expedition pick when a player wants to
+avoid the strain of a full planet or a gas-giant dive. Difficulty can vary, but a
+moon is usually the safest choice.
 
 ---
 
