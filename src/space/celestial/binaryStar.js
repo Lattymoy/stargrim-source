@@ -14,7 +14,7 @@
 
 import { renderStar, STAR_TUNING } from './star.js';
 import { STAR_RAMP_RGB } from './palette.js';
-import { hash2 } from './noise.js';
+import { fbm } from './noise.js';
 
 let _canvas = null;
 let _ctx = null;
@@ -81,19 +81,24 @@ export function renderBinary(spec) {
   // ── accretion disk: donor material collected into a tilted ring around the
   // accretor, with a bright arc of matter orbiting on the time clock. Drawn
   // before the star so the accretor caps the disk's inner edge. ──
-  const diskRx = accNative * 0.98;
-  const diskRy = accNative * 0.4;
+  const diskRx = accNative * 1.05;
+  const diskRy = accNative * 0.42;
   const spin = time * 1.7;
-  for (let a = 0; a < Math.PI * 2; a += 0.045) {
-    for (let band = 0; band < 3; band++) {
-      const rr = 0.64 + band * 0.17;
+  const GL = STAR_TUNING.GRAN_LO;
+  const GO = STAR_TUNING.GRAN_OCT;
+  for (let a = 0; a < Math.PI * 2; a += 0.04) {
+    for (let band = 0; band < 5; band++) {
+      const rr = 0.5 + band * 0.13;
       const dxp = accX + Math.cos(a) * diskRx * rr;
       const dyp = midY + Math.sin(a) * diskRy * rr;
-      const orbit = 0.5 + 0.5 * Math.sin(a * 2 - spin); // moving bright arc
-      const idx = band === 0 ? 3 : 2;
-      if (hash2(Math.round(dxp), Math.round(dyp), seed + band) < 0.32 + 0.5 * orbit) {
-        setPx(ctx, dxp, dyp, ramp[idx]);
-      }
+      // same plasma as the body: granulation in disk coords, density shaded
+      const gv = fbm(a * 3.4, rr * 6 + spin * 0.3, seed ^ 0x5d1, GO);
+      const orbit = 0.5 + 0.5 * Math.sin(a * 2 - spin); // bright arc orbiting
+      const radial = 1 - (rr - 0.5) / 0.62; // hotter inner, cooler outer
+      const dens = (0.4 + 0.6 * orbit) * (0.45 + 0.55 * radial);
+      const b = dens * (GL + (1 - GL) * gv);
+      if (b < 0.2) continue; // granular edge
+      setPx(ctx, dxp, dyp, ramp[Math.max(1, Math.min(5, Math.round(b * 5)))]);
     }
   }
 
@@ -123,13 +128,18 @@ export function renderBinary(spec) {
     const ny = tx / tl;
     px = bx;
     py = by;
-    // travelling bright knots = clumps of matter moving toward the accretor
-    const hotKnot = Math.sin(u * 16 - time * 6) > 0.55;
-    const halfW = hotKnot ? 2 : 1;
+    // travelling clumps of matter (dense + hot) moving toward the accretor
+    const knot = Math.sin(u * 16 - time * 6);
+    const halfW = knot > 0.4 ? 2 : 1;
     for (let w = -halfW; w <= halfW; w++) {
       const ad = Math.abs(w);
-      const idx = ad === 0 ? (hotKnot ? 5 : 4) : ad === 1 ? 3 : 2;
-      setPx(ctx, bx + nx * w, by + ny * w, ramp[idx]);
+      // same plasma as the body: granulation + density through the ramp
+      const gv = fbm(u * 11 + 3, w * 0.8, seed ^ 0x2aa, GO);
+      const cross = 1 - ad / (halfW + 0.7);
+      const dens = cross * (0.5 + 0.5 * Math.max(0, knot));
+      const b = dens * (GL + (1 - GL) * gv) + (knot > 0.4 ? 0.22 : 0);
+      if (b < 0.2) continue;
+      setPx(ctx, bx + nx * w, by + ny * w, ramp[Math.max(1, Math.min(5, Math.round(b * 5)))]);
     }
   }
 
