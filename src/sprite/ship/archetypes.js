@@ -4,6 +4,10 @@
 // from (as opposed to randomShipSpec). Each `spec` is a full template;
 // pass it through sanitizeSpec before use. `class` matches the hull
 // profile (slab=scout, spindle=fighter, wedge=hauler).
+//
+// Seeds are chosen so the armed ships showcase the hardpoint range:
+// needle=lance, striker=trident, talon=spire, mule=bastion housing,
+// warden=orbital cluster, behemoth=orbital dual.
 // ─────────────────────────────────────────────────────────────────
 
 export const SHIP_ARCHETYPES = [
@@ -26,7 +30,7 @@ export const SHIP_ARCHETYPES = [
         anim: 'strobe',
       },
       wings: { span: 3, rootT: 0.4, style: 'delta', spoiler: 'swept', spoilerSlots: false },
-      weapons: { style: 'none', mount: 'wing', count: 0 },
+      weapons: { style: 'none', mount: 'wing', count: 0, system: 'arm' },
       greebles: { density: 0.3, seed: 11 },
       palette: { hull: 'ivory', accent: 'ion' },
     },
@@ -49,7 +53,7 @@ export const SHIP_ARCHETYPES = [
         anim: 'ripple',
       },
       wings: { span: 5, rootT: 0.4, style: 'delta', spoiler: 'vfin', spoilerSlots: false },
-      weapons: { style: 'none', mount: 'wing', count: 0 },
+      weapons: { style: 'none', mount: 'wing', count: 0, system: 'arm' },
       greebles: { density: 0.4, seed: 23 },
       palette: { hull: 'steelGrey', accent: 'ion' },
     },
@@ -72,8 +76,8 @@ export const SHIP_ARCHETYPES = [
         anim: 'surge',
       },
       wings: { span: 4, rootT: 0.45, style: 'straight', spoiler: 'wing', spoilerSlots: false },
-      weapons: { style: 'hardpoint', mount: 'nose', count: 1 },
-      greebles: { density: 0.35, seed: 31 },
+      weapons: { style: 'hardpoint', mount: 'nose', count: 1, system: 'arm' },
+      greebles: { density: 0.35, seed: 18 },
       palette: { hull: 'gunmetal', accent: 'toxic' },
     },
   },
@@ -96,8 +100,8 @@ export const SHIP_ARCHETYPES = [
         anim: 'pulse',
       },
       wings: { span: 6, rootT: 0.4, style: 'delta', spoiler: 'wing', spoilerSlots: true },
-      weapons: { style: 'hardpoint', mount: 'wing', count: 2 },
-      greebles: { density: 0.45, seed: 7 },
+      weapons: { style: 'hardpoint', mount: 'wing', count: 2, system: 'arm' },
+      greebles: { density: 0.45, seed: 13 },
       palette: { hull: 'gunmetal', accent: 'ion' },
     },
   },
@@ -119,8 +123,8 @@ export const SHIP_ARCHETYPES = [
         anim: 'surge',
       },
       wings: { span: 6, rootT: 0.45, style: 'forked', spoiler: 'dual', spoilerSlots: true },
-      weapons: { style: 'hardpoint', mount: 'wing', count: 3 },
-      greebles: { density: 0.5, seed: 13 },
+      weapons: { style: 'hardpoint', mount: 'wing', count: 3, system: 'arm' },
+      greebles: { density: 0.5, seed: 16 },
       palette: { hull: 'crimson', accent: 'ember' },
     },
   },
@@ -142,7 +146,7 @@ export const SHIP_ARCHETYPES = [
         anim: 'steady',
       },
       wings: { span: 7, rootT: 0.42, style: 'delta', spoiler: 'whale', spoilerSlots: true },
-      weapons: { style: 'hardpoint', mount: 'hull', count: 3 },
+      weapons: { style: 'hardpoint', mount: 'hull', count: 3, system: 'orbital' },
       greebles: { density: 0.5, seed: 19 },
       palette: { hull: 'steelGrey', accent: 'magenta' },
     },
@@ -166,7 +170,7 @@ export const SHIP_ARCHETYPES = [
         anim: 'steady',
       },
       wings: { span: 4, rootT: 0.4, style: 'straight', spoiler: 'whale', spoilerSlots: false },
-      weapons: { style: 'none', mount: 'hull', count: 0 },
+      weapons: { style: 'none', mount: 'hull', count: 0, system: 'arm' },
       greebles: { density: 0.55, seed: 41 },
       palette: { hull: 'sandTan', accent: 'bone' },
     },
@@ -189,7 +193,7 @@ export const SHIP_ARCHETYPES = [
         anim: 'steady',
       },
       wings: { span: 3, rootT: 0.4, style: 'none', spoiler: 'none', spoilerSlots: false },
-      weapons: { style: 'hardpoint', mount: 'hull', count: 1 },
+      weapons: { style: 'hardpoint', mount: 'hull', count: 1, system: 'arm' },
       greebles: { density: 0.5, seed: 47 },
       palette: { hull: 'gunmetal', accent: 'ion' },
     },
@@ -212,7 +216,7 @@ export const SHIP_ARCHETYPES = [
         anim: 'surge',
       },
       wings: { span: 5, rootT: 0.4, style: 'straight', spoiler: 'dual', spoilerSlots: true },
-      weapons: { style: 'hardpoint', mount: 'hull', count: 2 },
+      weapons: { style: 'hardpoint', mount: 'hull', count: 2, system: 'orbital' },
       greebles: { density: 0.6, seed: 53 },
       palette: { hull: 'voidBlack', accent: 'ember' },
     },
