@@ -45,6 +45,7 @@ export const STAR_TUNING = {
 // mottle:   convective cell contrast (signed)
 // spot/spotSize: discrete sunspots (count bias / radius scale); umbra + filamentary penumbra
 // crust:    crystallizing crack-crust (white dwarf): dark cooled crust + faint glowing crack filigree
+// corona:   per-class corona strength (0..1); seed can roll it to none
 // distort:  per-angle limb wobble (lumpy outline)
 // First-pass; tuned here against headless captures.
 export const STAR_CHARACTER = {
@@ -53,6 +54,7 @@ export const STAR_CHARACTER = {
     tone: 0.0,
     core: 0.34,
     coreTight: 4,
+    corona: 0.9,
     pulseAmp: 0.04,
     pulseRate: 0.9,
     mottle: 0.5,
@@ -66,6 +68,7 @@ export const STAR_CHARACTER = {
     tone: 0.0,
     core: 0.12,
     coreTight: 4,
+    corona: 0.6,
     pulseAmp: 0.05,
     pulseRate: 0.35,
     mottle: 0.18,
@@ -81,6 +84,7 @@ export const STAR_CHARACTER = {
     tone: 0.18,
     core: 0.0,
     coreTight: 4,
+    corona: 0.4,
     pulseAmp: 0.03,
     pulseRate: 0.2,
     mottle: 0.28,
@@ -95,6 +99,7 @@ export const STAR_CHARACTER = {
     tone: 0.1,
     core: 0.05,
     coreTight: 4,
+    corona: 1.0,
     pulseAmp: 0.18,
     pulseRate: 0.12,
     mottle: 0.5,
@@ -109,6 +114,7 @@ export const STAR_CHARACTER = {
     tone: 0.38,
     core: 0.4,
     coreTight: 6,
+    corona: 0.12,
     pulseAmp: 0.0,
     pulseRate: 0.0,
     mottle: 0.08,
@@ -155,6 +161,10 @@ export function renderStar(spec) {
   const ramp = STAR_RAMP_RGB[classId] || STAR_RAMP_RGB.yellow_dwarf;
   const ch = STAR_CHARACTER[classId] || STAR_CHARACTER.yellow_dwarf;
 
+  // hash2 returns [0,0.5); this lifts a roll to a true [0,1). (The dither below
+  // intentionally keeps raw hash2.)
+  const uni = (a, b, c) => hash2(a, b, c) * 2;
+
   const pulse = 1 + ch.pulseAmp * Math.sin(time * ch.pulseRate * TWO_PI);
 
   // Roll discrete sunspots: mid-latitude sites, foreshortened on the sphere,
@@ -162,9 +172,9 @@ export function renderStar(spec) {
   const spots = [];
   const spotCount = Math.round((ch.spot || 0) * 9);
   for (let i = 0; i < spotCount; i++) {
-    const h1 = hash2(i * 2 + 1, 7, seed ^ 0xa53);
-    const h2 = hash2(i * 2 + 2, 9, seed ^ 0xa53);
-    const h3 = hash2(i + 3, 13, seed ^ 0xb17);
+    const h1 = uni(i * 2 + 1, 7, seed ^ 0xa53);
+    const h2 = uni(i * 2 + 2, 9, seed ^ 0xa53);
+    const h3 = uni(i + 3, 13, seed ^ 0xb17);
     const latC = (h2 - 0.5) * 1.3; // bias toward mid-latitudes
     const rO = (0.13 + 0.2 * h3) * (0.6 + (ch.spotSize || 1) * 0.8);
     spots.push({
@@ -177,6 +187,18 @@ export function renderStar(spec) {
       salt: (seed ^ (i * 0x9e37)) >>> 0,
     });
   }
+
+  // Corona roll: strength from class, scaled + sometimes zeroed by seed (some
+  // stars have no corona). Streamer count + phase rolled per seed -> a few
+  // bright helmet streamers with dark coronal holes between them.
+  const cRoll = uni(seed & 1023, 31, seed ^ 0xc07a);
+  let coronaStrength = (ch.corona || 0) * (1 - (ch.crust || 0) * 0.9);
+  if (cRoll < 0.15) coronaStrength = 0;
+  else coronaStrength *= 0.75 + 0.5 * cRoll;
+  const streamerN = 2 + Math.floor(uni(7, seed & 511, seed ^ 0x5e1) * 4);
+  const sPhase = uni(11, seed & 255, seed ^ 0x5e1) * TWO_PI;
+  const sX0 = Math.cos(sPhase) * 3;
+  const sY0 = Math.sin(sPhase) * 3;
 
   const N = Math.max(8, Math.round(T.NATIVE));
   const cctx = ensureCanvas();
@@ -269,18 +291,31 @@ export function renderStar(spec) {
         data[o + 1] = c[1];
         data[o + 2] = c[2];
         data[o + 3] = 255;
-      } else if (dist <= coronaR) {
-        const t = (coronaR - dist) / (coronaR - rEff);
-        const streak = fbm(Math.cos(ang) * 3 + 50, Math.sin(ang) * 3 - 30, seed + 5, 2);
-        // dead/dense stars carry almost no corona; hot/giant stars carry more
-        const dens = T.CORONA_DENSITY * t * (0.6 + 0.8 * streak) * (1 - ch.crust * 0.9) * pulse;
-        if (dens > 0 && hash2(px, py, seed + 999) < dens) {
-          const idx = t > 0.6 ? 2 : t > 0.3 ? 1 : 0;
-          const c = ramp[idx];
-          data[o] = c[0];
-          data[o + 1] = c[1];
-          data[o + 2] = c[2];
-          data[o + 3] = Math.round(120 + 135 * t);
+      } else if (dist <= coronaR && coronaStrength > 0) {
+        // structured corona: bright streamers + dark coronal holes, shimmering
+        const sRaw = fbm(
+          Math.cos(ang) * streamerN + sX0,
+          Math.sin(ang) * streamerN + sY0,
+          seed + 5,
+          2,
+        );
+        const streamer = Math.pow(Math.max(0, (sRaw - 0.16) / 0.3), 1.5);
+        const reachFrac = 0.35 + 0.65 * Math.min(1, streamer);
+        const edge = rEff + reachFrac * (coronaR - rEff);
+        if (dist <= edge) {
+          const t = (edge - dist) / (edge - rEff);
+          const sh = 0.8 + 0.35 * Math.sin(time * 1.4 + ang * 3 + seed * 0.001);
+          const dens = T.CORONA_DENSITY * coronaStrength * t * (0.3 + streamer) * sh * pulse;
+          if (dens > 0 && hash2(px, py, seed + 999) < dens) {
+            const idx = t > 0.6 ? 2 : t > 0.3 ? 1 : 0;
+            const c = ramp[idx];
+            data[o] = c[0];
+            data[o + 1] = c[1];
+            data[o + 2] = c[2];
+            data[o + 3] = Math.round(110 + 140 * t);
+          } else {
+            data[o + 3] = 0;
+          }
         } else {
           data[o + 3] = 0;
         }
