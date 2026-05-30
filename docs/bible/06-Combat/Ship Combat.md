@@ -24,9 +24,11 @@ space shooters. Two encounter types:
 
 **1. Standard combat - fixed-camera flank duel.**
 
-- Closing on an enemy (within `ENGAGE_RANGE`) **stops both combatants** into a
-  duel on one screen: the camera is **frozen** (never rotates), the enemy is
-  framed ahead and pivots to face you. You **auto-fire** at it.
+- Closing on an enemy (within `ENGAGE_RANGE`) locks you into a duel on one screen:
+  the camera **heading is frozen** (never rotates) and the enemy is framed ahead,
+  pivoting to face you. But you **keep flying** - the full motion feel (streaming
+  dust, camera rumble, engine plume, bank) stays live, like an on-rails pass. You
+  **auto-fire** at the enemy.
 - **Throttle = range.** Pulse closes in (more danger, the enemy looms larger),
   stop backs off (safer), cruise holds - clamped, no fleeing.
 - **Strafe = analog flank + dodge.** Lean the stick to **ease around** the enemy
@@ -53,13 +55,16 @@ space shooters. Two encounter types:
   survive by not getting hit and by extracting, never by healing. Reinforces the
   hardcore-survival spine ([[Game Vision]], [[Universe Objects]]).
 
-**Engagement (CANON).** Combat is NOT flown. Closing inside `ENGAGE_RANGE` snaps
-both combatants to a stop in a fixed-camera duel (a Star Fox boss stand-off): the
-camera never rotates and you never traverse. Within it you have three controls -
-**throttle = range** (close for damage + danger, back off for safety), **strafe =
-dodge then flank** (nudge to juke, hold to travel around the enemy front -> flank
--> rear), and **up/down = vertical dodge**. The enemy pivots to face you and
-re-renders from discrete front / side / rear views as you flank (no camera spin).
+**Engagement (CANON).** Closing inside `ENGAGE_RANGE` locks you into a fixed-camera
+duel (a Star Fox boss pass): the camera **heading never rotates** and the enemy is
+framed on a fixed screen anchor - but you **keep flying**, so speed, streaming
+dust, camera rumble, engine plume and bank all stay live and combat feels like
+maneuvering at speed, not a frozen diorama. Within it you have three controls -
+**throttle = range + speed** (burn in to close + stream harder, back off to ease
++ open range), **analog flank** (lean to ease around the enemy front -> flank ->
+rear, proportional to deflection; quick jukes just dodge), and **up/down = vertical
+dodge**. The enemy pivots to face you and re-renders from discrete front / side /
+rear views as you flank (no camera spin).
 Position is tactical: the flank / rear is where fewer guns bear on you and where
 boss limbs get exposed. You cannot flee, turn away, or disengage; the fight ends
 only when the enemy dies. Commit, maneuver, do not run.
@@ -75,7 +80,7 @@ slice of the phase-4 enemy work forward.
 > Superseded this session: earlier cuts modelled combat as free-flight positioning
 > with a build/decay lock, a constrained turn, an orbit-at-range model, then a
 > fully static head-to-head. The fixed-camera flank duel above keeps the static
-> framing but restores range + flanking as live controls.
+> framing but restores range + flanking as live controls, and the flight motion feel (dust, rumble, plume) now carries through the duel.
 
 ---
 

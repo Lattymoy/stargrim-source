@@ -918,7 +918,7 @@
         S.angle = Math.atan2(t.wy - S.worldY, t.wx - S.worldX);
         S.turnRate = 0;
         S.angVel = 0;
-        S.speed = 0;
+        if (S.speedState < 1) S.speedState = 1; // baseline cruise so motion feel is alive
         engaged = true;
         enemyShots = [];
         enemyFireTimer = 0;
@@ -962,9 +962,10 @@
         if (activeTarget < 0) engaged = false;
 
         if (engaged && activeTarget >= 0) {
-          // FLANK DUEL: both stopped, camera frozen, enemy framed on a fixed anchor.
-          S.speed = 0;
-          S.fwd = 0;
+          // FLANK DUEL: heading is frozen (no camera rotation) and the enemy is framed
+          // on a fixed screen anchor, but the ship KEEPS FLYING - speed/traverse run as
+          // in flight so the whole motion feel (streaming dust, camera rumble, engine
+          // plume, bank) carries over. It reads like an on-rails Star Fox pass.
           // throttle = range: pulse closes (more danger), stop backs off, cruise holds.
           const rr = (TUNING.RANGE_RATE * dt) / 1000;
           if (S.speedState === 2) range -= rr;
@@ -1156,7 +1157,9 @@
         if (Math.abs(S.speed - target) < 0.005) S.speed = target;
         // move in facing direction
         S.fwd = S.speed > 0.01 ? S.speed * deltaMs * TUNING.MOVE_SCALE : 0;
-        if (S.fwd && !(mode === 'combat' && engaged)) {
+        if (S.fwd) {
+          // In a duel the heading is frozen (turn gate below) so this streams the field
+          // straight ahead - the enemy is screen-anchored, so it stays framed regardless.
           S.worldX += Math.cos(S.angle) * S.fwd;
           S.worldY += Math.sin(S.angle) * S.fwd;
         }
