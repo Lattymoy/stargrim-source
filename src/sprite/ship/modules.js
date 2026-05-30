@@ -711,7 +711,8 @@ function greeblesRear(grid, layout, P, spec) {
     const y = r.ebH + 1 + Math.floor(hash(i * 2 + 1, seed) * (r.deckH - 2));
     const half = Math.round(r.edgeAt(y));
     if (half < 3) continue;
-    const x = 1 + Math.floor(hash(i * 3 + 3, seed) * (half - 2));
+    const spineW = half >= 5 ? 1 : 0; // keep detail off the lit centreline
+    const x = spineW + 1 + Math.floor(hash(i * 3 + 3, seed) * Math.max(1, half - 2 - spineW));
     const col = hash(i * 5 + 9, seed) < 0.2 ? a[T.RIM] : h[T.DEEP];
     grid.set(-x, y, col);
     grid.set(x, y, col);
@@ -1135,10 +1136,13 @@ function cockpitFront(grid, layout, P) {
 
   // A windscreen: a rounded trapezoid of glass (wider/near at the
   // bottom), a dark frame, a mullion split, and a bright glint streak.
+  // Depth rule: each row is clamped to the hull half at that row, so a
+  // narrow-tuned body never lets the canopy spill past the hull edge.
   for (let dy = -half; dy <= half + 1; dy++) {
     const y = c.cy + dy;
     const u = (dy + half) / (2 * half + 1 || 1); // 0 top -> 1 bottom (near)
-    const wRow = Math.max(0, Math.round(mix(half * 0.5, half + 0.5, 1 - Math.abs(2 * u - 1))));
+    let wRow = Math.max(0, Math.round(mix(half * 0.5, half + 0.5, 1 - Math.abs(2 * u - 1))));
+    wRow = Math.min(wRow, Math.max(0, Math.round(f.edgeAt(y)) - 1)); // contain to hull
     for (let x = -wRow; x <= wRow; x++) {
       const edge = Math.abs(x) === wRow;
       const col = edge ? gl[T.DEEP] : x < 0 ? gl[T.SHADOW] : gl[T.MID_SHADOW];
@@ -1890,7 +1894,8 @@ function cockpitTop(grid, layout, P) {
   const gl = P.glass;
   const hw = c.half;
   for (let dy = -hw; dy <= hw; dy++) {
-    const w = Math.round(hw * (1 - Math.abs(dy) / (hw + 1)));
+    let w = Math.round(hw * (1 - Math.abs(dy) / (hw + 1)));
+    w = Math.min(w, Math.max(0, Math.round(t.edgeAt(c.cy + dy)) - 1)); // contain to hull
     for (let dx = -w; dx <= w; dx++) {
       const col = dy < 0 ? gl[T.LIGHT] : dx === 0 ? gl[T.RIM] : gl[T.BASE];
       grid.set(dx, c.cy + dy, col);
@@ -1912,7 +1917,8 @@ function greeblesTop(grid, layout, P, spec) {
     const y = t.hullY0 + 1 + Math.floor(hash(i * 2 + 1, seed) * (len - 2));
     const half = Math.round(t.edgeAt(y));
     if (half < 3) continue;
-    const x = 1 + Math.floor(hash(i * 3 + 3, seed) * (half - 2));
+    const spineW = half >= 5 ? 1 : 0; // keep detail off the lit centreline
+    const x = spineW + 1 + Math.floor(hash(i * 3 + 3, seed) * Math.max(1, half - 2 - spineW));
     const col = hash(i * 5 + 9, seed) < 0.2 ? a[T.RIM] : h[T.DEEP];
     grid.set(-x, y, col); // symmetric panel bits
     grid.set(x, y, col);
