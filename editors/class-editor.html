@@ -211,6 +211,7 @@
         <button id="var-btn">VARIANT</button>
         <button id="new-btn">NEW SEED</button>
         <button id="anim-btn" class="on">SPIN</button>
+        <button id="scale-btn">SCALE</button>
         <button id="tune-btn">TUNE</button>
       </div>
       <div id="zoom-bar">
@@ -269,6 +270,7 @@
       } from '../src/space/map/galaxyRender.js';
       import { UNIVERSE_RENDER_TUNING, renderUniverse } from '../src/space/map/universeRender.js';
       import { STAR_MAP_TUNING, renderStarMap } from '../src/space/map/starMap.js';
+      import { scaleFor, shipPxFor, shipLengths, formatSize } from '../src/space/scale.js';
       import { STATION_ACCENTS } from '../src/space/celestial/palette.js';
       import { hexRgb } from '../src/space/celestial/palette.js';
 
@@ -953,7 +955,8 @@
         varIdx = 0,
         seed = 77777,
         rot = 0,
-        anim = true;
+        anim = true,
+        showScale = false;
       function body() {
         return BODIES[BODY_KEYS[bodyIdx]];
       }
@@ -979,8 +982,12 @@
         if (bd.post) bd.post(T, vi, cxs, cys, surfaceR, scale);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(bodyC, dx, dy, drawN, drawN);
+        let scaleNote = '';
+        if (showScale)
+          scaleNote = drawScaleOverlay(cxs, cys, surfaceR * scale, BODY_KEYS[bodyIdx], bd.variants[vi]);
         document.getElementById('hud-ttl').textContent = `${bd.label}  ${bd.variants[vi]}`;
-        document.getElementById('hud-sub').textContent = `seed ${seed}   native ${N}px   x${scale}`;
+        document.getElementById('hud-sub').textContent =
+          `seed ${seed}   native ${N}px   x${scale}${scaleNote}`;
       }
 
       let last = performance.now();
@@ -1043,6 +1050,44 @@
         anim = !anim;
         animBtn.classList.toggle('on', anim);
       });
+      const scaleBtn = document.getElementById('scale-btn');
+      scaleBtn.addEventListener('click', () => {
+        showScale = !showScale;
+        scaleBtn.classList.toggle('on', showScale);
+      });
+
+      function drawShipGlyph(x, y, L) {
+        const w = Math.max(2, L * 0.55);
+        ctx.fillStyle = 'rgba(220,235,255,0.95)';
+        ctx.beginPath();
+        ctx.moveTo(x - L / 2, y);
+        ctx.lineTo(x + L / 2, y - w / 2);
+        ctx.lineTo(x + L / 2, y + w / 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      function drawScaleOverlay(cx, cy, bodyRpx, bodyKey, variant) {
+        const entry = scaleFor(bodyKey, variant);
+        if (!entry) return '  ·  SCALE n/a';
+        const ringR = bodyRpx * entry.perimeterMul;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(120,200,255,0.5)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const shipLen = shipPxFor(entry, bodyRpx);
+        const sx = cx + ringR;
+        drawShipGlyph(sx, cy, Math.max(shipLen, 3));
+        ctx.fillStyle = 'rgba(150,210,255,0.9)';
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(shipLen < 2 ? 'ship < 1px' : `ship ${shipLen.toFixed(1)}px`, sx + 10, cy + 3);
+        ctx.restore();
+        return `  ·  SCALE ${formatSize(entry)} · ${Math.round(shipLengths(entry))} ship-len · perim ${entry.perimeterMul}x`;
+      }
 
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {

@@ -184,3 +184,80 @@ Keep it pure + harness-tested like the rest of the space layer
   WHERE, with what risk-on-death). Defines the core risk/reward.
 - **Pillar reconciliation:** the old [[Game Vision]] pillars (crew-first) need
   re-alignment to the Stargrim solo-survival + recruitable-allies framing.
+
+---
+
+## Scale and the ship anchor (CANON intent, PROPOSED numbers)
+
+Scale is a REQUIRED data field on every physical class, pinned from the
+moment the class is defined, so the universe stays internally consistent
+even though no single view can show a ship next to both a derelict and a
+star. The objects span an absurd dynamic range (tens of metres to
+light-years), so there is no one ruler: scale is always relative to context.
+
+**The ship is the anchor unit.** `1 ship-length` is the reference stick
+(PROPOSED: `SHIP_LENGTH_M = 30`). Every class carries its true physical size;
+its on-screen size is derived from that true size relative to whatever it is
+shown against, then clamped to a sane range.
+
+Each physical class stores:
+
+```
+scale: {
+  realSize: number | [min, max],   // canonical physical size
+  unit: 'm' | 'km' | 'Rsun' | 'ly',
+  perimeterMul: number,            // no-fly standoff as a multiple of body radius
+}
+```
+
+**Render rule per context** (how true size maps to pixels):
+
+| Context | Rule |
+|---|---|
+| Proximity / flight | Near-to-scale for ship-scale objects (derelict, station, asteroid, comet nucleus). Planets/stars are deliberately NOT to scale (they would fill the sky): a compressed apparent-size curve + the readout carries the truth. The Punch-Out trick: honest where it reads, stylised where honesty is useless. |
+| Star map | Markers sized by RANK, not true scale (already how `starMap` draws planets). |
+| Galaxy / universe | Pure icon scale (node sprites). |
+
+Special cases: a black hole's and neutron star's "size" is the visible
+phenomenon (disk / magnetosphere), not the tiny true radius. A comet's size
+is its nucleus; the coma/tail are separate visual extents.
+
+---
+
+## Perimeter: the no-fly standoff (CANON)
+
+The player can NEVER fly directly into an object. Each object carries a
+**perimeter** (a no-fly boundary); approaching the ship is held at the
+perimeter, so it is never right at the sprite. Consequences:
+
+- Interaction (scavenge, dock, mine, scan) happens FROM the perimeter, not
+  by touching the object.
+- The perimeter is the closest the player ever gets, so it is the honest
+  reference distance for "how big does this look up close" - the scale
+  overlay places the ship ON the perimeter ring.
+- Stored as `perimeterMul` (PROPOSED: a multiple of the body's visual radius,
+  e.g. 1.2-2.0). In-game this maps to the existing `collisionRadius` /
+  `damageRadius` on generated bodies. (OPEN: whether the standoff also needs
+  an absolute ship-length floor so tiny objects keep a sane minimum gap.)
+
+---
+
+## Class Editor scale overlay (spec)
+
+A `SCALE` toggle in the Class Editor. When on, for physical classes it draws:
+
+1. The **perimeter ring** around the body (the no-fly boundary, at
+   `perimeterMul` x the body's drawn radius).
+2. The **player-ship silhouette** sitting on the perimeter ring, sized to
+   true relative scale (`shipPx = bodyDrawPx * shipReal / bodyReal`). When
+   that is sub-pixel (planets, stars) it collapses to a marker and the
+   readout carries the truth.
+3. A **readout**: real size + ship-length ratio + perimeter, e.g.
+   `1.4 km / 47 ship-lengths / perimeter 1.4x`.
+
+N/A for the map tiers (galaxy, universe) and ambience (backdrop).
+
+The scale data is the SSOT in `src/space/scale.js` (anchor + per-class
+realSize/unit/perimeterMul + helpers), read by the editor overlay now and by
+the flight view + sim later. Per-class numbers are PROPOSED until ratified
+as each class is defined.
