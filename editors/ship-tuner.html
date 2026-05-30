@@ -357,11 +357,22 @@
         // Combat (COMBAT mode: stationary head-to-head duel). All OPEN, tuned here.
         FIRE_RATE: 8, // player auto-fire shots/sec in a duel
         TARGET_COUNT: 3, // sandbox: how many targets in play
-        ENGAGE_RANGE: 40, // world units: closing inside this starts the head-to-head duel
-        DUEL_RANGE: 22, // world units: where the enemy is parked ahead during the duel
+        ENGAGE_RANGE: 40, // world units: closing inside this starts the duel
         ENEMY_FIRE_RATE: 1.5, // incoming bullets/sec (placeholder enemy fire)
         BULLET_SPEED: 90, // incoming bullet speed, screen px/sec
         HIT_RADIUS: 7, // screen px: how close a bullet must get to tag the ship
+        DUEL_START_RANGE: 24, // duel opening range
+        DUEL_MIN_RANGE: 12, // closest you can throttle in (most danger, biggest enemy)
+        DUEL_MAX_RANGE: 40, // farthest you can back off (no fleeing past it)
+        RANGE_RATE: 16, // world units/sec the throttle opens/closes range
+        FLANK_RATE: 1.6, // rad/sec you travel around the enemy while pinned
+        FLANK_PIN: 0.7, // strafe + offset fraction needed to start flanking (vs just dodging)
+        FRONT_ARC: 0.9, // |flankAngle| under this shows the enemy FRONT view
+        REAR_ARC: 0.9, // |flankAngle| within this of PI shows the REAR view (side between)
+        ENEMY_Y_FRAC: 0.3, // enemy vertical anchor (fraction of buffer H)
+        ENEMY_SCALE_REF: 54, // enemy sprite scale = REF / range
+        ENEMY_SCALE_MIN: 1.2,
+        ENEMY_SCALE_MAX: 5,
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -456,12 +467,14 @@
       // ── Ship sprite blit (rear/chase view) ──
       const off = document.createElement('canvas');
       const offCtx = off.getContext('2d');
-      function paintGrid(g) {
-        if (off.width !== g.width || off.height !== g.height) {
-          off.width = g.width;
-          off.height = g.height;
+      const enemyOff = document.createElement('canvas');
+      const enemyOffCtx = enemyOff.getContext('2d');
+      function paintGridInto(cv, cx, g) {
+        if (cv.width !== g.width || cv.height !== g.height) {
+          cv.width = g.width;
+          cv.height = g.height;
         }
-        const img = offCtx.createImageData(g.width, g.height);
+        const img = cx.createImageData(g.width, g.height);
         const d = img.data;
         for (const p of g.toFlatPixels()) {
           const o = (p.row * g.width + p.col) * 4;
@@ -471,7 +484,10 @@
           d[o + 2] = parseInt(c.slice(5, 7), 16);
           d[o + 3] = 255;
         }
-        offCtx.putImageData(img, 0, 0);
+        cx.putImageData(img, 0, 0);
+      }
+      function paintGrid(g) {
+        paintGridInto(off, offCtx, g);
       }
 
       function currentRcs() {
@@ -846,6 +862,9 @@
       let enemyFireTimer = 0;
       let hitFlash = 0; // ms remaining of the got-hit flash
       let hits = 0; // placeholder hit counter (real HP/damage is phase 4)
+      let flankAngle = 0; // your azimuth around the enemy: 0 = its front, +/-PI = its rear
+      let range = 24; // duel range (throttle adjusts); scales the framed enemy
+      let enemyShip = null; // { spec, front, side, rear } generated once per duel
       function spawnTarget(i) {
         const ahead = 50 + Math.random() * 60;
         const lateral = (Math.random() - 0.5) * 26;
@@ -866,6 +885,9 @@
         enemyShots = [];
         hits = 0;
         hitFlash = 0;
+        flankAngle = 0;
+        range = TUNING.DUEL_START_RANGE;
+        enemyShip = null;
       }
       function targetMetric(t) {
         const ca = Math.cos(S.angle),
@@ -891,16 +913,21 @@
       function startDuel() {
         const t = targets[activeTarget];
         if (!t) return;
-        // snap to face the enemy, park it dead-ahead at DUEL_RANGE, freeze both.
+        // snap to face the enemy + freeze the flight; the duel itself is framed on a
+        // fixed screen anchor (not the flight projection), so the camera never moves.
         S.angle = Math.atan2(t.wy - S.worldY, t.wx - S.worldX);
-        t.wx = S.worldX + Math.cos(S.angle) * TUNING.DUEL_RANGE;
-        t.wy = S.worldY + Math.sin(S.angle) * TUNING.DUEL_RANGE;
         S.turnRate = 0;
         S.angVel = 0;
         S.speed = 0;
         engaged = true;
         enemyShots = [];
         enemyFireTimer = 0;
+        flankAngle = 0;
+        range = TUNING.DUEL_START_RANGE;
+        // a real procedural-ship enemy (pulled forward from phase 4) so flanking
+        // actually reveals its side / rear facings.
+        const eg = generateShipGrids(randomShipSpec((Math.random() * 1e9) | 0), {});
+        enemyShip = { spec: eg.spec, front: eg.front, side: eg.side, rear: eg.rear };
       }
       function switchTarget() {
         if (!targets.length) return;
@@ -935,13 +962,33 @@
         if (activeTarget < 0) engaged = false;
 
         if (engaged && activeTarget >= 0) {
-          // STATIONARY HEAD-TO-HEAD: both stopped, camera frozen (set in startDuel).
-          // The only player movement is strafe (the joystick screen-offset, handled
-          // in step). Auto-fire at the parked enemy; dodge its incoming bullets.
+          // FLANK DUEL: both stopped, camera frozen, enemy framed on a fixed anchor.
           S.speed = 0;
           S.fwd = 0;
-          const t = targets[activeTarget];
-          const ep = projTarget(t);
+          // throttle = range: pulse closes (more danger), stop backs off, cruise holds.
+          const rr = (TUNING.RANGE_RATE * dt) / 1000;
+          if (S.speedState === 2) range -= rr;
+          else if (S.speedState === 0) range += rr;
+          range = clmp(range, TUNING.DUEL_MIN_RANGE, TUNING.DUEL_MAX_RANGE);
+          // dodge-then-flank: the existing screen-offset gives the springy lateral
+          // dodge; holding it pinned at the edge carries you around the enemy.
+          const maxOffX = W * TUNING.OFF_X;
+          const lat = joy.active ? joy.inputX : 0;
+          if (
+            Math.abs(lat) > TUNING.FLANK_PIN &&
+            Math.abs(S.shipOffX) > maxOffX * TUNING.FLANK_PIN &&
+            Math.sign(lat) === Math.sign(S.shipOffX)
+          ) {
+            flankAngle = clmp(
+              flankAngle + (Math.sign(lat) * (TUNING.FLANK_RATE * dt)) / 1000,
+              -Math.PI,
+              Math.PI,
+            );
+          }
+          // fire loops anchored to the framed enemy (incoming fire = placeholder; the
+          // per-angle thinning is piece 2, real enemy AI is phase 4).
+          const ex = W / 2,
+            ey = H * TUNING.ENEMY_Y_FRAC;
           const sx = W / 2 + S.shipOffX,
             sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
           fireTimer += dt;
@@ -950,17 +997,16 @@
             fireTimer -= iv;
             shots.push({ life: 70 });
           }
-          // enemy fire (placeholder - real enemy AI is phase 4): aimed shots.
           enemyFireTimer += dt;
           const eiv = 1000 / Math.max(0.5, TUNING.ENEMY_FIRE_RATE);
-          while (ep && enemyFireTimer >= eiv) {
+          while (enemyFireTimer >= eiv) {
             enemyFireTimer -= eiv;
-            const bx = sx - ep.x,
-              by = sy - ep.y,
+            const bx = sx - ex,
+              by = sy - ey,
               bd = Math.hypot(bx, by) || 1;
             enemyShots.push({
-              x: ep.x,
-              y: ep.y,
+              x: ex,
+              y: ey,
               vx: (bx / bd) * TUNING.BULLET_SPEED,
               vy: (by / bd) * TUNING.BULLET_SPEED,
               life: 4000,
@@ -986,8 +1032,17 @@
         shots = shots.filter((sh) => sh.life > 0);
         if (hitFlash > 0) hitFlash -= dt;
         if (combatHud) {
+          const fa = Math.abs(flankAngle);
+          const facing =
+            fa < TUNING.FRONT_ARC
+              ? 'front'
+              : fa > Math.PI - TUNING.REAR_ARC
+                ? 'rear'
+                : flankAngle < 0
+                  ? 'flank L'
+                  : 'flank R';
           combatHud.textContent = engaged
-            ? `DUEL  \u00b7  strafe to dodge  \u00b7  hits ${hits}`
+            ? `DUEL  \u00b7  R${Math.round(range)}  \u00b7  ${facing}  \u00b7  hits ${hits}`
             : `approaching  \u00b7  targets ${targets.length}`;
         }
       }
@@ -1028,47 +1083,68 @@
           ctx.fillStyle = `rgba(255,80,60,${Math.min(0.35, (hitFlash / 180) * 0.35)})`;
           ctx.fillRect(0, 0, W, H);
         }
-        // enemies (placeholder markers - real procedural-ship enemies are phase 4)
-        for (let i = 0; i < targets.length; i++) {
-          const p = projTarget(targets[i]);
-          if (!p || p.vy > TUNING.FIELD_CLIP * 2.4) continue;
-          const px = Math.round(p.x),
-            py = Math.round(p.y);
-          if (i !== activeTarget) {
-            ctx.fillStyle = 'rgba(150,180,210,0.5)';
-            ctx.fillRect(px - 1, py - 1, 3, 3);
-            continue;
+        if (engaged && enemyShip) {
+          // the framed enemy: facing chosen by flank angle (front/side/rear discrete
+          // views), scaled by range. Camera never moves; the enemy pivots to face you.
+          const ex = W / 2,
+            ey = H * TUNING.ENEMY_Y_FRAC;
+          const fa = Math.abs(flankAngle);
+          let grid,
+            mirror = false;
+          if (fa < TUNING.FRONT_ARC) grid = enemyShip.front;
+          else if (fa > Math.PI - TUNING.REAR_ARC) grid = enemyShip.rear;
+          else {
+            grid = enemyShip.side;
+            mirror = flankAngle < 0;
           }
-          const sz = engaged ? 6 : 4;
-          ctx.fillStyle = '#c8d6e8';
-          ctx.fillRect(px - sz, py - sz, sz * 2, sz * 2);
-          ctx.fillStyle = '#1a2330';
-          ctx.fillRect(px - sz + 1, py - sz + 1, sz * 2 - 2, sz * 2 - 2);
-          ctx.fillStyle = '#ff5a4a';
-          ctx.fillRect(px - 1, py - 1, 2, 2);
-          ctx.strokeStyle = engaged ? '#ff5a4a' : '#9fb6cc';
+          const sc = clmp(
+            TUNING.ENEMY_SCALE_REF / range,
+            TUNING.ENEMY_SCALE_MIN,
+            TUNING.ENEMY_SCALE_MAX,
+          );
+          paintGridInto(enemyOff, enemyOffCtx, grid);
+          const ew = grid.width * sc,
+            eh = grid.height * sc;
+          ctx.save();
+          ctx.translate(ex, ey);
+          if (mirror) ctx.scale(-1, 1);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(enemyOff, -ew / 2, -eh / 2, ew, eh);
+          ctx.restore();
+          ctx.strokeStyle = '#ff5a4a';
           ctx.lineWidth = 1;
-          drawBracket(px, py, sz + 4);
-        }
-        // player auto-fire tracers to the active enemy
-        const at = targets[activeTarget];
-        const ap = at ? projTarget(at) : null;
-        if (ap) {
+          drawBracket(ex, ey, Math.max(8, eh * 0.55));
+          // player auto-fire tracers up to the enemy
           for (const sh of shots) {
             ctx.strokeStyle = `rgba(255,210,120,${Math.max(0, sh.life / 70)})`;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(sx, sy - 6);
-            ctx.lineTo(ap.x, ap.y);
+            ctx.lineTo(ex, ey + eh * 0.25);
             ctx.stroke();
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(Math.round(ap.x) - 1, Math.round(ap.y) - 1, 2, 2);
           }
-        }
-        // incoming enemy bullets (dodge by strafing)
-        for (const eb of enemyShots) {
-          ctx.fillStyle = '#ff7a4a';
-          ctx.fillRect(Math.round(eb.x) - 1, Math.round(eb.y) - 1, 3, 3);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(Math.round(ex) - 1, Math.round(ey) - 1, 2, 2);
+          // incoming bullets (dodge by strafing)
+          for (const eb of enemyShots) {
+            ctx.fillStyle = '#ff7a4a';
+            ctx.fillRect(Math.round(eb.x) - 1, Math.round(eb.y) - 1, 3, 3);
+          }
+        } else {
+          // approach phase: target blips in the flight space
+          for (let i = 0; i < targets.length; i++) {
+            const p = projTarget(targets[i]);
+            if (!p || p.vy > TUNING.FIELD_CLIP * 2.4) continue;
+            const px = Math.round(p.x),
+              py = Math.round(p.y);
+            ctx.fillStyle = i === activeTarget ? 'rgba(200,220,240,0.85)' : 'rgba(150,180,210,0.5)';
+            ctx.fillRect(px - 1, py - 1, 3, 3);
+            if (i === activeTarget) {
+              ctx.strokeStyle = '#9fb6cc';
+              ctx.lineWidth = 1;
+              drawBracket(px, py, 6);
+            }
+          }
         }
       }
 
@@ -1343,10 +1419,19 @@
         { key: 'FIRE_RATE', min: 2, max: 20, step: 1 },
         { key: 'TARGET_COUNT', min: 1, max: 6, step: 1 },
         { key: 'ENGAGE_RANGE', min: 20, max: 100, step: 1 },
-        { key: 'DUEL_RANGE', min: 12, max: 40, step: 1 },
         { key: 'ENEMY_FIRE_RATE', min: 0.5, max: 6, step: 0.5 },
         { key: 'BULLET_SPEED', min: 30, max: 200, step: 10 },
         { key: 'HIT_RADIUS', min: 3, max: 14, step: 1 },
+        { key: 'DUEL_START_RANGE', min: 12, max: 40, step: 1 },
+        { key: 'DUEL_MIN_RANGE', min: 8, max: 30, step: 1 },
+        { key: 'DUEL_MAX_RANGE', min: 24, max: 60, step: 1 },
+        { key: 'RANGE_RATE', min: 4, max: 40, step: 1 },
+        { key: 'FLANK_RATE', min: 0.4, max: 4, step: 0.1 },
+        { key: 'FLANK_PIN', min: 0.4, max: 0.95, step: 0.05 },
+        { key: 'FRONT_ARC', min: 0.4, max: 1.4, step: 0.05 },
+        { key: 'REAR_ARC', min: 0.4, max: 1.4, step: 0.05 },
+        { key: 'ENEMY_Y_FRAC', min: 0.15, max: 0.45, step: 0.01 },
+        { key: 'ENEMY_SCALE_REF', min: 24, max: 96, step: 2 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {

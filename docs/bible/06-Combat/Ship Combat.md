@@ -22,13 +22,17 @@ Fought in the forward chase-cam flight (the [[Ship Sprite System]] ship under
 the tuned flight feel). Arcade space combat, inspiration from modern arcade
 space shooters. Two encounter types:
 
-**1. Standard combat - stationary head-to-head.**
+**1. Standard combat - fixed-camera flank duel.**
 
 - Closing on an enemy (within `ENGAGE_RANGE`) **stops both combatants** into a
-  fixed head-to-head on one screen: the camera is **frozen** (no rotation), the
-  enemy is parked facing you, neither flies.
-- You **auto-fire** at it. The **only** control is **strafing in 2D** (up / down /
-  left / right) to dodge its incoming fire.
+  duel on one screen: the camera is **frozen** (never rotates), the enemy is
+  framed ahead and pivots to face you. You **auto-fire** at it.
+- **Throttle = range.** Pulse closes in (more danger, the enemy looms larger),
+  stop backs off (safer), cruise holds - clamped, no fleeing.
+- **Strafe = dodge, then flank.** A nudge slides you sideways to dodge; holding it
+  pinned at the edge **carries you around** the enemy (front -> flank -> rear).
+  The enemy re-renders from that facing (discrete front / side / rear views, not a
+  spin), so position is tactical. Up / down is vertical dodge.
 - Committed until the enemy is dead - no flee, no disengage.
 - **Multiple enemies:** tap a button to switch which one you face.
 
@@ -48,16 +52,26 @@ space shooters. Two encounter types:
   hardcore-survival spine ([[Game Vision]], [[Universe Objects]]).
 
 **Engagement (CANON).** Combat is NOT flown. Closing inside `ENGAGE_RANGE` snaps
-both combatants to a stop in a fixed head-to-head (a Star Fox boss stand-off):
-camera locked, no rotation, no traverse. The **only** input is **strafe** (the 2D
-screen offset) to weave through incoming fire while you auto-fire back. You cannot
-move away, turn away, or disengage; the fight ends only when the enemy dies (or
-you do). The strafe-dodge is where skill lives, and it fits the hardcore spine:
-you commit, you do not get to run.
+both combatants to a stop in a fixed-camera duel (a Star Fox boss stand-off): the
+camera never rotates and you never traverse. Within it you have three controls -
+**throttle = range** (close for damage + danger, back off for safety), **strafe =
+dodge then flank** (nudge to juke, hold to travel around the enemy front -> flank
+-> rear), and **up/down = vertical dodge**. The enemy pivots to face you and
+re-renders from discrete front / side / rear views as you flank (no camera spin).
+Position is tactical: the flank / rear is where fewer guns bear on you and where
+boss limbs get exposed. You cannot flee, turn away, or disengage; the fight ends
+only when the enemy dies. Commit, maneuver, do not run.
 
-> Superseded this session: earlier cuts modelled combat as free-flight
-> positioning with a build/decay lock, then a constrained turn, then an
-> orbit-at-range model. All are replaced by the stationary head-to-head above.
+Control mapping (LOCKED): left/right = **dodge-then-flank** (the screen-offset
+dodge bleeds into flank travel once pinned at the edge); up/down = vertical dodge;
+throttle = range. Because flanking must reveal the enemy's side / rear, the duel
+enemy is a **real procedural ship** ([[Ships]]) rendered per facing - this pulls a
+slice of the phase-4 enemy work forward.
+
+> Superseded this session: earlier cuts modelled combat as free-flight positioning
+> with a build/decay lock, a constrained turn, an orbit-at-range model, then a
+> fully static head-to-head. The fixed-camera flank duel above keeps the static
+> framing but restores range + flanking as live controls.
 
 ---
 
@@ -65,7 +79,7 @@ you commit, you do not get to run.
 
 Almost nothing is from scratch - this arc mostly wires existing pieces together:
 
-- **Flight feel** (Ship Tuner, [[Space Integration Arc]]): the approach, and the strafe-dodge in the duel.
+- **Flight feel** (Ship Tuner, [[Space Integration Arc]]): the approach, and the duel's range (throttle) + dodge/flank (strafe).
 - **Hardpoint** (arm / orbital, [[Ship Sprite System]]): the weapon that
   auto-fires; its firing visuals are the "hardpoint visuals" half of this arc.
 - **Damage + death states** ([[Ship Sprite System]]): taking hits + destruction,
@@ -105,13 +119,20 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 
 1. **Combat stats** - BUILT. firepower + durability in `shipStats` (+ harness, in
    the Tuner's COMBAT readout). Model A locked.
-2. **Combat core (stationary head-to-head)** - BUILT (COMBAT mode). Approach in
-   free flight; closing inside `ENGAGE_RANGE` stops both into a fixed head-to-head
-   (camera frozen, enemy parked), strafe in 2D to dodge, auto-fire back, switch-
-   target button, no disengage. COMBAT sliders: FIRE_RATE, ENGAGE_RANGE,
-   DUEL_RANGE, ENEMY_FIRE_RATE, BULLET_SPEED, HIT_RADIUS, TARGET_COUNT. Enemies +
-   incoming fire are placeholders (real procedural-ship enemies = phase 4; arm /
-   orbital firing visuals = phase 3).
+2. **Combat core (fixed-camera flank duel)** - BUILDING (COMBAT mode), one piece
+   at a time:
+   - **Piece 1 - BUILT.** Approach in free flight; closing inside `ENGAGE_RANGE`
+     stops both into the duel. Throttle = range (scales the enemy), dodge-then-
+     flank on left/right + vertical dodge on up/down, auto-fire back, no disengage.
+     The enemy is a **real procedural ship** rendered per facing (front / side /
+     rear) and scaled by range. Sliders: FIRE_RATE, ENGAGE_RANGE, ENEMY_FIRE_RATE,
+     BULLET_SPEED, HIT_RADIUS, RANGE_RATE, DUEL_START/MIN/MAX_RANGE, FLANK_RATE,
+     FLANK_PIN, FRONT_ARC, REAR_ARC, ENEMY_Y_FRAC, ENEMY_SCALE_REF, TARGET_COUNT.
+   - **Piece 2 - next.** Incoming fire that thins / changes by your angle (front
+     dangerous, flank / rear safer).
+   - **Piece 3 - later.** Boss limbs exposed by flanking.
+   Incoming fire + enemy HP / death / loot are still placeholders (phase 4); arm /
+   orbital firing visuals are phase 3.
 3. **Hardpoint firing visuals** - the arm + orbital weapons actually firing
    (projectiles / beams, muzzle flash, travel, impacts) at the plume fidelity
    bar. Per system, one-by-one.
@@ -127,7 +148,7 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 
 ## Open decisions (OPEN)
 
-- **Duel tuning:** ENGAGE_RANGE, DUEL_RANGE framing, enemy fire rate / bullet speed / hit radius, strafe bounds. Tune in the sandbox.
+- **Duel tuning:** range band + rate, flank rate / pin, facing arcs, enemy scale + anchor, fire rate / bullet speed / hit radius. Tune in the sandbox.
 - **Lock trigger:** RESOLVED - range + firing arc (you must point at the target
   AND be close). Both are sliders; widen the arc toward pure-range if wanted.
 - **Boss limbs:** how destructible limbs map onto / extend the procedural ship
@@ -138,9 +159,10 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 - **Where combat lives:** RESOLVED - a FEEL / COMBAT mode tab in the Ship Tuner.
 - **Enemy AI depth:** approach patterns, strafing, formations - how smart foes
   are.
-- **Engagement-lock control:** RESOLVED + BUILT - stationary head-to-head: both
-  stop, camera frozen, 2D strafe to dodge, auto-fire back, no disengage. (The
-  orbit-at-range / constrained-turn / positioning-lock cuts were superseded.)
+- **Engagement control:** RESOLVED + BUILT (piece 1) - fixed-camera flank duel:
+  throttle = range, dodge-then-flank on left/right, vertical dodge on up/down,
+  auto-fire, no disengage. (The static head-to-head / orbit-at-range /
+  constrained-turn / positioning-lock cuts were superseded.)
 - **Disengage / extract:** RESOLVED - **you don't.** No extract from a fight; an
   engagement ends only when the enemy is destroyed (phase 4) or you die. Fits the
   hardcore nature.
