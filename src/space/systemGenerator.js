@@ -269,18 +269,58 @@ export function generatePlanetType(orbit, rng) {
 
 // ── Star classes ──
 
+// band = warm-zone CENTER on the 0..1 orbital ladder (0 = innermost orbit,
+// 1 = outermost); bandWidth = full width of that zone. Output (heat) is encoded
+// purely as where the band sits: hotter star -> band pushed outward, so the
+// inner system cooks. white_dwarf's band sits inside the star (negative), so no
+// orbit ever lands in it - a dead, all-cold system. THIS is the thermostat.
 const STAR_CLASSES = {
-  red_giant: { name: 'Red Giant', color: [220, 80, 40], size: 400, damageRadius: 60 },
-  blue_giant: { name: 'Blue Giant', color: [80, 140, 240], size: 110, damageRadius: 22 },
-  yellow_dwarf: { name: 'Yellow Dwarf', color: [240, 220, 100], size: 60, damageRadius: 15 },
-  white_dwarf: { name: 'White Dwarf', color: [230, 230, 250], size: 35, damageRadius: 10 },
-  red_dwarf: { name: 'Red Dwarf', color: [180, 60, 40], size: 40, damageRadius: 12 },
+  red_giant: {
+    name: 'Red Giant',
+    color: [220, 80, 40],
+    size: 400,
+    damageRadius: 60,
+    band: 0.68,
+    bandWidth: 0.26,
+  },
+  blue_giant: {
+    name: 'Blue Giant',
+    color: [80, 140, 240],
+    size: 110,
+    damageRadius: 22,
+    band: 0.85,
+    bandWidth: 0.24,
+  },
+  yellow_dwarf: {
+    name: 'Yellow Dwarf',
+    color: [240, 220, 100],
+    size: 60,
+    damageRadius: 15,
+    band: 0.48,
+    bandWidth: 0.32,
+  },
+  white_dwarf: {
+    name: 'White Dwarf',
+    color: [230, 230, 250],
+    size: 35,
+    damageRadius: 10,
+    band: -0.2,
+    bandWidth: 0.2,
+  },
+  red_dwarf: {
+    name: 'Red Dwarf',
+    color: [180, 60, 40],
+    size: 40,
+    damageRadius: 12,
+    band: 0.22,
+    bandWidth: 0.22,
+  },
 };
 
 /**
  * Look up a star class by id, falling back to yellow_dwarf.
  * @param {string} classId
- * @returns {{ name: string, color: number[], size: number, damageRadius: number }}
+ * @returns {{ name: string, color: number[], size: number, damageRadius: number, band: number, bandWidth: number }}
  */
 export function getStarClass(classId) {
   return STAR_CLASSES[classId] || STAR_CLASSES.yellow_dwarf;
@@ -330,11 +370,17 @@ function planetSizeFor(type, rng) {
   return Math.round(55 + rng() * 35); // 55-90
 }
 
-// Orbital band for a planet index within the system.
-function bandFor(index, count) {
-  const frac = count <= 1 ? 0 : index / (count - 1);
-  if (frac < 0.34) return 'inner';
-  if (frac < 0.67) return 'middle';
+// Orbital band for a planet, RELATIVE to the star's warm zone (the thermostat).
+// frac is the orbit's place on the 0..1 ladder; we compare it to the star's
+// band center, so the same orbit index is scorched around a hot star and frozen
+// around a dim one. inner = hotter than the band, middle = in it, outer = colder.
+function bandFor(index, count, star) {
+  const frac = count <= 1 ? 0.5 : index / (count - 1);
+  const center = star && typeof star.band === 'number' ? star.band : 0.48;
+  const halfW = (star && typeof star.bandWidth === 'number' ? star.bandWidth : 0.32) / 2;
+  const d = frac - center;
+  if (d < -halfW) return 'inner';
+  if (d <= halfW) return 'middle';
   return 'outer';
 }
 
@@ -372,7 +418,7 @@ export function generateSystem(seed) {
   let radius = 150 + rng() * 100; // first orbit 150-250
   for (let i = 0; i < planetCount; i++) {
     if (i > 0) radius += 90 + rng() * 120; // gap 90-210, strictly increasing
-    const band = bandFor(i, planetCount);
+    const band = bandFor(i, planetCount, star);
     const pType = generatePlanetType(band, rng);
     const name = generatePlanetName(rng);
     const size = planetSizeFor(pType.type, rng);
