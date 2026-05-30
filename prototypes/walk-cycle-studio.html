@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Walk-Cycle Studio — Project Pace</title>
+<style>
+  :root {
+    --bg: #0e1014;
+    --bg-2: #161922;
+    --bg-3: #1f2230;
+    --fg: #d8d8e2;
+    --fg-2: #8a8aa0;
+    --accent: #4a9eff;
+    --warn: #ffaa44;
+    --good: #88dd88;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 13px; line-height: 1.45;
+    margin: 0; padding: 8px;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; margin: 4px 0 8px; }
+  .meta { color: var(--fg-2); font-size: 11px; margin-bottom: 8px; }
+
+  /* Sticky control bar */
+  .controls {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--bg);
+    padding: 6px 0; margin-bottom: 8px;
+    border-bottom: 1px solid var(--bg-3);
+    display: flex; flex-wrap: wrap; gap: 6px;
+    overflow-x: auto;
+  }
+  button, select {
+    background: var(--bg-3); color: var(--fg);
+    border: 1px solid #2a2e40;
+    padding: 8px 12px; min-height: 44px;
+    border-radius: 4px;
+    font-family: inherit; font-size: 12px;
+    cursor: pointer; white-space: nowrap;
+  }
+  button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.good { background: #2a4a2a; color: var(--good); }
+  button:hover { filter: brightness(1.2); }
+
+  /* Frame strip */
+  .strip {
+    display: flex; gap: 4px; overflow-x: auto;
+    padding: 6px 0; margin-bottom: 8px;
+    background: var(--bg-2); border-radius: 4px;
+  }
+  .frame-slot {
+    flex: 0 0 auto;
+    background: var(--bg-3); border: 2px solid #2a2e40;
+    padding: 2px; border-radius: 3px;
+    cursor: pointer;
+    position: relative;
+  }
+  .frame-slot.active { border-color: var(--accent); }
+  .frame-slot canvas { display: block; image-rendering: pixelated; }
+  .frame-slot .label {
+    position: absolute; top: 2px; left: 4px;
+    background: rgba(0,0,0,0.6); color: var(--fg);
+    padding: 0 4px; font-size: 10px; border-radius: 2px;
+  }
+
+  /* Main editor + side panels */
+  .workspace {
+    display: grid; gap: 8px;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 900px) {
+    .workspace { grid-template-columns: 1fr 280px; }
+  }
+
+  .editor-panel {
+    background: var(--bg-2); border-radius: 4px; padding: 8px;
+  }
+  .editor-canvas-wrap {
+    overflow: auto; max-height: 70vh;
+    background: #0a0a0e; border-radius: 3px;
+    position: relative;
+  }
+  .editor-canvas-wrap canvas {
+    display: block; image-rendering: pixelated;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .side-panel {
+    background: var(--bg-2); border-radius: 4px; padding: 8px;
+  }
+  .panel-section { margin-bottom: 12px; }
+  .panel-section h2 {
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--fg-2); margin: 0 0 6px;
+  }
+
+  /* Palette */
+  .palette {
+    display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px;
+  }
+  .swatch {
+    aspect-ratio: 1 / 1; cursor: pointer;
+    border: 2px solid transparent;
+    border-radius: 2px;
+    min-height: 30px;
+  }
+  .swatch.active { border-color: #fff; }
+  .swatch.erase {
+    background: repeating-linear-gradient(45deg, #444, #444 4px, #222 4px, #222 8px);
+  }
+
+  /* Preview */
+  .preview-row {
+    display: flex; gap: 8px; align-items: flex-end;
+    background: var(--bg-3); padding: 8px; border-radius: 3px;
+  }
+  .preview-row canvas { image-rendering: pixelated; background: #0a0a0e; border-radius: 2px; }
+
+  /* Reference panel */
+  .ref-frames { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ref-frame { background: var(--bg-3); padding: 2px; border-radius: 2px; }
+  .ref-frame canvas { display: block; image-rendering: pixelated; }
+  .ref-frame .lbl { font-size: 9px; color: var(--fg-2); text-align: center; padding: 1px 0; }
+
+  /* Info readouts */
+  .info {
+    background: var(--bg-3); padding: 6px 8px; border-radius: 3px;
+    font-size: 11px; color: var(--fg-2);
+  }
+  .info strong { color: var(--fg); }
+
+  /* Export modal */
+  textarea {
+    width: 100%; min-height: 200px;
+    background: #0a0a0e; color: #b0d0ff;
+    border: 1px solid #2a2e40; border-radius: 3px;
+    font-family: inherit; font-size: 11px;
+    padding: 8px; resize: vertical;
+  }
+</style>
+</head>
+<body>
+  <h1>Walk-Cycle Studio</h1>
+  <p class="meta">
+    Authoring tool for the rigged-crew walking state. Each frame's body
+    runs (legs + torso + arms) are designed at pixel level. Head + hair
+    will be drawn separately via the standard rigged head system at runtime.
+  </p>
+
+  <div class="controls">
+    <button id="playBtn">▶ Play</button>
+    <button id="onionBtn" class="active">Onion: ON</button>
+    <button id="headBtn" class="active">Head preview: ON</button>
+    <button id="refBtn">Show reference</button>
+    <button id="undoBtn">Undo (Z)</button>
+    <button id="redoBtn">Redo (Shift+Z)</button>
+    <button id="clearFrameBtn">Clear frame</button>
+    <button id="exportBtn" class="good">Export JS</button>
+    <button id="importBtn">Import JS</button>
+  </div>
+
+  <!-- Frame strip -->
+  <div class="strip" id="frameStrip"></div>
+
+  <div class="workspace">
+    <!-- Editor canvas -->
+    <div class="editor-panel">
+      <div class="info" id="cursorInfo">— hover to inspect</div>
+      <div class="editor-canvas-wrap">
+        <canvas id="editor"></canvas>
+      </div>
+    </div>
+
+    <!-- Side: palette, preview, reference -->
+    <div class="side-panel">
+      <div class="panel-section">
+        <h2>Palette</h2>
+        <div class="palette" id="palette"></div>
+      </div>
+
+      <div class="panel-section">
+        <h2>Live preview</h2>
+        <div class="preview-row">
+          <canvas id="preview" width="200" height="220"></canvas>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h2>Reference (ALL_FRAMES.walk)</h2>
+        <div class="ref-frames" id="refFrames"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export/Import modal (hidden by default) -->
+  <div id="modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); z-index: 100; padding: 20px; overflow: auto;">
+    <div style="max-width: 800px; margin: 0 auto; background: var(--bg-2); padding: 16px; border-radius: 6px;">
+      <h2 id="modalTitle" style="margin-top: 0;">Export</h2>
+      <textarea id="modalText"></textarea>
+      <div style="margin-top: 8px; display: flex; gap: 8px;">
+        <button onclick="document.getElementById('modal').style.display='none'">Close</button>
+        <button id="modalCopy" class="good">Copy to clipboard</button>
+        <button id="modalApply" style="display: none;">Apply import</button>
+      </div>
+    </div>
+  </div>
+
+<script type="module">
+// ═══════════════════════════════════════════════════════════════════
+// WALK-CYCLE STUDIO
+//
+// Authoring tool for the rigged-crew walking state. Designs 8 body
+// keyframes (legs + torso + arms) at pixel level. The head is drawn
+// separately by the runtime (drawHeadAssembled) so authored hair
+// styles stay consistent across all animation states.
+// ═══════════════════════════════════════════════════════════════════
+
+// Canvas-space conventions (matching crew-rig-prototype.html):
+//   - World origin is feet center (x=0, y=0 = ground)
+//   - X positive = right (character faces right by default)
+//   - Y positive = up
+//   - Body span: x ∈ [-4, +5], y ∈ [0, 13]
+//   - Head pivot at world (0, 14), head extends y=14 to y=21
+const BODY_W = 10;   // -4 to +5 inclusive
+const BODY_H = 14;   // y=0 to y=13
+const X_MIN = -4;
+const Y_MIN = 0;
+const ZOOM = 28;     // editor zoom
+
+// Palette — tuned for the crew sprite character. Each row is a
+// material; multiple shades per material for proper pixel-art shading.
+const PALETTE = [
+  // Skin (peach, 5 shades)
+  ['#9f7450', '#b4845c', '#c7946a', '#d9a579', '#e7b88e', '#f0c7a1'],
+  // Shirt (navy blue, 4 shades)
+  ['#0f1828', '#1a2438', '#243054', '#3a4878'],
+  // Pants (brown, 4 shades)
+  ['#1a0e05', '#2c1a0e', '#48291a', '#5e3a23'],
+  // Boots (very dark)
+  ['#0a0608', '#16100c'],
+  // Belt (warm brown)
+  ['#33200e', '#5a3a1c'],
+  // Eye + pupil
+  ['#0a0608', '#fff6e5'],
+];
+const FLAT_PALETTE = PALETTE.flat();
+
+// 8 frames, each = array of {y, x, w, c} runs.
+// Initialized empty; loaded from localStorage if present.
+const NUM_FRAMES = 8;
+let frames = Array.from({ length: NUM_FRAMES }, () => []);
+
+let activeFrame = 0;
+let activeColor = '#243054';
+let onionSkin = true;
+let showHead = true;
+let showRef = false;
+let isPlaying = false;
+let playTime = 0;
+let playFps = 6;
+
+// History (per frame)
+let history = Array.from({ length: NUM_FRAMES }, () => []);
+let future = Array.from({ length: NUM_FRAMES }, () => []);
+
+// ─── Reference frames data ─────────────────────────────────────────
+// Loaded from crew-rig-prototype.html's ALL_FRAMES.walk via a fetch.
+let refWalkFrames = null;
+async function loadReference() {
+  try {
+    const res = await fetch('./crew-rig-prototype.html');
+    const html = await res.text();
+    // Find "walk: [" and then walk forward bracket-balancing until matching "]"
+    const startIdx = html.indexOf('walk: [');
+    if (startIdx < 0) { console.warn('walk: [ not found'); return; }
+    let depth = 0;
+    let i = startIdx + 'walk: '.length;
+    const arrStart = i;
+    let arrEnd = -1;
+    for (; i < html.length; i++) {
+      if (html[i] === '[') depth++;
+      else if (html[i] === ']') { depth--; if (depth === 0) { arrEnd = i + 1; break; } }
+    }
+    if (arrEnd < 0) { console.warn('walk array not closed'); return; }
+    const walkArr = html.slice(arrStart + 1, arrEnd - 1);
+
+    // Extract each frame block: { size: [...], anchorX: ..., runs: [...] }
+    // Bracket-balance walk to find each top-level { ... } block
+    const frameBlocks = [];
+    let bdepth = 0;
+    let bstart = -1;
+    for (let j = 0; j < walkArr.length; j++) {
+      if (walkArr[j] === '{') { if (bdepth === 0) bstart = j; bdepth++; }
+      else if (walkArr[j] === '}') { bdepth--; if (bdepth === 0 && bstart >= 0) { frameBlocks.push(walkArr.slice(bstart, j+1)); bstart = -1; } }
+    }
+    refWalkFrames = frameBlocks.map((blk) => {
+      const sz = blk.match(/size:\s*\[(\d+),\s*(\d+)\]/);
+      const ax = blk.match(/anchorX:\s*([-\d.]+)/);
+      // runs: extract all { y: N, x: N, w: N, c: "#xxx" }
+      const runs = [];
+      const runRe = /\{\s*y:\s*(-?\d+),\s*x:\s*(-?\d+),\s*w:\s*(\d+),\s*c:\s*"([^"]+)"\s*\}/g;
+      let rm;
+      while ((rm = runRe.exec(blk)) !== null) {
+        runs.push({ y: +rm[1], x: +rm[2], w: +rm[3], c: rm[4] });
+      }
+      return { size: sz ? [+sz[1], +sz[2]] : [6, 16], anchorX: ax ? +ax[1] : 2.5, runs };
+    });
+    console.log(`Loaded ${refWalkFrames.length} reference walk frames`);
+    renderRefFrames();
+  } catch (e) {
+    console.warn('Reference load failed:', e);
+  }
+}
+
+// ─── Persistence ──────────────────────────────────────────────────
+const STORAGE_KEY = 'walk-cycle-studio-v1';
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(frames));
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) frames = JSON.parse(raw);
+  } catch {}
+}
+
+// ─── Run helpers ──────────────────────────────────────────────────
+// Body coords: x in [X_MIN, X_MIN+BODY_W), y in [Y_MIN, Y_MIN+BODY_H)
+// In a frame's run list, every cell is stored as w=1 (no run-length
+// merging during editing — simpler). Export merges adjacent same-color.
+
+function getCell(frame, x, y) {
+  for (const r of frame) {
+    if (r.y === y && x >= r.x && x < r.x + r.w) return r.c;
+  }
+  return null;
+}
+function setCell(frame, x, y, color) {
+  // Remove any existing run that covers (x, y)
+  for (let i = 0; i < frame.length; i++) {
+    const r = frame[i];
+    if (r.y === y && x >= r.x && x < r.x + r.w) {
+      if (r.w === 1) { frame.splice(i, 1); i--; }
+      else {
+        // Split: keep parts before/after
+        const before = r.x < x ? { y: r.y, x: r.x, w: x - r.x, c: r.c } : null;
+        const after = x + 1 < r.x + r.w ? { y: r.y, x: x + 1, w: r.x + r.w - x - 1, c: r.c } : null;
+        frame.splice(i, 1); i--;
+        if (before) frame.push(before);
+        if (after) frame.push(after);
+      }
+    }
+  }
+  if (color) frame.push({ y, x, w: 1, c: color });
+}
+// Optimize a frame: merge adjacent w=1 runs of the same color
+function optimize(frame) {
+  const byY = {};
+  for (const r of frame) {
+    if (!byY[r.y]) byY[r.y] = [];
+    for (let i = 0; i < r.w; i++) byY[r.y].push({ x: r.x + i, c: r.c });
+  }
+  const out = [];
+  for (const y of Object.keys(byY).map(Number).sort((a,b)=>a-b)) {
+    const cells = byY[y].sort((a,b) => a.x - b.x);
+    let i = 0;
+    while (i < cells.length) {
+      let j = i;
+      while (j + 1 < cells.length && cells[j+1].x === cells[j].x + 1 && cells[j+1].c === cells[i].c) j++;
+      out.push({ y, x: cells[i].x, w: j - i + 1, c: cells[i].c });
+      i = j + 1;
+    }
+  }
+  return out;
+}
+
+// ─── History (per frame) ──────────────────────────────────────────
+function pushHistory(idx) {
+  history[idx].push(JSON.parse(JSON.stringify(frames[idx])));
+  if (history[idx].length > 40) history[idx].shift();
+  future[idx] = [];
+}
+function undo() {
+  if (history[activeFrame].length === 0) return;
+  future[activeFrame].push(JSON.parse(JSON.stringify(frames[activeFrame])));
+  frames[activeFrame] = history[activeFrame].pop();
+  save(); renderAll();
+}
+function redo() {
+  if (future[activeFrame].length === 0) return;
+  history[activeFrame].push(JSON.parse(JSON.stringify(frames[activeFrame])));
+  frames[activeFrame] = future[activeFrame].pop();
+  save(); renderAll();
+}
+
+// ─── Rendering ────────────────────────────────────────────────────
+// Editor canvas: shows active frame at high zoom, plus onion-skin of
+// previous frame (faint), plus optional head preview.
+const editor = document.getElementById('editor');
+editor.width = BODY_W * ZOOM;
+editor.height = (BODY_H + 10) * ZOOM;  // extra room above body for head
+const ectx = editor.getContext('2d');
+
+function worldToScreen(wx, wy) {
+  // wx in world coords (negative = left of center)
+  // wy in world coords (0 = ground, positive up)
+  // Screen origin: top-left, X to the right, Y down
+  // The character is rendered with bottom of body at editor bottom
+  const sx = (wx - X_MIN) * ZOOM;
+  const sy = editor.height - (wy - Y_MIN + 1) * ZOOM;
+  return [sx, sy];
+}
+function screenToWorld(sx, sy) {
+  const wx = Math.floor(sx / ZOOM) + X_MIN;
+  const wy = Math.floor((editor.height - sy) / ZOOM) + Y_MIN;
+  return [wx, wy];
+}
+
+function drawGrid() {
+  // Background
+  ectx.fillStyle = '#0a0a0e';
+  ectx.fillRect(0, 0, editor.width, editor.height);
+
+  // Ground line at y=0
+  const [, groundY] = worldToScreen(0, 0);
+  ectx.strokeStyle = '#3a3a48';
+  ectx.lineWidth = 1;
+  ectx.beginPath();
+  ectx.moveTo(0, groundY + ZOOM);
+  ectx.lineTo(editor.width, groundY + ZOOM);
+  ectx.stroke();
+
+  // Center vertical line at x=0
+  const [centerX] = worldToScreen(0, 0);
+  ectx.strokeStyle = '#252530';
+  ectx.beginPath();
+  ectx.moveTo(centerX, 0);
+  ectx.lineTo(centerX, editor.height);
+  ectx.stroke();
+
+  // Grid lines
+  ectx.strokeStyle = '#1a1a24';
+  ectx.lineWidth = 1;
+  for (let x = 0; x <= BODY_W; x++) {
+    ectx.beginPath();
+    ectx.moveTo(x * ZOOM, 0);
+    ectx.lineTo(x * ZOOM, editor.height);
+    ectx.stroke();
+  }
+  for (let y = 0; y <= BODY_H + 10; y++) {
+    ectx.beginPath();
+    ectx.moveTo(0, y * ZOOM);
+    ectx.lineTo(editor.width, y * ZOOM);
+    ectx.stroke();
+  }
+}
+
+function drawRuns(runs, alpha = 1) {
+  ectx.globalAlpha = alpha;
+  for (const r of runs) {
+    ectx.fillStyle = r.c;
+    const [sx, sy] = worldToScreen(r.x, r.y);
+    ectx.fillRect(sx, sy, r.w * ZOOM, ZOOM);
+  }
+  ectx.globalAlpha = 1;
+}
+
+// Simplified head silhouette for preview (small skull + hair)
+const HEAD_PREVIEW_RUNS = [
+  // Face skin
+  { y: 14, x: -2, w: 5, c: '#f7b87c' },
+  { y: 15, x: -2, w: 1, c: '#f1b086' },
+  { y: 15, x:  2, w: 1, c: '#f6ba7b' },
+  { y: 16, x: -2, w: 1, c: '#f9b177' },
+  { y: 16, x:  2, w: 1, c: '#feb887' },
+  // Eye
+  { y: 16, x:  0, w: 1, c: '#fff6e5' },
+  { y: 16, x:  1, w: 1, c: '#0a0608' },
+  { y: 15, x:  0, w: 1, c: '#fcf8f5' },
+  { y: 15, x:  1, w: 1, c: '#0a0608' },
+  // Forehead
+  { y: 17, x:  0, w: 3, c: '#f8b173' },
+  // Hair
+  { y: 18, x: -2, w: 6, c: '#3a2410' },
+  { y: 19, x: -2, w: 6, c: '#4f3018' },
+  { y: 20, x: -2, w: 6, c: '#623820' },
+  { y: 21, x: -1, w: 5, c: '#4f3018' },
+];
+
+function drawHeadPreview() {
+  drawRuns(HEAD_PREVIEW_RUNS, 0.5);
+}
+
+function renderEditor() {
+  drawGrid();
+  if (onionSkin) {
+    const prevIdx = (activeFrame - 1 + NUM_FRAMES) % NUM_FRAMES;
+    drawRuns(frames[prevIdx], 0.22);
+  }
+  if (showHead) drawHeadPreview();
+  drawRuns(frames[activeFrame], 1);
+}
+
+// ─── Frame strip thumbnails ───────────────────────────────────────
+function renderStrip() {
+  const strip = document.getElementById('frameStrip');
+  strip.innerHTML = '';
+  frames.forEach((frame, idx) => {
+    const slot = document.createElement('div');
+    slot.className = 'frame-slot' + (idx === activeFrame ? ' active' : '');
+    slot.dataset.idx = idx;
+    const lbl = document.createElement('div');
+    lbl.className = 'label';
+    lbl.textContent = idx;
+    slot.appendChild(lbl);
+    const cvs = document.createElement('canvas');
+    const tz = 6;  // thumbnail zoom
+    cvs.width = BODY_W * tz;
+    cvs.height = (BODY_H + 8) * tz;
+    const tctx = cvs.getContext('2d');
+    tctx.fillStyle = '#0a0a0e';
+    tctx.fillRect(0, 0, cvs.width, cvs.height);
+    // Head + body
+    const drawAt = (runs, alpha = 1) => {
+      tctx.globalAlpha = alpha;
+      for (const r of runs) {
+        tctx.fillStyle = r.c;
+        const sx = (r.x - X_MIN) * tz;
+        const sy = cvs.height - (r.y - Y_MIN + 1) * tz;
+        tctx.fillRect(sx, sy, r.w * tz, tz);
+      }
+      tctx.globalAlpha = 1;
+    };
+    if (showHead) drawAt(HEAD_PREVIEW_RUNS, 0.7);
+    drawAt(frame, 1);
+    slot.appendChild(cvs);
+    slot.addEventListener('click', () => {
+      activeFrame = idx;
+      renderAll();
+    });
+    strip.appendChild(slot);
+  });
+}
+
+// ─── Palette ──────────────────────────────────────────────────────
+function renderPalette() {
+  const pal = document.getElementById('palette');
+  pal.innerHTML = '';
+  // Erase swatch first
+  const erase = document.createElement('div');
+  erase.className = 'swatch erase' + (activeColor === null ? ' active' : '');
+  erase.title = 'Erase';
+  erase.addEventListener('click', () => { activeColor = null; renderPalette(); });
+  pal.appendChild(erase);
+  for (const c of FLAT_PALETTE) {
+    const sw = document.createElement('div');
+    sw.className = 'swatch' + (c === activeColor ? ' active' : '');
+    sw.style.background = c;
+    sw.title = c;
+    sw.addEventListener('click', () => { activeColor = c; renderPalette(); });
+    pal.appendChild(sw);
+  }
+}
+
+// ─── Live preview (animated cycle) ────────────────────────────────
+const preview = document.getElementById('preview');
+const pctx = preview.getContext('2d');
+const PREV_ZOOM = 8;
+function renderPreview(frameIdx) {
+  pctx.fillStyle = '#0a0a0e';
+  pctx.fillRect(0, 0, preview.width, preview.height);
+  const drawAt = (runs, alpha = 1) => {
+    pctx.globalAlpha = alpha;
+    for (const r of runs) {
+      pctx.fillStyle = r.c;
+      const sx = (r.x - X_MIN) * PREV_ZOOM + 20;
+      const sy = preview.height - (r.y - Y_MIN + 1) * PREV_ZOOM - 10;
+      pctx.fillRect(sx, sy, r.w * PREV_ZOOM, PREV_ZOOM);
+    }
+    pctx.globalAlpha = 1;
+  };
+  if (showHead) drawAt(HEAD_PREVIEW_RUNS, 1);
+  drawAt(frames[frameIdx], 1);
+  // Label
+  pctx.fillStyle = '#aaa';
+  pctx.font = '11px monospace';
+  pctx.fillText(`frame ${frameIdx} @ ${playFps}fps`, 4, 12);
+}
+
+// ─── Reference frames panel ───────────────────────────────────────
+function renderRefFrames() {
+  const wrap = document.getElementById('refFrames');
+  wrap.innerHTML = '';
+  if (!refWalkFrames) {
+    wrap.innerHTML = '<div style="color: #888; font-size: 11px;">loading…</div>';
+    return;
+  }
+  refWalkFrames.forEach((fr, idx) => {
+    const div = document.createElement('div');
+    div.className = 'ref-frame';
+    const cvs = document.createElement('canvas');
+    const z = 4;
+    cvs.width = fr.size[0] * z;
+    cvs.height = fr.size[1] * z;
+    const ctx = cvs.getContext('2d');
+    ctx.fillStyle = '#0a0a0e';
+    ctx.fillRect(0, 0, cvs.width, cvs.height);
+    for (const r of fr.runs) {
+      ctx.fillStyle = r.c;
+      ctx.fillRect(r.x * z, (fr.size[1] - 1 - r.y) * z, r.w * z, z);
+    }
+    div.appendChild(cvs);
+    const lbl = document.createElement('div');
+    lbl.className = 'lbl';
+    lbl.textContent = `ref ${idx}`;
+    div.appendChild(lbl);
+    wrap.appendChild(div);
+  });
+}
+
+// ─── Pointer handling ─────────────────────────────────────────────
+let isPainting = false;
+let paintColor = null;  // The color being applied during this drag
+
+function paintAt(clientX, clientY) {
+  const rect = editor.getBoundingClientRect();
+  const sx = (clientX - rect.left) * (editor.width / rect.width);
+  const sy = (clientY - rect.top) * (editor.height / rect.height);
+  const [wx, wy] = screenToWorld(sx, sy);
+  if (wx < X_MIN || wx >= X_MIN + BODY_W) return;
+  if (wy < Y_MIN || wy >= Y_MIN + BODY_H) return;
+  const cur = getCell(frames[activeFrame], wx, wy);
+  if (cur === paintColor) return;  // no-op
+  setCell(frames[activeFrame], wx, wy, paintColor);
+  renderEditor();
+  renderStripFrame(activeFrame);
+}
+
+function renderStripFrame(idx) {
+  // Only re-render that frame's thumbnail (cheaper than full rebuild)
+  const strip = document.getElementById('frameStrip');
+  const slot = strip.querySelector(`[data-idx="${idx}"]`);
+  if (!slot) return;
+  const cvs = slot.querySelector('canvas');
+  if (!cvs) return;
+  const tctx = cvs.getContext('2d');
+  const tz = 6;
+  tctx.fillStyle = '#0a0a0e';
+  tctx.fillRect(0, 0, cvs.width, cvs.height);
+  const drawAt = (runs, alpha = 1) => {
+    tctx.globalAlpha = alpha;
+    for (const r of runs) {
+      tctx.fillStyle = r.c;
+      const sx = (r.x - X_MIN) * tz;
+      const sy = cvs.height - (r.y - Y_MIN + 1) * tz;
+      tctx.fillRect(sx, sy, r.w * tz, tz);
+    }
+    tctx.globalAlpha = 1;
+  };
+  if (showHead) drawAt(HEAD_PREVIEW_RUNS, 0.7);
+  drawAt(frames[idx], 1);
+}
+
+editor.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  pushHistory(activeFrame);
+  paintColor = activeColor;  // null = erase
+  isPainting = true;
+  paintAt(e.clientX, e.clientY);
+  editor.setPointerCapture(e.pointerId);
+});
+editor.addEventListener('pointermove', (e) => {
+  // Update cursor info
+  const rect = editor.getBoundingClientRect();
+  const sx = (e.clientX - rect.left) * (editor.width / rect.width);
+  const sy = (e.clientY - rect.top) * (editor.height / rect.height);
+  const [wx, wy] = screenToWorld(sx, sy);
+  const cur = getCell(frames[activeFrame], wx, wy);
+  document.getElementById('cursorInfo').innerHTML = `<strong>frame ${activeFrame}</strong> · cursor: <strong>x=${wx}, y=${wy}</strong> · color: <strong>${cur || '—'}</strong>`;
+  if (isPainting) paintAt(e.clientX, e.clientY);
+});
+editor.addEventListener('pointerup', (e) => {
+  if (isPainting) save();
+  isPainting = false;
+});
+editor.addEventListener('pointercancel', () => { isPainting = false; });
+
+// ─── Animation playback ──────────────────────────────────────────
+let lastPlayTime = 0;
+function animLoop(t) {
+  if (isPlaying) {
+    if (lastPlayTime === 0) lastPlayTime = t;
+    const dt = (t - lastPlayTime) / 1000;
+    playTime += dt;
+    lastPlayTime = t;
+    const frameIdx = Math.floor(playTime * playFps) % NUM_FRAMES;
+    renderPreview(frameIdx);
+  } else {
+    lastPlayTime = 0;
+  }
+  requestAnimationFrame(animLoop);
+}
+requestAnimationFrame(animLoop);
+
+// ─── Buttons / keyboard ───────────────────────────────────────────
+document.getElementById('playBtn').addEventListener('click', () => {
+  isPlaying = !isPlaying;
+  document.getElementById('playBtn').textContent = isPlaying ? '⏸ Pause' : '▶ Play';
+  document.getElementById('playBtn').classList.toggle('active', isPlaying);
+  if (!isPlaying) renderPreview(activeFrame);
+});
+document.getElementById('onionBtn').addEventListener('click', () => {
+  onionSkin = !onionSkin;
+  document.getElementById('onionBtn').textContent = `Onion: ${onionSkin ? 'ON' : 'OFF'}`;
+  document.getElementById('onionBtn').classList.toggle('active', onionSkin);
+  renderAll();
+});
+document.getElementById('headBtn').addEventListener('click', () => {
+  showHead = !showHead;
+  document.getElementById('headBtn').textContent = `Head preview: ${showHead ? 'ON' : 'OFF'}`;
+  document.getElementById('headBtn').classList.toggle('active', showHead);
+  renderAll();
+});
+document.getElementById('refBtn').addEventListener('click', () => {
+  showRef = !showRef;
+  document.getElementById('refBtn').classList.toggle('active', showRef);
+  document.getElementById('refFrames').style.display = showRef ? 'flex' : 'none';
+});
+document.getElementById('refFrames').style.display = 'none';
+
+document.getElementById('undoBtn').addEventListener('click', undo);
+document.getElementById('redoBtn').addEventListener('click', redo);
+document.getElementById('clearFrameBtn').addEventListener('click', () => {
+  pushHistory(activeFrame);
+  frames[activeFrame] = [];
+  save(); renderAll();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowLeft') { activeFrame = (activeFrame - 1 + NUM_FRAMES) % NUM_FRAMES; renderAll(); }
+  else if (e.key === 'ArrowRight') { activeFrame = (activeFrame + 1) % NUM_FRAMES; renderAll(); }
+  else if (e.key === 'z' && !e.shiftKey) undo();
+  else if (e.key === 'Z' || (e.key === 'z' && e.shiftKey)) redo();
+  else if (e.key === ' ') { e.preventDefault(); document.getElementById('playBtn').click(); }
+});
+
+// ─── Export / Import ─────────────────────────────────────────────
+document.getElementById('exportBtn').addEventListener('click', () => {
+  // Emit JS array literal of optimized frames
+  const lines = ['// Walk-cycle frames — body runs (no head; head drawn by drawHeadAssembled at runtime)'];
+  lines.push('const WALK_BODY_FRAMES = [');
+  for (let i = 0; i < NUM_FRAMES; i++) {
+    const opt = optimize(frames[i]);
+    lines.push(`  // frame ${i}`);
+    lines.push('  [');
+    for (const r of opt) {
+      lines.push(`    { y:${String(r.y).padStart(2)}, x:${String(r.x).padStart(3)}, w:${r.w}, c:"${r.c}" },`);
+    }
+    lines.push('  ],');
+  }
+  lines.push('];');
+  showModal('Export — paste this into crew-rig-prototype.html', lines.join('\n'), null);
+});
+document.getElementById('importBtn').addEventListener('click', () => {
+  showModal('Import — paste a WALK_BODY_FRAMES = [...] block', '', (text) => {
+    // Parse: find arrays of {y,x,w,c} runs
+    const arrayMatches = text.match(/\[\s*(?:\{\s*y:[^}]*\}\s*,?\s*)*\]/g);
+    if (!arrayMatches || arrayMatches.length === 0) { alert('No frames parsed'); return; }
+    const newFrames = [];
+    for (const ar of arrayMatches.slice(0, NUM_FRAMES)) {
+      const runs = [];
+      const re = /\{\s*y:\s*(-?\d+),\s*x:\s*(-?\d+),\s*w:\s*(\d+),\s*c:\s*"([^"]+)"\s*\}/g;
+      let m;
+      while ((m = re.exec(ar)) !== null) {
+        runs.push({ y: +m[1], x: +m[2], w: +m[3], c: m[4] });
+      }
+      newFrames.push(runs);
+    }
+    while (newFrames.length < NUM_FRAMES) newFrames.push([]);
+    frames = newFrames;
+    save(); renderAll();
+    document.getElementById('modal').style.display = 'none';
+  });
+});
+function showModal(title, text, onApply) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalText').value = text;
+  document.getElementById('modalApply').style.display = onApply ? '' : 'none';
+  if (onApply) {
+    document.getElementById('modalApply').onclick = () => {
+      onApply(document.getElementById('modalText').value);
+    };
+  }
+  document.getElementById('modal').style.display = 'block';
+}
+document.getElementById('modalCopy').addEventListener('click', () => {
+  const text = document.getElementById('modalText').value;
+  navigator.clipboard.writeText(text).then(
+    () => { document.getElementById('modalCopy').textContent = 'Copied ✓'; setTimeout(() => document.getElementById('modalCopy').textContent = 'Copy to clipboard', 1500); },
+    () => alert('Clipboard failed — select all and copy manually')
+  );
+});
+
+// ─── Render everything ────────────────────────────────────────────
+function renderAll() {
+  renderEditor();
+  renderStrip();
+  renderPalette();
+  renderPreview(activeFrame);
+}
+
+// ─── Init ────────────────────────────────────────────────────────
+load();
+renderAll();
+loadReference();
+</script>
+</body>
+</html>

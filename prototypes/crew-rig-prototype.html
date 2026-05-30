@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Project Pace — Crew Rig Prototype</title>
+    <style>
+      :root {
+        --bg: #0a0a0a;
+        --panel: #181820;
+        --ink: #d0d0d8;
+        --ink-dim: #707078;
+        --accent: #4a9eff;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.4;
+        min-height: 100vh;
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 14px;
+        font-weight: normal;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        margin: 0 0 4px 0;
+      }
+      .sub {
+        color: var(--ink-dim);
+        margin-bottom: 8px;
+      }
+      canvas {
+        background: var(--panel);
+        display: block;
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+        image-rendering: -moz-crisp-edges;
+        image-rendering: crisp-edges;
+        border: 1px solid #222;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        padding: 10px;
+        background: var(--panel);
+        border: 1px solid #222;
+      }
+      .control {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .control label {
+        color: var(--ink-dim);
+        display: flex;
+        justify-content: space-between;
+      }
+      .control label span:last-child {
+        color: var(--accent);
+      }
+      .control input[type='range'] {
+        width: 100%;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+      .section-header {
+        grid-column: 1 / -1;
+        color: var(--ink-dim);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        font-size: 10px;
+        padding-top: 6px;
+        border-top: 1px solid #222;
+      }
+      .section-header:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+      button, .toggle {
+        background: #222;
+        color: var(--ink);
+        border: 1px solid #333;
+        padding: 6px 10px;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 12px;
+      }
+      button:hover, .toggle:hover { background: #2a2a32; }
+      .toggle.active {
+        background: var(--accent);
+        color: #000;
+        border-color: var(--accent);
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .row .label {
+        color: var(--ink-dim);
+        margin-right: 4px;
+      }
+      .legend {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 4px 12px;
+        padding: 8px 10px;
+        background: var(--panel);
+        border: 1px solid #222;
+        color: var(--ink-dim);
+        font-size: 11px;
+      }
+      .legend .dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      .dot.head { background: #ffce66; }
+      .dot.torso { background: #66a3ff; }
+      .dot.arm { background: #ff6688; }
+      .dot.leg { background: #66ddaa; }
+      .dot.bone { background: #888; }
+      .dot.target { background: #ff4444; }
+      .customize {
+        background: var(--panel);
+        border: 1px solid #28282e;
+        border-radius: 4px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .customize-header {
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-dim);
+        margin-bottom: 2px;
+        border-bottom: 1px solid #28282e;
+        padding-bottom: 6px;
+      }
+      .cust-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .cust-row label {
+        flex: 0 0 56px;
+        font-size: 12px;
+        color: var(--ink-dim);
+        text-transform: lowercase;
+        letter-spacing: 0.04em;
+      }
+      .cust-row input[type='color'] {
+        flex: 0 0 44px;
+        height: 30px;
+        background: transparent;
+        border: 1px solid #28282e;
+        border-radius: 3px;
+        padding: 1px;
+        cursor: pointer;
+      }
+      .cust-row input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+      .cust-row input[type='color']::-webkit-color-swatch { border: none; border-radius: 2px; }
+      .cust-row select {
+        flex: 1;
+        background: #0d0d11;
+        color: var(--ink);
+        border: 1px solid #28282e;
+        border-radius: 3px;
+        padding: 6px 8px;
+        font-family: inherit;
+        font-size: 12px;
+      }
+      .cust-row button {
+        background: #1c1c24;
+        color: var(--ink);
+        border: 1px solid #28282e;
+        border-radius: 3px;
+        padding: 6px 12px;
+        font-family: inherit;
+        font-size: 11px;
+        text-transform: lowercase;
+        letter-spacing: 0.08em;
+        cursor: pointer;
+      }
+      .cust-row button:hover { background: #25252e; }
+      .cust-row button:active { background: #15151b; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Crew Rig — Prototype 01</h1>
+      <div class="sub">
+        Piece 1 of the procedural sprite system. Joint skeleton + 2-bone IK,
+        pure 2D side-view, left/right facing via canvas flip. No body
+        geometry, no clothing, no walk yet — rig math only. IK ported from
+        project-fist <code>parts/constants.js</code>.
+      </div>
+
+      <canvas id="stage" width="360" height="320"></canvas>
+
+      <div class="row">
+        <span class="label">facing:</span>
+        <button class="toggle" data-facing="-1">&larr; left</button>
+        <button class="toggle active" data-facing="1">right &rarr;</button>
+        <span class="label" style="margin-left: 12px;">mode:</span>
+        <button class="toggle active" data-mode="static">static</button>
+        <button class="toggle" data-mode="idle">idle</button>
+        <button class="toggle" data-mode="walk">walking</button>
+        <button class="toggle" data-mode="weapon-hold">weapon hold</button>
+        <button class="toggle" data-mode="melee">melee swing</button>
+        <button class="toggle" data-mode="aim">aim</button>
+        <button class="toggle" data-mode="shoot">shoot</button>
+      </div>
+      <div class="row">
+        <span class="label">render:</span>
+        <button class="toggle active" data-render="rigged">rigged (parts at joints)</button>
+        <button class="toggle" data-render="flat">flat (reference)</button>
+        <button class="toggle" data-render="debug">debug (bones)</button>
+      </div>
+      <div class="row">
+        <span class="label">overlay:</span>
+        <button class="toggle" data-grid="off" id="gridToggle">grid coords: OFF</button>
+      </div>
+
+      <div class="legend">
+        <span><span class="dot head"></span>head pivot</span>
+        <span><span class="dot torso"></span>shoulder / hip</span>
+        <span><span class="dot arm"></span>elbow / hand</span>
+        <span><span class="dot leg"></span>knee / foot</span>
+        <span><span class="dot bone"></span>bone</span>
+        <span><span class="dot target"></span>IK target (when out of reach)</span>
+      </div>
+
+      <!-- ═══ Procedural Customization ═══ -->
+      <div class="customize" id="customize">
+        <div class="customize-header">customize</div>
+
+        <div class="cust-row">
+          <label>skin</label>
+          <input type="color" data-cust="skin.base" />
+        </div>
+
+        <div class="cust-row">
+          <label>hair</label>
+          <input type="color" data-cust="hair.base" />
+          <select data-cust="hair.style">
+            <option value="default">default</option>
+            <option value="buzzcut">buzzcut</option>
+            <option value="long">long</option>
+            <option value="bald">bald</option>
+          </select>
+        </div>
+
+        <div class="cust-row">
+          <label>eye</label>
+          <input type="color" data-cust="eye.base" />
+        </div>
+
+        <div class="cust-row">
+          <label>shirt</label>
+          <input type="color" data-cust="shirt.base" />
+          <select data-cust="shirt.texture">
+            <option value="solid">solid</option>
+            <option value="stripes">stripes</option>
+            <option value="speckle">speckle</option>
+            <option value="plaid">plaid</option>
+          </select>
+        </div>
+
+        <div class="cust-row">
+          <label>pants</label>
+          <input type="color" data-cust="pants.base" />
+          <select data-cust="pants.texture">
+            <option value="solid">solid</option>
+            <option value="stripes">stripes</option>
+            <option value="speckle">speckle</option>
+            <option value="plaid">plaid</option>
+          </select>
+        </div>
+
+        <div class="cust-row">
+          <label>shoes</label>
+          <input type="color" data-cust="shoes.base" />
+          <select data-cust="shoes.texture">
+            <option value="solid">solid</option>
+            <option value="stripes">stripes</option>
+            <option value="speckle">speckle</option>
+            <option value="plaid">plaid</option>
+          </select>
+        </div>
+
+        <div class="cust-row" style="justify-content: flex-end;">
+          <button id="randomize-look">randomize look</button>
+          <button id="reset-look">reset look</button>
+        </div>
+      </div>
+
+      <div class="controls" id="controls"></div>
+
+      <div class="row">
+        <button id="reset">reset</button>
+        <button id="randomize">randomize pose</button>
+        <button id="dump">dump joints to console</button>
+      </div>
+    </div>
+
+    <script type="module">
+      // ─── Rig — imported from src/crew-rig.mjs ─────────────────
+      // The rig (character renderer, walk cycle, pose solver, head
+      // sprites, palette) was extracted to a shared ES module so
+      // movement-prototype.html (and future prototypes) can reuse
+      // it without duplicating ~4500 lines.
+      import {
+        init, setState, createDefaultPose,
+        drawRiggedIdle, drawRiggedWalk, drawWeaponHold, drawMeleeSwing,
+        drawHead, drawHeadAssembled, drawReferenceFrame, drawGround,
+        drawGridOverlay, drawJointLabels, drawRiggedPart, drawWalkFramePart,
+        resolveJoints, interpWalkKeyframes, recolor, dot, bone,
+        getCurrentFrame,
+        IDLE_PARTS, ALL_FRAMES, WALK_KEYFRAMES, WEAPON_HOLD_FRAMES,
+        MELEE_SWING_FRAMES, REST, JOINTS, JOINT_BY_NAME, FRAME_RATES,
+        DEFAULT_PALETTE, userPalette, savePalette,
+      } from '../src/crew-rig.mjs';
+
+      // ─── Prototype-local state ────────────────────────────────
+      // facing/mode/af are kept locally and pushed to the rig via
+      // setState() each frame. The UI handlers mutate the local
+      // copies; the tick loop syncs them to the rig before render.
+      const pose = createDefaultPose();
+      const defaultPose = createDefaultPose();
+      let facing = 1;
+      let mode = 'static';
+      let renderMode = 'rigged';
+      let gridOverlay = false;
+      let af = 0;
+      let lastFrameTime = 0;
+
+      // ─── Wire the rig to OUR canvas ───────────────────────────
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      init({ canvas });
+
+      function render() {
+        // Push the prototype's facing/mode/af into the rig before
+        // any draw call so resolveJoints and the mode-specific
+        // renderers see current values.
+        setState({ facing, mode, af });
+        ctx.fillStyle = '#181820';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawGround();
+        drawBody();
+        if (gridOverlay) drawGridOverlay(pose);
+      }
+
+      function drawBody() {
+        // 3 render modes:
+        //   'rigged' — body parts at joint positions (idle 1 only, for now)
+        //   'flat'   — flat reference grid (any anim frame)
+        //   'debug'  — bones + joints + procedural head
+        if (renderMode === 'rigged') {
+          if (mode === 'walk') {
+            drawRiggedWalk(pose);
+          } else if (mode === 'weapon-hold') {
+            drawWeaponHold(pose);
+          } else if (mode === 'melee') {
+            drawMeleeSwing(pose);
+          } else {
+            drawRiggedIdle(pose);
+          }
+          return;
+        }
+        if (renderMode === 'flat') {
+          drawReferenceFrame(getCurrentFrame(), pose);
+          return;
+        }
+
+        // debug mode — original bone/joint visualization
+        const j = resolveJoints(pose);
+
+        // Draw order: back limbs first so front limbs overlay on cross.
+        bone(j.hipMid.x, j.hipMid.y, j.shoulderMid.x, j.shoulderMid.y, pose, '#666');
+        bone(j.shoulderMid.x, j.shoulderMid.y, j.neck.x, j.neck.y, pose, '#666');
+        bone(j.neck.x, j.neck.y, j.headPivot.x, j.headPivot.y, pose, '#666');
+        bone(j.bShoulder.x, j.bShoulder.y, j.fShoulder.x, j.fShoulder.y, pose, '#444');
+        bone(j.bHip.x, j.bHip.y, j.fHip.x, j.fHip.y, pose, '#444');
+        // Back limbs.
+        bone(j.bShoulder.x, j.bShoulder.y, j.bElbow.x, j.bElbow.y, pose, '#5a5a5a');
+        bone(j.bElbow.x, j.bElbow.y, j.bHand.x, j.bHand.y, pose, '#5a5a5a');
+        bone(j.bHip.x, j.bHip.y, j.bKnee.x, j.bKnee.y, pose, '#5a5a5a');
+        bone(j.bKnee.x, j.bKnee.y, j.bFoot.x, j.bFoot.y, pose, '#5a5a5a');
+        // Front limbs.
+        bone(j.fShoulder.x, j.fShoulder.y, j.fElbow.x, j.fElbow.y, pose, '#aaa');
+        bone(j.fElbow.x, j.fElbow.y, j.fHand.x, j.fHand.y, pose, '#aaa');
+        bone(j.fHip.x, j.fHip.y, j.fKnee.x, j.fKnee.y, pose, '#aaa');
+        bone(j.fKnee.x, j.fKnee.y, j.fFoot.x, j.fFoot.y, pose, '#aaa');
+
+        // Head — pixel-art renderer (piece 5).
+        drawHead(j, pose);
+
+        // Joint dots — front brighter than back.
+        dot(j.shoulderMid.x, j.shoulderMid.y, pose, '#66a3ff', 2);
+        dot(j.fShoulder.x, j.fShoulder.y, pose, '#66a3ff');
+        dot(j.bShoulder.x, j.bShoulder.y, pose, '#3a6fb0');
+        dot(j.hipMid.x, j.hipMid.y, pose, '#66a3ff', 2);
+        dot(j.fHip.x, j.fHip.y, pose, '#66a3ff');
+        dot(j.bHip.x, j.bHip.y, pose, '#3a6fb0');
+        dot(j.fElbow.x, j.fElbow.y, pose, '#ff6688');
+        dot(j.bElbow.x, j.bElbow.y, pose, '#a04055');
+        dot(j.fHand.x, j.fHand.y, pose, '#ff6688');
+        dot(j.bHand.x, j.bHand.y, pose, '#a04055');
+        dot(j.fKnee.x, j.fKnee.y, pose, '#66ddaa');
+        dot(j.bKnee.x, j.bKnee.y, pose, '#3a8868');
+        dot(j.fFoot.x, j.fFoot.y, pose, '#66ddaa');
+        dot(j.bFoot.x, j.bFoot.y, pose, '#3a8868');
+
+        // Joint labels — name + tier color, drawn after dots so they
+        // sit on top in z-order.
+        drawJointLabels(j, pose);
+
+        // IK targets — sit on top of the hand if in reach, offset beyond
+        // when clamped (visual proof of the stretch limit).
+        dot(j.fTarget.x, j.fTarget.y, pose, '#ff4444', 2);
+        dot(j.bTarget.x, j.bTarget.y, pose, '#a02020', 2);
+      }
+
+      // ─────────────────────────────────────────────────────────
+      // Controls
+      // ─────────────────────────────────────────────────────────
+      const CONTROLS = [
+        { section: 'Camera' },
+        { key: 'zoom', label: 'zoom (px/unit)', min: 4, max: 20, step: 1 },
+        { section: 'Body' },
+        { key: 'bodyAngle', label: 'lean (rad)', min: -0.4, max: 0.4, step: 0.01 },
+        { section: 'Front arm target' },
+        { key: 'fHandX', label: 'F hand X (fwd)', min: -5, max: 15, step: 0.25 },
+        { key: 'fHandY', label: 'F hand Y', min: 0, max: 18, step: 0.25 },
+        { section: 'Back arm target' },
+        { key: 'bHandX', label: 'B hand X (fwd)', min: -15, max: 5, step: 0.25 },
+        { key: 'bHandY', label: 'B hand Y', min: 0, max: 18, step: 0.25 },
+        { section: 'Feet' },
+        { key: 'fFootX', label: 'F foot X', min: -3, max: 5, step: 0.25 },
+        { key: 'fFootY', label: 'F foot Y', min: -1, max: 4, step: 0.25 },
+        { key: 'bFootX', label: 'B foot X', min: -5, max: 3, step: 0.25 },
+        { key: 'bFootY', label: 'B foot Y', min: -1, max: 4, step: 0.25 },
+        { section: 'Walk (only active when walking)' },
+        { key: 'walkSpeed', label: 'speed (cadence)', min: 0.2, max: 4, step: 0.1 },
+        { key: 'walkStride', label: 'stride amp', min: 0.3, max: 3, step: 0.05 },
+        { key: 'walkLiftPeak', label: 'foot lift peak', min: 0.2, max: 4, step: 0.1 },
+        { key: 'walkKneePush', label: 'knee fwd push', min: 0, max: 4, step: 0.05 },
+        { key: 'walkHipSway', label: 'hip bob amp', min: 0, max: 2, step: 0.05 },
+        { section: 'Idle (only active when idle)' },
+        { key: 'idleSpeed', label: 'breath rate (rad/s)', min: 0.3, max: 4, step: 0.1 },
+        { key: 'idleBobAmp', label: 'body bob amp', min: 0, max: 0.8, step: 0.02 },
+        { key: 'idleShoulderAmp', label: 'shoulder lift amp', min: 0, max: 0.5, step: 0.02 },
+      ];
+
+      const controlsEl = document.getElementById('controls');
+      const liveValues = {};
+
+      for (const c of CONTROLS) {
+        if (c.section) {
+          const h = document.createElement('div');
+          h.className = 'section-header';
+          h.textContent = c.section;
+          controlsEl.appendChild(h);
+          continue;
+        }
+        const wrap = document.createElement('div');
+        wrap.className = 'control';
+        const lab = document.createElement('label');
+        const valSpan = document.createElement('span');
+        valSpan.textContent = pose[c.key].toFixed(2);
+        lab.innerHTML = `<span>${c.label}</span>`;
+        lab.appendChild(valSpan);
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = c.min;
+        inp.max = c.max;
+        inp.step = c.step;
+        inp.value = pose[c.key];
+        inp.addEventListener('input', () => {
+          pose[c.key] = parseFloat(inp.value);
+          valSpan.textContent = pose[c.key].toFixed(2);
+          render();
+        });
+        wrap.appendChild(lab);
+        wrap.appendChild(inp);
+        controlsEl.appendChild(wrap);
+        liveValues[c.key] = { inp, valSpan };
+      }
+
+      const facingButtons = document.querySelectorAll('.toggle[data-facing]');
+      facingButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          facing = parseInt(btn.getAttribute('data-facing'), 10);
+          facingButtons.forEach((b) => b.classList.toggle('active', b === btn));
+          render();
+        });
+      });
+
+      const renderButtons = document.querySelectorAll('.toggle[data-render]');
+      renderButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          renderMode = btn.getAttribute('data-render');
+          renderButtons.forEach((b) => b.classList.toggle('active', b === btn));
+          render();
+        });
+      });
+
+      // Grid coordinate overlay toggle.
+      const gridToggle = document.getElementById('gridToggle');
+      gridToggle.addEventListener('click', () => {
+        gridOverlay = !gridOverlay;
+        gridToggle.textContent = 'grid coords: ' + (gridOverlay ? 'ON' : 'OFF');
+        gridToggle.classList.toggle('active', gridOverlay);
+        render();
+      });
+
+      // ─────────────────────────────────────────────────────────
+      // Mode toggle + animation loop (pieces 2-4)
+      //
+      // RAF runs when mode is 'walk' or 'idle'. Static mode is single-
+      // render-on-input — no tick — so piece 1's static prototype
+      // experience is preserved.
+      //
+      // af accumulates pure elapsed time (seconds). Each mode applies
+      // its own speed multiplier inside resolveJoints, so walkSpeed
+      // doesn't leak into idle and vice versa.
+      // ─────────────────────────────────────────────────────────
+      const modeButtons = document.querySelectorAll('.toggle[data-mode]');
+      let rafHandle = null;
+      function tick(now) {
+        const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        af += dt;
+        render();
+        rafHandle = requestAnimationFrame(tick);
+      }
+      function startLoop() {
+        if (rafHandle != null) return;
+        lastFrameTime = performance.now();
+        rafHandle = requestAnimationFrame(tick);
+      }
+      function stopLoop() {
+        if (rafHandle != null) cancelAnimationFrame(rafHandle);
+        rafHandle = null;
+      }
+      modeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          mode = btn.getAttribute('data-mode');
+          modeButtons.forEach((b) => b.classList.toggle('active', b === btn));
+          af = 0;  // restart anim cycle when switching modes
+          if (mode === 'static') { stopLoop(); render(); }
+          else startLoop();
+        });
+      });
+
+      document.getElementById('reset').addEventListener('click', () => {
+        for (const k in defaultPose) pose[k] = defaultPose[k];
+        for (const k in liveValues) {
+          liveValues[k].inp.value = pose[k];
+          liveValues[k].valSpan.textContent = pose[k].toFixed(2);
+        }
+        af = 0;
+        render();
+      });
+
+      document.getElementById('randomize').addEventListener('click', () => {
+        for (const c of CONTROLS) {
+          if (c.section) continue;
+          // Don't randomize camera or anim-tuning params — they're
+          // calibration knobs, not pose state. User tunes anim explicitly.
+          if (c.key === 'zoom') continue;
+          if (c.key.startsWith('walk')) continue;
+          if (c.key.startsWith('idle')) continue;
+          pose[c.key] = c.min + Math.random() * (c.max - c.min);
+          liveValues[c.key].inp.value = pose[c.key];
+          liveValues[c.key].valSpan.textContent = pose[c.key].toFixed(2);
+        }
+        render();
+      });
+
+      document.getElementById('dump').addEventListener('click', () => {
+        console.log('pose:', JSON.parse(JSON.stringify(pose)));
+        console.log('facing:', facing, 'mode:', mode, 'af:', af);
+        console.log('joints:', resolveJoints(pose));
+      });
+
+      render();
+
+      // ─────────────────────────────────────────────────────────
+      // Customize panel wiring — palette + style + texture inputs
+      // ─────────────────────────────────────────────────────────
+      function setPath(obj, path, value) {
+        const keys = path.split('.');
+        let o = obj;
+        for (let i = 0; i < keys.length - 1; i++) {
+          if (!o[keys[i]]) o[keys[i]] = {};
+          o = o[keys[i]];
+        }
+        o[keys[keys.length - 1]] = value;
+      }
+      function getPath(obj, path) {
+        return path.split('.').reduce((o, k) => (o ? o[k] : undefined), obj);
+      }
+      function syncCustomizeUI() {
+        document.querySelectorAll('[data-cust]').forEach((el) => {
+          const path = el.getAttribute('data-cust');
+          const v = getPath(userPalette, path);
+          if (v != null) el.value = v;
+        });
+      }
+      document.querySelectorAll('#customize [data-cust]').forEach((el) => {
+        el.addEventListener('input', () => {
+          setPath(userPalette, el.getAttribute('data-cust'), el.value);
+          savePalette();
+          render();
+        });
+      });
+      const resetLookBtn = document.getElementById('reset-look');
+      if (resetLookBtn) {
+        resetLookBtn.addEventListener('click', () => {
+          Object.assign(userPalette, JSON.parse(JSON.stringify(DEFAULT_PALETTE)));
+          savePalette();
+          syncCustomizeUI();
+          render();
+        });
+      }
+      const randomBtn = document.getElementById('randomize-look');
+      if (randomBtn) {
+        randomBtn.addEventListener('click', () => {
+          // Random palette: hue-shift each base, keep luminance roughly
+          function randHex() {
+            const h = Math.random();
+            const s = 0.30 + Math.random() * 0.45;
+            const l = 0.20 + Math.random() * 0.45;
+            const [r, g, b] = hslToRgb(h, s, l);
+            return rgbToHex(r, g, b);
+          }
+          function randSkin() {
+            // Skin: warm hues only, mid lightness
+            const h = 0.04 + Math.random() * 0.06; // 14-36° (peach-amber range)
+            const s = 0.30 + Math.random() * 0.30;
+            const l = 0.35 + Math.random() * 0.40;
+            const [r, g, b] = hslToRgb(h, s, l);
+            return rgbToHex(r, g, b);
+          }
+          const hairStyles = ['default', 'buzzcut', 'bald'];
+          const textures = ['solid', 'stripes', 'speckle', 'plaid'];
+          userPalette.skin.base = randSkin();
+          userPalette.hair.base = randHex();
+          userPalette.hair.style = hairStyles[Math.floor(Math.random() * hairStyles.length)];
+          userPalette.eye.base = randHex();
+          userPalette.shirt.base = randHex();
+          userPalette.shirt.texture = textures[Math.floor(Math.random() * textures.length)];
+          userPalette.pants.base = randHex();
+          userPalette.pants.texture = textures[Math.floor(Math.random() * textures.length)];
+          userPalette.shoes.base = randHex();
+          userPalette.shoes.texture = textures[Math.floor(Math.random() * textures.length)];
+          savePalette();
+          syncCustomizeUI();
+          render();
+        });
+      }
+      syncCustomizeUI();
+
+    </script>
+  </body>
+</html>

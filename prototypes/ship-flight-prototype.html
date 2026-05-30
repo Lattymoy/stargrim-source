@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Ship Flight Prototype - Project Pace</title>
+    <style>
+      :root {
+        --bg: #06080c;
+        --text: #c8ceda;
+        --accent: #6fd3ff;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        background: #06080c;
+        touch-action: none;
+      }
+      #hud {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 8px 10px;
+        font-size: 11px;
+        line-height: 1.5;
+        pointer-events: none;
+        z-index: 5;
+        text-shadow: 0 1px 2px #000;
+      }
+      #hud .ship {
+        color: var(--accent);
+        font-weight: bold;
+      }
+      #gesture {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        touch-action: none;
+      }
+      #joy-base,
+      #joy-thumb {
+        position: absolute;
+        z-index: 4;
+        pointer-events: none;
+        border-radius: 50%;
+        display: none;
+      }
+      #joy-base {
+        width: 100px;
+        height: 100px;
+        margin: -50px 0 0 -50px;
+        border: 2px solid rgba(111, 211, 255, 0.35);
+        background: rgba(111, 211, 255, 0.06);
+      }
+      #joy-thumb {
+        width: 44px;
+        height: 44px;
+        margin: -22px 0 0 -22px;
+        background: rgba(111, 211, 255, 0.5);
+      }
+      #controls {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        z-index: 6;
+        display: flex;
+        gap: 6px;
+      }
+      #controls button,
+      #tune-panel button,
+      #ship-panel button {
+        font-family: inherit;
+        font-size: 11px;
+        padding: 7px 9px;
+        min-height: 34px;
+        background: #182234;
+        color: var(--text);
+        border: 1px solid #2a3a52;
+        border-radius: 4px;
+      }
+      #ship-panel button.on {
+        background: #1e4a63;
+        border-color: var(--accent);
+        color: #eaf6ff;
+      }
+      #tune-panel,
+      #ship-panel {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 40%;
+        z-index: 10;
+        background: rgba(8, 11, 18, 0.9);
+        padding: 12px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        border-top: 1px solid #2a3a52;
+        border-radius: 12px 12px 0 0;
+      }
+      #tune-panel.hidden,
+      #ship-panel.hidden {
+        display: none;
+      }
+      #tune-panel h2,
+      #ship-panel h2 {
+        font-size: 13px;
+        margin-bottom: 8px;
+        color: var(--accent);
+      }
+      #tune-head {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .slider-row {
+        margin-bottom: 12px;
+      }
+      .slider-row label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        margin-bottom: 4px;
+      }
+      .slider-row .val {
+        color: var(--accent);
+      }
+      .track {
+        position: relative;
+        height: 30px;
+        touch-action: pan-y;
+      }
+      .track-bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        margin-top: -2px;
+        background: #1d2940;
+        border-radius: 2px;
+      }
+      .track-fill {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        height: 4px;
+        margin-top: -2px;
+        background: #3a6ea5;
+        border-radius: 2px;
+      }
+      .thumb {
+        position: absolute;
+        top: 50%;
+        margin-top: -14px;
+        width: 28px;
+        height: 28px;
+        margin-left: -14px;
+        background: var(--accent);
+        border-radius: 50%;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="stage"></canvas>
+      <div id="hud">
+        <div class="ship" id="hud-ship">-</div>
+        <div id="hud-stat">-</div>
+        <div id="hud-hint">swipe L/R turn · up/down throttle · joystick strafe + RCS</div>
+      </div>
+      <div id="controls">
+        <button id="ship-btn">SHIP</button>
+        <button id="tune-btn">TUNE</button>
+      </div>
+      <div id="gesture"></div>
+      <div id="joy-base"></div>
+      <div id="joy-thumb"></div>
+      <div id="ship-panel" class="hidden">
+        <div id="tune-head">
+          <h2>SHIP TEST</h2>
+          <button id="ship-close">CLOSE</button>
+        </div>
+        <div id="ship-name-row" style="margin-bottom: 10px; color: var(--accent)">-</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <button id="next-btn">NEXT SHIP &#9656;</button>
+          <button id="deploy-btn">DEPLOY</button>
+          <button id="dmg-btn">DMG 0</button>
+          <button id="dead-btn">&#128165; DESTROY</button>
+        </div>
+      </div>
+      <div id="tune-panel" class="hidden">
+        <div id="tune-head">
+          <h2>FLIGHT TUNING</h2>
+          <button id="tune-close">CLOSE</button>
+        </div>
+        <button id="copy-tune" style="margin-bottom: 10px">COPY TUNING</button>
+        <div id="sliders"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      // Flight sandbox: the faithful Starfire flight control scheme, with the
+      // solar system stripped out, flying the real Pace ship sprite (rear /
+      // chase view). For testing flight feel + the ship module's animation
+      // hooks (thrust, RCS, deploy, damage, death) in isolation.
+      import {
+        defaultShipSpec,
+        randomShipSpec,
+        sanitizeSpec,
+        generateShipGrids,
+        SHIP_ARCHETYPES,
+        shipName,
+        makeShipPalette,
+        computeLayout,
+      } from '../src/sprite/ship/index.js';
+
+      // ── Responsive virtual buffer (same model as space-flight-prototype) ──
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      const VIRTUAL_H = 568;
+      let W = 0,
+        H = 0;
+      function resize() {
+        const aspect = (window.innerWidth || 1) / (window.innerHeight || 1);
+        H = VIRTUAL_H;
+        W = Math.max(180, Math.round(VIRTUAL_H * aspect));
+        canvas.width = W;
+        canvas.height = H;
+        ctx.imageSmoothingEnabled = false;
+      }
+
+      // Flight constants. SWIPE_THRESHOLD fixed; the rest tunable.
+      const SWIPE_THRESHOLD = 30;
+      const TUNING = {
+        CRUISE_SPEED: 0.4,
+        PULSE_SPEED: 1.0,
+        ROTATE_RATE: 0.002, // heading change per (offset_frac * delta_ms)
+        TRAIL_RATE: 0, // ember-tail density (with speed)
+        TRAIL_LEN: 30, // plume length in px (with speed)
+        TRAIL_X: 0, // lateral nudge on the auto-placed emitters (px)
+        TRAIL_Y: 0, // depth nudge on the auto-placed emitters (+ = toward camera, px)
+        TRAIL_W: 1, // plume width multiplier (x the nozzle radius)
+        TRAIL_BEND: 3.9, // how far the plume angles when strafing
+        SPEED_LERP: 0.03, // speed easing toward target
+        MOVE_SCALE: 0.01, // world units per (speed*delta_ms)
+        SHIP_ACCEL: 0.003,
+        SHIP_DRAG: 0.96,
+        SHIP_MAX_VEL: 1.3,
+        SHIP_RETURN: 0.002,
+        SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
+        SHIP_Y_FRAC: 0.64, // ship vertical anchor as a fraction of buffer height
+        SHIP_BANK: 0.15, // how far the ship banks/angles when strafing (radians)
+      };
+
+      // ── State (faithful to SpaceScene flight; world bodies removed) ──
+      const S = {
+        worldX: 0,
+        worldY: 0,
+        angle: -Math.PI / 2,
+        speedState: 0,
+        speed: 0,
+        shipOffX: 0,
+        shipOffY: 0,
+        shipVelX: 0,
+        shipVelY: 0,
+      };
+
+      // ── Ship under test ──
+      const SHIP_LIST = [{ id: '__random', name: 'Random', random: true }, ...SHIP_ARCHETYPES];
+      let shipIdx = SHIP_LIST.indexOf(SHIP_ARCHETYPES.find((a) => a.id === 'striker'));
+      if (shipIdx < 0) shipIdx = 1;
+      let spec = defaultShipSpec();
+      let shipLabel = '-';
+      let deployTarget = 0,
+        deploy = 0;
+      const DMG_STEPS = [0, 0.4, 0.8];
+      let dmgIdx = 0;
+      let dead = false;
+
+      function loadShip(idx) {
+        const entry = SHIP_LIST[idx];
+        if (entry.random) {
+          spec = randomShipSpec((Math.random() * 1e9) | 0);
+          shipLabel = shipName(spec.hull.profile, spec.greebles.seed);
+        } else {
+          spec = sanitizeSpec(entry.spec);
+          shipLabel = entry.name;
+        }
+        const cls = { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' }[spec.hull.profile];
+        plumeRamp = buildPlumeRamp(spec);
+        // Auto-place plume emitters on this ship's actual nozzles (exact
+        // positions + radius from the layout), so placement is correct for
+        // every ship rather than a single fixed offset.
+        {
+          const rg = generateShipGrids(spec, {
+            phase: 0,
+            thrust: 0,
+            rcs: 'none',
+            deploy: 0,
+            damage: 0,
+            dead: false,
+          }).rear;
+          const lay = computeLayout(spec);
+          const W = rg.width,
+            H = rg.height,
+            ax = rg.anchorX;
+          shipEmitters = (lay.rear.nozzles || []).map((e) => ({
+            cgx: e.cx + ax + 0.5 - W / 2, // grid-centered X (cells)
+            cgy: H / 2 - 0.5 - e.cy, // grid-centered Y, +down (cells)
+            hw: e.r, // nozzle radius (cells)
+          }));
+        }
+        document.getElementById('hud-ship').textContent = `${shipLabel}  (${cls})`;
+        document.getElementById('ship-name-row').textContent = `${shipLabel}  (${cls})`;
+      }
+
+      // ── Ship sprite blit (rear/chase view) ──
+      const off = document.createElement('canvas');
+      const offCtx = off.getContext('2d');
+      function paintGrid(g) {
+        if (off.width !== g.width || off.height !== g.height) {
+          off.width = g.width;
+          off.height = g.height;
+        }
+        const img = offCtx.createImageData(g.width, g.height);
+        const d = img.data;
+        for (const p of g.toFlatPixels()) {
+          const o = (p.row * g.width + p.col) * 4;
+          const c = p.c;
+          d[o] = parseInt(c.slice(1, 3), 16);
+          d[o + 1] = parseInt(c.slice(3, 5), 16);
+          d[o + 2] = parseInt(c.slice(5, 7), 16);
+          d[o + 3] = 255;
+        }
+        offCtx.putImageData(img, 0, 0);
+      }
+
+      function currentRcs() {
+        // Inverted: a booster fires opposite the push (it pushes the ship that
+        // way). Joystick up -> down thruster, left -> right, etc.
+        if (joy.active) {
+          if (Math.abs(joy.inputX) >= Math.abs(joy.inputY)) {
+            if (joy.inputX > 0.3) return 'left';
+            if (joy.inputX < -0.3) return 'right';
+          } else {
+            if (joy.inputY < -0.3) return 'down';
+            if (joy.inputY > 0.3) return 'up';
+          }
+        }
+        return 'none';
+      }
+
+      // ── Booster plume: structured pixel-art exhaust from each nozzle ──
+      // A tapered, banded plume (hot core + sheath + shock diamonds, flickering)
+      // drawn straight off the nozzle, plus a sparse drifting ember tail. All
+      // snapped to the ship's pixel size and quantized; no blur/gradients.
+      const embers = [];
+      const EMBER_MAX = 160;
+      // cold edge -> hot core
+      // Plume colors come from each ship's own engine glow ramp (same palette
+      // the sprite uses), so every ship's exhaust matches its engine color.
+      function buildPlumeRamp(sp) {
+        const glow = makeShipPalette({
+          hull: sp.palette.hull,
+          accent: sp.palette.accent,
+          glass: sp.cockpit.tint,
+          glow: sp.engines.glow,
+        }).glow; // [DEEP, SHADOW, MID_SHADOW, BASE, LIGHT, RIM]
+        return [glow[0], glow[1], glow[3], glow[4], glow[5]]; // cold edge -> hot core
+      }
+      let plumeRamp = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
+      let shipEmitters = []; // per-ship plume emitter offsets (grid cells)
+      let plumeTick = 0;
+
+      // Emitter origins are tunable (TRAIL_X spacing, TRAIL_Y depth) in the
+      // ship's local frame, so the plume can be placed exactly on the nozzles.
+      function engineExits(sx, sy, rot) {
+        const sc = TUNING.SHIP_SCALE;
+        const c = Math.cos(rot),
+          s = Math.sin(rot);
+        const src = shipEmitters.length ? shipEmitters : [{ cgx: 0, cgy: 4, hw: 3 }];
+        return src.map((e) => {
+          const lx = e.cgx * sc + TUNING.TRAIL_X; // lateral nudge
+          const ly = e.cgy * sc + TUNING.TRAIL_Y; // depth nudge (+toward camera)
+          return {
+            x: sx + lx * c - ly * s,
+            y: sy + lx * s + ly * c,
+            r: Math.max(1, e.hw * sc * TUNING.TRAIL_W),
+          };
+        });
+      }
+
+      // Pseudo-noise for flicker (cheap, deterministic per slice/frame).
+      function pn(a) {
+        const s = Math.sin(a * 12.9898) * 43758.5453;
+        return s - Math.floor(s);
+      }
+
+      function drawPlume(dt, exits, rot, ign, velX) {
+        plumeTick += dt;
+        const PX = Math.max(2, Math.round(TUNING.SHIP_SCALE));
+        const dirX = -Math.sin(rot),
+          dirY = Math.cos(rot);
+        const perpX = dirY,
+          perpY = -dirX;
+        if (ign <= 0.02) return;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        const tphase = plumeTick * 0.03;
+        for (const e of exits) {
+          const len = (8 + ign * TUNING.TRAIL_LEN) * (0.92 + 0.08 * Math.sin(tphase * 1.7));
+          const steps = Math.max(1, Math.floor(len / PX));
+          for (let i = 0; i <= steps; i++) {
+            const d = i * PX;
+            const f = d / len; // 0 nozzle .. 1 tip
+            // per-slice flicker + lateral wander, and strafe bend (grows downstream)
+            const fl = 0.8 + 0.35 * pn(i * 1.7 + tphase);
+            const bend =
+              -velX * TUNING.TRAIL_BEND * f * f + (pn(i * 0.6 + tphase * 1.3) - 0.5) * PX * f;
+            // width: full at mouth, tapers to a point; widens slightly with speed
+            const halfW = Math.max(0, e.r * (1 - f * 0.92) * fl * (0.55 + 0.45 * ign));
+            // shock diamonds: periodic bright constrictions along the core
+            const diamond = Math.sin(f * Math.PI * 4 - tphase) > 0.55 ? 1.18 : 1;
+            const baseX = e.x + dirX * d + perpX * bend;
+            const baseY = e.y + dirY * d + perpY * bend;
+            for (let wv = -halfW; wv <= halfW; wv += PX) {
+              const rr = halfW > 0 ? Math.abs(wv) / halfW : 0; // 0 core .. 1 edge
+              const heat = (1 - f * 0.85) * diamond * (1 - rr * 0.7);
+              let tier;
+              if (heat > 0.85) tier = 4;
+              else if (heat > 0.62) tier = 3;
+              else if (heat > 0.38) tier = 2;
+              else if (heat > 0.18) tier = 1;
+              else tier = 0;
+              if (f > 0.8) tier = Math.max(0, tier - 1); // cool toward the tip
+              const px = e.x + dirX * d + perpX * (bend + wv);
+              const py = e.y + dirY * d + perpY * (bend + wv);
+              ctx.fillStyle = plumeRamp[tier];
+              ctx.fillRect(Math.floor(px / PX) * PX, Math.floor(py / PX) * PX, PX, PX);
+            }
+          }
+          // Emit drifting embers at the plume tip (dissipating tail).
+          const tipX = e.x + dirX * len,
+            tipY = e.y + dirY * len;
+          const emit = ign * TUNING.TRAIL_RATE * dt;
+          let n = Math.floor(emit) + (Math.random() < emit % 1 ? 1 : 0);
+          for (let k = 0; k < n && embers.length < EMBER_MAX; k++) {
+            const sp = 1.2 + Math.random() * 1.2;
+            embers.push({
+              x: tipX + perpX * (Math.random() - 0.5) * e.r,
+              y: tipY + perpY * (Math.random() - 0.5) * e.r,
+              vx: dirX * sp - velX * TUNING.TRAIL_BEND + perpX * (Math.random() - 0.5) * 0.8,
+              vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.8,
+              life: 1,
+              decay: 1 / (110 + ign * 220),
+            });
+          }
+        }
+        // Update + draw embers (cool tier of the ramp).
+        for (let i = embers.length - 1; i >= 0; i--) {
+          const p = embers[i];
+          p.x += p.vx * dt * 0.06;
+          p.y += p.vy * dt * 0.06;
+          p.life -= p.decay * dt;
+          if (p.life <= 0) {
+            embers.splice(i, 1);
+            continue;
+          }
+          const tier = p.life > 0.6 ? 2 : p.life > 0.3 ? 1 : 0;
+          ctx.fillStyle = plumeRamp[tier];
+          ctx.fillRect(Math.floor(p.x / PX) * PX, Math.floor(p.y / PX) * PX, PX, PX);
+        }
+        ctx.restore();
+      }
+
+      function tunePanelOpen() {
+        return !document.getElementById('tune-panel').classList.contains('hidden');
+      }
+
+      function drawShip(phase) {
+        const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
+        const grids = generateShipGrids(spec, {
+          phase,
+          thrust,
+          rcs: currentRcs(),
+          deploy,
+          damage: DMG_STEPS[dmgIdx],
+          dead,
+        });
+        const g = grids.rear;
+        paintGrid(g);
+        const sx = W / 2 + S.shipOffX;
+        const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+        const offFrac = S.shipOffX / (W * 0.35);
+        const tilt = Math.max(-1, Math.min(1, offFrac + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3));
+        const rot = tilt * TUNING.SHIP_BANK;
+        const w = g.width * TUNING.SHIP_SCALE,
+          h = g.height * TUNING.SHIP_SCALE;
+        // Ignition (engine flame) is gated by thrust inside the ship module now.
+        const ign = thrust;
+        const exits = dead ? [] : engineExits(sx, sy, rot);
+
+        // Ship sprite first...
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(rot);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(off, -w / 2, -h / 2, w, h);
+        ctx.restore();
+
+        // ...then the exhaust plume on top: in a forward chase cam the exhaust
+        // is the closest thing to the camera, so it reads in front of the ship.
+        drawPlume(frameDt, exits, rot, ign, S.shipVelX);
+
+        // While the TUNE panel is open, mark each plume emitter so it can be
+        // placed exactly on the nozzles (TRAIL_X / TRAIL_Y / TRAIL_W).
+        if (tunePanelOpen()) {
+          ctx.save();
+          ctx.fillStyle = '#ff3df0';
+          for (const e of exits) {
+            const ex = Math.round(e.x),
+              ey = Math.round(e.y);
+            ctx.fillRect(ex - 1, ey - 5, 2, 11);
+            ctx.fillRect(ex - 5, ey - 1, 11, 2);
+            ctx.globalAlpha = 0.35;
+            ctx.fillRect(ex - e.r, ey - 1, e.r * 2, 2); // width guide
+          }
+          ctx.restore();
+        }
+      }
+
+      // ── Renderer (faithful forward-perspective starfield; no bodies) ──
+      function cellHash(cx, cy, i) {
+        let h = (cx * 374761 + cy * 668265 + i * 1013904223) >>> 0;
+        h = ((h >> 16) ^ h) * 0x45d9f3b;
+        h = ((h >> 16) ^ h) * 0x45d9f3b;
+        h = (h >> 16) ^ h;
+        return (h >>> 0) / 4294967296;
+      }
+
+      function render(phase) {
+        const camX = S.worldX,
+          camY = S.worldY,
+          camAngle = S.angle;
+        const cosA = Math.cos(camAngle),
+          sinA = Math.sin(camAngle);
+        const vpY = H * 0.28;
+
+        ctx.fillStyle = '#06080c';
+        ctx.fillRect(0, 0, W, H);
+
+        // Backdrop stars (fixed sky, shift with camera rotation)
+        const starCount = 120;
+        const time = performance.now() / 1000;
+        let starSeed = 12345;
+        const starRng = () => {
+          starSeed = (starSeed * 1664525 + 1013904223) >>> 0;
+          return starSeed / 4294967296;
+        };
+        const halfFov = Math.PI * 0.55;
+        for (let i = 0; i < starCount; i++) {
+          const worldAngle = starRng() * Math.PI * 2;
+          const skyY = starRng() * H * 0.7;
+          const baseBright = 40 + starRng() * 100;
+          const twinkles = starRng() < 0.15;
+          const twinkleSpeed = 1 + starRng() * 2;
+          const twinklePhase = starRng() * 6.28;
+          const warm = starRng() < 0.08;
+          let diff = worldAngle - camAngle;
+          diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          if (Math.abs(diff) > halfFov) continue;
+          const sxp = W / 2 - (diff / halfFov) * (W / 2);
+          const twinkle = twinkles
+            ? 0.3 + Math.sin(time * twinkleSpeed + twinklePhase) * 0.7
+            : 0.7 + Math.sin(time * 0.3 + worldAngle) * 0.1;
+          const b = Math.floor(baseBright * twinkle);
+          if (b < 4) continue;
+          ctx.fillStyle = warm
+            ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
+            : `rgb(${Math.floor(b * 0.85)},${Math.floor(b * 0.9)},${b})`;
+          ctx.fillRect(Math.floor(sxp), Math.floor(skyY), 1, 1);
+        }
+
+        // Space dust (grid-based, nearby parallax) - conveys speed + turn
+        const CELL = 5,
+          DUST_PER_CELL = 3,
+          GRID_RANGE = 8;
+        const cellX = Math.floor(camX / CELL),
+          cellY = Math.floor(camY / CELL);
+        for (let cy = cellY - GRID_RANGE; cy <= cellY + GRID_RANGE; cy++) {
+          for (let cx = cellX - GRID_RANGE; cx <= cellX + GRID_RANGE; cx++) {
+            for (let i = 0; i < DUST_PER_CELL; i++) {
+              const px = (cx + cellHash(cx, cy, i * 3)) * CELL;
+              const py = (cy + cellHash(cx, cy, i * 3 + 1)) * CELL;
+              const pz = (cellHash(cx, cy, i * 3 + 2) - 0.5) * 15;
+              const dx = px - camX,
+                dy = py - camY;
+              const vx = dx * sinA - dy * cosA;
+              const vy = dx * cosA + dy * sinA;
+              if (vy < 0.3 || vy > 10) continue;
+              const screenX = W / 2 + (vx / vy) * W * 0.45;
+              const screenY = vpY + (H * 0.35) / vy + (pz / vy) * H * 0.25;
+              if (screenX < -1 || screenX > W + 1 || screenY < -1 || screenY > H * 0.8) continue;
+              const bBase = 100 + cellHash(cx, cy, i * 3 + 7) * 155;
+              const bMul = Math.min(1, 1.5 / vy);
+              const b = Math.min(255, Math.floor(bBase * bMul));
+              if (b < 15) continue;
+              const tint = cellHash(cx, cy, i * 3 + 9) < 0.12;
+              ctx.fillStyle = tint
+                ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
+                : `rgb(${Math.floor(b * 0.8)},${Math.floor(b * 0.9)},${b})`;
+              const sz = vy < 3 ? 2 : 1;
+              ctx.fillRect(Math.floor(screenX), Math.floor(screenY), sz, sz);
+            }
+          }
+        }
+
+        drawShip(phase);
+      }
+
+      // ── Sim step (faithful flight; orbits/collision/nearby removed) ──
+      function step(deltaMs) {
+        // speed
+        const target =
+          S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
+        S.speed += (target - S.speed) * TUNING.SPEED_LERP;
+        if (Math.abs(S.speed - target) < 0.005) S.speed = target;
+        // move in facing direction
+        if (S.speed > 0.01) {
+          S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+          S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+        }
+
+        // ship screen-offset physics (joystick nudge)
+        const maxOffX = W * 0.35,
+          maxOffY = H * 0.15,
+          shipBaseY = H * TUNING.SHIP_Y_FRAC;
+        if (joy.active) {
+          S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL;
+          S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL;
+        } else {
+          S.shipVelX -= S.shipOffX * TUNING.SHIP_RETURN;
+          S.shipVelY -= S.shipOffY * TUNING.SHIP_RETURN;
+        }
+        S.shipVelX *= TUNING.SHIP_DRAG;
+        S.shipVelY *= TUNING.SHIP_DRAG;
+        S.shipVelX = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelX));
+        S.shipVelY = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelY));
+        S.shipOffX += S.shipVelX;
+        S.shipOffY += S.shipVelY;
+        S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
+        S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
+        if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
+
+        // Rotation: driven by how far the ship is pushed left/right. Holding it
+        // to an edge rotates smoothly; centered = no rotation.
+        const offFrac = maxOffX ? S.shipOffX / maxOffX : 0;
+        S.angle -= offFrac * TUNING.ROTATE_RATE * deltaMs;
+
+        // deploy easing
+        deploy += (deployTarget - deploy) * 0.12;
+        if (Math.abs(deploy - deployTarget) < 0.01) deploy = deployTarget;
+      }
+
+      // ── HUD ──
+      const hudStat = document.getElementById('hud-stat');
+      function updateHud() {
+        const st = S.speedState === 2 ? 'PULSE' : S.speedState === 1 ? 'CRUISE' : 'STOP';
+        hudStat.textContent = `${st}  hdg ${(((S.angle * 180) / Math.PI) % 360).toFixed(0)}`;
+      }
+
+      // ── Input: joystick (ship offset) + swipe (turn / throttle) ──
+      const joy = {
+        active: false,
+        pointerId: null,
+        inputX: 0,
+        inputY: 0,
+        cx: 0,
+        cy: 0,
+        radius: 50,
+      };
+      const joyBaseEl = document.getElementById('joy-base');
+      const joyThumbEl = document.getElementById('joy-thumb');
+      // Floating joystick: the whole BOTTOM half is a strafe stick whose
+      // origin snaps to wherever you press (any x). The TOP half stays swipe
+      // (turn / throttle).
+      function inJoyZone(py) {
+        return py > (window.innerHeight || 1) * 0.5;
+      }
+      function showJoy() {
+        joyBaseEl.style.left = joy.cx + 'px';
+        joyBaseEl.style.top = joy.cy + 'px';
+        joyBaseEl.style.display = 'block';
+        joyThumbEl.style.display = 'block';
+        moveJoyThumb();
+      }
+      function moveJoyThumb() {
+        joyThumbEl.style.left = joy.cx + joy.inputX * joy.radius + 'px';
+        joyThumbEl.style.top = joy.cy + joy.inputY * joy.radius + 'px';
+      }
+      function hideJoy() {
+        joyBaseEl.style.display = 'none';
+        joyThumbEl.style.display = 'none';
+      }
+      function joyUpdate(px, py) {
+        let dx = px - joy.cx,
+          dy = py - joy.cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > joy.radius) {
+          dx = (dx / dist) * joy.radius;
+          dy = (dy / dist) * joy.radius;
+        }
+        if (dist < 5) {
+          joy.inputX = 0;
+          joy.inputY = 0;
+        } else {
+          joy.inputX = dx / joy.radius;
+          joy.inputY = dy / joy.radius;
+        }
+        moveJoyThumb();
+      }
+      const swipe = { active: false, pointerId: null, sx: 0, sy: 0 };
+      const gesture = document.getElementById('gesture');
+      gesture.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        try {
+          gesture.setPointerCapture(e.pointerId);
+        } catch (err) {
+          void err;
+        }
+        if (!joy.active && inJoyZone(e.clientY)) {
+          joy.active = true;
+          joy.pointerId = e.pointerId;
+          joy.cx = e.clientX;
+          joy.cy = e.clientY;
+          joy.inputX = 0;
+          joy.inputY = 0;
+          showJoy();
+        } else if (!swipe.active) {
+          swipe.active = true;
+          swipe.pointerId = e.pointerId;
+          swipe.sx = e.clientX;
+          swipe.sy = e.clientY;
+        }
+      });
+      gesture.addEventListener('pointermove', (e) => {
+        if (joy.active && e.pointerId === joy.pointerId) joyUpdate(e.clientX, e.clientY);
+      });
+      function releasePointer(e) {
+        if (joy.active && e.pointerId === joy.pointerId) {
+          joy.active = false;
+          joy.pointerId = null;
+          joy.inputX = 0;
+          joy.inputY = 0;
+          hideJoy();
+          return;
+        }
+        if (swipe.active && e.pointerId === swipe.pointerId) {
+          swipe.active = false;
+          swipe.pointerId = null;
+          if (e.type === 'pointercancel') return;
+          const dx = e.clientX - swipe.sx,
+            dy = e.clientY - swipe.sy;
+          const ax = Math.abs(dx),
+            ay = Math.abs(dy);
+          // Rotation is via ship movement now; swipe only throttles (vertical).
+          if (ay < SWIPE_THRESHOLD || ax > ay) return;
+          if (dy < 0) {
+            if (S.speedState < 2) S.speedState++;
+          } else if (S.speedState > 0) {
+            S.speedState--;
+          }
+        }
+      }
+      gesture.addEventListener('pointerup', releasePointer);
+      gesture.addEventListener('pointercancel', releasePointer);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a') S.angle += 0.12;
+        else if (e.key === 'ArrowRight' || e.key === 'd') S.angle -= 0.12;
+        else if (e.key === 'w' || e.key === 'ArrowUp') {
+          if (S.speedState < 2) S.speedState++;
+        } else if (e.key === 's' || e.key === 'ArrowDown') {
+          if (S.speedState > 0) S.speedState--;
+        }
+      });
+
+      // ── Test controls (in the SHIP panel, off the flight surface) ──
+      const shipPanel = document.getElementById('ship-panel');
+      const deployBtn = document.getElementById('deploy-btn');
+      const dmgBtn = document.getElementById('dmg-btn');
+      const deadBtn = document.getElementById('dead-btn');
+      document
+        .getElementById('ship-btn')
+        .addEventListener('click', () => shipPanel.classList.remove('hidden'));
+      document
+        .getElementById('ship-close')
+        .addEventListener('click', () => shipPanel.classList.add('hidden'));
+      document.getElementById('next-btn').addEventListener('click', () => {
+        shipIdx = (shipIdx + 1) % SHIP_LIST.length;
+        loadShip(shipIdx);
+      });
+      deployBtn.addEventListener('click', () => {
+        deployTarget = deployTarget > 0.5 ? 0 : 1;
+        deployBtn.classList.toggle('on', deployTarget > 0.5);
+      });
+      dmgBtn.addEventListener('click', () => {
+        dmgIdx = (dmgIdx + 1) % DMG_STEPS.length;
+        dmgBtn.textContent = `DMG ${DMG_STEPS[dmgIdx]}`;
+        dmgBtn.classList.toggle('on', dmgIdx > 0);
+      });
+      deadBtn.addEventListener('click', () => {
+        dead = !dead;
+        deadBtn.classList.toggle('on', dead);
+      });
+
+      // ── Flight tuning panel ──
+      const SLIDER_DEFS = [
+        { key: 'SHIP_SCALE', min: 1, max: 8, step: 1 },
+        { key: 'SHIP_Y_FRAC', min: 0.3, max: 0.85, step: 0.01 },
+        { key: 'SHIP_BANK', min: 0, max: 0.5, step: 0.01 },
+        { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
+        { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
+        { key: 'ROTATE_RATE', min: 0.0005, max: 0.006, step: 0.0005 },
+        { key: 'TRAIL_RATE', min: 0.0, max: 0.3, step: 0.02 },
+        { key: 'TRAIL_LEN', min: 20, max: 160, step: 10 },
+        { key: 'TRAIL_X', min: -40, max: 40, step: 1 },
+        { key: 'TRAIL_Y', min: -40, max: 60, step: 1 },
+        { key: 'TRAIL_W', min: 0.3, max: 3, step: 0.1 },
+        { key: 'TRAIL_BEND', min: 0, max: 4, step: 0.1 },
+        { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
+        { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
+        { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
+        { key: 'SHIP_DRAG', min: 0.85, max: 0.99, step: 0.01 },
+        { key: 'SHIP_MAX_VEL', min: 0.4, max: 3.0, step: 0.1 },
+      ];
+      const slidersBox = document.getElementById('sliders');
+      function buildSliders() {
+        slidersBox.innerHTML = '';
+        for (const def of SLIDER_DEFS) {
+          const row = document.createElement('div');
+          row.className = 'slider-row';
+          const lbl = document.createElement('label');
+          const name = document.createElement('span');
+          name.textContent = def.key;
+          const val = document.createElement('span');
+          val.className = 'val';
+          lbl.appendChild(name);
+          lbl.appendChild(val);
+          const track = document.createElement('div');
+          track.className = 'track';
+          const bar = document.createElement('div');
+          bar.className = 'track-bar';
+          const fill = document.createElement('div');
+          fill.className = 'track-fill';
+          const thumb = document.createElement('div');
+          thumb.className = 'thumb';
+          track.appendChild(bar);
+          track.appendChild(fill);
+          track.appendChild(thumb);
+          row.appendChild(lbl);
+          row.appendChild(track);
+          slidersBox.appendChild(row);
+          const decimals = (String(def.step).split('.')[1] || '').length;
+          const fmt = (v) => (decimals ? v.toFixed(decimals) : String(v));
+          function applyValue(v) {
+            v = Math.round(v / def.step) * def.step;
+            v = Math.max(def.min, Math.min(def.max, v));
+            v = +v.toFixed(6);
+            TUNING[def.key] = v;
+            const frac = (v - def.min) / (def.max - def.min);
+            thumb.style.left = frac * 100 + '%';
+            fill.style.width = frac * 100 + '%';
+            val.textContent = fmt(v);
+          }
+          applyValue(TUNING[def.key]);
+          let dragging = false;
+          function setFromClientX(clientX) {
+            const rr = track.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (clientX - rr.left) / rr.width));
+            applyValue(def.min + frac * (def.max - def.min));
+          }
+          thumb.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            thumb.setPointerCapture(e.pointerId);
+            e.preventDefault();
+            e.stopPropagation();
+          });
+          thumb.addEventListener('pointermove', (e) => {
+            if (dragging) setFromClientX(e.clientX);
+          });
+          const endDrag = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            try {
+              thumb.releasePointerCapture(e.pointerId);
+            } catch (err) {
+              void err;
+            }
+          };
+          thumb.addEventListener('pointerup', endDrag);
+          thumb.addEventListener('pointercancel', endDrag);
+        }
+      }
+      buildSliders();
+      const tunePanel = document.getElementById('tune-panel');
+      document
+        .getElementById('tune-btn')
+        .addEventListener('click', () => tunePanel.classList.remove('hidden'));
+      document
+        .getElementById('tune-close')
+        .addEventListener('click', () => tunePanel.classList.add('hidden'));
+      document.getElementById('copy-tune').addEventListener('click', async () => {
+        const lines = Object.entries(TUNING)
+          .map(([k, v]) => `  ${k}: ${v},`)
+          .join('\n');
+        const out = `const TUNING = {\n${lines}\n};`;
+        try {
+          await navigator.clipboard.writeText(out);
+        } catch {
+          window.prompt('Copy this:', out);
+        }
+      });
+
+      // ── Boot + loop ──
+      resize();
+      window.addEventListener('resize', resize);
+      loadShip(shipIdx);
+      let last = performance.now();
+      let frameDt = 16;
+      function frame(now) {
+        let dt = now - last;
+        last = now;
+        if (dt > 50) dt = 50;
+        frameDt = dt;
+        const phase = (now / 640) % 1;
+        step(dt);
+        render(phase);
+        updateHud();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

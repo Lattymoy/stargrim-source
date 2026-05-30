@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Ship Side Profile Tuner</title>
+    <style>
+      :root {
+        --bg: #0e1016;
+        --panel: #171b24;
+        --ink: #cdd6e4;
+        --dim: #7d8aa0;
+        --acc: #67d3ff;
+        --line: #283042;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        overflow: hidden;
+      }
+      header {
+        flex: 0 0 auto;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+        padding: 8px 10px;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 6px;
+        color: var(--acc);
+        letter-spacing: 0.04em;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 14px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--ink);
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      button.on {
+        border-color: var(--acc);
+        color: var(--acc);
+        box-shadow: inset 0 0 0 1px var(--acc);
+      }
+      button:active {
+        filter: brightness(1.3);
+      }
+      .stage {
+        flex: 0 0 auto;
+        background: #090b10;
+        border-bottom: 1px solid var(--line);
+        padding: 10px;
+      }
+      #main {
+        max-height: 32vh;
+        width: auto;
+        max-width: 100%;
+        margin: 0 auto;
+      }
+      canvas {
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+        display: block;
+        background: #05060a;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .mini {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .mini > div {
+        flex: 1 1 0;
+        text-align: center;
+        color: var(--dim);
+        font-size: 11px;
+      }
+      .mini canvas {
+        margin-bottom: 2px;
+      }
+      .mini .on {
+        color: var(--acc);
+      }
+      .controls {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 10px 10px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .sl label {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 4px;
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .sl label b {
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 30px;
+        -webkit-appearance: none;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 6px;
+        background: var(--line);
+        border-radius: 3px;
+      }
+      input[type='range']::-moz-range-track {
+        height: 6px;
+        background: var(--line);
+        border-radius: 3px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 28px;
+        height: 28px;
+        margin-top: -11px;
+        border-radius: 50%;
+        background: var(--acc);
+        border: 2px solid #04323f;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--acc);
+        border: 2px solid #04323f;
+      }
+      .seg {
+        font-size: 11px;
+        color: var(--dim);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        border-top: 1px solid var(--line);
+        padding-top: 8px;
+        margin-top: 2px;
+      }
+      footer {
+        flex: 0 0 auto;
+        display: flex;
+        gap: 8px;
+        padding: 8px 10px;
+        background: var(--bg);
+        border-top: 1px solid var(--line);
+      }
+      footer button {
+        flex: 1 1 0;
+      }
+      footer .primary {
+        border-color: var(--acc);
+        color: #04323f;
+        background: var(--acc);
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>SHIP SIDE PROFILE TUNER</h1>
+      <div class="row" id="profiles">
+        <button data-p="spindle" class="on">Balanced</button>
+        <button data-p="wedge">Framed</button>
+        <button data-p="slab">Slim</button>
+      </div>
+    </header>
+
+    <div class="stage">
+      <canvas id="main"></canvas>
+      <div class="mini">
+        <div><canvas id="m_spindle"></canvas><span data-p="spindle">Balanced</span></div>
+        <div><canvas id="m_wedge"></canvas><span data-p="wedge">Framed</span></div>
+        <div><canvas id="m_slab"></canvas><span data-p="slab">Slim</span></div>
+      </div>
+    </div>
+
+    <div class="controls" id="controls"></div>
+
+    <footer>
+      <button id="reset">Reset</button>
+      <button id="copyOne" class="primary">Copy This</button>
+      <button id="copyAll" class="primary">Copy All</button>
+    </footer>
+
+    <script type="module">
+      // ── envelope math (mirrors src/sprite/ship/anatomy.js side view) ──
+      const clamp01 = (x) => Math.max(0, Math.min(1, x));
+      const mix = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (t) => {
+        t = clamp01(t);
+        return t * t * (3 - 2 * t);
+      };
+
+      // Tunable control points per profile.
+      const DEFAULTS = {
+        spindle: f(0.46),
+        wedge: f(0.42),
+        slab: f(0.5),
+      };
+      function f(peak) {
+        return {
+          thickMaxFrac: 0.92, // hull thickness vs half-beam
+          peak, // long-axis position of the hump (0 tail .. 1 nose)
+          peakFull: 1.0, // thickness at the hump (×max)
+          tailMin: 0.4, // stern thickness fraction
+          noseMin: 0.28, // nose thickness fraction
+          sternChamfer: 0.5, // round the stern's upper-rear corner
+          prowLen: 0.18, // forward fraction over which the nose points
+          prowAmt: 0.95, // how far the keel converges at the nose
+          prowTop: 0.7, // how far the deck converges at the nose
+          // keel / underside
+          bowLift: 0.45, // keel sweeps up toward the nose
+          sternLift: 0.2, // keel lifts toward the engine block
+          bellyDepth: 0.0, // ventral bulge drop (hangar / sensor pod)
+          bellyPos: 0.45, // along-axis centre of the bulge
+          bellyWidth: 0.22, // half-width of the bulge
+        };
+      }
+
+      const SPEC_TOP = [
+        ['thickMaxFrac', 0.5, 1.3, 0.01],
+        ['peak', 0.2, 0.8, 0.01],
+        ['peakFull', 0.7, 1.0, 0.01],
+        ['tailMin', 0.1, 0.95, 0.01],
+        ['noseMin', 0.05, 0.6, 0.01],
+        ['sternChamfer', 0.0, 0.85, 0.01],
+        ['prowLen', 0.04, 0.5, 0.01],
+        ['prowAmt', 0.4, 1.0, 0.01],
+        ['prowTop', 0.2, 1.0, 0.01],
+      ];
+      const SPEC_KEEL = [
+        ['bowLift', 0.0, 1.0, 0.01],
+        ['sternLift', 0.0, 1.0, 0.01],
+        ['bellyDepth', 0.0, 1.0, 0.01],
+        ['bellyPos', 0.2, 0.85, 0.01],
+        ['bellyWidth', 0.05, 0.5, 0.01],
+      ];
+
+      // preview size (not part of the tuning output)
+      let LEN = 40;
+      let BEAM = 20;
+
+      const state = JSON.parse(JSON.stringify(DEFAULTS));
+      let active = 'spindle';
+
+      function thickFrac(s, p) {
+        if (s <= p.peak) return mix(p.tailMin, p.peakFull, smoothstep(s / (p.peak || 1)));
+        return mix(p.peakFull, p.noseMin, smoothstep((s - p.peak) / (1 - p.peak)));
+      }
+      function ventRoomFor(thickMaxPx) {
+        return Math.max(2, Math.round(thickMaxPx * 0.5));
+      }
+      function envAt(s, p, thickMaxPx) {
+        const ventRoom = ventRoomFor(thickMaxPx);
+        const base = 1 + ventRoom; // normal keel line; ventRoom rows below for belly
+        let top = base + Math.max(1, thickMaxPx * thickFrac(s, p));
+        // Keel sheer: ends sweep up; a ventral bulge drops the belly down.
+        const bow = smoothstep(clamp01((s - 0.65) / 0.35)) * p.bowLift * ventRoom;
+        const stern = smoothstep(clamp01((0.14 - s) / 0.14)) * p.sternLift * ventRoom;
+        const dd = Math.abs(s - p.bellyPos) / Math.max(0.02, p.bellyWidth);
+        const bulge = dd < 1 ? (1 - smoothstep(dd)) * p.bellyDepth * ventRoom : 0;
+        let bottom = base + bow + stern - bulge;
+        // Stern chamfer: round the deck's upper-rear corner.
+        const sc = smoothstep(clamp01((0.12 - s) / 0.12));
+        top = mix(top, (bottom + top) / 2, sc * p.sternChamfer);
+        // Pointed prow: deck + keel converge to a tip at the nose.
+        const conv = smoothstep(clamp01((s - (1 - p.prowLen)) / p.prowLen));
+        const mid = (bottom + top) / 2;
+        bottom = mix(bottom, mid, conv * p.prowAmt);
+        top = mix(top, mid + 0.5, conv * p.prowTop);
+        return { bottom, top };
+      }
+
+      // top-lit silhouette so the shape reads (no greebles/detailing).
+      const C_KEEL = '#0c111b';
+      const C_BELLY = '#1d2a3d';
+      const C_FLANK = '#34435f';
+      const C_DECK = '#56708f';
+      const C_RIDGE = '#c9def0';
+      const C_ACC = '#2f9fd6';
+
+      function renderTo(canvas, p, len, beam, zoomFit) {
+        const halfMax = Math.max(1, beam / 2);
+        const thickMaxPx = Math.max(2, Math.round(halfMax * p.thickMaxFrac));
+        const ventRoom = ventRoomFor(thickMaxPx);
+        const W = len + 2;
+        const H = 1 + ventRoom + thickMaxPx + 3;
+        const ctx = canvas.getContext('2d');
+        // device pixels
+        const avail = zoomFit ? window.innerWidth - 24 : canvas.clientWidth || 90;
+        const zoom = zoomFit ? Math.max(2, Math.floor(avail / W)) : Math.max(1, Math.floor(avail / W));
+        canvas.width = W * zoom;
+        canvas.height = H * zoom;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const px = (x, y, c) => {
+          ctx.fillStyle = c;
+          ctx.fillRect(x * zoom, (H - 1 - y) * zoom, zoom, zoom);
+        };
+        const x0 = 1; // leave nose tip room at +X
+        for (let i = 0; i < len; i++) {
+          const s = i / (len - 1);
+          const x = x0 + i;
+          const e = envAt(s, p, thickMaxPx);
+          const bot = Math.round(e.bottom);
+          const top = Math.round(e.top);
+          if (top < bot) continue;
+          const span = Math.max(1, top - bot);
+          for (let y = bot; y <= top; y++) {
+            const v = (y - bot) / span;
+            let c;
+            if (y === top) c = C_RIDGE;
+            else if (v >= 0.5) c = C_DECK;
+            else if (v >= 0.24) c = C_FLANK;
+            else c = C_BELLY;
+            px(x, y, c);
+          }
+          px(x, bot, C_KEEL); // keel
+          // chine accent waterline
+          if (s > 0.12 && s < 0.9) px(x, bot + Math.round(span * 0.5), C_ACC);
+        }
+      }
+
+      function buildControls() {
+        const root = document.getElementById('controls');
+        root.innerHTML = '';
+        const head = (t) => {
+          const d = document.createElement('div');
+          d.className = 'seg';
+          d.textContent = t;
+          root.appendChild(d);
+        };
+        head('dorsal + outline (tuned, copied)');
+        for (const [key, min, max, step] of SPEC_TOP) root.appendChild(slider(key, min, max, step));
+        head('keel / underside (tuned, copied)');
+        for (const [key, min, max, step] of SPEC_KEEL) root.appendChild(slider(key, min, max, step));
+        head('preview size (not copied)');
+        root.appendChild(previewSlider('length', 16, 64, 1, LEN, (v) => (LEN = v)));
+        root.appendChild(previewSlider('beam', 8, 40, 1, BEAM, (v) => (BEAM = v)));
+      }
+
+      function slider(key, min, max, step) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sl';
+        const lab = document.createElement('label');
+        lab.innerHTML = `<span>${key}</span><b id="v_${key}">${state[active][key].toFixed(2)}</b>`;
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = min;
+        inp.max = max;
+        inp.step = step;
+        inp.value = state[active][key];
+        inp.addEventListener('input', () => {
+          state[active][key] = parseFloat(inp.value);
+          document.getElementById('v_' + key).textContent = state[active][key].toFixed(2);
+          draw();
+        });
+        wrap.appendChild(lab);
+        wrap.appendChild(inp);
+        return wrap;
+      }
+      function previewSlider(name, min, max, step, val, setter) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sl';
+        const lab = document.createElement('label');
+        lab.innerHTML = `<span>${name}</span><b id="pv_${name}">${val}</b>`;
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = min;
+        inp.max = max;
+        inp.step = step;
+        inp.value = val;
+        inp.addEventListener('input', () => {
+          setter(parseInt(inp.value, 10));
+          document.getElementById('pv_' + name).textContent = inp.value;
+          draw();
+        });
+        wrap.appendChild(lab);
+        wrap.appendChild(inp);
+        return wrap;
+      }
+
+      function draw() {
+        renderTo(document.getElementById('main'), state[active], LEN, BEAM, true);
+        for (const prof of ['spindle', 'wedge', 'slab']) {
+          renderTo(document.getElementById('m_' + prof), state[prof], LEN, BEAM, false);
+        }
+        document.querySelectorAll('.mini span').forEach((s) => {
+          s.classList.toggle('on', s.dataset.p === active);
+        });
+      }
+
+      // profile switch
+      document.getElementById('profiles').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        active = b.dataset.p;
+        document.querySelectorAll('#profiles button').forEach((x) => x.classList.toggle('on', x === b));
+        buildControls();
+        draw();
+      });
+
+      document.getElementById('reset').addEventListener('click', () => {
+        state[active] = f(DEFAULTS[active].peak);
+        buildControls();
+        draw();
+      });
+
+      function fmt(p) {
+        const k = (n) => p[n].toFixed(2);
+        return (
+          `{ thickMaxFrac: ${k('thickMaxFrac')}, peak: ${k('peak')}, peakFull: ${k('peakFull')}, ` +
+          `tailMin: ${k('tailMin')}, noseMin: ${k('noseMin')}, sternChamfer: ${k('sternChamfer')}, ` +
+          `prowLen: ${k('prowLen')}, prowAmt: ${k('prowAmt')}, prowTop: ${k('prowTop')}, ` +
+          `bowLift: ${k('bowLift')}, sternLift: ${k('sternLift')}, bellyDepth: ${k('bellyDepth')}, ` +
+          `bellyPos: ${k('bellyPos')}, bellyWidth: ${k('bellyWidth')} }`
+        );
+      }
+      function copy(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => prompt('Copy:', text));
+        } else {
+          prompt('Copy:', text);
+        }
+      }
+      document
+        .getElementById('copyOne')
+        .addEventListener('click', () => copy(`${active}: ${fmt(state[active])},`));
+      document.getElementById('copyAll').addEventListener('click', () => {
+        const body = ['spindle', 'wedge', 'slab'].map((p) => `  ${p}: ${fmt(state[p])},`).join('\n');
+        copy(`const SIDE_TUNING = {\n${body}\n};`);
+      });
+
+      buildControls();
+      draw();
+      window.addEventListener('resize', draw);
+    </script>
+  </body>
+</html>
