@@ -1691,62 +1691,53 @@ function weaponsSide(grid, layout, P, spec, opts) {
   const t = (opts && opts.phase) || 0;
   const pu = 0.5 + 0.5 * Math.sin(t * Math.PI * 4.5);
   const len = s.hullX1 - s.hullX0;
-  const n = Math.max(1, Math.min(4, w.count | 0));
-  // The hardpoints are side arms (they swing out to port/starboard), so the
-  // side view sees them end-on: a bay on the flank at the same bay height as
-  // the rear, and when deployed a glowing emitter pod facing the camera.
-  for (let i = 0; i < n; i++) {
-    const f = n > 1 ? 0.36 + 0.4 * (i / (n - 1)) : 0.54;
-    const x = Math.round(s.hullX0 + f * len);
-    const e = s.envAt(x);
-    if (!e) continue;
-    const bot = Math.round(e.bottom);
-    const top = Math.round(e.top);
-    const span = Math.max(1, top - bot);
-    const by = bot + Math.round(span * HP_BAY_Y); // matches the rear bay height
-    if (d < 0.06) {
-      // Closed: a clearly recessed bay hatch on the flank.
-      grid.set(x, by, h[T.DEEP]);
-      grid.set(x - 1, by, h[T.MID_SHADOW]);
-      grid.set(x + 1, by, h[T.MID_SHADOW]);
-      grid.set(x, by - 1, h[T.LIGHT]); // lit upper lip
-      grid.set(x, by + 1, h[T.SHADOW]); // lower shadow
-      continue;
+  // There is a single weapon station (one bay, with a port + starboard arm),
+  // so the side sees ONE hardpoint end-on: the near arm. It sits at the same
+  // longitudinal + flank position the bay occupies in the other views.
+  const x = Math.round(s.hullX0 + HP_BAY_Y * len);
+  const e = s.envAt(x);
+  if (!e) return;
+  const bot = Math.round(e.bottom);
+  const top = Math.round(e.top);
+  const span = Math.max(1, top - bot);
+  const by = bot + Math.round(span * HP_BAY_Y);
+  if (d < 0.06) {
+    // Closed: a clearly recessed bay hatch on the flank.
+    grid.set(x, by, h[T.DEEP]);
+    grid.set(x - 1, by, h[T.MID_SHADOW]);
+    grid.set(x + 1, by, h[T.MID_SHADOW]);
+    grid.set(x, by - 1, h[T.LIGHT]); // lit upper lip
+    grid.set(x, by + 1, h[T.SHADOW]); // lower shadow
+    return;
+  }
+  // Deployed: emitter pod viewed end-on, growing/brightening with deploy.
+  const R = Math.max(1, Math.min(Math.round(mix(1, 3, d)), Math.floor(span / 2)));
+  const steps = Math.max(12, (R + 1) * 6);
+  for (let st = 0; st < steps; st++) {
+    const ang = (st / steps) * Math.PI * 2;
+    const cx = Math.round(x + Math.cos(ang) * (R + 1));
+    const cy = Math.round(by + Math.sin(ang) * (R + 1));
+    const sn = Math.sin(ang);
+    grid.set(cx, cy, sn < -0.35 ? h[T.LIGHT] : sn > 0.35 ? h[T.SHADOW] : h[T.MID_SHADOW]); // collar
+  }
+  disc(grid, x, by, R, gh[T.BASE]);
+  disc(grid, x, by, Math.max(0, R - 1), pu > 0.5 ? gh[T.LIGHT] : gh[T.BASE]);
+  grid.set(x, by, gh[T.RIM]);
+  if (orbital) {
+    for (let k = 0; k < 3; k++) {
+      const ang = (k / 3) * Math.PI * 2 + t * Math.PI * 2;
+      const px = x + Math.round(Math.cos(ang) * (R + 1));
+      const py = by + Math.round(Math.sin(ang) * (R + 1));
+      grid.set(px, py, (k + Math.floor(t * 4)) % 2 ? gh[T.LIGHT] : h[T.SHADOW]); // orbiting shards
     }
-    // Deployed: emitter pod viewed end-on, growing/brightening with deploy.
-    const R = Math.max(1, Math.min(Math.round(mix(1, 3, d)), Math.floor(span / 2)));
-    // Octagonal mounting collar around the emitter (top-lit), tying it to the
-    // hull like the engine bezels.
-    const steps = Math.max(12, (R + 1) * 6);
-    for (let st = 0; st < steps; st++) {
-      const ang = (st / steps) * Math.PI * 2;
-      const cx = Math.round(x + Math.cos(ang) * (R + 1));
-      const cy = Math.round(by + Math.sin(ang) * (R + 1));
-      const sn = Math.sin(ang);
-      grid.set(cx, cy, sn < -0.35 ? h[T.LIGHT] : sn > 0.35 ? h[T.SHADOW] : h[T.MID_SHADOW]);
-    }
-    // Glowing core.
-    disc(grid, x, by, R, gh[T.BASE]);
-    disc(grid, x, by, Math.max(0, R - 1), pu > 0.5 ? gh[T.LIGHT] : gh[T.BASE]);
-    grid.set(x, by, gh[T.RIM]);
-    if (orbital) {
-      // Orbiting shards around the orb (echoes the rear orbital look).
-      for (let k = 0; k < 3; k++) {
-        const ang = (k / 3) * Math.PI * 2 + t * Math.PI * 2;
-        const px = x + Math.round(Math.cos(ang) * (R + 1));
-        const py = by + Math.round(Math.sin(ang) * (R + 1));
-        grid.set(px, py, (k + Math.floor(t * 4)) % 2 ? gh[T.LIGHT] : h[T.SHADOW]);
-      }
-    } else {
-      // Arm: a barrel pointing at the camera - muzzle glint + housing sides.
-      grid.set(x, by - R - 1, gh[T.RIM]); // upper muzzle glint
-      grid.set(x - 1, by, h[T.SHADOW]);
-      grid.set(x + 1, by, h[T.SHADOW]);
-    }
-    if (oh > 0.4) {
-      grid.set(x - R - 1, by, gh[T.RIM]); // heat vents
-      grid.set(x + R + 1, by, gh[T.RIM]);
-    }
+  } else {
+    grid.set(x, by - R - 1, gh[T.RIM]); // muzzle glint
+    grid.set(x - 1, by, h[T.SHADOW]);
+    grid.set(x + 1, by, h[T.SHADOW]);
+  }
+  if (oh > 0.4) {
+    grid.set(x - R - 1, by, gh[T.RIM]); // heat vents
+    grid.set(x + R + 1, by, gh[T.RIM]);
   }
 }
 
