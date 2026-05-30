@@ -42,12 +42,12 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 Tuner: `editors/class-editor.html`. Emissive disc:
 
-- Three game classes (a palette a star rolls within), each a 6-stop ramp dark-limb -> hot core: Overactive (white core, blue+red streaks; violent system), Active (yellow/orange/red; the standard system), Dying (green/purple/blue; cold, strange, rare). These replace the old astro variants across the renderer, system-gen spawn weights, star map, and galaxy render.
+- Three game classes, each with a SET of star colours; a star rolls a class, then a colour from its set. Overactive [white] (its blue+red are streak detail, layered later; violent system), Active [yellow, orange, red] (the standard system), Dying [green, purple, blue] (cold, strange, rare). Colours are colour-keyed 6-stop ramps in `STAR_RAMPS` (dark-limb -> hot core); `STAR_CLASS_COLORS` maps class -> its colours. Class drives system character + spawn weight; colour is a visual roll, carried on the system as `center.starColor`. Galaxy/universe nodes use the class's representative colour; the star map + flight render the specific one. Replaces the old astro variants everywhere.
 - Limb darkening (`z^LIMB`), fbm granulation (freq / octaves / brightness floor), sparse flares (noise threshold -> brightness boost), dithered pixel corona (density falls off + cools toward the outer edge).
 - Soft radial bloom is a DISPLAY-scale effect, not part of the body sprite. In flight the scene owns the star glow (as the old renderer did), so the body canvas stays a tight disc.
 - Slow rotation scrolls granulation/flares.
 
-Renderer core stays shared (the locked `STAR_TUNING` surface model); a class swaps only the ramp (`STAR_RAMPS` in `palette.js`, editor variants auto-derived from its keys). Size is a scalar off a baseline (visual only for now). DEFERRED until system-gen is the active task: per-class planet weights + orbital bands (the keystone star -> planet character link; `generatePlanetType` is still band-only, class-independent). Palettes are first-pass, in tuning with Mac; detail (OA blue+red streaks, per-class corona) layered next, one at a time.
+Renderer core stays shared (the locked `STAR_TUNING` surface model); only the ramp swaps. The editor cycles COLOUR (variants auto-derived from `STAR_RAMPS` keys). Size is a scalar off a baseline (visual only for now). DEFERRED until system-gen is the active task: per-class planet weights + orbital bands (the keystone star -> planet character link; `generatePlanetType` is still band-only, class-independent). Palettes are first-pass, in tuning with Mac; detail (OA blue+red streaks, per-class corona) layered next, one at a time.
 
 ### Planets / moon / station / stargate / asteroids
 

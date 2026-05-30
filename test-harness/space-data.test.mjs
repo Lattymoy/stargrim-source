@@ -18,6 +18,7 @@ import {
   generateSystem,
 } from '../src/space/systemGenerator.js';
 import { getSystem, getDefaultSeed, clearSystemCache } from '../src/space/systemRegistry.js';
+import { STAR_CLASS_COLORS } from '../src/space/celestial/palette.js';
 
 let pass = 0;
 let fail = 0;
@@ -243,6 +244,16 @@ ok('validate: orbitOffset = 0 is allowed (finite, not >0)', (() => {
 
   ok('gen: getStarClass known id', getStarClass('overactive').size === 80);
   ok('gen: getStarClass fallback', getStarClass('nonsense').name === 'Active');
+  ok(
+    'gen: starColor valid for its class',
+    (() => {
+      for (let s = 0; s < 300; s++) {
+        const c = generateSystem(s).center;
+        if (!STAR_CLASS_COLORS[c.class].includes(c.starColor)) return false;
+      }
+      return true;
+    })(),
+  );
 }
 
 // ── full system generator (Phase 2) ──

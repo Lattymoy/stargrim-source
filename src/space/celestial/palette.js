@@ -12,11 +12,25 @@
 // ─────────────────────────────────────────────────────────────
 
 /** Star-class emissive ramps (cool limb -> white-hot core). LOCKED. */
+// Star colours, keyed by colour id. A class draws from its set (STAR_CLASS_COLORS);
+// a star rolls a class then a colour. 6 stops dark-limb -> hot core. See [[Universe Objects]].
 export const STAR_RAMPS = {
-  // Three game star classes (palette a star rolls within). See [[Universe Objects]].
-  overactive: ['#400a16', '#6e1a52', '#3a5ec8', '#86b0f2', '#dcebff', '#ffffff'],
-  active: ['#3a1206', '#7c2e0c', '#c25a18', '#ee9a2e', '#f9d65e', '#fff4c8'],
-  dying: ['#1c0e30', '#3a2068', '#2e4e9a', '#2f8482', '#52c08a', '#c2f0d4'],
+  white: ['#26304e', '#46527e', '#7682b0', '#a8b4dc', '#dde6fb', '#ffffff'],
+  yellow: ['#4a3208', '#856010', '#c89824', '#ecc344', '#f7e27a', '#fffce0'],
+  orange: ['#421c06', '#7e3a0e', '#c2671c', '#ee9a34', '#f8c468', '#ffeab0'],
+  red: ['#380a06', '#6e180a', '#a83018', '#d85428', '#f08850', '#ffc890'],
+  green: ['#0e2414', '#1c4a2a', '#2e7e48', '#46b06a', '#7ad898', '#c8f4d2'],
+  purple: ['#1c0e30', '#3a1e62', '#5e2e9e', '#8a52cc', '#b486e8', '#e2c8f6'],
+  blue: ['#0a1838', '#163a76', '#2a6ab0', '#5298dc', '#9cc8f0', '#dcecff'],
+};
+
+// Which colours each star class can roll. Class drives system character (deferred);
+// colour is a visual roll within the class. Overactive is white for now (its blue+red
+// are streak detail, added later). See [[Universe Objects]].
+export const STAR_CLASS_COLORS = {
+  overactive: ['white'],
+  active: ['yellow', 'orange', 'red'],
+  dying: ['green', 'purple', 'blue'],
 };
 
 /**

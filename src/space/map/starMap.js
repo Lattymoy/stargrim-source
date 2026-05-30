@@ -41,7 +41,7 @@ function getSystemBundle(seed) {
     const sys = generateSystem(seed);
     const star = renderBody({
       type: 'star',
-      classId: sys.center.class,
+      classId: sys.center.starColor,
       seed,
       rotation: 0,
     }).canvas;

@@ -1,7 +1,7 @@
 // Celestial pure-logic harness (noise + palette). Render (star.js) is
 // browser-only (canvas) and verified on device.
 import { hash2, vnoise, fbm } from '../src/space/celestial/noise.js';
-import { STAR_RAMPS, hexRgb, STAR_RAMP_RGB } from '../src/space/celestial/palette.js';
+import { STAR_RAMPS, hexRgb, STAR_RAMP_RGB, STAR_CLASS_COLORS } from '../src/space/celestial/palette.js';
 
 let pass = 0, fail = 0;
 const ok = (n, c) => { if (c) pass++; else { fail++; console.error('FAIL:', n); } };
@@ -31,7 +31,13 @@ for (const [k, ramp] of Object.entries(STAR_RAMPS)) {
 ok('star ramps are 6-stop hex', rampsOk);
 ok('hexRgb parses', JSON.stringify(hexRgb('#ffcf6f')) === JSON.stringify([255, 207, 111]));
 ok('STAR_RAMP_RGB matches keys', Object.keys(STAR_RAMP_RGB).length === Object.keys(STAR_RAMPS).length);
-ok('STAR_RAMP_RGB triples', STAR_RAMP_RGB.active.every((c) => c.length === 3));
+ok('STAR_RAMP_RGB triples', STAR_RAMP_RGB.yellow.every((c) => c.length === 3));
+ok(
+  'STAR_CLASS_COLORS all valid ramp keys',
+  Object.values(STAR_CLASS_COLORS)
+    .flat()
+    .every((c) => c in STAR_RAMPS),
+);
 
 console.log(`\ncelestial: ${pass} passed, ${fail} failed`);
 

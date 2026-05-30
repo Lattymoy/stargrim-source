@@ -14,6 +14,7 @@
 
 import { makeRng } from './rng.js';
 import { validateSystem } from './orbitalMechanics.js';
+import { STAR_CLASS_COLORS } from './celestial/palette.js';
 
 const TAU = Math.PI * 2;
 
@@ -347,12 +348,15 @@ export function generateSystem(seed) {
   // ── Star ──
   const classId = pickStarClass(rng);
   const star = getStarClass(classId);
+  const colorSet = STAR_CLASS_COLORS[classId];
+  const starColor = colorSet[Math.floor(makeRng((seed ^ 0x5ca1e) >>> 0)() * colorSet.length)];
   const starName = generateStarName(rng);
   const center = {
     id: `star_${seed}`,
     name: starName,
     type: 'star',
     class: classId,
+    starColor,
     x: 0,
     y: 0,
     size: star.size,

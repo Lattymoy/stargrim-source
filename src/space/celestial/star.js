@@ -47,7 +47,7 @@ function ensureCanvas() {
 /**
  * Render a star body to a native-resolution offscreen canvas.
  * @param {object} spec
- * @param {string} spec.classId   star class id (key of STAR_RAMPS)
+ * @param {string} spec.classId   ramp/colour key (key of STAR_RAMPS)
  * @param {number} spec.seed       deterministic surface seed
  * @param {number} [spec.rotation] rotation in radians
  * @param {object} [spec.tuning]   override of STAR_TUNING (for the tuner)
@@ -65,7 +65,7 @@ export function renderStar(spec) {
   const seed = spec.seed >>> 0;
   const T = varyTuning(seed, base, STAR_VARY);
   const rotation = spec.rotation || 0;
-  const ramp = STAR_RAMP_RGB[classId] || STAR_RAMP_RGB.active;
+  const ramp = STAR_RAMP_RGB[classId] || STAR_RAMP_RGB.yellow;
 
   const N = Math.max(8, Math.round(T.NATIVE));
   const cctx = ensureCanvas();

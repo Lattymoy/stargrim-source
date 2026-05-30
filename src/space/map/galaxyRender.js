@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { fbm } from '../celestial/noise.js';
-import { GALAXY_PALETTES, STAR_RAMPS, hexRgb } from '../celestial/palette.js';
+import { GALAXY_PALETTES, STAR_RAMPS, STAR_CLASS_COLORS, hexRgb } from '../celestial/palette.js';
 import { renderBlackHole } from '../celestial/blackHole.js';
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
@@ -318,7 +318,7 @@ export function renderGalaxy(spec) {
       if (px2 < -glow || px2 > N + glow || py2 < -glow || py2 > N + glow) continue;
       const ox = Math.round(px2);
       const oy = Math.round(py2);
-      const ramp = STAR_RAMPS[n.starClass] || STAR_RAMPS.active;
+      const ramp = STAR_RAMPS[STAR_CLASS_COLORS[n.starClass]?.[0]] || STAR_RAMPS.yellow;
       const c = hexRgb(ramp[4]);
       const b = 0.6 + 0.4 * n.mag;
       cctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},0.30)`;

@@ -17,14 +17,7 @@ const UNIT_M = { m: 1, km: 1000, Rsun: 696000000, ly: 9.461e15 };
 // Per-class scale, keyed by Class Editor body key. Stars vary by class
 // (variant). `special` flags bodies whose visible extent != true size.
 export const SCALE = {
-  star: {
-    byVariant: {
-      overactive: { realSize: 1.6, unit: 'Rsun', perimeterMul: 1.9 },
-      active: { realSize: 1.0, unit: 'Rsun', perimeterMul: 1.6 },
-      dying: { realSize: 0.8, unit: 'Rsun', perimeterMul: 1.6 },
-    },
-    default: { realSize: 1.0, unit: 'Rsun', perimeterMul: 1.6 },
-  },
+  star: { realSize: 1.0, unit: 'Rsun', perimeterMul: 1.7 },
   gas: { realSize: 70000, unit: 'km', perimeterMul: 1.4 },
   rock: { realSize: 4000, unit: 'km', perimeterMul: 1.3 },
   ice: { realSize: 5000, unit: 'km', perimeterMul: 1.3 },
