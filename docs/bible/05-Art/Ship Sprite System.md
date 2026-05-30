@@ -2,6 +2,8 @@
 
 **Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in the **Ship Editor** (`editors/ship-editor.html`, main) and `prototypes/ship-side-tuner.html` (silhouette). This is the ship that plugs into [[Space Integration Arc]] Phase 4 (the flight prototype currently flies a placeholder).
 
+> The FUNCTION + role layer (what a ship IS to the player, how classes and archetypes fold into the survival loop, and the design-to-code gap) lives in [[Ships]]. This doc is the FORM.
+
 Shares the `src/sprite/grid.js` primitive and tone-ramp approach with the crew base body, but ships are their own pipeline: grid size and every module placement come from the resolved layout, so the whole ship is spec-driven.
 
 ---
