@@ -1896,14 +1896,57 @@ function cockpitTop(grid, layout, P) {
   grid.set(0, c.cy - hw, gl[T.RIM]); // forward canopy glint
 }
 
+function greeblesTop(grid, layout, P, spec) {
+  const t = layout.top;
+  const density = clamp01(spec.greebles.density);
+  if (density <= 0) return;
+  const a = P.accent;
+  const h = P.hull;
+  const seed = (spec.greebles.seed | 0) ^ 0x7e3;
+  const len = t.hullY1 - t.hullY0;
+  const count = Math.round(density * len * 0.5);
+  for (let i = 0; i < count; i++) {
+    const y = t.hullY0 + 1 + Math.floor(hash(i * 2 + 1, seed) * (len - 2));
+    const half = Math.round(t.edgeAt(y));
+    if (half < 3) continue;
+    const x = 1 + Math.floor(hash(i * 3 + 3, seed) * (half - 2));
+    const col = hash(i * 5 + 9, seed) < 0.2 ? a[T.RIM] : h[T.DEEP];
+    grid.set(-x, y, col); // symmetric panel bits
+    grid.set(x, y, col);
+  }
+}
+
+function weaponsTop(grid, layout, P, spec, opts) {
+  // Hardpoints deploy laterally (port/starboard) here, same as front/rear, so
+  // the deploy machinery is reused on the plan layout (bay sits along length).
+  weaponDeploy(grid, layout.top, P, spec, opts, false);
+}
+
+function thrustersTop(grid, layout, P, spec, opts) {
+  const t = layout.top;
+  const h = P.hull;
+  const rcsY = t.hullY0 + Math.round((t.hullY1 - t.hullY0) * 0.55);
+  const half = Math.round(t.edgeAt(rcsY));
+  if (half < 2) return;
+  grid.set(-half, rcsY, h[T.DEEP]); // lateral port nubs
+  grid.set(half, rcsY, h[T.DEEP]);
+  const b = boost(opts, clamp01(spec.engines.intensity));
+  const rcs = (opts && opts.rcs) || 'none';
+  const seed = spec.greebles.seed;
+  if (rcs === 'left') rcsPuff(grid, P, -half - 1, rcsY, -1, 0, 4, b.frame, seed);
+  if (rcs === 'right') rcsPuff(grid, P, half + 1, rcsY, 1, 0, 4, b.frame, seed);
+  if (rcs === 'up') rcsPuff(grid, P, 0, t.hullY1, 0, 1, 4, b.frame, seed); // nose-forward jets
+  if (rcs === 'down') rcsPuff(grid, P, 0, t.hullY0, 0, -1, 4, b.frame, seed); // aft jets
+}
+
 export const MODULES = {
   wings: { side: wingsSide, rear: wingsRear, front: wingsFront, top: wingsTop },
   hull: { side: hullSide, rear: hullRear, front: hullFront, top: hullTop },
   engines: { side: enginesSide, rear: enginesRear, front: enginesFront, top: enginesTop },
   cockpit: { side: cockpitSide, front: cockpitFront, top: cockpitTop },
-  greebles: { side: greeblesSide, rear: greeblesRear, front: greeblesFront },
-  weapons: { side: weaponsSide, rear: weaponsRear, front: weaponsFront },
-  thrusters: { side: thrustersSide, rear: thrustersRear, front: thrustersFront },
+  greebles: { side: greeblesSide, rear: greeblesRear, front: greeblesFront, top: greeblesTop },
+  weapons: { side: weaponsSide, rear: weaponsRear, front: weaponsFront, top: weaponsTop },
+  thrusters: { side: thrustersSide, rear: thrustersRear, front: thrustersFront, top: thrustersTop },
   damage: { side: damageView, rear: damageView, front: damageView, top: damageView },
 };
 
@@ -1914,5 +1957,5 @@ export const ZORDER = {
   side: ['hull', 'wings', 'engines', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
   rear: ['wings', 'hull', 'greebles', 'weapons', 'engines', 'thrusters', 'damage'],
   front: ['engines', 'wings', 'hull', 'cockpit', 'greebles', 'weapons', 'thrusters', 'damage'],
-  top: ['hull', 'wings', 'engines', 'cockpit', 'damage'],
+  top: ['hull', 'wings', 'greebles', 'engines', 'weapons', 'thrusters', 'cockpit', 'damage'],
 };
