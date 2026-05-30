@@ -623,12 +623,8 @@ function hullRear(grid, layout, P, spec) {
   setSpan(grid, r.h - 1, -Math.max(0, topHalf), Math.max(0, topHalf), h[T.RIM]);
 
   // ── Rear spoiler: a raised airfoil mounted just above the engines on
-  // twin struts. Aero ships only (mirrors the wings). Depth rule: omit it
-  // when the receding deck top rises above the spoiler bar, otherwise the
-  // bar reads as embedded in the hull behind it. ──
-  const spoilerBarY = r.ebH + 4;
-  const deckTopY = r.h - 1;
-  if (r.wings && r.wings.style !== 'none' && deckTopY <= spoilerBarY) {
+  // twin struts. Aero ships only (mirrors the wings). ──
+  if (r.wings && r.wings.style !== 'none') {
     const spread = r.nozzles.length
       ? Math.max(...r.nozzles.map((e) => Math.abs(e.cx) + e.r))
       : Math.round(r.edgeAt(r.ebH));
