@@ -156,7 +156,7 @@ polish pass should add so the function reads at a glance.
 | **Star** | Navigation landmark; possible solar charging in-band; lethal if approached | Defines the system's ecosystem band + hazard temperature; flares irradiate inner orbits | Hotter/violent stars show flares + heavy corona |
 | **Scorched world** | Hot, minimal atmosphere; resource-heavy - better chance of rare resources than barren; rare chance of a settlement; heat-exposure risk (CANON) | Inner-band heat zone; ambient heat/radiation drains survival | Lava rivers, ember glow = "this will cook you" |
 | **Rocky world** | Airless scavenging for minimal, rare resources; no settlement presence; pure exposure survival (CANON) | Temperature varies by orbit; no safe harbour | Cratered, barren, no atmosphere rim |
-| **Temperate world** | The prize: liveable-ish, richest scavenging, creatures + allies | The rare green band; supports ecosystems (and horrors) | Biome tints, clouds, night-side life cues |
+| **Temperate world** | Wild card (CANON): looks safe/habitable, but the look does NOT predict danger - high variance reward and threat (rich haven w/ settlements + allies, or a deadly trap) | The rare green band; supports ecosystems (and horrors) | Inviting biome tints, clouds, night-side life cues |
 | **Ice world** | Water/volatiles; medium resource rarity; low settlement chance; heavy atmosphere; cold-exposure survival (CANON) | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
 | **Gas giant** | Ship-traversal section: dive into the atmosphere to search for resources while encountering strange beings (CANON) | Most dangerous + richest planet (risk/reward) | Bands + storms; ring opt-in |
 | **Moon** | Medium risk / medium reward (CANON): usually the safest expedition pick when avoiding the strain of planets/gas giants; difficulty inherited from its parent planet/gas giant; ground-combat based | Runs the band test around its planet; common station/outpost host | (inherits world hooks at small scale) |
@@ -208,6 +208,13 @@ outpost), unlike barren's none. Heat / exposure is the main risk.
 Heavy atmosphere. Medium resource rarity (mid reward - richer than barren, not as
 forged-rich as scorched). Low settlement chance. Cold-exposure survival in the
 outer freeze band.
+
+### Temperate gameplay (CANON, 2026-05-30)
+
+The wild card. Visually the safe, inviting, habitable "prize" - but appearance does
+NOT predict the danger. High variance: one temperate world may be a rich haven
+(settlements, allies, the best scavenging), the next a deadly trap. You cannot tell
+which from how it looks; you only find out by committing.
 
 ---
 
