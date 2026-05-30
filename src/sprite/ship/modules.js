@@ -1142,7 +1142,7 @@ function cockpitFront(grid, layout, P) {
     const y = c.cy + dy;
     const u = (dy + half) / (2 * half + 1 || 1); // 0 top -> 1 bottom (near)
     let wRow = Math.max(0, Math.round(mix(half * 0.5, half + 0.5, 1 - Math.abs(2 * u - 1))));
-    wRow = Math.min(wRow, Math.max(0, Math.round(f.edgeAt(y)) - 1)); // contain to hull
+    wRow = Math.min(wRow, Math.max(0, Math.round(f.edgeAt(y)))); // contain to hull edge
     for (let x = -wRow; x <= wRow; x++) {
       const edge = Math.abs(x) === wRow;
       const col = edge ? gl[T.DEEP] : x < 0 ? gl[T.SHADOW] : gl[T.MID_SHADOW];
@@ -1895,7 +1895,7 @@ function cockpitTop(grid, layout, P) {
   const hw = c.half;
   for (let dy = -hw; dy <= hw; dy++) {
     let w = Math.round(hw * (1 - Math.abs(dy) / (hw + 1)));
-    w = Math.min(w, Math.max(0, Math.round(t.edgeAt(c.cy + dy)) - 1)); // contain to hull
+    w = Math.min(w, Math.max(0, Math.round(t.edgeAt(c.cy + dy)))); // contain to hull edge
     for (let dx = -w; dx <= w; dx++) {
       const col = dy < 0 ? gl[T.LIGHT] : dx === 0 ? gl[T.RIM] : gl[T.BASE];
       grid.set(dx, c.cy + dy, col);
