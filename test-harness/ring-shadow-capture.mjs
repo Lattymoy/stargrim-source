@@ -17,8 +17,8 @@ const HTML = `<!doctype html><html><head><meta charset="utf8">
 <script type="module">
 import { renderGasGiant, GAS_TUNING } from './src/space/celestial/gasGiant.js';
 const tune = { ...GAS_TUNING, RING_CHANCE: 1 };   // force rings on
-const lights = [210, 260, 310];                   // light from below -> shadow falls on the visible front ring
-const seeds = [2, 7, 14];                         // varied ring tilt/geometry
+const lights = [210, 260, 310];
+const seeds = [2, 7, 14];
 const Z=4,pad=16,labelH=20;
 const probe=renderGasGiant({seed:2,rotation:0,lightAngle:20,tuning:tune});
 const N=probe.N,cell=N*Z;

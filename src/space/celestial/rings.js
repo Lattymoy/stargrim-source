@@ -123,9 +123,8 @@ export function renderRings(planet, opts, rc) {
           const perp = Math.abs(-dx * ly + dy * lx);
           const pw = pr * 1.04;
           if (along < 0 && perp < pw) {
-            const side = Math.min(1, (1 - perp / pw) * 2.6); // soft, rounded sides
-            const cap = Math.exp(-((-along / (pr * 2)) ** 2)); // rounded far end (fades out)
-            b *= 1 - 0.6 * side * cap;
+            const side = Math.min(1, (1 - perp / pw) * 2.6); // soft sides round the band
+            b *= 1 - 0.6 * side;
           }
           b = b < 0 ? 0 : b > 1 ? 1 : b;
           const c = ramp[Math.round(b * 5)];
