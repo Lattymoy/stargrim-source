@@ -126,7 +126,8 @@ const SIDE_TUNING = {
 
 function sideThickFrac(p, s) {
   if (s <= p.peak) return mix(p.tailMin, p.peakFull, smoothstep(s / (p.peak || 1)));
-  return mix(p.peakFull, p.noseMin, smoothstep((s - p.peak) / (1 - p.peak)));
+  const e = smoothstep((s - p.peak) / (1 - p.peak));
+  return mix(p.peakFull, p.noseMin, Math.pow(e, p.taperPow ?? 1)); // taperPow shapes the nose run
 }
 
 // ─── Layout ──────────────────────────────────────────────────────
@@ -191,6 +192,9 @@ export function computeLayout(spec) {
     const s = (x - hullX0) / (L - 1);
     const base = 1 + ventRoom; // normal keel; ventRoom rows below for belly
     let top = base + Math.max(1, thickMaxPx * sideThickFrac(tune, s));
+    // Dorsal hump: a local rise in the deck (cockpit blister / spine hump).
+    const dh = Math.abs(s - (tune.dorsalPos ?? 0.5)) / Math.max(0.02, tune.dorsalWidth ?? 0.22);
+    top += dh < 1 ? (1 - smoothstep(dh)) * (tune.dorsalDepth ?? 0) * ventRoom : 0;
     // Keel sheer: ends sweep up; a ventral bulge drops the belly down.
     const bow = smoothstep(clamp01((s - 0.65) / 0.35)) * tune.bowLift * ventRoom;
     const stern = smoothstep(clamp01((0.14 - s) / 0.14)) * tune.sternLift * ventRoom;
@@ -200,11 +204,12 @@ export function computeLayout(spec) {
     // Stern chamfer: round the deck's upper-rear corner.
     const sc = smoothstep(clamp01((0.12 - s) / 0.12));
     top = mix(top, (bottom + top) / 2, sc * tune.sternChamfer);
-    // Pointed prow: deck + keel converge to a tip at the nose.
+    // Pointed prow: deck + keel converge to a tip at the nose (noseRise tilts it).
     const conv = smoothstep(clamp01((s - (1 - tune.prowLen)) / tune.prowLen));
     const mid = (bottom + top) / 2;
-    bottom = mix(bottom, mid, conv * tune.prowAmt);
-    top = mix(top, mid + 0.5, conv * tune.prowTop);
+    const tip = mid + (tune.noseRise ?? 0) * conv * ventRoom;
+    bottom = mix(bottom, tip, conv * tune.prowAmt);
+    top = mix(top, tip + 0.5, conv * tune.prowTop);
     return { bottom, top, s };
   };
 
