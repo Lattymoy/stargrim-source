@@ -205,6 +205,11 @@
         <div><canvas id="m_wedge"></canvas><span data-p="wedge">Framed</span></div>
         <div><canvas id="m_slab"></canvas><span data-p="slab">Slim</span></div>
       </div>
+      <div class="mini" id="faces">
+        <div><canvas id="f_front"></canvas><span>Front</span></div>
+        <div><canvas id="f_rear"></canvas><span>Rear</span></div>
+        <div><canvas id="f_top"></canvas><span>Top</span></div>
+      </div>
     </div>
 
     <div class="controls" id="controls"></div>
@@ -216,6 +221,7 @@
     </footer>
 
     <script type="module">
+      import { generateShipGrids, defaultShipSpec } from '../src/sprite/ship/index.js';
       // ── envelope math (mirrors src/sprite/ship/anatomy.js side view) ──
       const clamp01 = (x) => Math.max(0, Math.min(1, x));
       const mix = (a, b, t) => a + (b - a) * t;
@@ -468,6 +474,42 @@
         return wrap;
       }
 
+      // Live reference panes of the REAL front/rear/top views for the active
+      // profile (these faces use their own edge math, independent of the side
+      // SIDE_TUNING being authored here).
+      function blitGrid(canvas, grid) {
+        const W = grid.width;
+        const H = grid.height;
+        const avail = canvas.clientWidth || 90;
+        const zoom = Math.max(1, Math.floor(avail / W));
+        canvas.width = W * zoom;
+        canvas.height = H * zoom;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const px of grid.toFlatPixels()) {
+          ctx.fillStyle = px.c;
+          ctx.fillRect(px.col * zoom, px.row * zoom, zoom, zoom);
+        }
+      }
+      function drawFaces() {
+        const spec = defaultShipSpec();
+        spec.hull.profile = active;
+        spec.hull.length = LEN;
+        spec.hull.beam = BEAM;
+        const g = generateShipGrids(spec, {
+          phase: 0.3,
+          thrust: 0.8,
+          rcs: 'none',
+          deploy: 0,
+          overheat: 0,
+          damage: 0,
+          dead: false,
+        });
+        blitGrid(document.getElementById('f_front'), g.front);
+        blitGrid(document.getElementById('f_rear'), g.rear);
+        blitGrid(document.getElementById('f_top'), g.top);
+      }
+
       function draw() {
         renderTo(document.getElementById('main'), state[active], LEN, BEAM, true);
         for (const prof of ['spindle', 'wedge', 'slab']) {
@@ -476,6 +518,7 @@
         document.querySelectorAll('.mini span').forEach((s) => {
           s.classList.toggle('on', s.dataset.p === active);
         });
+        drawFaces();
       }
 
       // profile switch
