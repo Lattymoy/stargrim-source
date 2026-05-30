@@ -1679,6 +1679,109 @@ function weaponDeploy(grid, lay, P, spec, opts, isFront) {
   }
 }
 
+// End-on muzzle faces for each hardpoint design, as seen down the arm axis in
+// the side view. Mirrors the six lateral designs in drawHardpoint so the side
+// shows the ship's actual weapon, not a generic pod.
+function drawHardpointEndOn(grid, P, gh, x, by, R, pu, design) {
+  const h = P.hull;
+  const a = P.accent;
+  const hot = pu > 0.45 ? gh[T.RIM] : gh[T.LIGHT];
+  if (design === 1) {
+    // Lance: barrel bore + side rails.
+    disc(grid, x, by, R, h[T.SHADOW]);
+    disc(grid, x, by, Math.max(0, R - 1), h[T.DEEP]);
+    if (R >= 2) disc(grid, x, by, R - 2, gh[T.BASE]);
+    grid.set(x, by, hot);
+    grid.set(x, by - R, a[T.LIGHT]);
+    grid.set(x, by + R, a[T.LIGHT]);
+  } else if (design === 2) {
+    // Halo: hollow ring, suspended eye, spokes.
+    disc(grid, x, by, R, h[T.SHADOW]);
+    disc(grid, x, by, Math.max(0, R - 1), h[T.DEEP]);
+    for (const [dx, dy] of [
+      [0, -R],
+      [0, R],
+      [-R, 0],
+      [R, 0],
+    ])
+      grid.set(x + dx, by + dy, h[T.MID_SHADOW]);
+    grid.set(x, by, hot);
+  } else if (design === 3) {
+    // Trident: three vertically stacked muzzle points on a housing.
+    disc(grid, x, by, R, h[T.SHADOW]);
+    const s = Math.max(1, R - 1);
+    for (const dy of [-s, 0, s]) {
+      grid.set(x, by + dy, hot);
+      grid.set(x - 1, by + dy, gh[T.BASE]);
+    }
+  } else if (design === 4) {
+    // Coil: concentric coil rings around a charged core.
+    for (let ri = R; ri >= 1; ri--)
+      disc(grid, x, by, ri, ri % 2 === 0 ? gh[T.BASE] : h[T.MID_SHADOW]);
+    grid.set(x, by, hot);
+    if (pu > 0.5) {
+      grid.set(x, by - R, gh[T.LIGHT]);
+      grid.set(x, by + R, gh[T.LIGHT]);
+    }
+  } else if (design === 5) {
+    // Spire: a tall thin blade seen edge-on, with a charged energy edge.
+    const H = R + 1;
+    for (let dy = -H; dy <= H; dy++)
+      grid.set(x, by + dy, Math.abs(dy) <= 1 ? h[T.LIGHT] : h[T.MID_SHADOW]);
+    for (let dy = -H + 1; dy <= H - 1; dy++)
+      if ((dy + Math.floor(pu * 4)) % 2 === 0) grid.set(x + 1, by + dy, gh[T.LIGHT]);
+    grid.set(x, by, gh[T.RIM]);
+  } else {
+    // Bastion: heavy diamond housing with top/bottom fins and a core.
+    for (let dy = -R; dy <= R; dy++)
+      for (let dx = -R; dx <= R; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) > R) continue;
+        const col =
+          dy <= -R + 1
+            ? h[T.LIGHT]
+            : dy < 0
+              ? h[T.MID_SHADOW]
+              : dy < R - 1
+                ? h[T.SHADOW]
+                : h[T.DEEP];
+        grid.set(x + dx, by + dy, col);
+      }
+    grid.set(x, by, gh[T.BASE]);
+    if (pu > 0.5) grid.set(x, by - 1, gh[T.LIGHT]);
+    grid.set(x, by - R - 1, a[T.LIGHT]);
+    grid.set(x, by + R + 1, a[T.LIGHT]);
+  }
+}
+
+function drawOrbitalEndOn(grid, P, gh, x, by, R, pu, t, seed, config) {
+  const h = P.hull;
+  const hot = pu > 0.5 ? gh[T.LIGHT] : gh[T.BASE];
+  if (config === 2) {
+    // Dual: a forward orb with a second offset behind it.
+    disc(grid, x, by, R, gh[T.BASE]);
+    disc(grid, x, by, Math.max(0, R - 1), hot);
+    grid.set(x, by, gh[T.RIM]);
+    grid.set(x + 1, by - 1, gh[T.LIGHT]); // second core peeking
+  } else {
+    disc(grid, x, by, R, gh[T.BASE]);
+    disc(grid, x, by, Math.max(0, R - 1), hot);
+    grid.set(x, by, gh[T.RIM]);
+  }
+  const N = config === 1 ? 6 : 4; // cluster bunches more shards
+  for (let k = 0; k < N; k++) {
+    const ang =
+      config === 1
+        ? -0.7 + 1.4 * hash(k + 1, seed) + t * Math.PI * 2
+        : (k / N) * Math.PI * 2 + t * Math.PI * 2;
+    const dist = R + 1;
+    grid.set(
+      x + Math.round(Math.cos(ang) * dist),
+      by + Math.round(Math.sin(ang) * dist),
+      (k + Math.floor(t * 4)) % 2 ? gh[T.LIGHT] : h[T.SHADOW],
+    );
+  }
+}
+
 function weaponsSide(grid, layout, P, spec, opts) {
   const w = spec.weapons;
   if (!w || w.style === 'none' || w.count <= 0) return;
@@ -1688,12 +1791,14 @@ function weaponsSide(grid, layout, P, spec, opts) {
   const oh = clamp01((opts && opts.overheat) || 0);
   const gh = heatRamp(P.glow, oh);
   const orbital = w.system === 'orbital';
+  const seed = spec.greebles.seed | 0;
+  const design = Math.floor(hash(seed, 91) * 6) % 6; // same selection as the deploy
+  const config = Math.floor(hash(seed, 53) * 3) % 3;
   const t = (opts && opts.phase) || 0;
   const pu = 0.5 + 0.5 * Math.sin(t * Math.PI * 4.5);
   const len = s.hullX1 - s.hullX0;
-  // There is a single weapon station (one bay, with a port + starboard arm),
-  // so the side sees ONE hardpoint end-on: the near arm. It sits at the same
-  // longitudinal + flank position the bay occupies in the other views.
+  // Single weapon station (one bay, port+starboard pair) seen end-on: the
+  // near-side hardpoint, drawn as the ship's actual design's muzzle face.
   const x = Math.round(s.hullX0 + HP_BAY_Y * len);
   const e = s.envAt(x);
   if (!e) return;
@@ -1702,39 +1807,25 @@ function weaponsSide(grid, layout, P, spec, opts) {
   const span = Math.max(1, top - bot);
   const by = bot + Math.round(span * HP_BAY_Y);
   if (d < 0.06) {
-    // Closed: a clearly recessed bay hatch on the flank.
-    grid.set(x, by, h[T.DEEP]);
+    grid.set(x, by, h[T.DEEP]); // closed bay hatch
     grid.set(x - 1, by, h[T.MID_SHADOW]);
     grid.set(x + 1, by, h[T.MID_SHADOW]);
-    grid.set(x, by - 1, h[T.LIGHT]); // lit upper lip
-    grid.set(x, by + 1, h[T.SHADOW]); // lower shadow
+    grid.set(x, by - 1, h[T.LIGHT]);
+    grid.set(x, by + 1, h[T.SHADOW]);
     return;
   }
-  // Deployed: emitter pod viewed end-on, growing/brightening with deploy.
   const R = Math.max(1, Math.min(Math.round(mix(1, 3, d)), Math.floor(span / 2)));
+  // Octagonal mounting collar (the bay rim the weapon emerges from).
   const steps = Math.max(12, (R + 1) * 6);
   for (let st = 0; st < steps; st++) {
     const ang = (st / steps) * Math.PI * 2;
     const cx = Math.round(x + Math.cos(ang) * (R + 1));
     const cy = Math.round(by + Math.sin(ang) * (R + 1));
     const sn = Math.sin(ang);
-    grid.set(cx, cy, sn < -0.35 ? h[T.LIGHT] : sn > 0.35 ? h[T.SHADOW] : h[T.MID_SHADOW]); // collar
+    grid.set(cx, cy, sn < -0.35 ? h[T.LIGHT] : sn > 0.35 ? h[T.SHADOW] : h[T.MID_SHADOW]);
   }
-  disc(grid, x, by, R, gh[T.BASE]);
-  disc(grid, x, by, Math.max(0, R - 1), pu > 0.5 ? gh[T.LIGHT] : gh[T.BASE]);
-  grid.set(x, by, gh[T.RIM]);
-  if (orbital) {
-    for (let k = 0; k < 3; k++) {
-      const ang = (k / 3) * Math.PI * 2 + t * Math.PI * 2;
-      const px = x + Math.round(Math.cos(ang) * (R + 1));
-      const py = by + Math.round(Math.sin(ang) * (R + 1));
-      grid.set(px, py, (k + Math.floor(t * 4)) % 2 ? gh[T.LIGHT] : h[T.SHADOW]); // orbiting shards
-    }
-  } else {
-    grid.set(x, by - R - 1, gh[T.RIM]); // muzzle glint
-    grid.set(x - 1, by, h[T.SHADOW]);
-    grid.set(x + 1, by, h[T.SHADOW]);
-  }
+  if (orbital) drawOrbitalEndOn(grid, P, gh, x, by, R, pu, t, seed, config);
+  else drawHardpointEndOn(grid, P, gh, x, by, R, pu, design);
   if (oh > 0.4) {
     grid.set(x - R - 1, by, gh[T.RIM]); // heat vents
     grid.set(x + R + 1, by, gh[T.RIM]);
