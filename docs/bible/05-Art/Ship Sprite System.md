@@ -39,7 +39,8 @@ cockpit: { size, posT(0..1 toward nose), tint(GLASS key) }
 engines: { count(1..3), size, glow(GLOW key), intensity(0..1),
            spread(0..1), style: 'single'|'twin'|'triple'|'none',
            shape: bell|ring|block|slot|cluster|long, anim: pulse|steady|strobe|surge|ripple }
-wings:   { span, rootT(0..1), style: 'delta'|'straight'|'forked'|'none' }
+wings:   { span, rootT(0..1), style: 'delta'|'straight'|'forked'|'none',
+           spoiler: 'none'|'wing'|'swept'|'dual'|'vfin'|'whale', spoilerSlots }
 weapons: { style: 'none'|'hardpoint', mount(legacy): 'wing'|'nose'|'hull', count, system: 'arm'|'orbital' }
 greebles:{ density(0..1), seed }
 palette: { hull(HULL key), accent(ACCENT key) }
@@ -48,6 +49,10 @@ palette: { hull(HULL key), accent(ACCENT key) }
 `cockpit.tint` drives the glass ramp; `engines.glow` drives the glow ramp.
 
 ---
+
+### Spoiler (dorsal aero feature)
+
+`wings.spoiler` is a subtle, hull-integrated dorsal feature near the stern - a low faired strake/fin that grows out of the hull (1-3px proud, blended base, no struts), not a raised street-car wing. Five shapes: `wing` (low lip), `swept` (lip with a kicked-up tail), `dual` (twin ridges), `vfin` (small dorsal shark-fin), `whale` (lip with a subtle upturned ducktail + endplate ticks). Rendered low-profile in all four views, anchored to each view's dorsal line. Optional `wings.spoilerSlots` adds small engine-pod glow accents at the tips of the tip-bearing types (wing/dual/whale).
 
 ## Three views
 

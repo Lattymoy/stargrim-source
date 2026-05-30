@@ -2234,7 +2234,8 @@ function spoilerType(spec) {
   return (spec.wings && spec.wings.spoiler) || 'none';
 }
 
-// REAR (head-on): mounted just above the engine block.
+// REAR (head-on): a low faired lip/fin riding the dorsal crown of the hull
+// (no struts - it grows out of the ship rather than perching above it).
 function spoilerRear(grid, layout, P, spec) {
   const type = spoilerType(spec);
   if (type === 'none') return;
@@ -2242,81 +2243,50 @@ function spoilerRear(grid, layout, P, spec) {
   const h = P.hull;
   const a = P.accent;
   const gl = P.glow;
-  const spread = r.nozzles.length
-    ? Math.max(...r.nozzles.map((e) => Math.abs(e.cx) + e.r))
-    : Math.round(r.edgeAt(r.ebH));
-  const span = Math.max(2, spread + 1);
-  const mountY = r.ebH + 1; // strut root on the engine block
-  const deckY = r.ebH + 4; // raised so the airfoil clears the engine glow
-  const ep = Math.max(1, Math.round(span * 0.6));
+  // Anchor on the dorsal crown: the topmost hull row wide enough for a lip.
+  let crownY = r.h - 1;
+  while (crownY > r.ebH + 2 && Math.round(r.edgeAt(crownY)) < 2) crownY--;
+  const sp = Math.max(2, Math.round(r.edgeAt(crownY)));
   const slots = spoilerSlotsOn(spec, type);
-  const strut = (x, y0, y1) => {
-    for (let y = y0; y <= y1; y++) grid.set(x, y, h[T.SHADOW]);
+  const tipGlow = (x, y) => {
+    if (slots) grid.set(x, y, gl[T.BASE]);
   };
-  const pod = (x, y) => {
-    grid.set(x, y, gl[T.LIGHT]);
-    grid.set(x, y + 1, gl[T.RIM]);
-  };
-  if (type === 'wing' || type === 'swept') {
-    const wingY = deckY + 2;
-    const lift = type === 'swept' ? 1 : 0; // kicked-up tips
-    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]);
-    strut(-ep, mountY, wingY);
-    strut(ep, mountY, wingY);
-    for (const sx of [-span, span]) {
-      grid.set(sx, wingY + lift, a[T.RIM]);
-      if (lift) grid.set(sx, wingY + 1, h[T.LIGHT]);
+  if (type === 'dual') {
+    for (let x = -sp; x <= sp; x++) {
+      grid.set(x, crownY, h[T.MID_SHADOW]); // fairing into the crown
+      grid.set(x, crownY + 1, h[T.SHADOW]);
+      grid.set(x, crownY + 2, h[T.LIGHT]); // upper lip, 2px proud
     }
-    if (slots) {
-      pod(-span, wingY + lift);
-      pod(span, wingY + lift);
-    }
-  } else if (type === 'dual') {
-    const loY = deckY + 1;
-    const hiY = deckY + 3;
-    setSpan(grid, loY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, hiY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, hiY + 1, -span, span, h[T.LIGHT]);
-    strut(-ep, mountY, hiY);
-    strut(ep, mountY, hiY);
-    grid.set(-span, hiY, a[T.RIM]);
-    grid.set(span, hiY, a[T.RIM]);
-    if (slots) {
-      pod(-span, hiY + 1);
-      pod(span, hiY + 1);
-    }
+    grid.set(-sp, crownY + 2, a[T.BASE]);
+    grid.set(sp, crownY + 2, a[T.BASE]);
+    tipGlow(-sp, crownY + 2);
+    tipGlow(sp, crownY + 2);
   } else if (type === 'vfin') {
-    const baseY = mountY;
-    const topY = mountY + 6;
-    for (let i = 0; i <= span; i++) {
-      const yy = baseY + Math.round((topY - baseY) * (i / (span || 1)));
-      const tip = i === span;
-      grid.set(-i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
-      grid.set(i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
-      if (i > 0) {
-        grid.set(-i, yy - 1, h[T.LIGHT]);
-        grid.set(i, yy - 1, h[T.LIGHT]);
-      }
+    // a small dorsal shark-fin head-on: a thin bump at centre
+    grid.set(-1, crownY, h[T.MID_SHADOW]);
+    grid.set(1, crownY, h[T.MID_SHADOW]);
+    grid.set(0, crownY, h[T.LIGHT]);
+    grid.set(0, crownY + 1, h[T.LIGHT]);
+    grid.set(0, crownY + 2, a[T.BASE]);
+  } else {
+    // wing / swept / whale: a low lip 1px proud, faired into the crown
+    for (let x = -sp; x <= sp; x++) {
+      const drop = type === 'swept' ? Math.round((Math.abs(x) / sp) * 1) : 0;
+      grid.set(x, crownY, h[T.MID_SHADOW]);
+      grid.set(x, crownY + 1 - drop, h[T.LIGHT]);
     }
-  } else if (type === 'whale') {
-    const wingY = deckY + 2;
-    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]);
-    strut(-ep, mountY, wingY);
-    strut(ep, mountY, wingY);
-    for (const sx of [-span, span]) {
-      grid.set(sx, wingY, h[T.MID_SHADOW]); // vertical endplate
-      grid.set(sx, wingY + 2, a[T.RIM]);
+    grid.set(-sp, crownY, a[T.BASE]);
+    grid.set(sp, crownY, a[T.BASE]);
+    if (type === 'whale') {
+      grid.set(-sp, crownY + 1, h[T.MID_SHADOW]); // subtle endplate ticks
+      grid.set(sp, crownY + 1, h[T.MID_SHADOW]);
     }
-    if (slots) {
-      pod(-span, wingY + 2);
-      pod(span, wingY + 2);
-    }
+    tipGlow(-sp, crownY + 1);
+    tipGlow(sp, crownY + 1);
   }
 }
 
-// SIDE (profile): aft-dorsal, struts seated on the deck.
+// SIDE (profile): a low faired strake riding the aft-dorsal line, no struts.
 function spoilerSide(grid, layout, P, spec) {
   const type = spoilerType(spec);
   if (type === 'none') return;
@@ -2325,72 +2295,54 @@ function spoilerSide(grid, layout, P, spec) {
   const a = P.accent;
   const gl = P.glow;
   const len = s.hullX1 - s.hullX0;
-  const foreX = Math.round(s.hullX0 + 0.22 * len);
-  const aftX = Math.round(s.hullX0 + 0.08 * len);
-  const fe = s.envAt(foreX);
-  const ae = s.envAt(aftX);
-  if (!fe || !ae) return;
-  const deckTop = Math.round(fe.top);
-  const barY = deckTop + 3;
+  const aftX = Math.round(s.hullX0 + 0.06 * len); // trailing (stern) end
+  const foreX = Math.round(s.hullX0 + 0.26 * len);
   const slots = spoilerSlotsOn(spec, type);
-  const strutDown = (x, yTo) => {
+  const topAt = (x) => {
     const e = s.envAt(x);
-    if (!e) return;
-    for (let yy = Math.round(e.top) + 1; yy < yTo; yy++) grid.set(x, yy, h[T.SHADOW]);
+    return e ? Math.round(e.top) : null;
   };
-  const pod = (x, y) => {
-    grid.set(x, y, gl[T.LIGHT]);
-    grid.set(x, y + 1, gl[T.RIM]);
-  };
-  if (type === 'wing' || type === 'whale') {
-    for (let x = aftX; x <= foreX; x++) {
-      grid.set(x, barY, h[T.LIGHT]);
-      grid.set(x, barY - 1, h[T.MID_SHADOW]);
-    }
-    strutDown(foreX, barY - 1);
-    strutDown(aftX, barY - 1);
-    grid.set(aftX, barY, a[T.RIM]);
-    if (type === 'whale') {
-      grid.set(aftX, barY + 1, h[T.MID_SHADOW]); // endplate tick
-      grid.set(foreX, barY + 1, h[T.MID_SHADOW]);
-    }
-    if (slots) {
-      pod(aftX, barY + 1);
-      pod(foreX, barY + 1);
-    }
-  } else if (type === 'swept') {
-    for (let x = aftX; x <= foreX; x++) {
-      const tt = (x - aftX) / (foreX - aftX || 1);
-      const yy = barY + Math.round((1 - tt) * 1); // aft end rides higher
-      grid.set(x, yy, h[T.LIGHT]);
-      grid.set(x, yy - 1, h[T.MID_SHADOW]);
-    }
-    strutDown(foreX, barY - 1);
-    strutDown(aftX, barY);
-    grid.set(aftX, barY + 1, a[T.RIM]);
-  } else if (type === 'dual') {
-    for (let x = aftX; x <= foreX; x++) {
-      grid.set(x, deckTop + 2, h[T.MID_SHADOW]);
-      grid.set(x, barY + 1, h[T.LIGHT]);
-    }
-    strutDown(foreX, barY + 1);
-    strutDown(aftX, barY + 1);
-    grid.set(aftX, barY + 1, a[T.RIM]);
-    if (slots) {
-      pod(aftX, barY + 2);
-      pod(foreX, barY + 2);
-    }
-  } else if (type === 'vfin') {
+  if (type === 'vfin') {
     const finX = Math.round((aftX + foreX) / 2);
-    const baseY = deckTop + 1;
-    const tipY = deckTop + 5;
-    triFill(grid, [aftX, baseY], [foreX, baseY], [finX, tipY], h[T.MID_SHADOW]);
-    for (let yy = baseY; yy <= tipY; yy++) grid.set(finX, yy, h[T.LIGHT]);
-    grid.set(finX, tipY, a[T.RIM]);
+    const dt = topAt(finX);
+    if (dt == null) return;
+    for (let dy = 0; dy <= 3; dy++) {
+      const half = dy >= 3 ? 0 : 1 - Math.floor(dy / 2);
+      for (let dx = -half; dx <= half; dx++)
+        grid.set(finX + dx, dt + dy, dy === 3 ? a[T.BASE] : h[dx === 0 ? T.LIGHT : T.MID_SHADOW]);
+    }
+    return;
+  }
+  for (let x = aftX; x <= foreX; x++) {
+    const dt = topAt(x);
+    if (dt == null) continue;
+    const tt = (x - aftX) / (foreX - aftX || 1);
+    if (type === 'dual') {
+      grid.set(x, dt + 1, h[T.MID_SHADOW]);
+      grid.set(x, dt + 2, h[T.LIGHT]);
+    } else if (type === 'swept') {
+      const rise = 1 + Math.round((1 - tt) * 1); // tail rides one higher
+      grid.set(x, dt, h[T.MID_SHADOW]);
+      grid.set(x, dt + rise, h[T.LIGHT]);
+    } else {
+      grid.set(x, dt, h[T.MID_SHADOW]); // wing / whale
+      grid.set(x, dt + 1, h[T.LIGHT]);
+    }
+  }
+  const da = topAt(aftX);
+  if (da != null) {
+    grid.set(aftX, da + 1, a[T.BASE]); // trailing accent
+    if (type === 'whale') grid.set(aftX, da + 2, h[T.LIGHT]); // subtle upturned ducktail
+  }
+  if (slots) {
+    const da2 = topAt(aftX);
+    const df2 = topAt(foreX);
+    if (da2 != null) grid.set(aftX, da2 + 1, gl[T.BASE]);
+    if (df2 != null) grid.set(foreX, df2 + 1, gl[T.BASE]);
   }
 }
 
-// FRONT (far-tail echo, dimmer and at the top edge).
+// FRONT (far-tail echo): a faint faired lip at the very top edge.
 function spoilerFront(grid, layout, P, spec) {
   const type = spoilerType(spec);
   if (type === 'none') return;
@@ -2399,53 +2351,34 @@ function spoilerFront(grid, layout, P, spec) {
   const a = P.accent;
   const gl = P.glow;
   const topY = f.h - 1;
-  const wingY = f.h - 2;
-  const span = Math.round(f.edgeAt(wingY)) + 3;
+  const sp = Math.max(2, Math.round(f.edgeAt(topY - 1)) + 1);
   const slots = spoilerSlotsOn(spec, type);
-  const pod = (x, y) => {
-    grid.set(x, y, gl[T.LIGHT]);
-    grid.set(x, y - 1, gl[T.RIM]);
-  };
-  if (type === 'wing' || type === 'swept') {
-    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, topY, -span, span, h[T.LIGHT]);
-    grid.set(-span, topY, a[T.RIM]);
-    grid.set(span, topY, a[T.RIM]);
-    if (slots) {
-      pod(-span, topY);
-      pod(span, topY);
-    }
-  } else if (type === 'dual') {
-    setSpan(grid, wingY - 1, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, topY, -span, span, h[T.LIGHT]);
-    grid.set(-span, topY, a[T.RIM]);
-    grid.set(span, topY, a[T.RIM]);
-    if (slots) {
-      pod(-span, topY);
-      pod(span, topY);
-    }
-  } else if (type === 'vfin') {
-    for (let i = 0; i <= span; i++) {
-      const yy = topY - Math.round(2 * (i / (span || 1)));
-      const tip = i === span;
-      grid.set(-i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
-      grid.set(i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
-    }
-  } else if (type === 'whale') {
-    setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, topY, -span, span, h[T.LIGHT]);
-    grid.set(-span, wingY - 1, h[T.LIGHT]); // endplates up
-    grid.set(span, wingY - 1, h[T.LIGHT]);
-    grid.set(-span, topY, a[T.RIM]);
-    grid.set(span, topY, a[T.RIM]);
-    if (slots) {
-      pod(-span, wingY - 1);
-      pod(span, wingY - 1);
-    }
+  if (type === 'vfin') {
+    grid.set(0, topY, a[T.BASE]);
+    grid.set(0, topY - 1, h[T.LIGHT]);
+    grid.set(-1, topY - 1, h[T.MID_SHADOW]);
+    grid.set(1, topY - 1, h[T.MID_SHADOW]);
+    return;
+  }
+  for (let x = -sp; x <= sp; x++) {
+    const drop = type === 'swept' ? Math.round((Math.abs(x) / sp) * 1) : 0;
+    grid.set(x, topY - 1, h[T.MID_SHADOW]);
+    grid.set(x, topY - drop, h[T.LIGHT]);
+  }
+  grid.set(-sp, topY - 1, a[T.BASE]);
+  grid.set(sp, topY - 1, a[T.BASE]);
+  if (type === 'dual') for (let x = -sp; x <= sp; x++) grid.set(x, topY - 2, h[T.SHADOW]);
+  if (type === 'whale') {
+    grid.set(-sp, topY, h[T.MID_SHADOW]); // endplate ticks
+    grid.set(sp, topY, h[T.MID_SHADOW]);
+  }
+  if (slots) {
+    grid.set(-sp, topY, gl[T.BASE]);
+    grid.set(sp, topY, gl[T.BASE]);
   }
 }
 
-// TOP (plan): a lateral element across the tail near the stern.
+// TOP (plan): a slim faired strake across the tail, low and hull-hugging.
 function spoilerTop(grid, layout, P, spec) {
   const type = spoilerType(spec);
   if (type === 'none') return;
@@ -2453,64 +2386,38 @@ function spoilerTop(grid, layout, P, spec) {
   const h = P.hull;
   const a = P.accent;
   const gl = P.glow;
-  const baseY = t.hullY0 + 2; // near the stern
-  const half = Math.round(t.edgeAt(baseY));
-  const span = Math.max(2, half + 2);
+  const baseY = t.hullY0 + 3; // just fore of the stern
+  const sp = Math.max(2, Math.round(t.edgeAt(baseY)));
   const slots = spoilerSlotsOn(spec, type);
-  const pod = (x, y) => {
-    grid.set(x, y, gl[T.LIGHT]);
-    grid.set(x, y + 1, gl[T.RIM]);
-  };
-  if (type === 'wing') {
-    setSpan(grid, baseY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, baseY + 1, -span, span, h[T.LIGHT]);
-    grid.set(-span, baseY, a[T.RIM]);
-    grid.set(span, baseY, a[T.RIM]);
+  if (type === 'vfin') {
+    for (let dy = 0; dy <= 3; dy++) grid.set(0, baseY + dy, dy === 0 ? a[T.BASE] : h[T.LIGHT]);
+    return;
+  }
+  if (type === 'dual') {
+    setSpan(grid, baseY, -sp, sp, h[T.MID_SHADOW]);
+    setSpan(grid, baseY + 2, -sp, sp, h[T.LIGHT]);
+    grid.set(-sp, baseY + 2, a[T.BASE]);
+    grid.set(sp, baseY + 2, a[T.BASE]);
     if (slots) {
-      pod(-span, baseY);
-      pod(span, baseY);
+      grid.set(-sp, baseY, gl[T.BASE]);
+      grid.set(sp, baseY, gl[T.BASE]);
     }
-  } else if (type === 'swept') {
-    for (let i = 0; i <= span; i++) {
-      const yy = baseY + 1 - Math.round(1 * (i / (span || 1))); // tips sweep aft
-      grid.set(-i, yy, h[T.MID_SHADOW]);
-      grid.set(i, yy, h[T.MID_SHADOW]);
-      grid.set(-i, yy + 1, h[T.LIGHT]);
-      grid.set(i, yy + 1, h[T.LIGHT]);
-    }
-    grid.set(-span, baseY, a[T.RIM]);
-    grid.set(span, baseY, a[T.RIM]);
-    if (slots) {
-      pod(-span, baseY);
-      pod(span, baseY);
-    }
-  } else if (type === 'dual') {
-    setSpan(grid, baseY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, baseY + 2, -span, span, h[T.LIGHT]);
-    grid.set(-span, baseY + 2, a[T.RIM]);
-    grid.set(span, baseY + 2, a[T.RIM]);
-    if (slots) {
-      pod(-span, baseY + 2);
-      pod(span, baseY + 2);
-    }
-  } else if (type === 'vfin') {
-    for (let i = 0; i <= span; i++) {
-      const yy = baseY + Math.round(1 * (i / (span || 1)));
-      const tip = i === span;
-      grid.set(-i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
-      grid.set(i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
-    }
-  } else if (type === 'whale') {
-    setSpan(grid, baseY, -span, span, h[T.MID_SHADOW]);
-    setSpan(grid, baseY + 1, -span, span, h[T.LIGHT]);
-    for (const sx of [-span, span]) {
-      grid.set(sx, baseY - 1, h[T.MID_SHADOW]); // fore-aft endplate ticks
-      grid.set(sx, baseY + 1, a[T.RIM]);
-    }
-    if (slots) {
-      pod(-span, baseY);
-      pod(span, baseY);
-    }
+    return;
+  }
+  for (let x = -sp; x <= sp; x++) {
+    const shift = type === 'swept' ? Math.round((Math.abs(x) / sp) * 1) : 0; // tips sweep aft
+    grid.set(x, baseY + shift, h[T.MID_SHADOW]);
+    grid.set(x, baseY + 1 + shift, h[T.LIGHT]);
+  }
+  grid.set(-sp, baseY, a[T.BASE]);
+  grid.set(sp, baseY, a[T.BASE]);
+  if (type === 'whale') {
+    grid.set(-sp, baseY + 1, h[T.MID_SHADOW]);
+    grid.set(sp, baseY + 1, h[T.MID_SHADOW]);
+  }
+  if (slots) {
+    grid.set(-sp, baseY + 1, gl[T.BASE]);
+    grid.set(sp, baseY + 1, gl[T.BASE]);
   }
 }
 
