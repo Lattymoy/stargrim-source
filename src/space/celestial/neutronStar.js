@@ -21,6 +21,7 @@ export const NEUTRON_TUNING = {
   JET_LEN: 0.95, // jet length (fraction of native/2)
   JET_W: 0.07, // jet half-width (fraction of native/2)
   JET_ANGLE: 0, // magnetic-axis tilt from vertical (deg; varies by seed)
+  JET_SPIN: 2.0, // jet-axis sweep rate (lighthouse spin; multiplies rotation)
   GLOW: 0.7, // core bloom strength
   PULSE: 10, // lighthouse flash rate
   KNOT_SPEED: 3.2, // plasma-knot travel speed along jets
@@ -93,7 +94,7 @@ export function renderNeutronStar(spec) {
   const jetLen = half * T.JET_LEN;
   const jetW = half * T.JET_W;
 
-  const aRad = T.JET_ANGLE * (Math.PI / 180);
+  const aRad = T.JET_ANGLE * (Math.PI / 180) + rot * T.JET_SPIN; // jets sweep with spin
   const ax = Math.sin(aRad);
   const ay = -Math.cos(aRad);
   // Rapid lighthouse strobe.
