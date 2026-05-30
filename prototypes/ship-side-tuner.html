@@ -191,6 +191,12 @@
   <body>
     <header>
       <h1>SHIP SIDE PROFILE TUNER</h1>
+      <div class="row" id="views">
+        <button data-v="side" class="on">Side</button>
+        <button data-v="front">Front</button>
+        <button data-v="rear">Rear</button>
+        <button data-v="top">Top</button>
+      </div>
       <div class="row" id="profiles">
         <button data-p="spindle" class="on">Balanced</button>
         <button data-p="wedge">Framed</button>
@@ -221,7 +227,13 @@
     </footer>
 
     <script type="module">
-      import { generateShipGrids, defaultShipSpec } from '../src/sprite/ship/index.js';
+      import {
+        generateShipGrids,
+        defaultShipSpec,
+        FRONT_TUNING,
+        REAR_TUNING,
+        TOP_TUNING,
+      } from '../src/sprite/ship/index.js';
       // ── envelope math (mirrors src/sprite/ship/anatomy.js side view) ──
       const clamp01 = (x) => Math.max(0, Math.min(1, x));
       const mix = (a, b, t) => a + (b - a) * t;
@@ -327,6 +339,28 @@
 
       const state = JSON.parse(JSON.stringify(DEFAULTS));
       let active = 'spindle';
+      let tuneView = 'side';
+      const FACE_TABLE = { front: FRONT_TUNING, rear: REAR_TUNING, top: TOP_TUNING };
+      const FACE_SPECS = {
+        front: [
+          ['noseFrac', 0.2, 1.4, 0.01],
+          ['bodyFrac', 0.5, 1.6, 0.01],
+          ['tailFrac', 0.2, 1.4, 0.01],
+          ['shoulderU', 0.15, 0.7, 0.01],
+        ],
+        rear: [
+          ['nearFrac', 0.5, 1.6, 0.01],
+          ['farFrac', 0.05, 0.8, 0.01],
+          ['sternDrawIn', 0.3, 1.0, 0.01],
+        ],
+        top: [
+          ['noseFrac', 0.2, 1.4, 0.01],
+          ['bodyFrac', 0.5, 1.6, 0.01],
+          ['tailFrac', 0.2, 1.4, 0.01],
+          ['sternRoundIn', 0.3, 1.0, 0.01],
+        ],
+      };
+      const FACE_DEFAULTS = JSON.parse(JSON.stringify(FACE_TABLE)); // for reset
 
       function thickFrac(s, p) {
         if (s <= p.peak) return mix(p.tailMin, p.peakFull, smoothstep(s / (p.peak || 1)));
@@ -420,14 +454,22 @@
           d.textContent = t;
           root.appendChild(d);
         };
-        head('dorsal + outline (tuned, copied)');
-        for (const [key, min, max, step] of SPEC_TOP) root.appendChild(slider(key, min, max, step));
-        head('keel / underside (tuned, copied)');
-        for (const [key, min, max, step] of SPEC_KEEL)
-          root.appendChild(slider(key, min, max, step));
-        head('shape tools (tuned, copied)');
-        for (const [key, min, max, step] of SPEC_SHAPE)
-          root.appendChild(slider(key, min, max, step));
+        if (tuneView === 'side') {
+          head('dorsal + outline (tuned, copied)');
+          for (const [key, min, max, step] of SPEC_TOP)
+            root.appendChild(slider(key, min, max, step));
+          head('keel / underside (tuned, copied)');
+          for (const [key, min, max, step] of SPEC_KEEL)
+            root.appendChild(slider(key, min, max, step));
+          head('shape tools (tuned, copied)');
+          for (const [key, min, max, step] of SPEC_SHAPE)
+            root.appendChild(slider(key, min, max, step));
+        } else {
+          head(tuneView + ' shape \u2014 ' + active + ' (tuned, copied)');
+          const tbl = FACE_TABLE[tuneView][active];
+          for (const [key, min, max, step] of FACE_SPECS[tuneView])
+            root.appendChild(faceSlider(tbl, key, min, max, step));
+        }
         head('preview size (not copied)');
         root.appendChild(previewSlider('length', 16, 64, 1, LEN, (v) => (LEN = v)));
         root.appendChild(previewSlider('beam', 8, 40, 1, BEAM, (v) => (BEAM = v)));
@@ -447,6 +489,26 @@
         inp.addEventListener('input', () => {
           state[active][key] = parseFloat(inp.value);
           document.getElementById('v_' + key).textContent = state[active][key].toFixed(2);
+          draw();
+        });
+        wrap.appendChild(lab);
+        wrap.appendChild(inp);
+        return wrap;
+      }
+      function faceSlider(tbl, key, min, max, step) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sl';
+        const lab = document.createElement('label');
+        lab.innerHTML = `<span>${key}</span><b id="v_${key}">${tbl[key].toFixed(2)}</b>`;
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = min;
+        inp.max = max;
+        inp.step = step;
+        inp.value = tbl[key];
+        inp.addEventListener('input', () => {
+          tbl[key] = parseFloat(inp.value);
+          document.getElementById('v_' + key).textContent = tbl[key].toFixed(2);
           draw();
         });
         wrap.appendChild(lab);
@@ -477,11 +539,11 @@
       // Live reference panes of the REAL front/rear/top views for the active
       // profile (these faces use their own edge math, independent of the side
       // SIDE_TUNING being authored here).
-      function blitGrid(canvas, grid) {
+      function blitGrid(canvas, grid, big) {
         const W = grid.width;
         const H = grid.height;
-        const avail = canvas.clientWidth || 90;
-        const zoom = Math.max(1, Math.floor(avail / W));
+        const avail = big ? window.innerWidth - 24 : canvas.clientWidth || 90;
+        const zoom = Math.max(big ? 2 : 1, Math.floor(avail / W));
         canvas.width = W * zoom;
         canvas.height = H * zoom;
         const ctx = canvas.getContext('2d');
@@ -511,15 +573,44 @@
       }
 
       function draw() {
-        renderTo(document.getElementById('main'), state[active], LEN, BEAM, true);
+        const main = document.getElementById('main');
+        if (tuneView === 'side') {
+          renderTo(main, state[active], LEN, BEAM, true);
+        } else {
+          const spec = defaultShipSpec();
+          spec.hull.profile = active;
+          spec.hull.length = LEN;
+          spec.hull.beam = BEAM;
+          const g = generateShipGrids(spec, {
+            phase: 0.3,
+            thrust: 0.8,
+            rcs: 'none',
+            deploy: 0,
+            overheat: 0,
+            damage: 0,
+            dead: false,
+          });
+          blitGrid(main, g[tuneView], true);
+        }
         for (const prof of ['spindle', 'wedge', 'slab']) {
           renderTo(document.getElementById('m_' + prof), state[prof], LEN, BEAM, false);
         }
-        document.querySelectorAll('.mini span').forEach((s) => {
-          s.classList.toggle('on', s.dataset.p === active);
+        document.querySelectorAll('.mini span').forEach((sp) => {
+          if (sp.dataset.p) sp.classList.toggle('on', sp.dataset.p === active);
         });
         drawFaces();
       }
+
+      document.getElementById('views').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        tuneView = b.dataset.v;
+        document
+          .querySelectorAll('#views button')
+          .forEach((x) => x.classList.toggle('on', x === b));
+        buildControls();
+        draw();
+      });
 
       // profile switch
       document.getElementById('profiles').addEventListener('click', (e) => {
@@ -534,10 +625,21 @@
       });
 
       document.getElementById('reset').addEventListener('click', () => {
-        state[active] = f(DEFAULTS[active].peak);
+        if (tuneView === 'side') {
+          state[active] = JSON.parse(JSON.stringify(DEFAULTS[active]));
+        } else {
+          FACE_TABLE[tuneView][active] = JSON.parse(
+            JSON.stringify(FACE_DEFAULTS[tuneView][active]),
+          );
+        }
         buildControls();
         draw();
       });
+
+      function faceFmt(view, p) {
+        const keys = FACE_SPECS[view].map((sp) => sp[0]);
+        return '{ ' + keys.map((k) => `${k}: ${p[k].toFixed(2)}`).join(', ') + ' }';
+      }
 
       function fmt(p) {
         const k = (n) => p[n].toFixed(2);
@@ -558,14 +660,22 @@
           prompt('Copy:', text);
         }
       }
-      document
-        .getElementById('copyOne')
-        .addEventListener('click', () => copy(`${active}: ${fmt(state[active])},`));
+      const FACE_NAME = { front: 'FRONT_TUNING', rear: 'REAR_TUNING', top: 'TOP_TUNING' };
+      document.getElementById('copyOne').addEventListener('click', () => {
+        if (tuneView === 'side') return copy(`${active}: ${fmt(state[active])},`);
+        copy(`${active}: ${faceFmt(tuneView, FACE_TABLE[tuneView][active])},`);
+      });
       document.getElementById('copyAll').addEventListener('click', () => {
+        if (tuneView === 'side') {
+          const body = ['spindle', 'wedge', 'slab']
+            .map((p) => `  ${p}: ${fmt(state[p])},`)
+            .join('\n');
+          return copy(`const SIDE_TUNING = {\n${body}\n};`);
+        }
         const body = ['spindle', 'wedge', 'slab']
-          .map((p) => `  ${p}: ${fmt(state[p])},`)
+          .map((pr) => `  ${pr}: ${faceFmt(tuneView, FACE_TABLE[tuneView][pr])},`)
           .join('\n');
-        copy(`const SIDE_TUNING = {\n${body}\n};`);
+        copy(`const ${FACE_NAME[tuneView]} = {\n${body}\n};`);
       });
 
       buildControls();
