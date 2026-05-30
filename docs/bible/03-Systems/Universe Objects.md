@@ -107,16 +107,27 @@ rolled independently.** Current `generateSystem` assigns types more freely; a
 generation pass (later) should derive type/ecosystem from the gradient so the
 map reads as a coherent system. (OPEN: how hard to retrofit vs regenerate.)
 
-**Galaxy scale (CANON):** the black hole at each galaxy's centre holds the
-greatest mysteries - the endgame anchor (extreme hazard, greatest secrets).
-Influence propagation by tier:
+### Three-tier influence (CANON model, 2026-05-30)
+
+Each scale has one object that sets its danger/reward band, and they nest:
+
+| Scale | Influencer | What it sets |
+| --- | --- | --- |
+| **Galaxy** | **Black hole** (core singleton, one per galaxy) | The galaxy-wide gradient band: danger + reward rise as you move inward toward the core. The black hole is the fixed apex (endgame). Not a rollable system - it IS the core. |
+| **Region** | **Neutron star** systems | A neutron star is a real, rollable star class with its own (brutal) system, AND it projects a regional influence band over its part of the galaxy - a local hazard/reward warp layered on the black hole's galaxy gradient. |
+| **System** | **Star class** | Sets the in-system habitable band (the ecosystem thermostat, already built): inner scorched -> band temperate -> outer ice. |
+
+A system's final danger/reward context = galaxy gradient at its radius + any
+nearby neutron-region influence; then its own star class decides what's livable
+inside it. Bands nest galaxy -> region -> system.
+
+**Neutron star (CANON):** the MOST DANGEROUS class and RARE. Exists at two
+scales - a generatable star class with its own no-habitable-band hostile system
+(radiation, pulsar sweeps; rare high-value reward), and a galaxy-level regional
+influencer. Not yet in the worldgen roll or galaxy placement - to build.
 
 - **Object-local:** hazard/benefit fields with a radius (star heat + flare
   radiation, black-hole pull, neutron pulsar sweep, stargate safe corridor).
-- **System:** the star sets every world's ecosystem + the system-wide hazard
-  baseline.
-- **Galaxy:** centre black hole = mystery/endgame; arm position may bias
-  density/danger.
 - **Universe:** which galaxies are reachable / themed (later).
 
 ---
