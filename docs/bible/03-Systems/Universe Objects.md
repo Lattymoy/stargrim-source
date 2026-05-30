@@ -158,7 +158,7 @@ polish pass should add so the function reads at a glance.
 | **Rocky world** | Scavenge surface; airless = pure exposure survival | Variable; often the desperate early foothold | Cratered, barren, no atmosphere rim |
 | **Temperate world** | The prize: liveable-ish, richest scavenging, creatures + allies | The rare green band; supports ecosystems (and horrors) | Biome tints, clouds, night-side life cues |
 | **Ice world** | Land for water/volatiles; cold-exposure survival | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
-| **Gas giant** | No landing; its moons + rings are the targets | Anchors a moon system; ring resources | Bands + storms; ring opt-in |
+| **Gas giant** | Ship-traversal section: dive into the atmosphere to search for resources while encountering strange beings (CANON) | Most dangerous + richest planet (risk/reward) | Bands + storms; ring opt-in |
 | **Moon** | Sub-world surface; common station/outpost host | Runs the band test around its planet | (inherits world hooks at small scale) |
 | **Asteroid / field** | Mine raw ore; navigate the field; ambush cover | Resource band; navigation hazard | Mineral-vein tints, metallic glint |
 | **Comet** | Harvest volatiles (water/fuel?); transient window | Moving hazard; seasonal resource | Tail streamers, nucleus jets |
@@ -170,6 +170,18 @@ polish pass should add so the function reads at a glance.
 | **Black hole** | Galaxy-centre mystery; greatest risk + secrets (CANON) | Anchors the galaxy; gravitational menace; endgame | Accretion + lensing; deepest dread |
 | **Rings** | Skim for resources; hazard band | Resource/debris band around a giant | Density waves, shepherd gaps |
 | **Backdrop** | None (ambience) | Mood + lore only | Nebula, star bands |
+
+### Gas giant gameplay (CANON, 2026-05-30)
+
+A gas giant is primarily a **ship-traversal section**, not a landing. You orbit it
+like any planet, then **dive into the atmosphere** - a piloted flight section where
+you search for resources while encountering strange beings. It is the **risk/reward
+planet**: extremely dangerous, rich in resources.
+
+This supersedes the earlier "no landing; go for the moons/rings" framing. Build is
+deferred: the dive leans on the flight system + the solar-system exploration pillar
+(both still prototype/spec), so the role is recorded now and the section is built
+when those land.
 
 ---
 
