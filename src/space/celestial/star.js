@@ -47,20 +47,33 @@ export const STAR_TUNING = {
 // for features not yet built are present so the shape stays stable as we
 // layer them in. Tuned with Mac on-device, not locked.
 export const STAR_STATES = {
-  // Too much: oversized corona that thrashes (no calm breath), churns
-  // fast, edge writhing. (Flares / streaks / blown core land next.)
+  // Too much: oversized thrashing corona (no calm breath), constant big
+  // prominences off the limb, frequent bright surface flares, and the
+  // occasional whole-disc flash when a big one lets go. (Streaks + blown core
+  // land in a later stage.)
   overactive: {
     rotMul: 1.3,
     coronaReach: 1.14,
     coronaDensity: 0.85,
     coronaBreathAmp: 0.0,
     coronaBreathRate: 0.0,
-    coronaDrift: 2.6, // angular churn speed
-    coronaWrithe: 0.55, // per-angle radius wobble (thrash)
+    coronaDrift: 2.6,
+    coronaWrithe: 0.55,
     coronaBroken: 0,
     arcThresh: 0,
+    flareThresh: 0.5,
+    flareBoost: 0.6,
+    flareRate: 1.4,
+    promReach: 0.55,
+    promFreq: 5,
+    promRate: 0.9,
+    promThresh: 0.3,
+    flashChance: 0.12,
+    flashBoost: 0.5,
+    flashRate: 0.25,
   },
-  // Prime: slow, even corona breath. The reference the others bend from.
+  // Prime: slow even corona breath, modest occasional flares + the odd small
+  // prominence. The reference the others bend from.
   active: {
     rotMul: 1.0,
     coronaReach: 0.98,
@@ -71,10 +84,20 @@ export const STAR_STATES = {
     coronaWrithe: 0.0,
     coronaBroken: 0,
     arcThresh: 0,
+    flareThresh: 0.74,
+    flareBoost: 0.35,
+    flareRate: 0.4,
+    promReach: 0.18,
+    promFreq: 7,
+    promRate: 0.3,
+    promThresh: 0.4,
+    flashChance: 0.0,
+    flashBoost: 0.0,
+    flashRate: 0.0,
   },
-  // Going out: corona nearly gone, what's left is a couple of ragged arcs
-  // clinging to one side, faint and barely stirring. (Pulse / sunspots /
-  // rim-cool land next; the pulse will let the arcs wink out at the trough.)
+  // Going out: corona nearly gone (a couple of ragged arcs), dead-calm limb -
+  // nothing thrown off. (Pulse / sunspots / rim-cool land next; the pulse will
+  // let the arcs wink out at the trough.)
   dying: {
     rotMul: 0.6,
     coronaReach: 0.84,
@@ -84,7 +107,17 @@ export const STAR_STATES = {
     coronaDrift: 0.08,
     coronaWrithe: 0.0,
     coronaBroken: 1,
-    arcThresh: 0.3, // only fbm-arcs above this survive (fbm tops out ~0.46)
+    arcThresh: 0.3,
+    flareThresh: 5.0,
+    flareBoost: 0.0,
+    flareRate: 0.0,
+    promReach: 0.0,
+    promFreq: 0,
+    promRate: 0,
+    promThresh: 9,
+    flashChance: 0.0,
+    flashBoost: 0.0,
+    flashRate: 0.0,
   },
 };
 
@@ -139,6 +172,18 @@ export function renderStar(spec) {
   // thrashes instead), or a faint stir (dying).
   const breath = 1 + S.coronaBreathAmp * Math.sin(time * S.coronaBreathRate * TWO_PI);
 
+  // Overactive only: when a big flare lets go the whole disc flashes for a
+  // beat (per-interval hash trigger gated by flashChance, quick decay).
+  let flash = 0;
+  if (S.flashChance > 0) {
+    const k = Math.floor(time * S.flashRate);
+    if (hash2(k, 7, seed + 0x4242) < S.flashChance) {
+      const frac = time * S.flashRate - k;
+      const spike = Math.max(0, 1 - frac * 4);
+      flash = S.flashBoost * spike * spike;
+    }
+  }
+
   for (let py = 0; py < N; py++) {
     for (let px = 0; px < N; px++) {
       const dx = px - cx;
@@ -158,8 +203,14 @@ export function renderStar(spec) {
         const ld = Math.pow(z, T.LIMB);
         const g = fbm(lon * T.GRAN_FREQ, lat * T.GRAN_FREQ, seed, T.GRAN_OCT);
         let b = ld * (T.GRAN_LO + (1 - T.GRAN_LO) * g);
-        const fl = fbm(lon * T.FLARE_FREQ + 19.3, lat * T.FLARE_FREQ - 7.1, seed ^ 0x9e37, 2);
-        if (fl > T.FLARE_THRESH) b += T.FLARE_BOOST * ld;
+        const fl = fbm(
+          lon * T.FLARE_FREQ + time * S.flareRate + 19.3,
+          lat * T.FLARE_FREQ - 7.1,
+          seed ^ 0x9e37,
+          2,
+        );
+        if (fl > S.flareThresh) b += S.flareBoost * ld;
+        b += flash * ld;
         b = Math.max(0, Math.min(1, b));
 
         const idx = Math.max(0, Math.min(5, Math.round(b * 5)));
@@ -181,9 +232,21 @@ export function renderStar(spec) {
       }
       const coronaR = half * Math.max(T.SURFACE + 0.02, reach);
 
+      const promReachR = surfaceR + S.promReach * half;
+      const outerR = Math.max(coronaR, promReachR);
+      if (dist > outerR) {
+        data[o + 3] = 0;
+        continue;
+      }
+
+      let cr = 0,
+        cg = 0,
+        cb = 0,
+        ca = 0;
+
+      // dithered corona
       if (dist <= coronaR) {
         const t = (coronaR - dist) / (coronaR - surfaceR);
-        // angular streaking drifts on the corona clock (independent of spin)
         const streak = fbm(
           Math.cos(ang) * 3 + 50 + time * S.coronaDrift,
           Math.sin(ang) * 3 - 30,
@@ -191,7 +254,6 @@ export function renderStar(spec) {
           2,
         );
         let dens = S.coronaDensity * t * (0.6 + 0.8 * streak) * breath;
-        // dying: only a couple of ragged arcs survive
         if (S.coronaBroken) {
           const arc = fbm(Math.cos(ang) * 1.5, Math.sin(ang) * 1.5, seed + 7, 2);
           if (arc < S.arcThresh) dens = 0;
@@ -199,13 +261,39 @@ export function renderStar(spec) {
         if (dens > 0 && hash2(px, py, seed + 999) < dens) {
           const idx = t > 0.6 ? 2 : t > 0.3 ? 1 : 0;
           const c = ramp[idx];
-          data[o] = c[0];
-          data[o + 1] = c[1];
-          data[o + 2] = c[2];
-          data[o + 3] = Math.round(120 + 135 * t);
-        } else {
-          data[o + 3] = 0;
+          cr = c[0];
+          cg = c[1];
+          cb = c[2];
+          ca = Math.round(120 + 135 * t);
         }
+      }
+
+      // prominences: bright plasma tongues anchored at the limb, fading out
+      if (S.promReach > 0 && dist <= promReachR) {
+        const pr = (dist - surfaceR) / (S.promReach * half);
+        const site = fbm(ang * S.promFreq + time * S.promRate, 0, seed + 21, 2);
+        if (site > S.promThresh) {
+          const shape = fbm(ang * S.promFreq * 1.7 + time * S.promRate * 1.3, pr * 3, seed + 23, 2);
+          const inten = (site - S.promThresh) * 3 * Math.max(0, 1 - pr) * (0.4 + 1.2 * shape);
+          if (inten > 0.5) {
+            const idx = inten > 1.1 ? 5 : inten > 0.8 ? 4 : 3;
+            const c = ramp[idx];
+            const pa = Math.round(Math.min(255, 150 + 160 * Math.max(0, 1 - pr)));
+            if (pa > ca) {
+              cr = c[0];
+              cg = c[1];
+              cb = c[2];
+              ca = pa;
+            }
+          }
+        }
+      }
+
+      if (ca > 0) {
+        data[o] = cr;
+        data[o + 1] = cg;
+        data[o + 2] = cb;
+        data[o + 3] = ca;
       } else {
         data[o + 3] = 0;
       }
