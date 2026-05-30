@@ -46,6 +46,22 @@ space shooters. Two encounter types:
   survive by not getting hit and by extracting, never by healing. Reinforces the
   hardcore-survival spine ([[Game Vision]], [[Universe Objects]]).
 
+**Engagement lock (CANON).** Combat is NOT free flight. Acquiring a target locks
+you into the engagement: the viewpoint holds on the enemy and you cannot turn
+away to outrun it. You fight by **maneuvering within the engagement** - strafing,
+closing, backing off, dodging incoming fire - never by fleeing. Turning is no
+longer an escape; the only thing that loosens the lock is **range** (peeling away
+drains it, per the standard-combat rule above). This is where the ship's
+maneuvering / flight feel becomes the core of combat, and it fits the hardcore
+spine: you commit to the fight, you do not get to run. (Disengage by destroying
+the enemy or by an explicit extract - NOT by turning. Exact extract rule OPEN.)
+
+This reshapes the COMBAT-mode control scheme: free-flight steering (FEEL mode)
+turns the heading freely to roam; combat holds you on the enemy and repurposes
+the inputs as relative maneuvering. The phase-2 lock build/decay + auto-fire
+stay; what changes is that the heading is no longer a free roam during an
+engagement.
+
 ---
 
 ## How it plugs into what exists
@@ -123,3 +139,10 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 - **Where combat lives:** RESOLVED - a FEEL / COMBAT mode tab in the Ship Tuner.
 - **Enemy AI depth:** approach patterns, strafing, formations - how smart foes
   are.
+- **Engagement-lock control (NEXT to lock):** when engaged, does the ship
+  **auto-face** the enemy (turning removed; strafe = orbit, throttle = close /
+  back off, dodge = strafe) or keep **constrained turning** (bounded, can't fully
+  turn away)? This is the crux of the combat control scheme - lock it before
+  rebuilding COMBAT-mode control. Lean: auto-face + relative maneuvering.
+- **Disengage / extract:** how you leave an engagement you cannot turn away from
+  (destroy the enemy, or an explicit extract action / range-and-hold timer?).
