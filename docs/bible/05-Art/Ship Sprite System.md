@@ -152,8 +152,9 @@ The registry is a curated starter set, not a cap: `randomShipSpec` still produce
 
 - **Ship Editor** (`editors/ship-editor.html`) - main editor. All spec controls (grouped), Ship Type select, Archetype dropdown, name + reroll, Zoom/Thrust/Deploy/Overheat/Damage sliders, RCS buttons, Destroyed toggle, Randomize / Reroll detail / Copy tuning. Mobile-first.
 - **`prototypes/ship-side-tuner.html`** - dedicated side-silhouette tuner; the source of the locked `SIDE_TUNING`.
+- **Ship Tuner** (`editors/ship-tuner.html`) - flight-feel sandbox: flies the ship sprite under the faithful Starfire control scheme to tune motion + the module animation (renamed from the old ship-flight prototype, organised with the editors).
 
-Both registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy.github.io/project-pace/editors/ship-editor.html` and `.../prototypes/ship-side-tuner.html`.
+All registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy.github.io/project-pace/editors/ship-editor.html`, `.../editors/ship-tuner.html`, and `.../prototypes/ship-side-tuner.html`.
 
 ---
 

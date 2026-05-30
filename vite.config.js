@@ -18,9 +18,9 @@ export default defineConfig({
         combatPrototype: resolve(__dirname, 'prototypes/combat-prototype.html'),
         weaponStancePrototype: resolve(__dirname, 'prototypes/weapon-stance-prototype.html'),
         shipEditor: resolve(__dirname, 'editors/ship-editor.html'),
+        shipTuner: resolve(__dirname, 'editors/ship-tuner.html'),
         shipSideTuner: resolve(__dirname, 'prototypes/ship-side-tuner.html'),
         spaceFlightPrototype: resolve(__dirname, 'prototypes/space-flight-prototype.html'),
-        shipFlightPrototype: resolve(__dirname, 'prototypes/ship-flight-prototype.html'),
         classEditor: resolve(__dirname, 'editors/class-editor.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
