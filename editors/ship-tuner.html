@@ -262,7 +262,8 @@
       const TUNING = {
         CRUISE_SPEED: 0.4,
         PULSE_SPEED: 1.0,
-        ROTATE_RATE: 0.001, // heading change per (stick_input * delta_ms) - DIRECT steering
+        ROTATE_RATE: 0.001, // heading change per (stick_input * delta_ms)
+        TURN_SMOOTH: 0.2, // turn-rate easing: lower = heavier/more weight, 1 = instant
         TRAIL_RATE: 0, // ember-tail density (with speed)
         TRAIL_LEN: 30, // plume length in px (with speed)
         TRAIL_X: 0, // lateral nudge on the auto-placed emitters (px)
@@ -305,6 +306,7 @@
         shipVelY: 0,
         fwd: 0, // world units moved this step (for debris motion-blur)
         angVel: 0, // heading delta applied this step
+        turnRate: 0, // eased angular velocity (rad/ms) - gives turns weight
       };
 
       // ── Ship under test ──
@@ -534,7 +536,11 @@
         const sx = W / 2 + S.shipOffX;
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
         const offFrac = S.shipOffX / (W * 0.35);
-        const tilt = Math.max(-1, Math.min(1, offFrac + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3));
+        const turnLean = TUNING.ROTATE_RATE ? -S.turnRate / TUNING.ROTATE_RATE : 0;
+        const tilt = Math.max(
+          -1,
+          Math.min(1, offFrac + turnLean * 0.35 + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3),
+        );
         const rot = tilt * TUNING.SHIP_BANK;
         const w = g.width * TUNING.SHIP_SCALE,
           h = g.height * TUNING.SHIP_SCALE;
@@ -766,8 +772,12 @@
         // to an edge rotates smoothly; centered = no rotation.
         // Direct steering: heading responds to the stick immediately. The ship
         // screen-offset (above) is now purely visual lean, not the turn source.
+        // Weighted steering: the turn rate eases toward its target (spin-up +
+        // spin-down inertia) so turns carry heft, while staying responsive.
         const turnInput = joy.active ? joy.inputX : 0;
-        S.angVel = -turnInput * TUNING.ROTATE_RATE * deltaMs;
+        const targetRate = -turnInput * TUNING.ROTATE_RATE;
+        S.turnRate += (targetRate - S.turnRate) * TUNING.TURN_SMOOTH;
+        S.angVel = S.turnRate * deltaMs;
         S.angle += S.angVel;
 
         // deploy easing
@@ -938,6 +948,7 @@
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
         { key: 'ROTATE_RATE', min: 0.0005, max: 0.008, step: 0.0005 },
+        { key: 'TURN_SMOOTH', min: 0.05, max: 1, step: 0.05 },
         { key: 'TRAIL_RATE', min: 0.0, max: 0.3, step: 0.02 },
         { key: 'TRAIL_LEN', min: 20, max: 160, step: 10 },
         { key: 'TRAIL_X', min: -40, max: 40, step: 1 },
