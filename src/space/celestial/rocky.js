@@ -21,23 +21,23 @@ export const ROCK_TUNING = {
   AMBIENT: 0.05,
   LIGHT_Z: 0.4,
   ALBEDO_LO: 0.4,
-  RELIEF: 0.32, // bump strength: how hard the star shades crater/valley relief
+  RELIEF: 0.55, // bump strength: how hard the star shades crater/valley relief
   ROCK_FREQ: 6, // surface mottling frequency
   ROCK_OCT: 3,
   ROCK_CONTRAST: 0.45, // mottling contrast
   ROCK_BASE: 0.5, // base albedo
-  MICRO_RELIEF: 0.05, // fine surface grit (relief height)
-  CRATER_COUNT: 30,
+  MICRO_RELIEF: 0.09, // fine surface grit (relief height)
+  CRATER_COUNT: 40,
   CRATER_MIN: 0.07, // crater radius range (lat/lon radians)
   CRATER_MAX: 0.42,
-  CRATER_DEPTH: 0.09, // floor sink (relief height)
-  CRATER_RIM: 0.06, // raised rim (relief height)
-  CRATER_ALBEDO: 1.1, // relief -> albedo tint (dark floors, bright rims)
-  VALLEY_COUNT: 2,
-  VALLEY_DEPTH: 0.06, // groove sink (relief height)
+  CRATER_DEPTH: 0.14, // floor sink (relief height)
+  CRATER_RIM: 0.09, // raised rim (relief height)
+  CRATER_ALBEDO: 1.4, // relief -> albedo tint (dark floors, bright rims)
+  VALLEY_COUNT: 3,
+  VALLEY_DEPTH: 0.1, // groove sink (relief height)
   VALLEY_WIDTH: 0.1,
   MARIA_COUNT: 2,
-  MARIA_DARK: 0.2, // basin albedo darkening
+  MARIA_DARK: 0.26, // basin albedo darkening
   LIGHT_ANGLE: 35,
   ROT_SPEED: 0.1,
 };
@@ -180,11 +180,11 @@ export function rockSurface(lon, lat, seed, T) {
  */
 export function renderRock(spec) {
   const ROCK_VARY = [
-    { key: 'CRATER_COUNT', lo: 10, hi: 32, spread: 0.6, round: true },
+    { key: 'CRATER_COUNT', lo: 18, hi: 50, spread: 0.6, round: true },
     { key: 'ROCK_CONTRAST', lo: 0.3, hi: 0.7, spread: 0.5 },
-    { key: 'CRATER_DEPTH', lo: 0.05, hi: 0.14, spread: 0.45 },
+    { key: 'CRATER_DEPTH', lo: 0.08, hi: 0.2, spread: 0.45 },
     { key: 'ROCK_BASE', lo: 0.4, hi: 0.6, spread: 0.4 },
-    { key: 'VALLEY_COUNT', lo: 0, hi: 4, spread: 0.7, round: true },
+    { key: 'VALLEY_COUNT', lo: 0, hi: 5, spread: 0.7, round: true },
     { key: 'MARIA_COUNT', lo: 0, hi: 3, spread: 0.7, round: true },
   ];
 
