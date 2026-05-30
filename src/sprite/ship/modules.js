@@ -400,6 +400,10 @@ function enginesSide(grid, layout, P, spec, opts) {
   const bandHalf = Math.max(1, Math.round((top - bot) / 2));
 
   setCol(grid, s.hullX0, bot, top, h[T.DEEP]); // engine block face
+  // Firewall mount plate: bolt rivets down the bulkhead + lit/​shadow corners.
+  for (let y = bot + 1; y < top; y += 2) grid.set(s.hullX0, y, h[T.RIM]);
+  grid.set(s.hullX0, top, h[T.LIGHT]); // lit upper corner
+  grid.set(s.hullX0, bot, h[T.DEEP]); // shadowed lower corner
   const n = Math.max(1, Math.min(3, spec.engines.count | 0));
   for (let i = 0; i < n; i++) {
     const ty = n === 1 ? midY : Math.round(mix(bot + 1, top - 1, i / (n - 1)));
@@ -844,6 +848,32 @@ function drawLongBandRear(grid, P, e, b, thrust, seed, g) {
 }
 
 // Small top + bottom vernier thrusters flanking a main nozzle (rear view).
+function drawEngineMountsRear(grid, hh, nozzles) {
+  if (!nozzles.length) return;
+  // Shared mounting deck plate spanning the cluster (the panel the boosters
+  // seat on): lit top lip, plate face, recessed underside, riveted.
+  const minX = Math.min(...nozzles.map((e) => e.cx - e.r - 1));
+  const maxX = Math.max(...nozzles.map((e) => e.cx + e.r + 1));
+  const railY = Math.max(...nozzles.map((e) => e.cy + e.r + 2));
+  setSpan(grid, railY - 1, minX, maxX, hh[T.LIGHT]); // lit top lip
+  setSpan(grid, railY, minX, maxX, hh[T.MID_SHADOW]); // plate face
+  setSpan(grid, railY + 1, minX, maxX, hh[T.DEEP]); // recessed underside
+  for (let x = minX + 1; x <= maxX - 1; x += 2) grid.set(x, railY, hh[T.RIM]); // rivets
+  // Per-nozzle beveled bezel framing the throat, with corner bolts.
+  for (const e of nozzles) {
+    const m = e.r + 2;
+    for (let dx = -m; dx <= m; dx++) {
+      grid.set(e.cx + dx, e.cy - m, hh[T.LIGHT]); // top-lit bezel edge
+      grid.set(e.cx + dx, e.cy + m, hh[T.SHADOW]); // shadowed lower edge
+    }
+    for (let dy = -m + 1; dy <= m - 1; dy++) {
+      grid.set(e.cx - m, e.cy + dy, hh[T.MID_SHADOW]);
+      grid.set(e.cx + m, e.cy + dy, hh[T.MID_SHADOW]);
+    }
+    for (const sx of [-m, m]) for (const sy of [-m, m]) grid.set(e.cx + sx, e.cy + sy, hh[T.RIM]); // corner bolts
+  }
+}
+
 function enginesRear(grid, layout, P, spec, opts) {
   const r = layout.rear;
   if (!r.nozzles.length) return;
@@ -877,6 +907,11 @@ function enginesRear(grid, layout, P, spec, opts) {
   // Raised engine housing: a collar ring lifts each nozzle out of the
   // deck, with short cooling fins tying the hub up into the hull.
   const hh = P.hull;
+  // ── Engine mount: a shared deck plate the booster cluster seats on, with
+  // a lit top lip, recessed underside, and bolt rivets — plus a beveled
+  // bezel + corner bolts framing each nozzle, so the engines read as
+  // bolted-on modules rather than holes in the hull. ──
+  drawEngineMountsRear(grid, hh, r.nozzles);
   for (const e of r.nozzles) {
     const hubR = e.r + 1;
     for (let s = 0; s < 20; s++) {
@@ -1929,6 +1964,19 @@ function enginesTop(grid, layout, P, spec, opts) {
   for (let i = 0; i < n; i++) {
     const cx = n === 1 ? 0 : Math.round(mix(-sternHalf * 0.6, sternHalf * 0.6, i / (n - 1)));
     const cy = t.hullY0;
+    // Mount bracket the booster seats on: lit fore lip (toward the hull),
+    // shadowed aft rim, side rails, and fore bolts.
+    const m = r + 1;
+    for (let dx = -m; dx <= m; dx++) {
+      grid.set(cx + dx, cy + m, h[T.LIGHT]); // fore lip
+      grid.set(cx + dx, cy - m, h[T.DEEP]); // aft rim
+    }
+    for (let dy = -m + 1; dy <= m - 1; dy++) {
+      grid.set(cx - m, cy + dy, h[T.MID_SHADOW]);
+      grid.set(cx + m, cy + dy, h[T.MID_SHADOW]);
+    }
+    grid.set(cx - m, cy + m, h[T.RIM]); // fore bolts
+    grid.set(cx + m, cy + m, h[T.RIM]);
     disc(grid, cx, cy, r, h[T.MID_SHADOW]); // nozzle housing
     disc(grid, cx, cy, Math.max(0, r - 1), g[T.BASE]); // throat glow
     grid.set(cx, cy, b.pulse > 0.5 ? g[T.RIM] : g[T.LIGHT]); // hot core
