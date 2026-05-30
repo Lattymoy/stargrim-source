@@ -189,10 +189,11 @@ BUILT** (movement above; combat - `firepower` + `durability` - per [[Ship Combat
 model A: hull governs survival, the weapon governs damage). The
 capacity/range/survival fields stay **NOT BUILT** - the gameplay
 they feed is OPEN (crew, survival pressures, and
-extraction specifics are all unresolved in [[Universe Objects]]). Build it when
-the survival sim actually needs numbers, so we do not bake balance assumptions
-past OPEN. When built, it likely lives beside the object taxonomy
-(`src/space/`), read by both the sim and any ship-select UI.
+extraction specifics are all unresolved in [[Universe Objects]]). `shipStats` is BUILT in `src/sprite/ship/stats.js` (co-located with the spec it
+reads); the remaining OPEN fields extend it there when the survival sim needs
+them, so we do not bake balance assumptions past OPEN. Read by the sim and any
+ship-select UI; the Ship Tuner already surfaces it (SPD/AGI/WGT in FEEL, FP/DUR
+in COMBAT).
 
 ---
 

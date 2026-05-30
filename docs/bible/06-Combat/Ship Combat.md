@@ -1,9 +1,10 @@
 # Ship Combat (Stargrim)
 
-**Status:** DRAFT, started 2026-05-30. The space-combat model: how the player's
-ship fights in flight. The **identity is LOCKED by Mac** (this session); the
-build is phased and OPEN below. Distinct from the on-foot [[Combat Prototype]]
-(ground combat) - this is the ship-in-flight layer.
+**Status:** BUILDING, started 2026-05-30. The space-combat model: how the
+player's ship fights in flight. **Identity LOCKED**; **Phase 1 (combat stats) +
+the combat sandbox tab in the Ship Tuner are BUILT**; phases 2-6 below are
+PROPOSED. Distinct from the on-foot [[Combat Prototype]] (ground combat) - this
+is the ship-in-flight layer.
 
 Sources: [[Game Vision]], [[Ships]] (stats + form), [[Ship Sprite System]],
 [[Universe Objects]] (enemies, loot / resources), [[Space Integration Arc]]
