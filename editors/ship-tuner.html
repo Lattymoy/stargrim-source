@@ -110,6 +110,31 @@
         border-color: var(--accent);
         color: #eaf6ff;
       }
+      #mode-tabs {
+        position: absolute;
+        top: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 6;
+        display: flex;
+        gap: 4px;
+      }
+      #mode-tabs button {
+        font-family: inherit;
+        font-size: 11px;
+        padding: 7px 14px;
+        min-height: 34px;
+        background: #182234;
+        color: var(--text);
+        border: 1px solid #2a3a52;
+        border-radius: 4px;
+        letter-spacing: 0.5px;
+      }
+      #mode-tabs button.on {
+        background: #1e4a63;
+        border-color: var(--accent);
+        color: #eaf6ff;
+      }
       #tune-panel,
       #ship-panel {
         position: absolute;
@@ -199,6 +224,10 @@
       <div id="controls">
         <button id="ship-btn">SHIP</button>
         <button id="tune-btn">TUNE</button>
+      </div>
+      <div id="mode-tabs">
+        <button id="feel-tab" class="on">FEEL</button>
+        <button id="combat-tab">COMBAT</button>
       </div>
       <div id="gesture"></div>
       <div id="joy-base"></div>
@@ -327,6 +356,14 @@
       let dead = false;
       let shipStatsCur = { role: 'fighter', speed: 1, agility: 1, weight: 1 };
       let statsOn = true;
+      // Tool mode. 'feel' = flight-feel tuning (current). 'combat' = the combat
+      // prototyping sandbox; the flight surface stays live (positioning is the
+      // core of combat) and mechanics are layered in per phase
+      // (docs/bible/06-Combat/Ship Combat.md). Phase 1 = combat stats.
+      let mode = 'feel';
+      const HINT_FEEL = 'swipe L/R turn \u00b7 up/down throttle \u00b7 joystick strafe + RCS';
+      const HINT_COMBAT =
+        'COMBAT prototype \u00b7 fly to position (lock / targeting / firing land in later phases)';
 
       function loadShip(idx) {
         const entry = SHIP_LIST[idx];
@@ -959,6 +996,16 @@
         statsBtn.classList.toggle('on', statsOn);
         refreshShipHud();
       });
+      const feelTab = document.getElementById('feel-tab');
+      const combatTab = document.getElementById('combat-tab');
+      function setMode(m) {
+        mode = m;
+        feelTab.classList.toggle('on', m === 'feel');
+        combatTab.classList.toggle('on', m === 'combat');
+        document.getElementById('hud-hint').textContent = m === 'combat' ? HINT_COMBAT : HINT_FEEL;
+      }
+      feelTab.addEventListener('click', () => setMode('feel'));
+      combatTab.addEventListener('click', () => setMode('combat'));
 
       // ── Flight tuning panel ──
       const SLIDER_DEFS = [
