@@ -136,6 +136,7 @@ export function renderStation(spec) {
   const rnd = (salt) => randSeed(seed, salt);
   const mat = new Int8Array(N * N).fill(M.EMPTY);
   const sh = new Float32Array(N * N);
+  const facetBuf = new Int8Array(N * N).fill(-1);
   const R = T.BODY * N;
   const cell = Math.max(2, T.PLATE * N);
   const amb = T.AMBIENT;
@@ -170,7 +171,7 @@ export function renderStation(spec) {
       seed,
       ((Math.floor(iu / 3) * 131 + Math.floor(iv / 3) * 411) & 0x7fffffff) + band,
     );
-    const dens = T.WINDOW_DENSITY * (district > 0.45 ? 1 : 0.1);
+    const dens = T.WINDOW_DENSITY * (district > 0.5 ? 1.2 : 0.05);
     if (edge < 0.72 && hashSeed(seed, ci + band * 7) < dens) {
       mat[o] = M.WINDOW;
       const wv = 0.45 + 0.55 * hashSeed(seed, ci + band + 9);
@@ -230,6 +231,7 @@ export function renderStation(spec) {
           const f = FACET_DIRS[bestI];
           const u = (bestI % 4) * 1000 + nx * 6 * cell;
           const v = bestI * 777 + ny * 6 * cell;
+          facetBuf[o] = bestI;
           surface(o, f[0], f[1], f[2], u, v, bestI * 17);
         } else {
           const lon = Math.atan2(nx, z) + rot;
@@ -271,6 +273,18 @@ export function renderStation(spec) {
         if (o >= 0 && o < N * N) {
           mat[o] = M.TRIM;
           sh[o] = 0.7;
+        }
+      }
+    }
+    // mid structural ribs (raised hull bands)
+    for (const f of [-0.42, 0.42]) {
+      const ry = f * hl;
+      for (let px = -hw; px <= hw; px++) {
+        const np = px / hw;
+        const o = Math.round(cy + ry) * N + Math.round(cx + px);
+        if (o >= 0 && o < N * N && mat[o] !== M.EMPTY && mat[o] !== M.WINDOW) {
+          mat[o] = M.HULL;
+          sh[o] = Math.min(1, 0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - np * np)));
         }
       }
     }
@@ -323,26 +337,109 @@ export function renderStation(spec) {
   else if (arch === 2) cylinder();
   else sphereLike(arch === 3 && T.FACETS > 0);
 
+  // faceted polyhedron: ink the facet boundaries so it reads as a hard solid
+  if (arch === 3 && T.FACETS > 0) {
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const o = y * N + x;
+        const f = facetBuf[o];
+        if (f < 0) continue;
+        const a = y > 0 ? facetBuf[o - N] : -1;
+        const b = y < N - 1 ? facetBuf[o + N] : -1;
+        const c = x > 0 ? facetBuf[o - 1] : -1;
+        const d = x < N - 1 ? facetBuf[o + 1] : -1;
+        if (
+          (a >= 0 && a !== f) ||
+          (b >= 0 && b !== f) ||
+          (c >= 0 && c !== f) ||
+          (d >= 0 && d !== f)
+        ) {
+          mat[o] = M.SEAM;
+          sh[o] = 0.12;
+        }
+      }
+    }
+  }
+
+  // sphere: a built equatorial belt (superstructure ring) with accent rim lines
+  if (arch === 1) {
+    const bh = R * 0.17;
+    for (let y = Math.floor(cy - bh); y <= Math.ceil(cy + bh); y++) {
+      if (y < 0 || y >= N) continue;
+      for (let x = 0; x < N; x++) {
+        const o = y * N + x;
+        if (mat[o] === M.EMPTY) continue;
+        const dyb = (y - cy) / bh;
+        if (Math.abs(dyb) > 1) continue;
+        if (Math.abs(dyb) > 0.8) {
+          mat[o] = M.TRIM;
+          sh[o] = 0.62;
+        } else if (mat[o] !== M.WINDOW) {
+          mat[o] = M.SEAM;
+          sh[o] = Math.min(sh[o], 0.46);
+        }
+      }
+    }
+  }
+
+  // torus: blinking running lights spaced around the ring centreline
+  if (arch === 0) {
+    const Rx = R;
+    const Ry = R * 0.46;
+    const nlt = 20;
+    for (let i = 0; i < nlt; i++) {
+      const a = (i / nlt) * Math.PI * 2;
+      if (Math.sin(i * 0.9 + rot * 3) <= 0.1) continue;
+      const ix = Math.round(cx + Math.cos(a) * Rx);
+      const iy = Math.round(cy + Math.sin(a) * Ry);
+      if (ix < 0 || iy < 0 || ix >= N || iy >= N) continue;
+      const o = iy * N + ix;
+      if (mat[o] !== M.EMPTY) {
+        mat[o] = M.TRIM;
+        sh[o] = 0.95;
+      }
+    }
+  }
+
   // ── silhouette structures: spires/masts poking past the limb sell "station" ──
   (function structures() {
-    const ns = 2 + Math.floor(rnd(50) * 3);
-    const baseR = R * 0.86;
-    const sq = arch === 0 ? 0.72 : arch === 2 ? 1.1 : 0.86; // squash to match body
+    const ns = 3 + Math.floor(rnd(50) * 3);
+    const baseR = R * 0.84;
+    const sq = arch === 0 ? 0.66 : arch === 2 ? 1.05 : 0.84; // squash to match body
+    const dishI = Math.floor(rnd(54) * ns);
     for (let i = 0; i < ns; i++) {
       const a = rnd(51 + i) * Math.PI * 2;
-      const len = R * (0.12 + 0.2 * rnd(52 + i));
+      const len = R * (0.16 + 0.26 * rnd(52 + i));
       const ca = Math.cos(a);
       const sa = Math.sin(a) * sq;
       const sx = cx + ca * baseR;
       const sy = cy + sa * baseR;
       const ex = cx + ca * (baseR + len);
       const ey = cy + sa * (baseR + len);
-      strutLine(sx, sy, ex, ey, rnd(53 + i) < 0.4 ? 1.2 : 0.7);
-      const ix = Math.round(ex);
-      const iy = Math.round(ey);
-      if (ix >= 0 && iy >= 0 && ix < N && iy < N) {
-        mat[iy * N + ix] = Math.sin(rot * 3 + i * 2) > 0 ? M.BG : M.TRIM;
-        sh[iy * N + ix] = 1;
+      const thick = rnd(53 + i) < 0.45 ? 1.6 : 0.9;
+      strutLine(sx, sy, ex, ey, thick);
+      if (i === dishI) {
+        // comms dish: a small lit ellipse cap facing outward
+        const dr = R * 0.12;
+        for (let dy = -dr; dy <= dr; dy++) {
+          for (let dx = -dr; dx <= dr; dx++) {
+            const rr2 = (dx * dx) / (dr * dr) + (dy * dy) / (dr * dr * 0.5);
+            if (rr2 > 1) continue;
+            const ix = Math.round(ex + dx);
+            const iy = Math.round(ey + dy * 0.6);
+            if (ix < 0 || iy < 0 || ix >= N || iy >= N) continue;
+            const o = iy * N + ix;
+            mat[o] = rr2 > 0.55 ? M.TRIM : M.HULL;
+            sh[o] = rr2 > 0.55 ? 0.7 : 0.3 + 0.5 * (1 - rr2); // concave: bright rim, dark dish
+          }
+        }
+      } else {
+        const ix = Math.round(ex);
+        const iy = Math.round(ey);
+        if (ix >= 0 && iy >= 0 && ix < N && iy < N) {
+          mat[iy * N + ix] = Math.sin(rot * 3 + i * 2) > 0 ? M.BG : M.TRIM;
+          sh[iy * N + ix] = 1;
+        }
       }
     }
   })();
