@@ -154,7 +154,7 @@ polish pass should add so the function reads at a glance.
 | Class | Function (player) | Influence (universe/survival) | Form hook |
 |---|---|---|---|
 | **Star** | Navigation landmark; possible solar charging in-band; lethal if approached | Defines the system's ecosystem band + hazard temperature; flares irradiate inner orbits | Hotter/violent stars show flares + heavy corona |
-| **Scorched world** | Land for rare heat-forged resources at extreme risk | Inner-band death zone; ambient heat/radiation drains survival | Lava rivers, ember glow = "this will cook you" |
+| **Scorched world** | Hot, minimal atmosphere; resource-heavy - better chance of rare resources than barren; rare chance of a settlement; heat-exposure risk (CANON) | Inner-band heat zone; ambient heat/radiation drains survival | Lava rivers, ember glow = "this will cook you" |
 | **Rocky world** | Airless scavenging for minimal, rare resources; no settlement presence; pure exposure survival (CANON) | Temperature varies by orbit; no safe harbour | Cratered, barren, no atmosphere rim |
 | **Temperate world** | The prize: liveable-ish, richest scavenging, creatures + allies | The rare green band; supports ecosystems (and horrors) | Biome tints, clouds, night-side life cues |
 | **Ice world** | Land for water/volatiles; cold-exposure survival | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
@@ -196,6 +196,12 @@ world. **Ground-combat based** (on-foot surface, like the rocky/temperate worlds
 No atmosphere - pure exposure survival. Resources are minimal and rare (low
 reward). No settlement presence (no trade, repair or allies). Temperature varies
 by orbital position. A low-reward airless scavenging world.
+
+### Scorched gameplay (CANON, 2026-05-30)
+
+Hot world with a minimal atmosphere. Resource-heavy: a better chance of rare
+resources than a barren world. Rare chance of a settlement (the occasional
+outpost), unlike barren's none. Heat / exposure is the main risk.
 
 ---
 
