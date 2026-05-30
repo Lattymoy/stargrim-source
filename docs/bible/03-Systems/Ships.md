@@ -111,7 +111,7 @@ before the registry grows long.
 
 ## Movement stats (PROPOSED)
 
-The first slice of `shipStats(spec)`: how a ship MOVES. Combat and damage-taken
+**BUILT** (`src/sprite/ship/stats.js`, harness `test-harness/ship-stats.test.mjs`, wired into the Ship Tuner behind the STATS toggle). The first slice of `shipStats(spec)`: how a ship MOVES. Combat and damage-taken
 are deliberately out of scope here (later passes). The rule holds: stats are
 DERIVED from the visual spec, never authored, so a ship's look IS its handling.
 
@@ -182,8 +182,9 @@ shipStats(spec) -> {
 }
 ```
 
-Pure, deterministic, and harness-tested like the rest of `src/space`. **NOT
-BUILT yet** - the gameplay it would feed is OPEN (crew, survival pressures, and
+Pure, deterministic, and harness-tested. The **movement slice is BUILT** (see
+above); the combat/damage/survival fields below stay **NOT BUILT** - the gameplay
+they feed is OPEN (crew, survival pressures, and
 extraction specifics are all unresolved in [[Universe Objects]]). Build it when
 the survival sim actually needs numbers, so we do not bake balance assumptions
 past OPEN. When built, it likely lives beside the object taxonomy

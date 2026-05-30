@@ -214,6 +214,7 @@
           <button id="deploy-btn">DEPLOY</button>
           <button id="dmg-btn">DMG 0</button>
           <button id="dead-btn">&#128165; DESTROY</button>
+          <button id="stats-btn" class="on">STATS</button>
         </div>
       </div>
       <div id="tune-panel" class="hidden">
@@ -238,6 +239,7 @@
         generateShipGrids,
         SHIP_ARCHETYPES,
         shipName,
+        shipStats,
         makeShipPalette,
         computeLayout,
       } from '../src/sprite/ship/index.js';
@@ -323,6 +325,8 @@
       const DMG_STEPS = [0, 0.4, 0.8];
       let dmgIdx = 0;
       let dead = false;
+      let shipStatsCur = { role: 'fighter', speed: 1, agility: 1, weight: 1 };
+      let statsOn = true;
 
       function loadShip(idx) {
         const entry = SHIP_LIST[idx];
@@ -333,7 +337,6 @@
           spec = sanitizeSpec(entry.spec);
           shipLabel = entry.name;
         }
-        const cls = { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' }[spec.hull.profile];
         plumeRamp = buildPlumeRamp(spec);
         // Auto-place plume emitters on this ship's actual nozzles (exact
         // positions + radius from the layout), so placement is correct for
@@ -357,8 +360,17 @@
             hw: e.r, // nozzle radius (cells)
           }));
         }
-        document.getElementById('hud-ship').textContent = `${shipLabel}  (${cls})`;
-        document.getElementById('ship-name-row').textContent = `${shipLabel}  (${cls})`;
+        shipStatsCur = shipStats(spec);
+        refreshShipHud();
+      }
+      function refreshShipHud() {
+        const cls = { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' }[spec.hull.profile];
+        const st = shipStatsCur;
+        const tag = statsOn
+          ? `  \u00b7  SPD ${st.speed}  AGI ${st.agility}  WGT ${st.weight}`
+          : '  \u00b7  stats off';
+        document.getElementById('hud-ship').textContent = `${shipLabel}  (${cls})${tag}`;
+        document.getElementById('ship-name-row').textContent = `${shipLabel}  (${cls})${tag}`;
       }
 
       // ── Ship sprite blit (rear/chase view) ──
@@ -738,10 +750,12 @@
 
       // ── Sim step (faithful flight; orbits/collision/nearby removed) ──
       function step(deltaMs) {
-        // speed
+        // speed (scaled by the ship's derived movement stats when STATS is on)
+        const sm = statsOn ? shipStatsCur : { speed: 1, agility: 1, weight: 1 };
         const target =
-          S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
-        S.speed += (target - S.speed) * TUNING.SPEED_LERP;
+          (S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0) *
+          sm.speed;
+        S.speed += (target - S.speed) * Math.min(0.95, TUNING.SPEED_LERP / sm.weight);
         if (Math.abs(S.speed - target) < 0.005) S.speed = target;
         // move in facing direction
         S.fwd = S.speed > 0.01 ? S.speed * deltaMs * TUNING.MOVE_SCALE : 0;
@@ -779,8 +793,8 @@
         // Weighted steering: the turn rate eases toward its target (spin-up +
         // spin-down inertia) so turns carry heft, while staying responsive.
         const turnInput = joy.active ? joy.inputX : 0;
-        const targetRate = -turnInput * TUNING.ROTATE_RATE;
-        S.turnRate += (targetRate - S.turnRate) * TUNING.TURN_SMOOTH;
+        const targetRate = -turnInput * TUNING.ROTATE_RATE * sm.agility;
+        S.turnRate += (targetRate - S.turnRate) * Math.min(0.95, TUNING.TURN_SMOOTH / sm.weight);
         S.angVel = S.turnRate * deltaMs;
         S.angle += S.angVel;
 
@@ -938,6 +952,12 @@
       deadBtn.addEventListener('click', () => {
         dead = !dead;
         deadBtn.classList.toggle('on', dead);
+      });
+      const statsBtn = document.getElementById('stats-btn');
+      statsBtn.addEventListener('click', () => {
+        statsOn = !statsOn;
+        statsBtn.classList.toggle('on', statsOn);
+        refreshShipHud();
       });
 
       // ── Flight tuning panel ──

@@ -23,6 +23,7 @@
 import { makeShipPalette, HULL_RAMPS, ACCENT_RAMPS, GLASS_RAMPS, GLOW_RAMPS } from './palette.js';
 import { shipName } from './names.js';
 import { SHIP_ARCHETYPES, getArchetype } from './archetypes.js';
+import { shipStats } from './stats.js';
 import { computeLayout, clamp, clamp01, FRONT_TUNING, REAR_TUNING, TOP_TUNING } from './anatomy.js';
 import { composeShipSide, composeShipRear, composeShipFront, composeShipTop } from './compose.js';
 import { bakeView } from './bake.js';
@@ -262,6 +263,7 @@ export {
   shipName,
   SHIP_ARCHETYPES,
   getArchetype,
+  shipStats,
   HULL_RAMPS,
   ACCENT_RAMPS,
   GLASS_RAMPS,
