@@ -155,7 +155,7 @@ polish pass should add so the function reads at a glance.
 |---|---|---|---|
 | **Star** | Navigation landmark; possible solar charging in-band; lethal if approached | Defines the system's ecosystem band + hazard temperature; flares irradiate inner orbits | Hotter/violent stars show flares + heavy corona |
 | **Scorched world** | Land for rare heat-forged resources at extreme risk | Inner-band death zone; ambient heat/radiation drains survival | Lava rivers, ember glow = "this will cook you" |
-| **Rocky world** | Scavenge surface; airless = pure exposure survival | Variable; often the desperate early foothold | Cratered, barren, no atmosphere rim |
+| **Rocky world** | Airless scavenging for minimal, rare resources; no settlement presence; pure exposure survival (CANON) | Temperature varies by orbit; no safe harbour | Cratered, barren, no atmosphere rim |
 | **Temperate world** | The prize: liveable-ish, richest scavenging, creatures + allies | The rare green band; supports ecosystems (and horrors) | Biome tints, clouds, night-side life cues |
 | **Ice world** | Land for water/volatiles; cold-exposure survival | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
 | **Gas giant** | Ship-traversal section: dive into the atmosphere to search for resources while encountering strange beings (CANON) | Most dangerous + richest planet (risk/reward) | Bands + storms; ring opt-in |
@@ -190,6 +190,12 @@ avoid the strain of a full planet or a gas-giant dive. Usually the safest choice
 but difficulty varies - **inherited from its parent** (the planet or gas giant it
 orbits): a moon of a scorched world or a gas giant is harsher than one of a calm
 world. **Ground-combat based** (on-foot surface, like the rocky/temperate worlds).
+
+### Rocky / barren gameplay (CANON, 2026-05-30)
+
+No atmosphere - pure exposure survival. Resources are minimal and rare (low
+reward). No settlement presence (no trade, repair or allies). Temperature varies
+by orbital position. A low-reward airless scavenging world.
 
 ---
 
