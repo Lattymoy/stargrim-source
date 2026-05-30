@@ -157,7 +157,7 @@ polish pass should add so the function reads at a glance.
 | **Scorched world** | Hot, minimal atmosphere; resource-heavy - better chance of rare resources than barren; rare chance of a settlement; heat-exposure risk (CANON) | Inner-band heat zone; ambient heat/radiation drains survival | Lava rivers, ember glow = "this will cook you" |
 | **Rocky world** | Airless scavenging for minimal, rare resources; no settlement presence; pure exposure survival (CANON) | Temperature varies by orbit; no safe harbour | Cratered, barren, no atmosphere rim |
 | **Temperate world** | The prize: liveable-ish, richest scavenging, creatures + allies | The rare green band; supports ecosystems (and horrors) | Biome tints, clouds, night-side life cues |
-| **Ice world** | Land for water/volatiles; cold-exposure survival | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
+| **Ice world** | Water/volatiles; medium resource rarity; low settlement chance; heavy atmosphere; cold-exposure survival (CANON) | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
 | **Gas giant** | Ship-traversal section: dive into the atmosphere to search for resources while encountering strange beings (CANON) | Most dangerous + richest planet (risk/reward) | Bands + storms; ring opt-in |
 | **Moon** | Medium risk / medium reward (CANON): usually the safest expedition pick when avoiding the strain of planets/gas giants; difficulty inherited from its parent planet/gas giant; ground-combat based | Runs the band test around its planet; common station/outpost host | (inherits world hooks at small scale) |
 | **Asteroid / field** | Mine raw ore; navigate the field; ambush cover | Resource band; navigation hazard | Mineral-vein tints, metallic glint |
@@ -202,6 +202,12 @@ by orbital position. A low-reward airless scavenging world.
 Hot world with a minimal atmosphere. Resource-heavy: a better chance of rare
 resources than a barren world. Rare chance of a settlement (the occasional
 outpost), unlike barren's none. Heat / exposure is the main risk.
+
+### Ice gameplay (CANON, 2026-05-30)
+
+Heavy atmosphere. Medium resource rarity (mid reward - richer than barren, not as
+forged-rich as scorched). Low settlement chance. Cold-exposure survival in the
+outer freeze band.
 
 ---
 
