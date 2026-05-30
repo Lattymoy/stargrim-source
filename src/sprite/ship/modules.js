@@ -1684,57 +1684,69 @@ function weaponsSide(grid, layout, P, spec, opts) {
   if (!w || w.style === 'none' || w.count <= 0) return;
   const s = layout.side;
   const h = P.hull;
-  const a = P.accent;
   const d = clamp01((opts && opts.deploy) || 0);
   const oh = clamp01((opts && opts.overheat) || 0);
   const gh = heatRamp(P.glow, oh);
   const orbital = w.system === 'orbital';
-  const seed = spec.greebles.seed | 0;
+  const t = (opts && opts.phase) || 0;
+  const pu = 0.5 + 0.5 * Math.sin(t * Math.PI * 4.5);
   const len = s.hullX1 - s.hullX0;
   const n = Math.max(1, Math.min(4, w.count | 0));
-  // The bays face toward/away from camera, so the side shows the hatch on
-  // the flank plus the hardpoint deploying ventrally (edge-on).
+  // The hardpoints are side arms (they swing out to port/starboard), so the
+  // side view sees them end-on: a bay on the flank at the same bay height as
+  // the rear, and when deployed a glowing emitter pod facing the camera.
   for (let i = 0; i < n; i++) {
-    const f = n > 1 ? 0.34 + 0.4 * (i / (n - 1)) : 0.52;
+    const f = n > 1 ? 0.36 + 0.4 * (i / (n - 1)) : 0.54;
     const x = Math.round(s.hullX0 + f * len);
     const e = s.envAt(x);
     if (!e) continue;
     const bot = Math.round(e.bottom);
     const top = Math.round(e.top);
     const span = Math.max(1, top - bot);
-    const bayY = bot + Math.round(span * 0.4); // lower flank
-    // Bay hatch (always): recessed seam with a lit forward lip + aft shadow.
-    grid.set(x, bayY, h[T.DEEP]);
-    grid.set(x - 1, bayY, h[T.LIGHT]);
-    grid.set(x + 1, bayY, h[T.SHADOW]);
+    const by = bot + Math.round(span * HP_BAY_Y); // matches the rear bay height
     if (d < 0.06) {
-      grid.set(x, bayY - 1, h[T.MID_SHADOW]); // closed mount nub
+      // Closed: a clearly recessed bay hatch on the flank.
+      grid.set(x, by, h[T.DEEP]);
+      grid.set(x - 1, by, h[T.MID_SHADOW]);
+      grid.set(x + 1, by, h[T.MID_SHADOW]);
+      grid.set(x, by - 1, h[T.LIGHT]); // lit upper lip
+      grid.set(x, by + 1, h[T.SHADOW]); // lower shadow
       continue;
     }
-    // Deployed: a pylon drops ventrally below the keel, growing with deploy,
-    // with a hardpoint at the tip (orbital orb vs arm emitter barrel).
-    const drop = 1 + Math.round(d * 3);
-    for (let k = 1; k <= drop; k++) {
-      const yy = bot - k;
-      grid.set(x, yy, k === drop ? h[T.MID_SHADOW] : h[T.SHADOW]); // pylon
-      if (k === 1) grid.set(x - 1, yy, h[T.SHADOW]); // shoulder
+    // Deployed: emitter pod viewed end-on, growing/brightening with deploy.
+    const R = Math.max(1, Math.min(Math.round(mix(1, 3, d)), Math.floor(span / 2)));
+    // Octagonal mounting collar around the emitter (top-lit), tying it to the
+    // hull like the engine bezels.
+    const steps = Math.max(12, (R + 1) * 6);
+    for (let st = 0; st < steps; st++) {
+      const ang = (st / steps) * Math.PI * 2;
+      const cx = Math.round(x + Math.cos(ang) * (R + 1));
+      const cy = Math.round(by + Math.sin(ang) * (R + 1));
+      const sn = Math.sin(ang);
+      grid.set(cx, cy, sn < -0.35 ? h[T.LIGHT] : sn > 0.35 ? h[T.SHADOW] : h[T.MID_SHADOW]);
     }
-    const tipY = bot - drop;
+    // Glowing core.
+    disc(grid, x, by, R, gh[T.BASE]);
+    disc(grid, x, by, Math.max(0, R - 1), pu > 0.5 ? gh[T.LIGHT] : gh[T.BASE]);
+    grid.set(x, by, gh[T.RIM]);
     if (orbital) {
-      grid.set(x, tipY, gh[T.RIM]); // suspended energy orb
-      grid.set(x, tipY - 1, gh[T.LIGHT]);
-      grid.set(x - 1, tipY, gh[T.SHADOW]);
-      grid.set(x + 1, tipY, gh[T.SHADOW]);
+      // Orbiting shards around the orb (echoes the rear orbital look).
+      for (let k = 0; k < 3; k++) {
+        const ang = (k / 3) * Math.PI * 2 + t * Math.PI * 2;
+        const px = x + Math.round(Math.cos(ang) * (R + 1));
+        const py = by + Math.round(Math.sin(ang) * (R + 1));
+        grid.set(px, py, (k + Math.floor(t * 4)) % 2 ? gh[T.LIGHT] : h[T.SHADOW]);
+      }
     } else {
-      grid.set(x, tipY, h[T.LIGHT]); // emitter housing
-      grid.set(x + 1, tipY, h[T.MID_SHADOW]);
-      grid.set(x, tipY - 1, gh[T.RIM]); // muzzle glow
+      // Arm: a barrel pointing at the camera - muzzle glint + housing sides.
+      grid.set(x, by - R - 1, gh[T.RIM]); // upper muzzle glint
+      grid.set(x - 1, by, h[T.SHADOW]);
+      grid.set(x + 1, by, h[T.SHADOW]);
     }
-    // Overheat vents at the bay lip.
-    if (oh > 0.3) grid.set(x, bayY - 1, gh[T.RIM]);
-    // Subtle accent flash on the lead hardpoint for read.
-    if (i === 0) grid.set(x - 1, bayY, a[T.RIM]);
-    void seed;
+    if (oh > 0.4) {
+      grid.set(x - R - 1, by, gh[T.RIM]); // heat vents
+      grid.set(x + R + 1, by, gh[T.RIM]);
+    }
   }
 }
 
