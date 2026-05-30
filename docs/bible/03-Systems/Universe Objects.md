@@ -100,7 +100,7 @@ Star class shifts + scales the band (PROPOSED starting intuitions, to tune):
 | White dwarf | Cooling remnant: faint, shrunken band; mostly frozen system |
 | Blue giant | Violent + bright: band pushed far out, brutal inner radiation |
 | Red giant | Bloated: inner worlds scorched/engulfed, band far out |
-| **Neutron star** | **No habitable band. Entire system hostile (radiation, pulsar sweeps). Unprecedented challenge; rare high-value resources.** (CANON) |
+| **Neutron star** | **No habitable band. Entire system hostile (radiation, pulsar sweeps). Unprecedented challenge; rare high-value resources.** (DRAFT) |
 
 This means **planet type should be an OUTCOME of (star class, orbit), not
 rolled independently.** Current `generateSystem` assigns types more freely; a
@@ -145,7 +145,9 @@ real use rather than guessed.
 
 ---
 
-## Per-class Function + Influence (PROPOSED, living table)
+## Per-class Function + Influence
+
+> Planet gameplay roles below are DRAFTS (design intent). No gameplay system exists yet to validate them; building it will likely revise specifics. (PROPOSED, living table)
 
 Filled + ratified as we polish each class. `Function` = player interaction;
 `Influence` = effect on universe/survival; `Form hook` = the visual cue the
@@ -154,24 +156,24 @@ polish pass should add so the function reads at a glance.
 | Class | Function (player) | Influence (universe/survival) | Form hook |
 |---|---|---|---|
 | **Star** | Navigation landmark; possible solar charging in-band; lethal if approached | Defines the system's ecosystem band + hazard temperature; flares irradiate inner orbits | Hotter/violent stars show flares + heavy corona |
-| **Scorched world** | Hot, minimal atmosphere; resource-heavy - better chance of rare resources than barren; rare chance of a settlement; heat-exposure risk (CANON) | Inner-band heat zone; ambient heat/radiation drains survival | Lava rivers, ember glow = "this will cook you" |
-| **Rocky world** | Airless scavenging for minimal, rare resources; no settlement presence; pure exposure survival (CANON) | Temperature varies by orbit; no safe harbour | Cratered, barren, no atmosphere rim |
-| **Temperate world** | Wild card (CANON): looks safe/habitable, but the look does NOT predict danger - high variance reward and threat (rich haven w/ settlements + allies, or a deadly trap) | The rare green band; supports ecosystems (and horrors) | Inviting biome tints, clouds, night-side life cues |
-| **Ice world** | Water/volatiles; medium resource rarity; low settlement chance; heavy atmosphere; cold-exposure survival (CANON) | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
-| **Gas giant** | Ship-traversal section: dive into the atmosphere to search for resources while encountering strange beings (CANON) | Most dangerous + richest planet (risk/reward) | Bands + storms; ring opt-in |
-| **Moon** | Medium risk / medium reward (CANON): usually the safest expedition pick when avoiding the strain of planets/gas giants; difficulty inherited from its parent planet/gas giant; ground-combat based | Runs the band test around its planet; common station/outpost host | (inherits world hooks at small scale) |
+| **Scorched world** | Hot, minimal atmosphere; resource-heavy - better chance of rare resources than barren; rare chance of a settlement; heat-exposure risk (DRAFT) | Inner-band heat zone; ambient heat/radiation drains survival | Lava rivers, ember glow = "this will cook you" |
+| **Rocky world** | Airless scavenging for minimal, rare resources; no settlement presence; pure exposure survival (DRAFT) | Temperature varies by orbit; no safe harbour | Cratered, barren, no atmosphere rim |
+| **Temperate world** | Wild card (DRAFT): looks safe/habitable, but the look does NOT predict danger - high variance reward and threat (rich haven w/ settlements + allies, or a deadly trap) | The rare green band; supports ecosystems (and horrors) | Inviting biome tints, clouds, night-side life cues |
+| **Ice world** | Water/volatiles; medium resource rarity; low settlement chance; heavy atmosphere; cold-exposure survival (DRAFT) | Outer-band freeze zone | Fracture lines, frost, cryo plumes |
+| **Gas giant** | Ship-traversal section: dive into the atmosphere to search for resources while encountering strange beings (DRAFT) | Most dangerous + richest planet (risk/reward) | Bands + storms; ring opt-in |
+| **Moon** | Medium risk / medium reward (DRAFT): usually the safest expedition pick when avoiding the strain of planets/gas giants; difficulty inherited from its parent planet/gas giant; ground-combat based | Runs the band test around its planet; common station/outpost host | (inherits world hooks at small scale) |
 | **Asteroid / field** | Mine raw ore; navigate the field; ambush cover | Resource band; navigation hazard | Mineral-vein tints, metallic glint |
 | **Comet** | Harvest volatiles (water/fuel?); transient window | Moving hazard; seasonal resource | Tail streamers, nucleus jets |
 | **Cracked planetoid** | High-risk extraction of exposed core riches | Catastrophe site; molten hazard; possible anomaly | Molten rift, lava plumes |
 | **Station** | Trade, **recruit allies**, repair/refuel ship, missions | Safe harbour or faction node; rare civilisation | Blinking lights, docking glow = "alive/safe" |
 | **Derelict** | **Scavenge gear + ship parts** (early "hope for a ship"); danger aboard | Wreck; may harbour horrors; lore | Powered flicker vs dead-dark; breaches |
 | **Stargate** | **Fast-travel / system exit** (the network) | Connects systems; gates progression; safe corridor | Portal energy; per-destination colour |
-| **Neutron star** | Endgame-tier system: brave the hazard for rare loot | Whole-system radiation; no habitable band (CANON) | Pulsar beams, magnetic arcs = menace |
-| **Black hole** | Galaxy-centre mystery; greatest risk + secrets (CANON) | Anchors the galaxy; gravitational menace; endgame | Accretion + lensing; deepest dread |
+| **Neutron star** | Endgame-tier system: brave the hazard for rare loot | Whole-system radiation; no habitable band (DRAFT) | Pulsar beams, magnetic arcs = menace |
+| **Black hole** | Galaxy-centre mystery; greatest risk + secrets (DRAFT) | Anchors the galaxy; gravitational menace; endgame | Accretion + lensing; deepest dread |
 | **Rings** | Skim for resources; hazard band | Resource/debris band around a giant | Density waves, shepherd gaps |
 | **Backdrop** | None (ambience) | Mood + lore only | Nebula, star bands |
 
-### Gas giant gameplay (CANON, 2026-05-30)
+### Gas giant gameplay (DRAFT - design intent, pre-gameplay, 2026-05-30)
 
 A gas giant is primarily a **ship-traversal section**, not a landing. You orbit it
 like any planet, then **dive into the atmosphere** - a piloted flight section where
@@ -183,7 +185,7 @@ deferred: the dive leans on the flight system + the solar-system exploration pil
 (both still prototype/spec), so the role is recorded now and the section is built
 when those land.
 
-### Moon gameplay (CANON, 2026-05-30)
+### Moon gameplay (DRAFT - design intent, pre-gameplay, 2026-05-30)
 
 Medium risk / medium reward. The safer expedition pick when a player wants to
 avoid the strain of a full planet or a gas-giant dive. Usually the safest choice,
@@ -191,25 +193,25 @@ but difficulty varies - **inherited from its parent** (the planet or gas giant i
 orbits): a moon of a scorched world or a gas giant is harsher than one of a calm
 world. **Ground-combat based** (on-foot surface, like the rocky/temperate worlds).
 
-### Rocky / barren gameplay (CANON, 2026-05-30)
+### Rocky / barren gameplay (DRAFT - design intent, pre-gameplay, 2026-05-30)
 
 No atmosphere - pure exposure survival. Resources are minimal and rare (low
 reward). No settlement presence (no trade, repair or allies). Temperature varies
 by orbital position. A low-reward airless scavenging world.
 
-### Scorched gameplay (CANON, 2026-05-30)
+### Scorched gameplay (DRAFT - design intent, pre-gameplay, 2026-05-30)
 
 Hot world with a minimal atmosphere. Resource-heavy: a better chance of rare
 resources than a barren world. Rare chance of a settlement (the occasional
 outpost), unlike barren's none. Heat / exposure is the main risk.
 
-### Ice gameplay (CANON, 2026-05-30)
+### Ice gameplay (DRAFT - design intent, pre-gameplay, 2026-05-30)
 
 Heavy atmosphere. Medium resource rarity (mid reward - richer than barren, not as
 forged-rich as scorched). Low settlement chance. Cold-exposure survival in the
 outer freeze band.
 
-### Temperate gameplay (CANON, 2026-05-30)
+### Temperate gameplay (DRAFT - design intent, pre-gameplay, 2026-05-30)
 
 The wild card. Visually the safe, inviting, habitable "prize" - but appearance does
 NOT predict the danger. High variance: one temperate world may be a rich haven
