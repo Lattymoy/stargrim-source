@@ -535,7 +535,7 @@
           $('frontDim').textContent = g.front.width + '×' + g.front.height;
           $('sideDim').textContent = g.side.width + '×' + g.side.height;
           $('topDim').textContent = g.top.width + '×' + g.top.height;
-          $('shipName').textContent = lockedName ?? shipName(spec.hull.profile, nameSeed);
+          $('shipName').textContent = lockedName ?? shipName(spec, nameSeed);
         } catch (e) {
           $('err').textContent = 'render error: ' + (e && e.message ? e.message : e);
         }
