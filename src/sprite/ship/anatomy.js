@@ -124,6 +124,26 @@ const SIDE_TUNING = {
   },
 };
 
+// Front / rear / top silhouette tuning, parameterised so the shape tuner can
+// author each face per profile. Defaults reproduce the original hard-coded
+// shapes (verified byte-identical), and are identical across profiles until
+// dialed apart. Half-widths are fractions of the half-beam.
+export const FRONT_TUNING = {
+  spindle: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, shoulderU: 0.42 },
+  wedge: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, shoulderU: 0.42 },
+  slab: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, shoulderU: 0.42 },
+};
+export const REAR_TUNING = {
+  spindle: { nearFrac: 1.0, farFrac: 0.3, sternDrawIn: 0.72 },
+  wedge: { nearFrac: 1.0, farFrac: 0.3, sternDrawIn: 0.72 },
+  slab: { nearFrac: 1.0, farFrac: 0.3, sternDrawIn: 0.72 },
+};
+export const TOP_TUNING = {
+  spindle: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, sternRoundIn: 0.7 },
+  wedge: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, sternRoundIn: 0.7 },
+  slab: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, sternRoundIn: 0.7 },
+};
+
 function sideThickFrac(p, s) {
   if (s <= p.peak) return mix(p.tailMin, p.peakFull, smoothstep(s / (p.peak || 1)));
   const e = smoothstep((s - p.peak) / (1 - p.peak));
@@ -264,8 +284,9 @@ export function computeLayout(spec) {
   const rfL = 8;
   const deckH = Math.max(9, Math.round(rfL * 0.6)); // foreshortened hull length
   const rearH = ebH + deckH;
-  const beamNearHalf = Math.max(Math.round(halfMax), engineHalf - 1, 3);
-  const beamFarHalf = Math.max(1, Math.round(halfMax * 0.3));
+  const rt = REAR_TUNING[hull.profile] || REAR_TUNING.spindle;
+  const beamNearHalf = Math.max(Math.round(halfMax * rt.nearFrac), engineHalf - 1, 3);
+  const beamFarHalf = Math.max(1, Math.round(halfMax * rt.farFrac));
   const rearWingReach = wingHalf > 0 ? beamNearHalf + wingHalf : 0;
   const rearMaxHalf =
     Math.max(beamNearHalf, engineHalf, rearWingReach, beamNearHalf + hpReserve) + 1;
@@ -280,7 +301,7 @@ export function computeLayout(spec) {
     const u = y / (rearH - 1);
     if (u <= rearShoulderU) {
       // Straight rise from a drawn-in stern to the shoulder (angular).
-      return beamNearHalf * mix(0.72, 1, u / (rearShoulderU || 1));
+      return beamNearHalf * mix(rt.sternDrawIn, 1, u / (rearShoulderU || 1));
     }
     // Straight tapering flanks to the far nose (clean diagonal edges).
     const v = (u - rearShoulderU) / (1 - rearShoulderU);
@@ -294,15 +315,16 @@ export function computeLayout(spec) {
   // Nose is the near plane (bottom); the canopy faces us; the deck
   // recedes upward to a small distant tail crowned by an engine glow.
   const frontH = Math.max(14, Math.round(rfL * 0.66)) + 3;
-  const noseHalfF = Math.max(2, Math.round(halfMax * 0.42));
-  const bodyHalfF = Math.max(3, Math.round(halfMax * 1.02));
-  const tailHalfF = Math.max(1, Math.round(halfMax * 0.42));
+  const ft = FRONT_TUNING[hull.profile] || FRONT_TUNING.spindle;
+  const noseHalfF = Math.max(2, Math.round(halfMax * ft.noseFrac));
+  const bodyHalfF = Math.max(3, Math.round(halfMax * ft.bodyFrac));
+  const tailHalfF = Math.max(1, Math.round(halfMax * ft.tailFrac));
   const frontWingReach = wingHalf > 0 ? bodyHalfF + wingHalf : 0;
   const frontMaxHalf = Math.max(bodyHalfF, frontWingReach, bodyHalfF + hpReserve) + 1;
   const frontW = frontMaxHalf * 2 + 1;
   const frontAnchorX = frontMaxHalf;
 
-  const frontShoulderU = 0.42;
+  const frontShoulderU = ft.shoulderU;
   const frontEdgeAt = (y) => {
     if (y < 0 || y >= frontH) return -1;
     const u = y / (frontH - 1);
@@ -322,17 +344,21 @@ export function computeLayout(spec) {
   // wings spread laterally; engines sit on the stern face and stream aft.
   const topLen = L + tailPad;
   const topH = topLen;
-  const topMaxHalf = Math.max(bodyHalfF, bodyHalfF + wingHalf, bodyHalfF + hpReserve) + 1;
+  const tt = TOP_TUNING[hull.profile] || TOP_TUNING.spindle;
+  const topNoseHalf = Math.max(2, Math.round(halfMax * tt.noseFrac));
+  const topBodyHalf = Math.max(3, Math.round(halfMax * tt.bodyFrac));
+  const topTailHalf = Math.max(1, Math.round(halfMax * tt.tailFrac));
+  const topMaxHalf = Math.max(topBodyHalf, topBodyHalf + wingHalf, topBodyHalf + hpReserve) + 1;
   const topW = topMaxHalf * 2 + 1;
   const topAnchorX = topMaxHalf;
   const topHullY0 = tailPad; // stern (engine face)
   const topHullY1 = topH - 1; // nose tip
   const topHalfAt = (s) => {
-    if (s < 0.06) return mix(tailHalfF * 0.7, tailHalfF, s / 0.06); // stern round-in
-    if (s < 0.2) return mix(tailHalfF, bodyHalfF, (s - 0.06) / 0.14); // shoulders out
-    if (s < 0.62) return bodyHalfF; // widest body
-    if (s < 0.92) return mix(bodyHalfF, noseHalfF, (s - 0.62) / 0.3); // taper toward nose
-    return mix(noseHalfF, 0.6, (s - 0.92) / 0.08); // converge to a point
+    if (s < 0.06) return mix(topTailHalf * tt.sternRoundIn, topTailHalf, s / 0.06); // stern round-in
+    if (s < 0.2) return mix(topTailHalf, topBodyHalf, (s - 0.06) / 0.14); // shoulders out
+    if (s < 0.62) return topBodyHalf; // widest body
+    if (s < 0.92) return mix(topBodyHalf, topNoseHalf, (s - 0.62) / 0.3); // taper toward nose
+    return mix(topNoseHalf, 0.6, (s - 0.92) / 0.08); // converge to a point
   };
   const topEdgeAt = (y) => {
     if (y < topHullY0 || y > topHullY1) return -1;
