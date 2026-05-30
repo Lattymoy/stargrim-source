@@ -38,21 +38,16 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 ## Bodies
 
-### Star (body #1, 3-state behaviour redesign 2026-05-30)
+### Star (body #1, LOCKED 2026-05-29)
 
-Tuner: `editors/class-editor.html` (cycles STATE). Emissive disc.
+Tuner: `editors/class-editor.html`. Emissive disc:
 
-ONE baseline colour ramp (`STAR_RAMP`, dark-limb -> hot core). Colour is NOT the differentiator: the three game STATES differ by BEHAVIOUR, which reads danger far more honestly than hue. State drives system character + spawn weight (`systemGenerator` keys off `center.class`; weights active 0.60 / overactive 0.32 / dying 0.08). Per-state knobs live in `STAR_STATES` (in `star.js`), tuned on-device with Mac, not slider-exposed. The corona / pulse / streaks animate on `spec.time`, a clock independent of spin.
+- Class-temperature ramps (yellow_dwarf, red_dwarf, red_giant, blue_giant, white_dwarf), 6 stops cool-limb -> white-hot core.
+- Limb darkening (`z^LIMB`), fbm granulation (freq / octaves / brightness floor), sparse flares (noise threshold -> brightness boost), dithered pixel corona (density falls off + cools toward the outer edge).
+- Soft radial bloom is a DISPLAY-scale effect, not part of the body sprite. In flight the scene owns the star glow (as the old renderer did), so the body canvas stays a tight disc.
+- Slow rotation scrolls granulation/flares.
 
-The three states:
-
-- Overactive (too much): oversized corona that thrashes (fast angular churn + writhing edge, no calm breath), big prominences erupting off the limb constantly, frequent bright surface flares, the odd whole-disc flash when one lets go, NO sunspots (it has lost the field that holds them, so any dark is a flare shadow, never rest), a blown-out white core, and abnormal wrong-spectrum blue + red streaks cutting across disc + corona on their own clock.
-- Active (prime): slow even corona breath, modest occasional flares, the odd small prominence, a few small drifting sunspots. The reference the others bend from.
-- Dying (going out): corona nearly gone (a couple of ragged broken arcs that wink out entirely at the pulse trough), dead-calm limb (nothing thrown off), heavy cold mottled sunspots that grow at the trough, and a slow irregular labored pulse - brightness swells and dims, capped low (never white-hot), the photosphere contracts (the limb breathes), the rim cools toward ember-red.
-
-Shared surface model is still `STAR_TUNING` (limb darkening `z^LIMB`, fbm granulation). Soft radial bloom stays a DISPLAY-scale effect the flight scene owns, not part of the body sprite. Slow rotation scrolls granulation/spots.
-
-DEFERRED until system-gen is the active task: per-state planet weights + orbital bands (the keystone star -> planet character link; `generatePlanetType` is still band-only, state-independent), size-affects-bands, dying spreading as the universe ages, map-scale danger readout. Per-state values are first-pass, in tuning with Mac.
+LOCKED at the `STAR_TUNING` defaults in `src/space/celestial/star.js` (shared across classes; class swaps only the ramp). Extracted from the tuner into the canonical module so flight + future bodies reuse one source of truth; the tuner now imports it and can't drift. BLOOM/BLOOM_R live tuner/scene-side (the scene owns the glow).
 
 ### Planets / moon / station / stargate / asteroids
 

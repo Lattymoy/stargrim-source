@@ -9,7 +9,7 @@
 // each is designed). See [[Celestial Bodies]].
 // ─────────────────────────────────────────────────────────────
 
-import { renderStar, STAR_TUNING, STAR_STATES } from './star.js';
+import { renderStar, STAR_TUNING } from './star.js';
 import { renderBlackHole } from './blackHole.js';
 import { renderNeutronStar } from './neutronStar.js';
 import { renderGasGiant } from './gasGiant.js';
@@ -23,13 +23,12 @@ import { renderAsteroid } from './asteroid.js';
 import { renderStargate } from './stargate.js';
 import { renderDerelict } from './derelict.js';
 import { renderCrackedCore } from './crackedCore.js';
-import { STAR_RAMP } from './palette.js';
+import { STAR_RAMPS } from './palette.js';
 
 export {
   renderStar,
   STAR_TUNING,
-  STAR_STATES,
-  STAR_RAMP,
+  STAR_RAMPS,
   renderBlackHole,
   renderNeutronStar,
   renderGasGiant,

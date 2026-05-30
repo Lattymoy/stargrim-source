@@ -241,8 +241,8 @@ ok('validate: orbitOffset = 0 is allowed (finite, not >0)', (() => {
   const s2 = generateStarName(makeRng(3));
   ok('gen: star name deterministic by seed', s1 === s2);
 
-  ok('gen: getStarClass known id', getStarClass('overactive').size === 80);
-  ok('gen: getStarClass fallback', getStarClass('nonsense').name === 'Active');
+  ok('gen: getStarClass known id', getStarClass('red_giant').size === 400);
+  ok('gen: getStarClass fallback', getStarClass('nonsense').name === 'Yellow Dwarf');
 }
 
 // ── full system generator (Phase 2) ──
