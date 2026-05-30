@@ -10,6 +10,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { renderStar, STAR_TUNING } from './star.js';
+import { renderBinary } from './binaryStar.js';
 import { renderBlackHole } from './blackHole.js';
 import { renderNeutronStar } from './neutronStar.js';
 import { renderGasGiant } from './gasGiant.js';
@@ -27,6 +28,7 @@ import { STAR_RAMPS } from './palette.js';
 
 export {
   renderStar,
+  renderBinary,
   STAR_TUNING,
   STAR_RAMPS,
   renderBlackHole,
