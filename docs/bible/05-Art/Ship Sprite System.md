@@ -1,6 +1,6 @@
 # Ship Sprite System
 
-**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in the **Ship Editor** (`editors/ship-editor.html`, main) and `prototypes/ship-side-tuner.html` (silhouette). This is the ship that plugs into [[Space Integration Arc]] Phase 4 (the flight prototype currently flies a placeholder).
+**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in the **Ship Editor** (`editors/ship-editor.html`, main) and `prototypes/ship-side-tuner.html` (silhouette), with flight feel + handling tuned in the **Ship Tuner** (`editors/ship-tuner.html`). This is the ship that plugs into [[Space Integration Arc]] Phase 4 (the flight prototype currently flies a placeholder).
 
 > The FUNCTION + role layer (what a ship IS to the player, how classes and archetypes fold into the survival loop, and the design-to-code gap) lives in [[Ships]]. This doc is the FORM.
 
@@ -15,15 +15,16 @@ Shares the `src/sprite/grid.js` primitive and tone-ramp approach with the crew b
 | File | Role |
 |---|---|
 | `palette.js` | 6-stop tone ramps per material. `makeShipPalette({hull,accent,glass,glow})` builds `{hull,accent,glass,glow}` ramps. Ramp banks: `HULL_RAMPS`, `ACCENT_RAMPS`, `GLASS_RAMPS`, `GLOW_RAMPS`. Ramp index enum `T` = DEEP/SHADOW/MID_SHADOW/BASE/LIGHT/RIM (0..5). |
-| `anatomy.js` | `computeLayout(spec)` resolves the spec into per-view geometry `{side, rear, front}` (envelopes, anchors, edge functions, module anchor points). Holds the locked `SIDE_TUNING`. Exports clamp/mix/smoothstep/hash. |
+| `anatomy.js` | `computeLayout(spec)` resolves the spec into per-view geometry `{side, rear, front, top}` (envelopes, anchors, edge functions, module anchor points). Holds the locked `SIDE_TUNING`. Exports clamp/mix/smoothstep/hash. |
 | `modules.js` | Every drawable part as a per-view function, the `MODULES` registry, and `ZORDER`. Raster helpers (`setSpan` horizontal, `setCol` vertical, `disc`, `triFill`), `boost`/`flick` animation helpers, `FRAMES` (8). |
-| `compose.js` | `composeBase` runs the z-order into a sized `Grid`. `composeView` branches to the death transform when `opts.dead`. `composeShipSide/Rear/Front`. |
+| `compose.js` | `composeBase` runs the z-order into a sized `Grid`. `composeView` branches to the death transform when `opts.dead`. `composeShipSide/Rear/Front/Top`. |
 | `bake.js` | Sheet/frame baking path (palette-aware). |
-| `names.js` | `shipName(profileKey, seed)` class-flavored name generator. |
+| `names.js` | `shipName(spec, seed)` spec-aware, class-flavored name generator (folds in derived traits). |
 | `archetypes.js` | `SHIP_ARCHETYPES` curated registry + `getArchetype(id)`. |
+| `stats.js` | `shipStats(spec)` - pure, derived movement stats (mass/thrust -> speed/agility/weight). See [[Ships]]. |
 | `index.js` | Public API + spec functions + constants. |
 
-**Public API (`index.js`):** `defaultShipSpec()`, `randomShipSpec(seed)`, `sanitizeSpec(spec)`, `generateShipGrids(spec, opts)` (the runtime path, returns `{side, rear, front}` grids), `generateShip`/`generateShipFrames` (bake path), `makeShipPalette`, `shipName`, `SHIP_ARCHETYPES`, `getArchetype`, plus the option-list constants.
+**Public API (`index.js`):** `defaultShipSpec()`, `randomShipSpec(seed)`, `sanitizeSpec(spec)`, `generateShipGrids(spec, opts)` (the runtime path, returns `{spec, layout, side, rear, front, top}`), `generateShip`/`generateShipFrames` (bake path), `makeShipPalette`, `shipName`, `shipStats`, `SHIP_ARCHETYPES`, `getArchetype`, plus the option-list constants.
 
 All grids use the shared convention: y=0 is BOTTOM, x is signed with `anchorX` storing the column of x=0.
 
@@ -54,15 +55,18 @@ palette: { hull(HULL key), accent(ACCENT key) }
 
 `wings.spoiler` is a subtle, hull-integrated dorsal feature near the stern - a low faired strake/fin that grows out of the hull (1-3px proud, blended base, no struts), not a raised street-car wing. Five shapes: `wing` (low lip), `swept` (lip with a kicked-up tail), `dual` (twin ridges), `vfin` (small dorsal shark-fin), `whale` (lip with a subtle upturned ducktail + endplate ticks). Rendered low-profile in all four views, anchored to each view's dorsal line. Optional `wings.spoilerSlots` adds small engine-pod glow accents at the tips of the tip-bearing types (wing/dual/whale).
 
-## Three views
+## Four views
+
+`generateShipGrids` returns all four (plus `spec` + `layout`). The flight chase cam renders the **rear** grid.
 
 | View | Role | Notes |
 |---|---|---|
 | **side** | hero / flippable profile | Always right-facing; mirror for left. Silhouette driven by `SIDE_TUNING`. |
-| **rear** | chase | Engines face the camera. |
+| **rear** | chase | Engines face the camera. The view the Ship Tuner flies. |
 | **front** | approach | Canopy faces the camera; engines drawn under the hull (occluded), corona spills past. |
+| **top** | plan | Overhead. Used by tooling/baking; full module set (incl. weapons + spoiler from above). |
 
-Each view has its own ordered module list (`ZORDER`), every list ending in `damage` so battle damage scars the finished sprite.
+Each view has its own ordered module list (`ZORDER`), every list ending in `damage` so battle damage scars the finished sprite. Every module provides all four view functions (a few - cockpit on rear - are intentionally absent).
 
 ---
 
@@ -76,7 +80,7 @@ The hull profile is surfaced in the UI as the **ship type**:
 | `spindle` | **Fighter** | balanced (the default) |
 | `wedge` | **Hauler** | broad, heavy |
 
-The display relabeling lives only in the prototype (`CTRL_LABELS`/`OPTION_LABELS`); internal keys are unchanged.
+The display relabeling lives only in the tools (`CTRL_LABELS`/`OPTION_LABELS`); internal keys are unchanged. The same `hull.profile` (with length/beam/engines) feeds the derived movement stats in [[Ships]] (`shipStats`), so a ship's class shapes both its silhouette and its handling.
 
 **Confirmed intent:** `hull.profile` only drives the **side** silhouette (via `SIDE_TUNING`) plus chine shading. Rear/front outlines are profile-independent (a Scout and a Hauler share rear/front silhouettes; size differs via length/beam). Accepted because those views are foreshortened.
 
@@ -102,7 +106,7 @@ The display relabeling lives only in the prototype (`CTRL_LABELS`/`OPTION_LABELS
 
 ### Weapons: deployable pod-racer hardpoint
 
-One symmetric pair of hull bays (left + right), driven by `deploy` (0..1) and `overheat` (0..1). Only the **front/rear** views play the sequence (the bays open laterally); the **side** view shows a closed seam. `weapons.style` is on/off (`none`/`hardpoint`); `count` just gates active/inactive; `mount` is legacy (no longer places it - it is always the pair). The layout reserves a lateral envelope (`HP_REACH` + `HP_POD`) on the front/rear grids when weapons are present, so the deployed pod never clips; no-weapon ships are unaffected.
+One symmetric pair of hull bays (left + right), driven by `deploy` (0..1) and `overheat` (0..1). The **front/rear/top** views render the bay pair (front the business end, rear the breech, top from plan); the **side** view shows a closed seam. `weapons.style` is on/off (`none`/`hardpoint`); `count` just gates active/inactive; `mount` is legacy (no longer places it - it is always the pair). The layout reserves a lateral envelope (`HP_REACH` + `HP_POD`) on the front/rear grids when weapons are present, so the deployed pod never clips; no-weapon ships are unaffected.
 
 Sequence: bay panels hinge open -> a slim mechanical spine telescopes out first -> an engine-coloured **holographic tether** forms along it (wobbling centreline, travelling energy bands, holographic gaps, occasional flare streaks) -> at full reach the tip blooms into the hardpoint. `overheat` mixes the whole energy ramp toward red (engine hue kept in the mix). An emitter node at the hull fires the tether.
 
@@ -135,7 +139,7 @@ Damage and death use fixed hex colours (fire/spark/smoke), independent of hull p
 
 ## Name generator
 
-`shipName(profileKey, seed)` returns a deterministic, class-appropriate name from per-class vocab (Scout reads fast/recon, Fighter aggressive, Hauler heavy/industrial) across four patterns (core+designation, prefix+core, core+roman, prefix+core+roman). The seed is avalanche-mixed before the LCG so sequential identity seeds spread across all cores instead of collapsing onto one (fixed an LCG low-bit weakness). In the prototype the name derives from the ship's identity (`greebles.seed`) so it is stable, persists through detail rerolls, and the Name button manually overrides.
+`shipName(spec, seed)` returns a deterministic, class-appropriate name. It takes the full spec (a bare profile string still works, back-compatible) and reads derived traits via `deriveTraits` - armed / fast / heavy / light / aero - folding matching modifier words into the per-class prefix pool, so an armed heavy Hauler names differently from a light Scout. Per-class `VOCAB` (Scout fast/recon, Fighter aggressive, Hauler heavy/industrial) plus `ROLE_SUFFIX`, Greek/phonetic fleet tokens, and a wide set of patterns (core, prefix+core, designation/roman, callsigns, "<Core>-class <Role>", numbered) keep ~37/40 unique per class. The seed is avalanche-mixed before the LCG (fixed an LCG low-bit weakness that collapsed sequential seeds onto one core). In the tools the name derives from the ship's identity (`greebles.seed`) so it is stable through detail rerolls, with a manual override.
 
 ---
 
@@ -157,7 +161,7 @@ The registry is a curated starter set, not a cap: `randomShipSpec` still produce
 
 - **Ship Editor** (`editors/ship-editor.html`) - main editor. All spec controls (grouped), Ship Type select, Archetype dropdown, name + reroll, Zoom/Thrust/Deploy/Overheat/Damage sliders, RCS buttons, Destroyed toggle, Randomize / Reroll detail / Copy tuning. Mobile-first.
 - **`prototypes/ship-side-tuner.html`** - dedicated side-silhouette tuner; the source of the locked `SIDE_TUNING`.
-- **Ship Tuner** (`editors/ship-tuner.html`) - flight-feel sandbox: flies the ship sprite under the faithful Starfire control scheme to tune motion + the module animation (renamed from the old ship-flight prototype, organised with the editors).
+- **Ship Tuner** (`editors/ship-tuner.html`) - flight-feel + handling sandbox. Flies the rear sprite under the Starfire chase-cam with direct (eased, weighted) steering, RCS fired from strafe input, and a speed/strafe near-field debris field + camera rumble. Sliders grouped SHIP & FEEL / MOVEMENT BOUNDS / FLIGHT SPACE with COPY TUNING. A STATS A/B toggle applies the derived `shipStats` per ship (per-ship SPD/AGI/WGT readout) so each ship flies its own design off the global Fighter baseline. See [[Ships]].
 
 All registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy.github.io/project-pace/editors/ship-editor.html`, `.../editors/ship-tuner.html`, and `.../prototypes/ship-side-tuner.html`.
 
@@ -165,8 +169,9 @@ All registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy
 
 ## Validation gates (run before every ship commit)
 
-- 300-ship bounds sweep: assert `toFlatPixels` col/row on-grid across all three views with every opt swept (phase/rcs/thrust/deploy/damage/dead), 0 throws.
-- `npm run typecheck`, `prettier --write` then `npm run lint` / `format:check`, `npm run build`.
+- Bounds sweep: assert `toFlatPixels` col/row on-grid across all four views (side/rear/front/top) with every opt swept (phase/rcs/thrust/deploy/overheat/damage/dead); the standing audit runs ~2000 specs x opt-sets (~48k draws) at 0 throws / 0 oob.
+- `sanitizeSpec` idempotency stress (10k random ops -> re-sanitize equal, 0 drift) and the `ship-stats` harness (`test-harness/ship-stats.test.mjs`, in `test:fast`).
+- `npm run typecheck` (gates deploy - no continue-on-error), `prettier --write` then `npm run lint` / `format:check`, `npm run build`.
 - Headless Playwright smoke (serve `dist/`, capture pageerror/console errors, exercise the changed control).
 - Render via node import to PIL zoom strips for eye review.
 
@@ -177,3 +182,5 @@ All registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy
 - **Larger classes (Corvette, Flagship)** - deferred. Needs structure the generator lacks (raised bridge/superstructure, multiple engine banks, hull segmentation), and "class" is currently welded to profile. Decide capital ships as new profiles vs a separate size-tier axis before building. See Dashboard open decisions.
 - **Archetype taxonomy** - add faction/role/tier tags before the registry gets long.
 - **Bake damage-awareness** - damage/death colours bypass palette remap (low priority).
+- **`enginesSide` is shape-agnostic** - rear/top engine art varies by `engines.shape`; the side view does not. Minor cosmetic, low priority.
+- **`weapons.mount`** - vestigial (sanitised + randomised but the deploy ignores it; the hardpoint is always the symmetric pair).
