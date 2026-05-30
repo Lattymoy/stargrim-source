@@ -77,7 +77,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 Procedural-richness pass across every class/POI. Workflow unchanged: one
 body at a time, design -> solo-tune in `editors/class-editor.html` -> lock ->
-next. Bulk design forbidden. Re-tuning a LOCKED body (#1-5) needs explicit
+next. Bulk design forbidden. Re-tuning a LOCKED body (#1-5, black hole, neutron star) needs explicit
 approval. Items below are CANDIDATES, not commitments.
 
 | Body                | Candidate procedural additions                                                                                                 |
