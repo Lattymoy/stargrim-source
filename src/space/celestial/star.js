@@ -378,35 +378,41 @@ export function renderStar(spec) {
       const jit = (fbm(u * 4 + fi, fi * 2.3, seed ^ 0xbee, 2) - 0.245) * peakH * 0.4;
       // lean shears the arc sideways with height so it isn't a symmetric staple
       const a = f.theta - f.phi + 2 * f.phi * u + f.lean * hp * f.phi * 1.6;
-      const r = surfaceR * 0.94 + (peakH + 1) * hp + jit;
+      const r = surfaceR * 0.9 + (peakH + 1.5) * hp + jit;
       lx.push(cx + Math.cos(a) * r);
       ly.push(cy + Math.sin(a) * r);
     }
-    // hotter at peak life; footpoints (where it roots) read hottest
-    const hot = life > 0.5 ? 4 : 3; // coloured core, never white (feet add +1)
     for (let k = 0; k <= segs; k++) {
       const u = k / segs;
       const x = lx[k];
       const y = ly[k];
-      // tangent from neighbours -> unit perpendicular for the cross-section
-      let tx = lx[Math.min(segs, k + 1)] - lx[Math.max(0, k - 1)];
-      let ty = ly[Math.min(segs, k + 1)] - ly[Math.max(0, k - 1)];
+      // unit perpendicular from the path direction = the cross-section axis
+      const tx = lx[Math.min(segs, k + 1)] - lx[Math.max(0, k - 1)];
+      const ty = ly[Math.min(segs, k + 1)] - ly[Math.max(0, k - 1)];
       const tl = Math.hypot(tx, ty) || 1;
-      tx /= tl;
-      ty /= tl;
-      const nx = -ty;
-      const ny = tx;
-      const halfW = Math.round(0.4 + 1.3 * Math.sin(Math.PI * u)); // 1px feet, ~5px mid
-      const footHot = u < 0.12 || u > 0.88 ? 1 : 0;
+      const nx = -ty / tl;
+      const ny = tx / tl;
+      const halfW = 1 + Math.round(2.3 * Math.sin(Math.PI * u)); // ~1px feet, full mid
+      const footHeat = u < 0.14 || u > 0.86 ? 0.3 : 0; // dense hot rooted base
       for (let w = -halfW; w <= halfW; w++) {
         const ix = Math.round(x + nx * w);
         const iy = Math.round(y + ny * w);
         const ad = Math.abs(w);
-        // cross-section ramp: hot core line, cooler edge pixels
-        const idx = Math.max(2, Math.min(5, hot - ad + footHot));
-        // life dither: a forming/dying loop is sparse pixels, solid at peak
-        const keep = ad === 0 || hash2(ix, iy, seed + k) < 0.35 + 0.65 * life;
-        if (keep) setPix(ix, iy, ramp[idx]);
+        // the prominence IS the star's own plasma: same granulation + ramp as the
+        // surface, sampled in the tube frame and shaded by density (not banded).
+        const gv = fbm(
+          u * T.GRAN_FREQ * 2.4 + f.theta * 4,
+          w * 0.6 + u * 5,
+          seed ^ 0x7c3,
+          T.GRAN_OCT,
+        );
+        const cross = 1 - ad / (halfW + 0.8); // dense core -> thin edge
+        const heightFade = 1 - 0.5 * Math.sin(Math.PI * u); // denser/hotter at the base
+        const dens = cross * heightFade * (0.45 + 0.55 * life);
+        const b = dens * (T.GRAN_LO + (1 - T.GRAN_LO) * gv) + footHeat;
+        if (b < 0.15) continue; // granular sparse edge: pixel-art falloff, no alpha
+        const idx = Math.max(1, Math.min(5, Math.round(b * 5)));
+        setPix(ix, iy, ramp[idx]);
       }
     }
   }
