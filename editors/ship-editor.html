@@ -260,6 +260,10 @@
             <div class="canvas-box"><canvas id="sideCanvas"></canvas></div>
           </div>
         </div>
+        <div class="view">
+          <div class="cap"><span>TOP (plan)</span><span class="hint" id="topDim"></span></div>
+          <div class="canvas-box hero"><canvas id="topCanvas"></canvas></div>
+        </div>
         <div class="rcsrow">
           <span class="lab">RCS</span>
           <button class="toggle" data-rcs="left">◀</button>
@@ -333,6 +337,7 @@
         GLOW_RAMPS,
         PROFILES,
         WING_STYLES,
+        SPOILER_TYPES,
         ENGINE_SHAPES,
         ENGINE_ANIMS,
         WEAPON_STYLES,
@@ -376,6 +381,7 @@
         ['engines', 'shape', ENGINE_SHAPES],
         ['engines', 'anim', ENGINE_ANIMS],
         ['wings', 'style', WING_STYLES],
+        ['wings', 'spoiler', SPOILER_TYPES],
         ['weapons', 'style', WEAPON_STYLES],
         ['weapons', 'mount', WEAPON_MOUNTS],
         ['weapons', 'system', WEAPON_SYSTEMS],
@@ -401,7 +407,14 @@
             ['engines', 'anim'],
           ],
         },
-        Wings: { sliders: ['span', 'rootT'], selects: [['wings', 'style']] },
+        Wings: {
+          sliders: ['span', 'rootT'],
+          selects: [
+            ['wings', 'style'],
+            ['wings', 'spoiler'],
+          ],
+          toggles: [['wings', 'spoilerSlots']],
+        },
         Greebles: { sliders: ['density'], selects: [] },
         Weapons: {
           sliders: ['count'],
@@ -466,6 +479,25 @@
             sel._sync = sync;
             sync();
           }
+          for (const [sec, key] of g.toggles || []) {
+            const row = document.createElement('div');
+            row.className = 'row';
+            row.innerHTML = `<label>${CTRL_LABELS[key] || key}</label><input type="checkbox" /><span class="val"></span>`;
+            const inp = row.querySelector('input');
+            const val = row.querySelector('.val');
+            const sync = () => {
+              inp.checked = !!spec[sec][key];
+              val.textContent = spec[sec][key] ? 'on' : 'off';
+            };
+            inp.addEventListener('change', () => {
+              spec[sec][key] = inp.checked;
+              val.textContent = inp.checked ? 'on' : 'off';
+              draw();
+            });
+            box.appendChild(row);
+            inp._sync = sync;
+            sync();
+          }
           root.appendChild(box);
         }
       }
@@ -498,9 +530,11 @@
           drawGrid($('rearCanvas'), g.rear, false);
           drawGrid($('frontCanvas'), g.front, false);
           drawGrid($('sideCanvas'), g.side, flip);
+          drawGrid($('topCanvas'), g.top, false);
           $('rearDim').textContent = g.rear.width + '×' + g.rear.height;
           $('frontDim').textContent = g.front.width + '×' + g.front.height;
           $('sideDim').textContent = g.side.width + '×' + g.side.height;
+          $('topDim').textContent = g.top.width + '×' + g.top.height;
           $('shipName').textContent = lockedName ?? shipName(spec.hull.profile, nameSeed);
         } catch (e) {
           $('err').textContent = 'render error: ' + (e && e.message ? e.message : e);
@@ -525,7 +559,7 @@
           `  hull: { length: ${s.hull.length}, beam: ${s.hull.beam}, profile: '${s.hull.profile}' },\n` +
           `  cockpit: { size: ${s.cockpit.size}, posT: ${f(s.cockpit.posT)}, tint: '${s.cockpit.tint}' },\n` +
           `  engines: { count: ${s.engines.count}, size: ${s.engines.size}, glow: '${s.engines.glow}', intensity: ${f(s.engines.intensity)}, spread: ${f(s.engines.spread)}, style: '${s.engines.style}', shape: '${s.engines.shape}', anim: '${s.engines.anim}' },\n` +
-          `  wings: { span: ${s.wings.span}, rootT: ${f(s.wings.rootT)}, style: '${s.wings.style}' },\n` +
+          `  wings: { span: ${s.wings.span}, rootT: ${f(s.wings.rootT)}, style: '${s.wings.style}', spoiler: '${s.wings.spoiler}', spoilerSlots: ${s.wings.spoilerSlots} },\n` +
           `  weapons: { style: '${s.weapons.style}', mount: '${s.weapons.mount}', count: ${s.weapons.count}, system: '${s.weapons.system}' },\n` +
           `  greebles: { density: ${f(s.greebles.density)}, seed: ${s.greebles.seed} },\n` +
           `  palette: { hull: '${s.palette.hull}', accent: '${s.palette.accent}' },\n` +
