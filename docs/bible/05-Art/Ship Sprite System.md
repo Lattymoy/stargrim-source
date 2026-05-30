@@ -1,6 +1,6 @@
 # Ship Sprite System
 
-**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in the **Ship Editor** (`ship-editor.html`, main) and `ship-side-tuner.html` (silhouette). This is the ship that plugs into [[Space Integration Arc]] Phase 4 (the flight prototype currently flies a placeholder).
+**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in the **Ship Editor** (`editors/ship-editor.html`, main) and `prototypes/ship-side-tuner.html` (silhouette). This is the ship that plugs into [[Space Integration Arc]] Phase 4 (the flight prototype currently flies a placeholder).
 
 Shares the `src/sprite/grid.js` primitive and tone-ramp approach with the crew base body, but ships are their own pipeline: grid size and every module placement come from the resolved layout, so the whole ship is spec-driven.
 
@@ -75,7 +75,7 @@ The display relabeling lives only in the prototype (`CTRL_LABELS`/`OPTION_LABELS
 
 ### SIDE_TUNING (locked)
 
-`anatomy.js` holds a locked per-profile tuning table that shapes the side envelope (thickness curve, bow/stern sheer, belly bulge, stern chamfer, pointed prow). It is tuned in `ship-side-tuner.html` (mobile-first, mirrors the envelope math 1:1) via the COPY ALL button, then pasted back as the `SIDE_TUNING` literal. The tuner labels profiles Balanced/Framed/Slim (shape-descriptive, kept distinct from the game-facing Scout/Fighter/Hauler).
+`anatomy.js` holds a locked per-profile tuning table that shapes the side envelope (thickness curve, bow/stern sheer, belly bulge, stern chamfer, pointed prow). It is tuned in `prototypes/ship-side-tuner.html` (mobile-first, mirrors the envelope math 1:1) via the COPY ALL button, then pasted back as the `SIDE_TUNING` literal. The tuner labels profiles Balanced/Framed/Slim (shape-descriptive, kept distinct from the game-facing Scout/Fighter/Hauler).
 
 ---
 
@@ -148,10 +148,10 @@ The registry is a curated starter set, not a cap: `randomShipSpec` still produce
 
 ## Tools
 
-- **Ship Editor** (`ship-editor.html`) - main editor. All spec controls (grouped), Ship Type select, Archetype dropdown, name + reroll, Zoom/Thrust/Deploy/Overheat/Damage sliders, RCS buttons, Destroyed toggle, Randomize / Reroll detail / Copy tuning. Mobile-first.
-- **`ship-side-tuner.html`** - dedicated side-silhouette tuner; the source of the locked `SIDE_TUNING`.
+- **Ship Editor** (`editors/ship-editor.html`) - main editor. All spec controls (grouped), Ship Type select, Archetype dropdown, name + reroll, Zoom/Thrust/Deploy/Overheat/Damage sliders, RCS buttons, Destroyed toggle, Randomize / Reroll detail / Copy tuning. Mobile-first.
+- **`prototypes/ship-side-tuner.html`** - dedicated side-silhouette tuner; the source of the locked `SIDE_TUNING`.
 
-Both registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy.github.io/project-pace/ship-editor.html` and `.../ship-side-tuner.html`.
+Both registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy.github.io/project-pace/editors/ship-editor.html` and `.../prototypes/ship-side-tuner.html`.
 
 ---
 

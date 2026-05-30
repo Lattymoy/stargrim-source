@@ -2,7 +2,7 @@
 
 **Status:** PROTOTYPE / PLAYABLE (2026-05-29). Mechanics feel locked-good; **design direction is intentionally open.** What the combat is FOR - its fantasy, core loop, and what the player optimizes - is an unresolved design question we are deliberately sitting on. This doc records what is BUILT, not a committed design.
 
-**Surface:** `combat-prototype.html` (root, registered in `vite.config.js`). Live: `https://lattymoy.github.io/project-pace/combat-prototype.html`.
+**Surface:** `prototypes/combat-prototype.html` (root, registered in `vite.config.js`). Live: `https://lattymoy.github.io/project-pace/prototypes/combat-prototype.html`.
 
 See [[Rendering & Display]] for the coordinate system / buffer / render order this builds on, and [[Equipment Layering]] for the weapon-stance depth model it ports.
 
@@ -28,7 +28,7 @@ Three, cycled with the on-screen **WEAPON** button (`weaponIdx`):
 | rifle | ranged, auto | long range, high fire rate, two-handed (foregrip) |
 | machete | melee | short range, high damage |
 
-Exact range / fireRate / dmg / ammo live in the `WEAPONS` array (drift-prone, not pinned here). Ranged weapons auto-reload when ammo hits 0 (the support hand works the magwell). The weapon-stance rendering (sprites, anchors, holsters, arm IK) is ported 1-to-1 from `weapon-stance-prototype.html` - see [[Equipment Layering]].
+Exact range / fireRate / dmg / ammo live in the `WEAPONS` array (drift-prone, not pinned here). Ranged weapons auto-reload when ammo hits 0 (the support hand works the magwell). The weapon-stance rendering (sprites, anchors, holsters, arm IK) is ported 1-to-1 from `prototypes/weapon-stance-prototype.html` - see [[Equipment Layering]].
 
 ---
 
@@ -100,6 +100,6 @@ Workflow: tune live, **COPY TUNING**, paste over the `TUNING` block to bake.
 
 ## Key files
 
-- `combat-prototype.html` - the whole prototype (loop, weapons, aim, FX, melee, controls, tuning).
+- `prototypes/combat-prototype.html` - the whole prototype (loop, weapons, aim, FX, melee, controls, tuning).
 - `src/crew-rig.mjs` - the shared character rig it draws.
-- `weapon-stance-prototype.html` - the 1-to-1 source for the weapon-stance rendering.
+- `prototypes/weapon-stance-prototype.html` - the 1-to-1 source for the weapon-stance rendering.

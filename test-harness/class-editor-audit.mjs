@@ -103,7 +103,7 @@ globalThis.performance = { now: () => Date.now() };
 globalThis.requestAnimationFrame = () => {};
 
 // ── Extract the inline module, absolutize its imports, expose tables ──
-const html = readFileSync(join(root, 'class-editor.html'), 'utf8');
+const html = readFileSync(join(root, 'editors', 'class-editor.html'), 'utf8');
 const m = html.match(/<script type="module">([\s\S]*?)<\/script>/);
 if (!m) {
   console.log('class-editor-audit: FAILED to find inline module script');
@@ -111,7 +111,7 @@ if (!m) {
 }
 let script = m[1];
 const srcUrl = pathToFileURL(join(root, 'src')).href;
-script = script.replace(/from '\.\/src\//g, `from '${srcUrl}/`);
+script = script.replace(/from '\.\.\/src\//g, `from '${srcUrl}/`);
 script += '\n;globalThis.__BODIES = BODIES; globalThis.__RANGES = RANGES;\n';
 
 const tmp = join(here, '.class-editor-audit-tmp.mjs');

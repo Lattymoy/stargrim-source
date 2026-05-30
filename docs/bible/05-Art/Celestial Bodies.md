@@ -2,7 +2,7 @@
 
 **Status:** IN PROGRESS (2026-05-29). Procedural pixel-art celestial bodies in Pace's own visual language. NOT Starfire's Three.js spheres, not flat color discs. Each body is generated deterministically from its seed and rendered as a flat disc that runs the same systems a 3D renderer would.
 
-See [[Space Integration Arc]] (decision 6), [[Locked Specs]] (palette/ramp discipline), and `space-flight-prototype.html` (where these slot in, replacing the placeholder discs).
+See [[Space Integration Arc]] (decision 6), [[Locked Specs]] (palette/ramp discipline), and `prototypes/space-flight-prototype.html` (where these slot in, replacing the placeholder discs).
 
 ---
 
@@ -40,7 +40,7 @@ The fake-sphere trick gives 3D-looking shading on a flat disc:
 
 ### Star (body #1, LOCKED 2026-05-29)
 
-Tuner: `class-editor.html`. Emissive disc:
+Tuner: `editors/class-editor.html`. Emissive disc:
 
 - Class-temperature ramps (yellow_dwarf, red_dwarf, red_giant, blue_giant, white_dwarf), 6 stops cool-limb -> white-hot core.
 - Limb darkening (`z^LIMB`), fbm granulation (freq / octaves / brightness floor), sparse flares (noise threshold -> brightness boost), dithered pixel corona (density falls off + cools toward the outer edge).
@@ -66,8 +66,8 @@ Not built yet. Each is a new surface sampler on the shared model:
 ## Key files
 
 - `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` + `neutronStar.js` (exotic classes, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
-- `class-editor.html` - design/tuning harness, imports the module (body #1 = star).
-- Slots into `space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
+- `editors/class-editor.html` - design/tuning harness, imports the module (body #1 = star).
+- Slots into `prototypes/space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
 
 ---
@@ -75,7 +75,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 ## Polish pass targets (next phase, 2026-05-29)
 
 Procedural-richness pass across every class/POI. Workflow unchanged: one
-body at a time, design -> solo-tune in `class-editor.html` -> lock ->
+body at a time, design -> solo-tune in `editors/class-editor.html` -> lock ->
 next. Bulk design forbidden. Re-tuning a LOCKED body (#1-5) needs explicit
 approval. Items below are CANDIDATES, not commitments.
 

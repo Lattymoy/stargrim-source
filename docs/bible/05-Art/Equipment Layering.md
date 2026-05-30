@@ -2,7 +2,7 @@
 
 **Status:** PARTIAL (2026-05-28). Pack + strap rig element LIVE in the rig; holster system + tuning live in the prototype. Back-weapon mount positions still PROVISIONAL (not eye-tuned).
 
-**Tuning ground:** `weapon-stance-prototype.html` (root, registered in `vite.config.js`). Live URL: `https://lattymoy.github.io/project-pace/weapon-stance-prototype.html`. Views: Stance / Walk / Design / Holsters / Pack, plus Flip (toggle facing) and Lock (disable sliders so the panel scrolls without changing values).
+**Tuning ground:** `prototypes/weapon-stance-prototype.html` (root, registered in `vite.config.js`). Live URL: `https://lattymoy.github.io/project-pace/prototypes/weapon-stance-prototype.html`. Views: Stance / Walk / Design / Holsters / Pack, plus Flip (toggle facing) and Lock (disable sliders so the panel scrolls without changing values).
 
 See [[Critical Rules]] for the universal pixel/transform conventions and [[Locked Specs]] for the canonical palette.
 
@@ -33,7 +33,7 @@ Applies to the body only. To re-tune: Pack view, dial sliders, copy, paste over 
 
 ## Holsters (prototype)
 
-Non-active weapons ride the body. Config in `weapon-stance-prototype.html`:
+Non-active weapons ride the body. Config in `prototypes/weapon-stance-prototype.html`:
 
 ```js
 const HOLSTERS = {
@@ -79,4 +79,4 @@ Recurring occlusion bugs came from ad-hoc per-state ordering. The fix is one can
 ## Key files
 
 - `src/crew-rig.mjs` - `drawPack`, `packShade`, `packAnchor`, `packMounts`, `PACK_TUNE`, `pack` palette axis; pack wired into `drawRiggedIdle` / `drawRiggedWalk`.
-- `weapon-stance-prototype.html` - `HOLSTERS`, `holsterPhase`, `drawHolsters`, `drawArmUpper` / `drawArmForearm`, `DEPTH`, the tuning views.
+- `prototypes/weapon-stance-prototype.html` - `HOLSTERS`, `holsterPhase`, `drawHolsters`, `drawArmUpper` / `drawArmForearm`, `DEPTH`, the tuning views.
