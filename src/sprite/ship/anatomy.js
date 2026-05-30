@@ -139,7 +139,7 @@ export const REAR_TUNING = {
   slab: { nearFrac: 1.0, farFrac: 0.3, sternDrawIn: 0.72 },
 };
 export const TOP_TUNING = {
-  spindle: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, sternRoundIn: 0.7 },
+  spindle: { noseFrac: 0.49, bodyFrac: 0.96, tailFrac: 1.3, sternRoundIn: 0.69 },
   wedge: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, sternRoundIn: 0.7 },
   slab: { noseFrac: 0.42, bodyFrac: 1.02, tailFrac: 0.42, sternRoundIn: 0.7 },
 };
