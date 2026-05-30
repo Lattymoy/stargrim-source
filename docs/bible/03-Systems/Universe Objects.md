@@ -127,9 +127,17 @@ scales - a generatable star class with its own no-habitable-band hostile system
 influencer. STATUS: the star class is BUILT (`systemGenerator`: rare 2% weight,
 hostile orbit table so a neutron system is never temperate - scorched/barren/ice
 only, damageRadius 90; appears as galaxy nodes via the shared `pickStarClass`).
-The REGIONAL INFLUENCE band still to build - it layers on the galaxy danger/reward
-gradient (the black-hole core-ward field, also canon-only), so build the two
-together as one galaxy-field pass rather than in isolation.
+The REGIONAL INFLUENCE band is now BUILT, together with the galaxy danger/reward
+gradient, as one pure field: `src/space/map/galaxyField.js` -> `galaxyDanger(nx, ny,
+g)` returns a 0..1 intensity = core-ward gradient (black-hole apex, only when the
+galaxy has its core black hole) + a sum of regional warps from influencer nodes
+(Gaussian falloff). Influencers live in `REGIONAL_INFLUENCE` keyed by starClass
+(neutron_star seeded); adding a class there gives it a regional warp automatically -
+future-proofing for the classes still to come. Consumer: the galaxy map draws it as
+an opt-in danger tint (`renderGalaxy({ dangerOverlay: true })`). Tested
+(`galaxy-field.test.mjs` in test:fast). GAMEPLAY COUPLING (difficulty / loot / spawn
+scaling) deliberately deferred until those systems exist, so the curve is fitted to
+real use rather than guessed.
 
 - **Object-local:** hazard/benefit fields with a radius (star heat + flare
   radiation, black-hole pull, neutron pulsar sweep, stargate safe corridor).

@@ -18,6 +18,7 @@ import { renderBlackHole } from '../celestial/blackHole.js';
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
 import { drawGalaxyBackdrop } from './mapBackdrop.js';
+import { galaxyDanger } from './galaxyField.js';
 
 /** Visual tuning (structure comes from the galaxy; this is the look). */
 export const GALAXY_RENDER_TUNING = {
@@ -34,6 +35,7 @@ export const GALAXY_RENDER_TUNING = {
   BG_DUST: 1.0, // far intergalactic starfield density
   BG_CLUSTERS: 8, // distant galaxy-cluster smudges in the background
   BG_PARALLAX: 1.0, // backdrop parallax strength vs camera
+  DANGER_TINT: 0.62, // danger/reward overlay strength (spec.dangerOverlay)
   ROT_SPEED: 0.15,
 };
 
@@ -242,10 +244,27 @@ export function renderGalaxy(spec) {
         cg = cg * (1 - dustMix) + pal.dust[1] * dustMix;
         cb = cb * (1 - dustMix) + pal.dust[2] * dustMix;
       }
-      data[o] = Math.min(255, cr * b);
-      data[o + 1] = Math.min(255, cg * b);
-      data[o + 2] = Math.min(255, cb * b);
-      data[o + 3] = Math.min(255, Math.round((b * 0.7 + (b > 0.02 ? 0.3 : 0)) * 255));
+      let rr = Math.min(255, cr * b);
+      let gg = Math.min(255, cg * b);
+      let bbv = Math.min(255, cb * b);
+      let aOut = b * 0.7 + (b > 0.02 ? 0.3 : 0);
+      // danger/reward field overlay (three-tier; opt-in, non-destructive). Blends
+      // a hot tint by intensity and lifts alpha so the gradient + neutron warps
+      // read even over thin haze. Gameplay reads the field itself, not this tint.
+      if (spec.dangerOverlay) {
+        const dv = galaxyDanger(gx, gy, g);
+        if (dv > 0.01) {
+          const k = clamp01(dv * T.DANGER_TINT);
+          rr = rr * (1 - k) + 235 * k;
+          gg = gg * (1 - k) + 64 * k;
+          bbv = bbv * (1 - k) + 48 * k;
+          aOut = Math.max(aOut, dv * 0.8);
+        }
+      }
+      data[o] = rr;
+      data[o + 1] = gg;
+      data[o + 2] = bbv;
+      data[o + 3] = Math.min(255, Math.round(aOut * 255));
     }
   }
   // Compose. With a backdrop (full galaxy view), fill deep space + distant
