@@ -1,15 +1,13 @@
 // ─────────────────────────────────────────────────────────────
 // Star (celestial body #1)
 //
-// Emissive pixel-art disc on a fake-sphere lon/lat: limb darkening +
-// fbm granulation + sparse flares + a dithered pixel corona, scrolling
-// as it rotates. Deterministic from seed + class.
-//
-// COLOUR is the thermostat (the ramp per class). CHARACTER is layered on
-// top per class (STAR_CHARACTER): dimness, brightness, a pulse, and
-// surface/shape irregularity, so a red giant breathes and looks lumpy
-// while a white dwarf sits dim, smooth and dead - without touching the
-// shared surface model. Animation rides spec.time (a clock, not spin).
+// Emissive pixel-art disc on a fake-sphere lon/lat. COLOUR is the
+// thermostat (the ramp per class). CHARACTER (STAR_CHARACTER) is real
+// per-class SURFACE DETAIL, not a brightness multiply: convective
+// mottle, dark cool starspots, a crystallizing crack-crust for the dead
+// white dwarf, a hot dense core, a slow pulse, and a lumpy limb. "Dim"
+// and "dead" read from texture + tone + the ramp, never from flattening
+// the disc into a solid fill. Animation rides spec.time (not spin).
 //
 // renderStar returns the BODY canvas only (surface + corona). The soft
 // radial bloom is a scene-scale effect the caller owns.
@@ -23,7 +21,7 @@ import { varyTuning } from './vary.js';
 
 const TWO_PI = Math.PI * 2;
 
-/** Locked shared surface look. Class swaps the ramp; CHARACTER bends behaviour. */
+/** Locked shared surface look. Class swaps the ramp; CHARACTER adds detail. */
 export const STAR_TUNING = {
   VARIANCE: 0.6, // 0 = exact baseline; >0 spreads instances by seed
   NATIVE: 56, // native render diameter (px)
@@ -40,58 +38,83 @@ export const STAR_TUNING = {
   ROT_SPEED: 0.22, // rotation rad/s (scene-driven; default for ambient spin)
 };
 
-// ── Per-class character (the thermostat made visible) ──
-// dim: overall brightness cut (0 none .. 1 black). bright: core blowout toward
-// the hot end of the ramp. pulseAmp/pulseRate: slow brightness breathing on the
-// time clock. irregular: extra surface turbulence (mottled vs smooth). distort:
-// per-angle limb wobble (lumpy outline vs a clean disc). First-pass, tuned with
-// Mac on-device.
+// ── Per-class character: real surface detail, keyed by class ──
+// tone:     gentle overall darkening (small; tone, not a contrast-crusher)
+// core:     hot dense core brightness; coreTight: its falloff exponent (higher = tighter pinpoint)
+// pulseAmp/pulseRate: slow brightness breathing on the time clock
+// mottle:   convective cell contrast (signed)
+// spot/spotFreq: dark cool starspots (depth / size; lower freq = bigger spots)
+// crust:    crystallizing crack-crust (white dwarf): dark cooled crust + faint glowing crack filigree
+// distort:  per-angle limb wobble (lumpy outline)
+// First-pass; tuned here against headless captures.
 export const STAR_CHARACTER = {
-  // Hottest, violent: blown white-hot core, turbulent face, a fast faint flutter.
+  // Hottest, violent: tight white-hot core, turbulent convective face, hot flutter.
   blue_giant: {
-    dim: 0.0,
-    bright: 0.34,
+    tone: 0.0,
+    core: 0.34,
+    coreTight: 4,
     pulseAmp: 0.04,
     pulseRate: 0.9,
-    irregular: 0.5,
+    mottle: 0.5,
+    spot: 0.0,
+    spotFreq: 0,
+    crust: 0.0,
     distort: 0.04,
   },
-  // The reference: barely any character, a slow gentle breath.
+  // The reference sun: granular, a handful of sunspots, gentle slow breath.
   yellow_dwarf: {
-    dim: 0.0,
-    bright: 0.12,
+    tone: 0.0,
+    core: 0.12,
+    coreTight: 4,
     pulseAmp: 0.05,
     pulseRate: 0.35,
-    irregular: 0.15,
+    mottle: 0.18,
+    spot: 0.28,
+    spotFreq: 6,
+    crust: 0.0,
     distort: 0.0,
   },
-  // Dim, cool, stable: darker overall, calm and round, the faintest slow pulse.
+  // Cool, magnetically active, stable: dark red, HEAVILY spotted, occasional
+  // flare specks (red dwarfs are flare stars). Dim reads from the dark ramp +
+  // the spots, not from crushing the disc.
   red_dwarf: {
-    dim: 0.34,
-    bright: 0.0,
+    tone: 0.18,
+    core: 0.0,
+    coreTight: 4,
     pulseAmp: 0.03,
     pulseRate: 0.2,
-    irregular: 0.12,
-    distort: 0.0,
+    mottle: 0.28,
+    spot: 0.55,
+    spotFreq: 4,
+    crust: 0.0,
+    distort: 0.03,
   },
-  // Bloated, late-life, unstable: cooler, visibly breathing (these really do
-  // pulsate), lumpy convective face + an irregular limb.
+  // Bloated, late-life, unstable: big convective cells, dark patches, a lumpy
+  // limb, visibly breathing.
   red_giant: {
-    dim: 0.18,
-    bright: 0.05,
+    tone: 0.1,
+    core: 0.05,
+    coreTight: 4,
     pulseAmp: 0.18,
     pulseRate: 0.12,
-    irregular: 0.42,
+    mottle: 0.5,
+    spot: 0.3,
+    spotFreq: 3,
+    crust: 0.0,
     distort: 0.13,
   },
-  // Dead ember: very dim, a hard bright pinpoint core, smooth and featureless,
-  // no pulse.
+  // Dead, dense, crystallizing: a cooled dark crust webbed with a faint glowing
+  // crack network and a brilliant compact core. Detailed, NOT a flat plate.
   white_dwarf: {
-    dim: 0.5,
-    bright: 0.45,
+    tone: 0.38,
+    core: 0.4,
+    coreTight: 6,
     pulseAmp: 0.0,
     pulseRate: 0.0,
-    irregular: 0.0,
+    mottle: 0.08,
+    spot: 0.0,
+    spotFreq: 0,
+    crust: 0.85,
     distort: 0.0,
   },
 };
@@ -132,7 +155,6 @@ export function renderStar(spec) {
   const ramp = STAR_RAMP_RGB[classId] || STAR_RAMP_RGB.yellow_dwarf;
   const ch = STAR_CHARACTER[classId] || STAR_CHARACTER.yellow_dwarf;
 
-  // slow brightness breathing (the pulse), shared across the whole disc
   const pulse = 1 + ch.pulseAmp * Math.sin(time * ch.pulseRate * TWO_PI);
 
   const N = Math.max(8, Math.round(T.NATIVE));
@@ -164,7 +186,6 @@ export function renderStar(spec) {
       }
 
       if (dist <= rEff) {
-        // fake-sphere lon/lat so granulation wraps + rotates
         const nx = dx / rEff;
         const ny = dy / rEff;
         const d2 = Math.min(1, nx * nx + ny * ny);
@@ -175,16 +196,32 @@ export function renderStar(spec) {
         const ld = Math.pow(z, T.LIMB);
         const g = fbm(lon * T.GRAN_FREQ, lat * T.GRAN_FREQ, seed, T.GRAN_OCT);
         let b = ld * (T.GRAN_LO + (1 - T.GRAN_LO) * g);
+
         const fl = fbm(lon * T.FLARE_FREQ + 19.3, lat * T.FLARE_FREQ - 7.1, seed ^ 0x9e37, 2);
         if (fl > T.FLARE_THRESH) b += T.FLARE_BOOST * ld;
-        // surface turbulence - mottled for giants, nil for the smooth classes
-        if (ch.irregular > 0) {
-          const turb = fbm(lon * T.GRAN_FREQ * 2.3, lat * T.GRAN_FREQ * 2.3, seed + 33, 2) - 0.245;
-          b += ch.irregular * turb * ld;
+
+        // convective mottle (signed cell contrast)
+        if (ch.mottle > 0) {
+          const m = fbm(lon * T.GRAN_FREQ * 2.3, lat * T.GRAN_FREQ * 2.3, seed + 33, 2) - 0.245;
+          b += ch.mottle * m * ld;
         }
-        if (ch.bright > 0) b += ch.bright * Math.pow(z, 4); // blown hot core (tight pinpoint)
-        b *= 1 - ch.dim; // overall dimness
-        b *= pulse; // the breath
+        // dark cool starspots
+        if (ch.spot > 0) {
+          const sf = fbm(lon * ch.spotFreq + 5, lat * ch.spotFreq - 9, seed ^ 0x51e3, 2);
+          if (sf > 0.3) b *= 1 - ch.spot * Math.min(1, (sf - 0.3) / 0.12);
+        }
+        // crystallizing crack-crust (dead white dwarf): dark crust + glowing filigree
+        if (ch.crust > 0) {
+          b *= 0.5;
+          const cr = fbm(lon * 7 + 3, lat * 7 - 4, seed ^ 0x2b7, 2);
+          const ridge = 1 - Math.abs(cr - 0.245) * 9;
+          if (ridge > 0) b += ch.crust * ridge * 0.5 * ld;
+        }
+        // hot dense core
+        if (ch.core > 0) b += ch.core * Math.pow(z, ch.coreTight);
+
+        b *= 1 - ch.tone;
+        b *= pulse;
         b = Math.max(0, Math.min(1, b));
 
         const idx = Math.max(0, Math.min(5, Math.round(b * 5)));
@@ -196,7 +233,8 @@ export function renderStar(spec) {
       } else if (dist <= coronaR) {
         const t = (coronaR - dist) / (coronaR - rEff);
         const streak = fbm(Math.cos(ang) * 3 + 50, Math.sin(ang) * 3 - 30, seed + 5, 2);
-        const dens = T.CORONA_DENSITY * t * (0.6 + 0.8 * streak) * (1 - ch.dim * 0.6) * pulse;
+        // dead/dense stars carry almost no corona; hot/giant stars carry more
+        const dens = T.CORONA_DENSITY * t * (0.6 + 0.8 * streak) * (1 - ch.crust * 0.9) * pulse;
         if (dens > 0 && hash2(px, py, seed + 999) < dens) {
           const idx = t > 0.6 ? 2 : t > 0.3 ? 1 : 0;
           const c = ramp[idx];
