@@ -66,7 +66,7 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 ## Key files
 
-- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` (exotic, LOCKED) + `neutronStar.js` (exotic, in tuning), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
+- `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, in tuning), `blackHole.js` (exotic, LOCKED) + `neutronStar.js` (exotic, LOCKED), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `editors/class-editor.html` - design/tuning harness, imports the module (body #1 = star).
 - Slots into `prototypes/space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
@@ -90,7 +90,7 @@ approval. Items below are CANDIDATES, not commitments.
 | Temperate           | Night-side city lights; independently drifting cloud systems; polar aurora; biome tint variety (desert/forest/tundra)          |
 | Station             | Blinking nav/hazard lights; rotating section; docking-bay glow; antenna/panel variety; hull weathering                         |
 | Black hole          | LOCKED. Shadow + complete brilliant photon ring (Doppler-brighter approaching side) + tilted disk with two-scale granular plasma, Keplerian swirl, smooth Doppler (no seam), lensed far-side arc over the top. |
-| Neutron star        | Beam-sweep variety; magnetic-field arcs; surface glow pulse                                                                    |
+| Neutron star        | LOCKED (art). Granular hot core + rotating hotspots; twin beams ride a misaligned magnetic axis that PRECESSES around the fixed spin axis (cone sweep / lighthouse) - foreshorten + core-flash as a beam aims at viewer; dithered pulsing glow; equatorial ring anchored to the spin axis. Tuned baseline: max cone (MAG_TILT 90), fast sweep. |
 | Comet               | Tail streamers + flicker; nucleus jets; coma turbulence; fragment debris on some seeds                                         |
 | Asteroid / field    | Mineral-vein tints; tumble variety; field size distribution + dust haze; rare metallic glint                                   |
 | Stargate            | Portal energy arcs/lightning; node-blink patterns; hull battle-scars; per-destination colour variant                           |

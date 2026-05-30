@@ -15,26 +15,23 @@ import { varyTuning } from './vary.js';
 
 /** Neutron-star look (baseline = center of variation). Fast spin. */
 export const NEUTRON_TUNING = {
-  VARIANCE: 0.5,
+  VARIANCE: 0.4,
   NATIVE: 96,
-  CORE: 0.1, // core radius (fraction of native/2)
-  JET_LEN: 0.95, // jet length (fraction of native/2)
-  JET_W: 0.07, // jet half-width (fraction of native/2)
-  JET_ANGLE: 0, // SPIN-axis lean from vertical (deg; varies by seed)
-  MAG_TILT: 55, // magnetic-axis misalignment from the spin axis (deg) -> cone half-angle
-  JET_SPIN: 2.0, // cone-sweep rate (lighthouse; multiplies the spin)
+  CORE: 0.09, // core radius (fraction of native/2)
+  JET_LEN: 1, // jet length (fraction of native/2)
+  JET_W: 0.05, // jet half-width (fraction of native/2)
+  JET_ANGLE: -45, // SPIN-axis lean from vertical (deg)
+  MAG_TILT: 90, // magnetic-axis misalignment -> cone half-angle (max = widest sweep)
+  JET_SPIN: 6, // cone-sweep rate (lighthouse; multiplies the spin)
   GLOW: 0.7, // core bloom strength
-  KNOT_SPEED: 3.2, // plasma-knot travel speed along the beams
-  RING_CHANCE: 0.4, // probability of an equatorial accretion ring
-  ROT_SPEED: 4.0, // FAST spin (drives the cone sweep + hotspots + knots)
+  KNOT_SPEED: 2.8, // plasma-knot travel speed along the beams
+  RING_CHANCE: 0.5, // probability of an equatorial accretion ring
+  ROT_SPEED: 6, // FAST spin (drives the cone sweep + hotspots + knots)
 };
 
 const NEUTRON_VARY = [
   { key: 'CORE', lo: 0.07, hi: 0.15, spread: 0.5 },
-  { key: 'JET_LEN', lo: 0.6, hi: 1.0, spread: 0.6 },
   { key: 'JET_W', lo: 0.04, hi: 0.11, spread: 0.5 },
-  { key: 'JET_ANGLE', lo: -42, hi: 42, spread: 0.8 },
-  { key: 'MAG_TILT', lo: 32, hi: 82, spread: 0.7 },
 ];
 
 const NEUTRON_COLORS = Object.keys(NEUTRON_RAMP_RGB);
