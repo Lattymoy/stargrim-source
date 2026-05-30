@@ -279,6 +279,9 @@
         SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
         SHIP_Y_FRAC: 0.64, // ship vertical anchor as a fraction of buffer height
         SHIP_BANK: 0.15, // how far the ship banks/angles when strafing (radians)
+        OFF_X: 0.35, // movement clip: max lateral ship screen offset (fraction of W)
+        OFF_Y: 0.15, // movement clip: max vertical ship screen offset (fraction of H)
+        OFF_Y_LOW: 0.65, // movement clip: lowest the ship may drift (fraction of H)
         STREAK: 20, // debris streak length (x per-frame screen motion)
         DUST_DENSITY: 10, // near-field debris motes per grid cell
         PULSE_SHAKE: 2, // camera rumble amplitude at full speed (px)
@@ -535,7 +538,7 @@
         paintGrid(g);
         const sx = W / 2 + S.shipOffX;
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
-        const offFrac = S.shipOffX / (W * 0.35);
+        const offFrac = S.shipOffX / (W * TUNING.OFF_X);
         const turnLean = TUNING.ROTATE_RATE ? -S.turnRate / TUNING.ROTATE_RATE : 0;
         const tilt = Math.max(
           -1,
@@ -748,8 +751,8 @@
         }
 
         // ship screen-offset physics (joystick nudge)
-        const maxOffX = W * 0.35,
-          maxOffY = H * 0.15,
+        const maxOffX = W * TUNING.OFF_X,
+          maxOffY = H * TUNING.OFF_Y,
           shipBaseY = H * TUNING.SHIP_Y_FRAC;
         if (joy.active) {
           S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL;
@@ -766,7 +769,8 @@
         S.shipOffY += S.shipVelY;
         S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
         S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
-        if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
+        const lowY = H * TUNING.OFF_Y_LOW;
+        if (shipBaseY + S.shipOffY > lowY) S.shipOffY = lowY - shipBaseY;
 
         // Rotation: driven by how far the ship is pushed left/right. Holding it
         // to an edge rotates smoothly; centered = no rotation.
@@ -960,6 +964,10 @@
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.02, step: 0.001 },
         { key: 'SHIP_DRAG', min: 0.85, max: 0.99, step: 0.01 },
         { key: 'SHIP_MAX_VEL', min: 0.4, max: 3.0, step: 0.1 },
+        { group: 'MOVEMENT BOUNDS' },
+        { key: 'OFF_X', min: 0.1, max: 0.5, step: 0.01 },
+        { key: 'OFF_Y', min: 0.05, max: 0.35, step: 0.01 },
+        { key: 'OFF_Y_LOW', min: 0.5, max: 0.85, step: 0.01 },
         { group: 'FLIGHT SPACE' },
         { key: 'VP_Y', min: 0.15, max: 0.45, step: 0.01 },
         { key: 'FOV', min: 0.25, max: 0.7, step: 0.01 },
