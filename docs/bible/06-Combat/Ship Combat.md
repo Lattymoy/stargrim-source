@@ -22,14 +22,15 @@ Fought in the forward chase-cam flight (the [[Ship Sprite System]] ship under
 the tuned flight feel). Arcade space combat, inspiration from modern arcade
 space shooters. Two encounter types:
 
-**1. Standard combat - position to lock.**
+**1. Standard combat - stationary head-to-head.**
 
-- Positioning the ship onto a target builds an **auto lock-on**; once locked the
-  hardpoint **auto-fires**. The player flies and positions; the weapon fires
-  itself.
-- Moving away from the target slowly **drains the lock** until it breaks - you
-  have to stay on it to keep firing.
-- **Multiple targets:** a button tap reorients onto another target (switch lock).
+- Closing on an enemy (within `ENGAGE_RANGE`) **stops both combatants** into a
+  fixed head-to-head on one screen: the camera is **frozen** (no rotation), the
+  enemy is parked facing you, neither flies.
+- You **auto-fire** at it. The **only** control is **strafing in 2D** (up / down /
+  left / right) to dodge its incoming fire.
+- Committed until the enemy is dead - no flee, no disengage.
+- **Multiple enemies:** tap a button to switch which one you face.
 
 **2. Boss encounters - destructible limbs.**
 
@@ -46,32 +47,17 @@ space shooters. Two encounter types:
   survive by not getting hit and by extracting, never by healing. Reinforces the
   hardcore-survival spine ([[Game Vision]], [[Universe Objects]]).
 
-**Engagement lock (CANON).** Combat is NOT free flight. Acquiring a target locks
-you into the engagement: the viewpoint holds on the enemy and you cannot turn
-away to outrun it. You fight by **maneuvering within the engagement** - strafing,
-closing, backing off, dodging incoming fire - never by fleeing. Turning is no
-longer an escape; the only thing that loosens the lock is **range** (peeling away
-drains it, per the standard-combat rule above). This is where the ship's
-maneuvering / flight feel becomes the core of combat, and it fits the hardcore
-spine: you commit to the fight, you do not get to run. (Disengage by destroying
-the enemy or by an explicit extract - NOT by turning. Exact extract rule OPEN.)
+**Engagement (CANON).** Combat is NOT flown. Closing inside `ENGAGE_RANGE` snaps
+both combatants to a stop in a fixed head-to-head (a Star Fox boss stand-off):
+camera locked, no rotation, no traverse. The **only** input is **strafe** (the 2D
+screen offset) to weave through incoming fire while you auto-fire back. You cannot
+move away, turn away, or disengage; the fight ends only when the enemy dies (or
+you do). The strafe-dodge is where skill lives, and it fits the hardcore spine:
+you commit, you do not get to run.
 
-This reshapes the COMBAT-mode control scheme. Free flight (FEEL, and combat while
-NOT yet engaged) traverses normally to approach. Once you close inside
-`ENGAGE_RANGE` the engagement **latches** (no disengage) and motion switches to a
-**relative model** around the enemy:
-- **Throttle = range.** Pulse closes, stop backs off, cruise holds - eased and
-  clamped to `[MIN_RANGE, MAX_RANGE]`, floored so you never fly through and
-  ceilinged so you can never open far enough to flee.
-- **Strafe (joystick) = orbit.** Lateral input circles the enemy at the held
-  range; this is the dodging / repositioning maneuver.
-- **Bounded turn to aim** is realized as an **eased auto-face**: the heading
-  tracks the enemy (clamped to `ENGAGE_CONE`), so you stay aimed without the
-  hard snap. (The first cut forced forward traverse + a hard heading clamp, which
-  drove the ship through the target and spun it; that was replaced by this
-  relative model.)
-The phase-2 lock build/decay + auto-fire are unchanged (closing tightens lock,
-backing off drains it).
+> Superseded this session: earlier cuts modelled combat as free-flight
+> positioning with a build/decay lock, then a constrained turn, then an
+> orbit-at-range model. All are replaced by the stationary head-to-head above.
 
 ---
 
@@ -79,7 +65,7 @@ backing off drains it).
 
 Almost nothing is from scratch - this arc mostly wires existing pieces together:
 
-- **Flight feel** (Ship Tuner, [[Space Integration Arc]]): positioning + dodging.
+- **Flight feel** (Ship Tuner, [[Space Integration Arc]]): the approach, and the strafe-dodge in the duel.
 - **Hardpoint** (arm / orbital, [[Ship Sprite System]]): the weapon that
   auto-fires; its firing visuals are the "hardpoint visuals" half of this arc.
 - **Damage + death states** ([[Ship Sprite System]]): taking hits + destruction,
@@ -119,13 +105,13 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 
 1. **Combat stats** - BUILT. firepower + durability in `shipStats` (+ harness, in
    the Tuner's COMBAT readout). Model A locked.
-2. **Lock + auto-fire core** - BUILT (COMBAT mode). Targets in the flight space;
-   range + arc positional lock with build / decay; auto-fire at full lock; a
-   switch-target button; and the **relative engagement** (once committed: throttle
-   = range floored/ceilinged, strafe = orbit, eased auto-face within the cone, no
-   fly-through, no flee, no disengage). Lock + engage + range/orbit numbers are
-   COMBAT sliders (tuned on device). Targets are placeholder blips and the
-   firing tracer is a placeholder - the real arm / orbital visuals are phase 3.
+2. **Combat core (stationary head-to-head)** - BUILT (COMBAT mode). Approach in
+   free flight; closing inside `ENGAGE_RANGE` stops both into a fixed head-to-head
+   (camera frozen, enemy parked), strafe in 2D to dodge, auto-fire back, switch-
+   target button, no disengage. COMBAT sliders: FIRE_RATE, ENGAGE_RANGE,
+   DUEL_RANGE, ENEMY_FIRE_RATE, BULLET_SPEED, HIT_RADIUS, TARGET_COUNT. Enemies +
+   incoming fire are placeholders (real procedural-ship enemies = phase 4; arm /
+   orbital firing visuals = phase 3).
 3. **Hardpoint firing visuals** - the arm + orbital weapons actually firing
    (projectiles / beams, muzzle flash, travel, impacts) at the plume fidelity
    bar. Per system, one-by-one.
@@ -141,7 +127,7 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 
 ## Open decisions (OPEN)
 
-- **Lock numbers:** range, firing arc, build + decay rates. Tune in the sandbox.
+- **Duel tuning:** ENGAGE_RANGE, DUEL_RANGE framing, enemy fire rate / bullet speed / hit radius, strafe bounds. Tune in the sandbox.
 - **Lock trigger:** RESOLVED - range + firing arc (you must point at the target
   AND be close). Both are sliders; widen the arc toward pure-range if wanted.
 - **Boss limbs:** how destructible limbs map onto / extend the procedural ship
@@ -152,10 +138,9 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 - **Where combat lives:** RESOLVED - a FEEL / COMBAT mode tab in the Ship Tuner.
 - **Enemy AI depth:** approach patterns, strafing, formations - how smart foes
   are.
-- **Engagement-lock control:** RESOLVED + BUILT - relative engagement motion:
-  throttle = range (floored/ceilinged), strafe = orbit, eased auto-face within
-  `ENGAGE_CONE` (bounded turn to aim). The earlier forced-forward + hard-clamp cut
-  spun the ship and was replaced.
+- **Engagement-lock control:** RESOLVED + BUILT - stationary head-to-head: both
+  stop, camera frozen, 2D strafe to dodge, auto-fire back, no disengage. (The
+  orbit-at-range / constrained-turn / positioning-lock cuts were superseded.)
 - **Disengage / extract:** RESOLVED - **you don't.** No extract from a fight; an
   engagement ends only when the enemy is destroyed (phase 4) or you die. Fits the
   hardcore nature.
