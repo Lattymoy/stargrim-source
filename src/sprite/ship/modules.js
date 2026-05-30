@@ -1803,18 +1803,19 @@ function hullTop(grid, layout, P, spec) {
     const chine = Math.max(deckEdge + 1, Math.round(half * 0.74 * taper));
     for (let x = -half; x <= half; x++) {
       const ax = Math.abs(x);
+      const lit = x < 0; // soft key light from port; starboard reads a step darker
       let col;
       if (ax === 0 && ridge)
         col = h[T.RIM]; // sharp ridge crest
       else if (ax <= ridge)
         col = h[T.LIGHT]; // ridge shoulder
       else if (ax <= deckEdge)
-        col = h[T.BASE]; // lit deck facet
+        col = lit ? h[T.LIGHT] : h[T.BASE]; // lit deck facet
       else if (ax <= chine)
-        col = h[T.MID_SHADOW]; // chine bevel facet
+        col = lit ? h[T.BASE] : h[T.MID_SHADOW]; // chine bevel facet
       else if (ax < half)
-        col = h[T.SHADOW]; // flank facet
-      else col = h[T.DEEP]; // crisp edge
+        col = lit ? h[T.MID_SHADOW] : h[T.SHADOW]; // flank facet
+      else col = lit ? h[T.SHADOW] : h[T.DEEP]; // crisp edge
       grid.set(x, y, col);
     }
     // Hard chine accent line, angled with the taper.
@@ -2038,7 +2039,8 @@ function spoilerRear(grid, layout, P, spec) {
     ? Math.max(...r.nozzles.map((e) => Math.abs(e.cx) + e.r))
     : Math.round(r.edgeAt(r.ebH));
   const span = Math.max(2, spread + 1);
-  const deckY = r.ebH + 2;
+  const mountY = r.ebH + 1; // strut root on the engine block
+  const deckY = r.ebH + 4; // raised so the airfoil clears the engine glow
   const ep = Math.max(1, Math.round(span * 0.6));
   const slots = spoilerSlotsOn(spec, type);
   const strut = (x, y0, y1) => {
@@ -2053,8 +2055,8 @@ function spoilerRear(grid, layout, P, spec) {
     const lift = type === 'swept' ? 1 : 0; // kicked-up tips
     setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
     setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]);
-    strut(-ep, deckY, wingY);
-    strut(ep, deckY, wingY);
+    strut(-ep, mountY, wingY);
+    strut(ep, mountY, wingY);
     for (const sx of [-span, span]) {
       grid.set(sx, wingY + lift, a[T.RIM]);
       if (lift) grid.set(sx, wingY + 1, h[T.LIGHT]);
@@ -2069,8 +2071,8 @@ function spoilerRear(grid, layout, P, spec) {
     setSpan(grid, loY, -span, span, h[T.MID_SHADOW]);
     setSpan(grid, hiY, -span, span, h[T.MID_SHADOW]);
     setSpan(grid, hiY + 1, -span, span, h[T.LIGHT]);
-    strut(-ep, deckY, hiY);
-    strut(ep, deckY, hiY);
+    strut(-ep, mountY, hiY);
+    strut(ep, mountY, hiY);
     grid.set(-span, hiY, a[T.RIM]);
     grid.set(span, hiY, a[T.RIM]);
     if (slots) {
@@ -2078,9 +2080,10 @@ function spoilerRear(grid, layout, P, spec) {
       pod(span, hiY + 1);
     }
   } else if (type === 'vfin') {
-    const topY = deckY + 4;
+    const baseY = mountY;
+    const topY = mountY + 6;
     for (let i = 0; i <= span; i++) {
-      const yy = deckY + Math.round((topY - deckY) * (i / (span || 1)));
+      const yy = baseY + Math.round((topY - baseY) * (i / (span || 1)));
       const tip = i === span;
       grid.set(-i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
       grid.set(i, yy, tip ? a[T.RIM] : h[T.MID_SHADOW]);
@@ -2093,8 +2096,8 @@ function spoilerRear(grid, layout, P, spec) {
     const wingY = deckY + 2;
     setSpan(grid, wingY, -span, span, h[T.MID_SHADOW]);
     setSpan(grid, wingY + 1, -span, span, h[T.LIGHT]);
-    strut(-ep, deckY, wingY);
-    strut(ep, deckY, wingY);
+    strut(-ep, mountY, wingY);
+    strut(ep, mountY, wingY);
     for (const sx of [-span, span]) {
       grid.set(sx, wingY, h[T.MID_SHADOW]); // vertical endplate
       grid.set(sx, wingY + 2, a[T.RIM]);
