@@ -213,11 +213,13 @@ export function renderStar(spec) {
   for (let i = 0; i < flareCount; i++) {
     flares.push({
       theta: uni(i * 3 + 1, 5, seed ^ 0xf1a) * TWO_PI, // limb angle
-      phi: 0.1 + 0.14 * uni(i * 3 + 2, 6, seed ^ 0xf1a), // half base width (rad)
-      h: 0.22 + 0.4 * uni(i * 3 + 3, 7, seed ^ 0xf2b), // peak height (frac of surfaceR)
+      phi: 0.12 + 0.16 * uni(i * 3 + 2, 6, seed ^ 0xf1a), // half base width (rad)
+      h: 0.26 + 0.4 * uni(i * 3 + 3, 7, seed ^ 0xf2b), // peak height (frac of surfaceR)
       period: 2.2 + 3.5 * uni(i + 9, 8, seed ^ 0xf3c), // seconds
       phase: uni(i + 13, 9, seed ^ 0xf4d),
       activeFrac: 0.3 + 0.3 * uni(i + 17, 10, seed ^ 0xf5e), // fraction of cycle erupting
+      lean: (uni(i + 21, 11, seed ^ 0xf6f) - 0.5) * 1.2, // sideways shear (asymmetry)
+      uPeak: 0.38 + 0.24 * uni(i + 25, 12, seed ^ 0xf7a), // where the apex sits (off-centre)
     });
   }
 
@@ -346,46 +348,65 @@ export function renderStar(spec) {
     }
   }
 
-  // ── prominence-loop pass (drawn over surface + corona) ──
-  const plot = (x, y, c, a) => {
-    const ix = Math.round(x);
-    const iy = Math.round(y);
+  // ── prominence-loop pass: true-pixel-art plasma loops over surface + corona ──
+  const setPix = (ix, iy, c) => {
     if (ix < 0 || iy < 0 || ix >= N || iy >= N) return;
     const o = (iy * N + ix) * 4;
-    if (a > data[o + 3]) {
-      data[o] = c[0];
-      data[o + 1] = c[1];
-      data[o + 2] = c[2];
-      data[o + 3] = a;
-    }
+    data[o] = c[0];
+    data[o + 1] = c[1];
+    data[o + 2] = c[2];
+    data[o + 3] = 255;
   };
   for (let fi = 0; fi < flares.length; fi++) {
     const f = flares[fi];
     const cyc = (((time / f.period + f.phase) % 1) + 1) % 1;
     if (cyc >= f.activeFrac) continue; // dormant most of the cycle
     const life = Math.sin((Math.PI * cyc) / f.activeFrac); // 0 -> 1 -> 0
-    if (life <= 0.03) continue;
+    if (life <= 0.04) continue;
     const peakH = f.h * surfaceR * life;
-    const segs = Math.max(10, Math.ceil((2 * f.phi * surfaceR + peakH * 2) * 1.6));
+    const segs = Math.max(14, Math.ceil((2 * f.phi * surfaceR + peakH * 2) * 2));
+    // centerline points - feet rooted just inside the limb
+    const lx = [];
+    const ly = [];
     for (let sIdx = 0; sIdx <= segs; sIdx++) {
       const u = sIdx / segs;
-      const a = f.theta - f.phi + 2 * f.phi * u;
-      // organic arc: sine bulge + a little fbm wobble so it isn't a clean staple
-      const jit = (fbm(u * 4 + fi, fi * 2.3, seed ^ 0xbee, 2) - 0.245) * peakH * 0.35;
-      const r = surfaceR + peakH * Math.sin(Math.PI * u) + jit;
-      const x = cx + Math.cos(a) * r;
-      const y = cy + Math.sin(a) * r;
-      const along = 0.6 + 0.4 * (1 - Math.sin(Math.PI * u)); // hotter at the feet
-      const al = Math.round(215 * life * along);
-      // fat plasma strand in the star's hue: coloured hot core + soft glow (~5px)
-      for (let oy = -2; oy <= 2; oy++) {
-        for (let ox = -2; ox <= 2; ox++) {
-          const dd = ox * ox + oy * oy;
-          if (dd > 4) continue;
-          const fall = dd === 0 ? 1 : dd <= 1 ? 0.75 : dd <= 2 ? 0.5 : 0.3;
-          const col = dd === 0 ? ramp[4] : dd <= 2 ? ramp[3] : ramp[1];
-          plot(x + ox, y + oy, col, Math.round(al * fall));
-        }
+      // skewed height bump: 0 at both feet, 1 at uPeak -> an asymmetric arc
+      const hp =
+        u < f.uPeak
+          ? Math.sin((u / f.uPeak) * (Math.PI / 2))
+          : Math.sin(((1 - u) / (1 - f.uPeak)) * (Math.PI / 2));
+      const jit = (fbm(u * 4 + fi, fi * 2.3, seed ^ 0xbee, 2) - 0.245) * peakH * 0.4;
+      // lean shears the arc sideways with height so it isn't a symmetric staple
+      const a = f.theta - f.phi + 2 * f.phi * u + f.lean * hp * f.phi * 1.6;
+      const r = surfaceR * 0.94 + (peakH + 1) * hp + jit;
+      lx.push(cx + Math.cos(a) * r);
+      ly.push(cy + Math.sin(a) * r);
+    }
+    // hotter at peak life; footpoints (where it roots) read hottest
+    const hot = life > 0.5 ? 4 : 3; // coloured core, never white (feet add +1)
+    for (let k = 0; k <= segs; k++) {
+      const u = k / segs;
+      const x = lx[k];
+      const y = ly[k];
+      // tangent from neighbours -> unit perpendicular for the cross-section
+      let tx = lx[Math.min(segs, k + 1)] - lx[Math.max(0, k - 1)];
+      let ty = ly[Math.min(segs, k + 1)] - ly[Math.max(0, k - 1)];
+      const tl = Math.hypot(tx, ty) || 1;
+      tx /= tl;
+      ty /= tl;
+      const nx = -ty;
+      const ny = tx;
+      const halfW = Math.round(0.4 + 1.3 * Math.sin(Math.PI * u)); // 1px feet, ~5px mid
+      const footHot = u < 0.12 || u > 0.88 ? 1 : 0;
+      for (let w = -halfW; w <= halfW; w++) {
+        const ix = Math.round(x + nx * w);
+        const iy = Math.round(y + ny * w);
+        const ad = Math.abs(w);
+        // cross-section ramp: hot core line, cooler edge pixels
+        const idx = Math.max(2, Math.min(5, hot - ad + footHot));
+        // life dither: a forming/dying loop is sparse pixels, solid at peak
+        const keep = ad === 0 || hash2(ix, iy, seed + k) < 0.35 + 0.65 * life;
+        if (keep) setPix(ix, iy, ramp[idx]);
       }
     }
   }
