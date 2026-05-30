@@ -79,11 +79,37 @@ export function renderLitBody(spec) {
         const ny = dy / surfaceR;
         const d2 = Math.min(1, nx * nx + ny * ny);
         const z = Math.sqrt(1 - d2);
-        const diffuse = Math.max(0, nx * lx + ny * ly + z * lz);
-        const shade = ambient + (1 - ambient) * diffuse;
         const lon = Math.atan2(nx, z) + rotation;
         const lat = Math.asin(Math.max(-1, Math.min(1, ny)));
         const s = surfaceFn(lon, lat, seed, T);
+        // Diffuse N.L. If the surface returns a relief gradient [d/dlon, d/dlat]
+        // (e.g. crater/valley depth on a moon), tilt the normal in the surface
+        // tangent frame first - proper bump mapping, so relief is lit by the real
+        // star direction (near wall bright, far wall shadowed). Bodies that return
+        // no relief take the unchanged path (byte-identical).
+        let diffuse;
+        if (s.relief) {
+          const cosLat = Math.sqrt(nx * nx + z * z) || 1e-4;
+          const k = T.RELIEF != null ? T.RELIEF : 1;
+          const ex = z / cosLat; // east tangent (unit): +lon
+          const ez = -nx / cosLat;
+          const tlx = -(nx * ny) / cosLat; // north tangent (unit): +lat
+          const tly = cosLat;
+          const tlz = -(z * ny) / cosLat;
+          const gL = s.relief[0];
+          const gT = s.relief[1];
+          let pnx = nx - k * (gL * ex + gT * tlx);
+          let pny = ny - k * (gT * tly);
+          let pnz = z - k * (gL * ez + gT * tlz);
+          const pl = Math.hypot(pnx, pny, pnz) || 1;
+          pnx /= pl;
+          pny /= pl;
+          pnz /= pl;
+          diffuse = Math.max(0, pnx * lx + pny * ly + pnz * lz);
+        } else {
+          diffuse = Math.max(0, nx * lx + ny * ly + z * lz);
+        }
+        const shade = ambient + (1 - ambient) * diffuse;
         // Emissive surfaces (e.g. lava) glow on their own, so they ignore
         // the day/night shade (kept dim toward the night side only by a
         // small diffuse term). Non-emissive bodies take the unchanged
