@@ -29,9 +29,11 @@ space shooters. Two encounter types:
   framed ahead and pivots to face you. You **auto-fire** at it.
 - **Throttle = range.** Pulse closes in (more danger, the enemy looms larger),
   stop backs off (safer), cruise holds - clamped, no fleeing.
-- **Strafe = dodge, then flank.** A nudge slides you sideways to dodge; holding it
-  pinned at the edge **carries you around** the enemy (front -> flank -> rear).
-  The enemy re-renders from that facing (discrete front / side / rear views, not a
+- **Strafe = analog flank + dodge.** Lean the stick to **ease around** the enemy
+  (front -> flank -> rear) at a speed set by how far you lean - the same smooth
+  feel as the flight turn, no hard press. A small deadzone keeps quick jukes as
+  pure dodge; the springy screen-offset gives the snappy lateral dodge on top. The
+  enemy re-renders from that facing (discrete front / side / rear views, not a
   spin), so position is tactical. Up / down is vertical dodge.
 - Committed until the enemy is dead - no flee, no disengage.
 - **Multiple enemies:** tap a button to switch which one you face.
@@ -62,8 +64,10 @@ Position is tactical: the flank / rear is where fewer guns bear on you and where
 boss limbs get exposed. You cannot flee, turn away, or disengage; the fight ends
 only when the enemy dies. Commit, maneuver, do not run.
 
-Control mapping (LOCKED): left/right = **dodge-then-flank** (the screen-offset
-dodge bleeds into flank travel once pinned at the edge); up/down = vertical dodge;
+Control mapping (LOCKED): left/right = **analog flank** - lean to ease around the
+enemy at a speed proportional to deflection (the same smooth feel as the flight
+turn), with a small deadzone so micro-jukes stay pure dodge and the springy
+screen-offset still gives the snappy lateral dodge; up/down = vertical dodge;
 throttle = range. Because flanking must reveal the enemy's side / rear, the duel
 enemy is a **real procedural ship** ([[Ships]]) rendered per facing - this pulls a
 slice of the phase-4 enemy work forward.
@@ -123,11 +127,12 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
    at a time:
    - **Piece 1 - BUILT.** Approach in free flight; closing inside `ENGAGE_RANGE`
      stops both into the duel. Throttle = range (scales the enemy), dodge-then-
-     flank on left/right + vertical dodge on up/down, auto-fire back, no disengage.
+     analog flank on left/right (lean to ease around, proportional) + vertical dodge on
+     up/down, auto-fire back, no disengage.
      The enemy is a **real procedural ship** rendered per facing (front / side /
      rear) and scaled by range. Sliders: FIRE_RATE, ENGAGE_RANGE, ENEMY_FIRE_RATE,
      BULLET_SPEED, HIT_RADIUS, RANGE_RATE, DUEL_START/MIN/MAX_RANGE, FLANK_RATE,
-     FLANK_PIN, FRONT_ARC, REAR_ARC, ENEMY_Y_FRAC, ENEMY_SCALE_REF, TARGET_COUNT.
+     FLANK_DEADZONE, FRONT_ARC, REAR_ARC, ENEMY_Y_FRAC, ENEMY_SCALE_REF, TARGET_COUNT.
    - **Piece 2 - next.** Incoming fire that thins / changes by your angle (front
      dangerous, flank / rear safer).
    - **Piece 3 - later.** Boss limbs exposed by flanking.
@@ -160,8 +165,8 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
 - **Enemy AI depth:** approach patterns, strafing, formations - how smart foes
   are.
 - **Engagement control:** RESOLVED + BUILT (piece 1) - fixed-camera flank duel:
-  throttle = range, dodge-then-flank on left/right, vertical dodge on up/down,
-  auto-fire, no disengage. (The static head-to-head / orbit-at-range /
+  throttle = range, analog flank on left/right (ease around, proportional),
+  vertical dodge on up/down, auto-fire, no disengage. (The static head-to-head / orbit-at-range /
   constrained-turn / positioning-lock cuts were superseded.)
 - **Disengage / extract:** RESOLVED - **you don't.** No extract from a fight; an
   engagement ends only when the enemy is destroyed (phase 4) or you die. Fits the
