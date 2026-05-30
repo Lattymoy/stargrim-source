@@ -64,16 +64,24 @@ Almost nothing is from scratch - this arc mostly wires existing pieces together:
 
 ---
 
-## Combat stats (PROPOSED - finishes `shipStats`)
+## Combat stats (BUILT - model A)
 
 The deferred half of `shipStats(spec)`, derived off the spec like the movement
 stats (function legible in form):
 
-- **firepower** - from `weapons` (style / count / system) -> lock-on damage rate.
-- **durability** - from hull size (mass) -> the HP pool the `damage` opt depletes.
+- **firepower** - weapon-driven only. Armed (`weapons.style === 'hardpoint'` with
+  a mount) gives a baseline auto-fire rate with a mild lift from engine
+  `intensity` (weapon energy); unarmed ships read 0. Class does NOT scale damage.
+- **durability** - hull-driven. `pow(weight, 0.85)` -> the HP multiplier the
+  `damage` opt depletes; bigger hull is tankier.
 
-Speed / agility / weight already govern positioning + dodging, so combat needs
-only these two new derived numbers. Exact curves OPEN, tuned in the sandbox.
+**Model A (LOCKED):** hull = survive, weapon = damage. All armed ships hit about
+the same; the hull only governs how well you apply it (agility / speed to hold
+lock) and how much you can take (durability). Built in `src/sprite/ship/stats.js`,
+covered by `test-harness/ship-stats.test.mjs` (19 checks, in `test:fast`), and
+shown in the Ship Tuner's COMBAT mode readout (FP / DUR / AGI). The absolute
+HP / DPS scale is NOT baked into the stat function (it returns multipliers around
+the Fighter baseline) - it lives in the combat sandbox. Exact numbers OPEN.
 
 ---
 
@@ -81,8 +89,8 @@ only these two new derived numbers. Exact curves OPEN, tuned in the sandbox.
 
 Same discipline as the ship work: design -> build -> tune -> lock -> next.
 
-1. **Combat stats** - firepower + durability into `shipStats` (+ harness). Gives
-   HP + a damage rate to the player and enemies.
+1. **Combat stats** - BUILT. firepower + durability in `shipStats` (+ harness, in
+   the Tuner's COMBAT readout). Model A locked.
 2. **Lock + auto-fire core** - in a combat sandbox: a target, positional lock-on
    (range / arc), lock decay on break-away, hardpoint auto-fire while locked, a
    switch-target button for multiple targets.

@@ -174,16 +174,20 @@ in form - stats are **read off the visual spec**, never authored separately:
 ```
 shipStats(spec) -> {
   role,                    // from hull.profile (scout | fighter | hauler)
-  // movement (this pass - see Movement stats above)
+  // movement (BUILT - see Movement stats above)
   mass, thrust,            // the two derived inputs
   speed, agility, weight,  // the three movement stats
-  // later passes (combat / damage / survival - all OPEN)
-  // capacity, durability, firepower, range
+  // combat (BUILT - see [[Ship Combat]], model A)
+  firepower,               // weapon-driven auto-fire rate (0 if unarmed)
+  durability,              // hull-driven HP multiplier (the `damage` opt pool)
+  // later passes (capacity / range / survival - still OPEN)
 }
 ```
 
-Pure, deterministic, and harness-tested. The **movement slice is BUILT** (see
-above); the combat/damage/survival fields below stay **NOT BUILT** - the gameplay
+Pure, deterministic, and harness-tested. The **movement + combat slices are
+BUILT** (movement above; combat - `firepower` + `durability` - per [[Ship Combat]]
+model A: hull governs survival, the weapon governs damage). The
+capacity/range/survival fields stay **NOT BUILT** - the gameplay
 they feed is OPEN (crew, survival pressures, and
 extraction specifics are all unresolved in [[Universe Objects]]). Build it when
 the survival sim actually needs numbers, so we do not bake balance assumptions

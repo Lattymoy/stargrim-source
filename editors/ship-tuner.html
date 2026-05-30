@@ -403,9 +403,16 @@
       function refreshShipHud() {
         const cls = { slab: 'Scout', spindle: 'Fighter', wedge: 'Hauler' }[spec.hull.profile];
         const st = shipStatsCur;
-        const tag = statsOn
-          ? `  \u00b7  SPD ${st.speed}  AGI ${st.agility}  WGT ${st.weight}`
-          : '  \u00b7  stats off';
+        let tag;
+        if (!statsOn) {
+          tag = '  \u00b7  stats off';
+        } else if (mode === 'combat') {
+          // Combat view: firepower + durability (the new stats) + agility (holds lock).
+          const fp = st.firepower > 0 ? st.firepower : 'unarmed';
+          tag = `  \u00b7  FP ${fp}  DUR ${st.durability}  AGI ${st.agility}`;
+        } else {
+          tag = `  \u00b7  SPD ${st.speed}  AGI ${st.agility}  WGT ${st.weight}`;
+        }
         document.getElementById('hud-ship').textContent = `${shipLabel}  (${cls})${tag}`;
         document.getElementById('ship-name-row').textContent = `${shipLabel}  (${cls})${tag}`;
       }
@@ -1003,6 +1010,7 @@
         feelTab.classList.toggle('on', m === 'feel');
         combatTab.classList.toggle('on', m === 'combat');
         document.getElementById('hud-hint').textContent = m === 'combat' ? HINT_COMBAT : HINT_FEEL;
+        refreshShipHud();
       }
       feelTab.addEventListener('click', () => setMode('feel'));
       combatTab.addEventListener('click', () => setMode('combat'));
