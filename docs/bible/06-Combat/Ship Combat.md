@@ -1,0 +1,116 @@
+# Ship Combat (Stargrim)
+
+**Status:** DRAFT, started 2026-05-30. The space-combat model: how the player's
+ship fights in flight. The **identity is LOCKED by Mac** (this session); the
+build is phased and OPEN below. Distinct from the on-foot [[Combat Prototype]]
+(ground combat) - this is the ship-in-flight layer.
+
+Sources: [[Game Vision]], [[Ships]] (stats + form), [[Ship Sprite System]],
+[[Universe Objects]] (enemies, loot / resources), [[Space Integration Arc]]
+(flight).
+
+> Labels (same as [[Ships]] / [[Universe Objects]]): **CANON** = Mac's stated
+> vision, do not contradict. **PROPOSED** = a framework drafted for ratification.
+> **OPEN** = unresolved, do not invent past it.
+
+---
+
+## Identity (CANON)
+
+Fought in the forward chase-cam flight (the [[Ship Sprite System]] ship under
+the tuned flight feel). Arcade space combat, inspiration from modern arcade
+space shooters. Two encounter types:
+
+**1. Standard combat - position to lock.**
+
+- Positioning the ship onto a target builds an **auto lock-on**; once locked the
+  hardpoint **auto-fires**. The player flies and positions; the weapon fires
+  itself.
+- Moving away from the target slowly **drains the lock** until it breaks - you
+  have to stay on it to keep firing.
+- **Multiple targets:** a button tap reorients onto another target (switch lock).
+
+**2. Boss encounters - destructible limbs.**
+
+- Larger enemies have separate **limbs** that must be damaged; damaging limbs
+  slowly **drains the boss's health**.
+- **Tapping a highlighted limb** reorients + locks onto that limb.
+
+**Shared rules (CANON):**
+
+- Enemies fire **bullets the player dodges by maneuvering** - the flight feel is
+  the defense.
+- Destroyed enemies can **drop resources + loot**.
+- **No health regen, no health pickups.** Damage is permanent within a run; you
+  survive by not getting hit and by extracting, never by healing. Reinforces the
+  hardcore-survival spine ([[Game Vision]], [[Universe Objects]]).
+
+---
+
+## How it plugs into what exists
+
+Almost nothing is from scratch - this arc mostly wires existing pieces together:
+
+- **Flight feel** (Ship Tuner, [[Space Integration Arc]]): positioning + dodging.
+- **Hardpoint** (arm / orbital, [[Ship Sprite System]]): the weapon that
+  auto-fires; its firing visuals are the "hardpoint visuals" half of this arc.
+- **Damage + death states** ([[Ship Sprite System]]): taking hits + destruction,
+  driven by real combat HP instead of the editor's `damage` slider.
+- **Movement stats** ([[Ships]]): combat **activates the deferred half** of
+  `shipStats` - firepower + durability - completing it.
+- **Enemies are procedural ships** (reuse the whole sprite system). Bosses are a
+  new, larger structure with targetable limbs.
+- **Loot** ties to the resource taxonomy (OPEN in [[Universe Objects]]).
+
+---
+
+## Combat stats (PROPOSED - finishes `shipStats`)
+
+The deferred half of `shipStats(spec)`, derived off the spec like the movement
+stats (function legible in form):
+
+- **firepower** - from `weapons` (style / count / system) -> lock-on damage rate.
+- **durability** - from hull size (mass) -> the HP pool the `damage` opt depletes.
+
+Speed / agility / weight already govern positioning + dodging, so combat needs
+only these two new derived numbers. Exact curves OPEN, tuned in the sandbox.
+
+---
+
+## Build phases (PROPOSED, one-by-one)
+
+Same discipline as the ship work: design -> build -> tune -> lock -> next.
+
+1. **Combat stats** - firepower + durability into `shipStats` (+ harness). Gives
+   HP + a damage rate to the player and enemies.
+2. **Lock + auto-fire core** - in a combat sandbox: a target, positional lock-on
+   (range / arc), lock decay on break-away, hardpoint auto-fire while locked, a
+   switch-target button for multiple targets.
+3. **Hardpoint firing visuals** - the arm + orbital weapons actually firing
+   (projectiles / beams, muzzle flash, travel, impacts) at the plume fidelity
+   bar. Per system, one-by-one.
+4. **Enemies** - procedural ships as foes: simple approach / strafe AI,
+   dodgeable enemy bullets, taking damage (damage states) -> destruction (death
+   state) + loot drop.
+5. **Bosses** - a larger enemy with destructible, tappable highlighted limbs;
+   limb damage drains boss HP.
+6. **Feedback + overheat** - lock UI, hit feedback, overheat under sustained
+   fire, loot pickup.
+
+---
+
+## Open decisions (OPEN)
+
+- **Lock numbers:** range, firing arc, build + decay rates. Tune in the sandbox.
+- **Lock trigger:** pure range, or range + firing arc / facing. (CANON: "moving
+  away" drains it; the exact gate is a tuning detail.)
+- **Boss limbs:** how destructible limbs map onto / extend the procedural ship
+  form. A boss is bigger than the generator currently builds - relates to the
+  deferred Corvette / Flagship classes in [[Ship Sprite System]].
+- **Loot / resources:** what drops and how it feeds survival - blocked on the
+  resource taxonomy (OPEN in [[Universe Objects]]).
+- **Where combat lives:** extend the Ship Tuner into a combat sandbox, or a new
+  combat-flight prototype. Lean: a dedicated combat sandbox so the Tuner stays a
+  pure feel tool.
+- **Enemy AI depth:** approach patterns, strafing, formations - how smart foes
+  are.
