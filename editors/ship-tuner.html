@@ -354,19 +354,14 @@
         FIELD_Z: 16, // debris vertical thickness
         STAR_COUNT: 120, // backdrop star count
         STAR_FOV: 0.55, // backdrop star field-of-view (fraction of PI)
-        // Combat (COMBAT mode: lock-on + auto-fire). All OPEN, tuned here.
-        LOCK_RANGE: 36, // world units: max range to build/hold a lock
-        LOCK_ARC: 0.42, // radians: half-angle of the firing cone (~24 deg)
-        LOCK_BUILD: 0.0022, // lock gained per ms while target is in range + arc
-        LOCK_DECAY: 0.0016, // lock lost per ms while not engaged (peeling away)
-        FIRE_RATE: 8, // shots/sec once fully locked
+        // Combat (COMBAT mode: stationary head-to-head duel). All OPEN, tuned here.
+        FIRE_RATE: 8, // player auto-fire shots/sec in a duel
         TARGET_COUNT: 3, // sandbox: how many targets in play
-        ENGAGE_RANGE: 40, // world units: closing inside this commits the engagement
-        ENGAGE_CONE: 1.2, // radians: max heading deviation from the enemy while engaged
-        MIN_RANGE: 8, // closest you can hold (floored so you never fly through)
-        MAX_RANGE: 48, // farthest you can back off while engaged (still no fleeing)
-        RANGE_RATE: 14, // world units/sec the throttle opens/closes range
-        ORBIT_SPEED: 20, // world units/sec of lateral strafe-orbit around the enemy
+        ENGAGE_RANGE: 40, // world units: closing inside this starts the head-to-head duel
+        DUEL_RANGE: 22, // world units: where the enemy is parked ahead during the duel
+        ENEMY_FIRE_RATE: 1.5, // incoming bullets/sec (placeholder enemy fire)
+        BULLET_SPEED: 90, // incoming bullet speed, screen px/sec
+        HIT_RADIUS: 7, // screen px: how close a bullet must get to tag the ship
       };
 
       // ── State (faithful to SpaceScene flight; world bodies removed) ──
@@ -404,8 +399,7 @@
       // (docs/bible/06-Combat/Ship Combat.md). Phase 1 = combat stats.
       let mode = 'feel';
       const HINT_FEEL = 'swipe L/R turn \u00b7 up/down throttle \u00b7 joystick strafe + RCS';
-      const HINT_COMBAT =
-        'COMBAT prototype \u00b7 fly to position (lock / targeting / firing land in later phases)';
+      const HINT_COMBAT = 'COMBAT prototype \u00b7 fly in to engage, then strafe to dodge';
 
       function loadShip(idx) {
         const entry = SHIP_LIST[idx];
@@ -449,7 +443,7 @@
         if (!statsOn) {
           tag = '  \u00b7  stats off';
         } else if (mode === 'combat') {
-          // Combat view: firepower + durability (the new stats) + agility (holds lock).
+          // Combat view: firepower + durability (the new stats) + agility.
           const fp = st.firepower > 0 ? st.firepower : 'unarmed';
           tag = `  \u00b7  FP ${fp}  DUR ${st.durability}  AGI ${st.agility}`;
         } else {
@@ -835,22 +829,23 @@
         ctx.restore();
       }
 
-      // ── Combat sandbox (phase 2: lock-on + auto-fire), active only in COMBAT
-      // mode. Targets are placeholder blips in the flight space (procedural-ship
-      // enemies are phase 4); the firing tracer is a phase-2 placeholder (the
-      // arm/orbital firing visuals are phase 3). docs/bible/06-Combat/Ship Combat.md
+      // ── Combat sandbox: stationary head-to-head duel, active only in COMBAT
+      // mode. Closing on a target stops both combatants into a fixed head-to-head
+      // (camera frozen, no traverse/turn); the only movement is strafe (the screen
+      // offset) to dodge incoming fire while you auto-fire back. Enemies + the
+      // firing visuals are placeholders (phases 3-4). docs/bible/06-Combat/Ship Combat.md
       const clmp = (v, a, b) => Math.max(a, Math.min(b, v));
       const combatBar = document.getElementById('combat-bar');
       const combatHud = document.getElementById('combat-hud');
       let targets = [];
-      let activeTarget = -1;
-      let lock = 0; // 0..1 on the active target
-      let lockEngaged = false; // active target currently in range + arc
-      let engaged = false; // committed to an engagement (constrained turn, no flee)
-      let combatRange = 30; // desired standoff range while engaged (throttle adjusts)
-      let engRange = 0; // actual range, for the HUD
-      let fireTimer = 0;
-      let shots = []; // { ti, life } tracer placeholders
+      let activeTarget = -1; // the enemy you auto-fire at (the duel opponent)
+      let engaged = false; // in a stationary head-to-head duel (no flee, no disengage)
+      let fireTimer = 0; // player auto-fire cadence
+      let shots = []; // outgoing tracer placeholders { life }
+      let enemyShots = []; // incoming bullets to dodge { x, y, vx, vy, life } (screen space)
+      let enemyFireTimer = 0;
+      let hitFlash = 0; // ms remaining of the got-hit flash
+      let hits = 0; // placeholder hit counter (real HP/damage is phase 4)
       function spawnTarget(i) {
         const ahead = 50 + Math.random() * 60;
         const lateral = (Math.random() - 0.5) * 26;
@@ -866,10 +861,11 @@
         const n = Math.round(TUNING.TARGET_COUNT);
         for (let i = 0; i < n; i++) spawnTarget(i);
         activeTarget = -1;
-        lock = 0;
         engaged = false;
-        combatRange = 30;
         shots = [];
+        enemyShots = [];
+        hits = 0;
+        hitFlash = 0;
       }
       function targetMetric(t) {
         const ca = Math.cos(S.angle),
@@ -892,90 +888,107 @@
         }
         return best;
       }
+      function startDuel() {
+        const t = targets[activeTarget];
+        if (!t) return;
+        // snap to face the enemy, park it dead-ahead at DUEL_RANGE, freeze both.
+        S.angle = Math.atan2(t.wy - S.worldY, t.wx - S.worldX);
+        t.wx = S.worldX + Math.cos(S.angle) * TUNING.DUEL_RANGE;
+        t.wy = S.worldY + Math.sin(S.angle) * TUNING.DUEL_RANGE;
+        S.turnRate = 0;
+        S.angVel = 0;
+        S.speed = 0;
+        engaged = true;
+        enemyShots = [];
+        enemyFireTimer = 0;
+      }
       function switchTarget() {
         if (!targets.length) return;
         for (let k = 1; k <= targets.length; k++) {
           const idx = (activeTarget + k + targets.length) % targets.length;
           if (idx === activeTarget) continue;
-          if (targetMetric(targets[idx]).vy > 0) {
+          if (engaged || targetMetric(targets[idx]).vy > 0) {
             activeTarget = idx;
-            lock = 0;
+            if (engaged) startDuel();
             return;
           }
         }
       }
       function combatStep(dt) {
         if (!targets.length) initTargets();
-        // recycle only NON-engaged targets - you cannot leave an engaged enemy.
+        // recycle non-engaged targets (you cannot leave the duel once committed).
         for (let i = 0; i < targets.length; i++) {
           if (engaged && i === activeTarget) continue;
           const m = targetMetric(targets[i]);
           if (m.vy < -8 || m.range > 180) spawnTarget(i);
         }
-        // auto-acquire nearest target ahead ONLY while not engaged.
-        if (!engaged && (activeTarget < 0 || activeTarget >= targets.length)) {
-          activeTarget = pickNearestFront();
-          lock = 0;
+        // free-flight approach: acquire nearest target ahead, commit when close.
+        if (!engaged) {
+          if (activeTarget < 0 || activeTarget >= targets.length) activeTarget = pickNearestFront();
+          if (
+            activeTarget >= 0 &&
+            targetMetric(targets[activeTarget]).range < TUNING.ENGAGE_RANGE
+          ) {
+            startDuel();
+          }
         }
         if (activeTarget < 0) engaged = false;
-        lockEngaged = false;
-        if (activeTarget >= 0) {
+
+        if (engaged && activeTarget >= 0) {
+          // STATIONARY HEAD-TO-HEAD: both stopped, camera frozen (set in startDuel).
+          // The only player movement is strafe (the joystick screen-offset, handled
+          // in step). Auto-fire at the parked enemy; dodge its incoming bullets.
+          S.speed = 0;
+          S.fwd = 0;
           const t = targets[activeTarget];
-          const m = targetMetric(t);
-          // commit once close enough; hardcore = no disengage, so it latches.
-          if (m.range < TUNING.ENGAGE_RANGE) {
-            if (!engaged) combatRange = clmp(m.range, TUNING.MIN_RANGE, TUNING.MAX_RANGE);
-            engaged = true;
-          }
-          lockEngaged =
-            m.vy > 0 && Math.abs(m.bearing) < TUNING.LOCK_ARC && m.range < TUNING.LOCK_RANGE;
-          lock = clmp(lock + (lockEngaged ? TUNING.LOCK_BUILD : -TUNING.LOCK_DECAY) * dt, 0, 1);
-          if (engaged) {
-            // Relative engagement motion: hold range + strafe-orbit + eased
-            // auto-face. No forced forward traverse, so you never fly through and
-            // never spin; you orbit at a controlled range and dodge by strafing.
-            const dx = S.worldX - t.wx,
-              dy = S.worldY - t.wy;
-            let R = Math.hypot(dx, dy) || 0.001;
-            let orbit = Math.atan2(dy, dx);
-            // throttle controls range: pulse closes, stop backs off, cruise holds.
-            const rr = (TUNING.RANGE_RATE * dt) / 1000;
-            if (S.speedState === 2) combatRange -= rr;
-            else if (S.speedState === 0) combatRange += rr;
-            combatRange = clmp(combatRange, TUNING.MIN_RANGE, TUNING.MAX_RANGE);
-            R += (combatRange - R) * 0.12;
-            // strafe (joystick X) orbits the enemy; /R keeps linear speed ~constant.
-            const strafe = joy.active ? joy.inputX : 0;
-            orbit += (strafe * TUNING.ORBIT_SPEED * dt) / 1000 / R;
-            S.worldX = t.wx + Math.cos(orbit) * R;
-            S.worldY = t.wy + Math.sin(orbit) * R;
-            engRange = R;
-            // eased auto-face the enemy (bounded turn to aim), clamped to the cone.
-            const wb = Math.atan2(t.wy - S.worldY, t.wx - S.worldX);
-            const hd = ((wb - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-            S.angle += hd * 0.18;
-            const cc = ((S.angle - wb + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-            if (Math.abs(cc) > TUNING.ENGAGE_CONE)
-              S.angle = wb + Math.sign(cc) * TUNING.ENGAGE_CONE;
-            S.turnRate = 0;
-            S.angVel = 0;
-          }
-        }
-        if (activeTarget >= 0 && lock >= 1) {
+          const ep = projTarget(t);
+          const sx = W / 2 + S.shipOffX,
+            sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
           fireTimer += dt;
-          const interval = 1000 / Math.max(1, TUNING.FIRE_RATE);
-          while (fireTimer >= interval) {
-            fireTimer -= interval;
-            shots.push({ ti: activeTarget, life: 70 });
+          const iv = 1000 / Math.max(1, TUNING.FIRE_RATE);
+          while (fireTimer >= iv) {
+            fireTimer -= iv;
+            shots.push({ life: 70 });
           }
+          // enemy fire (placeholder - real enemy AI is phase 4): aimed shots.
+          enemyFireTimer += dt;
+          const eiv = 1000 / Math.max(0.5, TUNING.ENEMY_FIRE_RATE);
+          while (ep && enemyFireTimer >= eiv) {
+            enemyFireTimer -= eiv;
+            const bx = sx - ep.x,
+              by = sy - ep.y,
+              bd = Math.hypot(bx, by) || 1;
+            enemyShots.push({
+              x: ep.x,
+              y: ep.y,
+              vx: (bx / bd) * TUNING.BULLET_SPEED,
+              vy: (by / bd) * TUNING.BULLET_SPEED,
+              life: 4000,
+            });
+          }
+          for (const eb of enemyShots) {
+            eb.x += (eb.vx * dt) / 1000;
+            eb.y += (eb.vy * dt) / 1000;
+            eb.life -= dt;
+            if (Math.hypot(eb.x - sx, eb.y - sy) < TUNING.HIT_RADIUS) {
+              eb.life = 0;
+              hits++;
+              hitFlash = 180;
+            }
+          }
+          enemyShots = enemyShots.filter((eb) => eb.life > 0);
         } else {
           fireTimer = 0;
+          enemyFireTimer = 0;
+          enemyShots = [];
         }
         for (const sh of shots) sh.life -= dt;
         shots = shots.filter((sh) => sh.life > 0);
+        if (hitFlash > 0) hitFlash -= dt;
         if (combatHud) {
-          const state = lock >= 1 ? 'LOCKED' : lockEngaged ? 'locking' : 'no lock';
-          combatHud.textContent = `LOCK ${Math.round(lock * 100)}%  ${state}${engaged ? `  [ENGAGED R${Math.round(engRange)}]` : ''}  \u00b7  targets ${targets.length}`;
+          combatHud.textContent = engaged
+            ? `DUEL  \u00b7  strafe to dodge  \u00b7  hits ${hits}`
+            : `approaching  \u00b7  targets ${targets.length}`;
         }
       }
       function projTarget(t) {
@@ -1011,35 +1024,51 @@
         if (!targets.length) return;
         const sx = W / 2 + S.shipOffX,
           sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
-        for (const sh of shots) {
-          const t = targets[sh.ti];
-          if (!t) continue;
-          const p = projTarget(t);
-          if (!p) continue;
-          ctx.strokeStyle = `rgba(255,210,120,${Math.max(0, sh.life / 70)})`;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(sx, sy - 6);
-          ctx.lineTo(p.x, p.y);
-          ctx.stroke();
-          ctx.fillStyle = '#fff';
-          ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2);
+        if (hitFlash > 0) {
+          ctx.fillStyle = `rgba(255,80,60,${Math.min(0.35, (hitFlash / 180) * 0.35)})`;
+          ctx.fillRect(0, 0, W, H);
         }
+        // enemies (placeholder markers - real procedural-ship enemies are phase 4)
         for (let i = 0; i < targets.length; i++) {
           const p = projTarget(targets[i]);
           if (!p || p.vy > TUNING.FIELD_CLIP * 2.4) continue;
           const px = Math.round(p.x),
             py = Math.round(p.y);
           if (i !== activeTarget) {
-            ctx.fillStyle = 'rgba(150,180,210,0.55)';
+            ctx.fillStyle = 'rgba(150,180,210,0.5)';
             ctx.fillRect(px - 1, py - 1, 3, 3);
             continue;
           }
-          ctx.strokeStyle = lock >= 1 ? '#ff5a4a' : lockEngaged ? '#ffcf4a' : '#9fb6cc';
+          const sz = engaged ? 6 : 4;
+          ctx.fillStyle = '#c8d6e8';
+          ctx.fillRect(px - sz, py - sz, sz * 2, sz * 2);
+          ctx.fillStyle = '#1a2330';
+          ctx.fillRect(px - sz + 1, py - sz + 1, sz * 2 - 2, sz * 2 - 2);
+          ctx.fillStyle = '#ff5a4a';
+          ctx.fillRect(px - 1, py - 1, 2, 2);
+          ctx.strokeStyle = engaged ? '#ff5a4a' : '#9fb6cc';
           ctx.lineWidth = 1;
-          drawBracket(px, py, Math.round(4 + 10 * (1 - lock)));
-          ctx.fillStyle = ctx.strokeStyle;
-          ctx.fillRect(px, py, 1, 1);
+          drawBracket(px, py, sz + 4);
+        }
+        // player auto-fire tracers to the active enemy
+        const at = targets[activeTarget];
+        const ap = at ? projTarget(at) : null;
+        if (ap) {
+          for (const sh of shots) {
+            ctx.strokeStyle = `rgba(255,210,120,${Math.max(0, sh.life / 70)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - 6);
+            ctx.lineTo(ap.x, ap.y);
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(Math.round(ap.x) - 1, Math.round(ap.y) - 1, 2, 2);
+          }
+        }
+        // incoming enemy bullets (dodge by strafing)
+        for (const eb of enemyShots) {
+          ctx.fillStyle = '#ff7a4a';
+          ctx.fillRect(Math.round(eb.x) - 1, Math.round(eb.y) - 1, 3, 3);
         }
       }
 
@@ -1311,18 +1340,13 @@
         { key: 'STAR_COUNT', min: 40, max: 240, step: 10 },
         { key: 'STAR_FOV', min: 0.3, max: 0.8, step: 0.05 },
         { group: 'COMBAT' },
-        { key: 'LOCK_RANGE', min: 12, max: 80, step: 1 },
-        { key: 'LOCK_ARC', min: 0.1, max: 1.2, step: 0.02 },
-        { key: 'LOCK_BUILD', min: 0.0005, max: 0.006, step: 0.0001 },
-        { key: 'LOCK_DECAY', min: 0.0005, max: 0.006, step: 0.0001 },
         { key: 'FIRE_RATE', min: 2, max: 20, step: 1 },
         { key: 'TARGET_COUNT', min: 1, max: 6, step: 1 },
         { key: 'ENGAGE_RANGE', min: 20, max: 100, step: 1 },
-        { key: 'ENGAGE_CONE', min: 0.4, max: 2.0, step: 0.05 },
-        { key: 'MIN_RANGE', min: 4, max: 30, step: 1 },
-        { key: 'MAX_RANGE', min: 20, max: 80, step: 1 },
-        { key: 'RANGE_RATE', min: 4, max: 40, step: 1 },
-        { key: 'ORBIT_SPEED', min: 4, max: 50, step: 1 },
+        { key: 'DUEL_RANGE', min: 12, max: 40, step: 1 },
+        { key: 'ENEMY_FIRE_RATE', min: 0.5, max: 6, step: 0.5 },
+        { key: 'BULLET_SPEED', min: 30, max: 200, step: 10 },
+        { key: 'HIT_RADIUS', min: 3, max: 14, step: 1 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
