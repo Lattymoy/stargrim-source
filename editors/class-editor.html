@@ -232,7 +232,6 @@
     <script type="module">
       import {
         renderStar,
-        renderBinary,
         STAR_TUNING,
         STAR_RAMPS,
         renderGasGiant,
@@ -306,13 +305,6 @@
       }
 
       const STAR_CLASSES = Object.keys(STAR_RAMPS);
-      const BINARY_PAIRS_DEF = [
-        ['red_giant', 'white_dwarf'],
-        ['blue_giant', 'red_dwarf'],
-        ['yellow_dwarf', 'white_dwarf'],
-        ['red_giant', 'red_dwarf'],
-      ];
-      const BINARY_PAIRS = BINARY_PAIRS_DEF.map((pr) => `${pr[0]}+${pr[1]}`);
 
       // Body registry. Each: tuning copy, slider defs, variants, render fn,
       // and optional post-draw (star bloom). LIGHT_ANGLE on lit bodies is a
@@ -353,17 +345,6 @@
             grad.addColorStop(1, hexA(ramp[0], 0));
             ctx.fillStyle = grad;
             ctx.fillRect(cxs - r1, cys - r1, r1 * 2, r1 * 2);
-          },
-        },
-        binary: {
-          label: 'BINARY',
-          tuning: { ROT_SPEED: 0.18 },
-          variants: BINARY_PAIRS,
-          variantLabel: 'PAIR',
-          sliders: [],
-          render: (seed, rot, T, vi, time) => {
-            const [donorClass, accClass] = BINARY_PAIRS_DEF[vi];
-            return renderBinary({ donorClass, accClass, seed, rotation: rot, time });
           },
         },
         gas: {

@@ -46,7 +46,6 @@ export const STAR_TUNING = {
 // spot/spotSize: discrete sunspots (count bias / radius scale); umbra + filamentary penumbra
 // crust:    crystallizing crack-crust (white dwarf): dark cooled crust + faint glowing crack filigree
 // corona:   per-class corona strength (0..1); seed can roll it to none
-// flare:    per-class prominence-loop activity (count bias)
 // distort:  per-angle limb wobble (lumpy outline)
 // First-pass; tuned here against headless captures.
 export const STAR_CHARACTER = {
@@ -56,7 +55,6 @@ export const STAR_CHARACTER = {
     core: 0.34,
     coreTight: 4,
     corona: 0.9,
-    flare: 0.8,
     pulseAmp: 0.04,
     pulseRate: 0.9,
     mottle: 0.5,
@@ -71,7 +69,6 @@ export const STAR_CHARACTER = {
     core: 0.12,
     coreTight: 4,
     corona: 0.6,
-    flare: 0.5,
     pulseAmp: 0.05,
     pulseRate: 0.35,
     mottle: 0.18,
@@ -88,7 +85,6 @@ export const STAR_CHARACTER = {
     core: 0.0,
     coreTight: 4,
     corona: 0.4,
-    flare: 0.7,
     pulseAmp: 0.03,
     pulseRate: 0.2,
     mottle: 0.28,
@@ -104,7 +100,6 @@ export const STAR_CHARACTER = {
     core: 0.05,
     coreTight: 4,
     corona: 1.0,
-    flare: 0.35,
     pulseAmp: 0.18,
     pulseRate: 0.12,
     mottle: 0.5,
@@ -120,7 +115,6 @@ export const STAR_CHARACTER = {
     core: 0.4,
     coreTight: 6,
     corona: 0.12,
-    flare: 0.0,
     pulseAmp: 0.0,
     pulseRate: 0.0,
     mottle: 0.08,
@@ -205,23 +199,6 @@ export function renderStar(spec) {
   const sPhase = uni(11, seed & 255, seed ^ 0x5e1) * TWO_PI;
   const sX0 = Math.cos(sPhase) * 3;
   const sY0 = Math.sin(sPhase) * 3;
-
-  // Roll prominence loops: each anchored at a limb angle, arcing out and back to
-  // two footpoints, on its own erupt->peak->fade lifecycle (period + phase).
-  const flares = [];
-  const flareCount = Math.round((ch.flare || 0) * 5);
-  for (let i = 0; i < flareCount; i++) {
-    flares.push({
-      theta: uni(i * 3 + 1, 5, seed ^ 0xf1a) * TWO_PI, // limb angle
-      phi: 0.12 + 0.16 * uni(i * 3 + 2, 6, seed ^ 0xf1a), // half base width (rad)
-      h: 0.26 + 0.4 * uni(i * 3 + 3, 7, seed ^ 0xf2b), // peak height (frac of surfaceR)
-      period: 2.2 + 3.5 * uni(i + 9, 8, seed ^ 0xf3c), // seconds
-      phase: uni(i + 13, 9, seed ^ 0xf4d),
-      activeFrac: 0.3 + 0.3 * uni(i + 17, 10, seed ^ 0xf5e), // fraction of cycle erupting
-      lean: (uni(i + 21, 11, seed ^ 0xf6f) - 0.5) * 1.2, // sideways shear (asymmetry)
-      uPeak: 0.38 + 0.24 * uni(i + 25, 12, seed ^ 0xf7a), // where the apex sits (off-centre)
-    });
-  }
 
   const N = Math.max(8, Math.round(T.NATIVE));
   const cctx = ensureCanvas();
@@ -344,75 +321,6 @@ export function renderStar(spec) {
         }
       } else {
         data[o + 3] = 0;
-      }
-    }
-  }
-
-  // ── prominence-loop pass: true-pixel-art plasma loops over surface + corona ──
-  const setPix = (ix, iy, c) => {
-    if (ix < 0 || iy < 0 || ix >= N || iy >= N) return;
-    const o = (iy * N + ix) * 4;
-    data[o] = c[0];
-    data[o + 1] = c[1];
-    data[o + 2] = c[2];
-    data[o + 3] = 255;
-  };
-  for (let fi = 0; fi < flares.length; fi++) {
-    const f = flares[fi];
-    const cyc = (((time / f.period + f.phase) % 1) + 1) % 1;
-    if (cyc >= f.activeFrac) continue; // dormant most of the cycle
-    const life = Math.sin((Math.PI * cyc) / f.activeFrac); // 0 -> 1 -> 0
-    if (life <= 0.04) continue;
-    const peakH = f.h * surfaceR * life;
-    const segs = Math.max(14, Math.ceil((2 * f.phi * surfaceR + peakH * 2) * 2));
-    // centerline points - feet rooted just inside the limb
-    const lx = [];
-    const ly = [];
-    for (let sIdx = 0; sIdx <= segs; sIdx++) {
-      const u = sIdx / segs;
-      // skewed height bump: 0 at both feet, 1 at uPeak -> an asymmetric arc
-      const hp =
-        u < f.uPeak
-          ? Math.sin((u / f.uPeak) * (Math.PI / 2))
-          : Math.sin(((1 - u) / (1 - f.uPeak)) * (Math.PI / 2));
-      const jit = (fbm(u * 4 + fi, fi * 2.3, seed ^ 0xbee, 2) - 0.245) * peakH * 0.4;
-      // lean shears the arc sideways with height so it isn't a symmetric staple
-      const a = f.theta - f.phi + 2 * f.phi * u + f.lean * hp * f.phi * 1.6;
-      const r = surfaceR * 0.9 + (peakH + 1.5) * hp + jit;
-      lx.push(cx + Math.cos(a) * r);
-      ly.push(cy + Math.sin(a) * r);
-    }
-    for (let k = 0; k <= segs; k++) {
-      const u = k / segs;
-      const x = lx[k];
-      const y = ly[k];
-      // unit perpendicular from the path direction = the cross-section axis
-      const tx = lx[Math.min(segs, k + 1)] - lx[Math.max(0, k - 1)];
-      const ty = ly[Math.min(segs, k + 1)] - ly[Math.max(0, k - 1)];
-      const tl = Math.hypot(tx, ty) || 1;
-      const nx = -ty / tl;
-      const ny = tx / tl;
-      const halfW = 1 + Math.round(2.3 * Math.sin(Math.PI * u)); // ~1px feet, full mid
-      const footHeat = u < 0.14 || u > 0.86 ? 0.3 : 0; // dense hot rooted base
-      for (let w = -halfW; w <= halfW; w++) {
-        const ix = Math.round(x + nx * w);
-        const iy = Math.round(y + ny * w);
-        const ad = Math.abs(w);
-        // the prominence IS the star's own plasma: same granulation + ramp as the
-        // surface, sampled in the tube frame and shaded by density (not banded).
-        const gv = fbm(
-          u * T.GRAN_FREQ * 2.4 + f.theta * 4,
-          w * 0.6 + u * 5,
-          seed ^ 0x7c3,
-          T.GRAN_OCT,
-        );
-        const cross = 1 - ad / (halfW + 0.8); // dense core -> thin edge
-        const heightFade = 1 - 0.5 * Math.sin(Math.PI * u); // denser/hotter at the base
-        const dens = cross * heightFade * (0.45 + 0.55 * life);
-        const b = dens * (T.GRAN_LO + (1 - T.GRAN_LO) * gv) + footHeat;
-        if (b < 0.15) continue; // granular sparse edge: pixel-art falloff, no alpha
-        const idx = Math.max(1, Math.min(5, Math.round(b * 5)));
-        setPix(ix, iy, ramp[idx]);
       }
     }
   }
