@@ -20,13 +20,13 @@ export const NEUTRON_TUNING = {
   CORE: 0.1, // core radius (fraction of native/2)
   JET_LEN: 0.95, // jet length (fraction of native/2)
   JET_W: 0.07, // jet half-width (fraction of native/2)
-  JET_ANGLE: 0, // magnetic-axis tilt from vertical (deg; varies by seed)
-  JET_SPIN: 2.0, // jet-axis sweep rate (lighthouse spin; multiplies rotation)
+  JET_ANGLE: 0, // SPIN-axis lean from vertical (deg; varies by seed)
+  MAG_TILT: 55, // magnetic-axis misalignment from the spin axis (deg) -> cone half-angle
+  JET_SPIN: 2.0, // cone-sweep rate (lighthouse; multiplies the spin)
   GLOW: 0.7, // core bloom strength
-  PULSE: 10, // lighthouse flash rate
-  KNOT_SPEED: 3.2, // plasma-knot travel speed along jets
+  KNOT_SPEED: 3.2, // plasma-knot travel speed along the beams
   RING_CHANCE: 0.4, // probability of an equatorial accretion ring
-  ROT_SPEED: 4.0, // FAST spin (drives pulse + hotspots + knots)
+  ROT_SPEED: 4.0, // FAST spin (drives the cone sweep + hotspots + knots)
 };
 
 const NEUTRON_VARY = [
@@ -34,7 +34,7 @@ const NEUTRON_VARY = [
   { key: 'JET_LEN', lo: 0.6, hi: 1.0, spread: 0.6 },
   { key: 'JET_W', lo: 0.04, hi: 0.11, spread: 0.5 },
   { key: 'JET_ANGLE', lo: -42, hi: 42, spread: 0.8 },
-  { key: 'PULSE', lo: 6, hi: 14, spread: 0.6 },
+  { key: 'MAG_TILT', lo: 32, hi: 82, spread: 0.7 },
 ];
 
 const NEUTRON_COLORS = Object.keys(NEUTRON_RAMP_RGB);
@@ -94,13 +94,32 @@ export function renderNeutronStar(spec) {
   const jetLen = half * T.JET_LEN;
   const jetW = half * T.JET_W;
 
-  const aRad = T.JET_ANGLE * (Math.PI / 180) + rot * T.JET_SPIN; // jets sweep with spin
-  const ax = Math.sin(aRad);
-  const ay = -Math.cos(aRad);
-  // Rapid lighthouse strobe.
-  const pulse = Math.pow(Math.max(0, Math.sin(rot * T.PULSE)), 2);
-  const jetGain = 0.28 + 0.72 * pulse;
-  const bloomGain = 0.7 + 0.3 * pulse;
+  // Pulsar geometry (researched): a FIXED spin axis S (screen-plane lean psi); the
+  // magnetic axis M is tilted from S by MAG_TILT and PRECESSES around it with the
+  // spin phase, so the twin beams sweep a CONE - foreshortening as they tip toward
+  // / away from the viewer and flashing the core when a beam points at us. The beams
+  // ride M (not the spin axis), and they trace a cone, not a flat propeller spin.
+  const psi = T.JET_ANGLE * (Math.PI / 180);
+  const alpha = T.MAG_TILT * (Math.PI / 180);
+  const phi = rot * T.JET_SPIN;
+  const Sx = Math.sin(psi);
+  const Sy = -Math.cos(psi);
+  const Ux = Math.cos(psi); // in-plane axis perpendicular to S
+  const Uy = Math.sin(psi);
+  const ca = Math.cos(alpha);
+  const sa = Math.sin(alpha);
+  // M = cosA*S + sinA*(cos(phi)*U + sin(phi)*Z), Z = out-of-screen depth
+  const Mx = ca * Sx + sa * Math.cos(phi) * Ux;
+  const My = ca * Sy + sa * Math.cos(phi) * Uy;
+  const Mz = sa * Math.sin(phi);
+  const fPlane = Math.max(0.0001, Math.hypot(Mx, My)); // in-plane fraction (foreshorten)
+  const jx = Mx / fPlane;
+  const jy = My / fPlane; // projected unit beam direction
+  const jetLenEff = jetLen * fPlane; // shorter as the beam tips toward/away
+  const beamFlash = Math.pow(Math.abs(Mz), 1.4); // ~1 when a beam aims at the viewer
+  // side-on beams are longest/brightest; the core flashes when a beam aims at us
+  const jetGain = 0.3 + 0.7 * (1 - beamFlash);
+  const bloomGain = 0.55 + 0.65 * beamFlash;
 
   const ringR = half * 0.46;
   const ringTh = Math.max(1, half * 0.05);
@@ -112,9 +131,10 @@ export function renderNeutronStar(spec) {
       const distC = Math.sqrt(dx * dx + dy * dy);
       const o = (py * N + px) * 4;
 
-      const along = dx * ax + dy * ay;
-      const perp = -dx * ay + dy * ax;
+      const along = dx * jx + dy * jy; // along the projected magnetic beam
+      const perp = -dx * jy + dy * jx;
       const aalong = Math.abs(along);
+      const salong = dx * Sx + dy * Sy; // along the FIXED spin axis (for the ring)
 
       let c = null;
       let a = 0;
@@ -127,17 +147,17 @@ export function renderNeutronStar(spec) {
           Math.pow(Math.max(0, Math.cos(sang - rot)), 8) +
           Math.pow(Math.max(0, Math.cos(sang - rot + Math.PI)), 8);
         const g = fbm(dx * 0.5, dy * 0.5, seed + 3, 2) - 0.245;
-        const b = clamp01(0.7 + 0.24 * nz + 0.26 * hs + 0.5 * g);
+        const b = clamp01(0.7 + 0.24 * nz + 0.26 * hs + 0.5 * g + 0.28 * beamFlash);
         c = ramp[Math.max(0, Math.min(5, Math.round(b * 5)))];
         a = 255;
       } else {
-        const width = jetW * (0.5 + 0.6 * (aalong / jetLen));
-        const inJet = aalong > coreR * 0.4 && aalong <= jetLen && Math.abs(perp) <= width;
+        const width = jetW * (0.5 + 0.6 * (aalong / jetLenEff));
+        const inJet = aalong > coreR * 0.4 && aalong <= jetLenEff && Math.abs(perp) <= width;
         if (inJet) {
           // pulsar beam: hot spine + cooler edges, granular knots travelling out,
           // strobing; the edge is dithered for a pixel-art falloff (no soft alpha)
           const spine = 1 - Math.abs(perp) / width;
-          const taper = clamp01(1 - aalong / jetLen);
+          const taper = clamp01(1 - aalong / jetLenEff);
           const knot = clamp01(
             (fbm(aalong * 0.34 - rot * T.KNOT_SPEED, perp * 0.3 + (seed % 7), seed + 7, 3) - 0.05) *
               2.3,
@@ -153,7 +173,7 @@ export function renderNeutronStar(spec) {
           // optional equatorial ring + COMPACT dithered bloom (stippled, not a
           // smooth alpha gradient) - matches the surface/corona pixel language
           let ringB = 0;
-          if (cfg.hasRing && Math.abs(along) < ringTh && distC > coreR) {
+          if (cfg.hasRing && Math.abs(salong) < ringTh && distC > coreR) {
             const rr = Math.abs(distC - ringR);
             if (rr < ringTh) ringB = (1 - rr / ringTh) * 0.7;
           }
