@@ -233,7 +233,8 @@
       import {
         renderStar,
         STAR_TUNING,
-        STAR_RAMPS,
+        STAR_RAMP,
+        STAR_STATES,
         renderGasGiant,
       } from '../src/space/celestial/index.js';
       import { GAS_TUNING, GAS_VARIANTS } from '../src/space/celestial/gasGiant.js';
@@ -304,7 +305,7 @@
         return `rgba(${r},${g},${b},${a})`;
       }
 
-      const STAR_COLORS = Object.keys(STAR_RAMPS);
+      const STAR_STATE_KEYS = Object.keys(STAR_STATES);
 
       // Body registry. Each: tuning copy, slider defs, variants, render fn,
       // and optional post-draw (star bloom). LIGHT_ANGLE on lit bodies is a
@@ -313,8 +314,8 @@
         star: {
           label: 'STAR',
           tuning: { ...STAR_TUNING, BLOOM: 0.32, BLOOM_R: 2.2 },
-          variants: STAR_COLORS,
-          variantLabel: 'COLOR',
+          variants: STAR_STATE_KEYS,
+          variantLabel: 'STATE',
           sliders: [
             'VARIANCE',
             'NATIVE',
@@ -332,13 +333,13 @@
             'BLOOM_R',
             'ROT_SPEED',
           ],
-          render: (seed, rot, T, vi) =>
-            renderStar({ classId: STAR_COLORS[vi], seed, rotation: rot, tuning: T }),
+          render: (seed, rot, T, vi, time) =>
+            renderStar({ classId: STAR_STATE_KEYS[vi], seed, rotation: rot, time, tuning: T }),
           post: (T, vi, cxs, cys, surfaceR, scale) => {
             if (T.BLOOM <= 0) return;
             const r0 = surfaceR * scale,
               r1 = surfaceR * scale * T.BLOOM_R;
-            const ramp = STAR_RAMPS[STAR_COLORS[vi]];
+            const ramp = STAR_RAMP;
             const grad = ctx.createRadialGradient(cxs, cys, r0 * 0.5, cxs, cys, r1);
             grad.addColorStop(0, hexA(ramp[4], T.BLOOM));
             grad.addColorStop(0.5, hexA(ramp[2], T.BLOOM * 0.5));
@@ -549,7 +550,7 @@
           ranges: { CORE: [0.05, 0.18, 0.01] },
           tuning: { ...NEUTRON_TUNING },
           variants: Object.keys(NEUTRON_RAMPS),
-          variantLabel: 'COLOR',
+          variantLabel: 'STATE',
           sliders: [
             'VARIANCE',
             'NATIVE',
@@ -955,6 +956,7 @@
         varIdx = 0,
         seed = 77777,
         rot = 0,
+        clock = 0,
         anim = true,
         showScale = false;
       function body() {
@@ -971,7 +973,7 @@
         const bd = body();
         const T = bd.tuning;
         const vi = varIdx % bd.variants.length;
-        const { canvas: bodyC, N, surfaceR } = bd.render(seed, rot, T, vi);
+        const { canvas: bodyC, N, surfaceR } = bd.render(seed, rot, T, vi, clock);
         const target = Math.min(W, H) * 0.62;
         const scale = Math.max(1, Math.floor(target / N));
         const drawN = N * scale;
@@ -996,6 +998,7 @@
         last = now;
         if (dt > 0.05) dt = 0.05;
         if (anim) rot += (body().tuning.ROT_SPEED || 0) * dt;
+        if (anim) clock += dt;
         try {
           draw();
         } catch (err) {

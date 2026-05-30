@@ -11,27 +11,9 @@
 // are designed.
 // ─────────────────────────────────────────────────────────────
 
-/** Star-class emissive ramps (cool limb -> white-hot core). LOCKED. */
-// Star colours, keyed by colour id. A class draws from its set (STAR_CLASS_COLORS);
-// a star rolls a class then a colour. 6 stops dark-limb -> hot core. See [[Universe Objects]].
-export const STAR_RAMPS = {
-  white: ['#26304e', '#46527e', '#7682b0', '#a8b4dc', '#dde6fb', '#ffffff'],
-  yellow: ['#4a3208', '#856010', '#c89824', '#ecc344', '#f7e27a', '#fffce0'],
-  orange: ['#421c06', '#7e3a0e', '#c2671c', '#ee9a34', '#f8c468', '#ffeab0'],
-  red: ['#380a06', '#6e180a', '#a83018', '#d85428', '#f08850', '#ffc890'],
-  green: ['#0e2414', '#1c4a2a', '#2e7e48', '#46b06a', '#7ad898', '#c8f4d2'],
-  purple: ['#1c0e30', '#3a1e62', '#5e2e9e', '#8a52cc', '#b486e8', '#e2c8f6'],
-  blue: ['#0a1838', '#163a76', '#2a6ab0', '#5298dc', '#9cc8f0', '#dcecff'],
-};
-
-// Which colours each star class can roll. Class drives system character (deferred);
-// colour is a visual roll within the class. Overactive is white for now (its blue+red
-// are streak detail, added later). See [[Universe Objects]].
-export const STAR_CLASS_COLORS = {
-  overactive: ['white'],
-  active: ['yellow', 'orange', 'red'],
-  dying: ['green', 'purple', 'blue'],
-};
+/** The one baseline star ramp (dark limb -> hot core). The three states
+ *  differ by behaviour, not hue, so every star shares this ramp. */
+export const STAR_RAMP = ['#5a2e08', '#8a4e10', '#c07c1a', '#e8b038', '#f8de78', '#fffce0'];
 
 /**
  * Parse '#rrggbb' to [r, g, b].
@@ -55,10 +37,8 @@ export function rampRgb(ramp) {
   return ramp.map(hexRgb);
 }
 
-/** Precomputed rgb form of the star ramps (keyed by class id). */
-export const STAR_RAMP_RGB = Object.fromEntries(
-  Object.entries(STAR_RAMPS).map(([k, v]) => [k, rampRgb(v)]),
-);
+/** Precomputed rgb form of the baseline star ramp (6 [r,g,b] stops). */
+export const STAR_RAMP_RGB = rampRgb(STAR_RAMP);
 
 /** Gas-giant ramp variants (banded gas tones), picked by seed. */
 export const GAS_RAMPS = {
