@@ -19,6 +19,8 @@ Mobile-first space RPG: scour solar systems, keep your crew alive, fight 2D slig
 
 Your crew is your lifeline to the stars. Maintain their well-being as you traverse a galaxy within the far reaches of space. Every member is a person with needs, not a stat block — neglect breaks the run before any enemy does.
 
+> **Reconciliation (partly resolved, 2026-05-30):** the crew-first framing is now **solo protagonist who crews a ship and recruits allies** — you start and play as one starfarer, recruit and switch between others, take them on expeditions (solo deploy for now). The character model is designed in [[Starfarers]]. The "needs, not a stat block" intent survives via personalities + the permadeath blood-mark spiral; "neglect breaks the run" survives as exposure + no-regen survival pressure rather than upkeep. Pillar 3 + the differentiator paragraph remain OPEN.
+
 ### 2. A known galaxy, uncharted by your kind
 
 Explore a known galaxy in the far universe — mapped by others, but never by humanity. Systems, worlds, and ruins exist before you arrive; your role is to discover what's already there, not to generate it.
