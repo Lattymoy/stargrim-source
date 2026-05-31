@@ -1501,8 +1501,8 @@
         FORM_SPAN: 200, // world-px spacing between formation slots
         FORM_GAP: 50, // % of slots left empty (gaps between formations)
         FORM_MUL: 0.44, // body brightness (nearest layer -> a touch darker)
-        FORM_W_MIN: 16,
-        FORM_W_MAX: 48,
+        FORM_W_MIN: 22,
+        FORM_W_MAX: 66,
         FORM_PEAK_MIN: 30, // min px the peak rises ABOVE the near edge (bot)
         FORM_PEAK_MAX: 205, // tall ones reach up like canyon walls
       };
@@ -1516,6 +1516,7 @@
         sunX: 0,
         base: [120, 120, 115],
         horiz: [120, 150, 175],
+        kind: 'moon', // scorched | ice | temperate | barren | moon — drives surface features
       };
       // Apply the current sun light to a base [r,g,b]: night darkens + blue-shifts,
       // dusk warms. Returns [r,g,b].
@@ -1541,6 +1542,176 @@
         const c = groundShadeRGB(base, mul);
         return `rgb(${c[0]},${c[1]},${c[2]})`;
       }
+
+      // =========================================================
+      // Pixel-art environment toolkit — a unifying layer so the ground, near
+      // terrain, formations + outskirts share ONE palette, light, pixel grid and
+      // rock-shading language. Built for a chunky, deliberate pixel-art look that
+      // sits with the ZOOM-2.5 actors, with heavy per-surface variation.
+      // =========================================================
+      const PX = 2; // environment texel — chunky on purpose (actors are ~2.5)
+      const qz = (v) => Math.round(v / PX) * PX; // quantise to the texel grid
+      const cl255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+      const mixC = (a, b, t) => [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+      ];
+      const rgbOf = (c) => `rgb(${cl255(c[0]) | 0},${cl255(c[1]) | 0},${cl255(c[2]) | 0})`;
+      // fast integer hash + value noise (no string alloc in hot loops)
+      function ihash(x, y) {
+        let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) >>> 0;
+        h = (h ^ (h >>> 13)) >>> 0;
+        h = Math.imul(h, 1274126177) >>> 0;
+        return (h ^ (h >>> 16)) >>> 0;
+      }
+      const ih01 = (x, y) => ihash(x, y) / 4294967296;
+      function vnoise(x, layer) {
+        const xi = Math.floor(x),
+          f = x - xi,
+          t = f * f * (3 - 2 * f);
+        return ih01(xi, layer) * (1 - t) + ih01(xi + 1, layer) * t;
+      }
+      function fnoise(x, layer, oct) {
+        let s = 0,
+          amp = 0.5,
+          fr = 1,
+          norm = 0;
+        for (let i = 0; i < oct; i++) {
+          s += vnoise(x * fr, layer + i * 131) * amp;
+          norm += amp;
+          amp *= 0.5;
+          fr *= 2;
+        }
+        return s / norm;
+      }
+      // 4x4 ordered (Bayer) dither — gives banded pixel-art gradients instead of
+      // smooth canvas gradients. Returns true => use colour B at this texel.
+      const BAYER4 = [
+        [0, 8, 2, 10],
+        [12, 4, 14, 6],
+        [3, 11, 1, 9],
+        [15, 7, 13, 5],
+      ];
+      const ditherB = (px, py, t) => t * 16 > BAYER4[(py / PX) & 3][(px / PX) & 3] + 0.5;
+
+      // ----- per-frame palette: a hue-shifted ramp tied to the live skylight -----
+      // RAMP[0..6]: deepShadow, dark, midDark, mid, light, hi, rim. Shadows pull
+      // toward the sky's ambient (cohesion with the sky); highlights toward the
+      // warm sun. ACCENT is the per-surface signature colour (lava/frost/moss),
+      // EMISSIVE keeps it bright as the ramp darkens (glowing lava at night).
+      let RAMP = [];
+      let ACCENT = [200, 200, 200];
+      let EMISSIVE = false;
+      const RF = [0.3, 0.45, 0.62, 0.82, 1.02, 1.24, 1.5];
+      function shadeAt(base, f, ambient, sunWarm) {
+        const lit = 0.26 + 0.74 * SURF_LIGHT.day;
+        let c = [base[0] * f * lit, base[1] * f * lit, base[2] * f * lit];
+        if (f < 1) c = mixC(c, ambient, (1 - f) * 0.5);
+        else c = mixC(c, sunWarm, Math.min(0.55, (f - 1) * 0.75));
+        const n = SURF_LIGHT.night;
+        c = [
+          c[0] * (1 - n) + (c[0] * 0.35 + 14) * n,
+          c[1] * (1 - n) + (c[1] * 0.4 + 20) * n,
+          c[2] * (1 - n) + (c[2] * 0.55 + 42) * n,
+        ];
+        const d = SURF_LIGHT.dusk * 0.5;
+        c[0] += (255 - c[0]) * d * 0.4;
+        c[2] -= c[2] * d * 0.3;
+        return [cl255(c[0]), cl255(c[1]), cl255(c[2])];
+      }
+      function buildPalette() {
+        const base = SURF_LIGHT.base;
+        const h = SURF_LIGHT.horiz;
+        const ambient = [h[0] * 0.5, h[1] * 0.55, h[2] * 0.66]; // dim skylight fill
+        const sunWarm = mixC([255, 246, 224], [255, 168, 100], SURF_LIGHT.dusk);
+        RAMP = RF.map((f) => shadeAt(base, f, ambient, sunWarm));
+        const k = SURF_LIGHT.kind;
+        EMISSIVE = false;
+        if (k === 'scorched') {
+          ACCENT = mixC([255, 120, 38], [255, 70, 20], SURF_LIGHT.dusk);
+          EMISSIVE = true; // lava glows
+        } else if (k === 'ice') {
+          ACCENT = shadeAt([210, 236, 255], 1.15, ambient, sunWarm);
+        } else if (k === 'temperate') {
+          ACCENT = shadeAt([96, 150, 74], 1.0, ambient, sunWarm);
+        } else {
+          ACCENT = shadeAt(mixC(base, [180, 168, 150], 0.5), 1.1, ambient, sunWarm); // dusty tan
+        }
+      }
+      // accent colour with optional emissive boost (lava stays lit at night/dusk)
+      function accentLit(strength) {
+        if (!EMISSIVE) return ACCENT;
+        const glow = 0.45 + 0.55 * (1 - SURF_LIGHT.day); // brighter when dark
+        return mixC(RAMP[1], ACCENT, Math.min(1, strength * glow + 0.2));
+      }
+
+      // ----- shared rock renderer: form + AO + rim-light + cracks + accents -----
+      // Draws a rock column/boulder/spire from baseY (bottom) up to topY, with a
+      // craggy seeded silhouette, sun-lit face, shadow face, base ambient-occlusion
+      // and a rim-lit sun edge + cap. `taper` 0=column .. 1=spire. Pixel-snapped.
+      function drawRockForm(cx, baseY, topY, halfW, seed, opts) {
+        const o = opts || {};
+        const sunLeft = o.sunLeft != null ? o.sunLeft : SURF_LIGHT.sunX < W / 2;
+        const taper = o.taper != null ? o.taper : 0.5;
+        const bulge = o.bulge != null ? o.bulge : 0; // >0 rounds out the middle (boulders)
+        const dlt = o.lift || 0; // ramp index shift (nearer = darker)
+        const idx = (i) => RAMP[Math.max(0, Math.min(6, i + dlt))];
+        const total = Math.max(PX, baseY - topY);
+        for (let y = qz(baseY); y >= qz(topY); y -= PX) {
+          const fr = (baseY - y) / total; // 0 base .. 1 peak
+          const widthEnv = (1 - taper * fr) * (1 + bulge * Math.sin(fr * Math.PI));
+          const eL =
+            (fnoise((cx + seed * 13) * 0.05 + fr * 4, seed * 2 + 1, 3) - 0.5) * halfW * 0.5;
+          const eR =
+            (fnoise((cx + seed * 29) * 0.05 + fr * 4, seed * 2 + 9, 3) - 0.5) * halfW * 0.5;
+          let lx = qz(cx - halfW * widthEnv + eL);
+          let rx = qz(cx + halfW * widthEnv + eR);
+          if (rx - lx < PX) continue;
+          const w = rx - lx;
+          // vertical AO: darker at the base, lifting up the form
+          const vshade = fr < 0.18 ? -1 : fr > 0.82 ? 1 : 0;
+          // body
+          ctx.fillStyle = rgbOf(idx(3 + vshade));
+          ctx.fillRect(lx, y, w, PX);
+          // sun-side lit band + rim, shadow-side dark band
+          const band = Math.max(PX, qz(w * 0.3));
+          if (sunLeft) {
+            ctx.fillStyle = rgbOf(idx(4 + vshade));
+            ctx.fillRect(lx, y, band, PX);
+            ctx.fillStyle = rgbOf(idx(6));
+            ctx.fillRect(lx, y, PX, PX); // rim light
+            ctx.fillStyle = rgbOf(idx(1));
+            ctx.fillRect(rx - Math.max(PX, qz(w * 0.22)), y, Math.max(PX, qz(w * 0.22)), PX);
+          } else {
+            ctx.fillStyle = rgbOf(idx(4 + vshade));
+            ctx.fillRect(rx - band, y, band, PX);
+            ctx.fillStyle = rgbOf(idx(6));
+            ctx.fillRect(rx - PX, y, PX, PX);
+            ctx.fillStyle = rgbOf(idx(1));
+            ctx.fillRect(lx, y, Math.max(PX, qz(w * 0.22)), PX);
+          }
+          // craggy detail: occasional crack / dark fleck + surface-type accent
+          const hh = ihash(lx, y);
+          if ((hh & 31) < 4) {
+            ctx.fillStyle = rgbOf(idx(0));
+            ctx.fillRect(qz(lx + (hh % w)), y, PX, PX);
+          }
+          if (o.accent && (ihash(rx, y) & 63) < 5) {
+            const k = SURF_LIGHT.kind;
+            if (k === 'scorched')
+              ctx.fillStyle = rgbOf(accentLit(0.9)); // ember in the cracks
+            else if (k === 'ice' && fr > 0.5)
+              ctx.fillStyle = rgbOf(ACCENT); // frost up high
+            else ctx.fillStyle = rgbOf(idx(5));
+            ctx.fillRect(qz(lx + (ihash(rx, y) % w)), y, PX, PX);
+          }
+        }
+        // lit cap at the very peak
+        ctx.fillStyle = rgbOf(idx(5));
+        ctx.fillRect(qz(cx - halfW * 0.35), qz(topY), Math.max(PX, qz(halfW * 0.7)), PX);
+      }
+
       const skySeed = getDefaultSeed();
       const skySystem = getSystem(skySeed);
       // Standable surfaces: every planet + every moon, in orbital order.
@@ -1638,6 +1809,7 @@
         SURF_LIGHT.sunX = sun.x;
         SURF_LIGHT.base = B.color || [120, 120, 115];
         SURF_LIGHT.horiz = horizCol;
+        SURF_LIGHT.kind = B.planetType || B.type || 'moon';
         const grad = ctx.createLinearGradient(0, 0, 0, horizonY);
         grad.addColorStop(0, `rgb(${topCol[0]},${topCol[1]},${topCol[2]})`);
         grad.addColorStop(1, `rgb(${horizCol[0]},${horizCol[1]},${horizCol[2]})`);
@@ -1710,43 +1882,40 @@
       // the sky, bridging the sky band and the ground you stand on. Drawn after
       // the sky, before the floor (the floor fill covers anything below `top`).
       function drawOutskirts(top, camFloat) {
-        const base = SURF_LIGHT.base;
         const horiz = SURF_LIGHT.horiz;
+        const sunLeft = SURF_LIGHT.sunX < W / 2;
+        // three depth layers: far = hazier, higher baseline, gentler; near = crisper,
+        // lower baseline, taller, with occasional mountain peaks / mesas.
         const layers = [
-          {
-            par: SURF.RIDGE_FAR_PAR,
-            haze: SURF.RIDGE_FAR_HAZE,
-            amp: 9,
-            baseY: top - 16,
-            mul: 0.5,
-            seed: surfaceIdx * 2 + 1,
-          },
-          {
-            par: SURF.RIDGE_NEAR_PAR,
-            haze: SURF.RIDGE_NEAR_HAZE,
-            amp: 14,
-            baseY: top - 7,
-            mul: 0.42,
-            seed: surfaceIdx * 2 + 7,
-          },
+          { par: 0.08, haze: 0.82, amp: 9, baseY: top - 23, peak: 0.0, seed: 11 },
+          { par: 0.16, haze: 0.6, amp: 14, baseY: top - 13, peak: 0.6, seed: 31 },
+          { par: 0.3, haze: 0.34, amp: 22, baseY: top - 4, peak: 1.0, seed: 53 },
         ];
         for (const L of layers) {
-          const g = groundShadeRGB(base, L.mul);
-          const col = [
-            Math.round(g[0] * (1 - L.haze) + horiz[0] * L.haze),
-            Math.round(g[1] * (1 - L.haze) + horiz[1] * L.haze),
-            Math.round(g[2] * (1 - L.haze) + horiz[2] * L.haze),
-          ];
-          ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
-          const a = L.seed * 0.7,
-            b = L.seed * 1.3 + 2,
-            c = L.seed * 2.1 + 5;
-          for (let x = -16; x < W + 16; x += 2) {
-            const wx = (x + camFloat * L.par) * 0.012;
-            const h =
-              Math.sin(wx + a) * 0.5 + Math.sin(wx * 2.3 + b) * 0.3 + Math.sin(wx * 0.6 + c) * 0.2;
-            const y = Math.round(L.baseY - h * L.amp);
-            ctx.fillRect(x, y, 2, top - y + 2);
+          const body = mixC(RAMP[2], horiz, L.haze);
+          const litEdge = mixC(RAMP[4], horiz, L.haze * 0.7); // sun-catching ridge top
+          const sky = horiz;
+          const bodyS = rgbOf(body);
+          let prevY = top;
+          for (let x = qz(-16); x < W + 16; x += PX) {
+            const wx = x + camFloat * L.par;
+            let h = fnoise(wx * 0.01 + L.seed, L.seed, 4);
+            const pk = fnoise(wx * 0.004 + L.seed * 3, L.seed + 5, 2);
+            h += L.peak * Math.max(0, pk - 0.62) * 2.4; // sparse peaks rise into mountains
+            const y = qz(L.baseY - h * L.amp);
+            // column body down to the horizon line
+            ctx.fillStyle = bodyS;
+            ctx.fillRect(x, y, PX, top - y + PX);
+            // dithered haze melt at the crest (2 texels fade into sky)
+            if (ditherB(x, y - PX, 0.5)) {
+              ctx.fillStyle = rgbOf(mixC(body, sky, 0.6));
+              ctx.fillRect(x, y - PX, PX, PX);
+            }
+            // lit crest rim, brighter on the sun-facing slope
+            const rising = y < prevY; // slope facing direction
+            ctx.fillStyle = rgbOf(rising === sunLeft ? litEdge : mixC(body, litEdge, 0.4));
+            ctx.fillRect(x, y, PX, PX);
+            prevY = y;
           }
         }
       }
@@ -1755,79 +1924,71 @@
       // crest with flat-land transitions, strata, and scattered boulders. Scrolls
       // 1:1 with the ground; seeded so it's deterministic in world space.
       function drawNearTerrain(bot, H, camFloat, M) {
-        const base = SURF_LIGHT.base;
-        // deep rock backing, darkening into shadow toward the bottom edge
-        const d0 = groundShadeRGB(base, SURF.NEAR_DEEP_MUL);
-        const d1 = groundShadeRGB(base, SURF.NEAR_DEEP_MUL * 0.55);
-        const bg = ctx.createLinearGradient(0, bot, 0, H);
-        bg.addColorStop(0, `rgb(${d0[0]},${d0[1]},${d0[2]})`);
-        bg.addColorStop(1, `rgb(${d1[0]},${d1[1]},${d1[2]})`);
-        ctx.fillStyle = bg;
-        ctx.fillRect(-M, bot, W + 2 * M, H - bot + M);
-
-        // horizontal rock strata banding in the deep rock
-        ctx.fillStyle = groundShade(base, SURF.NEAR_STRATA_MUL);
-        for (let s = 1; s <= 3; s++) {
-          const sy = bot + ((H - bot) * s) / 4;
-          for (let x = -M; x < W + M; x += 3) {
-            const wx = (x + camFloat) * 0.03;
-            const wob = Math.sin(wx + s * 2) * 2;
-            ctx.fillRect(x, Math.round(sy + wob), 3, 2);
+        const kind = SURF_LIGHT.kind;
+        const sunLeft = SURF_LIGHT.sunX < W / 2;
+        const cw = Math.ceil(camFloat);
+        const bandH = H - bot;
+        // deep rock backing: one fill, then a wavy seam darkening the lower half
+        // into shadow (no hard band lines). Strata + boulders add the detail.
+        ctx.fillStyle = rgbOf(RAMP[1]);
+        ctx.fillRect(-M, bot, W + 2 * M, bandH + M);
+        ctx.fillStyle = rgbOf(RAMP[0]);
+        ctx.fillRect(-M, qz(bot + bandH * 0.62) + PX * 3, W + 2 * M, bandH * 0.4 + M);
+        seamBlend(bot + bandH * 0.62, 14, 137, RAMP[1], RAMP[0], camFloat, M);
+        // wavy rock strata: a lit edge over a shadow underline, world-anchored
+        for (let s = 0; s < 2; s++) {
+          const baseY = bot + bandH * (0.34 + s * 0.3);
+          for (let x = qz(-M); x < W + M; x += PX) {
+            const wx = x + camFloat;
+            const wob = (fnoise(wx * 0.011, 40 + s * 23, 2) - 0.5) * 11;
+            const y = qz(baseY + wob);
+            ctx.fillStyle = rgbOf(RAMP[2]);
+            ctx.fillRect(x, y, PX, PX);
+            ctx.fillStyle = rgbOf(RAMP[0]);
+            ctx.fillRect(x, y + PX, PX, PX);
           }
         }
-
-        // scattered boulder formations (blocky rocks, lit cap + shadow side)
-        const lit = groundShadeRGB(base, SURF.NEAR_BOULDER_MUL * 1.35);
-        const mid = groundShadeRGB(base, SURF.NEAR_BOULDER_MUL);
-        const shd = groundShadeRGB(base, SURF.NEAR_BOULDER_MUL * 0.55);
-        const sunLeft = SURF_LIGHT.sunX < W / 2; // light the side facing the sun
-        const cw = Math.ceil(camFloat);
-        const span = 70;
-        const firstB = cw - span;
-        for (let wx = firstB - (((firstB % span) + span) % span); wx < cw + W + span; wx += span) {
-          const hsh = hashStr('bld' + wx);
-          if (hsh % 100 < 38) continue; // gaps -> flat-land stretches
+        // boulders strewn on the near rock (full pixel-art form + contact shadow)
+        const span = 60;
+        const fb = cw - span;
+        for (let wx = fb - (((fb % span) + span) % span); wx < cw + W + span; wx += span) {
+          const hsh = ihash(wx, 211);
+          if (hsh % 100 < 34) continue;
           const bx = wx - camFloat + (hsh % span);
           if (bx < -40 || bx > W + 40) continue;
-          const bw = 14 + ((hsh >> 6) % 22);
-          const bh = 10 + ((hsh >> 11) % 16);
-          const by = bot + 4 + ((hsh >> 16) % Math.max(4, H - bot - bh - 8));
-          // body
-          ctx.fillStyle = `rgb(${mid[0]},${mid[1]},${mid[2]})`;
-          ctx.fillRect(Math.round(bx), by, bw, bh);
-          // shadow side
-          ctx.fillStyle = `rgb(${shd[0]},${shd[1]},${shd[2]})`;
-          if (sunLeft)
-            ctx.fillRect(
-              Math.round(bx + bw - Math.max(3, bw * 0.3)),
-              by,
-              Math.max(3, bw * 0.3),
-              bh,
-            );
-          else ctx.fillRect(Math.round(bx), by, Math.max(3, bw * 0.3), bh);
-          // lit cap
-          ctx.fillStyle = `rgb(${lit[0]},${lit[1]},${lit[2]})`;
-          ctx.fillRect(
-            Math.round(bx) + (sunLeft ? 0 : Math.round(bw * 0.3)),
-            by,
-            Math.round(bw * 0.7),
-            2,
-          );
+          const bw = 10 + ((hsh >> 6) % 20);
+          const bh = 8 + ((hsh >> 11) % 16);
+          const baseY = qz(bot + 8 + ((hsh >> 16) % Math.max(PX, bandH - bh - 12)));
+          ctx.fillStyle = rgbOf(RAMP[0]);
+          ctx.fillRect(qz(bx - bw * 0.55), baseY, qz(bw * 1.1), PX); // contact shadow
+          drawRockForm(bx, baseY, baseY - bh, bw / 2, wx + 3, {
+            sunLeft,
+            taper: 0.2,
+            bulge: 0.55,
+            accent: true,
+            lift: -1,
+          });
         }
-
-        // sunlit rock crest right under the walk line, with flat-land transitions
-        ctx.fillStyle = groundShade(base, SURF.NEAR_CREST_MUL);
-        const capCol = groundShadeRGB(base, SURF.NEAR_CREST_MUL * 1.3);
-        for (let x = -M; x < W + M; x += 2) {
-          const wx = (x + camFloat) * 0.02;
-          // slow envelope picks rock-wall vs flat stretches; jag adds rock detail
-          const env = Math.max(0, Math.sin(wx * 0.5 + surfaceIdx * 1.3));
-          const jag = Math.sin(wx * 2.7 + 1) * 0.5 + 0.5;
-          const crest = 3 + env * SURF.NEAR_CREST * (0.45 + 0.55 * jag);
-          ctx.fillRect(x, bot, 2, crest);
-          ctx.fillStyle = `rgb(${capCol[0]},${capCol[1]},${capCol[2]})`;
-          ctx.fillRect(x, bot, 2, 2); // lit top edge of the crest
-          ctx.fillStyle = groundShade(base, SURF.NEAR_CREST_MUL);
+        // sunlit rock crest under the walk line — craggy, with wall/flat stretches
+        for (let x = qz(-M); x < W + M; x += PX) {
+          const wx = x + camFloat;
+          const env = Math.max(0, fnoise(wx * 0.006, 12, 2) * 1.5 - 0.35); // wall vs flat
+          const jag = fnoise(wx * 0.05, 19, 3);
+          const crest = qz(3 + env * SURF.NEAR_CREST * (0.4 + 0.7 * jag));
+          ctx.fillStyle = rgbOf(RAMP[2]);
+          ctx.fillRect(x, qz(bot), PX, crest); // body
+          ctx.fillStyle = rgbOf(RAMP[4]);
+          ctx.fillRect(x, qz(bot), PX, Math.max(PX, qz(crest * 0.35))); // sunlit top
+          ctx.fillStyle = rgbOf(RAMP[5]);
+          ctx.fillRect(x, qz(bot), PX, PX); // rim cap at the walk edge
+          // type accents on the crest
+          if (kind === 'ice' && (ihash(x, bot) & 7) < 2) {
+            ctx.fillStyle = rgbOf(ACCENT);
+            ctx.fillRect(x, qz(bot + PX), PX, PX); // frost
+          } else if (kind === 'scorched' && crest > 8 && (ihash(x, bot + 1) & 15) < 2) {
+            ctx.fillStyle = rgbOf(accentLit(1));
+            ctx.fillRect(x, qz(bot + crest - PX), PX, PX); // ember seam
+          }
         }
       }
       // Foreground rock formations / canyon walls that rise ABOVE the walk line.
@@ -1837,50 +1998,60 @@
         const bot = TUNING.CORRIDOR_BOTTOM,
           top = TUNING.CORRIDOR_TOP;
         const camFloat = camFollowX + lookAheadX;
-        const base = SURF_LIGHT.base;
-        const bodyC = groundShadeRGB(base, SURF.FORM_MUL);
-        const litC = groundShadeRGB(base, SURF.FORM_MUL * 1.55);
-        const shdC = groundShadeRGB(base, SURF.FORM_MUL * 0.5);
         const sunLeft = SURF_LIGHT.sunX < W / 2;
+        const kind = SURF_LIGHT.kind;
         const span = SURF.FORM_SPAN;
         const cw = Math.ceil(camFloat);
         const first = cw - span * 2;
         for (let wx = first - (((first % span) + span) % span); wx < cw + W + span; wx += span) {
-          const hsh = hashStr('frm' + wx);
+          const hsh = ihash(wx, 307);
           if (hsh % 100 < SURF.FORM_GAP) continue; // gaps -> open stretches
           const fw = SURF.FORM_W_MIN + ((hsh >> 5) % (SURF.FORM_W_MAX - SURF.FORM_W_MIN));
           const fx = wx - camFloat + (hsh % span);
-          if (fx < -fw - 24 || fx > W + fw + 24) continue;
+          if (fx < -fw - 30 || fx > W + fw + 30) continue;
           const peakAbove =
             SURF.FORM_PEAK_MIN + ((hsh >> 9) % (SURF.FORM_PEAK_MAX - SURF.FORM_PEAK_MIN));
           const peakY = Math.max(top - 6, bot - peakAbove);
           const baseY = H + 4; // anchored below the screen edge
-          const segs = 11;
-          for (let i = 0; i < segs; i++) {
-            const f0 = i / segs;
-            const y0 = Math.round(baseY + (peakY - baseY) * f0);
-            const y1 = Math.round(baseY + (peakY - baseY) * ((i + 1) / segs));
-            const taper = 1 - f0 * 0.55; // narrows toward the peak
-            const jit = (hashStr('fj' + wx + i) % 7) - 3; // craggy edges
-            const w = Math.max(4, fw * taper + jit);
-            const x = Math.round(fx - w / 2);
-            const h = Math.max(1, y0 - y1);
-            const le = Math.max(2, Math.round(w * 0.22));
-            ctx.fillStyle = `rgb(${bodyC[0]},${bodyC[1]},${bodyC[2]})`;
-            ctx.fillRect(x, y1, Math.round(w), h);
-            ctx.fillStyle = `rgb(${shdC[0]},${shdC[1]},${shdC[2]})`;
-            ctx.fillRect(sunLeft ? x + Math.round(w) - le : x, y1, le, h);
-            ctx.fillStyle = `rgb(${litC[0]},${litC[1]},${litC[2]})`;
-            ctx.fillRect(sunLeft ? x : x + Math.round(w) - le, y1, le, h);
+          const styl = hsh % 3; // 0 spire, 1 mesa/column, 2 stacked
+          const taper = styl === 0 ? 0.6 : styl === 1 ? 0.16 : 0.42;
+          // base rubble + contact shadow at the very bottom
+          ctx.fillStyle = rgbOf(RAMP[0]);
+          ctx.fillRect(qz(fx - fw * 0.7), qz(H - PX * 2), qz(fw * 1.4), PX * 2);
+          drawRockForm(fx, baseY, peakY, fw / 2, wx, {
+            sunLeft,
+            taper,
+            bulge: styl === 2 ? 0.4 : 0,
+            accent: true,
+            lift: -1,
+          });
+          // ledge notches give mesas/columns a stratified canyon-wall feel
+          if (styl !== 0) {
+            for (let n = 0; n < 2; n++) {
+              const ly = qz(bot - peakAbove * (0.32 + 0.28 * n));
+              if (ly > peakY + 8) {
+                ctx.fillStyle = rgbOf(RAMP[0]);
+                ctx.fillRect(qz(fx - fw * 0.4), ly, qz(fw * 0.8), PX);
+                ctx.fillStyle = rgbOf(RAMP[4]);
+                ctx.fillRect(qz(fx - fw * 0.4), ly - PX, qz(fw * 0.8), PX); // lit lip above the notch
+              }
+            }
           }
-          // lit cap at the peak
-          ctx.fillStyle = `rgb(${litC[0]},${litC[1]},${litC[2]})`;
-          ctx.fillRect(
-            Math.round(fx - Math.max(4, fw * 0.45) / 2),
-            peakY,
-            Math.max(4, fw * 0.45),
-            2,
-          );
+          // stacked formations get a boulder perched on top
+          if (styl === 2) {
+            drawRockForm(fx, peakY + PX * 2, peakY - fw * 0.5, fw * 0.42, wx + 99, {
+              sunLeft,
+              taper: 0.2,
+              bulge: 0.6,
+              accent: true,
+              lift: -1,
+            });
+          }
+          // ice formations get a frost cap; scorched get a glowing fissure
+          if (kind === 'ice') {
+            ctx.fillStyle = rgbOf(ACCENT);
+            ctx.fillRect(qz(fx - fw * 0.3), qz(peakY), qz(fw * 0.6), PX);
+          }
         }
       }
       function cycleSurface() {
@@ -1888,6 +2059,189 @@
         surfaceIdx = (surfaceIdx + 1) % surfaces.length;
         const lbl = document.getElementById('surface-label');
         if (lbl) lbl.textContent = surfaces[surfaceIdx].name || '';
+      }
+
+      // ----- reusable surface features (pixel-art, lit by the shared sun) -----
+      // Impact crater on a floor seen at a shallow angle (elliptical): shadowed
+      // bowl, sun-lit far rim, shadowed near rim, ejecta fleck.
+      function drawCrater(cx, cy, r, sunLeft) {
+        const rx = r,
+          ry = Math.max(PX, r * 0.55);
+        for (let y = -qz(ry); y <= ry; y += PX) {
+          const t = y / ry;
+          const hw = rx * Math.sqrt(Math.max(0, 1 - t * t));
+          if (hw < PX) continue;
+          const lx = qz(cx - hw),
+            w = qz(hw * 2);
+          // bowl floor: darker, with a shadow crescent on the anti-sun lower side
+          ctx.fillStyle = rgbOf(RAMP[2]);
+          ctx.fillRect(lx, qz(cy + y), w, PX);
+          if (y > -ry * 0.2) {
+            ctx.fillStyle = rgbOf(RAMP[1]);
+            ctx.fillRect(sunLeft ? qz(cx) : lx, qz(cy + y), qz(w * 0.5), PX);
+          }
+          // rim texels
+          ctx.fillStyle = rgbOf(sunLeft ? RAMP[5] : RAMP[1]);
+          ctx.fillRect(lx, qz(cy + y), PX, PX);
+          ctx.fillStyle = rgbOf(sunLeft ? RAMP[1] : RAMP[5]);
+          ctx.fillRect(lx + w - PX, qz(cy + y), PX, PX);
+        }
+        // bright far-rim arc (catches the sun)
+        ctx.fillStyle = rgbOf(RAMP[5]);
+        ctx.fillRect(qz(cx - rx * 0.4), qz(cy - ry), qz(rx * 0.8), PX);
+      }
+      // a branching crack that scrolls with the ground; ember-lit on scorched
+      function crackLine(x0, y0, len, dir, seed, emberFn) {
+        let x = x0,
+          y = y0;
+        const steps = Math.max(2, (len / PX) | 0);
+        for (let i = 0; i < steps; i++) {
+          x += Math.cos(dir) * PX;
+          y += Math.sin(dir) * PX;
+          dir += (ih01(seed + i, seed * 3) - 0.5) * 0.7;
+          ctx.fillStyle = rgbOf(RAMP[0]);
+          ctx.fillRect(qz(x), qz(y), PX, PX);
+          if (emberFn && (ihash(qz(x), qz(y)) & 7) < 3) {
+            ctx.fillStyle = rgbOf(emberFn());
+            ctx.fillRect(qz(x), qz(y), PX, PX);
+          }
+          // occasional branch
+          if ((ihash(seed, i) & 15) === 0 && i > 2) {
+            crackLine(x, y, len * 0.4, dir + (ih01(i, seed) > 0.5 ? 1 : -1), seed * 7 + i, emberFn);
+          }
+        }
+      }
+
+      // Wavy, low-contrast, multi-row dithered transition between two colours —
+      // replaces hard single-row seams (which read as straight dotted ruler-lines)
+      // with an organic blend that disappears into the terrain. cUp sits above the
+      // wavy baseline, cLo below; the ~6px zone is ordered-dithered across.
+      function seamBlend(yBase, amp, seed, cUp, cLo, camFloat, M) {
+        const zone = PX * 3;
+        const cUpS = rgbOf(cUp),
+          cLoS = rgbOf(cLo);
+        for (let x = qz(-M); x < W + M; x += PX) {
+          const wx = x + camFloat;
+          const yc = qz(yBase + (fnoise(wx * 0.018, seed, 2) - 0.5) * amp);
+          for (let y = yc - zone; y <= yc + zone; y += PX) {
+            const t = (y - (yc - zone)) / (zone * 2);
+            ctx.fillStyle = ditherB(x, y, t) ? cLoS : cUpS;
+            ctx.fillRect(x, y, PX, PX);
+          }
+        }
+      }
+
+      // The walkable ground — banded depth + per-surface detail, all on the texel
+      // grid, world-anchored so it scrolls under the player as real terrain.
+      function drawGround(top, bot, camFloat, M) {
+        const kind = SURF_LIGHT.kind;
+        const depth = bot - top;
+        const sunLeft = SURF_LIGHT.sunX < W / 2;
+        // base
+        ctx.fillStyle = rgbOf(RAMP[3]);
+        ctx.fillRect(-M, top, W + 2 * M, depth);
+        // far band recedes into the sky haze (atmospheric perspective)
+        const farH = qz(depth * 0.16);
+        const hazeC = mixC(RAMP[3], SURF_LIGHT.horiz, 0.32);
+        ctx.fillStyle = rgbOf(hazeC);
+        ctx.fillRect(-M, top, W + 2 * M, farH);
+        seamBlend(top + farH, 7, 61, hazeC, RAMP[3], camFloat, M);
+        // near band slightly richer toward the drop-off (low contrast, wavy)
+        const nearH = qz(depth * 0.22);
+        const nearC = mixC(RAMP[3], RAMP[2], 0.55);
+        ctx.fillStyle = rgbOf(nearC);
+        ctx.fillRect(-M, bot - nearH + PX * 4, W + 2 * M, nearH - PX * 4);
+        seamBlend(bot - nearH, 9, 83, RAMP[3], nearC, camFloat, M);
+        // organic tonal mottle (low-freq noise patches)
+        const cw = Math.ceil(camFloat);
+        for (let wx = cw - 40 - (((cw % 24) + 24) % 24); wx < cw + W + 24; wx += 12) {
+          const n = fnoise(wx * 0.04, 71, 3);
+          if (n > 0.62) {
+            const sxp = wx - camFloat;
+            const py = top + qz(8 + ((ihash(wx, 5) >> 4) % (depth - 16)));
+            ctx.fillStyle = rgbOf(n > 0.78 ? RAMP[2] : mixC(RAMP[3], RAMP[2], 0.5));
+            const pw = qz(4 + ((ihash(wx, 6) >> 3) % 8));
+            ctx.fillRect(qz(sxp), py, pw, PX * 2);
+          }
+        }
+        // all-over grain (salt + pepper), world-anchored
+        for (let wx = cw - (((cw % 5) + 5) % 5); wx < cw + W; wx += 5) {
+          const sxp = wx - camFloat;
+          if (sxp < -2 || sxp > W) continue;
+          const h = ihash(wx, 17);
+          const ny = top + 4 + (h % (depth - 8));
+          ctx.fillStyle = rgbOf((h & 1) === 0 ? RAMP[2] : RAMP[4]);
+          ctx.fillRect(qz(sxp), qz(ny), PX, PX);
+        }
+        // ---- per-surface features (seeded slots, scrolling) ----
+        const span = 46;
+        const fb = cw - span;
+        for (let wx = fb - (((fb % span) + span) % span); wx < cw + W + span; wx += span) {
+          const hsh = ihash(wx, 101);
+          if (hsh % 100 < 42) continue; // empty slots
+          const fx = wx - camFloat + (hsh % span);
+          if (fx < -30 || fx > W + 30) continue;
+          const fy = top + 14 + ((hsh >> 7) % (depth - 26));
+          if (kind === 'moon' || kind === 'barren') {
+            if ((hsh & 3) === 0) drawCrater(fx, fy, 5 + ((hsh >> 9) % 9), sunLeft);
+            else {
+              // gravel cluster: a few lit/dark pebble pairs
+              for (let g = 0; g < 3 + (hsh % 3); g++) {
+                const gx = qz(fx + ((ihash(wx, g) % 22) - 11));
+                const gy = qz(fy + ((ihash(wx, g + 30) % 14) - 7));
+                ctx.fillStyle = rgbOf(RAMP[4]);
+                ctx.fillRect(gx, gy, PX, PX);
+                ctx.fillStyle = rgbOf(RAMP[1]);
+                ctx.fillRect(gx, gy + PX, PX, PX);
+              }
+            }
+          } else if (kind === 'scorched') {
+            if ((hsh & 1) === 0)
+              crackLine(fx, fy, 16 + (hsh % 22), (hsh % 6) - 3 + Math.PI / 2, wx, () =>
+                accentLit(1),
+              );
+            else {
+              // charred blotch + ash flecks
+              ctx.fillStyle = rgbOf(RAMP[1]);
+              const bw = qz(6 + (hsh % 10));
+              ctx.fillRect(qz(fx), qz(fy), bw, qz(3 + (hsh % 4)));
+              ctx.fillStyle = rgbOf(mixC(RAMP[3], [200, 195, 185], 0.4));
+              ctx.fillRect(qz(fx + bw), qz(fy - PX), PX, PX);
+            }
+          } else if (kind === 'ice') {
+            if ((hsh & 1) === 0) {
+              // frost sheen patch (dithered LIGHT) + sparkle
+              const pw = qz(8 + (hsh % 16));
+              for (let x = qz(fx); x < fx + pw; x += PX)
+                for (let y = qz(fy); y < fy + qz(6); y += PX)
+                  if (ditherB(x, y, 0.5)) {
+                    ctx.fillStyle = rgbOf(RAMP[4]);
+                    ctx.fillRect(x, y, PX, PX);
+                  }
+              ctx.fillStyle = rgbOf(RAMP[6]);
+              ctx.fillRect(qz(fx + (hsh % pw)), qz(fy), PX, PX);
+            } else {
+              crackLine(fx, fy, 14 + (hsh % 18), (hsh % 6) - 3, wx, () => ACCENT);
+            }
+          } else {
+            // temperate: grass/moss tufts + pebbles
+            for (let g = 0; g < 2 + (hsh % 3); g++) {
+              const gx = qz(fx + ((ihash(wx, g) % 18) - 9));
+              ctx.fillStyle = rgbOf(g % 2 ? ACCENT : mixC(ACCENT, RAMP[2], 0.5));
+              ctx.fillRect(gx, qz(fy), PX, qz(3 + (ihash(wx, g) % 3)));
+            }
+            ctx.fillStyle = rgbOf(RAMP[2]);
+            ctx.fillRect(qz(fx + 6), qz(fy + 2), PX, PX);
+          }
+        }
+        // ---- edges ----
+        // far horizon contact: a soft lit rim where ground meets the outskirts
+        ctx.fillStyle = rgbOf(mixC(RAMP[4], SURF_LIGHT.horiz, 0.4));
+        ctx.fillRect(-M, top, W + 2 * M, PX);
+        // near drop-off: ambient-occlusion shadow line (the near terrain crest
+        // draws just below, against this)
+        ctx.fillStyle = rgbOf(RAMP[0]);
+        ctx.fillRect(-M, bot - PX, W + 2 * M, PX);
       }
 
       // =========================================================
@@ -1901,51 +2255,15 @@
         const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
         const camFloat = camFollowX + lookAheadX;
         // far wall (above the corridor) -> orbital sky (parallax + true time-of-day).
-        // The floor + foreground fills below paint over any sub-horizon spill.
         drawSky(top, camFloat);
+        // build this frame's surface palette (ramp/accent) from the stashed light
+        buildPalette();
         // mid-distance planetary outskirts bridging the sky and the ground
         drawOutskirts(top, camFloat);
-        // floor band (the corridor) - the surface you stand on, themed to the
-        // body's own colour and lit by the same sun as the sky.
-        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.FLOOR_MUL);
-        ctx.fillRect(-M, top, W + 2 * M, bot - top);
-        // near terrain (the bottom band) — its own zone (future caves/settlements);
-        // for now a matching rocky surface. The LIP line below caps the walk edge.
+        // the walkable ground you stand on — themed + detailed per surface
+        drawGround(top, bot, camFloat, M);
+        // near terrain (the bottom band) — its own zone (future caves/settlements)
         drawNearTerrain(bot, H, camFloat, M);
-        // wall base + floor near edge highlight lines
-        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.EDGE_MUL);
-        ctx.fillRect(-M, top - 2, W + 2 * M, 2);
-        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.LIP_MUL);
-        ctx.fillRect(-M, bot, W + 2 * M, 2);
-        // Sub-pixel floor scroll: stripes use the FLOAT camera position
-        // (camFollowX + lookAheadX) instead of the rounded integer, so
-        // the floor glides between integer camera steps. Canvas AA on
-        // the non-half-integer x positions softens the transition into
-        // smooth motion - actors stay pixel-snapped against camX.
-        const stripe = 32;
-        const off = -((camFloat % stripe) + stripe) % stripe;
-        ctx.strokeStyle = groundShade(SURF_LIGHT.base, SURF.STRIPE_MUL);
-        ctx.lineWidth = 1;
-        for (let x = off; x < W; x += stripe) {
-          const xi = x + 0.5; // float position - intentionally not floored
-          ctx.beginPath();
-          ctx.moveTo(xi, top);
-          ctx.lineTo(xi, bot);
-          ctx.stroke();
-        }
-        // Scattered surface specks/rocks for texture - deterministic in world
-        // space, scrolling with the camera so the ground reads as real terrain.
-        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.SPECK_MUL);
-        const cw = Math.ceil(camFloat);
-        const first = cw - 24;
-        for (let wx = first - (((first % 24) + 24) % 24); wx < cw + W + 24; wx += 24) {
-          const hsh = hashStr('rk' + wx);
-          const sx = wx - camFloat + (hsh % 24);
-          if (sx < -2 || sx > W + 2) continue;
-          const sy = top + 6 + ((hsh >> 5) % (bot - top - 10));
-          const sz = 1 + ((hsh >> 11) & 1);
-          ctx.fillRect(Math.round(sx), sy, sz, sz);
-        }
       }
 
       function drawShadow(scrX, scrY, r) {
