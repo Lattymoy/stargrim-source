@@ -208,25 +208,28 @@
         ctx.imageSmoothingEnabled = false;
       }
 
-      // Faithful Starfire flight constants. TURN/SWIPE fixed; the rest tunable.
-      const TURN = Math.PI / 2;
+      // Flight constants — flight model is now 1:1 with the Ship Tuner (joystick
+      // steering via turnRate; swipe only throttles). SWIPE fixed; the rest tunable.
       const SWIPE_THRESHOLD = 30;
       const TUNING = {
         CRUISE_SPEED: 0.4,
         PULSE_SPEED: 1.0,
-        ANGLE_CHASE: 0.06, // heading interpolation toward targetAngle
-        SPEED_LERP: 0.05, // speed easing toward target
-        MOVE_SCALE: 0.02, // world units per (speed*delta_ms)
-        SHIP_ACCEL: 0.003,
-        SHIP_DRAG: 0.96,
-        SHIP_MAX_VEL: 1.2,
-        SHIP_RETURN: 0.002,
+        ROTATE_RATE: 0.001, // heading change per (stick_input * delta_ms)
+        TURN_SMOOTH: 0.2, // turn-rate easing: lower = heavier, 1 = instant
+        SPEED_LERP: 0.03, // speed easing toward target
+        MOVE_SCALE: 0.01, // world units per (speed*delta_ms)
+        SHIP_ACCEL: 0.009,
+        SHIP_DRAG: 0.91,
+        SHIP_MAX_VEL: 1.3,
+        SHIP_RETURN: 0.006,
         BODY_SIZE: 0.012, // sqrt-compressed body scale (×sqrt(real metre radius))
         // Procedural ship + plume (ported 1:1 from the Ship Tuner, baked values).
         SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
         SHIP_Y_FRAC: 0.62, // ship vertical anchor (fraction of buffer height)
         SHIP_BANK: 0.25, // how far the ship banks when strafing/turning (radians)
         OFF_X: 0.35, // max lateral ship screen offset (fraction of W) - for the bank lean
+        OFF_Y: 0.15, // max vertical ship screen offset (fraction of H)
+        OFF_Y_LOW: 0.65, // lowest the ship may drift (fraction of H)
         TRAIL_RATE: 0, // ember-tail density (with speed)
         TRAIL_LEN: 30, // plume length in px (with speed)
         TRAIL_X: 0, // lateral nudge on the auto-placed emitters (px)
@@ -279,7 +282,8 @@
         worldX: 0,
         worldY: 0,
         angle: 0,
-        targetAngle: 0,
+        turnRate: 0, // current heading-change rate (eased toward the stick target)
+        angVel: 0,
         speedState: 0,
         speed: 0,
         shipOffX: 0,
@@ -503,7 +507,8 @@
         S.worldX = system.spawn ? system.spawn.x : 0;
         S.worldY = system.spawn ? system.spawn.y : system.bounds;
         S.angle = system.spawnAngle != null ? system.spawnAngle : -Math.PI / 2;
-        S.targetAngle = S.angle;
+        S.turnRate = 0;
+        S.angVel = 0;
         S.speedState = 0;
         S.speed = 0;
         S.shipOffX = 0;
@@ -975,7 +980,8 @@
         anchorX = t.wx;
         anchorY = t.wy;
         S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
-        S.targetAngle = S.angle; // keep the free-flight chase synced so exit is seamless
+        S.turnRate = 0;
+        S.angVel = 0;
         engaging = false;
         engaged = true;
         enemyShots = [];
@@ -1059,7 +1065,8 @@
           S.worldY = anchorY + Math.sin(orbitBase) * range;
           const faceAngle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
           S.angle = angleLerp(engageFromAngle, faceAngle, eased);
-          S.targetAngle = S.angle;
+          S.turnRate = 0;
+          S.angVel = 0;
           const leanTarget = joy.active ? joy.inputX : 0;
           S.combatLean += (leanTarget - S.combatLean) * 0.15;
           if (engageBlend >= 1) finishEngage();
@@ -1083,7 +1090,8 @@
             // the lane (ship slides via shipOffX), enemy framed dead ahead.
             flankAngle = 0;
           }
-          S.targetAngle = S.angle; // keep the chase synced so exiting combat doesn't snap
+          S.turnRate = 0;
+          S.angVel = 0;
           const ex = W / 2,
             ey = H * TUNING.ENEMY_Y_FRAC;
           const sx = W / 2 + S.shipOffX,
@@ -1345,18 +1353,14 @@
         const sx = W / 2 + S.shipOffX;
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
         // Bank: in a flank duel the lateral input flanks (ship banks from the smoothed
-        // lean); in lane / free flight the ship slides, so bank from the screen offset +
-        // heading lag (this model chases targetAngle) + lateral velocity.
+        // lean); in lane / free flight the ship slides, so bank from the screen offset.
+        // Turn lean comes from the turn rate (1:1 with the tuner). Plus lateral velocity.
         const inFlankDuel = mode === 'combat' && (engaged || engaging) && combatMode === 'duel';
         const offFrac = inFlankDuel ? S.combatLean : S.shipOffX / (W * TUNING.OFF_X);
+        const turnLean = TUNING.ROTATE_RATE ? -S.turnRate / TUNING.ROTATE_RATE : 0;
         const tilt = Math.max(
           -1,
-          Math.min(
-            1,
-            offFrac * 0.7 +
-              (S.targetAngle - S.angle) * -1.5 +
-              (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3,
-          ),
+          Math.min(1, offFrac + turnLean * 0.35 + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3),
         );
         const rot = tilt * TUNING.SHIP_BANK;
         S.shipRot = rot; // drawCombat places weapon fire on the rotated pods
@@ -1384,13 +1388,16 @@
         const lerpF = (k) => 1 - Math.pow(1 - k, f);
 
         const inEngagement = mode === 'combat' && (engaged || engaging);
-        // smooth turn — gated during engagement (combatStep owns S.angle on the orbit)
+        // Steering: heading driven by the joystick (turnRate eased toward the stick
+        // target — spin-up/down weight), 1:1 with the Ship Tuner. The screen offset
+        // below is pure visual lean, not the turn source. Gated during engagement
+        // (combatStep owns S.angle on the orbit). Frame-normalized so weight is stable.
         if (!inEngagement) {
-          const ad = S.targetAngle - S.angle;
-          if (Math.abs(ad) > 0.001) {
-            let diff = ((ad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-            S.angle += diff * lerpF(TUNING.ANGLE_CHASE);
-          }
+          const turnInput = joy.active ? joy.inputX : 0;
+          const targetRate = -turnInput * TUNING.ROTATE_RATE;
+          S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
+          S.angVel = S.turnRate * deltaMs;
+          S.angle += S.angVel;
         }
         // speed
         const target =
@@ -1456,8 +1463,8 @@
         }
 
         // ship screen-offset physics (joystick nudge)
-        const maxOffX = W * 0.35,
-          maxOffY = H * 0.15,
+        const maxOffX = W * TUNING.OFF_X,
+          maxOffY = H * TUNING.OFF_Y,
           shipBaseY = H * TUNING.SHIP_Y_FRAC; // must match drawShip's anchor or the floor clamp drifts
         if (joy.active) {
           // Ship tracks the stick (lateral juke + vertical dodge) in flight and in a duel;
@@ -1477,7 +1484,8 @@
         S.shipOffY += S.shipVelY * f;
         S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
         S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
-        if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
+        const lowY = H * TUNING.OFF_Y_LOW;
+        if (shipBaseY + S.shipOffY > lowY) S.shipOffY = lowY - shipBaseY;
 
         // hardpoints ease out on engage / stow on disengage; combat sim runs last so it
         // owns the orbit camera (gated above) using the offsets resolved this frame.
@@ -1531,10 +1539,8 @@
         cy: 0,
         radius: 50,
       };
-      function joyZone(px, py) {
-        const dx = px - joy.cx,
-          dy = py - joy.cy;
-        return Math.sqrt(dx * dx + dy * dy) < joy.radius * 1.3;
+      function inJoyZone(py) {
+        return py > (window.innerHeight || 1) * 0.5; // whole bottom half is the strafe/steer stick
       }
       function joyUpdate(px, py) {
         let dx = px - joy.cx,
@@ -1554,10 +1560,6 @@
       }
       const swipe = { active: false, pointerId: null, sx: 0, sy: 0 };
       const gesture = document.getElementById('gesture');
-      function placeJoy() {
-        joy.cx = (window.innerWidth || 1) / 2;
-        joy.cy = (window.innerHeight || 1) - 70;
-      }
       gesture.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         try {
@@ -1577,10 +1579,13 @@
           }
           return;
         }
-        if (!joy.active && joyZone(e.clientX, e.clientY)) {
+        if (!joy.active && inJoyZone(e.clientY)) {
           joy.active = true;
           joy.pointerId = e.pointerId;
-          joyUpdate(e.clientX, e.clientY);
+          joy.cx = e.clientX; // floating origin snaps to wherever you press
+          joy.cy = e.clientY;
+          joy.inputX = 0;
+          joy.inputY = 0;
         } else if (!swipe.active) {
           swipe.active = true;
           swipe.pointerId = e.pointerId;
@@ -1644,15 +1649,14 @@
         if (swipe.active && e.pointerId === swipe.pointerId) {
           swipe.active = false;
           swipe.pointerId = null;
-          if (e.type === 'pointercancel') return; // cancelled gesture = no turn
+          if (e.type === 'pointercancel') return;
           const dx = e.clientX - swipe.sx,
             dy = e.clientY - swipe.sy;
           const ax = Math.abs(dx),
             ay = Math.abs(dy);
-          if (ax < SWIPE_THRESHOLD && ay < SWIPE_THRESHOLD) return;
-          if (ax > ay) {
-            S.targetAngle += dx > 0 ? -TURN : TURN;
-          } else if (dy < 0) {
+          // Rotation is via the joystick now; swipe only throttles (vertical).
+          if (ay < SWIPE_THRESHOLD || ax > ay) return;
+          if (dy < 0) {
             if (S.speedState < 2) S.speedState++;
           } else if (S.speedState > 0) {
             S.speedState--;
@@ -1667,8 +1671,8 @@
           return;
         }
         if (map.open) return; // flight keys are inert while the map is up
-        if (e.key === 'ArrowLeft' || e.key === 'a') S.targetAngle += TURN;
-        else if (e.key === 'ArrowRight' || e.key === 'd') S.targetAngle -= TURN;
+        if (e.key === 'ArrowLeft' || e.key === 'a') S.angle += 0.12;
+        else if (e.key === 'ArrowRight' || e.key === 'd') S.angle -= 0.12;
         else if (e.key === 'w' || e.key === 'ArrowUp') {
           if (S.speedState < 2) S.speedState++;
         } else if (e.key === 's' || e.key === 'ArrowDown') {
@@ -1706,7 +1710,8 @@
       const SLIDER_DEFS = [
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
-        { key: 'ANGLE_CHASE', min: 0.02, max: 0.2, step: 0.01 },
+        { key: 'ROTATE_RATE', min: 0.0002, max: 0.003, step: 0.0001 },
+        { key: 'TURN_SMOOTH', min: 0.05, max: 1.0, step: 0.05 },
         { key: 'SPEED_LERP', min: 0.02, max: 0.2, step: 0.01 },
         { key: 'MOVE_SCALE', min: 0.005, max: 0.05, step: 0.005 },
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
@@ -1803,11 +1808,7 @@
 
       // ── Boot + loop ──
       resize();
-      placeJoy();
-      window.addEventListener('resize', () => {
-        resize();
-        placeJoy();
-      });
+      window.addEventListener('resize', resize);
       loadSystem(seed);
       loadShipSprite();
       let last = performance.now();
