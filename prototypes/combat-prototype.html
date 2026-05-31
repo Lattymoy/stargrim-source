@@ -1495,6 +1495,7 @@
         // line and OCCLUDE the player (drawn after actors). Sparse.
         FORM_SPAN: 200, // world-px spacing between formation slots
         FORM_GAP: 50, // % of slots left empty (gaps between formations)
+        FORM_SPAWN_CLEAR: 240, // world-px right of WORLD_LEFT kept free of formations (spawn area)
         FORM_W_MIN: 22,
         FORM_W_MAX: 66,
         FORM_PEAK_MIN: 30, // min px the peak rises ABOVE the near edge (bot)
@@ -1822,24 +1823,21 @@
         // so the closest (the parent/looming body) draws on top. Lit from the sun.
         const sunWorldAngle = Math.atan2(star.worldY - B.worldY, star.worldX - B.worldX);
         const neighbours = objs
-          .filter(
-            (o) => o !== star && o.id !== B.id && o.type !== 'station' && o.type !== 'stargate',
-          )
+          .filter((o) => (o.type === 'planet' || o.type === 'moon') && o.id !== B.id)
           .map((o) => ({ o, d: Math.hypot(o.worldX - B.worldX, o.worldY - B.worldY) }))
           .sort((a, b) => b.d - a.d)
-          .slice(-16); // nearest 16 (most prominent); avoids asteroid-field clutter
+          .slice(-16); // nearest few (most prominent)
         for (const { o, d } of neighbours) {
           const p = skyProject(o, B, bodyRot, horizonY, camFloat, SKY.BODY_PARALLAX);
           if (p.elev < -0.12) continue; // below horizon / behind the planet
+          // apparent size: bigger when nearer (parent planet looms), clamped to the band
+          const raw = (o.size || 20) * (1600 / Math.max(40, d));
+          if (raw < 34) continue; // only show a body big enough to read as a disk
           // light the disc from the sun's local sky direction
           const lightAngle = wrapPi(sunWorldAngle - bodyRot) - p.az;
           const spr = skyBodySprite(o, lightAngle);
           if (!spr) continue;
-          // apparent size: bigger when nearer (parent planet looms), clamped to the band
-          const size = Math.max(
-            10,
-            Math.min(horizonY * 1.3, (o.size || 20) * (1600 / Math.max(40, d))),
-          );
+          const size = Math.min(horizonY * 1.3, Math.max(34, raw));
           if (p.x < -size || p.x > W + size) continue;
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(spr, Math.round(p.x - size / 2), Math.round(p.y - size / 2), size, size);
@@ -1996,7 +1994,9 @@
           const hsh = ihash(wx, 307);
           if (hsh % 100 < SURF.FORM_GAP) continue; // gaps -> open stretches
           const fw = SURF.FORM_W_MIN + ((hsh >> 5) % (SURF.FORM_W_MAX - SURF.FORM_W_MIN));
-          const fx = wx - camFloat + (hsh % span);
+          const fwx = wx + (hsh % span); // formation world x (shared sx frame)
+          if (fwx - fw < WORLD_LEFT + SURF.FORM_SPAWN_CLEAR) continue; // keep the spawn area clear
+          const fx = sx(fwx);
           if (fx < -fw - 30 || fx > W + fw + 30) continue;
           const peakAbove =
             SURF.FORM_PEAK_MIN + ((hsh >> 9) % (SURF.FORM_PEAK_MAX - SURF.FORM_PEAK_MIN));
@@ -2248,7 +2248,7 @@
       const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
       const SHIP_WORLD_X = 250; // world x — a distant landmark ahead of the start
       const SHIP_DEPTH = 28; // corridor depth (small = far up the ground plane)
-      const SHIP_SCALE = 2; // texel px per ship cell
+      const SHIP_SCALE = 3; // texel px per ship cell
       let shipBakedFor = -2;
       let shipRuns = [];
       function parseHex(h) {
@@ -2358,8 +2358,9 @@
         drawLandedShip();
         // near terrain (the bottom band) — its own zone (future caves/settlements)
         drawNearTerrain(bot, H, camFloat, M);
-        // left-boundary cliff (only while on-screen near the start)
-        drawLeftWall(M);
+        // NOTE: the left-boundary "giant wall" (drawLeftWall) is disabled — the
+        // movement/camera clamp still bounds the start; the visual treatment is TBD.
+        // drawLeftWall(M);
       }
 
       function drawShadow(scrX, scrY, r) {
