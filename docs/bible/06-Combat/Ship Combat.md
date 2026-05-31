@@ -1,10 +1,23 @@
 # Ship Combat (Stargrim)
 
-**Status:** BUILDING, started 2026-05-30. The space-combat model: how the
-player's ship fights in flight. **Identity LOCKED**; **Phases 1 (combat stats) + 2 (lock +
-auto-fire core) are BUILT** in the Ship Tuner's COMBAT mode; phases 3-6 below
-are PROPOSED. Distinct from the on-foot [[Combat Prototype]] (ground combat) - this
-is the ship-in-flight layer.
+**Status:** PARKED (playable prototype), 2026-05-31. The space-combat model: how
+the player's ship fights in flight. **Identity LOCKED.** Built in the Ship Tuner's
+COMBAT mode: phase 1 (combat stats), phase 2 piece 1 (the flank duel: ease-in,
+locked close range, continuous orbit/flank, vertical dodge), phase 3 weapon #1
+(pulse beam off the hardpoints), and **lane mode piece 1** (the no-rotation lane
+shell). Hardpoints auto-deploy on engage / stow on end. Distinct from the on-foot
+[[Combat Prototype]] (ground combat) - this is the ship-in-flight layer.
+
+**Deliberately parked (Mac, 2026-05-31):** flight + combat are integration-ready;
+combat is returned to once the rest of the game is wired, because it tunes far
+better against real ships, enemies, HP/death, and loot than sandbox placeholders.
+What's still placeholder: enemy HP/death/loot, per-angle fire thinning (duel piece
+2), boss limbs, and the lane fly-in crowd + wave cadence (lane piece 2).
+
+**Audit watch-items (minor, no bug):** `switchTarget` in lane reuses the duel's
+`startDuel` orbit setup (harmless now; rework with lane target handling in lane
+piece 2). `combatLean` isn't decayed during lane-engaged (unused there). Repo gate
+(lint/typecheck/format/build) all green at park time.
 
 Sources: [[Game Vision]], [[Ships]] (stats + form), [[Ship Sprite System]],
 [[Universe Objects]] (enemies, loot / resources), [[Space Integration Arc]]
