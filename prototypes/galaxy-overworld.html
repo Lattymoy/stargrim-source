@@ -136,8 +136,8 @@
             best = n;
           }
         }
-        ship.gx = best ? best.x : 0.55;
-        ship.gy = best ? best.y : 0;
+        ship.gx = (best ? best.x : 0.55) * TUNING.WORLD_SPREAD;
+        ship.gy = (best ? best.y : 0) * TUNING.WORLD_SPREAD;
         ship.vx = 0;
         ship.vy = 0;
       }
@@ -211,7 +211,8 @@
         angle: -Math.PI / 2, // facing (sprite points "up" at angle -PI/2)
       };
       const TUNING = {
-        VIEW_UNITS: 0.1, // galaxy units visible across the screen width (pan/zoom from here)
+        VIEW_UNITS: 0.26, // galaxy units visible across the screen width (wider zoom)
+        WORLD_SPREAD: 3.0, // spread system positions this much wider than the unit disc
         ACCEL: 0.0000048, // velocity gain toward stick (units / ms^2)
         DRAG: 0.992, // per-frame-ish velocity damping
         MAX_VEL: 0.0018, // top speed (units / ms)
@@ -335,7 +336,7 @@
         ship.gy += ship.vy * dt;
         // soft bound: keep the ship within the galaxy disc + a margin
         const r = Math.hypot(ship.gx, ship.gy);
-        const RMAX = 1.15;
+        const RMAX = 1.15 * TUNING.WORLD_SPREAD;
         if (r > RMAX) {
           ship.gx = (ship.gx / r) * RMAX;
           ship.gy = (ship.gy / r) * RMAX;
@@ -356,34 +357,36 @@
         ctx.fillRect(0, 0, W, H);
         if (!galaxyTex) return;
 
-        // blit the camera window of the galaxy texture (centred on the ship)
+        // blit the camera window of the galaxy texture (centred on the ship).
+        // The haze covers the unit disc but the world is WORLD_SPREAD x wider, so
+        // the texture is stretched over it (texPerUnit / spread).
         const k = pxPerUnit();
-        // visible galaxy span (units) across W and H
+        const S = TUNING.WORLD_SPREAD;
+        const tpu = texPerUnit / S;
         const spanX = W / k,
           spanY = H / k;
-        // source rect in texture px
-        const sx = (ship.gx + 1) * texPerUnit - (spanX / 2) * texPerUnit;
-        const sy = (ship.gy + 1) * texPerUnit - (spanY / 2) * texPerUnit;
-        const sw = spanX * texPerUnit,
-          sh = spanY * texPerUnit;
-        // smooth upscale: at this deep zoom the haze reads as vast soft cloud
-        // rather than blocky magnified texels.
+        const sx = (ship.gx / S + 1) * texPerUnit - (spanX / 2) * tpu;
+        const sy = (ship.gy / S + 1) * texPerUnit - (spanY / 2) * tpu;
+        const sw = spanX * tpu,
+          sh = spanY * tpu;
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(galaxyTex, sx, sy, sw, sh, 0, 0, W, H);
 
         // ── System nodes (LOD): a real star sprite (by class) when big enough,
         // a class-tinted dot when far/zoomed-out — sized in galaxy units so the
         // sprite grows as you zoom in and reads larger than the ship up close.
-        // Same model as the universe tier (universeRender). ──
+        // Positions spread by WORLD_SPREAD so systems sit further apart. ──
         let near = null,
           nearD = 1e9;
         for (const n of galaxy.nodes) {
-          const d = Math.hypot(n.x - ship.gx, n.y - ship.gy);
+          const wx = n.x * S,
+            wy = n.y * S;
+          const d = Math.hypot(wx - ship.gx, wy - ship.gy);
           if (d < nearD) {
             nearD = d;
             near = n;
           }
-          const [px, py] = project(n.x, n.y);
+          const [px, py] = project(wx, wy);
           const apx = TUNING.STAR_RADIUS_UNITS * 2 * k * (0.7 + 0.5 * (n.mag || 0.5));
           if (px + apx < 0 || px - apx > W || py + apx < 0 || py - apx > H) continue;
           if (apx < 7) {
@@ -414,7 +417,7 @@
           color: '#9cc8f0',
         });
         if (near) {
-          const [nx, ny] = project(near.x, near.y);
+          const [nx, ny] = project(near.x * TUNING.WORLD_SPREAD, near.y * TUNING.WORLD_SPREAD);
           // name the nearest system above its marker
           const labelR = TUNING.STAR_RADIUS_UNITS * pxPerUnit();
           drawText(ctx, near.name || 'SYSTEM', Math.round(nx) + 8, Math.round(ny - labelR) - 4, {
