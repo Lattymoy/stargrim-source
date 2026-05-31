@@ -249,6 +249,7 @@
       <div id="controls">
         <button id="ship-btn">SHIP</button>
         <button id="tune-btn">TUNE</button>
+        <button id="fresh-btn" title="clear caches + reload the latest deploy">FRESH</button>
       </div>
       <div id="mode-tabs">
         <button id="feel-tab" class="on">FEEL</button>
@@ -1417,6 +1418,31 @@
       feelTab.addEventListener('click', () => setMode('feel'));
       combatTab.addEventListener('click', () => setMode('combat'));
       document.getElementById('switch-btn').addEventListener('click', switchTarget);
+
+      // FRESH: bust the gh-pages HTML cache (max-age ~600s) + clear the Cache API and
+      // any service worker, then reload from a one-off URL so the browser can't serve
+      // a stale copy. The simplest reliable way to see the latest deploy on mobile.
+      document.getElementById('fresh-btn').addEventListener('click', async () => {
+        try {
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+          }
+        } catch (err) {
+          void err;
+        }
+        try {
+          if (window.caches) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+        } catch (err) {
+          void err;
+        }
+        const u = new URL(location.href);
+        u.searchParams.set('fresh', Date.now().toString());
+        location.replace(u.toString());
+      });
 
       // ── Flight tuning panel ──
       const SLIDER_DEFS = [
