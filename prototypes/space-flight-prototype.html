@@ -493,16 +493,23 @@
       function step(deltaMs) {
         gameClock.update(deltaMs);
 
+        // frame-independence: the easings below are per-frame fractions tuned at
+        // 60fps. Normalize by the frame ratio so turn/throttle/offset feel the
+        // same at 120Hz, 60Hz, or a janky 30. lerp/drag use 1-(1-k)^f (correct
+        // geometric form); small accel terms scale linearly by f.
+        const f = Math.min(3, deltaMs / 16.6667);
+        const lerpF = (k) => 1 - Math.pow(1 - k, f);
+
         // smooth turn
         const ad = S.targetAngle - S.angle;
         if (Math.abs(ad) > 0.001) {
           let diff = ((ad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          S.angle += diff * TUNING.ANGLE_CHASE;
+          S.angle += diff * lerpF(TUNING.ANGLE_CHASE);
         }
         // speed
         const target =
           S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
-        S.speed += (target - S.speed) * TUNING.SPEED_LERP;
+        S.speed += (target - S.speed) * lerpF(TUNING.SPEED_LERP);
         if (Math.abs(S.speed - target) < 0.005) S.speed = target;
         // move in facing direction
         if (S.speed > 0.01) {
@@ -550,18 +557,18 @@
           maxOffY = H * 0.15,
           shipBaseY = H * 0.52;
         if (joy.active) {
-          S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL;
-          S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL;
+          S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL * f;
+          S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL * f;
         } else {
-          S.shipVelX -= S.shipOffX * TUNING.SHIP_RETURN;
-          S.shipVelY -= S.shipOffY * TUNING.SHIP_RETURN;
+          S.shipVelX -= S.shipOffX * TUNING.SHIP_RETURN * f;
+          S.shipVelY -= S.shipOffY * TUNING.SHIP_RETURN * f;
         }
-        S.shipVelX *= TUNING.SHIP_DRAG;
-        S.shipVelY *= TUNING.SHIP_DRAG;
+        S.shipVelX *= Math.pow(TUNING.SHIP_DRAG, f);
+        S.shipVelY *= Math.pow(TUNING.SHIP_DRAG, f);
         S.shipVelX = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelX));
         S.shipVelY = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelY));
-        S.shipOffX += S.shipVelX;
-        S.shipOffY += S.shipVelY;
+        S.shipOffX += S.shipVelX * f;
+        S.shipOffY += S.shipVelY * f;
         S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
         S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
         if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
@@ -572,7 +579,8 @@
       const hudNear = document.getElementById('hud-near');
       function updateHud() {
         const st = S.speedState === 2 ? 'PULSE' : S.speedState === 1 ? 'CRUISE' : 'STOP';
-        hudStat.textContent = `${st}  hdg ${(((S.angle * 180) / Math.PI) % 360).toFixed(0)}  pos ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
+        const hdg = Math.round(((((S.angle * 180) / Math.PI) % 360) + 360) % 360) % 360;
+        hudStat.textContent = `${st}  hdg ${hdg}  pos ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
         hudNear.textContent = nearbyTarget
           ? `NEAR ${nearbyTarget.name || nearbyTarget.id} (${nearbyTarget.type})`
           : '';
