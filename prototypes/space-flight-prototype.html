@@ -244,6 +244,7 @@
         STREAK: 5, // dust motion-streak length (x per-frame screen motion)
         FIELD_Z: 15, // dust vertical thickness
         PULSE_SHAKE: 2, // camera rumble amplitude at full speed (px)
+        SKY_PARALLAX: 0.12, // how much the distant sky pans with heading (0 = fixed)
         // ── Ship combat (ported 1:1 from the Ship Tuner COMBAT mode) ──
         TARGET_COUNT: 3, // how many enemy ships in play
         ENGAGE_RANGE: 40, // world units: closing inside this starts the ease-in
@@ -304,9 +305,9 @@
           : 0;
         const viewerPos = galaxy.nodes.length ? galaxy.nodes[vi] : { x: 0, y: 0 };
         const neighbors = galaxy.nodes.filter((_, i) => i !== vi);
-        // sky is a FIXED backdrop (drawn at offset 0), so size it to the screen
-        // width — the full 360 of neighbour azimuths then maps into what's visible.
-        const PW = Math.max(360, W);
+        // wider than the screen so the subtle heading parallax has room to pan
+        // without the wrap seam showing; neighbours spread across the full 360.
+        const PW = Math.max(720, W * 3);
         skyPano = renderPanorama(PW, H, seed >>> 0, { galaxy, neighbors, viewerPos });
       }
       const S = {
@@ -762,11 +763,11 @@
         if (shakeAmp > 0.05)
           ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
 
-        // ── Galaxy sky: a FIXED backdrop (nebula reflecting this system's galaxy
-        // + its neighbouring systems as stars). Drawn at a constant offset so it
-        // never pans with heading — a static deep-space sky behind everything. ──
+        // ── Galaxy sky: nebula reflecting this system's galaxy + its neighbouring
+        // systems as stars. Pans only a SMALL fraction of heading (SKY_PARALLAX)
+        // so the distant sky drifts subtly as you turn rather than whipping past. ──
         if (skyPano) {
-          drawPanoramaSlice(ctx, skyPano, 0, W, H);
+          drawPanoramaSlice(ctx, skyPano, camAngle * TUNING.SKY_PARALLAX, W, H);
         }
 
         // ── Near-field dust: parallax motes that streak along their real screen-motion
@@ -1987,6 +1988,7 @@
         { key: 'SHIP_MAX_VEL', min: 0.4, max: 3.0, step: 0.1 },
         { key: 'PULSE_SHAKE', min: 0, max: 6, step: 0.5 },
         { key: 'STREAK', min: 0, max: 12, step: 1 },
+        { key: 'SKY_PARALLAX', min: 0, max: 1, step: 0.02 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
