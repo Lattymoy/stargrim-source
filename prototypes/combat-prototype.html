@@ -1478,6 +1478,54 @@
         HORIZON_FRAC: 0.96, // sun-at-zenith height as a fraction of the sky band
       };
       const TAU = Math.PI * 2;
+      // Ground + mid-distance "outskirts" layer, lit by the same sun as the sky.
+      const SURF = {
+        FLOOR_MUL: 0.62, // walkable ground brightness vs the body's base colour
+        FORE_MUL: 0.34, // near foreground (below the corridor)
+        EDGE_MUL: 0.95, // far edge highlight line
+        LIP_MUL: 0.18, // near edge shadow line
+        STRIPE_MUL: 0.5, // scrolling motion striations
+        SPECK_MUL: 0.78, // scattered surface specks/rocks
+        RIDGE_FAR_PAR: 0.16, // far outskirts ridge parallax per walked px
+        RIDGE_NEAR_PAR: 0.32, // near outskirts ridge parallax
+        RIDGE_FAR_HAZE: 0.72, // 0..1 blend toward sky horizon (atmosphere)
+        RIDGE_NEAR_HAZE: 0.4,
+      };
+      // Sun lighting + base palette stashed by drawSky each frame so the ground +
+      // outskirts share ONE consistent light (drawSky runs first in drawArena).
+      const SURF_LIGHT = {
+        day: 1,
+        dusk: 0,
+        night: 0,
+        sunElev: 1,
+        sunX: 0,
+        base: [120, 120, 115],
+        horiz: [120, 150, 175],
+      };
+      // Apply the current sun light to a base [r,g,b]: night darkens + blue-shifts,
+      // dusk warms. Returns [r,g,b].
+      function groundShadeRGB(base, mul) {
+        const b = (0.26 + 0.74 * SURF_LIGHT.day) * mul;
+        let r = base[0] * b,
+          g = base[1] * b,
+          bl = base[2] * b;
+        const n = SURF_LIGHT.night;
+        r = r * (1 - n) + (r * 0.35 + 14) * n;
+        g = g * (1 - n) + (g * 0.4 + 20) * n;
+        bl = bl * (1 - n) + (bl * 0.55 + 42) * n;
+        const d = SURF_LIGHT.dusk * 0.5;
+        r += (255 - r) * d * 0.4;
+        bl -= bl * d * 0.3;
+        return [
+          Math.max(0, Math.min(255, r)) | 0,
+          Math.max(0, Math.min(255, g)) | 0,
+          Math.max(0, Math.min(255, bl)) | 0,
+        ];
+      }
+      function groundShade(base, mul) {
+        const c = groundShadeRGB(base, mul);
+        return `rgb(${c[0]},${c[1]},${c[2]})`;
+      }
       const skySeed = getDefaultSeed();
       const skySystem = getSystem(skySeed);
       // Standable surfaces: every planet + every moon, in orbital order.
@@ -1567,6 +1615,14 @@
           Math.round(lerp(12, 150, day) + dusk * 50),
           Math.round(lerp(22, 175, day) + dusk * 10),
         ];
+        // share this frame's light + the surface body's palette with the ground/outskirts
+        SURF_LIGHT.day = day;
+        SURF_LIGHT.dusk = dusk;
+        SURF_LIGHT.night = Math.max(0, Math.min(1, -sun.elev / 0.3));
+        SURF_LIGHT.sunElev = sun.elev;
+        SURF_LIGHT.sunX = sun.x;
+        SURF_LIGHT.base = B.color || [120, 120, 115];
+        SURF_LIGHT.horiz = horizCol;
         const grad = ctx.createLinearGradient(0, 0, 0, horizonY);
         grad.addColorStop(0, `rgb(${topCol[0]},${topCol[1]},${topCol[2]})`);
         grad.addColorStop(1, `rgb(${horizCol[0]},${horizCol[1]},${horizCol[2]})`);
@@ -1574,7 +1630,7 @@
         ctx.fillRect(-16, -16, W + 32, horizonY + 16); // overscan covers screen-shake edges
 
         // Night starfield (fades in as the sun drops below the horizon).
-        const night = Math.max(0, Math.min(1, -sun.elev / 0.3));
+        const night = SURF_LIGHT.night;
         if (night > 0.02) {
           for (let i = 0; i < 90; i++) {
             const sxp = (hashStr('sx' + i) % 1000) / 1000;
@@ -1634,6 +1690,51 @@
           ctx.fill();
         }
       }
+      // Mid-distance terrain: the planetary outskirts receding to the horizon.
+      // Two seeded ridgelines that parallax slower than the ground and haze into
+      // the sky, bridging the sky band and the ground you stand on. Drawn after
+      // the sky, before the floor (the floor fill covers anything below `top`).
+      function drawOutskirts(top, camFloat) {
+        const base = SURF_LIGHT.base;
+        const horiz = SURF_LIGHT.horiz;
+        const layers = [
+          {
+            par: SURF.RIDGE_FAR_PAR,
+            haze: SURF.RIDGE_FAR_HAZE,
+            amp: 9,
+            baseY: top - 16,
+            mul: 0.5,
+            seed: surfaceIdx * 2 + 1,
+          },
+          {
+            par: SURF.RIDGE_NEAR_PAR,
+            haze: SURF.RIDGE_NEAR_HAZE,
+            amp: 14,
+            baseY: top - 7,
+            mul: 0.42,
+            seed: surfaceIdx * 2 + 7,
+          },
+        ];
+        for (const L of layers) {
+          const g = groundShadeRGB(base, L.mul);
+          const col = [
+            Math.round(g[0] * (1 - L.haze) + horiz[0] * L.haze),
+            Math.round(g[1] * (1 - L.haze) + horiz[1] * L.haze),
+            Math.round(g[2] * (1 - L.haze) + horiz[2] * L.haze),
+          ];
+          ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+          const a = L.seed * 0.7,
+            b = L.seed * 1.3 + 2,
+            c = L.seed * 2.1 + 5;
+          for (let x = -16; x < W + 16; x += 2) {
+            const wx = (x + camFloat * L.par) * 0.012;
+            const h =
+              Math.sin(wx + a) * 0.5 + Math.sin(wx * 2.3 + b) * 0.3 + Math.sin(wx * 0.6 + c) * 0.2;
+            const y = Math.round(L.baseY - h * L.amp);
+            ctx.fillRect(x, y, 2, top - y + 2);
+          }
+        }
+      }
       function cycleSurface() {
         if (!surfaces.length) return;
         surfaceIdx = (surfaceIdx + 1) % surfaces.length;
@@ -1650,19 +1751,23 @@
         // Overscan margin so the screen-shake translate never reveals
         // unpainted canvas at the shifted edges.
         const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
+        const camFloat = camFollowX + lookAheadX;
         // far wall (above the corridor) -> orbital sky (parallax + true time-of-day).
         // The floor + foreground fills below paint over any sub-horizon spill.
-        drawSky(top, camFollowX + lookAheadX);
-        // floor band (the corridor)
-        ctx.fillStyle = '#1b2030';
+        drawSky(top, camFloat);
+        // mid-distance planetary outskirts bridging the sky and the ground
+        drawOutskirts(top, camFloat);
+        // floor band (the corridor) - the surface you stand on, themed to the
+        // body's own colour and lit by the same sun as the sky.
+        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.FLOOR_MUL);
         ctx.fillRect(-M, top, W + 2 * M, bot - top);
         // near foreground (below the corridor)
-        ctx.fillStyle = '#0c0e15';
+        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.FORE_MUL);
         ctx.fillRect(-M, bot, W + 2 * M, H - bot + M);
         // wall base + floor near edge highlight lines
-        ctx.fillStyle = '#2a3145';
+        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.EDGE_MUL);
         ctx.fillRect(-M, top - 2, W + 2 * M, 2);
-        ctx.fillStyle = '#0a0c12';
+        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.LIP_MUL);
         ctx.fillRect(-M, bot, W + 2 * M, 2);
         // Sub-pixel floor scroll: stripes use the FLOAT camera position
         // (camFollowX + lookAheadX) instead of the rounded integer, so
@@ -1670,9 +1775,8 @@
         // the non-half-integer x positions softens the transition into
         // smooth motion - actors stay pixel-snapped against camX.
         const stripe = 32;
-        const camFloat = camFollowX + lookAheadX;
         const off = -((camFloat % stripe) + stripe) % stripe;
-        ctx.strokeStyle = '#232a3c';
+        ctx.strokeStyle = groundShade(SURF_LIGHT.base, SURF.STRIPE_MUL);
         ctx.lineWidth = 1;
         for (let x = off; x < W; x += stripe) {
           const xi = x + 0.5; // float position - intentionally not floored
@@ -1680,6 +1784,19 @@
           ctx.moveTo(xi, top);
           ctx.lineTo(xi, bot);
           ctx.stroke();
+        }
+        // Scattered surface specks/rocks for texture - deterministic in world
+        // space, scrolling with the camera so the ground reads as real terrain.
+        ctx.fillStyle = groundShade(SURF_LIGHT.base, SURF.SPECK_MUL);
+        const cw = Math.ceil(camFloat);
+        const first = cw - 24;
+        for (let wx = first - (((first % 24) + 24) % 24); wx < cw + W + 24; wx += 24) {
+          const hsh = hashStr('rk' + wx);
+          const sx = wx - camFloat + (hsh % 24);
+          if (sx < -2 || sx > W + 2) continue;
+          const sy = top + 6 + ((hsh >> 5) % (bot - top - 10));
+          const sz = 1 + ((hsh >> 11) & 1);
+          ctx.fillRect(Math.round(sx), sy, sz, sz);
         }
       }
 
