@@ -20,7 +20,8 @@ Sources: [[Game Vision]], [[Ships]] (stats + form), [[Ship Sprite System]],
 
 Fought in the forward chase-cam flight (the [[Ship Sprite System]] ship under
 the tuned flight feel). Arcade space combat, inspiration from modern arcade
-space shooters. Two encounter types:
+space shooters. **Two combat modes:** the flank duel (single source / boss) and
+lane mode (multiple opponents). Plus boss limbs as a layer on the duel.
 
 **1. Standard combat - fixed-camera flank duel.**
 
@@ -51,13 +52,30 @@ space shooters. Two encounter types:
   enemy re-renders from that facing (discrete front / side / rear views, not a
   spin), so position is tactical. Up / down is vertical dodge.
 - Committed until the enemy is dead - no flee, no disengage.
-- **Multiple enemies:** tap a button to switch which one you face.
+- This mode is for **single-source / boss** fights. Facing **multiple opponents**
+  is handled by Lane mode below (not the in-duel tap-to-switch).
 
 **2. Boss encounters - destructible limbs.**
 
 - Larger enemies have separate **limbs** that must be damaged; damaging limbs
   slowly **drains the boss's health**.
 - **Tapping a highlighted limb** reorients + locks onto that limb.
+
+**3. Lane mode - one lane, multiple opponents (DRAFT, not built).**
+
+The arcade-shooter counterpart to the duel, for when you face many ships at once.
+
+- **Same entry as the duel:** you lock onto a lead enemy in the distance and ease
+  in with the same approach + ease-in + hard stop. On entering (the engage), **other
+  ships fly in** if applicable - the engagement populates the lane.
+- **No rotation / no flank.** Unlike the duel you do **not** orbit; the framing is a
+  single fixed lane. Left/right is pure **strafe/dodge within the lane** (the ship
+  moves in the lane), not flank - the orbital camera is off here.
+- Same forward framing + auto-fire; you dodge incoming fire and clear the opponents
+  that stream into the lane.
+- Open: exact opponent cadence (one-at-a-time vs several at once), lane bounds, how
+  it picks the lead target. Intentionally **not fleshed out yet** - this captures the
+  direction only.
 
 **Shared rules (CANON):**
 
