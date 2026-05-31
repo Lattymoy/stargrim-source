@@ -270,6 +270,11 @@
       } from '../src/space/map/galaxyRender.js';
       import { UNIVERSE_RENDER_TUNING, renderUniverse } from '../src/space/map/universeRender.js';
       import { STAR_MAP_TUNING, renderStarMap } from '../src/space/map/starMap.js';
+      import {
+        getSchematicBundle,
+        drawSchematic,
+        fitView,
+      } from '../src/space/map/schematicRender.js';
       import { scaleFor, shipPxFor, shipLengths, formatSize } from '../src/space/scale.js';
       import { STATION_ACCENTS } from '../src/space/celestial/palette.js';
       import { hexRgb } from '../src/space/celestial/palette.js';
@@ -811,6 +816,57 @@
             }),
           post: null,
         },
+        schematic: {
+          label: 'SCHEMATIC',
+          // tunables map onto LAYOUT_DEFAULTS overrides for the schematic engine
+          tuning: {
+            PITCH: 64,
+            FIRST_GAP: 52,
+            SPINE_Y: 70,
+            PLANET_MAX: 18,
+            STAR_MAX: 26,
+            MOON_PITCH: 16,
+          },
+          ranges: {
+            PITCH: [40, 96, 2],
+            FIRST_GAP: [32, 80, 2],
+            SPINE_Y: [40, 110, 2],
+            PLANET_MAX: [10, 28, 1],
+            STAR_MAX: [16, 36, 1],
+            MOON_PITCH: [10, 28, 1],
+          },
+          variants: ['system'],
+          variantLabel: 'VIEW',
+          sliders: ['PITCH', 'FIRST_GAP', 'SPINE_Y', 'PLANET_MAX', 'STAR_MAX', 'MOON_PITCH'],
+          // renders the canonical schematic (getSchematicBundle + drawSchematic, no
+          // logic fork) into a square buffer the editor can centre + scale like any body.
+          render: (seed, rot, T) => {
+            const N = 320;
+            const c = document.createElement('canvas');
+            c.width = N;
+            c.height = N;
+            const cx2 = c.getContext('2d');
+            const bundle = getSchematicBundle(seed >>> 0, {
+              layout: {
+                pitchX: T.PITCH,
+                firstGapX: T.FIRST_GAP,
+                spineY: T.SPINE_Y,
+                bodyMaxR: T.PLANET_MAX,
+                starMaxR: T.STAR_MAX,
+                moonPitch: T.MOON_PITCH,
+              },
+            });
+            // fit the whole system into the square buffer (the editor scales it up)
+            const view = fitView(bundle.layout.bounds, N, N, {
+              mode: 'fit',
+              pad: 8,
+              align: 'center',
+            });
+            drawSchematic(cx2, bundle, view, N, N, {});
+            return { canvas: c, N, surfaceR: N / 2 };
+          },
+          post: null,
+        },
       };
       const BODY_KEYS = Object.keys(BODIES);
       const RANGES = {
@@ -1032,7 +1088,13 @@
         ctx.drawImage(bodyC, dx, dy, drawN, drawN);
         let scaleNote = '';
         if (showScale)
-          scaleNote = drawScaleOverlay(cxs, cys, surfaceR * scale, BODY_KEYS[bodyIdx], bd.variants[vi]);
+          scaleNote = drawScaleOverlay(
+            cxs,
+            cys,
+            surfaceR * scale,
+            BODY_KEYS[bodyIdx],
+            bd.variants[vi],
+          );
         document.getElementById('hud-ttl').textContent = `${bd.label}  ${bd.variants[vi]}`;
         document.getElementById('hud-sub').textContent =
           `seed ${seed}   native ${N}px   x${scale}${scaleNote}`;

@@ -215,8 +215,18 @@ new visual treatment ships a before/after gallery.
    ED-style selection reticle (glow halo + ring + corner brackets). THEME spineGlow/
    vignette/scanline. Bodies stay crisp. Before/after gallery at
    `public/visual-changes/system-schematic/holographic-polish/`. Verified via Playwright.
-9. **Wire into the map shell** — replace `renderStarMap` in the [[Space Map Arc]]
-   Phase 5 shell; hook descend/ascend + the stargate exit + the flight view.
+9. **Wire into the map shell** — [PARTIAL 2026-05-30] The live app mounts only
+   Boot + Title scenes; the [[Space Map Arc]] Phase 5 map shell that this piece
+   targeted was never built, and `renderStarMap` has a single consumer (the
+   class-editor dev tuner), so there is no live scene to wire into yet. Done now:
+   the schematic is added as a first-class **SCHEMATIC** view in `editors/class-editor.html`
+   (alongside the legacy `starmap` view), reusing `getSchematicBundle` + `drawSchematic`
+   verbatim — no logic fork — with TUNE sliders mapped to `LAYOUT_DEFAULTS` overrides
+   (PITCH, FIRST_GAP, SPINE_Y, PLANET_MAX, STAR_MAX, MOON_PITCH). This makes the
+   schematic the canonical, tunable system-map module. **DEFERRED (Mac-approved):**
+   the actual scene-wiring (replace `renderStarMap` in a real shell; hook
+   descend/ascend + stargate exit + flight view) belongs to Space Map Arc Phase 5
+   when that shell is built — it wires to the schematic, not the legacy top-down map.
 
 Each piece ships independently and verified before the next. Pieces 1-2 are
 decision-free foundation; 3+ are visual and lead-driven against this philosophy.
