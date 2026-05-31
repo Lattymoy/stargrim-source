@@ -96,7 +96,7 @@
 
       // ── Galaxy texture: rendered ONCE at high res (full disc), then a camera
       // window is blitted each frame. The galaxy is static; only the camera moves.
-      const TEX = 2000; // galaxy texture resolution (unit disc -> TEX px); high so
+      const TEX = 3200; // galaxy texture resolution (unit disc -> TEX px); high so
       // the zoomed-in view resolves real arm/haze detail (galaxyDensity is continuous)
       let seed = 0x51a2b;
       let typeIdx = -1; // -1 = seed picks; else force GALAXY_TYPES[typeIdx]
@@ -172,10 +172,10 @@
         angle: -Math.PI / 2, // facing (sprite points "up" at angle -PI/2)
       };
       const TUNING = {
-        VIEW_UNITS: 0.28, // galaxy units visible across the screen width (zoomed in)
-        ACCEL: 0.0000016, // velocity gain toward stick (units / ms^2)
+        VIEW_UNITS: 0.1, // galaxy units visible across the screen width (zoomed in)
+        ACCEL: 0.0000048, // velocity gain toward stick (units / ms^2)
         DRAG: 0.992, // per-frame-ish velocity damping
-        MAX_VEL: 0.0006, // top speed (units / ms)
+        MAX_VEL: 0.0018, // top speed (units / ms) — scaled for the close zoom
         SHIP_PX: 1.8, // ship sprite scale (screen px per sprite cell)
         TURN_EASE: 0.18, // facing ease toward velocity direction
       };
