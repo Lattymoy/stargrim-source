@@ -780,7 +780,7 @@
               const pz = (cellHash(cx, cy, i * 4 + 2) - 0.5) * TUNING.FIELD_Z;
               const now = projDust(px, py, pz, camX, camY, cosA, sinA);
               if (!now || now.vy > TUNING.FIELD_CLIP) continue;
-              if (now.x < -4 || now.x > W + 4 || now.y < -4 || now.y > H * 0.84) continue;
+              if (now.x < -4 || now.x > W + 4 || now.y < -4 || now.y > H + 4) continue;
               const vy = now.vy;
               const bBase = 120 + cellHash(cx, cy, i * 4 + 7) * 135;
               const tw = 0.78 + 0.22 * Math.sin(time * (1 + cellHash(cx, cy, i * 4 + 5) * 2) + px);
