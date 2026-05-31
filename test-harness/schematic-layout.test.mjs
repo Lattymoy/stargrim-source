@@ -1,0 +1,288 @@
+// System schematic layout (pure geometry) + the ecosystem band model.
+// Determinism, orbital-order placement, no-overlap, moon sub-columns, gate
+// terminus, band contiguity + spatial consistency with orbit classification,
+// bounds containment, and forward-proofing to dense systems.
+// See docs/bible/02-Roadmap/System Schematic Arc.md (Piece 2).
+
+import { generateSystem } from '../src/space/systemGenerator.js';
+import { layoutSystem, LAYOUT_DEFAULTS } from '../src/space/map/schematicLayout.js';
+import { habitableBand, classifyOrbit, hasHabitableBand } from '../src/space/ecosystem.js';
+
+let pass = 0;
+let fail = 0;
+const ok = (n, c) => {
+  if (typeof c === 'function') c = c();
+  if (c) pass++;
+  else {
+    fail++;
+    console.error('FAIL:', n);
+  }
+};
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// ── ecosystem ──
+ok('habitableBand scales with reach', () => {
+  const a = habitableBand('yellow_dwarf', 1000);
+  return a && Math.abs(a.inner - 450) < 1e-6 && Math.abs(a.outer - 720) < 1e-6;
+});
+ok('red dwarf band tighter + closer than yellow', () => {
+  const r = habitableBand('red_dwarf', 1000);
+  const y = habitableBand('yellow_dwarf', 1000);
+  return r.inner < y.inner && r.outer < y.outer;
+});
+ok(
+  'neutron star has no band -> hostile',
+  () =>
+    habitableBand('neutron_star', 1000) === null &&
+    !hasHabitableBand('neutron_star') &&
+    classifyOrbit(500, 'neutron_star', 1000) === 'hostile',
+);
+ok('classifyOrbit zones', () => {
+  const ref = 1000; // yellow band [450,720]
+  return (
+    classifyOrbit(200, 'yellow_dwarf', ref) === 'scorched' &&
+    classifyOrbit(600, 'yellow_dwarf', ref) === 'habitable' &&
+    classifyOrbit(900, 'yellow_dwarf', ref) === 'frozen'
+  );
+});
+ok('unknown class falls back to a band', () => habitableBand('weird_class', 1000) !== null);
+
+// ── layout determinism ──
+ok('layout deterministic', () =>
+  eq(layoutSystem(generateSystem(7)), layoutSystem(generateSystem(7))),
+);
+
+// ── orbital order + no horizontal overlap ──
+ok('nodes in orbital order, x strictly increasing', () => {
+  for (let s = 0; s < 300; s++) {
+    const L = layoutSystem(generateSystem(s));
+    for (let i = 1; i < L.nodes.length; i++) {
+      if (L.nodes[i].orbitRadius < L.nodes[i - 1].orbitRadius) return false;
+      if (L.nodes[i].x <= L.nodes[i - 1].x) return false;
+    }
+  }
+  return true;
+});
+ok('adjacent nodes never overlap horizontally', () => {
+  for (let s = 0; s < 300; s++) {
+    const L = layoutSystem(generateSystem(s));
+    for (let i = 1; i < L.nodes.length; i++) {
+      const gap = L.nodes[i].x - L.nodes[i - 1].x;
+      if (gap < L.nodes[i].r + L.nodes[i - 1].r) return false;
+    }
+    // star vs first node
+    if (L.nodes.length) {
+      const gap = L.nodes[0].x - L.star.x;
+      if (gap < L.nodes[0].r + L.star.r) return false;
+    }
+  }
+  return true;
+});
+
+// ── moon sub-columns ──
+ok('moons hang below spine in parent column, stacked, stems consistent', () => {
+  for (let s = 0; s < 400; s++) {
+    const L = layoutSystem(generateSystem(s));
+    for (const n of L.nodes) {
+      let prevBottom = n.y + n.r;
+      for (const m of n.moons) {
+        if (m.x !== n.x) return false; // same column
+        if (m.y - m.r <= n.y) return false; // below the spine/parent
+        if (m.stemFromY !== n.y + n.r) return false; // stem from parent edge
+        if (Math.abs(m.stemToY - (m.y - m.r)) > 1e-6) return false; // stem to moon top
+        if (m.y - m.r < prevBottom - 1e-6) return false; // no overlap with previous
+        prevBottom = m.y + m.r;
+      }
+    }
+  }
+  return true;
+});
+
+// ── gate terminus ──
+ok('gate sits at the far right of the spine', () => {
+  for (let s = 0; s < 200; s++) {
+    const L = layoutSystem(generateSystem(s));
+    if (!L.gate) continue;
+    const lastX = L.nodes.length ? L.nodes[L.nodes.length - 1].x : L.star.x;
+    if (L.gate.x <= lastX) return false;
+  }
+  return true;
+});
+
+// ── bands: contiguous, ordered, cover [minX,maxX] ──
+ok('bands tile [minX,maxX] contiguously', () => {
+  for (let s = 0; s < 300; s++) {
+    const L = layoutSystem(generateSystem(s));
+    if (!L.bands.length) return false;
+    if (Math.abs(L.bands[0].xFrom - L.bounds.minX) > 1e-6) return false;
+    if (Math.abs(L.bands[L.bands.length - 1].xTo - L.bounds.maxX) > 1e-6) return false;
+    for (let i = 1; i < L.bands.length; i++) {
+      if (Math.abs(L.bands[i].xFrom - L.bands[i - 1].xTo) > 1e-6) return false; // contiguous
+    }
+    for (const b of L.bands) if (b.xTo < b.xFrom - 1e-6) return false; // non-negative width
+  }
+  return true;
+});
+
+// ── band <-> orbit classification spatial consistency ──
+ok('each node sits in the band matching its orbit classification', () => {
+  for (let s = 0; s < 300; s++) {
+    const sys = generateSystem(s);
+    const L = layoutSystem(sys);
+    const cls = sys.center.class;
+    for (const n of L.nodes) {
+      const zone = classifyOrbit(n.orbitRadius, cls, L.refRadius);
+      // find the band containing n.x (inclusive)
+      const band = L.bands.find((b) => n.x >= b.xFrom - 1e-6 && n.x <= b.xTo + 1e-6);
+      if (!band) return false;
+      // habitable nodes must land in the habitable band; scorched/frozen likewise.
+      // (boundary nodes can touch two bands; require the matching kind to be one of them)
+      const touching = L.bands
+        .filter((b) => n.x >= b.xFrom - 1e-3 && n.x <= b.xTo + 1e-3)
+        .map((b) => b.kind);
+      if (!touching.includes(zone)) {
+        console.error('  seed', s, 'node', n.name, 'zone', zone, 'bands', touching);
+        return false;
+      }
+    }
+  }
+  return true;
+});
+
+// ── bounds containment ──
+ok('all elements fit within bounds', () => {
+  for (let s = 0; s < 300; s++) {
+    const L = layoutSystem(generateSystem(s));
+    const within = (x, y, r) =>
+      x - r >= L.bounds.minX - 1e-6 &&
+      x + r <= L.bounds.maxX + 1e-6 &&
+      y - r >= L.bounds.minY - 1e-6 &&
+      y + r <= L.bounds.maxY + 1e-6;
+    if (!within(L.star.x, L.star.y, L.star.r)) return false;
+    for (const n of L.nodes) {
+      if (!within(n.x, n.y, n.r)) return false;
+      for (const m of n.moons) if (!within(m.x, m.y, m.r)) return false;
+    }
+    if (L.gate && !within(L.gate.x, L.gate.y, L.gate.r)) return false;
+    if (L.belt && !within(L.belt.x, L.belt.y, L.belt.r)) return false;
+  }
+  return true;
+});
+
+// ── sparse system (1 planet, no moon, no gate) ──
+ok('sparse system lays out cleanly', () => {
+  const sys = {
+    seed: 1,
+    name: 'SOLO-1',
+    center: { id: 'star_1', class: 'yellow_dwarf', size: 60, color: [240, 220, 100] },
+    planets: [
+      {
+        id: 'planet_0',
+        name: 'Lone',
+        type: 'barren',
+        typeName: 'Barren',
+        size: 70,
+        color: [110, 100, 90],
+        orbitRadius: 300,
+      },
+    ],
+  };
+  const L = layoutSystem(sys);
+  return L.nodes.length === 1 && L.gate === null && L.bands.length >= 1 && L.bounds.w > 0;
+});
+
+// ── empty system (star only) ──
+ok('star-only system lays out cleanly', () => {
+  const L = layoutSystem({
+    seed: 2,
+    name: 'EMPTY',
+    center: { class: 'red_dwarf', size: 40, color: [255, 120, 90] },
+    planets: [],
+  });
+  return L.nodes.length === 0 && L.bands.length >= 1 && L.bounds.w > 0;
+});
+
+// ── forward-proof: dense system, multi-moon ──
+ok('dense system (10 planets, multi-moon) lays out without overlap', () => {
+  const planets = [];
+  for (let i = 0; i < 10; i++) {
+    const moons = [];
+    const nm = i % 3; // 0,1,2 moons
+    for (let j = 0; j < nm; j++)
+      moons.push({
+        id: `moon_${i}_${j}`,
+        name: `M${i}${j}`,
+        size: 25 + j * 5,
+        color: [120, 120, 110],
+        orbitRadius: 20 + j * 10,
+      });
+    planets.push({
+      id: `planet_${i}`,
+      name: `P${i}`,
+      type: 'barren',
+      typeName: 'Barren',
+      size: 40 + i * 8,
+      color: [120, 110, 100],
+      orbitRadius: 150 + i * 90,
+      moons,
+    });
+  }
+  const sys = {
+    seed: 99,
+    name: 'DENSE',
+    center: { id: 'star_99', class: 'blue_giant', size: 68, color: [150, 180, 255] },
+    planets,
+    stargate: { id: 'gate_99', name: 'DENSE Bridge', x: 0, y: 1100 },
+  };
+  let threw = false;
+  let L;
+  try {
+    L = layoutSystem(sys);
+  } catch {
+    threw = true;
+  }
+  if (threw || !L) return false;
+  if (L.nodes.length !== 10) return false;
+  for (let i = 1; i < L.nodes.length; i++)
+    if (L.nodes[i].x - L.nodes[i - 1].x < L.nodes[i].r + L.nodes[i - 1].r) return false;
+  // total moons == 0+1+2+0+1+2+0+1+2+0 = 9
+  const totalMoons = L.nodes.reduce((s, n) => s + n.moons.length, 0);
+  return totalMoons === 9 && L.gate && L.gate.x > L.nodes[9].x;
+});
+
+// ── belt placement (between correct neighbors via radius->x) ──
+ok('belt lands between the nodes bracketing its orbit', () => {
+  const sys = {
+    seed: 3,
+    name: 'BELTSYS',
+    center: { id: 'star_3', class: 'yellow_dwarf', size: 60, color: [240, 220, 100] },
+    planets: [
+      {
+        id: 'planet_0',
+        name: 'In',
+        type: 'scorched',
+        typeName: 'Scorched',
+        size: 60,
+        color: [190, 90, 55],
+        orbitRadius: 200,
+      },
+      {
+        id: 'planet_1',
+        name: 'Out',
+        type: 'ice',
+        typeName: 'Ice',
+        size: 70,
+        color: [150, 200, 230],
+        orbitRadius: 800,
+      },
+    ],
+    asteroidBelt: { orbitRadius: 500, width: 60, density: 30 },
+  };
+  const L = layoutSystem(sys);
+  if (!L.belt) return false;
+  // belt orbit 500 is between planet orbits 200 and 800 -> belt.x between their x
+  return L.belt.x > L.nodes[0].x && L.belt.x < L.nodes[1].x;
+});
+
+console.log(`\nschematic-layout: ${pass} passed, ${fail} failed`);
+if (fail > 0) process.exit(1);

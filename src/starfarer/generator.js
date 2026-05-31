@@ -159,7 +159,8 @@ export function generate(seed, options = {}) {
     missionsFailed: 0,
     kills: 0,
     bloodMarksRecovered: 0,
-    recruitedAt: Date.now(),
+    // recruitedAt is stamped by the roster at the recruitment moment (createRoster
+    // / recruit), NOT here — generate() must stay purely seeded + deterministic.
     // deferred: equipment, appearance — see Starfarers.md (left behind in Piece 1)
   };
   return surv;

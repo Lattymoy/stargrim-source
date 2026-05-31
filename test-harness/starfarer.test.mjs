@@ -37,6 +37,10 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ── determinism ──
 ok('same seed -> identical starfarer', () => eq(generate(12345), generate(12345)));
+ok(
+  'generate is pure: no runtime timestamp (recruitedAt is roster-stamped)',
+  () => generate(1).recruitedAt === undefined,
+);
 ok('different seeds differ', () => !eq(generate(1), generate(2)));
 
 // sequential seeds must NOT collapse (the avalanche-mix guard) — expect variety

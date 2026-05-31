@@ -47,6 +47,7 @@ export function rollStarterCandidates(seed, count = 3, gradePool = null) {
 export function createRoster(starter) {
   if (!starter) return { starfarers: [], activeId: null };
   starter.deployed = true;
+  if (starter.recruitedAt == null) starter.recruitedAt = Date.now();
   return { starfarers: [starter], activeId: starter.id };
 }
 
@@ -84,6 +85,7 @@ export function setActive(roster, id) {
  */
 export function recruit(roster, starfarer) {
   if (!roster || !Array.isArray(roster.starfarers) || !starfarer) return false;
+  if (starfarer.recruitedAt == null) starfarer.recruitedAt = Date.now();
   roster.starfarers.push(starfarer);
   if (!getActive(roster)) setActive(roster, starfarer.id);
   return true;

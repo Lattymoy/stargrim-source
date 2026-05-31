@@ -155,10 +155,16 @@ new visual treatment ships a before/after gallery.
 
 1. **Pixel text system** — the font + `drawText`. Standalone-tunable, harness/eye
    verified. The foundation every label uses.
-2. **Layout engine (pure)** — `layoutSystem(sys, opts) -> { star, nodes, moons,
-   stations, gate, bands, bounds }`: pure geometry, orbital-order placement on the
-   spine + sub-columns + band zones. Deterministic, harness-tested (no overlaps,
-   forward-proofed to N bodies/moons). No rendering.
+2. **Layout engine (pure)** — [SHIPPED 2026-05-30] `src/space/map/schematicLayout.js`
+   `layoutSystem(sys, opts) -> { star, nodes, belt, gate, bands, spine, bounds }`:
+   pure geometry, even-spaced bodies in orbital order + moon sub-columns, a
+   piecewise radius->x map so the band wash + belt land at true orbital position,
+   rank-clamped sizes. Habitable-band wash zones from the new `src/space/ecosystem.js`
+   (`habitableBand` + `classifyOrbit`, the first ecosystem-gradient slice, also
+   advancing [[Universe Objects]]). Harness `schematic-layout.test.mjs` (17, in
+   `test:fast`): orbital order, no-overlap, moon columns, gate terminus, band
+   contiguity + spatial consistency with orbit classification, bounds containment,
+   sparse/empty/dense/belt forward-proofing. No rendering.
 3. **Spine + bodies** — draw the spine line, band wash, and `renderBody` sprites at
    their nodes. The visible skeleton.
 4. **Label layer** — name / type / distance stacks in the pixel font, ED-grammar

@@ -228,10 +228,14 @@ survival sim all read - one definition, no drift:
 - An **object taxonomy module** (e.g. `src/space/objects/taxonomy.js`):
   category, class, default traits, and the function/influence metadata
   (resource kinds, hazard type + radius, can-land, dockable, travel-node).
-- The **ecosystem function** (e.g. `src/space/ecosystem.js`):
-  `ecosystem(orbitRadius, starClass) -> { band, type, hazards, resources }`,
-  pure + deterministic. `generateSystem` calls it so a world's type is a
-  consequence of its place, not an independent roll.
+- The **ecosystem function** (`src/space/ecosystem.js`): **first slice BUILT
+  2026-05-30** — `habitableBand(starClass, refRadius)` + `classifyOrbit(orbitRadius,
+  starClass, refRadius) -> scorched|habitable|frozen|hostile`, pure + deterministic,
+  bands as per-class fractions of the system's outer reach (PROPOSED numbers).
+  Built for the System Schematic's habitable-band wash ([[System Schematic Arc]]).
+  STILL OPEN: the full `ecosystem(orbitRadius, starClass) -> { band, type, hazards,
+  resources }` (type/hazards/resources) and having `generateSystem` call it so a
+  world's type is a consequence of its place, not an independent roll.
 - The map/renderer read taxonomy for icons/labels/visual hooks; the sim reads
   it for hazards, resources, and interactions.
 
