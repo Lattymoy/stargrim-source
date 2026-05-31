@@ -96,7 +96,8 @@
 
       // ── Galaxy texture: rendered ONCE at high res (full disc), then a camera
       // window is blitted each frame. The galaxy is static; only the camera moves.
-      const TEX = 900; // galaxy texture resolution (unit disc -> TEX px)
+      const TEX = 2000; // galaxy texture resolution (unit disc -> TEX px); high so
+      // the zoomed-in view resolves real arm/haze detail (galaxyDensity is continuous)
       let seed = 0x51a2b;
       let typeIdx = -1; // -1 = seed picks; else force GALAXY_TYPES[typeIdx]
       let galaxy = null;
@@ -119,17 +120,19 @@
         galaxyTex.width = res.canvas.width;
         galaxyTex.height = res.canvas.height;
         galaxyTex.getContext('2d').drawImage(res.canvas, 0, 0);
-        // drop the ship on a node near the disc centre so there's galaxy around it
+        // drop the ship on a node out in the ARMS (mid-radius), not the core —
+        // so you see spiral structure around you, not the central black hole.
         let best = null,
-          bestD = 1e9;
+          bestScore = 1e9;
         for (const n of galaxy.nodes) {
-          const d = Math.hypot(n.x, n.y);
-          if (d < bestD) {
-            bestD = d;
+          const r = Math.hypot(n.x, n.y);
+          const score = Math.abs(r - 0.55); // prefer ~0.55 out from centre
+          if (score < bestScore) {
+            bestScore = score;
             best = n;
           }
         }
-        ship.gx = best ? best.x : 0;
+        ship.gx = best ? best.x : 0.55;
         ship.gy = best ? best.y : 0;
         ship.vx = 0;
         ship.vy = 0;
@@ -169,7 +172,7 @@
         angle: -Math.PI / 2, // facing (sprite points "up" at angle -PI/2)
       };
       const TUNING = {
-        VIEW_UNITS: 0.9, // galaxy units visible across the screen width (zoom)
+        VIEW_UNITS: 0.28, // galaxy units visible across the screen width (zoomed in)
         ACCEL: 0.0000016, // velocity gain toward stick (units / ms^2)
         DRAG: 0.992, // per-frame-ish velocity damping
         MAX_VEL: 0.0006, // top speed (units / ms)
