@@ -55,6 +55,10 @@ export const THEME = {
     gas_giant: 'rgba(226,190,132,0.92)',
   },
   labelTypeDefault: 'rgba(160,190,215,0.88)',
+  labelMoon: 'rgba(150,166,196,0.78)',
+  labelStation: 'rgba(150,224,184,0.9)', // stations read teal/green (docking, safe harbour)
+  labelGate: 'rgba(150,224,184,0.92)',
+  labelGateType: 'rgba(120,200,170,0.82)',
 };
 
 // per-seed cache: { layout, sprites: Map(key -> {canvas, N}) }
@@ -114,6 +118,28 @@ export function getSchematicBundle(seed, opts = {}) {
       tuning: schematicTuning(n.planetType),
     });
     if (r) sprites.set(n.id, r);
+    // moon sprites (rocky, lit toward the star)
+    for (const m of n.moons) {
+      const mr = renderBody({
+        type: 'moon',
+        seed: m.seed,
+        rotation: 0,
+        lightAngle: STAR_LIGHT_ANGLE,
+      });
+      if (mr) sprites.set(m.id, mr);
+    }
+  }
+
+  // station sprite (emissive panels — no lightAngle dependence)
+  if (layout.station) {
+    const sr = renderBody({ type: 'station', seed: layout.station.seed, rotation: 0 });
+    if (sr) sprites.set(layout.station.id, sr);
+  }
+
+  // stargate sprite
+  if (layout.gate) {
+    const gr = renderBody({ type: 'stargate', seed: layout.gate.seed, rotation: 0 });
+    if (gr) sprites.set(layout.gate.id, gr);
   }
 
   b = { sys, layout, sprites };
@@ -222,6 +248,23 @@ export function drawSchematic(ctx, bundle, view, W, H) {
   ctx.fillStyle = THEME.spineCore;
   ctx.fillRect(sx0, sy, sx1 - sx0, 1); // (core overlays; subtle for now, glow in Piece 8)
 
+  // ── branch stems (moon sub-columns below, station above) ──
+  ctx.fillStyle = THEME.spine;
+  for (const n of layout.nodes) {
+    const bx = Math.round(view.toX(n.x));
+    for (const m of n.moons) {
+      const y0 = Math.round(view.toY(m.stemFromY));
+      const y1 = Math.round(view.toY(m.stemToY));
+      ctx.fillRect(bx, y0, 1, Math.max(1, y1 - y0));
+    }
+  }
+  if (layout.station) {
+    const bx = Math.round(view.toX(layout.station.x));
+    const y0 = Math.round(view.toY(layout.station.stemFromY)); // parent bottom (higher on screen)
+    const y1 = Math.round(view.toY(layout.station.stemToY)); // station top (lower on screen)
+    ctx.fillRect(bx, y0, 1, Math.max(1, y1 - y0));
+  }
+
   // ── body sprites at nodes (scaled from native, integer-snapped) ──
   const drawBody = (sprite, wx, wy, r) => {
     if (!sprite || !sprite.canvas) return;
@@ -232,7 +275,14 @@ export function drawSchematic(ctx, bundle, view, W, H) {
   };
 
   // planets first, star last (star is brightest, sits at the left edge)
-  for (const n of layout.nodes) drawBody(sprites.get(n.id), n.x, n.y, n.r);
+  for (const n of layout.nodes) {
+    drawBody(sprites.get(n.id), n.x, n.y, n.r);
+    for (const m of n.moons) drawBody(sprites.get(m.id), m.x, m.y, m.r);
+  }
+  if (layout.station)
+    drawBody(sprites.get(layout.station.id), layout.station.x, layout.station.y, layout.station.r);
+  if (layout.gate)
+    drawBody(sprites.get(layout.gate.id), layout.gate.x, layout.gate.y, layout.gate.r);
   drawBody(sprites.get('star'), layout.star.x, layout.star.y, layout.star.r);
 
   // ── labels (Piece 4) ──
@@ -291,6 +341,17 @@ function drawLabels(ctx, layout, view, W) {
       align: 'center',
       baseline: 'top',
     });
+    // moon names, tucked just under each moon
+    for (const m of n.moons) {
+      const mx = view.toX(m.x);
+      const my = Math.round(view.toY(m.y) + m.r * view.zoom + 2);
+      drawText(ctx, m.name, mx, my, {
+        scale: s,
+        color: THEME.labelMoon,
+        align: 'center',
+        baseline: 'top',
+      });
+    }
   }
 
   // star label (system name + class), cleared above the star
@@ -315,5 +376,45 @@ function drawLabels(ctx, layout, view, W) {
       align: 'center',
       baseline: 'top',
     });
+  }
+
+  // station name, tucked just under its sprite (like a moon label, but teal)
+  if (layout.station) {
+    const stx = view.toX(layout.station.x);
+    if (stx > -40 && stx < W + 40) {
+      const sty = Math.round(view.toY(layout.station.y) + layout.station.r * view.zoom + 2);
+      drawText(ctx, layout.station.name, stx, sty, {
+        scale: s,
+        color: THEME.labelStation,
+        align: 'center',
+        baseline: 'top',
+      });
+    }
+  }
+
+  // gate label (name + STARGATE tag), above the terminus
+  if (layout.gate) {
+    const gx = view.toX(layout.gate.x);
+    if (gx > -60 && gx < W + 60) {
+      let gTypeY = Math.round(ySpine - layout.gate.r * view.zoom - gap - lineH);
+      let gNameY = gTypeY - lineH;
+      if (gNameY < 2) {
+        const shift = 2 - gNameY;
+        gNameY += shift;
+        gTypeY += shift;
+      }
+      drawText(ctx, layout.gate.name || 'GATE', gx, gNameY, {
+        scale: s,
+        color: THEME.labelGate,
+        align: 'center',
+        baseline: 'top',
+      });
+      drawText(ctx, 'STARGATE', gx, gTypeY, {
+        scale: s,
+        color: THEME.labelGateType,
+        align: 'center',
+        baseline: 'top',
+      });
+    }
   }
 }

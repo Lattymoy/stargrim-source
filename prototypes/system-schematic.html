@@ -127,17 +127,8 @@
       const seedEl = document.getElementById('seed');
       let seed = 7;
       const SCALE = 3; // css px per virtual px (pixelation)
-      const ZOOM = 2.2; // fixed readable zoom — bodies near native detail; pan to see the rest
       let panPx = 0; // horizontal drag offset (screen px)
-
-      function clampPan(W, bounds) {
-        // keep the system within reach: don't scroll past either end
-        const contentW = bounds.w * ZOOM;
-        const minPan = Math.min(0, W - contentW - 16); // left limit (content right edge at right)
-        const maxPan = 0; // right limit (content left edge at left, with pad)
-        if (panPx > maxPan) panPx = maxPan;
-        if (panPx < minPan) panPx = minPan;
-      }
+      let curZoom = 2.2; // derived per-render to fit the system's vertical extent
 
       function render() {
         const wrap = stage.parentElement;
@@ -147,9 +138,19 @@
         stage.height = H;
 
         const bundle = getSchematicBundle(seed);
-        clampPan(W, bundle.layout.bounds);
+        // fit the system's full vertical extent (so moons + stations are always
+        // on-screen), then pan horizontally through the spine. Clamp to a
+        // readable range so tiny systems don't zoom absurdly large.
+        const bh = Math.max(1, bundle.layout.bounds.h);
+        curZoom = Math.max(1.4, Math.min(3.0, (H - 12) / bh));
+        // clamp horizontal pan to keep the system within reach
+        const contentW = bundle.layout.bounds.w * curZoom;
+        const minPan = Math.min(0, W - contentW - 16);
+        if (panPx > 0) panPx = 0;
+        if (panPx < minPan) panPx = minPan;
+
         const view = fitView(bundle.layout.bounds, W, H, {
-          zoom: ZOOM,
+          zoom: curZoom,
           align: 'left',
           pad: 8,
           panPxX: panPx,

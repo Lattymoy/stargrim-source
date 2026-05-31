@@ -40,9 +40,13 @@ export const LAYOUT_DEFAULTS = {
   moonSizeRef: 40,
   beltR: 5,
   gateR: 11,
+  stationMinR: 4,
+  stationMaxR: 7,
+  stationSizeRef: 50,
   // moon sub-column (below the spine)
   moonStem: 12, // gap from parent edge to the first moon
   moonPitch: 16, // vertical gap between stacked moons
+  satLabelGap: 11, // extra room under each satellite for its label
   // distance label scale: AU = orbitRadius * auPerUnit
   auPerUnit: 1 / 500,
   // bounds padding (room for labels around the content)
@@ -122,6 +126,8 @@ export function layoutSystem(sys, opts = {}) {
 
   // ── planet nodes in orbital order ──
   const planets = (sys.planets || []).slice().sort((a, b) => a.orbitRadius - b.orbitRadius);
+  let station = null;
+
   const nodes = planets.map((p, i) => {
     const r = clampR(p.size, o.bodyMinR, o.bodyMaxR, o.bodySizeRef);
     const x = o.starGapX + o.firstGapX + i * o.pitchX;
@@ -140,9 +146,35 @@ export function layoutSystem(sys, opts = {}) {
       r,
       moons: [],
     };
-    // moon sub-column hanging below the spine
-    const ms = moonsOf(p);
+
+    // sub-column hanging below the spine. A station orbits its planet like a
+    // moon, so it shares the column — placed first (nearest orbit), then moons
+    // below. Keeping everything below the spine avoids fighting the label band
+    // that sits above it. Each satellite stems from the parent's bottom edge.
     let cursorY = spineY + r + o.moonStem;
+
+    if (sys.station && sys.station.parentPlanet === p.id) {
+      const st = sys.station;
+      const sr = clampR(st.size, o.stationMinR, o.stationMaxR, o.stationSizeRef);
+      const sy = cursorY + sr;
+      station = {
+        kind: 'station',
+        id: st.id,
+        name: st.name,
+        color: st.color,
+        seed: (st.id && hashId(st.id)) || (sys.seed >>> 0) + 777,
+        parentId: p.id,
+        x,
+        y: sy,
+        r: sr,
+        stemFromY: spineY + r, // parent bottom edge
+        stemToY: sy - sr, // station top edge
+      };
+      node.stationId = st.id;
+      cursorY = sy + sr + o.satLabelGap + o.moonPitch;
+    }
+
+    const ms = moonsOf(p);
     node.moons = ms.map((m) => {
       const mr = clampR(m.size, o.moonMinR, o.moonMaxR, o.moonSizeRef);
       const my = cursorY + mr;
@@ -159,7 +191,7 @@ export function layoutSystem(sys, opts = {}) {
         stemFromY: spineY + r, // parent bottom edge
         stemToY: my - mr, // moon top edge
       };
-      cursorY = my + mr + o.moonPitch;
+      cursorY = my + mr + o.satLabelGap + o.moonPitch;
       return moon;
     });
     return node;
@@ -222,6 +254,9 @@ export function layoutSystem(sys, opts = {}) {
     botY = Math.max(botY, n.y + n.r);
     for (const m of n.moons) botY = Math.max(botY, m.y + m.r);
   }
+  // a station hangs below the spine in the satellite column (like a moon); its
+  // label sits in the marginBottom room, same as moon labels
+  if (station) botY = Math.max(botY, station.y + station.r);
   const minY = Math.max(0, topY - o.labelAbove);
   const maxY = botY + o.marginBottom;
 
@@ -249,6 +284,7 @@ export function layoutSystem(sys, opts = {}) {
   return {
     star,
     nodes,
+    station,
     belt,
     gate,
     bands,

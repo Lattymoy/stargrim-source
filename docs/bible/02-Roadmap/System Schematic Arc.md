@@ -180,8 +180,15 @@ new visual treatment ships a before/after gallery.
    by per-type accent (THEME.typeAccent: scorched orange, temperate green, ice
    blue, gas gold) so the label row doubles as a colour legend reinforcing the
    band; distance dimmest. Star carries system name + class. Verified via Playwright.
-5. **Moons + stations + gate** — branching sub-columns, station/belt icons, the gate
-   terminus.
+5. **Moons + stations + gate** — [SHIPPED 2026-05-30] satellite sub-column below
+   the spine: moons + the station share the column (station nearest the planet,
+   moons below), each with a stem from the parent's bottom edge and a label beneath
+   (moons grey, station teal). Gate sprite + label at the terminus (name + STARGATE
+   tag). Station docking added to `schematicLayout` (folded into the moon-descent
+   flow so there's no fight with the label band above the spine); moon/station/gate
+   sprites added to the render bundle. Prototype switched to fitHeight zoom so the
+   full column is always on-screen + horizontal pan. Harness +4 (now 25). Verified
+   via Playwright (seed 6 station, seed 7 moons).
 6. **Selection + info panel** — tap-to-focus, the detailed survival readout.
 7. **Pan / mobile bottom-sheet** — horizontal scroll, focus-centring, touch.
 8. **Holographic polish** — scanlines, line glow, state-color accents — the ED-feel

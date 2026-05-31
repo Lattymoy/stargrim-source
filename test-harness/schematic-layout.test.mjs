@@ -310,5 +310,67 @@ ok('fitView toX/toY are linear in zoom', () => {
   );
 });
 
+// ── station docking (in the satellite sub-column below the spine) ──
+ok('station hangs below its parent, same column, stem from parent bottom', () => {
+  for (let s = 0; s < 400; s++) {
+    const sys = generateSystem(s);
+    if (!sys.station) continue;
+    const L = layoutSystem(sys);
+    if (!L.station) return false;
+    const parent = L.nodes.find((n) => n.id === L.station.parentId);
+    if (!parent) return false;
+    if (L.station.x !== parent.x) return false; // same column
+    if (L.station.y - L.station.r <= parent.y + parent.r) return false; // below the planet
+    if (L.station.stemFromY !== parent.y + parent.r) return false; // stem from parent bottom
+    if (Math.abs(L.station.stemToY - (L.station.y - L.station.r)) > 1e-6) return false;
+    if (parent.stationId !== L.station.id) return false; // back-reference
+  }
+  return true;
+});
+ok('station + moons share the column without overlapping', () => {
+  for (let s = 0; s < 400; s++) {
+    const sys = generateSystem(s);
+    if (!sys.station) continue;
+    const L = layoutSystem(sys);
+    if (!L.station) continue;
+    const parent = L.nodes.find((n) => n.id === L.station.parentId);
+    if (!parent || !parent.moons.length) continue;
+    // station is placed first (nearest the planet); each moon sits below it
+    for (const m of parent.moons) {
+      if (m.y - m.r < L.station.y + L.station.r - 1e-6) return false;
+    }
+  }
+  return true;
+});
+ok('station fits within bottom bounds', () => {
+  for (let s = 0; s < 400; s++) {
+    const sys = generateSystem(s);
+    if (!sys.station) continue;
+    const L = layoutSystem(sys);
+    if (!L.station) continue;
+    if (L.station.y + L.station.r > L.bounds.maxY + 1e-6) return false;
+  }
+  return true;
+});
+ok('no station -> layout.station is null', () => {
+  const L = layoutSystem({
+    seed: 5,
+    name: 'NO',
+    center: { class: 'yellow_dwarf', size: 60, color: [240, 220, 100] },
+    planets: [
+      {
+        id: 'planet_0',
+        name: 'A',
+        type: 'barren',
+        typeName: 'Barren',
+        size: 60,
+        color: [120, 110, 100],
+        orbitRadius: 300,
+      },
+    ],
+  });
+  return L.station === null;
+});
+
 console.log(`\nschematic-layout: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
