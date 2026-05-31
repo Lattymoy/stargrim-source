@@ -1,23 +1,35 @@
 # Ship Combat (Stargrim)
 
-**Status:** PARKED (playable prototype), 2026-05-31. The space-combat model: how
-the player's ship fights in flight. **Identity LOCKED.** Built in the Ship Tuner's
-COMBAT mode: phase 1 (combat stats), phase 2 piece 1 (the flank duel: ease-in,
-locked close range, continuous orbit/flank, vertical dodge), phase 3 weapon #1
-(pulse beam off the hardpoints), and **lane mode piece 1** (the no-rotation lane
-shell). Hardpoints auto-deploy on engage / stow on end. Distinct from the on-foot
-[[Combat Prototype]] (ground combat) - this is the ship-in-flight layer.
+**Status:** INTEGRATED (playable), 2026-05-31. The space-combat model: how the
+player's ship fights in flight. **Identity LOCKED.** Built in the Ship Tuner's
+COMBAT mode, then **ported 1:1 into the flight prototype** (`prototypes/space-flight-prototype.html`),
+where it now runs against the real flight model + procedural world. Covers: phase 1
+(combat stats), phase 2 piece 1 (the flank duel: ease-in, locked close range,
+continuous orbit/flank, vertical dodge), phase 3 weapon #1 (pulse beam off the
+hardpoints), and **lane mode piece 1** (the no-rotation lane shell). Hardpoints
+auto-deploy on engage / stow on end. Distinct from the on-foot [[Combat Prototype]]
+(ground combat) - this is the ship-in-flight layer.
 
-**Deliberately parked (Mac, 2026-05-31):** flight + combat are integration-ready;
-combat is returned to once the rest of the game is wired, because it tunes far
-better against real ships, enemies, HP/death, and loot than sandbox placeholders.
-What's still placeholder: enemy HP/death/loot, per-angle fire thinning (duel piece
-2), boss limbs, and the lane fly-in crowd + wave cadence (lane piece 2).
+**Integration (Mac, 2026-05-31, "feel so good"):** in the flight prototype the
+flight control is 1:1 with the tuner (joystick steers via weighted turnRate +
+strafes, swipe throttles only - no swipe-rotation), the procedural ship sprite +
+plume replace the placeholder, and the motion-feel effects are ported (camera speed
+rumble, dust motion-streaks + shaded debris chunks). FIGHT toggles combat, DUEL/LANE
+toggles mode, SWITCH cycles targets. Combat owns the camera during engagement
+(gates the flight turn/traverse/collision); enemies are real procedural ships that
+share the prototype camera projection.
+
+**Still placeholder / parked:** enemy HP/death/loot, per-angle fire thinning (duel
+piece 2), boss limbs, and the lane fly-in crowd + wave cadence (lane piece 2). These
+get built once the surrounding game systems (real enemies, loot) are wired.
 
 **Audit watch-items (minor, no bug):** `switchTarget` in lane reuses the duel's
 `startDuel` orbit setup (harmless now; rework with lane target handling in lane
-piece 2). `combatLean` isn't decayed during lane-engaged (unused there). Repo gate
-(lint/typecheck/format/build) all green at park time.
+piece 2). `combatLean` isn't decayed during lane-engaged (unused there). In the
+flight prototype, opening the map overlay (`m`) while engaged is an untested
+interaction (no crash); camera rumble jitters incoming-bullet visuals ~1px vs their
+rumble-free hit position (cosmetic, as in the tuner). Repo gate
+(lint/typecheck/format/build) green; each integration piece headless-smoked.
 
 Sources: [[Game Vision]], [[Ships]] (stats + form), [[Ship Sprite System]],
 [[Universe Objects]] (enemies, loot / resources), [[Space Integration Arc]]
