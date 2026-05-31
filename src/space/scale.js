@@ -29,6 +29,7 @@ export const SCALE = {
   },
   gas: { realSize: 70000, unit: 'km', perimeterMul: 1.4 },
   rock: { realSize: 4000, unit: 'km', perimeterMul: 1.3 },
+  moon: { realSize: 1700, unit: 'km', perimeterMul: 1.3 }, // Luna-class; smaller than a planet
   ice: { realSize: 5000, unit: 'km', perimeterMul: 1.3 },
   scorched: { realSize: 3500, unit: 'km', perimeterMul: 1.3 },
   temperate: { realSize: 6400, unit: 'km', perimeterMul: 1.3 },

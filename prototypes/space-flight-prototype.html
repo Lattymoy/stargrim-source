@@ -703,7 +703,7 @@
       };
       function bodyScaleEntry(obj) {
         if (obj.type === 'planet') return scaleFor(SCALE_KEY[obj.planetType] || 'rock');
-        if (obj.type === 'moon') return scaleFor('rock');
+        if (obj.type === 'moon') return scaleFor('moon');
         if (obj.type === 'star') return scaleFor('star', obj.class);
         if (obj.type === 'station') return scaleFor('station');
         if (obj.type === 'stargate') return scaleFor('stargate');
@@ -1519,7 +1519,9 @@
           damage: 0,
           dead: false,
         });
-        const g = grids.rear;
+        // In orbit the ship is presented side-on (banked alongside the body);
+        // free flight uses the chase-cam rear view.
+        const g = orbiting ? grids.side : grids.rear;
         paintGrid(g);
         const sx = W / 2 + S.shipOffX;
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
