@@ -42,25 +42,6 @@
         background: #06080c;
         touch-action: none;
       }
-      #hud {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        padding: 8px 10px;
-        font-size: 11px;
-        line-height: 1.5;
-        pointer-events: none;
-        z-index: 5;
-        text-shadow: 0 1px 2px #000;
-      }
-      #hud .sys {
-        color: var(--accent);
-        font-weight: bold;
-      }
-      #hud .near {
-        color: #ffd27f;
-      }
       #gesture {
         position: absolute;
         inset: 0;
@@ -451,6 +432,7 @@
         S.shipOffY = 0;
         S.shipVelX = 0;
         S.shipVelY = 0;
+        bodyRot.clear(); // body ids repeat across systems; don't carry phases over
         worldObjects = computeOrbits(system, 0).map((o) => ({ ...o, x: o.worldX, y: o.worldY }));
       }
 
@@ -463,11 +445,6 @@
         return (h >>> 0) / 4294967296;
       }
 
-      // Real celestial sprites, baked once per body and cached. renderBody (via
-      // renderLitBody) hands back a SHARED module-level canvas that the next call
-      // overwrites, so each sprite is copied into its own canvas immediately. The
-      // sprites are top-down discs; in the forward-perspective view they billboard
-      // at the body's projected screen point (bodies already read as flat discs
       // Real celestial sprites, rendered LIVE every frame so they animate exactly
       // like the class editor — rotation advances by each class's ROT_SPEED and
       // `time` drives surface motion (gas bands, corona). renderBody defaults each
@@ -476,7 +453,7 @@
       // renderLitBody returns a SHARED canvas reused across calls, so within one
       // frame each body must be drawn to the scene immediately after it renders
       // (we draw inline in the projection loop — no cross-frame caching).
-      // ROT phase per body id, advanced in step().
+      // Per-body rotation phase lives in bodyRot, advanced in step().
       const bodyRot = new Map();
       function bodySpec(obj) {
         const spec = {
@@ -515,6 +492,18 @@
         if (obj.type === 'station') return scaleFor('station');
         if (obj.type === 'stargate') return scaleFor('stargate');
         return null;
+      }
+
+      // Body visual radius in WORLD units (sqrt-compressed scale.js radius; see the
+      // projection note). SINGLE SOURCE OF TRUTH: both the renderer (draw size) and
+      // the sim (collision / nearby) call this, so the body you SEE and the body
+      // you HIT are the same size. Station/gate are tiny in real metres; floor them
+      // so they stay visible & dockable. Fallback to obj.size for typeless bodies.
+      function bodyWorldRadius(obj) {
+        const entry = bodyScaleEntry(obj);
+        let r = entry ? Math.sqrt(realMeters(entry)) * TUNING.BODY_SIZE : obj.size || 4;
+        if (obj.type === 'station' || obj.type === 'stargate') r = Math.max(r, 8);
+        return r;
       }
 
       // Each class's ROT_SPEED (the editor advances rot by this * dt). Drives the
@@ -673,14 +662,14 @@
           if (vy < 0.3) continue;
           const screenX = W / 2 + (vx / vy) * W * 0.45;
           const screenY = vpY + (H * 0.35) / vy;
-          // physical radius from scale.js, sqrt-compressed (see note above)
-          const entry = bodyScaleEntry(obj);
-          let worldR = entry ? Math.sqrt(realMeters(entry)) * TUNING.BODY_SIZE : obj.size || 4;
-          if (obj.type === 'station' || obj.type === 'stargate') worldR = Math.max(worldR, 8);
+          // visual radius from scale.js (shared with collision — see bodyWorldRadius)
+          const worldR = bodyWorldRadius(obj);
           // perspective: world radius -> screen px (same 1/vy law as positions)
           const drawSize = Math.max(1, Math.round(((worldR * 2) / vy) * W * 0.45 * 0.5));
-          if (screenX < -drawSize * 2 || screenX > W + drawSize * 2) continue;
-          if (screenY < -drawSize || screenY > H * 0.85) continue;
+          // cull by the body's full EXTENT, not its centre — a big near body whose
+          // centre sits low still fills the upper screen and must be drawn.
+          if (screenX + drawSize < 0 || screenX - drawSize > W) continue;
+          if (screenY + drawSize < 0 || screenY - drawSize > H) continue;
           projected.push({ obj, screenX, screenY, drawSize, vy });
         }
         projected.sort((a, b) => b.vy - a.vy);
@@ -820,27 +809,37 @@
           if (rs) bodyRot.set(o.id, (bodyRot.get(o.id) || 0) + rs * dtSec);
         }
 
+        // collision push-out — uses the VISUAL radius (bodyWorldRadius), so you
+        // stop at the body you see instead of flying through the big sprite into a
+        // tiny old collisionRadius. The sprite's transparent margin gives a small
+        // natural standoff. bgstars/typeless bodies (radius ~0) are effectively skipped.
         for (const o of worldObjects) {
-          if (!o.collisionRadius) continue;
+          if (o.type === 'bgstar') continue;
+          const cr = bodyWorldRadius(o);
+          if (cr <= 0) continue;
           const dx = S.worldX - o.x,
             dy = S.worldY - o.y;
           const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < o.collisionRadius && dist > 0) {
-            const push = o.collisionRadius - dist + 0.1;
+          if (dist < cr && dist > 0) {
+            const push = cr - dist + 0.1;
             S.worldX += (dx / dist) * push;
             S.worldY += (dy / dist) * push;
             S.speed *= 0.3;
           }
         }
 
-        // nearby target (for future orbit/land)
+        // nearby target (for future orbit/land) — proportional to the body's real
+        // size plus a fixed approach margin, so small interaction structures
+        // (station/gate) are still detectable on approach.
         nearbyTarget = null;
         for (const o of worldObjects) {
-          if (o.type === 'asteroid' || o.type === 'bgstar' || !o.collisionRadius) continue;
+          if (o.type === 'asteroid' || o.type === 'bgstar') continue;
+          const cr = bodyWorldRadius(o);
+          if (cr <= 0) continue;
           const dx = S.worldX - o.x,
             dy = S.worldY - o.y;
           const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < o.collisionRadius * 1.8 + 5) {
+          if (dist < cr * 2 + 30) {
             nearbyTarget = o;
             break;
           }
