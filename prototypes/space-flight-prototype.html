@@ -455,13 +455,16 @@
       // (we draw inline in the projection loop — no cross-frame caching).
       // Per-body rotation phase lives in bodyRot, advanced in step().
       const bodyRot = new Map();
-      function bodySpec(obj) {
+      function bodySpec(obj, lightAngle) {
         const spec = {
           type: obj.type,
           seed: hashStr(`${system.seed >>> 0}|${obj.id || obj.type}`),
           rotation: bodyRot.get(obj.id) || 0,
         };
         spec.time = (spec.rotation || 0) * 30; // matches editor's rot*TIME_SCALE default
+        // light the disc from the star's on-screen direction so the lit hemisphere
+        // faces the star (emissive bodies ignore it). Omitted -> renderer default.
+        if (lightAngle != null) spec.lightAngle = lightAngle;
         if (obj.type === 'planet') spec.planetType = obj.planetType;
         if (obj.type === 'star') spec.classId = obj.class;
         return spec;
@@ -673,6 +676,10 @@
           projected.push({ obj, screenX, screenY, drawSize, vy });
         }
         projected.sort((a, b) => b.vy - a.vy);
+        // the star's on-screen position lights every other body (the lit side
+        // faces the star). If the star is off-screen/behind, bodies keep their
+        // default light rather than snapping.
+        const starP = projected.find((p) => p.obj.type === 'star');
         for (const p of projected) {
           const { obj, screenX, screenY, drawSize } = p;
           const [r, g, b] = obj.color || [200, 200, 200];
@@ -684,8 +691,16 @@
             continue;
           }
 
+          // light angle = on-screen direction from this body toward the star
+          // (degrees, +x right / +y down — the disc convention in renderLitBody)
+          let lightAngle = null;
+          if (starP && obj.type !== 'star') {
+            lightAngle =
+              (Math.atan2(starP.screenY - screenY, starP.screenX - screenX) * 180) / Math.PI;
+          }
+
           // live render at the body's current rotation/time (animated, 1:1 editor)
-          const res = renderBody(bodySpec(obj));
+          const res = renderBody(bodySpec(obj, lightAngle));
           if (!res || !res.canvas) {
             ctx.fillStyle = `rgb(${r},${g},${b})`;
             ctx.beginPath();
