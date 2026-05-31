@@ -1321,12 +1321,10 @@
           maxOffY = H * TUNING.OFF_Y,
           shipBaseY = H * TUNING.SHIP_Y_FRAC;
         if (joy.active) {
-          // In the engaged duel, left/right is PURE FLANK (it orbits the camera, so
-          // the dust + stars pan). Driving the ship's lateral screen-offset with the
-          // same input slid the ship in lockstep with that pan and visually cancelled
-          // it, so the dust only read as moving on the vertical dodge. Centre the X
-          // offset in a duel; up/down stays the vertical dodge.
-          const xTarget = mode === 'combat' && (engaged || engaging) ? 0 : joy.inputX * maxOffX;
+          // The ship still moves around the screen in the duel - it tracks the stick
+          // on both axes (lateral juke + vertical dodge), layered on top of the flank.
+          // It's only pinned to centre during the brief ease-in so that reads clean.
+          const xTarget = mode === 'combat' && engaging ? 0 : joy.inputX * maxOffX;
           S.shipVelX += (xTarget - S.shipOffX) * TUNING.SHIP_ACCEL;
           S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL;
         } else {
