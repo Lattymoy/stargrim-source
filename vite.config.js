@@ -23,6 +23,7 @@ export default defineConfig({
         spaceFlightPrototype: resolve(__dirname, 'prototypes/space-flight-prototype.html'),
         classEditor: resolve(__dirname, 'editors/class-editor.html'),
         pixelFontSpecimen: resolve(__dirname, 'prototypes/pixel-font-specimen.html'),
+        systemSchematic: resolve(__dirname, 'prototypes/system-schematic.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
       },

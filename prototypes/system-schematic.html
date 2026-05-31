@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim — System Schematic</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: #03040a;
+        color: #aeb8d0;
+        font-family: ui-monospace, monospace;
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        padding: 8px 12px;
+        border-bottom: 1px solid #16203a;
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header h1 {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        color: #cdd7ee;
+      }
+      header .sys {
+        font-size: 11px;
+        color: #7f8aa8;
+      }
+      header .sys b {
+        color: #cdd7ee;
+        font-weight: 600;
+      }
+      .stagewrap {
+        flex: 1;
+        position: relative;
+        min-height: 0;
+      }
+      #stage {
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+      }
+      footer {
+        padding: 8px 12px;
+        border-top: 1px solid #16203a;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button {
+        font: inherit;
+        font-size: 11px;
+        background: #0e1526;
+        color: #cdd7ee;
+        border: 1px solid #2a3552;
+        border-radius: 3px;
+        padding: 5px 10px;
+        cursor: pointer;
+      }
+      button:active {
+        background: #16203a;
+      }
+      input[type='number'] {
+        font: inherit;
+        font-size: 11px;
+        width: 80px;
+        background: #0a0f1c;
+        color: #cdd7ee;
+        border: 1px solid #2a3552;
+        border-radius: 3px;
+        padding: 4px 6px;
+      }
+      label {
+        font-size: 11px;
+        color: #7f8aa8;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>STARGRIM · SYSTEM SCHEMATIC</h1>
+      <span class="sys" id="sysinfo"></span>
+    </header>
+    <div class="stagewrap">
+      <canvas id="stage"></canvas>
+    </div>
+    <footer>
+      <button id="prev">◂ prev</button>
+      <label>seed <input id="seed" type="number" value="7" /></label>
+      <button id="next">next ▸</button>
+      <button id="rand">random</button>
+    </footer>
+
+    <script type="module">
+      import {
+        getSchematicBundle,
+        drawSchematic,
+        fitView,
+      } from '../src/space/map/schematicRender.js';
+
+      const stage = document.getElementById('stage');
+      const ctx = stage.getContext('2d');
+      const sysinfo = document.getElementById('sysinfo');
+      const seedEl = document.getElementById('seed');
+      let seed = 7;
+      const SCALE = 3; // css px per virtual px (pixelation)
+      const ZOOM = 2.2; // fixed readable zoom — bodies near native detail; pan to see the rest
+      let panPx = 0; // horizontal drag offset (screen px)
+
+      function clampPan(W, bounds) {
+        // keep the system within reach: don't scroll past either end
+        const contentW = bounds.w * ZOOM;
+        const minPan = Math.min(0, W - contentW - 16); // left limit (content right edge at right)
+        const maxPan = 0; // right limit (content left edge at left, with pad)
+        if (panPx > maxPan) panPx = maxPan;
+        if (panPx < minPan) panPx = minPan;
+      }
+
+      function render() {
+        const wrap = stage.parentElement;
+        const W = Math.max(80, Math.floor(wrap.clientWidth / SCALE));
+        const H = Math.max(60, Math.floor(wrap.clientHeight / SCALE));
+        stage.width = W;
+        stage.height = H;
+
+        const bundle = getSchematicBundle(seed);
+        clampPan(W, bundle.layout.bounds);
+        const view = fitView(bundle.layout.bounds, W, H, {
+          zoom: ZOOM,
+          align: 'left',
+          pad: 8,
+          panPxX: panPx,
+        });
+        drawSchematic(ctx, bundle, view, W, H);
+
+        const sys = bundle.sys;
+        sysinfo.innerHTML = `<b>${sys.name}</b> · ${sys.center.class.replace('_', ' ')} · ${bundle.layout.nodes.length} bodies · seed ${seed}`;
+      }
+
+      function setSeed(s) {
+        seed = ((s % 100000) + 100000) % 100000;
+        seedEl.value = seed;
+        panPx = 0;
+        render();
+      }
+
+      // drag-to-pan (mouse + touch) — previews Piece 7
+      let dragging = false;
+      let lastX = 0;
+      const down = (x) => {
+        dragging = true;
+        lastX = x;
+      };
+      const move = (x) => {
+        if (!dragging) return;
+        panPx += (x - lastX) / SCALE;
+        lastX = x;
+        render();
+      };
+      const up = () => {
+        dragging = false;
+      };
+      stage.addEventListener('mousedown', (e) => down(e.clientX));
+      window.addEventListener('mousemove', (e) => move(e.clientX));
+      window.addEventListener('mouseup', up);
+      stage.addEventListener('touchstart', (e) => down(e.touches[0].clientX), { passive: true });
+      stage.addEventListener('touchmove', (e) => move(e.touches[0].clientX), { passive: true });
+      stage.addEventListener('touchend', up);
+
+      document.getElementById('prev').onclick = () => setSeed(seed - 1);
+      document.getElementById('next').onclick = () => setSeed(seed + 1);
+      document.getElementById('rand').onclick = () => setSeed(Math.floor(Math.random() * 100000));
+      seedEl.onchange = () => setSeed(+seedEl.value || 0);
+      window.addEventListener('resize', render);
+      render();
+    </script>
+  </body>
+</html>

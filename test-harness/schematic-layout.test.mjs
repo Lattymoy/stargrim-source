@@ -7,6 +7,7 @@
 import { generateSystem } from '../src/space/systemGenerator.js';
 import { layoutSystem, LAYOUT_DEFAULTS } from '../src/space/map/schematicLayout.js';
 import { habitableBand, classifyOrbit, hasHabitableBand } from '../src/space/ecosystem.js';
+import { fitView } from '../src/space/map/schematicRender.js';
 
 let pass = 0;
 let fail = 0;
@@ -282,6 +283,31 @@ ok('belt lands between the nodes bracketing its orbit', () => {
   if (!L.belt) return false;
   // belt orbit 500 is between planet orbits 200 and 800 -> belt.x between their x
   return L.belt.x > L.nodes[0].x && L.belt.x < L.nodes[1].x;
+});
+
+// ── fitView (pure view transform) ──
+ok('fitView left-anchor places minX at pad', () => {
+  const b = { minX: 0, minY: 0, maxX: 400, maxY: 100, w: 400, h: 100 };
+  return fitView(b, 200, 120, { zoom: 2, align: 'left', pad: 8 }).toX(0) === 8;
+});
+ok('fitView fit mode picks the smaller axis ratio', () => {
+  const b = { minX: 0, minY: 0, maxX: 400, maxY: 100, w: 400, h: 100 };
+  const v = fitView(b, 200, 120, { pad: 0 });
+  return Math.abs(v.zoom - Math.min(200 / 400, 120 / 100)) < 1e-6;
+});
+ok('fitView panPxX shifts horizontally', () => {
+  const b = { minX: 0, minY: 0, maxX: 400, maxY: 100, w: 400, h: 100 };
+  const a = fitView(b, 200, 120, { zoom: 2, align: 'left', pad: 8, panPxX: 0 }).toX(0);
+  const c = fitView(b, 200, 120, { zoom: 2, align: 'left', pad: 8, panPxX: -50 }).toX(0);
+  return c - a === -50;
+});
+ok('fitView toX/toY are linear in zoom', () => {
+  const b = { minX: 10, minY: 5, maxX: 110, maxY: 55, w: 100, h: 50 };
+  const v = fitView(b, 300, 200, { zoom: 3, align: 'left' });
+  return (
+    Math.abs(v.toX(20) - (v.toX(10) + 10 * 3)) < 1e-6 &&
+    Math.abs(v.toY(15) - (v.toY(5) + 10 * 3)) < 1e-6
+  );
 });
 
 console.log(`\nschematic-layout: ${pass} passed, ${fail} failed`);
