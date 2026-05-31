@@ -1480,27 +1480,12 @@
       const TAU = Math.PI * 2;
       // Ground + mid-distance "outskirts" layer, lit by the same sun as the sky.
       const SURF = {
-        FLOOR_MUL: 0.62, // walkable ground brightness vs the body's base colour
-        EDGE_MUL: 0.95, // far edge highlight line
-        LIP_MUL: 0.18, // near edge shadow line
-        STRIPE_MUL: 0.5, // scrolling motion striations
-        SPECK_MUL: 0.78, // scattered surface specks/rocks
-        RIDGE_FAR_PAR: 0.16, // far outskirts ridge parallax per walked px
-        RIDGE_NEAR_PAR: 0.32, // near outskirts ridge parallax
-        RIDGE_FAR_HAZE: 0.72, // 0..1 blend toward sky horizon (atmosphere)
-        RIDGE_NEAR_HAZE: 0.4,
-        // near terrain (the bottom band) — the rocky ground in front of the walk
-        // line. Its own zone (future: caves, settlements); for now matching rock.
-        NEAR_DEEP_MUL: 0.3, // deep rock backing brightness
-        NEAR_CREST_MUL: 0.58, // sunlit rock crest just under the walk line
+        // near terrain (the bottom band in front of the walk line) — its own zone
         NEAR_CREST: 26, // max crest height (px) where it's a rock wall
-        NEAR_STRATA_MUL: 0.2, // horizontal rock-strata banding
-        NEAR_BOULDER_MUL: 0.5, // scattered boulder formations
         // foreground rock formations / canyon walls that rise ABOVE the walk
         // line and OCCLUDE the player (drawn after actors). Sparse.
         FORM_SPAN: 200, // world-px spacing between formation slots
         FORM_GAP: 50, // % of slots left empty (gaps between formations)
-        FORM_MUL: 0.44, // body brightness (nearest layer -> a touch darker)
         FORM_W_MIN: 22,
         FORM_W_MAX: 66,
         FORM_PEAK_MIN: 30, // min px the peak rises ABOVE the near edge (bot)
@@ -1518,30 +1503,6 @@
         horiz: [120, 150, 175],
         kind: 'moon', // scorched | ice | temperate | barren | moon — drives surface features
       };
-      // Apply the current sun light to a base [r,g,b]: night darkens + blue-shifts,
-      // dusk warms. Returns [r,g,b].
-      function groundShadeRGB(base, mul) {
-        const b = (0.26 + 0.74 * SURF_LIGHT.day) * mul;
-        let r = base[0] * b,
-          g = base[1] * b,
-          bl = base[2] * b;
-        const n = SURF_LIGHT.night;
-        r = r * (1 - n) + (r * 0.35 + 14) * n;
-        g = g * (1 - n) + (g * 0.4 + 20) * n;
-        bl = bl * (1 - n) + (bl * 0.55 + 42) * n;
-        const d = SURF_LIGHT.dusk * 0.5;
-        r += (255 - r) * d * 0.4;
-        bl -= bl * d * 0.3;
-        return [
-          Math.max(0, Math.min(255, r)) | 0,
-          Math.max(0, Math.min(255, g)) | 0,
-          Math.max(0, Math.min(255, bl)) | 0,
-        ];
-      }
-      function groundShade(base, mul) {
-        const c = groundShadeRGB(base, mul);
-        return `rgb(${c[0]},${c[1]},${c[2]})`;
-      }
 
       // =========================================================
       // Pixel-art environment toolkit — a unifying layer so the ground, near
