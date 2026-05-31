@@ -233,12 +233,15 @@ export function layoutSystem(sys, opts = {}) {
     const halfW = o.pitchX * o.beltSpanFrac;
     belt = {
       kind: 'belt',
+      id: `belt_${sys.seed >>> 0}`,
+      name: 'Asteroid Belt',
       x: cx,
       y: spineY,
       r: o.beltR,
       xFrom: cx - halfW,
       xTo: cx + halfW,
       orbitRadius: b.orbitRadius,
+      auText: fmtAU(b.orbitRadius, o.auPerUnit),
     };
   }
 

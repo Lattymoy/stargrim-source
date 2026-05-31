@@ -264,6 +264,21 @@ export function hitTest(layout, view, px, py, opts = {}) {
   consider(layout.station);
   consider(layout.gate);
   consider(layout.star);
+  // belt: a horizontal span on the spine (not a point) — hit if the tap is within
+  // its x-span (padded) and within a vertical touch band of the spine. A planet
+  // whose centre is nearer still wins (bestD comparison).
+  if (layout.belt) {
+    const bx0 = view.toX(layout.belt.xFrom) - touchPad;
+    const bx1 = view.toX(layout.belt.xTo) + touchPad;
+    const by = view.toY(layout.belt.y);
+    if (px >= bx0 && px <= bx1 && Math.abs(py - by) <= minTouch) {
+      const d = Math.abs(py - by);
+      if (d < bestD) {
+        bestD = d;
+        best = layout.belt;
+      }
+    }
+  }
   return best;
 }
 
@@ -335,6 +350,13 @@ export function describeBody(body, layout, sys) {
     rows.push({ k: 'FUNCTION', v: 'SYSTEM EXIT' });
     note = 'Jump link to the next system.';
     return { title: body.name || 'STARGATE', kind: 'stargate', rows, note };
+  }
+
+  if (body.kind === 'belt') {
+    rows.push({ k: 'TYPE', v: 'ASTEROID BELT' });
+    if (body.auText) rows.push({ k: 'ORBIT', v: body.auText });
+    note = 'Mineable debris field. Cover and resources.';
+    return { title: body.name || 'Asteroid Belt', kind: 'belt', rows, note };
   }
 
   return { title: body.name || '—', kind: body.kind, rows, note };
@@ -522,6 +544,7 @@ export function findBodyById(layout, id) {
   if (layout.star && layout.star.id === id) return layout.star;
   if (layout.gate && layout.gate.id === id) return layout.gate;
   if (layout.station && layout.station.id === id) return layout.station;
+  if (layout.belt && layout.belt.id === id) return layout.belt;
   for (const n of layout.nodes) {
     if (n.id === id) return n;
     for (const m of n.moons) if (m.id === id) return m;
@@ -533,6 +556,27 @@ export function findBodyById(layout, id) {
 // ring, four corner brackets, and cardinal ticks. Static (no per-frame anim) to
 // keep the prototype/shell idle at rest — the selection reads clearly without it.
 function drawFocusRing(ctx, view, body) {
+  // a belt is a span, not a point — bracket its extent on the spine
+  if (body.kind === 'belt') {
+    const x0 = Math.round(view.toX(body.xFrom));
+    const x1 = Math.round(view.toX(body.xTo));
+    const cy = Math.round(view.toY(body.y));
+    const h = 7; // half-height of the bracket band
+    ctx.fillStyle = THEME.focus;
+    // left + right vertical brackets with short inward feet
+    for (const x of [x0, x1]) {
+      ctx.fillRect(x, cy - h, 1, h * 2);
+      const dir = x === x0 ? 1 : -1;
+      ctx.fillRect(x, cy - h, dir * 3, 1);
+      ctx.fillRect(x, cy + h - 1, dir * 3, 1);
+    }
+    // faint glow on the brackets
+    ctx.fillStyle = rgba(THEME.spineGlow, 0.25);
+    ctx.fillRect(x0 - 1, cy - h - 1, 1, h * 2 + 2);
+    ctx.fillRect(x1 + 1, cy - h - 1, 1, h * 2 + 2);
+    return;
+  }
+
   const cx = Math.round(view.toX(body.x));
   const cy = Math.round(view.toY(body.y));
   const r = Math.round(Math.max(body.r * view.zoom, 6)) + 4;

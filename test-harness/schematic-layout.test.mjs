@@ -511,5 +511,42 @@ ok('focusPanX result is always within pan limits', () => {
   return true;
 });
 
+// ── belt selection (Piece 6 audit: belt is now visible, so it must be tappable) ──
+ok('belt has an id + is found by findBodyById', () => {
+  for (let s = 0; s < 200; s++) {
+    const L = layoutSystem(generateSystem(s));
+    if (!L.belt) continue;
+    if (!L.belt.id) return false;
+    if (findBodyById(L, L.belt.id) !== L.belt) return false;
+  }
+  return true;
+});
+ok('hitTest hits the belt along its span on the spine', () => {
+  for (let s = 0; s < 200; s++) {
+    const sys = generateSystem(s);
+    const L = layoutSystem(sys);
+    if (!L.belt) continue;
+    const view = fitView(L.bounds, 400, 200, { zoom: 2, align: 'left', pad: 8 });
+    const midX = view.toX((L.belt.xFrom + L.belt.xTo) / 2);
+    const spineY = view.toY(L.belt.y);
+    const hit = hitTest(L, view, midX, spineY);
+    // a planet could be nearer if the belt span overlaps it; accept belt OR a body, but
+    // the belt midpoint sits between planets so it should be the belt
+    return hit && hit.kind === 'belt';
+  }
+  return true;
+});
+ok('describeBody belt reports ASTEROID BELT + orbit', () => {
+  for (let s = 0; s < 200; s++) {
+    const L = layoutSystem(generateSystem(s));
+    if (!L.belt) continue;
+    const d = describeBody(L.belt, L, generateSystem(s));
+    if (!d || d.kind !== 'belt') return false;
+    if (!d.rows.find((r) => r.v === 'ASTEROID BELT')) return false;
+    return true;
+  }
+  return true;
+});
+
 console.log(`\nschematic-layout: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
