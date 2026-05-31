@@ -73,6 +73,7 @@
     <script type="module">
       import { generateGalaxy, GALAXY_TYPES } from '../src/space/map/galaxyGen.js';
       import { renderGalaxy, GALAXY_RENDER_TUNING } from '../src/space/map/galaxyRender.js';
+      import { STAR_RAMPS, hexRgb } from '../src/space/celestial/palette.js';
       import { generateShipGrids, defaultShipSpec } from '../src/sprite/ship/index.js';
       import { drawText } from '../src/ui/pixelText.js';
 
@@ -105,9 +106,11 @@
       function buildGalaxy() {
         const forceType = typeIdx >= 0 ? GALAXY_TYPES[typeIdx] : null;
         galaxy = generateGalaxy(seed >>> 0, forceType);
-        // full disc, zoom 1, centred — a static map texture at high NATIVE.
+        // full disc, zoom 1, centred — a static HAZE map texture at high NATIVE.
+        // nodes:[] so renderGalaxy skips the tiny baked dots (they go blocky when
+        // zoomed); the systems are drawn crisply as screen-space star markers.
         const res = renderGalaxy({
-          galaxy,
+          galaxy: { ...galaxy, nodes: [] },
           seed: seed >>> 0,
           zoom: 1,
           panX: 0,
@@ -178,6 +181,8 @@
         MAX_VEL: 0.0018, // top speed (units / ms) — scaled for the close zoom
         SHIP_PX: 1.8, // ship sprite scale (screen px per sprite cell)
         TURN_EASE: 0.18, // facing ease toward velocity direction
+        STAR_RADIUS_UNITS: 0.016, // system star visual radius in galaxy units
+        // (scales with zoom; sized so a system reads larger than the ship)
       };
 
       // ── Twin-stick joystick (floating origin, whole screen) ──
@@ -328,7 +333,9 @@
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(galaxyTex, sx, sy, sw, sh, 0, 0, W, H);
 
-        // node markers + a name on the nearest one
+        // ── System stars: crisp screen-space markers, sized in galaxy units so
+        // they scale with zoom (a system reads larger than the ship up close). ──
+        const rPx = TUNING.STAR_RADIUS_UNITS * k;
         let near = null,
           nearD = 1e9;
         for (const n of galaxy.nodes) {
@@ -337,7 +344,27 @@
             nearD = d;
             near = n;
           }
+          const [px, py] = project(n.x, n.y);
+          const rr = rPx * (0.7 + 0.5 * (n.mag || 0.5)); // brighter/bigger by magnitude
+          if (px + rr < 0 || px - rr > W || py + rr < 0 || py - rr > H) continue;
+          const ramp = STAR_RAMPS[n.starClass];
+          const c = ramp ? hexRgb(ramp[4]) : [255, 240, 200];
+          // soft glow
+          const grad = ctx.createRadialGradient(px, py, 0, px, py, rr);
+          grad.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},0.95)`);
+          grad.addColorStop(0.35, `rgba(${c[0]},${c[1]},${c[2]},0.55)`);
+          grad.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(px, py, rr, 0, Math.PI * 2);
+          ctx.fill();
+          // bright core
+          ctx.fillStyle = `rgb(${Math.min(255, c[0] + 60)},${Math.min(255, c[1] + 60)},${Math.min(255, c[2] + 60)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(2, rr * 0.34), 0, Math.PI * 2);
+          ctx.fill();
         }
+
         // ship at screen centre, rotated to facing (sprite points up = -PI/2)
         drawShip();
 
@@ -350,13 +377,10 @@
         });
         if (near) {
           const [nx, ny] = project(near.x, near.y);
-          // crosshair on the nearest system + its name
-          ctx.strokeStyle = '#7df2c0';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(Math.round(nx) - 5, Math.round(ny) - 5, 10, 10);
-          drawText(ctx, near.name || 'SYSTEM', Math.round(nx) + 8, Math.round(ny) - 3, {
+          // name the nearest system above its marker
+          drawText(ctx, near.name || 'SYSTEM', Math.round(nx) + 8, Math.round(ny - rPx) - 4, {
             scale: 1,
-            color: '#7df2c0',
+            color: '#cfe2f0',
           });
         }
       }
