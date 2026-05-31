@@ -1605,9 +1605,6 @@
         { key: 'BULLET_SPEED', min: 30, max: 200, step: 10 },
         { key: 'HIT_RADIUS', min: 3, max: 14, step: 1 },
         { key: 'DUEL_START_RANGE', min: 12, max: 40, step: 1 },
-        { key: 'DUEL_MIN_RANGE', min: 8, max: 30, step: 1 },
-        { key: 'DUEL_MAX_RANGE', min: 24, max: 60, step: 1 },
-        { key: 'RANGE_RATE', min: 4, max: 40, step: 1 },
         { key: 'FLANK_RATE', min: 0.4, max: 4, step: 0.1 },
         { key: 'FLANK_DEADZONE', min: 0, max: 0.4, step: 0.02 },
         { key: 'FRONT_ARC', min: 0.4, max: 1.4, step: 0.05 },
@@ -1615,6 +1612,56 @@
         { key: 'ENEMY_Y_FRAC', min: 0.15, max: 0.45, step: 0.01 },
         { key: 'ENEMY_SCALE_REF', min: 24, max: 96, step: 2 },
       ];
+      // Human-readable names for the tuner sliders (the raw keys map to TUNING; these
+      // describe what each actually does so the panel reads by function, not by var).
+      const SLIDER_LABELS = {
+        SHIP_SCALE: 'Ship size',
+        SHIP_Y_FRAC: 'Ship screen height',
+        SHIP_BANK: 'Bank into lean',
+        STREAK: 'Dust streak length',
+        DUST_DENSITY: 'Dust density',
+        PULSE_SHAKE: 'Speed rumble',
+        CRUISE_SPEED: 'Cruise speed',
+        PULSE_SPEED: 'Boost speed',
+        ROTATE_RATE: 'Turn rate',
+        TURN_SMOOTH: 'Turn weight',
+        TRAIL_RATE: 'Plume ember density',
+        TRAIL_LEN: 'Plume length',
+        TRAIL_X: 'Plume offset (side)',
+        TRAIL_Y: 'Plume offset (depth)',
+        TRAIL_W: 'Plume width',
+        TRAIL_BEND: 'Plume bend on strafe',
+        SPEED_LERP: 'Speed easing',
+        MOVE_SCALE: 'Travel scale',
+        SHIP_ACCEL: 'Dodge accel',
+        SHIP_DRAG: 'Dodge drag',
+        SHIP_MAX_VEL: 'Dodge max speed',
+        OFF_X: 'Max sideways drift',
+        OFF_Y: 'Max vertical drift',
+        OFF_Y_LOW: 'Lowest the ship drifts',
+        VP_Y: 'Horizon height',
+        FOV: 'Field of view',
+        DEPTH: 'Depth foreshortening',
+        FIELD_RANGE: 'Dust field reach',
+        FIELD_CLIP: 'Dust far cutoff',
+        FIELD_Z: 'Dust depth thickness',
+        STAR_COUNT: 'Star count',
+        STAR_FOV: 'Star spread',
+        FIRE_RATE: 'Your fire rate',
+        TARGET_COUNT: 'Enemy count',
+        ENGAGE_RANGE: 'Engage distance',
+        ENGAGE_BLEND_MS: 'Ease-in time',
+        ENEMY_FIRE_RATE: 'Enemy fire rate',
+        BULLET_SPEED: 'Enemy bullet speed',
+        HIT_RADIUS: 'Hit radius',
+        DUEL_START_RANGE: 'Duel distance',
+        FLANK_RATE: 'Flank speed',
+        FLANK_DEADZONE: 'Flank deadzone',
+        FRONT_ARC: 'Front view arc',
+        REAR_ARC: 'Rear view arc',
+        ENEMY_Y_FRAC: 'Enemy screen height',
+        ENEMY_SCALE_REF: 'Enemy size',
+      };
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
         slidersBox.innerHTML = '';
@@ -1631,7 +1678,7 @@
           row.className = 'slider-row';
           const lbl = document.createElement('label');
           const name = document.createElement('span');
-          name.textContent = def.key;
+          name.textContent = SLIDER_LABELS[def.key] || def.key;
           const val = document.createElement('span');
           val.className = 'val';
           lbl.appendChild(name);
