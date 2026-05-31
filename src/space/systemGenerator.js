@@ -531,25 +531,6 @@ export function generateSystem(seed) {
     collisionRadius: 26,
   };
 
-  // ── Background stars (render-only; separate seed for stability) ──
-  const bgRng = makeRng((seed + 999) >>> 0);
-  const bgStars = [];
-  for (let i = 0; i < 200; i++) {
-    const angle = bgRng() * TAU;
-    const dist = 200 + bgRng() * 300;
-    const b = 80 + Math.floor(bgRng() * 175);
-    bgStars.push({
-      x: Math.cos(angle) * dist,
-      y: Math.sin(angle) * dist,
-      type: 'bgstar',
-      size: bgRng() < 0.15 ? 2 : 1,
-      color:
-        bgRng() < 0.12
-          ? [b, Math.floor(b * 0.85), Math.floor(b * 0.6)]
-          : [Math.floor(b * 0.8), Math.floor(b * 0.9), b],
-    });
-  }
-
   const system = {
     id: `sys_${seed}`,
     name: starName,
@@ -560,7 +541,6 @@ export function generateSystem(seed) {
     center,
     planets,
     stargate,
-    bgStars,
   };
   if (station) system.station = station;
   if (asteroidBelt) system.asteroidBelt = asteroidBelt;
