@@ -301,6 +301,8 @@
         makeShipPalette,
         computeLayout,
       } from '../src/sprite/ship/index.js';
+      import { HP_REACH, HP_POD } from '../src/sprite/ship/anatomy.js';
+      import { HP_BAY_Y } from '../src/sprite/ship/modules.js';
 
       // ── Responsive virtual buffer (same model as space-flight-prototype) ──
       const canvas = document.getElementById('stage');
@@ -356,6 +358,8 @@
         STAR_FOV: 0.3, // backdrop star field-of-view (fraction of PI)
         // Combat (COMBAT mode: stationary head-to-head duel). All OPEN, tuned here.
         FIRE_RATE: 8, // player auto-fire shots/sec in a duel
+        PULSE_TRAVEL_MS: 130, // time a pulse bolt takes to reach the enemy
+        PULSE_LEN: 26, // length of a pulse bolt streak (px)
         TARGET_COUNT: 3, // sandbox: how many targets in play
         ENGAGE_RANGE: 40, // world units: closing inside this starts the ease-in
         ENEMY_FIRE_RATE: 1.5, // incoming bullets/sec (placeholder enemy fire)
@@ -446,6 +450,25 @@
             cgy: H / 2 - 0.5 - e.cy, // grid-centered Y, +down (cells)
             hw: e.r, // nozzle radius (cells)
           }));
+          // Deployed-hardpoint pod tips (rear view) - the weapon fires from here.
+          // Mirrors weaponDeploy: a symmetric pair at HP_BAY_Y, reaching HP_REACH
+          // outboard of the hull edge (clamped to on-grid room), full-deploy.
+          shipHardpoints = [];
+          const wpn = spec.weapons;
+          if (wpn && wpn.style === 'hardpoint' && (wpn.count | 0) > 0) {
+            const r = lay.rear;
+            const yBay = Math.round(r.h * HP_BAY_Y);
+            const edge = Math.round(r.edgeAt(yBay));
+            for (const sgn of [-1, 1]) {
+              const room = (sgn < 0 ? r.anchorX : r.w - 1 - r.anchorX) - edge - HP_POD - 1;
+              const armLen = Math.max(1, Math.min(HP_REACH, room));
+              const end = sgn * (edge + armLen); // signed-X of the pod tip
+              shipHardpoints.push({
+                cgx: end + ax + 0.5 - W / 2, // grid-centered X (cells)
+                cgy: yBay + 0.5 - H / 2, // grid-centered Y, +down (cells)
+              });
+            }
+          }
         }
         shipStatsCur = shipStats(spec);
         refreshShipHud();
@@ -528,6 +551,7 @@
       }
       let plumeRamp = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
       let shipEmitters = []; // per-ship plume emitter offsets (grid cells)
+      let shipHardpoints = []; // per-ship weapon pod-tip offsets (grid cells)
       let plumeTick = 0;
 
       // Emitter origins are tunable (TRAIL_X spacing, TRAIL_Y depth) in the
@@ -545,6 +569,19 @@
             y: sy + lx * s + ly * c,
             r: Math.max(1, e.hw * sc * TUNING.TRAIL_W),
           };
+        });
+      }
+
+      // Screen positions of the deployed weapon pods, in the ship's local frame
+      // (same transform as engineExits). Empty for unarmed ships.
+      function playerHardpoints(sx, sy, rot) {
+        const sc = TUNING.SHIP_SCALE;
+        const c = Math.cos(rot),
+          s = Math.sin(rot);
+        return shipHardpoints.map((e) => {
+          const lx = e.cgx * sc,
+            ly = e.cgy * sc;
+          return { x: sx + lx * c - ly * s, y: sy + lx * s + ly * c };
         });
       }
 
@@ -659,6 +696,7 @@
           Math.min(1, offFrac + turnLean * 0.35 + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3),
         );
         const rot = tilt * TUNING.SHIP_BANK;
+        S.shipRot = rot; // used by drawCombat to place weapon fire on the rotated pods
         const w = g.width * TUNING.SHIP_SCALE,
           h = g.height * TUNING.SHIP_SCALE;
         // Ignition (engine flame) is gated by thrust inside the ship module now.
@@ -1084,11 +1122,10 @@
           // ship bank carries into combat: lateral input no longer slides the ship
           // (it flanks), so derive the visual lean from the smoothed strafe input.
           S.combatLean += (lat - S.combatLean) * 0.15;
-          flankAngle = clmp(
-            flankAngle + (flankInput * TUNING.FLANK_RATE * dt) / 1000,
-            -Math.PI,
-            Math.PI,
-          );
+          // continuous orbit: wrap into [-PI, PI] (no hard limit) - rotating past the
+          // rear wraps to the other flank, so you can keep circling the enemy forever.
+          flankAngle += (flankInput * TUNING.FLANK_RATE * dt) / 1000;
+          flankAngle = ((flankAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
           // orbit the enemy anchor: flank sweeps the camera around it (pans stars +
           // dust), range is the orbit radius (in/out streams). Camera faces the anchor
           // so the starfield pans with the orbit; the enemy sprite stays screen-framed.
@@ -1108,7 +1145,13 @@
           const iv = 1000 / Math.max(1, TUNING.FIRE_RATE);
           while (fireTimer >= iv) {
             fireTimer -= iv;
-            shots.push({ life: 70 });
+            // one pulse bolt per deployed hardpoint (centre fallback if unarmed); only
+            // once the pods are out so the bolt starts at the pod, not mid-deploy.
+            if (deploy > 0.5) {
+              const n = shipHardpoints.length;
+              if (n > 0) for (let hp = 0; hp < n; hp++) shots.push({ hp, p: 0 });
+              else shots.push({ hp: -1, p: 0 });
+            }
           }
           enemyFireTimer += dt;
           const eiv = 1000 / Math.max(0.5, TUNING.ENEMY_FIRE_RATE);
@@ -1145,8 +1188,8 @@
         // hardpoints deploy the moment combat is engaged (through the ease-in) and
         // stow again when the engagement ends (approach / leaving combat).
         deployTarget = engaged || engaging ? 1 : 0;
-        for (const sh of shots) sh.life -= dt;
-        shots = shots.filter((sh) => sh.life > 0);
+        for (const sh of shots) sh.p += dt / Math.max(30, TUNING.PULSE_TRAVEL_MS);
+        shots = shots.filter((sh) => sh.p < 1.25);
         if (hitFlash > 0) hitFlash -= dt;
         if (combatHud) {
           const fa = Math.abs(flankAngle);
@@ -1206,6 +1249,72 @@
         ctx.restore();
         return eh;
       }
+      // A detailed pulse bolt: a streak of pulsar energy travelling origin->target,
+      // coloured from the ship's engine glow ramp (ramp[4] hot core -> ramp[1] glow).
+      // Non-continuous - each shot is one bolt, fired at the rate of fire.
+      function drawPulseBolt(ox, oy, tx, ty, p, ramp) {
+        const dx = tx - ox,
+          dy = ty - oy;
+        const dl = Math.hypot(dx, dy) || 1;
+        const ux = dx / dl,
+          uy = dy / dl;
+        if (p < 1) {
+          const pp = Math.min(1, p);
+          const hx = ox + dx * pp,
+            hy = oy + dy * pp;
+          const len = Math.min(TUNING.PULSE_LEN, dl * pp + 2);
+          const bx = hx - ux * len,
+            by = hy - uy * len;
+          const fl = 0.7 + 0.3 * Math.sin(performance.now() / 32 + p * 22); // pulsar flicker
+          ctx.lineCap = 'round';
+          const beam = (col, wpx, a) => {
+            ctx.globalAlpha = a;
+            ctx.strokeStyle = col;
+            ctx.lineWidth = wpx;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(hx, hy);
+            ctx.stroke();
+          };
+          beam(ramp[1], 5, 0.22 * fl); // outer glow
+          beam(ramp[2], 3, 0.55 * fl); // sheath
+          beam(ramp[3], 2, 0.92); // body
+          beam(ramp[4], 1, 1); // hot core
+          // pulsar nodes - brighter pips travelling down the bolt
+          ctx.fillStyle = ramp[4];
+          for (let k = 1; k <= 3; k++) {
+            const f = k / 4;
+            ctx.fillRect(
+              Math.round(hx - ux * len * f) - 1,
+              Math.round(hy - uy * len * f) - 1,
+              2,
+              2,
+            );
+          }
+          // leading head bloom
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = ramp[3];
+          ctx.fillRect(Math.round(hx) - 2, Math.round(hy) - 2, 5, 5);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = ramp[4];
+          ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3);
+          ctx.lineCap = 'butt';
+        } else {
+          // impact burst at the target, fading over p 1 -> 1.25
+          const k = Math.max(0, 1 - (p - 1) / 0.25);
+          const r = 3 + (1 - k) * 7;
+          ctx.globalAlpha = 0.7 * k;
+          ctx.strokeStyle = ramp[3];
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(tx, ty, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = k;
+          ctx.fillStyle = ramp[4];
+          ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3);
+        }
+        ctx.globalAlpha = 1;
+      }
       function drawCombat() {
         if (!targets.length) return;
         const sx = W / 2 + S.shipOffX,
@@ -1258,14 +1367,13 @@
           ctx.lineWidth = 1;
           drawBracket(ex, ey, Math.max(8, eh * 0.55));
           if (engaged) {
-            // player auto-fire tracers up to the enemy (only in the full duel)
+            // pulse bolts from each deployed hardpoint to the enemy (centre if unarmed)
+            const hps = playerHardpoints(sx, sy, S.shipRot || 0);
+            const tx = ex,
+              ty = ey + eh * 0.25;
             for (const sh of shots) {
-              ctx.strokeStyle = `rgba(255,210,120,${Math.max(0, sh.life / 70)})`;
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.moveTo(sx, sy - 6);
-              ctx.lineTo(ex, ey + eh * 0.25);
-              ctx.stroke();
+              const o = sh.hp >= 0 && sh.hp < hps.length ? hps[sh.hp] : { x: sx, y: sy - 6 };
+              drawPulseBolt(o.x, o.y, tx, ty, sh.p, plumeRamp);
             }
             ctx.fillStyle = '#fff';
             ctx.fillRect(Math.round(ex) - 1, Math.round(ey) - 1, 2, 2);
@@ -1601,6 +1709,8 @@
         { key: 'STAR_FOV', min: 0.3, max: 0.8, step: 0.05 },
         { group: 'COMBAT' },
         { key: 'FIRE_RATE', min: 2, max: 20, step: 1 },
+        { key: 'PULSE_TRAVEL_MS', min: 40, max: 400, step: 10 },
+        { key: 'PULSE_LEN', min: 6, max: 60, step: 2 },
         { key: 'TARGET_COUNT', min: 1, max: 6, step: 1 },
         { key: 'ENGAGE_RANGE', min: 20, max: 100, step: 1 },
         { key: 'ENGAGE_BLEND_MS', min: 200, max: 1500, step: 50 },
@@ -1651,6 +1761,8 @@
         STAR_COUNT: 'Star count',
         STAR_FOV: 'Star spread',
         FIRE_RATE: 'Your fire rate',
+        PULSE_TRAVEL_MS: 'Pulse travel time',
+        PULSE_LEN: 'Pulse length',
         TARGET_COUNT: 'Enemy count',
         ENGAGE_RANGE: 'Engage distance',
         ENGAGE_BLEND_MS: 'Ease-in time',

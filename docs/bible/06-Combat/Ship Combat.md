@@ -44,7 +44,9 @@ space shooters. Two encounter types:
   earlier "throttle = range" model below.)
 - **Strafe = analog flank + dodge.** Lean the stick to **ease around** the enemy
   (front -> flank -> rear) at a speed set by how far you lean - the same smooth
-  feel as the flight turn, no hard press. A small deadzone keeps quick jukes as
+  feel as the flight turn, no hard press. Rotation is **continuous - no hard
+  limit**: keep leaning and you circle the enemy forever (past the rear wraps to
+  the other flank). A small deadzone keeps quick jukes as
   pure dodge; the springy screen-offset gives the snappy lateral dodge on top. The
   enemy re-renders from that facing (discrete front / side / rear views, not a
   spin), so position is tactical. Up / down is vertical dodge.
@@ -160,9 +162,16 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
    - **Piece 3 - later.** Boss limbs exposed by flanking.
    Incoming fire + enemy HP / death / loot are still placeholders (phase 4); arm /
    orbital firing visuals are phase 3.
-3. **Hardpoint firing visuals** - the arm + orbital weapons actually firing
-   (projectiles / beams, muzzle flash, travel, impacts) at the plume fidelity
-   bar. Per system, one-by-one.
+3. **Hardpoint firing visuals** - BUILDING. The weapons fire from the actual
+   deployed hardpoint pods (positions derived from the rear layout: `HP_BAY_Y`
+   reach `HP_REACH`), one bolt per pod at the fire rate.
+   - **Pulse beam (weapon type #1) - BUILT.** A non-continuous burst of pulsar
+     energy: a detailed bolt that travels pod -> enemy (hot core -> sheath -> outer
+     glow + pulsar nodes + head bloom + impact burst), coloured from the ship's own
+     engine glow ramp (the plume colour). Tunables: FIRE_RATE, PULSE_TRAVEL_MS,
+     PULSE_LEN. Fires only while the pods are deployed (combat-driven).
+   - More weapon types + the orbital-system firing visuals: later, one-by-one, at
+     the plume fidelity bar.
 4. **Enemies** - procedural ships as foes: simple approach / strafe AI,
    dodgeable enemy bullets, taking damage (damage states) -> destruction (death
    state) + loot drop.

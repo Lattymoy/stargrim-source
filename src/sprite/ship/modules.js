@@ -1275,7 +1275,7 @@ function thrustersFront(grid, layout, P, spec, opts) {
 // the front/rear views play it (the bays open laterally); the side shows a
 // closed seam. count/mount no longer place it - it is always the pair.
 
-const HP_BAY_Y = 0.52; // vertical bay position (fraction of view height)
+export const HP_BAY_Y = 0.52; // vertical bay position (fraction of view height)
 const OVERHEAT_RED = '#ff3a24';
 
 // Engine glow ramp bled toward red as the weapon overheats (engine hue is
