@@ -120,6 +120,8 @@
         drawSchematic,
         fitView,
         hitTest,
+        focusPanX,
+        clampPanX,
       } from '../src/space/map/schematicRender.js';
 
       const stage = document.getElementById('stage');
@@ -128,32 +130,33 @@
       const seedEl = document.getElementById('seed');
       let seed = 7;
       const SCALE = 3; // css px per virtual px (pixelation)
-      let panPx = 0; // horizontal drag offset (screen px)
-      let curZoom = 2.2; // derived per-render to fit the system's vertical extent
+      let panPx = 0; // current horizontal pan (screen/virtual px)
+      let panVel = 0; // pan velocity (px/frame) for momentum
+      let panTarget = null; // when set, ease panPx toward this (focus-centring)
+      let curZoom = 2.2; // derived to fit the system's vertical extent
       let selectedId = null; // focused body
-      let lastView = null; // last view transform (for hit-testing taps)
+      let lastView = null; // last view transform (for hit-testing)
       let lastBundle = null;
+      let W = 0;
+      let H = 0;
 
-      function render() {
+      // resize the buffer + (re)derive zoom/clamp from the current system.
+      function measure() {
         const wrap = stage.parentElement;
-        const W = Math.max(80, Math.floor(wrap.clientWidth / SCALE));
-        const H = Math.max(60, Math.floor(wrap.clientHeight / SCALE));
+        W = Math.max(80, Math.floor(wrap.clientWidth / SCALE));
+        H = Math.max(60, Math.floor(wrap.clientHeight / SCALE));
         stage.width = W;
         stage.height = H;
-
         const bundle = getSchematicBundle(seed);
         lastBundle = bundle;
-        // fit the system's full vertical extent (so moons + stations are always
-        // on-screen), then pan horizontally through the spine. Clamp to a
-        // readable range so tiny systems don't zoom absurdly large.
         const bh = Math.max(1, bundle.layout.bounds.h);
         curZoom = Math.max(1.4, Math.min(3.0, (H - 12) / bh));
-        // clamp horizontal pan to keep the system within reach
-        const contentW = bundle.layout.bounds.w * curZoom;
-        const minPan = Math.min(0, W - contentW - 16);
-        if (panPx > 0) panPx = 0;
-        if (panPx < minPan) panPx = minPan;
+        panPx = clampPanX(panPx, bundle.layout.bounds, W, curZoom);
+      }
 
+      // draw a frame at the current panPx (no layout work).
+      function draw() {
+        const bundle = lastBundle;
         const view = fitView(bundle.layout.bounds, W, H, {
           zoom: curZoom,
           align: 'left',
@@ -162,66 +165,98 @@
         });
         lastView = view;
         drawSchematic(ctx, bundle, view, W, H, { selectedId });
-
         const sys = bundle.sys;
         sysinfo.innerHTML = `<b>${sys.name}</b> · ${sys.center.class.replace('_', ' ')} · ${bundle.layout.nodes.length} bodies · seed ${seed}`;
+      }
+
+      // animation loop: ease toward a focus target, or coast with momentum +
+      // friction, clamping at the edges. Idles (no rAF churn) when at rest.
+      let rafId = null;
+      function tick() {
+        rafId = null;
+        const bounds = lastBundle.layout.bounds;
+        let moving = false;
+        if (panTarget !== null) {
+          // critically-damped-ish ease toward the focus target
+          const d = panTarget - panPx;
+          panPx += d * 0.18;
+          if (Math.abs(d) < 0.4) {
+            panPx = panTarget;
+            panTarget = null;
+          } else moving = true;
+        } else if (Math.abs(panVel) > 0.05 && !dragging) {
+          panPx += panVel;
+          panVel *= 0.92; // friction
+          const c = clampPanX(panPx, bounds, W, curZoom);
+          if (c !== panPx) {
+            panPx = c;
+            panVel = 0;
+          } // hit an edge
+          else moving = true;
+        }
+        draw();
+        if (moving) schedule();
+      }
+      function schedule() {
+        if (rafId === null) rafId = requestAnimationFrame(tick);
       }
 
       function setSeed(s) {
         seed = ((s % 100000) + 100000) % 100000;
         seedEl.value = seed;
         panPx = 0;
+        panVel = 0;
+        panTarget = null;
         selectedId = null;
-        render();
+        measure();
+        draw();
       }
 
-      // drag-to-pan + tap-to-select. A press that moves little is a tap (hit-test
-      // + select); a press that moves is a pan. Previews Piece 7's gestures.
+      // drag-to-pan (with momentum) + tap-to-select (eases the body to centre).
       let dragging = false;
       let lastX = 0;
-      let downX = 0;
-      let downY = 0;
       let moved = 0;
-      const TAP_SLOP = 6; // screen px of movement still counted as a tap
+      const TAP_SLOP = 6;
 
-      const down = (x, y) => {
+      const down = (x) => {
         dragging = true;
         lastX = x;
-        downX = x;
-        downY = y;
         moved = 0;
+        panVel = 0;
+        panTarget = null;
       };
       const move = (x) => {
         if (!dragging) return;
-        const dx = x - lastX;
-        moved += Math.abs(dx);
-        panPx += dx / SCALE;
+        const dx = (x - lastX) / SCALE;
+        moved += Math.abs(x - lastX);
+        panPx = clampPanX(panPx + dx, lastBundle.layout.bounds, W, curZoom);
+        panVel = dx; // last delta becomes the throw velocity
         lastX = x;
-        render();
+        draw();
       };
       const up = (x, y) => {
-        if (dragging && moved < TAP_SLOP && lastView && lastBundle) {
-          // a tap — hit-test in virtual px (divide screen coords by SCALE)
+        if (!dragging) return;
+        dragging = false;
+        if (moved < TAP_SLOP && lastView && lastBundle) {
+          // tap — hit-test, select, ease the body to centre
           const rect = stage.getBoundingClientRect();
           const vx = (x - rect.left) / SCALE;
           const vy = (y - rect.top) / SCALE;
           const hit = hitTest(lastBundle.layout, lastView, vx, vy);
           selectedId = hit ? hit.id : null;
-          render();
+          if (hit) {
+            panTarget = focusPanX(lastBundle.layout.bounds, hit.x, W, curZoom, { focusFrac: 0.5 });
+            schedule();
+          } else draw();
+        } else {
+          schedule(); // let momentum coast
         }
-        dragging = false;
       };
 
-      stage.addEventListener('mousedown', (e) => down(e.clientX, e.clientY));
+      stage.addEventListener('mousedown', (e) => down(e.clientX));
       window.addEventListener('mousemove', (e) => move(e.clientX));
       window.addEventListener('mouseup', (e) => up(e.clientX, e.clientY));
-      stage.addEventListener(
-        'touchstart',
-        (e) => down(e.touches[0].clientX, e.touches[0].clientY),
-        {
-          passive: true,
-        },
-      );
+      stage.addEventListener('touchstart', (e) => down(e.touches[0].clientX), { passive: true });
       stage.addEventListener('touchmove', (e) => move(e.touches[0].clientX), { passive: true });
       stage.addEventListener('touchend', (e) => {
         const t = e.changedTouches[0];
@@ -232,8 +267,12 @@
       document.getElementById('next').onclick = () => setSeed(seed + 1);
       document.getElementById('rand').onclick = () => setSeed(Math.floor(Math.random() * 100000));
       seedEl.onchange = () => setSeed(+seedEl.value || 0);
-      window.addEventListener('resize', render);
-      render();
+      window.addEventListener('resize', () => {
+        measure();
+        draw();
+      });
+      measure();
+      draw();
     </script>
   </body>
 </html>

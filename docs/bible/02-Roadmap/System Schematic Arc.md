@@ -198,7 +198,16 @@ new visual treatment ships a before/after gallery.
    answers "can I survive approaching this?". Accent keys off the zone (green
    HABITABLE, orange SCORCHED, blue FROZEN). Prototype: tap-to-select (tap vs drag
    via slop), tap empty to deselect. Harness +6 (now 31). Verified via Playwright.
-7. **Pan / mobile bottom-sheet** — horizontal scroll, focus-centring, touch.
+7. **Pan / mobile bottom-sheet** — [SHIPPED 2026-05-30] pure pan helpers
+   `panLimitsX` / `clampPanX` / `focusPanX(bounds, bodyX, W, zoom, {focusFrac})`
+   (the centre-a-body target, clamped). Prototype gained a rAF loop: drag-pan with
+   throw momentum + friction + edge-clamp, and tap-to-focus that eases the selected
+   body toward centre. Info panel reworked into a full-width bottom sheet (mobile-
+   first), flush to the bottom edge, zone-accent top edge, values right-aligned.
+   Harness +3 (now 34: clamp range, focus centres interior bodies, focus always
+   within limits). Verified via Playwright (landscape: star focus-ring + sheet +
+   clamp; centring eases). Note: tall portrait framing is airy (schematic is a
+   horizontal instrument) — left as-is, not over-engineered.
 8. **Holographic polish** — scanlines, line glow, state-color accents — the ED-feel
    finish (its own before/after gallery).
 9. **Wire into the map shell** — replace `renderStarMap` in the [[Space Map Arc]]

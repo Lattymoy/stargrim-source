@@ -7,7 +7,15 @@
 import { generateSystem } from '../src/space/systemGenerator.js';
 import { layoutSystem, LAYOUT_DEFAULTS } from '../src/space/map/schematicLayout.js';
 import { habitableBand, classifyOrbit, hasHabitableBand } from '../src/space/ecosystem.js';
-import { fitView, hitTest, describeBody, findBodyById } from '../src/space/map/schematicRender.js';
+import {
+  fitView,
+  hitTest,
+  describeBody,
+  findBodyById,
+  focusPanX,
+  clampPanX,
+  panLimitsX,
+} from '../src/space/map/schematicRender.js';
 
 let pass = 0;
 let fail = 0;
@@ -456,6 +464,51 @@ ok('describeBody covers star / moon / station / gate', () => {
   if (L.station && describeBody(L.station, L, sys).kind !== 'station') return false;
   if (L.gate && describeBody(L.gate, L, sys).kind !== 'stargate') return false;
   return describeBody(null, L, sys) === null;
+});
+
+// ── pan / focus-centring math ──
+ok('clampPanX keeps pan within [minPan, 0]', () => {
+  const L = layoutSystem(generateSystem(7));
+  const W = 300;
+  const z = 2;
+  const { minPan } = panLimitsX(L.bounds, W, z);
+  return (
+    clampPanX(5, L.bounds, W, z) === 0 &&
+    clampPanX(minPan - 999, L.bounds, W, z) === minPan &&
+    clampPanX(minPan / 2, L.bounds, W, z) === minPan / 2
+  );
+});
+ok('focusPanX centres a body when interior (within clamp)', () => {
+  const L = layoutSystem(generateSystem(7));
+  const W = 300;
+  const z = 2;
+  const pad = 8;
+  // pick a middle body so the centred target is inside the clamp range
+  const n = L.nodes[Math.floor(L.nodes.length / 2)];
+  const pan = focusPanX(L.bounds, n.x, W, z, { focusFrac: 0.5, pad });
+  const { minPan, maxPan } = panLimitsX(L.bounds, W, z);
+  if (pan < minPan - 1e-6 || pan > maxPan + 1e-6) return false;
+  // if not clamped, the body lands at ~W/2
+  if (pan > minPan + 1e-6 && pan < maxPan - 1e-6) {
+    const screenX = pad - L.bounds.minX * z + pan + n.x * z;
+    if (Math.abs(screenX - W / 2) > 1) return false;
+  }
+  return true;
+});
+ok('focusPanX result is always within pan limits', () => {
+  for (let s = 0; s < 200; s++) {
+    const L = layoutSystem(generateSystem(s));
+    const W = 280;
+    const z = 2.0;
+    const { minPan, maxPan } = panLimitsX(L.bounds, W, z);
+    for (const n of L.nodes) {
+      const pan = focusPanX(L.bounds, n.x, W, z);
+      if (pan < minPan - 1e-6 || pan > maxPan + 1e-6) return false;
+    }
+    // star + gate too
+    if (L.gate && focusPanX(L.bounds, L.gate.x, W, z) < minPan - 1e-6) return false;
+  }
+  return true;
 });
 
 console.log(`\nschematic-layout: ${pass} passed, ${fail} failed`);

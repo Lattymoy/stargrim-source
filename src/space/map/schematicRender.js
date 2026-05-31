@@ -25,7 +25,7 @@ import { makeRng } from '../rng.js';
 import { childSeed } from './cosmosSeeds.js';
 import { layoutSystem } from './schematicLayout.js';
 import { classifyOrbit } from '../ecosystem.js';
-import { drawText, measureText, CELL_H } from '../../ui/pixelText.js';
+import { drawText, CELL_H } from '../../ui/pixelText.js';
 
 export const THEME = {
   void: '#04060d',
@@ -188,6 +188,36 @@ export function fitView(bounds, W, H, opts = {}) {
   const toX = (wx) => offX + wx * zoom;
   const toY = (wy) => offY + wy * zoom;
   return { zoom, offX, offY, toX, toY };
+}
+
+/**
+ * The horizontal pan limit (screen px) for a left-anchored view: pan ranges from
+ * minPan (system's right edge at the viewport right) to 0 (left edge at pad).
+ * @returns {{ minPan: number, maxPan: number }}
+ */
+export function panLimitsX(bounds, W, zoom, opts = {}) {
+  const edgePad = opts.edgePad != null ? opts.edgePad : 16;
+  const contentW = bounds.w * zoom;
+  return { minPan: Math.min(0, W - contentW - edgePad), maxPan: 0 };
+}
+
+/** Clamp a horizontal pan to its limits. */
+export function clampPanX(panPx, bounds, W, zoom, opts = {}) {
+  const { minPan, maxPan } = panLimitsX(bounds, W, zoom, opts);
+  return panPx > maxPan ? maxPan : panPx < minPan ? minPan : panPx;
+}
+
+/**
+ * The pan offset (screen px) that places a body's x at `focusFrac` of the width,
+ * clamped to the pan limits. Used to ease a tapped body toward a focal point.
+ * Mirrors fitView's left-anchor transform: toX(wx) = pad - minX*zoom + pan + wx*zoom.
+ * @param {number} focusFrac 0..1 (default 0.5 = centred)
+ */
+export function focusPanX(bounds, bodyX, W, zoom, opts = {}) {
+  const pad = opts.pad != null ? opts.pad : 8;
+  const focusFrac = opts.focusFrac != null ? opts.focusFrac : 0.5;
+  const target = focusFrac * W - pad + bounds.minX * zoom - bodyX * zoom;
+  return clampPanX(target, bounds, W, zoom, opts);
 }
 
 /**
@@ -453,49 +483,46 @@ function drawFocusRing(ctx, view, body) {
   ctx.fillRect(cx + r, cy, t, 1); // right
 }
 
-// the survival info panel — a bottom-anchored slab in the void palette, with the
-// pixel font. Accent colour keys off the body's thermal zone where relevant.
+// map a thermal zone to its accent colour (shared by labels + panel)
+function zoneAccent(zone) {
+  if (!zone) return THEME.panelAccent;
+  const key =
+    zone === 'habitable'
+      ? 'temperate'
+      : zone === 'frozen'
+        ? 'ice'
+        : zone === 'scorched'
+          ? 'scorched'
+          : 'barren';
+  return THEME.typeAccent[key] || THEME.panelAccent;
+}
+
+// the survival info panel — a full-width bottom sheet (mobile-first) in the void
+// palette, with the pixel font. The accent top edge keys off the body's thermal
+// zone. Sits flush to the bottom edge like a sheet.
 function drawInfoPanel(ctx, readout, W, H) {
   const s = 1;
-  const pad = 6;
+  const pad = 7;
   const lineH = CELL_H + 3;
   const titleScale = 1;
 
-  // measure content width
-  let contentW = measureText(readout.title, { scale: titleScale }).w;
-  for (const row of readout.rows) {
-    const w = measureText(row.k, { scale: s }).w + 8 + measureText(String(row.v), { scale: s }).w;
-    if (w > contentW) contentW = w;
-  }
-  if (readout.note)
-    contentW = Math.max(contentW, Math.min(W - pad * 4, measureText(readout.note, { scale: s }).w));
-
-  const panelW = Math.min(W - pad * 2, contentW + pad * 2 + 4);
   const rowsH = readout.rows.length * lineH;
   const noteH = readout.note ? lineH + 2 : 0;
   const panelH = pad + (CELL_H + 4) + rowsH + noteH + pad;
-  const px = pad;
-  const py = H - panelH - pad;
+  const panelW = W;
+  const px = 0;
+  const py = H - panelH; // flush to the bottom edge (sheet)
 
-  // panel body + hairline border + accent top edge
+  // sheet body + top hairline + accent edge
   ctx.fillStyle = THEME.panelBg;
   ctx.fillRect(px, py, panelW, panelH);
   ctx.strokeStyle = THEME.panelBorder;
   ctx.lineWidth = 1;
-  ctx.strokeRect(px + 0.5, py + 0.5, panelW - 1, panelH - 1);
-  const accent =
-    (readout.zone &&
-      THEME.typeAccent[
-        readout.zone === 'habitable'
-          ? 'temperate'
-          : readout.zone === 'scorched'
-            ? 'scorched'
-            : readout.zone === 'frozen'
-              ? 'ice'
-              : 'barren'
-      ]) ||
-    THEME.panelAccent;
-  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.moveTo(px + 0.5, py + 0.5);
+  ctx.lineTo(px + panelW - 0.5, py + 0.5);
+  ctx.stroke();
+  ctx.fillStyle = zoneAccent(readout.zone);
   ctx.fillRect(px, py, panelW, 1);
 
   // title
@@ -507,14 +534,10 @@ function drawInfoPanel(ctx, readout, W, H) {
   });
   y += CELL_H + 4;
 
-  // rows: key (dim) left, value (bright/accent) right-aligned
+  // rows: key (dim) left, value (bright/accent) right-aligned to the sheet edge
   for (const row of readout.rows) {
     drawText(ctx, row.k, px + pad, y, { scale: s, color: THEME.panelKey, baseline: 'top' });
-    const vColor = row.accent
-      ? THEME.typeAccent[
-          row.accent === 'habitable' ? 'temperate' : row.accent === 'frozen' ? 'ice' : row.accent
-        ] || THEME.labelName
-      : THEME.panelVal;
+    const vColor = row.accent ? zoneAccent(row.accent) : THEME.panelVal;
     drawText(ctx, String(row.v), px + panelW - pad, y, {
       scale: s,
       color: vColor,
@@ -524,7 +547,7 @@ function drawInfoPanel(ctx, readout, W, H) {
     y += lineH;
   }
 
-  // note (wrapped to one line, dim italic-feel)
+  // note (one line, dim)
   if (readout.note) {
     y += 2;
     drawText(ctx, readout.note, px + pad, y, { scale: s, color: THEME.panelNote, baseline: 'top' });
