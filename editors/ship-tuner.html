@@ -1011,9 +1011,12 @@
         for (let k = 1; k <= targets.length; k++) {
           const idx = (activeTarget + k + targets.length) % targets.length;
           if (idx === activeTarget) continue;
-          if (engaged || targetMetric(targets[idx]).vy > 0) {
+          if (engaged || engaging || targetMetric(targets[idx]).vy > 0) {
             activeTarget = idx;
+            // keep the engagement pointed at the new pick: instant re-duel if locked,
+            // or restart the ease-in if still blending in (else stale anchor/enemyShip).
             if (engaged) startDuel();
+            else if (engaging) beginEngage();
             return;
           }
         }
