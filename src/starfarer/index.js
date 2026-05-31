@@ -44,3 +44,14 @@ export {
   getDeployedSurvivor,
   sanitizeStarfarer,
 } from './generator.js';
+
+export {
+  rollStarterCandidates,
+  createRoster,
+  getActive,
+  setActive,
+  recruit,
+  livingCount,
+  isRunOver,
+  handleDeath,
+} from './roster.js';

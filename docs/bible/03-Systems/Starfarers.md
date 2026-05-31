@@ -225,18 +225,32 @@ table (six-stat span + aptitude marks), `getSquadBonuses` (kept, data-only).
 
 Same discipline as the ship + celestial work: design -> build -> tune -> lock -> next.
 
-1. **Pure core port.** `src/starfarer/` - grades, personalities, marks, blood
-   marks, death spiral, `getComputedStats` over the six stats. Strip vestige
-   coupling (CONFIG, Phaser, equipment, appearance). Harness + idempotency stress
-   in `test:fast`. **Decision-free, buildable now.**
-2. **Stat -> system wiring.** TOLERANCE -> exposure bleed (needs the survival sim
-   + gear rating); aptitudes -> their stations (needs ship interior + ship combat).
-   Each wires as its consumer lands.
-3. **Appearance.** Map the trait fields onto the crew rig.
-4. **Recruitment economy.** Where/how you find + recruit graded starfarers
-   (stations? - [[Universe Objects]]). Lights up the empty seats.
-5. **Later:** per-starfarer equipment; party-on-surface (additive); save shape
-   (roster + active + per-starfarer state).
+1. **Pure core port.** [SHIPPED 2026-05-30] `src/starfarer/` (`data.js` + `generator.js`
+   + `index.js`) - grades, personalities, marks, blood marks, death spiral,
+   `getComputedStats` over the six stats. Vestige coupling stripped. Harness
+   `test-harness/starfarer.test.mjs` (in `test:fast`), incl. a 10k idempotency
+   stress. Deep-audited: fixed sanitize dedupe + cap + squad-disable consistency.
+2. **Roster operations.** [SHIPPED 2026-05-30] `src/starfarer/roster.js` - roll
+   starter candidates (the "choose from a selection" set), `createRoster`, active/
+   deploy tracking + switching (solo: one deployed, `deployed` flag synced to
+   `activeId`), `recruit`, and `handleDeath` (the permadeath spiral with active
+   reassignment to the next living member, or run-over). Pure over a minimal
+   `{ starfarers, activeId }` slice (commits no save schema). Harness
+   `test-harness/starfarer-roster.test.mjs` (in `test:fast`). The logic layer the
+   starter-select + recruitment + permadeath sit on.
+3. **Stat -> system wiring.** [BLOCKED - needs consumers] TOLERANCE -> exposure
+   bleed (needs the survival sim + gear rating); aptitudes -> their stations
+   (needs ship interior + ship combat). Each wires as its consumer lands - not
+   buildable yet without inventing the unbuilt systems.
+4. **Appearance.** Map the trait fields onto the crew rig.
+5. **Recruitment economy.** Where/how you find + recruit graded starfarers
+   (stations? - [[Universe Objects]]). Lights up the empty seats. (Roster ops in
+   #2 are the substrate; this is the world-side source + cost.)
+6. **Inspector / tuning surface.** A durable editor (`editors/`) that generates +
+   renders starfarers and simulates the spiral - where the OPEN balance (grade
+   aptitude-spread, mark magnitudes) gets eyeballed. Wants #4 (appearance) to draw.
+7. **Later:** per-starfarer equipment; party-on-surface (additive); save shape
+   (roster + active + per-starfarer state; will want a `sanitizeRoster`).
 
 ---
 

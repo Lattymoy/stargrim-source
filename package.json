@@ -13,7 +13,7 @@
     "format:check": "prettier --check src/",
     "typecheck": "tsc --project jsconfig.json --noEmit",
     "check": "npm run lint && npm run format:check && npm run typecheck",
-    "test:fast": "node test-harness/space-data.test.mjs && node test-harness/celestial.test.mjs && node test-harness/space-map.test.mjs && node test-harness/galaxy-field.test.mjs && node test-harness/class-editor-audit.mjs && node test-harness/ship-stats.test.mjs && node test-harness/starfarer.test.mjs",
+    "test:fast": "node test-harness/space-data.test.mjs && node test-harness/celestial.test.mjs && node test-harness/space-map.test.mjs && node test-harness/galaxy-field.test.mjs && node test-harness/class-editor-audit.mjs && node test-harness/ship-stats.test.mjs && node test-harness/starfarer.test.mjs && node test-harness/starfarer-roster.test.mjs",
     "prepare": "husky"
   },
   "dependencies": {
