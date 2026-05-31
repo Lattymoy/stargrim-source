@@ -33,7 +33,12 @@ export const THEME = {
   star2: [200, 214, 255],
   star3: [228, 232, 245],
   spine: 'rgba(140,180,230,0.55)',
-  spineCore: 'rgba(200,224,255,0.85)',
+  spineCore: 'rgba(210,230,255,0.95)',
+  spineGlow: [150, 190, 240], // soft bloom colour around the lit line
+  // holographic finish (Piece 8) — all STATIC (no per-frame animation, so the
+  // prototype's rAF loop still idles at rest; mobile-efficient by design)
+  vignette: 'rgba(2,4,9,0.55)', // darkens the void edges (projection containment)
+  scanline: 'rgba(120,150,200,0.035)', // faint every-other-row hologram texture
   // habitable-band wash (kind -> rgb), painted at low alpha behind the spine
   band: {
     scorched: [196, 84, 52],
@@ -341,6 +346,25 @@ function drawBackdrop(ctx, W, H, seed) {
     ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`;
     ctx.fillRect(x, y, 1, 1);
   }
+  // vignette — darken the edges so the projection reads as contained
+  const vg = ctx.createRadialGradient(
+    W / 2,
+    H / 2,
+    Math.min(W, H) * 0.25,
+    W / 2,
+    H / 2,
+    Math.max(W, H) * 0.62,
+  );
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, THEME.vignette);
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// faint every-other-row hologram texture, drawn as a final overlay
+function drawScanlines(ctx, W, H) {
+  ctx.fillStyle = THEME.scanline;
+  for (let y = 0; y < H; y += 2) ctx.fillRect(0, y, W, 1);
 }
 
 function rgba(c, a) {
@@ -387,14 +411,22 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
     ctx.fillRect(Math.round(x1) - 1, Math.round(yTop), 1, Math.ceil(yBot - yTop));
   }
 
-  // ── spine line ──
+  // ── spine line (holographic: soft glow falloff + bright core) ──
   const sy = Math.round(view.toY(layout.spine.y));
   const sx0 = Math.round(view.toX(layout.spine.xFrom));
   const sx1 = Math.round(view.toX(layout.spine.xTo));
+  const sw = sx1 - sx0;
+  // glow: a few rows above/below at decreasing alpha (bloom around the line)
+  for (let g = 3; g >= 1; g--) {
+    const a = 0.06 * g;
+    ctx.fillStyle = rgba(THEME.spineGlow, a);
+    ctx.fillRect(sx0, sy - g, sw, 1);
+    ctx.fillRect(sx0, sy + g, sw, 1);
+  }
   ctx.fillStyle = THEME.spine;
-  ctx.fillRect(sx0, sy, sx1 - sx0, 1);
+  ctx.fillRect(sx0, sy - 1, sw, 3); // base body of the line
   ctx.fillStyle = THEME.spineCore;
-  ctx.fillRect(sx0, sy, sx1 - sx0, 1); // (core overlays; subtle for now, glow in Piece 8)
+  ctx.fillRect(sx0, sy, sw, 1); // bright core
 
   // ── branch stems (moon sub-columns below, station above) ──
   ctx.fillStyle = THEME.spine;
@@ -448,6 +480,9 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
     const readout = describeBody(sel, layout, bundle.sys);
     if (readout) drawInfoPanel(ctx, readout, W, H);
   }
+
+  // ── holographic scanline overlay (Piece 8), last ──
+  drawScanlines(ctx, W, H);
 }
 
 /** Find any body (star/planet/moon/station/gate) by id. */
@@ -463,24 +498,38 @@ export function findBodyById(layout, id) {
   return null;
 }
 
-// a thin animated-feel focus ring (two corner brackets + a circle) around the
-// selected body — ED-style reticle, restrained.
+// a static ED-style reticle around the selected body: a soft glow halo, a thin
+// ring, four corner brackets, and cardinal ticks. Static (no per-frame anim) to
+// keep the prototype/shell idle at rest — the selection reads clearly without it.
 function drawFocusRing(ctx, view, body) {
   const cx = Math.round(view.toX(body.x));
   const cy = Math.round(view.toY(body.y));
   const r = Math.round(Math.max(body.r * view.zoom, 6)) + 4;
-  ctx.strokeStyle = THEME.focus;
+
+  // soft glow halo (two faint rings just outside)
+  ctx.strokeStyle = rgba(THEME.spineGlow, 0.18);
   ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx + 0.5, cy + 0.5, r + 2, 0, Math.PI * 2);
+  ctx.stroke();
+  // crisp ring
+  ctx.strokeStyle = THEME.focus;
   ctx.beginPath();
   ctx.arc(cx + 0.5, cy + 0.5, r, 0, Math.PI * 2);
   ctx.stroke();
-  // four short ticks at the cardinal points
+
+  // four corner brackets just outside the ring (reticle feel)
+  const o = r + 3; // bracket offset from centre
+  const len = 4;
   ctx.fillStyle = THEME.focus;
-  const t = 3;
-  ctx.fillRect(cx, cy - r - t, 1, t); // top
-  ctx.fillRect(cx, cy + r, 1, t); // bottom
-  ctx.fillRect(cx - r - t, cy, t, 1); // left
-  ctx.fillRect(cx + r, cy, t, 1); // right
+  const corner = (sx, sy) => {
+    ctx.fillRect(cx + sx * o, cy + sy * o, sx > 0 ? -len : len, 1);
+    ctx.fillRect(cx + sx * o, cy + sy * o, 1, sy > 0 ? -len : len);
+  };
+  corner(-1, -1);
+  corner(1, -1);
+  corner(-1, 1);
+  corner(1, 1);
 }
 
 // map a thermal zone to its accent colour (shared by labels + panel)

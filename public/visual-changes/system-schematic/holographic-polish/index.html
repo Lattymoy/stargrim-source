@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — System Schematic: Holographic Polish</title>
+    <style>
+      body {
+        background: #0a0a0a;
+        color: #d0d0d8;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.55;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 36px;
+        color: #b0c8e0;
+      }
+      p {
+        color: #b8b8c0;
+      }
+      .meta {
+        color: #707078;
+        font-size: 11px;
+      }
+      .pill {
+        display: inline-block;
+        background: #1a2030;
+        color: #8caee0;
+        padding: 2px 8px;
+        border-radius: 3px;
+        font-size: 11px;
+      }
+      img {
+        width: 100%;
+        max-width: 1280px;
+        border: 1px solid #222;
+        image-rendering: pixelated;
+        display: block;
+        margin: 8px 0 16px;
+      }
+      code {
+        background: #161620;
+        padding: 1px 4px;
+        border-radius: 2px;
+        color: #d0e0ff;
+      }
+      ul li {
+        margin-bottom: 4px;
+      }
+      a {
+        color: #4a9eff;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+        margin: 8px 0 16px;
+      }
+      .grid figure {
+        margin: 0;
+      }
+      .grid figcaption {
+        color: #8c8c98;
+        font-size: 11px;
+        padding-top: 4px;
+      }
+      .grid img {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>System Schematic — Holographic Polish (Piece 8)</h1>
+      <p class="meta">
+        Shipped: 2026-05-30 &nbsp;·&nbsp;
+        <span class="pill">SYSTEM SCHEMATIC ARC</span> &nbsp;·&nbsp;
+        <span class="pill">PIECE 8</span> &nbsp;·&nbsp; Live:
+        <a href="../../../prototypes/system-schematic.html"><code>system-schematic.html</code></a>
+      </p>
+
+      <p>
+        The ED-grammar finish on the left-to-right schematic. All four treatments are
+        <strong>static</strong> (no per-frame animation) so the prototype/shell render loop still
+        idles at rest — deliberate, for a mobile-first / offline-first instrument where a constantly
+        redrawing canvas would drain battery. The selection reads clearly without motion.
+      </p>
+      <ul>
+        <li>
+          <strong>Spine glow</strong> — the orbital spine was a flat 1px line drawn twice (a no-op).
+          Now a soft bloom falloff (three rows of decreasing alpha above/below) around a bright core
+          — the signature holographic line.
+        </li>
+        <li>
+          <strong>Vignette</strong> — a radial darkening of the void edges so the projection reads
+          as contained, not edge-to-edge flat.
+        </li>
+        <li>
+          <strong>Scanlines</strong> — a very faint every-other-row tint, the CRT/hologram texture.
+          Tuned low enough not to muddy the bodies.
+        </li>
+        <li>
+          <strong>Reticle</strong> — the selection focus ring became an ED-style target lock: a glow
+          halo, a crisp ring, and four corner brackets. Still static.
+        </li>
+      </ul>
+
+      <h2>Before → After (full system, seed 7)</h2>
+      <div class="grid">
+        <figure>
+          <img src="before.png" alt="before — flat spine, no vignette/scanlines" />
+          <figcaption>BEFORE — flat spine line, hard void edges, no texture.</figcaption>
+        </figure>
+        <figure>
+          <img src="after.png" alt="after — spine glow, vignette, scanlines" />
+          <figcaption>
+            AFTER — glowing spine, vignette containing the field, faint scanlines. Bodies stay
+            crisp.
+          </figcaption>
+        </figure>
+      </div>
+
+      <h2>Spine glow — 2× crop (before top, after bottom)</h2>
+      <img src="spine-glow-2x.png" alt="2x spine crop before vs after" />
+
+      <h2>Reticle + survival sheet (Zephexos selected)</h2>
+      <img src="after-selected.png" alt="selected body with new reticle + bottom sheet" />
+
+      <h2>Files</h2>
+      <ul>
+        <li>
+          <code>src/space/map/schematicRender.js</code> — THEME spineGlow/vignette/scanline,
+          <code>drawBackdrop</code> vignette, <code>drawScanlines</code>, spine-glow draw,
+          <code>drawFocusRing</code> reticle.
+        </li>
+        <li>
+          <code>public/visual-changes/system-schematic/holographic-polish/</code> — this gallery.
+        </li>
+      </ul>
+    </div>
+  </body>
+</html>

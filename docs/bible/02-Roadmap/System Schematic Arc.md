@@ -208,8 +208,13 @@ new visual treatment ships a before/after gallery.
    within limits). Verified via Playwright (landscape: star focus-ring + sheet +
    clamp; centring eases). Note: tall portrait framing is airy (schematic is a
    horizontal instrument) — left as-is, not over-engineered.
-8. **Holographic polish** — scanlines, line glow, state-color accents — the ED-feel
-   finish (its own before/after gallery).
+8. **Holographic polish** — [SHIPPED 2026-05-30] ED-grammar finish, all STATIC (no
+   per-frame anim — the render loop still idles at rest; mobile/offline-efficient).
+   Spine glow (soft bloom falloff + bright core, replacing the old no-op double-draw),
+   void vignette (edge containment), faint scanlines (CRT/hologram texture), and an
+   ED-style selection reticle (glow halo + ring + corner brackets). THEME spineGlow/
+   vignette/scanline. Bodies stay crisp. Before/after gallery at
+   `public/visual-changes/system-schematic/holographic-polish/`. Verified via Playwright.
 9. **Wire into the map shell** — replace `renderStarMap` in the [[Space Map Arc]]
    Phase 5 shell; hook descend/ascend + the stargate exit + the flight view.
 
