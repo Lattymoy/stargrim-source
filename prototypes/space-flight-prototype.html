@@ -143,6 +143,9 @@
       <div id="controls">
         <button id="new-btn">NEW SYSTEM</button>
         <button id="tune-btn">TUNE</button>
+        <button id="fight-btn">FIGHT</button>
+        <button id="combat-mode-btn" class="hidden">DUEL</button>
+        <button id="switch-btn" class="hidden">SWITCH</button>
       </div>
       <div id="gesture"></div>
       <div id="tune-panel" class="hidden">
@@ -173,6 +176,7 @@
       import {
         generateShipGrids,
         sanitizeSpec,
+        randomShipSpec,
         SHIP_ARCHETYPES,
         makeShipPalette,
         computeLayout,
@@ -220,7 +224,29 @@
         TRAIL_Y: 0, // depth nudge on the auto-placed emitters (px)
         TRAIL_W: 1, // plume width multiplier (x the nozzle radius)
         TRAIL_BEND: 3.9, // how far the plume angles when strafing
+        // ── Ship combat (ported 1:1 from the Ship Tuner COMBAT mode) ──
+        TARGET_COUNT: 3, // how many enemy ships in play
+        ENGAGE_RANGE: 40, // world units: closing inside this starts the ease-in
+        ENGAGE_BLEND_MS: 600, // ease-in duration: approach -> framed duel
+        DUEL_START_RANGE: 24, // duel opening / locked close range
+        FIRE_RATE: 8, // player auto-fire shots/sec in a duel
+        PULSE_TRAVEL_MS: 130, // time a pulse bolt takes to reach the enemy
+        PULSE_LEN: 26, // length of a pulse bolt streak (px)
+        ENEMY_FIRE_RATE: 1.5, // incoming bullets/sec (placeholder enemy fire)
+        BULLET_SPEED: 90, // incoming bullet speed, screen px/sec
+        HIT_RADIUS: 7, // screen px: how close a bullet must get to tag the ship
+        FLANK_RATE: 1.3, // rad/sec around the enemy at full lean
+        FLANK_DEADZONE: 0.12, // lean under this is pure dodge; beyond eases into flank
+        FRONT_ARC: 0.9, // |flankAngle| under this shows the enemy FRONT
+        REAR_ARC: 0.9, // |flankAngle| within this of PI shows the REAR (side between)
+        ENEMY_Y_FRAC: 0.3, // framed-enemy vertical anchor (fraction of buffer H)
+        ENEMY_SCALE_REF: 54, // enemy sprite scale = REF / range
+        ENEMY_SCALE_MIN: 1.2,
+        ENEMY_SCALE_MAX: 5,
+        APPROACH_SCALE_MIN: 0.4, // smallest the enemy renders far off in the approach
+        ENEMY_BLIP_CLIP: 28.8, // approach blips past this projected depth are dropped (FIELD_CLIP*2.4)
       };
+      const clmp = (v, a, b) => Math.max(a, Math.min(b, v));
 
       // ── State (faithful to SpaceScene.init) ──
       let seed = getDefaultSeed();
@@ -240,7 +266,37 @@
         shipVelY: 0,
         tick: 0,
         shipRot: 0,
+        combatLean: 0, // smoothed strafe lean for the duel bank
       };
+
+      // ── Ship combat state (ported 1:1 from the Ship Tuner COMBAT mode) ──
+      let mode = 'flight'; // 'flight' = free flight; 'combat' = enemies spawned, can engage
+      let deploy = 0; // 0 stowed .. 1 hardpoints fully out (eases in step)
+      let deployTarget = 0;
+      let targets = [];
+      let activeTarget = -1; // the enemy you auto-fire at (the duel opponent)
+      let engaged = false; // in a stationary head-to-head duel (committed, no disengage)
+      let combatMode = 'duel'; // 'duel' = flank/orbit (single/boss); 'lane' = fixed lane
+      let fireTimer = 0;
+      let shots = []; // outgoing pulse bolts { hp, p }
+      let enemyShots = []; // incoming bullets to dodge { x, y, vx, vy, life } (screen space)
+      let enemyFireTimer = 0;
+      let hitFlash = 0;
+      let hits = 0;
+      let flankAngle = 0; // azimuth around the enemy: 0 = its front, +/-PI = its rear
+      let range = 24; // duel range; scales the framed enemy + orbit radius
+      let enemyShip = null; // { spec, front, side, rear } of the locked opponent
+      let anchorX = 0; // the enemy's world point; the camera orbits this in a duel
+      let anchorY = 0;
+      let orbitBase = 0; // ship's starting angle around the anchor (flankAngle adds to it)
+      let engaging = false; // mid ease-in
+      let engageBlend = 0;
+      let engageFromRange = 0;
+      let engageFromAngle = 0;
+      let engageFromSX = 0;
+      let engageFromSY = 0;
+      const enemyOff = document.createElement('canvas');
+      const enemyOffCtx = enemyOff.getContext('2d');
 
       // ── Procedural ship sprite + plume (ported 1:1 from the Ship Tuner) ──
       let spec = sanitizeSpec(SHIP_ARCHETYPES[3].spec); // Striker (armed: 2 wing hardpoints)
@@ -743,8 +799,434 @@
           ctx.drawImage(res.canvas, Math.round(screenX - d / 2), Math.round(screenY - d / 2), d, d);
         }
 
+        if (mode === 'combat') drawCombat();
         drawShip((performance.now() / 640) % 1);
         drawHud();
+      }
+
+      // ── Ship combat layer (ported 1:1 from the Ship Tuner) ──
+      // Screen positions of the deployed weapon pods, in the ship's local frame.
+      function playerHardpoints(sx, sy, rot) {
+        const sc = TUNING.SHIP_SCALE;
+        const c = Math.cos(rot),
+          s = Math.sin(rot);
+        return shipHardpoints.map((e) => {
+          const lx = e.cgx * sc,
+            ly = e.cgy * sc;
+          return { x: sx + lx * c - ly * s, y: sy + lx * s + ly * c };
+        });
+      }
+      function spawnTarget(i) {
+        const ahead = 50 + Math.random() * 60;
+        const lateral = (Math.random() - 0.5) * 26;
+        const ca = Math.cos(S.angle),
+          sa = Math.sin(S.angle);
+        const eg = generateShipGrids(randomShipSpec((Math.random() * 1e9) | 0), {});
+        targets[i] = {
+          wx: S.worldX + ca * ahead - sa * lateral,
+          wy: S.worldY + sa * ahead + ca * lateral,
+          ship: { spec: eg.spec, front: eg.front, side: eg.side, rear: eg.rear },
+        };
+      }
+      function initTargets() {
+        targets = [];
+        const n = Math.round(TUNING.TARGET_COUNT);
+        for (let i = 0; i < n; i++) spawnTarget(i);
+        activeTarget = -1;
+        engaged = false;
+        shots = [];
+        enemyShots = [];
+        hits = 0;
+        hitFlash = 0;
+        flankAngle = 0;
+        range = TUNING.DUEL_START_RANGE;
+        enemyShip = null;
+        engaging = false;
+        engageBlend = 0;
+      }
+      function targetMetric(t) {
+        const ca = Math.cos(S.angle),
+          sa = Math.sin(S.angle);
+        const ddx = t.wx - S.worldX,
+          ddy = t.wy - S.worldY;
+        const vx = ddx * sa - ddy * ca;
+        const vy = ddx * ca + ddy * sa;
+        return { range: Math.hypot(ddx, ddy), bearing: Math.atan2(vx, vy), vy };
+      }
+      function pickNearestFront() {
+        let best = -1,
+          bestR = Infinity;
+        for (let i = 0; i < targets.length; i++) {
+          const m = targetMetric(targets[i]);
+          if (m.vy > 0 && m.range < bestR) {
+            bestR = m.range;
+            best = i;
+          }
+        }
+        return best;
+      }
+      function angleLerp(a, b, t) {
+        let d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        return a + d * t;
+      }
+      // INSTANT engage (used when switching targets mid-duel).
+      function startDuel() {
+        const t = targets[activeTarget];
+        if (!t) return;
+        anchorX = t.wx;
+        anchorY = t.wy;
+        S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+        S.targetAngle = S.angle; // keep the free-flight chase synced so exit is seamless
+        engaging = false;
+        engaged = true;
+        enemyShots = [];
+        enemyFireTimer = 0;
+        flankAngle = 0;
+        range = TUNING.DUEL_START_RANGE;
+        orbitBase = Math.atan2(S.worldY - anchorY, S.worldX - anchorX);
+        enemyShip = t.ship;
+        if (S.speedState < 1) S.speedState = 1;
+      }
+      // SMOOTH engage (the approach path).
+      function beginEngage() {
+        const t = targets[activeTarget];
+        if (!t) return;
+        anchorX = t.wx;
+        anchorY = t.wy;
+        orbitBase = Math.atan2(S.worldY - anchorY, S.worldX - anchorX);
+        engageFromRange = Math.hypot(S.worldX - anchorX, S.worldY - anchorY);
+        engageFromAngle = S.angle;
+        const p = projTarget(t);
+        engageFromSX = p ? p.x : W / 2;
+        engageFromSY = p ? p.y : H * TUNING.ENEMY_Y_FRAC;
+        if (S.speedState < 1) S.speedState = 1;
+        flankAngle = 0;
+        enemyShip = t.ship;
+        engaging = true;
+        engageBlend = 0;
+      }
+      function finishEngage() {
+        engaging = false;
+        engaged = true;
+        engageBlend = 0;
+        range = TUNING.DUEL_START_RANGE;
+        flankAngle = 0;
+        enemyShots = [];
+        enemyFireTimer = 0;
+      }
+      function switchTarget() {
+        if (!targets.length) return;
+        for (let k = 1; k <= targets.length; k++) {
+          const idx = (activeTarget + k + targets.length) % targets.length;
+          if (idx === activeTarget) continue;
+          if (engaged || engaging || targetMetric(targets[idx]).vy > 0) {
+            activeTarget = idx;
+            if (engaged) startDuel();
+            else if (engaging) beginEngage();
+            return;
+          }
+        }
+      }
+      function combatStep(dt) {
+        if (!targets.length) initTargets();
+        for (let i = 0; i < targets.length; i++) {
+          if ((engaged || engaging) && i === activeTarget) continue;
+          const m = targetMetric(targets[i]);
+          if (m.vy < -8 || m.range > 180) spawnTarget(i);
+        }
+        if (!engaged && !engaging) {
+          if (activeTarget < 0 || activeTarget >= targets.length) activeTarget = pickNearestFront();
+          if (
+            activeTarget >= 0 &&
+            targetMetric(targets[activeTarget]).range < TUNING.ENGAGE_RANGE
+          ) {
+            beginEngage();
+          }
+        }
+        if (activeTarget < 0) {
+          engaged = false;
+          engaging = false;
+        }
+
+        if (engaging && activeTarget >= 0) {
+          // EASE-IN: dolly the camera in along the approach radial, ease the heading onto
+          // the enemy. World streams toward the anchor so dust + plume keep flowing.
+          S.speedState = 1;
+          engageBlend = Math.min(1, engageBlend + dt / TUNING.ENGAGE_BLEND_MS);
+          const e = engageBlend;
+          const eased = e * e * (3 - 2 * e);
+          range = engageFromRange + (TUNING.DUEL_START_RANGE - engageFromRange) * eased;
+          S.worldX = anchorX + Math.cos(orbitBase) * range;
+          S.worldY = anchorY + Math.sin(orbitBase) * range;
+          const faceAngle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+          S.angle = angleLerp(engageFromAngle, faceAngle, eased);
+          S.targetAngle = S.angle;
+          const leanTarget = joy.active ? joy.inputX : 0;
+          S.combatLean += (leanTarget - S.combatLean) * 0.15;
+          if (engageBlend >= 1) finishEngage();
+        } else if (engaged && activeTarget >= 0) {
+          S.speedState = 1;
+          range = TUNING.DUEL_START_RANGE;
+          if (combatMode === 'duel') {
+            // FLANK DUEL: camera orbits the enemy's world anchor; flank sweeps it around
+            // (stars + dust pan), enemy stays screen-anchored (facing front/side/rear).
+            const lat = joy.active ? joy.inputX : 0;
+            const flankInput = Math.abs(lat) < TUNING.FLANK_DEADZONE ? 0 : lat;
+            S.combatLean += (lat - S.combatLean) * 0.15;
+            flankAngle += (flankInput * TUNING.FLANK_RATE * dt) / 1000;
+            flankAngle = ((flankAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            const orbitAngle = orbitBase + flankAngle;
+            S.worldX = anchorX + Math.cos(orbitAngle) * range;
+            S.worldY = anchorY + Math.sin(orbitAngle) * range;
+            S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+          } else {
+            // LANE: fixed lane, NO rotation. Camera parked; left/right is pure strafe in
+            // the lane (ship slides via shipOffX), enemy framed dead ahead.
+            flankAngle = 0;
+          }
+          S.targetAngle = S.angle; // keep the chase synced so exiting combat doesn't snap
+          const ex = W / 2,
+            ey = H * TUNING.ENEMY_Y_FRAC;
+          const sx = W / 2 + S.shipOffX,
+            sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+          fireTimer += dt;
+          const iv = 1000 / Math.max(1, TUNING.FIRE_RATE);
+          while (fireTimer >= iv) {
+            fireTimer -= iv;
+            if (deploy > 0.5) {
+              const n = shipHardpoints.length;
+              if (n > 0) for (let hp = 0; hp < n; hp++) shots.push({ hp, p: 0 });
+              else shots.push({ hp: -1, p: 0 });
+            }
+          }
+          enemyFireTimer += dt;
+          const eiv = 1000 / Math.max(0.5, TUNING.ENEMY_FIRE_RATE);
+          while (enemyFireTimer >= eiv) {
+            enemyFireTimer -= eiv;
+            const bx = sx - ex,
+              by = sy - ey,
+              bd = Math.hypot(bx, by) || 1;
+            enemyShots.push({
+              x: ex,
+              y: ey,
+              vx: (bx / bd) * TUNING.BULLET_SPEED,
+              vy: (by / bd) * TUNING.BULLET_SPEED,
+              life: 4000,
+            });
+          }
+          for (const eb of enemyShots) {
+            eb.x += (eb.vx * dt) / 1000;
+            eb.y += (eb.vy * dt) / 1000;
+            eb.life -= dt;
+            if (Math.hypot(eb.x - sx, eb.y - sy) < TUNING.HIT_RADIUS) {
+              eb.life = 0;
+              hits++;
+              hitFlash = 180;
+            }
+          }
+          enemyShots = enemyShots.filter((eb) => eb.life > 0);
+        } else {
+          fireTimer = 0;
+          enemyFireTimer = 0;
+          enemyShots = [];
+          S.combatLean *= 0.85;
+        }
+        deployTarget = engaged || engaging ? 1 : 0;
+        for (const sh of shots) sh.p += dt / Math.max(30, TUNING.PULSE_TRAVEL_MS);
+        shots = shots.filter((sh) => sh.p < 1.25);
+        if (hitFlash > 0) hitFlash -= dt;
+      }
+      // Project a world target to screen using the PROTOTYPE's camera (same vpY/depth/FOV
+      // as the bodies + dust) so enemies share the horizon with the planets.
+      function projTarget(t) {
+        const ca = Math.cos(S.angle),
+          sa = Math.sin(S.angle);
+        const ddx = t.wx - S.worldX,
+          ddy = t.wy - S.worldY;
+        const vx = ddx * sa - ddy * ca,
+          vy = ddx * ca + ddy * sa;
+        if (vy < 0.3) return null;
+        return {
+          x: W / 2 + (vx / vy) * W * 0.45,
+          y: H * 0.28 + (H * 0.35) / vy,
+          vy,
+        };
+      }
+      function drawBracket(x, y, r) {
+        const a = Math.max(2, Math.round(r * 0.5));
+        for (const [gx, gy] of [
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1],
+        ]) {
+          ctx.beginPath();
+          ctx.moveTo(x + gx * r, y + gy * r - gy * a);
+          ctx.lineTo(x + gx * r, y + gy * r);
+          ctx.lineTo(x + gx * r - gx * a, y + gy * r);
+          ctx.stroke();
+        }
+      }
+      function drawEnemyShip(grid, x, y, sc, mirror) {
+        paintGridInto(enemyOff, enemyOffCtx, grid);
+        const ew = grid.width * sc,
+          eh = grid.height * sc;
+        ctx.save();
+        ctx.translate(x, y);
+        if (mirror) ctx.scale(-1, 1);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(enemyOff, -ew / 2, -eh / 2, ew, eh);
+        ctx.restore();
+        return eh;
+      }
+      // A pulse bolt: a streak of pulsar energy travelling origin->target, coloured from
+      // the ship's engine glow ramp (ramp[4] hot core -> ramp[1] glow).
+      function drawPulseBolt(ox, oy, tx, ty, p, ramp) {
+        const dx = tx - ox,
+          dy = ty - oy;
+        const dl = Math.hypot(dx, dy) || 1;
+        const ux = dx / dl,
+          uy = dy / dl;
+        if (p < 1) {
+          const pp = Math.min(1, p);
+          const hx = ox + dx * pp,
+            hy = oy + dy * pp;
+          const len = Math.min(TUNING.PULSE_LEN, dl * pp + 2);
+          const bx = hx - ux * len,
+            by = hy - uy * len;
+          const fl = 0.7 + 0.3 * Math.sin(performance.now() / 32 + p * 22);
+          ctx.lineCap = 'round';
+          const beam = (col, wpx, a) => {
+            ctx.globalAlpha = a;
+            ctx.strokeStyle = col;
+            ctx.lineWidth = wpx;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(hx, hy);
+            ctx.stroke();
+          };
+          beam(ramp[1], 5, 0.22 * fl);
+          beam(ramp[2], 3, 0.55 * fl);
+          beam(ramp[3], 2, 0.92);
+          beam(ramp[4], 1, 1);
+          ctx.fillStyle = ramp[4];
+          for (let k = 1; k <= 3; k++) {
+            const f = k / 4;
+            ctx.fillRect(
+              Math.round(hx - ux * len * f) - 1,
+              Math.round(hy - uy * len * f) - 1,
+              2,
+              2,
+            );
+          }
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = ramp[3];
+          ctx.fillRect(Math.round(hx) - 2, Math.round(hy) - 2, 5, 5);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = ramp[4];
+          ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3);
+          ctx.lineCap = 'butt';
+        } else {
+          const k = Math.max(0, 1 - (p - 1) / 0.25);
+          const r = 3 + (1 - k) * 7;
+          ctx.globalAlpha = 0.7 * k;
+          ctx.strokeStyle = ramp[3];
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(tx, ty, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = k;
+          ctx.fillStyle = ramp[4];
+          ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3);
+        }
+        ctx.globalAlpha = 1;
+      }
+      function drawCombat() {
+        if (!targets.length) return;
+        const sx = W / 2 + S.shipOffX,
+          sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+        if (hitFlash > 0) {
+          ctx.fillStyle = `rgba(255,80,60,${Math.min(0.35, (hitFlash / 180) * 0.35)})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+        if ((engaged || engaging) && enemyShip) {
+          const anchorSX = W / 2,
+            anchorSY = H * TUNING.ENEMY_Y_FRAC;
+          let ex,
+            ey,
+            grid,
+            mirror = false,
+            sc;
+          if (engaging) {
+            const e = engageBlend;
+            const eased = e * e * (3 - 2 * e);
+            ex = engageFromSX + (anchorSX - engageFromSX) * eased;
+            ey = engageFromSY + (anchorSY - engageFromSY) * eased;
+            grid = enemyShip.front;
+            sc = clmp(
+              TUNING.ENEMY_SCALE_REF / range,
+              TUNING.APPROACH_SCALE_MIN,
+              TUNING.ENEMY_SCALE_MAX,
+            );
+          } else {
+            ex = anchorSX;
+            ey = anchorSY;
+            const fa = Math.abs(flankAngle);
+            if (fa < TUNING.FRONT_ARC) grid = enemyShip.front;
+            else if (fa > Math.PI - TUNING.REAR_ARC) grid = enemyShip.rear;
+            else {
+              grid = enemyShip.side;
+              mirror = flankAngle < 0;
+            }
+            sc = clmp(
+              TUNING.ENEMY_SCALE_REF / range,
+              TUNING.ENEMY_SCALE_MIN,
+              TUNING.ENEMY_SCALE_MAX,
+            );
+          }
+          const eh = drawEnemyShip(grid, ex, ey, sc, mirror);
+          ctx.strokeStyle = '#ff5a4a';
+          ctx.lineWidth = 1;
+          drawBracket(ex, ey, Math.max(8, eh * 0.55));
+          if (engaged) {
+            const hps = playerHardpoints(sx, sy, S.shipRot || 0);
+            const tx = ex,
+              ty = ey + eh * 0.25;
+            for (const sh of shots) {
+              const o = sh.hp >= 0 && sh.hp < hps.length ? hps[sh.hp] : { x: sx, y: sy - 6 };
+              drawPulseBolt(o.x, o.y, tx, ty, sh.p, plumeRamp);
+            }
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(Math.round(ex) - 1, Math.round(ey) - 1, 2, 2);
+            for (const eb of enemyShots) {
+              ctx.fillStyle = '#ff7a4a';
+              ctx.fillRect(Math.round(eb.x) - 1, Math.round(eb.y) - 1, 3, 3);
+            }
+          }
+        } else {
+          for (let i = 0; i < targets.length; i++) {
+            const t = targets[i];
+            const p = projTarget(t);
+            if (!p) continue;
+            if (i === activeTarget && t.ship) {
+              const sc = clmp(
+                TUNING.ENEMY_SCALE_REF / Math.max(1, targetMetric(t).range),
+                TUNING.APPROACH_SCALE_MIN,
+                TUNING.ENEMY_SCALE_MAX,
+              );
+              const eh = drawEnemyShip(t.ship.front, p.x, p.y, sc, false);
+              ctx.strokeStyle = '#9fb6cc';
+              ctx.lineWidth = 1;
+              drawBracket(p.x, p.y, Math.max(6, eh * 0.55));
+            } else {
+              if (p.vy > TUNING.ENEMY_BLIP_CLIP) continue;
+              const px = Math.round(p.x),
+                py = Math.round(p.y);
+              ctx.fillStyle = 'rgba(150,180,210,0.5)';
+              ctx.fillRect(px - 1, py - 1, 3, 3);
+            }
+          }
+        }
       }
 
       // Procedural Pace ship sprite + plume (Phase 4 ship plug-in). Points "into"
@@ -755,7 +1237,7 @@
           phase,
           thrust,
           rcs: currentRcs(),
-          deploy: 0, // hardpoints stow in free flight (deploy on engage = piece 2)
+          deploy, // hardpoints deploy on engage (eased in step), stow in free flight
           damage: 0,
           dead: false,
         });
@@ -763,10 +1245,11 @@
         paintGrid(g);
         const sx = W / 2 + S.shipOffX;
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
-        // Bank: lean from the strafe screen-offset + the heading lag (turning) + lateral
-        // velocity. No turnRate here (this model chases targetAngle), so the turn lean
-        // comes from the angle gap. Same clamp/feed as the tuner, fed into SHIP_BANK.
-        const offFrac = S.shipOffX / (W * TUNING.OFF_X);
+        // Bank: in a flank duel the lateral input flanks (ship banks from the smoothed
+        // lean); in lane / free flight the ship slides, so bank from the screen offset +
+        // heading lag (this model chases targetAngle) + lateral velocity.
+        const inFlankDuel = mode === 'combat' && (engaged || engaging) && combatMode === 'duel';
+        const offFrac = inFlankDuel ? S.combatLean : S.shipOffX / (W * TUNING.OFF_X);
         const tilt = Math.max(
           -1,
           Math.min(
@@ -777,7 +1260,7 @@
           ),
         );
         const rot = tilt * TUNING.SHIP_BANK;
-        S.shipRot = rot; // piece 2: drawCombat places weapon fire on the rotated pods
+        S.shipRot = rot; // drawCombat places weapon fire on the rotated pods
         const w = g.width * TUNING.SHIP_SCALE,
           h = g.height * TUNING.SHIP_SCALE;
         const exits = engineExits(sx, sy, rot);
@@ -801,19 +1284,22 @@
         const f = Math.min(3, deltaMs / 16.6667);
         const lerpF = (k) => 1 - Math.pow(1 - k, f);
 
-        // smooth turn
-        const ad = S.targetAngle - S.angle;
-        if (Math.abs(ad) > 0.001) {
-          let diff = ((ad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          S.angle += diff * lerpF(TUNING.ANGLE_CHASE);
+        const inEngagement = mode === 'combat' && (engaged || engaging);
+        // smooth turn — gated during engagement (combatStep owns S.angle on the orbit)
+        if (!inEngagement) {
+          const ad = S.targetAngle - S.angle;
+          if (Math.abs(ad) > 0.001) {
+            let diff = ((ad + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            S.angle += diff * lerpF(TUNING.ANGLE_CHASE);
+          }
         }
         // speed
         const target =
           S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
         S.speed += (target - S.speed) * lerpF(TUNING.SPEED_LERP);
         if (Math.abs(S.speed - target) < 0.005) S.speed = target;
-        // move in facing direction
-        if (S.speed > 0.01) {
+        // move in facing direction — gated during engagement (combatStep orbits the anchor)
+        if (S.speed > 0.01 && !inEngagement) {
           S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
           S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
         }
@@ -838,6 +1324,7 @@
         // tiny old collisionRadius. The sprite's transparent margin gives a small
         // natural standoff. bgstars/typeless bodies (radius ~0) are effectively skipped.
         for (const o of worldObjects) {
+          if (inEngagement) break; // locked on the orbit — no world collision during a duel
           if (o.type === 'bgstar') continue;
           const cr = bodyWorldRadius(o);
           if (cr <= 0) continue;
@@ -874,7 +1361,10 @@
           maxOffY = H * 0.15,
           shipBaseY = H * TUNING.SHIP_Y_FRAC; // must match drawShip's anchor or the floor clamp drifts
         if (joy.active) {
-          S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL * f;
+          // Ship tracks the stick (lateral juke + vertical dodge) in flight and in a duel;
+          // only pinned to centre during the brief ease-in so that reads clean.
+          const xTarget = (mode === 'combat' && engaging ? 0 : joy.inputX) * maxOffX;
+          S.shipVelX += (xTarget - S.shipOffX) * TUNING.SHIP_ACCEL * f;
           S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL * f;
         } else {
           S.shipVelX -= S.shipOffX * TUNING.SHIP_RETURN * f;
@@ -889,6 +1379,12 @@
         S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
         S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
         if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
+
+        // hardpoints ease out on engage / stow on disengage; combat sim runs last so it
+        // owns the orbit camera (gated above) using the offsets resolved this frame.
+        deploy += (deployTarget - deploy) * lerpF(0.12);
+        if (Math.abs(deploy - deployTarget) < 0.01) deploy = deployTarget;
+        if (mode === 'combat') combatStep(deltaMs);
       }
 
       // ── HUD (canvas-drawn pixel text — same font language as the schematic) ──
@@ -900,7 +1396,17 @@
           ? `${system.name}  ${system.center.class.replace('_', ' ')}  #${seed}`
           : '';
         hud.stat = `${st}  HDG ${hdg}  ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
-        hud.near = nearbyTarget ? `NEAR ${nearbyTarget.name || nearbyTarget.id}` : '';
+        if (mode === 'combat') {
+          hud.near = engaged
+            ? combatMode === 'duel'
+              ? `DUEL  R${Math.round(range)}  hits ${hits}`
+              : `LANE  hits ${hits}`
+            : engaging
+              ? `ENGAGING  R${Math.round(range)}`
+              : `APPROACH  targets ${targets.length}`;
+        } else {
+          hud.near = nearbyTarget ? `NEAR ${nearbyTarget.name || nearbyTarget.id}` : '';
+        }
       }
       // drawn at the end of render() so it sits over the scene
       function drawHud() {
@@ -1018,6 +1524,25 @@
       document
         .getElementById('new-btn')
         .addEventListener('click', () => loadSystem((Math.random() * 0xffffffff) >>> 0));
+      const fightBtn = document.getElementById('fight-btn');
+      const combatModeBtn = document.getElementById('combat-mode-btn');
+      const switchBtn = document.getElementById('switch-btn');
+      function setMode(m) {
+        mode = m;
+        fightBtn.textContent = m === 'combat' ? 'EXIT' : 'FIGHT';
+        fightBtn.classList.toggle('on', m === 'combat');
+        combatModeBtn.classList.toggle('hidden', m !== 'combat');
+        switchBtn.classList.toggle('hidden', m !== 'combat');
+        if (m === 'combat') initTargets();
+        else deployTarget = 0; // leaving combat stows the hardpoints
+      }
+      fightBtn.addEventListener('click', () => setMode(mode === 'combat' ? 'flight' : 'combat'));
+      switchBtn.addEventListener('click', switchTarget);
+      combatModeBtn.addEventListener('click', () => {
+        combatMode = combatMode === 'duel' ? 'lane' : 'duel';
+        combatModeBtn.textContent = combatMode === 'duel' ? 'DUEL' : 'LANE';
+        if (mode === 'combat') initTargets(); // re-enter cleanly in the new mode
+      });
       const SLIDER_DEFS = [
         { key: 'CRUISE_SPEED', min: 0.1, max: 1.0, step: 0.05 },
         { key: 'PULSE_SPEED', min: 0.4, max: 2.0, step: 0.1 },
