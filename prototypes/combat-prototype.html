@@ -1601,7 +1601,11 @@
       // warm sun. ACCENT is the per-surface signature colour (lava/frost/moss),
       // EMISSIVE keeps it bright as the ramp darkens (glowing lava at night).
       let RAMP = [];
+      let RAMP_S = []; // per-frame rgb() strings for RAMP — avoids per-texel alloc
       let ACCENT = [200, 200, 200];
+      let ACCENT_S = 'rgb(200,200,200)';
+      let EMBER_S = '',
+        EMBER09_S = ''; // cached emissive-accent strings (scorched lava)
       let EMISSIVE = false;
       const RF = [0.3, 0.45, 0.62, 0.82, 1.02, 1.24, 1.5];
       function shadeAt(base, f, ambient, sunWarm) {
@@ -1626,6 +1630,7 @@
         const ambient = [h[0] * 0.5, h[1] * 0.55, h[2] * 0.66]; // dim skylight fill
         const sunWarm = mixC([255, 246, 224], [255, 168, 100], SURF_LIGHT.dusk);
         RAMP = RF.map((f) => shadeAt(base, f, ambient, sunWarm));
+        RAMP_S = RAMP.map(rgbOf);
         const k = SURF_LIGHT.kind;
         EMISSIVE = false;
         if (k === 'scorched') {
@@ -1638,6 +1643,9 @@
         } else {
           ACCENT = shadeAt(mixC(base, [180, 168, 150], 0.5), 1.1, ambient, sunWarm); // dusty tan
         }
+        ACCENT_S = rgbOf(ACCENT);
+        EMBER_S = rgbOf(accentLit(1));
+        EMBER09_S = rgbOf(accentLit(0.9));
       }
       // accent colour with optional emissive boost (lava stays lit at night/dusk)
       function accentLit(strength) {
@@ -1656,15 +1664,21 @@
         const taper = o.taper != null ? o.taper : 0.5;
         const bulge = o.bulge != null ? o.bulge : 0; // >0 rounds out the middle (boulders)
         const dlt = o.lift || 0; // ramp index shift (nearer = darker)
-        const idx = (i) => RAMP[Math.max(0, Math.min(6, i + dlt))];
+        const idxS = (i) => RAMP_S[Math.max(0, Math.min(6, i + dlt))];
+        // World-anchor all noise/detail so the silhouette + flecks scroll RIGIDLY
+        // with the rock instead of boiling as the camera moves. X is the only
+        // scrolling axis; Y is already screen-stable.
+        const cf = camFollowX + lookAheadX;
+        const wcx = cx + cf; // invariant for a given rock as it scrolls
+        const wc = qz(cx + cf); // stable world key for per-row detail hashing
         const total = Math.max(PX, baseY - topY);
         for (let y = qz(baseY); y >= qz(topY); y -= PX) {
           const fr = (baseY - y) / total; // 0 base .. 1 peak
           const widthEnv = (1 - taper * fr) * (1 + bulge * Math.sin(fr * Math.PI));
           const eL =
-            (fnoise((cx + seed * 13) * 0.05 + fr * 4, seed * 2 + 1, 3) - 0.5) * halfW * 0.5;
+            (fnoise((wcx + seed * 13) * 0.05 + fr * 4, seed * 2 + 1, 3) - 0.5) * halfW * 0.5;
           const eR =
-            (fnoise((cx + seed * 29) * 0.05 + fr * 4, seed * 2 + 9, 3) - 0.5) * halfW * 0.5;
+            (fnoise((wcx + seed * 29) * 0.05 + fr * 4, seed * 2 + 9, 3) - 0.5) * halfW * 0.5;
           let lx = qz(cx - halfW * widthEnv + eL);
           let rx = qz(cx + halfW * widthEnv + eR);
           if (rx - lx < PX) continue;
@@ -1672,43 +1686,45 @@
           // vertical AO: darker at the base, lifting up the form
           const vshade = fr < 0.18 ? -1 : fr > 0.82 ? 1 : 0;
           // body
-          ctx.fillStyle = rgbOf(idx(3 + vshade));
+          ctx.fillStyle = idxS(3 + vshade);
           ctx.fillRect(lx, y, w, PX);
           // sun-side lit band + rim, shadow-side dark band
           const band = Math.max(PX, qz(w * 0.3));
+          const sband = Math.max(PX, qz(w * 0.22));
           if (sunLeft) {
-            ctx.fillStyle = rgbOf(idx(4 + vshade));
+            ctx.fillStyle = idxS(4 + vshade);
             ctx.fillRect(lx, y, band, PX);
-            ctx.fillStyle = rgbOf(idx(6));
+            ctx.fillStyle = idxS(6);
             ctx.fillRect(lx, y, PX, PX); // rim light
-            ctx.fillStyle = rgbOf(idx(1));
-            ctx.fillRect(rx - Math.max(PX, qz(w * 0.22)), y, Math.max(PX, qz(w * 0.22)), PX);
+            ctx.fillStyle = idxS(1);
+            ctx.fillRect(rx - sband, y, sband, PX);
           } else {
-            ctx.fillStyle = rgbOf(idx(4 + vshade));
+            ctx.fillStyle = idxS(4 + vshade);
             ctx.fillRect(rx - band, y, band, PX);
-            ctx.fillStyle = rgbOf(idx(6));
+            ctx.fillStyle = idxS(6);
             ctx.fillRect(rx - PX, y, PX, PX);
-            ctx.fillStyle = rgbOf(idx(1));
-            ctx.fillRect(lx, y, Math.max(PX, qz(w * 0.22)), PX);
+            ctx.fillStyle = idxS(1);
+            ctx.fillRect(lx, y, sband, PX);
           }
           // craggy detail: occasional crack / dark fleck + surface-type accent
-          const hh = ihash(lx, y);
+          const hh = ihash(wc, y);
           if ((hh & 31) < 4) {
-            ctx.fillStyle = rgbOf(idx(0));
+            ctx.fillStyle = idxS(0);
             ctx.fillRect(qz(lx + (hh % w)), y, PX, PX);
           }
-          if (o.accent && (ihash(rx, y) & 63) < 5) {
+          const ah = ihash(wc + 7, y);
+          if (o.accent && (ah & 63) < 5) {
             const k = SURF_LIGHT.kind;
             if (k === 'scorched')
-              ctx.fillStyle = rgbOf(accentLit(0.9)); // ember in the cracks
+              ctx.fillStyle = EMBER09_S; // ember in the cracks
             else if (k === 'ice' && fr > 0.5)
-              ctx.fillStyle = rgbOf(ACCENT); // frost up high
-            else ctx.fillStyle = rgbOf(idx(5));
-            ctx.fillRect(qz(lx + (ihash(rx, y) % w)), y, PX, PX);
+              ctx.fillStyle = ACCENT_S; // frost up high
+            else ctx.fillStyle = idxS(5);
+            ctx.fillRect(qz(lx + (ah % w)), y, PX, PX);
           }
         }
         // lit cap at the very peak
-        ctx.fillStyle = rgbOf(idx(5));
+        ctx.fillStyle = idxS(5);
         ctx.fillRect(qz(cx - halfW * 0.35), qz(topY), Math.max(PX, qz(halfW * 0.7)), PX);
       }
 
@@ -1894,8 +1910,10 @@
         for (const L of layers) {
           const body = mixC(RAMP[2], horiz, L.haze);
           const litEdge = mixC(RAMP[4], horiz, L.haze * 0.7); // sun-catching ridge top
-          const sky = horiz;
           const bodyS = rgbOf(body);
+          const meltS = rgbOf(mixC(body, horiz, 0.6)); // crest fades into sky
+          const litEdgeS = rgbOf(litEdge);
+          const litDimS = rgbOf(mixC(body, litEdge, 0.4));
           let prevY = top;
           for (let x = qz(-16); x < W + 16; x += PX) {
             const wx = x + camFloat * L.par;
@@ -1908,12 +1926,12 @@
             ctx.fillRect(x, y, PX, top - y + PX);
             // dithered haze melt at the crest (2 texels fade into sky)
             if (ditherB(x, y - PX, 0.5)) {
-              ctx.fillStyle = rgbOf(mixC(body, sky, 0.6));
+              ctx.fillStyle = meltS;
               ctx.fillRect(x, y - PX, PX, PX);
             }
             // lit crest rim, brighter on the sun-facing slope
             const rising = y < prevY; // slope facing direction
-            ctx.fillStyle = rgbOf(rising === sunLeft ? litEdge : mixC(body, litEdge, 0.4));
+            ctx.fillStyle = rising === sunLeft ? litEdgeS : litDimS;
             ctx.fillRect(x, y, PX, PX);
             prevY = y;
           }
@@ -1930,9 +1948,9 @@
         const bandH = H - bot;
         // deep rock backing: one fill, then a wavy seam darkening the lower half
         // into shadow (no hard band lines). Strata + boulders add the detail.
-        ctx.fillStyle = rgbOf(RAMP[1]);
+        ctx.fillStyle = RAMP_S[1];
         ctx.fillRect(-M, bot, W + 2 * M, bandH + M);
-        ctx.fillStyle = rgbOf(RAMP[0]);
+        ctx.fillStyle = RAMP_S[0];
         ctx.fillRect(-M, qz(bot + bandH * 0.62) + PX * 3, W + 2 * M, bandH * 0.4 + M);
         seamBlend(bot + bandH * 0.62, 14, 137, RAMP[1], RAMP[0], camFloat, M);
         // wavy rock strata: a lit edge over a shadow underline, world-anchored
@@ -1942,9 +1960,9 @@
             const wx = x + camFloat;
             const wob = (fnoise(wx * 0.011, 40 + s * 23, 2) - 0.5) * 11;
             const y = qz(baseY + wob);
-            ctx.fillStyle = rgbOf(RAMP[2]);
+            ctx.fillStyle = RAMP_S[2];
             ctx.fillRect(x, y, PX, PX);
-            ctx.fillStyle = rgbOf(RAMP[0]);
+            ctx.fillStyle = RAMP_S[0];
             ctx.fillRect(x, y + PX, PX, PX);
           }
         }
@@ -1959,7 +1977,7 @@
           const bw = 10 + ((hsh >> 6) % 20);
           const bh = 8 + ((hsh >> 11) % 16);
           const baseY = qz(bot + 8 + ((hsh >> 16) % Math.max(PX, bandH - bh - 12)));
-          ctx.fillStyle = rgbOf(RAMP[0]);
+          ctx.fillStyle = RAMP_S[0];
           ctx.fillRect(qz(bx - bw * 0.55), baseY, qz(bw * 1.1), PX); // contact shadow
           drawRockForm(bx, baseY, baseY - bh, bw / 2, wx + 3, {
             sunLeft,
@@ -1975,18 +1993,19 @@
           const env = Math.max(0, fnoise(wx * 0.006, 12, 2) * 1.5 - 0.35); // wall vs flat
           const jag = fnoise(wx * 0.05, 19, 3);
           const crest = qz(3 + env * SURF.NEAR_CREST * (0.4 + 0.7 * jag));
-          ctx.fillStyle = rgbOf(RAMP[2]);
+          ctx.fillStyle = RAMP_S[2];
           ctx.fillRect(x, qz(bot), PX, crest); // body
-          ctx.fillStyle = rgbOf(RAMP[4]);
+          ctx.fillStyle = RAMP_S[4];
           ctx.fillRect(x, qz(bot), PX, Math.max(PX, qz(crest * 0.35))); // sunlit top
-          ctx.fillStyle = rgbOf(RAMP[5]);
+          ctx.fillStyle = RAMP_S[5];
           ctx.fillRect(x, qz(bot), PX, PX); // rim cap at the walk edge
-          // type accents on the crest
-          if (kind === 'ice' && (ihash(x, bot) & 7) < 2) {
-            ctx.fillStyle = rgbOf(ACCENT);
+          // type accents on the crest (world-anchored so they don't crawl)
+          const wxk = qz(x + camFloat);
+          if (kind === 'ice' && (ihash(wxk, bot) & 7) < 2) {
+            ctx.fillStyle = ACCENT_S;
             ctx.fillRect(x, qz(bot + PX), PX, PX); // frost
-          } else if (kind === 'scorched' && crest > 8 && (ihash(x, bot + 1) & 15) < 2) {
-            ctx.fillStyle = rgbOf(accentLit(1));
+          } else if (kind === 'scorched' && crest > 8 && (ihash(wxk, bot + 1) & 15) < 2) {
+            ctx.fillStyle = EMBER_S;
             ctx.fillRect(x, qz(bot + crest - PX), PX, PX); // ember seam
           }
         }
@@ -2016,7 +2035,7 @@
           const styl = hsh % 3; // 0 spire, 1 mesa/column, 2 stacked
           const taper = styl === 0 ? 0.6 : styl === 1 ? 0.16 : 0.42;
           // base rubble + contact shadow at the very bottom
-          ctx.fillStyle = rgbOf(RAMP[0]);
+          ctx.fillStyle = RAMP_S[0];
           ctx.fillRect(qz(fx - fw * 0.7), qz(H - PX * 2), qz(fw * 1.4), PX * 2);
           drawRockForm(fx, baseY, peakY, fw / 2, wx, {
             sunLeft,
@@ -2030,9 +2049,9 @@
             for (let n = 0; n < 2; n++) {
               const ly = qz(bot - peakAbove * (0.32 + 0.28 * n));
               if (ly > peakY + 8) {
-                ctx.fillStyle = rgbOf(RAMP[0]);
+                ctx.fillStyle = RAMP_S[0];
                 ctx.fillRect(qz(fx - fw * 0.4), ly, qz(fw * 0.8), PX);
-                ctx.fillStyle = rgbOf(RAMP[4]);
+                ctx.fillStyle = RAMP_S[4];
                 ctx.fillRect(qz(fx - fw * 0.4), ly - PX, qz(fw * 0.8), PX); // lit lip above the notch
               }
             }
@@ -2049,7 +2068,7 @@
           }
           // ice formations get a frost cap; scorched get a glowing fissure
           if (kind === 'ice') {
-            ctx.fillStyle = rgbOf(ACCENT);
+            ctx.fillStyle = ACCENT_S;
             ctx.fillRect(qz(fx - fw * 0.3), qz(peakY), qz(fw * 0.6), PX);
           }
         }
@@ -2067,6 +2086,8 @@
       function drawCrater(cx, cy, r, sunLeft) {
         const rx = r,
           ry = Math.max(PX, r * 0.55);
+        const rimLit = sunLeft ? RAMP_S[5] : RAMP_S[1];
+        const rimShd = sunLeft ? RAMP_S[1] : RAMP_S[5];
         for (let y = -qz(ry); y <= ry; y += PX) {
           const t = y / ry;
           const hw = rx * Math.sqrt(Math.max(0, 1 - t * t));
@@ -2074,24 +2095,26 @@
           const lx = qz(cx - hw),
             w = qz(hw * 2);
           // bowl floor: darker, with a shadow crescent on the anti-sun lower side
-          ctx.fillStyle = rgbOf(RAMP[2]);
+          ctx.fillStyle = RAMP_S[2];
           ctx.fillRect(lx, qz(cy + y), w, PX);
           if (y > -ry * 0.2) {
-            ctx.fillStyle = rgbOf(RAMP[1]);
+            ctx.fillStyle = RAMP_S[1];
             ctx.fillRect(sunLeft ? qz(cx) : lx, qz(cy + y), qz(w * 0.5), PX);
           }
           // rim texels
-          ctx.fillStyle = rgbOf(sunLeft ? RAMP[5] : RAMP[1]);
+          ctx.fillStyle = rimLit;
           ctx.fillRect(lx, qz(cy + y), PX, PX);
-          ctx.fillStyle = rgbOf(sunLeft ? RAMP[1] : RAMP[5]);
+          ctx.fillStyle = rimShd;
           ctx.fillRect(lx + w - PX, qz(cy + y), PX, PX);
         }
         // bright far-rim arc (catches the sun)
-        ctx.fillStyle = rgbOf(RAMP[5]);
+        ctx.fillStyle = RAMP_S[5];
         ctx.fillRect(qz(cx - rx * 0.4), qz(cy - ry), qz(rx * 0.8), PX);
       }
-      // a branching crack that scrolls with the ground; ember-lit on scorched
-      function crackLine(x0, y0, len, dir, seed, emberFn) {
+      // a branching crack that scrolls with the ground; ember-lit on scorched.
+      // emberCol is a precomputed rgb() string (or null) — the ember decision is
+      // keyed to (seed,i) so it's world-stable, not screen-anchored.
+      function crackLine(x0, y0, len, dir, seed, emberCol) {
         let x = x0,
           y = y0;
         const steps = Math.max(2, (len / PX) | 0);
@@ -2099,15 +2122,22 @@
           x += Math.cos(dir) * PX;
           y += Math.sin(dir) * PX;
           dir += (ih01(seed + i, seed * 3) - 0.5) * 0.7;
-          ctx.fillStyle = rgbOf(RAMP[0]);
+          ctx.fillStyle = RAMP_S[0];
           ctx.fillRect(qz(x), qz(y), PX, PX);
-          if (emberFn && (ihash(qz(x), qz(y)) & 7) < 3) {
-            ctx.fillStyle = rgbOf(emberFn());
+          if (emberCol && (ihash(seed + i, 91) & 7) < 3) {
+            ctx.fillStyle = emberCol;
             ctx.fillRect(qz(x), qz(y), PX, PX);
           }
           // occasional branch
           if ((ihash(seed, i) & 15) === 0 && i > 2) {
-            crackLine(x, y, len * 0.4, dir + (ih01(i, seed) > 0.5 ? 1 : -1), seed * 7 + i, emberFn);
+            crackLine(
+              x,
+              y,
+              len * 0.4,
+              dir + (ih01(i, seed) > 0.5 ? 1 : -1),
+              seed * 7 + i,
+              emberCol,
+            );
           }
         }
       }
@@ -2138,7 +2168,7 @@
         const depth = bot - top;
         const sunLeft = SURF_LIGHT.sunX < W / 2;
         // base
-        ctx.fillStyle = rgbOf(RAMP[3]);
+        ctx.fillStyle = RAMP_S[3];
         ctx.fillRect(-M, top, W + 2 * M, depth);
         // far band recedes into the sky haze (atmospheric perspective)
         const farH = qz(depth * 0.16);
@@ -2170,7 +2200,7 @@
           if (sxp < -2 || sxp > W) continue;
           const h = ihash(wx, 17);
           const ny = top + 4 + (h % (depth - 8));
-          ctx.fillStyle = rgbOf((h & 1) === 0 ? RAMP[2] : RAMP[4]);
+          ctx.fillStyle = (h & 1) === 0 ? RAMP_S[2] : RAMP_S[4];
           ctx.fillRect(qz(sxp), qz(ny), PX, PX);
         }
         // ---- per-surface features (seeded slots, scrolling) ----
@@ -2189,20 +2219,18 @@
               for (let g = 0; g < 3 + (hsh % 3); g++) {
                 const gx = qz(fx + ((ihash(wx, g) % 22) - 11));
                 const gy = qz(fy + ((ihash(wx, g + 30) % 14) - 7));
-                ctx.fillStyle = rgbOf(RAMP[4]);
+                ctx.fillStyle = RAMP_S[4];
                 ctx.fillRect(gx, gy, PX, PX);
-                ctx.fillStyle = rgbOf(RAMP[1]);
+                ctx.fillStyle = RAMP_S[1];
                 ctx.fillRect(gx, gy + PX, PX, PX);
               }
             }
           } else if (kind === 'scorched') {
             if ((hsh & 1) === 0)
-              crackLine(fx, fy, 16 + (hsh % 22), (hsh % 6) - 3 + Math.PI / 2, wx, () =>
-                accentLit(1),
-              );
+              crackLine(fx, fy, 16 + (hsh % 22), (hsh % 6) - 3 + Math.PI / 2, wx, EMBER_S);
             else {
               // charred blotch + ash flecks
-              ctx.fillStyle = rgbOf(RAMP[1]);
+              ctx.fillStyle = RAMP_S[1];
               const bw = qz(6 + (hsh % 10));
               ctx.fillRect(qz(fx), qz(fy), bw, qz(3 + (hsh % 4)));
               ctx.fillStyle = rgbOf(mixC(RAMP[3], [200, 195, 185], 0.4));
@@ -2214,23 +2242,23 @@
               const pw = qz(8 + (hsh % 16));
               for (let x = qz(fx); x < fx + pw; x += PX)
                 for (let y = qz(fy); y < fy + qz(6); y += PX)
-                  if (ditherB(x, y, 0.5)) {
-                    ctx.fillStyle = rgbOf(RAMP[4]);
+                  if (ditherB(qz(x + camFloat), y, 0.5)) {
+                    ctx.fillStyle = RAMP_S[4];
                     ctx.fillRect(x, y, PX, PX);
                   }
-              ctx.fillStyle = rgbOf(RAMP[6]);
+              ctx.fillStyle = RAMP_S[6];
               ctx.fillRect(qz(fx + (hsh % pw)), qz(fy), PX, PX);
             } else {
-              crackLine(fx, fy, 14 + (hsh % 18), (hsh % 6) - 3, wx, () => ACCENT);
+              crackLine(fx, fy, 14 + (hsh % 18), (hsh % 6) - 3, wx, ACCENT_S);
             }
           } else {
             // temperate: grass/moss tufts + pebbles
             for (let g = 0; g < 2 + (hsh % 3); g++) {
               const gx = qz(fx + ((ihash(wx, g) % 18) - 9));
-              ctx.fillStyle = rgbOf(g % 2 ? ACCENT : mixC(ACCENT, RAMP[2], 0.5));
+              ctx.fillStyle = g % 2 ? ACCENT_S : rgbOf(mixC(ACCENT, RAMP[2], 0.5));
               ctx.fillRect(gx, qz(fy), PX, qz(3 + (ihash(wx, g) % 3)));
             }
-            ctx.fillStyle = rgbOf(RAMP[2]);
+            ctx.fillStyle = RAMP_S[2];
             ctx.fillRect(qz(fx + 6), qz(fy + 2), PX, PX);
           }
         }
@@ -2240,7 +2268,7 @@
         ctx.fillRect(-M, top, W + 2 * M, PX);
         // near drop-off: ambient-occlusion shadow line (the near terrain crest
         // draws just below, against this)
-        ctx.fillStyle = rgbOf(RAMP[0]);
+        ctx.fillStyle = RAMP_S[0];
         ctx.fillRect(-M, bot - PX, W + 2 * M, PX);
       }
 
