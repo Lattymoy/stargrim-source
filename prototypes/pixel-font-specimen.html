@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim — Pixel Font Specimen</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: #05060c;
+        color: #aeb8d0;
+        font-family: ui-monospace, monospace;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 10px 12px 6px;
+        border-bottom: 1px solid #16203a;
+      }
+      header h1 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #cdd7ee;
+      }
+      header p {
+        font-size: 11px;
+        color: #5f6b88;
+        margin-top: 2px;
+      }
+      .wrap {
+        padding: 12px;
+      }
+      .stage {
+        width: 100%;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        display: block;
+        background: #0a0c14;
+        border: 1px solid #16203a;
+        border-radius: 3px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0;
+      }
+      .controls label {
+        font-size: 11px;
+        color: #7f8aa8;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .controls input[type='range'] {
+        width: 120px;
+      }
+      .swatch {
+        width: 18px;
+        height: 18px;
+        border-radius: 2px;
+        border: 1px solid #2a3552;
+        cursor: pointer;
+      }
+      .swatch.active {
+        outline: 2px solid #cdd7ee;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>STARGRIM · PIXEL FONT SPECIMEN</h1>
+      <p>5×7 in-canvas bitmap font (System Schematic Arc, Piece 1). Integer-scaled, crisp.</p>
+    </header>
+    <div class="wrap">
+      <canvas id="stage" class="stage"></canvas>
+      <div class="controls">
+        <label
+          >scale <input id="scale" type="range" min="1" max="6" value="2" /><span id="scaleV"
+            >2</span
+          ></label
+        >
+        <label
+          >tracking <input id="track" type="range" min="0" max="3" value="1" /><span id="trackV"
+            >1</span
+          ></label
+        >
+        <label>ink:</label>
+        <div class="swatch active" style="background: #dfe6f5" data-c="#dfe6f5"></div>
+        <div class="swatch" style="background: #ff9a6e" data-c="#ff9a6e"></div>
+        <div class="swatch" style="background: #9fb4ff" data-c="#9fb4ff"></div>
+        <div class="swatch" style="background: #7ee0b8" data-c="#7ee0b8"></div>
+        <div class="swatch" style="background: #ffd56e" data-c="#ffd56e"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { drawText, measureText, glyphSet } from '../src/ui/pixelText.js';
+
+      const stage = document.getElementById('stage');
+      const ctx = stage.getContext('2d');
+      let scale = 2;
+      let tracking = 1;
+      let ink = '#dfe6f5';
+
+      // virtual buffer: fixed width content, height grows with lines.
+      const VW = 240;
+
+      function specimen() {
+        // build the lines, then size the buffer to fit.
+        const lines = [
+          { s: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', c: ink },
+          { s: 'abcdefghijklmnopqrstuvwxyz', c: ink },
+          { s: '0123456789', c: ink },
+          { s: '.,:;!?-+=/()[]<>#%*\'"_', c: ink },
+          { gap: 6 },
+          { s: '— SAMPLE SCHEMATIC LABELS —', c: '#5f6b88', scale: 1 },
+          { s: 'Vinexur', c: '#ff9a6e' },
+          { s: 'SCORCHED  ·  0.39 AU  ·  1.4g', c: '#c98a66', scale: 1 },
+          { s: 'Aurunek', c: '#9fb4ff' },
+          { s: 'BARREN  ·  moon: Neri', c: '#7f8aa8', scale: 1 },
+          { s: 'STARGATE  B58-PRIME Bridge', c: '#7ee0b8', scale: 1 },
+          { gap: 6 },
+          { s: 'scale ramp 1-4:', c: '#5f6b88', scale: 1 },
+          { ramp: true },
+        ];
+
+        // measure total height
+        let h = 6;
+        const lh = (sc) => 8 * sc + 4;
+        for (const ln of lines) {
+          if (ln.gap) {
+            h += ln.gap;
+            continue;
+          }
+          if (ln.ramp) {
+            h += 8 * 4 + 6;
+            continue;
+          }
+          h += lh(ln.scale || scale);
+        }
+        h += 6;
+
+        // size buffer (device px), scale to width via CSS
+        const dpr = 1;
+        stage.width = VW * dpr;
+        stage.height = Math.max(60, Math.round(h)) * dpr;
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#0a0c14';
+        ctx.fillRect(0, 0, stage.width, stage.height);
+
+        let y = 6;
+        for (const ln of lines) {
+          if (ln.gap) {
+            y += ln.gap;
+            continue;
+          }
+          if (ln.ramp) {
+            let x = 6;
+            for (let sc = 1; sc <= 4; sc++) {
+              const m = drawText(ctx, 'Aa1', x, y, { scale: sc, tracking, color: ink });
+              x += m.w + 8;
+            }
+            y += 8 * 4 + 6;
+            continue;
+          }
+          const sc = ln.scale || scale;
+          drawText(ctx, ln.s, 6, y, { scale: sc, tracking, color: ln.c });
+          y += lh(sc);
+        }
+      }
+
+      // wire controls
+      const scaleEl = document.getElementById('scale');
+      const trackEl = document.getElementById('track');
+      scaleEl.addEventListener('input', () => {
+        scale = +scaleEl.value;
+        document.getElementById('scaleV').textContent = scale;
+        specimen();
+      });
+      trackEl.addEventListener('input', () => {
+        tracking = +trackEl.value;
+        document.getElementById('trackV').textContent = tracking;
+        specimen();
+      });
+      document.querySelectorAll('.swatch').forEach((sw) => {
+        sw.addEventListener('click', () => {
+          document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+          sw.classList.add('active');
+          ink = sw.dataset.c;
+          specimen();
+        });
+      });
+
+      console.log('glyphs:', glyphSet().length);
+      specimen();
+    </script>
+  </body>
+</html>
