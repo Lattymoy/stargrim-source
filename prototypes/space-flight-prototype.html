@@ -141,6 +141,7 @@
     <div id="app">
       <canvas id="stage"></canvas>
       <div id="controls">
+        <button id="map-btn">MAP</button>
         <button id="new-btn">NEW SYSTEM</button>
         <button id="tune-btn">TUNE</button>
         <button id="fight-btn">FIGHT</button>
@@ -164,6 +165,14 @@
       import { gameClock } from '../src/space/gameClock.js';
       import { renderBody } from '../src/space/celestial/index.js';
       import { drawText } from '../src/ui/pixelText.js';
+      import {
+        getSchematicBundle,
+        drawSchematic,
+        fitView,
+        hitTest,
+        focusPanX,
+        clampPanX,
+      } from '../src/space/map/schematicRender.js';
       import { scaleFor, realMeters } from '../src/space/scale.js';
       import { ROCK_TUNING } from '../src/space/celestial/rocky.js';
       import { ICE_TUNING } from '../src/space/celestial/ice.js';
@@ -253,6 +262,19 @@
       let system = null;
       let worldObjects = [];
       let nearbyTarget = null;
+      let lockedTargetId = null; // body the player plotted on the system map (schematic)
+
+      // ── In-flight system map (schematic overlay: open → plot → lock → close) ──
+      const map = {
+        open: false,
+        bundle: null, // getSchematicBundle for the current system
+        panPx: 0,
+        panTarget: null, // ease panPx toward this when a body is focused
+        zoom: 2.2,
+        selectedId: null, // highlighted in the overlay (becomes lockedTargetId on close)
+        view: null, // last fitView (for hit-testing taps)
+        drag: { active: false, pointerId: null, lastX: 0, moved: false, downX: 0, downY: 0 },
+      };
       const S = {
         worldX: 0,
         worldY: 0,
@@ -490,6 +512,76 @@
         S.shipVelY = 0;
         bodyRot.clear(); // body ids repeat across systems; don't carry phases over
         worldObjects = computeOrbits(system, 0).map((o) => ({ ...o, x: o.worldX, y: o.worldY }));
+        // new system → drop any plotted target + cached map bundle
+        lockedTargetId = null;
+        map.open = false;
+        map.bundle = null;
+        map.selectedId = null;
+        map.panPx = 0;
+        map.panTarget = null;
+        if (typeof syncMapBtn === 'function') syncMapBtn();
+      }
+
+      // ── System map overlay control ──
+      function openMap() {
+        if (!system) return;
+        // build (or reuse) the schematic bundle for this system, fit it vertically
+        if (!map.bundle) map.bundle = getSchematicBundle(seed);
+        const bh = Math.max(1, map.bundle.layout.bounds.h);
+        map.zoom = Math.max(1.4, Math.min(3.0, (H - 12) / bh));
+        map.selectedId = lockedTargetId; // re-open shows the current lock
+        // centre on the locked body if there is one, else start at the spine left
+        if (lockedTargetId) {
+          const b = map.bundle.layout;
+          const node =
+            b.nodes.find((n) => n.id === lockedTargetId) ||
+            (b.star && b.star.id === lockedTargetId ? b.star : null) ||
+            (b.gate && b.gate.id === lockedTargetId ? b.gate : null);
+          map.panPx = node ? focusPanX(b.bounds, node.x, W, map.zoom, { focusFrac: 0.5 }) : 0;
+        } else {
+          map.panPx = 0;
+        }
+        map.panTarget = null;
+        map.panPx = clampPanX(map.panPx, map.bundle.layout.bounds, W, map.zoom);
+        map.open = true;
+        syncMapBtn();
+      }
+      function closeMap() {
+        // commit the highlighted body as the locked target (or clear if none)
+        lockedTargetId = map.selectedId;
+        map.open = false;
+        syncMapBtn();
+      }
+      function syncMapBtn() {
+        const btn = document.getElementById('map-btn');
+        if (!btn) return;
+        btn.classList.toggle('on', map.open);
+        btn.textContent = map.open ? 'CLOSE MAP' : lockedTargetId ? 'MAP ●' : 'MAP';
+      }
+      function drawMap() {
+        if (!map.bundle) return;
+        // ease pan toward a focus target (set when a body is tapped)
+        if (map.panTarget !== null) {
+          const d = map.panTarget - map.panPx;
+          map.panPx += d * 0.18;
+          if (Math.abs(d) < 0.4) {
+            map.panPx = map.panTarget;
+            map.panTarget = null;
+          }
+        }
+        const view = fitView(map.bundle.layout.bounds, W, H, {
+          zoom: map.zoom,
+          align: 'left',
+          pad: 8,
+          panPxX: map.panPx,
+        });
+        map.view = view;
+        drawSchematic(ctx, map.bundle, view, W, H, { selectedId: map.selectedId });
+        // header strip (canvas pixel text — same font as flight HUD)
+        const sc = W < 360 ? 1 : 2;
+        drawText(ctx, `SYSTEM MAP  ${system.name}`, 4, 4, { scale: sc, color: '#7fd4ff' });
+        const hint = map.selectedId ? 'TAP MAP TO CLOSE · TARGET LOCKED' : 'TAP A BODY TO PLOT';
+        drawText(ctx, hint, 4, 4 + (7 * sc + 3), { scale: sc, color: '#cfe2f0' });
       }
 
       // ── Renderer (faithful forward-perspective projection) ──
@@ -1466,6 +1558,18 @@
         } catch (err) {
           void err;
         }
+        if (map.open) {
+          // map mode: this pointer pans the schematic / taps to plot
+          if (!map.drag.active) {
+            map.drag.active = true;
+            map.drag.pointerId = e.pointerId;
+            map.drag.lastX = e.clientX;
+            map.drag.downX = e.clientX;
+            map.drag.downY = e.clientY;
+            map.drag.moved = false;
+          }
+          return;
+        }
         if (!joy.active && joyZone(e.clientX, e.clientY)) {
           joy.active = true;
           joy.pointerId = e.pointerId;
@@ -1478,9 +1582,49 @@
         }
       });
       gesture.addEventListener('pointermove', (e) => {
+        if (map.open) {
+          if (map.drag.active && e.pointerId === map.drag.pointerId && map.bundle) {
+            const rect = gesture.getBoundingClientRect();
+            const sx = (e.clientX - map.drag.lastX) * (W / rect.width); // client → buffer px
+            map.drag.lastX = e.clientX;
+            if (
+              Math.abs(e.clientX - map.drag.downX) > 6 ||
+              Math.abs(e.clientY - map.drag.downY) > 6
+            )
+              map.drag.moved = true;
+            map.panTarget = null; // manual pan cancels any focus ease
+            map.panPx = clampPanX(map.panPx + sx, map.bundle.layout.bounds, W, map.zoom);
+          }
+          return;
+        }
         if (joy.active && e.pointerId === joy.pointerId) joyUpdate(e.clientX, e.clientY);
       });
       function releasePointer(e) {
+        if (map.open) {
+          if (map.drag.active && e.pointerId === map.drag.pointerId) {
+            map.drag.active = false;
+            map.drag.pointerId = null;
+            if (e.type === 'pointercancel') return;
+            if (!map.drag.moved && map.view && map.bundle) {
+              // a tap (not a pan): hit-test the schematic
+              const rect = gesture.getBoundingClientRect();
+              const px = (e.clientX - rect.left) * (W / rect.width);
+              const py = (e.clientY - rect.top) * (H / rect.height);
+              const hit = hitTest(map.bundle.layout, map.view, px, py);
+              if (hit) {
+                // plot this body: highlight + ease-centre it
+                map.selectedId = hit.id;
+                map.panTarget = focusPanX(map.bundle.layout.bounds, hit.x, W, map.zoom, {
+                  focusFrac: 0.5,
+                });
+              } else if (map.selectedId) {
+                // tapping empty space with a target already plotted closes the map
+                closeMap();
+              }
+            }
+          }
+          return;
+        }
         // Each pointer is owned by exactly one gesture; releasing one never
         // disturbs the other (this is what broke before: a shared pointer).
         if (joy.active && e.pointerId === joy.pointerId) {
@@ -1511,6 +1655,11 @@
       gesture.addEventListener('pointerup', releasePointer);
       gesture.addEventListener('pointercancel', releasePointer);
       window.addEventListener('keydown', (e) => {
+        if (e.key === 'm' || e.key === 'M') {
+          map.open ? closeMap() : openMap();
+          return;
+        }
+        if (map.open) return; // flight keys are inert while the map is up
         if (e.key === 'ArrowLeft' || e.key === 'a') S.targetAngle += TURN;
         else if (e.key === 'ArrowRight' || e.key === 'd') S.targetAngle -= TURN;
         else if (e.key === 'w' || e.key === 'ArrowUp') {
@@ -1521,6 +1670,10 @@
       });
 
       // ── Controls + tuning UI ──
+      const mapBtn = document.getElementById('map-btn');
+      mapBtn.addEventListener('click', () => {
+        map.open ? closeMap() : openMap();
+      });
       document
         .getElementById('new-btn')
         .addEventListener('click', () => loadSystem((Math.random() * 0xffffffff) >>> 0));
@@ -1656,9 +1809,16 @@
         last = now;
         if (dt > 50) dt = 50;
         frameDt = dt; // drives the plume + ember update
-        step(dt);
-        updateHud();
-        render();
+        if (map.open) {
+          // system map is up — flight is paused; just draw the overlay
+          ctx.fillStyle = '#05070c';
+          ctx.fillRect(0, 0, W, H);
+          drawMap();
+        } else {
+          step(dt);
+          updateHud();
+          render();
+        }
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
