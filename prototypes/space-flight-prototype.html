@@ -236,6 +236,9 @@
         TRAIL_Y: 0, // depth nudge on the auto-placed emitters (px)
         TRAIL_W: 1, // plume width multiplier (x the nozzle radius)
         TRAIL_BEND: 3.9, // how far the plume angles when strafing
+        STREAK: 5, // dust motion-streak length (x per-frame screen motion)
+        FIELD_Z: 15, // dust vertical thickness
+        PULSE_SHAKE: 2, // camera rumble amplitude at full speed (px)
         // ── Ship combat (ported 1:1 from the Ship Tuner COMBAT mode) ──
         TARGET_COUNT: 3, // how many enemy ships in play
         ENGAGE_RANGE: 40, // world units: closing inside this starts the ease-in
@@ -323,6 +326,11 @@
       let engageFromSY = 0;
       const enemyOff = document.createElement('canvas');
       const enemyOffCtx = enemyOff.getContext('2d');
+      // Prev-frame camera, for dust motion-streaks (radial when cruising, lateral when
+      // turning/flanking). Reset to null on heading snaps so the snap doesn't streak.
+      let prevCamX = null,
+        prevCamY = null,
+        prevCamAngle = null;
 
       // ── Procedural ship sprite + plume (ported 1:1 from the Ship Tuner) ──
       let spec = sanitizeSpec(SHIP_ARCHETYPES[3].spec); // Striker (armed: 2 wing hardpoints)
@@ -509,6 +517,7 @@
         S.angle = system.spawnAngle != null ? system.spawnAngle : -Math.PI / 2;
         S.turnRate = 0;
         S.angVel = 0;
+        prevCamX = null; // heading snaps on spawn; skip the dust streak for one frame
         S.speedState = 0;
         S.speed = 0;
         S.shipOffX = 0;
@@ -695,9 +704,20 @@
         const cosA = Math.cos(camAngle),
           sinA = Math.sin(camAngle);
         const vpY = H * 0.28; // vanishing point
+        if (prevCamX === null) {
+          prevCamX = camX;
+          prevCamY = camY;
+          prevCamAngle = camAngle;
+        }
 
         ctx.fillStyle = '#06080c';
         ctx.fillRect(0, 0, W, H);
+
+        // Speed rumble: jitter the camera with velocity² (sells the pulse/boost).
+        const shakeAmp = TUNING.PULSE_SHAKE * Math.pow(S.speed / (TUNING.PULSE_SPEED || 1), 2);
+        ctx.save();
+        if (shakeAmp > 0.05)
+          ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
 
         // ── Backdrop stars (fixed sky, shift with camera rotation) ──
         const starCount = 120;
@@ -731,36 +751,91 @@
           ctx.fillRect(Math.floor(sxp), Math.floor(skyY), 1, 1);
         }
 
-        // ── Space dust (grid-based, nearby parallax) ──
+        // ── Near-field dust: parallax motes that streak along their real screen-motion
+        // vector (radial cruising, lateral turning/flanking) so the WORLD carries the
+        // speed + flank read; a near fraction are shaded debris chunks (hero detail). ──
         const CELL = 5,
           DUST_PER_CELL = 3,
           GRID_RANGE = 8;
         const cellX = Math.floor(camX / CELL),
           cellY = Math.floor(camY / CELL);
+        const pCos = Math.cos(prevCamAngle),
+          pSin = Math.sin(prevCamAngle);
+        const projDust = (px, py, pz, cxw, cyw, cc, ss) => {
+          const ddx = px - cxw,
+            ddy = py - cyw;
+          const vx = ddx * ss - ddy * cc;
+          const vy = ddx * cc + ddy * ss;
+          if (vy < 0.3) return null;
+          return {
+            x: W / 2 + (vx / vy) * W * 0.45,
+            y: vpY + (H * 0.35) / vy + (pz / vy) * H * 0.25,
+            vy,
+          };
+        };
         for (let cy = cellY - GRID_RANGE; cy <= cellY + GRID_RANGE; cy++) {
           for (let cx = cellX - GRID_RANGE; cx <= cellX + GRID_RANGE; cx++) {
             for (let i = 0; i < DUST_PER_CELL; i++) {
-              const px = (cx + cellHash(cx, cy, i * 3)) * CELL;
-              const py = (cy + cellHash(cx, cy, i * 3 + 1)) * CELL;
-              const pz = (cellHash(cx, cy, i * 3 + 2) - 0.5) * 15;
-              const dx = px - camX,
-                dy = py - camY;
-              const vx = dx * sinA - dy * cosA;
-              const vy = dx * cosA + dy * sinA;
-              if (vy < 0.3 || vy > 10) continue;
-              const screenX = W / 2 + (vx / vy) * W * 0.45;
-              const screenY = vpY + (H * 0.35) / vy + (pz / vy) * H * 0.25;
-              if (screenX < -1 || screenX > W + 1 || screenY < -1 || screenY > H * 0.8) continue;
-              const bBase = 100 + cellHash(cx, cy, i * 3 + 7) * 155;
-              const bMul = Math.min(1, 1.5 / vy);
-              const b = Math.min(255, Math.floor(bBase * bMul));
+              const px = (cx + cellHash(cx, cy, i * 4)) * CELL;
+              const py = (cy + cellHash(cx, cy, i * 4 + 1)) * CELL;
+              const pz = (cellHash(cx, cy, i * 4 + 2) - 0.5) * TUNING.FIELD_Z;
+              const now = projDust(px, py, pz, camX, camY, cosA, sinA);
+              if (!now || now.vy > 10) continue;
+              if (now.x < -4 || now.x > W + 4 || now.y < -4 || now.y > H * 0.8) continue;
+              const vy = now.vy;
+              const bBase = 100 + cellHash(cx, cy, i * 4 + 7) * 155;
+              const tw = 0.78 + 0.22 * Math.sin(time * (1 + cellHash(cx, cy, i * 4 + 5) * 2) + px);
+              const b = Math.min(255, Math.floor(bBase * Math.min(1, 1.5 / vy) * tw));
               if (b < 15) continue;
-              const tint = cellHash(cx, cy, i * 3 + 9) < 0.12;
-              ctx.fillStyle = tint
-                ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
-                : `rgb(${Math.floor(b * 0.8)},${Math.floor(b * 0.9)},${b})`;
-              const sz = vy < 3 ? 2 : 1;
-              ctx.fillRect(Math.floor(screenX), Math.floor(screenY), sz, sz);
+              const tint = cellHash(cx, cy, i * 4 + 9) < 0.12; // warm/ice fleck
+              const col = (k) => {
+                k = Math.max(0, Math.min(255, Math.floor(k)));
+                return tint
+                  ? `rgb(${k},${Math.floor(k * 0.82)},${Math.floor(k * 0.55)})`
+                  : `rgb(${Math.floor(k * 0.8)},${Math.floor(k * 0.9)},${k})`;
+              };
+              const ix = Math.floor(now.x),
+                iy = Math.floor(now.y);
+              // Motion-blur streak along the screen-motion vector.
+              const prev = projDust(px, py, pz, prevCamX, prevCamY, pCos, pSin);
+              if (prev) {
+                const mvx = now.x - prev.x,
+                  mvy = now.y - prev.y;
+                const mlen = Math.hypot(mvx, mvy);
+                const sl = Math.min(20, mlen * TUNING.STREAK);
+                if (sl >= 1) {
+                  const ux = mvx / mlen,
+                    uy = mvy / mlen;
+                  const steps = Math.round(sl);
+                  for (let ts = steps; ts >= 1; ts--) {
+                    ctx.fillStyle = col(b * (1 - (ts / steps) * 0.7));
+                    ctx.fillRect(Math.floor(now.x - ux * ts), Math.floor(now.y - uy * ts), 1, 1);
+                  }
+                }
+              }
+              // Head: a crafted shaded debris chunk for a near fraction, else a speck.
+              const chunk = vy < 4.5 && cellHash(cx, cy, i * 4 + 11) < 0.16;
+              if (chunk) {
+                ctx.fillStyle = col(b * 0.45); // shadow side
+                ctx.fillRect(ix, iy + 1, 2, 1);
+                ctx.fillRect(ix + 1, iy, 1, 1);
+                ctx.fillStyle = col(b); // body
+                ctx.fillRect(ix, iy, 1, 1);
+                ctx.fillStyle = col(b + 50); // lit corner glint
+                ctx.fillRect(ix, iy, 1, 1);
+                if (vy < 2.2) {
+                  ctx.fillStyle = col(b * 0.7);
+                  ctx.fillRect(ix - 1, iy, 1, 1);
+                }
+              } else {
+                const sz = vy < 3 ? 2 : 1;
+                ctx.fillStyle = col(b);
+                ctx.fillRect(ix, iy, sz, sz);
+                if (vy < 3.5) {
+                  ctx.fillStyle = col(b * 0.5);
+                  ctx.fillRect(ix, iy - 1, 1, 1);
+                }
+              }
             }
           }
         }
@@ -904,8 +979,12 @@
         }
 
         drawTargetMarker(camX, camY, cosA, sinA, vpY);
-        if (mode === 'combat') drawCombat();
         drawShip((performance.now() / 640) % 1);
+        if (mode === 'combat') drawCombat();
+        ctx.restore(); // end speed-rumble transform
+        prevCamX = camX;
+        prevCamY = camY;
+        prevCamAngle = camAngle;
         drawHud();
       }
 
@@ -1053,6 +1132,7 @@
         S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
         S.turnRate = 0;
         S.angVel = 0;
+        prevCamX = null; // heading snaps on target switch; skip the streak one frame
         engaging = false;
         engaged = true;
         enemyShots = [];
@@ -1811,6 +1891,8 @@
         { key: 'SHIP_ACCEL', min: 0.001, max: 0.01, step: 0.001 },
         { key: 'SHIP_DRAG', min: 0.85, max: 0.99, step: 0.01 },
         { key: 'SHIP_MAX_VEL', min: 0.4, max: 3.0, step: 0.1 },
+        { key: 'PULSE_SHAKE', min: 0, max: 6, step: 0.5 },
+        { key: 'STREAK', min: 0, max: 12, step: 1 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
