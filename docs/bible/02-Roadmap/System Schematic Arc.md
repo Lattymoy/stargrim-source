@@ -165,10 +165,21 @@ new visual treatment ships a before/after gallery.
    `test:fast`): orbital order, no-overlap, moon columns, gate terminus, band
    contiguity + spatial consistency with orbit classification, bounds containment,
    sparse/empty/dense/belt forward-proofing. No rendering.
-3. **Spine + bodies** — draw the spine line, band wash, and `renderBody` sprites at
-   their nodes. The visible skeleton.
-4. **Label layer** — name / type / distance stacks in the pixel font, ED-grammar
-   styling.
+3. **Spine + bodies** — [SHIPPED 2026-05-30] `src/space/map/schematicRender.js`:
+   deep-void backdrop + starfield, habitable-band wash (soft gradient + boundary
+   slivers), spine line, real `renderBody` sprites (star + planets) at nodes scaled
+   from native + integer-snapped, with a schematic-specific frontal lighting profile
+   (`SCHEMATIC_LIGHT` LIGHT_Z/AMBIENT per body type) so type colour reads — locked
+   surfaces untouched. `fitView` pure view transform (fit/fitHeight/fixed-zoom, align,
+   screen-px pan). Prototype `system-schematic.html` (readable zoom + drag-pan).
+   Verified via Playwright. Open polish (later pieces): type-colour pop for scorched/
+   temperate, gas-giant downscale shimmer.
+4. **Label layer** — [SHIPPED 2026-05-30] `drawLabels` in `schematicRender.js`:
+   name / type / distance stacks in the `src/ui/pixelText.js` font, aligned rows
+   above the spine. ED grammar — mixed-case names brightest, uppercase type tinted
+   by per-type accent (THEME.typeAccent: scorched orange, temperate green, ice
+   blue, gas gold) so the label row doubles as a colour legend reinforcing the
+   band; distance dimmest. Star carries system name + class. Verified via Playwright.
 5. **Moons + stations + gate** — branching sub-columns, station/belt icons, the gate
    terminus.
 6. **Selection + info panel** — tap-to-focus, the detailed survival readout.

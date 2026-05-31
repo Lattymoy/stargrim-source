@@ -24,6 +24,7 @@ import { GAS_TUNING } from '../celestial/gasGiant.js';
 import { makeRng } from '../rng.js';
 import { childSeed } from './cosmosSeeds.js';
 import { layoutSystem } from './schematicLayout.js';
+import { drawText, CELL_H } from '../../ui/pixelText.js';
 
 export const THEME = {
   void: '#04060d',
@@ -41,6 +42,19 @@ export const THEME = {
   },
   bandAlpha: 0.1,
   bandEdgeAlpha: 0.22, // a brighter sliver at each zone boundary
+  // labels (Piece 4): mixed-case names brightest, uppercase type tinted by
+  // accent, distance dimmest — ED grammar, restrained.
+  labelName: 'rgba(224,234,250,0.96)',
+  labelDist: 'rgba(120,150,186,0.82)',
+  labelStar: 'rgba(242,212,150,0.92)',
+  typeAccent: {
+    scorched: 'rgba(255,150,92,0.92)',
+    temperate: 'rgba(120,212,150,0.92)',
+    ice: 'rgba(152,202,236,0.92)',
+    barren: 'rgba(182,184,196,0.9)',
+    gas_giant: 'rgba(226,190,132,0.92)',
+  },
+  labelTypeDefault: 'rgba(160,190,215,0.88)',
 };
 
 // per-seed cache: { layout, sprites: Map(key -> {canvas, N}) }
@@ -220,4 +234,86 @@ export function drawSchematic(ctx, bundle, view, W, H) {
   // planets first, star last (star is brightest, sits at the left edge)
   for (const n of layout.nodes) drawBody(sprites.get(n.id), n.x, n.y, n.r);
   drawBody(sprites.get('star'), layout.star.x, layout.star.y, layout.star.r);
+
+  // ── labels (Piece 4) ──
+  drawLabels(ctx, layout, view, W);
+}
+
+const LABEL_SCALE = 1;
+
+function starClassName(classId) {
+  return (classId || 'star').replace(/_/g, ' ').toUpperCase();
+}
+
+/**
+ * Draw name / type / distance label stacks above each body, in the pixel font.
+ * Planet labels share aligned rows (clearing the largest planet) so a row of
+ * planets scans cleanly; the star carries the system name + class.
+ */
+function drawLabels(ctx, layout, view, W) {
+  const s = LABEL_SCALE;
+  const lineH = (CELL_H + 2) * s; // glyph cell + gap
+  const gap = 5;
+  const ySpine = view.toY(layout.spine.y);
+
+  // aligned planet rows (cleared above the largest planet)
+  let maxR = 0;
+  for (const n of layout.nodes) maxR = Math.max(maxR, n.r);
+  let distY = Math.round(ySpine - maxR * view.zoom - gap - lineH);
+  let typeY = distY - lineH;
+  let nameY = typeY - lineH;
+  // clamp the stack so the top name never clips off the canvas
+  if (nameY < 2) {
+    const shift = 2 - nameY;
+    nameY += shift;
+    typeY += shift;
+    distY += shift;
+  }
+
+  for (const n of layout.nodes) {
+    const cx = view.toX(n.x);
+    if (cx < -40 || cx > W + 40) continue; // skip well off-screen
+    drawText(ctx, n.name, cx, nameY, {
+      scale: s,
+      color: THEME.labelName,
+      align: 'center',
+      baseline: 'top',
+    });
+    drawText(ctx, (n.typeName || '').toUpperCase(), cx, typeY, {
+      scale: s,
+      color: THEME.typeAccent[n.planetType] || THEME.labelTypeDefault,
+      align: 'center',
+      baseline: 'top',
+    });
+    drawText(ctx, n.auText, cx, distY, {
+      scale: s,
+      color: THEME.labelDist,
+      align: 'center',
+      baseline: 'top',
+    });
+  }
+
+  // star label (system name + class), cleared above the star
+  const sx = view.toX(layout.star.x);
+  if (sx > -60 && sx < W + 60) {
+    let sClassY = Math.round(ySpine - layout.star.r * view.zoom - gap - lineH);
+    let sNameY = sClassY - lineH;
+    if (sNameY < 2) {
+      const shift = 2 - sNameY;
+      sNameY += shift;
+      sClassY += shift;
+    }
+    drawText(ctx, layout.star.name || 'STAR', sx, sNameY, {
+      scale: s,
+      color: THEME.labelName,
+      align: 'center',
+      baseline: 'top',
+    });
+    drawText(ctx, starClassName(layout.star.classId), sx, sClassY, {
+      scale: s,
+      color: THEME.labelStar,
+      align: 'center',
+      baseline: 'top',
+    });
+  }
 }
