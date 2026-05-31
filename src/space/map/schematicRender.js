@@ -123,74 +123,61 @@ export function getSchematicBundle(seed, opts = {}) {
   const sprites = new Map();
 
   // renderBody (via renderLitBody) returns a SHARED module-level canvas that the
-  // NEXT renderBody call overwrites — so each frame must be copied into its own
-  // canvas immediately (also why sprites collapsed to the last body before).
-  const snapshotCanvas = (r) => {
+  // NEXT renderBody call overwrites. The bundle renders many sprites up-front and
+  // keeps references, so every sprite must be copied into its OWN canvas right
+  // away — otherwise they all collapse to whatever was rendered last (which made
+  // scorched/ice/temperate planets render as the final body's model).
+  const snapshot = (r) => {
     if (!r || !r.canvas) return null;
     const c = document.createElement('canvas');
     c.width = r.canvas.width;
     c.height = r.canvas.height;
     c.getContext('2d').drawImage(r.canvas, 0, 0);
-    return c;
+    return { canvas: c, N: r.N, surfaceR: r.surfaceR };
   };
 
-  // Bake a ROTATION FILMSTRIP for a body: render `frames` evenly-spaced rotations
-  // ONCE here (build-time, cached per system) so runtime just blits a cached
-  // frame — no per-frame sphere math (mobile-safe). The renderers already scroll
-  // the surface in longitude via `rotation`; we sample one full turn. Returns
-  // { frames:[canvas], N, surfaceR }. Emissive bodies (star/station) still bake a
-  // strip so they animate consistently with the rest.
-  const ROT_FRAMES = 12;
-  const bakeStrip = (specBase) => {
-    const frames = [];
-    let N = 0;
-    let surfaceR = 0;
-    for (let f = 0; f < ROT_FRAMES; f++) {
-      const rotation = (f / ROT_FRAMES) * Math.PI * 2;
-      const r = renderBody({ ...specBase, rotation });
-      const c = snapshotCanvas(r);
-      if (!c) return null;
-      frames.push(c);
-      N = r.N;
-      surfaceR = r.surfaceR;
-    }
-    return { frames, N, surfaceR };
-  };
-
-  // star (emissive corona — rotation scrolls its surface noise)
-  const star = bakeStrip({ type: 'star', classId: layout.star.classId, seed: key });
-  if (star) sprites.set('star', star);
+  // star sprite (emissive — no lightAngle)
+  sprites.set(
+    'star',
+    snapshot(renderBody({ type: 'star', classId: layout.star.classId, seed: key, rotation: 0 })),
+  );
 
   // planet sprites (lit near-frontally so type colour reads — see SCHEMATIC_LIGHT)
   for (const n of layout.nodes) {
-    const r = bakeStrip({
-      type: 'planet',
-      planetType: n.planetType,
-      seed: n.seed,
-      lightAngle: STAR_LIGHT_ANGLE,
-      tuning: schematicTuning(n.planetType),
-    });
+    const r = snapshot(
+      renderBody({
+        type: 'planet',
+        planetType: n.planetType,
+        seed: n.seed,
+        rotation: 0,
+        lightAngle: STAR_LIGHT_ANGLE,
+        tuning: schematicTuning(n.planetType),
+      }),
+    );
     if (r) sprites.set(n.id, r);
     // moon sprites (rocky, lit toward the star)
     for (const m of n.moons) {
-      const mr = bakeStrip({
-        type: 'moon',
-        seed: m.seed,
-        lightAngle: STAR_LIGHT_ANGLE,
-      });
+      const mr = snapshot(
+        renderBody({
+          type: 'moon',
+          seed: m.seed,
+          rotation: 0,
+          lightAngle: STAR_LIGHT_ANGLE,
+        }),
+      );
       if (mr) sprites.set(m.id, mr);
     }
   }
 
-  // station sprite (emissive panels)
+  // station sprite (emissive panels — no lightAngle dependence)
   if (layout.station) {
-    const sr = bakeStrip({ type: 'station', seed: layout.station.seed });
+    const sr = snapshot(renderBody({ type: 'station', seed: layout.station.seed, rotation: 0 }));
     if (sr) sprites.set(layout.station.id, sr);
   }
 
   // stargate sprite
   if (layout.gate) {
-    const gr = bakeStrip({ type: 'stargate', seed: layout.gate.seed });
+    const gr = snapshot(renderBody({ type: 'stargate', seed: layout.gate.seed, rotation: 0 }));
     if (gr) sprites.set(layout.gate.id, gr);
   }
 
@@ -530,49 +517,24 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   }
 
   // ── body sprites at nodes (scaled from native, integer-snapped) ──
-  // Each body owns a baked rotation filmstrip; pick the frame from elapsed time.
-  // A gentle base rate, nudged per body by its seed so they aren't lockstep (the
-  // schematic isn't simulating real orbital periods — this just reads alive).
-  const time = opts.time || 0;
-  const ROT_RATE = 0.04; // turns per second (slow, calm)
-  const frameFor = (sprite, seedish) => {
-    if (!sprite || !sprite.frames || !sprite.frames.length) return null;
-    const n = sprite.frames.length;
-    const rate = ROT_RATE * (0.8 + 0.4 * (((seedish >>> 0) % 100) / 100)); // 0.8x–1.2x
-    const idx = Math.floor(((time * rate) % 1) * n + n) % n;
-    return sprite.frames[idx];
-  };
-  const drawBody = (sprite, wx, wy, r, seedish) => {
-    const frame = frameFor(sprite, seedish);
-    if (!frame) return;
+  const drawBody = (sprite, wx, wy, r) => {
+    if (!sprite || !sprite.canvas) return;
     const d = Math.max(2, Math.round(2 * r * view.zoom));
     const x = Math.round(view.toX(wx) - d / 2);
     const y = Math.round(view.toY(wy) - d / 2);
-    ctx.drawImage(frame, x, y, d, d);
+    ctx.drawImage(sprite.canvas, x, y, d, d);
   };
 
   // planets first, star last (star is brightest, sits at the left edge)
   for (const n of layout.nodes) {
-    drawBody(sprites.get(n.id), n.x, n.y, n.r, n.seed);
-    for (const m of n.moons) drawBody(sprites.get(m.id), m.x, m.y, m.r, m.seed);
+    drawBody(sprites.get(n.id), n.x, n.y, n.r);
+    for (const m of n.moons) drawBody(sprites.get(m.id), m.x, m.y, m.r);
   }
   if (layout.station)
-    drawBody(
-      sprites.get(layout.station.id),
-      layout.station.x,
-      layout.station.y,
-      layout.station.r,
-      layout.station.seed,
-    );
+    drawBody(sprites.get(layout.station.id), layout.station.x, layout.station.y, layout.station.r);
   if (layout.gate)
-    drawBody(
-      sprites.get(layout.gate.id),
-      layout.gate.x,
-      layout.gate.y,
-      layout.gate.r,
-      layout.gate.seed,
-    );
-  drawBody(sprites.get('star'), layout.star.x, layout.star.y, layout.star.r, bundle.sys.seed);
+    drawBody(sprites.get(layout.gate.id), layout.gate.x, layout.gate.y, layout.gate.r);
+  drawBody(sprites.get('star'), layout.star.x, layout.star.y, layout.star.r);
 
   // ── selection focus ring (under labels, over bodies) ──
   if (selectedId) {
@@ -697,8 +659,7 @@ function drawInfoPanel(ctx, readout, W, H) {
   });
 
   const rowsH = rowMeta.reduce((h, m) => h + (m.fits ? lineH : lineH * 2), 0);
-  const noteH = readout.note ? lineH + 2 : 0;
-  const panelH = pad + (CELL_H + 4) + rowsH + noteH + pad;
+  const panelH = pad + (CELL_H + 4) + rowsH + pad;
   const panelW = W;
   const px = 0;
   const py = H - panelH; // flush to the bottom edge (sheet)
@@ -747,12 +708,6 @@ function drawInfoPanel(ctx, readout, W, H) {
       });
       y += lineH;
     }
-  }
-
-  // note (one line, dim)
-  if (readout.note) {
-    y += 2;
-    drawText(ctx, readout.note, px + pad, y, { scale: s, color: THEME.panelNote, baseline: 'top' });
   }
 }
 
