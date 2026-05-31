@@ -142,6 +142,8 @@
       <canvas id="stage"></canvas>
       <div id="controls">
         <button id="map-btn">MAP</button>
+        <button id="orbit-btn" class="hidden">ORBIT</button>
+        <button id="land-btn" class="hidden">LAND</button>
         <button id="new-btn">NEW SYSTEM</button>
         <button id="tune-btn">TUNE</button>
         <button id="fight-btn">FIGHT</button>
@@ -300,6 +302,18 @@
 
       // ── Ship combat state (ported 1:1 from the Ship Tuner COMBAT mode) ──
       let mode = 'flight'; // 'flight' = free flight; 'combat' = enemies spawned, can engage
+
+      // ── Orbit nav (ported 1:1 from project-starfire SpaceScene orbit mode) ──
+      // When a body is nearby you can ORBIT it: the ship rides the body at the
+      // offset captured on entry (worldX = body.x + orbitOffX), faces it, speed 0 —
+      // so as the body orbits the star, the ship orbits along with it. Steering /
+      // throttle / joystick are inert while orbiting. A contextual LAND/DOCK action
+      // appears (inert placeholder for now — the ground/dock handoff is a later arc).
+      let orbiting = false;
+      let orbitTargetId = null;
+      let orbitOffX = 0;
+      let orbitOffY = 0;
+
       let deploy = 0; // 0 stowed .. 1 hardpoints fully out (eases in step)
       let deployTarget = 0;
       let targets = [];
@@ -526,8 +540,10 @@
         S.shipVelY = 0;
         bodyRot.clear(); // body ids repeat across systems; don't carry phases over
         worldObjects = computeOrbits(system, 0).map((o) => ({ ...o, x: o.worldX, y: o.worldY }));
-        // new system → drop any plotted target + cached map bundle
+        // new system → drop any plotted target + cached map bundle + orbit
         lockedTargetId = null;
+        orbiting = false;
+        orbitTargetId = null;
         map.open = false;
         map.bundle = null;
         map.selectedId = null;
@@ -1539,11 +1555,12 @@
         const lerpF = (k) => 1 - Math.pow(1 - k, f);
 
         const inEngagement = mode === 'combat' && (engaged || engaging);
+        const navLocked = inEngagement || orbiting; // orbit + duel both own worldX/Y+angle
         // Steering: heading driven by the joystick (turnRate eased toward the stick
         // target — spin-up/down weight), 1:1 with the Ship Tuner. The screen offset
         // below is pure visual lean, not the turn source. Gated during engagement
         // (combatStep owns S.angle on the orbit). Frame-normalized so weight is stable.
-        if (!inEngagement) {
+        if (!navLocked) {
           const turnInput = joy.active ? joy.inputX : 0;
           const targetRate = -turnInput * TUNING.ROTATE_RATE;
           S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
@@ -1556,7 +1573,7 @@
         S.speed += (target - S.speed) * lerpF(TUNING.SPEED_LERP);
         if (Math.abs(S.speed - target) < 0.005) S.speed = target;
         // move in facing direction — gated during engagement (combatStep orbits the anchor)
-        if (S.speed > 0.01 && !inEngagement) {
+        if (S.speed > 0.01 && !navLocked) {
           S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
           S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
         }
@@ -1568,6 +1585,27 @@
           x: o.worldX,
           y: o.worldY,
         }));
+
+        // ── Orbit mode — follow the body at the captured offset, face it (starfire) ──
+        if (orbiting && orbitTargetId) {
+          const orbitObj = worldObjects.find((o) => o.id === orbitTargetId);
+          if (orbitObj) {
+            S.worldX = orbitObj.x + orbitOffX;
+            S.worldY = orbitObj.y + orbitOffY;
+            S.targetAngle = Math.atan2(orbitObj.y - S.worldY, orbitObj.x - S.worldX);
+            // ease the heading onto the body (matches starfire's 0.06 angle chase)
+            let d = ((S.targetAngle - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            S.angle += d * 0.06;
+            S.speed = 0;
+            S.speedState = 0;
+            S.turnRate = 0;
+            S.angVel = 0;
+          } else {
+            // body gone (system changed) — drop orbit
+            orbiting = false;
+            orbitTargetId = null;
+          }
+        }
 
         // advance each body's surface rotation by its class ROT_SPEED (dt seconds)
         const dtSec = deltaMs / 1000;
@@ -1581,7 +1619,7 @@
         // tiny old collisionRadius. The sprite's transparent margin gives a small
         // natural standoff. bgstars/typeless bodies (radius ~0) are effectively skipped.
         for (const o of worldObjects) {
-          if (inEngagement) break; // locked on the orbit — no world collision during a duel
+          if (navLocked) break; // locked on orbit/duel — no world collision push-out
           if (o.type === 'bgstar') continue;
           const cr = bodyWorldRadius(o);
           if (cr <= 0) continue;
@@ -1679,6 +1717,7 @@
         } else {
           hud.target = '';
         }
+        syncOrbitButtons();
       }
       // drawn at the end of render() so it sits over the scene
       function drawHud() {
@@ -1697,7 +1736,6 @@
           drawText(ctx, hud.target, 4, y, { scale: sc, color: '#7df2c0' });
         }
       }
-
       // ── Input: joystick (ship offset) + swipe (turn / throttle) ──
       const joy = {
         active: false,
@@ -1748,6 +1786,7 @@
           }
           return;
         }
+        if (orbiting) return; // orbit owns the ship; ignore stick/swipe (use EXIT ORBIT)
         if (!joy.active && inJoyZone(e.clientY)) {
           joy.active = true;
           joy.pointerId = e.pointerId;
@@ -1859,6 +1898,51 @@
       mapBtn.addEventListener('click', () => {
         map.open ? closeMap() : openMap();
       });
+
+      // ── Orbit nav buttons (ported from starfire: ORBIT toggles, LAND/DOCK acts) ──
+      const orbitBtn = document.getElementById('orbit-btn');
+      const landBtn = document.getElementById('land-btn');
+      function toggleOrbit() {
+        if (orbiting) {
+          orbiting = false;
+          orbitTargetId = null;
+          return;
+        }
+        // enter orbit on the nearby body: capture the ship's offset from it
+        if (!nearbyTarget || mode === 'combat') return;
+        orbiting = true;
+        orbitTargetId = nearbyTarget.id;
+        orbitOffX = S.worldX - nearbyTarget.x;
+        orbitOffY = S.worldY - nearbyTarget.y;
+        // drop any in-progress flight gesture so nothing fights the orbit lock
+        joy.active = false;
+        joy.pointerId = null;
+        joy.inputX = 0;
+        joy.inputY = 0;
+        swipe.active = false;
+        swipe.pointerId = null;
+      }
+      orbitBtn.addEventListener('click', toggleOrbit);
+      // LAND / DOCK — placeholder (the ground / station handoff is a later arc)
+      landBtn.addEventListener('click', () => {
+        /* inert for now — orbit → ground/dock handoff is deferred */
+      });
+      // show/hide + label the orbit + land buttons from nav state (called each frame)
+      function syncOrbitButtons() {
+        const canOrbit = !!nearbyTarget && mode !== 'combat';
+        orbitBtn.classList.toggle('hidden', !(canOrbit || orbiting));
+        orbitBtn.textContent = orbiting ? 'EXIT ORBIT' : 'ORBIT';
+        orbitBtn.classList.toggle('on', orbiting);
+        // LAND for planet/moon, DOCK for station — only while orbiting
+        let landText = null;
+        if (orbiting && orbitTargetId) {
+          const o = worldObjects.find((b) => b.id === orbitTargetId);
+          if (o && o.type === 'station') landText = 'DOCK';
+          else if (o && (o.type === 'planet' || o.type === 'moon')) landText = 'LAND';
+        }
+        landBtn.classList.toggle('hidden', !landText);
+        if (landText) landBtn.textContent = landText;
+      }
       document
         .getElementById('new-btn')
         .addEventListener('click', () => loadSystem((Math.random() * 0xffffffff) >>> 0));
