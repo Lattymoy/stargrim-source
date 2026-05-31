@@ -218,6 +218,19 @@
       let moved = 0;
       const TAP_SLOP = 6;
 
+      // map a client point to buffer pixels using the canvas's ACTUAL displayed
+      // size (not a fixed SCALE) — robust to window size, DPR, and browser zoom.
+      function ratioX() {
+        const r = stage.getBoundingClientRect();
+        return r.width > 0 ? stage.width / r.width : 1;
+      }
+      function clientToBuffer(cx, cy) {
+        const r = stage.getBoundingClientRect();
+        const rx = r.width > 0 ? stage.width / r.width : 1;
+        const ry = r.height > 0 ? stage.height / r.height : 1;
+        return { x: (cx - r.left) * rx, y: (cy - r.top) * ry };
+      }
+
       const down = (x) => {
         dragging = true;
         lastX = x;
@@ -227,7 +240,7 @@
       };
       const move = (x) => {
         if (!dragging) return;
-        const dx = (x - lastX) / SCALE;
+        const dx = (x - lastX) * ratioX(); // client px -> buffer px
         moved += Math.abs(x - lastX);
         panPx = clampPanX(panPx + dx, lastBundle.layout.bounds, W, curZoom);
         panVel = dx; // last delta becomes the throw velocity
@@ -238,11 +251,9 @@
         if (!dragging) return;
         dragging = false;
         if (moved < TAP_SLOP && lastView && lastBundle) {
-          // tap — hit-test, select, ease the body to centre
-          const rect = stage.getBoundingClientRect();
-          const vx = (x - rect.left) / SCALE;
-          const vy = (y - rect.top) / SCALE;
-          const hit = hitTest(lastBundle.layout, lastView, vx, vy);
+          // tap — hit-test in buffer space, select, ease the body to centre
+          const p = clientToBuffer(x, y);
+          const hit = hitTest(lastBundle.layout, lastView, p.x, p.y);
           selectedId = hit ? hit.id : null;
           if (hit) {
             panTarget = focusPanX(lastBundle.layout.bounds, hit.x, W, curZoom, { focusFrac: 0.5 });
