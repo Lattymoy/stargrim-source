@@ -544,6 +544,13 @@
         map.panTarget = null;
         map.panPx = clampPanX(map.panPx, map.bundle.layout.bounds, W, map.zoom);
         map.open = true;
+        // drop any in-progress flight gesture so it can't resume stale on close
+        joy.active = false;
+        joy.pointerId = null;
+        joy.inputX = 0;
+        joy.inputY = 0;
+        swipe.active = false;
+        swipe.pointerId = null;
         syncMapBtn();
       }
       function closeMap() {
