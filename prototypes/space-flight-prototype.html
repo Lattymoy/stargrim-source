@@ -1712,14 +1712,19 @@
               const px = (e.clientX - rect.left) * (W / rect.width);
               const py = (e.clientY - rect.top) * (H / rect.height);
               const hit = hitTest(map.bundle.layout, map.view, px, py);
-              if (hit) {
+              // only NAVIGABLE bodies are lockable: the hit must correspond to a
+              // real object in the flight world. The asteroid belt is an annulus
+              // (id belt_*, no discrete worldObject), so tapping it is treated as
+              // empty space rather than a dead lock.
+              const navigable = hit && worldObjects.some((o) => o.id === hit.id);
+              if (navigable) {
                 // plot this body: highlight + ease-centre it
                 map.selectedId = hit.id;
                 map.panTarget = focusPanX(map.bundle.layout.bounds, hit.x, W, map.zoom, {
                   focusFrac: 0.5,
                 });
               } else if (map.selectedId) {
-                // tapping empty space with a target already plotted closes the map
+                // tapping empty space (or the belt) with a target already plotted closes
                 closeMap();
               }
             }
