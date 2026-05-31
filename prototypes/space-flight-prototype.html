@@ -166,6 +166,9 @@
       import { computeOrbits } from '../src/space/orbitalMechanics.js';
       import { gameClock } from '../src/space/gameClock.js';
       import { renderBody } from '../src/space/celestial/index.js';
+      import { renderPanorama, drawPanoramaSlice } from '../src/space/celestial/backdrop.js';
+      import { generateGalaxy } from '../src/space/map/galaxyGen.js';
+      import { childSeed } from '../src/space/map/cosmosSeeds.js';
       import { drawText } from '../src/ui/pixelText.js';
       import {
         getSchematicBundle,
@@ -283,6 +286,27 @@
         view: null, // last fitView (for hit-testing taps)
         drag: { active: false, pointerId: null, lastX: 0, moved: false, downX: 0, downY: 0 },
       };
+
+      // ── Galaxy sky: the procedural panorama backdrop, tinted by the galaxy this
+      // system sits in, with the galaxy's other systems painted as real stars
+      // (nearer = brighter). The galaxy context is a STAND-IN for now (derived
+      // from the system seed) — when the galaxy map/nav lands it'll be the real
+      // galaxy you flew in from. Rebuilt per system, blitted each frame.
+      let skyPano = null;
+      function buildSky() {
+        // stand-in: derive a galaxy for this system + a viewer position in its disc.
+        const galaxySeed = childSeed(seed >>> 0, 0x5a1);
+        const galaxy = generateGalaxy(galaxySeed);
+        // place the viewer at one of the galaxy's nodes (deterministic) so the
+        // neighbour directions feel real; the rest become the surrounding stars.
+        const vi = galaxy.nodes.length
+          ? Math.floor(((galaxySeed % 9973) / 9973) * galaxy.nodes.length) % galaxy.nodes.length
+          : 0;
+        const viewerPos = galaxy.nodes.length ? galaxy.nodes[vi] : { x: 0, y: 0 };
+        const neighbors = galaxy.nodes.filter((_, i) => i !== vi);
+        const PW = Math.max(720, W * 3);
+        skyPano = renderPanorama(PW, H, seed >>> 0, { galaxy, neighbors, viewerPos });
+      }
       const S = {
         worldX: 0,
         worldY: 0,
@@ -550,6 +574,7 @@
         map.panPx = 0;
         map.panTarget = null;
         if (typeof syncMapBtn === 'function') syncMapBtn();
+        buildSky(); // galaxy-tinted panorama + neighbour stars for this system
       }
 
       // ── System map overlay control ──
@@ -735,36 +760,11 @@
         if (shakeAmp > 0.05)
           ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
 
-        // ── Backdrop stars (fixed sky, shift with camera rotation) ──
-        const starCount = 120;
-        const time = performance.now() / 1000;
-        let starSeed = 12345;
-        const starRng = () => {
-          starSeed = (starSeed * 1664525 + 1013904223) >>> 0;
-          return starSeed / 4294967296;
-        };
-        const halfFov = Math.PI * 0.55;
-        for (let i = 0; i < starCount; i++) {
-          const worldAngle = starRng() * Math.PI * 2;
-          const skyY = starRng() * H * 0.7;
-          const baseBright = 40 + starRng() * 100;
-          const twinkles = starRng() < 0.15;
-          const twinkleSpeed = 1 + starRng() * 2;
-          const twinklePhase = starRng() * 6.28;
-          const warm = starRng() < 0.08;
-          let diff = worldAngle - camAngle;
-          diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          if (Math.abs(diff) > halfFov) continue;
-          const sxp = W / 2 - (diff / halfFov) * (W / 2);
-          const twinkle = twinkles
-            ? 0.3 + Math.sin(time * twinkleSpeed + twinklePhase) * 0.7
-            : 0.7 + Math.sin(time * 0.3 + worldAngle) * 0.1;
-          const b = Math.floor(baseBright * twinkle);
-          if (b < 4) continue;
-          ctx.fillStyle = warm
-            ? `rgb(${b},${Math.floor(b * 0.85)},${Math.floor(b * 0.6)})`
-            : `rgb(${Math.floor(b * 0.85)},${Math.floor(b * 0.9)},${b})`;
-          ctx.fillRect(Math.floor(sxp), Math.floor(skyY), 1, 1);
+        // ── Galaxy sky: blit the slice of the panorama the camera faces. The
+        // nebula reflects the galaxy this system sits in and the brighter points
+        // are its real neighbouring systems (see buildSky / renderPanorama). ──
+        if (skyPano) {
+          drawPanoramaSlice(ctx, skyPano, camAngle, W, H);
         }
 
         // ── Near-field dust: parallax motes that streak along their real screen-motion
@@ -773,6 +773,7 @@
         const CELL = 5,
           DUST_PER_CELL = 3,
           GRID_RANGE = 8;
+        const time = performance.now() / 1000; // dust twinkle phase
         const cellX = Math.floor(camX / CELL),
           cellY = Math.floor(camY / CELL);
         const pCos = Math.cos(prevCamAngle),
@@ -2075,7 +2076,10 @@
 
       // ── Boot + loop ──
       resize();
-      window.addEventListener('resize', resize);
+      window.addEventListener('resize', () => {
+        resize();
+        if (system) buildSky(); // panorama height tracks the buffer height
+      });
       loadSystem(seed);
       loadShipSprite();
       let last = performance.now();

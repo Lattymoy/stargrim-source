@@ -11,9 +11,35 @@
 // ─────────────────────────────────────────────────────────────
 
 import { fbm, hash2, randSeed } from './noise.js';
-import { NEBULA_PALETTES } from './palette.js';
+import { NEBULA_PALETTES, STAR_RAMPS } from './palette.js';
 
 const PAL_KEYS = Object.keys(NEBULA_PALETTES);
+
+// Map a galaxy type → a small set of nebula palettes that suit its character,
+// so the flight sky reflects the galaxy you're in (warm ellipticals, cool
+// spirals, etc.). Keys are the real NEBULA_PALETTES (emberveil/oxide/auric/abyss).
+const GALAXY_NEBULA_SETS = {
+  spiral: ['abyss', 'auric'],
+  barred: ['abyss', 'oxide'],
+  elliptical: ['emberveil', 'oxide'],
+  lenticular: ['oxide', 'auric'],
+  irregular: ['auric', 'emberveil'],
+  ring: ['abyss', 'auric'],
+};
+function nebulaForGalaxy(galaxy) {
+  const set = GALAXY_NEBULA_SETS[galaxy.type] || PAL_KEYS;
+  return set[Math.floor(randSeed(galaxy.seed >>> 0, 0x6a1) * set.length)];
+}
+// Star color for a class = the bright end of its STAR_RAMP (hex → rgb).
+function starClassRgb(cls) {
+  const ramp = STAR_RAMPS[cls] || STAR_RAMPS.yellow_dwarf;
+  const hex = ramp[ramp.length - 1];
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+}
 
 /**
  * Seeded backdrop configuration (pure).
@@ -195,9 +221,13 @@ export function tileFbmX(u, y, seed, oct, baseCells) {
  * @param {number} seed
  * @returns {HTMLCanvasElement}
  */
-export function renderPanorama(panoW, panoH, seed) {
+export function renderPanorama(panoW, panoH, seed, opts = {}) {
   const cfg = backdropConfig(seed);
-  const cols = NEBULA_PALETTES[cfg.palette];
+  // When a galaxy is provided, the nebula clouds reflect ITS character (palette
+  // chosen by galaxy type/seed) instead of the arbitrary sky seed.
+  const cols = opts.galaxy
+    ? NEBULA_PALETTES[nebulaForGalaxy(opts.galaxy)]
+    : NEBULA_PALETTES[cfg.palette];
   const main = document.createElement('canvas');
   main.width = panoW;
   main.height = panoH;
@@ -288,6 +318,50 @@ export function renderPanorama(panoW, panoH, seed) {
         ctx.fillRect(sx + ly.size, sy, 1, 1);
         ctx.fillRect(sx, sy - 1, 1, 1);
         ctx.fillRect(sx, sy + ly.size, 1, 1);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  // ── Real neighbour systems as stars (the galaxy you're in) ──────────────
+  // Each node is placed by its DIRECTION from the viewer (azimuth → panorama x,
+  // periodic) and its DISTANCE (→ brightness + size; near systems bright, far
+  // ones faint). Colour comes from the system's star class. This is what makes
+  // the sky show the actual nearby + farther stars of the galaxy.
+  if (opts.galaxy && Array.isArray(opts.neighbors) && opts.neighbors.length) {
+    const vx = opts.viewerPos ? opts.viewerPos.x : 0;
+    const vy = opts.viewerPos ? opts.viewerPos.y : 0;
+    // normalise distance over the spread so the nearest reads bright, the
+    // farthest faint, regardless of the galaxy's absolute scale.
+    let maxD = 1e-6;
+    for (const n of opts.neighbors) {
+      const d = Math.hypot(n.x - vx, n.y - vy);
+      if (d > maxD) maxD = d;
+    }
+    const bandY = panoH * (0.3 + randSeed(seed, 906) * 0.18);
+    for (let i = 0; i < opts.neighbors.length; i++) {
+      const n = opts.neighbors[i];
+      const dx = n.x - vx;
+      const dy = n.y - vy;
+      const d = Math.hypot(dx, dy);
+      if (d < 1e-5) continue; // that's us
+      const az = Math.atan2(dy, dx); // -π..π
+      const px = Math.floor(((((az / (Math.PI * 2)) % 1) + 1) % 1) * panoW);
+      // nearer → brighter + bigger; vertical scatter by a per-node hash so they
+      // don't all sit on one line (galactic latitude stand-in).
+      const near = 1 - d / maxD; // 0 (far) .. 1 (near)
+      const py = Math.floor(bandY + (randSeed(i * 7 + 3, (seed + 511) >>> 0) - 0.5) * panoH * 0.5);
+      const [cr, cg, cb] = starClassRgb(n.starClass);
+      const f = 0.32 + near * 0.68; // brightness floor so far ones still register
+      const size = near > 0.66 ? 2 : 1;
+      ctx.fillStyle = `rgb(${Math.round(cr * f)},${Math.round(cg * f)},${Math.round(cb * f)})`;
+      ctx.fillRect(px, Math.max(0, Math.min(panoH - 1, py)), size, size);
+      if (near > 0.8) {
+        // glint on the closest neighbours
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(px - 1, py, 1, 1);
+        ctx.fillRect(px + size, py, 1, 1);
+        ctx.fillRect(px, py - 1, 1, 1);
+        ctx.fillRect(px, py + size, 1, 1);
         ctx.globalAlpha = 1;
       }
     }
