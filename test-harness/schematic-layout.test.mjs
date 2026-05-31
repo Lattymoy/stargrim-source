@@ -7,7 +7,7 @@
 import { generateSystem } from '../src/space/systemGenerator.js';
 import { layoutSystem, LAYOUT_DEFAULTS } from '../src/space/map/schematicLayout.js';
 import { habitableBand, classifyOrbit, hasHabitableBand } from '../src/space/ecosystem.js';
-import { fitView } from '../src/space/map/schematicRender.js';
+import { fitView, hitTest, describeBody, findBodyById } from '../src/space/map/schematicRender.js';
 
 let pass = 0;
 let fail = 0;
@@ -370,6 +370,92 @@ ok('no station -> layout.station is null', () => {
     ],
   });
   return L.station === null;
+});
+
+// ── selection: hitTest + describeBody + findBodyById ──
+ok('findBodyById finds star, planet, moon, station, gate', () => {
+  for (let s = 0; s < 200; s++) {
+    const sys = generateSystem(s);
+    const L = layoutSystem(sys);
+    if (findBodyById(L, L.star.id) !== L.star) return false;
+    for (const n of L.nodes) {
+      if (findBodyById(L, n.id) !== n) return false;
+      for (const m of n.moons) if (findBodyById(L, m.id) !== m) return false;
+    }
+    if (L.station && findBodyById(L, L.station.id) !== L.station) return false;
+    if (L.gate && findBodyById(L, L.gate.id) !== L.gate) return false;
+    if (findBodyById(L, 'nope') !== null) return false;
+  }
+  return true;
+});
+ok('hitTest hits a planet at its center, misses far away', () => {
+  const L = layoutSystem(generateSystem(7));
+  const W = 400;
+  const H = 200;
+  const view = fitView(L.bounds, W, H, { zoom: 2, align: 'left', pad: 8 });
+  const n = L.nodes[1];
+  const cx = view.toX(n.x);
+  const cy = view.toY(n.y);
+  const hit = hitTest(L, view, cx, cy);
+  if (!hit || hit.id !== n.id) return false;
+  // a point far below the spine hits nothing
+  return hitTest(L, view, cx, cy + 9999) === null;
+});
+ok('hitTest returns the closest body when two are near', () => {
+  const L = layoutSystem(generateSystem(7));
+  const view = fitView(L.bounds, 400, 200, { zoom: 2, align: 'left', pad: 8 });
+  const a = L.nodes[0];
+  const cx = view.toX(a.x);
+  const cy = view.toY(a.y);
+  const hit = hitTest(L, view, cx + 1, cy + 1);
+  return hit && hit.id === a.id;
+});
+ok('hitTest gives tiny moons a minimum touch radius', () => {
+  // find a system with a moon, tap a few px off the moon center — should still hit
+  for (let s = 0; s < 200; s++) {
+    const L = layoutSystem(generateSystem(s));
+    const moon = L.nodes.flatMap((n) => n.moons)[0];
+    if (!moon) continue;
+    const view = fitView(L.bounds, 400, 300, { zoom: 2, align: 'left', pad: 8 });
+    const cx = view.toX(moon.x);
+    const cy = view.toY(moon.y);
+    const hit = hitTest(L, view, cx + 10, cy); // 10px off, within minTouch 14
+    return hit && hit.id === moon.id;
+  }
+  return true; // no moon found in range — vacuously ok
+});
+ok('describeBody planet reports zone verdict from orbit (not type)', () => {
+  for (let s = 0; s < 200; s++) {
+    const sys = generateSystem(s);
+    const L = layoutSystem(sys);
+    for (const n of L.nodes) {
+      const d = describeBody(n, L, sys);
+      if (!d || d.kind !== 'planet') return false;
+      const zoneRow = d.rows.find((r) => r.k === 'ZONE');
+      if (!zoneRow) return false;
+      const expected = classifyOrbit(n.orbitRadius, sys.center.class, L.refRadius);
+      // verdict label must match the orbit's zone, regardless of planet type
+      const map = {
+        scorched: 'SCORCHED ZONE',
+        habitable: 'HABITABLE ZONE',
+        frozen: 'FROZEN ZONE',
+        hostile: 'HOSTILE SYSTEM',
+      };
+      if (zoneRow.v !== map[expected]) return false;
+    }
+  }
+  return true;
+});
+ok('describeBody covers star / moon / station / gate', () => {
+  const sys = generateSystem(6); // has a station
+  const L = layoutSystem(sys);
+  const star = describeBody(L.star, L, sys);
+  if (!star || star.kind !== 'star') return false;
+  const moon = L.nodes.flatMap((n) => n.moons)[0];
+  if (moon && describeBody(moon, L, sys).kind !== 'moon') return false;
+  if (L.station && describeBody(L.station, L, sys).kind !== 'station') return false;
+  if (L.gate && describeBody(L.gate, L, sys).kind !== 'stargate') return false;
+  return describeBody(null, L, sys) === null;
 });
 
 console.log(`\nschematic-layout: ${pass} passed, ${fail} failed`);

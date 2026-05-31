@@ -189,7 +189,15 @@ new visual treatment ships a before/after gallery.
    sprites added to the render bundle. Prototype switched to fitHeight zoom so the
    full column is always on-screen + horizontal pan. Harness +4 (now 25). Verified
    via Playwright (seed 6 station, seed 7 moons).
-6. **Selection + info panel** — tap-to-focus, the detailed survival readout.
+6. **Selection + info panel** — [SHIPPED 2026-05-30] `hitTest(layout, view, px, py)`
+   (pure, forgiving touch radius + min-tap for tiny moons), `describeBody(body,
+   layout, sys)` (pure structured readout), `findBodyById`. drawSchematic takes
+   `{selectedId}` → focus ring (reticle) on the body + a bottom-anchored survival
+   info panel in the pixel font. The panel's ZONE verdict comes from the star's
+   habitable band via `classifyOrbit` (where the body SITS), not its type — so it
+   answers "can I survive approaching this?". Accent keys off the zone (green
+   HABITABLE, orange SCORCHED, blue FROZEN). Prototype: tap-to-select (tap vs drag
+   via slop), tap empty to deselect. Harness +6 (now 31). Verified via Playwright.
 7. **Pan / mobile bottom-sheet** — horizontal scroll, focus-centring, touch.
 8. **Holographic polish** — scanlines, line glow, state-color accents — the ED-feel
    finish (its own before/after gallery).

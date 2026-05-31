@@ -119,6 +119,7 @@
         getSchematicBundle,
         drawSchematic,
         fitView,
+        hitTest,
       } from '../src/space/map/schematicRender.js';
 
       const stage = document.getElementById('stage');
@@ -129,6 +130,9 @@
       const SCALE = 3; // css px per virtual px (pixelation)
       let panPx = 0; // horizontal drag offset (screen px)
       let curZoom = 2.2; // derived per-render to fit the system's vertical extent
+      let selectedId = null; // focused body
+      let lastView = null; // last view transform (for hit-testing taps)
+      let lastBundle = null;
 
       function render() {
         const wrap = stage.parentElement;
@@ -138,6 +142,7 @@
         stage.height = H;
 
         const bundle = getSchematicBundle(seed);
+        lastBundle = bundle;
         // fit the system's full vertical extent (so moons + stations are always
         // on-screen), then pan horizontally through the spine. Clamp to a
         // readable range so tiny systems don't zoom absurdly large.
@@ -155,7 +160,8 @@
           pad: 8,
           panPxX: panPx,
         });
-        drawSchematic(ctx, bundle, view, W, H);
+        lastView = view;
+        drawSchematic(ctx, bundle, view, W, H, { selectedId });
 
         const sys = bundle.sys;
         sysinfo.innerHTML = `<b>${sys.name}</b> · ${sys.center.class.replace('_', ' ')} · ${bundle.layout.nodes.length} bodies · seed ${seed}`;
@@ -165,31 +171,62 @@
         seed = ((s % 100000) + 100000) % 100000;
         seedEl.value = seed;
         panPx = 0;
+        selectedId = null;
         render();
       }
 
-      // drag-to-pan (mouse + touch) — previews Piece 7
+      // drag-to-pan + tap-to-select. A press that moves little is a tap (hit-test
+      // + select); a press that moves is a pan. Previews Piece 7's gestures.
       let dragging = false;
       let lastX = 0;
-      const down = (x) => {
+      let downX = 0;
+      let downY = 0;
+      let moved = 0;
+      const TAP_SLOP = 6; // screen px of movement still counted as a tap
+
+      const down = (x, y) => {
         dragging = true;
         lastX = x;
+        downX = x;
+        downY = y;
+        moved = 0;
       };
       const move = (x) => {
         if (!dragging) return;
-        panPx += (x - lastX) / SCALE;
+        const dx = x - lastX;
+        moved += Math.abs(dx);
+        panPx += dx / SCALE;
         lastX = x;
         render();
       };
-      const up = () => {
+      const up = (x, y) => {
+        if (dragging && moved < TAP_SLOP && lastView && lastBundle) {
+          // a tap — hit-test in virtual px (divide screen coords by SCALE)
+          const rect = stage.getBoundingClientRect();
+          const vx = (x - rect.left) / SCALE;
+          const vy = (y - rect.top) / SCALE;
+          const hit = hitTest(lastBundle.layout, lastView, vx, vy);
+          selectedId = hit ? hit.id : null;
+          render();
+        }
         dragging = false;
       };
-      stage.addEventListener('mousedown', (e) => down(e.clientX));
+
+      stage.addEventListener('mousedown', (e) => down(e.clientX, e.clientY));
       window.addEventListener('mousemove', (e) => move(e.clientX));
-      window.addEventListener('mouseup', up);
-      stage.addEventListener('touchstart', (e) => down(e.touches[0].clientX), { passive: true });
+      window.addEventListener('mouseup', (e) => up(e.clientX, e.clientY));
+      stage.addEventListener(
+        'touchstart',
+        (e) => down(e.touches[0].clientX, e.touches[0].clientY),
+        {
+          passive: true,
+        },
+      );
       stage.addEventListener('touchmove', (e) => move(e.touches[0].clientX), { passive: true });
-      stage.addEventListener('touchend', up);
+      stage.addEventListener('touchend', (e) => {
+        const t = e.changedTouches[0];
+        up(t.clientX, t.clientY);
+      });
 
       document.getElementById('prev').onclick = () => setSeed(seed - 1);
       document.getElementById('next').onclick = () => setSeed(seed + 1);

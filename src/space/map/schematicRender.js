@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────
-// System schematic renderer (Stargrim) — Piece 3: the visible skeleton
+// System schematic renderer (Stargrim) — the left-to-right schematic
 //
-// Paints the left-to-right schematic into a canvas: deep-void backdrop, the
-// habitable-band wash (the survival layer), the orbital spine line, and the real
-// renderBody celestial sprites at their layout nodes (star + planets), lit toward
-// the star. NO labels (Piece 4), NO moons/stations/gate sprites yet (Piece 5).
+// Paints the schematic into a canvas: deep-void backdrop, habitable-band wash
+// (the survival layer), orbital spine, real renderBody celestial sprites at their
+// layout nodes (star, planets, moons, station, gate), labels, and the selection
+// focus ring + survival info panel.
 //
 // drawSchematic + getSchematicBundle run in the browser (renderBody needs a real
-// canvas). fitView is pure + harness-tested. See
-// docs/bible/02-Roadmap/System Schematic Arc.md (Piece 3).
+// canvas). fitView / hitTest / describeBody are pure + harness-tested. See
+// docs/bible/02-Roadmap/System Schematic Arc.md (Pieces 3-6).
 //
 // Colors live in THEME (tunable). Elite's GRAMMAR — dark void, thin lit lines,
 // restrained state-color — in OUR cobalt/void palette, with our bodies as jewels.
@@ -24,7 +24,8 @@ import { GAS_TUNING } from '../celestial/gasGiant.js';
 import { makeRng } from '../rng.js';
 import { childSeed } from './cosmosSeeds.js';
 import { layoutSystem } from './schematicLayout.js';
-import { drawText, CELL_H } from '../../ui/pixelText.js';
+import { classifyOrbit } from '../ecosystem.js';
+import { drawText, measureText, CELL_H } from '../../ui/pixelText.js';
 
 export const THEME = {
   void: '#04060d',
@@ -59,6 +60,14 @@ export const THEME = {
   labelStation: 'rgba(150,224,184,0.9)', // stations read teal/green (docking, safe harbour)
   labelGate: 'rgba(150,224,184,0.92)',
   labelGateType: 'rgba(120,200,170,0.82)',
+  // selection focus ring + info panel
+  focus: 'rgba(224,234,250,0.9)',
+  panelBg: 'rgba(8,12,22,0.92)',
+  panelBorder: 'rgba(60,84,128,0.85)',
+  panelAccent: 'rgba(140,180,230,0.9)',
+  panelKey: 'rgba(120,150,186,0.85)',
+  panelVal: 'rgba(224,234,250,0.96)',
+  panelNote: 'rgba(132,156,190,0.8)',
 };
 
 // per-seed cache: { layout, sprites: Map(key -> {canvas, N}) }
@@ -181,6 +190,112 @@ export function fitView(bounds, W, H, opts = {}) {
   return { zoom, offX, offY, toX, toY };
 }
 
+/**
+ * Find the body under a screen point (px, py). Pure given the layout + view.
+ * Tests every drawn body (star, planets, moons, station, gate) and returns the
+ * closest hit within a forgiving touch radius, or null. Moons/stations get a
+ * minimum touch radius so tiny targets stay tappable on a phone.
+ * @returns {object|null} the layout body (with its `kind`), or null
+ */
+export function hitTest(layout, view, px, py, opts = {}) {
+  const touchPad = opts.touchPad != null ? opts.touchPad : 8; // extra screen px
+  const minTouch = opts.minTouch != null ? opts.minTouch : 14; // min tap radius (screen px)
+  let best = null;
+  let bestD = Infinity;
+  const consider = (body) => {
+    if (!body) return;
+    const cx = view.toX(body.x);
+    const cy = view.toY(body.y);
+    const rScreen = Math.max(minTouch, body.r * view.zoom + touchPad);
+    const d = Math.hypot(px - cx, py - cy);
+    if (d <= rScreen && d < bestD) {
+      bestD = d;
+      best = body;
+    }
+  };
+  for (const n of layout.nodes) {
+    consider(n);
+    for (const m of n.moons) consider(m);
+  }
+  consider(layout.station);
+  consider(layout.gate);
+  consider(layout.star);
+  return best;
+}
+
+// thermal-zone verdicts — the survival read (the instrument's whole point)
+const ZONE_VERDICT = {
+  scorched: { label: 'SCORCHED ZONE', note: 'Lethal heat. Hostile to landing.' },
+  habitable: { label: 'HABITABLE ZONE', note: 'Temperate band. Best survival odds.' },
+  frozen: { label: 'FROZEN ZONE', note: 'Deep cold. Exposure-critical.' },
+  hostile: { label: 'HOSTILE SYSTEM', note: 'No survivable band.' },
+};
+
+/**
+ * Build a structured survival readout for a selected body. Pure: derives from
+ * the layout body + system (the renderer/UI formats it). The thermal verdict
+ * comes from the star's habitable band, NOT the body's type — a scorched world
+ * in the frozen zone still reports FROZEN ZONE (where it sits), so the readout
+ * answers "can I survive approaching this?" not "what rock is it?".
+ * @returns {{ title, kind, rows: Array<{k,v,accent?}>, note? }}
+ */
+export function describeBody(body, layout, sys) {
+  if (!body) return null;
+  const rows = [];
+  let note;
+  const starClass = (sys.center || sys.star || {}).class;
+
+  if (body.kind === 'star') {
+    rows.push({ k: 'CLASS', v: starClassName(body.classId) });
+    rows.push({ k: 'BODIES', v: String(layout.nodes.length) });
+    note = 'System primary. Anchor of the orbital line.';
+    return { title: body.name || 'STAR', kind: 'star', rows, note };
+  }
+
+  if (body.kind === 'planet') {
+    const zone = classifyOrbit(body.orbitRadius, starClass, layout.refRadius);
+    const verdict = ZONE_VERDICT[zone] || ZONE_VERDICT.hostile;
+    rows.push({
+      k: 'TYPE',
+      v: (body.typeName || body.planetType || '').toUpperCase(),
+      accent: zone,
+    });
+    rows.push({ k: 'ORBIT', v: body.auText });
+    rows.push({ k: 'ZONE', v: verdict.label, accent: zone });
+    const sats = [];
+    if (body.stationId) sats.push('1 station');
+    if (body.moons && body.moons.length)
+      sats.push(`${body.moons.length} moon${body.moons.length > 1 ? 's' : ''}`);
+    if (sats.length) rows.push({ k: 'ORBITERS', v: sats.join(', ') });
+    return { title: body.name, kind: 'planet', rows, note: verdict.note, zone };
+  }
+
+  if (body.kind === 'moon') {
+    const parent = layout.nodes.find((n) => n.id === body.parentId);
+    rows.push({ k: 'TYPE', v: 'MOON' });
+    if (parent) rows.push({ k: 'ORBITS', v: parent.name });
+    note = 'Natural satellite.';
+    return { title: body.name, kind: 'moon', rows, note };
+  }
+
+  if (body.kind === 'station') {
+    const parent = layout.nodes.find((n) => n.id === body.parentId);
+    rows.push({ k: 'TYPE', v: 'STATION' });
+    if (parent) rows.push({ k: 'ORBITS', v: parent.name });
+    note = 'Docking + resupply. Safe harbour.';
+    return { title: body.name, kind: 'station', rows, note };
+  }
+
+  if (body.kind === 'stargate') {
+    rows.push({ k: 'TYPE', v: 'STARGATE' });
+    rows.push({ k: 'FUNCTION', v: 'SYSTEM EXIT' });
+    note = 'Jump link to the next system.';
+    return { title: body.name || 'STARGATE', kind: 'stargate', rows, note };
+  }
+
+  return { title: body.name || '—', kind: body.kind, rows, note };
+}
+
 // faint, fixed deep-space starfield (seeded; not parallaxed in Piece 3)
 function drawBackdrop(ctx, W, H, seed) {
   ctx.fillStyle = THEME.void;
@@ -203,15 +318,18 @@ function rgba(c, a) {
 }
 
 /**
- * Draw the schematic skeleton (backdrop + band wash + spine + body sprites).
+ * Draw the schematic (backdrop + band wash + spine + bodies + labels), plus the
+ * selection focus ring and survival info panel when a body is selected.
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} bundle - from getSchematicBundle
  * @param {object} view - from fitView
  * @param {number} W
  * @param {number} H
+ * @param {object} [opts] - { selectedId } id of the focused body
  */
-export function drawSchematic(ctx, bundle, view, W, H) {
+export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   const { layout, sprites } = bundle;
+  const selectedId = opts.selectedId || null;
   ctx.imageSmoothingEnabled = false;
 
   drawBackdrop(ctx, W, H, bundle.sys.seed);
@@ -285,8 +403,132 @@ export function drawSchematic(ctx, bundle, view, W, H) {
     drawBody(sprites.get(layout.gate.id), layout.gate.x, layout.gate.y, layout.gate.r);
   drawBody(sprites.get('star'), layout.star.x, layout.star.y, layout.star.r);
 
+  // ── selection focus ring (under labels, over bodies) ──
+  if (selectedId) {
+    const sel = findBodyById(layout, selectedId);
+    if (sel) drawFocusRing(ctx, view, sel);
+  }
+
   // ── labels (Piece 4) ──
   drawLabels(ctx, layout, view, W);
+
+  // ── survival info panel (Piece 6) ──
+  if (selectedId) {
+    const sel = findBodyById(layout, selectedId);
+    const readout = describeBody(sel, layout, bundle.sys);
+    if (readout) drawInfoPanel(ctx, readout, W, H);
+  }
+}
+
+/** Find any body (star/planet/moon/station/gate) by id. */
+export function findBodyById(layout, id) {
+  if (!id) return null;
+  if (layout.star && layout.star.id === id) return layout.star;
+  if (layout.gate && layout.gate.id === id) return layout.gate;
+  if (layout.station && layout.station.id === id) return layout.station;
+  for (const n of layout.nodes) {
+    if (n.id === id) return n;
+    for (const m of n.moons) if (m.id === id) return m;
+  }
+  return null;
+}
+
+// a thin animated-feel focus ring (two corner brackets + a circle) around the
+// selected body — ED-style reticle, restrained.
+function drawFocusRing(ctx, view, body) {
+  const cx = Math.round(view.toX(body.x));
+  const cy = Math.round(view.toY(body.y));
+  const r = Math.round(Math.max(body.r * view.zoom, 6)) + 4;
+  ctx.strokeStyle = THEME.focus;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx + 0.5, cy + 0.5, r, 0, Math.PI * 2);
+  ctx.stroke();
+  // four short ticks at the cardinal points
+  ctx.fillStyle = THEME.focus;
+  const t = 3;
+  ctx.fillRect(cx, cy - r - t, 1, t); // top
+  ctx.fillRect(cx, cy + r, 1, t); // bottom
+  ctx.fillRect(cx - r - t, cy, t, 1); // left
+  ctx.fillRect(cx + r, cy, t, 1); // right
+}
+
+// the survival info panel — a bottom-anchored slab in the void palette, with the
+// pixel font. Accent colour keys off the body's thermal zone where relevant.
+function drawInfoPanel(ctx, readout, W, H) {
+  const s = 1;
+  const pad = 6;
+  const lineH = CELL_H + 3;
+  const titleScale = 1;
+
+  // measure content width
+  let contentW = measureText(readout.title, { scale: titleScale }).w;
+  for (const row of readout.rows) {
+    const w = measureText(row.k, { scale: s }).w + 8 + measureText(String(row.v), { scale: s }).w;
+    if (w > contentW) contentW = w;
+  }
+  if (readout.note)
+    contentW = Math.max(contentW, Math.min(W - pad * 4, measureText(readout.note, { scale: s }).w));
+
+  const panelW = Math.min(W - pad * 2, contentW + pad * 2 + 4);
+  const rowsH = readout.rows.length * lineH;
+  const noteH = readout.note ? lineH + 2 : 0;
+  const panelH = pad + (CELL_H + 4) + rowsH + noteH + pad;
+  const px = pad;
+  const py = H - panelH - pad;
+
+  // panel body + hairline border + accent top edge
+  ctx.fillStyle = THEME.panelBg;
+  ctx.fillRect(px, py, panelW, panelH);
+  ctx.strokeStyle = THEME.panelBorder;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px + 0.5, py + 0.5, panelW - 1, panelH - 1);
+  const accent =
+    (readout.zone &&
+      THEME.typeAccent[
+        readout.zone === 'habitable'
+          ? 'temperate'
+          : readout.zone === 'scorched'
+            ? 'scorched'
+            : readout.zone === 'frozen'
+              ? 'ice'
+              : 'barren'
+      ]) ||
+    THEME.panelAccent;
+  ctx.fillStyle = accent;
+  ctx.fillRect(px, py, panelW, 1);
+
+  // title
+  let y = py + pad;
+  drawText(ctx, readout.title, px + pad, y, {
+    scale: titleScale,
+    color: THEME.labelName,
+    baseline: 'top',
+  });
+  y += CELL_H + 4;
+
+  // rows: key (dim) left, value (bright/accent) right-aligned
+  for (const row of readout.rows) {
+    drawText(ctx, row.k, px + pad, y, { scale: s, color: THEME.panelKey, baseline: 'top' });
+    const vColor = row.accent
+      ? THEME.typeAccent[
+          row.accent === 'habitable' ? 'temperate' : row.accent === 'frozen' ? 'ice' : row.accent
+        ] || THEME.labelName
+      : THEME.panelVal;
+    drawText(ctx, String(row.v), px + panelW - pad, y, {
+      scale: s,
+      color: vColor,
+      align: 'right',
+      baseline: 'top',
+    });
+    y += lineH;
+  }
+
+  // note (wrapped to one line, dim italic-feel)
+  if (readout.note) {
+    y += 2;
+    drawText(ctx, readout.note, px + pad, y, { scale: s, color: THEME.panelNote, baseline: 'top' });
+  }
 }
 
 const LABEL_SCALE = 1;
