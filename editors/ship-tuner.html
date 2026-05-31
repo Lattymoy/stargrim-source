@@ -270,7 +270,6 @@
         <div id="ship-name-row" style="margin-bottom: 10px; color: var(--accent)">-</div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px">
           <button id="next-btn">NEXT SHIP &#9656;</button>
-          <button id="deploy-btn">DEPLOY</button>
           <button id="dmg-btn">DMG 0</button>
           <button id="dead-btn">&#128165; DESTROY</button>
           <button id="stats-btn" class="on">STATS</button>
@@ -1146,7 +1145,6 @@
         // hardpoints deploy the moment combat is engaged (through the ease-in) and
         // stow again when the engagement ends (approach / leaving combat).
         deployTarget = engaged || engaging ? 1 : 0;
-        deployBtn.classList.toggle('on', deployTarget > 0.5);
         for (const sh of shots) sh.life -= dt;
         shots = shots.filter((sh) => sh.life > 0);
         if (hitFlash > 0) hitFlash -= dt;
@@ -1494,7 +1492,6 @@
 
       // ── Test controls (in the SHIP panel, off the flight surface) ──
       const shipPanel = document.getElementById('ship-panel');
-      const deployBtn = document.getElementById('deploy-btn');
       const dmgBtn = document.getElementById('dmg-btn');
       const deadBtn = document.getElementById('dead-btn');
       document
@@ -1506,10 +1503,6 @@
       document.getElementById('next-btn').addEventListener('click', () => {
         shipIdx = (shipIdx + 1) % SHIP_LIST.length;
         loadShip(shipIdx);
-      });
-      deployBtn.addEventListener('click', () => {
-        deployTarget = deployTarget > 0.5 ? 0 : 1;
-        deployBtn.classList.toggle('on', deployTarget > 0.5);
       });
       dmgBtn.addEventListener('click', () => {
         dmgIdx = (dmgIdx + 1) % DMG_STEPS.length;
@@ -1537,7 +1530,6 @@
         if (m === 'combat') initTargets();
         else {
           deployTarget = 0; // leaving combat stows the hardpoints
-          deployBtn.classList.toggle('on', false);
         }
         refreshShipHud();
       }
