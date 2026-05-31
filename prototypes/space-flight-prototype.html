@@ -903,9 +903,80 @@
           ctx.drawImage(res.canvas, Math.round(screenX - d / 2), Math.round(screenY - d / 2), d, d);
         }
 
+        drawTargetMarker(camX, camY, cosA, sinA, vpY);
         if (mode === 'combat') drawCombat();
         drawShip((performance.now() / 640) % 1);
         drawHud();
+      }
+
+      // ── Locked-target guidance (slice 2) ──
+      // The body plotted on the system map (lockedTargetId) gets an on-screen
+      // reticle when it's in view, or an edge chevron pointing toward it when it's
+      // off-screen / behind. Distance + steer cue go in the HUD. The body orbits,
+      // so it's looked up live in worldObjects each frame.
+      function lockedTargetInfo() {
+        if (!lockedTargetId) return null;
+        const t = worldObjects.find((o) => o.id === lockedTargetId);
+        if (!t) return null;
+        return t;
+      }
+      function drawTargetMarker(camX, camY, cosA, sinA, vpY) {
+        const t = lockedTargetInfo();
+        if (!t) return;
+        const dx = t.x - camX,
+          dy = t.y - camY;
+        const vx = dx * sinA - dy * cosA;
+        const vy = dx * cosA + dy * sinA;
+        const inFront = vy > 0.3;
+
+        // true projected screen point when in front; for behind, fall to a bottom
+        // edge position on the side the target lies (vx sign).
+        let tx, ty;
+        if (inFront) {
+          tx = W / 2 + (vx / vy) * (W * 0.45);
+          ty = vpY + (H * 0.35) / vy;
+        } else {
+          tx = vx >= 0 ? W : 0;
+          ty = H * 0.8;
+        }
+        const margin = 16;
+        const onScreen =
+          inFront && tx >= margin && tx <= W - margin && ty >= margin && ty <= H * 0.8;
+        const cx = Math.max(margin, Math.min(W - margin, tx));
+        const cy = Math.max(margin, Math.min(H * 0.8, ty));
+        const col = '#7df2c0'; // nav green
+
+        if (onScreen) {
+          // corner-bracket reticle around the target
+          const r = 9;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1;
+          const corner = (ox, oy, dxs, dys) => {
+            ctx.beginPath();
+            ctx.moveTo(cx + ox, cy + oy + dys);
+            ctx.lineTo(cx + ox, cy + oy);
+            ctx.lineTo(cx + ox + dxs, cy + oy);
+            ctx.stroke();
+          };
+          corner(-r, -r, 4, 4);
+          corner(r, -r, -4, 4);
+          corner(-r, r, 4, -4);
+          corner(r, r, -4, -4);
+        } else {
+          // chevron at the clamped edge, pointing toward the true target point
+          const ang = Math.atan2(ty - H * 0.42, tx - W / 2);
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(8, 0);
+          ctx.lineTo(-5, -5);
+          ctx.lineTo(-5, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
       }
 
       // ── Ship combat layer (ported 1:1 from the Ship Tuner) ──
@@ -1495,7 +1566,7 @@
       }
 
       // ── HUD (canvas-drawn pixel text — same font language as the schematic) ──
-      const hud = { sys: '', stat: '', near: '' };
+      const hud = { sys: '', stat: '', near: '', target: '' };
       function updateHud() {
         const st = S.speedState === 2 ? 'PULSE' : S.speedState === 1 ? 'CRUISE' : 'STOP';
         const hdg = Math.round(((((S.angle * 180) / Math.PI) % 360) + 360) % 360) % 360;
@@ -1514,6 +1585,20 @@
         } else {
           hud.near = nearbyTarget ? `NEAR ${nearbyTarget.name || nearbyTarget.id}` : '';
         }
+        // locked-target readout: name, distance, and which way to steer
+        const t = lockedTargetInfo();
+        if (t) {
+          const dx = t.x - S.worldX,
+            dy = t.y - S.worldY;
+          const dist = Math.round(Math.hypot(dx, dy));
+          let rel = Math.atan2(dy, dx) - S.angle;
+          rel = ((rel + Math.PI * 3) % (Math.PI * 2)) - Math.PI; // [-π,π]
+          // +rel needs increasing angle = turn LEFT (matches the swipe/key convention)
+          const cue = Math.abs(rel) < 0.12 ? 'AHEAD' : rel > 0 ? '< TURN L' : 'TURN R >';
+          hud.target = `TGT ${t.name || t.id}  ${dist}  ${cue}`;
+        } else {
+          hud.target = '';
+        }
       }
       // drawn at the end of render() so it sits over the scene
       function drawHud() {
@@ -1526,6 +1611,10 @@
         if (hud.near) {
           y += lh;
           drawText(ctx, hud.near, 4, y, { scale: sc, color: '#f0c050' });
+        }
+        if (hud.target) {
+          y += lh;
+          drawText(ctx, hud.target, 4, y, { scale: sc, color: '#7df2c0' });
         }
       }
 
