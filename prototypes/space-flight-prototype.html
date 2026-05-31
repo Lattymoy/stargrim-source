@@ -304,7 +304,9 @@
           : 0;
         const viewerPos = galaxy.nodes.length ? galaxy.nodes[vi] : { x: 0, y: 0 };
         const neighbors = galaxy.nodes.filter((_, i) => i !== vi);
-        const PW = Math.max(720, W * 3);
+        // sky is a FIXED backdrop (drawn at offset 0), so size it to the screen
+        // width — the full 360 of neighbour azimuths then maps into what's visible.
+        const PW = Math.max(360, W);
         skyPano = renderPanorama(PW, H, seed >>> 0, { galaxy, neighbors, viewerPos });
       }
       const S = {
@@ -760,11 +762,11 @@
         if (shakeAmp > 0.05)
           ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
 
-        // ── Galaxy sky: blit the slice of the panorama the camera faces. The
-        // nebula reflects the galaxy this system sits in and the brighter points
-        // are its real neighbouring systems (see buildSky / renderPanorama). ──
+        // ── Galaxy sky: a FIXED backdrop (nebula reflecting this system's galaxy
+        // + its neighbouring systems as stars). Drawn at a constant offset so it
+        // never pans with heading — a static deep-space sky behind everything. ──
         if (skyPano) {
-          drawPanoramaSlice(ctx, skyPano, camAngle, W, H);
+          drawPanoramaSlice(ctx, skyPano, 0, W, H);
         }
 
         // ── Near-field dust: parallax motes that streak along their real screen-motion
