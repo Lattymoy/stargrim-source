@@ -1955,8 +1955,15 @@
         fightBtn.classList.toggle('on', m === 'combat');
         combatModeBtn.classList.toggle('hidden', m !== 'combat');
         switchBtn.classList.toggle('hidden', m !== 'combat');
-        if (m === 'combat') initTargets();
-        else deployTarget = 0; // leaving combat stows the hardpoints
+        if (m === 'combat') {
+          // orbit + combat are mutually exclusive — both want to own worldX/Y+angle,
+          // so dropping into combat exits any active orbit.
+          orbiting = false;
+          orbitTargetId = null;
+          initTargets();
+        } else {
+          deployTarget = 0; // leaving combat stows the hardpoints
+        }
       }
       fightBtn.addEventListener('click', () => setMode(mode === 'combat' ? 'flight' : 'combat'));
       switchBtn.addEventListener('click', switchTarget);
