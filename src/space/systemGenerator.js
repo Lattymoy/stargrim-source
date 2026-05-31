@@ -439,9 +439,9 @@ export function generateSystem(seed) {
   // ── Planets ──
   const planetCount = 2 + Math.floor(rng() * 4); // 2-5
   const planets = [];
-  let radius = 150 + rng() * 100; // first orbit 150-250
+  let radius = 280 + rng() * 80; // first orbit 280-360 (clears the star's glow)
   for (let i = 0; i < planetCount; i++) {
-    if (i > 0) radius += 90 + rng() * 120; // gap 90-210, strictly increasing
+    if (i > 0) radius += 150 + rng() * 130; // gap 150-280, strictly increasing
     const band = bandFor(i, planetCount, star);
     const pType = generatePlanetType(band, rng, star.hostile);
     const name = generatePlanetName(rng);
