@@ -211,14 +211,14 @@
         angle: -Math.PI / 2, // facing (sprite points "up" at angle -PI/2)
       };
       const TUNING = {
-        VIEW_UNITS: 0.5, // galaxy units across the screen (wide — vast field of systems)
+        VIEW_UNITS: 0.15, // tight on the ship — you see the ship + local space, not the field
         WORLD_SPREAD: 3.0, // spread system positions this much wider than the unit disc
-        ACCEL: 0.00001, // velocity gain toward stick (units / ms^2)
+        ACCEL: 0.0000018, // velocity gain toward stick (units / ms^2)
         DRAG: 0.992, // per-frame-ish velocity damping
-        MAX_VEL: 0.004, // top speed (units / ms)
-        SHIP_PX: 0.15, // ship sprite scale — tiny, just below a system node
+        MAX_VEL: 0.0006, // top speed (units / ms) — slow, deliberate cruise
+        SHIP_PX: 0.8, // ship sprite scale — the ship is the on-screen focus
         TURN_EASE: 0.18, // facing ease toward velocity direction
-        STAR_RADIUS_UNITS: 0.003, // system node visual radius (small icon scale)
+        STAR_RADIUS_UNITS: 0.005, // system node visual radius — just above the ship
         // (scales with zoom; sized so a system reads larger than the ship)
       };
 
