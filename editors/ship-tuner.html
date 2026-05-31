@@ -257,6 +257,7 @@
       </div>
       <div id="combat-bar" class="hidden">
         <span id="combat-hud">LOCK 0%</span>
+        <button id="mode-btn">DUEL</button>
         <button id="switch-btn">&#8635; TARGET</button>
       </div>
       <div id="gesture"></div>
@@ -686,10 +687,10 @@
         paintGrid(g);
         const sx = W / 2 + S.shipOffX;
         const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
-        // In a duel the lateral input flanks (it doesn't slide the ship), so the bank
-        // comes from the smoothed strafe lean; otherwise from the screen offset.
-        const inDuel = mode === 'combat' && (engaged || engaging);
-        const offFrac = inDuel ? S.combatLean : S.shipOffX / (W * TUNING.OFF_X);
+        // In the flank duel the lateral input flanks (the ship banks from the smoothed
+        // lean); in lane mode + flight the ship slides, so bank from the screen offset.
+        const inFlankDuel = mode === 'combat' && (engaged || engaging) && combatMode === 'duel';
+        const offFrac = inFlankDuel ? S.combatLean : S.shipOffX / (W * TUNING.OFF_X);
         const turnLean = TUNING.ROTATE_RATE ? -S.turnRate / TUNING.ROTATE_RATE : 0;
         const tilt = Math.max(
           -1,
@@ -917,6 +918,7 @@
       let targets = [];
       let activeTarget = -1; // the enemy you auto-fire at (the duel opponent)
       let engaged = false; // in a stationary head-to-head duel (no flee, no disengage)
+      let combatMode = 'duel'; // 'duel' = flank/orbit (single/boss); 'lane' = fixed lane, no rotation
       let fireTimer = 0; // player auto-fire cadence
       let shots = []; // outgoing tracer placeholders { life }
       let enemyShots = []; // incoming bullets to dodge { x, y, vx, vy, life } (screen space)
@@ -1102,37 +1104,36 @@
           S.combatLean += (leanTarget - S.combatLean) * 0.15;
           if (engageBlend >= 1) finishEngage();
         } else if (engaged && activeTarget >= 0) {
-          // FLANK DUEL: the camera orbits the enemy's world anchor, so the motion
-          // feel applies on the flank axis - flank sweeps it around (stars + dust pan
-          // left/right) - while rumble + plume stay live on the fixed cruise. The
-          // enemy sprite is screen-anchored, so only the background conveys the orbit
-          // (no enemy spin).
-          // Range is LOCKED at the close phase: throttle no longer boosts in/out, so
-          // you cannot push in or back off. Pin to cruise so a stray pulse/stop can't
-          // change the speed feel either; flank + vertical dodge are the only controls.
+          // Both modes hold the close phase on a fixed cruise (rumble/plume stay live).
           S.speedState = 1;
           range = TUNING.DUEL_START_RANGE;
-          // analog flank: lean the stick to ease around the enemy at a speed
-          // proportional to deflection - same feel as the flight turn, no hard-press
-          // gate. A small deadzone keeps micro-jukes as pure dodge; the springy
-          // screen-offset still gives the snappy lateral dodge on top, and quick
-          // taps wash out to ~zero rotation while a sustained lean carries you round.
-          const lat = joy.active ? joy.inputX : 0;
-          const flankInput = Math.abs(lat) < TUNING.FLANK_DEADZONE ? 0 : lat;
-          // ship bank carries into combat: lateral input no longer slides the ship
-          // (it flanks), so derive the visual lean from the smoothed strafe input.
-          S.combatLean += (lat - S.combatLean) * 0.15;
-          // continuous orbit: wrap into [-PI, PI] (no hard limit) - rotating past the
-          // rear wraps to the other flank, so you can keep circling the enemy forever.
-          flankAngle += (flankInput * TUNING.FLANK_RATE * dt) / 1000;
-          flankAngle = ((flankAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          // orbit the enemy anchor: flank sweeps the camera around it (pans stars +
-          // dust), range is the orbit radius (in/out streams). Camera faces the anchor
-          // so the starfield pans with the orbit; the enemy sprite stays screen-framed.
-          const orbitAngle = orbitBase + flankAngle;
-          S.worldX = anchorX + Math.cos(orbitAngle) * range;
-          S.worldY = anchorY + Math.sin(orbitAngle) * range;
-          S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+          if (combatMode === 'duel') {
+            // FLANK DUEL: the camera orbits the enemy's world anchor, so the motion
+            // feel applies on the flank axis - flank sweeps it around (stars + dust pan
+            // left/right). The enemy sprite is screen-anchored, only the background
+            // conveys the orbit (no enemy spin).
+            // analog flank: lean the stick to ease around the enemy at a speed
+            // proportional to deflection. The springy screen-offset still gives the
+            // snappy lateral dodge on top; quick taps wash out to ~zero rotation.
+            const lat = joy.active ? joy.inputX : 0;
+            const flankInput = Math.abs(lat) < TUNING.FLANK_DEADZONE ? 0 : lat;
+            // ship bank from the smoothed strafe lean (the ship flanks, doesn't slide).
+            S.combatLean += (lat - S.combatLean) * 0.15;
+            // continuous orbit: wrap into [-PI, PI] (no hard limit) - past the rear
+            // wraps to the other flank, so you can keep circling the enemy forever.
+            flankAngle += (flankInput * TUNING.FLANK_RATE * dt) / 1000;
+            flankAngle = ((flankAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            const orbitAngle = orbitBase + flankAngle;
+            S.worldX = anchorX + Math.cos(orbitAngle) * range;
+            S.worldY = anchorY + Math.sin(orbitAngle) * range;
+            S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+          } else {
+            // LANE: one fixed lane, NO rotation/flank. The camera stays put (left where
+            // the ease-in parked it) so the framing is locked forward; left/right is
+            // pure strafe/dodge in the lane (the ship slides via shipOffX in step), the
+            // enemy stays framed dead ahead. Other ships flying in = piece 2.
+            flankAngle = 0;
+          }
           S.turnRate = 0;
           S.angVel = 0;
           // fire loops anchored to the framed enemy (incoming fire = placeholder; the
@@ -1202,7 +1203,9 @@
                   ? 'flank L'
                   : 'flank R';
           combatHud.textContent = engaged
-            ? `DUEL  \u00b7  R${Math.round(range)}  \u00b7  ${facing}  \u00b7  hits ${hits}`
+            ? combatMode === 'duel'
+              ? `DUEL  \u00b7  R${Math.round(range)}  \u00b7  ${facing}  \u00b7  hits ${hits}`
+              : `LANE  \u00b7  hits ${hits}`
             : engaging
               ? `engaging  \u00b7  R${Math.round(range)}`
               : `approaching  \u00b7  targets ${targets.length}`;
@@ -1644,6 +1647,12 @@
       feelTab.addEventListener('click', () => setMode('feel'));
       combatTab.addEventListener('click', () => setMode('combat'));
       document.getElementById('switch-btn').addEventListener('click', switchTarget);
+      const modeBtn = document.getElementById('mode-btn');
+      modeBtn.addEventListener('click', () => {
+        combatMode = combatMode === 'duel' ? 'lane' : 'duel';
+        modeBtn.textContent = combatMode === 'duel' ? 'DUEL' : 'LANE';
+        if (mode === 'combat') initTargets(); // re-enter cleanly in the new mode
+      });
 
       // FRESH: bust the gh-pages HTML cache (max-age ~600s) + clear the Cache API and
       // any service worker, then reload from a one-off URL so the browser can't serve
