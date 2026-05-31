@@ -697,6 +697,14 @@
         return (h >>> 0) / 4294967296;
       }
 
+      // Real previous-frame camera, used for the dust motion-blur streak. Tracking
+      // the actual camera (not reconstructing it from S.fwd/S.angVel) is correct for
+      // BOTH the forward-flight traverse AND the duel's orbital camera motion - in a
+      // duel combatStep moves the camera on an orbit while fwd/angVel are gated to 0,
+      // so the reconstruction pointed the streaks the wrong way.
+      let prevCamX = null,
+        prevCamY = null,
+        prevCamAngle = null;
       function render(phase) {
         const camX = S.worldX,
           camY = S.worldY,
@@ -704,6 +712,12 @@
         const cosA = Math.cos(camAngle),
           sinA = Math.sin(camAngle);
         const vpY = H * TUNING.VP_Y;
+        // First frame (or post-mode-switch): no prior camera -> no streak this frame.
+        if (prevCamX === null) {
+          prevCamX = camX;
+          prevCamY = camY;
+          prevCamAngle = camAngle;
+        }
 
         ctx.fillStyle = '#06080c';
         ctx.fillRect(0, 0, W, H);
@@ -756,10 +770,10 @@
           GRID_RANGE = Math.round(TUNING.FIELD_RANGE);
         const cellX = Math.floor(camX / CELL),
           cellY = Math.floor(camY / CELL);
-        const pCamX = camX - cosA * S.fwd,
-          pCamY = camY - sinA * S.fwd,
-          pCos = Math.cos(camAngle - S.angVel),
-          pSin = Math.sin(camAngle - S.angVel);
+        const pCamX = prevCamX,
+          pCamY = prevCamY,
+          pCos = Math.cos(prevCamAngle),
+          pSin = Math.sin(prevCamAngle);
         const projDust = (px, py, pz, cxw, cyw, cc, ss) => {
           const ddx = px - cxw,
             ddy = py - cyw;
@@ -843,6 +857,9 @@
         drawShip(phase);
         if (mode === 'combat') drawCombat();
         ctx.restore();
+        prevCamX = camX;
+        prevCamY = camY;
+        prevCamAngle = camAngle;
       }
 
       // ── Combat sandbox: stationary head-to-head duel, active only in COMBAT
@@ -921,6 +938,7 @@
         S.angle = Math.atan2(t.wy - S.worldY, t.wx - S.worldX);
         S.turnRate = 0;
         S.angVel = 0;
+        prevCamX = null; // heading snaps here; skip the streak for one frame
         if (S.speedState < 1) S.speedState = 1; // baseline cruise so rumble/plume stay alive
         engaged = true;
         enemyShots = [];
