@@ -1,6 +1,6 @@
 # Dashboard
 
-**Active arc:** Space Map Arc - the deterministic 3-tier map hierarchy (star -> galaxy -> universe), one zoom/pan camera at every scale. Phases 1-4 shipped (cosmos data layer, galaxy renderer, endless universe field, solar-system star map) plus parallax backdrops for the galaxy + universe, then deep-audited 2026-05-29: a tuner-integrity harness is now in `test:fast` and the flat-RANGES collisions it surfaced are fixed (CORE / NATIVE / SPAN / PULSE). Next: procedural polish pass across each celestial class/POI (see [[Celestial Bodies]] polish targets). Plans: [[Space Map Arc]], parent [[Space Integration Arc]]. Combat prototype + full-screen display foundation locked.
+**Active arc:** System Schematic Arc - replacing the top-down star map (`starMap.js`) with an Elite-Dangerous-style left-to-right **schematic** (orbital spine: star at left, bodies in orbital order, moons branching, stations docked, stargate terminus, habitable-band wash) in Stargrim's detailed pixel language. A primary player-facing UI, built to extreme-detail standard, one piece at a time. Design + philosophy + 9-piece build plan locked; building starts at Piece 1 (a reusable in-canvas pixel-text system — pace has none). Plan: [[System Schematic Arc]], parent [[Space Map Arc]]. Prior arc (Space Map Phases 1-4 + celestial polish) parked; combat prototype + full-screen display foundation + starfarer core/roster locked.
 
 ---
 

@@ -1,0 +1,191 @@
+# System Schematic Arc
+
+**Status:** DESIGN, started 2026-05-30. A from-scratch redesign of the
+solar-system map (the star tier of [[Space Map Arc]]) into an Elite-Dangerous-
+style **left-to-right schematic** rendered in Stargrim's detailed pixel language.
+This replaces `src/space/map/starMap.js` (the current top-down orrery). One of the
+primary UIs the player will live in — built to an extreme-detail standard, one
+piece at a time.
+
+Sources: [[Space Map Arc]] (the tier it replaces + the map shell it slots into),
+[[Celestial Bodies]] (the `renderBody` sprites it frames + the pixel value
+discipline), [[Universe Objects]] (the ecosystem band + object function it makes
+legible), [[Rendering & Display]] (the buffer it draws into), [[Locked Specs]]
+(ramp discipline). Reference: Elite Dangerous System Map, "Map" mode (the
+schematic), NOT the 3D "Orrery".
+
+> Labels (house style): **CANON** = Mac's stated direction, do not contradict.
+> **PROPOSED** = a framework I'm drafting as the design lead, change freely.
+> **OPEN** = unresolved, do not invent past it.
+
+---
+
+## Mandate (CANON, 2026-05-30)
+
+> "Replace our current solar system map with a new design… replicate Elite
+> Dangerous's System UI [the left-to-right Map] in our detailed pixel detail…
+> go all in… one of the main UIs the player will see… be meticulous, have a
+> philosophy, lead this as your own, your craft. Extreme detail is the standard."
+
+So: the schematic Map (not the Orrery); our pixel language (not a 1:1 ED skin);
+flagship fidelity; design-led and meticulous.
+
+---
+
+## Philosophy (PROPOSED — the spine of the craft)
+
+**1. Schematic, not spatial — a deliberate swing.** ED's Map trades spatial truth
+(real angular positions) for structural clarity (orbital order + parent/child
+hierarchy + at-a-glance type/role). Our current map is the opposite: live circular
+positions, poor legibility. This redesign swings fully to schematic. Where the
+flight view and Orrery are honest about *where things are*, the schematic is honest
+about *what the system IS* — the Punch-Out trick the bible already endorses
+([[Universe Objects]] scale): honest where it reads, stylised where honesty is
+useless.
+
+**2. The schematic is a survival instrument.** Through Stargrim's lens (hardcore
+survival; the universe indifferent + mostly hostile; function legible in form),
+this screen is **threat + opportunity assessment** before you commit to a system.
+At a glance the player must read: which worlds sit in the habitable band (the rare
+green), which are scorched/frozen death, where the station is (safe harbour), where
+the stargate is (the exit), and the system's danger context. This is the axis on
+which we diverge from ED-as-decoration toward ED-as-instrument — *function legible
+in form*, applied to the UI itself.
+
+**3. Elite's grammar, our language — not a reskin.** ED's UI signature: a dark void
+field, thin lit holographic schematic lines, clean condensed type, restrained
+state-color accents, a subtle hologram/scanline texture. We honor that *grammar*,
+rendered in **our** palette (cobalt/void) and 6-stop tone ramps, with **our**
+celestial bodies ([[Celestial Bodies]]) as the centrepieces. Not Frontier's exact
+hues — our void and each body's own light.
+
+**4. True pixel artifact.** Everything draws into the responsive pixel buffer
+([[Rendering & Display]]) — bodies, lines, ticks, glyphs — integer-scaled, crisp,
+no anti-aliasing, no DOM (the editors use DOM chrome because they are tools; this
+is the *game*). "Bold is the bar" ([[Celestial Bodies]]): crank the detail.
+
+**5. Deterministic + data-honest + forward-proofed.** A pure function of the system
+seed, like the rest of `src/space/`. It lays out whatever `generateSystem` produces
+today (sparse: few planets, single moon, conditional station) and is forward-proofed
+for when the generator grows (multi-moon, stations, rings, richer ecosystem types)
+— no hardcoded body counts, no faked data.
+
+---
+
+## Layout architecture (PROPOSED)
+
+A horizontal **orbital spine**: a thin lit line running left -> right.
+
+- **Primary star** anchors the far left — a real `renderBody` star sprite, the
+  brightest object on screen, the origin of the spine.
+- **Bodies** hang along the spine in **orbital order** (sorted by `orbitRadius`),
+  each at a node. Spacing is schematic (even-ish, legible), NOT real orbital
+  distance — distance is carried by a label, not by position (the ED trick).
+- **Body size** is **rank-clamped** (a compressed apparent-size curve from
+  `size`), never real scale — a gas giant reads bigger than a moon, but a star
+  doesn't fill the screen. Each is a `renderBody` render.
+- **Moons** branch in a vertical **sub-column beneath the parent**, on short
+  connector stems (the family-tree look). Forward-proofed to N moons.
+- **Stations / POIs** dock near their parent body as small pixel icons (alive =
+  lit, per [[Universe Objects]] form hooks).
+- **Stargate** sits at the **far-right terminus** of the spine — the exit, mirroring
+  its role.
+- **Habitable-band wash** behind the spine tints the zones — inner scorched (warm
+  wash) -> the green habitable band -> outer frozen (cool wash) — from the star
+  class's ecosystem gradient ([[Universe Objects]]). The survival-instrument layer.
+- **Selection + info panel** — tapping a body focuses it; a panel (right side on
+  wide, bottom sheet on narrow) shows a larger render + the survival-relevant
+  readout (type, distance, hazard, landability, resources — whatever the data
+  carries, forward-proofed).
+
+**Mobile-first reality (CANON: mobile-first).** The spine is wider than a portrait
+screen, so it **pans horizontally** (drag / swipe), the focused body centring; the
+info panel collapses to a bottom sheet. This is the one place desktop-ED ergonomics
+yield to touch.
+
+---
+
+## Data mapping (what the schematic reads)
+
+From `generateSystem(seed)` ([[Space Map Arc]]):
+
+| Schematic element | Source field |
+|---|---|
+| Star sprite + class ramp | `center` (`class`, `color`, `size`) |
+| Body node (orbital order) | `planets[]` sorted by `orbitRadius` |
+| Body sprite | `renderBody` keyed by `planet.type` -> `planetType` |
+| Body labels | `planet.name`, `planet.typeName`, distance from `orbitRadius` |
+| Moon sub-column | `planet.moon` (single today; forward-proof an array) |
+| Station icon | `sys.station` (conditional; absent in many seeds) |
+| Belt marker | `sys.asteroidBelt` (conditional) |
+| Gate terminus | `sys.stargate` |
+| Band wash | derived from `center.class` ecosystem gradient |
+
+**Gap (honest):** our systems are sparser than ED's (no gravity/atmosphere/landable
+flags, single moon, no multi-station, no rings yet). The schematic shows what's
+there and leaves room; the survival readout grows as [[Universe Objects]] fields
+land. We do not fabricate ED fields we don't have.
+
+---
+
+## Text system (PROPOSED — Piece 1, the foundation)
+
+A label-dense schematic that is a real game UI needs **crisp pixel type**, and pace
+has **no in-canvas bitmap font** (prototypes draw the world in canvas, UI chrome in
+DOM). So the first piece is a compact pixel font drawn into the buffer:
+
+- A tight **5x7 sans** (primary labels) + a **3x5 micro** (dense secondary labels),
+  authored to the pixel value discipline, glyphs designed at final size so scale 1
+  is already legible (no scaled-down system font).
+- A `drawText(ctx, str, x, y, opts)` primitive (color, scale, tracking, align).
+- Lives in `src/` as a reusable module — it unblocks this UI AND quietly advances
+  the bible's deferred bitmap-font item ([[Space Map Arc]] / Dashboard), reusable by
+  the flight HUD and every later UI.
+
+OPEN: whether to author fresh (lean, tuned to this UI) or port project-fist's
+font. Leaning author-fresh — full control of the pixel grid, no cross-repo drag.
+
+---
+
+## Build plan (one piece at a time — design -> solo-tune -> lock -> next)
+
+Discipline ([[Critical Rules]]): solo-tune each piece in a standalone prototype HTML
+in `prototypes/`; bulk design forbidden; re-tuning a locked piece needs Mac's ok;
+new visual treatment ships a before/after gallery.
+
+1. **Pixel text system** — the font + `drawText`. Standalone-tunable, harness/eye
+   verified. The foundation every label uses.
+2. **Layout engine (pure)** — `layoutSystem(sys, opts) -> { star, nodes, moons,
+   stations, gate, bands, bounds }`: pure geometry, orbital-order placement on the
+   spine + sub-columns + band zones. Deterministic, harness-tested (no overlaps,
+   forward-proofed to N bodies/moons). No rendering.
+3. **Spine + bodies** — draw the spine line, band wash, and `renderBody` sprites at
+   their nodes. The visible skeleton.
+4. **Label layer** — name / type / distance stacks in the pixel font, ED-grammar
+   styling.
+5. **Moons + stations + gate** — branching sub-columns, station/belt icons, the gate
+   terminus.
+6. **Selection + info panel** — tap-to-focus, the detailed survival readout.
+7. **Pan / mobile bottom-sheet** — horizontal scroll, focus-centring, touch.
+8. **Holographic polish** — scanlines, line glow, state-color accents — the ED-feel
+   finish (its own before/after gallery).
+9. **Wire into the map shell** — replace `renderStarMap` in the [[Space Map Arc]]
+   Phase 5 shell; hook descend/ascend + the stargate exit + the flight view.
+
+Each piece ships independently and verified before the next. Pieces 1-2 are
+decision-free foundation; 3+ are visual and lead-driven against this philosophy.
+
+---
+
+## Open decisions (OPEN)
+
+- **Font:** author-fresh vs port project-fist (leaning author-fresh).
+- **Spine spacing curve:** pure-even vs lightly distance-weighted (legible but
+  hinting real spacing). Tune in the prototype.
+- **Band-wash model:** exact zones from the star-class ecosystem gradient — needs the
+  gradient surfaced as data (today it lives implicitly; may need a small
+  `ecosystem(orbitRadius, class)` helper, flagged PROPOSED in [[Universe Objects]]).
+- **Info-panel fields:** which survival data shows — grows as [[Universe Objects]]
+  fields land; do not fabricate.
+- **Vertical staggering:** ED sometimes staggers nodes vertically for density. Decide
+  in the layout prototype (flat spine vs staggered).
