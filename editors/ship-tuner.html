@@ -338,20 +338,20 @@
         SHIP_MAX_VEL: 1.3,
         SHIP_RETURN: 0.006,
         SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
-        SHIP_Y_FRAC: 0.64, // ship vertical anchor as a fraction of buffer height
-        SHIP_BANK: 0.15, // how far the ship banks/angles when strafing (radians)
+        SHIP_Y_FRAC: 0.62, // ship vertical anchor as a fraction of buffer height
+        SHIP_BANK: 0.25, // how far the ship banks/angles when strafing (radians)
         OFF_X: 0.35, // movement clip: max lateral ship screen offset (fraction of W)
         OFF_Y: 0.15, // movement clip: max vertical ship screen offset (fraction of H)
         OFF_Y_LOW: 0.65, // movement clip: lowest the ship may drift (fraction of H)
-        STREAK: 20, // debris streak length (x per-frame screen motion)
-        DUST_DENSITY: 10, // near-field debris motes per grid cell
+        STREAK: 5, // debris streak length (x per-frame screen motion)
+        DUST_DENSITY: 8, // near-field debris motes per grid cell
         PULSE_SHAKE: 2, // camera rumble amplitude at full speed (px)
         // Flight space (environment projection + density)
         VP_Y: 0.45, // vanishing-point height (fraction of buffer H)
         FOV: 0.69, // lateral spread of the perspective field (wider = stronger FOV)
         DEPTH: 0.33, // depth foreshortening / approach rate
         FIELD_RANGE: 8, // debris grid radius (how far the field extends)
-        FIELD_CLIP: 6, // debris far clip (max depth drawn)
+        FIELD_CLIP: 12, // debris far clip (max depth drawn)
         FIELD_Z: 6, // debris vertical thickness
         STAR_COUNT: 240, // backdrop star count
         STAR_FOV: 0.3, // backdrop star field-of-view (fraction of PI)
