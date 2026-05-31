@@ -175,10 +175,10 @@
         angle: -Math.PI / 2, // facing (sprite points "up" at angle -PI/2)
       };
       const TUNING = {
-        VIEW_UNITS: 0.1, // galaxy units visible across the screen width (zoomed in)
-        ACCEL: 0.0000048, // velocity gain toward stick (units / ms^2)
+        VIEW_UNITS: 0.03, // galaxy units visible across the screen width (zoomed in)
+        ACCEL: 0.000015, // velocity gain toward stick (units / ms^2)
         DRAG: 0.992, // per-frame-ish velocity damping
-        MAX_VEL: 0.0018, // top speed (units / ms) — scaled for the close zoom
+        MAX_VEL: 0.0055, // top speed (units / ms) — scaled for the close zoom
         SHIP_PX: 1.8, // ship sprite scale (screen px per sprite cell)
         TURN_EASE: 0.18, // facing ease toward velocity direction
         STAR_RADIUS_UNITS: 0.016, // system star visual radius in galaxy units
@@ -330,7 +330,9 @@
         const sy = (ship.gy + 1) * texPerUnit - (spanY / 2) * texPerUnit;
         const sw = spanX * texPerUnit,
           sh = spanY * texPerUnit;
-        ctx.imageSmoothingEnabled = false;
+        // smooth upscale: at this deep zoom the haze reads as vast soft cloud
+        // rather than blocky magnified texels.
+        ctx.imageSmoothingEnabled = true;
         ctx.drawImage(galaxyTex, sx, sy, sw, sh, 0, 0, W, H);
 
         // ── System stars: crisp screen-space markers, sized in galaxy units so
