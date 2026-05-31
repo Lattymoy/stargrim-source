@@ -31,8 +31,13 @@ space shooters. Two encounter types:
   throttle streams them in/out, rumble + plume stay live. Only the enemy's facing
   changes (front / side / rear), not the framing - it never spins. You **auto-fire**
   at the enemy.
-- **Throttle = range.** Pulse closes in (more danger, the enemy looms larger),
-  stop backs off (safer), cruise holds - clamped, no fleeing.
+- **Range is LOCKED at the close phase (CANON, 2026-05-31).** Throttle no longer
+  moves you in/out - you cannot push in or back off, and a stray pulse/stop can't
+  change the speed feel (the duel runs at a fixed cruise so rumble/plume stay
+  live). The duel sits at `DUEL_START_RANGE` (live-tunable as the lock distance);
+  `RANGE_RATE` / `DUEL_MIN_RANGE` / `DUEL_MAX_RANGE` are now inert in combat.
+  Controls are flank (left/right) + vertical dodge (up/down) only. (Supersedes the
+  earlier "throttle = range" model below.)
 - **Strafe = analog flank + dodge.** Lean the stick to **ease around** the enemy
   (front -> flank -> rear) at a speed set by how far you lean - the same smooth
   feel as the flight turn, no hard press. A small deadzone keeps quick jukes as

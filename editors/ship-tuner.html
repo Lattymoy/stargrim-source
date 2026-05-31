@@ -986,16 +986,16 @@
         if (activeTarget < 0) engaged = false;
 
         if (engaged && activeTarget >= 0) {
-          // FLANK DUEL: the camera orbits the enemy's world anchor, so the full motion
-          // feel applies on every axis - flank sweeps it around (stars + dust pan
-          // left/right), range moves it in/out (streams forward/back), rumble + plume
-          // stay live. The enemy sprite is screen-anchored, so only the background
-          // conveys the orbit (no enemy spin).
-          // throttle = range: pulse closes (more danger), stop backs off, cruise holds.
-          const rr = (TUNING.RANGE_RATE * dt) / 1000;
-          if (S.speedState === 2) range -= rr;
-          else if (S.speedState === 0) range += rr;
-          range = clmp(range, TUNING.DUEL_MIN_RANGE, TUNING.DUEL_MAX_RANGE);
+          // FLANK DUEL: the camera orbits the enemy's world anchor, so the motion
+          // feel applies on the flank axis - flank sweeps it around (stars + dust pan
+          // left/right) - while rumble + plume stay live on the fixed cruise. The
+          // enemy sprite is screen-anchored, so only the background conveys the orbit
+          // (no enemy spin).
+          // Range is LOCKED at the close phase: throttle no longer boosts in/out, so
+          // you cannot push in or back off. Pin to cruise so a stray pulse/stop can't
+          // change the speed feel either; flank + vertical dodge are the only controls.
+          S.speedState = 1;
+          range = TUNING.DUEL_START_RANGE;
           // analog flank: lean the stick to ease around the enemy at a speed
           // proportional to deflection - same feel as the flight turn, no hard-press
           // gate. A small deadzone keeps micro-jukes as pure dodge; the springy
