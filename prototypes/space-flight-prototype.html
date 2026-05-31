@@ -863,7 +863,7 @@
         // ship screen-offset physics (joystick nudge)
         const maxOffX = W * 0.35,
           maxOffY = H * 0.15,
-          shipBaseY = H * 0.52;
+          shipBaseY = H * TUNING.SHIP_Y_FRAC; // must match drawShip's anchor or the floor clamp drifts
         if (joy.active) {
           S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL * f;
           S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL * f;
