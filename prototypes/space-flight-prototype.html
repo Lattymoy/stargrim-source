@@ -159,11 +159,6 @@
   <body>
     <div id="app">
       <canvas id="stage"></canvas>
-      <div id="hud">
-        <div class="sys" id="hud-sys">-</div>
-        <div id="hud-stat">-</div>
-        <div class="near" id="hud-near"></div>
-      </div>
       <div id="controls">
         <button id="new-btn">NEW SYSTEM</button>
         <button id="tune-btn">TUNE</button>
@@ -183,6 +178,8 @@
       import { getSystem, getDefaultSeed } from '../src/space/systemRegistry.js';
       import { computeOrbits } from '../src/space/orbitalMechanics.js';
       import { gameClock } from '../src/space/gameClock.js';
+      import { renderBody } from '../src/space/celestial/index.js';
+      import { drawText } from '../src/ui/pixelText.js';
 
       // ── Responsive virtual buffer (same model as combat-prototype) ──
       const canvas = document.getElementById('stage');
@@ -247,8 +244,6 @@
         S.shipOffY = 0;
         S.shipVelX = 0;
         S.shipVelY = 0;
-        document.getElementById('hud-sys').textContent =
-          `${system.name}  (${system.center.class})  seed ${seed}`;
         worldObjects = computeOrbits(system, 0).map((o) => ({ ...o, x: o.worldX, y: o.worldY }));
       }
 
@@ -259,6 +254,45 @@
         h = ((h >> 16) ^ h) * 0x45d9f3b;
         h = (h >> 16) ^ h;
         return (h >>> 0) / 4294967296;
+      }
+
+      // Real celestial sprites, baked once per body and cached. renderBody (via
+      // renderLitBody) hands back a SHARED module-level canvas that the next call
+      // overwrites, so each sprite is copied into its own canvas immediately. The
+      // sprites are top-down discs; in the forward-perspective view they billboard
+      // at the body's projected screen point (bodies already read as flat discs
+      // here). Keyed by id+type+seed so a body bakes once, not per frame.
+      const spriteCache = new Map();
+      function bodySprite(obj) {
+        const key = `${system.seed >>> 0}|${obj.id}|${obj.type}|${obj.planetType || ''}`;
+        const hit = spriteCache.get(key);
+        if (hit !== undefined) return hit; // may be null (no renderer for this type)
+        const spec = {
+          type: obj.type,
+          seed: hashStr(`${system.seed >>> 0}|${obj.id || obj.type}`),
+          rotation: 0,
+        };
+        if (obj.type === 'planet') spec.planetType = obj.planetType;
+        if (obj.type === 'star') spec.classId = obj.class;
+        const r = renderBody(spec);
+        let snap = null;
+        if (r && r.canvas) {
+          const c = document.createElement('canvas');
+          c.width = r.canvas.width;
+          c.height = r.canvas.height;
+          c.getContext('2d').drawImage(r.canvas, 0, 0);
+          snap = { canvas: c, surfaceR: r.surfaceR, N: r.N };
+        }
+        spriteCache.set(key, snap);
+        return snap;
+      }
+      function hashStr(s) {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < s.length; i++) {
+          h ^= s.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
       }
 
       function render() {
@@ -404,47 +438,10 @@
         for (const p of projected) {
           const { obj, screenX, screenY, drawSize } = p;
           const [r, g, b] = obj.color || [200, 200, 200];
-          if (obj.type === 'star') {
-            // placeholder: bright core + glow halo
-            const grad = ctx.createRadialGradient(
-              screenX,
-              screenY,
-              drawSize * 0.2,
-              screenX,
-              screenY,
-              drawSize * 0.85,
-            );
-            grad.addColorStop(0, `rgba(${r},${g},${b},0.9)`);
-            grad.addColorStop(0.5, `rgba(${r},${g},${b},0.4)`);
-            grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-            ctx.fillStyle = grad;
-            ctx.fillRect(screenX - drawSize, screenY - drawSize, drawSize * 2, drawSize * 2);
-            ctx.fillStyle = `rgb(${r},${g},${b})`;
-            ctx.beginPath();
-            ctx.arc(screenX, screenY, Math.max(2, drawSize * 0.35), 0, Math.PI * 2);
-            ctx.fill();
-          } else if (obj.type === 'planet' || obj.type === 'moon') {
-            ctx.fillStyle = `rgb(${r},${g},${b})`;
-            ctx.beginPath();
-            ctx.arc(screenX, screenY, Math.max(1, drawSize / 2), 0, Math.PI * 2);
-            ctx.fill();
-          } else if (obj.type === 'station') {
-            ctx.fillStyle = `rgb(${r},${g},${b})`;
-            const hs = Math.max(2, drawSize / 2);
-            ctx.beginPath();
-            ctx.moveTo(screenX, screenY - hs);
-            ctx.lineTo(screenX + hs, screenY);
-            ctx.lineTo(screenX, screenY + hs);
-            ctx.lineTo(screenX - hs, screenY);
-            ctx.closePath();
-            ctx.fill();
-          } else if (obj.type === 'stargate') {
-            ctx.strokeStyle = `rgb(${r},${g},${b})`;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(screenX, screenY, Math.max(3, drawSize / 2), 0, Math.PI * 2);
-            ctx.stroke();
-          } else if (obj.type === 'asteroid') {
+          const sprite = bodySprite(obj);
+
+          if (obj.type === 'asteroid' || !sprite) {
+            // asteroids (and any type without a renderer): tiny speck, as before
             ctx.fillStyle = `rgb(${r},${g},${b})`;
             ctx.fillRect(
               Math.floor(screenX),
@@ -452,10 +449,44 @@
               Math.max(1, drawSize),
               Math.max(1, drawSize),
             );
+            continue;
           }
+
+          if (obj.type === 'star') {
+            // soft glow halo behind the sprite (sells the light source)
+            const grad = ctx.createRadialGradient(
+              screenX,
+              screenY,
+              drawSize * 0.3,
+              screenX,
+              screenY,
+              drawSize * 1.1,
+            );
+            grad.addColorStop(0, `rgba(${r},${g},${b},0.5)`);
+            grad.addColorStop(0.5, `rgba(${r},${g},${b},0.2)`);
+            grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+            ctx.fillStyle = grad;
+            ctx.fillRect(
+              screenX - drawSize * 1.2,
+              screenY - drawSize * 1.2,
+              drawSize * 2.4,
+              drawSize * 2.4,
+            );
+          }
+
+          // blit the baked sprite centered at the projected point, sized to fit
+          const d = Math.max(2, drawSize);
+          ctx.drawImage(
+            sprite.canvas,
+            Math.round(screenX - d / 2),
+            Math.round(screenY - d / 2),
+            d,
+            d,
+          );
         }
 
         drawShip();
+        drawHud();
       }
 
       // Placeholder ship (real Pace ship sprite = Phase 4). Points "into"
@@ -574,16 +605,29 @@
         if (shipBaseY + S.shipOffY > H * 0.65) S.shipOffY = H * 0.65 - shipBaseY;
       }
 
-      // ── HUD ──
-      const hudStat = document.getElementById('hud-stat');
-      const hudNear = document.getElementById('hud-near');
+      // ── HUD (canvas-drawn pixel text — same font language as the schematic) ──
+      const hud = { sys: '', stat: '', near: '' };
       function updateHud() {
         const st = S.speedState === 2 ? 'PULSE' : S.speedState === 1 ? 'CRUISE' : 'STOP';
         const hdg = Math.round(((((S.angle * 180) / Math.PI) % 360) + 360) % 360) % 360;
-        hudStat.textContent = `${st}  hdg ${hdg}  pos ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
-        hudNear.textContent = nearbyTarget
-          ? `NEAR ${nearbyTarget.name || nearbyTarget.id} (${nearbyTarget.type})`
+        hud.sys = system
+          ? `${system.name}  ${system.center.class.replace('_', ' ')}  #${seed}`
           : '';
+        hud.stat = `${st}  HDG ${hdg}  ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
+        hud.near = nearbyTarget ? `NEAR ${nearbyTarget.name || nearbyTarget.id}` : '';
+      }
+      // drawn at the end of render() so it sits over the scene
+      function drawHud() {
+        const sc = W < 360 ? 1 : 2; // finer text on small buffers
+        const lh = 7 * sc + 3;
+        let y = 4;
+        drawText(ctx, hud.sys, 4, y, { scale: sc, color: '#7fd4ff' });
+        y += lh;
+        drawText(ctx, hud.stat, 4, y, { scale: sc, color: '#cfe2f0' });
+        if (hud.near) {
+          y += lh;
+          drawText(ctx, hud.near, 4, y, { scale: sc, color: '#f0c050' });
+        }
       }
 
       // ── Input: joystick (ship offset) + swipe (turn / throttle) ──
@@ -800,8 +844,8 @@
         last = now;
         if (dt > 50) dt = 50;
         step(dt);
-        render();
         updateHud();
+        render();
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
