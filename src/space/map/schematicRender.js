@@ -25,7 +25,7 @@ import { makeRng } from '../rng.js';
 import { childSeed } from './cosmosSeeds.js';
 import { layoutSystem } from './schematicLayout.js';
 import { classifyOrbit } from '../ecosystem.js';
-import { drawText, CELL_H } from '../../ui/pixelText.js';
+import { drawText, measureText, CELL_H } from '../../ui/pixelText.js';
 
 export const THEME = {
   void: '#04060d',
@@ -629,8 +629,18 @@ function drawInfoPanel(ctx, readout, W, H) {
   const pad = 7;
   const lineH = CELL_H + 3;
   const titleScale = 1;
+  const valX = W - pad; // right-aligned value edge
 
-  const rowsH = readout.rows.length * lineH;
+  // decide per row: does "KEY ... VALUE" fit on one line, or must it stack?
+  // (on a narrow phone a long value collides with the key — stack that row)
+  const rowMeta = readout.rows.map((row) => {
+    const kw = measureText(row.k, { scale: s }).w;
+    const vw = measureText(String(row.v), { scale: s }).w;
+    const fits = pad + kw + 6 + vw <= W - pad; // 6px min gap between key and value
+    return { row, fits };
+  });
+
+  const rowsH = rowMeta.reduce((h, m) => h + (m.fits ? lineH : lineH * 2), 0);
   const noteH = readout.note ? lineH + 2 : 0;
   const panelH = pad + (CELL_H + 4) + rowsH + noteH + pad;
   const panelW = W;
@@ -658,17 +668,29 @@ function drawInfoPanel(ctx, readout, W, H) {
   });
   y += CELL_H + 4;
 
-  // rows: key (dim) left, value (bright/accent) right-aligned to the sheet edge
-  for (const row of readout.rows) {
-    drawText(ctx, row.k, px + pad, y, { scale: s, color: THEME.panelKey, baseline: 'top' });
+  // rows: key (dim) left, value (bright/accent) right-aligned — or stacked when
+  // they don't fit (key line, then value right-aligned on the next line).
+  for (const { row, fits } of rowMeta) {
     const vColor = row.accent ? zoneAccent(row.accent) : THEME.panelVal;
-    drawText(ctx, String(row.v), px + panelW - pad, y, {
-      scale: s,
-      color: vColor,
-      align: 'right',
-      baseline: 'top',
-    });
-    y += lineH;
+    drawText(ctx, row.k, px + pad, y, { scale: s, color: THEME.panelKey, baseline: 'top' });
+    if (fits) {
+      drawText(ctx, String(row.v), valX, y, {
+        scale: s,
+        color: vColor,
+        align: 'right',
+        baseline: 'top',
+      });
+      y += lineH;
+    } else {
+      y += lineH;
+      drawText(ctx, String(row.v), valX, y, {
+        scale: s,
+        color: vColor,
+        align: 'right',
+        baseline: 'top',
+      });
+      y += lineH;
+    }
   }
 
   // note (one line, dim)
