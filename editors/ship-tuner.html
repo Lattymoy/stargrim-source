@@ -1140,6 +1140,10 @@
           enemyShots = [];
           S.combatLean *= 0.85;
         }
+        // hardpoints deploy the moment combat is engaged (through the ease-in) and
+        // stow again when the engagement ends (approach / leaving combat).
+        deployTarget = engaged || engaging ? 1 : 0;
+        deployBtn.classList.toggle('on', deployTarget > 0.5);
         for (const sh of shots) sh.life -= dt;
         shots = shots.filter((sh) => sh.life > 0);
         if (hitFlash > 0) hitFlash -= dt;
@@ -1528,6 +1532,10 @@
         document.getElementById('hud-hint').textContent = m === 'combat' ? HINT_COMBAT : HINT_FEEL;
         combatBar.classList.toggle('hidden', m !== 'combat');
         if (m === 'combat') initTargets();
+        else {
+          deployTarget = 0; // leaving combat stows the hardpoints
+          deployBtn.classList.toggle('on', false);
+        }
         refreshShipHud();
       }
       feelTab.addEventListener('click', () => setMode('feel'));
