@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -17,103 +17,214 @@
         --joystick-knob: rgba(255, 200, 100, 0.85);
         --joystick-knob-active: rgba(255, 220, 130, 1);
       }
-      * { box-sizing: border-box; margin: 0; padding: 0; }
-      html, body {
-        height: 100%; overflow: hidden;
-        background: var(--bg); color: var(--text);
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
         font-family: ui-monospace, Menlo, Consolas, monospace;
-        touch-action: none; user-select: none; -webkit-user-select: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
       }
       #app {
-        position: fixed; inset: 0;
+        position: fixed;
+        inset: 0;
       }
       #stage {
-        position: absolute; inset: 0;
-        width: 100%; height: 100%;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
         image-rendering: pixelated;
-        background: #0d0f15; touch-action: none;
+        background: #0d0f15;
+        touch-action: none;
       }
       #hud {
-        position: absolute; top: 0; left: 0; right: 0;
-        padding: 8px 10px; font-size: 12px; line-height: 1.5;
-        pointer-events: none; z-index: 5;
-        display: flex; flex-direction: column; gap: 4px;
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 8px 10px;
+        font-size: 12px;
+        line-height: 1.5;
+        pointer-events: none;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
       }
       .bar-wrap {
-        display: flex; align-items: center; gap: 6px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
       }
-      .bar-label { width: 34px; color: #8b93a5; }
-      .bar { flex: 1; height: 10px; max-width: 160px; border: 1px solid #2a3040; border-radius: 2px; overflow: hidden; background: #161a24; }
-      .bar > span { display: block; height: 100%; }
-      #hp-fill { background: #e25555; }
-      #wpn-line { color: var(--accent); font-weight: bold; }
-      #wpn-line .ammo { color: var(--text); font-weight: normal; }
-      #wave-line { color: #8b93a5; }
+      .bar-label {
+        width: 34px;
+        color: #8b93a5;
+      }
+      .bar {
+        flex: 1;
+        height: 10px;
+        max-width: 160px;
+        border: 1px solid #2a3040;
+        border-radius: 2px;
+        overflow: hidden;
+        background: #161a24;
+      }
+      .bar > span {
+        display: block;
+        height: 100%;
+      }
+      #hp-fill {
+        background: #e25555;
+      }
+      #wpn-line {
+        color: var(--accent);
+        font-weight: bold;
+      }
+      #wpn-line .ammo {
+        color: var(--text);
+        font-weight: normal;
+      }
+      #wave-line {
+        color: #8b93a5;
+      }
 
       #joystick-zone {
-        position: absolute; left: 0; right: 0; bottom: 0; height: 60%;
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 60%;
         z-index: 3;
       }
       #joystick-visual {
-        position: absolute; width: 0; height: 0; display: none; z-index: 4;
+        position: absolute;
+        width: 0;
+        height: 0;
+        display: none;
+        z-index: 4;
         pointer-events: none;
       }
-      #joystick-visual.active { display: block; }
+      #joystick-visual.active {
+        display: block;
+      }
       #joystick-visual .base {
-        position: absolute; width: 96px; height: 96px; left: -48px; top: -48px;
-        border-radius: 50%; background: var(--joystick-base);
+        position: absolute;
+        width: 96px;
+        height: 96px;
+        left: -48px;
+        top: -48px;
+        border-radius: 50%;
+        background: var(--joystick-base);
         border: 2px solid var(--joystick-ring);
       }
       #joystick-visual .knob {
-        position: absolute; width: 44px; height: 44px; left: -22px; top: -22px;
-        border-radius: 50%; background: var(--joystick-knob);
+        position: absolute;
+        width: 44px;
+        height: 44px;
+        left: -22px;
+        top: -22px;
+        border-radius: 50%;
+        background: var(--joystick-knob);
         transition: background 0.06s;
       }
-      #joystick-visual.active .knob { background: var(--joystick-knob-active); }
+      #joystick-visual.active .knob {
+        background: var(--joystick-knob-active);
+      }
 
       #controls {
-        position: absolute; right: 12px; bottom: 24px; z-index: 6;
-        display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+        position: absolute;
+        right: 12px;
+        bottom: 24px;
+        z-index: 6;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: flex-end;
       }
       #controls button {
-        min-height: 56px; min-width: 56px; padding: 0 16px;
-        border: 1px solid #3a4255; border-radius: 12px;
-        background: rgba(35, 39, 52, 0.92); color: var(--text);
-        font-family: inherit; font-size: 14px; font-weight: bold;
+        min-height: 56px;
+        min-width: 56px;
+        padding: 0 16px;
+        border: 1px solid #3a4255;
+        border-radius: 12px;
+        background: rgba(35, 39, 52, 0.92);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: bold;
       }
-      #controls button:active { background: var(--accent); color: #1a1308; }
-      #swap-wpn { font-size: 13px; }
+      #controls button:active {
+        background: var(--accent);
+        color: #1a1308;
+      }
+      #swap-wpn {
+        font-size: 13px;
+      }
 
       /* ---- tuning panel (mobile sliders) ---------------------- */
       #tune-panel {
-        position: fixed; inset: 0; z-index: 100;
+        position: fixed;
+        inset: 0;
+        z-index: 100;
         background: rgba(10, 14, 22, 0.97);
-        display: flex; flex-direction: column;
-        color: var(--text); font-family: inherit;
+        display: flex;
+        flex-direction: column;
+        color: var(--text);
+        font-family: inherit;
       }
-      #tune-panel.hidden { display: none; }
+      #tune-panel.hidden {
+        display: none;
+      }
       #tune-panel .header {
-        padding: 14px 16px; display: flex; align-items: center;
+        padding: 14px 16px;
+        display: flex;
+        align-items: center;
         justify-content: space-between;
-        font-weight: bold; border-bottom: 1px solid #2a3045;
+        font-weight: bold;
+        border-bottom: 1px solid #2a3045;
         font-size: 14px;
       }
       #tune-close {
-        width: 44px; height: 44px; background: none; border: none;
-        color: var(--text); font-size: 28px; line-height: 1;
+        width: 44px;
+        height: 44px;
+        background: none;
+        border: none;
+        color: var(--text);
+        font-size: 28px;
+        line-height: 1;
         font-family: inherit;
       }
-      #sliders { flex: 1; overflow-y: auto; padding: 8px 0 16px; }
+      #sliders {
+        flex: 1;
+        overflow-y: auto;
+        padding: 8px 0 16px;
+      }
       .slider-row {
         padding: 12px 16px 8px;
-        display: flex; flex-direction: column; gap: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
         touch-action: pan-y;
       }
       .slider-row label {
-        display: flex; justify-content: space-between;
-        font-size: 12px; color: #8b93a5;
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #8b93a5;
       }
-      .slider-row label .val { color: var(--accent); font-weight: bold; }
+      .slider-row label .val {
+        color: var(--accent);
+        font-weight: bold;
+      }
       /* Custom slider: only the thumb captures touches, so tapping
          the track / row scrolls the panel instead of changing the
          value. touch-action on the track keeps vertical pans flowing
@@ -123,43 +234,70 @@
         position: relative;
         height: 32px;
         touch-action: pan-y;
-        display: flex; align-items: center;
+        display: flex;
+        align-items: center;
       }
       .slider-row .track-bar {
-        position: absolute; left: 0; right: 0;
-        height: 6px; background: #2a3045; border-radius: 3px;
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 6px;
+        background: #2a3045;
+        border-radius: 3px;
         pointer-events: none;
       }
       .slider-row .track-fill {
-        position: absolute; left: 0; top: 0; bottom: 0;
-        background: var(--accent); border-radius: 3px;
-        opacity: 0.55; pointer-events: none;
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        background: var(--accent);
+        border-radius: 3px;
+        opacity: 0.55;
+        pointer-events: none;
       }
       .slider-row .thumb {
         position: absolute;
-        width: 28px; height: 28px; border-radius: 50%;
-        background: var(--accent); border: 2px solid #1a1308;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #1a1308;
         transform: translate(-50%, 0);
         touch-action: none;
         cursor: grab;
       }
-      .slider-row .thumb:active { cursor: grabbing; }
+      .slider-row .thumb:active {
+        cursor: grabbing;
+      }
       #tune-panel .footer {
-        padding: 12px 16px; border-top: 1px solid #2a3045;
+        padding: 12px 16px;
+        border-top: 1px solid #2a3045;
       }
       #copy-tune {
-        width: 100%; min-height: 48px; background: var(--accent);
-        color: #1a1308; border: none; border-radius: 8px;
-        font-weight: bold; font-size: 14px; font-family: inherit;
+        width: 100%;
+        min-height: 48px;
+        background: var(--accent);
+        color: #1a1308;
+        border: none;
+        border-radius: 8px;
+        font-weight: bold;
+        font-size: 14px;
+        font-family: inherit;
       }
-      #tune-btn { font-size: 13px; }
+      #tune-btn {
+        font-size: 13px;
+      }
     </style>
   </head>
   <body>
     <div id="app">
       <canvas id="stage" width="320" height="568"></canvas>
       <div id="hud">
-        <div class="bar-wrap"><span class="bar-label">HP</span><div class="bar"><span id="hp-fill" style="width:100%"></span></div></div>
+        <div class="bar-wrap">
+          <span class="bar-label">HP</span>
+          <div class="bar"><span id="hp-fill" style="width: 100%"></span></div>
+        </div>
         <div id="wpn-line">PISTOL <span class="ammo" id="ammo-txt">12 / 12</span></div>
         <div id="wave-line">enemies: <span id="enemy-cnt">0</span></div>
       </div>
@@ -171,6 +309,11 @@
       <div id="controls">
         <button id="tune-btn">TUNE</button>
         <button id="swap-wpn">WEAPON</button>
+        <button id="surface-btn">SURFACE</button>
+        <span
+          id="surface-label"
+          style="align-self: center; font: 11px monospace; color: #9fb0c8; opacity: 0.85"
+        ></span>
       </div>
       <div id="tune-panel" class="hidden">
         <div class="header">
@@ -201,12 +344,26 @@
       // each frame so it can stand anywhere in the corridor).
       // =========================================================
       import {
-        init, setState, createDefaultPose,
-        drawPack, drawRiggedPart, drawHeadAssembled,
-        drawWalkLegsHalf, drawWalkArm,
-        resolveJoints, solveArm, packAnchor, PACK_TUNE,
-        IDLE_PARTS, REST, userPalette,
+        init,
+        setState,
+        createDefaultPose,
+        drawPack,
+        drawRiggedPart,
+        drawHeadAssembled,
+        drawWalkLegsHalf,
+        drawWalkArm,
+        resolveJoints,
+        solveArm,
+        packAnchor,
+        PACK_TUNE,
+        IDLE_PARTS,
+        REST,
+        userPalette,
       } from '../src/crew-rig.mjs';
+      import { getSystem, getDefaultSeed } from '../src/space/systemRegistry.js';
+      import { computeOrbits } from '../src/space/orbitalMechanics.js';
+      import { gameClock } from '../src/space/gameClock.js';
+      import { renderBody } from '../src/space/celestial/index.js';
 
       const canvas = document.getElementById('stage');
       const ctx = canvas.getContext('2d');
@@ -219,7 +376,8 @@
       // distortion. Portrait phones see a narrower slice of corridor,
       // desktop/landscape sees a wider one; both fill the screen.
       const VIRTUAL_H = 568;
-      let W = 0, H = 0;
+      let W = 0,
+        H = 0;
       function resize() {
         const aspect = (window.innerWidth || 1) / (window.innerHeight || 1);
         H = VIRTUAL_H;
@@ -233,50 +391,50 @@
 
       const TUNING = {
         // --- movement feel ---
-        MAX_SPEED: 140,           // world px/sec at full joystick
-        ACCEL: 30,                // velocity smoothing - higher = snappier
+        MAX_SPEED: 140, // world px/sec at full joystick
+        ACCEL: 30, // velocity smoothing - higher = snappier
         DEAD_ZONE: 0.06,
         JOY_RADIUS: 60,
         FACING_LERP: 11,
         WALK_SPEED: 5,
         DIST_PER_CYCLE: 66,
-        IDLE_THRESHOLD: 6,        // hysteresis: drop to idle below this
-        WALK_ENTER: 30,           // ground speed above this -> mode='walk'
-        FACING_FLIP: 30,          // |vx| above this in the OPPOSITE direction flips facing
-        VISUAL_SPEED_LERP: 4,     // cadence-smoothing rate (higher = less jitter, more lag)
+        IDLE_THRESHOLD: 6, // hysteresis: drop to idle below this
+        WALK_ENTER: 30, // ground speed above this -> mode='walk'
+        FACING_FLIP: 30, // |vx| above this in the OPPOSITE direction flips facing
+        VISUAL_SPEED_LERP: 4, // cadence-smoothing rate (higher = less jitter, more lag)
         // --- weapon ---
-        AIM_LERP: 12,             // how snappily the gun tracks the locked target (higher = tighter)
-        SHAKE_FIRE: 0.5,          // screen-shake trauma added per shot (0-1)
-        SHAKE_MELEE: 0.7,         // screen-shake trauma added on a melee impact (0-1)
-        HITSTOP: 0.05,            // freeze-frame duration on a melee impact (sec)
-        SHAKE_MAX: 6,             // max shake offset in canvas px at full trauma
-        SHAKE_DECAY: 8,           // trauma bleed-off per second (higher = snappier settle)
+        AIM_LERP: 12, // how snappily the gun tracks the locked target (higher = tighter)
+        SHAKE_FIRE: 0.5, // screen-shake trauma added per shot (0-1)
+        SHAKE_MELEE: 0.7, // screen-shake trauma added on a melee impact (0-1)
+        HITSTOP: 0.05, // freeze-frame duration on a melee impact (sec)
+        SHAKE_MAX: 6, // max shake offset in canvas px at full trauma
+        SHAKE_DECAY: 8, // trauma bleed-off per second (higher = snappier settle)
         // --- camera feel ---
-        CAM_FOLLOW_LERP: 18,      // how snappily the camera tracks the player (higher = tighter)
-        LOOKAHEAD: 16,            // world px the camera leans ahead in the facing direction
-        LOOKAHEAD_LERP: 6,        // how quickly the look-ahead transitions when you turn
+        CAM_FOLLOW_LERP: 18, // how snappily the camera tracks the player (higher = tighter)
+        LOOKAHEAD: 16, // world px the camera leans ahead in the facing direction
+        LOOKAHEAD_LERP: 6, // how quickly the look-ahead transitions when you turn
         // --- juice ---
-        SPEED_LINE_MIN: 80,       // speed above which trail-wake dust spawns (legacy name)
-        CAM_BOB: 1.5,             // px - sinusoidal vertical player bob amplitude (speed-scaled)
-        STEP_WEIGHT: 1.0,         // px - impulse dip applied to the player on each foot-plant
-        STEP_DECAY: 16,           // 1/s exponential decay of the step impulse (higher = snappier)
-        START_SQUASH: 0.08,       // fraction Y compression on idle->walk (8% pulls body toward feet)
-        STOP_STRETCH: 0.05,       // fraction Y stretch on walk->idle
-        SQUASH_DUR: 0.12,         // seconds the squash / stretch eases in and back out
-        SKID_THRESHOLD: 600,      // px/s^2 deceleration that triggers a skid burst
-        SKID_MIN_SPEED: 50,       // px/s - don't skid from a creep, only from a real run
+        SPEED_LINE_MIN: 80, // speed above which trail-wake dust spawns (legacy name)
+        CAM_BOB: 1.5, // px - sinusoidal vertical player bob amplitude (speed-scaled)
+        STEP_WEIGHT: 1.0, // px - impulse dip applied to the player on each foot-plant
+        STEP_DECAY: 16, // 1/s exponential decay of the step impulse (higher = snappier)
+        START_SQUASH: 0.08, // fraction Y compression on idle->walk (8% pulls body toward feet)
+        STOP_STRETCH: 0.05, // fraction Y stretch on walk->idle
+        SQUASH_DUR: 0.12, // seconds the squash / stretch eases in and back out
+        SKID_THRESHOLD: 600, // px/s^2 deceleration that triggers a skid burst
+        SKID_MIN_SPEED: 50, // px/s - don't skid from a creep, only from a real run
         // --- sprite ---
         ZOOM: 2.5,
         // --- corridor (screen Y band where feet stand) ---
-        CORRIDOR_TOP: 170,        // far edge of the walkable floor
-        CORRIDOR_BOTTOM: 360,     // near edge of the walkable floor
+        CORRIDOR_TOP: 170, // far edge of the walkable floor
+        CORRIDOR_BOTTOM: 360, // near edge of the walkable floor
         // --- enemies ---
         ENEMY_HP: 30,
-        ENEMY_SPEED: 42,          // world px/sec approach
-        ENEMY_CONTACT_RANGE: 18,  // how close before it can hit the player
-        ENEMY_DMG: 6,             // damage per hit
-        ENEMY_HIT_CD: 0.8,        // seconds between an enemy's hits
-        SPAWN_INTERVAL: 2.0,      // seconds between spawns
+        ENEMY_SPEED: 42, // world px/sec approach
+        ENEMY_CONTACT_RANGE: 18, // how close before it can hit the player
+        ENEMY_DMG: 6, // damage per hit
+        ENEMY_HIT_CD: 0.8, // seconds between an enemy's hits
+        SPAWN_INTERVAL: 2.0, // seconds between spawns
         MAX_ENEMIES: 5,
         // --- pickups ---
         PICKUP_RADIUS: 16,
@@ -287,7 +445,7 @@
       };
       // Derived from TUNING - recomputed each frame so the sliders
       // update them live without a restart.
-      const afDistFactor = () => (Math.PI * 2 / TUNING.DIST_PER_CYCLE) / (TUNING.WALK_SPEED * 2.2);
+      const afDistFactor = () => (Math.PI * 2) / TUNING.DIST_PER_CYCLE / (TUNING.WALK_SPEED * 2.2);
       const corridorDepth = () => TUNING.CORRIDOR_BOTTOM - TUNING.CORRIDOR_TOP;
       // Exponential smoothing factor - shared by velocity, facing, cadence,
       // and the two camera lerps so the formula isn't copy-pasted 5 times.
@@ -307,9 +465,39 @@
       // ranged, machete is melee (infinite, no ammo). `key` is the
       // lowercase id used to look up the sprite + holster data below.
       const WEAPONS = [
-        { name: 'PISTOL',  key: 'pistol',  melee: false, range: 130, fireRate: 2.5, dmg: 12, ammo: 12, maxAmmo: 12, color: '#ffd27a' },
-        { name: 'RIFLE',   key: 'rifle',   melee: false, range: 200, fireRate: 6.0, dmg: 8,  ammo: 30, maxAmmo: 30, color: '#9fd2ff' },
-        { name: 'MACHETE', key: 'machete', melee: true,  range: 34,  fireRate: 2.2, dmg: 26, ammo: Infinity, maxAmmo: Infinity, color: '#d7dde6' },
+        {
+          name: 'PISTOL',
+          key: 'pistol',
+          melee: false,
+          range: 130,
+          fireRate: 2.5,
+          dmg: 12,
+          ammo: 12,
+          maxAmmo: 12,
+          color: '#ffd27a',
+        },
+        {
+          name: 'RIFLE',
+          key: 'rifle',
+          melee: false,
+          range: 200,
+          fireRate: 6.0,
+          dmg: 8,
+          ammo: 30,
+          maxAmmo: 30,
+          color: '#9fd2ff',
+        },
+        {
+          name: 'MACHETE',
+          key: 'machete',
+          melee: true,
+          range: 34,
+          fireRate: 2.2,
+          dmg: 26,
+          ammo: Infinity,
+          maxAmmo: Infinity,
+          color: '#d7dde6',
+        },
       ];
       let weaponIdx = 0;
       const curWeapon = () => WEAPONS[weaponIdx];
@@ -322,32 +510,45 @@
       // All draw fns use module-level ORIGIN_X/ORIGIN_Y/FACING (set
       // each frame in drawPlayer) to match the rig's transform.
       // ════════════════════════════════════════════════════════════
-      let ORIGIN_X = 0, ORIGIN_Y = 0, FACING = 1;
+      let ORIGIN_X = 0,
+        ORIGIN_Y = 0,
+        FACING = 1;
 
       // --- weapon sprite palettes ---
       const GUN = {
-        EDGE: '#1c1f26', BODY: '#3a404b', LIT: '#5a6272',
-        GRIP: '#282d36', GRIPD: '#1f232b', DET: '#131519',
+        EDGE: '#1c1f26',
+        BODY: '#3a404b',
+        LIT: '#5a6272',
+        GRIP: '#282d36',
+        GRIPD: '#1f232b',
+        DET: '#131519',
         GUARD: '#30353f',
       };
       const BLADE = {
-        STEEL: '#aeb7c4', EDGE: '#e9eef6', SPINE: '#69707d',
-        GUARD: '#33373f', GRIP: '#5a3f2a', GRIPD: '#362517',
+        STEEL: '#aeb7c4',
+        EDGE: '#e9eef6',
+        SPINE: '#69707d',
+        GUARD: '#33373f',
+        GRIP: '#5a3f2a',
+        GRIPD: '#362517',
       };
       // PISTOL - short one-hand gun.
       const SPRITE_PISTOL = {
-        grip: [-1, -1], muzzle: [5, 0], magwell: [-1, -4], gripAngle: -10,
+        grip: [-1, -1],
+        muzzle: [5, 0],
+        magwell: [-1, -4],
+        gripAngle: -10,
         runs: [
           { y: 1, x: -2, w: 7, c: GUN.EDGE },
           { y: 0, x: -2, w: 1, c: GUN.EDGE },
           { y: 0, x: -1, w: 1, c: GUN.LIT },
-          { y: 0, x: 0,  w: 5, c: GUN.BODY },
-          { y: 0, x: 5,  w: 1, c: GUN.DET },
+          { y: 0, x: 0, w: 5, c: GUN.BODY },
+          { y: 0, x: 5, w: 1, c: GUN.DET },
           { y: -1, x: -2, w: 1, c: GUN.EDGE },
           { y: -1, x: -1, w: 2, c: GUN.BODY },
           { y: -2, x: -2, w: 1, c: GUN.EDGE },
           { y: -2, x: -1, w: 1, c: GUN.GRIP },
-          { y: -2, x: 0,  w: 1, c: GUN.GRIPD },
+          { y: -2, x: 0, w: 1, c: GUN.GRIPD },
           { y: -3, x: -2, w: 1, c: GUN.EDGE },
           { y: -3, x: -1, w: 1, c: GUN.GRIP },
           { y: -4, x: -1, w: 1, c: GUN.EDGE, mag: true },
@@ -355,14 +556,18 @@
       };
       // RIFLE - long two-hand gun.
       const SPRITE_RIFLE = {
-        grip: [-0.5, -1], foreGrip: [4.5, 0.5], muzzle: [10, 0], magwell: [1.5, -3], gripAngle: -90,
+        grip: [-0.5, -1],
+        foreGrip: [4.5, 0.5],
+        muzzle: [10, 0],
+        magwell: [1.5, -3],
+        gripAngle: -90,
         runs: [
           { y: 1, x: -3, w: 14, c: GUN.EDGE },
           { y: 0, x: -3, w: 1, c: GUN.GRIP },
           { y: 0, x: -2, w: 1, c: GUN.LIT },
           { y: 0, x: -1, w: 4, c: GUN.BODY },
-          { y: 0, x: 3,  w: 4, c: GUN.BODY },
-          { y: 0, x: 7,  w: 3, c: GUN.BODY },
+          { y: 0, x: 3, w: 4, c: GUN.BODY },
+          { y: 0, x: 7, w: 3, c: GUN.BODY },
           { y: 0, x: 10, w: 1, c: GUN.DET },
           { y: 2, x: 7, w: 1, c: GUN.BODY },
           { y: -1, x: -1, w: 2, c: GUN.GRIP },
@@ -374,7 +579,10 @@
       };
       // MACHETE - one-hand blade.
       const SPRITE_MACHETE = {
-        melee: true, grip: [0, 0], tip: [10, 0], gripAngle: 0,
+        melee: true,
+        grip: [0, 0],
+        tip: [10, 0],
+        gripAngle: 0,
         runs: [
           { y: 0, x: -3, w: 1, c: BLADE.GRIPD },
           { y: 0, x: -2, w: 2, c: BLADE.GRIP },
@@ -389,39 +597,96 @@
           { y: 1, x: 9, w: 1, c: BLADE.STEEL },
         ],
       };
-      const WEAPON_SPRITES = { pistol: SPRITE_PISTOL, rifle: SPRITE_RIFLE, machete: SPRITE_MACHETE };
+      const WEAPON_SPRITES = {
+        pistol: SPRITE_PISTOL,
+        rifle: SPRITE_RIFLE,
+        machete: SPRITE_MACHETE,
+      };
 
       // --- per-weapon stance tuning (gun/support hand targets, aim,
       //     recoil). Keyed by weapon key. ---
       const WEAPON_DEFAULTS = {
         pistol: {
-          gunHandX: 10.25, gunHandY: 12.5, gunShoulderDX: -3.5, gunShoulderDY: -1,
-          gunElbowDir: -1, armLen: 1.2,
-          supHandX: 6, supHandY: 12.25, supShoulderDX: 0.75, supShoulderDY: 0, supElbowDir: -1,
-          aimDeg: 0, gripOffX: 0, gripOffY: 0.5, weaponScale: 1,
-          recoilBack: 2.75, recoilClimb: 24, recoilDur: 0.18,
+          gunHandX: 10.25,
+          gunHandY: 12.5,
+          gunShoulderDX: -3.5,
+          gunShoulderDY: -1,
+          gunElbowDir: -1,
+          armLen: 1.2,
+          supHandX: 6,
+          supHandY: 12.25,
+          supShoulderDX: 0.75,
+          supShoulderDY: 0,
+          supElbowDir: -1,
+          aimDeg: 0,
+          gripOffX: 0,
+          gripOffY: 0.5,
+          weaponScale: 1,
+          recoilBack: 2.75,
+          recoilClimb: 24,
+          recoilDur: 0.18,
         },
         rifle: {
-          gunHandX: 2.25, gunHandY: 11.5, gunShoulderDX: -3.25, gunShoulderDY: -1,
-          gunElbowDir: -1, armLen: 1,
-          supHandX: 6.75, supHandY: 12.25, supShoulderDX: 3.75, supShoulderDY: -1.25, supElbowDir: -1,
-          aimDeg: 0, gripOffX: 0, gripOffY: 0.25, weaponScale: 1,
-          recoilBack: 2.5, recoilClimb: 8, recoilDur: 0.16,
+          gunHandX: 2.25,
+          gunHandY: 11.5,
+          gunShoulderDX: -3.25,
+          gunShoulderDY: -1,
+          gunElbowDir: -1,
+          armLen: 1,
+          supHandX: 6.75,
+          supHandY: 12.25,
+          supShoulderDX: 3.75,
+          supShoulderDY: -1.25,
+          supElbowDir: -1,
+          aimDeg: 0,
+          gripOffX: 0,
+          gripOffY: 0.25,
+          weaponScale: 1,
+          recoilBack: 2.5,
+          recoilClimb: 8,
+          recoilDur: 0.16,
         },
         machete: {
-          gunHandX: 7, gunHandY: 9.25, gunShoulderDX: -3.25, gunShoulderDY: -2.25,
-          gunElbowDir: -1, armLen: 1.25,
-          supHandX: 4.75, supHandY: 9.25, supShoulderDX: -0.25, supShoulderDY: -2.25, supElbowDir: 1,
-          readyAngle: 91, gripOffX: 0.5, gripOffY: 1.25, weaponScale: 0.8,
+          gunHandX: 7,
+          gunHandY: 9.25,
+          gunShoulderDX: -3.25,
+          gunShoulderDY: -2.25,
+          gunElbowDir: -1,
+          armLen: 1.25,
+          supHandX: 4.75,
+          supHandY: 9.25,
+          supShoulderDX: -0.25,
+          supShoulderDY: -2.25,
+          supElbowDir: 1,
+          readyAngle: 91,
+          gripOffX: 0.5,
+          gripOffY: 1.25,
+          weaponScale: 0.8,
         },
       };
 
       // --- holster positions (the two non-active weapons ride on the
       //     body). anchor=hip rides hipMid; anchor=pack rides the pack. ---
       const HOLSTERS = {
-        pistol:  { slot: 'thigh', anchor: 'hip',  dx: -3.5,  dy: 1.5,  angle: -81, scale: 0.65, side: 1 },
-        rifle:   { slot: 'back',  anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87,  scale: 1,    side: 1 },
-        machete: { slot: 'back',  anchor: 'pack', dx: -6.75, dy: 4.25,  angle: 270, scale: 0.65, side: -1 },
+        pistol: {
+          slot: 'thigh',
+          anchor: 'hip',
+          dx: -3.5,
+          dy: 1.5,
+          angle: -81,
+          scale: 0.65,
+          side: 1,
+        },
+        rifle: { slot: 'back', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
+        machete: {
+          slot: 'back',
+          anchor: 'pack',
+          dx: -6.75,
+          dy: 4.25,
+          angle: 270,
+          scale: 0.65,
+          side: -1,
+        },
       };
 
       // --- arm palette derived from the rig's procedural palette ---
@@ -449,21 +714,24 @@
 
       // --- thick pixel limb (lit top / mid / shadow bottom) ---
       function drawLimb(ax, ay, bx, by, halfW, colorFn, z) {
-        const dx = bx - ax, dy = by - ay;
+        const dx = bx - ax,
+          dy = by - ay;
         const len = Math.hypot(dx, dy) || 1e-6;
-        const nx = -dy / len, ny = dx / len;
+        const nx = -dy / len,
+          ny = dx / len;
         const steps = Math.max(1, Math.ceil(len * 2.2));
         const cells = new Map();
         for (let i = 0; i <= steps; i++) {
           const t = i / steps;
-          const cx = ax + dx * t, cy = ay + dy * t;
+          const cx = ax + dx * t,
+            cy = ay + dy * t;
           const pal = colorFn(t);
           for (let w = halfW; w >= -halfW; w--) {
             const wx = Math.round(cx + nx * w);
             const wy = Math.round(cy + ny * w);
             const key = wx + ',' + wy;
             if (cells.has(key)) continue;
-            const col = w === halfW ? pal.TOP : (w === -halfW ? pal.BOT : pal.MID);
+            const col = w === halfW ? pal.TOP : w === -halfW ? pal.BOT : pal.MID;
             cells.set(key, col);
           }
         }
@@ -502,8 +770,12 @@
         ctx.scale(FACING, 1);
         for (let hx = 0; hx <= 1; hx++)
           for (let hy = 0; hy <= 1; hy++)
-            worldPx(Math.round(hand.x) - 1 + hx, Math.round(hand.y) - 1 + hy,
-              hy === 1 ? SKIN.TOP : SKIN.MID, z);
+            worldPx(
+              Math.round(hand.x) - 1 + hx,
+              Math.round(hand.y) - 1 + hy,
+              hy === 1 ? SKIN.TOP : SKIN.MID,
+              z,
+            );
         ctx.restore();
       }
       function drawWeaponArm(shoulder, elbow, hand, z) {
@@ -514,7 +786,8 @@
       // --- weapon sprite at a grip world-pos, rotated by aimDeg ---
       function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z, hideMag) {
         const a = (aimDeg * Math.PI) / 180;
-        const ca = Math.cos(a), sa = Math.sin(a);
+        const ca = Math.cos(a),
+          sa = Math.sin(a);
         const [gx, gy] = weapon.grip;
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
@@ -545,10 +818,12 @@
           if (holsterPhase(h) !== phase) continue;
           let bx, by;
           if (h.anchor === 'hip') {
-            bx = j.hipMid.x; by = j.hipMid.y;
+            bx = j.hipMid.x;
+            by = j.hipMid.y;
           } else {
             const a = packAnchor(j);
-            bx = a.x + PACK_TUNE.dx; by = a.y + PACK_TUNE.dy;
+            bx = a.x + PACK_TUNE.dx;
+            by = a.y + PACK_TUNE.dy;
           }
           drawWeapon(WEAPON_SPRITES[key], bx + h.dx, by + h.dy, h.angle, h.scale, z, false);
         }
@@ -562,7 +837,12 @@
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(FACING, 1);
         for (const ry in TORSO_LEFT) {
-          worldPx(j.shoulderMid.x - 2.5, Math.round(j.shoulderMid.y + Number(ry)), TORSO_LEFT[ry], z);
+          worldPx(
+            j.shoulderMid.x - 2.5,
+            Math.round(j.shoulderMid.y + Number(ry)),
+            TORSO_LEFT[ry],
+            z,
+          );
         }
         ctx.restore();
       }
@@ -578,18 +858,36 @@
       let fireTime = -999;
       let lastEject = { x: 0, y: 0 };
       let lastMuzzle = { x: 0, y: 0 }; // barrel-tip local rig-units (bullet spawn)
-      const bullets = [];              // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
-      let aimSmooth = 0;               // smoothed gun aim angle (deg), tracks locked target
-      let shakeTrauma = 0;             // 0-1 screen-shake energy, bumped on fire, decays in tick
-      let hitstopT = 0;                // >0 = sim frozen this many secs (melee impact freeze-frame)
-      let slashArc = null;             // {pts:[{wx,depth,h}], spawnT, life} bright crescent on impact
-      const smokePuffs = [];           // {wx,depth,h,spawnT,life,shape} world-anchored
+      const bullets = []; // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
+      let aimSmooth = 0; // smoothed gun aim angle (deg), tracks locked target
+      let shakeTrauma = 0; // 0-1 screen-shake energy, bumped on fire, decays in tick
+      let hitstopT = 0; // >0 = sim frozen this many secs (melee impact freeze-frame)
+      let slashArc = null; // {pts:[{wx,depth,h}], spawnT, life} bright crescent on impact
+      const smokePuffs = []; // {wx,depth,h,spawnT,life,shape} world-anchored
       const MAX_SMOKE = 48;
       // Smoke puff shapes: [dx, dy, tone] - tone 0 light core, 1 darker.
       const SMOKE_SHAPES = [
-        [[0, 0, 0], [1, 0, 1], [-1, 0, 1], [0, -1, 1], [1, -1, 1]],
-        [[0, 0, 0], [-1, 0, 1], [0, 1, 1], [1, -1, 1], [-1, 1, 1]],
-        [[0, 0, 0], [1, 1, 1], [-1, -1, 1], [0, 1, 1], [1, 0, 1]],
+        [
+          [0, 0, 0],
+          [1, 0, 1],
+          [-1, 0, 1],
+          [0, -1, 1],
+          [1, -1, 1],
+        ],
+        [
+          [0, 0, 0],
+          [-1, 0, 1],
+          [0, 1, 1],
+          [1, -1, 1],
+          [-1, 1, 1],
+        ],
+        [
+          [0, 0, 0],
+          [1, 1, 1],
+          [-1, -1, 1],
+          [0, 1, 1],
+          [1, 0, 1],
+        ],
       ];
       const CASING_PX = [
         { dx: -1, dy: 0, c: '#efce6f' },
@@ -600,10 +898,13 @@
         fireTime = performance.now() / 1000;
         shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_FIRE); // recoil punch
         const z = pose.zoom;
-        const ox = lastEject.x, oy = lastEject.y;
+        const ox = lastEject.x,
+          oy = lastEject.y;
         const vx = Math.random() * 5.5 - 2;
         const vy = 6 + Math.random() * 5;
-        const a = 0.5 * CASING_G, b = vy, cc = oy - FLOOR_Y;
+        const a = 0.5 * CASING_G,
+          b = vy,
+          cc = oy - FLOOR_Y;
         const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
         // World-anchor: px0 is the world-x of the eject point (the
         // local rig-unit offset ox is converted to world-x via the
@@ -611,8 +912,16 @@
         // The casing then stays fixed in world space and scrolls with
         // the camera as the player moves on (no groundScroll drift).
         casings.push({
-          spawnT: fireTime, px0: player.x + facing * ox * z, depth: player.y,
-          ox, oy, vx, vy, tLand, xLand: ox + vx * tLand, facing,
+          spawnT: fireTime,
+          px0: player.x + facing * ox * z,
+          depth: player.y,
+          ox,
+          oy,
+          vx,
+          vy,
+          tLand,
+          xLand: ox + vx * tLand,
+          facing,
           spinRate: (9 + Math.random() * 9) * (Math.random() < 0.5 ? -1 : 1),
           spinPhase: Math.random() * Math.PI * 2,
           restAng: (Math.random() - 0.5) * 0.5,
@@ -620,8 +929,12 @@
         if (casings.length > MAX_CASINGS) casings.shift();
       }
       function drawMuzzleFlash(mx, my, aimDeg, env, z) {
-        const aR = (aimDeg * Math.PI) / 180, c = Math.cos(aR), s = Math.sin(aR);
-        const core = '#fff7d0', mid = '#ffd24f', tip = '#ff8a2a';
+        const aR = (aimDeg * Math.PI) / 180,
+          c = Math.cos(aR),
+          s = Math.sin(aR);
+        const core = '#fff7d0',
+          mid = '#ffd24f',
+          tip = '#ff8a2a';
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(FACING, 1);
@@ -630,9 +943,20 @@
           const wy = my + (fx * s + fy * c);
           worldPx(Math.round(wx), Math.round(wy), col, z);
         };
-        px(0, 0, core); px(1, 0, core);
-        if (env > 0.25) { px(2, 0, mid); px(1, 1, mid); px(1, -1, mid); }
-        if (env > 0.55) { px(3, 0, tip); px(2, 1, tip); px(2, -1, tip); px(0, 1, mid); px(0, -1, mid); }
+        px(0, 0, core);
+        px(1, 0, core);
+        if (env > 0.25) {
+          px(2, 0, mid);
+          px(1, 1, mid);
+          px(1, -1, mid);
+        }
+        if (env > 0.55) {
+          px(3, 0, tip);
+          px(2, 1, tip);
+          px(2, -1, tip);
+          px(0, 1, mid);
+          px(0, -1, mid);
+        }
         ctx.restore();
       }
       function drawCasings(t, z) {
@@ -654,7 +978,8 @@
             ang = c.restAng;
           }
           const baseY = sy(c.depth);
-          const ca = Math.cos(ang), sa = Math.sin(ang);
+          const ca = Math.cos(ang),
+            sa = Math.sin(ang);
           for (const px of CASING_PX) {
             const rx = px.dx * ca - px.dy * sa;
             const ry = px.dx * sa + px.dy * ca;
@@ -662,7 +987,12 @@
             // (cx + rx) flipped by the spawn facing, scaled to world.
             const worldX = c.px0 + c.facing * (cx + rx - c.ox) * z;
             ctx.fillStyle = px.c;
-            ctx.fillRect(sx(worldX), baseY - Math.floor((cy + ry + 1) * z), Math.ceil(z), Math.ceil(z));
+            ctx.fillRect(
+              sx(worldX),
+              baseY - Math.floor((cy + ry + 1) * z),
+              Math.ceil(z),
+              Math.ceil(z),
+            );
           }
         }
       }
@@ -682,44 +1012,64 @@
       // ════════════════════════════════════════════════════════════
       const MELEE_ATTACKS = [
         // Diagonal downward slash.
-        { name: 'slash', dur: 0.46, strikeT: 0.44, keys: [
-          { t: 0.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },
-          { t: 0.32, dx: -4,   dy: 5,    ang: 22,  lx: -1.2 }, // windup: cock back + up, weight back
-          { t: 0.44, dx: 5.5,  dy: -2,   ang: -22, lx: 3.2 },  // STRIKE: snap down-forward + lunge in
-          { t: 0.56, dx: 5,    dy: -4,   ang: -32, lx: 2.8 },  // follow-through
-          { t: 1.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },    // recover
-        ] },
+        {
+          name: 'slash',
+          dur: 0.46,
+          strikeT: 0.44,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, ang: 0, lx: 0 },
+            { t: 0.32, dx: -4, dy: 5, ang: 22, lx: -1.2 }, // windup: cock back + up, weight back
+            { t: 0.44, dx: 5.5, dy: -2, ang: -22, lx: 3.2 }, // STRIKE: snap down-forward + lunge in
+            { t: 0.56, dx: 5, dy: -4, ang: -32, lx: 2.8 }, // follow-through
+            { t: 1.0, dx: 0, dy: 0, ang: 0, lx: 0 }, // recover
+          ],
+        },
         // Straight stab.
-        { name: 'thrust', dur: 0.4, strikeT: 0.44, keys: [
-          { t: 0.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },
-          { t: 0.3,  dx: -3.5, dy: 1,    ang: -38, lx: -1.8 }, // chamber: draw back, level blade
-          { t: 0.44, dx: 6.5,  dy: -0.5, ang: -58, lx: 4.2 },  // THRUST: explode forward, deep lunge
-          { t: 0.56, dx: 6.5,  dy: -0.5, ang: -58, lx: 4 },    // hold the extension
-          { t: 1.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },    // retract
-        ] },
+        {
+          name: 'thrust',
+          dur: 0.4,
+          strikeT: 0.44,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, ang: 0, lx: 0 },
+            { t: 0.3, dx: -3.5, dy: 1, ang: -38, lx: -1.8 }, // chamber: draw back, level blade
+            { t: 0.44, dx: 6.5, dy: -0.5, ang: -58, lx: 4.2 }, // THRUST: explode forward, deep lunge
+            { t: 0.56, dx: 6.5, dy: -0.5, ang: -58, lx: 4 }, // hold the extension
+            { t: 1.0, dx: 0, dy: 0, ang: 0, lx: 0 }, // retract
+          ],
+        },
         // Vertical overhead chop.
-        { name: 'overhead', dur: 0.52, strikeT: 0.5, keys: [
-          { t: 0.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },
-          { t: 0.34, dx: -2.5, dy: 6.5,  ang: 42,  lx: -1.2 }, // raise overhead
-          { t: 0.5,  dx: 4.5,  dy: -4,   ang: -42, lx: 3.2 },  // CHOP down-forward
-          { t: 0.62, dx: 4.5,  dy: -5.5, ang: -58, lx: 2.6 },  // follow-through
-          { t: 1.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },    // recover
-        ] },
+        {
+          name: 'overhead',
+          dur: 0.52,
+          strikeT: 0.5,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, ang: 0, lx: 0 },
+            { t: 0.34, dx: -2.5, dy: 6.5, ang: 42, lx: -1.2 }, // raise overhead
+            { t: 0.5, dx: 4.5, dy: -4, ang: -42, lx: 3.2 }, // CHOP down-forward
+            { t: 0.62, dx: 4.5, dy: -5.5, ang: -58, lx: 2.6 }, // follow-through
+            { t: 1.0, dx: 0, dy: 0, ang: 0, lx: 0 }, // recover
+          ],
+        },
         // Rising upward slash.
-        { name: 'rising', dur: 0.46, strikeT: 0.46, keys: [
-          { t: 0.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },
-          { t: 0.32, dx: -3.5, dy: -3,   ang: -18, lx: -1.2 }, // low windup
-          { t: 0.46, dx: 3.5,  dy: 5.5,  ang: 38,  lx: 2.8 },  // RISE: up-forward
-          { t: 0.58, dx: 4.5,  dy: 7,    ang: 50,  lx: 2.2 },  // follow-through
-          { t: 1.0,  dx: 0,    dy: 0,    ang: 0,   lx: 0 },    // recover
-        ] },
+        {
+          name: 'rising',
+          dur: 0.46,
+          strikeT: 0.46,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, ang: 0, lx: 0 },
+            { t: 0.32, dx: -3.5, dy: -3, ang: -18, lx: -1.2 }, // low windup
+            { t: 0.46, dx: 3.5, dy: 5.5, ang: 38, lx: 2.8 }, // RISE: up-forward
+            { t: 0.58, dx: 4.5, dy: 7, ang: 50, lx: 2.2 }, // follow-through
+            { t: 1.0, dx: 0, dy: 0, ang: 0, lx: 0 }, // recover
+          ],
+        },
       ];
       let meleeAttack = -1;
       let meleeStart = -999;
-      let meleeStruck = false;        // has this swing fired its impact spark yet?
+      let meleeStruck = false; // has this swing fired its impact spark yet?
       const meleeTrail = [];
       const TRAIL_LIFE = 0.16;
-      const meleeSparks = [];         // {wx, depth, h, spawnT, life, rays}
+      const meleeSparks = []; // {wx, depth, h, spawnT, life, rays}
       function startAttack(i) {
         meleeAttack = i;
         meleeStart = performance.now() / 1000;
@@ -729,11 +1079,15 @@
         if (meleeAttack < 0) return { dx: 0, dy: 0, ang: 0, lx: 0 };
         const atk = MELEE_ATTACKS[meleeAttack];
         const p = (t - meleeStart) / atk.dur;
-        if (p >= 1) { meleeAttack = -1; return { dx: 0, dy: 0, ang: 0, lx: 0 }; }
+        if (p >= 1) {
+          meleeAttack = -1;
+          return { dx: 0, dy: 0, ang: 0, lx: 0 };
+        }
         const k = atk.keys;
         let i = 0;
         while (i < k.length - 2 && p > k[i + 1].t) i++;
-        const a = k[i], b = k[i + 1];
+        const a = k[i],
+          b = k[i + 1];
         const seg = b.t - a.t || 1;
         let f = (p - a.t) / seg;
         f = Math.max(0, Math.min(1, f));
@@ -762,14 +1116,20 @@
           const k = 1 - age / s.life;
           const baseX = sx(s.wx);
           const baseY = sy(s.depth) - s.h * z;
-          const col = k > 0.6 ? '#fffbe6' : (k > 0.3 ? '#ffe79a' : '#ff8a2a');
+          const col = k > 0.6 ? '#fffbe6' : k > 0.3 ? '#ffe79a' : '#ff8a2a';
           const blk = Math.max(1, Math.round(z * 0.7));
           ctx.fillStyle = col;
           for (const r of s.rays) {
             const dist = r.spd * age * z; // screen px traveled
-            ctx.fillRect(Math.round(baseX + r.ax * dist), Math.round(baseY + r.ay * dist), blk, blk);
+            ctx.fillRect(
+              Math.round(baseX + r.ax * dist),
+              Math.round(baseY + r.ay * dist),
+              blk,
+              blk,
+            );
           }
-          if (k > 0.65) { // bright flash core on the first frames
+          if (k > 0.65) {
+            // bright flash core on the first frames
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(Math.round(baseX), Math.round(baseY), blk, blk);
           }
@@ -788,8 +1148,10 @@
           const a = 1 - age / TRAIL_LIFE;
           const lead = meleeTrail.length > 1 ? i / (meleeTrail.length - 1) : 1; // 0 old .. 1 new
           const bright = Math.min(1, a * (0.35 + 0.65 * lead));
-          const col = bright > 0.6 ? `rgba(245,250,255,${bright.toFixed(3)})`
-                                   : `rgba(200,225,245,${bright.toFixed(3)})`;
+          const col =
+            bright > 0.6
+              ? `rgba(245,250,255,${bright.toFixed(3)})`
+              : `rgba(200,225,245,${bright.toFixed(3)})`;
           const px = sx(pnt.wx);
           const py = Math.round(sy(pnt.depth) - pnt.h * z);
           ctx.fillStyle = col;
@@ -808,24 +1170,32 @@
       // Old mag ejects from the magwell + falls to the floor.
       // ════════════════════════════════════════════════════════════
       const RELOAD = {
-        pistol: { dur: 1.0, seatT: 0.72, keys: [
-          { t: 0.0, dx: 0, dy: 0, mag: 0 },
-          { t: 0.18, dx: -2, dy: -6, mag: 0 },
-          { t: 0.3, dx: -2, dy: -6, mag: 1 },
-          { t: 0.52, dx: 3.5, dy: -3, mag: 1 },
-          { t: 0.64, dx: 3.5, dy: -1.25, mag: 1 },
-          { t: 0.72, dx: 3.5, dy: -1.25, mag: 0 },
-          { t: 1.0, dx: 0, dy: 0, mag: 0 },
-        ] },
-        rifle: { dur: 1.1, seatT: 0.74, keys: [
-          { t: 0.0, dx: 0, dy: 0, mag: 0 },
-          { t: 0.18, dx: -3, dy: -6, mag: 0 },
-          { t: 0.32, dx: -3, dy: -6, mag: 1 },
-          { t: 0.54, dx: -3, dy: -3, mag: 1 },
-          { t: 0.66, dx: -3, dy: -1.6, mag: 1 },
-          { t: 0.74, dx: -3, dy: -1.6, mag: 0 },
-          { t: 1.0, dx: 0, dy: 0, mag: 0 },
-        ] },
+        pistol: {
+          dur: 1.0,
+          seatT: 0.72,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, mag: 0 },
+            { t: 0.18, dx: -2, dy: -6, mag: 0 },
+            { t: 0.3, dx: -2, dy: -6, mag: 1 },
+            { t: 0.52, dx: 3.5, dy: -3, mag: 1 },
+            { t: 0.64, dx: 3.5, dy: -1.25, mag: 1 },
+            { t: 0.72, dx: 3.5, dy: -1.25, mag: 0 },
+            { t: 1.0, dx: 0, dy: 0, mag: 0 },
+          ],
+        },
+        rifle: {
+          dur: 1.1,
+          seatT: 0.74,
+          keys: [
+            { t: 0.0, dx: 0, dy: 0, mag: 0 },
+            { t: 0.18, dx: -3, dy: -6, mag: 0 },
+            { t: 0.32, dx: -3, dy: -6, mag: 1 },
+            { t: 0.54, dx: -3, dy: -3, mag: 1 },
+            { t: 0.66, dx: -3, dy: -1.6, mag: 1 },
+            { t: 0.74, dx: -3, dy: -1.6, mag: 0 },
+            { t: 1.0, dx: 0, dy: 0, mag: 0 },
+          ],
+        },
       };
       let reloading = false;
       let reloadStart = -999;
@@ -845,13 +1215,17 @@
         if (!rl) return { dx: 0, dy: 0, mag: 0 };
         const p = (t - reloadStart) / rl.dur;
         if (p >= 1) {
-          if (reloading) { curWeapon().ammo = curWeapon().maxAmmo; reloading = false; }
+          if (reloading) {
+            curWeapon().ammo = curWeapon().maxAmmo;
+            reloading = false;
+          }
           return { dx: 0, dy: 0, mag: 0 };
         }
         const k = rl.keys;
         let i = 0;
         while (i < k.length - 2 && p > k[i + 1].t) i++;
-        const a = k[i], b = k[i + 1];
+        const a = k[i],
+          b = k[i + 1];
         const seg = b.t - a.t || 1;
         let f = (p - a.t) / seg;
         f = Math.max(0, Math.min(1, f));
@@ -863,13 +1237,18 @@
         };
       }
       const MAG_PX = [
-        { dx: -0.5, dy: 1.5, c: '#e8c860' }, { dx: 0.5, dy: 1.5, c: '#caa340' },
-        { dx: -0.5, dy: 0.5, c: '#2b3039' }, { dx: 0.5, dy: 0.5, c: '#1b1f26' },
-        { dx: -0.5, dy: -0.5, c: '#2b3039' }, { dx: 0.5, dy: -0.5, c: '#1b1f26' },
-        { dx: -0.5, dy: -1.5, c: '#1b1f26' }, { dx: 0.5, dy: -1.5, c: '#1b1f26' },
+        { dx: -0.5, dy: 1.5, c: '#e8c860' },
+        { dx: 0.5, dy: 1.5, c: '#caa340' },
+        { dx: -0.5, dy: 0.5, c: '#2b3039' },
+        { dx: 0.5, dy: 0.5, c: '#1b1f26' },
+        { dx: -0.5, dy: -0.5, c: '#2b3039' },
+        { dx: 0.5, dy: -0.5, c: '#1b1f26' },
+        { dx: -0.5, dy: -1.5, c: '#1b1f26' },
+        { dx: 0.5, dy: -1.5, c: '#1b1f26' },
       ];
       function drawMagSprite(cx, cy, ang, z) {
-        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const ca = Math.cos(ang),
+          sa = Math.sin(ang);
         ctx.save();
         ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
         ctx.scale(FACING, 1);
@@ -880,18 +1259,30 @@
         }
         ctx.restore();
       }
-      function drawMag(hx, hy, z) { drawMagSprite(hx, hy - 1.5, 0, z); }
+      function drawMag(hx, hy, z) {
+        drawMagSprite(hx, hy - 1.5, 0, z);
+      }
       const droppedMags = [];
       const MAX_MAGS = 10;
       function spawnDroppedMag(ox, oy) {
         const z = pose.zoom;
         const vx = (Math.random() - 0.5) * 2;
         const vy = 0.5 + Math.random() * 1.5;
-        const a = 0.5 * CASING_G, b = vy, cc = oy - FLOOR_Y;
+        const a = 0.5 * CASING_G,
+          b = vy,
+          cc = oy - FLOOR_Y;
         const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
         droppedMags.push({
-          spawnT: performance.now() / 1000, px0: player.x + facing * ox * z, depth: player.y,
-          ox, oy, vx, vy, tLand, xLand: ox + vx * tLand, facing,
+          spawnT: performance.now() / 1000,
+          px0: player.x + facing * ox * z,
+          depth: player.y,
+          ox,
+          oy,
+          vx,
+          vy,
+          tLand,
+          xLand: ox + vx * tLand,
+          facing,
           spinRate: (4 + Math.random() * 5) * (Math.random() < 0.5 ? -1 : 1),
           spinPhase: Math.random() * Math.PI * 2,
           restAng: Math.PI / 2 + (Math.random() - 0.5) * 0.5,
@@ -914,36 +1305,48 @@
           }
           // World-anchored mag sprite, projected through the camera.
           const baseY = sy(m.depth);
-          const ca = Math.cos(ang), sa = Math.sin(ang);
+          const ca = Math.cos(ang),
+            sa = Math.sin(ang);
           for (const px of MAG_PX) {
             const rx = px.dx * ca - px.dy * sa;
             const ry = px.dx * sa + px.dy * ca;
             const worldX = m.px0 + m.facing * (cx + rx - m.ox) * z;
             ctx.fillStyle = px.c;
-            ctx.fillRect(sx(worldX), baseY - Math.floor((cy + ry + 1) * z), Math.ceil(z), Math.ceil(z));
+            ctx.fillRect(
+              sx(worldX),
+              baseY - Math.floor((cy + ry + 1) * z),
+              Math.ceil(z),
+              Math.ceil(z),
+            );
           }
         }
       }
 
-
       // --- player -----------------------------------------------------
       // x = world horizontal (scrolls), y = depth within corridor (0..DEPTH).
       const player = {
-        x: 0, y: corridorDepth() * 0.5,
-        vx: 0, vy: 0, targetVx: 0, targetVy: 0,
-        targetFacingDir: 1, renderFacing: 1,
+        x: 0,
+        y: corridorDepth() * 0.5,
+        vx: 0,
+        vy: 0,
+        targetVx: 0,
+        targetVy: 0,
+        targetFacingDir: 1,
+        renderFacing: 1,
         hp: TUNING.PLAYER_HP,
-        attackCd: 0,        // time until next attack allowed
-        attackAnimT: -1,    // >=0 while a melee/fire flash plays
+        attackCd: 0, // time until next attack allowed
+        attackAnimT: -1, // >=0 while a melee/fire flash plays
       };
 
-      const enemies = [];   // {x, y, hp, hitCd, dead}
-      const pickups = [];   // {x, y, type:'hp'|'ammo'}
+      const enemies = []; // {x, y, hp, hitCd, dead}
+      const pickups = []; // {x, y, type:'hp'|'ammo'}
       // (ranged fire spawns world-anchored pixel bullets - see `bullets`)
       let spawnTimer = 1.0;
 
       // --- rig driver -------------------------------------------------
-      let facing = 1, mode = 'idle', af = 0;
+      let facing = 1,
+        mode = 'idle',
+        af = 0;
       const pose = createDefaultPose();
       // pose.zoom is synced from TUNING.ZOOM every tick (live slider).
       // The module-level init() below wires canvas/ctx; drawPlayer
@@ -973,13 +1376,13 @@
       // by drawPlayer. Only the PLAYER bobs (per-character
       // bob, not full camera bob) so enemies / pickups / floor stay
       // visually stable while the player visibly bounces with each step.
-      let playerBobY = 0;        // total integer Y offset on the player rig
-      let camYBob = 0;           // smooth sin component of bob (twice walk cycle)
-      let stepImpulse = 0;       // sharp foot-plant impulse, decays each frame
-      let lastMode = 'idle';     // for detecting idle<->walk transitions (squash)
+      let playerBobY = 0; // total integer Y offset on the player rig
+      let camYBob = 0; // smooth sin component of bob (twice walk cycle)
+      let stepImpulse = 0; // sharp foot-plant impulse, decays each frame
+      let lastMode = 'idle'; // for detecting idle<->walk transitions (squash)
       const squash = { t: 999, amount: 0 }; // t>=DUR means inactive
-      let lastSpeed = 0;         // previous tick's speed (skid detection)
-      let skidCooldown = 0;      // prevents skid retriggering every frame
+      let lastSpeed = 0; // previous tick's speed (skid detection)
+      let skidCooldown = 0; // prevents skid retriggering every frame
 
       const sx = (wx) => Math.round(wx) - camX + (W >> 1);
       const sy = (depth) => Math.round(TUNING.CORRIDOR_TOP + depth); // feet Y
@@ -1006,13 +1409,17 @@
       // Combat - auto target + attack
       // =========================================================
       function nearestEnemyInRange(range) {
-        let best = null, bestD = Infinity;
+        let best = null,
+          bestD = Infinity;
         for (const e of enemies) {
           if (e.dead) continue;
           const dx = e.x - player.x;
           const dy = e.y - player.y;
           const d = Math.sqrt(dx * dx + dy * dy);
-          if (d <= range && d < bestD) { bestD = d; best = e; }
+          if (d <= range && d < bestD) {
+            bestD = d;
+            best = e;
+          }
         }
         return best ? { e: best, d: bestD } : null;
       }
@@ -1039,9 +1446,14 @@
           const z = pose.zoom;
           const bx0 = player.x + facing * lastMuzzle.x * z;
           bullets.push({
-            t: 0, life: 0.07,
-            x0: bx0, d0: player.y, h0: lastMuzzle.y,
-            x1: target.e.x, d1: target.e.y, h1: 6,
+            t: 0,
+            life: 0.07,
+            x0: bx0,
+            d0: player.y,
+            h0: lastMuzzle.y,
+            x1: target.e.x,
+            d1: target.e.y,
+            h1: 6,
           });
           spawnSmokeTrail(bx0, player.y, lastMuzzle.y, target.e.x, target.e.y, 6);
         }
@@ -1053,16 +1465,194 @@
       }
 
       // =========================================================
+      // Orbital sky background (parallax) — the star + nearby bodies as
+      // seen from the surface you're standing on, with a TRUE time-of-day:
+      // the surface body's own rotation sweeps the star across the sky, and
+      // the body→star direction (which drifts as it orbits) sets noon. Real
+      // orbital rate (gameClock advances at wall-clock speed).
+      // =========================================================
+      const SKY = {
+        SPREAD: 0.62, // horizontal spread: |az|=PI/2 lands this fraction of W from centre
+        SUN_PARALLAX: 0.02, // how much the (very distant) sun drifts as you walk
+        BODY_PARALLAX: 0.12, // nearby-body horizontal parallax per walked px
+        HORIZON_FRAC: 0.96, // sun-at-zenith height as a fraction of the sky band
+      };
+      const TAU = Math.PI * 2;
+      const skySeed = getDefaultSeed();
+      const skySystem = getSystem(skySeed);
+      // Standable surfaces: every planet + every moon, in orbital order.
+      const surfaces = [];
+      for (const p of skySystem.planets) {
+        surfaces.push({ id: p.id, name: p.name });
+        if (p.moon) surfaces.push({ id: p.moon.id, name: p.moon.name });
+      }
+      let surfaceIdx = 0;
+      function hashStr(s) {
+        let h = 2166136261;
+        for (let i = 0; i < s.length; i++) {
+          h ^= s.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+      }
+      // Per-body sprite cache (renderBody hands back a shared canvas, so copy it).
+      const skySpriteCache = new Map();
+      function skyBodySprite(obj, lightAngle) {
+        const rotPhase = obj.rotationPeriod ? (gameClock.getElapsed() / obj.rotationPeriod) % 1 : 0;
+        const laBucket = lightAngle == null ? 'x' : Math.round(lightAngle * 12);
+        const key = `${obj.id}|${(rotPhase * 24) | 0}|${laBucket}`;
+        const hit = skySpriteCache.get(key);
+        if (hit !== undefined) return hit;
+        const spec = {
+          type: obj.type,
+          seed: hashStr(`${skySeed >>> 0}|${obj.id || obj.type}`),
+          rotation: rotPhase * TAU,
+        };
+        spec.time = spec.rotation * 30;
+        if (lightAngle != null) spec.lightAngle = lightAngle;
+        if (obj.type === 'planet') spec.planetType = obj.planetType;
+        if (obj.type === 'star') spec.classId = obj.class;
+        let out = null;
+        const res = renderBody(spec);
+        if (res && res.canvas) {
+          const c = document.createElement('canvas');
+          c.width = res.canvas.width;
+          c.height = res.canvas.height;
+          c.getContext('2d').drawImage(res.canvas, 0, 0);
+          out = c;
+        }
+        if (skySpriteCache.size > 64) skySpriteCache.clear();
+        skySpriteCache.set(key, out);
+        return out;
+      }
+      const wrapPi = (a) => ((a + Math.PI * 3) % TAU) - Math.PI;
+      // Project a celestial object to the sky band as seen from surface body B.
+      // localAz: 0 = local "up"/zenith-facing, ±PI/2 = horizon L/R. elevation =
+      // cos(localAz): 1 zenith, 0 horizon, <0 below (night / behind the planet).
+      function skyProject(O, B, bodyRot, horizonY, camFloat, parallax) {
+        const az = wrapPi(Math.atan2(O.worldY - B.worldY, O.worldX - B.worldX) - bodyRot);
+        const elev = Math.cos(az);
+        return {
+          x: W / 2 + Math.sin(az) * (W * SKY.SPREAD) - camFloat * parallax,
+          y: horizonY - elev * (horizonY * SKY.HORIZON_FRAC),
+          elev,
+          az,
+        };
+      }
+      function drawSky(horizonY, camFloat) {
+        const elapsed = gameClock.getElapsed();
+        const objs = computeOrbits(skySystem, elapsed);
+        const surf = surfaces[surfaceIdx];
+        const B = surf && objs.find((o) => o.id === surf.id);
+        const star = objs[0];
+        if (!B || !star) {
+          ctx.fillStyle = '#10131c';
+          ctx.fillRect(0, 0, W, horizonY);
+          return;
+        }
+        const bodyRot = B.rotationPeriod ? (elapsed / B.rotationPeriod) * TAU : 0;
+        const sun = skyProject(star, B, bodyRot, horizonY, camFloat, SKY.SUN_PARALLAX);
+
+        // Sky gradient by sun elevation: day -> dusk -> night.
+        const day = Math.max(0, Math.min(1, (sun.elev + 0.15) / 0.5)); // 0 night .. 1 full day
+        const dusk = Math.max(0, 1 - Math.abs(sun.elev) / 0.35); // peaks near the horizon
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const topCol = [
+          Math.round(lerp(6, 50, day) + dusk * 18),
+          Math.round(lerp(8, 92, day) + dusk * 6),
+          Math.round(lerp(16, 150, day)),
+        ];
+        const horizCol = [
+          Math.round(lerp(10, 120, day) + dusk * 120),
+          Math.round(lerp(12, 150, day) + dusk * 50),
+          Math.round(lerp(22, 175, day) + dusk * 10),
+        ];
+        const grad = ctx.createLinearGradient(0, 0, 0, horizonY);
+        grad.addColorStop(0, `rgb(${topCol[0]},${topCol[1]},${topCol[2]})`);
+        grad.addColorStop(1, `rgb(${horizCol[0]},${horizCol[1]},${horizCol[2]})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(-16, -16, W + 32, horizonY + 16); // overscan covers screen-shake edges
+
+        // Night starfield (fades in as the sun drops below the horizon).
+        const night = Math.max(0, Math.min(1, -sun.elev / 0.3));
+        if (night > 0.02) {
+          for (let i = 0; i < 90; i++) {
+            const sxp = (hashStr('sx' + i) % 1000) / 1000;
+            const syp = (hashStr('sy' + i) % 1000) / 1000;
+            const tw = 0.6 + 0.4 * Math.sin(elapsed * 0.6 + i);
+            const b = Math.floor(150 * night * tw);
+            if (b < 8) continue;
+            ctx.fillStyle = `rgb(${b},${b},${Math.min(255, b + 20)})`;
+            // slow parallax drift with the surface rotation
+            const px = (((sxp - (bodyRot / TAU) * 0.15) % 1) + 1) % 1;
+            ctx.fillRect(Math.floor(px * W), Math.floor(syp * horizonY * 0.85), 1, 1);
+          }
+        }
+
+        // Nearby bodies (everything except the star + the surface itself), far -> near
+        // so the closest (the parent/looming body) draws on top. Lit from the sun.
+        const sunWorldAngle = Math.atan2(star.worldY - B.worldY, star.worldX - B.worldX);
+        const neighbours = objs
+          .filter(
+            (o) => o !== star && o.id !== B.id && o.type !== 'station' && o.type !== 'stargate',
+          )
+          .map((o) => ({ o, d: Math.hypot(o.worldX - B.worldX, o.worldY - B.worldY) }))
+          .sort((a, b) => b.d - a.d)
+          .slice(-16); // nearest 16 (most prominent); avoids asteroid-field clutter
+        for (const { o, d } of neighbours) {
+          const p = skyProject(o, B, bodyRot, horizonY, camFloat, SKY.BODY_PARALLAX);
+          if (p.elev < -0.12) continue; // below horizon / behind the planet
+          // light the disc from the sun's local sky direction
+          const lightAngle = wrapPi(sunWorldAngle - bodyRot) - p.az;
+          const spr = skyBodySprite(o, lightAngle);
+          if (!spr) continue;
+          // apparent size: bigger when nearer (parent planet looms), clamped to the band
+          const size = Math.max(
+            10,
+            Math.min(horizonY * 1.3, (o.size || 20) * (1600 / Math.max(40, d))),
+          );
+          if (p.x < -size || p.x > W + size) continue;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(spr, Math.round(p.x - size / 2), Math.round(p.y - size / 2), size, size);
+        }
+
+        // The star (sun) — glow + core, only when above/near the horizon.
+        if (sun.elev > -0.16) {
+          const r = Math.max(6, W * 0.018);
+          const g = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, r * 4);
+          const warm = dusk; // redden near the horizon
+          g.addColorStop(0, `rgba(255,${(250 - warm * 70) | 0},${(225 - warm * 120) | 0},0.9)`);
+          g.addColorStop(0.4, `rgba(255,${(200 - warm * 60) | 0},${(120 - warm * 60) | 0},0.35)`);
+          g.addColorStop(1, 'rgba(255,180,90,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(sun.x, sun.y, r * 4, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = '#fff6e0';
+          ctx.beginPath();
+          ctx.arc(sun.x, sun.y, r, 0, TAU);
+          ctx.fill();
+        }
+      }
+      function cycleSurface() {
+        if (!surfaces.length) return;
+        surfaceIdx = (surfaceIdx + 1) % surfaces.length;
+        const lbl = document.getElementById('surface-label');
+        if (lbl) lbl.textContent = surfaces[surfaceIdx].name || '';
+      }
+
+      // =========================================================
       // Rendering
       // =========================================================
       function drawArena() {
-        const top = TUNING.CORRIDOR_TOP, bot = TUNING.CORRIDOR_BOTTOM;
+        const top = TUNING.CORRIDOR_TOP,
+          bot = TUNING.CORRIDOR_BOTTOM;
         // Overscan margin so the screen-shake translate never reveals
         // unpainted canvas at the shifted edges.
         const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
-        // far wall (above the corridor)
-        ctx.fillStyle = '#10131c';
-        ctx.fillRect(-M, -M, W + 2 * M, top + M);
+        // far wall (above the corridor) -> orbital sky (parallax + true time-of-day).
+        // The floor + foreground fills below paint over any sub-horizon spill.
+        drawSky(top, camFollowX + lookAheadX);
         // floor band (the corridor)
         ctx.fillStyle = '#1b2030';
         ctx.fillRect(-M, top, W + 2 * M, bot - top);
@@ -1086,7 +1676,10 @@
         ctx.lineWidth = 1;
         for (let x = off; x < W; x += stripe) {
           const xi = x + 0.5; // float position - intentionally not floored
-          ctx.beginPath(); ctx.moveTo(xi, top); ctx.lineTo(xi, bot); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(xi, top);
+          ctx.lineTo(xi, bot);
+          ctx.stroke();
         }
       }
 
@@ -1109,8 +1702,9 @@
         for (const p of particles) {
           const k = 1 - p.t / p.life; // 1 (fresh) -> 0 (gone)
           if (k <= 0) continue;
-          const px = sx(p.x), py = sy(p.y);
-          if      (p.kind === 'dust')  drawDustPixels(px, py, k, p);
+          const px = sx(p.x),
+            py = sy(p.y);
+          if (p.kind === 'dust') drawDustPixels(px, py, k, p);
           else if (p.kind === 'scuff') drawScuffPixels(px, py, k, p);
         }
       }
@@ -1125,24 +1719,124 @@
       // below the floor line where it was kicked up.
       const DUST_VARIANTS = {
         1: [
-          [[0,0,1],[1,0,1],[0,-1,0]],
-          [[0,0,1],[-1,0,1],[1,-1,0]],
-          [[0,0,1],[1,0,1],[1,-1,0]],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [0, -1, 0],
+          ],
+          [
+            [0, 0, 1],
+            [-1, 0, 1],
+            [1, -1, 0],
+          ],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [1, -1, 0],
+          ],
         ],
         2: [
-          [[0,0,1],[1,0,1],[-1,0,1],[0,-1,1],[1,-1,0],[-1,-2,0]],
-          [[0,0,1],[1,0,1],[-1,0,1],[0,-1,1],[0,-2,0],[2,0,0]],
-          [[0,0,1],[-1,0,1],[1,0,1],[0,-1,1],[-1,-1,0],[1,-2,0]],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [-1, 0, 1],
+            [0, -1, 1],
+            [1, -1, 0],
+            [-1, -2, 0],
+          ],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [-1, 0, 1],
+            [0, -1, 1],
+            [0, -2, 0],
+            [2, 0, 0],
+          ],
+          [
+            [0, 0, 1],
+            [-1, 0, 1],
+            [1, 0, 1],
+            [0, -1, 1],
+            [-1, -1, 0],
+            [1, -2, 0],
+          ],
         ],
         3: [
-          [[0,0,1],[1,0,1],[-1,0,1],[2,0,0],[0,-1,1],[1,-1,1],[-1,-1,0],[0,-2,0],[1,-2,0]],
-          [[0,0,1],[1,0,1],[-1,0,1],[0,-1,1],[-1,-1,1],[1,-1,0],[-2,0,0],[2,-1,0],[0,-2,0]],
-          [[0,0,1],[1,0,1],[2,0,0],[-1,0,1],[0,-1,1],[1,-1,1],[3,-1,0],[1,-2,0],[0,-2,0]],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [-1, 0, 1],
+            [2, 0, 0],
+            [0, -1, 1],
+            [1, -1, 1],
+            [-1, -1, 0],
+            [0, -2, 0],
+            [1, -2, 0],
+          ],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [-1, 0, 1],
+            [0, -1, 1],
+            [-1, -1, 1],
+            [1, -1, 0],
+            [-2, 0, 0],
+            [2, -1, 0],
+            [0, -2, 0],
+          ],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [2, 0, 0],
+            [-1, 0, 1],
+            [0, -1, 1],
+            [1, -1, 1],
+            [3, -1, 0],
+            [1, -2, 0],
+            [0, -2, 0],
+          ],
         ],
         skid: [
-          [[0,0,1],[1,0,1],[-1,0,1],[2,0,0],[-2,0,0],[3,0,0],[0,-1,1],[1,-1,1],[-1,-1,0],[2,-1,0],[0,-2,0],[1,-2,0]],
-          [[0,0,1],[-1,0,1],[1,0,1],[-2,0,0],[2,0,0],[0,-1,1],[-1,-1,1],[1,-1,0],[-3,0,0],[-1,-2,0],[0,-2,0]],
-          [[0,0,1],[1,0,1],[-1,0,1],[2,0,0],[-2,0,0],[3,0,0],[0,-1,1],[1,-1,0],[-1,-1,1],[2,-1,0],[1,-2,0]],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [-1, 0, 1],
+            [2, 0, 0],
+            [-2, 0, 0],
+            [3, 0, 0],
+            [0, -1, 1],
+            [1, -1, 1],
+            [-1, -1, 0],
+            [2, -1, 0],
+            [0, -2, 0],
+            [1, -2, 0],
+          ],
+          [
+            [0, 0, 1],
+            [-1, 0, 1],
+            [1, 0, 1],
+            [-2, 0, 0],
+            [2, 0, 0],
+            [0, -1, 1],
+            [-1, -1, 1],
+            [1, -1, 0],
+            [-3, 0, 0],
+            [-1, -2, 0],
+            [0, -2, 0],
+          ],
+          [
+            [0, 0, 1],
+            [1, 0, 1],
+            [-1, 0, 1],
+            [2, 0, 0],
+            [-2, 0, 0],
+            [3, 0, 0],
+            [0, -1, 1],
+            [1, -1, 0],
+            [-1, -1, 1],
+            [2, -1, 0],
+            [1, -2, 0],
+          ],
         ],
       };
 
@@ -1150,7 +1844,7 @@
         // Pick the variant set + the specific pattern. p.variant is
         // chosen at spawn so the same puff renders the same pattern
         // every frame; consecutive spawns get different variants.
-        const variants = DUST_VARIANTS[p.skid ? 'skid' : (p.size || 2)];
+        const variants = DUST_VARIANTS[p.skid ? 'skid' : p.size || 2];
         const pattern = variants[(p.variant | 0) % variants.length];
 
         // Lateral dispersion - outer (non-core) pixels drift away
@@ -1192,23 +1886,52 @@
         }
       }
 
-
       // Designed scuff variants - each is a list of [dx, dy, alphaMul]
       // pixels forming a distinct footprint / scuff mark on the floor.
       // 5 variants total (indexed 0-4) for variety; variant 4 is the
       // longest "drag" pattern, biased to skids.
       const SCUFF_VARIANTS = [
         // 0: heel print - 3 across + a trailing dot
-        [[-1,0,1.0], [0,0,1.0], [1,0,1.0], [2,1,0.6]],
+        [
+          [-1, 0, 1.0],
+          [0, 0, 1.0],
+          [1, 0, 1.0],
+          [2, 1, 0.6],
+        ],
         // 1: scuff drag - 3 across with diagonal tail
-        [[-1,0,1.0], [0,0,1.0], [1,0,1.0], [1,1,0.7], [2,2,0.4]],
+        [
+          [-1, 0, 1.0],
+          [0, 0, 1.0],
+          [1, 0, 1.0],
+          [1, 1, 0.7],
+          [2, 2, 0.4],
+        ],
         // 2: double cluster - two separated stubs
-        [[-2,0,0.85], [-1,0,1.0], [1,0,1.0], [2,0,0.7]],
+        [
+          [-2, 0, 0.85],
+          [-1, 0, 1.0],
+          [1, 0, 1.0],
+          [2, 0, 0.7],
+        ],
         // 3: angled smudge - 3 across + offset cluster below-left
-        [[-1,0,1.0], [0,0,1.0], [1,0,1.0], [-2,1,0.7], [-1,1,0.85]],
+        [
+          [-1, 0, 1.0],
+          [0, 0, 1.0],
+          [1, 0, 1.0],
+          [-2, 1, 0.7],
+          [-1, 1, 0.85],
+        ],
         // 4: long drag (skid bias) - 5 across + extended tail
-        [[-2,0,1.0], [-1,0,1.0], [0,0,1.0], [1,0,1.0], [2,0,1.0],
-         [0,1,0.7], [1,1,0.6], [1,2,0.4]],
+        [
+          [-2, 0, 1.0],
+          [-1, 0, 1.0],
+          [0, 0, 1.0],
+          [1, 0, 1.0],
+          [2, 0, 1.0],
+          [0, 1, 0.7],
+          [1, 1, 0.6],
+          [1, 2, 0.4],
+        ],
       ];
 
       function drawScuffPixels(x, y, k, p) {
@@ -1229,9 +1952,11 @@
       }
 
       function drawEnemy(e) {
-        const x = sx(e.x), feet = sy(e.y);
+        const x = sx(e.x),
+          feet = sy(e.y);
         const z = TUNING.ZOOM;
-        const bw = 6 * z, bh = 13 * z; // body box (placeholder)
+        const bw = 6 * z,
+          bh = 13 * z; // body box (placeholder)
         drawShadow(x, feet, bw * 0.7);
         // body
         ctx.fillStyle = '#7a2f33';
@@ -1243,28 +1968,45 @@
         // eyes (face the player)
         ctx.fillStyle = '#ffd2a0';
         const dir = player.x >= e.x ? 1 : -1;
-        ctx.fillRect(Math.round(x - hs / 2 + (dir > 0 ? hs - 4 : 1)), Math.round(feet - bh - hs + 4), 3, 3);
+        ctx.fillRect(
+          Math.round(x - hs / 2 + (dir > 0 ? hs - 4 : 1)),
+          Math.round(feet - bh - hs + 4),
+          3,
+          3,
+        );
         // hp bar
         const frac = Math.max(0, e.hp / e.maxHp);
         const hbw = bw + 4;
-        ctx.fillStyle = '#000'; ctx.fillRect(Math.round(x - hbw / 2), Math.round(feet - bh - hs - 6), hbw, 4);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(Math.round(x - hbw / 2), Math.round(feet - bh - hs - 6), hbw, 4);
         ctx.fillStyle = frac > 0.4 ? '#6fd66f' : '#e2a555';
-        ctx.fillRect(Math.round(x - hbw / 2) + 1, Math.round(feet - bh - hs - 6) + 1, Math.round((hbw - 2) * frac), 2);
+        ctx.fillRect(
+          Math.round(x - hbw / 2) + 1,
+          Math.round(feet - bh - hs - 6) + 1,
+          Math.round((hbw - 2) * frac),
+          2,
+        );
       }
 
       function drawPickup(p) {
-        const x = sx(p.x), feet = sy(p.y);
+        const x = sx(p.x),
+          feet = sy(p.y);
         drawShadow(x, feet, 8);
-        const s = 10, y = feet - 12;
+        const s = 10,
+          y = feet - 12;
         if (p.type === 'hp') {
-          ctx.fillStyle = '#1c241c'; ctx.fillRect(x - s / 2, y - s / 2, s, s);
+          ctx.fillStyle = '#1c241c';
+          ctx.fillRect(x - s / 2, y - s / 2, s, s);
           ctx.fillStyle = '#6fd66f';
-          ctx.fillRect(x - 1, y - 4, 2, 8); ctx.fillRect(x - 4, y - 1, 8, 2);
+          ctx.fillRect(x - 1, y - 4, 2, 8);
+          ctx.fillRect(x - 4, y - 1, 8, 2);
         } else {
-          ctx.fillStyle = '#2a2412'; ctx.fillRect(x - s / 2, y - s / 2, s, s);
+          ctx.fillStyle = '#2a2412';
+          ctx.fillRect(x - s / 2, y - s / 2, s, s);
           ctx.fillStyle = '#ffd27a';
           ctx.fillRect(x - 3, y - 3, 6, 6);
-          ctx.fillStyle = '#a8791f'; ctx.fillRect(x - 3, y - 3, 6, 2);
+          ctx.fillStyle = '#a8791f';
+          ctx.fillRect(x - 3, y - 3, 6, 2);
         }
       }
 
@@ -1273,7 +2015,9 @@
         refreshArmPalette();
         const px = sx(player.x);
         const py = sy(player.y) + playerBobY;
-        ORIGIN_X = px; ORIGIN_Y = py; FACING = facing;
+        ORIGIN_X = px;
+        ORIGIN_Y = py;
+        FACING = facing;
         init({ canvas, originX: px, originY: py });
 
         const walking = mode === 'walk';
@@ -1312,21 +2056,36 @@
           init({ canvas, originX: ORIGIN_X, originY: py });
           const handX = T.gunHandX + mp.dx;
           const handY = T.gunHandY + bob + mp.dy;
-          const gunArm = solveArm(gunSh.x, gunSh.y, handX, handY,
-            T.gunElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
-          const supArm = solveArm(supSh.x, supSh.y,
-            T.supHandX - mp.dx * 0.5, T.supHandY + bob - mp.dy * 0.4,
-            T.supElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
+          const gunArm = solveArm(
+            gunSh.x,
+            gunSh.y,
+            handX,
+            handY,
+            T.gunElbowDir,
+            REST.upperArm * T.armLen,
+            REST.forearm * T.armLen,
+          );
+          const supArm = solveArm(
+            supSh.x,
+            supSh.y,
+            T.supHandX - mp.dx * 0.5,
+            T.supHandY + bob - mp.dy * 0.4,
+            T.supElbowDir,
+            REST.upperArm * T.armLen,
+            REST.forearm * T.armLen,
+          );
           const gripWX = gunArm.hand.x + T.gripOffX;
           const gripWY = gunArm.hand.y + T.gripOffY;
           // Blade follows the forearm direction + readyAngle + flourish.
-          const faAng = (Math.atan2(gunArm.hand.y - gunArm.elbow.y,
-            gunArm.hand.x - gunArm.elbow.x) * 180) / Math.PI;
+          const faAng =
+            (Math.atan2(gunArm.hand.y - gunArm.elbow.y, gunArm.hand.x - gunArm.elbow.x) * 180) /
+            Math.PI;
           const weaponAngle = faAng + T.readyAngle + mp.ang;
 
           if (meleeAttack >= 0) {
             const waR = (weaponAngle * Math.PI) / 180;
-            const wc = Math.cos(waR), ws = Math.sin(waR);
+            const wc = Math.cos(waR),
+              ws = Math.sin(waR);
             const tdx = weapon.tip[0] - weapon.grip[0];
             const tdy = weapon.tip[1] - weapon.grip[1];
             // Blade-tip local rig-units (relative to the player feet,
@@ -1343,13 +2102,14 @@
               meleeStruck = true;
               spawnMeleeSpark(tipWX, player.y, tipLY);
               shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE); // impact punch
-              hitstopT = TUNING.HITSTOP;                                   // freeze-frame on contact
+              hitstopT = TUNING.HITSTOP; // freeze-frame on contact
               // Slash arc: snapshot the swing path so far into a bold
               // bright crescent that flashes over the contact.
               if (meleeTrail.length >= 2) {
                 slashArc = {
                   pts: meleeTrail.map((p) => ({ wx: p.wx, depth: p.depth, h: p.h })),
-                  spawnT: t, life: 0.13,
+                  spawnT: t,
+                  life: 0.13,
                 };
               }
             }
@@ -1382,18 +2142,24 @@
         const since = t - fireTime;
         const RDUR = T.recoilDur || 0.18;
         let renv = 0;
-        if (since >= 0 && since < RDUR) { const x = since / RDUR; renv = (1 - x) * (1 - x); }
+        if (since >= 0 && since < RDUR) {
+          const x = since / RDUR;
+          renv = (1 - x) * (1 - x);
+        }
         // Dynamic aim: the gun tracks the locked target (aimSmooth,
         // updated in the tick). Recoil kick + climb add on top, so the
         // kick rides back along the real barrel axis.
         const aimBaseR = (aimSmooth * Math.PI) / 180;
         const kick = T.recoilBack * renv;
-        const kx = kick * Math.cos(aimBaseR), ky = kick * Math.sin(aimBaseR);
+        const kx = kick * Math.cos(aimBaseR),
+          ky = kick * Math.sin(aimBaseR);
         const aimEff = aimSmooth + T.recoilClimb * renv;
         const leadUp = weapon.foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
         const shK = weapon.foreGrip ? 0 : 0.7;
-        gunSh.x -= kx * shK; gunSh.y += (leadUp - ky) * shK;
-        supSh.x -= kx * shK; supSh.y += (leadUp - ky) * shK;
+        gunSh.x -= kx * shK;
+        gunSh.y += (leadUp - ky) * shK;
+        supSh.x -= kx * shK;
+        supSh.y += (leadUp - ky) * shK;
 
         const rp = reloading ? reloadPose(t) : null;
 
@@ -1403,27 +2169,44 @@
         // aim 0 this reduces to the original rest pose. Support hand is
         // left at the magwell while reloading.
         const aimR = (aimSmooth * Math.PI) / 180;
-        const aca = Math.cos(aimR), asa = Math.sin(aimR);
-        const grhx = T.gunHandX - gunSh.x, grhy = T.gunHandY - gunSh.y;
+        const aca = Math.cos(aimR),
+          asa = Math.sin(aimR);
+        const grhx = T.gunHandX - gunSh.x,
+          grhy = T.gunHandY - gunSh.y;
         const gunHandX = gunSh.x + (grhx * aca - grhy * asa) - kx;
         const gunHandY = gunSh.y + (grhx * asa + grhy * aca) + bob - ky + leadUp;
         const gunArm = solveArm(
-          gunSh.x, gunSh.y, gunHandX, gunHandY,
-          T.gunElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
+          gunSh.x,
+          gunSh.y,
+          gunHandX,
+          gunHandY,
+          T.gunElbowDir,
+          REST.upperArm * T.armLen,
+          REST.forearm * T.armLen,
+        );
         let supHandX, supHandY;
         if (rp) {
           supHandX = T.supHandX + rp.dx;
           supHandY = T.supHandY + bob + rp.dy;
         } else {
-          const srhx = T.supHandX - supSh.x, srhy = T.supHandY - supSh.y;
+          const srhx = T.supHandX - supSh.x,
+            srhy = T.supHandY - supSh.y;
           supHandX = supSh.x + (srhx * aca - srhy * asa) - kx;
           supHandY = supSh.y + (srhx * asa + srhy * aca) + bob - ky + leadUp;
         }
         const supArm = solveArm(
-          supSh.x, supSh.y, supHandX, supHandY,
-          T.supElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
+          supSh.x,
+          supSh.y,
+          supHandX,
+          supHandY,
+          T.supElbowDir,
+          REST.upperArm * T.armLen,
+          REST.forearm * T.armLen,
+        );
 
-        const aR = (aimEff * Math.PI) / 180, ac = Math.cos(aR), as = Math.sin(aR);
+        const aR = (aimEff * Math.PI) / 180,
+          ac = Math.cos(aR),
+          as = Math.sin(aR);
         const gripWX = gunArm.hand.x + T.gripOffX;
         const gripWY = gunArm.hand.y + T.gripOffY;
         lastEject = { x: gripWX + (1.5 * ac - 1.5 * as), y: gripWY + (1.5 * as + 1.5 * ac) };
@@ -1431,7 +2214,8 @@
         // Reload: eject the old mag once, early; hide the gun mag until seated.
         if (reloading && !magDropped && (t - reloadStart) / RELOAD[w.key].dur >= RELEASE_T) {
           const mw = weapon.magwell || weapon.grip;
-          const mwx = mw[0] - weapon.grip[0], mwy = mw[1] - weapon.grip[1];
+          const mwx = mw[0] - weapon.grip[0],
+            mwy = mw[1] - weapon.grip[1];
           spawnDroppedMag(gripWX + (mwx * ac - mwy * as), gripWY + (mwx * as + mwy * ac));
           magDropped = true;
         }
@@ -1451,9 +2235,19 @@
           const fdy = weapon.foreGrip[1] - weapon.grip[1];
           let foreWX = gripWX + (fdx * ac - fdy * as);
           let foreWY = gripWY + (fdx * as + fdy * ac);
-          if (rp) { foreWX += rp.dx; foreWY += rp.dy; }
-          const supF = solveArm(supSh.x, supSh.y, foreWX, foreWY,
-            T.supElbowDir, REST.upperArm * T.armLen, REST.forearm * T.armLen);
+          if (rp) {
+            foreWX += rp.dx;
+            foreWY += rp.dy;
+          }
+          const supF = solveArm(
+            supSh.x,
+            supSh.y,
+            foreWX,
+            foreWY,
+            T.supElbowDir,
+            REST.upperArm * T.armLen,
+            REST.forearm * T.armLen,
+          );
           drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
           drawShirtWaistFill(j, z);
           drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
@@ -1509,14 +2303,14 @@
         const now = performance.now() / 1000;
         for (let i = 0; i < n; i++) {
           const f = (i / n) * 0.55; // smoke hangs over the first half of the path
-          const near = 1 - i / n;   // 1 at the muzzle .. 0 down-range
+          const near = 1 - i / n; // 1 at the muzzle .. 0 down-range
           smokePuffs.push({
             wx: x0 + (x1 - x0) * f + (Math.random() - 0.5) * 3,
             depth: d0 + (d1 - d0) * f,
             h: h0 + (h1 - h0) * f + (Math.random() - 0.5) * 1.5,
             spawnT: now,
             life: 0.4 + near * 0.35 + Math.random() * 0.15, // longer near the muzzle
-            grow: 7 + near * 5,                              // bigger bloom near the muzzle
+            grow: 7 + near * 5, // bigger bloom near the muzzle
             shape: SMOKE_SHAPES[Math.floor(Math.random() * SMOKE_SHAPES.length)],
           });
         }
@@ -1528,8 +2322,8 @@
         for (const s of smokePuffs) {
           const age = t - s.spawnT;
           if (age > s.life) continue;
-          const k = 1 - age / s.life;          // 1 fresh .. 0 gone
-          const exp = 1 + age * s.grow;        // expanding bloom (screen px)
+          const k = 1 - age / s.life; // 1 fresh .. 0 gone
+          const exp = 1 + age * s.grow; // expanding bloom (screen px)
           const baseX = sx(s.wx);
           const baseY = Math.round(sy(s.depth) - (s.h + age * 7) * z); // drifts up
           const alpha = (k * 0.45).toFixed(3);
@@ -1544,8 +2338,11 @@
       function drawSlashArc(t, z) {
         if (!slashArc) return;
         const age = t - slashArc.spawnT;
-        if (age > slashArc.life) { slashArc = null; return; }
-        const k = 1 - age / slashArc.life;          // 1 fresh .. 0 gone
+        if (age > slashArc.life) {
+          slashArc = null;
+          return;
+        }
+        const k = 1 - age / slashArc.life; // 1 fresh .. 0 gone
         const pts = slashArc.pts;
         const n = pts.length;
         const blk = Math.ceil(z);
@@ -1555,7 +2352,8 @@
         // white core, thicker + brighter toward the leading (newest)
         // end, fading fast.
         const stamp = (px, py, lead) => {
-          const x = Math.round(px), y = Math.round(py);
+          const x = Math.round(px),
+            y = Math.round(py);
           ctx.fillStyle = `rgba(255,178,86,${(k * 0.5 * (0.35 + 0.65 * lead)).toFixed(3)})`;
           ctx.fillRect(x - off, y - off, halo, halo);
           ctx.fillStyle = `rgba(255,255,255,${(k * (0.45 + 0.55 * lead)).toFixed(3)})`;
@@ -1584,11 +2382,15 @@
           const headX = Math.round(sx(wx));
           const headY = Math.round(sy(depth) - h * z);
           // Flight direction in screen space (muzzle -> target).
-          const s0x = sx(b.x0), s0y = sy(b.d0) - b.h0 * z;
-          const ex = sx(b.x1), ey = sy(b.d1) - b.h1 * z;
-          let dx = ex - s0x, dy = ey - s0y;
+          const s0x = sx(b.x0),
+            s0y = sy(b.d0) - b.h0 * z;
+          const ex = sx(b.x1),
+            ey = sy(b.d1) - b.h1 * z;
+          let dx = ex - s0x,
+            dy = ey - s0y;
           const len = Math.hypot(dx, dy) || 1;
-          dx /= len; dy /= len;
+          dx /= len;
+          dy /= len;
           // Detailed pixel bullet: white-hot tip tapering to an orange
           // tail, blocks stepped backward by one pixel-unit along -dir.
           const body = ['#fffbe6', '#ffe79a', '#ffc24f', '#ff8a2a'];
@@ -1631,7 +2433,8 @@
         actors.push({ kind: 'p', y: player.y });
         actors.sort((a, b) => a.y - b.y);
         for (const a of actors) {
-          if (a.kind === 'e') drawEnemy(a.e); else drawPlayer();
+          if (a.kind === 'e') drawEnemy(a.e);
+          else drawPlayer();
         }
         const fxT = performance.now() / 1000;
         drawSmoke(fxT, pose.zoom);
@@ -1644,43 +2447,82 @@
       // =========================================================
       // Joystick (bottom 56% spawns a floating stick)
       // =========================================================
-      const joy = { active: false, pointerId: null, baseX: 0, baseY: 0, knobX: 0, knobY: 0, nx: 0, ny: 0, mag: 0 };
+      const joy = {
+        active: false,
+        pointerId: null,
+        baseX: 0,
+        baseY: 0,
+        knobX: 0,
+        knobY: 0,
+        nx: 0,
+        ny: 0,
+        mag: 0,
+      };
       const joyZone = document.getElementById('joystick-zone');
       const joyVisual = document.getElementById('joystick-visual');
       const joyKnob = joyVisual.querySelector('.knob');
 
       function updateJoyVisual() {
-        if (!joy.active) { joyVisual.classList.remove('active'); return; }
+        if (!joy.active) {
+          joyVisual.classList.remove('active');
+          return;
+        }
         joyVisual.classList.add('active');
         joyVisual.style.left = joy.baseX + 'px';
         joyVisual.style.top = joy.baseY + 'px';
         joyKnob.style.transform = `translate(${joy.knobX - joy.baseX}px, ${joy.knobY - joy.baseY}px)`;
       }
       function updateJoyOutput() {
-        const dx = joy.knobX - joy.baseX, dy = joy.knobY - joy.baseY;
+        const dx = joy.knobX - joy.baseX,
+          dy = joy.knobY - joy.baseY;
         const dist = Math.sqrt(dx * dx + dy * dy);
         const clamped = Math.min(dist, TUNING.JOY_RADIUS);
-        if (dist > 0) { joy.nx = (dx / dist) * (clamped / TUNING.JOY_RADIUS); joy.ny = (dy / dist) * (clamped / TUNING.JOY_RADIUS); }
-        else { joy.nx = 0; joy.ny = 0; }
+        if (dist > 0) {
+          joy.nx = (dx / dist) * (clamped / TUNING.JOY_RADIUS);
+          joy.ny = (dy / dist) * (clamped / TUNING.JOY_RADIUS);
+        } else {
+          joy.nx = 0;
+          joy.ny = 0;
+        }
         joy.mag = clamped / TUNING.JOY_RADIUS;
-        if (joy.mag < TUNING.DEAD_ZONE) { joy.nx = 0; joy.ny = 0; joy.mag = 0; }
-        if (dist > TUNING.JOY_RADIUS) { joy.knobX = joy.baseX + (dx / dist) * TUNING.JOY_RADIUS; joy.knobY = joy.baseY + (dy / dist) * TUNING.JOY_RADIUS; }
+        if (joy.mag < TUNING.DEAD_ZONE) {
+          joy.nx = 0;
+          joy.ny = 0;
+          joy.mag = 0;
+        }
+        if (dist > TUNING.JOY_RADIUS) {
+          joy.knobX = joy.baseX + (dx / dist) * TUNING.JOY_RADIUS;
+          joy.knobY = joy.baseY + (dy / dist) * TUNING.JOY_RADIUS;
+        }
       }
       joyZone.addEventListener('pointerdown', (e) => {
         if (joy.active) return;
         e.preventDefault();
-        joy.active = true; joy.pointerId = e.pointerId;
-        joy.baseX = e.clientX; joy.baseY = e.clientY; joy.knobX = e.clientX; joy.knobY = e.clientY;
-        updateJoyOutput(); updateJoyVisual();
+        joy.active = true;
+        joy.pointerId = e.pointerId;
+        joy.baseX = e.clientX;
+        joy.baseY = e.clientY;
+        joy.knobX = e.clientX;
+        joy.knobY = e.clientY;
+        updateJoyOutput();
+        updateJoyVisual();
         joyZone.setPointerCapture(e.pointerId);
       });
       joyZone.addEventListener('pointermove', (e) => {
         if (!joy.active || e.pointerId !== joy.pointerId) return;
-        joy.knobX = e.clientX; joy.knobY = e.clientY; updateJoyOutput(); updateJoyVisual();
+        joy.knobX = e.clientX;
+        joy.knobY = e.clientY;
+        updateJoyOutput();
+        updateJoyVisual();
       });
       function endJoy(e) {
         if (!joy.active || e.pointerId !== joy.pointerId) return;
-        joy.active = false; joy.pointerId = null; joy.nx = 0; joy.ny = 0; joy.mag = 0; updateJoyVisual();
+        joy.active = false;
+        joy.pointerId = null;
+        joy.nx = 0;
+        joy.ny = 0;
+        joy.mag = 0;
+        updateJoyVisual();
       }
       joyZone.addEventListener('pointerup', endJoy);
       joyZone.addEventListener('pointercancel', endJoy);
@@ -1698,56 +2540,61 @@
         weaponIdx = (weaponIdx + 1) % WEAPONS.length;
         refreshWeaponHud();
       });
+      document.getElementById('surface-btn').addEventListener('click', cycleSurface);
+      {
+        const lbl = document.getElementById('surface-label');
+        if (lbl && surfaces.length) lbl.textContent = surfaces[0].name || '';
+      }
 
       // ---- tuning sliders -------------------------------------------
       // Movement feel + cadence + hysteresis on top; arena/sprite next;
       // joystick/dead-zone at the bottom. Each row dispatches 'input'
       // live, so the prototype responds without restart.
       const SLIDER_DEFS = [
-        { key: 'MAX_SPEED',         min: 60,  max: 220, step: 5    },
-        { key: 'ACCEL',             min: 4,   max: 30,  step: 1    },
-        { key: 'FACING_LERP',       min: 4,   max: 30,  step: 1    },
-        { key: 'AIM_LERP',          min: 3,   max: 30,  step: 1    },
-        { key: 'SHAKE_FIRE',        min: 0,   max: 1,   step: 0.05 },
-        { key: 'SHAKE_MELEE',       min: 0,   max: 1,   step: 0.05 },
-        { key: 'HITSTOP',           min: 0,   max: 0.12, step: 0.01 },
-        { key: 'SHAKE_MAX',         min: 0,   max: 8,   step: 0.5  },
-        { key: 'SHAKE_DECAY',       min: 2,   max: 16,  step: 0.5  },
-        { key: 'VISUAL_SPEED_LERP', min: 4,   max: 30,  step: 1    },
-        { key: 'WALK_SPEED',        min: 1,   max: 5,   step: 0.1  },
-        { key: 'DIST_PER_CYCLE',    min: 14,  max: 100, step: 2    },
-        { key: 'IDLE_THRESHOLD',    min: 1,   max: 15,  step: 1    },
-        { key: 'WALK_ENTER',        min: 5,   max: 30,  step: 1    },
-        { key: 'FACING_FLIP',       min: 5,   max: 30,  step: 1    },
-        { key: 'CAM_FOLLOW_LERP',   min: 4,   max: 30,  step: 1    },
-        { key: 'LOOKAHEAD',         min: 0,   max: 40,  step: 1    },
-        { key: 'LOOKAHEAD_LERP',    min: 1,   max: 14,  step: 0.5  },
-        { key: 'SPEED_LINE_MIN',    min: 30,  max: 180, step: 5    },
-        { key: 'CAM_BOB',           min: 0,   max: 4,   step: 0.25 },
-        { key: 'STEP_WEIGHT',       min: 0,   max: 3,   step: 0.25 },
-        { key: 'STEP_DECAY',        min: 4,   max: 30,  step: 1    },
-        { key: 'START_SQUASH',      min: 0,   max: 0.2, step: 0.01 },
-        { key: 'STOP_STRETCH',      min: 0,   max: 0.2, step: 0.01 },
-        { key: 'SQUASH_DUR',        min: 0.06, max: 0.3, step: 0.01 },
-        { key: 'SKID_THRESHOLD',    min: 200, max: 1500, step: 50  },
-        { key: 'SKID_MIN_SPEED',    min: 20,  max: 120, step: 5    },
-        { key: 'ZOOM',              min: 2,   max: 5,   step: 0.5  },
-        { key: 'CORRIDOR_TOP',      min: 100, max: 320, step: 5    },
-        { key: 'CORRIDOR_BOTTOM',   min: 200, max: 440, step: 5    },
-        { key: 'JOY_RADIUS',        min: 40,  max: 100, step: 5    },
-        { key: 'DEAD_ZONE',         min: 0.02, max: 0.2, step: 0.01 },
+        { key: 'MAX_SPEED', min: 60, max: 220, step: 5 },
+        { key: 'ACCEL', min: 4, max: 30, step: 1 },
+        { key: 'FACING_LERP', min: 4, max: 30, step: 1 },
+        { key: 'AIM_LERP', min: 3, max: 30, step: 1 },
+        { key: 'SHAKE_FIRE', min: 0, max: 1, step: 0.05 },
+        { key: 'SHAKE_MELEE', min: 0, max: 1, step: 0.05 },
+        { key: 'HITSTOP', min: 0, max: 0.12, step: 0.01 },
+        { key: 'SHAKE_MAX', min: 0, max: 8, step: 0.5 },
+        { key: 'SHAKE_DECAY', min: 2, max: 16, step: 0.5 },
+        { key: 'VISUAL_SPEED_LERP', min: 4, max: 30, step: 1 },
+        { key: 'WALK_SPEED', min: 1, max: 5, step: 0.1 },
+        { key: 'DIST_PER_CYCLE', min: 14, max: 100, step: 2 },
+        { key: 'IDLE_THRESHOLD', min: 1, max: 15, step: 1 },
+        { key: 'WALK_ENTER', min: 5, max: 30, step: 1 },
+        { key: 'FACING_FLIP', min: 5, max: 30, step: 1 },
+        { key: 'CAM_FOLLOW_LERP', min: 4, max: 30, step: 1 },
+        { key: 'LOOKAHEAD', min: 0, max: 40, step: 1 },
+        { key: 'LOOKAHEAD_LERP', min: 1, max: 14, step: 0.5 },
+        { key: 'SPEED_LINE_MIN', min: 30, max: 180, step: 5 },
+        { key: 'CAM_BOB', min: 0, max: 4, step: 0.25 },
+        { key: 'STEP_WEIGHT', min: 0, max: 3, step: 0.25 },
+        { key: 'STEP_DECAY', min: 4, max: 30, step: 1 },
+        { key: 'START_SQUASH', min: 0, max: 0.2, step: 0.01 },
+        { key: 'STOP_STRETCH', min: 0, max: 0.2, step: 0.01 },
+        { key: 'SQUASH_DUR', min: 0.06, max: 0.3, step: 0.01 },
+        { key: 'SKID_THRESHOLD', min: 200, max: 1500, step: 50 },
+        { key: 'SKID_MIN_SPEED', min: 20, max: 120, step: 5 },
+        { key: 'ZOOM', min: 2, max: 5, step: 0.5 },
+        { key: 'CORRIDOR_TOP', min: 100, max: 320, step: 5 },
+        { key: 'CORRIDOR_BOTTOM', min: 200, max: 440, step: 5 },
+        { key: 'JOY_RADIUS', min: 40, max: 100, step: 5 },
+        { key: 'DEAD_ZONE', min: 0.02, max: 0.2, step: 0.01 },
         // --- gameplay ---
-        { key: 'PLAYER_HP',         min: 20,  max: 200, step: 10   },
-        { key: 'ENEMY_HP',          min: 10,  max: 100, step: 5    },
-        { key: 'ENEMY_SPEED',       min: 10,  max: 120, step: 5    },
-        { key: 'ENEMY_CONTACT_RANGE', min: 8, max: 40,  step: 2    },
-        { key: 'ENEMY_DMG',         min: 1,   max: 20,  step: 1    },
-        { key: 'ENEMY_HIT_CD',      min: 0.2, max: 2.0, step: 0.1  },
-        { key: 'SPAWN_INTERVAL',    min: 0.5, max: 6.0, step: 0.25 },
-        { key: 'MAX_ENEMIES',       min: 1,   max: 20,  step: 1    },
-        { key: 'PICKUP_RADIUS',     min: 8,   max: 40,  step: 2    },
-        { key: 'HEAL_AMOUNT',       min: 5,   max: 50,  step: 5    },
-        { key: 'AMMO_AMOUNT',       min: 1,   max: 20,  step: 1    },
+        { key: 'PLAYER_HP', min: 20, max: 200, step: 10 },
+        { key: 'ENEMY_HP', min: 10, max: 100, step: 5 },
+        { key: 'ENEMY_SPEED', min: 10, max: 120, step: 5 },
+        { key: 'ENEMY_CONTACT_RANGE', min: 8, max: 40, step: 2 },
+        { key: 'ENEMY_DMG', min: 1, max: 20, step: 1 },
+        { key: 'ENEMY_HIT_CD', min: 0.2, max: 2.0, step: 0.1 },
+        { key: 'SPAWN_INTERVAL', min: 0.5, max: 6.0, step: 0.25 },
+        { key: 'MAX_ENEMIES', min: 1, max: 20, step: 1 },
+        { key: 'PICKUP_RADIUS', min: 8, max: 40, step: 2 },
+        { key: 'HEAL_AMOUNT', min: 5, max: 50, step: 5 },
+        { key: 'AMMO_AMOUNT', min: 1, max: 20, step: 1 },
       ];
       const slidersBox = document.getElementById('sliders');
       function buildSliders() {
@@ -1756,9 +2603,12 @@
           const row = document.createElement('div');
           row.className = 'slider-row';
           const lbl = document.createElement('label');
-          const name = document.createElement('span'); name.textContent = def.key;
-          const val = document.createElement('span'); val.className = 'val';
-          lbl.appendChild(name); lbl.appendChild(val);
+          const name = document.createElement('span');
+          name.textContent = def.key;
+          const val = document.createElement('span');
+          val.className = 'val';
+          lbl.appendChild(name);
+          lbl.appendChild(val);
 
           // Track holds the bar, fill and thumb. The thumb is the
           // ONLY interactive element - the track itself is
@@ -1786,7 +2636,7 @@
 
           // ----- value handling -----
           const decimals = (String(def.step).split('.')[1] || '').length;
-          const fmt = (v) => decimals ? v.toFixed(decimals) : String(v);
+          const fmt = (v) => (decimals ? v.toFixed(decimals) : String(v));
 
           function applyValue(v) {
             // Snap to step, clamp to range
@@ -1794,12 +2644,14 @@
             v = Math.max(def.min, Math.min(def.max, v));
             v = +v.toFixed(6); // kill FP noise from rounding
             // Corridor mutual constraint (TOP must stay below BOTTOM)
-            if (def.key === 'CORRIDOR_TOP' && v > TUNING.CORRIDOR_BOTTOM - 30) v = TUNING.CORRIDOR_BOTTOM - 30;
-            if (def.key === 'CORRIDOR_BOTTOM' && v < TUNING.CORRIDOR_TOP + 30) v = TUNING.CORRIDOR_TOP + 30;
+            if (def.key === 'CORRIDOR_TOP' && v > TUNING.CORRIDOR_BOTTOM - 30)
+              v = TUNING.CORRIDOR_BOTTOM - 30;
+            if (def.key === 'CORRIDOR_BOTTOM' && v < TUNING.CORRIDOR_TOP + 30)
+              v = TUNING.CORRIDOR_TOP + 30;
             TUNING[def.key] = v;
             const frac = (v - def.min) / (def.max - def.min);
-            thumb.style.left = (frac * 100) + '%';
-            fill.style.width = (frac * 100) + '%';
+            thumb.style.left = frac * 100 + '%';
+            fill.style.width = frac * 100 + '%';
             val.textContent = fmt(v);
           }
           applyValue(TUNING[def.key]);
@@ -1824,7 +2676,9 @@
           const endDrag = (e) => {
             if (!dragging) return;
             dragging = false;
-            try { thumb.releasePointerCapture(e.pointerId); } catch {}
+            try {
+              thumb.releasePointerCapture(e.pointerId);
+            } catch {}
           };
           thumb.addEventListener('pointerup', endDrag);
           thumb.addEventListener('pointercancel', endDrag);
@@ -1832,13 +2686,22 @@
       }
       buildSliders();
       const tunePanel = document.getElementById('tune-panel');
-      document.getElementById('tune-btn').addEventListener('click', () => tunePanel.classList.remove('hidden'));
-      document.getElementById('tune-close').addEventListener('click', () => tunePanel.classList.add('hidden'));
+      document
+        .getElementById('tune-btn')
+        .addEventListener('click', () => tunePanel.classList.remove('hidden'));
+      document
+        .getElementById('tune-close')
+        .addEventListener('click', () => tunePanel.classList.add('hidden'));
       document.getElementById('copy-tune').addEventListener('click', async () => {
-        const lines = Object.entries(TUNING).map(([k, v]) => `  ${k}: ${v},`).join('\n');
+        const lines = Object.entries(TUNING)
+          .map(([k, v]) => `  ${k}: ${v},`)
+          .join('\n');
         const out = `const TUNING = {\n${lines}\n};`;
-        try { await navigator.clipboard.writeText(out); }
-        catch { window.prompt('Copy this:', out); }
+        try {
+          await navigator.clipboard.writeText(out);
+        } catch {
+          window.prompt('Copy this:', out);
+        }
       });
 
       const hpFill = document.getElementById('hp-fill');
@@ -1852,6 +2715,7 @@
         const t = now / 1000;
         const dt = Math.min(0.05, t - lastT);
         lastT = t;
+        gameClock.update(dt * 1000); // real orbital rate -> true time-of-day in the sky
 
         // Hitstop: on a melee impact the whole sim freezes for a few
         // frames so the blow reads as biting in, not swishing through.
@@ -1892,20 +2756,26 @@
         // Facing hysteresis: only flip when |vx| clearly exceeds the
         // threshold in the OPPOSITE direction. Stops the sprite flipping
         // every frame on a direction reversal.
-        if (player.targetFacingDir > 0 && player.vx < -TUNING.FACING_FLIP) player.targetFacingDir = -1;
-        else if (player.targetFacingDir < 0 && player.vx > TUNING.FACING_FLIP) player.targetFacingDir = 1;
+        if (player.targetFacingDir > 0 && player.vx < -TUNING.FACING_FLIP)
+          player.targetFacingDir = -1;
+        else if (player.targetFacingDir < 0 && player.vx > TUNING.FACING_FLIP)
+          player.targetFacingDir = 1;
         const fl = smoothK(TUNING.FACING_LERP, dt);
         player.renderFacing += (player.targetFacingDir - player.renderFacing) * fl;
         facing = player.renderFacing > 0 ? 1 : -1;
 
         // spawning
         spawnTimer -= dt;
-        if (spawnTimer <= 0) { spawnEnemy(); spawnTimer = TUNING.SPAWN_INTERVAL; }
+        if (spawnTimer <= 0) {
+          spawnEnemy();
+          spawnTimer = TUNING.SPAWN_INTERVAL;
+        }
 
         // enemy AI - approach the player; hit when in contact range
         for (const e of enemies) {
           if (e.dead) continue;
-          const dx = player.x - e.x, dy = player.y - e.y;
+          const dx = player.x - e.x,
+            dy = player.y - e.y;
           const d = Math.sqrt(dx * dx + dy * dy) || 1;
           if (d > TUNING.ENEMY_CONTACT_RANGE) {
             e.x += (dx / d) * TUNING.ENEMY_SPEED * dt;
@@ -1929,7 +2799,11 @@
           // ...and only strike once actually facing it. No shooting (or
           // swinging) over the shoulder - the turn happens first, the
           // hit lands once facing has caught up.
-          if (player.attackCd <= 0 && (w.melee || w.ammo > 0) && facing === player.targetFacingDir) {
+          if (
+            player.attackCd <= 0 &&
+            (w.melee || w.ammo > 0) &&
+            facing === player.targetFacingDir
+          ) {
             doAttack(tgt);
           }
         }
@@ -1949,8 +2823,8 @@
           // in the facing direction) instead of reaching backward, and
           // eases back onto the target as the turn completes.
           if (tgt && facing === (tgt.e.x >= player.x ? 1 : -1)) {
-            const dxScreen = (tgt.e.x - player.x) - facing * at.gunHandX * z;
-            const dyScreen = (tgt.e.y - player.y) + (at.gunHandY - 6) * z;
+            const dxScreen = tgt.e.x - player.x - facing * at.gunHandX * z;
+            const dyScreen = tgt.e.y - player.y + (at.gunHandY - 6) * z;
             targetAim = (Math.atan2(-dyScreen, facing * dxScreen) * 180) / Math.PI;
           }
           aimSmooth += (targetAim - aimSmooth) * smoothK(TUNING.AIM_LERP, dt);
@@ -1966,11 +2840,15 @@
         // pickups - collect when the player walks over them
         for (let i = pickups.length - 1; i >= 0; i--) {
           const p = pickups[i];
-          const dx = p.x - player.x, dy = p.y - player.y;
+          const dx = p.x - player.x,
+            dy = p.y - player.y;
           if (Math.sqrt(dx * dx + dy * dy) <= TUNING.PICKUP_RADIUS) {
-            if (p.type === 'hp') player.hp = Math.min(TUNING.PLAYER_HP, player.hp + TUNING.HEAL_AMOUNT);
-            else { // ammo: refill all ranged weapons a bit
-              for (const ww of WEAPONS) if (!ww.melee) ww.ammo = Math.min(ww.maxAmmo, ww.ammo + TUNING.AMMO_AMOUNT);
+            if (p.type === 'hp')
+              player.hp = Math.min(TUNING.PLAYER_HP, player.hp + TUNING.HEAL_AMOUNT);
+            else {
+              // ammo: refill all ranged weapons a bit
+              for (const ww of WEAPONS)
+                if (!ww.melee) ww.ammo = Math.min(ww.maxAmmo, ww.ammo + TUNING.AMMO_AMOUNT);
             }
             pickups.splice(i, 1);
             refreshWeaponHud();
@@ -1979,13 +2857,23 @@
 
         // cull dead enemies + advance bullets
         for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
-        for (let i = bullets.length - 1; i >= 0; i--) { bullets[i].t += dt; if (bullets[i].t > bullets[i].life) bullets.splice(i, 1); }
-        for (let i = meleeSparks.length - 1; i >= 0; i--) { if (t - meleeSparks[i].spawnT > meleeSparks[i].life) meleeSparks.splice(i, 1); }
-        for (let i = smokePuffs.length - 1; i >= 0; i--) { if (t - smokePuffs[i].spawnT > smokePuffs[i].life) smokePuffs.splice(i, 1); }
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          bullets[i].t += dt;
+          if (bullets[i].t > bullets[i].life) bullets.splice(i, 1);
+        }
+        for (let i = meleeSparks.length - 1; i >= 0; i--) {
+          if (t - meleeSparks[i].spawnT > meleeSparks[i].life) meleeSparks.splice(i, 1);
+        }
+        for (let i = smokePuffs.length - 1; i >= 0; i--) {
+          if (t - smokePuffs[i].spawnT > smokePuffs[i].life) smokePuffs.splice(i, 1);
+        }
         shakeTrauma = Math.max(0, shakeTrauma - TUNING.SHAKE_DECAY * dt);
 
         // respawn player if dead (prototype: just reset hp)
-        if (player.hp <= 0) { player.hp = TUNING.PLAYER_HP; enemies.length = 0; }
+        if (player.hp <= 0) {
+          player.hp = TUNING.PLAYER_HP;
+          enemies.length = 0;
+        }
 
         // Camera X: damped follow toward player, plus a look-ahead offset
         // that leans in the facing direction. Both are float; camX is
@@ -1996,7 +2884,7 @@
         const lookTarget = player.renderFacing * TUNING.LOOKAHEAD;
         lookAheadX += (lookTarget - lookAheadX) * smoothK(TUNING.LOOKAHEAD_LERP, dt);
         camX = Math.round(camFollowX + lookAheadX);
-        pose.zoom = TUNING.ZOOM;  // live from slider
+        pose.zoom = TUNING.ZOOM; // live from slider
 
         // -----------------------------------------------------------
         // Locomotion juice: per-player bob, step impulse, squash &
@@ -2026,7 +2914,7 @@
         // scuff is a long-lived dark mark on the floor that leaves a
         // trail of recent footsteps behind the walker.
         if (mode === 'walk' && stepIdx > lastStepIdx) {
-          const side = (stepIdx & 1) ? -1 : 1;
+          const side = stepIdx & 1 ? -1 : 1;
           // Dust size + life scale with speed so a slow walk gives a
           // small puff and a sprint kicks up a bigger cloud. variant
           // selects one of three pattern variants for visual variety
@@ -2037,7 +2925,8 @@
             kind: 'dust',
             x: footX,
             y: player.y,
-            t: 0, life: 0.4 + 0.2 * speedFrac, // 0.4-0.6s (visible rise)
+            t: 0,
+            life: 0.4 + 0.2 * speedFrac, // 0.4-0.6s (visible rise)
             size,
             variant: Math.floor(Math.random() * 3),
           });
@@ -2049,7 +2938,8 @@
             kind: 'scuff',
             x: footX,
             y: player.y,
-            t: 0, life: 1.4,
+            t: 0,
+            life: 1.4,
             variant: Math.floor(Math.random() * 4),
           });
           // Step weight - bigger thud at higher speed (positive = rig
@@ -2067,9 +2957,11 @@
         // every frame; squashYScale() returns 1 once t exceeds DUR.
         if (mode !== lastMode) {
           if (lastMode === 'idle' && mode === 'walk') {
-            squash.t = 0; squash.amount = -TUNING.START_SQUASH;
+            squash.t = 0;
+            squash.amount = -TUNING.START_SQUASH;
           } else if (lastMode === 'walk' && mode === 'idle') {
-            squash.t = 0; squash.amount = TUNING.STOP_STRETCH;
+            squash.t = 0;
+            squash.amount = TUNING.STOP_STRETCH;
           }
         }
         lastMode = mode;
@@ -2089,8 +2981,9 @@
             // isn't a perfect line.
             x: player.x - player.renderFacing * (4 + Math.random() * 3) * TUNING.ZOOM,
             y: player.y + (Math.random() - 0.5) * 6,
-            t: 0, life: 0.22 + 0.16 * speedFrac, // 0.22-0.38s
-            size: 1,                              // small wake puff
+            t: 0,
+            life: 0.22 + 0.16 * speedFrac, // 0.22-0.38s
+            size: 1, // small wake puff
             variant: Math.floor(Math.random() * 3),
           });
           // Spawn cadence: 0.18s -> 0.10s as speed scales 0 -> max
@@ -2103,7 +2996,11 @@
         // mark on the floor. No streak - the dust trail IS the skid
         // visual.
         const decelRate = (lastSpeed - speed) / Math.max(0.001, dt);
-        if (decelRate > TUNING.SKID_THRESHOLD && lastSpeed > TUNING.SKID_MIN_SPEED && skidCooldown <= 0) {
+        if (
+          decelRate > TUNING.SKID_THRESHOLD &&
+          lastSpeed > TUNING.SKID_MIN_SPEED &&
+          skidCooldown <= 0
+        ) {
           // Direction the player WAS going (before decel). dust
           // spreads BEHIND the current position (opposite of this).
           const skidFacing = Math.sign(player.vx) || player.renderFacing;
@@ -2118,7 +3015,8 @@
               kind: 'dust',
               x: player.x - skidFacing * distBehind,
               y: player.y + (Math.random() - 0.5) * 6,
-              t: 0, life: 0.5 + Math.random() * 0.3,
+              t: 0,
+              life: 0.5 + Math.random() * 0.3,
               size: 2 + Math.floor(Math.random() * 2), // 2 or 3
               skid: true,
               variant: Math.floor(Math.random() * 3),
@@ -2131,7 +3029,8 @@
             kind: 'scuff',
             x: player.x,
             y: player.y,
-            t: 0, life: 2.0,
+            t: 0,
+            life: 2.0,
             variant: 4,
           });
           skidCooldown = 0.3;
@@ -2148,7 +3047,7 @@
         render();
 
         // hud
-        hpFill.style.width = (player.hp / TUNING.PLAYER_HP * 100) + '%';
+        hpFill.style.width = (player.hp / TUNING.PLAYER_HP) * 100 + '%';
         enemyCnt.textContent = enemies.length;
         ammoTxt.textContent = w.melee ? '-- melee --' : `${w.ammo} / ${w.maxAmmo}`;
 
