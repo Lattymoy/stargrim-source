@@ -1203,7 +1203,13 @@
           maxOffY = H * TUNING.OFF_Y,
           shipBaseY = H * TUNING.SHIP_Y_FRAC;
         if (joy.active) {
-          S.shipVelX += (joy.inputX * maxOffX - S.shipOffX) * TUNING.SHIP_ACCEL;
+          // In the engaged duel, left/right is PURE FLANK (it orbits the camera, so
+          // the dust + stars pan). Driving the ship's lateral screen-offset with the
+          // same input slid the ship in lockstep with that pan and visually cancelled
+          // it, so the dust only read as moving on the vertical dodge. Centre the X
+          // offset in a duel; up/down stays the vertical dodge.
+          const xTarget = mode === 'combat' && engaged ? 0 : joy.inputX * maxOffX;
+          S.shipVelX += (xTarget - S.shipOffX) * TUNING.SHIP_ACCEL;
           S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL;
         } else {
           S.shipVelX -= S.shipOffX * TUNING.SHIP_RETURN;
