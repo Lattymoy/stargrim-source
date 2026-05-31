@@ -1496,6 +1496,15 @@
         NEAR_CREST: 26, // max crest height (px) where it's a rock wall
         NEAR_STRATA_MUL: 0.2, // horizontal rock-strata banding
         NEAR_BOULDER_MUL: 0.5, // scattered boulder formations
+        // foreground rock formations / canyon walls that rise ABOVE the walk
+        // line and OCCLUDE the player (drawn after actors). Sparse.
+        FORM_SPAN: 200, // world-px spacing between formation slots
+        FORM_GAP: 50, // % of slots left empty (gaps between formations)
+        FORM_MUL: 0.44, // body brightness (nearest layer -> a touch darker)
+        FORM_W_MIN: 16,
+        FORM_W_MAX: 48,
+        FORM_PEAK_MIN: 30, // min px the peak rises ABOVE the near edge (bot)
+        FORM_PEAK_MAX: 205, // tall ones reach up like canyon walls
       };
       // Sun lighting + base palette stashed by drawSky each frame so the ground +
       // outskirts share ONE consistent light (drawSky runs first in drawArena).
@@ -1819,6 +1828,59 @@
           ctx.fillStyle = `rgb(${capCol[0]},${capCol[1]},${capCol[2]})`;
           ctx.fillRect(x, bot, 2, 2); // lit top edge of the crest
           ctx.fillStyle = groundShade(base, SURF.NEAR_CREST_MUL);
+        }
+      }
+      // Foreground rock formations / canyon walls that rise ABOVE the walk line.
+      // Drawn AFTER the actors (front pass) so the player occludes behind them.
+      // Anchored at the bottom, scroll 1:1 with the ground, seeded + sparse.
+      function drawNearFormations() {
+        const bot = TUNING.CORRIDOR_BOTTOM,
+          top = TUNING.CORRIDOR_TOP;
+        const camFloat = camFollowX + lookAheadX;
+        const base = SURF_LIGHT.base;
+        const bodyC = groundShadeRGB(base, SURF.FORM_MUL);
+        const litC = groundShadeRGB(base, SURF.FORM_MUL * 1.55);
+        const shdC = groundShadeRGB(base, SURF.FORM_MUL * 0.5);
+        const sunLeft = SURF_LIGHT.sunX < W / 2;
+        const span = SURF.FORM_SPAN;
+        const cw = Math.ceil(camFloat);
+        const first = cw - span * 2;
+        for (let wx = first - (((first % span) + span) % span); wx < cw + W + span; wx += span) {
+          const hsh = hashStr('frm' + wx);
+          if (hsh % 100 < SURF.FORM_GAP) continue; // gaps -> open stretches
+          const fw = SURF.FORM_W_MIN + ((hsh >> 5) % (SURF.FORM_W_MAX - SURF.FORM_W_MIN));
+          const fx = wx - camFloat + (hsh % span);
+          if (fx < -fw - 24 || fx > W + fw + 24) continue;
+          const peakAbove =
+            SURF.FORM_PEAK_MIN + ((hsh >> 9) % (SURF.FORM_PEAK_MAX - SURF.FORM_PEAK_MIN));
+          const peakY = Math.max(top - 6, bot - peakAbove);
+          const baseY = H + 4; // anchored below the screen edge
+          const segs = 11;
+          for (let i = 0; i < segs; i++) {
+            const f0 = i / segs;
+            const y0 = Math.round(baseY + (peakY - baseY) * f0);
+            const y1 = Math.round(baseY + (peakY - baseY) * ((i + 1) / segs));
+            const taper = 1 - f0 * 0.55; // narrows toward the peak
+            const jit = (hashStr('fj' + wx + i) % 7) - 3; // craggy edges
+            const w = Math.max(4, fw * taper + jit);
+            const x = Math.round(fx - w / 2);
+            const h = Math.max(1, y0 - y1);
+            const le = Math.max(2, Math.round(w * 0.22));
+            ctx.fillStyle = `rgb(${bodyC[0]},${bodyC[1]},${bodyC[2]})`;
+            ctx.fillRect(x, y1, Math.round(w), h);
+            ctx.fillStyle = `rgb(${shdC[0]},${shdC[1]},${shdC[2]})`;
+            ctx.fillRect(sunLeft ? x + Math.round(w) - le : x, y1, le, h);
+            ctx.fillStyle = `rgb(${litC[0]},${litC[1]},${litC[2]})`;
+            ctx.fillRect(sunLeft ? x : x + Math.round(w) - le, y1, le, h);
+          }
+          // lit cap at the peak
+          ctx.fillStyle = `rgb(${litC[0]},${litC[1]},${litC[2]})`;
+          ctx.fillRect(
+            Math.round(fx - Math.max(4, fw * 0.45) / 2),
+            peakY,
+            Math.max(4, fw * 0.45),
+            2,
+          );
         }
       }
       function cycleSurface() {
@@ -2644,6 +2706,8 @@
         drawBullets();
         drawSlashArc(fxT, pose.zoom);
         drawMeleeSparks(fxT, pose.zoom);
+        // foreground rock formations — front pass: occlude the player + enemies
+        drawNearFormations();
         ctx.restore();
       }
 
