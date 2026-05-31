@@ -364,6 +364,7 @@
       import { computeOrbits } from '../src/space/orbitalMechanics.js';
       import { gameClock } from '../src/space/gameClock.js';
       import { renderBody } from '../src/space/celestial/index.js';
+      import { generateShip, defaultShipSpec } from '../src/sprite/ship/index.js';
 
       const canvas = document.getElementById('stage');
       const ctx = canvas.getContext('2d');
@@ -1324,8 +1325,15 @@
 
       // --- player -----------------------------------------------------
       // x = world horizontal (scrolls), y = depth within corridor (0..DEPTH).
+      // Level start: a hard LEFT boundary. The player spawns just right of a rock
+      // cliff at WORLD_LEFT and can't walk past it, so the only way is right.
+      const WORLD_LEFT = 0; // world x of the boundary (the cliff's right face)
+      const PLAYER_START_X = 96; // spawn against the wall
+      const PLAYER_LEFT_MARGIN = 24; // player.x can't go below WORLD_LEFT + this
+      const WALL_FACE_SX = 76; // wall's right face screen-x at the leftmost camera clamp
+      const camLeftMin = () => (W >> 1) - WALL_FACE_SX; // min camFollowX (don't reveal past the wall)
       const player = {
-        x: 0,
+        x: PLAYER_START_X,
         y: corridorDepth() * 0.5,
         vx: 0,
         vy: 0,
@@ -1366,7 +1374,7 @@
       // is the rounded integer used for actor rendering. Floor stripes
       // use the float (sub-pixel) so the ground glides between steps.
       let camX = 0;
-      let camFollowX = 0;
+      let camFollowX = (W >> 1) - WALL_FACE_SX; // start at the left clamp (wall visible)
       let lookAheadX = 0;
       let visualSpeed = 0;
       let lastWalkPhase = 0;
@@ -1394,7 +1402,8 @@
         if (enemies.length >= TUNING.MAX_ENEMIES) return;
         // spawn just off either screen edge, at a random corridor depth
         const side = Math.random() < 0.5 ? -1 : 1;
-        const ex = player.x + side * (W / 2 + 30);
+        let ex = player.x + side * (W / 2 + 30);
+        if (ex < WORLD_LEFT + 40) ex = player.x + (W / 2 + 30); // never spawn in the wall
         const ey = Math.random() * corridorDepth();
         const hp = TUNING.ENEMY_HP;
         enemies.push({ x: ex, y: ey, hp, maxHp: hp, hitCd: 0, dead: false });
@@ -2233,6 +2242,100 @@
         ctx.fillRect(-M, bot - PX, W + 2 * M, PX);
       }
 
+      // --- landed ship: the side sprite the player arrived in, parked in the
+      // distance near the start. Lit + hazed to the scene (so it's dark at night),
+      // re-baked when the surface changes. World-anchored; the player walks past it.
+      const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
+      const SHIP_WORLD_X = 250; // world x — a distant landmark ahead of the start
+      const SHIP_DEPTH = 28; // corridor depth (small = far up the ground plane)
+      const SHIP_SCALE = 2; // texel px per ship cell
+      let shipBakedFor = -2;
+      let shipRuns = [];
+      function parseHex(h) {
+        const n = parseInt(h[0] === '#' ? h.slice(1) : h, 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+      function bakeLandedShip() {
+        const horiz = SURF_LIGHT.horiz,
+          day = SURF_LIGHT.day,
+          n = SURF_LIGHT.night;
+        const lit = 0.34 + 0.66 * day;
+        shipRuns = landedShip.runs.map((r) => {
+          let c = parseHex(r.c);
+          c = [c[0] * lit, c[1] * lit, c[2] * lit];
+          c = [
+            c[0] * (1 - n) + (c[0] * 0.4 + 12) * n,
+            c[1] * (1 - n) + (c[1] * 0.45 + 16) * n,
+            c[2] * (1 - n) + (c[2] * 0.6 + 34) * n,
+          ];
+          c = mixC(c, horiz, 0.18); // distance haze blends it into the scene
+          return { x: r.x, y: r.y, w: r.w, c: rgbOf(c) };
+        });
+        shipBakedFor = surfaceIdx;
+      }
+      function drawLandedShip() {
+        const S = SHIP_SCALE,
+          wpx = landedShip.w * S;
+        const baseX = sx(SHIP_WORLD_X);
+        if (baseX < -wpx || baseX > W + wpx) return; // off-screen
+        if (shipBakedFor !== surfaceIdx) bakeLandedShip();
+        const groundY = sy(SHIP_DEPTH);
+        // contact shadow (matches the actor shadow style)
+        ctx.fillStyle = 'rgba(0,0,0,0.26)';
+        ctx.beginPath();
+        ctx.ellipse(baseX, groundY + 1, wpx * 0.4, S * 1.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        for (const r of shipRuns) {
+          ctx.fillStyle = r.c;
+          ctx.fillRect(baseX + r.x * S, groundY - (r.y + 1) * S, r.w * S, S);
+        }
+      }
+
+      // Left-boundary cliff at WORLD_LEFT — a tall rock wall the player starts
+      // against and cannot cross. Craggy, world-anchored right edge so it scrolls
+      // naturally; strata + face light + per-surface accents; only drawn while
+      // on-screen. Covers the background layers on the left.
+      function drawLeftWall(M) {
+        if (sx(WORLD_LEFT + 10) <= -M) return; // scrolled off the left -> nothing to draw
+        const kind = SURF_LIGHT.kind;
+        const sunLeft = SURF_LIGHT.sunX < W / 2; // sun behind the wall -> face is shadowed
+        const faceS = sunLeft ? RAMP_S[1] : RAMP_S[4];
+        const rimS = sunLeft ? RAMP_S[2] : RAMP_S[5];
+        const edgeAt = (y) => (fnoise(y * 0.05, 900, 3) - 0.5) * 12; // ±6px craggy world x
+        const yTop = qz(-M),
+          yBot = H + M;
+        for (let y = yTop; y < yBot; y += PX) {
+          const fxw = sx(WORLD_LEFT + edgeAt(y));
+          if (fxw <= -M) continue;
+          const w = fxw + M;
+          ctx.fillStyle = RAMP_S[1];
+          ctx.fillRect(-M, y, w, PX); // body
+          const band = Math.min(w, PX * 4);
+          ctx.fillStyle = faceS;
+          ctx.fillRect(fxw - band, y, band, PX); // lit/shadow face
+          ctx.fillStyle = rimS;
+          ctx.fillRect(fxw - PX, y, PX, PX); // rim
+          // craggy pock / type accent (world-anchored in Y)
+          if ((ihash(900, y) & 15) < 3) {
+            const px = qz(-M + (ihash(901, y) % Math.max(PX, w)));
+            if (kind === 'scorched') ctx.fillStyle = EMBER_S;
+            else if (kind === 'ice' && ihash(903, y) & 1) ctx.fillStyle = ACCENT_S;
+            else ctx.fillStyle = RAMP_S[0];
+            ctx.fillRect(px, y, PX, PX);
+          }
+        }
+        // stratified rock layers across the cliff
+        for (let s = qz(-M + 20); s < yBot; s += 26) {
+          const yy = qz(s + (fnoise(s * 0.1, 902, 2) - 0.5) * 6);
+          const fxw = sx(WORLD_LEFT + edgeAt(yy));
+          if (fxw <= -M) continue;
+          ctx.fillStyle = RAMP_S[0];
+          ctx.fillRect(-M, yy, fxw + M, PX);
+          ctx.fillStyle = RAMP_S[2];
+          ctx.fillRect(-M, yy - PX, fxw + M, PX); // lit lip above the stratum
+        }
+      }
+
       // =========================================================
       // Rendering
       // =========================================================
@@ -2251,8 +2354,12 @@
         drawOutskirts(top, camFloat);
         // the walkable ground you stand on — themed + detailed per surface
         drawGround(top, bot, camFloat, M);
+        // the player's landed ship, parked in the distance near the start
+        drawLandedShip();
         // near terrain (the bottom band) — its own zone (future caves/settlements)
         drawNearTerrain(bot, H, camFloat, M);
+        // left-boundary cliff (only while on-screen near the start)
+        drawLeftWall(M);
       }
 
       function drawShadow(scrX, scrY, r) {
@@ -3312,6 +3419,7 @@
         player.vy += (player.targetVy - player.vy) * a;
         player.x += player.vx * dt;
         player.y += player.vy * dt;
+        player.x = Math.max(player.x, WORLD_LEFT + PLAYER_LEFT_MARGIN); // can't cross the wall
         player.y = Math.max(0, Math.min(corridorDepth(), player.y)); // clamp to corridor
         const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
         // Idle/walk hysteresis: enter walk above WALK_ENTER, drop to
@@ -3455,6 +3563,7 @@
         // float (sub-pixel) so the ground glides smoothly even when
         // the integer camera step is uneven.
         camFollowX += (player.x - camFollowX) * smoothK(TUNING.CAM_FOLLOW_LERP, dt);
+        camFollowX = Math.max(camFollowX, camLeftMin()); // don't scroll past the left wall
         const lookTarget = player.renderFacing * TUNING.LOOKAHEAD;
         lookAheadX += (lookTarget - lookAheadX) * smoothK(TUNING.LOOKAHEAD_LERP, dt);
         camX = Math.round(camFollowX + lookAheadX);
