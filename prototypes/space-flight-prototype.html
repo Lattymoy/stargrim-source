@@ -676,10 +676,19 @@
           projected.push({ obj, screenX, screenY, drawSize, vy });
         }
         projected.sort((a, b) => b.vy - a.vy);
-        // the star's on-screen position lights every other body (the lit side
-        // faces the star). If the star is off-screen/behind, bodies keep their
-        // default light rather than snapping.
-        const starP = projected.find((p) => p.obj.type === 'star');
+        // Project the STAR's position independently of the cull, so bodies stay
+        // lit from the star even when the star itself is off-screen/behind the
+        // camera (otherwise lighting would snap to default as you fly past it).
+        let starScreen = null;
+        if (system.center) {
+          const sdx = system.center.x - camX,
+            sdy = system.center.y - camY;
+          const svx = sdx * sinA - sdy * cosA;
+          const svy = sdx * cosA + sdy * sinA;
+          // use a small epsilon so a star directly behind still gives a stable dir
+          const sv = Math.abs(svy) < 0.05 ? (svy < 0 ? -0.05 : 0.05) : svy;
+          starScreen = { x: W / 2 + (svx / sv) * W * 0.45, y: vpY + (H * 0.35) / sv };
+        }
         for (const p of projected) {
           const { obj, screenX, screenY, drawSize } = p;
           const [r, g, b] = obj.color || [200, 200, 200];
@@ -694,9 +703,9 @@
           // light angle = on-screen direction from this body toward the star
           // (degrees, +x right / +y down — the disc convention in renderLitBody)
           let lightAngle = null;
-          if (starP && obj.type !== 'star') {
+          if (starScreen && obj.type !== 'star') {
             lightAngle =
-              (Math.atan2(starP.screenY - screenY, starP.screenX - screenX) * 180) / Math.PI;
+              (Math.atan2(starScreen.y - screenY, starScreen.x - screenX) * 180) / Math.PI;
           }
 
           // live render at the body's current rotation/time (animated, 1:1 editor)
