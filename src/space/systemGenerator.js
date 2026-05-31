@@ -469,9 +469,9 @@ export function generateSystem(seed) {
       planet.moon = {
         id: `moon_${i}`,
         name: generateMoonName(name, rng),
-        size: Math.round(18 + rng() * 14), // 18-32
+        size: Math.round(28 + rng() * 14), // 28-42 (moon-class, smaller than a planet)
         color: [120, 120, 110],
-        collisionRadius: 4,
+        collisionRadius: 12, // ~matches the moon visual radius (scale.js 'moon')
         orbitRadius: Math.round(22 + rng() * 14), // 22-36
         orbitPeriod: moonPeriod,
         rotationPeriod: moonPeriod, // tidally locked
