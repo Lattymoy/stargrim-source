@@ -225,7 +225,7 @@ export function clampPanX(panPx, bounds, W, zoom, opts = {}) {
  * The pan offset (screen px) that places a body's x at `focusFrac` of the width,
  * clamped to the pan limits. Used to ease a tapped body toward a focal point.
  * Mirrors fitView's left-anchor transform: toX(wx) = pad - minX*zoom + pan + wx*zoom.
- * @param {number} focusFrac 0..1 (default 0.5 = centred)
+ * @param {object} [opts] - { pad, focusFrac } focusFrac 0..1 (default 0.5 = centred)
  */
 export function focusPanX(bounds, bodyX, W, zoom, opts = {}) {
   const pad = opts.pad != null ? opts.pad : 8;
@@ -296,7 +296,7 @@ const ZONE_VERDICT = {
  * comes from the star's habitable band, NOT the body's type — a scorched world
  * in the frozen zone still reports FROZEN ZONE (where it sits), so the readout
  * answers "can I survive approaching this?" not "what rock is it?".
- * @returns {{ title, kind, rows: Array<{k,v,accent?}>, note? }}
+ * @returns {{ title, kind, rows: Array<{k,v,accent?}>, note?, zone? }}
  */
 export function describeBody(body, layout, sys) {
   if (!body) return null;

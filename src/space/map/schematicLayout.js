@@ -127,6 +127,7 @@ export function layoutSystem(sys, opts = {}) {
 
   // ── planet nodes in orbital order ──
   const planets = (sys.planets || []).slice().sort((a, b) => a.orbitRadius - b.orbitRadius);
+  /** @type {null | { kind: string, id: any, name: any, color: any, seed: number, parentId: any, x: number, y: number, r: number, stemFromY: number, stemToY: number }} */
   let station = null;
 
   const nodes = planets.map((p, i) => {
