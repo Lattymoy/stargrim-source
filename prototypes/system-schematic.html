@@ -163,6 +163,7 @@
       }
 
       // draw a frame at the current panPx (no layout work).
+      const startT = performance.now();
       function draw() {
         const bundle = lastBundle;
         const view = fitView(bundle.layout.bounds, W, H, {
@@ -172,26 +173,29 @@
           panPxX: panPx,
         });
         lastView = view;
-        drawSchematic(ctx, bundle, view, W, H, { selectedId });
+        const time = (performance.now() - startT) / 1000;
+        drawSchematic(ctx, bundle, view, W, H, { selectedId, time });
         const sys = bundle.sys;
         sysinfo.innerHTML = `<b>${sys.name}</b> · ${sys.center.class.replace('_', ' ')} · ${bundle.layout.nodes.length} bodies · seed ${seed}`;
       }
 
-      // animation loop: ease toward a focus target, or coast with momentum +
-      // friction, clamping at the edges. Idles (no rAF churn) when at rest.
+      // animation loop: bodies always spin (baked rotation filmstrips), so the
+      // loop runs continuously. Pan eases toward a focus target or coasts with
+      // momentum + friction, clamping at the edges. Throttled to ~30fps — the
+      // rotation is slow, so 60 buys nothing and costs battery on mobile.
       let rafId = null;
-      function tick() {
+      let lastFrameT = 0;
+      const FRAME_MS = 1000 / 30;
+      function tick(now) {
         rafId = null;
         const bounds = lastBundle.layout.bounds;
-        let moving = false;
         if (panTarget !== null) {
-          // critically-damped-ish ease toward the focus target
           const d = panTarget - panPx;
           panPx += d * 0.18;
           if (Math.abs(d) < 0.4) {
             panPx = panTarget;
             panTarget = null;
-          } else moving = true;
+          }
         } else if (Math.abs(panVel) > 0.05 && !dragging) {
           panPx += panVel;
           panVel *= 0.92; // friction
@@ -200,10 +204,12 @@
             panPx = c;
             panVel = 0;
           } // hit an edge
-          else moving = true;
         }
-        draw();
-        if (moving) schedule();
+        if (!now || now - lastFrameT >= FRAME_MS) {
+          lastFrameT = now || performance.now();
+          draw();
+        }
+        schedule(); // keep spinning
       }
       function schedule() {
         if (rafId === null) rafId = requestAnimationFrame(tick);
@@ -217,7 +223,7 @@
         panTarget = null;
         selectedId = null;
         measure();
-        draw();
+        schedule(); // start/continue the spin loop
       }
 
       // drag-to-pan (with momentum) + tap-to-select (eases the body to centre).
@@ -288,10 +294,10 @@
       seedEl.onchange = () => setSeed(+seedEl.value || 0);
       window.addEventListener('resize', () => {
         measure();
-        draw();
+        schedule();
       });
       measure();
-      draw();
+      schedule();
     </script>
   </body>
 </html>
