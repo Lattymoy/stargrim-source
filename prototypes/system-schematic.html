@@ -129,7 +129,14 @@
       const sysinfo = document.getElementById('sysinfo');
       const seedEl = document.getElementById('seed');
       let seed = 7;
-      const SCALE = 3; // css px per virtual px (pixelation)
+      // css px per virtual px (pixelation). Narrow screens (phones) use a finer
+      // buffer so the fixed-scale pixel font + bodies don't render oversized — on
+      // a ~390px phone, SCALE 3 gave only a 130px buffer (everything huge). 2 on
+      // phones roughly doubles the legible width; desktop keeps the chunky 3.
+      function scaleFor(cssW) {
+        return cssW < 600 ? 2 : 3;
+      }
+      let SCALE = scaleFor(window.innerWidth);
       let panPx = 0; // current horizontal pan (screen/virtual px)
       let panVel = 0; // pan velocity (px/frame) for momentum
       let panTarget = null; // when set, ease panPx toward this (focus-centring)
@@ -143,6 +150,7 @@
       // resize the buffer + (re)derive zoom/clamp from the current system.
       function measure() {
         const wrap = stage.parentElement;
+        SCALE = scaleFor(window.innerWidth);
         W = Math.max(80, Math.floor(wrap.clientWidth / SCALE));
         H = Math.max(60, Math.floor(wrap.clientHeight / SCALE));
         stage.width = W;
