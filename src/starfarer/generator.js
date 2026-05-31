@@ -251,10 +251,11 @@ export function getSquadBonuses(saveData) {
   if (!saveData || !Array.isArray(saveData.starfarers)) return result;
   for (const s of saveData.starfarers) {
     if (!s || !s.alive) continue;
+    const disId = s.bloodMark ? s.bloodMark.disabledMarkId : null;
     const all = [...(s.marks || [])];
     if (s.uniqueMark) all.push(s.uniqueMark);
     for (const m of all) {
-      if (!m || !m.flags) continue;
+      if (!m || !m.flags || m.id === disId) continue;
       if (typeof m.flags.squadAll === 'number') {
         for (const k of STAT_KEYS) result[k] += m.flags.squadAll;
       }
@@ -459,10 +460,19 @@ export function sanitizeStarfarer(survivor) {
     };
   }
 
-  // Marks — drop any unknown id, re-stamp canonical fields from the table.
+  // Marks — drop any unknown id, dedupe (keep first), cap at MARK_CAP, and
+  // re-stamp canonical fields from the table. Enforces the same invariants
+  // generate() + addMark() guarantee, so a corrupted save can't double-count a
+  // mark's effect or exceed the cap.
   if (!Array.isArray(survivor.marks)) survivor.marks = [];
+  const seenMarks = new Set();
   survivor.marks = survivor.marks
-    .filter((m) => m && MARKS_BORN[m.id])
+    .filter((m) => {
+      if (!m || !MARKS_BORN[m.id] || seenMarks.has(m.id)) return false;
+      seenMarks.add(m.id);
+      return true;
+    })
+    .slice(0, MARK_CAP)
     .map((m) => ({ id: m.id, ...MARKS_BORN[m.id], origin: 'born' }));
 
   // Unique mark — keep only if valid.

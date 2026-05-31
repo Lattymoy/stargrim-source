@@ -18,6 +18,7 @@ import {
   MARKS_BORN,
   MARKS_UNIQUE,
   MARKS_BLOOD,
+  MARK_CAP,
 } from '../src/starfarer/index.js';
 
 let pass = 0;
@@ -236,6 +237,49 @@ ok('sanitize coerces unknown grade + personality + drops bad marks', () => {
   return true;
 });
 
+// ── sanitize enforces generate's invariants (regression: deep-audit findings) ──
+ok('sanitize dedupes marks (no double-count)', () => {
+  const s = sanitizeStarfarer({
+    seed: 1,
+    grade: 'C',
+    personality: { id: 'modest', stats: {} },
+    marks: [{ id: 'ironclad' }, { id: 'ironclad' }, { id: 'ironclad' }],
+    uniqueMark: null,
+    bloodMark: null,
+  });
+  const ids = s.marks.map((m) => m.id);
+  return new Set(ids).size === ids.length && getMarkEffects(s).hlth === 15;
+});
+
+ok('sanitize caps marks at MARK_CAP', () => {
+  const tooMany = Object.keys(MARKS_BORN).map((id) => ({ id })); // 10 > cap 8
+  const s = sanitizeStarfarer({
+    seed: 2,
+    grade: 'C',
+    personality: { id: 'modest', stats: {} },
+    marks: tooMany,
+    uniqueMark: null,
+    bloodMark: null,
+  });
+  return s.marks.length === MARK_CAP;
+});
+
+ok('getSquadBonuses honors a disabled leader mark', () => {
+  const leader = generate(60);
+  leader.marks = [];
+  leader.alive = true;
+  leader.uniqueMark = { id: 'leader', ...MARKS_UNIQUE.leader, origin: 'unique' };
+  leader.bloodMark = {
+    type: 'sprained',
+    bodyPart: 'torso',
+    ...MARKS_BLOOD.sprained,
+    disabledMarkId: 'leader',
+    appliedAt: 1,
+    recoveredAt: null,
+  };
+  return STAT_KEYS.every((k) => getSquadBonuses({ starfarers: [leader] })[k] === 0);
+});
+
 // ── sanitize idempotency: 10,000-op stress ──
 ok('sanitize idempotent over 10k random mutations', () => {
   // seeded harness RNG (reproducible)
@@ -291,9 +335,12 @@ ok('sanitize idempotent over 10k random mutations', () => {
       console.error('  idempotency break at i=', i);
       return false;
     }
-    // s1 must itself be valid
+    // s1 must itself be VALID, not merely stable
     if (!GRADES[s1.grade]) return false;
     if (s1.marks.some((m) => !MARKS_BORN[m.id])) return false;
+    const mids = s1.marks.map((m) => m.id);
+    if (new Set(mids).size !== mids.length) return false; // no dupes
+    if (s1.marks.length > MARK_CAP) return false; // within cap
   }
   return true;
 });
