@@ -138,7 +138,9 @@ export function glyphRows(ch) {
  *   w/h in device px; cap = cap-height in px; advance = per-glyph cell advance.
  */
 export function measureText(str, opts = {}) {
-  const scale = opts.scale || 1;
+  // round scale to match drawText (the font only renders at integer scale, so a
+  // fractional measure would disagree with what's actually drawn)
+  const scale = Math.max(1, Math.round(opts.scale || 1));
   const tracking = opts.tracking != null ? opts.tracking : 1;
   const n = str ? str.length : 0;
   const advance = (GLYPH_W + tracking) * scale;

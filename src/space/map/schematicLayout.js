@@ -39,6 +39,7 @@ export const LAYOUT_DEFAULTS = {
   moonMaxR: 6,
   moonSizeRef: 40,
   beltR: 5,
+  beltSpanFrac: 0.34, // belt half-width as a fraction of pitchX (schematic field span)
   gateR: 11,
   stationMinR: 4,
   stationMaxR: 7,
@@ -226,7 +227,10 @@ export function layoutSystem(sys, opts = {}) {
   if (sys.asteroidBelt) {
     const b = sys.asteroidBelt;
     const cx = radiusToX(b.orbitRadius);
-    const halfW = Math.max(4, (b.width || 30) * o.auPerUnit * 40); // schematic width
+    // schematic span: a fraction of the inter-planet pitch so the field reads as
+    // a band filling much of its gap (the generator's tiny `width` is to-scale,
+    // not legible here — it can feed density later)
+    const halfW = o.pitchX * o.beltSpanFrac;
     belt = {
       kind: 'belt',
       x: cx,

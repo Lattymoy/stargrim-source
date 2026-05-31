@@ -48,6 +48,7 @@ export const THEME = {
   },
   bandAlpha: 0.1,
   bandEdgeAlpha: 0.22, // a brighter sliver at each zone boundary
+  belt: [156, 142, 120], // asteroid-field specks (rocky tan-grey)
   // labels (Piece 4): mixed-case names brightest, uppercase type tinted by
   // accent, distance dimmest — ED grammar, restrained.
   labelName: 'rgba(224,234,250,0.96)',
@@ -109,8 +110,14 @@ function schematicTuning(planetType) {
  */
 export function getSchematicBundle(seed, opts = {}) {
   const key = seed >>> 0;
-  let b = _bundleCache.get(key);
-  if (b) return b;
+  // layout opts are a cold tuning path; only the default layout is cached (the
+  // cache keys on seed alone, so caching a custom layout would be returned for
+  // later default calls — and vice-versa).
+  const useCache = !opts.layout || Object.keys(opts.layout).length === 0;
+  if (useCache) {
+    const hit = _bundleCache.get(key);
+    if (hit) return hit;
+  }
   const sys = generateSystem(key);
   const layout = layoutSystem(sys, opts.layout || {});
   const sprites = new Map();
@@ -156,9 +163,11 @@ export function getSchematicBundle(seed, opts = {}) {
     if (gr) sprites.set(layout.gate.id, gr);
   }
 
-  b = { sys, layout, sprites };
-  _bundleCache.set(key, b);
-  if (_bundleCache.size > 16) _bundleCache.delete(_bundleCache.keys().next().value);
+  const b = { sys, layout, sprites };
+  if (useCache) {
+    _bundleCache.set(key, b);
+    if (_bundleCache.size > 16) _bundleCache.delete(_bundleCache.keys().next().value);
+  }
   return b;
 }
 
@@ -367,6 +376,25 @@ function drawScanlines(ctx, W, H) {
   for (let y = 0; y < H; y += 2) ctx.fillRect(0, y, W, 1);
 }
 
+// the asteroid belt — a seeded speckle field across the belt's span, centred on
+// the spine. Scatter is generated in LAYOUT space then transformed, so the
+// asteroids stay fixed in the world and just pan with the view (no per-frame
+// reshuffle / shimmer). Seeded off the system so it's stable run-to-run.
+function drawBelt(ctx, belt, view, seed) {
+  const wLayout = belt.xTo - belt.xFrom;
+  if (wLayout <= 0) return;
+  const rng = makeRng(childSeed(seed >>> 0, 0xbe17));
+  const count = Math.max(10, Math.floor(wLayout * 1.3));
+  const halfH = 5; // layout-unit vertical spread around the spine
+  for (let i = 0; i < count; i++) {
+    const lx = belt.xFrom + rng() * wLayout;
+    const ly = belt.y + (rng() - rng()) * halfH; // clustered toward the spine
+    const a = (0.25 + 0.5 * rng()).toFixed(3);
+    ctx.fillStyle = rgba(THEME.belt, a);
+    ctx.fillRect(Math.round(view.toX(lx)), Math.round(view.toY(ly)), 1, 1);
+  }
+}
+
 function rgba(c, a) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
@@ -427,6 +455,9 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   ctx.fillRect(sx0, sy - 1, sw, 3); // base body of the line
   ctx.fillStyle = THEME.spineCore;
   ctx.fillRect(sx0, sy, sw, 1); // bright core
+
+  // ── asteroid belt (speckle field on the spine, between its bracketing planets) ──
+  if (layout.belt) drawBelt(ctx, layout.belt, view, bundle.sys.seed);
 
   // ── branch stems (moon sub-columns below, station above) ──
   ctx.fillStyle = THEME.spine;
