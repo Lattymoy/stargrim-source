@@ -189,6 +189,15 @@
       import { STAR_TUNING } from '../src/space/celestial/star.js';
       import { STATION_TUNING } from '../src/space/celestial/station.js';
       import { STARGATE_TUNING } from '../src/space/celestial/stargate.js';
+      import {
+        generateShipGrids,
+        sanitizeSpec,
+        SHIP_ARCHETYPES,
+        makeShipPalette,
+        computeLayout,
+      } from '../src/sprite/ship/index.js';
+      import { HP_REACH, HP_POD } from '../src/sprite/ship/anatomy.js';
+      import { HP_BAY_Y } from '../src/sprite/ship/modules.js';
 
       // ── Responsive virtual buffer (same model as combat-prototype) ──
       const canvas = document.getElementById('stage');
@@ -219,6 +228,17 @@
         SHIP_MAX_VEL: 1.2,
         SHIP_RETURN: 0.002,
         BODY_SIZE: 0.012, // sqrt-compressed body scale (×sqrt(real metre radius))
+        // Procedural ship + plume (ported 1:1 from the Ship Tuner, baked values).
+        SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
+        SHIP_Y_FRAC: 0.62, // ship vertical anchor (fraction of buffer height)
+        SHIP_BANK: 0.25, // how far the ship banks when strafing/turning (radians)
+        OFF_X: 0.35, // max lateral ship screen offset (fraction of W) - for the bank lean
+        TRAIL_RATE: 0, // ember-tail density (with speed)
+        TRAIL_LEN: 30, // plume length in px (with speed)
+        TRAIL_X: 0, // lateral nudge on the auto-placed emitters (px)
+        TRAIL_Y: 0, // depth nudge on the auto-placed emitters (px)
+        TRAIL_W: 1, // plume width multiplier (x the nozzle radius)
+        TRAIL_BEND: 3.9, // how far the plume angles when strafing
       };
 
       // ── State (faithful to SpaceScene.init) ──
@@ -238,7 +258,184 @@
         shipVelX: 0,
         shipVelY: 0,
         tick: 0,
+        shipRot: 0,
       };
+
+      // ── Procedural ship sprite + plume (ported 1:1 from the Ship Tuner) ──
+      let spec = sanitizeSpec(SHIP_ARCHETYPES[3].spec); // Striker (armed: 2 wing hardpoints)
+      let plumeRamp = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
+      let shipEmitters = []; // per-ship plume emitter offsets (grid cells)
+      let shipHardpoints = []; // per-ship weapon pod-tip offsets (grid cells)
+      const embers = [];
+      const EMBER_MAX = 160;
+      let plumeTick = 0;
+      let frameDt = 16;
+      const off = document.createElement('canvas');
+      const offCtx = off.getContext('2d');
+      function paintGridInto(cv, cx, g) {
+        if (cv.width !== g.width || cv.height !== g.height) {
+          cv.width = g.width;
+          cv.height = g.height;
+        }
+        const img = cx.createImageData(g.width, g.height);
+        const d = img.data;
+        for (const p of g.toFlatPixels()) {
+          const o = (p.row * g.width + p.col) * 4;
+          const c = p.c;
+          d[o] = parseInt(c.slice(1, 3), 16);
+          d[o + 1] = parseInt(c.slice(3, 5), 16);
+          d[o + 2] = parseInt(c.slice(5, 7), 16);
+          d[o + 3] = 255;
+        }
+        cx.putImageData(img, 0, 0);
+      }
+      function paintGrid(g) {
+        paintGridInto(off, offCtx, g);
+      }
+      function buildPlumeRamp(sp) {
+        const glow = makeShipPalette({
+          hull: sp.palette.hull,
+          accent: sp.palette.accent,
+          glass: sp.cockpit.tint,
+          glow: sp.engines.glow,
+        }).glow;
+        return [glow[0], glow[1], glow[3], glow[4], glow[5]]; // cold edge -> hot core
+      }
+      // Compute the player ship's plume emitters + weapon pod tips (grid-cell offsets)
+      // from the rear layout, exactly like the tuner's loadShip.
+      function loadShipSprite() {
+        plumeRamp = buildPlumeRamp(spec);
+        const rg = generateShipGrids(spec, {
+          phase: 0,
+          thrust: 0,
+          rcs: 'none',
+          deploy: 0,
+          damage: 0,
+          dead: false,
+        }).rear;
+        const lay = computeLayout(spec);
+        const GW = rg.width,
+          GH = rg.height,
+          ax = rg.anchorX;
+        shipEmitters = (lay.rear.nozzles || []).map((e) => ({
+          cgx: e.cx + ax + 0.5 - GW / 2,
+          cgy: GH / 2 - 0.5 - e.cy,
+          hw: e.r,
+        }));
+        shipHardpoints = [];
+        const wpn = spec.weapons;
+        if (wpn && wpn.style === 'hardpoint' && (wpn.count | 0) > 0) {
+          const r = lay.rear;
+          const yBay = Math.round(r.h * HP_BAY_Y);
+          const edge = Math.round(r.edgeAt(yBay));
+          for (const sgn of [-1, 1]) {
+            const room = (sgn < 0 ? r.anchorX : r.w - 1 - r.anchorX) - edge - HP_POD - 1;
+            const armLen = Math.max(1, Math.min(HP_REACH, room));
+            const end = sgn * (edge + armLen);
+            shipHardpoints.push({ cgx: end + ax + 0.5 - GW / 2, cgy: yBay + 0.5 - GH / 2 });
+          }
+        }
+      }
+      function currentRcs() {
+        if (joy.active) {
+          if (Math.abs(joy.inputX) >= Math.abs(joy.inputY)) {
+            if (joy.inputX > 0.3) return 'left';
+            if (joy.inputX < -0.3) return 'right';
+          } else {
+            if (joy.inputY < -0.3) return 'down';
+            if (joy.inputY > 0.3) return 'up';
+          }
+        }
+        return 'none';
+      }
+      function engineExits(sx, sy, rot) {
+        const sc = TUNING.SHIP_SCALE;
+        const c = Math.cos(rot),
+          s = Math.sin(rot);
+        const src = shipEmitters.length ? shipEmitters : [{ cgx: 0, cgy: 4, hw: 3 }];
+        return src.map((e) => {
+          const lx = e.cgx * sc + TUNING.TRAIL_X;
+          const ly = e.cgy * sc + TUNING.TRAIL_Y;
+          return {
+            x: sx + lx * c - ly * s,
+            y: sy + lx * s + ly * c,
+            r: Math.max(1, e.hw * sc * TUNING.TRAIL_W),
+          };
+        });
+      }
+      function pn(a) {
+        const s = Math.sin(a * 12.9898) * 43758.5453;
+        return s - Math.floor(s);
+      }
+      function drawPlume(dt, exits, rot, ign, velX) {
+        plumeTick += dt;
+        const PX = Math.max(2, Math.round(TUNING.SHIP_SCALE));
+        const dirX = -Math.sin(rot),
+          dirY = Math.cos(rot);
+        const perpX = dirY,
+          perpY = -dirX;
+        if (ign <= 0.02) return;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        const tphase = plumeTick * 0.03;
+        for (const e of exits) {
+          const len = (8 + ign * TUNING.TRAIL_LEN) * (0.92 + 0.08 * Math.sin(tphase * 1.7));
+          const steps = Math.max(1, Math.floor(len / PX));
+          for (let i = 0; i <= steps; i++) {
+            const d = i * PX;
+            const f = d / len;
+            const fl = 0.8 + 0.35 * pn(i * 1.7 + tphase);
+            const bend =
+              -velX * TUNING.TRAIL_BEND * f * f + (pn(i * 0.6 + tphase * 1.3) - 0.5) * PX * f;
+            const halfW = Math.max(0, e.r * (1 - f * 0.92) * fl * (0.55 + 0.45 * ign));
+            const diamond = Math.sin(f * Math.PI * 4 - tphase) > 0.55 ? 1.18 : 1;
+            for (let wv = -halfW; wv <= halfW; wv += PX) {
+              const rr = halfW > 0 ? Math.abs(wv) / halfW : 0;
+              const heat = (1 - f * 0.85) * diamond * (1 - rr * 0.7);
+              let tier;
+              if (heat > 0.85) tier = 4;
+              else if (heat > 0.62) tier = 3;
+              else if (heat > 0.38) tier = 2;
+              else if (heat > 0.18) tier = 1;
+              else tier = 0;
+              if (f > 0.8) tier = Math.max(0, tier - 1);
+              const px = e.x + dirX * d + perpX * (bend + wv);
+              const py = e.y + dirY * d + perpY * (bend + wv);
+              ctx.fillStyle = plumeRamp[tier];
+              ctx.fillRect(Math.floor(px / PX) * PX, Math.floor(py / PX) * PX, PX, PX);
+            }
+          }
+          const tipX = e.x + dirX * len,
+            tipY = e.y + dirY * len;
+          const emit = ign * TUNING.TRAIL_RATE * dt;
+          let n = Math.floor(emit) + (Math.random() < emit % 1 ? 1 : 0);
+          for (let k = 0; k < n && embers.length < EMBER_MAX; k++) {
+            const sp = 1.2 + Math.random() * 1.2;
+            embers.push({
+              x: tipX + perpX * (Math.random() - 0.5) * e.r,
+              y: tipY + perpY * (Math.random() - 0.5) * e.r,
+              vx: dirX * sp - velX * TUNING.TRAIL_BEND + perpX * (Math.random() - 0.5) * 0.8,
+              vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.8,
+              life: 1,
+              decay: 1 / (110 + ign * 220),
+            });
+          }
+        }
+        for (let i = embers.length - 1; i >= 0; i--) {
+          const p = embers[i];
+          p.x += p.vx * dt * 0.06;
+          p.y += p.vy * dt * 0.06;
+          p.life -= p.decay * dt;
+          if (p.life <= 0) {
+            embers.splice(i, 1);
+            continue;
+          }
+          const tier = p.life > 0.6 ? 2 : p.life > 0.3 ? 1 : 0;
+          ctx.fillStyle = plumeRamp[tier];
+          ctx.fillRect(Math.floor(p.x / PX) * PX, Math.floor(p.y / PX) * PX, PX, PX);
+        }
+        ctx.restore();
+      }
 
       function loadSystem(s) {
         seed = s >>> 0;
@@ -533,39 +730,51 @@
           ctx.drawImage(res.canvas, Math.round(screenX - d / 2), Math.round(screenY - d / 2), d, d);
         }
 
-        drawShip();
+        drawShip((performance.now() / 640) % 1);
         drawHud();
       }
 
-      // Placeholder ship (real Pace ship sprite = Phase 4). Points "into"
+      // Procedural Pace ship sprite + plume (Phase 4 ship plug-in). Points "into"
       // the screen; turning rotates the world, ship banks with tilt.
-      function drawShip() {
+      function drawShip(phase) {
+        const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
+        const grids = generateShipGrids(spec, {
+          phase,
+          thrust,
+          rcs: currentRcs(),
+          deploy: 0, // hardpoints stow in free flight (deploy on engage = piece 2)
+          damage: 0,
+          dead: false,
+        });
+        const g = grids.rear;
+        paintGrid(g);
         const sx = W / 2 + S.shipOffX;
-        const sy = H * 0.52 + S.shipOffY;
+        const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+        // Bank: lean from the strafe screen-offset + the heading lag (turning) + lateral
+        // velocity. No turnRate here (this model chases targetAngle), so the turn lean
+        // comes from the angle gap. Same clamp/feed as the tuner, fed into SHIP_BANK.
+        const offFrac = S.shipOffX / (W * TUNING.OFF_X);
         const tilt = Math.max(
           -1,
-          Math.min(1, S.shipVelX / TUNING.SHIP_MAX_VEL + (S.targetAngle - S.angle) * -1.5),
+          Math.min(
+            1,
+            offFrac * 0.7 +
+              (S.targetAngle - S.angle) * -1.5 +
+              (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3,
+          ),
         );
+        const rot = tilt * TUNING.SHIP_BANK;
+        S.shipRot = rot; // piece 2: drawCombat places weapon fire on the rotated pods
+        const w = g.width * TUNING.SHIP_SCALE,
+          h = g.height * TUNING.SHIP_SCALE;
+        const exits = engineExits(sx, sy, rot);
         ctx.save();
         ctx.translate(sx, sy);
-        ctx.rotate(tilt * 0.08);
-        if (S.speed > 0.01) {
-          const fl = 8 + Math.min(1, S.speed) * 14;
-          const g = ctx.createLinearGradient(0, 6, 0, 6 + fl);
-          g.addColorStop(0, 'rgba(160,120,245,0.6)');
-          g.addColorStop(1, 'rgba(60,30,130,0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(-3, 6, 6, fl);
-        }
-        ctx.fillStyle = '#dfeaff';
-        ctx.beginPath();
-        ctx.moveTo(0, -10);
-        ctx.lineTo(7, 7);
-        ctx.lineTo(0, 3);
-        ctx.lineTo(-7, 7);
-        ctx.closePath();
-        ctx.fill();
+        ctx.rotate(rot);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(off, -w / 2, -h / 2, w, h);
         ctx.restore();
+        drawPlume(frameDt, exits, rot, thrust, S.shipVelX);
       }
 
       // ── Sim step (faithful to SpaceScene.update) ──
@@ -892,11 +1101,13 @@
         placeJoy();
       });
       loadSystem(seed);
+      loadShipSprite();
       let last = performance.now();
       function frame(now) {
         let dt = now - last;
         last = now;
         if (dt > 50) dt = 50;
+        frameDt = dt; // drives the plume + ember update
         step(dt);
         updateHud();
         render();
