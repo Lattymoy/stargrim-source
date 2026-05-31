@@ -140,7 +140,7 @@ export function layoutSystem(sys, opts = {}) {
       planetType: p.type,
       typeName: p.typeName || p.type,
       color: p.color,
-      seed: (p.id && hashId(p.id)) || (sys.seed >>> 0) + i,
+      seed: bodySeed(sys.seed, p.id, i),
       orbitRadius: p.orbitRadius,
       auText: fmtAU(p.orbitRadius, o.auPerUnit),
       x,
@@ -164,7 +164,7 @@ export function layoutSystem(sys, opts = {}) {
         id: st.id,
         name: st.name,
         color: st.color,
-        seed: (st.id && hashId(st.id)) || (sys.seed >>> 0) + 777,
+        seed: bodySeed(sys.seed, st.id, 777),
         parentId: p.id,
         x,
         y: sy,
@@ -185,7 +185,7 @@ export function layoutSystem(sys, opts = {}) {
         id: m.id,
         name: m.name,
         color: m.color,
-        seed: (m.id && hashId(m.id)) || node.seed + 1,
+        seed: bodySeed(sys.seed, m.id, i + 1),
         parentId: p.id,
         x, // same column as parent
         y: my,
@@ -209,7 +209,7 @@ export function layoutSystem(sys, opts = {}) {
       kind: 'stargate',
       id: sys.stargate.id,
       name: sys.stargate.name,
-      seed: (sys.stargate.id && hashId(sys.stargate.id)) || (sys.seed >>> 0) + 999,
+      seed: bodySeed(sys.seed, sys.stargate.id, 999),
       orbitRadius: Math.hypot(sys.stargate.x || 0, sys.stargate.y || 0),
       x: gx,
       y: spineY,
@@ -311,4 +311,14 @@ function hashId(str) {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+// Per-body render seed. CRITICAL: combine the SYSTEM seed with the body id, so
+// the same body id in different systems (the generator names planets by index —
+// every system has a "planet_0") does NOT collide to one shared seed. Without
+// this, planet_0 of every system rendered identically (and seed-keyed paths
+// could serve the wrong sprite). FNV-1a over `${sysSeed}:${id}`.
+function bodySeed(sysSeed, id, fallbackIndex) {
+  if (id) return hashId(`${sysSeed >>> 0}:${id}`);
+  return (sysSeed >>> 0) + (fallbackIndex || 0);
 }

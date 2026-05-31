@@ -122,44 +122,62 @@ export function getSchematicBundle(seed, opts = {}) {
   const layout = layoutSystem(sys, opts.layout || {});
   const sprites = new Map();
 
+  // renderBody (via renderLitBody) returns a SHARED module-level canvas that the
+  // NEXT renderBody call overwrites. The bundle renders many sprites up-front and
+  // keeps references, so every sprite must be copied into its OWN canvas right
+  // away — otherwise they all collapse to whatever was rendered last (which made
+  // scorched/ice/temperate planets render as the final body's model).
+  const snapshot = (r) => {
+    if (!r || !r.canvas) return null;
+    const c = document.createElement('canvas');
+    c.width = r.canvas.width;
+    c.height = r.canvas.height;
+    c.getContext('2d').drawImage(r.canvas, 0, 0);
+    return { canvas: c, N: r.N, surfaceR: r.surfaceR };
+  };
+
   // star sprite (emissive — no lightAngle)
   sprites.set(
     'star',
-    renderBody({ type: 'star', classId: layout.star.classId, seed: key, rotation: 0 }),
+    snapshot(renderBody({ type: 'star', classId: layout.star.classId, seed: key, rotation: 0 })),
   );
 
   // planet sprites (lit near-frontally so type colour reads — see SCHEMATIC_LIGHT)
   for (const n of layout.nodes) {
-    const r = renderBody({
-      type: 'planet',
-      planetType: n.planetType,
-      seed: n.seed,
-      rotation: 0,
-      lightAngle: STAR_LIGHT_ANGLE,
-      tuning: schematicTuning(n.planetType),
-    });
+    const r = snapshot(
+      renderBody({
+        type: 'planet',
+        planetType: n.planetType,
+        seed: n.seed,
+        rotation: 0,
+        lightAngle: STAR_LIGHT_ANGLE,
+        tuning: schematicTuning(n.planetType),
+      }),
+    );
     if (r) sprites.set(n.id, r);
     // moon sprites (rocky, lit toward the star)
     for (const m of n.moons) {
-      const mr = renderBody({
-        type: 'moon',
-        seed: m.seed,
-        rotation: 0,
-        lightAngle: STAR_LIGHT_ANGLE,
-      });
+      const mr = snapshot(
+        renderBody({
+          type: 'moon',
+          seed: m.seed,
+          rotation: 0,
+          lightAngle: STAR_LIGHT_ANGLE,
+        }),
+      );
       if (mr) sprites.set(m.id, mr);
     }
   }
 
   // station sprite (emissive panels — no lightAngle dependence)
   if (layout.station) {
-    const sr = renderBody({ type: 'station', seed: layout.station.seed, rotation: 0 });
+    const sr = snapshot(renderBody({ type: 'station', seed: layout.station.seed, rotation: 0 }));
     if (sr) sprites.set(layout.station.id, sr);
   }
 
   // stargate sprite
   if (layout.gate) {
-    const gr = renderBody({ type: 'stargate', seed: layout.gate.seed, rotation: 0 });
+    const gr = snapshot(renderBody({ type: 'stargate', seed: layout.gate.seed, rotation: 0 }));
     if (gr) sprites.set(layout.gate.id, gr);
   }
 
