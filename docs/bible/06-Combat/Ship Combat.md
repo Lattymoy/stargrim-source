@@ -24,13 +24,17 @@ space shooters. Two encounter types:
 
 **1. Standard combat - fixed-camera flank duel.**
 
-- Closing on an enemy (within `ENGAGE_RANGE`) locks you into a duel on one screen:
-  the camera **heading is frozen** (never rotates) and the enemy is framed ahead,
-  pivoting to face you. The camera **orbits the enemy as its anchor**, so the full
-  motion feel applies on every axis: flanking pans the dust + stars around it,
-  throttle streams them in/out, rumble + plume stay live. Only the enemy's facing
-  changes (front / side / rear), not the framing - it never spins. You **auto-fire**
-  at the enemy.
+- Closing on an enemy (within `ENGAGE_RANGE`) eases you into a duel on one screen.
+  The enemy is a **real ship from afar** in the approach, scaled by distance so it
+  grows as you close; crossing `ENGAGE_RANGE` does **not hard-stop** - a short
+  ease-in (`ENGAGE_BLEND_MS`) dollies the camera in along the approach radial (the
+  world keeps streaming) while the enemy sprite slides + grows into the framed
+  anchor, then the locked duel takes over. In the duel the camera **heading is
+  frozen** (never rotates) and the enemy is framed ahead, pivoting to face you. The
+  camera **orbits the enemy as its anchor**, so the motion feel applies on the flank
+  axis: flanking pans the dust + stars around it, rumble + plume stay live. Only the
+  enemy's facing changes (front / side / rear), not the framing - it never spins.
+  You **auto-fire** at the enemy.
 - **Range is LOCKED at the close phase (CANON, 2026-05-31).** Throttle no longer
   moves you in/out - you cannot push in or back off, and a stray pulse/stop can't
   change the speed feel (the duel runs at a fixed cruise so rumble/plume stay
@@ -139,14 +143,18 @@ Same discipline as the ship work: design -> build -> tune -> lock -> next.
    the Tuner's COMBAT readout). Model A locked.
 2. **Combat core (fixed-camera flank duel)** - BUILDING (COMBAT mode), one piece
    at a time:
-   - **Piece 1 - BUILT.** Approach in free flight; closing inside `ENGAGE_RANGE`
-     stops both into the duel. Throttle = range (scales the enemy), dodge-then-
-     analog flank on left/right (lean to ease around, proportional) + vertical dodge on
-     up/down, auto-fire back, no disengage.
-     The enemy is a **real procedural ship** rendered per facing (front / side /
-     rear) and scaled by range. Sliders: FIRE_RATE, ENGAGE_RANGE, ENEMY_FIRE_RATE,
-     BULLET_SPEED, HIT_RADIUS, RANGE_RATE, DUEL_START/MIN/MAX_RANGE, FLANK_RATE,
-     FLANK_DEADZONE, FRONT_ARC, REAR_ARC, ENEMY_Y_FRAC, ENEMY_SCALE_REF, TARGET_COUNT.
+   - **Piece 1 - BUILT.** Approach in free flight with the enemy visible as a real
+     ship from afar (scaled by distance); closing inside `ENGAGE_RANGE` **eases**
+     into the duel (`ENGAGE_BLEND_MS` dolly-in + sprite slide, not a hard stop).
+     Range is **locked** at the close phase (throttle disabled in/out); left/right is
+     pure analog flank that pans the world (the ship no longer slides laterally - it
+     **banks** into the lean), up/down is vertical dodge, auto-fire back, no
+     disengage. The enemy is a **real procedural ship** (one per target) rendered per
+     facing (front / side / rear) and scaled by range. Sliders: FIRE_RATE,
+     ENGAGE_RANGE, ENGAGE_BLEND_MS, ENEMY_FIRE_RATE, BULLET_SPEED, HIT_RADIUS,
+     DUEL_START_RANGE (lock distance), FLANK_RATE, FLANK_DEADZONE, FRONT_ARC,
+     REAR_ARC, ENEMY_Y_FRAC, ENEMY_SCALE_REF, TARGET_COUNT. (RANGE_RATE /
+     DUEL_MIN/MAX_RANGE inert since the range lock.)
    - **Piece 2 - next.** Incoming fire that thins / changes by your angle (front
      dangerous, flank / rear safer).
    - **Piece 3 - later.** Boss limbs exposed by flanking.
