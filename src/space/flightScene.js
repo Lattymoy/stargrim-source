@@ -1726,7 +1726,8 @@ export class FlightScene extends Scene {
       let landText = null;
       if (orbiting && orbitTargetId) {
         const o = worldObjects.find((b) => b.id === orbitTargetId);
-        if (o && o.type === 'station') landText = 'DOCK';
+        if (o && o.type === 'stargate') landText = 'ENTER';
+        else if (o && o.type === 'station') landText = 'DOCK';
         else if (o && o.type === 'moon') landText = 'LAND';
         else if (o && o.type === 'planet' && o.planetType !== 'gas_giant') landText = 'LAND';
       }
@@ -1887,7 +1888,17 @@ export class FlightScene extends Scene {
     function landAction() {
       if (!orbiting || !orbitTargetId) return;
       const o = worldObjects.find((b) => b.id === orbitTargetId);
-      if (!o || o.type === 'station') return;
+      if (!o) return;
+      // Stargate: warp out to the galaxy map (in-memory transition; the warp
+      // animation is layered on in the scene). The map binds to THIS system's
+      // galaxy via game.location, so you arrive in the right galaxy.
+      if (o.type === 'stargate') {
+        self._requestGateWarp();
+        return;
+      }
+      if (o.type === 'station') return; // DOCK still inert
+      // Surface: hand off to the ground prototype (URL for now; 2c converts this to
+      // an in-memory surface scene swap once the surface scene exists).
       const here = location
         ? { ...location, systemSeed: seed >>> 0, bodyId: orbitTargetId }
         : { universeSeed: DEFAULT_UNIVERSE_SEED, systemSeed: seed >>> 0, bodyId: orbitTargetId };
@@ -1927,6 +1938,7 @@ export class FlightScene extends Scene {
       landAction,
       toggleCombatMode,
       getMode: () => mode,
+      getLocation: () => (location ? { ...location, systemSeed: seed >>> 0 } : null),
       isMapOpen: () => map.open,
       bindControls: (els) => {
         ctrlEls = els;
@@ -1966,6 +1978,14 @@ export class FlightScene extends Scene {
 
   exit() {
     this._teardownControls();
+  }
+
+  // Stargate ENTER → warp out to the galaxy map. The map binds to THIS system's
+  // galaxy via the location we carry, so you arrive in the galaxy you launched
+  // from. (The warp animation is layered on next; this closes the round-trip.)
+  _requestGateWarp() {
+    const loc = this._fns ? this._fns.getLocation() : null;
+    this.requestTransition({ to: 'map', location: loc || undefined, effect: 'warp' });
   }
 
   update(dt) {
