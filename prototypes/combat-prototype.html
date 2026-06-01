@@ -1828,14 +1828,16 @@
         ctx.fillStyle = grad;
         ctx.fillRect(-16, -16, W + 32, horizonY + 16); // overscan covers screen-shake edges
 
-        // Night starfield (fades in as the sun drops below the horizon).
-        const night = SURF_LIGHT.night;
-        if (night > 0.02) {
+        // Night starfield — only once the sky is properly dark. Below this the
+        // stars are faint and read as random grey specks on a lit sky, so ramp
+        // them in from night 0.45 -> 1 and keep dusk/day skies clean.
+        const starN = Math.max(0, (SURF_LIGHT.night - 0.45) / 0.55);
+        if (starN > 0.01) {
           for (let i = 0; i < 90; i++) {
             const sxp = (hashStr('sx' + i) % 1000) / 1000;
             const syp = (hashStr('sy' + i) % 1000) / 1000;
             const tw = 0.6 + 0.4 * Math.sin(elapsed * 0.6 + i);
-            const b = Math.floor(150 * night * tw);
+            const b = Math.floor(165 * starN * tw);
             if (b < 8) continue;
             ctx.fillStyle = `rgb(${b},${b},${Math.min(255, b + 20)})`;
             // slow parallax drift with the surface rotation
