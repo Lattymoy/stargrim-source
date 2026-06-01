@@ -257,9 +257,23 @@
         texKey = key;
       }
 
-      // Pan / zoom / tap.
+      // Pan / zoom / tap. Supports mouse wheel zoom AND two-finger pinch on touch.
       const gesture = document.getElementById('gesture');
       const drag = { active: false, id: null, lastX: 0, lastY: 0, moved: 0, downX: 0, downY: 0 };
+      const pointers = new Map(); // pointerId -> {x,y} for active touches
+      let pinchDist = 0; // last two-finger distance (px), 0 = not pinching
+
+      function applyZoom(factor) {
+        cam.zoom = Math.max(Z_MIN, Math.min(Z_MAX, cam.zoom * factor));
+        updateMode();
+        clampCam();
+      }
+
+      function twoFingerDist() {
+        const pts = [...pointers.values()];
+        return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
+
       gesture.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         try {
@@ -267,15 +281,30 @@
         } catch (err) {
           void err;
         }
-        drag.active = true;
-        drag.id = e.pointerId;
-        drag.lastX = e.clientX;
-        drag.lastY = e.clientY;
-        drag.downX = e.clientX;
-        drag.downY = e.clientY;
-        drag.moved = 0;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 2) {
+          // entering pinch: stop single-drag, seed the distance
+          drag.active = false;
+          pinchDist = twoFingerDist();
+        } else if (pointers.size === 1) {
+          drag.active = true;
+          drag.id = e.pointerId;
+          drag.lastX = e.clientX;
+          drag.lastY = e.clientY;
+          drag.downX = e.clientX;
+          drag.downY = e.clientY;
+          drag.moved = 0;
+        }
       });
       gesture.addEventListener('pointermove', (e) => {
+        if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        // two-finger pinch zoom
+        if (pointers.size === 2) {
+          const d = twoFingerDist();
+          if (pinchDist > 0 && d > 0) applyZoom(d / pinchDist);
+          pinchDist = d;
+          return;
+        }
         if (!drag.active || e.pointerId !== drag.id) return;
         const dpr = W / window.innerWidth;
         const dx = (e.clientX - drag.lastX) * dpr;
@@ -284,7 +313,6 @@
         drag.lastY = e.clientY;
         drag.moved += Math.abs(dx) + Math.abs(dy);
         if (mode === 'universe') {
-          // pan in world units: ppu = (H * zoom) / SPAN
           const span = UNIVERSE_RENDER_TUNING.SPAN || 6;
           const ppu = (H * uZoomOf(cam.zoom)) / span;
           uni.panX -= dx / ppu;
@@ -297,6 +325,18 @@
         }
       });
       function endDrag(e) {
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) pinchDist = 0;
+        if (pointers.size === 1) {
+          // one finger left after a pinch: resume panning from it (no tap)
+          const [id, p] = [...pointers.entries()][0];
+          drag.active = true;
+          drag.id = id;
+          drag.lastX = p.x;
+          drag.lastY = p.y;
+          drag.moved = 999; // don't treat as a tap
+          return;
+        }
         if (!drag.active || e.pointerId !== drag.id) return;
         drag.active = false;
         if (drag.moved < 6) {
@@ -311,10 +351,7 @@
         'wheel',
         (e) => {
           e.preventDefault();
-          const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-          cam.zoom = Math.max(Z_MIN, Math.min(Z_MAX, cam.zoom * f));
-          updateMode();
-          clampCam();
+          applyZoom(e.deltaY < 0 ? 1.12 : 1 / 1.12);
         },
         { passive: false },
       );
@@ -443,6 +480,17 @@
           ctx.fill();
         }
         ctx.globalCompositeOperation = 'source-over';
+
+        // Cross-fade into the universe near the crossover: as cam.zoom drops toward
+        // Z_CROSS, fade the universe (home galaxy as a sprite) in over the galaxy
+        // field so the detail handoff isn't an abrupt pop. Band = [Z_CROSS, Z_CROSS*(1+2*FADE)].
+        const bandTop = Z_CROSS * (1 + 2 * FADE);
+        if (cam.zoom < bandTop) {
+          const a = Math.min(1, (bandTop - cam.zoom) / (bandTop - Z_CROSS));
+          ctx.globalAlpha = a * a * (3 - 2 * a); // smoothstep
+          renderUniverseMode();
+          ctx.globalAlpha = 1;
+        }
 
         if (selectedId != null) {
           const n = nodeById(selectedId);
