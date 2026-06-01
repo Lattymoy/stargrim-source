@@ -86,6 +86,8 @@
     <script type="module">
       import { generateGalaxy, GALAXY_TYPES } from '../src/space/map/galaxyGen.js';
       import { renderGalaxy, GALAXY_RENDER_TUNING } from '../src/space/map/galaxyRender.js';
+      import { renderUniverse, UNIVERSE_RENDER_TUNING } from '../src/space/map/universeRender.js';
+      import { queryUniverse } from '../src/space/map/universeGen.js';
       import { drawGalaxyBackdrop } from '../src/space/map/mapBackdrop.js';
       import { STAR_RAMPS, hexRgb } from '../src/space/celestial/palette.js';
       import { drawText } from '../src/ui/pixelText.js';
@@ -113,15 +115,53 @@
       let typeIdx = -1;
       let galaxy = null;
       const cam = { panX: 0, panY: 0, zoom: 1 };
-      // The unified galaxy+space field is soft, so it's rendered at a low
-      // resolution and upscaled smooth (≈19× cheaper than full-res per-pixel), with
-      // the bright system glows composited crisp on top.
       const HAZE_N = 96;
       let selectedId = null;
 
+      // ── Universe tier ───────────────────────────────────────────────────────
+      // One continuous zoom spans both tiers. zoom >= Z_CROSS = galaxy view (inside
+      // one galaxy); zoom < Z_CROSS = universe view (the galaxy field). The galaxy
+      // we're inside ("home") is a real node in the universe at homeWX/homeWY with
+      // apparent world-radius homeR, so zooming out shrinks the galaxy to exactly
+      // its universe sprite (seamless). A short band around Z_CROSS cross-fades.
+      const UNIVERSE_SEED = 0x5eed;
+      const Z_CROSS = 0.6; // galaxy view bottoms out here; below = universe
+      const Z_MIN = 0.04; // most-zoomed-out (universe)
+      const Z_MAX = 6;
+      const FADE = 0.18; // cross-fade half-width in log-zoom around Z_CROSS
+      let mode = 'galaxy'; // 'galaxy' | 'universe' (drives input + clamp)
+      let home = null; // { galaxySeed, wx, wy, r, type } — the galaxy we're inside
+      // universe camera (world units), kept in sync with the galaxy cam at crossover
+      const uni = { panX: 0, panY: 0, zoom: 1 };
+
+      // Pick the universe galaxy nearest a world point as the home galaxy.
+      function pickHomeNear(wx, wy) {
+        const cands = queryUniverse(UNIVERSE_SEED, wx - 1, wy - 1, wx + 1, wy + 1, 1);
+        let best = null;
+        let bd = 1e9;
+        for (const n of cands) {
+          const d = (n.x - wx) ** 2 + (n.y - wy) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = n;
+          }
+        }
+        return best;
+      }
+
       function buildGalaxy() {
-        const forceType = typeIdx >= 0 ? GALAXY_TYPES[typeIdx] : null;
-        galaxy = generateGalaxy(seed >>> 0, forceType);
+        // Bind to a home galaxy in the universe (so the two tiers are the same
+        // object). If none chosen yet, pick the one nearest the universe origin.
+        if (!home) home = pickHomeNear(0, 0);
+        if (home) {
+          seed = home.galaxySeed >>> 0;
+          galaxy = generateGalaxy(seed, null);
+          uni.panX = home.wx != null ? home.wx : home.x;
+          uni.panY = home.wy != null ? home.wy : home.y;
+        } else {
+          const forceType = typeIdx >= 0 ? GALAXY_TYPES[typeIdx] : null;
+          galaxy = generateGalaxy(seed >>> 0, forceType);
+        }
         cam.panX = 0;
         cam.panY = 0;
         cam.zoom = 1;
@@ -235,10 +275,18 @@
         drag.lastX = e.clientX;
         drag.lastY = e.clientY;
         drag.moved += Math.abs(dx) + Math.abs(dy);
-        const s = viewScale();
-        cam.panX -= dx / s;
-        cam.panY -= dy / s;
-        clampCam();
+        if (mode === 'universe') {
+          // pan in world units: ppu = (H * zoom) / SPAN
+          const span = UNIVERSE_RENDER_TUNING.SPAN || 6;
+          const ppu = (H * cam.zoom) / span;
+          uni.panX -= dx / ppu;
+          uni.panY -= dy / ppu;
+        } else {
+          const s = viewScale();
+          cam.panX -= dx / s;
+          cam.panY -= dy / s;
+          clampCam();
+        }
       });
       function endDrag(e) {
         if (!drag.active || e.pointerId !== drag.id) return;
@@ -256,13 +304,43 @@
         (e) => {
           e.preventDefault();
           const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-          cam.zoom = Math.max(0.6, Math.min(6, cam.zoom * f));
+          cam.zoom = Math.max(Z_MIN, Math.min(Z_MAX, cam.zoom * f));
+          updateMode();
           clampCam();
         },
         { passive: false },
       );
 
+      // Switch tier at the crossover, keeping the view continuous: when zooming out
+      // past Z_CROSS the galaxy hands off to the universe (camera centred on the
+      // home node); zooming back in re-enters the galaxy.
+      function updateMode() {
+        if (mode === 'galaxy' && cam.zoom < Z_CROSS) {
+          mode = 'universe';
+          // place the universe camera on the home galaxy; carry zoom continuity
+          uni.panX = home ? (home.wx != null ? home.wx : home.x) : 0;
+          uni.panY = home ? (home.wy != null ? home.wy : home.y) : 0;
+          uni.zoom = cam.zoom;
+        } else if (mode === 'universe' && cam.zoom >= Z_CROSS) {
+          // re-entering the galaxy nearest the universe camera centre
+          const h = pickHomeNear(uni.panX, uni.panY);
+          if (h) {
+            home = { galaxySeed: h.galaxySeed, wx: h.x, wy: h.y, r: h.radius, type: h.type };
+            if (h.galaxySeed >>> 0 !== seed >>> 0) {
+              seed = h.galaxySeed >>> 0;
+              galaxy = generateGalaxy(seed, null);
+              texKey = '';
+            }
+          }
+          mode = 'galaxy';
+          cam.panX = 0;
+          cam.panY = 0;
+        }
+        if (mode === 'universe') uni.zoom = cam.zoom;
+      }
+
       function clampCam() {
+        if (mode === 'universe') return; // endless field, no clamp
         const m = 1.1;
         cam.panX = Math.max(-m, Math.min(m, cam.panX));
         cam.panY = Math.max(-m, Math.min(m, cam.panY));
@@ -283,7 +361,33 @@
         syncTravel();
       }
 
+      // Render the universe field (square canvas) centred and filling the height.
+      function renderUniverseMode() {
+        const res = renderUniverse({
+          seed: UNIVERSE_SEED,
+          zoom: cam.zoom,
+          panX: uni.panX,
+          panY: uni.panY,
+          tuning: { ...UNIVERSE_RENDER_TUNING, NATIVE: Math.max(200, Math.round(H)) },
+        });
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#03040a';
+        ctx.fillRect(0, 0, W, H);
+        const dim = H;
+        ctx.drawImage(res.canvas, (W - dim) / 2, 0, dim, dim);
+      }
+
       function render() {
+        if (mode === 'universe') {
+          renderUniverseMode();
+          const sc = W < 360 ? 1 : 2;
+          drawText(ctx, 'UNIVERSE  —  galaxies', 4, 4, { scale: sc, color: '#9cc8f0' });
+          drawText(ctx, 'DRAG pan  SCROLL zoom  (zoom in to enter a galaxy)', 4, H - 14, {
+            scale: 1,
+            color: '#5a708a',
+          });
+          return;
+        }
         ensureGalaxyTex();
         ctx.fillStyle = '#03040b';
         ctx.fillRect(0, 0, W, H);
