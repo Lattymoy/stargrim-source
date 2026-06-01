@@ -422,23 +422,41 @@ export function renderGalaxy(spec) {
     }
   }
 
-  // ── Navigable system nodes (class-coloured markers) ──
+  // ── Navigable system nodes: a cheap, bright additive glow tinted by the
+  //    system's star class (no sprites). Additive ('lighter') so it reads as a
+  //    luminous star over the haze; a hot near-white core + a soft coloured halo
+  //    whose size/brightness scale with the star's magnitude. ──
   if (N >= 120 && g.nodes) {
-    const dot = zoom >= 3 ? 2 : 1;
-    const glow = Math.max(3, Math.round(1 + zoom));
+    const prevOp = cctx.globalCompositeOperation;
+    cctx.globalCompositeOperation = 'lighter';
+    const baseGlow = Math.max(3, Math.round(2 + zoom * 1.5));
     for (const n of g.nodes) {
       const [px2, py2] = project(n.x, n.y);
+      const glow = baseGlow * (0.7 + 0.6 * n.mag);
       if (px2 < -glow || px2 > N + glow || py2 < -glow || py2 > N + glow) continue;
-      const ox = Math.round(px2);
-      const oy = Math.round(py2);
       const ramp = STAR_RAMPS[n.starClass];
       const c = ramp ? hexRgb(ramp[4]) : getStarClass(n.starClass).color;
-      const b = 0.6 + 0.4 * n.mag;
-      cctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},0.30)`;
-      cctx.fillRect(ox - (glow >> 1), oy - (glow >> 1), glow, glow); // glow
-      cctx.fillStyle = `rgb(${Math.min(255, c[0] * b + 40) | 0},${Math.min(255, c[1] * b + 40) | 0},${Math.min(255, c[2] * b + 40) | 0})`;
-      cctx.fillRect(ox - (dot >> 1), oy - (dot >> 1), dot, dot); // system core
+      const a = 0.55 + 0.45 * n.mag; // brighter for higher-magnitude systems
+      // soft coloured halo
+      const grad = cctx.createRadialGradient(px2, py2, 0, px2, py2, glow);
+      grad.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`);
+      grad.addColorStop(0.4, `rgba(${c[0]},${c[1]},${c[2]},${(a * 0.5).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
+      cctx.fillStyle = grad;
+      cctx.beginPath();
+      cctx.arc(px2, py2, glow, 0, Math.PI * 2);
+      cctx.fill();
+      // hot near-white core (pull toward white so the star reads bright)
+      const cr = Math.min(255, (c[0] + 255) >> 1);
+      const cg = Math.min(255, (c[1] + 255) >> 1);
+      const cb = Math.min(255, (c[2] + 255) >> 1);
+      const cs = Math.max(1, Math.round(glow * 0.32));
+      cctx.fillStyle = `rgba(${cr},${cg},${cb},0.95)`;
+      cctx.beginPath();
+      cctx.arc(px2, py2, cs, 0, Math.PI * 2);
+      cctx.fill();
     }
+    cctx.globalCompositeOperation = prevOp;
   }
 
   return { canvas: _canvas, N, surfaceR: half };
