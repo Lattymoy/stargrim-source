@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- Outfit #1 — Starfarer EVA Spacesuit. TWO separate equip elements:
+       outfit(j)  = the suit body (sprite recolored: shell + glove-ramp arms + boots + PLSS)
+       helmet(hp) = a separate rounded helmet drawn over the head; TOGGLEABLE (removable).
+     Glove ramp is gated to non-head skin, so with the helmet off the face is real skin. -->
+<html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Starfarer Spacesuit</title>
+<style>
+ html,body{margin:0;background:#070a11;color:#9aa6b4;font:13px/1.4 ui-monospace,monospace}
+ #wrap{display:flex;flex-direction:column;align-items:center;padding:18px}
+ canvas{image-rendering:pixelated;border:1px solid #1a2030;background:#0b0e16}
+ h1{font-size:14px;letter-spacing:.12em;color:#c9d2da;margin:0 0 4px;text-transform:uppercase}
+ .sub{color:#5a6473;font-size:11px;margin-bottom:14px;text-align:center}
+</style></head><body><div id="wrap">
+ <h1>Starfarer EVA Spacesuit</h1>
+ <div class="sub">two elements: outfit + removable helmet · rounded dome & visor</div>
+ <canvas id="c"></canvas>
+</div>
+<script>
+localStorage.setItem('crew-rig-palette-v1', JSON.stringify({
+  shirt:{base:'#ccd5de',texture:'solid'}, pants:{base:'#bcc6cf',texture:'solid'},
+  skin:{base:'#e0a87f', ramp:['#23272e','#2f343c','#3c424b','#4a515b']}, // face=skin, arms=glove ramp
+  hair:{base:'#e0a87f',style:'bald'}, eye:{base:'#241a12'},               // bald-under-helmet; eyes real (shown when helmet off)
+  shoes:{base:'#232830',texture:'solid'}, pack:{base:'#8b939c'},
+}));
+</script>
+<script type="module">
+import { init, setState, createDefaultPose, drawRiggedIdle, drawRiggedWalk, resolveJoints, getFacing } from '../src/crew-rig.mjs';
+const cv=document.getElementById('c'), ctx=cv.getContext('2d'); ctx.imageSmoothingEnabled=false;
+let Z=12, OX=0, OY=0, FAC=1;
+const S={ rim:'#ffffff', lit:'#e6edf2', mid:'#bcc6cf', sh:'#8b96a1', deep:'#646f7b' };
+const V={ deep:'#0a1622', base:'#15324c', glow:'#23607f', ref:'#86e6f3' };
+const L={ grn:'#5fe070', amb:'#f4b13c' }, AC='#3768c9';
+function cell(jx,jy,dx,dy,w,h,c){ ctx.fillStyle=c;
+  ctx.fillRect(Math.round(OX+(jx+dx*FAC)*Z), Math.round(OY-(jy+dy+h)*Z), Math.ceil(w*Z), Math.ceil(h*Z)); }
+const px=(jx,jy,dx,dy,c)=>cell(jx,jy,dx,dy,1,1,c);
+
+// ELEMENT 1 — OUTFIT (suit body details; head untouched so the helmet can come off)
+function outfit(j){
+  const sm=j.shoulderMid, hm=j.hipMid, pa={x:(sm.x+hm.x)/2,y:(sm.y+hm.y)/2};
+  cell(sm.x,sm.y, -1.3,-0.4, 2.6,0.16, AC);                 // thin collar accent
+  cell(sm.x,sm.y, 0.25,-1.75, 1.1,0.5, S.deep);             // chest readout
+  cell(sm.x,sm.y, 0.36,-1.6, 0.3,0.3, L.grn); cell(sm.x,sm.y, 0.86,-1.6, 0.3,0.3, L.amb);
+  cell(pa.x,pa.y, -4.5,2.0, 0.3,0.3, L.grn);                // PLSS status light
+}
+// ELEMENT 2 — HELMET (rounded; drawn over the head; removable)
+function helmet(hp){
+  const P=(lx,ly,c)=>px(hp.x,hp.y,lx,ly,c);
+  // shell dome + back-left skull (head spans lx-3..2, 3/4 view — rounded silhouette)
+  P(-3,6,S.sh); P(-2,6,S.mid); P(-1,6,S.lit); P(0,6,S.rim); P(1,6,S.rim); P(2,6,S.lit); P(3,6,S.lit);
+  P(-3,5,S.sh); P(-2,5,S.mid); P(-1,5,S.mid); P(0,5,S.lit); P(1,5,S.lit); P(2,5,S.lit); P(3,5,S.mid);
+  P(-3,4,S.deep); P(-2,4,S.sh); P(-1,4,S.mid);
+  P(-3,3,S.deep); P(-2,3,S.sh); P(-1,3,S.sh);
+  P(-3,2,S.deep); P(-2,2,S.sh); P(-1,2,S.sh);
+  P(-3,1,S.deep); P(-2,1,S.deep); P(-1,1,S.sh);
+  // rounded chin
+  P(-2,0,S.sh); P(-1,0,S.sh); P(0,0,S.mid); P(1,0,S.mid); P(2,0,S.mid);
+  // VISOR — front-right face (lx0..3, ly1..4), rounded curved glass
+  P(0,4,V.deep); P(1,4,V.deep); P(2,4,V.base); P(3,4,V.base);
+  P(0,3,V.deep); P(1,3,V.base); P(2,3,V.base); P(3,3,V.base);
+  P(0,2,V.base); P(1,2,V.base); P(2,2,V.glow); P(3,2,V.glow);
+  P(0,1,V.glow); P(1,1,V.glow); P(2,1,V.glow); P(3,1,V.glow);
+  P(2,0,V.glow); P(3,0,S.sh);
+  // diagonal specular streak
+  cell(hp.x,hp.y, 0.6,3.3, 0.5,0.5, V.ref);
+  cell(hp.x,hp.y, 1.05,2.7, 0.5,0.5, V.ref);
+  cell(hp.x,hp.y, 1.5,2.1, 0.5,0.5, V.ref);
+}
+function frame(mode,af,helm,ox,oy,z,label){
+  Z=z; OX=ox; OY=oy; pose.zoom=z;
+  init({canvas:cv,originX:ox,originY:oy}); setState({facing:1,mode,af}); FAC=getFacing();
+  mode==='idle'?drawRiggedIdle(pose):drawRiggedWalk(pose);
+  const j=resolveJoints(pose); outfit(j); if(helm) helmet(j.headPivot);
+  ctx.fillStyle='#5a6473'; ctx.font='12px ui-monospace,monospace'; ctx.textAlign='center';
+  ctx.fillText(label, ox, oy+28);
+}
+const pose=createDefaultPose();
+const W=900,H=420; cv.width=W; cv.height=H; cv.style.width=W+'px'; ctx.imageSmoothingEnabled=false;
+ctx.fillStyle='#0b0e16'; ctx.fillRect(0,0,W,H);
+frame('idle',0,true,  120,360,16,'helmet on');
+frame('idle',0,false, 330,360,16,'helmet off');
+frame('walk',0.18,true, 520,360,16,'walk · on');
+frame('walk',0.18,false,720,360,16,'walk · off');
+document.title='READY';
+</script></body></html>

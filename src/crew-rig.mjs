@@ -3627,6 +3627,11 @@ function drawHairExtras(headX, headY, p) {
 function recolor(run) {
   const cat = run._c;
   if (!cat) return run.c;
+  // No-eyes option (suit helmet): render eye pixels as a flat face tone so no eye
+  // shows (luminance-shifting would keep the dark pupil). Guarded; default unchanged.
+  if ((cat === 'e' || cat === 'w') && userPalette.eye && userPalette.eye.hidden) {
+    return userPalette.skin.base;
+  }
   if (cat === 'w') return run.c; // sclera stays at reference
   if (cat === 'a') return run.c; // accent (gun/metal) stays at reference
 
@@ -3636,6 +3641,16 @@ function recolor(run) {
       target = userPalette.eye.base;
       break;
     case 's':
+      // Suit option: remap skin into a clean material ramp by luminance — but ONLY
+      // off the head (hands/forearms -> gloves). Head skin stays real so the face
+      // reads normally when the helmet element is removed. Guarded; default unchanged.
+      // (head/face runs are authored and carry _noMask; gate on that so the face
+      // stays real skin while hands/forearms become gloves)
+      if (userPalette.skin.ramp && !run._noMask) {
+        const rmp = userPalette.skin.ramp;
+        const t = Math.max(0, Math.min(1, (run._l - 0.45) / 0.34));
+        return rmp[Math.round(t * (rmp.length - 1))];
+      }
       target = userPalette.skin.base;
       break;
     case 'h':
@@ -6381,12 +6396,12 @@ const IDLE_PARTS = {
     // color of the nearest existing idle col at that row.
     get runs() {
       const idle = IDLE_PARTS.fArm.runs;
-      const colorAt = (y, x) => {
+      const srcAt = (y, x) => {
         const exact = idle.find((r) => r.y === y && r.x === x);
-        if (exact) return exact.c;
+        if (exact) return exact;
         const sameY = idle.filter((r) => r.y === y);
-        if (!sameY.length) return '#000000';
-        return sameY.reduce((b, r) => (Math.abs(r.x - x) < Math.abs(b.x - x) ? r : b)).c;
+        if (!sameY.length) return null;
+        return sameY.reduce((b, r) => (Math.abs(r.x - x) < Math.abs(b.x - x) ? r : b));
       };
       const layout = [
         { y: -7, xs: [0, 1, 2] },
@@ -6400,7 +6415,22 @@ const IDLE_PARTS = {
       const result = [];
       for (const { y, xs } of layout) {
         for (const x of xs) {
-          result.push({ y, x, w: 1, c: colorAt(y, x) });
+          const src = srcAt(y, x);
+          const run = { y, x, w: 1, c: src ? src.c : '#000000' };
+          // Carry the classification from the source idle pixel — the getter
+          // rebuilds fresh run objects each access, so classifyAllRuns() can't
+          // persist _c onto them; without this the walk far-arm renders raw
+          // (unrecolored) and ignores the palette.
+          if (src) {
+            run._c = src._c;
+            run._h = src._h;
+            run._s = src._s;
+            run._l = src._l;
+            run._sx = src._sx;
+            run._sy = src._sy;
+            run._fh = src._fh;
+          }
+          result.push(run);
         }
       }
       return result;
@@ -6840,7 +6870,7 @@ function drawWalkArm(part, shoulderX, shoulderY, swingX, p) {
     const ly = shoulderY + run.y;
     const sx = Math.floor(lx * z);
     const sy = Math.floor(-(ly + 1) * z);
-    ctx.fillStyle = run.c;
+    ctx.fillStyle = recolor(run);
     ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
   }
 
@@ -6916,7 +6946,7 @@ function drawWalkLegsHalf(j, p, half, drawHipBlock) {
       const ly = j.hipMid.y + run.y;
       const sx = Math.floor(lx * z);
       const sy = Math.floor(-(ly + 1) * z);
-      ctx.fillStyle = run.c;
+      ctx.fillStyle = recolor(run);
       ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
       continue;
     }
@@ -6934,7 +6964,7 @@ function drawWalkLegsHalf(j, p, half, drawHipBlock) {
       const ly = j.hipMid.y + run.y;
       const sx = Math.floor(lx * z);
       const sy = Math.floor(-(ly + 1) * z);
-      ctx.fillStyle = run.c;
+      ctx.fillStyle = recolor(run);
       ctx.fillRect(sx, sy, Math.ceil(run.w * z), Math.ceil(z));
       continue;
     }
@@ -6970,7 +7000,7 @@ function drawWalkLegsHalf(j, p, half, drawHipBlock) {
     // 'bridge' tone) breaks the shoe silhouette when isolated
     // below the heel. Override with the heel/mid dark shoe
     // tone so the dropped toe reads as part of the boot.
-    let drawColor = run.c;
+    let drawColor = recolor(run);
     if (run.y === -5 && liftDy > 0) {
       const isToe = isBack ? run.x === -0.5 : run.x === 2.5;
       if (isToe) {
@@ -6979,7 +7009,7 @@ function drawWalkLegsHalf(j, p, half, drawHipBlock) {
         // IDLE_PARTS.legs at the back-boot outer pixel so any
         // edit to that pixel's color propagates to the lifted-
         // toe override (previously a hardcoded copy).
-        drawColor = IDLE_PARTS.legs.runs.find((r) => r.y === -5 && r.x === -2.5).c;
+        drawColor = recolor(IDLE_PARTS.legs.runs.find((r) => r.y === -5 && r.x === -2.5));
       }
     }
 
@@ -7012,7 +7042,7 @@ function drawWalkLegsHalf(j, p, half, drawHipBlock) {
     // front uses x=+0.5 (the anchored seam pixels). Edits to
     // those idle pixels now propagate to the connector,
     // which previously held a hardcoded copy.
-    const seamColor = IDLE_PARTS.legs.runs.find((r) => r.y === -1 && r.x === seamX).c;
+    const seamColor = recolor(IDLE_PARTS.legs.runs.find((r) => r.y === -1 && r.x === seamX));
     const cx = seamX + stepDx;
     const cy = -1 + liftDy * 0.2; // matches y=-1's lift fraction
     const lx = j.hipMid.x + cx;
