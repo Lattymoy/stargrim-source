@@ -1,0 +1,175 @@
+# Shell Arc
+
+**Status:** PLANNING (2026-06-01). The arc that turns the pile of strong prototypes
+(flight, ground combat, the galaxy/universe map, the system schematic) into one game:
+a single runtime that owns the canvas, loop, input, and persistent game state, with
+scenes that mount/swap in memory and transitions that are actually seamless.
+
+See [[Space Map Arc]], [[Space Integration Arc]], [[Combat Prototype]], [[Critical Rules]],
+[[Rendering & Display]], [[Game Vision]].
+
+---
+
+## Why now
+
+The pieces are individually strong and the integrations work, but they're held together
+by two patterns that don't scale:
+
+1. **Copy-pasted infrastructure.** The flight and combat prototypes have a
+   **byte-identical** virtual-buffer + resize + loop scaffold (`VIRTUAL_H=568`, same
+   resize math, `imageSmoothingEnabled=false`), each with its own RAF loop and input
+   handling. The map prototype has a third copy (full-res `vw×vh`). Four copies that
+   already drift — the universe squish bug lived in one render path and not another.
+   Every new scene adds another copy.
+2. **Navigate-by-URL-reload.** Scene transitions today are full page loads carrying
+   seeds: flight LANDs via `combat-prototype.html?seed=<systemSeed>&surface=<bodyId>`;
+   combat detects `arrivedFromFlight` and offers TAKE OFF (`history.back()`). This is
+   honest and works **because the thing crossing the boundary is a seed** — a surface
+   regenerates deterministically from `systemSeed + bodyId`, so a reload loses nothing.
+
+The URL pattern has a hard ceiling: it assumes the world is **stateless between
+scenes**. The real game accumulates state that is NOT derivable from a seed — ship
+damage/fuel/cargo, crew health + roster, discovered systems, mission progress, enemy
+positions. The moment any of that must survive a transition, the URL pattern forces
+serialize-to-query-string + rehydrate at **every** boundary, forever. And a page reload
+can never be *seamless* — there's teardown, a blank frame, asset re-init. The
+transitions we most want continuous (the stargate warp expanding into the galaxy;
+orbit→land; land→takeoff) are exactly the ones the page model cannot make continuous.
+
+**Long-term call (decided): build the runtime shell.** Not because the URL pattern is
+wrong today, but because persistent state and seamless transitions are both load-bearing
+for the game we're building, and both are things the page model structurally cannot do.
+
+---
+
+## THE core decision (needs Mac's sign-off before any code)
+
+The live app is **Phaser** (`src/main.js` → `Phaser.Game`; `BootScene`/`TitleScene`
+extend `Phaser.Scene`; a real `SceneContracts.js` + `sceneTransition.js` already exist).
+The gameplay prototypes are **raw-canvas**, and [[Critical Rules]] + [[Rendering &
+Display]] lock gameplay as raw-canvas with "Phaser a thin shell for title/menu." These
+are two different worlds that have never been connected. The shell is the bridge, and
+how it bridges is the fork everything rests on:
+
+### Option A — Raw-canvas runtime, Phaser stays title-only (RECOMMENDED)
+
+A small raw-canvas **runtime** owns one `<canvas>`, one RAF loop, one input layer, one
+persistent `game` state object, and a **SceneManager** that mounts raw-canvas scene
+modules (`enter/update/render/exit/handleInput`). Flight, combat, map, schematic become
+scene modules in it. Phaser keeps doing only what it does today (Boot/Title splash),
+and hands off to the runtime once — title → runtime — after which gameplay never
+re-enters Phaser.
+
+- **Pro:** honours the locked "gameplay is raw-canvas" rule exactly; the prototypes port
+  with minimal change (they're already raw-canvas with the same buffer); transitions are
+  in-memory and seamless; one place for canvas/loop/input/state; no Phaser-in-gameplay
+  coupling. The existing `SceneContracts` validation pattern ports to the runtime's
+  scene contracts.
+- **Con:** we build the SceneManager + input layer ourselves (small, ~one focused
+  module each). Phaser's scene machinery goes unused for gameplay (fine — it was only
+  ever the title shell).
+
+### Option B — Everything becomes a Phaser scene
+
+Gameplay scenes become `Phaser.Scene`s drawing to a Phaser canvas/texture.
+
+- **Pro:** one engine; reuse Phaser's scene lifecycle + the existing transition system.
+- **Con:** directly contradicts the locked raw-canvas decision; the prototypes would
+  need real adaptation to live inside Phaser's display list / texture model; couples all
+  gameplay to Phaser. The bible explicitly recorded a top-down-flight redesign being
+  reverted to avoid exactly this kind of re-framing without Mac.
+
+**Recommendation: Option A.** It's the one that matches what's locked and ports the
+prototypes with the least disturbance, while still delivering seamless in-memory
+transitions and a single shared state. The rest of this doc assumes A, pending sign-off.
+
+---
+
+## Shared `game` state (the spine)
+
+One object, owned by the runtime, passed to every scene. The seed nesting becomes a
+single shared module (`universe → galaxySeed → systemSeed → bodyId`) so every scene
+derives the same cosmos the same way — this is also the fix for the map↔flight seam
+(today the map invents galaxies in one seed space while flight derives its galaxy via
+`childSeed(systemSeed, 0x5a1)` in another; see [[Space Map Arc]] integration note).
+
+Rough shape (to be refined in Phase 0):
+
+```
+game = {
+  seeds: { universeSeed, galaxySeed, systemSeed, bodyId },  // current location in the cosmos
+  ship:  { hull, fuel, cargo, ... },        // persistent, NOT seed-derived
+  crew:  [ ...starfarers ],                 // roster + health, persistent
+  progress: { discovered, missions, ... },  // persistent
+  // transient per-scene state lives in the scene, not here
+}
+```
+
+Persistent vs transient is the discipline: anything that must survive a transition lives
+on `game`; anything a scene can rebuild from seeds + `game` stays local to the scene.
+
+## Scene contract (raw-canvas)
+
+```
+class Scene {
+  enter(game, ctx)        // mount: build from game.seeds + game state
+  exit(game)              // teardown: persist anything needed back onto game
+  update(dt, game)        // sim step
+  render(ctx, W, H, game) // draw to the shared buffer
+  handlePointer / handleWheel / handleKey   // input forwarded by the runtime
+}
+```
+
+Mirrors the `GalaxyMap` module shape we already proved (no DOM/RAF/canvas ownership) —
+`GalaxyMap` is effectively the first scene already written to this contract.
+
+## Display layer
+
+One responsive virtual buffer (the `VIRTUAL_H=568` model, extracted from the duplicated
+flight/combat code) with a per-scene opt-out for full-res scenes (the map runs full
+`vw×vh`). One resize handler, one `imageSmoothingEnabled` discipline.
+
+## Transitions
+
+In-memory: the runtime cross-fades / animates between the outgoing scene's last frame
+and the incoming scene. The stargate warp becomes a transition effect (ship revs/shakes
+→ shrinks into the gate → galaxy expands from the gate point → GalaxyMap scene), not a
+page load. orbit→land and land→takeoff likewise become in-memory scene swaps.
+
+---
+
+## Phased plan (incremental — everything works at each step, no big-bang rewrite)
+
+- **Phase 0 — spec + spine (no behaviour change).** Lock Option A with Mac. Write the
+  `game` state shape + scene contract as code stubs. Extract the seed spine into one
+  shared module and **unify the map↔flight seed space** (a system's galaxy IS a real
+  universe node). Prove the spine with a harness. Nothing user-facing changes yet.
+- **Phase 1 — runtime harness.** Build the SceneManager + shared display buffer + input
+  layer as a new thin runtime (its own entry, e.g. `prototypes/shell.html` first, so the
+  live app is untouched). Mount ONE existing scene in it cleanly — the map (`GalaxyMap`,
+  already contract-shaped) — to prove the contract end-to-end. Verify identical to the
+  standalone overworld.
+- **Phase 2 — migrate flight.** Port the flight prototype into a flight scene module on
+  the runtime (drop its private buffer/loop/input; keep all flight logic). The map↔flight
+  loop now closes in-memory: map TRAVEL → flight scene for that `systemSeed`; stargate →
+  warp transition → map scene. Verify against the standalone flight prototype.
+- **Phase 3 — migrate ground combat.** Port combat into a surface scene module.
+  orbit→LAND becomes an in-memory scene swap (no reload); TAKE OFF returns to flight in
+  the same runtime, ship/crew state intact on `game`. Verify against the standalone
+  combat prototype.
+- **Phase 4 — schematic + star tier + Phaser handoff.** Mount the system schematic as
+  the star tier of the map (retiring legacy `starMap`). Wire Phaser Title → runtime as
+  the single handoff. The standalone prototype pages stay as dev harnesses (tuning),
+  but the live app now runs the unified shell.
+
+Each phase: prototypes remain runnable as standalone dev harnesses until their scene is
+proven in the runtime, so we never have a half-migrated dead end. Commit per phase,
+verify green, byte-check shared renderers unchanged.
+
+## Principles (carried from the rest of the bible)
+
+- Gameplay stays raw-canvas (Critical Rules); Phaser stays the title shell.
+- Determinism is sacred: same seeds, same cosmos — now derived through one shared spine.
+- Persistent state lives on `game`; seed-derivable state is rebuilt, never serialized.
+- One canvas, one loop, one input layer — kill the copy-paste divergence permanently.
+- Migrate incrementally; standalone prototypes survive as dev harnesses until replaced.
