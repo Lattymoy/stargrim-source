@@ -269,6 +269,40 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
   orbit→LAND becomes an in-memory scene swap (no reload); TAKE OFF returns to flight in
   the same runtime, ship/crew state intact on `game`. Verify against the standalone
   combat prototype.
+  - **Survey (2026-06-01):** `prototypes/combat-prototype.html` is ~4439 lines, 82
+    top-level fns — the biggest port (≈2× flight). Global rebind counts: `ctx` 319, `W`
+    46, `H` 8, `canvas` 27, `performance.now` 10. OWNS (runtime provides → strip): the
+    canvas/buffer block (`getElementById('stage')` 411, `resize()` 442 with `canvas.width/
+    height`), the `tick(now)` RAF loop (4106/4433/4436), window/canvas input listeners.
+    DOM controls (built on enter, removed on exit): HP bar `hp-fill`, `ammo-txt`,
+    `wpn-line`, `enemy-cnt`, `swap-wpn`, `surface-btn`/`surface-label` (surface cycler),
+    `joystick-zone`/`joystick-visual`, `tune-panel`/`tune-btn`/`tune-close`/`sliders`/
+    `copy-tune`, and `takeoff-btn`. NOTE: unlike flight (buttons only), combat also has
+    LIVE HUD-fill elements (`hp-fill` width, `ammo-txt`/`wpn-line` text) updated each frame
+    — these route through a ctrlEls refs object too (no getElementById in the loop).
+    ENTRY: parses `?seed`+`surface` (1905-1920) → `game.location` already carries these
+    (systemSeed + bodyId), so `enter(game)` drives `skySeed = location.systemSeed`,
+    `surfaceParam = location.bodyId`. EXIT: `arrivedFromFlight` gates TAKE OFF (3896-3904),
+    which today does `history.back()` → becomes `requestTransition({to:'flight', location,
+    effect:'fade'})` (ship/crew persist on game; flight rebuilds from systemSeed).
+  - **Recipe (same technique as flight 2a/2b, staged, each verified vs standalone):**
+    (3a) extract the script to `src/space/surfaceScene.js` as a `SurfaceScene extends
+    Scene` — keep all 82 fns verbatim inside a `_setup(ctx,W,H)` closure (`const
+    self=this`); `ctx/W/H` closure vars assigned each `render()` via an exposed `setCtx`;
+    strip buffer/loop/listeners; `performance.now`→`Date.now`. `update(dt)=tick body`
+    (movement/combat/spawns), `render()`=draw. The 3 gesture/joystick handlers →
+    `pointerDown/Move/Up` using scene dpr (like flight). Drive surface from
+    `game.location` (systemSeed+bodyId). Verify it renders + the character walks/fights
+    under the runtime. (3b) scene owns its DOM controls + LIVE HUD (build on enter via a
+    `#surface-controls` bar + HUD; `bindControls(els)` so the loop updates hp/ammo/wpn
+    through refs, no getElementById; teardown on exit). Verify HP/ammo/weapon-swap/surface-
+    cycle/joystick. (3c) wire transitions: register SurfaceScene as 'surface' in the
+    runtime; FlightScene `landAction` surface branch → `requestTransition({to:'surface',
+    location:{...,bodyId}, effect:'fade'})` instead of the URL reload; SurfaceScene TAKE
+    OFF → `requestTransition({to:'flight', effect:'fade'})`. Verify the full
+    flight→surface→flight loop with ship state intact, then deep-audit + byte-check the
+    standalone still matches (stays a dev harness). **Risk: 319 ctx refs + live HUD — do
+    NOT port in one commit; each sub-step ships verified or reverts.**
 - **Phase 4 — schematic + star tier + Phaser handoff.** Mount the system schematic as
   the star tier of the map (retiring legacy `starMap`). Wire Phaser Title → runtime as
   the single handoff. The standalone prototype pages stay as dev harnesses (tuning),
