@@ -205,6 +205,29 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
   the runtime (drop its private buffer/loop/input; keep all flight logic). The map↔flight
   loop now closes in-memory: map TRAVEL → flight scene for that `systemSeed`; stargate →
   warp transition → map scene. Verify against the standalone flight prototype.
+  - **Survey (2026-06-01):** the prototype is ~2235 lines, ~55 top-level functions over
+    module-level state. It OWNS (the runtime now provides, so strip): `resize()` +
+    `canvas.width/height` (211-221), the `frame(now)` RAF loop (2215), and canvas/window
+    input listeners (pointer/wheel/key at 1860-1971). It also has **DOM controls** (HTML
+    buttons MAP/ORBIT/LAND/NEW/TUNE/FIGHT/DUEL/SWITCH + touch thumbsticks at 2116-2180)
+    and an in-flight **schematic-map overlay** (`openMap/closeMap/drawMap`, the `map.open`
+    pause branch) — these are flight's own, NOT the galaxy map. The loop body is clean:
+    `step(dt)` (sim) + `updateHud()` + `render()`, with a `map.open` pause branch — maps
+    directly onto Scene `update`/`render`.
+  - **Plan (sub-staged, each verified vs the standalone prototype before the next):**
+    (2a) extract the script into `src/space/flightScene.js` as a real FlightScene (replace
+    the placeholder), keeping all ~55 functions intact, operating on scene-instance state
+    instead of module globals; `update(dt)=step` (or the map.open pause), `render()`.
+    No DOM controls yet — verify it draws + flies + sky/system correct under the runtime
+    loop. (2b) Scene owns its DOM: create/show the HTML buttons + thumbsticks on `enter`,
+    hide/remove on `exit` (Option 1 — preserves the working controls; the runtime handles
+    canvas input, the scene its own DOM). Verify MAP/ORBIT/LAND/FIGHT/DUEL/thumbsticks.
+    (2c) transitions: stargate orbit → `requestTransition('map', warp)`; the map→flight
+    warp already lands here. LAND → in-memory surface scene (Phase 3 target) instead of
+    the URL reload. Verify the full loop. Then deep-audit + byte-check the standalone
+    prototype still matches (it stays a dev harness).
+  - **Risk note:** big tightly-coupled surface (combat mode, schematic overlay, thumbsticks)
+    — do NOT port in one commit; each sub-step ships working + verified or reverts.
 - **Phase 3 — migrate ground combat.** Port combat into a surface scene module.
   orbit→LAND becomes an in-memory scene swap (no reload); TAKE OFF returns to flight in
   the same runtime, ship/crew state intact on `game`. Verify against the standalone
