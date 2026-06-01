@@ -1,6 +1,8 @@
 # System Schematic Arc
 
-**Status:** DESIGN, started 2026-05-30. A from-scratch redesign of the
+**Status:** SHIPPED (module), 2026-05-30 — all 9 pieces built + harness/Playwright
+verified; the only remaining piece (scene-wiring) is DEFERRED to [[Space Map Arc]]
+Phase 5 (Mac-approved, see Piece 9). A from-scratch redesign of the
 solar-system map (the star tier of [[Space Map Arc]]) into an Elite-Dangerous-
 style **left-to-right schematic** rendered in Stargrim's detailed pixel language.
 This replaces `src/space/map/starMap.js` (the current top-down orrery). One of the
@@ -153,8 +155,12 @@ Discipline ([[Critical Rules]]): solo-tune each piece in a standalone prototype 
 in `prototypes/`; bulk design forbidden; re-tuning a locked piece needs Mac's ok;
 new visual treatment ships a before/after gallery.
 
-1. **Pixel text system** — the font + `drawText`. Standalone-tunable, harness/eye
-   verified. The foundation every label uses.
+1. **Pixel text system** — [SHIPPED 2026-05-30] `src/ui/pixelText.js`: author-fresh
+   in-canvas pixel font (5x7 primary + 3x5 micro, glyphs designed at final size) +
+   `drawText(ctx, str, x, y, opts)` (color/scale/tracking/align). Standalone-tunable,
+   harness `pixel-text.test.mjs` (15, in `test:fast`) + Playwright eye. The foundation
+   every label uses; also resolves the bible's deferred bitmap-font item. (Resolved the
+   OPEN font question: author-fresh, not the project-fist port.)
 2. **Layout engine (pure)** — [SHIPPED 2026-05-30] `src/space/map/schematicLayout.js`
    `layoutSystem(sys, opts) -> { star, nodes, belt, gate, bands, spine, bounds }`:
    pure geometry, even-spaced bodies in orbital order + moon sub-columns, a
@@ -235,7 +241,8 @@ decision-free foundation; 3+ are visual and lead-driven against this philosophy.
 
 ## Open decisions (OPEN)
 
-- **Font:** author-fresh vs port project-fist (leaning author-fresh).
+- **Font:** RESOLVED — author-fresh (`src/ui/pixelText.js`), not the project-fist
+  port. Full pixel-grid control, no cross-repo drag.
 - **Spine spacing curve:** pure-even vs lightly distance-weighted (legible but
   hinting real spacing). Tune in the prototype.
 - **Band-wash model:** exact zones from the star-class ecosystem gradient — needs the

@@ -51,7 +51,7 @@ The space layer is where the **ship sprite system** lives; the planet layer is w
 - Flight core (Starfire `SpaceScene.js`) - port the LOGIC (nav modes, momentum, drag, collision, live orbits, nearby-target detection) into a raw-canvas prototype on the responsive buffer. Starfire's forward-perspective `SpaceRenderer` + Three.js `CelestialRenderer` are NOT ported; Pace renders top-down (flat-2D fit, draws our orbital data directly).
 - `SpaceRenderer.js`, `CelestialRenderer.js` - space + celestial-body rendering, on the responsive buffer / Pace coordinate conventions.
 - `VirtualJoystick.js` - flight input (Pace's combat joystick is prototype-local; the Phaser shell needs this one).
-- `Compass.js`, `SystemMap.js` - flight UI. Text uses placeholder fonts until the bitmap font lands (deferred, see Dashboard).
+- `Compass.js`, `SystemMap.js` - flight UI. The in-canvas pixel font now exists (`src/ui/pixelText.js`, shipped with the System Schematic Arc); flight UI adopts it instead of placeholder text when ported.
 
 **Net-new (NOT a port - never finished in Starfire):**
 - **Full system generator.** Starfire's `SystemGenerator` only makes names, planet types, and star classes - it never assembled a complete system definition. We build seed -> full system: star class, planet count + orbits + types + moons + station, all `validateSystem`-passing. This is the actual "procedural solar systems" feature.
@@ -60,7 +60,7 @@ The space layer is where the **ship sprite system** lives; the planet layer is w
 **Explicitly not porting:**
 - `ShipSpriteBuilder.js` + `assets/ships/*` (Pace ship sprite plugs in).
 - `ShipInteriorScene.js` (station docking - later arc).
-- `vestigeFont` (Pace defers the bitmap font; flight UI uses placeholder text for now).
+- `vestigeFont` (Pace has its own in-canvas pixel font, `src/ui/pixelText.js`; flight UI uses it instead).
 
 ---
 
@@ -83,7 +83,7 @@ Each phase ships independently, byte-verified where it is a port, with a pure-lo
 - **Galaxy scope.** One system first. Multi-system + jump/travel is a later layer; `SystemRegistry` resolving systems by seed is the seam for it.
 - **Save shape.** What persists: galaxy seed, game clock, current system id/seed, ship position/state. Decide before the save layer (already a Dashboard SPEC DRAFT).
 - **Planet surface generation.** What `PlanetScene` builds from the orbited planet's type/seed (the combat arena, biome, enemies). Net-new; design when phase 6 approaches.
-- **Bitmap font.** Flight UI uses placeholder text until the Fight Life font port lands (Dashboard open decision).
+- **Bitmap font.** RESOLVED — `src/ui/pixelText.js` exists (author-fresh, shipped with the System Schematic Arc). Remaining: adopt it in the flight UI when that ports (no longer blocked on a font decision).
 - **Star damage / hazards.** `SystemGenerator` defines star `damageRadius`; whether flight uses it is a phase-3 design call.
 
 ---
