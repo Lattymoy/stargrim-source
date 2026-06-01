@@ -249,6 +249,22 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     (`shell.html` register FlightScene as 'flight'), sky/system correct, byte-ish match to
     standalone. Scratch transform built in /tmp this session (buffer strip done, input/DOM
     cut identified) — re-run from the prototype, don't trust the /tmp files (cleared).
+  - **2a DONE + audited (2026-06-01).** `src/space/flightScene.js` (1958 lines) is the
+    real flight prototype as a runtime Scene: ~55 fns kept verbatim inside `_setup()`
+    closure; ctx/W/H from the runtime each frame; buffer/loop/listeners stripped;
+    `enter(game)` drives the system from `game.location` (map handoff) else the scene's
+    resolver; the 3 gesture handlers re-authored as `pointerDown/Move/Up` using the scene
+    dpr. Verified in `shell.html`: map TRAVEL → FlightScene mounts the EXACT system
+    (M16-DRIFT), renders identically to standalone, throttle (W) flies + fires the plume
+    (STOP→CRUISE), in-flight map (M) toggles — ZERO errors. **Audit:** step/render/
+    combatStep/drawShip/buildSky LOGICALLY IDENTICAL to the prototype (only diffs:
+    `performance.now`→`Date.now`, lint `let`→`const`, prettier rewraps); all
+    `getElementById` guarded; shared render hashes byte-identical; spine/generators/
+    game-state 0-issue; test:fast exits 0; standalone prototype still boots (dev harness).
+  - **Two carry-forward notes:** (1) `combatMode` is now `const` (its only reassignment
+    was the deferred combat-mode button) — **2b must restore it to `let`**. (2) the real
+    FlightScene has NO map-return yet (placeholder tap-to-return gone; stargate→map warp
+    is 2c) — runtime loop is map→flight one-way until **2c** closes it.
 - **Phase 3 — migrate ground combat.** Port combat into a surface scene module.
   orbit→LAND becomes an in-memory scene swap (no reload); TAKE OFF returns to flight in
   the same runtime, ship/crew state intact on `game`. Verify against the standalone
