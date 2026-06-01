@@ -16,6 +16,10 @@
 
 import { makeRng, childSeed } from './cosmosSeeds.js';
 import { pickStarClass } from '../systemGenerator.js';
+// galaxyDensity is a pure fn of {type, params, orientation}. galaxyRender imports
+// this module, so this is a cycle — safe because it's only called inside functions
+// (generateGalaxy), never at module-eval time.
+import { galaxyDensity } from './galaxyRender.js';
 
 /** The real galaxy morphologies the map can represent. */
 export const GALAXY_TYPES = ['spiral', 'barred', 'elliptical', 'lenticular', 'irregular', 'ring'];
@@ -63,19 +67,19 @@ function baseCount(type, rng) {
   const r = rng();
   switch (type) {
     case 'spiral':
-      return Math.round(180 + r * 140);
+      return Math.round(110 + r * 80);
     case 'barred':
-      return Math.round(170 + r * 140);
+      return Math.round(100 + r * 80);
     case 'elliptical':
-      return Math.round(220 + r * 160);
+      return Math.round(130 + r * 90);
     case 'lenticular':
-      return Math.round(140 + r * 100);
+      return Math.round(85 + r * 60);
     case 'irregular':
-      return Math.round(80 + r * 90);
+      return Math.round(50 + r * 55);
     case 'ring':
-      return Math.round(120 + r * 90);
+      return Math.round(75 + r * 55);
     default:
-      return 200;
+      return 120;
   }
 }
 
@@ -171,6 +175,39 @@ function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
+// Minimum radius a regular system may sit from the galaxy centre (keeps systems
+// off the core; the single core node owns the centre). Scales with the bulge.
+function coreKeepout(type, params) {
+  const cr = params.coreRadius || 0;
+  if (type === 'elliptical') return 0.14;
+  if (type === 'ring') return Math.max(0.16, params.ringRadius - 0.18);
+  return Math.max(0.13, cr * 1.6);
+}
+
+// Place a node that (a) sits on actual galaxy structure (density above a
+// threshold — never in empty inter-arm/off-sprite space) and (b) is outside the
+// core keep-out. Rejection-samples placeNode; falls back to the best candidate.
+function placeNodeOnStructure(type, params, orientation, rng) {
+  const gShape = { type, params, orientation };
+  const keepout = coreKeepout(type, params);
+  // density threshold relative to each type's peak so "on the sprite" is honest
+  const thresh = type === 'irregular' || type === 'ring' ? 0.16 : 0.12;
+  let best = null;
+  let bestD = -1;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const [x, y] = placeNode(type, params, orientation, rng);
+    const r = Math.hypot(x, y);
+    if (r < keepout) continue;
+    const d = galaxyDensity(x, y, gShape);
+    if (d > bestD) {
+      bestD = d;
+      best = [x, y];
+    }
+    if (d >= thresh) return [x, y];
+  }
+  return best || [keepout + 0.05, 0];
+}
+
 /**
  * The galaxy type a seed yields, without generating its nodes. Matches
  * generateGalaxy(seed).type exactly (same first rng draw). Cheap enough
@@ -232,8 +269,21 @@ export function generateGalaxy(galaxySeed, forceType = null) {
   const nodeCount = baseCount(type, rng);
 
   const nodes = [];
+
+  // Galactic-core system: a single node at the centre (a real, selectable system —
+  // NOT the black-hole sprite). Tagged core:true so the map can mark it.
+  const coreSeed = childSeed(seed, 0xc04e);
+  nodes.push({
+    x: 0,
+    y: 0,
+    systemSeed: coreSeed,
+    starClass: pickStarClass(makeRng(coreSeed)),
+    mag: 1,
+    core: true,
+  });
+
   for (let i = 0; i < nodeCount; i++) {
-    const [x, y] = placeNode(type, params, orientation, rng);
+    const [x, y] = placeNodeOnStructure(type, params, orientation, rng);
     const systemSeed = childSeed(seed, i + 1);
     const starClass = pickStarClass(makeRng(systemSeed));
     const r = Math.hypot(x, y);
@@ -248,7 +298,7 @@ export function generateGalaxy(galaxySeed, forceType = null) {
     orientation,
     hasBlackHole,
     params,
-    nodeCount,
+    nodeCount: nodes.length,
     nodes,
   };
 }
