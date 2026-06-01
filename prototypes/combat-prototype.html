@@ -461,6 +461,11 @@
         AMMO_AMOUNT: 8,
         // --- player ---
         PLAYER_HP: 100,
+        // --- ship & bounds (live via sliders) ---
+        SHIP_SCALE: 10, // texel px per ship cell (ship size)
+        SHIP_WORLD_X: 0, // ship's left edge in world x (slides it horizontally)
+        SHIP_DEPTH: 92, // ship feet line as corridor depth (vertical position)
+        PLAYER_LEFT_GAP: 14, // gap from the ship's right edge to the left walk wall
       };
       // Derived from TUNING - recomputed each frame so the sliders
       // update them live without a restart.
@@ -1348,17 +1353,18 @@
       // can't walk back past the ship, so the only way is forward. No wall.
       const WORLD_LEFT = 0; // world x of the level's left origin (the ship parks here)
       const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
-      const SHIP_SCALE = 10; // texel px per ship cell — big landmark, half off-screen
-      const SHIP_WORLD_X = 0; // ship's left edge at the level origin
-      const SHIP_DEPTH = 92; // corridor depth — grounded on the player's ground line
-      const SHIP_PX_W = landedShip.runs.reduce((m, r) => Math.max(m, r.x + r.w), 0) * SHIP_SCALE; // visible hull width
+      // Ship size/position + the left walk wall are live (driven by TUNING via
+      // the tuning sliders), so these are getters recomputed on read rather than
+      // load-time consts. Only the hull cell-geometry stays fixed.
+      const SHIP_CELL_W = landedShip.runs.reduce((m, r) => Math.max(m, r.x + r.w), 0); // hull width in cells
       const SHIP_Y_MIN = landedShip.runs.reduce((m, r) => Math.min(m, r.y), Infinity); // lowest hull row (seat it on the ground)
-      const SHIP_RIGHT = SHIP_WORLD_X + SHIP_PX_W; // ship's right edge (world x)
-      const PLAYER_START_X = SHIP_RIGHT + 30; // spawn just right of the ship
-      const PLAYER_LEFT_BOUND = SHIP_RIGHT + 14; // can't walk back into the ship
-      const camLeftMin = () => (W >> 1) + (SHIP_PX_W >> 1); // half the ship hangs off the left edge
+      const shipPxW = () => SHIP_CELL_W * TUNING.SHIP_SCALE; // visible hull width (px)
+      const shipRight = () => TUNING.SHIP_WORLD_X + shipPxW(); // ship's right edge (world x)
+      const playerStartX = () => shipRight() + 30; // spawn just right of the ship
+      const playerLeftBound = () => shipRight() + TUNING.PLAYER_LEFT_GAP; // can't walk back into the ship
+      const camLeftMin = () => (W >> 1) + (shipPxW() >> 1); // half the ship hangs off the left edge
       const player = {
-        x: PLAYER_START_X,
+        x: playerStartX(),
         y: corridorDepth() * 0.5,
         vx: 0,
         vy: 0,
@@ -1428,7 +1434,7 @@
         // spawn just off either screen edge, at a random corridor depth
         const side = Math.random() < 0.5 ? -1 : 1;
         let ex = player.x + side * (W / 2 + 30);
-        if (ex < PLAYER_LEFT_BOUND) ex = player.x + (W / 2 + 30); // never spawn behind the ship
+        if (ex < playerLeftBound()) ex = player.x + (W / 2 + 30); // never spawn behind the ship
         const ey = Math.random() * corridorDepth();
         const hp = TUNING.ENEMY_HP;
         enemies.push({ x: ex, y: ey, hp, maxHp: hp, hitCd: 0, dead: false });
@@ -2297,12 +2303,12 @@
         shipBakedFor = surfaceIdx;
       }
       function drawLandedShip() {
-        const S = SHIP_SCALE,
+        const S = TUNING.SHIP_SCALE,
           wpx = landedShip.w * S;
-        const baseX = sx(SHIP_WORLD_X);
+        const baseX = sx(TUNING.SHIP_WORLD_X);
         if (baseX < -wpx || baseX > W + wpx) return; // off-screen
         if (shipBakedFor !== surfaceIdx) bakeLandedShip();
-        const groundY = sy(SHIP_DEPTH);
+        const groundY = sy(TUNING.SHIP_DEPTH);
         // contact shadow (matches the actor shadow style)
         ctx.fillStyle = 'rgba(0,0,0,0.26)';
         ctx.beginPath();
@@ -3255,6 +3261,11 @@
         { key: 'ZOOM', min: 2, max: 5, step: 0.5 },
         { key: 'CORRIDOR_TOP', min: 100, max: 320, step: 5 },
         { key: 'CORRIDOR_BOTTOM', min: 200, max: 440, step: 5 },
+        // --- ship & bounds ---
+        { key: 'SHIP_SCALE', min: 4, max: 16, step: 1 },
+        { key: 'SHIP_WORLD_X', min: -200, max: 200, step: 5 },
+        { key: 'SHIP_DEPTH', min: 0, max: 190, step: 2 },
+        { key: 'PLAYER_LEFT_GAP', min: 0, max: 140, step: 2 },
         { key: 'JOY_RADIUS', min: 40, max: 100, step: 5 },
         { key: 'DEAD_ZONE', min: 0.02, max: 0.2, step: 0.01 },
         // --- gameplay ---
@@ -3412,7 +3423,7 @@
         player.vy += (player.targetVy - player.vy) * a;
         player.x += player.vx * dt;
         player.y += player.vy * dt;
-        player.x = Math.max(player.x, PLAYER_LEFT_BOUND); // can't walk back into the ship
+        player.x = Math.max(player.x, playerLeftBound()); // can't walk back into the ship
         player.y = Math.max(0, Math.min(corridorDepth(), player.y)); // clamp to corridor
         const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
         // Idle/walk hysteresis: enter walk above WALK_ENTER, drop to
