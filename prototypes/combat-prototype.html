@@ -366,9 +366,27 @@
       import { renderBody } from '../src/space/celestial/index.js';
       import { generateShip, defaultShipSpec } from '../src/sprite/ship/index.js';
 
-      const canvas = document.getElementById('stage');
-      const ctx = canvas.getContext('2d');
+      let canvas = document.getElementById('stage');
+      let ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
+      // canvas/ctx are swapped to an offscreen actor layer during the tinted actor
+      // pass (then restored) so the time-of-day tint applies ONCE as a single
+      // filtered drawImage. Per-op canvas filters are ~3500x slower and tanked FPS.
+      const canvasMain = canvas;
+      const ctxMain = ctx;
+      let actorFX = null,
+        actorFXCtx = null;
+      function ensureActorFX() {
+        if (!actorFX) {
+          actorFX = document.createElement('canvas');
+          actorFXCtx = actorFX.getContext('2d');
+        }
+        if (actorFX.width !== canvasMain.width || actorFX.height !== canvasMain.height) {
+          actorFX.width = canvasMain.width;
+          actorFX.height = canvasMain.height;
+          actorFXCtx.imageSmoothingEnabled = false;
+        }
+      }
       // Full-screen-ready virtual buffer. The virtual HEIGHT is fixed
       // (so the corridor layout, character size and ZOOM stay constant
       // across every device), and the virtual WIDTH tracks the live
@@ -3067,15 +3085,26 @@
         const actors = enemies.filter((e) => !e.dead).map((e) => ({ kind: 'e', y: e.y, e }));
         actors.push({ kind: 'p', y: player.y });
         actors.sort((a, b) => a.y - b.y);
-        // shade the fighters with the scene's time-of-day light (dim + slightly
-        // desaturate at night, warm at dusk) so they sit in the world's lighting.
+        // Draw the fighters onto an offscreen layer so the time-of-day tint is a
+        // SINGLE filtered drawImage (dim + desaturate at night, warm at dusk),
+        // instead of a per-draw-op filter (which is ~3500x slower).
         const _d = SURF_LIGHT.day,
           _k = SURF_LIGHT.dusk;
-        ctx.filter = `brightness(${(0.46 + 0.54 * _d).toFixed(3)}) saturate(${(0.78 + 0.22 * _d).toFixed(3)}) sepia(${(_k * 0.28).toFixed(3)})`;
+        ensureActorFX();
+        actorFXCtx.clearRect(0, 0, canvasMain.width, canvasMain.height);
+        canvas = actorFX;
+        ctx = actorFXCtx; // redirect the rig + direct draws to the offscreen layer
         for (const a of actors) {
           if (a.kind === 'e') drawEnemy(a.e);
           else drawPlayer();
         }
+        canvas = canvasMain;
+        ctx = ctxMain; // back to the on-screen canvas (still inside the shake translate)
+        ctx.filter =
+          _d > 0.985 && _k < 0.015
+            ? 'none' // full daylight: no tint, no filter cost
+            : `brightness(${(0.46 + 0.54 * _d).toFixed(3)}) saturate(${(0.78 + 0.22 * _d).toFixed(3)}) sepia(${(_k * 0.28).toFixed(3)})`;
+        ctx.drawImage(actorFX, 0, 0);
         ctx.filter = 'none';
         const fxT = performance.now() / 1000;
         drawSmoke(fxT, pose.zoom);
