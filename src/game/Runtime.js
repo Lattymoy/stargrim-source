@@ -29,6 +29,7 @@ export const RUNTIME_TUNING = {
   VIRTUAL_H: 568, // fixed virtual height (matches flight/combat); width tracks aspect
   MIN_W: 180, // floor so an ultra-tall window still has play width
   FADE_MS: 260, // cross-fade duration for effect:'fade'
+  WARP_MS: 620, // galaxy-expand duration for effect:'warp' (the gate opening)
 };
 
 export class Runtime {
@@ -50,6 +51,7 @@ export class Runtime {
 
     // transition state
     this._fade = null; // { from: canvas, t, dur } during a fade
+    this._warp = null; // { from: canvas, t, dur } during a stargate warp-in
 
     // input: forward client coords + dpr to the active scene
     this._boundResize = () => this.resize();
@@ -79,15 +81,24 @@ export class Runtime {
     if (!next) throw new Error(`Runtime.goto: no scene "${key}"`);
     const prev = this.active;
 
-    // snapshot the outgoing frame for a fade BEFORE teardown
-    if (opts.effect === 'fade' && prev) {
+    // snapshot the outgoing frame for a fade/warp BEFORE teardown
+    if ((opts.effect === 'fade' || opts.effect === 'warp') && prev) {
       const snap = document.createElement('canvas');
       snap.width = this.canvas.width;
       snap.height = this.canvas.height;
       snap.getContext('2d').drawImage(this.canvas, 0, 0);
-      this._fade = { from: snap, t: 0, dur: RUNTIME_TUNING.FADE_MS };
+      if (opts.effect === 'warp') {
+        // galaxy-expand: the new scene scales up from a bright point as the
+        // outgoing white frame fades — the gate opening into the galaxy.
+        this._warp = { from: snap, t: 0, dur: RUNTIME_TUNING.WARP_MS };
+        this._fade = null;
+      } else {
+        this._fade = { from: snap, t: 0, dur: RUNTIME_TUNING.FADE_MS };
+        this._warp = null;
+      }
     } else {
       this._fade = null;
+      this._warp = null;
     }
 
     if (prev) prev.exit(this.game);
@@ -156,6 +167,42 @@ export class Runtime {
     }
 
     const active = this.active;
+
+    // Warp-in (galaxy-expand): render the new scene to an offscreen buffer, then
+    // blit it scaled up from a small bright point at centre while the outgoing
+    // white frame fades — the stargate opening into the galaxy. Beat 3 of the warp.
+    if (this._warp) {
+      this._warp.t += dt;
+      const k = Math.min(1, this._warp.t / this._warp.dur);
+      const e = 1 - Math.pow(1 - k, 3); // ease-out: bursts open then settles
+      if (!this._warpBuf) this._warpBuf = document.createElement('canvas');
+      if (this._warpBuf.width !== this.W || this._warpBuf.height !== this.H) {
+        this._warpBuf.width = this.W;
+        this._warpBuf.height = this.H;
+      }
+      const bctx = this._warpBuf.getContext('2d');
+      bctx.clearRect(0, 0, this.W, this.H);
+      active.render(bctx, this.W, this.H, this.game);
+      // scale the rendered scene up from ~8% to full, centred
+      const s = 0.08 + 0.92 * e;
+      this.ctx.fillStyle = '#dff1ff';
+      this.ctx.fillRect(0, 0, this.W, this.H);
+      this.ctx.save();
+      this.ctx.translate(this.W / 2, this.H / 2);
+      this.ctx.scale(s, s);
+      this.ctx.translate(-this.W / 2, -this.H / 2);
+      this.ctx.globalAlpha = e; // scene fades in as it expands
+      this.ctx.drawImage(this._warpBuf, 0, 0);
+      this.ctx.restore();
+      // the white blooms away over the first half
+      this.ctx.save();
+      this.ctx.globalAlpha = Math.max(0, 1 - k * 2);
+      this.ctx.drawImage(this._warp.from, 0, 0, this.W, this.H);
+      this.ctx.restore();
+      if (k >= 1) this._warp = null;
+      return;
+    }
+
     active.render(this.ctx, this.W, this.H, this.game);
 
     // fade overlay (outgoing frame dissolving out over the new scene)

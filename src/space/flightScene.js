@@ -316,6 +316,15 @@ export class FlightScene extends Scene {
     const EMBER_MAX = 160;
     let plumeTick = 0;
     const frameDt = 16;
+
+    // ── Stargate warp sequence (Shell Arc 2c). Phases:
+    //   'rev'   ship sits at the gate, engine builds, camera shakes harder
+    //   'enter' ship shrinks + pulls toward the gate centre, screen whites out
+    // When 'enter' completes the scene fires the transition to the map; the
+    // runtime then plays the galaxy-expand (beat 3). null = no warp in progress.
+    const WARP = { REV_MS: 900, ENTER_MS: 750 };
+    let warp = null; // { phase, t, gateId }
+
     const off = document.createElement('canvas');
     const offCtx = off.getContext('2d');
     function paintGridInto(cv, cx, g) {
@@ -693,8 +702,20 @@ export class FlightScene extends Scene {
       ctx.fillRect(0, 0, W, H);
 
       // Speed rumble: jitter the camera with velocity² (sells the pulse/boost).
-      const shakeAmp = TUNING.PULSE_SHAKE * Math.pow(S.speed / (TUNING.PULSE_SPEED || 1), 2);
+      // During a stargate warp the rumble is driven by the warp instead (rev builds
+      // it; enter eases it out as the whole view scales down into the gate).
+      const wv = self._fns ? self._fns.warpVisual() : null;
+      const shakeAmp = wv
+        ? wv.shake
+        : TUNING.PULSE_SHAKE * Math.pow(S.speed / (TUNING.PULSE_SPEED || 1), 2);
       ctx.save();
+      if (wv && wv.kind === 'enter') {
+        // pull the whole scene toward screen centre as it shrinks away into the gate
+        const s = 1 - wv.k * 0.85;
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(s, s);
+        ctx.translate(-W / 2, -H / 2);
+      }
       if (shakeAmp > 0.05)
         ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
 
@@ -940,6 +961,15 @@ export class FlightScene extends Scene {
       prevCamY = camY;
       prevCamAngle = camAngle;
       drawHud();
+      // Warp white-out: the screen blooms to white as the ship enters the gate; the
+      // map transition fires at full white, so the galaxy-expand emerges from it.
+      if (wv && wv.flash > 0) {
+        ctx.save();
+        ctx.globalAlpha = wv.flash;
+        ctx.fillStyle = '#dff1ff';
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
     }
 
     // ── Locked-target guidance (slice 2) ──
@@ -1889,11 +1919,10 @@ export class FlightScene extends Scene {
       if (!orbiting || !orbitTargetId) return;
       const o = worldObjects.find((b) => b.id === orbitTargetId);
       if (!o) return;
-      // Stargate: warp out to the galaxy map (in-memory transition; the warp
-      // animation is layered on in the scene). The map binds to THIS system's
-      // galaxy via game.location, so you arrive in the right galaxy.
+      // Stargate: begin the warp-out sequence (rev → enter → the scene fires the
+      // transition to the map, which plays the galaxy-expand). No-op if already warping.
       if (o.type === 'stargate') {
-        self._requestGateWarp();
+        if (!warp) warp = { phase: 'rev', t: 0, gateId: o.id };
         return;
       }
       if (o.type === 'station') return; // DOCK still inert
@@ -1914,6 +1943,40 @@ export class FlightScene extends Scene {
       combatMode = combatMode === 'duel' ? 'lane' : 'duel';
       if (mode === 'combat') initTargets();
       return combatMode;
+    }
+
+    // Advance the warp sequence. Returns 'done' the frame the enter phase completes
+    // (the scene then fires the map transition). While warping, flight sim is frozen
+    // (the scene skips step()), so the ship holds at the gate.
+    function warpUpdate(dt) {
+      if (!warp) return null;
+      warp.t += dt;
+      if (warp.phase === 'rev') {
+        if (warp.t >= WARP.REV_MS) {
+          warp.phase = 'enter';
+          warp.t = 0;
+        }
+      } else if (warp.phase === 'enter') {
+        if (warp.t >= WARP.ENTER_MS) {
+          warp = null;
+          return 'done';
+        }
+      }
+      return null;
+    }
+    // Warp visual params for render(): { kind:'rev'|'enter', k:0..1, shake, flash, shipScale }.
+    function warpVisual() {
+      if (!warp) return null;
+      if (warp.phase === 'rev') {
+        const k = Math.min(1, warp.t / WARP.REV_MS);
+        return { kind: 'rev', k, shake: 1 + k * 6, flash: 0, shipScale: 1 };
+      }
+      const k = Math.min(1, warp.t / WARP.ENTER_MS);
+      const e = k * k; // ease-in: ship accelerates into the gate
+      return { kind: 'enter', k, shake: 7 * (1 - k), flash: e, shipScale: 1 - e };
+    }
+    function isWarping() {
+      return !!warp;
     }
 
     self._fns = {
@@ -1937,6 +2000,12 @@ export class FlightScene extends Scene {
       newSystem,
       landAction,
       toggleCombatMode,
+      warpUpdate,
+      warpVisual,
+      isWarping,
+      startWarp: () => {
+        if (!warp) warp = { phase: 'rev', t: 0, gateId: null };
+      },
       getMode: () => mode,
       getLocation: () => (location ? { ...location, systemSeed: seed >>> 0 } : null),
       isMapOpen: () => map.open,
@@ -1991,6 +2060,11 @@ export class FlightScene extends Scene {
   update(dt) {
     if (!this._fns) return;
     this._dt = dt > 50 ? 50 : dt;
+    // Drive the stargate warp; when the enter phase completes, fire the map transition.
+    if (this._fns.isWarping()) {
+      const r = this._fns.warpUpdate(this._dt);
+      if (r === 'done') this._requestGateWarp();
+    }
   }
 
   render(ctx, W, H, game) {
@@ -1998,12 +2072,13 @@ export class FlightScene extends Scene {
     if (!f) return;
     f.setCtx(ctx, W, H);
     const dt = this._dt || 16;
-    if (f.isMapOpen()) {
+    const warping = f.isWarping();
+    if (f.isMapOpen() && !warping) {
       ctx.fillStyle = '#05070c';
       ctx.fillRect(0, 0, W, H);
       f.drawMap();
     } else {
-      f.step(dt);
+      if (!warping) f.step(dt); // sim frozen during the warp (ship holds at the gate)
       f.updateHud();
       f.render();
     }
