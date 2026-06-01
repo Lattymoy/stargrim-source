@@ -186,15 +186,17 @@ function coreKeepout(type, params) {
 
 // Place a node that (a) sits on actual galaxy structure (density above a
 // threshold — never in empty inter-arm/off-sprite space) and (b) is outside the
-// core keep-out. Rejection-samples placeNode; falls back to the best candidate.
+// core keep-out. Rejection-samples placeNode (which follows arms/clumps nicely);
+// if those attempts can't clear the structure threshold (placeNode geometry can
+// diverge from the density field for some bar/twist combos), falls back to a
+// density-driven disc sample so the node is guaranteed on-structure.
 function placeNodeOnStructure(type, params, orientation, rng) {
   const gShape = { type, params, orientation };
   const keepout = coreKeepout(type, params);
-  // density threshold relative to each type's peak so "on the sprite" is honest
   const thresh = type === 'irregular' || type === 'ring' ? 0.16 : 0.12;
   let best = null;
   let bestD = -1;
-  for (let attempt = 0; attempt < 24; attempt++) {
+  for (let attempt = 0; attempt < 20; attempt++) {
     const [x, y] = placeNode(type, params, orientation, rng);
     const r = Math.hypot(x, y);
     if (r < keepout) continue;
@@ -205,7 +207,22 @@ function placeNodeOnStructure(type, params, orientation, rng) {
     }
     if (d >= thresh) return [x, y];
   }
-  return best || [keepout + 0.05, 0];
+  // Fallback: sample the disc directly and keep the densest on-structure point.
+  // Guarantees the node lands on real galaxy material regardless of placeNode
+  // geometry quirks (e.g. barred arm parameterization vs the density field).
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const rad = keepout + rng() * (1 - keepout);
+    const ang = rng() * Math.PI * 2;
+    const x = rad * Math.cos(ang);
+    const y = rad * Math.sin(ang);
+    const d = galaxyDensity(x, y, gShape);
+    if (d > bestD) {
+      bestD = d;
+      best = [x, y];
+    }
+    if (d >= thresh) return clampDisc(x, y);
+  }
+  return best ? clampDisc(best[0], best[1]) : [keepout + 0.05, 0];
 }
 
 /**

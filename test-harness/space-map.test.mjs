@@ -106,6 +106,55 @@ ok(
 );
 
 ok(
+  'every galaxy has exactly one core node at the origin',
+  (() => {
+    for (let s = 0; s < 1500; s++) {
+      const g = generateGalaxy(s * 53 + 11);
+      const cores = g.nodes.filter((n) => n.core);
+      if (cores.length !== 1) return false;
+      if (cores[0].x !== 0 || cores[0].y !== 0) return false;
+    }
+    return true;
+  })(),
+);
+
+ok(
+  'regular systems sit outside the core keep-out (never crowd the centre)',
+  (() => {
+    const keepout = (type, p) => {
+      const cr = p.coreRadius || 0;
+      if (type === 'elliptical') return 0.14;
+      if (type === 'ring') return Math.max(0.16, p.ringRadius - 0.18);
+      return Math.max(0.13, cr * 1.6);
+    };
+    for (let s = 0; s < 1500; s++) {
+      const g = generateGalaxy(s * 53 + 11);
+      const ko = keepout(g.type, g.params);
+      for (const n of g.nodes) {
+        if (n.core) continue;
+        if (Math.hypot(n.x, n.y) < ko - 1e-9) return false;
+      }
+    }
+    return true;
+  })(),
+);
+
+ok(
+  'every system sits on galaxy structure (never off the sprite / in empty space)',
+  (() => {
+    for (let s = 0; s < 1500; s++) {
+      const g = generateGalaxy(s * 53 + 11);
+      const gShape = { type: g.type, params: g.params, orientation: g.orientation };
+      for (const n of g.nodes) {
+        if (n.core) continue;
+        if (galaxyDensity(n.x, n.y, gShape) < 0.05) return false;
+      }
+    }
+    return true;
+  })(),
+);
+
+ok(
   'node systemSeeds unique within a galaxy',
   (() => {
     for (const seed of [1, 1234, 77777, 424242]) {
