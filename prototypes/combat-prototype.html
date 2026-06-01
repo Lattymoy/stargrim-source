@@ -171,15 +171,25 @@
       }
 
       /* ---- tuning panel (mobile sliders) ---------------------- */
+      /* Bottom sheet: only the lower slice of the screen, so the game
+         view above stays in focus while tuning. The sliders region
+         scrolls inside; header + footer stay pinned. */
       #tune-panel {
         position: fixed;
-        inset: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: auto;
+        max-height: 42vh;
         z-index: 100;
         background: rgba(10, 14, 22, 0.97);
         display: flex;
         flex-direction: column;
         color: var(--text);
         font-family: inherit;
+        border-top: 1px solid #2a3045;
+        border-radius: 14px 14px 0 0;
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
       }
       #tune-panel.hidden {
         display: none;
@@ -214,6 +224,25 @@
         flex-direction: column;
         gap: 6px;
         touch-action: pan-y;
+      }
+      /* Section divider inside the slider list */
+      .slider-section {
+        padding: 13px 16px 5px;
+        font-size: 11px;
+        font-weight: bold;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--accent);
+        border-top: 1px solid #20263a;
+        margin-top: 4px;
+        position: sticky;
+        top: 0;
+        background: rgba(10, 14, 22, 0.97);
+        z-index: 1;
+      }
+      .slider-section:first-child {
+        border-top: none;
+        margin-top: 0;
       }
       .slider-row label {
         display: flex;
@@ -3227,30 +3256,22 @@
       }
 
       // ---- tuning sliders -------------------------------------------
-      // Movement feel + cadence + hysteresis on top; arena/sprite next;
-      // joystick/dead-zone at the bottom. Each row dispatches 'input'
-      // live, so the prototype responds without restart.
+      // Grouped into labeled sections (a { section } entry renders a
+      // header in the panel). Each slider row dispatches live, so the
+      // prototype responds without restart.
       const SLIDER_DEFS = [
+        { section: 'Movement' },
         { key: 'MAX_SPEED', min: 60, max: 220, step: 5 },
         { key: 'ACCEL', min: 4, max: 30, step: 1 },
         { key: 'FACING_LERP', min: 4, max: 30, step: 1 },
         { key: 'AIM_LERP', min: 3, max: 30, step: 1 },
-        { key: 'SHAKE_FIRE', min: 0, max: 1, step: 0.05 },
-        { key: 'SHAKE_MELEE', min: 0, max: 1, step: 0.05 },
-        { key: 'HITSTOP', min: 0, max: 0.12, step: 0.01 },
-        { key: 'SHAKE_MAX', min: 0, max: 8, step: 0.5 },
-        { key: 'SHAKE_DECAY', min: 2, max: 16, step: 0.5 },
+        { key: 'FACING_FLIP', min: 5, max: 30, step: 1 },
+        { section: 'Walk cadence' },
         { key: 'VISUAL_SPEED_LERP', min: 4, max: 30, step: 1 },
         { key: 'WALK_SPEED', min: 1, max: 5, step: 0.1 },
         { key: 'DIST_PER_CYCLE', min: 14, max: 100, step: 2 },
         { key: 'IDLE_THRESHOLD', min: 1, max: 15, step: 1 },
         { key: 'WALK_ENTER', min: 5, max: 30, step: 1 },
-        { key: 'FACING_FLIP', min: 5, max: 30, step: 1 },
-        { key: 'CAM_FOLLOW_LERP', min: 4, max: 30, step: 1 },
-        { key: 'LOOKAHEAD', min: 0, max: 40, step: 1 },
-        { key: 'LOOKAHEAD_LERP', min: 1, max: 14, step: 0.5 },
-        { key: 'SPEED_LINE_MIN', min: 30, max: 180, step: 5 },
-        { key: 'CAM_BOB', min: 0, max: 4, step: 0.25 },
         { key: 'STEP_WEIGHT', min: 0, max: 3, step: 0.25 },
         { key: 'STEP_DECAY', min: 4, max: 30, step: 1 },
         { key: 'START_SQUASH', min: 0, max: 0.2, step: 0.01 },
@@ -3258,17 +3279,30 @@
         { key: 'SQUASH_DUR', min: 0.06, max: 0.3, step: 0.01 },
         { key: 'SKID_THRESHOLD', min: 200, max: 1500, step: 50 },
         { key: 'SKID_MIN_SPEED', min: 20, max: 120, step: 5 },
+        { key: 'SPEED_LINE_MIN', min: 30, max: 180, step: 5 },
+        { section: 'Camera' },
+        { key: 'CAM_FOLLOW_LERP', min: 4, max: 30, step: 1 },
+        { key: 'LOOKAHEAD', min: 0, max: 40, step: 1 },
+        { key: 'LOOKAHEAD_LERP', min: 1, max: 14, step: 0.5 },
+        { key: 'CAM_BOB', min: 0, max: 4, step: 0.25 },
         { key: 'ZOOM', min: 2, max: 5, step: 0.5 },
+        { section: 'Shake & impact' },
+        { key: 'SHAKE_FIRE', min: 0, max: 1, step: 0.05 },
+        { key: 'SHAKE_MELEE', min: 0, max: 1, step: 0.05 },
+        { key: 'SHAKE_MAX', min: 0, max: 8, step: 0.5 },
+        { key: 'SHAKE_DECAY', min: 2, max: 16, step: 0.5 },
+        { key: 'HITSTOP', min: 0, max: 0.12, step: 0.01 },
+        { section: 'Arena & ship' },
         { key: 'CORRIDOR_TOP', min: 100, max: 320, step: 5 },
         { key: 'CORRIDOR_BOTTOM', min: 200, max: 440, step: 5 },
-        // --- ship & bounds ---
         { key: 'SHIP_SCALE', min: 4, max: 16, step: 1 },
         { key: 'SHIP_WORLD_X', min: -200, max: 200, step: 5 },
         { key: 'SHIP_DEPTH', min: 0, max: 190, step: 2 },
         { key: 'PLAYER_LEFT_GAP', min: 0, max: 140, step: 2 },
+        { section: 'Input' },
         { key: 'JOY_RADIUS', min: 40, max: 100, step: 5 },
         { key: 'DEAD_ZONE', min: 0.02, max: 0.2, step: 0.01 },
-        // --- gameplay ---
+        { section: 'Gameplay' },
         { key: 'PLAYER_HP', min: 20, max: 200, step: 10 },
         { key: 'ENEMY_HP', min: 10, max: 100, step: 5 },
         { key: 'ENEMY_SPEED', min: 10, max: 120, step: 5 },
@@ -3285,6 +3319,13 @@
       function buildSliders() {
         slidersBox.innerHTML = '';
         for (const def of SLIDER_DEFS) {
+          if (def.section) {
+            const h = document.createElement('div');
+            h.className = 'slider-section';
+            h.textContent = def.section;
+            slidersBox.appendChild(h);
+            continue;
+          }
           const row = document.createElement('div');
           row.className = 'slider-row';
           const lbl = document.createElement('label');
