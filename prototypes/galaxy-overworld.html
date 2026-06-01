@@ -180,7 +180,7 @@
           panY: cam.panY,
           rotation: 0,
           backdrop: true,
-          tuning: { ...GALAXY_RENDER_TUNING, NATIVE },
+          tuning: { ...GALAXY_RENDER_TUNING, NATIVE, BH_SIZE: 0, BG_HALO: 0 },
         });
         if (!galaxyTex) galaxyTex = document.createElement('canvas');
         galaxyTex.width = res.canvas.width;

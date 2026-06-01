@@ -313,8 +313,9 @@ export function renderGalaxy(spec) {
     }
   }
 
-  // ── Central black hole (sprite at large N, bright core dot when tiny) ──
-  if (g.hasBlackHole) {
+  // ── Central black hole (sprite at large N, bright core dot when tiny).
+  //    Skipped when BH_SIZE <= 0. ──
+  if (g.hasBlackHole && T.BH_SIZE > 0) {
     const [bx, by] = project(0, 0);
     if (N >= 100) {
       const bh = renderBlackHole({ seed: g.seed, rotation: rot * 2 });

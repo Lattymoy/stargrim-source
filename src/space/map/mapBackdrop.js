@@ -57,14 +57,17 @@ export function drawGalaxyBackdrop(ctx, N, opts) {
     return [sx, sy, z];
   };
 
-  // ── Base deep-space fill + faint intergalactic glow ──
+  // ── Base deep-space fill + faint intergalactic glow (BG_HALO, skippable) ──
   ctx.fillStyle = '#03040b';
   ctx.fillRect(0, 0, N, N);
-  const glow = ctx.createRadialGradient(half, half, N * 0.06, half, half, N * 0.72);
-  glow.addColorStop(0, `rgba(26,30,54,${(0.45 * bright).toFixed(3)})`);
-  glow.addColorStop(1, 'rgba(2,3,9,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, N, N);
+  const haloGain = T.BG_HALO != null ? T.BG_HALO : 1;
+  if (haloGain > 0) {
+    const glow = ctx.createRadialGradient(half, half, N * 0.06, half, half, N * 0.72);
+    glow.addColorStop(0, `rgba(26,30,54,${(0.45 * bright * haloGain).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(2,3,9,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, N, N);
+  }
 
   // ── Far intergalactic starfield (almost fixed: tiny parallax) ──
   const sr = makeRng(childSeed(seed, 0xb9f1));
