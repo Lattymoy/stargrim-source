@@ -1775,8 +1775,11 @@
         const noiseAmp = halfW * 0.5 * (1 - sharp);
         for (let y = qz(baseY); y >= qz(topY); y -= PX) {
           const fr = (baseY - y) / total; // 0 base .. 1 peak
-          // sharp forms taper LINEARLY to a point; rocks use the noisy envelope
-          const widthEnv = (1 - taper * fr) * (1 + bulge * Math.sin(fr * Math.PI));
+          // sharp forms taper LINEARLY to a point; round forms follow a dome
+          // (wide base, smoothly rounded top); others use the noisy envelope.
+          const widthEnv = o.round
+            ? Math.pow(Math.max(0, 1 - fr * fr * (0.72 + 0.28 * taper)), 0.6)
+            : (1 - taper * fr) * (1 + bulge * Math.sin(fr * Math.PI));
           const eL = (fnoise((wcx + seed * 13) * 0.05 + fr * 4, seed * 2 + 1, 3) - 0.5) * noiseAmp;
           const eR = (fnoise((wcx + seed * 29) * 0.05 + fr * 4, seed * 2 + 9, 3) - 0.5) * noiseAmp;
           const skew = lean * fr * halfW;
@@ -1785,29 +1788,43 @@
           if (rx - lx < PX) continue;
           const w = rx - lx;
           // vertical AO: darker at the base, lifting up the form
-          const vshade = fr < 0.18 ? -1 : fr > 0.82 ? 1 : 0;
+          const vshade = fr < 0.16 ? -1 : fr > 0.84 ? 1 : 0;
+          const round = o.round || bulge > 0.3; // boulders/domes = smooth volume
           // body
           ctx.fillStyle = idxS(3 + vshade);
           ctx.fillRect(lx, y, w, PX);
-          // sun-side lit band + rim, shadow-side dark band
-          const band = Math.max(PX, qz(w * 0.3));
-          const sband = Math.max(PX, qz(w * 0.22));
-          if (sunLeft) {
+          if (round) {
+            // smooth tonal cross-section (volume): shadow side -> body -> lit -> rim
+            const litW = Math.max(PX, qz(w * 0.36));
+            const hotW = Math.max(PX, qz(w * 0.16));
+            const shW = Math.max(PX, qz(w * 0.42));
+            ctx.fillStyle = idxS(2 + vshade);
+            ctx.fillRect(sunLeft ? rx - shW : lx, y, shW, PX);
             ctx.fillStyle = idxS(4 + vshade);
-            ctx.fillRect(lx, y, band, PX);
-            ctx.fillStyle = idxS(6);
-            ctx.fillRect(lx, y, PX, PX); // rim light
-            ctx.fillStyle = idxS(1);
-            ctx.fillRect(rx - sband, y, sband, PX);
+            ctx.fillRect(sunLeft ? lx : rx - litW, y, litW, PX);
+            ctx.fillStyle = idxS(5);
+            ctx.fillRect(sunLeft ? lx : rx - hotW, y, hotW, PX);
           } else {
+            // planar faceting: a bright lit face, hard terminator, shadow face
+            const litW = Math.max(PX, qz(w * 0.46));
+            const shW = Math.max(PX, qz(w * 0.32));
             ctx.fillStyle = idxS(4 + vshade);
-            ctx.fillRect(rx - band, y, band, PX);
-            ctx.fillStyle = idxS(6);
-            ctx.fillRect(rx - PX, y, PX, PX);
+            ctx.fillRect(sunLeft ? lx : rx - litW, y, litW, PX);
             ctx.fillStyle = idxS(1);
-            ctx.fillRect(lx, y, sband, PX);
+            ctx.fillRect(sunLeft ? rx - shW : lx, y, shW, PX);
           }
-          // craggy detail: occasional crack / dark fleck
+          // rim: bright on the lit edge, dark on the shadow edge
+          ctx.fillStyle = idxS(6);
+          ctx.fillRect(sunLeft ? lx : rx - PX, y, PX, PX);
+          ctx.fillStyle = idxS(0);
+          ctx.fillRect(sunLeft ? rx - PX : lx, y, PX, PX);
+          // internal facet break for angular forms (a plane edge catching shadow)
+          if (!round && w > 8 && (ihash(wc + 3, qz(y / (PX * 4))) & 3) === 0) {
+            const fxr = qz(lx + w * (0.4 + 0.2 * ((ihash(wc, y) & 3) / 3)));
+            ctx.fillStyle = idxS(2);
+            ctx.fillRect(fxr, y, PX, PX);
+          }
+          // craggy fleck / surface mottle
           const hh = ihash(wc, y);
           if ((hh & 31) < 4) {
             ctx.fillStyle = idxS(0);
@@ -1819,22 +1836,35 @@
             ctx.fillRect(qz(lx + w * 0.36), y, PX, PX);
             if (w > 8) ctx.fillRect(qz(lx + w * 0.68), y, PX, PX);
           }
-          // type cap / accent near the top
+          // ---- material caps ----
           const ah = ihash(wc + 7, y);
-          if (o.cap === 'frost' && fr > 0.5) {
-            if ((ah & 3) < 2) {
-              ctx.fillStyle = ACCENT_S;
-              ctx.fillRect(qz(lx + (ah % w)), y, PX, PX); // frost rime up high
+          if (o.cap === 'ice' || o.cap === 'snow') {
+            // crystalline ice: lighter translucent ice toward the top (dithered so
+            // it reads layered, not a solid white block), bright rime on the lit
+            // edge + sparkle, and cool internal fracture lines through the body.
+            if (fr > 0.55) {
+              const t = (fr - 0.55) / 0.45;
+              if (ditherB(qz(lx + cf), y, 0.3 + 0.62 * t)) {
+                ctx.fillStyle = idxS(5);
+                ctx.fillRect(lx, y, w, PX);
+              }
+              ctx.fillStyle = RAMP_S[6];
+              ctx.fillRect(sunLeft ? lx : rx - PX, y, PX, PX); // rime edge
+              if ((ah & 7) < 2) ctx.fillRect(qz(lx + (ah % w)), y, PX, PX); // sparkle
             }
-          } else if (o.cap === 'snow' && fr > 0.7) {
-            ctx.fillStyle = RAMP_S[6];
-            ctx.fillRect(lx, y, w, PX); // solid bright snow/ice cap
+            if ((ah & 15) === 0) {
+              ctx.fillStyle = rgbOf(mixC(RAMP[2], TEMPERATE_OCEAN_RGB[2], 0.45));
+              ctx.fillRect(qz(lx + (ah % w)), y, PX, qz(PX * 2)); // ice fracture
+            }
+          } else if (o.cap === 'frost' && fr > 0.5 && (ah & 3) < 2) {
+            ctx.fillStyle = ACCENT_S;
+            ctx.fillRect(qz(lx + (ah % w)), y, PX, PX); // rime on rock
           } else if (o.cap === 'moss' && fr > 0.58 && (ah & 7) < 4) {
             ctx.fillStyle = ah & 1 ? ACCENT_S : rgbOf(mixC(ACCENT, RAMP[2], 0.5));
             ctx.fillRect(qz(lx + (ah % w)), y, PX, qz(PX * 2)); // moss / lichen
-          } else if (o.cap === 'ember' && (ah & 63) < 7) {
-            ctx.fillStyle = EMBER09_S;
-            ctx.fillRect(qz(lx + (ah % w)), y, PX, PX); // ember in the cracks
+          } else if (o.cap === 'ember' && (ah & 31) < 3) {
+            ctx.fillStyle = fr < 0.5 ? EMBER_S : EMBER09_S; // glowing fissure vein
+            ctx.fillRect(qz(lx + (ah % w)), y, PX, qz(PX * 2));
           } else if (o.accent && (ah & 63) < 5) {
             ctx.fillStyle = idxS(5);
             ctx.fillRect(qz(lx + (ah % w)), y, PX, PX);
@@ -2257,40 +2287,72 @@
         if (kind === 'scorched') {
           if (styl === 0)
             return {
-              taper: 0.08,
-              sharp: 0.2,
+              taper: 0.1,
+              sharp: 0.25,
               columnar: true,
               flatTop: true,
               cap: 'ember',
               peakScale: 1.0,
-            };
+              clump: 3,
+            }; // basalt colonnade
           if (styl === 1)
-            return { taper: 0.85, sharp: 0.92, lean: 0.18, cap: 'ember', peakScale: 0.95 };
-          return { taper: 0.55, sharp: 0.45, cap: 'ember', peakScale: 1.05 };
+            return { taper: 0.8, sharp: 0.92, lean: 0.16, cap: 'ember', peakScale: 0.95, clump: 4 }; // obsidian shards
+          return { taper: 0.5, sharp: 0.5, cap: 'ember', peakScale: 1.05, clump: 3 }; // jagged spires
         }
         if (kind === 'ice') {
           if (styl === 0)
-            return { taper: 0.72, sharp: 0.86, lean: 0.12, cap: 'frost', peakScale: 1.05 };
+            return { taper: 0.66, sharp: 0.86, lean: 0.12, cap: 'ice', peakScale: 1.05, clump: 3 }; // seracs
           if (styl === 1)
-            return { taper: 0.18, sharp: 0.72, lean: 0.34, cap: 'snow', peakScale: 0.85 };
-          return { taper: 0.32, bulge: 0.8, cap: 'snow', peakScale: 0.62 };
+            return { taper: 0.2, sharp: 0.72, lean: 0.34, cap: 'ice', peakScale: 0.85, clump: 2 }; // tilted slabs
+          return { taper: 0.32, bulge: 0.8, round: true, cap: 'ice', peakScale: 0.62, clump: 1 }; // glacial dome
         }
         if (kind === 'moon') {
-          if (styl === 0) return { taper: 0.42, bulge: 0.72, peakScale: 0.55, crater: true };
-          if (styl === 1) return { taper: 0.3, bulge: 0.55, peakScale: 0.5, perch: true };
-          return { taper: 0.5, bulge: 0.4, peakScale: 0.55 };
+          if (styl === 0)
+            return {
+              taper: 0.4,
+              bulge: 0.72,
+              round: true,
+              peakScale: 0.46,
+              crater: true,
+              clump: 1,
+            }; // wide cratered mound
+          if (styl === 1) return { taper: 0.3, bulge: 0.55, round: true, peakScale: 0.4, clump: 3 }; // boulder field
+          return { taper: 0.5, bulge: 0.42, round: true, peakScale: 0.34, clump: 2 }; // low crater-rim humps
         }
         if (kind === 'barren') {
           if (styl === 0)
-            return { taper: 0.06, sharp: 0.25, flatTop: true, strata: true, peakScale: 0.85 };
+            return {
+              taper: 0.06,
+              sharp: 0.25,
+              flatTop: true,
+              strata: true,
+              peakScale: 0.85,
+              clump: 1,
+            }; // mesa
           if (styl === 1)
-            return { taper: 0.14, sharp: 0.3, flatTop: true, strata: true, peakScale: 1.0 };
-          return { taper: 0.3, sharp: 0.15, columnar: true, strata: true, peakScale: 0.9 };
+            return {
+              taper: 0.14,
+              sharp: 0.3,
+              flatTop: true,
+              strata: true,
+              peakScale: 1.0,
+              clump: 1,
+            }; // butte
+          return {
+            taper: 0.3,
+            sharp: 0.15,
+            columnar: true,
+            strata: true,
+            peakScale: 0.9,
+            clump: 2,
+          }; // layered stacks
         }
         // temperate
-        if (styl === 0) return { taper: 0.3, bulge: 0.78, cap: 'moss', peakScale: 0.55 };
-        if (styl === 1) return { taper: 0.45, bulge: 0.42, cap: 'moss', peakScale: 0.7 };
-        return { taper: 0.55, bulge: 0.6, cap: 'moss', peakScale: 0.62 };
+        if (styl === 0)
+          return { taper: 0.3, bulge: 0.78, round: true, cap: 'moss', peakScale: 0.55, clump: 2 }; // rounded boulders
+        if (styl === 1)
+          return { taper: 0.45, bulge: 0.42, round: true, cap: 'moss', peakScale: 0.7, clump: 1 }; // grassy outcrop
+        return { taper: 0.55, bulge: 0.6, round: true, cap: 'moss', peakScale: 0.62, clump: 1 }; // mossy hill
       }
       // Foreground rock formations / canyon walls that rise ABOVE the walk line.
       // Drawn AFTER the actors (front pass) so the player occludes behind them.
@@ -2314,52 +2376,93 @@
           if (fx < -fw - 30 || fx > W + fw + 30) continue;
           const styl = hsh % 3; // which of the type's three forms
           const fp = formParams(kind, styl);
-          const peakAbove =
+          const baseY = H + 4; // anchored below the screen edge
+          const basePeak =
             (SURF.FORM_PEAK_MIN + ((hsh >>> 9) % (SURF.FORM_PEAK_MAX - SURF.FORM_PEAK_MIN))) *
             fp.peakScale;
-          const peakY = Math.max(top - 6, bot - peakAbove);
-          const baseY = H + 4; // anchored below the screen edge
-          const lean = (fp.lean || 0) * (hsh & 8 ? 1 : -1); // shards/slabs lean either way
-          // base rubble + contact shadow at the very bottom
+          const clump = fp.clump || 1;
+          // talus / scree apron at the base — gives the formation visual mass
+          // instead of a stick planted on the ground.
+          const tw = qz(fw * (clump > 1 ? 1.7 : 1.15));
           ctx.fillStyle = RAMP_S[0];
-          ctx.fillRect(qz(fx - fw * 0.7), qz(H - PX * 2), qz(fw * 1.4), PX * 2);
-          drawRockForm(fx, baseY, peakY, fw / 2, wx, {
-            sunLeft,
-            taper: fp.taper,
-            bulge: fp.bulge || 0,
-            sharp: fp.sharp || 0,
-            lean,
-            columnar: fp.columnar,
-            flatTop: fp.flatTop,
-            cap: fp.cap,
-            accent: !fp.cap,
-            lift: -1,
-          });
-          // stratified ledge notches (mesas / buttes / layered stacks)
-          if (fp.strata) {
-            for (let n = 0; n < 2; n++) {
-              const ly = qz(bot - peakAbove * (0.32 + 0.28 * n));
-              if (ly > peakY + 8) {
-                ctx.fillStyle = RAMP_S[0];
-                ctx.fillRect(qz(fx - fw * 0.4), ly, qz(fw * 0.8), PX);
-                ctx.fillStyle = RAMP_S[4];
-                ctx.fillRect(qz(fx - fw * 0.4), ly - PX, qz(fw * 0.8), PX); // lit lip above the notch
+          ctx.fillRect(qz(fx - tw * 0.5), qz(H - PX * 2), tw, PX * 2); // contact shadow
+          for (let t = 0; t < (clump > 1 ? 11 : 6); t++) {
+            const th = ihash(wx, t + 41);
+            const txp = qz(fx + ((th % tw) - tw * 0.5));
+            const ty = qz(bot - PX * (1 + (th % 6)));
+            ctx.fillStyle = th & 1 ? RAMP_S[1] : RAMP_S[2];
+            ctx.fillRect(txp, ty, PX * 2, PX);
+            if ((th & 7) === 0) {
+              ctx.fillStyle = RAMP_S[4];
+              ctx.fillRect(txp, ty - PX, PX, PX); // lit rubble fleck
+            }
+          }
+          // central form's peak (used for perch/crater on the single-form types)
+          const centralPeakY = Math.max(top - 6, bot - basePeak);
+          for (let c = 0; c < clump; c++) {
+            const ch = ihash(wx, c * 17 + 3);
+            const ch2 = ihash(wx, c * 17 + 11);
+            const fromCentre = Math.abs(c - (clump - 1) / 2);
+            const spreadStep = fw * (kind === 'scorched' || kind === 'ice' ? 0.5 : 0.72);
+            const offX = clump === 1 ? 0 : qz((c - (clump - 1) / 2) * spreadStep + ((ch % 5) - 2));
+            // varied width + height; central members taller (a real massif)
+            const wScale = clump === 1 ? 1 : 0.55 + (ch % 45) / 100;
+            let subHalf = Math.max(PX * 2, (fw / 2) * wScale);
+            const hScale =
+              clump === 1 ? 1 : Math.max(0.42, 0.95 + (ch2 % 40) / 100 - fromCentre * 0.16);
+            let subPeakAbove = Math.max(14, basePeak * hScale);
+            // round mounds/domes/boulders read as DOMES: wider than tall
+            if (fp.round) {
+              subHalf = Math.max(subHalf, fw * (clump > 1 ? 0.7 : 0.95));
+              subPeakAbove = Math.min(subPeakAbove, subHalf * 1.15);
+            }
+            const subPeakY = Math.max(top - 6, bot - subPeakAbove);
+            const lean = (fp.lean || 0) * (ch & 8 ? 1 : -1);
+            drawRockForm(fx + offX, baseY, subPeakY, subHalf, wx + c * 131, {
+              sunLeft,
+              taper: fp.taper,
+              bulge: fp.bulge || 0,
+              sharp: fp.sharp || 0,
+              round: fp.round,
+              lean,
+              columnar: fp.columnar,
+              flatTop: fp.flatTop,
+              cap: fp.cap,
+              accent: !fp.cap,
+              lift: -1,
+            });
+            // stratified ledge notches on each sub-form (mesas / buttes / stacks)
+            if (fp.strata) {
+              for (let n = 0; n < 2; n++) {
+                const ly = qz(bot - subPeakAbove * (0.32 + 0.28 * n));
+                if (ly > subPeakY + 8) {
+                  ctx.fillStyle = RAMP_S[0];
+                  ctx.fillRect(qz(fx + offX - subHalf * 0.8), ly, qz(subHalf * 1.6), PX);
+                  ctx.fillStyle = RAMP_S[4];
+                  ctx.fillRect(qz(fx + offX - subHalf * 0.8), ly - PX, qz(subHalf * 1.6), PX);
+                }
               }
             }
           }
           // moon boulder-pile: a smaller boulder perched on top
           if (fp.perch) {
-            drawRockForm(fx, peakY + PX * 2, peakY - fw * 0.5, fw * 0.42, wx + 99, {
+            drawRockForm(fx, centralPeakY + PX * 2, centralPeakY - fw * 0.5, fw * 0.42, wx + 99, {
               sunLeft,
               taper: 0.25,
               bulge: 0.6,
+              round: true,
               accent: true,
               lift: -1,
             });
           }
           // moon cratered-mound: an impact crater on the dome top
           if (fp.crater)
-            drawCrater(fx, qz(peakY + (bot - peakY) * 0.08 + PX * 2), fw * 0.32, sunLeft);
+            drawCrater(
+              fx,
+              qz(centralPeakY + (bot - centralPeakY) * 0.08 + PX * 2),
+              fw * 0.32,
+              sunLeft,
+            );
         }
       }
       function cycleSurface() {
