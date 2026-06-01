@@ -2262,6 +2262,18 @@
 
       // The walkable ground — banded depth + per-surface detail, all on the texel
       // grid, world-anchored so it scrolls under the player as real terrain.
+      // dithered two-tone patch (organic blob fill), world-anchored so the
+      // dither doesn't crawl with the camera. Used for lava pools, maria, ice
+      // chaos, subsurface tint, puddles — one shared lightweight primitive.
+      function ditherPatch(fx, fy, w, h, camFloat, colA, colB, t) {
+        const aS = typeof colA === 'string' ? colA : rgbOf(colA);
+        const bS = typeof colB === 'string' ? colB : rgbOf(colB);
+        for (let x = qz(fx); x < fx + w; x += PX)
+          for (let y = qz(fy); y < fy + h; y += PX) {
+            ctx.fillStyle = ditherB(qz(x + camFloat), y, t) ? bS : aS;
+            ctx.fillRect(x, y, PX, PX);
+          }
+      }
       function drawGround(top, bot, camFloat, M) {
         const kind = SURF_LIGHT.kind;
         const depth = bot - top;
@@ -2311,10 +2323,33 @@
           const fx = wx - camFloat + (hsh % span);
           if (fx < -30 || fx > W + 30) continue;
           const fy = top + 14 + ((hsh >>> 7) % (depth - 26));
-          if (kind === 'moon' || kind === 'barren') {
-            if ((hsh & 3) === 0) drawCrater(fx, fy, 5 + ((hsh >>> 9) % 9), sunLeft);
-            else {
-              // gravel cluster: a few lit/dark pebble pairs
+          const sub = (hsh >>> 11) & 3; // 4 feature variants per type
+          if (kind === 'moon') {
+            // airless cratered regolith: craters (big ones throw bright ejecta
+            // rays), dark maria basalt patches, and gravel scatter.
+            if (sub === 0 || sub === 1) {
+              const cr = 5 + ((hsh >>> 13) % 9);
+              drawCrater(fx, fy, cr, sunLeft);
+              if (cr > 10) {
+                ctx.fillStyle = RAMP_S[5]; // ejecta rays from fresh impacts
+                for (let r = 0; r < 4; r++) {
+                  const a = (ihash(wx, r + 7) % 628) / 100;
+                  const rl = cr + 3 + (ihash(wx, r) % 7);
+                  ctx.fillRect(qz(fx + Math.cos(a) * rl), qz(fy + Math.sin(a) * rl * 0.55), PX, PX);
+                }
+              }
+            } else if (sub === 2) {
+              ditherPatch(
+                fx - 6,
+                fy - 2,
+                qz(12 + (hsh % 14)),
+                qz(5 + (hsh % 4)),
+                camFloat,
+                RAMP[2],
+                RAMP[1],
+                0.5,
+              ); // mare
+            } else {
               for (let g = 0; g < 3 + (hsh % 3); g++) {
                 const gx = qz(fx + ((ihash(wx, g) % 22) - 11));
                 const gy = qz(fy + ((ihash(wx, g + 30) % 14) - 7));
@@ -2324,41 +2359,142 @@
                 ctx.fillRect(gx, gy + PX, PX, PX);
               }
             }
+          } else if (kind === 'barren') {
+            // weathered rock: strata ledges, mineral-vein flecks, dust streaks.
+            if (sub === 0) {
+              const lw = qz(10 + (hsh % 18));
+              ctx.fillStyle = RAMP_S[4];
+              ctx.fillRect(qz(fx), qz(fy), lw, PX); // lit ledge
+              ctx.fillStyle = RAMP_S[0];
+              ctx.fillRect(qz(fx), qz(fy + PX), lw, PX); // shadow under
+            } else if (sub === 1) {
+              for (let g = 0; g < 4 + (hsh % 4); g++) {
+                const gx = qz(fx + g * PX * 2 + ((ihash(wx, g) % 4) - 2));
+                ctx.fillStyle = g % 2 ? ACCENT_S : RAMP_S[5]; // mineral vein
+                ctx.fillRect(gx, qz(fy + ((ihash(wx, g) % 4) - 2)), PX, PX);
+              }
+            } else if (sub === 2) {
+              ditherPatch(
+                fx - 4,
+                fy,
+                qz(14 + (hsh % 16)),
+                qz(4 + (hsh % 4)),
+                camFloat,
+                RAMP[3],
+                RAMP[2],
+                0.5,
+              ); // dust streak
+            } else {
+              for (let g = 0; g < 3; g++) {
+                const gx = qz(fx + ((ihash(wx, g) % 18) - 9));
+                ctx.fillStyle = RAMP_S[1];
+                ctx.fillRect(gx, qz(fy + PX), PX, PX);
+                ctx.fillStyle = RAMP_S[4];
+                ctx.fillRect(gx, qz(fy), PX, PX);
+              }
+            }
           } else if (kind === 'scorched') {
-            if ((hsh & 1) === 0)
-              crackLine(fx, fy, 16 + (hsh % 22), (hsh % 6) - 3 + Math.PI / 2, wx, EMBER_S);
-            else {
-              // charred blotch + ash flecks
-              ctx.fillStyle = RAMP_S[1];
+            // dark crust + lava: branching ember cracks, glowing lava pools
+            // (emissive), and cooling-crust crackle with ash flecks.
+            if (sub === 0 || sub === 1) {
+              crackLine(fx, fy, 16 + (hsh % 24), (hsh % 6) - 3 + Math.PI / 2, wx, EMBER_S);
+            } else if (sub === 2) {
+              const pw = qz(8 + (hsh % 12)),
+                ph = qz(4 + (hsh % 4));
+              ditherPatch(fx, fy, pw, ph, camFloat, RAMP[1], EMBER09_S, 0.5); // pool
+              ctx.fillStyle = EMBER_S; // hot core
+              ctx.fillRect(qz(fx + pw * 0.4), qz(fy + ph * 0.4), PX, PX);
+            } else {
+              // cooling-crust crackle (fine dark hairlines) + an ash fleck
+              ctx.fillStyle = RAMP_S[0];
               const bw = qz(6 + (hsh % 10));
-              ctx.fillRect(qz(fx), qz(fy), bw, qz(3 + (hsh % 4)));
+              ctx.fillRect(qz(fx), qz(fy), bw, PX);
+              ctx.fillRect(qz(fx + bw * 0.5), qz(fy - PX), PX, qz(3 + (hsh % 3)));
               ctx.fillStyle = rgbOf(mixC(RAMP[3], [200, 195, 185], 0.4));
               ctx.fillRect(qz(fx + bw), qz(fy - PX), PX, PX);
             }
           } else if (kind === 'ice') {
-            if ((hsh & 1) === 0) {
-              // frost sheen patch (dithered LIGHT) + sparkle
+            // bright cold ice: fracture lineae (raised ridge + grooved centre),
+            // fresh-ice sheen patches, jumbled chaos blocks, subsurface tint.
+            if (sub === 0) {
+              const len = 16 + (hsh % 22),
+                dir = (hsh % 6) - 3;
+              crackLine(fx, fy - PX, len, dir, wx, RAMP_S[6]); // lit ridge
+              crackLine(
+                fx,
+                fy,
+                len,
+                dir,
+                wx + 1,
+                rgbOf(mixC(RAMP[1], TEMPERATE_OCEAN_RGB[1], 0.4)),
+              ); // groove
+            } else if (sub === 1) {
               const pw = qz(8 + (hsh % 16));
               for (let x = qz(fx); x < fx + pw; x += PX)
                 for (let y = qz(fy); y < fy + qz(6); y += PX)
                   if (ditherB(qz(x + camFloat), y, 0.5)) {
-                    ctx.fillStyle = RAMP_S[4];
+                    ctx.fillStyle = RAMP_S[5];
                     ctx.fillRect(x, y, PX, PX);
                   }
               ctx.fillStyle = RAMP_S[6];
-              ctx.fillRect(qz(fx + (hsh % pw)), qz(fy), PX, PX);
+              ctx.fillRect(qz(fx + (hsh % pw)), qz(fy), PX, PX); // sparkle
+            } else if (sub === 2) {
+              for (let g = 0; g < 5 + (hsh % 4); g++) {
+                // chaos terrain: jumbled lit/shadow blocks
+                const gx = qz(fx + ((ihash(wx, g) % 20) - 10));
+                const gy = qz(fy + ((ihash(wx, g + 9) % 8) - 4));
+                ctx.fillStyle = g & 1 ? RAMP_S[5] : RAMP_S[1];
+                ctx.fillRect(gx, gy, PX * 2, PX);
+              }
             } else {
-              crackLine(fx, fy, 14 + (hsh % 18), (hsh % 6) - 3, wx, ACCENT_S);
+              ditherPatch(
+                fx,
+                fy,
+                qz(10 + (hsh % 14)),
+                qz(5 + (hsh % 4)),
+                camFloat,
+                RAMP[3],
+                rgbOf(mixC(RAMP[2], TEMPERATE_OCEAN_RGB[2], 0.5)),
+                0.5,
+              ); // subsurface-ocean tint
             }
           } else {
-            // temperate: grass/moss tufts + pebbles
-            for (let g = 0; g < 2 + (hsh % 3); g++) {
-              const gx = qz(fx + ((ihash(wx, g) % 18) - 9));
-              ctx.fillStyle = g % 2 ? ACCENT_S : rgbOf(mixC(ACCENT, RAMP[2], 0.5));
-              ctx.fillRect(gx, qz(fy), PX, qz(3 + (ihash(wx, g) % 3)));
+            // temperate: grass tufts, moss patches, flowers, small puddles.
+            if (sub === 3) {
+              ditherPatch(
+                fx,
+                fy,
+                qz(8 + (hsh % 12)),
+                qz(4 + (hsh % 3)),
+                camFloat,
+                rgbOf(mixC(RAMP[3], TEMPERATE_OCEAN_RGB[3], 0.6)),
+                rgbOf(TEMPERATE_OCEAN_RGB[4]),
+                0.5,
+              ); // puddle
+            } else {
+              for (let g = 0; g < 2 + (hsh % 3); g++) {
+                const gx = qz(fx + ((ihash(wx, g) % 18) - 9));
+                ctx.fillStyle = g % 2 ? ACCENT_S : rgbOf(mixC(ACCENT, RAMP[2], 0.5));
+                ctx.fillRect(gx, qz(fy), PX, qz(3 + (ihash(wx, g) % 3)));
+                if (sub === 2 && g === 1) {
+                  ctx.fillStyle = rgbOf(mixC([235, 220, 120], ACCENT, 0.2)); // flower
+                  ctx.fillRect(gx, qz(fy - PX), PX, PX);
+                }
+              }
+              if (sub === 1)
+                ditherPatch(
+                  fx - 4,
+                  fy + PX,
+                  qz(10 + (hsh % 10)),
+                  qz(4),
+                  camFloat,
+                  RAMP[3],
+                  rgbOf(mixC(ACCENT, RAMP[1], 0.4)),
+                  0.5,
+                ); // moss
+              ctx.fillStyle = RAMP_S[2];
+              ctx.fillRect(qz(fx + 6), qz(fy + 2), PX, PX);
             }
-            ctx.fillStyle = RAMP_S[2];
-            ctx.fillRect(qz(fx + 6), qz(fy + 2), PX, PX);
           }
         }
         // ---- edges ----
