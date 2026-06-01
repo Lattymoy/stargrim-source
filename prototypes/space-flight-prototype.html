@@ -169,6 +169,15 @@
       import { renderPanorama, drawPanoramaSlice } from '../src/space/celestial/backdrop.js';
       import { generateGalaxy } from '../src/space/map/galaxyGen.js';
       import { childSeed } from '../src/space/map/cosmosSeeds.js';
+      import {
+        DEFAULT_UNIVERSE_SEED,
+        universeLocation,
+        withGalaxy,
+        withSystem,
+        locationFromParams,
+        locationToParams,
+      } from '../src/space/map/cosmosSpine.js';
+      import { queryUniverse } from '../src/space/map/universeGen.js';
       import { drawText } from '../src/ui/pixelText.js';
       import {
         getSchematicBundle,
@@ -272,6 +281,70 @@
       // ── State (faithful to SpaceScene.init) ──
       let seed = getDefaultSeed();
       let system = null;
+
+      // ── Cosmos location (Shell Arc spine) ──────────────────────────────────
+      // The flight scene sits at a real place in the one cosmos:
+      //   universeSeed -> galaxySeed (a real universe node) -> systemSeed -> body.
+      // Entered from the galaxy map, the map hands us the full location via URL
+      // params (u/g/s). Standalone, we synthesize a real one: pick a universe
+      // galaxy near origin, then one of ITS system nodes as the system seed —
+      // so even standalone flight is a genuine child of a real galaxy (no more
+      // inverting `childSeed(systemSeed, 0x5a1)` to fake a parent).
+      let location = null; // { universeSeed, galaxySeed, systemSeed, bodyId? }
+
+      // Pick a real universe galaxy (nearest origin) for a default location.
+      function defaultGalaxyNode(uSeed) {
+        const CH = 3; // wider than galaxy spacing so we always find one
+        const cands = queryUniverse(uSeed >>> 0, -CH, -CH, CH, CH, 1);
+        let best = cands[0] || null;
+        let bd = 1e9;
+        for (const n of cands) {
+          const d = n.x * n.x + n.y * n.y;
+          if (d < bd) {
+            bd = d;
+            best = n;
+          }
+        }
+        return best;
+      }
+
+      // Resolve the location for this page: URL params if present, else a real
+      // synthesized one. Returns a location guaranteed to carry universe+galaxy,
+      // and a systemSeed (the one to load) — a real node of that galaxy.
+      function resolveLocation() {
+        const q = typeof window !== 'undefined' ? window.location.search : '';
+        const parsed = locationFromParams(q);
+        // map handoff: carries g (real galaxy) + s (a node of it)
+        if (parsed.galaxySeed != null && parsed.systemSeed != null) {
+          return {
+            location: {
+              universeSeed: parsed.universeSeed >>> 0,
+              galaxySeed: parsed.galaxySeed >>> 0,
+              systemSeed: parsed.systemSeed >>> 0,
+              bodyId: parsed.bodyId,
+            },
+            systemSeed: parsed.systemSeed >>> 0,
+          };
+        }
+        // standalone: synthesize a real location from a universe galaxy + a node
+        const uSeed =
+          parsed.universeSeed != null ? parsed.universeSeed >>> 0 : DEFAULT_UNIVERSE_SEED;
+        const node = defaultGalaxyNode(uSeed);
+        if (node) {
+          const gx = generateGalaxy(node.galaxySeed >>> 0);
+          // a non-core node so the player isn't sitting in the central black hole
+          const sysNode = gx.nodes.find((n) => !n.core) || gx.nodes[0];
+          const loc = withSystem(
+            withGalaxy(universeLocation(uSeed), node.galaxySeed),
+            sysNode.systemSeed,
+          );
+          return { location: loc, systemSeed: sysNode.systemSeed >>> 0 };
+        }
+        // last-resort fallback: keep the registry default, no real galaxy
+        const loc = universeLocation(uSeed);
+        return { location: loc, systemSeed: getDefaultSeed() >>> 0 };
+      }
+
       let worldObjects = [];
       let nearbyTarget = null;
       let lockedTargetId = null; // body the player plotted on the system map (schematic)
@@ -290,19 +363,29 @@
 
       // ── Galaxy sky: the procedural panorama backdrop, tinted by the galaxy this
       // system sits in, with the galaxy's other systems painted as real stars
-      // (nearer = brighter). The galaxy context is a STAND-IN for now (derived
-      // from the system seed) — when the galaxy map/nav lands it'll be the real
-      // galaxy you flew in from. Rebuilt per system, blitted each frame.
+      // (nearer = brighter). The galaxy is now the REAL one from the cosmos
+      // location (a genuine universe node), not a stand-in derived from the
+      // system seed. Rebuilt per system, blitted each frame.
       let skyPano = null;
       function buildSky() {
-        // stand-in: derive a galaxy for this system + a viewer position in its disc.
-        const galaxySeed = childSeed(seed >>> 0, 0x5a1);
+        // the real galaxy this system belongs to (location.galaxySeed is a node
+        // of the universe field); fall back to the system seed only if unset.
+        const galaxySeed =
+          location && location.galaxySeed != null
+            ? location.galaxySeed >>> 0
+            : childSeed(seed >>> 0, 0x5a1);
         const galaxy = generateGalaxy(galaxySeed);
-        // place the viewer at one of the galaxy's nodes (deterministic) so the
-        // neighbour directions feel real; the rest become the surrounding stars.
-        const vi = galaxy.nodes.length
-          ? Math.floor(((galaxySeed % 9973) / 9973) * galaxy.nodes.length) % galaxy.nodes.length
-          : 0;
+        // place the viewer at THIS system's node if we can find it (so neighbour
+        // directions are truthful), else a deterministic node.
+        let vi = -1;
+        if (location && location.systemSeed != null) {
+          vi = galaxy.nodes.findIndex((n) => n.systemSeed >>> 0 === location.systemSeed >>> 0);
+        }
+        if (vi < 0) {
+          vi = galaxy.nodes.length
+            ? Math.floor(((galaxySeed % 9973) / 9973) * galaxy.nodes.length) % galaxy.nodes.length
+            : 0;
+        }
         const viewerPos = galaxy.nodes.length ? galaxy.nodes[vi] : { x: 0, y: 0 };
         const neighbors = galaxy.nodes.filter((_, i) => i !== vi);
         // wider than the screen so the subtle heading parallax has room to pan
@@ -549,8 +632,9 @@
         ctx.restore();
       }
 
-      function loadSystem(s) {
+      function loadSystem(s, loc) {
         seed = s >>> 0;
+        if (loc) location = loc;
         system = getSystem(seed);
         gameClock.reset();
         S.worldX = system.spawn ? system.spawn.x : 0;
@@ -1936,11 +2020,18 @@
         if (!orbiting || !orbitTargetId) return;
         const o = worldObjects.find((b) => b.id === orbitTargetId);
         if (!o || o.type === 'station') return;
+        // combat-prototype reads seed/surface; also carry the full cosmos location
+        // (u/g/s/b) so the return path knows the real galaxy, not just the system.
+        const here = location
+          ? { ...location, systemSeed: seed >>> 0, bodyId: orbitTargetId }
+          : { universeSeed: DEFAULT_UNIVERSE_SEED, systemSeed: seed >>> 0, bodyId: orbitTargetId };
         const url =
           'combat-prototype.html?seed=' +
           (seed >>> 0) +
           '&surface=' +
-          encodeURIComponent(orbitTargetId);
+          encodeURIComponent(orbitTargetId) +
+          '&' +
+          locationToParams(here);
         window.location.href = url;
       });
       // show/hide + label the orbit + land buttons from nav state (called each frame)
@@ -1961,9 +2052,26 @@
         landBtn.classList.toggle('hidden', !landText);
         if (landText) landBtn.textContent = landText;
       }
-      document
-        .getElementById('new-btn')
-        .addEventListener('click', () => loadSystem((Math.random() * 0xffffffff) >>> 0));
+      document.getElementById('new-btn').addEventListener('click', () => {
+        // jump to a different real universe galaxy + one of its system nodes, so
+        // the system stays a genuine child of a real galaxy (matches the map's NEW).
+        const uSeed = location ? location.universeSeed >>> 0 : DEFAULT_UNIVERSE_SEED;
+        const wx = (Math.random() * 2 - 1) * 200;
+        const wy = (Math.random() * 2 - 1) * 200;
+        const cands = queryUniverse(uSeed, wx - 3, wy - 3, wx + 3, wy + 3, 1);
+        if (cands.length) {
+          const node = cands[(Math.random() * cands.length) | 0];
+          const gx = generateGalaxy(node.galaxySeed >>> 0);
+          const sysNode = gx.nodes.find((n) => !n.core) || gx.nodes[0];
+          const loc = withSystem(
+            withGalaxy(universeLocation(uSeed), node.galaxySeed),
+            sysNode.systemSeed,
+          );
+          loadSystem(sysNode.systemSeed >>> 0, loc);
+        } else {
+          loadSystem((Math.random() * 0xffffffff) >>> 0);
+        }
+      });
       const fightBtn = document.getElementById('fight-btn');
       const combatModeBtn = document.getElementById('combat-mode-btn');
       const switchBtn = document.getElementById('switch-btn');
@@ -2098,7 +2206,10 @@
         resize();
         if (system) buildSky(); // panorama height tracks the buffer height
       });
-      loadSystem(seed);
+      // Resolve where in the cosmos this flight session is (URL params from the
+      // map handoff, else a synthesized real location), then load that system.
+      const resolved = resolveLocation();
+      loadSystem(resolved.systemSeed, resolved.location);
       loadShipSprite();
       let last = performance.now();
       function frame(now) {
