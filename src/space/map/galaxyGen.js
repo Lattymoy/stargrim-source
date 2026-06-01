@@ -44,15 +44,6 @@ function pickType(rng) {
   return 'spiral';
 }
 
-// Standard-normal sample from two uniforms (deterministic Box-Muller).
-function gauss(rng) {
-  let u = 0;
-  let v = 0;
-  while (u === 0) u = rng();
-  while (v === 0) v = rng();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-
 function clampDisc(x, y) {
   const r = Math.hypot(x, y);
   if (r <= 0.92) return [x, y];
@@ -105,72 +96,6 @@ function buildParams(type, rng) {
   return { armCount, armTwist, coreRadius, barLength, ellipticity, ringRadius, clumps };
 }
 
-function placeNode(type, params, orientation, rng) {
-  // Central bulge fraction (shared by disc morphologies).
-  if ((type === 'spiral' || type === 'barred' || type === 'lenticular') && rng() < 0.18) {
-    const br = Math.abs(gauss(rng)) * params.coreRadius;
-    const ba = rng() * Math.PI * 2;
-    return clampDisc(br * Math.cos(ba), br * Math.sin(ba));
-  }
-
-  if (type === 'spiral') {
-    const arm = Math.floor(rng() * params.armCount);
-    const t = Math.pow(rng(), 0.6);
-    const armBase = orientation + arm * ((Math.PI * 2) / params.armCount);
-    const theta = armBase + params.armTwist * t + gauss(rng) * ((1 - t) * 0.5 + 0.08);
-    const r = Math.max(0, t + gauss(rng) * 0.03);
-    return clampDisc(r * Math.cos(theta), r * Math.sin(theta));
-  }
-
-  if (type === 'barred') {
-    const t = Math.pow(rng(), 0.6);
-    if (t < params.barLength) {
-      const along = (rng() * 2 - 1) * params.barLength;
-      const across = gauss(rng) * 0.04;
-      const x = along * Math.cos(orientation) - across * Math.sin(orientation);
-      const y = along * Math.sin(orientation) + across * Math.cos(orientation);
-      return clampDisc(x, y);
-    }
-    const end = rng() < 0.5 ? 1 : -1;
-    const armBase = orientation + (end < 0 ? Math.PI : 0);
-    const bx = end * params.barLength * Math.cos(orientation);
-    const by = end * params.barLength * Math.sin(orientation);
-    const theta =
-      armBase + params.armTwist * (t - params.barLength) + gauss(rng) * ((1 - t) * 0.45 + 0.08);
-    const r = t - params.barLength;
-    return clampDisc(bx + r * Math.cos(theta), by + r * Math.sin(theta));
-  }
-
-  if (type === 'elliptical' || type === 'lenticular') {
-    const r = Math.pow(rng(), type === 'elliptical' ? 1.6 : 1.0);
-    const a = rng() * Math.PI * 2;
-    const px = r * Math.cos(a);
-    const py = r * Math.sin(a);
-    // Squash the minor axis in the galaxy frame.
-    const fx = px * Math.cos(-orientation) - py * Math.sin(-orientation);
-    const fy = (px * Math.sin(-orientation) + py * Math.cos(-orientation)) * params.ellipticity;
-    return clampDisc(
-      fx * Math.cos(orientation) - fy * Math.sin(orientation),
-      fx * Math.sin(orientation) + fy * Math.cos(orientation),
-    );
-  }
-
-  if (type === 'irregular') {
-    const cl = params.clumps[Math.floor(rng() * params.clumps.length)];
-    return clampDisc(cl.cx + gauss(rng) * cl.spread, cl.cy + gauss(rng) * cl.spread);
-  }
-
-  // ring
-  if (rng() < 0.12) {
-    const br = Math.abs(gauss(rng)) * 0.1;
-    const ba = rng() * Math.PI * 2;
-    return clampDisc(br * Math.cos(ba), br * Math.sin(ba));
-  }
-  const a = rng() * Math.PI * 2;
-  const rr = params.ringRadius + gauss(rng) * 0.08;
-  return clampDisc(rr * Math.cos(a), rr * Math.sin(a));
-}
-
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
@@ -184,34 +109,25 @@ function coreKeepout(type, params) {
   return Math.max(0.13, cr * 1.6);
 }
 
-// Place a node that (a) sits on actual galaxy structure (density above a
-// threshold — never in empty inter-arm/off-sprite space) and (b) is outside the
-// core keep-out. Rejection-samples placeNode (which follows arms/clumps nicely);
-// if those attempts can't clear the structure threshold (placeNode geometry can
-// diverge from the density field for some bar/twist combos), falls back to a
-// density-driven disc sample so the node is guaranteed on-structure.
+// Place a system so it is organized within the design: it must sit on real galaxy
+// structure (high density) AND outside the core keep-out. The galaxy DENSITY FIELD
+// is the source of truth for "where the galaxy is", so we sample it directly with
+// density-weighted, AREA-UNIFORM rejection (r = sqrt(u) so the disc isn't over-
+// sampled near the centre — avoids a pile-up ring at the keep-out). This makes
+// nodes trace exactly what is drawn, for every morphology (placeNode's per-type
+// arm parameterisation diverged from the field for barred, scattering systems
+// off the arms — this removes that whole class of bug).
 function placeNodeOnStructure(type, params, orientation, rng) {
   const gShape = { type, params, orientation };
   const keepout = coreKeepout(type, params);
-  const thresh = type === 'irregular' || type === 'ring' ? 0.16 : 0.12;
+  // peak density (roughly) per morphology, to normalise the acceptance probability
+  const peak = type === 'ring' ? 1.0 : type === 'irregular' ? 1.2 : 1.0;
   let best = null;
   let bestD = -1;
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const [x, y] = placeNode(type, params, orientation, rng);
-    const r = Math.hypot(x, y);
-    if (r < keepout) continue;
-    const d = galaxyDensity(x, y, gShape);
-    if (d > bestD) {
-      bestD = d;
-      best = [x, y];
-    }
-    if (d >= thresh) return [x, y];
-  }
-  // Fallback: sample the disc directly and keep the densest on-structure point.
-  // Guarantees the node lands on real galaxy material regardless of placeNode
-  // geometry quirks (e.g. barred arm parameterization vs the density field).
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const rad = keepout + rng() * (1 - keepout);
+  for (let attempt = 0; attempt < 30; attempt++) {
+    // area-uniform point in the annulus [keepout, ~1.0]
+    const u = rng();
+    const rad = Math.sqrt(keepout * keepout + u * (1 - keepout * keepout));
     const ang = rng() * Math.PI * 2;
     const x = rad * Math.cos(ang);
     const y = rad * Math.sin(ang);
@@ -220,9 +136,42 @@ function placeNodeOnStructure(type, params, orientation, rng) {
       bestD = d;
       best = [x, y];
     }
-    if (d >= thresh) return clampDisc(x, y);
+    // density-weighted acceptance with a gentler (sqrt) curve so moderate-density
+    // structure is accepted readily — keeps systems concentrated on bright
+    // structure while keeping attempt counts (and generation time) low. The 0.06
+    // floor matches the on-structure definition; re-check on the CLAMPED coords
+    // (clampDisc compresses the outer band, which can drop density) so the stored
+    // node is never left in near-empty space.
+    if (d > 0.06 && rng() < Math.sqrt(d / peak)) {
+      const [cxp, cyp] = clampDisc(x, y);
+      if (galaxyDensity(cxp, cyp, gShape) >= 0.06) return [cxp, cyp];
+    }
   }
-  return best ? clampDisc(best[0], best[1]) : [keepout + 0.05, 0];
+  // Fallback (no attempt cleared the floor — rare, sparse outer disc): pull inward
+  // along the best angle to denser structure so the node is guaranteed on-structure
+  // and never left in near-empty space or in the clampDisc compression band.
+  const ang = best ? Math.atan2(best[1], best[0]) : rng() * Math.PI * 2;
+  for (let r = keepout + 0.05; r <= 0.7; r += 0.06) {
+    const x = r * Math.cos(ang);
+    const y = r * Math.sin(ang);
+    if (galaxyDensity(x, y, gShape) >= 0.06) return clampDisc(x, y);
+  }
+  // last resort: the densest point on a coarse ring inside the disc
+  let fx = keepout + 0.1;
+  let fy = 0;
+  let fd = -1;
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    const x = 0.45 * Math.cos(a);
+    const y = 0.45 * Math.sin(a);
+    const d = galaxyDensity(x, y, gShape);
+    if (d > fd) {
+      fd = d;
+      fx = x;
+      fy = y;
+    }
+  }
+  return clampDisc(fx, fy);
 }
 
 /**
