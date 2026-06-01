@@ -280,7 +280,7 @@ export class FlightScene extends Scene {
     let targets = [];
     let activeTarget = -1; // the enemy you auto-fire at (the duel opponent)
     let engaged = false; // in a stationary head-to-head duel (committed, no disengage)
-    const combatMode = 'duel'; // 'duel' = flank/orbit (single/boss); 'lane' = fixed lane
+    let combatMode = 'duel'; // 'duel' = flank/orbit (single/boss); 'lane' = fixed lane
     let fireTimer = 0;
     let shots = []; // outgoing pulse bolts { hp, p }
     let enemyShots = []; // incoming bullets to dodge { x, y, vx, vy, life } (screen space)
@@ -1693,6 +1693,10 @@ export class FlightScene extends Scene {
     // ── Button-handler functions (DOM controls deferred to 2b) ──
     // These touch DOM buttons that don't exist in 2a; each access is guarded so
     // they no-op safely. updateHud() calls syncOrbitButtons() every frame.
+    // DOM control element refs, bound by the scene's _buildControls via bindControls.
+    // null until 2b builds the buttons; every access is guarded so the sim never
+    // depends on the DOM existing.
+    let ctrlEls = null;
     function toggleOrbit() {
       if (orbiting) {
         orbiting = false;
@@ -1712,10 +1716,9 @@ export class FlightScene extends Scene {
       swipe.pointerId = null;
     }
     function syncOrbitButtons() {
-      const orbitBtn =
-        typeof document !== 'undefined' ? document.getElementById('orbit-btn') : null;
-      const landBtn = typeof document !== 'undefined' ? document.getElementById('land-btn') : null;
-      if (!orbitBtn || !landBtn) return; // 2b wires the buttons; no-op until then
+      if (!ctrlEls || !ctrlEls.orbit || !ctrlEls.land) return; // no-op until buttons built
+      const orbitBtn = ctrlEls.orbit;
+      const landBtn = ctrlEls.land;
       const canOrbit = !!nearbyTarget && mode !== 'combat';
       orbitBtn.classList.toggle('hidden', !(canOrbit || orbiting));
       orbitBtn.textContent = orbiting ? 'EXIT ORBIT' : 'ORBIT';
@@ -1732,18 +1735,13 @@ export class FlightScene extends Scene {
     }
     function setMode(m) {
       mode = m;
-      const fightBtn =
-        typeof document !== 'undefined' ? document.getElementById('fight-btn') : null;
-      const combatModeBtn =
-        typeof document !== 'undefined' ? document.getElementById('combat-mode-btn') : null;
-      const switchBtn =
-        typeof document !== 'undefined' ? document.getElementById('switch-btn') : null;
-      if (fightBtn) {
-        fightBtn.textContent = m === 'combat' ? 'EXIT' : 'FIGHT';
-        fightBtn.classList.toggle('on', m === 'combat');
+      if (ctrlEls && ctrlEls.fight) {
+        ctrlEls.fight.textContent = m === 'combat' ? 'EXIT' : 'FIGHT';
+        ctrlEls.fight.classList.toggle('on', m === 'combat');
       }
-      if (combatModeBtn) combatModeBtn.classList.toggle('hidden', m !== 'combat');
-      if (switchBtn) switchBtn.classList.toggle('hidden', m !== 'combat');
+      if (ctrlEls && ctrlEls.combatMode)
+        ctrlEls.combatMode.classList.toggle('hidden', m !== 'combat');
+      if (ctrlEls && ctrlEls.switch) ctrlEls.switch.classList.toggle('hidden', m !== 'combat');
       if (m === 'combat') {
         orbiting = false;
         orbitTargetId = null;
@@ -1752,11 +1750,6 @@ export class FlightScene extends Scene {
         deployTarget = 0;
       }
     }
-    // keep references alive for 2b (and satisfy no-unused in 2a)
-    void toggleOrbit;
-    void setMode;
-    void switchTarget;
-    void locationToParams;
 
     // ── swipe state (was a module const; now closure) ──
     const swipe = { active: false, pointerId: null, sx: 0, sy: 0 };
@@ -1869,6 +1862,49 @@ export class FlightScene extends Scene {
     }
 
     // ── expose to the Scene methods + boot ──
+    // NEW SYSTEM action (jump to a fresh real galaxy + system) — extracted from the
+    // 2a-dropped button wiring so 2b can bind it to the button.
+    function newSystem() {
+      const uSeed = location ? location.universeSeed >>> 0 : DEFAULT_UNIVERSE_SEED;
+      const wx = (Math.random() * 2 - 1) * 200;
+      const wy = (Math.random() * 2 - 1) * 200;
+      const cands = queryUniverse(uSeed, wx - 3, wy - 3, wx + 3, wy + 3, 1);
+      if (cands.length) {
+        const node = cands[(Math.random() * cands.length) | 0];
+        const gx = generateGalaxy(node.galaxySeed >>> 0);
+        const sysNode = gx.nodes.find((n) => !n['core']) || gx.nodes[0];
+        const loc = withSystem(
+          withGalaxy(universeLocation(uSeed), node.galaxySeed),
+          sysNode.systemSeed,
+        );
+        loadSystem(sysNode.systemSeed >>> 0, loc);
+      } else {
+        loadSystem((Math.random() * 0xffffffff) >>> 0);
+      }
+    }
+    // LAND action (deferred handoff target becomes a scene swap in 2c; for 2b it
+    // still navigates by URL like the standalone, so LAND works end to end now).
+    function landAction() {
+      if (!orbiting || !orbitTargetId) return;
+      const o = worldObjects.find((b) => b.id === orbitTargetId);
+      if (!o || o.type === 'station') return;
+      const here = location
+        ? { ...location, systemSeed: seed >>> 0, bodyId: orbitTargetId }
+        : { universeSeed: DEFAULT_UNIVERSE_SEED, systemSeed: seed >>> 0, bodyId: orbitTargetId };
+      window.location.href =
+        'combat-prototype.html?seed=' +
+        (seed >>> 0) +
+        '&surface=' +
+        encodeURIComponent(orbitTargetId) +
+        '&' +
+        locationToParams(here);
+    }
+    function toggleCombatMode() {
+      combatMode = combatMode === 'duel' ? 'lane' : 'duel';
+      if (mode === 'combat') initTargets();
+      return combatMode;
+    }
+
     self._fns = {
       pointerDownLogic,
       pointerMoveLogic,
@@ -1882,7 +1918,19 @@ export class FlightScene extends Scene {
       updateHud,
       render,
       drawMap,
+      openMap,
+      closeMap,
+      toggleOrbit,
+      setMode,
+      switchTarget,
+      newSystem,
+      landAction,
+      toggleCombatMode,
+      getMode: () => mode,
       isMapOpen: () => map.open,
+      bindControls: (els) => {
+        ctrlEls = els;
+      },
       setCtx: (c, w, h) => {
         ctx = c;
         W = w;
@@ -1911,6 +1959,13 @@ export class FlightScene extends Scene {
       f.loadSystem(resolved.systemSeed, resolved.location);
     }
     f.loadShipSprite();
+    this._buildControls();
+    // reflect initial nav/combat button visibility
+    if (f.setMode) f.setMode(f.getMode());
+  }
+
+  exit() {
+    this._teardownControls();
   }
 
   update(dt) {
@@ -1954,5 +2009,63 @@ export class FlightScene extends Scene {
   }
   keyInput(type, code) {
     if (type === 'down' && this._fns) this._fns.keyLogic(code);
+  }
+
+  // ── DOM controls (2b): the flight scene owns its on-screen buttons. Built on
+  // enter, removed on exit, so the runtime canvas + other scenes stay clean. The
+  // floating joystick is drawn on-canvas (handled in pointer*), not a DOM element.
+  _buildControls() {
+    if (typeof document === 'undefined' || this._controls) return;
+    // one-time scoped styles
+    if (!document.getElementById('flight-scene-style')) {
+      const st = document.createElement('style');
+      st.id = 'flight-scene-style';
+      st.textContent = `
+        #flight-controls{position:absolute;top:6px;right:8px;z-index:6;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw;}
+        #flight-controls button{font:11px monospace;padding:7px 9px;min-height:34px;background:#182234;color:#cfe3ff;border:1px solid #2a3a52;border-radius:4px;}
+        #flight-controls button.on{background:#2a4a6e;border-color:#3a6ea5;}
+        #flight-controls button.hidden{display:none;}`;
+      document.head.appendChild(st);
+    }
+    const wrap = document.createElement('div');
+    wrap.id = 'flight-controls';
+    const f = this._fns;
+    const mk = (label, hidden, onClick) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      if (hidden) b.classList.add('hidden');
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onClick(b);
+      });
+      wrap.appendChild(b);
+      return b;
+    };
+    // MAP toggles the in-flight schematic; ORBIT/LAND act on the nearby body;
+    // NEW jumps systems; FIGHT toggles combat (with SWITCH + DUEL/LANE).
+    this._btn = {};
+    this._btn.map = mk('MAP', false, () => (f.isMapOpen() ? f.closeMap() : f.openMap()));
+    this._btn.orbit = mk('ORBIT', true, () => f.toggleOrbit());
+    this._btn.land = mk('LAND', true, () => f.landAction());
+    this._btn.neu = mk('NEW SYSTEM', false, () => f.newSystem());
+    this._btn.fight = mk('FIGHT', false, () =>
+      f.setMode(f.getMode() === 'combat' ? 'flight' : 'combat'),
+    );
+    this._btn.combatMode = mk('DUEL', true, (b) => {
+      const m = f.toggleCombatMode();
+      b.textContent = m === 'duel' ? 'DUEL' : 'LANE';
+    });
+    this._btn.switch = mk('SWITCH', true, () => f.switchTarget());
+    document.body.appendChild(wrap);
+    this._controls = wrap;
+    // give the scene's button-sync a handle to these (replaces getElementById)
+    f.bindControls && f.bindControls(this._btn);
+  }
+
+  _teardownControls() {
+    if (this._controls && this._controls.parentNode)
+      this._controls.parentNode.removeChild(this._controls);
+    this._controls = null;
+    this._btn = null;
   }
 }
