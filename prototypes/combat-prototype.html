@@ -2942,12 +2942,18 @@
           n = 12;
           dust = true;
         } else return; // ice/moon: clear air
+        // Motes live in the play band the player walks, so they must scroll
+        // with the world (parallax 1.0) like the ground/terrain — subtract
+        // camFloat. They're tiled across TILE so the field always fills the
+        // screen, with a slow drift on top. (Bug was: screen-anchored, no
+        // camFloat, so they slid against everything else as the camera moved.)
+        const TILE = W + 80;
         for (let i = 0; i < n; i++) {
           const seedX = (hashStr('mote' + i) % 10000) / 10000;
           const speed = 6 + (i % 5) * 3;
           const driftX = dust ? elapsed * (10 + speed) : elapsed * speed * 0.4;
           const driftY = dust ? 0 : elapsed * (speed * 0.5); // rise (subtract) for embers/pollen
-          const px = qz(((((seedX * (W + 80) - driftX) % (W + 80)) + (W + 80)) % (W + 80)) - 40);
+          const px = qz(((((seedX * TILE - driftX - camFloat) % TILE) + TILE) % TILE) - 40);
           const range = bot - top - 20;
           const baseY = top + 12 + ((hashStr('moteY' + i) % Math.max(1, range | 0)) | 0);
           const py = qz(((((baseY - driftY) % range) + range) % range) + top + 6);
