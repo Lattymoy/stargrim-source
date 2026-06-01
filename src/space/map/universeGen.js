@@ -14,8 +14,8 @@
 import { mixSeed, childSeed, makeRng } from './cosmosSeeds.js';
 import { galaxyTypeOf } from './galaxyGen.js';
 
-/** World units per chunk. */
-export const CHUNK = 1.0;
+/** World units per chunk. Larger = galaxies spread much further apart (more void). */
+export const CHUNK = 2.6;
 
 /**
  * The galaxies in one chunk (deterministic).
@@ -28,11 +28,13 @@ export const CHUNK = 1.0;
 export function universeChunk(uSeed, cx, cy, density = 1) {
   const cs = mixSeed(uSeed >>> 0, cx >>> 0, cy >>> 0, 0x6abe1);
   const rng = makeRng(cs);
-  const count = Math.max(1, Math.round((1 + Math.floor(rng() * 3)) * density)); // ~1-3 at density 1
+  const count = Math.max(1, Math.round((1 + Math.floor(rng() * 2)) * density)); // ~1-2 at density 1
   const nodes = [];
   for (let i = 0; i < count; i++) {
-    const lx = rng();
-    const ly = rng();
+    // keep galaxies inside an inner margin of the (large) chunk so adjacent
+    // chunks' galaxies stay well separated — clear voids, no overlap.
+    const lx = 0.2 + rng() * 0.6;
+    const ly = 0.2 + rng() * 0.6;
     const galaxySeed = childSeed(cs, i + 1);
     nodes.push({
       x: cx * CHUNK + lx * CHUNK,

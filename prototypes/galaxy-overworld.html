@@ -428,6 +428,10 @@
           renderUniverseMode();
           const sc = W < 360 ? 1 : 2;
           drawText(ctx, 'UNIVERSE  —  galaxies', 4, 4, { scale: sc, color: '#9cc8f0' });
+          drawText(ctx, `IN: ${galaxy.name} (home galaxy)`, 4, 4 + (sc === 2 ? 16 : 10), {
+            scale: 1,
+            color: '#7df2c0',
+          });
           drawText(ctx, 'DRAG pan  SCROLL zoom  (zoom in to enter a galaxy)', 4, H - 14, {
             scale: 1,
             color: '#5a708a',
@@ -515,6 +519,15 @@
           4,
           4,
           { scale: sc, color: '#9cc8f0' },
+        );
+        // Occupancy indicator: which galaxy + star system the player is currently in.
+        const occSys = selectedId != null ? nodeById(selectedId) : null;
+        drawText(
+          ctx,
+          `IN: ${galaxy.name}` + (occSys ? ` > ${systemName(occSys)}` : ' > (no system)'),
+          4,
+          4 + (sc === 2 ? 16 : 10),
+          { scale: 1, color: '#7df2c0' },
         );
         drawText(ctx, 'DRAG scroll  SCROLL zoom  TAP a system', 4, H - 14, {
           scale: 1,

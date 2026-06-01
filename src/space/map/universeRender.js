@@ -10,7 +10,7 @@
 // rest. See [[Space Map Arc]].
 // ─────────────────────────────────────────────────────────────
 
-import { queryUniverse } from './universeGen.js';
+import { queryUniverse, CHUNK } from './universeGen.js';
 import { generateGalaxyLite } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 import { drawUniverseBackdrop } from './mapBackdrop.js';
@@ -26,6 +26,8 @@ export const UNIVERSE_RENDER_TUNING = {
   BG_DUST: 1.0, // far starfield density
   BG_FAR: 1.0, // distant (unreachable) galaxy-smudge density
   BG_PARALLAX: 1.0, // backdrop parallax strength
+  BG_WEB: 0, // cosmic-web backdrop off — galaxies are linked directly instead
+  BG_LINKS: 1, // faint lines connecting nearby galaxies
   ROT_SPEED: 0,
 };
 
@@ -113,6 +115,41 @@ export function renderUniverse(spec) {
   const maxY = panY + spanH / 2 + 0.5;
 
   const nodes = queryUniverse(uSeed, minX, minY, maxX, maxY, T.DENSITY != null ? T.DENSITY : 1);
+
+  // ── Galaxy links: faint lines connecting each galaxy to its nearest neighbours,
+  // so the field reads as a connected web of galaxies (replaces the backdrop
+  // cosmic-web). Deterministic from positions; each undirected pair drawn once. ──
+  if (T.BG_LINKS !== 0 && nodes.length > 1) {
+    const proj = (n) => [cxp + (n.x - panX) * pxPerUnit, half + (n.y - panY) * pxPerUnit];
+    cctx.lineCap = 'round';
+    const seen = new Set();
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      // nearest 2 neighbours
+      const near = nodes
+        .map((b, j) => ({ j, d: (b.x - a.x) ** 2 + (b.y - a.y) ** 2 }))
+        .filter((o) => o.j !== i)
+        .sort((p, q) => p.d - q.d)
+        .slice(0, 2);
+      const [ax, ay] = proj(a);
+      for (const { j, d } of near) {
+        const key = i < j ? i * 100003 + j : j * 100003 + i;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const dist = Math.sqrt(d);
+        if (dist > CHUNK * 1.8) continue; // don't link across big voids
+        const [bx, by] = proj(nodes[j]);
+        const fa = 0.16 * Math.min(a.mag, nodes[j].mag) * Math.max(0.25, 1 - dist / (CHUNK * 1.8));
+        cctx.strokeStyle = `rgba(120,140,205,${fa.toFixed(3)})`;
+        cctx.lineWidth = 1;
+        cctx.beginPath();
+        cctx.moveTo(ax, ay);
+        cctx.lineTo(bx, by);
+        cctx.stroke();
+      }
+    }
+  }
+
   // Big galaxies last so they sit on top.
   nodes.sort((a, b) => a.radius - b.radius);
 

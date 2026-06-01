@@ -408,10 +408,10 @@ ok('universeChunk deterministic + valid (incl negative coords)', () => {
 });
 
 ok('queryUniverse returns in-bounds, non-trivial, reproducible', () => {
-  const a = queryUniverse(42, -3, -3, 3, 3);
-  const b = queryUniverse(42, -3, -3, 3, 3);
-  if (a.length !== b.length || a.length < 50) return false;
-  return a.every((n) => n.x >= -3.5 && n.x <= 3.5 && n.y >= -3.5 && n.y <= 3.5);
+  const a = queryUniverse(42, -6, -6, 6, 6);
+  const b = queryUniverse(42, -6, -6, 6, 6);
+  if (a.length !== b.length || a.length < 10) return false;
+  return a.every((n) => n.x >= -6.5 && n.x <= 6.5 && n.y >= -6.5 && n.y <= 6.5);
 });
 
 ok('different universe seeds -> different fields', () => {
