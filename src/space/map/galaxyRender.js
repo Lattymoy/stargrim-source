@@ -84,10 +84,14 @@ export function galaxyDensity(nx, ny, g) {
       arm = Math.max(arm, Math.exp(-(dth * dth) / (2 * w * w)));
     }
     let d = bulge + disc * arm * 0.95;
-    if (g.type === 'barred' && r < p.barLength * 1.15) {
+    if (g.type === 'barred' && p.barLength > 0) {
       const bt = angWrap(th - g.orientation);
-      const perp = Math.abs(r * Math.sin(bt));
-      d = Math.max(d, Math.exp(-(perp * perp) / (2 * 0.05 * 0.05)) * 0.92);
+      const perp = Math.abs(r * Math.sin(bt)); // across the bar
+      const along = Math.abs(r * Math.cos(bt)); // down the bar's length
+      // smooth taper along the bar's length instead of a hard r cutoff
+      const lenFall = smooth(p.barLength * 1.25, p.barLength * 0.5, along);
+      const barD = Math.exp(-(perp * perp) / (2 * 0.05 * 0.05)) * 0.92 * lenFall;
+      d = Math.max(d, barD);
     }
     return d;
   }
@@ -98,8 +102,13 @@ export function galaxyDensity(nx, ny, g) {
     return Math.exp(-(er * er) / (2 * 0.33 * 0.33));
   }
   if (g.type === 'lenticular') {
-    const disc = Math.exp(-r / 0.42) * smooth(1.04, 0.78, r);
-    return bulge * 1.1 + disc * 0.5;
+    // a bright bulge inside a flattened lens-shaped disc (oriented), so it reads
+    // distinct from the round elliptical: an edge-on disc with a bulge.
+    const [lx, lyr] = rot2(nx, ny, -g.orientation);
+    const flat = 0.5; // disc is ~2x wider than tall
+    const lr = Math.hypot(lx, lyr / flat);
+    const disc = Math.exp(-lr / 0.5) * smooth(1.06, 0.74, lr);
+    return bulge * 1.15 + disc * 0.62;
   }
   if (g.type === 'irregular') {
     let d = 0;
@@ -219,17 +228,50 @@ export function renderGalaxy(spec) {
       let d = galaxyDensity(gx / 1, gy / 1, g);
       // arm width tuning: re-soften via widthMul (cheap approx: ease toward bulge)
       if (widthMul !== 1) d = Math.pow(d, 1 / Math.max(0.4, widthMul));
-      const turb =
-        1 - T.TURB + T.TURB * (0.55 + 0.9 * fbm(gx * 3.6 + 11, gy * 3.6, g.seed & 0xffff, 3));
+
+      const rich = !!spec.backdrop; // full galaxy view gets the detailed treatment
+
+      // ── Turbulent break-up. The simple path keeps one fbm (universe sprites);
+      // the rich path layers a coarse warp + a fine flocculent term so the haze
+      // reads as patchy cloud/filaments instead of a smooth blob. ──
+      let turb;
+      if (rich) {
+        const warp = fbm(gx * 1.7 + 4, gy * 1.7 - 2, g.seed & 0xffff, 3);
+        const wx2 = gx + (warp - 0.5) * 0.5;
+        const wy2 = gy + (warp - 0.5) * 0.5;
+        const coarse = 0.5 + 1.0 * fbm(wx2 * 3.2 + 11, wy2 * 3.2, g.seed & 0xffff, 4);
+        const fine = 0.6 + 0.8 * fbm(wx2 * 9.0 - 7, wy2 * 9.0 + 3, (g.seed >>> 3) & 0xffff, 3);
+        turb = 1 - T.TURB + T.TURB * coarse * fine;
+      } else {
+        turb =
+          1 - T.TURB + T.TURB * (0.55 + 0.9 * fbm(gx * 3.6 + 11, gy * 3.6, g.seed & 0xffff, 3));
+      }
       let b = d * T.HAZE * turb;
 
-      // dust lane darkening + tint (spiral/barred)
+      // ── Arm-ridge brightening (spiral/barred, rich path): a bright spine along
+      // each arm with clumpy variation down its length — the biggest "standout"
+      // win, giving arms a luminous edge instead of a flat smear. ──
+      let armRidge = 0;
+      if (rich && (g.type === 'spiral' || g.type === 'barred')) {
+        const lane = armLane(gx, gy, g); // 0 on the offset lane line; use raw arm
+        const ridge = Math.exp(-(lane * lane) * 0.5);
+        const along = 0.45 + 0.55 * fbm(gx * 6.0 + 30, gy * 6.0 - 12, (g.seed >>> 5) & 0xffff, 3);
+        armRidge = ridge * along * smooth(1.02, 0.12, r) * d;
+        b += armRidge * 0.55;
+      }
+
+      // dust lane darkening + tint (spiral/barred) — rich path breaks the lane up
+      // with noise so it's a ragged dust band, not a clean stroke.
       let dustMix = 0;
       if (T.DUST > 0 && (g.type === 'spiral' || g.type === 'barred')) {
         const lane = armLane(gx, gy, g);
         if (lane < 1.1) {
           dustMix = (1 - lane / 1.1) * T.DUST * smooth(0.1, 0.45, r);
-          b *= 1 - 0.7 * dustMix;
+          if (rich) {
+            const dn = 0.4 + 0.9 * fbm(gx * 7.5 - 20, gy * 7.5 + 8, (g.seed >>> 7) & 0xffff, 3);
+            dustMix = clamp01(dustMix * dn * 1.3);
+          }
+          b *= 1 - (rich ? 0.82 : 0.7) * dustMix;
         }
       }
 
@@ -237,9 +279,52 @@ export function renderGalaxy(spec) {
       const bloom = T.CORE * Math.exp(-(r * r) / (2 * (core * 1.4) * (core * 1.4)));
       b = clamp01(b + bloom * 0.6);
 
-      let cr = pal.arm[0] * (1 - coreMix) + pal.core[0] * coreMix;
-      let cg = pal.arm[1] * (1 - coreMix) + pal.core[1] * coreMix;
-      let cb = pal.arm[2] * (1 - coreMix) + pal.core[2] * coreMix;
+      // ── HII / star-forming knots (rich path): soft diffuse emission blobs in
+      // the brighter disc — high-density × a clumpy high-freq field, thresholded
+      // so only peaks light up. Diffuse on purpose (won't read as selectable
+      // points), tinted toward emission cyan/pink. Suppressed in the dead core. ──
+      let knot = 0;
+      if (rich && d > 0.06 && r > core * 0.7) {
+        const kf = fbm(gx * 11 + 50, gy * 11 - 30, (g.seed >>> 9) & 0xffff, 2);
+        const kpk = Math.max(0, kf - 0.62) / 0.38; // threshold → only bright peaks
+        knot = clamp01(kpk * kpk * d * 1.6) * smooth(1.04, 0.1, r);
+        b = clamp01(b + knot * 0.5);
+      }
+
+      // ── Colour. Simple path: 2-stop core↔arm. Rich path: 3-stop temperature
+      // gradient (hot white core → blue-white arms → dimmer redder outer halo),
+      // with extra blue lift on the bright arm ridges (young hot stars). ──
+      let cr, cg, cb;
+      if (rich) {
+        const outer = clamp01((r - 0.45) / 0.6); // 0 inner, 1 outer halo
+        const hotR = Math.min(255, pal.core[0] + 14);
+        const hotG = Math.min(255, pal.core[1] + 10);
+        const hotB = Math.min(255, pal.core[2] + 6);
+        // base arm colour, cooled/reddened toward the outer halo
+        const ar = pal.arm[0] * (1 - outer) + (pal.arm[0] * 0.7 + 30) * outer;
+        const ag = pal.arm[1] * (1 - outer) + pal.arm[1] * 0.72 * outer;
+        const ab = pal.arm[2] * (1 - outer) + pal.arm[2] * 0.62 * outer;
+        cr = ar * (1 - coreMix) + hotR * coreMix;
+        cg = ag * (1 - coreMix) + hotG * coreMix;
+        cb = ab * (1 - coreMix) + hotB * coreMix;
+        if (armRidge > 0.04) {
+          const k = clamp01(armRidge * 0.9);
+          cr = cr * (1 - k * 0.25) + 200 * (k * 0.25);
+          cg = cg * (1 - k * 0.15) + 222 * (k * 0.15);
+          cb = Math.min(255, cb + 40 * k);
+        }
+        if (knot > 0.05) {
+          // emission tint: cyan-white core of the knot, faint warm pink halo
+          const k = clamp01(knot);
+          cr = cr * (1 - k * 0.2) + 210 * (k * 0.2);
+          cg = Math.min(255, cg + 30 * k);
+          cb = Math.min(255, cb + 46 * k);
+        }
+      } else {
+        cr = pal.arm[0] * (1 - coreMix) + pal.core[0] * coreMix;
+        cg = pal.arm[1] * (1 - coreMix) + pal.core[1] * coreMix;
+        cb = pal.arm[2] * (1 - coreMix) + pal.core[2] * coreMix;
+      }
       if (dustMix > 0) {
         cr = cr * (1 - dustMix) + pal.dust[0] * dustMix;
         cg = cg * (1 - dustMix) + pal.dust[1] * dustMix;
