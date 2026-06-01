@@ -335,10 +335,12 @@ export function renderGalaxy(spec) {
       let bbv = Math.min(255, cb * b);
       let aOut = b * 0.7 + (b > 0.02 ? 0.3 : 0);
       if (spec.backdrop || spec.hazeOnly) {
-        // On the full galaxy view, dissolve smoothly into the deep-space backdrop:
-        // no hard alpha floor (faint haze fades to transparent) + a soft rim taper
-        // so the disc edge tapers out instead of clipping at r=1.06.
-        const rim = smooth(1.18, 0.88, r); // 1 well inside, 0 past the node radius
+        // The haze should read as part of the galaxy dissolving into deep space, not
+        // a haze shape sitting ON the backdrop. So fade it out over a long, gentle
+        // range (starts well inside, never a perceptible edge) and let it thin
+        // progressively toward the rim so the backdrop shows through and the two
+        // blend seamlessly.
+        const rim = smooth(1.25, 0.4, r);
         aOut = b * rim;
       }
       // danger/reward field overlay (three-tier; opt-in, non-destructive). Blends
