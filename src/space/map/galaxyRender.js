@@ -18,7 +18,6 @@ import { renderBlackHole } from '../celestial/blackHole.js';
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { getStarClass } from '../systemGenerator.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
-import { drawGalaxyBackdrop } from './mapBackdrop.js';
 import { galaxyDanger } from './galaxyField.js';
 
 /** Visual tuning (structure comes from the galaxy; this is the look). */
@@ -162,20 +161,6 @@ function ensureCanvas() {
   return _ctx;
 }
 
-// Separate canvas used to alpha-blend the haze over a backdrop (the haze
-// is built as ImageData, and putImageData would overwrite the backdrop).
-let _haze = null;
-let _hazeCtx = null;
-function ensureHaze(N) {
-  if (!_haze) {
-    _haze = document.createElement('canvas');
-    _hazeCtx = /** @type {CanvasRenderingContext2D} */ (_haze.getContext('2d'));
-  }
-  _haze.width = N;
-  _haze.height = N;
-  return _hazeCtx;
-}
-
 /**
  * Render a galaxy top-down.
  * @param {object} spec { seed, rotation?, tuning?, forceType?, galaxy? }
@@ -211,6 +196,10 @@ export function renderGalaxy(spec) {
     return [cx + (wx - panX) * zoom * half, cy + (wy - panY) * zoom * half];
   };
 
+  // Deep-space base colour — the floor the galaxy field converges to, so faint
+  // outskirts ARE the background (one continuous surface). Matches the backdrop fill.
+  const _bg = [3, 4, 11];
+
   // ── Haze + core bloom (per pixel, in galaxy frame) ──
   for (let py = 0; py < N; py++) {
     for (let px = 0; px < N; px++) {
@@ -222,7 +211,14 @@ export function renderGalaxy(spec) {
       const [gx, gy] = rot2(wx, wy, -rot);
       const r = Math.hypot(gx, gy);
       if (r > 1.06) {
-        data[o + 3] = 0;
+        if (spec.backdrop || spec.hazeOnly) {
+          data[o] = _bg[0];
+          data[o + 1] = _bg[1];
+          data[o + 2] = _bg[2];
+          data[o + 3] = 255;
+        } else {
+          data[o + 3] = 0;
+        }
         continue;
       }
       let d = galaxyDensity(gx / 1, gy / 1, g);
@@ -333,15 +329,25 @@ export function renderGalaxy(spec) {
       let rr = Math.min(255, cr * b);
       let gg = Math.min(255, cg * b);
       let bbv = Math.min(255, cb * b);
-      let aOut = b * 0.7 + (b > 0.02 ? 0.3 : 0);
+      // Unified field: the galaxy is NOT a transparent haze stamped onto a separate
+      // backdrop — every pixel is the deep-space base blended UP toward the galaxy
+      // colour by local intensity. Faint outskirts converge to the exact backdrop
+      // colour, so the galaxy and space are one continuous surface (no edge, no
+      // "blob on a background"). The starfield/clusters are composited into this
+      // same buffer afterwards. `intensity` is the blend weight, eased so thin haze
+      // still reads but the disc has body.
+      let intensity = b;
       if (spec.backdrop || spec.hazeOnly) {
-        // The haze should read as part of the galaxy dissolving into deep space, not
-        // a haze shape sitting ON the backdrop. So fade it out over a long, gentle
-        // range (starts well inside, never a perceptible edge) and let it thin
-        // progressively toward the rim so the backdrop shows through and the two
-        // blend seamlessly.
-        const rim = smooth(1.25, 0.4, r);
-        aOut = b * rim;
+        const rim = smooth(1.25, 0.35, r);
+        intensity = clamp01(b * rim);
+        intensity = intensity * (0.55 + 0.45 * intensity); // gentle ease-in
+      }
+      let aOut = spec.backdrop || spec.hazeOnly ? 1 : b * 0.7 + (b > 0.02 ? 0.3 : 0);
+      if (spec.backdrop || spec.hazeOnly) {
+        // opaque blend over the deep-space base colour (the d→0 floor)
+        rr = _bg[0] * (1 - intensity) + Math.min(255, cr) * intensity;
+        gg = _bg[1] * (1 - intensity) + Math.min(255, cg) * intensity;
+        bbv = _bg[2] * (1 - intensity) + Math.min(255, cb) * intensity;
       }
       // danger/reward field overlay (three-tier; opt-in, non-destructive). Blends
       // a hot tint by intensity and lifts alpha so the gradient + neutron warps
@@ -362,23 +368,12 @@ export function renderGalaxy(spec) {
       data[o + 3] = Math.min(255, Math.round(aOut * 255));
     }
   }
-  // Compose. With a backdrop (full galaxy view), fill deep space + distant
-  // clusters first, then alpha-blend the haze over it. With hazeOnly, draw the
-  // soft-edge haze onto a TRANSPARENT canvas (no backdrop fill) so the caller can
-  // composite it over a separately-rendered crisp backdrop (lets the haze be
-  // rendered cheap at low-res + upscaled while the backdrop stays full-res).
-  // Without either (default, incl. universe sprite path), keep the transparent
-  // void via putImageData.
-  if (spec.backdrop && !spec.hazeOnly) {
-    drawGalaxyBackdrop(cctx, N, { seed: g.seed, panX, panY, zoom, rot, tuning: T });
-    const hctx = ensureHaze(N);
-    hctx.clearRect(0, 0, N, N);
-    hctx.putImageData(img, 0, 0);
-    cctx.imageSmoothingEnabled = false;
-    cctx.drawImage(_haze, 0, 0);
-  } else {
-    cctx.putImageData(img, 0, 0);
-  }
+  // Compose. Unified field (full galaxy view): the per-pixel pass already wrote an
+  // OPAQUE surface where deep space and galaxy are one continuous gradient. Paint it
+  // directly — no separate transparent haze layer, so no edge/blob. The starfield +
+  // distant clusters are drawn crisp at full res by the caller (over the upscaled
+  // field), so they aren't blurred by the low-res upscale. Sprite path: transparent.
+  cctx.putImageData(img, 0, 0);
 
   // ── Star-dust points (sampled from the visible viewport box, so on-screen
   //    density stays constant as you zoom in) ──

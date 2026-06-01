@@ -58,8 +58,10 @@ export function drawGalaxyBackdrop(ctx, N, opts) {
   };
 
   // ── Base deep-space fill + faint intergalactic glow (BG_HALO, skippable) ──
-  ctx.fillStyle = '#03040b';
-  ctx.fillRect(0, 0, N, N);
+  if (opts.fillBase !== false) {
+    ctx.fillStyle = '#03040b';
+    ctx.fillRect(0, 0, N, N);
+  }
   const haloGain = T.BG_HALO != null ? T.BG_HALO : 1;
   if (haloGain > 0) {
     const glow = ctx.createRadialGradient(half, half, N * 0.06, half, half, N * 0.72);
@@ -70,50 +72,58 @@ export function drawGalaxyBackdrop(ctx, N, opts) {
   }
 
   // ── Far intergalactic starfield (almost fixed: tiny parallax) ──
-  const sr = makeRng(childSeed(seed, 0xb9f1));
-  const stars = Math.floor(N * N * 0.004 * dustGain);
-  for (let i = 0; i < stars; i++) {
-    const ux = sr() * 2.6 - 1.3;
-    const uy = sr() * 2.6 - 1.3;
-    const [sx, sy] = place(ux, uy, 0.08, 0.05);
-    if (sx < 0 || sx >= N || sy < 0 || sy >= N) continue;
-    const t = sr();
-    // mostly cool-white, a few amber
-    const c = t > 0.85 ? [255, 224, 180] : t > 0.6 ? [200, 215, 255] : [225, 230, 245];
-    const a = (0.12 + 0.32 * sr()) * bright;
-    ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
-    ctx.fillRect(sx | 0, sy | 0, 1, 1);
+  // Skippable: when the backdrop base is rendered low-res (unified field), the
+  // caller draws the starfield + clusters crisp at full res over the upscaled
+  // field instead of baking them in (where upscaling turns 1px stars into blocks).
+  const drawPoints = opts.baseOnly !== true;
+  if (drawPoints) {
+    const sr = makeRng(childSeed(seed, 0xb9f1));
+    const stars = Math.floor(N * N * 0.004 * dustGain);
+    for (let i = 0; i < stars; i++) {
+      const ux = sr() * 2.6 - 1.3;
+      const uy = sr() * 2.6 - 1.3;
+      const [sx, sy] = place(ux, uy, 0.08, 0.05);
+      if (sx < 0 || sx >= N || sy < 0 || sy >= N) continue;
+      const t = sr();
+      // mostly cool-white, a few amber
+      const c = t > 0.85 ? [255, 224, 180] : t > 0.6 ? [200, 215, 255] : [225, 230, 245];
+      const a = (0.12 + 0.32 * sr()) * bright;
+      ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+      ctx.fillRect(sx | 0, sy | 0, 1, 1);
+    }
   }
 
   // ── Distant galaxy-cluster smudges (moderate parallax = mid-depth) ──
-  const clusters =
-    opts.clusters && opts.clusters.length
-      ? opts.clusters.slice(0, clusterCount)
-      : synthClusters(seed, clusterCount);
-  ctx.imageSmoothingEnabled = false;
-  for (const cl of clusters) {
-    const [sx, sy, z] = place(cl.ux, cl.uy, 0.24, 0.3);
-    const R = Math.max(3, cl.size * N * 0.5 * z);
-    if (sx < -R || sx > N + R || sy < -R || sy > N + R) continue;
-    const tint = cl.tint || [180, 195, 255];
-    const a = Math.min(0.9, (0.22 + 0.5 * cl.mag) * bright);
+  if (drawPoints) {
+    const clusters =
+      opts.clusters && opts.clusters.length
+        ? opts.clusters.slice(0, clusterCount)
+        : synthClusters(seed, clusterCount);
+    ctx.imageSmoothingEnabled = false;
+    for (const cl of clusters) {
+      const [sx, sy, z] = place(cl.ux, cl.uy, 0.24, 0.3);
+      const R = Math.max(3, cl.size * N * 0.5 * z);
+      if (sx < -R || sx > N + R || sy < -R || sy > N + R) continue;
+      const tint = cl.tint || [180, 195, 255];
+      const a = Math.min(0.9, (0.22 + 0.5 * cl.mag) * bright);
 
-    ctx.save();
-    ctx.translate(sx, sy);
-    ctx.rotate(cl.ang);
-    ctx.scale(1, cl.squash);
-    const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
-    grd.addColorStop(0, `rgba(${tint[0]},${tint[1]},${tint[2]},${a.toFixed(3)})`);
-    grd.addColorStop(0.45, `rgba(${tint[0]},${tint[1]},${tint[2]},${(a * 0.35).toFixed(3)})`);
-    grd.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grd;
-    ctx.fillRect(-R, -R, R * 2, R * 2);
-    ctx.restore();
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(cl.ang);
+      ctx.scale(1, cl.squash);
+      const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+      grd.addColorStop(0, `rgba(${tint[0]},${tint[1]},${tint[2]},${a.toFixed(3)})`);
+      grd.addColorStop(0.45, `rgba(${tint[0]},${tint[1]},${tint[2]},${(a * 0.35).toFixed(3)})`);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(-R, -R, R * 2, R * 2);
+      ctx.restore();
 
-    // brighter nucleus (drawn unsquashed so it stays a point)
-    const nb = Math.min(1, a + 0.2);
-    ctx.fillStyle = `rgba(255,250,235,${(nb * 0.8).toFixed(3)})`;
-    ctx.fillRect((sx | 0) - 1, (sy | 0) - 1, 2, 2);
+      // brighter nucleus (drawn unsquashed so it stays a point)
+      const nb = Math.min(1, a + 0.2);
+      ctx.fillStyle = `rgba(255,250,235,${(nb * 0.8).toFixed(3)})`;
+      ctx.fillRect((sx | 0) - 1, (sy | 0) - 1, 2, 2);
+    }
   }
 }
 

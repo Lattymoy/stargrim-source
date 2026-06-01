@@ -113,10 +113,9 @@
       let typeIdx = -1;
       let galaxy = null;
       const cam = { panX: 0, panY: 0, zoom: 1 };
-      const NATIVE = 540;
-      // The haze is soft, so it's rendered at a low resolution and upscaled smooth
-      // (≈19× cheaper than full-res per-pixel haze); the backdrop is drawn full-res
-      // separately and the bright system glows are composited crisp on top.
+      // The unified galaxy+space field is soft, so it's rendered at a low
+      // resolution and upscaled smooth (≈19× cheaper than full-res per-pixel), with
+      // the bright system glows composited crisp on top.
       const HAZE_N = 96;
       let selectedId = null;
 
@@ -172,9 +171,10 @@
         return [(px - W / 2) / s + cam.panX, (py - H / 2) / s + cam.panY];
       }
 
-      // Galaxy haze cache: the soft haze, rendered hazeOnly (transparent, no
-      // backdrop) at low resolution for the current viewport. Re-rendered only when
-      // the viewport changes; upscaled smooth in render(). Cheap (~9ms vs ~170ms).
+      // Galaxy cache: the unified galaxy+deep-space field, rendered opaque at low
+      // resolution for the current viewport and upscaled smooth in render(). One
+      // continuous surface (galaxy dissolves into space), so there's no separate
+      // backdrop/haze layer to composite. Cheap (~9ms vs ~170ms full-res).
       let galaxyTex = null;
       let texKey = '';
       function ensureGalaxyTex() {
@@ -187,8 +187,7 @@
           panX: cam.panX,
           panY: cam.panY,
           rotation: 0,
-          backdrop: true,
-          hazeOnly: true, // soft-edge haze on a transparent canvas, no backdrop/nodes
+          backdrop: true, // unified opaque field (galaxy + deep space in one surface)
           tuning: { ...GALAXY_RENDER_TUNING, NATIVE: HAZE_N, BH_SIZE: 0, BG_HALO: 0, POINTS: 0 },
         });
         if (!galaxyTex) galaxyTex = document.createElement('canvas');
@@ -274,45 +273,31 @@
         syncTravel();
       }
 
-      // Full-res backdrop canvas (drawn separately so it stays crisp while the
-      // haze is upscaled from low-res).
-      let bdTex = null;
-      let bdKey = '';
-      function ensureBackdrop() {
-        const key = `${seed}:${cam.panX.toFixed(3)}:${cam.panY.toFixed(3)}:${cam.zoom.toFixed(3)}`;
-        if (key === bdKey && bdTex) return;
-        if (!bdTex) {
-          bdTex = document.createElement('canvas');
-          bdTex.width = NATIVE;
-          bdTex.height = NATIVE;
-        }
-        const bc = bdTex.getContext('2d');
-        bc.clearRect(0, 0, NATIVE, NATIVE);
-        drawGalaxyBackdrop(bc, NATIVE, {
+      function render() {
+        ensureGalaxyTex();
+        const dim = H;
+        const dx = (W - dim) / 2;
+        ctx.fillStyle = '#03040b';
+        ctx.fillRect(0, 0, W, H);
+        // unified galaxy+space field, upscaled smooth (one continuous surface)
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(galaxyTex, dx, 0, dim, dim);
+        // crisp starfield + distant clusters at full res over the field (baseOnly
+        // omitted = draw points; fillBase:false = don't repaint the deep-space base
+        // and erase the field). Kept crisp instead of upscaled from the low-res field.
+        ctx.save();
+        ctx.translate(dx, 0);
+        drawGalaxyBackdrop(ctx, H, {
           seed: seed >>> 0,
           panX: cam.panX,
           panY: cam.panY,
           zoom: cam.zoom,
           rot: 0,
           tuning: { ...GALAXY_RENDER_TUNING, BG_HALO: 0 },
+          fillBase: false,
         });
-        bdKey = key;
-      }
-
-      function render() {
-        ensureBackdrop();
-        ensureGalaxyTex();
-        const dim = H;
-        const dx = (W - dim) / 2;
-        ctx.fillStyle = '#03040b';
-        ctx.fillRect(0, 0, W, H);
-        // 1) backdrop, crisp (full-res)
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(bdTex, dx, 0, dim, dim);
-        // 2) soft haze, upscaled smooth from low-res
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(galaxyTex, dx, 0, dim, dim);
-        // 3) bright, class-coloured system glows (additive) — the selectable stars
+        ctx.restore();
+        // bright, class-coloured system glows (additive) — the selectable stars
         ctx.imageSmoothingEnabled = false;
         ctx.globalCompositeOperation = 'lighter';
         const baseGlow = Math.max(3, Math.round(2 + cam.zoom * 1.5));
