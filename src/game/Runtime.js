@@ -1,0 +1,222 @@
+// ─────────────────────────────────────────────────────────────
+// Runtime — the raw-canvas shell core (Shell Arc Phase 1, Option A).
+//
+// Owns the ONE canvas, the ONE RAF loop, the ONE input layer, and the
+// persistent `game` state. Scenes (Scene-contract objects) are registered
+// by key and mounted/swapped here; only one scene is active at a time.
+// This replaces the per-prototype copy-pasted buffer/loop/input and the
+// navigate-by-URL-reload pattern — transitions happen in memory.
+//
+// Display: one responsive virtual buffer (VIRTUAL_H fixed, width tracks the
+// viewport aspect — the model extracted from the flight/combat prototypes),
+// with a per-scene full-res opt-out (the map wants full vw×vh). The runtime
+// passes BUFFER-space W,H to scenes and CLIENT coords + a dpr (buffer px per
+// client px) to input hooks, matching what GalaxyMap already expects.
+//
+// Transitions: a scene sets pendingTransition (or calls requestTransition);
+// after update() the runtime swaps scenes (exit old -> set location -> enter
+// new). Effects ('cut'|'fade'|'warp') are applied by the runtime; this core
+// ships 'cut' and 'fade' — 'warp' (the stargate) is a scene/runtime effect
+// added when flight lands (Phase 2).
+//
+// No Phaser. See [[Shell Arc]], src/game/Scene.js, src/game/gameState.js.
+// ─────────────────────────────────────────────────────────────
+
+import { isScene } from './Scene.js';
+import { setLocation } from './gameState.js';
+
+export const RUNTIME_TUNING = {
+  VIRTUAL_H: 568, // fixed virtual height (matches flight/combat); width tracks aspect
+  MIN_W: 180, // floor so an ultra-tall window still has play width
+  FADE_MS: 260, // cross-fade duration for effect:'fade'
+};
+
+export class Runtime {
+  /**
+   * @param {HTMLCanvasElement} canvas
+   * @param {object} game  the persistent game state (createGameState)
+   */
+  constructor(canvas, game) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.game = game;
+    this.scenes = new Map(); // key -> Scene
+    this.active = null; // current Scene
+    this.W = 0;
+    this.H = 0;
+    this._running = false;
+    this._last = 0;
+    this._raf = 0;
+
+    // transition state
+    this._fade = null; // { from: canvas, t, dur } during a fade
+
+    // input: forward client coords + dpr to the active scene
+    this._boundResize = () => this.resize();
+    this._installInput();
+  }
+
+  /** buffer px per client px (delta scaling for scene input) */
+  _dpr() {
+    return this.canvas.width / Math.max(1, window.innerWidth);
+  }
+
+  // ── scene registry ──
+  register(scene) {
+    if (!isScene(scene)) throw new Error('Runtime.register: not a valid Scene');
+    this.scenes.set(scene.key, scene);
+    return this;
+  }
+
+  /**
+   * Switch to a registered scene. Persists the outgoing scene (exit), optionally
+   * sets the player's location on `game`, then mounts the incoming scene (enter).
+   * @param {string} key
+   * @param {object} [opts]  { location?, effect?:'cut'|'fade', data? }
+   */
+  goto(key, opts = {}) {
+    const next = this.scenes.get(key);
+    if (!next) throw new Error(`Runtime.goto: no scene "${key}"`);
+    const prev = this.active;
+
+    // snapshot the outgoing frame for a fade BEFORE teardown
+    if (opts.effect === 'fade' && prev) {
+      const snap = document.createElement('canvas');
+      snap.width = this.canvas.width;
+      snap.height = this.canvas.height;
+      snap.getContext('2d').drawImage(this.canvas, 0, 0);
+      this._fade = { from: snap, t: 0, dur: RUNTIME_TUNING.FADE_MS };
+    } else {
+      this._fade = null;
+    }
+
+    if (prev) prev.exit(this.game);
+    if (opts.location) setLocation(this.game, opts.location);
+    this.game.scene = key;
+    this.active = next;
+    this.resize(); // size the buffer for this scene (full-res opt-out honoured)
+    next.enter(this.game, this.ctx, this.W, this.H);
+  }
+
+  // ── display ──
+  resize() {
+    const vw = window.innerWidth || 1;
+    const vh = window.innerHeight || 1;
+    // full-res scenes (e.g. the map) want device-ish full buffer; others use the
+    // fixed virtual height with aspect-tracked width.
+    if (this.active && this.active.fullRes) {
+      this.W = vw;
+      this.H = vh;
+    } else {
+      this.H = RUNTIME_TUNING.VIRTUAL_H;
+      this.W = Math.max(RUNTIME_TUNING.MIN_W, Math.round(this.H * (vw / vh)));
+    }
+    this.canvas.width = this.W;
+    this.canvas.height = this.H;
+    this.canvas.style.width = vw + 'px';
+    this.canvas.style.height = vh + 'px';
+    this.ctx.imageSmoothingEnabled = false;
+  }
+
+  // ── loop ──
+  start() {
+    if (this._running) return;
+    this._running = true;
+    this._last = 0; // set from the first frame's timestamp
+    const frame = (now) => {
+      if (!this._running) return;
+      let dt = this._last ? now - this._last : 0;
+      this._last = now;
+      if (dt > 50) dt = 50; // clamp long stalls / first frame
+      this._tick(dt);
+      this._raf = requestAnimationFrame(frame);
+    };
+    this._raf = requestAnimationFrame(frame);
+  }
+
+  stop() {
+    this._running = false;
+    if (this._raf) cancelAnimationFrame(this._raf);
+    this._raf = 0;
+  }
+
+  _tick(dt) {
+    const s = this.active;
+    if (!s) return;
+    s.W = this.W;
+    s.H = this.H;
+    s.update(dt, this.game);
+
+    // honour a transition the scene requested during update()
+    if (s.pendingTransition) {
+      const req = s.pendingTransition;
+      s.clearTransition();
+      this.goto(req.to, { location: req.location, effect: req.effect, data: req.data });
+      // render the freshly-entered scene this frame
+    }
+
+    const active = this.active;
+    active.render(this.ctx, this.W, this.H, this.game);
+
+    // fade overlay (outgoing frame dissolving out over the new scene)
+    if (this._fade) {
+      this._fade.t += dt;
+      const k = Math.min(1, this._fade.t / this._fade.dur);
+      this.ctx.save();
+      this.ctx.globalAlpha = 1 - k;
+      this.ctx.drawImage(this._fade.from, 0, 0, this.W, this.H);
+      this.ctx.restore();
+      if (k >= 1) this._fade = null;
+    }
+  }
+
+  // ── input ──
+  // Scenes built GalaxyMap-style take (id, clientX, clientY) and scale deltas by a
+  // dpr they read via setViewport; we push the current dpr to the scene before
+  // dispatching so panning matches the buffer. setSceneDpr is optional.
+  _installInput() {
+    const c = this.canvas;
+    const ensureDpr = () => {
+      if (this.active && this.active.setSceneDpr) this.active.setSceneDpr(this._dpr());
+    };
+    c.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try {
+        c.setPointerCapture(e.pointerId);
+      } catch (err) {
+        void err;
+      }
+      if (this.active && this.active.pointerDown) {
+        ensureDpr();
+        this.active.pointerDown(e.pointerId, e.clientX, e.clientY);
+      }
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (this.active && this.active.pointerMove)
+        this.active.pointerMove(e.pointerId, e.clientX, e.clientY);
+    });
+    const up = (e) => {
+      if (this.active && this.active.pointerUp) this.active.pointerUp(e.pointerId);
+    };
+    c.addEventListener('pointerup', up);
+    c.addEventListener('pointercancel', up);
+    c.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (this.active && this.active.wheel) {
+          ensureDpr();
+          this.active.wheel(e.deltaY, e.clientX, e.clientY);
+        }
+      },
+      { passive: false },
+    );
+    window.addEventListener('keydown', (e) => {
+      if (this.active && this.active.keyInput) this.active.keyInput('down', e.code);
+    });
+    window.addEventListener('keyup', (e) => {
+      if (this.active && this.active.keyInput) this.active.keyInput('up', e.code);
+    });
+    window.addEventListener('resize', this._boundResize);
+  }
+}

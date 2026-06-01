@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Stargrim — Shell (Phase 1)</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #03040b;
+        touch-action: none;
+        overscroll-behavior: none;
+      }
+      #stage {
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <script type="module">
+      // Shell Arc Phase 1 — the runtime harness. Mounts the map (the reference
+      // scene) + a placeholder flight scene, proving SceneManager + shared buffer
+      // + input + the in-memory map<->flight transition. The live app (index.html,
+      // Phaser Boot/Title) is untouched; this is a standalone runtime host.
+      import { Runtime } from '../src/game/Runtime.js';
+      import { createGameState } from '../src/game/gameState.js';
+      import { MapScene } from '../src/space/map/mapScene.js';
+      import { FlightScene } from '../src/space/flightScene.js';
+
+      const canvas = document.getElementById('stage');
+      const game = createGameState();
+
+      const runtime = new Runtime(canvas, game);
+      runtime.register(new MapScene());
+      runtime.register(new FlightScene());
+      runtime.goto('map');
+      runtime.start();
+
+      // expose for probes/debugging
+      window.__runtime = runtime;
+      window.__game = game;
+    </script>
+  </body>
+</html>
