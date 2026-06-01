@@ -174,12 +174,16 @@ export function renderGalaxy(spec) {
   const pal = pickPalette(g.type, g.seed);
 
   const N = Math.max(24, Math.round(T.NATIVE));
+  // Optional non-square output (full-screen PC): render a wider field while the
+  // unit scale stays tied to HEIGHT (N), so the galaxy is the same size and the
+  // extra width is just more deep-space field around it. Defaults to square.
+  const NW = T.NATIVE_W ? Math.max(24, Math.round(T.NATIVE_W)) : N;
   const cctx = ensureCanvas();
-  _canvas.width = N;
+  _canvas.width = NW;
   _canvas.height = N;
-  const img = cctx.createImageData(N, N);
+  const img = cctx.createImageData(NW, N);
   const data = img.data;
-  const cx = (N - 1) / 2;
+  const cx = (NW - 1) / 2;
   const cy = (N - 1) / 2;
   const half = N / 2;
   const core = Math.max(0.05, g.params.coreRadius || 0.12);
@@ -202,8 +206,8 @@ export function renderGalaxy(spec) {
 
   // ── Haze + core bloom (per pixel, in galaxy frame) ──
   for (let py = 0; py < N; py++) {
-    for (let px = 0; px < N; px++) {
-      const o = (py * N + px) * 4;
+    for (let px = 0; px < NW; px++) {
+      const o = (py * NW + px) * 4;
       const sxn = (px - cx) / half;
       const syn = (py - cy) / half;
       const wx = panX + sxn / zoom;

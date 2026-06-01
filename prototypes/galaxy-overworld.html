@@ -178,8 +178,11 @@
       let galaxyTex = null;
       let texKey = '';
       function ensureGalaxyTex() {
-        const key = `${seed}:${typeIdx}:${cam.panX.toFixed(3)}:${cam.panY.toFixed(3)}:${cam.zoom.toFixed(3)}`;
+        const key = `${seed}:${typeIdx}:${cam.panX.toFixed(3)}:${cam.panY.toFixed(3)}:${cam.zoom.toFixed(3)}:${W}x${H}`;
         if (key === texKey && galaxyTex) return;
+        // render the field at the full stage aspect (width tied to W/H) so the
+        // galaxy + deep-space field spans the whole screen, not a centred square.
+        const hazeW = Math.round(HAZE_N * (W / H));
         const res = renderGalaxy({
           galaxy,
           seed: seed >>> 0,
@@ -188,7 +191,14 @@
           panY: cam.panY,
           rotation: 0,
           backdrop: true, // unified opaque field (galaxy + deep space in one surface)
-          tuning: { ...GALAXY_RENDER_TUNING, NATIVE: HAZE_N, BH_SIZE: 0, BG_HALO: 0, POINTS: 0 },
+          tuning: {
+            ...GALAXY_RENDER_TUNING,
+            NATIVE: HAZE_N,
+            NATIVE_W: hazeW,
+            BH_SIZE: 0,
+            BG_HALO: 0,
+            POINTS: 0,
+          },
         });
         if (!galaxyTex) galaxyTex = document.createElement('canvas');
         galaxyTex.width = res.canvas.width;
@@ -275,17 +285,14 @@
 
       function render() {
         ensureGalaxyTex();
-        const dim = H;
-        const dx = (W - dim) / 2;
         ctx.fillStyle = '#03040b';
         ctx.fillRect(0, 0, W, H);
-        // unified galaxy+space field (round disc), upscaled smooth, centred. Its
-        // faint outskirts fade to the exact deep-space base, so it sits seamlessly
-        // inside the full-width starfield below.
+        // unified galaxy+space field, full-stage, upscaled smooth (one continuous
+        // surface spanning the whole screen — no square clip / black bars).
         ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(galaxyTex, dx, 0, dim, dim);
+        ctx.drawImage(galaxyTex, 0, 0, W, H);
         // crisp starfield + distant clusters across the FULL stage (W×H) so wide
-        // PC screens have stars/other galaxies everywhere, not just beside a square.
+        // PC screens have stars/other galaxies everywhere.
         drawGalaxyBackdrop(ctx, H, {
           seed: seed >>> 0,
           panX: cam.panX,
