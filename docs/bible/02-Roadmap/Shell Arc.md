@@ -226,8 +226,29 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     warp already lands here. LAND → in-memory surface scene (Phase 3 target) instead of
     the URL reload. Verify the full loop. Then deep-audit + byte-check the standalone
     prototype still matches (it stays a dev harness).
-  - **Risk note:** big tightly-coupled surface (combat mode, schematic overlay, thumbsticks)
-    — do NOT port in one commit; each sub-step ships working + verified or reverts.
+  - **2a execution recipe (worked out 2026-06-01, ready to run):** the body to relocate
+    is lines ~210-2201 of the prototype (state + ~55 fns), EXCLUDING the import block
+    (164-208) and the boot/loop (2203-2232). Concrete counts: `ctx` 126 refs, `W` 40,
+    `H` 37, `canvas` 12 — too many to `this.`-prefix, so **keep `ctx`/`W`/`H` as closure
+    vars inside the scene factory** and assign them at the top of each `render(ctx,W,H)`
+    and `update` from the runtime's args; the ~55 fns reference the closure vars unchanged.
+    STRIP: the buffer block (211-221 `canvas`/`ctx`/`VIRTUAL_H`/`resize`), the boot/loop
+    (`resize()`, the resize listener, `frame(now)` + its rAF), and `performance.now`
+    (use the runtime's dt). The `frame` body becomes the scene: `if (map.open) { fill;
+    drawMap(); } else { step(dt); updateHud(); render(); }` → `update(dt)` runs
+    `map.open ? (pause) : step(dt)` and `render()` runs the matching draw. INPUT: the
+    `gesture` pointer handlers (1640-1751) hold the steering/swipe + map-pan logic — keep
+    the *functions* (`joyUpdate`, `releasePointer`, `inJoyZone`, the pointer bodies) and
+    call them from the scene's `pointerDown/Move/Up` (translate `e.clientX/Y` → the
+    handlers; the runtime already passes client coords). DEFER to 2b (stub as no-ops or
+    skip wiring): all `getElementById` button/thumbstick/tune-panel listeners (map-btn,
+    orbit-btn, land-btn, new-btn, fight-btn, combat-mode-btn, switch-btn, tune-btn/close,
+    copy-tune, sliders, the touch thumbsticks 1941-1960). `loadSystem`/`resolveLocation`/
+    `buildSky` already use the spine — keep verbatim; `enter(game)` calls them from
+    `game.location` instead of URL params. Verify: scene flies under the runtime
+    (`shell.html` register FlightScene as 'flight'), sky/system correct, byte-ish match to
+    standalone. Scratch transform built in /tmp this session (buffer strip done, input/DOM
+    cut identified) — re-run from the prototype, don't trust the /tmp files (cleared).
 - **Phase 3 — migrate ground combat.** Port combat into a surface scene module.
   orbit→LAND becomes an in-memory scene swap (no reload); TAKE OFF returns to flight in
   the same runtime, ship/crew state intact on `game`. Verify against the standalone
