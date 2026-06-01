@@ -76,7 +76,42 @@ Recurring occlusion bugs came from ad-hoc per-state ordering. The fix is one can
 
 ---
 
+## Outfits (recolor-on-rig standard)
+
+**Status:** STANDARD (2026-06-01). Reference: `prototypes/suit-spacesuit-prototype.html` (Starfarer EVA suit). Every future outfit follows this pattern.
+
+**Principle — dress the sprite, don't redraw it.** An outfit is the live rig with its *own* pixels recolored. The sprite already layers depth correctly (back arm behind torso, front arm + hand + strap on top); recoloring per-part inherits all of it for free. Author pixel art ONLY where recolor can't express the form (the helmet). Never stamp authored gloves/sleeves at joint coordinates — they fight the real hand pixels and overlap. Work *with* the sprite's layering.
+
+**Two concrete elements.** An outfit is two separable equip layers:
+
+- **Outfit** (body): recolor of shirt / pants / skin(hands) / shoes / pack, plus small joint-anchored accents (chest readout, PLSS light).
+- **Helmet**: a separate authored piece drawn over the head joint. Toggleable — remove it and the real head/face shows underneath.
+
+### Recolor mechanisms (`recolor()` in `src/crew-rig.mjs`)
+
+Set via the palette (`crew-rig-palette-v1` in localStorage, written before the module loads). Axes: skin, hair, eye, shirt, pants, shoes, pack.
+
+- **`skin.ramp`** — e.g. `['#23272e','#2f343c','#3c424b','#4a515b']` (dark→light). Maps each skin pixel's luminance into a clean material ramp instead of hue-shifting organic skin (which goes muddy). Keeps the sprite's value structure, swaps in designed glove tones. **Gated to non-head runs (`!run._noMask`)**: hands/forearms become gloves, the FACE stays real skin so it reads when the helmet is off.
+- **`eye.hidden`** — renders eye pixels (`'e'`/`'w'`) as the flat face tone. Useful for visored looks without a full helmet; unnecessary when an opaque helmet covers the head.
+- **`hair.style:'bald'`** — bald-under-helmet so no hair pokes past the dome. Helmet-off can use a haired style; the equip controls head-render mode.
+
+### The helmet element
+
+Authored pixels over the head joint (`headPivot`), facing-aware. Rules learned the hard way:
+
+- **Match the real head silhouette.** This 3/4 head spans head-local **lx −3..+2** (face front-right, skull back-left) — NOT symmetric. Map it (sample the rendered head per cell) before authoring; guessing leaves skin poking at the edges.
+- **Cover fully** — any uncovered scalp/face cell shows skin through the helmet.
+- **Visor on the front-right face**: deep under the dome → skylight gleam at the bottom; shell wraps the back-left skull. Holds the 3/4 perspective.
+- **Reflections are diagonal streaks, never a centered blob** — a centered white+cyan dot reads as a single eye.
+
+### Walk honors the palette
+
+`drawWalkLegsHalf` / `drawWalkArm` route through `recolor()` (were painting raw `run.c`), and `fArmWalk.runs` carries classification from its source idle run. So any recolored outfit holds across the full walk cycle, not just idle.
+
+---
+
 ## Key files
 
 - `src/crew-rig.mjs` - `drawPack`, `packShade`, `packAnchor`, `packMounts`, `PACK_TUNE`, `pack` palette axis; pack wired into `drawRiggedIdle` / `drawRiggedWalk`.
 - `prototypes/weapon-stance-prototype.html` - `HOLSTERS`, `holsterPhase`, `drawHolsters`, `drawArmUpper` / `drawArmForearm`, `DEPTH`, the tuning views.
+- `prototypes/suit-spacesuit-prototype.html` - outfit + removable-helmet reference (recolor-on-rig standard); `outfit()` / `helmet()` elements, idle + walk, helmet on/off.
