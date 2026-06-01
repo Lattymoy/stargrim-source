@@ -74,7 +74,7 @@ export function galaxyDensity(nx, ny, g) {
   const bulge = Math.exp(-(r * r) / (2 * core * core));
 
   if (g.type === 'spiral' || g.type === 'barred') {
-    const disc = Math.exp(-r / 0.5) * smooth(1.04, 0.82, r);
+    const disc = Math.exp(-r / 0.62) * smooth(1.12, 0.96, r);
     const arms = p.armCount || 2;
     let arm = 0;
     for (let k = 0; k < arms; k++) {
@@ -338,7 +338,7 @@ export function renderGalaxy(spec) {
         // On the full galaxy view, dissolve smoothly into the deep-space backdrop:
         // no hard alpha floor (faint haze fades to transparent) + a soft rim taper
         // so the disc edge tapers out instead of clipping at r=1.06.
-        const rim = smooth(1.06, 0.78, r); // 1 well inside, 0 at the rim
+        const rim = smooth(1.18, 0.88, r); // 1 well inside, 0 past the node radius
         aOut = b * rim;
       }
       // danger/reward field overlay (three-tier; opt-in, non-destructive). Blends

@@ -166,18 +166,21 @@
         return [(px - W / 2) / s + cam.panX, (py - H / 2) / s + cam.panY];
       }
 
-      // Galaxy render cache (re-rendered only when the viewport changes).
+      // Galaxy render cache. The galaxy is a STATIC image — render it once (whole
+      // disc, zoom 1, centred) and only re-render when the seed/type changes; pan
+      // and zoom are a cheap transformed blit of this canvas (see render()). This
+      // is the fix for the per-frame re-render lag.
       let galaxyTex = null;
       let texKey = '';
       function ensureGalaxyTex() {
-        const key = `${seed}:${typeIdx}:${cam.panX.toFixed(3)}:${cam.panY.toFixed(3)}:${cam.zoom.toFixed(3)}`;
+        const key = `${seed}:${typeIdx}`;
         if (key === texKey && galaxyTex) return;
         const res = renderGalaxy({
           galaxy,
           seed: seed >>> 0,
-          zoom: cam.zoom,
-          panX: cam.panX,
-          panY: cam.panY,
+          zoom: 1,
+          panX: 0,
+          panY: 0,
           rotation: 0,
           backdrop: true,
           // POINTS:0 removes decorative star-dust — only the selectable system
@@ -269,9 +272,16 @@
         ensureGalaxyTex();
         ctx.fillStyle = '#03040b';
         ctx.fillRect(0, 0, W, H);
-        const dim = H;
+
+        // Blit the static galaxy canvas under the camera. Source: galaxy (0,0) is
+        // at canvas centre, radius 1 = NATIVE/2 px. Place that centre at the
+        // camera projection of (0,0) and scale so 1 galaxy unit = viewScale() px.
+        const [ox, oy] = project(0, 0);
+        const scl = viewScale() / (NATIVE / 2);
+        const dw = galaxyTex.width * scl;
+        const dh = galaxyTex.height * scl;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(galaxyTex, (W - dim) / 2, 0, dim, dim);
+        ctx.drawImage(galaxyTex, ox - dw / 2, oy - dh / 2, dw, dh);
 
         if (selectedId != null) {
           const n = nodeById(selectedId);
