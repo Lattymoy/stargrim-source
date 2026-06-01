@@ -1929,9 +1929,19 @@
         swipe.pointerId = null;
       }
       orbitBtn.addEventListener('click', toggleOrbit);
-      // LAND / DOCK — placeholder (the ground / station handoff is a later arc)
+      // LAND — hand off to the ground prototype for the body we're orbiting,
+      // passing the system seed + body id so it renders that exact surface.
+      // (DOCK on a station is a separate handoff, still deferred.)
       landBtn.addEventListener('click', () => {
-        /* inert for now — orbit → ground/dock handoff is deferred */
+        if (!orbiting || !orbitTargetId) return;
+        const o = worldObjects.find((b) => b.id === orbitTargetId);
+        if (!o || o.type === 'station') return;
+        const url =
+          'combat-prototype.html?seed=' +
+          (seed >>> 0) +
+          '&surface=' +
+          encodeURIComponent(orbitTargetId);
+        window.location.href = url;
       });
       // show/hide + label the orbit + land buttons from nav state (called each frame)
       function syncOrbitButtons() {
@@ -1939,12 +1949,14 @@
         orbitBtn.classList.toggle('hidden', !(canOrbit || orbiting));
         orbitBtn.textContent = orbiting ? 'EXIT ORBIT' : 'ORBIT';
         orbitBtn.classList.toggle('on', orbiting);
-        // LAND for planet/moon, DOCK for station — only while orbiting
+        // LAND for a solid planet/moon, DOCK for a station — only while orbiting.
+        // Gas giants have no surface to land on.
         let landText = null;
         if (orbiting && orbitTargetId) {
           const o = worldObjects.find((b) => b.id === orbitTargetId);
           if (o && o.type === 'station') landText = 'DOCK';
-          else if (o && (o.type === 'planet' || o.type === 'moon')) landText = 'LAND';
+          else if (o && o.type === 'moon') landText = 'LAND';
+          else if (o && o.type === 'planet' && o.planetType !== 'gas_giant') landText = 'LAND';
         }
         landBtn.classList.toggle('hidden', !landText);
         if (landText) landBtn.textContent = landText;

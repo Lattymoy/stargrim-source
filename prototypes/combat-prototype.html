@@ -339,6 +339,7 @@
         <button id="tune-btn">TUNE</button>
         <button id="swap-wpn">WEAPON</button>
         <button id="surface-btn">SURFACE</button>
+        <button id="takeoff-btn" class="hidden">TAKE OFF</button>
         <span
           id="surface-label"
           style="align-self: center; font: 11px monospace; color: #9fb0c8; opacity: 0.85"
@@ -1897,7 +1898,13 @@
         }
       }
 
-      const skySeed = getDefaultSeed();
+      // Surface selection. Default: the seed-77777 system, cycled with SURFACE.
+      // When the flight prototype hands off a landing it appends
+      // ?seed=<systemSeed>&surface=<bodyId> — render that exact body, and the
+      // SURFACE button is hidden (you're on one planet, not browsing).
+      const SURF_PARAMS = new URLSearchParams(location.search);
+      const seedParam = SURF_PARAMS.get('seed');
+      const skySeed = seedParam ? parseInt(seedParam, 10) >>> 0 : getDefaultSeed();
       const skySystem = getSystem(skySeed);
       // Standable surfaces: every planet + every moon, in orbital order.
       const surfaces = [];
@@ -1906,6 +1913,12 @@
         if (p.moon) surfaces.push({ id: p.moon.id, name: p.moon.name });
       }
       let surfaceIdx = 0;
+      const surfaceParam = SURF_PARAMS.get('surface');
+      const arrivedFromFlight = !!surfaceParam;
+      if (surfaceParam) {
+        const i = surfaces.findIndex((s) => s.id === surfaceParam);
+        if (i >= 0) surfaceIdx = i;
+      }
       function hashStr(s) {
         let h = 2166136261;
         for (let i = 0; i < s.length; i++) {
@@ -3877,7 +3890,18 @@
       document.getElementById('surface-btn').addEventListener('click', cycleSurface);
       {
         const lbl = document.getElementById('surface-label');
-        if (lbl && surfaces.length) lbl.textContent = surfaces[0].name || '';
+        if (lbl && surfaces.length) lbl.textContent = surfaces[surfaceIdx].name || '';
+        // Landed from the flight prototype: you're on one specific planet, so hide
+        // the SURFACE cycler and offer TAKE OFF back to the flight view.
+        if (arrivedFromFlight) {
+          document.getElementById('surface-btn').classList.add('hidden');
+          const takeoff = document.getElementById('takeoff-btn');
+          takeoff.classList.remove('hidden');
+          takeoff.addEventListener('click', () => {
+            if (history.length > 1) history.back();
+            else location.href = 'space-flight-prototype.html';
+          });
+        }
       }
 
       // ---- tuning sliders -------------------------------------------
