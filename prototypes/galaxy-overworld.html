@@ -128,7 +128,6 @@
       const Z_CROSS = 0.6; // galaxy view bottoms out here; below = universe
       const Z_MIN = 0.04; // most-zoomed-out (universe)
       const Z_MAX = 6;
-      const FADE = 0.18; // cross-fade half-width in log-zoom around Z_CROSS
       // Universe-zoom scale: at cam.zoom == Z_CROSS the home galaxy (~0.3 world
       // diameter) should ~fill the view, so the handoff is continuous (no jump to a
       // dense dot-field). uZoom = cam.zoom * UZK. With SPAN=6: galaxy px ≈
@@ -484,17 +483,6 @@
           ctx.fill();
         }
         ctx.globalCompositeOperation = 'source-over';
-
-        // Cross-fade into the universe near the crossover: as cam.zoom drops toward
-        // Z_CROSS, fade the universe (home galaxy as a sprite) in over the galaxy
-        // field so the detail handoff isn't an abrupt pop. Band = [Z_CROSS, Z_CROSS*(1+2*FADE)].
-        const bandTop = Z_CROSS * (1 + 2 * FADE);
-        if (cam.zoom < bandTop) {
-          const a = Math.min(1, (bandTop - cam.zoom) / (bandTop - Z_CROSS));
-          ctx.globalAlpha = a * a * (3 - 2 * a); // smoothstep
-          renderUniverseMode();
-          ctx.globalAlpha = 1;
-        }
 
         if (selectedId != null) {
           const n = nodeById(selectedId);
