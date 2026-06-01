@@ -116,30 +116,45 @@ export function renderUniverse(spec) {
 
   const nodes = queryUniverse(uSeed, minX, minY, maxX, maxY, T.DENSITY != null ? T.DENSITY : 1);
 
-  // ── Galaxy links: faint lines connecting each galaxy to its nearest neighbours,
-  // so the field reads as a connected web of galaxies (replaces the backdrop
-  // cosmic-web). Deterministic from positions; each undirected pair drawn once. ──
-  if (T.BG_LINKS !== 0 && nodes.length > 1) {
+  // ── Galaxy links: faint lines connecting every galaxy to its nearest
+  // neighbours so the whole field reads as a connected web. Each galaxy always
+  // links to its single nearest neighbour (guarantees no orphan), plus a 2nd if
+  // reasonably close. Brightness fades with distance. Query is padded so galaxies
+  // near the screen edge still see off-screen neighbours. ──
+  if (T.BG_LINKS !== 0) {
+    // pad the neighbour search beyond the visible nodes so edge galaxies link out
+    const padded = queryUniverse(
+      uSeed,
+      minX - CHUNK,
+      minY - CHUNK,
+      maxX + CHUNK,
+      maxY + CHUNK,
+      T.DENSITY != null ? T.DENSITY : 1,
+    );
     const proj = (n) => [cxp + (n.x - panX) * pxPerUnit, half + (n.y - panY) * pxPerUnit];
     cctx.lineCap = 'round';
     const seen = new Set();
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      // nearest 2 neighbours
-      const near = nodes
-        .map((b, j) => ({ j, d: (b.x - a.x) ** 2 + (b.y - a.y) ** 2 }))
-        .filter((o) => o.j !== i)
+    const linkFade = CHUNK * 2.2; // distance at which a link fades out
+    for (const a of nodes) {
+      const near = padded
+        .map((b) => ({ b, d: (b.x - a.x) ** 2 + (b.y - a.y) ** 2 }))
+        .filter((o) => o.d > 1e-9)
         .sort((p, q) => p.d - q.d)
         .slice(0, 2);
       const [ax, ay] = proj(a);
-      for (const { j, d } of near) {
-        const key = i < j ? i * 100003 + j : j * 100003 + i;
-        if (seen.has(key)) continue;
-        seen.add(key);
+      for (let k = 0; k < near.length; k++) {
+        const { b, d } = near[k];
         const dist = Math.sqrt(d);
-        if (dist > CHUNK * 1.8) continue; // don't link across big voids
-        const [bx, by] = proj(nodes[j]);
-        const fa = 0.16 * Math.min(a.mag, nodes[j].mag) * Math.max(0.25, 1 - dist / (CHUNK * 1.8));
+        // always draw the nearest (k===0); the 2nd only if not far
+        if (k > 0 && dist > linkFade) continue;
+        const key =
+          a.galaxySeed < b.galaxySeed
+            ? a.galaxySeed * 2654435761 + b.galaxySeed
+            : b.galaxySeed * 2654435761 + a.galaxySeed;
+        if (seen.has(key >>> 0)) continue;
+        seen.add(key >>> 0);
+        const [bx, by] = proj(b);
+        const fa = 0.18 * Math.max(0.3, 1 - dist / linkFade);
         cctx.strokeStyle = `rgba(120,140,205,${fa.toFixed(3)})`;
         cctx.lineWidth = 1;
         cctx.beginPath();

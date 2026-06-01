@@ -241,11 +241,13 @@ export function drawUniverseBackdrop(ctx, N, opts) {
   const layer = (salt, panFactor, cellW, density, render) => {
     const offX = panX * panFactor * parallax;
     const offY = panY * panFactor * parallax;
-    const hw = span / (2 * zoom);
-    const c0x = Math.floor((offX - hw - cellW) / cellW);
-    const c1x = Math.floor((offX + hw + cellW) / cellW);
-    const c0y = Math.floor((offY - hw - cellW) / cellW);
-    const c1y = Math.floor((offY + hw + cellW) / cellW);
+    // visible world half-extents: ppu ties to height, so X is wider by w/h.
+    const hwx = ((span / (2 * zoom)) * w) / h;
+    const hwy = span / (2 * zoom);
+    const c0x = Math.floor((offX - hwx - cellW) / cellW);
+    const c1x = Math.floor((offX + hwx + cellW) / cellW);
+    const c0y = Math.floor((offY - hwy - cellW) / cellW);
+    const c1y = Math.floor((offY + hwy + cellW) / cellW);
     if ((c1x - c0x + 1) * (c1y - c0y + 1) > 6000) return; // degrade gracefully if zoomed way out
     for (let cy = c0y; cy <= c1y; cy++) {
       for (let cx = c0x; cx <= c1x; cx++) {

@@ -28,13 +28,13 @@ export const CHUNK = 2.6;
 export function universeChunk(uSeed, cx, cy, density = 1) {
   const cs = mixSeed(uSeed >>> 0, cx >>> 0, cy >>> 0, 0x6abe1);
   const rng = makeRng(cs);
-  const count = Math.max(1, Math.round((1 + Math.floor(rng() * 2)) * density)); // ~1-2 at density 1
+  const count = Math.max(1, Math.round(1 * density)); // 1 per chunk at density 1 (no bunching)
   const nodes = [];
   for (let i = 0; i < count; i++) {
-    // keep galaxies inside an inner margin of the (large) chunk so adjacent
-    // chunks' galaxies stay well separated — clear voids, no overlap.
-    const lx = 0.2 + rng() * 0.6;
-    const ly = 0.2 + rng() * 0.6;
+    // jitter only slightly around the chunk centre so neighbouring galaxies keep
+    // a near-uniform wide spacing (no two crowding the same corner).
+    const lx = 0.35 + rng() * 0.3;
+    const ly = 0.35 + rng() * 0.3;
     const galaxySeed = childSeed(cs, i + 1);
     nodes.push({
       x: cx * CHUNK + lx * CHUNK,
