@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Combat prototype — per-type terrain</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0c0e16;
+        color: #c9d2e2;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        padding: 24px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      .sub {
+        color: #7c879c;
+        margin: 0 0 24px;
+        max-width: 760px;
+      }
+      .surf {
+        margin: 0 0 40px;
+        border-top: 1px solid #20283c;
+        padding-top: 20px;
+      }
+      .surf h2 {
+        font-size: 16px;
+        margin: 0 0 2px;
+      }
+      .surf .kind {
+        color: #f0a050;
+        font-weight: bold;
+      }
+      .surf p {
+        color: #8b93a5;
+        margin: 0 0 12px;
+        max-width: 760px;
+      }
+      img {
+        display: block;
+        width: 100%;
+        max-width: 1100px;
+        height: auto;
+        image-rendering: pixelated;
+        border: 1px solid #20283c;
+        border-radius: 6px;
+        margin: 0 0 10px;
+      }
+      .detail {
+        max-width: 760px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Combat prototype — per-type terrain (passes 1–5)</h1>
+    <p class="sub">
+      The ground, mid-distance backdrop, near-terrain band, and atmosphere are now driven by the
+      surface's planet type, sourced from the same canonical celestial ramps the sky body uses.
+      Each surface below is one default-system world; full frame on top, 2× detail crop beneath.
+    </p>
+
+    <div class="surf">
+      <h2>Lunar — <span class="kind">scorched</span> (reddish crust)</h2>
+      <p>
+        Dark warm basalt crust + ember-lit lava cracks &amp; glowing pools, cooling-crust crackle.
+        Jagged volcanic ridgeline with ember-vent summits trailing smoke. Heat-haze shimmer at the
+        horizon + drifting ash/ember motes. Glowing fissures up the near-terrain crest.
+      </p>
+      <img src="0_Lunar.png" alt="Lunar full frame" />
+      <img class="detail" src="0_Lunar_detail.png" alt="Lunar detail" />
+    </div>
+
+    <div class="surf">
+      <h2>Nyxenen — <span class="kind">ice</span> (pale blue)</h2>
+      <p>
+        Cold blue-white ice ramp. Europa-style fracture lineae (lit ridge + grooved centre),
+        fresh-ice sheen, jumbled chaos blocks, subsurface-ocean tint pools. Jagged glacial seracs
+        with bright crests; aurora ribbons + a low ground-fog bank. Icicles off the near crest.
+      </p>
+      <img src="1_Nyxenen.png" alt="Nyxenen full frame" />
+      <img class="detail" src="1_Nyxenen_detail.png" alt="Nyxenen detail" />
+    </div>
+
+    <div class="surf">
+      <h2>Vinus — <span class="kind">moon</span> (neutral grey)</h2>
+      <p>
+        Flat neutral lunar-grey regolith. Crater bowls with bright ejecta rays + dark maria basalt
+        patches + gravel. Low crater-rim hills with crisp airless edges (no haze melt). No
+        atmosphere — the dead-clear sky is the tell. Pitted regolith pocks on the near crest.
+      </p>
+      <img src="2_Vinus.png" alt="Vinus full frame" />
+      <img class="detail" src="2_Vinus_detail.png" alt="Vinus detail" />
+    </div>
+
+    <div class="surf">
+      <h2>Solelex — <span class="kind">scorched</span> (orange crust)</h2>
+      <p>
+        Same scorched material as Lunar but the instance colour tints it warmer/more orange, so the
+        two scorched worlds stay distinct rather than identical.
+      </p>
+      <img src="3_Solelex.png" alt="Solelex full frame" />
+      <img class="detail" src="3_Solelex_detail.png" alt="Solelex detail" />
+    </div>
+
+    <p class="sub">
+      Types not in the default system are also built: <b>barren</b> (warm rust / cool basalt ramp,
+      stepped mesas, mineral veins, dust motes) and <b>temperate</b> (verdant/arid/alien land,
+      rolling treelined hills, grass/moss/flowers/puddles, drifting clouds + pollen).
+    </p>
+  </body>
+</html>
