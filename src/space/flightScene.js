@@ -553,7 +553,7 @@ export class FlightScene extends Scene {
       syncMapBtn();
     }
     function syncMapBtn() {
-      const btn = typeof document !== 'undefined' ? document.getElementById('map-btn') : null;
+      const btn = ctrlEls && ctrlEls.map ? ctrlEls.map : null;
       if (!btn) return;
       btn.classList.toggle('on', map.open);
       btn.textContent = map.open ? 'CLOSE MAP' : lockedTargetId ? 'MAP ●' : 'MAP';
