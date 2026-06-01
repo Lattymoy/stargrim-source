@@ -1,0 +1,113 @@
+// ─────────────────────────────────────────────────────────────
+// Game state — the single persistent object the runtime owns and
+// passes to every scene. The discipline (see [[Shell Arc]]):
+//
+//   PERSISTENT  -> lives here, survives every scene transition
+//                  (ship condition, crew, progress, current location)
+//   SEED-DERIVED -> NOT stored; rebuilt by a scene from game.location +
+//                  the generators (the cosmos, a system, a surface)
+//   TRANSIENT   -> lives in the scene, discarded on exit
+//                  (enemy positions, plume particles, camera shake)
+//
+// This is why the runtime shell beats navigate-by-URL: persistent state
+// (hull, fuel, crew health, what you've found) crosses scene boundaries
+// in memory instead of being serialized to a query string and rehydrated
+// at every reload. Seed-derived things still cost nothing — a scene
+// regenerates them from game.location, which is the cosmos spine address.
+//
+// Pure data + small helpers. No DOM, no rendering, no scene logic.
+// References real modules (ship spec, crew roster, cosmos spine) rather
+// than inventing fields. See [[Shell Arc]], [[Space Map Arc]].
+// ─────────────────────────────────────────────────────────────
+
+import {
+  universeLocation,
+  withGalaxy,
+  withSystem,
+  withBody,
+  DEFAULT_UNIVERSE_SEED,
+} from '../space/map/cosmosSpine.js';
+import { randomShipSpec, sanitizeSpec } from '../sprite/ship/index.js';
+import { rollStarterCandidates, createRoster } from '../starfarer/roster.js';
+
+/**
+ * @typedef {object} GameState
+ * @property {import('../space/map/cosmosSpine.js').CosmosLocation} location
+ *   where the player is in the cosmos (the spine address). The active scene
+ *   is implied by how deep this is (galaxy -> map, system -> flight, body ->
+ *   surface), but `scene` is tracked explicitly for the runtime.
+ * @property {string} scene   current scene key ('map' | 'flight' | 'surface' | ...)
+ * @property {object} ship    persistent ship: { spec, hull, fuel, cargo }
+ * @property {object} crew    persistent crew roster (from starfarer/roster)
+ * @property {object} progress persistent run progress (discovered, missions, flags)
+ * @property {number} rootSeed the seed the whole save was born from (for resets)
+ */
+
+/**
+ * Create a fresh game state for a new run. Deterministic from `rootSeed`:
+ * the same root yields the same starting ship, crew, and universe.
+ * Nothing here is a placeholder — ship spec and crew come from their real
+ * generators; location is a bare universe address (a scene descends it).
+ * @param {number} [rootSeed]
+ * @returns {GameState}
+ */
+export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
+  const seed = rootSeed >>> 0;
+  return {
+    rootSeed: seed,
+    location: universeLocation(DEFAULT_UNIVERSE_SEED),
+    scene: 'map',
+    ship: {
+      spec: sanitizeSpec(randomShipSpec(seed)),
+      hull: 1, // 0..1 fraction; persistent damage
+      fuel: 1, // 0..1 fraction
+      cargo: [], // [{ id, qty }]
+    },
+    crew: createRoster(rollStarterCandidates(seed)),
+    progress: {
+      discovered: {}, // keyed by galaxySeed/systemSeed -> true
+      missions: [],
+      flags: {},
+    },
+  };
+}
+
+/** Set the player's location (the spine address). Pure: returns the same
+ *  game object for chaining; mutates `location`. Use the cosmos-spine
+ *  builders to construct `loc` so the downward invariant is enforced. */
+export function setLocation(game, loc) {
+  game.location = loc;
+  return game;
+}
+
+/** Descend the player's location to a galaxy (a real universe node seed). */
+export function enterGalaxy(game, galaxySeed) {
+  game.location = withGalaxy(
+    game.location.universeSeed != null ? game.location : universeLocation(DEFAULT_UNIVERSE_SEED),
+    galaxySeed,
+  );
+  return game;
+}
+
+/** Descend to a system (requires the location already carry a galaxy). */
+export function enterSystem(game, systemSeed) {
+  game.location = withSystem(game.location, systemSeed);
+  return game;
+}
+
+/** Descend to a body within the current system. */
+export function enterBody(game, bodyId) {
+  game.location = withBody(game.location, bodyId);
+  return game;
+}
+
+/** Mark a place discovered (idempotent). Keyed by the deepest set tier. */
+export function markDiscovered(game, key) {
+  game.progress.discovered[String(key)] = true;
+  return game;
+}
+
+/** Has this place been discovered? */
+export function isDiscovered(game, key) {
+  return !!game.progress.discovered[String(key)];
+}
