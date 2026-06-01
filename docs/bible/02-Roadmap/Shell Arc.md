@@ -188,7 +188,14 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     boots into a real system, MAP/NEW work, combat parses the longer LAND URL and shows
     TAKE OFF (handoff intact); `test:fast` all green (cosmos-spine 10, space-map 29); only
     the guarded `childSeed(seed,0x5a1)` *fallback* remains, no orphaned imports.
-  - **(STILL PENDING in Phase 0)** the `game` state shape + scene-contract code stubs.
+  - **(DONE 2026-06-01)** the `game` state spine + Scene contract stubs:
+    `src/game/gameState.js` (`createGameState(rootSeed)` — deterministic ship spec +
+    crew from their real generators, location a bare universe address; persistent
+    ship/crew/progress/location crosses transitions in memory, seed-derived is rebuilt,
+    transient stays in the scene; descend helpers carry the downward-only invariant) and
+    `src/game/Scene.js` (the raw-canvas `enter/update/render/exit` + `pointer*`/`wheel`/
+    `keyInput` interface, `requestTransition`, `isScene`; GalaxyMap is the reference
+    scene). Harness `game-state` (10, in test:fast). **PHASE 0 COMPLETE.**
 - **Phase 1 — runtime harness.** Build the SceneManager + shared display buffer + input
   layer as a new thin runtime (its own entry, e.g. `prototypes/shell.html` first, so the
   live app is untouched). Mount ONE existing scene in it cleanly — the map (`GalaxyMap`,
