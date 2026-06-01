@@ -87,7 +87,7 @@
       import { generateGalaxy, GALAXY_TYPES } from '../src/space/map/galaxyGen.js';
       import { renderGalaxy, GALAXY_RENDER_TUNING } from '../src/space/map/galaxyRender.js';
       import { renderUniverse, UNIVERSE_RENDER_TUNING } from '../src/space/map/universeRender.js';
-      import { queryUniverse } from '../src/space/map/universeGen.js';
+      import { queryUniverse, CHUNK } from '../src/space/map/universeGen.js';
       import { drawGalaxyBackdrop } from '../src/space/map/mapBackdrop.js';
       import { STAR_RAMPS, hexRgb } from '../src/space/celestial/palette.js';
       import { drawText } from '../src/ui/pixelText.js';
@@ -141,9 +141,17 @@
       // universe camera (world units), kept in sync with the galaxy cam at crossover
       const uni = { panX: 0, panY: 0, zoom: 1 };
 
-      // Pick the universe galaxy nearest a world point as the home galaxy.
+      // Pick the universe galaxy nearest a world point as the home galaxy. The
+      // query window must exceed the galaxy spacing (~CHUNK) or it can find none.
       function pickHomeNear(wx, wy) {
-        const cands = queryUniverse(UNIVERSE_SEED, wx - 1, wy - 1, wx + 1, wy + 1, 1);
+        const cands = queryUniverse(
+          UNIVERSE_SEED,
+          wx - CHUNK,
+          wy - CHUNK,
+          wx + CHUNK,
+          wy + CHUNK,
+          1,
+        );
         let best = null;
         let bd = 1e9;
         for (const n of cands) {
@@ -178,11 +186,42 @@
       }
 
       document.getElementById('new-btn').addEventListener('click', () => {
-        seed = (Math.random() * 0xffffffff) >>> 0;
+        // jump to a different home galaxy somewhere in the universe (the two tiers
+        // stay the same object: home is always a real universe node).
+        const wx = (Math.random() * 2 - 1) * 200;
+        const wy = (Math.random() * 2 - 1) * 200;
+        const h = pickHomeNear(wx, wy);
+        if (h) home = { galaxySeed: h.galaxySeed, wx: h.x, wy: h.y, r: h.radius, type: h.type };
         buildGalaxy();
       });
       document.getElementById('type-btn').addEventListener('click', () => {
+        // cycle to the next morphology by finding a real universe galaxy of that
+        // type (keeps home a genuine universe node rather than a forced override).
         typeIdx = (typeIdx + 1) % GALAXY_TYPES.length;
+        const want = GALAXY_TYPES[typeIdx];
+        const cx = home ? (home.wx != null ? home.wx : home.x) : 0;
+        const cy = home ? (home.wy != null ? home.wy : home.y) : 0;
+        const cands = queryUniverse(UNIVERSE_SEED, cx - 40, cy - 40, cx + 40, cy + 40, 1).filter(
+          (n) => n.type === want,
+        );
+        if (cands.length) {
+          let best = cands[0];
+          let bd = 1e9;
+          for (const n of cands) {
+            const d = (n.x - cx) ** 2 + (n.y - cy) ** 2;
+            if (d < bd) {
+              bd = d;
+              best = n;
+            }
+          }
+          home = {
+            galaxySeed: best.galaxySeed,
+            wx: best.x,
+            wy: best.y,
+            r: best.radius,
+            type: best.type,
+          };
+        }
         buildGalaxy();
       });
       travelBtn.addEventListener('click', () => {
