@@ -2913,19 +2913,6 @@
                 ctx.fillRect(x, top + dy, PX, PX);
               }
           }
-        } else if (k === 'scorched') {
-          // heat shimmer: a warm haze band just above the horizon whose
-          // height ripples with time (no pixel distortion, just a wobble)
-          const heatS = rgbOf(mixC(RAMP[4], [255, 150, 80], 0.4));
-          for (let x = qz(-8); x < W + 8; x += PX) {
-            const ripple =
-              4 + 3 * Math.sin(x * 0.05 + elapsed * 3) + 2 * Math.sin(x * 0.13 - elapsed * 5);
-            for (let dy = 0; dy < ripple; dy += PX)
-              if (ditherB(x, top - dy, 0.32 * (1 - dy / ripple))) {
-                ctx.fillStyle = heatS;
-                ctx.fillRect(x, top - dy, PX, PX);
-              }
-          }
         }
       }
       function drawAirMotes(top, bot, camFloat, elapsed) {
