@@ -1,58 +1,1958 @@
 // ─────────────────────────────────────────────────────────────
-// FlightScene — PLACEHOLDER (Shell Arc Phase 1).
+// FlightScene — the flight prototype ported to a runtime Scene
+// (Shell Arc Phase 2a). The sim + render + input are the prototype's,
+// operating on closure state initialized in enter(). ctx/W/H come from
+// the runtime each frame (assigned at the top of render()).
 //
-// The real flight scene is Phase 2 (porting space-flight-prototype). For
-// Phase 1 this is a minimal scene that proves the in-memory loop: the map
-// hands us a CosmosLocation via the warp transition, we show which real
-// system we arrived at (from game.location), and a tap returns to the map.
-// No flight sim yet — just enough to verify SceneManager mounting, the
-// shared buffer, input, and the transition round-trip end to end.
+// 2a scope: flies under the runtime with canvas input only. DOM controls
+// (MAP/ORBIT/LAND/FIGHT buttons + touch thumbsticks + tune panel) are
+// DEFERRED to 2b — their handler functions are kept but guard DOM access
+// so they no-op safely until 2b creates the buttons.
 //
-// See src/game/Scene.js, src/space/map/mapScene.js, [[Shell Arc]].
+// See src/game/Scene.js, src/game/Runtime.js, [[Shell Arc]].
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
-import { getSystem } from './systemRegistry.js';
+import { getSystem, getDefaultSeed } from './systemRegistry.js';
+import { computeOrbits } from './orbitalMechanics.js';
+import { gameClock } from './gameClock.js';
+import { renderBody } from './celestial/index.js';
+import { renderPanorama, drawPanoramaSlice } from './celestial/backdrop.js';
+import { generateGalaxy } from './map/galaxyGen.js';
+import { childSeed } from './map/cosmosSeeds.js';
+import {
+  DEFAULT_UNIVERSE_SEED,
+  universeLocation,
+  withGalaxy,
+  withSystem,
+  locationFromParams,
+  locationToParams,
+} from './map/cosmosSpine.js';
+import { queryUniverse } from './map/universeGen.js';
 import { drawText } from '../ui/pixelText.js';
+import {
+  getSchematicBundle,
+  drawSchematic,
+  fitView,
+  hitTest,
+  focusPanX,
+  clampPanX,
+} from './map/schematicRender.js';
+import { scaleFor, realMeters } from './scale.js';
+import { ROCK_TUNING } from './celestial/rocky.js';
+import { ICE_TUNING } from './celestial/ice.js';
+import { SCORCHED_TUNING } from './celestial/scorched.js';
+import { TEMPERATE_TUNING } from './celestial/temperate.js';
+import { GAS_TUNING } from './celestial/gasGiant.js';
+import { STAR_TUNING } from './celestial/star.js';
+import { STATION_TUNING } from './celestial/station.js';
+import { STARGATE_TUNING } from './celestial/stargate.js';
+import {
+  generateShipGrids,
+  sanitizeSpec,
+  randomShipSpec,
+  SHIP_ARCHETYPES,
+  makeShipPalette,
+  computeLayout,
+} from '../sprite/ship/index.js';
+import { HP_REACH, HP_POD } from '../sprite/ship/anatomy.js';
+import { HP_BAY_Y } from '../sprite/ship/modules.js';
 
 export class FlightScene extends Scene {
   constructor() {
     super('flight');
-    this.fullRes = false; // uses the virtual buffer (like the real flight will)
-    this.system = null;
-    this._t = 0;
+    this.fullRes = false; // uses the runtime's virtual buffer (VIRTUAL_H)
   }
 
-  enter(game) {
-    this._t = 0;
-    // rebuild the system from the location's systemSeed (seed-derived, not stored)
-    const s =
-      game.location && game.location.systemSeed != null ? game.location.systemSeed >>> 0 : null;
-    this.system = s != null ? getSystem(s) : null;
+  // All flight state + functions live inside _setup as closure vars/fns, exactly
+  // as the prototype had them at module scope. ctx/W/H are closure vars refreshed
+  // by render() via the exposed setCtx.
+  _setup(ctx0, W0, H0) {
+    const self = this;
+    // ── runtime-provided draw context (refreshed each frame) ──
+    let ctx = ctx0;
+    let W = W0;
+    let H = H0;
+
+    // Flight constants — flight model is now 1:1 with the Ship Tuner (joystick
+    // steering via turnRate; swipe only throttles). SWIPE fixed; the rest tunable.
+    const SWIPE_THRESHOLD = 30;
+    const TUNING = {
+      CRUISE_SPEED: 0.6,
+      PULSE_SPEED: 1.5,
+      ROTATE_RATE: 0.001, // heading change per (stick_input * delta_ms)
+      TURN_SMOOTH: 0.2, // turn-rate easing: lower = heavier, 1 = instant
+      SPEED_LERP: 0.03, // speed easing toward target
+      MOVE_SCALE: 0.01, // world units per (speed*delta_ms)
+      SHIP_ACCEL: 0.009,
+      SHIP_DRAG: 0.91,
+      SHIP_MAX_VEL: 1.3,
+      SHIP_RETURN: 0.006,
+      BODY_SIZE: 0.012, // sqrt-compressed body scale (×sqrt(real metre radius))
+      // Procedural ship + plume (ported 1:1 from the Ship Tuner, baked values).
+      SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
+      SHIP_Y_FRAC: 0.62, // ship vertical anchor (fraction of buffer height)
+      SHIP_BANK: 0.25, // how far the ship banks when strafing/turning (radians)
+      OFF_X: 0.35, // max lateral ship screen offset (fraction of W) - for the bank lean
+      OFF_Y: 0.15, // max vertical ship screen offset (fraction of H)
+      OFF_Y_LOW: 0.65, // lowest the ship may drift (fraction of H)
+      TRAIL_RATE: 0, // ember-tail density (with speed)
+      TRAIL_LEN: 30, // plume length in px (with speed)
+      TRAIL_X: 0, // lateral nudge on the auto-placed emitters (px)
+      TRAIL_Y: 0, // depth nudge on the auto-placed emitters (px)
+      TRAIL_W: 1, // plume width multiplier (x the nozzle radius)
+      TRAIL_BEND: 3.9, // how far the plume angles when strafing
+      STREAK: 5, // dust motion-streak length (x per-frame screen motion)
+      FIELD_Z: 15, // dust vertical thickness
+      PULSE_SHAKE: 2, // camera rumble amplitude at full speed (px)
+      SKY_PARALLAX: 0.12, // how much the distant sky pans with heading (0 = fixed)
+      // ── Ship combat (ported 1:1 from the Ship Tuner COMBAT mode) ──
+      TARGET_COUNT: 3, // how many enemy ships in play
+      ENGAGE_RANGE: 40, // world units: closing inside this starts the ease-in
+      ENGAGE_BLEND_MS: 600, // ease-in duration: approach -> framed duel
+      DUEL_START_RANGE: 24, // duel opening / locked close range
+      FIRE_RATE: 8, // player auto-fire shots/sec in a duel
+      PULSE_TRAVEL_MS: 130, // time a pulse bolt takes to reach the enemy
+      PULSE_LEN: 26, // length of a pulse bolt streak (px)
+      ENEMY_FIRE_RATE: 1.5, // incoming bullets/sec (placeholder enemy fire)
+      BULLET_SPEED: 90, // incoming bullet speed, screen px/sec
+      HIT_RADIUS: 7, // screen px: how close a bullet must get to tag the ship
+      FLANK_RATE: 1.3, // rad/sec around the enemy at full lean
+      FLANK_DEADZONE: 0.12, // lean under this is pure dodge; beyond eases into flank
+      FRONT_ARC: 0.9, // |flankAngle| under this shows the enemy FRONT
+      REAR_ARC: 0.9, // |flankAngle| within this of PI shows the REAR (side between)
+      ENEMY_Y_FRAC: 0.3, // framed-enemy vertical anchor (fraction of buffer H)
+      ENEMY_SCALE_REF: 54, // enemy sprite scale = REF / range
+      ENEMY_SCALE_MIN: 1.2,
+      ENEMY_SCALE_MAX: 5,
+      APPROACH_SCALE_MIN: 0.4, // smallest the enemy renders far off in the approach
+      ENEMY_BLIP_CLIP: 28.8, // approach blips past this projected depth are dropped (FIELD_CLIP*2.4)
+    };
+    const clmp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    // ── State (faithful to SpaceScene.init) ──
+    let seed = getDefaultSeed();
+    let system = null;
+
+    // ── Cosmos location (Shell Arc spine) ──────────────────────────────────
+    // The flight scene sits at a real place in the one cosmos:
+    //   universeSeed -> galaxySeed (a real universe node) -> systemSeed -> body.
+    // Entered from the galaxy map, the map hands us the full location via URL
+    // params (u/g/s). Standalone, we synthesize a real one: pick a universe
+    // galaxy near origin, then one of ITS system nodes as the system seed —
+    // so even standalone flight is a genuine child of a real galaxy (no more
+    // inverting `childSeed(systemSeed, 0x5a1)` to fake a parent).
+    let location = null; // { universeSeed, galaxySeed, systemSeed, bodyId? }
+
+    // Pick a real universe galaxy (nearest origin) for a default location.
+    function defaultGalaxyNode(uSeed) {
+      const CH = 3; // wider than galaxy spacing so we always find one
+      const cands = queryUniverse(uSeed >>> 0, -CH, -CH, CH, CH, 1);
+      let best = cands[0] || null;
+      let bd = 1e9;
+      for (const n of cands) {
+        const d = n.x * n.x + n.y * n.y;
+        if (d < bd) {
+          bd = d;
+          best = n;
+        }
+      }
+      return best;
+    }
+
+    // Resolve the location for this page: URL params if present, else a real
+    // synthesized one. Returns a location guaranteed to carry universe+galaxy,
+    // and a systemSeed (the one to load) — a real node of that galaxy.
+    function resolveLocation() {
+      const q = typeof window !== 'undefined' ? window.location.search : '';
+      const parsed = locationFromParams(q);
+      // map handoff: carries g (real galaxy) + s (a node of it)
+      if (parsed.galaxySeed != null && parsed.systemSeed != null) {
+        return {
+          location: {
+            universeSeed: parsed.universeSeed >>> 0,
+            galaxySeed: parsed.galaxySeed >>> 0,
+            systemSeed: parsed.systemSeed >>> 0,
+            bodyId: parsed.bodyId,
+          },
+          systemSeed: parsed.systemSeed >>> 0,
+        };
+      }
+      // standalone: synthesize a real location from a universe galaxy + a node
+      const uSeed = parsed.universeSeed != null ? parsed.universeSeed >>> 0 : DEFAULT_UNIVERSE_SEED;
+      const node = defaultGalaxyNode(uSeed);
+      if (node) {
+        const gx = generateGalaxy(node.galaxySeed >>> 0);
+        // a non-core node so the player isn't sitting in the central black hole
+        const sysNode = gx.nodes.find((n) => !n['core']) || gx.nodes[0];
+        const loc = withSystem(
+          withGalaxy(universeLocation(uSeed), node.galaxySeed),
+          sysNode.systemSeed,
+        );
+        return { location: loc, systemSeed: sysNode.systemSeed >>> 0 };
+      }
+      // last-resort fallback: keep the registry default, no real galaxy
+      const loc = universeLocation(uSeed);
+      return { location: loc, systemSeed: getDefaultSeed() >>> 0 };
+    }
+
+    let worldObjects = [];
+    let nearbyTarget = null;
+    let lockedTargetId = null; // body the player plotted on the system map (schematic)
+
+    // ── In-flight system map (schematic overlay: open → plot → lock → close) ──
+    const map = {
+      open: false,
+      bundle: null, // getSchematicBundle for the current system
+      panPx: 0,
+      panTarget: null, // ease panPx toward this when a body is focused
+      zoom: 2.2,
+      selectedId: null, // highlighted in the overlay (becomes lockedTargetId on close)
+      view: null, // last fitView (for hit-testing taps)
+      drag: { active: false, pointerId: null, lastX: 0, moved: false, downX: 0, downY: 0 },
+    };
+
+    // ── Galaxy sky: the procedural panorama backdrop, tinted by the galaxy this
+    // system sits in, with the galaxy's other systems painted as real stars
+    // (nearer = brighter). The galaxy is now the REAL one from the cosmos
+    // location (a genuine universe node), not a stand-in derived from the
+    // system seed. Rebuilt per system, blitted each frame.
+    let skyPano = null;
+    function buildSky() {
+      // the real galaxy this system belongs to (location.galaxySeed is a node
+      // of the universe field); fall back to the system seed only if unset.
+      const galaxySeed =
+        location && location.galaxySeed != null
+          ? location.galaxySeed >>> 0
+          : childSeed(seed >>> 0, 0x5a1);
+      const galaxy = generateGalaxy(galaxySeed);
+      // place the viewer at THIS system's node if we can find it (so neighbour
+      // directions are truthful), else a deterministic node.
+      let vi = -1;
+      if (location && location.systemSeed != null) {
+        vi = galaxy.nodes.findIndex((n) => n.systemSeed >>> 0 === location.systemSeed >>> 0);
+      }
+      if (vi < 0) {
+        vi = galaxy.nodes.length
+          ? Math.floor(((galaxySeed % 9973) / 9973) * galaxy.nodes.length) % galaxy.nodes.length
+          : 0;
+      }
+      const viewerPos = galaxy.nodes.length ? galaxy.nodes[vi] : { x: 0, y: 0 };
+      const neighbors = galaxy.nodes.filter((_, i) => i !== vi);
+      // wider than the screen so the subtle heading parallax has room to pan
+      // without the wrap seam showing; neighbours spread across the full 360.
+      const PW = Math.max(720, W * 3);
+      skyPano = renderPanorama(PW, H, seed >>> 0, { galaxy, neighbors, viewerPos });
+    }
+    const S = {
+      worldX: 0,
+      worldY: 0,
+      angle: 0,
+      turnRate: 0, // current heading-change rate (eased toward the stick target)
+      angVel: 0,
+      speedState: 0,
+      speed: 0,
+      shipOffX: 0,
+      shipOffY: 0,
+      shipVelX: 0,
+      shipVelY: 0,
+      tick: 0,
+      shipRot: 0,
+      combatLean: 0, // smoothed strafe lean for the duel bank
+    };
+
+    // ── Ship combat state (ported 1:1 from the Ship Tuner COMBAT mode) ──
+    let mode = 'flight'; // 'flight' = free flight; 'combat' = enemies spawned, can engage
+
+    // ── Orbit nav (ported 1:1 from project-starfire SpaceScene orbit mode) ──
+    // When a body is nearby you can ORBIT it: the ship rides the body at the
+    // offset captured on entry (worldX = body.x + orbitOffX), faces it, speed 0 —
+    // so as the body orbits the star, the ship orbits along with it. Steering /
+    // throttle / joystick are inert while orbiting. A contextual LAND/DOCK action
+    // appears (inert placeholder for now — the ground/dock handoff is a later arc).
+    let orbiting = false;
+    let orbitTargetId = null;
+    let orbitOffX = 0;
+    let orbitOffY = 0;
+
+    let deploy = 0; // 0 stowed .. 1 hardpoints fully out (eases in step)
+    let deployTarget = 0;
+    let targets = [];
+    let activeTarget = -1; // the enemy you auto-fire at (the duel opponent)
+    let engaged = false; // in a stationary head-to-head duel (committed, no disengage)
+    const combatMode = 'duel'; // 'duel' = flank/orbit (single/boss); 'lane' = fixed lane
+    let fireTimer = 0;
+    let shots = []; // outgoing pulse bolts { hp, p }
+    let enemyShots = []; // incoming bullets to dodge { x, y, vx, vy, life } (screen space)
+    let enemyFireTimer = 0;
+    let hitFlash = 0;
+    let hits = 0;
+    let flankAngle = 0; // azimuth around the enemy: 0 = its front, +/-PI = its rear
+    let range = 24; // duel range; scales the framed enemy + orbit radius
+    let enemyShip = null; // { spec, front, side, rear } of the locked opponent
+    let anchorX = 0; // the enemy's world point; the camera orbits this in a duel
+    let anchorY = 0;
+    let orbitBase = 0; // ship's starting angle around the anchor (flankAngle adds to it)
+    let engaging = false; // mid ease-in
+    let engageBlend = 0;
+    let engageFromRange = 0;
+    let engageFromAngle = 0;
+    let engageFromSX = 0;
+    let engageFromSY = 0;
+    const enemyOff = document.createElement('canvas');
+    const enemyOffCtx = enemyOff.getContext('2d');
+    // Prev-frame camera, for dust motion-streaks (radial when cruising, lateral when
+    // turning/flanking). Reset to null on heading snaps so the snap doesn't streak.
+    let prevCamX = null,
+      prevCamY = null,
+      prevCamAngle = null;
+
+    // ── Procedural ship sprite + plume (ported 1:1 from the Ship Tuner) ──
+    const spec = sanitizeSpec(SHIP_ARCHETYPES[3].spec); // Striker (armed: 2 wing hardpoints)
+    let plumeRamp = ['#173a86', '#2a5ad0', '#4f8dff', '#9fd8ff', '#ffffff'];
+    let shipEmitters = []; // per-ship plume emitter offsets (grid cells)
+    let shipHardpoints = []; // per-ship weapon pod-tip offsets (grid cells)
+    const embers = [];
+    const EMBER_MAX = 160;
+    let plumeTick = 0;
+    const frameDt = 16;
+    const off = document.createElement('canvas');
+    const offCtx = off.getContext('2d');
+    function paintGridInto(cv, cx, g) {
+      if (cv.width !== g.width || cv.height !== g.height) {
+        cv.width = g.width;
+        cv.height = g.height;
+      }
+      const img = cx.createImageData(g.width, g.height);
+      const d = img.data;
+      for (const p of g.toFlatPixels()) {
+        const o = (p.row * g.width + p.col) * 4;
+        const c = p.c;
+        d[o] = parseInt(c.slice(1, 3), 16);
+        d[o + 1] = parseInt(c.slice(3, 5), 16);
+        d[o + 2] = parseInt(c.slice(5, 7), 16);
+        d[o + 3] = 255;
+      }
+      cx.putImageData(img, 0, 0);
+    }
+    function paintGrid(g) {
+      paintGridInto(off, offCtx, g);
+    }
+    function buildPlumeRamp(sp) {
+      const glow = makeShipPalette({
+        hull: sp.palette.hull,
+        accent: sp.palette.accent,
+        glass: sp.cockpit.tint,
+        glow: sp.engines.glow,
+      }).glow;
+      return [glow[0], glow[1], glow[3], glow[4], glow[5]]; // cold edge -> hot core
+    }
+    // Compute the player ship's plume emitters + weapon pod tips (grid-cell offsets)
+    // from the rear layout, exactly like the tuner's loadShip.
+    function loadShipSprite() {
+      plumeRamp = buildPlumeRamp(spec);
+      const rg = generateShipGrids(spec, {
+        phase: 0,
+        thrust: 0,
+        rcs: 'none',
+        deploy: 0,
+        damage: 0,
+        dead: false,
+      }).rear;
+      const lay = computeLayout(spec);
+      const GW = rg.width,
+        GH = rg.height,
+        ax = rg.anchorX;
+      shipEmitters = (lay.rear.nozzles || []).map((e) => ({
+        cgx: e.cx + ax + 0.5 - GW / 2,
+        cgy: GH / 2 - 0.5 - e.cy,
+        hw: e.r,
+      }));
+      shipHardpoints = [];
+      const wpn = spec.weapons;
+      if (wpn && wpn.style === 'hardpoint' && (wpn.count | 0) > 0) {
+        const r = lay.rear;
+        const yBay = Math.round(r.h * HP_BAY_Y);
+        const edge = Math.round(r.edgeAt(yBay));
+        for (const sgn of [-1, 1]) {
+          const room = (sgn < 0 ? r.anchorX : r.w - 1 - r.anchorX) - edge - HP_POD - 1;
+          const armLen = Math.max(1, Math.min(HP_REACH, room));
+          const end = sgn * (edge + armLen);
+          shipHardpoints.push({ cgx: end + ax + 0.5 - GW / 2, cgy: yBay + 0.5 - GH / 2 });
+        }
+      }
+    }
+    function currentRcs() {
+      if (joy.active) {
+        if (Math.abs(joy.inputX) >= Math.abs(joy.inputY)) {
+          if (joy.inputX > 0.3) return 'left';
+          if (joy.inputX < -0.3) return 'right';
+        } else {
+          if (joy.inputY < -0.3) return 'down';
+          if (joy.inputY > 0.3) return 'up';
+        }
+      }
+      return 'none';
+    }
+    function engineExits(sx, sy, rot) {
+      const sc = TUNING.SHIP_SCALE;
+      const c = Math.cos(rot),
+        s = Math.sin(rot);
+      const src = shipEmitters.length ? shipEmitters : [{ cgx: 0, cgy: 4, hw: 3 }];
+      return src.map((e) => {
+        const lx = e.cgx * sc + TUNING.TRAIL_X;
+        const ly = e.cgy * sc + TUNING.TRAIL_Y;
+        return {
+          x: sx + lx * c - ly * s,
+          y: sy + lx * s + ly * c,
+          r: Math.max(1, e.hw * sc * TUNING.TRAIL_W),
+        };
+      });
+    }
+    function pn(a) {
+      const s = Math.sin(a * 12.9898) * 43758.5453;
+      return s - Math.floor(s);
+    }
+    function drawPlume(dt, exits, rot, ign, velX) {
+      plumeTick += dt;
+      const PX = Math.max(2, Math.round(TUNING.SHIP_SCALE));
+      const dirX = -Math.sin(rot),
+        dirY = Math.cos(rot);
+      const perpX = dirY,
+        perpY = -dirX;
+      if (ign <= 0.02) return;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      const tphase = plumeTick * 0.03;
+      for (const e of exits) {
+        const len = (8 + ign * TUNING.TRAIL_LEN) * (0.92 + 0.08 * Math.sin(tphase * 1.7));
+        const steps = Math.max(1, Math.floor(len / PX));
+        for (let i = 0; i <= steps; i++) {
+          const d = i * PX;
+          const f = d / len;
+          const fl = 0.8 + 0.35 * pn(i * 1.7 + tphase);
+          const bend =
+            -velX * TUNING.TRAIL_BEND * f * f + (pn(i * 0.6 + tphase * 1.3) - 0.5) * PX * f;
+          const halfW = Math.max(0, e.r * (1 - f * 0.92) * fl * (0.55 + 0.45 * ign));
+          const diamond = Math.sin(f * Math.PI * 4 - tphase) > 0.55 ? 1.18 : 1;
+          for (let wv = -halfW; wv <= halfW; wv += PX) {
+            const rr = halfW > 0 ? Math.abs(wv) / halfW : 0;
+            const heat = (1 - f * 0.85) * diamond * (1 - rr * 0.7);
+            let tier;
+            if (heat > 0.85) tier = 4;
+            else if (heat > 0.62) tier = 3;
+            else if (heat > 0.38) tier = 2;
+            else if (heat > 0.18) tier = 1;
+            else tier = 0;
+            if (f > 0.8) tier = Math.max(0, tier - 1);
+            const px = e.x + dirX * d + perpX * (bend + wv);
+            const py = e.y + dirY * d + perpY * (bend + wv);
+            ctx.fillStyle = plumeRamp[tier];
+            ctx.fillRect(Math.floor(px / PX) * PX, Math.floor(py / PX) * PX, PX, PX);
+          }
+        }
+        const tipX = e.x + dirX * len,
+          tipY = e.y + dirY * len;
+        const emit = ign * TUNING.TRAIL_RATE * dt;
+        const n = Math.floor(emit) + (Math.random() < emit % 1 ? 1 : 0);
+        for (let k = 0; k < n && embers.length < EMBER_MAX; k++) {
+          const sp = 1.2 + Math.random() * 1.2;
+          embers.push({
+            x: tipX + perpX * (Math.random() - 0.5) * e.r,
+            y: tipY + perpY * (Math.random() - 0.5) * e.r,
+            vx: dirX * sp - velX * TUNING.TRAIL_BEND + perpX * (Math.random() - 0.5) * 0.8,
+            vy: dirY * sp + perpY * (Math.random() - 0.5) * 0.8,
+            life: 1,
+            decay: 1 / (110 + ign * 220),
+          });
+        }
+      }
+      for (let i = embers.length - 1; i >= 0; i--) {
+        const p = embers[i];
+        p.x += p.vx * dt * 0.06;
+        p.y += p.vy * dt * 0.06;
+        p.life -= p.decay * dt;
+        if (p.life <= 0) {
+          embers.splice(i, 1);
+          continue;
+        }
+        const tier = p.life > 0.6 ? 2 : p.life > 0.3 ? 1 : 0;
+        ctx.fillStyle = plumeRamp[tier];
+        ctx.fillRect(Math.floor(p.x / PX) * PX, Math.floor(p.y / PX) * PX, PX, PX);
+      }
+      ctx.restore();
+    }
+
+    function loadSystem(s, loc) {
+      seed = s >>> 0;
+      if (loc) location = loc;
+      system = getSystem(seed);
+      gameClock.reset();
+      S.worldX = system.spawn ? system.spawn.x : 0;
+      S.worldY = system.spawn ? system.spawn.y : system.bounds;
+      S.angle = system.spawnAngle != null ? system.spawnAngle : -Math.PI / 2;
+      S.turnRate = 0;
+      S.angVel = 0;
+      prevCamX = null; // heading snaps on spawn; skip the dust streak for one frame
+      S.speedState = 0;
+      S.speed = 0;
+      S.shipOffX = 0;
+      S.shipOffY = 0;
+      S.shipVelX = 0;
+      S.shipVelY = 0;
+      bodyRot.clear(); // body ids repeat across systems; don't carry phases over
+      worldObjects = computeOrbits(system, 0).map((o) => ({ ...o, x: o.worldX, y: o.worldY }));
+      // new system → drop any plotted target + cached map bundle + orbit
+      lockedTargetId = null;
+      orbiting = false;
+      orbitTargetId = null;
+      map.open = false;
+      map.bundle = null;
+      map.selectedId = null;
+      map.panPx = 0;
+      map.panTarget = null;
+      if (typeof syncMapBtn === 'function') syncMapBtn();
+      buildSky(); // galaxy-tinted panorama + neighbour stars for this system
+    }
+
+    // ── System map overlay control ──
+    function openMap() {
+      if (!system) return;
+      // build (or reuse) the schematic bundle for this system, fit it vertically
+      if (!map.bundle) map.bundle = getSchematicBundle(seed);
+      const bh = Math.max(1, map.bundle.layout.bounds.h);
+      map.zoom = Math.max(1.4, Math.min(3.0, (H - 12) / bh));
+      map.selectedId = lockedTargetId; // re-open shows the current lock
+      // centre on the locked body if there is one, else start at the spine left
+      if (lockedTargetId) {
+        const b = map.bundle.layout;
+        const node =
+          b.nodes.find((n) => n.id === lockedTargetId) ||
+          (b.star && b.star.id === lockedTargetId ? b.star : null) ||
+          (b.gate && b.gate.id === lockedTargetId ? b.gate : null);
+        map.panPx = node ? focusPanX(b.bounds, node.x, W, map.zoom, { focusFrac: 0.5 }) : 0;
+      } else {
+        map.panPx = 0;
+      }
+      map.panTarget = null;
+      map.panPx = clampPanX(map.panPx, map.bundle.layout.bounds, W, map.zoom);
+      map.open = true;
+      // drop any in-progress flight gesture so it can't resume stale on close
+      joy.active = false;
+      joy.pointerId = null;
+      joy.inputX = 0;
+      joy.inputY = 0;
+      swipe.active = false;
+      swipe.pointerId = null;
+      syncMapBtn();
+    }
+    function closeMap() {
+      // commit the highlighted body as the locked target (or clear if none)
+      lockedTargetId = map.selectedId;
+      map.open = false;
+      syncMapBtn();
+    }
+    function syncMapBtn() {
+      const btn = typeof document !== 'undefined' ? document.getElementById('map-btn') : null;
+      if (!btn) return;
+      btn.classList.toggle('on', map.open);
+      btn.textContent = map.open ? 'CLOSE MAP' : lockedTargetId ? 'MAP ●' : 'MAP';
+    }
+    function drawMap() {
+      if (!map.bundle) return;
+      // ease pan toward a focus target (set when a body is tapped)
+      if (map.panTarget !== null) {
+        const d = map.panTarget - map.panPx;
+        map.panPx += d * 0.18;
+        if (Math.abs(d) < 0.4) {
+          map.panPx = map.panTarget;
+          map.panTarget = null;
+        }
+      }
+      const view = fitView(map.bundle.layout.bounds, W, H, {
+        zoom: map.zoom,
+        align: 'left',
+        pad: 8,
+        panPxX: map.panPx,
+      });
+      map.view = view;
+      drawSchematic(ctx, map.bundle, view, W, H, { selectedId: map.selectedId });
+      // header strip (canvas pixel text — same font as flight HUD)
+      const sc = W < 360 ? 1 : 2;
+      drawText(ctx, `SYSTEM MAP  ${system.name}`, 4, 4, { scale: sc, color: '#7fd4ff' });
+      const hint = map.selectedId ? 'TAP MAP TO CLOSE · TARGET LOCKED' : 'TAP A BODY TO PLOT';
+      drawText(ctx, hint, 4, 4 + (7 * sc + 3), { scale: sc, color: '#cfe2f0' });
+    }
+
+    // ── Renderer (faithful forward-perspective projection) ──
+    function cellHash(cx, cy, i) {
+      let h = (cx * 374761 + cy * 668265 + i * 1013904223) >>> 0;
+      h = ((h >> 16) ^ h) * 0x45d9f3b;
+      h = ((h >> 16) ^ h) * 0x45d9f3b;
+      h = (h >> 16) ^ h;
+      return (h >>> 0) / 4294967296;
+    }
+
+    // Real celestial sprites, rendered LIVE every frame so they animate exactly
+    // like the class editor — rotation advances by each class's ROT_SPEED and
+    // `time` drives surface motion (gas bands, corona). renderBody defaults each
+    // renderer's own _TUNING when none is passed, so the DETAIL is already 1:1
+    // with the editor; we only add the per-frame rotation/time the editor uses.
+    // renderLitBody returns a SHARED canvas reused across calls, so within one
+    // frame each body must be drawn to the scene immediately after it renders
+    // (we draw inline in the projection loop — no cross-frame caching).
+    // Per-body rotation phase lives in bodyRot, advanced in step().
+    const bodyRot = new Map();
+    function bodySpec(obj, lightAngle) {
+      const spec = {
+        type: obj.type,
+        seed: hashStr(`${system.seed >>> 0}|${obj.id || obj.type}`),
+        rotation: bodyRot.get(obj.id) || 0,
+      };
+      spec.time = (spec.rotation || 0) * 30; // matches editor's rot*TIME_SCALE default
+      // light the disc from the star's on-screen direction so the lit hemisphere
+      // faces the star (emissive bodies ignore it). Omitted -> renderer default.
+      if (lightAngle != null) spec.lightAngle = lightAngle;
+      if (obj.type === 'planet') spec.planetType = obj.planetType;
+      if (obj.type === 'star') spec.classId = obj.class;
+      return spec;
+    }
+    function hashStr(s) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    // Physical scale: map a world object to its scale.js entry, so on-screen
+    // size reflects TRUE relative size (a gas giant dwarfs a moon; the star
+    // dwarfs all) instead of the old flat obj.size. See src/space/scale.js.
+    const SCALE_KEY = {
+      gas_giant: 'gas',
+      barren: 'rock',
+      ice: 'ice',
+      scorched: 'scorched',
+      temperate: 'temperate',
+    };
+    function bodyScaleEntry(obj) {
+      if (obj.type === 'planet') return scaleFor(SCALE_KEY[obj.planetType] || 'rock');
+      if (obj.type === 'moon') return scaleFor('moon');
+      if (obj.type === 'star') return scaleFor('star', obj.class);
+      if (obj.type === 'station') return scaleFor('station');
+      if (obj.type === 'stargate') return scaleFor('stargate');
+      return null;
+    }
+
+    // Body visual radius in WORLD units (sqrt-compressed scale.js radius; see the
+    // projection note). SINGLE SOURCE OF TRUTH: both the renderer (draw size) and
+    // the sim (collision / nearby) call this, so the body you SEE and the body
+    // you HIT are the same size. Station/gate are tiny in real metres; floor them
+    // so they stay visible & dockable. Fallback to obj.size for typeless bodies.
+    function bodyWorldRadius(obj) {
+      const entry = bodyScaleEntry(obj);
+      let r = entry ? Math.sqrt(realMeters(entry)) * TUNING.BODY_SIZE : obj.size || 4;
+      if (obj.type === 'station' || obj.type === 'stargate') r = Math.max(r, 8);
+      return r;
+    }
+
+    // Each class's ROT_SPEED (the editor advances rot by this * dt). Drives the
+    // per-body rotation phase so surfaces spin at the class-authored rate.
+    const PLANET_TUNING = {
+      gas_giant: GAS_TUNING,
+      barren: ROCK_TUNING,
+      ice: ICE_TUNING,
+      scorched: SCORCHED_TUNING,
+      temperate: TEMPERATE_TUNING,
+    };
+    function bodyRotSpeed(obj) {
+      let t = null;
+      if (obj.type === 'planet') t = PLANET_TUNING[obj.planetType];
+      else if (obj.type === 'moon') t = ROCK_TUNING;
+      else if (obj.type === 'star') t = STAR_TUNING;
+      else if (obj.type === 'station') t = STATION_TUNING;
+      else if (obj.type === 'stargate') t = STARGATE_TUNING;
+      return (t && t.ROT_SPEED) || 0;
+    }
+
+    function render() {
+      const camX = S.worldX,
+        camY = S.worldY,
+        camAngle = S.angle;
+      const cosA = Math.cos(camAngle),
+        sinA = Math.sin(camAngle);
+      const vpY = H * 0.28; // vanishing point
+      if (prevCamX === null) {
+        prevCamX = camX;
+        prevCamY = camY;
+        prevCamAngle = camAngle;
+      }
+
+      ctx.fillStyle = '#06080c';
+      ctx.fillRect(0, 0, W, H);
+
+      // Speed rumble: jitter the camera with velocity² (sells the pulse/boost).
+      const shakeAmp = TUNING.PULSE_SHAKE * Math.pow(S.speed / (TUNING.PULSE_SPEED || 1), 2);
+      ctx.save();
+      if (shakeAmp > 0.05)
+        ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
+
+      // ── Galaxy sky: nebula reflecting this system's galaxy + its neighbouring
+      // systems as stars. Pans only a SMALL fraction of heading (SKY_PARALLAX)
+      // so the distant sky drifts subtly as you turn rather than whipping past. ──
+      if (skyPano) {
+        drawPanoramaSlice(ctx, skyPano, -camAngle * TUNING.SKY_PARALLAX, W, H);
+      }
+
+      // ── Near-field dust: parallax motes that streak along their real screen-motion
+      // vector (radial cruising, lateral turning/flanking) so the WORLD carries the
+      // speed + flank read; a near fraction are shaded debris chunks (hero detail). ──
+      const CELL = 5,
+        DUST_PER_CELL = 3,
+        GRID_RANGE = 8;
+      const time = Date.now() / 1000; // dust twinkle phase
+      const cellX = Math.floor(camX / CELL),
+        cellY = Math.floor(camY / CELL);
+      const pCos = Math.cos(prevCamAngle),
+        pSin = Math.sin(prevCamAngle);
+      const projDust = (px, py, pz, cxw, cyw, cc, ss) => {
+        const ddx = px - cxw,
+          ddy = py - cyw;
+        const vx = ddx * ss - ddy * cc;
+        const vy = ddx * cc + ddy * ss;
+        if (vy < 0.3) return null;
+        return {
+          x: W / 2 + (vx / vy) * W * 0.45,
+          y: vpY + (H * 0.35) / vy + (pz / vy) * H * 0.25,
+          vy,
+        };
+      };
+      for (let cy = cellY - GRID_RANGE; cy <= cellY + GRID_RANGE; cy++) {
+        for (let cx = cellX - GRID_RANGE; cx <= cellX + GRID_RANGE; cx++) {
+          for (let i = 0; i < DUST_PER_CELL; i++) {
+            const px = (cx + cellHash(cx, cy, i * 4)) * CELL;
+            const py = (cy + cellHash(cx, cy, i * 4 + 1)) * CELL;
+            const pz = (cellHash(cx, cy, i * 4 + 2) - 0.5) * TUNING.FIELD_Z;
+            const now = projDust(px, py, pz, camX, camY, cosA, sinA);
+            if (!now || now.vy > 10) continue;
+            if (now.x < -4 || now.x > W + 4 || now.y < -4 || now.y > H * 0.8) continue;
+            const vy = now.vy;
+            const bBase = 100 + cellHash(cx, cy, i * 4 + 7) * 155;
+            const tw = 0.78 + 0.22 * Math.sin(time * (1 + cellHash(cx, cy, i * 4 + 5) * 2) + px);
+            const b = Math.min(255, Math.floor(bBase * Math.min(1, 1.5 / vy) * tw));
+            if (b < 15) continue;
+            const tint = cellHash(cx, cy, i * 4 + 9) < 0.12; // warm/ice fleck
+            const col = (k) => {
+              k = Math.max(0, Math.min(255, Math.floor(k)));
+              return tint
+                ? `rgb(${k},${Math.floor(k * 0.82)},${Math.floor(k * 0.55)})`
+                : `rgb(${Math.floor(k * 0.8)},${Math.floor(k * 0.9)},${k})`;
+            };
+            const ix = Math.floor(now.x),
+              iy = Math.floor(now.y);
+            // Motion-blur streak along the screen-motion vector.
+            const prev = projDust(px, py, pz, prevCamX, prevCamY, pCos, pSin);
+            if (prev) {
+              const mvx = now.x - prev.x,
+                mvy = now.y - prev.y;
+              const mlen = Math.hypot(mvx, mvy);
+              const sl = Math.min(20, mlen * TUNING.STREAK);
+              if (sl >= 1) {
+                const ux = mvx / mlen,
+                  uy = mvy / mlen;
+                const steps = Math.round(sl);
+                for (let ts = steps; ts >= 1; ts--) {
+                  ctx.fillStyle = col(b * (1 - (ts / steps) * 0.7));
+                  ctx.fillRect(Math.floor(now.x - ux * ts), Math.floor(now.y - uy * ts), 1, 1);
+                }
+              }
+            }
+            // Head: a crafted shaded debris chunk for a near fraction, else a speck.
+            const chunk = vy < 4.5 && cellHash(cx, cy, i * 4 + 11) < 0.16;
+            if (chunk) {
+              ctx.fillStyle = col(b * 0.45); // shadow side
+              ctx.fillRect(ix, iy + 1, 2, 1);
+              ctx.fillRect(ix + 1, iy, 1, 1);
+              ctx.fillStyle = col(b); // body
+              ctx.fillRect(ix, iy, 1, 1);
+              ctx.fillStyle = col(b + 50); // lit corner glint
+              ctx.fillRect(ix, iy, 1, 1);
+              if (vy < 2.2) {
+                ctx.fillStyle = col(b * 0.7);
+                ctx.fillRect(ix - 1, iy, 1, 1);
+              }
+            } else {
+              const sz = vy < 3 ? 2 : 1;
+              ctx.fillStyle = col(b);
+              ctx.fillRect(ix, iy, sz, sz);
+              if (vy < 3.5) {
+                ctx.fillStyle = col(b * 0.5);
+                ctx.fillRect(ix, iy - 1, 1, 1);
+              }
+            }
+          }
+        }
+      }
+
+      // ── Orbit lines (projected) ──
+      const orbitLines = [];
+      for (const p of system.planets) {
+        orbitLines.push({ cx: system.center.x, cy: system.center.y, radius: p.orbitRadius });
+        if (p.moon) {
+          const pObj = worldObjects.find((o) => o.id === p.id);
+          if (pObj) orbitLines.push({ cx: pObj.x, cy: pObj.y, radius: p.moon.orbitRadius });
+        }
+      }
+      // stargate sits at a fixed point (doesn't orbit), but draw the ring it
+      // rests on so it reads like the other bodies on the map.
+      if (system.stargate) {
+        const dx = system.stargate.x - system.center.x;
+        const dy = system.stargate.y - system.center.y;
+        orbitLines.push({
+          cx: system.center.x,
+          cy: system.center.y,
+          radius: Math.hypot(dx, dy),
+        });
+      }
+      ctx.strokeStyle = 'rgba(232, 228, 216, 0.04)';
+      ctx.lineWidth = 1;
+      for (const orbit of orbitLines) {
+        const ocx = orbit.cx - camX,
+          ocy = orbit.cy - camY;
+        ctx.beginPath();
+        let started = false;
+        for (let a = 0; a < Math.PI * 2; a += 0.1) {
+          const px = ocx + Math.cos(a) * orbit.radius;
+          const py = ocy + Math.sin(a) * orbit.radius;
+          const vx = px * sinA - py * cosA;
+          const vy = px * cosA + py * sinA;
+          if (vy < 0.5) {
+            started = false;
+            continue;
+          }
+          const sxp = W / 2 + (vx / vy) * W * 0.45;
+          const syp = vpY + (H * 0.35) / vy;
+          if (!started) {
+            ctx.moveTo(sxp, syp);
+            started = true;
+          } else ctx.lineTo(sxp, syp);
+        }
+        ctx.stroke();
+      }
+
+      // ── World objects (projected, far-to-near). Real sprites, live-rendered ──
+      // Size from scale.js TRUE radius (sqrt-compressed), not the old flat
+      // obj.size, so a gas giant dwarfs a moon and the star dwarfs all — the
+      // editor's physical ordering. Station/gate are tiny in real metres; floor
+      // them so they stay visible & dockable.
+      const projected = [];
+      for (const obj of worldObjects) {
+        const dx = obj.x - camX,
+          dy = obj.y - camY;
+        const vx = dx * sinA - dy * cosA;
+        const vy = dx * cosA + dy * sinA;
+        if (vy < 0.3) continue;
+        const screenX = W / 2 + (vx / vy) * W * 0.45;
+        const screenY = vpY + (H * 0.35) / vy;
+        // visual radius from scale.js (shared with collision — see bodyWorldRadius)
+        const worldR = bodyWorldRadius(obj);
+        // perspective: world radius -> screen px (same 1/vy law as positions)
+        const drawSize = Math.max(1, Math.round(((worldR * 2) / vy) * W * 0.45 * 0.5));
+        // cull by the body's full EXTENT, not its centre — a big near body whose
+        // centre sits low still fills the upper screen and must be drawn.
+        if (screenX + drawSize < 0 || screenX - drawSize > W) continue;
+        if (screenY + drawSize < 0 || screenY - drawSize > H) continue;
+        projected.push({ obj, screenX, screenY, drawSize, vy });
+      }
+      projected.sort((a, b) => b.vy - a.vy);
+      // Project the STAR's position independently of the cull, so bodies stay
+      // lit from the star even when the star itself is off-screen/behind the
+      // camera (otherwise lighting would snap to default as you fly past it).
+      let starScreen = null;
+      if (system.center) {
+        const sdx = system.center.x - camX,
+          sdy = system.center.y - camY;
+        const svx = sdx * sinA - sdy * cosA;
+        const svy = sdx * cosA + sdy * sinA;
+        // use a small epsilon so a star directly behind still gives a stable dir
+        const sv = Math.abs(svy) < 0.05 ? (svy < 0 ? -0.05 : 0.05) : svy;
+        starScreen = { x: W / 2 + (svx / sv) * W * 0.45, y: vpY + (H * 0.35) / sv };
+      }
+      for (const p of projected) {
+        const { obj, screenX, screenY, drawSize } = p;
+        const [r, g, b] = obj.color || [200, 200, 200];
+
+        // asteroids: tiny speck (renderer is overkill at this size)
+        if (obj.type === 'asteroid') {
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillRect(Math.floor(screenX), Math.floor(screenY), 1, 1);
+          continue;
+        }
+
+        // light angle = on-screen direction from this body toward the star
+        // (degrees, +x right / +y down — the disc convention in renderLitBody)
+        let lightAngle = null;
+        if (starScreen && obj.type !== 'star') {
+          lightAngle = (Math.atan2(starScreen.y - screenY, starScreen.x - screenX) * 180) / Math.PI;
+        }
+
+        // live render at the body's current rotation/time (animated, 1:1 editor)
+        const res = renderBody(bodySpec(obj, lightAngle));
+        if (!res || !res.canvas) {
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.beginPath();
+          ctx.arc(screenX, screenY, Math.max(1, drawSize / 2), 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
+
+        if (obj.type === 'star') {
+          const grad = ctx.createRadialGradient(
+            screenX,
+            screenY,
+            drawSize * 0.3,
+            screenX,
+            screenY,
+            drawSize * 1.1,
+          );
+          grad.addColorStop(0, `rgba(${r},${g},${b},0.5)`);
+          grad.addColorStop(0.5, `rgba(${r},${g},${b},0.2)`);
+          grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(
+            screenX - drawSize * 1.2,
+            screenY - drawSize * 1.2,
+            drawSize * 2.4,
+            drawSize * 2.4,
+          );
+        }
+
+        const d = Math.max(2, drawSize);
+        ctx.drawImage(res.canvas, Math.round(screenX - d / 2), Math.round(screenY - d / 2), d, d);
+      }
+
+      drawTargetMarker(camX, camY, cosA, sinA, vpY);
+      drawShip((Date.now() / 640) % 1);
+      if (mode === 'combat') drawCombat();
+      ctx.restore(); // end speed-rumble transform
+      prevCamX = camX;
+      prevCamY = camY;
+      prevCamAngle = camAngle;
+      drawHud();
+    }
+
+    // ── Locked-target guidance (slice 2) ──
+    // The body plotted on the system map (lockedTargetId) gets an on-screen
+    // reticle when it's in view, or an edge chevron pointing toward it when it's
+    // off-screen / behind. Distance + steer cue go in the HUD. The body orbits,
+    // so it's looked up live in worldObjects each frame.
+    function lockedTargetInfo() {
+      if (!lockedTargetId) return null;
+      const t = worldObjects.find((o) => o.id === lockedTargetId);
+      if (!t) return null;
+      return t;
+    }
+    function drawTargetMarker(camX, camY, cosA, sinA, vpY) {
+      const t = lockedTargetInfo();
+      if (!t) return;
+      const dx = t.x - camX,
+        dy = t.y - camY;
+      const vx = dx * sinA - dy * cosA;
+      const vy = dx * cosA + dy * sinA;
+      const inFront = vy > 0.3;
+
+      // true projected screen point when in front; for behind, fall to a bottom
+      // edge position on the side the target lies (vx sign).
+      let tx, ty;
+      if (inFront) {
+        tx = W / 2 + (vx / vy) * (W * 0.45);
+        ty = vpY + (H * 0.35) / vy;
+      } else {
+        tx = vx >= 0 ? W : 0;
+        ty = H * 0.8;
+      }
+      const margin = 16;
+      const onScreen = inFront && tx >= margin && tx <= W - margin && ty >= margin && ty <= H * 0.8;
+      const cx = Math.max(margin, Math.min(W - margin, tx));
+      const cy = Math.max(margin, Math.min(H * 0.8, ty));
+      const col = '#7df2c0'; // nav green
+
+      if (onScreen) {
+        // corner-bracket reticle around the target
+        const r = 9;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1;
+        const corner = (ox, oy, dxs, dys) => {
+          ctx.beginPath();
+          ctx.moveTo(cx + ox, cy + oy + dys);
+          ctx.lineTo(cx + ox, cy + oy);
+          ctx.lineTo(cx + ox + dxs, cy + oy);
+          ctx.stroke();
+        };
+        corner(-r, -r, 4, 4);
+        corner(r, -r, -4, 4);
+        corner(-r, r, 4, -4);
+        corner(r, r, -4, -4);
+      } else {
+        // chevron at the clamped edge, pointing toward the true target point
+        const ang = Math.atan2(ty - H * 0.42, tx - W / 2);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ang);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-5, -5);
+        ctx.lineTo(-5, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // ── Ship combat layer (ported 1:1 from the Ship Tuner) ──
+    // Screen positions of the deployed weapon pods, in the ship's local frame.
+    function playerHardpoints(sx, sy, rot) {
+      const sc = TUNING.SHIP_SCALE;
+      const c = Math.cos(rot),
+        s = Math.sin(rot);
+      return shipHardpoints.map((e) => {
+        const lx = e.cgx * sc,
+          ly = e.cgy * sc;
+        return { x: sx + lx * c - ly * s, y: sy + lx * s + ly * c };
+      });
+    }
+    function spawnTarget(i) {
+      const ahead = 50 + Math.random() * 60;
+      const lateral = (Math.random() - 0.5) * 26;
+      const ca = Math.cos(S.angle),
+        sa = Math.sin(S.angle);
+      const eg = generateShipGrids(randomShipSpec((Math.random() * 1e9) | 0), {});
+      targets[i] = {
+        wx: S.worldX + ca * ahead - sa * lateral,
+        wy: S.worldY + sa * ahead + ca * lateral,
+        ship: { spec: eg.spec, front: eg.front, side: eg.side, rear: eg.rear },
+      };
+    }
+    function initTargets() {
+      targets = [];
+      const n = Math.round(TUNING.TARGET_COUNT);
+      for (let i = 0; i < n; i++) spawnTarget(i);
+      activeTarget = -1;
+      engaged = false;
+      shots = [];
+      enemyShots = [];
+      hits = 0;
+      hitFlash = 0;
+      flankAngle = 0;
+      range = TUNING.DUEL_START_RANGE;
+      enemyShip = null;
+      engaging = false;
+      engageBlend = 0;
+    }
+    function targetMetric(t) {
+      const ca = Math.cos(S.angle),
+        sa = Math.sin(S.angle);
+      const ddx = t.wx - S.worldX,
+        ddy = t.wy - S.worldY;
+      const vx = ddx * sa - ddy * ca;
+      const vy = ddx * ca + ddy * sa;
+      return { range: Math.hypot(ddx, ddy), bearing: Math.atan2(vx, vy), vy };
+    }
+    function pickNearestFront() {
+      let best = -1,
+        bestR = Infinity;
+      for (let i = 0; i < targets.length; i++) {
+        const m = targetMetric(targets[i]);
+        if (m.vy > 0 && m.range < bestR) {
+          bestR = m.range;
+          best = i;
+        }
+      }
+      return best;
+    }
+    function angleLerp(a, b, t) {
+      const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      return a + d * t;
+    }
+    // INSTANT engage (used when switching targets mid-duel).
+    function startDuel() {
+      const t = targets[activeTarget];
+      if (!t) return;
+      anchorX = t.wx;
+      anchorY = t.wy;
+      S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+      S.turnRate = 0;
+      S.angVel = 0;
+      prevCamX = null; // heading snaps on target switch; skip the streak one frame
+      engaging = false;
+      engaged = true;
+      enemyShots = [];
+      enemyFireTimer = 0;
+      flankAngle = 0;
+      range = TUNING.DUEL_START_RANGE;
+      orbitBase = Math.atan2(S.worldY - anchorY, S.worldX - anchorX);
+      enemyShip = t.ship;
+      if (S.speedState < 1) S.speedState = 1;
+    }
+    // SMOOTH engage (the approach path).
+    function beginEngage() {
+      const t = targets[activeTarget];
+      if (!t) return;
+      anchorX = t.wx;
+      anchorY = t.wy;
+      orbitBase = Math.atan2(S.worldY - anchorY, S.worldX - anchorX);
+      engageFromRange = Math.hypot(S.worldX - anchorX, S.worldY - anchorY);
+      engageFromAngle = S.angle;
+      const p = projTarget(t);
+      engageFromSX = p ? p.x : W / 2;
+      engageFromSY = p ? p.y : H * TUNING.ENEMY_Y_FRAC;
+      if (S.speedState < 1) S.speedState = 1;
+      flankAngle = 0;
+      enemyShip = t.ship;
+      engaging = true;
+      engageBlend = 0;
+    }
+    function finishEngage() {
+      engaging = false;
+      engaged = true;
+      engageBlend = 0;
+      range = TUNING.DUEL_START_RANGE;
+      flankAngle = 0;
+      enemyShots = [];
+      enemyFireTimer = 0;
+    }
+    function switchTarget() {
+      if (!targets.length) return;
+      for (let k = 1; k <= targets.length; k++) {
+        const idx = (activeTarget + k + targets.length) % targets.length;
+        if (idx === activeTarget) continue;
+        if (engaged || engaging || targetMetric(targets[idx]).vy > 0) {
+          activeTarget = idx;
+          if (engaged) startDuel();
+          else if (engaging) beginEngage();
+          return;
+        }
+      }
+    }
+    function combatStep(dt) {
+      if (!targets.length) initTargets();
+      for (let i = 0; i < targets.length; i++) {
+        if ((engaged || engaging) && i === activeTarget) continue;
+        const m = targetMetric(targets[i]);
+        if (m.vy < -8 || m.range > 180) spawnTarget(i);
+      }
+      if (!engaged && !engaging) {
+        if (activeTarget < 0 || activeTarget >= targets.length) activeTarget = pickNearestFront();
+        if (activeTarget >= 0 && targetMetric(targets[activeTarget]).range < TUNING.ENGAGE_RANGE) {
+          beginEngage();
+        }
+      }
+      if (activeTarget < 0) {
+        engaged = false;
+        engaging = false;
+      }
+
+      if (engaging && activeTarget >= 0) {
+        // EASE-IN: dolly the camera in along the approach radial, ease the heading onto
+        // the enemy. World streams toward the anchor so dust + plume keep flowing.
+        S.speedState = 1;
+        engageBlend = Math.min(1, engageBlend + dt / TUNING.ENGAGE_BLEND_MS);
+        const e = engageBlend;
+        const eased = e * e * (3 - 2 * e);
+        range = engageFromRange + (TUNING.DUEL_START_RANGE - engageFromRange) * eased;
+        S.worldX = anchorX + Math.cos(orbitBase) * range;
+        S.worldY = anchorY + Math.sin(orbitBase) * range;
+        const faceAngle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+        S.angle = angleLerp(engageFromAngle, faceAngle, eased);
+        S.turnRate = 0;
+        S.angVel = 0;
+        const leanTarget = joy.active ? joy.inputX : 0;
+        S.combatLean += (leanTarget - S.combatLean) * 0.15;
+        if (engageBlend >= 1) finishEngage();
+      } else if (engaged && activeTarget >= 0) {
+        S.speedState = 1;
+        range = TUNING.DUEL_START_RANGE;
+        if (combatMode === 'duel') {
+          // FLANK DUEL: camera orbits the enemy's world anchor; flank sweeps it around
+          // (stars + dust pan), enemy stays screen-anchored (facing front/side/rear).
+          const lat = joy.active ? joy.inputX : 0;
+          const flankInput = Math.abs(lat) < TUNING.FLANK_DEADZONE ? 0 : lat;
+          S.combatLean += (lat - S.combatLean) * 0.15;
+          flankAngle += (flankInput * TUNING.FLANK_RATE * dt) / 1000;
+          flankAngle = ((flankAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const orbitAngle = orbitBase + flankAngle;
+          S.worldX = anchorX + Math.cos(orbitAngle) * range;
+          S.worldY = anchorY + Math.sin(orbitAngle) * range;
+          S.angle = Math.atan2(anchorY - S.worldY, anchorX - S.worldX);
+        } else {
+          // LANE: fixed lane, NO rotation. Camera parked; left/right is pure strafe in
+          // the lane (ship slides via shipOffX), enemy framed dead ahead.
+          flankAngle = 0;
+        }
+        S.turnRate = 0;
+        S.angVel = 0;
+        const ex = W / 2,
+          ey = H * TUNING.ENEMY_Y_FRAC;
+        const sx = W / 2 + S.shipOffX,
+          sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+        fireTimer += dt;
+        const iv = 1000 / Math.max(1, TUNING.FIRE_RATE);
+        while (fireTimer >= iv) {
+          fireTimer -= iv;
+          if (deploy > 0.5) {
+            const n = shipHardpoints.length;
+            if (n > 0) for (let hp = 0; hp < n; hp++) shots.push({ hp, p: 0 });
+            else shots.push({ hp: -1, p: 0 });
+          }
+        }
+        enemyFireTimer += dt;
+        const eiv = 1000 / Math.max(0.5, TUNING.ENEMY_FIRE_RATE);
+        while (enemyFireTimer >= eiv) {
+          enemyFireTimer -= eiv;
+          const bx = sx - ex,
+            by = sy - ey,
+            bd = Math.hypot(bx, by) || 1;
+          enemyShots.push({
+            x: ex,
+            y: ey,
+            vx: (bx / bd) * TUNING.BULLET_SPEED,
+            vy: (by / bd) * TUNING.BULLET_SPEED,
+            life: 4000,
+          });
+        }
+        for (const eb of enemyShots) {
+          eb.x += (eb.vx * dt) / 1000;
+          eb.y += (eb.vy * dt) / 1000;
+          eb.life -= dt;
+          if (Math.hypot(eb.x - sx, eb.y - sy) < TUNING.HIT_RADIUS) {
+            eb.life = 0;
+            hits++;
+            hitFlash = 180;
+          }
+        }
+        enemyShots = enemyShots.filter((eb) => eb.life > 0);
+      } else {
+        fireTimer = 0;
+        enemyFireTimer = 0;
+        enemyShots = [];
+        S.combatLean *= 0.85;
+      }
+      deployTarget = engaged || engaging ? 1 : 0;
+      for (const sh of shots) sh.p += dt / Math.max(30, TUNING.PULSE_TRAVEL_MS);
+      shots = shots.filter((sh) => sh.p < 1.25);
+      if (hitFlash > 0) hitFlash -= dt;
+    }
+    // Project a world target to screen using the PROTOTYPE's camera (same vpY/depth/FOV
+    // as the bodies + dust) so enemies share the horizon with the planets.
+    function projTarget(t) {
+      const ca = Math.cos(S.angle),
+        sa = Math.sin(S.angle);
+      const ddx = t.wx - S.worldX,
+        ddy = t.wy - S.worldY;
+      const vx = ddx * sa - ddy * ca,
+        vy = ddx * ca + ddy * sa;
+      if (vy < 0.3) return null;
+      return {
+        x: W / 2 + (vx / vy) * W * 0.45,
+        y: H * 0.28 + (H * 0.35) / vy,
+        vy,
+      };
+    }
+    function drawBracket(x, y, r) {
+      const a = Math.max(2, Math.round(r * 0.5));
+      for (const [gx, gy] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(x + gx * r, y + gy * r - gy * a);
+        ctx.lineTo(x + gx * r, y + gy * r);
+        ctx.lineTo(x + gx * r - gx * a, y + gy * r);
+        ctx.stroke();
+      }
+    }
+    function drawEnemyShip(grid, x, y, sc, mirror) {
+      paintGridInto(enemyOff, enemyOffCtx, grid);
+      const ew = grid.width * sc,
+        eh = grid.height * sc;
+      ctx.save();
+      ctx.translate(x, y);
+      if (mirror) ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(enemyOff, -ew / 2, -eh / 2, ew, eh);
+      ctx.restore();
+      return eh;
+    }
+    // A pulse bolt: a streak of pulsar energy travelling origin->target, coloured from
+    // the ship's engine glow ramp (ramp[4] hot core -> ramp[1] glow).
+    function drawPulseBolt(ox, oy, tx, ty, p, ramp) {
+      const dx = tx - ox,
+        dy = ty - oy;
+      const dl = Math.hypot(dx, dy) || 1;
+      const ux = dx / dl,
+        uy = dy / dl;
+      if (p < 1) {
+        const pp = Math.min(1, p);
+        const hx = ox + dx * pp,
+          hy = oy + dy * pp;
+        const len = Math.min(TUNING.PULSE_LEN, dl * pp + 2);
+        const bx = hx - ux * len,
+          by = hy - uy * len;
+        const fl = 0.7 + 0.3 * Math.sin(Date.now() / 32 + p * 22);
+        ctx.lineCap = 'round';
+        const beam = (col, wpx, a) => {
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = wpx;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+        };
+        beam(ramp[1], 5, 0.22 * fl);
+        beam(ramp[2], 3, 0.55 * fl);
+        beam(ramp[3], 2, 0.92);
+        beam(ramp[4], 1, 1);
+        ctx.fillStyle = ramp[4];
+        for (let k = 1; k <= 3; k++) {
+          const f = k / 4;
+          ctx.fillRect(Math.round(hx - ux * len * f) - 1, Math.round(hy - uy * len * f) - 1, 2, 2);
+        }
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = ramp[3];
+        ctx.fillRect(Math.round(hx) - 2, Math.round(hy) - 2, 5, 5);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = ramp[4];
+        ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3);
+        ctx.lineCap = 'butt';
+      } else {
+        const k = Math.max(0, 1 - (p - 1) / 0.25);
+        const r = 3 + (1 - k) * 7;
+        ctx.globalAlpha = 0.7 * k;
+        ctx.strokeStyle = ramp[3];
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(tx, ty, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = k;
+        ctx.fillStyle = ramp[4];
+        ctx.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 3, 3);
+      }
+      ctx.globalAlpha = 1;
+    }
+    function drawCombat() {
+      if (!targets.length) return;
+      const sx = W / 2 + S.shipOffX,
+        sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+      if (hitFlash > 0) {
+        ctx.fillStyle = `rgba(255,80,60,${Math.min(0.35, (hitFlash / 180) * 0.35)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      if ((engaged || engaging) && enemyShip) {
+        const anchorSX = W / 2,
+          anchorSY = H * TUNING.ENEMY_Y_FRAC;
+        let ex,
+          ey,
+          grid,
+          mirror = false,
+          sc;
+        if (engaging) {
+          const e = engageBlend;
+          const eased = e * e * (3 - 2 * e);
+          ex = engageFromSX + (anchorSX - engageFromSX) * eased;
+          ey = engageFromSY + (anchorSY - engageFromSY) * eased;
+          grid = enemyShip.front;
+          sc = clmp(
+            TUNING.ENEMY_SCALE_REF / range,
+            TUNING.APPROACH_SCALE_MIN,
+            TUNING.ENEMY_SCALE_MAX,
+          );
+        } else {
+          ex = anchorSX;
+          ey = anchorSY;
+          const fa = Math.abs(flankAngle);
+          if (fa < TUNING.FRONT_ARC) grid = enemyShip.front;
+          else if (fa > Math.PI - TUNING.REAR_ARC) grid = enemyShip.rear;
+          else {
+            grid = enemyShip.side;
+            mirror = flankAngle < 0;
+          }
+          sc = clmp(TUNING.ENEMY_SCALE_REF / range, TUNING.ENEMY_SCALE_MIN, TUNING.ENEMY_SCALE_MAX);
+        }
+        const eh = drawEnemyShip(grid, ex, ey, sc, mirror);
+        ctx.strokeStyle = '#ff5a4a';
+        ctx.lineWidth = 1;
+        drawBracket(ex, ey, Math.max(8, eh * 0.55));
+        if (engaged) {
+          const hps = playerHardpoints(sx, sy, S.shipRot || 0);
+          const tx = ex,
+            ty = ey + eh * 0.25;
+          for (const sh of shots) {
+            const o = sh.hp >= 0 && sh.hp < hps.length ? hps[sh.hp] : { x: sx, y: sy - 6 };
+            drawPulseBolt(o.x, o.y, tx, ty, sh.p, plumeRamp);
+          }
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(Math.round(ex) - 1, Math.round(ey) - 1, 2, 2);
+          for (const eb of enemyShots) {
+            ctx.fillStyle = '#ff7a4a';
+            ctx.fillRect(Math.round(eb.x) - 1, Math.round(eb.y) - 1, 3, 3);
+          }
+        }
+      } else {
+        for (let i = 0; i < targets.length; i++) {
+          const t = targets[i];
+          const p = projTarget(t);
+          if (!p) continue;
+          if (i === activeTarget && t.ship) {
+            const sc = clmp(
+              TUNING.ENEMY_SCALE_REF / Math.max(1, targetMetric(t).range),
+              TUNING.APPROACH_SCALE_MIN,
+              TUNING.ENEMY_SCALE_MAX,
+            );
+            const eh = drawEnemyShip(t.ship.front, p.x, p.y, sc, false);
+            ctx.strokeStyle = '#9fb6cc';
+            ctx.lineWidth = 1;
+            drawBracket(p.x, p.y, Math.max(6, eh * 0.55));
+          } else {
+            if (p.vy > TUNING.ENEMY_BLIP_CLIP) continue;
+            const px = Math.round(p.x),
+              py = Math.round(p.y);
+            ctx.fillStyle = 'rgba(150,180,210,0.5)';
+            ctx.fillRect(px - 1, py - 1, 3, 3);
+          }
+        }
+      }
+    }
+
+    // Procedural Pace ship sprite + plume (Phase 4 ship plug-in). Points "into"
+    // the screen; turning rotates the world, ship banks with tilt.
+    function drawShip(phase) {
+      const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
+      const grids = generateShipGrids(spec, {
+        phase,
+        thrust,
+        rcs: currentRcs(),
+        deploy, // hardpoints deploy on engage (eased in step), stow in free flight
+        damage: 0,
+        dead: false,
+      });
+      // In orbit the ship is presented side-on (banked alongside the body);
+      // free flight uses the chase-cam rear view.
+      const g = orbiting ? grids.side : grids.rear;
+      paintGrid(g);
+      const sx = W / 2 + S.shipOffX;
+      const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+      // Bank: in a flank duel the lateral input flanks (ship banks from the smoothed
+      // lean); in lane / free flight the ship slides, so bank from the screen offset.
+      // Turn lean comes from the turn rate (1:1 with the tuner). Plus lateral velocity.
+      const inFlankDuel = mode === 'combat' && (engaged || engaging) && combatMode === 'duel';
+      const offFrac = inFlankDuel ? S.combatLean : S.shipOffX / (W * TUNING.OFF_X);
+      const turnLean = TUNING.ROTATE_RATE ? -S.turnRate / TUNING.ROTATE_RATE : 0;
+      const tilt = Math.max(
+        -1,
+        Math.min(1, offFrac + turnLean * 0.35 + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3),
+      );
+      const rot = tilt * TUNING.SHIP_BANK;
+      S.shipRot = rot; // drawCombat places weapon fire on the rotated pods
+      const w = g.width * TUNING.SHIP_SCALE,
+        h = g.height * TUNING.SHIP_SCALE;
+      const exits = engineExits(sx, sy, rot);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(rot);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(off, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      drawPlume(frameDt, exits, rot, thrust, S.shipVelX);
+    }
+
+    // ── Sim step (faithful to SpaceScene.update) ──
+    function step(deltaMs) {
+      gameClock.update(deltaMs);
+
+      // frame-independence: the easings below are per-frame fractions tuned at
+      // 60fps. Normalize by the frame ratio so turn/throttle/offset feel the
+      // same at 120Hz, 60Hz, or a janky 30. lerp/drag use 1-(1-k)^f (correct
+      // geometric form); small accel terms scale linearly by f.
+      const f = Math.min(3, deltaMs / 16.6667);
+      const lerpF = (k) => 1 - Math.pow(1 - k, f);
+
+      const inEngagement = mode === 'combat' && (engaged || engaging);
+      const navLocked = inEngagement || orbiting; // orbit + duel both own worldX/Y+angle
+      // Steering: heading driven by the joystick (turnRate eased toward the stick
+      // target — spin-up/down weight), 1:1 with the Ship Tuner. The screen offset
+      // below is pure visual lean, not the turn source. Gated during engagement
+      // (combatStep owns S.angle on the orbit). Frame-normalized so weight is stable.
+      if (!navLocked) {
+        const turnInput = joy.active ? joy.inputX : 0;
+        const targetRate = -turnInput * TUNING.ROTATE_RATE;
+        S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
+        S.angVel = S.turnRate * deltaMs;
+        S.angle += S.angVel;
+      }
+      // speed
+      const target =
+        S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
+      S.speed += (target - S.speed) * lerpF(TUNING.SPEED_LERP);
+      if (Math.abs(S.speed - target) < 0.005) S.speed = target;
+      // move in facing direction — gated during engagement (combatStep orbits the anchor)
+      if (S.speed > 0.01 && !navLocked) {
+        S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+        S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+      }
+
+      // orbital positions
+      S.tick++;
+      worldObjects = computeOrbits(system, gameClock.getElapsed()).map((o) => ({
+        ...o,
+        x: o.worldX,
+        y: o.worldY,
+      }));
+
+      // ── Orbit mode — follow the body at the captured offset, face it (starfire) ──
+      if (orbiting && orbitTargetId) {
+        const orbitObj = worldObjects.find((o) => o.id === orbitTargetId);
+        if (orbitObj) {
+          S.worldX = orbitObj.x + orbitOffX;
+          S.worldY = orbitObj.y + orbitOffY;
+          S.targetAngle = Math.atan2(orbitObj.y - S.worldY, orbitObj.x - S.worldX);
+          // ease the heading onto the body (matches starfire's 0.06 angle chase)
+          const d = ((S.targetAngle - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          S.angle += d * 0.06;
+          S.speed = 0;
+          S.speedState = 0;
+          S.turnRate = 0;
+          S.angVel = 0;
+        } else {
+          // body gone (system changed) — drop orbit
+          orbiting = false;
+          orbitTargetId = null;
+        }
+      }
+
+      // advance each body's surface rotation by its class ROT_SPEED (dt seconds)
+      const dtSec = deltaMs / 1000;
+      for (const o of worldObjects) {
+        const rs = bodyRotSpeed(o);
+        if (rs) bodyRot.set(o.id, (bodyRot.get(o.id) || 0) + rs * dtSec);
+      }
+
+      // collision push-out — uses the VISUAL radius (bodyWorldRadius), so you
+      // stop at the body you see instead of flying through the big sprite into a
+      // tiny old collisionRadius. The sprite's transparent margin gives a small
+      // natural standoff. bgstars/typeless bodies (radius ~0) are effectively skipped.
+      for (const o of worldObjects) {
+        if (navLocked) break; // locked on orbit/duel — no world collision push-out
+        if (o.type === 'bgstar') continue;
+        const cr = bodyWorldRadius(o);
+        if (cr <= 0) continue;
+        const dx = S.worldX - o.x,
+          dy = S.worldY - o.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < cr && dist > 0) {
+          const push = cr - dist + 0.1;
+          S.worldX += (dx / dist) * push;
+          S.worldY += (dy / dist) * push;
+          S.speed *= 0.3;
+        }
+      }
+
+      // nearby target (for future orbit/land) — proportional to the body's real
+      // size plus a fixed approach margin, so small interaction structures
+      // (station/gate) are still detectable on approach.
+      nearbyTarget = null;
+      for (const o of worldObjects) {
+        if (o.type === 'asteroid' || o.type === 'bgstar') continue;
+        const cr = bodyWorldRadius(o);
+        if (cr <= 0) continue;
+        const dx = S.worldX - o.x,
+          dy = S.worldY - o.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < cr * 2 + 30) {
+          nearbyTarget = o;
+          break;
+        }
+      }
+
+      // ship screen-offset physics (joystick nudge)
+      const maxOffX = W * TUNING.OFF_X,
+        maxOffY = H * TUNING.OFF_Y,
+        shipBaseY = H * TUNING.SHIP_Y_FRAC; // must match drawShip's anchor or the floor clamp drifts
+      if (joy.active) {
+        // Ship tracks the stick (lateral juke + vertical dodge) in flight and in a duel;
+        // only pinned to centre during the brief ease-in so that reads clean.
+        const xTarget = (mode === 'combat' && engaging ? 0 : joy.inputX) * maxOffX;
+        S.shipVelX += (xTarget - S.shipOffX) * TUNING.SHIP_ACCEL * f;
+        S.shipVelY += (joy.inputY * maxOffY - S.shipOffY) * TUNING.SHIP_ACCEL * f;
+      } else {
+        S.shipVelX -= S.shipOffX * TUNING.SHIP_RETURN * f;
+        S.shipVelY -= S.shipOffY * TUNING.SHIP_RETURN * f;
+      }
+      S.shipVelX *= Math.pow(TUNING.SHIP_DRAG, f);
+      S.shipVelY *= Math.pow(TUNING.SHIP_DRAG, f);
+      S.shipVelX = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelX));
+      S.shipVelY = Math.max(-TUNING.SHIP_MAX_VEL, Math.min(TUNING.SHIP_MAX_VEL, S.shipVelY));
+      S.shipOffX += S.shipVelX * f;
+      S.shipOffY += S.shipVelY * f;
+      S.shipOffX = Math.max(-maxOffX, Math.min(maxOffX, S.shipOffX));
+      S.shipOffY = Math.max(-maxOffY, Math.min(maxOffY, S.shipOffY));
+      const lowY = H * TUNING.OFF_Y_LOW;
+      if (shipBaseY + S.shipOffY > lowY) S.shipOffY = lowY - shipBaseY;
+
+      // hardpoints ease out on engage / stow on disengage; combat sim runs last so it
+      // owns the orbit camera (gated above) using the offsets resolved this frame.
+      deploy += (deployTarget - deploy) * lerpF(0.12);
+      if (Math.abs(deploy - deployTarget) < 0.01) deploy = deployTarget;
+      if (mode === 'combat') combatStep(deltaMs);
+    }
+
+    // ── HUD (canvas-drawn pixel text — same font language as the schematic) ──
+    const hud = { sys: '', stat: '', near: '', target: '' };
+    function updateHud() {
+      const st = S.speedState === 2 ? 'PULSE' : S.speedState === 1 ? 'CRUISE' : 'STOP';
+      const hdg = Math.round(((((S.angle * 180) / Math.PI) % 360) + 360) % 360) % 360;
+      hud.sys = system ? `${system.name}  ${system.center.class.replace('_', ' ')}  #${seed}` : '';
+      hud.stat = `${st}  HDG ${hdg}  ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
+      if (mode === 'combat') {
+        hud.near = engaged
+          ? combatMode === 'duel'
+            ? `DUEL  R${Math.round(range)}  hits ${hits}`
+            : `LANE  hits ${hits}`
+          : engaging
+            ? `ENGAGING  R${Math.round(range)}`
+            : `APPROACH  targets ${targets.length}`;
+      } else {
+        hud.near = nearbyTarget ? `NEAR ${nearbyTarget.name || nearbyTarget.id}` : '';
+      }
+      // locked-target readout: name, distance, and which way to steer
+      const t = lockedTargetInfo();
+      if (t) {
+        const dx = t.x - S.worldX,
+          dy = t.y - S.worldY;
+        const dist = Math.round(Math.hypot(dx, dy));
+        let rel = Math.atan2(dy, dx) - S.angle;
+        rel = ((rel + Math.PI * 3) % (Math.PI * 2)) - Math.PI; // [-π,π]
+        // +rel needs increasing angle = turn LEFT (matches the swipe/key convention)
+        const cue = Math.abs(rel) < 0.12 ? 'AHEAD' : rel > 0 ? '< TURN L' : 'TURN R >';
+        hud.target = `TGT ${t.name || t.id}  ${dist}  ${cue}`;
+      } else {
+        hud.target = '';
+      }
+      syncOrbitButtons();
+    }
+    // drawn at the end of render() so it sits over the scene
+    function drawHud() {
+      const sc = W < 360 ? 1 : 2; // finer text on small buffers
+      const lh = 7 * sc + 3;
+      let y = 4;
+      drawText(ctx, hud.sys, 4, y, { scale: sc, color: '#7fd4ff' });
+      y += lh;
+      drawText(ctx, hud.stat, 4, y, { scale: sc, color: '#cfe2f0' });
+      if (hud.near) {
+        y += lh;
+        drawText(ctx, hud.near, 4, y, { scale: sc, color: '#f0c050' });
+      }
+      if (hud.target) {
+        y += lh;
+        drawText(ctx, hud.target, 4, y, { scale: sc, color: '#7df2c0' });
+      }
+    }
+    // ── Input: joystick (ship offset) + swipe (turn / throttle) ──
+    const joy = {
+      active: false,
+      pointerId: null,
+      inputX: 0,
+      inputY: 0,
+      cx: 0,
+      cy: 0,
+      radius: 50,
+    };
+    function inJoyZone(py) {
+      return py > (window.innerHeight || 1) * 0.5; // whole bottom half is the strafe/steer stick
+    }
+    function joyUpdate(px, py) {
+      let dx = px - joy.cx,
+        dy = py - joy.cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > joy.radius) {
+        dx = (dx / dist) * joy.radius;
+        dy = (dy / dist) * joy.radius;
+      }
+      if (dist < 5) {
+        joy.inputX = 0;
+        joy.inputY = 0;
+      } else {
+        joy.inputX = dx / joy.radius;
+        joy.inputY = dy / joy.radius;
+      }
+    }
+    // ── Button-handler functions (DOM controls deferred to 2b) ──
+    // These touch DOM buttons that don't exist in 2a; each access is guarded so
+    // they no-op safely. updateHud() calls syncOrbitButtons() every frame.
+    function toggleOrbit() {
+      if (orbiting) {
+        orbiting = false;
+        orbitTargetId = null;
+        return;
+      }
+      if (!nearbyTarget || mode === 'combat') return;
+      orbiting = true;
+      orbitTargetId = nearbyTarget.id;
+      orbitOffX = S.worldX - nearbyTarget.x;
+      orbitOffY = S.worldY - nearbyTarget.y;
+      joy.active = false;
+      joy.pointerId = null;
+      joy.inputX = 0;
+      joy.inputY = 0;
+      swipe.active = false;
+      swipe.pointerId = null;
+    }
+    function syncOrbitButtons() {
+      const orbitBtn =
+        typeof document !== 'undefined' ? document.getElementById('orbit-btn') : null;
+      const landBtn = typeof document !== 'undefined' ? document.getElementById('land-btn') : null;
+      if (!orbitBtn || !landBtn) return; // 2b wires the buttons; no-op until then
+      const canOrbit = !!nearbyTarget && mode !== 'combat';
+      orbitBtn.classList.toggle('hidden', !(canOrbit || orbiting));
+      orbitBtn.textContent = orbiting ? 'EXIT ORBIT' : 'ORBIT';
+      orbitBtn.classList.toggle('on', orbiting);
+      let landText = null;
+      if (orbiting && orbitTargetId) {
+        const o = worldObjects.find((b) => b.id === orbitTargetId);
+        if (o && o.type === 'station') landText = 'DOCK';
+        else if (o && o.type === 'moon') landText = 'LAND';
+        else if (o && o.type === 'planet' && o.planetType !== 'gas_giant') landText = 'LAND';
+      }
+      landBtn.classList.toggle('hidden', !landText);
+      if (landText) landBtn.textContent = landText;
+    }
+    function setMode(m) {
+      mode = m;
+      const fightBtn =
+        typeof document !== 'undefined' ? document.getElementById('fight-btn') : null;
+      const combatModeBtn =
+        typeof document !== 'undefined' ? document.getElementById('combat-mode-btn') : null;
+      const switchBtn =
+        typeof document !== 'undefined' ? document.getElementById('switch-btn') : null;
+      if (fightBtn) {
+        fightBtn.textContent = m === 'combat' ? 'EXIT' : 'FIGHT';
+        fightBtn.classList.toggle('on', m === 'combat');
+      }
+      if (combatModeBtn) combatModeBtn.classList.toggle('hidden', m !== 'combat');
+      if (switchBtn) switchBtn.classList.toggle('hidden', m !== 'combat');
+      if (m === 'combat') {
+        orbiting = false;
+        orbitTargetId = null;
+        initTargets();
+      } else {
+        deployTarget = 0;
+      }
+    }
+    // keep references alive for 2b (and satisfy no-unused in 2a)
+    void toggleOrbit;
+    void setMode;
+    void switchTarget;
+    void locationToParams;
+
+    // ── swipe state (was a module const; now closure) ──
+    const swipe = { active: false, pointerId: null, sx: 0, sy: 0 };
+
+    // ── Input: the prototype's gesture handlers, routed from the runtime. The
+    // runtime passes CLIENT coords + a dpr (buffer px per client px); the runtime
+    // canvas fills the viewport so client maps to buffer by dpr (rect.left/top≈0).
+    function pointerDownLogic(pid, cx, cy) {
+      if (map.open) {
+        if (!map.drag.active) {
+          map.drag.active = true;
+          map.drag.pointerId = pid;
+          map.drag.lastX = cx;
+          map.drag.downX = cx;
+          map.drag.downY = cy;
+          map.drag.moved = false;
+        }
+        return;
+      }
+      if (orbiting) return;
+      if (!joy.active && inJoyZone(cy)) {
+        joy.active = true;
+        joy.pointerId = pid;
+        joy.cx = cx;
+        joy.cy = cy;
+        joy.inputX = 0;
+        joy.inputY = 0;
+      } else if (!swipe.active) {
+        swipe.active = true;
+        swipe.pointerId = pid;
+        swipe.sx = cx;
+        swipe.sy = cy;
+      }
+    }
+    function pointerMoveLogic(pid, cx, cy) {
+      const dpr = self._dpr || 1;
+      if (map.open) {
+        if (map.drag.active && pid === map.drag.pointerId && map.bundle) {
+          const sx = (cx - map.drag.lastX) * dpr; // client → buffer px
+          map.drag.lastX = cx;
+          if (Math.abs(cx - map.drag.downX) > 6 || Math.abs(cy - map.drag.downY) > 6)
+            map.drag.moved = true;
+          map.panTarget = null;
+          map.panPx = clampPanX(map.panPx + sx, map.bundle.layout.bounds, W, map.zoom);
+        }
+        return;
+      }
+      if (joy.active && pid === joy.pointerId) joyUpdate(cx, cy);
+    }
+    function pointerUpLogic(pid, cx, cy, cancelled) {
+      const dpr = self._dpr || 1;
+      if (map.open) {
+        if (map.drag.active && pid === map.drag.pointerId) {
+          map.drag.active = false;
+          map.drag.pointerId = null;
+          if (cancelled) return;
+          if (!map.drag.moved && map.view && map.bundle) {
+            const px = cx * dpr; // client → buffer px (canvas fills viewport)
+            const py = cy * dpr;
+            const hit = hitTest(map.bundle.layout, map.view, px, py);
+            const navigable = hit && worldObjects.some((o) => o.id === hit.id);
+            if (navigable) {
+              map.selectedId = hit.id;
+              map.panTarget = focusPanX(map.bundle.layout.bounds, hit.x, W, map.zoom, {
+                focusFrac: 0.5,
+              });
+            } else if (map.selectedId) {
+              closeMap();
+            }
+          }
+        }
+        return;
+      }
+      if (joy.active && pid === joy.pointerId) {
+        joy.active = false;
+        joy.pointerId = null;
+        joy.inputX = 0;
+        joy.inputY = 0;
+        return;
+      }
+      if (swipe.active && pid === swipe.pointerId) {
+        swipe.active = false;
+        swipe.pointerId = null;
+        if (cancelled) return;
+        const dx = cx - swipe.sx,
+          dy = cy - swipe.sy;
+        const ax = Math.abs(dx),
+          ay = Math.abs(dy);
+        if (ay < SWIPE_THRESHOLD || ax > ay) return;
+        if (dy < 0) {
+          if (S.speedState < 2) S.speedState++;
+        } else if (S.speedState > 0) {
+          S.speedState--;
+        }
+      }
+    }
+    function keyLogic(code) {
+      if (code === 'KeyM') {
+        map.open ? closeMap() : openMap();
+        return;
+      }
+      if (map.open) return;
+      if (code === 'ArrowLeft' || code === 'KeyA') S.angle += 0.12;
+      else if (code === 'ArrowRight' || code === 'KeyD') S.angle -= 0.12;
+      else if (code === 'KeyW' || code === 'ArrowUp') {
+        if (S.speedState < 2) S.speedState++;
+      } else if (code === 'KeyS' || code === 'ArrowDown') {
+        if (S.speedState > 0) S.speedState--;
+      }
+    }
+
+    // ── expose to the Scene methods + boot ──
+    self._fns = {
+      pointerDownLogic,
+      pointerMoveLogic,
+      pointerUpLogic,
+      keyLogic,
+      loadSystem,
+      resolveLocation,
+      loadShipSprite,
+      buildSky,
+      step,
+      updateHud,
+      render,
+      drawMap,
+      isMapOpen: () => map.open,
+      setCtx: (c, w, h) => {
+        ctx = c;
+        W = w;
+        H = h;
+      },
+    };
+  }
+
+  // ── Scene lifecycle ──
+  enter(game, ctx, W, H) {
+    this._game = game;
+    this._dpr = 1;
+    this._lastX = 0;
+    this._lastY = 0;
+    this._dt = 16;
+    this._setup(ctx, W, H);
+    // Boot: drive the system from game.location (the map handoff). Falls back to
+    // the scene's own resolver (URL params / synthesized real location) when game
+    // carries no system yet (e.g. opened straight to flight).
+    const f = this._fns;
+    const loc = game && game.location;
+    if (loc && loc.systemSeed != null) {
+      f.loadSystem(loc.systemSeed >>> 0, { ...loc });
+    } else {
+      const resolved = f.resolveLocation();
+      f.loadSystem(resolved.systemSeed, resolved.location);
+    }
+    f.loadShipSprite();
   }
 
   update(dt) {
-    this._t += dt;
+    if (!this._fns) return;
+    this._dt = dt > 50 ? 50 : dt;
   }
 
   render(ctx, W, H, game) {
-    ctx.fillStyle = '#05070c';
-    ctx.fillRect(0, 0, W, H);
-    const loc = game.location || {};
-    const name = this.system ? this.system.name || '(system)' : '(no system)';
-    drawText(ctx, 'FLIGHT (placeholder — Phase 2 ports the real prototype)', 8, 10, {
-      scale: 1,
-      color: '#5a708a',
-    });
-    drawText(ctx, `ARRIVED: ${name}`, 8, 30, { scale: 2, color: '#9cc8f0' });
-    const g = loc.galaxySeed != null ? (loc.galaxySeed >>> 0).toString(36).toUpperCase() : '?';
-    const sy = loc.systemSeed != null ? (loc.systemSeed >>> 0).toString(36).toUpperCase() : '?';
-    drawText(ctx, `galaxy ${g}  system ${sy}`, 8, 52, { scale: 1, color: '#7df2c0' });
-    drawText(ctx, 'TAP to return to the map', 8, H - 16, { scale: 1, color: '#5a708a' });
+    const f = this._fns;
+    if (!f) return;
+    f.setCtx(ctx, W, H);
+    const dt = this._dt || 16;
+    if (f.isMapOpen()) {
+      ctx.fillStyle = '#05070c';
+      ctx.fillRect(0, 0, W, H);
+      f.drawMap();
+    } else {
+      f.step(dt);
+      f.updateHud();
+      f.render();
+    }
+    void game;
   }
 
-  pointerUp() {
-    // back to the map (in-memory), keeping the galaxy we're in on game.location
-    this.requestTransition({ to: 'map', effect: 'fade' });
+  setSceneDpr(dpr) {
+    this._dpr = dpr || 1;
+  }
+
+  pointerDown(id, x, y) {
+    this._lastX = x;
+    this._lastY = y;
+    if (this._fns) this._fns.pointerDownLogic(id, x, y);
+  }
+  pointerMove(id, x, y) {
+    this._lastX = x;
+    this._lastY = y;
+    if (this._fns) this._fns.pointerMoveLogic(id, x, y);
+  }
+  pointerUp(id) {
+    if (this._fns) this._fns.pointerUpLogic(id, this._lastX || 0, this._lastY || 0, false);
+  }
+  keyInput(type, code) {
+    if (type === 'down' && this._fns) this._fns.keyLogic(code);
   }
 }
