@@ -94,20 +94,23 @@ export function renderUniverse(spec) {
   const span = T.SPAN || 6;
 
   const N = Math.max(48, Math.round(T.NATIVE));
+  const NW = T.NATIVE_W ? Math.max(48, Math.round(T.NATIVE_W)) : N;
   const cctx = ensureCanvas();
-  _canvas.width = N;
+  _canvas.width = NW;
   _canvas.height = N;
   const half = N / 2;
+  const cxp = NW / 2;
 
   // Parallax deep-field backdrop (base fill + vignette + far layers).
-  drawUniverseBackdrop(cctx, N, { seed: uSeed, panX, panY, zoom, span, tuning: T });
+  drawUniverseBackdrop(cctx, N, { seed: uSeed, panX, panY, zoom, span, tuning: T, w: NW, h: N });
 
   const pxPerUnit = (N * zoom) / span;
-  const spanW = span / zoom;
+  const spanW = (span * (NW / N)) / zoom; // wider X extent on a wide canvas
+  const spanH = span / zoom;
   const minX = panX - spanW / 2 - 0.5;
   const maxX = panX + spanW / 2 + 0.5;
-  const minY = panY - spanW / 2 - 0.5;
-  const maxY = panY + spanW / 2 + 0.5;
+  const minY = panY - spanH / 2 - 0.5;
+  const maxY = panY + spanH / 2 + 0.5;
 
   const nodes = queryUniverse(uSeed, minX, minY, maxX, maxY, T.DENSITY != null ? T.DENSITY : 1);
   // Big galaxies last so they sit on top.
@@ -116,10 +119,10 @@ export function renderUniverse(spec) {
   cctx.imageSmoothingEnabled = false;
   let genBudget = 14; // cap NEW sprite renders per frame; uncached -> dot for now
   for (const n of nodes) {
-    const sx = half + (n.x - panX) * pxPerUnit;
+    const sx = cxp + (n.x - panX) * pxPerUnit;
     const sy = half + (n.y - panY) * pxPerUnit;
     const apx = n.radius * 2 * pxPerUnit * T.SPRITE;
-    if (sx < -apx || sx > N + apx || sy < -apx || sy > N + apx) continue;
+    if (sx < -apx || sx > NW + apx || sy < -apx || sy > N + apx) continue;
 
     const asDot = apx < 7;
     const cached = !asDot && _spriteCache.has(spriteKey(n.galaxySeed, apx | 0));

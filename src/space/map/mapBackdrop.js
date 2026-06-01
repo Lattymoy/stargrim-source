@@ -162,17 +162,20 @@ export function drawUniverseBackdrop(ctx, N, opts) {
   const panY = opts.panY || 0;
   const zoom = opts.zoom != null ? opts.zoom : 1;
   const span = opts.span || 6;
-  const half = N / 2;
-  const ppu = (N * zoom) / span;
+  const w = opts.w || N;
+  const h = opts.h || N;
+  const cxp = w / 2;
+  const cyp = h / 2;
+  const ppu = (h * zoom) / span;
 
   // ── Base deep-space fill + vignette ──
   ctx.fillStyle = '#03040a';
-  ctx.fillRect(0, 0, N, N);
-  const vg = ctx.createRadialGradient(half, half, N * 0.1, half, half, N * 0.72);
+  ctx.fillRect(0, 0, w, h);
+  const vg = ctx.createRadialGradient(cxp, cyp, h * 0.1, cxp, cyp, h * 0.72);
   vg.addColorStop(0, `rgba(18,20,38,${(0.5 * bright).toFixed(3)})`);
   vg.addColorStop(1, 'rgba(2,3,8,0)');
   ctx.fillStyle = vg;
-  ctx.fillRect(0, 0, N, N);
+  ctx.fillRect(0, 0, w, h);
 
   // ── Cosmic web: the universe's large-scale structure. Each web cell has one
   // anchor node (deterministic); faint filaments connect each node to its right
@@ -196,7 +199,7 @@ export function drawUniverseBackdrop(ctx, N, opts) {
         const rng = makeRng(mixSeed(seed, cx >>> 0, cy >>> 0, 0xc0b3eb));
         const wx = (cx + 0.2 + rng() * 0.6) * cellW;
         const wy = (cy + 0.2 + rng() * 0.6) * cellW;
-        return [half + (wx - offX) * ppu, half + (wy - offY) * ppu, 0.5 + rng() * 0.5];
+        return [cxp + (wx - offX) * ppu, cyp + (wy - offY) * ppu, 0.5 + rng() * 0.5];
       };
       ctx.lineCap = 'round';
       for (let cy = c0y; cy <= c1y; cy++) {
@@ -252,9 +255,9 @@ export function drawUniverseBackdrop(ctx, N, opts) {
         for (let i = 0; i < cnt; i++) {
           const wx = (cx + rng()) * cellW;
           const wy = (cy + rng()) * cellW;
-          const sx = half + (wx - offX) * ppu;
-          const sy = half + (wy - offY) * ppu;
-          if (sx < -8 || sx > N + 8 || sy < -8 || sy > N + 8) continue;
+          const sx = cxp + (wx - offX) * ppu;
+          const sy = cyp + (wy - offY) * ppu;
+          if (sx < -8 || sx > w + 8 || sy < -8 || sy > h + 8) continue;
           render(sx, sy, rng);
         }
       }

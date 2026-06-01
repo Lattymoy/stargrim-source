@@ -129,6 +129,14 @@
       const Z_MIN = 0.04; // most-zoomed-out (universe)
       const Z_MAX = 6;
       const FADE = 0.18; // cross-fade half-width in log-zoom around Z_CROSS
+      // Universe-zoom scale: at cam.zoom == Z_CROSS the home galaxy (~0.3 world
+      // diameter) should ~fill the view, so the handoff is continuous (no jump to a
+      // dense dot-field). uZoom = cam.zoom * UZK. With SPAN=6: galaxy px ≈
+      // 0.3*(H*uZoom/6); want ≈H at crossover -> uZoom≈20 -> UZK≈33.
+      const UZK = 33;
+      function uZoomOf(z) {
+        return z * UZK;
+      }
       let mode = 'galaxy'; // 'galaxy' | 'universe' (drives input + clamp)
       let home = null; // { galaxySeed, wx, wy, r, type } — the galaxy we're inside
       // universe camera (world units), kept in sync with the galaxy cam at crossover
@@ -278,7 +286,7 @@
         if (mode === 'universe') {
           // pan in world units: ppu = (H * zoom) / SPAN
           const span = UNIVERSE_RENDER_TUNING.SPAN || 6;
-          const ppu = (H * cam.zoom) / span;
+          const ppu = (H * uZoomOf(cam.zoom)) / span;
           uni.panX -= dx / ppu;
           uni.panY -= dy / ppu;
         } else {
@@ -361,20 +369,21 @@
         syncTravel();
       }
 
-      // Render the universe field (square canvas) centred and filling the height.
+      // Render the universe field full-screen (non-square) and blit to the stage.
       function renderUniverseMode() {
         const res = renderUniverse({
           seed: UNIVERSE_SEED,
-          zoom: cam.zoom,
+          zoom: uZoomOf(cam.zoom),
           panX: uni.panX,
           panY: uni.panY,
-          tuning: { ...UNIVERSE_RENDER_TUNING, NATIVE: Math.max(200, Math.round(H)) },
+          tuning: {
+            ...UNIVERSE_RENDER_TUNING,
+            NATIVE: Math.max(220, Math.round(H * 0.5)),
+            NATIVE_W: Math.max(220, Math.round((H * 0.5 * W) / H)),
+          },
         });
         ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = '#03040a';
-        ctx.fillRect(0, 0, W, H);
-        const dim = H;
-        ctx.drawImage(res.canvas, (W - dim) / 2, 0, dim, dim);
+        ctx.drawImage(res.canvas, 0, 0, W, H);
       }
 
       function render() {
