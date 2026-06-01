@@ -174,6 +174,65 @@ export function drawUniverseBackdrop(ctx, N, opts) {
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, N, N);
 
+  // ── Cosmic web: the universe's large-scale structure. Each web cell has one
+  // anchor node (deterministic); faint filaments connect each node to its right
+  // and down neighbours, with a soft glow at the nodes — so galaxies sit within
+  // bright filaments threading dark voids. Deep parallax (slow drift = far). ──
+  const webGain = T.BG_WEB != null ? T.BG_WEB : 1;
+  if (webGain > 0) {
+    const panFactor = 0.4;
+    const cellW = 1.6;
+    const offX = panX * panFactor * parallax;
+    const offY = panY * panFactor * parallax;
+    const hw = span / (2 * zoom);
+    const c0x = Math.floor((offX - hw - cellW) / cellW);
+    const c1x = Math.floor((offX + hw + cellW) / cellW);
+    const c0y = Math.floor((offY - hw - cellW) / cellW);
+    const c1y = Math.floor((offY + hw + cellW) / cellW);
+    if ((c1x - c0x + 1) * (c1y - c0y + 1) <= 4000) {
+      // anchor (world px) for a web cell — jittered toward the cell centre so
+      // filaments aren't a regular grid.
+      const anchor = (cx, cy) => {
+        const rng = makeRng(mixSeed(seed, cx >>> 0, cy >>> 0, 0xc0b3eb));
+        const wx = (cx + 0.2 + rng() * 0.6) * cellW;
+        const wy = (cy + 0.2 + rng() * 0.6) * cellW;
+        return [half + (wx - offX) * ppu, half + (wy - offY) * ppu, 0.5 + rng() * 0.5];
+      };
+      ctx.lineCap = 'round';
+      for (let cy = c0y; cy <= c1y; cy++) {
+        for (let cx = c0x; cx <= c1x; cx++) {
+          const [ax, ay, am] = anchor(cx, cy);
+          // strands to right + down neighbours (each edge drawn once)
+          for (const [nx, ny] of [
+            [cx + 1, cy],
+            [cx, cy + 1],
+            [cx + 1, cy + 1],
+          ]) {
+            const [bx, by, bm] = anchor(nx, ny);
+            const fa = 0.05 * webGain * bright * Math.min(am, bm);
+            const grd = ctx.createLinearGradient(ax, ay, bx, by);
+            grd.addColorStop(0, `rgba(120,140,210,${fa.toFixed(3)})`);
+            grd.addColorStop(0.5, `rgba(90,110,180,${(fa * 0.7).toFixed(3)})`);
+            grd.addColorStop(1, `rgba(120,140,210,${fa.toFixed(3)})`);
+            ctx.strokeStyle = grd;
+            ctx.lineWidth = (0.6 + 1.4 * Math.min(am, bm)) * Math.max(1, ppu * 0.02);
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+          }
+          // node glow at the filament intersection
+          const R = (3 + 7 * am) * Math.max(0.5, Math.min(2.2, ppu * 0.04));
+          const ng = ctx.createRadialGradient(ax, ay, 0, ax, ay, R);
+          ng.addColorStop(0, `rgba(150,170,235,${(0.18 * webGain * bright * am).toFixed(3)})`);
+          ng.addColorStop(1, 'rgba(40,50,90,0)');
+          ctx.fillStyle = ng;
+          ctx.fillRect(ax - R, ay - R, R * 2, R * 2);
+        }
+      }
+    }
+  }
+
   // Endless cell-hashed layer: items live in world space, but the camera
   // offset is scaled by panFactor so the layer drifts slower (= deeper).
   const layer = (salt, panFactor, cellW, density, render) => {
