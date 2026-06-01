@@ -408,16 +408,16 @@
 
       // Render the universe field full-screen (non-square) and blit to the stage.
       function renderUniverseMode() {
+        // Keep the canvas aspect EXACTLY W:H so the blit to W×H never squishes.
+        // Clamp the height-resolution only, then derive width from it proportionally.
+        const nh = Math.max(220, Math.round(H * 0.5));
+        const nw = Math.round((nh * W) / H);
         const res = renderUniverse({
           seed: UNIVERSE_SEED,
           zoom: uZoomOf(cam.zoom),
           panX: uni.panX,
           panY: uni.panY,
-          tuning: {
-            ...UNIVERSE_RENDER_TUNING,
-            NATIVE: Math.max(220, Math.round(H * 0.5)),
-            NATIVE_W: Math.max(220, Math.round((H * 0.5 * W) / H)),
-          },
+          tuning: { ...UNIVERSE_RENDER_TUNING, NATIVE: nh, NATIVE_W: nw },
         });
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(res.canvas, 0, 0, W, H);
