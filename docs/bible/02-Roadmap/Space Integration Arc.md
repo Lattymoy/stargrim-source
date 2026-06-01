@@ -41,6 +41,7 @@ The space layer is where the **ship sprite system** lives; the planet layer is w
 ## What ports vs what is net-new
 
 **Ports cleanly (pure logic, no decisions):**
+
 - `OrbitalMechanics.js` - `validateSystem` (hard-fail on missing orbit/rotation periods) + `computeOrbits(sys, elapsedSeconds)` (live body positions each frame). Generic, works on any system definition.
 - `GameClock.js` - elapsed game time that drives orbits.
 - `SystemRegistry.js` - system lookup (adapts to resolve generated systems by seed instead of a hand-authored map).
@@ -48,16 +49,19 @@ The space layer is where the **ship sprite system** lives; the planet layer is w
 - System definition **shape** (from `TryhornSystem.js`) - the data contract `computeOrbits` consumes: `center` (star), `planets[]` (each with `orbitPeriod`, `rotationPeriod`, type, optional `moon`), optional `station`.
 
 **Adapts on port (conform to Pace):**
+
 - Flight core (Starfire `SpaceScene.js`) - port the LOGIC (nav modes, momentum, drag, collision, live orbits, nearby-target detection) into a raw-canvas prototype on the responsive buffer. Starfire's forward-perspective `SpaceRenderer` + Three.js `CelestialRenderer` are NOT ported; Pace renders top-down (flat-2D fit, draws our orbital data directly).
 - `SpaceRenderer.js`, `CelestialRenderer.js` - space + celestial-body rendering, on the responsive buffer / Pace coordinate conventions.
 - `VirtualJoystick.js` - flight input (Pace's combat joystick is prototype-local; the Phaser shell needs this one).
 - `Compass.js`, `SystemMap.js` - flight UI. The in-canvas pixel font now exists (`src/ui/pixelText.js`, shipped with the System Schematic Arc); flight UI adopts it instead of placeholder text when ported.
 
 **Net-new (NOT a port - never finished in Starfire):**
+
 - **Full system generator.** Starfire's `SystemGenerator` only makes names, planet types, and star classes - it never assembled a complete system definition. We build seed -> full system: star class, planet count + orbits + types + moons + station, all `validateSystem`-passing. This is the actual "procedural solar systems" feature.
 - **PlanetScene** - the surface scene `_landOnPlanet` hands off to, hosting the combat-prototype systems + crew rig. The biggest integration piece.
 
 **Explicitly not porting:**
+
 - `ShipSpriteBuilder.js` + `assets/ships/*` (Pace ship sprite plugs in).
 - `ShipInteriorScene.js` (station docking - later arc).
 - `vestigeFont` (Pace has its own in-canvas pixel font, `src/ui/pixelText.js`; flight UI uses it instead).
@@ -73,7 +77,7 @@ Each phase ships independently, byte-verified where it is a port, with a pure-lo
 3. **Flight prototype.** [SHIPPED 2026-05-29 - `prototypes/space-flight-prototype.html`] FAITHFUL Starfire flight on the responsive raw-canvas buffer (an earlier top-down redesign was reverted). Forward-perspective projection verbatim, backdrop sky stars + grid-parallax dust + projected orbit lines, swipe-turn (+-90) / swipe-throttle (STOP/CRUISE/PULSE) / bottom-joystick ship-offset controls, smooth angle chase, collision push-out, nearby-target detect. Fed by our procedural systems; NEW SYSTEM reseed + TUNE/COPY TUNING over flight feel. Bodies are PLACEHOLDER projected discs (celestial pixel-art track is separate, decision 6). Placeholder ship until Phase 4. Orbit/lock nav MODES + land/dock deferred (Phase 5 UI / Phase 6 land).
 4. **Ship sprite plug-in.** Pace's ship sprite system renders the player ship in `SpaceScene` (facing / rotation from the flight heading).
 5. **Flight UI.** `Compass` + `SystemMap`, placeholder font.
-6. **Planet landing handoff.** `_landOnPlanet` -> `PlanetScene`. Stand up the surface scene and mount the combat-prototype systems (rig + combat) on it. The space-to-ground integration.
+6. **Planet landing handoff.** `_landOnPlanet` -> `PlanetScene`. Stand up the surface scene and mount the combat-prototype systems (rig + combat) on it. The space-to-ground integration. **[BEGUN 2026-06-01 at prototype level]** the flight prototype's **LAND** (orbiting a solid planet/moon; gas giants + star excluded) now hands off to `combat-prototype.html?seed=<systemSeed>&surface=<bodyId>`, which renders that body's per-type surface and shows **TAKE OFF** back to flight. It's a URL hand-off between the two standalone prototypes (forward-perspective flight vs 2D side-view ground can't share a renderer); the in-engine `_landOnPlanet` / `PlanetScene` version follows when the scenes are unified under one shell.
 7. **Later arcs (out of scope here, sequenced after):** station docking -> ship interior; crew aboard ship; save/persistence (seed + clock + position); galaxy-level map (multiple systems / jump).
 
 ---
@@ -82,7 +86,7 @@ Each phase ships independently, byte-verified where it is a port, with a pure-lo
 
 - **Galaxy scope.** One system first. Multi-system + jump/travel is a later layer; `SystemRegistry` resolving systems by seed is the seam for it.
 - **Save shape.** What persists: galaxy seed, game clock, current system id/seed, ship position/state. Decide before the save layer (already a Dashboard SPEC DRAFT).
-- **Planet surface generation.** What `PlanetScene` builds from the orbited planet's type/seed (the combat arena, biome, enemies). Net-new; design when phase 6 approaches.
+- **Planet surface generation.** LARGELY RESOLVED for terrain/biome — the combat prototype now generates a full per-type surface (palette, ground features, parallax backdrop, atmosphere, near-terrain, clustered formations) from the orbited body's `planetType` + instance colour + seed, sourced from the **canonical celestial ramps** so the ground reads as the same material as the body overhead. See [[Combat Prototype]] §Surface & environment. Remaining: enemy/encounter selection by biome.
 - **Bitmap font.** RESOLVED — `src/ui/pixelText.js` exists (author-fresh, shipped with the System Schematic Arc). Remaining: adopt it in the flight UI when that ports (no longer blocked on a font decision).
 - **Star damage / hazards.** `SystemGenerator` defines star `damageRadius`; whether flight uses it is a phase-3 design call.
 

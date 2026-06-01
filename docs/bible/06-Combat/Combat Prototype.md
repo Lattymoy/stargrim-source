@@ -22,11 +22,11 @@ Flat 2D corridor. The player moves in 2D (x + corridor depth), enemies approach 
 
 Three, cycled with the on-screen **WEAPON** button (`weaponIdx`):
 
-| key | type | role |
-|---|---|---|
-| pistol | ranged, semi | medium range, moderate fire rate |
-| rifle | ranged, auto | long range, high fire rate, two-handed (foregrip) |
-| machete | melee | short range, high damage |
+| key     | type         | role                                              |
+| ------- | ------------ | ------------------------------------------------- |
+| pistol  | ranged, semi | medium range, moderate fire rate                  |
+| rifle   | ranged, auto | long range, high fire rate, two-handed (foregrip) |
+| machete | melee        | short range, high damage                          |
 
 Exact range / fireRate / dmg / ammo live in the `WEAPONS` array (drift-prone, not pinned here). Ranged weapons auto-reload when ammo hits 0 (the support hand works the magwell). The weapon-stance rendering (sprites, anchors, holsters, arm IK) is ported 1-to-1 from `prototypes/weapon-stance-prototype.html` - see [[Equipment Layering]].
 
@@ -67,6 +67,36 @@ Contact feedback fires once per swing the instant it crosses `strikeT` (every sw
 - **Slash arc:** a bold bright crescent snapshotted from the swing path (the `meleeTrail` points) - amber halo under a white core, thicker / brighter toward the leading edge - flashing over the contact and fading in ~0.13s. Reads as one decisive arc on top of the trailing smear.
 - **Hitstop:** the whole sim freezes for `HITSTOP` (slider, default 0.05s). At the top of the tick, while frozen, it holds the swing at the contact frame (`meleeStart += dt` so the real-time swing clock does not skip ahead) and still renders. Because trauma decay lives in the skipped tick, the screen shake holds at full through the freeze - the actors stop dead while the screen punches, then everything releases.
 - **Screen shake:** trauma bump of `SHAKE_MELEE` (own slider, heavier than a gunshot by default) - see [[Rendering & Display]].
+
+---
+
+## Surface & environment (per-type terrain)
+
+The corridor is dressed as a real planet surface, generated to match the **celestial body you are standing on**. The prototype imports the live solar-system data (`getSystem` / `computeOrbits` / `gameClock` / `renderBody` from `src/space/`) and the canonical material ramps from `src/space/celestial/palette.js`, so the ground reads as the _same material_ as the planet rendered overhead (and in the flight view) — not a generic backdrop. By default it walks the seed-77777 system (planets + moons cycled with the **SURFACE** button); launched from the flight prototype it renders the specific body landed on (see _Flight landing hand-off_).
+
+Everything keys off two values `drawSky` stashes each frame into `SURF_LIGHT`: `kind` (`scorched | ice | temperate | barren | moon`, from the body's `planetType`/`type`) and `base` (the body's instance colour), plus the live sun elevation → `day` / `dusk` / `night`. Time-of-day oscillates in real wall-clock time from the orbital mechanics, so every surface looks different across runs.
+
+**Render order** (all inside the shake translate, `drawArena`): `drawSky` → `buildPalette` → `drawSkyAtmo` → `drawOutskirts` → `drawLowHaze` → `drawGround` → `drawLandedShip` → `drawNearTerrain` → `drawAirMotes`; then in the front pass, after the actors so they occlude the player, `drawNearFormations`.
+
+**Palette (`buildPalette`).** The 7-stop ground ramp `RAMP[0..6]` is built from the canonical celestial ramp for the kind (`kindRamp6`: scorched crust, ice glacier/frost/methane, rock-lunar for the moon, rock rust/basalt for barren, temperate verdant/arid/alien), a variant picked from the instance colour and tinted toward it so two worlds of one type stay distinct (seed-77777 has two scorched worlds — Lunar reddish, Solelex orange). Each stop is lit live by `lightStop` (global day dimming; shadow stops pull to a desaturated skylight ambient, highlights to the warm sun; night lifts blues; dusk warms gently). The ambient is desaturated toward its luminance so cold/neutral worlds (moon, ice) keep their identity at dusk instead of going Mars-red.
+
+**Ground (`drawGround`).** Base fill + far/near atmospheric-perspective bands + low-freq tonal mottle + world-anchored salt/pepper grain, then a sparse seeded feature pass with **four feature variants per kind**: moon = craters (bright ejecta rays on fresh impacts) + dark maria + gravel; barren = strata ledges + mineral veins + dust streaks; scorched = branching ember cracks + emissive glowing lava pools + cooling-crust crackle; ice = Europa-style fracture lineae (lit ridge + grooved centre) + fresh-ice sheen + chaos blocks + subsurface-ocean tint; temperate = grass tufts + moss + flowers + puddles.
+
+**Parallax backdrop (`drawOutskirts`).** Three depth layers with a per-type silhouette: scorched = jagged volcanic ridgeline + sparse tall cones with ember-vent summits trailing smoke; ice = jagged glacial seracs with bright sun-catching crests; moon = low crater-rim hills, airless (no haze melt → crisp edge); barren = flat-topped stepped mesas; temperate = rolling hills with sparse green treelines.
+
+**Atmosphere (kind-gated).** `drawSkyAtmo` — ice aurora ribbons (dusk/night only, slow parallax) + temperate drifting cloud bands; `drawLowHaze` — ice ground-fog bank; `drawAirMotes` — scorched ash/ember motes (world-anchored: drift + rise), temperate pollen, barren dust. The **airless moon deliberately gets nothing** — its dead-clear sky is the tell. (An earlier scorched heat-haze band read as a row of ember ticks at the horizon and was removed.)
+
+**Near terrain (`drawNearTerrain`).** The foreground band below the walk line: deep rock backing, wavy strata, scattered per-type boulders, and a sunlit crest with per-type lip accents — ice frost + hanging icicles, scorched ember seam + glowing fissures, moon regolith pocks, barren mineral veins, temperate grass + moss.
+
+**Formations (`drawNearFormations` + `drawRockForm`).** The foreground rock that rises above the walk line and occludes the player. Each kind builds its skyline from its **own structural vocabulary** (`formParams`), not one recoloured blob: scorched = basalt colonnades / obsidian shards / jagged spires; ice = seracs / tilted slabs / glacial domes; moon = low cratered mounds / boulder fields / rim humps; barren = mesas / buttes / layered stacks; temperate = rounded boulders / grassy outcrops / mossy hills. Each formation is a **cluster** of varied-width/varied-height members (central ones taller → a massif) over a talus/scree apron. `drawRockForm` is the shared renderer with real shape controls: `sharp` (clean straight edges vs craggy), `lean` (tilt), `round` (dome/hemisphere silhouette + smooth volumetric cross-section vs angular planar faceting), `flatTop` (hard mesa cap), `columnar` (vertical jointing cracks), and material `cap`s — crystalline `ice`/`snow` (layered translucent + rime edge + internal fracture lines, _not_ a solid white block), `ember` (glowing fissure veins), `moss`, `frost`. All silhouette/detail noise is world-anchored so forms scroll rigidly with the ground.
+
+**Tunables (`SURF` + `TUNING`).** `SURF.NEAR_CREST`; formations `FORM_SPAN` / `FORM_GAP` / `FORM_SPAWN_CLEAR` / `FORM_W_MIN`/`MAX` / `FORM_PEAK_MIN`/`MAX`; walk-band `WALK_TOP_INSET` / `WALK_BOT_INSET`; landed ship `SHIP_WORLD_X` / `SHIP_SCALE` / `SHIP_DEPTH`; left boundary + spawn. `PX = 2` is the chunky environment texel; everything quantises to it.
+
+**Lessons baked in.** Source the ground from the celestial ramps so it can't drift from the body overhead; world-anchor every scene particle (the embers were once screen-locked and slid against the world); keep the airless moon clear; desaturate dusk so cold worlds keep identity; verify formations at a _wide + dense_ spacing — single lucky screenshots hid that they were thin uniform sticks. Before/after gallery: `public/visual-changes/combat-terrain/per-type-surfaces/`.
+
+### Flight landing hand-off
+
+The flight prototype's **LAND** action (shown while orbiting a solid planet or moon — gas giants and the star are excluded) navigates to `combat-prototype.html?seed=<systemSeed>&surface=<bodyId>`. Both prototypes build their world from the same `getSystem(seed)`, so a body id from flight (`orbitTargetId`) resolves directly to a standable surface here. On arrival this prototype reads those params (`SURF_PARAMS`), uses that seed for the sky/system, selects the matching surface, hides the **SURFACE** cycler (you're on one specific world) and shows a **TAKE OFF** button that returns to the flight view (`history.back()`). It's a prototype-level scene transition: the two views can't share a renderer (forward-perspective flight vs 2D side-view ground), so they hand off by URL rather than merging. DOCK (stations) is a separate handoff, still deferred.
 
 ---
 
