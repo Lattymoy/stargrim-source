@@ -279,24 +279,24 @@
         const dx = (W - dim) / 2;
         ctx.fillStyle = '#03040b';
         ctx.fillRect(0, 0, W, H);
-        // unified galaxy+space field, upscaled smooth (one continuous surface)
+        // unified galaxy+space field (round disc), upscaled smooth, centred. Its
+        // faint outskirts fade to the exact deep-space base, so it sits seamlessly
+        // inside the full-width starfield below.
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(galaxyTex, dx, 0, dim, dim);
-        // crisp starfield + distant clusters at full res over the field (baseOnly
-        // omitted = draw points; fillBase:false = don't repaint the deep-space base
-        // and erase the field). Kept crisp instead of upscaled from the low-res field.
-        ctx.save();
-        ctx.translate(dx, 0);
+        // crisp starfield + distant clusters across the FULL stage (W×H) so wide
+        // PC screens have stars/other galaxies everywhere, not just beside a square.
         drawGalaxyBackdrop(ctx, H, {
           seed: seed >>> 0,
           panX: cam.panX,
           panY: cam.panY,
           zoom: cam.zoom,
           rot: 0,
+          w: W,
+          h: H,
           tuning: { ...GALAXY_RENDER_TUNING, BG_HALO: 0 },
           fillBase: false,
         });
-        ctx.restore();
         // bright, class-coloured system glows (additive) — the selectable stars
         ctx.imageSmoothingEnabled = false;
         ctx.globalCompositeOperation = 'lighter';

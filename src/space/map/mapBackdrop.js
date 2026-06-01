@@ -45,30 +45,38 @@ export function drawGalaxyBackdrop(ctx, N, opts) {
   const panX = opts.panX || 0;
   const panY = opts.panY || 0;
   const zoom = opts.zoom != null ? opts.zoom : 1;
-  const half = N / 2;
+  // Canvas may be non-square (full-screen PC). Width/height default to N (square).
+  // The unit scale stays tied to the HEIGHT (half) so the field/galaxy alignment is
+  // unchanged; the centre is the canvas centre, and stars/clusters spread across the
+  // full width so there are no empty bars beside the galaxy on wide screens.
+  const w = opts.w || N;
+  const h = opts.h || N;
+  const half = h / 2;
+  const cxp = w / 2;
+  const cyp = h / 2;
 
   // Resting position of a sky-unit point (ux,uy) under a parallax layer.
   // panFactor < 1 -> drifts slower than the foreground; zoomFactor < 1 ->
   // barely grows when you zoom in. Both sell "this is far behind".
   const place = (ux, uy, panFactor, zoomFactor) => {
     const z = 1 + (zoom - 1) * zoomFactor;
-    const sx = half + ux * half - panX * half * zoom * panFactor * parallax;
-    const sy = half + uy * half - panY * half * zoom * panFactor * parallax;
+    const sx = cxp + ux * half - panX * half * zoom * panFactor * parallax;
+    const sy = cyp + uy * half - panY * half * zoom * panFactor * parallax;
     return [sx, sy, z];
   };
 
   // ── Base deep-space fill + faint intergalactic glow (BG_HALO, skippable) ──
   if (opts.fillBase !== false) {
     ctx.fillStyle = '#03040b';
-    ctx.fillRect(0, 0, N, N);
+    ctx.fillRect(0, 0, w, h);
   }
   const haloGain = T.BG_HALO != null ? T.BG_HALO : 1;
   if (haloGain > 0) {
-    const glow = ctx.createRadialGradient(half, half, N * 0.06, half, half, N * 0.72);
+    const glow = ctx.createRadialGradient(cxp, cyp, h * 0.06, cxp, cyp, h * 0.72);
     glow.addColorStop(0, `rgba(26,30,54,${(0.45 * bright * haloGain).toFixed(3)})`);
     glow.addColorStop(1, 'rgba(2,3,9,0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, N, N);
+    ctx.fillRect(0, 0, w, h);
   }
 
   // ── Far intergalactic starfield (almost fixed: tiny parallax) ──
@@ -76,14 +84,18 @@ export function drawGalaxyBackdrop(ctx, N, opts) {
   // caller draws the starfield + clusters crisp at full res over the upscaled
   // field instead of baking them in (where upscaling turns 1px stars into blocks).
   const drawPoints = opts.baseOnly !== true;
+  // sky-unit half-extent on each axis (≥1.3); wider on the long axis so the field
+  // fills the whole canvas with no empty bars on wide (PC full-screen) viewports.
+  const exU = Math.max(1.3, (w / h) * 1.3);
+  const exV = Math.max(1.3, (h / w) * 1.3);
   if (drawPoints) {
     const sr = makeRng(childSeed(seed, 0xb9f1));
-    const stars = Math.floor(N * N * 0.004 * dustGain);
+    const stars = Math.floor(w * h * 0.004 * dustGain);
     for (let i = 0; i < stars; i++) {
-      const ux = sr() * 2.6 - 1.3;
-      const uy = sr() * 2.6 - 1.3;
+      const ux = (sr() * 2 - 1) * exU;
+      const uy = (sr() * 2 - 1) * exV;
       const [sx, sy] = place(ux, uy, 0.08, 0.05);
-      if (sx < 0 || sx >= N || sy < 0 || sy >= N) continue;
+      if (sx < 0 || sx >= w || sy < 0 || sy >= h) continue;
       const t = sr();
       // mostly cool-white, a few amber
       const c = t > 0.85 ? [255, 224, 180] : t > 0.6 ? [200, 215, 255] : [225, 230, 245];
@@ -100,10 +112,11 @@ export function drawGalaxyBackdrop(ctx, N, opts) {
         ? opts.clusters.slice(0, clusterCount)
         : synthClusters(seed, clusterCount);
     ctx.imageSmoothingEnabled = false;
+    const aspx = Math.max(1, w / h); // spread clusters across the wider axis
     for (const cl of clusters) {
-      const [sx, sy, z] = place(cl.ux, cl.uy, 0.24, 0.3);
-      const R = Math.max(3, cl.size * N * 0.5 * z);
-      if (sx < -R || sx > N + R || sy < -R || sy > N + R) continue;
+      const [sx, sy, z] = place(cl.ux * aspx, cl.uy, 0.24, 0.3);
+      const R = Math.max(3, cl.size * h * 0.5 * z);
+      if (sx < -R || sx > w + R || sy < -R || sy > h + R) continue;
       const tint = cl.tint || [180, 195, 255];
       const a = Math.min(0.9, (0.22 + 0.5 * cl.mag) * bright);
 
