@@ -1997,13 +1997,39 @@
       function drawOutskirts(top, camFloat) {
         const horiz = SURF_LIGHT.horiz;
         const sunLeft = SURF_LIGHT.sunX < W / 2;
+        const kind = SURF_LIGHT.kind;
+        const airless = kind === 'moon'; // no atmosphere -> crisp edge, no haze melt
         // three depth layers: far = hazier, higher baseline, gentler; near = crisper,
-        // lower baseline, taller, with occasional mountain peaks / mesas.
+        // lower baseline, taller. The SILHOUETTE shape is per surface type.
         const layers = [
-          { par: 0.08, haze: 0.82, amp: 9, baseY: top - 23, peak: 0.0, seed: 11 },
-          { par: 0.16, haze: 0.6, amp: 14, baseY: top - 13, peak: 0.6, seed: 31 },
-          { par: 0.3, haze: 0.34, amp: 22, baseY: top - 4, peak: 1.0, seed: 53 },
+          { par: 0.08, haze: 0.82, amp: 11, baseY: top - 23, peak: 0.0, seed: 11 },
+          { par: 0.16, haze: 0.6, amp: 17, baseY: top - 13, peak: 0.6, seed: 31 },
+          { par: 0.3, haze: 0.34, amp: 26, baseY: top - 4, peak: 1.0, seed: 53 },
         ];
+        // per-type height profile (0..~2): rolling hills, sharp volcanic cones,
+        // jagged glacial seracs, flat-topped mesas, or low crater-rim hills.
+        // Peaks are squared so they read as narrow spikes, not broad humps.
+        function profile(wx, L) {
+          const base = fnoise(wx * 0.01 + L.seed, L.seed, 4);
+          const pk = fnoise(wx * 0.004 + L.seed * 3, L.seed + 5, 2);
+          if (kind === 'scorched') {
+            const ridge = Math.abs(fnoise(wx * 0.025 + L.seed, L.seed + 7, 2) - 0.5) * 2; // jagged ridges
+            const cone = Math.max(0, pk - 0.5);
+            return base * 0.4 + ridge * 0.9 + L.peak * cone * cone * 26; // ridgeline + sparse tall cones
+          }
+          if (kind === 'ice') {
+            const saw = Math.abs(fnoise(wx * 0.042 + L.seed, L.seed + 2, 2) - 0.5) * 2; // jagged
+            const spire = Math.max(0, pk - 0.54);
+            return base * 0.6 + saw * 1.1 + L.peak * spire * spire * 18; // seracs + spires
+          }
+          if (kind === 'barren') {
+            return Math.floor(base * 4) / 4 + 0.25 + L.peak * Math.max(0, pk - 0.56) * 5; // stepped mesas
+          }
+          if (kind === 'moon') {
+            return base * 0.5 + L.peak * Math.max(0, pk - 0.6) * 2.4; // low crater-rim hills
+          }
+          return base + L.peak * Math.max(0, pk - 0.58) * 2.8; // temperate / default rolling
+        }
         for (const L of layers) {
           const body = mixC(RAMP[2], horiz, L.haze);
           const litEdge = mixC(RAMP[4], horiz, L.haze * 0.7); // sun-catching ridge top
@@ -2011,26 +2037,59 @@
           const meltS = rgbOf(mixC(body, horiz, 0.6)); // crest fades into sky
           const litEdgeS = rgbOf(litEdge);
           const litDimS = rgbOf(mixC(body, litEdge, 0.4));
-          let prevY = top;
+          const near = L.par > 0.12; // skip accents on the farthest hazy layer
+          const iceRimS = rgbOf(mixC(RAMP[6], horiz, L.haze * 0.5)); // bright glacial crest
+          const treeS = rgbOf(mixC(ACCENT, body, 0.4)); // temperate treeline
+          const smokeS = rgbOf(mixC(RAMP[1], horiz, 0.55)); // volcanic smoke wisp
+          let pPrevY = top,
+            pY = top,
+            pX = qz(-16);
           for (let x = qz(-16); x < W + 16; x += PX) {
+            const prevY = pY;
             const wx = x + camFloat * L.par;
-            let h = fnoise(wx * 0.01 + L.seed, L.seed, 4);
-            const pk = fnoise(wx * 0.004 + L.seed * 3, L.seed + 5, 2);
-            h += L.peak * Math.max(0, pk - 0.62) * 2.4; // sparse peaks rise into mountains
-            const y = qz(L.baseY - h * L.amp);
+            const y = qz(L.baseY - profile(wx, L) * L.amp);
             // column body down to the horizon line
             ctx.fillStyle = bodyS;
             ctx.fillRect(x, y, PX, top - y + PX);
-            // dithered haze melt at the crest (2 texels fade into sky)
-            if (ditherB(x, y - PX, 0.5)) {
+            // dithered haze melt at the crest (skipped on airless bodies)
+            if (!airless && ditherB(x, y - PX, 0.5)) {
               ctx.fillStyle = meltS;
               ctx.fillRect(x, y - PX, PX, PX);
             }
             // lit crest rim, brighter on the sun-facing slope
-            const rising = y < prevY; // slope facing direction
+            const rising = y < prevY;
             ctx.fillStyle = rising === sunLeft ? litEdgeS : litDimS;
             ctx.fillRect(x, y, PX, PX);
-            prevY = y;
+            // per-type crest treatment
+            if (near && kind === 'ice') {
+              ctx.fillStyle = iceRimS; // glacial ice catches the light brightly
+              ctx.fillRect(x, y, PX, PX);
+            } else if (near && kind === 'temperate' && (ihash(qz(wx), L.seed) & 3) === 0) {
+              ctx.fillStyle = treeS; // sparse treeline tufts
+              ctx.fillRect(x, y - PX, PX, PX * 2);
+            }
+            // scorched volcanic vents: local-max summit on the nearest layer gets
+            // an ember cap + a short rising smoke wisp.
+            if (
+              kind === 'scorched' &&
+              near &&
+              pY < pPrevY &&
+              y > pY &&
+              L.baseY - pY > L.amp * 0.75
+            ) {
+              ctx.fillStyle = EMBER_S;
+              ctx.fillRect(pX, qz(pY), PX, PX);
+              ctx.fillStyle = EMBER09_S;
+              ctx.fillRect(pX, qz(pY + PX), PX, PX);
+              for (let s = 1; s <= 3; s++)
+                if ((ihash(qz(pX), s) & 1) === 0) {
+                  ctx.fillStyle = smokeS;
+                  ctx.fillRect(pX + (ihash(qz(pX), s + 4) % 2) * PX, qz(pY - s * PX * 2), PX, PX);
+                }
+            }
+            pPrevY = pY;
+            pY = y;
+            pX = x;
           }
         }
       }
