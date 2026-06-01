@@ -121,7 +121,7 @@
         cam.panY = 0;
         cam.zoom = 1;
         selectedId = null;
-        galaxyDirty = true;
+        texKey = '';
         syncTravel();
       }
 
@@ -166,16 +166,12 @@
         return [(px - W / 2) / s + cam.panX, (py - H / 2) / s + cam.panY];
       }
 
-      // Galaxy render cache. Rendered crisply FOR THE CURRENT viewport (so zoom is
-      // sharp and the backdrop parallaxes — the original look). The per-frame cost
-      // is avoided by only re-rendering when the view SETTLES (see the frame loop);
-      // during an active drag we blit this last render transformed (cheap, smooth).
+      // Galaxy render cache (re-rendered only when the viewport changes).
       let galaxyTex = null;
-      let galaxyDirty = true; // seed/type changed → must re-render immediately
-      let lastInput = 0; // perf.now() of the last pan/zoom; used to detect settle
-      // the viewport galaxyTex was rendered at (for the transform-blit while moving)
-      const tex = { panX: 0, panY: 0, zoom: 1, key: '' };
+      let texKey = '';
       function ensureGalaxyTex() {
+        const key = `${seed}:${typeIdx}:${cam.panX.toFixed(3)}:${cam.panY.toFixed(3)}:${cam.zoom.toFixed(3)}`;
+        if (key === texKey && galaxyTex) return;
         const res = renderGalaxy({
           galaxy,
           seed: seed >>> 0,
@@ -192,10 +188,7 @@
         galaxyTex.width = res.canvas.width;
         galaxyTex.height = res.canvas.height;
         galaxyTex.getContext('2d').drawImage(res.canvas, 0, 0);
-        tex.panX = cam.panX;
-        tex.panY = cam.panY;
-        tex.zoom = cam.zoom;
-        tex.key = `${seed}:${typeIdx}`;
+        texKey = key;
       }
 
       // Pan / zoom / tap.
@@ -228,7 +221,6 @@
         cam.panX -= dx / s;
         cam.panY -= dy / s;
         clampCam();
-        lastInput = performance.now();
       });
       function endDrag(e) {
         if (!drag.active || e.pointerId !== drag.id) return;
@@ -248,7 +240,6 @@
           const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
           cam.zoom = Math.max(0.6, Math.min(6, cam.zoom * f));
           clampCam();
-          lastInput = performance.now();
         },
         { passive: false },
       );
@@ -275,36 +266,12 @@
       }
 
       function render() {
-        // Re-render policy: immediately on seed/type change; otherwise only once the
-        // view SETTLES (not dragging + ~90ms since the last pan/zoom) and the camera
-        // has drifted from what's cached. This keeps every resting frame crisp + with
-        // correct backdrop parallax (the original look) while never re-rendering the
-        // per-pixel haze mid-gesture (the lag fix).
-        const moved =
-          Math.abs(cam.panX - tex.panX) > 1e-4 ||
-          Math.abs(cam.panY - tex.panY) > 1e-4 ||
-          Math.abs(cam.zoom - tex.zoom) > 1e-4 ||
-          tex.key !== `${seed}:${typeIdx}`;
-        const settled = !drag.active && performance.now() - lastInput > 90;
-        if (galaxyDirty || !galaxyTex || (moved && settled)) {
-          ensureGalaxyTex();
-          galaxyDirty = false;
-        }
-
+        ensureGalaxyTex();
         ctx.fillStyle = '#03040b';
         ctx.fillRect(0, 0, W, H);
-
-        // Blit galaxyTex transformed from the viewport it was rendered at (tex) to
-        // the current camera. The image centre is galaxy point (tex.panX, tex.panY)
-        // and its source scale is tex.zoom*(NATIVE/2) px per galaxy unit; place that
-        // centre at the current projection and scale to the current view. When the
-        // camera matches tex this is a 1:1 crisp draw.
-        const [ox, oy] = project(tex.panX, tex.panY);
-        const scl = viewScale() / (tex.zoom * (NATIVE / 2));
-        const dw = galaxyTex.width * scl;
-        const dh = galaxyTex.height * scl;
+        const dim = H;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(galaxyTex, ox - dw / 2, oy - dh / 2, dw, dh);
+        ctx.drawImage(galaxyTex, (W - dim) / 2, 0, dim, dim);
 
         if (selectedId != null) {
           const n = nodeById(selectedId);
@@ -339,7 +306,7 @@
       resize();
       window.addEventListener('resize', () => {
         resize();
-        galaxyDirty = true;
+        texKey = '';
       });
       buildGalaxy();
       function frame() {
