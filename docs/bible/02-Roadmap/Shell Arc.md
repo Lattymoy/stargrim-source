@@ -51,7 +51,19 @@ Display]] lock gameplay as raw-canvas with "Phaser a thin shell for title/menu."
 are two different worlds that have never been connected. The shell is the bridge, and
 how it bridges is the fork everything rests on:
 
-### Option A — Raw-canvas runtime, Phaser stays title-only (RECOMMENDED)
+## THE core decision — DECIDED: Option A (2026-06-01, Mac)
+
+**Locked: Option A — raw-canvas runtime, Phaser stays title-only.** A small raw-canvas
+runtime owns one `<canvas>`, one RAF loop, one input layer, one persistent `game` state
+object, and a SceneManager that mounts raw-canvas scene modules
+(`enter/update/render/exit/handleInput`). Flight, combat, map, schematic become scene
+modules. Phaser keeps doing only the Title/Boot splash and hands off to the runtime
+once; gameplay never re-enters Phaser. This honours the locked "gameplay is raw-canvas"
+rule, ports the prototypes with minimal change (they already draw with raw `ctx`), and
+delivers seamless in-memory transitions + one shared state. Rationale below kept for
+the record.
+
+### Option A — Raw-canvas runtime, Phaser stays title-only (CHOSEN)
 
 A small raw-canvas **runtime** owns one `<canvas>`, one RAF loop, one input layer, one
 persistent `game` state object, and a **SceneManager** that mounts raw-canvas scene
@@ -144,6 +156,20 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
   `game` state shape + scene contract as code stubs. Extract the seed spine into one
   shared module and **unify the map↔flight seed space** (a system's galaxy IS a real
   universe node). Prove the spine with a harness. Nothing user-facing changes yet.
+  - **(DONE 2026-06-01)** Option A locked. `src/space/map/cosmosSpine.js` — the single
+    source for the seed hierarchy: a `CosmosLocation { universeSeed, galaxySeed?,
+    systemSeed?, bodyId? }` carried together so nothing re-derives upward (the old
+    flight `childSeed(systemSeed, 0x5a1)` inverted a child→parent, which is why map and
+    flight disagreed). Downward builders `universeLocation/withGalaxy/withSystem/
+    withBody` enforce the dependency (withSystem throws without a galaxy). Lossless
+    `locationToParams/locationFromParams` for the page handoff (until the runtime lands).
+    Harness `cosmos-spine.test.mjs` (10) proves the documented chain matches the
+    generators (a galaxy node's systemSeed == `childSeed(galaxySeed, index)`), the
+    downward-only invariant, and param round-trips; wired into `test:fast`.
+  - **(NEXT in Phase 0)** point the flight prototype's `buildSky` at a real
+    galaxySeed from a `CosmosLocation` instead of `childSeed(seed, 0x5a1)`; have the map
+    TRAVEL emit a `CosmosLocation` (universe+galaxy+system) so the loop shares one cosmos.
+    Then the `game` state shape + scene-contract stubs.
 - **Phase 1 — runtime harness.** Build the SceneManager + shared display buffer + input
   layer as a new thin runtime (its own entry, e.g. `prototypes/shell.html` first, so the
   live app is untouched). Mount ONE existing scene in it cleanly — the map (`GalaxyMap`,
