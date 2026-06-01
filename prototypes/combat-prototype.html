@@ -1969,9 +1969,9 @@
           if (hsh % 100 < 34) continue;
           const bx = wx - camFloat + (hsh % span);
           if (bx < -40 || bx > W + 40) continue;
-          const bw = 10 + ((hsh >> 6) % 20);
-          const bh = 8 + ((hsh >> 11) % 16);
-          const baseY = qz(bot + 8 + ((hsh >> 16) % Math.max(PX, bandH - bh - 12)));
+          const bw = 10 + ((hsh >>> 6) % 20);
+          const bh = 8 + ((hsh >>> 11) % 16);
+          const baseY = qz(bot + 8 + ((hsh >>> 16) % Math.max(PX, bandH - bh - 12)));
           ctx.fillStyle = RAMP_S[0];
           ctx.fillRect(qz(bx - bw * 0.55), baseY, qz(bw * 1.1), PX); // contact shadow
           drawRockForm(bx, baseY, baseY - bh, bw / 2, wx + 3, {
@@ -2020,13 +2020,13 @@
         for (let wx = first - (((first % span) + span) % span); wx < cw + W + span; wx += span) {
           const hsh = ihash(wx, 307);
           if (hsh % 100 < SURF.FORM_GAP) continue; // gaps -> open stretches
-          const fw = SURF.FORM_W_MIN + ((hsh >> 5) % (SURF.FORM_W_MAX - SURF.FORM_W_MIN));
+          const fw = SURF.FORM_W_MIN + ((hsh >>> 5) % (SURF.FORM_W_MAX - SURF.FORM_W_MIN));
           const fwx = wx + (hsh % span); // formation world x (shared sx frame)
           if (fwx - fw < WORLD_LEFT + SURF.FORM_SPAWN_CLEAR) continue; // keep the spawn area clear
           const fx = sx(fwx);
           if (fx < -fw - 30 || fx > W + fw + 30) continue;
           const peakAbove =
-            SURF.FORM_PEAK_MIN + ((hsh >> 9) % (SURF.FORM_PEAK_MAX - SURF.FORM_PEAK_MIN));
+            SURF.FORM_PEAK_MIN + ((hsh >>> 9) % (SURF.FORM_PEAK_MAX - SURF.FORM_PEAK_MIN));
           const peakY = Math.max(top - 6, bot - peakAbove);
           const baseY = H + 4; // anchored below the screen edge
           const styl = hsh % 3; // 0 spire, 1 mesa/column, 2 stacked
@@ -2185,9 +2185,9 @@
           const n = fnoise(wx * 0.04, 71, 3);
           if (n > 0.62) {
             const sxp = wx - camFloat;
-            const py = top + qz(8 + ((ihash(wx, 5) >> 4) % (depth - 16)));
+            const py = top + qz(8 + ((ihash(wx, 5) >>> 4) % (depth - 16)));
             ctx.fillStyle = rgbOf(n > 0.78 ? RAMP[2] : mixC(RAMP[3], RAMP[2], 0.5));
-            const pw = qz(4 + ((ihash(wx, 6) >> 3) % 8));
+            const pw = qz(4 + ((ihash(wx, 6) >>> 3) % 8));
             ctx.fillRect(qz(sxp), py, pw, PX * 2);
           }
         }
@@ -2208,9 +2208,9 @@
           if (hsh % 100 < 42) continue; // empty slots
           const fx = wx - camFloat + (hsh % span);
           if (fx < -30 || fx > W + 30) continue;
-          const fy = top + 14 + ((hsh >> 7) % (depth - 26));
+          const fy = top + 14 + ((hsh >>> 7) % (depth - 26));
           if (kind === 'moon' || kind === 'barren') {
-            if ((hsh & 3) === 0) drawCrater(fx, fy, 5 + ((hsh >> 9) % 9), sunLeft);
+            if ((hsh & 3) === 0) drawCrater(fx, fy, 5 + ((hsh >>> 9) % 9), sunLeft);
             else {
               // gravel cluster: a few lit/dark pebble pairs
               for (let g = 0; g < 3 + (hsh % 3); g++) {
