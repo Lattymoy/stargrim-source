@@ -394,6 +394,18 @@
       import { gameClock } from '../src/space/gameClock.js';
       import { renderBody } from '../src/space/celestial/index.js';
       import { generateShip, defaultShipSpec } from '../src/sprite/ship/index.js';
+      // Canonical per-type tone ramps (the same ones renderBody paints the sky
+      // bodies + the class editor uses) so the ground you stand on reads as the
+      // same MATERIAL as the planet overhead, per type, instead of a generic
+      // colour-derived ramp. Imported (not copied) so it can't drift.
+      import {
+        ROCK_RAMP_RGB,
+        ICE_RAMP_RGB,
+        SCORCHED_CRUST_RGB,
+        LAVA_RAMP_RGB,
+        TEMPERATE_LAND_RAMP_RGB,
+        TEMPERATE_OCEAN_RGB,
+      } from '../src/space/celestial/palette.js';
 
       let canvas = document.getElementById('stage');
       let ctx = canvas.getContext('2d');
@@ -1665,14 +1677,59 @@
         c[2] -= c[2] * d * 0.3;
         return [cl255(c[0]), cl255(c[1]), cl255(c[2])];
       }
+      // ----- per-type material ramps (cohesive with the sky body) -----
+      // Each surface kind maps to the celestial 6-stop ramp(s) for that material
+      // (deep..rim), so the ground reads as the same rock/ice/crust as the planet
+      // overhead instead of a generic colour-derived grey. A variant is picked
+      // deterministically from the instance colour and the ramp is tinted toward
+      // that colour, so two worlds of one type still differ (moon stays neutral
+      // grey, a rust world stays warm). barren is split warm/cool so it never
+      // looks like the moon. Stops are lit live (day/dusk/night) by lightStop.
+      const RAMP_VARIANTS = {
+        scorched: [SCORCHED_CRUST_RGB],
+        ice: Object.values(ICE_RAMP_RGB),
+        temperate: Object.values(TEMPERATE_LAND_RAMP_RGB),
+        moon: [ROCK_RAMP_RGB.lunar],
+        barren: [ROCK_RAMP_RGB.rust, ROCK_RAMP_RGB.basalt],
+      };
+      function kindRamp6(kind, base) {
+        const set = RAMP_VARIANTS[kind] || [ROCK_RAMP_RGB.lunar];
+        const sum = (base[0] + base[1] + base[2]) | 0;
+        const canon = set[sum % set.length];
+        const w = kind === 'scorched' ? 0.14 : 0.22; // crust stays dark; others carry more hue
+        return canon.map((c) => mixC(c, base, w));
+      }
+      // Day/dusk/night transform applied to an already-final ramp stop (same
+      // light model as shadeAt, minus the base*f synthesis): global dimming by
+      // day, shadow stops pull to skylight ambient + highlight stops to the warm
+      // sun, night lifts the blues, dusk warms. f = the stop's RF brightness.
+      function lightStop(col, f, ambient, sunWarm) {
+        const lit = 0.26 + 0.74 * SURF_LIGHT.day;
+        let c = [col[0] * lit, col[1] * lit, col[2] * lit];
+        if (f < 1) c = mixC(c, ambient, (1 - f) * 0.5);
+        else c = mixC(c, sunWarm, Math.min(0.5, (f - 1) * 0.6));
+        const n = SURF_LIGHT.night;
+        c = [
+          c[0] * (1 - n) + (c[0] * 0.35 + 14) * n,
+          c[1] * (1 - n) + (c[1] * 0.4 + 20) * n,
+          c[2] * (1 - n) + (c[2] * 0.55 + 42) * n,
+        ];
+        const d = SURF_LIGHT.dusk * 0.5;
+        c[0] += (255 - c[0]) * d * 0.4;
+        c[2] -= c[2] * d * 0.3;
+        return [cl255(c[0]), cl255(c[1]), cl255(c[2])];
+      }
       function buildPalette() {
         const base = SURF_LIGHT.base;
         const h = SURF_LIGHT.horiz;
         const ambient = [h[0] * 0.5, h[1] * 0.55, h[2] * 0.66]; // dim skylight fill
         const sunWarm = mixC([255, 246, 224], [255, 168, 100], SURF_LIGHT.dusk);
-        RAMP = RF.map((f) => shadeAt(base, f, ambient, sunWarm));
-        RAMP_S = RAMP.map(rgbOf);
         const k = SURF_LIGHT.kind;
+        // 6 canonical material stops (deep..rim) + a synthesized 7th rim, each lit
+        const r6 = kindRamp6(k, base);
+        const r7 = [...r6, mixC(r6[5], [255, 255, 255], 0.42)];
+        RAMP = r7.map((c, i) => lightStop(c, RF[i], ambient, sunWarm));
+        RAMP_S = RAMP.map(rgbOf);
         EMISSIVE = false;
         if (k === 'scorched') {
           ACCENT = mixC([255, 120, 38], [255, 70, 20], SURF_LIGHT.dusk);
