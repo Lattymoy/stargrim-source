@@ -1676,19 +1676,23 @@ export class FlightScene extends Scene {
     }
     // drawn at the end of render() so it sits over the scene
     function drawHud() {
-      const sc = W < 360 ? 1 : 2; // finer text on small buffers
+      // Text scale tracks the buffer width so the longest HUD line fits on any
+      // aspect (a tall phone makes the buffer narrow — ~260px — where scale-2 text
+      // overflows). ~46 glyph-columns of headroom at 6px/char keeps the system line in.
+      const sc = W < 300 ? 1 : 2;
       const lh = 7 * sc + 3;
+      const pad = 4;
       let y = 4;
-      drawText(ctx, hud.sys, 4, y, { scale: sc, color: '#7fd4ff' });
+      drawText(ctx, hud.sys, pad, y, { scale: sc, color: '#7fd4ff' });
       y += lh;
-      drawText(ctx, hud.stat, 4, y, { scale: sc, color: '#cfe2f0' });
+      drawText(ctx, hud.stat, pad, y, { scale: sc, color: '#cfe2f0' });
       if (hud.near) {
         y += lh;
-        drawText(ctx, hud.near, 4, y, { scale: sc, color: '#f0c050' });
+        drawText(ctx, hud.near, pad, y, { scale: sc, color: '#f0c050' });
       }
       if (hud.target) {
         y += lh;
-        drawText(ctx, hud.target, 4, y, { scale: sc, color: '#7df2c0' });
+        drawText(ctx, hud.target, pad, y, { scale: sc, color: '#7df2c0' });
       }
     }
     // ── Input: joystick (ship offset) + swipe (turn / throttle) ──
@@ -2116,8 +2120,8 @@ export class FlightScene extends Scene {
       const st = document.createElement('style');
       st.id = 'flight-scene-style';
       st.textContent = `
-        #flight-controls{position:absolute;top:6px;right:8px;z-index:6;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw;}
-        #flight-controls button{font:11px monospace;padding:7px 9px;min-height:34px;background:#182234;color:#cfe3ff;border:1px solid #2a3a52;border-radius:4px;}
+        #flight-controls{position:absolute;top:34px;right:6px;z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
+        #flight-controls button{font:600 13px monospace;padding:8px 10px;min-height:40px;min-width:88px;background:#182234ee;color:#cfe3ff;border:1px solid #2a3a52;border-radius:5px;text-align:center;}
         #flight-controls button.on{background:#2a4a6e;border-color:#3a6ea5;}
         #flight-controls button.hidden{display:none;}`;
       document.head.appendChild(st);
