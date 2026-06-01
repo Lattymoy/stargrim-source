@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- Outfit #2 — Rogue (hooded). Follows the recolor-on-rig standard:
+       outfit(j) = body recolored to dark cloth/leather (+ belt, clasp accents)
+       hood(hp)  = separate removable element over the head; dark cloth shell with a
+                   SHADOW-VOID face opening (face obscured). Glove ramp gated to arms. -->
+<html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Rogue Hood</title>
+<style>
+ html,body{margin:0;background:#070a11;color:#9aa6b4;font:13px/1.4 ui-monospace,monospace}
+ #wrap{display:flex;flex-direction:column;align-items:center;padding:18px}
+ canvas{image-rendering:pixelated;border:1px solid #1a2030;background:#0b0e16}
+ h1{font-size:14px;letter-spacing:.12em;color:#c9d2da;margin:0 0 4px;text-transform:uppercase}
+ .sub{color:#5a6473;font-size:11px;margin-bottom:14px;text-align:center}
+</style></head><body><div id="wrap">
+ <h1>Rogue — Hooded</h1>
+ <div class="sub">two elements: outfit + removable hood · face in shadow</div>
+ <canvas id="c"></canvas>
+</div>
+<script>
+localStorage.setItem('crew-rig-palette-v1', JSON.stringify({
+  shirt:{base:'#26272b',texture:'solid'}, pants:{base:'#1d1e21',texture:'solid'},
+  skin:{base:'#e0a87f', ramp:['#121316','#1d1e21','#292a2e','#36373c']},  // hands -> black gloves
+  hair:{base:'#e0a87f',style:'bald'}, eye:{base:'#241a12'},               // bald under hood; face shown when hood off
+  shoes:{base:'#121316',texture:'solid'}, pack:{base:'#202125'},
+}));
+</script>
+<script type="module">
+import { init, setState, createDefaultPose, drawRiggedIdle, drawRiggedWalk, resolveJoints, getFacing } from '../src/crew-rig.mjs';
+const cv=document.getElementById('c'), ctx=cv.getContext('2d'); ctx.imageSmoothingEnabled=false;
+let Z=12, OX=0, OY=0, FAC=1;
+const H={ hi:'#3c3d42', lit:'#2d2e33', mid:'#212226', sh:'#16171a', deep:'#0d0e10' };   // black cloth
+const SHA='#070608';                                                       // face cavity (solid black)
+const BELT='#191a1d', BUCK='#7a5a2c', CLASP='#6e2b2b';
+function cell(jx,jy,dx,dy,w,h,c){ ctx.fillStyle=c;
+  ctx.fillRect(Math.round(OX+(jx+dx*FAC)*Z), Math.round(OY-(jy+dy+h)*Z), Math.ceil(w*Z), Math.ceil(h*Z)); }
+const px=(jx,jy,dx,dy,c)=>cell(jx,jy,dx,dy,1,1,c);
+
+// ELEMENT 1 — OUTFIT (body details)
+function outfit(j){
+  const sm=j.shoulderMid, hm=j.hipMid;
+  cell(hm.x,hm.y, -1.7,2.6, 3.4,0.42, BELT);                 // leather belt at the waist
+  cell(hm.x,hm.y, -0.3,2.64, 0.6,0.34, BUCK);                // buckle
+  cell(sm.x,sm.y, -0.25,-0.35, 0.5,0.42, CLASP);             // cloak clasp at throat
+}
+// ELEMENT 2 — HOOD (removable; dark cloth + shadowed face)
+function hood(hp){
+  const P=(lx,ly,c)=>px(hp.x,hp.y,lx,ly,c);
+  // rounded crown with a front-lit ridge
+  P(-1,7,H.mid); P(0,7,H.hi);
+  P(-3,6,H.deep); P(-2,6,H.sh); P(-1,6,H.lit); P(0,6,H.hi); P(1,6,H.hi); P(2,6,H.lit); P(3,6,H.sh);
+  P(-3,5,H.deep); P(-2,5,H.sh); P(-1,5,H.mid); P(0,5,H.lit); P(1,5,H.hi); P(2,5,H.lit); P(3,5,H.mid);
+  // brow overhang — dark cloth lip the cavity sits under; front-right rim catches light
+  P(-3,4,H.deep); P(-2,4,H.sh); P(-1,4,H.sh); P(0,4,H.sh); P(1,4,H.sh); P(2,4,H.mid); P(3,4,H.lit);
+  // back-left drape, widening as it falls
+  P(-3,3,H.deep); P(-2,3,H.sh); P(-1,3,H.mid);
+  P(-3,2,H.deep); P(-2,2,H.sh); P(-1,2,H.mid);
+  P(-3,1,H.deep); P(-2,1,H.sh); P(-1,1,H.mid);
+  P(-3,0,H.sh);   P(-2,0,H.sh); P(-1,0,H.sh);
+  // front-right opening rim (lit cloth edge framing the cavity)
+  P(3,3,H.lit); P(3,2,H.mid); P(3,1,H.mid); P(3,0,H.sh);
+  // FACE CAVITY — deep shadow void (front face lx0-2, ly0-3)
+  P(0,3,SHA); P(1,3,SHA); P(2,3,SHA);
+  P(0,2,SHA); P(1,2,SHA); P(2,2,SHA);
+  P(0,1,SHA); P(1,1,SHA); P(2,1,SHA);
+  P(0,0,SHA); P(1,0,SHA); P(2,0,SHA);
+}
+function frame(mode,af,hooded,ox,oy,z,label){
+  Z=z; OX=ox; OY=oy; pose.zoom=z;
+  init({canvas:cv,originX:ox,originY:oy}); setState({facing:1,mode,af}); FAC=getFacing();
+  mode==='idle'?drawRiggedIdle(pose):drawRiggedWalk(pose);
+  const j=resolveJoints(pose); outfit(j); if(hooded) hood(j.headPivot);
+  ctx.fillStyle='#5a6473'; ctx.font='12px ui-monospace,monospace'; ctx.textAlign='center';
+  ctx.fillText(label, ox, oy+28);
+}
+const pose=createDefaultPose();
+const W=900,H2=420; cv.width=W; cv.height=H2; cv.style.width=W+'px'; ctx.imageSmoothingEnabled=false;
+ctx.fillStyle='#0b0e16'; ctx.fillRect(0,0,W,H2);
+frame('idle',0,true,  120,360,16,'hood on');
+frame('idle',0,false, 330,360,16,'hood off');
+frame('walk',0.18,true, 520,360,16,'walk · on');
+frame('walk',0.18,false,720,360,16,'walk · off');
+document.title='READY';
+</script></body></html>

@@ -115,3 +115,4 @@ Authored pixels over the head joint (`headPivot`), facing-aware. Rules learned t
 - `src/crew-rig.mjs` - `drawPack`, `packShade`, `packAnchor`, `packMounts`, `PACK_TUNE`, `pack` palette axis; pack wired into `drawRiggedIdle` / `drawRiggedWalk`.
 - `prototypes/weapon-stance-prototype.html` - `HOLSTERS`, `holsterPhase`, `drawHolsters`, `drawArmUpper` / `drawArmForearm`, `DEPTH`, the tuning views.
 - `prototypes/suit-spacesuit-prototype.html` - outfit + removable-helmet reference (recolor-on-rig standard); `outfit()` / `helmet()` elements, idle + walk, helmet on/off.
+- `prototypes/rogue-hood-prototype.html` - outfit #2 (hooded rogue). Same pattern; the head element is a cloth **hood** with a solid shadow-void face (faceless) instead of a helmet+visor. Body recolored to black; belt anchored at the waist (`hipMid + ~2.6`, not at the hip joint).
