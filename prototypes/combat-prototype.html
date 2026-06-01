@@ -1715,15 +1715,20 @@
           c[2] * (1 - n) + (c[2] * 0.55 + 42) * n,
         ];
         const d = SURF_LIGHT.dusk * 0.5;
-        c[0] += (255 - c[0]) * d * 0.4;
-        c[2] -= c[2] * d * 0.3;
+        c[0] += (255 - c[0]) * d * 0.26;
+        c[2] -= c[2] * d * 0.2;
         return [cl255(c[0]), cl255(c[1]), cl255(c[2])];
       }
       function buildPalette() {
         const base = SURF_LIGHT.base;
         const h = SURF_LIGHT.horiz;
-        const ambient = [h[0] * 0.5, h[1] * 0.55, h[2] * 0.66]; // dim skylight fill
-        const sunWarm = mixC([255, 246, 224], [255, 168, 100], SURF_LIGHT.dusk);
+        // Skylight fill, partly desaturated toward its own luminance so a warm
+        // dusk sky tints shadows warm-GREY rather than fully red — keeps the
+        // moon/ice reading as themselves at sunset instead of going Mars-red.
+        const aRaw = [h[0] * 0.5, h[1] * 0.55, h[2] * 0.66];
+        const aLum = (aRaw[0] + aRaw[1] + aRaw[2]) / 3;
+        const ambient = mixC(aRaw, [aLum, aLum, aLum], 0.48);
+        const sunWarm = mixC([255, 246, 224], [255, 192, 140], SURF_LIGHT.dusk);
         const k = SURF_LIGHT.kind;
         // 6 canonical material stops (deep..rim) + a synthesized 7th rim, each lit
         const r6 = kindRamp6(k, base);
@@ -2858,8 +2863,10 @@
       function drawSkyAtmo(top, camFloat, elapsed) {
         const k = SURF_LIGHT.kind;
         if (k === 'ice') {
-          // aurora: 2 wavy ribbons high in the sky, brightest at night
-          const str = 0.25 + 0.75 * SURF_LIGHT.night;
+          // aurora: wavy ribbons high in the sky — only after dusk (invisible by
+          // day), brightest deep at night. Slow parallax so it isn't screen-locked.
+          const str = Math.max(0, SURF_LIGHT.night - 0.06) * 1.1;
+          if (str <= 0.01) return;
           const cols = [
             [90, 230, 180],
             [120, 170, 240],
@@ -2867,9 +2874,11 @@
           for (let r = 0; r < 2; r++) {
             const cy = top * (0.2 + r * 0.16);
             const colS = rgbOf(mixC(cols[r], SURF_LIGHT.horiz, 0.25));
+            const par = camFloat * 0.03;
             for (let x = qz(-8); x < W + 8; x += PX) {
-              const wob = Math.sin(x * 0.018 + elapsed * 0.4 + r * 2) * 7 * top * 0.012;
-              const band = 3 + 2 * Math.sin(x * 0.01 - elapsed * 0.3 + r);
+              const sxw = x + par;
+              const wob = Math.sin(sxw * 0.018 + elapsed * 0.4 + r * 2) * 7 * top * 0.012;
+              const band = 3 + 2 * Math.sin(sxw * 0.01 - elapsed * 0.3 + r);
               const y = qz(cy + wob);
               for (let dy = 0; dy < band; dy += PX)
                 if (ditherB(x, y + dy, str * (1 - dy / band))) {
@@ -2879,17 +2888,18 @@
             }
           }
         } else if (k === 'temperate') {
-          // drifting cloud bands (slow parallax) — soft dithered light
-          const cloudS = rgbOf(mixC([232, 236, 244], SURF_LIGHT.horiz, 0.35));
+          // drifting cloud bands (slow parallax) — soft, broad, low-contrast so
+          // they read as cloud not dashes.
+          const cloudS = rgbOf(mixC([232, 236, 244], SURF_LIGHT.horiz, 0.5));
           for (let r = 0; r < 3; r++) {
-            const cy = top * (0.18 + r * 0.2);
+            const cy = top * (0.16 + r * 0.18);
             const drift = camFloat * 0.04 + elapsed * (2 + r);
             for (let x = qz(-8); x < W + 8; x += PX) {
-              const n = fnoise((x + drift) * 0.012, 90 + r * 17, 3);
-              if (n > 0.6) {
-                const h = qz(2 + (n - 0.6) * 18);
+              const n = fnoise((x + drift) * 0.009, 90 + r * 17, 3);
+              if (n > 0.52) {
+                const h = qz(3 + (n - 0.52) * 26);
                 for (let dy = 0; dy < h; dy += PX)
-                  if (ditherB(x, qz(cy) + dy, 0.5 * (1 - dy / h) + 0.15)) {
+                  if (ditherB(x, qz(cy) + dy, 0.4 * (1 - dy / h) + 0.12)) {
                     ctx.fillStyle = cloudS;
                     ctx.fillRect(x, qz(cy) + dy, PX, PX);
                   }
