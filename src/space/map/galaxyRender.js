@@ -249,6 +249,13 @@ export function renderGalaxy(spec) {
       let gg = Math.min(255, cg * b);
       let bbv = Math.min(255, cb * b);
       let aOut = b * 0.7 + (b > 0.02 ? 0.3 : 0);
+      if (spec.backdrop) {
+        // On the full galaxy view, dissolve smoothly into the deep-space backdrop:
+        // no hard alpha floor (faint haze fades to transparent) + a soft rim taper
+        // so the disc edge tapers out instead of clipping at r=1.06.
+        const rim = smooth(1.06, 0.78, r); // 1 well inside, 0 at the rim
+        aOut = b * rim;
+      }
       // danger/reward field overlay (three-tier; opt-in, non-destructive). Blends
       // a hot tint by intensity and lifts alpha so the gradient + neutron warps
       // read even over thin haze. Gameplay reads the field itself, not this tint.
