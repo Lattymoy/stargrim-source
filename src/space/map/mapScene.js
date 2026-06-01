@@ -27,8 +27,13 @@ export class MapScene extends Scene {
 
   enter(game, ctx, W, H) {
     this.map = new GalaxyMap({
+      onSelect: (node) => {
+        // show the TRAVEL affordance only when a system is selected
+        if (this._travelBtn) this._travelBtn.classList.toggle('hidden', !node);
+      },
       onTravel: (node, location) => {
         // in-memory transition to flight at the picked system (real galaxy+system)
+        if (this._travelBtn) this._travelBtn.textContent = 'TRAVELLING…';
         this.requestTransition({ to: 'flight', location, effect: 'warp' });
       },
     });
@@ -39,6 +44,7 @@ export class MapScene extends Scene {
     } else {
       this.map.buildGalaxy();
     }
+    this._buildControls();
   }
 
   setSceneDpr(dpr) {
@@ -65,6 +71,37 @@ export class MapScene extends Scene {
         galaxySeed: this.map.home.galaxySeed >>> 0,
       };
     }
+    this._teardownControls();
+  }
+
+  // ── DOM controls: a TRAVEL button that appears when a system is selected.
+  // Built on enter, removed on exit (same lifecycle discipline as FlightScene).
+  _buildControls() {
+    if (typeof document === 'undefined' || this._travelBtn) return;
+    if (!document.getElementById('map-scene-style')) {
+      const st = document.createElement('style');
+      st.id = 'map-scene-style';
+      st.textContent = `
+        #map-travel{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;font:600 15px monospace;letter-spacing:1px;padding:12px 30px;min-height:48px;background:#1d3c63ee;color:#dff1ff;border:1px solid #3a6ea5;border-radius:8px;}
+        #map-travel.hidden{display:none;}`;
+      document.head.appendChild(st);
+    }
+    const btn = document.createElement('button');
+    btn.id = 'map-travel';
+    btn.textContent = 'TRAVEL';
+    btn.classList.add('hidden'); // hidden until a system is selected
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.map) this.map.triggerTravel();
+    });
+    document.body.appendChild(btn);
+    this._travelBtn = btn;
+  }
+
+  _teardownControls() {
+    if (this._travelBtn && this._travelBtn.parentNode)
+      this._travelBtn.parentNode.removeChild(this._travelBtn);
+    this._travelBtn = null;
   }
 
   // ── input forwarding ──

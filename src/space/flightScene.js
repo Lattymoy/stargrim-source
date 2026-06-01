@@ -1645,7 +1645,11 @@ export class FlightScene extends Scene {
     function updateHud() {
       const st = S.speedState === 2 ? 'PULSE' : S.speedState === 1 ? 'CRUISE' : 'STOP';
       const hdg = Math.round(((((S.angle * 180) / Math.PI) % 360) + 360) % 360) % 360;
-      hud.sys = system ? `${system.name}  ${system.center.class.replace('_', ' ')}  #${seed}` : '';
+      hud.sys = system
+        ? W < 340
+          ? `${system.name}  ${system.center.class.replace('_', ' ')}`
+          : `${system.name}  ${system.center.class.replace('_', ' ')}  #${seed}`
+        : '';
       hud.stat = `${st}  HDG ${hdg}  ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
       if (mode === 'combat') {
         hud.near = engaged
