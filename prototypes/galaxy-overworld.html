@@ -86,6 +86,8 @@
     <script type="module">
       import { generateGalaxy, GALAXY_TYPES } from '../src/space/map/galaxyGen.js';
       import { renderGalaxy, GALAXY_RENDER_TUNING } from '../src/space/map/galaxyRender.js';
+      import { drawGalaxyBackdrop } from '../src/space/map/mapBackdrop.js';
+      import { STAR_RAMPS, hexRgb } from '../src/space/celestial/palette.js';
       import { drawText } from '../src/ui/pixelText.js';
 
       const stage = document.getElementById('stage');
@@ -112,6 +114,10 @@
       let galaxy = null;
       const cam = { panX: 0, panY: 0, zoom: 1 };
       const NATIVE = 540;
+      // The haze is soft, so it's rendered at a low resolution and upscaled smooth
+      // (≈19× cheaper than full-res per-pixel haze); the backdrop is drawn full-res
+      // separately and the bright system glows are composited crisp on top.
+      const HAZE_N = 96;
       let selectedId = null;
 
       function buildGalaxy() {
@@ -166,7 +172,9 @@
         return [(px - W / 2) / s + cam.panX, (py - H / 2) / s + cam.panY];
       }
 
-      // Galaxy render cache (re-rendered only when the viewport changes).
+      // Galaxy haze cache: the soft haze, rendered hazeOnly (transparent, no
+      // backdrop) at low resolution for the current viewport. Re-rendered only when
+      // the viewport changes; upscaled smooth in render(). Cheap (~9ms vs ~170ms).
       let galaxyTex = null;
       let texKey = '';
       function ensureGalaxyTex() {
@@ -180,14 +188,15 @@
           panY: cam.panY,
           rotation: 0,
           backdrop: true,
-          // POINTS:0 removes decorative star-dust — only the selectable system
-          // nodes show as stars (the backdrop already provides a starfield).
-          tuning: { ...GALAXY_RENDER_TUNING, NATIVE, BH_SIZE: 0, BG_HALO: 0, POINTS: 0 },
+          hazeOnly: true, // soft-edge haze on a transparent canvas, no backdrop/nodes
+          tuning: { ...GALAXY_RENDER_TUNING, NATIVE: HAZE_N, BH_SIZE: 0, BG_HALO: 0, POINTS: 0 },
         });
         if (!galaxyTex) galaxyTex = document.createElement('canvas');
         galaxyTex.width = res.canvas.width;
         galaxyTex.height = res.canvas.height;
-        galaxyTex.getContext('2d').drawImage(res.canvas, 0, 0);
+        const g2 = galaxyTex.getContext('2d');
+        g2.clearRect(0, 0, galaxyTex.width, galaxyTex.height);
+        g2.drawImage(res.canvas, 0, 0);
         texKey = key;
       }
 
@@ -265,13 +274,70 @@
         syncTravel();
       }
 
+      // Full-res backdrop canvas (drawn separately so it stays crisp while the
+      // haze is upscaled from low-res).
+      let bdTex = null;
+      let bdKey = '';
+      function ensureBackdrop() {
+        const key = `${seed}:${cam.panX.toFixed(3)}:${cam.panY.toFixed(3)}:${cam.zoom.toFixed(3)}`;
+        if (key === bdKey && bdTex) return;
+        if (!bdTex) {
+          bdTex = document.createElement('canvas');
+          bdTex.width = NATIVE;
+          bdTex.height = NATIVE;
+        }
+        const bc = bdTex.getContext('2d');
+        bc.clearRect(0, 0, NATIVE, NATIVE);
+        drawGalaxyBackdrop(bc, NATIVE, {
+          seed: seed >>> 0,
+          panX: cam.panX,
+          panY: cam.panY,
+          zoom: cam.zoom,
+          rot: 0,
+          tuning: { ...GALAXY_RENDER_TUNING, BG_HALO: 0 },
+        });
+        bdKey = key;
+      }
+
       function render() {
+        ensureBackdrop();
         ensureGalaxyTex();
+        const dim = H;
+        const dx = (W - dim) / 2;
         ctx.fillStyle = '#03040b';
         ctx.fillRect(0, 0, W, H);
-        const dim = H;
+        // 1) backdrop, crisp (full-res)
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(galaxyTex, (W - dim) / 2, 0, dim, dim);
+        ctx.drawImage(bdTex, dx, 0, dim, dim);
+        // 2) soft haze, upscaled smooth from low-res
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(galaxyTex, dx, 0, dim, dim);
+        // 3) bright, class-coloured system glows (additive) — the selectable stars
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalCompositeOperation = 'lighter';
+        const baseGlow = Math.max(3, Math.round(2 + cam.zoom * 1.5));
+        for (const n of galaxy.nodes) {
+          const [px, py] = project(n.x, n.y);
+          const glow = baseGlow * (0.7 + 0.6 * n.mag);
+          if (px < -glow || px > W + glow || py < -glow || py > H + glow) continue;
+          const ramp = STAR_RAMPS[n.starClass];
+          const c = ramp ? hexRgb(ramp[4]) : [200, 200, 255];
+          const a = 0.55 + 0.45 * n.mag;
+          const grd = ctx.createRadialGradient(px, py, 0, px, py, glow);
+          grd.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${a})`);
+          grd.addColorStop(0.4, `rgba(${c[0]},${c[1]},${c[2]},${a * 0.5})`);
+          grd.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
+          ctx.fillStyle = grd;
+          ctx.beginPath();
+          ctx.arc(px, py, glow, 0, Math.PI * 2);
+          ctx.fill();
+          const cs = Math.max(1, Math.round(glow * 0.32));
+          ctx.fillStyle = `rgba(${(c[0] + 255) >> 1},${(c[1] + 255) >> 1},${(c[2] + 255) >> 1},0.95)`;
+          ctx.beginPath();
+          ctx.arc(px, py, cs, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
 
         if (selectedId != null) {
           const n = nodeById(selectedId);

@@ -229,7 +229,7 @@ export function renderGalaxy(spec) {
       // arm width tuning: re-soften via widthMul (cheap approx: ease toward bulge)
       if (widthMul !== 1) d = Math.pow(d, 1 / Math.max(0.4, widthMul));
 
-      const rich = !!spec.backdrop; // full galaxy view gets the detailed treatment
+      const rich = !!(spec.backdrop || spec.hazeOnly); // full galaxy view gets the detailed treatment
 
       // ── Turbulent break-up. The simple path keeps one fbm (universe sprites);
       // the rich path layers a coarse warp + a fine flocculent term so the haze
@@ -334,7 +334,7 @@ export function renderGalaxy(spec) {
       let gg = Math.min(255, cg * b);
       let bbv = Math.min(255, cb * b);
       let aOut = b * 0.7 + (b > 0.02 ? 0.3 : 0);
-      if (spec.backdrop) {
+      if (spec.backdrop || spec.hazeOnly) {
         // On the full galaxy view, dissolve smoothly into the deep-space backdrop:
         // no hard alpha floor (faint haze fades to transparent) + a soft rim taper
         // so the disc edge tapers out instead of clipping at r=1.06.
@@ -361,9 +361,13 @@ export function renderGalaxy(spec) {
     }
   }
   // Compose. With a backdrop (full galaxy view), fill deep space + distant
-  // clusters first, then alpha-blend the haze over it. Without (the default,
-  // incl. universe sprite path), keep the transparent void via putImageData.
-  if (spec.backdrop) {
+  // clusters first, then alpha-blend the haze over it. With hazeOnly, draw the
+  // soft-edge haze onto a TRANSPARENT canvas (no backdrop fill) so the caller can
+  // composite it over a separately-rendered crisp backdrop (lets the haze be
+  // rendered cheap at low-res + upscaled while the backdrop stays full-res).
+  // Without either (default, incl. universe sprite path), keep the transparent
+  // void via putImageData.
+  if (spec.backdrop && !spec.hazeOnly) {
     drawGalaxyBackdrop(cctx, N, { seed: g.seed, panX, panY, zoom, rot, tuning: T });
     const hctx = ensureHaze(N);
     hctx.clearRect(0, 0, N, N);
@@ -426,7 +430,7 @@ export function renderGalaxy(spec) {
   //    system's star class (no sprites). Additive ('lighter') so it reads as a
   //    luminous star over the haze; a hot near-white core + a soft coloured halo
   //    whose size/brightness scale with the star's magnitude. ──
-  if (N >= 120 && g.nodes) {
+  if (N >= 120 && g.nodes && !spec.hazeOnly) {
     const prevOp = cctx.globalCompositeOperation;
     cctx.globalCompositeOperation = 'lighter';
     const baseGlow = Math.max(3, Math.round(2 + zoom * 1.5));
