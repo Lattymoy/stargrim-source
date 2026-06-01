@@ -2614,6 +2614,125 @@
       // =========================================================
       // Rendering
       // =========================================================
+      // ---------------------------------------------------------------
+      // Per-type atmosphere. Gated by surface kind so worlds feel different
+      // air to air: scorched shimmers + drifts ash/embers, ice gets fog +
+      // aurora, temperate drifts clouds/haze, and the AIRLESS moon gets
+      // nothing (its dead-clear sky is itself a tell). All lightweight: a
+      // few dithered bands + a handful of seeded, time-driven motes.
+      // ---------------------------------------------------------------
+      function drawSkyAtmo(top, camFloat, elapsed) {
+        const k = SURF_LIGHT.kind;
+        if (k === 'ice') {
+          // aurora: 2 wavy ribbons high in the sky, brightest at night
+          const str = 0.25 + 0.75 * SURF_LIGHT.night;
+          const cols = [
+            [90, 230, 180],
+            [120, 170, 240],
+          ];
+          for (let r = 0; r < 2; r++) {
+            const cy = top * (0.2 + r * 0.16);
+            const colS = rgbOf(mixC(cols[r], SURF_LIGHT.horiz, 0.25));
+            for (let x = qz(-8); x < W + 8; x += PX) {
+              const wob = Math.sin(x * 0.018 + elapsed * 0.4 + r * 2) * 7 * top * 0.012;
+              const band = 3 + 2 * Math.sin(x * 0.01 - elapsed * 0.3 + r);
+              const y = qz(cy + wob);
+              for (let dy = 0; dy < band; dy += PX)
+                if (ditherB(x, y + dy, str * (1 - dy / band))) {
+                  ctx.fillStyle = colS;
+                  ctx.fillRect(x, y + dy, PX, PX);
+                }
+            }
+          }
+        } else if (k === 'temperate') {
+          // drifting cloud bands (slow parallax) — soft dithered light
+          const cloudS = rgbOf(mixC([232, 236, 244], SURF_LIGHT.horiz, 0.35));
+          for (let r = 0; r < 3; r++) {
+            const cy = top * (0.18 + r * 0.2);
+            const drift = camFloat * 0.04 + elapsed * (2 + r);
+            for (let x = qz(-8); x < W + 8; x += PX) {
+              const n = fnoise((x + drift) * 0.012, 90 + r * 17, 3);
+              if (n > 0.6) {
+                const h = qz(2 + (n - 0.6) * 18);
+                for (let dy = 0; dy < h; dy += PX)
+                  if (ditherB(x, qz(cy) + dy, 0.5 * (1 - dy / h) + 0.15)) {
+                    ctx.fillStyle = cloudS;
+                    ctx.fillRect(x, qz(cy) + dy, PX, PX);
+                  }
+              }
+            }
+          }
+        }
+      }
+      function drawLowHaze(top, camFloat, elapsed) {
+        const k = SURF_LIGHT.kind;
+        if (k === 'ice') {
+          // low ground-fog bank hugging the horizon, slow drift
+          const fogS = rgbOf(mixC(RAMP[5], SURF_LIGHT.horiz, 0.5));
+          const drift = camFloat * 0.05 + elapsed * 3;
+          for (let x = qz(-8); x < W + 8; x += PX) {
+            const n = fnoise((x + drift) * 0.02, 200, 3);
+            const h = qz(3 + n * 9);
+            for (let dy = 0; dy < h; dy += PX)
+              if (ditherB(x, top + dy, 0.55 * (1 - dy / h))) {
+                ctx.fillStyle = fogS;
+                ctx.fillRect(x, top + dy, PX, PX);
+              }
+          }
+        } else if (k === 'scorched') {
+          // heat shimmer: a warm haze band just above the horizon whose
+          // height ripples with time (no pixel distortion, just a wobble)
+          const heatS = rgbOf(mixC(RAMP[4], [255, 150, 80], 0.4));
+          for (let x = qz(-8); x < W + 8; x += PX) {
+            const ripple =
+              4 + 3 * Math.sin(x * 0.05 + elapsed * 3) + 2 * Math.sin(x * 0.13 - elapsed * 5);
+            for (let dy = 0; dy < ripple; dy += PX)
+              if (ditherB(x, top - dy, 0.32 * (1 - dy / ripple))) {
+                ctx.fillStyle = heatS;
+                ctx.fillRect(x, top - dy, PX, PX);
+              }
+          }
+        }
+      }
+      function drawAirMotes(top, bot, camFloat, elapsed) {
+        const k = SURF_LIGHT.kind;
+        let n = 0,
+          emberK = false,
+          dust = false;
+        if (k === 'scorched') {
+          n = 16;
+          emberK = true;
+        } else if (k === 'temperate') {
+          n = 10;
+        } else if (k === 'barren') {
+          n = 12;
+          dust = true;
+        } else return; // ice/moon: clear air
+        for (let i = 0; i < n; i++) {
+          const seedX = (hashStr('mote' + i) % 10000) / 10000;
+          const speed = 6 + (i % 5) * 3;
+          const driftX = dust ? elapsed * (10 + speed) : elapsed * speed * 0.4;
+          const driftY = dust ? 0 : elapsed * (speed * 0.5); // rise (subtract) for embers/pollen
+          const px = qz(((((seedX * (W + 80) - driftX) % (W + 80)) + (W + 80)) % (W + 80)) - 40);
+          const range = bot - top - 20;
+          const baseY = top + 12 + ((hashStr('moteY' + i) % Math.max(1, range | 0)) | 0);
+          const py = qz(((((baseY - driftY) % range) + range) % range) + top + 6);
+          if (px < -2 || px > W) continue;
+          if (emberK) {
+            ctx.fillStyle = i % 3 === 0 ? EMBER_S : rgbOf(mixC(RAMP[1], [60, 56, 54], 0.5)); // ember or ash
+          } else if (dust) {
+            ctx.fillStyle = rgbOf(mixC(RAMP[3], RAMP[4], 0.5));
+          } else {
+            ctx.fillStyle = rgbOf(mixC(ACCENT, [235, 235, 210], 0.4)); // pollen
+          }
+          ctx.fillRect(px, py, PX, PX);
+          if (emberK && i % 3 === 0) {
+            // ember leaves a faint 1px trail
+            ctx.fillStyle = EMBER09_S;
+            ctx.fillRect(px, py + PX, PX, PX);
+          }
+        }
+      }
       function drawArena() {
         const top = TUNING.CORRIDOR_TOP,
           bot = TUNING.CORRIDOR_BOTTOM;
@@ -2621,18 +2740,25 @@
         // unpainted canvas at the shifted edges.
         const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
         const camFloat = camFollowX + lookAheadX;
+        const elapsed = gameClock.getElapsed();
         // far wall (above the corridor) -> orbital sky (parallax + true time-of-day).
         drawSky(top, camFloat);
         // build this frame's surface palette (ramp/accent) from the stashed light
         buildPalette();
+        // high-sky atmosphere (aurora / clouds) behind the mountains
+        drawSkyAtmo(top, camFloat, elapsed);
         // mid-distance planetary outskirts bridging the sky and the ground
         drawOutskirts(top, camFloat);
+        // low atmosphere hugging the horizon (ice fog / scorched heat shimmer)
+        drawLowHaze(top, camFloat, elapsed);
         // the walkable ground you stand on — themed + detailed per surface
         drawGround(top, bot, camFloat, M);
         // the player's landed ship — the start anchor parked at the far left
         drawLandedShip();
         // near terrain (the bottom band) — its own zone (future caves/settlements)
         drawNearTerrain(bot, H, camFloat, M);
+        // drifting air motes (scorched ash/embers, temperate pollen, barren dust)
+        drawAirMotes(top, bot, camFloat, elapsed);
       }
 
       function drawShadow(scrX, scrY, r) {
