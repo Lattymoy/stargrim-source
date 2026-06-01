@@ -85,6 +85,7 @@
 
     <script type="module">
       import { GalaxyMap } from '../src/space/map/galaxyMap.js';
+      import { locationToParams } from '../src/space/map/cosmosSpine.js';
 
       const stage = document.getElementById('stage');
       const ctx = stage.getContext('2d');
@@ -106,9 +107,10 @@
         onSelect: (node) => {
           travelBtn.style.display = node ? 'block' : 'none';
         },
-        onTravel: () => {
+        onTravel: (node, location) => {
+          // hand the full cosmos location to the flight scene (real galaxy + system)
           travelBtn.textContent = 'TRAVELLING…';
-          setTimeout(() => (travelBtn.textContent = 'TRAVEL'), 700);
+          window.location.href = 'space-flight-prototype.html?' + locationToParams(location);
         },
       });
       map.buildGalaxy();

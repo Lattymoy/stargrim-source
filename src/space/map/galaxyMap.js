@@ -20,6 +20,7 @@ import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 import { renderUniverse, UNIVERSE_RENDER_TUNING } from './universeRender.js';
 import { queryUniverse, CHUNK } from './universeGen.js';
+import { universeLocation, withGalaxy, withSystem } from './cosmosSpine.js';
 import { drawGalaxyBackdrop } from './mapBackdrop.js';
 import { STAR_RAMPS, hexRgb } from '../celestial/palette.js';
 import { drawText } from '../../ui/pixelText.js';
@@ -187,9 +188,18 @@ export class GalaxyMap {
     this.buildGalaxy();
   }
 
+  /** The full cosmos location of a system node: this map's universe + current
+   *  galaxy (a real universe node) + the node's systemSeed. So a host (the flight
+   *  scene) gets the real place, never re-deriving the galaxy from the system. */
+  locationOf(node) {
+    const loc = withGalaxy(universeLocation(this.universeSeed), this.seed >>> 0);
+    return node ? withSystem(loc, node.systemSeed) : loc;
+  }
+
   triggerTravel() {
     if (this.selectedId == null || !this.onTravel) return;
-    this.onTravel(this.nodeById(this.selectedId));
+    const node = this.nodeById(this.selectedId);
+    this.onTravel(node, this.locationOf(node));
   }
 
   // ── Identity / projection helpers ───────────────────────────────────────
