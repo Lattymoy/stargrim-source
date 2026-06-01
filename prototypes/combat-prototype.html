@@ -2157,12 +2157,44 @@
           ctx.fillRect(x, qz(bot), PX, PX); // rim cap at the walk edge
           // type accents on the crest (world-anchored so they don't crawl)
           const wxk = qz(x + camFloat);
-          if (kind === 'ice' && (ihash(wxk, bot) & 7) < 2) {
+          if (kind === 'ice') {
+            if ((ihash(wxk, bot) & 7) < 2) {
+              ctx.fillStyle = ACCENT_S;
+              ctx.fillRect(x, qz(bot + PX), PX, PX); // frost
+            }
+            if ((ihash(wxk, bot + 4) & 31) < 2) {
+              const il = qz(PX * (2 + (ihash(wxk, 9) % 4))); // icicle off the rim
+              ctx.fillStyle = RAMP_S[6];
+              ctx.fillRect(x, qz(bot), PX, il);
+              ctx.fillStyle = ACCENT_S;
+              ctx.fillRect(x, qz(bot + il - PX), PX, PX); // bright tip
+            }
+          } else if (kind === 'scorched') {
+            if (crest > 8 && (ihash(wxk, bot + 1) & 15) < 2) {
+              ctx.fillStyle = EMBER_S;
+              ctx.fillRect(x, qz(bot + crest - PX), PX, PX); // ember seam
+            }
+            if (crest > 10 && (ihash(wxk, bot + 5) & 31) < 2) {
+              ctx.fillStyle = EMBER09_S; // glowing fissure up the crest face
+              ctx.fillRect(x, qz(bot + crest * 0.4), PX, qz(crest * 0.4));
+            }
+          } else if (kind === 'moon') {
+            if ((ihash(wxk, bot + 2) & 7) < 2) {
+              ctx.fillStyle = RAMP_S[5];
+              ctx.fillRect(x, qz(bot + PX), PX, PX); // lit lip of a regolith pock
+              ctx.fillStyle = RAMP_S[1];
+              ctx.fillRect(x, qz(bot + PX * 2), PX, PX); // dark pock
+            }
+          } else if (kind === 'barren') {
+            if (crest > 6 && (ihash(wxk, bot + 3) & 15) < 2) {
+              ctx.fillStyle = ACCENT_S; // mineral-vein fleck in the rock face
+              ctx.fillRect(x, qz(bot + crest * 0.5), PX, PX);
+            }
+          } else if (kind === 'temperate' && (ihash(wxk, bot) & 7) < 3) {
             ctx.fillStyle = ACCENT_S;
-            ctx.fillRect(x, qz(bot + PX), PX, PX); // frost
-          } else if (kind === 'scorched' && crest > 8 && (ihash(wxk, bot + 1) & 15) < 2) {
-            ctx.fillStyle = EMBER_S;
-            ctx.fillRect(x, qz(bot + crest - PX), PX, PX); // ember seam
+            ctx.fillRect(x, qz(bot - PX), PX, PX); // grass blade at the lip
+            ctx.fillStyle = rgbOf(mixC(ACCENT, RAMP[2], 0.5));
+            ctx.fillRect(x, qz(bot + PX * 2), PX, qz(PX * 2)); // moss on the face
           }
         }
       }
