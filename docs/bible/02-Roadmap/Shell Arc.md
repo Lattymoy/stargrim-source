@@ -170,6 +170,25 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     galaxySeed from a `CosmosLocation` instead of `childSeed(seed, 0x5a1)`; have the map
     TRAVEL emit a `CosmosLocation` (universe+galaxy+system) so the loop shares one cosmos.
     Then the `game` state shape + scene-contract stubs.
+  - **(DONE 2026-06-01)** flight `buildSky` now uses the real galaxy from a
+    `CosmosLocation`; at boot it resolves the location from URL params (the map handoff)
+    or synthesizes a real one (a universe galaxy near origin + one of its system nodes),
+    so even standalone flight is a real child of a real galaxy. NEW SYSTEM jumps to a
+    fresh real galaxy+system. The map's `triggerTravel` emits the full location
+    (`locationOf(node)`) and the overworld TRAVEL navigates to flight with
+    `locationToParams` — so picking a system in the map loads the EXACT system in the
+    SAME galaxy. LAND carries the full location (u/g/s/b) alongside the seed/surface
+    combat reads. **map↔flight cosmos is now unified** (no upward re-derivation anywhere).
+  - **Comprehensive audit (2026-06-01):** over 576 real universe galaxies every location
+    round-trips losslessly through params and the galaxy is always a real universe node;
+    generators 0-issue over 1500 galaxies (core at origin, in-disc, on-structure,
+    deterministic) + universe (1/chunk, min nbr ~1.85, 0 overlap/orphan, Lite node-free);
+    shared render byte-identical to baseline (`194714409`/`2530356191`/`2028988260`);
+    GalaxyMap API incl. new `triggerTravel`/`locationOf` exercised no-throw; flight
+    boots into a real system, MAP/NEW work, combat parses the longer LAND URL and shows
+    TAKE OFF (handoff intact); `test:fast` all green (cosmos-spine 10, space-map 29); only
+    the guarded `childSeed(seed,0x5a1)` *fallback* remains, no orphaned imports.
+  - **(STILL PENDING in Phase 0)** the `game` state shape + scene-contract code stubs.
 - **Phase 1 — runtime harness.** Build the SceneManager + shared display buffer + input
   layer as a new thin runtime (its own entry, e.g. `prototypes/shell.html` first, so the
   live app is untouched). Mount ONE existing scene in it cleanly — the map (`GalaxyMap`,
