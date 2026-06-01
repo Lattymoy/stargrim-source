@@ -1330,14 +1330,15 @@
       // can't walk back past the ship, so the only way is forward. No wall.
       const WORLD_LEFT = 0; // world x of the level's left origin (the ship parks here)
       const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
-      const SHIP_SCALE = 3; // texel px per ship cell
-      const SHIP_WORLD_X = 24; // ship's left edge, just in from WORLD_LEFT
-      const SHIP_DEPTH = 90; // corridor depth — grounded on the player's ground line
+      const SHIP_SCALE = 10; // texel px per ship cell — big landmark, half off-screen
+      const SHIP_WORLD_X = 0; // ship's left edge at the level origin
+      const SHIP_DEPTH = 92; // corridor depth — grounded on the player's ground line
       const SHIP_PX_W = landedShip.runs.reduce((m, r) => Math.max(m, r.x + r.w), 0) * SHIP_SCALE; // visible hull width
+      const SHIP_Y_MIN = landedShip.runs.reduce((m, r) => Math.min(m, r.y), Infinity); // lowest hull row (seat it on the ground)
       const SHIP_RIGHT = SHIP_WORLD_X + SHIP_PX_W; // ship's right edge (world x)
-      const PLAYER_START_X = SHIP_RIGHT + 26; // spawn just right of the ship
-      const PLAYER_LEFT_BOUND = SHIP_RIGHT + 12; // can't walk back into the ship
-      const camLeftMin = () => SHIP_WORLD_X + (W >> 1) - 16; // frame the ship at the left edge
+      const PLAYER_START_X = SHIP_RIGHT + 30; // spawn just right of the ship
+      const PLAYER_LEFT_BOUND = SHIP_RIGHT + 14; // can't walk back into the ship
+      const camLeftMin = () => (W >> 1) + (SHIP_PX_W >> 1); // half the ship hangs off the left edge
       const player = {
         x: PLAYER_START_X,
         y: corridorDepth() * 0.5,
@@ -2289,7 +2290,7 @@
         ctx.fill();
         for (const r of shipRuns) {
           ctx.fillStyle = r.c;
-          ctx.fillRect(baseX + r.x * S, groundY - (r.y + 1) * S, r.w * S, S);
+          ctx.fillRect(baseX + r.x * S, groundY - (r.y + 1 - SHIP_Y_MIN) * S, r.w * S, S);
         }
       }
 
@@ -3066,10 +3067,16 @@
         const actors = enemies.filter((e) => !e.dead).map((e) => ({ kind: 'e', y: e.y, e }));
         actors.push({ kind: 'p', y: player.y });
         actors.sort((a, b) => a.y - b.y);
+        // shade the fighters with the scene's time-of-day light (dim + slightly
+        // desaturate at night, warm at dusk) so they sit in the world's lighting.
+        const _d = SURF_LIGHT.day,
+          _k = SURF_LIGHT.dusk;
+        ctx.filter = `brightness(${(0.46 + 0.54 * _d).toFixed(3)}) saturate(${(0.78 + 0.22 * _d).toFixed(3)}) sepia(${(_k * 0.28).toFixed(3)})`;
         for (const a of actors) {
           if (a.kind === 'e') drawEnemy(a.e);
           else drawPlayer();
         }
+        ctx.filter = 'none';
         const fxT = performance.now() / 1000;
         drawSmoke(fxT, pose.zoom);
         drawBullets();
