@@ -169,3 +169,129 @@ out-of-range defaults, no unresolved/dead sliders.
 
 Star-map follow-up noted for polish: it draws its own seeded starfield and
 ignores `sys.bgStars`; using `sys.bgStars` would match the flight view.
+
+## Phase 5: interactive overworld map (galaxy + universe, one zoom) — shipped (2026-06-01)
+
+The galaxy and universe tiers are now a single continuous interactive map, built in
+`prototypes/galaxy-overworld.html` and then extracted into a reusable module. This is
+the "map shell" Phase 5 described, minus the star-map tier and the flight handoff
+(next).
+
+### Unified opaque field (the key visual change)
+
+`galaxyRender.js` `spec.backdrop:true` now writes ONE opaque field: deep-space base
+(`_bg=[3,4,11]`) blended UP toward the galaxy colour by intensity, so the faint
+outskirts ARE the background. This replaced the old "haze sprite composited over a
+separate backdrop" approach, which read as a blob stamped on a background with a hard
+edge. The galaxy now dissolves seamlessly into space. The separate haze-canvas
+composite (`ensureHaze`/`_haze`) is gone.
+
+- Cheap: rendered at low resolution (`HAZE_N=96` height) and upscaled smooth, ~9-17ms
+  vs ~170ms full-res per-pixel. Bright system glows are composited crisp on top.
+- **Full-screen / non-square.** `renderGalaxy` and `renderUniverse` gained an optional
+  `NATIVE_W` (and `drawGalaxyBackdrop`/`drawUniverseBackdrop` gained `w`/`h`): width is
+  tied to the viewport aspect, the unit scale stays tied to HEIGHT, centred on the
+  canvas centre. So the field fills wide PC screens (no centred-square black bars) and
+  portrait phones, while the galaxy stays the right size. **Square is the default**
+  (NATIVE_W absent) so the universe sprite path + class-editor are byte-identical
+  (sprite hashes `194714409` / `2530356191`, universe-square `2028988260`).
+
+### Seamless galaxy <-> universe transition
+
+One continuous `cam.zoom` spans both tiers (`Z_MIN 0.04 .. Z_MAX 6`). At/above
+`Z_CROSS=0.6` you are in the galaxy (unified field + selectable system nodes); below it
+hands off to the universe field. The galaxy you're inside ("home") is a real universe
+node, so:
+
+- **Continuity via a universe-zoom scale** (`UZK=33`): `uZoom = cam.zoom * UZK`, tuned
+  so the home galaxy ~fills the view at `Z_CROSS`. Zooming out from a galaxy shrinks it
+  to exactly its universe sprite among its neighbours (no jump to a dense dot-field);
+  zooming in re-enters the galaxy nearest the universe camera (rebinds home -> seed ->
+  `generateGalaxy`). Pan converts through the same mapped ppu.
+- **Hard cut at the crossover** (the cross-fade was removed per Mac): `render()`
+  branches purely on `mode`, which flips at `Z_CROSS`, so the galaxy field and the
+  universe galaxy-sprite are NEVER shown together.
+- **Pinch-to-zoom (mobile):** the pointer handler tracks a pointer map — two fingers =
+  pinch zoom (distance ratio), one = pan, lifting one finger after a pinch resumes pan
+  (no stray tap). Wheel zoom shares the same `applyZoom`.
+- **Occupancy indicator:** HUD line `IN: <galaxy> > <system>` (galaxy view) /
+  `IN: <galaxy> (home galaxy)` (universe). ASCII glyphs only (the pixel font has no
+  bullet/chevron).
+
+### Universe field: links + spacing (replaces the cosmic web)
+
+- Galaxies are connected by faint lines (`renderUniverse`, `BG_LINKS`): every galaxy
+  links to its nearest neighbour unconditionally (no orphan), plus a 2nd if close,
+  fading with distance; the neighbour search queries a CHUNK-padded region so
+  edge-of-screen galaxies still link to off-screen neighbours. The cosmic-web backdrop
+  is off for the universe tier (`BG_WEB:0`).
+- **Spacing:** `CHUNK` 1.0 -> 2.6, exactly 1 galaxy per chunk (was 1-3) jittered near
+  the chunk centre. Measured min neighbour distance ~1.9 world units, 0 overlaps, 0
+  link-orphans, deterministic.
+
+### GalaxyMap module (the reusable component)
+
+`src/space/map/galaxyMap.js` — the whole overworld map as a mountable class
+`GalaxyMap` (+ `GALAXY_MAP_TUNING`). It owns all state (cam/uni/home/mode/seed/galaxy/
+selection/textures), takes `ctx,W,H` per `render()`, exposes `pointerDown/Move/Up`,
+`applyZoom`, `setViewport`, lifecycle (`buildGalaxy`, `setHomeBySeed`, `setHomeNear`,
+`newRandomGalaxy`, `cycleType`, `triggerTravel`) and `onSelect`/`onTravel` callbacks.
+**No DOM-by-id, no RAF, no canvas ownership** — so multiple hosts mount it (one source
+of truth). `prototypes/galaxy-overworld.html` is now a 159-line thin shell wiring
+DOM -> GalaxyMap (was 578 lines). This is the component the flight prototype will mount.
+
+### Bugs found + fixed this arc (all in motion / on real viewports, invisible to
+static desktop testing)
+
+- **Galaxy texture clipped to a centred square** on wide screens (rendered into a
+  square buffer, blitted as a square) — system glows showed full-width but the haze
+  didn't ("black bars with stars but no galaxy"). Fixed by non-square `NATIVE_W`.
+- **Vertical squish on portrait/narrow viewports.** `renderUniverseMode` clamped
+  `NATIVE` and `NATIVE_W` independently with `Math.max(220,...)`; on narrow screens the
+  width floored to 220 while the height kept scaling, breaking the canvas aspect so the
+  W×H blit stretched vertically (390x844 -> 12.8%, 360x640 -> 22%). Desktop 16:9 stayed
+  above the clamp on both axes, so it ONLY showed on mobile. Fixed: clamp height-res
+  only, derive width = round(nh*W/H) so the canvas aspect is always exactly W:H.
+- **Universe stars missing left/right** on wide screens: the cell-hash backdrop layer
+  computed a single square half-width (`span/2zoom`) for both axes, so cells beyond it
+  in X were never generated. Fixed: X half-extent scales by `w/h`.
+- **`pickHomeNear` could return null** (~1.1%): its ±1 query window was smaller than
+  the galaxy spacing (~CHUNK), so on universe->galaxy re-entry the home galaxy
+  occasionally failed to rebind (stale galaxy at a mismatched position). Widened to
+  ±CHUNK (0% miss).
+- **NEW / TYPE buttons were dead** once a home galaxy existed (buildGalaxy bound seed
+  from `home` and ignored them). NEW now jumps home to a random real universe galaxy;
+  TYPE finds a nearby universe galaxy of the next morphology — both keep home a genuine
+  universe node so the tiers stay the same object.
+
+### Deep audit (2026-06-01, before the flight integration)
+
+- Generators: 2000 galaxies — one core at origin, all in-disc + on-structure,
+  deterministic, count matches; universe — 1/chunk, min nbr ~1.85, 0 overlaps, 0
+  orphans, in-bounds, deterministic, Lite node-free. 0 issues.
+- Shared render paths byte-identical to baseline (the NATIVE_W / unified-field /
+  extraction work did not disturb the square sprite path or class-editor).
+- GalaxyMap API exercised end-to-end (buildGalaxy / setHomeBySeed / cycleType /
+  newRandomGalaxy / mode flips / selection callback) — no throws.
+- Aspect matches the stage at portrait / landscape / square (no squish). Perf: galaxy
+  ~9-17ms (worst case forced tex rebuild; cached pan ~0), universe ~4.5ms.
+- `test:fast` all suites pass (space-map 29); no dead code (no leftover cross-fade /
+  haze refs); no orphaned imports in the shell.
+
+### Next: flight-prototype integration (the stargate handoff)
+
+The full `GalaxyMap` will be mounted inside `prototypes/space-flight-prototype.html`,
+reached via a stargate warp sequence (orbit a stargate -> contextual ENTER -> ship
+revs/shakes -> shrinks into the gate -> white flash -> galaxy field expands from the
+gate point -> the interactive map). Mac's directive: the FULL interactive map, no
+exceptions (pan/zoom, galaxy<->universe, select, occupancy), reached by flying into the
+gate, with a RETURN back to flight.
+
+**Integration detail to resolve:** a system's galaxy (`childSeed(systemSeed, 0x5a1)`,
+already derived in the flight prototype's `buildSky`) is in a DIFFERENT seed space than
+universe galaxy-nodes, so `setHomeBySeed` will take the standalone path (binds at
+origin, r=0.18, verified to render + zoom-to-universe safely). That means a
+flight-entered galaxy is NOT yet a specific universe node — zooming out lands in the
+universe at origin rather than at "this galaxy's place in the universe". Unifying the
+seed spaces (make a system's galaxy be a real universe node) is the clean fix and
+should happen as part of wiring travel both ways.
