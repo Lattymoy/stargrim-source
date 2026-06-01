@@ -121,7 +121,7 @@
         cam.panY = 0;
         cam.zoom = 1;
         selectedId = null;
-        texKey = '';
+        galaxyDirty = true;
         syncTravel();
       }
 
@@ -166,21 +166,22 @@
         return [(px - W / 2) / s + cam.panX, (py - H / 2) / s + cam.panY];
       }
 
-      // Galaxy render cache. The galaxy is a STATIC image — render it once (whole
-      // disc, zoom 1, centred) and only re-render when the seed/type changes; pan
-      // and zoom are a cheap transformed blit of this canvas (see render()). This
-      // is the fix for the per-frame re-render lag.
+      // Galaxy render cache. Rendered crisply FOR THE CURRENT viewport (so zoom is
+      // sharp and the backdrop parallaxes — the original look). The per-frame cost
+      // is avoided by only re-rendering when the view SETTLES (see the frame loop);
+      // during an active drag we blit this last render transformed (cheap, smooth).
       let galaxyTex = null;
-      let texKey = '';
+      let galaxyDirty = true; // seed/type changed → must re-render immediately
+      let lastInput = 0; // perf.now() of the last pan/zoom; used to detect settle
+      // the viewport galaxyTex was rendered at (for the transform-blit while moving)
+      const tex = { panX: 0, panY: 0, zoom: 1, key: '' };
       function ensureGalaxyTex() {
-        const key = `${seed}:${typeIdx}`;
-        if (key === texKey && galaxyTex) return;
         const res = renderGalaxy({
           galaxy,
           seed: seed >>> 0,
-          zoom: 1,
-          panX: 0,
-          panY: 0,
+          zoom: cam.zoom,
+          panX: cam.panX,
+          panY: cam.panY,
           rotation: 0,
           backdrop: true,
           // POINTS:0 removes decorative star-dust — only the selectable system
@@ -191,7 +192,10 @@
         galaxyTex.width = res.canvas.width;
         galaxyTex.height = res.canvas.height;
         galaxyTex.getContext('2d').drawImage(res.canvas, 0, 0);
-        texKey = key;
+        tex.panX = cam.panX;
+        tex.panY = cam.panY;
+        tex.zoom = cam.zoom;
+        tex.key = `${seed}:${typeIdx}`;
       }
 
       // Pan / zoom / tap.
@@ -224,6 +228,7 @@
         cam.panX -= dx / s;
         cam.panY -= dy / s;
         clampCam();
+        lastInput = performance.now();
       });
       function endDrag(e) {
         if (!drag.active || e.pointerId !== drag.id) return;
@@ -243,6 +248,7 @@
           const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
           cam.zoom = Math.max(0.6, Math.min(6, cam.zoom * f));
           clampCam();
+          lastInput = performance.now();
         },
         { passive: false },
       );
@@ -269,15 +275,32 @@
       }
 
       function render() {
-        ensureGalaxyTex();
+        // Re-render policy: immediately on seed/type change; otherwise only once the
+        // view SETTLES (not dragging + ~90ms since the last pan/zoom) and the camera
+        // has drifted from what's cached. This keeps every resting frame crisp + with
+        // correct backdrop parallax (the original look) while never re-rendering the
+        // per-pixel haze mid-gesture (the lag fix).
+        const moved =
+          Math.abs(cam.panX - tex.panX) > 1e-4 ||
+          Math.abs(cam.panY - tex.panY) > 1e-4 ||
+          Math.abs(cam.zoom - tex.zoom) > 1e-4 ||
+          tex.key !== `${seed}:${typeIdx}`;
+        const settled = !drag.active && performance.now() - lastInput > 90;
+        if (galaxyDirty || !galaxyTex || (moved && settled)) {
+          ensureGalaxyTex();
+          galaxyDirty = false;
+        }
+
         ctx.fillStyle = '#03040b';
         ctx.fillRect(0, 0, W, H);
 
-        // Blit the static galaxy canvas under the camera. Source: galaxy (0,0) is
-        // at canvas centre, radius 1 = NATIVE/2 px. Place that centre at the
-        // camera projection of (0,0) and scale so 1 galaxy unit = viewScale() px.
-        const [ox, oy] = project(0, 0);
-        const scl = viewScale() / (NATIVE / 2);
+        // Blit galaxyTex transformed from the viewport it was rendered at (tex) to
+        // the current camera. The image centre is galaxy point (tex.panX, tex.panY)
+        // and its source scale is tex.zoom*(NATIVE/2) px per galaxy unit; place that
+        // centre at the current projection and scale to the current view. When the
+        // camera matches tex this is a 1:1 crisp draw.
+        const [ox, oy] = project(tex.panX, tex.panY);
+        const scl = viewScale() / (tex.zoom * (NATIVE / 2));
         const dw = galaxyTex.width * scl;
         const dh = galaxyTex.height * scl;
         ctx.imageSmoothingEnabled = false;
@@ -316,7 +339,7 @@
       resize();
       window.addEventListener('resize', () => {
         resize();
-        texKey = '';
+        galaxyDirty = true;
       });
       buildGalaxy();
       function frame() {
