@@ -1,9 +1,16 @@
 # Shell Arc
 
-**Status:** PLANNING (2026-06-01). The arc that turns the pile of strong prototypes
-(flight, ground combat, the galaxy/universe map, the system schematic) into one game:
-a single runtime that owns the canvas, loop, input, and persistent game state, with
-scenes that mount/swap in memory and transitions that are actually seamless.
+**Status:** ✅ COMPLETE + deployed (2026-06-01). The arc that turned the pile of strong
+prototypes (flight, ground combat, the galaxy/universe map, the system schematic) into one
+game: a single raw-canvas runtime that owns the canvas, loop, input, and persistent game
+state, with scenes that mount/swap in memory and seamless in-memory transitions (no page
+reloads). All 5 phases shipped + audited. Live: `https://lattymoy.github.io/project-pace/`.
+
+Phase status — **0** ✅ (spine/state/Scene contract, `956bde6` audit) · **1** ✅ (runtime
+harness + map, `1d4a659`) · **2** ✅ (flight scene + DOM controls + stargate warp,
+`a9d144b`→`48da6de`) · **3** ✅ (ground combat → SurfaceScene + flight↔surface loop,
+`81c8bee`→`413f238`) · **4** ✅ (schematic star tier + Phaser→runtime handoff,
+`af096e5`+`1c2cbc5`). The recipes below are kept as the as-built record.
 
 See [[Space Map Arc]], [[Space Integration Arc]], [[Combat Prototype]], [[Critical Rules]],
 [[Rendering & Display]], [[Game Vision]].
@@ -32,7 +39,7 @@ scenes**. The real game accumulates state that is NOT derivable from a seed — 
 damage/fuel/cargo, crew health + roster, discovered systems, mission progress, enemy
 positions. The moment any of that must survive a transition, the URL pattern forces
 serialize-to-query-string + rehydrate at **every** boundary, forever. And a page reload
-can never be *seamless* — there's teardown, a blank frame, asset re-init. The
+can never be _seamless_ — there's teardown, a blank frame, asset re-init. The
 transitions we most want continuous (the stargate warp expanding into the galaxy;
 orbit→land; land→takeoff) are exactly the ones the page model cannot make continuous.
 
@@ -158,10 +165,10 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
   universe node). Prove the spine with a harness. Nothing user-facing changes yet.
   - **(DONE 2026-06-01)** Option A locked. `src/space/map/cosmosSpine.js` — the single
     source for the seed hierarchy: a `CosmosLocation { universeSeed, galaxySeed?,
-    systemSeed?, bodyId? }` carried together so nothing re-derives upward (the old
+systemSeed?, bodyId? }` carried together so nothing re-derives upward (the old
     flight `childSeed(systemSeed, 0x5a1)` inverted a child→parent, which is why map and
     flight disagreed). Downward builders `universeLocation/withGalaxy/withSystem/
-    withBody` enforce the dependency (withSystem throws without a galaxy). Lossless
+withBody` enforce the dependency (withSystem throws without a galaxy). Lossless
     `locationToParams/locationFromParams` for the page handoff (until the runtime lands).
     Harness `cosmos-spine.test.mjs` (10) proves the documented chain matches the
     generators (a galaxy node's systemSeed == `childSeed(galaxySeed, index)`), the
@@ -187,7 +194,7 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     GalaxyMap API incl. new `triggerTravel`/`locationOf` exercised no-throw; flight
     boots into a real system, MAP/NEW work, combat parses the longer LAND URL and shows
     TAKE OFF (handoff intact); `test:fast` all green (cosmos-spine 10, space-map 29); only
-    the guarded `childSeed(seed,0x5a1)` *fallback* remains, no orphaned imports.
+    the guarded `childSeed(seed,0x5a1)` _fallback_ remains, no orphaned imports.
   - **(DONE 2026-06-01)** the `game` state spine + Scene contract stubs:
     `src/game/gameState.js` (`createGameState(rootSeed)` — deterministic ship spec +
     crew from their real generators, location a bare universe address; persistent
@@ -235,10 +242,10 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     STRIP: the buffer block (211-221 `canvas`/`ctx`/`VIRTUAL_H`/`resize`), the boot/loop
     (`resize()`, the resize listener, `frame(now)` + its rAF), and `performance.now`
     (use the runtime's dt). The `frame` body becomes the scene: `if (map.open) { fill;
-    drawMap(); } else { step(dt); updateHud(); render(); }` → `update(dt)` runs
+drawMap(); } else { step(dt); updateHud(); render(); }` → `update(dt)` runs
     `map.open ? (pause) : step(dt)` and `render()` runs the matching draw. INPUT: the
     `gesture` pointer handlers (1640-1751) hold the steering/swipe + map-pan logic — keep
-    the *functions* (`joyUpdate`, `releasePointer`, `inJoyZone`, the pointer bodies) and
+    the _functions_ (`joyUpdate`, `releasePointer`, `inJoyZone`, the pointer bodies) and
     call them from the scene's `pointerDown/Move/Up` (translate `e.clientX/Y` → the
     handlers; the runtime already passes client coords). DEFER to 2b (stub as no-ops or
     skip wiring): all `getElementById` button/thumbstick/tune-panel listeners (map-btn,
@@ -273,7 +280,7 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     top-level fns — the biggest port (≈2× flight). Global rebind counts: `ctx` 319, `W`
     46, `H` 8, `canvas` 27, `performance.now` 10. OWNS (runtime provides → strip): the
     canvas/buffer block (`getElementById('stage')` 411, `resize()` 442 with `canvas.width/
-    height`), the `tick(now)` RAF loop (4106/4433/4436), window/canvas input listeners.
+height`), the `tick(now)` RAF loop (4106/4433/4436), window/canvas input listeners.
     DOM controls (built on enter, removed on exit): HP bar `hp-fill`, `ammo-txt`,
     `wpn-line`, `enemy-cnt`, `swap-wpn`, `surface-btn`/`surface-label` (surface cycler),
     `joystick-zone`/`joystick-visual`, `tune-panel`/`tune-btn`/`tune-close`/`sliders`/
@@ -284,11 +291,11 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     (systemSeed + bodyId), so `enter(game)` drives `skySeed = location.systemSeed`,
     `surfaceParam = location.bodyId`. EXIT: `arrivedFromFlight` gates TAKE OFF (3896-3904),
     which today does `history.back()` → becomes `requestTransition({to:'flight', location,
-    effect:'fade'})` (ship/crew persist on game; flight rebuilds from systemSeed).
+effect:'fade'})` (ship/crew persist on game; flight rebuilds from systemSeed).
   - **Recipe (same technique as flight 2a/2b, staged, each verified vs standalone):**
     (3a) extract the script to `src/space/surfaceScene.js` as a `SurfaceScene extends
-    Scene` — keep all 82 fns verbatim inside a `_setup(ctx,W,H)` closure (`const
-    self=this`); `ctx/W/H` closure vars assigned each `render()` via an exposed `setCtx`;
+Scene` — keep all 82 fns verbatim inside a `_setup(ctx,W,H)` closure (`const
+self=this`); `ctx/W/H` closure vars assigned each `render()` via an exposed `setCtx`;
     strip buffer/loop/listeners; `performance.now`→`Date.now`. `update(dt)=tick body`
     (movement/combat/spawns), `render()`=draw. The 3 gesture/joystick handlers →
     `pointerDown/Move/Up` using scene dpr (like flight). Drive surface from
@@ -298,7 +305,7 @@ page load. orbit→land and land→takeoff likewise become in-memory scene swaps
     through refs, no getElementById; teardown on exit). Verify HP/ammo/weapon-swap/surface-
     cycle/joystick. (3c) wire transitions: register SurfaceScene as 'surface' in the
     runtime; FlightScene `landAction` surface branch → `requestTransition({to:'surface',
-    location:{...,bodyId}, effect:'fade'})` instead of the URL reload; SurfaceScene TAKE
+location:{...,bodyId}, effect:'fade'})` instead of the URL reload; SurfaceScene TAKE
     OFF → `requestTransition({to:'flight', effect:'fade'})`. Verify the full
     flight→surface→flight loop with ship state intact, then deep-audit + byte-check the
     standalone still matches (stays a dev harness). **Risk: 319 ctx refs + live HUD — do

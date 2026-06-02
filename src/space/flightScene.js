@@ -2004,6 +2004,8 @@ export class FlightScene extends Scene {
       warpUpdate,
       warpVisual,
       isWarping,
+      // test/debug hook: force-start the gate warp without orbiting a stargate
+      // (used for warp-capture in eye-review; real entry is landAction on a gate).
       startWarp: () => {
         if (!warp) warp = { phase: 'rev', t: 0, gateId: null };
       },
