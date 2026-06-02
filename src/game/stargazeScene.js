@@ -89,7 +89,7 @@ export class StargazeScene extends Scene {
     this._done = false;
     this._cands = rollStarterCandidates(game.rootSeed, 3);
     const pose = createDefaultPose();
-    pose.zoom = 5.6;
+    pose.zoom = 5.0; // headroom so the 'long' hairstyle drape isn't clipped at the card top
     this._figs = [];
     this._view = [];
     for (const c of this._cands) {
