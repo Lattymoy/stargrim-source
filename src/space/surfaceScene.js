@@ -202,7 +202,7 @@ export class SurfaceScene extends Scene {
         color: '#d7dde6',
       },
     ];
-    const weaponIdx = 0;
+    let weaponIdx = 0;
     const curWeapon = () => WEAPONS[weaponIdx];
 
     // ════════════════════════════════════════════════════════════
@@ -3470,6 +3470,10 @@ export class SurfaceScene extends Scene {
       updateJoyOutput,
       refreshWeaponHud,
       cycleSurface,
+      swapWeapon: () => {
+        weaponIdx = (weaponIdx + 1) % WEAPONS.length;
+        refreshWeaponHud();
+      },
       render,
       tickSim,
       isArrivedFromFlight: () => arrivedFromFlight,
@@ -3837,6 +3841,13 @@ export class SurfaceScene extends Scene {
     // entry: the system + landed body come from game.location (read by _setup)
     this._entry = game && game.location ? { ...game.location } : null;
     this._setup(ctx, W, H);
+    this._buildControls();
+    // initial HUD paint
+    if (this._fns) this._fns.refreshWeaponHud();
+  }
+
+  exit() {
+    this._teardownControls();
   }
 
   update(dt) {
@@ -3869,5 +3880,94 @@ export class SurfaceScene extends Scene {
   }
   pointerUp(id) {
     if (this._fns) this._fns.joyUpLogic(id);
+  }
+
+  // ── DOM controls + live HUD (3b). Built on enter, removed on exit. The HUD
+  // (HP bar / weapon+ammo / enemy count) updates each frame through ctrlEls refs
+  // the sim already targets; the buttons (WEAPON swap, SURFACE cycle, TAKE OFF)
+  // wire to the kept fns. Joystick input is handled in pointer*; the floating
+  // DOM joystick visual is omitted for now (the stick still works).
+  _buildControls() {
+    if (typeof document === 'undefined' || this._controls) return;
+    if (!document.getElementById('surface-scene-style')) {
+      const st = document.createElement('style');
+      st.id = 'surface-scene-style';
+      st.textContent = `
+        #surface-hud{position:absolute;top:0;left:0;right:0;padding:8px 10px;font:12px monospace;line-height:1.5;pointer-events:none;z-index:5;display:flex;flex-direction:column;gap:4px;}
+        #surface-hud .bar-wrap{display:flex;align-items:center;gap:6px;}
+        #surface-hud .bar-label{width:34px;color:#8b93a5;}
+        #surface-hud .bar{flex:1;height:10px;max-width:160px;border:1px solid #2a3040;border-radius:2px;overflow:hidden;background:#161a24;}
+        #surface-hud .bar>span{display:block;height:100%;}
+        #surface-hp-fill{background:#e25555;}
+        #surface-wpn-line{color:#7fd4ff;font-weight:bold;}
+        #surface-wpn-line .ammo{color:#cfe3ff;font-weight:normal;}
+        #surface-wave-line{color:#8b93a5;}
+        #surface-controls{position:absolute;right:12px;bottom:24px;z-index:6;display:flex;flex-direction:column;gap:10px;align-items:flex-end;}
+        #surface-controls button{min-height:56px;min-width:56px;padding:0 16px;border:1px solid #3a4255;border-radius:12px;background:rgba(35,39,52,0.92);color:#cfe3ff;font:bold 14px monospace;}
+        #surface-controls button.hidden{display:none;}
+        #surface-controls .surface-label{color:#8b93a5;font:12px monospace;text-align:right;}`;
+      document.head.appendChild(st);
+    }
+    // HUD
+    const hud = document.createElement('div');
+    hud.id = 'surface-hud';
+    hud.innerHTML =
+      '<div class="bar-wrap"><span class="bar-label">HP</span>' +
+      '<div class="bar"><span id="surface-hp-fill" style="width:100%"></span></div></div>' +
+      '<div id="surface-wpn-line">PISTOL <span class="ammo" id="surface-ammo-txt">12 / 12</span></div>' +
+      '<div id="surface-wave-line">enemies: <span id="surface-enemy-cnt">0</span></div>';
+    document.body.appendChild(hud);
+    // controls
+    const wrap = document.createElement('div');
+    wrap.id = 'surface-controls';
+    const f = this._fns;
+    const mk = (label, hidden, onClick) => {
+      const btn = document.createElement('button');
+      btn.textContent = label;
+      if (hidden) btn.classList.add('hidden');
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onClick(btn);
+      });
+      wrap.appendChild(btn);
+      return btn;
+    };
+    const arrived = f && f.isArrivedFromFlight();
+    this._btn = {};
+    this._btn.weapon = mk('WEAPON', false, () => f.swapWeapon());
+    // SURFACE cycler only when free-roaming; landed-from-flight shows TAKE OFF instead
+    this._btn.surface = mk('SURFACE', arrived, () => f.cycleSurface());
+    this._btn.takeoff = mk('TAKE OFF', !arrived, () => this._requestTakeoff());
+    const lbl = document.createElement('div');
+    lbl.className = 'surface-label';
+    lbl.id = 'surface-label';
+    wrap.appendChild(lbl);
+    document.body.appendChild(wrap);
+    this._controls = wrap;
+    this._hud = hud;
+    // hand the sim its live-HUD refs (replaces the prototype's getElementById)
+    if (f && f.bindControls) {
+      f.bindControls({
+        hpFill: document.getElementById('surface-hp-fill'),
+        ammoTxt: document.getElementById('surface-ammo-txt'),
+        wpnLine: document.getElementById('surface-wpn-line'),
+        enemyCnt: document.getElementById('surface-enemy-cnt'),
+        surfaceLabel: lbl,
+      });
+    }
+  }
+
+  _teardownControls() {
+    if (this._controls && this._controls.parentNode)
+      this._controls.parentNode.removeChild(this._controls);
+    if (this._hud && this._hud.parentNode) this._hud.parentNode.removeChild(this._hud);
+    this._controls = null;
+    this._hud = null;
+    this._btn = null;
+  }
+
+  // TAKE OFF → flight (in-memory). Wired in 3c; stub here so the button exists.
+  _requestTakeoff() {
+    this.requestTransition({ to: 'flight', location: this._entry || undefined, effect: 'fade' });
   }
 }
