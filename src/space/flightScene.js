@@ -88,10 +88,6 @@ export class FlightScene extends Scene {
       SHIP_MAX_VEL: 1.3,
       SHIP_RETURN: 0.006,
       BODY_SIZE: 0.012, // sqrt-compressed body scale (×sqrt(real metre radius))
-      // Orbit boundary = collision radius × this (single source of truth for the
-      // "you can orbit / you've arrived" range, so orbit stays SYNCED to collision
-      // at every body size — see orbitBound()). A small floor protects tiny bodies.
-      ORBIT_BOUND_MULT: 2.5,
       // Procedural ship + plume (ported 1:1 from the Ship Tuner, baked values).
       SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
       SHIP_Y_FRAC: 0.62, // ship vertical anchor (fraction of buffer height)
@@ -680,7 +676,9 @@ export class FlightScene extends Scene {
     // farther out. Floored so tiny station/gate stay comfortably catchable on
     // approach. Used by nearby-detection AND autopilot arrival.
     function orbitBound(cr) {
-      return Math.max(cr * TUNING.ORBIT_BOUND_MULT, 40);
+      // 1:1 with project-starfire: orbitRange = collisionRadius * 1.8 + 5
+      // (flight's visual bodyWorldRadius stands in for starfire's stored radius).
+      return cr * 1.8 + 5;
     }
     // Autopilot steering — ported 1:1 from project-starfire's locked-nav: aim at
     // the target, but if a body sits in the look-ahead corridor, steer to the side
