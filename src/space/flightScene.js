@@ -103,7 +103,7 @@ export class FlightScene extends Scene {
       TRAIL_BEND: 3.9, // how far the plume angles when strafing
       STREAK: 5, // dust motion-streak length (x per-frame screen motion)
       FIELD_Z: 15, // dust vertical thickness
-      PULSE_SHAKE: 2, // camera rumble amplitude at full speed (px)
+      PULSE_SHAKE: 1.2, // camera rumble amplitude at full speed (px)
       SKY_PARALLAX: 0.12, // how much the distant sky pans with heading (0 = fixed)
       // ── Ship combat (ported 1:1 from the Ship Tuner COMBAT mode) ──
       TARGET_COUNT: 3, // how many enemy ships in play
@@ -676,9 +676,9 @@ export class FlightScene extends Scene {
     // farther out. Floored so tiny station/gate stay comfortably catchable on
     // approach. Used by nearby-detection AND autopilot arrival.
     function orbitBound(cr) {
-      // 1:1 with project-starfire: orbitRange = collisionRadius * 1.8 + 5
-      // (flight's visual bodyWorldRadius stands in for starfire's stored radius).
-      return cr * 1.8 + 5;
+      // starfire's formula shape (cr * k + 5), roomier k so orbit triggers further
+      // out. flight's visual bodyWorldRadius stands in for starfire's stored radius.
+      return cr * 2.4 + 5;
     }
     // Autopilot steering — ported 1:1 from project-starfire's locked-nav: aim at
     // the target, but if a body sits in the look-ahead corridor, steer to the side
