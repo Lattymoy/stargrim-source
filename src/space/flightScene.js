@@ -26,7 +26,6 @@ import {
   withGalaxy,
   withSystem,
   locationFromParams,
-  locationToParams,
 } from './map/cosmosSpine.js';
 import { queryUniverse } from './map/universeGen.js';
 import { drawText } from '../ui/pixelText.js';
@@ -1934,18 +1933,12 @@ export class FlightScene extends Scene {
         return;
       }
       if (o.type === 'station') return; // DOCK still inert
-      // Surface: hand off to the ground prototype (URL for now; 2c converts this to
-      // an in-memory surface scene swap once the surface scene exists).
+      // Surface: hand off to the ground scene in-memory (no page reload). Carry the
+      // landed body via game.location (systemSeed + bodyId); SurfaceScene reads it.
       const here = location
         ? { ...location, systemSeed: seed >>> 0, bodyId: orbitTargetId }
         : { universeSeed: DEFAULT_UNIVERSE_SEED, systemSeed: seed >>> 0, bodyId: orbitTargetId };
-      window.location.href =
-        'combat-prototype.html?seed=' +
-        (seed >>> 0) +
-        '&surface=' +
-        encodeURIComponent(orbitTargetId) +
-        '&' +
-        locationToParams(here);
+      self._requestSurfaceLand(here);
     }
     function toggleCombatMode() {
       combatMode = combatMode === 'duel' ? 'lane' : 'duel';
@@ -2063,6 +2056,12 @@ export class FlightScene extends Scene {
   _requestGateWarp() {
     const loc = this._fns ? this._fns.getLocation() : null;
     this.requestTransition({ to: 'map', location: loc || undefined, effect: 'warp' });
+  }
+
+  // LAND on a planet/moon → hand off to the ground scene in-memory (fade), carrying
+  // the landed body in the location. Closes the flight→surface half of the loop.
+  _requestSurfaceLand(location) {
+    this.requestTransition({ to: 'surface', location: location || undefined, effect: 'fade' });
   }
 
   update(dt) {
