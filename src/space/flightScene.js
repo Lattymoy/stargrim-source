@@ -104,7 +104,7 @@ export class FlightScene extends Scene {
       STREAK: 5, // dust motion-streak length (x per-frame screen motion)
       FIELD_Z: 15, // dust vertical thickness
       PULSE_SHAKE: 1.2, // camera rumble amplitude at full speed (px)
-      SKY_PARALLAX: 0.12, // how much the distant sky pans with heading (0 = fixed)
+      SKY_PARALLAX: 0.22, // how much the distant sky pans with heading (0 = fixed)
       // ── Ship combat (ported 1:1 from the Ship Tuner COMBAT mode) ──
       TARGET_COUNT: 3, // how many enemy ships in play
       ENGAGE_RANGE: 40, // world units: closing inside this starts the ease-in
