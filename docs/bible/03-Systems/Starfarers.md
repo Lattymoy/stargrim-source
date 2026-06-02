@@ -19,6 +19,18 @@ deterministic from the seed) — deliberately NOT on the record yet. Deferred
 (touch later): appearance promoted onto the record, stat→system wiring,
 recruitment, equipment.
 
+> **KNOWN GAP — appearance is not persisted (logged 2026-06-02).** The chosen
+> starfarer's look exists only in the rig's live palette: StargazeScene calls
+> `setPalette(appearanceFor(chosen))` once on pick, and `surfaceScene` reads that
+> live palette for the player. It is NOT stored on `game.crew`, so a page reload
+> resets the player to the rig default. Harmless today (no continue/save path,
+> and the sole new-game route runs stargaze → surface). **Fix when save/continue
+> lands:** have `surfaceScene` derive the look at enter from the deployed
+> starfarer — `appearanceFor(getActive(game.crew))` — instead of relying on the
+> one-time mutation. That makes the look follow whoever is deployed and survive
+> reload (since `crew` is the persisted shape), and folds naturally into
+> promoting appearance onto the record.
+
 Sources: [[Game Vision]], [[Universe Objects]] (ecosystem band = the exposure
 pressure), [[Ships]] (the hardware the crew operates), [[Ship Combat]],
 [[Combat Prototype]] (on-foot), [[Space Integration Arc]]. Port source:

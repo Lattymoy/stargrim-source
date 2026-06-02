@@ -319,6 +319,19 @@ Each phase: prototypes remain runnable as standalone dev harnesses until their s
 proven in the runtime, so we never have a half-migrated dead end. Commit per phase,
 verify green, byte-check shared renderers unchanged.
 
+## Known gaps (logged from the 2026-06-02 audit)
+
+- **Player appearance isn't persisted; surface depends on stargaze running first.**
+  The new-game pick (StargazeScene) sets the player's look by mutating the rig's
+  live palette once (`setPalette(appearanceFor(chosen))`); `surfaceScene` reads
+  that live palette. Nothing stores the look on `game.crew`. So (a) a page reload
+  resets the player to the rig default, and (b) the only correct player look
+  assumes stargaze ran before surface — true now (sole new-game path:
+  stargaze → flight → land → surface), but the first thing to revisit when a
+  load/continue path can reach surface directly. Fix: derive the look at
+  `surfaceScene` enter from the deployed starfarer (`appearanceFor(getActive(game.crew))`)
+  rather than the one-time mutation. See [[Starfarers]] KNOWN GAP for detail.
+
 ## Principles (carried from the rest of the bible)
 
 - Gameplay stays raw-canvas (Critical Rules); Phaser stays the title shell.
