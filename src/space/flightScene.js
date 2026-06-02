@@ -88,6 +88,10 @@ export class FlightScene extends Scene {
       SHIP_MAX_VEL: 1.3,
       SHIP_RETURN: 0.006,
       BODY_SIZE: 0.012, // sqrt-compressed body scale (×sqrt(real metre radius))
+      // Orbit boundary = collision radius × this (single source of truth for the
+      // "you can orbit / you've arrived" range, so orbit stays SYNCED to collision
+      // at every body size — see orbitBound()). A small floor protects tiny bodies.
+      ORBIT_BOUND_MULT: 2.5,
       // Procedural ship + plume (ported 1:1 from the Ship Tuner, baked values).
       SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
       SHIP_Y_FRAC: 0.62, // ship vertical anchor (fraction of buffer height)
@@ -670,6 +674,14 @@ export class FlightScene extends Scene {
       return r;
     }
 
+    // Orbit boundary in WORLD units, the SINGLE source of truth for "close enough
+    // to orbit / arrived". Synced to the collision radius (bodyWorldRadius) so it
+    // scales with the body at every size — a body 2× bigger has its orbit ring 2×
+    // farther out. Floored so tiny station/gate stay comfortably catchable on
+    // approach. Used by nearby-detection AND autopilot arrival.
+    function orbitBound(cr) {
+      return Math.max(cr * TUNING.ORBIT_BOUND_MULT, 40);
+    }
     // Autopilot steering — ported 1:1 from project-starfire's locked-nav: aim at
     // the target, but if a body sits in the look-ahead corridor, steer to the side
     // with more clearance. Returns the desired heading (radians). Uses flight's
@@ -1571,7 +1583,7 @@ export class FlightScene extends Scene {
         if (apTarget) {
           const cr = bodyWorldRadius(apTarget);
           const distT = Math.hypot(apTarget.x - S.worldX, apTarget.y - S.worldY);
-          if (distT < cr * 2 + 30) {
+          if (distT < orbitBound(cr)) {
             autopilot = false; // arrived — hand off to orbit range
           } else {
             const steer = autopilotSteerAngle(apTarget);
@@ -1664,9 +1676,9 @@ export class FlightScene extends Scene {
         }
       }
 
-      // nearby target (for future orbit/land) — proportional to the body's real
-      // size plus a fixed approach margin, so small interaction structures
-      // (station/gate) are still detectable on approach.
+      // nearby target (for orbit/land) — within the orbit boundary, which is a
+      // consistent multiple of the body's collision radius (orbitBound), so the
+      // orbit ring stays synced to collision across body sizes.
       nearbyTarget = null;
       for (const o of worldObjects) {
         if (o.type === 'asteroid' || o.type === 'bgstar') continue;
@@ -1675,7 +1687,7 @@ export class FlightScene extends Scene {
         const dx = S.worldX - o.x,
           dy = S.worldY - o.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < cr * 2 + 30) {
+        if (dist < orbitBound(cr)) {
           nearbyTarget = o;
           break;
         }
