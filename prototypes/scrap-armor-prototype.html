@@ -1,0 +1,76 @@
+<!doctype html>
+<!-- Outfit #3 (take 2) — Scrap armor + makeshift helmet. Recolor-on-rig standard:
+       body recolored to salvaged metal (steel chest, dark scrap legs, steel gauntlets/boots)
+       helmet(hp) = removable head element: a crude welded pot-helm, rivets, vision slit, rust patch -->
+<html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Scrap Armor</title>
+<style>
+ html,body{margin:0;background:#0a0c10;color:#9aa6b4;font:13px/1.4 ui-monospace,monospace}
+ #wrap{display:flex;flex-direction:column;align-items:center;padding:18px}
+ canvas{image-rendering:pixelated;border:1px solid #1a2030;background:#0c0f15}
+ h1{font-size:14px;letter-spacing:.12em;color:#c9d2da;margin:0 0 4px;text-transform:uppercase}
+ .sub{color:#5a6473;font-size:11px;margin-bottom:14px;text-align:center}
+</style></head><body><div id="wrap">
+ <h1>Scrap Armor — Makeshift Helm</h1>
+ <div class="sub">recolored salvaged metal + removable welded helmet</div>
+ <canvas id="c"></canvas>
+</div>
+<script>
+localStorage.setItem('crew-rig-palette-v1', JSON.stringify({
+  shirt:{base:'#585a5e',texture:'solid'}, pants:{base:'#3c3a37',texture:'solid'},   // steel chest, dark scrap legs
+  skin:{base:'#e0a87f', ramp:['#2e3033','#42454a','#56595f','#6a6e74']},             // steel gauntlets on hands
+  hair:{base:'#e0a87f',style:'bald'}, eye:{base:'#3a3d40'},                           // bald under helmet
+  shoes:{base:'#46474b',texture:'solid'}, pack:{base:'#5a4636'},                      // metal boots, rusty scrap pack
+}));
+</script>
+<script type="module">
+import { init, setState, createDefaultPose, drawRiggedIdle, drawRiggedWalk, resolveJoints, getFacing } from '../src/crew-rig.mjs';
+const cv=document.getElementById('c'), ctx=cv.getContext('2d'); ctx.imageSmoothingEnabled=false;
+let Z=12, OX=0, OY=0, FAC=1;
+const M={ hi:'#8a8e93', lit:'#6e7177', mid:'#54575c', sh:'#3e4044', deep:'#2a2c2f' };  // salvaged steel
+const RUST='#7a4a2c', RUSTD='#5a3520', RIV='#9aa0a6', SLIT='#15171a';
+function cell(jx,jy,dx,dy,w,h,c){ ctx.fillStyle=c;
+  ctx.fillRect(Math.round(OX+(jx+dx*FAC)*Z), Math.round(OY-(jy+dy+h)*Z), Math.ceil(w*Z), Math.ceil(h*Z)); }
+const px=(jx,jy,dx,dy,c)=>cell(jx,jy,dx,dy,1,1,c);
+
+// makeshift helmet (removable head element). Covers the head silhouette (lx-3..2 + lx3,ly5-6).
+function helmet(hp){
+  const P=(lx,ly,c)=>px(hp.x,hp.y,lx,ly,c);
+  // dome plates (lit front-right, dark back-left)
+  P(-3,6,M.sh); P(-2,6,M.mid); P(-1,6,M.mid); P(0,6,M.lit); P(1,6,M.lit); P(2,6,M.hi); P(3,6,M.mid);
+  P(-3,5,M.deep); P(-2,5,M.sh); P(-1,5,M.mid); P(0,5,M.mid); P(1,5,M.lit); P(2,5,M.lit); P(3,5,M.mid);
+  // brow band
+  P(-3,4,M.deep); P(-2,4,M.sh); P(-1,4,M.sh); P(0,4,M.mid); P(1,4,M.mid); P(2,4,M.lit); P(3,4,M.mid);
+  P(-3,3,M.deep); P(-2,3,M.sh); P(-1,3,M.mid); P(0,3,M.mid); P(1,3,M.lit); P(2,3,M.mid);
+  // VISOR SLIT (eye line) — dark across the front face, metal at the edges
+  P(-3,2,M.deep); P(-2,2,M.sh); P(-1,2,M.sh); P(0,2,SLIT); P(1,2,SLIT); P(2,2,SLIT);
+  // lower face plate
+  P(-3,1,M.deep); P(-2,1,M.sh); P(-1,1,M.mid); P(0,1,M.mid); P(1,1,M.mid); P(2,1,M.lit);
+  // chin/jaw guard
+  P(-2,0,M.sh); P(-1,0,M.sh); P(0,0,M.mid); P(1,0,M.mid); P(2,0,M.sh);
+  // front-right face edge (lx3) — extend plates + slit so no skin pokes
+  P(3,3,M.lit); P(3,2,SLIT); P(3,1,M.lit); P(3,0,M.sh);
+  // makeshift: rusty scrap plate welded onto the back-left
+  P(-2,4,RUST); P(-1,4,RUST); P(-2,3,RUSTD);
+  // rivets at plate corners
+  P(2,6,RIV); P(-3,5,RIV); P(2,1,RIV); P(-2,0,RIV); P(-3,3,RIV);
+  // faint glint where light enters the slit
+  cell(hp.x,hp.y, 1.6,2.12, 0.3,0.26, '#48586a');
+}
+function frame(mode,af,helm,ox,oy,z,label){
+  Z=z; OX=ox; OY=oy; pose.zoom=z;
+  init({canvas:cv,originX:ox,originY:oy}); setState({facing:1,mode,af}); FAC=getFacing();
+  mode==='idle'?drawRiggedIdle(pose):drawRiggedWalk(pose);
+  const j=resolveJoints(pose); if(helm) helmet(j.headPivot);
+  ctx.fillStyle='#5a6473'; ctx.font='12px ui-monospace,monospace'; ctx.textAlign='center';
+  ctx.fillText(label, ox, oy+28);
+}
+const pose=createDefaultPose();
+const W=900,H=420; cv.width=W; cv.height=H; cv.style.width=W+'px'; ctx.imageSmoothingEnabled=false;
+ctx.fillStyle='#0c0f15'; ctx.fillRect(0,0,W,H);
+frame('idle',0,true,  120,360,16,'helm on');
+frame('idle',0,false, 330,360,16,'helm off');
+frame('walk',0.18,true, 520,360,16,'walk · on');
+frame('walk',0.18,false,720,360,16,'walk · off');
+document.title='READY';
+</script></body></html>

@@ -80,7 +80,7 @@ Recurring occlusion bugs came from ad-hoc per-state ordering. The fix is one can
 
 **Status:** STANDARD (2026-06-01). Reference: `prototypes/suit-spacesuit-prototype.html` (Starfarer EVA suit). Every future outfit follows this pattern.
 
-**Principle — dress the sprite, don't redraw it.** An outfit is the live rig with its *own* pixels recolored. The sprite already layers depth correctly (back arm behind torso, front arm + hand + strap on top); recoloring per-part inherits all of it for free. Author pixel art ONLY where recolor can't express the form (the helmet). Never stamp authored gloves/sleeves at joint coordinates — they fight the real hand pixels and overlap. Work *with* the sprite's layering.
+**Principle — dress the sprite, don't redraw it.** An outfit is the live rig with its *own* pixels recolored. The sprite already layers depth correctly (back arm behind torso, front arm + hand + strap on top); recoloring per-part inherits all of it for free. Author pixel art ONLY where recolor can't express the form (the helmet). Never stamp authored gloves/sleeves at joint coordinates — they fight the real hand pixels and overlap. Work *with* the sprite's layering. **Authored geometry lives on the head only (helmet/hood) and must never extend past the sprite silhouette on the torso, arms, or legs** — no pauldrons, collars, lapels, belts, or plates that poke past the body outline; they read as stuck-on. Give the body a new material (armor, leather, cloth) through recolor tones, not added geometry. Any small accent stays strictly inside the outline.
 
 **Two concrete elements.** An outfit is two separable equip layers:
 
@@ -116,3 +116,4 @@ Authored pixels over the head joint (`headPivot`), facing-aware. Rules learned t
 - `prototypes/weapon-stance-prototype.html` - `HOLSTERS`, `holsterPhase`, `drawHolsters`, `drawArmUpper` / `drawArmForearm`, `DEPTH`, the tuning views.
 - `prototypes/suit-spacesuit-prototype.html` - outfit + removable-helmet reference (recolor-on-rig standard); `outfit()` / `helmet()` elements, idle + walk, helmet on/off.
 - `prototypes/rogue-hood-prototype.html` - outfit #2 (hooded rogue). Same pattern; the head element is a cloth **hood** with a solid shadow-void face (faceless) instead of a helmet+visor. Body recolored to black; belt anchored at the waist (`hipMid + ~2.6`, not at the hip joint).
+- `prototypes/scrap-armor-prototype.html` - outfit #3 (scrap armor + makeshift helmet). Body recolored to salvaged steel (chest / gauntlets / boots, rusty pack); head element is a crude welded **helmet** — riveted plates, dark vision slit, rusted scrap patch. Body stays recolor-only; armor plates were tried and removed because they extended past the silhouette.
