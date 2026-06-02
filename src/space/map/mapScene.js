@@ -28,8 +28,11 @@ export class MapScene extends Scene {
   enter(game, ctx, W, H) {
     this.map = new GalaxyMap({
       onSelect: (node) => {
-        // show the TRAVEL affordance only when a system is selected
+        // show TRAVEL + VIEW affordances only when a system is selected
         if (this._travelBtn) this._travelBtn.classList.toggle('hidden', !node);
+        if (this._viewBtn) this._viewBtn.classList.toggle('hidden', !node);
+        // remember the selected system's location so VIEW can open its schematic
+        this._selectedLocation = node && this.map ? this.map.locationOf(node) : null;
       },
       onTravel: (node, location) => {
         // in-memory transition to flight at the picked system (real galaxy+system)
@@ -74,34 +77,58 @@ export class MapScene extends Scene {
     this._teardownControls();
   }
 
-  // ── DOM controls: a TRAVEL button that appears when a system is selected.
-  // Built on enter, removed on exit (same lifecycle discipline as FlightScene).
+  // ── DOM controls: TRAVEL + VIEW, shown when a system is selected. TRAVEL flies
+  // to the system; VIEW opens its schematic (the star tier). Built on enter,
+  // removed on exit (same lifecycle discipline as FlightScene).
   _buildControls() {
-    if (typeof document === 'undefined' || this._travelBtn) return;
+    if (typeof document === 'undefined' || this._controls) return;
     if (!document.getElementById('map-scene-style')) {
       const st = document.createElement('style');
       st.id = 'map-scene-style';
       st.textContent = `
-        #map-travel{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;font:600 15px monospace;letter-spacing:1px;padding:12px 30px;min-height:48px;background:#1d3c63ee;color:#dff1ff;border:1px solid #3a6ea5;border-radius:8px;}
-        #map-travel.hidden{display:none;}`;
+        #map-controls{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;gap:10px;}
+        #map-controls button{font:600 15px monospace;letter-spacing:1px;padding:12px 26px;min-height:48px;background:#1d3c63ee;color:#dff1ff;border:1px solid #3a6ea5;border-radius:8px;}
+        #map-controls button.view{background:#232834ee;border-color:#3a4255;}
+        #map-controls button.hidden{display:none;}`;
       document.head.appendChild(st);
     }
-    const btn = document.createElement('button');
-    btn.id = 'map-travel';
-    btn.textContent = 'TRAVEL';
-    btn.classList.add('hidden'); // hidden until a system is selected
-    btn.addEventListener('click', (e) => {
+    const wrap = document.createElement('div');
+    wrap.id = 'map-controls';
+    const view = document.createElement('button');
+    view.className = 'view';
+    view.textContent = 'VIEW';
+    view.classList.add('hidden');
+    view.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // open the schematic for the selected system (its star tier)
+      if (this._selectedLocation)
+        this.requestTransition({
+          to: 'schematic',
+          location: this._selectedLocation,
+          effect: 'fade',
+        });
+    });
+    const travel = document.createElement('button');
+    travel.textContent = 'TRAVEL';
+    travel.classList.add('hidden');
+    travel.addEventListener('click', (e) => {
       e.stopPropagation();
       if (this.map) this.map.triggerTravel();
     });
-    document.body.appendChild(btn);
-    this._travelBtn = btn;
+    wrap.appendChild(view);
+    wrap.appendChild(travel);
+    document.body.appendChild(wrap);
+    this._controls = wrap;
+    this._travelBtn = travel;
+    this._viewBtn = view;
   }
 
   _teardownControls() {
-    if (this._travelBtn && this._travelBtn.parentNode)
-      this._travelBtn.parentNode.removeChild(this._travelBtn);
+    if (this._controls && this._controls.parentNode)
+      this._controls.parentNode.removeChild(this._controls);
+    this._controls = null;
     this._travelBtn = null;
+    this._viewBtn = null;
   }
 
   // ── input forwarding ──

@@ -15,6 +15,7 @@ import { createGameState } from './gameState.js';
 import { MapScene } from '../space/map/mapScene.js';
 import { FlightScene } from '../space/flightScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
+import { SchematicScene } from '../space/map/schematicScene.js';
 
 /**
  * Boot the runtime on the given canvas with all scenes registered.
@@ -29,6 +30,7 @@ export function startRuntime(canvas, opts = {}) {
   runtime.register(new MapScene());
   runtime.register(new FlightScene());
   runtime.register(new SurfaceScene());
+  runtime.register(new SchematicScene());
   runtime.goto(opts.start || 'map');
   runtime.start();
 
