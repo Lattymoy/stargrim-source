@@ -678,6 +678,7 @@ export class FlightScene extends Scene {
     const AP_AVOID_RANGE = 60; // look-ahead distance (world units)
     const AP_AVOID_WIDTH = 8; // avoidance corridor half-width padding
     const AP_STEER_STRENGTH = 0.8; // how hard to swing off the direct line
+    const AP_SPEED_BOOST = 3.0; // autopilot travels faster than manual pulse (big distances)
     function autopilotSteerAngle(target) {
       const directAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
       const distToTarget = Math.hypot(target.x - S.worldX, target.y - S.worldY);
@@ -1581,8 +1582,9 @@ export class FlightScene extends Scene {
             S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
             S.angVel = S.turnRate * deltaMs;
             S.angle += S.angVel;
-            // auto-throttle to cruise while travelling under autopilot
-            if (S.speedState === 0) S.speedState = 1;
+            // auto-throttle to PULSE while travelling under autopilot (cruise
+            // crawls over flight's large inter-body distances).
+            if (S.speedState !== 2) S.speedState = 2;
           }
         }
         if (!apTarget) {
@@ -1600,8 +1602,10 @@ export class FlightScene extends Scene {
       if (Math.abs(S.speed - target) < 0.005) S.speed = target;
       // move in facing direction — gated during engagement (combatStep orbits the anchor)
       if (S.speed > 0.01 && !navLocked) {
-        S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
-        S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+        // autopilot travels faster than manual pulse so big inter-body hops don't crawl
+        const moveMul = autopilot ? AP_SPEED_BOOST : 1;
+        S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE * moveMul;
+        S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE * moveMul;
       }
 
       // orbital positions
