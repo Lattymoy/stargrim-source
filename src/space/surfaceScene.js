@@ -1310,6 +1310,17 @@ export class SurfaceScene extends Scene {
       moon: [ROCK_RAMP_RGB.lunar],
       barren: [ROCK_RAMP_RGB.rust, ROCK_RAMP_RGB.basalt],
     };
+    // Map the body you LANDED on to a surface ramp-kind. Planets carry
+    // planetType (scorched/ice/temperate/barren); moons carry only type:'moon'
+    // (computeOrbits doesn't tag moons with a planetType). Everything resolves
+    // to a key present in RAMP_VARIANTS so the ground reads as that world's
+    // own material — no silent fall-through to lunar. gas_giant isn't landable.
+    function surfaceKindFor(B) {
+      const t = (B && (B.planetType || B.type)) || 'moon';
+      if (RAMP_VARIANTS[t]) return t;
+      if (t === 'moon' || t === 'planet') return 'moon';
+      return 'moon'; // unknown/future type → neutral rock until it has a ramp
+    }
     function kindRamp6(kind, base) {
       const set = RAMP_VARIANTS[kind] || [ROCK_RAMP_RGB.lunar];
       const sum = (base[0] + base[1] + base[2]) | 0;
@@ -1622,7 +1633,7 @@ export class SurfaceScene extends Scene {
       SURF_LIGHT.sunX = sun.x;
       SURF_LIGHT.base = B.color || [120, 120, 115];
       SURF_LIGHT.horiz = horizCol;
-      SURF_LIGHT.kind = B.planetType || B.type || 'moon';
+      SURF_LIGHT.kind = surfaceKindFor(B);
       const grad = ctx.createLinearGradient(0, 0, 0, horizonY);
       grad.addColorStop(0, `rgb(${topCol[0]},${topCol[1]},${topCol[2]})`);
       grad.addColorStop(1, `rgb(${horizCol[0]},${horizCol[1]},${horizCol[2]})`);
