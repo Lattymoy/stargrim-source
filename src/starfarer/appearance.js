@@ -52,6 +52,11 @@ const EYE = ['#241a12', '#1c140d', '#2a2d33'];
 
 const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
 
+// Authored crew-rig hairstyles (HAIR_STYLES in crew-rig.mjs). Weighted so most
+// starfarers have hair and bald is uncommon. 'long' carries a drape past the
+// shoulders; 'buzzcut' is a close crop; 'default' is tousled short.
+const HAIR_STYLE = ['default', 'default', 'buzzcut', 'long', 'bald'];
+
 /**
  * Deterministic crew-rig palette for a starfarer.
  * @param {number|{seed:number}} seedOrStarfarer  a raw seed, or a record with `.seed`
@@ -64,10 +69,10 @@ export function appearanceFor(seedOrStarfarer) {
       : (seedOrStarfarer && seedOrStarfarer.seed) || 0;
   const rng = mulberry32((seed >>> 0) ^ 0x5bd1e995);
   const skin = pick(rng, SKIN);
-  const bald = rng() < 0.12;
+  const style = pick(rng, HAIR_STYLE);
   return {
     skin: { base: skin },
-    hair: { base: bald ? skin : pick(rng, HAIR), style: bald ? 'bald' : 'default' },
+    hair: { base: style === 'bald' ? skin : pick(rng, HAIR), style },
     eye: { base: pick(rng, EYE) },
     shirt: { base: pick(rng, SHIRT), texture: 'solid' },
     pants: { base: pick(rng, PANTS), texture: 'solid' },
