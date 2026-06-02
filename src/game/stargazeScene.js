@@ -60,7 +60,7 @@ function roundRect(ctx, x, y, w, h, r) {
 function statsOf(c) {
   try {
     return getComputedStats(c);
-  } catch (e) {
+  } catch {
     return c.baseStats || {};
   }
 }
