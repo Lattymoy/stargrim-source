@@ -82,7 +82,7 @@ export class FlightScene extends Scene {
       ROTATE_RATE: 0.001, // heading change per (stick_input * delta_ms)
       TURN_SMOOTH: 0.2, // turn-rate easing: lower = heavier, 1 = instant
       SPEED_LERP: 0.03, // speed easing toward target
-      MOVE_SCALE: 0.01, // world units per (speed*delta_ms)
+      MOVE_SCALE: 0.0133, // world units per (speed*delta_ms) — tuned so PULSE (1.5) and CRUISE (0.6) match starfire's effective travel (its 1.0/0.4 × 0.02)
       SHIP_ACCEL: 0.009,
       SHIP_DRAG: 0.91,
       SHIP_MAX_VEL: 1.3,
@@ -690,7 +690,6 @@ export class FlightScene extends Scene {
     const AP_AVOID_RANGE = 60; // look-ahead distance (world units)
     const AP_AVOID_WIDTH = 8; // avoidance corridor half-width padding
     const AP_STEER_STRENGTH = 0.8; // how hard to swing off the direct line
-    const AP_SPEED_BOOST = 3.0; // autopilot travels faster than manual pulse (big distances)
     function autopilotSteerAngle(target) {
       const directAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
       const distToTarget = Math.hypot(target.x - S.worldX, target.y - S.worldY);
@@ -1575,31 +1574,25 @@ export class FlightScene extends Scene {
         // steer angle using flight's OWN turnRate easing, so an auto-turn feels
         // like a manual turn. Disarms on arrival (body in orbit range) or if the
         // target is gone. A manual swipe cancels it (handled in the swipe handler).
+        // Autopilot (1:1 with project-starfire's locked nav): when armed, it ONLY
+        // sets the steer angle (obstacle-avoiding) toward the locked target — it does
+        // NOT touch throttle and does NOT auto-stop. The player throttles manually
+        // (swipe), so there's no arrival "break"; you fly into orbit range yourself.
+        // A manual swipe/stick cancels it (handled in pointerDownLogic).
         let apTarget = null;
         if (autopilot && lockedTargetId) {
           apTarget = worldObjects.find((o) => o.id === lockedTargetId) || null;
           if (!apTarget) autopilot = false;
         }
         if (apTarget) {
-          const cr = bodyWorldRadius(apTarget);
-          const distT = Math.hypot(apTarget.x - S.worldX, apTarget.y - S.worldY);
-          if (distT < orbitBound(cr)) {
-            autopilot = false; // arrived — hand off to orbit range
-          } else {
-            const steer = autopilotSteerAngle(apTarget);
-            // turn toward steer via flight's turnRate model (same path as the stick)
-            const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-            const targetRate =
-              Math.max(-1, Math.min(1, d / TUNING.ROTATE_RATE)) * TUNING.ROTATE_RATE;
-            S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
-            S.angVel = S.turnRate * deltaMs;
-            S.angle += S.angVel;
-            // auto-throttle to PULSE while travelling under autopilot (cruise
-            // crawls over flight's large inter-body distances).
-            if (S.speedState !== 2) S.speedState = 2;
-          }
-        }
-        if (!apTarget) {
+          const steer = autopilotSteerAngle(apTarget);
+          // turn toward steer via flight's turnRate model (same path as the stick)
+          const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const targetRate = Math.max(-1, Math.min(1, d / TUNING.ROTATE_RATE)) * TUNING.ROTATE_RATE;
+          S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
+          S.angVel = S.turnRate * deltaMs;
+          S.angle += S.angVel;
+        } else {
           const turnInput = joy.active ? joy.inputX : 0;
           const targetRate = -turnInput * TUNING.ROTATE_RATE;
           S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
@@ -1614,10 +1607,8 @@ export class FlightScene extends Scene {
       if (Math.abs(S.speed - target) < 0.005) S.speed = target;
       // move in facing direction — gated during engagement (combatStep orbits the anchor)
       if (S.speed > 0.01 && !navLocked) {
-        // autopilot travels faster than manual pulse so big inter-body hops don't crawl
-        const moveMul = autopilot ? AP_SPEED_BOOST : 1;
-        S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE * moveMul;
-        S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE * moveMul;
+        S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+        S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
       }
 
       // orbital positions
