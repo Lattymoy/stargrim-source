@@ -32,29 +32,11 @@
   <body>
     <canvas id="stage"></canvas>
     <script type="module">
-      // Shell Arc Phase 1 — the runtime harness. Mounts the map (the reference
-      // scene) + a placeholder flight scene, proving SceneManager + shared buffer
-      // + input + the in-memory map<->flight transition. The live app (index.html,
-      // Phaser Boot/Title) is untouched; this is a standalone runtime host.
-      import { Runtime } from '../src/game/Runtime.js';
-      import { createGameState } from '../src/game/gameState.js';
-      import { MapScene } from '../src/space/map/mapScene.js';
-      import { FlightScene } from '../src/space/flightScene.js';
-      import { SurfaceScene } from '../src/space/surfaceScene.js';
-
-      const canvas = document.getElementById('stage');
-      const game = createGameState();
-
-      const runtime = new Runtime(canvas, game);
-      runtime.register(new MapScene());
-      runtime.register(new FlightScene());
-      runtime.register(new SurfaceScene());
-      runtime.goto('map');
-      runtime.start();
-
-      // expose for probes/debugging
-      window.__runtime = runtime;
-      window.__game = game;
+      // Shell Arc — standalone runtime host. Boots the unified runtime (map +
+      // flight + surface) via the shared startRuntime entry, the same one the
+      // live app's Phaser Title -> runtime handoff uses (single source of truth).
+      import { startRuntime } from '../src/game/startRuntime.js';
+      startRuntime(document.getElementById('stage'));
     </script>
   </body>
 </html>

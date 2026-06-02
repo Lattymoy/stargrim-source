@@ -47,12 +47,26 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this._hintText = this.add
-      .text(w / 2, h / 2 + 40, '[placeholder — pipeline check]', {
+      .text(w / 2, h / 2 + 40, 'tap to start', {
         fontFamily: 'monospace',
-        fontSize: '10px',
-        color: '#888888',
+        fontSize: '12px',
+        color: '#7fd4ff',
       })
       .setOrigin(0.5);
+
+    // Phaser Title → raw-canvas runtime handoff. A tap anywhere tears down
+    // Phaser and boots the runtime (main.js owns __startRuntime). Guarded so a
+    // double-tap during the fade can't fire it twice.
+    this._handedOff = false;
+    this.input.once('pointerdown', () => {
+      if (this._handedOff) return;
+      this._handedOff = true;
+      const start = /** @type {any} */ (window).__startRuntime;
+      if (typeof start === 'function') {
+        this.cameras.main.fadeOut(260);
+        this.cameras.main.once('camerafadeoutcomplete', () => start());
+      }
+    });
   }
 
   shutdown() {

@@ -25,11 +25,14 @@ const LOGICAL_WIDTH = 360;
 const LOGICAL_HEIGHT = 640;
 
 const config = {
-  // Locked by project instructions:
+  // Locked by project instructions (type/pixelArt/clearBeforeRender + no background).
+  // NOTE: backgroundColor:null crashes Phaser's Config (ValueToColor -> ObjectToColor(null)
+  // reads .r on null). The intended "no background" is expressed with transparent:true,
+  // which is the correct Phaser flag for a see-through canvas (the game paints its own bg).
   type: Phaser.CANVAS,
   pixelArt: true,
   clearBeforeRender: false,
-  backgroundColor: null,
+  transparent: true,
 
   parent: 'game',
   width: LOGICAL_WIDTH,
@@ -64,3 +67,30 @@ const game = new Phaser.Game(config);
 window.addEventListener('resize', () => {
   game.scale.refresh();
 });
+
+// ── Phaser Title → raw-canvas runtime handoff (Shell Arc Phase 4) ──
+// The title is Phaser; gameplay is the raw-canvas runtime. When the player
+// starts, tear down Phaser entirely and boot the runtime on a fresh canvas in
+// the same #game container. TitleScene calls window.__startRuntime on tap.
+let _runtimeStarted = false;
+/** @type {any} */ (window).__startRuntime = async () => {
+  if (_runtimeStarted) return;
+  _runtimeStarted = true;
+  const parent = document.getElementById('game');
+  // Destroy the Phaser game (removeCanvas=true clears its <canvas> from #game).
+  game.destroy(true);
+  // Fresh full-viewport canvas for the runtime.
+  const canvas = document.createElement('canvas');
+  canvas.id = 'stage';
+  canvas.style.position = 'fixed';
+  canvas.style.inset = '0';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.imageRendering = 'pixelated';
+  canvas.style.background = '#06080c';
+  canvas.style.touchAction = 'none';
+  if (parent) parent.appendChild(canvas);
+  else document.body.appendChild(canvas);
+  const { startRuntime } = await import('./game/startRuntime.js');
+  startRuntime(canvas);
+};
