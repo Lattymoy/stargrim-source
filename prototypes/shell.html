@@ -40,6 +40,7 @@
       import { createGameState } from '../src/game/gameState.js';
       import { MapScene } from '../src/space/map/mapScene.js';
       import { FlightScene } from '../src/space/flightScene.js';
+      import { SurfaceScene } from '../src/space/surfaceScene.js';
 
       const canvas = document.getElementById('stage');
       const game = createGameState();
@@ -47,6 +48,7 @@
       const runtime = new Runtime(canvas, game);
       runtime.register(new MapScene());
       runtime.register(new FlightScene());
+      runtime.register(new SurfaceScene());
       runtime.goto('map');
       runtime.start();
 
