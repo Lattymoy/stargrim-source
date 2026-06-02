@@ -273,6 +273,11 @@ export class FlightScene extends Scene {
     let orbitTargetId = null;
     let orbitOffX = 0;
     let orbitOffY = 0;
+    // Autopilot (ported from project-starfire's locked-nav): when on, the ship
+    // auto-steers toward the locked body, avoiding bodies in its path. Opt-in
+    // (a button arms it on the current lockedTargetId); any manual swipe cancels
+    // it; it disarms on arrival (when the body enters orbit range).
+    let autopilot = false;
 
     let deploy = 0; // 0 stowed .. 1 hardpoints fully out (eases in step)
     let deployTarget = 0;
@@ -663,6 +668,42 @@ export class FlightScene extends Scene {
       let r = entry ? Math.sqrt(realMeters(entry)) * TUNING.BODY_SIZE : obj.size || 4;
       if (obj.type === 'station' || obj.type === 'stargate') r = Math.max(r, 8);
       return r;
+    }
+
+    // Autopilot steering — ported 1:1 from project-starfire's locked-nav: aim at
+    // the target, but if a body sits in the look-ahead corridor, steer to the side
+    // with more clearance. Returns the desired heading (radians). Uses flight's
+    // visual bodyWorldRadius (so it dodges the body you SEE), and the caller feeds
+    // this into flight's turnRate steering rather than starfire's raw angle-chase.
+    const AP_AVOID_RANGE = 60; // look-ahead distance (world units)
+    const AP_AVOID_WIDTH = 8; // avoidance corridor half-width padding
+    const AP_STEER_STRENGTH = 0.8; // how hard to swing off the direct line
+    function autopilotSteerAngle(target) {
+      const directAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
+      const distToTarget = Math.hypot(target.x - S.worldX, target.y - S.worldY);
+      let steerAngle = directAngle;
+      for (const o of worldObjects) {
+        if (o.id === target.id) continue;
+        if (o.type === 'asteroid' || o.type === 'bgstar') continue;
+        const cr = bodyWorldRadius(o);
+        if (cr <= 0) continue;
+        const odx = o.x - S.worldX,
+          ody = o.y - S.worldY;
+        const oDist = Math.hypot(odx, ody);
+        if (oDist > Math.min(AP_AVOID_RANGE, distToTarget)) continue; // not ahead of the target
+        if (oDist < 1) continue;
+        const oAngle = Math.atan2(ody, odx);
+        const angleDiff = ((oAngle - directAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        const perpDist = Math.abs(Math.sin(angleDiff) * oDist); // distance from our line
+        const avoidRadius = cr + AP_AVOID_WIDTH;
+        if (perpDist < avoidRadius && Math.cos(angleDiff) * oDist > 0) {
+          const steerDir = angleDiff > 0 ? -1 : 1; // turn away from the obstacle
+          const steerAmount = (1 - perpDist / avoidRadius) * AP_STEER_STRENGTH;
+          steerAngle = directAngle + steerDir * steerAmount;
+          break;
+        }
+      }
+      return steerAngle;
     }
 
     // Each class's ROT_SPEED (the editor advances rot by this * dt). Drives the
@@ -1517,11 +1558,40 @@ export class FlightScene extends Scene {
       // below is pure visual lean, not the turn source. Gated during engagement
       // (combatStep owns S.angle on the orbit). Frame-normalized so weight is stable.
       if (!navLocked) {
-        const turnInput = joy.active ? joy.inputX : 0;
-        const targetRate = -turnInput * TUNING.ROTATE_RATE;
-        S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
-        S.angVel = S.turnRate * deltaMs;
-        S.angle += S.angVel;
+        // Autopilot owns steering when armed: turn toward the (obstacle-avoiding)
+        // steer angle using flight's OWN turnRate easing, so an auto-turn feels
+        // like a manual turn. Disarms on arrival (body in orbit range) or if the
+        // target is gone. A manual swipe cancels it (handled in the swipe handler).
+        let apTarget = null;
+        if (autopilot && lockedTargetId) {
+          apTarget = worldObjects.find((o) => o.id === lockedTargetId) || null;
+          if (!apTarget) autopilot = false;
+        }
+        if (apTarget) {
+          const cr = bodyWorldRadius(apTarget);
+          const distT = Math.hypot(apTarget.x - S.worldX, apTarget.y - S.worldY);
+          if (distT < cr * 2 + 30) {
+            autopilot = false; // arrived — hand off to orbit range
+          } else {
+            const steer = autopilotSteerAngle(apTarget);
+            // turn toward steer via flight's turnRate model (same path as the stick)
+            const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            const targetRate =
+              Math.max(-1, Math.min(1, d / TUNING.ROTATE_RATE)) * TUNING.ROTATE_RATE;
+            S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
+            S.angVel = S.turnRate * deltaMs;
+            S.angle += S.angVel;
+            // auto-throttle to cruise while travelling under autopilot
+            if (S.speedState === 0) S.speedState = 1;
+          }
+        }
+        if (!apTarget) {
+          const turnInput = joy.active ? joy.inputX : 0;
+          const targetRate = -turnInput * TUNING.ROTATE_RATE;
+          S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
+          S.angVel = S.turnRate * deltaMs;
+          S.angle += S.angVel;
+        }
       }
       // speed
       const target =
@@ -1734,6 +1804,20 @@ export class FlightScene extends Scene {
     // null until 2b builds the buttons; every access is guarded so the sim never
     // depends on the DOM existing.
     let ctrlEls = null;
+    // Arm/disarm autopilot. Only arms if there's a locked target and we're not in
+    // an engagement/orbit (which own steering). Manual input cancels it elsewhere.
+    function toggleAutopilot() {
+      if (autopilot) {
+        autopilot = false;
+        return;
+      }
+      if (!lockedTargetId || mode === 'combat' || orbiting) return;
+      const t = worldObjects.find((o) => o.id === lockedTargetId);
+      if (!t) return;
+      autopilot = true;
+      swipe.active = false;
+      swipe.pointerId = null;
+    }
     function toggleOrbit() {
       if (orbiting) {
         orbiting = false;
@@ -1770,6 +1854,15 @@ export class FlightScene extends Scene {
       }
       landBtn.classList.toggle('hidden', !landText);
       if (landText) landBtn.textContent = landText;
+      // AUTO (autopilot): show when a target is locked and we're free-flying; hide
+      // in orbit/combat. Reflect armed state. Also auto-hide if the autopilot just
+      // disarmed itself on arrival.
+      if (ctrlEls.auto) {
+        const canAuto = !!lockedTargetId && mode !== 'combat' && !orbiting;
+        ctrlEls.auto.classList.toggle('hidden', !canAuto);
+        ctrlEls.auto.textContent = autopilot ? 'CANCEL AUTO' : 'AUTO';
+        ctrlEls.auto.classList.toggle('on', autopilot);
+      }
     }
     function setMode(m) {
       mode = m;
@@ -1809,6 +1902,7 @@ export class FlightScene extends Scene {
       }
       if (orbiting) return;
       if (!joy.active && inJoyZone(cy)) {
+        autopilot = false; // manual control cancels autopilot
         joy.active = true;
         joy.pointerId = pid;
         joy.cx = cx;
@@ -1816,6 +1910,7 @@ export class FlightScene extends Scene {
         joy.inputX = 0;
         joy.inputY = 0;
       } else if (!swipe.active) {
+        autopilot = false; // manual control cancels autopilot
         swipe.active = true;
         swipe.pointerId = pid;
         swipe.sx = cx;
@@ -1996,6 +2091,9 @@ export class FlightScene extends Scene {
       openMap,
       closeMap,
       toggleOrbit,
+      toggleAutopilot,
+      isAutopilot: () => autopilot,
+      hasLockTarget: () => !!lockedTargetId,
       setMode,
       switchTarget,
       newSystem,
@@ -2009,6 +2107,14 @@ export class FlightScene extends Scene {
       startWarp: () => {
         if (!warp) warp = { phase: 'rev', t: 0, gateId: null };
       },
+      // test/debug hook: set the lock target by id (real lock is via the map
+      // overlay; this lets eye-review/probes arm autopilot at a chosen body).
+      _debugSetLock: (id) => {
+        lockedTargetId = id;
+      },
+      _debugWorldObjects: () =>
+        worldObjects.map((o) => ({ id: o.id, type: o.type, x: o.x, y: o.y })),
+      _debugShip: () => ({ x: S.worldX, y: S.worldY, angle: S.angle, autopilot }),
       getMode: () => mode,
       getLocation: () => (location ? { ...location, systemSeed: seed >>> 0 } : null),
       isMapOpen: () => map.open,
@@ -2150,6 +2256,7 @@ export class FlightScene extends Scene {
     this._btn = {};
     this._btn.map = mk('MAP', false, () => (f.isMapOpen() ? f.closeMap() : f.openMap()));
     this._btn.orbit = mk('ORBIT', true, () => f.toggleOrbit());
+    this._btn.auto = mk('AUTO', true, () => f.toggleAutopilot());
     this._btn.land = mk('LAND', true, () => f.landAction());
     this._btn.neu = mk('NEW SYSTEM', false, () => f.newSystem());
     this._btn.fight = mk('FIGHT', false, () =>
