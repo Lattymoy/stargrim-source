@@ -48,7 +48,8 @@ ok('fresh state has persistent fields (ship/crew/progress/location)', () => {
     Array.isArray(g.ship.cargo) &&
     g.crew &&
     Array.isArray(g.crew.starfarers) &&
-    g.crew.starfarers.length > 0 &&
+    g.crew.starfarers.length === 0 && // empty until StargazeScene seeds the picked starter
+    g.crew.activeId === null &&
     g.progress &&
     typeof g.progress.discovered === 'object' &&
     g.location &&

@@ -28,7 +28,6 @@ import {
   DEFAULT_UNIVERSE_SEED,
 } from '../space/map/cosmosSpine.js';
 import { randomShipSpec, sanitizeSpec } from '../sprite/ship/index.js';
-import { rollStarterCandidates, createRoster } from '../starfarer/roster.js';
 
 /**
  * @typedef {object} GameState
@@ -45,9 +44,10 @@ import { rollStarterCandidates, createRoster } from '../starfarer/roster.js';
 
 /**
  * Create a fresh game state for a new run. Deterministic from `rootSeed`:
- * the same root yields the same starting ship, crew, and universe.
- * Nothing here is a placeholder — ship spec and crew come from their real
- * generators; location is a bare universe address (a scene descends it).
+ * the same root yields the same starting ship and universe.
+ * Ship spec comes from its real generator; the crew starts EMPTY and is seeded
+ * by StargazeScene when the player picks their starter (rolled deterministically
+ * from `rootSeed`). Location is a bare universe address (a scene descends it).
  * @param {number} [rootSeed]
  * @returns {GameState}
  */
@@ -63,7 +63,7 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
       fuel: 1, // 0..1 fraction
       cargo: [], // [{ id, qty }]
     },
-    crew: createRoster(rollStarterCandidates(seed)),
+    crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks
     progress: {
       discovered: {}, // keyed by galaxySeed/systemSeed -> true
       missions: [],

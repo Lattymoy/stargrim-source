@@ -12,6 +12,7 @@
 
 import { Runtime } from './Runtime.js';
 import { createGameState } from './gameState.js';
+import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
 import { FlightScene } from '../space/flightScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
@@ -27,6 +28,7 @@ export function startRuntime(canvas, opts = {}) {
   const game = opts.game || createGameState();
 
   const runtime = new Runtime(canvas, game);
+  runtime.register(new StargazeScene());
   runtime.register(new MapScene());
   runtime.register(new FlightScene());
   runtime.register(new SurfaceScene());

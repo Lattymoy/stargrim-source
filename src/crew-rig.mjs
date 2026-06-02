@@ -3215,6 +3215,18 @@ function savePalette() {
   } catch (e) {}
 }
 
+// Runtime palette swap. Mutates the live `userPalette` in place (per axis), so
+// ESM importers that hold the binding (e.g. surfaceScene) and the next draw
+// pick up the new look without a reload. Lets one running app render several
+// starfarers — each with their own appearance — by swapping between draws.
+export function setPalette(p) {
+  if (!p) return userPalette;
+  for (const k of ['skin', 'hair', 'eye', 'shirt', 'pants', 'shoes', 'pack']) {
+    if (p[k]) userPalette[k] = { ...userPalette[k], ...p[k] };
+  }
+  return userPalette;
+}
+
 // ─── Color math ──────────────────────────────────────────
 function hexToRgb(hex) {
   const h = hex.replace('#', '');

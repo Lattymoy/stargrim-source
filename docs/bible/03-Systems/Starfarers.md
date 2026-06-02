@@ -4,8 +4,20 @@
 and who they recruit. Adapted from the vestige-gps **survivor system**
 (`core/survivorGenerator.js`) - the procedural-character + grades + personalities
 + marks + permadeath-blood-mark model proven there - reshaped for Stargrim's
-solo-start, ship-crewed, exposure-survival loop. Nothing is built yet; this doc
-is the spine the port builds against.
+solo-start, ship-crewed, exposure-survival loop. This doc is the spine the
+port builds against.
+
+**Built so far:** the generator / roster / data (`src/starfarer/`) — procedural
+records with grade, personality, the six stats (hlth/tol/pilot/gun/eng/way),
+marks, and the permadeath blood-mark spiral. As of 2026-06-02 the **new-game
+pick is wired** (`src/game/stargazeScene.js`, the runtime's first scene):
+`rollStarterCandidates` rolls three, each shown with their identity (grade,
+personality, stats via `getComputedStats` so marks fold in, marks) and a
+distinct look, and the chosen one seeds the persistent roster via the existing
+`createRoster`. Appearance is a DISPLAY-LAYER helper (`src/starfarer/appearance.js`,
+deterministic from the seed) — deliberately NOT on the record yet. Deferred
+(touch later): appearance promoted onto the record, stat→system wiring,
+recruitment, equipment.
 
 Sources: [[Game Vision]], [[Universe Objects]] (ecosystem band = the exposure
 pressure), [[Ships]] (the hardware the crew operates), [[Ship Combat]],

@@ -92,5 +92,7 @@ let _runtimeStarted = false;
   if (parent) parent.appendChild(canvas);
   else document.body.appendChild(canvas);
   const { startRuntime } = await import('./game/startRuntime.js');
-  startRuntime(canvas);
+  // A new game opens on the starfarer pick (stargaze); choosing seeds the
+  // roster and transitions into the map. See src/game/stargazeScene.js.
+  startRuntime(canvas, { start: 'stargaze' });
 };
