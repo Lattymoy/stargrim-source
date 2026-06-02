@@ -7131,8 +7131,8 @@ function drawWeaponHold(p) {
   const cycle = af * speed * 0.15;
   const n = WEAPON_HOLD_FRAMES.length;
   let idx = Math.floor((((cycle % 1) + 1) % 1) * n) % n;
-  if (typeof window !== 'undefined' && window.__forceFrameIdx != null) {
-    idx = window.__forceFrameIdx % n;
+  if (typeof window !== 'undefined' && window['__forceFrameIdx'] != null) {
+    idx = window['__forceFrameIdx'] % n;
   }
   drawHybridFrame(WEAPON_HOLD_FRAMES[idx], p);
 }
@@ -7145,8 +7145,8 @@ function drawMeleeSwing(p) {
   const cycle = af * speed * 0.4;
   const n = MELEE_SWING_FRAMES.length;
   let idx = Math.floor((((cycle % 1) + 1) % 1) * n) % n;
-  if (typeof window !== 'undefined' && window.__forceFrameIdx != null) {
-    idx = window.__forceFrameIdx % n;
+  if (typeof window !== 'undefined' && window['__forceFrameIdx'] != null) {
+    idx = window['__forceFrameIdx'] % n;
   }
   drawHybridFrame(MELEE_SWING_FRAMES[idx], p);
 }
@@ -7179,8 +7179,8 @@ function getCurrentFrame() {
   const frames = ALL_FRAMES[mode];
   if (!frames || frames.length === 0) return ALL_FRAMES.idle[0];
   // Debug override for screenshot tooling
-  if (typeof window !== 'undefined' && window.__forceFrameIdx != null) {
-    return frames[window.__forceFrameIdx % frames.length] || frames[0];
+  if (typeof window !== 'undefined' && window['__forceFrameIdx'] != null) {
+    return frames[window['__forceFrameIdx'] % frames.length] || frames[0];
   }
   const fps = FRAME_RATES[mode] || 6;
   const idx = Math.floor(af * fps) % frames.length;
