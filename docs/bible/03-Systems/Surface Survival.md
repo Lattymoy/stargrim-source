@@ -5,7 +5,8 @@ you can't just walk onto any world. Connects the already-CANON **ecosystem
 gradient** (see [[Universe Objects]] — scorched/temperate/ice by orbital band) to
 the player. One internal **hostility** value per world drives survival, shown to
 the player as **temperature + oxygen** readouts. This is the "exposure-survival"
-half of the loop named in [[Starfarers]].
+half of the loop named in [[Starfarers]]; the drain runs against the mining /
+loot / extract loop + interior shelter specced in [[Surface Loop]].
 
 **Nothing built yet** — this is a spec to build against once surface gameplay
 (objectives / time-on-surface) exists. The _inputs_ already exist in code (see
