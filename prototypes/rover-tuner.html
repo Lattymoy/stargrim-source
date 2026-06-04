@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Rover Tuner — Stargrim</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        color: #cdd6e2;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
+        pointer-events: none;
+        z-index: 5;
+      }
+      #hud .tag {
+        background: rgba(10, 14, 20, 0.7);
+        border: 1px solid #243044;
+        border-radius: 4px;
+        padding: 3px 7px;
+        pointer-events: auto;
+      }
+      #hud .tag b {
+        color: #ffd27a;
+      }
+      .btnrow {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        display: flex;
+        gap: 6px;
+        z-index: 6;
+      }
+      .btnrow button {
+        flex: 1;
+        min-height: 46px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 6px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .btnrow button:active {
+        background: #243246;
+      }
+      .btnrow button.on {
+        background: #2a4a3a;
+        border-color: #3f7a5a;
+        color: #b6f0cf;
+      }
+      #panel {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 62%;
+        background: rgba(8, 11, 16, 0.96);
+        border-top: 1px solid #2c3a4f;
+        padding: 10px 12px 70px;
+        overflow-y: auto;
+        z-index: 7;
+        transform: translateY(100%);
+        transition: transform 0.18s ease;
+        touch-action: pan-y;
+      }
+      #panel.open {
+        transform: translateY(0);
+      }
+      #panel h3 {
+        color: #7f93ab;
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin: 12px 0 4px;
+        border-bottom: 1px solid #1b2533;
+        padding-bottom: 3px;
+      }
+      #panel h3:first-child {
+        margin-top: 0;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 5px 0;
+      }
+      .row label {
+        flex: 0 0 38%;
+        color: #9fb0c4;
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .row .val {
+        flex: 0 0 38px;
+        text-align: right;
+        color: #ffd27a;
+        font-size: 11px;
+      }
+      .row input[type='range'] {
+        flex: 1;
+        -webkit-appearance: none;
+        appearance: none;
+        height: 4px;
+        background: #2c3a4f;
+        border-radius: 3px;
+      }
+      .row input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #ffd27a;
+        border: 2px solid #0a0d12;
+      }
+      .row input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #ffd27a;
+        border: 2px solid #0a0d12;
+      }
+      .row select {
+        flex: 1;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 5px;
+        min-height: 30px;
+        font: inherit;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 5px 0;
+      }
+      .chip {
+        flex: 1 1 28%;
+        min-height: 38px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #141c27;
+        border: 1px solid #2c3a4f;
+        border-radius: 6px;
+        color: #8aa;
+        font-size: 11px;
+      }
+      .chip.on {
+        background: #243246;
+        border-color: #5b7aa0;
+        color: #ffd27a;
+      }
+      #panelToggle {
+        position: fixed;
+        right: 8px;
+        top: 8px;
+        z-index: 8;
+        min-height: 0;
+        padding: 5px 9px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 4px;
+        font: inherit;
+        font-weight: 700;
+        pointer-events: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <span class="tag">ROVER TUNER <b id="seedTag">#0</b></span>
+      <span class="tag" id="dimTag">—</span>
+    </div>
+    <button id="panelToggle">TUNE ▲</button>
+    <div class="btnrow">
+      <button id="driveBtn">DRIVE</button>
+      <button id="randBtn">RANDOMIZE</button>
+      <button id="copyBtn">COPY TUNING</button>
+    </div>
+    <div id="panel"></div>
+
+    <script type="module">
+      'use strict';
+      const cv = document.getElementById('view');
+      const ctx = cv.getContext('2d');
+      const off = document.createElement('canvas');
+      const octx = off.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      octx.imageSmoothingEnabled = false;
+
+      // ─────────────────────────────────────────────────────────────────────
+      // TUNING — every design knob. Grouped via {group} markers for the panel.
+      // This is piece 1: the procedural rover DESIGN. Driving physics, rumble,
+      // tire effects + driving effects are the next pieces (DRIVE here is a
+      // minimal preview so the design reads in motion, not the real model).
+      // ─────────────────────────────────────────────────────────────────────
+      const TUNING = {
+        // CHASSIS
+        BODY_LEN: 72, // chassis length in texels
+        BODY_H: 18, // chassis body height
+        GROUND_CLEAR: 8, // ride height: chassis underside above the wheel contact
+        NOSE: 0.5, // 0 = blunt, 1 = long sloped wedge
+        TAIL: 0.45, // 0 = blunt, 1 = sloped/cargo taper
+        SKIRT: 5, // lower dark skirt band height
+        // WHEELS + SUSPENSION
+        WHEELS: 4, // 4 or 6
+        WHEEL_R: 9, // wheel radius
+        WHEEL_INSET: 11, // how far the end wheels sit in from the body ends
+        TREAD: 16, // tread block count around the tire
+        SPOKES: 5, // hub spokes
+        SUSP_LEN: 5, // visible suspension arm length
+        SUSP_SPRING: 1, // 0/1 draw a coil spring
+        FENDERS: 1, // 0/1 fender arches over wheels
+        // CABIN
+        CABIN_STYLE: 1, // 0 open rollbar, 1 canopy, 2 enclosed
+        CABIN_X: 0.4, // cabin centre along the body (0 nose .. 1 tail)
+        CABIN_W: 18, // cabin width
+        CABIN_H: 12, // cabin height above the body top
+        DRIVER: 1, // 0/1 seated driver figure
+        // DETAILS
+        ROOF_RACK: 1,
+        CARGO: 1, // crate on the roof rack
+        ANTENNA: 1,
+        HEADLIGHT: 1,
+        TAILLIGHT: 1,
+        EXHAUST: 1,
+        WINCH: 1,
+        SENSOR: 0, // roof sensor dish
+        SPARE: 1, // spare wheel on the tail
+        PANEL_LINES: 1,
+        RIVETS: 1,
+        // PALETTE
+        BODY_HUE: 28, // base body hue
+        BODY_SAT: 32,
+        ACCENT_HUE: 40, // accent (lights frame / trim) hue
+        ACCENT_SAT: 78,
+        WEATHER: 0.35, // grime / dust weathering 0..1
+        // VIEW
+        SCALE: 4, // texels -> screen px (display zoom)
+        SHOW_HUMAN: 1, // reference human for scale
+      };
+
+      // ── enum option labels for the dropdowns ──
+      const ENUMS = {
+        WHEELS: { 4: '4-wheel', 6: '6-wheel' },
+        CABIN_STYLE: { 0: 'open rollbar', 1: 'canopy', 2: 'enclosed' },
+      };
+
+      // ── slider/control definitions (panel order) ──
+      const DEFS = [
+        { g: 'CHASSIS' },
+        { k: 'BODY_LEN', min: 40, max: 92, step: 1 },
+        { k: 'BODY_H', min: 10, max: 26, step: 1 },
+        { k: 'GROUND_CLEAR', min: 6, max: 22, step: 1 },
+        { k: 'NOSE', min: 0, max: 1, step: 0.05 },
+        { k: 'TAIL', min: 0, max: 1, step: 0.05 },
+        { k: 'SKIRT', min: 0, max: 9, step: 1 },
+        { g: 'WHEELS + SUSPENSION' },
+        { k: 'WHEELS', enum: 'WHEELS', vals: [4, 6] },
+        { k: 'WHEEL_R', min: 6, max: 16, step: 1 },
+        { k: 'WHEEL_INSET', min: 3, max: 16, step: 1 },
+        { k: 'TREAD', min: 6, max: 28, step: 1 },
+        { k: 'SPOKES', min: 3, max: 8, step: 1 },
+        { k: 'SUSP_LEN', min: 3, max: 16, step: 1 },
+        { k: 'SUSP_SPRING', toggle: 1 },
+        { k: 'FENDERS', toggle: 1 },
+        { g: 'CABIN' },
+        { k: 'CABIN_STYLE', enum: 'CABIN_STYLE', vals: [0, 1, 2] },
+        { k: 'CABIN_X', min: 0.15, max: 0.75, step: 0.05 },
+        { k: 'CABIN_W', min: 10, max: 28, step: 1 },
+        { k: 'CABIN_H', min: 7, max: 20, step: 1 },
+        { k: 'DRIVER', toggle: 1 },
+        { g: 'DETAILS' },
+        { k: 'ROOF_RACK', toggle: 1 },
+        { k: 'CARGO', toggle: 1 },
+        { k: 'ANTENNA', toggle: 1 },
+        { k: 'HEADLIGHT', toggle: 1 },
+        { k: 'TAILLIGHT', toggle: 1 },
+        { k: 'EXHAUST', toggle: 1 },
+        { k: 'WINCH', toggle: 1 },
+        { k: 'SENSOR', toggle: 1 },
+        { k: 'SPARE', toggle: 1 },
+        { k: 'PANEL_LINES', toggle: 1 },
+        { k: 'RIVETS', toggle: 1 },
+        { g: 'PALETTE' },
+        { k: 'BODY_HUE', min: 0, max: 360, step: 2 },
+        { k: 'BODY_SAT', min: 0, max: 70, step: 2 },
+        { k: 'ACCENT_HUE', min: 0, max: 360, step: 2 },
+        { k: 'ACCENT_SAT', min: 30, max: 100, step: 2 },
+        { k: 'WEATHER', min: 0, max: 1, step: 0.05 },
+        { g: 'VIEW' },
+        { k: 'SCALE', min: 2, max: 8, step: 1 },
+        { k: 'SHOW_HUMAN', toggle: 1 },
+      ];
+
+      // ── seeded RNG (mulberry32) for per-rover jitter beyond the sliders ──
+      let SEED = 1;
+      function rng(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // ── palette: HSL ramps lit from top, weathered toward a dusty tone ──
+      function clampL(l) {
+        return Math.max(0, Math.min(100, l));
+      }
+      function mixHue(h, t, toward) {
+        return h + (toward - h) * t;
+      }
+      function buildPalette() {
+        const bh = TUNING.BODY_HUE,
+          bs = TUNING.BODY_SAT;
+        const ah = TUNING.ACCENT_HUE,
+          as = TUNING.ACCENT_SAT;
+        const w = TUNING.WEATHER;
+        // weathering pulls saturation down and hue toward dust (35deg), lightens mids
+        const sat = (s) => Math.max(0, s * (1 - w * 0.55));
+        const hueW = (h) => mixHue(h, w * 0.4, 35);
+        const C = (h, s, l) =>
+          `hsl(${(hueW(h) % 360).toFixed(0)},${sat(s).toFixed(0)}%,${clampL(l)}%)`;
+        return {
+          // body metal ramp, dark -> light (index 0..4)
+          body: [C(bh, bs, 20), C(bh, bs, 30), C(bh, bs, 41), C(bh, bs, 53), C(bh, bs, 66)],
+          // accent ramp (trim / light frames)
+          accent: [C(ah, as, 34), C(ah, as, 50), C(ah, as, 66)],
+          // tire (near-black rubber) + tread
+          tire: ['hsl(220,8%,10%)', 'hsl(220,8%,16%)', 'hsl(220,8%,24%)'],
+          tread: ['hsl(220,8%,7%)', 'hsl(220,8%,20%)'],
+          // metal trim (rim / hubs / bars)
+          trim: [C(bh, bs * 0.4, 28), C(bh, bs * 0.4, 45), C(bh, bs * 0.4, 62)],
+          glass: ['hsla(200,40%,30%,0.85)', 'hsla(200,55%,55%,0.85)', 'hsla(195,60%,75%,0.9)'],
+          rim: C(bh, bs, 78),
+          ao: 'rgba(0,0,0,0.32)',
+          shadow: 'rgba(0,0,0,0.30)',
+          headlight: 'hsl(50,90%,80%)',
+          headglow: 'hsla(52,95%,72%,0.5)',
+          taillight: 'hsl(2,85%,55%)',
+          driver: [C(ah, as * 0.6, 28), C(ah, as * 0.6, 44)],
+          grime: 'rgba(40,32,20,' + (0.1 + w * 0.4).toFixed(2) + ')',
+        };
+      }
+
+      // ─────────────────────────────────────────────────────────────────────
+      // Spec — derive concrete geometry (wheel x positions, body outline, cabin
+      // box, mount points) from TUNING + the seed jitter.
+      // ─────────────────────────────────────────────────────────────────────
+      function buildSpec() {
+        const r = rng(SEED);
+        const L = TUNING.BODY_LEN,
+          H = TUNING.BODY_H;
+        const n = TUNING.WHEELS;
+        const wr = TUNING.WHEEL_R;
+        const inset = TUNING.WHEEL_INSET;
+        // wheel centre x positions across [inset, L-inset]
+        const wx = [];
+        if (n === 4) {
+          wx.push(inset, L - inset);
+        } else {
+          const a = inset,
+            b = L - inset;
+          wx.push(a, (a + b) / 2, b);
+        }
+        // body top profile: nose slopes up from the front, tail tapers
+        const noseRun = 6 + TUNING.NOSE * 18; // how far the nose ramp runs
+        const tailRun = 4 + TUNING.TAIL * 16;
+        return {
+          L,
+          H,
+          wr,
+          wx,
+          n,
+          noseRun,
+          tailRun,
+          seedJit: [r(), r(), r(), r(), r(), r()],
+          treadPhase: r() * Math.PI * 2,
+        };
+      }
+
+      // ── low-res texel paint helpers (draw on octx, 1 unit = 1 texel) ──
+      let PAL = buildPalette();
+      function px(x, y, c) {
+        octx.fillStyle = c;
+        octx.fillRect(x | 0, y | 0, 1, 1);
+      }
+      function rect(x, y, w, h, c) {
+        octx.fillStyle = c;
+        octx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      }
+      // vertical-shaded column using the body ramp (top lighter)
+      function bodyCol(x, top, bot) {
+        const h = bot - top;
+        for (let y = top; y <= bot; y++) {
+          const f = h <= 0 ? 0 : (y - top) / h; // 0 top .. 1 bottom
+          let idx = f < 0.12 ? 4 : f < 0.32 ? 3 : f < 0.62 ? 2 : f < 0.86 ? 1 : 0;
+          px(x, y, PAL.body[idx]);
+        }
+      }
+
+      // ── a single wheel: tire, tread, rim, hub, rotating spokes ──
+      function drawWheel(cx, cy, wr, rot, spec) {
+        for (let dy = -wr; dy <= wr; dy++) {
+          for (let dx = -wr; dx <= wr; dx++) {
+            const d = Math.hypot(dx, dy);
+            if (d > wr) continue;
+            const x = cx + dx,
+              y = cy + dy;
+            const lit = dx + dy < -d * 0.25; // upper-left catches the light
+            if (d > wr - 1.2) {
+              px(x, y, PAL.tire[0]); // clean dark outer wall
+            } else if (d > wr * 0.56) {
+              px(x, y, lit ? PAL.tire[2] : PAL.tire[1]); // tire body, top-lit
+            } else if (d > wr * 0.46) {
+              px(x, y, lit ? PAL.trim[2] : PAL.trim[1]); // rim ring
+            } else if (d > wr * 0.4) {
+              px(x, y, PAL.trim[0]); // rim inner shadow
+            } else {
+              px(x, y, d < 1.6 ? PAL.trim[2] : lit ? PAL.trim[1] : PAL.trim[0]); // hub
+            }
+          }
+        }
+        for (let k = 0; k < TUNING.TREAD; k++) {
+          const a = rot + spec.treadPhase + (k * Math.PI * 2) / TUNING.TREAD;
+          px(cx + Math.cos(a) * (wr - 0.4), cy + Math.sin(a) * (wr - 0.4), PAL.tread[0]);
+        }
+        const sp = TUNING.SPOKES;
+        for (let s = 0; s < sp; s++) {
+          const a = rot + (s * Math.PI * 2) / sp;
+          for (let t = wr * 0.18; t < wr * 0.46; t += 0.8)
+            px(cx + Math.cos(a) * t, cy + Math.sin(a) * t, PAL.trim[1]);
+          const ba = rot + ((s + 0.5) * Math.PI * 2) / sp;
+          px(cx + Math.cos(ba) * wr * 0.32, cy + Math.sin(ba) * wr * 0.32, PAL.trim[2]);
+        }
+        px(cx, cy, PAL.trim[2]); // centre bolt
+      }
+
+      // ── suspension arm + optional coil between chassis and a wheel hub ──
+      function drawSuspension(hx, hy, mountY) {
+        // trailing arm
+        for (let y = mountY; y < hy; y++) px(hx + (hy - y) * 0.15, y, PAL.trim[0]);
+        if (TUNING.SUSP_SPRING) {
+          const sx = hx - 4;
+          const turns = 5;
+          for (let i = 0; i <= turns * 2; i++) {
+            const t = i / (turns * 2);
+            const yy = mountY + t * (hy - mountY - 2);
+            px(sx + (i & 1 ? 2 : -2), yy, PAL.trim[2]);
+            px(sx + (i & 1 ? 1 : -1), yy, PAL.trim[1]);
+          }
+        }
+      }
+
+      // ─────────────────────────────────────────────────────────────────────
+      // The rover. Drawn into octx in texel space; origin (ox,oy) = body's
+      // front-bottom-ish anchor; wheels rest on `contactY` per wheel.
+      // pose: { wheelRot, pitch (rad), bob (texels) }
+      // ─────────────────────────────────────────────────────────────────────
+      function drawRover(spec, ox, contactYs, pose) {
+        octx.save();
+        // pitch + bob about the wheelbase centre
+        const midX = ox + spec.L / 2;
+        const avgContact = contactYs.reduce((a, b) => a + b, 0) / contactYs.length;
+        const bodyBottom = avgContact - TUNING.GROUND_CLEAR + (pose.bob || 0);
+        const bodyTopBase = bodyBottom - spec.H;
+        const pitch = pose.pitch || 0;
+
+        // helper: pitched y for a body x
+        const pY = (x, baseY) => baseY + (x - spec.L / 2) * Math.sin(pitch);
+        const topAt = (x) => {
+          // nose ramps up toward the front; tail tapers down toward the back
+          let t = bodyTopBase;
+          if (x < spec.noseRun) t += (1 - x / spec.noseRun) * (spec.H * 0.3 * TUNING.NOSE + 1);
+          const tailStart = spec.L - spec.tailRun;
+          if (x > tailStart) t += ((x - tailStart) / spec.tailRun) * (spec.H * 0.22 * TUNING.TAIL);
+          return pY(x, t);
+        };
+        const botAt = (x) => pY(x, bodyBottom);
+
+        // contact shadow under each wheel
+        for (let i = 0; i < spec.wx.length; i++) {
+          const cx = ox + spec.wx[i];
+          const cy = contactYs[i];
+          octx.fillStyle = PAL.shadow;
+          octx.beginPath();
+          octx.ellipse(cx, cy + spec.wr - 1, spec.wr * 0.9, 2, 0, 0, Math.PI * 2);
+          octx.fill();
+        }
+
+        // suspension (behind the body)
+        for (let i = 0; i < spec.wx.length; i++) {
+          const cx = ox + spec.wx[i];
+          drawSuspension(cx, contactYs[i] - 1, botAt(spec.wx[i]) - TUNING.SUSP_LEN);
+        }
+
+        // chassis body — shaded columns between top and bottom profiles
+        for (let x = 0; x <= spec.L; x++) {
+          const t = topAt(x),
+            b = botAt(x);
+          bodyCol(ox + x, t, b);
+          // top rim highlight + a beltline panel seam for read
+          px(ox + x, t, PAL.rim);
+          px(ox + x, t + Math.round((b - t) * 0.5), PAL.body[1]);
+          // skirt: darker lower band
+          for (let y = b - TUNING.SKIRT + 1; y <= b; y++) px(ox + x, y, PAL.body[0]);
+          px(ox + x, b, PAL.ao); // AO at the underside
+        }
+
+        // panel seams + rivets
+        if (TUNING.PANEL_LINES) {
+          for (let x = Math.round(spec.noseRun); x < spec.L - spec.tailRun; x += 13) {
+            for (let y = topAt(x) + 1; y < botAt(x) - TUNING.SKIRT; y++) px(ox + x, y, PAL.body[1]);
+          }
+        }
+        if (TUNING.RIVETS) {
+          for (let x = 4; x < spec.L; x += 7) px(ox + x, topAt(x) + 2, PAL.body[4]);
+        }
+
+        // fender arches over the wheels
+        if (TUNING.FENDERS) {
+          for (let i = 0; i < spec.wx.length; i++) {
+            const cx = ox + spec.wx[i];
+            const fr = spec.wr + 2;
+            for (let a = Math.PI * 0.05; a <= Math.PI * 0.95; a += 0.06) {
+              const fx = cx - Math.cos(a) * fr;
+              const fy = botAt(spec.wx[i]) - 1 - Math.sin(a) * fr;
+              px(fx, fy, PAL.body[3]);
+              px(fx, fy + 1, PAL.body[1]);
+            }
+          }
+        }
+
+        // nose detail — winch drum + headlight
+        if (TUNING.WINCH) {
+          const nx = ox + 2,
+            ny = botAt(2) - 4;
+          rect(nx, ny - 2, 4, 4, PAL.trim[1]);
+          px(nx + 1, ny - 1, PAL.trim[2]);
+          px(nx + 2, ny - 1, PAL.trim[0]);
+        }
+        if (TUNING.HEADLIGHT) {
+          const hx = ox + 1,
+            hy = topAt(2) + 3;
+          octx.fillStyle = PAL.headglow;
+          octx.beginPath();
+          octx.arc(hx, hy, 4, 0, Math.PI * 2);
+          octx.fill();
+          px(hx, hy, PAL.headlight);
+          px(hx, hy - 1, PAL.headlight);
+          px(hx, hy + 1, PAL.headlight);
+        }
+        // tail — taillight + spare wheel + exhaust
+        if (TUNING.TAILLIGHT) {
+          const tx = ox + spec.L - 1,
+            ty = topAt(spec.L - 2) + 3;
+          px(tx, ty, PAL.taillight);
+          px(tx, ty + 1, PAL.taillight);
+        }
+        if (TUNING.SPARE) {
+          const sx = ox + spec.L + 2,
+            sy = (topAt(spec.L) + botAt(spec.L)) / 2;
+          drawWheel(sx, sy, Math.max(5, spec.wr - 3), pose.wheelRot * 0.4, spec);
+        }
+        if (TUNING.EXHAUST) {
+          const ex = ox + spec.L - 8;
+          const ey = topAt(spec.L - 8);
+          rect(ex, ey - 5, 2, 5, PAL.trim[0]);
+          rect(ex - 1, ey - 6, 4, 2, PAL.trim[1]);
+        }
+
+        // cabin
+        const cxc = ox + spec.L * TUNING.CABIN_X;
+        const cw = TUNING.CABIN_W,
+          ch = TUNING.CABIN_H;
+        const cTop = topAt(spec.L * TUNING.CABIN_X) - ch;
+        const cLeft = cxc - cw / 2,
+          cRight = cxc + cw / 2;
+        const baseTop = topAt(spec.L * TUNING.CABIN_X);
+        if (TUNING.CABIN_STYLE === 2) {
+          // enclosed metal cab
+          for (let x = cLeft; x <= cRight; x++) bodyCol(x, cTop, baseTop);
+          for (let x = cLeft; x <= cRight; x++) px(x, cTop, PAL.rim);
+          // window strip
+          for (let x = cLeft + 2; x <= cRight - 2; x++) px(x, cTop + 3, PAL.glass[1]);
+        } else if (TUNING.CABIN_STYLE === 1) {
+          // canopy: metal base + glass dome
+          rect(cLeft, baseTop - 3, cw, 3, PAL.body[2]);
+          for (let x = cLeft + 1; x < cRight; x++) {
+            const t = (x - cLeft) / cw;
+            const dome = cTop + (1 - Math.sin(t * Math.PI)) * (ch - 3);
+            for (let y = dome; y < baseTop - 2; y++) {
+              const g = y < dome + 2 ? PAL.glass[2] : y > baseTop - 5 ? PAL.glass[0] : PAL.glass[1];
+              px(x, y, g);
+            }
+            px(x, dome, PAL.accent[2]); // canopy frame highlight
+          }
+        } else {
+          // open rollbar: two posts + a top bar
+          rect(cLeft, cTop, 2, baseTop - cTop, PAL.trim[1]);
+          rect(cRight - 1, cTop, 2, baseTop - cTop, PAL.trim[1]);
+          rect(cLeft, cTop, cw, 2, PAL.trim[2]);
+        }
+        // seated driver
+        if (TUNING.DRIVER) {
+          const dx = cxc,
+            dy = baseTop - 4;
+          rect(dx - 2, dy - 3, 4, 4, PAL.driver[1]); // torso
+          octx.fillStyle = PAL.driver[0];
+          octx.beginPath();
+          octx.arc(dx, dy - 5, 2.2, 0, Math.PI * 2); // helmet
+          octx.fill();
+          px(dx + 1, dy - 6, PAL.glass[2]); // visor glint
+        }
+
+        // roof rack + cargo + antenna + sensor (mounted on the body top)
+        const rackY = topAt(spec.L * 0.7) - 1;
+        if (TUNING.ROOF_RACK) {
+          const rL = spec.L * (TUNING.CABIN_X + 0.12),
+            rR = spec.L - spec.tailRun - 2;
+          for (let x = rL; x <= rR; x++) px(ox + x, topAt(x) - 2, PAL.trim[0]);
+          px(ox + rL, topAt(rL) - 1, PAL.trim[0]);
+          px(ox + rR, topAt(rR) - 1, PAL.trim[0]);
+          if (TUNING.CARGO) {
+            const gx = ox + (rL + rR) / 2 - 4;
+            const gy = topAt((rL + rR) / 2) - 7;
+            rect(gx, gy, 9, 5, PAL.accent[0]);
+            rect(gx, gy, 9, 1, PAL.accent[2]);
+            rect(gx + 4, gy, 1, 5, PAL.accent[1]);
+          }
+        }
+        if (TUNING.ANTENNA) {
+          const axp = ox + spec.L - spec.tailRun - 1;
+          let ay = topAt(spec.L - spec.tailRun - 1);
+          for (let i = 0; i < 12; i++) px(axp + Math.sin(i * 0.5) * 0.6, ay - i, PAL.trim[2]);
+          px(axp, ay - 12, PAL.taillight); // tip light
+        }
+        if (TUNING.SENSOR) {
+          const sxp = ox + spec.L * (TUNING.CABIN_X + 0.18);
+          const syp = topAt(spec.L * (TUNING.CABIN_X + 0.18));
+          rect(sxp, syp - 4, 1, 4, PAL.trim[1]);
+          octx.fillStyle = PAL.accent[2];
+          octx.beginPath();
+          octx.arc(sxp + 1, syp - 5, 2.4, Math.PI * 1.1, Math.PI * 1.9);
+          octx.fill();
+        }
+
+        // grime wash over the lower body
+        if (TUNING.WEATHER > 0.05) {
+          octx.fillStyle = PAL.grime;
+          for (let x = 0; x <= spec.L; x++) {
+            const b = botAt(x);
+            octx.fillRect(ox + x, b - TUNING.SKIRT - 1, 1, TUNING.SKIRT + 2);
+          }
+        }
+
+        // wheels (foreground)
+        for (let i = 0; i < spec.wx.length; i++) {
+          drawWheel(ox + spec.wx[i], contactYs[i], spec.wr, pose.wheelRot, spec);
+        }
+        octx.restore();
+      }
+
+      // ── reference human (~ on-foot character height) for scale judgement ──
+      function drawHuman(x, footY) {
+        const h = 22; // texels tall — a believable on-foot figure next to the rover
+        const c0 = 'hsl(210,12%,30%)',
+          c1 = 'hsl(210,14%,45%)',
+          sk = 'hsl(28,30%,62%)';
+        rect(x - 2, footY - h, 4, h - 7, c1); // torso+legs block
+        rect(x - 2, footY - 7, 1, 7, c0); // leg gap
+        rect(x + 1, footY - 7, 1, 7, c0);
+        octx.fillStyle = sk;
+        octx.beginPath();
+        octx.arc(x, footY - h - 1, 2.5, 0, Math.PI * 2); // head
+        octx.fill();
+        octx.fillStyle = PAL.shadow;
+        octx.beginPath();
+        octx.ellipse(x, footY, 4, 1.5, 0, 0, Math.PI * 2);
+        octx.fill();
+      }
+
+      // ─────────────────────────────────────────────────────────────────────
+      // Scene + loop
+      // ─────────────────────────────────────────────────────────────────────
+      let SPEC = buildSpec();
+      const BUF_H = 168; // texel buffer height
+      let BUF_W = 320;
+      let camX = 0,
+        roverWorldX = 0,
+        driving = false,
+        wheelRot = 0;
+
+      // procedural ground height at world x (texel space). Bumpy for later rumble.
+      function groundY(wx) {
+        const baseY = BUF_H * 0.7;
+        return (
+          baseY -
+          (Math.sin(wx * 0.018) * 6 +
+            Math.sin(wx * 0.05 + 1.3) * 3 +
+            Math.sin(wx * 0.13 + 0.7) * 1.6)
+        );
+      }
+
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        cv.width = Math.round(cv.clientWidth * dpr);
+        cv.height = Math.round(cv.clientHeight * dpr);
+        ctx.imageSmoothingEnabled = false;
+        BUF_W = Math.max(160, Math.round(BUF_H * (cv.clientWidth / cv.clientHeight)));
+        off.width = BUF_W;
+        off.height = BUF_H;
+        octx.imageSmoothingEnabled = false;
+      }
+      window.addEventListener('resize', resize);
+
+      function drawScene() {
+        // sky gradient
+        const g = octx.createLinearGradient(0, 0, 0, BUF_H);
+        g.addColorStop(0, '#1a2536');
+        g.addColorStop(0.55, '#2d2a30');
+        g.addColorStop(1, '#3a2f28');
+        octx.fillStyle = g;
+        octx.fillRect(0, 0, BUF_W, BUF_H);
+
+        // rover sits centred (idle) or scrolls with the camera (driving)
+        const roverOX = driving ? Math.round(BUF_W * 0.34) : Math.round((BUF_W - SPEC.L) / 2);
+        camX = driving ? roverWorldX : 0;
+
+        const gfn = driving ? groundY : () => BUF_H * 0.7;
+        // ground fill + lit top edge (sampled across the buffer)
+        octx.fillStyle = '#241d18';
+        for (let sx = 0; sx < BUF_W; sx++) {
+          const gy = gfn(sx + camX);
+          octx.fillRect(sx, gy, 1, BUF_H - gy);
+          octx.fillStyle = '#4a3b2c';
+          octx.fillRect(sx, gy, 1, 1); // lit lip
+          octx.fillStyle = '#1a140f';
+          octx.fillRect(sx, gy + 2, 1, 1);
+          octx.fillStyle = '#241d18';
+        }
+
+        // per-wheel ground contact (drives suspension/pitch even in idle)
+        const contactYs = SPEC.wx.map((wxv) => gfn(roverOX + wxv + camX) - SPEC.wr);
+        const frontY = contactYs[0],
+          backY = contactYs[contactYs.length - 1];
+        const pitch = Math.atan2(backY - frontY, SPEC.wx[SPEC.wx.length - 1] - SPEC.wx[0]);
+        const bob = driving ? Math.sin(performance.now() * 0.02) * 0.6 : 0;
+
+        if (TUNING.SHOW_HUMAN) {
+          const hx = roverOX - 16;
+          drawHuman(hx, gfn(hx + camX));
+        }
+
+        drawRover(SPEC, roverOX, contactYs, { wheelRot, pitch, bob });
+
+        // blit scaled, crisp
+        ctx.fillStyle = '#0a0d12';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(off, 0, 0, BUF_W, BUF_H, 0, 0, cv.width, cv.height);
+      }
+
+      let last = performance.now();
+      function loop(t) {
+        const dt = Math.min(50, t - last);
+        last = t;
+        if (driving) {
+          const speed = 36; // texels/sec preview roll
+          roverWorldX += (speed * dt) / 1000;
+          wheelRot += (speed * dt) / 1000 / SPEC.wr;
+        } else {
+          wheelRot += dt * 0.0012; // gentle idle spin so it reads as a vehicle
+        }
+        drawScene();
+        requestAnimationFrame(loop);
+      }
+
+      // ─────────────────────────────────────────────────────────────────────
+      // Panel / controls
+      // ─────────────────────────────────────────────────────────────────────
+      const panel = document.getElementById('panel');
+      function rebuild() {
+        PAL = buildPalette();
+        SPEC = buildSpec();
+        document.getElementById('seedTag').textContent = '#' + SEED;
+        document.getElementById('dimTag').textContent =
+          `${TUNING.BODY_LEN}×${TUNING.BODY_H} · ${TUNING.WHEELS}wd`;
+      }
+      function buildPanel() {
+        panel.innerHTML = '';
+        for (const d of DEFS) {
+          if (d.g) {
+            const h = document.createElement('h3');
+            h.textContent = d.g;
+            panel.appendChild(h);
+            continue;
+          }
+          const row = document.createElement('div');
+          if (d.toggle) {
+            row.className = 'row';
+            const lab = document.createElement('label');
+            lab.textContent = d.k;
+            const chip = document.createElement('div');
+            chip.className = 'chip' + (TUNING[d.k] ? ' on' : '');
+            chip.style.flex = '1';
+            chip.textContent = TUNING[d.k] ? 'ON' : 'OFF';
+            chip.onclick = () => {
+              TUNING[d.k] = TUNING[d.k] ? 0 : 1;
+              chip.className = 'chip' + (TUNING[d.k] ? ' on' : '');
+              chip.textContent = TUNING[d.k] ? 'ON' : 'OFF';
+              rebuild();
+            };
+            row.appendChild(lab);
+            row.appendChild(chip);
+          } else if (d.enum) {
+            row.className = 'row';
+            const lab = document.createElement('label');
+            lab.textContent = d.k;
+            const sel = document.createElement('select');
+            for (const v of d.vals) {
+              const o = document.createElement('option');
+              o.value = v;
+              o.textContent = ENUMS[d.enum][v];
+              if (TUNING[d.k] === v) o.selected = true;
+              sel.appendChild(o);
+            }
+            sel.onchange = () => {
+              TUNING[d.k] = +sel.value;
+              rebuild();
+            };
+            row.appendChild(lab);
+            row.appendChild(sel);
+          } else {
+            row.className = 'row';
+            const lab = document.createElement('label');
+            lab.textContent = d.k;
+            const inp = document.createElement('input');
+            inp.type = 'range';
+            inp.min = d.min;
+            inp.max = d.max;
+            inp.step = d.step;
+            inp.value = TUNING[d.k];
+            const val = document.createElement('span');
+            val.className = 'val';
+            val.textContent = TUNING[d.k];
+            inp.oninput = () => {
+              TUNING[d.k] = +inp.value;
+              val.textContent = +inp.value;
+              rebuild();
+            };
+            row.appendChild(lab);
+            row.appendChild(inp);
+            row.appendChild(val);
+          }
+          panel.appendChild(row);
+        }
+      }
+
+      document.getElementById('panelToggle').onclick = () => {
+        const open = panel.classList.toggle('open');
+        document.getElementById('panelToggle').textContent = open ? 'TUNE ▼' : 'TUNE ▲';
+      };
+      const driveBtn = document.getElementById('driveBtn');
+      driveBtn.onclick = () => {
+        driving = !driving;
+        driveBtn.classList.toggle('on', driving);
+        if (!driving) roverWorldX = 0;
+      };
+      document.getElementById('randBtn').onclick = () => {
+        SEED = (Math.random() * 1e9) | 0;
+        const r = rng(SEED);
+        const pick = (a) => a[(r() * a.length) | 0];
+        TUNING.BODY_LEN = 44 + ((r() * 44) | 0);
+        TUNING.BODY_H = 12 + ((r() * 12) | 0);
+        TUNING.GROUND_CLEAR = 8 + ((r() * 12) | 0);
+        TUNING.NOSE = +r().toFixed(2);
+        TUNING.TAIL = +r().toFixed(2);
+        TUNING.WHEELS = pick([4, 6]);
+        TUNING.WHEEL_R = 8 + ((r() * 7) | 0);
+        TUNING.TREAD = 10 + ((r() * 16) | 0);
+        TUNING.SPOKES = 3 + ((r() * 5) | 0);
+        TUNING.CABIN_STYLE = (r() * 3) | 0;
+        TUNING.CABIN_X = +(0.2 + r() * 0.45).toFixed(2);
+        TUNING.BODY_HUE = (r() * 360) | 0;
+        TUNING.ACCENT_HUE = (r() * 360) | 0;
+        TUNING.WEATHER = +r().toFixed(2);
+        for (const k of [
+          'ROOF_RACK',
+          'CARGO',
+          'ANTENNA',
+          'HEADLIGHT',
+          'EXHAUST',
+          'WINCH',
+          'SENSOR',
+          'SPARE',
+          'FENDERS',
+        ])
+          TUNING[k] = r() > 0.4 ? 1 : 0;
+        buildPanel();
+        rebuild();
+      };
+      document.getElementById('copyBtn').onclick = () => {
+        const out =
+          'const ROVER_TUNING = ' + JSON.stringify(TUNING, null, 2) + ';\n// seed ' + SEED;
+        const done = () => {
+          const b = document.getElementById('copyBtn');
+          b.textContent = 'COPIED ✓';
+          setTimeout(() => (b.textContent = 'COPY TUNING'), 1200);
+        };
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(out).then(done, () => prompt('Tuning:', out));
+        else prompt('Tuning:', out);
+      };
+
+      resize();
+      buildPanel();
+      rebuild();
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>

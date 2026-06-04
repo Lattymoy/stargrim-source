@@ -22,6 +22,7 @@ export default defineConfig({
         shipTuner: resolve(__dirname, 'editors/ship-tuner.html'),
         shipSideTuner: resolve(__dirname, 'prototypes/ship-side-tuner.html'),
         spaceFlightPrototype: resolve(__dirname, 'prototypes/space-flight-prototype.html'),
+        roverTuner: resolve(__dirname, 'prototypes/rover-tuner.html'),
         shell: resolve(__dirname, 'prototypes/shell.html'),
         classEditor: resolve(__dirname, 'editors/class-editor.html'),
         pixelFontSpecimen: resolve(__dirname, 'prototypes/pixel-font-specimen.html'),
