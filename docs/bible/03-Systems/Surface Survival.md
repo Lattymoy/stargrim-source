@@ -1,10 +1,11 @@
 # Surface Survival (Stargrim)
 
-**Status:** DESIGN, started 2026-06-02. The exposure layer: why you can't just
-walk onto any world. Connects the already-CANON **ecosystem gradient** (see
-[[Universe Objects]] — scorched/temperate/ice by orbital band) to the player —
-i.e. _given_ a world's temperature, when do you need a suit and what does it do.
-This is the "exposure-survival" half of the loop named in [[Starfarers]].
+**Status:** DESIGN, started 2026-06-02 (model LOCKED). The exposure layer: why
+you can't just walk onto any world. Connects the already-CANON **ecosystem
+gradient** (see [[Universe Objects]] — scorched/temperate/ice by orbital band) to
+the player. One internal **hostility** value per world drives survival, shown to
+the player as **temperature + oxygen** readouts. This is the "exposure-survival"
+half of the loop named in [[Starfarers]].
 
 **Nothing built yet** — this is a spec to build against once surface gameplay
 (objectives / time-on-surface) exists. The _inputs_ already exist in code (see
@@ -12,62 +13,75 @@ This is the "exposure-survival" half of the loop named in [[Starfarers]].
 
 ---
 
-## Keystone decision: temperature is the ONE axis (CANON)
+## Keystone (LOCKED 2026-06-02)
 
-Real worlds need suits for four independent reasons (pressure, breathable gas,
-temperature, radiation). **Stargrim collapses this to one: temperature.** It is
-the most intuitive (players already read "ice = cold, scorched = hot"), and it
-maps directly onto the planet types we already generate. Pressure / air / rad
-are folded into the fiction of temperature, not modelled separately.
+Real worlds need suits for four reasons (pressure, gas, temperature, radiation).
+Stargrim surfaces **two** to the player — **temperature + oxygen** — and drives
+both from **one** internal `hostility` value (pressure/radiation fold into the
+fiction). Decisions:
 
-A world is **shirtsleeve** (no suit) or **hostile** (suit required) by its
-ecosystem, which is already a function of orbital band × star class:
+- **One value, not per-type severity.** Every world is unique: severity is the
+  hostility _number_ (orbital band distance + seed jitter), NOT the type label. A
+  scorched world at the band edge can be survivable; one hugging the star is
+  lethal. `planetType` is flavour + the temperature SIGN, not the danger itself.
+- **Shown as real-ish units** — °C and O₂ %, decoded from hostility + seed (see
+  next section), so readouts feel like instruments and differ per world.
+- **Land-but-bleed, not a hard gate** — you can always descend; without enough
+  suit you take exposure (drain). Suits are a clock you race / extend, not a wall.
+## The model: one hostility value, two readouts (LOCKED 2026-06-02)
 
-```
-temperate  -> in the habitable band   -> SHIRTSLEEVE (no suit)
-scorched   -> inner of band (too hot)  -> suit required (heat)
-ice        -> outer of band (too cold) -> suit required (cold)
-barren     -> appears in ALL bands     -> suit by default (decide by band pos)
-gas giant  -> no surface               -> N/A (its MOONS run the same test)
-```
-
-So **`planetType` already _is_ the suit gate.** No new "temperature" value needs
-to exist for the binary version — the type carries it.
-
----
-
-## Two models (pick the depth)
-
-### A. Binary gate (simplest)
-A world is suit / no-suit. Have a suit → you're fine on the surface
-indefinitely. No suit on a hostile world → you can't land (or take immediate
-damage). Cheapest to build; flat once you own a suit (no ongoing tension).
-
-### B. Exposure drain ("simple but complex" — the target)
-One continuous "how far from comfortable" value drives a **thermal-integrity
-drain**, instead of discrete safe/deadly states:
+Each world has **one internal `hostility` value** (0 = shirtsleeve, →1 = lethal)
+that drives survival. The player never sees it directly — it is **decoded back
+into two real-ish readouts** (temperature + oxygen) that read like instruments
+and differ per world. One value in, two readouts out: flavorful + unique, but
+only one system to author.
 
 ```
-exposure  = | world.bandPosition - bandCenter |        # 0 = perfect, →1 = extreme
-drain/sec = max(0, exposure - suit.tolerance) * RATE   # better suit = wider tolerance
-                                                       # empties integrity → damage / forced off-surface
+hostility = bandDistance(world.orbitRadius, star.class)   # |orbit - band centre|, 0..1
+          + small per-world seed jitter                   # two same-distance worlds still differ
+# 0 ≈ temperate green world ... →1 ≈ molten/frozen lethal
 ```
 
-Why this is the sweet spot: it's **two subtractions and a comparison**, but it
-yields a _spectrum_ of world danger automatically (a mild ice world is a slow
-trickle; a molten inner world burns you down fast) with **zero per-world
-authoring**. And it scales — a better suit widens `tolerance`, turning a
-once-lethal world survivable. That is progression for free, from the same tiny
-formula. The binary gate is just this with `tolerance = ∞` inside the band and
-`0` outside.
+**Decoded for display (hostility + world seed):**
 
-**Caveat (honest):** a drain meter only _means_ anything against surface time
-pressure — objectives, scavenging, a fight you must finish. Until that gameplay
-exists, the meter would tick with nothing to spend it on. So Model B is the
-right _target_, but it lands _with_ surface content, not before. Model A (or
-just the labelled gate) is the correct first step.
+```
+TEMP  magnitude from hostility; SIGN from which side of the band:
+        inner of band (scorched) -> positive (+310°C)
+        outer of band (ice)      -> negative (-140°C)
+        in band (temperate)      -> mild (+18°C)
+      seed jitters the exact number.
+O₂ %  high hostility -> low %, seed variance; temperate lands near ~20%.
+```
 
----
+So a scorched inner world reads `TEMP +310°C / O₂ 0%`, a green one
+`TEMP +18°C / O₂ 19%` — both generated from the same hostility + seed. Type
+(scorched/ice/temperate) is just flavour + the temp SIGN; **severity is the
+number, not the label** — a scorched world at the band edge can be survivable, a
+scorched world hugging the star is lethal.
+
+## Where it appears to the player
+
+- **Before landing** (orbit / schematic): each world shows `TEMP` / `O₂` plus a
+  verdict — **SHIRTSLEEVE** or **SUIT REQUIRED** — so you decide before committing.
+- **On the surface**: TEMP / O₂ sit in the HUD; if hostile, an **exposure /
+  thermal-integrity bar** drains at the rate hostility sets (mild world = slow
+  trickle, lethal = burns down fast). A better suit widens tolerance → previously
+  lethal worlds become survivable (progression for free).
+
+```
+drain/sec = max(0, hostility - suit.tolerance) * RATE   # empties integrity -> damage / forced off-surface
+```
+
+**Land model:** land-but-bleed (you can always descend; without enough suit you
+just take exposure) — pairs with the drain and creates the "do I risk a quick
+raid bare?" decision. (A hard land-gate is the fallback: drain with tolerance = ∞
+in-band, 0 out.)
+
+**Caveat (honest):** the drain only MEANS something against surface time
+pressure — objectives, scavenging, a fight you must finish. Until that surface
+content exists, the bar ticks with nothing to spend it on. So this is the
+TARGET; the first build step is the readouts + the SUIT REQUIRED verdict
+(decode + display), with the drain wired in once there's a reason to linger.
 
 ## What already exists in code (build ON this, don't rebuild)
 
@@ -93,16 +107,15 @@ just the labelled gate) is the correct first step.
 
 ## Open questions (to settle before building)
 
-- **Barren worlds:** suit-always (simplest), or decide by the barren world's own
-  band position (a barren world in the temperate band could be shirtsleeve)?
-  The data supports either.
-- **Where does the suit live?** A crew/loadout item? A ship-provided baseline
-  everyone has? A stat on the starfarer? (Ties into [[Starfarers]] / [[Ships]].)
-- **What is "no suit on a hostile world"?** A hard land-block (can't descend), or
-  a land-but-bleed (you can go, you just take exposure damage)? Land-but-bleed
-  pairs naturally with Model B.
+- **Barren worlds:** RESOLVED — no special case. Barren has a band position like
+  any world, so its hostility (and thus temp/O₂/suit verdict) comes from the same
+  formula. Severity is the number, not the label.
+- **Land model:** RESOLVED — land-but-bleed (above).
+- **Where does the suit live?** Still open. A crew/loadout item? A ship-provided
+  baseline everyone has? A stat on the starfarer? (Ties into [[Starfarers]] /
+  [[Ships]].) This sets what `suit.tolerance` reads from.
 - **Does the rig's suited look swap on automatically** when landing suited? (Free
-  visual payoff if so.)
+  visual payoff — the crew-rig already has a suited look.)
 - **Moons:** run the same band test as planets (CANON says yes) — confirm the
   moon carries enough to compute it, or inherit the parent's band position.
 
