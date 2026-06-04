@@ -1212,6 +1212,7 @@ export class SurfaceScene extends Scene {
       base: [120, 120, 115],
       horiz: [120, 150, 175],
       kind: 'moon', // scorched | ice | temperate | barren | moon — drives surface features
+      bodySeed: 1, // per-body hash (systemSeed|bodyId) — reshuffles terrain LAYOUT so two bodies of the same kind differ; set in drawSky
     };
 
     // =========================================================
@@ -1634,6 +1635,9 @@ export class SurfaceScene extends Scene {
       SURF_LIGHT.base = B.color || [120, 120, 115];
       SURF_LIGHT.horiz = horizCol;
       SURF_LIGHT.kind = surfaceKindFor(B);
+      // Per-body terrain seed: same kind, different body -> different layout.
+      // Stable for a given body (no shimmer); world-anchored detail still uses wx.
+      SURF_LIGHT.bodySeed = hashStr('terr|' + (skySeed >>> 0) + '|' + (B.id || B.type)) >>> 0 || 1;
       const grad = ctx.createLinearGradient(0, 0, 0, horizonY);
       grad.addColorStop(0, `rgb(${topCol[0]},${topCol[1]},${topCol[2]})`);
       grad.addColorStop(1, `rgb(${horizCol[0]},${horizCol[1]},${horizCol[2]})`);
@@ -1709,12 +1713,13 @@ export class SurfaceScene extends Scene {
       const sunLeft = SURF_LIGHT.sunX < W / 2;
       const kind = SURF_LIGHT.kind;
       const airless = kind === 'moon'; // no atmosphere -> crisp edge, no haze melt
+      const SL = SURF_LIGHT.bodySeed % 251; // per-body shift so distant hills differ between bodies
       // three depth layers: far = hazier, higher baseline, gentler; near = crisper,
       // lower baseline, taller. The SILHOUETTE shape is per surface type.
       const layers = [
-        { par: 0.08, haze: 0.82, amp: 11, baseY: top - 23, peak: 0.0, seed: 11 },
-        { par: 0.16, haze: 0.6, amp: 17, baseY: top - 13, peak: 0.6, seed: 31 },
-        { par: 0.3, haze: 0.34, amp: 26, baseY: top - 4, peak: 1.0, seed: 53 },
+        { par: 0.08, haze: 0.82, amp: 11, baseY: top - 23, peak: 0.0, seed: 11 + SL },
+        { par: 0.16, haze: 0.6, amp: 17, baseY: top - 13, peak: 0.6, seed: 31 + SL },
+        { par: 0.3, haze: 0.34, amp: 26, baseY: top - 4, peak: 1.0, seed: 53 + SL },
       ];
       // per-type height profile (0..~2): rolling hills, sharp volcanic cones,
       // jagged glacial seracs, flat-topped mesas, or low crater-rim hills.
@@ -1803,6 +1808,8 @@ export class SurfaceScene extends Scene {
     // 1:1 with the ground; seeded so it's deterministic in world space.
     function drawNearTerrain(bot, H, camFloat, M) {
       const kind = SURF_LIGHT.kind;
+      const S = SURF_LIGHT.bodySeed; // per-body layout salt (hash placement)
+      const SL = S % 251; // per-body noise-layer offset (strata/crest fields)
       const sunLeft = SURF_LIGHT.sunX < W / 2;
       const cw = Math.ceil(camFloat);
       const bandH = H - bot;
@@ -1818,7 +1825,7 @@ export class SurfaceScene extends Scene {
         const baseY = bot + bandH * (0.34 + s * 0.3);
         for (let x = qz(-M); x < W + M; x += PX) {
           const wx = x + camFloat;
-          const wob = (fnoise(wx * 0.011, 40 + s * 23, 2) - 0.5) * 11;
+          const wob = (fnoise(wx * 0.011, 40 + s * 23 + SL, 2) - 0.5) * 11;
           const y = qz(baseY + wob);
           ctx.fillStyle = RAMP_S[2];
           ctx.fillRect(x, y, PX, PX);
@@ -1830,7 +1837,7 @@ export class SurfaceScene extends Scene {
       const span = 60;
       const fb = cw - span;
       for (let wx = fb - (((fb % span) + span) % span); wx < cw + W + span; wx += span) {
-        const hsh = ihash(wx, 211);
+        const hsh = ihash(wx, 211 ^ S);
         if (hsh % 100 < 34) continue;
         const bx = wx - camFloat + (hsh % span);
         if (bx < -40 || bx > W + 40) continue;
@@ -1862,8 +1869,8 @@ export class SurfaceScene extends Scene {
       // sunlit rock crest under the walk line — craggy, with wall/flat stretches
       for (let x = qz(-M); x < W + M; x += PX) {
         const wx = x + camFloat;
-        const env = Math.max(0, fnoise(wx * 0.006, 12, 2) * 1.5 - 0.35); // wall vs flat
-        const jag = fnoise(wx * 0.05, 19, 3);
+        const env = Math.max(0, fnoise(wx * 0.006, 12 + SL, 2) * 1.5 - 0.35); // wall vs flat
+        const jag = fnoise(wx * 0.05, 19 + SL, 3);
         const crest = qz(3 + env * SURF.NEAR_CREST * (0.4 + 0.7 * jag));
         ctx.fillStyle = RAMP_S[2];
         ctx.fillRect(x, qz(bot), PX, crest); // body
@@ -2000,11 +2007,12 @@ export class SurfaceScene extends Scene {
       const camFloat = camFollowX + lookAheadX;
       const sunLeft = SURF_LIGHT.sunX < W / 2;
       const kind = SURF_LIGHT.kind;
+      const S = SURF_LIGHT.bodySeed; // per-body layout salt
       const span = SURF.FORM_SPAN;
       const cw = Math.ceil(camFloat);
       const first = cw - span * 2;
       for (let wx = first - (((first % span) + span) % span); wx < cw + W + span; wx += span) {
-        const hsh = ihash(wx, 307);
+        const hsh = ihash(wx, 307 ^ S);
         if (hsh % 100 < SURF.FORM_GAP) continue; // gaps -> open stretches
         const fw = SURF.FORM_W_MIN + ((hsh >>> 5) % (SURF.FORM_W_MAX - SURF.FORM_W_MIN));
         const fwx = wx + (hsh % span); // formation world x (shared sx frame)
@@ -2024,7 +2032,7 @@ export class SurfaceScene extends Scene {
         ctx.fillStyle = RAMP_S[0];
         ctx.fillRect(qz(fx - tw * 0.5), qz(H - PX * 2), tw, PX * 2); // contact shadow
         for (let t = 0; t < (clump > 1 ? 11 : 6); t++) {
-          const th = ihash(wx, t + 41);
+          const th = ihash(wx, (t + 41) ^ S);
           const txp = qz(fx + ((th % tw) - tw * 0.5));
           const ty = qz(bot - PX * (1 + (th % 6)));
           ctx.fillStyle = th & 1 ? RAMP_S[1] : RAMP_S[2];
@@ -2037,8 +2045,8 @@ export class SurfaceScene extends Scene {
         // central form's peak (used for perch/crater on the single-form types)
         const centralPeakY = Math.max(top - 6, bot - basePeak);
         for (let c = 0; c < clump; c++) {
-          const ch = ihash(wx, c * 17 + 3);
-          const ch2 = ihash(wx, c * 17 + 11);
+          const ch = ihash(wx, (c * 17 + 3) ^ S);
+          const ch2 = ihash(wx, (c * 17 + 11) ^ S);
           const fromCentre = Math.abs(c - (clump - 1) / 2);
           const spreadStep = fw * (kind === 'scorched' || kind === 'ice' ? 0.5 : 0.72);
           const offX = clump === 1 ? 0 : qz((c - (clump - 1) / 2) * spreadStep + ((ch % 5) - 2));
