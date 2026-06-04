@@ -2223,6 +2223,7 @@ export class SurfaceScene extends Scene {
     }
     function drawGround(top, bot, camFloat, M) {
       const kind = SURF_LIGHT.kind;
+      const S = SURF_LIGHT.bodySeed; // per-body floor-feature salt (craters/maria/grass differ between bodies)
       const depth = bot - top;
       const sunLeft = SURF_LIGHT.sunX < W / 2;
       // base
@@ -2265,7 +2266,7 @@ export class SurfaceScene extends Scene {
       const span = 46;
       const fb = cw - span;
       for (let wx = fb - (((fb % span) + span) % span); wx < cw + W + span; wx += span) {
-        const hsh = ihash(wx, 101);
+        const hsh = ihash(wx, 101 ^ S);
         if (hsh % 100 < 42) continue; // empty slots
         const fx = wx - camFloat + (hsh % span);
         if (fx < -30 || fx > W + 30) continue;
