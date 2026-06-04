@@ -1504,9 +1504,12 @@ export class SurfaceScene extends Scene {
         ACCENT = mixC([255, 120, 38], [255, 70, 20], SURF_LIGHT.dusk);
         EMISSIVE = true; // lava glows
       } else if (k === 'ice') {
-        ACCENT = shadeAt([210, 236, 255], 1.15, ambient, sunWarm);
+        // frost/rime nods to the body's own tint instead of a fixed pale blue
+        ACCENT = shadeAt(mixC([210, 236, 255], base, 0.2), 1.15, ambient, sunWarm);
       } else if (k === 'temperate') {
-        ACCENT = shadeAt([96, 150, 74], 1.0, ambient, sunWarm);
+        // ground cover (grass/moss/flowers) tracks the variant's foliage so it
+        // reads as the same world the trees grow on — green / dry-olive / alien.
+        ACCENT = shadeAt(FOLIAGE_VARIANTS[TEMPERATE_VARIANT][3], 1.0, ambient, sunWarm);
       } else {
         ACCENT = shadeAt(mixC(base, [180, 168, 150], 0.5), 1.1, ambient, sunWarm); // dusty tan
       }
@@ -3211,7 +3214,7 @@ export class SurfaceScene extends Scene {
               ctx.fillStyle = g % 2 ? ACCENT_S : rgbOf(mixC(ACCENT, RAMP[2], 0.5));
               ctx.fillRect(gx, qz(fy), PX, qz(3 + (ihash(wx, g) % 3)));
               if (sub === 2 && g === 1) {
-                ctx.fillStyle = rgbOf(mixC([235, 220, 120], ACCENT, 0.2)); // flower
+                ctx.fillStyle = BLOSSOM_S; // flower — matches the world's bloom
                 ctx.fillRect(gx, qz(fy - PX), PX, PX);
               }
             }
