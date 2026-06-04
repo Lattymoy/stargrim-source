@@ -16,6 +16,7 @@ export default defineConfig({
         walkCycleStudio: resolve(__dirname, 'prototypes/walk-cycle-studio.html'),
         movementPrototype: resolve(__dirname, 'prototypes/movement-prototype.html'),
         combatPrototype: resolve(__dirname, 'prototypes/combat-prototype.html'),
+        arenaPrototype: resolve(__dirname, 'prototypes/arena.html'),
         inventoryPrototype: resolve(__dirname, 'prototypes/inventory-prototype.html'),
         weaponStancePrototype: resolve(__dirname, 'prototypes/weapon-stance-prototype.html'),
         shipEditor: resolve(__dirname, 'editors/ship-editor.html'),
