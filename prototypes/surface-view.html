@@ -562,19 +562,43 @@
             gctx.drawImage(getTile(tx, ty), Math.round(tx * TILE - ox), Math.round(ty * TILE - oy));
         pruneTiles();
 
-        const trackCol =
-          PLANETS[planetIdx].feature === 'lava' ? 'rgba(0,0,0,0.30)' : 'rgba(0,0,0,0.22)';
-        gctx.fillStyle = trackCol;
-        for (let i = 1; i < tracks.length; i++) {
-          const p = tracks[i];
-          const bx = p.x - ox,
-            by = p.y - oy;
-          if (bx < -4 || bx > BW + 4 || by < -4 || by > BH + 4) continue;
-          const nx = Math.cos(p.a + Math.PI / 2) * 2.2,
-            ny = Math.sin(p.a + Math.PI / 2) * 2.2;
-          gctx.fillRect(Math.round(bx + nx), Math.round(by + ny), 1, 1);
-          gctx.fillRect(Math.round(bx - nx), Math.round(by - ny), 1, 1);
+        // wheel tracks: a light disturbed-soil halo under dark ruts, drawn as
+        // continuous lines (per wheel) so the trail reads clearly for retracing.
+        const rutCol =
+          PLANETS[planetIdx].feature === 'lava' ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.40)';
+        const haloCol = PLANETS[planetIdx].accent;
+        const halfGauge = 3;
+        gctx.lineCap = 'round';
+        gctx.lineJoin = 'round';
+        for (const pass of [0, 1]) {
+          gctx.strokeStyle = pass === 0 ? haloCol : rutCol;
+          gctx.globalAlpha = pass === 0 ? 0.18 : 1;
+          gctx.lineWidth = pass === 0 ? 4 : 2.2;
+          for (const side of [-1, 1]) {
+            for (let i = 1; i < tracks.length; i++) {
+              const p = tracks[i],
+                q = tracks[i - 1];
+              const pn = p.a + Math.PI / 2,
+                qn = q.a + Math.PI / 2;
+              const ax = p.x - ox + side * Math.cos(pn) * halfGauge,
+                ay = p.y - oy + side * Math.sin(pn) * halfGauge;
+              const bx = q.x - ox + side * Math.cos(qn) * halfGauge,
+                by = q.y - oy + side * Math.sin(qn) * halfGauge;
+              if (
+                (ax < -4 && bx < -4) ||
+                (ax > BW + 4 && bx > BW + 4) ||
+                (ay < -4 && by < -4) ||
+                (ay > BH + 4 && by > BH + 4)
+              )
+                continue;
+              gctx.beginPath();
+              gctx.moveTo(bx, by);
+              gctx.lineTo(ax, ay);
+              gctx.stroke();
+            }
+          }
         }
+        gctx.globalAlpha = 1;
 
         for (const p of dust) {
           const bx = p.x - ox,
