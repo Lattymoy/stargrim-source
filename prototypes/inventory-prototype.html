@@ -154,19 +154,22 @@
         maxStack,
         freeCells,
       } from '../src/inventory/grid.js';
+      import { allItems } from '../src/inventory/items.js';
 
-      // ── demo item catalog (grid only reads id/w/h/stack; rest is for the view) ──
-      const ITEMS = [
-        { id: 'rifle', name: 'Rifle', kind: 'weapon', w: 5, h: 2, stack: 1, c: '#ff9a6e' },
-        { id: 'smg', name: 'SMG', kind: 'weapon', w: 4, h: 2, stack: 1, c: '#ffb27e' },
-        { id: 'pistol', name: 'Pistol', kind: 'weapon', w: 2, h: 2, stack: 1, c: '#ffd56e' },
-        { id: 'machete', name: 'Machete', kind: 'melee', w: 1, h: 3, stack: 1, c: '#c0c8da' },
-        { id: 'ammo', name: 'Ammo', kind: 'ammo', w: 1, h: 1, stack: 60, c: '#9fb4ff' },
-        { id: 'medkit', name: 'Medkit', kind: 'consumable', w: 2, h: 2, stack: 1, c: '#7ee0b8' },
-        { id: 'battery', name: 'Battery', kind: 'material', w: 1, h: 2, stack: 5, c: '#7fd0ff' },
-        { id: 'scrap', name: 'Scrap', kind: 'material', w: 1, h: 1, stack: 20, c: '#8a93ad' },
-      ];
-      const byId = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+      // Pull items straight from the real catalog. The tray shows carry-eligible
+      // items (suit + backpack are equipped slots, not packed into a backpack).
+      const ITEMS = allItems().filter((it) => it.kind !== 'suit' && it.kind !== 'backpack');
+      // display only — colour items by kind (the catalog holds no view data).
+      const TINT = {
+        weapon: '#ff9a6e',
+        melee: '#c0c8da',
+        ammo: '#9fb4ff',
+        consumable: '#7ee0b8',
+        material: '#8a93ad',
+        suit: '#b59cff',
+        backpack: '#7fd0ff',
+      };
+      const tintOf = (item) => TINT[item.kind] || '#9fb4ff';
 
       const COLS = 10;
       const ROWS = 8;
@@ -320,7 +323,7 @@
       for (const it of ITEMS) {
         const chip = document.createElement('div');
         chip.className = 'chip';
-        chip.innerHTML = `<span class="dot" style="background:${it.c}"></span>${it.name}<span class="dim">${it.w}×${it.h}${it.stack > 1 ? ' ·s' + it.stack : ''}</span>`;
+        chip.innerHTML = `<span class="dot" style="background:${tintOf(it)}"></span>${it.name}<span class="dim">${it.w}×${it.h}${it.stack > 1 ? ' ·s' + it.stack : ''}</span>`;
         // pointerdown arms the item; a tap auto-packs, a drag carries it onto the grid
         chip.addEventListener('pointerdown', (e) => {
           if (pointerId !== null) return;
@@ -395,7 +398,7 @@
 
       function drawItemRect(p, x, y, alpha) {
         const f = footprint(p.item, p.rot);
-        const ix = byId[p.item.id] || p.item;
+        const tint = tintOf(p.item);
         const w = f.w * CELL;
         const h = f.h * CELL;
         ctx.save();
@@ -406,10 +409,10 @@
         roundRect(x + 2, y + 2, w - 4, h - 4, 4);
         ctx.fill();
         ctx.lineWidth = 1.5;
-        ctx.strokeStyle = ix.c || '#9fb4ff';
+        ctx.strokeStyle = tint;
         ctx.stroke();
         // tinted inner bar (item identity)
-        ctx.fillStyle = ix.c || '#9fb4ff';
+        ctx.fillStyle = tint;
         ctx.globalAlpha = alpha * 0.22;
         roundRect(x + 4, y + 4, w - 8, h - 8, 3);
         ctx.fill();
@@ -418,7 +421,7 @@
         ctx.fillStyle = '#e6ebf6';
         ctx.font = '10px ui-monospace, monospace';
         ctx.textBaseline = 'top';
-        const label = (ix.name || p.item.id).toUpperCase();
+        const label = (p.item.name || p.item.id).toUpperCase();
         ctx.fillText(label.slice(0, Math.max(2, Math.floor(w / 7))), x + 6, y + 6);
         // stack count
         if (isStackable(p.item) && p.count > 1) {

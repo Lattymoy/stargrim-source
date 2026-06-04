@@ -84,6 +84,11 @@ cell-stack; 1 = non-stackable), `value` (haul/sell worth).
   the six starfarer stats touch it (all six are ship-seat aptitudes; there is no
   ground-combat aptitude, and we are not adding one — confirmed).
 
+**Schema addition (2026-06-04):** weapon + melee also carry a `range` field
+(world px). It was not in the original locked list but is real combat data the
+[[Combat Prototype]] already uses, so the catalog carries it to stay the single
+source of truth rather than orphaning it. Subject to veto.
+
 ---
 
 ## Grid core (BUILT 2026-06-04)
@@ -116,6 +121,29 @@ leftover, the cell-sync invariant, and pid determinism.
 
 ---
 
+## Item catalog (BUILT 2026-06-04)
+
+`src/inventory/items.js` — the registry of every concrete item, conforming to
+the schema above. The single source of truth for item data; the grid core stays
+schema-agnostic (reads only id/w/h/stack), while combat + economy read the
+per-kind fields. Templates are **frozen** (consumers hold references and must
+never mutate the catalog).
+
+Starter set (~15 items across all seven kinds): the two ranged weapons + machete
+(whose `damage`/`fireRate`/`magSize`/`range` **mirror the live combat values** so
+the catalog can later drive that weapon directly), two ammo calibres (`light` ↔
+pistol, `heavy` ↔ rifle), a suit, two backpacks (satchel 6×5, rucksack 10×8),
+three consumables, and four materials. All non-combat numbers (envRating,
+defense, values, grid sizes) are PROPOSED placeholders.
+
+Helpers: `getItem(id)`, `allItems()`, `itemsByKind(kind)`, `ammoForWeapon(id)`
+(ammo ids whose `ammoType` matches a weapon's). Harness
+`test-harness/inventory-items.test.mjs` (20, in `test:fast`): universal-block
+types, per-kind required fields, frozen templates, ammo cross-refs resolve,
+combat-stat parity, and that every template places into the grid core.
+
+---
+
 ## Feel prototype (BUILT 2026-06-04)
 
 `prototypes/inventory-prototype.html` — one backpack container (10×8) to get the
@@ -125,14 +153,16 @@ auto-pack (firstFit) or drag it onto the grid; drag a placed item to move it;
 tap a placed item to rotate in place; drop onto a matching stack to merge; drop
 outside the grid to discard; hold a dragged item and press ROTATE/R to rotate
 before dropping. Valid/invalid snap preview (green/red) + a ghost on the pointer.
-Demo catalog is inline (the real catalog is a later layer).
+Pulls items from the real catalog (`items.js`); the tray shows carry-eligible
+items (suit + backpack are equipped slots, not packed into a backpack), coloured
+by kind.
 
 ---
 
 ## Open / deferred
 
-- **OPEN — item catalog.** A real `src/inventory/items.js` (or registry) of item
-  templates. Schema is locked; the catalog is its own slice.
+- **DONE 2026-06-04 — item catalog.** `src/inventory/items.js` (see section
+  above). Add more items as content grows.
 - **OPEN — equipped-slot model in code.** The five slots as data + how Primary/
   Sidearm/Melee feed the [[Combat Prototype]] weapon, and how equipping a
   Backpack/Suit grows the carry grid.
