@@ -13,12 +13,19 @@ the foundation; the firing INPUT and enemy roster are what's new.
 
 ---
 
-## Firing model: drag-to-aim ranged, auto melee (LOCKED 2026-06-02)
+## Firing model: drag-to-aim ranged, auto melee (TRIED → REVERTED 2026-06-04)
+
+> **Status note:** drag-to-aim was built (auto-assist cone, second-finger aim,
+> melee stays auto) and reverted the same session — Mac chose to **stay with the
+> original auto-fire combat**. The spec below is kept as the record of what was
+> tried; combat currently remains nearest-enemy AUTO-FIRE (both ranged + melee),
+> as in [[Combat Prototype]]. Revisit only if the auto model proves too flat.
 
 The prototype is **fully auto** — each tick finds the nearest enemy in range and
 the player auto-attacks. That changes for ranged; melee stays auto.
 
 **Ranged — drag to aim:**
+
 - The player **drags to aim** the gun. Aim is **free 360°** (point anywhere), but
   **auto-assists toward nearby enemies** — the aim snaps/biases toward a nearby
   target so you don't need pixel-precision on a touchscreen.
@@ -46,11 +53,13 @@ enemy. The facing gate (turn-to-face before firing) still applies.
 Two forms:
 
 ### Fodder
+
 The basic enemy — what the prototype spawns now. Approaches, deals contact
 damage, dies fast. Comes in numbers; the bread-and-butter threat. (The current
 enemy is fodder.)
 
 ### Bosses — wind-up attacks
+
 Bigger, tougher, and crucially **telegraphed**: a boss **winds up** before a big
 attack — a readable tell (charge/anticipation pose + timing) that the player
 reacts to. The wind-up is the whole point — it makes positioning and dodging
