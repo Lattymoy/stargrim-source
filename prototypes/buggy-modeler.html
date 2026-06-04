@@ -175,21 +175,20 @@
 
       // ── palette (base RGB; shading multiplies) ──
       const C = {
-        bodyT: [196, 124, 64],
-        bodyS: [150, 88, 40],
-        bodyD: [104, 58, 28],
-        frame: [92, 98, 110],
-        frameD: [44, 47, 56],
-        tire: [30, 32, 38],
-        hub: [150, 156, 168],
-        rim: [110, 116, 128],
-        seat: [56, 70, 96],
-        suit: [74, 110, 150],
-        helmet: [214, 220, 230],
-        glass: [86, 158, 178],
+        bodyT: [170, 152, 110],
+        bodyS: [120, 106, 74],
+        bodyD: [80, 70, 48],
+        frame: [80, 84, 66],
+        frameD: [44, 47, 38],
+        tire: [26, 27, 30],
+        hub: [120, 122, 116],
+        rim: [78, 80, 72],
+        glass: [60, 88, 82],
         light: [255, 230, 150],
-        cage: [86, 92, 104],
-        deck: [120, 80, 44],
+        cage: [84, 88, 72],
+        gun: [60, 64, 68],
+        gunD: [34, 36, 40],
+        deck: [108, 96, 66],
       };
 
       // ── face list builder ──
@@ -257,7 +256,7 @@
         cyl(cx, y0, y1, cz, r, C.tire, C.tire, 12);
         // hub protrudes slightly past both faces so the rim always reads
         cyl(cx, y0 - 0.4, y1 + 0.4, cz, r * 0.42, C.rim, C.hub, 8);
-        cyl(cx, y0 - 0.5, y1 + 0.5, cz, r * 0.14, C.hub, C.helmet, 6);
+        cyl(cx, y0 - 0.5, y1 + 0.5, cz, r * 0.14, C.hub, C.rim, 6);
       }
 
       // ════════════════════════════════════════════════════════════════════
@@ -265,75 +264,73 @@
       // ════════════════════════════════════════════════════════════════════
       function buildBuggy() {
         faces.length = 0;
-        // floor pan + chassis tub
-        box(-10, 9, -4.4, 4.4, 1.2, 2.6, C.bodyT, C.bodyS, C.frameD);
-        // side frame rails
-        box(-10, 9, -4.8, -4.2, 1.4, 2.8, C.frame, C.frameD);
-        box(-10, 9, 4.2, 4.8, 1.4, 2.8, C.frame, C.frameD);
-        // cockpit tub walls (open top)
-        box(-5, 3, -3.6, -2.8, 2.6, 4.4, C.bodyT, C.bodyS);
-        box(-5, 3, 2.8, 3.6, 2.6, 4.4, C.bodyT, C.bodyS);
-        box(-5, -4.2, -3.6, 3.6, 2.6, 4.6, C.bodyT, C.bodyS); // rear bulkhead
-        // front cowl + dashboard
-        box(3, 6.5, -3.6, 3.6, 2.6, 4.2, C.bodyT, C.bodyS);
-        box(6.5, 10, -3.4, 3.4, 1.6, 3.2, C.bodyL || C.bodyT, C.bodyS); // hood/nose
-        // OPAQUE windshield (solid glass, slabbed forward)
-        box(2.4, 3.2, -3.2, 3.2, 4.2, 6.4, C.glass, C.glass);
-        // seats
-        box(-3.4, -1.2, -3, -0.4, 2.6, 4.2, C.seat, C.seat);
-        box(-3.8, -3, -3, -0.4, 4.2, 6.4, C.seat, C.seat); // seat back
-        box(-3.4, -1.2, 0.4, 3, 2.6, 4.2, C.seat, C.seat);
-        box(-3.8, -3, 0.4, 3, 4.2, 6.4, C.seat, C.seat);
-        // driver (torso + helmet + arms)
-        box(-2.8, -1.4, -2.4, -1, 4.2, 6.6, C.suit, C.suit);
-        box(-2.6, -1.6, -2.2, -1.2, 6.6, 8.1, C.helmet, C.helmet); // helmet
-        box(-1.4, 1.2, -2.2, -1.6, 5.2, 5.8, C.suit, C.suit); // arm to wheel
-        box(1.2, 1.8, -1.4, 1.4, 5, 6.2, C.frameD, C.frameD); // steering column/wheel
-        // engine bay (rear) + block + intake + exhaust
-        box(-10, -5, -3.8, 3.8, 2.6, 5.2, C.frame, C.frameD);
-        box(-9.2, -5.6, -2.6, 2.6, 5.2, 6.6, C.frameD, C.frameD); // block
-        box(-8.4, -6.4, -1.6, 1.6, 6.6, 7.6, C.frame, C.frameD); // intake scoop
-        box(-11, -10, -3.2, -2.2, 2.4, 3.0, C.frame, C.frameD); // exhaust L
-        box(-11, -10, 2.2, 3.2, 2.4, 3.0, C.frame, C.frameD); // exhaust R
-        // front bumper / brush guard + winch
-        box(10, 11, -4, 4, 1.8, 3.4, C.frame, C.frameD);
-        box(10.4, 11.6, -1.2, 1.2, 2.4, 3.6, C.hub, C.rim); // winch drum
-        // skid plate
-        box(9, 10.4, -3, 3, 1.0, 1.6, C.frameD, C.frameD);
-        // headlights (opaque glass) on the nose face
-        box(9.6, 10.2, -2.6, -1.4, 2.6, 3.4, C.light, C.light);
-        box(9.6, 10.2, 1.4, 2.6, 2.6, 3.4, C.light, C.light);
-        // ── tube roll cage (thin boxes) ──
-        const TUBE = 0.55;
-        // front uprights (A-pillars)
-        box(2.8, 2.8 + TUBE, -3.5, -3.5 + TUBE, 4.2, 8.6, C.cage, C.frameD);
-        box(2.8, 2.8 + TUBE, 3.5 - TUBE, 3.5, 4.2, 8.6, C.cage, C.frameD);
-        // main hoop uprights
-        box(-3.4, -3.4 + TUBE, -3.5, -3.5 + TUBE, 4.2, 9.4, C.cage, C.frameD);
-        box(-3.4, -3.4 + TUBE, 3.5 - TUBE, 3.5, 4.2, 9.4, C.cage, C.frameD);
-        // roof longitudinal bars
-        box(-3.4, 3.4, -3.5, -3.5 + TUBE, 8.9, 8.9 + TUBE, C.cage, C.frameD);
-        box(-3.4, 3.4, 3.5 - TUBE, 3.5, 8.9, 8.9 + TUBE, C.cage, C.frameD);
-        // roof cross bars
-        box(-3.4, -3.4 + TUBE, -3.5, 3.5, 8.9, 8.9 + TUBE, C.cage, C.frameD);
-        box(2.8, 2.8 + TUBE, -3.5, 3.5, 8.9, 8.9 + TUBE, C.cage, C.frameD);
-        // rear stays
-        box(-5, -5 + TUBE, -3.4, -3.4 + TUBE, 2.8, 8.0, C.cage, C.frameD);
-        box(-5, -5 + TUBE, 3.4 - TUBE, 3.4, 2.8, 8.0, C.cage, C.frameD);
-        box(-5, -3.4, -3.5, -3.5 + TUBE, 7.8, 8.3, C.cage, C.frameD);
-        box(-5, -3.4, 3.5 - TUBE, 3.5, 7.8, 8.3, C.cage, C.frameD);
-        // roof light bar + lamps
-        box(-1, 2, -3.2, 3.2, 9.0, 9.7, C.frameD, C.frameD);
-        for (let i = 0; i < 4; i++)
-          box(1.6, 2.1, -2.8 + i * 1.5, -2.0 + i * 1.5, 9.1, 9.6, C.light, C.light);
-        // mud flaps behind rear wheels
-        box(-8.6, -8.0, -6.4, -5.0, 0.2, 2.4, C.frameD, C.frameD);
-        box(-8.6, -8.0, 5.0, 6.4, 0.2, 2.4, C.frameD, C.frameD);
-        // wheels (cylinders)
-        wheel(6.2, -6.0, 2.6, 2.7); // front left (-y)
-        wheel(6.2, 6.0, 2.6, 2.7); // front right (+y)
-        wheel(-6.2, -6.0, 2.6, 2.7); // rear left
-        wheel(-6.2, 6.0, 2.6, 2.7); // rear right
+        // ── chassis / underbody ──
+        box(-10.5, 10, -5, 5, 0.9, 2.2, C.frame, C.frameD);
+        box(-10, 10.5, -4.6, 4.6, 2.2, 2.9, C.bodyS, C.bodyD);
+        // ── hood: flat top, front drop, vents ──
+        box(5, 10, -4.4, 4.4, 2.9, 4.0, C.bodyT, C.bodyS);
+        box(9.5, 11, -4.0, 4.0, 2.6, 3.5, C.bodyS, C.bodyD);
+        box(6.2, 8.6, -2.6, -0.4, 4.0, 4.2, C.frameD, C.frameD);
+        box(6.2, 8.6, 0.4, 2.6, 4.0, 4.2, C.frameD, C.frameD);
+        // ── front bull bar / grille + winch + headlights ──
+        box(11, 12, -4.6, 4.6, 2.4, 4.2, C.cage, C.frameD);
+        for (let i = -1; i <= 1; i++)
+          box(11.2, 11.7, i * 2.4 - 0.25, i * 2.4 + 0.25, 2.4, 4.2, C.cage, C.frameD);
+        box(11.4, 12.4, -1.1, 1.1, 2.9, 4.0, C.hub, C.rim);
+        box(9.4, 10.2, -3.8, -2.4, 3.1, 4.0, C.light, C.light);
+        box(9.4, 10.2, 2.4, 3.8, 3.1, 4.0, C.light, C.light);
+        box(11.6, 12.2, -0.6, 0.6, 2.2, 2.7, C.cage, C.frameD);
+        // ── fender flares over wheels ──
+        for (const fx of [6.5, -6.5]) {
+          box(fx - 2.8, fx + 2.8, -5.7, -4.3, 2.9, 4.8, C.bodyS, C.bodyD);
+          box(fx - 2.8, fx + 2.8, 4.3, 5.7, 2.9, 4.8, C.bodyS, C.bodyD);
+        }
+        // ── enclosed cab: doors + opaque windows + roof, x[-2,5] ──
+        for (const sgn of [-1, 1]) {
+          const yo = sgn * 4.7,
+            yi = sgn * 4.2;
+          const y0 = Math.min(yo, yi),
+            y1 = Math.max(yo, yi);
+          box(-2, 5, y0, y1, 2.2, 4.0, C.bodyT, C.bodyS); // door skin
+          box(1.3, 1.6, y0, y1 + 0.02, 2.4, 4.0, C.bodyD, C.bodyD); // door seam
+          box(0.4, 1.1, y0 - 0.04 * sgn, y1 - 0.04 * sgn, 3.3, 3.6, C.frameD, C.frameD); // handle
+          box(-1.6, 4.6, y0 + 0.06, y1 + 0.06, 4.0, 5.4, C.glass, C.glass); // door window (opaque)
+          box(-2, 5, y0 + 0.05, y1 + 0.05, 5.3, 5.5, C.frame, C.frameD); // window top frame
+          box(1.3, 1.55, y0 + 0.05, y1 + 0.05, 4.0, 5.4, C.frame, C.frameD); // B-pillar
+        }
+        // windshield (opaque) + frame + A-pillars
+        box(4.7, 5.4, -4.2, 4.2, 4.0, 5.7, C.glass, C.glass);
+        box(4.7, 5.5, -4.4, 4.4, 5.5, 5.9, C.frame, C.frameD);
+        box(4.8, 5.3, -4.4, -4.0, 4.0, 5.9, C.frame, C.frameD);
+        box(4.8, 5.3, 4.0, 4.4, 4.0, 5.9, C.frame, C.frameD);
+        // rear cab window (opaque)
+        box(-2.4, -1.8, -4.0, 4.0, 4.0, 5.3, C.glass, C.glass);
+        // roof + rim + rack rails
+        box(-2.2, 5.2, -4.6, 4.6, 5.6, 6.1, C.bodyT, C.bodyS);
+        box(-2.2, 5.2, -4.6, 4.6, 6.1, 6.2, C.bodyD, C.bodyD);
+        box(-2, 5, -4.2, -3.7, 6.2, 6.5, C.cage, C.frameD);
+        box(-2, 5, 3.7, 4.2, 6.2, 6.5, C.cage, C.frameD);
+        // ── rear cargo / gun bed (open) ──
+        box(-9.5, -2, -4.4, 4.4, 2.9, 3.3, C.deck, C.bodyD);
+        box(-9.5, -2, -4.6, -4.2, 2.9, 4.2, C.bodyS, C.bodyD);
+        box(-9.5, -2, 4.2, 4.6, 2.9, 4.2, C.bodyS, C.bodyD);
+        box(-9.7, -9.3, -4.2, 4.2, 2.9, 4.4, C.bodyS, C.bodyD);
+        // ── rear turret (Warthog signature): ring mount + gun + tri-barrel ──
+        box(-6.2, -4.8, -1.4, 1.4, 3.3, 4.2, C.gunD, C.gunD); // mount base
+        box(-6.0, -5.0, -1.1, 1.1, 4.2, 5.0, C.gun, C.gunD); // receiver
+        box(-5.2, -4.8, -0.5, 0.5, 5.0, 5.8, C.gun, C.gunD); // pintle
+        box(-5.2, -4.4, -1.6, 1.6, 4.6, 5.6, C.gunD, C.gun); // shield
+        for (let i = -1; i <= 1; i++)
+          box(-9.6, -5.2, i * 0.5 - 0.18, i * 0.5 + 0.18, 4.4, 4.8, C.gunD, C.gunD); // tri-barrel
+        // ── exhaust + antenna ──
+        box(-9.6, -6, -5.0, -4.6, 2.0, 2.6, C.frameD, C.frameD);
+        box(-9.6, -6, 4.6, 5.0, 2.0, 2.6, C.frameD, C.frameD);
+        box(-9.4, -9.0, 3.8, 4.1, 4.2, 9.0, C.cage, C.frameD);
+        // ── wheels: big knobby ──
+        wheel(6.5, -5.4, 2.8, 2.8);
+        wheel(6.5, 5.4, 2.8, 2.8);
+        wheel(-6.5, -5.4, 2.8, 2.8);
+        wheel(-6.5, 5.4, 2.8, 2.8);
         document.getElementById('faces').textContent = faces.length;
       }
 
