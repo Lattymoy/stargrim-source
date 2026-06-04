@@ -105,6 +105,7 @@ export class SurfaceScene extends Scene {
       VISUAL_SPEED_LERP: 4, // cadence-smoothing rate (higher = less jitter, more lag)
       // --- weapon ---
       AIM_LERP: 12, // how snappily the gun tracks the locked target (higher = tighter)
+      AIM_ASSIST_CONE: 0.6, // drag-to-aim: max angular offset (rad, ~34°) an enemy can be from the aim and still be targeted
       SHAKE_FIRE: 0.5, // screen-shake trauma added per shot (0-1)
       SHAKE_MELEE: 0.7, // screen-shake trauma added on a melee impact (0-1)
       HITSTOP: 0.05, // freeze-frame duration on a melee impact (sec)
@@ -1139,6 +1140,39 @@ export class SurfaceScene extends Scene {
         const dy = e.y - player.y;
         const d = Math.sqrt(dx * dx + dy * dy);
         if (d <= range && d < bestD) {
+          bestD = d;
+          best = e;
+        }
+      }
+      return best ? { e: best, d: bestD } : null;
+    }
+
+    // Aim-aware target for drag-to-aim ranged ([[Ground Combat]]): among enemies
+    // in range, pick the one closest in ANGLE to the player's aim direction,
+    // within an assist cone (so free-aim still snaps onto a nearby threat). Ties
+    // broken by distance. Returns null if nothing is in range AND in the cone —
+    // i.e. it won't fire into empty space. Falls back to nearestEnemyInRange when
+    // the player isn't actively aiming.
+    function aimTargetInRange(range) {
+      if (!aim.active) return nearestEnemyInRange(range);
+      let best = null,
+        bestScore = Infinity,
+        bestD = Infinity;
+      const cone = TUNING.AIM_ASSIST_CONE; // radians; max angular offset that still counts
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const dx = e.x - player.x;
+        const dy = e.y - player.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > range || d < 1) continue;
+        // angular distance between aim direction and the enemy bearing
+        const eAng = Math.atan2(dy, dx);
+        const da = Math.abs(((eAng - aim.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (da > cone) continue; // outside the assist cone -> not a valid target
+        // score by angle first, then distance as the tiebreak
+        const score = da + d * 0.0001;
+        if (score < bestScore) {
+          bestScore = score;
           bestD = d;
           best = e;
         }
@@ -3424,6 +3458,55 @@ export class SurfaceScene extends Scene {
     // =========================================================
     // Joystick (bottom 56% spawns a floating stick)
     // =========================================================
+    // ── Aim drag (drag-to-aim, [[Ground Combat]]). A SECOND simultaneous touch
+    // (distinct pointerId from the joystick) sets the gun's aim direction. Free
+    // 360°; the targeting step biases toward nearby enemies (auto-assist) and only
+    // fires when one is in range along the aim. aim.active gates manual aiming;
+    // when inactive, ranged falls back to the old nearest-enemy auto-aim.
+    const aim = {
+      active: false,
+      pointerId: null,
+      startX: 0,
+      startY: 0,
+      curX: 0,
+      curY: 0,
+      dirX: 1, // unit aim direction (world/screen x,y; +x right, +y down)
+      dirY: 0,
+      ang: 0, // aim angle in radians (atan2 of dir)
+    };
+    function aimDownLogic(pid, cx, cy) {
+      if (aim.active) return;
+      aim.active = true;
+      aim.pointerId = pid;
+      aim.startX = cx;
+      aim.startY = cy;
+      aim.curX = cx;
+      aim.curY = cy;
+      updateAimOutput();
+    }
+    function aimMoveLogic(pid, cx, cy) {
+      if (!aim.active || pid !== aim.pointerId) return;
+      aim.curX = cx;
+      aim.curY = cy;
+      updateAimOutput();
+    }
+    function aimUpLogic(pid) {
+      if (!aim.active || pid !== aim.pointerId) return;
+      aim.active = false;
+      aim.pointerId = null;
+    }
+    // aim vector = start->cur drag direction (screen space). Below a tiny dead
+    // zone the aim holds its last direction (a tap shouldn't zero it).
+    function updateAimOutput() {
+      const dx = aim.curX - aim.startX;
+      const dy = aim.curY - aim.startY;
+      const mag = Math.sqrt(dx * dx + dy * dy);
+      if (mag < 4) return; // tap / no meaningful drag: keep last direction
+      aim.dirX = dx / mag;
+      aim.dirY = dy / mag;
+      aim.ang = Math.atan2(dy, dx);
+    }
+
     const joy = {
       active: false,
       pointerId: null,
@@ -3503,6 +3586,10 @@ export class SurfaceScene extends Scene {
       joyDownLogic,
       joyMoveLogic,
       joyUpLogic,
+      joyActive: () => joy.active,
+      aimDownLogic,
+      aimMoveLogic,
+      aimUpLogic,
       updateJoyOutput,
       refreshWeaponHud,
       cycleSurface,
@@ -3522,6 +3609,31 @@ export class SurfaceScene extends Scene {
         enemies: enemies.length,
         weapon: curWeapon(),
       }),
+      // test/debug hooks ([[Ground Combat]] drag-to-aim verification): drive the
+      // aim drag + inspect targeting without real multi-touch.
+      _debugSetAim: (ang) => {
+        aim.active = true;
+        aim.ang = ang;
+        aim.dirX = Math.cos(ang);
+        aim.dirY = Math.sin(ang);
+      },
+      _debugClearAim: () => {
+        aim.active = false;
+      },
+      _debugSpawnEnemyAt: (x, y) => {
+        spawnEnemy();
+        const e = enemies[enemies.length - 1];
+        if (e) {
+          e.x = x;
+          e.y = y;
+        }
+        return e ? { x: e.x, y: e.y } : null;
+      },
+      _debugAimTarget: (range) => {
+        const t = aimTargetInRange(range);
+        return t ? { x: t.e.x, y: t.e.y, d: Math.round(t.d) } : null;
+      },
+      _debugPlayer: () => ({ x: player.x, y: player.y, aimActive: aim.active, aimAng: aim.ang }),
       setCtx: (c, w, h) => {
         canvas = c.canvas;
         ctx = c;
@@ -3605,10 +3717,11 @@ export class SurfaceScene extends Scene {
         }
       }
 
-      // auto target + attack + aim (single target lookup, shared)
+      // target lookup: ranged uses drag-to-aim (aim-aware, auto-assist cone);
+      // melee stays plain nearest-enemy auto. ([[Ground Combat]])
       player.attackCd -= dt;
       const w = curWeapon();
-      const tgt = nearestEnemyInRange(w.range);
+      const tgt = w.melee ? nearestEnemyInRange(w.range) : aimTargetInRange(w.range);
       if (tgt) {
         // Square up to the nearest in-range enemy: turn to face the
         // threat...
@@ -3907,15 +4020,24 @@ export class SurfaceScene extends Scene {
   pointerDown(id, x, y) {
     this._lastX = x;
     this._lastY = y;
-    if (this._fns) this._fns.joyDownLogic(id, x, y);
+    if (!this._fns) return;
+    // First touch -> move joystick; a second simultaneous touch -> aim drag.
+    // (joyDownLogic no-ops if the joystick is already held, so the second
+    // touch falls through to aim.)
+    if (!this._fns.joyActive()) this._fns.joyDownLogic(id, x, y);
+    else this._fns.aimDownLogic(id, x, y);
   }
   pointerMove(id, x, y) {
     this._lastX = x;
     this._lastY = y;
-    if (this._fns) this._fns.joyMoveLogic(id, x, y);
+    if (!this._fns) return;
+    this._fns.joyMoveLogic(id, x, y); // each guards by pointerId
+    this._fns.aimMoveLogic(id, x, y);
   }
   pointerUp(id) {
-    if (this._fns) this._fns.joyUpLogic(id);
+    if (!this._fns) return;
+    this._fns.joyUpLogic(id);
+    this._fns.aimUpLogic(id);
   }
 
   // ── DOM controls + live HUD (3b). Built on enter, removed on exit. The HUD
