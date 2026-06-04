@@ -43,7 +43,20 @@ import {
   SCORCHED_CRUST_RGB,
   TEMPERATE_LAND_RAMP_RGB,
   TEMPERATE_OCEAN_RGB,
+  rampRgb,
 } from './celestial/palette.js';
+
+// A warm-grey regolith ramp, moon-only (kept local so it never leaks into the
+// shared rock pool that asteroids/rocky planets draw from). Gives moons a third
+// distinct rock tone alongside the cool 'lunar' and dark 'basalt'.
+const MOON_REGOLITH_RGB = rampRgb([
+  '#1c1a16',
+  '#363029',
+  '#565045',
+  '#7c7466',
+  '#a69c88',
+  '#d0c6b0',
+]);
 
 export class SurfaceScene extends Scene {
   constructor() {
@@ -1308,7 +1321,7 @@ export class SurfaceScene extends Scene {
       scorched: [SCORCHED_CRUST_RGB],
       ice: Object.values(ICE_RAMP_RGB),
       temperate: Object.values(TEMPERATE_LAND_RAMP_RGB),
-      moon: [ROCK_RAMP_RGB.lunar],
+      moon: [ROCK_RAMP_RGB.lunar, MOON_REGOLITH_RGB, ROCK_RAMP_RGB.basalt],
       barren: [ROCK_RAMP_RGB.rust, ROCK_RAMP_RGB.basalt],
     };
     // Map the body you LANDED on to a surface ramp-kind. Planets carry
@@ -1324,8 +1337,11 @@ export class SurfaceScene extends Scene {
     }
     function kindRamp6(kind, base) {
       const set = RAMP_VARIANTS[kind] || [ROCK_RAMP_RGB.lunar];
-      const sum = (base[0] + base[1] + base[2]) | 0;
-      const canon = set[sum % set.length];
+      // Pick the variant per BODY (not by base-colour sum): the generator gives
+      // every moon one base, so a sum-keyed pick locks all moons to one ramp.
+      // bodySeed gives each body a reliably different rock palette that survives
+      // the lighting model (unlike a base tint, which it compresses away).
+      const canon = set[(SURF_LIGHT.bodySeed >>> 3) % set.length];
       const w = kind === 'scorched' ? 0.14 : 0.22; // crust stays dark; others carry more hue
       return canon.map((c) => mixC(c, base, w));
     }
