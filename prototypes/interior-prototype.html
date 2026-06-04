@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Interior Prototype - Stargrim</title>
+    <style>
+      :root {
+        --accent: #57c7d4;
+        --warn: #e25555;
+        --ink: #cfe0f8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #04060c;
+        overflow: hidden;
+        font-family: monospace;
+        color: var(--ink);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #stage {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        image-rendering: pixelated;
+      }
+      /* HUD */
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        font-size: 12px;
+        pointer-events: none;
+        text-shadow: 0 1px 2px #000;
+      }
+      #hud .k {
+        opacity: 0.6;
+      }
+      #expo-wrap {
+        width: 130px;
+        height: 9px;
+        border: 1px solid #2a3040;
+        background: #161a24;
+        border-radius: 2px;
+        overflow: hidden;
+        vertical-align: middle;
+        display: inline-block;
+      }
+      #expo {
+        height: 100%;
+        width: 100%;
+        background: var(--accent);
+        transition: width 0.1s linear;
+      }
+      #hint {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 96px;
+        text-align: center;
+        font-size: 13px;
+        color: var(--accent);
+        text-shadow: 0 1px 3px #000;
+        pointer-events: none;
+      }
+      /* joystick */
+      #joy {
+        position: fixed;
+        left: 18px;
+        bottom: 18px;
+        width: 116px;
+        height: 116px;
+        border-radius: 50%;
+        background: rgba(40, 48, 66, 0.5);
+        border: 1px solid #2a3040;
+        touch-action: none;
+      }
+      #knob {
+        position: absolute;
+        left: 38px;
+        top: 38px;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: rgba(120, 140, 170, 0.85);
+      }
+      #joy.active #knob {
+        background: var(--accent);
+      }
+      /* tuning */
+      #gear {
+        position: fixed;
+        right: 12px;
+        bottom: 18px;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        border: 1px solid #2a3040;
+        background: rgba(35, 39, 52, 0.92);
+        color: var(--ink);
+        font-size: 22px;
+      }
+      #tune {
+        position: fixed;
+        right: 12px;
+        bottom: 80px;
+        width: 230px;
+        max-height: 60vh;
+        overflow: auto;
+        padding: 10px 12px;
+        background: rgba(10, 14, 22, 0.97);
+        border: 1px solid #2a3040;
+        border-radius: 8px;
+        display: none;
+      }
+      #tune.open {
+        display: block;
+      }
+      #tune label {
+        display: block;
+        font-size: 11px;
+        margin: 8px 0 2px;
+      }
+      #tune input[type='range'] {
+        width: 100%;
+      }
+      #tune button {
+        width: 100%;
+        min-height: 44px;
+        margin-top: 10px;
+        background: var(--accent);
+        color: #06222a;
+        border: none;
+        border-radius: 6px;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="hud">
+      <span
+        >EXPOSURE <span id="expo-wrap"><span id="expo"></span></span
+      ></span>
+      <span><span class="k">band</span> <b id="band-l">building</b></span>
+      <span><span class="k">shelter×</span> <b id="shf-l">0.0</b></span>
+      <span><span class="k">helmet</span> <b id="hel-l">off</b></span>
+    </div>
+    <div id="hint"></div>
+    <div id="joy"><div id="knob"></div></div>
+    <button id="gear">⚙</button>
+    <div id="tune">
+      <label>PAN_DUR <span id="v-pan"></span>s</label>
+      <input id="s-pan" type="range" min="0.2" max="1.4" step="0.05" />
+      <label>WALK_SPEED <span id="v-walk"></span></label>
+      <input id="s-walk" type="range" min="20" max="90" step="2" />
+      <label>DRAIN_RATE <span id="v-drain"></span>/s</label>
+      <input id="s-drain" type="range" min="2" max="20" step="1" />
+      <label>ZOOM <span id="v-zoom"></span></label>
+      <input id="s-zoom" type="range" min="2" max="6" step="1" />
+      <button id="copy">COPY TUNING</button>
+    </div>
+
+    <script type="module">
+      // ───────────────────────────────────────────────────────────
+      // Interior prototype — the LOCKED spec from docs/bible/03-Systems/Surface Loop.md:
+      //   - world vertically stacked: exterior on top, interior playspace below
+      //   - a doorway / cavern mouth on the walk line is the SEAM
+      //   - walking into it triggers a DOWNWARD CAMERA PAN (the pan IS the
+      //     transition: continuous, no cut, same scene/canvas/walk-line model;
+      //     just a camera-Y move + a "which band am I in" check)
+      //   - interior is its own horizontal walk space, sized by type
+      //     (cavern = sprawling; building = small, contained)
+      //   - shelterFactor multiplies the exposure drain (ext 1.0 / cave 0.4 /
+      //     building 0.0); helmet on in ext+cave, off in sealed building
+      //   - new game starts INSIDE an interior on a moon (sheltered) -> step out
+      // Mining / loot / interior generation / threats-inside are OPEN questions
+      // in the spec, so they are NOT invented here — placeholders only.
+      // ───────────────────────────────────────────────────────────
+      const TUNING = { PAN_DUR: 0.6, WALK_SPEED: 50, DRAIN_RATE: 9, ZOOM: 4 };
+
+      const cvs = document.getElementById('stage');
+      const ctx = cvs.getContext('2d');
+      let W = 0,
+        H = 0;
+      function resize() {
+        W = cvs.width = Math.floor(window.innerWidth);
+        H = cvs.height = Math.floor(window.innerHeight);
+        ctx.imageSmoothingEnabled = false;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // ── world layout (world units) ───────────────────────────────
+      const EXT_Y = 0; // exterior floor
+      const BAND_GAP = 150; // camera pans this far down to the interior
+      const INT_Y = BAND_GAP; // interior floor
+      // seams on the exterior walk line; each owns an interior chamber below it
+      const SEAMS = [
+        { x: 60, type: 'building', min: 30, max: 90, w: 14 },
+        { x: 300, type: 'cave', min: 170, max: 470, w: 18 },
+      ];
+      const EXT_MIN = -40,
+        EXT_MAX = 560; // exterior walkable range
+      const SHELTER = { exterior: 1.0, cave: 0.4, building: 0.0 };
+
+      // ── state ────────────────────────────────────────────────────
+      const player = { x: 60, y: INT_Y, face: 1, walkPhase: 0, moving: false };
+      let band = 'building'; // start sheltered, inside a building on a moon
+      let curSeam = SEAMS[0];
+      const cam = { x: player.x, y: BAND_GAP };
+      let pan = null; // { dir:'down'|'up', t, fromY, toY, seam, targetBand }
+      let armed = false; // must leave a seam zone before it can re-trigger
+      let expo = 100;
+      let warnFlash = 0;
+
+      function curShelter() {
+        return SHELTER[band];
+      }
+      function helmetOn() {
+        return band !== 'building';
+      }
+
+      // ── input: joystick (x only) + keyboard ──────────────────────
+      let moveX = 0;
+      const joy = document.getElementById('joy'),
+        knob = document.getElementById('knob');
+      let joyId = null;
+      function joyAt(cx) {
+        const r = joy.getBoundingClientRect();
+        let dx = cx - (r.left + r.width / 2);
+        const max = r.width / 2 - 12;
+        dx = Math.max(-max, Math.min(max, dx));
+        knob.style.left = 38 + dx + 'px';
+        moveX = Math.abs(dx) > 6 ? dx / max : 0;
+      }
+      joy.addEventListener('touchstart', (e) => {
+        joy.classList.add('active');
+        joyId = e.changedTouches[0].identifier;
+        joyAt(e.changedTouches[0].clientX);
+        e.preventDefault();
+      });
+      joy.addEventListener('touchmove', (e) => {
+        for (const t of e.changedTouches) if (t.identifier === joyId) joyAt(t.clientX);
+        e.preventDefault();
+      });
+      function joyEnd(e) {
+        for (const t of e.changedTouches)
+          if (t.identifier === joyId) {
+            joyId = null;
+            moveX = 0;
+            knob.style.left = '38px';
+            joy.classList.remove('active');
+          }
+      }
+      joy.addEventListener('touchend', joyEnd);
+      joy.addEventListener('touchcancel', joyEnd);
+      const keys = {};
+      addEventListener('keydown', (e) => (keys[e.key] = true));
+      addEventListener('keyup', (e) => (keys[e.key] = false));
+      function keyAxis() {
+        let a = 0;
+        if (keys['ArrowLeft'] || keys['a']) a -= 1;
+        if (keys['ArrowRight'] || keys['d']) a += 1;
+        return a;
+      }
+
+      // ── transition: walking into a seam pans the camera ──────────
+      function seamZone() {
+        // which seam (if any) the player currently overlaps in the current band
+        if (band === 'exterior') {
+          for (const s of SEAMS) if (Math.abs(player.x - s.x) < s.w) return s;
+          return null;
+        }
+        // inside: the exit is the owning seam's x
+        return Math.abs(player.x - curSeam.x) < curSeam.w ? curSeam : null;
+      }
+      function startPan(toInterior, seam) {
+        pan = {
+          t: 0,
+          fromY: cam.y,
+          toY: toInterior ? INT_Y : EXT_Y,
+          seam,
+          targetBand: toInterior ? seam.type : 'exterior',
+        };
+        armed = false;
+      }
+      const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+      function update(dt) {
+        // input
+        const ax = joyId != null ? moveX : keyAxis();
+        if (pan) {
+          // mid-transition: input locked, camera + player descend/rise together
+          pan.t = Math.min(1, pan.t + dt / TUNING.PAN_DUR);
+          const e = easeInOut(pan.t);
+          cam.y = pan.fromY + (pan.toY - pan.fromY) * e;
+          player.y = cam.y;
+          if (pan.t >= 1) {
+            band = pan.targetBand;
+            if (band !== 'exterior') curSeam = pan.seam;
+            player.y = pan.toY;
+            pan = null;
+          }
+        } else {
+          player.moving = Math.abs(ax) > 0.01;
+          if (player.moving) {
+            player.x += ax * TUNING.WALK_SPEED * dt;
+            player.face = ax > 0 ? 1 : -1;
+            player.walkPhase += dt * 9 * Math.min(1, Math.abs(ax) + 0.4);
+          }
+          // clamp to the current space
+          if (band === 'exterior') player.x = Math.max(EXT_MIN, Math.min(EXT_MAX, player.x));
+          else player.x = Math.max(curSeam.min, Math.min(curSeam.max, player.x));
+          // seam trigger (must have left the zone since last transition)
+          const z = seamZone();
+          if (!z) armed = true;
+          else if (armed) startPan(band === 'exterior', z);
+        }
+        // camera follow X (interior clamps to chamber so walls stay put)
+        cam.x += (player.x - cam.x) * Math.min(1, dt * 10);
+
+        // exposure drain × shelterFactor (mock of the Surface Survival model)
+        expo = Math.max(0, expo - TUNING.DRAIN_RATE * curShelter() * dt);
+        if (band === 'building') expo = Math.min(100, expo + 6 * dt); // haven: breathe
+        warnFlash += dt;
+      }
+
+      // ── render ───────────────────────────────────────────────────
+      function sx(wx) {
+        return Math.round(W / 2 + (wx - cam.x) * TUNING.ZOOM);
+      }
+      function sy(wy) {
+        return Math.round(H * 0.62 + (wy - cam.y) * TUNING.ZOOM);
+      }
+      function rect(wx, wy, ww, wh, c) {
+        ctx.fillStyle = c;
+        const x = sx(wx),
+          y = sy(wy);
+        ctx.fillRect(x, y, Math.ceil(ww * TUNING.ZOOM), Math.ceil(wh * TUNING.ZOOM));
+      }
+      const stars = Array.from({ length: 80 }, (_, i) => ({
+        x: (i * 97) % 600,
+        y: -((i * 53) % 130) - 10,
+        b: (i % 3) * 0.3 + 0.3,
+      }));
+
+      function draw() {
+        // sky / space backdrop (only meaningful when exterior is in view)
+        ctx.fillStyle = '#05070e';
+        ctx.fillRect(0, 0, W, H);
+        // stars (parallax with cam.x, anchored above exterior)
+        for (const s of stars) {
+          const x = ((sx(s.x) % W) + W) % W;
+          const y = sy(s.y);
+          if (y > -4 && y < H) {
+            ctx.fillStyle = `rgba(180,200,235,${s.b})`;
+            ctx.fillRect(x, y, 2, 2);
+          }
+        }
+        // distant horizon glow band at exterior level
+        const hy = sy(EXT_Y);
+        const g = ctx.createLinearGradient(0, hy - 70, 0, hy + 10);
+        g.addColorStop(0, 'rgba(40,60,90,0)');
+        g.addColorStop(1, 'rgba(60,90,120,0.35)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, hy - 70, W, 80);
+
+        // ── solid ground strata: exterior floor down through to interior ──
+        // the band the camera pans through (sells the "stacked / descend" feel)
+        rect(EXT_MIN - 20, EXT_Y, EXT_MAX - EXT_MIN + 60, BAND_GAP + 80, '#1d222e');
+        // strata lines
+        for (let d = 16; d < BAND_GAP + 70; d += 22) {
+          rect(EXT_MIN - 20, EXT_Y + d, EXT_MAX - EXT_MIN + 60, 2, '#161a24');
+        }
+        // exterior surface cap (lit top)
+        rect(EXT_MIN - 20, EXT_Y - 3, EXT_MAX - EXT_MIN + 60, 3, '#3a4658');
+        rect(EXT_MIN - 20, EXT_Y, EXT_MAX - EXT_MIN + 60, 2, '#4a5870');
+
+        // ── carve interior chambers out of the rock ──
+        for (const s of SEAMS) {
+          const cavH = s.type === 'cave' ? 84 : 34;
+          rect(s.min, INT_Y - cavH, s.max - s.min, cavH + 6, '#0a0d14'); // hollow
+          // chamber floor
+          rect(s.min, INT_Y, s.max - s.min, 4, s.type === 'cave' ? '#23262f' : '#2c2f3a');
+          // walls
+          rect(s.min - 4, INT_Y - cavH, 4, cavH + 6, '#161a24');
+          rect(s.max, INT_Y - cavH, 4, cavH + 6, '#161a24');
+          if (s.type === 'cave') {
+            // rough ceiling stalactites + ore glints (placeholder reward cue)
+            for (let i = 0; i < (s.max - s.min) / 18; i++) {
+              const ox = s.min + 10 + i * 18;
+              rect(ox, INT_Y - cavH, 3, 4 + ((i * 7) % 7), '#1b1f2a');
+              if (i % 3 === 0) rect(ox + 1, INT_Y - 8 - (i % 4), 2, 2, '#caa24a'); // ore
+            }
+          } else {
+            // building: interior light + a crate (placeholder loot/hub cue)
+            rect(s.min + 6, INT_Y - cavH, s.max - s.min - 12, 4, '#3a4658');
+            rect(s.x - 6, INT_Y - 10, 4, 6, '#caa24a'); // light strip
+            rect(s.x + 8, INT_Y - 7, 7, 7, '#4a5870'); // crate
+          }
+          // ── the SEAM on the exterior walk line (doorway / cavern mouth) ──
+          const mw = s.w;
+          rect(
+            s.x - mw,
+            EXT_Y - (s.type === 'cave' ? 18 : 22),
+            mw * 2,
+            s.type === 'cave' ? 18 : 22,
+            '#0a0d14',
+          );
+          if (s.type === 'building') {
+            // a small structure framing the door
+            rect(s.x - mw - 3, EXT_Y - 26, mw * 2 + 6, 4, '#3a4658');
+            rect(s.x - mw - 3, EXT_Y - 26, 3, 26, '#2c2f3a');
+            rect(s.x + mw, EXT_Y - 26, 3, 26, '#2c2f3a');
+          } else {
+            // rock arch lip over the cave mouth
+            rect(s.x - mw - 4, EXT_Y - 20, mw * 2 + 8, 4, '#2c2f3a');
+          }
+          // a faint vertical shaft connecting mouth to chamber (read as "down")
+          ctx.fillStyle = 'rgba(8,11,18,0.55)';
+          const shx = sx(s.x - 4),
+            shy = sy(EXT_Y),
+            shh = (INT_Y - cavH - EXT_Y) * TUNING.ZOOM;
+          ctx.fillRect(shx, shy, Math.ceil(8 * TUNING.ZOOM), Math.max(0, shh));
+        }
+
+        drawPlayer();
+        drawHUD();
+      }
+
+      function drawPlayer() {
+        const px = sx(player.x),
+          py = sy(player.y),
+          z = TUNING.ZOOM;
+        const bob = player.moving ? Math.round(Math.sin(player.walkPhase) * 1) : 0;
+        const f = player.face;
+        const top = py - 16 * z + bob * z;
+        // legs (alternating)
+        const sw = player.moving ? Math.sin(player.walkPhase) : 0;
+        ctx.fillStyle = '#2c3343';
+        ctx.fillRect(px - 3 * z, py - 6 * z, 2.5 * z, 6 * z + sw * 1.5 * z);
+        ctx.fillRect(px + 0.5 * z, py - 6 * z, 2.5 * z, 6 * z - sw * 1.5 * z);
+        // torso (suit)
+        ctx.fillStyle = '#3f4d66';
+        ctx.fillRect(px - 3.5 * z, top + 6 * z, 7 * z, 7 * z);
+        ctx.fillStyle = '#57c7d4';
+        ctx.fillRect(px - 3.5 * z + (f > 0 ? 4 * z : 0), top + 7 * z, 1.5 * z, 4 * z); // accent stripe
+        // arm
+        ctx.fillStyle = '#34405499';
+        ctx.fillRect(px + (f > 0 ? 2 * z : -3.5 * z), top + 6.5 * z, 1.5 * z, 5 * z);
+        // head + helmet
+        if (helmetOn()) {
+          ctx.fillStyle = '#6f7e96';
+          ctx.fillRect(px - 3 * z, top, 6 * z, 6 * z); // helmet
+          ctx.fillStyle = '#9fdfe8';
+          ctx.fillRect(px - 1.5 * z + f * 0.5 * z, top + 1.5 * z, 3 * z, 2.5 * z); // visor
+        } else {
+          ctx.fillStyle = '#caa98c';
+          ctx.fillRect(px - 2.5 * z, top + 0.5 * z, 5 * z, 5 * z); // bare head
+          ctx.fillStyle = '#1a1a22';
+          ctx.fillRect(px - 2 * z + (f > 0 ? 2 * z : 0), top + 2 * z, 1.5 * z, 1.5 * z); // eye
+        }
+      }
+
+      function drawHUD() {
+        document.getElementById('band-l').textContent =
+          band === 'exterior'
+            ? 'EXTERIOR (exposed)'
+            : band === 'cave'
+              ? 'CAVERN'
+              : 'BUILDING (sealed)';
+        const shf = curShelter();
+        document.getElementById('shf-l').textContent = shf.toFixed(1);
+        document.getElementById('hel-l').textContent = helmetOn() ? 'ON' : 'off';
+        const bar = document.getElementById('expo');
+        bar.style.width = expo + '%';
+        bar.style.background =
+          expo < 25 && Math.sin(warnFlash * 10) > 0
+            ? 'var(--warn)'
+            : expo < 25
+              ? '#7a2a2a'
+              : 'var(--accent)';
+        const hint = document.getElementById('hint');
+        if (band === 'building')
+          hint.textContent = 'Sheltered. Walk to the door (left) to step out ▲';
+        else if (band === 'exterior')
+          hint.textContent = 'Exposed — drain ON. Find a seam: building ◄ or cavern ►, walk in ▼';
+        else hint.textContent = 'Cavern — partial shelter (×0.4). Walk to the mouth to climb out ▲';
+      }
+
+      // ── loop ─────────────────────────────────────────────────────
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // ── tuning panel ─────────────────────────────────────────────
+      const panel = document.getElementById('tune');
+      document.getElementById('gear').onclick = () => panel.classList.toggle('open');
+      function bind(id, key, vid, fmt = (v) => v) {
+        const el = document.getElementById(id),
+          out = document.getElementById(vid);
+        el.value = TUNING[key];
+        out.textContent = fmt(TUNING[key]);
+        el.oninput = () => {
+          TUNING[key] = parseFloat(el.value);
+          out.textContent = fmt(TUNING[key]);
+        };
+      }
+      bind('s-pan', 'PAN_DUR', 'v-pan');
+      bind('s-walk', 'WALK_SPEED', 'v-walk');
+      bind('s-drain', 'DRAIN_RATE', 'v-drain');
+      bind('s-zoom', 'ZOOM', 'v-zoom');
+      document.getElementById('copy').onclick = () => {
+        const txt = 'const TUNING = ' + JSON.stringify(TUNING, null, 2) + ';';
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(txt).catch(() => prompt('Copy:', txt));
+        else prompt('Copy:', txt);
+      };
+
+      // debug hooks for headless self-review
+      window.__force = (b) => {
+        band = b;
+        if (b === 'exterior') {
+          cam.y = EXT_Y;
+          player.y = EXT_Y;
+          player.x = 180;
+        } else {
+          curSeam = SEAMS.find((s) => s.type === b) || SEAMS[0];
+          cam.y = INT_Y;
+          player.y = INT_Y;
+          player.x = curSeam.x;
+        }
+        cam.x = player.x;
+      };
+      window.__panY = () => cam.y;
+      window.__mid = () => {
+        band = 'exterior';
+        curSeam = SEAMS[1];
+        player.x = SEAMS[1].x;
+        cam.x = player.x;
+        cam.y = BAND_GAP * 0.5;
+        player.y = BAND_GAP * 0.5;
+      };
+    </script>
+  </body>
+</html>
