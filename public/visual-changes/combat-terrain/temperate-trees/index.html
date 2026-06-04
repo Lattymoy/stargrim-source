@@ -70,11 +70,13 @@
     <p class="sub">
       Temperate worlds now grow hand-authored, procedurally-lit trees instead of only rock outcrops.
       Twelve forms — <b>conifer, broadleaf, columnar, umbrella, bush, bare, snag, palm, cactus,
-      fungi, flowering, weeping</b> — built from a shared trunk + foliage-mass kit. They are
-      bottom-anchored like the rock formations (rising from the screen edge and cresting over the
-      traversal) and shaded per-texel by the live sun, so they read across day/dusk/night exactly
-      like the rest of the scene. Each frame below is one temperate world: full frame on the left,
-      2× detail crop on the right.
+      fungi, flowering, weeping</b> — built from a shared trunk + foliage-mass kit. They spawn in
+      <b>groves</b>: each forested slot is a cluster of 2–4 trees of varied type and scale, the
+      set-back ones smaller and drawn behind, separated by open clearings. They are bottom-anchored
+      like the rock formations (rising from the screen edge and cresting over the traversal) and
+      shaded per-texel by the live sun, so they read across day/dusk/night exactly like the rest of
+      the scene. Each frame below is one temperate world: full frame on the left, 2× detail crop on
+      the right.
     </p>
 
     <div class="surf">
@@ -119,8 +121,8 @@
       Coloring is keyed to the world: the foliage / bark / blossom palette is the one that matches
       the body's chosen ground ramp (<code>verdant</code> / <code>arid</code> / <code>alien</code>),
       lit through the same <code>lightStop</code> pipeline as rock. Flora composition is also
-      weighted per variant. Vegetation occupies most temperate formation slots; the rest stay rock
-      outcrops. Trees still spawn as scattered singles — grouping them into groves is the next step.
+      weighted per variant. Temperate worlds are densely forested (gaps cut so most slots carry a
+      grove); other surface types keep the sparse rock-formation spacing.
     </p>
   </body>
 </html>

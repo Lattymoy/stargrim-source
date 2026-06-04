@@ -2785,7 +2785,8 @@ export class SurfaceScene extends Scene {
       const first = cw - span * 2;
       for (let wx = first - (((first % span) + span) % span); wx < cw + W + span; wx += span) {
         const hsh = ihash(wx, 307 ^ S);
-        if (hsh % 100 < SURF.FORM_GAP) continue; // gaps -> open stretches
+        const gap = kind === 'temperate' ? 12 : SURF.FORM_GAP; // temperate = forested
+        if (hsh % 100 < gap) continue; // gaps -> open stretches
         const fw = SURF.FORM_W_MIN + ((hsh >>> 5) % (SURF.FORM_W_MAX - SURF.FORM_W_MIN));
         const fwx = wx + (hsh % span); // formation world x (shared sx frame)
         if (fwx - fw < WORLD_LEFT + SURF.FORM_SPAWN_CLEAR) continue; // keep the spawn area clear
@@ -2799,11 +2800,38 @@ export class SurfaceScene extends Scene {
           fp.peakScale;
         if (kind === 'temperate' && (hsh >>> 11) % 100 >= 22) {
           // most temperate slots are vegetation (rest fall through to rock for
-          // variety); the form is drawn from the world variant's flora mix.
+          // variety); each slot is a GROVE of 1-4 trees clustered around it,
+          // varied type/scale/depth, drawn back-to-front (set-back ones smaller).
           const mix = TREE_MIX[TEMPERATE_VARIANT] || TREE_MIX.verdant;
-          const type = mix[(hsh >>> 13) % mix.length];
-          const htot = 200 + basePeak; // base at screen edge; crests over the walk line
-          drawTree(type, fx, baseY, htot, fw, (hsh ^ S) >>> 0, sunLeft, camFloat);
+          const n = 2 + ((hsh >>> 17) % 3);
+          const grove = [];
+          for (let j = 0; j < n; j++) {
+            const jh = ihash(fwx + j * 911, (S ^ (j * 131 + 7)) >>> 0);
+            const off = n === 1 ? 0 : (j / (n - 1) - 0.5) * fw * 2.4 + (((jh >>> 5) % 17) - 8);
+            // j===0 is the near hero; the rest skew set-back + smaller
+            const depth = j === 0 ? (jh & 63) / 255 : 0.35 + ((jh & 255) / 255) * 0.6;
+            const scale = 1 - depth * 0.5;
+            grove.push({
+              wx: fwx + off,
+              depth,
+              scale,
+              type: mix[(jh >>> 13) % mix.length],
+              seed: (jh ^ (j * 2654435761)) >>> 0,
+            });
+          }
+          grove.sort((a, b) => b.depth - a.depth); // back trees first
+          for (const g of grove) {
+            drawTree(
+              g.type,
+              sx(g.wx),
+              baseY,
+              (200 + basePeak) * g.scale,
+              fw * g.scale,
+              g.seed,
+              sunLeft,
+              camFloat,
+            );
+          }
           continue;
         }
         const clump = fp.clump || 1;
