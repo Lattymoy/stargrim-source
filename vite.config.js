@@ -25,6 +25,7 @@ export default defineConfig({
         spaceFlightPrototype: resolve(__dirname, 'prototypes/space-flight-prototype.html'),
         roverTuner: resolve(__dirname, 'prototypes/rover-tuner.html'),
         surfaceView: resolve(__dirname, 'prototypes/surface-view.html'),
+        buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
         shell: resolve(__dirname, 'prototypes/shell.html'),
         classEditor: resolve(__dirname, 'editors/class-editor.html'),
         pixelFontSpecimen: resolve(__dirname, 'prototypes/pixel-font-specimen.html'),

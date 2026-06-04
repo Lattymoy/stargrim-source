@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Stargrim — buggy modeler</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        overflow: hidden;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          monospace;
+        color: #cdd6e2;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        display: flex;
+        gap: 6px;
+        pointer-events: none;
+        z-index: 5;
+      }
+      #hud .tag {
+        background: rgba(8, 11, 16, 0.72);
+        border: 1px solid #243044;
+        border-radius: 5px;
+        padding: 3px 8px;
+      }
+      #hud .tag b {
+        color: #ffd27a;
+      }
+      .btnrow {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        display: flex;
+        gap: 8px;
+        z-index: 6;
+      }
+      .btnrow button {
+        flex: 1;
+        min-height: 48px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 7px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .btnrow button:active {
+        background: #243246;
+      }
+      .btnrow button.on {
+        background: #2a4a3a;
+        border-color: #3f7a5a;
+        color: #b6f0cf;
+      }
+      #panel {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 64px;
+        background: rgba(8, 11, 16, 0.94);
+        border: 1px solid #2c3a4f;
+        border-radius: 8px;
+        padding: 8px 12px;
+        z-index: 6;
+        display: none;
+      }
+      #panel.open {
+        display: block;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 6px 0;
+      }
+      .row label {
+        flex: 0 0 34%;
+        color: #9fb0c4;
+        font-size: 11px;
+      }
+      .row .val {
+        flex: 0 0 34px;
+        text-align: right;
+        color: #ffd27a;
+      }
+      .row input[type='range'] {
+        flex: 1;
+        -webkit-appearance: none;
+        height: 4px;
+        background: #2c3a4f;
+        border-radius: 3px;
+      }
+      .row input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #ffd27a;
+        border: 2px solid #0a0d12;
+      }
+      #ptoggle {
+        position: fixed;
+        right: 8px;
+        top: 28px;
+        z-index: 7;
+        padding: 5px 9px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 4px;
+        font: inherit;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <span class="tag">BUGGY MODELER · <b id="faces">0</b> faces · drag to spin</span>
+    </div>
+    <button id="ptoggle">TUNE ▲</button>
+    <div id="panel"></div>
+    <div class="btnrow">
+      <button id="spinBtn">AUTO-SPIN</button>
+      <button id="resetBtn">RESET VIEW</button>
+    </div>
+
+    <script type="module">
+      'use strict';
+      // ───────────────────────────────────────────────────────────────────
+      // Faux-3D buggy: parts are axis-aligned boxes + cylinders, decomposed
+      // into flat faces (quads / polys). Each frame: rotate by heading, tilt
+      // the camera, backface-cull, shade each face by its rotated normal vs
+      // the sun, depth-sort (painter's), and fill. All faces opaque -> glass
+      // is never see-through. No sprite frames; smooth at any heading.
+      // ───────────────────────────────────────────────────────────────────
+      const cv = document.getElementById('view');
+      const ctx = cv.getContext('2d');
+
+      const TUNE = { ZOOM: 12, TILT: 0.92, SUN: 50, SPIN: 0 };
+      const DEFS = [
+        { k: 'ZOOM', min: 6, max: 22, step: 1 },
+        { k: 'TILT', min: 0.3, max: 1.4, step: 0.02 },
+        { k: 'SUN', min: 0, max: 360, step: 5 },
+      ];
+
+      // ── palette (base RGB; shading multiplies) ──
+      const C = {
+        bodyT: [196, 124, 64],
+        bodyS: [150, 88, 40],
+        bodyD: [104, 58, 28],
+        frame: [92, 98, 110],
+        frameD: [44, 47, 56],
+        tire: [30, 32, 38],
+        hub: [150, 156, 168],
+        rim: [110, 116, 128],
+        seat: [56, 70, 96],
+        suit: [74, 110, 150],
+        helmet: [214, 220, 230],
+        glass: [86, 158, 178],
+        light: [255, 230, 150],
+        cage: [86, 92, 104],
+        deck: [120, 80, 44],
+      };
+
+      // ── face list builder ──
+      const faces = [];
+      function face(pts, base, n) {
+        faces.push({ p: pts, b: base, n });
+      }
+      function box(x0, x1, y0, y1, z0, z1, top, side, bot) {
+        bot = bot || side;
+        const c = [
+          [x0, y0, z0],
+          [x1, y0, z0],
+          [x1, y1, z0],
+          [x0, y1, z0],
+          [x0, y0, z1],
+          [x1, y0, z1],
+          [x1, y1, z1],
+          [x0, y1, z1],
+        ];
+        face([c[4], c[5], c[6], c[7]], top, [0, 0, 1]);
+        face([c[3], c[2], c[1], c[0]], bot, [0, 0, -1]);
+        face([c[1], c[2], c[6], c[5]], side, [1, 0, 0]);
+        face([c[0], c[4], c[7], c[3]], side, [-1, 0, 0]);
+        face([c[3], c[7], c[6], c[2]], side, [0, 1, 0]);
+        face([c[0], c[1], c[5], c[4]], side, [0, -1, 0]);
+      }
+      // cylinder with axle along Y (wheels): tread + caps
+      function cyl(cx, cy0, cy1, cz, r, tread, cap, N) {
+        N = N || 12;
+        for (let i = 0; i < N; i++) {
+          const a0 = (i / N) * Math.PI * 2,
+            a1 = ((i + 1) / N) * Math.PI * 2;
+          const x0 = cx + Math.cos(a0) * r,
+            z0 = cz + Math.sin(a0) * r;
+          const x1 = cx + Math.cos(a1) * r,
+            z1 = cz + Math.sin(a1) * r;
+          const am = (a0 + a1) / 2;
+          face(
+            [
+              [x0, cy0, z0],
+              [x1, cy0, z1],
+              [x1, cy1, z1],
+              [x0, cy1, z0],
+            ],
+            tread,
+            [Math.cos(am), 0, Math.sin(am)],
+          );
+        }
+        // caps (filled polys)
+        const ring0 = [],
+          ring1 = [];
+        for (let i = 0; i < N; i++) {
+          const a = (i / N) * Math.PI * 2;
+          ring0.push([cx + Math.cos(a) * r, cy0, cz + Math.sin(a) * r]);
+          ring1.push([cx + Math.cos(a) * r, cy1, cz + Math.sin(a) * r]);
+        }
+        face(ring1, cap, [0, 1, 0]);
+        face(ring0.slice().reverse(), cap, [0, -1, 0]);
+      }
+      function wheel(cx, cyOuter, cz, r) {
+        const w = 1.5,
+          yo = cyOuter > 0 ? cyOuter : cyOuter; // outer y
+        const y0 = Math.min(cyOuter, cyOuter - Math.sign(cyOuter || 1) * w);
+        const y1 = Math.max(cyOuter, cyOuter - Math.sign(cyOuter || 1) * w);
+        cyl(cx, y0, y1, cz, r, C.tire, C.tire, 12);
+        // hub protrudes slightly past both faces so the rim always reads
+        cyl(cx, y0 - 0.4, y1 + 0.4, cz, r * 0.42, C.rim, C.hub, 8);
+        cyl(cx, y0 - 0.5, y1 + 0.5, cz, r * 0.14, C.hub, C.helmet, 6);
+      }
+
+      // ════════════════════════════════════════════════════════════════════
+      // THE BUGGY — facing +x (east). z up, y = width (left/right).
+      // ════════════════════════════════════════════════════════════════════
+      function buildBuggy() {
+        faces.length = 0;
+        // floor pan + chassis tub
+        box(-10, 9, -4.4, 4.4, 1.2, 2.6, C.bodyT, C.bodyS, C.frameD);
+        // side frame rails
+        box(-10, 9, -4.8, -4.2, 1.4, 2.8, C.frame, C.frameD);
+        box(-10, 9, 4.2, 4.8, 1.4, 2.8, C.frame, C.frameD);
+        // cockpit tub walls (open top)
+        box(-5, 3, -3.6, -2.8, 2.6, 4.4, C.bodyT, C.bodyS);
+        box(-5, 3, 2.8, 3.6, 2.6, 4.4, C.bodyT, C.bodyS);
+        box(-5, -4.2, -3.6, 3.6, 2.6, 4.6, C.bodyT, C.bodyS); // rear bulkhead
+        // front cowl + dashboard
+        box(3, 6.5, -3.6, 3.6, 2.6, 4.2, C.bodyT, C.bodyS);
+        box(6.5, 10, -3.4, 3.4, 1.6, 3.2, C.bodyL || C.bodyT, C.bodyS); // hood/nose
+        // OPAQUE windshield (solid glass, slabbed forward)
+        box(2.4, 3.2, -3.2, 3.2, 4.2, 6.4, C.glass, C.glass);
+        // seats
+        box(-3.4, -1.2, -3, -0.4, 2.6, 4.2, C.seat, C.seat);
+        box(-3.8, -3, -3, -0.4, 4.2, 6.4, C.seat, C.seat); // seat back
+        box(-3.4, -1.2, 0.4, 3, 2.6, 4.2, C.seat, C.seat);
+        box(-3.8, -3, 0.4, 3, 4.2, 6.4, C.seat, C.seat);
+        // driver (torso + helmet + arms)
+        box(-2.8, -1.4, -2.4, -1, 4.2, 6.6, C.suit, C.suit);
+        box(-2.6, -1.6, -2.2, -1.2, 6.6, 8.1, C.helmet, C.helmet); // helmet
+        box(-1.4, 1.2, -2.2, -1.6, 5.2, 5.8, C.suit, C.suit); // arm to wheel
+        box(1.2, 1.8, -1.4, 1.4, 5, 6.2, C.frameD, C.frameD); // steering column/wheel
+        // engine bay (rear) + block + intake + exhaust
+        box(-10, -5, -3.8, 3.8, 2.6, 5.2, C.frame, C.frameD);
+        box(-9.2, -5.6, -2.6, 2.6, 5.2, 6.6, C.frameD, C.frameD); // block
+        box(-8.4, -6.4, -1.6, 1.6, 6.6, 7.6, C.frame, C.frameD); // intake scoop
+        box(-11, -10, -3.2, -2.2, 2.4, 3.0, C.frame, C.frameD); // exhaust L
+        box(-11, -10, 2.2, 3.2, 2.4, 3.0, C.frame, C.frameD); // exhaust R
+        // front bumper / brush guard + winch
+        box(10, 11, -4, 4, 1.8, 3.4, C.frame, C.frameD);
+        box(10.4, 11.6, -1.2, 1.2, 2.4, 3.6, C.hub, C.rim); // winch drum
+        // skid plate
+        box(9, 10.4, -3, 3, 1.0, 1.6, C.frameD, C.frameD);
+        // headlights (opaque glass) on the nose face
+        box(9.6, 10.2, -2.6, -1.4, 2.6, 3.4, C.light, C.light);
+        box(9.6, 10.2, 1.4, 2.6, 2.6, 3.4, C.light, C.light);
+        // ── tube roll cage (thin boxes) ──
+        const TUBE = 0.55;
+        // front uprights (A-pillars)
+        box(2.8, 2.8 + TUBE, -3.5, -3.5 + TUBE, 4.2, 8.6, C.cage, C.frameD);
+        box(2.8, 2.8 + TUBE, 3.5 - TUBE, 3.5, 4.2, 8.6, C.cage, C.frameD);
+        // main hoop uprights
+        box(-3.4, -3.4 + TUBE, -3.5, -3.5 + TUBE, 4.2, 9.4, C.cage, C.frameD);
+        box(-3.4, -3.4 + TUBE, 3.5 - TUBE, 3.5, 4.2, 9.4, C.cage, C.frameD);
+        // roof longitudinal bars
+        box(-3.4, 3.4, -3.5, -3.5 + TUBE, 8.9, 8.9 + TUBE, C.cage, C.frameD);
+        box(-3.4, 3.4, 3.5 - TUBE, 3.5, 8.9, 8.9 + TUBE, C.cage, C.frameD);
+        // roof cross bars
+        box(-3.4, -3.4 + TUBE, -3.5, 3.5, 8.9, 8.9 + TUBE, C.cage, C.frameD);
+        box(2.8, 2.8 + TUBE, -3.5, 3.5, 8.9, 8.9 + TUBE, C.cage, C.frameD);
+        // rear stays
+        box(-5, -5 + TUBE, -3.4, -3.4 + TUBE, 2.8, 8.0, C.cage, C.frameD);
+        box(-5, -5 + TUBE, 3.4 - TUBE, 3.4, 2.8, 8.0, C.cage, C.frameD);
+        box(-5, -3.4, -3.5, -3.5 + TUBE, 7.8, 8.3, C.cage, C.frameD);
+        box(-5, -3.4, 3.5 - TUBE, 3.5, 7.8, 8.3, C.cage, C.frameD);
+        // roof light bar + lamps
+        box(-1, 2, -3.2, 3.2, 9.0, 9.7, C.frameD, C.frameD);
+        for (let i = 0; i < 4; i++)
+          box(1.6, 2.1, -2.8 + i * 1.5, -2.0 + i * 1.5, 9.1, 9.6, C.light, C.light);
+        // mud flaps behind rear wheels
+        box(-8.6, -8.0, -6.4, -5.0, 0.2, 2.4, C.frameD, C.frameD);
+        box(-8.6, -8.0, 5.0, 6.4, 0.2, 2.4, C.frameD, C.frameD);
+        // wheels (cylinders)
+        wheel(6.2, -6.0, 2.6, 2.7); // front left (-y)
+        wheel(6.2, 6.0, 2.6, 2.7); // front right (+y)
+        wheel(-6.2, -6.0, 2.6, 2.7); // rear left
+        wheel(-6.2, 6.0, 2.6, 2.7); // rear right
+        document.getElementById('faces').textContent = faces.length;
+      }
+
+      // ── render ──
+      let heading = -0.7;
+      let W = 0,
+        H = 0;
+      function render() {
+        const ct = Math.cos(TUNE.TILT),
+          st = Math.sin(TUNE.TILT);
+        const ch = Math.cos(heading),
+          sh = Math.sin(heading);
+        const sa = (TUNE.SUN * Math.PI) / 180;
+        const sun = [Math.cos(sa) * 0.6, Math.sin(sa) * 0.6, 0.62];
+        const sl = Math.hypot(sun[0], sun[1], sun[2]);
+        sun[0] /= sl;
+        sun[1] /= sl;
+        sun[2] /= sl;
+        const SC = TUNE.ZOOM,
+          CX = W / 2,
+          CY = H / 2 + 40 * (TUNE.ZOOM / 12);
+
+        const draw = [];
+        for (const f of faces) {
+          const nx = f.n[0] * ch - f.n[1] * sh,
+            ny = f.n[0] * sh + f.n[1] * ch,
+            nz = f.n[2];
+          if (ny * ct + nz * st < -0.03) continue; // backface cull
+          const shade = 0.42 + 0.58 * Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]);
+          const col = `rgb(${(f.b[0] * shade) | 0},${(f.b[1] * shade) | 0},${(f.b[2] * shade) | 0})`;
+          let dep = 0;
+          const scr = [];
+          for (const p of f.p) {
+            const rx = p[0] * ch - p[1] * sh,
+              ry = p[0] * sh + p[1] * ch;
+            dep += ry * ct + p[2] * st;
+            scr.push([CX + rx * SC, CY + (ry * ct - p[2] * st) * SC]);
+          }
+          draw.push({ dep: dep / f.p.length, col, scr });
+        }
+        draw.sort((a, b) => a.dep - b.dep);
+
+        ctx.fillStyle = '#11151c';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        // ground disc + contact shadow
+        ctx.save();
+        ctx.translate(CX, CY);
+        ctx.scale(1, ct);
+        ctx.fillStyle = '#0c0f15';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15 * SC, 0, 6.283);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11 * SC, 6 * SC, 0, 0, 6.283);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.lineWidth = 0.6;
+        for (const d of draw) {
+          ctx.fillStyle = d.col;
+          ctx.strokeStyle = d.col;
+          ctx.beginPath();
+          ctx.moveTo(d.scr[0][0], d.scr[0][1]);
+          for (let i = 1; i < d.scr.length; i++) ctx.lineTo(d.scr[i][0], d.scr[i][1]);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke(); // close hairline seams between coplanar quads
+        }
+      }
+
+      let spin = false,
+        lastT = performance.now();
+      function loop(t) {
+        const dt = (t - lastT) / 1000;
+        lastT = t;
+        if (spin) heading += dt * 0.6;
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // ── input ──
+      let dragId = null,
+        dragX = 0,
+        dragH = 0;
+      function down(id, x) {
+        dragId = id;
+        dragX = x;
+        dragH = heading;
+        spin = false;
+        document.getElementById('spinBtn').classList.remove('on');
+      }
+      function move(x) {
+        heading = dragH + (x - dragX) * 0.012;
+      }
+      cv.addEventListener('touchstart', (e) =>
+        down(e.changedTouches[0].identifier, e.changedTouches[0].clientX),
+      );
+      cv.addEventListener('touchmove', (e) => {
+        for (const tt of e.changedTouches) if (tt.identifier === dragId) move(tt.clientX);
+        e.preventDefault();
+      });
+      cv.addEventListener('touchend', () => (dragId = null));
+      cv.addEventListener('mousedown', (e) => down(-1, e.clientX));
+      cv.addEventListener('mousemove', (e) => {
+        if (dragId === -1) move(e.clientX);
+      });
+      cv.addEventListener('mouseup', () => (dragId = null));
+
+      document.getElementById('spinBtn').onclick = (e) => {
+        spin = !spin;
+        e.target.classList.toggle('on', spin);
+      };
+      document.getElementById('resetBtn').onclick = () => {
+        heading = -0.7;
+        TUNE.TILT = 0.92;
+        TUNE.ZOOM = 12;
+        sync();
+      };
+      const panel = document.getElementById('panel');
+      document.getElementById('ptoggle').onclick = () => {
+        const o = panel.classList.toggle('open');
+        document.getElementById('ptoggle').textContent = o ? 'TUNE ▼' : 'TUNE ▲';
+      };
+      function buildPanel() {
+        panel.innerHTML = '';
+        for (const d of DEFS) {
+          const row = document.createElement('div');
+          row.className = 'row';
+          const lab = document.createElement('label');
+          lab.textContent = d.k;
+          const inp = document.createElement('input');
+          inp.type = 'range';
+          inp.min = d.min;
+          inp.max = d.max;
+          inp.step = d.step;
+          inp.value = TUNE[d.k];
+          const val = document.createElement('span');
+          val.className = 'val';
+          val.textContent = TUNE[d.k];
+          inp.oninput = () => {
+            TUNE[d.k] = +inp.value;
+            val.textContent = +inp.value;
+          };
+          inp.dataset.k = d.k;
+          row.append(lab, inp, val);
+          panel.appendChild(row);
+        }
+      }
+      function sync() {
+        for (const inp of panel.querySelectorAll('input')) {
+          inp.value = TUNE[inp.dataset.k];
+          inp.parentElement.querySelector('.val').textContent = TUNE[inp.dataset.k];
+        }
+      }
+
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        cv.width = Math.round(cv.clientWidth * dpr);
+        cv.height = Math.round(cv.clientHeight * dpr);
+        W = cv.width;
+        H = cv.height;
+      }
+      window.addEventListener('resize', resize);
+      buildBuggy();
+      buildPanel();
+      resize();
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
