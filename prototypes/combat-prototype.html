@@ -487,8 +487,8 @@
         // --- sprite ---
         ZOOM: 2.5,
         // --- corridor (screen Y band where feet stand) ---
-        CORRIDOR_TOP: 170, // far edge of the walkable floor
-        CORRIDOR_BOTTOM: 360, // near edge of the walkable floor
+        CORRIDOR_TOP: 110, // far edge of the walkable floor
+        CORRIDOR_BOTTOM: 460, // near edge of the walkable floor
         // --- enemies ---
         ENEMY_HP: 30,
         ENEMY_SPEED: 42, // world px/sec approach
@@ -595,6 +595,7 @@
       // on-foot rig for it as the player avatar; flip false to get the rig.
       // ════════════════════════════════════════════════════════════
       const VEHICLE = true;
+      const CAVE = true; // enclosed cavern instance: sky -> ceiling, taller playfield
       const RWP = {
         body: ['#4f4631', '#665a3e', '#7d6f4e', '#998a63', '#b3a37b'],
         frame: ['#2b2c28', '#404238', '#5b5e50', '#787c6a'],
@@ -3012,6 +3013,63 @@
           }
         }
       }
+      // Cavern ceiling / upper wall: top strip becomes themed rock (RAMP) lit
+      // from the playfield below, with a craggy lower lip + hanging stalactites.
+      function drawCaveCeiling(top, camFloat, M) {
+        const cw = Math.ceil(camFloat);
+        ctx.fillStyle = RAMP_S[1];
+        ctx.fillRect(-M, -M, W + 2 * M, qz(top) + M);
+        ctx.fillStyle = RAMP_S[0];
+        ctx.fillRect(-M, -M, W + 2 * M, qz(top * 0.45) + M);
+        seamBlend(top * 0.45, 14, 71, RAMP[0], RAMP[1], camFloat, M);
+        for (let layer = 0; layer < 2; layer++) {
+          const baseY = top * (0.34 + layer * 0.28);
+          for (let x = qz(-M); x < W + M; x += PX) {
+            const wx = x + camFloat;
+            const wob = (fnoise(wx * 0.012, 60 + layer * 19, 2) - 0.5) * 9;
+            const y = qz(baseY + wob);
+            ctx.fillStyle = RAMP_S[0];
+            ctx.fillRect(x, y - PX, PX, PX);
+            ctx.fillStyle = RAMP_S[2];
+            ctx.fillRect(x, y, PX, PX);
+          }
+        }
+        // craggy lower lip at the ceiling/playfield boundary, lit underside
+        for (let x = qz(-M); x < W + M; x += PX) {
+          const wx = x + camFloat;
+          const env = Math.max(0, fnoise(wx * 0.006, 12, 2) * 1.5 - 0.3);
+          const jag = fnoise(wx * 0.05, 23, 3);
+          const lipY = qz(top - PX - env * 10 * (0.4 + 0.7 * jag));
+          ctx.fillStyle = RAMP_S[1];
+          ctx.fillRect(x, qz(top * 0.6), PX, lipY - qz(top * 0.6) + PX);
+          ctx.fillStyle = RAMP_S[4];
+          ctx.fillRect(x, lipY, PX, PX);
+        }
+        // stalactites (world-anchored so they don't crawl)
+        const span = 50;
+        const fb = cw - span;
+        for (let wx = fb - (((fb % span) + span) % span); wx < cw + W + span; wx += span) {
+          const hsh = ihash(wx, 307);
+          if (hsh % 100 < 48) continue;
+          const sx = qz(wx - camFloat + (hsh % span));
+          if (sx < -8 || sx > W + 8) continue;
+          const y0 = qz(top * 0.5);
+          const len = Math.min(qz(top) - PX - y0, PX * (3 + ((hsh >>> 6) % 6)));
+          for (let yy = y0; yy <= y0 + len; yy += PX) {
+            const f = (yy - y0) / Math.max(PX, len);
+            const halfw = Math.max(PX, qz(PX * (1.6 - f * 1.4)));
+            ctx.fillStyle = RAMP_S[1];
+            ctx.fillRect(sx - halfw, yy, halfw * 2, PX);
+            ctx.fillStyle = RAMP_S[3];
+            ctx.fillRect(sx - halfw, yy, PX, PX);
+            ctx.fillStyle = RAMP_S[0];
+            ctx.fillRect(sx + halfw - PX, yy, PX, PX);
+          }
+          ctx.fillStyle = RAMP_S[5];
+          ctx.fillRect(sx - PX, y0 + len, PX, PX);
+        }
+      }
+
       function drawArena() {
         const top = TUNING.CORRIDOR_TOP,
           bot = TUNING.CORRIDOR_BOTTOM;
@@ -3020,6 +3078,18 @@
         const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
         const camFloat = camFollowX + lookAheadX;
         const elapsed = gameClock.getElapsed();
+        if (CAVE) {
+          // enclosed cavern instance: no sky/sun. dim neutral light, themed rock.
+          SURF_LIGHT.day = 0.42;
+          SURF_LIGHT.dusk = 0;
+          SURF_LIGHT.night = 0;
+          buildPalette();
+          drawCaveCeiling(top, camFloat, M); // top strip -> ceiling / upper wall
+          drawGround(top, bot, camFloat, M); // cave floor
+          drawNearTerrain(bot, H, camFloat, M); // bottom strip -> near rock wall
+          drawAirMotes(top, bot, camFloat, elapsed);
+          return;
+        }
         // far wall (above the corridor) -> orbital sky (parallax + true time-of-day).
         drawSky(top, camFloat);
         // build this frame's surface palette (ramp/accent) from the stashed light
