@@ -590,6 +590,35 @@
         ORIGIN_Y = 0,
         FACING = 1;
 
+      // ════════════════════════════════════════════════════════════
+      // WARTHOG — one hand-built rover (no procedural). VEHICLE swaps the
+      // on-foot rig for it as the player avatar; flip false to get the rig.
+      // ════════════════════════════════════════════════════════════
+      const VEHICLE = true;
+      const RWP = {
+        body: ['#4f4631', '#665a3e', '#7d6f4e', '#998a63', '#b3a37b'],
+        frame: ['#2b2c28', '#404238', '#5b5e50', '#787c6a'],
+        tire: ['#141519', '#1f2127', '#2b2e36'],
+        rim: ['#34362f', '#4d5043', '#6d7160', '#8b9079'],
+        glass: '#3c5a63',
+        light: '#ffe6a0',
+        lightG: 'rgba(255,228,150,0.40)',
+        tail: '#d8492f',
+        driver: ['#2e3a2a', '#46543c', '#5d6b4b'],
+        shadow: 'rgba(0,0,0,0.30)',
+      };
+      const RT = {
+        WHEEL_R: 5,
+        WHEEL_X: 11, // front/rear wheel x from centre
+        HULL_B: 6, // hull bottom (above axle line)
+        HULL_T: 11, // hull top
+        CAGE_T: 20, // roll-cage top
+        BRUSH: 1,
+        LIGHTS: 1,
+        DRIVER: 1,
+        REARGUN: 1,
+      };
+
       // --- weapon sprite palettes ---
       const GUN = {
         EDGE: '#1c1f26',
@@ -3338,6 +3367,153 @@
         }
       }
 
+      // Drawn in the rig transform (origin at the feet/ground line, x right
+      // and mirrored by FACING, y up; z = px/unit). Wheels roll with player.x.
+      function drawWarthog(z) {
+        ctx.save();
+        ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+        ctx.scale(FACING, 1);
+        const P = (x, y, c) => {
+          ctx.fillStyle = c;
+          ctx.fillRect(Math.floor(x * z), Math.floor(-(y + 1) * z), Math.ceil(z), Math.ceil(z));
+        };
+        const R = (x, y, w, h, c) => {
+          ctx.fillStyle = c;
+          ctx.fillRect(
+            Math.floor(x * z),
+            Math.floor(-(y + h) * z),
+            Math.ceil(w * z),
+            Math.ceil(h * z),
+          );
+        };
+        const rot = player.x / RT.WHEEL_R;
+        const fx = RT.WHEEL_X,
+          rx = -RT.WHEEL_X,
+          cy = RT.WHEEL_R,
+          hb = RT.HULL_B,
+          ht = RT.HULL_T;
+
+        function wheel(cx, cyy, r) {
+          for (let dy = -r; dy <= r; dy++)
+            for (let dx = -r; dx <= r; dx++) {
+              const d = Math.hypot(dx, dy);
+              if (d > r) continue;
+              const lit = dx + dy < -d * 0.25;
+              const x = cx + dx,
+                y = cyy + dy;
+              if (d > r - 1) P(x, y, RWP.tire[0]);
+              else if (d > r * 0.5) P(x, y, lit ? RWP.tire[2] : RWP.tire[1]);
+              else if (d > r * 0.4) P(x, y, lit ? RWP.rim[3] : RWP.rim[1]);
+              else if (d > r * 0.32) P(x, y, RWP.rim[0]);
+              else P(x, y, d < 1.1 ? RWP.rim[3] : lit ? RWP.rim[2] : RWP.rim[0]);
+            }
+          for (let k = 0; k < 8; k++) {
+            const a = rot + (k * Math.PI) / 4;
+            const bx = cx + Math.cos(a) * (r - 0.2),
+              by = cyy + Math.sin(a) * (r - 0.2);
+            P(bx, by, RWP.tire[0]);
+            P(bx + Math.cos(a) * 0.7, by + Math.sin(a) * 0.7, RWP.tire[0]);
+          }
+          for (let sk = 0; sk < 4; sk++) {
+            const a = rot + (sk * Math.PI) / 2;
+            for (let tt = r * 0.2; tt < r * 0.5; tt += 0.8)
+              P(cx + Math.cos(a) * tt, cyy + Math.sin(a) * tt, RWP.rim[1]);
+          }
+          P(cx, cyy, RWP.rim[3]);
+        }
+
+        // contact shadow
+        ctx.fillStyle = RWP.shadow;
+        ctx.fillRect(
+          Math.floor((rx - RT.WHEEL_R) * z),
+          Math.floor(0.4 * z),
+          Math.ceil((2 * RT.WHEEL_X + 2 * RT.WHEEL_R) * z),
+          Math.ceil(z),
+        );
+
+        // suspension: trailing arm + shock to each hub
+        for (const wx of [fx, rx]) {
+          for (let yy = cy; yy <= hb; yy++) P(wx, yy, RWP.frame[2]);
+          for (let i = 0; i <= 4; i++) {
+            const tt = i / 4;
+            P(wx * (1 - tt * 0.5), cy + tt * (hb - cy), RWP.frame[1]);
+          }
+        }
+
+        wheel(fx, cy, RT.WHEEL_R);
+        wheel(rx, cy, RT.WHEEL_R);
+
+        // hull / chassis — shaded by height, hood slopes down at the front
+        for (let x = rx - 2; x <= fx + 2; x++) {
+          let top = ht;
+          if (x > 6) top = ht - Math.min(3, (x - 6) * 0.5);
+          for (let y = hb; y <= top; y++) {
+            const f = (top - y) / Math.max(1, top - hb);
+            const idx = f > 0.8 ? 4 : f > 0.55 ? 3 : f > 0.3 ? 2 : 1;
+            P(x, y, RWP.body[idx]);
+          }
+          P(x, top, RWP.body[4]);
+          P(x, hb, RWP.frame[0]);
+        }
+        R(rx - 1, hb - 1, fx - rx + 3, 1, RWP.frame[1]); // skid rail
+
+        // fenders over the wheels
+        for (const wx of [fx, rx]) {
+          for (let a = 0.1; a < Math.PI - 0.1; a += 0.08) {
+            P(
+              wx - Math.cos(a) * (RT.WHEEL_R + 1),
+              hb + Math.sin(a) * (RT.WHEEL_R - 1),
+              RWP.body[2],
+            );
+          }
+        }
+
+        // front brush guard / bull bar
+        if (RT.BRUSH) {
+          for (let y = 2; y <= 9; y++) P(fx + 4, y, RWP.frame[2]);
+          for (let y = 3; y <= 8; y += 2) R(fx + 1, y, 4, 1, RWP.frame[1]);
+          P(fx + 4, 9, RWP.frame[3]);
+        }
+        if (RT.LIGHTS) {
+          ctx.fillStyle = RWP.lightG;
+          ctx.beginPath();
+          ctx.arc(Math.floor((fx + 3) * z), Math.floor(-(8 + 1) * z), 3 * z, 0, Math.PI * 2);
+          ctx.fill();
+          P(fx + 3, 8, RWP.light);
+          P(fx + 3, 7, RWP.light);
+        }
+
+        // driver in the open cockpit
+        if (RT.DRIVER) {
+          R(1, ht, 1, 3, RWP.frame[1]);
+          R(2, ht, 3, 3, RWP.driver[1]);
+          R(2, ht + 3, 3, 1, RWP.driver[2]);
+          ctx.fillStyle = RWP.driver[0];
+          ctx.beginPath();
+          ctx.arc(Math.floor(3.5 * z), Math.floor(-(ht + 5) * z), 1.6 * z, 0, Math.PI * 2);
+          ctx.fill();
+          P(4, ht + 4, RWP.glass);
+        }
+
+        // roll cage
+        R(0, ht, 1, RT.CAGE_T - ht, RWP.frame[2]);
+        R(6, ht, 1, RT.CAGE_T - ht - 2, RWP.frame[2]);
+        R(0, RT.CAGE_T - 1, 7, 1, RWP.frame[3]);
+        for (let i = 0; i < 6; i++) P(i, ht + 1 + i, RWP.frame[1]);
+
+        // rear gun mount
+        if (RT.REARGUN) {
+          R(rx + 2, ht, 1, 6, RWP.frame[2]);
+          R(rx - 1, ht + 5, 7, 1, RWP.frame[3]);
+          R(rx - 1, ht + 4, 2, 3, RWP.frame[1]);
+          P(rx + 6, ht + 5, RWP.frame[0]);
+        }
+        R(rx - 2, ht - 1, 5, 1, RWP.body[1]); // rear deck
+        P(rx - 2, ht - 1, RWP.tail); // taillight
+
+        ctx.restore();
+      }
+
       function drawPlayer() {
         const t = performance.now() / 1000;
         refreshArmPalette();
@@ -3347,6 +3523,11 @@
         ORIGIN_Y = py;
         FACING = facing;
         init({ canvas, originX: px, originY: py });
+
+        if (VEHICLE) {
+          drawWarthog(pose.zoom);
+          return;
+        }
 
         const walking = mode === 'walk';
 
