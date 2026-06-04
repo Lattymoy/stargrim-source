@@ -28,17 +28,25 @@ more haul = more risk of not making it back.
 
 ---
 
-## Interiors: shelter as a spatial answer to exposure (LOCKED 2026-06-02)
+## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
-The surface is a **side-on horizontal walk line**. Interiors are NOT a separate
-top-down level or a scene transition — they are **sheltered STRETCHES of the same
-walk line**, entered through a doorway / cave mouth you walk into. Step through →
-the backdrop changes (sky hidden, enclosed look) and you're "inside"; walk back
-out the way you came → exposed again. No transition machinery; it's one
-continuous world with marked interior segments.
+The world is **vertically stacked**: the exterior surface on top, an interior
+playspace **below it**. A doorway / cavern mouth on the exterior walk line is the
+**seam** between the two. Walking into it triggers a **downward camera pan** — the
+exterior scrolls up out of frame, the interior comes up from below, and once
+inside the exterior is no longer viewable. Walk back to the exit → the camera pans
+**up** and you're back outside. **The pan IS the transition** — continuous motion,
+no hard cut, no load screen (conceptually like the stargate warp: an animated
+camera transform, NOT a scene swap — same scene, same canvas, same walk-line
+model, just a camera Y move + a "which band am I in" check).
+
+Inside is **its own horizontal walk space**, sized by interior type:
+
+- **Cavern / cave** — sprawling, explorable left/right (mining depth, branches).
+- **Building** — small, contained (loot, a haven/hub, a quick duck-in).
 
 This turns exposure from "race a timer" into "manage your route between
-shelters" — the moment-to-moment richness, from one drain value + safe/unsafe
+shelters" — moment-to-moment richness from one drain value + stacked safe/unsafe
 spaces.
 
 **Shelter depends on interior type** (one `shelterFactor` multiplying the drain):
@@ -53,13 +61,13 @@ shelterFactor:  exterior         = 1.0   (full exposure)
 
 So a cave buys you time; a sealed building fully stops the clock (a place to
 breathe, regroup, maybe a base/hub later). **Helmet** (see [[Surface Survival]])
-follows the same logic: on in the exterior and in caves, off in a sealed interior
-where it's safe.
+follows the same logic: on in the exterior and in caves, off in a sealed interior.
+The "which band am I in" check (set by the camera Y / which stacked space you're
+in) is what drives both `shelterFactor` and the helmet.
 
 Interiors are also _where the good stuff is_ — caverns to mine, buildings to
-loot — so the player is pulled into them both for shelter AND reward, which is
-the natural pacing: dash from the exposed open into a cavern, mine, catch your
-breath, push on.
+loot — so the player is pulled below both for shelter AND reward: dash from the
+exposed open down into a cavern, mine, catch your breath, push on.
 
 ---
 
@@ -88,7 +96,8 @@ band test as planets, a contained first world to learn on.
 - **Exposure model** — specced in [[Surface Survival]] (hostility → temp/O₂
   readouts → drain); `shelterFactor` above is the interior hook into that drain.
 - **NOT built:** mining, material/loot-as-objective (vs combat drop), interiors
-  (doorways + sheltered stretches + backdrop swap), extraction (haul-out +
+  (doorway seam + downward camera pan + stacked interior playspace), extraction
+  (haul-out +
   lose-on-death), the moon-interior start.
 
 ---
@@ -100,9 +109,10 @@ band test as planets, a contained first world to learn on.
 - **Extraction point:** return to the landed ship (already in the scene at level
   start)? A separate extract beacon? What exactly is lost on death — the run's
   haul only, or carried inventory too (ties [[Starfarers]] permadeath)?
-- **Interior generation:** procedural along the walk line (doorways at seeded
-  points), or authored set-pieces? How deep do interiors go (a short stretch vs a
-  branching space)?
+- **Interior generation:** doorway seams at seeded points on the exterior line,
+  with procedural interior spaces below — or authored set-pieces? How big does the
+  interior playspace get (a small building vs a sprawling branching cavern), and
+  is its size/shape seeded from the doorway?
 - **What's inside drives the pull** — caverns = mineable, buildings = loot/hub.
   Confirm the reward split so shelter and reward reinforce each other.
 - **Threats inside vs outside** — do enemies/creatures follow you in, or are
