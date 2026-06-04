@@ -93,6 +93,7 @@ band test as planets, a contained first world to learn on.
   seed of loot/material collection — extend it from combat-drops to placed
   surface salvage + mined materials.
 - **Combat** — enemies, weapons, the full ground-combat layer (the threat cost).
+  Design direction (drag-to-aim ranged + fodder/boss enemies) in [[Ground Combat]].
 - **Exposure model** — specced in [[Surface Survival]] (hostility → temp/O₂
   readouts → drain); `shelterFactor` above is the interior hook into that drain.
 - **NOT built:** mining, material/loot-as-objective (vs combat drop), interiors
