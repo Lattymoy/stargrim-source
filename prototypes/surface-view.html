@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <title>Stargrim — top-down surface view</title>
+    <title>Stargrim — planet traversal</title>
     <style>
       * {
         margin: 0;
@@ -49,7 +49,7 @@
         border: 1px solid #243044;
         border-radius: 5px;
         padding: 4px 10px;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.06em;
       }
       #hud .tag b {
         color: #ffd27a;
@@ -82,7 +82,7 @@
   <body>
     <canvas id="view"></canvas>
     <div id="hud">
-      <span class="tag">PLANET: <b id="ptag">—</b> · drag to move</span>
+      <span class="tag"><b id="ptag">—</b> · <span id="coord">0,0</span></span>
     </div>
     <div class="btnrow">
       <button id="nextBtn">NEXT PLANET ▷</button>
@@ -92,16 +92,17 @@
     <script type="module">
       'use strict';
       // ─────────────────────────────────────────────────────────────────────
-      // Top-down surface VIEW. A planet-type plane built from the game's real
-      // surface ramps (src/space/celestial/palette.js + surfaceScene). The floor
-      // is baked once per type/seed; lava glow + embers + the player animate live.
-      // This is the VIEW piece — the overhead rover sprite + combat come next.
+      // PLANET TRAVERSAL — limitless top-down plane. The world is chunked into
+      // world-anchored tiles (seamless fbm + per-tile features), baked once and
+      // cached; the camera follows the buggy. The buggy is a side-profile sprite
+      // that drives freely, leaves persistent wheel tracks (retrace your path),
+      // and kicks dust. Biomes reuse the game's real surface ramps.
+      // Next pieces: ship-entry drop-off cinematic, then the cave-mouth seam.
       // ─────────────────────────────────────────────────────────────────────
       const cv = document.getElementById('view');
       const ctx = cv.getContext('2d');
       ctx.imageSmoothingEnabled = false;
 
-      // canonical surface ramps (deep → rim), lifted from the celestial palette
       const PLANETS = [
         {
           name: 'LUNAR',
@@ -149,23 +150,10 @@
           flora: ['#3a1846', '#54286e', '#7a3a9c', '#cc84e4'],
         },
       ];
-
-      // sun direction (top-down): light from the upper-left
       const SUN = { x: -0.7, y: -0.7 };
+      const TILE = 96; // world texels per tile
 
-      let W = 0,
-        H = 0,
-        PS = 3, // pixel scale (texels -> screen px)
-        BW = 0,
-        BH = 0;
-      const floor = document.createElement('canvas');
-      const fctx = floor.getContext('2d');
-      let SEED = 1;
-      let planetIdx = 0;
-      let lava = []; // crack segments for animated glow (scorched)
-      let embers = [];
-
-      // ── seeded rng + value-noise ──
+      // ── seeded rng + value-noise (world-anchored, seamless across tiles) ──
       function rng(seed) {
         let a = seed >>> 0;
         return () => {
@@ -206,145 +194,165 @@
         parseInt(h.slice(5, 7), 16),
       ];
 
-      // ── bake the planet floor into the `floor` buffer (BW×BH texels) ──
-      function buildFloor() {
+      // ── world / camera / buggy state ──
+      let SEED = 1,
+        planetIdx = 0;
+      const cam = { x: 0, y: 0 };
+      const buggy = { x: 0, y: 0, vx: 0, vy: 0, facing: 1, wheelRot: 0, bob: 0 };
+      const tracks = []; // world points {x,y,a} the buggy has driven through
+      const dust = [];
+      const tileCache = new Map(); // "tx,ty" -> canvas
+
+      // ── bake one world tile (seamless base mottle + per-tile features) ──
+      function bakeTile(tx, ty) {
         const P = PLANETS[planetIdx];
         const ramp = P.ramp.map(hex);
-        const r = rng(SEED + planetIdx * 7919);
-        floor.width = BW;
-        floor.height = BH;
+        const cssRamp = P.ramp;
+        const c = document.createElement('canvas');
+        c.width = TILE;
+        c.height = TILE;
+        const g = c.getContext('2d');
+        const wx0 = tx * TILE,
+          wy0 = ty * TILE;
 
-        // base mottle via fbm, with a gentle upper-left sun gradient baked in
-        const img = fctx.createImageData(BW, BH);
+        const img = g.createImageData(TILE, TILE);
         const d = img.data;
-        for (let y = 0; y < BH; y++) {
-          for (let x = 0; x < BW; x++) {
-            let n = fbm(x * 0.05, y * 0.05, SEED + planetIdx);
-            // sun gradient: brighter toward the upper-left
-            const g = 1 - (x / BW) * 0.18 - (y / BH) * 0.22;
-            n = Math.max(0, Math.min(0.999, n * 0.85 + 0.08));
-            let idx = Math.floor(n * (ramp.length - 1.0));
+        for (let y = 0; y < TILE; y++) {
+          for (let x = 0; x < TILE; x++) {
+            const wx = wx0 + x,
+              wy = wy0 + y;
+            let n = fbm(wx * 0.018, wy * 0.018, SEED + planetIdx);
+            n = Math.max(0, Math.min(0.999, n * 0.9 + 0.05));
+            const sh = 1 + (vnoise(wx * 0.5, wy * 0.5, 3) - 0.5) * 0.06;
+            let idx = Math.floor(n * (ramp.length - 1));
             idx = Math.max(0, Math.min(ramp.length - 1, idx));
-            const c = ramp[idx];
-            const i = (y * BW + x) * 4;
-            d[i] = Math.min(255, c[0] * g + 6);
-            d[i + 1] = Math.min(255, c[1] * g + 6);
-            d[i + 2] = Math.min(255, c[2] * g + 6);
+            const col = ramp[idx];
+            const i = (y * TILE + x) * 4;
+            d[i] = Math.min(255, col[0] * sh);
+            d[i + 1] = Math.min(255, col[1] * sh);
+            d[i + 2] = Math.min(255, col[2] * sh);
             d[i + 3] = 255;
           }
         }
-        fctx.putImageData(img, 0, 0);
+        g.putImageData(img, 0, 0);
 
-        // ── biome features (vector draws over the mottle) ──
-        lava = [];
-        embers = [];
-        const cssRamp = P.ramp;
-
+        const r = rng((hash(tx, ty, SEED + planetIdx * 131) * 1e9) | 0);
         if (P.feature === 'craters') {
-          const n = 7 + Math.floor(r() * 5);
+          const n = 1 + Math.floor(r() * 3);
           for (let k = 0; k < n; k++) {
-            const cx = r() * BW,
-              cy = r() * BH,
-              rad = 4 + r() * 9;
-            fctx.fillStyle = cssRamp[1];
-            fctx.beginPath();
-            fctx.arc(cx, cy, rad, 0, 6.283);
-            fctx.fill();
-            fctx.fillStyle = cssRamp[0];
-            fctx.beginPath();
-            fctx.arc(cx - SUN.x * rad * 0.3, cy - SUN.y * rad * 0.3, rad * 0.62, 0, 6.283);
-            fctx.fill();
-            // sun-lit rim arc
-            fctx.strokeStyle = cssRamp[5];
-            fctx.lineWidth = 1;
-            fctx.beginPath();
-            fctx.arc(cx, cy, rad, Math.atan2(SUN.y, SUN.x) - 1.1, Math.atan2(SUN.y, SUN.x) + 1.1);
-            fctx.stroke();
+            const cx = r() * TILE,
+              cy = r() * TILE,
+              rad = 5 + r() * 11;
+            g.fillStyle = cssRamp[1];
+            g.beginPath();
+            g.arc(cx, cy, rad, 0, 6.283);
+            g.fill();
+            g.fillStyle = cssRamp[0];
+            g.beginPath();
+            g.arc(cx - SUN.x * rad * 0.3, cy - SUN.y * rad * 0.3, rad * 0.62, 0, 6.283);
+            g.fill();
+            g.strokeStyle = cssRamp[5];
+            g.lineWidth = 1;
+            g.beginPath();
+            g.arc(cx, cy, rad, Math.atan2(SUN.y, SUN.x) - 1.1, Math.atan2(SUN.y, SUN.x) + 1.1);
+            g.stroke();
           }
         } else if (P.feature === 'dunes') {
-          // wind ripples: sinusoidal light/dark bands warped by noise
-          for (let y = 0; y < BH; y++) {
-            const warp = Math.sin(y * 0.18 + vnoise(0, y * 0.1, SEED) * 4) * 0.5 + 0.5;
-            fctx.fillStyle = warp > 0.6 ? cssRamp[4] : warp < 0.3 ? cssRamp[2] : null;
-            if (fctx.fillStyle) fctx.fillRect(0, y, BW, 1);
+          for (let y = 0; y < TILE; y++) {
+            const wy = wy0 + y;
+            const warp = Math.sin(wy * 0.16 + vnoise(0, wy * 0.09, SEED) * 4) * 0.5 + 0.5;
+            if (warp > 0.62) {
+              g.fillStyle = cssRamp[4];
+              g.globalAlpha = 0.5;
+              g.fillRect(0, y, TILE, 1);
+            } else if (warp < 0.3) {
+              g.fillStyle = cssRamp[2];
+              g.globalAlpha = 0.5;
+              g.fillRect(0, y, TILE, 1);
+            }
+            g.globalAlpha = 1;
           }
         } else if (P.feature === 'ice') {
-          // pale sheet patches + thin bright cracks
-          for (let k = 0; k < 10; k++) {
-            fctx.globalAlpha = 0.3;
-            fctx.fillStyle = cssRamp[4];
-            fctx.beginPath();
-            fctx.ellipse(r() * BW, r() * BH, 8 + r() * 16, 5 + r() * 10, r() * 3, 0, 6.283);
-            fctx.fill();
-            fctx.globalAlpha = 1;
+          for (let k = 0; k < 4; k++) {
+            g.globalAlpha = 0.28;
+            g.fillStyle = cssRamp[4];
+            g.beginPath();
+            g.ellipse(r() * TILE, r() * TILE, 8 + r() * 18, 5 + r() * 11, r() * 3, 0, 6.283);
+            g.fill();
+            g.globalAlpha = 1;
           }
-          fctx.strokeStyle = cssRamp[5];
-          fctx.lineWidth = 1;
-          for (let k = 0; k < 7; k++) {
-            let x = r() * BW,
-              y = r() * BH,
+          g.strokeStyle = cssRamp[5];
+          g.lineWidth = 1;
+          for (let k = 0; k < 3; k++) {
+            let x = r() * TILE,
+              y = r() * TILE,
               a = r() * 6.283;
-            fctx.beginPath();
-            fctx.moveTo(x, y);
-            for (let s = 0; s < 14; s++) {
+            g.beginPath();
+            g.moveTo(x, y);
+            for (let s = 0; s < 12; s++) {
               a += (r() - 0.5) * 0.9;
               x += Math.cos(a) * 5;
               y += Math.sin(a) * 5;
-              fctx.lineTo(x, y);
+              g.lineTo(x, y);
             }
-            fctx.stroke();
+            g.stroke();
           }
         } else if (P.feature === 'lava') {
-          // branching cracks: bake the dark fissure, store segments for live glow
-          fctx.strokeStyle = cssRamp[0];
-          fctx.lineWidth = 2;
           const grow = (x, y, a, depth) => {
-            for (let s = 0; s < 10 && depth >= 0; s++) {
+            for (let s = 0; s < 9 && depth >= 0; s++) {
               const nx = x + Math.cos(a) * 5,
                 ny = y + Math.sin(a) * 5;
-              fctx.beginPath();
-              fctx.moveTo(x, y);
-              fctx.lineTo(nx, ny);
-              fctx.stroke();
-              lava.push({ x0: x, y0: y, x1: nx, y1: ny });
+              g.strokeStyle = cssRamp[0];
+              g.lineWidth = 2;
+              g.beginPath();
+              g.moveTo(x, y);
+              g.lineTo(nx, ny);
+              g.stroke();
+              g.strokeStyle = P.accent;
+              g.lineWidth = 1;
+              g.globalAlpha = 0.7;
+              g.beginPath();
+              g.moveTo(x, y);
+              g.lineTo(nx, ny);
+              g.stroke();
+              g.globalAlpha = 1;
               x = nx;
               y = ny;
               a += (r() - 0.5) * 0.7;
               if (r() < 0.12 && depth > 0) grow(x, y, a + (r() - 0.5) * 1.6, depth - 1);
             }
           };
-          for (let k = 0; k < 5; k++) grow(r() * BW, r() * BH, r() * 6.283, 1);
+          for (let k = 0; k < 2; k++) grow(r() * TILE, r() * TILE, r() * 6.283, 1);
         } else if (P.feature === 'flora') {
           const fl = P.flora;
-          for (let k = 0; k < 90; k++) {
-            const cx = r() * BW,
-              cy = r() * BH;
-            const cluster = 2 + Math.floor(r() * 5);
+          for (let k = 0; k < 40; k++) {
+            const cx = r() * TILE,
+              cy = r() * TILE,
+              cluster = 2 + Math.floor(r() * 5);
             for (let j = 0; j < cluster; j++) {
-              fctx.fillStyle = fl[Math.floor(r() * fl.length)];
-              fctx.fillRect(cx + (r() - 0.5) * 7, cy + (r() - 0.5) * 7, 1 + (r() < 0.3 ? 1 : 0), 1);
+              g.fillStyle = fl[Math.floor(r() * fl.length)];
+              g.fillRect(cx + (r() - 0.5) * 7, cy + (r() - 0.5) * 7, 1, 1);
             }
           }
         }
 
-        // scattered top-down boulders (all types): lit top-left, shadow bottom-right
-        const rocks = P.feature === 'flora' ? 5 : 9;
+        const rocks = P.feature === 'flora' ? 1 : 3;
         for (let k = 0; k < rocks; k++) {
-          const cx = r() * BW,
-            cy = r() * BH,
+          const cx = r() * TILE,
+            cy = r() * TILE,
             rw = 2 + r() * 4,
             rh = rw * (0.7 + r() * 0.4);
-          fctx.fillStyle = 'rgba(0,0,0,0.28)';
-          fctx.beginPath();
-          fctx.ellipse(cx - SUN.x * 2, cy - SUN.y * 2 + rh * 0.4, rw * 1.1, rh * 0.7, 0, 0, 6.283);
-          fctx.fill();
-          fctx.fillStyle = cssRamp[1];
-          fctx.beginPath();
-          fctx.ellipse(cx, cy, rw, rh, 0, 0, 6.283);
-          fctx.fill();
-          fctx.fillStyle = cssRamp[4];
-          fctx.beginPath();
-          fctx.ellipse(
+          g.fillStyle = 'rgba(0,0,0,0.28)';
+          g.beginPath();
+          g.ellipse(cx - SUN.x * 2, cy - SUN.y * 2 + rh * 0.4, rw * 1.1, rh * 0.7, 0, 0, 6.283);
+          g.fill();
+          g.fillStyle = cssRamp[1];
+          g.beginPath();
+          g.ellipse(cx, cy, rw, rh, 0, 0, 6.283);
+          g.fill();
+          g.fillStyle = cssRamp[4];
+          g.beginPath();
+          g.ellipse(
             cx + SUN.x * rw * 0.4,
             cy + SUN.y * rh * 0.4,
             rw * 0.55,
@@ -353,149 +361,309 @@
             0,
             6.283,
           );
-          fctx.fill();
+          g.fill();
         }
-
-        // fine grit
-        for (let k = 0; k < BW * BH * 0.01; k++) {
-          fctx.fillStyle = r() < 0.5 ? cssRamp[0] : cssRamp[5];
-          fctx.globalAlpha = 0.5;
-          fctx.fillRect(r() * BW, r() * BH, 1, 1);
+        return c;
+      }
+      function getTile(tx, ty) {
+        const key = tx + ',' + ty;
+        let c = tileCache.get(key);
+        if (!c) {
+          c = bakeTile(tx, ty);
+          tileCache.set(key, c);
         }
-        fctx.globalAlpha = 1;
-
-        document.getElementById('ptag').textContent = P.name;
+        return c;
+      }
+      function pruneTiles() {
+        if (tileCache.size < 80) return;
+        const ctx0 = Math.floor(cam.x / TILE),
+          cty0 = Math.floor(cam.y / TILE);
+        for (const key of tileCache.keys()) {
+          const [tx, ty] = key.split(',').map(Number);
+          if (Math.abs(tx - ctx0) > 5 || Math.abs(ty - cty0) > 7) tileCache.delete(key);
+        }
       }
 
-      // ── player marker (placeholder top-down vehicle; overhead Warthog later) ──
-      const player = { x: 0, y: 0, vx: 0, vy: 0, ang: 0 };
-      function drawPlayer(g) {
-        // g is the per-frame buffer ctx; draw in texel space
-        g.save();
-        g.translate(player.x, player.y);
-        g.rotate(player.ang);
-        g.fillStyle = 'rgba(0,0,0,0.30)';
-        g.fillRect(-6, -3, 13, 7);
-        g.fillStyle = '#1c1f26'; // wheels
-        for (const wy of [-4, 4]) for (const wx of [-4, 3]) g.fillRect(wx, wy - 1, 3, 3);
-        g.fillStyle = '#7d6f4e'; // hull
-        g.fillRect(-5, -3, 11, 6);
-        g.fillStyle = '#998a63';
-        g.fillRect(-5, -3, 11, 2);
-        g.fillStyle = '#404238'; // turret
-        g.fillRect(-1, -1, 3, 3);
-        g.fillStyle = '#5b5e50';
-        g.fillRect(2, 0, 4, 1); // barrel
-        g.restore();
-      }
-
-      // ── frame ──
+      // ── buggy: side-profile, ground-up redesign for this scale ──
+      const BUG = {
+        frame: ['#1d1e24', '#3a3d45', '#5a5f6b', '#7e8694'],
+        body: ['#6e3a16', '#8f4f1e', '#b86a2e', '#e0995a'],
+        tire: ['#131419', '#23262d'],
+        tread: '#0c0d10',
+        rim: ['#33363d', '#565b66', '#868d9b'],
+        driver: ['#26303f', '#3c4a5e'],
+        visor: '#8fd8e8',
+        light: '#ffe6a0',
+        glow: 'rgba(255,228,150,0.4)',
+      };
+      let BW = 0,
+        BH = 0,
+        PS = 3;
       const frame = document.createElement('canvas');
       const gctx = frame.getContext('2d');
       gctx.imageSmoothingEnabled = false;
+
+      function drawBuggy(g, sx, sy) {
+        const f = buggy.facing;
+        g.save();
+        g.translate(Math.round(sx), Math.round(sy - buggy.bob));
+        g.scale(f, 1);
+        const P = (x, y, c) => {
+          g.fillStyle = c;
+          g.fillRect(Math.round(x), Math.round(-y), 1, 1);
+        };
+        const R = (x, y, w, h, c) => {
+          g.fillStyle = c;
+          g.fillRect(Math.round(x), Math.round(-(y + h) + 1), w, h);
+        };
+        const wr = 4,
+          rearX = -5,
+          frontX = 5,
+          cyw = wr;
+
+        function wheel(cx) {
+          const rot = buggy.wheelRot;
+          for (let dy = -wr; dy <= wr; dy++)
+            for (let dx = -wr; dx <= wr; dx++) {
+              const d = Math.hypot(dx, dy);
+              if (d > wr) continue;
+              const lit = dx + dy < -d * 0.3;
+              if (d > wr - 1) P(cx + dx, cyw + dy, BUG.tire[0]);
+              else if (d > wr * 0.5) P(cx + dx, cyw + dy, lit ? BUG.tire[1] : BUG.tire[0]);
+              else if (d > wr * 0.34) P(cx + dx, cyw + dy, lit ? BUG.rim[2] : BUG.rim[1]);
+              else P(cx + dx, cyw + dy, d < 1 ? BUG.rim[2] : BUG.rim[0]);
+            }
+          for (let k = 0; k < 6; k++) {
+            const a = rot + (k * Math.PI) / 3;
+            P(cx + Math.cos(a) * (wr - 0.3), cyw + Math.sin(a) * (wr - 0.3), BUG.tread);
+          }
+          P(cx + Math.cos(rot) * 2, cyw + Math.sin(rot) * 2, BUG.rim[1]);
+          P(cx - Math.cos(rot) * 2, cyw - Math.sin(rot) * 2, BUG.rim[1]);
+          P(cx, cyw, BUG.rim[2]);
+        }
+
+        for (const wx of [rearX, frontX]) {
+          P(wx, cyw + 2, BUG.frame[1]);
+          P(wx + (wx < 0 ? 1 : -1), cyw + 3, BUG.frame[1]);
+        }
+        wheel(rearX);
+        wheel(frontX);
+
+        R(-7, 5, 14, 1, BUG.frame[1]); // lower rail
+        R(-6, 6, 12, 1, BUG.frame[0]); // floor pan
+        // rear engine + intake + exhaust
+        R(-8, 6, 4, 4, BUG.body[1]);
+        R(-8, 9, 4, 1, BUG.body[3]);
+        R(-7, 10, 2, 1, BUG.frame[2]);
+        R(-9, 6, 1, 2, BUG.frame[2]);
+        P(-9, 6, BUG.frame[0]);
+        // cockpit + seat + driver
+        R(-3, 6, 7, 1, BUG.body[2]);
+        R(-3, 7, 1, 4, BUG.body[1]);
+        R(-1, 7, 3, 3, BUG.driver[1]);
+        R(-1, 9, 3, 1, BUG.driver[0]);
+        g.fillStyle = BUG.driver[0];
+        g.beginPath();
+        g.arc(0.5, -11.5, 1.6, 0, 6.283);
+        g.fill();
+        P(1, 11, BUG.visor);
+        // roll cage
+        R(-3, 7, 1, 6, BUG.frame[2]);
+        R(4, 7, 1, 5, BUG.frame[2]);
+        R(-3, 12, 8, 1, BUG.frame[3]);
+        for (let i = 0; i < 5; i++) P(-3 + i, 7 + i, BUG.frame[1]);
+        // nose + bumper + headlight
+        R(5, 5, 4, 2, BUG.body[2]);
+        R(7, 6, 2, 1, BUG.body[3]);
+        P(9, 5, BUG.frame[2]);
+        P(9, 6, BUG.frame[2]);
+        g.fillStyle = BUG.glow;
+        g.beginPath();
+        g.arc(8, -6, 2.4, 0, 6.283);
+        g.fill();
+        P(8, 6, BUG.light);
+        g.restore();
+      }
+
+      // ── physics + camera ──
+      const joy = { x: 0, y: 0 };
       let last = performance.now();
       function loop(t) {
         const dt = Math.min(50, t - last) / 1000;
         last = t;
 
-        // movement
-        player.vx += (joy.x * 60 - player.vx) * Math.min(1, dt * 10);
-        player.vy += (joy.y * 60 - player.vy) * Math.min(1, dt * 10);
-        player.x += player.vx * dt;
-        player.y += player.vy * dt;
-        player.x = Math.max(8, Math.min(BW - 8, player.x));
-        player.y = Math.max(8, Math.min(BH - 8, player.y));
-        if (Math.hypot(player.vx, player.vy) > 4) player.ang = Math.atan2(player.vy, player.vx);
-
-        // compose frame
-        gctx.drawImage(floor, 0, 0);
-
-        // animated lava glow + embers (scorched)
-        if (PLANETS[planetIdx].feature === 'lava') {
-          const pulse = 0.55 + 0.45 * Math.sin(t * 0.004);
-          gctx.save();
-          gctx.globalCompositeOperation = 'lighter';
-          gctx.strokeStyle = PLANETS[planetIdx].accent;
-          gctx.globalAlpha = 0.35 * pulse;
-          gctx.lineWidth = 1;
-          for (const s of lava) {
-            gctx.beginPath();
-            gctx.moveTo(s.x0, s.y0);
-            gctx.lineTo(s.x1, s.y1);
-            gctx.stroke();
-          }
-          gctx.restore();
-          // embers
-          if (Math.random() < 0.5 && lava.length) {
-            const s = lava[(Math.random() * lava.length) | 0];
-            embers.push({ x: s.x0, y: s.y0, vy: -6 - Math.random() * 8, life: 1 });
-          }
-          gctx.globalCompositeOperation = 'lighter';
-          for (const e of embers) {
-            e.y += e.vy * dt;
-            e.life -= dt * 1.2;
-            gctx.globalAlpha = Math.max(0, e.life) * 0.8;
-            gctx.fillStyle = PLANETS[planetIdx].accent;
-            gctx.fillRect(e.x | 0, e.y | 0, 1, 1);
-          }
-          gctx.globalAlpha = 1;
-          gctx.globalCompositeOperation = 'source-over';
-          embers = embers.filter((e) => e.life > 0);
+        const ACCEL = 280,
+          MAX = 150,
+          FRIC = 2.6;
+        buggy.vx += joy.x * ACCEL * dt;
+        buggy.vy += joy.y * ACCEL * dt;
+        const sp0 = Math.hypot(buggy.vx, buggy.vy);
+        if (sp0 > MAX) {
+          buggy.vx *= MAX / sp0;
+          buggy.vy *= MAX / sp0;
         }
+        const fr = Math.max(0, 1 - FRIC * dt * (joy.x || joy.y ? 0.4 : 1));
+        buggy.vx *= fr;
+        buggy.vy *= fr;
+        buggy.x += buggy.vx * dt;
+        buggy.y += buggy.vy * dt;
+        const speed = Math.hypot(buggy.vx, buggy.vy);
+        if (Math.abs(buggy.vx) > 6) buggy.facing = buggy.vx > 0 ? 1 : -1;
+        buggy.wheelRot += ((speed * dt) / 4) * buggy.facing;
+        const rough = fbm(buggy.x * 0.06, buggy.y * 0.06, 5) - 0.5;
+        buggy.bob =
+          Math.sin(t * 0.02) * Math.min(1, speed / 80) * 0.8 +
+          rough * Math.min(1, speed / 60) * 1.2;
 
-        drawPlayer(gctx);
+        const lastT = tracks[tracks.length - 1];
+        if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
+          tracks.push({ x: buggy.x, y: buggy.y, a: Math.atan2(buggy.vy, buggy.vx) });
+          if (tracks.length > 5000) tracks.shift();
+        }
+        if (speed > 30 && Math.random() < speed / 200) {
+          const rx = buggy.x - buggy.facing * 5;
+          dust.push({
+            x: rx,
+            y: buggy.y + 1,
+            vx: -buggy.facing * 8 + (Math.random() - 0.5) * 14,
+            vy: (Math.random() - 0.5) * 14 - 4,
+            life: 0.6 + Math.random() * 0.4,
+            age: 0,
+          });
+        }
+        for (const p of dust) {
+          p.age += dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.92;
+          p.vy *= 0.92;
+        }
+        for (let i = dust.length - 1; i >= 0; i--)
+          if (dust[i].age >= dust[i].life) dust.splice(i, 1);
 
-        // upscale crisp
-        ctx.fillStyle = '#05060a';
-        ctx.fillRect(0, 0, cv.width, cv.height);
-        ctx.drawImage(frame, 0, 0, BW, BH, 0, 0, cv.width, cv.height);
+        const lookX = buggy.vx * 0.35,
+          lookY = buggy.vy * 0.35;
+        cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
+        cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
+
+        render();
         requestAnimationFrame(loop);
       }
 
-      // ── input: drag anywhere to move (floating joystick) ──
-      const joy = { x: 0, y: 0 };
+      function render() {
+        const ox = cam.x - BW / 2,
+          oy = cam.y - BH / 2;
+        const tx0 = Math.floor(ox / TILE),
+          tx1 = Math.floor((ox + BW) / TILE);
+        const ty0 = Math.floor(oy / TILE),
+          ty1 = Math.floor((oy + BH) / TILE);
+        for (let ty = ty0; ty <= ty1; ty++)
+          for (let tx = tx0; tx <= tx1; tx++)
+            gctx.drawImage(getTile(tx, ty), Math.round(tx * TILE - ox), Math.round(ty * TILE - oy));
+        pruneTiles();
+
+        const trackCol =
+          PLANETS[planetIdx].feature === 'lava' ? 'rgba(0,0,0,0.30)' : 'rgba(0,0,0,0.22)';
+        gctx.fillStyle = trackCol;
+        for (let i = 1; i < tracks.length; i++) {
+          const p = tracks[i];
+          const bx = p.x - ox,
+            by = p.y - oy;
+          if (bx < -4 || bx > BW + 4 || by < -4 || by > BH + 4) continue;
+          const nx = Math.cos(p.a + Math.PI / 2) * 2.2,
+            ny = Math.sin(p.a + Math.PI / 2) * 2.2;
+          gctx.fillRect(Math.round(bx + nx), Math.round(by + ny), 1, 1);
+          gctx.fillRect(Math.round(bx - nx), Math.round(by - ny), 1, 1);
+        }
+
+        for (const p of dust) {
+          const bx = p.x - ox,
+            by = p.y - oy,
+            k = 1 - p.age / p.life;
+          gctx.globalAlpha = k * 0.55;
+          gctx.fillStyle = PLANETS[planetIdx].accent;
+          const s = 1 + (k > 0.6 ? 1 : 0);
+          gctx.fillRect(Math.round(bx), Math.round(by), s, s);
+        }
+        gctx.globalAlpha = 1;
+
+        const sx = buggy.x - ox,
+          sy = buggy.y - oy;
+        gctx.fillStyle = 'rgba(0,0,0,0.32)';
+        gctx.beginPath();
+        gctx.ellipse(sx, sy + 1, 8, 2.4, 0, 0, 6.283);
+        gctx.fill();
+        drawBuggy(gctx, sx, sy);
+
+        ctx.fillStyle = '#05060a';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(frame, 0, 0, BW, BH, 0, 0, cv.width, cv.height);
+
+        document.getElementById('coord').textContent =
+          `${Math.round(buggy.x)},${Math.round(buggy.y)}`;
+      }
+
+      // ── input: drag anywhere = floating joystick ──
       let touchId = null,
-        ox = 0,
-        oy = 0;
-      function down(id, x, y) {
+        jx0 = 0,
+        jy0 = 0;
+      function jdown(id, x, y) {
         touchId = id;
-        ox = x;
-        oy = y;
+        jx0 = x;
+        jy0 = y;
       }
-      function move(x, y) {
-        const dx = x - ox,
-          dy = y - oy,
-          r = 46;
-        joy.x = Math.max(-1, Math.min(1, dx / r));
-        joy.y = Math.max(-1, Math.min(1, dy / r));
+      function jmove(x, y) {
+        const r = 46;
+        joy.x = Math.max(-1, Math.min(1, (x - jx0) / r));
+        joy.y = Math.max(-1, Math.min(1, (y - jy0) / r));
       }
-      function up() {
+      function jup() {
         touchId = null;
         joy.x = 0;
         joy.y = 0;
       }
       cv.addEventListener('touchstart', (e) => {
-        const t = e.changedTouches[0];
-        down(t.identifier, t.clientX, t.clientY);
+        const tt = e.changedTouches[0];
+        jdown(tt.identifier, tt.clientX, tt.clientY);
       });
       cv.addEventListener('touchmove', (e) => {
-        for (const t of e.changedTouches) if (t.identifier === touchId) move(t.clientX, t.clientY);
+        for (const tt of e.changedTouches)
+          if (tt.identifier === touchId) jmove(tt.clientX, tt.clientY);
         e.preventDefault();
       });
-      cv.addEventListener('touchend', up);
-      cv.addEventListener('mousedown', (e) => down(-1, e.clientX, e.clientY));
+      cv.addEventListener('touchend', jup);
+      cv.addEventListener('mousedown', (e) => jdown(-1, e.clientX, e.clientY));
       cv.addEventListener('mousemove', (e) => {
-        if (touchId === -1) move(e.clientX, e.clientY);
+        if (touchId === -1) jmove(e.clientX, e.clientY);
       });
-      cv.addEventListener('mouseup', up);
+      cv.addEventListener('mouseup', jup);
+      window.addEventListener('keydown', (e) => {
+        const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
+          e.key
+        ];
+        if (k) {
+          joy.x = k[0];
+          joy.y = k[1];
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.key.startsWith('Arrow')) {
+          joy.x = 0;
+          joy.y = 0;
+        }
+      });
 
       document.getElementById('nextBtn').onclick = () => {
         planetIdx = (planetIdx + 1) % PLANETS.length;
-        buildFloor();
+        tileCache.clear();
+        dust.length = 0;
+        document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
       };
       document.getElementById('seedBtn').onclick = () => {
         SEED = (Math.random() * 1e9) | 0;
-        buildFloor();
+        tileCache.clear();
+        tracks.length = 0;
+        dust.length = 0;
       };
 
       function resize() {
@@ -503,21 +671,15 @@
         cv.width = Math.round(cv.clientWidth * dpr);
         cv.height = Math.round(cv.clientHeight * dpr);
         ctx.imageSmoothingEnabled = false;
-        W = cv.clientWidth;
-        H = cv.clientHeight;
-        BW = Math.ceil((W / PS) * dpr);
-        BH = Math.ceil((H / PS) * dpr);
+        BW = Math.ceil((cv.clientWidth / PS) * dpr);
+        BH = Math.ceil((cv.clientHeight / PS) * dpr);
         frame.width = BW;
         frame.height = BH;
         gctx.imageSmoothingEnabled = false;
-        if (!player.x) {
-          player.x = BW / 2;
-          player.y = BH / 2;
-        }
-        buildFloor();
       }
       window.addEventListener('resize', resize);
       resize();
+      document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
       requestAnimationFrame(loop);
     </script>
   </body>
