@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim — Inventory Prototype</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        background: #05060c;
+        color: #aeb8d0;
+        font-family: ui-monospace, monospace;
+        -webkit-text-size-adjust: 100%;
+        overflow: hidden;
+        touch-action: none;
+      }
+      header {
+        padding: 10px 12px 6px;
+        border-bottom: 1px solid #16203a;
+      }
+      header h1 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #cdd7ee;
+      }
+      header p {
+        font-size: 11px;
+        color: #5f6b88;
+        margin-top: 2px;
+      }
+      .wrap {
+        padding: 12px;
+      }
+      .stage {
+        width: 100%;
+        display: block;
+        background: #0a0c14;
+        border: 1px solid #16203a;
+        border-radius: 4px;
+        touch-action: none;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+        align-items: center;
+      }
+      .tray-label,
+      .ctl-label {
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        color: #5f6b88;
+        width: 100%;
+        margin-top: 6px;
+      }
+      .chip {
+        font-size: 11px;
+        color: #cdd7ee;
+        background: #11182b;
+        border: 1px solid #233152;
+        border-radius: 3px;
+        padding: 6px 9px;
+        cursor: grab;
+        user-select: none;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        touch-action: none;
+      }
+      .chip .dim {
+        color: #5f6b88;
+        font-size: 10px;
+      }
+      .chip .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+      }
+      .btn {
+        font-size: 11px;
+        color: #cdd7ee;
+        background: #161d31;
+        border: 1px solid #2a3552;
+        border-radius: 3px;
+        padding: 6px 12px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .btn:active {
+        background: #213050;
+      }
+      .hint {
+        font-size: 10px;
+        color: #4a5575;
+        margin-top: 8px;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>STARGRIM · INVENTORY PROTOTYPE</h1>
+      <p>Grid-inventory feel pass — one backpack container. Tap a chip to auto-pack, or drag it in.</p>
+    </header>
+    <div class="wrap">
+      <canvas id="stage" class="stage"></canvas>
+
+      <div class="tray-label">LOOT — tap to auto-pack · drag onto grid to place</div>
+      <div class="row" id="tray"></div>
+
+      <div class="ctl-label">CONTROLS</div>
+      <div class="row">
+        <div class="btn" id="rotate">ROTATE (R)</div>
+        <div class="btn" id="fill">FILL RANDOM</div>
+        <div class="btn" id="clear">CLEAR</div>
+        <span class="dim" style="font-size: 11px; color: #5f6b88" id="readout"></span>
+      </div>
+
+      <p class="hint">
+        Drag a placed item to move it · tap a placed item to rotate in place · drop onto a matching
+        stack to merge · drop outside the grid to discard · hold a dragged item and press ROTATE/R to
+        rotate it before dropping.
+      </p>
+    </div>
+
+    <script type="module">
+      import {
+        createGrid,
+        footprint,
+        canPlace,
+        placementAt,
+        place,
+        removePlacement,
+        move,
+        rotateInPlace,
+        firstFit,
+        addItem,
+        allPlacements,
+        isStackable,
+        maxStack,
+        freeCells,
+      } from '../src/inventory/grid.js';
+
+      // ── demo item catalog (grid only reads id/w/h/stack; rest is for the view) ──
+      const ITEMS = [
+        { id: 'rifle', name: 'Rifle', kind: 'weapon', w: 5, h: 2, stack: 1, c: '#ff9a6e' },
+        { id: 'smg', name: 'SMG', kind: 'weapon', w: 4, h: 2, stack: 1, c: '#ffb27e' },
+        { id: 'pistol', name: 'Pistol', kind: 'weapon', w: 2, h: 2, stack: 1, c: '#ffd56e' },
+        { id: 'machete', name: 'Machete', kind: 'melee', w: 1, h: 3, stack: 1, c: '#c0c8da' },
+        { id: 'ammo', name: 'Ammo', kind: 'ammo', w: 1, h: 1, stack: 60, c: '#9fb4ff' },
+        { id: 'medkit', name: 'Medkit', kind: 'consumable', w: 2, h: 2, stack: 1, c: '#7ee0b8' },
+        { id: 'battery', name: 'Battery', kind: 'material', w: 1, h: 2, stack: 5, c: '#7fd0ff' },
+        { id: 'scrap', name: 'Scrap', kind: 'material', w: 1, h: 1, stack: 20, c: '#8a93ad' },
+      ];
+      const byId = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+
+      const COLS = 10;
+      const ROWS = 8;
+      const grid = createGrid(COLS, ROWS);
+
+      const stage = document.getElementById('stage');
+      const ctx = stage.getContext('2d');
+      const readout = document.getElementById('readout');
+
+      let CELL = 34; // recomputed responsively
+      let dpr = 1;
+
+      function resize() {
+        const cssW = stage.clientWidth || stage.parentElement.clientWidth;
+        CELL = Math.max(20, Math.floor(cssW / COLS));
+        dpr = window.devicePixelRatio || 1;
+        const cssH = CELL * ROWS;
+        stage.style.height = cssH + 'px';
+        stage.width = Math.round(COLS * CELL * dpr);
+        stage.height = Math.round(ROWS * CELL * dpr);
+        draw();
+      }
+
+      // ── drag state ──
+      // held = { item, rot, count, originPid|null } following the pointer.
+      let held = null;
+      let pointerId = null;
+      let px = 0; // pointer position in CSS px relative to canvas
+      let py = 0;
+      let grabDX = 0; // footprint-cell offset where the item was grabbed
+      let grabDY = 0;
+      let downPid = null; // placement under pointerdown (for tap-vs-drag)
+      let moved = false;
+      let origin = { x: 0, y: 0, rot: 0 }; // lifted item's home, for revert/tap-rotate
+      let pendingTray = null; // a tray item pressed but not yet dragged (tap vs drag)
+      const halfStack = (it) => (it.stack > 1 ? Math.ceil(it.stack / 2) : 1);
+
+      function canvasXY(e) {
+        const r = stage.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      }
+      function cellAt(x, y) {
+        return { col: Math.floor(x / CELL), row: Math.floor(y / CELL) };
+      }
+      // top-left target cell for the held item given the pointer + grab offset
+      function targetCell() {
+        const { col, row } = cellAt(px, py);
+        return { x: col - grabDX, y: row - grabDY };
+      }
+      function pointerInGrid() {
+        return px >= 0 && py >= 0 && px < COLS * CELL && py < ROWS * CELL;
+      }
+
+      // ── pointer handlers (unify mouse + touch) ──
+      function onDown(e) {
+        if (pointerId !== null) return;
+        const { x, y } = canvasXY(e);
+        if (x < 0 || y < 0 || x >= COLS * CELL || y >= ROWS * CELL) return;
+        pointerId = e.pointerId;
+        px = x;
+        py = y;
+        moved = false;
+        pendingTray = null;
+        const { col, row } = cellAt(x, y);
+        const p = placementAt(grid, col, row);
+        downPid = p ? p.pid : null;
+        if (p) {
+          grabDX = col - p.x;
+          grabDY = row - p.y;
+          origin = { x: p.x, y: p.y, rot: p.rot };
+          // lift it out so the region under it reads free while dragging
+          held = { item: p.item, rot: p.rot, count: p.count, originPid: p.pid };
+          removePlacement(grid, p.pid);
+        }
+        draw();
+        e.preventDefault();
+      }
+
+      function onMove(e) {
+        if (e.pointerId !== pointerId) return;
+        const { x, y } = canvasXY(e);
+        if (Math.abs(x - px) > 3 || Math.abs(y - py) > 3) moved = true;
+        px = x;
+        py = y;
+        // a tray item dragged past the threshold becomes a held drag
+        if (pendingTray && moved && !held) {
+          held = { item: pendingTray, rot: 0, count: halfStack(pendingTray), originPid: null };
+          grabDX = 0;
+          grabDY = 0;
+        }
+        if (held) draw();
+      }
+
+      function onUp(e) {
+        if (e.pointerId !== pointerId) return;
+        pointerId = null;
+        if (held) {
+          // tap (no drag) on a placed item → rotate it in place
+          if (held.originPid !== null && !moved) {
+            const p = place(grid, held.item, origin.x, origin.y, origin.rot, held.count);
+            if (p) rotateInPlace(grid, p.pid);
+          } else {
+            dropHeld();
+          }
+        } else if (pendingTray && !moved) {
+          // tap on a tray chip → auto-pack
+          addItem(grid, pendingTray, halfStack(pendingTray));
+        }
+        held = null;
+        downPid = null;
+        pendingTray = null;
+        draw();
+        updateReadout();
+      }
+
+      // resolve a dragged item's release: merge → place → discard(outside) → revert
+      function dropHeld() {
+        // merge onto a matching stack directly under the pointer
+        if (isStackable(held.item)) {
+          const { col, row } = cellAt(px, py);
+          const tgt = placementAt(grid, col, row);
+          if (tgt && tgt.item.id === held.item.id) {
+            const add = Math.min(maxStack(tgt.item) - tgt.count, held.count);
+            tgt.count += add;
+            held.count -= add;
+            if (held.count <= 0) return; // fully merged
+          }
+        }
+        const t = targetCell();
+        if (pointerInGrid() && canPlace(grid, held.item, t.x, t.y, held.rot)) {
+          place(grid, held.item, t.x, t.y, held.rot, held.count);
+          return;
+        }
+        if (!pointerInGrid()) return; // dropped outside the grid → discard
+        // invalid spot inside the grid → revert (lifted) or auto-pack (tray)
+        if (held.originPid !== null) {
+          place(grid, held.item, origin.x, origin.y, origin.rot, held.count);
+        } else {
+          addItem(grid, held.item, held.count);
+        }
+      }
+
+      function rotateHeld() {
+        if (!held) return;
+        held.rot = held.rot ? 0 : 1;
+        draw();
+      }
+
+      // ── tray chips ──
+      const tray = document.getElementById('tray');
+      for (const it of ITEMS) {
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.innerHTML = `<span class="dot" style="background:${it.c}"></span>${it.name}<span class="dim">${it.w}×${it.h}${it.stack > 1 ? ' ·s' + it.stack : ''}</span>`;
+        // pointerdown arms the item; a tap auto-packs, a drag carries it onto the grid
+        chip.addEventListener('pointerdown', (e) => {
+          if (pointerId !== null) return;
+          pointerId = e.pointerId;
+          pendingTray = it;
+          held = null;
+          downPid = null;
+          moved = false;
+          const c = canvasXY(e);
+          px = c.x;
+          py = c.y;
+          e.preventDefault();
+        });
+        tray.appendChild(chip);
+      }
+
+      // ── pointer wiring (unified mouse + touch) ──
+      stage.addEventListener('pointerdown', onDown);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', (e) => {
+        if (e.pointerId !== pointerId) return;
+        pointerId = null;
+        if (held && held.originPid !== null) {
+          place(grid, held.item, origin.x, origin.y, origin.rot, held.count);
+        }
+        held = null;
+        pendingTray = null;
+        draw();
+      });
+
+      document.getElementById('rotate').addEventListener('click', rotateHeld);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'r' || e.key === 'R') rotateHeld();
+      });
+      document.getElementById('clear').addEventListener('click', () => {
+        for (const p of allPlacements(grid)) removePlacement(grid, p.pid);
+        draw();
+        updateReadout();
+      });
+      document.getElementById('fill').addEventListener('click', () => {
+        for (let i = 0; i < 6; i++) {
+          const it = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+          addItem(grid, it, it.stack > 1 ? 1 + Math.floor(Math.random() * it.stack) : 1);
+        }
+        draw();
+        updateReadout();
+      });
+
+      // ── rendering ──
+      function drawCellGrid() {
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.fillStyle = '#0a0c14';
+        ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
+        ctx.strokeStyle = '#16203a';
+        ctx.lineWidth = 1;
+        for (let c = 0; c <= COLS; c++) {
+          ctx.beginPath();
+          ctx.moveTo(c * CELL + 0.5, 0);
+          ctx.lineTo(c * CELL + 0.5, ROWS * CELL);
+          ctx.stroke();
+        }
+        for (let r = 0; r <= ROWS; r++) {
+          ctx.beginPath();
+          ctx.moveTo(0, r * CELL + 0.5);
+          ctx.lineTo(COLS * CELL, r * CELL + 0.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawItemRect(p, x, y, alpha) {
+        const f = footprint(p.item, p.rot);
+        const ix = byId[p.item.id] || p.item;
+        const w = f.w * CELL;
+        const h = f.h * CELL;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.globalAlpha = alpha;
+        // body
+        ctx.fillStyle = '#141b2c';
+        roundRect(x + 2, y + 2, w - 4, h - 4, 4);
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = ix.c || '#9fb4ff';
+        ctx.stroke();
+        // tinted inner bar (item identity)
+        ctx.fillStyle = ix.c || '#9fb4ff';
+        ctx.globalAlpha = alpha * 0.22;
+        roundRect(x + 4, y + 4, w - 8, h - 8, 3);
+        ctx.fill();
+        ctx.globalAlpha = alpha;
+        // label
+        ctx.fillStyle = '#e6ebf6';
+        ctx.font = '10px ui-monospace, monospace';
+        ctx.textBaseline = 'top';
+        const label = (ix.name || p.item.id).toUpperCase();
+        ctx.fillText(label.slice(0, Math.max(2, Math.floor(w / 7))), x + 6, y + 6);
+        // stack count
+        if (isStackable(p.item) && p.count > 1) {
+          const t = '×' + p.count;
+          ctx.font = '11px ui-monospace, monospace';
+          const tw = ctx.measureText(t).width;
+          ctx.fillStyle = '#0a0c14';
+          ctx.globalAlpha = alpha * 0.75;
+          ctx.fillRect(x + w - tw - 8, y + h - 16, tw + 6, 13);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = '#cdd7ee';
+          ctx.fillText(t, x + w - tw - 5, y + h - 15);
+        }
+        ctx.restore();
+      }
+
+      function roundRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function draw() {
+        drawCellGrid();
+        // placed items
+        for (const p of allPlacements(grid)) {
+          drawItemRect(p, p.x * CELL, p.y * CELL, 1);
+        }
+        // drag preview + ghost
+        if (held) {
+          const t = targetCell();
+          const f = footprint(held.item, held.rot);
+          const valid = pointerInGrid() && canPlace(grid, held.item, t.x, t.y, held.rot);
+          // snap highlight
+          if (pointerInGrid()) {
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            ctx.globalAlpha = 0.25;
+            ctx.fillStyle = valid ? '#3ddc84' : '#ff5a6e';
+            ctx.fillRect(
+              Math.max(0, t.x) * CELL,
+              Math.max(0, t.y) * CELL,
+              f.w * CELL,
+              f.h * CELL,
+            );
+            ctx.restore();
+          }
+          // ghost following the pointer
+          drawItemRect(
+            held,
+            px - (grabDX + 0.5) * CELL,
+            py - (grabDY + 0.5) * CELL,
+            0.85,
+          );
+        }
+      }
+
+      function updateReadout() {
+        readout.textContent = `${allPlacements(grid).length} items · ${freeCells(grid)}/${COLS * ROWS} cells free`;
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      updateReadout();
+    </script>
+  </body>
+</html>
