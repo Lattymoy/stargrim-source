@@ -369,7 +369,7 @@
         DUEL_START_RANGE: 24, // duel opening range
         DUEL_MIN_RANGE: 12, // closest you can throttle in (most danger, biggest enemy)
         DUEL_MAX_RANGE: 40, // farthest you can back off (no fleeing past it)
-        RANGE_RATE: 16, // world units/sec the throttle opens/closes range
+        RANGE_RATE: 16, // legacy: throttle range-rate, inert since the range lock (slider kept)
         FLANK_RATE: 1.3, // rad/sec around the enemy at full lean (analog below that)
         FLANK_DEADZONE: 0.12, // lean under this is pure dodge; beyond it eases into flank
         FRONT_ARC: 0.9, // |flankAngle| under this shows the enemy FRONT view
@@ -926,7 +926,7 @@
       let hitFlash = 0; // ms remaining of the got-hit flash
       let hits = 0; // placeholder hit counter (real HP/damage is phase 4)
       let flankAngle = 0; // your azimuth around the enemy: 0 = its front, +/-PI = its rear
-      let range = 24; // duel range (throttle adjusts); scales the framed enemy + orbit radius
+      let range = 24; // duel range (locked at the close phase); scales the framed enemy + orbit radius
       let enemyShip = null; // { spec, front, side, rear } generated once per duel
       let anchorX = 0; // the enemy's world point; the camera orbits this in a duel
       let anchorY = 0;
