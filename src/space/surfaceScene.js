@@ -1293,6 +1293,109 @@ export class SurfaceScene extends Scene {
       EMBER09_S = ''; // cached emissive-accent strings (scorched lava)
     let EMISSIVE = false;
     const RF = [0.3, 0.45, 0.62, 0.82, 1.02, 1.24, 1.5];
+    // Foliage + bark material ramps (deep..rim) for temperate vegetation. Lit
+    // live through the same lightStop pipeline as rock (built in buildPalette),
+    // so trees read across day/dusk/night exactly like the rest of the scene.
+    // Foliage + bark material ramps PER temperate ground variant, so vegetation
+    // matches the world it grows on: verdant=green/brown, arid=dry olive/pale
+    // wood, alien=violet flora/grey-purple wood. Selected by the SAME index that
+    // picks the ground ramp (kindRamp6), then lit live by lightStop, so trees
+    // read across day/dusk/night exactly like the rest of the scene.
+    const FOLIAGE_VARIANTS = {
+      verdant: [
+        [19, 35, 13],
+        [31, 58, 20],
+        [49, 90, 32],
+        [76, 128, 48],
+        [111, 168, 72],
+        [151, 200, 104],
+      ],
+      arid: [
+        [34, 38, 15],
+        [54, 63, 22],
+        [86, 99, 36],
+        [126, 140, 58],
+        [168, 176, 88],
+        [205, 203, 132],
+      ],
+      alien: [
+        [30, 14, 42],
+        [52, 24, 70],
+        [84, 40, 110],
+        [122, 58, 156],
+        [168, 92, 198],
+        [204, 132, 228],
+      ],
+    };
+    const BARK_VARIANTS = {
+      verdant: [
+        [22, 15, 8],
+        [39, 26, 14],
+        [62, 42, 22],
+        [90, 62, 34],
+        [124, 88, 54],
+        [160, 122, 76],
+      ],
+      arid: [
+        [28, 22, 14],
+        [47, 38, 26],
+        [74, 60, 40],
+        [106, 88, 60],
+        [142, 122, 84],
+        [184, 164, 120],
+      ],
+      alien: [
+        [20, 16, 26],
+        [36, 30, 46],
+        [58, 50, 70],
+        [86, 74, 100],
+        [118, 106, 136],
+        [154, 142, 176],
+      ],
+    };
+    // Which tree forms grow on each variant — composition keyed to the world:
+    // verdant lush + flowering/weeping/palm, arid dry/sparse + cactus/palm,
+    // alien exotic + fungi/blooms. Weighted by repetition; verdant is fallback.
+    const TREE_MIX = {
+      verdant: [
+        'conifer',
+        'conifer',
+        'broad',
+        'broad',
+        'columnar',
+        'bush',
+        'bare',
+        'flowering',
+        'weeping',
+        'palm',
+      ],
+      arid: [
+        'umbrella',
+        'umbrella',
+        'columnar',
+        'bush',
+        'bare',
+        'snag',
+        'cactus',
+        'cactus',
+        'palm',
+      ],
+      alien: [
+        'broad',
+        'columnar',
+        'conifer',
+        'bush',
+        'umbrella',
+        'bare',
+        'mushroom',
+        'mushroom',
+        'flowering',
+      ],
+    };
+    let FOLIAGE_S = []; // per-frame lit rgb() strings (temperate only)
+    let BARK_S = [];
+    let BLOSSOM_S = ''; // per-frame lit blossom/flower accent (temperate only)
+    let TEMPERATE_VARIANT = 'verdant'; // resolved per body in buildPalette
     function shadeAt(base, f, ambient, sunWarm) {
       const lit = 0.26 + 0.74 * SURF_LIGHT.day;
       let c = [base[0] * f * lit, base[1] * f * lit, base[2] * f * lit];
@@ -1381,6 +1484,21 @@ export class SurfaceScene extends Scene {
       const r7 = [...r6, mixC(r6[5], [255, 255, 255], 0.42)];
       RAMP = r7.map((c, i) => lightStop(c, RF[i], ambient, sunWarm));
       RAMP_S = RAMP.map(rgbOf);
+      if (k === 'temperate') {
+        // pick the foliage/bark variant that matches the chosen ground ramp
+        // (same index kindRamp6 uses), then light it through the shared pipeline.
+        TEMPERATE_VARIANT = ['verdant', 'arid', 'alien'][(SURF_LIGHT.bodySeed >>> 3) % 3];
+        const fc = FOLIAGE_VARIANTS[TEMPERATE_VARIANT];
+        const bc = BARK_VARIANTS[TEMPERATE_VARIANT];
+        const fol7 = [...fc, mixC(fc[5], [230, 255, 200], 0.4)];
+        FOLIAGE_S = fol7.map((c, i) => rgbOf(lightStop(c, RF[i], ambient, sunWarm)));
+        const bk7 = [...bc, mixC(bc[5], [255, 236, 202], 0.4)];
+        BARK_S = bk7.map((c, i) => rgbOf(lightStop(c, RF[i], ambient, sunWarm)));
+        const blossom = { verdant: [240, 170, 205], arid: [238, 222, 150], alien: [140, 228, 240] }[
+          TEMPERATE_VARIANT
+        ];
+        BLOSSOM_S = rgbOf(lightStop(blossom, 1.34, ambient, sunWarm));
+      }
       EMISSIVE = false;
       if (k === 'scorched') {
         ACCENT = mixC([255, 120, 38], [255, 70, 20], SURF_LIGHT.dusk);
@@ -2014,6 +2132,644 @@ export class SurfaceScene extends Scene {
         return { taper: 0.45, bulge: 0.42, round: true, cap: 'moss', peakScale: 0.7, clump: 1 }; // grassy outcrop
       return { taper: 0.55, bulge: 0.6, round: true, cap: 'moss', peakScale: 0.62, clump: 1 }; // mossy hill
     }
+    // ---- temperate vegetation: hand-authored trees, procedurally lit ----
+    // Bottom-anchored like the rock formations (they rise from the screen edge
+    // and crest over the traversal), but built from a trunk + foliage kit on the
+    // foliage/bark ramps. CF (= camFollowX + lookAheadX) world-anchors all
+    // hashing so leaf speckle + bark streaks scroll RIGIDLY with the tree.
+    function mulberry32(a) {
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    // lit cylinder trunk: taper + lean, sun/shadow zones, rim, bark streaks, flare
+    function treeTrunk(cx, baseY, topY, w, lean, seed, sunLeft, CF) {
+      const B = (i) => BARK_S[Math.max(0, Math.min(6, i))];
+      const h = Math.max(PX, baseY - topY);
+      for (let y = qz(baseY); y >= qz(topY); y -= PX) {
+        const fr = (baseY - y) / h;
+        const ww = Math.max(PX, w * (1 - 0.34 * fr));
+        const skew = lean * fr * h * 0.12;
+        const lx = qz(cx + skew - ww / 2),
+          rx = qz(cx + skew + ww / 2),
+          wd = Math.max(PX, rx - lx);
+        ctx.fillStyle = B(3);
+        ctx.fillRect(lx, y, wd, PX);
+        const shW = Math.max(PX, qz(wd * 0.4)),
+          litW = Math.max(PX, qz(wd * 0.34));
+        ctx.fillStyle = B(2);
+        ctx.fillRect(sunLeft ? rx - shW : lx, y, shW, PX);
+        ctx.fillStyle = B(4);
+        ctx.fillRect(sunLeft ? lx : rx - litW, y, litW, PX);
+        ctx.fillStyle = B(5);
+        ctx.fillRect(sunLeft ? lx : rx - PX, y, PX, PX);
+        ctx.fillStyle = B(0);
+        ctx.fillRect(sunLeft ? rx - PX : lx, y, PX, PX);
+        if ((ihash(qz(cx + CF), y) & 7) < 2 && wd > PX * 2) {
+          ctx.fillStyle = B(1);
+          ctx.fillRect(qz(lx + wd * 0.5), y, PX, PX);
+        }
+      }
+      ctx.fillStyle = B(1);
+      ctx.fillRect(qz(cx - w * 0.9), qz(baseY - PX), qz(w * 1.8), PX); // root flare
+      ctx.fillStyle = B(0);
+      ctx.fillRect(qz(cx - w * 1.3), qz(baseY), qz(w * 2.6), PX); // contact shadow
+    }
+    // a shaded foliage mass: scanline zones (top + sun lit), stippled leaf edge,
+    // clustered leaf speckle (dark gaps + sunlit highlights). bias shifts tone.
+    function leafMass(cx, cy, rx, ry, seed, bias, sunLeft, CF) {
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      for (let y = qz(cy - ry); y <= qz(cy + ry); y += PX) {
+        const ty = (y - cy) / ry;
+        let hw = rx * Math.sqrt(Math.max(0, 1 - ty * ty));
+        hw *= 1 + 0.12 * Math.sin((y + seed) * 0.18);
+        if (hw < PX) continue;
+        const lx = qz(cx - hw),
+          rxx = qz(cx + hw);
+        const vlit = -ty; // top brighter
+        for (let x = lx; x <= rxx; x += PX) {
+          const tx = (x - cx) / Math.max(PX, hw);
+          const edge = Math.abs(tx) > 0.78 || Math.abs(ty) > 0.8;
+          if (edge && !ditherB(qz(x + CF), y, 0.55)) continue;
+          const slit = sunLeft ? -tx : tx;
+          let idx = 3 + bias + Math.round(vlit * 1.8 + slit * 1.4);
+          const hh = ihash(qz(x + CF), y);
+          if ((hh & 7) === 0) idx -= 2;
+          else if ((hh & 7) === 1 && slit > 0.1) idx += 1;
+          ctx.fillStyle = F(idx);
+          ctx.fillRect(x, y, PX, PX);
+        }
+        if (vlit > 0.1) {
+          ctx.fillStyle = F(6);
+          ctx.fillRect(sunLeft ? lx : rxx - PX, y, PX, PX);
+        }
+      }
+    }
+    function treeConifer(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const tf = 0.16 + rng() * 0.05;
+      const lean = (rng() - 0.5) * 0.35;
+      treeTrunk(
+        cx,
+        baseY,
+        baseY - htot * (0.3 + tf),
+        Math.max(PX * 2, fw * 0.13),
+        lean,
+        seed,
+        sunLeft,
+        CF,
+      );
+      const cTop = baseY - htot,
+        cBot = baseY - htot * 0.2;
+      const ch = cBot - cTop;
+      const nT = 5 + ((seed >>> 4) % 2);
+      const cHalf = fw * 0.74;
+      for (let i = 0; i < nT; i++) {
+        const ty = cBot - ch * ((i * 0.86) / nT);
+        const tyTop = cBot - ch * ((i + 1.5) / nT);
+        const hw = cHalf * (1 - 0.74 * (i / nT));
+        for (let y = qz(tyTop); y <= qz(ty); y += PX) {
+          const fr = (y - tyTop) / Math.max(PX, ty - tyTop);
+          const ww = hw * Math.pow(fr, 0.62);
+          if (ww < PX) continue;
+          const lx = qz(cx - ww),
+            rxx = qz(cx + ww);
+          for (let x = lx; x <= rxx; x += PX) {
+            const tx = (x - cx) / Math.max(PX, ww);
+            const edge = Math.abs(tx) > 0.74 || fr < 0.1;
+            if (edge && !ditherB(qz(x + CF), y, 0.5)) continue;
+            const slit = -tx;
+            let idx = 3 + Math.round((1 - fr) * 1.5 + slit * 1.3);
+            const hh = ihash(qz(x + CF), y);
+            if ((hh & 7) === 0) idx -= 2;
+            else if ((hh & 7) === 1 && slit > 0) idx += 1;
+            ctx.fillStyle = F(idx);
+            ctx.fillRect(x, y, PX, PX);
+          }
+          if (fr < 0.45) {
+            ctx.fillStyle = F(6);
+            ctx.fillRect(qz(cx - ww), y, PX, PX);
+          }
+        }
+        ctx.fillStyle = F(1);
+        ctx.fillRect(qz(cx - hw * 0.96), qz(ty), qz(hw * 1.92), PX); // shadow gap under tier
+      }
+    }
+    function treeBroad(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const rng = mulberry32(seed);
+      const tf = 0.3 + rng() * 0.08;
+      const lean = (rng() - 0.5) * 0.6;
+      treeTrunk(
+        cx,
+        baseY,
+        baseY - htot * (tf + 0.16),
+        Math.max(PX * 2, fw * 0.26),
+        lean,
+        seed,
+        sunLeft,
+        CF,
+      );
+      const cCy = baseY - htot * 0.66;
+      const cRx = fw * 1.0,
+        cRy = htot * 0.34;
+      const k = 6 + ((seed >>> 3) % 3);
+      const arr = [];
+      for (let i = 0; i < k; i++) {
+        const a = rng() * 6.28,
+          rr = Math.sqrt(rng());
+        arr.push({
+          x: cx + Math.cos(a) * cRx * 0.5 * rr + (rng() - 0.5) * 6,
+          y: cCy + Math.sin(a) * cRy * 0.6 * rr,
+          r: fw * (0.42 + rng() * 0.2),
+          sd: seed * 7 + i * 53,
+          b: Math.round(rng() - 0.45),
+        });
+      }
+      leafMass(cx, cCy, cRx * 0.78, cRy * 0.92, seed * 3 + 1, 0, sunLeft, CF); // solid core
+      arr.sort((p, q) => p.y - q.y); // back (higher) first
+      for (const m of arr) leafMass(m.x, m.y, m.r, m.r * 0.94, m.sd, m.b, sunLeft, CF);
+    }
+    function treeBare(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const B = (i) => BARK_S[Math.max(0, Math.min(6, i))];
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const lean = (rng() - 0.5) * 0.4;
+      treeTrunk(
+        cx,
+        baseY,
+        baseY - htot * 0.68,
+        Math.max(PX * 2, fw * 0.22),
+        lean,
+        seed,
+        sunLeft,
+        CF,
+      );
+      const forkY = baseY - htot * 0.5;
+      const nB = 3 + ((seed >>> 3) % 2);
+      for (let i = 0; i < nB; i++) {
+        const t = nB > 1 ? i / (nB - 1) : 0.5;
+        const ang = (-0.45 + t * 0.9) * 1.4 + (rng() - 0.5) * 0.25;
+        const len = htot * (0.3 + rng() * 0.2);
+        let x = cx + lean * htot * 0.05,
+          y = forkY - htot * 0.16 * t;
+        const dx = Math.sin(ang),
+          dy = -Math.cos(ang);
+        const steps = (len / PX) | 0;
+        const bw = Math.max(PX * 1.5, fw * 0.16);
+        for (let s2 = 0; s2 < steps; s2++) {
+          x += dx * PX;
+          y += dy * PX;
+          const ww = Math.max(PX, bw * (1 - s2 / steps));
+          ctx.fillStyle = B(3);
+          ctx.fillRect(qz(x - ww / 2), qz(y), Math.max(PX, qz(ww)), PX);
+          ctx.fillStyle = B(4);
+          ctx.fillRect(qz(x - ww / 2), qz(y), PX, PX);
+          ctx.fillStyle = B(1);
+          ctx.fillRect(qz(x + ww / 2 - PX), qz(y), PX, PX);
+          if (s2 === ((steps * 0.6) | 0)) {
+            let sx2 = x,
+              sy = y;
+            const sa = ang + (rng() < 0.5 ? -0.6 : 0.6);
+            const sdx = Math.sin(sa),
+              sdy = -Math.cos(sa);
+            const ss = (steps * 0.4) | 0;
+            for (let k2 = 0; k2 < ss; k2++) {
+              sx2 += sdx * PX;
+              sy += sdy * PX;
+              const sw = Math.max(PX, bw * 0.6 * (1 - k2 / ss));
+              ctx.fillStyle = B(2);
+              ctx.fillRect(qz(sx2 - sw / 2), qz(sy), Math.max(PX, qz(sw)), PX);
+            }
+          }
+        }
+        if (((seed >> i) & 1) === 0) {
+          ctx.fillStyle = F(2);
+          for (let d = 0; d < 5; d++)
+            ctx.fillRect(qz(x + (rng() - 0.5) * 10), qz(y + (rng() - 0.5) * 10), PX, PX);
+        }
+      }
+    }
+    // columnar (poplar / cypress): tall narrow stack of foliage, pointed top
+    function treeColumnar(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const rng = mulberry32(seed);
+      const lean = (rng() - 0.5) * 0.12;
+      treeTrunk(
+        cx,
+        baseY,
+        baseY - htot * 0.84,
+        Math.max(PX * 2, fw * 0.12),
+        lean,
+        seed,
+        sunLeft,
+        CF,
+      );
+      const cBot = baseY - htot * 0.12,
+        cTop = baseY - htot * 0.97;
+      const n = 7;
+      const rxBase = fw * 0.58;
+      for (let i = 0; i < n; i++) {
+        const f = i / (n - 1);
+        const cy = cBot + (cTop - cBot) * f;
+        const rx = rxBase * (1 - 0.62 * f * f); // taper near the top -> point
+        leafMass(
+          cx + (rng() - 0.5) * 2,
+          cy,
+          Math.max(PX * 2, rx),
+          htot * 0.15,
+          seed * 7 + i * 31,
+          Math.round(rng() - 0.5),
+          sunLeft,
+          CF,
+        );
+      }
+    }
+    // umbrella / spreading (acacia): tall trunk, wide shallow flat-bottomed canopy
+    function treeUmbrella(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const lean = (rng() - 0.5) * 0.3;
+      treeTrunk(
+        cx,
+        baseY,
+        baseY - htot * 0.66,
+        Math.max(PX * 2, fw * 0.2),
+        lean,
+        seed,
+        sunLeft,
+        CF,
+      );
+      const cCy = baseY - htot * 0.74;
+      const rx = fw * 1.3,
+        ry = htot * 0.1;
+      const k = 6;
+      for (let i = 0; i < k; i++) {
+        const f = (i / (k - 1)) * 2 - 1;
+        const o = f * rx * 0.84;
+        leafMass(
+          cx + o,
+          cCy - (1 - f * f) * ry * 1.5,
+          fw * 0.42,
+          ry * 1.5,
+          seed * 7 + i * 23,
+          Math.round(rng() - 0.4),
+          sunLeft,
+          CF,
+        );
+      }
+      leafMass(cx, cCy - ry * 0.5, rx * 0.7, ry * 1.2, seed * 3 + 1, 0, sunLeft, CF);
+      ctx.fillStyle = F(1);
+      ctx.fillRect(qz(cx - rx * 0.82), qz(cCy + ry * 0.7), qz(rx * 1.64), PX); // flat underside
+    }
+    // bush / shrub: no real trunk, a low cluster of foliage masses
+    function treeBush(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const B = (i) => BARK_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      ctx.fillStyle = B(1);
+      ctx.fillRect(qz(cx - fw * 0.5), qz(baseY - PX), qz(fw), PX); // contact shadow
+      const cCy = baseY - htot * 0.48;
+      const k = 3 + ((seed >>> 3) % 2);
+      const arr = [];
+      for (let i = 0; i < k; i++)
+        arr.push({
+          o: (i - (k - 1) / 2) * fw * 0.5 + (rng() - 0.5) * 6,
+          y: cCy + (rng() - 0.5) * 8,
+          r: fw * (0.42 + rng() * 0.18),
+          sd: seed * 7 + i * 53,
+          b: Math.round(rng() - 0.4),
+        });
+      arr.sort((a, b) => a.y - b.y);
+      for (const m of arr)
+        leafMass(cx + m.o, m.y, m.r, htot * (0.32 + rng() * 0.1), m.sd, m.b, sunLeft, CF);
+    }
+    // snag: short broken dead trunk with a splintered top + one stub branch
+    function treeSnag(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const B = (i) => BARK_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const h = htot * (0.5 + rng() * 0.2);
+      const topY = baseY - h;
+      treeTrunk(
+        cx,
+        baseY,
+        topY,
+        Math.max(PX * 2, fw * 0.28),
+        (rng() - 0.5) * 0.2,
+        seed,
+        sunLeft,
+        CF,
+      );
+      for (let i = 0; i < 3; i++) {
+        const o = (i - 1) * fw * 0.14;
+        const sh = h * (0.08 + rng() * 0.12);
+        for (let y = qz(topY - sh); y <= qz(topY); y += PX) {
+          ctx.fillStyle = B(2 + (i & 1));
+          ctx.fillRect(qz(cx + o), y, PX, PX); // splintered points
+        }
+      }
+      const by = baseY - h * 0.55;
+      let x = cx,
+        y = by;
+      const dx = rng() < 0.5 ? -1 : 1;
+      const ss = ((fw * 0.55) / PX) | 0;
+      for (let k = 0; k < ss; k++) {
+        x += dx * PX;
+        y -= PX * 0.5;
+        const w = Math.max(PX, fw * 0.16 * (1 - k / ss));
+        ctx.fillStyle = B(3);
+        ctx.fillRect(qz(x - w / 2), qz(y), Math.max(PX, qz(w)), PX);
+        ctx.fillStyle = B(1);
+        ctx.fillRect(qz(x), qz(y), PX, PX);
+      }
+    }
+    // palm: curved ringed trunk + a crown of feathery drooping fronds
+    function treePalm(cx, baseY, htot, fw, seed, _sunLeft, _CF) {
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      const B = (i) => BARK_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const curve = (rng() < 0.5 ? -1 : 1) * (0.45 + rng() * 0.4);
+      const topY = baseY - htot * 0.8;
+      const tw = Math.max(PX * 2, fw * 0.16);
+      let crownX = cx;
+      for (let y = qz(baseY); y >= qz(topY); y -= PX) {
+        const fr = (baseY - y) / (baseY - topY);
+        const ww = Math.max(PX, tw * (1 - 0.32 * fr));
+        const sxx = cx + curve * fr * fr * fw * 0.9;
+        crownX = sxx;
+        const lx = qz(sxx - ww / 2),
+          wd = Math.max(PX, qz(ww));
+        ctx.fillStyle = B(3);
+        ctx.fillRect(lx, y, wd, PX);
+        ctx.fillStyle = B(4);
+        ctx.fillRect(lx, y, PX, PX);
+        ctx.fillStyle = B(1);
+        ctx.fillRect(lx + wd - PX, y, PX, PX);
+        if (((y / PX) | 0) % 3 === 0) {
+          ctx.fillStyle = B(2);
+          ctx.fillRect(lx, y, wd, PX); // ring segment
+        }
+      }
+      const crownY = topY;
+      const nf = 9 + ((seed >>> 3) % 3);
+      for (let i = 0; i < nf; i++) {
+        const ang = Math.PI * (1.06 + 0.88 * (i / (nf - 1)));
+        const fl = fw * (1.2 + rng() * 0.5);
+        const steps = (fl / PX) | 0;
+        const vx = Math.cos(ang);
+        let x = crownX,
+          y = crownY,
+          vy = Math.sin(ang);
+        for (let s = 0; s < steps; s++) {
+          const f = s / steps;
+          vy += 0.06; // droop
+          const n = Math.hypot(vx, vy) || 1;
+          const ux = vx / n,
+            uy = vy / n;
+          x += ux * PX;
+          y += uy * PX;
+          const halfw = Math.max(PX, fw * 0.17 * (1 - f));
+          const pxn = -uy,
+            pyn = ux;
+          for (let w = -halfw; w <= halfw; w += PX) {
+            const aw = Math.abs(w) / Math.max(PX, halfw);
+            ctx.fillStyle = F(aw < 0.35 ? 5 : f < 0.5 ? 4 : 3);
+            ctx.fillRect(qz(x + pxn * w), qz(y + pyn * w), PX, PX);
+          }
+          ctx.fillStyle = F(6);
+          ctx.fillRect(qz(x), qz(y), PX, PX); // midrib
+        }
+      }
+      ctx.fillStyle = B(2);
+      for (let d = 0; d < 3; d++)
+        ctx.fillRect(qz(crownX + (rng() - 0.5) * 8), qz(crownY + 2 + rng() * 5), PX, PX);
+    }
+    // cactus (saguaro): thick ribbed column + upturned arms + a crown bloom
+    function treeCactus(cx, baseY, htot, fw, seed, sunLeft, _CF) {
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const h = htot * 0.72;
+      const w = Math.max(PX * 3, fw * 0.36);
+      const colu = (bx, bottomY, hh, ww) => {
+        const topY = bottomY - hh;
+        for (let y = qz(bottomY); y >= qz(topY); y -= PX) {
+          const fr = (bottomY - y) / hh;
+          let half = ww / 2;
+          if (fr > 0.9) half *= Math.sqrt(Math.max(0, 1 - ((fr - 0.9) / 0.1) ** 2)); // rounded top
+          if (half < PX) continue;
+          const lx = qz(bx - half),
+            rxx = qz(bx + half),
+            wd = Math.max(PX, rxx - lx);
+          const shW = Math.max(PX, qz(wd * 0.34)),
+            ltW = Math.max(PX, qz(wd * 0.3));
+          ctx.fillStyle = F(3);
+          ctx.fillRect(lx, y, wd, PX);
+          ctx.fillStyle = F(2);
+          ctx.fillRect(sunLeft ? rxx - shW : lx, y, shW, PX);
+          ctx.fillStyle = F(4);
+          ctx.fillRect(sunLeft ? lx : rxx - ltW, y, ltW, PX);
+          ctx.fillStyle = F(5);
+          ctx.fillRect(sunLeft ? lx : rxx - PX, y, PX, PX);
+          ctx.fillStyle = F(1);
+          ctx.fillRect(sunLeft ? rxx - PX : lx, y, PX, PX);
+          if (wd > PX * 3) {
+            ctx.fillStyle = F(1);
+            ctx.fillRect(qz(bx), y, PX, PX); // central rib
+          }
+          if (((y / PX) | 0) % 6 < 1) {
+            ctx.fillStyle = F(5);
+            ctx.fillRect(qz(bx - half * 0.6), y, PX, PX);
+            ctx.fillRect(qz(bx + half * 0.5), y, PX, PX); // areoles
+          }
+        }
+      };
+      colu(cx, baseY, h, w);
+      const na = 1 + ((seed >>> 3) % 2);
+      for (let i = 0; i < na; i++) {
+        const side = i % 2 ? 1 : -1;
+        const ay = baseY - h * (0.45 + rng() * 0.2);
+        const aw = w * 0.6;
+        const armLen = (fw * 0.4) / PX;
+        for (let k = 0; k < armLen; k++) {
+          const x = cx + side * (w * 0.4 + k * PX);
+          ctx.fillStyle = F(3);
+          ctx.fillRect(qz(x), qz(ay - aw / 2), PX, qz(aw));
+          ctx.fillStyle = F(5);
+          ctx.fillRect(qz(x), qz(ay - aw / 2), PX, PX);
+        }
+        colu(cx + side * (w * 0.4 + fw * 0.4), ay + aw * 0.2, h * 0.4, aw);
+      }
+      ctx.fillStyle = BLOSSOM_S;
+      ctx.fillRect(qz(cx - PX), qz(baseY - h - PX), qz(PX * 3), qz(PX * 2));
+    }
+    // giant fungi: a cluster of stalk + domed cap forms (alien signature)
+    function treeMushroom(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const k = 2 + ((seed >>> 3) % 2);
+      const arr = [];
+      for (let i = 0; i < k; i++)
+        arr.push({
+          o: (i - (k - 1) / 2) * fw * 0.7 + (rng() - 0.5) * 6,
+          s: 0.5 + rng() * 0.6,
+          sd: seed * 7 + i * 53,
+        });
+      arr.sort((a, b) => a.s - b.s);
+      for (const m of arr) {
+        const mh = htot * 0.7 * m.s;
+        const sw = Math.max(PX * 2, fw * 0.18 * m.s);
+        const capR = fw * 0.5 * m.s;
+        const capY = baseY - mh;
+        for (let y = qz(baseY); y >= qz(capY); y -= PX) {
+          const lx = qz(cx + m.o - sw / 2),
+            wd = Math.max(PX, qz(sw));
+          ctx.fillStyle = F(4);
+          ctx.fillRect(lx, y, wd, PX);
+          ctx.fillStyle = F(5);
+          ctx.fillRect(sunLeft ? lx : lx + wd - PX, y, PX, PX);
+          ctx.fillStyle = F(3);
+          ctx.fillRect(sunLeft ? lx + wd - PX : lx, y, PX, PX);
+        }
+        ctx.fillStyle = F(1);
+        ctx.fillRect(qz(cx + m.o - capR * 0.8), qz(capY), qz(capR * 1.6), PX); // gills
+        for (let y = qz(capY - capR * 0.85); y <= qz(capY); y += PX) {
+          const ty = (y - capY) / (capR * 0.85);
+          const hw = capR * Math.sqrt(Math.max(0, 1 - ty * ty));
+          if (hw < PX) continue;
+          const lx = qz(cx + m.o - hw),
+            rxx = qz(cx + m.o + hw),
+            wd = Math.max(PX, rxx - lx);
+          const shW = Math.max(PX, qz(wd * 0.34));
+          ctx.fillStyle = F(3 + Math.round(-ty * 2));
+          ctx.fillRect(lx, y, wd, PX);
+          ctx.fillStyle = F(2);
+          ctx.fillRect(sunLeft ? rxx - shW : lx, y, shW, PX);
+          ctx.fillStyle = F(6);
+          ctx.fillRect(sunLeft ? lx : rxx - PX, y, PX, PX);
+          const hh = ihash(qz(cx + m.o + CF), y);
+          if ((hh & 7) === 0) {
+            ctx.fillStyle = F(6);
+            ctx.fillRect(qz(lx + (hh % wd)), y, PX, PX); // cap spots
+          }
+        }
+      }
+    }
+    // flowering broadleaf: a leafy canopy dusted with world-coloured blossoms
+    function treeFlowering(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const tf = 0.32 + rng() * 0.08;
+      const lean = (rng() - 0.5) * 0.5;
+      treeTrunk(
+        cx,
+        baseY,
+        baseY - htot * (tf + 0.16),
+        Math.max(PX * 2, fw * 0.24),
+        lean,
+        seed,
+        sunLeft,
+        CF,
+      );
+      const cCy = baseY - htot * 0.66;
+      const cRx = fw * 0.95,
+        cRy = htot * 0.32;
+      const k = 6 + ((seed >>> 3) % 3);
+      const arr = [];
+      for (let i = 0; i < k; i++) {
+        const a = rng() * 6.28,
+          rr = Math.sqrt(rng());
+        arr.push({
+          x: cx + Math.cos(a) * cRx * 0.5 * rr,
+          y: cCy + Math.sin(a) * cRy * 0.6 * rr,
+          r: fw * (0.4 + rng() * 0.2),
+          sd: seed * 7 + i * 53,
+          b: Math.round(rng() - 0.45),
+        });
+      }
+      leafMass(cx, cCy, cRx * 0.78, cRy * 0.92, seed * 3 + 1, 0, sunLeft, CF);
+      arr.sort((p, q) => p.y - q.y);
+      for (const m of arr) leafMass(m.x, m.y, m.r, m.r * 0.94, m.sd, m.b, sunLeft, CF);
+      const bn = (fw * 1.6) | 0;
+      for (let i = 0; i < bn; i++) {
+        const a = rng() * 6.28,
+          rr = rng();
+        const x = cx + Math.cos(a) * cRx * rr,
+          y = cCy - cRy * 0.3 + Math.sin(a) * cRy * 0.8 * rr;
+        ctx.fillStyle = rng() < 0.45 ? F(6) : BLOSSOM_S;
+        ctx.fillRect(qz(x), qz(y), PX, PX);
+      }
+    }
+    // weeping (willow): a low domed crown with drooping foliage strands
+    function treeWeeping(cx, baseY, htot, fw, seed, sunLeft, CF) {
+      const F = (i) => FOLIAGE_S[Math.max(0, Math.min(6, i))];
+      const rng = mulberry32(seed);
+      const lean = (rng() - 0.5) * 0.4;
+      treeTrunk(
+        cx,
+        baseY,
+        baseY - htot * 0.5,
+        Math.max(PX * 2, fw * 0.24),
+        lean,
+        seed,
+        sunLeft,
+        CF,
+      );
+      const cCy = baseY - htot * 0.66;
+      const cRx = fw * 0.95,
+        cRy = htot * 0.2;
+      leafMass(cx, cCy, cRx, cRy, seed * 3 + 1, 0, sunLeft, CF);
+      const ns = Math.max(5, ((cRx * 2) / (fw * 0.18)) | 0);
+      for (let i = 0; i < ns; i++) {
+        const t = i / (ns - 1);
+        const sxx = cx - cRx * 0.95 + t * cRx * 1.9;
+        const dropTop = cCy + cRy * 0.4 * (1 - Math.abs(t * 2 - 1));
+        const dl = htot * (0.28 + rng() * 0.22) * (0.6 + 0.5 * (1 - Math.abs(t * 2 - 1)));
+        let x = sxx,
+          y = dropTop;
+        const steps = (dl / PX) | 0;
+        for (let s = 0; s < steps; s++) {
+          x += Math.sin((y + i) * 0.2) * 0.3;
+          y += PX;
+          ctx.fillStyle = F(2 + (s % 3 === 0 ? 1 : 0));
+          ctx.fillRect(qz(x), qz(y), PX, PX);
+          if (s % 4 === 0) {
+            ctx.fillStyle = F(4);
+            ctx.fillRect(qz(x), qz(y), PX, PX);
+          }
+        }
+      }
+    }
+    function drawTree(type, cx, baseY, htot, fw, seed, sunLeft, CF) {
+      if (type === 'bush' || type === 'snag') htot *= 0.55; // low forms
+      switch (type) {
+        case 'conifer':
+          return treeConifer(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'columnar':
+          return treeColumnar(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'umbrella':
+          return treeUmbrella(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'bush':
+          return treeBush(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'bare':
+          return treeBare(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'snag':
+          return treeSnag(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'palm':
+          return treePalm(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'cactus':
+          return treeCactus(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'mushroom':
+          return treeMushroom(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'flowering':
+          return treeFlowering(cx, baseY, htot, fw, seed, sunLeft, CF);
+        case 'weeping':
+          return treeWeeping(cx, baseY, htot, fw, seed, sunLeft, CF);
+        default:
+          return treeBroad(cx, baseY, htot, fw, seed, sunLeft, CF);
+      }
+    }
     // Foreground rock formations / canyon walls that rise ABOVE the walk line.
     // Drawn AFTER the actors (front pass) so the player occludes behind them.
     // Anchored at the bottom, scroll 1:1 with the ground, seeded + sparse.
@@ -2041,6 +2797,15 @@ export class SurfaceScene extends Scene {
         const basePeak =
           (SURF.FORM_PEAK_MIN + ((hsh >>> 9) % (SURF.FORM_PEAK_MAX - SURF.FORM_PEAK_MIN))) *
           fp.peakScale;
+        if (kind === 'temperate' && (hsh >>> 11) % 100 >= 22) {
+          // most temperate slots are vegetation (rest fall through to rock for
+          // variety); the form is drawn from the world variant's flora mix.
+          const mix = TREE_MIX[TEMPERATE_VARIANT] || TREE_MIX.verdant;
+          const type = mix[(hsh >>> 13) % mix.length];
+          const htot = 200 + basePeak; // base at screen edge; crests over the walk line
+          drawTree(type, fx, baseY, htot, fw, (hsh ^ S) >>> 0, sunLeft, camFloat);
+          continue;
+        }
         const clump = fp.clump || 1;
         // talus / scree apron at the base — gives the formation visual mass
         // instead of a stick planted on the ground.

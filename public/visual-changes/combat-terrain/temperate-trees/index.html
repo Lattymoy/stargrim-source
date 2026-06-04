@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Combat prototype — temperate vegetation</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0c0e16;
+        color: #c9d2e2;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        padding: 24px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      .sub {
+        color: #7c879c;
+        margin: 0 0 24px;
+        max-width: 820px;
+      }
+      .surf {
+        margin: 0 0 40px;
+        border-top: 1px solid #20283c;
+        padding-top: 20px;
+      }
+      .surf h2 {
+        font-size: 16px;
+        margin: 0 0 2px;
+      }
+      .surf .kind {
+        color: #f0a050;
+        font-weight: bold;
+      }
+      .surf p {
+        color: #8b93a5;
+        margin: 0 0 12px;
+        max-width: 820px;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+      img {
+        display: block;
+        height: auto;
+        image-rendering: pixelated;
+        border: 1px solid #20283c;
+        border-radius: 6px;
+      }
+      .frame {
+        width: 260px;
+      }
+      .detail {
+        width: 480px;
+      }
+      code {
+        color: #a9c0e0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Combat prototype — temperate vegetation</h1>
+    <p class="sub">
+      Temperate worlds now grow hand-authored, procedurally-lit trees instead of only rock outcrops.
+      Twelve forms — <b>conifer, broadleaf, columnar, umbrella, bush, bare, snag, palm, cactus,
+      fungi, flowering, weeping</b> — built from a shared trunk + foliage-mass kit. They are
+      bottom-anchored like the rock formations (rising from the screen edge and cresting over the
+      traversal) and shaded per-texel by the live sun, so they read across day/dusk/night exactly
+      like the rest of the scene. Each frame below is one temperate world: full frame on the left,
+      2× detail crop on the right.
+    </p>
+
+    <div class="surf">
+      <h2>Verdant — <span class="kind">green</span></h2>
+      <p>
+        Lush green foliage on a brown bark ramp. Flora mix leans conifer / broadleaf / columnar with
+        flowering and weeping forms; blossoms dust the flowering canopies pink.
+      </p>
+      <div class="row">
+        <img class="frame" src="0_verdant.png" alt="Verdant world full frame" />
+        <img class="detail" src="0_verdant_detail.png" alt="Verdant detail" />
+      </div>
+    </div>
+
+    <div class="surf">
+      <h2>Arid — <span class="kind">dry olive</span></h2>
+      <p>
+        Dry olive / sage foliage on pale weathered wood. Mix leans sparse and hardy — umbrella
+        (acacia), columnar, saguaro cactus with a crown bloom, dead trees and broken snags, the odd
+        oasis palm.
+      </p>
+      <div class="row">
+        <img class="frame" src="1_arid.png" alt="Arid world full frame" />
+        <img class="detail" src="1_arid_detail.png" alt="Arid detail" />
+      </div>
+    </div>
+
+    <div class="surf">
+      <h2>Alien — <span class="kind">violet</span></h2>
+      <p>
+        Exotic violet-magenta flora and grey-purple wood, harmonising with the alien violet ground.
+        Mix features giant capped fungi and cyan-blossomed flowering forms alongside the standard
+        silhouettes recoloured to the world.
+      </p>
+      <div class="row">
+        <img class="frame" src="2_alien.png" alt="Alien world full frame" />
+        <img class="detail" src="2_alien_detail.png" alt="Alien detail" />
+      </div>
+    </div>
+
+    <p class="sub">
+      Coloring is keyed to the world: the foliage / bark / blossom palette is the one that matches
+      the body's chosen ground ramp (<code>verdant</code> / <code>arid</code> / <code>alien</code>),
+      lit through the same <code>lightStop</code> pipeline as rock. Flora composition is also
+      weighted per variant. Vegetation occupies most temperate formation slots; the rest stay rock
+      outcrops. Trees still spawn as scattered singles — grouping them into groves is the next step.
+    </p>
+  </body>
+</html>
