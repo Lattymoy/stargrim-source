@@ -196,6 +196,36 @@
       function face(pts, base, n) {
         faces.push({ p: pts, b: base, n });
       }
+      function lerp3(a, b, t) {
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      }
+      // arbitrary quad with auto-computed outward normal (ref = interior point)
+      function quadN(p0, p1, p2, p3, base, ref) {
+        const ux = p1[0] - p0[0],
+          uy = p1[1] - p0[1],
+          uz = p1[2] - p0[2];
+        const vx = p2[0] - p0[0],
+          vy = p2[1] - p0[1],
+          vz = p2[2] - p0[2];
+        let nx = uy * vz - uz * vy,
+          ny = uz * vx - ux * vz,
+          nz = ux * vy - uy * vx;
+        const L = Math.hypot(nx, ny, nz) || 1;
+        nx /= L;
+        ny /= L;
+        nz /= L;
+        if (ref) {
+          const cx = (p0[0] + p1[0] + p2[0] + p3[0]) / 4;
+          const cy = (p0[1] + p1[1] + p2[1] + p3[1]) / 4;
+          const cz = (p0[2] + p1[2] + p2[2] + p3[2]) / 4;
+          if (nx * (cx - ref[0]) + ny * (cy - ref[1]) + nz * (cz - ref[2]) < 0) {
+            nx = -nx;
+            ny = -ny;
+            nz = -nz;
+          }
+        }
+        face([p0, p1, p2, p3], base, [nx, ny, nz]);
+      }
       function box(x0, x1, y0, y1, z0, z1, top, side, bot) {
         bot = bot || side;
         const c = [
@@ -285,31 +315,76 @@
           box(fx - 2.8, fx + 2.8, -5.7, -4.3, 2.9, 4.8, C.bodyS, C.bodyD);
           box(fx - 2.8, fx + 2.8, 4.3, 5.7, 2.9, 4.8, C.bodyS, C.bodyD);
         }
-        // ── enclosed cab: doors + opaque windows + roof, x[-2,5] ──
+        // ── enclosed cab: lower doors (vertical) ──
         for (const sgn of [-1, 1]) {
-          const yo = sgn * 4.7,
+          const yo = sgn * 4.8,
             yi = sgn * 4.2;
           const y0 = Math.min(yo, yi),
             y1 = Math.max(yo, yi);
-          box(-2, 5, y0, y1, 2.2, 4.0, C.bodyT, C.bodyS); // door skin
-          box(1.3, 1.6, y0, y1 + 0.02, 2.4, 4.0, C.bodyD, C.bodyD); // door seam
-          box(0.4, 1.1, y0 - 0.04 * sgn, y1 - 0.04 * sgn, 3.3, 3.6, C.frameD, C.frameD); // handle
-          box(-1.6, 4.6, y0 + 0.06, y1 + 0.06, 4.0, 5.4, C.glass, C.glass); // door window (opaque)
-          box(-2, 5, y0 + 0.05, y1 + 0.05, 5.3, 5.5, C.frame, C.frameD); // window top frame
-          box(1.3, 1.55, y0 + 0.05, y1 + 0.05, 4.0, 5.4, C.frame, C.frameD); // B-pillar
+          box(-3, 5.2, y0, y1, 2.2, 4.3, C.bodyT, C.bodyS); // door skin
+          box(1.2, 1.5, y0, y1 + 0.02, 2.4, 4.3, C.bodyD, C.bodyD); // door seam
+          box(0.2, 1.0, y0 - 0.04 * sgn, y1 - 0.04 * sgn, 3.4, 3.7, C.frameD, C.frameD); // handle
         }
-        // windshield (opaque) + frame + A-pillars
-        box(4.7, 5.4, -4.2, 4.2, 4.0, 5.7, C.glass, C.glass);
-        box(4.7, 5.5, -4.4, 4.4, 5.5, 5.9, C.frame, C.frameD);
-        box(4.8, 5.3, -4.4, -4.0, 4.0, 5.9, C.frame, C.frameD);
-        box(4.8, 5.3, 4.0, 4.4, 4.0, 5.9, C.frame, C.frameD);
-        // rear cab window (opaque)
-        box(-2.4, -1.8, -4.0, 4.0, 4.0, 5.3, C.glass, C.glass);
+        // cowl bridging hood to windshield
+        box(4.8, 5.4, -4.4, 4.4, 3.8, 4.4, C.bodyS, C.bodyD);
+        // ── angular greenhouse: raked windshield, tumblehome side glass, sloped rear ──
+        const REF = [1, 0, 5.5];
+        const SF = [5.2, 4.8, 4.3],
+          SR = [-3.0, 4.8, 4.3]; // sill front/rear (y+, mirrored)
+        const RF = [3.4, 3.9, 7.3],
+          RR = [-2.4, 3.9, 7.3]; // roof front/rear (smaller+shifted = angular)
+        for (const sgn of [1, -1]) {
+          const sf = [SF[0], SF[1] * sgn, SF[2]],
+            sr = [SR[0], SR[1] * sgn, SR[2]];
+          const rf = [RF[0], RF[1] * sgn, RF[2]],
+            rr = [RR[0], RR[1] * sgn, RR[2]];
+          const slices = [
+            [0, 0.06, C.frame],
+            [0.06, 0.44, C.glass],
+            [0.44, 0.54, C.frame],
+            [0.54, 0.94, C.glass],
+            [0.94, 1, C.frame],
+          ];
+          for (const [t0, t1, col] of slices) {
+            quadN(
+              lerp3(sf, sr, t0),
+              lerp3(sf, sr, t1),
+              lerp3(rf, rr, t1),
+              lerp3(rf, rr, t0),
+              col,
+              REF,
+            );
+          }
+        }
+        // windshield (raked, opaque) + rear plate (sloped, opaque)
+        quadN(
+          [SF[0], -SF[1], SF[2]],
+          [SF[0], SF[1], SF[2]],
+          [RF[0], RF[1], RF[2]],
+          [RF[0], -RF[1], RF[2]],
+          C.glass,
+          REF,
+        );
+        quadN(
+          [SR[0], SR[1], SR[2]],
+          [SR[0], -SR[1], SR[2]],
+          [RR[0], -RR[1], RR[2]],
+          [RR[0], RR[1], RR[2]],
+          C.glass,
+          REF,
+        );
         // roof + rim + rack rails
-        box(-2.2, 5.2, -4.6, 4.6, 5.6, 6.1, C.bodyT, C.bodyS);
-        box(-2.2, 5.2, -4.6, 4.6, 6.1, 6.2, C.bodyD, C.bodyD);
-        box(-2, 5, -4.2, -3.7, 6.2, 6.5, C.cage, C.frameD);
-        box(-2, 5, 3.7, 4.2, 6.2, 6.5, C.cage, C.frameD);
+        quadN(
+          [RF[0], -RF[1], RF[2]],
+          [RF[0], RF[1], RF[2]],
+          [RR[0], RR[1], RR[2]],
+          [RR[0], -RR[1], RR[2]],
+          C.bodyT,
+          REF,
+        );
+        box(RR[0], RF[0], -RF[1] - 0.1, RF[1] + 0.1, 7.3, 7.42, C.bodyD, C.bodyD);
+        box(-2, 3.2, -3.6, -3.1, 7.4, 7.7, C.cage, C.frameD);
+        box(-2, 3.2, 3.1, 3.6, 7.4, 7.7, C.cage, C.frameD);
         // ── rear cargo / gun bed (open) ──
         box(-9.5, -2, -4.4, 4.4, 2.9, 3.3, C.deck, C.bodyD);
         box(-9.5, -2, -4.6, -4.2, 2.9, 4.2, C.bodyS, C.bodyD);
