@@ -165,12 +165,15 @@
       // ───────────────────────────────────────────────────────────────────
       const cv = document.getElementById('view');
       const ctx = cv.getContext('2d');
+      const buf = document.createElement('canvas');
+      const bctx = buf.getContext('2d');
 
-      const TUNE = { ZOOM: 10, TILT: 0.92, SUN: 50, SPIN: 0 };
+      const TUNE = { ZOOM: 10, TILT: 0.92, SUN: 50, PX: 4, SPIN: 0 };
       const DEFS = [
         { k: 'ZOOM', min: 6, max: 22, step: 1 },
         { k: 'TILT', min: 0.3, max: 1.4, step: 0.02 },
         { k: 'SUN', min: 0, max: 360, step: 5 },
+        { k: 'PX', min: 1, max: 6, step: 1 },
       ];
 
       // ── palette (base RGB; shading multiplies) ──
@@ -466,16 +469,25 @@
         sun[0] /= sl;
         sun[1] /= sl;
         sun[2] /= sl;
-        const SC = TUNE.ZOOM,
-          CX = W / 2,
-          CY = H / 2 + 40 * (TUNE.ZOOM / 12);
+        // low-res buffer -> nearest-neighbor upscale = chunky pixel sprite
+        const PX = Math.max(1, Math.round(TUNE.PX));
+        const bw = Math.max(2, Math.round(cv.width / PX)),
+          bh = Math.max(2, Math.round(cv.height / PX));
+        if (buf.width !== bw || buf.height !== bh) {
+          buf.width = bw;
+          buf.height = bh;
+        }
+        const g = bctx;
+        const SC = TUNE.ZOOM / PX,
+          CX = bw / 2,
+          CY = bh / 2 + (40 * (TUNE.ZOOM / 12)) / PX;
 
         const draw = [];
         for (const f of faces) {
           const nx = f.n[0] * ch - f.n[1] * sh,
             ny = f.n[0] * sh + f.n[1] * ch,
             nz = f.n[2];
-          if (ny * ct + nz * st < -0.03) continue; // backface cull
+          if (ny * ct + nz * st < -0.03) continue;
           const shade = 0.42 + 0.58 * Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]);
           const col = `rgb(${(f.b[0] * shade) | 0},${(f.b[1] * shade) | 0},${(f.b[2] * shade) | 0})`;
           let dep = 0;
@@ -490,33 +502,37 @@
         }
         draw.sort((a, b) => a.dep - b.dep);
 
+        g.fillStyle = '#11151c';
+        g.fillRect(0, 0, bw, bh);
+        g.save();
+        g.translate(CX, CY);
+        g.scale(1, ct);
+        g.fillStyle = '#0c0f15';
+        g.beginPath();
+        g.arc(0, 0, 15 * SC, 0, 6.283);
+        g.fill();
+        g.fillStyle = 'rgba(0,0,0,0.4)';
+        g.beginPath();
+        g.ellipse(0, 0, 11 * SC, 6 * SC, 0, 0, 6.283);
+        g.fill();
+        g.restore();
+
+        g.lineWidth = 0.5;
+        for (const d of draw) {
+          g.fillStyle = d.col;
+          g.strokeStyle = d.col;
+          g.beginPath();
+          g.moveTo(d.scr[0][0], d.scr[0][1]);
+          for (let i = 1; i < d.scr.length; i++) g.lineTo(d.scr[i][0], d.scr[i][1]);
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
+
+        ctx.imageSmoothingEnabled = false;
         ctx.fillStyle = '#11151c';
         ctx.fillRect(0, 0, cv.width, cv.height);
-        // ground disc + contact shadow
-        ctx.save();
-        ctx.translate(CX, CY);
-        ctx.scale(1, ct);
-        ctx.fillStyle = '#0c0f15';
-        ctx.beginPath();
-        ctx.arc(0, 0, 15 * SC, 0, 6.283);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(0,0,0,0.4)';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 11 * SC, 6 * SC, 0, 0, 6.283);
-        ctx.fill();
-        ctx.restore();
-
-        ctx.lineWidth = 0.6;
-        for (const d of draw) {
-          ctx.fillStyle = d.col;
-          ctx.strokeStyle = d.col;
-          ctx.beginPath();
-          ctx.moveTo(d.scr[0][0], d.scr[0][1]);
-          for (let i = 1; i < d.scr.length; i++) ctx.lineTo(d.scr[i][0], d.scr[i][1]);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke(); // close hairline seams between coplanar quads
-        }
+        ctx.drawImage(buf, 0, 0, bw, bh, 0, 0, cv.width, cv.height);
       }
 
       let spin = false,
