@@ -168,12 +168,13 @@
       const buf = document.createElement('canvas');
       const bctx = buf.getContext('2d');
 
-      const TUNE = { ZOOM: 10, TILT: 0.92, SUN: 50, PX: 4, SPIN: 0 };
+      const TUNE = { ZOOM: 10, TILT: 0.92, SUN: 50, PX: 4, BANDS: 4, SPIN: 0 };
       const DEFS = [
         { k: 'ZOOM', min: 6, max: 22, step: 1 },
         { k: 'TILT', min: 0.3, max: 1.4, step: 0.02 },
         { k: 'SUN', min: 0, max: 360, step: 5 },
         { k: 'PX', min: 1, max: 6, step: 1 },
+        { k: 'BANDS', min: 2, max: 6, step: 1 },
       ];
 
       // ── palette (base RGB; shading multiplies) ──
@@ -469,8 +470,8 @@
         sun[0] /= sl;
         sun[1] /= sl;
         sun[2] /= sl;
-        // low-res buffer -> nearest-neighbor upscale = chunky pixel sprite
         const PX = Math.max(1, Math.round(TUNE.PX));
+        const BANDS = Math.max(2, Math.round(TUNE.BANDS));
         const bw = Math.max(2, Math.round(cv.width / PX)),
           bh = Math.max(2, Math.round(cv.height / PX));
         if (buf.width !== bw || buf.height !== bh) {
@@ -488,7 +489,10 @@
             ny = f.n[0] * sh + f.n[1] * ch,
             nz = f.n[2];
           if (ny * ct + nz * st < -0.03) continue;
-          const shade = 0.42 + 0.58 * Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]);
+          // cel shading: quantize the light into hard bands
+          let lit = Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]);
+          lit = Math.round(lit * (BANDS - 1)) / (BANDS - 1);
+          const shade = 0.4 + 0.6 * lit;
           const col = `rgb(${(f.b[0] * shade) | 0},${(f.b[1] * shade) | 0},${(f.b[2] * shade) | 0})`;
           let dep = 0;
           const scr = [];
@@ -502,21 +506,28 @@
         }
         draw.sort((a, b) => a.dep - b.dep);
 
-        g.fillStyle = '#11151c';
-        g.fillRect(0, 0, bw, bh);
-        g.save();
-        g.translate(CX, CY);
-        g.scale(1, ct);
-        g.fillStyle = '#0c0f15';
-        g.beginPath();
-        g.arc(0, 0, 15 * SC, 0, 6.283);
-        g.fill();
-        g.fillStyle = 'rgba(0,0,0,0.4)';
-        g.beginPath();
-        g.ellipse(0, 0, 11 * SC, 6 * SC, 0, 0, 6.283);
-        g.fill();
-        g.restore();
+        // display: bg + smooth ground shadow (full-res)
+        ctx.imageSmoothingEnabled = true;
+        ctx.fillStyle = '#11151c';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        const dSC = TUNE.ZOOM,
+          dCX = cv.width / 2,
+          dCY = cv.height / 2 + 40 * (TUNE.ZOOM / 12);
+        ctx.save();
+        ctx.translate(dCX, dCY);
+        ctx.scale(1, ct);
+        ctx.fillStyle = '#0c0f15';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15 * dSC, 0, 6.283);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11 * dSC, 6 * dSC, 0, 0, 6.283);
+        ctx.fill();
+        ctx.restore();
 
+        // buffer: transparent, faces only
+        g.clearRect(0, 0, bw, bh);
         g.lineWidth = 0.5;
         for (const d of draw) {
           g.fillStyle = d.col;
@@ -529,9 +540,46 @@
           g.stroke();
         }
 
+        // post: hard-threshold silhouette + dark outline (pixel-art edge)
+        const id = g.getImageData(0, 0, bw, bh),
+          a = id.data,
+          n = bw * bh,
+          al = new Uint8Array(n);
+        for (let q = 0; q < n; q++) {
+          const v = a[q * 4 + 3];
+          if (v >= 128) {
+            al[q] = 1;
+            a[q * 4 + 3] = 255;
+          } else {
+            a[q * 4 + 3] = 0;
+          }
+        }
+        const O0 = 20,
+          O1 = 17,
+          O2 = 12;
+        for (let y = 0; y < bh; y++)
+          for (let x = 0; x < bw; x++) {
+            const q = y * bw + x;
+            if (!al[q]) continue;
+            const edge =
+              x === 0 ||
+              !al[q - 1] ||
+              x === bw - 1 ||
+              !al[q + 1] ||
+              y === 0 ||
+              !al[q - bw] ||
+              y === bh - 1 ||
+              !al[q + bw];
+            if (edge) {
+              const k = q * 4;
+              a[k] = O0;
+              a[k + 1] = O1;
+              a[k + 2] = O2;
+            }
+          }
+        g.putImageData(id, 0, 0);
+
         ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = '#11151c';
-        ctx.fillRect(0, 0, cv.width, cv.height);
         ctx.drawImage(buf, 0, 0, bw, bh, 0, 0, cv.width, cv.height);
       }
 
