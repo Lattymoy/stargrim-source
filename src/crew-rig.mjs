@@ -6345,12 +6345,12 @@ const IDLE_PARTS = {
     attachJoint: 'fShoulder',
     pivotSprite: [5.0, 13],
     runs: [
-      { y: -7, x: 1.0, w: 1, c: '#ad7b5a' },
-      { y: -7, x: 2.0, w: 1, c: '#ab7956' },
-      { y: -6, x: 1.0, w: 1, c: '#ab7956' },
-      { y: -6, x: 2.0, w: 1, c: '#ab7956' },
-      { y: -5, x: 1.0, w: 1, c: '#a76f4c' },
-      { y: -4, x: 1.0, w: 1, c: '#a97867' },
+      { y: -7, x: 1.0, w: 1, c: '#e9b285' },
+      { y: -7, x: 2.0, w: 1, c: '#e4ad7f' },
+      { y: -6, x: 1.0, w: 1, c: '#e6af81' },
+      { y: -6, x: 2.0, w: 1, c: '#e3ac7e' },
+      { y: -5, x: 1.0, w: 1, c: '#dfa97b' },
+      { y: -4, x: 1.0, w: 1, c: '#e2ad7f' },
       // ref (6,10),(6,11),(6,12) — faint perspective-blue: the
       // far arm reading behind/beside the body, connecting up
       // toward the rear hand (Mac request). Desaturated dark
