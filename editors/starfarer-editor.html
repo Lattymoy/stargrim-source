@@ -434,6 +434,9 @@
         if (wielding) {
           // full in-hand stance: IK arms reach the grip, weapon in hand, others holstered
           drawWieldStance(pose, currentWeapon, { walking: mode === 'walk' });
+          // outfit overlay (hood/helmet/collar/belt) — the stance uses the same idle
+          // joints for the torso/head, so it aligns; keeps outfits visible while armed.
+          if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
         } else {
           if (mode === 'walk') drawRiggedWalk(pose);
           else if (mode === 'weapon-hold') drawWeaponHold(pose);
