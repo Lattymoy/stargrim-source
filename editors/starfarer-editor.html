@@ -142,7 +142,8 @@
         color: #06222a;
       }
       #outfitbar,
-      #weaponbar {
+      #weaponbar,
+      #actionbar {
         position: fixed;
         top: calc(env(safe-area-inset-top, 6px) + 46px);
         left: 8px;
@@ -153,13 +154,15 @@
         flex-wrap: wrap;
       }
       #outfitbar .btn,
-      #weaponbar .btn {
+      #weaponbar .btn,
+      #actionbar .btn {
         min-height: 32px;
         padding: 0 9px;
         background: rgba(27, 33, 48, 0.85);
       }
       #outfitbar .btn.on,
-      #weaponbar .btn.on {
+      #weaponbar .btn.on,
+      #actionbar .btn.on {
         background: var(--accent);
         color: #06222a;
       }
@@ -182,6 +185,7 @@
       <button class="btn" id="headtoggle" style="display: none">Head ✓</button>
     </div>
     <div id="weaponbar"></div>
+    <div id="actionbar"></div>
 
     <div id="panel">
       <div id="grip">
@@ -230,7 +234,14 @@
       } from '../src/crew-rig.mjs';
       import { appearanceFor } from '../src/starfarer/appearance.js';
       import { drawOutfit, OUTFIT_LIST, outfitPalette } from '../src/starfarer/outfits.js';
-      import { drawWieldStance, WEAPON_LIST } from '../src/starfarer/weapons.js';
+      import {
+        drawWieldStance,
+        WEAPON_LIST,
+        MELEE_ATTACK_LIST,
+        fireWeapon,
+        reloadWeapon,
+        attackMelee,
+      } from '../src/starfarer/weapons.js';
 
       const cvs = document.getElementById('stage');
       const ctx = cvs.getContext('2d');
@@ -334,12 +345,32 @@
         btn.textContent = w.id === 'none' ? 'No Weapon' : w.label;
         weaponBar.appendChild(btn);
       }
+      const actionBar = document.getElementById('actionbar');
+      function mkBtn(label, onClick) {
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = label;
+        btn.addEventListener('click', onClick);
+        return btn;
+      }
+      function refreshActionBar() {
+        actionBar.innerHTML = '';
+        if (currentWeapon === 'none') return;
+        if (currentWeapon === 'machete') {
+          for (const m of MELEE_ATTACK_LIST)
+            actionBar.appendChild(mkBtn(m.label, () => attackMelee(m.i)));
+        } else {
+          actionBar.appendChild(mkBtn('🔫 Fire', () => fireWeapon()));
+          actionBar.appendChild(mkBtn('⟳ Reload', () => reloadWeapon()));
+        }
+      }
       for (const b of weaponBar.querySelectorAll('[data-weapon]')) {
         b.addEventListener('click', () => {
           currentWeapon = b.dataset.weapon;
           weaponBar
             .querySelectorAll('[data-weapon]')
             .forEach((x) => x.classList.toggle('on', x === b));
+          refreshActionBar();
         });
       }
 

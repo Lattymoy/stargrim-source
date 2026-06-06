@@ -1,15 +1,17 @@
 // ─────────────────────────────────────────────────────────────
-// Starfarer weapons — procedural weapon sprites + the full in-hand wield stance.
+// Starfarer weapons — procedural weapon sprites + the full wield stance.
 //
-// Ported from the weapon-stance (holster) prototype:
-//   - weapon sprites (pistol / rifle / machete): { runs, grip, muzzle, gripAngle }
-//   - holster placement on the body (thigh sidearm, back long-gun + blade)
-//   - the in-hand WIELD stance: IK arms reach the grip (+ support hand on the
-//     rifle's foregrip), the weapon is drawn in hand, the other two ride holstered,
-//     all z-ordered against the body. Supports idle + walk.
+// Ported from the weapon-stance prototype in full:
+//   - weapon sprites (pistol / rifle / machete)
+//   - holster placement (thigh sidearm, back long-gun + blade)
+//   - in-hand WIELD stance: IK arms reach the grip (+ support hand on the rifle's
+//     foregrip / machete guard), z-ordered against the body, idle + walk
+//   - ACTION layer: gun fire + recoil + muzzle flash + ejected brass casings;
+//     reload choreography (support hand fetches a mag, old mag drops); three
+//     melee swings (slash / thrust / overhead) with a blade trail.
 //
-// The ready (held) pose only — recoil / muzzle flash / casings / reload from the
-// prototype's firing path are not carried over.
+// Triggers: fireWeapon(), reloadWeapon(), attackMelee(i). drawWieldStance() reads
+// the action state each frame.
 // ─────────────────────────────────────────────────────────────
 
 import {
@@ -50,6 +52,7 @@ const BLADE = {
 const PISTOL = {
   grip: [-1, -1],
   muzzle: [5, 0],
+  magwell: [-1, -4],
   gripAngle: -10,
   runs: [
     { y: 1, x: -2, w: 7, c: GUN.EDGE },
@@ -72,6 +75,7 @@ const RIFLE = {
   grip: [-0.5, -1],
   foreGrip: [4.5, 0.5],
   muzzle: [10, 0],
+  magwell: [1.5, -3],
   gripAngle: -90,
   runs: [
     { y: 1, x: -3, w: 14, c: GUN.EDGE },
@@ -119,7 +123,12 @@ export const WEAPON_LIST = [
   { id: 'machete', label: 'Machete' },
 ];
 
-// Per-weapon stance tuning (hand targets, shoulder offsets, IK reach, grip offset).
+export const MELEE_ATTACK_LIST = [
+  { i: 0, label: 'Slash' },
+  { i: 1, label: 'Thrust' },
+  { i: 2, label: 'Overhead' },
+];
+
 const TUNING = {
   pistol: {
     gunHandX: 10.25,
@@ -137,6 +146,9 @@ const TUNING = {
     gripOffX: 0,
     gripOffY: 0.5,
     weaponScale: 1,
+    recoilBack: 2.75,
+    recoilClimb: 24,
+    recoilDur: 0.18,
   },
   rifle: {
     gunHandX: 2.25,
@@ -154,6 +166,9 @@ const TUNING = {
     gripOffX: 0,
     gripOffY: 0.25,
     weaponScale: 1,
+    recoilBack: 2.5,
+    recoilClimb: 8,
+    recoilDur: 0.16,
   },
   machete: {
     gunHandX: 7,
@@ -174,7 +189,7 @@ const TUNING = {
   },
 };
 
-// ── arm palette (derived from the live rig palette so arms match skin + sleeve) ──
+// ── arm palette derived from the live rig palette ──
 function shadeHex(hex, f) {
   const n = parseInt(hex.slice(1), 16);
   const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
@@ -190,12 +205,10 @@ function refreshArmPalette() {
   SLEEVE = { TOP: shadeHex(shirt, 1.35), MID: shirt, BOT: shadeHex(shirt, 0.75) };
 }
 
-// ── low-level world pixel (caller has translated to ORIGIN + scaled FACING) ──
 function worldPx(ctx, wx, wy, color, z) {
   ctx.fillStyle = color;
   ctx.fillRect(Math.floor(wx * z), Math.floor(-(wy + 1) * z), Math.ceil(z), Math.ceil(z));
 }
-
 function withRigTransform(fn) {
   const ctx = getCtx();
   const { x: OX, y: OY } = getOrigin();
@@ -206,7 +219,6 @@ function withRigTransform(fn) {
   ctx.restore();
 }
 
-// thick pixel line from A to B with lit/mid/shadow tones; colorFn(t) picks palette
 function drawLimb(ctx, ax, ay, bx, by, halfW, colorFn, z) {
   const dx = bx - ax,
     dy = by - ay;
@@ -234,7 +246,6 @@ function drawLimb(ctx, ax, ay, bx, by, halfW, colorFn, z) {
     worldPx(ctx, wx, wy, col, z);
   }
 }
-
 function drawArmLimbs(shoulder, elbow, hand, z) {
   withRigTransform((ctx) => {
     drawLimb(
@@ -247,6 +258,25 @@ function drawArmLimbs(shoulder, elbow, hand, z) {
       (t) => (t < 0.45 ? SLEEVE : SKIN),
       z,
     );
+    drawLimb(ctx, elbow.x, elbow.y, hand.x, hand.y, 1, () => SKIN, z);
+  });
+}
+function drawArmUpper(shoulder, elbow, z) {
+  withRigTransform((ctx) => {
+    drawLimb(
+      ctx,
+      shoulder.x,
+      shoulder.y,
+      elbow.x,
+      elbow.y,
+      1,
+      (t) => (t < 0.45 ? SLEEVE : SKIN),
+      z,
+    );
+  });
+}
+function drawArmForearm(elbow, hand, z) {
+  withRigTransform((ctx) => {
     drawLimb(ctx, elbow.x, elbow.y, hand.x, hand.y, 1, () => SKIN, z);
   });
 }
@@ -268,14 +298,14 @@ function drawWeaponArm(shoulder, elbow, hand, z) {
   drawHand(hand, z);
 }
 
-// weapon sprite at a world grip position, rotated by aimDeg about its grip anchor
-function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z) {
+function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z, hideMag) {
   const a = (aimDeg * Math.PI) / 180;
   const ca = Math.cos(a),
     sa = Math.sin(a);
   const [gx, gy] = weapon.grip;
   withRigTransform((ctx) => {
     for (const run of weapon.runs) {
+      if (hideMag && run.mag) continue;
       for (let i = 0; i < run.w; i++) {
         const lx = (run.x + i - gx) * scale;
         const ly = (run.y - gy) * scale;
@@ -287,7 +317,6 @@ function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z) {
   });
 }
 
-// shirt waist fill (mirror the torso's left edge column so it's as wide as the pants)
 const TORSO_LEFT = {};
 for (const r of IDLE_PARTS.torso.runs) if (r.x === -1.5) TORSO_LEFT[r.y] = r.c;
 function drawShirtWaistFill(j, z) {
@@ -304,7 +333,7 @@ function drawShirtWaistFill(j, z) {
   });
 }
 
-// ── holsters: the NON-wielded weapons ride on the body ──
+// ── holsters ──
 const HOLSTERS = {
   pistol: { slot: 'thigh', anchor: 'hip', dx: -3.5, dy: 1.5, angle: -81, scale: 0.65, side: 1 },
   rifle: { slot: 'back', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
@@ -329,11 +358,11 @@ function drawHolsterPhase(j, z, phase, wielded) {
       bx = a.x + PACK_TUNE.dx;
       by = a.y + PACK_TUNE.dy;
     }
-    drawWeapon(WEAPONS[name], bx + h.dx, by + h.dy, h.angle, h.scale, z);
+    drawWeapon(WEAPONS[name], bx + h.dx, by + h.dy, h.angle, h.scale, z, false);
   }
 }
 
-/** Carry all weapons holstered on the body (no weapon in hand). slot filters draw phase. */
+/** Carry all weapons holstered (no weapon in hand). slot filters draw phase. */
 export function drawHolsters(pose, z, slot) {
   const j = resolveJoints(pose);
   for (const name in HOLSTERS) {
@@ -348,36 +377,360 @@ export function drawHolsters(pose, z, slot) {
       bx = a.x + PACK_TUNE.dx;
       by = a.y + PACK_TUNE.dy;
     }
-    drawWeapon(WEAPONS[name], bx + h.dx, by + h.dy, h.angle, h.scale, z);
+    drawWeapon(WEAPONS[name], bx + h.dx, by + h.dy, h.angle, h.scale, z, false);
+  }
+}
+
+// ═══════════════ ACTION LAYER ═══════════════
+let activeWeapon = 'none';
+let fireTime = -999;
+let lastEject = { x: 0, y: 0 };
+let groundScroll = 0;
+let lastStanceT = 0;
+const WALK_DRIFT = 7;
+const FLOOR_Y = 0;
+const CASING_G = -55;
+const MAX_CASINGS = 30;
+const casings = [];
+const CASING_PX = [
+  { dx: -1, dy: 0, c: '#efce6f' },
+  { dx: 0, dy: 0, c: '#d8b24e' },
+  { dx: 1, dy: 0, c: '#9c7c2c' },
+];
+
+let meleeAttack = -1;
+let meleeStart = -999;
+const meleeTrail = [];
+const TRAIL_LIFE = 0.13;
+const MELEE_ATTACKS = [
+  {
+    name: 'slash',
+    dur: 0.5,
+    keys: [
+      { t: 0.0, dx: 0, dy: 0, ang: 0 },
+      { t: 0.2, dx: -3.5, dy: 4, ang: 15 },
+      { t: 0.42, dx: 4, dy: -2, ang: -15 },
+      { t: 0.55, dx: 4, dy: -3.5, ang: -25 },
+      { t: 1.0, dx: 0, dy: 0, ang: 0 },
+    ],
+  },
+  {
+    name: 'thrust',
+    dur: 0.42,
+    keys: [
+      { t: 0.0, dx: 0, dy: 0, ang: 0 },
+      { t: 0.24, dx: -2, dy: 0.5, ang: -30 },
+      { t: 0.4, dx: 4.5, dy: -0.5, ang: -50 },
+      { t: 0.52, dx: 4.5, dy: -0.5, ang: -50 },
+      { t: 1.0, dx: 0, dy: 0, ang: 0 },
+    ],
+  },
+  {
+    name: 'overhead',
+    dur: 0.56,
+    keys: [
+      { t: 0.0, dx: 0, dy: 0, ang: 0 },
+      { t: 0.26, dx: -2, dy: 5, ang: 30 },
+      { t: 0.48, dx: 4, dy: -3, ang: -30 },
+      { t: 0.6, dx: 4, dy: -3.5, ang: -45 },
+      { t: 1.0, dx: 0, dy: 0, ang: 0 },
+    ],
+  },
+];
+
+let reloading = false;
+let reloadStart = -999;
+let magDropped = false;
+const RELEASE_T = 0.08;
+const RELOAD = {
+  pistol: {
+    dur: 1.0,
+    seatT: 0.72,
+    keys: [
+      { t: 0.0, dx: 0, dy: 0, mag: 0 },
+      { t: 0.18, dx: -2, dy: -6, mag: 0 },
+      { t: 0.3, dx: -2, dy: -6, mag: 1 },
+      { t: 0.52, dx: 3.5, dy: -3, mag: 1 },
+      { t: 0.64, dx: 3.5, dy: -1.25, mag: 1 },
+      { t: 0.72, dx: 3.5, dy: -1.25, mag: 0 },
+      { t: 1.0, dx: 0, dy: 0, mag: 0 },
+    ],
+  },
+  rifle: {
+    dur: 1.1,
+    seatT: 0.74,
+    keys: [
+      { t: 0.0, dx: 0, dy: 0, mag: 0 },
+      { t: 0.18, dx: -3, dy: -6, mag: 0 },
+      { t: 0.32, dx: -3, dy: -6, mag: 1 },
+      { t: 0.54, dx: -3, dy: -3, mag: 1 },
+      { t: 0.66, dx: -3, dy: -1.6, mag: 1 },
+      { t: 0.74, dx: -3, dy: -1.6, mag: 0 },
+      { t: 1.0, dx: 0, dy: 0, mag: 0 },
+    ],
+  },
+};
+
+const MAG_PX = [
+  { dx: -0.5, dy: 1.5, c: '#e8c860' },
+  { dx: 0.5, dy: 1.5, c: '#caa340' },
+  { dx: -0.5, dy: 0.5, c: '#2b3039' },
+  { dx: 0.5, dy: 0.5, c: '#1b1f26' },
+  { dx: -0.5, dy: -0.5, c: '#2b3039' },
+  { dx: 0.5, dy: -0.5, c: '#1b1f26' },
+  { dx: -0.5, dy: -1.5, c: '#1b1f26' },
+  { dx: 0.5, dy: -1.5, c: '#1b1f26' },
+];
+const droppedMags = [];
+const MAX_MAGS = 10;
+
+// ── triggers (called from UI) ──
+export function fireWeapon() {
+  if (!WEAPONS[activeWeapon] || WEAPONS[activeWeapon].melee || reloading) return;
+  fireTime = Date.now() / 1000;
+  const ox = lastEject.x,
+    oy = lastEject.y;
+  const vx = Math.random() * 5.5 - 2;
+  const vy = 6 + Math.random() * 5;
+  const a = 0.5 * CASING_G,
+    b = vy,
+    cc = oy - FLOOR_Y;
+  const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
+  casings.push({
+    spawnT: fireTime,
+    ox,
+    oy,
+    vx,
+    vy,
+    tLand,
+    xLand: ox + vx * tLand,
+    spawnScroll: groundScroll,
+    spinRate: (9 + Math.random() * 9) * (Math.random() < 0.5 ? -1 : 1),
+    spinPhase: Math.random() * Math.PI * 2,
+    restAng: (Math.random() - 0.5) * 0.5,
+  });
+  if (casings.length > MAX_CASINGS) casings.shift();
+}
+export function reloadWeapon() {
+  if (!WEAPONS[activeWeapon] || WEAPONS[activeWeapon].melee || reloading) return;
+  reloading = true;
+  reloadStart = Date.now() / 1000;
+  magDropped = false;
+}
+export function attackMelee(i) {
+  if (!WEAPONS[activeWeapon] || !WEAPONS[activeWeapon].melee) return;
+  meleeAttack = i;
+  meleeStart = Date.now() / 1000;
+}
+
+function reloadPose(t) {
+  const rl = RELOAD[activeWeapon];
+  if (!rl) return { dx: 0, dy: 0, mag: 0 };
+  const p = (t - reloadStart) / rl.dur;
+  if (p >= 1) {
+    reloading = false;
+    return { dx: 0, dy: 0, mag: 0 };
+  }
+  const k = rl.keys;
+  let i = 0;
+  while (i < k.length - 2 && p > k[i + 1].t) i++;
+  const a = k[i],
+    b = k[i + 1];
+  const seg = b.t - a.t || 1;
+  let f = (p - a.t) / seg;
+  f = Math.max(0, Math.min(1, f));
+  const e = f * f * (3 - 2 * f);
+  return {
+    dx: a.dx + (b.dx - a.dx) * e,
+    dy: a.dy + (b.dy - a.dy) * e,
+    mag: f < 0.5 ? a.mag : b.mag,
+  };
+}
+function meleePose(t) {
+  if (meleeAttack < 0) return { dx: 0, dy: 0, ang: 0 };
+  const atk = MELEE_ATTACKS[meleeAttack];
+  const p = (t - meleeStart) / atk.dur;
+  if (p >= 1) {
+    meleeAttack = -1;
+    return { dx: 0, dy: 0, ang: 0 };
+  }
+  const k = atk.keys;
+  let i = 0;
+  while (i < k.length - 2 && p > k[i + 1].t) i++;
+  const a = k[i],
+    b = k[i + 1];
+  const seg = b.t - a.t || 1;
+  let f = (p - a.t) / seg;
+  f = Math.max(0, Math.min(1, f));
+  const e = f * f * (3 - 2 * f);
+  return {
+    dx: a.dx + (b.dx - a.dx) * e,
+    dy: a.dy + (b.dy - a.dy) * e,
+    ang: a.ang + (b.ang - a.ang) * e,
+  };
+}
+
+function drawMuzzleFlash(mx, my, aimDeg, env, z) {
+  const aR = (aimDeg * Math.PI) / 180,
+    c = Math.cos(aR),
+    s = Math.sin(aR);
+  const core = '#fff7d0',
+    mid = '#ffd24f',
+    tip = '#ff8a2a';
+  withRigTransform((ctx) => {
+    const px = (fx, fy, col) =>
+      worldPx(ctx, Math.round(mx + (fx * c - fy * s)), Math.round(my + (fx * s + fy * c)), col, z);
+    px(0, 0, core);
+    px(1, 0, core);
+    if (env > 0.25) {
+      px(2, 0, mid);
+      px(1, 1, mid);
+      px(1, -1, mid);
+    }
+    if (env > 0.55) {
+      px(3, 0, tip);
+      px(2, 1, tip);
+      px(2, -1, tip);
+      px(0, 1, mid);
+      px(0, -1, mid);
+    }
+  });
+}
+function drawCasings(t, z) {
+  withRigTransform((ctx) => {
+    for (const c of casings) {
+      const tt = t - c.spawnT;
+      if (tt < 0) continue;
+      const shift = -(groundScroll - c.spawnScroll);
+      let cx, cy, ang;
+      if (tt < c.tLand) {
+        cx = c.ox + c.vx * tt + shift;
+        cy = c.oy + c.vy * tt + 0.5 * CASING_G * tt * tt;
+        ang = c.spinPhase + c.spinRate * tt;
+      } else {
+        cx = c.xLand + shift;
+        cy = FLOOR_Y;
+        ang = c.restAng;
+      }
+      const ca = Math.cos(ang),
+        sa = Math.sin(ang);
+      for (const px of CASING_PX)
+        worldPx(
+          ctx,
+          Math.round(cx + (px.dx * ca - px.dy * sa)),
+          Math.round(cy + (px.dx * sa + px.dy * ca)),
+          px.c,
+          z,
+        );
+    }
+  });
+}
+function drawMeleeTrail(t, z) {
+  if (meleeTrail.length < 2) return;
+  withRigTransform((ctx) => {
+    for (let i = 0; i < meleeTrail.length; i++) {
+      const pnt = meleeTrail[i];
+      const age = t - pnt.t;
+      if (age > TRAIL_LIFE) continue;
+      const a = 1 - age / TRAIL_LIFE;
+      const col = `rgba(222,233,246,${(a * 0.6).toFixed(3)})`;
+      worldPx(ctx, Math.round(pnt.x), Math.round(pnt.y), col, z);
+      if (i < meleeTrail.length - 1) {
+        const n = meleeTrail[i + 1];
+        worldPx(ctx, Math.round((pnt.x + n.x) / 2), Math.round((pnt.y + n.y) / 2), col, z);
+      }
+    }
+  });
+}
+function drawMagSprite(cx, cy, ang, z) {
+  const ca = Math.cos(ang),
+    sa = Math.sin(ang);
+  withRigTransform((ctx) => {
+    for (const px of MAG_PX)
+      worldPx(
+        ctx,
+        Math.round(cx + (px.dx * ca - px.dy * sa)),
+        Math.round(cy + (px.dx * sa + px.dy * ca)),
+        px.c,
+        z,
+      );
+  });
+}
+function drawMag(hx, hy, z) {
+  drawMagSprite(hx, hy - 1.5, 0, z);
+}
+function spawnDroppedMag(ox, oy) {
+  const vx = (Math.random() - 0.5) * 2;
+  const vy = 0.5 + Math.random() * 1.5;
+  const a = 0.5 * CASING_G,
+    b = vy,
+    cc = oy - FLOOR_Y;
+  const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
+  droppedMags.push({
+    spawnT: Date.now() / 1000,
+    ox,
+    oy,
+    vx,
+    vy,
+    tLand,
+    xLand: ox + vx * tLand,
+    spawnScroll: groundScroll,
+    spinRate: (4 + Math.random() * 5) * (Math.random() < 0.5 ? -1 : 1),
+    spinPhase: Math.random() * Math.PI * 2,
+    restAng: Math.PI / 2 + (Math.random() - 0.5) * 0.5,
+  });
+  if (droppedMags.length > MAX_MAGS) droppedMags.shift();
+}
+function drawDroppedMags(t, z) {
+  for (const m of droppedMags) {
+    const tt = t - m.spawnT;
+    if (tt < 0) continue;
+    const shift = -(groundScroll - m.spawnScroll);
+    let cx, cy, ang;
+    if (tt < m.tLand) {
+      cx = m.ox + m.vx * tt + shift;
+      cy = m.oy + m.vy * tt + 0.5 * CASING_G * tt * tt;
+      ang = m.spinPhase + m.spinRate * tt;
+    } else {
+      cx = m.xLand + shift;
+      cy = FLOOR_Y + 0.5;
+      ang = m.restAng;
+    }
+    drawMagSprite(cx, cy, ang, z);
   }
 }
 
 /**
- * Draw the character WIELDING a weapon (ready pose): IK arms reach the grip, the
- * weapon is in hand, the other two ride holstered, z-ordered against the body.
- * Replaces drawRiggedIdle/Walk for the held pose.
+ * Draw the character WIELDING a weapon — full stance + action layer.
+ * Reads fire/reload/melee state set by the trigger functions.
  */
 export function drawWieldStance(pose, weaponId, opts = {}) {
   const weapon = WEAPONS[weaponId];
   if (!weapon) return;
+  activeWeapon = weaponId;
   const T = TUNING[weaponId];
   const walking = !!opts.walking;
+  const t = Date.now() / 1000;
   refreshArmPalette();
+  const dt = lastStanceT ? Math.min(t - lastStanceT, 0.1) : 0;
+  lastStanceT = t;
+  if (walking) groundScroll += WALK_DRIFT * dt;
+
   const j = resolveJoints(pose);
   const z = pose.zoom;
   const bob = walking ? j.shoulderMid.y - 13 : 0;
-
-  const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
-  const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
   const upper = REST.upperArm * T.armLen;
   const fore = REST.forearm * T.armLen;
+  const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
+  const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
 
   if (weapon.melee) {
+    const mp = meleePose(t);
     const gunArm = solveArm(
       gunSh.x,
       gunSh.y,
-      T.gunHandX,
-      T.gunHandY + bob,
+      T.gunHandX + mp.dx,
+      T.gunHandY + bob + mp.dy,
       T.gunElbowDir,
       upper,
       fore,
@@ -385,8 +738,8 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     const supArm = solveArm(
       supSh.x,
       supSh.y,
-      T.supHandX,
-      T.supHandY + bob,
+      T.supHandX - mp.dx * 0.5,
+      T.supHandY + bob - mp.dy * 0.4,
       T.supElbowDir,
       upper,
       fore,
@@ -395,7 +748,20 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     const gripWY = gunArm.hand.y + T.gripOffY;
     const faAng =
       (Math.atan2(gunArm.hand.y - gunArm.elbow.y, gunArm.hand.x - gunArm.elbow.x) * 180) / Math.PI;
-    const weaponAngle = faAng + T.readyAngle;
+    const weaponAngle = faAng + T.readyAngle + mp.ang;
+    if (meleeAttack >= 0) {
+      const waR = (weaponAngle * Math.PI) / 180;
+      const wc = Math.cos(waR),
+        ws = Math.sin(waR);
+      const tdx = weapon.tip[0] - weapon.grip[0];
+      const tdy = weapon.tip[1] - weapon.grip[1];
+      meleeTrail.push({
+        x: gripWX + (tdx * wc - tdy * ws) * T.weaponScale,
+        y: gripWY + (tdx * ws + tdy * wc) * T.weaponScale,
+        t,
+      });
+    }
+    while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
 
     drawHolsterPhase(j, z, 'backFar', weaponId);
     drawPack(j, pose, 'body');
@@ -409,22 +775,40 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
+    drawMeleeTrail(t, z);
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-    drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z);
+    drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z, false);
     drawHand(gunArm.hand, z);
     if (walking) drawWalkLegsHalf(j, pose, 'back', false);
     return;
   }
 
-  const aimEff = T.aimDeg;
-  const aR = (aimEff * Math.PI) / 180,
-    ac = Math.cos(aR),
-    as = Math.sin(aR);
+  // ── gun: recoil envelope, reload, flash, casings ──
+  const since = t - fireTime;
+  const RDUR = T.recoilDur || 0.18;
+  let renv = 0;
+  if (since >= 0 && since < RDUR) {
+    const x = since / RDUR;
+    renv = (1 - x) * (1 - x);
+  }
+  const aimBaseR = (T.aimDeg * Math.PI) / 180;
+  const kick = T.recoilBack * renv;
+  const kx = kick * Math.cos(aimBaseR),
+    ky = kick * Math.sin(aimBaseR);
+  const aimEff = T.aimDeg + T.recoilClimb * renv;
+  const leadUp = weapon.foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
+  const shK = weapon.foreGrip ? 0 : 0.7;
+  gunSh.x -= kx * shK;
+  gunSh.y += (leadUp - ky) * shK;
+  supSh.x -= kx * shK;
+  supSh.y += (leadUp - ky) * shK;
+
+  const rp = reloading ? reloadPose(t) : null;
   const gunArm = solveArm(
     gunSh.x,
     gunSh.y,
-    T.gunHandX,
-    T.gunHandY + bob,
+    T.gunHandX - kx,
+    T.gunHandY + bob - ky + leadUp,
     T.gunElbowDir,
     upper,
     fore,
@@ -432,14 +816,28 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   const supArm = solveArm(
     supSh.x,
     supSh.y,
-    T.supHandX,
-    T.supHandY + bob,
+    rp ? T.supHandX + rp.dx : T.supHandX - kx,
+    rp ? T.supHandY + bob + rp.dy : T.supHandY + bob - ky + leadUp,
     T.supElbowDir,
     upper,
     fore,
   );
+  const aR = (aimEff * Math.PI) / 180,
+    ac = Math.cos(aR),
+    as = Math.sin(aR);
   const gripWX = gunArm.hand.x + T.gripOffX;
   const gripWY = gunArm.hand.y + T.gripOffY;
+  lastEject = { x: gripWX + (1.5 * ac - 1.5 * as), y: gripWY + (1.5 * as + 1.5 * ac) };
+
+  if (reloading && !magDropped && (t - reloadStart) / RELOAD[weaponId].dur >= RELEASE_T) {
+    const mw = weapon.magwell || weapon.grip;
+    const mwx = mw[0] - weapon.grip[0],
+      mwy = mw[1] - weapon.grip[1];
+    spawnDroppedMag(gripWX + (mwx * ac - mwy * as), gripWY + (mwx * as + mwy * ac));
+    magDropped = true;
+  }
+  const rlp = reloading ? (t - reloadStart) / RELOAD[weaponId].dur : -1;
+  const hideMag = reloading && rlp >= RELEASE_T && rlp < RELOAD[weaponId].seatT;
 
   drawHolsterPhase(j, z, 'backFar', weaponId);
   drawPack(j, pose, 'body');
@@ -451,8 +849,12 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   if (weapon.foreGrip) {
     const fdx = weapon.foreGrip[0] - weapon.grip[0];
     const fdy = weapon.foreGrip[1] - weapon.grip[1];
-    const foreWX = gripWX + (fdx * ac - fdy * as);
-    const foreWY = gripWY + (fdx * as + fdy * ac);
+    let foreWX = gripWX + (fdx * ac - fdy * as);
+    let foreWY = gripWY + (fdx * as + fdy * ac);
+    if (rp) {
+      foreWX += rp.dx;
+      foreWY += rp.dy;
+    }
     const supF = solveArm(supSh.x, supSh.y, foreWX, foreWY, T.supElbowDir, upper, fore);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
@@ -461,20 +863,39 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawPack(j, pose, 'strap');
     drawArmLimbs(supSh, supF.elbow, supF.hand, z);
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z);
+    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawHand(supF.hand, z);
     drawHand(gunArm.hand, z);
+    if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
   } else {
-    drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+    if (rp) drawArmUpper(supSh, supArm.elbow, z);
+    else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z);
+    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawHand(gunArm.hand, z);
+    if (rp) {
+      drawArmForearm(supArm.elbow, supArm.hand, z);
+      drawHand(supArm.hand, z);
+      if (rp.mag) drawMag(supArm.hand.x, supArm.hand.y, z);
+    }
   }
+
+  // muzzle flash + ejected shell + dropped mags
+  const mdx = weapon.muzzle[0] - weapon.grip[0];
+  const mdy = weapon.muzzle[1] - weapon.grip[1];
+  const FLASH_FWD = 1.0;
+  const muzWX = gripWX + (mdx * ac - mdy * as) + FLASH_FWD * ac;
+  const muzWY = gripWY + (mdx * as + mdy * ac) + FLASH_FWD * as;
+  const FLASH_DUR = 0.05;
+  if (since >= 0 && since < FLASH_DUR)
+    drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
+  drawCasings(t, z);
+  drawDroppedMags(t, z);
 
   if (walking) drawWalkLegsHalf(j, pose, 'back', false);
 }
