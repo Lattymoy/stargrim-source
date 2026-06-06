@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Starfarer Editor - Stargrim</title>
+    <style>
+      :root {
+        --accent: #57c7d4;
+        --ink: #cfe0f8;
+        --panel: rgba(10, 14, 22, 0.97);
+        --line: #2a3040;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0a0d14;
+        overflow: hidden;
+        font-family: monospace;
+        color: var(--ink);
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #stage {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        image-rendering: pixelated;
+        background: radial-gradient(120% 80% at 50% 38%, #15202f 0%, #0a0d14 70%);
+      }
+      #panel {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 46vh;
+        overflow: auto;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0));
+        background: var(--panel);
+        border-top: 1px solid var(--line);
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 14px;
+      }
+      #panel.collapsed {
+        transform: translateY(calc(100% - 46px));
+      }
+      #grip {
+        grid-column: 1 / -1;
+        height: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        opacity: 0.85;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+      }
+      .row label {
+        flex: 1;
+        opacity: 0.75;
+      }
+      input[type='color'] {
+        width: 38px;
+        height: 30px;
+        border: 1px solid var(--line);
+        background: none;
+        padding: 0;
+        border-radius: 4px;
+      }
+      input[type='range'] {
+        width: 100%;
+      }
+      select,
+      .btn {
+        background: #1b2130;
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        min-height: 32px;
+        font-family: monospace;
+        font-size: 12px;
+      }
+      .btn {
+        min-height: 44px;
+      }
+      .btn.primary {
+        background: var(--accent);
+        color: #06222a;
+        border: none;
+        font-weight: bold;
+      }
+      #seedwrap {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      #seed {
+        flex: 1;
+        background: #161a24;
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        min-height: 38px;
+        padding: 0 8px;
+        font-family: monospace;
+      }
+      .span2 {
+        grid-column: 1 / -1;
+      }
+      /* top-of-screen view toggles */
+      #topbar {
+        position: fixed;
+        top: env(safe-area-inset-top, 6px);
+        left: 8px;
+        right: 8px;
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+      }
+      #topbar .btn {
+        min-height: 36px;
+        padding: 0 10px;
+        background: rgba(27, 33, 48, 0.85);
+      }
+      #topbar .btn.on {
+        background: var(--accent);
+        color: #06222a;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="topbar">
+      <button class="btn on" id="t-idle">Idle</button>
+      <button class="btn" id="t-walk">Walk</button>
+      <button class="btn" id="t-face">Flip ⇄</button>
+    </div>
+
+    <div id="panel">
+      <div id="grip">
+        <span>STARFARER</span>
+        <span id="grip-toggle">▼ hide</span>
+      </div>
+
+      <div id="seedwrap">
+        <input id="seed" type="number" value="1" />
+        <button class="btn" id="rand">🎲 Random</button>
+      </div>
+
+      <div class="row"><label>skin</label><input type="color" data-axis="skin" /></div>
+      <div class="row"><label>hair</label><input type="color" data-axis="hair" /></div>
+      <div class="row"><label>eye</label><input type="color" data-axis="eye" /></div>
+      <div class="row"><label>shirt</label><input type="color" data-axis="shirt" /></div>
+      <div class="row"><label>pants</label><input type="color" data-axis="pants" /></div>
+      <div class="row"><label>shoes</label><input type="color" data-axis="shoes" /></div>
+      <div class="row"><label>pack</label><input type="color" data-axis="pack" /></div>
+      <div class="row">
+        <label>hair style</label>
+        <select id="hairstyle">
+          <option>default</option>
+          <option>buzzcut</option>
+          <option>long</option>
+          <option>bald</option>
+        </select>
+      </div>
+
+      <div class="row span2">
+        <label>zoom</label><input id="zoom" type="range" min="4" max="14" step="1" value="10" />
+      </div>
+      <button class="btn primary span2" id="copy">COPY APPEARANCE</button>
+    </div>
+
+    <script type="module">
+      import {
+        init,
+        setState,
+        createDefaultPose,
+        drawRiggedIdle,
+        setPalette,
+      } from '../src/crew-rig.mjs';
+      import { appearanceFor } from '../src/starfarer/appearance.js';
+
+      const cvs = document.getElementById('stage');
+      const ctx = cvs.getContext('2d');
+      let DPR = 1;
+      function layout() {
+        DPR = Math.min(2, window.devicePixelRatio || 1);
+        cvs.width = Math.floor(window.innerWidth * DPR);
+        cvs.height = Math.floor(window.innerHeight * DPR);
+        ctx.imageSmoothingEnabled = false;
+        // origin: character centred, feet ~62% down
+        init({
+          canvas: cvs,
+          originX: Math.floor(cvs.width / 2),
+          originY: Math.floor(cvs.height * 0.54),
+        });
+      }
+      window.addEventListener('resize', layout);
+      layout();
+
+      // ── editable appearance (crew-rig palette shape) ──
+      const AXES = ['skin', 'hair', 'eye', 'shirt', 'pants', 'shoes', 'pack'];
+      let appearance = appearanceFor(1);
+      let facing = 1;
+      let mode = 'idle';
+      let zoom = 10;
+
+      function syncControls() {
+        for (const inp of document.querySelectorAll('input[data-axis]')) {
+          inp.value = appearance[inp.dataset.axis].base;
+        }
+        document.getElementById('hairstyle').value = appearance.hair.style || 'default';
+      }
+
+      function loadSeed(seed) {
+        document.getElementById('seed').value = seed;
+        appearance = appearanceFor(seed >>> 0);
+        syncControls();
+      }
+      loadSeed(1);
+
+      // ── controls ──
+      document
+        .getElementById('seed')
+        .addEventListener('change', (e) => loadSeed(parseInt(e.target.value) || 0));
+      document
+        .getElementById('rand')
+        .addEventListener('click', () => loadSeed(Math.floor(Math.random() * 1e9)));
+      for (const inp of document.querySelectorAll('input[data-axis]')) {
+        inp.addEventListener('input', () => {
+          appearance[inp.dataset.axis] = { ...appearance[inp.dataset.axis], base: inp.value };
+        });
+      }
+      document.getElementById('hairstyle').addEventListener('change', (e) => {
+        appearance.hair = { ...appearance.hair, style: e.target.value };
+      });
+      document
+        .getElementById('zoom')
+        .addEventListener('input', (e) => (zoom = parseInt(e.target.value)));
+      document.getElementById('t-face').addEventListener('click', () => (facing = -facing));
+      const tIdle = document.getElementById('t-idle');
+      const tWalk = document.getElementById('t-walk');
+      tIdle.addEventListener('click', () => {
+        mode = 'idle';
+        tIdle.classList.add('on');
+        tWalk.classList.remove('on');
+      });
+      tWalk.addEventListener('click', () => {
+        mode = 'walk';
+        tWalk.classList.add('on');
+        tIdle.classList.remove('on');
+      });
+      const panel = document.getElementById('panel');
+      document.getElementById('grip').addEventListener('click', () => {
+        panel.classList.toggle('collapsed');
+        document.getElementById('grip-toggle').textContent = panel.classList.contains('collapsed')
+          ? '▲ show'
+          : '▼ hide';
+      });
+      document.getElementById('copy').addEventListener('click', () => {
+        const txt = 'const appearance = ' + JSON.stringify(appearance, null, 2) + ';';
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(txt).catch(() => prompt('Copy:', txt));
+        else prompt('Copy:', txt);
+      });
+
+      // ── render loop ──
+      const pose = createDefaultPose();
+      let t0 = performance.now();
+      function frame(now) {
+        const t = (now - t0) / 1000;
+        ctx.clearRect(0, 0, cvs.width, cvs.height);
+        pose.zoom = zoom * DPR;
+        const af = mode === 'walk' ? t * 6 : t * 1.4; // walk cadence vs gentle idle sway
+        setState({ facing, mode, af });
+        setPalette(appearance);
+        // soft ground shadow for grounding
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        const oy = Math.floor(cvs.height * 0.54);
+        ctx.beginPath();
+        ctx.ellipse(
+          cvs.width / 2,
+          oy + 2 * pose.zoom,
+          7 * pose.zoom,
+          2 * pose.zoom,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.restore();
+        drawRiggedIdle(pose);
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // debug hook for headless review
+      window.__seed = (s) => loadSeed(s);
+    </script>
+  </body>
+</html>

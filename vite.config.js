@@ -28,6 +28,7 @@ export default defineConfig({
         buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
         shell: resolve(__dirname, 'prototypes/shell.html'),
         classEditor: resolve(__dirname, 'editors/class-editor.html'),
+        starfarerEditor: resolve(__dirname, 'editors/starfarer-editor.html'),
         pixelFontSpecimen: resolve(__dirname, 'prototypes/pixel-font-specimen.html'),
         systemSchematic: resolve(__dirname, 'prototypes/system-schematic.html'),
         galaxyOverworld: resolve(__dirname, 'prototypes/galaxy-overworld.html'),
