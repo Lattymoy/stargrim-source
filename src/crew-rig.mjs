@@ -3964,12 +3964,6 @@ function rgb(hex) {
 function drawHead(j, p) {
   const z = p.zoom;
   const pl = PALETTE;
-  // Face skin + its shaded side must track the chosen skin base (was a hard-coded
-  // PALETTE.skinShadow that ignored userPalette -> dark skins showed a light-tan
-  // shadow patch on the back of the cheek/jaw, reading as a different skin tone).
-  const _skB = hexToRgb(userPalette.skin.base);
-  const _faceSkin = rgbToHex(_skB[0], _skB[1], _skB[2]);
-  const _faceSkinShadow = rgbToHex(_skB[0] * 0.84, _skB[1] * 0.84, _skB[2] * 0.84);
 
   // Translate to headPivot, flip X for left-facing.
   const cx = ORIGIN_X + j.headPivot.x * z * facing;
@@ -3998,23 +3992,23 @@ function drawHead(j, p) {
   // ─── Forehead / hairline ───
   // Back of head still has hair (lx -2 to -1); front has skin showing.
   px(-2, 2, 2, 1, pl.hair); // back hair
-  px(0, 2, 3, 1, _faceSkin); // forehead skin (front 3 cols)
+  px(0, 2, 3, 1, pl.skin); // forehead skin (front 3 cols)
 
   // ─── Face / eye row ───
   // Back column = hair-side (dark side of head visible),
   // mid = skin-shadow + skin,
   // front 2 cols = eye-white + eye-dark pupil.
   px(-2, 1, 1, 1, pl.hair); // hair side at face level
-  px(-1, 1, 1, 1, _faceSkinShadow); // back of cheek
-  px(0, 1, 1, 1, _faceSkin); // mid face
+  px(-1, 1, 1, 1, pl.skinShadow); // back of cheek
+  px(0, 1, 1, 1, pl.skin); // mid face
   px(1, 1, 1, 1, pl.eyeWhite); // eye sclera
   px(2, 1, 1, 1, pl.eyeDark); // eye pupil (front)
 
   // ─── Chin / jaw ───
   // Narrower 3-wide bottom row.
-  px(-1, 0, 1, 1, _faceSkinShadow); // back of jaw
-  px(0, 0, 1, 1, _faceSkin); // mid chin
-  px(1, 0, 1, 1, _faceSkin); // chin front
+  px(-1, 0, 1, 1, pl.skinShadow); // back of jaw
+  px(0, 0, 1, 1, pl.skin); // mid chin
+  px(1, 0, 1, 1, pl.skin); // chin front
 
   ctx.restore();
 }
