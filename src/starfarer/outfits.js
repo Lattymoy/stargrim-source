@@ -55,8 +55,13 @@ const ROGUE = {
     const H = { hi: '#3c3d42', lit: '#2d2e33', mid: '#212226', sh: '#16171a', deep: '#0d0e10' };
     const SHA = '#070608';
     const P = (lx, ly, c) => g.px(hp.x, hp.y, lx, ly, c);
+    P(-3, 7, H.deep);
+    P(-2, 7, H.sh);
     P(-1, 7, H.mid);
     P(0, 7, H.hi);
+    P(1, 7, H.lit);
+    P(2, 7, H.sh);
+    P(3, 7, H.deep);
     P(-3, 6, H.deep);
     P(-2, 6, H.sh);
     P(-1, 6, H.lit);
