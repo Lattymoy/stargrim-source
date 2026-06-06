@@ -247,8 +247,9 @@
         C.gunD = THEME.metalD;
         C.glass = THEME.glass;
         C.tire = THEME.tire;
-        C.hub = THEME.hub;
-        C.rim = THEME.rim;
+        C.tireD = [(THEME.tire[0] * 0.6) | 0, (THEME.tire[1] * 0.6) | 0, (THEME.tire[2] * 0.6) | 0];
+        C.rim = [120, 124, 130];
+        C.hub = [74, 76, 82];
         C.frame = THEME.frame;
         C.frameD = THEME.frameD;
         C.light = THEME.light;
@@ -351,10 +352,46 @@
         face(ring1, cap, [0, 1, 0]);
         face(ring0.slice().reverse(), cap, [0, -1, 0]);
       }
+      function diskY(cx, cy, cz, r, col, ny, N) {
+        const ring = [];
+        for (let i = 0; i < N; i++) {
+          const a = (i / N) * Math.PI * 2;
+          ring.push([cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r]);
+        }
+        face(ring, col, [0, ny, 0]);
+      }
       function wheel(cx, cyc, cz, r, halfW) {
-        cyl(cx, cyc - halfW, cyc + halfW, cz, r, C.tire, C.tire, 14);
-        cyl(cx, cyc - halfW - 0.35, cyc + halfW + 0.35, cz, r * 0.4, C.rim, C.hub, 8);
-        cyl(cx, cyc - halfW - 0.5, cyc + halfW + 0.5, cz, r * 0.13, C.hub, C.rim, 6);
+        const y0 = cyc - halfW,
+          y1 = cyc + halfW,
+          N = 16,
+          TAU = Math.PI * 2;
+        // knobby tread: alternating dark blocks around the circumference
+        for (let i = 0; i < N; i++) {
+          const a0 = (i / N) * TAU,
+            a1 = ((i + 1) / N) * TAU,
+            am = (a0 + a1) / 2;
+          const x0 = cx + Math.cos(a0) * r,
+            z0 = cz + Math.sin(a0) * r,
+            x1 = cx + Math.cos(a1) * r,
+            z1 = cz + Math.sin(a1) * r;
+          face(
+            [
+              [x0, y0, z0],
+              [x1, y0, z1],
+              [x1, y1, z1],
+              [x0, y1, z0],
+            ],
+            i % 2 ? C.tire : C.tireD,
+            [Math.cos(am), 0, Math.sin(am)],
+          );
+        }
+        // sidewall (dark) -> inset rim (grey) -> hub (dark center), nudged outward
+        diskY(cx, y0, cz, r, C.tire, -1, N);
+        diskY(cx, y1, cz, r, C.tire, 1, N);
+        diskY(cx, y0 - 0.05, cz, r * 0.62, C.rim, -1, N);
+        diskY(cx, y1 + 0.05, cz, r * 0.62, C.rim, 1, N);
+        diskY(cx, y0 - 0.1, cz, r * 0.26, C.hub, -1, N);
+        diskY(cx, y1 + 0.1, cz, r * 0.26, C.hub, 1, N);
       }
       // rounded fender arch over a wheel (curved top strip + outer skirt)
       function arch(cx, cyc, cz, r, halfW) {
