@@ -429,6 +429,43 @@
       let heading = -0.7;
       let W = 0,
         H = 0;
+      // hue-shifted ramp: cool/dark shadows -> warm/light highlights
+      function rampColor(base, t) {
+        const b = 0.4 + 0.62 * t;
+        const warm = (t - 0.5) * 2;
+        const r = base[0] * b + warm * 16;
+        const g = base[1] * b + warm * 7;
+        const bl = base[2] * b - warm * 12 + (1 - t) * 10;
+        const cl = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
+        return [cl(r), cl(g), cl(bl)];
+      }
+      const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+      const _dith = new Map();
+      function ditherStyle(g, cA, cB, frac) {
+        const pb = Math.max(1, Math.min(3, Math.round(frac * 4)));
+        const key = cA.join(',') + '|' + cB.join(',') + '|' + pb;
+        let pat = _dith.get(key);
+        if (!pat) {
+          const p = pb / 4;
+          const pc = document.createElement('canvas');
+          pc.width = 4;
+          pc.height = 4;
+          const pg = pc.getContext('2d');
+          const id = pg.createImageData(4, 4),
+            d = id.data;
+          for (let i = 0; i < 16; i++) {
+            const c = (BAYER[i] + 0.5) / 16 < p ? cB : cA;
+            d[i * 4] = c[0];
+            d[i * 4 + 1] = c[1];
+            d[i * 4 + 2] = c[2];
+            d[i * 4 + 3] = 255;
+          }
+          pg.putImageData(id, 0, 0);
+          pat = g.createPattern(pc, 'repeat');
+          _dith.set(key, pat);
+        }
+        return pat;
+      }
       function render() {
         const ct = Math.cos(TUNE.TILT),
           st = Math.sin(TUNE.TILT);
@@ -459,11 +496,18 @@
             ny = f.n[0] * sh + f.n[1] * ch,
             nz = f.n[2];
           if (ny * ct + nz * st < -0.03) continue;
-          // cel shading: quantize the light into hard bands
           let lit = Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]);
-          lit = Math.round(lit * (BANDS - 1)) / (BANDS - 1);
-          const shade = 0.4 + 0.6 * lit;
-          const col = `rgb(${(f.b[0] * shade) | 0},${(f.b[1] * shade) | 0},${(f.b[2] * shade) | 0})`;
+          const fv = lit * (BANDS - 1);
+          let idx = Math.floor(fv),
+            frac = fv - idx;
+          if (idx >= BANDS - 1) {
+            idx = BANDS - 1;
+            frac = 0;
+          }
+          const cA = rampColor(f.b, idx / (BANDS - 1));
+          const style = `rgb(${cA[0]},${cA[1]},${cA[2]})`,
+            strokeC = style;
+          void frac;
           let dep = 0;
           const scr = [];
           for (const p of f.p) {
@@ -472,7 +516,7 @@
             dep += ry * ct + p[2] * st;
             scr.push([CX + rx * SC, CY + (ry * ct - p[2] * st) * SC]);
           }
-          draw.push({ dep: dep / f.p.length, col, scr });
+          draw.push({ dep: dep / f.p.length, style, strokeC, scr });
         }
         draw.sort((a, b) => a.dep - b.dep);
 
@@ -496,12 +540,12 @@
         ctx.fill();
         ctx.restore();
 
-        // buffer: transparent, faces only
+        // buffer: transparent, faces (flat ramp or dither pattern)
         g.clearRect(0, 0, bw, bh);
-        g.lineWidth = 0.5;
+        g.lineWidth = 0.6;
         for (const d of draw) {
-          g.fillStyle = d.col;
-          g.strokeStyle = d.col;
+          g.fillStyle = d.style;
+          g.strokeStyle = d.strokeC;
           g.beginPath();
           g.moveTo(d.scr[0][0], d.scr[0][1]);
           for (let i = 1; i < d.scr.length; i++) g.lineTo(d.scr[i][0], d.scr[i][1]);
@@ -510,7 +554,7 @@
           g.stroke();
         }
 
-        // post: hard-threshold silhouette + dark outline (pixel-art edge)
+        // post: hard silhouette + directional edge (sun rim / shadow outline)
         const id = g.getImageData(0, 0, bw, bh),
           a = id.data,
           n = bw * bh,
@@ -524,9 +568,7 @@
             a[q * 4 + 3] = 0;
           }
         }
-        const O0 = 20,
-          O1 = 17,
-          O2 = 12;
+        const DK = [18, 19, 30];
         for (let y = 0; y < bh; y++)
           for (let x = 0; x < bw; x++) {
             const q = y * bw + x;
@@ -540,12 +582,11 @@
               !al[q - bw] ||
               y === bh - 1 ||
               !al[q + bw];
-            if (edge) {
-              const k = q * 4;
-              a[k] = O0;
-              a[k + 1] = O1;
-              a[k + 2] = O2;
-            }
+            if (!edge) continue;
+            const k = q * 4;
+            a[k] = DK[0];
+            a[k + 1] = DK[1];
+            a[k + 2] = DK[2];
           }
         g.putImageData(id, 0, 0);
 
