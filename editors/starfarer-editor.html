@@ -141,6 +141,25 @@
         background: var(--accent);
         color: #06222a;
       }
+      #outfitbar {
+        position: fixed;
+        top: calc(env(safe-area-inset-top, 6px) + 46px);
+        left: 8px;
+        right: 8px;
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      #outfitbar .btn {
+        min-height: 32px;
+        padding: 0 9px;
+        background: rgba(27, 33, 48, 0.85);
+      }
+      #outfitbar .btn.on {
+        background: var(--accent);
+        color: #06222a;
+      }
     </style>
   </head>
   <body>
@@ -149,6 +168,13 @@
       <button class="btn on" id="t-idle">Idle</button>
       <button class="btn" id="t-walk">Walk</button>
       <button class="btn" id="t-face">Flip ⇄</button>
+    </div>
+    <div id="outfitbar">
+      <button class="btn on" data-outfit="none">None</button>
+      <button class="btn" data-outfit="rogue">Rogue</button>
+      <button class="btn" data-outfit="spacesuit">Spacesuit</button>
+      <button class="btn" data-outfit="scrap">Scrap</button>
+      <button class="btn" id="headtoggle" style="display: none">Head ✓</button>
     </div>
 
     <div id="panel">
@@ -194,6 +220,7 @@
         setPalette,
       } from '../src/crew-rig.mjs';
       import { appearanceFor } from '../src/starfarer/appearance.js';
+      import { drawOutfit, OUTFIT_LIST, outfitPalette } from '../src/starfarer/outfits.js';
 
       const cvs = document.getElementById('stage');
       const ctx = cvs.getContext('2d');
@@ -265,6 +292,33 @@
         tWalk.classList.add('on');
         tIdle.classList.remove('on');
       });
+      // outfit picker + removable head element
+      let currentOutfit = 'none';
+      let headOn = true;
+      const headBtn = document.getElementById('headtoggle');
+      function refreshHeadBtn() {
+        const o = OUTFIT_LIST.find((x) => x.id === currentOutfit);
+        if (o && o.headLabel) {
+          headBtn.style.display = '';
+          headBtn.textContent = o.headLabel + (headOn ? ' ✓' : ' ✕');
+        } else {
+          headBtn.style.display = 'none';
+        }
+      }
+      for (const b of document.querySelectorAll('[data-outfit]')) {
+        b.addEventListener('click', () => {
+          currentOutfit = b.dataset.outfit;
+          document
+            .querySelectorAll('[data-outfit]')
+            .forEach((x) => x.classList.toggle('on', x === b));
+          refreshHeadBtn();
+        });
+      }
+      headBtn.addEventListener('click', () => {
+        headOn = !headOn;
+        refreshHeadBtn();
+      });
+
       const panel = document.getElementById('panel');
       document.getElementById('grip').addEventListener('click', () => {
         panel.classList.toggle('collapsed');
@@ -288,7 +342,23 @@
         pose.zoom = zoom * DPR;
         const af = mode === 'walk' ? t * 6 : t * 1.4; // walk cadence vs gentle idle sway
         setState({ facing, mode, af });
-        setPalette(appearance);
+        let renderPal;
+        if (currentOutfit === 'none') {
+          renderPal = { ...appearance, skin: { base: appearance.skin.base, ramp: null } };
+        } else {
+          const op = outfitPalette(currentOutfit);
+          renderPal = {
+            ...appearance,
+            shirt: op.shirt,
+            pants: op.pants,
+            shoes: op.shoes,
+            pack: op.pack,
+            skin: { base: appearance.skin.base, ramp: op.skin.ramp },
+            eye: appearance.eye,
+            hair: headOn ? { base: appearance.hair.base, style: 'bald' } : appearance.hair,
+          };
+        }
+        setPalette(renderPal);
         // soft ground shadow for grounding
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -306,6 +376,7 @@
         ctx.fill();
         ctx.restore();
         drawRiggedIdle(pose);
+        if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
