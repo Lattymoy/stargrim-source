@@ -316,54 +316,62 @@
           FX = 7.0,
           RX = -7.6,
           TY = 5.4;
-        // chassis / belly (low + wide)
-        box(-11, 9.5, -4.4, 4.4, 1.3, 2.3, C.frame, C.frameD);
-        box(-11, 9.5, -4.7, -3.9, 1.9, 3.5, C.bodyS, C.bodyD);
-        box(-11, 9.5, 3.9, 4.7, 1.9, 3.5, C.bodyS, C.bodyD);
-        box(-3, 9.2, -4.2, 4.2, 2.3, 3.0, C.deck, C.bodyD);
-        // long flat hood + nose drop + vents
-        box(3.6, 9.6, -4.2, 4.2, 3.0, 4.5, C.bodyT, C.bodyS);
+        // ── belly / skid ──
+        box(-11, 9.6, -4.1, 4.1, 1.0, 2.0, C.frame, C.frameD);
+        // ── main hull: tall body mass + belt-line step (kills the flat look) ──
+        box(-3.2, 9.6, -4.85, 4.85, 2.0, 2.9, C.bodyD, C.bodyD); // lower rocker (wider, dark)
+        box(-3.2, 9.6, -4.7, 4.7, 2.9, 4.2, C.bodyS, C.bodyS); // upper body mass
+        box(-3.2, 9.6, -4.78, 4.78, 2.82, 2.96, C.frameD, C.frameD); // character line
+        // ── raised hood deck + power bulge + nose drop + vents ──
+        box(3.6, 9.6, -4.4, 4.4, 4.2, 4.8, C.bodyT, C.bodyS);
+        box(4.2, 8.8, -1.7, 1.7, 4.8, 5.15, C.bodyT, C.bodyS);
         quadN(
-          [9.6, -4.0, 4.5],
-          [9.6, 4.0, 4.5],
-          [10.9, 3.7, 3.7],
-          [10.9, -3.7, 3.7],
+          [8.8, -1.7, 5.15],
+          [8.8, 1.7, 5.15],
+          [9.0, 1.5, 4.8],
+          [9.0, -1.5, 4.8],
+          C.bodyT,
+          [6, 0, 3],
+        );
+        quadN(
+          [9.6, -4.2, 4.8],
+          [9.6, 4.2, 4.8],
+          [10.9, 3.8, 3.9],
+          [10.9, -3.8, 3.9],
           C.bodyT,
           [6, 0, 1],
         );
-        box(5.0, 8.4, -2.4, -0.3, 4.5, 4.65, C.frameD, C.frameD);
-        box(5.0, 8.4, 0.3, 2.4, 4.5, 4.65, C.frameD, C.frameD);
-        // front fascia: grille + bars + headlights + bumper + winch + tow hook
-        box(10.9, 11.6, -4.0, 4.0, 2.0, 3.7, C.frameD, C.frameD);
+        box(4.6, 8.4, -3.6, -2.0, 4.8, 4.9, C.frameD, C.frameD);
+        box(4.6, 8.4, 2.0, 3.6, 4.8, 4.9, C.frameD, C.frameD);
+        // ── front fascia: grille + bars + headlights + bumper + winch + tow ──
+        box(10.9, 11.6, -4.0, 4.0, 2.2, 3.9, C.frameD, C.frameD);
         for (let k = -2; k <= 2; k++)
-          box(11.0, 11.5, k * 1.4 - 0.2, k * 1.4 + 0.2, 2.2, 3.6, C.bodyS, C.bodyD);
-        box(10.7, 11.3, -3.9, -2.5, 3.0, 3.7, C.light, C.light);
-        box(10.7, 11.3, 2.5, 3.9, 3.0, 3.7, C.light, C.light);
-        box(11.6, 12.4, -3.6, 3.6, 2.0, 3.0, C.frame, C.frameD);
-        box(11.6, 12.7, -1.0, 1.0, 2.6, 3.5, C.hub, C.rim);
-        box(12.4, 13.0, -0.5, 0.5, 2.2, 2.7, C.cage, C.frameD);
-        // rounded fender arches
+          box(11.0, 11.5, k * 1.4 - 0.2, k * 1.4 + 0.2, 2.4, 3.8, C.bodyS, C.bodyD);
+        box(10.7, 11.3, -3.9, -2.5, 3.1, 3.9, C.light, C.light);
+        box(10.7, 11.3, 2.5, 3.9, 3.1, 3.9, C.light, C.light);
+        box(11.6, 12.5, -3.6, 3.6, 2.1, 3.2, C.frame, C.frameD);
+        box(11.6, 12.8, -1.0, 1.0, 2.8, 3.7, C.hub, C.rim);
+        box(12.5, 13.1, -0.5, 0.5, 2.3, 2.9, C.cage, C.frameD);
+        // ── rounded fender arches ──
         arch(FX, -TY, CZ, R, HW);
         arch(FX, TY, CZ, R, HW);
         arch(RX, -TY, CZ, R, HW);
         arch(RX, TY, CZ, R, HW);
-        // lower cab doors
+        // ── door seams + handles on the hull at the cab ──
         for (const sgn of [-1, 1]) {
-          const yo = sgn * 4.7,
-            yi = sgn * 4.0;
-          const y0 = Math.min(yo, yi),
-            y1 = Math.max(yo, yi);
-          box(-3, 4, y0, y1, 2.3, 4.0, C.bodyT, C.bodyS);
-          box(0.7, 1.0, y0, y1 + 0.02, 2.6, 4.0, C.bodyD, C.bodyD);
-          box(-0.2, 0.5, y0 - 0.04 * sgn, y1 - 0.04 * sgn, 3.2, 3.5, C.frameD, C.frameD);
+          const yo = sgn * 4.71;
+          box(0.7, 1.0, yo - 0.03, yo + 0.03, 2.9, 4.1, C.bodyD, C.bodyD);
+          const h0 = Math.min(yo, yo + sgn * 0.12),
+            h1 = Math.max(yo, yo + sgn * 0.12);
+          box(-0.2, 0.5, h0, h1, 3.3, 3.55, C.frameD, C.frameD);
         }
-        box(3.6, 4.2, -4.2, 4.2, 3.6, 4.4, C.bodyS, C.bodyD);
-        // low angular greenhouse
-        const REF = [0.3, 0, 5.0];
-        const SF = [4.0, 4.4, 4.0],
-          SR = [-3.0, 4.4, 4.0],
-          RF = [2.0, 3.5, 6.2],
-          RR = [-2.2, 3.5, 6.2];
+        // ── cowl + low angular greenhouse ──
+        box(3.6, 4.2, -4.4, 4.4, 4.0, 4.6, C.bodyS, C.bodyD);
+        const REF = [0.3, 0, 5.3];
+        const SF = [4.0, 4.5, 4.2],
+          SR = [-3.2, 4.5, 4.2],
+          RF = [2.0, 3.6, 6.4],
+          RR = [-2.4, 3.6, 6.4];
         for (const sgn of [1, -1]) {
           const sf = [SF[0], SF[1] * sgn, SF[2]],
             sr = [SR[0], SR[1] * sgn, SR[2]],
@@ -410,32 +418,32 @@
           C.bodyT,
           REF,
         );
-        box(RR[0], RF[0], -RF[1] - 0.1, RF[1] + 0.1, 6.2, 6.32, C.bodyD, C.bodyD);
-        box(3.6, 4.2, -5.1, -4.6, 3.6, 4.0, C.frameD, C.frameD);
-        box(3.6, 4.2, 4.6, 5.1, 3.6, 4.0, C.frameD, C.frameD);
-        // exposed roll hoop behind cab
-        box(-3.2, -2.7, -4.0, -3.5, 3.0, 6.4, C.cage, C.frameD);
-        box(-3.2, -2.7, 3.5, 4.0, 3.0, 6.4, C.cage, C.frameD);
-        box(-3.2, -2.7, -4.0, 4.0, 6.2, 6.6, C.cage, C.frameD);
-        box(-3.0, 1.6, -3.9, -3.5, 6.1, 6.4, C.cage, C.frameD);
-        box(-3.0, 1.6, 3.5, 3.9, 6.1, 6.4, C.cage, C.frameD);
-        // open rear bed + walls + tailgate
-        box(-11, -3, -4.2, 4.2, 2.3, 2.9, C.deck, C.bodyD);
-        box(-11, -3, -4.6, -4.0, 2.3, 3.6, C.bodyS, C.bodyD);
-        box(-11, -3, 4.0, 4.6, 2.3, 3.6, C.bodyS, C.bodyD);
-        box(-11.2, -10.8, -4.2, 4.2, 2.3, 3.7, C.bodyS, C.bodyD);
-        // rear turret: ring + receiver + pintle + shield + tri-barrel
-        box(-6.6, -5.2, -1.4, 1.4, 2.9, 3.8, C.gunD, C.gunD);
-        box(-6.3, -5.5, -1.1, 1.1, 3.8, 4.7, C.gun, C.gunD);
-        box(-5.7, -5.3, -0.5, 0.5, 4.7, 5.6, C.gun, C.gunD);
-        box(-5.8, -5.0, -1.7, 1.7, 4.2, 5.3, C.gunD, C.gun);
+        box(RR[0], RF[0], -RF[1] - 0.1, RF[1] + 0.1, 6.4, 6.52, C.bodyD, C.bodyD);
+        box(3.6, 4.2, -5.15, -4.65, 3.8, 4.2, C.frameD, C.frameD);
+        box(3.6, 4.2, 4.65, 5.15, 3.8, 4.2, C.frameD, C.frameD);
+        // ── exposed roll hoop behind cab ──
+        box(-3.4, -2.9, -4.0, -3.5, 3.0, 6.6, C.cage, C.frameD);
+        box(-3.4, -2.9, 3.5, 4.0, 3.0, 6.6, C.cage, C.frameD);
+        box(-3.4, -2.9, -4.0, 4.0, 6.4, 6.8, C.cage, C.frameD);
+        box(-3.2, 1.6, -3.9, -3.5, 6.3, 6.6, C.cage, C.frameD);
+        box(-3.2, 1.6, 3.5, 3.9, 6.3, 6.6, C.cage, C.frameD);
+        // ── open rear bed + walls + tailgate ──
+        box(-11, -3.2, -4.2, 4.2, 2.0, 2.7, C.deck, C.bodyD);
+        box(-11, -3.2, -4.7, -4.0, 2.0, 3.7, C.bodyS, C.bodyD);
+        box(-11, -3.2, 4.0, 4.7, 2.0, 3.7, C.bodyS, C.bodyD);
+        box(-11.2, -10.8, -4.2, 4.2, 2.0, 3.8, C.bodyS, C.bodyD);
+        // ── rear turret ──
+        box(-6.6, -5.2, -1.4, 1.4, 2.7, 3.7, C.gunD, C.gunD);
+        box(-6.3, -5.5, -1.1, 1.1, 3.7, 4.6, C.gun, C.gunD);
+        box(-5.7, -5.3, -0.5, 0.5, 4.6, 5.5, C.gun, C.gunD);
+        box(-5.8, -5.0, -1.7, 1.7, 4.1, 5.2, C.gunD, C.gun);
         for (let k = -1; k <= 1; k++)
-          box(-10.5, -5.7, k * 0.55 - 0.2, k * 0.55 + 0.2, 4.0, 4.5, C.gunD, C.gunD);
-        // exhaust + antenna
-        box(-10.6, -7, -4.95, -4.55, 1.8, 2.4, C.frameD, C.frameD);
-        box(-10.6, -7, 4.55, 4.95, 1.8, 2.4, C.frameD, C.frameD);
-        box(-10.6, -10.2, 3.6, 3.9, 3.6, 9.0, C.cage, C.frameD);
-        // wheels
+          box(-10.5, -5.7, k * 0.55 - 0.2, k * 0.55 + 0.2, 3.9, 4.4, C.gunD, C.gunD);
+        // ── exhaust + antenna ──
+        box(-10.6, -7, -4.95, -4.55, 1.7, 2.3, C.frameD, C.frameD);
+        box(-10.6, -7, 4.55, 4.95, 1.7, 2.3, C.frameD, C.frameD);
+        box(-10.6, -10.2, 3.6, 3.9, 3.7, 9.0, C.cage, C.frameD);
+        // ── wheels ──
         wheel(FX, -TY, CZ, R, HW);
         wheel(FX, TY, CZ, R, HW);
         wheel(RX, -TY, CZ, R, HW);
