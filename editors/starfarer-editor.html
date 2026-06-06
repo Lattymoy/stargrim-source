@@ -141,17 +141,26 @@
         background: var(--accent);
         color: #06222a;
       }
-      #outfitbar,
-      #weaponbar,
-      #actionbar {
+      #bars {
         position: fixed;
         top: calc(env(safe-area-inset-top, 6px) + 46px);
         left: 8px;
         right: 8px;
         display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #outfitbar,
+      #weaponbar,
+      #actionbar {
+        display: flex;
         gap: 6px;
         justify-content: center;
         flex-wrap: wrap;
+      }
+      #weaponbar:empty,
+      #actionbar:empty {
+        display: none;
       }
       #outfitbar .btn,
       #weaponbar .btn,
@@ -177,15 +186,17 @@
       <button class="btn" data-mode="melee">Melee</button>
       <button class="btn" id="t-face">Flip ⇄</button>
     </div>
-    <div id="outfitbar">
-      <button class="btn on" data-outfit="none">None</button>
-      <button class="btn" data-outfit="rogue">Rogue</button>
-      <button class="btn" data-outfit="spacesuit">Spacesuit</button>
-      <button class="btn" data-outfit="scrap">Scrap</button>
-      <button class="btn" id="headtoggle" style="display: none">Head ✓</button>
+    <div id="bars">
+      <div id="outfitbar">
+        <button class="btn on" data-outfit="none">None</button>
+        <button class="btn" data-outfit="rogue">Rogue</button>
+        <button class="btn" data-outfit="spacesuit">Spacesuit</button>
+        <button class="btn" data-outfit="scrap">Scrap</button>
+        <button class="btn" id="headtoggle" style="display: none">Head ✓</button>
+      </div>
+      <div id="weaponbar"></div>
+      <div id="actionbar"></div>
     </div>
-    <div id="weaponbar"></div>
-    <div id="actionbar"></div>
 
     <div id="panel">
       <div id="grip">
