@@ -165,8 +165,10 @@
   <body>
     <canvas id="stage"></canvas>
     <div id="topbar">
-      <button class="btn on" id="t-idle">Idle</button>
-      <button class="btn" id="t-walk">Walk</button>
+      <button class="btn on" data-mode="idle">Idle</button>
+      <button class="btn" data-mode="walk">Walk</button>
+      <button class="btn" data-mode="weapon-hold">Weapon</button>
+      <button class="btn" data-mode="melee">Melee</button>
       <button class="btn" id="t-face">Flip ⇄</button>
     </div>
     <div id="outfitbar">
@@ -217,6 +219,9 @@
         setState,
         createDefaultPose,
         drawRiggedIdle,
+        drawRiggedWalk,
+        drawWeaponHold,
+        drawMeleeSwing,
         setPalette,
       } from '../src/crew-rig.mjs';
       import { appearanceFor } from '../src/starfarer/appearance.js';
@@ -280,18 +285,14 @@
         .getElementById('zoom')
         .addEventListener('input', (e) => (zoom = parseInt(e.target.value)));
       document.getElementById('t-face').addEventListener('click', () => (facing = -facing));
-      const tIdle = document.getElementById('t-idle');
-      const tWalk = document.getElementById('t-walk');
-      tIdle.addEventListener('click', () => {
-        mode = 'idle';
-        tIdle.classList.add('on');
-        tWalk.classList.remove('on');
-      });
-      tWalk.addEventListener('click', () => {
-        mode = 'walk';
-        tWalk.classList.add('on');
-        tIdle.classList.remove('on');
-      });
+      for (const b of document.querySelectorAll('[data-mode]')) {
+        b.addEventListener('click', () => {
+          mode = b.dataset.mode;
+          document
+            .querySelectorAll('[data-mode]')
+            .forEach((x) => x.classList.toggle('on', x === b));
+        });
+      }
       // outfit picker + removable head element
       let currentOutfit = 'none';
       let headOn = true;
@@ -340,7 +341,7 @@
         const t = (now - t0) / 1000;
         ctx.clearRect(0, 0, cvs.width, cvs.height);
         pose.zoom = zoom * DPR;
-        const af = mode === 'walk' ? t * 6 : t * 1.4; // walk cadence vs gentle idle sway
+        const af = mode === 'idle' ? t * 1.4 : t * 6; // gentle idle sway vs animation cadence
         setState({ facing, mode, af });
         let renderPal;
         if (currentOutfit === 'none') {
@@ -375,8 +376,13 @@
         );
         ctx.fill();
         ctx.restore();
-        drawRiggedIdle(pose);
-        if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
+        if (mode === 'walk') drawRiggedWalk(pose);
+        else if (mode === 'weapon-hold') drawWeaponHold(pose);
+        else if (mode === 'melee') drawMeleeSwing(pose);
+        else drawRiggedIdle(pose);
+        // outfit overlay (belt / helmet) is anchored to idle joints, so draw it in idle only;
+        // the palette recolour still applies in every mode.
+        if (mode === 'idle' && currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
