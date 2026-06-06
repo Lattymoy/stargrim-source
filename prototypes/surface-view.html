@@ -765,27 +765,39 @@
         const sx = buggy.x - ox,
           sy = buggy.y - oy;
         const lift = Math.max(0, buggy.bzOut);
-        const liftPx = buggy.bzOut * ROVER_SCALE * RTILT_ST;
-        const shK = 1 / (1 + lift * 0.05);
+        const liftPx = buggy.bzOut * ROVER_SCALE * 1.5;
+        const shK = 1 / (1 + lift * 0.12);
         gctx.fillStyle = 'rgba(0,0,0,' + (0.34 * shK).toFixed(3) + ')';
         gctx.beginPath();
         gctx.ellipse(sx, sy + 1, 9 * shK, 2.6 * shK, 0, 0, 6.283);
         gctx.fill();
-        // micro-thruster flare while rising
-        if (buggy.air && buggy.jvz > 0) {
-          const fi = Math.min(1, buggy.jvz / JUMP_V),
-            fy = sy - liftPx + 2;
+        // booster plume: bold rocket exhaust from the underside while thrusting
+        if (buggy.air && buggy.jvz > -6) {
+          const fi = Math.max(0, Math.min(1, (buggy.jvz + 6) / (JUMP_V + 6)));
+          const baseY = sy - liftPx + 1;
+          const flick = 0.82 + Math.random() * 0.36;
+          const len = (12 * fi + 5) * flick;
+          const wid = 3.4 * fi + 1.6;
           gctx.save();
           gctx.globalCompositeOperation = 'lighter';
-          gctx.fillStyle = 'rgba(120,180,255,' + (0.45 * fi).toFixed(3) + ')';
+          gctx.fillStyle = 'rgba(90,150,255,' + (0.4 * fi).toFixed(3) + ')';
           gctx.beginPath();
-          gctx.ellipse(sx, fy, 4 * fi + 2, 2 * fi + 1, 0, 0, 6.283);
+          gctx.ellipse(sx, baseY + len * 0.4, wid * 1.8, len * 0.6, 0, 0, 6.283);
           gctx.fill();
-          gctx.fillStyle = 'rgba(190,215,255,' + (0.6 * fi).toFixed(3) + ')';
+          gctx.fillStyle = 'rgba(255,236,200,' + (0.85 * fi).toFixed(3) + ')';
           gctx.beginPath();
-          gctx.moveTo(sx - 2, fy);
-          gctx.lineTo(sx + 2, fy);
-          gctx.lineTo(sx, fy + 5 * fi + 3);
+          gctx.moveTo(sx - wid, baseY);
+          gctx.lineTo(sx + wid, baseY);
+          gctx.lineTo(sx + wid * 0.3, baseY + len * 0.7);
+          gctx.lineTo(sx, baseY + len);
+          gctx.lineTo(sx - wid * 0.3, baseY + len * 0.7);
+          gctx.closePath();
+          gctx.fill();
+          gctx.fillStyle = 'rgba(255,255,255,' + (0.9 * fi).toFixed(3) + ')';
+          gctx.beginPath();
+          gctx.moveTo(sx - wid * 0.5, baseY);
+          gctx.lineTo(sx + wid * 0.5, baseY);
+          gctx.lineTo(sx, baseY + len * 0.6);
           gctx.closePath();
           gctx.fill();
           gctx.restore();
@@ -903,7 +915,12 @@
             });
         }
       }
-      document.getElementById('jumpBtn').onclick = doJump;
+      window.__b = buggy;
+      window.__jumps = 0;
+      document.getElementById('jumpBtn').onclick = () => {
+        window.__jumps++;
+        doJump();
+      };
       window.addEventListener('keydown', (e) => {
         if (e.key === ' ') {
           e.preventDefault();
