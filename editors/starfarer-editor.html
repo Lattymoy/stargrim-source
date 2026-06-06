@@ -141,7 +141,8 @@
         background: var(--accent);
         color: #06222a;
       }
-      #outfitbar {
+      #outfitbar,
+      #weaponbar {
         position: fixed;
         top: calc(env(safe-area-inset-top, 6px) + 46px);
         left: 8px;
@@ -151,12 +152,14 @@
         justify-content: center;
         flex-wrap: wrap;
       }
-      #outfitbar .btn {
+      #outfitbar .btn,
+      #weaponbar .btn {
         min-height: 32px;
         padding: 0 9px;
         background: rgba(27, 33, 48, 0.85);
       }
-      #outfitbar .btn.on {
+      #outfitbar .btn.on,
+      #weaponbar .btn.on {
         background: var(--accent);
         color: #06222a;
       }
@@ -177,8 +180,8 @@
       <button class="btn" data-outfit="spacesuit">Spacesuit</button>
       <button class="btn" data-outfit="scrap">Scrap</button>
       <button class="btn" id="headtoggle" style="display: none">Head ✓</button>
-      <button class="btn" id="weptoggle">⚔ Weapons</button>
     </div>
+    <div id="weaponbar"></div>
 
     <div id="panel">
       <div id="grip">
@@ -227,7 +230,7 @@
       } from '../src/crew-rig.mjs';
       import { appearanceFor } from '../src/starfarer/appearance.js';
       import { drawOutfit, OUTFIT_LIST, outfitPalette } from '../src/starfarer/outfits.js';
-      import { drawHolsters } from '../src/starfarer/weapons.js';
+      import { drawWieldStance, WEAPON_LIST } from '../src/starfarer/weapons.js';
 
       const cvs = document.getElementById('stage');
       const ctx = cvs.getContext('2d');
@@ -321,13 +324,24 @@
         headOn = !headOn;
         refreshHeadBtn();
       });
-      // holstered weapons toggle
-      let showWeapons = false;
-      const wepBtn = document.getElementById('weptoggle');
-      wepBtn.addEventListener('click', () => {
-        showWeapons = !showWeapons;
-        wepBtn.classList.toggle('on', showWeapons);
-      });
+      // weapon picker — wield the selected weapon (others ride holstered)
+      let currentWeapon = 'none';
+      const weaponBar = document.getElementById('weaponbar');
+      for (const w of WEAPON_LIST) {
+        const btn = document.createElement('button');
+        btn.className = 'btn' + (w.id === 'none' ? ' on' : '');
+        btn.dataset.weapon = w.id;
+        btn.textContent = w.id === 'none' ? 'No Weapon' : w.label;
+        weaponBar.appendChild(btn);
+      }
+      for (const b of weaponBar.querySelectorAll('[data-weapon]')) {
+        b.addEventListener('click', () => {
+          currentWeapon = b.dataset.weapon;
+          weaponBar
+            .querySelectorAll('[data-weapon]')
+            .forEach((x) => x.classList.toggle('on', x === b));
+        });
+      }
 
       const panel = document.getElementById('panel');
       document.getElementById('grip').addEventListener('click', () => {
@@ -385,17 +399,19 @@
         );
         ctx.fill();
         ctx.restore();
-        // back-carried weapons sit behind the body silhouette
-        if (showWeapons && mode === 'idle') drawHolsters(pose, pose.zoom, 'back');
-        if (mode === 'walk') drawRiggedWalk(pose);
-        else if (mode === 'weapon-hold') drawWeaponHold(pose);
-        else if (mode === 'melee') drawMeleeSwing(pose);
-        else drawRiggedIdle(pose);
-        // outfit overlay (belt / helmet) is anchored to idle joints, so draw it in idle only;
-        // the palette recolour still applies in every mode.
-        if (mode === 'idle' && currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
-        // thigh sidearm sits in front
-        if (showWeapons && mode === 'idle') drawHolsters(pose, pose.zoom, 'thigh');
+        const wielding = currentWeapon !== 'none' && (mode === 'idle' || mode === 'walk');
+        if (wielding) {
+          // full in-hand stance: IK arms reach the grip, weapon in hand, others holstered
+          drawWieldStance(pose, currentWeapon, { walking: mode === 'walk' });
+        } else {
+          if (mode === 'walk') drawRiggedWalk(pose);
+          else if (mode === 'weapon-hold') drawWeaponHold(pose);
+          else if (mode === 'melee') drawMeleeSwing(pose);
+          else drawRiggedIdle(pose);
+          // outfit overlay (belt / helmet) is anchored to idle joints, so draw it in idle only;
+          // the palette recolour still applies in every mode.
+          if (mode === 'idle' && currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
+        }
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
