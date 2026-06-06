@@ -29,6 +29,7 @@ import {
   packAnchor,
   PACK_TUNE,
   userPalette,
+  recolor,
 } from '../crew-rig.mjs';
 
 const GUN = {
@@ -327,17 +328,13 @@ function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z, hideMag) {
 }
 
 const TORSO_LEFT = {};
-for (const r of IDLE_PARTS.torso.runs) if (r.x === -1.5) TORSO_LEFT[r.y] = r.c;
+for (const r of IDLE_PARTS.torso.runs) if (r.x === -1.5) TORSO_LEFT[r.y] = r;
 function drawShirtWaistFill(j, z) {
   withRigTransform((ctx) => {
     for (const ry in TORSO_LEFT) {
-      worldPx(
-        ctx,
-        j.shoulderMid.x - 2.5,
-        Math.round(j.shoulderMid.y + Number(ry)),
-        TORSO_LEFT[ry],
-        z,
-      );
+      const col = recolor(TORSO_LEFT[ry]); // recolor so the fill matches the shirt/outfit
+      if (col === null) continue;
+      worldPx(ctx, j.shoulderMid.x - 2.5, Math.round(j.shoulderMid.y + Number(ry)), col, z);
     }
   });
 }
