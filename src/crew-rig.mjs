@@ -3564,7 +3564,11 @@ function scalpSkinColor(sx, sy, fh, originalRunL) {
   // Nudge slightly by original lightness to keep texture
   if (originalRunL != null) scalpL += (originalRunL - 0.2) * 0.15;
   scalpL = Math.max(0.35, Math.min(0.72, scalpL));
-  return applyPaletteShift('s', 0.07, 0.42, scalpL, userPalette.skin.base);
+  // Use the default skin base's own hue/sat as the reference so the scalp shifts to
+  // the CHOSEN skin's hue/sat (was fixed 0.07/0.42 -> a muted tone that didn't match
+  // the face/body skin on the bald head). scalpL keeps the skull's position shading.
+  const [dh, ds] = DEFAULT_BASE_HSL.s || [0.07, 0.42];
+  return applyPaletteShift('s', dh, ds, scalpL, userPalette.skin.base);
 }
 
 // Returns either the recolored hair color, a scalp-skin color, or
