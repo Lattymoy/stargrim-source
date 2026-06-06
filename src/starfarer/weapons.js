@@ -199,8 +199,17 @@ function shadeHex(hex, f) {
 }
 let SKIN, SLEEVE;
 function refreshArmPalette() {
-  const skin = userPalette.skin.base;
-  SKIN = { TOP: shadeHex(skin, 1.1), MID: skin, BOT: shadeHex(skin, 0.82) };
+  // Outfit glove/gauntlet ramp: the rig remaps hand/forearm skin into a material ramp
+  // (4 tones, dark->light) by luminance. Mirror that here so the wield arm's forearm +
+  // hand pick up the suit/glove material instead of bare skin. Upper arm = sleeve (shirt
+  // base) is already outfit-aware. No ramp (no outfit) -> shaded real skin.
+  const ramp = userPalette.skin.ramp;
+  if (ramp && ramp.length >= 4) {
+    SKIN = { TOP: ramp[3], MID: ramp[2], BOT: ramp[1] };
+  } else {
+    const skin = userPalette.skin.base;
+    SKIN = { TOP: shadeHex(skin, 1.1), MID: skin, BOT: shadeHex(skin, 0.82) };
+  }
   const shirt = userPalette.shirt.base;
   SLEEVE = { TOP: shadeHex(shirt, 1.35), MID: shirt, BOT: shadeHex(shirt, 0.75) };
 }
