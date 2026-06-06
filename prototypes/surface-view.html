@@ -219,6 +219,9 @@
         jvz: 0,
         air: false,
         sq: 0,
+        z: 0,
+        vz: 0,
+        prevGz: 0,
       };
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
@@ -234,248 +237,98 @@
         WHO.push([wx, -ROVER.TY]);
         WHO.push([wx, ROVER.TY]);
       }
-      const HAMP = 2.0,
-        GRAV = 42,
+      const GRAV = 42,
         JUMP_V = 30,
         PITCHG = 0.05,
         ROLLG = 0.05,
         DROOP = 1.3;
-      // ── climbable boulders: deterministic per-cell, sampled by wheels AND drawn ──
-      const BCELL = 60;
-      function boulderInfo(cx, cy) {
-        if (hash(cx, cy, (SEED ^ 0x9e3779b9) | 0) > 0.32) return null;
-        const jx = hash(cx, cy, 7),
-          jy = hash(cx, cy, 11),
-          sz = hash(cx, cy, 13);
-        return {
-          wx: (cx + 0.2 + jx * 0.6) * BCELL,
-          wy: (cy + 0.2 + jy * 0.6) * BCELL,
-          r: 5.5 + sz * 7,
-          h: 4 + sz * 8,
-        };
+      // ── ELEVATION: ONE real height field drives BOTH terrain render and rover physics ──
+      // Broad procedural slopes + authored landmarks (a ramp -> ridge -> crest to launch off).
+      function baseElev(wx, wy) {
+        return (fbm(wx * 0.012, wy * 0.012, 5) - 0.5) * 22;
       }
-      function boulderAt(wx, wy) {
-        const cx0 = Math.floor(wx / BCELL),
-          cy0 = Math.floor(wy / BCELL);
-        let h = 0;
-        for (let cy = cy0 - 1; cy <= cy0 + 1; cy++)
-          for (let cx = cx0 - 1; cx <= cx0 + 1; cx++) {
-            const b = boulderInfo(cx, cy);
-            if (!b) continue;
-            const d = Math.hypot(wx - b.wx, wy - b.wy);
-            if (d < b.r) {
-              const t = 1 - d / b.r;
-              h += b.h * t * t * (3 - 2 * t);
-            }
-          }
-        return h;
+      function authoredElev(wx, wy) {
+        const band = Math.max(0, 1 - Math.abs(wy) / 46);
+        if (band <= 0) return 0;
+        const bandS = band * band * (3 - 2 * band);
+        const H = 30;
+        let z = 0;
+        if (wx >= 50 && wx < 110) {
+          const t = (wx - 50) / 60;
+          z = H * (t * t * (3 - 2 * t));
+        } else if (wx >= 110 && wx < 150) {
+          z = H;
+        } else if (wx >= 150 && wx < 166) {
+          const t = (wx - 150) / 16;
+          z = H * (1 - t * t * (3 - 2 * t));
+        }
+        return z * bandS;
       }
-      function heightAt(wx, wy) {
-        return (fbm(wx * 0.06, wy * 0.06, 5) - 0.5) * HAMP + boulderAt(wx, wy);
+      function elevAt(wx, wy) {
+        return baseElev(wx, wy) + authoredElev(wx, wy);
       }
-      function drawBoulder(g, sx, sy, r, h) {
-        const R = PLANETS[planetIdx].ramp;
-        g.fillStyle = 'rgba(0,0,0,0.30)';
-        g.beginPath();
-        g.ellipse(sx, sy + 1, r * 0.95, r * 0.4, 0, 0, 6.283);
-        g.fill();
-        g.fillStyle = R[1];
-        g.beginPath();
-        g.ellipse(sx, sy - h * 0.35, r * 0.82, h * 0.5 + r * 0.28, 0, 0, 6.283);
-        g.fill();
-        g.fillStyle = R[3];
-        g.beginPath();
-        g.ellipse(sx - r * 0.2, sy - h * 0.52, r * 0.44, h * 0.3 + r * 0.14, 0, 0, 6.283);
-        g.fill();
-        g.strokeStyle = 'rgba(12,13,20,0.85)';
-        g.lineWidth = 1;
-        g.beginPath();
-        g.ellipse(sx, sy - h * 0.35, r * 0.82, h * 0.5 + r * 0.28, 0, 0, 6.283);
-        g.stroke();
-      }
-      const tracks = []; // world points {x,y,a} the buggy has driven through
+      const tracks = [];
       const dust = [];
-      const tileCache = new Map(); // "tx,ty" -> canvas
+      let camZ = 0;
+      let HORIZON = 0; // rover's screen line; set in resize
+      const T_CT = Math.cos(0.92), // terrain tilt (matches the rover's own 3/4 angle)
+        T_HS = 1.25; // elevation -> screen px (relief strength)
 
-      // ── bake one world tile (seamless base mottle + per-tile features) ──
-      function bakeTile(tx, ty) {
-        const P = PLANETS[planetIdx];
-        const ramp = P.ramp.map(hex);
-        const cssRamp = P.ramp;
-        const c = document.createElement('canvas');
-        c.width = TILE;
-        c.height = TILE;
-        const g = c.getContext('2d');
-        const wx0 = tx * TILE,
-          wy0 = ty * TILE;
-
-        const img = g.createImageData(TILE, TILE);
-        const d = img.data;
-        for (let y = 0; y < TILE; y++) {
-          for (let x = 0; x < TILE; x++) {
-            const wx = wx0 + x,
-              wy = wy0 + y;
-            let n = fbm(wx * 0.018, wy * 0.018, SEED + planetIdx);
-            n = Math.max(0, Math.min(0.999, n * 0.9 + 0.05));
-            const sh = 1 + (vnoise(wx * 0.5, wy * 0.5, 3) - 0.5) * 0.06;
-            let idx = Math.floor(n * (ramp.length - 1));
-            idx = Math.max(0, Math.min(ramp.length - 1, idx));
-            const col = ramp[idx];
-            const i = (y * TILE + x) * 4;
-            d[i] = Math.min(255, col[0] * sh);
-            d[i + 1] = Math.min(255, col[1] * sh);
-            d[i + 2] = Math.min(255, col[2] * sh);
-            d[i + 3] = 255;
-          }
-        }
-        g.putImageData(img, 0, 0);
-
-        const r = rng((hash(tx, ty, SEED + planetIdx * 131) * 1e9) | 0);
-        if (P.feature === 'craters') {
-          const n = 1 + Math.floor(r() * 3);
-          for (let k = 0; k < n; k++) {
-            const cx = r() * TILE,
-              cy = r() * TILE,
-              rad = 5 + r() * 11;
-            g.fillStyle = cssRamp[1];
-            g.beginPath();
-            g.arc(cx, cy, rad, 0, 6.283);
-            g.fill();
-            g.fillStyle = cssRamp[0];
-            g.beginPath();
-            g.arc(cx - SUN.x * rad * 0.3, cy - SUN.y * rad * 0.3, rad * 0.62, 0, 6.283);
-            g.fill();
-            g.strokeStyle = cssRamp[5];
-            g.lineWidth = 1;
-            g.beginPath();
-            g.arc(cx, cy, rad, Math.atan2(SUN.y, SUN.x) - 1.1, Math.atan2(SUN.y, SUN.x) + 1.1);
-            g.stroke();
-          }
-        } else if (P.feature === 'dunes') {
-          for (let y = 0; y < TILE; y++) {
-            const wy = wy0 + y;
-            const warp = Math.sin(wy * 0.16 + vnoise(0, wy * 0.09, SEED) * 4) * 0.5 + 0.5;
-            if (warp > 0.62) {
-              g.fillStyle = cssRamp[4];
-              g.globalAlpha = 0.5;
-              g.fillRect(0, y, TILE, 1);
-            } else if (warp < 0.3) {
-              g.fillStyle = cssRamp[2];
-              g.globalAlpha = 0.5;
-              g.fillRect(0, y, TILE, 1);
-            }
-            g.globalAlpha = 1;
-          }
-        } else if (P.feature === 'ice') {
-          for (let k = 0; k < 4; k++) {
-            g.globalAlpha = 0.28;
-            g.fillStyle = cssRamp[4];
-            g.beginPath();
-            g.ellipse(r() * TILE, r() * TILE, 8 + r() * 18, 5 + r() * 11, r() * 3, 0, 6.283);
-            g.fill();
-            g.globalAlpha = 1;
-          }
-          g.strokeStyle = cssRamp[5];
-          g.lineWidth = 1;
-          for (let k = 0; k < 3; k++) {
-            let x = r() * TILE,
-              y = r() * TILE,
-              a = r() * 6.283;
-            g.beginPath();
-            g.moveTo(x, y);
-            for (let s = 0; s < 12; s++) {
-              a += (r() - 0.5) * 0.9;
-              x += Math.cos(a) * 5;
-              y += Math.sin(a) * 5;
-              g.lineTo(x, y);
-            }
-            g.stroke();
-          }
-        } else if (P.feature === 'lava') {
-          const grow = (x, y, a, depth) => {
-            for (let s = 0; s < 9 && depth >= 0; s++) {
-              const nx = x + Math.cos(a) * 5,
-                ny = y + Math.sin(a) * 5;
-              g.strokeStyle = cssRamp[0];
-              g.lineWidth = 2;
-              g.beginPath();
-              g.moveTo(x, y);
-              g.lineTo(nx, ny);
-              g.stroke();
-              g.strokeStyle = P.accent;
-              g.lineWidth = 1;
-              g.globalAlpha = 0.7;
-              g.beginPath();
-              g.moveTo(x, y);
-              g.lineTo(nx, ny);
-              g.stroke();
-              g.globalAlpha = 1;
-              x = nx;
-              y = ny;
-              a += (r() - 0.5) * 0.7;
-              if (r() < 0.12 && depth > 0) grow(x, y, a + (r() - 0.5) * 1.6, depth - 1);
-            }
-          };
-          for (let k = 0; k < 2; k++) grow(r() * TILE, r() * TILE, r() * 6.283, 1);
-        } else if (P.feature === 'flora') {
-          const fl = P.flora;
-          for (let k = 0; k < 40; k++) {
-            const cx = r() * TILE,
-              cy = r() * TILE,
-              cluster = 2 + Math.floor(r() * 5);
-            for (let j = 0; j < cluster; j++) {
-              g.fillStyle = fl[Math.floor(r() * fl.length)];
-              g.fillRect(cx + (r() - 0.5) * 7, cy + (r() - 0.5) * 7, 1, 1);
-            }
-          }
-        }
-
-        const rocks = P.feature === 'flora' ? 1 : 3;
-        for (let k = 0; k < rocks; k++) {
-          const cx = r() * TILE,
-            cy = r() * TILE,
-            rw = 2 + r() * 4,
-            rh = rw * (0.7 + r() * 0.4);
-          g.fillStyle = 'rgba(0,0,0,0.28)';
-          g.beginPath();
-          g.ellipse(cx - SUN.x * 2, cy - SUN.y * 2 + rh * 0.4, rw * 1.1, rh * 0.7, 0, 0, 6.283);
-          g.fill();
-          g.fillStyle = cssRamp[1];
-          g.beginPath();
-          g.ellipse(cx, cy, rw, rh, 0, 0, 6.283);
-          g.fill();
-          g.fillStyle = cssRamp[4];
-          g.beginPath();
-          g.ellipse(
-            cx + SUN.x * rw * 0.4,
-            cy + SUN.y * rh * 0.4,
-            rw * 0.55,
-            rh * 0.55,
-            0,
-            0,
-            6.283,
-          );
-          g.fill();
-        }
-        return c;
+      // ── project a world point (wx,wy,wz) to frame space ──
+      function projX(wx) {
+        return BW / 2 + (wx - cam.x);
       }
-      function getTile(tx, ty) {
-        const key = tx + ',' + ty;
-        let c = tileCache.get(key);
-        if (!c) {
-          c = bakeTile(tx, ty);
-          tileCache.set(key, c);
-        }
-        return c;
+      function projY(wy, wz) {
+        return HORIZON + (wy - cam.y) * T_CT - (wz - camZ) * T_HS;
       }
-      function pruneTiles() {
-        if (tileCache.size < 80) return;
-        const ctx0 = Math.floor(cam.x / TILE),
-          cty0 = Math.floor(cam.y / TILE);
-        for (const key of tileCache.keys()) {
-          const [tx, ty] = key.split(',').map(Number);
-          if (Math.abs(tx - ctx0) > 5 || Math.abs(ty - cty0) > 7) tileCache.delete(key);
+      // ── voxel-column heightmap terrain: real relief + occlusion at the rover's tilt ──
+      function renderTerrain() {
+        const TBW = terBuf.width,
+          TBH = terBuf.height;
+        const ramp = PLANETS[planetIdx].ramp.map(hex);
+        const sun = [-0.45, -0.5, 0.74];
+        const sl = Math.hypot(sun[0], sun[1], sun[2]);
+        sun[0] /= sl;
+        sun[1] /= sl;
+        sun[2] /= sl;
+        terCtx.fillStyle = 'rgb(' + ramp[0][0] + ',' + ramp[0][1] + ',' + ramp[0][2] + ')';
+        terCtx.fillRect(0, 0, TBW, TBH);
+        const HORs = HORIZON / RS,
+          CTs = T_CT / RS,
+          HS = T_HS / RS;
+        const NEARr = (BH - HORIZON) / T_CT + 14;
+        const FARr = -HORIZON / T_CT - 70;
+        const e = 2.2;
+        for (let sx = 0; sx < TBW; sx++) {
+          const wx = cam.x + (sx - TBW / 2) * RS;
+          let yhigh = TBH;
+          let step = 2.0;
+          let prevWz = elevAt(wx, cam.y + NEARr + step);
+          for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
+            const wy = cam.y + relY;
+            const wz = elevAt(wx, wy);
+            let sY = (HORs + relY * CTs - (wz - camZ) * HS) | 0;
+            if (sY < yhigh) {
+              const dzy = (prevWz - wz) / step;
+              const dzx = (elevAt(wx + e, wy) - wz) / e;
+              const nl = Math.hypot(dzx, dzy, 1);
+              let sh = (-dzx * sun[0] - dzy * sun[1] + sun[2]) / nl;
+              sh = sh < 0 ? 0 : sh > 1 ? 1 : sh;
+              let bi = (sh * 5.3) | 0;
+              if (bi > 5) bi = 5;
+              const c = ramp[bi];
+              if (sY < 0) sY = 0;
+              terCtx.fillStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+              terCtx.fillRect(sx, sY, 1, yhigh - sY);
+              yhigh = sY;
+            }
+            prevWz = wz;
+            if (relY < -30) step = 3.0;
+            if (relY < -100) step = 5.0;
+          }
         }
+        gctx.imageSmoothingEnabled = false;
+        gctx.drawImage(terBuf, 0, 0, TBW, TBH, 0, 0, BW, BH);
       }
 
       // ── buggy: side-profile, ground-up redesign for this scale ──
@@ -496,6 +349,10 @@
       const frame = document.createElement('canvas');
       const gctx = frame.getContext('2d');
       gctx.imageSmoothingEnabled = false;
+      const RS = 3; // terrain render scale (1/3-res voxel pass, upscaled)
+      const terBuf = document.createElement('canvas');
+      const terCtx = terBuf.getContext('2d');
+      terCtx.imageSmoothingEnabled = false;
 
       function drawBuggy(g, sx, sy) {
         const f = buggy.facing;
@@ -603,7 +460,7 @@
         buggy.y += buggy.vy * dt;
         const speed = Math.hypot(buggy.vx, buggy.vy);
         if (Math.abs(buggy.vx) > 6) buggy.facing = buggy.vx > 0 ? 1 : -1;
-        // ── pose rig: heading from velocity, per-wheel terrain sampling ──
+        // ── pose rig: heading from velocity, real surface under each wheel ──
         if (speed > 8) buggy.heading = Math.atan2(buggy.vy, buggy.vx);
         const chh = Math.cos(buggy.heading),
           shh = Math.sin(buggy.heading);
@@ -611,19 +468,18 @@
         for (let i = 0; i < 6; i++) {
           const mx = WHO[i][0],
             my = WHO[i][1];
-          hs[i] = heightAt(buggy.x + (mx * chh - my * shh), buggy.y + (mx * shh + my * chh));
+          hs[i] = elevAt(buggy.x + (mx * chh - my * shh), buggy.y + (mx * shh + my * chh));
         }
-        const mean = (hs[0] + hs[1] + hs[2] + hs[3] + hs[4] + hs[5]) / 6;
         const meanFront = (hs[0] + hs[1]) / 2,
           meanRear = (hs[4] + hs[5]) / 2;
         const meanRight = (hs[0] + hs[2] + hs[4]) / 3,
           meanLeft = (hs[1] + hs[3] + hs[5]) / 3;
-        if (buggy.air) {
-          buggy.jvz -= GRAV * dt;
-          buggy.jz += buggy.jvz * dt;
-          if (buggy.jz <= 0) {
-            buggy.jz = 0;
-            buggy.jvz = 0;
+        // ── vertical motion on the REAL surface; crests fling you with your momentum ──
+        if (buggy.air) buggy.vz -= GRAV * dt;
+        buggy.z += buggy.vz * dt;
+        const gz = elevAt(buggy.x, buggy.y);
+        if (buggy.z <= gz) {
+          if (buggy.air) {
             buggy.air = false;
             buggy.sq = -0.34;
             for (let d = 0; d < 14; d++)
@@ -636,23 +492,26 @@
                 age: 0,
               });
           }
+          buggy.z = gz;
+          buggy.vz = (gz - buggy.prevGz) / (dt > 1e-4 ? dt : 1e-4);
+        } else {
+          buggy.air = true;
         }
-        const tBz = mean + buggy.jz;
-        const tPitch = buggy.air ? 0 : (meanFront - meanRear) * PITCHG;
-        const tRoll = buggy.air ? 0 : (meanLeft - meanRight) * ROLLG;
-        buggy.bz += (tBz - buggy.bz) * Math.min(1, dt * 12);
+        buggy.prevGz = gz;
+        const tPitch = buggy.air ? buggy.pitch * 0.9 : (meanFront - meanRear) * PITCHG;
+        const tRoll = buggy.air ? buggy.roll * 0.9 : (meanLeft - meanRight) * ROLLG;
         buggy.pitch += (tPitch - buggy.pitch) * Math.min(1, dt * 10);
         buggy.roll += (tRoll - buggy.roll) * Math.min(1, dt * 10);
         for (let i = 0; i < 6; i++) {
           const res = buggy.air
             ? -DROOP
-            : hs[i] - mean - (WHO[i][0] * Math.sin(buggy.pitch) + WHO[i][1] * Math.sin(buggy.roll));
+            : hs[i] - gz - (WHO[i][0] * Math.sin(buggy.pitch) + WHO[i][1] * Math.sin(buggy.roll));
           buggy.susp[i] += (res - buggy.susp[i]) * Math.min(1, dt * 14);
         }
         buggy.pitchOut = buggy.pitch + Math.sin(t * 0.022) * 0.018 * Math.min(1, speed / 55);
-        buggy.bzOut = buggy.bz + Math.sin(t * 0.012) * Math.min(1, speed / 70) * 0.4;
         buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
         buggy.wheelRot += (speed * dt) / 4;
+        camZ += (gz - camZ) * Math.min(1, dt * 5);
 
         const lastT = tracks[tracks.length - 1];
         if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
@@ -690,91 +549,62 @@
       }
 
       function render() {
-        const ox = cam.x - BW / 2,
-          oy = cam.y - BH / 2;
-        const tx0 = Math.floor(ox / TILE),
-          tx1 = Math.floor((ox + BW) / TILE);
-        const ty0 = Math.floor(oy / TILE),
-          ty1 = Math.floor((oy + BH) / TILE);
-        for (let ty = ty0; ty <= ty1; ty++)
-          for (let tx = tx0; tx <= tx1; tx++)
-            gctx.drawImage(getTile(tx, ty), Math.round(tx * TILE - ox), Math.round(ty * TILE - oy));
-        pruneTiles();
+        renderTerrain();
 
-        // wheel tracks: a light disturbed-soil halo under dark ruts, drawn as
-        // continuous lines (per wheel) so the trail reads clearly for retracing.
-        const rutCol =
-          PLANETS[planetIdx].feature === 'lava' ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.40)';
-        const haloCol = PLANETS[planetIdx].accent;
-        const halfGauge = 3;
+        // ── wheel tracks projected onto the surface ──
         gctx.lineCap = 'round';
         gctx.lineJoin = 'round';
-        for (const pass of [0, 1]) {
-          gctx.strokeStyle = pass === 0 ? haloCol : rutCol;
-          gctx.globalAlpha = pass === 0 ? 0.18 : 1;
-          gctx.lineWidth = pass === 0 ? 4 : 2.2;
-          for (const side of [-1, 1]) {
-            for (let i = 1; i < tracks.length; i++) {
-              const p = tracks[i],
-                q = tracks[i - 1];
-              const pn = p.a + Math.PI / 2,
-                qn = q.a + Math.PI / 2;
-              const ax = p.x - ox + side * Math.cos(pn) * halfGauge,
-                ay = p.y - oy + side * Math.sin(pn) * halfGauge;
-              const bx = q.x - ox + side * Math.cos(qn) * halfGauge,
-                by = q.y - oy + side * Math.sin(qn) * halfGauge;
-              if (
-                (ax < -4 && bx < -4) ||
-                (ax > BW + 4 && bx > BW + 4) ||
-                (ay < -4 && by < -4) ||
-                (ay > BH + 4 && by > BH + 4)
-              )
-                continue;
-              gctx.beginPath();
-              gctx.moveTo(bx, by);
-              gctx.lineTo(ax, ay);
-              gctx.stroke();
-            }
+        gctx.strokeStyle = 'rgba(0,0,0,0.38)';
+        gctx.lineWidth = 2;
+        gctx.beginPath();
+        let tStarted = false;
+        for (let i = 1; i < tracks.length; i++) {
+          const pp = tracks[i],
+            qq = tracks[i - 1];
+          const pxs = projX(pp.x),
+            pys = projY(pp.y, elevAt(pp.x, pp.y));
+          const qxs = projX(qq.x),
+            qys = projY(qq.y, elevAt(qq.x, qq.y));
+          if ((pxs < -8 && qxs < -8) || (pxs > BW + 8 && qxs > BW + 8)) {
+            tStarted = false;
+            continue;
           }
+          if (!tStarted) {
+            gctx.moveTo(qxs, qys);
+            tStarted = true;
+          }
+          gctx.lineTo(pxs, pys);
         }
-        gctx.globalAlpha = 1;
+        gctx.stroke();
 
-        for (const p of dust) {
-          const bx = p.x - ox,
-            by = p.y - oy,
-            k = 1 - p.age / p.life;
+        // ── dust (projected) ──
+        for (const pd of dust) {
+          const k = 1 - pd.age / pd.life;
           gctx.globalAlpha = k * 0.55;
           gctx.fillStyle = PLANETS[planetIdx].accent;
-          const s = 1 + (k > 0.6 ? 1 : 0);
-          gctx.fillRect(Math.round(bx), Math.round(by), s, s);
+          const sds = 1 + (k > 0.6 ? 1 : 0);
+          gctx.fillRect(
+            Math.round(projX(pd.x)),
+            Math.round(projY(pd.y, elevAt(pd.x, pd.y))),
+            sds,
+            sds,
+          );
         }
         gctx.globalAlpha = 1;
 
-        // ── visible climbable boulders (same height field the wheels sample) ──
-        {
-          const c0x = Math.floor(ox / BCELL) - 1,
-            c1x = Math.floor((ox + BW) / BCELL) + 1,
-            c0y = Math.floor(oy / BCELL) - 1,
-            c1y = Math.floor((oy + BH) / BCELL) + 1;
-          for (let cy = c0y; cy <= c1y; cy++)
-            for (let cx = c0x; cx <= c1x; cx++) {
-              const b = boulderInfo(cx, cy);
-              if (b) drawBoulder(gctx, b.wx - ox, b.wy - oy, b.r, b.h);
-            }
-        }
-        const sx = buggy.x - ox,
-          sy = buggy.y - oy;
-        const lift = Math.max(0, buggy.bzOut);
-        const liftPx = buggy.bzOut * ROVER_SCALE * 1.5;
-        const shK = 1 / (1 + lift * 0.12);
+        // ── rover: sits on the real surface, lifts when airborne ──
+        const gzr = elevAt(buggy.x, buggy.y);
+        const sgx = projX(buggy.x);
+        const groundSY = projY(buggy.y, gzr);
+        const liftPx = Math.max(0, buggy.z - gzr) * T_HS;
+        const shK = 1 / (1 + (liftPx / T_HS) * 0.12);
         gctx.fillStyle = 'rgba(0,0,0,' + (0.34 * shK).toFixed(3) + ')';
         gctx.beginPath();
-        gctx.ellipse(sx, sy + 1, 9 * shK, 2.6 * shK, 0, 0, 6.283);
+        gctx.ellipse(sgx, groundSY + 1, 9 * shK, 2.6 * shK, 0, 0, 6.283);
         gctx.fill();
-        // booster plume: bold rocket exhaust from the underside while thrusting
-        if (buggy.air && buggy.jvz > -6) {
-          const fi = Math.max(0, Math.min(1, (buggy.jvz + 6) / (JUMP_V + 6)));
-          const baseY = sy - liftPx + 1;
+        if (buggy.air && buggy.vz > -6) {
+          const fi = Math.max(0, Math.min(1, (buggy.vz + 6) / (JUMP_V + 6)));
+          const baseY = groundSY - liftPx + 1;
           const flick = 0.82 + Math.random() * 0.36;
           const len = (12 * fi + 5) * flick;
           const wid = 3.4 * fi + 1.6;
@@ -782,22 +612,22 @@
           gctx.globalCompositeOperation = 'lighter';
           gctx.fillStyle = 'rgba(90,150,255,' + (0.4 * fi).toFixed(3) + ')';
           gctx.beginPath();
-          gctx.ellipse(sx, baseY + len * 0.4, wid * 1.8, len * 0.6, 0, 0, 6.283);
+          gctx.ellipse(sgx, baseY + len * 0.4, wid * 1.8, len * 0.6, 0, 0, 6.283);
           gctx.fill();
           gctx.fillStyle = 'rgba(255,236,200,' + (0.85 * fi).toFixed(3) + ')';
           gctx.beginPath();
-          gctx.moveTo(sx - wid, baseY);
-          gctx.lineTo(sx + wid, baseY);
-          gctx.lineTo(sx + wid * 0.3, baseY + len * 0.7);
-          gctx.lineTo(sx, baseY + len);
-          gctx.lineTo(sx - wid * 0.3, baseY + len * 0.7);
+          gctx.moveTo(sgx - wid, baseY);
+          gctx.lineTo(sgx + wid, baseY);
+          gctx.lineTo(sgx + wid * 0.3, baseY + len * 0.7);
+          gctx.lineTo(sgx, baseY + len);
+          gctx.lineTo(sgx - wid * 0.3, baseY + len * 0.7);
           gctx.closePath();
           gctx.fill();
           gctx.fillStyle = 'rgba(255,255,255,' + (0.9 * fi).toFixed(3) + ')';
           gctx.beginPath();
-          gctx.moveTo(sx - wid * 0.5, baseY);
-          gctx.lineTo(sx + wid * 0.5, baseY);
-          gctx.lineTo(sx, baseY + len * 0.6);
+          gctx.moveTo(sgx - wid * 0.5, baseY);
+          gctx.lineTo(sgx + wid * 0.5, baseY);
+          gctx.lineTo(sgx, baseY + len * 0.6);
           gctx.closePath();
           gctx.fill();
           gctx.restore();
@@ -823,8 +653,8 @@
           0,
           rbw,
           rbh,
-          Math.round(sx - w2 / 2),
-          Math.round(sy - liftPx - ROVER_ANCHOR * (h2 / rbh)),
+          Math.round(sgx - w2 / 2),
+          Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / rbh)),
           Math.round(w2),
           Math.round(h2),
         );
@@ -889,20 +719,18 @@
 
       document.getElementById('nextBtn').onclick = () => {
         planetIdx = (planetIdx + 1) % PLANETS.length;
-        tileCache.clear();
         dust.length = 0;
         document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
       };
       document.getElementById('seedBtn').onclick = () => {
         SEED = (Math.random() * 1e9) | 0;
-        tileCache.clear();
         tracks.length = 0;
         dust.length = 0;
       };
       function doJump() {
         if (!buggy.air) {
           buggy.air = true;
-          buggy.jvz = JUMP_V;
+          buggy.vz = JUMP_V;
           buggy.sq = 0.3;
           for (let d = 0; d < 12; d++)
             dust.push({
@@ -937,11 +765,17 @@
         BH = Math.ceil((cv.clientHeight / PS) * dpr);
         frame.width = BW;
         frame.height = BH;
+        HORIZON = Math.round(BH * 0.62);
+        terBuf.width = Math.ceil(BW / RS);
+        terBuf.height = Math.ceil(BH / RS);
         gctx.imageSmoothingEnabled = false;
       }
       window.addEventListener('resize', resize);
       resize();
       document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
+      buggy.z = elevAt(0, 0);
+      buggy.prevGz = buggy.z;
+      camZ = buggy.z;
       requestAnimationFrame(loop);
     </script>
   </body>
