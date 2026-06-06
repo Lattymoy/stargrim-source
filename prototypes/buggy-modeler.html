@@ -560,20 +560,47 @@
           n = bw * bh,
           al = new Uint8Array(n);
         for (let q = 0; q < n; q++) {
-          const v = a[q * 4 + 3];
-          if (v >= 128) {
+          if (a[q * 4 + 3] >= 128) {
             al[q] = 1;
             a[q * 4 + 3] = 255;
           } else {
             a[q * 4 + 3] = 0;
           }
         }
+        const src = new Uint8ClampedArray(a);
+        // interior form lines: ink only at strong material boundaries (not band steps)
+        const LINE = [38, 40, 52],
+          TH = 68;
+        const lum = (i) => src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11;
+        for (let y = 0; y < bh; y++)
+          for (let x = 0; x < bw; x++) {
+            const q = y * bw + x;
+            if (!al[q]) continue;
+            const k = q * 4;
+            const nbs = [];
+            if (x < bw - 1 && al[q + 1]) nbs.push((q + 1) * 4);
+            if (y < bh - 1 && al[q + bw]) nbs.push((q + bw) * 4);
+            for (const j of nbs) {
+              const md = Math.max(
+                Math.abs(src[k] - src[j]),
+                Math.abs(src[k + 1] - src[j + 1]),
+                Math.abs(src[k + 2] - src[j + 2]),
+              );
+              if (md > TH) {
+                const dk = lum(k) <= lum(j) ? k : j;
+                a[dk] = LINE[0];
+                a[dk + 1] = LINE[1];
+                a[dk + 2] = LINE[2];
+              }
+            }
+          }
+        // silhouette outline (overrides border)
         const DK = [18, 19, 30];
         for (let y = 0; y < bh; y++)
           for (let x = 0; x < bw; x++) {
             const q = y * bw + x;
             if (!al[q]) continue;
-            const edge =
+            if (
               x === 0 ||
               !al[q - 1] ||
               x === bw - 1 ||
@@ -581,12 +608,13 @@
               y === 0 ||
               !al[q - bw] ||
               y === bh - 1 ||
-              !al[q + bw];
-            if (!edge) continue;
-            const k = q * 4;
-            a[k] = DK[0];
-            a[k + 1] = DK[1];
-            a[k + 2] = DK[2];
+              !al[q + bw]
+            ) {
+              const k = q * 4;
+              a[k] = DK[0];
+              a[k + 1] = DK[1];
+              a[k + 2] = DK[2];
+            }
           }
         g.putImageData(id, 0, 0);
 
