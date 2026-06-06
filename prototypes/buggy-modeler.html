@@ -387,7 +387,9 @@
         }
         // sidewall (dark) -> inset rim (grey) -> hub (dark center), nudged outward
         diskY(cx, y0, cz, r, C.tire, -1, N);
+        diskY(cx, y0, cz, r, C.tire, 1, N);
         diskY(cx, y1, cz, r, C.tire, 1, N);
+        diskY(cx, y1, cz, r, C.tire, -1, N);
         diskY(cx, y0 - 0.05, cz, r * 0.62, C.rim, -1, N);
         diskY(cx, y1 + 0.05, cz, r * 0.62, C.rim, 1, N);
         diskY(cx, y0 - 0.1, cz, r * 0.26, C.hub, -1, N);
@@ -560,23 +562,47 @@
           C.glass,
           C.glass,
         );
-        // ── low rounded turret + long thin 155mm + coax + sight ──
+        // ── roof equipment deck + sensor mast cluster (no weapon) ──
+        box(-3.6, 1.6, -2.2, 2.2, 5.5, 5.9, C.gun, C.gunD);
+        box(-3.6, 1.6, -2.35, -2.05, 5.4, 5.85, C.frameD, C.frameD);
+        box(-3.6, 1.6, 2.05, 2.35, 5.4, 5.85, C.frameD, C.frameD);
+        // LIDAR sensor dome
         lofted(
           [
-            [-3.0, 2.0, 1.0, 5.5],
-            [-1.0, 2.4, 1.3, 5.6],
-            [1.4, 2.0, 1.0, 5.5],
+            [-1.4, 0.9, 0.4, 5.85],
+            [-0.2, 1.1, 0.7, 5.95],
+            [1.0, 0.9, 0.4, 5.85],
           ],
-          12,
-          C.gun,
-          C.gunD,
-          C.gunD,
+          10,
+          C.frame,
+          C.frameD,
+          C.frameD,
         );
-        box(1.4, 2.2, -0.7, 0.7, 5.7, 6.4, C.gun, C.gunD);
-        box(2.2, 10.2, -0.3, 0.3, 5.95, 6.35, C.gun, C.gunD);
-        box(10.0, 10.7, -0.4, 0.4, 5.9, 6.4, C.gunD, C.gunD);
-        box(2.2, 6.2, 0.55, 0.95, 6.0, 6.3, C.gunD, C.gunD);
-        box(-2.8, -2.2, -0.5, 0.5, 5.9, 7.1, C.frameD, C.frameD);
+        // antenna masts + comms panel
+        box(-3.3, -3.0, 1.3, 1.7, 5.85, 7.6, C.frameD, C.frameD);
+        box(-3.3, -3.0, -1.7, -1.3, 5.85, 7.0, C.frameD, C.frameD);
+        box(0.8, 1.5, -1.9, 1.9, 5.9, 6.4, C.gunD, C.frameD);
+        // ── rear roof cargo rack + crates ──
+        box(-9.6, -4.6, -2.7, 2.7, 4.95, 5.18, C.frameD, C.frameD);
+        box(-9.0, -7.0, -2.1, -0.2, 5.18, 6.0, C.gun, C.gunD);
+        box(-6.8, -5.0, 0.2, 2.1, 5.18, 5.85, C.gun, C.gunD);
+        box(-9.0, -7.2, 0.4, 2.0, 5.18, 5.6, C.gunD, C.frameD);
+        // ── side access hatches + vents (both sides) ──
+        for (const sgn of [-1, 1]) {
+          const ys = sgn > 0 ? [5.3, 5.75] : [-5.75, -5.3];
+          box(2.4, 5.2, ys[0], ys[1], 3.1, 4.0, C.hullD, C.frameD);
+          box(-1.4, 1.0, ys[0], ys[1], 3.0, 3.9, C.hullD, C.frameD);
+          for (let v = 0; v < 3; v++)
+            box(-4.4 + v * 0.8, -3.9 + v * 0.8, ys[0] + 0.05, ys[1], 3.0, 3.7, C.frameD, C.frameD);
+        }
+        // ── front light bar ──
+        box(7.6, 8.4, -3.0, 3.0, 4.35, 4.62, C.frameD, C.frameD);
+        for (let l = -1; l <= 1; l++)
+          box(7.7, 8.3, l * 1.7 - 0.6, l * 1.7 + 0.6, 4.4, 4.6, C.light, C.light);
+        // ── tow hooks front + rear ──
+        box(12.6, 13.2, -1.4, -0.9, 2.3, 2.8, C.frameD, C.frameD);
+        box(12.6, 13.2, 0.9, 1.4, 2.3, 2.8, C.frameD, C.frameD);
+        box(-13.4, -13.0, -1.2, 1.2, 2.4, 2.9, C.frameD, C.frameD);
         // ── glacis headlights + front sensor ──
         box(11.4, 12.2, -2.4, -1.3, 2.9, 3.6, C.light, C.light);
         box(11.4, 12.2, 1.3, 2.4, 2.9, 3.6, C.light, C.light);
