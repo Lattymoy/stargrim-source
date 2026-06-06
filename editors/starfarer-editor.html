@@ -177,6 +177,7 @@
       <button class="btn" data-outfit="spacesuit">Spacesuit</button>
       <button class="btn" data-outfit="scrap">Scrap</button>
       <button class="btn" id="headtoggle" style="display: none">Head ✓</button>
+      <button class="btn" id="weptoggle">⚔ Weapons</button>
     </div>
 
     <div id="panel">
@@ -226,6 +227,7 @@
       } from '../src/crew-rig.mjs';
       import { appearanceFor } from '../src/starfarer/appearance.js';
       import { drawOutfit, OUTFIT_LIST, outfitPalette } from '../src/starfarer/outfits.js';
+      import { drawHolsters } from '../src/starfarer/weapons.js';
 
       const cvs = document.getElementById('stage');
       const ctx = cvs.getContext('2d');
@@ -319,6 +321,13 @@
         headOn = !headOn;
         refreshHeadBtn();
       });
+      // holstered weapons toggle
+      let showWeapons = false;
+      const wepBtn = document.getElementById('weptoggle');
+      wepBtn.addEventListener('click', () => {
+        showWeapons = !showWeapons;
+        wepBtn.classList.toggle('on', showWeapons);
+      });
 
       const panel = document.getElementById('panel');
       document.getElementById('grip').addEventListener('click', () => {
@@ -376,6 +385,8 @@
         );
         ctx.fill();
         ctx.restore();
+        // back-carried weapons sit behind the body silhouette
+        if (showWeapons && mode === 'idle') drawHolsters(pose, pose.zoom, 'back');
         if (mode === 'walk') drawRiggedWalk(pose);
         else if (mode === 'weapon-hold') drawWeaponHold(pose);
         else if (mode === 'melee') drawMeleeSwing(pose);
@@ -383,6 +394,8 @@
         // outfit overlay (belt / helmet) is anchored to idle joints, so draw it in idle only;
         // the palette recolour still applies in every mode.
         if (mode === 'idle' && currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
+        // thigh sidearm sits in front
+        if (showWeapons && mode === 'idle') drawHolsters(pose, pose.zoom, 'thigh');
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
