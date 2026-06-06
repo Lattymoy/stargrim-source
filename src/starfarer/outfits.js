@@ -220,6 +220,13 @@ const SCRAP = {
       RIV = '#9aa0a6',
       SLIT = '#15171a';
     const P = (lx, ly, c) => g.px(hp.x, hp.y, lx, ly, c);
+    P(-3, 7, M.deep);
+    P(-2, 7, M.sh);
+    P(-1, 7, M.mid);
+    P(0, 7, M.lit);
+    P(1, 7, M.mid);
+    P(2, 7, M.sh);
+    P(3, 7, M.deep);
     P(-3, 6, M.sh);
     P(-2, 6, M.mid);
     P(-1, 6, M.mid);
