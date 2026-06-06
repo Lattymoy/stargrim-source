@@ -684,6 +684,15 @@
           CY = bh / 2 + (40 * (TUNE.ZOOM / 12)) / PX;
 
         const draw = [];
+        const pal = [],
+          palSeen = new Set();
+        const addPal = (c) => {
+          const k = (c[0] << 16) | (c[1] << 8) | c[2];
+          if (!palSeen.has(k)) {
+            palSeen.add(k);
+            pal.push(c);
+          }
+        };
         for (const f of faces) {
           const nx = f.n[0] * ch - f.n[1] * sh,
             ny = f.n[0] * sh + f.n[1] * ch,
@@ -698,6 +707,7 @@
             frac = 0;
           }
           const cA = rampColor(f.b, idx / (BANDS - 1));
+          addPal(cA);
           const style = `rgb(${cA[0]},${cA[1]},${cA[2]})`,
             strokeC = style;
           void frac;
@@ -828,6 +838,34 @@
               a[k + 2] = DK[2];
             }
           }
+        // ── palette snap: crush every opaque pixel onto the used palette (sprite finish) ──
+        addPal(DK);
+        addPal(LINE);
+        const PN = pal.length;
+        for (let q = 0; q < n; q++) {
+          if (!al[q]) continue;
+          const k = q * 4,
+            r = a[k],
+            gg = a[k + 1],
+            bl = a[k + 2];
+          let bi = 0,
+            bd = 1e9;
+          for (let pi = 0; pi < PN; pi++) {
+            const c = pal[pi],
+              dr = r - c[0],
+              dg = gg - c[1],
+              db = bl - c[2],
+              d = dr * dr + dg * dg + db * db;
+            if (d < bd) {
+              bd = d;
+              bi = pi;
+            }
+          }
+          const c = pal[bi];
+          a[k] = c[0];
+          a[k + 1] = c[1];
+          a[k + 2] = c[2];
+        }
         g.putImageData(id, 0, 0);
 
         ctx.imageSmoothingEnabled = false;
