@@ -27,6 +27,7 @@ export default defineConfig({
         surfaceView: resolve(__dirname, 'prototypes/surface-view.html'),
         buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
         shell: resolve(__dirname, 'prototypes/shell.html'),
+        flightPlaytest: resolve(__dirname, 'prototypes/flight-playtest.html'),
         classEditor: resolve(__dirname, 'editors/class-editor.html'),
         starfarerEditor: resolve(__dirname, 'editors/starfarer-editor.html'),
         pixelFontSpecimen: resolve(__dirname, 'prototypes/pixel-font-specimen.html'),

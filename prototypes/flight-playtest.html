@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Stargrim — Flight Playtest</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #03040b;
+        touch-action: none;
+        overscroll-behavior: none;
+        font-family: monospace;
+      }
+      #stage {
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      /* debug cockpit — left column of controls + a live state readout */
+      #dbg {
+        position: fixed;
+        top: env(safe-area-inset-top, 6px);
+        left: 6px;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        max-width: 46vw;
+      }
+      #dbg .row {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      #dbg button {
+        min-height: 34px;
+        padding: 0 9px;
+        border: 1px solid #36506e;
+        border-radius: 8px;
+        background: rgba(20, 28, 42, 0.9);
+        color: #bfe0ff;
+        font: bold 12px monospace;
+      }
+      #dbg button.on {
+        background: #2bd4c0;
+        color: #042;
+      }
+      #readout {
+        position: fixed;
+        top: env(safe-area-inset-top, 6px);
+        right: 6px;
+        z-index: 20;
+        padding: 7px 9px;
+        border-radius: 8px;
+        background: rgba(8, 12, 20, 0.82);
+        border: 1px solid #2a3a52;
+        color: #9fd0ff;
+        font: 11px/1.5 monospace;
+        white-space: pre;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="dbg">
+      <div class="row">
+        <button id="b-stop">STOP</button>
+        <button id="b-cruise">CRUISE</button>
+        <button id="b-pulse">PULSE</button>
+      </div>
+      <div class="row">
+        <button id="b-lock">LOCK NEAREST</button>
+        <button id="b-auto">AUTO</button>
+      </div>
+      <div class="row">
+        <button id="b-orbit">ORBIT</button>
+        <button id="b-combat">COMBAT</button>
+      </div>
+    </div>
+    <div id="readout">booting…</div>
+    <script type="module">
+      // Flight playtest cockpit. Boots the real runtime into the flight scene and
+      // wires debug controls + a live state readout to the flight scene's _fns
+      // (throttle, lock-nearest, orbit, autopilot, combat). Lets you exercise the
+      // orbit/collision/lock/shake systems directly without the full nav chain.
+      import { startRuntime } from '../src/game/startRuntime.js';
+      const { runtime } = startRuntime(document.getElementById('stage'), { start: 'flight' });
+
+      const fns = () => runtime.active && runtime.active._fns;
+      const call = (name, ...a) => {
+        const f = fns();
+        if (f && typeof f[name] === 'function') return f[name](...a);
+        return undefined;
+      };
+      const bind = (id, fn) => document.getElementById(id).addEventListener('click', fn);
+
+      bind('b-stop', () => call('_debugSetSpeed', 0));
+      bind('b-cruise', () => call('_debugSetSpeed', 1));
+      bind('b-pulse', () => call('_debugSetSpeed', 2));
+      bind('b-lock', () => call('_debugLockNearest'));
+      bind('b-auto', () => call('toggleAutopilot'));
+      bind('b-orbit', () => call('toggleOrbit'));
+      bind('b-combat', () => {
+        const m = call('getMode');
+        call('setMode', m === 'combat' ? 'flight' : 'combat');
+      });
+
+      const out = document.getElementById('readout');
+      function fmt(st) {
+        if (!st) return 'no flight scene';
+        const spd = ['STOP', 'CRUISE', 'PULSE'][st.speedState] || '?';
+        const nb = st.nearby ? `${st.nearby.type} ${st.nearby.id} @${st.nearby.dist}` : '—';
+        return [
+          `pos    ${st.x.toFixed(0)}, ${st.y.toFixed(0)}`,
+          `speed  ${st.speed}  [${spd}]`,
+          `shake  ${st.shake}`,
+          `nearby ${nb}`,
+          `orbit  ${st.orbiting ? st.orbitTargetId : 'no'}`,
+          `auto   ${st.autopilot}`,
+          `lock   ${st.locked || '—'}`,
+          `duel   ${st.engaged || st.engaging}`,
+        ].join('\n');
+      }
+      function tick() {
+        out.textContent = fmt(call('_debugState'));
+        const m = call('getMode');
+        document.getElementById('b-combat').classList.toggle('on', m === 'combat');
+        const st = call('_debugState');
+        if (st) {
+          document.getElementById('b-auto').classList.toggle('on', !!st.autopilot);
+          document.getElementById('b-orbit').classList.toggle('on', !!st.orbiting);
+          document.getElementById('b-pulse').classList.toggle('on', st.speedState === 2);
+          document.getElementById('b-cruise').classList.toggle('on', st.speedState === 1);
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>

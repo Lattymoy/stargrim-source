@@ -37,7 +37,7 @@ import {
   focusPanX,
   clampPanX,
 } from './map/schematicRender.js';
-import { scaleFor, realMeters } from './scale.js';
+import { scaleFor, worldRadius } from './scale.js';
 import { ROCK_TUNING } from './celestial/rocky.js';
 import { ICE_TUNING } from './celestial/ice.js';
 import { SCORCHED_TUNING } from './celestial/scorched.js';
@@ -87,7 +87,6 @@ export class FlightScene extends Scene {
       SHIP_DRAG: 0.91,
       SHIP_MAX_VEL: 1.3,
       SHIP_RETURN: 0.006,
-      BODY_SIZE: 0.012, // sqrt-compressed body scale (×sqrt(real metre radius))
       // Procedural ship + plume (ported 1:1 from the Ship Tuner, baked values).
       SHIP_SCALE: 2, // ship sprite pixels per cell (chase-cam size)
       SHIP_Y_FRAC: 0.62, // ship vertical anchor (fraction of buffer height)
@@ -298,6 +297,7 @@ export class FlightScene extends Scene {
     let anchorY = 0;
     let orbitBase = 0; // ship's starting angle around the anchor (flankAngle adds to it)
     let engaging = false; // mid ease-in
+    let lastShake = 0; // last camera-shake amplitude (exposed for the playtest harness)
     let engageBlend = 0;
     let engageFromRange = 0;
     let engageFromAngle = 0;
@@ -665,7 +665,7 @@ export class FlightScene extends Scene {
     // so they stay visible & dockable. Fallback to obj.size for typeless bodies.
     function bodyWorldRadius(obj) {
       const entry = bodyScaleEntry(obj);
-      let r = entry ? Math.sqrt(realMeters(entry)) * TUNING.BODY_SIZE : obj.size || 4;
+      let r = entry ? worldRadius(entry) : obj.size || 4;
       if (obj.type === 'station' || obj.type === 'stargate') r = Math.max(r, 8);
       return r;
     }
@@ -755,9 +755,13 @@ export class FlightScene extends Scene {
       // During a stargate warp the rumble is driven by the warp instead (rev builds
       // it; enter eases it out as the whole view scales down into the gate).
       const wv = self._fns ? self._fns.warpVisual() : null;
+      const lockedNav = autopilot || engaged || engaging;
       const shakeAmp = wv
         ? wv.shake
-        : TUNING.PULSE_SHAKE * Math.pow(S.speed / (TUNING.PULSE_SPEED || 1), 2);
+        : lockedNav
+          ? 0
+          : TUNING.PULSE_SHAKE * Math.pow(S.speed / (TUNING.PULSE_SPEED || 1), 2);
+      lastShake = shakeAmp;
       ctx.save();
       if (wv && wv.kind === 'enter') {
         // pull the whole scene toward screen centre as it shrinks away into the gate
@@ -1669,16 +1673,17 @@ export class FlightScene extends Scene {
       // consistent multiple of the body's collision radius (orbitBound), so the
       // orbit ring stays synced to collision across body sizes.
       nearbyTarget = null;
+      let nearbyBest = Infinity;
       for (const o of worldObjects) {
-        if (o.type === 'asteroid' || o.type === 'bgstar') continue;
+        if (o.type === 'asteroid' || o.type === 'bgstar' || o.type === 'star') continue;
         const cr = bodyWorldRadius(o);
         if (cr <= 0) continue;
         const dx = S.worldX - o.x,
           dy = S.worldY - o.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < orbitBound(cr)) {
+        if (dist < orbitBound(cr) && dist < nearbyBest) {
+          nearbyBest = dist;
           nearbyTarget = o;
-          break;
         }
       }
 
@@ -2120,6 +2125,44 @@ export class FlightScene extends Scene {
       _debugWorldObjects: () =>
         worldObjects.map((o) => ({ id: o.id, type: o.type, x: o.x, y: o.y })),
       _debugShip: () => ({ x: S.worldX, y: S.worldY, angle: S.angle, autopilot }),
+      _debugSetSpeed: (n) => {
+        S.speedState = Math.max(0, Math.min(2, n | 0));
+      },
+      _debugLockNearest: () => {
+        // lock the nearest non-star body (mirrors a map plot, for playtesting)
+        let best = Infinity,
+          id = null;
+        for (const o of worldObjects) {
+          if (o.type === 'asteroid' || o.type === 'bgstar' || o.type === 'star') continue;
+          const d = Math.hypot(S.worldX - o.x, S.worldY - o.y);
+          if (d < best) {
+            best = d;
+            id = o.id;
+          }
+        }
+        lockedTargetId = id;
+        return id;
+      },
+      _debugState: () => ({
+        x: S.worldX,
+        y: S.worldY,
+        speed: +S.speed.toFixed(3),
+        speedState: S.speedState,
+        shake: +lastShake.toFixed(3),
+        orbiting,
+        orbitTargetId,
+        autopilot,
+        engaged,
+        engaging,
+        locked: lockedTargetId,
+        nearby: nearbyTarget
+          ? {
+              id: nearbyTarget.id,
+              type: nearbyTarget.type,
+              dist: +Math.hypot(S.worldX - nearbyTarget.x, S.worldY - nearbyTarget.y).toFixed(1),
+            }
+          : null,
+      }),
       getMode: () => mode,
       getLocation: () => (location ? { ...location, systemSeed: seed >>> 0 } : null),
       isMapOpen: () => map.open,

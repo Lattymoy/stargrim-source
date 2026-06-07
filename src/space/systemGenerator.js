@@ -14,6 +14,7 @@
 
 import { makeRng } from './rng.js';
 import { validateSystem } from './orbitalMechanics.js';
+import { scaleFor, worldRadius } from './scale.js';
 
 const TAU = Math.PI * 2;
 
@@ -437,11 +438,19 @@ export function generateSystem(seed) {
   };
 
   // ── Planets ──
+  // Orbit distances are placed RELATIVE to the star's rendered world radius
+  // (sqrt-compressed, shared with the flight view) so planets clear the star
+  // body + glow regardless of class. A fixed ladder (the old 280-360) buried
+  // every inner planet inside a blue/red giant (world radius ~900-2200).
+  const starEntry = scaleFor('star', classId);
+  const starR = worldRadius(starEntry) || 40; // world units
+  const starGlow = starR * (starEntry ? starEntry.perimeterMul || 1.6 : 1.6);
   const planetCount = 2 + Math.floor(rng() * 4); // 2-5
   const planets = [];
-  let radius = 280 + rng() * 80; // first orbit 280-360 (clears the star's glow)
+  // first orbit clears the glow with margin; gaps scale with star size + a floor
+  let radius = starGlow + Math.max(120, starR * 0.8) + rng() * 80;
   for (let i = 0; i < planetCount; i++) {
-    if (i > 0) radius += 150 + rng() * 130; // gap 150-280, strictly increasing
+    if (i > 0) radius += Math.max(160, starR * 0.6) + rng() * 130; // strictly increasing
     const band = bandFor(i, planetCount, star);
     const pType = generatePlanetType(band, rng, star.hostile);
     const name = generatePlanetName(rng);

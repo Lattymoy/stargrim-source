@@ -70,6 +70,19 @@ export function realMeters(entry) {
   return pick(entry) * (UNIT_M[entry.unit] || 1);
 }
 
+// Compression from real-metre radius to WORLD units. sqrt squashes the vast
+// real range (a star is ~10^4x a moon) into a legible spread; this constant is
+// the SINGLE source of truth shared by the flight renderer/sim AND the system
+// generator (so orbit distances and body sizes are placed on the same scale and
+// planets can never spawn inside the star). See flightScene bodyWorldRadius.
+export const BODY_COMPRESS = 0.012;
+
+/** Body radius in WORLD units (sqrt-compressed). null if the entry is missing. */
+export function worldRadius(entry) {
+  if (!entry) return null;
+  return Math.sqrt(realMeters(entry)) * BODY_COMPRESS;
+}
+
 /** Body DIAMETER expressed in ship-lengths. */
 export function shipLengths(entry) {
   return (2 * realMeters(entry)) / SHIP_LENGTH_M;
