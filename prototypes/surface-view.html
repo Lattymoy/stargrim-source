@@ -311,7 +311,8 @@
         JUMP_V = 30,
         PITCHG = 0.05,
         ROLLG = 0.05,
-        DROOP = 1.3;
+        DROOP = 1.3,
+        GSLOPE = 130;
       // ── ELEVATION: ONE real height field drives BOTH terrain render and rover physics ──
       // Broad procedural slopes + authored landmarks (a ramp -> ridge -> crest to launch off).
       function baseElev(wx, wy) {
@@ -714,6 +715,18 @@
           meanRear = (hs[4] + hs[5]) / 2;
         const meanRight = (hs[0] + hs[2] + hs[4]) / 3,
           meanLeft = (hs[1] + hs[3] + hs[5]) / 3;
+        // ── slope-aware driving: gravity along the grade in the travel direction ──
+        // Gentle: uphill drags acceleration, downhill assists; clamped so a steep grade is
+        // felt but never stalls, and MAX still caps speed so downhill can't run away. Only
+        // the grade along heading counts (no sideways slide), which keeps it un-punishing.
+        let slopeA = (meanFront - meanRear) / 16; // rise per unit ahead
+        if (slopeA > 0.55) slopeA = 0.55;
+        else if (slopeA < -0.55) slopeA = -0.55;
+        if (!buggy.air) {
+          const slopeAcc = -GSLOPE * slopeA;
+          buggy.vx += chh * slopeAcc * dt;
+          buggy.vy += shh * slopeAcc * dt;
+        }
         // ── vertical motion on the REAL surface ──
         // Grounded the rover sticks to the surface; it only launches when it crests
         // a rise fast enough that the ground actually drops away beneath it.
