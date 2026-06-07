@@ -289,6 +289,7 @@
         turnRoll: 0,
         rollOut: 0,
       };
+      window.__b = buggy; window.__el = elevAt;
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
       const roverFaces = buildRover(RC);
@@ -643,6 +644,43 @@
       const terCtx = terBuf.getContext('2d');
       let depthBuf = null; // per terrain pixel: world relY of the frontmost column (for rover occlusion)
       terCtx.imageSmoothingEnabled = false;
+      // ── depth occlusion (shared by every rover-attached layer) ──
+      // depthBuf holds the frontmost terrain's world relY per terrain pixel. An element at
+      // world relY is hidden where terrain there is nearer (depthBuf > relY).
+      function occluded(sx, sy, relY) {
+        const tx = (sx / RS) | 0,
+          ty = (sy / RS) | 0;
+        if (tx < 0 || ty < 0 || tx >= terBuf.width || ty >= terBuf.height) return false;
+        return depthBuf[ty * terBuf.width + tx] > relY + 1.5;
+      }
+      // blit a rover-attached buffer, clearing each column where nearer terrain's crest cuts
+      // in (so the rover / its shadow sink behind a near rim). No clip, no frame readback.
+      function depthClipDraw(buf, destX, destY, dW, dH, relY) {
+        const bw = buf.width,
+          bh = buf.height;
+        const TBWp = terBuf.width,
+          TBHp = terBuf.height;
+        const bottom = destY + dH;
+        const scanRows = Math.min(TBHp, ((bottom / RS) | 0) + 1);
+        const bctx = buf.getContext('2d');
+        for (let rx = 0; rx < bw; rx++) {
+          const fx = destX + (((rx * dW) / bw) | 0);
+          if (fx < 0 || fx >= BW) continue;
+          const tx = (fx / RS) | 0;
+          let crest = bottom;
+          for (let ty = 0; ty < scanRows; ty++) {
+            if (depthBuf[ty * TBWp + tx] > relY + 1.5) {
+              crest = ty * RS;
+              break;
+            }
+          }
+          if (crest < bottom) {
+            const lc = Math.max(0, (((crest - destY) * bh) / dH) | 0);
+            if (lc < bh) bctx.clearRect(rx, lc, 1, bh - lc);
+          }
+        }
+        gctx.drawImage(buf, 0, 0, bw, bh, destX, destY, dW, dH);
+      }
 
       function drawBuggy(g, sx, sy) {
         const f = buggy.facing;
@@ -976,6 +1014,10 @@
                 gy = tk.y + py * TY * side;
               const sx = projX(gx),
                 sy = projY(gy, elevAt(gx, gy));
+              if (occluded(sx, sy, gy - cam.y)) {
+                prev = null;
+                continue;
+              }
               if (prev) {
                 const age = nowT - (tk.t || 0);
                 const f = age < 22000 ? 1 : Math.max(0, 1 - (age - 22000) / 20000);
@@ -998,6 +1040,7 @@
           for (let i = 0; i < tracks.length; i += 2) {
             const t = tracks[i];
             if (t.brk || !visible(t.x, t.y)) continue;
+            if (occluded(projX(t.x), projY(t.y, elevAt(t.x, t.y)), t.y - cam.y)) continue;
             const px = -Math.sin(t.h),
               py = Math.cos(t.h);
             for (const side of [1, -1]) {
@@ -1020,6 +1063,7 @@
           if (k <= 0) continue;
           const sx = Math.round(projX(pd.x)),
             sy = Math.round(projY(pd.y, elevAt(pd.x, pd.y) + pd.z));
+          if (occluded(sx, sy, pd.y - cam.y)) continue; // hidden behind nearer terrain
           const c = pd.col;
           const ph = pd.seed || 0;
           if (pd.ember) {
@@ -1106,10 +1150,13 @@
           const offy = (-SUN.dir[1] / tEl) * airH * ROVER_SCALE * T_CT;
           const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6)) * shK;
           gctx.globalAlpha = shA;
-          gctx.drawImage(
+          depthClipDraw(
             shadowBuf,
             Math.round(sgx - sox + offx),
             Math.round(groundSY + 1 - soy + offy),
+            sbw,
+            sbh,
+            buggy.y - cam.y,
           );
           gctx.globalAlpha = 1;
         }
@@ -1173,21 +1220,23 @@
           const nMidX = (nL[0] + nR[0]) / 2,
             nMidY = (nL[1] + nR[1]) / 2;
           const fMid = grnd(far, 0);
-          gctx.save();
-          gctx.globalCompositeOperation = 'lighter';
-          const g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
-          g.addColorStop(0, 'rgba(255,240,190,' + (0.32 * hlOn).toFixed(3) + ')');
-          g.addColorStop(0.55, 'rgba(255,236,180,' + (0.13 * hlOn).toFixed(3) + ')');
-          g.addColorStop(1, 'rgba(255,236,180,0)');
-          gctx.fillStyle = g;
-          gctx.beginPath();
-          gctx.moveTo(nL[0], nL[1]);
-          gctx.lineTo(fL[0], fL[1]);
-          gctx.lineTo(fR[0], fR[1]);
-          gctx.lineTo(nR[0], nR[1]);
-          gctx.closePath();
-          gctx.fill();
-          gctx.restore();
+          if (!occluded(nMidX, nMidY, buggy.y - cam.y)) {
+            gctx.save();
+            gctx.globalCompositeOperation = 'lighter';
+            const g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
+            g.addColorStop(0, 'rgba(255,240,190,' + (0.32 * hlOn).toFixed(3) + ')');
+            g.addColorStop(0.55, 'rgba(255,236,180,' + (0.13 * hlOn).toFixed(3) + ')');
+            g.addColorStop(1, 'rgba(255,236,180,0)');
+            gctx.fillStyle = g;
+            gctx.beginPath();
+            gctx.moveTo(nL[0], nL[1]);
+            gctx.lineTo(fL[0], fL[1]);
+            gctx.lineTo(fR[0], fR[1]);
+            gctx.lineTo(nR[0], nR[1]);
+            gctx.closePath();
+            gctx.fill();
+            gctx.restore();
+          }
         }
         renderRoverSprite(roverBuf, roverFaces, RC, {
           heading: buggy.heading,
@@ -1204,50 +1253,11 @@
           sq = buggy.sq;
         const w2 = rbw * (1 - sq * 0.5),
           h2 = rbh * (1 + sq);
-        // ── depth-aware rover composite: terrain nearer than the rover hides those pixels ──
-        // Per column, find where the nearer terrain's crest cuts in (from the depth buffer)
-        // and clip the rover below it, so dropping into a hollow lets the near rim occlude the
-        // vehicle. Pure array reads + one clipped drawImage -- no per-pixel frame readback.
+        // ── depth-aware rover composite (terrain nearer than the rover hides those pixels) ──
         {
           const destX = Math.round(sgx - w2 / 2);
           const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / rbh));
-          const dW = Math.round(w2),
-            dH = Math.round(h2);
-          const TBWp = terBuf.width,
-            TBHp = terBuf.height;
-          const roverRelY = buggy.y - cam.y;
-          const scanRows = Math.min(TBHp, (((destY + dH) / RS) | 0) + 1);
-          const bottom = destY + dH;
-          const crest = [];
-          let anyOcc = false;
-          for (let fx = destX; fx < destX + dW; fx++) {
-            let c = bottom;
-            if (fx >= 0 && fx < BW) {
-              const tx = (fx / RS) | 0;
-              for (let ty = 0; ty < scanRows; ty++) {
-                if (depthBuf[ty * TBWp + tx] > roverRelY + 1.5) {
-                  c = ty * RS;
-                  break;
-                }
-              }
-            }
-            if (c < bottom) anyOcc = true;
-            crest.push(c);
-          }
-          if (anyOcc) {
-            // punch the occluded part out of the (tiny) rover buffer per column, then a
-            // single plain drawImage -- avoids a clipped blit (slow) and any frame readback.
-            const roCtx = roverBuf.getContext('2d');
-            for (let rx = 0; rx < rbw; rx++) {
-              const fi = ((rx * dW) / rbw) | 0;
-              const c = fi >= 0 && fi < crest.length ? crest[fi] : bottom;
-              if (c < bottom) {
-                const localCut = Math.max(0, (((c - destY) * rbh) / dH) | 0);
-                if (localCut < rbh) roCtx.clearRect(rx, localCut, 1, rbh - localCut);
-              }
-            }
-          }
-          gctx.drawImage(roverBuf, 0, 0, rbw, rbh, destX, destY, dW, dH);
+          depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), buggy.y - cam.y);
         }
 
         // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
@@ -1255,6 +1265,7 @@
           const SCl = ROVER_SCALE,
             STl = Math.sin(0.92);
           const pose = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
+          const lampRelY = buggy.y - cam.y;
           const lampPos = (m) => {
             const r = roverRotate(pose, m[0], m[1], m[2]);
             return [sgx + r[0] * SCl, groundSY - liftPx + (r[1] * T_CT - r[2] * STl) * SCl];
@@ -1265,6 +1276,7 @@
           };
           const glow = (x, y, rad, rgb, a) => {
             if (a <= 0.012) return;
+            if (occluded(x, y, lampRelY)) return; // hidden behind nearer terrain
             const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
             g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
             g.addColorStop(1, 'rgba(' + rgb + ',0)');
