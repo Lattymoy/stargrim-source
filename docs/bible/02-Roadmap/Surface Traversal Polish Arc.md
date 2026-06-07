@@ -1,10 +1,15 @@
 # Surface Traversal Polish Arc
 
-**Status:** PLANNED (planning doc, no arc code yet). The omnidirectional rover traversal
-prototype (`prototypes/surface-view.html`) is strong enough that the next move is a
-deliberate polish pass before new mechanics go on top. This doc captures everything to be
-tackled, the order, and the constraints Mac set, so each piece can be built with care and
-locked one at a time.
+**Status:** WS1-WS6 SHIPPED + deployed (2026-06-07). The omnidirectional rover traversal
+prototype (`prototypes/surface-view.html`) had its polish pass: full-bleed landscape, motion
+feel, slope-aware driving, a terrain-shadow perf rework, dust/ember finish, and night
+vignette + lamp bloom + fading tracks. Tread-berm shading is the one deferred minor item.
+The companion **Planet Surface Detailing Arc** is the next arc.
+
+Shipped this arc: WS1 full-bleed landscape `47fad3a` (haze fog, no sky/horizon, full desktop)
+· WS2 motion feel `277767c` (weight via pose+camera, minimal squish) · WS3 gentle slope
+driving `6ff65ca` · WS4 cast-shadow perf `9a93a50` (dusk 24->37fps) · WS5 dust/ember finish
+`bc694b1` (glints, embers, streaks) · WS6 night vignette + bloom + fading tracks `1b52224`.
 
 See [[Surface Loop]], [[Rendering & Display]], [[Critical Rules]], [[Celestial Bodies]],
 [[Dashboard]].
