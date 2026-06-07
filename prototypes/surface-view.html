@@ -344,6 +344,7 @@
       let camBob = 0,
         camBobV = 0,
         camVert = 0; // camera vertical bob (landing spring) + speed rumble
+      let nowT = 0; // current loop timestamp, shared with the render scope
       let HORIZON = 0; // rover's screen line; set in resize
       const T_CT = Math.cos(0.92), // terrain tilt (matches the rover's own 3/4 angle)
         T_HS = 1.25; // elevation -> screen px (relief strength)
@@ -693,6 +694,7 @@
         last = t;
         computeSun();
         updateSurface();
+        nowT = t;
 
         const ACCEL = 280,
           MAX = 150,
@@ -818,7 +820,7 @@
         if (!buggy.air) {
           const lastT = tracks[tracks.length - 1];
           if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
-            tracks.push({ x: buggy.x, y: buggy.y, h: buggy.heading, brk: buggy.wasAir });
+            tracks.push({ x: buggy.x, y: buggy.y, h: buggy.heading, brk: buggy.wasAir, t });
             if (tracks.length > 1400) tracks.shift();
             buggy.wasAir = false;
           }
@@ -916,33 +918,39 @@
           gctx.lineJoin = 'round';
           const visible = (x, y) =>
             Math.abs(x - cam.x) < BW * 0.75 && Math.abs(y - cam.y) < BH * 1.05;
-          // bands
+          // bands -- per segment so very old tracks can fade out (erode)
           gctx.lineWidth = 2.6;
-          gctx.strokeStyle = `rgba(${surf.trackCol[0]},${surf.trackCol[1]},${surf.trackCol[2]},${surf.trackAlpha})`;
+          const trkRGB = `rgb(${surf.trackCol[0]},${surf.trackCol[1]},${surf.trackCol[2]})`;
+          gctx.strokeStyle = trkRGB;
           for (const side of [1, -1]) {
-            gctx.beginPath();
-            let started = false;
+            let prev = null;
             for (let i = 0; i < tracks.length; i++) {
-              const t = tracks[i];
-              if (t.brk || !visible(t.x, t.y)) {
-                if (started) gctx.stroke();
-                started = false;
+              const tk = tracks[i];
+              if (tk.brk || !visible(tk.x, tk.y)) {
+                prev = null;
                 continue;
               }
-              const px = -Math.sin(t.h),
-                py = Math.cos(t.h);
-              const gx = t.x + px * TY * side,
-                gy = t.y + py * TY * side;
+              const px = -Math.sin(tk.h),
+                py = Math.cos(tk.h);
+              const gx = tk.x + px * TY * side,
+                gy = tk.y + py * TY * side;
               const sx = projX(gx),
                 sy = projY(gy, elevAt(gx, gy));
-              if (!started) {
-                gctx.beginPath();
-                gctx.moveTo(sx, sy);
-                started = true;
-              } else gctx.lineTo(sx, sy);
+              if (prev) {
+                const age = nowT - (tk.t || 0);
+                const f = age < 22000 ? 1 : Math.max(0, 1 - (age - 22000) / 20000);
+                if (f > 0.03) {
+                  gctx.globalAlpha = surf.trackAlpha * f;
+                  gctx.beginPath();
+                  gctx.moveTo(prev[0], prev[1]);
+                  gctx.lineTo(sx, sy);
+                  gctx.stroke();
+                }
+              }
+              prev = [sx, sy];
             }
-            if (started) gctx.stroke();
           }
+          gctx.globalAlpha = 1;
           // tread ticks (perpendicular grooves across each tire)
           gctx.lineWidth = 1;
           gctx.strokeStyle = `rgba(${surf.treadCol[0]},${surf.treadCol[1]},${surf.treadCol[2]},${surf.treadAlpha})`;
@@ -1194,6 +1202,7 @@
           gctx.save();
           gctx.globalCompositeOperation = 'lighter';
           // headlights (glacis pair) + front light bar -- gated by forward-facing visibility
+          const bloom = 1 + Math.max(0, 0.72 - SUN.day) * 0.9; // halos swell at true night
           const hF = hlOn * faceVis([0.95, 0, 0.32]);
           if (hF > 0.02) {
             for (const m of [
@@ -1201,7 +1210,7 @@
               [11.8, 1.85, 3.25],
             ]) {
               const [lx, ly] = lampPos(m);
-              glow(lx, ly, 5.5, '255,236,190', 0.85 * hF);
+              glow(lx, ly, 5.5 * bloom, '255,236,190', 0.85 * hF);
               glow(lx, ly, 1.8, '255,253,242', 1.0 * hF);
             }
             for (const m of [
@@ -1223,13 +1232,29 @@
               [-13.2, 1.85, 3.2],
             ]) {
               const [lx, ly] = lampPos(m);
-              glow(lx, ly, rr, '255,54,34', 0.9 * bk);
+              glow(lx, ly, rr * bloom, '255,54,34', 0.9 * bk);
               glow(lx, ly, 1.7, '255,175,150', 0.95 * bk);
             }
           }
           gctx.restore();
         }
 
+        // night vignette: gently darken the edges as the sun goes down
+        const nv = Math.max(0, 0.72 - SUN.day);
+        if (nv > 0.01) {
+          const vg = gctx.createRadialGradient(
+            BW / 2,
+            BH * 0.5,
+            BH * 0.22,
+            BW / 2,
+            BH * 0.5,
+            BH * 0.92,
+          );
+          vg.addColorStop(0, 'rgba(0,0,0,0)');
+          vg.addColorStop(1, `rgba(2,3,8,${(nv * 0.6).toFixed(3)})`);
+          gctx.fillStyle = vg;
+          gctx.fillRect(0, 0, BW, BH);
+        }
         ctx.fillStyle = '#05060a';
         ctx.fillRect(0, 0, cv.width, cv.height);
         ctx.drawImage(frame, 0, 0, BW, BH, 0, 0, cv.width, cv.height);
