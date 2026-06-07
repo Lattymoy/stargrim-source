@@ -174,7 +174,7 @@ export const MELEE_ATTACK_LIST = [
   { i: 2, label: 'Overhead' },
 ];
 
-const TUNING = {
+export const TUNING = {
   pistol: {
     gunHandX: 10.25,
     gunHandY: 12.5,
@@ -405,7 +405,7 @@ function drawShirtWaistFill(j, z) {
 }
 
 // ── holsters ──
-const HOLSTERS = {
+export const HOLSTERS = {
   pistol: { slot: 'thigh', anchor: 'hip', dx: -3.5, dy: 1.5, angle: -81, scale: 0.65, side: 1 },
   rifle: { slot: 'back', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
   machete: { slot: 'back', anchor: 'pack', dx: -6.75, dy: 4.25, angle: 270, scale: 0.65, side: -1 },

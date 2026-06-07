@@ -224,6 +224,19 @@
         background: var(--accent);
         color: #06222a;
       }
+      .wt-head { font-size: 12px; letter-spacing: 1px; color: #9fb0c8; margin: 12px 0 6px; }
+      #wpntune { max-height: 42vh; overflow-y: auto; }
+      #wt-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+      #wt-tabs .btn { flex: 1; }
+      .wpn-slider-row { margin-bottom: 8px; }
+      .wpn-slider-row label { display: flex; justify-content: space-between; font-size: 11px; color: #8a98ad; margin-bottom: 2px; }
+      .wpn-slider-row label .v { color: #e6f2ff; font-variant-numeric: tabular-nums; }
+      .wpn-slider-row input[type='range'] { width: 100%; height: 26px; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; touch-action: pan-y; }
+      .wpn-slider-row input[type='range']::-webkit-slider-runnable-track { height: 4px; background: #2a2f3a; border-radius: 2px; }
+      .wpn-slider-row input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin-top: -11px; background: #5cc6d6; border-radius: 50%; border: 2px solid #10151c; }
+      .wpn-slider-row input[type='range']::-moz-range-thumb { width: 26px; height: 26px; background: #5cc6d6; border: 2px solid #10151c; border-radius: 50%; }
+      .wt-actions { display: flex; gap: 8px; margin: 6px 0 4px; }
+      .wt-actions .btn { flex: 1; min-height: 40px; }
     </style>
   </head>
   <body>
@@ -287,6 +300,19 @@
         <label>zoom</label><input id="zoom" type="range" min="4" max="14" step="1" value="10" />
       </div>
       <button class="btn primary span2" id="copy">COPY APPEARANCE</button>
+
+      <div id="wpntune" style="display: none">
+        <div class="wt-head">WEAPON TUNING</div>
+        <div id="wt-tabs">
+          <button class="btn on" id="wt-stance">Stance</button>
+          <button class="btn" id="wt-holster">Holster</button>
+        </div>
+        <div id="wpn-sliders"></div>
+        <div class="wt-actions">
+          <button class="btn" id="wt-reset">reset</button>
+          <button class="btn primary" id="wt-copy">copy tuning</button>
+        </div>
+      </div>
     </div>
 
     <script type="module">
@@ -304,11 +330,14 @@
       import { drawOutfit, OUTFIT_LIST, outfitPalette } from '../src/starfarer/outfits.js';
       import {
         drawWieldStance,
+        drawHolsters,
         WEAPON_LIST,
         MELEE_ATTACK_LIST,
         fireWeapon,
         reloadWeapon,
         attackMelee,
+        TUNING,
+        HOLSTERS,
       } from '../src/starfarer/weapons.js';
 
       const cvs = document.getElementById('stage');
@@ -439,8 +468,134 @@
             .querySelectorAll('[data-weapon]')
             .forEach((x) => x.classList.toggle('on', x === b));
           refreshActionBar();
+          updateTunePanel();
         });
       }
+
+      // ─── weapon tuning (stance / holster positioning, ported from the stance tuner) ───
+      const SLIDER_DEFS = [
+        { key: 'gunHandX', label: 'gun hand X', min: -2, max: 12, step: 0.25 },
+        { key: 'gunHandY', label: 'gun hand Y', min: 4, max: 16, step: 0.25 },
+        { key: 'gunShoulderDX', label: 'gun shoulder X', min: -4, max: 4, step: 0.25 },
+        { key: 'gunShoulderDY', label: 'gun shoulder Y', min: -4, max: 4, step: 0.25 },
+        { key: 'gunElbowDir', label: 'gun elbow side', min: -1, max: 1, step: 2 },
+        { key: 'armLen', label: 'arm length', min: 1, max: 2.5, step: 0.05 },
+        { key: 'supHandX', label: 'support hand X', min: -4, max: 10, step: 0.25 },
+        { key: 'supHandY', label: 'support hand Y', min: 4, max: 16, step: 0.25 },
+        { key: 'supShoulderDX', label: 'support shoulder X', min: -4, max: 4, step: 0.25 },
+        { key: 'supShoulderDY', label: 'support shoulder Y', min: -4, max: 4, step: 0.25 },
+        { key: 'supElbowDir', label: 'support elbow side', min: -1, max: 1, step: 2 },
+        { key: 'aimDeg', label: 'aim angle', min: -45, max: 45, step: 1 },
+        { key: 'gripOffX', label: 'grip offset X', min: -3, max: 3, step: 0.25 },
+        { key: 'gripOffY', label: 'grip offset Y', min: -3, max: 3, step: 0.25 },
+        { key: 'weaponScale', label: 'weapon scale', min: 0.5, max: 2, step: 0.1 },
+        { key: 'readyAngle', label: 'ready angle', min: -90, max: 120, step: 1 },
+        { key: 'recoilBack', label: 'recoil kick', min: 0, max: 5, step: 0.25 },
+        { key: 'recoilClimb', label: 'recoil climb', min: 0, max: 40, step: 1 },
+        { key: 'recoilDur', label: 'recoil time', min: 0.05, max: 0.4, step: 0.01 },
+      ];
+      const HOLSTER_DEFS = [
+        { key: 'dx', label: 'holster X', min: -8, max: 8, step: 0.25 },
+        { key: 'dy', label: 'holster Y', min: -8, max: 8, step: 0.25 },
+        { key: 'angle', label: 'holster angle', min: -180, max: 270, step: 1 },
+        { key: 'scale', label: 'holster scale', min: 0.4, max: 1.5, step: 0.05 },
+      ];
+      const TUNE_DEFAULTS = JSON.parse(JSON.stringify(TUNING));
+      const HOLSTER_DEFAULTS = JSON.parse(JSON.stringify(HOLSTERS));
+      let tuneView = 'stance';
+      const wpntune = document.getElementById('wpntune');
+      const wpnSliders = document.getElementById('wpn-sliders');
+      const wtStance = document.getElementById('wt-stance');
+      const wtHolster = document.getElementById('wt-holster');
+      const wtValEls = {};
+      function tuneTarget() {
+        if (currentWeapon === 'none') return null;
+        if (tuneView === 'holster') return { obj: HOLSTERS[currentWeapon], defs: HOLSTER_DEFS };
+        return { obj: TUNING[currentWeapon], defs: SLIDER_DEFS };
+      }
+      function buildSliders() {
+        const tt = tuneTarget();
+        wpnSliders.innerHTML = '';
+        for (const k in wtValEls) delete wtValEls[k];
+        if (!tt) return;
+        for (const def of tt.defs) {
+          if (!(def.key in tt.obj)) continue;
+          const row = document.createElement('div');
+          row.className = 'wpn-slider-row';
+          const lab = document.createElement('label');
+          const nm = document.createElement('span');
+          nm.textContent = def.label;
+          const vv = document.createElement('span');
+          vv.className = 'v';
+          vv.textContent = tt.obj[def.key];
+          lab.appendChild(nm);
+          lab.appendChild(vv);
+          const input = document.createElement('input');
+          input.type = 'range';
+          input.min = def.min;
+          input.max = def.max;
+          input.step = def.step;
+          input.value = tt.obj[def.key];
+          input.addEventListener('input', () => {
+            tt.obj[def.key] = parseFloat(input.value);
+            vv.textContent = tt.obj[def.key];
+          });
+          wtValEls[def.key] = { input, val: vv };
+          row.appendChild(lab);
+          row.appendChild(input);
+          wpnSliders.appendChild(row);
+        }
+      }
+      function refreshSliders() {
+        const tt = tuneTarget();
+        if (!tt) return;
+        for (const def of tt.defs) {
+          if (!wtValEls[def.key]) continue;
+          wtValEls[def.key].input.value = tt.obj[def.key];
+          wtValEls[def.key].val.textContent = tt.obj[def.key];
+        }
+      }
+      function updateTunePanel() {
+        const has = currentWeapon !== 'none';
+        wpntune.style.display = has ? '' : 'none';
+        if (has) buildSliders();
+      }
+      wtStance.addEventListener('click', () => {
+        tuneView = 'stance';
+        wtStance.classList.add('on');
+        wtHolster.classList.remove('on');
+        buildSliders();
+      });
+      wtHolster.addEventListener('click', () => {
+        tuneView = 'holster';
+        wtHolster.classList.add('on');
+        wtStance.classList.remove('on');
+        buildSliders();
+      });
+      document.getElementById('wt-reset').addEventListener('click', () => {
+        if (currentWeapon === 'none') return;
+        if (tuneView === 'holster')
+          Object.assign(HOLSTERS[currentWeapon], HOLSTER_DEFAULTS[currentWeapon]);
+        else Object.assign(TUNING[currentWeapon], TUNE_DEFAULTS[currentWeapon]);
+        refreshSliders();
+      });
+      document.getElementById('wt-copy').addEventListener('click', async () => {
+        let out;
+        if (tuneView === 'holster') {
+          const h = HOLSTERS[currentWeapon];
+          out = `${currentWeapon}: { slot: '${h.slot}', anchor: '${h.anchor}', dx: ${h.dx}, dy: ${h.dy}, angle: ${h.angle}, scale: ${h.scale}, side: ${h.side} },`;
+        } else {
+          const lines = Object.entries(TUNING[currentWeapon])
+            .map(([k, v]) => `    ${k}: ${v},`)
+            .join('\n');
+          out = `${currentWeapon}: {\n${lines}\n  },`;
+        }
+        try {
+          await navigator.clipboard.writeText(out);
+        } catch {
+          window.prompt('Copy this:', out);
+        }
+      })
 
       const panel = document.getElementById('panel');
       document.getElementById('grip').addEventListener('click', () => {
@@ -654,13 +809,20 @@
         );
         ctx.fill();
         ctx.restore();
-        const wielding = currentWeapon !== 'none' && (mode === 'idle' || mode === 'walk');
+        const holsterView = tuneView === 'holster' && currentWeapon !== 'none';
+        const wielding =
+          currentWeapon !== 'none' && !holsterView && (mode === 'idle' || mode === 'walk');
         if (wielding) {
           // full in-hand stance: IK arms reach the grip, weapon in hand, others holstered
           drawWieldStance(pose, currentWeapon, { walking: mode === 'walk' });
           // outfit overlay (hood/helmet/collar/belt) — the stance uses the same idle
           // joints for the torso/head, so it aligns; keeps outfits visible while armed.
           if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
+        } else if (holsterView) {
+          // holster tuning view: idle body with all weapons holstered
+          drawRiggedIdle(pose);
+          if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
+          drawHolsters(pose, pose.zoom);
         } else {
           if (mode === 'walk') drawRiggedWalk(pose);
           else if (mode === 'weapon-hold') drawWeaponHold(pose);
