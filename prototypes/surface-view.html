@@ -947,33 +947,41 @@
           gctx.fill();
           gctx.restore();
         }
-        // ── headlights: forward beam cone on the ground, starting at the front bumper ──
+        // ── headlights: beam fans from the two glacis lamps onto the ground ahead ──
         const chh = Math.cos(buggy.heading),
           shh = Math.sin(buggy.heading);
         const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
         if (hlOn > 0.02) {
+          const SCb = ROVER_SCALE,
+            STb = Math.sin(0.92);
+          const poseB = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.roll };
+          // near edge: the actual lamp positions on the body (tracks turn/pitch/roll)
+          const lampScr = (m) => {
+            const r = roverRotate(poseB, m[0], m[1], m[2]);
+            return [sgx + r[0] * SCb, groundSY - liftPx + (r[1] * T_CT - r[2] * STb) * SCb];
+          };
+          const nL = lampScr([11.8, 1.85, 3.25]),
+            nR = lampScr([11.8, -1.85, 3.25]);
+          // far edge: cast forward along heading, spread out on the ground
           const px = -shh,
-            py = chh; // lateral (perpendicular to heading)
-          const beamPt = (d, lat) => {
+            py = chh;
+          const grnd = (d, lat) => {
             const wx = buggy.x + chh * d + px * lat,
               wy = buggy.y + shh * d + py * lat;
             return [projX(wx), projY(wy, elevAt(wx, wy))];
           };
-          const near = 13,
-            far = 48,
-            wN = 5,
+          const far = 48,
             wF = 17;
-          const nL = beamPt(near, wN),
-            nR = beamPt(near, -wN),
-            fL = beamPt(far, wF),
-            fR = beamPt(far, -wF),
-            a0 = beamPt(near, 0),
-            a1 = beamPt(far, 0);
+          const fL = grnd(far, wF),
+            fR = grnd(far, -wF);
+          const nMidX = (nL[0] + nR[0]) / 2,
+            nMidY = (nL[1] + nR[1]) / 2;
+          const fMid = grnd(far, 0);
           gctx.save();
           gctx.globalCompositeOperation = 'lighter';
-          const g = gctx.createLinearGradient(a0[0], a0[1], a1[0], a1[1]);
-          g.addColorStop(0, 'rgba(255,240,190,' + (0.34 * hlOn).toFixed(3) + ')');
-          g.addColorStop(0.55, 'rgba(255,236,180,' + (0.14 * hlOn).toFixed(3) + ')');
+          const g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
+          g.addColorStop(0, 'rgba(255,240,190,' + (0.32 * hlOn).toFixed(3) + ')');
+          g.addColorStop(0.55, 'rgba(255,236,180,' + (0.13 * hlOn).toFixed(3) + ')');
           g.addColorStop(1, 'rgba(255,236,180,0)');
           gctx.fillStyle = g;
           gctx.beginPath();
