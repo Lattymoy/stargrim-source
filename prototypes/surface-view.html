@@ -289,6 +289,8 @@
         turnRoll: 0,
         rollOut: 0,
       };
+      window.__b = buggy;
+      window.__el = elevAt;
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
       const roverFaces = buildRover(RC);
@@ -535,6 +537,7 @@
         );
         terCtx.fillStyle = 'rgb(' + HZ[0] + ',' + HZ[1] + ',' + HZ[2] + ')';
         terCtx.fillRect(0, 0, TBW, TBH);
+        depthBuf.fill(-1e9); // sky/far: never occludes the rover
         const HORs = HORIZON / RS,
           CTs = T_CT / RS,
           HS = T_HS / RS;
@@ -607,6 +610,7 @@
               if (sY < 0) sY = 0;
               terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
               terCtx.fillRect(sx, sY, 1, yhigh - sY);
+              for (let yy = sY; yy < yhigh; yy++) depthBuf[yy * TBW + sx] = relY;
               yhigh = sY;
             }
             prevWz = wz;
@@ -639,6 +643,7 @@
       const RS = 3; // terrain render scale (1/3-res voxel pass, upscaled)
       const terBuf = document.createElement('canvas');
       const terCtx = terBuf.getContext('2d');
+      let depthBuf = null; // per terrain pixel: world relY of the frontmost column (for rover occlusion)
       terCtx.imageSmoothingEnabled = false;
 
       function drawBuggy(g, sx, sy) {
@@ -1201,17 +1206,52 @@
           sq = buggy.sq;
         const w2 = rbw * (1 - sq * 0.5),
           h2 = rbh * (1 + sq);
-        gctx.drawImage(
-          roverBuf,
-          0,
-          0,
-          rbw,
-          rbh,
-          Math.round(sgx - w2 / 2),
-          Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / rbh)),
-          Math.round(w2),
-          Math.round(h2),
-        );
+        // ── depth-aware rover composite: terrain nearer than the rover hides those pixels ──
+        // Per column, find where the nearer terrain's crest cuts in (from the depth buffer)
+        // and clip the rover below it, so dropping into a hollow lets the near rim occlude the
+        // vehicle. Pure array reads + one clipped drawImage -- no per-pixel frame readback.
+        {
+          const destX = Math.round(sgx - w2 / 2);
+          const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / rbh));
+          const dW = Math.round(w2),
+            dH = Math.round(h2);
+          const TBWp = terBuf.width,
+            TBHp = terBuf.height;
+          const roverRelY = buggy.y - cam.y;
+          const scanRows = Math.min(TBHp, (((destY + dH) / RS) | 0) + 1);
+          const bottom = destY + dH;
+          const crest = [];
+          let anyOcc = false;
+          for (let fx = destX; fx < destX + dW; fx++) {
+            let c = bottom;
+            if (fx >= 0 && fx < BW) {
+              const tx = (fx / RS) | 0;
+              for (let ty = 0; ty < scanRows; ty++) {
+                if (depthBuf[ty * TBWp + tx] > roverRelY + 1.5) {
+                  c = ty * RS;
+                  break;
+                }
+              }
+            }
+            if (c < bottom) anyOcc = true;
+            crest.push(c);
+          }
+          window.__occN = 0;
+          if (anyOcc) {
+            // punch the occluded part out of the (tiny) rover buffer per column, then a
+            // single plain drawImage -- avoids a clipped blit (slow) and any frame readback.
+            const roCtx = roverBuf.getContext('2d');
+            for (let rx = 0; rx < rbw; rx++) {
+              const fi = ((rx * dW) / rbw) | 0;
+              const c = fi >= 0 && fi < crest.length ? crest[fi] : bottom;
+              if (c < bottom) {
+                const localCut = Math.max(0, (((c - destY) * rbh) / dH) | 0);
+                if (localCut < rbh){ roCtx.clearRect(rx, localCut, 1, rbh - localCut); window.__occN++; }
+              }
+            }
+          }
+          gctx.drawImage(roverBuf, 0, 0, rbw, rbh, destX, destY, dW, dH);
+        }
 
         // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
         {
@@ -1401,6 +1441,7 @@
         HORIZON = Math.round(BH * 0.62);
         terBuf.width = Math.ceil(BW / RS);
         terBuf.height = Math.ceil(BH / RS);
+        depthBuf = new Float32Array(terBuf.width * terBuf.height);
         gctx.imageSmoothingEnabled = false;
       }
       window.addEventListener('resize', resize);
