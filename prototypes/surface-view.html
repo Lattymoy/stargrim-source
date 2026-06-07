@@ -724,28 +724,37 @@
         const bottom = destY + dH;
         const scanRows = Math.min(TBHp, ((bottom / RS) | 0) + 1);
         const bctx = buf.getContext('2d');
-        const dThresh = relY + 1.5,
-          hThresh = baseH + HOCC;
-        // precompute the sub-row-interpolated crest once per terrain column across the span,
-        // then bilinear-sample it per buffer column -> the clip edge slides smoothly both
-        // vertically and laterally instead of snapping in 3px terrain cells (popping).
+        const dThresh = relY + 1.5;
+        // Occlusion ramps in smoothly over a height band above the element's base instead of a
+        // hard on/off at +HOCC -- that hard gate was the residual pop at the rim/ground edge.
+        // The band is wide so even a steep inner wall ramps over several frames, not one.
+        const hLo = baseH + 1.5,
+          hHi = baseH + 11,
+          hSpan = hHi - hLo;
         const txLo = Math.max(0, (destX / RS) | 0),
           txHi = Math.min(TBWp - 1, ((destX + dW) / RS) | 0);
         const crestByTx = [];
         for (let tx = txLo; tx <= txHi; tx++) {
           let crest = bottom;
-          let prevH = -1e9;
+          let prevD = -1e9;
           for (let ty = 0; ty < scanRows; ty++) {
             const i = ty * TBWp + tx;
-            if (depthBuf[i] > dThresh && heightBuf[i] > hThresh) {
-              const h = heightBuf[i];
-              const denom = h - prevH;
-              const frac = denom > 1e-6 && prevH < hThresh ? (hThresh - prevH) / denom : 0;
-              crest = (ty - 1 + frac) * RS;
-              if (crest < 0) crest = 0;
+            const d = depthBuf[i];
+            if (d > dThresh) {
+              // first (topmost) nearer pixel: in this projection the highest terrain projects
+              // highest, so its height is the rim crest -> the occlusion weight.
+              const denom = d - prevD;
+              const frac = denom > 1e-6 && prevD < dThresh ? (dThresh - prevD) / denom : 0;
+              let crestRow = (ty - 1 + frac) * RS;
+              if (crestRow < 0) crestRow = 0;
+              let w = (heightBuf[i] - hLo) / hSpan;
+              if (w < 0) w = 0;
+              else if (w > 1) w = 1;
+              w = w * w * (3 - 2 * w); // smoothstep: continuous onset, no threshold pop
+              crest = bottom - w * (bottom - crestRow);
               break;
             }
-            prevH = heightBuf[i];
+            prevD = d;
           }
           crestByTx[tx - txLo] = crest;
         }
