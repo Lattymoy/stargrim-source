@@ -695,7 +695,13 @@
       const frame = document.createElement('canvas');
       const gctx = frame.getContext('2d');
       gctx.imageSmoothingEnabled = false;
-      const RS = 3; // terrain render scale (1/3-res voxel pass, upscaled)
+      let RS = 3; // terrain render scale (1/RS-res voxel pass, upscaled). Adaptive: stays at
+      // RS_BASE on capable hardware (tuned look), steps coarser only under sustained load.
+      const RS_BASE = 3,
+        RS_MAX = 5;
+      let dtEMA = 16.7, // smoothed wall-clock frame interval (ms) -> detects dropped frames
+        renderEMA = 10, // smoothed render() cost (ms, not vsync-capped) -> detects headroom
+        qCooldown = 120; // frames before the quality controller may act (let EMAs settle)
       const terBuf = document.createElement('canvas');
       const terCtx = terBuf.getContext('2d');
       let depthBuf = null; // per terrain pixel: world relY of the frontmost column (occlusion depth)
@@ -1081,7 +1087,24 @@
         cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
         cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
 
+        const __r0 = performance.now();
         render();
+        renderEMA += (performance.now() - __r0 - renderEMA) * 0.1;
+        dtEMA += (Math.min(50, dt * 1000) - dtEMA) * 0.1;
+        // adaptive terrain resolution: coarsen when the device is sustainably dropping frames
+        // (< ~42fps), return toward the tuned baseline as soon as there is clear headroom. The
+        // wide dead band + cooldown keep capable hardware pinned at RS_BASE (look unchanged).
+        if (qCooldown > 0) {
+          qCooldown--;
+        } else if (dtEMA > 24 && RS < RS_MAX) {
+          RS++;
+          sizeTerrainBuffers();
+          qCooldown = 90;
+        } else if (RS > RS_BASE && renderEMA < 7) {
+          RS--;
+          sizeTerrainBuffers();
+          qCooldown = 90;
+        }
         requestAnimationFrame(loop);
       }
 
@@ -1664,11 +1687,14 @@
         frame.width = BW;
         frame.height = BH;
         HORIZON = Math.round(BH * 0.62);
+        sizeTerrainBuffers();
+        gctx.imageSmoothingEnabled = false;
+      }
+      function sizeTerrainBuffers() {
         terBuf.width = Math.ceil(BW / RS);
         terBuf.height = Math.ceil(BH / RS);
         depthBuf = new Float32Array(terBuf.width * terBuf.height);
         heightBuf = new Float32Array(terBuf.width * terBuf.height);
-        gctx.imageSmoothingEnabled = false;
       }
       window.addEventListener('resize', resize);
       resize();
