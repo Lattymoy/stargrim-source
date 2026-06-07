@@ -3899,19 +3899,44 @@ const HAIR_STYLES = {
   bald: [],
 };
 
-// PONYTAIL — the default crown, gathered into a tail down the back (back = -x).
-// First draft; tuned by eye in the editor.
-const PONYTAIL_TAIL = [
-  { y: 5, x: -4.5, w: 1, c: '#3a2410' }, // gather/band behind the crown
-  { y: 4, x: -4.5, w: 1, c: '#4f3018' },
-  { y: 4, x: -5.5, w: 1, c: '#3a2410' },
-  { y: 3, x: -5.5, w: 1, c: '#4f3018' },
-  { y: 2, x: -5.5, w: 1, c: '#4f3018' },
-  { y: 1, x: -5.5, w: 1, c: '#3a2410' },
-  { y: 0, x: -5.5, w: 1, c: '#281a09' },
-  { y: -1, x: -4.5, w: 1, c: '#281a09' }, // tip curls in
+// PONYTAIL — hair slicked back off the face, gathered at the back of the crown into
+// a tail that hangs down the back (back of head = -x). Lit from the front (+x): the
+// front of the crown is the lightest, the back + tail sit in shadow.
+HAIR_STYLES.ponytail = [
+  // ── crown, swept back along the skull ──
+  { y: 6, x: -2.5, w: 1, c: '#281a09' },
+  { y: 6, x: -1.5, w: 1, c: '#3a2410' },
+  { y: 6, x: -0.5, w: 1, c: '#4f3018' },
+  { y: 6, x: 0.5, w: 1, c: '#623820' },
+  { y: 6, x: 1.5, w: 1, c: '#7a4628' },
+  { y: 6, x: 2.5, w: 1, c: '#6e3f22' },
+  { y: 5, x: -2.5, w: 1, c: '#281a09' },
+  { y: 5, x: -1.5, w: 1, c: '#3a2410' },
+  { y: 5, x: -0.5, w: 1, c: '#4f3018' },
+  { y: 5, x: 0.5, w: 1, c: '#623820' },
+  { y: 5, x: 1.5, w: 1, c: '#7a4628' },
+  { y: 5, x: 2.5, w: 1, c: '#623820' },
+  { y: 5, x: 3.5, w: 1, c: '#4f3018' },
+  // temple band, hair tight to the skull, swept back (forehead left clear)
+  { y: 4, x: -2.5, w: 1, c: '#281a09' },
+  { y: 4, x: -1.5, w: 1, c: '#3a2410' },
+  { y: 4, x: -0.5, w: 1, c: '#4f3018' },
+  { y: 4, x: 1.5, w: 1, c: '#7a4628' },
+  { y: 3, x: -2.5, w: 1, c: '#281a09' }, // back hairline
+  // ── gather knot at the back of the crown ──
+  { y: 5, x: -3.5, w: 1, c: '#1c1208' },
+  { y: 4, x: -3.5, w: 1, c: '#281a09' },
+  // ── tail: 2-wide, sweeping down the back, lit strand on the inner edge, tapering ──
+  { y: 3, x: -3.5, w: 1, c: '#3a2410' },
+  { y: 3, x: -4.5, w: 1, c: '#1c1208' },
+  { y: 2, x: -3.5, w: 1, c: '#4f3018' },
+  { y: 2, x: -4.5, w: 1, c: '#281a09' },
+  { y: 1, x: -3.5, w: 1, c: '#3a2410' },
+  { y: 1, x: -4.5, w: 1, c: '#281a09' },
+  { y: 0, x: -4.5, w: 1, c: '#281a09' },
+  { y: -1, x: -4.5, w: 1, c: '#281a09' },
+  { y: -2, x: -3.5, w: 1, c: '#1c1208' }, // tapered tip curls in
 ];
-HAIR_STYLES.ponytail = [...HAIR_STYLES.default, ...PONYTAIL_TAIL];
 
 // Pre-classify a run with explicit category override (skips the
 // zone classifier — these runs are authored with known intent).
