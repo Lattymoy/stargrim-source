@@ -479,15 +479,26 @@ const RELOAD = {
   },
 };
 
-const MAG_PX = [
-  { dx: -0.5, dy: 1.5, c: '#e8c860' },
-  { dx: 0.5, dy: 1.5, c: '#caa340' },
-  { dx: -0.5, dy: 0.5, c: '#2b3039' },
-  { dx: 0.5, dy: 0.5, c: '#1b1f26' },
+// energy charge cell (glowing) swapped in on reload, and a spent/dead cell ejected out
+const CELL_PX = [
+  { dx: -0.5, dy: 1.5, c: '#9aa6b2' }, // metal top contact
+  { dx: 0.5, dy: 1.5, c: '#6b7480' },
+  { dx: -0.5, dy: 0.5, c: '#bdf3ff' }, // glowing energy window
+  { dx: 0.5, dy: 0.5, c: '#86e6f3' },
+  { dx: -0.5, dy: -0.5, c: '#86e6f3' },
+  { dx: 0.5, dy: -0.5, c: '#23607f' },
+  { dx: -0.5, dy: -1.5, c: '#2b3039' }, // base casing
+  { dx: 0.5, dy: -1.5, c: '#1b1f26' },
+];
+const SPENT_PX = [
+  { dx: -0.5, dy: 1.5, c: '#6b7480' },
+  { dx: 0.5, dy: 1.5, c: '#4a525c' },
+  { dx: -0.5, dy: 0.5, c: '#3a4048' }, // dead window (drained)
+  { dx: 0.5, dy: 0.5, c: '#2b3039' },
   { dx: -0.5, dy: -0.5, c: '#2b3039' },
   { dx: 0.5, dy: -0.5, c: '#1b1f26' },
   { dx: -0.5, dy: -1.5, c: '#1b1f26' },
-  { dx: 0.5, dy: -1.5, c: '#1b1f26' },
+  { dx: 0.5, dy: -1.5, c: '#161a20' },
 ];
 const droppedMags = [];
 const MAX_MAGS = 10;
@@ -686,11 +697,12 @@ function drawMeleeTrail(t, z) {
     }
   });
 }
-function drawMagSprite(cx, cy, ang, z) {
+function drawMagSprite(cx, cy, ang, z, spent = false) {
   const ca = Math.cos(ang),
     sa = Math.sin(ang);
+  const pxset = spent ? SPENT_PX : CELL_PX;
   withRigTransform((ctx) => {
-    for (const px of MAG_PX)
+    for (const px of pxset)
       worldPx(
         ctx,
         Math.round(cx + (px.dx * ca - px.dy * sa)),
@@ -698,6 +710,39 @@ function drawMagSprite(cx, cy, ang, z) {
         px.c,
         z,
       );
+    if (!spent) {
+      // faint energy halo bleeding off the live cell
+      worldPx(ctx, Math.round(cx), Math.round(cy + 2.5), 'rgba(134,230,243,0.45)', z);
+      worldPx(ctx, Math.round(cx), Math.round(cy - 2.5), 'rgba(35,96,127,0.40)', z);
+    }
+  });
+}
+function drawVent(vx, vy, vp, z) {
+  const rise = vp * 4.5;
+  const a = Math.sin(Math.min(1, Math.max(0, vp)) * Math.PI); // peaks mid-vent
+  if (a <= 0.02) return;
+  withRigTransform((ctx) => {
+    const puff = (dx, dy, al) =>
+      worldPx(
+        ctx,
+        Math.round(vx + dx),
+        Math.round(vy + dy + rise),
+        `rgba(189,243,255,${Math.min(1, al * a).toFixed(3)})`,
+        z,
+      );
+    // base burst at the port, thinning + spreading as it rises
+    puff(0, 0, 0.95);
+    puff(-1, 0, 0.6);
+    puff(1, 0, 0.6);
+    puff(0, 1, 0.8);
+    puff(-1, 1, 0.45);
+    puff(1, 1, 0.45);
+    puff(0, 2, 0.6);
+    puff(-2, 2, 0.3 * vp);
+    puff(2, 2, 0.3 * vp);
+    puff(0, 3, 0.4 * vp);
+    puff(-1, 3, 0.25 * vp);
+    puff(1, 3, 0.25 * vp);
   });
 }
 function drawMag(hx, hy, z) {
@@ -740,7 +785,7 @@ function drawDroppedMags(t, z) {
       cy = FLOOR_Y + 0.5;
       ang = m.restAng;
     }
-    drawMagSprite(cx, cy, ang, z);
+    drawMagSprite(cx, cy, ang, z, true);
   }
 }
 
@@ -944,6 +989,16 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   if (since >= 0 && since < GLOW_DUR) drawMuzzleGlow(muzWX, muzWY, aimEff, 1 - since / GLOW_DUR, z);
   drawBolts(t, z);
   drawDroppedMags(t, z);
+  // venting puff from the magwell while the spent cell is out (charge-cell swap)
+  if (reloading && rlp > RELEASE_T && rlp < RELOAD[weaponId].seatT) {
+    const mw2 = weapon.magwell || weapon.grip;
+    const mwx2 = mw2[0] - weapon.grip[0],
+      mwy2 = mw2[1] - weapon.grip[1];
+    const vntX = gripWX + (mwx2 * ac - mwy2 * as) + -as * 2;
+    const vntY = gripWY + (mwx2 * as + mwy2 * ac) + ac * 2;
+    const vp = (rlp - RELEASE_T) / (RELOAD[weaponId].seatT - RELEASE_T);
+    drawVent(vntX, vntY, vp, z);
+  }
 
   if (walking) drawWalkLegsHalf(j, pose, 'back', false);
 }
