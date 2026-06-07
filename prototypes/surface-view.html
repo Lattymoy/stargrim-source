@@ -633,6 +633,96 @@
         gctx.imageSmoothingEnabled = false;
         gctx.drawImage(terBuf, 0, 0, TBW, TBH, 0, 0, BW, BH);
       }
+      // ── surface scatter: procedural boulders for scale + parallax ──
+      const RKS = 17; // rock scatter cell size (world units)
+      const _rocks = []; // reused per frame (no per-frame alloc)
+      function renderScatter() {
+        if (!surf) return;
+        const ramp = PLANETS[planetIdx].ramp;
+        const day = SUN.day;
+        const bright = 0.6 + 0.4 * day;
+        const dk = ramp[0],
+          lt = ramp[5];
+        const darkCol =
+          'rgb(' +
+          ((dk[0] * bright) | 0) +
+          ',' +
+          ((dk[1] * bright) | 0) +
+          ',' +
+          ((dk[2] * bright) | 0) +
+          ')';
+        const litCol =
+          'rgb(' +
+          ((lt[0] * bright) | 0) +
+          ',' +
+          ((lt[1] * bright) | 0) +
+          ',' +
+          ((lt[2] * bright) | 0) +
+          ')';
+        const horiz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
+        const sux = SUN.dir[0] / horiz,
+          suy = SUN.dir[1] / horiz;
+        const shadowStr = Math.max(0, Math.min(0.9, day * 1.4));
+        const litA = 0.55 + 0.45 * day;
+        // cull box around the camera: forward (far, -y) bias, tight laterally
+        const i0 = Math.floor((cam.x - 100) / RKS),
+          i1 = Math.floor((cam.x + 100) / RKS);
+        const j0 = Math.floor((cam.y - 150) / RKS),
+          j1 = Math.floor((cam.y + 55) / RKS);
+        _rocks.length = 0;
+        for (let i = i0; i <= i1; i++) {
+          for (let j = j0; j <= j1; j++) {
+            if (ihash(i, j, 11) > 0.24) continue; // ~24% of cells hold a rock (sparse accents)
+            const a = ihash(i, j, 12),
+              b = ihash(i, j, 13),
+              c = ihash(i, j, 14);
+            const rx = (i + 0.15 + 0.7 * a) * RKS,
+              ry = (j + 0.15 + 0.7 * b) * RKS;
+            const ddx = rx - buggy.x,
+              ddy = ry - buggy.y;
+            if (ddx * ddx + ddy * ddy < 49) continue; // never under the rover
+            const rz = elevAt(rx, ry);
+            const sx = projX(rx),
+              sy = projY(ry, rz);
+            if (sx < -10 || sx > BW + 10 || sy < -10 || sy > BH + 10) continue;
+            if (occluded(sx, sy, ry - cam.y, rz)) continue; // behind a nearer rim
+            _rocks.push(sx, sy, 3 + 4 * c * c, ry); // size skewed small, a few real boulders
+          }
+        }
+        // far -> near so nearer rocks overlap (sort indices by ry)
+        const n = _rocks.length / 4;
+        const order = [];
+        for (let k = 0; k < n; k++) order.push(k);
+        order.sort((p, q) => _rocks[p * 4 + 3] - _rocks[q * 4 + 3]);
+        for (const k of order) {
+          const sx = _rocks[k * 4],
+            sy = _rocks[k * 4 + 1],
+            sz = _rocks[k * 4 + 2];
+          if (shadowStr > 0.02) {
+            gctx.save();
+            gctx.globalAlpha = shadowStr * 0.28;
+            gctx.translate(sx - sux * sz * 1.2, sy - suy * sz * 1.2 * T_CT + sz * 0.3);
+            gctx.scale(1, T_CT);
+            gctx.fillStyle = '#000';
+            gctx.beginPath();
+            gctx.arc(0, 0, sz, 0, 6.283);
+            gctx.fill();
+            gctx.restore();
+          }
+          // lit-dominant boulder: dark base with a sunlit cap covering most of it
+          gctx.globalAlpha = 1;
+          gctx.fillStyle = darkCol;
+          gctx.beginPath();
+          gctx.arc(sx, sy - sz * 0.5, sz, 0, 6.283);
+          gctx.fill();
+          gctx.globalAlpha = litA;
+          gctx.fillStyle = litCol;
+          gctx.beginPath();
+          gctx.arc(sx + sux * sz * 0.32, sy - sz * 0.5 + suy * sz * 0.32 * T_CT, sz * 0.8, 0, 6.283);
+          gctx.fill();
+        }
+        gctx.globalAlpha = 1;
+      }
       // ── buggy: side-profile, ground-up redesign for this scale ──
       const BUG = {
         frame: ['#1d1e24', '#3a3d45', '#5a5f6b', '#7e8694'],
@@ -1078,6 +1168,8 @@
           }
           gctx.stroke();
         }
+
+        renderScatter(); // boulders sit on the surface, over tracks, under dust + rover
 
         // ── dust / dirt kickup: soft falloff, size variety, embers flicker, ice glints ──
         // motes drifting through the headlight throw catch its warm light (beam-lit dust)
