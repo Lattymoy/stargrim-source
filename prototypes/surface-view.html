@@ -293,6 +293,8 @@
         turnRoll: 0,
         rollOut: 0,
       };
+      window.__el = elevAt; window.__bug = buggy; window.__bf = barrenField;
+      window.__el = elevAt; window.__bug = buggy; window.__bf = barrenField;
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
       const roverFaces = buildRover(RC);
@@ -692,23 +694,23 @@
               let cr = c[0],
                 cg = c[1],
                 cb = c[2];
-              // slope-based rock vs dust: steep BARREN faces (ridges, cliffs, pit walls) read as
-              // exposed rock; flats stay dusty. Lighting still applies on top.
+              // slope-based rock vs dust: steep BARREN faces read as exposed rock; flats dusty.
+              let rockW = 0,
+                texC = 1,
+                warp = 0;
               if (barrenAmt > 0) {
-                const rock = ss(ROCK_LO, ROCK_HI, Math.hypot(dzx, dzy));
-                if (rock > 0) {
-                  cr += (ROCK[0] - cr) * rock;
-                  cg += (ROCK[1] - cg) * rock;
-                  cb += (ROCK[2] - cb) * rock;
-                  // rock texture: world-locked mottle + faint height strata so faces read as
-                  // stone, not a flat fill. Value-only, faded in by the rock weight.
-                  const grain = vnoise(wx * 0.16, wy * 0.16, 87);
-                  const strata = vnoise(wx * 0.05, wz * 0.2, 93);
-                  const tex = 0.82 + grain * 0.3 + (strata - 0.5) * 0.16;
-                  const tm = 1 + (tex - 1) * rock;
-                  cr *= tm;
-                  cg *= tm;
-                  cb *= tm;
+                rockW = ss(ROCK_LO, ROCK_HI, Math.hypot(dzx, dzy));
+                if (rockW > 0) {
+                  cr += (ROCK[0] - cr) * rockW;
+                  cg += (ROCK[1] - cg) * rockW;
+                  cb += (ROCK[2] - cb) * rockW;
+                  // per-column rock detail (constant down the span): grain + fractures
+                  const grain =
+                    vnoise(wx * 0.13, wy * 0.13, 87) * 0.6 + vnoise(wx * 0.33, wy * 0.33, 89) * 0.4;
+                  const ck = ridged(wx * 0.045 + 2.0, wy * 0.045 - 1.0, 99);
+                  const fissure = ck > 0.85 ? (ck - 0.85) / 0.15 : 0;
+                  texC = 0.9 + (grain - 0.5) * 0.16 - fissure * 0.46;
+                  warp = (vnoise(wx * 0.012, wy * 0.012, 95) - 0.5) * 11; // bed tilt/wave
                 }
               }
               const litness = shf < 1 ? 0 : diff;
@@ -720,26 +722,71 @@
               let ao = 1;
               if (cvEff < 0) ao = 0.62 + 0.38 * Math.max(0, 1 + cvEff * 0.05);
               else if (cvEff > 0.6) ao = Math.min(1.06, 1 + cvEff * 0.012);
-              let R = cr * tr * ao,
-                G = cg * tg * ao,
-                B = cb * tb * ao;
+              let fogT = 0;
               if (relY < 0) {
-                let fogT = -relY * FOGINV;
+                fogT = -relY * FOGINV;
                 if (fogT > 1) fogT = 1;
                 fogT *= 0.9;
-                R += (HZ[0] - R) * fogT;
-                G += (HZ[1] - G) * fogT;
-                B += (HZ[2] - B) * fogT;
               }
-              R |= 0;
-              G |= 0;
-              B |= 0;
-              if (R > 255) R = 255;
-              if (G > 255) G = 255;
-              if (B > 255) B = 255;
               if (sY < 0) sY = 0;
-              terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
-              terCtx.fillRect(sx, sY, 1, yhigh - sY);
+              if (rockW > 0.4 && yhigh - sY > 5) {
+                // ROCK FACE (tall, clearly rock): band the span by real height into sedimentary
+                // beds, each its own shade -> true vertical strata on cliffs/canyon walls.
+                const invHS = 1 / HS;
+                const BED = 0.12; // ~8 world units per bed
+                let yy = sY;
+                while (yy < yhigh) {
+                  const bed = Math.floor((wz - (yy - sY) * invHS + warp) * BED);
+                  // next bed boundary (height decreases down the face) computed directly
+                  let ye = Math.ceil(sY + (wz + warp - bed / BED) * HS);
+                  if (ye <= yy) ye = yy + 1;
+                  if (ye > yhigh) ye = yhigh;
+                  const ls = ihash(bed, 7, 95); // per-bed shade [0,1]
+                  const tm = 1 + (texC * (0.76 + ls * 0.4) - 1) * rockW;
+                  const hue = (ls - 0.5) * 13 * rockW; // faint per-bed mineral shift
+                  let R = (cr * tm + hue) * tr * ao,
+                    G = cg * tm * tg * ao,
+                    B = (cb * tm - hue) * tb * ao;
+                  if (fogT > 0) {
+                    R += (HZ[0] - R) * fogT;
+                    G += (HZ[1] - G) * fogT;
+                    B += (HZ[2] - B) * fogT;
+                  }
+                  R |= 0;
+                  G |= 0;
+                  B |= 0;
+                  if (R > 255) R = 255;
+                  else if (R < 0) R = 0;
+                  if (G > 255) G = 255;
+                  else if (G < 0) G = 0;
+                  if (B > 255) B = 255;
+                  else if (B < 0) B = 0;
+                  terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
+                  terCtx.fillRect(sx, yy, 1, ye - yy);
+                  yy = ye;
+                }
+              } else {
+                const tm = rockW > 0 ? 1 + (texC - 1) * rockW : 1;
+                let R = cr * tm * tr * ao,
+                  G = cg * tm * tg * ao,
+                  B = cb * tm * tb * ao;
+                if (fogT > 0) {
+                  R += (HZ[0] - R) * fogT;
+                  G += (HZ[1] - G) * fogT;
+                  B += (HZ[2] - B) * fogT;
+                }
+                R |= 0;
+                G |= 0;
+                B |= 0;
+                if (R > 255) R = 255;
+                else if (R < 0) R = 0;
+                if (G > 255) G = 255;
+                else if (G < 0) G = 0;
+                if (B > 255) B = 255;
+                else if (B < 0) B = 0;
+                terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
+                terCtx.fillRect(sx, sY, 1, yhigh - sY);
+              }
               for (let yy = sY; yy < yhigh; yy++) {
                 depthBuf[yy * TBW + sx] = relY;
                 heightBuf[yy * TBW + sx] = wz;
