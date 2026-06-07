@@ -28,8 +28,11 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
   snapping down the wall). Surface-scatter boulders were tried (`24d86f8`) then removed at
   Mac's call (`8c29a74`) -- no debris. Remaining candidates: ejecta rays, regolith fines.
   Crater look awaiting Mac's on-device lock (density/depth/rim).
-- **BARREN (dunes)** -- wind-built dune ridges + ripples, lee-side steepening, the odd
-  rock outcrop.
+- **BARREN (peaks)** -- SHIPPED first draft (`f9ea0f7`). Defining feature is dramatic relief: a
+  dangerous varied land of high and low elevations. A large-scale highland/lowland macro swing
+  (low-freq fbm) + domain-warped ridged-noise mountain ranges riding on it + narrow deep canyons
+  carved by a second ridged field. Net relief ~ -70..+90 off the local ground. Dials: `PEAK_H`,
+  `CANYON_D`, macro amplitude, sharpen exponent. Awaiting Mac's on-device lock/tune.
 - **ICE / METHANE ICE (ice)** -- pressure ridges, crevasses (narrow deep cuts), pancake
   fracture plates, sastrugi.
 - **SCORCHED (lava)** -- cooled lava flows / pahoehoe ropes, basalt columns, fissure vents
@@ -110,4 +113,4 @@ where it also darkens the night -- skipping it needs the night ambient retuned.
   mega-crater grid), the bowl-AO depth, and the drop-launch feel (`climb < -30 && speed > 38`
   is the dial; the `HOCC=4` occlusion margin is another).
 - Then: the next LUNAR detail (ejecta rays / regolith fines), or move to the next world
-  (BARREN dunes). One at a time.
+  (BARREN peaks). One at a time.
