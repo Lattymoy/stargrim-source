@@ -273,6 +273,9 @@
         z: 0,
         vz: 0,
         prevGz: 0,
+        wasAir: false,
+        brake: 0,
+        prevSpeed: 0,
       };
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
@@ -280,6 +283,10 @@
       const roverBuf = document.createElement('canvas');
       roverBuf.width = 48;
       roverBuf.height = 42;
+      const shadowBuf = document.createElement('canvas');
+      shadowBuf.width = 48;
+      shadowBuf.height = 42;
+      const shCtx = shadowBuf.getContext('2d');
       const ROVER_SCALE = 1.0,
         ROVER_ANCHOR = 27,
         RTILT_ST = Math.sin(0.92);
@@ -296,7 +303,7 @@
       // ── ELEVATION: ONE real height field drives BOTH terrain render and rover physics ──
       // Broad procedural slopes + authored landmarks (a ramp -> ridge -> crest to launch off).
       function baseElev(wx, wy) {
-        return (fbm(wx * 0.012, wy * 0.012, 5) - 0.5) * 22;
+        return (fbm(wx * 0.012, wy * 0.012, 3) - 0.5) * 22;
       }
       function authoredElev(wx, wy) {
         const band = Math.max(0, 1 - Math.abs(wy) / 46);
@@ -595,13 +602,17 @@
           meanRear = (hs[4] + hs[5]) / 2;
         const meanRight = (hs[0] + hs[2] + hs[4]) / 3,
           meanLeft = (hs[1] + hs[3] + hs[5]) / 3;
-        // ── vertical motion on the REAL surface; crests fling you with your momentum ──
-        if (buggy.air) buggy.vz -= GRAV * dt;
-        buggy.z += buggy.vz * dt;
+        // ── vertical motion on the REAL surface ──
+        // Grounded the rover sticks to the surface; it only launches when it crests
+        // a rise fast enough that the ground actually drops away beneath it.
         const gz = elevAt(buggy.x, buggy.y);
-        if (buggy.z <= gz) {
-          if (buggy.air) {
+        if (buggy.air) {
+          buggy.vz -= GRAV * dt;
+          buggy.z += buggy.vz * dt;
+          if (buggy.z <= gz) {
             buggy.air = false;
+            buggy.z = gz;
+            buggy.vz = 0;
             buggy.sq = -0.34;
             for (let d = 0; d < 14; d++)
               dust.push({
@@ -613,10 +624,16 @@
                 age: 0,
               });
           }
-          buggy.z = gz;
-          buggy.vz = (gz - buggy.prevGz) / (dt > 1e-4 ? dt : 1e-4);
         } else {
-          buggy.air = true;
+          const climb = (gz - buggy.prevGz) / (dt > 1e-4 ? dt : 1e-4); // ground rise rate
+          // rover's vertical momentum lags the ground (suspension/inertia): a sustained
+          // ramp builds it up; a brief bump barely moves it.
+          buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8);
+          buggy.z = gz;
+          // launch when carried upward momentum outruns the ground falling away (a crest)
+          if (buggy.vz > 16 && buggy.vz > climb + 12) {
+            buggy.air = true; // keep buggy.vz as the launch velocity
+          }
         }
         buggy.prevGz = gz;
         const tPitch = buggy.air ? buggy.pitch * 0.9 : (meanFront - meanRear) * PITCHG;
@@ -633,11 +650,19 @@
         buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
         buggy.wheelRot += (speed * dt) / 4;
         camZ += (gz - camZ) * Math.min(1, dt * 5);
+        buggy.brake +=
+          ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
+        buggy.prevSpeed = speed;
 
-        const lastT = tracks[tracks.length - 1];
-        if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
-          tracks.push({ x: buggy.x, y: buggy.y, a: Math.atan2(buggy.vy, buggy.vx) });
-          if (tracks.length > 5000) tracks.shift();
+        if (!buggy.air) {
+          const lastT = tracks[tracks.length - 1];
+          if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
+            tracks.push({ x: buggy.x, y: buggy.y, brk: buggy.wasAir });
+            if (tracks.length > 5000) tracks.shift();
+            buggy.wasAir = false;
+          }
+        } else {
+          buggy.wasAir = true;
         }
         if (speed > 30 && Math.random() < speed / 200) {
           const rx = buggy.x - buggy.facing * 5;
@@ -686,7 +711,7 @@
             pys = projY(pp.y, elevAt(pp.x, pp.y));
           const qxs = projX(qq.x),
             qys = projY(qq.y, elevAt(qq.x, qq.y));
-          if ((pxs < -8 && qxs < -8) || (pxs > BW + 8 && qxs > BW + 8)) {
+          if (pp.brk || (pxs < -8 && qxs < -8) || (pxs > BW + 8 && qxs > BW + 8)) {
             tStarted = false;
             continue;
           }
@@ -720,24 +745,33 @@
         const liftPx = Math.max(0, buggy.z - gzr) * T_HS;
         const shK = 1 / (1 + (liftPx / T_HS) * 0.12);
         {
+          // black silhouette of the current rover sprite, projected onto the ground
+          const sbw = shadowBuf.width,
+            sbh = shadowBuf.height;
+          shCtx.clearRect(0, 0, sbw, sbh);
+          shCtx.globalCompositeOperation = 'source-over';
+          shCtx.drawImage(roverBuf, 0, 0);
+          shCtx.globalCompositeOperation = 'source-in';
+          shCtx.fillStyle = '#05060c';
+          shCtx.fillRect(0, 0, sbw, sbh);
+          shCtx.globalCompositeOperation = 'source-over';
           const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
           const asx = -SUN.dir[0] / hz,
-            asy = -SUN.dir[1] / hz; // ground direction away from the sun
-          const ang = Math.atan2(asy * T_CT, asx); // into screen space (y foreshortened)
-          const tEl = SUN.dir[2] / hz;
-          const shLen = 8 * (1 + 0.85 / Math.max(0.2, tEl)); // longer when the sun is low
-          const shA = 0.42 * Math.max(0.22, Math.min(1, tEl * 1.5)) * shK;
+            asy = -SUN.dir[1] / hz; // away from the sun (ground xy)
+          const tEl = Math.max(0.22, SUN.dir[2] / hz); // clamp: shadows stay finite
+          const sbYb = ROVER_ANCHOR; // sprite row that meets the ground
+          const cc = (-asx / tEl) * 0.7,
+            dd = ((-asy * T_CT) / tEl) * 0.7;
+          const ee = sgx - sbw / 2 - sbYb * cc;
+          const ff = groundSY + 1 - sbYb * dd;
+          const shA = 0.4 * Math.max(0.25, Math.min(1, tEl * 1.7)) * shK;
           gctx.save();
-          gctx.translate(sgx, groundSY + 1);
-          gctx.rotate(ang);
-          gctx.fillStyle = 'rgba(8,10,20,' + shA.toFixed(3) + ')';
-          gctx.beginPath();
-          gctx.ellipse(shLen * 0.42, 0, shLen * 0.55, 2.7 * shK, 0, 0, 6.283);
-          gctx.fill();
+          gctx.globalAlpha = shA;
+          gctx.setTransform(1, 0, cc, dd, ee, ff);
+          gctx.drawImage(shadowBuf, 0, 0);
           gctx.restore();
         }
-        gctx.fill();
-        if (buggy.air && buggy.vz > -6) {
+        if (buggy.air && buggy.vz > 8) {
           const fi = Math.max(0, Math.min(1, (buggy.vz + 6) / (JUMP_V + 6)));
           const baseY = groundSY - liftPx + 1;
           const flick = 0.82 + Math.random() * 0.36;
@@ -767,6 +801,30 @@
           gctx.fill();
           gctx.restore();
         }
+        // ── headlights: warm pool on the ground ahead, fading in as the sun drops ──
+        const chh = Math.cos(buggy.heading),
+          shh = Math.sin(buggy.heading);
+        const hlOn = Math.max(0, Math.min(1, (0.55 - SUN.day) / 0.55));
+        if (hlOn > 0.02) {
+          const fwd = 17;
+          const gx = buggy.x + chh * fwd,
+            gy = buggy.y + shh * fwd;
+          const px = projX(gx),
+            py = projY(gy, elevAt(gx, gy)) - liftPx;
+          gctx.save();
+          gctx.globalCompositeOperation = 'lighter';
+          gctx.translate(px, py);
+          gctx.rotate(Math.atan2(shh * T_CT, chh));
+          gctx.scale(1.7, 0.62);
+          const grd = gctx.createRadialGradient(0, 0, 0, 0, 0, 22);
+          grd.addColorStop(0, 'rgba(255,240,190,' + (0.5 * hlOn).toFixed(3) + ')');
+          grd.addColorStop(1, 'rgba(255,240,190,0)');
+          gctx.fillStyle = grd;
+          gctx.beginPath();
+          gctx.arc(0, 0, 22, 0, 6.283);
+          gctx.fill();
+          gctx.restore();
+        }
         renderRoverSprite(roverBuf, roverFaces, RC, {
           heading: buggy.heading,
           pitch: buggy.pitchOut,
@@ -793,6 +851,35 @@
           Math.round(w2),
           Math.round(h2),
         );
+
+        // ── lamp emitters: warm headlights (front) + red brake lights (rear) ──
+        {
+          const hx = projX(buggy.x + chh * 7),
+            hy = projY(buggy.y + shh * 7, gzr) - liftPx - 5;
+          const rrx = projX(buggy.x - chh * 7),
+            rry = projY(buggy.y - shh * 7, gzr) - liftPx - 5;
+          gctx.save();
+          gctx.globalCompositeOperation = 'lighter';
+          if (hlOn > 0.02) {
+            const g1 = gctx.createRadialGradient(hx, hy, 0, hx, hy, 6);
+            g1.addColorStop(0, 'rgba(255,245,210,' + (0.9 * hlOn).toFixed(3) + ')');
+            g1.addColorStop(1, 'rgba(255,245,210,0)');
+            gctx.fillStyle = g1;
+            gctx.beginPath();
+            gctx.arc(hx, hy, 6, 0, 6.283);
+            gctx.fill();
+          }
+          const bk = 0.14 + 0.86 * buggy.brake;
+          const rr = 4.5 + 2.5 * buggy.brake;
+          const g2 = gctx.createRadialGradient(rrx, rry, 0, rrx, rry, rr);
+          g2.addColorStop(0, 'rgba(255,66,46,' + (0.85 * bk).toFixed(3) + ')');
+          g2.addColorStop(1, 'rgba(255,66,46,0)');
+          gctx.fillStyle = g2;
+          gctx.beginPath();
+          gctx.arc(rrx, rry, rr, 0, 6.283);
+          gctx.fill();
+          gctx.restore();
+        }
 
         ctx.fillStyle = '#05060a';
         ctx.fillRect(0, 0, cv.width, cv.height);
