@@ -482,6 +482,54 @@ function rampColor(base, t) {
 // with the game frame). Pose: heading (yaw), pitch (nose up+), roll (left up+),
 // per-wheel suspension susp[6] (model-z offset). No ground shadow (caller draws it).
 const TILT = 0.92;
+
+// Planar cast shadow: project every vertex onto the ground (z=0) along the sun ray,
+// fill each face opaque into `sg` so overlaps merge into one solid silhouette. The
+// caller blits the buffer with the desired alpha. Origin (o.ox,o.oy) = wheel contact.
+export function renderRoverShadow(sg, faces, o) {
+  const ct = Math.cos(TILT);
+  const ch = Math.cos(o.heading),
+    sh = Math.sin(o.heading);
+  const pitch = o.pitch || 0,
+    roll = o.roll || 0;
+  const cp = Math.cos(pitch),
+    sp = Math.sin(pitch),
+    cr = Math.cos(roll),
+    sr = Math.sin(roll);
+  const susp = o.susp || null;
+  const SC = o.scale,
+    ox = o.ox,
+    oy = o.oy;
+  const L = o.sunDir;
+  const Lz = Math.max(0.32, L[2]); // clamp so low-sun shadows stay finite
+  const shx = -L[0] / Lz,
+    shy = -L[1] / Lz; // ground offset per unit of height
+  const rot = (x, y, z) => {
+    let nx = x * cp - z * sp,
+      nz = x * sp + z * cp;
+    let ny = y * cr - nz * sr;
+    nz = y * sr + nz * cr;
+    return [nx * ch - ny * sh, nx * sh + ny * ch, nz];
+  };
+  sg.fillStyle = o.color || '#000';
+  for (const f of faces) {
+    const dz = susp && f.w != null ? susp[f.w] : 0;
+    const P = f.p;
+    sg.beginPath();
+    for (let i = 0; i < P.length; i++) {
+      const R = rot(P[i][0], P[i][1], P[i][2] + dz);
+      const gx = R[0] + shx * R[2],
+        gy = R[1] + shy * R[2];
+      const sx = ox + gx * SC,
+        sy = oy + gy * ct * SC;
+      if (i === 0) sg.moveTo(sx, sy);
+      else sg.lineTo(sx, sy);
+    }
+    sg.closePath();
+    sg.fill();
+  }
+}
+
 export function renderRoverSprite(buf, faces, C, o) {
   const g = buf.getContext('2d');
   const bw = buf.width,
