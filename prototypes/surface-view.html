@@ -654,7 +654,7 @@
       }
       // blit a rover-attached buffer, clearing each column where nearer terrain's crest cuts
       // in (so the rover / its shadow sink behind a near rim). No clip, no frame readback.
-      function depthClipDraw(buf, destX, destY, dW, dH, relY) {
+      function depthClipDraw(buf, destX, destY, dW, dH, relY, contactSY) {
         const bw = buf.width,
           bh = buf.height;
         const TBWp = terBuf.width,
@@ -673,6 +673,9 @@
               break;
             }
           }
+          // only a rim rising ABOVE the ground-contact line occludes; the normal foreground
+          // floor (nearer, but below the contact on screen) must never clip the vehicle.
+          if (crest >= contactSY) crest = bottom;
           if (crest < bottom) {
             const lc = Math.max(0, (((crest - destY) * bh) / dH) | 0);
             if (lc < bh) bctx.clearRect(rx, lc, 1, bh - lc);
@@ -1156,6 +1159,7 @@
             sbw,
             sbh,
             buggy.y - cam.y,
+            groundSY,
           );
           gctx.globalAlpha = 1;
         }
@@ -1256,7 +1260,15 @@
         {
           const destX = Math.round(sgx - w2 / 2);
           const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / rbh));
-          depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), buggy.y - cam.y);
+          depthClipDraw(
+            roverBuf,
+            destX,
+            destY,
+            Math.round(w2),
+            Math.round(h2),
+            buggy.y - cam.y,
+            groundSY - liftPx,
+          );
         }
 
         // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
