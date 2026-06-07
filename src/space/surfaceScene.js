@@ -870,27 +870,69 @@ export class SurfaceScene extends Scene {
         mag: f < 0.5 ? a.mag : b.mag,
       };
     }
-    const MAG_PX = [
-      { dx: -0.5, dy: 1.5, c: '#e8c860' },
-      { dx: 0.5, dy: 1.5, c: '#caa340' },
-      { dx: -0.5, dy: 0.5, c: '#2b3039' },
-      { dx: 0.5, dy: 0.5, c: '#1b1f26' },
+    // energy charge cell (glowing) swapped in, drained cell ejected out
+    const CELL_PX = [
+      { dx: -0.5, dy: 1.5, c: '#9aa6b2' },
+      { dx: 0.5, dy: 1.5, c: '#6b7480' },
+      { dx: -0.5, dy: 0.5, c: '#bdf3ff' },
+      { dx: 0.5, dy: 0.5, c: '#86e6f3' },
+      { dx: -0.5, dy: -0.5, c: '#86e6f3' },
+      { dx: 0.5, dy: -0.5, c: '#23607f' },
+      { dx: -0.5, dy: -1.5, c: '#2b3039' },
+      { dx: 0.5, dy: -1.5, c: '#1b1f26' },
+    ];
+    const SPENT_PX = [
+      { dx: -0.5, dy: 1.5, c: '#6b7480' },
+      { dx: 0.5, dy: 1.5, c: '#4a525c' },
+      { dx: -0.5, dy: 0.5, c: '#3a4048' },
+      { dx: 0.5, dy: 0.5, c: '#2b3039' },
       { dx: -0.5, dy: -0.5, c: '#2b3039' },
       { dx: 0.5, dy: -0.5, c: '#1b1f26' },
       { dx: -0.5, dy: -1.5, c: '#1b1f26' },
-      { dx: 0.5, dy: -1.5, c: '#1b1f26' },
+      { dx: 0.5, dy: -1.5, c: '#161a20' },
     ];
-    function drawMagSprite(cx, cy, ang, z) {
+    function drawMagSprite(cx, cy, ang, z, spent = false) {
       const ca = Math.cos(ang),
         sa = Math.sin(ang);
+      const pxset = spent ? SPENT_PX : CELL_PX;
       ctx.save();
       ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
       ctx.scale(FACING, 1);
-      for (const px of MAG_PX) {
+      for (const px of pxset) {
         const rx = px.dx * ca - px.dy * sa;
         const ry = px.dx * sa + px.dy * ca;
         worldPx(Math.round(cx + rx), Math.round(cy + ry), px.c, z);
       }
+      if (!spent) {
+        worldPx(Math.round(cx), Math.round(cy + 2.5), 'rgba(134,230,243,0.45)', z);
+        worldPx(Math.round(cx), Math.round(cy - 2.5), 'rgba(35,96,127,0.40)', z);
+      }
+      ctx.restore();
+    }
+    function drawVent(vx, vy, vp, z) {
+      const rise = vp * 4.5;
+      const a = Math.sin(Math.min(1, Math.max(0, vp)) * Math.PI);
+      if (a <= 0.02) return;
+      ctx.save();
+      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
+      ctx.scale(FACING, 1);
+      const puff = (dx, dy, al) =>
+        worldPx(
+          Math.round(vx + dx),
+          Math.round(vy + dy + rise),
+          `rgba(189,243,255,${Math.min(1, al * a).toFixed(3)})`,
+          z,
+        );
+      puff(0, 0, 0.95);
+      puff(-1, 0, 0.6);
+      puff(1, 0, 0.6);
+      puff(0, 1, 0.8);
+      puff(-1, 1, 0.45);
+      puff(1, 1, 0.45);
+      puff(0, 2, 0.6);
+      puff(-2, 2, 0.3 * vp);
+      puff(2, 2, 0.3 * vp);
+      puff(0, 3, 0.4 * vp);
       ctx.restore();
     }
     function drawMag(hx, hy, z) {
@@ -941,7 +983,7 @@ export class SurfaceScene extends Scene {
         const baseY = sy(m.depth);
         const ca = Math.cos(ang),
           sa = Math.sin(ang);
-        for (const px of MAG_PX) {
+        for (const px of SPENT_PX) {
           const rx = px.dx * ca - px.dy * sa;
           const ry = px.dx * sa + px.dy * ca;
           const worldX = m.px0 + m.facing * (cx + rx - m.ox) * z;
@@ -3971,6 +4013,15 @@ export class SurfaceScene extends Scene {
       const FLASH_DUR = 0.05;
       if (since >= 0 && since < FLASH_DUR) {
         drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
+      }
+      if (reloading && rlp > RELEASE_T && rlp < RELOAD[w.key].seatT) {
+        const mwv = weapon.magwell || weapon.grip;
+        const mwvx = mwv[0] - weapon.grip[0],
+          mwvy = mwv[1] - weapon.grip[1];
+        const vntX = gripWX + (mwvx * ac - mwvy * as) + -as * 2;
+        const vntY = gripWY + (mwvx * as + mwvy * ac) + ac * 2;
+        const vp = (rlp - RELEASE_T) / (RELOAD[w.key].seatT - RELEASE_T);
+        drawVent(vntX, vntY, vp, z);
       }
 
       if (walking) drawWalkLegsHalf(j, pose, 'back', false);
