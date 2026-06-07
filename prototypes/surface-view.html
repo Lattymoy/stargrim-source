@@ -470,13 +470,28 @@
         const tanEl = dir[2] / horiz;
         const flat = dir[2]; // diffuse on flat ground (relief reference)
         const bright = 0.6 + 0.4 * day; // overall brightness: dusk dimmer
-        terCtx.fillStyle = 'rgb(' + SUN.skyCol[0] + ',' + SUN.skyCol[1] + ',' + SUN.skyCol[2] + ')';
+        // distance haze: the terrain's own mid-tone, lit by the current time of day and
+        // nudged toward the atmosphere colour. The receding landscape fogs into this so the
+        // world fills the whole screen -- no sky, no horizon line.
+        const midC = ramp[3];
+        const htl = 0.55;
+        const HZ = mixc(
+          [
+            (midC[0] * (shR + (ltR - shR) * htl) * bright) | 0,
+            (midC[1] * (shG + (ltG - shG) * htl) * bright) | 0,
+            (midC[2] * (shB + (ltB - shB) * htl) * bright) | 0,
+          ],
+          SUN.skyCol,
+          0.4,
+        );
+        terCtx.fillStyle = 'rgb(' + HZ[0] + ',' + HZ[1] + ',' + HZ[2] + ')';
         terCtx.fillRect(0, 0, TBW, TBH);
         const HORs = HORIZON / RS,
           CTs = T_CT / RS,
           HS = T_HS / RS;
         const NEARr = (BH - HORIZON) / T_CT + 14;
-        const FARr = -HORIZON / T_CT - 70;
+        const FARr = -HORIZON / T_CT - 120;
+        const FOGINV = 1 / -FARr;
         const e = 2.2;
         for (let sx = 0; sx < TBW; sx++) {
           const wx = cam.x + (sx - TBW / 2) * RS;
@@ -515,9 +530,20 @@
               const tr = (shR + (ltR - shR) * litness) * bright;
               const tg = (shG + (ltG - shG) * litness) * bright;
               const tb = (shB + (ltB - shB) * litness) * bright;
-              let R = (c[0] * tr) | 0,
-                G = (c[1] * tg) | 0,
-                B = (c[2] * tb) | 0;
+              let R = c[0] * tr,
+                G = c[1] * tg,
+                B = c[2] * tb;
+              if (relY < 0) {
+                let fogT = -relY * FOGINV;
+                if (fogT > 1) fogT = 1;
+                fogT *= 0.9;
+                R += (HZ[0] - R) * fogT;
+                G += (HZ[1] - G) * fogT;
+                B += (HZ[2] - B) * fogT;
+              }
+              R |= 0;
+              G |= 0;
+              B |= 0;
               if (R > 255) R = 255;
               if (G > 255) G = 255;
               if (B > 255) B = 255;
@@ -527,8 +553,9 @@
               yhigh = sY;
             }
             prevWz = wz;
-            if (relY < -30) step = 3.0;
-            if (relY < -100) step = 5.0;
+            if (relY < -25) step = 3.0;
+            if (relY < -80) step = 5.0;
+            if (relY < -170) step = 9.0;
           }
         }
         gctx.imageSmoothingEnabled = false;
