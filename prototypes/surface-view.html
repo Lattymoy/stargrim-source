@@ -283,6 +283,11 @@
         wasAir: false,
         brake: 0,
         prevSpeed: 0,
+        prevHeading: 0,
+        accSm: 0,
+        accPitch: 0,
+        turnRoll: 0,
+        rollOut: 0,
       };
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
@@ -335,6 +340,9 @@
       const tracks = [];
       const dust = [];
       let camZ = 0;
+      let camBob = 0,
+        camBobV = 0,
+        camVert = 0; // camera vertical bob (landing spring) + speed rumble
       let HORIZON = 0; // rover's screen line; set in resize
       const T_CT = Math.cos(0.92), // terrain tilt (matches the rover's own 3/4 angle)
         T_HS = 1.25; // elevation -> screen px (relief strength)
@@ -377,7 +385,7 @@
         return BW / 2 + (wx - cam.x);
       }
       function projY(wy, wz) {
-        return HORIZON + (wy - cam.y) * T_CT - (wz - camZ) * T_HS;
+        return HORIZON + (wy - cam.y) * T_CT - (wz - camZ - camVert) * T_HS;
       }
       // ── voxel-column heightmap terrain: real relief + occlusion at the rover's tilt ──
       // ── per-terrain surface response: how tracks + kicked dust look on each world ──
@@ -501,7 +509,7 @@
           for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
             const wy = cam.y + relY;
             const wz = elevAt(wx, wy);
-            let sY = (HORs + relY * CTs - (wz - camZ) * HS) | 0;
+            let sY = (HORs + relY * CTs - (wz - camZ - camVert) * HS) | 0;
             if (sY < yhigh) {
               const dzx = (elevAt(wx + e, wy) - wz) / e;
               const dzy = (prevWz - wz) / step;
@@ -716,8 +724,9 @@
           if (buggy.z <= gz) {
             buggy.air = false;
             buggy.z = gz;
+            camBobV += Math.min(45, -buggy.vz) * 0.22; // landing jolts the camera, not the sprite
             buggy.vz = 0;
-            buggy.sq = -0.34;
+            buggy.sq = -0.12;
             for (let d = 0; d < 16; d++)
               dust.push({
                 x: buggy.x + (Math.random() - 0.5) * 16,
@@ -755,10 +764,28 @@
             : hs[i] - gz - (WHO[i][0] * Math.sin(buggy.pitch) + WHO[i][1] * Math.sin(buggy.roll));
           buggy.susp[i] += (res - buggy.susp[i]) * Math.min(1, dt * 14);
         }
-        buggy.pitchOut = buggy.pitch + Math.sin(t * 0.022) * 0.018 * Math.min(1, speed / 55);
+        buggy.pitchOut =
+          buggy.pitch + buggy.accPitch + Math.sin(t * 0.022) * 0.018 * Math.min(1, speed / 55);
         buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
         buggy.wheelRot += (speed * dt) / 4;
         camZ += (gz - camZ) * Math.min(1, dt * 5);
+        // ── motion feel: weight transfer (pitch), lean into turns (roll), camera ──
+        const dSp = (speed - buggy.prevSpeed) / (dt > 1e-4 ? dt : 1e-4);
+        buggy.accSm += (dSp - buggy.accSm) * Math.min(1, dt * 6);
+        const accPitchT = Math.max(-0.06, Math.min(0.06, buggy.accSm * 0.00035));
+        buggy.accPitch += (accPitchT - buggy.accPitch) * Math.min(1, dt * 7);
+        let dH = buggy.heading - buggy.prevHeading;
+        if (dH > Math.PI) dH -= 2 * Math.PI;
+        else if (dH < -Math.PI) dH += 2 * Math.PI;
+        buggy.prevHeading = buggy.heading;
+        const turnRate = dH / (dt > 1e-4 ? dt : 1e-4);
+        const leanT = Math.max(-0.07, Math.min(0.07, -turnRate * Math.min(1, speed / MAX) * 0.6));
+        buggy.turnRoll += (leanT - buggy.turnRoll) * Math.min(1, dt * 7);
+        buggy.rollOut = buggy.roll + buggy.turnRoll;
+        camBobV += (-camBob * 55 - camBobV * 8) * dt; // spring back to rest
+        camBob += camBobV * dt;
+        const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(t * 0.05);
+        camVert = camBob + rumble;
         buggy.brake +=
           ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
         buggy.prevSpeed = speed;
@@ -794,6 +821,32 @@
             col: ember ? surf.emberCol : surf.dustCol,
             ember,
           });
+          if (dust.length > 170) dust.splice(0, dust.length - 170);
+        }
+        // wheel-spin kick: hard throttle from low speed throws extra dirt from the rear
+        if (!buggy.air && (joy.x || joy.y) && speed < 70 && buggy.accSm > 55) {
+          const chh2 = Math.cos(buggy.heading),
+            shh2 = Math.sin(buggy.heading);
+          const spin = Math.min(1, buggy.accSm / 180);
+          for (const sd of [1, -1]) {
+            if (Math.random() > 0.4 + spin * 0.5) continue;
+            const wx = buggy.x - chh2 * 8 - shh2 * ROVER.TY * sd;
+            const wy = buggy.y - shh2 * 8 + chh2 * ROVER.TY * sd;
+            const ember = surf.ember && Math.random() < 0.4;
+            dust.push({
+              x: wx,
+              y: wy,
+              z: 0.4,
+              vx: -chh2 * (30 + spin * 40) + (Math.random() - 0.5) * 14,
+              vy: -shh2 * (30 + spin * 40) + (Math.random() - 0.5) * 14,
+              vz: (10 + Math.random() * 16) * (ember ? 1.5 : surf.dustRise),
+              life: 0.5 + Math.random() * 0.6,
+              age: 0,
+              r: ember ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0),
+              col: ember ? surf.emberCol : surf.dustCol,
+              ember,
+            });
+          }
           if (dust.length > 170) dust.splice(0, dust.length - 170);
         }
         for (const p of dust) {
@@ -921,7 +974,7 @@
           renderRoverShadow(shCtx, roverFaces, {
             heading: buggy.heading,
             pitch: buggy.pitchOut,
-            roll: buggy.roll,
+            roll: buggy.rollOut,
             susp: buggy.susp,
             scale: ROVER_SCALE,
             ox: sox,
@@ -981,7 +1034,7 @@
         if (hlOn > 0.02) {
           const SCb = ROVER_SCALE,
             STb = Math.sin(0.92);
-          const poseB = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.roll };
+          const poseB = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
           // near edge: the actual lamp positions on the body (tracks turn/pitch/roll)
           const lampScr = (m) => {
             const r = roverRotate(poseB, m[0], m[1], m[2]);
@@ -1023,7 +1076,7 @@
         renderRoverSprite(roverBuf, roverFaces, RC, {
           heading: buggy.heading,
           pitch: buggy.pitchOut,
-          roll: buggy.roll,
+          roll: buggy.rollOut,
           susp: buggy.susp,
           scale: ROVER_SCALE,
           sun: (SUN.az * 180) / Math.PI,
@@ -1051,7 +1104,7 @@
         {
           const SCl = ROVER_SCALE,
             STl = Math.sin(0.92);
-          const pose = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.roll };
+          const pose = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
           const lampPos = (m) => {
             const r = roverRotate(pose, m[0], m[1], m[2]);
             return [sgx + r[0] * SCl, groundSY - liftPx + (r[1] * T_CT - r[2] * STl) * SCl];
@@ -1181,7 +1234,7 @@
         if (!buggy.air) {
           buggy.air = true;
           buggy.vz = JUMP_V;
-          buggy.sq = 0.3;
+          buggy.sq = 0.12;
           for (let d = 0; d < 12; d++)
             dust.push({
               x: buggy.x + (Math.random() - 0.5) * 12,
