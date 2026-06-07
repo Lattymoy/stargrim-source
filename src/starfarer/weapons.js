@@ -55,6 +55,7 @@ const PISTOL = {
   muzzle: [5, 0],
   magwell: [-1, -4],
   gripAngle: -10,
+  beam: { type: 'bolt' },
   runs: [
     { y: 1, x: -2, w: 7, c: GUN.EDGE },
     { y: 0, x: -2, w: 1, c: GUN.EDGE },
@@ -78,6 +79,7 @@ const RIFLE = {
   muzzle: [10, 0],
   magwell: [1.5, -3],
   gripAngle: -90,
+  beam: { type: 'beam', dur: 0.32 },
   runs: [
     { y: 1, x: -3, w: 14, c: GUN.EDGE },
     { y: 0, x: -3, w: 1, c: GUN.GRIP },
@@ -147,9 +149,9 @@ const TUNING = {
     gripOffX: 0,
     gripOffY: 0.5,
     weaponScale: 1,
-    recoilBack: 2.75,
-    recoilClimb: 24,
-    recoilDur: 0.18,
+    recoilBack: 0.9,
+    recoilClimb: 6,
+    recoilDur: 0.1,
   },
   rifle: {
     gunHandX: 2.25,
@@ -167,9 +169,9 @@ const TUNING = {
     gripOffX: 0,
     gripOffY: 0.25,
     weaponScale: 1,
-    recoilBack: 2.5,
-    recoilClimb: 8,
-    recoilDur: 0.16,
+    recoilBack: 0,
+    recoilClimb: 0,
+    recoilDur: 0.1,
   },
   machete: {
     gunHandX: 7,
@@ -390,19 +392,18 @@ export function drawHolsters(pose, z, slot) {
 // ═══════════════ ACTION LAYER ═══════════════
 let activeWeapon = 'none';
 let fireTime = -999;
-let lastEject = { x: 0, y: 0 };
 let groundScroll = 0;
 let lastStanceT = 0;
 const WALK_DRIFT = 7;
 const FLOOR_Y = 0;
 const CASING_G = -55;
-const MAX_CASINGS = 30;
-const casings = [];
-const CASING_PX = [
-  { dx: -1, dy: 0, c: '#efce6f' },
-  { dx: 0, dy: 0, c: '#d8b24e' },
-  { dx: 1, dy: 0, c: '#9c7c2c' },
-];
+// energy palette + projectile/beam state (replaces brass casings)
+const ENERGY = { core: '#ffffff', hot: '#bdf3ff', mid: '#86e6f3', glow: '#23607f' };
+const bolts = [];
+const MAX_BOLTS = 24;
+const BOLT_SPEED = 70; // world units / sec
+const BOLT_LIFE = 0.6;
+let lastMuzzle = { x: 0, y: 0, aim: 0 };
 
 let meleeAttack = -1;
 let meleeStart = -999;
@@ -492,30 +493,22 @@ const MAX_MAGS = 10;
 
 // ── triggers (called from UI) ──
 export function fireWeapon() {
-  if (!WEAPONS[activeWeapon] || WEAPONS[activeWeapon].melee || reloading) return;
+  const w = WEAPONS[activeWeapon];
+  if (!w || w.melee || reloading) return;
   fireTime = Date.now() / 1000;
-  const ox = lastEject.x,
-    oy = lastEject.y;
-  const vx = Math.random() * 5.5 - 2;
-  const vy = 6 + Math.random() * 5;
-  const a = 0.5 * CASING_G,
-    b = vy,
-    cc = oy - FLOOR_Y;
-  const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
-  casings.push({
-    spawnT: fireTime,
-    ox,
-    oy,
-    vx,
-    vy,
-    tLand,
-    xLand: ox + vx * tLand,
-    spawnScroll: groundScroll,
-    spinRate: (9 + Math.random() * 9) * (Math.random() < 0.5 ? -1 : 1),
-    spinPhase: Math.random() * Math.PI * 2,
-    restAng: (Math.random() - 0.5) * 0.5,
-  });
-  if (casings.length > MAX_CASINGS) casings.shift();
+  // Bolt weapons launch a forward-travelling energy bolt from the muzzle. Beam
+  // weapons emit a sustained beam (drawn while firing) - nothing to spawn here.
+  if (w.beam && w.beam.type === 'bolt') {
+    const aR = (lastMuzzle.aim * Math.PI) / 180;
+    bolts.push({
+      spawnT: fireTime,
+      ox: lastMuzzle.x,
+      oy: lastMuzzle.y,
+      vx: BOLT_SPEED * Math.cos(aR),
+      vy: BOLT_SPEED * Math.sin(aR),
+    });
+    if (bolts.length > MAX_BOLTS) bolts.shift();
+  }
 }
 export function reloadWeapon() {
   if (!WEAPONS[activeWeapon] || WEAPONS[activeWeapon].melee || reloading) return;
@@ -576,13 +569,13 @@ function meleePose(t) {
   };
 }
 
-function drawMuzzleFlash(mx, my, aimDeg, env, z) {
+function drawMuzzleGlow(mx, my, aimDeg, env, z) {
   const aR = (aimDeg * Math.PI) / 180,
     c = Math.cos(aR),
     s = Math.sin(aR);
-  const core = '#fff7d0',
-    mid = '#ffd24f',
-    tip = '#ff8a2a';
+  const core = ENERGY.core,
+    mid = ENERGY.hot,
+    tip = ENERGY.mid;
   withRigTransform((ctx) => {
     const px = (fx, fy, col) =>
       worldPx(ctx, Math.round(mx + (fx * c - fy * s)), Math.round(my + (fx * s + fy * c)), col, z);
@@ -602,32 +595,48 @@ function drawMuzzleFlash(mx, my, aimDeg, env, z) {
     }
   });
 }
-function drawCasings(t, z) {
+function drawBolts(t, z) {
+  while (bolts.length && t - bolts[0].spawnT > BOLT_LIFE) bolts.shift();
   withRigTransform((ctx) => {
-    for (const c of casings) {
-      const tt = t - c.spawnT;
+    for (const b of bolts) {
+      const tt = t - b.spawnT;
       if (tt < 0) continue;
-      const shift = -(groundScroll - c.spawnScroll);
-      let cx, cy, ang;
-      if (tt < c.tLand) {
-        cx = c.ox + c.vx * tt + shift;
-        cy = c.oy + c.vy * tt + 0.5 * CASING_G * tt * tt;
-        ang = c.spinPhase + c.spinRate * tt;
-      } else {
-        cx = c.xLand + shift;
-        cy = FLOOR_Y;
-        ang = c.restAng;
-      }
-      const ca = Math.cos(ang),
-        sa = Math.sin(ang);
-      for (const px of CASING_PX)
-        worldPx(
-          ctx,
-          Math.round(cx + (px.dx * ca - px.dy * sa)),
-          Math.round(cy + (px.dx * sa + px.dy * ca)),
-          px.c,
-          z,
-        );
+      const bx = b.ox + b.vx * tt;
+      const by = b.oy + b.vy * tt;
+      const m = Math.hypot(b.vx, b.vy) || 1;
+      const ux = b.vx / m,
+        uy = b.vy / m;
+      // bright head, dimmer tail
+      worldPx(ctx, Math.round(bx), Math.round(by), ENERGY.core, z);
+      worldPx(ctx, Math.round(bx - ux), Math.round(by - uy), ENERGY.hot, z);
+      worldPx(ctx, Math.round(bx - ux * 2), Math.round(by - uy * 2), ENERGY.mid, z);
+      // perpendicular glow at the head
+      worldPx(ctx, Math.round(bx - uy), Math.round(by + ux), ENERGY.glow, z);
+      worldPx(ctx, Math.round(bx + uy), Math.round(by - ux), ENERGY.glow, z);
+    }
+  });
+}
+function drawBeam(mx, my, aimDeg, prog, z) {
+  const aR = (aimDeg * Math.PI) / 180,
+    c = Math.cos(aR),
+    s = Math.sin(aR);
+  const nx = -s,
+    ny = c;
+  const LEN = 64;
+  const flick = 0.7 + 0.3 * Math.abs(Math.sin(prog * 36));
+  const glow = `rgba(134,230,243,${(0.45 * flick).toFixed(3)})`;
+  const hot = `rgba(189,243,255,${(0.85 * flick).toFixed(3)})`;
+  withRigTransform((ctx) => {
+    for (let d = 0; d <= LEN; d++) {
+      const bx = mx + c * d,
+        by = my + s * d;
+      worldPx(ctx, Math.round(bx + nx), Math.round(by + ny), glow, z);
+      worldPx(ctx, Math.round(bx - nx), Math.round(by - ny), glow, z);
+      worldPx(ctx, Math.round(bx), Math.round(by), ENERGY.core, z);
+    }
+    for (let d = 0; d <= 6; d++) {
+      worldPx(ctx, Math.round(mx + c * d + nx), Math.round(my + s * d + ny), hot, z);
+      worldPx(ctx, Math.round(mx + c * d - nx), Math.round(my + s * d - ny), hot, z);
     }
   });
 }
@@ -833,7 +842,6 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     as = Math.sin(aR);
   const gripWX = gunArm.hand.x + T.gripOffX;
   const gripWY = gunArm.hand.y + T.gripOffY;
-  lastEject = { x: gripWX + (1.5 * ac - 1.5 * as), y: gripWY + (1.5 * as + 1.5 * ac) };
 
   if (reloading && !magDropped && (t - reloadStart) / RELOAD[weaponId].dur >= RELEASE_T) {
     const mw = weapon.magwell || weapon.grip;
@@ -891,16 +899,21 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     }
   }
 
-  // muzzle flash + ejected shell + dropped mags
+  // muzzle glow + bolt/beam + dropped mags (mags become charge cells in pass 2)
   const mdx = weapon.muzzle[0] - weapon.grip[0];
   const mdy = weapon.muzzle[1] - weapon.grip[1];
-  const FLASH_FWD = 1.0;
-  const muzWX = gripWX + (mdx * ac - mdy * as) + FLASH_FWD * ac;
-  const muzWY = gripWY + (mdx * as + mdy * ac) + FLASH_FWD * as;
-  const FLASH_DUR = 0.05;
-  if (since >= 0 && since < FLASH_DUR)
-    drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
-  drawCasings(t, z);
+  const MUZ_FWD = 1.0;
+  const muzWX = gripWX + (mdx * ac - mdy * as) + MUZ_FWD * ac;
+  const muzWY = gripWY + (mdx * as + mdy * ac) + MUZ_FWD * as;
+  lastMuzzle = { x: muzWX, y: muzWY, aim: aimEff };
+  const beamCfg = weapon.beam;
+  if (beamCfg && beamCfg.type === 'beam') {
+    const bdur = beamCfg.dur || 0.3;
+    if (since >= 0 && since < bdur) drawBeam(muzWX, muzWY, aimEff, since / bdur, z);
+  }
+  const GLOW_DUR = beamCfg && beamCfg.type === 'beam' ? beamCfg.dur || 0.3 : 0.07;
+  if (since >= 0 && since < GLOW_DUR) drawMuzzleGlow(muzWX, muzWY, aimEff, 1 - since / GLOW_DUR, z);
+  drawBolts(t, z);
   drawDroppedMags(t, z);
 
   if (walking) drawWalkLegsHalf(j, pose, 'back', false);
