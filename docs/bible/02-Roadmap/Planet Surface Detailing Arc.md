@@ -1,6 +1,6 @@
 # Planet Surface Detailing Arc
 
-**Status:** ACTIVE (opened 2026-06-07). LUNAR shipped: crater bowls + bowl ambient occlusion + surface-scatter boulders. General rover-rendering systems shipped alongside (depth occlusion, raycast headlights, beam-lit dust).
+**Status:** ACTIVE (opened 2026-06-07). LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
 
 The companion arc to the [[Surface Traversal Polish Arc]] (now complete). Where the polish
 arc made the rover traversal feel and read well in general, this arc gives each world its
@@ -22,9 +22,12 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
 
 - **LUNAR (craters)** -- impact craters: bowls with raised rims. SHIPPED `1d171a6`.
   Detailed further: **crater-bowl ambient occlusion** (`6fd8727`, bowl interiors darken
-  toward their floors so craters read as deep, not just slope-shaded) and **surface scatter**
-  boulders (`24d86f8`, see below). Remaining candidates for this world: ejecta rays, regolith
-  fines, sharper boulder variety. Crater look awaiting Mac's on-device lock (density/depth/rim).
+  toward their floors so craters read as deep, not just slope-shaded), the **occasional
+  massive crater** (`0debdc8`, a separate coarse grid of giant bowls, see below), and a
+  **drop-launch** (`0debdc8`, the rover arcs off a steep crater lip at speed instead of
+  snapping down the wall). Surface-scatter boulders were tried (`24d86f8`) then removed at
+  Mac's call (`8c29a74`) -- no debris. Remaining candidates: ejecta rays, regolith fines.
+  Crater look awaiting Mac's on-device lock (density/depth/rim).
 - **BARREN (dunes)** -- wind-built dune ridges + ripples, lee-side steepening, the odd
   rock outcrop.
 - **ICE / METHANE ICE (ice)** -- pressure ridges, crevasses (narrow deep cuts), pancake
@@ -39,15 +42,21 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
 - Crater field: integer-hash cell scatter, CCS 150, ~78% cell occupancy, R 20-50, parabolic
   bowl + exp rim ring at u~0.96, carved into `elevAt` gated by `craterAmt`. Params packed
   into one hash per cell; neighbour cells pulled in only within 40u of a cell edge.
-- Crater-bowl AO: the walk's single `elevAt` is split into `baseElev` + `craterField` (same
-  cost) to expose the crater contribution `cvEff`; bowls (`cvEff < 0`) darken by depth (floor
-  ~0.62), rims (`cvEff > 0.6`) catch a faint highlight up to 1.06. No extra terrain sampling.
-- Surface scatter: cell-hash boulders (`RKS=17`, ~24% occupancy, size skewed small with the
-  odd larger one), culled to a box around the camera (`cam.x +/-100`, `cam.y -150..+55`),
-  occlusion-tested via `occluded()`, depth-sorted far->near; each = a dark base + sun-lit cap
-  (ramp extremes, terminator toward the sun) + a soft directional cast shadow that fades at
-  night. Currently GLOBAL (all worlds, tinted by the planet ramp); per-world density/style
-  is a tuning candidate this arc can pick up. Drawn over tracks, under dust + the rover.
+- Crater-bowl AO: the walk's single `elevAt` is split into `baseElev` + `craterField`
+  (+ `megaCraterField`) (same cost) to expose the crater contribution `cvEff`; bowls
+  (`cvEff < 0`) darken by depth (floor ~0.62), rims (`cvEff > 0.6`) catch a faint highlight up
+  to 1.06. No extra terrain sampling.
+- Mega craters: a SECOND coarse grid `megaCraterField` (`MCCS=700`, ~18% occupancy, R 90-190,
+  depth 16-40, rim 3-8), added to `elevAt` + the AO split, gated by `craterAmt`. Needs its own
+  WIDE edge-conditional scan (`REACH 260`) because a giant bowl reaches far past a regular cell
+  -- the tight 40u neighbour scan would clip it. Rare + far apart -> the occasional massive
+  crater among the regular field.
+- Drop-launch (vertical physics): grounded, the rover pins `buggy.z = gz` and eases `vz` toward
+  the ground rise rate (`climb`); it launches on an upward crest (`vz > 16 && vz > climb+12`)
+  OR off a steep drop (`climb < -30 && speed > 38`, clean separation, gravity arcs it in) so it
+  ramps off a crater lip instead of snapping down the wall. The drop threshold is the feel dial.
+- Surface scatter: TRIED (cell-hash sun-lit boulders) then REMOVED at Mac's call -- no debris on
+  the surface. (`renderScatter` gone.) If revisited, gate density per world, not global.
 
 ## Rover rendering systems (general, shipped alongside this arc)
 
@@ -61,7 +70,10 @@ they emerged while building the LUNAR detail and apply on every world.
   its shadow, clearing each column from the crest of any nearer+higher terrain down. Used by the
   rover, shadow, dust, tracks, and lamp glows so the whole stack hides behind a rim together.
   Gating on world HEIGHT (not screen depth) is what separates real rims from gentle undulations
-  -- the fix for the flicker/sinking chase (see Dashboard 2026-06-07).
+  -- the fix for the flicker/sinking chase (see Dashboard 2026-06-07). `depthClipDraw`'s crest
+  is **bilinear** (`8c29a74`): the sub-row-interpolated crest is scanned once per terrain column,
+  then horizontally lerped per buffer column, so the clip edge slides smoothly on both axes
+  instead of snapping in 3px terrain cells -- the fix for popping on a crater's near (south) wall.
 - **Raycast headlights** (`091411e`, beam look `f5c1ee6`). The beam marches from the glacis
   lamps along their forward+down direction (`beamDown=0.14`, eased by clamped+damped chassis
   pitch) until `lampWorldH - dzSlope*d <= elevAt(ahead)` -- the hit distance is the throw
@@ -75,9 +87,8 @@ they emerged while building the LUNAR detail and apply on every world.
 
 ## Open / next
 
-- Mac to lock the LUNAR look on device: crater size mix / depth / rim / density (CCS), the
-  bowl-AO depth, and the scatter density/size/colour (the `HOCC` occlusion margin is also a dial).
-- Per-world scatter: gate density/style per planet (e.g. dense fields on BARREN/SCORCHED,
-  sparse or none on icy/ocean worlds) rather than the current global default.
-- Then: the next LUNAR detail (ejecta rays / fines), or move to the next world (BARREN dunes).
-  One at a time.
+- Mac to lock the LUNAR look on device: crater size mix / depth / rim / density (CCS + the
+  mega-crater grid), the bowl-AO depth, and the drop-launch feel (`climb < -30 && speed > 38`
+  is the dial; the `HOCC=4` occlusion margin is another).
+- Then: the next LUNAR detail (ejecta rays / regolith fines), or move to the next world
+  (BARREN dunes). One at a time.
