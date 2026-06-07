@@ -31,6 +31,7 @@ import {
   userPalette,
   recolor,
 } from '../crew-rig.mjs';
+import { Sfx } from './synth.js';
 
 const GUN = {
   EDGE: '#1c1f26',
@@ -496,6 +497,8 @@ export function fireWeapon() {
   const w = WEAPONS[activeWeapon];
   if (!w || w.melee || reloading) return;
   fireTime = Date.now() / 1000;
+  if (w.beam && w.beam.type === 'beam') Sfx.beam(w.beam.dur);
+  else Sfx.bolt();
   // Bolt weapons launch a forward-travelling energy bolt from the muzzle. Beam
   // weapons emit a sustained beam (drawn while firing) - nothing to spawn here.
   if (w.beam && w.beam.type === 'bolt') {
@@ -515,11 +518,13 @@ export function reloadWeapon() {
   reloading = true;
   reloadStart = Date.now() / 1000;
   magDropped = false;
+  Sfx.reload();
 }
 export function attackMelee(i) {
   if (!WEAPONS[activeWeapon] || !WEAPONS[activeWeapon].melee) return;
   meleeAttack = i;
   meleeStart = Date.now() / 1000;
+  Sfx.melee(i);
 }
 
 function reloadPose(t) {
