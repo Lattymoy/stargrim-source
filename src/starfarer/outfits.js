@@ -17,15 +17,17 @@ import { resolveJoints, getOrigin, getCtx, getFacing } from '../crew-rig.mjs';
 
 // joint-anchored pixel helpers (mirror the prototypes' cell/px), bound to the
 // rig's current screen origin (OX,OY), zoom (Z) and facing (FAC).
-function helpers(ctx, OX, OY, Z, FAC) {
+// Pixel helpers that place cells EXACTLY like the rig's drawRiggedPart: the caller
+// has already translated the context to the floored origin and scaled for facing, so
+// here we just floor each cell in local rig space (same as the rig). This keeps the
+// overlay pixel-locked to the head/body parts at every (fractional) bob position, so
+// helmets/hoods cover the scalp without any drift.
+function helpers(ctx, z) {
   const cell = (jx, jy, dx, dy, w, h, c) => {
+    const lx = jx + dx;
+    const ly = jy + dy;
     ctx.fillStyle = c;
-    ctx.fillRect(
-      Math.round(OX + (jx + dx * FAC) * Z),
-      Math.round(OY - (jy + dy + h) * Z),
-      Math.ceil(w * Z),
-      Math.ceil(h * Z),
-    );
+    ctx.fillRect(Math.floor(lx * z), Math.floor(-(ly + h) * z), Math.ceil(w * z), Math.ceil(h * z));
   };
   const px = (jx, jy, dx, dy, c) => cell(jx, jy, dx, dy, 1, 1, c);
   return { cell, px };
@@ -55,13 +57,8 @@ const ROGUE = {
     const H = { hi: '#3c3d42', lit: '#2d2e33', mid: '#212226', sh: '#16171a', deep: '#0d0e10' };
     const SHA = '#070608';
     const P = (lx, ly, c) => g.px(hp.x, hp.y, lx, ly, c);
-    P(-3, 7, H.deep);
-    P(-2, 7, H.sh);
     P(-1, 7, H.mid);
     P(0, 7, H.hi);
-    P(1, 7, H.lit);
-    P(2, 7, H.sh);
-    P(3, 7, H.deep);
     P(-3, 6, H.deep);
     P(-2, 6, H.sh);
     P(-1, 6, H.lit);
@@ -142,13 +139,6 @@ const SPACESUIT = {
     const S = { rim: '#ffffff', lit: '#e6edf2', mid: '#bcc6cf', sh: '#8b96a1', deep: '#646f7b' };
     const V = { deep: '#0a1622', base: '#15324c', glow: '#23607f', ref: '#86e6f3' };
     const P = (lx, ly, c) => g.px(hp.x, hp.y, lx, ly, c);
-    P(-3, 7, S.deep);
-    P(-2, 7, S.sh);
-    P(-1, 7, S.mid);
-    P(0, 7, S.lit);
-    P(1, 7, S.lit);
-    P(2, 7, S.mid);
-    P(3, 7, S.sh);
     P(-3, 6, S.sh);
     P(-2, 6, S.mid);
     P(-1, 6, S.lit);
@@ -227,13 +217,6 @@ const SCRAP = {
       RIV = '#9aa0a6',
       SLIT = '#15171a';
     const P = (lx, ly, c) => g.px(hp.x, hp.y, lx, ly, c);
-    P(-3, 7, M.deep);
-    P(-2, 7, M.sh);
-    P(-1, 7, M.mid);
-    P(0, 7, M.lit);
-    P(1, 7, M.mid);
-    P(2, 7, M.sh);
-    P(3, 7, M.deep);
     P(-3, 6, M.sh);
     P(-2, 6, M.mid);
     P(-1, 6, M.mid);
@@ -323,8 +306,15 @@ export function drawOutfit(id, pose, headOn = true) {
   if (!o) return;
   const ctx = getCtx();
   const { x: OX, y: OY } = getOrigin();
-  const g = helpers(ctx, OX, OY, pose.zoom, getFacing());
+  const z = pose.zoom;
+  const FAC = getFacing();
+  // Match drawRiggedPart's transform exactly so the overlay is pixel-locked to the rig.
+  ctx.save();
+  ctx.translate(Math.floor(OX), Math.floor(OY));
+  ctx.scale(FAC, 1);
+  const g = helpers(ctx, z);
   const j = resolveJoints(pose);
   if (o.body) o.body(g, j);
   if (headOn && o.head) o.head(g, j.headPivot);
+  ctx.restore();
 }
