@@ -507,6 +507,8 @@
           let yhigh = TBH;
           let step = 2.0;
           let prevWz = elevAt(wx, cam.y + NEARr + step);
+          let lastShf = 1,
+            shTick = true; // march on alternate depth steps, reuse between (depth coherence)
           for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
             const wy = cam.y + relY;
             const wz = elevAt(wx, wy);
@@ -519,14 +521,20 @@
               if (diff < 0) diff = 0;
               let shf = 1;
               if (tanEl < 2.2) {
-                let md = 4;
-                for (let k = 0; k < 4; k++) {
-                  if (elevAt(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
-                    shf = 0.4;
-                    break;
+                if (shTick) {
+                  let md = 4;
+                  for (let k = 0; k < 3; k++) {
+                    if (elevAt(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
+                      shf = 0.4;
+                      break;
+                    }
+                    md += 7 + k * 7;
                   }
-                  md += 6 + k * 5;
+                  lastShf = shf;
+                } else {
+                  shf = lastShf;
                 }
+                shTick = !shTick;
               }
               let lum = (0.52 + (diff - flat) * 2.0) * shf;
               if (shf < 1 && lum > 0.28) lum = 0.28;
