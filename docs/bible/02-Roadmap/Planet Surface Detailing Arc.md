@@ -28,11 +28,14 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
   snapping down the wall). Surface-scatter boulders were tried (`24d86f8`) then removed at
   Mac's call (`8c29a74`) -- no debris. Remaining candidates: ejecta rays, regolith fines.
   Crater look awaiting Mac's on-device lock (density/depth/rim).
-- **BARREN (peaks)** -- SHIPPED first draft (`f9ea0f7`). Defining feature is dramatic relief: a
-  dangerous varied land of high and low elevations. A large-scale highland/lowland macro swing
-  (low-freq fbm) + domain-warped ridged-noise mountain ranges riding on it + narrow deep canyons
-  carved by a second ridged field. Net relief ~ -70..+90 off the local ground. Dials: `PEAK_H`,
-  `CANYON_D`, macro amplitude, sharpen exponent. Awaiting Mac's on-device lock/tune.
+- **BARREN (peaks)** -- SHIPPED, recomposed for coherence (`1bd0b73`, was noisy `f9ea0f7`).
+  Composed landscape, not stacked noise: flat lands are the default connective ground; a very-low-
+  freq region field places big features spaced out with flatland between; within a feature zone a
+  type field makes it EITHER a mountain range OR a deep pit (never both, mid band = flatland
+  buffer); smoothstep masks so flatland rises into a range / drops into a pit; pits use a sqrt
+  profile (steep walls, flat cavern floor) with a ridged bridge field keeping narrow flatland-
+  height LAND BRIDGES across them. Dials: `PEAK_H` 64, `PIT_D` 56, region/type/bridge thresholds.
+  Awaiting Mac's on-device lock/tune.
 - **ICE / METHANE ICE (ice)** -- pressure ridges, crevasses (narrow deep cuts), pancake
   fracture plates, sastrugi.
 - **SCORCHED (lava)** -- cooled lava flows / pahoehoe ropes, basalt columns, fissure vents
