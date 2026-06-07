@@ -3899,6 +3899,20 @@ const HAIR_STYLES = {
   bald: [],
 };
 
+// PONYTAIL — the default crown, gathered into a tail down the back (back = -x).
+// First draft; tuned by eye in the editor.
+const PONYTAIL_TAIL = [
+  { y: 5, x: -4.5, w: 1, c: '#3a2410' }, // gather/band behind the crown
+  { y: 4, x: -4.5, w: 1, c: '#4f3018' },
+  { y: 4, x: -5.5, w: 1, c: '#3a2410' },
+  { y: 3, x: -5.5, w: 1, c: '#4f3018' },
+  { y: 2, x: -5.5, w: 1, c: '#4f3018' },
+  { y: 1, x: -5.5, w: 1, c: '#3a2410' },
+  { y: 0, x: -5.5, w: 1, c: '#281a09' },
+  { y: -1, x: -4.5, w: 1, c: '#281a09' }, // tip curls in
+];
+HAIR_STYLES.ponytail = [...HAIR_STYLES.default, ...PONYTAIL_TAIL];
+
 // Pre-classify a run with explicit category override (skips the
 // zone classifier — these runs are authored with known intent).
 function classifyAuthored(run, cat) {
