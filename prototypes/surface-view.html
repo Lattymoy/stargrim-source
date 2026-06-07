@@ -419,25 +419,48 @@
       let craterAmt = 1; // set per planet in updateSurface (1 on the craters feature)
       // ── BARREN detailing: dramatic relief -- mountain ranges (high) + canyons (low) ──
       let barrenAmt = 0; // set per planet in updateSurface (1 on the peaks feature)
-      const PEAK_H = 58, // mountain ranges rise up to ~this above the local ground
-        CANYON_D = 38; // canyons cut up to ~this below
+      const PEAK_H = 64, // mountain ranges rise up to ~this above the flatland
+        PIT_D = 56; // pits / caverns drop up to ~this below
+      // smoothstep [a,b]
+      function ss(a, b, x) {
+        let t = (x - a) / (b - a);
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        return t * t * (3 - 2 * t);
+      }
+      // Composed, not noisy: mostly-flat connective ground; big low-freq zones that are EITHER a
+      // mountain range OR a deep pit (never both); flatland smoothly leads into each feature;
+      // land bridges span the pits at flatland height.
       function barrenField(wx, wy) {
-        // large-scale highlands <-> lowlands: broad high country and low basins you traverse
-        const macro = (fbm(wx * 0.0009, wy * 0.0009, 83) - 0.5) * 58;
-        // mountain ranges: domain-warped ridged noise riding on the macro relief
-        const warp = (vnoise(wx * 0.0015, wy * 0.0015, 71) - 0.5) * 90;
-        const FR = 0.0038;
-        let r =
-          ridged((wx + warp) * FR, wy * FR, 31) * 0.66 +
-          ridged((wx + warp) * FR * 2.3, wy * FR * 2.3, 47) * 0.25 +
-          ridged(wx * FR * 5.0, wy * FR * 5.0, 53) * 0.09;
-        r = Math.pow(r, 1.35); // sharpen ridgelines while keeping ranges substantial
-        const peaks = r * PEAK_H;
-        // canyons: a second ridged field whose crest carves narrow deep channels
-        const FC = 0.003;
-        let canyon = (ridged(wx * FC - 21.0, wy * FC + 9.0, 59) - 0.55) / 0.45;
-        if (canyon < 0) canyon = 0;
-        return macro + peaks - canyon * canyon * CANYON_D;
+        // flat lands: the connective ground. mostly flat, gentle broad roll only.
+        let h = (fbm(wx * 0.0022, wy * 0.0022, 17) - 0.5) * 9;
+        // region field (very low freq) -> features spaced out with flatland between.
+        const reg = fbm(wx * 0.00085, wy * 0.00085, 83);
+        // type within a feature zone: high -> mountain range, low -> pit/cavern. The mid band
+        // is flatland buffer, so ranges and pits never collide (coherent transitions).
+        const typ = vnoise(wx * 0.0012, wy * 0.0012, 91);
+
+        // MOUNTAIN RANGES: rise out of the flatland where the zone is a feature and typ is high.
+        const mtn = ss(0.52, 0.74, reg) * ss(0.5, 0.62, typ);
+        if (mtn > 0) {
+          const warp = (vnoise(wx * 0.0014, wy * 0.0014, 71) - 0.5) * 80;
+          let r =
+            ridged((wx + warp) * 0.0036, wy * 0.0036, 31) * 0.7 +
+            ridged((wx + warp) * 0.0085, wy * 0.0085, 47) * 0.3;
+          r = r * r; // sharpen ridgelines
+          h += r * PEAK_H * mtn;
+        }
+
+        // PITS / CAVERNS: carve deep where the zone is a feature and typ is low. Steep walls,
+        // flat-ish floor (sqrt profile). Land bridges keep flatland height across the gap.
+        const pit = ss(0.52, 0.78, reg) * ss(0.5, 0.36, typ);
+        if (pit > 0) {
+          let prof = Math.sqrt(pit); // steep walls then a flat deep floor
+          const bridge = ridged(wx * 0.0017 + 5.0, wy * 0.0017 - 3.0, 67);
+          prof *= 1 - ss(0.8, 0.9, bridge); // narrow flatland spans across the pit
+          h -= prof * PIT_D;
+        }
+        return h;
       }
       function elevAt(wx, wy) {
         let z = baseElev(wx, wy);
