@@ -1205,7 +1205,7 @@
           gctx.fill();
           gctx.restore();
         }
-        // ── headlights: beam fans from the two glacis lamps onto the ground ahead ──
+        // ── headlights: soft fanning cone + a hot warm pool on the ground ahead ──
         const chh = Math.cos(buggy.heading),
           shh = Math.sin(buggy.heading);
         const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
@@ -1213,14 +1213,12 @@
           const SCb = ROVER_SCALE,
             STb = Math.sin(0.92);
           const poseB = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
-          // near edge: the actual lamp positions on the body (tracks turn/pitch/roll)
           const lampScr = (m) => {
             const r = roverRotate(poseB, m[0], m[1], m[2]);
             return [sgx + r[0] * SCb, groundSY - liftPx + (r[1] * T_CT - r[2] * STb) * SCb];
           };
           const nL = lampScr([11.8, 1.85, 3.25]),
             nR = lampScr([11.8, -1.85, 3.25]);
-          // far edge: cast forward along heading, spread out on the ground
           const px = -shh,
             py = chh;
           const grnd = (d, lat) => {
@@ -1228,20 +1226,22 @@
               wy = buggy.y + shh * d + py * lat;
             return [projX(wx), projY(wy, elevAt(wx, wy))];
           };
-          const far = 48,
-            wF = 17;
-          const fL = grnd(far, wF),
-            fR = grnd(far, -wF);
           const nMidX = (nL[0] + nR[0]) / 2,
             nMidY = (nL[1] + nR[1]) / 2;
-          const fMid = grnd(far, 0);
           if (!occluded(nMidX, nMidY, buggy.y - cam.y, gzr)) {
+            const I = hlOn;
+            const blo = 1 + Math.max(0, 0.72 - SUN.day) * 0.7; // beam reaches further at true night
+            const far = 58 * blo;
+            const fMid = grnd(far, 0);
             gctx.save();
             gctx.globalCompositeOperation = 'lighter';
-            const g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
-            g.addColorStop(0, 'rgba(255,240,190,' + (0.32 * hlOn).toFixed(3) + ')');
-            g.addColorStop(0.55, 'rgba(255,236,180,' + (0.13 * hlOn).toFixed(3) + ')');
-            g.addColorStop(1, 'rgba(255,236,180,0)');
+            // 1) wide soft penumbra cone
+            const fL = grnd(far, 24),
+              fR = grnd(far, -24);
+            let g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
+            g.addColorStop(0, 'rgba(255,238,196,' + (0.14 * I).toFixed(3) + ')');
+            g.addColorStop(0.6, 'rgba(255,232,178,' + (0.07 * I).toFixed(3) + ')');
+            g.addColorStop(1, 'rgba(255,232,178,0)');
             gctx.fillStyle = g;
             gctx.beginPath();
             gctx.moveTo(nL[0], nL[1]);
@@ -1249,6 +1249,34 @@
             gctx.lineTo(fR[0], fR[1]);
             gctx.lineTo(nR[0], nR[1]);
             gctx.closePath();
+            gctx.fill();
+            // 2) brighter inner cone
+            const iL = grnd(far * 0.9, 11),
+              iR = grnd(far * 0.9, -11);
+            g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
+            g.addColorStop(0, 'rgba(255,244,206,' + (0.27 * I).toFixed(3) + ')');
+            g.addColorStop(0.7, 'rgba(255,238,190,' + (0.09 * I).toFixed(3) + ')');
+            g.addColorStop(1, 'rgba(255,238,190,0)');
+            gctx.fillStyle = g;
+            gctx.beginPath();
+            gctx.moveTo(nL[0], nL[1]);
+            gctx.lineTo(iL[0], iL[1]);
+            gctx.lineTo(iR[0], iR[1]);
+            gctx.lineTo(nR[0], nR[1]);
+            gctx.closePath();
+            gctx.fill();
+            // 3) hot pool on the ground ~16u ahead, squashed to lie flat on the tilt
+            const hot = grnd(16, 0);
+            const hr = 17 * blo;
+            gctx.translate(hot[0], hot[1]);
+            gctx.scale(1, T_CT);
+            const hg = gctx.createRadialGradient(0, 0, 0, 0, 0, hr);
+            hg.addColorStop(0, 'rgba(255,248,216,' + (0.52 * I).toFixed(3) + ')');
+            hg.addColorStop(0.5, 'rgba(255,238,190,' + (0.18 * I).toFixed(3) + ')');
+            hg.addColorStop(1, 'rgba(255,238,190,0)');
+            gctx.fillStyle = hg;
+            gctx.beginPath();
+            gctx.arc(0, 0, hr, 0, 6.283);
             gctx.fill();
             gctx.restore();
           }
