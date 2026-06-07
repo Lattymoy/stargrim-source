@@ -700,6 +700,15 @@
                   cr += (ROCK[0] - cr) * rock;
                   cg += (ROCK[1] - cg) * rock;
                   cb += (ROCK[2] - cb) * rock;
+                  // rock texture: world-locked mottle + faint height strata so faces read as
+                  // stone, not a flat fill. Value-only, faded in by the rock weight.
+                  const grain = vnoise(wx * 0.16, wy * 0.16, 87);
+                  const strata = vnoise(wx * 0.05, wz * 0.2, 93);
+                  const tex = 0.82 + grain * 0.3 + (strata - 0.5) * 0.16;
+                  const tm = 1 + (tex - 1) * rock;
+                  cr *= tm;
+                  cg *= tm;
+                  cb *= tm;
                 }
               }
               const litness = shf < 1 ? 0 : diff;
