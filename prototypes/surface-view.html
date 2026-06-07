@@ -947,28 +947,41 @@
           gctx.fill();
           gctx.restore();
         }
-        // ── headlights: warm beam pool cast on the ground ahead; fades in as sun drops ──
+        // ── headlights: forward beam cone on the ground, starting at the front bumper ──
         const chh = Math.cos(buggy.heading),
           shh = Math.sin(buggy.heading);
         const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
         if (hlOn > 0.02) {
-          const fwd = 15;
-          const gx = buggy.x + chh * fwd,
-            gy = buggy.y + shh * fwd;
-          const px = projX(gx),
-            py = projY(gy, elevAt(gx, gy)) - liftPx;
+          const px = -shh,
+            py = chh; // lateral (perpendicular to heading)
+          const beamPt = (d, lat) => {
+            const wx = buggy.x + chh * d + px * lat,
+              wy = buggy.y + shh * d + py * lat;
+            return [projX(wx), projY(wy, elevAt(wx, wy))];
+          };
+          const near = 13,
+            far = 48,
+            wN = 5,
+            wF = 17;
+          const nL = beamPt(near, wN),
+            nR = beamPt(near, -wN),
+            fL = beamPt(far, wF),
+            fR = beamPt(far, -wF),
+            a0 = beamPt(near, 0),
+            a1 = beamPt(far, 0);
           gctx.save();
           gctx.globalCompositeOperation = 'lighter';
-          gctx.translate(px, py);
-          gctx.rotate(Math.atan2(shh * T_CT, chh));
-          gctx.scale(1.95, 0.58);
-          const grd = gctx.createRadialGradient(0, 0, 0, 0, 0, 24);
-          grd.addColorStop(0, 'rgba(255,238,186,' + (0.4 * hlOn).toFixed(3) + ')');
-          grd.addColorStop(0.5, 'rgba(255,236,180,' + (0.18 * hlOn).toFixed(3) + ')');
-          grd.addColorStop(1, 'rgba(255,236,180,0)');
-          gctx.fillStyle = grd;
+          const g = gctx.createLinearGradient(a0[0], a0[1], a1[0], a1[1]);
+          g.addColorStop(0, 'rgba(255,240,190,' + (0.34 * hlOn).toFixed(3) + ')');
+          g.addColorStop(0.55, 'rgba(255,236,180,' + (0.14 * hlOn).toFixed(3) + ')');
+          g.addColorStop(1, 'rgba(255,236,180,0)');
+          gctx.fillStyle = g;
           gctx.beginPath();
-          gctx.arc(0, 0, 24, 0, 6.283);
+          gctx.moveTo(nL[0], nL[1]);
+          gctx.lineTo(fL[0], fL[1]);
+          gctx.lineTo(fR[0], fR[1]);
+          gctx.lineTo(nR[0], nR[1]);
+          gctx.closePath();
           gctx.fill();
           gctx.restore();
         }
