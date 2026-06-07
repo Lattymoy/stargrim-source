@@ -32,6 +32,7 @@ import {
   REST,
   userPalette,
 } from '../crew-rig.mjs';
+import { Sfx } from '../starfarer/synth.js';
 import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { gameClock } from './gameClock.js';
@@ -607,6 +608,7 @@ export class SurfaceScene extends Scene {
     ];
     function fire() {
       fireTime = Date.now() / 1000;
+      Sfx.bolt();
       shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_FIRE); // recoil punch
       const z = pose.zoom;
       const ox = lastEject.x,
@@ -915,6 +917,7 @@ export class SurfaceScene extends Scene {
       reloading = true;
       reloadStart = Date.now() / 1000;
       magDropped = false;
+      Sfx.reload();
     }
     function reloadPose(t) {
       const rl = RELOAD[curWeapon().key];
@@ -1154,7 +1157,9 @@ export class SurfaceScene extends Scene {
       if (w.melee) {
         // Pick one of the swings at random so repeated strikes vary
         // (slash / thrust / overhead / rising).
-        startAttack(Math.floor(Math.random() * MELEE_ATTACKS.length));
+        const swing = Math.floor(Math.random() * MELEE_ATTACKS.length);
+        startAttack(swing);
+        Sfx.melee(swing);
         target.e.hp -= w.dmg;
       } else {
         w.ammo -= 1;
