@@ -536,6 +536,7 @@
         terCtx.fillStyle = 'rgb(' + HZ[0] + ',' + HZ[1] + ',' + HZ[2] + ')';
         terCtx.fillRect(0, 0, TBW, TBH);
         depthBuf.fill(-1e9); // sky/far: never occludes the rover
+        heightBuf.fill(-1e9);
         const HORs = HORIZON / RS,
           CTs = T_CT / RS,
           HS = T_HS / RS;
@@ -608,7 +609,10 @@
               if (sY < 0) sY = 0;
               terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
               terCtx.fillRect(sx, sY, 1, yhigh - sY);
-              for (let yy = sY; yy < yhigh; yy++) depthBuf[yy * TBW + sx] = relY;
+              for (let yy = sY; yy < yhigh; yy++) {
+                depthBuf[yy * TBW + sx] = relY;
+                heightBuf[yy * TBW + sx] = wz;
+              }
               yhigh = sY;
             }
             prevWz = wz;
@@ -641,20 +645,25 @@
       const RS = 3; // terrain render scale (1/3-res voxel pass, upscaled)
       const terBuf = document.createElement('canvas');
       const terCtx = terBuf.getContext('2d');
-      let depthBuf = null; // per terrain pixel: world relY of the frontmost column (for rover occlusion)
+      let depthBuf = null; // per terrain pixel: world relY of the frontmost column (occlusion depth)
+      let heightBuf = null; // per terrain pixel: world height (wz) of the frontmost column
       terCtx.imageSmoothingEnabled = false;
       // ── depth occlusion (shared by every rover-attached layer) ──
-      // depthBuf holds the frontmost terrain's world relY per terrain pixel. An element at
-      // world relY is hidden where terrain there is nearer (depthBuf > relY).
-      function occluded(sx, sy, relY) {
+      // An element at world depth relY / base height baseH is hidden where terrain is both
+      // NEARER (depthBuf > relY) and genuinely HIGHER than the element's base (heightBuf >
+      // baseH + margin) -- a real rim. Gentle undulations at ~the same height never occlude,
+      // which keeps the vehicle stable on open ground instead of flickering.
+      const HOCC = 4; // height a rim must exceed the element's base by, to occlude (world units)
+      function occluded(sx, sy, relY, baseH) {
         const tx = (sx / RS) | 0,
           ty = (sy / RS) | 0;
         if (tx < 0 || ty < 0 || tx >= terBuf.width || ty >= terBuf.height) return false;
-        return depthBuf[ty * terBuf.width + tx] > relY + 1.5;
+        const i = ty * terBuf.width + tx;
+        return depthBuf[i] > relY + 1.5 && heightBuf[i] > baseH + HOCC;
       }
-      // blit a rover-attached buffer, clearing each column where nearer terrain's crest cuts
-      // in (so the rover / its shadow sink behind a near rim). No clip, no frame readback.
-      function depthClipDraw(buf, destX, destY, dW, dH, relY, contactSY) {
+      // blit a rover-attached buffer, clearing each column from the crest of any nearer+higher
+      // terrain down. No clip, no frame readback.
+      function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH) {
         const bw = buf.width,
           bh = buf.height;
         const TBWp = terBuf.width,
@@ -662,20 +671,20 @@
         const bottom = destY + dH;
         const scanRows = Math.min(TBHp, ((bottom / RS) | 0) + 1);
         const bctx = buf.getContext('2d');
+        const dThresh = relY + 1.5,
+          hThresh = baseH + HOCC;
         for (let rx = 0; rx < bw; rx++) {
           const fx = destX + (((rx * dW) / bw) | 0);
           if (fx < 0 || fx >= BW) continue;
           const tx = (fx / RS) | 0;
           let crest = bottom;
           for (let ty = 0; ty < scanRows; ty++) {
-            if (depthBuf[ty * TBWp + tx] > relY + 1.5) {
+            const i = ty * TBWp + tx;
+            if (depthBuf[i] > dThresh && heightBuf[i] > hThresh) {
               crest = ty * RS;
               break;
             }
           }
-          // only a rim rising clearly ABOVE the ground-contact line occludes; a deadzone keeps
-          // the borderline foreground floor from toggling the clip frame-to-frame (flicker).
-          if (crest >= contactSY - 6) crest = bottom;
           if (crest < bottom) {
             const lc = Math.max(0, (((crest - destY) * bh) / dH) | 0);
             if (lc < bh) bctx.clearRect(rx, lc, 1, bh - lc);
@@ -1014,9 +1023,10 @@
                 py = Math.cos(tk.h);
               const gx = tk.x + px * TY * side,
                 gy = tk.y + py * TY * side;
+              const eh = elevAt(gx, gy);
               const sx = projX(gx),
-                sy = projY(gy, elevAt(gx, gy));
-              if (occluded(sx, sy, gy - cam.y)) {
+                sy = projY(gy, eh);
+              if (occluded(sx, sy, gy - cam.y, eh)) {
                 prev = null;
                 continue;
               }
@@ -1042,7 +1052,8 @@
           for (let i = 0; i < tracks.length; i += 2) {
             const t = tracks[i];
             if (t.brk || !visible(t.x, t.y)) continue;
-            if (occluded(projX(t.x), projY(t.y, elevAt(t.x, t.y)), t.y - cam.y)) continue;
+            const teh = elevAt(t.x, t.y);
+            if (occluded(projX(t.x), projY(t.y, teh), t.y - cam.y, teh)) continue;
             const px = -Math.sin(t.h),
               py = Math.cos(t.h);
             for (const side of [1, -1]) {
@@ -1063,9 +1074,10 @@
         for (const pd of dust) {
           const k = 1 - pd.age / pd.life;
           if (k <= 0) continue;
+          const eg = elevAt(pd.x, pd.y);
           const sx = Math.round(projX(pd.x)),
-            sy = Math.round(projY(pd.y, elevAt(pd.x, pd.y) + pd.z));
-          if (occluded(sx, sy, pd.y - cam.y)) continue; // hidden behind nearer terrain
+            sy = Math.round(projY(pd.y, eg + pd.z));
+          if (occluded(sx, sy, pd.y - cam.y, eg + pd.z)) continue; // hidden behind a nearer rim
           const c = pd.col;
           const ph = pd.seed || 0;
           if (pd.ember) {
@@ -1159,7 +1171,7 @@
             sbw,
             sbh,
             buggy.y - cam.y,
-            groundSY,
+            gzr,
           );
           gctx.globalAlpha = 1;
         }
@@ -1223,7 +1235,7 @@
           const nMidX = (nL[0] + nR[0]) / 2,
             nMidY = (nL[1] + nR[1]) / 2;
           const fMid = grnd(far, 0);
-          if (!occluded(nMidX, nMidY, buggy.y - cam.y)) {
+          if (!occluded(nMidX, nMidY, buggy.y - cam.y, gzr)) {
             gctx.save();
             gctx.globalCompositeOperation = 'lighter';
             const g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
@@ -1260,15 +1272,7 @@
         {
           const destX = Math.round(sgx - w2 / 2);
           const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / rbh));
-          depthClipDraw(
-            roverBuf,
-            destX,
-            destY,
-            Math.round(w2),
-            Math.round(h2),
-            buggy.y - cam.y,
-            groundSY - liftPx,
-          );
+          depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), buggy.y - cam.y, gzr);
         }
 
         // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
@@ -1287,7 +1291,7 @@
           };
           const glow = (x, y, rad, rgb, a) => {
             if (a <= 0.012) return;
-            if (occluded(x, y, lampRelY)) return; // hidden behind nearer terrain
+            if (occluded(x, y, lampRelY, gzr)) return; // hidden behind a nearer rim
             const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
             g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
             g.addColorStop(1, 'rgba(' + rgb + ',0)');
@@ -1462,6 +1466,7 @@
         terBuf.width = Math.ceil(BW / RS);
         terBuf.height = Math.ceil(BH / RS);
         depthBuf = new Float32Array(terBuf.width * terBuf.height);
+        heightBuf = new Float32Array(terBuf.width * terBuf.height);
         gctx.imageSmoothingEnabled = false;
       }
       window.addEventListener('resize', resize);
