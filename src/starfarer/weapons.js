@@ -573,25 +573,29 @@ function drawMuzzleGlow(mx, my, aimDeg, env, z) {
   const aR = (aimDeg * Math.PI) / 180,
     c = Math.cos(aR),
     s = Math.sin(aR);
-  const core = ENERGY.core,
-    mid = ENERGY.hot,
-    tip = ENERGY.mid;
+  const a = Math.max(0, Math.min(1, env));
+  const rg = (al) => `rgba(35,96,127,${(al * a).toFixed(3)})`;
+  const rh = (al) => `rgba(189,243,255,${(al * a).toFixed(3)})`;
   withRigTransform((ctx) => {
     const px = (fx, fy, col) =>
       worldPx(ctx, Math.round(mx + (fx * c - fy * s)), Math.round(my + (fx * s + fy * c)), col, z);
-    px(0, 0, core);
-    px(1, 0, core);
-    if (env > 0.25) {
-      px(2, 0, mid);
-      px(1, 1, mid);
-      px(1, -1, mid);
-    }
-    if (env > 0.55) {
-      px(3, 0, tip);
-      px(2, 1, tip);
-      px(2, -1, tip);
-      px(0, 1, mid);
-      px(0, -1, mid);
+    // hot core
+    px(0, 0, ENERGY.core);
+    px(1, 0, ENERGY.core);
+    // inner bloom
+    px(2, 0, rh(0.95));
+    px(0, 1, rh(0.8));
+    px(0, -1, rh(0.8));
+    px(1, 1, rh(0.7));
+    px(1, -1, rh(0.7));
+    // outer halo (reach scales with env)
+    if (a > 0.4) {
+      px(3, 0, rg(0.85));
+      px(2, 1, rg(0.6));
+      px(2, -1, rg(0.6));
+      px(-1, 0, rg(0.5));
+      px(0, 2, rg(0.45));
+      px(0, -2, rg(0.45));
     }
   });
 }
@@ -606,13 +610,25 @@ function drawBolts(t, z) {
       const m = Math.hypot(b.vx, b.vy) || 1;
       const ux = b.vx / m,
         uy = b.vy / m;
-      // bright head, dimmer tail
-      worldPx(ctx, Math.round(bx), Math.round(by), ENERGY.core, z);
-      worldPx(ctx, Math.round(bx - ux), Math.round(by - uy), ENERGY.hot, z);
-      worldPx(ctx, Math.round(bx - ux * 2), Math.round(by - uy * 2), ENERGY.mid, z);
-      // perpendicular glow at the head
-      worldPx(ctx, Math.round(bx - uy), Math.round(by + ux), ENERGY.glow, z);
-      worldPx(ctx, Math.round(bx + uy), Math.round(by - ux), ENERGY.glow, z);
+      const nx = -uy,
+        ny = ux;
+      const pulse = 0.85 + 0.15 * Math.sin(tt * 60);
+      // fading comet trail behind the head
+      const trail = [
+        { k: 0, c: ENERGY.core },
+        { k: 1, c: ENERGY.hot },
+        { k: 2, c: ENERGY.mid },
+        { k: 3, c: `rgba(134,230,243,${(0.55 * pulse).toFixed(3)})` },
+        { k: 4, c: 'rgba(35,96,127,0.40)' },
+        { k: 5, c: 'rgba(35,96,127,0.22)' },
+      ];
+      for (const tr of trail)
+        worldPx(ctx, Math.round(bx - ux * tr.k), Math.round(by - uy * tr.k), tr.c, z);
+      // bright nose + lateral halo
+      worldPx(ctx, Math.round(bx + ux), Math.round(by + uy), ENERGY.hot, z);
+      const halo = `rgba(189,243,255,${(0.7 * pulse).toFixed(3)})`;
+      worldPx(ctx, Math.round(bx + nx), Math.round(by + ny), halo, z);
+      worldPx(ctx, Math.round(bx - nx), Math.round(by - ny), halo, z);
     }
   });
 }
@@ -623,20 +639,28 @@ function drawBeam(mx, my, aimDeg, prog, z) {
   const nx = -s,
     ny = c;
   const LEN = 64;
-  const flick = 0.7 + 0.3 * Math.abs(Math.sin(prog * 36));
-  const glow = `rgba(134,230,243,${(0.45 * flick).toFixed(3)})`;
-  const hot = `rgba(189,243,255,${(0.85 * flick).toFixed(3)})`;
+  const flick = 0.78 + 0.22 * Math.abs(Math.sin(prog * 40));
   withRigTransform((ctx) => {
     for (let d = 0; d <= LEN; d++) {
+      const fall = Math.max(0, 1 - d / (LEN * 1.4)); // dim toward the far end
       const bx = mx + c * d,
         by = my + s * d;
-      worldPx(ctx, Math.round(bx + nx), Math.round(by + ny), glow, z);
-      worldPx(ctx, Math.round(bx - nx), Math.round(by - ny), glow, z);
-      worldPx(ctx, Math.round(bx), Math.round(by), ENERGY.core, z);
+      const ig = (0.55 * flick * fall).toFixed(3);
+      const og = (0.28 * flick * fall).toFixed(3);
+      if (d < LEN * 0.6) {
+        worldPx(ctx, Math.round(bx + nx * 2), Math.round(by + ny * 2), `rgba(35,96,127,${og})`, z);
+        worldPx(ctx, Math.round(bx - nx * 2), Math.round(by - ny * 2), `rgba(35,96,127,${og})`, z);
+      }
+      worldPx(ctx, Math.round(bx + nx), Math.round(by + ny), `rgba(134,230,243,${ig})`, z);
+      worldPx(ctx, Math.round(bx - nx), Math.round(by - ny), `rgba(134,230,243,${ig})`, z);
+      const core = d < LEN * 0.9 ? ENERGY.core : `rgba(255,255,255,${fall.toFixed(3)})`;
+      worldPx(ctx, Math.round(bx), Math.round(by), core, z);
     }
-    for (let d = 0; d <= 6; d++) {
-      worldPx(ctx, Math.round(mx + c * d + nx), Math.round(my + s * d + ny), hot, z);
-      worldPx(ctx, Math.round(mx + c * d - nx), Math.round(my + s * d - ny), hot, z);
+    // muzzle bloom
+    const bloom = `rgba(189,243,255,${(0.9 * flick).toFixed(3)})`;
+    for (let d = -1; d <= 4; d++) {
+      worldPx(ctx, Math.round(mx + c * d + nx), Math.round(my + s * d + ny), bloom, z);
+      worldPx(ctx, Math.round(mx + c * d - nx), Math.round(my + s * d - ny), bloom, z);
     }
   });
 }
