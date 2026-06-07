@@ -565,10 +565,7 @@ export class SurfaceScene extends Scene {
     // ════════════════════════════════════════════════════════════
     const FLOOR_Y = 0;
     const CASING_G = -55;
-    const MAX_CASINGS = 30;
-    const casings = [];
     let fireTime = -999;
-    let lastEject = { x: 0, y: 0 };
     let lastMuzzle = { x: 0, y: 0 }; // barrel-tip local rig-units (bullet spawn)
     const bullets = []; // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
     let aimSmooth = 0; // smoothed gun aim angle (deg), tracks locked target
@@ -601,53 +598,18 @@ export class SurfaceScene extends Scene {
         [1, 0, 1],
       ],
     ];
-    const CASING_PX = [
-      { dx: -1, dy: 0, c: '#efce6f' },
-      { dx: 0, dy: 0, c: '#d8b24e' },
-      { dx: 1, dy: 0, c: '#9c7c2c' },
-    ];
     function fire() {
       fireTime = Date.now() / 1000;
       Sfx.bolt();
       shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_FIRE); // recoil punch
-      const z = pose.zoom;
-      const ox = lastEject.x,
-        oy = lastEject.y;
-      const vx = Math.random() * 5.5 - 2;
-      const vy = 6 + Math.random() * 5;
-      const a = 0.5 * CASING_G,
-        b = vy,
-        cc = oy - FLOOR_Y;
-      const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
-      // World-anchor: px0 is the world-x of the eject point (the
-      // local rig-unit offset ox is converted to world-x via the
-      // facing + zoom), depth is the player's corridor Y at spawn.
-      // The casing then stays fixed in world space and scrolls with
-      // the camera as the player moves on (no groundScroll drift).
-      casings.push({
-        spawnT: fireTime,
-        px0: player.x + facing * ox * z,
-        depth: player.y,
-        ox,
-        oy,
-        vx,
-        vy,
-        tLand,
-        xLand: ox + vx * tLand,
-        facing,
-        spinRate: (9 + Math.random() * 9) * (Math.random() < 0.5 ? -1 : 1),
-        spinPhase: Math.random() * Math.PI * 2,
-        restAng: (Math.random() - 0.5) * 0.5,
-      });
-      if (casings.length > MAX_CASINGS) casings.shift();
     }
     function drawMuzzleFlash(mx, my, aimDeg, env, z) {
       const aR = (aimDeg * Math.PI) / 180,
         c = Math.cos(aR),
         s = Math.sin(aR);
-      const core = '#fff7d0',
-        mid = '#ffd24f',
-        tip = '#ff8a2a';
+      const core = '#ffffff',
+        mid = '#bdf3ff',
+        tip = '#86e6f3';
       ctx.save();
       ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
       ctx.scale(FACING, 1);
@@ -671,43 +633,6 @@ export class SurfaceScene extends Scene {
         px(0, -1, mid);
       }
       ctx.restore();
-    }
-    function drawCasings(t, z) {
-      for (const c of casings) {
-        const tt = t - c.spawnT;
-        if (tt < 0) continue;
-        // cx = local horizontal travel (rig-units from the eject
-        // point); cy = height above the floor. The eject point is
-        // pinned in world space at (px0, depth), so the casing is
-        // projected through the camera each frame.
-        let cx, cy, ang;
-        if (tt < c.tLand) {
-          cx = c.ox + c.vx * tt;
-          cy = c.oy + c.vy * tt + 0.5 * CASING_G * tt * tt;
-          ang = c.spinPhase + c.spinRate * tt;
-        } else {
-          cx = c.xLand;
-          cy = FLOOR_Y;
-          ang = c.restAng;
-        }
-        const baseY = sy(c.depth);
-        const ca = Math.cos(ang),
-          sa = Math.sin(ang);
-        for (const px of CASING_PX) {
-          const rx = px.dx * ca - px.dy * sa;
-          const ry = px.dx * sa + px.dy * ca;
-          // World-x of this pixel: eject world-x + local offset
-          // (cx + rx) flipped by the spawn facing, scaled to world.
-          const worldX = c.px0 + c.facing * (cx + rx - c.ox) * z;
-          ctx.fillStyle = px.c;
-          ctx.fillRect(
-            sx(worldX),
-            baseY - Math.floor((cy + ry + 1) * z),
-            Math.ceil(z),
-            Math.ceil(z),
-          );
-        }
-      }
     }
 
     // ════════════════════════════════════════════════════════════
@@ -3968,7 +3893,6 @@ export class SurfaceScene extends Scene {
         as = Math.sin(aR);
       const gripWX = gunArm.hand.x + T.gripOffX;
       const gripWY = gunArm.hand.y + T.gripOffY;
-      lastEject = { x: gripWX + (1.5 * ac - 1.5 * as), y: gripWY + (1.5 * as + 1.5 * ac) };
 
       // Reload: eject the old mag once, early; hide the gun mag until seated.
       if (reloading && !magDropped && (t - reloadStart) / RELOAD[w.key].dur >= RELEASE_T) {
@@ -4152,7 +4076,7 @@ export class SurfaceScene extends Scene {
         dy /= len;
         // Detailed pixel bullet: white-hot tip tapering to an orange
         // tail, blocks stepped backward by one pixel-unit along -dir.
-        const body = ['#fffbe6', '#ffe79a', '#ffc24f', '#ff8a2a'];
+        const body = ['#ffffff', '#bdf3ff', '#86e6f3', '#23607f'];
         for (let i = 0; i < body.length; i++) {
           ctx.fillStyle = body[i];
           ctx.fillRect(headX - Math.round(dx * i * z), headY - Math.round(dy * i * z), blk, blk);
@@ -4160,7 +4084,7 @@ export class SurfaceScene extends Scene {
         // Bright muzzle-side spark on the first couple frames so the
         // round visibly leaves the barrel.
         if (p < 0.25) {
-          ctx.fillStyle = '#fffbe6';
+          ctx.fillStyle = '#bdf3ff';
           ctx.fillRect(Math.round(s0x), Math.round(s0y), blk, blk);
         }
       }
@@ -4185,7 +4109,6 @@ export class SurfaceScene extends Scene {
       // on the floor BEHIND the actors, so the player + enemies walk
       // OVER it rather than it overlapping them.
       const litterT = Date.now() / 1000;
-      drawCasings(litterT, pose.zoom);
       drawDroppedMags(litterT, pose.zoom);
       // depth-sort actors (player + enemies) back-to-front by corridor Y
       const actors = enemies.filter((e) => !e.dead).map((e) => ({ kind: 'e', y: e.y, e }));
