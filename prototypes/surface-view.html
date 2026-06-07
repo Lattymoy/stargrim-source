@@ -421,6 +421,10 @@
       let barrenAmt = 0; // set per planet in updateSurface (1 on the peaks feature)
       const PEAK_H = 64, // mountain ranges rise up to ~this above the flatland
         PIT_D = 56; // pits / caverns drop up to ~this below
+      // exposed rock tone for steep BARREN faces (cool grey vs the warm tan dust on the flats)
+      const ROCK = [96, 92, 98],
+        ROCK_LO = 0.45, // slope where rock starts (flats below this stay dust)
+        ROCK_HI = 1.1; // slope at which faces are full rock
       // smoothstep [a,b]
       function ss(a, b, x) {
         let t = (x - a) / (b - a);
@@ -685,6 +689,19 @@
               let bi = (lum * 5.99) | 0;
               if (bi > 5) bi = 5;
               const c = ramp[bi];
+              let cr = c[0],
+                cg = c[1],
+                cb = c[2];
+              // slope-based rock vs dust: steep BARREN faces (ridges, cliffs, pit walls) read as
+              // exposed rock; flats stay dusty. Lighting still applies on top.
+              if (barrenAmt > 0) {
+                const rock = ss(ROCK_LO, ROCK_HI, Math.hypot(dzx, dzy));
+                if (rock > 0) {
+                  cr += (ROCK[0] - cr) * rock;
+                  cg += (ROCK[1] - cg) * rock;
+                  cb += (ROCK[2] - cb) * rock;
+                }
+              }
               const litness = shf < 1 ? 0 : diff;
               const tr = (shR + (ltR - shR) * litness) * bright;
               const tg = (shG + (ltG - shG) * litness) * bright;
@@ -694,9 +711,9 @@
               let ao = 1;
               if (cvEff < 0) ao = 0.62 + 0.38 * Math.max(0, 1 + cvEff * 0.05);
               else if (cvEff > 0.6) ao = Math.min(1.06, 1 + cvEff * 0.012);
-              let R = c[0] * tr * ao,
-                G = c[1] * tg * ao,
-                B = c[2] * tb * ao;
+              let R = cr * tr * ao,
+                G = cg * tg * ao,
+                B = cb * tb * ao;
               if (relY < 0) {
                 let fogT = -relY * FOGINV;
                 if (fogT > 1) fogT = 1;
