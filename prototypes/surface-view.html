@@ -77,12 +77,64 @@
       .btnrow button:active {
         background: #243246;
       }
+      .todrow {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 64px;
+        z-index: 6;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .todrow #todlab {
+        color: #ffd27a;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        min-width: 38px;
+        text-align: right;
+        background: rgba(8, 11, 16, 0.72);
+        border-radius: 4px;
+        padding: 2px 4px;
+      }
+      .todrow input[type='range'] {
+        flex: 1;
+        height: 26px;
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+      }
+      .todrow input[type='range']::-webkit-slider-runnable-track {
+        height: 6px;
+        background: #2a2e3a;
+        border-radius: 3px;
+      }
+      .todrow input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        margin-top: -10px;
+        border-radius: 50%;
+        background: #e8c46a;
+        border: 2px solid #11131a;
+      }
+      .todrow input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #e8c46a;
+        border: 2px solid #11131a;
+      }
     </style>
   </head>
   <body>
     <canvas id="view"></canvas>
     <div id="hud">
       <span class="tag"><b id="ptag">—</b> · <span id="coord">0,0</span></span>
+    </div>
+    <div class="todrow">
+      <input id="todSlider" type="range" min="0" max="1000" value="320" />
+      <span id="todlab">06:00</span>
     </div>
     <div class="btnrow">
       <button id="jumpBtn">JUMP ⤒</button>
@@ -152,7 +204,6 @@
           flora: ['#3a1846', '#54286e', '#7a3a9c', '#cc84e4'],
         },
       ];
-      const SUN = { x: -0.7, y: -0.7 };
       const TILE = 96; // world texels per tile
 
       // ── seeded rng + value-noise (world-anchored, seamless across tiles) ──
@@ -273,6 +324,39 @@
       let HORIZON = 0; // rover's screen line; set in resize
       const T_CT = Math.cos(0.92), // terrain tilt (matches the rover's own 3/4 angle)
         T_HS = 1.25; // elevation -> screen px (relief strength)
+      // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
+      let tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
+      const SUN = {
+        dir: [0, 0, 1],
+        az: 0,
+        el: 1,
+        day: 1,
+        intensity: 1,
+        ambient: 0.3,
+        lightCol: [255, 255, 255],
+        skyCol: [18, 20, 30],
+      };
+      function computeSun() {
+        const t = tod < 0 ? 0 : tod > 1 ? 1 : tod;
+        const day = Math.sin(t * Math.PI);
+        SUN.day = day;
+        const el = 0.12 + day * 1.26;
+        const az = (t - 0.5) * 2.1;
+        const ce = Math.cos(el),
+          se = Math.sin(el);
+        SUN.dir = [Math.cos(az) * ce, Math.sin(az) * ce, se];
+        SUN.az = az;
+        SUN.el = el;
+        SUN.intensity = 0.5 + 0.6 * day;
+        SUN.ambient = 0.2 + 0.16 * day;
+        SUN.lightCol = [255, (160 + 95 * day) | 0, (110 + 140 * day) | 0];
+        const w = 1 - day;
+        SUN.skyCol = [
+          (16 + 46 * w) | 0,
+          (20 + 22 * w + 10 * day) | 0,
+          (32 + 10 * w + 24 * day) | 0,
+        ];
+      }
 
       // ── project a world point (wx,wy,wz) to frame space ──
       function projX(wx) {
@@ -286,12 +370,24 @@
         const TBW = terBuf.width,
           TBH = terBuf.height;
         const ramp = PLANETS[planetIdx].ramp.map(hex);
-        const sun = [-0.45, -0.5, 0.74];
-        const sl = Math.hypot(sun[0], sun[1], sun[2]);
-        sun[0] /= sl;
-        sun[1] /= sl;
-        sun[2] /= sl;
-        terCtx.fillStyle = 'rgb(' + ramp[0][0] + ',' + ramp[0][1] + ',' + ramp[0][2] + ')';
+        const dir = SUN.dir,
+          amb = SUN.ambient,
+          inten = SUN.intensity,
+          day = SUN.day;
+        const w = 1 - day;
+        const ltR = 1 + 0.2 * w,
+          ltG = 1 - 0.03 * w,
+          ltB = 1 - 0.34 * w;
+        const shR = 0.88,
+          shG = 0.93,
+          shB = 1.12;
+        const horiz = Math.hypot(dir[0], dir[1]) || 1e-4;
+        const sux = dir[0] / horiz,
+          suy = dir[1] / horiz;
+        const tanEl = dir[2] / horiz;
+        const flat = dir[2]; // diffuse on flat ground (relief reference)
+        const bright = 0.6 + 0.4 * day; // overall brightness: dusk dimmer
+        terCtx.fillStyle = 'rgb(' + SUN.skyCol[0] + ',' + SUN.skyCol[1] + ',' + SUN.skyCol[2] + ')';
         terCtx.fillRect(0, 0, TBW, TBH);
         const HORs = HORIZON / RS,
           CTs = T_CT / RS,
@@ -309,16 +405,41 @@
             const wz = elevAt(wx, wy);
             let sY = (HORs + relY * CTs - (wz - camZ) * HS) | 0;
             if (sY < yhigh) {
-              const dzy = (prevWz - wz) / step;
               const dzx = (elevAt(wx + e, wy) - wz) / e;
+              const dzy = (prevWz - wz) / step;
               const nl = Math.hypot(dzx, dzy, 1);
-              let sh = (-dzx * sun[0] - dzy * sun[1] + sun[2]) / nl;
-              sh = sh < 0 ? 0 : sh > 1 ? 1 : sh;
-              let bi = (sh * 5.3) | 0;
+              let diff = (-dzx * dir[0] - dzy * dir[1] + dir[2]) / nl;
+              if (diff < 0) diff = 0;
+              let shf = 1;
+              if (tanEl < 2.2) {
+                let md = 4;
+                for (let k = 0; k < 4; k++) {
+                  if (elevAt(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
+                    shf = 0.4;
+                    break;
+                  }
+                  md += 6 + k * 5;
+                }
+              }
+              let lum = (0.52 + (diff - flat) * 2.0) * shf;
+              if (shf < 1 && lum > 0.28) lum = 0.28;
+              if (lum < 0) lum = 0;
+              if (lum > 1) lum = 1;
+              let bi = (lum * 5.99) | 0;
               if (bi > 5) bi = 5;
               const c = ramp[bi];
+              const litness = shf < 1 ? 0 : diff;
+              const tr = (shR + (ltR - shR) * litness) * bright;
+              const tg = (shG + (ltG - shG) * litness) * bright;
+              const tb = (shB + (ltB - shB) * litness) * bright;
+              let R = (c[0] * tr) | 0,
+                G = (c[1] * tg) | 0,
+                B = (c[2] * tb) | 0;
+              if (R > 255) R = 255;
+              if (G > 255) G = 255;
+              if (B > 255) B = 255;
               if (sY < 0) sY = 0;
-              terCtx.fillStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+              terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
               terCtx.fillRect(sx, sY, 1, yhigh - sY);
               yhigh = sY;
             }
@@ -330,7 +451,6 @@
         gctx.imageSmoothingEnabled = false;
         gctx.drawImage(terBuf, 0, 0, TBW, TBH, 0, 0, BW, BH);
       }
-
       // ── buggy: side-profile, ground-up redesign for this scale ──
       const BUG = {
         frame: ['#1d1e24', '#3a3d45', '#5a5f6b', '#7e8694'],
@@ -442,6 +562,7 @@
       function loop(t) {
         const dt = Math.min(50, t - last) / 1000;
         last = t;
+        computeSun();
 
         const ACCEL = 280,
           MAX = 150,
@@ -598,9 +719,23 @@
         const groundSY = projY(buggy.y, gzr);
         const liftPx = Math.max(0, buggy.z - gzr) * T_HS;
         const shK = 1 / (1 + (liftPx / T_HS) * 0.12);
-        gctx.fillStyle = 'rgba(0,0,0,' + (0.34 * shK).toFixed(3) + ')';
-        gctx.beginPath();
-        gctx.ellipse(sgx, groundSY + 1, 9 * shK, 2.6 * shK, 0, 0, 6.283);
+        {
+          const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
+          const asx = -SUN.dir[0] / hz,
+            asy = -SUN.dir[1] / hz; // ground direction away from the sun
+          const ang = Math.atan2(asy * T_CT, asx); // into screen space (y foreshortened)
+          const tEl = SUN.dir[2] / hz;
+          const shLen = 8 * (1 + 0.85 / Math.max(0.2, tEl)); // longer when the sun is low
+          const shA = 0.42 * Math.max(0.22, Math.min(1, tEl * 1.5)) * shK;
+          gctx.save();
+          gctx.translate(sgx, groundSY + 1);
+          gctx.rotate(ang);
+          gctx.fillStyle = 'rgba(8,10,20,' + shA.toFixed(3) + ')';
+          gctx.beginPath();
+          gctx.ellipse(shLen * 0.42, 0, shLen * 0.55, 2.7 * shK, 0, 0, 6.283);
+          gctx.fill();
+          gctx.restore();
+        }
         gctx.fill();
         if (buggy.air && buggy.vz > -6) {
           const fi = Math.max(0, Math.min(1, (buggy.vz + 6) / (JUMP_V + 6)));
@@ -638,7 +773,7 @@
           roll: buggy.roll,
           susp: buggy.susp,
           scale: ROVER_SCALE,
-          sun: 55,
+          sun: (SUN.az * 180) / Math.PI,
           bands: 4,
           anchorY: ROVER_ANCHOR,
         });
@@ -773,6 +908,20 @@
       window.addEventListener('resize', resize);
       resize();
       document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
+      const todSlider = document.getElementById('todSlider');
+      const todlab = document.getElementById('todlab');
+      function updTodLabel() {
+        const mins = Math.round(tod * 24 * 60);
+        const hh = String(Math.floor(mins / 60) % 24).padStart(2, '0');
+        const mm = String(mins % 60).padStart(2, '0');
+        todlab.textContent = hh + ':' + mm;
+      }
+      todSlider.oninput = () => {
+        tod = +todSlider.value / 1000;
+        updTodLabel();
+      };
+      updTodLabel();
+      computeSun();
       buggy.z = elevAt(0, 0);
       buggy.prevGz = buggy.z;
       camZ = buggy.z;
