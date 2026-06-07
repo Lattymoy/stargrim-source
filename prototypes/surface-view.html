@@ -673,9 +673,9 @@
               break;
             }
           }
-          // only a rim rising ABOVE the ground-contact line occludes; the normal foreground
-          // floor (nearer, but below the contact on screen) must never clip the vehicle.
-          if (crest >= contactSY) crest = bottom;
+          // only a rim rising clearly ABOVE the ground-contact line occludes; a deadzone keeps
+          // the borderline foreground floor from toggling the clip frame-to-frame (flicker).
+          if (crest >= contactSY - 6) crest = bottom;
           if (crest < bottom) {
             const lc = Math.max(0, (((crest - destY) * bh) / dH) | 0);
             if (lc < bh) bctx.clearRect(rx, lc, 1, bh - lc);
