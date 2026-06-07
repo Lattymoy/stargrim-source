@@ -306,6 +306,7 @@
         <div id="wt-tabs">
           <button class="btn on" id="wt-stance">Stance</button>
           <button class="btn" id="wt-holster">Holster</button>
+          <button class="btn" id="wt-pack">Pack</button>
         </div>
         <div id="wpn-sliders"></div>
         <div class="wt-actions">
@@ -325,6 +326,7 @@
         drawWeaponHold,
         drawMeleeSwing,
         setPalette,
+        PACK_TUNE,
       } from '../src/crew-rig.mjs';
       import { appearanceFor } from '../src/starfarer/appearance.js';
       import { drawOutfit, OUTFIT_LIST, outfitPalette } from '../src/starfarer/outfits.js';
@@ -500,6 +502,13 @@
         { key: 'angle', label: 'holster angle', min: -180, max: 270, step: 1 },
         { key: 'scale', label: 'holster scale', min: 0.4, max: 1.5, step: 0.05 },
       ];
+      const PACK_DEFS = [
+        { key: 'dx', label: 'pack X', min: -6, max: 6, step: 0.25 },
+        { key: 'dy', label: 'pack Y', min: -6, max: 6, step: 0.25 },
+        { key: 'scaleX', label: 'pack width', min: 0.5, max: 2, step: 0.05 },
+        { key: 'scaleY', label: 'pack height', min: 0.5, max: 2, step: 0.05 },
+      ];
+      const PACK_DEFAULTS = { dx: 2, dy: 0.5, scaleX: 1.9, scaleY: 0.95 };
       const TUNE_DEFAULTS = JSON.parse(JSON.stringify(TUNING));
       const HOLSTER_DEFAULTS = JSON.parse(JSON.stringify(HOLSTERS));
       let tuneView = 'stance';
@@ -509,6 +518,7 @@
       const wtHolster = document.getElementById('wt-holster');
       const wtValEls = {};
       function tuneTarget() {
+        if (tuneView === 'pack') return { obj: PACK_TUNE, defs: PACK_DEFS };
         if (currentWeapon === 'none') return null;
         if (tuneView === 'holster') return { obj: HOLSTERS[currentWeapon], defs: HOLSTER_DEFS };
         return { obj: TUNING[currentWeapon], defs: SLIDER_DEFS };
@@ -560,28 +570,30 @@
         wpntune.style.display = has ? '' : 'none';
         if (has) buildSliders();
       }
-      wtStance.addEventListener('click', () => {
-        tuneView = 'stance';
-        wtStance.classList.add('on');
-        wtHolster.classList.remove('on');
+      const wtPack = document.getElementById('wt-pack');
+      function setTuneView(v) {
+        tuneView = v;
+        wtStance.classList.toggle('on', v === 'stance');
+        wtHolster.classList.toggle('on', v === 'holster');
+        wtPack.classList.toggle('on', v === 'pack');
         buildSliders();
-      });
-      wtHolster.addEventListener('click', () => {
-        tuneView = 'holster';
-        wtHolster.classList.add('on');
-        wtStance.classList.remove('on');
-        buildSliders();
-      });
+      }
+      wtStance.addEventListener('click', () => setTuneView('stance'));
+      wtHolster.addEventListener('click', () => setTuneView('holster'));
+      wtPack.addEventListener('click', () => setTuneView('pack'));
       document.getElementById('wt-reset').addEventListener('click', () => {
-        if (currentWeapon === 'none') return;
-        if (tuneView === 'holster')
+        if (tuneView === 'pack') Object.assign(PACK_TUNE, PACK_DEFAULTS);
+        else if (currentWeapon === 'none') return;
+        else if (tuneView === 'holster')
           Object.assign(HOLSTERS[currentWeapon], HOLSTER_DEFAULTS[currentWeapon]);
         else Object.assign(TUNING[currentWeapon], TUNE_DEFAULTS[currentWeapon]);
         refreshSliders();
       });
       document.getElementById('wt-copy').addEventListener('click', async () => {
         let out;
-        if (tuneView === 'holster') {
+        if (tuneView === 'pack') {
+          out = `const PACK_TUNE = { dx: ${PACK_TUNE.dx}, dy: ${PACK_TUNE.dy}, scaleX: ${PACK_TUNE.scaleX}, scaleY: ${PACK_TUNE.scaleY} };`;
+        } else if (tuneView === 'holster') {
           const h = HOLSTERS[currentWeapon];
           out = `${currentWeapon}: { slot: '${h.slot}', anchor: '${h.anchor}', dx: ${h.dx}, dy: ${h.dy}, angle: ${h.angle}, scale: ${h.scale}, side: ${h.side} },`;
         } else {
