@@ -380,6 +380,75 @@
         return HORIZON + (wy - cam.y) * T_CT - (wz - camZ) * T_HS;
       }
       // ── voxel-column heightmap terrain: real relief + occlusion at the rover's tilt ──
+      // ── per-terrain surface response: how tracks + kicked dust look on each world ──
+      function mixc(a, b, t) {
+        return [
+          Math.round(a[0] + (b[0] - a[0]) * t),
+          Math.round(a[1] + (b[1] - a[1]) * t),
+          Math.round(a[2] + (b[2] - a[2]) * t),
+        ];
+      }
+      function surfaceProfile(P) {
+        const r = P.ramp.map(hex);
+        const acc = hex(P.accent);
+        const s = {
+          trackCol: mixc(r[1], r[0], 0.35),
+          trackAlpha: 0.5,
+          treadCol: r[0],
+          treadAlpha: 0.4,
+          dustCol: r[4],
+          dustAmt: 1.0,
+          dustRise: 1.0,
+          dustGrav: 30,
+          ember: false,
+          emberCol: acc,
+        };
+        switch (P.feature) {
+          case 'craters': // fine low-gravity regolith: deep prints, floaty pale dust
+            s.dustCol = r[4];
+            s.dustRise = 1.6;
+            s.dustGrav = 18;
+            s.dustAmt = 1.15;
+            break;
+          case 'dunes': // loose sand: clear ruts, lots of kickup
+            s.dustCol = r[4];
+            s.dustAmt = 1.5;
+            s.dustRise = 1.15;
+            s.trackAlpha = 0.55;
+            break;
+          case 'ice': // hard ice: faint scrape, sparse chips that fall fast
+            s.trackCol = mixc(r[2], acc, 0.35);
+            s.trackAlpha = 0.3;
+            s.treadAlpha = 0.22;
+            s.dustCol = r[5];
+            s.dustAmt = 0.5;
+            s.dustRise = 0.4;
+            s.dustGrav = 55;
+            break;
+          case 'lava': // basalt/ash: dark prints + glowing embers
+            s.trackCol = r[0];
+            s.trackAlpha = 0.55;
+            s.dustCol = r[2];
+            s.dustAmt = 0.85;
+            s.ember = true;
+            break;
+          case 'flora': // soil/turf: scuffed dark prints, accent-tinted scuff
+            s.trackCol = mixc(r[1], r[0], 0.45);
+            s.dustCol = mixc(r[3], acc, 0.25);
+            s.dustAmt = 0.95;
+            break;
+        }
+        return s;
+      }
+      let surf = null,
+        _surfIdx = -1;
+      function updateSurface() {
+        if (_surfIdx !== planetIdx) {
+          surf = surfaceProfile(PLANETS[planetIdx]);
+          _surfIdx = planetIdx;
+        }
+      }
+
       function renderTerrain() {
         const TBW = terBuf.width,
           TBH = terBuf.height;
@@ -577,6 +646,7 @@
         const dt = Math.min(50, t - last) / 1000;
         last = t;
         computeSun();
+        updateSurface();
 
         const ACCEL = 280,
           MAX = 150,
@@ -621,14 +691,19 @@
             buggy.z = gz;
             buggy.vz = 0;
             buggy.sq = -0.34;
-            for (let d = 0; d < 14; d++)
+            for (let d = 0; d < 16; d++)
               dust.push({
-                x: buggy.x + (Math.random() - 0.5) * 14,
-                y: buggy.y + 2 + (Math.random() - 0.5) * 4,
-                vx: (Math.random() - 0.5) * 40,
-                vy: (Math.random() - 0.5) * 24 - 4,
-                life: 0.5 + Math.random() * 0.5,
+                x: buggy.x + (Math.random() - 0.5) * 16,
+                y: buggy.y + (Math.random() - 0.5) * 6,
+                z: 0.5,
+                vx: (Math.random() - 0.5) * 44,
+                vy: (Math.random() - 0.5) * 30,
+                vz: 6 + Math.random() * 16,
+                life: 0.5 + Math.random() * 0.6,
                 age: 0,
+                r: 1 + (Math.random() < 0.4 ? 1 : 0),
+                col: surf ? surf.dustCol : [200, 200, 200],
+                ember: surf && surf.ember && Math.random() < 0.4,
               });
           }
         } else {
@@ -664,30 +739,50 @@
         if (!buggy.air) {
           const lastT = tracks[tracks.length - 1];
           if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
-            tracks.push({ x: buggy.x, y: buggy.y, brk: buggy.wasAir });
-            if (tracks.length > 5000) tracks.shift();
+            tracks.push({ x: buggy.x, y: buggy.y, h: buggy.heading, brk: buggy.wasAir });
+            if (tracks.length > 1400) tracks.shift();
             buggy.wasAir = false;
           }
         } else {
           buggy.wasAir = true;
         }
-        if (speed > 30 && Math.random() < speed / 200) {
-          const rx = buggy.x - buggy.facing * 5;
+        if (!buggy.air && speed > 20 && Math.random() < (speed / 210) * surf.dustAmt) {
+          const chh = Math.cos(buggy.heading),
+            shh = Math.sin(buggy.heading);
+          const side = Math.random() < 0.5 ? 1 : -1;
+          const wx = buggy.x - chh * 8 - shh * ROVER.TY * side;
+          const wy = buggy.y - shh * 8 + chh * ROVER.TY * side;
+          const ember = surf.ember && Math.random() < 0.5;
+          const back = 0.4 + Math.random() * 0.5;
           dust.push({
-            x: rx,
-            y: buggy.y + 1,
-            vx: -buggy.facing * 8 + (Math.random() - 0.5) * 14,
-            vy: (Math.random() - 0.5) * 14 - 4,
-            life: 0.6 + Math.random() * 0.4,
+            x: wx,
+            y: wy,
+            z: 0.5,
+            vx: -chh * speed * 0.12 * back + (Math.random() - 0.5) * 10,
+            vy: -shh * speed * 0.12 * back + (Math.random() - 0.5) * 10,
+            vz: (8 + Math.random() * 14) * (ember ? 1.5 : surf.dustRise),
+            life: 0.6 + Math.random() * 0.7,
             age: 0,
+            r: ember ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0),
+            col: ember ? surf.emberCol : surf.dustCol,
+            ember,
           });
+          if (dust.length > 170) dust.splice(0, dust.length - 170);
         }
         for (const p of dust) {
           p.age += dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
-          p.vx *= 0.92;
-          p.vy *= 0.92;
+          p.z += p.vz * dt;
+          p.vz -= (p.ember ? surf.dustGrav * 0.3 : surf.dustGrav) * dt;
+          p.vx *= 0.9;
+          p.vy *= 0.9;
+          if (p.z < 0) {
+            p.z = 0;
+            p.vz *= -0.2;
+            p.vx *= 0.6;
+            p.vy *= 0.6;
+          }
         }
         for (let i = dust.length - 1; i >= 0; i--)
           if (dust[i].age >= dust[i].life) dust.splice(i, 1);
@@ -704,44 +799,82 @@
       function render() {
         renderTerrain();
 
-        // ── wheel tracks projected onto the surface ──
-        gctx.lineCap = 'round';
-        gctx.lineJoin = 'round';
-        gctx.strokeStyle = 'rgba(0,0,0,0.38)';
-        gctx.lineWidth = 2;
-        gctx.beginPath();
-        let tStarted = false;
-        for (let i = 1; i < tracks.length; i++) {
-          const pp = tracks[i],
-            qq = tracks[i - 1];
-          const pxs = projX(pp.x),
-            pys = projY(pp.y, elevAt(pp.x, pp.y));
-          const qxs = projX(qq.x),
-            qys = projY(qq.y, elevAt(qq.x, qq.y));
-          if (pp.brk || (pxs < -8 && qxs < -8) || (pxs > BW + 8 && qxs > BW + 8)) {
-            tStarted = false;
-            continue;
+        // ── tire trails: left + right gauge ribbons (all 6 wheels share 2 lines) ──
+        {
+          const TY = ROVER.TY,
+            HW = 1.35;
+          gctx.lineCap = 'round';
+          gctx.lineJoin = 'round';
+          const visible = (x, y) =>
+            Math.abs(x - cam.x) < BW * 0.75 && Math.abs(y - cam.y) < BH * 1.05;
+          // bands
+          gctx.lineWidth = 2.6;
+          gctx.strokeStyle = `rgba(${surf.trackCol[0]},${surf.trackCol[1]},${surf.trackCol[2]},${surf.trackAlpha})`;
+          for (const side of [1, -1]) {
+            gctx.beginPath();
+            let started = false;
+            for (let i = 0; i < tracks.length; i++) {
+              const t = tracks[i];
+              if (t.brk || !visible(t.x, t.y)) {
+                if (started) gctx.stroke();
+                started = false;
+                continue;
+              }
+              const px = -Math.sin(t.h),
+                py = Math.cos(t.h);
+              const gx = t.x + px * TY * side,
+                gy = t.y + py * TY * side;
+              const sx = projX(gx),
+                sy = projY(gy, elevAt(gx, gy));
+              if (!started) {
+                gctx.beginPath();
+                gctx.moveTo(sx, sy);
+                started = true;
+              } else gctx.lineTo(sx, sy);
+            }
+            if (started) gctx.stroke();
           }
-          if (!tStarted) {
-            gctx.moveTo(qxs, qys);
-            tStarted = true;
+          // tread ticks (perpendicular grooves across each tire)
+          gctx.lineWidth = 1;
+          gctx.strokeStyle = `rgba(${surf.treadCol[0]},${surf.treadCol[1]},${surf.treadCol[2]},${surf.treadAlpha})`;
+          gctx.beginPath();
+          for (let i = 0; i < tracks.length; i += 2) {
+            const t = tracks[i];
+            if (t.brk || !visible(t.x, t.y)) continue;
+            const px = -Math.sin(t.h),
+              py = Math.cos(t.h);
+            for (const side of [1, -1]) {
+              const gx = t.x + px * TY * side,
+                gy = t.y + py * TY * side;
+              const ax = gx + px * HW,
+                ay = gy + py * HW;
+              const bx = gx - px * HW,
+                by = gy - py * HW;
+              gctx.moveTo(projX(ax), projY(ay, elevAt(ax, ay)));
+              gctx.lineTo(projX(bx), projY(by, elevAt(bx, by)));
+            }
           }
-          gctx.lineTo(pxs, pys);
+          gctx.stroke();
         }
-        gctx.stroke();
 
-        // ── dust (projected) ──
+        // ── dust / dirt kickup (3D particles, terrain-coloured; embers glow) ──
         for (const pd of dust) {
           const k = 1 - pd.age / pd.life;
-          gctx.globalAlpha = k * 0.55;
-          gctx.fillStyle = PLANETS[planetIdx].accent;
-          const sds = 1 + (k > 0.6 ? 1 : 0);
-          gctx.fillRect(
-            Math.round(projX(pd.x)),
-            Math.round(projY(pd.y, elevAt(pd.x, pd.y))),
-            sds,
-            sds,
-          );
+          if (k <= 0) continue;
+          const sx = Math.round(projX(pd.x)),
+            sy = Math.round(projY(pd.y, elevAt(pd.x, pd.y) + pd.z));
+          const c = pd.col;
+          if (pd.ember) {
+            gctx.globalCompositeOperation = 'lighter';
+            gctx.globalAlpha = k;
+            gctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+            gctx.fillRect(sx, sy, 1, 1);
+            gctx.globalCompositeOperation = 'source-over';
+          } else {
+            gctx.globalAlpha = k * 0.6;
+            gctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+            gctx.fillRect(sx, sy, pd.r, pd.r);
+          }
         }
         gctx.globalAlpha = 1;
 
