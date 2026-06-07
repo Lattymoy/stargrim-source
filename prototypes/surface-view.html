@@ -150,6 +150,7 @@
         buildRover,
         renderRoverSprite,
         renderRoverShadow,
+        roverRotate,
       } from './rover.js';
       // ─────────────────────────────────────────────────────────────────────
       // PLANET TRAVERSAL — limitless top-down plane. The world is chunked into
@@ -813,12 +814,12 @@
           gctx.fill();
           gctx.restore();
         }
-        // ── headlights: warm pool on the ground ahead, fading in as the sun drops ──
+        // ── headlights: warm beam pool cast on the ground ahead; fades in as sun drops ──
         const chh = Math.cos(buggy.heading),
           shh = Math.sin(buggy.heading);
-        const hlOn = Math.max(0, Math.min(1, (0.55 - SUN.day) / 0.55));
+        const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
         if (hlOn > 0.02) {
-          const fwd = 17;
+          const fwd = 15;
           const gx = buggy.x + chh * fwd,
             gy = buggy.y + shh * fwd;
           const px = projX(gx),
@@ -827,13 +828,14 @@
           gctx.globalCompositeOperation = 'lighter';
           gctx.translate(px, py);
           gctx.rotate(Math.atan2(shh * T_CT, chh));
-          gctx.scale(1.7, 0.62);
-          const grd = gctx.createRadialGradient(0, 0, 0, 0, 0, 22);
-          grd.addColorStop(0, 'rgba(255,240,190,' + (0.5 * hlOn).toFixed(3) + ')');
-          grd.addColorStop(1, 'rgba(255,240,190,0)');
+          gctx.scale(1.95, 0.58);
+          const grd = gctx.createRadialGradient(0, 0, 0, 0, 0, 24);
+          grd.addColorStop(0, 'rgba(255,238,186,' + (0.4 * hlOn).toFixed(3) + ')');
+          grd.addColorStop(0.5, 'rgba(255,236,180,' + (0.18 * hlOn).toFixed(3) + ')');
+          grd.addColorStop(1, 'rgba(255,236,180,0)');
           gctx.fillStyle = grd;
           gctx.beginPath();
-          gctx.arc(0, 0, 22, 0, 6.283);
+          gctx.arc(0, 0, 24, 0, 6.283);
           gctx.fill();
           gctx.restore();
         }
@@ -864,32 +866,65 @@
           Math.round(h2),
         );
 
-        // ── lamp emitters: warm headlights (front) + red brake lights (rear) ──
+        // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
         {
-          const hx = projX(buggy.x + chh * 7),
-            hy = projY(buggy.y + shh * 7, gzr) - liftPx - 5;
-          const rrx = projX(buggy.x - chh * 7),
-            rry = projY(buggy.y - shh * 7, gzr) - liftPx - 5;
+          const SCl = ROVER_SCALE,
+            STl = Math.sin(0.92);
+          const pose = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.roll };
+          const lampPos = (m) => {
+            const r = roverRotate(pose, m[0], m[1], m[2]);
+            return [sgx + r[0] * SCl, groundSY - liftPx + (r[1] * T_CT - r[2] * STl) * SCl];
+          };
+          const faceVis = (n) => {
+            const r = roverRotate(pose, n[0], n[1], n[2]);
+            return Math.max(0, Math.min(1, (r[1] * T_CT + r[2] * STl) * 1.5 + 0.18));
+          };
+          const glow = (x, y, rad, rgb, a) => {
+            if (a <= 0.012) return;
+            const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
+            g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+            g.addColorStop(1, 'rgba(' + rgb + ',0)');
+            gctx.fillStyle = g;
+            gctx.beginPath();
+            gctx.arc(x, y, rad, 0, 6.283);
+            gctx.fill();
+          };
           gctx.save();
           gctx.globalCompositeOperation = 'lighter';
-          if (hlOn > 0.02) {
-            const g1 = gctx.createRadialGradient(hx, hy, 0, hx, hy, 6);
-            g1.addColorStop(0, 'rgba(255,245,210,' + (0.9 * hlOn).toFixed(3) + ')');
-            g1.addColorStop(1, 'rgba(255,245,210,0)');
-            gctx.fillStyle = g1;
-            gctx.beginPath();
-            gctx.arc(hx, hy, 6, 0, 6.283);
-            gctx.fill();
+          // headlights (glacis pair) + front light bar -- gated by forward-facing visibility
+          const hF = hlOn * faceVis([0.95, 0, 0.32]);
+          if (hF > 0.02) {
+            for (const m of [
+              [11.8, -1.85, 3.25],
+              [11.8, 1.85, 3.25],
+            ]) {
+              const [lx, ly] = lampPos(m);
+              glow(lx, ly, 5.5, '255,236,190', 0.85 * hF);
+              glow(lx, ly, 1.8, '255,253,242', 1.0 * hF);
+            }
+            for (const m of [
+              [8, -1.7, 4.5],
+              [8, 0, 4.5],
+              [8, 1.7, 4.5],
+            ]) {
+              const [lx, ly] = lampPos(m);
+              glow(lx, ly, 3, '255,240,200', 0.4 * hF);
+              glow(lx, ly, 1.2, '255,252,236', 0.65 * hF);
+            }
           }
-          const bk = 0.14 + 0.86 * buggy.brake;
-          const rr = 4.5 + 2.5 * buggy.brake;
-          const g2 = gctx.createRadialGradient(rrx, rry, 0, rrx, rry, rr);
-          g2.addColorStop(0, 'rgba(255,66,46,' + (0.85 * bk).toFixed(3) + ')');
-          g2.addColorStop(1, 'rgba(255,66,46,0)');
-          gctx.fillStyle = g2;
-          gctx.beginPath();
-          gctx.arc(rrx, rry, rr, 0, 6.283);
-          gctx.fill();
+          // tail / brake lights (rear corners) -- dim running glow + bright on braking
+          const bk = (0.16 + 0.84 * buggy.brake) * faceVis([-0.95, 0, 0.32]);
+          if (bk > 0.02) {
+            const rr = 4 + 2.4 * buggy.brake;
+            for (const m of [
+              [-13.2, -1.85, 3.2],
+              [-13.2, 1.85, 3.2],
+            ]) {
+              const [lx, ly] = lampPos(m);
+              glow(lx, ly, rr, '255,54,34', 0.9 * bk);
+              glow(lx, ly, 1.7, '255,175,150', 0.95 * bk);
+            }
+          }
           gctx.restore();
         }
 

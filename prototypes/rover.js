@@ -483,6 +483,25 @@ function rampColor(base, t) {
 // per-wheel suspension susp[6] (model-z offset). No ground shadow (caller draws it).
 const TILT = 0.92;
 
+// Rotate a model-space vector through the rover's current pose (pitch->roll->heading).
+// Used to glue light emitters to their exact positions on the body and to test which
+// way a lamp faces relative to the camera.
+export function roverRotate(o, x, y, z) {
+  const ch = Math.cos(o.heading),
+    sh = Math.sin(o.heading);
+  const pitch = o.pitch || 0,
+    roll = o.roll || 0;
+  const cp = Math.cos(pitch),
+    sp = Math.sin(pitch),
+    cr = Math.cos(roll),
+    sr = Math.sin(roll);
+  let nx = x * cp - z * sp,
+    nz = x * sp + z * cp;
+  let ny = y * cr - nz * sr;
+  nz = y * sr + nz * cr;
+  return [nx * ch - ny * sh, nx * sh + ny * ch, nz];
+}
+
 // Planar cast shadow: project every vertex onto the ground (z=0) along the sun ray,
 // fill each face opaque into `sg` so overlaps merge into one solid silhouette. The
 // caller blits the buffer with the desired alpha. Origin (o.ox,o.oy) = wheel contact.
