@@ -289,8 +289,6 @@
         turnRoll: 0,
         rollOut: 0,
       };
-      window.__b = buggy;
-      window.__el = elevAt;
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
       const roverFaces = buildRover(RC);
@@ -1236,7 +1234,6 @@
             if (c < bottom) anyOcc = true;
             crest.push(c);
           }
-          window.__occN = 0;
           if (anyOcc) {
             // punch the occluded part out of the (tiny) rover buffer per column, then a
             // single plain drawImage -- avoids a clipped blit (slow) and any frame readback.
@@ -1246,7 +1243,7 @@
               const c = fi >= 0 && fi < crest.length ? crest[fi] : bottom;
               if (c < bottom) {
                 const localCut = Math.max(0, (((c - destY) * rbh) / dH) | 0);
-                if (localCut < rbh){ roCtx.clearRect(rx, localCut, 1, rbh - localCut); window.__occN++; }
+                if (localCut < rbh) roCtx.clearRect(rx, localCut, 1, rbh - localCut);
               }
             }
           }
