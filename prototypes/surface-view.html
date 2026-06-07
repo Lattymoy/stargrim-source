@@ -1072,6 +1072,10 @@
         }
 
         // ── dust / dirt kickup: soft falloff, size variety, embers flicker, ice glints ──
+        // motes drifting through the headlight throw catch its warm light (beam-lit dust)
+        const chhB = Math.cos(buggy.heading),
+          shhB = Math.sin(buggy.heading);
+        const hlOnB = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
         for (const pd of dust) {
           const k = 1 - pd.age / pd.life;
           if (k <= 0) continue;
@@ -1079,6 +1083,22 @@
           const sx = Math.round(projX(pd.x)),
             sy = Math.round(projY(pd.y, eg + pd.z));
           if (occluded(sx, sy, pd.y - cam.y, eg + pd.z)) continue; // hidden behind a nearer rim
+          let litGlow = 0;
+          if (hlOnB > 0.02) {
+            const rdx = pd.x - buggy.x,
+              rdy = pd.y - buggy.y;
+            const fwd = rdx * chhB + rdy * shhB;
+            if (fwd > 2 && fwd < beamReach) {
+              const al = Math.abs(-rdx * shhB + rdy * chhB);
+              const halfW = 4 + fwd * 0.42;
+              if (al < halfW) {
+                const cen = 1 - al / halfW; // bright at the cone centre
+                const near = 1 - (fwd / beamReach) * 0.55; // brighter close in
+                const low = Math.max(0, 1 - pd.z / 26); // ground-hugging motes catch most
+                litGlow = hlOnB * cen * near * (0.5 + 0.5 * low);
+              }
+            }
+          }
           const c = pd.col;
           const ph = pd.seed || 0;
           if (pd.ember) {
@@ -1129,6 +1149,18 @@
                 gctx.fillRect(sx - 1, sy - 1, r + 2, r + 2);
               }
             }
+          }
+          if (litGlow > 0.02) {
+            // warm light caught on the mote, additive over its base colour
+            gctx.globalCompositeOperation = 'lighter';
+            gctx.globalAlpha = Math.min(0.6, k * litGlow * 0.7);
+            gctx.fillStyle = 'rgb(255,240,200)';
+            gctx.fillRect(sx, sy, 1, 1);
+            if (litGlow > 0.4) {
+              gctx.globalAlpha = Math.min(0.35, k * litGlow * 0.4);
+              gctx.fillRect(sx - 1, sy - 1, 3, 3);
+            }
+            gctx.globalCompositeOperation = 'source-over';
           }
         }
         gctx.globalAlpha = 1;
