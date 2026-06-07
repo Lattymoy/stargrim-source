@@ -20,3 +20,19 @@ lock the star on its surface detail (granulation, sunspots, corona, crust, pulse
 Code removed from `star.js`, `binaryStar.js` + `binary-capture.mjs` deleted, editor
 BINARY body removed. The surface flare-speck brightening (`FLARE_*` tuning) is part
 of the locked surface and stays.
+
+## Top-down 8-direction character sprite (detailed + featureless-blob)
+
+**What:** An exploration toward an omnidirectional top-down character (Phantasy Star
+Online / Draft of Darkness feel) to replace the side-on rig on the surface. Explored a
+shallow vs steeper camera tilt; a slim, dark-outlined, moody "Draft of Darkness" detailed
+sprite; and a featureless "slim pixel-blob" direction (a 12-option selection grid; Mac
+picked the lanky silhouette + noisy treatment), mocked up across all 8 facings.
+
+**Why killed (2026-06-07):** The rig (`crew-rig.mjs`) is strictly a side PROFILE
+(single-eye face, planar arm IK, `scale(facing,1)` flip) - it cannot rotate, so true
+8-direction means authoring ~4 bespoke new views (front / back / diagonals), each with its
+own idle / walk / weapon poses. Mac pivoted to the **billboard** instead: movement goes
+omnidirectional while the sprite stays side-on and flips L/R toward heading - zero new art,
+reusing the whole existing rig. Shipped as the `movement-prototype` billboard + the
+integrated movement tester in the starfarer editor. The 8-dir sprite is not being built.

@@ -13,8 +13,8 @@
     "format:check": "prettier --check src/",
     "typecheck": "tsc --project jsconfig.json --noEmit",
     "check": "npm run lint && npm run format:check && npm run typecheck",
-  "verify": "npm run lint && npm run format:check && npm run typecheck && npm run build",
-    "test:fast": "node test-harness/space-data.test.mjs && node test-harness/celestial.test.mjs && node test-harness/space-map.test.mjs && node test-harness/cosmos-spine.test.mjs && node test-harness/game-state.test.mjs && node test-harness/galaxy-field.test.mjs && node test-harness/class-editor-audit.mjs && node test-harness/ship-stats.test.mjs && node test-harness/starfarer.test.mjs && node test-harness/starfarer-roster.test.mjs && node test-harness/pixel-text.test.mjs && node test-harness/schematic-layout.test.mjs && node test-harness/inventory-grid.test.mjs && node test-harness/inventory-items.test.mjs",
+    "verify": "npm run lint && npm run format:check && npm run typecheck && npm run build",
+    "test:fast": "node test-harness/tests/space-data.test.mjs && node test-harness/tests/celestial.test.mjs && node test-harness/tests/space-map.test.mjs && node test-harness/tests/cosmos-spine.test.mjs && node test-harness/tests/game-state.test.mjs && node test-harness/tests/galaxy-field.test.mjs && node test-harness/tests/class-editor-audit.mjs && node test-harness/tests/ship-stats.test.mjs && node test-harness/tests/starfarer.test.mjs && node test-harness/tests/starfarer-roster.test.mjs && node test-harness/tests/pixel-text.test.mjs && node test-harness/tests/schematic-layout.test.mjs && node test-harness/tests/inventory-grid.test.mjs && node test-harness/tests/inventory-items.test.mjs",
     "prepare": "husky"
   },
   "dependencies": {
