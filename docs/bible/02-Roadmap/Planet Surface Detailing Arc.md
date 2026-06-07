@@ -74,6 +74,10 @@ they emerged while building the LUNAR detail and apply on every world.
   is **bilinear** (`8c29a74`): the sub-row-interpolated crest is scanned once per terrain column,
   then horizontally lerped per buffer column, so the clip edge slides smoothly on both axes
   instead of snapping in 3px terrain cells -- the fix for popping on a crater's near (south) wall.
+  Occlusion ONSET is a smoothstep ramp over a height band (`baseH+1.5 .. +11`, `4b293a5`) rather
+  than a hard `+HOCC` gate, so it fades in with rim height instead of snapping at the rim/ground
+  edge. The booster flame is occluded the same way (rendered to a buffer, additive
+  `depthClipDraw`, keyed to `buggy.z`, `bc01543`).
 - **Raycast headlights** (`091411e`, beam look `f5c1ee6`). The beam marches from the glacis
   lamps along their forward+down direction (`beamDown=0.14`, eased by clamped+damped chassis
   pitch) until `lampWorldH - dzSlope*d <= elevAt(ahead)` -- the hit distance is the throw
@@ -84,6 +88,21 @@ they emerged while building the LUNAR detail and apply on every world.
 - **Beam-lit dust** (`848b868`). A forward/lateral cone test on `beamReach` in the dust loop
   adds a warm additive glow to motes inside the throw -- brightest at the cone centre, near the
   rover, low to the ground.
+
+## Performance
+
+Profiled 2026-06-07: terrain rendering (the voxel walk) is ~90% of the frame (day ~28ms / night
+~40ms headless; everything else -- rover, dust, occlusion, headlights -- combined ~4ms). The walk
+calls `elevAt` (3-octave fbm + `craterField` + `megaCraterField`) several times per visible
+column-step plus 3x in the sun-shadow march, so the master lever is terrain resolution `RS`
+(cost ~1/RS^2). `RS` is now ADAPTIVE (`9d01d63`): pinned at the tuned baseline `RS_BASE=3` on
+capable hardware, stepping coarser (up to 5) only under sustained <~42fps and returning when there
+is headroom -- graceful degradation for weak devices and future heavier surface load, look
+unchanged on a device that holds 60. Controller: smoothed wall-clock interval (`dtEMA > 24` ->
+coarsen) + smoothed non-vsync-capped `render()` cost (`renderEMA < 7` -> recover), wide dead band
++ 90-frame cooldown + 2s settle. Open opportunity (look-coupled, needs an eyes-on pass): night
+terrain is heavier than day because the sun-shadow march runs with the sun below the horizon,
+where it also darkens the night -- skipping it needs the night ambient retuned.
 
 ## Open / next
 
