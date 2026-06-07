@@ -554,7 +554,10 @@
             shTick = true; // march on alternate depth steps, reuse between (depth coherence)
           for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
             const wy = cam.y + relY;
-            const wz = elevAt(wx, wy);
+            const baseZ = baseElev(wx, wy);
+            const cv = craterAmt > 0 ? craterField(wx, wy) : 0;
+            const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
+            const wz = baseZ + cvEff;
             let sY = (HORs + relY * CTs - (wz - camZ - camVert) * HS) | 0;
             if (sY < yhigh) {
               const dzx = (elevAt(wx + e, wy) - wz) / e;
@@ -590,9 +593,14 @@
               const tr = (shR + (ltR - shR) * litness) * bright;
               const tg = (shG + (ltG - shG) * litness) * bright;
               const tb = (shB + (ltB - shB) * litness) * bright;
-              let R = c[0] * tr,
-                G = c[1] * tg,
-                B = c[2] * tb;
+              // crater-bowl ambient occlusion: bowl interiors lose sky light with depth, rims
+              // catch a faint extra highlight -- reads as genuine depth, not just slope shading.
+              let ao = 1;
+              if (cvEff < 0) ao = 0.62 + 0.38 * Math.max(0, 1 + cvEff * 0.05);
+              else if (cvEff > 0.6) ao = Math.min(1.06, 1 + cvEff * 0.012);
+              let R = c[0] * tr * ao,
+                G = c[1] * tg * ao,
+                B = c[2] * tb * ao;
               if (relY < 0) {
                 let fogT = -relY * FOGINV;
                 if (fogT > 1) fogT = 1;
