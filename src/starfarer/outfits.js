@@ -142,6 +142,13 @@ const SPACESUIT = {
     const S = { rim: '#ffffff', lit: '#e6edf2', mid: '#bcc6cf', sh: '#8b96a1', deep: '#646f7b' };
     const V = { deep: '#0a1622', base: '#15324c', glow: '#23607f', ref: '#86e6f3' };
     const P = (lx, ly, c) => g.px(hp.x, hp.y, lx, ly, c);
+    P(-3, 7, S.deep);
+    P(-2, 7, S.sh);
+    P(-1, 7, S.mid);
+    P(0, 7, S.lit);
+    P(1, 7, S.lit);
+    P(2, 7, S.mid);
+    P(3, 7, S.sh);
     P(-3, 6, S.sh);
     P(-2, 6, S.mid);
     P(-1, 6, S.lit);
