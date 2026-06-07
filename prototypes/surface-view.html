@@ -335,8 +335,61 @@
         }
         return z * bandS;
       }
+      // cheap integer hash -> [0,1), deterministic per (cell, seed)
+      function ihash(i, j, s) {
+        let n = (i * 374761393 + j * 668265263 + s * 1442695041) | 0;
+        n = (n ^ (n >>> 13)) | 0;
+        n = (n * 1274126177) | 0;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+      }
+      // ── LUNAR detailing: procedurally scattered impact craters (bowl + raised rim) ──
+      // Carved straight into the height field so they shade, cast shadow, and drive: the
+      // rover dips into the bowl and has to climb the rim. Gated to the craters feature.
+      const CCS = 150; // average crater spacing
+      function craterField(wx, wy) {
+        const ci = Math.floor(wx / CCS),
+          cj = Math.floor(wy / CCS);
+        // a crater reaches at most ~36u past its cell, so only pull in a neighbour cell
+        // when the point is near that edge -- most points evaluate a single cell.
+        const lx = wx - ci * CCS,
+          ly = wy - cj * CCS;
+        const i0 = lx < 40 ? ci - 1 : ci,
+          i1 = lx > CCS - 40 ? ci + 1 : ci;
+        const j0 = ly < 40 ? cj - 1 : cj,
+          j1 = ly > CCS - 40 ? cj + 1 : cj;
+        let z = 0;
+        for (let i = i0; i <= i1; i++) {
+          for (let j = j0; j <= j1; j++) {
+            if (ihash(i, j, 7) > 0.78) continue; // ~78% of cells hold a crater
+            // one packed hash -> all crater params (cheap frac decorrelation)
+            const a = ihash(i, j, 1);
+            const cx = (i + 0.2 + 0.6 * a) * CCS;
+            const cyj = a * 157.3;
+            const cy = (j + 0.2 + 0.6 * (cyj - Math.floor(cyj))) * CCS;
+            const rj = a * 71.7;
+            const R = 20 + 30 * (rj - Math.floor(rj));
+            const dx = wx - cx,
+              dy = wy - cy;
+            const d2 = dx * dx + dy * dy;
+            const rr = R * 1.32;
+            if (d2 > rr * rr) continue;
+            const u = Math.sqrt(d2) / R;
+            const dj = a * 29.3;
+            const depth = 5 + 11 * (dj - Math.floor(dj));
+            const mj = a * 113.1;
+            const rimH = 1.5 + 3 * (mj - Math.floor(mj));
+            if (u < 1) z -= depth * (1 - u * u); // parabolic bowl
+            const rd = u - 0.96;
+            z += rimH * Math.exp(-rd * rd * 30); // raised rim ring
+          }
+        }
+        return z;
+      }
+      let craterAmt = 1; // set per planet in updateSurface (1 on the craters feature)
       function elevAt(wx, wy) {
-        return baseElev(wx, wy) + authoredElev(wx, wy);
+        let z = baseElev(wx, wy) + authoredElev(wx, wy);
+        if (craterAmt > 0) z += craterField(wx, wy) * craterAmt;
+        return z;
       }
       const tracks = [];
       const dust = [];
@@ -457,6 +510,7 @@
       function updateSurface() {
         if (_surfIdx !== planetIdx) {
           surf = surfaceProfile(PLANETS[planetIdx]);
+          craterAmt = PLANETS[planetIdx].feature === 'craters' ? 1 : 0;
           _surfIdx = planetIdx;
         }
       }
