@@ -118,11 +118,52 @@ const MACHETE = {
   ],
 };
 
-const WEAPONS = { pistol: PISTOL, rifle: RIFLE, machete: MACHETE };
+const MANTIS = {
+  grip: [0, 0],
+  muzzle: [7, 0.5],
+  gripAngle: 0,
+  beam: { type: 'bolt' },
+  ammoMax: 12,
+  rof: 'semi',
+  reloadStyle: 'vent',
+  plasma: true,
+  runs: [
+    // back handle (held in the fist)
+    { y: 2, x: -1, w: 1, c: GUN.EDGE },
+    { y: 2, x: 0, w: 1, c: GUN.LIT },
+    { y: 1, x: -1, w: 1, c: GUN.EDGE },
+    { y: 1, x: 0, w: 1, c: GUN.LIT },
+    { y: 0, x: -1, w: 1, c: GUN.EDGE },
+    { y: 0, x: 0, w: 1, c: GUN.GRIP },
+    { y: -1, x: -1, w: 1, c: GUN.EDGE },
+    { y: -1, x: 0, w: 1, c: GUN.GRIPD },
+    // forward arms forming the open U
+    { y: 2, x: 1, w: 5, c: GUN.BODY },
+    { y: 2, x: 6, w: 1, c: GUN.LIT },
+    { y: -1, x: 1, w: 5, c: GUN.BODY },
+    { y: -1, x: 6, w: 1, c: GUN.LIT },
+    // throat back wall joining the arms
+    { y: 1, x: 1, w: 1, c: GUN.BODY },
+    { y: 0, x: 1, w: 1, c: GUN.BODY },
+    // plasma cradled in the mouth (coloured live by ammo heat + pulse)
+    { y: 1, x: 2, w: 1, pl: 'core' },
+    { y: 1, x: 3, w: 1, pl: 'hot' },
+    { y: 1, x: 4, w: 1, pl: 'mid' },
+    { y: 1, x: 5, w: 1, pl: 'glow' },
+    { y: 0, x: 2, w: 1, pl: 'hot' },
+    { y: 0, x: 3, w: 1, pl: 'mid' },
+    { y: 0, x: 4, w: 1, pl: 'glow' },
+    { y: 0, x: 5, w: 1, pl: 'glow' },
+    { y: 1, x: 6, w: 1, pl: 'mid' },
+  ],
+};
+
+const WEAPONS = { pistol: PISTOL, rifle: RIFLE, machete: MACHETE, mantis: MANTIS };
 
 export const WEAPON_LIST = [
   { id: 'none', label: 'None' },
   { id: 'pistol', label: 'Pistol' },
+  { id: 'mantis', label: 'Mantis' },
   { id: 'rifle', label: 'Rifle' },
   { id: 'machete', label: 'Machete' },
 ];
@@ -190,6 +231,26 @@ const TUNING = {
     gripOffX: 0.5,
     gripOffY: 1.25,
     weaponScale: 0.8,
+  },
+  mantis: {
+    gunHandX: 10.25,
+    gunHandY: 12.25,
+    gunShoulderDX: -3.5,
+    gunShoulderDY: -1,
+    gunElbowDir: -1,
+    armLen: 1.2,
+    supHandX: 6,
+    supHandY: 12.25,
+    supShoulderDX: 0.75,
+    supShoulderDY: 0,
+    supElbowDir: -1,
+    aimDeg: 0,
+    gripOffX: 0,
+    gripOffY: 0.5,
+    weaponScale: 1,
+    recoilBack: 2.0,
+    recoilClimb: 14,
+    recoilDur: 0.16,
   },
 };
 
@@ -319,12 +380,13 @@ function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z, hideMag) {
   withRigTransform((ctx) => {
     for (const run of weapon.runs) {
       if (hideMag && run.mag) continue;
+      const col = run.pl ? activePlasma[run.pl] : run.c;
       for (let i = 0; i < run.w; i++) {
         const lx = (run.x + i - gx) * scale;
         const ly = (run.y - gy) * scale;
         const rx = lx * ca - ly * sa;
         const ry = lx * sa + ly * ca;
-        worldPx(ctx, Math.round(gripWX + rx), Math.round(gripWY + ry), run.c, z);
+        worldPx(ctx, Math.round(gripWX + rx), Math.round(gripWY + ry), col, z);
       }
     }
   });
@@ -347,6 +409,7 @@ const HOLSTERS = {
   pistol: { slot: 'thigh', anchor: 'hip', dx: -3.5, dy: 1.5, angle: -81, scale: 0.65, side: 1 },
   rifle: { slot: 'back', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
   machete: { slot: 'back', anchor: 'pack', dx: -6.75, dy: 4.25, angle: 270, scale: 0.65, side: -1 },
+  mantis: { slot: 'thigh', anchor: 'hip', dx: -3.5, dy: 1.5, angle: -81, scale: 0.7, side: 1 },
 };
 function holsterPhase(h) {
   const FAC = getFacing();
@@ -477,6 +540,7 @@ const RELOAD = {
       { t: 1.0, dx: 0, dy: 0, mag: 0 },
     ],
   },
+  mantis: { dur: 0.9, seatT: 0.5, style: 'vent' },
 };
 
 // energy charge cell (glowing) swapped in on reload, and a spent/dead cell ejected out
@@ -503,10 +567,91 @@ const SPENT_PX = [
 const droppedMags = [];
 const MAX_MAGS = 10;
 
+// ── ammo + plasma heat (energy cells with a finite charge) ──
+const ammoState = {};
+function ammoMaxOf(id) {
+  return WEAPONS[id] ? WEAPONS[id].ammoMax : undefined;
+}
+function getAmmo(id) {
+  const m = ammoMaxOf(id);
+  if (m == null) return Infinity;
+  if (ammoState[id] == null) ammoState[id] = m;
+  return ammoState[id];
+}
+export function weaponAmmo(id) {
+  return { ammo: getAmmo(id), max: ammoMaxOf(id) };
+}
+const COOL_PLASMA = { core: '#dffaff', hot: '#bdf3ff', mid: '#86e6f3', glow: '#23607f' };
+const WARM_PLASMA = { core: '#fff0d6', hot: '#ffd27a', mid: '#ff9e3d', glow: '#7a3d10' };
+const HOT_PLASMA = { core: '#ffe0e0', hot: '#ff9b9b', mid: '#f04a4a', glow: '#6a1616' };
+const VENT_PLASMA = { core: '#ffffff', hot: '#dffaff', mid: '#9fe9fa', glow: '#3fb6d4' };
+const SPENT_PLASMA = { core: '#5a3636', hot: '#3e2626', mid: '#2a1c1c', glow: '#160d0d' };
+let activePlasma = COOL_PLASMA;
+function lerpHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16),
+    pb = parseInt(b.slice(1), 16);
+  const ar = (pa >> 16) & 255,
+    ag = (pa >> 8) & 255,
+    ab = pa & 255;
+  const br = (pb >> 16) & 255,
+    bg = (pb >> 8) & 255,
+    bb = pb & 255;
+  const r = Math.round(ar + (br - ar) * t),
+    g = Math.round(ag + (bg - ag) * t),
+    bl = Math.round(ab + (bb - ab) * t);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+}
+function lerpPlasma(A, B, t) {
+  return {
+    core: lerpHex(A.core, B.core, t),
+    hot: lerpHex(A.hot, B.hot, t),
+    mid: lerpHex(A.mid, B.mid, t),
+    glow: lerpHex(A.glow, B.glow, t),
+  };
+}
+// heat ramp by ammo: cool cyan (full) -> amber (mid) -> red (low) -> spent
+function plasmaForAmmo(id, t) {
+  const max = ammoMaxOf(id);
+  if (max == null) return COOL_PLASMA;
+  const a = getAmmo(id);
+  if (a <= 0) return SPENT_PLASMA;
+  const heat = Math.min(1, (max - a) / (max - 1));
+  const base =
+    heat < 0.5
+      ? lerpPlasma(COOL_PLASMA, WARM_PLASMA, heat * 2)
+      : lerpPlasma(WARM_PLASMA, HOT_PLASMA, (heat - 0.5) * 2);
+  const pulse = 0.5 + 0.5 * Math.sin(t * 5.5);
+  return {
+    core: lerpHex(base.core, '#ffffff', 0.18 * pulse),
+    hot: lerpHex(base.hot, '#ffffff', 0.12 * pulse),
+    mid: base.mid,
+    glow: base.glow,
+  };
+}
+function drawPlasmaGlow(cx, cy, plasma, env, z) {
+  const a = Math.max(0, Math.min(1, env));
+  if (a <= 0.02) return;
+  const rgba = (hex, al) => {
+    const p = parseInt(hex.slice(1), 16);
+    return `rgba(${(p >> 16) & 255},${(p >> 8) & 255},${p & 255},${(al * a).toFixed(3)})`;
+  };
+  withRigTransform((ctx) => {
+    worldPx(ctx, Math.round(cx + 1), Math.round(cy), rgba(plasma.hot, 0.5), z);
+    worldPx(ctx, Math.round(cx - 1), Math.round(cy), rgba(plasma.glow, 0.45), z);
+    worldPx(ctx, Math.round(cx), Math.round(cy + 1), rgba(plasma.glow, 0.4), z);
+    worldPx(ctx, Math.round(cx), Math.round(cy - 1), rgba(plasma.glow, 0.4), z);
+    worldPx(ctx, Math.round(cx + 2), Math.round(cy), rgba(plasma.glow, 0.3), z);
+  });
+}
+
 // ── triggers (called from UI) ──
 export function fireWeapon() {
   const w = WEAPONS[activeWeapon];
   if (!w || w.melee || reloading) return;
+  if (w.ammoMax != null) {
+    if (getAmmo(activeWeapon) <= 0) return; // empty cell - vent to recharge
+    ammoState[activeWeapon] = getAmmo(activeWeapon) - 1;
+  }
   fireTime = Date.now() / 1000;
   if (w.beam && w.beam.type === 'beam') Sfx.beam(w.beam.dur);
   else Sfx.bolt();
@@ -892,12 +1037,30 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   supSh.x -= kx * shK;
   supSh.y += (leadUp - ky) * shK;
 
-  const rp = reloading ? reloadPose(t) : null;
+  const venting = reloading && weapon.reloadStyle === 'vent';
+  const rp = reloading && !venting ? reloadPose(t) : null;
+  let ventP = -1;
+  if (venting) {
+    ventP = (t - reloadStart) / (RELOAD[weaponId].dur || 0.9);
+    if (ventP >= 0.5 && weapon.ammoMax != null && getAmmo(weaponId) < weapon.ammoMax)
+      ammoState[weaponId] = weapon.ammoMax;
+    if (ventP >= 1) {
+      reloading = false;
+      ventP = -1;
+    }
+  }
+  let vkx = 0,
+    vky = 0;
+  if (venting && ventP >= 0) {
+    const ke = Math.sin(Math.max(0, Math.min(1, ventP)) * Math.PI);
+    vkx = -1.5 * ke;
+    vky = -3 * ke;
+  }
   const gunArm = solveArm(
     gunSh.x,
     gunSh.y,
-    T.gunHandX - kx,
-    T.gunHandY + bob - ky + leadUp,
+    T.gunHandX - kx + vkx,
+    T.gunHandY + bob - ky + leadUp + vky,
     T.gunElbowDir,
     upper,
     fore,
@@ -917,15 +1080,27 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   const gripWX = gunArm.hand.x + T.gripOffX;
   const gripWY = gunArm.hand.y + T.gripOffY;
 
-  if (reloading && !magDropped && (t - reloadStart) / RELOAD[weaponId].dur >= RELEASE_T) {
+  if (
+    reloading &&
+    !venting &&
+    !magDropped &&
+    (t - reloadStart) / RELOAD[weaponId].dur >= RELEASE_T
+  ) {
     const mw = weapon.magwell || weapon.grip;
     const mwx = mw[0] - weapon.grip[0],
       mwy = mw[1] - weapon.grip[1];
     spawnDroppedMag(gripWX + (mwx * ac - mwy * as), gripWY + (mwx * as + mwy * ac));
     magDropped = true;
   }
-  const rlp = reloading ? (t - reloadStart) / RELOAD[weaponId].dur : -1;
-  const hideMag = reloading && rlp >= RELEASE_T && rlp < RELOAD[weaponId].seatT;
+  const rlp = reloading && !venting ? (t - reloadStart) / RELOAD[weaponId].dur : -1;
+  const hideMag = reloading && !venting && rlp >= RELEASE_T && rlp < RELOAD[weaponId].seatT;
+  let plasmaFlare = 0;
+  if (venting && ventP >= 0) plasmaFlare = ventP < 0.5 ? ventP * 2 : 1 - (ventP - 0.5) * 2;
+  activePlasma = weapon.plasma
+    ? venting && ventP >= 0
+      ? lerpPlasma(plasmaForAmmo(weaponId, t), VENT_PLASMA, plasmaFlare)
+      : plasmaForAmmo(weaponId, t)
+    : COOL_PLASMA;
 
   drawHolsterPhase(j, z, 'backFar', weaponId);
   drawPack(j, pose, 'body');
@@ -989,6 +1164,15 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   if (since >= 0 && since < GLOW_DUR) drawMuzzleGlow(muzWX, muzWY, aimEff, 1 - since / GLOW_DUR, z);
   drawBolts(t, z);
   drawDroppedMags(t, z);
+  if (weapon.plasma) {
+    const cdx = 3.5 - weapon.grip[0],
+      cdy = 0.5 - weapon.grip[1];
+    const pcx = gripWX + (cdx * ac - cdy * as),
+      pcy = gripWY + (cdx * as + cdy * ac);
+    const ppulse = 0.5 + 0.5 * Math.sin(t * 5.5);
+    drawPlasmaGlow(pcx, pcy, activePlasma, venting ? 0.9 : 0.35 + 0.3 * ppulse, z);
+    if (venting && ventP >= 0) drawVent(muzWX, muzWY, ventP, z);
+  }
   // venting puff from the magwell while the spent cell is out (charge-cell swap)
   if (reloading && rlp > RELEASE_T && rlp < RELOAD[weaponId].seatT) {
     const mw2 = weapon.magwell || weapon.grip;
