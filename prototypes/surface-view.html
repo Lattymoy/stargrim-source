@@ -299,6 +299,10 @@
       shadowBuf.width = 120;
       shadowBuf.height = 90;
       const shCtx = shadowBuf.getContext('2d');
+      const flameBuf = document.createElement('canvas');
+      flameBuf.width = 28;
+      flameBuf.height = 34;
+      const flCtx = flameBuf.getContext('2d');
       const ROVER_SCALE = 1.0,
         ROVER_ANCHOR = 27,
         RTILT_ST = Math.sin(0.92);
@@ -1290,28 +1294,48 @@
           const flick = 0.82 + Math.random() * 0.36;
           const len = (12 * fi + 5) * flick;
           const wid = 3.4 * fi + 1.6;
+          // render the booster into a buffer at a local origin, then clip it per-column against
+          // nearer + higher terrain (same occlusion as the rover) so it never shows through a rim
+          const fW = flameBuf.width,
+            fH = flameBuf.height;
+          const fox = fW / 2,
+            foy = 2; // local origin = flame top-centre
+          flCtx.clearRect(0, 0, fW, fH);
+          flCtx.save();
+          flCtx.translate(fox - sgx, foy - baseY); // (sgx, baseY) -> (fox, foy)
+          flCtx.globalCompositeOperation = 'lighter';
+          flCtx.fillStyle = 'rgba(90,150,255,' + (0.4 * fi).toFixed(3) + ')';
+          flCtx.beginPath();
+          flCtx.ellipse(sgx, baseY + len * 0.4, wid * 1.8, len * 0.6, 0, 0, 6.283);
+          flCtx.fill();
+          flCtx.fillStyle = 'rgba(255,236,200,' + (0.85 * fi).toFixed(3) + ')';
+          flCtx.beginPath();
+          flCtx.moveTo(sgx - wid, baseY);
+          flCtx.lineTo(sgx + wid, baseY);
+          flCtx.lineTo(sgx + wid * 0.3, baseY + len * 0.7);
+          flCtx.lineTo(sgx, baseY + len);
+          flCtx.lineTo(sgx - wid * 0.3, baseY + len * 0.7);
+          flCtx.closePath();
+          flCtx.fill();
+          flCtx.fillStyle = 'rgba(255,255,255,' + (0.9 * fi).toFixed(3) + ')';
+          flCtx.beginPath();
+          flCtx.moveTo(sgx - wid * 0.5, baseY);
+          flCtx.lineTo(sgx + wid * 0.5, baseY);
+          flCtx.lineTo(sgx, baseY + len * 0.6);
+          flCtx.closePath();
+          flCtx.fill();
+          flCtx.restore();
           gctx.save();
           gctx.globalCompositeOperation = 'lighter';
-          gctx.fillStyle = 'rgba(90,150,255,' + (0.4 * fi).toFixed(3) + ')';
-          gctx.beginPath();
-          gctx.ellipse(sgx, baseY + len * 0.4, wid * 1.8, len * 0.6, 0, 0, 6.283);
-          gctx.fill();
-          gctx.fillStyle = 'rgba(255,236,200,' + (0.85 * fi).toFixed(3) + ')';
-          gctx.beginPath();
-          gctx.moveTo(sgx - wid, baseY);
-          gctx.lineTo(sgx + wid, baseY);
-          gctx.lineTo(sgx + wid * 0.3, baseY + len * 0.7);
-          gctx.lineTo(sgx, baseY + len);
-          gctx.lineTo(sgx - wid * 0.3, baseY + len * 0.7);
-          gctx.closePath();
-          gctx.fill();
-          gctx.fillStyle = 'rgba(255,255,255,' + (0.9 * fi).toFixed(3) + ')';
-          gctx.beginPath();
-          gctx.moveTo(sgx - wid * 0.5, baseY);
-          gctx.lineTo(sgx + wid * 0.5, baseY);
-          gctx.lineTo(sgx, baseY + len * 0.6);
-          gctx.closePath();
-          gctx.fill();
+          depthClipDraw(
+            flameBuf,
+            Math.round(sgx - fox),
+            Math.round(baseY - foy),
+            fW,
+            fH,
+            buggy.y - cam.y,
+            buggy.z,
+          );
           gctx.restore();
         }
         // ── headlights: soft fanning cone + a hot warm pool on the ground ahead ──
@@ -1594,10 +1618,17 @@
             dust.push({
               x: buggy.x + (Math.random() - 0.5) * 12,
               y: buggy.y + 2 + (Math.random() - 0.5) * 4,
+              z: 0.5,
               vx: (Math.random() - 0.5) * 34,
               vy: (Math.random() - 0.5) * 18 + 2,
+              vz: 5 + Math.random() * 12,
               life: 0.4 + Math.random() * 0.4,
               age: 0,
+              r: 1 + (Math.random() < 0.4 ? 1 : 0),
+              col: surf ? surf.dustCol : [200, 200, 200],
+              ember: surf && surf.ember && Math.random() < 0.4,
+              glint: surf && surf.glint && Math.random() < 0.4,
+              seed: Math.random() * 6.28,
             });
         }
       }
