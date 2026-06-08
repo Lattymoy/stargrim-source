@@ -423,8 +423,8 @@
         PIT_D = 56; // pits / caverns drop up to ~this below
       // exposed rock tone for steep BARREN faces (cool grey vs the warm tan dust on the flats)
       const ROCK = [96, 92, 98],
-        ROCK_LO = 0.45, // slope where rock starts (flats below this stay dust)
-        ROCK_HI = 1.1; // slope at which faces are full rock
+        ROCK_LO = 0.28, // slope where rock starts (flats below this stay dust)
+        ROCK_HI = 0.85; // slope at which faces are full rock
       // smoothstep [a,b]
       function ss(a, b, x) {
         let t = (x - a) / (b - a);
