@@ -901,10 +901,11 @@
           // joints for the torso/head, so it aligns; keeps outfits visible while armed.
           if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
         } else if (holsterView) {
-          // holster tuning view: idle body with all weapons holstered
+          // holster tuning view: holstered weapons sit on the back (drawn first, behind the
+          // body + arms — matching the in-hand stance), then the idle body on top.
+          drawHolsters(pose, pose.zoom);
           drawRiggedIdle(pose);
           if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
-          drawHolsters(pose, pose.zoom);
         } else {
           if (mode === 'walk') drawRiggedWalk(pose);
           else if (mode === 'weapon-hold') drawWeaponHold(pose);
