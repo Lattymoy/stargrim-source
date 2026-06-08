@@ -144,6 +144,17 @@ export class SurfaceScene extends Scene {
       AMMO_AMOUNT: 8,
       // --- player ---
       PLAYER_HP: 100,
+      // --- stamina + dodge-roll (souls-lite) ---
+      STAMINA_MAX: 100,
+      STAMINA_REGEN: 60, // per sec, once regen resumes
+      STAMINA_REGEN_DELAY: 0.45, // sec pause after a spend before regen
+      DODGE_COST: 34, // ~3 rolls before empty
+      DODGE_DUR: 0.34, // total roll time (sec)
+      DODGE_IFRAME: 0.16, // invulnerable from 0..this into the roll
+      DODGE_PEAK: 360, // launch speed px/s, eases to 0 over DODGE_DUR
+      DODGE_EASE: 1.7, // >1 front-loads the burst (snappier dash feel)
+      SWIPE_TRIGGER: 820, // client px/s flick speed that fires a dodge
+      SWIPE_REARM: 320, // slow below this to re-arm the next swipe
       // --- ship & bounds (live via sliders) ---
       SHIP_SCALE: 10, // texel px per ship cell (ship size)
       SHIP_WORLD_X: 0, // ship's left edge in world x (slides it horizontally)
@@ -1026,6 +1037,14 @@ export class SurfaceScene extends Scene {
       hp: TUNING.PLAYER_HP,
       attackCd: 0, // time until next attack allowed
       attackAnimT: -1, // >=0 while a melee/fire flash plays
+      // --- combat FSM + stamina (souls-lite core) ---
+      state: 'free', // 'free' | 'dodge' (more states added per increment)
+      stamina: TUNING.STAMINA_MAX,
+      staminaRegenT: 0, // regen pause countdown after a spend
+      invuln: false, // true during the dodge i-frame window
+      dodgeT: 0, // elapsed roll time
+      dodgeX: 0, // committed roll direction (world)
+      dodgeY: 0,
     };
 
     const enemies = []; // {x, y, hp, hitCd, dead}
@@ -4206,11 +4225,43 @@ export class SurfaceScene extends Scene {
       nx: 0,
       ny: 0,
       mag: 0,
+      prevX: 0,
+      prevY: 0,
+      prevT: 0,
+      swipeArmed: true,
     };
 
     // ── Joystick input (the prototype's joyZone handlers, routed from the
     // runtime). Client coords + scene dpr; the runtime canvas fills the
     // viewport so client maps to buffer by dpr. joy state lives in the body.
+    // ── dodge-roll (mobile: directional swipe on the move thumb) ──
+    function tryDodge(sdx, sdy) {
+      if (player.state !== 'free') return; // already rolling / busy
+      if (player.stamina < TUNING.DODGE_COST) return; // empty stamina = nothing happens
+      const m = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      player.dodgeX = sdx / m; // screen +x -> world +x, screen +y -> +depth (matches the stick)
+      player.dodgeY = sdy / m;
+      player.state = 'dodge';
+      player.dodgeT = 0;
+      player.stamina -= TUNING.DODGE_COST;
+      player.staminaRegenT = TUNING.STAMINA_REGEN_DELAY;
+      spawnDodgeDust();
+      shakeTrauma = Math.min(1, shakeTrauma + 0.16);
+    }
+    function spawnDodgeDust() {
+      const now = Date.now() / 1000;
+      for (let i = 0; i < 4; i++) {
+        smokePuffs.push({
+          wx: player.x - player.dodgeX * 4 + (Math.random() - 0.5) * 6,
+          depth: player.y - player.dodgeY * 3 + (Math.random() - 0.5) * 3,
+          h: 1 + Math.random() * 2,
+          spawnT: now,
+          life: 0.28 + Math.random() * 0.16,
+          grow: 5 + Math.random() * 4,
+          shape: SMOKE_SHAPES[Math.floor(Math.random() * SMOKE_SHAPES.length)],
+        });
+      }
+    }
     function joyDownLogic(pid, cx, cy) {
       if (joy.active) return;
       joy.active = true;
@@ -4219,10 +4270,32 @@ export class SurfaceScene extends Scene {
       joy.startY = cy;
       joy.curX = cx;
       joy.curY = cy;
+      joy.prevX = cx;
+      joy.prevY = cy;
+      joy.prevT = Date.now();
+      joy.swipeArmed = true;
       updateJoyOutput();
     }
     function joyMoveLogic(pid, cx, cy) {
       if (!joy.active || pid !== joy.pointerId) return;
+      // Swipe-to-dodge: a fast flick of the move thumb (over the speed threshold,
+      // with real displacement) fires one dodge in the flick direction; a slow drag
+      // just steers. Re-arms once the thumb slows back down so a held drag can't
+      // machine-gun rolls.
+      const now = Date.now();
+      const dtm = Math.max(1, now - joy.prevT);
+      const ddx = cx - joy.prevX;
+      const ddy = cy - joy.prevY;
+      const disp = Math.sqrt(ddx * ddx + ddy * ddy);
+      const sp = (disp / dtm) * 1000; // client px/sec
+      if (sp < TUNING.SWIPE_REARM) joy.swipeArmed = true;
+      if (sp >= TUNING.SWIPE_TRIGGER && disp >= 12 && joy.swipeArmed) {
+        tryDodge(ddx, ddy);
+        joy.swipeArmed = false;
+      }
+      joy.prevX = cx;
+      joy.prevY = cy;
+      joy.prevT = now;
       joy.curX = cx;
       joy.curY = cy;
       updateJoyOutput();
@@ -4318,37 +4391,63 @@ export class SurfaceScene extends Scene {
         render();
         return;
       }
-      // movement
-      player.targetVx = joy.nx * TUNING.MAX_SPEED;
-      player.targetVy = joy.ny * TUNING.MAX_SPEED;
-      const a = smoothK(TUNING.ACCEL, dt);
-      player.vx += (player.targetVx - player.vx) * a;
-      player.vy += (player.targetVy - player.vy) * a;
-      player.x += player.vx * dt;
-      player.y += player.vy * dt;
+      // stamina regen — pauses briefly after a spend, then refills.
+      if (player.staminaRegenT > 0) player.staminaRegenT -= dt;
+      else if (player.stamina < TUNING.STAMINA_MAX)
+        player.stamina = Math.min(TUNING.STAMINA_MAX, player.stamina + TUNING.STAMINA_REGEN * dt);
+
+      // movement — a dodge-roll overrides the joystick while it plays: committed
+      // direction, front-loaded burst, i-frames only on the launch window.
+      player.invuln = false;
+      const dodging = player.state === 'dodge';
+      if (dodging) {
+        player.dodgeT += dt;
+        player.invuln = player.dodgeT < TUNING.DODGE_IFRAME;
+        const tau = Math.min(1, player.dodgeT / TUNING.DODGE_DUR);
+        const v = TUNING.DODGE_PEAK * Math.pow(1 - tau, TUNING.DODGE_EASE);
+        player.vx = player.dodgeX * v;
+        player.vy = player.dodgeY * v;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        if (player.dodgeT >= TUNING.DODGE_DUR) {
+          player.state = 'free';
+          player.vx = 0;
+          player.vy = 0;
+        }
+      } else {
+        player.targetVx = joy.nx * TUNING.MAX_SPEED;
+        player.targetVy = joy.ny * TUNING.MAX_SPEED;
+        const a = smoothK(TUNING.ACCEL, dt);
+        player.vx += (player.targetVx - player.vx) * a;
+        player.vy += (player.targetVy - player.vy) * a;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+      }
       player.x = Math.max(player.x, playerLeftBound()); // can't walk back into the ship
       player.y = Math.max(walkMinDepth(), Math.min(walkMaxDepth(), player.y)); // clamp to walkable band
       const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
-      // Idle/walk hysteresis: enter walk above WALK_ENTER, drop to
-      // idle below IDLE_THRESHOLD. Stops single-threshold flicker
-      // when the speed hovers around the boundary at start/stop.
-      if (mode === 'idle' && speed > TUNING.WALK_ENTER) mode = 'walk';
-      else if (mode === 'walk' && speed < TUNING.IDLE_THRESHOLD) mode = 'idle';
-      // Smooth the cadence driver so the leg phase doesn't twitch
-      // with every speed wobble.
-      visualSpeed += (speed - visualSpeed) * smoothK(TUNING.VISUAL_SPEED_LERP, dt);
+      // Idle/walk hysteresis (frozen mid-dodge so the legs don't pump through the roll).
+      if (!dodging) {
+        if (mode === 'idle' && speed > TUNING.WALK_ENTER) mode = 'walk';
+        else if (mode === 'walk' && speed < TUNING.IDLE_THRESHOLD) mode = 'idle';
+      }
+      visualSpeed += ((dodging ? 0 : speed) - visualSpeed) * smoothK(TUNING.VISUAL_SPEED_LERP, dt);
       pose.walkSpeed = TUNING.WALK_SPEED;
-      const afRate = mode === 'walk' ? visualSpeed * afDistFactor() : 1.0;
+      let afRate = 1.0;
+      if (dodging) afRate = 0;
+      else if (mode === 'walk') afRate = visualSpeed * afDistFactor();
       af += afRate * dt;
 
       // facing - follow movement, but combat override happens in doAttack
       // Facing hysteresis: only flip when |vx| clearly exceeds the
       // threshold in the OPPOSITE direction. Stops the sprite flipping
       // every frame on a direction reversal.
-      if (player.targetFacingDir > 0 && player.vx < -TUNING.FACING_FLIP)
-        player.targetFacingDir = -1;
-      else if (player.targetFacingDir < 0 && player.vx > TUNING.FACING_FLIP)
-        player.targetFacingDir = 1;
+      if (!dodging) {
+        if (player.targetFacingDir > 0 && player.vx < -TUNING.FACING_FLIP)
+          player.targetFacingDir = -1;
+        else if (player.targetFacingDir < 0 && player.vx > TUNING.FACING_FLIP)
+          player.targetFacingDir = 1;
+      }
       const fl = smoothK(TUNING.FACING_LERP, dt);
       player.renderFacing += (player.targetFacingDir - player.renderFacing) * fl;
       facing = player.renderFacing > 0 ? 1 : -1;
@@ -4371,7 +4470,7 @@ export class SurfaceScene extends Scene {
           e.y += (dy / d) * TUNING.ENEMY_SPEED * dt;
         }
         e.hitCd -= dt;
-        if (d <= TUNING.ENEMY_CONTACT_RANGE && e.hitCd <= 0) {
+        if (d <= TUNING.ENEMY_CONTACT_RANGE && e.hitCd <= 0 && !player.invuln) {
           player.hp = Math.max(0, player.hp - TUNING.ENEMY_DMG);
           e.hitCd = TUNING.ENEMY_HIT_CD;
         }
@@ -4381,7 +4480,7 @@ export class SurfaceScene extends Scene {
       player.attackCd -= dt;
       const w = curWeapon();
       const tgt = nearestEnemyInRange(w.range);
-      if (tgt) {
+      if (tgt && player.state === 'free') {
         // Square up to the nearest in-range enemy: turn to face the
         // threat...
         player.targetFacingDir = tgt.e.x >= player.x ? 1 : -1;
@@ -4633,6 +4732,8 @@ export class SurfaceScene extends Scene {
       // live HUD (3b routes these through ctrlEls; no-op in 3a)
       if (ctrlEls) {
         if (ctrlEls.hpFill) ctrlEls.hpFill.style.width = (player.hp / TUNING.PLAYER_HP) * 100 + '%';
+        if (ctrlEls.stamFill)
+          ctrlEls.stamFill.style.width = (player.stamina / TUNING.STAMINA_MAX) * 100 + '%';
         if (ctrlEls.enemyCnt) ctrlEls.enemyCnt.textContent = enemies.length;
         const w = curWeapon();
         if (ctrlEls.ammoTxt)
@@ -4707,6 +4808,7 @@ export class SurfaceScene extends Scene {
         #surface-hud .bar{flex:1;height:10px;max-width:160px;border:1px solid #2a3040;border-radius:2px;overflow:hidden;background:#161a24;}
         #surface-hud .bar>span{display:block;height:100%;}
         #surface-hp-fill{background:#e25555;}
+        #surface-stam-fill{background:#5ad6c8;}
         #surface-wpn-line{color:#7fd4ff;font-weight:bold;}
         #surface-wpn-line .ammo{color:#cfe3ff;font-weight:normal;}
         #surface-wave-line{color:#8b93a5;}
@@ -4722,6 +4824,8 @@ export class SurfaceScene extends Scene {
     hud.innerHTML =
       '<div class="bar-wrap"><span class="bar-label">HP</span>' +
       '<div class="bar"><span id="surface-hp-fill" style="width:100%"></span></div></div>' +
+      '<div class="bar-wrap"><span class="bar-label">STA</span>' +
+      '<div class="bar"><span id="surface-stam-fill" style="width:100%"></span></div></div>' +
       '<div id="surface-wpn-line">PISTOL <span class="ammo" id="surface-ammo-txt">12 / 12</span></div>' +
       '<div id="surface-wave-line">enemies: <span id="surface-enemy-cnt">0</span></div>';
     document.body.appendChild(hud);
@@ -4757,6 +4861,7 @@ export class SurfaceScene extends Scene {
     if (f && f.bindControls) {
       f.bindControls({
         hpFill: document.getElementById('surface-hp-fill'),
+        stamFill: document.getElementById('surface-stam-fill'),
         ammoTxt: document.getElementById('surface-ammo-txt'),
         wpnLine: document.getElementById('surface-wpn-line'),
         enemyCnt: document.getElementById('surface-enemy-cnt'),
