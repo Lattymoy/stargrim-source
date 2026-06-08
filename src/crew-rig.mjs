@@ -6644,9 +6644,11 @@ function packMounts(j) {
 //   3. BACK_ARM (behind body silhouette in side view)
 //   4. HEAD (face occludes back hair, but Z within sprite is preserved)
 //   5. FRONT_ARM (in front of torso)
-function drawRiggedIdle(p) {
+function drawRiggedIdle(p, opts = {}) {
   const j = resolveJoints(p);
   drawPack(j, p, 'body'); // rucksack body behind the legs + torso
+  // optional: draw carried gear here so it sits in front of the pack but behind the body
+  if (opts.afterPackBody) opts.afterPackBody(j, p);
   drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, p);
   drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
   drawPack(j, p, 'strapBack'); // left strap, under the back arm
