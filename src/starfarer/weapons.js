@@ -418,6 +418,17 @@ function holsterPhase(h) {
   if (h.slot === 'thigh') return h.side * FAC > 0 ? 'thigh' : null;
   return h.side * FAC > 0 ? 'backNear' : 'backFar';
 }
+function drawCarryStack(j, pose, z, weaponId, walking) {
+  // ONE definition of the carried-gear depth order, shared by every weapon stance:
+  // far-back holsters (behind) -> backpack body -> legs -> near-thigh holster (on top of
+  // the near leg) -> near-back holsters. Tune carried-gear depth here, not per weapon branch.
+  drawHolsterPhase(j, z, 'backFar', weaponId);
+  drawPack(j, pose, 'body');
+  if (walking) drawWalkLegsHalf(j, pose, 'front', true);
+  else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
+  drawHolsterPhase(j, z, 'thigh', weaponId);
+  drawHolsterPhase(j, z, 'backNear', weaponId);
+}
 function drawHolsterPhase(j, z, phase, wielded) {
   for (const name in HOLSTERS) {
     if (name === wielded) continue;
@@ -1063,12 +1074,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     }
     while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
 
-    drawHolsterPhase(j, z, 'backFar', weaponId);
-    drawPack(j, pose, 'body');
-    drawHolsterPhase(j, z, 'thigh', weaponId);
-    if (walking) drawWalkLegsHalf(j, pose, 'front', true);
-    else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
-    drawHolsterPhase(j, z, 'backNear', weaponId);
+    drawCarryStack(j, pose, z, weaponId, walking);
     if (!weapon.oneHand) drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
@@ -1170,12 +1176,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
       : plasmaForAmmo(weaponId, t)
     : COOL_PLASMA;
 
-  drawHolsterPhase(j, z, 'backFar', weaponId);
-  drawPack(j, pose, 'body');
-  drawHolsterPhase(j, z, 'thigh', weaponId);
-  if (walking) drawWalkLegsHalf(j, pose, 'front', true);
-  else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
-  drawHolsterPhase(j, z, 'backNear', weaponId);
+  drawCarryStack(j, pose, z, weaponId, walking);
 
   if (weapon.foreGrip) {
     const fdx = weapon.foreGrip[0] - weapon.grip[0];
