@@ -40,7 +40,7 @@ const LIST = [
     range: 130,
     magSize: 12,
     ammoType: 'light',
-    slotClass: 'sidearm',
+    slotClass: 'firearm',
   },
   {
     id: 'rifle',
@@ -55,7 +55,7 @@ const LIST = [
     range: 200,
     magSize: 30,
     ammoType: 'heavy',
-    slotClass: 'primary',
+    slotClass: 'firearm',
   },
 
   // ── melee ──

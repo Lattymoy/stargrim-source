@@ -386,11 +386,11 @@ export class SurfaceScene extends Scene {
     //     body). anchor=hip rides hipMid; anchor=pack rides the pack. ---
     const HOLSTERS = {
       pistol: {
-        slot: 'thigh',
-        anchor: 'hip',
-        dx: -3.5,
-        dy: 1.5,
-        angle: -81,
+        slot: 'firearm',
+        anchor: 'pack',
+        dx: -5,
+        dy: -0.5,
+        angle: 80,
         scale: 0.65,
         side: 1,
       },
@@ -522,9 +522,8 @@ export class SurfaceScene extends Scene {
       ctx.restore();
     }
 
-    // --- holsters: phase-aware z-interleave (backFar/thigh/backNear) ---
+    // --- holsters: phase-aware z-interleave (backFar/backNear) ---
     function holsterPhase(h) {
-      if (h.slot === 'thigh') return h.side * FACING > 0 ? 'thigh' : null;
       return h.side * FACING > 0 ? 'backNear' : 'backFar';
     }
     function drawHolsters(j, z, phase) {
@@ -3844,7 +3843,6 @@ export class SurfaceScene extends Scene {
 
         drawHolsters(j, z, 'backFar');
         drawPack(j, pose, 'body');
-        drawHolsters(j, z, 'thigh');
         if (walking) drawWalkLegsHalf(j, pose, 'front', true);
         else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
         drawHolsters(j, z, 'backNear');
@@ -3949,7 +3947,6 @@ export class SurfaceScene extends Scene {
 
       drawHolsters(j, z, 'backFar');
       drawPack(j, pose, 'body');
-      drawHolsters(j, z, 'thigh');
       if (walking) drawWalkLegsHalf(j, pose, 'front', true);
       else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
       drawHolsters(j, z, 'backNear');

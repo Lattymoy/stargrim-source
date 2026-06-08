@@ -408,14 +408,31 @@ function drawShirtWaistFill(j, z) {
 
 // ── holsters ──
 export const HOLSTERS = {
-  pistol: { slot: 'thigh', anchor: 'hip', dx: -3.5, dy: 1.5, angle: -81, scale: 0.65, side: 1 },
-  rifle: { slot: 'back', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
-  machete: { slot: 'back', anchor: 'pack', dx: -6.75, dy: 4.25, angle: 270, scale: 0.65, side: -1 },
-  mantis: { slot: 'thigh', anchor: 'hip', dx: -3.5, dy: 1.5, angle: -81, scale: 0.7, side: 1 },
+  pistol: { slot: 'firearm', anchor: 'pack', dx: -5, dy: -0.5, angle: 80, scale: 0.65, side: 1 },
+  rifle: { slot: 'firearm', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
+  mantis: { slot: 'firearm', anchor: 'pack', dx: -5, dy: -0.5, angle: 80, scale: 0.7, side: 1 },
+  machete: {
+    slot: 'melee',
+    anchor: 'pack',
+    dx: -6.75,
+    dy: 4.25,
+    angle: 270,
+    scale: 0.65,
+    side: -1,
+  },
 };
+// The carried loadout: one firearm + one melee, both on the pack. null = carry every
+// defined holster (back-compat default when no loadout has been set).
+let loadout = null;
+export function setLoadout(firearm, melee) {
+  loadout = { firearm: firearm || null, melee: melee || null };
+}
+function carriedNames() {
+  if (!loadout) return Object.keys(HOLSTERS);
+  return [loadout.firearm, loadout.melee].filter((n) => n && HOLSTERS[n]);
+}
 function holsterPhase(h) {
   const FAC = getFacing();
-  if (h.slot === 'thigh') return h.side * FAC > 0 ? 'thigh' : null;
   return h.side * FAC > 0 ? 'backNear' : 'backFar';
 }
 function drawCarryStack(j, pose, z, weaponId, walking) {
@@ -426,11 +443,10 @@ function drawCarryStack(j, pose, z, weaponId, walking) {
   drawPack(j, pose, 'body');
   if (walking) drawWalkLegsHalf(j, pose, 'front', true);
   else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
-  drawHolsterPhase(j, z, 'thigh', weaponId);
   drawHolsterPhase(j, z, 'backNear', weaponId);
 }
 function drawHolsterPhase(j, z, phase, wielded) {
-  for (const name in HOLSTERS) {
+  for (const name of carriedNames()) {
     if (name === wielded) continue;
     const h = HOLSTERS[name];
     if (holsterPhase(h) !== phase) continue;
@@ -450,7 +466,7 @@ function drawHolsterPhase(j, z, phase, wielded) {
 /** Carry all weapons holstered (no weapon in hand). slot filters draw phase. */
 export function drawHolsters(pose, z, slot) {
   const j = resolveJoints(pose);
-  for (const name in HOLSTERS) {
+  for (const name of carriedNames()) {
     const h = HOLSTERS[name];
     if (slot && h.slot !== slot) continue;
     let bx, by;

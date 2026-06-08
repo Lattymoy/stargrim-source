@@ -175,6 +175,24 @@
         background: var(--accent);
         color: #06222a;
       }
+      #weaponbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .ldrow {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .ldlabel {
+        font-size: 11px;
+        letter-spacing: 1px;
+        color: #8a98ad;
+        flex: 0 0 58px;
+        text-align: right;
+      }
       /* movement tester */
       #topbar,
       #bars {
@@ -341,6 +359,7 @@
         TUNING,
         HOLSTERS,
         WEAPONS,
+        setLoadout,
       } from '../src/starfarer/weapons.js';
 
       const cvs = document.getElementById('stage');
@@ -435,17 +454,72 @@
         headOn = !headOn;
         refreshHeadBtn();
       });
-      // weapon picker — wield the selected weapon (others ride holstered)
+      // loadout: one firearm + one melee (both ride on the pack); wield toggles which is held
+      const FIREARMS = WEAPON_LIST.filter((w) => w.id !== 'none' && !WEAPONS[w.id].melee);
+      const MELEES = WEAPON_LIST.filter((w) => w.id !== 'none' && WEAPONS[w.id].melee);
+      let loadoutFirearm = 'none';
+      let loadoutMelee = 'none';
+      let wieldSlot = 'firearm';
       let currentWeapon = 'none';
       const weaponBar = document.getElementById('weaponbar');
-      for (const w of WEAPON_LIST) {
-        const btn = document.createElement('button');
-        btn.className = 'btn' + (w.id === 'none' ? ' on' : '');
-        btn.dataset.weapon = w.id;
-        btn.textContent = w.id === 'none' ? 'No Weapon' : w.label;
-        weaponBar.appendChild(btn);
-      }
       const actionBar = document.getElementById('actionbar');
+
+      function mkPick(row, id, label, sel, onPick) {
+        const btn = document.createElement('button');
+        btn.className = 'btn' + (sel === id ? ' on' : '');
+        btn.textContent = label;
+        btn.addEventListener('click', onPick);
+        row.appendChild(btn);
+      }
+      function ldLabel(text) {
+        const s = document.createElement('span');
+        s.className = 'ldlabel';
+        s.textContent = text;
+        return s;
+      }
+      function buildLoadoutBar() {
+        weaponBar.innerHTML = '';
+        const fr = document.createElement('div');
+        fr.className = 'ldrow';
+        fr.appendChild(ldLabel('Firearm'));
+        mkPick(fr, 'none', 'None', loadoutFirearm, () => selFirearm('none'));
+        for (const w of FIREARMS) mkPick(fr, w.id, w.label, loadoutFirearm, () => selFirearm(w.id));
+        const mr = document.createElement('div');
+        mr.className = 'ldrow';
+        mr.appendChild(ldLabel('Melee'));
+        mkPick(mr, 'none', 'None', loadoutMelee, () => selMelee('none'));
+        for (const w of MELEES) mkPick(mr, w.id, w.label, loadoutMelee, () => selMelee(w.id));
+        const wr = document.createElement('div');
+        wr.className = 'ldrow';
+        wr.appendChild(ldLabel('Wield'));
+        mkPick(wr, 'firearm', 'Firearm', wieldSlot, () => selWield('firearm'));
+        mkPick(wr, 'melee', 'Melee', wieldSlot, () => selWield('melee'));
+        weaponBar.appendChild(fr);
+        weaponBar.appendChild(mr);
+        weaponBar.appendChild(wr);
+      }
+      function syncLoadout() {
+        setLoadout(
+          loadoutFirearm === 'none' ? null : loadoutFirearm,
+          loadoutMelee === 'none' ? null : loadoutMelee,
+        );
+        currentWeapon = wieldSlot === 'firearm' ? loadoutFirearm : loadoutMelee;
+        buildLoadoutBar();
+        refreshActionBar();
+        updateTunePanel();
+      }
+      function selFirearm(id) {
+        loadoutFirearm = id;
+        syncLoadout();
+      }
+      function selMelee(id) {
+        loadoutMelee = id;
+        syncLoadout();
+      }
+      function selWield(slot) {
+        wieldSlot = slot;
+        syncLoadout();
+      }
       function mkBtn(label, onClick) {
         const btn = document.createElement('button');
         btn.className = 'btn';
@@ -456,7 +530,7 @@
       function refreshActionBar() {
         actionBar.innerHTML = '';
         if (currentWeapon === 'none') return;
-        if (currentWeapon === 'machete') {
+        if (WEAPONS[currentWeapon] && WEAPONS[currentWeapon].melee) {
           for (const m of MELEE_ATTACK_LIST)
             actionBar.appendChild(mkBtn(m.label, () => attackMelee(m.i)));
         } else {
@@ -464,16 +538,8 @@
           actionBar.appendChild(mkBtn('⟳ Reload', () => reloadWeapon()));
         }
       }
-      for (const b of weaponBar.querySelectorAll('[data-weapon]')) {
-        b.addEventListener('click', () => {
-          currentWeapon = b.dataset.weapon;
-          weaponBar
-            .querySelectorAll('[data-weapon]')
-            .forEach((x) => x.classList.toggle('on', x === b));
-          refreshActionBar();
-          updateTunePanel();
-        });
-      }
+      buildLoadoutBar();
+      setLoadout(null, null);
 
       // ─── weapon tuning (stance / holster positioning, ported from the stance tuner) ───
       const SLIDER_DEFS = [
