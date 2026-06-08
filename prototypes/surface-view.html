@@ -436,8 +436,13 @@
       // mountain range OR a deep pit (never both); flatland smoothly leads into each feature;
       // land bridges span the pits at flatland height.
       function barrenField(wx, wy) {
-        // flat lands: the connective ground. mostly flat, gentle broad roll only.
+        // flat lands: the connective ground. mostly flat, gentle broad roll...
         let h = (fbm(wx * 0.0022, wy * 0.0022, 17) - 0.5) * 9;
+        // ...broken up by mid-scale rugged ground so the whole surface has relief and detail, not
+        // bare flats. Modest amplitude -> rocky broken terrain whose micro-slopes also pick up the
+        // rock material, without returning to noise mush. Rides under the big coherent features.
+        h += (vnoise(wx * 0.03, wy * 0.03, 41) - 0.5) * 8;
+        h += (ridged(wx * 0.018, wy * 0.018, 43) - 0.45) * 7; // small hummocks / low ridges
         // region field (very low freq) -> features spaced out with flatland between.
         const reg = fbm(wx * 0.00085, wy * 0.00085, 83);
         // type within a feature zone: high -> mountain range, low -> pit/cavern. The mid band
