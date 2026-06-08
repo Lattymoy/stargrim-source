@@ -293,6 +293,10 @@
         turnRoll: 0,
         rollOut: 0,
       };
+      window.__bug = buggy; window.__el = elevAt;
+      window.__bug = buggy; window.__el = elevAt;
+      window.__bug = buggy; window.__el = elevAt;
+      window.__bug = buggy; window.__el = elevAt;
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
       const roverFaces = buildRover(RC);
@@ -508,13 +512,15 @@
         // gentle ice sheet -- the flat plates you traverse
         let h = (fbm(wx * 0.0026, wy * 0.0026, 23) - 0.5) * 6;
         const edge = cellEdge(wx, wy, ICE_CELL, 131);
-        const onEdge = 1 - ss(0, 17, edge); // narrow band hugging the plate boundary
-        if (onEdge > 0) {
-          // per-region: some boundaries split open into deep rifts, others shove up into steep
-          // walls (kind varies slowly so a given fracture stays one type along its length).
-          const kind = vnoise(wx * 0.0011, wy * 0.0011, 137);
-          if (kind < 0.52) h -= Math.pow(onEdge, 0.42) * RIFT_D; // deep narrow rift, sheer walls
-          else h += Math.pow(onEdge, 0.5) * WALL_H; // steep pressure-ridge wall (impassable)
+        // per-region: some boundaries split open into deep rifts, others shove up into steep
+        // walls (kind varies slowly so a given fracture stays one type along its length).
+        const kind = vnoise(wx * 0.0011, wy * 0.0011, 137);
+        if (kind < 0.52) {
+          const on = 1 - ss(0, 11, edge); // narrow split -- jumpable at speed, not a wide trap
+          if (on > 0) h -= Math.pow(on, 0.42) * RIFT_D;
+        } else {
+          const on = 1 - ss(0, 18, edge); // steep pressure-ridge wall (impassable)
+          if (on > 0) h += Math.pow(on, 0.5) * WALL_H;
         }
         return h;
       }
@@ -1089,9 +1095,19 @@
         // felt but never stalls, and MAX still caps speed so downhill can't run away. Only
         // the grade along heading counts (no sideways slide), which keeps it un-punishing.
         let slopeA = (meanFront - meanRear) / 16; // rise per unit ahead
+        const rawSlope = slopeA;
         if (slopeA > 0.55) slopeA = 0.55;
         else if (slopeA < -0.55) slopeA = -0.55;
         if (!buggy.air) {
+          // ICE: pressure-ridge walls are too steep to traverse -- block forward progress up
+          // anything near-vertical so the rover stops at the wall instead of climbing + launching.
+          if (iceAmt > 0 && rawSlope > 1.4) {
+            const into = buggy.vx * chh + buggy.vy * shh;
+            if (into > 0) {
+              buggy.vx -= chh * into;
+              buggy.vy -= shh * into;
+            }
+          }
           const slopeAcc = -GSLOPE * slopeA;
           buggy.vx += chh * slopeAcc * dt;
           buggy.vy += shh * slopeAcc * dt;
@@ -1127,10 +1143,16 @@
               });
           }
         } else {
-          const climb = (gz - buggy.prevGz) / (dt > 1e-4 ? dt : 1e-4); // ground rise rate
+          let climb = (gz - buggy.prevGz) / (dt > 1e-4 ? dt : 1e-4); // ground rise rate
+          // near-vertical terrain (ICE rift/wall edges) otherwise drives climb to ~1000 and
+          // rockets the rover into the sky; clamp to a sane range (well above anything the
+          // gentler worlds produce, so their launch feel is unchanged).
+          if (climb > 55) climb = 55;
+          else if (climb < -140) climb = -140;
           // rover's vertical momentum lags the ground (suspension/inertia): a sustained
           // ramp builds it up; a brief bump barely moves it.
           buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8);
+          if (buggy.vz > 44) buggy.vz = 44; // hard cap on carried upward momentum
           buggy.z = gz;
           // launch when carried upward momentum outruns the ground falling away (a crest)
           if (buggy.vz > 16 && buggy.vz > climb + 12) {
