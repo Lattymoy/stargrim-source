@@ -200,7 +200,7 @@
           name: 'VERDANT',
           ramp: ['#23211a', '#34301f', '#4a4326', '#5e5630', '#746a3c', '#8c8150'],
           accent: '#6fa848',
-          feature: 'flora',
+          feature: 'temperate',
           flora: ['#1f3a14', '#315c20', '#4c8030', '#6fa848'],
         },
         {
@@ -704,7 +704,72 @@
         if (sub > 0) h -= Math.pow(sub, 0.7) * 7;
         return h;
       }
-      // crack-free ground height: the flat ice sheet + hills without the shallow surface cracks.
+      // ── TEMPERATE: continents + composed land (plains / mountain ranges / hilly basins) ──
+      // The richest world. A continental macro-field sets land vs ocean; on land, the BARREN
+      // region/type composition is reused but SOFTENED (rounded eroded ranges, gentle hilly basins
+      // rather than jagged peaks / steep pits), so the surface reads temperate, not harsh. Water is
+      // not a field: anywhere the height drops below WATER_LVL floods (handled in the render loop),
+      // so oceans (broad macro lows), lakes / ponds (basins that dip below sea level), and rivers
+      // (carved channels) all emerge from this one height field + the sea level.
+      let tempAmt = 0; // 1 on the temperate feature
+      const WATER_LVL = -6, // sea level (z): terrain below this is underwater
+        T_PEAK = 80, // mountain-range height
+        T_BASIN = 34; // hilly-basin depression depth
+      // water palette (albedo, scaled by day brightness in the render pass)
+      const W_SHALLOW = [88, 168, 166], // turquoise shallows
+        W_DEEP = [20, 54, 92], // deep blue
+        W_FOAM = [202, 226, 228]; // shoreline foam
+      const RVF_T = 0.0013, // temperate river frequency (sparse meanders)
+        RV_W = 15, // river channel half-width
+        RV_BANKW = 20, // bank ramp width
+        RV_DEPTH = 17; // channel cut depth (deep enough that lowland reaches dip below sea level)
+      function riverCarve(wx, wy) {
+        // meandering channel: the gradient-normalised iso-contour of a low-freq noise (as SCORCHED),
+        // here a NEGATIVE carve. Where the land it cuts sits low enough, the bed drops below sea
+        // level and the channel fills with water in the render pass.
+        const n = fbm(wx * RVF_T, wy * RVF_T, 211);
+        const e = 7;
+        const nx = (fbm((wx + e) * RVF_T, wy * RVF_T, 211) - n) / e;
+        const ny = (fbm(wx * RVF_T, (wy + e) * RVF_T, 211) - n) / e;
+        const g = Math.hypot(nx, ny) + 1e-6;
+        const dist = Math.abs(n - 0.5) / g;
+        if (dist > RV_W + RV_BANKW) return 0;
+        if (dist < RV_W) return -RV_DEPTH; // flat channel bed
+        const t = (dist - RV_W) / RV_BANKW; // 0 bed edge, 1 outer bank foot
+        return -RV_DEPTH * (1 - t * t * (3 - 2 * t)); // bank rises back to ground (0 slope at foot)
+      }
+      function temperateField(wx, wy) {
+        // continental macro (very low freq): land above sea, broad ocean basins below.
+        const cont = fbm(wx * 0.0006, wy * 0.0006, 53);
+        let h = (cont - 0.46) * 92; // <0 ocean basins, >0 land
+        // gentle rolling plains + rounded hills on the land (no harsh micro-noise: temperate is
+        // eroded and vegetated, not rugged like BARREN).
+        h += (fbm(wx * 0.0022, wy * 0.0022, 17) - 0.5) * 11; // broad roll
+        h += (vnoise(wx * 0.012, wy * 0.012, 41) - 0.5) * 6; // rolling hills
+        // region + type fields (as BARREN): features spaced out, type picks range vs basin.
+        const reg = fbm(wx * 0.00085, wy * 0.00085, 83);
+        const typ = vnoise(wx * 0.0012, wy * 0.0012, 91);
+        // MOUNTAIN RANGES: ROUNDED, eroded (gentler than BARREN's r*r sharpening).
+        const mtn = ss(0.54, 0.76, reg) * ss(0.52, 0.64, typ);
+        if (mtn > 0) {
+          const warp = (vnoise(wx * 0.0014, wy * 0.0014, 71) - 0.5) * 70;
+          let r =
+            ridged((wx + warp) * 0.0034, wy * 0.0034, 31) * 0.7 +
+            ridged((wx + warp) * 0.008, wy * 0.008, 47) * 0.3;
+          r = r * (0.45 + 0.55 * r); // mild peak rounding (vs BARREN r*r)
+          h += r * T_PEAK * mtn;
+        }
+        // HILLY BASINS: broad gentle depressions with rolling hills inside (not steep pits). The
+        // lowest dip below sea level -> lakes / ponds.
+        const basin = ss(0.52, 0.78, reg) * ss(0.48, 0.34, typ);
+        if (basin > 0) {
+          h -= basin * T_BASIN; // gentle bowl
+          h += (vnoise(wx * 0.006, wy * 0.006, 67) - 0.5) * 15 * basin; // rolling hills within
+        }
+        h += riverCarve(wx, wy); // river valleys
+        return h;
+      }
+
       // Used by the sun-shadow march (cracks do not block sun) AND the rover's wheels/body, so the
       // rover bridges the fracture seams instead of sinking into them.
       function roverGroundH(wx, wy) {
@@ -713,6 +778,7 @@
         if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
         if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
+        if (tempAmt > 0) z += temperateField(wx, wy);
         return z;
       }
       function elevAt(wx, wy) {
@@ -721,6 +787,7 @@
         if (iceAmt > 0) z += iceField(wx, wy) * iceAmt;
         if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
+        if (tempAmt > 0) z += temperateField(wx, wy);
         return z;
       }
       const tracks = [];
@@ -847,6 +914,7 @@
           barrenAmt = PLANETS[planetIdx].feature === 'peaks' ? 1 : 0;
           iceAmt = PLANETS[planetIdx].feature === 'ice' ? 1 : 0;
           lavaAmt = PLANETS[planetIdx].feature === 'lava' ? 1 : 0;
+          tempAmt = PLANETS[planetIdx].feature === 'temperate' ? 1 : 0;
           _surfIdx = planetIdx;
         }
       }
@@ -914,11 +982,16 @@
               (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
               (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0) +
               (lavaAmt > 0 ? volcanoField(wx, wy) : 0) +
+              (tempAmt > 0 ? temperateField(wx, wy) : 0) +
               rvH;
             const cv = craterAmt > 0 ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy) : 0;
             const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
             const wz = baseZ + cvEff;
-            let sY = (HORs + relY * CTs - (wz - camZ - camVert) * HS) | 0;
+            // TEMPERATE water: below sea level the visible surface is the flat water plane, not the
+            // terrain (which becomes the lake/sea bed driving the water's depth colour).
+            const underwater = tempAmt > 0 && wz < WATER_LVL;
+            const surfH = underwater ? WATER_LVL : wz;
+            let sY = (HORs + relY * CTs - (surfH - camZ - camVert) * HS) | 0;
             if (sY < yhigh) {
               const dzx = (elevAt(wx + e, wy) - wz) / e;
               const dzy = (prevWz - wz) / step;
@@ -1032,6 +1105,39 @@
                   }
                 }
               }
+              // ── TEMPERATE land material: grasslands vs dirtlands ──
+              if (tempAmt > 0 && !underwater) {
+                const slope = Math.hypot(dzx, dzy);
+                // grass thins on steep faces (exposed dirt), in drier regions, and high on peaks;
+                // it is lushest on gentle, moist, low ground.
+                const grassSlope = 1 - ss(0.42, 0.92, slope);
+                const moist = ss(0.34, 0.66, fbm(wx * 0.0008, wy * 0.0008, 113)); // grassland regions
+                const elevF = 1 - ss(44, 98, wz);
+                let grassW = grassSlope * (0.25 + 0.75 * moist) * elevF;
+                if (grassW > 1) grassW = 1;
+                if (grassW > 0) {
+                  const gv = vnoise(wx * 0.02, wy * 0.02, 117) - 0.5; // broad green variation
+                  const clump = vnoise(wx * 0.07, wy * 0.07, 119) - 0.5; // finer grass clumping
+                  cr += (58 + gv * 24 + clump * 13 - cr) * grassW;
+                  cg += (110 + gv * 30 + clump * 16 - cg) * grassW;
+                  cb += (40 + gv * 16 + clump * 8 - cb) * grassW;
+                }
+                // dirtlands: dry / steep / high ground pulls toward a soil brown, distinct from grass
+                const dirtW = (1 - grassW) * (0.5 + 0.5 * (1 - moist));
+                if (dirtW > 0) {
+                  const dv = vnoise(wx * 0.05, wy * 0.05, 121) - 0.5;
+                  cr += (106 + dv * 22 - cr) * dirtW * 0.5;
+                  cg += (80 + dv * 16 - cg) * dirtW * 0.5;
+                  cb += (52 + dv * 12 - cb) * dirtW * 0.5;
+                }
+                // damp sand/mud band right at the waterline (the shore reads wet)
+                const shore = 1 - ss(0, 6, wz - WATER_LVL);
+                if (shore > 0) {
+                  cr += (120 - cr) * shore * 0.5;
+                  cg += (104 - cg) * shore * 0.5;
+                  cb += (80 - cb) * shore * 0.5;
+                }
+              }
               const litness = shf < 1 ? 0 : diff;
               const tr = (shR + (ltR - shR) * litness) * bright;
               const tg = (shG + (ltG - shG) * litness) * bright;
@@ -1084,6 +1190,41 @@
                   terCtx.fillRect(sx, yy, 1, ye - yy);
                   yy = ye;
                 }
+              } else if (underwater) {
+                // TEMPERATE water surface: flat sea/lake/river plane, coloured by depth (turquoise
+                // shallows -> deep blue), foam at the shore, a calm animated sheen, day-lit + fogged.
+                const depth = WATER_LVL - wz;
+                const dd = depth > 40 ? 1 : depth / 40;
+                let R = W_SHALLOW[0] + (W_DEEP[0] - W_SHALLOW[0]) * dd;
+                let G = W_SHALLOW[1] + (W_DEEP[1] - W_SHALLOW[1]) * dd;
+                let B = W_SHALLOW[2] + (W_DEEP[2] - W_SHALLOW[2]) * dd;
+                if (depth < 3) {
+                  const f = (1 - depth / 3) * 0.65; // foam line in the shallows
+                  R += (W_FOAM[0] - R) * f;
+                  G += (W_FOAM[1] - G) * f;
+                  B += (W_FOAM[2] - B) * f;
+                }
+                const rip = 0.5 + 0.5 * vnoise(wx * 0.04 + nowT * 0.0005, wy * 0.05, 19);
+                const sheen = rip * Math.max(0, dir[2]) * 26; // gentle sky-sheen ripple
+                R = R * bright + sheen;
+                G = G * bright + sheen;
+                B = B * bright + sheen * 1.05;
+                if (fogT > 0) {
+                  R += (HZ[0] - R) * fogT;
+                  G += (HZ[1] - G) * fogT;
+                  B += (HZ[2] - B) * fogT;
+                }
+                R |= 0;
+                G |= 0;
+                B |= 0;
+                if (R > 255) R = 255;
+                else if (R < 0) R = 0;
+                if (G > 255) G = 255;
+                else if (G < 0) G = 0;
+                if (B > 255) B = 255;
+                else if (B < 0) B = 0;
+                terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
+                terCtx.fillRect(sx, sY, 1, yhigh - sY);
               } else {
                 const tm = rockW > 0 ? 1 + (texC - 1) * rockW : 1;
                 let R = cr * tm * tr * ao + iceSpec * 0.92,
@@ -1124,11 +1265,11 @@
               }
               for (let yy = sY; yy < yhigh; yy++) {
                 depthBuf[yy * TBW + sx] = relY;
-                heightBuf[yy * TBW + sx] = wz;
+                heightBuf[yy * TBW + sx] = surfH;
               }
               yhigh = sY;
             }
-            prevWz = wz;
+            prevWz = surfH;
             if (relY < -25) step = 3.0;
             if (relY < -80) step = 5.0;
             if (relY < -170) step = 9.0;
