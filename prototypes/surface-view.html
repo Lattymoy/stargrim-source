@@ -513,12 +513,15 @@
         // mostly-flat sheet whose surface is a shallow fracture network (the cracks ARE the sheet,
         // not caverns -- ICE launch is suppressed so the rover sticks across them).
         let h = iceBase(wx, wy);
-        // two scales, but cohesive: medium primary plates, plus a sparser secondary that
-        // SUBDIVIDES them (cell 160, not the old fragmenting 92 mesh) -> detailed yet coherent.
-        const major = 1 - ss(0, 9, cellEdge(wx, wy, 240, 131));
-        if (major > 0) h -= Math.pow(major, 0.5) * 14;
-        const sub = 1 - ss(0, 6, cellEdge(wx, wy, 160, 149));
-        if (sub > 0) h -= Math.pow(sub, 0.6) * 8;
+        // thin primary cracks (narrow band + sharp profile) forming the cohesive plate network
+        const pEdge = cellEdge(wx, wy, 240, 131);
+        const major = 1 - ss(0, 5, pEdge);
+        if (major > 0) h -= Math.pow(major, 0.7) * 14;
+        // secondary cracks only DEEP INSIDE plates, not hugging the primary cracks -> they
+        // subdivide plates instead of running parallel alongside the primary network.
+        const interior = ss(20, 60, pEdge); // 0 near a primary crack, 1 in the plate interior
+        const sub = (1 - ss(0, 4, cellEdge(wx, wy, 160, 149))) * interior;
+        if (sub > 0) h -= Math.pow(sub, 0.7) * 7;
         return h;
       }
       // crack-free ground height: the flat ice sheet + hills without the shallow surface cracks.
