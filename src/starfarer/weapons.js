@@ -1210,9 +1210,9 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
-    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawArmLimbs(supSh, supF.elbow, supF.hand, z);
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
+    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawHand(supF.hand, z);
     drawHand(gunArm.hand, z);
     if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
