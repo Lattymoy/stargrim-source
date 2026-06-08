@@ -100,6 +100,7 @@ const RIFLE = {
 
 const MACHETE = {
   melee: true,
+  oneHand: true,
   grip: [0, 0],
   tip: [10, 0],
   gripAngle: 0,
@@ -1004,7 +1005,8 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     if (walking) drawWalkLegsHalf(j, pose, 'front', true);
     else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
     drawHolsterPhase(j, z, 'backNear', weaponId);
-    drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+    if (weapon.oneHand) drawWeaponArm(j.bShoulder, j.bElbow, j.bHand, z);
+    else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
