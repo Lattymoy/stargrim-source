@@ -475,7 +475,7 @@
       // "two pieces pulled apart" (shared by ICE and METHANE ICE). No raised walls. ──
       let iceAmt = 0; // set per planet in updateSurface (1 on the ice feature)
       const ICE_CELL = 240, // plate size
-        RIFT_D = 78; // depth of the deep splits
+        RIFT_D = 58; // depth of the deep splits
       // distance from a Worley plate boundary (0 on the boundary, grows into the plate, world units)
       function cellEdge(wx, wy, cs, s) {
         const u = wx / cs,
@@ -504,16 +504,15 @@
         return (Math.sqrt(f2) - Math.sqrt(f1)) * cs;
       }
       function iceField(wx, wy) {
-        // gentle ice sheet -- the flat plates you traverse
-        let h = (fbm(wx * 0.0026, wy * 0.0026, 23) - 0.5) * 6;
-        const edge = cellEdge(wx, wy, ICE_CELL, 131);
-        // deep narrow splits between plates ("two pieces pulled apart"). Some regions fracture,
-        // others stay joined as open ice plain, so it is not a uniform grid of cracks.
-        const kind = vnoise(wx * 0.0011, wy * 0.0011, 137);
-        if (kind < 0.5) {
-          const on = 1 - ss(0, 12, edge); // narrow split -- jumpable at speed
-          if (on > 0) h -= Math.pow(on, 0.42) * RIFT_D;
-        }
+        // mostly flat ice sheet
+        let h = (fbm(wx * 0.0016, wy * 0.0016, 23) - 0.5) * 4;
+        // ...with the occasional low hill
+        h += ss(0.6, 0.82, fbm(wx * 0.0012, wy * 0.0012, 29)) * 26;
+        // detailed fracture network: major deep splits + finer branching cracks across the sheet
+        const major = 1 - ss(0, 9, cellEdge(wx, wy, 250, 131));
+        if (major > 0) h -= Math.pow(major, 0.45) * RIFT_D; // the deep "split apart" lines
+        const fine = 1 - ss(0, 4, cellEdge(wx, wy, 92, 149));
+        if (fine > 0) h -= Math.pow(fine, 0.5) * 16; // finer cracks -> detail, still drivable
         return h;
       }
       function elevAt(wx, wy) {
