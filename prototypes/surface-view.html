@@ -471,11 +471,10 @@
         }
         return h;
       }
-      // ── ICE detailing: a fractured ice sheet -- deep narrow rifts (splits) between plates,
-      // "two pieces pulled apart" (shared by ICE and METHANE ICE). No raised walls. ──
+      // ── ICE detailing: a mostly-flat ice sheet whose surface is a detailed fracture network
+      // (painted seams, not caverns), with glare-ice pockets and the occasional low hill.
+      // Shared by ICE and METHANE ICE. ──
       let iceAmt = 0; // set per planet in updateSurface (1 on the ice feature)
-      const ICE_CELL = 240, // plate size
-        RIFT_D = 58; // depth of the deep splits
       // distance from a Worley plate boundary (0 on the boundary, grows into the plate, world units)
       function cellEdge(wx, wy, cs, s) {
         const u = wx / cs,
@@ -488,8 +487,9 @@
           for (let ox = -1; ox <= 1; ox++) {
             const cx = gx + ox,
               cy = gy + oy;
-            const px = cx + ihash(cx, cy, s);
-            const py = cy + ihash(cx, cy, s + 1);
+            const hsh = ihash(cx, cy, s);
+            const px = cx + hsh;
+            const py = cy + ((hsh * 1.7 + 0.37) % 1); // second coord from the same hash (cheap)
             const dx = u - px,
               dy = v - py;
             const d = dx * dx + dy * dy;
@@ -503,17 +503,30 @@
         }
         return (Math.sqrt(f2) - Math.sqrt(f1)) * cs;
       }
-      function iceField(wx, wy) {
-        // mostly flat ice sheet
+      function iceBase(wx, wy) {
+        // flat sheet + the occasional rare gentle hill (crack-free -- cheap, used for shadows)
         let h = (fbm(wx * 0.0016, wy * 0.0016, 23) - 0.5) * 4;
-        // ...with the occasional low hill
-        h += ss(0.6, 0.82, fbm(wx * 0.0012, wy * 0.0012, 29)) * 26;
-        // detailed fracture network: major deep splits + finer branching cracks across the sheet
-        const major = 1 - ss(0, 9, cellEdge(wx, wy, 250, 131));
-        if (major > 0) h -= Math.pow(major, 0.45) * RIFT_D; // the deep "split apart" lines
-        const fine = 1 - ss(0, 4, cellEdge(wx, wy, 92, 149));
-        if (fine > 0) h -= Math.pow(fine, 0.5) * 16; // finer cracks -> detail, still drivable
+        h += ss(0.72, 0.96, fbm(wx * 0.001, wy * 0.001, 29)) * 20;
         return h;
+      }
+      function iceField(wx, wy) {
+        // mostly-flat sheet whose surface is a shallow fracture network (the cracks ARE the sheet,
+        // not caverns -- ICE launch is suppressed so the rover sticks across them).
+        let h = iceBase(wx, wy);
+        const major = 1 - ss(0, 9, cellEdge(wx, wy, 250, 131));
+        if (major > 0) h -= Math.pow(major, 0.5) * 14;
+        const fine = 1 - ss(0, 4, cellEdge(wx, wy, 92, 149));
+        if (fine > 0) h -= Math.pow(fine, 0.6) * 7;
+        return h;
+      }
+      // height for the sun-shadow march only: ICE cracks are shallow and do not meaningfully block
+      // the sun, so skip them here (drops the costly cellEdge calls out of the shadow loop).
+      function shadowH(wx, wy) {
+        let z = baseElev(wx, wy);
+        if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
+        if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
+        if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy)) * craterAmt;
+        return z;
       }
       // glare-ice pockets: smooth patches of slick ice scattered across the sheet. 0 = normal
       // grip, 1 = full slick (steering loses authority, the rover slides/carries momentum).
@@ -728,7 +741,7 @@
                 if (shTick) {
                   let md = 4;
                   for (let k = 0; k < 3; k++) {
-                    if (elevAt(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
+                    if (shadowH(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
                       shf = 0.4;
                       break;
                     }
@@ -769,9 +782,8 @@
                   warp = (vnoise(wx * 0.012, wy * 0.012, 95) - 0.5) * 11; // bed tilt/wave
                 }
               }
-              // ICE: glare-ice pockets read as a glossy, brighter blue-white sheen so the slick
-              // patches are visible before you slide onto them.
               if (iceAmt > 0) {
+                // glare-ice pockets: glossy brighter blue-white sheen so slick patches are visible
                 const g = iceSlip(wx, wy) * 0.55;
                 if (g > 0) {
                   cr += (236 - cr) * g;
@@ -1151,15 +1163,19 @@
           buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8);
           if (buggy.vz > 44) buggy.vz = 44; // hard cap on carried upward momentum
           buggy.z = gz;
-          // launch when carried upward momentum outruns the ground falling away (a crest)
-          if (buggy.vz > 16 && buggy.vz > climb + 12) {
-            buggy.air = true; // keep buggy.vz as the launch velocity
-          }
-          // or when the ground drops away steeper than we can follow at speed: fly off the
-          // lip and let gravity arc us in, instead of snapping straight down the wall
-          else if (climb < -30 && speed > 38) {
-            buggy.air = true;
-            buggy.vz = Math.max(buggy.vz, 0); // clean separation off the edge
+          // launch when carried upward momentum outruns the ground falling away (a crest) -- but
+          // not on ICE, which is meant to drive flat: the rover sticks to the surface over its
+          // shallow cracks and gentle hills instead of being flung (manual jump still works).
+          if (iceAmt === 0) {
+            if (buggy.vz > 16 && buggy.vz > climb + 12) {
+              buggy.air = true; // keep buggy.vz as the launch velocity
+            }
+            // or when the ground drops away steeper than we can follow at speed: fly off the
+            // lip and let gravity arc us in, instead of snapping straight down the wall
+            else if (climb < -30 && speed > 38) {
+              buggy.air = true;
+              buggy.vz = Math.max(buggy.vz, 0); // clean separation off the edge
+            }
           }
         }
         buggy.prevGz = gz;
