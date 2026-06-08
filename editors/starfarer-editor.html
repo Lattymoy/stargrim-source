@@ -894,25 +894,29 @@
         const holsterView = tuneView === 'holster' && currentWeapon !== 'none';
         const wielding =
           currentWeapon !== 'none' && !holsterView && (mode === 'idle' || mode === 'walk');
+        // outfit body (collar/belt/chest) draws at the torso layer so the arms sit on top
+        // of it; the head piece (hood/helmet) draws last, over everything.
+        const outfitBody = () => {
+          if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn, 'body');
+        };
+        const outfitHead = () => {
+          if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn, 'head');
+        };
         if (wielding) {
-          // full in-hand stance: IK arms reach the grip, weapon in hand, others holstered
-          drawWieldStance(pose, currentWeapon, { walking: mode === 'walk' });
-          // outfit overlay (hood/helmet/collar/belt) — the stance uses the same idle
-          // joints for the torso/head, so it aligns; keeps outfits visible while armed.
-          if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
+          drawWieldStance(pose, currentWeapon, { walking: mode === 'walk', afterTorso: outfitBody });
+          outfitHead();
         } else if (holsterView) {
-          // holster tuning view: holstered weapons drawn right after the pack body, so they
-          // sit IN FRONT of the backpack but BEHIND the body + arms (matching the stance).
-          drawRiggedIdle(pose, { afterPackBody: () => drawHolsters(pose, pose.zoom, currentWeapon) });
-          if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
+          drawRiggedIdle(pose, {
+            afterPackBody: () => drawHolsters(pose, pose.zoom, currentWeapon),
+            afterTorso: outfitBody,
+          });
+          outfitHead();
         } else {
           if (mode === 'walk') drawRiggedWalk(pose);
           else if (mode === 'weapon-hold') drawWeaponHold(pose);
           else if (mode === 'melee') drawMeleeSwing(pose);
-          else drawRiggedIdle(pose);
-          // outfit overlay (belt / helmet) is anchored to idle joints, so draw it in idle only;
-          // the palette recolour still applies in every mode.
-          if (mode === 'idle' && currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
+          else drawRiggedIdle(pose, { afterTorso: mode === 'idle' ? outfitBody : undefined });
+          if (mode === 'idle') outfitHead();
         }
         requestAnimationFrame(frame);
       }

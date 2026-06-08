@@ -301,7 +301,7 @@ export function outfitPalette(id) {
  * @param {object} pose  the rig pose (uses pose.zoom)
  * @param {boolean} headOn  draw the hood/helmet (default true)
  */
-export function drawOutfit(id, pose, headOn = true) {
+export function drawOutfit(id, pose, headOn = true, part = 'all') {
   const o = OUTFITS[id];
   if (!o) return;
   const ctx = getCtx();
@@ -314,7 +314,7 @@ export function drawOutfit(id, pose, headOn = true) {
   ctx.scale(FAC, 1);
   const g = helpers(ctx, z);
   const j = resolveJoints(pose);
-  if (o.body) o.body(g, j);
-  if (headOn && o.head) o.head(g, j.headPivot);
+  if (part !== 'head' && o.body) o.body(g, j);
+  if (part !== 'body' && headOn && o.head) o.head(g, j.headPivot);
   ctx.restore();
 }

@@ -6651,6 +6651,7 @@ function drawRiggedIdle(p, opts = {}) {
   if (opts.afterPackBody) opts.afterPackBody(j, p);
   drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, p);
   drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, p);
+  if (opts.afterTorso) opts.afterTorso(j, p);
   drawPack(j, p, 'strapBack'); // left strap, under the back arm
   drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, p);
   drawHeadAssembled(j.headPivot.x, j.headPivot.y, p); // authored hair styles

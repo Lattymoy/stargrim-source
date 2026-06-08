@@ -1096,6 +1096,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     if (!weapon.oneHand) drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
+    if (opts.afterTorso) opts.afterTorso(j);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
@@ -1208,6 +1209,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     const supF = solveArm(supSh.x, supSh.y, foreWX, foreWY, T.supElbowDir, upper, fore);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
+    if (opts.afterTorso) opts.afterTorso(j);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
@@ -1222,6 +1224,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     // aiming arm + weapon draw frontmost, on top of the straps and the resting arm
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
+    if (opts.afterTorso) opts.afterTorso(j);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
@@ -1234,6 +1237,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
+    if (opts.afterTorso) opts.afterTorso(j);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
