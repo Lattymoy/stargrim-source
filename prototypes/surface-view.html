@@ -362,9 +362,13 @@
             const dx = wx - cx,
               dy = wy - cy;
             const d2 = dx * dx + dy * dy;
-            const rr = R * 1.32;
+            const rr = R * 1.4;
             if (d2 > rr * rr) continue;
-            const u = Math.sqrt(d2) / R;
+            // irregular (non-circular) rim: wobble the effective radius with angle, unique phase
+            // per crater -> rugged craters instead of perfect circles.
+            const ang = Math.atan2(dy, dx);
+            const wob = 1 + 0.16 * Math.sin(ang * 3 + a * 19) + 0.09 * Math.sin(ang * 6 + a * 7);
+            const u = Math.sqrt(d2) / (R * wob);
             const dj = a * 29.3;
             const depth = 5 + 11 * (dj - Math.floor(dj));
             const mj = a * 113.1;
@@ -402,9 +406,11 @@
             const dx = wx - cx,
               dy = wy - cy;
             const d2 = dx * dx + dy * dy;
-            const rr = R * 1.3;
+            const rr = R * 1.38;
             if (d2 > rr * rr) continue;
-            const u = Math.sqrt(d2) / R;
+            const ang = Math.atan2(dy, dx);
+            const wob = 1 + 0.15 * Math.sin(ang * 3 + a * 19) + 0.08 * Math.sin(ang * 5 + a * 7);
+            const u = Math.sqrt(d2) / (R * wob);
             const dj = a * 29.3;
             const depth = 16 + 24 * (dj - Math.floor(dj)); // deep bowls (16-40)
             const mj = a * 113.1;
@@ -412,6 +418,46 @@
             if (u < 1) z -= depth * (1 - u * u);
             const rd = u - 0.97;
             z += rimH * Math.exp(-rd * rd * 22);
+          }
+        }
+        return z;
+      }
+      const GCCS = 1700; // giant-crater grid spacing -- very rare, very large impacts
+      function giantCraterField(wx, wy) {
+        const ci = Math.floor(wx / GCCS),
+          cj = Math.floor(wy / GCCS);
+        const lx = wx - ci * GCCS,
+          ly = wy - cj * GCCS;
+        const REACH = 520;
+        const i0 = lx < REACH ? ci - 1 : ci,
+          i1 = lx > GCCS - REACH ? ci + 1 : ci;
+        const j0 = ly < REACH ? cj - 1 : cj,
+          j1 = ly > GCCS - REACH ? cj + 1 : cj;
+        let z = 0;
+        for (let i = i0; i <= i1; i++) {
+          for (let j = j0; j <= j1; j++) {
+            if (ihash(i, j, 41) > 0.07) continue; // ~7% of coarse cells -> a rare giant crater
+            const a = ihash(i, j, 42);
+            const cx = (i + 0.2 + 0.6 * a) * GCCS;
+            const cyj = a * 157.3;
+            const cy = (j + 0.2 + 0.6 * (cyj - Math.floor(cyj))) * GCCS;
+            const rj = a * 71.7;
+            const R = 230 + 170 * (rj - Math.floor(rj)); // 230-400, far bigger than mega
+            const dx = wx - cx,
+              dy = wy - cy;
+            const d2 = dx * dx + dy * dy;
+            const rr = R * 1.34;
+            if (d2 > rr * rr) continue;
+            const ang = Math.atan2(dy, dx);
+            const wob = 1 + 0.13 * Math.sin(ang * 3 + a * 19) + 0.07 * Math.sin(ang * 5 + a * 7);
+            const u = Math.sqrt(d2) / (R * wob);
+            const dj = a * 29.3;
+            const depth = 34 + 30 * (dj - Math.floor(dj)); // very deep bowls (34-64)
+            const mj = a * 113.1;
+            const rimH = 5 + 7 * (mj - Math.floor(mj)); // tall raised rim
+            if (u < 1) z -= depth * (1 - u * u);
+            const rd = u - 0.97;
+            z += rimH * Math.exp(-rd * rd * 18);
           }
         }
         return z;
@@ -531,14 +577,14 @@
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
         if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
-        if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy)) * craterAmt;
+        if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         return z;
       }
       function elevAt(wx, wy) {
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
         if (iceAmt > 0) z += iceField(wx, wy) * iceAmt;
-        if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy)) * craterAmt;
+        if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         return z;
       }
       const tracks = [];
@@ -727,7 +773,7 @@
               baseElev(wx, wy) +
               (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
               (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0);
-            const cv = craterAmt > 0 ? craterField(wx, wy) + megaCraterField(wx, wy) : 0;
+            const cv = craterAmt > 0 ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy) : 0;
             const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
             const wz = baseZ + cvEff;
             let sY = (HORs + relY * CTs - (wz - camZ - camVert) * HS) | 0;
