@@ -293,6 +293,8 @@
         turnRoll: 0,
         rollOut: 0,
         lavaSink: 0,
+        lastSafeX: 0,
+        lastSafeY: 0,
       };
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
@@ -1366,16 +1368,33 @@
         // Grounded the rover sticks to the surface; it only launches when it crests a rise fast
         // enough that the ground drops away. On ICE it rides the flat sheet (crack-free height)
         // so the shallow surface fractures are seams it bridges, not dips it falls into.
-        const gz = roverGroundH(buggy.x, buggy.y);
+        let gz = roverGroundH(buggy.x, buggy.y);
         // molten lava gives no footing: the rover sinks below the surface and bogs down -- you
-        // cannot drive across it.
+        // cannot drive across it, and once fully consumed it respawns on the last safe ground.
         if (onLava) {
           buggy.lavaSink = Math.min(buggy.lavaSink + 30 * dt, 26);
           const drag = Math.max(0, 1 - 4.5 * dt);
           buggy.vx *= drag;
           buggy.vy *= drag;
+          if (buggy.lavaSink >= 25) {
+            // swallowed by the lava -> reset to the last safe ground (bumped back out)
+            buggy.x = buggy.lastSafeX;
+            buggy.y = buggy.lastSafeY;
+            buggy.vx = 0;
+            buggy.vy = 0;
+            buggy.vz = 0;
+            buggy.lavaSink = 0;
+            buggy.air = false;
+            gz = roverGroundH(buggy.x, buggy.y);
+            buggy.z = gz;
+            buggy.prevGz = gz;
+          }
         } else {
           buggy.lavaSink = Math.max(buggy.lavaSink - 50 * dt, 0);
+          if (!buggy.air) {
+            buggy.lastSafeX = buggy.x; // remember solid ground to respawn onto
+            buggy.lastSafeY = buggy.y;
+          }
         }
         if (buggy.air) {
           buggy.vz -= GRAV * dt;
