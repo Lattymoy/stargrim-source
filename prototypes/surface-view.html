@@ -293,7 +293,6 @@
         turnRoll: 0,
         rollOut: 0,
         lavaSink: 0,
-        landLock: 0,
       };
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
@@ -470,8 +469,7 @@
       let lavaAmt = 0; // set per planet in updateSurface (1 on the lava feature)
       let _lavaSpill = 0; // side-channel from lavaHeat: warm-light proximity around lava (0..1)
       let _riverLava = 0, // side-channels from riverField: trench-bottom lava + warm-light proximity
-        _riverSpill = 0,
-        _riverOn = 0; // 1 when the sample is anywhere within a river feature (incl. its banks)
+        _riverSpill = 0;
       const VCS = 1250, // volcano cell spacing (large, spread out)
         VPOOL = 0.4, // lava-lake radius as a fraction of the cone radius (broad, visible)
         VRIM = 0.48, // crater rim position as a fraction of the cone radius
@@ -484,7 +482,7 @@
         RV_RIM = 30, // half-width to the raised levee crest (steep inner bank LAVA..RIM)
         RV_OUT = 52, // half-width to the outer foot of the levee
         RV_LVL = -5, // lava surface height: slightly recessed but clearly visible obliquely
-        RV_BANK = 8; // raised levee rims framing the lava
+        RV_BANK = 9; // levee crest height above the surrounding ground
       function volcanoField(wx, wy) {
         const ci = Math.floor(wx / VCS),
           cj = Math.floor(wy / VCS);
@@ -538,7 +536,6 @@
       function riverField(wx, wy) {
         _riverLava = 0;
         _riverSpill = 0;
-        _riverOn = 0;
         const n = fbm(wx * RVF, wy * RVF, 91);
         const e = 7;
         const nx = (fbm((wx + e) * RVF, wy * RVF, 91) - n) / e;
@@ -546,7 +543,6 @@
         const g = Math.hypot(nx, ny) + 1e-6;
         const dist = Math.abs(n - 0.5) / g; // ~world-units distance to the river centreline
         if (dist > RV_OUT) return 0;
-        _riverOn = 1; // within the river feature (incl. banks): the auto-launch is suppressed here
         if (dist < RV_LAVA) {
           _riverLava = 1 - 0.25 * (dist / RV_LAVA); // hot, a touch cooler toward the bank
           _riverSpill = 1;
@@ -1402,10 +1398,9 @@
         // enough that the ground drops away. On ICE it rides the flat sheet (crack-free height)
         // so the shallow surface fractures are seams it bridges, not dips it falls into.
         const gz = roverGroundH(buggy.x, buggy.y);
-        const onRiver = lavaAmt > 0 && _riverOn; // on a river/bank: no auto-launch (jump to cross)
         // partial sink: the rover settles into the lava (visibly submerged mid-body) but never
         // fully disappears, and the sink releases as it crawls back onto solid ground.
-        if (inLava) buggy.lavaSink = Math.min(buggy.lavaSink + 28 * dt, 14);
+        if (inLava) buggy.lavaSink = Math.min(buggy.lavaSink + 28 * dt, 18);
         else buggy.lavaSink = Math.max(buggy.lavaSink - 40 * dt, 0);
         if (buggy.air) {
           buggy.vz -= GRAV * dt;
@@ -1413,7 +1408,6 @@
           if (buggy.z <= gz) {
             buggy.air = false;
             buggy.z = gz;
-            buggy.landLock = 0.22; // stick briefly so a rising slope can't instantly re-launch us
             camBobV += Math.min(45, -buggy.vz) * 0.22; // landing jolts the camera, not the sprite
             buggy.vz = 0;
             buggy.sq = -0.12;
@@ -1434,11 +1428,6 @@
                 seed: Math.random() * 6.28,
               });
           }
-        } else if (buggy.landLock > 0) {
-          // just landed: stick to the ground so a rising slope (river levee) can't re-launch us
-          buggy.landLock -= dt;
-          buggy.vz = 0;
-          buggy.z = gz - buggy.lavaSink;
         } else {
           let climb = (gz - buggy.prevGz) / (dt > 1e-4 ? dt : 1e-4); // ground rise rate
           // near-vertical terrain (ICE rift/wall edges) otherwise drives climb to ~1000 and
@@ -1454,7 +1443,7 @@
           // launch when carried upward momentum outruns the ground falling away (a crest) -- but
           // not on ICE, which is meant to drive flat: the rover sticks to the surface over its
           // shallow cracks and gentle hills instead of being flung (manual jump still works).
-          if (iceAmt === 0 && !onRiver) {
+          if (iceAmt === 0) {
             if (buggy.vz > 16 && buggy.vz > climb + 12) {
               buggy.air = true; // keep buggy.vz as the launch velocity
             }
