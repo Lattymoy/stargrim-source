@@ -1,8 +1,11 @@
 # Planet Surface Detailing Arc
 
-**Status:** ACTIVE (opened 2026-06-07). Worlds LOCKED: LUNAR, BARREN, SCORCHED. ICE / METHANE ICE
-BUILT (look complete, share the `ice` feature). Remaining: VERDANT + ALIEN (both `flora`, still
-undetailed stubs). LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
+**Status:** ACTIVE (opened 2026-06-07). World TYPES are canon in [[Universe Objects]] (scorched,
+rocky, temperate, ice, gas giant); the `prototypes/surface-view.html` `PLANETS` names are art labels
+that map onto them. Surface looks done: scorched (LOCKED), rocky (LOCKED, the LUNAR craters + BARREN
+peaks treatments), ice (BUILT, the ICE / METHANE ICE `ice` feature). Remaining rover surface:
+temperate (the rare green); gas giant is a flight dive, not a rover surface. Per-surface colour
+variation + procedural detail across all worlds is a separate LATER pass on Mac's timeline. LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
 
 The companion arc to the [[Surface Traversal Polish Arc]] (now complete). Where the polish
 arc made the rover traversal feel and read well in general, this arc gives each world its
@@ -21,6 +24,12 @@ every field added to `elevAt` is hot (walk + slope normal + shadow march all cal
 each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
 
 ## Per-world plan (designed + locked one at a time)
+
+> World TYPES are canon in [[Universe Objects]]: scorched, rocky, temperate, ice, gas giant
+> (+ moons). The prototype's `PLANETS` names (LUNAR, BARREN, ICE, METHANE ICE, SCORCHED, ...) are
+> art labels mapping onto rocky / ice / scorched. "VERDANT" is the temperate slot; "ALIEN" was a
+> non-canon label a prior session invented and is NOT a world type (retire it when the `PLANETS`
+> list is reconciled).
 
 - **LUNAR (craters)** -- impact craters: bowls with raised rims. SHIPPED `1d171a6`.
   Detailed further: **crater-bowl ambient occlusion** (`6fd8727`, bowl interiors darken
@@ -79,8 +88,10 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
   drive-over auto-ramp off the levees is left to STOCK launch physics. Mac is adding gravity sliders
   to own that feel, so no bespoke crossing physics were kept (a landing-stick plus on-river
   launch-suppression were tried then reverted at his call, `surfaceView-DhgiTvPT`).
-- **VERDANT (flora)** -- low vegetation mounds, water/mud hollows, eroded soil banks.
-- **ALIEN (flora)** -- crystal spires, alien growths, unusual erosion -- the most bespoke.
+- **TEMPERATE (the rare green)** -- the one rover surface type with no treatment yet. Canon form
+  hook ([[Universe Objects]]): inviting biome tints, clouds, night-side life cues, and "looks
+  safe/habitable, but the look does NOT predict danger." Surface design NOT started: to be composed
+  with Mac, one feature at a time, when he calls it. (The prototype's VERDANT slot maps here.)
 
 ## Locked decisions
 
@@ -151,11 +162,12 @@ where it also darkens the night -- skipping it needs the night ambient retuned.
 
 ## Open / next
 
-- **VERDANT (flora)** and **ALIEN (flora)** are the two remaining worlds, both still `flora` stubs
-  (base height plus palette only, no detailing field). Plan bullets: VERDANT = low vegetation
-  mounds, water / mud hollows, eroded soil banks; ALIEN = crystal spires, alien growths, unusual
-  erosion (the most bespoke). Build one feature at a time, designed with Mac, eye-locked before the
-  next.
+- **TEMPERATE** is the remaining rover surface to detail (the prototype's VERDANT slot; "ALIEN" is
+  not a canon type and should be dropped from the `PLANETS` list when the surface list is
+  reconciled). Design unstarted: build with Mac one feature at a time when he calls it. No feature
+  set is specified here on purpose, see [[Universe Objects]] for the canon form hook.
+- Per-surface COLOUR variation + procedural detail across all worlds is a deliberate LATER pass on
+  Mac's timeline, not part of locking the surface looks now.
 - SCORCHED follow-ups if ever revisited: river lava reads brightest where the channel curves toward
   or away (dead-on across a near levee still partly hides the surface, the tradeoff for "deep"); the
   gravity sliders Mac is adding will own the drive-over crossing feel; an FPS pass on the river
