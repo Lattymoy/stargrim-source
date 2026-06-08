@@ -235,12 +235,12 @@ export const TUNING = {
     weaponScale: 0.8,
   },
   mantis: {
-    gunHandX: 10.25,
-    gunHandY: 12.25,
-    gunShoulderDX: -3.5,
-    gunShoulderDY: -1,
+    gunHandX: 2.75,
+    gunHandY: 11.75,
+    gunShoulderDX: -0.75,
+    gunShoulderDY: -1.25,
     gunElbowDir: -1,
-    armLen: 1.2,
+    armLen: 1.15,
     supHandX: 6,
     supHandY: 12.25,
     supShoulderDX: 0.75,
@@ -1101,8 +1101,8 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     // one-handed: idle front arm rests behind; the swing arm + blade draw frontmost
     if (weapon.oneHand) drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
     drawMeleeTrail(t, z);
-    drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z, false);
+    drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawHand(gunArm.hand, z);
     if (walking) drawWalkLegsHalf(j, pose, 'back', false);
     return;
@@ -1210,9 +1210,9 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
+    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawArmLimbs(supSh, supF.elbow, supF.hand, z);
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawHand(supF.hand, z);
     drawHand(gunArm.hand, z);
     if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
@@ -1225,8 +1225,8 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
     drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
-    drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
+    drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawHand(gunArm.hand, z);
   } else {
     if (rp) drawArmUpper(supSh, supArm.elbow, z);
@@ -1236,8 +1236,8 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
-    drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
+    drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawHand(gunArm.hand, z);
     if (rp) {
       drawArmForearm(supArm.elbow, supArm.hand, z);
