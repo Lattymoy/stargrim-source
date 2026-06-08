@@ -292,9 +292,6 @@
         accPitch: 0,
         turnRoll: 0,
         rollOut: 0,
-        lavaSink: 0,
-        lastSafeX: 0,
-        lastSafeY: 0,
       };
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
@@ -1318,12 +1315,6 @@
         const ACCEL = 280,
           MAX = 150,
           FRIC = 2.6;
-        // molten lava gives the wheels no traction: you can't power across it (you sink + bog).
-        const onLava = lavaAmt > 0 && lavaHeat(buggy.x, buggy.y) > 0.22;
-        if (onLava) {
-          joy.x = 0;
-          joy.y = 0;
-        }
         buggy.vx += joy.x * ACCEL * dt;
         buggy.vy += joy.y * ACCEL * dt;
         const sp0 = Math.hypot(buggy.vx, buggy.vy);
@@ -1368,34 +1359,7 @@
         // Grounded the rover sticks to the surface; it only launches when it crests a rise fast
         // enough that the ground drops away. On ICE it rides the flat sheet (crack-free height)
         // so the shallow surface fractures are seams it bridges, not dips it falls into.
-        let gz = roverGroundH(buggy.x, buggy.y);
-        // molten lava gives no footing: the rover sinks below the surface and bogs down -- you
-        // cannot drive across it, and once fully consumed it respawns on the last safe ground.
-        if (onLava) {
-          buggy.lavaSink = Math.min(buggy.lavaSink + 30 * dt, 26);
-          const drag = Math.max(0, 1 - 4.5 * dt);
-          buggy.vx *= drag;
-          buggy.vy *= drag;
-          if (buggy.lavaSink >= 25) {
-            // swallowed by the lava -> reset to the last safe ground (bumped back out)
-            buggy.x = buggy.lastSafeX;
-            buggy.y = buggy.lastSafeY;
-            buggy.vx = 0;
-            buggy.vy = 0;
-            buggy.vz = 0;
-            buggy.lavaSink = 0;
-            buggy.air = false;
-            gz = roverGroundH(buggy.x, buggy.y);
-            buggy.z = gz;
-            buggy.prevGz = gz;
-          }
-        } else {
-          buggy.lavaSink = Math.max(buggy.lavaSink - 50 * dt, 0);
-          if (!buggy.air) {
-            buggy.lastSafeX = buggy.x; // remember solid ground to respawn onto
-            buggy.lastSafeY = buggy.y;
-          }
-        }
+        const gz = roverGroundH(buggy.x, buggy.y);
         if (buggy.air) {
           buggy.vz -= GRAV * dt;
           buggy.z += buggy.vz * dt;
@@ -1433,7 +1397,7 @@
           // ramp builds it up; a brief bump barely moves it.
           buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8);
           if (buggy.vz > 44) buggy.vz = 44; // hard cap on carried upward momentum
-          buggy.z = gz - buggy.lavaSink;
+          buggy.z = gz;
           // launch when carried upward momentum outruns the ground falling away (a crest) -- but
           // not on ICE, which is meant to drive flat: the rover sticks to the surface over its
           // shallow cracks and gentle hills instead of being flung (manual jump still works).
@@ -1768,7 +1732,7 @@
         const gzr = roverGroundH(buggy.x, buggy.y);
         const sgx = projX(buggy.x);
         const groundSY = projY(buggy.y, gzr);
-        const liftPx = (buggy.z - gzr) * T_HS; // <0 when sunk into lava
+        const liftPx = Math.max(0, buggy.z - gzr) * T_HS;
         const shK = 1 / (1 + (Math.max(0, liftPx) / T_HS) * 0.12);
         {
           // proper planar cast shadow: rover geometry projected onto the ground
