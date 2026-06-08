@@ -1092,17 +1092,20 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
 
     drawCarryStack(j, pose, z, weaponId, walking);
     if (!weapon.oneHand) drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+    else drawArmUpper(j.fShoulder, j.fElbow, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
-    // one-handed: idle front arm rests behind; the swing arm + blade draw frontmost
-    if (weapon.oneHand) drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
     drawMeleeTrail(t, z);
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z, false);
     drawHand(gunArm.hand, z);
+    if (weapon.oneHand) {
+      drawArmForearm(j.fElbow, j.fHand, z);
+      drawHand(j.fHand, z);
+    }
     if (walking) drawWalkLegsHalf(j, pose, 'back', false);
     return;
   }
@@ -1216,17 +1219,20 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawHand(gunArm.hand, z);
     if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
   } else if (weapon.oneHand) {
-    // one-handed (e.g. Mantis): idle FRONT arm rests behind (over torso + straps); the
-    // aiming arm + weapon draw frontmost, on top of the straps and the resting arm
+    // one-handed (e.g. Mantis): 1:1 depth layering with the original off-hand. The resting
+    // front arm's upper sits behind the torso; the aiming arm + weapon draw over the straps;
+    // the resting forearm + hand draw in front of the weapon. (aiming arm = back shoulder)
+    drawArmUpper(j.fShoulder, j.fElbow, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
-    drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawHand(gunArm.hand, z);
+    drawArmForearm(j.fElbow, j.fHand, z);
+    drawHand(j.fHand, z);
   } else {
     if (rp) drawArmUpper(supSh, supArm.elbow, z);
     else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
