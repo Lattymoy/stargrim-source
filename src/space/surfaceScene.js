@@ -90,6 +90,20 @@ export class SurfaceScene extends Scene {
         actorFXCtx.imageSmoothingEnabled = false;
       }
     }
+    // ghost layer for the dodge afterimage (player rendered alone, then tinted)
+    let ghostFX = null,
+      ghostFXCtx = null;
+    function ensureGhostFX() {
+      if (!ghostFX) {
+        ghostFX = document.createElement('canvas');
+        ghostFXCtx = ghostFX.getContext('2d');
+      }
+      if (ghostFX.width !== canvasMain.width || ghostFX.height !== canvasMain.height) {
+        ghostFX.width = canvasMain.width;
+        ghostFX.height = canvasMain.height;
+        ghostFXCtx.imageSmoothingEnabled = false;
+      }
+    }
 
     const TUNING = {
       // --- movement feel ---
@@ -140,7 +154,7 @@ export class SurfaceScene extends Scene {
       MAX_ENEMIES: 5,
       // --- pickups ---
       PICKUP_RADIUS: 16,
-      HEAL_AMOUNT: 20,
+      HEAL_AMOUNT: 42,
       AMMO_AMOUNT: 8,
       // --- player ---
       PLAYER_HP: 100,
@@ -153,8 +167,30 @@ export class SurfaceScene extends Scene {
       DODGE_IFRAME: 0.16, // invulnerable from 0..this into the roll
       DODGE_PEAK: 360, // launch speed px/s, eases to 0 over DODGE_DUR
       DODGE_EASE: 1.7, // >1 front-loads the burst (snappier dash feel)
-      SWIPE_TRIGGER: 820, // client px/s flick speed that fires a dodge
-      SWIPE_REARM: 320, // slow below this to re-arm the next swipe
+      DODGE_BACKSTEP: 1, // neutral dodge = backstep away from facing
+      // --- attacks ---
+      RANGED_CD: 0.34, // sec between shots (semi-auto cadence)
+      ATTACK_BUFFER: 0.22, // sec a queued press survives into recovery
+      // --- heal (estus) ---
+      HEAL_CHARGES: 3,
+      HEAL_DUR: 1.05, // committed heal time (sec); interrupted if hit
+      HEAL_TICK_AT: 0.7, // fraction of HEAL_DUR when hp is granted
+      // --- enemy telegraph FSM ---
+      ENEMY_WINDUP: 0.55, // tell duration before a strike
+      ENEMY_STRIKE: 0.16, // active hit frames
+      ENEMY_RECOVER: 0.6, // open punish window after a strike
+      ENEMY_AGGRO_RANGE: 150, // start approaching within this
+      ENEMY_LUNGE: 30, // px the enemy lunges in on the strike
+      ENEMY_POISE: 3, // light hits to stagger an enemy
+      ENEMY_STAGGER_DUR: 0.7,
+      ENEMY_KNOCKBACK: 26, // px shoved on a hit
+      // --- player poise ---
+      PLAYER_STAGGER_DUR: 0.45,
+      // --- melee feel ---
+      MELEE_REACH: 30, // px in front the blade arc reaches
+      MELEE_DEPTH: 16, // +/- depth band the arc covers
+      MELEE_KNOCK: 22, // base px knockback per hit
+      MELEE_FINISH_MULT: 1.7, // combo finisher damage/knockback multiplier
       // --- ship & bounds (live via sliders) ---
       SHIP_SCALE: 10, // texel px per ship cell (ship size)
       SHIP_WORLD_X: 0, // ship's left edge in world x (slides it horizontally)
@@ -194,26 +230,18 @@ export class SurfaceScene extends Scene {
     // lowercase id used to look up the sprite + holster data below.
     const WEAPONS = [
       {
-        name: 'PISTOL',
+        // The Mantis plasma sidearm (internal key 'pistol' = wired sprite/reload;
+        // a dedicated mantis sprite is a later art pass). Plasma-cyan muzzle, 12/12
+        // semi-auto (cadence gated by RANGED_CD).
+        name: 'MANTIS',
         key: 'pistol',
         melee: false,
-        range: 130,
+        range: 150,
         fireRate: 2.5,
-        dmg: 12,
+        dmg: 16,
         ammo: 12,
         maxAmmo: 12,
-        color: '#ffd27a',
-      },
-      {
-        name: 'RIFLE',
-        key: 'rifle',
-        melee: false,
-        range: 200,
-        fireRate: 6.0,
-        dmg: 8,
-        ammo: 30,
-        maxAmmo: 30,
-        color: '#9fd2ff',
+        color: '#86e6f3',
       },
       {
         name: 'MACHETE',
@@ -1045,7 +1073,15 @@ export class SurfaceScene extends Scene {
       dodgeT: 0, // elapsed roll time
       dodgeX: 0, // committed roll direction (world)
       dodgeY: 0,
+      stateT: 0, // generic timer for the current state (heal/hurt)
+      healCharges: TUNING.HEAL_CHARGES,
+      healed: false, // hp granted this heal yet
+      attackBufT: 0, // >0 = a queued attack press is alive
+      comboStep: 0, // melee combo index
+      comboWindow: 0, // >0 = chain window open after a swing
     };
+    // dodge afterimage trail (world positions during a roll, newest last)
+    const dodgeTrail = [];
 
     const enemies = []; // {x, y, hp, hitCd, dead}
     const pickups = []; // {x, y, type:'hp'|'ammo'}
@@ -1107,12 +1143,56 @@ export class SurfaceScene extends Scene {
       if (ex < playerLeftBound()) ex = player.x + (W / 2 + 30); // never spawn behind the ship
       const ey = Math.random() * corridorDepth();
       const hp = TUNING.ENEMY_HP;
-      enemies.push({ x: ex, y: ey, hp, maxHp: hp, hitCd: 0, dead: false });
+      enemies.push({
+        x: ex,
+        y: ey,
+        hp,
+        maxHp: hp,
+        dead: false,
+        state: 'approach', // approach | windup | strike | recover | stagger
+        stateT: 0,
+        struck: false,
+        poise: TUNING.ENEMY_POISE,
+        kbx: 0,
+        face: -1,
+      });
     }
 
     function dropPickup(x, y) {
       const type = Math.random() < 0.5 ? 'hp' : 'ammo';
       pickups.push({ x, y, type });
+    }
+
+    // apply a hit to an enemy: damage, knockback, poise -> stagger, death + drop
+    function damageEnemy(e, dmg, knock, poiseDmg) {
+      if (e.dead) return;
+      e.hp -= dmg;
+      const away = e.x >= player.x ? 1 : -1;
+      e.kbx = (e.kbx || 0) + away * knock;
+      e.poise = (e.poise == null ? TUNING.ENEMY_POISE : e.poise) - (poiseDmg || 0);
+      if (e.poise <= 0 && e.state !== 'stagger') {
+        e.state = 'stagger';
+        e.stateT = 0;
+        e.poise = TUNING.ENEMY_POISE;
+      }
+      if (e.hp <= 0) {
+        e.dead = true;
+        dropPickup(e.x, e.y);
+      }
+    }
+    // damage the player from an enemy strike (knockback + stagger, interrupts heal)
+    function hurtPlayer(dmg, fromFace) {
+      if (player.invuln || player.state === 'dead') return;
+      player.hp = Math.max(0, player.hp - dmg);
+      shakeTrauma = Math.min(1, shakeTrauma + 0.5);
+      hitstopT = Math.max(hitstopT, 0.04);
+      meleeAttack = -1; // a hit interrupts your swing
+      if (player.state === 'heal' || player.state === 'free') {
+        player.state = 'hurt';
+        player.stateT = 0;
+        player.vx = fromFace * 70;
+        player.vy = 0;
+      }
     }
 
     // =========================================================
@@ -1136,44 +1216,39 @@ export class SurfaceScene extends Scene {
 
     function doAttack(target) {
       const w = curWeapon();
-      // face the target
-      player.targetFacingDir = target.e.x >= player.x ? 1 : -1;
+      if (target) player.targetFacingDir = target.e.x >= player.x ? 1 : -1;
       player.attackAnimT = 0;
       if (w.melee) {
-        // Pick one of the swings at random so repeated strikes vary
-        // (slash / thrust / overhead / rising).
-        const swing = Math.floor(Math.random() * MELEE_ATTACKS.length);
-        startAttack(swing);
-        Sfx.melee(swing);
-        target.e.hp -= w.dmg;
+        // Sequential combo: a press inside the chain window advances to the next
+        // swing; otherwise it resets to the opener. Damage is hitbox-gated on the
+        // strike frame (see drawPlayer), so windup + recovery are committal.
+        const seq = player.comboWindow > 0 ? (player.comboStep + 1) % MELEE_ATTACKS.length : 0;
+        player.comboStep = seq;
+        player.comboWindow = 0;
+        startAttack(seq);
+        Sfx.melee(seq);
+        player.attackCd = MELEE_ATTACKS[seq].dur * 0.6; // buffer the next before full recovery
       } else {
         w.ammo -= 1;
         fire(); // recoil envelope + muzzle flash + ejected casing
-        target.e.hp -= w.dmg;
-        // Spawn a pixel bullet from the barrel tip (world-anchored)
-        // to the enemy chest. lastMuzzle is the gun's muzzle anchor
-        // in local rig-units (cached each frame in drawPlayer); convert
-        // to world via the facing + zoom so the round exits the barrel
-        // accurately and flies to the target.
         const z = pose.zoom;
         const bx0 = player.x + facing * lastMuzzle.x * z;
+        const tx = target ? target.e.x : player.x + facing * w.range;
+        const ty = target ? target.e.y : player.y;
         bullets.push({
           t: 0,
           life: 0.07,
           x0: bx0,
           d0: player.y,
           h0: lastMuzzle.y,
-          x1: target.e.x,
-          d1: target.e.y,
+          x1: tx,
+          d1: ty,
           h1: 6,
         });
-        spawnSmokeTrail(bx0, player.y, lastMuzzle.y, target.e.x, target.e.y, 6);
+        spawnSmokeTrail(bx0, player.y, lastMuzzle.y, tx, ty, 6);
+        if (target) damageEnemy(target.e, w.dmg, TUNING.MELEE_KNOCK * 0.4, 1);
+        player.attackCd = TUNING.RANGED_CD;
       }
-      if (target.e.hp <= 0 && !target.e.dead) {
-        target.e.dead = true;
-        dropPickup(target.e.x, target.e.y);
-      }
-      player.attackCd = 1 / w.fireRate;
     }
 
     // =========================================================
@@ -3696,28 +3771,70 @@ export class SurfaceScene extends Scene {
     }
 
     function drawEnemy(e) {
-      const x = sx(e.x),
-        feet = sy(e.y);
       const z = TUNING.ZOOM;
+      const st = e.state || 'approach';
+      // Telegraph tells: rear back + a filling warning bar through the windup,
+      // a white flash + forward lunge on the strike, dim through recover/stagger
+      // (your punish window). Without these the windup is invisible = unfair.
+      let lean = 0,
+        flash = 0,
+        dim = false,
+        windP = 0;
+      if (st === 'windup') {
+        windP = Math.min(1, e.stateT / TUNING.ENEMY_WINDUP);
+        lean = -e.face * (2 + 4 * windP);
+        flash = 0.2 + 0.5 * windP;
+      } else if (st === 'strike') {
+        lean = e.face * 3;
+        flash = 1;
+      } else if (st === 'recover') {
+        dim = true;
+      } else if (st === 'stagger') {
+        dim = true;
+        lean = -e.face * 2;
+      }
+      const x = sx(e.x + lean),
+        feet = sy(e.y);
       const bw = 6 * z,
-        bh = 13 * z; // body box (placeholder)
-      drawShadow(x, feet, bw * 0.7);
-      // body
-      ctx.fillStyle = '#7a2f33';
-      ctx.fillRect(Math.round(x - bw / 2), Math.round(feet - bh), bw, bh - 5 * z);
-      // head
-      ctx.fillStyle = '#9a3d42';
+        bh = 13 * z;
+      drawShadow(sx(e.x), feet, bw * 0.7);
+      const bx = Math.round(x - bw / 2),
+        by = Math.round(feet - bh);
+      ctx.fillStyle = dim ? '#4a2023' : '#7a2f33';
+      ctx.fillRect(bx, by, bw, bh - 5 * z);
       const hs = 5 * z;
-      ctx.fillRect(Math.round(x - hs / 2), Math.round(feet - bh - hs + 2), hs, hs);
+      const hx = Math.round(x - hs / 2),
+        hy = Math.round(feet - bh - hs + 2);
+      ctx.fillStyle = dim ? '#5e272b' : '#9a3d42';
+      ctx.fillRect(hx, hy, hs, hs);
       // eyes (face the player)
-      ctx.fillStyle = '#ffd2a0';
-      const dir = player.x >= e.x ? 1 : -1;
+      ctx.fillStyle = st === 'stagger' ? '#7a6a55' : '#ffd2a0';
+      const dir = e.face || (player.x >= e.x ? 1 : -1);
       ctx.fillRect(
         Math.round(x - hs / 2 + (dir > 0 ? hs - 4 : 1)),
         Math.round(feet - bh - hs + 4),
         3,
         3,
       );
+      // telegraph flash overlay
+      if (flash > 0) {
+        ctx.save();
+        ctx.globalAlpha = flash * 0.55;
+        ctx.fillStyle = st === 'strike' ? '#ffffff' : '#ffd24a';
+        ctx.fillRect(bx, by, bw, bh - 5 * z);
+        ctx.fillRect(hx, hy, hs, hs);
+        ctx.restore();
+      }
+      // windup warning bar — fills as the strike approaches
+      if (st === 'windup') {
+        const wbw = bw + 6;
+        const wx = Math.round(x - wbw / 2),
+          wy = Math.round(feet - bh - hs - 12);
+        ctx.fillStyle = '#3a1414';
+        ctx.fillRect(wx, wy, wbw, 3);
+        ctx.fillStyle = windP > 0.7 ? '#ff5a4a' : '#ffd24a';
+        ctx.fillRect(wx, wy, Math.round(wbw * windP), 3);
+      }
       // hp bar
       const frac = Math.max(0, e.hp / e.maxHp);
       const hbw = bw + 4;
@@ -3844,11 +3961,28 @@ export class SurfaceScene extends Scene {
           const prog = (t - meleeStart) / atk.dur;
           if (!meleeStruck && prog >= atk.strikeT) {
             meleeStruck = true;
-            spawnMeleeSpark(tipWX, player.y, tipLY);
-            shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE); // impact punch
-            hitstopT = TUNING.HITSTOP; // freeze-frame on contact
-            // Slash arc: snapshot the swing path so far into a bold
-            // bright crescent that flashes over the contact.
+            // Hitbox: enemies in the frontal arc take the hit. Damage is gated to
+            // the strike frame, so the windup is whiffable and recovery is open.
+            const finisher = player.comboStep === MELEE_ATTACKS.length - 1;
+            const dmgMult = finisher ? TUNING.MELEE_FINISH_MULT : 1;
+            let landed = false;
+            for (const e of enemies) {
+              if (e.dead) continue;
+              const ex = e.x - player.x;
+              if (facing * ex < -6) continue; // must be in front
+              if (Math.abs(ex) > TUNING.MELEE_REACH) continue;
+              if (Math.abs(e.y - player.y) > TUNING.MELEE_DEPTH) continue;
+              damageEnemy(e, w.dmg * dmgMult, TUNING.MELEE_KNOCK * dmgMult, finisher ? 3 : 1);
+              landed = true;
+            }
+            if (landed) {
+              spawnMeleeSpark(tipWX, player.y, tipLY);
+              shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE); // impact punch
+              hitstopT = TUNING.HITSTOP; // freeze-frame on contact (hit only)
+            }
+            // open the chain window so the next ATTACK press combos
+            player.comboWindow = atk.dur * 0.6;
+            // Slash arc: a bold bright crescent flashing over the swing path.
             if (meleeTrail.length >= 2) {
               slashArc = {
                 pts: meleeTrail.map((p) => ({ wx: p.wx, depth: p.depth, h: p.h })),
@@ -4188,14 +4322,49 @@ export class SurfaceScene extends Scene {
         _k = SURF_LIGHT.dusk;
       ensureActorFX();
       actorFXCtx.clearRect(0, 0, canvasMain.width, canvasMain.height);
+      // Dodge afterimage: render the player ALONE to the ghost layer first (one
+      // draw, so melee/trail side effects don't double-fire), reuse that bitmap for
+      // the solid actor pass, then tint it cyan + blit it along the roll path.
+      const doGhost = player.state === 'dodge' && dodgeTrail.length > 1;
+      if (doGhost) {
+        ensureGhostFX();
+        ghostFXCtx.clearRect(0, 0, canvasMain.width, canvasMain.height);
+        canvas = ghostFX;
+        ctx = ghostFXCtx;
+        drawPlayer();
+        canvas = canvasMain;
+        ctx = ctxMain;
+      }
       canvas = actorFX;
       ctx = actorFXCtx; // redirect the rig + direct draws to the offscreen layer
       for (const a of actors) {
         if (a.kind === 'e') drawEnemy(a.e);
+        else if (doGhost)
+          actorFXCtx.drawImage(ghostFX, 0, 0); // reuse the player render
         else drawPlayer();
       }
       canvas = canvasMain;
       ctx = ctxMain; // back to the on-screen canvas (still inside the shake translate)
+      if (doGhost) {
+        // tint the player silhouette cyan, then additively blit it at the recent
+        // roll positions, oldest faintest — an energetic i-frame streak.
+        ghostFXCtx.save();
+        ghostFXCtx.globalCompositeOperation = 'source-atop';
+        ghostFXCtx.fillStyle = 'rgba(125,232,243,0.92)';
+        ghostFXCtx.fillRect(0, 0, ghostFX.width, ghostFX.height);
+        ghostFXCtx.restore();
+        const curSX = sx(player.x),
+          curSY = sy(player.y);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < dodgeTrail.length - 1; i++) {
+          const g = dodgeTrail[i];
+          ctx.globalAlpha = ((i + 1) / dodgeTrail.length) * 0.5;
+          ctx.drawImage(ghostFX, sx(g.x) - curSX, sy(g.y) - curSY);
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
       ctx.filter =
         _d > 0.985 && _k < 0.015
           ? 'none' // full daylight: no tint, no filter cost
@@ -4234,7 +4403,28 @@ export class SurfaceScene extends Scene {
     // ── Joystick input (the prototype's joyZone handlers, routed from the
     // runtime). Client coords + scene dpr; the runtime canvas fills the
     // viewport so client maps to buffer by dpr. joy state lives in the body.
-    // ── dodge-roll (mobile: directional swipe on the move thumb) ──
+    // ── combat input entry points (driven by dedicated buttons) ──
+    let wantAttack = false; // ATTACK pressed this/last frame (buffered)
+    function inputAttack() {
+      wantAttack = true;
+      player.attackBufT = TUNING.ATTACK_BUFFER;
+    }
+    function inputDodge() {
+      // direction off the joystick if it's pushed, else backstep away from facing
+      if (joy.active && Math.hypot(joy.nx, joy.ny) > 0.25) tryDodge(joy.nx, joy.ny);
+      else tryDodge(-facing * TUNING.DODGE_BACKSTEP, 0);
+    }
+    function inputHeal() {
+      if (player.state !== 'free') return;
+      if (player.healCharges <= 0) return;
+      if (player.hp >= TUNING.PLAYER_HP) return;
+      player.state = 'heal';
+      player.stateT = 0;
+      player.healed = false;
+      player.healCharges -= 1;
+      Sfx.reload();
+    }
+    // ── dodge-roll ──
     function tryDodge(sdx, sdy) {
       if (player.state !== 'free') return; // already rolling / busy
       if (player.stamina < TUNING.DODGE_COST) return; // empty stamina = nothing happens
@@ -4245,6 +4435,10 @@ export class SurfaceScene extends Scene {
       player.dodgeT = 0;
       player.stamina -= TUNING.DODGE_COST;
       player.staminaRegenT = TUNING.STAMINA_REGEN_DELAY;
+      player.comboStep = 0;
+      player.comboWindow = 0;
+      meleeAttack = -1; // a roll cancels a swing in progress
+      dodgeTrail.length = 0;
       spawnDodgeDust();
       shakeTrauma = Math.min(1, shakeTrauma + 0.16);
     }
@@ -4278,24 +4472,6 @@ export class SurfaceScene extends Scene {
     }
     function joyMoveLogic(pid, cx, cy) {
       if (!joy.active || pid !== joy.pointerId) return;
-      // Swipe-to-dodge: a fast flick of the move thumb (over the speed threshold,
-      // with real displacement) fires one dodge in the flick direction; a slow drag
-      // just steers. Re-arms once the thumb slows back down so a held drag can't
-      // machine-gun rolls.
-      const now = Date.now();
-      const dtm = Math.max(1, now - joy.prevT);
-      const ddx = cx - joy.prevX;
-      const ddy = cy - joy.prevY;
-      const disp = Math.sqrt(ddx * ddx + ddy * ddy);
-      const sp = (disp / dtm) * 1000; // client px/sec
-      if (sp < TUNING.SWIPE_REARM) joy.swipeArmed = true;
-      if (sp >= TUNING.SWIPE_TRIGGER && disp >= 12 && joy.swipeArmed) {
-        tryDodge(ddx, ddy);
-        joy.swipeArmed = false;
-      }
-      joy.prevX = cx;
-      joy.prevY = cy;
-      joy.prevT = now;
       joy.curX = cx;
       joy.curY = cy;
       updateJoyOutput();
@@ -4358,6 +4534,9 @@ export class SurfaceScene extends Scene {
       render,
       tickSim,
       getTuning: () => TUNING, // live tuning object for the combat playtest harness
+      attack: inputAttack,
+      dodge: inputDodge,
+      heal: inputHeal,
       isArrivedFromFlight: () => arrivedFromFlight,
       bindControls: (els) => {
         ctrlEls = els;
@@ -4397,8 +4576,21 @@ export class SurfaceScene extends Scene {
       else if (player.stamina < TUNING.STAMINA_MAX)
         player.stamina = Math.min(TUNING.STAMINA_MAX, player.stamina + TUNING.STAMINA_REGEN * dt);
 
-      // movement — a dodge-roll overrides the joystick while it plays: committed
-      // direction, front-loaded burst, i-frames only on the launch window.
+      // committed states: heal grants hp partway through; hurt is a brief stun.
+      if (player.state === 'heal') {
+        player.stateT += dt;
+        if (!player.healed && player.stateT >= TUNING.HEAL_DUR * TUNING.HEAL_TICK_AT) {
+          player.hp = Math.min(TUNING.PLAYER_HP, player.hp + TUNING.HEAL_AMOUNT);
+          player.healed = true;
+        }
+        if (player.stateT >= TUNING.HEAL_DUR) player.state = 'free';
+      } else if (player.state === 'hurt') {
+        player.stateT += dt;
+        if (player.stateT >= TUNING.PLAYER_STAGGER_DUR) player.state = 'free';
+      }
+
+      // movement — dodge overrides the joystick (committed dir, i-frames on the
+      // launch); heal/hurt root you; otherwise the joystick drives velocity.
       player.invuln = false;
       const dodging = player.state === 'dodge';
       if (dodging) {
@@ -4410,12 +4602,14 @@ export class SurfaceScene extends Scene {
         player.vy = player.dodgeY * v;
         player.x += player.vx * dt;
         player.y += player.vy * dt;
+        dodgeTrail.push({ x: player.x, y: player.y });
+        if (dodgeTrail.length > 9) dodgeTrail.shift();
         if (player.dodgeT >= TUNING.DODGE_DUR) {
           player.state = 'free';
           player.vx = 0;
           player.vy = 0;
         }
-      } else {
+      } else if (player.state === 'free') {
         player.targetVx = joy.nx * TUNING.MAX_SPEED;
         player.targetVy = joy.ny * TUNING.MAX_SPEED;
         const a = smoothK(TUNING.ACCEL, dt);
@@ -4423,19 +4617,26 @@ export class SurfaceScene extends Scene {
         player.vy += (player.targetVy - player.vy) * a;
         player.x += player.vx * dt;
         player.y += player.vy * dt;
+      } else {
+        // heal / hurt: rooted; bleed off any knockback momentum
+        player.vx *= Math.pow(0.015, dt);
+        player.vy *= Math.pow(0.015, dt);
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
       }
       player.x = Math.max(player.x, playerLeftBound()); // can't walk back into the ship
       player.y = Math.max(walkMinDepth(), Math.min(walkMaxDepth(), player.y)); // clamp to walkable band
       const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
-      // Idle/walk hysteresis (frozen mid-dodge so the legs don't pump through the roll).
-      if (!dodging) {
+      // Idle/walk hysteresis (frozen during dodge/heal/hurt so the legs hold).
+      const freeMove = player.state === 'free';
+      if (freeMove) {
         if (mode === 'idle' && speed > TUNING.WALK_ENTER) mode = 'walk';
         else if (mode === 'walk' && speed < TUNING.IDLE_THRESHOLD) mode = 'idle';
       }
-      visualSpeed += ((dodging ? 0 : speed) - visualSpeed) * smoothK(TUNING.VISUAL_SPEED_LERP, dt);
+      visualSpeed += ((freeMove ? speed : 0) - visualSpeed) * smoothK(TUNING.VISUAL_SPEED_LERP, dt);
       pose.walkSpeed = TUNING.WALK_SPEED;
       let afRate = 1.0;
-      if (dodging) afRate = 0;
+      if (!freeMove) afRate = 0;
       else if (mode === 'walk') afRate = visualSpeed * afDistFactor();
       af += afRate * dt;
 
@@ -4443,7 +4644,7 @@ export class SurfaceScene extends Scene {
       // Facing hysteresis: only flip when |vx| clearly exceeds the
       // threshold in the OPPOSITE direction. Stops the sprite flipping
       // every frame on a direction reversal.
-      if (!dodging) {
+      if (player.state === 'free') {
         if (player.targetFacingDir > 0 && player.vx < -TUNING.FACING_FLIP)
           player.targetFacingDir = -1;
         else if (player.targetFacingDir < 0 && player.vx > TUNING.FACING_FLIP)
@@ -4460,38 +4661,77 @@ export class SurfaceScene extends Scene {
         spawnTimer = TUNING.SPAWN_INTERVAL;
       }
 
-      // enemy AI - approach the player; hit when in contact range
+      // enemy AI — approach, telegraph (windup), strike, recover. Damage lands
+      // ONLY during the strike frames, so a timed dodge beats every hit and the
+      // recovery is your punish window.
       for (const e of enemies) {
         if (e.dead) continue;
+        if (e.kbx) {
+          e.x += e.kbx * dt;
+          e.kbx *= Math.pow(0.0015, dt);
+          if (Math.abs(e.kbx) < 1) e.kbx = 0;
+        }
+        e.x = Math.max(e.x, playerLeftBound() - 40);
         const dx = player.x - e.x,
           dy = player.y - e.y;
-        const d = Math.sqrt(dx * dx + dy * dy) || 1;
-        if (d > TUNING.ENEMY_CONTACT_RANGE) {
+        const d = Math.hypot(dx, dy) || 1;
+        e.face = dx >= 0 ? 1 : -1;
+        e.stateT += dt;
+        if (e.state === 'stagger') {
+          if (e.stateT >= TUNING.ENEMY_STAGGER_DUR) {
+            e.state = 'approach';
+            e.stateT = 0;
+          }
+        } else if (e.state === 'windup') {
+          if (e.stateT >= TUNING.ENEMY_WINDUP) {
+            e.state = 'strike';
+            e.stateT = 0;
+            e.struck = false;
+          }
+        } else if (e.state === 'strike') {
+          e.x += (e.face * TUNING.ENEMY_LUNGE * dt) / Math.max(0.001, TUNING.ENEMY_STRIKE);
+          if (!e.struck && d <= TUNING.ENEMY_CONTACT_RANGE + 8 && !player.invuln) {
+            e.struck = true;
+            hurtPlayer(TUNING.ENEMY_DMG, e.face);
+          }
+          if (e.stateT >= TUNING.ENEMY_STRIKE) {
+            e.state = 'recover';
+            e.stateT = 0;
+          }
+        } else if (e.state === 'recover') {
+          if (e.stateT >= TUNING.ENEMY_RECOVER) {
+            e.state = 'approach';
+            e.stateT = 0;
+          }
+        } else if (d > TUNING.ENEMY_CONTACT_RANGE) {
           e.x += (dx / d) * TUNING.ENEMY_SPEED * dt;
           e.y += (dy / d) * TUNING.ENEMY_SPEED * dt;
-        }
-        e.hitCd -= dt;
-        if (d <= TUNING.ENEMY_CONTACT_RANGE && e.hitCd <= 0 && !player.invuln) {
-          player.hp = Math.max(0, player.hp - TUNING.ENEMY_DMG);
-          e.hitCd = TUNING.ENEMY_HIT_CD;
+        } else {
+          e.state = 'windup';
+          e.stateT = 0;
         }
       }
 
-      // auto target + attack + aim (single target lookup, shared)
+      // aim-assist + player-driven attacks. Aim always squares up to the nearest
+      // threat; the player commits the shot/swing via the ATTACK button (buffered
+      // into recovery so melee chains feel responsive).
       player.attackCd -= dt;
+      if (player.attackBufT > 0) player.attackBufT -= dt;
+      if (player.comboWindow > 0) player.comboWindow -= dt;
       const w = curWeapon();
       const tgt = nearestEnemyInRange(w.range);
-      if (tgt && player.state === 'free') {
-        // Square up to the nearest in-range enemy: turn to face the
-        // threat...
-        player.targetFacingDir = tgt.e.x >= player.x ? 1 : -1;
-        // ...and only strike once actually facing it. No shooting (or
-        // swinging) over the shoulder - the turn happens first, the
-        // hit lands once facing has caught up.
-        if (player.attackCd <= 0 && (w.melee || w.ammo > 0) && facing === player.targetFacingDir) {
+      if (tgt && player.state === 'free') player.targetFacingDir = tgt.e.x >= player.x ? 1 : -1;
+      if (
+        (wantAttack || player.attackBufT > 0) &&
+        player.state === 'free' &&
+        player.attackCd <= 0
+      ) {
+        if (w.melee || w.ammo > 0) {
           doAttack(tgt);
+          player.attackBufT = 0;
         }
       }
+      wantAttack = false;
       // Dynamic aim: rotate the gun toward the locked target, smoothly
       // lerped so it tracks without twitching. The aim angle is the
       // grip->chest vector in screen space (camera + bob independent),
@@ -4557,6 +4797,9 @@ export class SurfaceScene extends Scene {
       // respawn player if dead (prototype: just reset hp)
       if (player.hp <= 0) {
         player.hp = TUNING.PLAYER_HP;
+        player.stamina = TUNING.STAMINA_MAX;
+        player.healCharges = TUNING.HEAL_CHARGES;
+        player.state = 'free';
         enemies.length = 0;
       }
 
@@ -4736,6 +4979,10 @@ export class SurfaceScene extends Scene {
         if (ctrlEls.stamFill)
           ctrlEls.stamFill.style.width = (player.stamina / TUNING.STAMINA_MAX) * 100 + '%';
         if (ctrlEls.enemyCnt) ctrlEls.enemyCnt.textContent = enemies.length;
+        if (ctrlEls.estus)
+          ctrlEls.estus.textContent =
+            '\u25cf'.repeat(player.healCharges) +
+            '\u25cb'.repeat(Math.max(0, TUNING.HEAL_CHARGES - player.healCharges));
         const w = curWeapon();
         if (ctrlEls.ammoTxt)
           ctrlEls.ammoTxt.textContent = w.melee ? '-- melee --' : `${w.ammo} / ${w.maxAmmo}`;
@@ -4810,6 +5057,8 @@ export class SurfaceScene extends Scene {
         #surface-hud .bar>span{display:block;height:100%;}
         #surface-hp-fill{background:#e25555;}
         #surface-stam-fill{background:#5ad6c8;}
+        #surface-estus{color:#86e6f3;font-weight:bold;}
+        #surface-controls button.act{min-height:66px;min-width:66px;font-size:13px;}
         #surface-wpn-line{color:#7fd4ff;font-weight:bold;}
         #surface-wpn-line .ammo{color:#cfe3ff;font-weight:normal;}
         #surface-wave-line{color:#8b93a5;}
@@ -4827,7 +5076,8 @@ export class SurfaceScene extends Scene {
       '<div class="bar"><span id="surface-hp-fill" style="width:100%"></span></div></div>' +
       '<div class="bar-wrap"><span class="bar-label">STA</span>' +
       '<div class="bar"><span id="surface-stam-fill" style="width:100%"></span></div></div>' +
-      '<div id="surface-wpn-line">PISTOL <span class="ammo" id="surface-ammo-txt">12 / 12</span></div>' +
+      '<div id="surface-wpn-line">MANTIS <span class="ammo" id="surface-ammo-txt">12 / 12</span></div>' +
+      '<div id="surface-estus">ESTUS <span id="surface-estus-dots">\u25cf\u25cf\u25cf</span></div>' +
       '<div id="surface-wave-line">enemies: <span id="surface-enemy-cnt">0</span></div>';
     document.body.appendChild(hud);
     // controls
@@ -4851,6 +5101,21 @@ export class SurfaceScene extends Scene {
     // SURFACE cycler only when free-roaming; landed-from-flight shows TAKE OFF instead
     this._btn.surface = mk('SURFACE', arrived, () => f.cycleSurface());
     this._btn.takeoff = mk('TAKE OFF', !arrived, () => this._requestTakeoff());
+    const mkAct = (label, onDown) => {
+      const btn = document.createElement('button');
+      btn.textContent = label;
+      btn.className = 'act';
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onDown();
+      });
+      wrap.appendChild(btn);
+      return btn;
+    };
+    this._btn.heal = mkAct('HEAL', () => f.heal && f.heal());
+    this._btn.dodge = mkAct('DODGE', () => f.dodge && f.dodge());
+    this._btn.attack = mkAct('ATTACK', () => f.attack && f.attack());
     const lbl = document.createElement('div');
     lbl.className = 'surface-label';
     lbl.id = 'surface-label';
@@ -4866,6 +5131,7 @@ export class SurfaceScene extends Scene {
         ammoTxt: document.getElementById('surface-ammo-txt'),
         wpnLine: document.getElementById('surface-wpn-line'),
         enemyCnt: document.getElementById('surface-enemy-cnt'),
+        estus: document.getElementById('surface-estus-dots'),
         surfaceLabel: lbl,
       });
     }
