@@ -465,11 +465,12 @@ function drawHolsterPhase(j, z, phase, wielded) {
 }
 
 /** Carry all weapons holstered (no weapon in hand). slot filters draw phase. */
-export function drawHolsters(pose, z, slot) {
+export function drawHolsters(pose, z, only) {
   const j = resolveJoints(pose);
-  for (const name of carriedNames()) {
+  // `only` (a weapon name) limits the view to a single holstered weapon for tuning.
+  const names = only ? (HOLSTERS[only] ? [only] : []) : carriedNames();
+  for (const name of names) {
     const h = HOLSTERS[name];
-    if (slot && h.slot !== slot) continue;
     let bx, by;
     if (h.anchor === 'hip') {
       bx = j.hipMid.x;

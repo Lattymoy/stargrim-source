@@ -903,7 +903,7 @@
         } else if (holsterView) {
           // holster tuning view: holstered weapons drawn right after the pack body, so they
           // sit IN FRONT of the backpack but BEHIND the body + arms (matching the stance).
-          drawRiggedIdle(pose, { afterPackBody: () => drawHolsters(pose, pose.zoom) });
+          drawRiggedIdle(pose, { afterPackBody: () => drawHolsters(pose, pose.zoom, currentWeapon) });
           if (currentOutfit !== 'none') drawOutfit(currentOutfit, pose, headOn);
         } else {
           if (mode === 'walk') drawRiggedWalk(pose);
