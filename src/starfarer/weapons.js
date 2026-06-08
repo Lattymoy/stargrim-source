@@ -1020,7 +1020,8 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   const bob = walking ? j.shoulderMid.y - 13 : 0;
   const upper = REST.upperArm * T.armLen;
   const fore = REST.forearm * T.armLen;
-  const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
+  const gunBase = weapon.oneHand ? j.bShoulder : j.fShoulder;
+  const gunSh = { x: gunBase.x + T.gunShoulderDX, y: gunBase.y + T.gunShoulderDY };
   const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
 
   if (weapon.melee) {
@@ -1071,14 +1072,24 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     if (!weapon.oneHand) drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
-    if (weapon.oneHand) drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, pose);
+    if (weapon.oneHand) {
+      // aiming arm roots at the back shoulder -> back-arm layer
+      drawMeleeTrail(t, z);
+      drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
+      drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z, false);
+      drawHand(gunArm.hand, z);
+    }
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
-    drawMeleeTrail(t, z);
-    drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-    drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z, false);
-    drawHand(gunArm.hand, z);
+    if (weapon.oneHand) {
+      drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
+    } else {
+      drawMeleeTrail(t, z);
+      drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
+      drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z, false);
+      drawHand(gunArm.hand, z);
+    }
     if (walking) drawWalkLegsHalf(j, pose, 'back', false);
     return;
   }
@@ -1196,23 +1207,30 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawHand(supF.hand, z);
     drawHand(gunArm.hand, z);
     if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
-  } else {
-    // one-handed weapons (e.g. Mantis sidearm): support arm stays at the idle
-    // rest pose (j.bArm), never reaching to the weapon
-    if (!weapon.oneHand) {
-      if (rp) drawArmUpper(supSh, supArm.elbow, z);
-      else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
-    }
+  } else if (weapon.oneHand) {
+    // one-handed (e.g. Mantis): the aiming arm roots at the BACK shoulder, so it sits in
+    // the back-arm layer; the idle FRONT arm rests on top, exactly as no-weapon idle draws it
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
-    if (weapon.oneHand) drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, pose);
+    drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
+    drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
+    drawHand(gunArm.hand, z);
+    drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+    drawPack(j, pose, 'strapBack');
+    drawPack(j, pose, 'strap');
+    drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
+  } else {
+    if (rp) drawArmUpper(supSh, supArm.elbow, z);
+    else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+    drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
+    drawShirtWaistFill(j, z);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawHand(gunArm.hand, z);
-    if (!weapon.oneHand && rp) {
+    if (rp) {
       drawArmForearm(supArm.elbow, supArm.hand, z);
       drawHand(supArm.hand, z);
       if (rp.mag) drawMag(supArm.hand.x, supArm.hand.y, z);
