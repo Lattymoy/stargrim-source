@@ -519,9 +519,10 @@
         if (fine > 0) h -= Math.pow(fine, 0.6) * 7;
         return h;
       }
-      // height for the sun-shadow march only: ICE cracks are shallow and do not meaningfully block
-      // the sun, so skip them here (drops the costly cellEdge calls out of the shadow loop).
-      function shadowH(wx, wy) {
+      // crack-free ground height: the flat ice sheet + hills without the shallow surface cracks.
+      // Used by the sun-shadow march (cracks do not block sun) AND the rover's wheels/body, so the
+      // rover bridges the fracture seams instead of sinking into them.
+      function roverGroundH(wx, wy) {
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
         if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
@@ -741,7 +742,7 @@
                 if (shTick) {
                   let md = 4;
                   for (let k = 0; k < 3; k++) {
-                    if (shadowH(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
+                    if (roverGroundH(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
                       shf = 0.4;
                       break;
                     }
@@ -1103,7 +1104,7 @@
         for (let i = 0; i < 6; i++) {
           const mx = WHO[i][0],
             my = WHO[i][1];
-          hs[i] = elevAt(buggy.x + (mx * chh - my * shh), buggy.y + (mx * shh + my * chh));
+          hs[i] = roverGroundH(buggy.x + (mx * chh - my * shh), buggy.y + (mx * shh + my * chh));
         }
         const meanFront = (hs[0] + hs[1]) / 2,
           meanRear = (hs[4] + hs[5]) / 2;
@@ -1122,9 +1123,10 @@
           buggy.vy += shh * slopeAcc * dt;
         }
         // ── vertical motion on the REAL surface ──
-        // Grounded the rover sticks to the surface; it only launches when it crests
-        // a rise fast enough that the ground actually drops away beneath it.
-        const gz = elevAt(buggy.x, buggy.y);
+        // Grounded the rover sticks to the surface; it only launches when it crests a rise fast
+        // enough that the ground drops away. On ICE it rides the flat sheet (crack-free height)
+        // so the shallow surface fractures are seams it bridges, not dips it falls into.
+        const gz = roverGroundH(buggy.x, buggy.y);
         if (buggy.air) {
           buggy.vz -= GRAV * dt;
           buggy.z += buggy.vz * dt;
