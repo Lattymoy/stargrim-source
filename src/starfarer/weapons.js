@@ -127,6 +127,7 @@ const MANTIS = {
   rof: 'semi',
   reloadStyle: 'vent',
   plasma: true,
+  oneHand: true,
   runs: [
     // back handle (held in the fist)
     { y: 2, x: -1, w: 1, c: GUN.EDGE },
@@ -158,7 +159,7 @@ const MANTIS = {
   ],
 };
 
-const WEAPONS = { pistol: PISTOL, rifle: RIFLE, machete: MACHETE, mantis: MANTIS };
+export const WEAPONS = { pistol: PISTOL, rifle: RIFLE, machete: MACHETE, mantis: MANTIS };
 
 export const WEAPON_LIST = [
   { id: 'none', label: 'None' },
@@ -1131,7 +1132,10 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawHand(gunArm.hand, z);
     if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
   } else {
-    if (rp) drawArmUpper(supSh, supArm.elbow, z);
+    // one-handed weapons (e.g. Mantis sidearm): support arm stays at the idle
+    // rest pose (j.bArm), never reaching to the weapon
+    if (weapon.oneHand) drawWeaponArm(j.bShoulder, j.bElbow, j.bHand, z);
+    else if (rp) drawArmUpper(supSh, supArm.elbow, z);
     else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
@@ -1141,7 +1145,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
     drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
     drawHand(gunArm.hand, z);
-    if (rp) {
+    if (!weapon.oneHand && rp) {
       drawArmForearm(supArm.elbow, supArm.hand, z);
       drawHand(supArm.hand, z);
       if (rp.mag) drawMag(supArm.hand.x, supArm.hand.y, z);

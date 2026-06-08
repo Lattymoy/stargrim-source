@@ -340,6 +340,7 @@
         attackMelee,
         TUNING,
         HOLSTERS,
+        WEAPONS,
       } from '../src/starfarer/weapons.js';
 
       const cvs = document.getElementById('stage');
@@ -528,8 +529,11 @@
         wpnSliders.innerHTML = '';
         for (const k in wtValEls) delete wtValEls[k];
         if (!tt) return;
+        const oneHand =
+          tuneView === 'stance' && WEAPONS[currentWeapon] && WEAPONS[currentWeapon].oneHand;
         for (const def of tt.defs) {
           if (!(def.key in tt.obj)) continue;
+          if (oneHand && def.key.indexOf('sup') === 0) continue;
           const row = document.createElement('div');
           row.className = 'wpn-slider-row';
           const lab = document.createElement('label');
