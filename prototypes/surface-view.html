@@ -513,10 +513,10 @@
         // mostly-flat sheet whose surface is a shallow fracture network (the cracks ARE the sheet,
         // not caverns -- ICE launch is suppressed so the rover sticks across them).
         let h = iceBase(wx, wy);
-        const major = 1 - ss(0, 9, cellEdge(wx, wy, 250, 131));
-        if (major > 0) h -= Math.pow(major, 0.5) * 14;
-        const fine = 1 - ss(0, 4, cellEdge(wx, wy, 92, 149));
-        if (fine > 0) h -= Math.pow(fine, 0.6) * 7;
+        // one cohesive network of large plates -> fewer, cleaner cracks (was a dense two-scale
+        // mesh of big plates + fine branching cracks).
+        const crack = 1 - ss(0, 9, cellEdge(wx, wy, 360, 131));
+        if (crack > 0) h -= Math.pow(crack, 0.5) * 15;
         return h;
       }
       // crack-free ground height: the flat ice sheet + hills without the shallow surface cracks.
