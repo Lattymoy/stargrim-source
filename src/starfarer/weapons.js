@@ -121,7 +121,7 @@ const MACHETE = {
 
 const MANTIS = {
   grip: [0, 0],
-  muzzle: [7, 0.5],
+  muzzle: [4, 0.5],
   gripAngle: 0,
   beam: { type: 'bolt' },
   ammoMax: 12,
