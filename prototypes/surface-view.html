@@ -471,9 +471,57 @@
         }
         return h;
       }
+      // ── ICE detailing: a fractured ice sheet -- deep narrow rifts between plates + steep,
+      // impassable pressure-ridge walls (shared by ICE and METHANE ICE) ──
+      let iceAmt = 0; // set per planet in updateSurface (1 on the ice feature)
+      const ICE_CELL = 240, // plate size
+        RIFT_D = 78, // depth of the deep splits
+        WALL_H = 56; // height of the steep ice walls
+      // distance from a Worley plate boundary (0 on the boundary, grows into the plate, world units)
+      function cellEdge(wx, wy, cs, s) {
+        const u = wx / cs,
+          v = wy / cs;
+        const gx = Math.floor(u),
+          gy = Math.floor(v);
+        let f1 = 1e9,
+          f2 = 1e9;
+        for (let oy = -1; oy <= 1; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            const cx = gx + ox,
+              cy = gy + oy;
+            const px = cx + ihash(cx, cy, s);
+            const py = cy + ihash(cx, cy, s + 1);
+            const dx = u - px,
+              dy = v - py;
+            const d = dx * dx + dy * dy;
+            if (d < f1) {
+              f2 = f1;
+              f1 = d;
+            } else if (d < f2) {
+              f2 = d;
+            }
+          }
+        }
+        return (Math.sqrt(f2) - Math.sqrt(f1)) * cs;
+      }
+      function iceField(wx, wy) {
+        // gentle ice sheet -- the flat plates you traverse
+        let h = (fbm(wx * 0.0026, wy * 0.0026, 23) - 0.5) * 6;
+        const edge = cellEdge(wx, wy, ICE_CELL, 131);
+        const onEdge = 1 - ss(0, 17, edge); // narrow band hugging the plate boundary
+        if (onEdge > 0) {
+          // per-region: some boundaries split open into deep rifts, others shove up into steep
+          // walls (kind varies slowly so a given fracture stays one type along its length).
+          const kind = vnoise(wx * 0.0011, wy * 0.0011, 137);
+          if (kind < 0.52) h -= Math.pow(onEdge, 0.42) * RIFT_D; // deep narrow rift, sheer walls
+          else h += Math.pow(onEdge, 0.5) * WALL_H; // steep pressure-ridge wall (impassable)
+        }
+        return h;
+      }
       function elevAt(wx, wy) {
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
+        if (iceAmt > 0) z += iceField(wx, wy) * iceAmt;
         if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy)) * craterAmt;
         return z;
       }
@@ -599,6 +647,7 @@
           surf = surfaceProfile(PLANETS[planetIdx]);
           craterAmt = PLANETS[planetIdx].feature === 'craters' ? 1 : 0;
           barrenAmt = PLANETS[planetIdx].feature === 'peaks' ? 1 : 0;
+          iceAmt = PLANETS[planetIdx].feature === 'ice' ? 1 : 0;
           _surfIdx = planetIdx;
         }
       }
@@ -659,7 +708,9 @@
           for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
             const wy = cam.y + relY;
             const baseZ =
-              baseElev(wx, wy) + (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0);
+              baseElev(wx, wy) +
+              (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
+              (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0);
             const cv = craterAmt > 0 ? craterField(wx, wy) + megaCraterField(wx, wy) : 0;
             const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
             const wz = baseZ + cvEff;
