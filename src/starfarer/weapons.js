@@ -1068,10 +1068,10 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     if (walking) drawWalkLegsHalf(j, pose, 'front', true);
     else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
     drawHolsterPhase(j, z, 'backNear', weaponId);
-    if (weapon.oneHand) drawWeaponArm(j.bShoulder, j.bElbow, j.bHand, z);
-    else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+    if (!weapon.oneHand) drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
+    if (weapon.oneHand) drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, pose);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
@@ -1199,11 +1199,13 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   } else {
     // one-handed weapons (e.g. Mantis sidearm): support arm stays at the idle
     // rest pose (j.bArm), never reaching to the weapon
-    if (weapon.oneHand) drawWeaponArm(j.bShoulder, j.bElbow, j.bHand, z);
-    else if (rp) drawArmUpper(supSh, supArm.elbow, z);
-    else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+    if (!weapon.oneHand) {
+      if (rp) drawArmUpper(supSh, supArm.elbow, z);
+      else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
+    }
     drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
     drawShirtWaistFill(j, z);
+    if (weapon.oneHand) drawRiggedPart(IDLE_PARTS.bArm, j.bShoulder.x, j.bShoulder.y, pose);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
