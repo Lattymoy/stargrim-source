@@ -367,7 +367,7 @@
             // irregular (non-circular) rim: wobble the effective radius with angle, unique phase
             // per crater -> rugged craters instead of perfect circles.
             const ang = Math.atan2(dy, dx);
-            const wob = 1 + 0.16 * Math.sin(ang * 3 + a * 19) + 0.09 * Math.sin(ang * 6 + a * 7);
+            const wob = 1 + 0.07 * Math.sin(ang * 3 + a * 19) + 0.035 * Math.sin(ang * 6 + a * 7);
             const u = Math.sqrt(d2) / (R * wob);
             const dj = a * 29.3;
             const depth = 5 + 11 * (dj - Math.floor(dj));
@@ -409,7 +409,7 @@
             const rr = R * 1.38;
             if (d2 > rr * rr) continue;
             const ang = Math.atan2(dy, dx);
-            const wob = 1 + 0.15 * Math.sin(ang * 3 + a * 19) + 0.08 * Math.sin(ang * 5 + a * 7);
+            const wob = 1 + 0.07 * Math.sin(ang * 3 + a * 19) + 0.035 * Math.sin(ang * 5 + a * 7);
             const u = Math.sqrt(d2) / (R * wob);
             const dj = a * 29.3;
             const depth = 16 + 24 * (dj - Math.floor(dj)); // deep bowls (16-40)
@@ -449,7 +449,7 @@
             const rr = R * 1.34;
             if (d2 > rr * rr) continue;
             const ang = Math.atan2(dy, dx);
-            const wob = 1 + 0.13 * Math.sin(ang * 3 + a * 19) + 0.07 * Math.sin(ang * 5 + a * 7);
+            const wob = 1 + 0.06 * Math.sin(ang * 3 + a * 19) + 0.03 * Math.sin(ang * 5 + a * 7);
             const u = Math.sqrt(d2) / (R * wob);
             const dj = a * 29.3;
             const depth = 34 + 30 * (dj - Math.floor(dj)); // very deep bowls (34-64)
