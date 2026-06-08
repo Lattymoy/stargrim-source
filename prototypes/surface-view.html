@@ -575,7 +575,7 @@
             const fl = volcFlow(u, ang, a);
             if (fl > 0) {
               _lavaSpill = lakeHalo > fl ? lakeHalo : fl; // flow lights the rock beside it
-              const cool = 1 - ss(VRIM, 1.08, u) * 0.55; // flows cool as they run downslope
+              const cool = 1 - ss(VRIM, 1.08, u) * 0.32; // flows stay clearly glowing downslope
               return fl * cool;
             }
             if (lakeHalo > 0) _lavaSpill = lakeHalo;
@@ -985,7 +985,7 @@
                 if (lavaG > 0) {
                   // crusting: dark basalt skin drifts across the molten lava, brightest in the gaps
                   const crust = vnoise(wx * 0.05 + nowT * 0.00004, wy * 0.05, 71);
-                  lavaG *= 0.45 + 0.55 * ss(0.35, 0.75, crust + lavaG * 0.4);
+                  lavaG *= 0.66 + 0.34 * ss(0.35, 0.75, crust + lavaG * 0.4);
                 } else {
                   // basalt plate texture (rough dark rock)
                   const rock = vnoise(wx * 0.05, wy * 0.05, 81) - 0.5;
@@ -1319,7 +1319,7 @@
           MAX = 150,
           FRIC = 2.6;
         // molten lava gives the wheels no traction: you can't power across it (you sink + bog).
-        const onLava = lavaAmt > 0 && lavaHeat(buggy.x, buggy.y) > 0.04;
+        const onLava = lavaAmt > 0 && lavaHeat(buggy.x, buggy.y) > 0.22;
         if (onLava) {
           joy.x = 0;
           joy.y = 0;
