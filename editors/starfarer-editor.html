@@ -345,6 +345,7 @@
       } from '../src/crew-rig.mjs';
       import { appearanceFor } from '../src/starfarer/appearance.js';
       import { startRuntime } from '../src/game/startRuntime.js';
+      import { createGameState } from '../src/game/gameState.js';
       import { drawOutfit, OUTFIT_LIST, outfitPalette } from '../src/starfarer/outfits.js';
       import {
         drawWieldStance,
@@ -928,7 +929,9 @@
         for (const el of Array.from(document.body.children)) {
           if (el !== cvs) el.style.display = 'none';
         }
-        startRuntime(cvs, { start: 'surface' });
+        const g = createGameState();
+        g.starfarer = { outfit: currentOutfit, headOn };
+        startRuntime(cvs, { start: 'surface', game: g });
         buildCombatUI();
       }
       function exitCombat() {

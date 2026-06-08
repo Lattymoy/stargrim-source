@@ -33,6 +33,7 @@ import {
   userPalette,
 } from '../crew-rig.mjs';
 import { Sfx } from '../starfarer/synth.js';
+import { drawOutfit } from '../starfarer/outfits.js';
 import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { gameClock } from './gameClock.js';
@@ -67,6 +68,11 @@ export class SurfaceScene extends Scene {
 
   _setup(ctx0, W0, H0) {
     const self = this;
+    const outfitId =
+      self._starfarer && self._starfarer.outfit && self._starfarer.outfit !== 'none'
+        ? self._starfarer.outfit
+        : null;
+    const outfitHeadOn = self._starfarer ? self._starfarer.headOn !== false : true;
     // ── runtime-provided draw context (refreshed each frame via setCtx). The
     // prototype reassigns ctx to actorFX mid-frame and back, so these are let.
     let canvas = ctx0.canvas;
@@ -289,25 +295,39 @@ export class SurfaceScene extends Scene {
       GRIPD: '#362517',
     };
     // PISTOL - short one-hand gun.
+    // Plasma ramp for pl: runs (cyan cradle). Matches the editor COOL_PLASMA.
+    const PLASMA = { core: '#ffffff', hot: '#bdf3ff', mid: '#86e6f3', glow: '#23607f' };
+    // The Mantis plasma sidearm, ported verbatim from the editor weapons.js so the
+    // weapon you build IS the weapon you fight with (same run format). Internal key
+    // stays 'pistol' (wired to combat's defaults/reload/holster).
     const SPRITE_PISTOL = {
-      grip: [-1, -1],
-      muzzle: [5, 0],
-      magwell: [-1, -4],
-      gripAngle: -10,
+      grip: [0, 0],
+      muzzle: [4, 0.5],
+      gripAngle: 0,
       runs: [
-        { y: 1, x: -2, w: 7, c: GUN.EDGE },
-        { y: 0, x: -2, w: 1, c: GUN.EDGE },
-        { y: 0, x: -1, w: 1, c: GUN.LIT },
-        { y: 0, x: 0, w: 5, c: GUN.BODY },
-        { y: 0, x: 5, w: 1, c: GUN.DET },
-        { y: -1, x: -2, w: 1, c: GUN.EDGE },
-        { y: -1, x: -1, w: 2, c: GUN.BODY },
-        { y: -2, x: -2, w: 1, c: GUN.EDGE },
-        { y: -2, x: -1, w: 1, c: GUN.GRIP },
-        { y: -2, x: 0, w: 1, c: GUN.GRIPD },
-        { y: -3, x: -2, w: 1, c: GUN.EDGE },
-        { y: -3, x: -1, w: 1, c: GUN.GRIP },
-        { y: -4, x: -1, w: 1, c: GUN.EDGE, mag: true },
+        { y: 2, x: -1, w: 1, c: GUN.EDGE },
+        { y: 2, x: 0, w: 1, c: GUN.LIT },
+        { y: 1, x: -1, w: 1, c: GUN.EDGE },
+        { y: 1, x: 0, w: 1, c: GUN.LIT },
+        { y: 0, x: -1, w: 1, c: GUN.EDGE },
+        { y: 0, x: 0, w: 1, c: GUN.GRIP },
+        { y: -1, x: -1, w: 1, c: GUN.EDGE },
+        { y: -1, x: 0, w: 1, c: GUN.GRIPD },
+        { y: 2, x: 1, w: 5, c: GUN.BODY },
+        { y: 2, x: 6, w: 1, c: GUN.LIT },
+        { y: -1, x: 1, w: 5, c: GUN.BODY },
+        { y: -1, x: 6, w: 1, c: GUN.LIT },
+        { y: 1, x: 1, w: 1, c: GUN.BODY },
+        { y: 0, x: 1, w: 1, c: GUN.BODY },
+        { y: 1, x: 2, w: 1, pl: 'core' },
+        { y: 1, x: 3, w: 1, pl: 'hot' },
+        { y: 1, x: 4, w: 1, pl: 'mid' },
+        { y: 1, x: 5, w: 1, pl: 'glow' },
+        { y: 0, x: 2, w: 1, pl: 'hot' },
+        { y: 0, x: 3, w: 1, pl: 'mid' },
+        { y: 0, x: 4, w: 1, pl: 'glow' },
+        { y: 0, x: 5, w: 1, pl: 'glow' },
+        { y: 1, x: 6, w: 1, pl: 'mid' },
       ],
     };
     // RIFLE - long two-hand gun.
@@ -555,7 +575,8 @@ export class SurfaceScene extends Scene {
           const ly = (run.y - gy) * scale;
           const rx = lx * ca - ly * sa;
           const ry = lx * sa + ly * ca;
-          worldPx(Math.round(gripWX + rx), Math.round(gripWY + ry), run.c, z);
+          const col = run.c || PLASMA[run.pl];
+          worldPx(Math.round(gripWX + rx), Math.round(gripWY + ry), col, z);
         }
       }
       ctx.restore();
@@ -4002,7 +4023,9 @@ export class SurfaceScene extends Scene {
         drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
         drawShirtWaistFill(j, z);
+        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'body');
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'head');
         drawPack(j, pose, 'strapBack');
         drawPack(j, pose, 'strap');
         drawMeleeTrail(t, z);
@@ -4125,7 +4148,9 @@ export class SurfaceScene extends Scene {
         );
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
         drawShirtWaistFill(j, z);
+        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'body');
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'head');
         drawPack(j, pose, 'strapBack');
         drawPack(j, pose, 'strap');
         drawArmLimbs(supSh, supF.elbow, supF.hand, z);
@@ -4140,7 +4165,9 @@ export class SurfaceScene extends Scene {
         else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
         drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
         drawShirtWaistFill(j, z);
+        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'body');
         drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'head');
         drawPack(j, pose, 'strapBack');
         drawPack(j, pose, 'strap');
         drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
@@ -4997,6 +5024,9 @@ export class SurfaceScene extends Scene {
     this._dt = 16;
     // entry: the system + landed body come from game.location (read by _setup)
     this._entry = game && game.location ? { ...game.location } : null;
+    // editor combat-test spec (appearance carries via shared crew-rig palette; the
+    // outfit overlay is applied from here so the built character fights as built).
+    this._starfarer = game && game.starfarer ? game.starfarer : null;
     this._setup(ctx, W, H);
     this._buildControls();
     // initial HUD paint
