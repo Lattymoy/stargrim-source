@@ -1,6 +1,6 @@
 # Planet Surface Detailing Arc
 
-**Status:** ACTIVE (opened 2026-06-07). LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
+**Status:** ACTIVE (opened 2026-06-07). Two worlds LOCKED: LUNAR + BARREN. LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
 
 The companion arc to the [[Surface Traversal Polish Arc]] (now complete). Where the polish
 arc made the rover traversal feel and read well in general, this arc gives each world its
@@ -28,14 +28,17 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
   snapping down the wall). Surface-scatter boulders were tried (`24d86f8`) then removed at
   Mac's call (`8c29a74`) -- no debris. Remaining candidates: ejecta rays, regolith fines.
   Crater look awaiting Mac's on-device lock (density/depth/rim).
-- **BARREN (peaks)** -- SHIPPED, recomposed for coherence (`1bd0b73`, was noisy `f9ea0f7`).
-  Composed landscape, not stacked noise: flat lands are the default connective ground; a very-low-
-  freq region field places big features spaced out with flatland between; within a feature zone a
-  type field makes it EITHER a mountain range OR a deep pit (never both, mid band = flatland
-  buffer); smoothstep masks so flatland rises into a range / drops into a pit; pits use a sqrt
-  profile (steep walls, flat cavern floor) with a ridged bridge field keeping narrow flatland-
-  height LAND BRIDGES across them. Dials: `PEAK_H` 64, `PIT_D` 56, region/type/bridge thresholds.
-  Awaiting Mac's on-device lock/tune.
+- **BARREN (peaks)** -- **LOCKED** (Mac, on device, 2026-06-07). Composed landscape, not stacked
+  noise: flat lands are the default connective ground; a very-low-freq region field places big
+  features spaced out with flatland between; within a feature zone a type field makes it EITHER a
+  mountain range OR a deep pit (never both, mid band = flatland buffer); smoothstep masks so
+  flatland rises into a range / drops into a pit; pits use a sqrt profile (steep walls, flat cavern
+  floor) with a ridged bridge field keeping narrow flatland-height LAND BRIDGES across them. Surface
+  reads as rock vs dust by slope, with height-banded sedimentary strata on cliff faces, and a
+  mid-scale broken-ground layer so the whole surface is rugged (not bare flats). Shipped across
+  `1bd0b73` (recompose), `cb4e45f` (rock/dust), `d1537dc` (strata), `98caeab` (broken-ground detail).
+  Dials if ever revisited: `PEAK_H` 64, `PIT_D` 56, region/type/bridge thresholds, `ROCK_LO` 0.28,
+  `BED` 0.12, broken-ground amplitudes.
 - **ICE / METHANE ICE (ice)** -- pressure ridges, crevasses (narrow deep cuts), pancake
   fracture plates, sastrugi.
 - **SCORCHED (lava)** -- cooled lava flows / pahoehoe ropes, basalt columns, fissure vents
