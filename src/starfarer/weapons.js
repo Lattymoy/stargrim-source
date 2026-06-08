@@ -436,11 +436,12 @@ function holsterPhase(h) {
   return h.side * FAC > 0 ? 'backNear' : 'backFar';
 }
 function drawCarryStack(j, pose, z, weaponId, walking) {
-  // ONE definition of the carried-gear depth order, shared by every weapon stance:
-  // far-back holsters (behind) -> backpack body -> legs -> near-thigh holster (on top of
-  // the near leg) -> near-back holsters. Tune carried-gear depth here, not per weapon branch.
-  drawHolsterPhase(j, z, 'backFar', weaponId);
+  // ONE definition of the carried-gear depth order, shared by every weapon stance.
+  // The backpack body is the DEEPEST back layer; holstered weapons are strapped ON it
+  // (drawn in front of the pack, never buried behind it); then legs; then near-side
+  // holstered weapons in front of the legs. Tune carried-gear depth here.
   drawPack(j, pose, 'body');
+  drawHolsterPhase(j, z, 'backFar', weaponId);
   if (walking) drawWalkLegsHalf(j, pose, 'front', true);
   else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
   drawHolsterPhase(j, z, 'backNear', weaponId);
