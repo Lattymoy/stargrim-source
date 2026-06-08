@@ -34,6 +34,11 @@ import {
 } from '../crew-rig.mjs';
 import { Sfx } from '../starfarer/synth.js';
 import { drawOutfit } from '../starfarer/outfits.js';
+import {
+  WEAPONS as EDITOR_WEAPONS,
+  TUNING as EDITOR_TUNING,
+  HOLSTERS as EDITOR_HOLSTERS,
+} from '../starfarer/weapons.js';
 import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { gameClock } from './gameClock.js';
@@ -234,11 +239,10 @@ export class SurfaceScene extends Scene {
     // range/melee in world px; fireRate in shots/sec; ammo finite for
     // ranged, machete is melee (infinite, no ammo). `key` is the
     // lowercase id used to look up the sprite + holster data below.
-    const WEAPONS = [
-      {
-        // The Mantis plasma sidearm (internal key 'pistol' = wired sprite/reload;
-        // a dedicated mantis sprite is a later art pass). Plasma-cyan muzzle, 12/12
-        // semi-auto (cadence gated by RANGED_CD).
+    // Gameplay stats per weapon. Sprites + hold tuning come 1-to-1 from the editor
+    // weapons.js (WEAPON_SPRITES / WEAPON_DEFAULTS below). `key` selects those.
+    const WEAPON_STATS = {
+      mantis: {
         name: 'MANTIS',
         key: 'pistol',
         melee: false,
@@ -249,7 +253,18 @@ export class SurfaceScene extends Scene {
         maxAmmo: 12,
         color: '#86e6f3',
       },
-      {
+      rifle: {
+        name: 'RIFLE',
+        key: 'rifle',
+        melee: false,
+        range: 200,
+        fireRate: 6.0,
+        dmg: 8,
+        ammo: 30,
+        maxAmmo: 30,
+        color: '#9fd2ff',
+      },
+      machete: {
         name: 'MACHETE',
         key: 'machete',
         melee: true,
@@ -260,7 +275,11 @@ export class SurfaceScene extends Scene {
         maxAmmo: Infinity,
         color: '#d7dde6',
       },
-    ];
+    };
+    // Equip what the editor loadout chose (firearm + machete); default the Mantis.
+    const _ld = (self._starfarer && self._starfarer.loadout) || {};
+    const _firearm = WEAPON_STATS[_ld.firearm] ? _ld.firearm : 'mantis';
+    const WEAPONS = [{ ...WEAPON_STATS[_firearm] }, { ...WEAPON_STATS.machete }];
     let weaponIdx = 0;
     const curWeapon = () => WEAPONS[weaponIdx];
 
@@ -276,193 +295,23 @@ export class SurfaceScene extends Scene {
       ORIGIN_Y = 0,
       FACING = 1;
 
-    // --- weapon sprite palettes ---
-    const GUN = {
-      EDGE: '#1c1f26',
-      BODY: '#3a404b',
-      LIT: '#5a6272',
-      GRIP: '#282d36',
-      GRIPD: '#1f232b',
-      DET: '#131519',
-      GUARD: '#30353f',
-    };
-    const BLADE = {
-      STEEL: '#aeb7c4',
-      EDGE: '#e9eef6',
-      SPINE: '#69707d',
-      GUARD: '#33373f',
-      GRIP: '#5a3f2a',
-      GRIPD: '#362517',
-    };
-    // PISTOL - short one-hand gun.
     // Plasma ramp for pl: runs (cyan cradle). Matches the editor COOL_PLASMA.
     const PLASMA = { core: '#ffffff', hot: '#bdf3ff', mid: '#86e6f3', glow: '#23607f' };
-    // The Mantis plasma sidearm, ported verbatim from the editor weapons.js so the
-    // weapon you build IS the weapon you fight with (same run format). Internal key
-    // stays 'pistol' (wired to combat's defaults/reload/holster).
-    const SPRITE_PISTOL = {
-      grip: [0, 0],
-      muzzle: [4, 0.5],
-      gripAngle: 0,
-      runs: [
-        { y: 2, x: -1, w: 1, c: GUN.EDGE },
-        { y: 2, x: 0, w: 1, c: GUN.LIT },
-        { y: 1, x: -1, w: 1, c: GUN.EDGE },
-        { y: 1, x: 0, w: 1, c: GUN.LIT },
-        { y: 0, x: -1, w: 1, c: GUN.EDGE },
-        { y: 0, x: 0, w: 1, c: GUN.GRIP },
-        { y: -1, x: -1, w: 1, c: GUN.EDGE },
-        { y: -1, x: 0, w: 1, c: GUN.GRIPD },
-        { y: 2, x: 1, w: 5, c: GUN.BODY },
-        { y: 2, x: 6, w: 1, c: GUN.LIT },
-        { y: -1, x: 1, w: 5, c: GUN.BODY },
-        { y: -1, x: 6, w: 1, c: GUN.LIT },
-        { y: 1, x: 1, w: 1, c: GUN.BODY },
-        { y: 0, x: 1, w: 1, c: GUN.BODY },
-        { y: 1, x: 2, w: 1, pl: 'core' },
-        { y: 1, x: 3, w: 1, pl: 'hot' },
-        { y: 1, x: 4, w: 1, pl: 'mid' },
-        { y: 1, x: 5, w: 1, pl: 'glow' },
-        { y: 0, x: 2, w: 1, pl: 'hot' },
-        { y: 0, x: 3, w: 1, pl: 'mid' },
-        { y: 0, x: 4, w: 1, pl: 'glow' },
-        { y: 0, x: 5, w: 1, pl: 'glow' },
-        { y: 1, x: 6, w: 1, pl: 'mid' },
-      ],
-    };
-    // RIFLE - long two-hand gun.
-    const SPRITE_RIFLE = {
-      grip: [-0.5, -1],
-      foreGrip: [4.5, 0.5],
-      muzzle: [10, 0],
-      magwell: [1.5, -3],
-      gripAngle: -90,
-      runs: [
-        { y: 1, x: -3, w: 14, c: GUN.EDGE },
-        { y: 0, x: -3, w: 1, c: GUN.GRIP },
-        { y: 0, x: -2, w: 1, c: GUN.LIT },
-        { y: 0, x: -1, w: 4, c: GUN.BODY },
-        { y: 0, x: 3, w: 4, c: GUN.BODY },
-        { y: 0, x: 7, w: 3, c: GUN.BODY },
-        { y: 0, x: 10, w: 1, c: GUN.DET },
-        { y: 2, x: 7, w: 1, c: GUN.BODY },
-        { y: -1, x: -1, w: 2, c: GUN.GRIP },
-        { y: -2, x: -1, w: 2, c: GUN.GRIPD },
-        { y: -1, x: 1, w: 2, c: GUN.BODY, mag: true },
-        { y: -2, x: 1, w: 2, c: GUN.GRIP, mag: true },
-        { y: -3, x: 1, w: 2, c: GUN.GRIPD, mag: true },
-      ],
-    };
-    // MACHETE - one-hand blade.
-    const SPRITE_MACHETE = {
-      melee: true,
-      grip: [0, 0],
-      tip: [10, 0],
-      gripAngle: 0,
-      runs: [
-        { y: 0, x: -3, w: 1, c: BLADE.GRIPD },
-        { y: 0, x: -2, w: 2, c: BLADE.GRIP },
-        { y: -1, x: -2, w: 2, c: BLADE.GRIPD },
-        { y: 1, x: 0, w: 1, c: BLADE.GUARD },
-        { y: 0, x: 0, w: 1, c: BLADE.GUARD },
-        { y: -1, x: 0, w: 1, c: BLADE.GUARD },
-        { y: 1, x: 1, w: 8, c: BLADE.SPINE },
-        { y: 0, x: 1, w: 9, c: BLADE.STEEL },
-        { y: -1, x: 1, w: 8, c: BLADE.EDGE },
-        { y: 0, x: 10, w: 1, c: BLADE.EDGE },
-        { y: 1, x: 9, w: 1, c: BLADE.STEEL },
-      ],
-    };
     const WEAPON_SPRITES = {
-      pistol: SPRITE_PISTOL,
-      rifle: SPRITE_RIFLE,
-      machete: SPRITE_MACHETE,
+      pistol: EDITOR_WEAPONS.mantis,
+      rifle: EDITOR_WEAPONS.rifle,
+      machete: EDITOR_WEAPONS.machete,
     };
-
-    // --- per-weapon stance tuning (gun/support hand targets, aim,
-    //     recoil). Keyed by weapon key. ---
     const WEAPON_DEFAULTS = {
-      pistol: {
-        gunHandX: 10.25,
-        gunHandY: 12.5,
-        gunShoulderDX: -3.5,
-        gunShoulderDY: -1,
-        gunElbowDir: -1,
-        armLen: 1.2,
-        supHandX: 6,
-        supHandY: 12.25,
-        supShoulderDX: 0.75,
-        supShoulderDY: 0,
-        supElbowDir: -1,
-        aimDeg: 0,
-        gripOffX: 0,
-        gripOffY: 0.5,
-        weaponScale: 1,
-        recoilBack: 2.75,
-        recoilClimb: 24,
-        recoilDur: 0.18,
-      },
-      rifle: {
-        gunHandX: 2.25,
-        gunHandY: 11.5,
-        gunShoulderDX: -3.25,
-        gunShoulderDY: -1,
-        gunElbowDir: -1,
-        armLen: 1,
-        supHandX: 6.75,
-        supHandY: 12.25,
-        supShoulderDX: 3.75,
-        supShoulderDY: -1.25,
-        supElbowDir: -1,
-        aimDeg: 0,
-        gripOffX: 0,
-        gripOffY: 0.25,
-        weaponScale: 1,
-        recoilBack: 2.5,
-        recoilClimb: 8,
-        recoilDur: 0.16,
-      },
-      machete: {
-        gunHandX: 7,
-        gunHandY: 9.25,
-        gunShoulderDX: -3.25,
-        gunShoulderDY: -2.25,
-        gunElbowDir: -1,
-        armLen: 1.25,
-        supHandX: 4.75,
-        supHandY: 9.25,
-        supShoulderDX: -0.25,
-        supShoulderDY: -2.25,
-        supElbowDir: 1,
-        readyAngle: 91,
-        gripOffX: 0.5,
-        gripOffY: 1.25,
-        weaponScale: 0.8,
-      },
+      pistol: EDITOR_TUNING.mantis,
+      rifle: EDITOR_TUNING.rifle,
+      machete: EDITOR_TUNING.machete,
     };
-
-    // --- holster positions (the two non-active weapons ride on the
-    //     body). anchor=hip rides hipMid; anchor=pack rides the pack. ---
+    // Holsters (the on-back weapon) sourced 1-to-1 from the editor weapons.js.
     const HOLSTERS = {
-      pistol: {
-        slot: 'firearm',
-        anchor: 'pack',
-        dx: -5,
-        dy: -0.5,
-        angle: 80,
-        scale: 0.65,
-        side: 1,
-      },
-      rifle: { slot: 'back', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
-      machete: {
-        slot: 'back',
-        anchor: 'pack',
-        dx: -6.75,
-        dy: 4.25,
-        angle: 270,
-        scale: 0.65,
-        side: -1,
-      },
+      pistol: EDITOR_HOLSTERS.mantis,
+      rifle: EDITOR_HOLSTERS.rifle,
+      machete: EDITOR_HOLSTERS.machete,
     };
 
     // --- arm palette derived from the rig's procedural palette ---
