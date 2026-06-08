@@ -28,21 +28,6 @@
 const LIST = [
   // ── ranged weapons (mirror combat-prototype WEAPONS) ──
   {
-    id: 'pistol',
-    name: 'Pistol',
-    kind: 'weapon',
-    w: 2,
-    h: 2,
-    stack: 1,
-    value: 18,
-    damage: 12,
-    fireRate: 2.5,
-    range: 130,
-    magSize: 12,
-    ammoType: 'light',
-    slotClass: 'firearm',
-  },
-  {
     id: 'rifle',
     name: 'Rifle',
     kind: 'weapon',

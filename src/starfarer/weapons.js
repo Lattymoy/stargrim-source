@@ -2,7 +2,7 @@
 // Starfarer weapons — procedural weapon sprites + the full wield stance.
 //
 // Ported from the weapon-stance prototype in full:
-//   - weapon sprites (pistol / rifle / machete)
+//   - weapon sprites (rifle / machete / mantis)
 //   - holster placement (thigh sidearm, back long-gun + blade)
 //   - in-hand WIELD stance: IK arms reach the grip (+ support hand on the rifle's
 //     foregrip / machete guard), z-ordered against the body, idle + walk
@@ -49,29 +49,6 @@ const BLADE = {
   GUARD: '#33373f',
   GRIP: '#5a3f2a',
   GRIPD: '#362517',
-};
-
-const PISTOL = {
-  grip: [-1, -1],
-  muzzle: [5, 0],
-  magwell: [-1, -4],
-  gripAngle: -10,
-  beam: { type: 'bolt' },
-  runs: [
-    { y: 1, x: -2, w: 7, c: GUN.EDGE },
-    { y: 0, x: -2, w: 1, c: GUN.EDGE },
-    { y: 0, x: -1, w: 1, c: GUN.LIT },
-    { y: 0, x: 0, w: 5, c: GUN.BODY },
-    { y: 0, x: 5, w: 1, c: GUN.DET },
-    { y: -1, x: -2, w: 1, c: GUN.EDGE },
-    { y: -1, x: -1, w: 2, c: GUN.BODY },
-    { y: -2, x: -2, w: 1, c: GUN.EDGE },
-    { y: -2, x: -1, w: 1, c: GUN.GRIP },
-    { y: -2, x: 0, w: 1, c: GUN.GRIPD },
-    { y: -3, x: -2, w: 1, c: GUN.EDGE },
-    { y: -3, x: -1, w: 1, c: GUN.GRIP },
-    { y: -4, x: -1, w: 1, c: GUN.EDGE, mag: true },
-  ],
 };
 
 const RIFLE = {
@@ -160,11 +137,10 @@ const MANTIS = {
   ],
 };
 
-export const WEAPONS = { pistol: PISTOL, rifle: RIFLE, machete: MACHETE, mantis: MANTIS };
+export const WEAPONS = { rifle: RIFLE, machete: MACHETE, mantis: MANTIS };
 
 export const WEAPON_LIST = [
   { id: 'none', label: 'None' },
-  { id: 'pistol', label: 'Pistol' },
   { id: 'mantis', label: 'Mantis' },
   { id: 'rifle', label: 'Rifle' },
   { id: 'machete', label: 'Machete' },
@@ -177,26 +153,6 @@ export const MELEE_ATTACK_LIST = [
 ];
 
 export const TUNING = {
-  pistol: {
-    gunHandX: 10.25,
-    gunHandY: 12.5,
-    gunShoulderDX: -3.5,
-    gunShoulderDY: -1,
-    gunElbowDir: -1,
-    armLen: 1.2,
-    supHandX: 6,
-    supHandY: 12.25,
-    supShoulderDX: 0.75,
-    supShoulderDY: 0,
-    supElbowDir: -1,
-    aimDeg: 0,
-    gripOffX: 0,
-    gripOffY: 0.5,
-    weaponScale: 1,
-    recoilBack: 2.75,
-    recoilClimb: 24,
-    recoilDur: 0.18,
-  },
   rifle: {
     gunHandX: 2.25,
     gunHandY: 11.5,
@@ -408,7 +364,6 @@ function drawShirtWaistFill(j, z) {
 
 // ── holsters ──
 export const HOLSTERS = {
-  pistol: { slot: 'firearm', anchor: 'pack', dx: -5, dy: -0.5, angle: 80, scale: 0.65, side: 1 },
   rifle: { slot: 'firearm', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
   mantis: { slot: 'firearm', anchor: 'pack', dx: -5.75, dy: -2, angle: 86, scale: 0.75, side: 1 },
   machete: {
@@ -545,19 +500,6 @@ let reloadStart = -999;
 let magDropped = false;
 const RELEASE_T = 0.08;
 const RELOAD = {
-  pistol: {
-    dur: 1.0,
-    seatT: 0.72,
-    keys: [
-      { t: 0.0, dx: 0, dy: 0, mag: 0 },
-      { t: 0.18, dx: -2, dy: -6, mag: 0 },
-      { t: 0.3, dx: -2, dy: -6, mag: 1 },
-      { t: 0.52, dx: 3.5, dy: -3, mag: 1 },
-      { t: 0.64, dx: 3.5, dy: -1.25, mag: 1 },
-      { t: 0.72, dx: 3.5, dy: -1.25, mag: 0 },
-      { t: 1.0, dx: 0, dy: 0, mag: 0 },
-    ],
-  },
   rifle: {
     dur: 1.1,
     seatT: 0.74,

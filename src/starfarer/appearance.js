@@ -55,7 +55,7 @@ const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
 // Authored crew-rig hairstyles (HAIR_STYLES in crew-rig.mjs). Weighted so most
 // starfarers have hair and bald is uncommon. 'long' carries a drape past the
 // shoulders; 'buzzcut' is a close crop; 'default' is tousled short.
-const HAIR_STYLE = ['default', 'default', 'buzzcut', 'long', 'bald'];
+const HAIR_STYLE = ['default', 'default', 'buzzcut', 'bald'];
 
 /**
  * Deterministic crew-rig palette for a starfarer.

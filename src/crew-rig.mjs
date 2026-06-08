@@ -3584,10 +3584,6 @@ function applyHairStyle(color, sx, sy, fh, origL) {
     if (topD <= 3) return shiftLightness(color, -0.06);
     return scalpSkinColor(sx, sy, fh, origL);
   }
-  if (style === 'long') {
-    // Keep all default hair pixels; extras add the drape below.
-    return color;
-  }
   return color;
 }
 
@@ -3597,20 +3593,7 @@ function applyHairStyle(color, sx, sy, fh, origL) {
 // consistently for rigged idle (head top = headPivot.y + 7), walk
 // mode (frame._headTop + bob), and flat mode (frame._headTop).
 // Each: { x: head-local-x, y: head-top-relative-y, l: lightness 0-1 }.
-const HAIR_EXTRAS = {
-  long: [
-    // Drape down the back-side of the head & neck
-    { x: -3.5, y: -8, l: 0.2 },
-    { x: -3.5, y: -9, l: 0.18 },
-    { x: -3.5, y: -10, l: 0.16 },
-    { x: -3.5, y: -11, l: 0.15 },
-    { x: -3.5, y: -12, l: 0.14 },
-    // Smaller drape on the front-side
-    { x: 4.5, y: -8, l: 0.2 },
-    { x: 4.5, y: -9, l: 0.18 },
-    { x: 4.5, y: -10, l: 0.17 },
-  ],
-};
+const HAIR_EXTRAS = {};
 
 // Draw extras at the head's position. In rigged mode the caller
 // passes the resolved headPivot world coords. In flat/walk mode
@@ -3843,100 +3826,9 @@ const HAIR_STYLES = {
   ],
 
   // LONG — full top + cascade down both sides past the shoulders.
-  // Distinctly LONGER silhouette than default. Drape on both
-  // back (sx=-3.5) and front (sx=+3.5/+4.5) sides.
-  long: [
-    // y=6 — top (was y=8 volume + y=7 crown; both removed to
-    // match the shorter scalp).
-    { y: 6, x: -2.5, w: 1, c: '#3a2410' },
-    { y: 6, x: -1.5, w: 1, c: '#4f3018' },
-    { y: 6, x: -0.5, w: 1, c: '#623820' },
-    { y: 6, x: 0.5, w: 1, c: '#7a4628' },
-    { y: 6, x: 1.5, w: 1, c: '#7a4628' },
-    { y: 6, x: 2.5, w: 1, c: '#623820' },
-    { y: 6, x: 3.5, w: 1, c: '#3a2410' },
-    // y=5 — max width
-    { y: 5, x: -3.5, w: 1, c: '#281a09' },
-    { y: 5, x: -2.5, w: 1, c: '#3a2410' },
-    { y: 5, x: -1.5, w: 1, c: '#4f3018' },
-    { y: 5, x: -0.5, w: 1, c: '#623820' },
-    { y: 5, x: 0.5, w: 1, c: '#7a4628' },
-    { y: 5, x: 1.5, w: 1, c: '#7a4628' },
-    { y: 5, x: 2.5, w: 1, c: '#623820' },
-    { y: 5, x: 3.5, w: 1, c: '#4f3018' },
-    // y=4 — temple/brow
-    { y: 4, x: -3.5, w: 1, c: '#281a09' },
-    { y: 4, x: -2.5, w: 1, c: '#3a2410' },
-    { y: 4, x: -1.5, w: 1, c: '#4f3018' },
-    { y: 4, x: -0.5, w: 1, c: '#623820' },
-    { y: 4, x: 0.5, w: 1, c: '#7a4628' },
-    { y: 4, x: 1.5, w: 1, c: '#4f3018' },
-    // y=3 — back + front fringe
-    { y: 3, x: -3.5, w: 1, c: '#281a09' },
-    { y: 3, x: -2.5, w: 1, c: '#3a2410' },
-    { y: 3, x: -1.5, w: 1, c: '#4f3018' },
-    { y: 3, x: 0.5, w: 1, c: '#281a09' },
-    // y=2 — sideburn / down the back side
-    { y: 2, x: -3.5, w: 1, c: '#281a09' },
-    { y: 2, x: -2.5, w: 1, c: '#3a2410' },
-    // y=1 — continuing down the back
-    { y: 1, x: -3.5, w: 1, c: '#3a2410' },
-    // y=0 — chin level back
-    { y: 0, x: -3.5, w: 1, c: '#281a09' },
-    // y=-1..-3 — back drape past shoulder
-    { y: -1, x: -3.5, w: 1, c: '#281a09' },
-    { y: -2, x: -3.5, w: 1, c: '#14140a' },
-    { y: -3, x: -3.5, w: 1, c: '#14140a' },
-    // Front-side drape (front lock falling beside face)
-    { y: 2, x: 3.5, w: 1, c: '#3a2410' },
-    { y: 1, x: 3.5, w: 1, c: '#4f3018' },
-    { y: 0, x: 3.5, w: 1, c: '#3a2410' },
-    { y: -1, x: 3.5, w: 1, c: '#281a09' },
-    { y: -2, x: 3.5, w: 1, c: '#14140a' },
-  ],
-
   // BALD — no hair. Synthesized scalp from HEAD_BASE_SCALP shows.
   bald: [],
 };
-
-// PONYTAIL — hair slicked back off the face, gathered at the back of the crown into
-// a tail that hangs down the back (back of head = -x). Lit from the front (+x): the
-// front of the crown is the lightest, the back + tail sit in shadow.
-HAIR_STYLES.ponytail = [
-  // ── crown, swept back along the skull ──
-  { y: 6, x: -2.5, w: 1, c: '#281a09' },
-  { y: 6, x: -1.5, w: 1, c: '#3a2410' },
-  { y: 6, x: -0.5, w: 1, c: '#4f3018' },
-  { y: 6, x: 0.5, w: 1, c: '#623820' },
-  { y: 6, x: 1.5, w: 1, c: '#7a4628' },
-  { y: 6, x: 2.5, w: 1, c: '#6e3f22' },
-  { y: 5, x: -2.5, w: 1, c: '#281a09' },
-  { y: 5, x: -1.5, w: 1, c: '#3a2410' },
-  { y: 5, x: -0.5, w: 1, c: '#4f3018' },
-  { y: 5, x: 0.5, w: 1, c: '#623820' },
-  { y: 5, x: 1.5, w: 1, c: '#7a4628' },
-  { y: 5, x: 2.5, w: 1, c: '#623820' },
-  { y: 5, x: 3.5, w: 1, c: '#4f3018' },
-  // temple band, hair tight to the skull, swept back (forehead left clear)
-  { y: 4, x: -2.5, w: 1, c: '#281a09' },
-  { y: 4, x: -1.5, w: 1, c: '#3a2410' },
-  { y: 4, x: -0.5, w: 1, c: '#4f3018' },
-  { y: 4, x: 1.5, w: 1, c: '#7a4628' },
-  { y: 3, x: -2.5, w: 1, c: '#281a09' }, // back hairline
-  // ── gather knot at the back of the crown ──
-  { y: 5, x: -3.5, w: 1, c: '#1c1208' },
-  { y: 4, x: -3.5, w: 1, c: '#281a09' },
-  // ── tail: 2-wide, sweeping down the back, lit strand on the inner edge, tapering ──
-  { y: 3, x: -3.5, w: 1, c: '#3a2410' },
-  { y: 3, x: -4.5, w: 1, c: '#1c1208' },
-  { y: 2, x: -3.5, w: 1, c: '#4f3018' },
-  { y: 2, x: -4.5, w: 1, c: '#281a09' },
-  { y: 1, x: -3.5, w: 1, c: '#3a2410' },
-  { y: 1, x: -4.5, w: 1, c: '#281a09' },
-  { y: 0, x: -4.5, w: 1, c: '#281a09' },
-  { y: -1, x: -4.5, w: 1, c: '#281a09' },
-  { y: -2, x: -3.5, w: 1, c: '#1c1208' }, // tapered tip curls in
-];
 
 // Pre-classify a run with explicit category override (skips the
 // zone classifier — these runs are authored with known intent).
