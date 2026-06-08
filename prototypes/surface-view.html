@@ -470,6 +470,22 @@
       const VCS = 1250, // volcano cell spacing (large, spread out)
         VPOOL = 0.4, // lava-lake radius as a fraction of the cone radius (broad, visible)
         VRIM = 0.48; // crater rim position as a fraction of the cone radius
+      // lava-flow channels: 0 off-channel .. 1 on a flow centreline. A few channels per volcano
+      // spill over the rim and meander down the cone (the angle wanders as u descends).
+      function volcFlow(u, ang, a) {
+        if (u <= VRIM || u >= 1.08) return 0;
+        let m = 0;
+        for (let k = 0; k < 3; k++) {
+          const phase = a * 6.283 + k * 2.094;
+          const th = phase + 0.45 * Math.sin(u * 5 + phase) + 0.22 * Math.sin(u * 9 + phase * 1.7);
+          let da = ang - th;
+          da -= 6.283 * Math.round(da / 6.283); // wrap to [-PI, PI]
+          const halfW = 0.18 / (u > 0.4 ? u : 0.4); // narrows with radius -> ~constant real width
+          const t = 1 - ss(0, halfW, Math.abs(da));
+          if (t > m) m = t;
+        }
+        return m * ss(VRIM - 0.01, VRIM + 0.06, u); // emerges at the rim
+      }
       function volcanoField(wx, wy) {
         const ci = Math.floor(wx / VCS),
           cj = Math.floor(wy / VCS);
@@ -503,6 +519,8 @@
             if (u > VRIM) {
               const t = (1 - u) / (1 - VRIM); // 0 at base, 1 at rim
               z += peakH * t * t * (3 - 2 * t); // smooth outer cone
+              const fl = volcFlow(u, ang, a);
+              if (fl > 0) z -= fl * 9; // lava-cut runnel down the slope
             } else {
               const lavaLevel = peakH - 25; // broad lava lake sits just below the rim (visible)
               if (u < VPOOL) {
@@ -536,13 +554,23 @@
             const cy = (j + 0.25 + 0.5 * (cyj - Math.floor(cyj))) * VCS;
             const rj = a * 71.7;
             const R = 240 + 130 * (rj - Math.floor(rj));
-            const poolR = R * VPOOL;
             const dx = wx - cx,
               dy = wy - cy;
             const d2 = dx * dx + dy * dy;
-            if (d2 > poolR * poolR) continue;
-            const e = Math.sqrt(d2) / poolR; // 0 centre .. 1 edge
-            return 1 - e * e; // hot centre, fades to the rim of the pool
+            if (d2 > R * R) continue; // anywhere on the cone
+            const ang = Math.atan2(dy, dx);
+            const wob = 1 + 0.06 * Math.sin(ang * 3 + a * 19) + 0.03 * Math.sin(ang * 5 + a * 7);
+            const u = Math.sqrt(d2) / (R * wob);
+            if (u < VPOOL) {
+              const e = u / VPOOL; // 0 centre .. 1 lake edge
+              return 1 - e * e; // hot lake centre
+            }
+            const fl = volcFlow(u, ang, a);
+            if (fl > 0) {
+              const cool = 1 - ss(VRIM, 1.08, u) * 0.55; // flows cool as they run downslope
+              return fl * cool;
+            }
+            return 0;
           }
         }
         return 0;
