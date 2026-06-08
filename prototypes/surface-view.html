@@ -292,6 +292,7 @@
         accPitch: 0,
         turnRoll: 0,
         rollOut: 0,
+        lavaSink: 0,
       };
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
@@ -467,31 +468,27 @@
       // into the top, and a flat pool of active (emissive) lava at the centre. ──
       let lavaAmt = 0; // set per planet in updateSurface (1 on the lava feature)
       let _lavaSpill = 0; // side-channel from lavaHeat: warm-light proximity around lava (0..1)
+      let _riverLava = 0, // side-channels from riverField: trench-bottom lava + warm-light proximity
+        _riverSpill = 0;
       const VCS = 1250, // volcano cell spacing (large, spread out)
         VPOOL = 0.4, // lava-lake radius as a fraction of the cone radius (broad, visible)
-        VRIM = 0.48; // crater rim position as a fraction of the cone radius
-      // lava-flow channels: 0 off-channel .. 1 on a flow centreline. A few channels per volcano
-      // spill over the rim and meander down the cone (the angle wanders as u descends).
-      function volcFlow(u, ang, a) {
-        if (u <= VRIM || u >= 1.08) return 0;
-        let m = 0;
-        for (let k = 0; k < 3; k++) {
-          const phase = a * 6.283 + k * 2.094;
-          const th = phase + 0.45 * Math.sin(u * 5 + phase) + 0.22 * Math.sin(u * 9 + phase * 1.7);
-          let da = ang - th;
-          da -= 6.283 * Math.round(da / 6.283); // wrap to [-PI, PI]
-          const halfW = 0.18 / (u > 0.4 ? u : 0.4); // narrows with radius -> ~constant real width
-          const t = 1 - ss(0, halfW, Math.abs(da));
-          if (t > m) m = t;
-        }
-        return m * ss(VRIM - 0.01, VRIM + 0.06, u); // emerges at the rim
-      }
+        VRIM = 0.48, // crater rim position as a fraction of the cone radius
+        VAPRON = 1.5; // cone skirt extends to this * R, melting into the plains (0 height + 0 slope)
+      // ── SCORCHED lava rivers: sparse, cohesive, deep trenches with raised levee banks (ramps) ──
+      // The river runs along the meandering iso-contour of a low-frequency noise; the contour value
+      // is normalised by the noise gradient to give a roughly constant world-space width.
+      const RVF = 0.0016, // river noise frequency (low -> sparse, long meanders)
+        RV_LAVA = 22, // half-width of the glowing lava surface
+        RV_RIM = 30, // half-width to the raised levee crest (steep inner bank LAVA..RIM)
+        RV_OUT = 52, // half-width to the outer foot of the levee (gentle ramp RIM..OUT)
+        RV_LVL = -5, // lava surface height: slightly recessed but clearly visible obliquely
+        RV_BANK = 9; // levee crest height above the surrounding ground
       function volcanoField(wx, wy) {
         const ci = Math.floor(wx / VCS),
           cj = Math.floor(wy / VCS);
         const lx = wx - ci * VCS,
           ly = wy - cj * VCS;
-        const REACH = 380;
+        const REACH = 560; // covers the widest cone apron (R * VAPRON)
         const i0 = lx < REACH ? ci - 1 : ci,
           i1 = lx > VCS - REACH ? ci + 1 : ci;
         const j0 = ly < REACH ? cj - 1 : cj,
@@ -505,36 +502,61 @@
             const cyj = a * 157.3;
             const cy = (j + 0.25 + 0.5 * (cyj - Math.floor(cyj))) * VCS;
             const rj = a * 71.7;
-            const R = 240 + 130 * (rj - Math.floor(rj)); // cone base radius 240-370
+            const R = 240 + 130 * (rj - Math.floor(rj)); // cone radius 240-370
+            const maxR = R * VAPRON;
             const dx = wx - cx,
               dy = wy - cy;
             const d2 = dx * dx + dy * dy;
-            if (d2 > R * R) continue;
+            if (d2 > maxR * maxR) continue;
             const ang = Math.atan2(dy, dx);
             const wob = 1 + 0.06 * Math.sin(ang * 3 + a * 19) + 0.03 * Math.sin(ang * 5 + a * 7);
-            const u = Math.sqrt(d2) / (R * wob); // 0 centre .. 1 base
-            if (u >= 1) continue;
+            const u = Math.sqrt(d2) / (R * wob); // 0 centre .. 1 old base .. VAPRON apron edge
+            if (u >= VAPRON) continue;
             const ph = a * 113.1;
-            const peakH = 80 + 60 * (ph - Math.floor(ph)); // tall cones 80-140
-            if (u > VRIM) {
-              const t = (1 - u) / (1 - VRIM); // 0 at base, 1 at rim
-              z += peakH * t * t * (3 - 2 * t); // smooth outer cone
-              const fl = volcFlow(u, ang, a);
-              if (fl > 0) z -= fl * 9; // lava-cut runnel down the slope
+            const peakH = 70 + 55 * (ph - Math.floor(ph)); // cones 70-125
+            if (u >= VRIM) {
+              // outer cone: a defined steep upper cone melting into a wide gentle apron skirt.
+              // pow(1-s, 2.4) is steepest at the rim and flattens to 0 height + 0 slope at the
+              // apron edge, so the foot of the volcano blends seamlessly into the plains.
+              const s = (u - VRIM) / (VAPRON - VRIM); // 0 at rim, 1 at apron edge
+              z += peakH * Math.pow(1 - s, 2.4);
+            } else if (u >= VPOOL) {
+              const lavaLevel = peakH - 25;
+              const t = (u - VPOOL) / (VRIM - VPOOL); // 0 lake edge, 1 rim
+              z += lavaLevel + (peakH - lavaLevel) * (t * t * (3 - 2 * t)); // thin inner lip
             } else {
-              const lavaLevel = peakH - 25; // broad lava lake sits just below the rim (visible)
-              if (u < VPOOL) {
-                z += lavaLevel; // flat glowing lava lake
-              } else {
-                const t = (u - VPOOL) / (VRIM - VPOOL); // 0 lake edge, 1 rim
-                z += lavaLevel + (peakH - lavaLevel) * (t * t * (3 - 2 * t)); // thin inner lip
-              }
+              z += peakH - 25; // flat glowing lava lake
             }
           }
         }
         return z;
       }
-      // lava-pool glow: 0 outside, ramps to 1 at the molten centre (colour pass only)
+      // Lava river height: a glowing lava surface (recessed but visible) flanked by raised levee
+      // banks that ramp you over it. Sets _riverLava (bottom heat) / _riverSpill (warm-light halo).
+      function riverField(wx, wy) {
+        _riverLava = 0;
+        _riverSpill = 0;
+        const n = fbm(wx * RVF, wy * RVF, 91);
+        const e = 7;
+        const nx = (fbm((wx + e) * RVF, wy * RVF, 91) - n) / e;
+        const ny = (fbm(wx * RVF, (wy + e) * RVF, 91) - n) / e;
+        const g = Math.hypot(nx, ny) + 1e-6;
+        const dist = Math.abs(n - 0.5) / g; // ~world-units distance to the river centreline
+        if (dist > RV_OUT) return 0;
+        if (dist < RV_LAVA) {
+          _riverLava = 1 - 0.25 * (dist / RV_LAVA); // hot, a touch cooler toward the bank
+          _riverSpill = 1;
+          return RV_LVL; // flat glowing lava surface
+        }
+        if (dist < RV_RIM) {
+          const t = (dist - RV_LAVA) / (RV_RIM - RV_LAVA); // 0 lava edge, 1 levee crest
+          _riverSpill = 1 - t; // inner bank near the lava catches its light
+          return RV_LVL + (RV_BANK - RV_LVL) * (t * t * (3 - 2 * t)); // steep inner bank
+        }
+        const t = (dist - RV_RIM) / (RV_OUT - RV_RIM); // 0 crest, 1 outer foot
+        return RV_BANK * (1 - t * t * (3 - 2 * t)); // outer levee ramp, blends to ground (0 slope)
+      }
+      // crater lava-lake glow: 0 outside, ramps to 1 at the molten centre (sets _lavaSpill halo)
       function lavaHeat(wx, wy) {
         _lavaSpill = 0;
         const ci = Math.floor(wx / VCS),
@@ -555,25 +577,19 @@
             const cy = (j + 0.25 + 0.5 * (cyj - Math.floor(cyj))) * VCS;
             const rj = a * 71.7;
             const R = 240 + 130 * (rj - Math.floor(rj));
+            const rimR = R * (VRIM + 0.12); // only the crater glows / lights now
             const dx = wx - cx,
               dy = wy - cy;
             const d2 = dx * dx + dy * dy;
-            if (d2 > R * R) continue; // anywhere on the cone
+            if (d2 > rimR * rimR) continue;
             const ang = Math.atan2(dy, dx);
             const wob = 1 + 0.06 * Math.sin(ang * 3 + a * 19) + 0.03 * Math.sin(ang * 5 + a * 7);
             const u = Math.sqrt(d2) / (R * wob);
-            // warm-light halo cast by the lake out across the inner rim/lip
-            const lakeHalo = 1 - ss(VPOOL, VRIM + 0.08, u);
+            const lakeHalo = 1 - ss(VPOOL, VRIM + 0.08, u); // lake lights its inner rim/lip
             if (u < VPOOL) {
               _lavaSpill = 1;
               const e = u / VPOOL; // 0 centre .. 1 lake edge
               return 1 - e * e; // hot lake centre
-            }
-            const fl = volcFlow(u, ang, a);
-            if (fl > 0) {
-              _lavaSpill = lakeHalo > fl ? lakeHalo : fl; // flow lights the rock beside it
-              const cool = 1 - ss(VRIM, 1.08, u) * 0.32; // flows stay clearly glowing downslope
-              return fl * cool;
             }
             if (lakeHalo > 0) _lavaSpill = lakeHalo;
             return 0;
@@ -696,7 +712,7 @@
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
         if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
         if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
-        if (lavaAmt > 0) z += volcanoField(wx, wy);
+        if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
         return z;
       }
       function elevAt(wx, wy) {
@@ -704,7 +720,7 @@
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
         if (iceAmt > 0) z += iceField(wx, wy) * iceAmt;
         if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
-        if (lavaAmt > 0) z += volcanoField(wx, wy);
+        if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
         return z;
       }
       const tracks = [];
@@ -890,11 +906,15 @@
             shTick = true; // march on alternate depth steps, reuse between (depth coherence)
           for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
             const wy = cam.y + relY;
+            const rvH = lavaAmt > 0 ? riverField(wx, wy) : 0;
+            const rvLava = _riverLava; // capture now; dzx's elevAt call clobbers the scratch vars
+            const rvSpill = _riverSpill;
             const baseZ =
               baseElev(wx, wy) +
               (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
               (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0) +
-              (lavaAmt > 0 ? volcanoField(wx, wy) : 0);
+              (lavaAmt > 0 ? volcanoField(wx, wy) : 0) +
+              rvH;
             const cv = craterAmt > 0 ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy) : 0;
             const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
             const wz = baseZ + cvEff;
@@ -977,8 +997,10 @@
               let lavaG = 0,
                 lavaSpill = 0;
               if (lavaAmt > 0) {
-                lavaG = lavaHeat(wx, wy);
+                lavaG = lavaHeat(wx, wy); // crater lake
                 lavaSpill = _lavaSpill;
+                if (rvLava > lavaG) lavaG = rvLava; // river-bottom lava
+                if (rvSpill > lavaSpill) lavaSpill = rvSpill;
                 if (lavaG > 0) {
                   // crusting: dark basalt skin drifts across the molten lava, brightest in the gaps
                   const crust = vnoise(wx * 0.05 + nowT * 0.00004, wy * 0.05, 71);
@@ -1074,7 +1096,7 @@
                 }
                 if (lavaSpill > 0) {
                   // lava casts warm light on the rock around it (crater rim, beside flows/fissures)
-                  const s = lavaSpill * (1 - (lavaG < 1 ? lavaG : 1)) * 34;
+                  const s = lavaSpill * (1 - (lavaG < 1 ? lavaG : 1)) * 42;
                   R += s;
                   G += s * 0.4;
                   B += s * 0.12;
@@ -1315,8 +1337,23 @@
         const ACCEL = 280,
           MAX = 150,
           FRIC = 2.6;
-        buggy.vx += joy.x * ACCEL * dt;
-        buggy.vy += joy.y * ACCEL * dt;
+        // molten lava (crater lake or river trench) gives the wheels poor grip: reduced traction
+        // and heavy drag, so you move slowly through it but can still crawl out (never stuck).
+        let lavaUnder = 0;
+        if (lavaAmt > 0) {
+          lavaUnder = lavaHeat(buggy.x, buggy.y);
+          roverGroundH(buggy.x, buggy.y); // refresh _riverLava at the rover
+          if (_riverLava > lavaUnder) lavaUnder = _riverLava;
+        }
+        const inLava = lavaUnder > 0.25;
+        const trac = inLava ? 0.42 : 1; // low movement within lava
+        buggy.vx += joy.x * ACCEL * trac * dt;
+        buggy.vy += joy.y * ACCEL * trac * dt;
+        if (inLava) {
+          const lavaDrag = Math.max(0, 1 - 2.6 * dt);
+          buggy.vx *= lavaDrag;
+          buggy.vy *= lavaDrag;
+        }
         const sp0 = Math.hypot(buggy.vx, buggy.vy);
         if (sp0 > MAX) {
           buggy.vx *= MAX / sp0;
@@ -1360,6 +1397,10 @@
         // enough that the ground drops away. On ICE it rides the flat sheet (crack-free height)
         // so the shallow surface fractures are seams it bridges, not dips it falls into.
         const gz = roverGroundH(buggy.x, buggy.y);
+        // partial sink: the rover settles into the lava (visibly submerged mid-body) but never
+        // fully disappears, and the sink releases as it crawls back onto solid ground.
+        if (inLava) buggy.lavaSink = Math.min(buggy.lavaSink + 28 * dt, 18);
+        else buggy.lavaSink = Math.max(buggy.lavaSink - 40 * dt, 0);
         if (buggy.air) {
           buggy.vz -= GRAV * dt;
           buggy.z += buggy.vz * dt;
@@ -1397,7 +1438,7 @@
           // ramp builds it up; a brief bump barely moves it.
           buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8);
           if (buggy.vz > 44) buggy.vz = 44; // hard cap on carried upward momentum
-          buggy.z = gz;
+          buggy.z = gz - buggy.lavaSink;
           // launch when carried upward momentum outruns the ground falling away (a crest) -- but
           // not on ICE, which is meant to drive flat: the rover sticks to the surface over its
           // shallow cracks and gentle hills instead of being flung (manual jump still works).
@@ -1732,7 +1773,7 @@
         const gzr = roverGroundH(buggy.x, buggy.y);
         const sgx = projX(buggy.x);
         const groundSY = projY(buggy.y, gzr);
-        const liftPx = Math.max(0, buggy.z - gzr) * T_HS;
+        const liftPx = (buggy.z - gzr) * T_HS; // <0 when sunk into lava
         const shK = 1 / (1 + (Math.max(0, liftPx) / T_HS) * 0.12);
         {
           // proper planar cast shadow: rover geometry projected onto the ground
