@@ -798,9 +798,12 @@
                   cr += fw * 16;
                   cg += fw * 9;
                 }
-                // glossy sheen: bright where lit, glinting on frost crystals (sparkle noise)
-                const sparkle = 0.5 + 0.5 * vnoise(wx * 0.22, wy * 0.22, 63);
-                iceSpec = Math.pow(diff, 3) * 60 * sparkle * shf;
+                // glossy sheen: bright where lit, glinting on frost crystals (sparkle noise).
+                // Fades out with distance: at the far horizon each pixel spans many world units, so
+                // the high-freq sparkle would alias and flicker -- wash it into the distance.
+                const sparkle = 0.5 + 0.5 * vnoise(wx * 0.18, wy * 0.18, 63);
+                const sheenFade = relY > 0 ? 1 : Math.max(0, 1 + relY / 70);
+                iceSpec = Math.pow(diff, 3) * 60 * sparkle * shf * sheenFade;
               }
               const litness = shf < 1 ? 0 : diff;
               const tr = (shR + (ltR - shR) * litness) * bright;
