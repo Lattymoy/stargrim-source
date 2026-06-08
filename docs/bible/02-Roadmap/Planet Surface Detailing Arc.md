@@ -1,6 +1,8 @@
 # Planet Surface Detailing Arc
 
-**Status:** ACTIVE (opened 2026-06-07). Two worlds LOCKED: LUNAR + BARREN. LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
+**Status:** ACTIVE (opened 2026-06-07). Worlds LOCKED: LUNAR, BARREN, SCORCHED. ICE / METHANE ICE
+BUILT (look complete, share the `ice` feature). Remaining: VERDANT + ALIEN (both `flora`, still
+undetailed stubs). LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
 
 The companion arc to the [[Surface Traversal Polish Arc]] (now complete). Where the polish
 arc made the rover traversal feel and read well in general, this arc gives each world its
@@ -39,10 +41,44 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
   `1bd0b73` (recompose), `cb4e45f` (rock/dust), `d1537dc` (strata), `98caeab` (broken-ground detail).
   Dials if ever revisited: `PEAK_H` 64, `PIT_D` 56, region/type/bridge thresholds, `ROCK_LO` 0.28,
   `BED` 0.12, broken-ground amplitudes.
-- **ICE / METHANE ICE (ice)** -- pressure ridges, crevasses (narrow deep cuts), pancake
-  fracture plates, sastrugi.
-- **SCORCHED (lava)** -- cooled lava flows / pahoehoe ropes, basalt columns, fissure vents
-  (tie to the existing ember system).
+- **ICE / METHANE ICE (ice)** -- BUILT. A mostly-flat ice SHEET (`iceBase`: low-amp fbm plus the
+  rare gentle ~20u hill) cut by a COHESIVE fracture-seam network. Primary cracks are Worley plate
+  boundaries (`cellEdge` cs 240, narrow sharp cuts up to ~14 deep); secondary cracks appear only
+  DEEP inside plates (cs 160, gated by distance from a primary crack) so they subdivide plates
+  rather than running parallel alongside the primary network. The cracks are SHALLOW SURFACE seams,
+  not caverns: the rover's wheels and the sun-shadow march both use `iceBase` (crack-free), so the
+  rover bridges the seams instead of sinking, and the auto-launch is SUPPRESSED on ICE (`iceAmt`
+  gate) so it sticks to the sheet over the cracks and gentle hills (the manual jump still works).
+  Reads with frost / sheen. METHANE ICE shares the `ice` feature (same field, its own palette).
+  `iceField` = render height (with cracks); `iceBase` = physics + shadow height (crack-free).
+- **SCORCHED (lava)** -- **LOCKED** (Mac, on device, 2026-06-08). Redesigned away from the original
+  flows / columns idea into three locked pieces.
+  1. **Blended volcanoes** (`volcanoField`). Large cones on a coarse grid (`VCS` 1250, ~50% cell
+     occupancy, R 240-370, peak 70-125). The outer cone is `peakH * pow(1-s, 2.4)` over a wide
+     apron (`VAPRON` 1.5*R) that flattens to 0 height AND 0 slope at the foot, so the volcano MELTS
+     into the plains instead of sitting on a hard circular base; the basalt texture / fissures
+     carry onto the gentle lower flanks. A broad glowing lava LAKE sits in the crater near the rim
+     (`VPOOL` 0.4, `VRIM` 0.48), kept high and visible because a deep crater floor is occluded by
+     its own near rim in the oblique view. The earlier down-cone lava FLOWS were built then removed
+     at Mac's call.
+  2. **Lava rivers** (`riverField`): sparse, cohesive, meandering. The river follows the
+     gradient-normalised iso-contour of a low-frequency noise (`RVF` 0.0016), which gives roughly
+     constant world width and connected meanders. Cross-section: a glowing lava SURFACE recessed to
+     `RV_LVL` -5 (recessed reads deep but stays visible obliquely; a deep trench hid the lava behind
+     its own bank), `RV_LAVA` 22 half-width, flanked by raised levee banks (`RV_BANK` 9 crest at
+     `RV_RIM` 30) sloping back to ground by `RV_OUT` 52. The banks catch the lava's warm spill
+     (strength 42). River lava / spill are read via captured scratch vars (`_riverLava`,
+     `_riverSpill`) grabbed in the render loop BEFORE the `dzx` neighbour `elevAt` clobbers them.
+  3. **Sink + low movement.** In any lava (crater lake or river) traction drops to 0.42 and a heavy
+     drag (`1 - 2.6*dt`) applies, so the rover moves SLOWLY but is never stuck: the slope drag is
+     clamped, so even steep banks stay crawlable and it can always extract itself. It also partially
+     SINKS (`lavaSink` eased to 18) and the sink releases as it crawls onto solid ground. No
+     teleport / respawn. **Obscure-when-sunk:** `depthClipDraw` takes a `clipY` and clips the rover
+     sprite at the lava-surface line when sunk (`lavaSink > 0.5`), so its submerged half is hidden.
+  Crossing is by the JUMP (a clean arc clears it) or you drive in and sink / crawl. NOTE: the
+  drive-over auto-ramp off the levees is left to STOCK launch physics. Mac is adding gravity sliders
+  to own that feel, so no bespoke crossing physics were kept (a landing-stick plus on-river
+  launch-suppression were tried then reverted at his call, `surfaceView-DhgiTvPT`).
 - **VERDANT (flora)** -- low vegetation mounds, water/mud hollows, eroded soil banks.
 - **ALIEN (flora)** -- crystal spires, alien growths, unusual erosion -- the most bespoke.
 
@@ -115,8 +151,13 @@ where it also darkens the night -- skipping it needs the night ambient retuned.
 
 ## Open / next
 
-- Mac to lock the LUNAR look on device: crater size mix / depth / rim / density (CCS + the
-  mega-crater grid), the bowl-AO depth, and the drop-launch feel (`climb < -30 && speed > 38`
-  is the dial; the `HOCC=4` occlusion margin is another).
-- Then: the next LUNAR detail (ejecta rays / regolith fines), or move to the next world
-  (BARREN peaks). One at a time.
+- **VERDANT (flora)** and **ALIEN (flora)** are the two remaining worlds, both still `flora` stubs
+  (base height plus palette only, no detailing field). Plan bullets: VERDANT = low vegetation
+  mounds, water / mud hollows, eroded soil banks; ALIEN = crystal spires, alien growths, unusual
+  erosion (the most bespoke). Build one feature at a time, designed with Mac, eye-locked before the
+  next.
+- SCORCHED follow-ups if ever revisited: river lava reads brightest where the channel curves toward
+  or away (dead-on across a near levee still partly hides the surface, the tradeoff for "deep"); the
+  gravity sliders Mac is adding will own the drive-over crossing feel; an FPS pass on the river
+  sampling is possible (the contour adds noise taps, ~21fps headless, on par with BARREN). Survival
+  hooks (heat damage near lava, eruptions, resource nodes near danger) remain DEFERRED.
