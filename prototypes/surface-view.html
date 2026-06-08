@@ -467,6 +467,7 @@
       // ── SCORCHED detailing: large volcanoes -- a broad cone rising to a rim, a crater carved
       // into the top, and a flat pool of active (emissive) lava at the centre. ──
       let lavaAmt = 0; // set per planet in updateSurface (1 on the lava feature)
+      let _lavaSpill = 0; // side-channel from lavaHeat: warm-light proximity around lava (0..1)
       const VCS = 1250, // volcano cell spacing (large, spread out)
         VPOOL = 0.4, // lava-lake radius as a fraction of the cone radius (broad, visible)
         VRIM = 0.48; // crater rim position as a fraction of the cone radius
@@ -536,6 +537,7 @@
       }
       // lava-pool glow: 0 outside, ramps to 1 at the molten centre (colour pass only)
       function lavaHeat(wx, wy) {
+        _lavaSpill = 0;
         const ci = Math.floor(wx / VCS),
           cj = Math.floor(wy / VCS);
         const lx = wx - ci * VCS,
@@ -561,15 +563,20 @@
             const ang = Math.atan2(dy, dx);
             const wob = 1 + 0.06 * Math.sin(ang * 3 + a * 19) + 0.03 * Math.sin(ang * 5 + a * 7);
             const u = Math.sqrt(d2) / (R * wob);
+            // warm-light halo cast by the lake out across the inner rim/lip
+            const lakeHalo = 1 - ss(VPOOL, VRIM + 0.08, u);
             if (u < VPOOL) {
+              _lavaSpill = 1;
               const e = u / VPOOL; // 0 centre .. 1 lake edge
               return 1 - e * e; // hot lake centre
             }
             const fl = volcFlow(u, ang, a);
             if (fl > 0) {
+              _lavaSpill = lakeHalo > fl ? lakeHalo : fl; // flow lights the rock beside it
               const cool = 1 - ss(VRIM, 1.08, u) * 0.55; // flows cool as they run downslope
               return fl * cool;
             }
+            if (lakeHalo > 0) _lavaSpill = lakeHalo;
             return 0;
           }
         }
@@ -968,9 +975,11 @@
                 iceSpec = Math.pow(diff, 3) * 60 * sparkle * shf * sheenFade;
               }
               // ── SCORCHED: molten lava glow (lakes + flows) and fissured basalt plains ──
-              let lavaG = 0;
+              let lavaG = 0,
+                lavaSpill = 0;
               if (lavaAmt > 0) {
                 lavaG = lavaHeat(wx, wy);
+                lavaSpill = _lavaSpill;
                 if (lavaG > 0) {
                   // crusting: dark basalt skin drifts across the molten lava, brightest in the gaps
                   const crust = vnoise(wx * 0.05 + nowT * 0.00004, wy * 0.05, 71);
@@ -997,6 +1006,8 @@
                     cr -= edge * 14;
                     cg -= edge * 11;
                     cb -= edge * 9;
+                    // the fissure also casts a faint warm light onto the surrounding basalt
+                    if (crack > 0.12) lavaSpill = Math.max(lavaSpill, ss(0.12, 0.9, crack) * flat * 0.6);
                   }
                 }
               }
@@ -1061,6 +1072,13 @@
                   R += (HZ[0] - R) * fogT;
                   G += (HZ[1] - G) * fogT;
                   B += (HZ[2] - B) * fogT;
+                }
+                if (lavaSpill > 0) {
+                  // lava casts warm light on the rock around it (crater rim, beside flows/fissures)
+                  const s = lavaSpill * (1 - (lavaG < 1 ? lavaG : 1)) * 34;
+                  R += s;
+                  G += s * 0.4;
+                  B += s * 0.12;
                 }
                 if (lavaG > 0) {
                   // emissive molten lava: dark-red crust -> orange -> yellow-white at the hottest,
