@@ -716,7 +716,7 @@
         T_PEAK = 80, // mountain-range height
         T_BASIN = 34; // hilly-basin depression depth
       // water palette (albedo, scaled by day brightness in the render pass)
-      const W_SHALLOW = [88, 168, 166], // turquoise shallows
+      const W_SHALLOW = [76, 138, 138], // muted teal shallows (recede vs land)
         W_DEEP = [20, 54, 92], // deep blue
         W_FOAM = [202, 226, 228]; // shoreline foam
       const RVF_T = 0.0013, // temperate river frequency (sparse meanders)
@@ -741,7 +741,7 @@
       function temperateField(wx, wy) {
         // continental macro (very low freq): land above sea, broad ocean basins below.
         const cont = fbm(wx * 0.0006, wy * 0.0006, 53);
-        let h = (cont - 0.46) * 92; // <0 ocean basins, >0 land
+        let h = (cont - 0.375) * 76; // >0 land (most of the map); <0 the rarer, smaller seas
         // gentle rolling plains + rounded hills on the land (no harsh micro-noise: temperate is
         // eroded and vegetated, not rugged like BARREN).
         h += (fbm(wx * 0.0022, wy * 0.0022, 17) - 0.5) * 11; // broad roll
@@ -1205,7 +1205,7 @@
                   B += (W_FOAM[2] - B) * f;
                 }
                 const rip = 0.5 + 0.5 * vnoise(wx * 0.04 + nowT * 0.0005, wy * 0.05, 19);
-                const sheen = rip * Math.max(0, dir[2]) * 26; // gentle sky-sheen ripple
+                const sheen = rip * Math.max(0, dir[2]) * 15; // gentle sky-sheen ripple
                 R = R * bright + sheen;
                 G = G * bright + sheen;
                 B = B * bright + sheen * 1.05;
