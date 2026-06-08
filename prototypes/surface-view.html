@@ -783,6 +783,25 @@
                   warp = (vnoise(wx * 0.012, wy * 0.012, 95) - 0.5) * 11; // bed tilt/wave
                 }
               }
+              // ── ICE material: frost / clear-ice mottle + a glossy sparkling sheen ──
+              let iceSpec = 0;
+              if (iceAmt > 0) {
+                const frost = vnoise(wx * 0.06, wy * 0.06, 61);
+                const fw = (frost - 0.45) * 0.24;
+                if (fw > 0) {
+                  // frostier patches: whiter
+                  cr += (250 - cr) * fw;
+                  cg += (251 - cg) * fw;
+                  cb += (255 - cb) * fw;
+                } else {
+                  // clearer ice: slightly deeper / bluer
+                  cr += fw * 16;
+                  cg += fw * 9;
+                }
+                // glossy sheen: bright where lit, glinting on frost crystals (sparkle noise)
+                const sparkle = 0.5 + 0.5 * vnoise(wx * 0.22, wy * 0.22, 63);
+                iceSpec = Math.pow(diff, 3) * 60 * sparkle * shf;
+              }
               const litness = shf < 1 ? 0 : diff;
               const tr = (shR + (ltR - shR) * litness) * bright;
               const tg = (shG + (ltG - shG) * litness) * bright;
@@ -837,9 +856,9 @@
                 }
               } else {
                 const tm = rockW > 0 ? 1 + (texC - 1) * rockW : 1;
-                let R = cr * tm * tr * ao,
-                  G = cg * tm * tg * ao,
-                  B = cb * tm * tb * ao;
+                let R = cr * tm * tr * ao + iceSpec * 0.92,
+                  G = cg * tm * tg * ao + iceSpec * 0.97,
+                  B = cb * tm * tb * ao + iceSpec;
                 if (fogT > 0) {
                   R += (HZ[0] - R) * fogT;
                   G += (HZ[1] - G) * fogT;
