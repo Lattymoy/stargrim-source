@@ -534,11 +534,6 @@
         if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy)) * craterAmt;
         return z;
       }
-      // glare-ice pockets: smooth patches of slick ice scattered across the sheet. 0 = normal
-      // grip, 1 = full slick (steering loses authority, the rover slides/carries momentum).
-      function iceSlip(wx, wy) {
-        return ss(0.54, 0.72, fbm(wx * 0.004, wy * 0.004, 53));
-      }
       function elevAt(wx, wy) {
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
@@ -786,15 +781,6 @@
                   const fissure = ck > 0.85 ? (ck - 0.85) / 0.15 : 0;
                   texC = 0.9 + (grain - 0.5) * 0.16 - fissure * 0.46;
                   warp = (vnoise(wx * 0.012, wy * 0.012, 95) - 0.5) * 11; // bed tilt/wave
-                }
-              }
-              if (iceAmt > 0) {
-                // glare-ice pockets: glossy brighter blue-white sheen so slick patches are visible
-                const g = iceSlip(wx, wy) * 0.55;
-                if (g > 0) {
-                  cr += (236 - cr) * g;
-                  cg += (246 - cg) * g;
-                  cb += (255 - cb) * g;
                 }
               }
               const litness = shf < 1 ? 0 : diff;
@@ -1083,10 +1069,9 @@
         updateSurface();
         nowT = t;
 
-        const slip = iceAmt > 0 ? iceSlip(buggy.x, buggy.y) : 0;
-        const ACCEL = 280 * (1 - 0.72 * slip), // glare ice steals steering authority
+        const ACCEL = 280,
           MAX = 150,
-          FRIC = 2.6 * (1 - 0.86 * slip); // ...and grip -> the rover slides / carries momentum
+          FRIC = 2.6;
         buggy.vx += joy.x * ACCEL * dt;
         buggy.vy += joy.y * ACCEL * dt;
         const sp0 = Math.hypot(buggy.vx, buggy.vy);
