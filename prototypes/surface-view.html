@@ -1494,7 +1494,9 @@
         gctx.globalAlpha = 1;
 
         // ── rover: sits on the real surface, lifts when airborne ──
-        const gzr = elevAt(buggy.x, buggy.y);
+        // Use the SAME crack-free height the rover rides on (not elevAt), so over a fracture seam
+        // it neither false-lifts nor gets its front clipped by the higher surrounding sheet.
+        const gzr = roverGroundH(buggy.x, buggy.y);
         const sgx = projX(buggy.x);
         const groundSY = projY(buggy.y, gzr);
         const liftPx = Math.max(0, buggy.z - gzr) * T_HS;
