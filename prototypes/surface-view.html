@@ -878,12 +878,8 @@
             if (relY < -170) step = 9.0;
           }
         }
-        // bilinear-filter the 1/RS terrain upscale to soften the blocky stair-stepping (the main
-        // aliasing source); restore nearest immediately so the rover + sprites stay crisp.
-        gctx.imageSmoothingEnabled = true;
-        gctx.imageSmoothingQuality = 'high';
-        gctx.drawImage(terBuf, 0, 0, TBW, TBH, 0, 0, BW, BH);
         gctx.imageSmoothingEnabled = false;
+        gctx.drawImage(terBuf, 0, 0, TBW, TBH, 0, 0, BW, BH);
       }
       // ── buggy: side-profile, ground-up redesign for this scale ──
       const BUG = {
