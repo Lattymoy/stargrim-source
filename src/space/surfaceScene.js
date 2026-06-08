@@ -4357,6 +4357,7 @@ export class SurfaceScene extends Scene {
       },
       render,
       tickSim,
+      getTuning: () => TUNING, // live tuning object for the combat playtest harness
       isArrivedFromFlight: () => arrivedFromFlight,
       bindControls: (els) => {
         ctrlEls = els;

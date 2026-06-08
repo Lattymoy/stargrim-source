@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Surface Combat Playtest</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #05070b;
+        font-family: monospace;
+        touch-action: none;
+      }
+      #game {
+        display: block;
+        image-rendering: pixelated;
+        width: 100vw;
+        height: 100vh;
+      }
+      /* tune drawer toggle */
+      #tune-toggle {
+        position: fixed;
+        top: 8px;
+        right: 8px;
+        z-index: 30;
+        min-height: 40px;
+        padding: 0 14px;
+        border: 1px solid #3a4255;
+        border-radius: 10px;
+        background: rgba(20, 24, 34, 0.92);
+        color: #cfe3ff;
+        font: bold 13px monospace;
+      }
+      /* tune drawer */
+      #tune {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(360px, 90vw);
+        z-index: 29;
+        background: rgba(12, 15, 22, 0.97);
+        border-left: 1px solid #29303f;
+        transform: translateX(100%);
+        transition: transform 0.18s ease;
+        display: flex;
+        flex-direction: column;
+        padding: 52px 12px 12px;
+      }
+      #tune.open {
+        transform: translateX(0);
+      }
+      #tune .scroll {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        flex: 1;
+      }
+      #tune h3 {
+        color: #7fd4ff;
+        font-size: 12px;
+        margin: 14px 0 6px;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+      }
+      #tune h3:first-child {
+        margin-top: 0;
+      }
+      .row {
+        margin: 8px 0;
+      }
+      .row .lab {
+        display: flex;
+        justify-content: space-between;
+        color: #aeb8c8;
+        font-size: 12px;
+        margin-bottom: 3px;
+      }
+      .row .lab b {
+        color: #fff;
+        font-weight: bold;
+      }
+      .row input[type='range'] {
+        width: 100%;
+        height: 26px;
+        accent-color: #5ad6c8;
+      }
+      #tune .btns {
+        display: flex;
+        gap: 8px;
+        padding-top: 10px;
+      }
+      #tune .btns button {
+        flex: 1;
+        min-height: 44px;
+        border: 1px solid #3a4255;
+        border-radius: 10px;
+        background: rgba(35, 39, 52, 0.95);
+        color: #cfe3ff;
+        font: bold 13px monospace;
+      }
+      #hint {
+        position: fixed;
+        left: 8px;
+        bottom: 8px;
+        z-index: 20;
+        color: #5f6b80;
+        font-size: 11px;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <button id="tune-toggle">TUNE</button>
+    <div id="tune">
+      <div class="scroll" id="tune-scroll"></div>
+      <div class="btns">
+        <button id="tune-copy">COPY TUNING</button>
+        <button id="tune-reset">RELOAD</button>
+      </div>
+    </div>
+    <div id="hint">swipe move-thumb = dodge</div>
+
+    <script type="module">
+      import { startRuntime } from '../src/game/startRuntime.js';
+
+      const canvas = document.getElementById('game');
+      const { runtime } = startRuntime(canvas, { start: 'surface' });
+
+      // Live-tunable combat values, grouped. Each: [key, min, max, step].
+      const GROUPS = {
+        Dodge: [
+          ['DODGE_DUR', 0.15, 0.6, 0.01],
+          ['DODGE_IFRAME', 0.05, 0.4, 0.01],
+          ['DODGE_PEAK', 150, 700, 10],
+          ['DODGE_EASE', 1.0, 3.0, 0.1],
+          ['DODGE_COST', 10, 60, 1],
+        ],
+        Stamina: [
+          ['STAMINA_MAX', 50, 200, 5],
+          ['STAMINA_REGEN', 20, 150, 5],
+          ['STAMINA_REGEN_DELAY', 0, 1.5, 0.05],
+        ],
+        Swipe: [
+          ['SWIPE_TRIGGER', 400, 1600, 20],
+          ['SWIPE_REARM', 100, 700, 10],
+        ],
+        Move: [['MAX_SPEED', 60, 260, 5]],
+        Enemies: [
+          ['ENEMY_SPEED', 0, 120, 2],
+          ['ENEMY_DMG', 0, 30, 1],
+          ['ENEMY_HIT_CD', 0.2, 2, 0.05],
+          ['ENEMY_CONTACT_RANGE', 8, 40, 1],
+          ['SPAWN_INTERVAL', 0.5, 6, 0.1],
+          ['MAX_ENEMIES', 0, 12, 1],
+          ['ENEMY_HP', 5, 100, 5],
+        ],
+      };
+
+      function getTuning() {
+        const s = runtime && runtime.active;
+        return s && s._fns && s._fns.getTuning ? s._fns.getTuning() : null;
+      }
+
+      function fmt(v, step) {
+        return step < 1 ? v.toFixed(2) : String(Math.round(v));
+      }
+
+      function buildPanel() {
+        const T = getTuning();
+        if (!T) {
+          setTimeout(buildPanel, 120);
+          return;
+        }
+        const scroll = document.getElementById('tune-scroll');
+        scroll.innerHTML = '';
+        for (const [group, rows] of Object.entries(GROUPS)) {
+          const h = document.createElement('h3');
+          h.textContent = group;
+          scroll.appendChild(h);
+          for (const [key, min, max, step] of rows) {
+            if (T[key] == null) continue;
+            const row = document.createElement('div');
+            row.className = 'row';
+            const lab = document.createElement('div');
+            lab.className = 'lab';
+            const val = document.createElement('b');
+            val.textContent = fmt(T[key], step);
+            lab.innerHTML = '<span>' + key + '</span>';
+            lab.appendChild(val);
+            const inp = document.createElement('input');
+            inp.type = 'range';
+            inp.min = min;
+            inp.max = max;
+            inp.step = step;
+            inp.value = T[key];
+            inp.addEventListener('input', () => {
+              const t = getTuning();
+              if (!t) return;
+              const v = parseFloat(inp.value);
+              t[key] = v;
+              val.textContent = fmt(v, step);
+            });
+            row.appendChild(lab);
+            row.appendChild(inp);
+            scroll.appendChild(row);
+          }
+        }
+      }
+
+      document.getElementById('tune-toggle').addEventListener('click', () => {
+        document.getElementById('tune').classList.toggle('open');
+      });
+      document.getElementById('tune-reset').addEventListener('click', () => location.reload());
+      document.getElementById('tune-copy').addEventListener('click', () => {
+        const T = getTuning();
+        if (!T) return;
+        const keys = Object.values(GROUPS).flat();
+        const lines = keys
+          .filter(([k]) => T[k] != null)
+          .map(([k, , , step]) => '  ' + k + ': ' + fmt(T[k], step) + ',');
+        const text = 'TUNING (combat):\n{\n' + lines.join('\n') + '\n}';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => window.prompt('Copy tuning:', text));
+        } else {
+          window.prompt('Copy tuning:', text);
+        }
+      });
+
+      buildPanel();
+    </script>
+  </body>
+</html>
