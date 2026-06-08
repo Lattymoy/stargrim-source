@@ -410,7 +410,7 @@ function drawShirtWaistFill(j, z) {
 export const HOLSTERS = {
   pistol: { slot: 'firearm', anchor: 'pack', dx: -5, dy: -0.5, angle: 80, scale: 0.65, side: 1 },
   rifle: { slot: 'firearm', anchor: 'pack', dx: -5.25, dy: -1.75, angle: 87, scale: 1, side: 1 },
-  mantis: { slot: 'firearm', anchor: 'pack', dx: -5, dy: -0.5, angle: 80, scale: 0.7, side: 1 },
+  mantis: { slot: 'firearm', anchor: 'pack', dx: -5.75, dy: -2, angle: 86, scale: 0.75, side: 1 },
   machete: {
     slot: 'melee',
     anchor: 'pack',
