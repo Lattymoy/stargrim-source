@@ -865,31 +865,94 @@ function drawMagSprite(cx, cy, ang, z, spent = false) {
   });
 }
 function drawVent(vx, vy, vp, z) {
-  const rise = vp * 4.5;
-  const a = Math.sin(Math.min(1, Math.max(0, vp)) * Math.PI); // peaks mid-vent
-  if (a <= 0.02) return;
+  if (vp < 0 || vp >= 1) return;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const env = Math.sin(clamp(vp, 0, 1) * Math.PI); // overall intensity, peaks mid-vent
+  const C = {
+    white: [255, 255, 255],
+    hot: [223, 250, 255],
+    cyan: [134, 230, 243],
+    mid: [92, 198, 214],
+    glow: [35, 96, 127],
+  };
+  const seen = {};
   withRigTransform((ctx) => {
-    const puff = (dx, dy, al) =>
-      worldPx(
-        ctx,
-        Math.round(vx + dx),
-        Math.round(vy + dy + rise),
-        `rgba(189,243,255,${Math.min(1, al * a).toFixed(3)})`,
-        z,
-      );
-    // base burst at the port, thinning + spreading as it rises
-    puff(0, 0, 0.95);
-    puff(-1, 0, 0.6);
-    puff(1, 0, 0.6);
-    puff(0, 1, 0.8);
-    puff(-1, 1, 0.45);
-    puff(1, 1, 0.45);
-    puff(0, 2, 0.6);
-    puff(-2, 2, 0.3 * vp);
-    puff(2, 2, 0.3 * vp);
-    puff(0, 3, 0.4 * vp);
-    puff(-1, 3, 0.25 * vp);
-    puff(1, 3, 0.25 * vp);
+    const px = (x, y, col, a) => {
+      if (a <= 0.05) return;
+      const wx = Math.round(vx + x);
+      const wy = Math.round(vy + y);
+      const k = wx + ',' + wy;
+      if (seen[k] && seen[k] >= a) return;
+      seen[k] = a;
+      const c = C[col];
+      worldPx(ctx, wx, wy, `rgba(${c[0]},${c[1]},${c[2]},${Math.min(1, a).toFixed(3)})`, z);
+    };
+    // 1. core flash at the port (sharp, early)
+    const flash = clamp(1 - vp / 0.3, 0, 1);
+    if (flash > 0) {
+      px(0, 0, 'white', 0.55 + 0.45 * flash);
+      px(0, 1, 'white', 0.6 * flash);
+      px(-1, 0, 'hot', 0.45 * flash);
+      px(1, 0, 'hot', 0.45 * flash);
+    }
+    // 2. vent jets: a fan of 3 tapering plasma plumes (up-back / up / up-fwd)
+    const jets = [
+      [-0.6, 1.0, 3.2],
+      [0.0, 1.0, 4.0],
+      [0.65, 0.95, 3.0],
+    ];
+    for (const [dx, dy, baseLen] of jets) {
+      const n = Math.hypot(dx, dy);
+      const ux = dx / n,
+        uy = dy / n;
+      const len = baseLen * env;
+      const steps = Math.max(1, Math.round(len * 2));
+      const ppx = -uy,
+        ppy = ux;
+      for (let s = 1; s <= steps; s++) {
+        const tt = s / steps;
+        const bx = ux * len * tt,
+          by = uy * len * tt;
+        const col = tt < 0.28 ? 'white' : tt < 0.55 ? 'hot' : tt < 0.8 ? 'cyan' : 'mid';
+        const al = (1 - tt * 0.85) * env;
+        px(bx, by, col, al);
+        if (tt < 0.5) {
+          px(bx + ppx, by + ppy, tt < 0.4 ? 'cyan' : 'mid', al * 0.6);
+          px(bx - ppx, by - ppy, tt < 0.4 ? 'cyan' : 'mid', al * 0.6);
+        }
+      }
+    }
+    // 3. ejected sparks: shoot along the fan, bright dot + short trail, arc + fall + cool
+    const sparks = [
+      [-0.7, 1.0, 3.0],
+      [-0.2, 1.0, 4.2],
+      [0.3, 1.0, 3.6],
+      [0.7, 0.9, 2.8],
+    ];
+    sparks.forEach((spk, i) => {
+      const [dx, dy, sp] = spk;
+      const n = Math.hypot(dx, dy);
+      const ux = dx / n,
+        uy = dy / n;
+      const life = clamp((vp - 0.1 - i * 0.06) / 0.55, 0, 1);
+      if (life <= 0 || life >= 1) return;
+      const d = sp * life;
+      const grav = 2.8 * life * life;
+      const x = ux * d,
+        y = uy * d - grav + 0.6;
+      const col = life < 0.35 ? 'white' : life < 0.65 ? 'cyan' : 'glow';
+      const al = (1 - life) * 0.95;
+      px(x, y, col, al);
+      px(x - ux * 0.9, y - uy * 0.9 + grav * 0.4, 'mid', al * 0.45);
+    });
+    // 4. cooling wisps drift up + thin out (late)
+    const wp = clamp((vp - 0.55) / 0.45, 0, 1);
+    if (wp > 0) {
+      const wal = (1 - wp) * 0.5;
+      px(0, 3 + wp * 4, 'glow', wal);
+      px(-1, 2 + wp * 4, 'glow', wal * 0.5);
+      px(1, 4 + wp * 4, 'glow', wal * 0.5);
+    }
   });
 }
 function drawMag(hx, hy, z) {
