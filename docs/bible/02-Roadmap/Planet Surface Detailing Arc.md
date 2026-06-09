@@ -278,6 +278,15 @@ squash pulse + dust ring at the crossover; fully reversible).
   IDLE: feet staggered (lead foot forward), knees loaded by the IK rest bend, fists raised in a
   guard (lead hand higher), slow time-driven breathing sway -- `pose.t` feeds it (surface-view
   passes nowT/1000).
+- **Body mechanics (v5, "action figure, not Roblox")**: two point passes bend the whole frame as
+  one machine. TORSO TWIST: `hipYaw` (toward the leading leg) blends to a COUNTER-rotated `shYaw`
+  up the frame (z 7.5-12.5), easing toward a composed `headYaw` above the neck (the head scans on
+  its own at idle). WEIGHT SHIFT: `swayY` moves the upper body over the planted foot each stride;
+  slow side-to-side at idle. Joint shaping: footfall bob dips SHARP at each plant (pow 1.5), foot
+  lift snaps up + sticks the plant (pow 0.62), hand pump has snap (pow 0.7) with a back-swing
+  tuck and a CROSS-BODY pull on the forward swing (follow-through); idle guard fists micro-circle
+  with the breath. All gated to the deployed form via `gm`/`rdy` so the fold stays clean. Dials:
+  the yaw/sway amplitudes, the pow exponents, the twist blend band.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
