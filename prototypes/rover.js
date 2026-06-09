@@ -912,6 +912,11 @@ export function buildWalker(C, pose) {
   // The torso twists smoothly between the two (applied as a point pass below), and the whole
   // upper body shifts laterally over the planted foot. At idle the bot weight-shifts slowly
   // and the head scans -- alive, never a statue.
+  // airborne pose: tuck on the ascent, reach for the ground on the descent, arms out for balance
+  const airW = (pose.air || 0) * W(0.85, 1); // only the locked bot strikes the air pose
+  const fall = pose.fall || 0;
+  const tuck = airW * (1 - fall);
+  const reach = airW * fall;
   const hipYaw = Math.sin(ph) * 0.11 * gm + Math.sin(idT * 0.7) * 0.03 * rdy;
   const shYaw = -Math.sin(ph) * 0.17 * gm + Math.sin(idT * 0.9 + 0.8) * 0.05 * rdy;
   const headYaw = -Math.sin(ph) * 0.05 * gm + Math.sin(idT * 0.5) * 0.09 * rdy; // composed / scanning
@@ -941,6 +946,11 @@ export function buildWalker(C, pose) {
     const lift = Math.pow(Math.max(0, Math.sin(phl)), 0.62) * 3.0 * gm; // snaps up, sticks the plant
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
     const footD = [Math.cos(phl) * STR + 0.3 + stanceX, side * 2.7, 0.55 + lift];
+    if (airW > 0.001) {
+      // ascent: knees tucked high; descent: legs extend down, feet reaching for the landing
+      footD[0] = L(footD[0], -0.9 * tuck + 0.5 * reach, airW);
+      footD[2] = L(footD[2], 0.55 + 3.4 * tuck + 0.1 * reach, airW);
+    }
     const kneeD = ik2(hipD, footD, 4.3, 3.9, 1); // knee bends forward
     // folded: thigh points back under the hull, shin folds forward (Z-fold), foot tucked mid
     const hip = LP([-2.6, side * 2.0, 2.5], hipD, wLegs);
@@ -1003,14 +1013,19 @@ export function buildWalker(C, pose) {
     const pha = ph + (side > 0 ? Math.PI : 0);
     const sw = Math.cos(pha) * 3.1 * gm; // the arms WORK through the stride
     const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.7) * 1.5 * gm; // hands ride up, with snap
-    const tuck = Math.max(0, -Math.sin(pha)) * 0.5 * gm; // and tuck low on the back-swing
+    const tuckA = Math.max(0, -Math.sin(pha)) * 0.5 * gm; // and tuck low on the back-swing
     const shD = [0.2, side * 4.2, 12.7 + bob];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
     const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.28) * rdy,
       guardZ = ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.22) * rdy + breath * 0.5;
     // forward swing pulls slightly CROSS-BODY (follow-through), back-swing flares out
-    const handY = side * 4.45 - sw * 0.22 * side;
-    const handD = [sw + guardX, handY, 7.0 + pump - tuck + guardZ];
+    let handY = side * 4.45 - sw * 0.22 * side;
+    let handD = [sw + guardX, handY, 7.0 + pump - tuckA + guardZ];
+    if (airW > 0.001) {
+      // airborne: arms flare up and OUT for balance (higher on the ascent)
+      handY = side * (4.45 + 0.9 * airW);
+      handD = [L(handD[0], 1.2, airW), handY, L(handD[2], 9.6 + 1.6 * tuck, airW)];
+    }
     const elbD = ik2(shD, handD, 3.0, 3.5, -1);
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);

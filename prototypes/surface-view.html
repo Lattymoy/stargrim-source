@@ -544,6 +544,8 @@
         form: 0, // 0 = rover, 1 = walker (target)
         morph: 0, // eased 0..1 toward form (the transformation)
         walkPh: 0, // walk-cycle phase, advances with distance travelled
+        airAnim: 0, // eased airborne weight for the bot's jump pose
+        rollBoost: false, // bot -> vehicle dive: hit the ground rolling
       };
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
@@ -2020,6 +2022,7 @@
             }
           }
         }
+        buggy.airAnim += ((buggy.air ? 1 : 0) - buggy.airAnim) * Math.min(1, dt * 9);
         const walker = buggy.morph > 0.5;
         // the walker moves with WEIGHT: it builds into the stride and eases out of it (momentum,
         // not chirp-stops), still surer-footed than wheels but never twitchy
@@ -2110,6 +2113,14 @@
             buggy.air = false;
             buggy.z = gz;
             const impact = -buggy.vz; // downward speed at touchdown (0 = feather, ~30+ = hard)
+            if (buggy.rollBoost) {
+              buggy.rollBoost = false;
+              if (buggy.morph < 0.5) {
+                // the fold lands ON ITS WHEELS: carried momentum kicks the rollout
+                buggy.vx *= 1.18;
+                buggy.vy *= 1.18;
+              }
+            }
             camBobV += Math.min(45, impact) * 0.22; // landing jolts the camera, not the sprite
             buggy.vz = 0;
             // squash scales with the hit: a feathered low-gravity touchdown barely flexes, a hard
@@ -2162,6 +2173,29 @@
           }
         }
         buggy.prevGz = gz;
+        // ── jump boosters: the bot's three back thrusters jet embers on the ascent ──
+        if (walker && buggy.air && buggy.vz > -4) {
+          for (let bi = 0; bi < 2; bi++) {
+            const ti = ((Math.random() * 3) | 0) - 1;
+            const br = roverRotate({ heading: buggy.heading, pitch: 0, roll: 0 }, -4.6, ti * 1.9, 0);
+            dust.push({
+              x: buggy.x + br[0],
+              y: buggy.y + br[1],
+              z: Math.max(0.5, buggy.z - gz + 15.5),
+              vx: -buggy.vx * 0.08 + (Math.random() - 0.5) * 12,
+              vy: -buggy.vy * 0.08 + (Math.random() - 0.5) * 9,
+              vz: -24 - Math.random() * 12, // hard downward jet
+              life: 0.28 + Math.random() * 0.22,
+              age: 0,
+              r: 1,
+              col: [255, 176, 92],
+              ember: true,
+              glint: false,
+              seed: Math.random() * 6.28,
+            });
+          }
+          if (dust.length > 170) dust.splice(0, dust.length - 170);
+        }
         const tPitch = buggy.air ? buggy.pitch * 0.9 : (meanFront - meanRear) * PITCHG;
         const tRoll = buggy.air ? buggy.roll * 0.9 : (meanLeft - meanRight) * ROLLG;
         buggy.pitch += (tPitch - buggy.pitch) * Math.min(1, dt * 10);
@@ -2628,9 +2662,16 @@
                 mov: Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 30),
                 m: buggy.morph,
                 t: nowT / 1000,
+                air: buggy.airAnim,
+                fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
               })
             : roverFaces;
         const postureK = 1 - 0.6 * buggy.morph; // the bot stands upright; blend, not snap
+        // kinetic morph attitude: rising at speed pitches chest-up; the fold dives nose-down
+        const morphPitch =
+          Math.sin(buggy.morph * Math.PI) *
+          (buggy.form === 1 ? -0.11 : 0.15) *
+          Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 30);
         {
           // proper planar cast shadow: rover geometry projected onto the ground
           const sbw = shadowBuf.width,
@@ -2640,7 +2681,7 @@
           shCtx.clearRect(0, 0, sbw, sbh);
           renderRoverShadow(shCtx, liveFaces, {
             heading: buggy.heading,
-            pitch: buggy.pitchOut * postureK,
+            pitch: buggy.pitchOut * postureK + morphPitch,
             roll: buggy.rollOut * postureK,
             susp: isWalker ? null : buggy.susp,
             scale: ROVER_SCALE,
@@ -2832,7 +2873,7 @@
         }
         renderRoverSprite(roverBuf, liveFaces, RC, {
           heading: buggy.heading,
-          pitch: buggy.pitchOut * postureK,
+          pitch: buggy.pitchOut * postureK + morphPitch,
           roll: buggy.rollOut * postureK,
           susp: isWalker ? null : buggy.susp,
           scale: ROVER_SCALE,
@@ -2887,6 +2928,15 @@
           };
           gctx.save();
           gctx.globalCompositeOperation = 'lighter';
+          // jump boosters: flame bloom at the three back thrusters while the bot ascends
+          const boost = isWalker && buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
+          if (boost > 0.03) {
+            for (let ti = -1; ti <= 1; ti++) {
+              const [bx, by] = lampPos([-4.6, ti * 1.9, 16.2]);
+              glow(bx, by, 6, '255,150,60', 0.75 * boost);
+              glow(bx, by, 2.2, '255,238,190', 0.95 * boost);
+            }
+          }
           // headlights (glacis pair) + front light bar -- gated by forward-facing visibility
           const bloom = 1 + Math.max(0, 0.72 - SUN.day) * 0.9; // halos swell at true night
           const lampLock = buggy.morph < 0.08 ? 1 : buggy.morph > 0.92 ? 1 : 0; // lights off mid-transformation
@@ -3073,6 +3123,19 @@
       document.getElementById('morphBtn').onclick = () => {
         buggy.form = 1 - buggy.form; // the easing + burst lives in the update step
         buggy.wasAir = true; // break the track ribbon at the transformation point
+        // kinetic morph: transforming at speed turns the change into a MOVE. Rising: the rolling
+        // buggy LEAPS and assembles mid-air (hero landing). Folding: the bot DIVES forward, folds
+        // mid-air, and hits the ground rolling (momentum carried into the wheels).
+        const spd = Math.hypot(buggy.vx, buggy.vy);
+        if (spd > 24 && !buggy.air) {
+          buggy.air = true;
+          if (buggy.form === 1) {
+            buggy.vz = Math.max(buggy.vz, 16); // leap up to assemble
+          } else {
+            buggy.vz = Math.max(buggy.vz, 9); // low forward dive
+            buggy.rollBoost = true;
+          }
+        }
       };
       document.getElementById('nextBtn').onclick = () => {
         planetIdx = (planetIdx + 1) % PLANETS.length;
