@@ -31,6 +31,7 @@ import {
   meleeDur,
   setLoadout,
 } from '../starfarer/weapons.js';
+import { generateDungeon, TILE_WALL } from './dungeonGen.js';
 import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { gameClock } from './gameClock.js';
@@ -438,6 +439,14 @@ export class SurfaceScene extends Scene {
     // from here" anchor. The player spawns just to its right, facing right, and
     // can't walk back past the ship, so the only way is forward. No wall.
     const WORLD_LEFT = 0; // world x of the level's left origin (the ship parks here)
+    // ── Dungeon layout (rot.js-generated room + corridor graph) ──────────────
+    const TILE_SIZE = 16; // world px per tile (both axes)
+    const DUNGEON_W_TILES = 50; // dungeon width in tiles (= 800 world px)
+    // Height derived from the walkable depth band so tiles fill it exactly.
+    const DUNGEON_H_TILES = Math.floor((walkMaxDepth() - walkMinDepth()) / TILE_SIZE);
+    const DUNGEON_OFFSET_Y = walkMinDepth(); // depth (world y) where tile row 0 starts
+    // Seed 1234 for now; wire to game.starfarer.systemSeed later.
+    const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES);
     const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
     // Ship size/position + the left walk wall are live (driven by TUNING via
     // the tuning sliders), so these are getters recomputed on read rather than
@@ -451,7 +460,13 @@ export class SurfaceScene extends Scene {
     const camLeftMin = () => (W >> 1) + (shipPxW() >> 1); // half the ship hangs off the left edge
     const player = {
       x: playerStartX(),
-      y: corridorDepth() * 0.5,
+      y: (() => {
+        if (dungeon.rooms.length > 0) {
+          const r = dungeon.rooms[0];
+          return DUNGEON_OFFSET_Y + ((r.getTop() + r.getBottom()) / 2 + 0.5) * TILE_SIZE;
+        }
+        return corridorDepth() * 0.5;
+      })(),
       vx: 0,
       vy: 0,
       targetVx: 0,
@@ -530,13 +545,58 @@ export class SurfaceScene extends Scene {
     // =========================================================
     // Spawning + AI
     // =========================================================
+    // Slide the player out of solid dungeon tiles (axis-separated, so the player
+    // can still slide along walls rather than sticking to them).
+    function resolveWallCollision(prevX, prevY) {
+      const PW = 5; // half-width of the player collision box (world px)
+      const PH = 4; // half-depth of the player collision box (world px)
+      const tileAt = (wx, depth) => {
+        const tx = Math.floor(wx / TILE_SIZE);
+        const ty = Math.floor((depth - DUNGEON_OFFSET_Y) / TILE_SIZE);
+        return dungeon.tiles[tx]?.[ty] ?? TILE_WALL; // out-of-bounds = wall
+      };
+      const blocked = (x, y) =>
+        tileAt(x - PW, y) === TILE_WALL ||
+        tileAt(x + PW, y) === TILE_WALL ||
+        tileAt(x, y - PH) === TILE_WALL ||
+        tileAt(x, y + PH) === TILE_WALL;
+      if (!blocked(player.x, player.y)) return;
+      // try sliding along x (keep new x, revert y)
+      if (!blocked(player.x, prevY)) {
+        player.y = prevY;
+        player.vy = 0;
+        return;
+      }
+      // try sliding along y (keep new y, revert x)
+      if (!blocked(prevX, player.y)) {
+        player.x = prevX;
+        player.vx = 0;
+        return;
+      }
+      // full revert — cornered
+      player.x = prevX;
+      player.y = prevY;
+      player.vx = 0;
+      player.vy = 0;
+    }
+
     function spawnEnemy() {
       if (enemies.length >= TUNING.MAX_ENEMIES) return;
       // spawn just off either screen edge, at a random corridor depth
-      const side = Math.random() < 0.5 ? -1 : 1;
-      let ex = player.x + side * (W / 2 + 30);
-      if (ex < playerLeftBound()) ex = player.x + (W / 2 + 30); // never spawn behind the ship
-      const ey = Math.random() * corridorDepth();
+      // Pick any room that isn't the player's start room for enemy placement.
+      const roomPool = dungeon.rooms.length > 1 ? dungeon.rooms.slice(1) : dungeon.rooms;
+      const spawnRoom = roomPool[Math.floor(Math.random() * roomPool.length)];
+      const ex =
+        (spawnRoom.getLeft() +
+          1 +
+          Math.random() * Math.max(1, spawnRoom.getRight() - spawnRoom.getLeft() - 1)) *
+        TILE_SIZE;
+      const ey =
+        DUNGEON_OFFSET_Y +
+        (spawnRoom.getTop() +
+          1 +
+          Math.random() * Math.max(1, spawnRoom.getBottom() - spawnRoom.getTop() - 1)) *
+          TILE_SIZE;
       const hp = TUNING.ENEMY_HP;
       enemies.push({
         x: ex,
@@ -2862,19 +2922,35 @@ export class SurfaceScene extends Scene {
     function drawTestGrid() {
       const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
       const camFloat = camFollowX + lookAheadX;
-      ctx.fillStyle = '#0b0e14';
+      // Dark base fill (covers overscan + shake margin).
+      ctx.fillStyle = '#080c10';
       ctx.fillRect(-M, -M, W + 2 * M, H + 2 * M);
-      const G = 16; // grid cell (px)
-      // verticals scroll 1:1 with the world (no parallax) so motion reads true
-      const ox = -(((camFloat % G) + G) % G);
-      ctx.fillStyle = 'rgba(120,150,190,0.16)';
-      for (let x = ox - M; x <= W + M; x += G) ctx.fillRect(Math.round(x), -M, 1, H + 2 * M);
-      // horizontals fixed in screen as a height reference
-      for (let y = 0; y <= H; y += G) ctx.fillRect(-M, Math.round(y), W + 2 * M, 1);
-      // accent the corridor floor + ceiling so position is unambiguous
-      ctx.fillStyle = 'rgba(120,150,190,0.45)';
-      ctx.fillRect(-M, Math.round(TUNING.CORRIDOR_TOP), W + 2 * M, 1);
-      ctx.fillRect(-M, Math.round(TUNING.CORRIDOR_BOTTOM), W + 2 * M, 1);
+      // Draw dungeon tiles far-to-near so near tiles occlude far ones correctly.
+      const { tiles, width, height } = dungeon;
+      for (let ty = 0; ty < height; ty++) {
+        const sy = Math.round(TUNING.CORRIDOR_TOP + DUNGEON_OFFSET_Y + ty * TILE_SIZE);
+        for (let tx = 0; tx < width; tx++) {
+          const sx = Math.round(W / 2 + tx * TILE_SIZE - camFloat);
+          if (sx + TILE_SIZE < -M || sx > W + M) continue; // frustum cull
+          if (tiles[tx][ty] === TILE_WALL) {
+            // Wall: a raised slab extending one tile-height above the floor level,
+            // giving a subtle 2.5-D read without a full perspective pass.
+            ctx.fillStyle = '#1a2a3f';
+            ctx.fillRect(sx, sy - TILE_SIZE, TILE_SIZE, TILE_SIZE * 2);
+            // Top edge highlight (the "lit" face of the wall slab).
+            ctx.fillStyle = '#2d4a65';
+            ctx.fillRect(sx, sy - TILE_SIZE, TILE_SIZE, 2);
+          } else {
+            // Floor: a flat tile at ground level.
+            ctx.fillStyle = '#0d151f';
+            ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+            // Subtle grid seam so individual tiles read at close range.
+            ctx.fillStyle = 'rgba(80,120,170,0.10)';
+            ctx.fillRect(sx, sy, TILE_SIZE, 1);
+            ctx.fillRect(sx, sy, 1, TILE_SIZE);
+          }
+        }
+      }
     }
     function drawArena() {
       if (COMBAT_TEST_GRID) {
@@ -3665,6 +3741,8 @@ export class SurfaceScene extends Scene {
       // movement — dodge overrides the joystick (committed dir, i-frames on the
       // launch); heal/hurt root you; otherwise the joystick drives velocity.
       player.invuln = false;
+      const prevPlayerX = player.x;
+      const prevPlayerY = player.y;
       const dodging = player.state === 'dodge';
       if (dodging) {
         player.dodgeT += dt;
@@ -3699,6 +3777,7 @@ export class SurfaceScene extends Scene {
       }
       player.x = Math.max(player.x, playerLeftBound()); // can't walk back into the ship
       player.y = Math.max(walkMinDepth(), Math.min(walkMaxDepth(), player.y)); // clamp to walkable band
+      resolveWallCollision(prevPlayerX, prevPlayerY);
       const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
       // Idle/walk hysteresis (frozen during dodge/heal/hurt so the legs hold).
       const freeMove = player.state === 'free';
