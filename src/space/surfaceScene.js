@@ -21,13 +21,11 @@ import { drawOutfit } from '../starfarer/outfits.js';
 import {
   WEAPONS as EDITOR_WEAPONS,
   TUNING as EDITOR_TUNING,
-  MELEE_ATTACK_LIST,
   drawWieldStance,
   fireWeapon,
   reloadWeapon,
   attackMelee,
   setAmmo,
-  meleeDur,
   setLoadout,
 } from '../starfarer/weapons.js';
 import { generateDungeon, TILE_WALL, tileLOS } from './dungeonGen.js';
@@ -118,7 +116,8 @@ export class SurfaceScene extends Scene {
       VISUAL_SPEED_LERP: 4, // cadence-smoothing rate (higher = less jitter, more lag)
       // --- weapon ---
       AIM_LERP: 12, // how snappily the gun tracks the locked target (higher = tighter)
-      AIM_CLAMP_DEG: 38, // max up/down the gun + arm may swing off level (aim arc limit)
+      AIM_CLAMP_DEG: 65, // max up/down the gun + arm may swing off level (aim arc limit)
+      SIGHT_RANGE: 280, // facing locks onto the closest visible threat within this
       SHAKE_FIRE: 0.5, // screen-shake trauma added per shot (0-1)
       SHAKE_MELEE: 0.7, // screen-shake trauma added on a melee impact (0-1)
       HITSTOP: 0.05, // freeze-frame duration on a melee impact (sec)
@@ -177,12 +176,13 @@ export class SurfaceScene extends Scene {
       // --- player poise ---
       PLAYER_STAGGER_DUR: 0.45,
       // --- melee feel ---
-      MELEE_SWAP_IN: 26, // enemy closer than this -> the machete comes out (auto)
-      MELEE_SWAP_OUT: 48, // nearest enemy beyond this -> back to the gun (hysteresis)
-      MELEE_REACH: 30, // px in front the blade arc reaches
-      MELEE_DEPTH: 16, // +/- depth band the arc covers
-      MELEE_KNOCK: 22, // base px knockback per hit
-      MELEE_FINISH_MULT: 1.7, // combo finisher damage/knockback multiplier
+      MELEE_KNOCK: 22, // base px knockback per hit (slash + bolt shove share it)
+      // --- traversal slash (swipe the stick to dash-cut along your path) ---
+      SWIPE_VEL: 1300, // joystick flick speed (client px/s) that triggers the slash
+      SLASH_DUR: 0.26, // dash time (sec)
+      SLASH_SPEED: 360, // peak dash speed px/s, eases out over SLASH_DUR
+      SLASH_CD: 1.0, // cooldown between slashes (sec)
+      SLASH_RADIUS: 15, // blade radius around the player along the dash path
       // --- ship & bounds (live via sliders) ---
       SHIP_SCALE: 10, // texel px per ship cell (ship size)
       SHIP_WORLD_X: 0, // ship's left edge in world x (slides it horizontally)
@@ -337,15 +337,10 @@ export class SurfaceScene extends Scene {
     // an eased recovery. strikeT marks the contact moment (impact
     // spark + the snappiest part of the motion).
     // ════════════════════════════════════════════════════════════
-    let meleeAttack = -1;
-    let meleeStart = -999;
-    let meleeStruck = false; // has this swing fired its impact spark yet?
+    let slashCd = 0; // cooldown until the next traversal slash
+    let slashHits = null; // Set of enemies already cut by the current dash
+    let aimLock = false; // a combat target exists: facing belongs to it, not the stick
     const meleeSparks = []; // {wx, depth, h, spawnT, life, rays}
-    function startAttack(i) {
-      meleeAttack = i;
-      meleeStart = Date.now() / 1000;
-      meleeStruck = false;
-    }
     // Impact spark - a small radial burst at the blade tip on contact.
     function spawnMeleeSpark(wx, depth, h) {
       const rays = [];
@@ -541,8 +536,9 @@ export class SurfaceScene extends Scene {
       state: 'free', // 'free' | 'hurt' (+ 'dead' at run end)
       invuln: false, // post-hit mercy frames (true through the hurt stagger)
       stateT: 0, // generic timer for the current state (heal/hurt)
-      comboStep: 0, // melee combo index
-      comboWindow: 0, // >0 = chain window open after a swing
+      slashX: 0, // committed slash direction (world)
+      slashY: 0,
+      slashT: 0, // elapsed dash time
     };
 
     const enemies = []; // {x, y, hp, hitCd, dead}
@@ -714,7 +710,6 @@ export class SurfaceScene extends Scene {
       player.hp = Math.max(0, player.hp - dmg);
       shakeTrauma = Math.min(1, shakeTrauma + 0.5);
       hitstopT = Math.max(hitstopT, 0.04);
-      meleeAttack = -1; // a hit interrupts your swing
       if (player.state === 'free') {
         player.state = 'hurt';
         player.stateT = 0;
@@ -757,23 +752,29 @@ export class SurfaceScene extends Scene {
       const w = curWeapon();
       if (target) player.targetFacingDir = target.e.x >= player.x ? 1 : -1;
       player.attackAnimT = 0;
-      if (w.melee) {
-        // Sequential combo: a press inside the chain window advances to the next
-        // swing; otherwise it resets to the opener. Damage is hitbox-gated on the
-        // strike frame (see tickSim), so windup + recovery are committal.
-        const seq = player.comboWindow > 0 ? (player.comboStep + 1) % MELEE_ATTACK_LIST.length : 0;
-        player.comboStep = seq;
-        player.comboWindow = 0;
-        startAttack(seq); // combat: drives the strike-hitbox timing
-        attackMelee(seq); // editor: the visual swing + trail + sfx
-        player.attackCd = meleeDur(seq) * 0.6; // buffer the next before full recovery
-      } else {
-        setAmmo(w.key, w.ammo); // mirror so the editor bolt/plasma fire at the live ammo
-        fireWeapon(); // editor: energy bolt/beam + recoil + muzzle glow + sfx + plasma ramp
-        w.ammo -= 1;
-        if (target) damageEnemy(target.e, w.dmg, TUNING.MELEE_KNOCK * 0.4, 1);
-        player.attackCd = TUNING.RANGED_CD;
-      }
+      setAmmo(w.key, w.ammo); // mirror so the editor bolt/plasma fire at the live ammo
+      fireWeapon(); // editor: energy bolt/beam + recoil + muzzle glow + sfx + plasma ramp
+      w.ammo -= 1;
+      if (target) damageEnemy(target.e, w.dmg, TUNING.MELEE_KNOCK * 0.4, 1);
+      player.attackCd = TUNING.RANGED_CD;
+    }
+
+    // ── Traversal slash: swipe the stick to dash-cut toward the swipe,
+    // damaging everything along the path. Dodge-based: i-frames ride the
+    // dash; a short cooldown gates it. ──
+    function trySlash(sdx, sdy) {
+      if (player.state !== 'free' || slashCd > 0) return;
+      const m = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+      player.slashX = sdx / m; // screen +x -> world +x, screen +y -> +depth (matches the stick)
+      player.slashY = sdy / m;
+      player.state = 'slash';
+      player.slashT = 0;
+      slashCd = TUNING.SLASH_CD;
+      slashHits = new Set();
+      player.targetFacingDir = player.slashX >= 0 ? 1 : -1;
+      attackMelee(1); // editor: the machete swing visual + trail + sfx
+      spawnDustPuff(player.x, player.y);
+      shakeTrauma = Math.min(1, shakeTrauma + 0.14);
     }
 
     // =========================================================
@@ -3548,9 +3549,12 @@ export class SurfaceScene extends Scene {
       if (!w.melee) setAmmo(w.key, w.ammo);
       const outBody = outfitId ? () => drawOutfit(outfitId, pose, outfitHeadOn, 'body') : undefined;
       const outHead = outfitId ? () => drawOutfit(outfitId, pose, outfitHeadOn, 'head') : undefined;
-      drawWieldStance(pose, w.key, {
+      // During the traversal slash the machete is in hand (the editor swing
+      // drives it); the gun returns the moment the dash ends.
+      const slashing = player.state === 'slash';
+      drawWieldStance(pose, slashing ? 'machete' : w.key, {
         walking,
-        aimDeg: w.melee ? 0 : aimSmooth,
+        aimDeg: slashing || w.melee ? 0 : aimSmooth,
         afterTorso: outBody,
         afterHead: outHead,
       });
@@ -3689,6 +3693,10 @@ export class SurfaceScene extends Scene {
       nx: 0,
       ny: 0,
       mag: 0,
+      prevX: 0,
+      prevY: 0,
+      prevT: 0,
+      swipeArmed: true,
     };
 
     // ── Joystick input (the prototype's joyZone handlers, routed from the
@@ -3719,10 +3727,29 @@ export class SurfaceScene extends Scene {
       joy.startY = cy;
       joy.curX = cx;
       joy.curY = cy;
+      joy.prevX = cx;
+      joy.prevY = cy;
+      joy.prevT = Date.now();
+      joy.swipeArmed = true;
       updateJoyOutput();
     }
     function joyMoveLogic(pid, cx, cy) {
       if (!joy.active || pid !== joy.pointerId) return;
+      // Swipe -> traversal slash: a fast flick dashes + cuts toward the flick
+      // (one per press; re-armed on the next pointer-down). Slow drags move.
+      const now = Date.now();
+      const sdt = (now - joy.prevT) / 1000;
+      if (joy.swipeArmed && sdt > 0) {
+        const vx = (cx - joy.prevX) / sdt;
+        const vy = (cy - joy.prevY) / sdt;
+        if (Math.hypot(vx, vy) > TUNING.SWIPE_VEL) {
+          trySlash(vx, vy); // trySlash normalizes the direction
+          joy.swipeArmed = false;
+        }
+      }
+      joy.prevX = cx;
+      joy.prevY = cy;
+      joy.prevT = now;
       joy.curX = cx;
       joy.curY = cy;
       updateJoyOutput();
@@ -3796,6 +3823,8 @@ export class SurfaceScene extends Scene {
         activeNests: bh.rooms.filter((rt) => rt.active).length,
         clearedNests: bh.rooms.filter((rt) => rt.cleared).length,
         tileSize: TILE_SIZE,
+        facing,
+        aimLock,
         salvage: run.salvage,
         runStatus: run.status,
         extractT: run.extractT,
@@ -3841,7 +3870,6 @@ export class SurfaceScene extends Scene {
       gameClock.update(dt * 1000);
       if (hitstopT > 0) {
         hitstopT -= dt;
-        meleeStart += dt;
         render();
         return;
       }
@@ -3854,10 +3882,40 @@ export class SurfaceScene extends Scene {
 
       // movement — hurt roots you (brief stun + mercy i-frames; see hurtPlayer);
       // otherwise the joystick drives velocity.
-      player.invuln = player.state === 'hurt'; // post-hit mercy through the stagger
+      player.invuln = player.state === 'hurt' || player.state === 'slash'; // mercy + dash i-frames
       const prevPlayerX = player.x;
       const prevPlayerY = player.y;
-      if (player.state === 'free') {
+      if (player.state === 'slash') {
+        // Traversal slash: a committed dash along the swipe, blade live the
+        // whole way - everything inside SLASH_RADIUS of the path gets cut once.
+        player.slashT += dt;
+        const tau = Math.min(1, player.slashT / TUNING.SLASH_DUR);
+        const v = TUNING.SLASH_SPEED * Math.pow(1 - tau, 1.6);
+        player.vx = player.slashX * v;
+        player.vy = player.slashY * v;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        const blade = curWeapon(); // damage from the machete stats
+        const mdmg = WEAPONS.find((ww) => ww.melee)?.dmg ?? blade.dmg;
+        for (const e of enemies) {
+          if (e.dead || slashHits.has(e)) continue;
+          const dxs = e.x - player.x,
+            dys = e.y - player.y;
+          if (dxs * dxs + dys * dys <= TUNING.SLASH_RADIUS * TUNING.SLASH_RADIUS) {
+            slashHits.add(e);
+            damageEnemy(e, mdmg, TUNING.MELEE_KNOCK, 2);
+            spawnMeleeSpark(e.x, e.y, 8);
+            shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE);
+            hitstopT = TUNING.HITSTOP;
+          }
+        }
+        if (player.slashT >= TUNING.SLASH_DUR) {
+          player.state = 'free';
+          player.vx = 0;
+          player.vy = 0;
+          slashHits = null;
+        }
+      } else if (player.state === 'free') {
         player.targetVx = joy.nx * TUNING.MAX_SPEED;
         player.targetVy = joy.ny * TUNING.MAX_SPEED;
         const a = smoothK(TUNING.ACCEL, dt);
@@ -3893,8 +3951,9 @@ export class SurfaceScene extends Scene {
       // facing - follow movement, but combat override happens in doAttack
       // Facing hysteresis: only flip when |vx| clearly exceeds the
       // threshold in the OPPOSITE direction. Stops the sprite flipping
-      // every frame on a direction reversal.
-      if (player.state === 'free') {
+      // every frame on a direction reversal. Suppressed while a combat
+      // target holds the facing (aimLock) - retreating must not turn you.
+      if (player.state === 'free' && !aimLock) {
         if (player.targetFacingDir > 0 && player.vx < -TUNING.FACING_FLIP)
           player.targetFacingDir = -1;
         else if (player.targetFacingDir < 0 && player.vx > TUNING.FACING_FLIP)
@@ -3976,81 +4035,32 @@ export class SurfaceScene extends Scene {
       }
 
       // ── Auto-combat ──────────────────────────────────────────────────────
-      // The player's hands are for POSITIONING; the weapons fight on their own.
-      // Melee is always the close-range option: inside MELEE_SWAP_IN the
-      // machete comes out and swings (combo chains on cadence); back outside
-      // MELEE_SWAP_OUT the gun returns and auto-fires at the nearest enemy in
-      // line of sight. Hysteresis between the two stops boundary flicker.
+      // The player's hands are for POSITIONING; the gun fights on its own:
+      // always engaging the CLOSEST enemy in line of sight. While a target
+      // exists, facing locks to it - moving the stick away repositions you
+      // but never turns you from the fight (aimLock gates the movement-facing
+      // hysteresis). The traversal slash (swipe) is the melee verb.
       player.attackCd -= dt;
-      if (player.comboWindow > 0) player.comboWindow -= dt;
-      const near = nearestEnemyInRange(Infinity, false); // raw nearest, for the swap
-      const meleeIdx = WEAPONS.findIndex((ww) => ww.melee);
-      const gunIdx = WEAPONS.findIndex((ww) => !ww.melee);
-      if (near && near.d <= TUNING.MELEE_SWAP_IN && weaponIdx !== meleeIdx) {
-        weaponIdx = meleeIdx;
-        refreshWeaponHud();
-      } else if ((!near || near.d >= TUNING.MELEE_SWAP_OUT) && weaponIdx !== gunIdx) {
-        weaponIdx = gunIdx;
-        refreshWeaponHud();
-      }
+      if (slashCd > 0) slashCd -= dt;
       const w = curWeapon();
-      const tgt = w.melee
-        ? nearestEnemyInRange(TUNING.MELEE_REACH + 6, false)
-        : nearestEnemyInRange(w.range, true); // guns never target through walls
+      // Acquisition vs firing: you FACE the closest visible threat from sight
+      // range (so retreating never turns your back on a fight), but the gun
+      // only FIRES once that threat is inside the weapon's range.
+      const tgt = nearestEnemyInRange(TUNING.SIGHT_RANGE, true); // closest, never through walls
+      aimLock = !!tgt;
       if (tgt && player.state === 'free') player.targetFacingDir = tgt.e.x >= player.x ? 1 : -1;
-      if (tgt && player.state === 'free' && player.attackCd <= 0) {
-        if (w.melee || w.ammo > 0) doAttack(tgt);
-      }
-      // Melee strike: damage on the active frame of the editor-timed swing (windup
-      // whiffable, recovery open), then clear the swing. Mirrors the editor's swing
-      // duration so visual + hitbox stay in lockstep.
-      const nowT = Date.now() / 1000;
-      if (meleeAttack >= 0) {
-        const mdur = meleeDur(meleeAttack);
-        const mprog = (nowT - meleeStart) / mdur;
-        if (!meleeStruck && mprog >= 0.45) {
-          meleeStruck = true;
-          const finisher = player.comboStep === MELEE_ATTACK_LIST.length - 1;
-          const dmgMult = finisher ? TUNING.MELEE_FINISH_MULT : 1;
-          let landed = false;
-          for (const e of enemies) {
-            if (e.dead) continue;
-            const ex = e.x - player.x;
-            if (facing * ex < -6) continue; // must be in front
-            if (Math.abs(ex) > TUNING.MELEE_REACH) continue;
-            if (Math.abs(e.y - player.y) > TUNING.MELEE_DEPTH) continue;
-            damageEnemy(
-              e,
-              curWeapon().dmg * dmgMult,
-              TUNING.MELEE_KNOCK * dmgMult,
-              finisher ? 3 : 1,
-            );
-            spawnMeleeSpark(e.x, e.y, 8); // impact burst at the contact point
-            landed = true;
-          }
-          if (landed) {
-            shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE);
-            hitstopT = TUNING.HITSTOP;
-            // Bright crescent flashing along the swing path in front of the player.
-            const ax = player.x + facing * TUNING.MELEE_REACH * 0.55;
-            slashArc = {
-              pts: [
-                { wx: ax - facing * 2, depth: player.y, h: 1 },
-                { wx: ax, depth: player.y, h: 6 },
-                { wx: ax + facing * 2, depth: player.y, h: 11 },
-                { wx: ax, depth: player.y, h: 16 },
-                { wx: ax - facing * 2, depth: player.y, h: 20 },
-              ],
-              spawnT: nowT,
-              life: 0.13,
-            };
-          }
-          player.comboWindow = mdur * 0.6; // open the chain window
-        }
-        if (mprog >= 1) meleeAttack = -1;
+      if (
+        tgt &&
+        tgt.d <= w.range &&
+        player.state === 'free' &&
+        player.attackCd <= 0 &&
+        w.ammo > 0
+      ) {
+        doAttack(tgt);
       }
       // Reload completion: the editor draws the vent / cell-swap; combat owns the
       // ammo refill timed to the matching reload duration.
+      const nowT = Date.now() / 1000;
       if (reloading) {
         const rw = curWeapon();
         const vent = EDITOR_WEAPONS[rw.key] && EDITOR_WEAPONS[rw.key].reloadStyle === 'vent';

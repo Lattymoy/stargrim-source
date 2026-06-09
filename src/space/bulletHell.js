@@ -17,14 +17,14 @@ export const BH_TUNING = {
   BULLET_LIFE: 6.0, // sec before a bullet self-culls
   MAX_BULLETS: 900, // hard cap (perf safety)
   // emitter cadence (seconds between volleys), eased by danger
-  FIRE_INTERVAL_MIN: 1.5, // danger 0 (slow)
-  FIRE_INTERVAL_MAX: 0.55, // danger 1 (frantic)
+  FIRE_INTERVAL_MIN: 2.6, // danger 0 (slow)
+  FIRE_INTERVAL_MAX: 1.1, // danger 1 (frantic)
   // pattern shape
   SPREAD_COUNT_MIN: 3, // aimed-spread bullets at danger 0
-  SPREAD_COUNT_MAX: 7,
+  SPREAD_COUNT_MAX: 5,
   SPREAD_ARC: 36, // total degrees of an aimed spread
   RING_COUNT_MIN: 8, // ring-burst bullets at danger 0
-  RING_COUNT_MAX: 18,
+  RING_COUNT_MAX: 13,
   SPIRAL_COUNT: 3, // arms fired per spiral tick
   SPIRAL_SPIN: 130, // deg/s the spiral emitter rotates
   // player hit
@@ -142,7 +142,7 @@ export function updateBulletHell(bh, dt, player, tileSolid, onPlayerHit, emitter
       const off = tm.spin * DEG;
       for (let i = 0; i < arms; i++)
         spawnBullet(bh, ep.x, ep.y, off + (i / arms) * Math.PI * 2, speed, hue);
-      tm.fireT = interval * 0.4; // spirals tick faster for the stream look
+      tm.fireT = interval * 0.55; // spirals tick faster for the stream look
     }
   }
 
