@@ -211,38 +211,6 @@ Driving-feel pass on the `surface-view.html` rover.
   height-based depth occlusion (`depthClipDraw`) + pitch/suspension seat the rover cleanly. No fix
   shipped (would be a band-aid); a specific clip Mac sees on device gets root-caused against that case.
 
-## Road networks (universal infrastructure, 2026-06-09)
-
-Coherent road/pathway networks on ALL surfaces, in `surface-view.html`. Two structure VARIANTS and
-four CONDITION tuners (Mac's spec), driven by `roadAdjust(wx, wy, h)`.
-
-- **Coherence**: roads follow Worley cell edges (`cellEdge`), which form naturally connected
-  networks meeting at junctions -- no dangling segments. Two scales: PATHWAYS (cell ~430u, narrow
-  ~4u packed gravel, hugs terrain, grade mix 0.4) and HIGHWAYS (cell ~1400u, wide ~9u asphalt with
-  pale shoulder bands, grade mix 0.85). Networks reseed with RESEED and differ per planet (seed
-  mixes `SEED` + `planetIdx`).
-- **Height integration (the important part)**: `roadAdjust` runs at the END of `roverGroundH`,
-  `elevAt`, AND the render's inline compose (mask captured immediately into `rdM`/`rdHw`, same
-  clobber-guard pattern as `rvLava`), so render and physics agree: the rover physically drives on
-  graded beds, slope pull eases on them, and road cuts shade + cast sun shadows as real terrain.
-  The bed follows a broad rolling grade line (`fbm *0.0022 *26`); where it cuts through a rise the
-  walls render via the existing rock-strata path (the colour overlay fades with `rockW`) -- that
-  walled-cutting read is the heightfield's honest version of "underpass highways" (true bridges /
-  terrain-over-road cannot exist in a single heightfield; recorded here, not faked). Cut capped at
-  30 deep; fill capped at 12 (0 on lava worlds so beds never raise ground across melt pools). No
-  roads under the sea (TEMPERATE gate at `WATER_LVL+0.5`) or across molten channels (`_riverLava`).
-- **CONDITION** (`ROAD_COND`): Stable (keep ~all, wear 0.12) / Remaining (broken connections via an
-  fbm gate 0.34-0.46, wear 0.45, light burial) / Decrepit (gate 0.56-0.68 leaves fragments, wear
-  0.85, heavy burial drifts, grade half-faded so beds read sunken/buried) / None (early-out, zero
-  per-sample cost). Weathering: ragged mask edges (wear-scaled vnoise), cracks, potholes (paving
-  erased so ground shows), burial drifts.
-- **UI**: ROADS row (Pathways / Highways toggle independently) + CONDITION row (single-select),
-  stacked above GRAVITY. Defaults: both variants ON, Stable. Tracks cleared on change (ground
-  moves). FPS with roads on: LUNAR ~20 / VERDANT ~25 headless, within noise of baseline.
-- Tuning dials for Mac (all in the consts): cell sizes (network density), widths, grade mixes,
-  cut/fill caps, per-condition gates/wear/bury, paving colours (currently ramp-derived: asphalt off
-  `ramp[1]`, gravel off `ramp[4]`, so they tint per colour variant automatically). Commit `CiAoL8RB`.
-
 ## Rover rendering systems (general, shipped alongside this arc)
 
 These are not per-world features but the rendering machinery the detailed surfaces lean on;
