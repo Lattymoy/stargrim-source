@@ -154,15 +154,18 @@ active variant for the current surface; switching planets resets to variant 0.
 - Variants are organised into three SIGNATURE TIERS (No Man's Sky-style infinite-variety hook), set
   per variant via `tier`: `normal` (the locked, realistic palettes; tier omitted = normal),
   `alien` (shifted hues), `exotic` (surreal / neon). The COLOR tab groups chips by tier with
-  ALIEN / EXOTIC separator labels and tier-tinted chips (teal = alien, magenta = exotic). Tier is
-  data, so world generation can later weight signatures by rarity (normal common, exotic rare).
-- Shipped variants (~11-12 per surface and growing; starting points, Mac tunes/locks by eye): LUNAR Regolith/Rust/
-  Basalt + Verdigris/Amethyst + Ember/Bloom; BARREN Ochre/Red Mesa/Pale Dust + Jade/Cobalt + Coral/
-  Void; ICE Glacier/Methane/Rime Grey + Amethyst/Jade + Rose/Spectral; SCORCHED Molten/Blue Hot/
-  Sulfur + Verdant/Violet + Plasma/Toxic (ground ramp + lava colour both swap, e.g. Plasma = magenta
-  lava on teal basalt); VERDANT Verdant/Autumn/Savanna + Amethyst/Vermillion + Spectral/Coral (grass,
-  dirt, water, sand, flora all swap, e.g. Spectral = teal grass + violet seas). Commits `CTpi1wkS`
-  (normal) + `BHfF52se` (alien/exotic) bundles.
+  ALIEN / EXOTIC separator labels and tier-tinted chips (teal = alien, magenta = exotic). The tab
+  groups by tier independent of array order (`buildVarTab` filters per tier), so new signatures can
+  be appended to a `variants` array anywhere without reshuffling. Tier is data, so world generation
+  can later weight signatures by rarity (normal common, exotic rare).
+- Shipped variants (58 total, ~11-12 per surface and growing; starting points, Mac tunes/locks by
+  eye). Listed normal / alien / exotic:
+  - LUNAR (12): Regolith/Rust/Basalt/Slate ; Verdigris/Amethyst/Copper/Mint ; Ember/Bloom/Aurora/Goldleaf
+  - BARREN (12): Ochre/Red Mesa/Pale Dust/Sienna ; Jade/Cobalt/Teal Ridge/Plum ; Coral/Void/Neon Sand/Frostfire
+  - ICE (12): Glacier/Methane/Rime Grey/Frostbite ; Amethyst/Jade/Citrine/Verdant ; Rose/Spectral/Prism/Ultraviolet
+  - SCORCHED (11): Molten/Blue Hot/Sulfur/Ashen ; Verdant/Violet/Cyan Flow/Rose Magma ; Plasma/Toxic/Void Fire (ground ramp + lava colour both swap, e.g. Plasma = magenta lava on teal basalt)
+  - VERDANT (11): Verdant/Autumn/Savanna/Boreal ; Amethyst/Vermillion/Cyan Fields ; Spectral/Coral/Neon Jungle/Sunset (grass, dirt, water, sand, flora all swap, e.g. Spectral = teal grass + violet seas)
+  - Commits: `CTpi1wkS` (system + normal), `BHfF52se` (alien/exotic), `DUkCSq7H` (second batch).
 - Known follow-up: the lava bank SPILL warmth is still hardcoded warm, so a non-orange lava variant
   (Blue Hot / Sulfur) shows a warm spill at the banks. Parameterise the spill off `lavaHot` if Mac
   keeps a non-orange lava.
