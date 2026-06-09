@@ -123,6 +123,7 @@ export class SurfaceScene extends Scene {
       VISUAL_SPEED_LERP: 4, // cadence-smoothing rate (higher = less jitter, more lag)
       // --- weapon ---
       AIM_LERP: 12, // how snappily the gun tracks the locked target (higher = tighter)
+      AIM_CLAMP_DEG: 38, // max up/down the gun + arm may swing off level (aim arc limit)
       SHAKE_FIRE: 0.5, // screen-shake trauma added per shot (0-1)
       SHAKE_MELEE: 0.7, // screen-shake trauma added on a melee impact (0-1)
       HITSTOP: 0.05, // freeze-frame duration on a melee impact (sec)
@@ -171,6 +172,7 @@ export class SurfaceScene extends Scene {
       DODGE_PEAK: 360, // launch speed px/s, eases to 0 over DODGE_DUR
       DODGE_EASE: 1.7, // >1 front-loads the burst (snappier dash feel)
       DODGE_BACKSTEP: 1, // neutral dodge = backstep away from facing
+      SWIPE_VEL: 1300, // joystick flick speed (client px/s) that triggers a dodge
       // --- attacks ---
       RANGED_CD: 0.34, // sec between shots (semi-auto cadence)
       ATTACK_BUFFER: 0.22, // sec a queued press survives into recovery
@@ -3527,6 +3529,22 @@ export class SurfaceScene extends Scene {
     }
     function joyMoveLogic(pid, cx, cy) {
       if (!joy.active || pid !== joy.pointerId) return;
+      // Swipe-to-dodge: a fast flick of the movement stick rolls in the flick
+      // direction (one per press; re-armed on the next pointer-down). A slow
+      // drag stays under the threshold and just moves.
+      const now = Date.now();
+      const sdt = (now - joy.prevT) / 1000;
+      if (joy.swipeArmed && sdt > 0) {
+        const vx = (cx - joy.prevX) / sdt;
+        const vy = (cy - joy.prevY) / sdt;
+        if (Math.hypot(vx, vy) > TUNING.SWIPE_VEL) {
+          tryDodge(vx, vy); // tryDodge normalizes the direction
+          joy.swipeArmed = false;
+        }
+      }
+      joy.prevX = cx;
+      joy.prevY = cy;
+      joy.prevT = now;
       joy.curX = cx;
       joy.curY = cy;
       updateJoyOutput();
@@ -3864,6 +3882,10 @@ export class SurfaceScene extends Scene {
           const dxScreen = tgt.e.x - player.x - facing * at.gunHandX * z;
           const dyScreen = tgt.e.y - player.y + (at.gunHandY - 6) * z;
           targetAim = (Math.atan2(-dyScreen, facing * dxScreen) * 180) / Math.PI;
+          // limit the arc so the arm never swings to an extreme/ugly angle
+          const lim = TUNING.AIM_CLAMP_DEG;
+          if (targetAim > lim) targetAim = lim;
+          else if (targetAim < -lim) targetAim = -lim;
         }
         aimSmooth += (targetAim - aimSmooth) * smoothK(TUNING.AIM_LERP, dt);
       }
