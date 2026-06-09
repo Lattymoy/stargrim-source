@@ -1488,10 +1488,14 @@
           if (_riverLava > lavaUnder) lavaUnder = _riverLava;
         }
         const inLava = lavaUnder > 0.25;
-        const trac = inLava ? 0.42 : 1; // low movement within lava
+        // lava only acts on the rover when it is actually IN it (grounded): airborne over a lava
+        // bed the rover is flying above the surface, so it must not sink, get obscured, or have its
+        // momentum dragged mid-jump. Grounded-in-lava behaviour is unchanged.
+        const lavaContact = inLava && !buggy.air;
+        const trac = lavaContact ? 0.42 : 1; // low movement within lava
         buggy.vx += joy.x * ACCEL * trac * dt;
         buggy.vy += joy.y * ACCEL * trac * dt;
-        if (inLava) {
+        if (lavaContact) {
           const lavaDrag = Math.max(0, 1 - 2.6 * dt);
           buggy.vx *= lavaDrag;
           buggy.vy *= lavaDrag;
@@ -1541,7 +1545,7 @@
         const gz = roverGroundH(buggy.x, buggy.y);
         // partial sink: the rover settles into the lava (visibly submerged mid-body) but never
         // fully disappears, and the sink releases as it crawls back onto solid ground.
-        if (inLava) buggy.lavaSink = Math.min(buggy.lavaSink + 28 * dt, 18);
+        if (lavaContact) buggy.lavaSink = Math.min(buggy.lavaSink + 28 * dt, 18);
         else buggy.lavaSink = Math.max(buggy.lavaSink - 40 * dt, 0);
         if (buggy.air) {
           buggy.vz -= GRAV * dt;
