@@ -77,7 +77,6 @@ const RIFLE = {
 
 const MACHETE = {
   melee: true,
-  oneHand: true,
   grip: [0, 0],
   tip: [10, 0],
   gripAngle: 0,
@@ -105,7 +104,6 @@ const MANTIS = {
   rof: 'semi',
   reloadStyle: 'vent',
   plasma: true,
-  oneHand: true,
   runs: [
     // back handle (held in the fist)
     { y: 2, x: -1, w: 1, c: GUN.EDGE },
@@ -191,23 +189,23 @@ export const TUNING = {
     weaponScale: 0.8,
   },
   mantis: {
-    gunHandX: 2.75,
-    gunHandY: 11.75,
-    gunShoulderDX: -0.75,
-    gunShoulderDY: -1.25,
+    gunHandX: 10.25,
+    gunHandY: 12.25,
+    gunShoulderDX: -3.5,
+    gunShoulderDY: -1,
     gunElbowDir: -1,
-    armLen: 1.15,
+    armLen: 1.2,
     supHandX: 6,
     supHandY: 12.25,
     supShoulderDX: 0.75,
     supShoulderDY: 0,
     supElbowDir: -1,
     aimDeg: 0,
-    gripOffX: 1,
-    gripOffY: -0.25,
-    weaponScale: 0.7,
-    recoilBack: 1.75,
-    recoilClimb: 16,
+    gripOffX: 0,
+    gripOffY: 0.5,
+    weaponScale: 1,
+    recoilBack: 2.0,
+    recoilClimb: 14,
     recoilDur: 0.16,
   },
 };
@@ -997,8 +995,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
   const bob = walking ? j.shoulderMid.y - 13 : 0;
   const upper = REST.upperArm * T.armLen;
   const fore = REST.forearm * T.armLen;
-  const gunBase = weapon.oneHand ? j.bShoulder : j.fShoulder;
-  const gunSh = { x: gunBase.x + T.gunShoulderDX, y: gunBase.y + T.gunShoulderDY };
+  const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
   const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
 
   if (weapon.melee) {
