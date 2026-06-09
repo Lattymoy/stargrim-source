@@ -106,39 +106,43 @@ function spawnBullet(bh, x, y, ang, speed, hue) {
  * @param {object} player  - {x, y, invuln}
  * @param {(x,y)=>number} tileSolid - returns 1 if the world point is a wall
  * @param {(dmg)=>void} onPlayerHit
- * @param {Array} emitterPoints - [{x,y,rt}] world emitter origins for active rooms
+ * @param {Array} emitterPoints - [{x,y,rt,pattern?,danger?,timer?}] world
+ *   emitter origins for active rooms. pattern/danger override the room's; a
+ *   timer object ({fireT,spin}) gives the emitter its own cadence (bosses).
  */
 export function updateBulletHell(bh, dt, player, tileSolid, onPlayerHit, emitterPoints) {
   // 1) emitters fire
   for (const ep of emitterPoints) {
     const rt = ep.rt;
-    rt.fireT -= dt;
-    rt.spin += BH_TUNING.SPIRAL_SPIN * dt;
-    const d = rt.danger;
+    const tm = ep.timer || rt; // per-emitter cadence if provided, else the room's
+    tm.fireT -= dt;
+    tm.spin += BH_TUNING.SPIRAL_SPIN * dt;
+    const d = ep.danger ?? rt.danger;
+    const pattern = ep.pattern || rt.pattern;
     const speed = lerp(BH_TUNING.BULLET_SPEED_MIN, BH_TUNING.BULLET_SPEED_MAX, d);
     const interval = lerp(BH_TUNING.FIRE_INTERVAL_MIN, BH_TUNING.FIRE_INTERVAL_MAX, d);
-    if (rt.fireT > 0) continue;
-    rt.fireT = interval;
+    if (tm.fireT > 0) continue;
+    tm.fireT = interval;
     const toPlayer = Math.atan2(player.y - ep.y, player.x - ep.x);
-    const hue = d < 0.4 ? 28 : d < 0.75 ? 320 : 190; // amber / magenta / cyan by tier
-    if (rt.pattern === 'spread') {
+    const hue = ep.hue ?? (d < 0.4 ? 28 : d < 0.75 ? 320 : 190); // amber / magenta / cyan
+    if (pattern === 'spread') {
       const n = Math.round(lerp(BH_TUNING.SPREAD_COUNT_MIN, BH_TUNING.SPREAD_COUNT_MAX, d));
       const arc = BH_TUNING.SPREAD_ARC * DEG;
       for (let i = 0; i < n; i++) {
         const a = toPlayer + (n > 1 ? (i / (n - 1) - 0.5) * arc : 0);
         spawnBullet(bh, ep.x, ep.y, a, speed, hue);
       }
-    } else if (rt.pattern === 'ring') {
+    } else if (pattern === 'ring') {
       const n = Math.round(lerp(BH_TUNING.RING_COUNT_MIN, BH_TUNING.RING_COUNT_MAX, d));
-      const off = rt.spin * DEG;
+      const off = tm.spin * DEG;
       for (let i = 0; i < n; i++)
         spawnBullet(bh, ep.x, ep.y, off + (i / n) * Math.PI * 2, speed, hue);
-    } else if (rt.pattern === 'spiral') {
+    } else if (pattern === 'spiral') {
       const arms = BH_TUNING.SPIRAL_COUNT;
-      const off = rt.spin * DEG;
+      const off = tm.spin * DEG;
       for (let i = 0; i < arms; i++)
         spawnBullet(bh, ep.x, ep.y, off + (i / arms) * Math.PI * 2, speed, hue);
-      rt.fireT = interval * 0.4; // spirals tick faster for the stream look
+      tm.fireT = interval * 0.4; // spirals tick faster for the stream look
     }
   }
 

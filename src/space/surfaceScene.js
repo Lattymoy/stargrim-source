@@ -163,6 +163,9 @@ export class SurfaceScene extends Scene {
       ENEMY_SPEED: 42, // world px/sec approach
       ENEMY_DRIFT: 26, // world px/sec idle drift speed (bullet-hell sentries)
       ENEMY_KEEP_DIST: 70, // sentries back away if the player is closer than this
+      WARDEN_HP_MULT: 8, // warden hp = ENEMY_HP * this
+      WARDEN_PHASE_DUR: 4.0, // seconds per danmaku phase (ring -> spread -> spiral)
+      WARDEN_DRIFT: 14, // world px/sec the warden advances (slow, inexorable)
       ENEMY_CONTACT_RANGE: 18, // how close before it can hit the player
       ENEMY_DMG: 6, // damage per hit
       ENEMY_HIT_CD: 0.8, // seconds between an enemy's hits
@@ -651,21 +654,27 @@ export class SurfaceScene extends Scene {
       player.vy = 0;
     }
 
-    function makeEnemy(ex, ey, roomIdx) {
-      const hp = TUNING.ENEMY_HP;
+    function makeEnemy(ex, ey, roomIdx, kind = 'sentry') {
+      const hp = kind === 'warden' ? TUNING.ENEMY_HP * TUNING.WARDEN_HP_MULT : TUNING.ENEMY_HP;
       return {
         x: ex,
         y: ey,
         hp,
         maxHp: hp,
         dead: false,
+        kind, // 'sentry' | 'warden'
         roomIdx, // which nest this enemy belongs to (-1 = free)
         state: 'approach', // approach | windup | strike | recover | stagger
         stateT: 0,
         struck: false,
-        poise: TUNING.ENEMY_POISE,
+        poise: kind === 'warden' ? TUNING.ENEMY_POISE * 4 : TUNING.ENEMY_POISE,
         kbx: 0,
         face: -1,
+        // Warden phase machinery: cycles ring -> spread -> spiral; its own
+        // danmaku cadence so it isn't tied to the room timer.
+        phase: 0,
+        phaseT: 0,
+        emit: { fireT: 0.8, spin: 0 },
       };
     }
     // Seed every non-spawn room with a danger-scaled pack of enemies, placed on
@@ -673,7 +682,14 @@ export class SurfaceScene extends Scene {
     function seedNests() {
       for (let i = 1; i < dungeon.rooms.length; i++) {
         const r = dungeon.rooms[i];
-        const count = 2 + Math.round((r.danger || 0) * 4); // 2..6 by danger
+        // The terminal room is the Warden's: one boss + a small retinue.
+        const isTerminal = i === extractRoomIdx;
+        const count = isTerminal ? 2 : 2 + Math.round((r.danger || 0) * 4); // retinue / 2..6 by danger
+        if (isTerminal) {
+          const c = tileCenterWorld(r.cx, r.cy);
+          // park the Warden off-centre so it doesn't sit ON the buggy
+          enemies.push(makeEnemy(c.x, c.y - TILE_SIZE * 2, i, 'warden'));
+        }
         let placed = 0,
           tries = 0;
         while (placed < count && tries < 60) {
@@ -3305,8 +3321,69 @@ export class SurfaceScene extends Scene {
       }
     }
 
+    // The Warden: the terminal room's guardian. A heavy armored mass over a
+    // burning cyan core - phase color pulses with its danmaku cycle, the core
+    // glows hotter as it enrages (HP drops). Reads ~2x a sentry's bulk.
+    function drawWarden(e, z) {
+      const x = sx(e.x),
+        feet = sy(e.y);
+      const bw = 12 * z,
+        bh2 = 18 * z;
+      drawShadow(x, feet, bw * 0.8);
+      const stag = e.state === 'stagger';
+      const bx = Math.round(x - bw / 2),
+        by = Math.round(feet - bh2);
+      const missing = 1 - e.hp / e.maxHp;
+      // dark outline mass first so the silhouette pops off the floor
+      ctx.fillStyle = '#05080c';
+      ctx.fillRect(bx - 3, by - 2 * z - 1, bw + 6, bh2 - 2 * z + 2);
+      // armored shell: layered slabs, clearly brighter than the floor
+      ctx.fillStyle = stag ? '#3c4f63' : '#55738f';
+      ctx.fillRect(bx, by, bw, bh2 - 4 * z);
+      ctx.fillStyle = stag ? '#2c3b4c' : '#41586f';
+      ctx.fillRect(bx - 2, by + 3 * z, bw + 4, 5 * z); // shoulder slab
+      ctx.fillRect(bx + 2, by - 2 * z, bw - 4, 3 * z); // crown slab
+      // edge light along the crown so the armor reads dimensional
+      ctx.fillStyle = stag ? '#6f8aa3' : '#84a9c9';
+      ctx.fillRect(bx + 2, by - 2 * z, bw - 4, 1);
+      // burning core: additive glow, pulses with the phase clock, hotter as it
+      // enrages. The Warden's read-from-across-the-room signature.
+      const pulse = 0.55 + 0.45 * Math.sin(Date.now() / (220 - missing * 120));
+      const cs = Math.round((4 + missing * 3) * z * (0.8 + 0.3 * pulse));
+      const cyx = Math.round(x),
+        cyy = Math.round(feet - bh2 * 0.5);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.35 + 0.3 * pulse;
+      ctx.fillStyle = '#2a7d8f';
+      ctx.fillRect(cyx - cs, cyy - cs, cs * 2, cs * 2); // halo
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = stag ? '#5a8a96' : '#7de8f3';
+      ctx.fillRect(cyx - (cs >> 1), cyy - (cs >> 1), cs, cs); // core
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#eafcff';
+      ctx.fillRect(cyx - 2, cyy - 2, 4, 4); // white-hot centre
+      ctx.restore();
+      // wide boss HP bar
+      const frac = Math.max(0, e.hp / e.maxHp);
+      const hbw = bw + 16;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(Math.round(x - hbw / 2), Math.round(feet - bh2 - 10), hbw, 5);
+      ctx.fillStyle = frac > 0.35 ? '#7de8f3' : '#e8a04a';
+      ctx.fillRect(
+        Math.round(x - hbw / 2) + 1,
+        Math.round(feet - bh2 - 10) + 1,
+        Math.round((hbw - 2) * frac),
+        3,
+      );
+    }
+
     function drawEnemy(e) {
       const z = TUNING.ZOOM;
+      if (e.kind === 'warden') {
+        drawWarden(e, z);
+        return;
+      }
       const st = e.state || 'approach';
       // Telegraph tells: rear back + a filling warning bar through the windup,
       // a white flash + forward lunge on the strike, dim through recover/stagger
@@ -3608,6 +3685,35 @@ export class SurfaceScene extends Scene {
       drawBulletHell(bh, ctx, (wx, wy) => ({ sx: sx(wx), sy: sy(wy) }));
       // foreground rock formations — front pass: occlude the player + enemies
       if (!COMBAT_TEST_GRID) drawNearFormations();
+      ctx.restore();
+      drawRunBanner(); // win/lose resolution overlay, unshaken, over everything
+    }
+
+    // Resolution overlay: a dark veil + verdict while the RESOLVE_HOLD window
+    // runs, then the run restarts in place.
+    function drawRunBanner() {
+      if (run.status !== 'dead' && run.status !== 'extracted') return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(4,8,12,0.62)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const cy = H >> 1;
+      if (run.status === 'extracted') {
+        ctx.fillStyle = '#6fe8a0';
+        ctx.font = 'bold 28px monospace';
+        ctx.fillText('EXTRACTED', W >> 1, cy - 18);
+        ctx.fillStyle = '#cfe8d8';
+        ctx.font = '14px monospace';
+        ctx.fillText('salvage banked: ' + run.salvage, W >> 1, cy + 14);
+      } else {
+        ctx.fillStyle = '#e86f6f';
+        ctx.font = 'bold 28px monospace';
+        ctx.fillText('RUN LOST', W >> 1, cy - 18);
+        ctx.fillStyle = '#e8cfcf';
+        ctx.font = '14px monospace';
+        ctx.fillText('salvage lost: ' + run.salvage, W >> 1, cy + 14);
+      }
       ctx.restore();
     }
 
@@ -3966,12 +4072,16 @@ export class SurfaceScene extends Scene {
           }
         } else {
           // wander target: a gentle orbit-drift that backs off if the player is
-          // very close, biased to stay inside the nest room.
+          // very close, biased to stay inside the nest room. The Warden instead
+          // advances on the player - slow, inexorable, never backing off.
           const room = e.roomIdx >= 0 ? dungeon.rooms[e.roomIdx] : null;
           const d = Math.hypot(dx, dy) || 1;
           let mvx = 0,
             mvy = 0;
-          if (d < TUNING.ENEMY_KEEP_DIST) {
+          if (e.kind === 'warden') {
+            mvx = dx / d;
+            mvy = dy / d;
+          } else if (d < TUNING.ENEMY_KEEP_DIST) {
             mvx = -(dx / d); // back away
             mvy = -(dy / d);
           } else {
@@ -3986,7 +4096,7 @@ export class SurfaceScene extends Scene {
             mvy += ((c.y - e.y) / 80) * 0.6;
           }
           const mm = Math.hypot(mvx, mvy) || 1;
-          const step = TUNING.ENEMY_DRIFT * dt;
+          const step = (e.kind === 'warden' ? TUNING.WARDEN_DRIFT : TUNING.ENEMY_DRIFT) * dt;
           const nx = e.x + (mvx / mm) * step;
           const ny = e.y + (mvy / mm) * step;
           // wall-aware: only commit an axis if its destination tile is floor
@@ -4139,12 +4249,34 @@ export class SurfaceScene extends Scene {
           dropPickup(c.x + 14, c.y); // plus a random hp/ammo resupply
         }
       }
-      // Bullet-hell step: emitters = living enemies in ACTIVE rooms.
+      // Bullet-hell step: emitters = living enemies in ACTIVE rooms. The Warden
+      // overrides the room pattern with its own phase cycle + cadence, enraging
+      // (higher effective danger) as its HP drops.
+      const WARDEN_PHASES = ['ring', 'spread', 'spiral'];
       const emitterPoints = [];
       for (const e of enemies) {
         if (e.dead || e.roomIdx < 0) continue;
         const rt = bh.rooms[e.roomIdx];
-        if (rt && rt.active) emitterPoints.push({ x: e.x, y: e.y, rt });
+        if (!rt || !rt.active) continue;
+        if (e.kind === 'warden') {
+          e.phaseT += dt;
+          if (e.phaseT >= TUNING.WARDEN_PHASE_DUR) {
+            e.phaseT = 0;
+            e.phase = (e.phase + 1) % WARDEN_PHASES.length;
+          }
+          const missing = 1 - e.hp / e.maxHp;
+          emitterPoints.push({
+            x: e.x,
+            y: e.y,
+            rt,
+            pattern: WARDEN_PHASES[e.phase],
+            danger: Math.min(1, 0.6 + missing * 0.5), // enrage toward 1.1->capped
+            hue: 190, // the Warden burns cyan in every phase
+            timer: e.emit,
+          });
+        } else {
+          emitterPoints.push({ x: e.x, y: e.y, rt });
+        }
       }
       updateBulletHell(
         bh,
@@ -4186,22 +4318,23 @@ export class SurfaceScene extends Scene {
           }
         }
       }
-      // Debug-only soft reset so the harness can keep poking after a resolution.
+      // Resolution banner window, then an in-place restart. A real meta layer
+      // (return to ship, spend banked salvage) lands when the bridges are built.
       if ((run.status === 'dead' || run.status === 'extracted') && respawnGrace <= 0) {
         respawnGrace = TUNING.RESOLVE_HOLD;
       }
       if (respawnGrace > 0) {
         respawnGrace -= dt;
         if (respawnGrace <= 0) {
-          // restart the run in place (full reset). A real meta layer (lose/keep
-          // salvage, return to ship) lands when the bridges are built.
+          // Extraction-lite stakes: death LOSES the run's salvage; extraction
+          // BANKS it (the tally carries across runs in the slice).
+          if (run.status === 'dead') run.salvage = 0;
           player.hp = TUNING.PLAYER_HP;
           player.stamina = TUNING.STAMINA_MAX;
           player.healCharges = TUNING.HEAL_CHARGES;
           player.state = 'free';
           run.status = 'active';
           run.extractT = 0;
-          if (run.status === 'extracted') run.salvage = 0;
         }
       }
 
@@ -4391,6 +4524,7 @@ export class SurfaceScene extends Scene {
         if (ctrlEls.stamFill)
           ctrlEls.stamFill.style.width = (player.stamina / TUNING.STAMINA_MAX) * 100 + '%';
         if (ctrlEls.enemyCnt) ctrlEls.enemyCnt.textContent = enemies.length;
+        if (ctrlEls.salvageAmt) ctrlEls.salvageAmt.textContent = run.salvage;
         if (ctrlEls.estus)
           ctrlEls.estus.textContent =
             '\u25cf'.repeat(player.healCharges) +
@@ -4473,6 +4607,7 @@ export class SurfaceScene extends Scene {
         #surface-hp-fill{background:#e25555;}
         #surface-stam-fill{background:#5ad6c8;}
         #surface-estus{color:#86e6f3;font-weight:bold;}
+        #surface-salvage{color:#e8c34a;font-weight:bold;}
         #surface-controls button.act{min-height:66px;min-width:66px;font-size:13px;}
         #surface-wpn-line{color:#7fd4ff;font-weight:bold;}
         #surface-wpn-line .ammo{color:#cfe3ff;font-weight:normal;}
@@ -4493,6 +4628,7 @@ export class SurfaceScene extends Scene {
       '<div class="bar"><span id="surface-stam-fill" style="width:100%"></span></div></div>' +
       '<div id="surface-wpn-line">MANTIS <span class="ammo" id="surface-ammo-txt">12 / 12</span></div>' +
       '<div id="surface-estus">ESTUS <span id="surface-estus-dots">\u25cf\u25cf\u25cf</span></div>' +
+      '<div id="surface-salvage">SALVAGE <span id="surface-salvage-amt">0</span></div>' +
       '<div id="surface-wave-line">enemies: <span id="surface-enemy-cnt">0</span></div>';
     document.body.appendChild(hud);
     // controls
@@ -4547,6 +4683,7 @@ export class SurfaceScene extends Scene {
         wpnLine: document.getElementById('surface-wpn-line'),
         enemyCnt: document.getElementById('surface-enemy-cnt'),
         estus: document.getElementById('surface-estus-dots'),
+        salvageAmt: document.getElementById('surface-salvage-amt'),
         surfaceLabel: lbl,
       });
     }
