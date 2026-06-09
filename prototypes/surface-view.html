@@ -2021,10 +2021,11 @@
           }
         }
         const walker = buggy.morph > 0.5;
-        // the walker is slower but surer-footed: snappy stops (no drift), strides shrug off grades
-        const ACCEL = walker ? 330 : 280,
-          MAX = walker ? 62 : 150,
-          FRIC = walker ? 5.4 : 2.6;
+        // the walker moves with WEIGHT: it builds into the stride and eases out of it (momentum,
+        // not chirp-stops), still surer-footed than wheels but never twitchy
+        const ACCEL = walker ? 290 : 280,
+          MAX = walker ? 72 : 150,
+          FRIC = walker ? 3.6 : 2.6;
         // molten lava (crater lake or river trench) gives the wheels poor grip: reduced traction
         // and heavy drag, so you move slowly through it but can still crawl out (never stuck).
         let lavaUnder = 0;
@@ -2200,7 +2201,7 @@
         // ── walker gait: phase advances with distance; each footfall plants a print + a puff ──
         if (walker) {
           const prevPh = buggy.walkPh;
-          if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / 3.1;
+          if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / 5.4; // long, deliberate strides
           // a foot strikes when sin(phase) crosses zero (alternating sides)
           if (!buggy.air && Math.floor(prevPh / Math.PI) !== Math.floor(buggy.walkPh / Math.PI)) {
             const sideF = Math.floor(buggy.walkPh / Math.PI) % 2 === 0 ? 1 : -1;
@@ -2208,7 +2209,7 @@
             const fpy = buggy.y + shh * 2 + chh * 2.9 * sideF;
             if (!waterContact && !lavaContact) tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t });
             if (tracks.length > 1400) tracks.shift();
-            camBobV += 1.6; // each stride lands with a little weight
+            camBobV += 2.6 * Math.min(1, speed / 40); // each stride PLANTS: weight scales with pace
             if (!waterContact && Math.random() < 0.8)
               dust.push({
                 x: fpx,
@@ -2624,8 +2625,9 @@
           buggy.morph > 0.03
             ? buildWalker(RC, {
                 phase: buggy.walkPh,
-                mov: Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 26),
+                mov: Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 30),
                 m: buggy.morph,
+                t: nowT / 1000,
               })
             : roverFaces;
         const postureK = 1 - 0.6 * buggy.morph; // the bot stands upright; blend, not snap

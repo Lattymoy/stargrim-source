@@ -899,8 +899,13 @@ export function buildWalker(C, pose) {
   }
 
   const ph = pose.phase || 0;
-  const gm = W(0.85, 1) * (pose.mov || 0); // the gait fades in only once the legs lock
-  const bob = Math.abs(Math.sin(ph)) * 0.55 * gm;
+  const mov = pose.mov || 0;
+  const gm = W(0.85, 1) * mov; // the gait fades in only once the legs lock
+  const rdy = W(0.85, 1) * (1 - mov); // ready-stance weight: full at idle, fades into the walk
+  const idT = pose.t || 0;
+  const breath = Math.sin(idT * 1.6) * 0.22 * rdy; // slow breathing sway at idle
+  const bob = Math.abs(Math.sin(ph)) * 0.85 * gm + breath; // deep, weighty gait bob
+  const lean = 0.8 * gm; // the torso leans into the stride
 
   // ── choreography windows ──
   const wHull = W(0.05, 0.5); // hull sections stack into the torso
@@ -917,13 +922,15 @@ export function buildWalker(C, pose) {
   const wHead = W(0.62, 0.95); // the cab housing rises into the head
   const wAnt = W(0.88, 1); // antenna locks last
 
-  // ── LEGS: IK-articulated, joints lerped folded -> gait pose ──
-  const STR = 4.2 * gm;
+  // ── LEGS: IK-articulated, joints lerped folded -> gait pose. Long, deliberate strides; at
+  // idle the stance is READY: feet staggered (lead foot forward), knees loaded ──
+  const STR = 6.2 * gm;
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
     const hipD = [0, side * 1.8, 8.0 + bob];
-    const lift = Math.max(0, Math.sin(phl)) * 2.1 * gm;
-    const footD = [Math.cos(phl) * STR + 0.3, side * 2.7, 0.55 + lift];
+    const lift = Math.max(0, Math.sin(phl)) * 2.9 * gm;
+    const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
+    const footD = [Math.cos(phl) * STR + 0.3 + stanceX, side * 2.7, 0.55 + lift];
     const kneeD = ik2(hipD, footD, 4.3, 3.9, 1); // knee bends forward
     // folded: thigh points back under the hull, shin folds forward (Z-fold), foot tucked mid
     const hip = LP([-2.6, side * 2.0, 2.5], hipD, wLegs);
@@ -951,9 +958,9 @@ export function buildWalker(C, pose) {
   part([-12.8, -5.2, -4.6, 4.6, 1.7, 3.1], [-1.5, 1.5, -1.9, 1.9, 7.5 + bob, 8.9 + bob], wHull, C.hullT, C.hullT, C.hullB, C.hullB); // rear hull -> pelvis
   part([-10, 10, -3.8, 3.8, 0.8, 1.7], [-1.4, 1.4, -1.7, 1.7, 7.0 + bob, 7.6 + bob], wBelly, C.hullD, C.hullD, C.frameD, C.frameD); // belly -> pelvis underside
   part([-3.6, 1.6, -2.2, 2.2, 5.5, 5.9], [-1.3, 1.5, -1.6, 1.6, 8.9 + bob, 9.6 + bob], wDeck, C.gun, C.frameD, C.gunD, C.frameD); // roof deck -> waist seam
-  part([-5.2, 4.0, -6.0, 6.0, 1.8, 3.3], [-1.9, 2.2, -2.5, 2.5, 9.6 + bob, 11.8 + bob], wHull, C.hullT, C.hullT, C.hullB, C.hullB); // mid hull -> lower chest
-  part([4.0, 11.0, -5.4, 5.4, 1.9, 3.2], [-2.2, 2.7, -3.1, 3.1, 11.8 + bob, 13.7 + bob], wHull, C.hullT, C.hullT, C.hullB, C.hullB); // fore hull -> upper chest
-  part([11.0, 13.0, -1.8, 1.8, 1.6, 2.85], [2.0, 2.85, -1.6, 1.6, 10.7 + bob, 12.9 + bob], wChest, C.hullT, C.hullB, C.hullD, C.hullD); // nose -> chest core plate
+  part([-5.2, 4.0, -6.0, 6.0, 1.8, 3.3], [-1.9, 2.2, -2.5, 2.5, 9.6 + bob, 11.8 + bob], wHull, C.hullT, C.hullT, C.hullB, C.hullT); // mid hull -> lower chest (white armour)
+  part([4.0, 11.0, -5.4, 5.4, 1.9, 3.2], [-2.2, 2.7, -3.1, 3.1, 11.8 + bob, 13.7 + bob], wHull, C.hullT, C.hullT, C.hullB, C.hullT); // fore hull -> upper chest (white armour)
+  part([11.0, 13.0, -1.8, 1.8, 1.6, 2.85], [2.1, 2.9, -1.0, 1.0, 11.1 + bob, 12.6 + bob], wChest, C.hullT, C.hullB, C.hullD, C.hullD); // nose -> chest core (narrow: white armour frames it)
   part([7.6, 8.4, -3.0, 3.0, 4.35, 4.62], [-1.6, 2.0, -3.0, 3.0, 13.7 + bob, 14.15 + bob], wDeck, C.frameD, C.gunD, C.frameD, C.frameD); // light bar -> collar vent
   // glacis headlights -> chest lamps (the glow emitters sit on these)
   part([11.4, 12.2, -2.4, -1.3, 2.9, 3.6], [2.6, 3.1, -2.0, -1.0, 11.4 + bob, 12.2 + bob], wChest, C.light, C.light);
@@ -977,16 +984,20 @@ export function buildWalker(C, pose) {
     const yF = side > 0 ? [5.3, 5.75] : [-5.75, -5.3];
     const yD = side > 0 ? [3.7, 5.6] : [-5.6, -3.7];
     const yDi = side > 0 ? [3.4, 4.5] : [-4.5, -3.4];
-    part([2.4, 5.2, yF[0], yF[1], 3.1, 4.0], [-1.8, 2.1, yD[0], yD[1], 12.5 + bob, 14.8 + bob], wPad, C.hullD, C.hullB, C.frameD, C.hullD);
+    part([2.4, 5.2, yF[0], yF[1], 3.1, 4.0], [-1.8, 2.1, yD[0], yD[1], 12.5 + bob, 14.8 + bob], wPad, C.hullD, C.hullT, C.frameD, C.hullB); // white pauldron slab, blue trim
     part([-1.4, 1.0, yF[0], yF[1], 3.0, 3.9], [-1.0, 1.4, yDi[0], yDi[1], 11.6 + bob, 12.6 + bob], wPad, C.hullD, C.frameD, C.frameD, C.frameD);
   }
 
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──
   for (const side of [1, -1]) {
     const pha = ph + (side > 0 ? Math.PI : 0);
-    const sw = Math.cos(pha) * 1.9 * gm;
+    const sw = Math.cos(pha) * 3.1 * gm; // the arms WORK through the stride
+    const pump = Math.max(0, Math.sin(pha)) * 1.3 * gm; // hands ride up on the forward swing
     const shD = [0.2, side * 4.2, 12.7 + bob];
-    const handD = [sw, side * 4.45, 7.0 + Math.abs(sw) * 0.18];
+    // idle guard: fists raised and forward, lead hand higher -- an active, ready stance
+    const guardX = 2.1 * rdy,
+      guardZ = (side > 0 ? 3.4 : 2.6) * rdy + breath * 0.5;
+    const handD = [sw + guardX, side * 4.45, 7.0 + pump + guardZ];
     const elbD = ik2(shD, handD, 3.0, 3.5, -1);
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
@@ -1003,6 +1014,9 @@ export function buildWalker(C, pose) {
   // antenna masts -> the bot's antenna, locking last
   part([-3.3, -3.0, 1.3, 1.7, 5.85, 7.6], [-0.15, 0.35, -0.25, 0.25, 16.6 + bob, L(16.9, 18.2, wAnt) + bob], W(0.62, 0.95), C.frameD, C.frameD);
 
+  // stride lean: everything above the waist shears forward with movement, so the whole upper
+  // body (chest, head, pauldrons, the swinging arms) leans into the walk as one mass
+  if (lean > 0.001) for (const f of faces) f.p = f.p.map((p) => (p[2] > 9 ? [p[0] + (p[2] - 9) * 0.14 * lean, p[1], p[2]] : p));
   // scale: folded is EXACTLY buggy-sized (1-to-1 with the real model); the machine grows to its
   // full bot stature through the transformation (mass shifts as the frame extends)
   const K = L(1, 1.25, W(0.05, 0.9));
