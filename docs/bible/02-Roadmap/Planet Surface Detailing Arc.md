@@ -243,6 +243,29 @@ none (only LUNAR so far).
   shape factors + colours in the draw. Sizing/density shipped at a deliberately legible first pass;
   Mac locks by eye. Commit `BTpqHM7f`.
 
+## MORPH: the transforming walker (2026-06-09, Mac's call)
+
+The buggy transforms into a bipedal walking mech (MORPH button, ~0.5s eased transformation with a
+squash pulse + dust ring at the crossover; fully reversible).
+
+- **Model**: `buildWalker(C, pose)` in `rover.js` (additive export) -- same face format as
+  `buildRover`, so `renderRoverSprite` AND `renderRoverShadow` draw it unchanged (silhouette and
+  body always agree). Rebuilt per frame (~108 faces, no FPS cost): legs articulate from walk phase
+  (hip -> knee with forward bend -> foot with stride + swing lift), arms counter-swing, torso bobs
+  with the gait, visored sensor head, pauldrons, power pack. Uniform 1.25x scale: it stands taller
+  than the buggy. NOTE the palette trap hit here: `makePalette` TRANSFORMS preset keys
+  (hull->hullT/hullB, metal->gun/gunD, trim->hullD); using preset names gives undefined face
+  colours and crashes the renderer.
+- **State/physics**: `buggy.form` (target) eased into `buggy.morph`; walker mode = morph > 0.5.
+  Slower but surer-footed: MAX 62 (vs 150), FRIC 5.4 (snappy stops, no drift), ACCEL 330, slope
+  pull at 35%, planted over crests (no auto-launch; manual JUMP hops). Buoyancy unchanged: it wades.
+- **Footfalls**: walk phase advances with distance; each sin-crossing footfall plants an
+  alternating heel-toe FOOTPRINT (`fp` track points -- ribbons + tread ticks skip them, a dab pass
+  draws them), puffs dust, and lands a small camera weight tick.
+- **Lamps**: head visor pair + chest lamps in walker form; red tail/brake lamps are rover-only.
+- Dials for Mac: walker MAX/FRIC/ACCEL, stride length + lift in `buildWalker`, gait rate (3.1
+  divisor), morph duration (0.55), mech scale K, lamp positions. Commit `yYYcr0Te`.
+
 ## Rover rendering systems (general, shipped alongside this arc)
 
 These are not per-world features but the rendering machinery the detailed surfaces lean on;
