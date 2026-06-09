@@ -22,7 +22,7 @@ export const TILE_WALL = 1;
  * @param {number} hallW  - corridor width in tiles (traversal lanes).
  * @returns {{
  *   tiles: number[][], width: number, height: number,
- *   rooms: {x0,y0,x1,y1,cx,cy,danger}[], // ordered west -> east
+ *   rooms: {x0,y0,x1,y1,cx,cy,danger,role}[], // ordered west -> east
  * }}
  */
 export function generateDungeon(seed, w, h, hallW = 3) {
@@ -62,7 +62,16 @@ export function generateDungeon(seed, w, h, hallW = 3) {
     const x1 = x0 + rw - 1;
     const y1 = y0 + rh - 1;
     carve(x0, y0, x1, y1);
-    rooms.push({ x0, y0, x1, y1, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, danger: 0 });
+    rooms.push({
+      x0,
+      y0,
+      x1,
+      y1,
+      cx: (x0 + x1 + 1) / 2,
+      cy: (y0 + y1 + 1) / 2,
+      danger: 0,
+      role: 'nest',
+    });
 
     if (i < n - 1) {
       // corridor east out of this room: pick a doorway y inside the room,

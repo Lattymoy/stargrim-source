@@ -434,8 +434,11 @@ export class SurfaceScene extends Scene {
     const DUNGEON_W_TILES = 170; // 170 × 16 = 2720 world px of eastward run
     const DUNGEON_H_TILES = 44; // 44 × 16 = 704 world px tall (> screen)
     const DUNGEON_HALL_W = 3; // corridor width in tiles (48px traversal lanes)
-    // Seed 1234 for now; wire to game.starfarer.systemSeed later.
-    const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES, DUNGEON_HALL_W);
+    // RUN_SEED_BASE + runIndex seeds each run; every death/extraction rolls a
+    // fresh layout. Wire RUN_SEED_BASE to game.starfarer.systemSeed later.
+    const RUN_SEED_BASE = 1234;
+    let runIndex = 0;
+    let dungeon = null; // built by initRun()
     // Lazy bake keyed on the biome kind: bakes on first draw and re-bakes if
     // the kind resolves/changes (SURF_LIGHT.kind is set by the planet-surface
     // path; 'moon'/'barren' wear the derelict theme). Regen-friendly.
@@ -476,8 +479,8 @@ export class SurfaceScene extends Scene {
       return (dungeon.tiles[tx]?.[ty] ?? TILE_WALL) === TILE_WALL ? 1 : 0;
     };
     // Bullet-hell runtime: nests bound to rooms, danmaku scaled by danger.
+    // (Re)bound to the current dungeon by initRun.
     const bh = createBulletHell();
-    initRooms(bh, dungeon.rooms);
     // ── Crashdown run state ──────────────────────────────────────────────────
     // The run: crash-land, fight through the nests, reach the exit, hold to
     // extract. Death loses the run. Salvage is the score, banked on extraction.
@@ -486,25 +489,10 @@ export class SurfaceScene extends Scene {
       status: 'active', // 'active' | 'extracting' | 'extracted' | 'dead'
       extractT: 0, // seconds held inside the extraction zone
     };
-    // The exit sits in the terminal (highest-danger) room. A buggy = punch out
-    // to surface driving; a ship (rarer, deeper) = reach orbit. For the slice
-    // it's a buggy. extractRoomIdx is the room that must be cleared + held.
-    const extractRoomIdx = (() => {
-      let best = 0,
-        bestD = -1;
-      dungeon.rooms.forEach((r, i) => {
-        if ((r.danger || 0) > bestD) {
-          bestD = r.danger || 0;
-          best = i;
-        }
-      });
-      return best;
-    })();
-    const exitObj = (() => {
-      const r = dungeon.rooms[extractRoomIdx];
-      const c = r ? tileCenterWorld(r.cx, r.cy) : { x: 0, y: 0 };
-      return { x: c.x, y: c.y, kind: 'buggy' };
-    })();
+    // The exit sits in the terminal (eastmost) room: a buggy = punch out to
+    // surface driving; a ship (rarer, deeper) = reach orbit. Set by initRun.
+    let extractRoomIdx = 0;
+    const exitObj = { x: 0, y: 0, kind: 'buggy' };
     const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
     // Ship size/position + the left walk wall are live (driven by TUNING via
     // the tuning sliders), so these are getters recomputed on read rather than
@@ -517,12 +505,8 @@ export class SurfaceScene extends Scene {
     const _playerLeftBound = () => shipRight() + TUNING.PLAYER_LEFT_GAP; // can't walk back into the ship
     const _camLeftMin = () => (W >> 1) + (shipPxW() >> 1); // half the ship hangs off the left edge
     const player = {
-      x: dungeon.rooms.length
-        ? tileCenterWorld(dungeon.rooms[0].cx, dungeon.rooms[0].cy).x
-        : playerStartX(),
-      y: dungeon.rooms.length
-        ? tileCenterWorld(dungeon.rooms[0].cx, dungeon.rooms[0].cy).y
-        : corridorDepth() * 0.5,
+      x: playerStartX(), // repositioned to the spawn room by initRun()
+      y: corridorDepth() * 0.5,
       vx: 0,
       vy: 0,
       targetVx: 0,
@@ -543,7 +527,6 @@ export class SurfaceScene extends Scene {
 
     const enemies = []; // {x, y, hp, hitCd, dead}
     const pickups = []; // {x, y, type:'hp'|'ammo'}
-    let nestsSeeded = false;
     let respawnGrace = 0; // >0 = a win/lose resolution banner is showing
 
     // --- rig driver -------------------------------------------------
@@ -657,29 +640,107 @@ export class SurfaceScene extends Scene {
     }
     // Seed every non-spawn room with a danger-scaled pack of enemies, placed on
     // floor tiles inside the room. Called once at scene setup.
+    // A floor tile inside a room, uniformly sampled (rejection, bounded tries).
+    function roomFloorTile(r) {
+      for (let t = 0; t < 60; t++) {
+        const tx = r.x0 + 1 + Math.floor(Math.random() * Math.max(1, r.x1 - r.x0 - 1));
+        const ty = r.y0 + 1 + Math.floor(Math.random() * Math.max(1, r.y1 - r.y0 - 1));
+        if ((dungeon.tiles[tx]?.[ty] ?? TILE_WALL) !== TILE_WALL) return { tx, ty };
+      }
+      return { tx: Math.floor(r.cx), ty: Math.floor(r.cy) };
+    }
+    // Populate the run from each room's role:
+    //   spawn    - empty, safe (rooms[0])
+    //   nest     - danger-scaled sentry pack (the fight beat)
+    //   loot     - pickups, no enemies, pre-cleared (the downtime beat)
+    //   terminal - the Warden + retinue guarding the buggy (rooms[last])
     function seedNests() {
       for (let i = 1; i < dungeon.rooms.length; i++) {
         const r = dungeon.rooms[i];
-        // The terminal room is the Warden's: one boss + a small retinue.
-        const isTerminal = i === extractRoomIdx;
+        if (r.role === 'loot') {
+          // Downtime: the room pays you to enter it.
+          const nLoot = 2 + Math.floor(Math.random() * 2); // 2-3 caches
+          for (let k = 0; k < nLoot; k++) {
+            const t = roomFloorTile(r);
+            const c = tileCenterWorld(t.tx, t.ty);
+            dropPickup(c.x, c.y, k === 0 ? 'salvage' : Math.random() < 0.5 ? 'salvage' : 'hp');
+          }
+          if (bh.rooms[i]) {
+            bh.rooms[i].cleared = true; // never activates
+          }
+          continue;
+        }
+        const isTerminal = r.role === 'terminal';
         const count = isTerminal ? 2 : 2 + Math.round((r.danger || 0) * 4); // retinue / 2..6 by danger
         if (isTerminal) {
           const c = tileCenterWorld(r.cx, r.cy);
           // park the Warden off-centre so it doesn't sit ON the buggy
           enemies.push(makeEnemy(c.x, c.y - TILE_SIZE * 2, i, 'warden'));
         }
-        let placed = 0,
-          tries = 0;
-        while (placed < count && tries < 60) {
-          tries++;
-          const tx = r.x0 + 1 + Math.floor(Math.random() * Math.max(1, r.x1 - r.x0 - 1));
-          const ty = r.y0 + 1 + Math.floor(Math.random() * Math.max(1, r.y1 - r.y0 - 1));
-          if ((dungeon.tiles[tx]?.[ty] ?? TILE_WALL) === TILE_WALL) continue;
-          const c = tileCenterWorld(tx, ty);
+        for (let placed = 0; placed < count; placed++) {
+          const t = roomFloorTile(r);
+          const c = tileCenterWorld(t.tx, t.ty);
           enemies.push(makeEnemy(c.x, c.y, i));
-          placed++;
         }
       }
+    }
+
+    // ── Run lifecycle: every run is a fresh layout. Called at setup and again
+    // after each resolution (death or extraction) with the next seed. ──
+    function initRun() {
+      const seed = RUN_SEED_BASE + runIndex;
+      dungeon = generateDungeon(seed, DUNGEON_W_TILES, DUNGEON_H_TILES, DUNGEON_HALL_W);
+      dungeonBake = null; // new layout -> re-bake on the next frame
+      dungeonBakeKind = '';
+      // Room roles: spawn west, terminal east; middles are nests with a loot
+      // room roughly every third event (deterministic per seed).
+      const n = dungeon.rooms.length;
+      dungeon.rooms.forEach((r, i) => {
+        if (i === 0) r.role = 'spawn';
+        else if (i === n - 1) r.role = 'terminal';
+        else r.role = (i + seed) % 3 === 0 ? 'loot' : 'nest';
+      });
+      extractRoomIdx = n - 1;
+      const ec = tileCenterWorld(
+        dungeon.rooms[extractRoomIdx].cx,
+        dungeon.rooms[extractRoomIdx].cy,
+      );
+      exitObj.x = ec.x;
+      exitObj.y = ec.y;
+      // rebind the danmaku runtime + clear the field
+      initRooms(bh, dungeon.rooms);
+      bh.bullets.length = 0;
+      // repopulate
+      enemies.length = 0;
+      pickups.length = 0;
+      seedNests();
+      // player reset at the spawn-room centre
+      const s0 = tileCenterWorld(dungeon.rooms[0].cx, dungeon.rooms[0].cy);
+      player.x = s0.x;
+      player.y = s0.y;
+      player.vx = 0;
+      player.vy = 0;
+      player.hp = TUNING.PLAYER_HP;
+      player.state = 'free';
+      player.invuln = false;
+      player.attackCd = 0;
+      player.slashT = 0;
+      slashCd = 0;
+      slashHits = null;
+      for (const ww of WEAPONS) if (!ww.melee) ww.ammo = ww.maxAmmo;
+      reloading = false;
+      // run + presentation state
+      run.status = 'active';
+      run.extractT = 0;
+      shakeTrauma = 0;
+      hitstopT = 0;
+      smokePuffs.length = 0;
+      meleeSparks.length = 0;
+      // camera snaps to the new spawn
+      camFollowX = player.x;
+      camFollowY = player.y;
+      lookAheadX = 0;
+      refreshWeaponHud();
     }
 
     function dropPickup(x, y, forceType) {
@@ -3798,6 +3859,9 @@ export class SurfaceScene extends Scene {
     // DOM control element refs (bound by 3b's _buildControls); null in 3a.
     let ctrlEls = null;
 
+    // Build the first run (dungeon, roles, nests, player position, camera).
+    initRun();
+
     self._fns = {
       joyDownLogic,
       joyMoveLogic,
@@ -3964,11 +4028,7 @@ export class SurfaceScene extends Scene {
       facing = player.renderFacing > 0 ? 1 : -1;
 
       // Nest activation: which room is the player in? Activate it (wakes its
-      // enemies as emitters + starts the danmaku). Seeded once on first tick.
-      if (!nestsSeeded) {
-        seedNests();
-        nestsSeeded = true;
-      }
+      // enemies as emitters + starts the danmaku).
       {
         const pt = worldToTile(player.x, player.y);
         updateRoomActivation(bh, pt.tx, pt.ty);
@@ -4208,12 +4268,11 @@ export class SurfaceScene extends Scene {
         respawnGrace -= dt;
         if (respawnGrace <= 0) {
           // Extraction-lite stakes: death LOSES the run's salvage; extraction
-          // BANKS it (the tally carries across runs in the slice).
+          // BANKS it (the tally carries across runs in the slice). Either way
+          // the next run is a fresh layout.
           if (run.status === 'dead') run.salvage = 0;
-          player.hp = TUNING.PLAYER_HP;
-          player.state = 'free';
-          run.status = 'active';
-          run.extractT = 0;
+          runIndex += 1;
+          initRun();
         }
       }
 
