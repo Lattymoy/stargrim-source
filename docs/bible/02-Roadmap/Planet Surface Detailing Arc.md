@@ -297,6 +297,14 @@ squash pulse + dust ring at the crossover; fully reversible).
   driven by an eased `airAnim` weight + `fall` (clamped -vz/18), gated to the locked bot so the
   fold choreography stays clean. Dials: leap/dive vz, rollout kick, booster taper, tuck/reach
   amplitudes.
+- **All joints + input fix (v7)**: MORPH/JUMP buttons fire on POINTERDOWN, not click -- mobile
+  browsers do not synthesise click for a second touch while the joystick finger is down (the
+  morph-mid-drive case; root-caused and verified by dispatching pointerdown mid-drive). Joints:
+  ankles articulate when the legs lock (heel->toe slab pitched -- heel-strike toes-up, toe-off
+  heel-high, jump-rise toes pointed, landing flex); fists align along the forearm through the
+  wrist; pelvis ROLLS (unweighted hip drops, fading up the torso); head rides the gait on a
+  double-time beat. Morph keeps keyed blocks; gait gating zeroes articulation at the lock
+  boundary so the handoff is seamless.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
