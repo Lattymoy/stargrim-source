@@ -226,12 +226,16 @@ none (only LUNAR so far).
   lives; members hash off the cluster for spread, count, size, and shape -- coherent clusters
   (boulder groups, debris fields), never uniform sprinkle. Deterministic: reseeds with RESEED,
   per-planet seeds.
-- **LUNAR profile** (3 groups): BOULDER clusters (cell 280u, 50%, 2-6 dome-shaped blocks 3.5-8.5u,
-  lit `ramp[5]` / shade `ramp[1]`); ROCK debris fields (cell 130u, 60%, 4-10 craggy fragments
-  1.4-3.2u); ANOMALOUS MINERAL FAUNA (cell 760u, 13% -- rare): crystal growths 2.6-6u, spike-shaped,
-  accent-coloured with a bright tip, and faintly LUMINOUS after dark (`keepNight` floor on the
-  brightness term) -- the "anomalous" read. All colours ramp/accent-derived, so every colour
-  variant tints them automatically.
+- **LUNAR profile** (3 groups, sized up + detailed after Mac's review): BOULDER clusters (cell
+  280u, 50%, 2-6 craggy dome blocks 5-13u, lit `ramp[5]` / shade `ramp[1]`); ROCK debris fields
+  (cell 130u, 60%, 4-10 craggy fragments 1.8-4.4u); ANOMALOUS MINERAL FAUNA (cell 760u, 13% --
+  rare): crystal shards 3.5-8u with shard-to-shard tint, a bright tip, and faintly LUMINOUS after
+  dark (`keepNight` floor) -- the "anomalous" read. Detail pass: per-column crag irregularity,
+  sun-kissed crown highlight on the lit half, dark grounding base row. All colours
+  ramp/accent-derived, so every colour variant tints them automatically.
+- **Craters stay untouched** (Mac's rule): scatter is gated on the crater fields' OWN contribution
+  at the member position (skip when |craterField sum| > 0.3) -- nothing in bowls, nothing on rims.
+  A root gate, not a slope heuristic.
 - **Future-world gates already in**: nothing in the sea (`WATER_LVL`), nothing in molten channels
   (`_riverLava`), slope gate per group (boulders/crystals on flats; debris allowed anywhere).
 - FPS: LUNAR ~23 headless with scatter on (baseline 20-27, no cost concern).
@@ -271,6 +275,13 @@ they emerged while building the LUNAR detail and apply on every world.
   rover, low to the ground.
 
 ## Performance
+
+- **Terrain baseline resolution RS 3 -> 2 (2026-06-09, Mac: "too pixelated")**: the voxel pass now
+  renders at half res instead of third res -- visibly smoother rims/ridges (before/after gallery in
+  `public/visual-changes/planet-surface-detailing/terrain-resolution/`). ~2.25x column cost; the
+  adaptive quality controller is unchanged and still steps weak devices to RS 3..5 under sustained
+  load, so the floor behaviour is identical. Headless FPS after: LUNAR ~18, VERDANT ~17 (headless
+  numbers are noisy and GPU-unrepresentative; Mac's device feel is the real gate).
 
 Profiled 2026-06-07: terrain rendering (the voxel walk) is ~90% of the frame (day ~28ms / night
 ~40ms headless; everything else -- rover, dust, occlusion, headlights -- combined ~4ms). The walk
