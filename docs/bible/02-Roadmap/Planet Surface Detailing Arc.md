@@ -287,6 +287,16 @@ squash pulse + dust ring at the crossover; fully reversible).
   tuck and a CROSS-BODY pull on the forward swing (follow-through); idle guard fists micro-circle
   with the breath. All gated to the deployed form via `gm`/`rdy` so the fold stays clean. Dials:
   the yaw/sway amplitudes, the pow exponents, the twist blend band.
+- **Kinetic morphs + booster jumps (v6)**: transforming above speed 24 turns the change into a
+  MOVE -- rising: the rolling buggy LEAPS (vz 16) and assembles mid-air, chest pitched up
+  (`morphPitch`, speed-scaled, feeds sprite + shadow); folding: the bot DIVES (vz 9), folds
+  nose-down, and lands ROLLING (`rollBoost`: +18% momentum kick on a vehicle-form touchdown).
+  JUMP in bot form fires the three back thrusters: additive flame bloom at each mouth (lamp-block
+  glow, tapering with vz) + hard downward ember jets (update-side dust). The body strikes an air
+  pose -- knees tucked on the rise, legs REACHING on the descent, arms flared for balance --
+  driven by an eased `airAnim` weight + `fall` (clamped -vz/18), gated to the locked bot so the
+  fold choreography stays clean. Dials: leap/dive vz, rollout kick, booster taper, tuck/reach
+  amplitudes.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
