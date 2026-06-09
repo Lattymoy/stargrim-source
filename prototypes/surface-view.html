@@ -1718,7 +1718,7 @@
           ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
         buggy.prevSpeed = speed;
 
-        if (!buggy.air) {
+        if (!buggy.air && !waterContact && !lavaContact) {
           const lastT = tracks[tracks.length - 1];
           if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
             tracks.push({ x: buggy.x, y: buggy.y, h: buggy.heading, brk: buggy.wasAir, t });
@@ -1728,7 +1728,7 @@
         } else {
           buggy.wasAir = true;
         }
-        if (!buggy.air && speed > 20 && Math.random() < (speed / 210) * surf.dustAmt) {
+        if (!buggy.air && !waterContact && speed > 20 && Math.random() < (speed / 210) * surf.dustAmt) {
           const chh = Math.cos(buggy.heading),
             shh = Math.sin(buggy.heading);
           const side = Math.random() < 0.5 ? 1 : -1;
@@ -1754,7 +1754,7 @@
           if (dust.length > 170) dust.splice(0, dust.length - 170);
         }
         // wheel-spin kick: hard throttle from low speed throws extra dirt from the rear
-        if (!buggy.air && (joy.x || joy.y) && speed < 70 && buggy.accSm > 55) {
+        if (!buggy.air && !waterContact && (joy.x || joy.y) && speed < 70 && buggy.accSm > 55) {
           const chh2 = Math.cos(buggy.heading),
             shh2 = Math.sin(buggy.heading);
           const spin = Math.min(1, buggy.accSm / 180);
