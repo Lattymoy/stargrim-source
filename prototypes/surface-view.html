@@ -122,6 +122,36 @@
         color: #ffd27a;
         border-color: #ffd27a;
       }
+      .varrow .vsep {
+        flex: 0 0 auto;
+        align-self: center;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        padding: 0 2px 0 6px;
+      }
+      .varrow .vsep.alien {
+        color: #5ec8b0;
+      }
+      .varrow .vsep.exotic {
+        color: #d878c8;
+      }
+      .varrow .vchip.alien {
+        border-color: #2f5a52;
+      }
+      .varrow .vchip.alien.active {
+        background: #18352f;
+        color: #74e8cc;
+        border-color: #5ec8b0;
+      }
+      .varrow .vchip.exotic {
+        border-color: #4e3056;
+      }
+      .varrow .vchip.exotic.active {
+        background: #321a36;
+        color: #f0a0e0;
+        border-color: #d878c8;
+      }
       .todrow {
         position: fixed;
         left: 8px;
@@ -223,6 +253,10 @@
             { name: 'Regolith', ramp: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'], accent: '#c6c6ce' },
             { name: 'Rust', ramp: ['#1a1410', '#352a22', '#54443a', '#7a6052', '#a4826c', '#cdaa90'], accent: '#cdaa90' },
             { name: 'Basalt', ramp: ['#141418', '#26262e', '#3c3c46', '#565662', '#74747e', '#9a9aa2'], accent: '#9a9aa2' },
+            { name: 'Verdigris', tier: 'alien', ramp: ['#0e1a18', '#1c302c', '#2e4a44', '#447060', '#6a9a84', '#9accb0'], accent: '#9accb0' },
+            { name: 'Amethyst', tier: 'alien', ramp: ['#181426', '#2c2442', '#443a64', '#615488', '#897ab0', '#b8aad8'], accent: '#b8aad8' },
+            { name: 'Ember', tier: 'exotic', ramp: ['#1a0a0a', '#341412', '#56221c', '#82382a', '#b85a3c', '#e89060'], accent: '#ff9a50' },
+            { name: 'Bloom', tier: 'exotic', ramp: ['#1c0e1a', '#382034', '#5e3656', '#8a527e', '#b87aaa', '#e8aad6'], accent: '#ff9ae0' },
           ],
         },
         {
@@ -232,6 +266,10 @@
             { name: 'Ochre', ramp: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'], accent: '#cdb48c' },
             { name: 'Red Mesa', ramp: ['#1c1008', '#3a1e12', '#5e3220', '#864c30', '#b06e44', '#d49460'], accent: '#d49460' },
             { name: 'Pale Dust', ramp: ['#22201c', '#3c382f', '#5a5446', '#7e765f', '#a89c7e', '#d2c6a4'], accent: '#d2c6a4' },
+            { name: 'Jade', tier: 'alien', ramp: ['#0e1a10', '#1e3220', '#345434', '#4e7a4c', '#74a66e', '#a4d49a'], accent: '#a4d49a' },
+            { name: 'Cobalt', tier: 'alien', ramp: ['#0c1424', '#1a2848', '#2e4474', '#4868a4', '#7494d0', '#acc6f0'], accent: '#acc6f0' },
+            { name: 'Coral', tier: 'exotic', ramp: ['#1e0e12', '#3c1c26', '#62303e', '#90505a', '#c0807e', '#ecb6a4'], accent: '#ff9e88' },
+            { name: 'Void', tier: 'exotic', ramp: ['#0a0812', '#161024', '#281e44', '#42386e', '#6a5ca0', '#a898e0'], accent: '#c0a8ff' },
           ],
         },
         {
@@ -241,6 +279,10 @@
             { name: 'Glacier', ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'], accent: '#e6f2f6' },
             { name: 'Methane', ramp: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'], accent: '#e0eefa' },
             { name: 'Rime Grey', ramp: ['#20262a', '#384248', '#56666c', '#7a8a90', '#a4b4ba', '#dde8ec'], accent: '#dde8ec' },
+            { name: 'Amethyst', tier: 'alien', ramp: ['#1a1a36', '#2e2c58', '#48487e', '#6868a8', '#9494ce', '#d0d0f0'], accent: '#e0e0fa' },
+            { name: 'Jade', tier: 'alien', ramp: ['#142a2a', '#244a46', '#3a706a', '#589690', '#88c2ba', '#caeee8'], accent: '#e0faf4' },
+            { name: 'Rose', tier: 'exotic', ramp: ['#2a1626', '#4a2842', '#704066', '#9c6090', '#ca90bc', '#f0cae4'], accent: '#fae0f0' },
+            { name: 'Spectral', tier: 'exotic', ramp: ['#10202c', '#1c3c50', '#2c6478', '#3c96a0', '#70cccc', '#c0f6f0'], accent: '#60ffe0' },
           ],
         },
         {
@@ -251,6 +293,10 @@
             { name: 'Molten', ramp: ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'], accent: '#ff7a28', lavaBase: '#280c08', lavaHot: '#ffa235' },
             { name: 'Blue Hot', ramp: ['#0a0a10', '#161622', '#242436', '#36364c', '#4a4a64', '#62627e'], accent: '#4aa0ff', lavaBase: '#0a1024', lavaHot: '#cfe6ff' },
             { name: 'Sulfur', ramp: ['#100e06', '#221e10', '#3a341c', '#564c2c', '#74683c', '#948650'], accent: '#e0d040', lavaBase: '#241c06', lavaHot: '#f4e466' },
+            { name: 'Verdant', tier: 'alien', ramp: ['#0a0c08', '#161c12', '#28301e', '#3e482e', '#586440', '#788654'], accent: '#80ff40', lavaBase: '#0a1c06', lavaHot: '#aaff50' },
+            { name: 'Violet', tier: 'alien', ramp: ['#0c0a10', '#1a1622', '#2c2638', '#443a54', '#5e5274', '#7c6e98'], accent: '#c060ff', lavaBase: '#1a0a24', lavaHot: '#d080ff' },
+            { name: 'Plasma', tier: 'exotic', ramp: ['#0a1418', '#142a30', '#22444c', '#346068', '#508488', '#74acac'], accent: '#ff40c0', lavaBase: '#240a1c', lavaHot: '#ff70e0' },
+            { name: 'Toxic', tier: 'exotic', ramp: ['#0c1006', '#1a220e', '#2e3a18', '#465824', '#647c34', '#88a448'], accent: '#c0ff20', lavaBase: '#1c2406', lavaHot: '#e0ff40' },
           ],
         },
         {
@@ -283,6 +329,46 @@
               dirt: '#9a7a4c',
               water: { shallow: '#5a9a8a', deep: '#184a52', foam: '#d4e4dc', sand: '#cdb87e' },
               flora: ['#3a4416', '#5c6e22', '#869434', '#b0c048'],
+            },
+            {
+              name: 'Amethyst',
+              tier: 'alien',
+              ramp: ['#1c1826', '#2e2640', '#443a5e', '#5a4e7a', '#746698', '#8e80b4'],
+              accent: '#c084e8',
+              grass: '#7a4ca0',
+              dirt: '#4a2e58',
+              water: { shallow: '#7a5aa8', deep: '#2c1a52', foam: '#e0d0ee', sand: '#a890b8' },
+              flora: ['#3a1c52', '#5a2e7e', '#8050a8', '#b084d8'],
+            },
+            {
+              name: 'Vermillion',
+              tier: 'alien',
+              ramp: ['#1e1612', '#34221a', '#4a3424', '#604430', '#7a5a3c', '#94724c'],
+              accent: '#e8703a',
+              grass: '#a8542c',
+              dirt: '#5a2e1e',
+              water: { shallow: '#3e8a86', deep: '#123c46', foam: '#d0e0dc', sand: '#b09060' },
+              flora: ['#5a2410', '#84401a', '#b8682a', '#e0983c'],
+            },
+            {
+              name: 'Spectral',
+              tier: 'exotic',
+              ramp: ['#161e2a', '#243a4a', '#365e66', '#4a8480', '#70b0a0', '#a0d8c8'],
+              accent: '#40f0d0',
+              grass: '#28c0a8',
+              dirt: '#a04088',
+              water: { shallow: '#6a50d0', deep: '#241060', foam: '#e0d0ff', sand: '#b890d0' },
+              flora: ['#107060', '#1aa890', '#30d0b8', '#60f0d8'],
+            },
+            {
+              name: 'Coral',
+              tier: 'exotic',
+              ramp: ['#241620', '#421e34', '#62304e', '#885070', '#b07a98', '#d8aac0'],
+              accent: '#ff80c0',
+              grass: '#e06aa0',
+              dirt: '#7a3a58',
+              water: { shallow: '#40c0a0', deep: '#0e4a4a', foam: '#e0fff0', sand: '#e0b0a0' },
+              flora: ['#a02860', '#d04888', '#f070b0', '#ffa0d0'],
             },
           ],
         },
@@ -2565,7 +2651,7 @@
         }
       });
 
-      // ── colour-variant tab: chips for the current surface's palettes ──
+      // ── colour-variant tab: chips grouped by signature tier (normal / alien / exotic) ──
       function buildVarTab() {
         const row = document.getElementById('varrow');
         row.innerHTML = '';
@@ -2573,9 +2659,18 @@
         lab.className = 'vlabel';
         lab.textContent = 'COLOR';
         row.appendChild(lab);
+        let lastTier = null;
         PLANETS[planetIdx].variants.forEach((v, i) => {
+          const tier = v.tier || 'normal';
+          if (tier !== lastTier && tier !== 'normal') {
+            const sep = document.createElement('span');
+            sep.className = 'vsep ' + tier;
+            sep.textContent = tier === 'alien' ? 'ALIEN' : 'EXOTIC';
+            row.appendChild(sep);
+          }
+          lastTier = tier;
           const chip = document.createElement('button');
-          chip.className = 'vchip' + (i === variantIdx ? ' active' : '');
+          chip.className = 'vchip' + (tier !== 'normal' ? ' ' + tier : '') + (i === variantIdx ? ' active' : '');
           chip.textContent = v.name;
           chip.onclick = () => {
             if (variantIdx === i) return;
