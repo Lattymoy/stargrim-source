@@ -551,6 +551,12 @@ function getAmmo(id) {
   if (ammoState[id] == null) ammoState[id] = m;
   return ammoState[id];
 }
+export function setAmmo(id, n) {
+  ammoState[id] = n;
+}
+export function meleeDur(i) {
+  return (MELEE_ATTACKS[i] && MELEE_ATTACKS[i].dur) || 0.5;
+}
 export function weaponAmmo(id) {
   return { ammo: getAmmo(id), max: ammoMaxOf(id) };
 }
@@ -1040,6 +1046,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawShirtWaistFill(j, z);
     if (opts.afterTorso) opts.afterTorso(j);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+    if (opts.afterHead) opts.afterHead(j);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
     // one-handed: idle front arm rests behind; the swing arm + blade draw frontmost
@@ -1060,11 +1067,12 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     const x = since / RDUR;
     renv = (1 - x) * (1 - x);
   }
-  const aimBaseR = (T.aimDeg * Math.PI) / 180;
+  const aimBase = opts.aimDeg != null ? opts.aimDeg : T.aimDeg;
+  const aimBaseR = (aimBase * Math.PI) / 180;
   const kick = T.recoilBack * renv;
   const kx = kick * Math.cos(aimBaseR),
     ky = kick * Math.sin(aimBaseR);
-  const aimEff = T.aimDeg + T.recoilClimb * renv;
+  const aimEff = aimBase + T.recoilClimb * renv;
   const leadUp = weapon.foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
   const shK = weapon.foreGrip ? 0 : 0.7;
   gunSh.x -= kx * shK;
@@ -1153,6 +1161,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawShirtWaistFill(j, z);
     if (opts.afterTorso) opts.afterTorso(j);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+    if (opts.afterHead) opts.afterHead(j);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
     drawArmLimbs(supSh, supF.elbow, supF.hand, z);
@@ -1168,6 +1177,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawShirtWaistFill(j, z);
     if (opts.afterTorso) opts.afterTorso(j);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+    if (opts.afterHead) opts.afterHead(j);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
     drawRiggedPart(IDLE_PARTS.fArm, j.fShoulder.x, j.fShoulder.y, pose);
@@ -1181,6 +1191,7 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     drawShirtWaistFill(j, z);
     if (opts.afterTorso) opts.afterTorso(j);
     drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+    if (opts.afterHead) opts.afterHead(j);
     drawPack(j, pose, 'strapBack');
     drawPack(j, pose, 'strap');
     drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);

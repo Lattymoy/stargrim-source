@@ -16,29 +16,20 @@
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
-import {
-  init,
-  setState,
-  createDefaultPose,
-  drawPack,
-  drawRiggedPart,
-  drawHeadAssembled,
-  drawWalkLegsHalf,
-  resolveJoints,
-  solveArm,
-  packAnchor,
-  PACK_TUNE,
-  IDLE_PARTS,
-  REST,
-  userPalette,
-} from '../crew-rig.mjs';
+import { init, setState, createDefaultPose } from '../crew-rig.mjs';
 import { Sfx } from '../starfarer/synth.js';
 import { drawOutfit } from '../starfarer/outfits.js';
 import {
   WEAPONS as EDITOR_WEAPONS,
   TUNING as EDITOR_TUNING,
-  HOLSTERS as EDITOR_HOLSTERS,
-  drawVent as drawVentFX,
+  MELEE_ATTACK_LIST,
+  drawWieldStance,
+  fireWeapon,
+  reloadWeapon,
+  attackMelee,
+  setAmmo,
+  meleeDur,
+  setLoadout,
 } from '../starfarer/weapons.js';
 import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
@@ -245,7 +236,7 @@ export class SurfaceScene extends Scene {
     const WEAPON_STATS = {
       mantis: {
         name: 'MANTIS',
-        key: 'pistol',
+        key: 'mantis',
         melee: false,
         range: 150,
         fireRate: 2.5,
@@ -281,6 +272,7 @@ export class SurfaceScene extends Scene {
     const _ld = (self._starfarer && self._starfarer.loadout) || {};
     const _firearm = WEAPON_STATS[_ld.firearm] ? _ld.firearm : 'mantis';
     const WEAPONS = [{ ...WEAPON_STATS[_firearm] }, { ...WEAPON_STATS.machete }];
+    setLoadout(_firearm, 'machete');
     let weaponIdx = 0;
     const curWeapon = () => WEAPONS[weaponIdx];
 
@@ -292,191 +284,25 @@ export class SurfaceScene extends Scene {
     // All draw fns use module-level ORIGIN_X/ORIGIN_Y/FACING (set
     // each frame in drawPlayer) to match the rig's transform.
     // ════════════════════════════════════════════════════════════
-    let ORIGIN_X = 0,
-      ORIGIN_Y = 0,
-      FACING = 1;
-
-    // Plasma ramp for pl: runs (cyan cradle). Matches the editor COOL_PLASMA.
-    const PLASMA = { core: '#ffffff', hot: '#bdf3ff', mid: '#86e6f3', glow: '#23607f' };
-    const WEAPON_SPRITES = {
-      pistol: EDITOR_WEAPONS.mantis,
-      rifle: EDITOR_WEAPONS.rifle,
-      machete: EDITOR_WEAPONS.machete,
-    };
-    const WEAPON_DEFAULTS = {
-      pistol: EDITOR_TUNING.mantis,
-      rifle: EDITOR_TUNING.rifle,
-      machete: EDITOR_TUNING.machete,
-    };
-    // Holsters (the on-back weapon) sourced 1-to-1 from the editor weapons.js.
-    const HOLSTERS = {
-      pistol: EDITOR_HOLSTERS.mantis,
-      rifle: EDITOR_HOLSTERS.rifle,
-      machete: EDITOR_HOLSTERS.machete,
-    };
 
     // --- arm palette derived from the rig's procedural palette ---
-    function shadeHex(hex, f) {
-      const n = parseInt(hex.slice(1), 16);
-      const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
-      const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
-      const b = Math.min(255, Math.round((n & 255) * f));
-      return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-    }
-    let SKIN, SLEEVE;
-    function refreshArmPalette() {
-      const skin = userPalette.skin.base;
-      SKIN = { TOP: shadeHex(skin, 1.1), MID: skin, BOT: shadeHex(skin, 0.82) };
-      const shirt = userPalette.shirt.base;
-      SLEEVE = { TOP: shadeHex(shirt, 1.35), MID: shirt, BOT: shadeHex(shirt, 0.75) };
-    }
-    refreshArmPalette();
 
     // --- low-level world pixel (matches the rig transform) ---
-    function worldPx(wx, wy, color, z) {
-      ctx.fillStyle = color;
-      ctx.fillRect(Math.floor(wx * z), Math.floor(-(wy + 1) * z), Math.ceil(z), Math.ceil(z));
-    }
 
     // --- thick pixel limb (lit top / mid / shadow bottom) ---
-    function drawLimb(ax, ay, bx, by, halfW, colorFn, z) {
-      const dx = bx - ax,
-        dy = by - ay;
-      const len = Math.hypot(dx, dy) || 1e-6;
-      const nx = -dy / len,
-        ny = dx / len;
-      const steps = Math.max(1, Math.ceil(len * 2.2));
-      const cells = new Map();
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const cx = ax + dx * t,
-          cy = ay + dy * t;
-        const pal = colorFn(t);
-        for (let w = halfW; w >= -halfW; w--) {
-          const wx = Math.round(cx + nx * w);
-          const wy = Math.round(cy + ny * w);
-          const key = wx + ',' + wy;
-          if (cells.has(key)) continue;
-          const col = w === halfW ? pal.TOP : w === -halfW ? pal.BOT : pal.MID;
-          cells.set(key, col);
-        }
-      }
-      for (const [key, col] of cells) {
-        const [wx, wy] = key.split(',').map(Number);
-        worldPx(wx, wy, col, z);
-      }
-    }
 
     // --- arm renderers (split so a gun hand can wrap the grip) ---
-    function drawArmLimbs(shoulder, elbow, hand, z) {
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      drawLimb(shoulder.x, shoulder.y, elbow.x, elbow.y, 1, (t) => (t < 0.45 ? SLEEVE : SKIN), z);
-      drawLimb(elbow.x, elbow.y, hand.x, hand.y, 1, () => SKIN, z);
-      ctx.restore();
-    }
-    function drawArmUpper(shoulder, elbow, z) {
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      drawLimb(shoulder.x, shoulder.y, elbow.x, elbow.y, 1, (t) => (t < 0.45 ? SLEEVE : SKIN), z);
-      ctx.restore();
-    }
-    function drawArmForearm(elbow, hand, z) {
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      drawLimb(elbow.x, elbow.y, hand.x, hand.y, 1, () => SKIN, z);
-      ctx.restore();
-    }
-    function drawHand(hand, z) {
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      for (let hx = 0; hx <= 1; hx++)
-        for (let hy = 0; hy <= 1; hy++)
-          worldPx(
-            Math.round(hand.x) - 1 + hx,
-            Math.round(hand.y) - 1 + hy,
-            hy === 1 ? SKIN.TOP : SKIN.MID,
-            z,
-          );
-      ctx.restore();
-    }
-    function drawWeaponArm(shoulder, elbow, hand, z) {
-      drawArmLimbs(shoulder, elbow, hand, z);
-      drawHand(hand, z);
-    }
 
     // --- weapon sprite at a grip world-pos, rotated by aimDeg ---
-    function drawWeapon(weapon, gripWX, gripWY, aimDeg, scale, z, hideMag) {
-      const a = (aimDeg * Math.PI) / 180;
-      const ca = Math.cos(a),
-        sa = Math.sin(a);
-      const [gx, gy] = weapon.grip;
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      for (const run of weapon.runs) {
-        if (hideMag && run.mag) continue;
-        for (let i = 0; i < run.w; i++) {
-          const lx = (run.x + i - gx) * scale;
-          const ly = (run.y - gy) * scale;
-          const rx = lx * ca - ly * sa;
-          const ry = lx * sa + ly * ca;
-          const col = run.c || PLASMA[run.pl];
-          worldPx(Math.round(gripWX + rx), Math.round(gripWY + ry), col, z);
-        }
-      }
-      ctx.restore();
-    }
 
     // --- holsters: phase-aware z-interleave (backFar/backNear) ---
-    function holsterPhase(h) {
-      return h.side * FACING > 0 ? 'backNear' : 'backFar';
-    }
-    function drawHolsters(j, z, phase) {
-      const activeKey = curWeapon().key;
-      for (const key in HOLSTERS) {
-        if (key === activeKey) continue;
-        const h = HOLSTERS[key];
-        if (holsterPhase(h) !== phase) continue;
-        let bx, by;
-        if (h.anchor === 'hip') {
-          bx = j.hipMid.x;
-          by = j.hipMid.y;
-        } else {
-          const a = packAnchor(j);
-          bx = a.x + PACK_TUNE.dx;
-          by = a.y + PACK_TUNE.dy;
-        }
-        drawWeapon(WEAPON_SPRITES[key], bx + h.dx, by + h.dy, h.angle, h.scale, z, false);
-      }
-    }
 
     // --- shirt waist fill (torso left edge mirrored to pants width) ---
-    const TORSO_LEFT = {};
-    for (const r of IDLE_PARTS.torso.runs) if (r.x === -1.5) TORSO_LEFT[r.y] = r.c;
-    function drawShirtWaistFill(j, z) {
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      for (const ry in TORSO_LEFT) {
-        worldPx(j.shoulderMid.x - 2.5, Math.round(j.shoulderMid.y + Number(ry)), TORSO_LEFT[ry], z);
-      }
-      ctx.restore();
-    }
 
     // ════════════════════════════════════════════════════════════
     // FX: shell casings + dropped mags (physical sprites that arc,
     // fall, land and persist; flow back while walking).
-    // ════════════════════════════════════════════════════════════
-    const FLOOR_Y = 0;
-    const CASING_G = -55;
-    let fireTime = -999;
-    let lastMuzzle = { x: 0, y: 0 }; // barrel-tip local rig-units (bullet spawn)
-    const bullets = []; // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
+    // ════════════════════════════════════════════════════════════ // barrel-tip local rig-units (bullet spawn) // {t,life,x0,d0,h0,x1,d1,h1} world-anchored
     let aimSmooth = 0; // smoothed gun aim angle (deg), tracks locked target
     let shakeTrauma = 0; // 0-1 screen-shake energy, bumped on fire, decays in tick
     let hitstopT = 0; // >0 = sim frozen this many secs (melee impact freeze-frame)
@@ -507,42 +333,7 @@ export class SurfaceScene extends Scene {
         [1, 0, 1],
       ],
     ];
-    function fire() {
-      fireTime = Date.now() / 1000;
-      Sfx.bolt();
-      shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_FIRE); // recoil punch
-    }
-    function drawMuzzleFlash(mx, my, aimDeg, env, z) {
-      const aR = (aimDeg * Math.PI) / 180,
-        c = Math.cos(aR),
-        s = Math.sin(aR);
-      const core = '#ffffff',
-        mid = '#bdf3ff',
-        tip = '#86e6f3';
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      const px = (fx, fy, col) => {
-        const wx = mx + (fx * c - fy * s);
-        const wy = my + (fx * s + fy * c);
-        worldPx(Math.round(wx), Math.round(wy), col, z);
-      };
-      px(0, 0, core);
-      px(1, 0, core);
-      if (env > 0.25) {
-        px(2, 0, mid);
-        px(1, 1, mid);
-        px(1, -1, mid);
-      }
-      if (env > 0.55) {
-        px(3, 0, tip);
-        px(2, 1, tip);
-        px(2, -1, tip);
-        px(0, 1, mid);
-        px(0, -1, mid);
-      }
-      ctx.restore();
-    }
+    // Smoke puff shapes: [dx, dy, tone] - tone 0 light core, 1 darker.
 
     // ════════════════════════════════════════════════════════════
     // MELEE: 3 keyframed swings (hand offset + angle), smoothstep
@@ -557,94 +348,14 @@ export class SurfaceScene extends Scene {
     // an eased recovery. strikeT marks the contact moment (impact
     // spark + the snappiest part of the motion).
     // ════════════════════════════════════════════════════════════
-    const MELEE_ATTACKS = [
-      // Diagonal downward slash.
-      {
-        name: 'slash',
-        dur: 0.46,
-        strikeT: 0.44,
-        keys: [
-          { t: 0.0, dx: 0, dy: 0, ang: 0, lx: 0 },
-          { t: 0.32, dx: -4, dy: 5, ang: 22, lx: -1.2 }, // windup: cock back + up, weight back
-          { t: 0.44, dx: 5.5, dy: -2, ang: -22, lx: 3.2 }, // STRIKE: snap down-forward + lunge in
-          { t: 0.56, dx: 5, dy: -4, ang: -32, lx: 2.8 }, // follow-through
-          { t: 1.0, dx: 0, dy: 0, ang: 0, lx: 0 }, // recover
-        ],
-      },
-      // Straight stab.
-      {
-        name: 'thrust',
-        dur: 0.4,
-        strikeT: 0.44,
-        keys: [
-          { t: 0.0, dx: 0, dy: 0, ang: 0, lx: 0 },
-          { t: 0.3, dx: -3.5, dy: 1, ang: -38, lx: -1.8 }, // chamber: draw back, level blade
-          { t: 0.44, dx: 6.5, dy: -0.5, ang: -58, lx: 4.2 }, // THRUST: explode forward, deep lunge
-          { t: 0.56, dx: 6.5, dy: -0.5, ang: -58, lx: 4 }, // hold the extension
-          { t: 1.0, dx: 0, dy: 0, ang: 0, lx: 0 }, // retract
-        ],
-      },
-      // Vertical overhead chop.
-      {
-        name: 'overhead',
-        dur: 0.52,
-        strikeT: 0.5,
-        keys: [
-          { t: 0.0, dx: 0, dy: 0, ang: 0, lx: 0 },
-          { t: 0.34, dx: -2.5, dy: 6.5, ang: 42, lx: -1.2 }, // raise overhead
-          { t: 0.5, dx: 4.5, dy: -4, ang: -42, lx: 3.2 }, // CHOP down-forward
-          { t: 0.62, dx: 4.5, dy: -5.5, ang: -58, lx: 2.6 }, // follow-through
-          { t: 1.0, dx: 0, dy: 0, ang: 0, lx: 0 }, // recover
-        ],
-      },
-      // Rising upward slash.
-      {
-        name: 'rising',
-        dur: 0.46,
-        strikeT: 0.46,
-        keys: [
-          { t: 0.0, dx: 0, dy: 0, ang: 0, lx: 0 },
-          { t: 0.32, dx: -3.5, dy: -3, ang: -18, lx: -1.2 }, // low windup
-          { t: 0.46, dx: 3.5, dy: 5.5, ang: 38, lx: 2.8 }, // RISE: up-forward
-          { t: 0.58, dx: 4.5, dy: 7, ang: 50, lx: 2.2 }, // follow-through
-          { t: 1.0, dx: 0, dy: 0, ang: 0, lx: 0 }, // recover
-        ],
-      },
-    ];
     let meleeAttack = -1;
     let meleeStart = -999;
     let meleeStruck = false; // has this swing fired its impact spark yet?
-    const meleeTrail = [];
-    const TRAIL_LIFE = 0.16;
     const meleeSparks = []; // {wx, depth, h, spawnT, life, rays}
     function startAttack(i) {
       meleeAttack = i;
       meleeStart = Date.now() / 1000;
       meleeStruck = false;
-    }
-    function meleePose(t) {
-      if (meleeAttack < 0) return { dx: 0, dy: 0, ang: 0, lx: 0 };
-      const atk = MELEE_ATTACKS[meleeAttack];
-      const p = (t - meleeStart) / atk.dur;
-      if (p >= 1) {
-        meleeAttack = -1;
-        return { dx: 0, dy: 0, ang: 0, lx: 0 };
-      }
-      const k = atk.keys;
-      let i = 0;
-      while (i < k.length - 2 && p > k[i + 1].t) i++;
-      const a = k[i],
-        b = k[i + 1];
-      const seg = b.t - a.t || 1;
-      let f = (p - a.t) / seg;
-      f = Math.max(0, Math.min(1, f));
-      const e = f * f * (3 - 2 * f); // smoothstep
-      return {
-        dx: a.dx + (b.dx - a.dx) * e,
-        dy: a.dy + (b.dy - a.dy) * e,
-        ang: a.ang + (b.ang - a.ang) * e,
-        lx: a.lx + (b.lx - a.lx) * e,
-      };
     }
     // Impact spark - a small radial burst at the blade tip on contact.
     function spawnMeleeSpark(wx, depth, h) {
@@ -655,6 +366,25 @@ export class SurfaceScene extends Scene {
         rays.push({ ax: Math.cos(ang), ay: Math.sin(ang) * 0.8, spd: 7 + Math.random() * 11 });
       }
       meleeSparks.push({ wx, depth, h, spawnT: Date.now() / 1000, life: 0.17, rays });
+    }
+    function drawSmoke(t, z) {
+      if (smokePuffs.length === 0) return;
+      const blk = Math.max(1, Math.round(z * 0.8));
+      for (const s of smokePuffs) {
+        const age = t - s.spawnT;
+        if (age > s.life) continue;
+        const k = 1 - age / s.life; // 1 fresh .. 0 gone
+        const exp = 1 + age * s.grow; // expanding bloom (screen px)
+        const baseX = sx(s.wx);
+        const baseY = Math.round(sy(s.depth) - (s.h + age * 7) * z); // drifts up
+        const alpha = (k * 0.45).toFixed(3);
+        const core = `rgba(210,210,216,${alpha})`;
+        const outer = `rgba(150,150,162,${alpha})`;
+        for (const o of s.shape) {
+          ctx.fillStyle = o[2] === 0 ? core : outer;
+          ctx.fillRect(Math.round(baseX + o[0] * exp), Math.round(baseY + o[1] * exp), blk, blk);
+        }
+      }
     }
     function drawMeleeSparks(t, z) {
       for (const s of meleeSparks) {
@@ -680,236 +410,25 @@ export class SurfaceScene extends Scene {
     // World-anchored blade-swing trail: a fading smear that's
     // brightest + leading at the newest points, projected through
     // the camera so it stays welded to where the blade swept.
-    function drawMeleeTrail(t, z) {
-      if (meleeTrail.length < 2) return;
-      const blk = Math.ceil(z);
-      for (let i = 0; i < meleeTrail.length; i++) {
-        const pnt = meleeTrail[i];
-        const age = t - pnt.t;
-        if (age > TRAIL_LIFE) continue;
-        const a = 1 - age / TRAIL_LIFE;
-        const lead = meleeTrail.length > 1 ? i / (meleeTrail.length - 1) : 1; // 0 old .. 1 new
-        const bright = Math.min(1, a * (0.35 + 0.65 * lead));
-        const col =
-          bright > 0.6
-            ? `rgba(245,250,255,${bright.toFixed(3)})`
-            : `rgba(200,225,245,${bright.toFixed(3)})`;
-        const px = sx(pnt.wx);
-        const py = Math.round(sy(pnt.depth) - pnt.h * z);
-        ctx.fillStyle = col;
-        ctx.fillRect(Math.round(px), py, blk, blk);
-        if (i < meleeTrail.length - 1) {
-          const n = meleeTrail[i + 1];
-          const mx = sx((pnt.wx + n.wx) / 2);
-          const my = Math.round((sy(pnt.depth) - pnt.h * z + sy(n.depth) - n.h * z) / 2);
-          ctx.fillRect(Math.round(mx), my, blk, blk);
-        }
-      }
-    }
 
     // ════════════════════════════════════════════════════════════
     // RELOAD: support hand drops, grabs a mag, seats it, returns.
     // Old mag ejects from the magwell + falls to the floor.
     // ════════════════════════════════════════════════════════════
-    const RELOAD = {
-      pistol: {
-        dur: 1.0,
-        seatT: 0.72,
-        keys: [
-          { t: 0.0, dx: 0, dy: 0, mag: 0 },
-          { t: 0.18, dx: -2, dy: -6, mag: 0 },
-          { t: 0.3, dx: -2, dy: -6, mag: 1 },
-          { t: 0.52, dx: 3.5, dy: -3, mag: 1 },
-          { t: 0.64, dx: 3.5, dy: -1.25, mag: 1 },
-          { t: 0.72, dx: 3.5, dy: -1.25, mag: 0 },
-          { t: 1.0, dx: 0, dy: 0, mag: 0 },
-        ],
-      },
-      rifle: {
-        dur: 1.1,
-        seatT: 0.74,
-        keys: [
-          { t: 0.0, dx: 0, dy: 0, mag: 0 },
-          { t: 0.18, dx: -3, dy: -6, mag: 0 },
-          { t: 0.32, dx: -3, dy: -6, mag: 1 },
-          { t: 0.54, dx: -3, dy: -3, mag: 1 },
-          { t: 0.66, dx: -3, dy: -1.6, mag: 1 },
-          { t: 0.74, dx: -3, dy: -1.6, mag: 0 },
-          { t: 1.0, dx: 0, dy: 0, mag: 0 },
-        ],
-      },
-    };
     let reloading = false;
     let reloadStart = -999;
-    let magDropped = false;
-    const RELEASE_T = 0.08;
     // Vent-style reload (the Mantis): one-armed, no cell swap, plasma vents from the
     // port, ammo recharges mid-vent. Values match the editor weapons.js mantis (1-to-1).
     const VENT_DUR = 0.9;
-    const VENT_REFILL = 0.5;
     function startReload() {
       if (reloading) return;
       const w = curWeapon();
-      if (w.melee || !RELOAD[w.key]) return;
-      if (w.ammo >= w.maxAmmo) return;
+      if (w.melee || w.ammo >= w.maxAmmo) return;
       reloading = true;
       reloadStart = Date.now() / 1000;
-      magDropped = false;
-      Sfx.reload();
-    }
-    function reloadPose(t) {
-      const rl = RELOAD[curWeapon().key];
-      if (!rl) return { dx: 0, dy: 0, mag: 0 };
-      const p = (t - reloadStart) / rl.dur;
-      if (p >= 1) {
-        if (reloading) {
-          curWeapon().ammo = curWeapon().maxAmmo;
-          reloading = false;
-        }
-        return { dx: 0, dy: 0, mag: 0 };
-      }
-      const k = rl.keys;
-      let i = 0;
-      while (i < k.length - 2 && p > k[i + 1].t) i++;
-      const a = k[i],
-        b = k[i + 1];
-      const seg = b.t - a.t || 1;
-      let f = (p - a.t) / seg;
-      f = Math.max(0, Math.min(1, f));
-      const e = f * f * (3 - 2 * f);
-      return {
-        dx: a.dx + (b.dx - a.dx) * e,
-        dy: a.dy + (b.dy - a.dy) * e,
-        mag: f < 0.5 ? a.mag : b.mag,
-      };
+      reloadWeapon(); // editor: vent / cell-swap visual + sfx
     }
     // energy charge cell (glowing) swapped in, drained cell ejected out
-    const CELL_PX = [
-      { dx: -0.5, dy: 1.5, c: '#9aa6b2' },
-      { dx: 0.5, dy: 1.5, c: '#6b7480' },
-      { dx: -0.5, dy: 0.5, c: '#bdf3ff' },
-      { dx: 0.5, dy: 0.5, c: '#86e6f3' },
-      { dx: -0.5, dy: -0.5, c: '#86e6f3' },
-      { dx: 0.5, dy: -0.5, c: '#23607f' },
-      { dx: -0.5, dy: -1.5, c: '#2b3039' },
-      { dx: 0.5, dy: -1.5, c: '#1b1f26' },
-    ];
-    const SPENT_PX = [
-      { dx: -0.5, dy: 1.5, c: '#6b7480' },
-      { dx: 0.5, dy: 1.5, c: '#4a525c' },
-      { dx: -0.5, dy: 0.5, c: '#3a4048' },
-      { dx: 0.5, dy: 0.5, c: '#2b3039' },
-      { dx: -0.5, dy: -0.5, c: '#2b3039' },
-      { dx: 0.5, dy: -0.5, c: '#1b1f26' },
-      { dx: -0.5, dy: -1.5, c: '#1b1f26' },
-      { dx: 0.5, dy: -1.5, c: '#161a20' },
-    ];
-    function drawMagSprite(cx, cy, ang, z, spent = false) {
-      const ca = Math.cos(ang),
-        sa = Math.sin(ang);
-      const pxset = spent ? SPENT_PX : CELL_PX;
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      for (const px of pxset) {
-        const rx = px.dx * ca - px.dy * sa;
-        const ry = px.dx * sa + px.dy * ca;
-        worldPx(Math.round(cx + rx), Math.round(cy + ry), px.c, z);
-      }
-      if (!spent) {
-        worldPx(Math.round(cx), Math.round(cy + 2.5), 'rgba(134,230,243,0.45)', z);
-        worldPx(Math.round(cx), Math.round(cy - 2.5), 'rgba(35,96,127,0.40)', z);
-      }
-      ctx.restore();
-    }
-    function drawVent(vx, vy, vp, z) {
-      const rise = vp * 4.5;
-      const a = Math.sin(Math.min(1, Math.max(0, vp)) * Math.PI);
-      if (a <= 0.02) return;
-      ctx.save();
-      ctx.translate(Math.floor(ORIGIN_X), Math.floor(ORIGIN_Y));
-      ctx.scale(FACING, 1);
-      const puff = (dx, dy, al) =>
-        worldPx(
-          Math.round(vx + dx),
-          Math.round(vy + dy + rise),
-          `rgba(189,243,255,${Math.min(1, al * a).toFixed(3)})`,
-          z,
-        );
-      puff(0, 0, 0.95);
-      puff(-1, 0, 0.6);
-      puff(1, 0, 0.6);
-      puff(0, 1, 0.8);
-      puff(-1, 1, 0.45);
-      puff(1, 1, 0.45);
-      puff(0, 2, 0.6);
-      puff(-2, 2, 0.3 * vp);
-      puff(2, 2, 0.3 * vp);
-      puff(0, 3, 0.4 * vp);
-      ctx.restore();
-    }
-    function drawMag(hx, hy, z) {
-      drawMagSprite(hx, hy - 1.5, 0, z);
-    }
-    const droppedMags = [];
-    const MAX_MAGS = 10;
-    function spawnDroppedMag(ox, oy) {
-      const z = pose.zoom;
-      const vx = (Math.random() - 0.5) * 2;
-      const vy = 0.5 + Math.random() * 1.5;
-      const a = 0.5 * CASING_G,
-        b = vy,
-        cc = oy - FLOOR_Y;
-      const tLand = (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
-      droppedMags.push({
-        spawnT: Date.now() / 1000,
-        px0: player.x + facing * ox * z,
-        depth: player.y,
-        ox,
-        oy,
-        vx,
-        vy,
-        tLand,
-        xLand: ox + vx * tLand,
-        facing,
-        spinRate: (4 + Math.random() * 5) * (Math.random() < 0.5 ? -1 : 1),
-        spinPhase: Math.random() * Math.PI * 2,
-        restAng: Math.PI / 2 + (Math.random() - 0.5) * 0.5,
-      });
-      if (droppedMags.length > MAX_MAGS) droppedMags.shift();
-    }
-    function drawDroppedMags(t, z) {
-      for (const m of droppedMags) {
-        const tt = t - m.spawnT;
-        if (tt < 0) continue;
-        let cx, cy, ang;
-        if (tt < m.tLand) {
-          cx = m.ox + m.vx * tt;
-          cy = m.oy + m.vy * tt + 0.5 * CASING_G * tt * tt;
-          ang = m.spinPhase + m.spinRate * tt;
-        } else {
-          cx = m.xLand;
-          cy = FLOOR_Y + 0.5;
-          ang = m.restAng;
-        }
-        // World-anchored mag sprite, projected through the camera.
-        const baseY = sy(m.depth);
-        const ca = Math.cos(ang),
-          sa = Math.sin(ang);
-        for (const px of SPENT_PX) {
-          const rx = px.dx * ca - px.dy * sa;
-          const ry = px.dx * sa + px.dy * ca;
-          const worldX = m.px0 + m.facing * (cx + rx - m.ox) * z;
-          ctx.fillStyle = px.c;
-          ctx.fillRect(
-            sx(worldX),
-            baseY - Math.floor((cy + ry + 1) * z),
-            Math.ceil(z),
-            Math.ceil(z),
-          );
-        }
-      }
-    }
 
     // --- player -----------------------------------------------------
     // x = world horizontal (scrolls), y = depth within corridor (0..DEPTH).
@@ -960,7 +479,6 @@ export class SurfaceScene extends Scene {
 
     const enemies = []; // {x, y, hp, hitCd, dead}
     const pickups = []; // {x, y, type:'hp'|'ammo'}
-    // (ranged fire spawns world-anchored pixel bullets - see `bullets`)
     let spawnTimer = 1.0;
 
     // --- rig driver -------------------------------------------------
@@ -1096,31 +614,17 @@ export class SurfaceScene extends Scene {
       if (w.melee) {
         // Sequential combo: a press inside the chain window advances to the next
         // swing; otherwise it resets to the opener. Damage is hitbox-gated on the
-        // strike frame (see drawPlayer), so windup + recovery are committal.
-        const seq = player.comboWindow > 0 ? (player.comboStep + 1) % MELEE_ATTACKS.length : 0;
+        // strike frame (see tickSim), so windup + recovery are committal.
+        const seq = player.comboWindow > 0 ? (player.comboStep + 1) % MELEE_ATTACK_LIST.length : 0;
         player.comboStep = seq;
         player.comboWindow = 0;
-        startAttack(seq);
-        Sfx.melee(seq);
-        player.attackCd = MELEE_ATTACKS[seq].dur * 0.6; // buffer the next before full recovery
+        startAttack(seq); // combat: drives the strike-hitbox timing
+        attackMelee(seq); // editor: the visual swing + trail + sfx
+        player.attackCd = meleeDur(seq) * 0.6; // buffer the next before full recovery
       } else {
+        setAmmo(w.key, w.ammo); // mirror so the editor bolt/plasma fire at the live ammo
+        fireWeapon(); // editor: energy bolt/beam + recoil + muzzle glow + sfx + plasma ramp
         w.ammo -= 1;
-        fire(); // recoil envelope + muzzle flash + ejected casing
-        const z = pose.zoom;
-        const bx0 = player.x + facing * lastMuzzle.x * z;
-        const tx = target ? target.e.x : player.x + facing * w.range;
-        const ty = target ? target.e.y : player.y;
-        bullets.push({
-          t: 0,
-          life: 0.07,
-          x0: bx0,
-          d0: player.y,
-          h0: lastMuzzle.y,
-          x1: tx,
-          d1: ty,
-          h1: 6,
-        });
-        spawnSmokeTrail(bx0, player.y, lastMuzzle.y, tx, ty, 6);
         if (target) damageEnemy(target.e, w.dmg, TUNING.MELEE_KNOCK * 0.4, 1);
         player.attackCd = TUNING.RANGED_CD;
       }
@@ -3747,29 +3251,13 @@ export class SurfaceScene extends Scene {
     }
 
     function drawPlayer() {
-      const t = Date.now() / 1000;
-      refreshArmPalette();
       const px = sx(player.x);
       const py = sy(player.y) + playerBobY;
-      ORIGIN_X = px;
-      ORIGIN_Y = py;
-      FACING = facing;
       init({ canvas, originX: px, originY: py });
 
       const walking = mode === 'walk';
-
       setState({ facing, mode, af });
-      const j = resolveJoints(pose);
-      // In walk mode the shoulders bob with the hip; add that to the
-      // hand targets so the whole arm + weapon rides the bob.
-      const bob = walking ? j.shoulderMid.y - 13 : 0;
-      const z = pose.zoom;
       const w = curWeapon();
-      const weapon = WEAPON_SPRITES[w.key];
-      const T = WEAPON_DEFAULTS[w.key];
-
-      const gunSh = { x: j.fShoulder.x + T.gunShoulderDX, y: j.fShoulder.y + T.gunShoulderDY };
-      const supSh = { x: j.bShoulder.x + T.supShoulderDX, y: j.bShoulder.y + T.supShoulderDY };
 
       // Squash & stretch wrapper (compress/stretch about the feet).
       const yScale = squashYScale();
@@ -3781,294 +3269,21 @@ export class SurfaceScene extends Scene {
         ctx.translate(-px, -py);
       }
 
-      if (weapon.melee) {
-        // ── MELEE: lead hand swings the blade (or holds ready); the
-        //    support hand counter-moves so the body winds through.
-        const mp = meleePose(t);
-        // Body lunge: step the whole rig forward into the strike.
-        // Re-init the origin so body + weapon + holsters move as one;
-        // world-anchored litter / sparks (drawn via sx/sy) don't.
-        ORIGIN_X = px + facing * mp.lx * z;
-        init({ canvas, originX: ORIGIN_X, originY: py });
-        const handX = T.gunHandX + mp.dx;
-        const handY = T.gunHandY + bob + mp.dy;
-        const gunArm = solveArm(
-          gunSh.x,
-          gunSh.y,
-          handX,
-          handY,
-          T.gunElbowDir,
-          REST.upperArm * T.armLen,
-          REST.forearm * T.armLen,
-        );
-        const supArm = solveArm(
-          supSh.x,
-          supSh.y,
-          T.supHandX - mp.dx * 0.5,
-          T.supHandY + bob - mp.dy * 0.4,
-          T.supElbowDir,
-          REST.upperArm * T.armLen,
-          REST.forearm * T.armLen,
-        );
-        const gripWX = gunArm.hand.x + T.gripOffX;
-        const gripWY = gunArm.hand.y + T.gripOffY;
-        // Blade follows the forearm direction + readyAngle + flourish.
-        const faAng =
-          (Math.atan2(gunArm.hand.y - gunArm.elbow.y, gunArm.hand.x - gunArm.elbow.x) * 180) /
-          Math.PI;
-        const weaponAngle = faAng + T.readyAngle + mp.ang;
-
-        if (meleeAttack >= 0) {
-          const waR = (weaponAngle * Math.PI) / 180;
-          const wc = Math.cos(waR),
-            ws = Math.sin(waR);
-          const tdx = weapon.tip[0] - weapon.grip[0];
-          const tdy = weapon.tip[1] - weapon.grip[1];
-          // Blade-tip local rig-units (relative to the player feet,
-          // including the lunge), then world-anchored for the trail.
-          const tipLX = mp.lx + gripWX + (tdx * wc - tdy * ws) * T.weaponScale;
-          const tipLY = gripWY + (tdx * ws + tdy * wc) * T.weaponScale;
-          const tipWX = player.x + facing * tipLX * z;
-          meleeTrail.push({ wx: tipWX, depth: player.y, h: tipLY, t });
-          // Impact spark at the blade tip the instant the swing
-          // crosses its contact point.
-          const atk = MELEE_ATTACKS[meleeAttack];
-          const prog = (t - meleeStart) / atk.dur;
-          if (!meleeStruck && prog >= atk.strikeT) {
-            meleeStruck = true;
-            // Hitbox: enemies in the frontal arc take the hit. Damage is gated to
-            // the strike frame, so the windup is whiffable and recovery is open.
-            const finisher = player.comboStep === MELEE_ATTACKS.length - 1;
-            const dmgMult = finisher ? TUNING.MELEE_FINISH_MULT : 1;
-            let landed = false;
-            for (const e of enemies) {
-              if (e.dead) continue;
-              const ex = e.x - player.x;
-              if (facing * ex < -6) continue; // must be in front
-              if (Math.abs(ex) > TUNING.MELEE_REACH) continue;
-              if (Math.abs(e.y - player.y) > TUNING.MELEE_DEPTH) continue;
-              damageEnemy(e, w.dmg * dmgMult, TUNING.MELEE_KNOCK * dmgMult, finisher ? 3 : 1);
-              landed = true;
-            }
-            if (landed) {
-              spawnMeleeSpark(tipWX, player.y, tipLY);
-              shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE); // impact punch
-              hitstopT = TUNING.HITSTOP; // freeze-frame on contact (hit only)
-            }
-            // open the chain window so the next ATTACK press combos
-            player.comboWindow = atk.dur * 0.6;
-            // Slash arc: a bold bright crescent flashing over the swing path.
-            if (meleeTrail.length >= 2) {
-              slashArc = {
-                pts: meleeTrail.map((p) => ({ wx: p.wx, depth: p.depth, h: p.h })),
-                spawnT: t,
-                life: 0.13,
-              };
-            }
-          }
-        }
-        while (meleeTrail.length && t - meleeTrail[0].t > TRAIL_LIFE) meleeTrail.shift();
-
-        drawHolsters(j, z, 'backFar');
-        drawPack(j, pose, 'body');
-        if (walking) drawWalkLegsHalf(j, pose, 'front', true);
-        else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
-        drawHolsters(j, z, 'backNear');
-        drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
-        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
-        drawShirtWaistFill(j, z);
-        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'body');
-        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
-        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'head');
-        drawPack(j, pose, 'strapBack');
-        drawPack(j, pose, 'strap');
-        drawMeleeTrail(t, z);
-        drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-        drawWeapon(weapon, gripWX, gripWY, weaponAngle, T.weaponScale, z);
-        drawHand(gunArm.hand, z);
-        if (walking) drawWalkLegsHalf(j, pose, 'back', false);
-        if (applyScale) ctx.restore();
-        return;
-      }
-
-      // ── RANGED: recoil envelope from the last shot offsets the
-      //    gun-hand target back + climbs the muzzle; arms absorb it.
-      const since = t - fireTime;
-      const RDUR = T.recoilDur || 0.18;
-      let renv = 0;
-      if (since >= 0 && since < RDUR) {
-        const x = since / RDUR;
-        renv = (1 - x) * (1 - x);
-      }
-      // Dynamic aim: the gun tracks the locked target (aimSmooth,
-      // updated in the tick). Recoil kick + climb add on top, so the
-      // kick rides back along the real barrel axis.
-      const aimBaseR = (aimSmooth * Math.PI) / 180;
-      const kick = T.recoilBack * renv;
-      const kx = kick * Math.cos(aimBaseR),
-        ky = kick * Math.sin(aimBaseR);
-      const aimEff = aimSmooth + T.recoilClimb * renv;
-      const leadUp = weapon.foreGrip ? 0 : T.recoilClimb * 0.06 * renv;
-      const shK = weapon.foreGrip ? 0 : 0.7;
-      gunSh.x -= kx * shK;
-      gunSh.y += (leadUp - ky) * shK;
-      supSh.x -= kx * shK;
-      supSh.y += (leadUp - ky) * shK;
-
-      const venting =
-        reloading && WEAPON_SPRITES[w.key] && WEAPON_SPRITES[w.key].reloadStyle === 'vent';
-      const rp = reloading && !venting ? reloadPose(t) : null;
-
-      // Arm raise: orbit the hand targets around the shoulders by the
-      // aim angle so the whole arm lifts (up) / lowers (down) to
-      // track the target, not just the wrist rotating the gun. At
-      // aim 0 this reduces to the original rest pose. Support hand is
-      // left at the magwell while reloading.
-      const aimR = (aimSmooth * Math.PI) / 180;
-      const aca = Math.cos(aimR),
-        asa = Math.sin(aimR);
-      const grhx = T.gunHandX - gunSh.x,
-        grhy = T.gunHandY - gunSh.y;
-      const gunHandX = gunSh.x + (grhx * aca - grhy * asa) - kx;
-      const gunHandY = gunSh.y + (grhx * asa + grhy * aca) + bob - ky + leadUp;
-      const gunArm = solveArm(
-        gunSh.x,
-        gunSh.y,
-        gunHandX,
-        gunHandY,
-        T.gunElbowDir,
-        REST.upperArm * T.armLen,
-        REST.forearm * T.armLen,
-      );
-      let supHandX, supHandY;
-      if (rp) {
-        supHandX = T.supHandX + rp.dx;
-        supHandY = T.supHandY + bob + rp.dy;
-      } else {
-        const srhx = T.supHandX - supSh.x,
-          srhy = T.supHandY - supSh.y;
-        supHandX = supSh.x + (srhx * aca - srhy * asa) - kx;
-        supHandY = supSh.y + (srhx * asa + srhy * aca) + bob - ky + leadUp;
-      }
-      const supArm = solveArm(
-        supSh.x,
-        supSh.y,
-        supHandX,
-        supHandY,
-        T.supElbowDir,
-        REST.upperArm * T.armLen,
-        REST.forearm * T.armLen,
-      );
-
-      const aR = (aimEff * Math.PI) / 180,
-        ac = Math.cos(aR),
-        as = Math.sin(aR);
-      const gripWX = gunArm.hand.x + T.gripOffX;
-      const gripWY = gunArm.hand.y + T.gripOffY;
-
-      // Reload: eject the old mag once, early; hide the gun mag until seated.
-      if (
-        reloading &&
-        !venting &&
-        !magDropped &&
-        (t - reloadStart) / RELOAD[w.key].dur >= RELEASE_T
-      ) {
-        const mw = weapon.magwell || weapon.grip;
-        const mwx = mw[0] - weapon.grip[0],
-          mwy = mw[1] - weapon.grip[1];
-        spawnDroppedMag(gripWX + (mwx * ac - mwy * as), gripWY + (mwx * as + mwy * ac));
-        magDropped = true;
-      }
-      const rlp = reloading && !venting ? (t - reloadStart) / RELOAD[w.key].dur : -1;
-      const hideMag = reloading && rlp >= RELEASE_T && rlp < RELOAD[w.key].seatT;
-
-      drawHolsters(j, z, 'backFar');
-      drawPack(j, pose, 'body');
-      if (walking) drawWalkLegsHalf(j, pose, 'front', true);
-      else drawRiggedPart(IDLE_PARTS.legs, j.hipMid.x, j.hipMid.y, pose);
-      drawHolsters(j, z, 'backNear');
-
-      if (weapon.foreGrip) {
-        // RIFLE: two-hand. Support hand auto-targets the foregrip.
-        const fdx = weapon.foreGrip[0] - weapon.grip[0];
-        const fdy = weapon.foreGrip[1] - weapon.grip[1];
-        let foreWX = gripWX + (fdx * ac - fdy * as);
-        let foreWY = gripWY + (fdx * as + fdy * ac);
-        if (rp) {
-          foreWX += rp.dx;
-          foreWY += rp.dy;
-        }
-        const supF = solveArm(
-          supSh.x,
-          supSh.y,
-          foreWX,
-          foreWY,
-          T.supElbowDir,
-          REST.upperArm * T.armLen,
-          REST.forearm * T.armLen,
-        );
-        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
-        drawShirtWaistFill(j, z);
-        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'body');
-        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
-        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'head');
-        drawPack(j, pose, 'strapBack');
-        drawPack(j, pose, 'strap');
-        drawArmLimbs(supSh, supF.elbow, supF.hand, z);
-        drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-        drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
-        drawHand(supF.hand, z);
-        drawHand(gunArm.hand, z);
-        if (rp && rp.mag) drawMag(supF.hand.x, supF.hand.y, z);
-      } else {
-        // PISTOL: support arm braced behind torso; gun arm on top.
-        if (rp) drawArmUpper(supSh, supArm.elbow, z);
-        else drawWeaponArm(supSh, supArm.elbow, supArm.hand, z);
-        drawRiggedPart(IDLE_PARTS.torso, j.shoulderMid.x, j.shoulderMid.y, pose);
-        drawShirtWaistFill(j, z);
-        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'body');
-        drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
-        if (outfitId) drawOutfit(outfitId, pose, outfitHeadOn, 'head');
-        drawPack(j, pose, 'strapBack');
-        drawPack(j, pose, 'strap');
-        drawArmLimbs(gunSh, gunArm.elbow, gunArm.hand, z);
-        drawWeapon(weapon, gripWX, gripWY, aimEff, T.weaponScale, z, hideMag);
-        drawHand(gunArm.hand, z);
-        if (rp) {
-          drawArmForearm(supArm.elbow, supArm.hand, z);
-          drawHand(supArm.hand, z);
-          if (rp.mag) drawMag(supArm.hand.x, supArm.hand.y, z);
-        }
-      }
-
-      // Muzzle flash nudged forward off the bore end.
-      const mdx = weapon.muzzle[0] - weapon.grip[0];
-      const mdy = weapon.muzzle[1] - weapon.grip[1];
-      const FLASH_FWD = 1.0;
-      const muzWX = gripWX + (mdx * ac - mdy * as) + FLASH_FWD * ac;
-      const muzWY = gripWY + (mdx * as + mdy * ac) + FLASH_FWD * as;
-      lastMuzzle = { x: muzWX, y: muzWY }; // barrel tip for bullet spawn
-      const FLASH_DUR = 0.05;
-      if (since >= 0 && since < FLASH_DUR) {
-        drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
-      }
-      if (venting) {
-        const ventP = (t - reloadStart) / VENT_DUR;
-        if (ventP >= VENT_REFILL && w.ammo < w.maxAmmo) w.ammo = w.maxAmmo;
-        if (ventP >= 1) reloading = false;
-        else drawVentFX(muzWX, muzWY, ventP, z);
-      }
-      if (reloading && rlp > RELEASE_T && rlp < RELOAD[w.key].seatT) {
-        const mwv = weapon.magwell || weapon.grip;
-        const mwvx = mwv[0] - weapon.grip[0],
-          mwvy = mwv[1] - weapon.grip[1];
-        const vntX = gripWX + (mwvx * ac - mwvy * as) + -as * 2;
-        const vntY = gripWY + (mwvx * as + mwvy * ac) + ac * 2;
-        const vp = (rlp - RELEASE_T) / (RELOAD[w.key].seatT - RELEASE_T);
-        drawVent(vntX, vntY, vp, z);
-      }
-
-      if (walking) drawWalkLegsHalf(j, pose, 'back', false);
+      // Delegate the entire armed figure to the editor's master renderer so combat
+      // is 1-to-1 by construction: plasma heat-ramp by ammo, energy bolt/beam,
+      // recoil envelope, muzzle glow, melee keyframes + trail, vent, carry/holster
+      // stack - all the same code the editor draws. Combat mirrors its ammo in for
+      // the heat-ramp and passes dynamic aim; gameplay (aim/hitbox/damage/ammo/
+      // reload timing) lives in the tick.
+      if (!w.melee) setAmmo(w.key, w.ammo);
+      const outBody = outfitId ? () => drawOutfit(outfitId, pose, outfitHeadOn, 'body') : undefined;
+      const outHead = outfitId ? () => drawOutfit(outfitId, pose, outfitHeadOn, 'head') : undefined;
+      drawWieldStance(pose, w.key, {
+        walking,
+        aimDeg: w.melee ? 0 : aimSmooth,
+        afterTorso: outBody,
+        afterHead: outHead,
+      });
       if (applyScale) ctx.restore();
     }
 
@@ -4076,43 +3291,6 @@ export class SurfaceScene extends Scene {
     // world-anchored puffs along the muzzle->target line, densest and
     // longest-lived near the muzzle. Each puff blooms, drifts up, and
     // fades. Capped at MAX_SMOKE.
-    function spawnSmokeTrail(x0, d0, h0, x1, d1, h1) {
-      const n = 6;
-      const now = Date.now() / 1000;
-      for (let i = 0; i < n; i++) {
-        const f = (i / n) * 0.55; // smoke hangs over the first half of the path
-        const near = 1 - i / n; // 1 at the muzzle .. 0 down-range
-        smokePuffs.push({
-          wx: x0 + (x1 - x0) * f + (Math.random() - 0.5) * 3,
-          depth: d0 + (d1 - d0) * f,
-          h: h0 + (h1 - h0) * f + (Math.random() - 0.5) * 1.5,
-          spawnT: now,
-          life: 0.4 + near * 0.35 + Math.random() * 0.15, // longer near the muzzle
-          grow: 7 + near * 5, // bigger bloom near the muzzle
-          shape: SMOKE_SHAPES[Math.floor(Math.random() * SMOKE_SHAPES.length)],
-        });
-      }
-      if (smokePuffs.length > MAX_SMOKE) smokePuffs.splice(0, smokePuffs.length - MAX_SMOKE);
-    }
-    function drawSmoke(t, z) {
-      if (smokePuffs.length === 0) return;
-      const blk = Math.max(1, Math.round(z * 0.8));
-      for (const s of smokePuffs) {
-        const age = t - s.spawnT;
-        if (age > s.life) continue;
-        const k = 1 - age / s.life; // 1 fresh .. 0 gone
-        const exp = 1 + age * s.grow; // expanding bloom (screen px)
-        const baseX = sx(s.wx);
-        const baseY = Math.round(sy(s.depth) - (s.h + age * 7) * z); // drifts up
-        const alpha = (k * 0.45).toFixed(3);
-        const core = `rgba(210,210,216,${alpha})`;
-        const outer = `rgba(150,150,162,${alpha})`;
-        for (const o of s.shape) {
-          ctx.fillStyle = o[2] === 0 ? core : outer;
-          ctx.fillRect(Math.round(baseX + o[0] * exp), Math.round(baseY + o[1] * exp), blk, blk);
-        }
-      }
-    }
     function drawSlashArc(t, z) {
       if (!slashArc) return;
       const age = t - slashArc.spawnT;
@@ -4147,43 +3325,6 @@ export class SurfaceScene extends Scene {
         }
       }
     }
-    function drawBullets() {
-      if (bullets.length === 0) return;
-      const z = pose.zoom;
-      const blk = Math.ceil(z);
-      for (const b of bullets) {
-        const p = Math.min(1, b.t / b.life);
-        // Current head position (lerp muzzle -> target), projected.
-        const wx = b.x0 + (b.x1 - b.x0) * p;
-        const depth = b.d0 + (b.d1 - b.d0) * p;
-        const h = b.h0 + (b.h1 - b.h0) * p;
-        const headX = Math.round(sx(wx));
-        const headY = Math.round(sy(depth) - h * z);
-        // Flight direction in screen space (muzzle -> target).
-        const s0x = sx(b.x0),
-          s0y = sy(b.d0) - b.h0 * z;
-        const ex = sx(b.x1),
-          ey = sy(b.d1) - b.h1 * z;
-        let dx = ex - s0x,
-          dy = ey - s0y;
-        const len = Math.hypot(dx, dy) || 1;
-        dx /= len;
-        dy /= len;
-        // Detailed pixel bullet: white-hot tip tapering to an orange
-        // tail, blocks stepped backward by one pixel-unit along -dir.
-        const body = ['#ffffff', '#bdf3ff', '#86e6f3', '#23607f'];
-        for (let i = 0; i < body.length; i++) {
-          ctx.fillStyle = body[i];
-          ctx.fillRect(headX - Math.round(dx * i * z), headY - Math.round(dy * i * z), blk, blk);
-        }
-        // Bright muzzle-side spark on the first couple frames so the
-        // round visibly leaves the barrel.
-        if (p < 0.25) {
-          ctx.fillStyle = '#bdf3ff';
-          ctx.fillRect(Math.round(s0x), Math.round(s0y), blk, blk);
-        }
-      }
-    }
 
     function render() {
       // Screen shake: a small random whole-frame offset that scales
@@ -4200,11 +3341,6 @@ export class SurfaceScene extends Scene {
       // pickups sit on the floor, behind actors
       for (const p of pickups) drawPickup(p);
       drawParticles(); // dust + speed-lines on the floor, behind actors
-      // World-anchored ground litter (shell casings, ejected mags)
-      // on the floor BEHIND the actors, so the player + enemies walk
-      // OVER it rather than it overlapping them.
-      const litterT = Date.now() / 1000;
-      drawDroppedMags(litterT, pose.zoom);
       // depth-sort actors (player + enemies) back-to-front by corridor Y
       const actors = enemies.filter((e) => !e.dead).map((e) => ({ kind: 'e', y: e.y, e }));
       actors.push({ kind: 'p', y: player.y, e: null });
@@ -4267,7 +3403,6 @@ export class SurfaceScene extends Scene {
       ctx.filter = 'none';
       const fxT = Date.now() / 1000;
       drawSmoke(fxT, pose.zoom);
-      drawBullets();
       drawSlashArc(fxT, pose.zoom);
       drawMeleeSparks(fxT, pose.zoom);
       // foreground rock formations — front pass: occlude the player + enemies
@@ -4349,6 +3484,7 @@ export class SurfaceScene extends Scene {
           shape: SMOKE_SHAPES[Math.floor(Math.random() * SMOKE_SHAPES.length)],
         });
       }
+      if (smokePuffs.length > MAX_SMOKE) smokePuffs.splice(0, smokePuffs.length - MAX_SMOKE);
     }
     function joyDownLogic(pid, cx, cy) {
       if (joy.active) return;
@@ -4626,6 +3762,64 @@ export class SurfaceScene extends Scene {
         }
       }
       wantAttack = false;
+      // Melee strike: damage on the active frame of the editor-timed swing (windup
+      // whiffable, recovery open), then clear the swing. Mirrors the editor's swing
+      // duration so visual + hitbox stay in lockstep.
+      const nowT = Date.now() / 1000;
+      if (meleeAttack >= 0) {
+        const mdur = meleeDur(meleeAttack);
+        const mprog = (nowT - meleeStart) / mdur;
+        if (!meleeStruck && mprog >= 0.45) {
+          meleeStruck = true;
+          const finisher = player.comboStep === MELEE_ATTACK_LIST.length - 1;
+          const dmgMult = finisher ? TUNING.MELEE_FINISH_MULT : 1;
+          let landed = false;
+          for (const e of enemies) {
+            if (e.dead) continue;
+            const ex = e.x - player.x;
+            if (facing * ex < -6) continue; // must be in front
+            if (Math.abs(ex) > TUNING.MELEE_REACH) continue;
+            if (Math.abs(e.y - player.y) > TUNING.MELEE_DEPTH) continue;
+            damageEnemy(
+              e,
+              curWeapon().dmg * dmgMult,
+              TUNING.MELEE_KNOCK * dmgMult,
+              finisher ? 3 : 1,
+            );
+            spawnMeleeSpark(e.x, e.y, 8); // impact burst at the contact point
+            landed = true;
+          }
+          if (landed) {
+            shakeTrauma = Math.min(1, shakeTrauma + TUNING.SHAKE_MELEE);
+            hitstopT = TUNING.HITSTOP;
+            // Bright crescent flashing along the swing path in front of the player.
+            const ax = player.x + facing * TUNING.MELEE_REACH * 0.55;
+            slashArc = {
+              pts: [
+                { wx: ax - facing * 2, depth: player.y, h: 1 },
+                { wx: ax, depth: player.y, h: 6 },
+                { wx: ax + facing * 2, depth: player.y, h: 11 },
+                { wx: ax, depth: player.y, h: 16 },
+                { wx: ax - facing * 2, depth: player.y, h: 20 },
+              ],
+              spawnT: nowT,
+              life: 0.13,
+            };
+          }
+          player.comboWindow = mdur * 0.6; // open the chain window
+        }
+        if (mprog >= 1) meleeAttack = -1;
+      }
+      // Reload completion: the editor draws the vent / cell-swap; combat owns the
+      // ammo refill timed to the matching reload duration.
+      if (reloading) {
+        const rw = curWeapon();
+        const vent = EDITOR_WEAPONS[rw.key] && EDITOR_WEAPONS[rw.key].reloadStyle === 'vent';
+        if (nowT - reloadStart >= (vent ? VENT_DUR : 1.0)) {
+          rw.ammo = rw.maxAmmo;
+          reloading = false;
+        }
+      }
       // Dynamic aim: rotate the gun toward the locked target, smoothly
       // lerped so it tracks without twitching. The aim angle is the
       // grip->chest vector in screen space (camera + bob independent),
@@ -4635,7 +3829,7 @@ export class SurfaceScene extends Scene {
       // muzzle flash / casing / bullet all exit along it.
       if (!w.melee) {
         const z = pose.zoom;
-        const at = WEAPON_DEFAULTS[w.key];
+        const at = EDITOR_TUNING[w.key];
         let targetAim = 0;
         // Only track the target while actually facing it. With the
         // player's back to the enemy the arm holds neutral (forward
@@ -4676,10 +3870,6 @@ export class SurfaceScene extends Scene {
 
       // cull dead enemies + advance bullets
       for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
-      for (let i = bullets.length - 1; i >= 0; i--) {
-        bullets[i].t += dt;
-        if (bullets[i].t > bullets[i].life) bullets.splice(i, 1);
-      }
       for (let i = meleeSparks.length - 1; i >= 0; i--) {
         if (t - meleeSparks[i].spawnT > meleeSparks[i].life) meleeSparks.splice(i, 1);
       }
