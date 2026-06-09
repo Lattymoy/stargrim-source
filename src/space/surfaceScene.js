@@ -144,15 +144,11 @@ export class SurfaceScene extends Scene {
       CORRIDOR_BOTTOM: 360, // near edge of the walkable floor
       // --- enemies ---
       ENEMY_HP: 30,
-      ENEMY_SPEED: 42, // world px/sec approach
       ENEMY_DRIFT: 26, // world px/sec idle drift speed (bullet-hell sentries)
       ENEMY_KEEP_DIST: 70, // sentries back away if the player is closer than this
       WARDEN_HP_MULT: 8, // warden hp = ENEMY_HP * this
       WARDEN_PHASE_DUR: 4.0, // seconds per danmaku phase (ring -> spread -> spiral)
       WARDEN_DRIFT: 14, // world px/sec the warden advances (slow, inexorable)
-      ENEMY_CONTACT_RANGE: 18, // how close before it can hit the player
-      ENEMY_DMG: 6, // damage per hit
-      ENEMY_HIT_CD: 0.8, // seconds between an enemy's hits
       // --- pickups ---
       PICKUP_RADIUS: 16,
       SALVAGE_VALUE: 25, // score per salvage cache collected
@@ -164,15 +160,9 @@ export class SurfaceScene extends Scene {
       PLAYER_HP: 100,
       // --- attacks ---
       RANGED_CD: 0.34, // sec between shots (semi-auto cadence)
-      // --- enemy telegraph FSM ---
-      ENEMY_WINDUP: 0.55, // tell duration before a strike
-      ENEMY_STRIKE: 0.16, // active hit frames
-      ENEMY_RECOVER: 0.6, // open punish window after a strike
-      ENEMY_AGGRO_RANGE: 150, // start approaching within this
-      ENEMY_LUNGE: 30, // px the enemy lunges in on the strike
+      // --- enemy stagger (poise break = punish window) ---
       ENEMY_POISE: 3, // light hits to stagger an enemy
       ENEMY_STAGGER_DUR: 0.7,
-      ENEMY_KNOCKBACK: 26, // px shoved on a hit
       // --- player poise ---
       PLAYER_STAGGER_DUR: 0.45,
       // --- melee feel ---
@@ -617,6 +607,7 @@ export class SurfaceScene extends Scene {
 
     function makeEnemy(ex, ey, roomIdx, kind = 'sentry') {
       const hp = kind === 'warden' ? TUNING.ENEMY_HP * TUNING.WARDEN_HP_MULT : TUNING.ENEMY_HP;
+      const danger = dungeon.rooms[roomIdx]?.danger || 0;
       return {
         x: ex,
         y: ey,
@@ -624,8 +615,13 @@ export class SurfaceScene extends Scene {
         maxHp: hp,
         dead: false,
         kind, // 'sentry' | 'warden'
+        tier: danger < 0.4 ? 0 : danger < 0.75 ? 1 : 2, // matches the danmaku tier hue
         roomIdx, // which nest this enemy belongs to (-1 = free)
-        state: 'approach', // approach | windup | strike | recover | stagger
+        dormant: true, // inert until its room wakes (entry or being hit)
+        alertT: 0, // >0: the wake ring + flash is playing
+        hitT: 0, // >0: white hit-flash is playing
+        bobPh: Math.random() * Math.PI * 2, // idle bob phase offset
+        state: 'approach', // approach | stagger (legacy windup/strike kept for melee types)
         stateT: 0,
         struck: false,
         poise: kind === 'warden' ? TUNING.ENEMY_POISE * 4 : TUNING.ENEMY_POISE,
@@ -637,6 +633,18 @@ export class SurfaceScene extends Scene {
         phaseT: 0,
         emit: { fireT: 0.8, spin: 0 },
       };
+    }
+    // Wake every enemy in a room (entered, or one of them was hit). The nest
+    // runtime activates with them so the danmaku starts.
+    function wakeRoom(roomIdx) {
+      const rt = bh.rooms[roomIdx];
+      if (rt && !rt.cleared && !rt.active) rt.active = true;
+      if (rt) rt.fireT = Math.max(rt.fireT, 0.5); // grace before the first volley
+      for (const e of enemies) {
+        if (e.roomIdx !== roomIdx || e.dead || !e.dormant) continue;
+        e.dormant = false;
+        e.alertT = 0.45;
+      }
     }
     // Seed every non-spawn room with a danger-scaled pack of enemies, placed on
     // floor tiles inside the room. Called once at scene setup.
@@ -748,9 +756,13 @@ export class SurfaceScene extends Scene {
     }
 
     // apply a hit to an enemy: damage, knockback, poise -> stagger, death + drop
+    const corpses = []; // {x, y, tier, kind, face, t} - brief death fade
     function damageEnemy(e, dmg, knock, poiseDmg) {
       if (e.dead) return;
       e.hp -= dmg;
+      e.hitT = 0.1; // white hit-flash
+      // Shooting a sleeping nest wakes the whole room - rooms answer.
+      if (e.dormant) wakeRoom(e.roomIdx);
       const away = e.x >= player.x ? 1 : -1;
       e.kbx = (e.kbx || 0) + away * knock;
       e.poise = (e.poise == null ? TUNING.ENEMY_POISE : e.poise) - (poiseDmg || 0);
@@ -761,6 +773,7 @@ export class SurfaceScene extends Scene {
       }
       if (e.hp <= 0) {
         e.dead = true;
+        corpses.push({ x: e.x, y: e.y, tier: e.tier, kind: e.kind, face: e.face, t: 0 });
         spawnDustPuff(e.x, e.y);
         if (Math.random() < 0.4) dropPickup(e.x, e.y); // hp drip (no estus anymore)
       }
@@ -786,7 +799,7 @@ export class SurfaceScene extends Scene {
       let best = null,
         bestD = Infinity;
       for (const e of enemies) {
-        if (e.dead) continue;
+        if (e.dead || e.dormant) continue; // sleeping rooms aren't auto-pulled
         const dx = e.x - player.x;
         const dy = e.y - player.y;
         const d = Math.sqrt(dx * dx + dy * dy);
@@ -3434,87 +3447,138 @@ export class SurfaceScene extends Scene {
       );
     }
 
+    // ── Sentry tiers: the body telegraphs the threat. Each tier wears its
+    // danmaku hue (amber spread / magenta ring / cyan spiral) with a distinct
+    // silhouette, so players read a room's pattern from the enemies in it.
+    //   tier 0  SPITTER  - squat, wide, single amber eye slit
+    //   tier 1  WEAVER   - slender, antenna, twin magenta eyes
+    //   tier 2  HUSK     - armored shoulder slabs, cyan core (mini-warden cue)
+    // Lifecycle: dormant = dim huddle (no glow, no bob); waking = expanding
+    // alert ring + flash; hit = white flash; stagger = dim (punish window).
+    const SENTRY_TIERS = [
+      { body: '#6e4623', trim: '#8d5e30', glow: '#ffb84a', dim: '#3a2a18' },
+      { body: '#632c57', trim: '#824073', glow: '#f06ad8', dim: '#342030' },
+      { body: '#2d5a66', trim: '#3f7886', glow: '#6fe0f0', dim: '#1d3138' },
+    ];
+    function drawSentry(e, z) {
+      const tier = SENTRY_TIERS[e.tier] || SENTRY_TIERS[0];
+      const x = sx(e.x),
+        feet = sy(e.y);
+      const stag = e.state === 'stagger';
+      const dorm = e.dormant;
+      // silhouette dims per tier; dormant huddles (squashed, no bob)
+      let bw, bh2;
+      if (e.tier === 0) {
+        bw = 8 * z;
+        bh2 = 9 * z;
+      } else if (e.tier === 1) {
+        bw = 5 * z;
+        bh2 = 14 * z;
+      } else {
+        bw = 7 * z;
+        bh2 = 12 * z;
+      }
+      if (dorm) bh2 *= 0.72;
+      const bob = dorm ? 0 : Math.sin(Date.now() / 380 + e.bobPh) * 1.2;
+      const by = Math.round(feet - bh2 + bob);
+      const bx = Math.round(x - bw / 2);
+      drawShadow(x, feet, bw * 0.7);
+      // dark outline mass so the silhouette pops off the floor (warden lesson)
+      ctx.fillStyle = '#05080c';
+      ctx.fillRect(bx - 2, by - 2, Math.round(bw) + 4, Math.round(bh2) + 2);
+      // body two-tone
+      const bodyCol = dorm ? tier.dim : stag ? tier.dim : tier.body;
+      const trimCol = dorm ? tier.dim : stag ? tier.body : tier.trim;
+      ctx.fillStyle = bodyCol;
+      ctx.fillRect(bx, by, Math.round(bw), Math.round(bh2));
+      ctx.fillStyle = trimCol;
+      ctx.fillRect(bx, by, Math.round(bw), Math.round(bh2 * 0.38)); // lit crown band
+      // tier features
+      const dir = e.face || (player.x >= e.x ? 1 : -1);
+      if (e.tier === 0) {
+        // wide eye slit across the crown
+        if (!dorm) {
+          ctx.fillStyle = tier.glow;
+          ctx.fillRect(bx + 2, by + Math.round(2 * z), Math.round(bw) - 4, 2);
+        }
+      } else if (e.tier === 1) {
+        // antenna nub + twin eyes
+        ctx.fillStyle = trimCol;
+        ctx.fillRect(Math.round(x - 1), by - Math.round(3 * z), 2, Math.round(3 * z));
+        if (!dorm) {
+          ctx.fillStyle = tier.glow;
+          const ey = by + Math.round(3 * z);
+          ctx.fillRect(Math.round(x - 2 + (dir > 0 ? 1 : -1)), ey, 2, 2);
+          ctx.fillRect(Math.round(x + 1 + (dir > 0 ? 1 : -1)), ey, 2, 2);
+        }
+      } else {
+        // shoulder slabs (the warden's armor language, scaled down)
+        ctx.fillStyle = dorm ? tier.dim : '#0e1a20';
+        ctx.fillRect(bx - 2, by + Math.round(2 * z), Math.round(bw) + 4, Math.round(3 * z));
+        if (!dorm) {
+          // small core glow at the chest
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.8;
+          ctx.fillStyle = tier.glow;
+          ctx.fillRect(Math.round(x - 2), by + Math.round(bh2 * 0.45), 4, 4);
+          ctx.restore();
+        }
+      }
+      // hit flash: whole body whites out for a beat
+      if (e.hitT > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, e.hitT / 0.1) * 0.8;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx - 2, by - 2, Math.round(bw) + 4, Math.round(bh2) + 2);
+        ctx.restore();
+      }
+      // alert ring: expanding hue ring as the room wakes
+      if (e.alertT > 0) {
+        const ap = 1 - e.alertT / 0.45;
+        ctx.save();
+        ctx.globalAlpha = (1 - ap) * 0.9;
+        ctx.strokeStyle = tier.glow;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, feet - bh2 * 0.5, 6 + ap * 18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // hp bar - only once engaged and damaged
+      if (!dorm && e.hp < e.maxHp) {
+        const frac = Math.max(0, e.hp / e.maxHp);
+        const hbw = Math.round(bw) + 4;
+        const hy = by - 7;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(Math.round(x - hbw / 2), hy, hbw, 4);
+        ctx.fillStyle = frac > 0.4 ? tier.glow : '#e2a555';
+        ctx.fillRect(Math.round(x - hbw / 2) + 1, hy + 1, Math.round((hbw - 2) * frac), 2);
+      }
+    }
+
+    // Brief death fade: the sentry's mass collapses + dissolves where it fell.
+    function drawCorpse(c) {
+      const tier = SENTRY_TIERS[c.tier] || SENTRY_TIERS[0];
+      const p = Math.min(1, c.t / 0.3);
+      const x = sx(c.x),
+        feet = sy(c.y);
+      const bw = (c.kind === 'warden' ? 12 : 7) * TUNING.ZOOM;
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.8;
+      ctx.fillStyle = tier.dim;
+      const ch = Math.max(2, Math.round(5 * TUNING.ZOOM * (1 - p)));
+      ctx.fillRect(Math.round(x - bw / 2), Math.round(feet - ch), Math.round(bw), ch);
+      ctx.restore();
+    }
+
     function drawEnemy(e) {
       const z = TUNING.ZOOM;
       if (e.kind === 'warden') {
         drawWarden(e, z);
         return;
       }
-      const st = e.state || 'approach';
-      // Telegraph tells: rear back + a filling warning bar through the windup,
-      // a white flash + forward lunge on the strike, dim through recover/stagger
-      // (your punish window). Without these the windup is invisible = unfair.
-      let lean = 0,
-        flash = 0,
-        dim = false,
-        windP = 0;
-      if (st === 'windup') {
-        windP = Math.min(1, e.stateT / TUNING.ENEMY_WINDUP);
-        lean = -e.face * (2 + 4 * windP);
-        flash = 0.2 + 0.5 * windP;
-      } else if (st === 'strike') {
-        lean = e.face * 3;
-        flash = 1;
-      } else if (st === 'recover') {
-        dim = true;
-      } else if (st === 'stagger') {
-        dim = true;
-        lean = -e.face * 2;
-      }
-      const x = sx(e.x + lean),
-        feet = sy(e.y);
-      const bw = 6 * z,
-        bh = 13 * z;
-      drawShadow(sx(e.x), feet, bw * 0.7);
-      const bx = Math.round(x - bw / 2),
-        by = Math.round(feet - bh);
-      ctx.fillStyle = dim ? '#4a2023' : '#7a2f33';
-      ctx.fillRect(bx, by, bw, bh - 5 * z);
-      const hs = 5 * z;
-      const hx = Math.round(x - hs / 2),
-        hy = Math.round(feet - bh - hs + 2);
-      ctx.fillStyle = dim ? '#5e272b' : '#9a3d42';
-      ctx.fillRect(hx, hy, hs, hs);
-      // eyes (face the player)
-      ctx.fillStyle = st === 'stagger' ? '#7a6a55' : '#ffd2a0';
-      const dir = e.face || (player.x >= e.x ? 1 : -1);
-      ctx.fillRect(
-        Math.round(x - hs / 2 + (dir > 0 ? hs - 4 : 1)),
-        Math.round(feet - bh - hs + 4),
-        3,
-        3,
-      );
-      // telegraph flash overlay
-      if (flash > 0) {
-        ctx.save();
-        ctx.globalAlpha = flash * 0.55;
-        ctx.fillStyle = st === 'strike' ? '#ffffff' : '#ffd24a';
-        ctx.fillRect(bx, by, bw, bh - 5 * z);
-        ctx.fillRect(hx, hy, hs, hs);
-        ctx.restore();
-      }
-      // windup warning bar — fills as the strike approaches
-      if (st === 'windup') {
-        const wbw = bw + 6;
-        const wx = Math.round(x - wbw / 2),
-          wy = Math.round(feet - bh - hs - 12);
-        ctx.fillStyle = '#3a1414';
-        ctx.fillRect(wx, wy, wbw, 3);
-        ctx.fillStyle = windP > 0.7 ? '#ff5a4a' : '#ffd24a';
-        ctx.fillRect(wx, wy, Math.round(wbw * windP), 3);
-      }
-      // hp bar
-      const frac = Math.max(0, e.hp / e.maxHp);
-      const hbw = bw + 4;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(Math.round(x - hbw / 2), Math.round(feet - bh - hs - 6), hbw, 4);
-      ctx.fillStyle = frac > 0.4 ? '#6fd66f' : '#e2a555';
-      ctx.fillRect(
-        Math.round(x - hbw / 2) + 1,
-        Math.round(feet - bh - hs - 6) + 1,
-        Math.round((hbw - 2) * frac),
-        2,
-      );
+      drawSentry(e, z);
     }
 
     function drawPickup(p) {
@@ -3675,6 +3739,7 @@ export class SurfaceScene extends Scene {
       drawArena();
       drawExit(); // extraction objective sits on the floor, behind actors
       // pickups sit on the floor, behind actors
+      for (const c of corpses) drawCorpse(c); // death fades, on the floor
       for (const p of pickups) drawPickup(p);
       drawParticles(); // dust + speed-lines on the floor, behind actors
       // depth-sort actors (player + enemies) back-to-front by corridor Y
@@ -4027,11 +4092,17 @@ export class SurfaceScene extends Scene {
       player.renderFacing += (player.targetFacingDir - player.renderFacing) * fl;
       facing = player.renderFacing > 0 ? 1 : -1;
 
-      // Nest activation: which room is the player in? Activate it (wakes its
-      // enemies as emitters + starts the danmaku).
+      // Nest activation: which room is the player in? Activate it + wake its
+      // pack (alert flash) on the rising edge.
       {
         const pt = worldToTile(player.x, player.y);
         updateRoomActivation(bh, pt.tx, pt.ty);
+        for (let ri = 0; ri < bh.rooms.length; ri++) {
+          if (bh.rooms[ri].active && !bh.rooms[ri].woke) {
+            bh.rooms[ri].woke = true;
+            wakeRoom(ri);
+          }
+        }
       }
 
       // enemy AI — approach, telegraph (windup), strike, recover. Damage lands
@@ -4039,11 +4110,14 @@ export class SurfaceScene extends Scene {
       // recovery is your punish window.
       for (const e of enemies) {
         if (e.dead) continue;
+        if (e.alertT > 0) e.alertT -= dt;
+        if (e.hitT > 0) e.hitT -= dt;
         if (e.kbx) {
           e.x += e.kbx * dt;
           e.kbx *= Math.pow(0.0015, dt);
           if (Math.abs(e.kbx) < 1) e.kbx = 0;
         }
+        if (e.dormant) continue; // inert until the room wakes
         const dx = player.x - e.x,
           dy = player.y - e.y;
         e.face = dx >= 0 ? 1 : -1;
@@ -4228,8 +4302,12 @@ export class SurfaceScene extends Scene {
         emitterPoints,
       );
 
-      // cull dead enemies
+      // cull dead enemies; corpses fade out briefly
       for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
+      for (let i = corpses.length - 1; i >= 0; i--) {
+        corpses[i].t += dt;
+        if (corpses[i].t > 0.3) corpses.splice(i, 1);
+      }
       for (let i = meleeSparks.length - 1; i >= 0; i--) {
         if (t - meleeSparks[i].spawnT > meleeSparks[i].life) meleeSparks.splice(i, 1);
       }

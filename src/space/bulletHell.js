@@ -60,6 +60,7 @@ export function initRooms(bh, rooms) {
       pattern,
       active: false,
       cleared: i === 0, // spawn room starts clear
+      woke: false, // the scene wakes the pack (alert flash) on the activation edge
       fireT: 0,
       spin: Math.random() * 360,
     };
