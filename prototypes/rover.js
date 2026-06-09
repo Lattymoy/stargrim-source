@@ -749,3 +749,89 @@ export function renderRoverSprite(buf, faces, C, o) {
   }
   g.putImageData(id, 0, 0);
 }
+
+// ── WALKER: the buggy's transformed bipedal mech form ──
+// Same face format as buildRover, so renderRoverSprite / renderRoverShadow draw it unchanged.
+// Rebuilt per frame: the legs articulate from walk phase (hip -> knee -> foot with stride, lift,
+// and a forward knee bend), the arms counter-swing, and the torso bobs with the gait. pose:
+// { phase (advances with distance travelled), mov (0..1, fades the stride so it stands at rest) }.
+export function buildWalker(C, pose) {
+  const faces = [];
+  function face(pts, base, n) {
+    faces.push({ p: pts, b: base, n, w: null });
+  }
+  function box(x0, x1, y0, y1, z0, z1, top, side, bot) {
+    bot = bot || side;
+    const c = [
+      [x0, y0, z0],
+      [x1, y0, z0],
+      [x1, y1, z0],
+      [x0, y1, z0],
+      [x0, y0, z1],
+      [x1, y0, z1],
+      [x1, y1, z1],
+      [x0, y1, z1],
+    ];
+    face([c[4], c[5], c[6], c[7]], top, [0, 0, 1]);
+    face([c[3], c[2], c[1], c[0]], bot, [0, 0, -1]);
+    face([c[1], c[2], c[6], c[5]], side, [1, 0, 0]);
+    face([c[0], c[4], c[7], c[3]], side, [-1, 0, 0]);
+    face([c[3], c[7], c[6], c[2]], side, [0, 1, 0]);
+    face([c[0], c[1], c[5], c[4]], side, [0, -1, 0]);
+  }
+  // chunky limb segment: an axis-aligned box stretched between two joints
+  function seg(a, b, th, top, side) {
+    box(
+      Math.min(a[0], b[0]) - th / 2,
+      Math.max(a[0], b[0]) + th / 2,
+      Math.min(a[1], b[1]) - th / 2,
+      Math.max(a[1], b[1]) + th / 2,
+      Math.min(a[2], b[2]),
+      Math.max(a[2], b[2]) + th * 0.4,
+      top,
+      side,
+    );
+  }
+  const ph = pose.phase || 0;
+  const mov = pose.mov || 0;
+  const bob = Math.abs(Math.sin(ph)) * 0.6 * mov;
+  const tz = 9.0 + bob; // torso bottom height (legs reach the ground beneath it)
+  // ── legs: stride along X, lift on the swing half, knee bent forward ──
+  const STR = 4.4 * mov;
+  for (const side of [1, -1]) {
+    const phl = ph + (side > 0 ? 0 : Math.PI);
+    const hip = [0, side * 2.4, tz + 0.8];
+    const fx = Math.cos(phl) * STR;
+    const lift = Math.max(0, Math.sin(phl)) * 2.2 * mov;
+    const foot = [fx, side * 2.9, lift];
+    const knee = [(hip[0] + foot[0]) / 2 + 1.5, side * 2.65, (hip[2] + foot[2]) / 2 + 0.5];
+    seg(hip, knee, 1.7, C.frame, C.frameD); // thigh
+    seg(knee, foot, 1.4, C.frame, C.frameD); // shin
+    // foot pad (toe forward)
+    box(foot[0] - 1.5, foot[0] + 2.3, foot[1] - 1.3, foot[1] + 1.3, foot[2], foot[2] + 1.1, C.gun, C.tire);
+  }
+  // ── torso: hull block + chest accent plate + rear pack ──
+  box(-2.8, 2.8, -3.0, 3.0, tz, tz + 5.6, C.hullT, C.hullT, C.gunD);
+  box(2.6, 3.3, -2.2, 2.2, tz + 1.2, tz + 4.6, C.hullB, C.hullD); // chest plate (faces +X = forward)
+  box(-3.6, -2.7, -2.4, 2.4, tz + 0.8, tz + 5.0, C.gun, C.gunD); // power pack
+  // shoulder pauldrons
+  box(-1.4, 1.4, 3.0, 4.2, tz + 4.0, tz + 5.9, C.hullB, C.hullD);
+  box(-1.4, 1.4, -4.2, -3.0, tz + 4.0, tz + 5.9, C.hullB, C.hullD);
+  // ── arms: counter-swing to the legs, hanging from the pauldrons ──
+  for (const side of [1, -1]) {
+    const pha = ph + (side > 0 ? Math.PI : 0); // opposite the same-side leg
+    const ax = Math.cos(pha) * 1.6 * mov;
+    const sh = [0, side * 3.6, tz + 4.6];
+    const hand = [ax, side * 3.6, tz + 0.2];
+    seg(sh, hand, 1.25, C.frame, C.frameD);
+    box(hand[0] - 0.8, hand[0] + 0.9, hand[1] - 0.8, hand[1] + 0.8, hand[2] - 0.9, hand[2] + 0.3, C.gunD, C.gunD); // fist
+  }
+  // ── head: sensor block with a forward visor ──
+  box(-1.2, 1.5, -1.5, 1.5, tz + 5.9, tz + 8.4, C.hullT, C.gun, C.gunD);
+  box(1.4, 1.75, -1.1, 1.1, tz + 6.6, tz + 7.7, C.glass, C.glass); // visor strip (forward)
+  box(-0.5, 0.5, -0.3, 0.3, tz + 8.4, tz + 9.2, C.gunD, C.gunD); // antenna stub
+  // uniform scale-up: the mech stands a head taller than the buggy is long is wide
+  const K = 1.25;
+  for (const f of faces) f.p = f.p.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
+  return faces;
+}
