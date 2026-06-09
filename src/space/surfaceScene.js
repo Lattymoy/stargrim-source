@@ -17,7 +17,6 @@
 
 import { Scene } from '../game/Scene.js';
 import { init, setState, createDefaultPose } from '../crew-rig.mjs';
-import { Sfx } from '../starfarer/synth.js';
 import { drawOutfit } from '../starfarer/outfits.js';
 import {
   WEAPONS as EDITOR_WEAPONS,
@@ -31,7 +30,7 @@ import {
   meleeDur,
   setLoadout,
 } from '../starfarer/weapons.js';
-import { generateDungeon, TILE_WALL } from './dungeonGen.js';
+import { generateDungeon, TILE_WALL, tileLOS } from './dungeonGen.js';
 import { bakeDungeon } from './dungeonRender.js';
 import {
   createBulletHell,
@@ -103,20 +102,6 @@ export class SurfaceScene extends Scene {
         actorFXCtx.imageSmoothingEnabled = false;
       }
     }
-    // ghost layer for the dodge afterimage (player rendered alone, then tinted)
-    let ghostFX = null,
-      ghostFXCtx = null;
-    function ensureGhostFX() {
-      if (!ghostFX) {
-        ghostFX = document.createElement('canvas');
-        ghostFXCtx = ghostFX.getContext('2d');
-      }
-      if (ghostFX.width !== canvasMain.width || ghostFX.height !== canvasMain.height) {
-        ghostFX.width = canvasMain.width;
-        ghostFX.height = canvasMain.height;
-        ghostFXCtx.imageSmoothingEnabled = false;
-      }
-    }
 
     const TUNING = {
       // --- movement feel ---
@@ -169,8 +154,6 @@ export class SurfaceScene extends Scene {
       ENEMY_CONTACT_RANGE: 18, // how close before it can hit the player
       ENEMY_DMG: 6, // damage per hit
       ENEMY_HIT_CD: 0.8, // seconds between an enemy's hits
-      SPAWN_INTERVAL: 2.0, // seconds between spawns
-      MAX_ENEMIES: 5,
       // --- pickups ---
       PICKUP_RADIUS: 16,
       SALVAGE_VALUE: 25, // score per salvage cache collected
@@ -178,27 +161,10 @@ export class SurfaceScene extends Scene {
       EXTRACT_HOLD: 2.0, // seconds to hold the zone to extract
       RESOLVE_HOLD: 3.0, // seconds a win/lose banner shows before the run resets
       HEAL_AMOUNT: 42,
-      AMMO_AMOUNT: 8,
       // --- player ---
       PLAYER_HP: 100,
-      // --- stamina + dodge-roll (souls-lite) ---
-      STAMINA_MAX: 100,
-      STAMINA_REGEN: 60, // per sec, once regen resumes
-      STAMINA_REGEN_DELAY: 0.45, // sec pause after a spend before regen
-      DODGE_COST: 34, // ~3 rolls before empty
-      DODGE_DUR: 0.34, // total roll time (sec)
-      DODGE_IFRAME: 0.16, // invulnerable from 0..this into the roll
-      DODGE_PEAK: 360, // launch speed px/s, eases to 0 over DODGE_DUR
-      DODGE_EASE: 1.7, // >1 front-loads the burst (snappier dash feel)
-      DODGE_BACKSTEP: 1, // neutral dodge = backstep away from facing
-      SWIPE_VEL: 1300, // joystick flick speed (client px/s) that triggers a dodge
       // --- attacks ---
       RANGED_CD: 0.34, // sec between shots (semi-auto cadence)
-      ATTACK_BUFFER: 0.22, // sec a queued press survives into recovery
-      // --- heal (estus) ---
-      HEAL_CHARGES: 3,
-      HEAL_DUR: 1.05, // committed heal time (sec); interrupted if hit
-      HEAL_TICK_AT: 0.7, // fraction of HEAL_DUR when hp is granted
       // --- enemy telegraph FSM ---
       ENEMY_WINDUP: 0.55, // tell duration before a strike
       ENEMY_STRIKE: 0.16, // active hit frames
@@ -211,6 +177,8 @@ export class SurfaceScene extends Scene {
       // --- player poise ---
       PLAYER_STAGGER_DUR: 0.45,
       // --- melee feel ---
+      MELEE_SWAP_IN: 26, // enemy closer than this -> the machete comes out (auto)
+      MELEE_SWAP_OUT: 48, // nearest enemy beyond this -> back to the gun (hysteresis)
       MELEE_REACH: 30, // px in front the blade arc reaches
       MELEE_DEPTH: 16, // +/- depth band the arc covers
       MELEE_KNOCK: 22, // base px knockback per hit
@@ -566,23 +534,13 @@ export class SurfaceScene extends Scene {
       hp: TUNING.PLAYER_HP,
       attackCd: 0, // time until next attack allowed
       attackAnimT: -1, // >=0 while a melee/fire flash plays
-      // --- combat FSM + stamina (souls-lite core) ---
-      state: 'free', // 'free' | 'dodge' (more states added per increment)
-      stamina: TUNING.STAMINA_MAX,
-      staminaRegenT: 0, // regen pause countdown after a spend
-      invuln: false, // true during the dodge i-frame window
-      dodgeT: 0, // elapsed roll time
-      dodgeX: 0, // committed roll direction (world)
-      dodgeY: 0,
+      // --- combat FSM ---
+      state: 'free', // 'free' | 'hurt' (+ 'dead' at run end)
+      invuln: false, // post-hit mercy frames (true through the hurt stagger)
       stateT: 0, // generic timer for the current state (heal/hurt)
-      healCharges: TUNING.HEAL_CHARGES,
-      healed: false, // hp granted this heal yet
-      attackBufT: 0, // >0 = a queued attack press is alive
       comboStep: 0, // melee combo index
       comboWindow: 0, // >0 = chain window open after a swing
     };
-    // dodge afterimage trail (world positions during a roll, newest last)
-    const dodgeTrail = [];
 
     const enemies = []; // {x, y, hp, hitCd, dead}
     const pickups = []; // {x, y, type:'hp'|'ammo'}
@@ -726,8 +684,7 @@ export class SurfaceScene extends Scene {
     }
 
     function dropPickup(x, y, forceType) {
-      const type = forceType || (Math.random() < 0.5 ? 'hp' : 'ammo');
-      pickups.push({ x, y, type });
+      pickups.push({ x, y, type: forceType || 'hp' });
     }
 
     // apply a hit to an enemy: damage, knockback, poise -> stagger, death + drop
@@ -744,7 +701,8 @@ export class SurfaceScene extends Scene {
       }
       if (e.hp <= 0) {
         e.dead = true;
-        dropPickup(e.x, e.y);
+        spawnDustPuff(e.x, e.y);
+        if (Math.random() < 0.4) dropPickup(e.x, e.y); // hp drip (no estus anymore)
       }
     }
     // damage the player from an enemy strike (knockback + stagger, interrupts heal)
@@ -754,7 +712,7 @@ export class SurfaceScene extends Scene {
       shakeTrauma = Math.min(1, shakeTrauma + 0.5);
       hitstopT = Math.max(hitstopT, 0.04);
       meleeAttack = -1; // a hit interrupts your swing
-      if (player.state === 'heal' || player.state === 'free') {
+      if (player.state === 'free') {
         player.state = 'hurt';
         player.stateT = 0;
         player.vx = fromFace * 70;
@@ -765,7 +723,7 @@ export class SurfaceScene extends Scene {
     // =========================================================
     // Combat - auto target + attack
     // =========================================================
-    function nearestEnemyInRange(range) {
+    function nearestEnemyInRange(range, needLOS) {
       let best = null,
         bestD = Infinity;
       for (const e of enemies) {
@@ -773,10 +731,21 @@ export class SurfaceScene extends Scene {
         const dx = e.x - player.x;
         const dy = e.y - player.y;
         const d = Math.sqrt(dx * dx + dy * dy);
-        if (d <= range && d < bestD) {
-          bestD = d;
-          best = e;
-        }
+        if (d > range || d >= bestD) continue;
+        // Line of sight: never target (or shoot) through walls.
+        if (
+          needLOS &&
+          !tileLOS(
+            dungeon.tiles,
+            player.x / TILE_SIZE,
+            (player.y - DUNGEON_OFFSET_Y) / TILE_SIZE,
+            e.x / TILE_SIZE,
+            (e.y - DUNGEON_OFFSET_Y) / TILE_SIZE,
+          )
+        )
+          continue;
+        bestD = d;
+        best = e;
       }
       return best ? { e: best, d: bestD } : null;
     }
@@ -3651,49 +3620,14 @@ export class SurfaceScene extends Scene {
         _k = SURF_LIGHT.dusk;
       ensureActorFX();
       actorFXCtx.clearRect(0, 0, canvasMain.width, canvasMain.height);
-      // Dodge afterimage: render the player ALONE to the ghost layer first (one
-      // draw, so melee/trail side effects don't double-fire), reuse that bitmap for
-      // the solid actor pass, then tint it cyan + blit it along the roll path.
-      const doGhost = player.state === 'dodge' && dodgeTrail.length > 1;
-      if (doGhost) {
-        ensureGhostFX();
-        ghostFXCtx.clearRect(0, 0, canvasMain.width, canvasMain.height);
-        canvas = ghostFX;
-        ctx = ghostFXCtx;
-        drawPlayer();
-        canvas = canvasMain;
-        ctx = ctxMain;
-      }
       canvas = actorFX;
       ctx = actorFXCtx; // redirect the rig + direct draws to the offscreen layer
       for (const a of actors) {
         if (a.kind === 'e') drawEnemy(a.e);
-        else if (doGhost)
-          actorFXCtx.drawImage(ghostFX, 0, 0); // reuse the player render
         else drawPlayer();
       }
       canvas = canvasMain;
       ctx = ctxMain; // back to the on-screen canvas (still inside the shake translate)
-      if (doGhost) {
-        // tint the player silhouette cyan, then additively blit it at the recent
-        // roll positions, oldest faintest — an energetic i-frame streak.
-        ghostFXCtx.save();
-        ghostFXCtx.globalCompositeOperation = 'source-atop';
-        ghostFXCtx.fillStyle = 'rgba(125,232,243,0.92)';
-        ghostFXCtx.fillRect(0, 0, ghostFX.width, ghostFX.height);
-        ghostFXCtx.restore();
-        const curSX = sx(player.x),
-          curSY = sy(player.y);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < dodgeTrail.length - 1; i++) {
-          const g = dodgeTrail[i];
-          ctx.globalAlpha = ((i + 1) / dodgeTrail.length) * 0.5;
-          ctx.drawImage(ghostFX, sx(g.x) - curSX, sy(g.y) - curSY);
-        }
-        ctx.restore();
-        ctx.globalAlpha = 1;
-      }
       ctx.filter =
         _d > 0.985 && _k < 0.015
           ? 'none' // full daylight: no tint, no filter cost
@@ -3752,60 +3686,19 @@ export class SurfaceScene extends Scene {
       nx: 0,
       ny: 0,
       mag: 0,
-      prevX: 0,
-      prevY: 0,
-      prevT: 0,
-      swipeArmed: true,
     };
 
     // ── Joystick input (the prototype's joyZone handlers, routed from the
     // runtime). Client coords + scene dpr; the runtime canvas fills the
     // viewport so client maps to buffer by dpr. joy state lives in the body.
-    // ── combat input entry points (driven by dedicated buttons) ──
-    let wantAttack = false; // ATTACK pressed this/last frame (buffered)
-    function inputAttack() {
-      wantAttack = true;
-      player.attackBufT = TUNING.ATTACK_BUFFER;
-    }
-    function inputDodge() {
-      // direction off the joystick if it's pushed, else backstep away from facing
-      if (joy.active && Math.hypot(joy.nx, joy.ny) > 0.25) tryDodge(joy.nx, joy.ny);
-      else tryDodge(-facing * TUNING.DODGE_BACKSTEP, 0);
-    }
-    function inputHeal() {
-      if (player.state !== 'free') return;
-      if (player.healCharges <= 0) return;
-      if (player.hp >= TUNING.PLAYER_HP) return;
-      player.state = 'heal';
-      player.stateT = 0;
-      player.healed = false;
-      player.healCharges -= 1;
-      Sfx.reload();
-    }
     // ── dodge-roll ──
-    function tryDodge(sdx, sdy) {
-      if (player.state !== 'free') return; // already rolling / busy
-      if (player.stamina < TUNING.DODGE_COST) return; // empty stamina = nothing happens
-      const m = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
-      player.dodgeX = sdx / m; // screen +x -> world +x, screen +y -> +depth (matches the stick)
-      player.dodgeY = sdy / m;
-      player.state = 'dodge';
-      player.dodgeT = 0;
-      player.stamina -= TUNING.DODGE_COST;
-      player.staminaRegenT = TUNING.STAMINA_REGEN_DELAY;
-      player.comboStep = 0;
-      player.comboWindow = 0;
-      meleeAttack = -1; // a roll cancels a swing in progress
-      dodgeTrail.length = 0;
-      spawnDodgeDust();
-      shakeTrauma = Math.min(1, shakeTrauma + 0.16);
-    }
-    function spawnDodgeDust() {
+    // Dust burst at a world point - kill feedback when an enemy drops.
+    function spawnDustPuff(wx, depth) {
       const now = Date.now() / 1000;
       for (let i = 0; i < 4; i++) {
         smokePuffs.push({
-          wx: player.x - player.dodgeX * 4 + (Math.random() - 0.5) * 6,
-          depth: player.y - player.dodgeY * 3 + (Math.random() - 0.5) * 3,
+          wx: wx + (Math.random() - 0.5) * 8,
+          depth: depth + (Math.random() - 0.5) * 4,
           h: 1 + Math.random() * 2,
           spawnT: now,
           life: 0.28 + Math.random() * 0.16,
@@ -3823,30 +3716,10 @@ export class SurfaceScene extends Scene {
       joy.startY = cy;
       joy.curX = cx;
       joy.curY = cy;
-      joy.prevX = cx;
-      joy.prevY = cy;
-      joy.prevT = Date.now();
-      joy.swipeArmed = true;
       updateJoyOutput();
     }
     function joyMoveLogic(pid, cx, cy) {
       if (!joy.active || pid !== joy.pointerId) return;
-      // Swipe-to-dodge: a fast flick of the movement stick rolls in the flick
-      // direction (one per press; re-armed on the next pointer-down). A slow
-      // drag stays under the threshold and just moves.
-      const now = Date.now();
-      const sdt = (now - joy.prevT) / 1000;
-      if (joy.swipeArmed && sdt > 0) {
-        const vx = (cx - joy.prevX) / sdt;
-        const vy = (cy - joy.prevY) / sdt;
-        if (Math.hypot(vx, vy) > TUNING.SWIPE_VEL) {
-          tryDodge(vx, vy); // tryDodge normalizes the direction
-          joy.swipeArmed = false;
-        }
-      }
-      joy.prevX = cx;
-      joy.prevY = cy;
-      joy.prevT = now;
       joy.curX = cx;
       joy.curY = cy;
       updateJoyOutput();
@@ -3933,9 +3806,6 @@ export class SurfaceScene extends Scene {
           SURF_LIGHT.kind = k; // re-themes the dungeon bake on the next frame
         },
       }),
-      attack: inputAttack,
-      dodge: inputDodge,
-      heal: inputHeal,
       isArrivedFromFlight: () => arrivedFromFlight,
       bindControls: (els) => {
         ctrlEls = els;
@@ -3972,47 +3842,19 @@ export class SurfaceScene extends Scene {
         render();
         return;
       }
-      // stamina regen — pauses briefly after a spend, then refills.
-      if (player.staminaRegenT > 0) player.staminaRegenT -= dt;
-      else if (player.stamina < TUNING.STAMINA_MAX)
-        player.stamina = Math.min(TUNING.STAMINA_MAX, player.stamina + TUNING.STAMINA_REGEN * dt);
 
-      // committed states: heal grants hp partway through; hurt is a brief stun.
-      if (player.state === 'heal') {
-        player.stateT += dt;
-        if (!player.healed && player.stateT >= TUNING.HEAL_DUR * TUNING.HEAL_TICK_AT) {
-          player.hp = Math.min(TUNING.PLAYER_HP, player.hp + TUNING.HEAL_AMOUNT);
-          player.healed = true;
-        }
-        if (player.stateT >= TUNING.HEAL_DUR) player.state = 'free';
-      } else if (player.state === 'hurt') {
+      // committed states: hurt is a brief stun.
+      if (player.state === 'hurt') {
         player.stateT += dt;
         if (player.stateT >= TUNING.PLAYER_STAGGER_DUR) player.state = 'free';
       }
 
-      // movement — dodge overrides the joystick (committed dir, i-frames on the
-      // launch); heal/hurt root you; otherwise the joystick drives velocity.
-      player.invuln = false;
+      // movement — hurt roots you (brief stun + mercy i-frames; see hurtPlayer);
+      // otherwise the joystick drives velocity.
+      player.invuln = player.state === 'hurt'; // post-hit mercy through the stagger
       const prevPlayerX = player.x;
       const prevPlayerY = player.y;
-      const dodging = player.state === 'dodge';
-      if (dodging) {
-        player.dodgeT += dt;
-        player.invuln = player.dodgeT < TUNING.DODGE_IFRAME;
-        const tau = Math.min(1, player.dodgeT / TUNING.DODGE_DUR);
-        const v = TUNING.DODGE_PEAK * Math.pow(1 - tau, TUNING.DODGE_EASE);
-        player.vx = player.dodgeX * v;
-        player.vy = player.dodgeY * v;
-        player.x += player.vx * dt;
-        player.y += player.vy * dt;
-        dodgeTrail.push({ x: player.x, y: player.y });
-        if (dodgeTrail.length > 9) dodgeTrail.shift();
-        if (player.dodgeT >= TUNING.DODGE_DUR) {
-          player.state = 'free';
-          player.vx = 0;
-          player.vy = 0;
-        }
-      } else if (player.state === 'free') {
+      if (player.state === 'free') {
         player.targetVx = joy.nx * TUNING.MAX_SPEED;
         player.targetVy = joy.ny * TUNING.MAX_SPEED;
         const a = smoothK(TUNING.ACCEL, dt);
@@ -4130,26 +3972,32 @@ export class SurfaceScene extends Scene {
         }
       }
 
-      // aim-assist + player-driven attacks. Aim always squares up to the nearest
-      // threat; the player commits the shot/swing via the ATTACK button (buffered
-      // into recovery so melee chains feel responsive).
+      // ── Auto-combat ──────────────────────────────────────────────────────
+      // The player's hands are for POSITIONING; the weapons fight on their own.
+      // Melee is always the close-range option: inside MELEE_SWAP_IN the
+      // machete comes out and swings (combo chains on cadence); back outside
+      // MELEE_SWAP_OUT the gun returns and auto-fires at the nearest enemy in
+      // line of sight. Hysteresis between the two stops boundary flicker.
       player.attackCd -= dt;
-      if (player.attackBufT > 0) player.attackBufT -= dt;
       if (player.comboWindow > 0) player.comboWindow -= dt;
-      const w = curWeapon();
-      const tgt = nearestEnemyInRange(w.range);
-      if (tgt && player.state === 'free') player.targetFacingDir = tgt.e.x >= player.x ? 1 : -1;
-      if (
-        (wantAttack || player.attackBufT > 0) &&
-        player.state === 'free' &&
-        player.attackCd <= 0
-      ) {
-        if (w.melee || w.ammo > 0) {
-          doAttack(tgt);
-          player.attackBufT = 0;
-        }
+      const near = nearestEnemyInRange(Infinity, false); // raw nearest, for the swap
+      const meleeIdx = WEAPONS.findIndex((ww) => ww.melee);
+      const gunIdx = WEAPONS.findIndex((ww) => !ww.melee);
+      if (near && near.d <= TUNING.MELEE_SWAP_IN && weaponIdx !== meleeIdx) {
+        weaponIdx = meleeIdx;
+        refreshWeaponHud();
+      } else if ((!near || near.d >= TUNING.MELEE_SWAP_OUT) && weaponIdx !== gunIdx) {
+        weaponIdx = gunIdx;
+        refreshWeaponHud();
       }
-      wantAttack = false;
+      const w = curWeapon();
+      const tgt = w.melee
+        ? nearestEnemyInRange(TUNING.MELEE_REACH + 6, false)
+        : nearestEnemyInRange(w.range, true); // guns never target through walls
+      if (tgt && player.state === 'free') player.targetFacingDir = tgt.e.x >= player.x ? 1 : -1;
+      if (tgt && player.state === 'free' && player.attackCd <= 0) {
+        if (w.melee || w.ammo > 0) doAttack(tgt);
+      }
       // Melee strike: damage on the active frame of the editor-timed swing (windup
       // whiffable, recovery open), then clear the swing. Mirrors the editor's swing
       // duration so visual + hitbox stay in lockstep.
@@ -4251,11 +4099,6 @@ export class SurfaceScene extends Scene {
           if (p.type === 'hp')
             player.hp = Math.min(TUNING.PLAYER_HP, player.hp + TUNING.HEAL_AMOUNT);
           else if (p.type === 'salvage') run.salvage += TUNING.SALVAGE_VALUE;
-          else {
-            // ammo: refill all ranged weapons a bit
-            for (const ww of WEAPONS)
-              if (!ww.melee) ww.ammo = Math.min(ww.maxAmmo, ww.ammo + TUNING.AMMO_AMOUNT);
-          }
           pickups.splice(i, 1);
           refreshWeaponHud();
         }
@@ -4355,8 +4198,6 @@ export class SurfaceScene extends Scene {
           // BANKS it (the tally carries across runs in the slice).
           if (run.status === 'dead') run.salvage = 0;
           player.hp = TUNING.PLAYER_HP;
-          player.stamina = TUNING.STAMINA_MAX;
-          player.healCharges = TUNING.HEAL_CHARGES;
           player.state = 'free';
           run.status = 'active';
           run.extractT = 0;
@@ -4546,14 +4387,8 @@ export class SurfaceScene extends Scene {
       // live HUD (3b routes these through ctrlEls; no-op in 3a)
       if (ctrlEls) {
         if (ctrlEls.hpFill) ctrlEls.hpFill.style.width = (player.hp / TUNING.PLAYER_HP) * 100 + '%';
-        if (ctrlEls.stamFill)
-          ctrlEls.stamFill.style.width = (player.stamina / TUNING.STAMINA_MAX) * 100 + '%';
         if (ctrlEls.enemyCnt) ctrlEls.enemyCnt.textContent = enemies.length;
         if (ctrlEls.salvageAmt) ctrlEls.salvageAmt.textContent = run.salvage;
-        if (ctrlEls.estus)
-          ctrlEls.estus.textContent =
-            '\u25cf'.repeat(player.healCharges) +
-            '\u25cb'.repeat(Math.max(0, TUNING.HEAL_CHARGES - player.healCharges));
         const w = curWeapon();
         if (ctrlEls.ammoTxt)
           ctrlEls.ammoTxt.textContent = w.melee ? '-- melee --' : `${w.ammo} / ${w.maxAmmo}`;
@@ -4631,7 +4466,6 @@ export class SurfaceScene extends Scene {
         #surface-hud .bar>span{display:block;height:100%;}
         #surface-hp-fill{background:#e25555;}
         #surface-stam-fill{background:#5ad6c8;}
-        #surface-estus{color:#86e6f3;font-weight:bold;}
         #surface-salvage{color:#e8c34a;font-weight:bold;}
         #surface-controls button.act{min-height:66px;min-width:66px;font-size:13px;}
         #surface-wpn-line{color:#7fd4ff;font-weight:bold;}
@@ -4649,10 +4483,7 @@ export class SurfaceScene extends Scene {
     hud.innerHTML =
       '<div class="bar-wrap"><span class="bar-label">HP</span>' +
       '<div class="bar"><span id="surface-hp-fill" style="width:100%"></span></div></div>' +
-      '<div class="bar-wrap"><span class="bar-label">STA</span>' +
-      '<div class="bar"><span id="surface-stam-fill" style="width:100%"></span></div></div>' +
       '<div id="surface-wpn-line">MANTIS <span class="ammo" id="surface-ammo-txt">12 / 12</span></div>' +
-      '<div id="surface-estus">ESTUS <span id="surface-estus-dots">\u25cf\u25cf\u25cf</span></div>' +
       '<div id="surface-salvage">SALVAGE <span id="surface-salvage-amt">0</span></div>' +
       '<div id="surface-wave-line">enemies: <span id="surface-enemy-cnt">0</span></div>';
     document.body.appendChild(hud);
@@ -4673,25 +4504,9 @@ export class SurfaceScene extends Scene {
     };
     const arrived = f && f.isArrivedFromFlight();
     this._btn = {};
-    this._btn.weapon = mk('WEAPON', false, () => f.swapWeapon());
     // SURFACE cycler only when free-roaming; landed-from-flight shows TAKE OFF instead
     this._btn.surface = mk('SURFACE', arrived, () => f.cycleSurface());
     this._btn.takeoff = mk('TAKE OFF', !arrived, () => this._requestTakeoff());
-    const mkAct = (label, onDown) => {
-      const btn = document.createElement('button');
-      btn.textContent = label;
-      btn.className = 'act';
-      btn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onDown();
-      });
-      wrap.appendChild(btn);
-      return btn;
-    };
-    this._btn.heal = mkAct('HEAL', () => f.heal && f.heal());
-    this._btn.dodge = mkAct('DODGE', () => f.dodge && f.dodge());
-    this._btn.attack = mkAct('ATTACK', () => f.attack && f.attack());
     const lbl = document.createElement('div');
     lbl.className = 'surface-label';
     lbl.id = 'surface-label';
@@ -4703,11 +4518,9 @@ export class SurfaceScene extends Scene {
     if (f && f.bindControls) {
       f.bindControls({
         hpFill: document.getElementById('surface-hp-fill'),
-        stamFill: document.getElementById('surface-stam-fill'),
         ammoTxt: document.getElementById('surface-ammo-txt'),
         wpnLine: document.getElementById('surface-wpn-line'),
         enemyCnt: document.getElementById('surface-enemy-cnt'),
-        estus: document.getElementById('surface-estus-dots'),
         salvageAmt: document.getElementById('surface-salvage-amt'),
         surfaceLabel: lbl,
       });
