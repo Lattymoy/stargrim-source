@@ -2,10 +2,11 @@
 
 **Status:** ACTIVE (opened 2026-06-07). World TYPES are canon in [[Universe Objects]] (scorched,
 rocky, temperate, ice, gas giant); the `prototypes/surface-view.html` `PLANETS` names are art labels
-that map onto them. Surface looks done: scorched (LOCKED), rocky (LOCKED, the LUNAR craters + BARREN
-peaks treatments), ice (BUILT, the ICE / METHANE ICE `ice` feature), temperate (BUILT 2026-06-09, the
-VERDANT `temperate` feature -- composed terrain + grass/dirt + a full water system, below). No rover
-surface type is left undetailed; gas giant is a flight dive, not a rover surface. Per-surface colour
+that map onto them. Surface looks done + LOCKED: scorched, rocky (the LUNAR craters + BARREN peaks
+treatments), ice (the `ice` feature), temperate (LOCKED 2026-06-09, the VERDANT `temperate` feature
+-- composed terrain + grass/dirt + a full water system, below). No rover surface type is left
+undetailed; gas giant is a flight dive, not a rover surface. A COLOUR-VARIANT pass (2026-06-09) then
+made each surface a TYPE with switchable palettes (see "Colour variants" below). Per-surface deeper
 variation + procedural detail across all worlds is a separate LATER pass on Mac's timeline. LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
 
 The companion arc to the [[Surface Traversal Polish Arc]] (now complete). Where the polish
@@ -89,7 +90,7 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
   drive-over auto-ramp off the levees is left to STOCK launch physics. Mac is adding gravity sliders
   to own that feel, so no bespoke crossing physics were kept (a landing-stick plus on-river
   launch-suppression were tried then reverted at his call, `surfaceView-DhgiTvPT`).
-- **TEMPERATE (the rare green)** -- **BUILT 2026-06-09** (VERDANT slot, `temperate` feature). Built
+- **TEMPERATE (the rare green)** -- **LOCKED 2026-06-09** (Mac, on device; VERDANT slot, `temperate` feature). Built
   from one continental height field + a static sea level, in three layers Mac specced (terrain;
   materials; water), then a buoyant rover water-interaction layer. Land-dominant by Mac's call.
   1. **Composed terrain** (`temperateField`, same compose-don't-stack approach as BARREN). A
@@ -119,20 +120,44 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
      waterline (`clipY = projY(surfZ)`) so its hull sits below the surface, with a gentle idle bob
      (`BOB_AMP` 0.7). Heavy water drag (`WATER_DRAG` 2.2) + low traction (0.58) so the slowdown is
      felt. Driving through throws foam SPRAY off the bow + pushes expanding wake RIPPLE rings across
-     the surface; no tire tracks or dirt kick on the water (foam only). SURF is a SHORELINE foam
-     wash ONLY (the water extent is static -- an earlier global sea-level oscillation made distant
-     shallows blink, see [[abandoned-explorations]]): a foam band in the shallows + a wet wash that
-     climbs the ocean beach and recedes, driven by `surfPhase` (a traveling swell, `FOAM_SWING` 2.4,
-     `WASH_MAX` 3.0). The submerged rover casts NO shadow (it is below the surface). Shipped
-     `43936bc` (no-clip + watered rivers + ocean sand), `44b8494` (buoyant float + surf),
-     `85c0caf` (splotch fix + spray/ripples + shadow), `8aab63f` (no tracks/dust on water).
+     the surface; no tire tracks or dirt kick on the water (foam only). The water EXTENT is fully
+     static (it is `wz < WATER_LVL`, no time term) so nothing blinks; the only animation is at the
+     surface, and all of it is fine-grained or thin so it never reads as splotches: a sky SPARKLE
+     (sparse high-frequency glints, NOT a broad drifting sheen -- the old low-freq sheen was the
+     splotch culprit, see [[abandoned-explorations]]), a THIN shore foam band broken by a fine
+     drifting foam texture, and a thin moving foam LIP on the ocean beach (driven by `surfPhase`).
+     The submerged rover casts NO shadow (it is below the surface). Shipped `43936bc` (no-clip +
+     watered rivers + ocean sand), `44b8494` (buoyant float), `85c0caf` (spray/ripples + shadow),
+     `8aab63f` (no tracks/dust on water), `DjAVKVto` bundle (splotch fix: sparkle + thin foam).
   The SAME liquid-interaction layer was extended to SCORCHED lava: glowing splatter + glow-ring
   wake when driving through, and the cast shadow fades as the rover sinks (the lava sink/clip was
   already there). Tunable dials for Mac if revisited: `DRAFT`, `WATER_DRAG`, spray rate, ripple
-  size/rate, `FOAM_SWING`/`WASH_MAX` (surf reach), `BOB_AMP`. Per-surface colour variation is the
-  later pass.
+  size/rate, surf sparkle threshold/amplitude, `BOB_AMP`.
 
-## Locked decisions
+## Colour variants (per-type palettes)
+
+Added 2026-06-09. Each surface in `surface-view.html` `PLANETS` is one world TYPE carrying a
+`variants` array; `variant[0]` reproduces the locked look byte-for-byte, the rest are alternate
+palettes for ground / liquid / etc. A **COLOR tab** (chip row above the time slider) switches the
+active variant for the current surface; switching planets resets to variant 0.
+
+- A variant supplies `ramp` (the 6-step albedo ramp that drives all terrain colour) + `accent`,
+  plus feature-specific colour keys only where used: TEMPERATE carries `grass`, `dirt`,
+  `water{shallow,deep,foam,sand}`, and `flora`; SCORCHED carries `lavaBase` + `lavaHot` (the lava
+  emissive endpoints). LUNAR / BARREN / ICE vary by ramp + accent alone.
+- `applyVariant()` pulls the active variant into a render cache (`pRamp`, `pAccent`, `GRASS`,
+  `DIRT`, `W_SHALLOW/W_DEEP/W_FOAM/SAND`, `LAVA_BASE/LAVA_HOT`, `pFlora`); the terrain albedo, the
+  temperate grass/dirt + water palette, and the lava emissive endpoints all read from it. The
+  surf-config (`surfaceProfile`) takes the variant so dust/track tints follow too.
+- Each variant carries a named `flora` palette so the LATER flora pass reads `pFlora` and stays in
+  palette with the chosen ground/liquid colours (Mac's requirement). No flora is built yet.
+- Shipped variants (starting points, Mac tunes/locks by eye like the surfaces): LUNAR Regolith /
+  Rust / Basalt; BARREN Ochre / Red Mesa / Pale Dust; ICE Glacier / Methane / Rime Grey; SCORCHED
+  Molten / Blue Hot / Sulfur; VERDANT Verdant / Autumn / Savanna. Commit `CTpi1wkS` bundle.
+- Known follow-up: the lava bank SPILL warmth is still hardcoded warm, so a non-orange lava variant
+  (Blue Hot / Sulfur) shows a warm spill at the banks. Parameterise the spill off `lavaHot` if Mac
+  keeps a non-orange lava.
+
 
 - Crater field: integer-hash cell scatter, CCS 150, ~78% cell occupancy, R 20-50, parabolic
   bowl + exp rim ring at u~0.96, carved into `elevAt` gated by `craterAmt`. Params packed
@@ -201,15 +226,17 @@ where it also darkens the night -- skipping it needs the night ambient retuned.
 
 ## Open / next
 
-- All rover surface TYPES are now detailed (rocky / ice / scorched / temperate). The prototype's
-  "ALIEN" slot is NOT a canon type and should be dropped from the `PLANETS` list when the surface
-  list is reconciled (it currently falls through to a stub).
-- TEMPERATE built this checkpoint; held for Mac's on-device LOCK (the others were locked by eye
-  before moving on). Subjective dials he may want to tune are listed in the TEMPERATE entry above.
-- Per-surface COLOUR variation + procedural detail across all worlds is a deliberate LATER pass on
-  Mac's timeline, not part of locking the surface looks now.
+- All rover surface TYPES are detailed AND LOCKED (rocky / ice / scorched / temperate). ALIEN
+  (non-canon stub) and METHANE ICE (palette-only ICE duplicate) were removed from `PLANETS`
+  2026-06-09; METHANE's palette lives on as an ICE colour variant.
+- COLOUR-VARIANT pass is live (see "Colour variants"): the shipped palettes are starting points for
+  Mac to tune/lock by eye, and more variants can be authored per surface. Each variant already
+  carries a flora palette for the later flora pass.
+- Deeper per-surface procedural DETAIL (beyond colour) across all worlds remains a LATER pass on
+  Mac's timeline.
 - SCORCHED follow-ups if ever revisited: river lava reads brightest where the channel curves toward
   or away (dead-on across a near levee still partly hides the surface, the tradeoff for "deep"); the
   gravity sliders Mac is adding will own the drive-over crossing feel; an FPS pass on the river
-  sampling is possible (the contour adds noise taps, ~21fps headless, on par with BARREN). Survival
+  sampling is possible (the contour adds noise taps, ~21fps headless, on par with BARREN); the lava
+  bank spill is still hardcoded warm (parameterise off `lavaHot` for non-orange variants). Survival
   hooks (heat damage near lava, eruptions, resource nodes near danger) remain DEFERRED.
