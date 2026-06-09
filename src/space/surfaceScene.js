@@ -154,7 +154,7 @@ export class SurfaceScene extends Scene {
       SKID_THRESHOLD: 600, // px/s^2 deceleration that triggers a skid burst
       SKID_MIN_SPEED: 50, // px/s - don't skid from a creep, only from a real run
       // --- sprite ---
-      ZOOM: 2.5,
+      ZOOM: 1.6,
       // --- corridor (screen Y band where feet stand) ---
       CORRIDOR_TOP: 170, // far edge of the walkable floor
       CORRIDOR_BOTTOM: 360, // near edge of the walkable floor
@@ -465,10 +465,11 @@ export class SurfaceScene extends Scene {
     // camera follows the player through it (see camY). Tile (0,0) sits at world
     // (0,0); world y here is "depth" in the existing sy() projection.
     const DUNGEON_OFFSET_Y = 0; // tile row 0 = world depth 0
-    const DUNGEON_W_TILES = 80; // 80 × 16 = 1280 world px wide
-    const DUNGEON_H_TILES = 48; // 48 × 16 = 768 world px tall (> screen)
+    const DUNGEON_W_TILES = 120; // 120 × 16 = 1920 world px wide
+    const DUNGEON_H_TILES = 60; // 60 × 16 = 960 world px tall (> screen)
+    const DUNGEON_SCALE = 3; // digger upscale: corridors 3 tiles = 48px wide
     // Seed 1234 for now; wire to game.starfarer.systemSeed later.
-    const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES);
+    const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES, DUNGEON_SCALE);
     // Lazy bake keyed on the biome kind: bakes on first draw and re-bakes if
     // the kind resolves/changes (SURF_LIGHT.kind is set by the planet-surface
     // path; 'moon'/'barren' wear the derelict theme). Regen-friendly.
@@ -642,8 +643,8 @@ export class SurfaceScene extends Scene {
     // Slide the player out of solid dungeon tiles (axis-separated, so the player
     // can still slide along walls rather than sticking to them).
     function resolveWallCollision(prevX, prevY) {
-      const PW = 5; // half-width of the player collision box (world px)
-      const PH = 4; // half-depth of the player collision box (world px)
+      const PW = 3.5; // half-width of the player collision box (sized to ZOOM 1.6 sprite)
+      const PH = 3; // half-depth of the player collision box
       const tileAt = (wx, depth) => {
         const tx = Math.floor(wx / TILE_SIZE);
         const ty = Math.floor((depth - DUNGEON_OFFSET_Y) / TILE_SIZE);

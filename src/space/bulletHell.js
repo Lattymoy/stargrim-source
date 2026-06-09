@@ -28,7 +28,7 @@ export const BH_TUNING = {
   SPIRAL_COUNT: 3, // arms fired per spiral tick
   SPIRAL_SPIN: 130, // deg/s the spiral emitter rotates
   // player hit
-  PLAYER_HIT_R: 4.5, // player hurt-circle radius (world px) - generous-tight
+  PLAYER_HIT_R: 3.2, // player hurt-circle radius (world px), sized to the ZOOM 1.6 sprite
   CONTACT_DMG: 8, // damage per bullet that connects
 };
 

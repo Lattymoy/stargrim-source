@@ -10,20 +10,22 @@ export const TILE_WALL = 1;
 
 /**
  * Generate a dungeon.
- * @param {number} seed - seeded RNG (planet seed) for reproducible layouts.
- * @param {number} w    - final grid width in tiles (forced even).
- * @param {number} h    - final grid height in tiles (forced even).
+ * @param {number} seed  - seeded RNG (planet seed) for reproducible layouts.
+ * @param {number} w     - final grid width in tiles (forced to a multiple of scale).
+ * @param {number} h     - final grid height in tiles (forced to a multiple of scale).
+ * @param {number} scale - upscale factor from the digger grid; corridors end up
+ *                         `scale` tiles wide (scale 3 @ 16px tiles = 48px halls).
  * @returns {{
  *   tiles: number[][], width: number, height: number,
  *   rooms: {x0,y0,x1,y1,cx,cy,danger}[],  // tile coords, inclusive bounds
  * }}
  */
-export function generateDungeon(seed, w, h) {
-  w -= w % 2;
-  h -= h % 2;
+export function generateDungeon(seed, w, h, scale = 2) {
+  w -= w % scale;
+  h -= h % scale;
   ROT.RNG.setSeed(seed);
-  const hw = w / 2,
-    hh = h / 2;
+  const hw = w / scale,
+    hh = h / scale;
   const digger = new ROT.Map.Digger(hw, hh, {
     roomWidth: [4, 8],
     roomHeight: [3, 6],
@@ -34,23 +36,20 @@ export function generateDungeon(seed, w, h) {
   digger.create((x, y, wall) => {
     half[x][y] = wall ? TILE_WALL : TILE_FLOOR;
   });
-  // 2x upscale: each half-res cell becomes a 2x2 block.
+  // Upscale: each digger cell becomes a scale x scale block of tiles.
   const tiles = Array.from({ length: w }, () => new Array(h).fill(TILE_WALL));
   for (let x = 0; x < hw; x++)
     for (let y = 0; y < hh; y++)
-      if (half[x][y] === TILE_FLOOR) {
-        tiles[x * 2][y * 2] = TILE_FLOOR;
-        tiles[x * 2 + 1][y * 2] = TILE_FLOOR;
-        tiles[x * 2][y * 2 + 1] = TILE_FLOOR;
-        tiles[x * 2 + 1][y * 2 + 1] = TILE_FLOOR;
-      }
+      if (half[x][y] === TILE_FLOOR)
+        for (let ox = 0; ox < scale; ox++)
+          for (let oy = 0; oy < scale; oy++) tiles[x * scale + ox][y * scale + oy] = TILE_FLOOR;
   // Rooms: scale to full-res tile rects; danger = normalized distance from rooms[0].
   const raw = digger.getRooms();
   const rooms = raw.map((r) => {
-    const x0 = r.getLeft() * 2,
-      y0 = r.getTop() * 2,
-      x1 = r.getRight() * 2 + 1,
-      y1 = r.getBottom() * 2 + 1;
+    const x0 = r.getLeft() * scale,
+      y0 = r.getTop() * scale,
+      x1 = r.getRight() * scale + (scale - 1),
+      y1 = r.getBottom() * scale + (scale - 1);
     return { x0, y0, x1, y1, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, danger: 0 };
   });
   if (rooms.length > 1) {
