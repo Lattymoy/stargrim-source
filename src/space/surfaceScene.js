@@ -32,6 +32,7 @@ import {
   setLoadout,
 } from '../starfarer/weapons.js';
 import { generateDungeon, TILE_WALL } from './dungeonGen.js';
+import { bakeDungeon } from './dungeonRender.js';
 import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { gameClock } from './gameClock.js';
@@ -443,11 +444,24 @@ export class SurfaceScene extends Scene {
     const TILE_SIZE = 16; // world px per tile
     // Dungeon fills the ENTIRE canvas: ty=0 maps to screen y=0, ty=H_TILES maps to H.
     // DUNGEON_OFFSET_Y is the depth value that corresponds to screen y=0 in sy().
-    const DUNGEON_OFFSET_Y = -TUNING.CORRIDOR_TOP; // sy(DUNGEON_OFFSET_Y) = 0 (top of canvas)
-    const DUNGEON_H_TILES = Math.ceil((H + TUNING.CORRIDOR_TOP) / TILE_SIZE) + 1;
-    const DUNGEON_W_TILES = 90; // 90 tiles × 16px = 1440 world px (room to explore)
+    // The dungeon is a real 2-D map larger than the screen on both axes; the
+    // camera follows the player through it (see camY). Tile (0,0) sits at world
+    // (0,0); world y here is "depth" in the existing sy() projection.
+    const DUNGEON_OFFSET_Y = 0; // tile row 0 = world depth 0
+    const DUNGEON_W_TILES = 80; // 80 × 16 = 1280 world px wide
+    const DUNGEON_H_TILES = 48; // 48 × 16 = 768 world px tall (> screen)
     // Seed 1234 for now; wire to game.starfarer.systemSeed later.
     const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES);
+    const dungeonBake = bakeDungeon(dungeon, TILE_SIZE, (w, h) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
+    });
+    const tileCenterWorld = (tx, ty) => ({
+      x: (tx + 0.5) * TILE_SIZE,
+      y: DUNGEON_OFFSET_Y + (ty + 0.5) * TILE_SIZE,
+    });
     const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
     // Ship size/position + the left walk wall are live (driven by TUNING via
     // the tuning sliders), so these are getters recomputed on read rather than
@@ -458,16 +472,14 @@ export class SurfaceScene extends Scene {
     const shipRight = () => TUNING.SHIP_WORLD_X + shipPxW(); // ship's right edge (world x)
     const playerStartX = () => shipRight() + 30; // spawn just right of the ship
     const playerLeftBound = () => shipRight() + TUNING.PLAYER_LEFT_GAP; // can't walk back into the ship
-    const camLeftMin = () => (W >> 1) + (shipPxW() >> 1); // half the ship hangs off the left edge
+    const _camLeftMin = () => (W >> 1) + (shipPxW() >> 1); // half the ship hangs off the left edge
     const player = {
-      x: playerStartX(),
-      y: (() => {
-        if (dungeon.rooms.length > 0) {
-          const r = dungeon.rooms[0];
-          return DUNGEON_OFFSET_Y + ((r.getTop() + r.getBottom()) / 2 + 0.5) * TILE_SIZE;
-        }
-        return corridorDepth() * 0.5;
-      })(),
+      x: dungeon.rooms.length
+        ? tileCenterWorld(dungeon.rooms[0].cx, dungeon.rooms[0].cy).x
+        : playerStartX(),
+      y: dungeon.rooms.length
+        ? tileCenterWorld(dungeon.rooms[0].cx, dungeon.rooms[0].cy).y
+        : corridorDepth() * 0.5,
       vx: 0,
       vy: 0,
       targetVx: 0,
@@ -522,7 +534,11 @@ export class SurfaceScene extends Scene {
     // is the rounded integer used for actor rendering. Floor stripes
     // use the float (sub-pixel) so the ground glides between steps.
     let camX = 0;
-    let camFollowX = camLeftMin(); // start clamped left so the ship frames the start
+    let camY = 0; // vertical camera (dungeon is taller than the screen)
+    let camFollowY = 0;
+    let camFollowX = 0; // set to the player's spawn just below, after player exists
+    camFollowX = player.x;
+    camFollowY = player.y;
     let lookAheadX = 0;
     let visualSpeed = 0;
     let lastWalkPhase = 0;
@@ -541,7 +557,7 @@ export class SurfaceScene extends Scene {
     let skidCooldown = 0; // prevents skid retriggering every frame
 
     const sx = (wx) => Math.round(wx) - camX + (W >> 1);
-    const sy = (depth) => Math.round(TUNING.CORRIDOR_TOP + depth); // feet Y
+    const sy = (depth) => Math.round(depth - camY + (H >> 1)); // feet Y, camera-relative
 
     // =========================================================
     // Spawning + AI
@@ -588,15 +604,11 @@ export class SurfaceScene extends Scene {
       const roomPool = dungeon.rooms.length > 1 ? dungeon.rooms.slice(1) : dungeon.rooms;
       const spawnRoom = roomPool[Math.floor(Math.random() * roomPool.length)];
       const ex =
-        (spawnRoom.getLeft() +
-          1 +
-          Math.random() * Math.max(1, spawnRoom.getRight() - spawnRoom.getLeft() - 1)) *
+        (spawnRoom.x0 + 1 + Math.random() * Math.max(1, spawnRoom.x1 - spawnRoom.x0 - 1)) *
         TILE_SIZE;
       const ey =
         DUNGEON_OFFSET_Y +
-        (spawnRoom.getTop() +
-          1 +
-          Math.random() * Math.max(1, spawnRoom.getBottom() - spawnRoom.getTop() - 1)) *
+        (spawnRoom.y0 + 1 + Math.random() * Math.max(1, spawnRoom.y1 - spawnRoom.y0 - 1)) *
           TILE_SIZE;
       const hp = TUNING.ENEMY_HP;
       enemies.push({
@@ -2921,24 +2933,15 @@ export class SurfaceScene extends Scene {
     // the real background (sky/atmo/outskirts/haze/ground/ship/terrain/motes).
     const COMBAT_TEST_GRID = true;
     function drawTestGrid() {
-      const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
-      const camFloat = camFollowX + lookAheadX;
-      // Fill the entire canvas with the wall/rock color. Only floor tiles are
-      // drawn on top — so "wall" is simply the absence of a floor tile. This
-      // avoids any raised-slab overlap and keeps the rendering dead simple.
-      ctx.fillStyle = '#111922';
-      ctx.fillRect(-M, -M, W + 2 * M, H + 2 * M);
-      const { tiles, width, height } = dungeon;
-      for (let ty = 0; ty < height; ty++) {
-        const screenTileY = ty * TILE_SIZE;
-        for (let tx = 0; tx < width; tx++) {
-          if (tiles[tx][ty] === TILE_WALL) continue; // wall = background shows through
-          const sx = Math.round(W / 2 + tx * TILE_SIZE - camFloat);
-          if (sx + TILE_SIZE < -M || sx > W + M) continue;
-          ctx.fillStyle = '#192535';
-          ctx.fillRect(sx, screenTileY, TILE_SIZE, TILE_SIZE);
-        }
-      }
+      // Blit the visible window of the pre-baked dungeon bitmap. Source rect is
+      // the camera window in world/bitmap space; dest is the screen. The wall
+      // mass fills out-of-bounds, so we letterbox with the wall color first.
+      ctx.fillStyle = '#0c131c';
+      ctx.fillRect(0, 0, W, H);
+      const camFloatX = camFollowX + lookAheadX;
+      const srcX = Math.round(camFloatX - (W >> 1));
+      const srcY = Math.round(camFollowY - (H >> 1));
+      ctx.drawImage(dungeonBake.canvas, srcX, srcY, W, H, 0, 0, W, H);
     }
     function drawArena() {
       if (COMBAT_TEST_GRID) {
@@ -3763,11 +3766,9 @@ export class SurfaceScene extends Scene {
         player.x += player.vx * dt;
         player.y += player.vy * dt;
       }
-      player.x = Math.max(player.x, playerLeftBound()); // can't walk back into the ship
-      // Clamp to dungeon extent (outer tiles are walls; this is a safety net).
-      const dungeonY0 = DUNGEON_OFFSET_Y + TILE_SIZE / 2;
-      const dungeonY1 = DUNGEON_OFFSET_Y + DUNGEON_H_TILES * TILE_SIZE - TILE_SIZE / 2;
-      player.y = Math.max(dungeonY0, Math.min(dungeonY1, player.y));
+      // Map-edge safety clamp (the border tiles are walls; collision is primary).
+      player.x = Math.min(Math.max(player.x, TILE_SIZE), (DUNGEON_W_TILES - 1) * TILE_SIZE);
+      player.y = Math.min(Math.max(player.y, TILE_SIZE), (DUNGEON_H_TILES - 1) * TILE_SIZE);
       resolveWallCollision(prevPlayerX, prevPlayerY);
       const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
       // Idle/walk hysteresis (frozen during dodge/heal/hurt so the legs hold).
@@ -4010,10 +4011,20 @@ export class SurfaceScene extends Scene {
       // float (sub-pixel) so the ground glides smoothly even when
       // the integer camera step is uneven.
       camFollowX += (player.x - camFollowX) * smoothK(TUNING.CAM_FOLLOW_LERP, dt);
-      camFollowX = Math.max(camFollowX, camLeftMin()); // keep the ship anchored at the left
       const lookTarget = player.renderFacing * TUNING.LOOKAHEAD;
       lookAheadX += (lookTarget - lookAheadX) * smoothK(TUNING.LOOKAHEAD_LERP, dt);
+      camFollowY += (player.y - camFollowY) * smoothK(TUNING.CAM_FOLLOW_LERP, dt);
+      // clamp camera so the view stays inside the dungeon bounds on both axes
+      const mapW = DUNGEON_W_TILES * TILE_SIZE;
+      const mapH = DUNGEON_H_TILES * TILE_SIZE;
+      const camXmin = W >> 1;
+      const camXmax = Math.max(camXmin, mapW - (W >> 1));
+      const camYmin = H >> 1;
+      const camYmax = Math.max(camYmin, mapH - (H >> 1));
+      camFollowX = Math.min(Math.max(camFollowX, camXmin), camXmax);
+      camFollowY = Math.min(Math.max(camFollowY, camYmin), camYmax);
       camX = Math.round(camFollowX + lookAheadX);
+      camY = Math.round(camFollowY);
       pose.zoom = TUNING.ZOOM; // live from slider
 
       // -----------------------------------------------------------

@@ -55,15 +55,11 @@ export function generateDungeon(seed, w, h) {
   });
   if (rooms.length > 1) {
     const s = rooms[0];
-    let maxD = 1;
-    for (const r of rooms) {
-      r._d = Math.hypot(r.cx - s.cx, r.cy - s.cy);
-      maxD = Math.max(maxD, r._d);
-    }
-    for (const r of rooms) {
-      r.danger = r._d / maxD;
-      delete r._d;
-    }
+    const dist = rooms.map((r) => Math.hypot(r.cx - s.cx, r.cy - s.cy));
+    const maxD = Math.max(1, ...dist);
+    rooms.forEach((r, i) => {
+      r.danger = dist[i] / maxD;
+    });
   }
   return { tiles, rooms, width: w, height: h };
 }
