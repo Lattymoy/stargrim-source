@@ -3,8 +3,9 @@
 **Status:** ACTIVE (opened 2026-06-07). World TYPES are canon in [[Universe Objects]] (scorched,
 rocky, temperate, ice, gas giant); the `prototypes/surface-view.html` `PLANETS` names are art labels
 that map onto them. Surface looks done: scorched (LOCKED), rocky (LOCKED, the LUNAR craters + BARREN
-peaks treatments), ice (BUILT, the ICE / METHANE ICE `ice` feature). Remaining rover surface:
-temperate (the rare green); gas giant is a flight dive, not a rover surface. Per-surface colour
+peaks treatments), ice (BUILT, the ICE / METHANE ICE `ice` feature), temperate (BUILT 2026-06-09, the
+VERDANT `temperate` feature -- composed terrain + grass/dirt + a full water system, below). No rover
+surface type is left undetailed; gas giant is a flight dive, not a rover surface. Per-surface colour
 variation + procedural detail across all worlds is a separate LATER pass on Mac's timeline. LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
 
 The companion arc to the [[Surface Traversal Polish Arc]] (now complete). Where the polish
@@ -88,10 +89,48 @@ each gets a cheap hash, a tight reach bound, and an edge-conditional cell scan.
   drive-over auto-ramp off the levees is left to STOCK launch physics. Mac is adding gravity sliders
   to own that feel, so no bespoke crossing physics were kept (a landing-stick plus on-river
   launch-suppression were tried then reverted at his call, `surfaceView-DhgiTvPT`).
-- **TEMPERATE (the rare green)** -- the one rover surface type with no treatment yet. Canon form
-  hook ([[Universe Objects]]): inviting biome tints, clouds, night-side life cues, and "looks
-  safe/habitable, but the look does NOT predict danger." Surface design NOT started: to be composed
-  with Mac, one feature at a time, when he calls it. (The prototype's VERDANT slot maps here.)
+- **TEMPERATE (the rare green)** -- **BUILT 2026-06-09** (VERDANT slot, `temperate` feature). Built
+  from one continental height field + a static sea level, in three layers Mac specced (terrain;
+  materials; water), then a buoyant rover water-interaction layer. Land-dominant by Mac's call.
+  1. **Composed terrain** (`temperateField`, same compose-don't-stack approach as BARREN). A
+     very-low-freq continental macro (`fbm *0.0006`, `(cont-0.375)*76`) sets land (>0, most of the
+     map) vs broad seas (<0); stashed as `_contElev` so the render can tell open ocean from inland
+     water. Onto it: rolling plains (`fbm *0.0022 *11`) + hills (`vnoise *0.012 *6`), then a
+     region/type pass (`reg fbm *0.00085`, `typ vnoise *0.0012`) placing EITHER rounded MOUNTAIN
+     RANGES (warped ridged, mild rounding, `*T_PEAK` 80) OR gentle HILLY BASINS (`-basin*T_BASIN`
+     34, with interior rolling hills) -- the lowest basins dip below sea -> lakes/ponds.
+  2. **Materials** (render). Grass vs dirt by slope + moisture + elevation (`grassW` =
+     low-slope * moist * low-elev; grass green `58,110,40` + clump noise; dirtlands soil-brown
+     `106,80,52`). Water palette `W_SHALLOW [76,138,138]` -> `W_DEEP [20,54,92]`, `W_FOAM
+     [202,226,228]`, `SAND [194,176,134]`. OCEANS (macro sea, `_contElev < WATER_LVL`) get a sand
+     BEACH on the coastal approach (`1-ss(0,11,aboveW)`) + a sandy bottom seen through their
+     shallows (`depth<10`); inland LAKES/ponds/rivers get only a thin damp line, NO sand (Mac's
+     rule).
+  3. **Water** (`WATER_LVL` -6, a flat plane; terrain below it is underwater, rendered flat).
+     RIVERS (`riverCarve`, `RVF_T 0.0013` meanders): a full-depth cut (`RV_DEPTH` 17) whose WIDTH
+     pinches to zero where a full cut would breach the surface (`watered = 1-ss(-1,11,landH)`,
+     `effW = RV_W*watered`), so the channel is ALWAYS water-filled and tapers out cleanly on rising
+     ground -- never a dry trench -- and stays in the lowlands so it drains toward the sea. Gated on
+     the true land height (`landH = baseElev + preH`); `baseElev` stashed in `_lastBE` so the river
+     gate reuses it instead of recomputing.
+  4. **Buoyant water interaction** (the rover IS in the water, not on top). The rover floats
+     submerged to a `DRAFT` (3.4z) below the surface: physics rests it at `WATER_FLOOR =
+     WATER_LVL-DRAFT` (buoyant, never sinks to the seabed), the sprite is hard-clipped at the
+     waterline (`clipY = projY(surfZ)`) so its hull sits below the surface, with a gentle idle bob
+     (`BOB_AMP` 0.7). Heavy water drag (`WATER_DRAG` 2.2) + low traction (0.58) so the slowdown is
+     felt. Driving through throws foam SPRAY off the bow + pushes expanding wake RIPPLE rings across
+     the surface; no tire tracks or dirt kick on the water (foam only). SURF is a SHORELINE foam
+     wash ONLY (the water extent is static -- an earlier global sea-level oscillation made distant
+     shallows blink, see [[abandoned-explorations]]): a foam band in the shallows + a wet wash that
+     climbs the ocean beach and recedes, driven by `surfPhase` (a traveling swell, `FOAM_SWING` 2.4,
+     `WASH_MAX` 3.0). The submerged rover casts NO shadow (it is below the surface). Shipped
+     `43936bc` (no-clip + watered rivers + ocean sand), `44b8494` (buoyant float + surf),
+     `85c0caf` (splotch fix + spray/ripples + shadow), `8aab63f` (no tracks/dust on water).
+  The SAME liquid-interaction layer was extended to SCORCHED lava: glowing splatter + glow-ring
+  wake when driving through, and the cast shadow fades as the rover sinks (the lava sink/clip was
+  already there). Tunable dials for Mac if revisited: `DRAFT`, `WATER_DRAG`, spray rate, ripple
+  size/rate, `FOAM_SWING`/`WASH_MAX` (surf reach), `BOB_AMP`. Per-surface colour variation is the
+  later pass.
 
 ## Locked decisions
 
@@ -162,10 +201,11 @@ where it also darkens the night -- skipping it needs the night ambient retuned.
 
 ## Open / next
 
-- **TEMPERATE** is the remaining rover surface to detail (the prototype's VERDANT slot; "ALIEN" is
-  not a canon type and should be dropped from the `PLANETS` list when the surface list is
-  reconciled). Design unstarted: build with Mac one feature at a time when he calls it. No feature
-  set is specified here on purpose, see [[Universe Objects]] for the canon form hook.
+- All rover surface TYPES are now detailed (rocky / ice / scorched / temperate). The prototype's
+  "ALIEN" slot is NOT a canon type and should be dropped from the `PLANETS` list when the surface
+  list is reconciled (it currently falls through to a stub).
+- TEMPERATE built this checkpoint; held for Mac's on-device LOCK (the others were locked by eye
+  before moving on). Subjective dials he may want to tune are listed in the TEMPERATE entry above.
 - Per-surface COLOUR variation + procedural detail across all worlds is a deliberate LATER pass on
   Mac's timeline, not part of locking the surface looks now.
 - SCORCHED follow-ups if ever revisited: river lava reads brightest where the channel curves toward

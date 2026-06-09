@@ -36,3 +36,27 @@ own idle / walk / weapon poses. Mac pivoted to the **billboard** instead: moveme
 omnidirectional while the sprite stays side-on and flips L/R toward heading - zero new art,
 reusing the whole existing rig. Shipped as the `movement-prototype` billboard + the
 integrated movement tester in the starfarer editor. The 8-dir sprite is not being built.
+
+## Temperate water: global swell, depth-faded rivers, surface-riding rover
+
+**What:** Three approaches tried while building the TEMPERATE water system (see
+[[Planet Surface Detailing Arc]]) and replaced, not to be revisited as-is.
+(1) An animated GLOBAL sea level (`surfAt` = `WATER_LVL + SURF_AMP*sin(...)`) to make
+water "move and recede" -- the whole plane breathed up/down. (2) Rivers kept watered by
+FADING the carve DEPTH toward high ground, and (earlier) by gating the river on the
+CONTINENTAL macro height. (3) The rover de-clipped over water by RIDING ON the surface
+(its base referenced `WATER_LVL`, sat on top).
+
+**Why killed (2026-06-09):** (1) Oscillating the global level flipped every shallow flat
+map-wide between wet and dry each cycle -- "splotches of water randomly moving" (Mac).
+Replaced by a SHORELINE-only foam wash: the water extent is static, only the foam band +
+beach wash animate (`surfPhase`), so nothing far from shore moves. (2) The continental
+gate killed nearly all rivers (continental is only low at the coast); the depth-fade left
+a visible DRY BROWN TRENCH wherever the channel climbed above `WATER_LVL+RV_DEPTH`.
+Replaced by a WIDTH-fade: full-depth cut, width pinched to zero exactly where the bed
+would breach the surface, so the channel is always watered and just narrows to nothing.
+(3) Riding on top read as "driving ON the water," which Mac rejected -- he wanted the
+rover to interact with / be in the water. Replaced by buoyancy: it floats SUBMERGED to a
+draft, hard-clipped at the waterline, with drag + spray + wake rings. All three live in
+`surface-view.html`; commits `44b8494` (the global swell + surface-ride, both superseded)
+and `85c0caf` (the replacements).
