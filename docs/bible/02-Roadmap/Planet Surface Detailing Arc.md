@@ -151,9 +151,18 @@ active variant for the current surface; switching planets resets to variant 0.
   surf-config (`surfaceProfile`) takes the variant so dust/track tints follow too.
 - Each variant carries a named `flora` palette so the LATER flora pass reads `pFlora` and stays in
   palette with the chosen ground/liquid colours (Mac's requirement). No flora is built yet.
-- Shipped variants (starting points, Mac tunes/locks by eye like the surfaces): LUNAR Regolith /
-  Rust / Basalt; BARREN Ochre / Red Mesa / Pale Dust; ICE Glacier / Methane / Rime Grey; SCORCHED
-  Molten / Blue Hot / Sulfur; VERDANT Verdant / Autumn / Savanna. Commit `CTpi1wkS` bundle.
+- Variants are organised into three SIGNATURE TIERS (No Man's Sky-style infinite-variety hook), set
+  per variant via `tier`: `normal` (the locked, realistic palettes; tier omitted = normal),
+  `alien` (shifted hues), `exotic` (surreal / neon). The COLOR tab groups chips by tier with
+  ALIEN / EXOTIC separator labels and tier-tinted chips (teal = alien, magenta = exotic). Tier is
+  data, so world generation can later weight signatures by rarity (normal common, exotic rare).
+- Shipped variants (~7 per surface; starting points, Mac tunes/locks by eye): LUNAR Regolith/Rust/
+  Basalt + Verdigris/Amethyst + Ember/Bloom; BARREN Ochre/Red Mesa/Pale Dust + Jade/Cobalt + Coral/
+  Void; ICE Glacier/Methane/Rime Grey + Amethyst/Jade + Rose/Spectral; SCORCHED Molten/Blue Hot/
+  Sulfur + Verdant/Violet + Plasma/Toxic (ground ramp + lava colour both swap, e.g. Plasma = magenta
+  lava on teal basalt); VERDANT Verdant/Autumn/Savanna + Amethyst/Vermillion + Spectral/Coral (grass,
+  dirt, water, sand, flora all swap, e.g. Spectral = teal grass + violet seas). Commits `CTpi1wkS`
+  (normal) + `BHfF52se` (alien/exotic) bundles.
 - Known follow-up: the lava bank SPILL warmth is still hardcoded warm, so a non-orange lava variant
   (Blue Hot / Sulfur) shows a warm spill at the banks. Parameterise the spill off `lavaHot` if Mac
   keeps a non-orange lava.
