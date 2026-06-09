@@ -248,15 +248,25 @@ none (only LUNAR so far).
 The buggy transforms into a bipedal walking mech (MORPH button, ~0.5s eased transformation with a
 squash pulse + dust ring at the crossover; fully reversible).
 
-- **Model**: `buildWalker(C, pose)` in `rover.js` (additive export) -- same face format as
-  `buildRover`, so `renderRoverSprite` AND `renderRoverShadow` draw it unchanged (silhouette and
-  body always agree). Rebuilt per frame (~108 faces, no FPS cost): legs articulate from walk phase
-  (hip -> knee with forward bend -> foot with stride + swing lift), arms counter-swing, torso bobs
-  with the gait, visored sensor head, pauldrons, power pack. Uniform 1.25x scale: it stands taller
-  than the buggy. NOTE the palette trap hit here: `makePalette` TRANSFORMS preset keys
-  (hull->hullT/hullB, metal->gun/gunD, trim->hullD); using preset names gives undefined face
+- **Model (v2, the full transformer)**: `buildWalker(C, pose)` in `rover.js` is PARAMETRIC over
+  the morph: every part is a box keyed in a FOLDED layout (compact vehicle block -- torso lying as
+  the hull, legs tucked under the chassis, arms as side skirts, head retracted as the cockpit) and
+  a DEPLOYED layout (the standing mech), lerped by a per-part staggered window so the
+  transformation reads as a mechanical SEQUENCE: chassis rises (0.05-0.5) -> legs extend + plant
+  (0.2-0.62) -> chest plate sets (0.3-0.7) -> pauldrons slide out (0.45-0.8) -> arms swing down
+  (0.5-0.85) -> head emerges (0.62-0.95) -> antenna locks (0.9-1). Fold-up is the same windows in
+  reverse. ~192 faces rebuilt per frame, no FPS cost. The render swaps from the real rover model to
+  the parametric one at morph 0.03 (masked by the start burst). The bot is BULKED into a true
+  transformer silhouette: broad chest over a dark waist seam, layered pauldrons, oversized forearms
+  with heavy fists, knee armour caps, big two-block feet, twin back thrusters, brow plate over the
+  visor; gait fades in only after the legs lock (W(0.85,1)). Uniform 1.25x scale. Same face list
+  feeds sprite AND cast shadow. NOTE the palette trap hit here: `makePalette` TRANSFORMS preset
+  keys (hull->hullT/hullB, metal->gun/gunD, trim->hullD); using preset names gives undefined face
   colours and crashes the renderer.
-- **State/physics**: `buggy.form` (target) eased into `buggy.morph`; walker mode = morph > 0.5.
+- **State/physics**: `buggy.form` (target) eased into `buggy.morph` over ~0.95s; walker mode =
+  morph > 0.5. Mechanical SPARKS pop at the shifting seams throughout the morph; lights stay dark
+  mid-transformation and only come up when a form locks (morph < 0.08 rover lamps, > 0.92 head/
+  chest lamps); posture (pitch/roll damping) blends with morph rather than snapping.
   Slower but surer-footed: MAX 62 (vs 150), FRIC 5.4 (snappy stops, no drift), ACCEL 330, slope
   pull at 35%, planted over crests (no auto-launch; manual JUMP hops). Buoyancy unchanged: it wades.
 - **Footfalls**: walk phase advances with distance; each sin-crossing footfall plants an
@@ -264,7 +274,7 @@ squash pulse + dust ring at the crossover; fully reversible).
   draws them), puffs dust, and lands a small camera weight tick.
 - **Lamps**: head visor pair + chest lamps in walker form; red tail/brake lamps are rover-only.
 - Dials for Mac: walker MAX/FRIC/ACCEL, stride length + lift in `buildWalker`, gait rate (3.1
-  divisor), morph duration (0.55), mech scale K, lamp positions. Commit `yYYcr0Te`.
+  divisor), morph duration (0.95), per-part unfold windows, mech scale K, lamp positions. Commit `yYYcr0Te`.
 
 ## Rover rendering systems (general, shipped alongside this arc)
 
