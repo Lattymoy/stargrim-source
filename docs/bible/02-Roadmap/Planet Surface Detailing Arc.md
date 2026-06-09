@@ -156,7 +156,7 @@ active variant for the current surface; switching planets resets to variant 0.
   `alien` (shifted hues), `exotic` (surreal / neon). The COLOR tab groups chips by tier with
   ALIEN / EXOTIC separator labels and tier-tinted chips (teal = alien, magenta = exotic). Tier is
   data, so world generation can later weight signatures by rarity (normal common, exotic rare).
-- Shipped variants (~7 per surface; starting points, Mac tunes/locks by eye): LUNAR Regolith/Rust/
+- Shipped variants (~11-12 per surface and growing; starting points, Mac tunes/locks by eye): LUNAR Regolith/Rust/
   Basalt + Verdigris/Amethyst + Ember/Bloom; BARREN Ochre/Red Mesa/Pale Dust + Jade/Cobalt + Coral/
   Void; ICE Glacier/Methane/Rime Grey + Amethyst/Jade + Rose/Spectral; SCORCHED Molten/Blue Hot/
   Sulfur + Verdant/Violet + Plasma/Toxic (ground ramp + lava colour both swap, e.g. Plasma = magenta
