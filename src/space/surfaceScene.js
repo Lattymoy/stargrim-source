@@ -38,6 +38,7 @@ import {
   WEAPONS as EDITOR_WEAPONS,
   TUNING as EDITOR_TUNING,
   HOLSTERS as EDITOR_HOLSTERS,
+  drawVent as drawVentFX,
 } from '../starfarer/weapons.js';
 import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
@@ -742,6 +743,10 @@ export class SurfaceScene extends Scene {
     let reloadStart = -999;
     let magDropped = false;
     const RELEASE_T = 0.08;
+    // Vent-style reload (the Mantis): one-armed, no cell swap, plasma vents from the
+    // port, ammo recharges mid-vent. Values match the editor weapons.js mantis (1-to-1).
+    const VENT_DUR = 0.9;
+    const VENT_REFILL = 0.5;
     function startReload() {
       if (reloading) return;
       const w = curWeapon();
@@ -3910,7 +3915,9 @@ export class SurfaceScene extends Scene {
       supSh.x -= kx * shK;
       supSh.y += (leadUp - ky) * shK;
 
-      const rp = reloading ? reloadPose(t) : null;
+      const venting =
+        reloading && WEAPON_SPRITES[w.key] && WEAPON_SPRITES[w.key].reloadStyle === 'vent';
+      const rp = reloading && !venting ? reloadPose(t) : null;
 
       // Arm raise: orbit the hand targets around the shoulders by the
       // aim angle so the whole arm lifts (up) / lowers (down) to
@@ -3960,14 +3967,19 @@ export class SurfaceScene extends Scene {
       const gripWY = gunArm.hand.y + T.gripOffY;
 
       // Reload: eject the old mag once, early; hide the gun mag until seated.
-      if (reloading && !magDropped && (t - reloadStart) / RELOAD[w.key].dur >= RELEASE_T) {
+      if (
+        reloading &&
+        !venting &&
+        !magDropped &&
+        (t - reloadStart) / RELOAD[w.key].dur >= RELEASE_T
+      ) {
         const mw = weapon.magwell || weapon.grip;
         const mwx = mw[0] - weapon.grip[0],
           mwy = mw[1] - weapon.grip[1];
         spawnDroppedMag(gripWX + (mwx * ac - mwy * as), gripWY + (mwx * as + mwy * ac));
         magDropped = true;
       }
-      const rlp = reloading ? (t - reloadStart) / RELOAD[w.key].dur : -1;
+      const rlp = reloading && !venting ? (t - reloadStart) / RELOAD[w.key].dur : -1;
       const hideMag = reloading && rlp >= RELEASE_T && rlp < RELOAD[w.key].seatT;
 
       drawHolsters(j, z, 'backFar');
@@ -4039,6 +4051,12 @@ export class SurfaceScene extends Scene {
       const FLASH_DUR = 0.05;
       if (since >= 0 && since < FLASH_DUR) {
         drawMuzzleFlash(muzWX, muzWY, aimEff, 1 - since / FLASH_DUR, z);
+      }
+      if (venting) {
+        const ventP = (t - reloadStart) / VENT_DUR;
+        if (ventP >= VENT_REFILL && w.ammo < w.maxAmmo) w.ammo = w.maxAmmo;
+        if (ventP >= 1) reloading = false;
+        else drawVentFX(muzWX, muzWY, ventP, z);
       }
       if (reloading && rlp > RELEASE_T && rlp < RELOAD[w.key].seatT) {
         const mwv = weapon.magwell || weapon.grip;

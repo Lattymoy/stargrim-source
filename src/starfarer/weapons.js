@@ -835,7 +835,7 @@ function drawMagSprite(cx, cy, ang, z, spent = false) {
     }
   });
 }
-function drawVent(vx, vy, vp, z) {
+export function drawVent(vx, vy, vp, z) {
   if (vp < 0 || vp >= 1) return;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const env = Math.sin(clamp(vp, 0, 1) * Math.PI); // overall intensity, peaks mid-vent
