@@ -1,7 +1,13 @@
-// Procedural dungeon layout for the surface scene, powered by rot.js.
-// Generates at half resolution then upscales 2x so corridors are two tiles
-// wide (32 world px) - wide enough to weave through hostile fire. Outputs a
-// tile grid + plain room rects + per-room danger rating; no rendering here.
+// Procedural layout for the Crashdown run: a WEST -> EAST chain of event
+// rooms. The run reads left to right - spawn in the leftmost room, the
+// objective in the rightmost - with each room an "event" (nest, loot, boss).
+// Rooms are connected by corridor segments with vertical jogs so the path has
+// shape without ever reversing the eastward flow. Danger ramps with
+// progression (room index), and the chain structure extends naturally to
+// branching paths later (parallel chains that split and remerge).
+//
+// Outputs the same contract the scene consumes: a tile grid + ordered room
+// rects with centre + danger. rot.js supplies the seeded RNG.
 
 import * as ROT from 'rot-js';
 
@@ -9,57 +15,84 @@ export const TILE_FLOOR = 0;
 export const TILE_WALL = 1;
 
 /**
- * Generate a dungeon.
- * @param {number} seed  - seeded RNG (planet seed) for reproducible layouts.
- * @param {number} w     - final grid width in tiles (forced to a multiple of scale).
- * @param {number} h     - final grid height in tiles (forced to a multiple of scale).
- * @param {number} scale - upscale factor from the digger grid; corridors end up
- *                         `scale` tiles wide (scale 3 @ 16px tiles = 48px halls).
+ * Generate the run chain.
+ * @param {number} seed   - seeded RNG (planet seed) for reproducible layouts.
+ * @param {number} w      - grid width in tiles.
+ * @param {number} h      - grid height in tiles.
+ * @param {number} hallW  - corridor width in tiles (traversal lanes).
  * @returns {{
  *   tiles: number[][], width: number, height: number,
- *   rooms: {x0,y0,x1,y1,cx,cy,danger}[],  // tile coords, inclusive bounds
+ *   rooms: {x0,y0,x1,y1,cx,cy,danger}[], // ordered west -> east
  * }}
  */
-export function generateDungeon(seed, w, h, scale = 2) {
-  w -= w % scale;
-  h -= h % scale;
+export function generateDungeon(seed, w, h, hallW = 3) {
   ROT.RNG.setSeed(seed);
-  const hw = w / scale,
-    hh = h / scale;
-  const digger = new ROT.Map.Digger(hw, hh, {
-    roomWidth: [4, 8],
-    roomHeight: [3, 6],
-    corridorLength: [2, 7],
-    dugPercentage: 0.28,
-  });
-  const half = Array.from({ length: hw }, () => new Array(hh).fill(TILE_WALL));
-  digger.create((x, y, wall) => {
-    half[x][y] = wall ? TILE_WALL : TILE_FLOOR;
-  });
-  // Upscale: each digger cell becomes a scale x scale block of tiles.
+  const R = ROT.RNG;
   const tiles = Array.from({ length: w }, () => new Array(h).fill(TILE_WALL));
-  for (let x = 0; x < hw; x++)
-    for (let y = 0; y < hh; y++)
-      if (half[x][y] === TILE_FLOOR)
-        for (let ox = 0; ox < scale; ox++)
-          for (let oy = 0; oy < scale; oy++) tiles[x * scale + ox][y * scale + oy] = TILE_FLOOR;
-  // Rooms: scale to full-res tile rects; danger = normalized distance from rooms[0].
-  const raw = digger.getRooms();
-  const rooms = raw.map((r) => {
-    const x0 = r.getLeft() * scale,
-      y0 = r.getTop() * scale,
-      x1 = r.getRight() * scale + (scale - 1),
-      y1 = r.getBottom() * scale + (scale - 1);
-    return { x0, y0, x1, y1, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, danger: 0 };
-  });
-  if (rooms.length > 1) {
-    const s = rooms[0];
-    const dist = rooms.map((r) => Math.hypot(r.cx - s.cx, r.cy - s.cy));
-    const maxD = Math.max(1, ...dist);
-    rooms.forEach((r, i) => {
-      r.danger = dist[i] / maxD;
-    });
+
+  const carve = (x0, y0, x1, y1) => {
+    for (let x = Math.max(1, x0); x <= Math.min(w - 2, x1); x++)
+      for (let y = Math.max(1, y0); y <= Math.min(h - 2, y1); y++) tiles[x][y] = TILE_FLOOR;
+  };
+
+  // Decide the event count from the width budget: each event needs room + hall.
+  const ROOM_W_MIN = 12,
+    ROOM_W_MAX = 19;
+  const ROOM_H_MIN = 10,
+    ROOM_H_MAX = 16;
+  const HALL_MIN = 5,
+    HALL_MAX = 10;
+  const n = Math.max(4, Math.floor((w - 4) / (ROOM_W_MAX + HALL_MIN)));
+
+  const rooms = [];
+  let cursorX = 2; // west edge, inside the border wall
+  let prevDoorY = Math.floor(h / 2);
+  for (let i = 0; i < n; i++) {
+    const rw = ROOM_W_MIN + Math.floor(R.getUniform() * (ROOM_W_MAX - ROOM_W_MIN + 1));
+    const rh = ROOM_H_MIN + Math.floor(R.getUniform() * (ROOM_H_MAX - ROOM_H_MIN + 1));
+    // vertical placement: keep the room around the previous doorway so the
+    // connecting corridor never has to fight the map edge.
+    const minY0 = Math.max(1, prevDoorY - rh + 2);
+    const maxY0 = Math.min(h - rh - 1, prevDoorY - 2);
+    const y0 = Math.max(
+      1,
+      Math.min(h - rh - 1, minY0 + Math.floor(R.getUniform() * Math.max(1, maxY0 - minY0 + 1))),
+    );
+    const x0 = cursorX;
+    const x1 = x0 + rw - 1;
+    const y1 = y0 + rh - 1;
+    carve(x0, y0, x1, y1);
+    rooms.push({ x0, y0, x1, y1, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, danger: 0 });
+
+    if (i < n - 1) {
+      // corridor east out of this room: pick a doorway y inside the room,
+      // run east, then jog vertically toward where the next room will sit.
+      const doorY = y0 + 1 + Math.floor(R.getUniform() * Math.max(1, rh - hallW - 1));
+      const hallLen = HALL_MIN + Math.floor(R.getUniform() * (HALL_MAX - HALL_MIN + 1));
+      const jog = Math.floor((R.getUniform() - 0.5) * (h * 0.45)); // vertical drift
+      const targetDoorY = Math.max(2, Math.min(h - hallW - 2, doorY + jog));
+      const midX = x1 + 1 + Math.floor(hallLen / 2);
+      // east leg to the jog column
+      carve(x1 + 1, doorY, midX + hallW - 1, doorY + hallW - 1);
+      // vertical jog
+      carve(
+        midX,
+        Math.min(doorY, targetDoorY),
+        midX + hallW - 1,
+        Math.max(doorY, targetDoorY) + hallW - 1,
+      );
+      // east leg into the next room's column
+      carve(midX, targetDoorY, x1 + hallLen, targetDoorY + hallW - 1);
+      cursorX = x1 + hallLen + 1;
+      prevDoorY = targetDoorY + (hallW >> 1);
+    }
   }
+
+  // Danger ramps with progression: the run gets hotter the farther east you push.
+  rooms.forEach((r, i) => {
+    r.danger = n > 1 ? i / (n - 1) : 0;
+  });
+
   return { tiles, rooms, width: w, height: h };
 }
 

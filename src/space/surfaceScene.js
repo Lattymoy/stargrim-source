@@ -433,11 +433,14 @@ export class SurfaceScene extends Scene {
     // camera follows the player through it (see camY). Tile (0,0) sits at world
     // (0,0); world y here is "depth" in the existing sy() projection.
     const DUNGEON_OFFSET_Y = 0; // tile row 0 = world depth 0
-    const DUNGEON_W_TILES = 120; // 120 × 16 = 1920 world px wide
-    const DUNGEON_H_TILES = 60; // 60 × 16 = 960 world px tall (> screen)
-    const DUNGEON_SCALE = 3; // digger upscale: corridors 3 tiles = 48px wide
+    // The run reads WEST -> EAST: a wide, shorter map shaped as a chain of
+    // event rooms (see dungeonGen). Each room is an event; branching paths
+    // come later as parallel chains.
+    const DUNGEON_W_TILES = 170; // 170 × 16 = 2720 world px of eastward run
+    const DUNGEON_H_TILES = 44; // 44 × 16 = 704 world px tall (> screen)
+    const DUNGEON_HALL_W = 3; // corridor width in tiles (48px traversal lanes)
     // Seed 1234 for now; wire to game.starfarer.systemSeed later.
-    const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES, DUNGEON_SCALE);
+    const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES, DUNGEON_HALL_W);
     // Lazy bake keyed on the biome kind: bakes on first draw and re-bakes if
     // the kind resolves/changes (SURF_LIGHT.kind is set by the planet-surface
     // path; 'moon'/'barren' wear the derelict theme). Regen-friendly.
