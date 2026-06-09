@@ -33,6 +33,14 @@ import {
 } from '../starfarer/weapons.js';
 import { generateDungeon, TILE_WALL } from './dungeonGen.js';
 import { bakeDungeon } from './dungeonRender.js';
+import {
+  createBulletHell,
+  initRooms,
+  updateRoomActivation,
+  clearRoom,
+  updateBulletHell,
+  drawBullets as drawBulletHell,
+} from './bulletHell.js';
 import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { gameClock } from './gameClock.js';
@@ -462,6 +470,18 @@ export class SurfaceScene extends Scene {
       x: (tx + 0.5) * TILE_SIZE,
       y: DUNGEON_OFFSET_Y + (ty + 0.5) * TILE_SIZE,
     });
+    // world point -> dungeon tile coords
+    const worldToTile = (wx, depth) => ({
+      tx: Math.floor(wx / TILE_SIZE),
+      ty: Math.floor((depth - DUNGEON_OFFSET_Y) / TILE_SIZE),
+    });
+    const tileSolidAt = (wx, depth) => {
+      const { tx, ty } = worldToTile(wx, depth);
+      return (dungeon.tiles[tx]?.[ty] ?? TILE_WALL) === TILE_WALL ? 1 : 0;
+    };
+    // Bullet-hell runtime: nests bound to rooms, danmaku scaled by danger.
+    const bh = createBulletHell();
+    initRooms(bh, dungeon.rooms);
     const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
     // Ship size/position + the left walk wall are live (driven by TUNING via
     // the tuning sliders), so these are getters recomputed on read rather than
@@ -509,7 +529,7 @@ export class SurfaceScene extends Scene {
 
     const enemies = []; // {x, y, hp, hitCd, dead}
     const pickups = []; // {x, y, type:'hp'|'ammo'}
-    let spawnTimer = 1.0;
+    let nestsSeeded = false;
 
     // --- rig driver -------------------------------------------------
     let facing = 1,
@@ -597,33 +617,41 @@ export class SurfaceScene extends Scene {
       player.vy = 0;
     }
 
-    function spawnEnemy() {
-      if (enemies.length >= TUNING.MAX_ENEMIES) return;
-      // spawn just off either screen edge, at a random corridor depth
-      // Pick any room that isn't the player's start room for enemy placement.
-      const roomPool = dungeon.rooms.length > 1 ? dungeon.rooms.slice(1) : dungeon.rooms;
-      const spawnRoom = roomPool[Math.floor(Math.random() * roomPool.length)];
-      const ex =
-        (spawnRoom.x0 + 1 + Math.random() * Math.max(1, spawnRoom.x1 - spawnRoom.x0 - 1)) *
-        TILE_SIZE;
-      const ey =
-        DUNGEON_OFFSET_Y +
-        (spawnRoom.y0 + 1 + Math.random() * Math.max(1, spawnRoom.y1 - spawnRoom.y0 - 1)) *
-          TILE_SIZE;
+    function makeEnemy(ex, ey, roomIdx) {
       const hp = TUNING.ENEMY_HP;
-      enemies.push({
+      return {
         x: ex,
         y: ey,
         hp,
         maxHp: hp,
         dead: false,
+        roomIdx, // which nest this enemy belongs to (-1 = free)
         state: 'approach', // approach | windup | strike | recover | stagger
         stateT: 0,
         struck: false,
         poise: TUNING.ENEMY_POISE,
         kbx: 0,
         face: -1,
-      });
+      };
+    }
+    // Seed every non-spawn room with a danger-scaled pack of enemies, placed on
+    // floor tiles inside the room. Called once at scene setup.
+    function seedNests() {
+      for (let i = 1; i < dungeon.rooms.length; i++) {
+        const r = dungeon.rooms[i];
+        const count = 2 + Math.round((r.danger || 0) * 4); // 2..6 by danger
+        let placed = 0,
+          tries = 0;
+        while (placed < count && tries < 60) {
+          tries++;
+          const tx = r.x0 + 1 + Math.floor(Math.random() * Math.max(1, r.x1 - r.x0 - 1));
+          const ty = r.y0 + 1 + Math.floor(Math.random() * Math.max(1, r.y1 - r.y0 - 1));
+          if ((dungeon.tiles[tx]?.[ty] ?? TILE_WALL) === TILE_WALL) continue;
+          const c = tileCenterWorld(tx, ty);
+          enemies.push(makeEnemy(c.x, c.y, i));
+          placed++;
+        }
+      }
     }
 
     function dropPickup(x, y) {
@@ -3499,6 +3527,7 @@ export class SurfaceScene extends Scene {
       drawSmoke(fxT, pose.zoom);
       drawSlashArc(fxT, pose.zoom);
       drawMeleeSparks(fxT, pose.zoom);
+      drawBulletHell(bh, ctx, (wx, wy) => ({ sx: sx(wx), sy: sy(wy) }));
       // foreground rock formations — front pass: occlude the player + enemies
       if (!COMBAT_TEST_GRID) drawNearFormations();
       ctx.restore();
@@ -3674,6 +3703,22 @@ export class SurfaceScene extends Scene {
       render,
       tickSim,
       getTuning: () => TUNING, // live tuning object for the combat playtest harness
+      // Dev/test hook: snapshot of dungeon + bullet-hell runtime for the harness.
+      _debug: () => ({
+        playerX: player.x,
+        playerY: player.y,
+        playerHp: player.hp,
+        rooms: dungeon.rooms.map((r) => ({ cx: r.cx, cy: r.cy, danger: r.danger })),
+        enemies: enemies.filter((e) => !e.dead).length,
+        bullets: bh.bullets.length,
+        activeNests: bh.rooms.filter((rt) => rt.active).length,
+        clearedNests: bh.rooms.filter((rt) => rt.cleared).length,
+        tileSize: TILE_SIZE,
+        warp: (wx, wy) => {
+          player.x = wx;
+          player.y = wy;
+        },
+      }),
       attack: inputAttack,
       dodge: inputDodge,
       heal: inputHeal,
@@ -3798,11 +3843,15 @@ export class SurfaceScene extends Scene {
       player.renderFacing += (player.targetFacingDir - player.renderFacing) * fl;
       facing = player.renderFacing > 0 ? 1 : -1;
 
-      // spawning
-      spawnTimer -= dt;
-      if (spawnTimer <= 0) {
-        spawnEnemy();
-        spawnTimer = TUNING.SPAWN_INTERVAL;
+      // Nest activation: which room is the player in? Activate it (wakes its
+      // enemies as emitters + starts the danmaku). Seeded once on first tick.
+      if (!nestsSeeded) {
+        seedNests();
+        nestsSeeded = true;
+      }
+      {
+        const pt = worldToTile(player.x, player.y);
+        updateRoomActivation(bh, pt.tx, pt.ty);
       }
 
       // enemy AI — approach, telegraph (windup), strike, recover. Damage lands
@@ -3986,7 +4035,35 @@ export class SurfaceScene extends Scene {
         }
       }
 
-      // cull dead enemies + advance bullets
+      // Nest clear: an active room with no living enemies goes dormant + drops
+      // salvage at its centre (Layer C will expand the reward).
+      for (let ri = 0; ri < bh.rooms.length; ri++) {
+        const rt = bh.rooms[ri];
+        if (!rt.active || rt.cleared) continue;
+        const alive = enemies.some((e) => !e.dead && e.roomIdx === ri);
+        if (!alive) {
+          clearRoom(rt);
+          const c = tileCenterWorld(rt.ref.cx, rt.ref.cy);
+          dropPickup(c.x, c.y);
+        }
+      }
+      // Bullet-hell step: emitters = living enemies in ACTIVE rooms.
+      const emitterPoints = [];
+      for (const e of enemies) {
+        if (e.dead || e.roomIdx < 0) continue;
+        const rt = bh.rooms[e.roomIdx];
+        if (rt && rt.active) emitterPoints.push({ x: e.x, y: e.y, rt });
+      }
+      updateBulletHell(
+        bh,
+        dt,
+        player,
+        tileSolidAt,
+        (dmg) => hurtPlayer(dmg, player.x >= camFollowX ? -1 : 1),
+        emitterPoints,
+      );
+
+      // cull dead enemies
       for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
       for (let i = meleeSparks.length - 1; i >= 0; i--) {
         if (t - meleeSparks[i].spawnT > meleeSparks[i].life) meleeSparks.splice(i, 1);
