@@ -1096,20 +1096,36 @@ export function drawWieldStance(pose, weaponId, opts = {}) {
     vkx = -1.5 * ke;
     vky = -3 * ke;
   }
+  // Aim the arm, not just the gun: rotate each hand's rest target around its
+  // shoulder by how far the aim has swung off the tuned rest angle, so the whole
+  // arm raises/lowers with the barrel instead of the gun spinning on a static
+  // hand. aimDelta is 0 in the editor (static aimDeg), so the editor is unchanged.
+  const aimDelta = ((aimBase - T.aimDeg) * Math.PI) / 180;
+  const adc = Math.cos(aimDelta),
+    ads = Math.sin(aimDelta);
+  const aimHand = (hx, hy, sh) => {
+    const rx = hx - sh.x,
+      ry = hy - sh.y;
+    return { x: sh.x + rx * adc - ry * ads, y: sh.y + rx * ads + ry * adc };
+  };
+  const gh = aimHand(T.gunHandX, T.gunHandY + bob, gunSh);
   const gunArm = solveArm(
     gunSh.x,
     gunSh.y,
-    T.gunHandX - kx + vkx,
-    T.gunHandY + bob - ky + leadUp + vky,
+    gh.x - kx + vkx,
+    gh.y - ky + leadUp + vky,
     T.gunElbowDir,
     upper,
     fore,
   );
+  const sh = rp
+    ? { x: T.supHandX + rp.dx, y: T.supHandY + bob + rp.dy }
+    : aimHand(T.supHandX, T.supHandY + bob, supSh);
   const supArm = solveArm(
     supSh.x,
     supSh.y,
-    rp ? T.supHandX + rp.dx : T.supHandX - kx,
-    rp ? T.supHandY + bob + rp.dy : T.supHandY + bob - ky + leadUp,
+    rp ? sh.x : sh.x - kx,
+    rp ? sh.y : sh.y - ky + leadUp,
     T.supElbowDir,
     upper,
     fore,

@@ -2853,7 +2853,32 @@ export class SurfaceScene extends Scene {
         }
       }
     }
+    // Baseline test grid: swap the full parallax scene for a flat grid so the
+    // figure + aiming read against a clean reference. Flip to false to restore
+    // the real background (sky/atmo/outskirts/haze/ground/ship/terrain/motes).
+    const COMBAT_TEST_GRID = true;
+    function drawTestGrid() {
+      const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
+      const camFloat = camFollowX + lookAheadX;
+      ctx.fillStyle = '#0b0e14';
+      ctx.fillRect(-M, -M, W + 2 * M, H + 2 * M);
+      const G = 16; // grid cell (px)
+      // verticals scroll 1:1 with the world (no parallax) so motion reads true
+      const ox = -(((camFloat % G) + G) % G);
+      ctx.fillStyle = 'rgba(120,150,190,0.16)';
+      for (let x = ox - M; x <= W + M; x += G) ctx.fillRect(Math.round(x), -M, 1, H + 2 * M);
+      // horizontals fixed in screen as a height reference
+      for (let y = 0; y <= H; y += G) ctx.fillRect(-M, Math.round(y), W + 2 * M, 1);
+      // accent the corridor floor + ceiling so position is unambiguous
+      ctx.fillStyle = 'rgba(120,150,190,0.45)';
+      ctx.fillRect(-M, Math.round(TUNING.CORRIDOR_TOP), W + 2 * M, 1);
+      ctx.fillRect(-M, Math.round(TUNING.CORRIDOR_BOTTOM), W + 2 * M, 1);
+    }
     function drawArena() {
+      if (COMBAT_TEST_GRID) {
+        drawTestGrid();
+        return;
+      }
       const top = TUNING.CORRIDOR_TOP,
         bot = TUNING.CORRIDOR_BOTTOM;
       // Overscan margin so the screen-shake translate never reveals
@@ -3406,7 +3431,7 @@ export class SurfaceScene extends Scene {
       drawSlashArc(fxT, pose.zoom);
       drawMeleeSparks(fxT, pose.zoom);
       // foreground rock formations — front pass: occlude the player + enemies
-      drawNearFormations();
+      if (!COMBAT_TEST_GRID) drawNearFormations();
       ctx.restore();
     }
 
