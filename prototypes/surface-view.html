@@ -1238,12 +1238,12 @@
       const SCATTER = {
         LUNAR: {
           groups: [
-            // boulder clusters: a few large rounded blocks together (half-dome columns)
-            { kind: 'boulder', cs: 280, chance: 0.5, nMin: 2, nMax: 6, spread: 30, sMin: 3.5, sMax: 8.5, slopeGate: true },
+            // boulder clusters: a few large rounded blocks together (craggy dome columns)
+            { kind: 'boulder', cs: 280, chance: 0.5, nMin: 2, nMax: 6, spread: 34, sMin: 5.0, sMax: 13.0, slopeGate: true },
             // rock/debris fields: dense scatters of small fragments
-            { kind: 'rock', cs: 130, chance: 0.6, nMin: 4, nMax: 10, spread: 34, sMin: 1.4, sMax: 3.2, slopeGate: false },
+            { kind: 'rock', cs: 130, chance: 0.6, nMin: 4, nMax: 10, spread: 34, sMin: 1.8, sMax: 4.4, slopeGate: false },
             // anomalous mineral fauna: rare crystalline growths, accent-coloured, faintly luminous
-            { kind: 'crystal', cs: 760, chance: 0.13, nMin: 3, nMax: 7, spread: 16, sMin: 2.6, sMax: 6.0, slopeGate: true },
+            { kind: 'crystal', cs: 760, chance: 0.13, nMin: 3, nMax: 7, spread: 20, sMin: 3.5, sMax: 8.0, slopeGate: true },
           ],
         },
       };
@@ -1674,6 +1674,12 @@
                   const gz = elevAt(mx, my);
                   if (tempAmt > 0 && gz < WATER_LVL + 0.6) continue; // not in the sea (future worlds)
                   if (lavaAmt > 0 && _riverLava > 0.03) continue; // not in molten channels
+                  // craters stay untouched: no scatter in bowls OR on rims (gate on the crater
+                  // fields' own contribution, not a slope guess)
+                  if (craterAmt > 0) {
+                    const cvS = craterField(mx, my) + megaCraterField(mx, my) + giantCraterField(mx, my);
+                    if (cvS < -0.3 || cvS > 0.3) continue;
+                  }
                   if (g.slopeGate && Math.abs(elevAt(mx + 3, my) - gz) > 2.6) continue; // flats only
                   const sxC = (TBW / 2 + (mx - cam.x) / RS) | 0;
                   const baseY = (HORs + relY * CTs - (gz - camZ - camVert) * HS) | 0;
@@ -1705,17 +1711,21 @@
                     const tx = sxC - (wPx >> 1) + rx;
                     if (tx < 0 || tx >= TBW) continue;
                     const t = wPx > 1 ? (rx / (wPx - 1)) * 2 - 1 : 0;
+                    const crag = ihash(tx * 3 + mi, cy * 9 + mi, seedR + 27); // per-column irregularity
                     let shape;
-                    if (g.kind === 'crystal') shape = 1 - Math.abs(t) * 0.55; // spike
-                    else if (g.kind === 'boulder') shape = Math.sqrt(Math.max(0.15, 1 - t * t)); // dome
-                    else shape = 0.7 + 0.3 * ihash(tx, mi, seedR + 21); // craggy fragment
+                    if (g.kind === 'crystal')
+                      shape = (1 - Math.abs(t) * 0.55) * (0.82 + 0.3 * crag); // jagged shard heights
+                    else if (g.kind === 'boulder')
+                      shape = Math.sqrt(Math.max(0.12, 1 - t * t)) * (0.82 + 0.34 * crag); // craggy dome
+                    else shape = 0.6 + 0.4 * crag; // craggy fragment
                     const colH = Math.max(1, Math.round(hPx * shape));
                     const yTop = baseY - colH;
                     const iMid = ((baseY - 1) * TBW + tx) | 0;
                     if (depthBuf[iMid] > relY + 1.2) continue; // a nearer crest hides this column
                     const litSide = sunRight ? t > 0 : t < 0;
                     const f = litSide ? litF : shF;
-                    const a = litSide ? litA : shA;
+                    let a = litSide ? litA : shA;
+                    if (g.kind === 'crystal') a = mixc(a, [255, 255, 255], crag * 0.3); // shard-to-shard tint
                     let R = (a[0] * f) | 0,
                       G = (a[1] * f) | 0,
                       B = (a[2] * f) | 0;
@@ -1724,8 +1734,20 @@
                     if (B > 255) B = 255;
                     terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
                     terCtx.fillRect(tx, yTop, 1, colH);
+                    if (colH > 2) {
+                      // grounded: a dark base row seats the element on the surface
+                      terCtx.fillStyle = 'rgb(' + ((R * 0.55) | 0) + ',' + ((G * 0.55) | 0) + ',' + ((B * 0.55) | 0) + ')';
+                      terCtx.fillRect(tx, baseY - 1, 1, 1);
+                    }
                     if (tip && colH > 1) {
                       terCtx.fillStyle = 'rgb(' + (tip[0] | 0) + ',' + (tip[1] | 0) + ',' + (tip[2] | 0) + ')';
+                      terCtx.fillRect(tx, yTop, 1, 1);
+                    } else if (litSide && colH > 2) {
+                      // sun-kissed crown pixel on the lit half
+                      const hr = Math.min(255, (R * 1.3) | 0),
+                        hg = Math.min(255, (G * 1.3) | 0),
+                        hb = Math.min(255, (B * 1.3) | 0);
+                      terCtx.fillStyle = 'rgb(' + hr + ',' + hg + ',' + hb + ')';
                       terCtx.fillRect(tx, yTop, 1, 1);
                     }
                     for (let yy = yTop < 0 ? 0 : yTop; yy < baseY && yy < TBH; yy++) {
@@ -1762,9 +1784,11 @@
       const frame = document.createElement('canvas');
       const gctx = frame.getContext('2d');
       gctx.imageSmoothingEnabled = false;
-      let RS = 3; // terrain render scale (1/RS-res voxel pass, upscaled). Adaptive: stays at
+      let RS = 2; // terrain render scale (1/RS-res voxel pass, upscaled). Adaptive: stays at
       // RS_BASE on capable hardware (tuned look), steps coarser only under sustained load.
-      const RS_BASE = 3,
+      // Base lowered 3 -> 2 (finer, less pixelated surfaces, Mac's call 2026-06-09); weak devices
+      // still degrade to 3..5 automatically via the quality controller.
+      const RS_BASE = 2,
         RS_MAX = 5;
       let dtEMA = 16.7, // smoothed wall-clock frame interval (ms) -> detects dropped frames
         renderEMA = 10, // smoothed render() cost (ms, not vsync-capped) -> detects headroom
