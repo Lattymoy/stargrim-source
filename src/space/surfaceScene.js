@@ -469,12 +469,32 @@ export class SurfaceScene extends Scene {
     const DUNGEON_H_TILES = 48; // 48 × 16 = 768 world px tall (> screen)
     // Seed 1234 for now; wire to game.starfarer.systemSeed later.
     const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES);
-    const dungeonBake = bakeDungeon(dungeon, TILE_SIZE, (w, h) => {
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      return c;
-    });
+    // Lazy bake keyed on the biome kind: bakes on first draw and re-bakes if
+    // the kind resolves/changes (SURF_LIGHT.kind is set by the planet-surface
+    // path; 'moon'/'barren' wear the derelict theme). Regen-friendly.
+    let dungeonBake = null;
+    let dungeonBakeKind = '';
+    const KIND_TO_PALETTE = {
+      scorched: 'scorched',
+      ice: 'ice',
+      temperate: 'temperate',
+    };
+    function ensureDungeonBake() {
+      const kind = SURF_LIGHT.kind || 'moon';
+      if (dungeonBake && dungeonBakeKind === kind) return;
+      dungeonBake = bakeDungeon(
+        dungeon,
+        TILE_SIZE,
+        (w, h) => {
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          return c;
+        },
+        KIND_TO_PALETTE[kind] || 'derelict',
+      );
+      dungeonBakeKind = kind;
+    }
     const tileCenterWorld = (tx, ty) => ({
       x: (tx + 0.5) * TILE_SIZE,
       y: DUNGEON_OFFSET_Y + (ty + 0.5) * TILE_SIZE,
@@ -3014,6 +3034,7 @@ export class SurfaceScene extends Scene {
       // Blit the visible window of the pre-baked dungeon bitmap. Source rect is
       // the camera window in world/bitmap space; dest is the screen. The wall
       // mass fills out-of-bounds, so we letterbox with the wall color first.
+      ensureDungeonBake();
       ctx.fillStyle = '#0c131c';
       ctx.fillRect(0, 0, W, H);
       const camFloatX = camFollowX + lookAheadX;
@@ -3906,6 +3927,9 @@ export class SurfaceScene extends Scene {
         warp: (wx, wy) => {
           player.x = wx;
           player.y = wy;
+        },
+        setKind: (k) => {
+          SURF_LIGHT.kind = k; // re-themes the dungeon bake on the next frame
         },
       }),
       attack: inputAttack,
