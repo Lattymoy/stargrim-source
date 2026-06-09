@@ -161,6 +161,8 @@ export class SurfaceScene extends Scene {
       // --- enemies ---
       ENEMY_HP: 30,
       ENEMY_SPEED: 42, // world px/sec approach
+      ENEMY_DRIFT: 26, // world px/sec idle drift speed (bullet-hell sentries)
+      ENEMY_KEEP_DIST: 70, // sentries back away if the player is closer than this
       ENEMY_CONTACT_RANGE: 18, // how close before it can hit the player
       ENEMY_DMG: 6, // damage per hit
       ENEMY_HIT_CD: 0.8, // seconds between an enemy's hits
@@ -491,7 +493,7 @@ export class SurfaceScene extends Scene {
     const shipPxW = () => SHIP_CELL_W * TUNING.SHIP_SCALE; // visible hull width (px)
     const shipRight = () => TUNING.SHIP_WORLD_X + shipPxW(); // ship's right edge (world x)
     const playerStartX = () => shipRight() + 30; // spawn just right of the ship
-    const playerLeftBound = () => shipRight() + TUNING.PLAYER_LEFT_GAP; // can't walk back into the ship
+    const _playerLeftBound = () => shipRight() + TUNING.PLAYER_LEFT_GAP; // can't walk back into the ship
     const _camLeftMin = () => (W >> 1) + (shipPxW() >> 1); // half the ship hangs off the left edge
     const player = {
       x: dungeon.rooms.length
@@ -3864,44 +3866,49 @@ export class SurfaceScene extends Scene {
           e.kbx *= Math.pow(0.0015, dt);
           if (Math.abs(e.kbx) < 1) e.kbx = 0;
         }
-        e.x = Math.max(e.x, playerLeftBound() - 40);
         const dx = player.x - e.x,
           dy = player.y - e.y;
-        const d = Math.hypot(dx, dy) || 1;
         e.face = dx >= 0 ? 1 : -1;
         e.stateT += dt;
+        // Bullet-hell sentries: enemies hold their nest and emit danmaku (the
+        // emitter loop drives the bullets). Here they only DRIFT slowly to keep
+        // a readable distance from the player - never closing to melee, never
+        // leaving their room, never passing through walls. Stagger still applies
+        // (a melee hit interrupts them); the legacy windup/strike states are
+        // unused for ranged sentries but preserved for melee enemy types later.
         if (e.state === 'stagger') {
           if (e.stateT >= TUNING.ENEMY_STAGGER_DUR) {
             e.state = 'approach';
             e.stateT = 0;
           }
-        } else if (e.state === 'windup') {
-          if (e.stateT >= TUNING.ENEMY_WINDUP) {
-            e.state = 'strike';
-            e.stateT = 0;
-            e.struck = false;
-          }
-        } else if (e.state === 'strike') {
-          e.x += (e.face * TUNING.ENEMY_LUNGE * dt) / Math.max(0.001, TUNING.ENEMY_STRIKE);
-          if (!e.struck && d <= TUNING.ENEMY_CONTACT_RANGE + 8 && !player.invuln) {
-            e.struck = true;
-            hurtPlayer(TUNING.ENEMY_DMG, e.face);
-          }
-          if (e.stateT >= TUNING.ENEMY_STRIKE) {
-            e.state = 'recover';
-            e.stateT = 0;
-          }
-        } else if (e.state === 'recover') {
-          if (e.stateT >= TUNING.ENEMY_RECOVER) {
-            e.state = 'approach';
-            e.stateT = 0;
-          }
-        } else if (d > TUNING.ENEMY_CONTACT_RANGE) {
-          e.x += (dx / d) * TUNING.ENEMY_SPEED * dt;
-          e.y += (dy / d) * TUNING.ENEMY_SPEED * dt;
         } else {
-          e.state = 'windup';
-          e.stateT = 0;
+          // wander target: a gentle orbit-drift that backs off if the player is
+          // very close, biased to stay inside the nest room.
+          const room = e.roomIdx >= 0 ? dungeon.rooms[e.roomIdx] : null;
+          const d = Math.hypot(dx, dy) || 1;
+          let mvx = 0,
+            mvy = 0;
+          if (d < TUNING.ENEMY_KEEP_DIST) {
+            mvx = -(dx / d); // back away
+            mvy = -(dy / d);
+          } else {
+            // slow lateral drift (perpendicular to the player) for life
+            mvx = -(dy / d) * 0.5;
+            mvy = (dx / d) * 0.5;
+          }
+          // pull back toward room centre so they never wander into the wall/door
+          if (room) {
+            const c = tileCenterWorld(room.cx, room.cy);
+            mvx += ((c.x - e.x) / 80) * 0.6;
+            mvy += ((c.y - e.y) / 80) * 0.6;
+          }
+          const mm = Math.hypot(mvx, mvy) || 1;
+          const step = TUNING.ENEMY_DRIFT * dt;
+          const nx = e.x + (mvx / mm) * step;
+          const ny = e.y + (mvy / mm) * step;
+          // wall-aware: only commit an axis if its destination tile is floor
+          if (!tileSolidAt(nx, e.y)) e.x = nx;
+          if (!tileSolidAt(e.x, ny)) e.y = ny;
         }
       }
 
