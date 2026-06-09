@@ -190,6 +190,27 @@ active variant for the current surface; switching planets resets to variant 0.
 - Surface scatter: TRIED (cell-hash sun-lit boulders) then REMOVED at Mac's call -- no debris on
   the surface. (`renderScatter` gone.) If revisited, gate density per world, not global.
 
+## Traversal: gravity selector + landing feel (2026-06-09)
+
+Driving-feel pass on the `surface-view.html` rover.
+
+- **GRAVITY tab** (a second chip row above COLOR): presets Micro / Low / Normal / High / Crushing
+  scale BOTH vertical gravity (`GRAV`) and the along-grade slope pull (`GSLOPE`) by one multiplier
+  via `applyGravity()`. `Normal` (m=1) is `GRAV_BASE` 42 / `GSLOPE_BASE` 130 -- Mac's existing tuned
+  defaults, untouched -- so the default feel is identical. `JUMP_V` (launch impulse) is constant, so
+  lower gravity gives floatier, higher jumps (measured peak ~30z / 800ms airtime at Micro down to
+  ~4.5z / 208ms at Crushing; Normal ~10z / 496ms). The selector is global and persists across
+  surfaces. Tunable: the crest/drop launch thresholds are gravity-independent, so very low gravity
+  launches off small bumps and hangs long -- scale launch sensitivity with gravity if Mac wants
+  low-g less twitchy. Commit `C3f3vG0z`.
+- **Impact-scaled landing**: squash, camera jolt, and landing dust now scale with touchdown speed
+  (`impact = -vz`) instead of a flat `-0.12` squash + 16 dust. Feathered low-gravity touchdowns
+  barely flex; high-gravity slams compress deep -- so the gravity range reads on landing.
+- **Clipping audit**: drove the rover across all five surfaces on normal, steep (~50deg, 36 rise/30u),
+  crater-rim, ice, water-shore, and lava terrain. NO terrain interpenetration reproduced -- the
+  height-based depth occlusion (`depthClipDraw`) + pitch/suspension seat the rover cleanly. No fix
+  shipped (would be a band-aid); a specific clip Mac sees on device gets root-caused against that case.
+
 ## Rover rendering systems (general, shipped alongside this arc)
 
 These are not per-world features but the rendering machinery the detailed surfaces lean on;
