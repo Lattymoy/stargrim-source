@@ -92,6 +92,12 @@
       .gravrow {
         bottom: 140px;
       }
+      .roadrow {
+        bottom: 180px;
+      }
+      .condrow {
+        bottom: 220px;
+      }
       .varrow::-webkit-scrollbar {
         display: none;
       }
@@ -214,6 +220,8 @@
       <input id="todSlider" type="range" min="0" max="1000" value="320" />
       <span id="todlab">06:00</span>
     </div>
+    <div class="varrow condrow" id="condrow"></div>
+    <div class="varrow roadrow" id="roadrow"></div>
     <div class="varrow gravrow" id="gravrow"></div>
     <div class="varrow" id="varrow"></div>
     <div class="btnrow">
@@ -1078,6 +1086,69 @@
 
       // Used by the sun-shadow march (cracks do not block sun) AND the rover's wheels/body, so the
       // rover bridges the fracture seams instead of sinking into them.
+      // ── UNIVERSAL ROAD NETWORKS: coherent infrastructure woven into the height field ──
+      // Roads follow Worley cell edges (naturally connected networks that meet at junctions) at two
+      // scales: PATHWAYS (small cells, narrow, hug the terrain) and HIGHWAYS (large cells, wide,
+      // graded hard -- where the bed cuts through a rise the walls render/shadow as a cutting, the
+      // underpass read). roadAdjust runs inside BOTH height functions AND the render compose, so the
+      // rover physically drives on graded beds and the cut walls shade like real terrain.
+      // CONDITION tunes civilisational decay: Stable (minimal damage) -> Remaining (broken
+      // connections, medium weathering) -> Decrepit (buried, major damage) -> None (nothing built).
+      let roadPaths = true,
+        roadHighways = true,
+        roadCond = 0; // index into ROAD_COND
+      const ROAD_COND = [
+        { k0: 0.02, k1: 0.08, wear: 0.12, bury: 0, grade: 1 }, // Stable
+        { k0: 0.34, k1: 0.46, wear: 0.45, bury: 0.3, grade: 0.85 }, // Remaining
+        { k0: 0.56, k1: 0.68, wear: 0.85, bury: 0.7, grade: 0.5 }, // Decrepit
+        null, // None (early-out)
+      ];
+      const HW_CS = 1400, // highway network cell size (world units): sparse, long connections
+        HW_W0 = 5.5,
+        HW_W1 = 9.5, // highway half-width falloff
+        PA_CS = 430, // pathway cells: denser local network
+        PA_W0 = 2.0,
+        PA_W1 = 4.2;
+      let _roadM = 0, // road mask at the last height sample (render captures immediately)
+        _roadHw = 0; // 1 = highway dominates, 0 = pathway
+      function roadAdjust(wx, wy, h) {
+        _roadM = 0;
+        _roadHw = 0;
+        if (roadCond === 3 || (!roadPaths && !roadHighways)) return h;
+        if (lavaAmt > 0 && _riverLava > 0.04) return h; // no roads across molten channels
+        if (tempAmt > 0 && h < WATER_LVL + 0.5) return h; // no roads under the sea
+        const C = ROAD_COND[roadCond];
+        // weathered edges fray: the mask threshold wobbles with wear
+        const rag = (vnoise(wx * 0.18, wy * 0.18, 191) - 0.5) * 2.6 * C.wear;
+        let pM = 0,
+          hwM = 0;
+        if (roadHighways) {
+          const e = cellEdge(wx, wy, HW_CS, 977 + SEED * 31 + planetIdx * 57) + rag;
+          hwM = 1 - ss(HW_W0, HW_W1, e);
+        }
+        if (roadPaths && hwM < 0.98) {
+          const e = cellEdge(wx, wy, PA_CS, 419 + SEED * 17 + planetIdx * 43) + rag * 0.6;
+          pM = 1 - ss(PA_W0, PA_W1, e);
+        }
+        let mask = hwM > pM ? hwM : pM;
+        if (mask < 0.01) return h;
+        // broken connections: coherent chunks of the network are simply gone, growing with decay
+        mask *= ss(C.k0, C.k1, fbm(wx * 0.012, wy * 0.012, 2));
+        if (mask < 0.01) return h;
+        const isHw = hwM > pM;
+        // grade: the bed follows a broad rolling line. Highways grade hard (cut/fill toward the
+        // bed -- rises become walled cuttings); pathways mostly hug the terrain. The cut is capped
+        // so a mountain reads as a cutting, not a bottomless slot; on lava worlds the bed never
+        // RAISES ground (no dry stripes across melt pools).
+        let grade = (fbm(wx * 0.0022, wy * 0.0022, 2) - 0.5) * 26;
+        if (grade < h - 30) grade = h - 30;
+        const fillCap = lavaAmt > 0 ? 0 : 12;
+        if (grade > h + fillCap) grade = h + fillCap;
+        const mix = (isHw ? 0.85 : 0.4) * C.grade; // Decrepit beds half-buried: grade fades too
+        _roadM = mask;
+        _roadHw = isHw ? 1 : 0;
+        return h + (grade - h) * mix * mask;
+      }
       function roverGroundH(wx, wy) {
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
@@ -1085,7 +1156,7 @@
         if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
         if (tempAmt > 0) z += temperateField(wx, wy);
-        return z;
+        return roadAdjust(wx, wy, z);
       }
       function elevAt(wx, wy) {
         let z = baseElev(wx, wy);
@@ -1094,7 +1165,7 @@
         if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
         if (tempAmt > 0) z += temperateField(wx, wy);
-        return z;
+        return roadAdjust(wx, wy, z);
       }
       const tracks = [];
       const dust = [];
@@ -1295,7 +1366,10 @@
               rvH;
             const cv = craterAmt > 0 ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy) : 0;
             const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
-            const wz = baseZ + cvEff;
+            let wz = baseZ + cvEff;
+            wz = roadAdjust(wx, wy, wz);
+            const rdM = _roadM, // capture now; dzx's elevAt call clobbers the scratch vars
+              rdHw = _roadHw;
             // TEMPERATE water: below sea level the visible surface is the flat water plane, not the
             // terrain (which becomes the lake/sea bed driving the water's depth colour).
             const underwater = tempAmt > 0 && wz < WATER_LVL;
@@ -1469,6 +1543,49 @@
                     cg += (88 - cg) * damp * 0.4;
                     cb += (72 - cb) * damp * 0.4;
                   }
+                }
+              }
+              // ── road surface: paved highway / packed pathway, weathered + buried by condition.
+              // Applied to the albedo so sun, shadow, AO, and fog light it like real ground. Steep
+              // columns (cutting walls) keep their rock strata: the overlay fades out with rockW.
+              if (rdM > 0.02 && !underwater && rockW < 0.4) {
+                const C = ROAD_COND[roadCond];
+                let paveA = rdM * (1 - rockW * 2.5);
+                // potholes + burial drifts erase paving so the ground shows through
+                const pot = vnoise(wx * 0.17, wy * 0.16, 179);
+                paveA *= 1 - ss(0.86 - C.wear * 0.34, 0.97 - C.wear * 0.3, pot);
+                if (C.bury > 0) {
+                  const drift = (0.35 + 0.65 * vnoise(wx * 0.028, wy * 0.028, 167)) * C.bury;
+                  paveA *= Math.max(0, 1 - drift);
+                }
+                if (paveA > 0.01) {
+                  let pr, pg, pb;
+                  if (rdHw) {
+                    // asphalt: dark neutral, faintly tinted by the world ramp
+                    pr = ramp[1][0] * 0.35 + 40;
+                    pg = ramp[1][1] * 0.35 + 42;
+                    pb = ramp[1][2] * 0.35 + 48;
+                    if (rdM < 0.4) {
+                      pr *= 1.25; // pale shoulder band at the road edge
+                      pg *= 1.25;
+                      pb *= 1.25;
+                    }
+                  } else {
+                    // packed gravel/dirt: lighter than the surrounding ground
+                    pr = ramp[4][0] * 0.5 + 74;
+                    pg = ramp[4][1] * 0.5 + 70;
+                    pb = ramp[4][2] * 0.5 + 60;
+                  }
+                  const ck = vnoise(wx * 0.45, wy * 0.42, 173); // weathering cracks
+                  if (ck > 0.64) {
+                    const crack = 1 - C.wear * 0.42;
+                    pr *= crack;
+                    pg *= crack;
+                    pb *= crack;
+                  }
+                  cr += (pr - cr) * paveA * 0.92;
+                  cg += (pg - cg) * paveA * 0.92;
+                  cb += (pb - cb) * paveA * 0.92;
                 }
               }
               const litness = shf < 1 ? 0 : diff;
@@ -2736,6 +2853,50 @@
         }
       });
 
+      // ── road network tabs: ROADS = the two structure variants (independently toggleable),
+      // CONDITION = the four decay tuners. Tracks are cleared on change (the ground moves).
+      function buildRoadTabs() {
+        const rrow = document.getElementById('roadrow');
+        rrow.innerHTML = '';
+        let lab = document.createElement('span');
+        lab.className = 'vlabel';
+        lab.textContent = 'ROADS';
+        rrow.appendChild(lab);
+        const variants = [
+          ['Pathways', () => roadPaths, (v) => (roadPaths = v)],
+          ['Highways', () => roadHighways, (v) => (roadHighways = v)],
+        ];
+        for (const [name, get, set] of variants) {
+          const chip = document.createElement('button');
+          chip.className = 'vchip' + (get() ? ' active' : '');
+          chip.textContent = name;
+          chip.onclick = () => {
+            set(!get());
+            tracks.length = 0;
+            buildRoadTabs();
+          };
+          rrow.appendChild(chip);
+        }
+        const crow = document.getElementById('condrow');
+        crow.innerHTML = '';
+        lab = document.createElement('span');
+        lab.className = 'vlabel';
+        lab.textContent = 'CONDITION';
+        crow.appendChild(lab);
+        ['Stable', 'Remaining', 'Decrepit', 'None'].forEach((name, i) => {
+          const chip = document.createElement('button');
+          chip.className = 'vchip' + (i === roadCond ? ' active' : '');
+          chip.textContent = name;
+          chip.onclick = () => {
+            if (roadCond === i) return;
+            roadCond = i;
+            tracks.length = 0;
+            buildRoadTabs();
+          };
+          crow.appendChild(chip);
+        });
+      }
+
       // ── gravity selector: scales the whole feel (jump arc + slope pull) ──
       function buildGravTab() {
         const row = document.getElementById('gravrow');
@@ -2870,6 +3031,7 @@
       document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
       buildVarTab();
       buildGravTab();
+      buildRoadTabs();
       const todSlider = document.getElementById('todSlider');
       const todlab = document.getElementById('todlab');
       function updTodLabel() {
