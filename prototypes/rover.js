@@ -904,8 +904,18 @@ export function buildWalker(C, pose) {
   const rdy = W(0.85, 1) * (1 - mov); // ready-stance weight: full at idle, fades into the walk
   const idT = pose.t || 0;
   const breath = Math.sin(idT * 1.6) * 0.22 * rdy; // slow breathing sway at idle
-  const bob = Math.abs(Math.sin(ph)) * 0.85 * gm + breath; // deep, weighty gait bob
+  // weighty bob with a SHARP dip at each plant (footfall impact, not a smooth float)
+  const bob = Math.pow(Math.abs(Math.sin(ph)), 1.5) * 0.95 * gm + breath;
   const lean = 0.8 * gm; // the torso leans into the stride
+  // ── action-figure body mechanics ──
+  // hips rotate toward the leading leg; shoulders COUNTER-rotate; the head stays composed.
+  // The torso twists smoothly between the two (applied as a point pass below), and the whole
+  // upper body shifts laterally over the planted foot. At idle the bot weight-shifts slowly
+  // and the head scans -- alive, never a statue.
+  const hipYaw = Math.sin(ph) * 0.11 * gm + Math.sin(idT * 0.7) * 0.03 * rdy;
+  const shYaw = -Math.sin(ph) * 0.17 * gm + Math.sin(idT * 0.9 + 0.8) * 0.05 * rdy;
+  const headYaw = -Math.sin(ph) * 0.05 * gm + Math.sin(idT * 0.5) * 0.09 * rdy; // composed / scanning
+  const swayY = Math.sin(ph) * 0.55 * gm + Math.sin(idT * 0.8) * 0.3 * rdy; // weight over the planted foot
 
   // ── choreography windows ──
   const wHull = W(0.05, 0.5); // hull sections stack into the torso
@@ -928,7 +938,7 @@ export function buildWalker(C, pose) {
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
     const hipD = [0, side * 1.8, 8.0 + bob];
-    const lift = Math.max(0, Math.sin(phl)) * 2.9 * gm;
+    const lift = Math.pow(Math.max(0, Math.sin(phl)), 0.62) * 3.0 * gm; // snaps up, sticks the plant
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
     const footD = [Math.cos(phl) * STR + 0.3 + stanceX, side * 2.7, 0.55 + lift];
     const kneeD = ik2(hipD, footD, 4.3, 3.9, 1); // knee bends forward
@@ -992,12 +1002,15 @@ export function buildWalker(C, pose) {
   for (const side of [1, -1]) {
     const pha = ph + (side > 0 ? Math.PI : 0);
     const sw = Math.cos(pha) * 3.1 * gm; // the arms WORK through the stride
-    const pump = Math.max(0, Math.sin(pha)) * 1.3 * gm; // hands ride up on the forward swing
+    const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.7) * 1.5 * gm; // hands ride up, with snap
+    const tuck = Math.max(0, -Math.sin(pha)) * 0.5 * gm; // and tuck low on the back-swing
     const shD = [0.2, side * 4.2, 12.7 + bob];
-    // idle guard: fists raised and forward, lead hand higher -- an active, ready stance
-    const guardX = 2.1 * rdy,
-      guardZ = (side > 0 ? 3.4 : 2.6) * rdy + breath * 0.5;
-    const handD = [sw + guardX, side * 4.45, 7.0 + pump + guardZ];
+    // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
+    const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.28) * rdy,
+      guardZ = ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.22) * rdy + breath * 0.5;
+    // forward swing pulls slightly CROSS-BODY (follow-through), back-swing flares out
+    const handY = side * 4.45 - sw * 0.22 * side;
+    const handD = [sw + guardX, handY, 7.0 + pump - tuck + guardZ];
     const elbD = ik2(shD, handD, 3.0, 3.5, -1);
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
@@ -1014,6 +1027,33 @@ export function buildWalker(C, pose) {
   // antenna masts -> the bot's antenna, locking last
   part([-3.3, -3.0, 1.3, 1.7, 5.85, 7.6], [-0.15, 0.35, -0.25, 0.25, 16.6 + bob, L(16.9, 18.2, wAnt) + bob], W(0.62, 0.95), C.frameD, C.frameD);
 
+  // ── body-mechanics passes: a smooth TWIST runs up the frame (hip yaw at the legs blending to
+  // the counter-rotated shoulder yaw through the chest, easing back toward the composed head
+  // above the neck), and the upper body SHIFTS laterally over the planted foot. These bend every
+  // part -- torso plates, pauldrons, the wheels riding the shoulders, the swinging arms -- as one
+  // coherent machine instead of a stack of independent boxes.
+  if (gm > 0.001 || rdy > 0.001) {
+    const cosz = Math.cos,
+      sinz = Math.sin;
+    for (const f of faces)
+      f.p = f.p.map((p) => {
+        let k = (p[2] - 7.5) / 5.0;
+        if (k < 0) k = 0;
+        else if (k > 1) k = 1;
+        let ang = hipYaw + (shYaw - hipYaw) * k;
+        if (p[2] > 13.8) {
+          let hk = (p[2] - 13.8) / 1.6;
+          if (hk > 1) hk = 1;
+          ang += (headYaw - ang) * hk; // the head stays composed / scans on its own
+        }
+        const c = cosz(ang),
+          s2 = sinz(ang);
+        let sk = (p[2] - 6) / 5;
+        if (sk < 0) sk = 0;
+        else if (sk > 1) sk = 1;
+        return [p[0] * c - p[1] * s2, p[0] * s2 + p[1] * c + swayY * sk, p[2]];
+      });
+  }
   // stride lean: everything above the waist shears forward with movement, so the whole upper
   // body (chest, head, pauldrons, the swinging arms) leans into the walk as one mass
   if (lean > 0.001) for (const f of faces) f.p = f.p.map((p) => (p[2] > 9 ? [p[0] + (p[2] - 9) * 0.14 * lean, p[1], p[2]] : p));
