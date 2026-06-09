@@ -270,6 +270,20 @@ squash pulse + dust ring at the crossover; fully reversible).
   morph > 0.5. Mechanical SPARKS pop at the shifting seams throughout the morph; lights stay dark
   mid-transformation and only come up when a form locks (morph < 0.08 rover lamps, > 0.92 head/
   chest lamps); posture (pitch/roll damping) blends with morph rather than snapping.
+- **Gait feel (v4)**: long deliberate strides (stride 6.2, phase cadence /5.4 -- roughly half the
+  step rate, each step covers ground), foot lift 2.9, deep bob, upper body SHEARS into a forward
+  lean with pace (z>9 shear, whole upper mass leans as one). Physics carries momentum: ACCEL 290 /
+  MAX 72 / FRIC 3.6 (builds in, eases out, no chirp-stops); footfall camera weight scales with
+  pace. Arms WORK: swing 3.1 with hands pumping up on the forward swing through IK elbows. READY
+  IDLE: feet staggered (lead foot forward), knees loaded by the IK rest bend, fists raised in a
+  guard (lead hand higher), slow time-driven breathing sway -- `pose.t` feeds it (surface-view
+  passes nowT/1000).
+- **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
+  chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
+  still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
+  ramp darkens vertical faces exactly as it darkens the buggy's flanks; if Mac wants the bot
+  brighter overall the dial is the band floor in `renderRoverSprite` (affects both forms) or more
+  top-facing white panel area. Deliberately left for Mac's eye.
   Slower but surer-footed: MAX 62 (vs 150), FRIC 5.4 (snappy stops, no drift), ACCEL 330, slope
   pull at 35%, planted over crests (no auto-launch; manual JUMP hops). Buoyancy unchanged: it wades.
 - **Footfalls**: walk phase advances with distance; each sin-crossing footfall plants an
