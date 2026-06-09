@@ -170,6 +170,10 @@ export class SurfaceScene extends Scene {
       MAX_ENEMIES: 5,
       // --- pickups ---
       PICKUP_RADIUS: 16,
+      SALVAGE_VALUE: 25, // score per salvage cache collected
+      EXTRACT_RADIUS: 24, // how close to the exit counts as "in the zone"
+      EXTRACT_HOLD: 2.0, // seconds to hold the zone to extract
+      RESOLVE_HOLD: 3.0, // seconds a win/lose banner shows before the run resets
       HEAL_AMOUNT: 42,
       AMMO_AMOUNT: 8,
       // --- player ---
@@ -484,6 +488,33 @@ export class SurfaceScene extends Scene {
     // Bullet-hell runtime: nests bound to rooms, danmaku scaled by danger.
     const bh = createBulletHell();
     initRooms(bh, dungeon.rooms);
+    // ── Crashdown run state ──────────────────────────────────────────────────
+    // The run: crash-land, fight through the nests, reach the exit, hold to
+    // extract. Death loses the run. Salvage is the score, banked on extraction.
+    const run = {
+      salvage: 0, // score accrued this run
+      status: 'active', // 'active' | 'extracting' | 'extracted' | 'dead'
+      extractT: 0, // seconds held inside the extraction zone
+    };
+    // The exit sits in the terminal (highest-danger) room. A buggy = punch out
+    // to surface driving; a ship (rarer, deeper) = reach orbit. For the slice
+    // it's a buggy. extractRoomIdx is the room that must be cleared + held.
+    const extractRoomIdx = (() => {
+      let best = 0,
+        bestD = -1;
+      dungeon.rooms.forEach((r, i) => {
+        if ((r.danger || 0) > bestD) {
+          bestD = r.danger || 0;
+          best = i;
+        }
+      });
+      return best;
+    })();
+    const exitObj = (() => {
+      const r = dungeon.rooms[extractRoomIdx];
+      const c = r ? tileCenterWorld(r.cx, r.cy) : { x: 0, y: 0 };
+      return { x: c.x, y: c.y, kind: 'buggy' };
+    })();
     const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
     // Ship size/position + the left walk wall are live (driven by TUNING via
     // the tuning sliders), so these are getters recomputed on read rather than
@@ -532,6 +563,7 @@ export class SurfaceScene extends Scene {
     const enemies = []; // {x, y, hp, hitCd, dead}
     const pickups = []; // {x, y, type:'hp'|'ammo'}
     let nestsSeeded = false;
+    let respawnGrace = 0; // >0 = a win/lose resolution banner is showing
 
     // --- rig driver -------------------------------------------------
     let facing = 1,
@@ -656,8 +688,8 @@ export class SurfaceScene extends Scene {
       }
     }
 
-    function dropPickup(x, y) {
-      const type = Math.random() < 0.5 ? 'hp' : 'ammo';
+    function dropPickup(x, y, forceType) {
+      const type = forceType || (Math.random() < 0.5 ? 'hp' : 'ammo');
       pickups.push({ x, y, type });
     }
 
@@ -3364,6 +3396,15 @@ export class SurfaceScene extends Scene {
         ctx.fillStyle = '#6fd66f';
         ctx.fillRect(x - 1, y - 4, 2, 8);
         ctx.fillRect(x - 4, y - 1, 8, 2);
+      } else if (p.type === 'salvage') {
+        // a glinting salvage cache (the run score)
+        const bob = Math.sin(Date.now() / 240 + p.x) * 1.5;
+        ctx.fillStyle = '#2c2a18';
+        ctx.fillRect(x - s / 2, y - s / 2 + bob, s, s);
+        ctx.fillStyle = '#e8c34a';
+        ctx.fillRect(x - s / 2 + 1, y - s / 2 + 1 + bob, s - 2, s - 2);
+        ctx.fillStyle = '#fff1b8';
+        ctx.fillRect(x - 2, y - 2 + bob, 2, 2);
       } else {
         ctx.fillStyle = '#2a2412';
         ctx.fillRect(x - s / 2, y - s / 2, s, s);
@@ -3371,6 +3412,40 @@ export class SurfaceScene extends Scene {
         ctx.fillRect(x - 3, y - 3, 6, 6);
         ctx.fillStyle = '#a8791f';
         ctx.fillRect(x - 3, y - 3, 6, 2);
+      }
+    }
+
+    function drawExit() {
+      const x = sx(exitObj.x),
+        feet = sy(exitObj.y);
+      drawShadow(x, feet, 16);
+      const cleared = bh.rooms[extractRoomIdx]?.cleared;
+      // Buggy: a chunky low silhouette with a glowing beacon. Dim until the
+      // room is cleared, then it powers on (your green light to extract).
+      const bodyCol = cleared ? '#3a4a5e' : '#27313e';
+      ctx.fillStyle = bodyCol;
+      ctx.fillRect(x - 16, feet - 14, 32, 12); // hull
+      ctx.fillRect(x - 20, feet - 6, 40, 5); // chassis
+      ctx.fillStyle = '#11161d';
+      ctx.fillRect(x - 14, feet - 2, 8, 5); // wheel
+      ctx.fillRect(x + 6, feet - 2, 8, 5); // wheel
+      // beacon
+      const beat = cleared ? 0.6 + 0.4 * Math.sin(Date.now() / 180) : 0.2;
+      ctx.save();
+      ctx.globalAlpha = beat;
+      ctx.fillStyle = cleared ? '#6fe8a0' : '#7a4a4a';
+      ctx.fillRect(x - 2, feet - 22, 4, 8);
+      ctx.restore();
+      // extraction progress ring while holding the zone
+      if (run.extractT > 0) {
+        const frac = Math.min(1, run.extractT / TUNING.EXTRACT_HOLD);
+        ctx.save();
+        ctx.strokeStyle = '#6fe8a0';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, feet - 8, 22, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -3462,6 +3537,7 @@ export class SurfaceScene extends Scene {
       ctx.save();
       ctx.translate(skx, sky);
       drawArena();
+      drawExit(); // extraction objective sits on the floor, behind actors
       // pickups sit on the floor, behind actors
       for (const p of pickups) drawPickup(p);
       drawParticles(); // dust + speed-lines on the floor, behind actors
@@ -3716,6 +3792,11 @@ export class SurfaceScene extends Scene {
         activeNests: bh.rooms.filter((rt) => rt.active).length,
         clearedNests: bh.rooms.filter((rt) => rt.cleared).length,
         tileSize: TILE_SIZE,
+        salvage: run.salvage,
+        runStatus: run.status,
+        extractT: run.extractT,
+        extractRoomIdx,
+        exit: { x: exitObj.x, y: exitObj.y },
         warp: (wx, wy) => {
           player.x = wx;
           player.y = wy;
@@ -3733,6 +3814,8 @@ export class SurfaceScene extends Scene {
         maxHp: TUNING.PLAYER_HP,
         enemies: enemies.length,
         weapon: curWeapon(),
+        salvage: run.salvage,
+        runStatus: run.status,
       }),
       setCtx: (c, w, h) => {
         canvas = c.canvas;
@@ -4032,6 +4115,7 @@ export class SurfaceScene extends Scene {
         if (Math.sqrt(dx * dx + dy * dy) <= TUNING.PICKUP_RADIUS) {
           if (p.type === 'hp')
             player.hp = Math.min(TUNING.PLAYER_HP, player.hp + TUNING.HEAL_AMOUNT);
+          else if (p.type === 'salvage') run.salvage += TUNING.SALVAGE_VALUE;
           else {
             // ammo: refill all ranged weapons a bit
             for (const ww of WEAPONS)
@@ -4051,7 +4135,8 @@ export class SurfaceScene extends Scene {
         if (!alive) {
           clearRoom(rt);
           const c = tileCenterWorld(rt.ref.cx, rt.ref.cy);
-          dropPickup(c.x, c.y);
+          dropPickup(c.x, c.y, 'salvage'); // the run score
+          dropPickup(c.x + 14, c.y); // plus a random hp/ammo resupply
         }
       }
       // Bullet-hell step: emitters = living enemies in ACTIVE rooms.
@@ -4080,13 +4165,44 @@ export class SurfaceScene extends Scene {
       }
       shakeTrauma = Math.max(0, shakeTrauma - TUNING.SHAKE_DECAY * dt);
 
-      // respawn player if dead (prototype: just reset hp)
-      if (player.hp <= 0) {
-        player.hp = TUNING.PLAYER_HP;
-        player.stamina = TUNING.STAMINA_MAX;
-        player.healCharges = TUNING.HEAL_CHARGES;
-        player.state = 'free';
-        enemies.length = 0;
+      // ── Run resolution: death loses the run; reaching + holding the exit
+      //    (once its room is cleared) extracts and banks the salvage. ──
+      if (run.status === 'active' || run.status === 'extracting') {
+        if (player.hp <= 0) {
+          run.status = 'dead';
+        } else {
+          const exitCleared = bh.rooms[extractRoomIdx]?.cleared;
+          const dxe = exitObj.x - player.x,
+            dye = exitObj.y - player.y;
+          const atExit = Math.hypot(dxe, dye) <= TUNING.EXTRACT_RADIUS;
+          if (exitCleared && atExit) {
+            run.status = 'extracting';
+            run.extractT += dt;
+            if (run.extractT >= TUNING.EXTRACT_HOLD) run.status = 'extracted';
+          } else {
+            // stepping out (or room not yet clear) bleeds the hold back down
+            run.extractT = Math.max(0, run.extractT - dt * 2);
+            if (run.status === 'extracting') run.status = 'active';
+          }
+        }
+      }
+      // Debug-only soft reset so the harness can keep poking after a resolution.
+      if ((run.status === 'dead' || run.status === 'extracted') && respawnGrace <= 0) {
+        respawnGrace = TUNING.RESOLVE_HOLD;
+      }
+      if (respawnGrace > 0) {
+        respawnGrace -= dt;
+        if (respawnGrace <= 0) {
+          // restart the run in place (full reset). A real meta layer (lose/keep
+          // salvage, return to ship) lands when the bridges are built.
+          player.hp = TUNING.PLAYER_HP;
+          player.stamina = TUNING.STAMINA_MAX;
+          player.healCharges = TUNING.HEAL_CHARGES;
+          player.state = 'free';
+          run.status = 'active';
+          run.extractT = 0;
+          if (run.status === 'extracted') run.salvage = 0;
+        }
       }
 
       // Camera X: damped follow toward player, plus a look-ahead offset
