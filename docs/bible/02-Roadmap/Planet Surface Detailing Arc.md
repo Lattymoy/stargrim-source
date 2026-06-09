@@ -248,21 +248,24 @@ none (only LUNAR so far).
 The buggy transforms into a bipedal walking mech (MORPH button, ~0.5s eased transformation with a
 squash pulse + dust ring at the crossover; fully reversible).
 
-- **Model (v2, the full transformer)**: `buildWalker(C, pose)` in `rover.js` is PARAMETRIC over
-  the morph: every part is a box keyed in a FOLDED layout (compact vehicle block -- torso lying as
-  the hull, legs tucked under the chassis, arms as side skirts, head retracted as the cockpit) and
-  a DEPLOYED layout (the standing mech), lerped by a per-part staggered window so the
-  transformation reads as a mechanical SEQUENCE: chassis rises (0.05-0.5) -> legs extend + plant
-  (0.2-0.62) -> chest plate sets (0.3-0.7) -> pauldrons slide out (0.45-0.8) -> arms swing down
-  (0.5-0.85) -> head emerges (0.62-0.95) -> antenna locks (0.9-1). Fold-up is the same windows in
-  reverse. ~192 faces rebuilt per frame, no FPS cost. The render swaps from the real rover model to
-  the parametric one at morph 0.03 (masked by the start burst). The bot is BULKED into a true
-  transformer silhouette: broad chest over a dark waist seam, layered pauldrons, oversized forearms
-  with heavy fists, knee armour caps, big two-block feet, twin back thrusters, brow plate over the
-  visor; gait fades in only after the legs lock (W(0.85,1)). Uniform 1.25x scale. Same face list
-  feeds sprite AND cast shadow. NOTE the palette trap hit here: `makePalette` TRANSFORMS preset
-  keys (hull->hullT/hullB, metal->gun/gunD, trim->hullD); using preset names gives undefined face
-  colours and crashes the renderer.
+- **Model (v3, the 1-to-1 transformer)**: `buildWalker(C, pose)` in `rover.js`. Every bot part has
+  a DONOR PART on the real buggy: the folded keyframe reproduces the buggy's actual masses at TRUE
+  scale (hull sections, belly, roof deck, cab housing, LIDAR dome, side skirts, cargo rack, the
+  three rear thrusters, all six wheels with rims/hubs at real positions, glacis headlights) in the
+  buggy's own colours; part COLOURS lerp donor -> bot plating per window, and the machine grows
+  1.0 -> 1.25x as it rises (folded verified 1-to-1 against the real model by A/B capture -- the
+  initial uniform-K scale mismatch was caught in self-review and root-fixed to a lerp).
+  Choreography: hull sections stack into the torso -> legs unfold (0.18-0.62) -> wheels MIGRATE
+  (front pair -> heels, mid -> hip hubs, rear -> shoulder hubs, each on its own window) -> nose
+  sets as the chest core -> side skirts swing up into pauldrons -> arms deploy -> the cab rises
+  into the head (LIDAR dome -> brow, hidden slit -> visor) -> antenna locks. Mecha proportions:
+  slim core (narrow pelvis, dark waist seam, tapered chest), bulk at the extremities (layered
+  pauldrons, oversized forearms + heavy fists, flared shins, two-block feet). LIMBS are ORIENTED
+  segments (`obox`) between IK-SOLVED joints (`ik2`, two-bone law-of-cosines; knees bend forward,
+  elbows back) that articulate through the gait AND the unfold (joints lerp tucked -> live IK
+  pose). ~306 faces rebuilt per frame, no FPS cost. Same face list feeds sprite AND cast shadow.
+  NOTE the palette trap: `makePalette` TRANSFORMS preset keys (hull->hullT/hullB, metal->gun/gunD,
+  trim->hullD); preset names give undefined face colours and crash the renderer.
 - **State/physics**: `buggy.form` (target) eased into `buggy.morph` over ~0.95s; walker mode =
   morph > 0.5. Mechanical SPARKS pop at the shifting seams throughout the morph; lights stay dark
   mid-transformation and only come up when a form locks (morph < 0.08 rover lamps, > 0.92 head/
