@@ -77,6 +77,51 @@
       .btnrow button:active {
         background: #243246;
       }
+      .varrow {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 100px;
+        z-index: 6;
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .varrow::-webkit-scrollbar {
+        display: none;
+      }
+      .varrow .vlabel {
+        flex: 0 0 auto;
+        align-self: center;
+        color: #7d8aa0;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        padding-right: 2px;
+      }
+      .varrow .vchip {
+        flex: 0 0 auto;
+        min-height: 40px;
+        padding: 0 13px;
+        display: flex;
+        align-items: center;
+        background: rgba(8, 11, 16, 0.72);
+        color: #aeb8c6;
+        border: 1px solid #2c3a4f;
+        border-radius: 7px;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+      .varrow .vchip.active {
+        background: #2a3a52;
+        color: #ffd27a;
+        border-color: #ffd27a;
+      }
       .todrow {
         position: fixed;
         left: 8px;
@@ -136,6 +181,7 @@
       <input id="todSlider" type="range" min="0" max="1000" value="320" />
       <span id="todlab">06:00</span>
     </div>
+    <div class="varrow" id="varrow"></div>
     <div class="btnrow">
       <button id="jumpBtn">JUMP ⤒</button>
       <button id="nextBtn">NEXT PLANET ▷</button>
@@ -164,51 +210,81 @@
       const ctx = cv.getContext('2d');
       ctx.imageSmoothingEnabled = false;
 
+      // Each surface is one world TYPE with a list of colour VARIANTS. variant[0] reproduces the
+      // locked look; the rest are alternate palettes for ground / liquid / etc. Every colour key is
+      // named so future FLORA can read the active variant (e.g. v.grass, v.flora) and stay in palette.
+      // (ALIEN -- a non-canon stub -- and METHANE ICE -- a palette-only duplicate of ICE, now an ICE
+      // variant -- were removed 2026-06-09.)
       const PLANETS = [
         {
           name: 'LUNAR',
-          ramp: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'],
-          accent: '#c6c6ce',
           feature: 'craters',
+          variants: [
+            { name: 'Regolith', ramp: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'], accent: '#c6c6ce' },
+            { name: 'Rust', ramp: ['#1a1410', '#352a22', '#54443a', '#7a6052', '#a4826c', '#cdaa90'], accent: '#cdaa90' },
+            { name: 'Basalt', ramp: ['#141418', '#26262e', '#3c3c46', '#565662', '#74747e', '#9a9aa2'], accent: '#9a9aa2' },
+          ],
         },
         {
           name: 'BARREN',
-          ramp: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'],
-          accent: '#cdb48c',
           feature: 'peaks',
+          variants: [
+            { name: 'Ochre', ramp: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'], accent: '#cdb48c' },
+            { name: 'Red Mesa', ramp: ['#1c1008', '#3a1e12', '#5e3220', '#864c30', '#b06e44', '#d49460'], accent: '#d49460' },
+            { name: 'Pale Dust', ramp: ['#22201c', '#3c382f', '#5a5446', '#7e765f', '#a89c7e', '#d2c6a4'], accent: '#d2c6a4' },
+          ],
         },
         {
           name: 'ICE',
-          ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'],
-          accent: '#e6f2f6',
           feature: 'ice',
-        },
-        {
-          name: 'METHANE ICE',
-          ramp: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'],
-          accent: '#e0eefa',
-          feature: 'ice',
+          variants: [
+            { name: 'Glacier', ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'], accent: '#e6f2f6' },
+            { name: 'Methane', ramp: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'], accent: '#e0eefa' },
+            { name: 'Rime Grey', ramp: ['#20262a', '#384248', '#56666c', '#7a8a90', '#a4b4ba', '#dde8ec'], accent: '#dde8ec' },
+          ],
         },
         {
           name: 'SCORCHED',
-          ramp: ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'],
-          accent: '#ff7a28',
           feature: 'lava',
           emissive: true,
+          variants: [
+            { name: 'Molten', ramp: ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'], accent: '#ff7a28', lavaBase: '#280c08', lavaHot: '#ffa235' },
+            { name: 'Blue Hot', ramp: ['#0a0a10', '#161622', '#242436', '#36364c', '#4a4a64', '#62627e'], accent: '#4aa0ff', lavaBase: '#0a1024', lavaHot: '#cfe6ff' },
+            { name: 'Sulfur', ramp: ['#100e06', '#221e10', '#3a341c', '#564c2c', '#74683c', '#948650'], accent: '#e0d040', lavaBase: '#241c06', lavaHot: '#f4e466' },
+          ],
         },
         {
           name: 'VERDANT',
-          ramp: ['#23211a', '#34301f', '#4a4326', '#5e5630', '#746a3c', '#8c8150'],
-          accent: '#6fa848',
           feature: 'temperate',
-          flora: ['#1f3a14', '#315c20', '#4c8030', '#6fa848'],
-        },
-        {
-          name: 'ALIEN',
-          ramp: ['#221a26', '#352843', '#473a5e', '#5a4d74', '#6f6290', '#8b80ac'],
-          accent: '#cc84e4',
-          feature: 'flora',
-          flora: ['#3a1846', '#54286e', '#7a3a9c', '#cc84e4'],
+          variants: [
+            {
+              name: 'Verdant',
+              ramp: ['#23211a', '#34301f', '#4a4326', '#5e5630', '#746a3c', '#8c8150'],
+              accent: '#6fa848',
+              grass: '#3a6e28',
+              dirt: '#6a5034',
+              water: { shallow: '#4c8a8a', deep: '#14365c', foam: '#cae2e4', sand: '#c2b086' },
+              flora: ['#1f3a14', '#315c20', '#4c8030', '#6fa848'],
+            },
+            {
+              name: 'Autumn',
+              ramp: ['#211a14', '#36281b', '#4e3a24', '#664c2c', '#80623a', '#9c7c4c'],
+              accent: '#c8923a',
+              grass: '#8a6a22',
+              dirt: '#5a3e26',
+              water: { shallow: '#3e7a78', deep: '#123048', foam: '#d0dcd6', sand: '#b09868' },
+              flora: ['#4a2810', '#7a4818', '#b0742a', '#d8a83c'],
+            },
+            {
+              name: 'Savanna',
+              ramp: ['#26221a', '#3c3622', '#56502e', '#6e663a', '#8a8048', '#a89c5e'],
+              accent: '#a8b048',
+              grass: '#7e8a3a',
+              dirt: '#9a7a4c',
+              water: { shallow: '#5a9a8a', deep: '#184a52', foam: '#d4e4dc', sand: '#cdb87e' },
+              flora: ['#3a4416', '#5c6e22', '#869434', '#b0c048'],
+            },
+          ],
         },
       ];
       const TILE = 96; // world texels per tile
@@ -260,7 +336,29 @@
 
       // ── world / camera / buggy state ──
       let SEED = 1,
-        planetIdx = 0;
+        planetIdx = 0,
+        variantIdx = 0; // active colour variant within the current surface
+      // pull the active variant's palette into the render cache. Called when the surface or variant
+      // changes. Feature-specific keys (grass/dirt/water/lava/flora) only exist on the surfaces that
+      // use them; missing keys leave the cache at its harmless default.
+      function applyVariant() {
+        const P = PLANETS[planetIdx];
+        if (variantIdx >= P.variants.length) variantIdx = 0;
+        const v = P.variants[variantIdx];
+        pRamp = v.ramp.map(hex);
+        pAccent = hex(v.accent);
+        if (v.grass) GRASS = hex(v.grass);
+        if (v.dirt) DIRT = hex(v.dirt);
+        if (v.water) {
+          W_SHALLOW = hex(v.water.shallow);
+          W_DEEP = hex(v.water.deep);
+          W_FOAM = hex(v.water.foam);
+          SAND = hex(v.water.sand);
+        }
+        if (v.lavaBase) LAVA_BASE = hex(v.lavaBase);
+        if (v.lavaHot) LAVA_HOT = hex(v.lavaHot);
+        if (v.flora) pFlora = v.flora;
+      }
       const cam = { x: 0, y: 0 };
       const buggy = {
         x: 0,
@@ -719,10 +817,19 @@
         T_PEAK = 80, // mountain-range height
         T_BASIN = 34; // hilly-basin depression depth
       // water palette (albedo, scaled by day brightness in the render pass)
-      const W_SHALLOW = [76, 138, 138], // muted teal shallows (recede vs land)
+      // active-variant palette cache (reassigned by applyVariant when the surface/variant changes).
+      // Defaults reproduce VERDANT variant 0 / SCORCHED variant 0 so first-frame reads are correct.
+      let W_SHALLOW = [76, 138, 138], // muted teal shallows (recede vs land)
         W_DEEP = [20, 54, 92], // deep blue
         W_FOAM = [202, 226, 228], // shoreline foam
         SAND = [194, 176, 134]; // ocean beach / shallow seabed
+      let GRASS = [58, 110, 40], // temperate grass base
+        DIRT = [106, 80, 52], // temperate dirtland base
+        LAVA_BASE = [40, 12, 8], // lava crust (coolest)
+        LAVA_HOT = [255, 162, 53]; // lava peak (hottest)
+      let pRamp = null, // active albedo ramp ([r,g,b] x6)
+        pAccent = [198, 198, 206],
+        pFlora = ['#1f3a14', '#315c20', '#4c8030', '#6fa848']; // active flora palette (for later flora)
       // the rover floats partially submerged (interacts with water) rather than perching on top.
       // SURF is a shoreline foam wash only -- the water extent stays put, so distant shallows do not
       // blink wet/dry; only the foam at the edge rolls in and recedes.
@@ -884,9 +991,9 @@
           Math.round(a[2] + (b[2] - a[2]) * t),
         ];
       }
-      function surfaceProfile(P) {
-        const r = P.ramp.map(hex);
-        const acc = hex(P.accent);
+      function surfaceProfile(P, v) {
+        const r = v.ramp.map(hex);
+        const acc = hex(v.accent);
         const s = {
           trackCol: mixc(r[1], r[0], 0.35),
           trackAlpha: 0.5,
@@ -941,21 +1048,23 @@
       let surf = null,
         _surfIdx = -1;
       function updateSurface() {
-        if (_surfIdx !== planetIdx) {
-          surf = surfaceProfile(PLANETS[planetIdx]);
+        const sKey = planetIdx * 100 + variantIdx;
+        if (_surfIdx !== sKey) {
+          applyVariant();
+          surf = surfaceProfile(PLANETS[planetIdx], PLANETS[planetIdx].variants[variantIdx]);
           craterAmt = PLANETS[planetIdx].feature === 'craters' ? 1 : 0;
           barrenAmt = PLANETS[planetIdx].feature === 'peaks' ? 1 : 0;
           iceAmt = PLANETS[planetIdx].feature === 'ice' ? 1 : 0;
           lavaAmt = PLANETS[planetIdx].feature === 'lava' ? 1 : 0;
           tempAmt = PLANETS[planetIdx].feature === 'temperate' ? 1 : 0;
-          _surfIdx = planetIdx;
+          _surfIdx = sKey;
         }
       }
 
       function renderTerrain() {
         const TBW = terBuf.width,
           TBH = terBuf.height;
-        const ramp = PLANETS[planetIdx].ramp.map(hex);
+        const ramp = pRamp || PLANETS[planetIdx].variants[variantIdx].ramp.map(hex);
         const dir = SUN.dir,
           amb = SUN.ambient,
           inten = SUN.intensity,
@@ -1151,17 +1260,17 @@
                 if (grassW > 0) {
                   const gv = vnoise(wx * 0.02, wy * 0.02, 117) - 0.5; // broad green variation
                   const clump = vnoise(wx * 0.07, wy * 0.07, 119) - 0.5; // finer grass clumping
-                  cr += (58 + gv * 24 + clump * 13 - cr) * grassW;
-                  cg += (110 + gv * 30 + clump * 16 - cg) * grassW;
-                  cb += (40 + gv * 16 + clump * 8 - cb) * grassW;
+                  cr += (GRASS[0] + gv * 24 + clump * 13 - cr) * grassW;
+                  cg += (GRASS[1] + gv * 30 + clump * 16 - cg) * grassW;
+                  cb += (GRASS[2] + gv * 16 + clump * 8 - cb) * grassW;
                 }
                 // dirtlands: dry / steep / high ground pulls toward a soil brown, distinct from grass
                 const dirtW = (1 - grassW) * (0.5 + 0.5 * (1 - moist));
                 if (dirtW > 0) {
                   const dv = vnoise(wx * 0.05, wy * 0.05, 121) - 0.5;
-                  cr += (106 + dv * 22 - cr) * dirtW * 0.5;
-                  cg += (80 + dv * 16 - cg) * dirtW * 0.5;
-                  cb += (52 + dv * 12 - cb) * dirtW * 0.5;
+                  cr += (DIRT[0] + dv * 22 - cr) * dirtW * 0.5;
+                  cg += (DIRT[1] + dv * 16 - cg) * dirtW * 0.5;
+                  cb += (DIRT[2] + dv * 12 - cb) * dirtW * 0.5;
                 }
                 // shore treatment: OCEANS (coastal lowland, _contElev near/below the macro sea) get
                 // a sand beach leading into the water; inland lakes/ponds/rivers get only a thin
@@ -1320,9 +1429,9 @@
                   // with a slow pulse. Overrides shading/fog (it emits its own light).
                   const pulse = 0.86 + 0.14 * Math.sin(nowT * 0.004 + (wx + wy) * 0.04);
                   const hh = lavaG * pulse;
-                  R += (40 + 215 * hh - R) * lavaG;
-                  G += (12 + 150 * hh * hh - G) * lavaG;
-                  B += (8 + 45 * hh * hh * hh - B) * lavaG;
+                  R += (LAVA_BASE[0] + (LAVA_HOT[0] - LAVA_BASE[0]) * hh - R) * lavaG;
+                  G += (LAVA_BASE[1] + (LAVA_HOT[1] - LAVA_BASE[1]) * hh * hh - G) * lavaG;
+                  B += (LAVA_BASE[2] + (LAVA_HOT[2] - LAVA_BASE[2]) * hh * hh * hh - B) * lavaG;
                 }
                 R |= 0;
                 G |= 0;
@@ -2456,11 +2565,34 @@
         }
       });
 
+      // ── colour-variant tab: chips for the current surface's palettes ──
+      function buildVarTab() {
+        const row = document.getElementById('varrow');
+        row.innerHTML = '';
+        const lab = document.createElement('span');
+        lab.className = 'vlabel';
+        lab.textContent = 'COLOR';
+        row.appendChild(lab);
+        PLANETS[planetIdx].variants.forEach((v, i) => {
+          const chip = document.createElement('button');
+          chip.className = 'vchip' + (i === variantIdx ? ' active' : '');
+          chip.textContent = v.name;
+          chip.onclick = () => {
+            if (variantIdx === i) return;
+            variantIdx = i;
+            buildVarTab();
+          };
+          row.appendChild(chip);
+        });
+      }
+
       document.getElementById('nextBtn').onclick = () => {
         planetIdx = (planetIdx + 1) % PLANETS.length;
+        variantIdx = 0; // each surface starts on its locked look
         dust.length = 0;
         ripples.length = 0;
         document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
+        buildVarTab();
       };
       document.getElementById('seedBtn').onclick = () => {
         SEED = (Math.random() * 1e9) | 0;
@@ -2526,6 +2658,7 @@
       window.addEventListener('resize', resize);
       resize();
       document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
+      buildVarTab();
       const todSlider = document.getElementById('todSlider');
       const todlab = document.getElementById('todlab');
       function updTodLabel() {
