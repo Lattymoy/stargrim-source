@@ -3120,7 +3120,9 @@
         }
       }
 
-      document.getElementById('morphBtn').onclick = () => {
+      // pointerdown, NOT click: mobile browsers do not synthesise click for a SECOND touch while
+      // the joystick finger is down on the canvas -- which is exactly when you morph mid-drive.
+      document.getElementById('morphBtn').onpointerdown = () => {
         buggy.form = 1 - buggy.form; // the easing + burst lives in the update step
         buggy.wasAir = true; // break the track ribbon at the transformation point
         // kinetic morph: transforming at speed turns the change into a MOVE. Rising: the rolling
@@ -3176,7 +3178,7 @@
       }
       window.__b = buggy;
       window.__jumps = 0;
-      document.getElementById('jumpBtn').onclick = () => {
+      document.getElementById('jumpBtn').onpointerdown = () => {
         window.__jumps++;
         doJump();
       };

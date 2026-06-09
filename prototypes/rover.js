@@ -921,6 +921,8 @@ export function buildWalker(C, pose) {
   const shYaw = -Math.sin(ph) * 0.17 * gm + Math.sin(idT * 0.9 + 0.8) * 0.05 * rdy;
   const headYaw = -Math.sin(ph) * 0.05 * gm + Math.sin(idT * 0.5) * 0.09 * rdy; // composed / scanning
   const swayY = Math.sin(ph) * 0.55 * gm + Math.sin(idT * 0.8) * 0.3 * rdy; // weight over the planted foot
+  const hipRoll = Math.sin(ph) * 0.055 * gm; // the unweighted hip DROPS each stride (pelvic roll)
+  const headNod = Math.sin(ph * 2 + 0.7) * 0.17 * gm; // the head rides the gait on its own beat
 
   // ── choreography windows ──
   const wHull = W(0.05, 0.5); // hull sections stack into the torso
@@ -960,9 +962,21 @@ export function buildWalker(C, pose) {
     obox(knee, foot, L(1.2, 1.8, wLegs), L(1.5, 2.4, wLegs), C.gun, C.gunD); // flared shin
     // knee cap (accent plate riding the joint)
     box(knee[0] + 0.2, knee[0] + 1.3, knee[1] - 0.8, knee[1] + 0.8, knee[2] - 0.7, knee[2] + 0.8, C.hullB, C.hullD);
-    // foot: heel + toe blocks at the (lerped) foot joint
-    box(foot[0] - 2.0, foot[0] + 0.7, foot[1] - 1.25, foot[1] + 1.25, foot[2] - 0.55, foot[2] + 0.85, C.gun, C.gunD);
-    box(foot[0] + 0.5, foot[0] + 2.7, foot[1] - 1.1, foot[1] + 1.1, foot[2] - 0.55, foot[2] + 0.45, C.gun, C.gunD);
+    // foot: ARTICULATED ankle once the legs lock -- a heel->toe slab pitched by the gait
+    // (heel-strike lands toes-up, toe-off pushes the heel high) and by the air (toes point on
+    // the rise, flex up to meet the landing). During the morph the foot stays a keyed block.
+    if (wLegs > 0.999) {
+      const gaitHeel = Math.max(0, -Math.cos(phl)) * 0.9 * gm; // toe-off: heel drives up
+      const gaitToe = Math.max(0, Math.cos(phl)) * 0.55 * gm; // heel-strike: toes up first
+      const airToe = -1.05 * tuck + 0.7 * reach; // point ballistic, flex for the ground
+      const heelP = [foot[0] - 1.8, foot[1], foot[2] + gaitHeel];
+      const toeP = [foot[0] + 2.5, foot[1], Math.max(foot[2] - 0.45, foot[2] + gaitToe + airToe)];
+      obox(heelP, toeP, 2.4, 1.35, C.gun, C.gunD); // the foot slab, pitched at the ankle
+      box(heelP[0] - 0.4, heelP[0] + 0.9, foot[1] - 1.0, foot[1] + 1.0, heelP[2], heelP[2] + 1.3, C.gunD, C.frameD); // heel block
+    } else {
+      box(foot[0] - 2.0, foot[0] + 0.7, foot[1] - 1.25, foot[1] + 1.25, foot[2] - 0.55, foot[2] + 0.85, C.gun, C.gunD);
+      box(foot[0] + 0.5, foot[0] + 2.7, foot[1] - 1.1, foot[1] + 1.1, foot[2] - 0.55, foot[2] + 0.45, C.gun, C.gunD);
+    }
     // FRONT wheel -> heel hub (rides the foot joint)
     const wf = LP([8, side * 6, 2.7], [foot[0] - 1.3, side * 3.05, foot[2] + 0.5], wWFront);
     wheelP(wf[0], wf[1], wf[2], L(2.7, 1.4, wWFront), L(1.35, 0.6, wWFront), side);
@@ -1032,7 +1046,17 @@ export function buildWalker(C, pose) {
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);
     obox(sh, elb, L(1.0, 1.0, wArms), L(1.1, 1.25, wArms), C.frame, C.frameD); // slim upper arm
     obox(elb, hand, L(1.2, 1.95, wArms), L(1.4, 2.5, wArms), C.gun, C.gunD); // oversized forearm
-    box(hand[0] - 1.05, hand[0] + 1.15, hand[1] - 1.15, hand[1] + 1.15, hand[2] - 1.8, hand[2] + 0.1, C.gunD, C.frameD); // heavy fist
+    if (wArms > 0.999) {
+      // the fist continues the forearm's line through the wrist joint
+      let fdx = hand[0] - elb[0],
+        fdy = hand[1] - elb[1],
+        fdz = hand[2] - elb[2];
+      const fdl = Math.hypot(fdx, fdy, fdz) || 1e-4;
+      const fEnd = [hand[0] + (fdx / fdl) * 1.9, hand[1] + (fdy / fdl) * 1.9, hand[2] + (fdz / fdl) * 1.9];
+      obox(hand, fEnd, 2.05, 2.15, C.gunD, C.frameD); // heavy fist, wrist-aligned
+    } else {
+      box(hand[0] - 1.05, hand[0] + 1.15, hand[1] - 1.15, hand[1] + 1.15, hand[2] - 1.8, hand[2] + 0.1, C.gunD, C.frameD); // heavy fist
+    }
   }
 
   // ── HEAD: the cab equipment housing rises; the LIDAR dome becomes the brow ──
@@ -1066,7 +1090,17 @@ export function buildWalker(C, pose) {
         let sk = (p[2] - 6) / 5;
         if (sk < 0) sk = 0;
         else if (sk > 1) sk = 1;
-        return [p[0] * c - p[1] * s2, p[0] * s2 + p[1] * c + swayY * sk, p[2]];
+        // pelvic roll: strongest at the hips, fading up the torso; head nod above the neck
+        let rw = 1 - (p[2] - 6) / 4.5;
+        if (rw < 0) rw = 0;
+        else if (rw > 1) rw = 1;
+        let dz = p[1] * hipRoll * rw;
+        if (p[2] > 13.8) {
+          let hk2 = (p[2] - 13.8) / 1.6;
+          if (hk2 > 1) hk2 = 1;
+          dz += headNod * hk2;
+        }
+        return [p[0] * c - p[1] * s2, p[0] * s2 + p[1] * c + swayY * sk, p[2] + dz];
       });
   }
   // stride lean: everything above the waist shears forward with movement, so the whole upper
