@@ -324,8 +324,10 @@
         GSLOPE = 130;
       // ── ELEVATION: ONE real height field drives BOTH terrain render and rover physics ──
       // Broad procedural slopes; per-world features (craters, etc.) layer on top.
+      let _lastBE = 0; // baseElev at the most recent sample (reused by riverCarve to skip a recompute)
       function baseElev(wx, wy) {
-        return (fbm(wx * 0.012, wy * 0.012, 3) - 0.5) * 22;
+        _lastBE = (fbm(wx * 0.012, wy * 0.012, 3) - 0.5) * 22;
+        return _lastBE;
       }
       // cheap integer hash -> [0,1), deterministic per (cell, seed)
       function ihash(i, j, s) {
@@ -712,21 +714,24 @@
       // so oceans (broad macro lows), lakes / ponds (basins that dip below sea level), and rivers
       // (carved channels) all emerge from this one height field + the sea level.
       let tempAmt = 0; // 1 on the temperate feature
+      let _contElev = 0; // continental macro height at the last temperateField sample (ocean vs lake)
       const WATER_LVL = -6, // sea level (z): terrain below this is underwater
         T_PEAK = 80, // mountain-range height
         T_BASIN = 34; // hilly-basin depression depth
       // water palette (albedo, scaled by day brightness in the render pass)
       const W_SHALLOW = [76, 138, 138], // muted teal shallows (recede vs land)
         W_DEEP = [20, 54, 92], // deep blue
-        W_FOAM = [202, 226, 228]; // shoreline foam
+        W_FOAM = [202, 226, 228], // shoreline foam
+        SAND = [194, 176, 134]; // ocean beach / shallow seabed
       const RVF_T = 0.0013, // temperate river frequency (sparse meanders)
         RV_W = 15, // river channel half-width
         RV_BANKW = 20, // bank ramp width
         RV_DEPTH = 17; // channel cut depth (deep enough that lowland reaches dip below sea level)
-      function riverCarve(wx, wy) {
+      function riverCarve(wx, wy, preH) {
         // meandering channel: the gradient-normalised iso-contour of a low-freq noise (as SCORCHED),
-        // here a NEGATIVE carve. Where the land it cuts sits low enough, the bed drops below sea
-        // level and the channel fills with water in the render pass.
+        // here a NEGATIVE carve. Only cut where the resulting bed sits below sea level, so the
+        // channel is always water-filled (no dry trenches) and drains to the sea; on higher ground
+        // the river simply peters out. preH is the temperate land height so far (excludes baseElev).
         const n = fbm(wx * RVF_T, wy * RVF_T, 211);
         const e = 7;
         const nx = (fbm((wx + e) * RVF_T, wy * RVF_T, 211) - n) / e;
@@ -734,14 +739,26 @@
         const g = Math.hypot(nx, ny) + 1e-6;
         const dist = Math.abs(n - 0.5) / g;
         if (dist > RV_W + RV_BANKW) return 0;
-        if (dist < RV_W) return -RV_DEPTH; // flat channel bed
-        const t = (dist - RV_W) / RV_BANKW; // 0 bed edge, 1 outer bank foot
+        const landH = _lastBE + preH; // full land height here (_lastBE = baseElev at this sample)
+        // the channel is cut at FULL depth (bed below sea level => water) but its WIDTH pinches to
+        // zero as the land rises to where a full cut would just reach the surface. So the river is
+        // watered everywhere it exists and simply narrows to nothing on rising ground -- never a dry
+        // trench. (RV_DEPTH past WATER_LVL is reached at landH = WATER_LVL + RV_DEPTH.)
+        const watered = 1 - ss(WATER_LVL + RV_DEPTH - 12, WATER_LVL + RV_DEPTH, landH); // ss(-1,11)
+        if (watered <= 0) return 0;
+        const effW = RV_W * watered,
+          effBank = RV_BANKW * watered;
+        if (dist > effW + effBank) return 0;
+        if (dist < effW) return -RV_DEPTH; // flat channel bed, below sea level
+        const t = (dist - effW) / (effBank + 1e-6); // 0 bed edge, 1 outer bank foot
         return -RV_DEPTH * (1 - t * t * (3 - 2 * t)); // bank rises back to ground (0 slope at foot)
       }
       function temperateField(wx, wy) {
         // continental macro (very low freq): land above sea, broad ocean basins below.
         const cont = fbm(wx * 0.0006, wy * 0.0006, 53);
-        let h = (cont - 0.375) * 76; // >0 land (most of the map); <0 the rarer, smaller seas
+        const contElev = (cont - 0.375) * 76; // >0 land (most of the map); <0 the rarer seas
+        _contElev = contElev; // stashed so the render can tell open ocean (macro-low) from inland water
+        let h = contElev;
         // gentle rolling plains + rounded hills on the land (no harsh micro-noise: temperate is
         // eroded and vegetated, not rugged like BARREN).
         h += (fbm(wx * 0.0022, wy * 0.0022, 17) - 0.5) * 11; // broad roll
@@ -766,7 +783,7 @@
           h -= basin * T_BASIN; // gentle bowl
           h += (vnoise(wx * 0.006, wy * 0.006, 67) - 0.5) * 15 * basin; // rolling hills within
         }
-        h += riverCarve(wx, wy); // river valleys
+        h += riverCarve(wx, wy, h); // river valleys (gated to where the bed stays below sea level)
         return h;
       }
 
@@ -1130,12 +1147,25 @@
                   cg += (80 + dv * 16 - cg) * dirtW * 0.5;
                   cb += (52 + dv * 12 - cb) * dirtW * 0.5;
                 }
-                // damp sand/mud band right at the waterline (the shore reads wet)
-                const shore = 1 - ss(0, 6, wz - WATER_LVL);
-                if (shore > 0) {
-                  cr += (120 - cr) * shore * 0.5;
-                  cg += (104 - cg) * shore * 0.5;
-                  cb += (80 - cb) * shore * 0.5;
+                // shore treatment: OCEANS (coastal lowland, _contElev near/below the macro sea) get
+                // a sand beach leading into the water; inland lakes/ponds/rivers get only a thin
+                // damp line, no sand.
+                const aboveW = wz - WATER_LVL;
+                if (_contElev < WATER_LVL + 10) {
+                  const beach = 1 - ss(0, 11, aboveW); // sand band on the coastal approach
+                  if (beach > 0) {
+                    const sv = vnoise(wx * 0.05, wy * 0.05, 131) - 0.5;
+                    cr += (SAND[0] + sv * 16 - cr) * beach * 0.85;
+                    cg += (SAND[1] + sv * 14 - cg) * beach * 0.85;
+                    cb += (SAND[2] + sv * 10 - cb) * beach * 0.85;
+                  }
+                } else {
+                  const damp = 1 - ss(0, 4, aboveW); // wet edge only, no sand
+                  if (damp > 0) {
+                    cr += (94 - cr) * damp * 0.4;
+                    cg += (88 - cg) * damp * 0.4;
+                    cb += (72 - cb) * damp * 0.4;
+                  }
                 }
               }
               const litness = shf < 1 ? 0 : diff;
@@ -1198,6 +1228,14 @@
                 let R = W_SHALLOW[0] + (W_DEEP[0] - W_SHALLOW[0]) * dd;
                 let G = W_SHALLOW[1] + (W_DEEP[1] - W_SHALLOW[1]) * dd;
                 let B = W_SHALLOW[2] + (W_DEEP[2] - W_SHALLOW[2]) * dd;
+                // ocean (the macro sea) shows a sandy bottom through its shallows; inland lakes/ponds
+                // do not (they keep the clear teal -> blue gradient).
+                if (_contElev < WATER_LVL && depth < 10) {
+                  const sw = (1 - depth / 10) * 0.7; // sand seen through the shallow water
+                  R += (150 - R) * sw;
+                  G += (160 - G) * sw;
+                  B += (126 - B) * sw;
+                }
                 if (depth < 3) {
                   const f = (1 - depth / 3) * 0.65; // foam line in the shallows
                   R += (W_FOAM[0] - R) * f;
@@ -1918,9 +1956,16 @@
         // Use the SAME crack-free height the rover rides on (not elevAt), so over a fracture seam
         // it neither false-lifts nor gets its front clipped by the higher surrounding sheet.
         const gzr = roverGroundH(buggy.x, buggy.y);
+        // over temperate water the rover rides the sea surface, not the sea bed: referencing the
+        // water level keeps its base level with the surrounding water so the water plane never
+        // occludes (clips) its lower body. (_contElev unused here; gzr depth is enough.)
+        const overWater = tempAmt > 0 && gzr < WATER_LVL;
+        const gzrRef = overWater ? WATER_LVL : gzr;
         const sgx = projX(buggy.x);
-        const groundSY = projY(buggy.y, gzr);
-        const liftPx = (buggy.z - gzr) * T_HS; // <0 when sunk into lava
+        const groundSY = projY(buggy.y, gzrRef);
+        const liftPx = overWater
+          ? (Math.max(buggy.z, WATER_LVL) - WATER_LVL) * T_HS // rides the surface
+          : (buggy.z - gzr) * T_HS; // <0 when sunk into lava
         const shK = 1 / (1 + (Math.max(0, liftPx) / T_HS) * 0.12);
         {
           // proper planar cast shadow: rover geometry projected onto the ground
@@ -2130,7 +2175,7 @@
           const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / rbh));
           // when sunk into lava, hide the rover below the lava surface line (groundSY)
           const clipY = buggy.lavaSink > 0.5 ? groundSY : undefined;
-          depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), buggy.y - cam.y, gzr, clipY);
+          depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), buggy.y - cam.y, gzrRef, clipY);
         }
 
         // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
