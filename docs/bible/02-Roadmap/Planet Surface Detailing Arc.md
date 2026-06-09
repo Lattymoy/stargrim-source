@@ -211,6 +211,34 @@ Driving-feel pass on the `surface-view.html` rover.
   height-based depth occlusion (`depthClipDraw`) + pitch/suspension seat the rover cleanly. No fix
   shipped (would be a band-aid); a specific clip Mac sees on device gets root-caused against that case.
 
+## Tiny grouped scatter (per-world surface elements, 2026-06-09; LUNAR first)
+
+Procedural grouped surface elements, built ONE WORLD AT A TIME with Mac. `SCATTER` in
+`surface-view.html` maps planet name -> a profile of element groups; worlds without a profile have
+none (only LUNAR so far).
+
+- **Architecture**: members render as mini VOXEL COLUMNS into the terrain buffer after the column
+  pass, sharing its depth/height buffers -- so they hide behind crests (per-column depth test),
+  light with the terrain's own sun terms (lit/shade faces split by sun side, soft contact shadow on
+  the anti-sun side), darken with time of day, and the rover's `depthClipDraw` composite occludes
+  against them like terrain. Visual-only, no physics (tiny by design).
+- **Grouping**: two-level. Sparse cluster cells (`ihash` gate per group) decide WHERE a group
+  lives; members hash off the cluster for spread, count, size, and shape -- coherent clusters
+  (boulder groups, debris fields), never uniform sprinkle. Deterministic: reseeds with RESEED,
+  per-planet seeds.
+- **LUNAR profile** (3 groups): BOULDER clusters (cell 280u, 50%, 2-6 dome-shaped blocks 3.5-8.5u,
+  lit `ramp[5]` / shade `ramp[1]`); ROCK debris fields (cell 130u, 60%, 4-10 craggy fragments
+  1.4-3.2u); ANOMALOUS MINERAL FAUNA (cell 760u, 13% -- rare): crystal growths 2.6-6u, spike-shaped,
+  accent-coloured with a bright tip, and faintly LUMINOUS after dark (`keepNight` floor on the
+  brightness term) -- the "anomalous" read. All colours ramp/accent-derived, so every colour
+  variant tints them automatically.
+- **Future-world gates already in**: nothing in the sea (`WATER_LVL`), nothing in molten channels
+  (`_riverLava`), slope gate per group (boulders/crystals on flats; debris allowed anywhere).
+- FPS: LUNAR ~23 headless with scatter on (baseline 20-27, no cost concern).
+- Dials per group for Mac: `cs` (cluster sparsity), `chance`, `nMin/nMax`, `spread`, `sMin/sMax`,
+  shape factors + colours in the draw. Sizing/density shipped at a deliberately legible first pass;
+  Mac locks by eye. Commit `BTpqHM7f`.
+
 ## Rover rendering systems (general, shipped alongside this arc)
 
 These are not per-world features but the rendering machinery the detailed surfaces lean on;
