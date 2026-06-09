@@ -1228,6 +1228,25 @@
         }
       }
 
+      // ── TINY GROUPED SCATTER: per-planet procedural surface elements (built one world at a time
+      // with Mac; only worlds with a profile here have any). Members render as mini voxel columns
+      // INTO the terrain buffer, sharing its depth/height buffers -- they hide behind crests, light
+      // like the ground, and the rover composites against them correctly. Visual-only (tiny).
+      // Grouping is two-level: sparse cluster cells decide WHERE a group lives (ihash gate), then
+      // members hash off the cluster for spread, count, and per-member size/shape -- so elements
+      // arrive in coherent groups (boulder clusters, debris fields), never uniform sprinkle.
+      const SCATTER = {
+        LUNAR: {
+          groups: [
+            // boulder clusters: a few large rounded blocks together (half-dome columns)
+            { kind: 'boulder', cs: 280, chance: 0.5, nMin: 2, nMax: 6, spread: 30, sMin: 3.5, sMax: 8.5, slopeGate: true },
+            // rock/debris fields: dense scatters of small fragments
+            { kind: 'rock', cs: 130, chance: 0.6, nMin: 4, nMax: 10, spread: 34, sMin: 1.4, sMax: 3.2, slopeGate: false },
+            // anomalous mineral fauna: rare crystalline growths, accent-coloured, faintly luminous
+            { kind: 'crystal', cs: 760, chance: 0.13, nMin: 3, nMax: 7, spread: 16, sMin: 2.6, sMax: 6.0, slopeGate: true },
+          ],
+        },
+      };
       function renderTerrain() {
         const TBW = terBuf.width,
           TBH = terBuf.height;
@@ -1622,6 +1641,104 @@
             if (relY < -25) step = 3.0;
             if (relY < -80) step = 5.0;
             if (relY < -170) step = 9.0;
+          }
+        }
+        // ── tiny grouped scatter: clustered surface elements for worlds with a SCATTER profile ──
+        // Drawn far-to-near as mini voxel columns; depth/height buffers updated so the rover
+        // composite occludes against them like terrain. Lit with the terrain's own sun terms.
+        const SC = SCATTER[PLANETS[planetIdx].name];
+        if (SC) {
+          const seedR = SEED * 101 + planetIdx * 7;
+          const leftW = cam.x - (TBW / 2) * RS - 40,
+            rightW = cam.x + (TBW / 2) * RS + 40;
+          const sunRight = sux >= 0; // which half of an element faces the sun
+          for (let gi = 0; gi < SC.groups.length; gi++) {
+            const g = SC.groups[gi];
+            const cy0 = Math.floor((cam.y + FARr) / g.cs),
+              cy1 = Math.floor((cam.y + NEARr) / g.cs);
+            const cx0 = Math.floor(leftW / g.cs),
+              cx1 = Math.floor(rightW / g.cs);
+            for (let cy = cy0; cy <= cy1; cy++) {
+              for (let cx = cx0; cx <= cx1; cx++) {
+                if (ihash(cx, cy, seedR + gi * 17) > g.chance) continue;
+                const ccx = (cx + 0.2 + 0.6 * ihash(cx * 3 + 1, cy, seedR + gi)) * g.cs;
+                const ccy = (cy + 0.2 + 0.6 * ihash(cx, cy * 3 + 1, seedR + gi)) * g.cs;
+                const n = g.nMin + Math.floor((g.nMax - g.nMin + 0.99) * ihash(cx, cy, seedR + gi + 5));
+                for (let mi = 0; mi < n; mi++) {
+                  const mx = ccx + (ihash(cx * 5 + mi, cy * 7 - mi, seedR + 3) - 0.5) * 2 * g.spread;
+                  const my = ccy + (ihash(cx * 7 - mi, cy * 5 + mi, seedR + 9) - 0.5) * 2 * g.spread;
+                  const relY = my - cam.y;
+                  if (relY < FARr + 4 || relY > NEARr - 2) continue;
+                  const hSz = ihash(cx * 11 + mi, cy * 13 + mi, seedR + 13);
+                  const s = g.sMin + (g.sMax - g.sMin) * hSz * Math.sqrt(hSz); // mild skew toward small
+                  const gz = elevAt(mx, my);
+                  if (tempAmt > 0 && gz < WATER_LVL + 0.6) continue; // not in the sea (future worlds)
+                  if (lavaAmt > 0 && _riverLava > 0.03) continue; // not in molten channels
+                  if (g.slopeGate && Math.abs(elevAt(mx + 3, my) - gz) > 2.6) continue; // flats only
+                  const sxC = (TBW / 2 + (mx - cam.x) / RS) | 0;
+                  const baseY = (HORs + relY * CTs - (gz - camZ - camVert) * HS) | 0;
+                  if (baseY < 1 || baseY >= TBH) continue;
+                  const wPx = Math.max(g.kind === 'rock' ? 1 : 2, Math.round(s / RS));
+                  const hz = s * (g.kind === 'crystal' ? 1.6 : g.kind === 'boulder' ? 1.1 : 0.55);
+                  const hPx = Math.max(1, Math.round(hz * HS));
+                  // colours: ramp-derived so they follow the colour variant; crystals use the accent
+                  let litA, shA, tip = null, keepNight = 0;
+                  if (g.kind === 'boulder') {
+                    litA = ramp[5];
+                    shA = ramp[1];
+                  } else if (g.kind === 'rock') {
+                    litA = ramp[4];
+                    shA = ramp[0];
+                  } else {
+                    litA = pAccent;
+                    shA = [pAccent[0] * 0.45, pAccent[1] * 0.45, pAccent[2] * 0.45];
+                    tip = mixc(pAccent, [255, 255, 255], 0.55);
+                    keepNight = 0.55; // anomalous: faintly luminous after dark
+                  }
+                  const bLit = Math.max(bright, keepNight),
+                    litF = (shR + (ltR - shR) * 0.85) * bLit,
+                    shF = (shR + (ltR - shR) * 0.3) * bLit;
+                  // soft contact shadow on the anti-sun side
+                  terCtx.fillStyle = 'rgba(' + ramp[0][0] + ',' + ramp[0][1] + ',' + ramp[0][2] + ',0.45)';
+                  terCtx.fillRect(sxC - (wPx >> 1) + (sunRight ? -1 : 1), baseY - 1, wPx, 1);
+                  for (let rx = 0; rx < wPx; rx++) {
+                    const tx = sxC - (wPx >> 1) + rx;
+                    if (tx < 0 || tx >= TBW) continue;
+                    const t = wPx > 1 ? (rx / (wPx - 1)) * 2 - 1 : 0;
+                    let shape;
+                    if (g.kind === 'crystal') shape = 1 - Math.abs(t) * 0.55; // spike
+                    else if (g.kind === 'boulder') shape = Math.sqrt(Math.max(0.15, 1 - t * t)); // dome
+                    else shape = 0.7 + 0.3 * ihash(tx, mi, seedR + 21); // craggy fragment
+                    const colH = Math.max(1, Math.round(hPx * shape));
+                    const yTop = baseY - colH;
+                    const iMid = ((baseY - 1) * TBW + tx) | 0;
+                    if (depthBuf[iMid] > relY + 1.2) continue; // a nearer crest hides this column
+                    const litSide = sunRight ? t > 0 : t < 0;
+                    const f = litSide ? litF : shF;
+                    const a = litSide ? litA : shA;
+                    let R = (a[0] * f) | 0,
+                      G = (a[1] * f) | 0,
+                      B = (a[2] * f) | 0;
+                    if (R > 255) R = 255;
+                    if (G > 255) G = 255;
+                    if (B > 255) B = 255;
+                    terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
+                    terCtx.fillRect(tx, yTop, 1, colH);
+                    if (tip && colH > 1) {
+                      terCtx.fillStyle = 'rgb(' + (tip[0] | 0) + ',' + (tip[1] | 0) + ',' + (tip[2] | 0) + ')';
+                      terCtx.fillRect(tx, yTop, 1, 1);
+                    }
+                    for (let yy = yTop < 0 ? 0 : yTop; yy < baseY && yy < TBH; yy++) {
+                      const i = yy * TBW + tx;
+                      if (depthBuf[i] <= relY + 1.2) {
+                        depthBuf[i] = relY;
+                        heightBuf[i] = gz + hz * shape;
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
         gctx.imageSmoothingEnabled = false;
