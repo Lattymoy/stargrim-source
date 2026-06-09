@@ -17,10 +17,10 @@ export const TILE_WALL = 1;
 export function generateDungeon(seed, w, h) {
   ROT.RNG.setSeed(seed);
   const digger = new ROT.Map.Digger(w, h, {
-    roomWidth: [4, 9],
-    roomHeight: [3, 6],
-    corridorLength: [2, 6],
-    dugPercentage: 0.35,
+    roomWidth: [6, 14],
+    roomHeight: [4, 8],
+    corridorLength: [2, 8],
+    dugPercentage: 0.45,
   });
   // tiles[x][y]: 0 = floor, 1 = wall
   const tiles = Array.from({ length: w }, () => new Array(h).fill(TILE_WALL));

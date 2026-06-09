@@ -216,7 +216,7 @@ export class SurfaceScene extends Scene {
     // corridor by WALK_TOP/BOT_INSET. Guard so overlapping insets collapse to a
     // thin line rather than inverting.
     const walkMinDepth = () => Math.min(TUNING.WALK_TOP_INSET, corridorDepth());
-    const walkMaxDepth = () => Math.max(walkMinDepth(), corridorDepth() - TUNING.WALK_BOT_INSET);
+    const _walkMaxDepth = () => Math.max(walkMinDepth(), corridorDepth() - TUNING.WALK_BOT_INSET);
     // Exponential smoothing factor - shared by velocity, facing, cadence,
     // and the two camera lerps so the formula isn't copy-pasted 5 times.
     const smoothK = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -440,11 +440,12 @@ export class SurfaceScene extends Scene {
     // can't walk back past the ship, so the only way is forward. No wall.
     const WORLD_LEFT = 0; // world x of the level's left origin (the ship parks here)
     // ── Dungeon layout (rot.js-generated room + corridor graph) ──────────────
-    const TILE_SIZE = 16; // world px per tile (both axes)
-    const DUNGEON_W_TILES = 50; // dungeon width in tiles (= 800 world px)
-    // Height derived from the walkable depth band so tiles fill it exactly.
-    const DUNGEON_H_TILES = Math.floor((walkMaxDepth() - walkMinDepth()) / TILE_SIZE);
-    const DUNGEON_OFFSET_Y = walkMinDepth(); // depth (world y) where tile row 0 starts
+    const TILE_SIZE = 16; // world px per tile
+    // Dungeon fills the ENTIRE canvas: ty=0 maps to screen y=0, ty=H_TILES maps to H.
+    // DUNGEON_OFFSET_Y is the depth value that corresponds to screen y=0 in sy().
+    const DUNGEON_OFFSET_Y = -TUNING.CORRIDOR_TOP; // sy(DUNGEON_OFFSET_Y) = 0 (top of canvas)
+    const DUNGEON_H_TILES = Math.ceil((H + TUNING.CORRIDOR_TOP) / TILE_SIZE) + 1;
+    const DUNGEON_W_TILES = 90; // 90 tiles × 16px = 1440 world px (room to explore)
     // Seed 1234 for now; wire to game.starfarer.systemSeed later.
     const dungeon = generateDungeon(1234, DUNGEON_W_TILES, DUNGEON_H_TILES);
     const landedShip = generateShip(defaultShipSpec()).side; // { w, h, anchorX, runs }
@@ -2928,7 +2929,7 @@ export class SurfaceScene extends Scene {
       // Draw dungeon tiles far-to-near so near tiles occlude far ones correctly.
       const { tiles, width, height } = dungeon;
       for (let ty = 0; ty < height; ty++) {
-        const sy = Math.round(TUNING.CORRIDOR_TOP + DUNGEON_OFFSET_Y + ty * TILE_SIZE);
+        const screenTileY = ty * TILE_SIZE; // ty=0 → top of canvas, fills full height
         for (let tx = 0; tx < width; tx++) {
           const sx = Math.round(W / 2 + tx * TILE_SIZE - camFloat);
           if (sx + TILE_SIZE < -M || sx > W + M) continue; // frustum cull
@@ -2936,18 +2937,18 @@ export class SurfaceScene extends Scene {
             // Wall: a raised slab extending one tile-height above the floor level,
             // giving a subtle 2.5-D read without a full perspective pass.
             ctx.fillStyle = '#1a2a3f';
-            ctx.fillRect(sx, sy - TILE_SIZE, TILE_SIZE, TILE_SIZE * 2);
+            ctx.fillRect(sx, screenTileY - TILE_SIZE, TILE_SIZE, TILE_SIZE * 2);
             // Top edge highlight (the "lit" face of the wall slab).
             ctx.fillStyle = '#2d4a65';
-            ctx.fillRect(sx, sy - TILE_SIZE, TILE_SIZE, 2);
+            ctx.fillRect(sx, screenTileY - TILE_SIZE, TILE_SIZE, 2);
           } else {
             // Floor: a flat tile at ground level.
             ctx.fillStyle = '#0d151f';
-            ctx.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+            ctx.fillRect(sx, screenTileY, TILE_SIZE, TILE_SIZE);
             // Subtle grid seam so individual tiles read at close range.
             ctx.fillStyle = 'rgba(80,120,170,0.10)';
-            ctx.fillRect(sx, sy, TILE_SIZE, 1);
-            ctx.fillRect(sx, sy, 1, TILE_SIZE);
+            ctx.fillRect(sx, screenTileY, TILE_SIZE, 1);
+            ctx.fillRect(sx, screenTileY, 1, TILE_SIZE);
           }
         }
       }
@@ -3776,7 +3777,10 @@ export class SurfaceScene extends Scene {
         player.y += player.vy * dt;
       }
       player.x = Math.max(player.x, playerLeftBound()); // can't walk back into the ship
-      player.y = Math.max(walkMinDepth(), Math.min(walkMaxDepth(), player.y)); // clamp to walkable band
+      // Clamp to dungeon extent (outer tiles are walls; this is a safety net).
+      const dungeonY0 = DUNGEON_OFFSET_Y + TILE_SIZE / 2;
+      const dungeonY1 = DUNGEON_OFFSET_Y + DUNGEON_H_TILES * TILE_SIZE - TILE_SIZE / 2;
+      player.y = Math.max(dungeonY0, Math.min(dungeonY1, player.y));
       resolveWallCollision(prevPlayerX, prevPlayerY);
       const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
       // Idle/walk hysteresis (frozen during dodge/heal/hurt so the legs hold).
