@@ -168,27 +168,48 @@ export function updateBulletHell(bh, dt, player, tileSolid, onPlayerHit, emitter
 }
 
 /** Draw all bullets. project(x,y)->{sx,sy} maps world to screen. */
+// Pre-baked bullet sprites, one per (hue, radius-bucket). Three arc fills per
+// bullet per frame is the wrong cost on mobile at 100+ bullets; baking the
+// glow/body/core once and blitting collapses each bullet to one drawImage.
+const bulletSprites = new Map();
+function bulletSprite(hue, r) {
+  const key = hue + ':' + r;
+  let spr = bulletSprites.get(key);
+  if (spr) return spr;
+  const pad = Math.ceil(r * 2.2) + 1;
+  const size = pad * 2;
+  const c = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  if (!c) return null; // headless callers draw nothing rather than crash
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d');
+  // outer glow
+  g.fillStyle = `hsla(${hue},90%,60%,0.45)`;
+  g.beginPath();
+  g.arc(pad, pad, r * 2.2, 0, Math.PI * 2);
+  g.fill();
+  // mid body
+  g.fillStyle = `hsl(${hue},95%,68%)`;
+  g.beginPath();
+  g.arc(pad, pad, r, 0, Math.PI * 2);
+  g.fill();
+  // hot core
+  g.fillStyle = `hsl(${hue},100%,93%)`;
+  g.beginPath();
+  g.arc(pad, pad, r * 0.5, 0, Math.PI * 2);
+  g.fill();
+  spr = { canvas: c, pad };
+  bulletSprites.set(key, spr);
+  return spr;
+}
+
 export function drawBullets(bh, ctx, project) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter'; // bullets glow against the dark floor
   for (const b of bh.bullets) {
     const p = project(b.x, b.y);
-    const r = b.r;
-    // outer glow
-    ctx.fillStyle = `hsla(${b.hue},90%,60%,0.45)`;
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy, r * 2.2, 0, Math.PI * 2);
-    ctx.fill();
-    // mid body
-    ctx.fillStyle = `hsl(${b.hue},95%,68%)`;
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
-    ctx.fill();
-    // hot core
-    ctx.fillStyle = `hsl(${b.hue},100%,93%)`;
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy, r * 0.5, 0, Math.PI * 2);
-    ctx.fill();
+    const spr = bulletSprite(b.hue, Math.round(b.r * 2) / 2); // half-px radius buckets
+    if (spr) ctx.drawImage(spr.canvas, Math.round(p.sx - spr.pad), Math.round(p.sy - spr.pad));
   }
   ctx.restore();
 }

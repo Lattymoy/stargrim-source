@@ -778,7 +778,7 @@ export class SurfaceScene extends Scene {
         if (Math.random() < 0.4) dropPickup(e.x, e.y); // hp drip (no estus anymore)
       }
     }
-    // damage the player from an enemy strike (knockback + stagger, interrupts heal)
+    // damage the player (knockback + stagger; mercy i-frames ride the stagger)
     function hurtPlayer(dmg, fromFace) {
       if (player.invuln || player.state === 'dead') return;
       player.hp = Math.max(0, player.hp - dmg);
@@ -829,7 +829,10 @@ export class SurfaceScene extends Scene {
       setAmmo(w.key, w.ammo); // mirror so the editor bolt/plasma fire at the live ammo
       fireWeapon(); // editor: energy bolt/beam + recoil + muzzle glow + sfx + plasma ramp
       w.ammo -= 1;
-      if (target) damageEnemy(target.e, w.dmg, TUNING.MELEE_KNOCK * 0.4, 1);
+      if (target) {
+        damageEnemy(target.e, w.dmg, TUNING.MELEE_KNOCK * 0.4, 1);
+        spawnMeleeSpark(target.e.x, target.e.y, 7); // impact burst at the mark
+      }
       player.attackCd = TUNING.RANGED_CD;
     }
 
@@ -3775,7 +3778,24 @@ export class SurfaceScene extends Scene {
       // foreground rock formations — front pass: occlude the player + enemies
       if (!COMBAT_TEST_GRID) drawNearFormations();
       ctx.restore();
+      drawLowHpPulse(); // danger vignette, unshaken
       drawRunBanner(); // win/lose resolution overlay, unshaken, over everything
+    }
+
+    // Red edge pulse when the player is close to going down.
+    function drawLowHpPulse() {
+      if (player.hp > TUNING.PLAYER_HP * 0.3 || run.status !== 'active') return;
+      const beat = 0.5 + 0.5 * Math.sin(Date.now() / 220);
+      const a = (0.16 + 0.18 * beat) * (1 - player.hp / (TUNING.PLAYER_HP * 0.3));
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.42, a + 0.1);
+      const m = 26;
+      ctx.fillStyle = '#a02020';
+      ctx.fillRect(0, 0, W, m);
+      ctx.fillRect(0, H - m, W, m);
+      ctx.fillRect(0, m, m, H - m * 2);
+      ctx.fillRect(W - m, m, m, H - m * 2);
+      ctx.restore();
     }
 
     // Resolution overlay: a dark veil + verdict while the RESOLVE_HOLD window
@@ -4038,6 +4058,14 @@ export class SurfaceScene extends Scene {
             hitstopT = TUNING.HITSTOP;
           }
         }
+        // The blade also cuts the danmaku: bullets along the dash path die.
+        const r2s = TUNING.SLASH_RADIUS * TUNING.SLASH_RADIUS;
+        for (let bi = bh.bullets.length - 1; bi >= 0; bi--) {
+          const bb = bh.bullets[bi];
+          const bdx = bb.x - player.x,
+            bdy = bb.y - player.y;
+          if (bdx * bdx + bdy * bdy <= r2s) bh.bullets.splice(bi, 1);
+        }
         if (player.slashT >= TUNING.SLASH_DUR) {
           player.state = 'free';
           player.vx = 0;
@@ -4261,7 +4289,8 @@ export class SurfaceScene extends Scene {
           clearRoom(rt);
           const c = tileCenterWorld(rt.ref.cx, rt.ref.cy);
           dropPickup(c.x, c.y, 'salvage'); // the run score
-          dropPickup(c.x + 14, c.y); // plus a random hp/ammo resupply
+          dropPickup(c.x + 14, c.y); // plus an hp resupply
+          for (let k = 0; k < 3; k++) spawnMeleeSpark(c.x + (k - 1) * 10, c.y - 4, 10 + k * 3); // clear burst
         }
       }
       // Bullet-hell step: emitters = living enemies in ACTIVE rooms. The Warden
@@ -4537,8 +4566,21 @@ export class SurfaceScene extends Scene {
       // live HUD (3b routes these through ctrlEls; no-op in 3a)
       if (ctrlEls) {
         if (ctrlEls.hpFill) ctrlEls.hpFill.style.width = (player.hp / TUNING.PLAYER_HP) * 100 + '%';
-        if (ctrlEls.enemyCnt) ctrlEls.enemyCnt.textContent = enemies.length;
         if (ctrlEls.salvageAmt) ctrlEls.salvageAmt.textContent = run.salvage;
+        if (ctrlEls.slashFill) {
+          const ready = slashCd <= 0;
+          ctrlEls.slashFill.style.width =
+            Math.round((1 - Math.max(0, slashCd) / TUNING.SLASH_CD) * 100) + '%';
+          ctrlEls.slashFill.style.background = ready ? '#7de8f3' : '#3d5560';
+        }
+        if (ctrlEls.objective) {
+          let obj;
+          if (run.status === 'extracting') obj = 'HOLD TO EXTRACT';
+          else if (bh.rooms[extractRoomIdx]?.cleared) obj = 'REACH THE BUGGY. HOLD TO EXTRACT.';
+          else if (enemies.some((e) => e.kind === 'warden' && !e.dormant)) obj = 'KILL THE WARDEN';
+          else obj = 'PUSH EAST. FIND THE BUGGY.';
+          if (ctrlEls.objective.textContent !== obj) ctrlEls.objective.textContent = obj;
+        }
         const w = curWeapon();
         if (ctrlEls.ammoTxt)
           ctrlEls.ammoTxt.textContent = w.melee ? '-- melee --' : `${w.ammo} / ${w.maxAmmo}`;
@@ -4617,10 +4659,13 @@ export class SurfaceScene extends Scene {
         #surface-hp-fill{background:#e25555;}
         #surface-stam-fill{background:#5ad6c8;}
         #surface-salvage{color:#e8c34a;font-weight:bold;}
+        #surface-slash{color:#86e6f3;font-weight:bold;display:flex;align-items:center;gap:6px;}
+        #surface-slash .pipbar{display:inline-block;width:52px;height:6px;background:#101820;border-radius:3px;overflow:hidden;}
+        #surface-slash .pipbar span{display:block;height:100%;background:#7de8f3;}
+        #surface-objective{color:#aab6c8;letter-spacing:0.06em;}
         #surface-controls button.act{min-height:66px;min-width:66px;font-size:13px;}
         #surface-wpn-line{color:#7fd4ff;font-weight:bold;}
         #surface-wpn-line .ammo{color:#cfe3ff;font-weight:normal;}
-        #surface-wave-line{color:#8b93a5;}
         #surface-controls{position:absolute;right:12px;bottom:24px;z-index:6;display:flex;flex-direction:column;gap:10px;align-items:flex-end;}
         #surface-controls button{min-height:56px;min-width:56px;padding:0 16px;border:1px solid #3a4255;border-radius:12px;background:rgba(35,39,52,0.92);color:#cfe3ff;font:bold 14px monospace;}
         #surface-controls button.hidden{display:none;}
@@ -4635,7 +4680,8 @@ export class SurfaceScene extends Scene {
       '<div class="bar"><span id="surface-hp-fill" style="width:100%"></span></div></div>' +
       '<div id="surface-wpn-line">MANTIS <span class="ammo" id="surface-ammo-txt">12 / 12</span></div>' +
       '<div id="surface-salvage">SALVAGE <span id="surface-salvage-amt">0</span></div>' +
-      '<div id="surface-wave-line">enemies: <span id="surface-enemy-cnt">0</span></div>';
+      '<div id="surface-slash">SLASH <span class="pipbar"><span id="surface-slash-fill" style="width:100%"></span></span></div>' +
+      '<div id="surface-objective">PUSH EAST. FIND THE BUGGY.</div>';
     document.body.appendChild(hud);
     // controls
     const wrap = document.createElement('div');
@@ -4670,7 +4716,8 @@ export class SurfaceScene extends Scene {
         hpFill: document.getElementById('surface-hp-fill'),
         ammoTxt: document.getElementById('surface-ammo-txt'),
         wpnLine: document.getElementById('surface-wpn-line'),
-        enemyCnt: document.getElementById('surface-enemy-cnt'),
+        slashFill: document.getElementById('surface-slash-fill'),
+        objective: document.getElementById('surface-objective'),
         salvageAmt: document.getElementById('surface-salvage-amt'),
         surfaceLabel: lbl,
       });
