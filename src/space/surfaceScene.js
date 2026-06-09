@@ -2923,33 +2923,20 @@ export class SurfaceScene extends Scene {
     function drawTestGrid() {
       const M = Math.ceil(TUNING.SHAKE_MAX) + 1;
       const camFloat = camFollowX + lookAheadX;
-      // Dark base fill (covers overscan + shake margin).
-      ctx.fillStyle = '#080c10';
+      // Fill the entire canvas with the wall/rock color. Only floor tiles are
+      // drawn on top — so "wall" is simply the absence of a floor tile. This
+      // avoids any raised-slab overlap and keeps the rendering dead simple.
+      ctx.fillStyle = '#111922';
       ctx.fillRect(-M, -M, W + 2 * M, H + 2 * M);
-      // Draw dungeon tiles far-to-near so near tiles occlude far ones correctly.
       const { tiles, width, height } = dungeon;
       for (let ty = 0; ty < height; ty++) {
-        const screenTileY = ty * TILE_SIZE; // ty=0 → top of canvas, fills full height
+        const screenTileY = ty * TILE_SIZE;
         for (let tx = 0; tx < width; tx++) {
+          if (tiles[tx][ty] === TILE_WALL) continue; // wall = background shows through
           const sx = Math.round(W / 2 + tx * TILE_SIZE - camFloat);
-          if (sx + TILE_SIZE < -M || sx > W + M) continue; // frustum cull
-          if (tiles[tx][ty] === TILE_WALL) {
-            // Wall: a raised slab extending one tile-height above the floor level,
-            // giving a subtle 2.5-D read without a full perspective pass.
-            ctx.fillStyle = '#1a2a3f';
-            ctx.fillRect(sx, screenTileY - TILE_SIZE, TILE_SIZE, TILE_SIZE * 2);
-            // Top edge highlight (the "lit" face of the wall slab).
-            ctx.fillStyle = '#2d4a65';
-            ctx.fillRect(sx, screenTileY - TILE_SIZE, TILE_SIZE, 2);
-          } else {
-            // Floor: a flat tile at ground level.
-            ctx.fillStyle = '#0d151f';
-            ctx.fillRect(sx, screenTileY, TILE_SIZE, TILE_SIZE);
-            // Subtle grid seam so individual tiles read at close range.
-            ctx.fillStyle = 'rgba(80,120,170,0.10)';
-            ctx.fillRect(sx, screenTileY, TILE_SIZE, 1);
-            ctx.fillRect(sx, screenTileY, 1, TILE_SIZE);
-          }
+          if (sx + TILE_SIZE < -M || sx > W + M) continue;
+          ctx.fillStyle = '#192535';
+          ctx.fillRect(sx, screenTileY, TILE_SIZE, TILE_SIZE);
         }
       }
     }
