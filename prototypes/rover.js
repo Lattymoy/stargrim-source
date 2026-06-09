@@ -750,11 +750,13 @@ export function renderRoverSprite(buf, faces, C, o) {
   g.putImageData(id, 0, 0);
 }
 
-// ── WALKER: the buggy's transformed bipedal mech form ──
-// Same face format as buildRover, so renderRoverSprite / renderRoverShadow draw it unchanged.
-// Rebuilt per frame: the legs articulate from walk phase (hip -> knee -> foot with stride, lift,
-// and a forward knee bend), the arms counter-swing, and the torso bobs with the gait. pose:
-// { phase (advances with distance travelled), mov (0..1, fades the stride so it stands at rest) }.
+// ── WALKER v2: a true transformer ──
+// The model is PARAMETRIC over the morph: every part is a box keyed in two layouts -- FOLDED
+// (a compact vehicle block: torso lying as the hull, legs tucked under the chassis, arms as side
+// skirts, head retracted into a cockpit) and DEPLOYED (the standing mech). Each part unfolds in
+// its own staggered window, so the transformation reads as a mechanical SEQUENCE: chassis rises,
+// legs extend and plant, pauldrons + arms swing out, then the head emerges and the antenna locks.
+// Reverse morph plays the fold-up. pose: { phase, mov (0..1 stride fade), m (0..1 morph) }.
 export function buildWalker(C, pose) {
   const faces = [];
   function face(pts, base, n) {
@@ -779,58 +781,105 @@ export function buildWalker(C, pose) {
     face([c[3], c[7], c[6], c[2]], side, [0, 1, 0]);
     face([c[0], c[1], c[5], c[4]], side, [0, -1, 0]);
   }
-  // chunky limb segment: an axis-aligned box stretched between two joints
-  function seg(a, b, th, top, side) {
-    box(
+  const m = pose.m == null ? 1 : pose.m;
+  // per-part unfold window: 0 before a, 1 after b, smoothstepped between
+  const W = (a, b) => {
+    let t = (m - a) / (b - a);
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    return t * t * (3 - 2 * t);
+  };
+  const L = (a, b, t) => a + (b - a) * t;
+  // a part: box lerped between its folded bounds F and deployed bounds D by its window w
+  function part(F, D, w, top, side, bot) {
+    box(L(F[0], D[0], w), L(F[1], D[1], w), L(F[2], D[2], w), L(F[3], D[3], w), L(F[4], D[4], w), L(F[5], D[5], w), top, side, bot);
+  }
+  // bounds of a chunky limb segment between two joints
+  function segB(a, b, th) {
+    return [
       Math.min(a[0], b[0]) - th / 2,
       Math.max(a[0], b[0]) + th / 2,
       Math.min(a[1], b[1]) - th / 2,
       Math.max(a[1], b[1]) + th / 2,
       Math.min(a[2], b[2]),
-      Math.max(a[2], b[2]) + th * 0.4,
-      top,
-      side,
-    );
+      Math.max(a[2], b[2]) + th * 0.35,
+    ];
   }
   const ph = pose.phase || 0;
-  const mov = pose.mov || 0;
-  const bob = Math.abs(Math.sin(ph)) * 0.6 * mov;
-  const tz = 9.0 + bob; // torso bottom height (legs reach the ground beneath it)
-  // ── legs: stride along X, lift on the swing half, knee bent forward ──
-  const STR = 4.4 * mov;
+  // the gait only fades in once the legs have locked (the bot finishes transforming, THEN strides)
+  const gm = W(0.85, 1) * (pose.mov || 0);
+  const bob = Math.abs(Math.sin(ph)) * 0.6 * gm;
+
+  // ── unfold windows (the choreography) ──
+  const wTorso = W(0.05, 0.5); // chassis rises first
+  const wPack = W(0.1, 0.55);
+  const wLegs = W(0.2, 0.62); // legs extend + plant
+  const wPad = W(0.45, 0.8); // pauldrons slide out
+  const wArms = W(0.5, 0.85); // arms swing down from the skirts
+  const wChest = W(0.3, 0.7);
+  const wHead = W(0.62, 0.95); // head emerges last
+
+  // ── LEGS: bulky thigh / knee cap / armoured shin / big two-block feet ──
+  const STR = 4.4 * gm;
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
-    const hip = [0, side * 2.4, tz + 0.8];
+    const hip = [0, side * 2.1, 7.6 + bob];
     const fx = Math.cos(phl) * STR;
-    const lift = Math.max(0, Math.sin(phl)) * 2.2 * mov;
-    const foot = [fx, side * 2.9, lift];
-    const knee = [(hip[0] + foot[0]) / 2 + 1.5, side * 2.65, (hip[2] + foot[2]) / 2 + 0.5];
-    seg(hip, knee, 1.7, C.frame, C.frameD); // thigh
-    seg(knee, foot, 1.4, C.frame, C.frameD); // shin
-    // foot pad (toe forward)
-    box(foot[0] - 1.5, foot[0] + 2.3, foot[1] - 1.3, foot[1] + 1.3, foot[2], foot[2] + 1.1, C.gun, C.tire);
+    const lift = Math.max(0, Math.sin(phl)) * 2.2 * gm;
+    const knee = [fx * 0.45 + 1.2, side * 2.3, L(4.4, 4.9, gm) + lift * 0.5];
+    const ankle = [fx, side * 2.4, lift + 0.9];
+    // folded: legs tucked flat under the chassis (thigh rear, shin mid, foot at the front axle)
+    const yF = side;
+    part([-8.5, -2, yF * 1 - 1.3, yF * 3 + 1.3 - 2 * yF, 0.9, 3.1], segB(hip, knee, 2.6), wLegs, C.frame, C.frameD);
+    part([-2.5, 4.5, yF * 1 - 1.2, yF * 3 + 1.2 - 2 * yF, 0.9, 2.8], segB(knee, ankle, 2.1), wLegs, C.frame, C.frameD);
+    // knee armour cap (accent)
+    const kc = segB(knee, knee, 1.4);
+    part([-3.4, -1.6, yF * 2 - 1, yF * 2 + 1, 2.6, 3.6], [kc[0] + 0.9, kc[1] + 1.5, kc[2], kc[3], kc[4] + 0.4, kc[5] + 1.2], wLegs, C.hullB, C.hullD);
+    // foot: heel block + toe block (big, plants hard)
+    part([5, 8.6, yF * 1.1 - 1.2, yF * 3.1 + 1.2 - 2.2 * yF, 0, 2.1], [ankle[0] - 2.0, ankle[0] + 1.0, ankle[1] - 1.6, ankle[1] + 1.6, ankle[2] - 0.9, ankle[2] + 1.0], wLegs, C.gun, C.gunD);
+    part([8.4, 10.6, yF * 1.2 - 1.1, yF * 3 + 1.1 - 1.8 * yF, 0, 1.7], [ankle[0] + 0.8, ankle[0] + 3.2, ankle[1] - 1.4, ankle[1] + 1.4, ankle[2] - 0.9, ankle[2] + 0.6], wLegs, C.gun, C.gunD);
   }
-  // ── torso: hull block + chest accent plate + rear pack ──
-  box(-2.8, 2.8, -3.0, 3.0, tz, tz + 5.6, C.hullT, C.hullT, C.gunD);
-  box(2.6, 3.3, -2.2, 2.2, tz + 1.2, tz + 4.6, C.hullB, C.hullD); // chest plate (faces +X = forward)
-  box(-3.6, -2.7, -2.4, 2.4, tz + 0.8, tz + 5.0, C.gun, C.gunD); // power pack
-  // shoulder pauldrons
-  box(-1.4, 1.4, 3.0, 4.2, tz + 4.0, tz + 5.9, C.hullB, C.hullD);
-  box(-1.4, 1.4, -4.2, -3.0, tz + 4.0, tz + 5.9, C.hullB, C.hullD);
-  // ── arms: counter-swing to the legs, hanging from the pauldrons ──
+
+  // ── TORSO: pelvis + waist joint + broad chest, lying flat as the hull when folded ──
+  part([-11, -2, -4.5, 4.5, 1.5, 5.5], [-2.0, 2.0, -2.5, 2.5, 7.0 + bob, 9.2 + bob], wTorso, C.hullT, C.gun, C.gunD); // pelvis
+  part([-2.5, 0.5, -3.5, 3.5, 1.8, 5.2], [-1.5, 1.5, -2.0, 2.0, 9.0 + bob, 9.9 + bob], wTorso, C.frameD, C.frameD); // waist joint (dark seam)
+  part([-2, 10, -5, 5, 1.5, 6.2], [-2.7, 3.0, -3.4, 3.4, 9.7 + bob, 13.6 + bob], wTorso, C.hullT, C.hullT, C.gunD); // chest block
+  part([9, 11.6, -3, 3, 2, 5.2], [2.8, 3.7, -2.5, 2.5, 10.4 + bob, 12.9 + bob], wChest, C.hullB, C.hullD); // chest plate (forward armour)
+  part([8.2, 9.4, -3.4, 3.4, 5.6, 6.4], [-1.8, 2.4, -3.5, 3.5, 13.2 + bob, 13.9 + bob], wChest, C.gunD, C.gunD); // collar vent (dark seam)
+
+  // ── BACKPACK + twin thrusters ──
+  part([-13, -10.4, -3.6, 3.6, 2, 6], [-4.3, -2.5, -2.8, 2.8, 9.9 + bob, 13.2 + bob], wPack, C.gun, C.gunD);
+  part([-13.2, -11.8, -3.2, -1.4, 4.6, 6.2], [-4.5, -3.3, -2.3, -0.9, 13.0 + bob, 14.6 + bob], wPack, C.gunD, C.frameD);
+  part([-13.2, -11.8, 1.4, 3.2, 4.6, 6.2], [-4.5, -3.3, 0.9, 2.3, 13.0 + bob, 14.6 + bob], wPack, C.gunD, C.frameD);
+
+  // ── PAULDRONS: layered shoulder armour (outer accent slab over an inner dark mount) ──
   for (const side of [1, -1]) {
-    const pha = ph + (side > 0 ? Math.PI : 0); // opposite the same-side leg
-    const ax = Math.cos(pha) * 1.6 * mov;
-    const sh = [0, side * 3.6, tz + 4.6];
-    const hand = [ax, side * 3.6, tz + 0.2];
-    seg(sh, hand, 1.25, C.frame, C.frameD);
-    box(hand[0] - 0.8, hand[0] + 0.9, hand[1] - 0.8, hand[1] + 0.8, hand[2] - 0.9, hand[2] + 0.3, C.gunD, C.gunD); // fist
+    const yo = side;
+    part([-6, 2, yo * 4.5 - 0.4 + 0.4 * yo, yo * 6 + 0.4 - 0.4 * yo, 1.5, 4], [-2.0, 2.4, yo * 3.4 - 0.5 + 0.5 * yo, yo * 5.4 + 0.5 - 0.5 * yo, 12.1 + bob, 14.6 + bob], wPad, C.hullB, C.hullD);
+    part([-5, 1, yo * 4.3, yo * 5.6, 2, 3.4], [-1.2, 1.6, yo * 3.2, yo * 4.6, 11.4 + bob, 12.4 + bob], wPad, C.frameD, C.frameD);
   }
-  // ── head: sensor block with a forward visor ──
-  box(-1.2, 1.5, -1.5, 1.5, tz + 5.9, tz + 8.4, C.hullT, C.gun, C.gunD);
-  box(1.4, 1.75, -1.1, 1.1, tz + 6.6, tz + 7.7, C.glass, C.glass); // visor strip (forward)
-  box(-0.5, 0.5, -0.3, 0.3, tz + 8.4, tz + 9.2, C.gunD, C.gunD); // antenna stub
-  // uniform scale-up: the mech stands a head taller than the buggy is long is wide
+
+  // ── ARMS: shoulder joint -> bulky upper arm -> OVERSIZED forearm -> heavy fist ──
+  for (const side of [1, -1]) {
+    const pha = ph + (side > 0 ? Math.PI : 0);
+    const sw = Math.cos(pha) * 1.7 * gm;
+    const yA = side * 4.35;
+    const sh = [0.2, yA, 12.2 + bob];
+    const elb = [sw * 0.5, yA, 9.6 + bob];
+    const wrist = [sw, yA, 6.8 + bob];
+    const yF = side;
+    part([-1, 4, yF * 4.6 - 0.9 + 0.9 * yF, yF * 6.2 + 0.9 - 0.9 * yF, 1.8, 3.8], segB(sh, elb, 1.9), wArms, C.frame, C.frameD);
+    part([4, 9.4, yF * 4.6 - 1.1 + 1.1 * yF, yF * 6.2 + 1.1 - 1.1 * yF, 1.6, 4.0], segB(elb, wrist, 2.7), wArms, C.gun, C.gunD); // bulky forearm
+    part([9.2, 11.2, yF * 4.7 - 0.9 + 0.9 * yF, yF * 6 + 0.9 - 0.9 * yF, 1.8, 3.6], [wrist[0] - 1.1, wrist[0] + 1.2, wrist[1] - 1.2, wrist[1] + 1.2, wrist[2] - 1.7, wrist[2] + 0.1], wArms, C.gunD, C.frameD); // fist
+  }
+
+  // ── HEAD: emerges from the chest; brow plate, visor, antenna ──
+  part([3, 7.4, -2.1, 2.1, 5.0, 7.2], [-1.2, 1.7, -1.55, 1.55, 13.8 + bob, 16.3 + bob], wHead, C.hullT, C.gun, C.gunD);
+  part([6.8, 7.6, -1.6, 1.6, 5.6, 6.6], [1.55, 1.95, -1.15, 1.15, 14.5 + bob, 15.6 + bob], wHead, C.glass, C.glass); // visor
+  part([5.5, 7.8, -1.9, 1.9, 6.9, 7.5], [0.4, 2.0, -1.5, 1.5, 16.0 + bob, 16.7 + bob], wHead, C.hullB, C.hullD); // brow plate
+  part([4, 5, -0.35, 0.35, 7.0, 7.6], [-0.45, 0.45, -0.3, 0.3, 16.3 + bob, L(16.9, 18.2, W(0.9, 1)) + bob], wHead, C.gunD, C.gunD); // antenna locks last
+
+  // uniform scale: the bot stands a full head over the buggy's length
   const K = 1.25;
   for (const f of faces) f.p = f.p.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
   return faces;

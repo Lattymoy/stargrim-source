@@ -1976,8 +1976,25 @@
           const prevM = buggy.morph;
           const d = buggy.form - buggy.morph;
           if (d !== 0) {
-            const step = dt / 0.55; // ~half-second transformation
+            const step = dt / 0.95; // a beat under a second: long enough to read the staged unfold
             buggy.morph += Math.abs(d) < step ? d : Math.sign(d) * step;
+            // mechanical sparks pop at the shifting seams throughout the transformation
+            if (Math.random() < 0.55)
+              dust.push({
+                x: buggy.x + (Math.random() - 0.5) * 12,
+                y: buggy.y + (Math.random() - 0.5) * 8,
+                z: 2 + Math.random() * 9,
+                vx: (Math.random() - 0.5) * 30,
+                vy: (Math.random() - 0.5) * 20,
+                vz: 4 + Math.random() * 10,
+                life: 0.25 + Math.random() * 0.3,
+                age: 0,
+                r: 1,
+                col: [255, 226, 150],
+                ember: true,
+                glint: true,
+                seed: Math.random() * 6.28,
+              });
             if ((prevM - 0.5) * (buggy.morph - 0.5) <= 0 && prevM !== buggy.morph) {
               // the moment the chassis reconfigures: squash pulse + a ring of kicked dust
               buggy.sq = -0.3;
@@ -2600,12 +2617,18 @@
         // form-aware geometry: walker faces are rebuilt per frame (articulated legs); the same
         // face list feeds the cast shadow AND the sprite so silhouette + body always agree.
         const isWalker = buggy.morph > 0.5;
-        const liveFaces = isWalker
-          ? buildWalker(RC, {
-              phase: buggy.walkPh,
-              mov: Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 26),
-            })
-          : roverFaces;
+        // the walker model is parametric over the morph: from 0.03 on, the SAME model renders the
+        // whole staged transformation (chassis rises -> legs plant -> arms swing out -> head
+        // emerges), so the unfold/fold-up is fully visible both ways.
+        const liveFaces =
+          buggy.morph > 0.03
+            ? buildWalker(RC, {
+                phase: buggy.walkPh,
+                mov: Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 26),
+                m: buggy.morph,
+              })
+            : roverFaces;
+        const postureK = 1 - 0.6 * buggy.morph; // the bot stands upright; blend, not snap
         {
           // proper planar cast shadow: rover geometry projected onto the ground
           const sbw = shadowBuf.width,
@@ -2615,8 +2638,8 @@
           shCtx.clearRect(0, 0, sbw, sbh);
           renderRoverShadow(shCtx, liveFaces, {
             heading: buggy.heading,
-            pitch: buggy.pitchOut * (isWalker ? 0.4 : 1),
-            roll: buggy.rollOut * (isWalker ? 0.45 : 1),
+            pitch: buggy.pitchOut * postureK,
+            roll: buggy.rollOut * postureK,
             susp: isWalker ? null : buggy.susp,
             scale: ROVER_SCALE,
             ox: sox,
@@ -2807,8 +2830,8 @@
         }
         renderRoverSprite(roverBuf, liveFaces, RC, {
           heading: buggy.heading,
-          pitch: buggy.pitchOut * (isWalker ? 0.4 : 1),
-          roll: buggy.rollOut * (isWalker ? 0.45 : 1),
+          pitch: buggy.pitchOut * postureK,
+          roll: buggy.rollOut * postureK,
           susp: isWalker ? null : buggy.susp,
           scale: ROVER_SCALE,
           sun: (SUN.az * 180) / Math.PI,
@@ -2864,7 +2887,8 @@
           gctx.globalCompositeOperation = 'lighter';
           // headlights (glacis pair) + front light bar -- gated by forward-facing visibility
           const bloom = 1 + Math.max(0, 0.72 - SUN.day) * 0.9; // halos swell at true night
-          const hF = hlOn * faceVis([0.95, 0, 0.32]);
+          const lampLock = buggy.morph < 0.08 ? 1 : buggy.morph > 0.92 ? 1 : 0; // lights off mid-transformation
+          const hF = hlOn * faceVis([0.95, 0, 0.32]) * lampLock;
           if (hF > 0.02) {
             for (const m of isWalker
               ? [
@@ -2896,7 +2920,7 @@
           }
           // tail / brake lights (rear corners) -- dim running glow + bright on braking
           const bk = (0.16 + 0.84 * buggy.brake) * faceVis([-0.95, 0, 0.32]);
-          if (bk > 0.02 && !isWalker) {
+          if (bk > 0.02 && buggy.morph < 0.08) {
             const rr = 4 + 2.4 * buggy.brake;
             for (const m of [
               [-13.2, -1.85, 3.2],
