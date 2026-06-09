@@ -89,6 +89,9 @@
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
       }
+      .gravrow {
+        bottom: 140px;
+      }
       .varrow::-webkit-scrollbar {
         display: none;
       }
@@ -211,6 +214,7 @@
       <input id="todSlider" type="range" min="0" max="1000" value="320" />
       <span id="todlab">06:00</span>
     </div>
+    <div class="varrow gravrow" id="gravrow"></div>
     <div class="varrow" id="varrow"></div>
     <div class="btnrow">
       <button id="jumpBtn">JUMP ⤒</button>
@@ -558,12 +562,31 @@
         WHO.push([wx, -ROVER.TY]);
         WHO.push([wx, ROVER.TY]);
       }
-      const GRAV = 42,
-        JUMP_V = 30,
+      const JUMP_V = 30,
         PITCHG = 0.05,
         ROLLG = 0.05,
-        DROOP = 1.3,
-        GSLOPE = 130;
+        DROOP = 1.3;
+      // Gravity is selectable (the GRAVITY tab). The base values are Mac's tuned defaults and equal
+      // the 'Normal' preset exactly, so the default feel is untouched. The selector scales BOTH the
+      // vertical gravity (jump arc / fall / airtime) and the along-grade slope pull together, so a
+      // low-gravity world drives floaty with long hangs and a high-gravity world drives heavy.
+      const GRAV_BASE = 42,
+        GSLOPE_BASE = 130;
+      const GRAV_PRESETS = [
+        { name: 'Micro', m: 0.35 },
+        { name: 'Low', m: 0.6 },
+        { name: 'Normal', m: 1 },
+        { name: 'High', m: 1.55 },
+        { name: 'Crushing', m: 2.2 },
+      ];
+      let gravIdx = 2, // 'Normal' = Mac's tuned default
+        GRAV = GRAV_BASE,
+        GSLOPE = GSLOPE_BASE;
+      function applyGravity() {
+        const m = GRAV_PRESETS[gravIdx].m;
+        GRAV = GRAV_BASE * m;
+        GSLOPE = GSLOPE_BASE * m;
+      }
       // ── ELEVATION: ONE real height field drives BOTH terrain render and rover physics ──
       // Broad procedural slopes; per-world features (craters, etc.) layer on top.
       let _lastBE = 0; // baseElev at the most recent sample (reused by riverCarve to skip a recompute)
@@ -1888,10 +1911,14 @@
           if (buggy.z <= gz) {
             buggy.air = false;
             buggy.z = gz;
-            camBobV += Math.min(45, -buggy.vz) * 0.22; // landing jolts the camera, not the sprite
+            const impact = -buggy.vz; // downward speed at touchdown (0 = feather, ~30+ = hard)
+            camBobV += Math.min(45, impact) * 0.22; // landing jolts the camera, not the sprite
             buggy.vz = 0;
-            buggy.sq = -0.12;
-            for (let d = 0; d < 16; d++)
+            // squash scales with the hit: a feathered low-gravity touchdown barely flexes, a hard
+            // high-gravity slam compresses the suspension deeply. (Was a flat -0.12.)
+            buggy.sq = -Math.min(0.26, 0.05 + impact * 0.0052);
+            const nLand = Math.min(22, 5 + Math.round(impact * 0.42)); // more debris on harder hits
+            for (let d = 0; d < nLand; d++)
               dust.push({
                 x: buggy.x + (Math.random() - 0.5) * 16,
                 y: buggy.y + (Math.random() - 0.5) * 6,
@@ -2709,6 +2736,28 @@
         }
       });
 
+      // ── gravity selector: scales the whole feel (jump arc + slope pull) ──
+      function buildGravTab() {
+        const row = document.getElementById('gravrow');
+        row.innerHTML = '';
+        const lab = document.createElement('span');
+        lab.className = 'vlabel';
+        lab.textContent = 'GRAVITY';
+        row.appendChild(lab);
+        GRAV_PRESETS.forEach((g, i) => {
+          const chip = document.createElement('button');
+          chip.className = 'vchip' + (i === gravIdx ? ' active' : '');
+          chip.textContent = g.name;
+          chip.onclick = () => {
+            if (gravIdx === i) return;
+            gravIdx = i;
+            applyGravity();
+            buildGravTab();
+          };
+          row.appendChild(chip);
+        });
+      }
+
       // ── colour-variant tab: chips grouped by signature tier (normal / alien / exotic) ──
       // grouping is by tier, independent of array order, so new variants can be appended anywhere.
       function buildVarTab() {
@@ -2820,6 +2869,7 @@
       resize();
       document.getElementById('ptag').textContent = PLANETS[planetIdx].name;
       buildVarTab();
+      buildGravTab();
       const todSlider = document.getElementById('todSlider');
       const todlab = document.getElementById('todlab');
       function updTodLabel() {
