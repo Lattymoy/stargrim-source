@@ -962,16 +962,20 @@ export function buildWalker(C, pose) {
   const STR = (6.2 + 2.4 * runW) * gm; // sprint strides STRETCH
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
-    const hipD = [0, side * 1.8, 8.0 + bob];
+    // wider hip spacing: real daylight between the legs from any angle
+    const hipD = [0, side * 2.2, 8.0 + bob];
     const lift = Math.pow(Math.max(0, Math.sin(phl)), 0.62) * (3.0 + 1.2 * runW) * gm; // snaps up, sticks the plant
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
-    const footD = [Math.cos(phl) * STR + 0.3 + stanceX, side * 2.7, 0.55 + lift];
+    const footD = [Math.cos(phl) * STR + 0.3 + stanceX, side * 3.0, 0.55 + lift];
     if (airW > 0.001) {
       // ascent: knees tucked high; descent: legs extend down, feet reaching for the landing
       footD[0] = L(footD[0], -0.9 * tuck + 0.5 * reach, airW);
       footD[2] = L(footD[2], 0.55 + 3.4 * tuck + 0.1 * reach, airW);
     }
-    const kneeD = ik2(hipD, footD, 4.3, 3.9, 1); // knee bends forward
+    // LONGER segments than the hip height (9.3 reach vs 8.0 stand): the knees carry PERMANENT
+    // deep flexion -- the legs are never geometrically forced straight, so every pose (stand,
+    // walk, sprint crouch, air tuck) keeps a real bent-knee mech silhouette
+    const kneeD = ik2(hipD, footD, 4.8, 4.5, 1); // knee bends forward
     // folded: thigh points back under the hull, shin folds forward (Z-fold), foot tucked mid
     const hip = LP([-2.6, side * 2.0, 2.5], hipD, wLegs);
     const knee = LP([-8.2, side * 2.0, 2.3], kneeD, wLegs);
@@ -979,10 +983,10 @@ export function buildWalker(C, pose) {
     walkerPose.feet[side > 0 ? 0 : 1] = foot;
     // hip pivot block: the articulation visibly hangs off a joint piece, not bare geometry
     box(hip[0] - 0.85, hip[0] + 0.85, hip[1] - 0.8, hip[1] + 0.8, hip[2] - 0.8, hip[2] + 0.75, C.frameD, C.frameD);
-    obox(hip, knee, L(1.1, 1.3, wLegs), L(1.3, 1.6, wLegs), C.frame, C.frameD); // slim thigh
-    obox(knee, foot, L(1.2, 1.8, wLegs), L(1.5, 2.4, wLegs), C.gun, C.gunD); // flared shin
-    // knee cap (accent plate riding the joint)
-    box(knee[0] + 0.2, knee[0] + 1.3, knee[1] - 0.8, knee[1] + 0.8, knee[2] - 0.7, knee[2] + 0.8, C.hullB, C.hullD);
+    obox(hip, knee, L(1.1, 1.4, wLegs), L(1.3, 1.75, wLegs), C.frame, C.frameD); // thigh
+    obox(knee, foot, L(1.2, 2.0, wLegs), L(1.5, 2.65, wLegs), C.gun, C.gunD); // flared armoured shin
+    // knee cap: a real armour plate riding the joint, big enough to READ the bend
+    box(knee[0] + 0.25, knee[0] + 1.6, knee[1] - 0.95, knee[1] + 0.95, knee[2] - 0.85, knee[2] + 0.95, C.hullB, C.hullD);
     // foot: ARTICULATED ankle once the legs lock -- a heel->toe slab pitched by the gait
     // (heel-strike lands toes-up, toe-off pushes the heel high) and by the air (toes point on
     // the rise, flex up to meet the landing). During the morph the foot stays a keyed block.
@@ -1002,7 +1006,7 @@ export function buildWalker(C, pose) {
     const wf = LP([8, side * 6, 2.7], [foot[0] - 1.3, side * 3.05, foot[2] + 0.5], wWFront);
     wheelP(wf[0], wf[1], wf[2], L(2.7, 1.4, wWFront), L(1.35, 0.6, wWFront), side, wWFront * 7);
     // MID wheel -> hip hub
-    const wm = LP([0, side * 6, 2.7], [0, side * 2.5, 8.0 + bob], wWMid);
+    const wm = LP([0, side * 6, 2.7], [0, side * 2.95, 8.0 + bob], wWMid);
     wheelP(wm[0], wm[1], wm[2], L(2.7, 1.5, wWMid), L(1.35, 0.62, wWMid), side, wWMid * 6);
     // REAR wheel -> shoulder hub
     const wr = LP([-8, side * 6, 2.7], [-1.1, side * 4.7, 13.4 + bob], wWRear);
