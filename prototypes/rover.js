@@ -917,9 +917,13 @@ export function buildWalker(C, pose) {
   const rdy = W(0.85, 1) * (1 - mov); // ready-stance weight: full at idle, fades into the walk
   const idT = pose.t || 0;
   const breath = Math.sin(idT * 1.6) * 0.22 * rdy; // slow breathing sway at idle
-  // weighty bob with a SHARP dip at each plant (footfall impact, not a smooth float)
-  const bob = Math.pow(Math.abs(Math.sin(ph)), 1.5) * 0.95 * gm + breath;
-  const lean = 0.8 * gm; // the torso leans into the stride
+  // SPRINT: above walking pace the bot commits -- body drops into a crouch, the lean goes
+  // aggressive, strides stretch, arms pump high. Blends in smoothly with speed (pose.run 0..1).
+  const runW = (pose.run || 0) * W(0.85, 1);
+  // weighty bob with a SHARP dip at each plant; the sprint crouch drops the whole upper body
+  // (legs IK-bend automatically beneath it)
+  const bob = Math.pow(Math.abs(Math.sin(ph)), 1.5) * 0.95 * gm * (1 + 0.3 * runW) + breath - 0.75 * runW;
+  const lean = 0.8 * gm + 1.9 * runW; // walking lean -> full sprint attack angle
   // ── action-figure body mechanics ──
   // hips rotate toward the leading leg; shoulders COUNTER-rotate; the head stays composed.
   // The torso twists smoothly between the two (applied as a point pass below), and the whole
@@ -930,8 +934,9 @@ export function buildWalker(C, pose) {
   const fall = pose.fall || 0;
   const tuck = airW * (1 - fall);
   const reach = airW * fall;
-  const hipYaw = Math.sin(ph) * 0.11 * gm + Math.sin(idT * 0.7) * 0.03 * rdy;
-  const shYaw = -Math.sin(ph) * 0.17 * gm + Math.sin(idT * 0.9 + 0.8) * 0.05 * rdy;
+  const twK = 1 + 0.45 * runW; // the frame twists harder at a sprint
+  const hipYaw = Math.sin(ph) * 0.11 * gm * twK + Math.sin(idT * 0.7) * 0.03 * rdy;
+  const shYaw = -Math.sin(ph) * 0.17 * gm * twK + Math.sin(idT * 0.9 + 0.8) * 0.05 * rdy;
   const headYaw = -Math.sin(ph) * 0.05 * gm + Math.sin(idT * 0.5) * 0.09 * rdy; // composed / scanning
   const swayY = Math.sin(ph) * 0.55 * gm + Math.sin(idT * 0.8) * 0.3 * rdy; // weight over the planted foot
   const hipRoll = Math.sin(ph) * 0.055 * gm; // the unweighted hip DROPS each stride (pelvic roll)
@@ -954,11 +959,11 @@ export function buildWalker(C, pose) {
 
   // ── LEGS: IK-articulated, joints lerped folded -> gait pose. Long, deliberate strides; at
   // idle the stance is READY: feet staggered (lead foot forward), knees loaded ──
-  const STR = 6.2 * gm;
+  const STR = (6.2 + 2.4 * runW) * gm; // sprint strides STRETCH
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
     const hipD = [0, side * 1.8, 8.0 + bob];
-    const lift = Math.pow(Math.max(0, Math.sin(phl)), 0.62) * 3.0 * gm; // snaps up, sticks the plant
+    const lift = Math.pow(Math.max(0, Math.sin(phl)), 0.62) * (3.0 + 1.2 * runW) * gm; // snaps up, sticks the plant
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
     const footD = [Math.cos(phl) * STR + 0.3 + stanceX, side * 2.7, 0.55 + lift];
     if (airW > 0.001) {
@@ -1044,8 +1049,8 @@ export function buildWalker(C, pose) {
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──
   for (const side of [1, -1]) {
     const pha = ph + (side > 0 ? Math.PI : 0);
-    const sw = Math.cos(pha) * 3.1 * gm; // the arms WORK through the stride
-    const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.7) * 1.5 * gm; // hands ride up, with snap
+    const sw = Math.cos(pha) * (3.1 + 2.0 * runW) * gm; // the arms WORK; at a sprint they DRIVE
+    const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.7) * (1.5 + 0.9 * runW) * gm; // hands ride up, with snap
     const tuckA = Math.max(0, -Math.sin(pha)) * 0.5 * gm; // and tuck low on the back-swing
     const shD = [0.2, side * 4.2, 12.7 + bob];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
@@ -1053,7 +1058,7 @@ export function buildWalker(C, pose) {
       guardZ = ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.22) * rdy + breath * 0.5;
     // forward swing pulls slightly CROSS-BODY (follow-through), back-swing flares out
     let handY = side * 4.45 - sw * 0.22 * side;
-    let handD = [sw + guardX, handY, 7.0 + pump - tuckA + guardZ];
+    let handD = [sw + guardX, handY, 7.0 + 1.3 * runW + pump - tuckA + guardZ]; // sprint carries the fists high
     if (airW > 0.001) {
       // airborne: arms flare up and OUT for balance (higher on the ascent)
       handY = side * (4.45 + 0.9 * airW);

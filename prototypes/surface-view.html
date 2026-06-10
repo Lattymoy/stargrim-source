@@ -2246,7 +2246,8 @@
         // ── walker gait: phase advances with distance; each footfall plants a print + a puff ──
         if (walker) {
           const prevPh = buggy.walkPh;
-          if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / 5.4; // long, deliberate strides
+          const runK = Math.max(0, Math.min(1, (speed - 38) / 26)); // sprint weight
+          if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / (5.4 + 1.3 * runK); // sprint strides cover more ground per step
           // a foot strikes when sin(phase) crosses zero (alternating sides)
           if (!buggy.air && Math.floor(prevPh / Math.PI) !== Math.floor(buggy.walkPh / Math.PI)) {
             const sideF = Math.floor(buggy.walkPh / Math.PI) % 2 === 0 ? 1 : -1;
@@ -2254,8 +2255,8 @@
             const fpy = buggy.y + shh * 2 + chh * 2.9 * sideF;
             if (!waterContact && !lavaContact) tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t });
             if (tracks.length > 1400) tracks.shift();
-            camBobV += 2.6 * Math.min(1, speed / 40); // each stride PLANTS: weight scales with pace
-            if (!waterContact && Math.random() < 0.8)
+            camBobV += (2.6 + 1.6 * runK) * Math.min(1, speed / 40); // each stride PLANTS; sprint hits harder
+            if (!waterContact && Math.random() < 0.8 + runK * 0.4)
               dust.push({
                 x: fpx,
                 y: fpy,
@@ -2675,6 +2676,7 @@
                 t: nowT / 1000,
                 air: buggy.airAnim,
                 fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
+                run: Math.max(0, Math.min(1, (Math.hypot(buggy.vx, buggy.vy) - 38) / 26)),
               })
             : roverFaces;
         const postureK = 1 - 0.6 * buggy.morph; // the bot stands upright; blend, not snap
