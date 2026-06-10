@@ -384,6 +384,13 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Ship v24 (Mac's precise spec: flair + whole-ship tilt)**: static flame cone/glow decal
+  DELETED -- the burn is the ribbon (fresh width 3.0+2.0t); lamp block = pilot light + navs
+  only. Whole-sprite screen rotation into turns: tiltBuf (66px) pre-rotates roverBuf by
+  bankS*0.6 before depthClipDraw; compounds the 3D roll. NOTE: the weapons rework (30ca9a6
+  line) had dropped shipPitch/shipRoll from the sprite pose -- tilt was fully disconnected on
+  main; rewired. When parallel commits touch the sprite-pose call, re-check the ship attitude
+  terms survive.
 - **Ship v23 (PLAYTESTED -- the camera was the bug)**: camZ was boot-set once; at flight
   altitude the (z - camZ) projection term pinned the ship to the top screen edge (look-ahead
   vy*0.35 compounded it). FIX: camZ tracks -- ground under the vehicle when driving (jumps keep
