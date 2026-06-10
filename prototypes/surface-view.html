@@ -230,6 +230,7 @@
         makePalette,
         buildRover,
         buildWalker,
+        walkerPose,
         renderRoverSprite,
         renderRoverShadow,
         roverRotate,
@@ -2173,15 +2174,18 @@
           }
         }
         buggy.prevGz = gz;
-        // ── jump boosters: the bot's three back thrusters jet embers on the ascent ──
+        // ── jump boosters: ember jets stream from the feet soles + gauntlets on the ascent ──
         if (walker && buggy.air && buggy.vz > -4) {
           for (let bi = 0; bi < 2; bi++) {
-            const ti = ((Math.random() * 3) | 0) - 1;
-            const br = roverRotate({ heading: buggy.heading, pitch: 0, roll: 0 }, -4.6, ti * 1.9, 0);
+            const em =
+              Math.random() < 0.6
+                ? walkerPose.feet[(Math.random() * 2) | 0]
+                : walkerPose.fists[(Math.random() * 2) | 0];
+            const br = roverRotate({ heading: buggy.heading, pitch: 0, roll: 0 }, em[0], em[1], 0);
             dust.push({
               x: buggy.x + br[0],
               y: buggy.y + br[1],
-              z: Math.max(0.5, buggy.z - gz + 15.5),
+              z: Math.max(0.5, buggy.z - gz + em[2] - 1),
               vx: -buggy.vx * 0.08 + (Math.random() - 0.5) * 12,
               vy: -buggy.vy * 0.08 + (Math.random() - 0.5) * 9,
               vz: -24 - Math.random() * 12, // hard downward jet
@@ -2928,13 +2932,19 @@
           };
           gctx.save();
           gctx.globalCompositeOperation = 'lighter';
-          // jump boosters: flame bloom at the three back thrusters while the bot ascends
+          // jump boosters: flame flares UNDER THE FEET (primary lift) and under the GAUNTLETS,
+          // riding the live animated joints -- no underside or backside fire (Mac's call)
           const boost = isWalker && buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
           if (boost > 0.03) {
-            for (let ti = -1; ti <= 1; ti++) {
-              const [bx, by] = lampPos([-4.6, ti * 1.9, 16.2]);
-              glow(bx, by, 6, '255,150,60', 0.75 * boost);
-              glow(bx, by, 2.2, '255,238,190', 0.95 * boost);
+            for (const ft of walkerPose.feet) {
+              const [bx, by] = lampPos([ft[0], ft[1], ft[2] - 0.9]); // sole jets
+              glow(bx, by, 5.5, '255,150,60', 0.85 * boost);
+              glow(bx, by, 2, '255,238,190', 0.95 * boost);
+            }
+            for (const fs of walkerPose.fists) {
+              const [bx, by] = lampPos([fs[0], fs[1], fs[2] - 1.6]); // gauntlet jets
+              glow(bx, by, 3.6, '255,150,60', 0.7 * boost);
+              glow(bx, by, 1.4, '255,238,190', 0.85 * boost);
             }
           }
           // headlights (glacis pair) + front light bar -- gated by forward-facing visibility

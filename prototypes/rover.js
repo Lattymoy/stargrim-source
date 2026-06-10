@@ -765,6 +765,18 @@ export function renderRoverSprite(buf, faces, C, o) {
 // flared shins, big two-block feet). Limbs are ORIENTED segments between IK-SOLVED joints (two-
 // bone law-of-cosines knees + elbows), so they genuinely bend and swing through the gait AND
 // through the unfold. pose: { phase, mov, m }.
+// live walker joints (model space, post-scale): the surface view hangs booster flares and ember
+// jets off the ANIMATED feet + fists, so the fire rides the tuck/reach of the jump pose.
+export const walkerPose = {
+  feet: [
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+  fists: [
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+};
 export function buildWalker(C, pose) {
   const faces = [];
   function face(pts, base, n) {
@@ -958,6 +970,7 @@ export function buildWalker(C, pose) {
     const hip = LP([-2.6, side * 2.0, 2.5], hipD, wLegs);
     const knee = LP([-8.2, side * 2.0, 2.3], kneeD, wLegs);
     const foot = LP([-2.2, side * 2.45, 1.5], footD, wLegs);
+    walkerPose.feet[side > 0 ? 0 : 1] = foot;
     obox(hip, knee, L(1.1, 1.3, wLegs), L(1.3, 1.6, wLegs), C.frame, C.frameD); // slim thigh
     obox(knee, foot, L(1.2, 1.8, wLegs), L(1.5, 2.4, wLegs), C.gun, C.gunD); // flared shin
     // knee cap (accent plate riding the joint)
@@ -1044,6 +1057,7 @@ export function buildWalker(C, pose) {
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);
+    walkerPose.fists[side > 0 ? 0 : 1] = hand;
     obox(sh, elb, L(1.0, 1.0, wArms), L(1.1, 1.25, wArms), C.frame, C.frameD); // slim upper arm
     obox(elb, hand, L(1.2, 1.95, wArms), L(1.4, 2.5, wArms), C.gun, C.gunD); // oversized forearm
     if (wArms > 0.999) {
@@ -1110,5 +1124,7 @@ export function buildWalker(C, pose) {
   // full bot stature through the transformation (mass shifts as the frame extends)
   const K = L(1, 1.25, W(0.05, 0.9));
   for (const f of faces) f.p = f.p.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
+  walkerPose.feet = walkerPose.feet.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
+  walkerPose.fists = walkerPose.fists.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
   return faces;
 }
