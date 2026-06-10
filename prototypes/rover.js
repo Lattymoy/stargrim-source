@@ -1238,6 +1238,7 @@ export function buildShip(C, pose) {
   const s = pose.s == null ? 1 : pose.s;
   const gear = pose.gear == null ? 1 : pose.gear;
   const thrust = pose.thrust || 0;
+  const bank = pose.bank || 0; // optional: elevons deflect with the banking roll
   const W = (a, b) => {
     let t = (s - a) / (b - a);
     if (t < 0) t = 0;
@@ -1336,13 +1337,19 @@ export function buildShip(C, pose) {
     part([-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7], [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3], wWings, C.hullT, C.hullT, C.hullB, C.hullB);
     // bridge panel: closes the inner->outer sweep (the wing reads CONNECTED, not floating)
     part([-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55], [-7.8, -0.5, sy(5.2), sy(9.4), 2.8, 3.35], wWings, C.hullT, C.hullT, C.hullB, C.hullB);
-    // outer panel: sweeps back to the tip
-    part([-3.8, 1.5, sy(4.6), sy(5.9), 2.0, 2.6], [-12.8, -4.5, sy(7.4), sy(13.2), 2.9, 3.4], wWings, C.hullT, C.hullT, C.hullB, C.hullD);
+    // outer panel, TWO segments stepping DOWN toward the tip (anhedral: the wing visibly
+    // angles instead of lying flat)
+    part([-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6], [-11.0, -4.5, sy(7.4), sy(10.8), 2.9, 3.4], wWings, C.hullT, C.hullT, C.hullB, C.hullD);
+    part([-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55], [-12.8, -6.5, sy(10.4), sy(13.2), 2.5, 3.0], wWings, C.hullT, C.hullT, C.hullB, C.hullD);
+    // ELEVON: a trailing-edge control surface that DEFLECTS with the banking roll
+    // (banking side drops its elevon, the other rises -- the wing visibly flies the turn)
+    const elv = -sy(1) * bank * 1.6 * wWings;
+    part([-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5], [-13.4, -12.3, sy(8.0), sy(12.2), 2.62 + elv, 3.02 + elv], wWings, C.hullB, C.hullD);
     // leading-edge strake: a belt-blue accent running the wing's front edge
     part([-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5], [-4.0, 3.2, sy(6.8), sy(7.7), 2.95, 3.3], wWings, C.hullB, C.hullD);
-    // wingtip light fairing
-    part([-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5], [-12.4, -10.6, sy(12.5), sy(13.2), 2.9, 3.5], wWings, C.gunD, C.frameD);
-    shipPose.wingtips[side > 0 ? 0 : 1] = [L(-0.5, -11.5, wWings), sy(L(5.75, 12.85, wWings)), L(2.3, 3.2, wWings)];
+    // wingtip light fairing (rides the dropped tip)
+    part([-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5], [-12.4, -10.6, sy(12.5), sy(13.2), 2.5, 3.1], wWings, C.gunD, C.frameD);
+    shipPose.wingtips[side > 0 ? 0 : 1] = [L(-0.5, -11.5, wWings), sy(L(5.75, 12.85, wWings)), L(2.3, 2.8, wWings)];
 
     // REAR wheel -> outboard nacelle ring (swings up + back, spinning)
     const wr = LP([-8, sy(6), 2.7], [-11.4, sy(7.9), 4.0], wWRear);
@@ -1373,11 +1380,20 @@ export function buildShip(C, pose) {
   // ── NOZZLES: the three rear vents unfold aft and open into the main trio ──
   const nozGlow = LC(C.gunD, C.light, Math.min(1, thrust * 1.4));
   for (let i = -1; i <= 1; i++) {
-    const ny = i * L(1.6, 2.35, wNoz);
-    part([-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6], [-16.4, -14.4, ny - 1.05, ny + 1.05, 2.1, 4.3], wNoz, C.gun, C.gunD, C.gunD, C.frameD);
-    // nozzle throat: the inner face heats toward light with thrust
-    if (wNoz > 0.5) box(-16.7, -16.35, ny - 0.72, ny + 0.72, 2.45, 3.95, nozGlow, nozGlow);
-    shipPose.nozzles[i + 1] = [L(-12.9, -16.6, wNoz), ny, L(3.05, 3.2, wNoz)];
+    const main = i === 0; // the CENTER is the main booster: a bigger bell on a shroud
+    const ny = i * L(1.6, 2.55, wNoz);
+    const hw = main ? 1.45 : 0.95,
+      bz0 = main ? 1.85 : 2.25,
+      bz1 = main ? 4.55 : 4.15,
+      bx0 = main ? -17.3 : -16.2;
+    part([-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6], [bx0, -14.4, ny - hw, ny + hw, bz0, bz1], wNoz, C.gun, C.gunD, C.gunD, C.frameD);
+    if (wNoz > 0.5) {
+      // throat: the inner face heats toward light with thrust
+      box(bx0 - 0.32, bx0 + 0.05, ny - hw * 0.68, ny + hw * 0.68, bz0 + 0.3, bz1 - 0.3, nozGlow, nozGlow);
+      // main booster shroud ring: the bell sits in real hardware
+      if (main) box(bx0 + 0.5, -14.0, ny - hw - 0.25, ny + hw + 0.25, bz0 - 0.22, bz0 + 0.32, C.frameD, C.frameD);
+    }
+    shipPose.nozzles[i + 1] = [L(-12.9, bx0 - 0.25, wNoz), ny, L(3.05, (bz0 + bz1) / 2, wNoz)];
   }
 
   // ── CANOPY: the LIDAR dome slides forward into the bubble; light bar -> sill ──
