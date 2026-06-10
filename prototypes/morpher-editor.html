@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Morpher Editor — Stargrim</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        color: #cdd6e2;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+      }
+      #wrap {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 8px 10px 26px;
+      }
+      h1 {
+        font-size: 14px;
+        letter-spacing: 0.08em;
+        color: #9fd8e8;
+        padding: 4px 0 8px;
+      }
+      h1 small {
+        color: #5a6b7c;
+        letter-spacing: 0;
+      }
+      canvas#stage {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        display: block;
+        background: #07090d;
+        border: 1px solid #1c2630;
+        border-radius: 6px;
+        image-rendering: pixelated;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding: 8px 0 2px;
+        -webkit-overflow-scrolling: touch;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 16px;
+        background: #141b24;
+        color: #cdd6e2;
+        border: 1px solid #27313d;
+        border-radius: 7px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+      }
+      button:active {
+        background: #1d2835;
+      }
+      button.on {
+        background: #173040;
+        border-color: #2e6f86;
+        color: #9fe7f8;
+      }
+      button:disabled {
+        opacity: 0.38;
+      }
+      button.act {
+        border-color: #3a6f50;
+        color: #a8f0c4;
+      }
+      .sl {
+        padding: 7px 0 2px;
+      }
+      .sl label {
+        display: flex;
+        justify-content: space-between;
+        color: #8fa2b5;
+        padding-bottom: 3px;
+      }
+      .sl label b {
+        color: #d8e6f2;
+      }
+      .sl label b.pin {
+        color: #ffd27a;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 30px;
+        -webkit-appearance: none;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 6px;
+        background: #1a232e;
+        border-radius: 3px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        margin-top: -10px;
+        border-radius: 50%;
+        background: #2e6f86;
+        border: 2px solid #9fe7f8;
+      }
+      input[type='range']::-moz-range-track {
+        height: 6px;
+        background: #1a232e;
+        border-radius: 3px;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #2e6f86;
+        border: 2px solid #9fe7f8;
+      }
+      #readout {
+        color: #5f7387;
+        padding-top: 6px;
+        letter-spacing: 0.04em;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <h1>MORPHER EDITOR <small>// buggy ⇄ bot workbench — rover.js live</small></h1>
+      <canvas id="stage" width="560" height="420"></canvas>
+      <div class="row" id="formRow">
+        <button id="fBuggy" class="on">BUGGY</button>
+        <button id="fBot">BOT</button>
+        <button id="fShip" disabled>SHIP — SOON</button>
+        <button id="bMorph" class="act">MORPH ⇄</button>
+        <button id="bJump" class="act">JUMP</button>
+        <button id="bCopy">COPY TUNING</button>
+      </div>
+      <div class="sl">
+        <label
+          ><span>MORPH SCRUB <span id="pinTag"></span></span><b id="vScrub">0.00</b></label
+        >
+        <input id="sScrub" type="range" min="0" max="1000" value="0" />
+      </div>
+      <div class="sl">
+        <label><span>SPEED</span><b id="vSpeed">0</b></label>
+        <input id="sSpeed" type="range" min="0" max="70" value="0" />
+      </div>
+      <div class="sl">
+        <label><span>HEADING</span><b id="vHead">210°</b></label>
+        <input id="sHead" type="range" min="0" max="360" value="210" />
+      </div>
+      <div class="sl">
+        <label><span>ZOOM</span><b id="vZoom">4.0</b></label>
+        <input id="sZoom" type="range" min="20" max="70" value="40" />
+      </div>
+      <div class="sl">
+        <label><span>SUN</span><b id="vSun">50°</b></label>
+        <input id="sSun" type="range" min="0" max="360" value="50" />
+      </div>
+      <div id="readout">m=0.00 phase=0.0 run=0.00 form=BUGGY</div>
+    </div>
+    <script type="module">
+      'use strict';
+      import {
+        makePalette,
+        buildRover,
+        buildWalker,
+        walkerPose,
+        renderRoverSprite,
+        renderRoverShadow,
+        roverRotate,
+      } from './rover.js';
+      // ─────────────────────────────────────────────────────────────────────
+      // MORPHER EDITOR — the workbench for the Morpher line (Buggy ⇄ Bot,
+      // Ship soon). Imports the LIVE rover.js model: every polish made against
+      // this pad lands in surface-view automatically. The stage is a flat
+      // treadmill pad: the Morpher stays centered, the ground grid scrolls
+      // under it at SPEED, and the gait phase advances by the SAME cadence-
+      // lock derivation surface-view uses, so a planted foot holds a grid
+      // line — foot-slide here is foot-slide in the game, by construction.
+      // The MORPH SCRUB slider pins the transformation at any frame (the
+      // polish tool); MORPH ⇄ plays the real 0.95s eased unfold with seam
+      // sparks. Constants that mirror surface-view are marked MIRROR.
+      // ─────────────────────────────────────────────────────────────────────
+      const TILT = 0.92; // MIRROR rover.js TILT (not exported; projection only)
+      const T_CT = Math.cos(TILT),
+        T_ST = Math.sin(TILT);
+      const stage = document.getElementById('stage');
+      const ctx = stage.getContext('2d');
+      const RC = makePalette('ALLIANCE');
+      const roverFaces = buildRover(RC);
+      const roverBuf = document.createElement('canvas');
+      roverBuf.width = 280;
+      roverBuf.height = 240;
+      const shadowBuf = document.createElement('canvas');
+      shadowBuf.width = 280;
+      shadowBuf.height = 170;
+      const shCtx = shadowBuf.getContext('2d');
+      const ANCHOR = roverBuf.height * 0.62;
+
+      // ── state ──
+      const st = {
+        form: 0, // 0 = buggy, 1 = bot (target)
+        m: 0, // live morph value
+        pinned: false, // scrubber holds m; MORPH/tabs release it
+        speed: 0,
+        headingDeg: 210,
+        zoom: 4.0,
+        sunDeg: 50,
+        walkPh: 0,
+        z: 0, // pad height (jump)
+        vz: 0,
+        air: false,
+        airAnim: 0,
+        scroll: 0, // treadmill ground offset (model units)
+      };
+      const sparks = []; // {x, y, vx, vy, life} screen-space seam sparks
+
+      // ── controls ──
+      const $ = (id) => document.getElementById(id);
+      const fmt = (n, d = 2) => Number(n).toFixed(d);
+      function setForm(f) {
+        st.form = f;
+        st.pinned = false;
+        $('fBuggy').classList.toggle('on', f === 0);
+        $('fBot').classList.toggle('on', f === 1);
+      }
+      $('fBuggy').onclick = () => setForm(0);
+      $('fBot').onclick = () => setForm(1);
+      $('bMorph').onclick = () => setForm(st.form === 1 ? 0 : 1);
+      $('bJump').onclick = () => {
+        if (!st.air) {
+          st.vz = 21; // pad-local jump impulse; reads like the game's hop
+          st.air = true;
+        }
+      };
+      $('sScrub').oninput = (e) => {
+        st.m = e.target.value / 1000;
+        st.pinned = true;
+        st.form = st.m >= 0.5 ? 1 : 0;
+        $('fBuggy').classList.toggle('on', st.form === 0);
+        $('fBot').classList.toggle('on', st.form === 1);
+      };
+      $('sSpeed').oninput = (e) => (st.speed = +e.target.value);
+      $('sHead').oninput = (e) => (st.headingDeg = +e.target.value);
+      $('sZoom').oninput = (e) => (st.zoom = +e.target.value / 10);
+      $('sSun').oninput = (e) => (st.sunDeg = +e.target.value);
+      $('bCopy').onclick = () => {
+        const pose = posePayload(performance.now() / 1000);
+        const txt =
+          '// Morpher editor capture\nconst pose = ' +
+          JSON.stringify(pose, (k, v) => (typeof v === 'number' ? +v.toFixed(4) : v), 2) +
+          ';\nconst view = { headingDeg: ' +
+          st.headingDeg +
+          ', zoom: ' +
+          fmt(st.zoom, 1) +
+          ', sunDeg: ' +
+          st.sunDeg +
+          ', speed: ' +
+          st.speed +
+          ' };\n';
+        if (navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(txt).catch(() => prompt('copy:', txt));
+        else prompt('copy:', txt);
+      };
+
+      // the pose object passed to buildWalker — the full choreography contract
+      function posePayload(tSec) {
+        const runK = Math.max(0, Math.min(1, (st.speed - 38) / 26)); // MIRROR sprint weight
+        return {
+          phase: st.walkPh,
+          mov: Math.min(1, st.speed / 30),
+          m: st.m,
+          t: tSec,
+          air: st.airAnim,
+          fall: Math.max(0, Math.min(1, -st.vz / 18)),
+          run: runK,
+        };
+      }
+
+      // ── loop ──
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const tSec = now / 1000;
+
+        // transformation ease toward the target form (unless the scrubber pins it)
+        if (!st.pinned) {
+          const d = st.form - st.m;
+          if (d !== 0) {
+            const step = dt / 0.95; // MIRROR surface-view: a beat under a second
+            st.m += Math.abs(d) < step ? d : Math.sign(d) * step;
+            if (Math.random() < 0.55) seamSpark();
+          }
+        }
+        $('sScrub').value = Math.round(st.m * 1000);
+
+        // gait: CADENCE LOCK — phase rate derived from stride (MIRROR surface-view)
+        const runK = Math.max(0, Math.min(1, (st.speed - 38) / 26));
+        const movKc = Math.min(1, st.speed / 30);
+        const halfStride = (5.3 + 1.0 * runK) * movKc; // MIRROR buildWalker Shalf
+        const cadD = Math.max(0.8, halfStride / ((0.52 - 0.14 * runK) * Math.PI)); // MIRROR SFRAC
+        if (!st.air && st.speed > 2 && st.m > 0.5) st.walkPh += (st.speed * dt) / cadD;
+        // treadmill: the ground scrolls under the Morpher at SPEED (model units)
+        st.scroll = (st.scroll + st.speed * dt) % 1e6;
+
+        // jump physics (pad-local; the game's slope/grav stack stays in surface-view)
+        if (st.air) {
+          st.vz -= 46 * dt;
+          st.z += st.vz * dt;
+          if (st.z <= 0) {
+            st.z = 0;
+            st.vz = 0;
+            st.air = false;
+          }
+        }
+        st.airAnim += ((st.air ? 1 : 0) - st.airAnim) * Math.min(1, dt * 9); // MIRROR ease
+
+        draw(tSec);
+        hud();
+        requestAnimationFrame(frame);
+      }
+
+      function seamSpark() {
+        const cx = stage.width / 2,
+          gy = stage.height * 0.66;
+        sparks.push({
+          x: cx + (Math.random() - 0.5) * 30 * (st.zoom / 4),
+          y: gy - Math.random() * 46 * (st.zoom / 4),
+          vx: (Math.random() - 0.5) * 90,
+          vy: -30 - Math.random() * 60,
+          life: 0.35 + Math.random() * 0.25,
+        });
+      }
+
+      function draw(tSec) {
+        const W = stage.width,
+          H = stage.height;
+        const SC = st.zoom;
+        const cx = W / 2;
+        const groundY = H * 0.66;
+        // backdrop: deep sky band over the pad
+        const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+        sky.addColorStop(0, '#0a0f17');
+        sky.addColorStop(1, '#121a25');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, groundY);
+        ctx.fillStyle = '#0d1118';
+        ctx.fillRect(0, groundY, W, H - groundY);
+        ctx.strokeStyle = '#1d2935';
+        ctx.beginPath();
+        ctx.moveTo(0, groundY + 0.5);
+        ctx.lineTo(W, groundY + 0.5);
+        ctx.stroke();
+        // treadmill grid: lines every 8 model units, scrolling toward -heading.
+        // Drawn in the Morpher's travel axis so a planted foot HOLDS a line.
+        const hRad = (st.headingDeg * Math.PI) / 180;
+        const stepPx = 8 * SC;
+        const off = (((st.scroll * SC) % stepPx) + stepPx) % stepPx;
+        ctx.strokeStyle = '#16202b';
+        const dirX = Math.cos(hRad); // travel axis projected to screen x
+        for (let gx = -off; gx < W + stepPx; gx += stepPx) {
+          const x = Math.round(dirX >= 0 ? W - gx : gx) + 0.5;
+          // perspective squeeze: grid lines converge slightly toward the horizon
+          ctx.beginPath();
+          ctx.moveTo(x, groundY);
+          ctx.lineTo(cx + (x - cx) * 0.86, H);
+          ctx.stroke();
+        }
+        for (let gy = groundY + 6; gy < H; gy += 10) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy + 0.5);
+          ctx.lineTo(W, gy + 0.5);
+          ctx.stroke();
+        }
+
+        const pose = posePayload(tSec);
+        const liveFaces = st.m > 0.03 ? buildWalker(RC, pose) : roverFaces; // MIRROR threshold
+        const heading = hRad;
+        const liftPx = st.z * SC * 0.9;
+        const sunRad = (st.sunDeg * Math.PI) / 180;
+        const sunDir = [Math.cos(sunRad) * 0.6, Math.sin(sunRad) * 0.6, 0.62];
+        const o = { heading, pitch: 0, roll: 0, susp: st.m > 0.03 ? null : [0, 0, 0, 0, 0, 0] };
+
+        // cast shadow on the pad (detaches with jump height like the game)
+        const sox = shadowBuf.width / 2,
+          soy = shadowBuf.height * 0.62;
+        shCtx.clearRect(0, 0, shadowBuf.width, shadowBuf.height);
+        renderRoverShadow(shCtx, liveFaces, {
+          ...o,
+          scale: SC,
+          ox: sox,
+          oy: soy,
+          sunDir,
+          color: '#05070e',
+        });
+        const hz = Math.hypot(sunDir[0], sunDir[1]) || 1e-4;
+        const tEl = Math.max(0.32, sunDir[2] / hz);
+        const offx = (-sunDir[0] / tEl) * st.z * SC;
+        const offy = (-sunDir[1] / tEl) * st.z * SC * T_CT;
+        ctx.globalAlpha = 0.46;
+        ctx.drawImage(shadowBuf, Math.round(cx - sox + offx), Math.round(groundY + 1 - soy + offy));
+        ctx.globalAlpha = 1;
+
+        // the Morpher
+        renderRoverSprite(roverBuf, liveFaces, RC, {
+          ...o,
+          scale: SC,
+          sun: st.sunDeg,
+          bands: 4,
+          anchorY: ANCHOR,
+        });
+        const destX = Math.round(cx - roverBuf.width / 2);
+        const destY = Math.round(groundY - liftPx - ANCHOR);
+        ctx.drawImage(roverBuf, destX, destY);
+
+        // booster plumes: soles + gauntlets only (MIRROR: no back fire).
+        // Fire on the air rise and on the bounding run.
+        const bound = Math.max(0, Math.min(1, pose.run));
+        const rise = st.air && st.vz > 6 ? Math.min(1, (st.vz + 6) / 27) : 0;
+        const fire = Math.max(rise, bound * 0.45);
+        if (fire > 0.03 && st.m > 0.5) {
+          const lampPos = (mpt) => {
+            const r = roverRotate(o, mpt[0], mpt[1], mpt[2]);
+            return [cx + r[0] * SC, groundY - liftPx + (r[1] * T_CT - r[2] * T_ST) * SC];
+          };
+          const glow = (x, y, rad, rgb, a) => {
+            if (a <= 0.012) return;
+            const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+            g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+            g.addColorStop(1, 'rgba(' + rgb + ',0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x, y, rad, 0, 6.283);
+            ctx.fill();
+          };
+          const plume = (bx, by, len, w, a) => {
+            const flick = 0.85 + Math.random() * 0.3; // MIRROR flame stack
+            glow(bx, by + 1, w * 0.55, '255,244,210', a * 0.95);
+            glow(bx, by + 2 + 2.6 * len * flick, w, '255,168,70', a * 0.8);
+            glow(bx, by + 2 + 5.4 * len * flick, w * 0.8, '255,120,40', a * 0.6);
+            glow(bx, by + 2 + 8.4 * len * flick, w * 0.55, '230,80,30', a * 0.38);
+          };
+          for (const ft of walkerPose.feet)
+            plume(...lampPos([ft[0], ft[1], ft[2] - 0.9]), 1, 4.6, fire);
+          for (const fs of walkerPose.fists)
+            plume(...lampPos([fs[0], fs[1], fs[2] - 1.6]), 0.55, 3.0, fire * 0.8);
+        }
+
+        // seam sparks (during the transformation)
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const p = sparks[i];
+          p.life -= 1 / 60;
+          if (p.life <= 0) {
+            sparks.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx / 60;
+          p.y += p.vy / 60;
+          p.vy += 140 / 60;
+          ctx.fillStyle = 'rgba(255,214,130,' + Math.min(1, p.life * 3).toFixed(2) + ')';
+          ctx.fillRect(p.x, p.y, 2, 2);
+        }
+      }
+
+      function hud() {
+        $('vScrub').textContent = fmt(st.m);
+        $('pinTag').textContent = st.pinned ? '· PINNED' : '';
+        $('pinTag').className = st.pinned ? 'pin' : '';
+        document
+          .querySelector('#sScrub')
+          .previousElementSibling.querySelector('b')
+          .classList.toggle('pin', st.pinned);
+        $('vSpeed').textContent = st.speed;
+        $('vHead').textContent = st.headingDeg + '°';
+        $('vZoom').textContent = fmt(st.zoom, 1);
+        $('vSun').textContent = st.sunDeg + '°';
+        $('readout').textContent =
+          'm=' +
+          fmt(st.m) +
+          ' phase=' +
+          fmt(st.walkPh, 1) +
+          ' run=' +
+          fmt(Math.max(0, Math.min(1, (st.speed - 38) / 26))) +
+          ' form=' +
+          (st.form === 1 ? 'BOT' : 'BUGGY');
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

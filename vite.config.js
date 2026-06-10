@@ -15,6 +15,7 @@ export default defineConfig({
         crewRigPrototype: resolve(__dirname, 'prototypes/crew-rig-prototype.html'),
         walkCycleStudio: resolve(__dirname, 'prototypes/walk-cycle-studio.html'),
         movementPrototype: resolve(__dirname, 'prototypes/movement-prototype.html'),
+        morpherEditor: resolve(__dirname, 'prototypes/morpher-editor.html'),
         combatPrototype: resolve(__dirname, 'prototypes/combat-prototype.html'),
         arenaPrototype: resolve(__dirname, 'prototypes/arena.html'),
         inventoryPrototype: resolve(__dirname, 'prototypes/inventory-prototype.html'),
