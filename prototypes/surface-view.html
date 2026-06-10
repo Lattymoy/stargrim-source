@@ -561,6 +561,9 @@
       const roverBuf = document.createElement('canvas');
       roverBuf.width = 48;
       roverBuf.height = 42;
+      const tiltBuf = document.createElement('canvas'); // rotated-ship compositing buffer
+      tiltBuf.width = 66;
+      tiltBuf.height = 66;
       const shadowBuf = document.createElement('canvas');
       shadowBuf.width = 120;
       shadowBuf.height = 90;
@@ -2270,7 +2273,7 @@
               zAbs: buggy.z + tr[2],
               age: 0,
               life: 0.7 + tt2 * 0.35,
-              w: 2.6 + tt2 * 1.6,
+              w: 3.0 + tt2 * 2.0, // the fresh end IS the burn now (no static decal at the bell)
             });
             if (jetTrail.length > 110) jetTrail.shift();
           }
@@ -3103,23 +3106,41 @@
         }
         renderRoverSprite(roverBuf, liveFaces, RC, {
           heading: buggy.heading,
-          pitch: buggy.pitchOut * postureK + morphPitch,
-          roll: buggy.rollOut * postureK,
+          pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+          roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
           susp: isWalker ? null : buggy.susp,
           scale: ROVER_SCALE,
           sun: (SUN.az * 180) / Math.PI,
           bands: 4,
           anchorY: ROVER_ANCHOR,
         });
-        const rbw = roverBuf.width,
-          rbh = roverBuf.height,
-          sq = buggy.sq;
+        let blitBuf = roverBuf;
+        let rbw = roverBuf.width,
+          rbh = roverBuf.height;
+        // ── WHOLE-SHIP TILT: banking rotates the ENTIRE sprite into the turn (screen-space).
+        // The 3D roll dips the wings; this leans the whole machine. ──
+        const shipTilt = isShip ? buggy.bankS * 0.6 : 0;
+        if (Math.abs(shipTilt) > 0.015) {
+          const rb = tiltBuf;
+          rb.width = rb.width; // clear
+          const rc2 = rb.getContext('2d');
+          rc2.imageSmoothingEnabled = false;
+          rc2.save();
+          rc2.translate(rb.width / 2, rb.height / 2);
+          rc2.rotate(shipTilt);
+          rc2.drawImage(roverBuf, -rbw / 2, -rbh / 2);
+          rc2.restore();
+          blitBuf = rb;
+          rbw = rb.width;
+          rbh = rb.height;
+        }
+        const sq = buggy.sq;
         const w2 = rbw * (1 - sq * 0.5),
           h2 = rbh * (1 + sq);
         // ── depth-aware rover composite (terrain nearer than the rover hides those pixels) ──
         {
           const destX = Math.round(sgx - w2 / 2);
-          const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / rbh));
+          const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / (blitBuf === roverBuf ? rbh : roverBuf.height)) - (blitBuf === roverBuf ? 0 : (rbh - roverBuf.height) * 0.5 * (h2 / rbh)));
           // hide the part below the waterline: the animated sea surface over water, or the lava
           // surface line when sunk into lava.
           const clipY = overWater
@@ -3128,7 +3149,7 @@
               ? groundSY
               : undefined;
           const occRef = overWater ? surfZ : gzr; // occlude against the surface so submersion is clean
-          depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), buggy.y - cam.y, occRef, clipY);
+          depthClipDraw(blitBuf, destX, destY, Math.round(w2), Math.round(h2), buggy.y - cam.y, occRef, clipY);
         }
 
         // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
@@ -3191,44 +3212,10 @@
               glow(bx, by, 2.4, '255,110,45', 0.35 * buggy.boostHeat);
             }
           }
-          // ── SHIP: aft engine streaks from the nozzle trio (the house flame stack, laid aft --
-          // MIRRORS the morpher editor's bench) + wingtip nav lamps in darkness ──
+          // ── SHIP: the burn is the world-anchored RIBBON (no static flame decal); here only
+          // the idle pilot light + wingtip navs ──
           if (buggy.morphS > 0.7) {
             const tt = Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 70);
-            if (tt > 0.04) {
-              const ex = -Math.cos(buggy.heading),
-                eySc = Math.sin(buggy.heading) * T_CT;
-              const stretch = (1 + tt * 1.8) * 1.25; // the burn LENGTHENS hard with thrust
-              // a REAL flame cone: white heart at the throat, BULGING through orange, tapering
-              // to a deep tail -- solid (reads at noon), pulsing, the main booster dominant
-              const CONE = ['#ffffff', '#fff4d2', '#ffa846', '#ff7828', '#e65020'];
-              const CW = [3.6, 5.2, 5.8, 4.2, 2.6];
-              const CO = [0.4, 1.8, 3.6, 5.8, 8.2];
-              for (let nzi = 0; nzi < 3; nzi++) {
-                const nz = shipPose.nozzles[nzi];
-                const nk = nzi === 1 ? 1.5 : 0.7; // the MAIN booster owns the burn
-                const [bx, by] = lampPos(nz);
-                const flick = 0.88 + Math.random() * 0.24;
-                const pulse = 1 + 0.13 * Math.sin(nowT / 26 + nzi * 2.1); // afterburner pulse
-                const off = (k) => k * flick * stretch;
-                gctx.save();
-                gctx.globalCompositeOperation = 'source-over';
-                for (let k = 0; k < 5; k++) {
-                  const ox = bx + ex * off(CO[k]),
-                    oy = by + eySc * off(CO[k]);
-                  const w = CW[k] * nk * pulse;
-                  gctx.fillStyle = CONE[k];
-                  gctx.globalAlpha = Math.min(1, tt * 1.7) * (1 - k * 0.1);
-                  gctx.fillRect(ox - w / 2, oy - w / 2, w, w);
-                }
-                gctx.globalAlpha = 1;
-                gctx.restore();
-                glow(bx + ex * 0.3, by + eySc * 0.3, 3.4 * nk, '255,244,210', 0.95 * tt);
-                glow(bx + ex * off(2.2), by + eySc * off(2.2), 4.6 * nk, '255,168,70', 0.8 * tt);
-                glow(bx + ex * off(4.6), by + eySc * off(4.6), 3.6 * nk, '255,120,40', 0.55 * tt);
-                glow(bx + ex * off(7.0), by + eySc * off(7.0), 2.6 * nk, '230,80,30', 0.34 * tt);
-              }
-            }
             if (tt <= 0.04) {
               // idle pilot light: the main bell glows softly at hover (the engine reads ALIVE)
               const [pbx, pby] = lampPos(shipPose.nozzles[1]);
