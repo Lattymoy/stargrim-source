@@ -1032,6 +1032,87 @@ export function buildWalker(C, pose) {
     );
   }
   // oriented limb segment between two joints: a prism whose long axis follows a -> b
+  // ── de-box primitives (frame-detail pass): tapered forms that keep the box topology ──
+  // two-ended tapered box: TOP face insets by insT [ix0,ix1,iy0,iy1], BOTTOM by insB
+  // (negative inset = expansion; positive clamped against inversion)
+  function tbox2(x0, x1, y0, y1, z0, z1, insT, insB, top, side, bot) {
+    bot = bot || side;
+    const mx = (x1 - x0) * 0.46,
+      my = (y1 - y0) * 0.46;
+    const cl = (v, m2) => Math.min(m2, v);
+    const tx0 = x0 + cl(insT[0], mx),
+      tx1 = x1 - cl(insT[1], mx),
+      ty0 = y0 + cl(insT[2], my),
+      ty1 = y1 - cl(insT[3], my);
+    const bx0 = x0 + cl(insB[0], mx),
+      bx1 = x1 - cl(insB[1], mx),
+      by0 = y0 + cl(insB[2], my),
+      by1 = y1 - cl(insB[3], my);
+    const c = [
+      [bx0, by0, z0],
+      [bx1, by0, z0],
+      [bx1, by1, z0],
+      [bx0, by1, z0],
+      [tx0, ty0, z1],
+      [tx1, ty0, z1],
+      [tx1, ty1, z1],
+      [tx0, ty1, z1],
+    ];
+    face([c[4], c[5], c[6], c[7]], top, [0, 0, 1]);
+    face([c[3], c[2], c[1], c[0]], bot, [0, 0, -1]);
+    face([c[1], c[2], c[6], c[5]], side, [1, 0, 0.25]);
+    face([c[0], c[4], c[7], c[3]], side, [-1, 0, 0.25]);
+    face([c[3], c[7], c[6], c[2]], side, [0, 1, 0.25]);
+    face([c[0], c[1], c[5], c[4]], side, [0, -1, 0.25]);
+  }
+  // oriented TAPERED segment between joints: width/depth at `a` vs at `b` (muscle read:
+  // thick at the parent joint, slim toward the child)
+  function otaper(a, b, wa, da, wb, db, colT, colS) {
+    let ux = b[0] - a[0],
+      uy = b[1] - a[1],
+      uz = b[2] - a[2];
+    const ul = Math.hypot(ux, uy, uz) || 1e-4;
+    ux /= ul;
+    uy /= ul;
+    uz /= ul;
+    let fx = -uz,
+      fz = ux;
+    const fl = Math.hypot(fx, fz) || 1e-4;
+    fx /= fl;
+    fz /= fl;
+    const P = (e, hw, hd, sy, sf) => [e[0] + sf * fx * hd, e[1] + sy * hw, e[2] + sf * fz * hd];
+    const c = [
+      P(a, wa / 2, da / 2, -1, -1),
+      P(a, wa / 2, da / 2, -1, 1),
+      P(a, wa / 2, da / 2, 1, 1),
+      P(a, wa / 2, da / 2, 1, -1),
+      P(b, wb / 2, db / 2, -1, -1),
+      P(b, wb / 2, db / 2, -1, 1),
+      P(b, wb / 2, db / 2, 1, 1),
+      P(b, wb / 2, db / 2, 1, -1),
+    ];
+    face([c[1], c[2], c[6], c[5]], colT, [fx, 0, fz]);
+    face([c[0], c[4], c[7], c[3]], colS, [-fx, 0, -fz]);
+    face([c[3], c[2], c[6], c[7]], colS, [0, 1, 0]);
+    face([c[0], c[1], c[5], c[4]], colS, [0, -1, 0]);
+    face([c[4], c[5], c[6], c[7]], colT, [ux, uy, uz]);
+  }
+  // part that deploys INTO a sculpted taper: folded it is a pure box hidden in the buggy;
+  // the insets scale with the window weight, so the unfold itself shapes the part
+  function partT(F, D, w, insT, insB, cF, cD, csF, csD) {
+    tbox2(
+      L(F[0], D[0], w),
+      L(F[1], D[1], w),
+      L(F[2], D[2], w),
+      L(F[3], D[3], w),
+      L(F[4], D[4], w),
+      L(F[5], D[5], w),
+      insT.map((v) => v * w),
+      insB.map((v) => v * w),
+      LC(cF, cD, w),
+      LC(csF != null ? csF : cF, csD != null ? csD : cD, w),
+    );
+  }
   function obox(a, b, w, d, colT, colS) {
     let ux = b[0] - a[0],
       uy = b[1] - a[1],
@@ -1240,8 +1321,8 @@ export function buildWalker(C, pose) {
       C.frameD,
       C.frameD,
     );
-    obox(hip, knee, L(1.1, 1.4, wLegs), L(1.3, 1.75, wLegs), C.frame, C.frameD); // thigh
-    obox(knee, foot, L(1.2, 2.0, wLegs), L(1.5, 2.65, wLegs), C.gun, C.gunD); // flared armoured shin
+    otaper(hip, knee, L(1.1, 1.55, wLegs), L(1.3, 2.0, wLegs), L(1.05, 1.05, wLegs), L(1.25, 1.35, wLegs), C.frame, C.frameD); // thigh: thick at the hip, slims to the knee
+    otaper(knee, foot, L(1.2, 1.3, wLegs), L(1.5, 1.7, wLegs), L(1.2, 2.25, wLegs), L(1.5, 3.0, wLegs), C.gun, C.gunD); // greave: slim at the knee, FLARES down over the ankle
     // knee cap: a real armour plate riding the joint, big enough to READ the bend
     box(
       knee[0] + 0.25,
@@ -1264,7 +1345,7 @@ export function buildWalker(C, pose) {
       const airToe = -1.05 * tuck + 0.7 * reach; // point ballistic, flex for the ground
       const heelP = [foot[0] - 1.8, foot[1], foot[2] + gaitHeel];
       const toeP = [foot[0] + 2.5, foot[1], Math.max(foot[2] - 0.45, foot[2] + gaitToe + airToe)];
-      obox(heelP, toeP, 2.4, 1.35, C.gun, C.gunD); // the foot slab, pitched at the ankle
+      otaper(heelP, toeP, 2.55, 1.5, 1.9, 1.0, C.gun, C.gunD); // the foot: heel block tapering to the toe, pitched at the ankle
       box(
         heelP[0] - 0.4,
         heelP[0] + 0.9,
@@ -1309,15 +1390,17 @@ export function buildWalker(C, pose) {
   }
 
   // ── TORSO: the hull sections stack (slim core: narrow pelvis, dark waist, tapered chest) ──
-  part(
+  partT(
     [-12.8, -5.2, -4.6, 4.6, 1.7, 3.1],
     [-1.5, 1.5, -1.9, 1.9, 7.5 + bob, 8.9 + bob],
     wHull,
+    [0,0,0.45,0.45],
+    [0.05,0.05,0.12,0.12],
     C.hullT,
     C.hullT,
     C.hullB,
     C.hullB,
-  ); // rear hull -> pelvis
+  ); // rear hull -> pelvis (sculpted)
   part(
     [-10, 10, -3.8, 3.8, 0.8, 1.7],
     [-1.4, 1.4, -1.7, 1.7, 7.0 + bob, 7.6 + bob],
@@ -1345,15 +1428,17 @@ export function buildWalker(C, pose) {
     C.hullB,
     C.hullT,
   ); // mid hull -> lower chest (white armour)
-  part(
+  partT(
     [4.0, 11.0, -5.4, 5.4, 1.9, 3.2],
     [-2.2, 2.7, -3.1, 3.1, 11.8 + bob, 13.7 + bob],
     wHull,
+    [0.3,0.2,0.5,0.5],
+    [0.1,0.1,0.85,0.85],
     C.hullT,
     C.hullT,
     C.hullB,
     C.hullT,
-  ); // fore hull -> upper chest (white armour)
+  ); // fore hull -> upper chest (white armour) (sculpted)
   part(
     [11.0, 13.0, -1.8, 1.8, 1.6, 2.85],
     [2.1, 2.9, -1.0, 1.0, 11.1 + bob, 12.6 + bob],
@@ -1417,15 +1502,17 @@ export function buildWalker(C, pose) {
     const yF = side > 0 ? [5.3, 5.75] : [-5.75, -5.3];
     const yD = side > 0 ? [3.7, 5.6] : [-5.6, -3.7];
     const yDi = side > 0 ? [3.4, 4.5] : [-4.5, -3.4];
-    part(
+    partT(
       [2.4, 5.2, yF[0], yF[1], 3.1, 4.0],
       [-1.8, 2.1, yD[0], yD[1], 12.5 + bob, 14.8 + bob],
       W(0.5, 0.84),
+      side > 0 ? [0.2, 0.2, 0.55, 0.05] : [0.2, 0.2, 0.05, 0.55],
+      side > 0 ? [0.3, 0.3, 0.05, 0.7] : [0.3, 0.3, 0.7, 0.05],
       C.hullD,
       C.hullT,
       C.frameD,
       C.hullB,
-    ); // white pauldron slab, blue trim
+    ); // pauldron: angled pad (outer-lower chamfer, inner-top taper), blue trim
     part(
       [-1.4, 1.0, yF[0], yF[1], 3.0, 3.9],
       [-1.0, 1.4, yDi[0], yDi[1], 11.6 + bob, 12.6 + bob],
@@ -1607,7 +1694,7 @@ export function buildWalker(C, pose) {
       C.frameD,
       C.frameD,
     ); // shoulder pivot
-    obox(sh, elb, L(1.0, 1.2, wArms), L(1.1, 1.45, wArms), C.frame, C.frameD); // strong upper arm
+    otaper(sh, elb, L(1.0, 1.5, wArms), L(1.1, 1.8, wArms), L(1.0, 0.95, wArms), L(1.1, 1.1, wArms), C.frame, C.frameD); // upper arm: deltoid mass slimming into the elbow
     box(
       elb[0] - 0.75,
       elb[0] + 0.85,
@@ -1618,7 +1705,7 @@ export function buildWalker(C, pose) {
       C.gunD,
       C.frameD,
     ); // elbow pad
-    obox(elb, hand, L(1.2, 1.95, wArms), L(1.4, 2.5, wArms), C.gun, C.gunD); // oversized forearm
+    otaper(elb, hand, L(1.2, 1.3, wArms), L(1.4, 1.6, wArms), L(1.2, 2.3, wArms), L(1.4, 2.95, wArms), C.gun, C.gunD); // gauntlet: slim at the elbow, BELLING over the wrist
     if (bladeDir && wArms > 0.999) {
       // ── the GRIPPING HAND, modeled like an actual grip. The FIST belongs to
       // the ARM (its mass continues the forearm line); the BAR CROSSES it. The
@@ -1901,15 +1988,17 @@ export function buildWalker(C, pose) {
     C.frameD,
     C.frameD,
   ); // neck post (hidden in the housing when folded)
-  part(
+  partT(
     [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
     [-1.0, 1.4, -1.4, 1.4, 14.3 + bob, 16.4 + bob],
     wHead,
+    [0.32, 0.18, 0.42, 0.42],
+    [0, 0.08, 0.1, 0.1],
     C.gun,
     C.hullT,
     C.gunD,
     C.gun,
-  ); // housing -> head
+  ); // housing -> head (the crown tapers: a sculpted helm)
   part(
     [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
     [1.35, 1.75, -1.1, 1.1, 15.0 + bob, 16.0 + bob],
