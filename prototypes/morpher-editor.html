@@ -271,7 +271,7 @@
       //   spd:  stick movement speed (world units/sec)
       const FORM_COMBAT = [
         { name: 'BUGGY', ring: 0, cd: [0.24, 0.24, 0.55], dmg: [0, 0, 0], spd: 64 }, // UNARMED: pure mobility, the disengage form
-        { name: 'BOT', ring: 26, cd: [0.3, 0.3, 0.62], dmg: [9, 9, 24], spd: 38 }, // brawler
+        { name: 'BOT', ring: 26, cd: [0.46, 0.46, 0.92], dmg: [9, 9, 24], spd: 38 }, // brawler (cd = the swing windows)
         { name: 'SHIP', ring: 78, cd: [0.5, 0.5, 0.95], dmg: [12, 12, 30], spd: 52 }, // artillery
       ];
       // live blend of the profile across the two morph axes
@@ -294,6 +294,8 @@
         };
       }
       const morphing = () => (st.m > 0.03 && st.m < 0.97) || (st.mS > 0.03 && st.mS < 0.97);
+      // strike-frame fractions per swing (mirror the rover.js ATK_TRACKS impact keys)
+      const STRIKE_AT = [0.48, 0.45, 0.55, 0.7];
 
       // ── controls ──
       const $ = (id) => document.getElementById(id);
@@ -380,10 +382,10 @@
         if (st.weapon && st.m > 0.5 && st.mS < 0.05) {
           // the greatsword NOVA: a slow blinding raise, the ground plant, then
           // the flash + shock ring + radial damage land AT THE SLAM
-          const dur = 1.05;
+          const dur = 1.35;
           st.atkAnim = { seq: 3, t: 0, dur };
-          st.novaLock = dur * 0.85; // the charge commits you
-          st.pendingHits.push({ nova: true, dmg: P.dmg[2] * 4, at: dur * 0.62 });
+          st.novaLock = dur * 0.92; // the charge commits you
+          st.pendingHits.push({ nova: true, dmg: P.dmg[2] * 4, at: dur * STRIKE_AT[3] });
           return;
         }
         // ranged Coup de Grace: the immediate radial blast
@@ -641,7 +643,12 @@
                 // damage lands at the STRIKE FRAME, when the blade does
                 const dur = P.cd[step] * 0.92;
                 st.atkAnim = { seq: step, t: 0, dur };
-                st.pendingHits.push({ d: best, dmg: P.dmg[step], at: dur * 0.45, heavy });
+                st.pendingHits.push({
+                  d: best,
+                  dmg: P.dmg[step],
+                  at: dur * STRIKE_AT[step],
+                  heavy,
+                });
               } else {
                 // ranged forms (and the bare-fisted bot) keep the instant tracer
                 best.hp -= P.dmg[step];
@@ -908,7 +915,16 @@
         const liftPx = (st.z + st.hoverZ + hoverBob) * SC * 0.9;
         const sunRad = (st.sunDeg * Math.PI) / 180;
         const sunDir = [Math.cos(sunRad) * 0.6, Math.sin(sunRad) * 0.6, 0.62];
-        const o = { heading, pitch: 0, roll: 0, susp: st.m > 0.03 ? null : [0, 0, 0, 0, 0, 0] };
+        const o = {
+          heading,
+          pitch: -walkerPose.atkPitch, // chest INTO the cut (model +pitch = renderer nose-down sign flip)
+          roll: 0,
+          susp: st.m > 0.03 && st.mS < 0.03 ? null : st.mS > 0.03 ? null : [0, 0, 0, 0, 0, 0],
+        };
+        // the lunge: the bot STEPS INTO the strike (a model-space +x shift)
+        const lungeR = roverRotate(o, walkerPose.atkLunge, 0, 0);
+        const lungeX = lungeR[0] * SC;
+        const lungeY = (lungeR[1] * T_CT - lungeR[2] * T_ST) * SC;
 
         // cast shadow on the pad (detaches with jump height like the game)
         const sox = shadowBuf.width / 2,
@@ -927,7 +943,11 @@
         const offx = (-sunDir[0] / tEl) * st.z * SC;
         const offy = (-sunDir[1] / tEl) * st.z * SC * T_CT;
         ctx.globalAlpha = 0.46;
-        ctx.drawImage(shadowBuf, Math.round(cx - sox + offx), Math.round(groundY + 1 - soy + offy));
+        ctx.drawImage(
+          shadowBuf,
+          Math.round(cx - sox + offx + lungeX),
+          Math.round(groundY + 1 - soy + offy + lungeY),
+        );
         ctx.globalAlpha = 1;
 
         // the Morpher
@@ -938,8 +958,8 @@
           bands: 4,
           anchorY: ANCHOR,
         });
-        const destX = Math.round(cx - roverBuf.width / 2);
-        const destY = Math.round(groundY - liftPx - ANCHOR);
+        const destX = Math.round(cx - roverBuf.width / 2 + lungeX);
+        const destY = Math.round(groundY - liftPx - ANCHOR + lungeY);
         ctx.drawImage(roverBuf, destX, destY);
 
         // booster plumes: soles + gauntlets only (MIRROR: no back fire).

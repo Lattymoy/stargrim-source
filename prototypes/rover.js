@@ -779,6 +779,8 @@ export const walkerPose = {
   // weapon outputs (written only when pose.weapon is set)
   bladeTip: [0, 0, 0],
   bladeGlow: 0,
+  atkPitch: 0, // chest pitch into the active swing (renderer applies as o.pitch)
+  atkLunge: 0, // forward step into the strike (model units, pre-scale)
 };
 export function buildWalker(C, pose) {
   const faces = [];
@@ -923,12 +925,91 @@ export function buildWalker(C, pose) {
   // SPRINT: above walking pace the bot commits -- body drops into a crouch, the lean goes
   // aggressive, strides stretch, arms pump high. Blends in smoothly with speed (pose.run 0..1).
   const runW = (pose.run || 0) * W(0.85, 1);
+  // ── ATTACK CHOREOGRAPHY: keyframe tracks for the weapon swings. Every key
+  // carries the full body: hand target + blade direction + edge glow + the
+  // shoulder/hip yaw that loads and releases the cut + chest pitch + a knee
+  // dip (drops the whole frame through bob) + a forward lunge (exported for
+  // the renderer: the bot STEPS INTO the strike). Anticipation is slow, the
+  // strike is fast, the follow-through carries past - never a straight lerp
+  // between two points. cw = blend back toward the carry stance (the arm
+  // loop resolves it against its live carry point).
+  // key: [t, x,y,z, dx,dy,dz, glow, yawSh, pitch, dip, lunge, cw]
+  const ATK_TRACKS = [
+    [
+      // RISING CUT: load low-back behind the hip, whip up + through, carry over
+      [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+      [0.34, -3.2, 5.6, 3.6, -0.5, 0.15, -0.85, 0.4, -0.24, -0.02, 0.5, -0.4, 0],
+      [0.48, 3.6, 4.4, 7.2, 0.74, 0.0, 0.67, 1.0, 0.1, -0.05, -0.1, 0.8, 0],
+      [0.6, 6.6, 2.8, 13.0, 0.55, -0.2, 0.81, 0.9, 0.3, -0.07, -0.35, 1.1, 0],
+      [0.8, 4.0, 2.2, 13.6, 0.2, -0.3, 0.93, 0.4, 0.16, -0.03, -0.1, 0.5, 0.3],
+      [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    ],
+    [
+      // CROSS SLASH: coil high outside, whip flat ACROSS the body, wrap around
+      [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+      [0.32, 2.6, 7.6, 10.6, 0.45, 0.85, 0.27, 0.45, -0.32, -0.03, 0.3, -0.3, 0],
+      [0.45, 6.6, 1.2, 9.4, 0.95, 0.05, 0.0, 1.0, 0.16, 0.07, 0.4, 1.7, 0],
+      [0.57, 4.6, -4.8, 8.6, 0.45, -0.86, -0.1, 0.85, 0.4, 0.07, 0.35, 1.4, 0],
+      [0.76, 1.6, -5.6, 8.0, 0.1, -0.95, -0.14, 0.35, 0.26, 0.03, 0.15, 0.6, 0.3],
+      [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    ],
+    [
+      // OVERHEAD CRASH (the finisher): a slow tall raise arched back, THE
+      // DROP through the target line, a planted shudder, then the rise
+      [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+      [0.4, -1.0, 4.5, 15.0, 0.1, 0, 0.99, 0.7, -0.07, -0.11, -0.5, -0.5, 0],
+      [0.55, 7.4, 4.0, 2.8, 0.8, 0, -0.6, 1.25, 0.1, 0.15, 1.5, 2.3, 0],
+      [0.7, 7.6, 4.0, 2.5, 0.82, 0, -0.57, 0.7, 0.08, 0.13, 1.3, 2.2, 0],
+      [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    ],
+    [
+      // NOVA: the charge raise (body tall, edge burning past white), an apex
+      // breath, THE PLANT (the deepest dip in the kit), a low hold, the rise
+      [0.0, 0, 0, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 1],
+      [0.5, 0.9, 4.2, 16.2, 0.04, 0, 1, 1.35, 0, -0.09, -0.65, -0.3, 0],
+      [0.58, 0.9, 4.2, 16.4, 0.02, 0, 1, 1.4, 0, -0.1, -0.7, -0.3, 0],
+      [0.7, 5.0, 4.1, 1.0, 0.25, 0, -0.97, 1.0, 0, 0.2, 1.9, 1.6, 0],
+      [0.88, 5.0, 4.1, 0.9, 0.27, 0, -0.96, 0.5, 0, 0.16, 1.6, 1.2, 0],
+      [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    ],
+  ];
+  let ATK = null; // sampled attack frame for this build
+  if (pose.weapon === 'greatsword' && pose.atk) {
+    const TK = ATK_TRACKS[Math.max(0, Math.min(3, pose.atk.seq | 0))];
+    const at = pose.atk.t == null ? 0 : Math.max(0, Math.min(1, pose.atk.t));
+    let k1 = TK[TK.length - 1],
+      k0 = TK[0];
+    for (let i = 1; i < TK.length; i++)
+      if (TK[i][0] >= at) {
+        k1 = TK[i];
+        k0 = TK[i - 1];
+        break;
+      }
+    let u = (at - k0[0]) / (k1[0] - k0[0] || 1e-4);
+    u = u * u * (3 - 2 * u); // ease each segment (slow in, slow out; the key
+    // SPACING carries the snap: strike segments span few hundredths)
+    const lv = (i) => k0[i] + (k1[i] - k0[i]) * u;
+    const dl = Math.hypot(lv(4), lv(5), lv(6)) || 1e-4;
+    ATK = {
+      pos: [lv(1), lv(2), lv(3)],
+      dir: [lv(4) / dl, lv(5) / dl, lv(6) / dl],
+      glow: lv(7),
+      yawSh: lv(8),
+      pitch: lv(9),
+      dip: lv(10),
+      lunge: lv(11),
+      cw: lv(12),
+    };
+  }
+  const atkDip = ATK ? ATK.dip : 0;
+  const atkYawSh = ATK ? ATK.yawSh : 0;
+  const atkYawHip = ATK ? ATK.yawSh * 0.45 : 0; // the hips lead a touch under the shoulders
   // weighty bob with a SHARP dip at each plant; the sprint crouch drops the whole upper body
   // (legs IK-bend automatically beneath it)
   // the bob IS the stride arc (peaks mid-flight, dips at each plant); at the bound it grows
   // into a real ballistic hop -- rounder (lower exponent) and much taller
   const bob =
-    Math.pow(Math.abs(Math.sin(ph)), 1.5 - 0.5 * runW) * 0.95 * gm * (1 + 1.4 * runW) + breath - 0.75 * runW;
+    Math.pow(Math.abs(Math.sin(ph)), 1.5 - 0.5 * runW) * 0.95 * gm * (1 + 1.4 * runW) + breath - 0.75 * runW - atkDip;
   const lean = 0.8 * gm + 1.9 * runW; // walking lean -> full sprint attack angle
   // ── action-figure body mechanics ──
   // hips rotate toward the leading leg; shoulders COUNTER-rotate; the head stays composed.
@@ -941,8 +1022,8 @@ export function buildWalker(C, pose) {
   const tuck = airW * (1 - fall);
   const reach = airW * fall;
   const twK = 1 + 0.45 * runW; // the frame twists harder at a sprint
-  const hipYaw = Math.sin(ph) * 0.11 * gm * twK + Math.sin(idT * 0.7) * 0.03 * rdy;
-  const shYaw = -Math.sin(ph) * 0.17 * gm * twK + Math.sin(idT * 0.9 + 0.8) * 0.05 * rdy;
+  const hipYaw = Math.sin(ph) * 0.11 * gm * twK + Math.sin(idT * 0.7) * 0.03 * rdy + atkYawHip;
+  const shYaw = -Math.sin(ph) * 0.17 * gm * twK + Math.sin(idT * 0.9 + 0.8) * 0.05 * rdy + atkYawSh;
   const headYaw = -Math.sin(ph) * 0.05 * gm + Math.sin(idT * 0.5) * 0.09 * rdy; // composed / scanning
   const swayY = Math.sin(ph) * 0.55 * gm + Math.sin(idT * 0.8) * 0.3 * rdy; // weight over the planted foot
   const hipRoll = Math.sin(ph) * 0.055 * gm; // the unweighted hip DROPS each stride (pelvic roll)
@@ -1099,68 +1180,31 @@ export function buildWalker(C, pose) {
       handD = [L(handD[0], 1.2, airW), handY, L(handD[2], 9.6 + 1.6 * tuck, airW)];
     }
     // ── WEAPON ARM (optional; absent pose.weapon leaves everything above untouched) ──
-    // The RIGHT arm stops gait-swinging and HOLDS the weapon: a low heavy carry
-    // at idle (tip trailing, breathing), keyframed swing paths during attacks.
-    // pose.atk = { seq: 0 rising cut | 1 cross slash | 2 overhead crash (the
-    // string finisher) | 3 NOVA (charge: raise -> ground slam), t: 0..1 }.
+    // The RIGHT arm stops gait-swinging and HOLDS the weapon: a heavy one-hand
+    // low carry at idle (tip trailing, breathing, quarter-gait sway while
+    // walking). During an attack the sampled ATK frame drives the hand target
+    // + blade direction, blended back to the live carry through its cw channel
+    // - so every swing leaves from and returns to the true stance.
     let bladeDir = null; // unit vector hand -> tip while a weapon is held
     let bladeGlow = 0;
+    let gripC = null; // the palm point the weapon is gripped at
     if (pose.weapon === 'greatsword' && side > 0) {
-      const SS = (a, b, t) => {
-        let u = (t - a) / (b - a);
-        if (u < 0) u = 0;
-        else if (u > 1) u = 1;
-        return u * u * (3 - 2 * u);
-      };
       const NRM = (v) => {
         const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
         return [v[0] / l, v[1] / l, v[2] / l];
       };
-      // stance: heavy one-hand carry low at the side, tip trailing back-down;
-      // the carry breathes, and the gait adds a quarter of its old swing so
-      // walking still moves the arm without breaking the hold.
       const carry = [1.4 + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy, side * 5.05, 6.0 + breath * 0.5 - tuckA * 0.5];
       const carryDir = NRM([0.55, side * 0.12, -0.84]); // blade rakes down + forward of the trail
-      let tgt = carry,
-        dir = carryDir;
-      if (pose.atk) {
-        const q = pose.atk.seq,
-          at = pose.atk.t == null ? 0 : pose.atk.t;
-        if (q === 0) {
-          // RISING CUT: low back-trail whipped up + forward
-          const k = SS(0.08, 0.62, at);
-          const rec = SS(0.78, 1, at); // recover toward the carry
-          tgt = LP(LP([-1.6, side * 5.3, 4.6], [6.0, side * 3.5, 11.8], k), carry, rec);
-          dir = NRM(LP(LP([-0.4, side * 0.1, -0.91], [0.78, -side * 0.12, 0.61], k), carryDir, rec));
-          bladeGlow = Math.sin(Math.min(1, k) * Math.PI) * 0.9;
-        } else if (q === 1) {
-          // CROSS SLASH: high outside swept flat across the body
-          const k = SS(0.06, 0.58, at);
-          const rec = SS(0.76, 1, at);
-          tgt = LP(LP([4.6, side * 6.6, 10.6], [4.9, -side * 3.4, 8.6], k), carry, rec);
-          dir = NRM(LP(LP([0.55, side * 0.78, 0.3], [0.5, -side * 0.83, -0.24], k), carryDir, rec));
-          bladeGlow = Math.sin(Math.min(1, k) * Math.PI) * 0.9;
-        } else if (q === 2) {
-          // OVERHEAD CRASH (the finisher): raise overhead, then DROP the blade
-          const up = SS(0, 0.38, at);
-          const dn = SS(0.42, 0.66, at);
-          const rec = SS(0.85, 1, at);
-          tgt = LP(LP(LP([0.6, side * 4.3, 14.6], [0.6, side * 4.3, 14.6], up), [7.2, side * 4.1, 3.0], dn), carry, rec);
-          if (up < 1 && dn === 0) tgt = LP(carry, [0.6, side * 4.3, 14.6], up);
-          dir = NRM(LP(LP(LP(carryDir, [0.16, 0, 0.99], up), [0.84, 0, -0.55], dn), carryDir, rec));
-          bladeGlow = 0.35 * up + Math.sin(dn * Math.PI) * 1.0 * (1 - rec);
-        } else {
-          // NOVA (the charge attack): a slow blinding raise, then the ground plant
-          const up = SS(0, 0.52, at);
-          const dn = SS(0.56, 0.72, at);
-          tgt = LP(LP(carry, [0.9, side * 4.1, 15.9], up), [4.8, side * 4.1, 1.2], dn);
-          dir = NRM(LP(LP(carryDir, [0.05, 0, 1], up), [0.25, 0, -0.97], dn));
-          bladeGlow = up * 1.4 + dn * 0.4; // charges past white into the flash
-        }
+      if (ATK) {
+        handD = LP(ATK.pos, carry, ATK.cw);
+        bladeDir = NRM(LP(ATK.dir, carryDir, ATK.cw));
+        bladeGlow = ATK.glow;
+      } else {
+        handD = carry;
+        bladeDir = carryDir;
+        bladeGlow = 0.25;
       }
-      handD = tgt;
-      handY = tgt[1];
-      bladeDir = dir;
+      handY = handD[1];
     }
     const elbD = ik2(shD, handD, 3.0, 3.5, -1);
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
@@ -1171,7 +1215,40 @@ export function buildWalker(C, pose) {
     obox(sh, elb, L(1.0, 1.2, wArms), L(1.1, 1.45, wArms), C.frame, C.frameD); // strong upper arm
     box(elb[0] - 0.75, elb[0] + 0.85, elb[1] - 0.75, elb[1] + 0.75, elb[2] - 0.7, elb[2] + 0.7, C.gunD, C.frameD); // elbow pad
     obox(elb, hand, L(1.2, 1.95, wArms), L(1.4, 2.5, wArms), C.gun, C.gunD); // oversized forearm
-    if (wArms > 0.999) {
+    if (bladeDir && wArms > 0.999) {
+      // ── the GRIPPING HAND: the weapon is HELD, not welded. The forearm ends
+      // at a wrist block; the fist re-orients onto the GRIP AXIS and closes
+      // around the bar (knuckle wrap + finger plates + a thumb lock), with the
+      // pommel clearing below the hand and the guard clearing above - the bar
+      // visibly passes THROUGH the fist. The wrist break between forearm
+      // direction and blade direction is what sells the articulation. ──
+      const d3 = bladeDir;
+      let fdx = hand[0] - elb[0],
+        fdy = hand[1] - elb[1],
+        fdz = hand[2] - elb[2];
+      const fdl = Math.hypot(fdx, fdy, fdz) || 1e-4;
+      fdx /= fdl;
+      fdy /= fdl;
+      fdz /= fdl;
+      // wrist block: caps the forearm on ITS axis (the joint the hand breaks from)
+      obox(hand, [hand[0] + fdx * 0.8, hand[1] + fdy * 0.8, hand[2] + fdz * 0.8], 1.55, 1.65, C.frameD, C.frameD);
+      const palm = [hand[0] + fdx * 1.05, hand[1] + fdy * 1.05, hand[2] + fdz * 1.05];
+      const at3 = (p, k) => [p[0] + d3[0] * k, p[1] + d3[1] * k, p[2] + d3[2] * k];
+      // edge-normal: perpendicular to the blade in its swing plane
+      let ex = -d3[2],
+        ez = d3[0];
+      const el2 = Math.hypot(ex, ez) || 1e-4;
+      ex /= el2;
+      ez /= el2;
+      // knuckle wrap: the closed fist, oriented ALONG THE GRIP
+      obox(at3(palm, -0.95), at3(palm, 0.95), 2.1, 2.2, C.gunD, C.frameD);
+      // finger plates: a proud ridge on the leading face (the wrapped fingers)
+      obox([palm[0] + ex * 1.05 - d3[0] * 0.8, palm[1] - d3[1] * 0.8, palm[2] + ez * 1.05 - d3[2] * 0.8], [palm[0] + ex * 1.05 + d3[0] * 0.8, palm[1] + d3[1] * 0.8, palm[2] + ez * 1.05 + d3[2] * 0.8], 1.5, 0.55, C.gun, C.gunD);
+      // thumb lock: a nub riding the inner top of the grip toward the guard
+      obox(at3([palm[0] - ex * 0.9, palm[1], palm[2] - ez * 0.9], 0.55), at3([palm[0] - ex * 0.7, palm[1], palm[2] - ez * 0.7], 1.25), 0.8, 0.8, C.gun, C.gunD);
+      walkerPose.fists[0] = palm; // the plume anchor rides the true hand
+      gripC = palm;
+    } else if (wArms > 0.999) {
       // the fist continues the forearm's line through the wrist joint
       let fdx = hand[0] - elb[0],
         fdy = hand[1] - elb[1],
@@ -1187,7 +1264,7 @@ export function buildWalker(C, pose) {
     // channel simmers at idle, runs HOT through a swing's strike frame, and
     // charges past white through the nova raise. Built on the wrist so it
     // rides every IK frame with zero drift. ──
-    if (bladeDir && wArms > 0.999) {
+    if (bladeDir && gripC && wArms > 0.999) {
       const d3 = bladeDir;
       const at3 = (p, k) => [p[0] + d3[0] * k, p[1] + d3[1] * k, p[2] + d3[2] * k];
       // edge-normal: perpendicular to the blade in its swing plane
@@ -1204,9 +1281,11 @@ export function buildWalker(C, pose) {
         Math.min(255, (PLASMA[1] + (PLASMA_HOT[1] - PLASMA[1]) * Math.min(1, g) + 0.5) | 0),
         Math.min(255, (PLASMA[2] + (PLASMA_HOT[2] - PLASMA[2]) * Math.min(1, g) + 0.5) | 0),
       ];
-      const pommel = at3(hand, -1.5);
-      const guardC = at3(hand, 1.0);
-      obox(pommel, guardC, 0.95, 1.0, C.gunD, C.frameD); // grip through the fist
+      // the bar passes THROUGH the fist: pommel well below it, guard well above
+      const pommel = at3(gripC, -2.3);
+      const guardC = at3(gripC, 1.5);
+      obox(pommel, guardC, 0.8, 0.85, C.gunD, C.frameD); // the grip bar (slimmer than the fist)
+      obox(at3(gripC, -2.5), at3(gripC, -2.0), 1.2, 1.25, C.gun, C.gunD); // pommel counterweight cap
       // crossguard: a heavy transverse block with vent cheeks
       obox(
         [guardC[0] - ex * 1.7, guardC[1], guardC[2] - ez * 1.7],
@@ -1238,6 +1317,13 @@ export function buildWalker(C, pose) {
       walkerPose.bladeTip = tip;
       walkerPose.bladeGlow = g;
     }
+    if (side > 0) {
+      // body-dynamics exports for the renderer: the chest pitch into the cut
+      // and the forward step into the strike (callers apply o.pitch + a model
+      // -space x lunge so the bot visibly COMMITS its weight)
+      walkerPose.atkPitch = ATK ? ATK.pitch : 0;
+      walkerPose.atkLunge = ATK ? ATK.lunge : 0;
+    }
   }
 
   // ── HEAD: the cab equipment housing rises; the LIDAR dome becomes the brow ──
@@ -1253,7 +1339,7 @@ export function buildWalker(C, pose) {
   // above the neck), and the upper body SHIFTS laterally over the planted foot. These bend every
   // part -- torso plates, pauldrons, the wheels riding the shoulders, the swinging arms -- as one
   // coherent machine instead of a stack of independent boxes.
-  if (gm > 0.001 || rdy > 0.001) {
+  if (gm > 0.001 || rdy > 0.001 || ATK) {
     const cosz = Math.cos,
       sinz = Math.sin;
     for (const f of faces)
@@ -1295,6 +1381,7 @@ export function buildWalker(C, pose) {
   walkerPose.feet = walkerPose.feet.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
   walkerPose.fists = walkerPose.fists.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
   walkerPose.bladeTip = [walkerPose.bladeTip[0] * K, walkerPose.bladeTip[1] * K, walkerPose.bladeTip[2] * K];
+  walkerPose.atkLunge = walkerPose.atkLunge * K;
   return faces;
 }
 
