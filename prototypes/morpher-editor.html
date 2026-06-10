@@ -174,6 +174,22 @@
         <label><span>SUN</span><b id="vSun">50°</b></label>
         <input id="sSun" type="range" min="0" max="360" value="50" />
       </div>
+      <div class="sl">
+        <label><span>CARRY PITCH (blade up/down)</span><b id="vCp">58°</b></label>
+        <input id="sCp" type="range" min="-80" max="85" value="58" />
+      </div>
+      <div class="sl">
+        <label><span>CARRY YAW (fwd 0° / out 90° / back 180°)</span><b id="vCy">160°</b></label>
+        <input id="sCy" type="range" min="-180" max="180" value="160" />
+      </div>
+      <div class="sl">
+        <label><span>HAND FWD/BACK</span><b id="vHx">1.6</b></label>
+        <input id="sHx" type="range" min="-30" max="60" value="16" />
+      </div>
+      <div class="sl">
+        <label><span>HAND HEIGHT</span><b id="vHz">7.2</b></label>
+        <input id="sHz" type="range" min="40" max="120" value="72" />
+      </div>
       <div id="readout">m=0.00 phase=0.0 run=0.00 form=BUGGY</div>
     </div>
     <script type="module">
@@ -455,6 +471,14 @@
       $('sHead').oninput = (e) => (st.headingDeg = +e.target.value);
       $('sZoom').oninput = (e) => (st.zoom = +e.target.value / 10);
       $('sSun').oninput = (e) => (st.sunDeg = +e.target.value);
+      st.carryPitch = 58;
+      st.carryYaw = 160;
+      st.handX = 1.6;
+      st.handZ = 7.2;
+      $('sCp').oninput = (e) => (st.carryPitch = +e.target.value);
+      $('sCy').oninput = (e) => (st.carryYaw = +e.target.value);
+      $('sHx').oninput = (e) => (st.handX = +e.target.value / 10);
+      $('sHz').oninput = (e) => (st.handZ = +e.target.value / 10);
       $('bCopy').onclick = () => {
         const pose = posePayload(performance.now() / 1000);
         const txt =
@@ -466,6 +490,14 @@
           fmt(st.zoom, 1) +
           ', sunDeg: ' +
           st.sunDeg +
+          ', carryPitch: ' +
+          st.carryPitch +
+          ', carryYaw: ' +
+          st.carryYaw +
+          ', handX: ' +
+          fmt(st.handX, 1) +
+          ', handZ: ' +
+          fmt(st.handZ, 1) +
           ', speed: ' +
           st.speed +
           ' };\n';
@@ -489,6 +521,12 @@
         if (st.weapon && st.m > 0.5 && st.mS < 0.05) {
           p.weapon = st.weapon;
           if (st.atkAnim) p.atk = { seq: st.atkAnim.seq, t: st.atkAnim.t };
+          const cp = (st.carryPitch * Math.PI) / 180,
+            cy = (st.carryYaw * Math.PI) / 180;
+          p.carry = {
+            dir: [Math.cos(cp) * Math.cos(cy), Math.cos(cp) * Math.sin(cy), Math.sin(cp)],
+            pos: [st.handX, st.handZ],
+          };
         }
         return p;
       }
@@ -1131,6 +1169,10 @@
         $('vHead').textContent = st.headingDeg + '°';
         $('vZoom').textContent = fmt(st.zoom, 1);
         $('vSun').textContent = st.sunDeg + '°';
+        $('vCp').textContent = st.carryPitch + '°';
+        $('vCy').textContent = st.carryYaw + '°';
+        $('vHx').textContent = fmt(st.handX, 1);
+        $('vHz').textContent = fmt(st.handZ, 1);
         const sm = $('bSmash');
         sm.textContent = st.cdg >= 1 ? 'SMASH!' : 'SMASH ' + Math.round(st.cdg * 100) + '%';
         sm.disabled = !(st.combat && st.cdg >= 1);
