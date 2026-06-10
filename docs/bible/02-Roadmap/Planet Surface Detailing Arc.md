@@ -291,8 +291,10 @@ squash pulse + dust ring at the crossover; fully reversible).
   MOVE -- rising: the rolling buggy LEAPS (vz 16) and assembles mid-air, chest pitched up
   (`morphPitch`, speed-scaled, feeds sprite + shadow); folding: the bot DIVES (vz 9), folds
   nose-down, and lands ROLLING (`rollBoost`: +18% momentum kick on a vehicle-form touchdown).
-  JUMP in bot form fires the three back thrusters: additive flame bloom at each mouth (lamp-block
-  glow, tapering with vz) + hard downward ember jets (update-side dust). The body strikes an air
+  JUMP in bot form fires boosters UNDER THE FEET (primary lift, big bloom) and under the
+  GAUNTLETS (twin fist jets) -- back thrusters stay cold (Mac's placement, v8). Emitters ride the
+  LIVE joints: `walkerPose` export (post-scale foot/fist positions) feeds both the additive flame
+  bloom (tapering with vz) and the downward ember jets (feet-weighted 60/40). The body strikes an air
   pose -- knees tucked on the rise, legs REACHING on the descent, arms flared for balance --
   driven by an eased `airAnim` weight + `fall` (clamped -vz/18), gated to the locked bot so the
   fold choreography stays clean. Dials: leap/dive vz, rollout kick, booster taper, tuck/reach
