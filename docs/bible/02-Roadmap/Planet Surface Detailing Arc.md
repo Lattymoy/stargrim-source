@@ -347,6 +347,14 @@ squash pulse + dust ring at the crossover; fully reversible).
   speed > 22 probes 12 units ahead along heading; drop > 7 fires doJump() (booster hop across
   deep sections; natural cooldown via air state). Constants Shalf/SFRAC mirrored rover.js <->
   surface-view: keep in sync.
+- **Bounding run (v14, Mac's design)**: the sprint is a chain of booster-assisted jump-strides.
+  SFRAC is run-dependent (0.52 - 0.14*run; flight 48% -> 62% of the cycle), the stride arc grows
+  into a ballistic hop (bob +140%, exponent 1.5 -> 1.0), swing lift +1.7, and the foot boosters
+  fire MINIMAL puffs (45% of jump fire) through each bound's dual-flight window (both legs in
+  swing -- computed in the lamp block, mirroring the SFRAC formula). The cadence lock mirrors the
+  run-dependent SFRAC; pinning proven 0.0000 drift at run 0/0.5/1. Walk -> bound is fully
+  speed-blended. THREE mirrored constants now live in both files: Shalf, SFRAC formula, run
+  threshold (38/26) -- keep in sync.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
