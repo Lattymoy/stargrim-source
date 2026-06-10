@@ -384,6 +384,12 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Camera v27 (3 zoom views + step shake)**: ZV eased per form (ship 1.0 / buggy 1.25 / bot
+  1.45, dt*2.5) at the PROJECTION level: projX/projY deltas, terrain RS/ZV + CTs/HS*ZV +
+  range/ZV, liftPx, composite sx2/sy2, shadow scale, SCl/SCb, dust r, ribbon w + spawn
+  inversion. Bot steps add slight horizontal camShX shake (amp 0.55+0.55run, decay dt*9) fed
+  to projX and the terrain x-map. NOTE for new draw code: any world->screen site must consume
+  ZV (and camShX if x-mapped) or it will detach under zoom.
 - **Ship v26 (glued burn / decoupled flight / no hitch)**: ribbon spawn moved to the RENDER
   pass (lampPos + shipTilt rotation about the sprite center + exact world inversion); lamp pose
   now mirrors the sprite pose (was missing ship attitude -- all emitters drifted in flight).
