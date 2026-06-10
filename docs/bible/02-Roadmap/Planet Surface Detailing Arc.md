@@ -384,6 +384,10 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Ship v25 (device notes)**: pitch -0.05 (was -0.17, tipped forward), bank sign negated at
+  SOURCE (inverted on device; all consumers flip together), screen tilt 0.22 (subtle), ribbon
+  spawn scaled by ROVER_SCALE + 0.88x depth (was raw model coords -- disconnected from the
+  bell). Dials: pitch trim, tilt factor, bank gain/clamp, ribbon width/life.
 - **Ship v24 (Mac's precise spec: flair + whole-ship tilt)**: static flame cone/glow decal
   DELETED -- the burn is the ribbon (fresh width 3.0+2.0t); lamp block = pilot light + navs
   only. Whole-sprite screen rotation into turns: tiltBuf (66px) pre-rotates roverBuf by
