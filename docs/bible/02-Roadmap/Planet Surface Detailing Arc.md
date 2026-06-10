@@ -384,6 +384,14 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Ship design pass (v18)**: flight ceiling 7.5 + min(11, speed*0.09) (~20 at cruise; diverges
+  from the editor bench by Mac's call). Tail/brake glows gained the missing lampLock factor (the
+  "back lights" -- they leaked on the ship AND mid-morph). buildShip connections: wing BRIDGE
+  panel (the outer panel had zero x-overlap with the inner -- a floating wing), nacelle pylons,
+  belt-blue leading-edge strake, MAKO chine stripes on the waist (donors hidden in the buggy,
+  same windows -- the editor inherits them). Banking clamp 0.55 / gain 0.30. Exhaust v2:
+  thrust-stretched 5-glow stack (x2.6 at full burn) + aft ember trail at speed. Dials: hover
+  formula, bank clamp/gain, stretch factor, trail rate.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
