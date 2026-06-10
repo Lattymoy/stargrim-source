@@ -1193,8 +1193,10 @@ export function buildWalker(C, pose) {
         const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
         return [v[0] / l, v[1] / l, v[2] / l];
       };
-      const carry = [1.4 + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy, side * 5.05, 6.0 + breath * 0.5 - tuckA * 0.5];
-      const carryDir = NRM([0.55, side * 0.12, -0.84]); // blade rakes down + forward of the trail
+      // the heavy drag-carry: hand at the hip, blade TRAILING low behind the
+      // bot with the tip hovering just off the ground (never through it)
+      const carry = [0.8 + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy, side * 5.1, 6.6 + breath * 0.5 - tuckA * 0.5];
+      const carryDir = NRM([-0.85, side * 0.2, -0.36]); // tip back + down: the drag (hovers off the deck)
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
         bladeDir = NRM(LP(ATK.dir, carryDir, ATK.cw));
@@ -1216,13 +1218,15 @@ export function buildWalker(C, pose) {
     box(elb[0] - 0.75, elb[0] + 0.85, elb[1] - 0.75, elb[1] + 0.75, elb[2] - 0.7, elb[2] + 0.7, C.gunD, C.frameD); // elbow pad
     obox(elb, hand, L(1.2, 1.95, wArms), L(1.4, 2.5, wArms), C.gun, C.gunD); // oversized forearm
     if (bladeDir && wArms > 0.999) {
-      // ── the GRIPPING HAND: the weapon is HELD, not welded. The forearm ends
-      // at a wrist block; the fist re-orients onto the GRIP AXIS and closes
-      // around the bar (knuckle wrap + finger plates + a thumb lock), with the
-      // pommel clearing below the hand and the guard clearing above - the bar
-      // visibly passes THROUGH the fist. The wrist break between forearm
-      // direction and blade direction is what sells the articulation. ──
-      const d3 = bladeDir;
+      // ── the GRIPPING HAND, modeled like an actual grip. The FIST belongs to
+      // the ARM (its mass continues the forearm line); the BAR CROSSES it. The
+      // grip sits in FRONT of the palm - offset off the wrist line, the way a
+      // handle sits across a real hand - with the pommel jutting out the pinky
+      // side, finger straps wrapped OVER the bar, and a thumb nub locking it
+      // toward the guard. The blade hangs from the HAND, never from the
+      // forearm's centerline, and a hard wrist-cock floor keeps the blade at
+      // least ~20 degrees off the forearm axis so no animation frame can ever
+      // collapse into a welded straight line. ──
       let fdx = hand[0] - elb[0],
         fdy = hand[1] - elb[1],
         fdz = hand[2] - elb[2];
@@ -1230,24 +1234,77 @@ export function buildWalker(C, pose) {
       fdx /= fdl;
       fdy /= fdl;
       fdz /= fdl;
-      // wrist block: caps the forearm on ITS axis (the joint the hand breaks from)
-      obox(hand, [hand[0] + fdx * 0.8, hand[1] + fdy * 0.8, hand[2] + fdz * 0.8], 1.55, 1.65, C.frameD, C.frameD);
-      const palm = [hand[0] + fdx * 1.05, hand[1] + fdy * 1.05, hand[2] + fdz * 1.05];
+      // wrist-cock floor: rotate the blade away from the forearm axis if the
+      // authored direction drifts too close to it
+      {
+        const MINCOS = 0.94; // ~20 degrees
+        const dt0 = bladeDir[0] * fdx + bladeDir[1] * fdy + bladeDir[2] * fdz;
+        if (Math.abs(dt0) > MINCOS) {
+          let px = bladeDir[0] - fdx * dt0,
+            py = bladeDir[1] - fdy * dt0,
+            pz = bladeDir[2] - fdz * dt0;
+          let pl = Math.hypot(px, py, pz);
+          if (pl < 1e-4) {
+            px = -fdz;
+            py = 0;
+            pz = fdx; // degenerate: pick any perpendicular in the sagittal plane
+            pl = Math.hypot(px, py, pz) || 1e-4;
+          }
+          px /= pl;
+          py /= pl;
+          pz /= pl;
+          const sgn = dt0 >= 0 ? 1 : -1;
+          const sinm = Math.sqrt(1 - MINCOS * MINCOS);
+          bladeDir = [
+            fdx * MINCOS * sgn + px * sinm,
+            fdy * MINCOS * sgn + py * sinm,
+            fdz * MINCOS * sgn + pz * sinm,
+          ];
+        }
+      }
+      const d3 = bladeDir;
+      // hand frame: lateral n = blade x forearm; palm-forward p = n x forearm
+      let nx = d3[1] * fdz - d3[2] * fdy,
+        ny = d3[2] * fdx - d3[0] * fdz,
+        nz = d3[0] * fdy - d3[1] * fdx;
+      const nl = Math.hypot(nx, ny, nz) || 1e-4;
+      nx /= nl;
+      ny /= nl;
+      nz /= nl;
+      let px2 = ny * fdz - nz * fdy,
+        py2 = nz * fdx - nx * fdz,
+        pz2 = nx * fdy - ny * fdx;
+      const pl2 = Math.hypot(px2, py2, pz2) || 1e-4;
+      px2 /= pl2;
+      py2 /= pl2;
+      pz2 /= pl2;
+      // keep palm-forward on the blade's side of the arm (the grip sits where the blade leaves)
+      if (px2 * d3[0] + py2 * d3[1] + pz2 * d3[2] < 0) {
+        px2 = -px2;
+        py2 = -py2;
+        pz2 = -pz2;
+      }
+      // wrist block caps the forearm; the fist mass CONTINUES THE ARM
+      obox(hand, [hand[0] + fdx * 0.7, hand[1] + fdy * 0.7, hand[2] + fdz * 0.7], 1.55, 1.65, C.frameD, C.frameD);
+      const palmC = [hand[0] + fdx * 1.5, hand[1] + fdy * 1.5, hand[2] + fdz * 1.5];
+      obox([palmC[0] - fdx * 0.85, palmC[1] - fdy * 0.85, palmC[2] - fdz * 0.85], [palmC[0] + fdx * 0.85, palmC[1] + fdy * 0.85, palmC[2] + fdz * 0.85], 2.15, 2.2, C.gunD, C.frameD);
+      // THE BAR CROSSES THE HAND: the grip point sits a half-fist in FRONT of the palm
+      const gripP = [palmC[0] + px2 * 1.0, palmC[1] + py2 * 1.0, palmC[2] + pz2 * 1.0];
       const at3 = (p, k) => [p[0] + d3[0] * k, p[1] + d3[1] * k, p[2] + d3[2] * k];
-      // edge-normal: perpendicular to the blade in its swing plane
-      let ex = -d3[2],
-        ez = d3[0];
-      const el2 = Math.hypot(ex, ez) || 1e-4;
-      ex /= el2;
-      ez /= el2;
-      // knuckle wrap: the closed fist, oriented ALONG THE GRIP
-      obox(at3(palm, -0.95), at3(palm, 0.95), 2.1, 2.2, C.gunD, C.frameD);
-      // finger plates: a proud ridge on the leading face (the wrapped fingers)
-      obox([palm[0] + ex * 1.05 - d3[0] * 0.8, palm[1] - d3[1] * 0.8, palm[2] + ez * 1.05 - d3[2] * 0.8], [palm[0] + ex * 1.05 + d3[0] * 0.8, palm[1] + d3[1] * 0.8, palm[2] + ez * 1.05 + d3[2] * 0.8], 1.5, 0.55, C.gun, C.gunD);
-      // thumb lock: a nub riding the inner top of the grip toward the guard
-      obox(at3([palm[0] - ex * 0.9, palm[1], palm[2] - ez * 0.9], 0.55), at3([palm[0] - ex * 0.7, palm[1], palm[2] - ez * 0.7], 1.25), 0.8, 0.8, C.gun, C.gunD);
-      walkerPose.fists[0] = palm; // the plume anchor rides the true hand
-      gripC = palm;
+      // finger straps: two bands wrapping from the fist face OVER the bar
+      for (const fk of [-0.55, 0.45])
+        obox(
+          [palmC[0] + px2 * 0.55 + d3[0] * fk, palmC[1] + py2 * 0.55 + d3[1] * fk, palmC[2] + pz2 * 0.55 + d3[2] * fk],
+          [gripP[0] + px2 * 0.45 + d3[0] * fk, gripP[1] + py2 * 0.45 + d3[1] * fk, gripP[2] + pz2 * 0.45 + d3[2] * fk],
+          1.1,
+          0.85,
+          C.gunD,
+          C.frameD,
+        );
+      // thumb: locks the bar from the guard side
+      obox(at3([palmC[0] + px2 * 0.5, palmC[1] + py2 * 0.5, palmC[2] + pz2 * 0.5], 0.9), at3(gripP, 1.05), 0.75, 0.75, C.gun, C.gunD);
+      walkerPose.fists[0] = palmC; // the plume anchor rides the true hand
+      gripC = gripP;
     } else if (wArms > 0.999) {
       // the fist continues the forearm's line through the wrist joint
       let fdx = hand[0] - elb[0],
