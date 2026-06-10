@@ -2266,7 +2266,15 @@
           const tt2 = Math.min(1, speed / 70);
           if (shipLock && tt2 > 0.15) {
             const nz = shipPose.nozzles[1] || [-18, 0, 3.2];
-            const tr = roverRotate({ heading: buggy.heading, pitch: 0, roll: buggy.bankS }, nz[0], nz[1], nz[2]);
+            // emission GLUED to the rendered bell: model coords scale by ROVER_SCALE on the
+            // sprite, so the world offset must too; spawn a touch inside the bell (x0.88) so
+            // the fresh end overlaps the hull tail
+            const tr = roverRotate(
+              { heading: buggy.heading, pitch: 0, roll: buggy.bankS },
+              nz[0] * 0.88 * ROVER_SCALE,
+              nz[1] * ROVER_SCALE,
+              nz[2] * ROVER_SCALE,
+            );
             jetTrail.push({
               x: buggy.x + tr[0],
               y: buggy.y + tr[1],
@@ -2326,7 +2334,9 @@
             const jm = Math.hypot(joy.x, joy.y);
             if (jm > 0.12) {
               const latDir = (-Math.sin(buggy.heading) * joy.x + Math.cos(buggy.heading) * joy.y) / jm;
-              if (Math.abs(latDir) > 0.06) bankTgt = Math.max(-0.6, Math.min(0.6, latDir * 3.2));
+              // sign: Mac's device call -- the lean was inverted; negated at the source so the
+              // screen tilt, 3D roll, and elevons all flip together
+              if (Math.abs(latDir) > 0.06) bankTgt = -Math.max(-0.6, Math.min(0.6, latDir * 3.2));
             }
           }
           buggy.bankS += (bankTgt - buggy.bankS) * Math.min(1, dt * 6);
@@ -2865,7 +2875,7 @@
         const postureK = (1 - 0.6 * buggy.morph) * (1 - 0.8 * buggy.morphS);
         const shipRoll = buggy.bankS;
         const shipPitch = isShip
-          ? -0.17 * shipP.thrust + Math.max(-0.12, Math.min(0.22, buggy.climbS || 0))
+          ? -0.05 * shipP.thrust + Math.max(-0.1, Math.min(0.14, buggy.climbS || 0))
           : 0;
         // kinetic morph attitude: rising at speed pitches chest-up; the fold dives nose-down
         const morphPitch =
@@ -3119,7 +3129,7 @@
           rbh = roverBuf.height;
         // ── WHOLE-SHIP TILT: banking rotates the ENTIRE sprite into the turn (screen-space).
         // The 3D roll dips the wings; this leans the whole machine. ──
-        const shipTilt = isShip ? buggy.bankS * 0.6 : 0;
+        const shipTilt = isShip ? buggy.bankS * 0.22 : 0; // subtle lean (Mac's call)
         if (Math.abs(shipTilt) > 0.015) {
           const rb = tiltBuf;
           rb.width = rb.width; // clear
