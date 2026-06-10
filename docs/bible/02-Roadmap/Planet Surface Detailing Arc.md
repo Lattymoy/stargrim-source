@@ -384,6 +384,12 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Ship v23 (PLAYTESTED -- the camera was the bug)**: camZ was boot-set once; at flight
+  altitude the (z - camZ) projection term pinned the ship to the top screen edge (look-ahead
+  vy*0.35 compounded it). FIX: camZ tracks -- ground under the vehicle when driving (jumps keep
+  their arc), the ship itself when flying (dt*2.4); flight lookK 0.22. METHODOLOGY: feel work
+  is verified by RECORDED PLAY SESSIONS through the real joystick, watched as frame strips --
+  asserted numbers passed twice while the ship was literally offscreen. Playtest, then ship.
 - **Ship v22 (tilt WORKS + trail redesigned)**: bank = saturating gain on stick-direction
   (latDir * 3.2, clamp 0.6, deadband 0.06) -- numeric trace proved heading chases the stick in
   ~0.3s so NO proportional signal can exceed ~0.25 in real play; saturation is the arcade
