@@ -217,8 +217,6 @@
     <div class="varrow gravrow" id="gravrow"></div>
     <div class="varrow" id="varrow"></div>
     <div class="btnrow">
-      <button id="jumpBtn">JUMP ⤒</button>
-      <button id="morphBtn">MORPH ⇄</button>
       <button id="nextBtn">NEXT PLANET ▷</button>
       <button id="seedBtn">RESEED ⟳</button>
     </div>
@@ -2028,11 +2026,11 @@
         }
         buggy.airAnim += ((buggy.air ? 1 : 0) - buggy.airAnim) * Math.min(1, dt * 9);
         const walker = buggy.morph > 0.5;
-        // the walker moves with WEIGHT: it builds into the stride and eases out of it (momentum,
-        // not chirp-stops), still surer-footed than wheels but never twitchy
-        const ACCEL = walker ? 290 : 280,
+        // the walker drives ARCADE (Mac's call): sharp acceleration in, quick stop out --
+        // responsive over weighty. The gait animations carry the sense of mass instead.
+        const ACCEL = walker ? 560 : 280,
           MAX = walker ? 72 : 150,
-          FRIC = walker ? 3.6 : 2.6;
+          FRIC = walker ? 7.0 : 2.6;
         // molten lava (crater lake or river trench) gives the wheels poor grip: reduced traction
         // and heavy drag, so you move slowly through it but can still crawl out (never stuck).
         let lavaUnder = 0;
@@ -2256,7 +2254,7 @@
           // ── CADENCE LOCK (no foot sliding): the phase rate is DERIVED from the stride.
           // Stance covers 2*halfStride model units over SFRAC of the cycle; advancing the phase
           // at speed/D with D = halfStride/(SFRAC*PI) makes the planted foot's world position
-          // stationary by construction. Constants mirror buildWalker (Shalf, SFRAC 0.62).
+          // stationary by construction. Constants mirror buildWalker (Shalf, SFRAC formula).
           const movKc = Math.min(1, speed / 30);
           const halfStride = (5.3 + 1.0 * runK) * movKc; // mirrors buildWalker Shalf
           const cadD = Math.max(0.8, halfStride / ((0.52 - 0.14 * runK) * Math.PI)); // mirrors SFRAC formula
@@ -2958,27 +2956,11 @@
           // riding the live animated joints. Ascent thrust tapers with vz; a RETRO-BURN re-fires
           // to brake hard landings; after cutoff the soles hold a fading heat glow.
           const boost = isWalker && buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
-          // BOUNDING RUN assist: during the sprint's dual-flight window (both feet off the
-          // ground between plants) the foot boosters fire MINIMAL puffs -- a stride-assist, not
-          // a jump burn. Mirrors the model's SFRAC formula.
-          let bound = 0;
-          {
-            const spdB = Math.hypot(buggy.vx, buggy.vy);
-            const runB = Math.max(0, Math.min(1, (spdB - 38) / 26));
-            if (isWalker && !buggy.air && runB > 0.25) {
-              const SFb = 0.52 - 0.14 * runB;
-              const TAUb = Math.PI * 2;
-              const fnb = (((buggy.walkPh % TAUb) + TAUb) % TAUb) / TAUb;
-              const aSt = fnb < SFb,
-                bSt = (fnb + 0.5) % 1 < SFb;
-              if (!aSt && !bSt) bound = runB; // dual-flight: both legs in swing
-            }
-          }
           const retroR =
             isWalker && buggy.air && buggy.vz < -11 && liftPx < 16 * T_HS
               ? Math.min(1, (-buggy.vz - 8) / 16)
               : 0;
-          const fire = Math.max(boost, retroR * 0.95, bound * 0.45);
+          const fire = Math.max(boost, retroR * 0.95);
           const plume = (bx, by, len, w, a) => {
             // a stacked falloff column: white-hot core -> orange -> deep orange tail
             const flick = 0.85 + Math.random() * 0.3; // living flame flicker
@@ -3095,21 +3077,47 @@
         joy.x = 0;
         joy.y = 0;
       }
+      // gesture layer: every touch is tracked for SWIPE-DOWN = MORPH; the FIRST finger owns
+      // the joystick (later touches no longer steal it), and only the joystick finger's end
+      // releases the stick (a second-finger swipe never kills movement)
+      const swipes = new Map();
+      function flickCheck(id, x, y) {
+        const sw = swipes.get(id);
+        swipes.delete(id);
+        if (!sw) return;
+        const dtl = performance.now() - sw.t0,
+          dy = y - sw.y0,
+          dx = x - sw.x0;
+        if (dtl < 300 && dy > 55 && Math.abs(dy) > 1.8 * Math.abs(dx)) doMorph();
+      }
       cv.addEventListener('touchstart', (e) => {
-        const tt = e.changedTouches[0];
-        jdown(tt.identifier, tt.clientX, tt.clientY);
+        for (const tt of e.changedTouches) {
+          swipes.set(tt.identifier, { x0: tt.clientX, y0: tt.clientY, t0: performance.now() });
+          if (touchId === null) jdown(tt.identifier, tt.clientX, tt.clientY);
+        }
       });
       cv.addEventListener('touchmove', (e) => {
         for (const tt of e.changedTouches)
           if (tt.identifier === touchId) jmove(tt.clientX, tt.clientY);
         e.preventDefault();
       });
-      cv.addEventListener('touchend', jup);
-      cv.addEventListener('mousedown', (e) => jdown(-1, e.clientX, e.clientY));
+      cv.addEventListener('touchend', (e) => {
+        for (const tt of e.changedTouches) {
+          flickCheck(tt.identifier, tt.clientX, tt.clientY);
+          if (tt.identifier === touchId) jup();
+        }
+      });
+      cv.addEventListener('mousedown', (e) => {
+        swipes.set(-1, { x0: e.clientX, y0: e.clientY, t0: performance.now() });
+        jdown(-1, e.clientX, e.clientY);
+      });
       cv.addEventListener('mousemove', (e) => {
         if (touchId === -1) jmove(e.clientX, e.clientY);
       });
-      cv.addEventListener('mouseup', jup);
+      cv.addEventListener('mouseup', (e) => {
+        flickCheck(-1, e.clientX, e.clientY);
+        jup();
+      });
       window.addEventListener('keydown', (e) => {
         const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
           e.key
@@ -3186,9 +3194,8 @@
         }
       }
 
-      // pointerdown, NOT click: mobile browsers do not synthesise click for a SECOND touch while
-      // the joystick finger is down on the canvas -- which is exactly when you morph mid-drive.
-      document.getElementById('morphBtn').onpointerdown = () => {
+      // morph is a GESTURE now (swipe down anywhere); doMorph carries the kinetic logic
+      function doMorph() {
         buggy.form = 1 - buggy.form; // the easing + burst lives in the update step
         buggy.wasAir = true; // break the track ribbon at the transformation point
         // kinetic morph: transforming at speed turns the change into a MOVE. Rising: the rolling
@@ -3204,7 +3211,7 @@
             buggy.rollBoost = true;
           }
         }
-      };
+      }
       document.getElementById('nextBtn').onclick = () => {
         planetIdx = (planetIdx + 1) % PLANETS.length;
         variantIdx = 0; // each surface starts on its locked look
@@ -3221,6 +3228,7 @@
       };
       function doJump() {
         if (!buggy.air) {
+          window.__jumps++; // jump instrumentation (kept from the old button handler)
           buggy.air = true;
           buggy.vz = JUMP_V;
           buggy.sq = 0.12;
@@ -3267,15 +3275,7 @@
         }
         camBobV += 3;
       }
-      document.getElementById('jumpBtn').onpointerdown = () => {
-        window.__jumps++;
-        doJump();
-      };
       window.addEventListener('keydown', (e) => {
-        if (e.key === ' ') {
-          e.preventDefault();
-          doJump();
-        }
       });
 
       function resize() {
