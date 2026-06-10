@@ -119,7 +119,7 @@ const close = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
   assert(worst < legacyCap, 'gait envelope: still inside the legacy clamp', `${worst.toFixed(3)}`);
   // the armed carry stance itself sits well inside the cap: the limit only
   // ever engages on swing extremes and over-asked editor dials
-  const carryD = Math.hypot(1.6 - 0.2, 7.2 - 12.7);
+  const carryD = Math.hypot(2.5 - 0.2, 7.5 - 12.7); // MIRROR Mac's locked carry
   assert(
     carryD < reachCap * 0.95,
     'upright carry: hand target well inside the cap',
@@ -157,7 +157,7 @@ function sampleOld(seq, at) {
   return { pos: [lv(1), lv(2), lv(3)], cw: lv(12) };
 }
 const N = 4000;
-const CARRY = [1.6, 5.15, 7.2]; // MIRROR rover.js default carry hand point
+const CARRY = [2.5, 5.15, 7.5]; // MIRROR rover.js default carry hand point (Mac's lock)
 const compose = (f) => {
   const cw = f.cw == null ? 0 : Math.max(0, Math.min(1, f.cw));
   return [
@@ -183,9 +183,14 @@ for (let seq = 0; seq < 4; seq++) {
   // endpoints: exact carry identity both ends
   for (const t of [0, 1]) {
     const f = sampleAttack(seq, t);
+    // the endpoints ARE the default carry point: the pos channel splines
+    // through real space end to end (cw=1 still hands the seam to the live
+    // carry exactly)
     assert(
-      close(f.pos[0], 0, 1e-6) && close(f.pos[1], 0, 1e-6) && close(f.pos[2], 0, 1e-6),
-      `track ${seq}: pos returns to the carry at t=${t}`,
+      close(f.pos[0], CARRY[0], 1e-6) &&
+        close(f.pos[1], CARRY[1], 1e-6) &&
+        close(f.pos[2], CARRY[2], 1e-6),
+      `track ${seq}: pos ends ON the carry point at t=${t}`,
     );
     assert(close(f.cw, 1, 1e-6), `track ${seq}: cw=1 at t=${t}`);
     // at the endpoints dir is degenerate BY CONTRACT (cw=1: buildWalker hands
@@ -204,21 +209,43 @@ for (let seq = 0; seq < 4; seq++) {
   const vOld = speeds(sampleOld, seq);
   const maxNew = Math.max(...vNew);
   const maxOld = Math.max(...vOld);
-  // at every interior key the spline keeps real velocity; the old sampler dies
+  // interior keys split by physics: a FLOW key (motion continues through it)
+  // must never stall -- that was the smoothstep bug, and the old sampler is
+  // run alongside as the failing proof. A REVERSAL APEX (most pos channels
+  // flip sign: the top of a wind-up, the bottom of a plant) CHECKS like a
+  // real swing's anticipation beat -- asserted to recover, never to fly.
   for (let k = 1; k < TK.length - 1; k++) {
     const ti = Math.round(TK[k][0] * N);
     const local = (v) => Math.min(...v.slice(Math.max(0, ti - 2), ti + 2));
-    assert(
-      local(vNew) > 0.04 * maxNew,
-      `track ${seq}: live velocity through key t=${TK[k][0]}`,
-      `${local(vNew).toFixed(2)} vs max ${maxNew.toFixed(1)}`,
-    );
-    // the proof: the smoothstep sampler stalls (<0.5% of max) at the same key
-    assert(
-      local(vOld) < 0.005 * maxOld,
-      `track ${seq}: old sampler proven to dead-stop at key t=${TK[k][0]}`,
-      `${local(vOld).toFixed(3)}`,
-    );
+    let flips = 0;
+    for (let c = 1; c < 4; c++) {
+      const s0 = TK[k][c] - TK[k - 1][c],
+        s1 = TK[k + 1][c] - TK[k][c];
+      if (s0 * s1 < 0) flips++;
+    }
+    if (flips >= 2) {
+      // reversal apex: the check must RECOVER within a beat on both sides
+      const lo = Math.max(0, ti - Math.round(0.04 * N));
+      const hi = Math.min(vNew.length, ti + Math.round(0.04 * N));
+      const recover = Math.max(...vNew.slice(lo, hi));
+      assert(
+        recover > 0.15 * maxNew,
+        `track ${seq}: apex check at key t=${TK[k][0]} recovers within a beat`,
+        `${recover.toFixed(1)} vs max ${maxNew.toFixed(1)}`,
+      );
+    } else {
+      assert(
+        local(vNew) > 0.04 * maxNew,
+        `track ${seq}: live velocity through flow key t=${TK[k][0]}`,
+        `${local(vNew).toFixed(2)} vs max ${maxNew.toFixed(1)}`,
+      );
+      // the proof: the smoothstep sampler stalls (<0.5% of max) at the same key
+      assert(
+        local(vOld) < 0.005 * maxOld,
+        `track ${seq}: old sampler proven to dead-stop at flow key t=${TK[k][0]}`,
+        `${local(vOld).toFixed(3)}`,
+      );
+    }
   }
   // peak hand speed lands in the strike window
   const peakT = (vNew.indexOf(maxNew) + 1) / N;
@@ -230,7 +257,7 @@ for (let seq = 0; seq < 4; seq++) {
   // every sampled frame: cw bounded; ik2 under the cap keeps both bone lengths
   // exact in the x,z plane and the elbow off-lock (solver integrity)
   const sh = [0.2, 4.2, 12.7];
-  const carry = [1.6, 5.15, 7.2];
+  const carry = [2.5, 5.15, 7.5]; // MIRROR Mac's locked carry
   let cwOk = true,
     bonesOk = true,
     minOff = Infinity;
@@ -273,6 +300,34 @@ for (let seq = 0; seq < 4; seq++) {
     const off = 180 - (Math.acos(Math.max(-1, Math.min(1, cosE))) * 180) / Math.PI;
     if (off < minOffLive) minOffLive = off;
   }
+  let lockstep = true;
+  let worstAsk = 0;
+  let worstBlendOver = 0;
+  for (let i = 0; i <= N; i++) {
+    const f = sampleAttack(seq, i / N);
+    if (f.cw >= 0.6) continue;
+    const hx = f.pos[0] + (carry[0] - f.pos[0]) * f.cw;
+    const hz = f.pos[2] + (carry[2] - f.pos[2]) * f.cw;
+    // MIRROR rover.js shoulder: bob carries (breath - dip), worst breath +0.22
+    // raises it; the wind-up coil rides (1 - cw) and dies at the seam
+    const shz = 12.7 + 0.22 - f.dip + 1.1 * Math.max(0, -f.lunge) * (1 - f.cw);
+    const cap = 6.5 * (ATK_ARM_STRETCH + (ARM_MAX_STRETCH - ATK_ARM_STRETCH) * f.cw);
+    const ask = Math.hypot(hx - 0.2, hz - shz);
+    if (f.cw < 0.25) {
+      if (ask > worstAsk) worstAsk = ask;
+      if (ask > cap) lockstep = false;
+    } else if (ask - cap > worstBlendOver) worstBlendOver = ask - cap;
+  }
+  assert(
+    lockstep,
+    `track ${seq}: LOCKSTEP -- the live cut never asks past the arm (clamp stays dormant)`,
+    `worst ask ${worstAsk.toFixed(2)}`,
+  );
+  assert(
+    worstBlendOver <= 0.5,
+    `track ${seq}: blend-seam clamp work stays sub-perceptual (<= 0.5)`,
+    `worst over ${worstBlendOver.toFixed(2)}`,
+  );
   assert(
     minOffLive > 30,
     `track ${seq}: the live cut keeps a deep elbow bend (the attack cap)`,
@@ -317,7 +372,7 @@ for (let seq = 0; seq < 4; seq++) {
     `fwd ${(idle.tip[0] - idle.palm[0]).toFixed(1)} vs rise ${rise.toFixed(1)}`,
   );
   assert(idle.tip[0] >= idle.palm[0] - 1, 'carry lock: the blade never trails BEHIND the hand');
-  // the wrist-drag seam: t=0 with a live atk equals the idle carry exactly
+  // the swing seam: t=0 with a live atk equals the idle carry exactly
   const seam = at({ seq: 1, t: 0 });
   const seamErr = Math.hypot(
     seam.tip[0] - idle.tip[0],
@@ -341,8 +396,34 @@ for (let seq = 0; seq < 4; seq++) {
   }
   assert(
     minLen > 10 && maxLen < 17,
-    'wrist drag: blade span stays true across the whole swing',
+    'rigid grip: blade span stays true across the whole swing',
     `span ${minLen.toFixed(1)}..${maxLen.toFixed(1)}`,
+  );
+  // RIGID GRIP: the rendered tip direction agrees with the blended authored
+  // direction frame by frame (the wrist floor may cock it slightly, never flip it)
+  const NRM3 = (v) => {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  };
+  const CD = NRM3([0.3244, 0.1873, 0.9272]); // MIRROR the default carryDir, right side
+  let minDot = 1;
+  for (let i = 8; i <= 152; i++) {
+    const t = i / 160;
+    const f = at({ seq: 1, t });
+    const fr = sampleAttack(1, t);
+    const want = NRM3([
+      fr.dir[0] + (CD[0] - fr.dir[0]) * fr.cw,
+      fr.dir[1] + (CD[1] - fr.dir[1]) * fr.cw,
+      fr.dir[2] + (CD[2] - fr.dir[2]) * fr.cw,
+    ]);
+    const got = NRM3([f.tip[0] - f.palm[0], f.tip[1] - f.palm[1], f.tip[2] - f.palm[2]]);
+    const dot = got[0] * want[0] + got[1] * want[1] + got[2] * want[2];
+    if (dot < minDot) minDot = dot;
+  }
+  assert(
+    minDot > 0.88,
+    'rigid grip: rendered blade tracks the authored direction',
+    `min dot ${minDot.toFixed(3)}`,
   );
   // off-arm counterbalance: at the cross-slash strike the free hand has swept
   // BACK off its guard while the body lunges in

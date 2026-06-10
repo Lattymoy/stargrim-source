@@ -808,40 +808,40 @@ export const ATK_ARM_STRETCH = 0.935;
 const ATK_TRACKS = [
   [
     // RISING CUT: load low-back behind the hip, whip up + through, carry over
-    [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-    [0.34, -3.2, 5.6, 3.6, -0.5, 0.15, -0.85, 0.4, -0.24, -0.02, 0.5, -0.4, 0],
-    [0.48, 3.6, 4.4, 7.2, 0.74, 0.0, 0.67, 1.0, 0.1, -0.05, -0.1, 0.8, 0],
-    [0.6, 6.6, 2.8, 13.0, 0.55, -0.2, 0.81, 0.9, 0.3, -0.07, -0.35, 1.1, 0],
+    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.34, -1.77, 5.6, 7.4, -0.5, 0.15, -0.85, 0.4, -0.24, -0.02, 0.5, -0.4, 0],
+    [0.48, 3.11, 4.4, 8.01, 0.74, 0, 0.67, 1, 0.1, -0.05, 0.5, 1.15, 0],
+    [0.6, 5.8, 2.8, 13.01, 0.55, -0.2, 0.81, 0.9, 0.3, -0.07, -0.35, 1.66, 0],
     [0.8, 4.0, 2.2, 13.6, 0.2, -0.3, 0.93, 0.4, 0.16, -0.03, -0.1, 0.5, 0.3],
-    [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
   ],
   [
     // CROSS SLASH: coil high outside, whip flat ACROSS the body, wrap around
-    [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
     [0.32, 2.6, 7.6, 10.6, 0.45, 0.85, 0.27, 0.45, -0.32, -0.03, 0.3, -0.3, 0],
-    [0.45, 6.6, 1.2, 9.4, 0.95, 0.05, 0.0, 1.0, 0.16, 0.07, 0.4, 1.7, 0],
-    [0.57, 4.6, -4.8, 8.6, 0.45, -0.86, -0.1, 0.85, 0.4, 0.07, 0.35, 1.4, 0],
+    [0.45, 5.3, 1.2, 9.99, 0.95, 0.05, 0, 1, 0.16, 0.07, 0.87, 2.6, 0],
+    [0.57, 4.46, -4.8, 8.72, 0.45, -0.86, -0.1, 0.85, 0.4, 0.07, 0.35, 1.4, 0],
     [0.76, 1.6, -5.6, 8.0, 0.1, -0.95, -0.14, 0.35, 0.26, 0.03, 0.15, 0.6, 0.3],
-    [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
   ],
   [
     // OVERHEAD CRASH (the finisher): a slow tall raise arched back, THE
     // DROP through the target line, a planted shudder, then the rise
-    [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
     [0.4, -1.0, 4.5, 15.0, 0.1, 0, 0.99, 0.7, -0.07, -0.11, -0.5, -0.5, 0],
-    [0.55, 7.4, 4.0, 2.8, 0.8, 0, -0.6, 1.25, 0.1, 0.15, 1.5, 2.3, 0],
-    [0.7, 7.6, 4.0, 2.5, 0.82, 0, -0.57, 0.7, 0.08, 0.13, 1.3, 2.2, 0],
-    [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.55, 3.84, 4, 6.95, 0.8, 0, -0.6, 1.25, 0.1, 0.15, 2.1, 3.2, 0],
+    [0.7, 3.78, 4, 7.09, 0.82, 0, -0.57, 0.7, 0.08, 0.13, 1.9, 3.1, 0],
+    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
   ],
   [
     // NOVA: the charge raise (body tall, edge burning past white), an apex
     // breath, THE PLANT (the deepest dip in the kit), a low hold, the rise
-    [0.0, 0, 0, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 1],
+    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.3, 0, 0, 0, 0, 1],
     [0.5, 0.9, 4.2, 16.2, 0.04, 0, 1, 1.35, 0, -0.09, -0.65, -0.3, 0],
     [0.58, 0.9, 4.2, 16.4, 0.02, 0, 1, 1.4, 0, -0.1, -0.7, -0.3, 0],
-    [0.7, 5.0, 4.1, 1.0, 0.25, 0, -0.97, 1.0, 0, 0.2, 1.9, 1.6, 0],
-    [0.88, 5.0, 4.1, 0.9, 0.27, 0, -0.96, 0.5, 0, 0.16, 1.6, 1.2, 0],
-    [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.7, 2.66, 4.1, 5.77, 0.25, 0, -0.97, 1, 0, 0.2, 2.5, 2.5, 0],
+    [0.88, 2.58, 4.1, 6.03, 0.27, 0, -0.96, 0.5, 0, 0.16, 2.2, 2.1, 0],
+    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
   ],
 ];
 // ── the SWING SPLINE: non-uniform Catmull-Rom through every track channel ──
@@ -862,6 +862,18 @@ const ATK_SPLINES = ATK_TRACKS.map((TK) => {
     if (i > 0 && i < n - 1) {
       const dt = TK[i + 1][0] - TK[i - 1][0] || 1e-4;
       for (let c = 1; c < 13; c++) m[c] = (TK[i + 1][c] - TK[i - 1][c]) / dt;
+      // HAND-PATH bound (channels 1-3 only): where a pos channel REVERSES at
+      // a key, damp its tangent hard -- the hand checks at the apex of a
+      // wind-up the way a real swing does, and the spline can never balloon
+      // the hand past the keyed (in-reach) extent. Same-direction keys keep
+      // full speed; the body channels (glow/yaw/pitch/dip/lunge) keep their
+      // whole carry-past. This is what keeps the arm in LOCKSTEP with the
+      // blade: the IK clamp stays dormant through the entire choreography.
+      for (let c = 1; c < 4; c++) {
+        const s0 = TK[i][c] - TK[i - 1][c],
+          s1 = TK[i + 1][c] - TK[i][c];
+        if (s0 * s1 < 0) m[c] *= 0.25;
+      }
     }
     tans.push(m);
   }
@@ -1379,9 +1391,14 @@ export function buildWalker(C, pose) {
     const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.65) * (1.6 + 0.9 * runW) * gm;
     const tuckA = Math.max(0, -Math.sin(pha)) * 0.5 * gm; // and tuck low on the back-swing
     // the weapon-side shoulder COILS on the wind-up (wind-up keys carry
-    // negative lunge): it rises as the body loads, drops through the release
+    // negative lunge): it rises as the body loads, drops through the release.
+    // Gated by (1 - cw): the coil belongs to the LOADED wind-up -- at the
+    // carry seam it dies, so the shoulder never lifts away from a hand that
+    // is still at rest (the entry-blend overreach transient).
     const coil =
-      ATK && pose.weapon === 'greatsword' && side > 0 ? Math.max(0, -ATK.lunge) * 1.1 : 0;
+      ATK && pose.weapon === 'greatsword' && side > 0
+        ? Math.max(0, -ATK.lunge) * 1.1 * (1 - ATK.cw)
+        : 0;
     const shD = [0.2, side * 4.2, 12.7 + bob + coil];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
     const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
@@ -1439,12 +1456,10 @@ export function buildWalker(C, pose) {
       );
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
-        // WRIST DRAG (follow-through overlap): the blade's direction samples
-        // the swing a beat BEHIND the hand, so the tip lags the wrist into a
-        // cut and whips through after it -- the secondary-motion read that
-        // sells weight. The hand's own cw keeps the seam carry-true.
-        const ATKd = sampleAttack(pose.atk.seq, (pose.atk.t == null ? 0 : pose.atk.t) - 0.035);
-        bladeDir = NRM(LP(ATKd.dir, carryDir, ATK.cw));
+        // the blade is RIGIDLY GRIPPED: its direction is this frame's
+        // choreography, never a lagged sample -- a held sword cannot trail
+        // its own wrist. The follow-through read belongs to the smear.
+        bladeDir = NRM(LP(ATK.dir, carryDir, ATK.cw));
         bladeGlow = ATK.glow;
       } else {
         handD = carry;
