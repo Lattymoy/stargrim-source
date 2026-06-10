@@ -263,7 +263,7 @@
       //   dmg:  damage per hit (finisher carries the string)
       //   spd:  stick movement speed (world units/sec)
       const FORM_COMBAT = [
-        { name: 'BUGGY', ring: 46, cd: [0.24, 0.24, 0.55], dmg: [5, 5, 13], spd: 64 }, // kiting form
+        { name: 'BUGGY', ring: 0, cd: [0.24, 0.24, 0.55], dmg: [0, 0, 0], spd: 64 }, // UNARMED: pure mobility, the disengage form
         { name: 'BOT', ring: 26, cd: [0.3, 0.3, 0.62], dmg: [9, 9, 24], spd: 38 }, // brawler
         { name: 'SHIP', ring: 78, cd: [0.5, 0.5, 0.95], dmg: [12, 12, 30], spd: 52 }, // artillery
       ];
@@ -360,6 +360,7 @@
       };
       $('bSmash').onclick = () => {
         if (st.cdg < 1 || !st.combat) return;
+        if (combatProfile().ring <= 5) return; // unarmed buggy can't spend the charge
         // Coup de Grace: a radial blast well past the ring; everything caught
         // takes the big hit and is FLUNG (the DQ smash). Charge resets.
         const P = combatProfile();
@@ -775,12 +776,14 @@
         const w2s = (px, py) => [cx + (px - st.wx) * SC, groundY + (py - st.wy) * SC * 0.7];
         if (st.combat) {
           const P = combatProfile();
+          const armed = P.ring > 5; // the buggy carries no weapons: no ring, no fire
           // THE RING (the DQ attack range): an ellipse on the ground plane.
           // Bright + ticking while firing; dim while moving (fire is held);
           // dark mid-morph (the forms power down through a transformation).
           const firing = !st.moving && !morphing() && st.strCd > 0;
-          const can = !st.moving && !morphing();
+          const can = armed && !st.moving && !morphing();
           ctx.save();
+          if (!armed) ctx.globalAlpha = 0;
           ctx.lineWidth = firing ? 2 : 1.5;
           ctx.strokeStyle = morphing()
             ? 'rgba(80,95,110,0.25)'
@@ -1017,13 +1020,15 @@
             st.hitsTaken +
             ' form=' +
             (st.form === 2 ? 'SHIP' : st.form === 1 ? 'BOT' : 'BUGGY') +
-            (st.moving
-              ? ' MOVING (fire held)'
-              : morphing()
-                ? ' MORPHING (fire held)'
-                : st.inRange
-                  ? ' FIRING'
-                  : ' HOLDING (no target in ring)')
+            (combatProfile().ring <= 5
+              ? ' UNARMED (mobility form)'
+              : st.moving
+                ? ' MOVING (fire held)'
+                : morphing()
+                  ? ' MORPHING (fire held)'
+                  : st.inRange
+                    ? ' FIRING'
+                    : ' HOLDING (no target in ring)')
           : 'mBot=' +
             fmt(st.m) +
             ' mShip=' +
