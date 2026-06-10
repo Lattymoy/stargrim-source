@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Greatsword: impact feedback + the joint pass</title>
+    <style>
+      body {
+        background: #0a0c10;
+        color: #cfe3ee;
+        font-family: monospace;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      img {
+        width: 100%;
+        border: 1px solid #1c2630;
+        border-radius: 6px;
+        margin: 8px 0;
+      }
+      h2 {
+        color: #7de8f3;
+        font-size: 14px;
+        letter-spacing: 0.1em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>GREATSWORD: impact feedback + the whole-body joint pass</h1>
+    <p>
+      Left = before (e321cb3). Right = after. Mac's locked carry (pitch 68 / yaw 30, hand 2.5 / 7.5)
+      is now the default. The strike feel package: a fading BLADE SMEAR ribbon through the cut,
+      HITSTOP that hangs the world on a landed hit (heavier on the finisher, heaviest on the nova),
+      IMPACT SHAKE, and plasma contact bursts distinct from the amber death pop. The joint pass: the
+      head turns INTO the cut, the weapon-side shoulder coils on the wind-up, the free arm
+      counterbalances the lunge, the blade direction drags a beat behind the wrist (follow-through
+      overlap), and the weapon arm's IK tightens mid-swing (ATK cap 0.935) so a strike reads through
+      lunge + blade, never a hyper-reached arm. View: heading 270, zoom 7.0, sun 50.
+    </p>
+    <h2>01 — THE CARRY (Mac's locked numbers adopted as defaults)</h2>
+    <img src="01-carry-lock.png" />
+    <h2>
+      02 — THE STRIKE (before: bare swing, reached arm / after: smear + bent arm + the body
+      committing)
+    </h2>
+    <img src="02-strike-before-after.png" />
+    <h2>
+      03 — THE FEEDBACK STRING (after): rising-cut smear fan, overhead drop wedge, contact sparks,
+      the low wipe
+    </h2>
+    <img src="03-smear-sparks-string.png" />
+  </body>
+</html>

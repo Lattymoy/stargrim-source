@@ -237,19 +237,19 @@
           <div class="grp-h">GREATSWORD CARRY <small>bot + sword only</small></div>
           <div class="sl">
             <label><span>CARRY PITCH (blade up/down)</span><b id="vCp">58°</b></label>
-            <input id="sCp" type="range" min="-80" max="85" value="75" />
+            <input id="sCp" type="range" min="-80" max="85" value="68" />
           </div>
           <div class="sl">
             <label><span>CARRY YAW (fwd 0° / out 90° / back 180°)</span><b id="vCy">160°</b></label>
-            <input id="sCy" type="range" min="-180" max="180" value="20" />
+            <input id="sCy" type="range" min="-180" max="180" value="30" />
           </div>
           <div class="sl">
             <label><span>HAND FWD/BACK</span><b id="vHx">1.6</b></label>
-            <input id="sHx" type="range" min="-30" max="60" value="16" />
+            <input id="sHx" type="range" min="-30" max="60" value="25" />
           </div>
           <div class="sl">
             <label><span>HAND HEIGHT</span><b id="vHz">7.2</b></label>
-            <input id="sHz" type="range" min="40" max="120" value="72" />
+            <input id="sHz" type="range" min="40" max="120" value="75" />
           </div>
         </div>
       </div>
@@ -331,6 +331,8 @@
         atkAnim: null, // live swing { seq, t, dur }
         novaLock: 0, // movement lock through the nova
         pendingHits: [], // strike-frame damage [{d, dmg, at, heavy}]
+        hitstop: 0, // impact freeze: world time crawls while > 0 (the hit LANDS)
+        shakeAmp: 0, // impact camera shake amplitude (px), exp decay
         novaRing: 0, // expanding nova shock ring (0 = off, else 0..1)
         flashT: 0, // smash flash
         hurtT: 0, // player-hit red blink
@@ -338,7 +340,8 @@
         airAnim: 0,
         scroll: 0, // treadmill ground offset (model units)
       };
-      const sparks = []; // {x, y, vx, vy, life} screen-space seam sparks
+      const sparks = []; // {x, y, vx, vy, life, c?, sz?} screen-space sparks (seam + impact)
+      const trail = []; // blade smear ribbon: {tx,ty,bx,by,g,age} screen-space samples
       const drones = []; // {x, y, hp, maxHp, kind:'dummy'|'orbit'|'shooter', a, fireT, respT}
       const bolts = []; // enemy bolts {x, y, vx, vy}
       const tracers = []; // attack visuals {x0,y0,x1,y1,life,heavy}
@@ -533,10 +536,10 @@
       $('sHead').oninput = (e) => (st.headingDeg = +e.target.value);
       $('sZoom').oninput = (e) => (st.zoom = +e.target.value / 10);
       $('sSun').oninput = (e) => (st.sunDeg = +e.target.value);
-      st.carryPitch = 75; // the upright on-guard carry: blade UP beside the shoulder
-      st.carryYaw = 20; // slight forward cant -- never trailing behind
-      st.handX = 1.6;
-      st.handZ = 7.2;
+      st.carryPitch = 68; // MAC'S LOCK (2026-06-10): the upright carry, eye-tuned
+      st.carryYaw = 30; // MAC'S LOCK: slight forward cant -- never trailing behind
+      st.handX = 2.5; // MAC'S LOCK
+      st.handZ = 7.5; // MAC'S LOCK
       $('sCp').oninput = (e) => (st.carryPitch = +e.target.value);
       $('sCy').oninput = (e) => (st.carryYaw = +e.target.value);
       $('sHx').oninput = (e) => (st.handX = +e.target.value / 10);
@@ -599,6 +602,13 @@
       function frame(now) {
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
+        // HITSTOP: while the timer runs, WORLD time (swings, drones, bolts,
+        // strike timers, the smear's fade) crawls to 7% -- the frame hangs on
+        // the hit. Real time keeps decaying the timer and the camera shake.
+        const sdt = st.hitstop > 0 ? dt * 0.07 : dt;
+        if (st.hitstop > 0) st.hitstop -= dt;
+        if (st.shakeAmp > 0.01) st.shakeAmp *= Math.exp(-dt * 13);
+        else st.shakeAmp = 0;
         const tSec = now / 1000;
 
         // transformation ease: each axis runs toward its target (unless pinned).
@@ -658,19 +668,21 @@
         // ── weapon swing clock: the anim plays over its window; STRIKE-FRAME
         // damage lands when the blade does (pending hits), not at fire time ──
         if (st.atkAnim) {
-          st.atkAnim.t += dt / st.atkAnim.dur;
+          st.atkAnim.t += sdt / st.atkAnim.dur;
           if (st.atkAnim.t >= 1) st.atkAnim = null;
         }
-        if (st.novaLock > 0) st.novaLock -= dt;
+        if (st.novaLock > 0) st.novaLock -= sdt;
         for (let i = st.pendingHits.length - 1; i >= 0; i--) {
           const ph = st.pendingHits[i];
-          ph.at -= dt;
+          ph.at -= sdt;
           if (ph.at > 0) continue;
           st.pendingHits.splice(i, 1);
           if (ph.nova) {
             // the NOVA lands: blinding flash + shock ring + radial damage
             st.flashT = 0.3;
             st.novaRing = 0.001;
+            st.hitstop = 0.14; // the heaviest hang in the kit
+            st.shakeAmp = 5;
             const R = combatProfile().ring * 1.7;
             for (const d of drones) {
               if (d.respT > 0) continue;
@@ -689,6 +701,11 @@
           if (ph.d.respT > 0 || ph.d.hp <= 0) continue; // the mark died first
           ph.d.hp -= ph.dmg;
           st.cdg = Math.min(1, st.cdg + ph.dmg / 220);
+          // IMPACT FEEDBACK: the blade lands -- hang the frame, kick the
+          // camera, burst plasma at the contact. Heavier on the finisher.
+          st.hitstop = ph.heavy ? 0.11 : 0.07;
+          st.shakeAmp = ph.heavy ? 3.2 : 1.8;
+          impactBurst(ph.d, ph.heavy);
           if (ph.heavy) {
             const kdx = ph.d.x - st.wx,
               kdy = ph.d.y - st.wy;
@@ -777,7 +794,7 @@
           // (they hurt you from OUTSIDE your ring - the DQ range asymmetry)
           for (const d of drones) {
             if (d.respT > 0) {
-              d.respT -= dt;
+              d.respT -= sdt;
               if (d.respT <= 0) {
                 const a = Math.random() * 6.283;
                 // mixed-range respawns: some land inside the brawler's reach so
@@ -790,18 +807,18 @@
               continue;
             }
             if (d.kind === 'orbit') {
-              d.a += dt * 0.55;
+              d.a += sdt * 0.55;
               // the orbit BREATHES between 20 and 60: orbiters periodically
               // dive through every form's ring, so even the brawler gets
               // traffic without chasing (and big rings get strafed)
               const r = 40 + Math.sin(d.a * 0.7) * 20;
               const tx = st.wx + Math.cos(d.a) * r,
                 ty = st.wy + Math.sin(d.a) * r * 0.7;
-              d.x += (tx - d.x) * Math.min(1, dt * 1.6);
-              d.y += (ty - d.y) * Math.min(1, dt * 1.6);
+              d.x += (tx - d.x) * Math.min(1, sdt * 1.6);
+              d.y += (ty - d.y) * Math.min(1, sdt * 1.6);
             } else if (d.kind === 'shooter') {
               // hold a lane outside most rings, lob dodgeable bolts
-              d.fireT -= dt;
+              d.fireT -= sdt;
               if (d.fireT <= 0) {
                 d.fireT = 2.1 + Math.random() * 0.7;
                 const bdx = st.wx - d.x,
@@ -819,8 +836,8 @@
           // enemy bolts: travel, hit the player, expire
           for (let i = bolts.length - 1; i >= 0; i--) {
             const b = bolts[i];
-            b.x += b.vx * dt;
-            b.y += b.vy * dt;
+            b.x += b.vx * sdt;
+            b.y += b.vy * sdt;
             const pdx = b.x - st.wx,
               pdy = (b.y - st.wy) / 0.7;
             if (Math.hypot(pdx, pdy) < 7) {
@@ -840,6 +857,30 @@
         requestAnimationFrame(frame);
       }
 
+      function impactBurst(d, heavy) {
+        // plasma burst at the blade's CONTACT point (the drone), distinct
+        // from droneBurst (the amber death pop): cyan ring-out with a few
+        // white-hot cores, harder + wider on the finisher
+        const cx = stage.width / 2,
+          groundY = stage.height * 0.66;
+        const SC = st.zoom;
+        const bx = cx + (d.x - st.wx) * SC,
+          by = groundY + (d.y - st.wy) * SC * 0.7 - 9;
+        const n = heavy ? 15 : 10;
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * 6.283,
+            v = (heavy ? 130 : 95) + Math.random() * (heavy ? 150 : 95);
+          sparks.push({
+            x: bx,
+            y: by,
+            vx: Math.cos(a) * v,
+            vy: Math.sin(a) * v * 0.55 - 55,
+            life: 0.26 + Math.random() * 0.24,
+            c: i < 3 ? '244,255,255' : '125,232,243',
+            sz: i < 3 ? 3 : 2,
+          });
+        }
+      }
       function droneBurst(d) {
         // spark pop at the drone's screen position when it dies
         const cx = stage.width / 2,
@@ -910,6 +951,14 @@
         const SC = st.zoom;
         const cx = W / 2;
         const groundY = H * 0.66;
+        // IMPACT SHAKE: the whole scene (ground, drones, the Morpher, sparks)
+        // jolts on a landed hit and settles exponentially
+        ctx.save();
+        if (st.shakeAmp > 0)
+          ctx.translate(
+            (Math.random() * 2 - 1) * st.shakeAmp,
+            (Math.random() * 2 - 1) * st.shakeAmp * 0.7,
+          );
         // backdrop: deep sky band over the pad
         const sky = ctx.createLinearGradient(0, 0, 0, groundY);
         sky.addColorStop(0, '#0a0f17');
@@ -1062,6 +1111,64 @@
         const destY = Math.round(groundY - liftPx - ANCHOR + lungeY);
         ctx.drawImage(roverBuf, destX, destY);
 
+        // ── BLADE SMEAR: a fading ribbon through the blade's recent screen
+        // positions (base -> tip), captured only while a swing is live and the
+        // edge is hot. The smear hangs through hitstop (its fade rides world
+        // time) -- the classic 2D smear-frame read without authored frames. ──
+        {
+          const proj = (mp) => {
+            const r = roverRotate(o, mp[0], mp[1], mp[2]);
+            return [
+              cx + r[0] * SC + lungeX,
+              groundY - liftPx + (r[1] * T_CT - r[2] * T_ST) * SC + lungeY,
+            ];
+          };
+          const hot = st.atkAnim && st.m > 0.99 && st.mS < 0.01 && walkerPose.bladeGlow > 0.3;
+          if (hot) {
+            const [tx, ty] = proj(walkerPose.bladeTip);
+            const [bx2, by2] = proj(walkerPose.bladeBase);
+            const lastS = trail[trail.length - 1];
+            if (!lastS || Math.hypot(tx - lastS.tx, ty - lastS.ty) > 2.5)
+              trail.push({ tx, ty, bx: bx2, by: by2, g: walkerPose.bladeGlow, age: 0 });
+            if (trail.length > 26) trail.shift();
+          }
+          const FADE = 0.2;
+          for (let i = trail.length - 1; i >= 0; i--) {
+            trail[i].age += (st.hitstop > 0 ? 0.07 : 1) * dt;
+            if (trail[i].age > FADE) trail.splice(i, 1);
+          }
+          if (trail.length > 1) {
+            ctx.save();
+            for (let i = 0; i < trail.length - 1; i++) {
+              const a = trail[i],
+                b2 = trail[i + 1];
+              const k = (1 - a.age / FADE) * Math.min(1, (a.g + b2.g) * 0.5);
+              if (k <= 0.02) continue;
+              // the smear quad between consecutive blade lines
+              ctx.globalAlpha = k * 0.34;
+              ctx.fillStyle = '#7de8f3';
+              ctx.beginPath();
+              ctx.moveTo(a.bx, a.by);
+              ctx.lineTo(a.tx, a.ty);
+              ctx.lineTo(b2.tx, b2.ty);
+              ctx.lineTo(b2.bx, b2.by);
+              ctx.closePath();
+              ctx.fill();
+              // the white-hot tip streak when the edge runs past full
+              if ((a.g + b2.g) * 0.5 > 0.95) {
+                ctx.globalAlpha = k * 0.7;
+                ctx.strokeStyle = '#f4ffff';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(a.tx, a.ty);
+                ctx.lineTo(b2.tx, b2.ty);
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          } else if (!hot && trail.length) trail.length = 0;
+        }
+
         // booster plumes: soles + gauntlets only (MIRROR: no back fire).
         // Fire on the air rise and on the bounding run.
         const bound = Math.max(0, Math.min(1, pose.run));
@@ -1204,19 +1311,23 @@
           }
         }
         // seam sparks (during the transformation)
+        const hk = st.hitstop > 0 ? 0.07 : 1; // sparks + the smear hang with the hit
         for (let i = sparks.length - 1; i >= 0; i--) {
           const p = sparks[i];
-          p.life -= 1 / 60;
+          p.life -= hk / 60;
           if (p.life <= 0) {
             sparks.splice(i, 1);
             continue;
           }
-          p.x += p.vx / 60;
-          p.y += p.vy / 60;
-          p.vy += 140 / 60;
-          ctx.fillStyle = 'rgba(255,214,130,' + Math.min(1, p.life * 3).toFixed(2) + ')';
-          ctx.fillRect(p.x, p.y, 2, 2);
+          p.x += (p.vx / 60) * hk;
+          p.y += (p.vy / 60) * hk;
+          p.vy += (140 / 60) * hk;
+          const sz = p.sz || 2;
+          ctx.fillStyle =
+            'rgba(' + (p.c || '255,214,130') + ',' + Math.min(1, p.life * 3).toFixed(2) + ')';
+          ctx.fillRect(p.x, p.y, sz, sz);
         }
+        ctx.restore(); // impact shake
       }
 
       function hud() {

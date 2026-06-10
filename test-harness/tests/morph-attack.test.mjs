@@ -14,7 +14,14 @@
 //    plant HOLDS; cw stays in [0,1]; every sampled frame solves cleanly
 //    through ik2 with both bone lengths intact and the elbow off-lock.
 // ═══════════════════════════════════════════════════════════════════════
-import { ik2, ARM_MAX_STRETCH, sampleAttack } from '../../prototypes/rover.js';
+import {
+  ik2,
+  ARM_MAX_STRETCH,
+  ATK_ARM_STRETCH,
+  sampleAttack,
+  buildWalker,
+  walkerPose,
+} from '../../prototypes/rover.js';
 
 let passed = 0;
 let failed = 0;
@@ -237,7 +244,8 @@ for (let seq = 0; seq < 4; seq++) {
     if (!close(b1, 3.0, 1e-9)) bonesOk = false;
     // the second bone resolves against the CLAMPED target; recompute it
     const dRaw = Math.hypot(hx - sh[0], hz - sh[2]);
-    const cap = 6.5 * ARM_MAX_STRETCH;
+    // MIRROR rover.js wepCap: the cap tightens mid-swing, easing back with cw
+    const cap = 6.5 * (ATK_ARM_STRETCH + (ARM_MAX_STRETCH - ATK_ARM_STRETCH) * f.cw);
     const dMin = 0.5 + 0.02;
     const d = Math.min(cap, Math.max(dMin, dRaw));
     const cosE = (3.0 * 3.0 + 3.5 * 3.5 - d * d) / (2 * 3.0 * 3.5);
@@ -251,6 +259,25 @@ for (let seq = 0; seq < 4; seq++) {
     `track ${seq}: elbow never locks straight across the whole swing`,
     `min off-straight ${minOff.toFixed(1)}deg`,
   );
+  // mid-swing (the live cut, cw < 0.3) the tighter attack cap holds the bend deep
+  let minOffLive = Infinity;
+  for (let i = 0; i <= N; i++) {
+    const f = sampleAttack(seq, i / N);
+    if (f.cw >= 0.3) continue;
+    const hx = f.pos[0] + (carry[0] - f.pos[0]) * f.cw;
+    const hz = f.pos[2] + (carry[2] - f.pos[2]) * f.cw;
+    const dRaw = Math.hypot(hx - sh[0], hz - sh[2]);
+    const cap = 6.5 * (ATK_ARM_STRETCH + (ARM_MAX_STRETCH - ATK_ARM_STRETCH) * f.cw);
+    const d = Math.min(cap, Math.max(0.52, dRaw));
+    const cosE = (3.0 * 3.0 + 3.5 * 3.5 - d * d) / (2 * 3.0 * 3.5);
+    const off = 180 - (Math.acos(Math.max(-1, Math.min(1, cosE))) * 180) / Math.PI;
+    if (off < minOffLive) minOffLive = off;
+  }
+  assert(
+    minOffLive > 30,
+    `track ${seq}: the live cut keeps a deep elbow bend (the attack cap)`,
+    `min off-straight ${minOffLive.toFixed(1)}deg`,
+  );
 }
 // the overhead plant HOLDS: between its two plant keys the hand barely drifts
 {
@@ -261,6 +288,69 @@ for (let seq = 0; seq < 4; seq++) {
     drift < 0.8,
     'overhead crash: the planted shudder stays planted',
     `drift ${drift.toFixed(2)}`,
+  );
+}
+
+// ── 4. whole-body composition (buildWalker headless) ──
+// The carry lock, the wrist-drag seam, blade integrity through the lagged
+// direction, and the off-arm counterbalance -- all read off walkerPose.
+{
+  const C = new Proxy({}, { get: () => [120, 120, 120] });
+  const snap = () => ({
+    tip: [...walkerPose.bladeTip],
+    base: [...walkerPose.bladeBase],
+    palm: [...walkerPose.fists[0]],
+    free: [...walkerPose.fists[1]],
+  });
+  const at = (atk) => {
+    buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0, weapon: 'greatsword', ...(atk ? { atk } : {}) });
+    return snap();
+  };
+  const idle = at(null);
+  // MAC'S LOCKED CARRY reads upright: the tip stands well ABOVE the palm with
+  // only a modest forward/lateral cant -- never trailing low behind
+  const rise = idle.tip[2] - idle.palm[2];
+  assert(rise > 8, 'carry lock: blade tip stands well above the fist', `rise ${rise.toFixed(1)}`);
+  assert(
+    Math.abs(idle.tip[0] - idle.palm[0]) < rise * 0.6,
+    'carry lock: forward cant stays modest (upright, not a lean)',
+    `fwd ${(idle.tip[0] - idle.palm[0]).toFixed(1)} vs rise ${rise.toFixed(1)}`,
+  );
+  assert(idle.tip[0] >= idle.palm[0] - 1, 'carry lock: the blade never trails BEHIND the hand');
+  // the wrist-drag seam: t=0 with a live atk equals the idle carry exactly
+  const seam = at({ seq: 1, t: 0 });
+  const seamErr = Math.hypot(
+    seam.tip[0] - idle.tip[0],
+    seam.tip[1] - idle.tip[1],
+    seam.tip[2] - idle.tip[2],
+  );
+  assert(
+    seamErr < 1e-6,
+    'wrist drag: the swing seam still leaves from the true carry',
+    `err ${seamErr}`,
+  );
+  // blade integrity under the lagged direction: across a dense swing the
+  // grip->tip span never collapses or stretches (the lag bends, never welds)
+  let minLen = Infinity,
+    maxLen = 0;
+  for (let i = 0; i <= 160; i++) {
+    const f = at({ seq: 1, t: i / 160 });
+    const len = Math.hypot(f.tip[0] - f.palm[0], f.tip[1] - f.palm[1], f.tip[2] - f.palm[2]);
+    if (len < minLen) minLen = len;
+    if (len > maxLen) maxLen = len;
+  }
+  assert(
+    minLen > 10 && maxLen < 17,
+    'wrist drag: blade span stays true across the whole swing',
+    `span ${minLen.toFixed(1)}..${maxLen.toFixed(1)}`,
+  );
+  // off-arm counterbalance: at the cross-slash strike the free hand has swept
+  // BACK off its guard while the body lunges in
+  const strike = at({ seq: 1, t: 0.45 });
+  assert(
+    strike.free[0] < idle.free[0] - 0.3,
+    'off-arm: the free hand sweeps back against the lunge',
+    `${strike.free[0].toFixed(2)} vs idle ${idle.free[0].toFixed(2)}`,
   );
 }
 

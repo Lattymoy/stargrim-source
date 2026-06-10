@@ -792,6 +792,10 @@ export function ik2(H, F, l1, l2, bend, stretch) {
 // beyond full reach; capped here the elbow always keeps ~25 degrees of bend instead of
 // snapping into a hyper-extended ramrod lock at the strike.
 export const ARM_MAX_STRETCH = 0.975;
+// mid-swing the weapon arm tightens further: the elbow holds ~38 degrees of
+// bend through a strike, so the cut reads through lunge + blade, not a
+// hyper-reached arm (Mac: "I really don't like the arm stretch on attacks").
+export const ATK_ARM_STRETCH = 0.935;
 // ── ATTACK CHOREOGRAPHY: keyframe tracks for the weapon swings. Every key
 // carries the full body: hand target + blade direction + edge glow + the
 // shoulder/hip yaw that loads and releases the cut + chest pitch + a knee
@@ -910,6 +914,7 @@ export const walkerPose = {
   ],
   // weapon outputs (written only when pose.weapon is set)
   bladeTip: [0, 0, 0],
+  bladeBase: [0, 0, 0], // the blade root above the guard (trail ribbon anchor)
   bladeGlow: 0,
   atkPitch: 0, // chest pitch into the active swing (renderer applies as o.pitch)
   atkLunge: 0, // forward step into the strike (model units, pre-scale)
@@ -1088,7 +1093,10 @@ export function buildWalker(C, pose) {
   const twK = 1 + 0.45 * runW; // the frame twists harder at a sprint
   const hipYaw = Math.sin(ph) * 0.11 * gm * twK + Math.sin(idT * 0.7) * 0.03 * rdy + atkYawHip;
   const shYaw = -Math.sin(ph) * 0.17 * gm * twK + Math.sin(idT * 0.9 + 0.8) * 0.05 * rdy + atkYawSh;
-  const headYaw = -Math.sin(ph) * 0.05 * gm + Math.sin(idT * 0.5) * 0.09 * rdy; // composed / scanning
+  // the head stays composed through the gait -- but INTO A CUT it leads the
+  // strike, turning with (and slightly past) the shoulders: eyes on the target
+  const atkHead = ATK ? ATK.yawSh * 0.55 : 0;
+  const headYaw = -Math.sin(ph) * 0.05 * gm + Math.sin(idT * 0.5) * 0.09 * rdy + atkHead; // composed / scanning / striking
   const swayY = Math.sin(ph) * 0.55 * gm + Math.sin(idT * 0.8) * 0.3 * rdy; // weight over the planted foot
   const hipRoll = Math.sin(ph) * 0.055 * gm; // the unweighted hip DROPS each stride (pelvic roll)
   const headNod = Math.sin(ph * 2 + 0.7) * 0.17 * gm; // the head rides the gait on its own beat
@@ -1370,7 +1378,11 @@ export function buildWalker(C, pose) {
     const sw = Math.cos(pha) * (2.7 + 1.9 * runW) * gm;
     const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.65) * (1.6 + 0.9 * runW) * gm;
     const tuckA = Math.max(0, -Math.sin(pha)) * 0.5 * gm; // and tuck low on the back-swing
-    const shD = [0.2, side * 4.2, 12.7 + bob];
+    // the weapon-side shoulder COILS on the wind-up (wind-up keys carry
+    // negative lunge): it rises as the body loads, drops through the release
+    const coil =
+      ATK && pose.weapon === 'greatsword' && side > 0 ? Math.max(0, -ATK.lunge) * 1.1 : 0;
+    const shD = [0.2, side * 4.2, 12.7 + bob + coil];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
     const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
       guardZ =
@@ -1382,6 +1394,18 @@ export function buildWalker(C, pose) {
       // airborne: arms flare up and OUT for balance (higher on the ascent)
       handY = side * (4.45 + 0.9 * airW);
       handD = [L(handD[0], 1.2, airW), handY, L(handD[2], 9.6 + 1.6 * tuck, airW)];
+    }
+    if (ATK && pose.weapon === 'greatsword' && side < 0) {
+      // OFF-ARM COUNTERBALANCE: the free arm works AGAINST the strike --
+      // sweeping back as the body lunges in, riding up a touch on the
+      // committed hit. Real swings are whole-body: the empty hand is never
+      // just a passenger.
+      handD = [
+        handD[0] - ATK.lunge * 0.55,
+        handD[1] - side * Math.abs(ATK.yawSh) * 1.4,
+        handD[2] + Math.max(0, ATK.lunge) * 0.45,
+      ];
+      handY = handD[1];
     }
     // ── WEAPON ARM (optional; absent pose.weapon leaves everything above untouched) ──
     // The RIGHT arm stops gait-swinging and HOLDS the weapon: a heavy one-hand
@@ -1400,22 +1424,27 @@ export function buildWalker(C, pose) {
       // the carry is MAC'S DIAL: pose.carry = { dir:[x,y,z], pos:[x,z] }
       // overrides orientation + hand placement live from the editor sliders
       // (y in dir is authored for the right side; pos keeps the side lane).
-      // Defaults: the UPRIGHT ON-GUARD CARRY -- blade pointing UP beside the
-      // sword-arm shoulder with a slight forward cant (pitch 75, yaw 20),
-      // the classic one-hand ready: tip skyward guarding the shoulder, never
-      // trailing behind. Breath sway + gait ride either way.
+      // Defaults: MAC'S LOCKED upright carry (eye-tuned 2026-06-10): blade UP
+      // beside the sword-arm shoulder, pitch 68 / yaw 30, hand at fwd 2.5 /
+      // height 7.5 -- the one-hand on-guard rest, tip skyward, never trailing
+      // behind. Breath sway + gait ride either way.
       const cv = pose.carry;
       const carry = [
-        (cv && cv.pos ? cv.pos[0] : 1.6) + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy,
+        (cv && cv.pos ? cv.pos[0] : 2.5) + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy,
         side * 5.15,
-        (cv && cv.pos ? cv.pos[1] : 7.2) + breath * 0.5 - tuckA * 0.5,
+        (cv && cv.pos ? cv.pos[1] : 7.5) + breath * 0.5 - tuckA * 0.5,
       ];
       const carryDir = NRM(
-        cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.243, side * 0.089, 0.966],
+        cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.3244, side * 0.1873, 0.9272],
       );
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
-        bladeDir = NRM(LP(ATK.dir, carryDir, ATK.cw));
+        // WRIST DRAG (follow-through overlap): the blade's direction samples
+        // the swing a beat BEHIND the hand, so the tip lags the wrist into a
+        // cut and whips through after it -- the secondary-motion read that
+        // sells weight. The hand's own cw keeps the seam carry-true.
+        const ATKd = sampleAttack(pose.atk.seq, (pose.atk.t == null ? 0 : pose.atk.t) - 0.035);
+        bladeDir = NRM(LP(ATKd.dir, carryDir, ATK.cw));
         bladeGlow = ATK.glow;
       } else {
         handD = carry;
@@ -1428,7 +1457,13 @@ export function buildWalker(C, pose) {
     // hand dials can ask for targets at or past full reach, and the cap keeps
     // the elbow off ramrod-lock there. The bare gait arms stay legacy -- the
     // sprint pump is TUNED to throw the hands to ~98% reach and must not change.
-    const elbD = ik2(shD, handD, 3.0, 3.5, -1, bladeDir ? ARM_MAX_STRETCH : undefined);
+    // DURING A SWING the cap tightens further (ATK_ARM_STRETCH, eased back to
+    // the carry cap through cw): the strike reads through the body's lunge and
+    // the blade, never through a hyper-reached arm.
+    const wepCap = ATK
+      ? ATK_ARM_STRETCH + (ARM_MAX_STRETCH - ATK_ARM_STRETCH) * ATK.cw
+      : ARM_MAX_STRETCH;
+    const elbD = ik2(shD, handD, 3.0, 3.5, -1, bladeDir ? wepCap : undefined);
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);
@@ -1652,6 +1687,7 @@ export function buildWalker(C, pose) {
         edgeCol,
       );
       walkerPose.bladeTip = tip;
+      walkerPose.bladeBase = b1;
       walkerPose.bladeGlow = g;
     }
     if (side > 0) {
@@ -1759,6 +1795,11 @@ export function buildWalker(C, pose) {
     walkerPose.bladeTip[0] * K,
     walkerPose.bladeTip[1] * K,
     walkerPose.bladeTip[2] * K,
+  ];
+  walkerPose.bladeBase = [
+    walkerPose.bladeBase[0] * K,
+    walkerPose.bladeBase[1] * K,
+    walkerPose.bladeBase[2] * K,
   ];
   walkerPose.atkLunge = walkerPose.atkLunge * K;
   return faces;
