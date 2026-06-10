@@ -788,6 +788,82 @@ export function ik2(H, F, l1, l2, bend, stretch) {
   const ang = base + bend * A;
   return [H[0] + Math.cos(ang) * l1, (H[1] + F[1]) / 2, H[2] + Math.sin(ang) * l1];
 }
+// ── refined-articulation IK additions (frame-detail arc) ──
+// full-3D two-bone IK with a POLE VECTOR: the mid joint bends toward `pole` (any direction),
+// not just the sagittal plane -- elbows can FLARE OUT through a wide horizontal swing, knees
+// can track sideways in a stance. H/F world points, l1/l2 bone lengths, pole a direction
+// hint (need not be normalized or perpendicular). Optional stretch as in ik2.
+export function ik2Pole(H, F, l1, l2, pole, stretch) {
+  let dx = F[0] - H[0],
+    dy = F[1] - H[1],
+    dz = F[2] - H[2];
+  let d = Math.hypot(dx, dy, dz);
+  const dMax = stretch ? (l1 + l2) * stretch : l1 + l2 - 0.02,
+    dMin = Math.abs(l1 - l2) + 0.02;
+  if (d > dMax) d = dMax;
+  else if (d < dMin) d = dMin;
+  const ux = dx / (d || 1e-4),
+    uy = dy / (d || 1e-4),
+    uz = dz / (d || 1e-4);
+  // pole projected perpendicular to the chain axis = the bend plane's second basis
+  const pd = pole[0] * ux + pole[1] * uy + pole[2] * uz;
+  let px = pole[0] - pd * ux,
+    py = pole[1] - pd * uy,
+    pz = pole[2] - pd * uz;
+  const pl = Math.hypot(px, py, pz) || 1e-4;
+  px /= pl;
+  py /= pl;
+  pz /= pl;
+  let cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+  if (cosA > 1) cosA = 1;
+  else if (cosA < -1) cosA = -1;
+  const a = Math.acos(cosA);
+  const ca = Math.cos(a) * l1,
+    sa = Math.sin(a) * l1;
+  return [H[0] + ux * ca + px * sa, H[1] + uy * ca + py * sa, H[2] + uz * ca + pz * sa];
+}
+// orthonormal orientation frame along a limb segment a->b with a TWIST (roll about the limb
+// axis, radians): {fwd, side, up} unit vectors. Lets grips, blades, and fists orient with
+// real pronation/supination through a swing instead of a fixed alignment.
+export function limbFrame(a, b, twist) {
+  let fx = b[0] - a[0],
+    fy = b[1] - a[1],
+    fz = b[2] - a[2];
+  const fl = Math.hypot(fx, fy, fz) || 1e-4;
+  fx /= fl;
+  fy /= fl;
+  fz /= fl;
+  // reference up = world z unless the limb is near-vertical (then world x)
+  const vert = Math.abs(fz) > 0.92;
+  let ux = vert ? 1 : 0,
+    uy = 0,
+    uz = vert ? 0 : 1;
+  // side = fwd x up; up = side x fwd (orthonormalized)
+  let sx = fy * uz - fz * uy,
+    sy = fz * ux - fx * uz,
+    sz = fx * uy - fy * ux;
+  const sl = Math.hypot(sx, sy, sz) || 1e-4;
+  sx /= sl;
+  sy /= sl;
+  sz /= sl;
+  ux = sy * fz - sz * fy;
+  uy = sz * fx - sx * fz;
+  uz = sx * fy - sy * fx;
+  if (twist) {
+    const ct = Math.cos(twist),
+      st = Math.sin(twist);
+    const nsx = sx * ct + ux * st,
+      nsy = sy * ct + uy * st,
+      nsz = sz * ct + uz * st;
+    ux = ux * ct - sx * st;
+    uy = uy * ct - sy * st;
+    uz = uz * ct - sz * st;
+    sx = nsx;
+    sy = nsy;
+    sz = nsz;
+  }
+  return { fwd: [fx, fy, fz], side: [sx, sy, sz], up: [ux, uy, uz] };
+}
 // the ARMS' stretch limit: attack keys and the editor's hand dials can ask for targets at or
 // beyond full reach; capped here the elbow always keeps ~25 degrees of bend instead of
 // snapping into a hyper-extended ramrod lock at the strike.
@@ -969,6 +1045,7 @@ export const walkerPose = {
     [0, 0, 0],
     [0, 0, 0],
   ],
+  fistFrames: [null, null], // wrist orientation frames ({fwd, side, up}) per fist, per build
   // weapon outputs (written only when pose.weapon is set)
   bladeTip: [0, 0, 0],
   bladeBase: [0, 0, 0], // the blade root above the guard (trail ribbon anchor)
@@ -1684,6 +1761,7 @@ export function buildWalker(C, pose) {
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);
     walkerPose.fists[side > 0 ? 0 : 1] = hand;
+    walkerPose.fistFrames[side > 0 ? 0 : 1] = limbFrame(elb, hand, 0); // wrist orientation export
     box(
       sh[0] - 0.9,
       sh[0] + 0.9,
@@ -2188,6 +2266,90 @@ export function buildShip(C, pose) {
       LC(csF != null ? csF : cF, csD != null ? csD : cD, w),
     );
   }
+  // ── de-box primitives (frame-detail pass) ──
+  // x-axis two-ended taper: FORE (x1) face insets by insF [y0,y1,z0,z1], AFT (x0) by insA
+  // (negative = expansion; positive clamped against inversion)
+  function xtaper(x0, x1, y0, y1, z0, z1, insA, insF, top, side, bot) {
+    bot = bot || side;
+    const my = (y1 - y0) * 0.46,
+      mz = (z1 - z0) * 0.46;
+    const cl = (v, m2) => Math.min(m2, v);
+    const fy0 = y0 + cl(insF[0], my),
+      fy1 = y1 - cl(insF[1], my),
+      fz0 = z0 + cl(insF[2], mz),
+      fz1 = z1 - cl(insF[3], mz);
+    const ay0 = y0 + cl(insA[0], my),
+      ay1 = y1 - cl(insA[1], my),
+      az0 = z0 + cl(insA[2], mz),
+      az1 = z1 - cl(insA[3], mz);
+    const c = [
+      [x0, ay0, az0],
+      [x1, fy0, fz0],
+      [x1, fy1, fz0],
+      [x0, ay1, az0],
+      [x0, ay0, az1],
+      [x1, fy0, fz1],
+      [x1, fy1, fz1],
+      [x0, ay1, az1],
+    ];
+    face([c[4], c[5], c[6], c[7]], top, [0, 0, 1]);
+    face([c[3], c[2], c[1], c[0]], bot, [0, 0, -1]);
+    face([c[1], c[2], c[6], c[5]], side, [1, 0, 0.2]);
+    face([c[0], c[4], c[7], c[3]], side, [-1, 0, 0.2]);
+    face([c[3], c[7], c[6], c[2]], side, [0, 1, 0.2]);
+    face([c[0], c[1], c[5], c[4]], side, [0, -1, 0.2]);
+  }
+  // z-axis tapered box for the ship (fins, canopy): TOP face insets by insT, BOTTOM by insB
+  function tbox2(x0, x1, y0, y1, z0, z1, insT, insB, top, side, bot) {
+    bot = bot || side;
+    const mx = (x1 - x0) * 0.46,
+      my = (y1 - y0) * 0.46;
+    const cl = (v, m2) => Math.min(m2, v);
+    const c = [
+      [x0 + cl(insB[0], mx), y0 + cl(insB[2], my), z0],
+      [x1 - cl(insB[1], mx), y0 + cl(insB[2], my), z0],
+      [x1 - cl(insB[1], mx), y1 - cl(insB[3], my), z0],
+      [x0 + cl(insB[0], mx), y1 - cl(insB[3], my), z0],
+      [x0 + cl(insT[0], mx), y0 + cl(insT[2], my), z1],
+      [x1 - cl(insT[1], mx), y0 + cl(insT[2], my), z1],
+      [x1 - cl(insT[1], mx), y1 - cl(insT[3], my), z1],
+      [x0 + cl(insT[0], mx), y1 - cl(insT[3], my), z1],
+    ];
+    face([c[4], c[5], c[6], c[7]], top, [0, 0, 1]);
+    face([c[3], c[2], c[1], c[0]], bot, [0, 0, -1]);
+    face([c[1], c[2], c[6], c[5]], side, [1, 0, 0.25]);
+    face([c[0], c[4], c[7], c[3]], side, [-1, 0, 0.25]);
+    face([c[3], c[7], c[6], c[2]], side, [0, 1, 0.25]);
+    face([c[0], c[1], c[5], c[4]], side, [0, -1, 0.25]);
+  }
+  function partX(F, D, w, insA, insF, cF, cD, csF, csD) {
+    xtaper(
+      L(F[0], D[0], w),
+      L(F[1], D[1], w),
+      L(F[2], D[2], w),
+      L(F[3], D[3], w),
+      L(F[4], D[4], w),
+      L(F[5], D[5], w),
+      insA.map((v) => v * w),
+      insF.map((v) => v * w),
+      LC(cF, cD, w),
+      LC(csF != null ? csF : cF, csD != null ? csD : cD, w),
+    );
+  }
+  function partT(F, D, w, insT, insB, cF, cD, csF, csD) {
+    tbox2(
+      L(F[0], D[0], w),
+      L(F[1], D[1], w),
+      L(F[2], D[2], w),
+      L(F[3], D[3], w),
+      L(F[4], D[4], w),
+      L(F[5], D[5], w),
+      insT.map((v) => v * w),
+      insB.map((v) => v * w),
+      LC(cF, cD, w),
+      LC(csF != null ? csF : cF, csD != null ? csD : cD, w),
+    );
+  }
   // wheel keyed between donor and destination (spins while migrating)
   function wheelP(cx, cy, cz, r, halfW, rot) {
     const N = 10,
@@ -2238,15 +2400,17 @@ export function buildShip(C, pose) {
   const wAnt = W(0.86, 1.0);
 
   // ── FUSELAGE: the hull sections loft long + low ──
-  part(
+  partX(
     [-12.8, -5.2, -4.6, 4.6, 1.7, 3.1],
     [-14.6, -5.0, -3.4, 3.4, 1.8, 4.4],
     wBody,
+    [0.7, 0.7, 0.12, 0.55],
+    [0, 0, 0, 0],
     C.hullT,
     C.hullT,
     C.hullB,
     C.hullB,
-  ); // rear hull -> aft engine block
+  ); // rear hull -> aft engine block (boat-tailed into the bells)
   part(
     [-5.2, 4.0, -6.0, 6.0, 1.8, 3.3],
     [-5.0, 4.5, -2.9, 2.9, 1.9, 4.1],
@@ -2256,15 +2420,17 @@ export function buildShip(C, pose) {
     C.hullB,
     C.hullT,
   ); // mid hull -> waist
-  part(
+  partX(
     [4.0, 11.0, -5.4, 5.4, 1.9, 3.2],
-    [4.5, 12.5, -2.5, 2.5, 2.0, 3.8],
+    [4.5, 13.6, -2.5, 2.5, 2.0, 3.8],
     wBody,
+    [0, 0, 0, 0],
+    [1.75, 1.75, 0.5, 0.95],
     C.hullT,
     C.hullT,
     C.hullB,
     C.hullT,
-  ); // fore hull -> forward taper
+  ); // fore hull -> the PROW: the nose tapers to a blunt point
   part(
     [-10, 10, -3.8, 3.8, 0.8, 1.7],
     [-13.5, 13.0, -2.2, 2.2, 1.2, 1.9],
@@ -2439,15 +2605,17 @@ export function buildShip(C, pose) {
     wheelP(wf[0], wf[1], wf[2], L(2.7, 1.0, wWFront), L(1.35, 0.5, wWFront), wWFront * 6);
 
     // CARGO RACK crates -> twin tail fins (rise + cant slightly outward)
-    part(
+    partT(
       [-9.0, -7.0, sy(0.2), sy(2.1), 5.18, 6.0],
       [-14.2, -10.8, sy(1.7), sy(2.6), 4.4, 8.6],
       wFins,
+      [1.6, 0.25, 0.22, 0.22],
+      [0, 0, 0, 0],
       C.hullT,
       C.hullT,
       C.hullB,
       C.hullD,
-    );
+    ); // fin: sweeps back to a thin tapered tip
     part(
       [-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8],
       [-13.4, -11.4, sy(1.9), sy(2.4), 7.8, 8.9],
@@ -2482,8 +2650,8 @@ export function buildShip(C, pose) {
         C.frameD,
       ); // housing block
       if (wNoz > 0.5) {
-        box(-17.0, -15.5, -1.55, 1.55, 1.95, 4.5, C.gunD, C.frameD); // throat section
-        box(-18.1, -16.9, -1.95, 1.95, 1.6, 4.85, C.gunD, C.gunD); // flared bell lip
+        xtaper(-17.0, -15.5, -1.45, 1.45, 2.05, 4.4, [0.1, 0.1, 0.05, 0.05], [-0.1, -0.1, -0.1, -0.1], C.gunD, C.frameD); // throat: widening aft
+        xtaper(-18.1, -16.9, -1.55, 1.55, 1.95, 4.5, [-0.4, -0.4, -0.35, -0.35], [0, 0, 0, 0], C.gunD, C.gunD); // the bell LIP: a true frustum flare
         box(-18.25, -17.95, -1.55, 1.55, 1.95, 4.5, nozGlow, nozGlow); // the burning throat face
         // glowing rim ring around the lip under thrust
         if (thrust > 0.05) {
