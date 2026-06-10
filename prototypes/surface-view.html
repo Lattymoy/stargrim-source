@@ -2231,6 +2231,7 @@
             buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
             const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
             const zTgt = floorZ + buggy.hoverZ + hovBob;
+            buggy.climbS = (buggy.climbS || 0) + ((zTgt - buggy.z) * 0.045 - (buggy.climbS || 0)) * Math.min(1, dt * 4);
             buggy.z += (zTgt - buggy.z) * Math.min(1, dt * 3.2);
             buggy.vz = 0;
           } else {
@@ -2282,8 +2283,17 @@
           let dh = buggy.heading - (buggy.prevHeadingS != null ? buggy.prevHeadingS : buggy.heading);
           if (dh > Math.PI) dh -= Math.PI * 2;
           else if (dh < -Math.PI) dh += Math.PI * 2;
-          const bankTgt = shipLock ? Math.max(-0.55, Math.min(0.55, (dh / Math.max(dt, 1e-4)) * 0.3)) : 0;
-          buggy.bankS += (bankTgt - buggy.bankS) * Math.min(1, dt * 4.5);
+          // bank keys on the STEERING INPUT (the lateral stick relative to the heading): full
+          // stick sideways = full visible bank, instantly -- turn RATE alone is far too small a
+          // signal under a real thumb. A small rate term keeps momentum drifts banking too.
+          let bankTgt = 0;
+          if (shipLock) {
+            const latIn = -Math.sin(buggy.heading) * joy.x + Math.cos(buggy.heading) * joy.y;
+            bankTgt =
+              Math.max(-1, Math.min(1, latIn)) * 0.5 +
+              Math.max(-0.15, Math.min(0.15, (dh / Math.max(dt, 1e-4)) * 0.08));
+          }
+          buggy.bankS += (bankTgt - buggy.bankS) * Math.min(1, dt * 6);
           buggy.prevHeadingS = buggy.heading;
         }
         // ── jump boosters: ember jets on the ascent, RETRO-BURN braking near the ground ──
@@ -2809,7 +2819,9 @@
         // a touch with thrust
         const postureK = (1 - 0.6 * buggy.morph) * (1 - 0.8 * buggy.morphS);
         const shipRoll = buggy.bankS;
-        const shipPitch = isShip ? -0.05 * shipP.thrust : 0;
+        const shipPitch = isShip
+          ? -0.17 * shipP.thrust + Math.max(-0.12, Math.min(0.22, buggy.climbS || 0))
+          : 0;
         // kinetic morph attitude: rising at speed pitches chest-up; the fold dives nose-down
         const morphPitch =
           Math.sin(buggy.morph * Math.PI) *
@@ -3111,35 +3123,41 @@
             if (tt > 0.04) {
               const ex = -Math.cos(buggy.heading),
                 eySc = Math.sin(buggy.heading) * T_CT;
-              const stretch = 1 + tt * 1.6; // the burn LENGTHENS with thrust
-              const CORE = ['#fff4d2', '#ffa846', '#ff7828', '#e65020']; // solid flame steps
+              const stretch = (1 + tt * 1.8) * 1.25; // the burn LENGTHENS hard with thrust
+              // a REAL flame cone: white heart at the throat, BULGING through orange, tapering
+              // to a deep tail -- solid (reads at noon), pulsing, the main booster dominant
+              const CONE = ['#ffffff', '#fff4d2', '#ffa846', '#ff7828', '#e65020'];
+              const CW = [3.6, 5.2, 5.8, 4.2, 2.6];
+              const CO = [0.4, 1.8, 3.6, 5.8, 8.2];
               for (let nzi = 0; nzi < 3; nzi++) {
                 const nz = shipPose.nozzles[nzi];
-                const nk = nzi === 1 ? 1.35 : 0.9; // the MAIN booster burns bigger
+                const nk = nzi === 1 ? 1.5 : 0.7; // the MAIN booster owns the burn
                 const [bx, by] = lampPos(nz);
-                const flick = 0.85 + Math.random() * 0.3;
+                const flick = 0.88 + Math.random() * 0.24;
+                const pulse = 1 + 0.13 * Math.sin(nowT / 26 + nzi * 2.1); // afterburner pulse
                 const off = (k) => k * flick * stretch;
-                // SOLID pixel-flame core (opaque, source-over): the jet reads in daylight
                 gctx.save();
                 gctx.globalCompositeOperation = 'source-over';
-                const cw = [3.2 * nk, 2.7 * nk, 2.1 * nk, 1.5 * nk];
-                const co = [0.4, 1.5, 2.9, 4.3];
-                for (let k = 0; k < 4; k++) {
-                  const ox = bx + ex * off(co[k]),
-                    oy = by + eySc * off(co[k]);
-                  gctx.fillStyle = CORE[k];
-                  gctx.globalAlpha = Math.min(1, tt * 1.6) * (1 - k * 0.12);
-                  gctx.fillRect(ox - cw[k] / 2, oy - cw[k] / 2, cw[k], cw[k]);
+                for (let k = 0; k < 5; k++) {
+                  const ox = bx + ex * off(CO[k]),
+                    oy = by + eySc * off(CO[k]);
+                  const w = CW[k] * nk * pulse;
+                  gctx.fillStyle = CONE[k];
+                  gctx.globalAlpha = Math.min(1, tt * 1.7) * (1 - k * 0.1);
+                  gctx.fillRect(ox - w / 2, oy - w / 2, w, w);
                 }
                 gctx.globalAlpha = 1;
                 gctx.restore();
-                // additive bloom over the solid core
-                glow(bx + ex * 0.3, by + eySc * 0.3, 2.7 * nk, '255,244,210', 0.95 * tt);
-                glow(bx + ex * off(1.3), by + eySc * off(1.3), 3.4 * nk, '255,168,70', 0.8 * tt);
-                glow(bx + ex * off(2.6), by + eySc * off(2.6), 2.8 * nk, '255,120,40', 0.55 * tt);
-                glow(bx + ex * off(4.1), by + eySc * off(4.1), 2.2 * nk, '230,80,30', 0.36 * tt);
-                glow(bx + ex * off(5.9), by + eySc * off(5.9), 1.7 * nk, '200,70,25', 0.22 * tt);
+                glow(bx + ex * 0.3, by + eySc * 0.3, 3.4 * nk, '255,244,210', 0.95 * tt);
+                glow(bx + ex * off(2.2), by + eySc * off(2.2), 4.6 * nk, '255,168,70', 0.8 * tt);
+                glow(bx + ex * off(4.6), by + eySc * off(4.6), 3.6 * nk, '255,120,40', 0.55 * tt);
+                glow(bx + ex * off(7.0), by + eySc * off(7.0), 2.6 * nk, '230,80,30', 0.34 * tt);
               }
+            }
+            if (tt <= 0.04) {
+              // idle pilot light: the main bell glows softly at hover (the engine reads ALIVE)
+              const [pbx, pby] = lampPos(shipPose.nozzles[1]);
+              glow(pbx, pby, 2.6, '255,160,75', 0.4 + 0.12 * Math.sin(nowT / 180));
             }
             if (hlOn > 0.05)
               for (let wi = 0; wi < 2; wi++) {

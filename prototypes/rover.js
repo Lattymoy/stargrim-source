@@ -1380,20 +1380,29 @@ export function buildShip(C, pose) {
   // ── NOZZLES: the three rear vents unfold aft and open into the main trio ──
   const nozGlow = LC(C.gunD, C.light, Math.min(1, thrust * 1.4));
   for (let i = -1; i <= 1; i++) {
-    const main = i === 0; // the CENTER is the main booster: a bigger bell on a shroud
-    const ny = i * L(1.6, 2.55, wNoz);
-    const hw = main ? 1.45 : 0.95,
-      bz0 = main ? 1.85 : 2.25,
-      bz1 = main ? 4.55 : 4.15,
-      bx0 = main ? -17.3 : -16.2;
-    part([-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6], [bx0, -14.4, ny - hw, ny + hw, bz0, bz1], wNoz, C.gun, C.gunD, C.gunD, C.frameD);
-    if (wNoz > 0.5) {
-      // throat: the inner face heats toward light with thrust
-      box(bx0 - 0.32, bx0 + 0.05, ny - hw * 0.68, ny + hw * 0.68, bz0 + 0.3, bz1 - 0.3, nozGlow, nozGlow);
-      // main booster shroud ring: the bell sits in real hardware
-      if (main) box(bx0 + 0.5, -14.0, ny - hw - 0.25, ny + hw + 0.25, bz0 - 0.22, bz0 + 0.32, C.frameD, C.frameD);
+    const main = i === 0; // the CENTER is the MAIN BOOSTER: a real two-step bell
+    const ny = i * L(1.6, 2.85, wNoz);
+    if (main) {
+      // housing -> throat -> flared lip: a proper engine bell, dominant at the tail
+      part([-13.2, -12.6, -0.6, 0.6, 2.5, 3.6], [-15.6, -14.2, -1.5, 1.5, 1.85, 4.6], wNoz, C.gun, C.gunD, C.gunD, C.frameD); // housing block
+      if (wNoz > 0.5) {
+        box(-17.0, -15.5, -1.55, 1.55, 1.95, 4.5, C.gunD, C.frameD); // throat section
+        box(-18.1, -16.9, -1.95, 1.95, 1.6, 4.85, C.gunD, C.gunD); // flared bell lip
+        box(-18.25, -17.95, -1.55, 1.55, 1.95, 4.5, nozGlow, nozGlow); // the burning throat face
+        // glowing rim ring around the lip under thrust
+        if (thrust > 0.05) {
+          const rim = LC(C.frameD, C.light, Math.min(1, thrust));
+          box(-18.2, -17.6, -2.05, 2.05, 1.5, 1.78, rim, rim);
+          box(-18.2, -17.6, -2.05, 2.05, 4.68, 4.96, rim, rim);
+        }
+      }
+      shipPose.nozzles[1] = [L(-12.9, -18.4, wNoz), 0, L(3.05, 3.2, wNoz)];
+    } else {
+      // outboard pair: slim auxiliary nozzles flanking the main bell
+      part([-13.2, -12.6, i * 1.6 - 0.55, i * 1.6 + 0.55, 2.5, 3.6], [-16.0, -14.4, ny - 0.78, ny + 0.78, 2.45, 3.95], wNoz, C.gun, C.gunD, C.gunD, C.frameD);
+      if (wNoz > 0.5) box(-16.3, -15.95, ny - 0.55, ny + 0.55, 2.7, 3.7, nozGlow, nozGlow);
+      shipPose.nozzles[i + 1] = [L(-12.9, -16.5, wNoz), ny, L(3.05, 3.2, wNoz)];
     }
-    shipPose.nozzles[i + 1] = [L(-12.9, bx0 - 0.25, wNoz), ny, L(3.05, (bz0 + bz1) / 2, wNoz)];
   }
 
   // ── CANOPY: the LIDAR dome slides forward into the bubble; light bar -> sill ──
