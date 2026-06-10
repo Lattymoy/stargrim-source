@@ -2259,7 +2259,7 @@
           // stationary by construction. Constants mirror buildWalker (Shalf, SFRAC 0.62).
           const movKc = Math.min(1, speed / 30);
           const halfStride = (5.3 + 1.0 * runK) * movKc; // mirrors buildWalker Shalf
-          const cadD = Math.max(0.8, halfStride / (0.52 * Math.PI)); // mirrors SFRAC 0.52
+          const cadD = Math.max(0.8, halfStride / ((0.52 - 0.14 * runK) * Math.PI)); // mirrors SFRAC formula
           if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / cadD;
           // a foot strikes when sin(phase) crosses zero (alternating sides)
           if (!buggy.air && Math.floor(prevPh / Math.PI) !== Math.floor(buggy.walkPh / Math.PI)) {
@@ -2958,11 +2958,27 @@
           // riding the live animated joints. Ascent thrust tapers with vz; a RETRO-BURN re-fires
           // to brake hard landings; after cutoff the soles hold a fading heat glow.
           const boost = isWalker && buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
+          // BOUNDING RUN assist: during the sprint's dual-flight window (both feet off the
+          // ground between plants) the foot boosters fire MINIMAL puffs -- a stride-assist, not
+          // a jump burn. Mirrors the model's SFRAC formula.
+          let bound = 0;
+          {
+            const spdB = Math.hypot(buggy.vx, buggy.vy);
+            const runB = Math.max(0, Math.min(1, (spdB - 38) / 26));
+            if (isWalker && !buggy.air && runB > 0.25) {
+              const SFb = 0.52 - 0.14 * runB;
+              const TAUb = Math.PI * 2;
+              const fnb = (((buggy.walkPh % TAUb) + TAUb) % TAUb) / TAUb;
+              const aSt = fnb < SFb,
+                bSt = (fnb + 0.5) % 1 < SFb;
+              if (!aSt && !bSt) bound = runB; // dual-flight: both legs in swing
+            }
+          }
           const retroR =
             isWalker && buggy.air && buggy.vz < -11 && liftPx < 16 * T_HS
               ? Math.min(1, (-buggy.vz - 8) / 16)
               : 0;
-          const fire = Math.max(boost, retroR * 0.95);
+          const fire = Math.max(boost, retroR * 0.95, bound * 0.45);
           const plume = (bx, by, len, w, a) => {
             // a stacked falloff column: white-hot core -> orange -> deep orange tail
             const flick = 0.85 + Math.random() * 0.3; // living flame flicker

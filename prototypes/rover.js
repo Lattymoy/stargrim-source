@@ -922,7 +922,10 @@ export function buildWalker(C, pose) {
   const runW = (pose.run || 0) * W(0.85, 1);
   // weighty bob with a SHARP dip at each plant; the sprint crouch drops the whole upper body
   // (legs IK-bend automatically beneath it)
-  const bob = Math.pow(Math.abs(Math.sin(ph)), 1.5) * 0.95 * gm * (1 + 0.3 * runW) + breath - 0.75 * runW;
+  // the bob IS the stride arc (peaks mid-flight, dips at each plant); at the bound it grows
+  // into a real ballistic hop -- rounder (lower exponent) and much taller
+  const bob =
+    Math.pow(Math.abs(Math.sin(ph)), 1.5 - 0.5 * runW) * 0.95 * gm * (1 + 1.4 * runW) + breath - 0.75 * runW;
   const lean = 0.8 * gm + 1.9 * runW; // walking lean -> full sprint attack angle
   // ── action-figure body mechanics ──
   // hips rotate toward the leading leg; shoulders COUNTER-rotate; the head stays composed.
@@ -972,8 +975,10 @@ export function buildWalker(C, pose) {
     // matched cadence in surface-view, its world position is pinned to the ground. During SWING
     // it returns fast with an arc of lift. (A cosine stride drags the feet across the ground:
     // that is the skating/moonwalk read.)
-    const SFRAC = 0.52; // stance fraction (shorter stance = more flight per step, a bounding
-    // lope, SLOWER cadence): keep in sync with the cadence lock in surface-view
+    // stance fraction shrinks as the run builds: the sprint becomes a BOUNDING run -- long
+    // dual-flight leaps between plants. Uses pose.run raw (not gm-gated) to mirror the cadence
+    // lock in surface-view EXACTLY -- keep the formula in sync.
+    const SFRAC = 0.52 - 0.14 * (pose.run || 0);
     const TAU2 = Math.PI * 2;
     const fn = (((phl % TAU2) + TAU2) % TAU2) / TAU2; // normalised cycle position 0..1
     let footX, lift;
@@ -984,7 +989,7 @@ export function buildWalker(C, pose) {
     } else {
       const u = (fn - SFRAC) / (1 - SFRAC);
       footX = Shalf * (2 * u - 1); // swing: return forward
-      lift = Math.pow(Math.sin(u * Math.PI), 0.8) * (3.0 + 1.2 * runW) * gm; // arc of lift, quick up
+      lift = Math.pow(Math.sin(u * Math.PI), 0.8) * (3.0 + 1.7 * runW) * gm; // arc of lift, quick up
     }
     const footD = [footX + 0.3 + stanceX, side * 3.0, 0.55 + lift];
     if (airW > 0.001) {
