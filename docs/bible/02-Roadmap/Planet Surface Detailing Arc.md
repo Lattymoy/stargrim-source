@@ -384,6 +384,14 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Ship v20 (wing trim / anhedral / main booster + flight-leak seal)**: outer wing = two
+  segments stepping DOWN (anhedral); trailing-edge ELEVONS deflect with bank (pose.bank,
+  optional field -- surface-view feeds bankS; editor unaffected); center nozzle = MAIN booster
+  (bigger bell + shroud ring, exhaust 1.35x). LEAK SEAL: drive dust + spin kick gated
+  morphS<0.05, slope physics gated !shipLock, morph sparks/ring spawn at vehicle height
+  (flight is NOT buggy.air -- every !air gate needed a shipLock review; that class of bug is
+  now swept). Audits: 60-pose ship matrix, walker regression, 3-consumer mirrors, live zero
+  ground-dust in cruise, FRIC-only speed signature, full ladder PASS, 53 FPS, 0 errors.
 - **Ship design pass (v18 + v19)**: flight ceiling raised TWICE -- final: 30 + min(45,
   speed*0.28) (~30 idle, ~75 cruise; 20 units read as barely a ship-length after projection).
   Jets gained SOLID pixel-flame cores (4 opaque stepped quads under the additive bloom; pure
