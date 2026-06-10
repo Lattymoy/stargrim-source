@@ -2247,7 +2247,14 @@
         if (walker) {
           const prevPh = buggy.walkPh;
           const runK = Math.max(0, Math.min(1, (speed - 38) / 26)); // sprint weight
-          if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / (5.4 + 1.3 * runK); // sprint strides cover more ground per step
+          // ── CADENCE LOCK (no foot sliding): the phase rate is DERIVED from the stride.
+          // Stance covers 2*halfStride model units over SFRAC of the cycle; advancing the phase
+          // at speed/D with D = halfStride/(SFRAC*PI) makes the planted foot's world position
+          // stationary by construction. Constants mirror buildWalker (Shalf, SFRAC 0.62).
+          const movKc = Math.min(1, speed / 30);
+          const halfStride = (4.4 + 1.6 * runK) * movKc;
+          const cadD = Math.max(0.8, halfStride / (0.62 * Math.PI));
+          if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / cadD;
           // a foot strikes when sin(phase) crosses zero (alternating sides)
           if (!buggy.air && Math.floor(prevPh / Math.PI) !== Math.floor(buggy.walkPh / Math.PI)) {
             const sideF = Math.floor(buggy.walkPh / Math.PI) % 2 === 0 ? 1 : -1;

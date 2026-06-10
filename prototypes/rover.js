@@ -959,14 +959,31 @@ export function buildWalker(C, pose) {
 
   // ── LEGS: IK-articulated, joints lerped folded -> gait pose. Long, deliberate strides; at
   // idle the stance is READY: feet staggered (lead foot forward), knees loaded ──
-  const STR = (6.2 + 2.4 * runW) * gm; // sprint strides STRETCH
+  const Shalf = (4.4 + 1.6 * runW) * gm; // HALF-stride; the cadence lock in surface-view derives from this
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
     // wider hip spacing: real daylight between the legs from any angle
     const hipD = [0, side * 2.2, 8.0 + bob];
-    const lift = Math.pow(Math.max(0, Math.sin(phl)), 0.62) * (3.0 + 1.2 * runW) * gm; // snaps up, sticks the plant
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
-    const footD = [Math.cos(phl) * STR + 0.3 + stanceX, side * 3.0, 0.55 + lift];
+    // ── RECTIFIED GAIT: no foot sliding, ever ──
+    // During STANCE (62% of the cycle) the foot sweeps backward LINEARLY -- paired with the
+    // matched cadence in surface-view, its world position is pinned to the ground. During SWING
+    // it returns fast with an arc of lift. (A cosine stride drags the feet across the ground:
+    // that is the skating/moonwalk read.)
+    const SFRAC = 0.62; // stance fraction: keep in sync with the cadence lock in surface-view
+    const TAU2 = Math.PI * 2;
+    const fn = (((phl % TAU2) + TAU2) % TAU2) / TAU2; // normalised cycle position 0..1
+    let footX, lift;
+    if (fn < SFRAC) {
+      const u = fn / SFRAC;
+      footX = Shalf * (1 - 2 * u); // planted: linear front -> back at world speed
+      lift = 0;
+    } else {
+      const u = (fn - SFRAC) / (1 - SFRAC);
+      footX = Shalf * (2 * u - 1); // swing: return forward
+      lift = Math.pow(Math.sin(u * Math.PI), 0.8) * (3.0 + 1.2 * runW) * gm; // arc of lift, quick up
+    }
+    const footD = [footX + 0.3 + stanceX, side * 3.0, 0.55 + lift];
     if (airW > 0.001) {
       // ascent: knees tucked high; descent: legs extend down, feet reaching for the landing
       footD[0] = L(footD[0], -0.9 * tuck + 0.5 * reach, airW);
@@ -991,8 +1008,8 @@ export function buildWalker(C, pose) {
     // (heel-strike lands toes-up, toe-off pushes the heel high) and by the air (toes point on
     // the rise, flex up to meet the landing). During the morph the foot stays a keyed block.
     if (wLegs > 0.999) {
-      const gaitHeel = Math.max(0, -Math.cos(phl)) * 0.9 * gm; // toe-off: heel drives up
-      const gaitToe = Math.max(0, Math.cos(phl)) * 0.55 * gm; // heel-strike: toes up first
+      const gaitHeel = fn < SFRAC ? Math.pow(Math.max(0, (fn / SFRAC - 0.68) / 0.32), 1.2) * 1.0 * gm : 0; // toe-off: heel drives up late in stance
+      const gaitToe = fn >= SFRAC ? Math.max(0, ((fn - SFRAC) / (1 - SFRAC) - 0.55) / 0.45) * 0.6 * gm : 0; // toes up to meet the ground late in swing
       const airToe = -1.05 * tuck + 0.7 * reach; // point ballistic, flex for the ground
       const heelP = [foot[0] - 1.8, foot[1], foot[2] + gaitHeel];
       const toeP = [foot[0] + 2.5, foot[1], Math.max(foot[2] - 0.45, foot[2] + gaitToe + airToe)];
