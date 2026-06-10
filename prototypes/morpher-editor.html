@@ -196,6 +196,7 @@
           <button id="bCombat" class="act">COMBAT</button>
           <button id="bSmash" disabled>SMASH 0%</button>
           <button id="wGS" class="on">GREATSWORD</button>
+          <button id="wHB">HEAVY BOLT</button>
           <button id="wNone">UNARMED</button>
           <button id="bCopy">COPY TUNING</button>
         </div>
@@ -333,6 +334,9 @@
         pendingHits: [], // strike-frame damage [{d, dmg, at, heavy}]
         hitstop: 0, // impact freeze: world time crawls while > 0 (the hit LANDS)
         shakeAmp: 0, // impact camera shake amplitude (px), exp decay
+        aimW: 0, // heavy bolt: low ready (0) -> leveled (1), eased
+        gunAnim: null, // live gun cycle { mode: 0 fire | 1 lob, t, dur }
+        muzzleFlashT: 0, // muzzle flash hang after a shot
         novaRing: 0, // expanding nova shock ring (0 = off, else 0..1)
         flashT: 0, // smash flash
         hurtT: 0, // player-hit red blink
@@ -342,6 +346,8 @@
       };
       const sparks = []; // {x, y, vx, vy, life, c?, sz?} screen-space sparks (seam + impact)
       const trail = []; // blade smear ribbon: {tx,ty,bx,by,g,age} screen-space samples
+      const lobShots = []; // heavy-bolt charge shells {x,y,z,vx,vy,vz} (world + height)
+      const aoeRings = []; // landed AOE shock rings {x,y,r} (r runs 0..1)
       const drones = []; // {x, y, hp, maxHp, kind:'dummy'|'orbit'|'shooter', a, fireT, respT}
       const bolts = []; // enemy bolts {x, y, vx, vy}
       const tracers = []; // attack visuals {x0,y0,x1,y1,life,heavy}
@@ -357,6 +363,11 @@
       ];
       // live blend of the profile across the two morph axes
       function combatProfile() {
+        // the HEAVY BOLT overrides the bot's brawler profile: a cannon's
+        // ring, a LOW fire rate (every shot an event), heavy slugs with a
+        // crushing third round in the string
+        if (st.weapon === 'heavybolt' && st.m > 0.5 && st.mS < 0.05)
+          return { name: 'BOLT', ring: 58, cd: [1.15, 1.15, 1.6], dmg: [24, 24, 42], spd: 34 };
         const B = FORM_COMBAT[0],
           T = FORM_COMBAT[1],
           S = FORM_COMBAT[2];
@@ -437,9 +448,11 @@
       function setWeapon(w) {
         st.weapon = w;
         $('wGS').classList.toggle('on', w === 'greatsword');
+        $('wHB').classList.toggle('on', w === 'heavybolt');
         $('wNone').classList.toggle('on', w == null);
       }
       $('wGS').onclick = () => setWeapon('greatsword');
+      $('wHB').onclick = () => setWeapon('heavybolt');
       $('wNone').onclick = () => setWeapon(null);
       $('bCombat').onclick = () => {
         st.combat = !st.combat;
@@ -460,6 +473,15 @@
         const P = combatProfile();
         if (P.ring <= 5) return; // unarmed buggy can't spend the charge
         st.cdg = 0;
+        if (st.weapon === 'heavybolt' && st.m > 0.5 && st.mS < 0.05) {
+          // the HEAVY BOLT CHARGE: raise to the mortar angle, burn the
+          // charge, LOB the AOE shell -- the launch fires at the shot frame
+          const dur = 1.3;
+          st.gunAnim = { mode: 1, t: 0, dur };
+          st.novaLock = dur * 0.9; // the charge commits you
+          st.pendingHits.push({ lob: true, at: dur * 0.55 }); // MIRROR GUN_SHOT_AT[1]
+          return;
+        }
         if (st.weapon && st.m > 0.5 && st.mS < 0.05) {
           // the greatsword NOVA: a slow blinding raise, the ground plant, then
           // the flash + shock ring + radial damage land AT THE SLAM
@@ -586,6 +608,10 @@
         if (st.weapon && st.m > 0.5 && st.mS < 0.05) {
           p.weapon = st.weapon;
           if (st.atkAnim) p.atk = { seq: st.atkAnim.seq, t: st.atkAnim.t };
+          if (st.weapon === 'heavybolt') {
+            p.gun = { aim: st.aimW };
+            if (st.gunAnim) p.gun[st.gunAnim.mode === 1 ? 'lob' : 'fire'] = { t: st.gunAnim.t };
+          }
           const cp = (st.carryPitch * Math.PI) / 180,
             cy = (st.carryYaw * Math.PI) / 180;
           p.carry = {
@@ -671,12 +697,62 @@
           st.atkAnim.t += sdt / st.atkAnim.dur;
           if (st.atkAnim.t >= 1) st.atkAnim = null;
         }
+        if (st.gunAnim) {
+          st.gunAnim.t += sdt / st.gunAnim.dur;
+          if (st.gunAnim.t >= 1) st.gunAnim = null;
+        }
+        if (st.muzzleFlashT > 0) st.muzzleFlashT -= dt;
+        // the heavy bolt LEVELS at a live fight and settles back to the
+        // CLASSIC LOW READY everywhere else (the idle Mac specified)
+        {
+          const want =
+            st.combat &&
+            st.weapon === 'heavybolt' &&
+            st.m > 0.5 &&
+            st.mS < 0.05 &&
+            (st.inRange || st.strCd > 0 || st.gunAnim)
+              ? 1
+              : 0;
+          st.aimW += (want - st.aimW) * Math.min(1, dt * 5);
+        }
         if (st.novaLock > 0) st.novaLock -= sdt;
         for (let i = st.pendingHits.length - 1; i >= 0; i--) {
           const ph = st.pendingHits[i];
           ph.at -= sdt;
           if (ph.at > 0) continue;
           st.pendingHits.splice(i, 1);
+          if (ph.lob) {
+            // THE LOB LAUNCHES: a ballistic shell toward the nearest mark
+            // (or a forward lane), solved to land in ~0.9s of flight
+            const P2 = combatProfile();
+            let tx = st.wx + Math.cos(combatHeading) * 44,
+              ty = st.wy - Math.sin(combatHeading) * 44 * 0.7;
+            let bd = 1e9;
+            for (const d of drones) {
+              if (d.respT > 0) continue;
+              const dd = Math.hypot(d.x - st.wx, (d.y - st.wy) / 0.7);
+              if (dd < bd) {
+                bd = dd;
+                tx = d.x;
+                ty = d.y;
+              }
+            }
+            const T = 0.9,
+              GZ = 46;
+            lobShots.push({
+              x: st.wx,
+              y: st.wy,
+              z: 7,
+              vx: (tx - st.wx) / T,
+              vy: (ty - st.wy) / T,
+              vz: (0 - 7 + 0.5 * GZ * T * T) / T,
+              dmg: P2.dmg[2] * 1.9,
+            });
+            st.muzzleFlashT = 0.13;
+            st.shakeAmp = 3.4;
+            st.hitstop = 0.06;
+            continue;
+          }
           if (ph.nova) {
             // the NOVA lands: blinding flash + shock ring + radial damage
             st.flashT = 0.3;
@@ -691,6 +767,7 @@
               const nd = Math.hypot(ndx, ndy);
               if (nd <= R) {
                 d.hp -= ph.dmg;
+                d.hitT = 0.22;
                 const nm = nd || 1;
                 d.x += (ndx / nm) * 30;
                 d.y += (ndy / nm) * 21;
@@ -701,11 +778,41 @@
           if (ph.d.respT > 0 || ph.d.hp <= 0) continue; // the mark died first
           ph.d.hp -= ph.dmg;
           st.cdg = Math.min(1, st.cdg + ph.dmg / 220);
-          // IMPACT FEEDBACK: the blade lands -- hang the frame, kick the
-          // camera, burst plasma at the contact. Heavier on the finisher.
-          st.hitstop = ph.heavy ? 0.11 : 0.07;
-          st.shakeAmp = ph.heavy ? 3.2 : 1.8;
-          impactBurst(ph.d, ph.heavy);
+          // IMPACT FEEDBACK: the hit lands -- hang the frame, kick the
+          // camera, burst at the contact. Heavier on the finisher. The gun's
+          // variant is sharper and amber, and the SHOT moment carries the
+          // muzzle flash, the slug tracer from the bore, and the shell eject.
+          if (ph.gun) {
+            st.hitstop = ph.heavy ? 0.085 : 0.05;
+            st.shakeAmp = ph.heavy ? 2.8 : 1.7;
+            ph.d.hitT = ph.heavy ? 0.18 : 0.12;
+            impactBurst(ph.d, ph.heavy, '255,176,84');
+            st.muzzleFlashT = ph.heavy ? 0.11 : 0.08;
+            tracers.push({
+              x0: st.wx,
+              y0: st.wy,
+              x1: ph.d.x,
+              y1: ph.d.y,
+              life: ph.heavy ? 0.14 : 0.09,
+              heavy: ph.heavy,
+              muzzle: true, // draw from the bore, not the body
+            });
+            if (st._recvS)
+              sparks.push({
+                x: st._recvS[0],
+                y: st._recvS[1],
+                vx: 70 + Math.random() * 60,
+                vy: -55 - Math.random() * 45,
+                life: 0.3 + Math.random() * 0.2,
+                c: '255,214,130',
+                sz: 2,
+              });
+          } else {
+            st.hitstop = ph.heavy ? 0.11 : 0.07;
+            st.shakeAmp = ph.heavy ? 3.2 : 1.8;
+            ph.d.hitT = ph.heavy ? 0.2 : 0.13; // HIT REACTION: flash + squash
+            impactBurst(ph.d, ph.heavy);
+          }
           if (ph.heavy) {
             const kdx = ph.d.x - st.wx,
               kdy = ph.d.y - st.wy;
@@ -717,6 +824,65 @@
         if (st.novaRing > 0) {
           st.novaRing += dt / 0.38;
           if (st.novaRing >= 1) st.novaRing = 0;
+        }
+        // heavy-bolt shells in flight: ballistic arc on world time, then the
+        // AOE lands -- shock ring, radial damage + knockback, the full kick
+        for (let i = lobShots.length - 1; i >= 0; i--) {
+          const L2 = lobShots[i];
+          L2.x += L2.vx * sdt;
+          L2.y += L2.vy * sdt;
+          L2.z += L2.vz * sdt;
+          L2.vz -= 46 * sdt;
+          if (Math.random() < 0.6) {
+            const [px2, py2] = w2sG(L2.x, L2.y);
+            sparks.push({
+              x: px2,
+              y: py2 - L2.z * st.zoom * 0.9,
+              vx: (Math.random() - 0.5) * 26,
+              vy: 8 + Math.random() * 14,
+              life: 0.16 + Math.random() * 0.12,
+              c: '255,176,84',
+              sz: 2,
+            });
+          }
+          if (L2.z > 0) continue;
+          lobShots.splice(i, 1);
+          aoeRings.push({ x: L2.x, y: L2.y, r: 0.001 });
+          const R = 26;
+          for (const d of drones) {
+            if (d.respT > 0) continue;
+            const dx = d.x - L2.x,
+              dy = (d.y - L2.y) / 0.7;
+            const nd = Math.hypot(dx, dy);
+            if (nd <= R) {
+              d.hp -= L2.dmg;
+              d.hitT = 0.25;
+              const nm = nd || 1;
+              d.x += (dx / nm) * 22;
+              d.y += (dy / nm) * 15;
+            }
+          }
+          st.flashT = 0.16;
+          st.shakeAmp = 4.6;
+          st.hitstop = 0.13;
+          const [ex2, ey2] = w2sG(L2.x, L2.y);
+          for (let k = 0; k < 18; k++) {
+            const a = Math.random() * 6.283,
+              v = 120 + Math.random() * 170;
+            sparks.push({
+              x: ex2,
+              y: ey2 - 4,
+              vx: Math.cos(a) * v,
+              vy: Math.sin(a) * v * 0.5 - 70,
+              life: 0.3 + Math.random() * 0.3,
+              c: k < 5 ? '255,244,214' : '255,156,64',
+              sz: k < 5 ? 3 : 2,
+            });
+          }
+        }
+        for (let i = aoeRings.length - 1; i >= 0; i--) {
+          aoeRings[i].r += sdt / 0.42;
+          if (aoeRings[i].r >= 1) aoeRings.splice(i, 1);
         }
 
         // ── COMBAT tick (the DQ Smash/Grow model) ──
@@ -754,8 +920,22 @@
               const step = st.strStep;
               const heavy = step === 2; // the FINISHER carries the string
               combatHeading = Math.atan2(-(best.y - st.wy) / 0.7, best.x - st.wx); // square up
-              const swordOut = st.weapon && st.m > 0.5 && st.mS < 0.05;
-              if (swordOut) {
+              const swordOut = st.weapon === 'greatsword' && st.m > 0.5 && st.mS < 0.05;
+              const boltOut = st.weapon === 'heavybolt' && st.m > 0.5 && st.mS < 0.05;
+              if (boltOut) {
+                // the HEAVY BOLT fires: the cycle plays over a SHORT window
+                // inside the long cooldown (low fire rate -- the gun cycles,
+                // then waits), and the slug lands AT THE SHOT FRAME
+                const dur = Math.min(0.55, P.cd[step] * 0.5);
+                st.gunAnim = { mode: 0, t: 0, dur };
+                st.pendingHits.push({
+                  d: best,
+                  dmg: P.dmg[step],
+                  at: dur * 0.16, // MIRROR rover.js GUN_SHOT_AT[0]
+                  heavy,
+                  gun: true,
+                });
+              } else if (swordOut) {
                 // the greatsword SWINGS: the anim plays over the window and the
                 // damage lands at the STRIKE FRAME, when the blade does
                 const dur = P.cd[step] * 0.92;
@@ -769,6 +949,7 @@
               } else {
                 // ranged forms (and the bare-fisted bot) keep the instant tracer
                 best.hp -= P.dmg[step];
+                best.hitT = heavy ? 0.18 : 0.11; // HIT REACTION: flash + squash
                 st.cdg = Math.min(1, st.cdg + P.dmg[step] / 220); // charge from damage dealt
                 tracers.push({
                   x0: st.wx,
@@ -827,6 +1008,7 @@
                 bolts.push({ x: d.x, y: d.y, vx: (bdx / bm) * 34, vy: (bdy / bm) * 34 });
               }
             }
+            if (d.hitT > 0) d.hitT -= sdt;
             if (d.hp <= 0) {
               st.kills += 1;
               d.respT = 2;
@@ -857,7 +1039,7 @@
         requestAnimationFrame(frame);
       }
 
-      function impactBurst(d, heavy) {
+      function impactBurst(d, heavy, hue) {
         // plasma burst at the blade's CONTACT point (the drone), distinct
         // from droneBurst (the amber death pop): cyan ring-out with a few
         // white-hot cores, harder + wider on the finisher
@@ -876,10 +1058,17 @@
             vx: Math.cos(a) * v,
             vy: Math.sin(a) * v * 0.55 - 55,
             life: 0.26 + Math.random() * 0.24,
-            c: i < 3 ? '244,255,255' : '125,232,243',
+            c: i < 3 ? '244,255,255' : hue || '125,232,243',
             sz: i < 3 ? 3 : 2,
           });
         }
+      }
+      function w2sG(px, py) {
+        // MIRROR draw()'s w2s for frame()-side effect spawns
+        return [
+          stage.width / 2 + (px - st.wx) * st.zoom,
+          stage.height * 0.66 + (py - st.wy) * st.zoom * 0.7,
+        ];
       }
       function droneBurst(d) {
         // spark pop at the drone's screen position when it dies
@@ -922,6 +1111,16 @@
         ctx.beginPath();
         ctx.ellipse(bx, by, 7, 3, 0, 0, 6.283);
         ctx.fill();
+        // HIT REACTION: through hitT the drone SQUASHES (drops + widens) and
+        // flashes white-hot at the moment of contact -- the target sells the
+        // blow harder than the swing ever can
+        const hk2 = Math.max(0, Math.min(1, (d.hitT || 0) / 0.13));
+        const sqx = 1 + hk2 * 0.35,
+          sqy = 1 - hk2 * 0.3;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.scale(sqx, sqy);
+        ctx.translate(-bx, -by);
         // body
         ctx.fillStyle = '#05080c';
         ctx.fillRect(bx - 6, by - 19, 12, 18);
@@ -937,6 +1136,11 @@
           ctx.fillRect(bx - 3, by - 15, 2, 2);
           ctx.fillRect(bx + 1, by - 15, 2, 2);
         }
+        if (hk2 > 0.25) {
+          ctx.fillStyle = 'rgba(244,255,255,' + (hk2 * 0.85).toFixed(2) + ')';
+          ctx.fillRect(bx - 5, by - 18, 10, 16);
+        }
+        ctx.restore();
         if (d.hp < d.maxHp) {
           const frac = Math.max(0, d.hp / d.maxHp);
           ctx.fillStyle = '#000';
@@ -1169,6 +1373,75 @@
           } else if (!hot && trail.length) trail.length = 0;
         }
 
+        // ── HEAVY BOLT muzzle work: the projected bore anchors the flash,
+        // the lob's charge orb, the slug tracer's origin, and the shell
+        // eject. The shells in flight draw as burning orbs over their arc. ──
+        {
+          const proj2 = (mp) => {
+            const r = roverRotate(o, mp[0], mp[1], mp[2]);
+            return [
+              cx + r[0] * SC + lungeX,
+              groundY - liftPx + (r[1] * T_CT - r[2] * T_ST) * SC + lungeY,
+            ];
+          };
+          const gunOut = st.weapon === 'heavybolt' && st.m > 0.99 && st.mS < 0.01;
+          if (gunOut) {
+            st._muzS = proj2(walkerPose.muzzle);
+            st._recvS = proj2(walkerPose.gunRear);
+            const [mx, my] = st._muzS;
+            // muzzle flash: a hard white core in an amber bloom, hanging
+            // through its own short timer (Vlambeer rule: make it BIG)
+            if (st.muzzleFlashT > 0) {
+              const k = Math.min(1, st.muzzleFlashT / 0.08);
+              const g = ctx.createRadialGradient(
+                mx,
+                my,
+                0,
+                mx,
+                my,
+                26 * (st.zoom / 7) * (0.7 + 0.5 * k),
+              );
+              g.addColorStop(0, 'rgba(255,248,224,' + (0.95 * k).toFixed(2) + ')');
+              g.addColorStop(0.35, 'rgba(255,186,96,' + (0.7 * k).toFixed(2) + ')');
+              g.addColorStop(1, 'rgba(255,140,40,0)');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(mx, my, 26 * (st.zoom / 7), 0, 6.283);
+              ctx.fill();
+            }
+            // the lob's charge: an orb swelling at the bore through the raise
+            if (st.gunAnim && st.gunAnim.mode === 1 && walkerPose.gunGlow > 0.5) {
+              const ck = Math.min(1, (walkerPose.gunGlow - 0.5) / 1.0);
+              const g = ctx.createRadialGradient(
+                mx,
+                my,
+                0,
+                mx,
+                my,
+                13 * (st.zoom / 7) * (0.4 + ck),
+              );
+              g.addColorStop(0, 'rgba(255,244,214,' + (0.85 * ck).toFixed(2) + ')');
+              g.addColorStop(1, 'rgba(255,156,64,0)');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(mx, my, 13 * (st.zoom / 7), 0, 6.283);
+              ctx.fill();
+            }
+          } else {
+            st._muzS = null;
+            st._recvS = null;
+          }
+          // shells in flight: a burning orb lifted by the arc's height
+          for (const L2 of lobShots) {
+            const sx = cx + (L2.x - st.wx) * SC,
+              sy = groundY + (L2.y - st.wy) * SC * 0.7 - L2.z * SC * 0.9;
+            ctx.fillStyle = '#ffd9a0';
+            ctx.fillRect(sx - 2, sy - 2, 4, 4);
+            ctx.fillStyle = 'rgba(255,156,64,0.55)';
+            ctx.fillRect(sx - 4, sy - 4, 8, 8);
+          }
+        }
+
         // booster plumes: soles + gauntlets only (MIRROR: no back fire).
         // Fire on the air rise and on the bounding run.
         const bound = Math.max(0, Math.min(1, pose.run));
@@ -1260,11 +1533,21 @@
               tracers.splice(i, 1);
               continue;
             }
-            const [ax, ay] = w2s(t.x0, t.y0);
+            let [ax, ay] = w2s(t.x0, t.y0);
+            if (t.muzzle && st._muzS) {
+              ax = st._muzS[0];
+              ay = st._muzS[1] + 14; // the -14 body lift below cancels: fire from the bore
+            }
             const [bx2, by2] = w2s(t.x1, t.y1);
             ctx.save();
             ctx.globalAlpha = Math.min(1, t.life * 9);
-            ctx.strokeStyle = t.heavy ? '#fff1c0' : '#7de8f3';
+            ctx.strokeStyle = t.muzzle
+              ? t.heavy
+                ? '#fff1c0'
+                : '#ffc878'
+              : t.heavy
+                ? '#fff1c0'
+                : '#7de8f3';
             ctx.lineWidth = t.heavy ? 2.5 : 1.5;
             ctx.beginPath();
             ctx.moveTo(ax, ay - 14);
@@ -1274,6 +1557,23 @@
             ctx.fillStyle = t.heavy ? '#fff1c0' : '#9feef8';
             const ir = t.heavy ? 5 : 3;
             ctx.fillRect(bx2 - ir / 2, by2 - 8 - ir / 2, ir, ir);
+            ctx.restore();
+          }
+          // landed AOE shock rings (the heavy bolt's charge shell)
+          for (const ring of aoeRings) {
+            const [rx, ry] = w2s(ring.x, ring.y);
+            const rad = 26 * SC * 0.95 * ring.r;
+            ctx.save();
+            ctx.globalAlpha = (1 - ring.r) * 0.85;
+            ctx.lineWidth = ring.r < 0.35 ? 3 : 2;
+            ctx.strokeStyle = ring.r < 0.35 ? '#fff1c0' : '#ff9c40';
+            ctx.beginPath();
+            ctx.ellipse(rx, ry, rad, rad * 0.7, 0, 0, 6.283);
+            ctx.stroke();
+            ctx.globalAlpha = (1 - ring.r) * 0.25;
+            ctx.beginPath();
+            ctx.ellipse(rx, ry, rad * 0.88, rad * 0.88 * 0.7, 0, 0, 6.283);
+            ctx.stroke();
             ctx.restore();
           }
           // SMASH flash + player-hit blink

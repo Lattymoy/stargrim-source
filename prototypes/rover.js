@@ -854,22 +854,22 @@ const ATK_TRACKS = [
 // the spline's natural carry-past at a steep key IS the follow-through arc
 // (a swing that stops dead at impact looks cut off). End tangents are zero:
 // every swing eases out of and settles back into the live carry stance.
-const ATK_SPLINES = ATK_TRACKS.map((TK) => {
+// ── the shared CHANNEL-SPLINE core (greatsword swings + heavy-bolt cycles):
+// cubic Hermite over the real key times with Catmull-Rom finite-difference
+// tangents. Channels listed in `damp` get REVERSAL DAMPING: where that
+// channel flips sign at a key its tangent is cut to a quarter -- the value
+// checks at its apex (a wind-up's top, full recoil) instead of ballooning
+// past the keyed extent. Undamped channels keep their whole carry-past.
+function buildChannelSpline(TK, damp) {
   const n = TK.length;
-  const tans = []; // per-key tangent for channels 1..12
+  const ch = TK[0].length;
+  const tans = [];
   for (let i = 0; i < n; i++) {
-    const m = new Array(13).fill(0);
+    const m = new Array(ch).fill(0);
     if (i > 0 && i < n - 1) {
       const dt = TK[i + 1][0] - TK[i - 1][0] || 1e-4;
-      for (let c = 1; c < 13; c++) m[c] = (TK[i + 1][c] - TK[i - 1][c]) / dt;
-      // HAND-PATH bound (channels 1-3 only): where a pos channel REVERSES at
-      // a key, damp its tangent hard -- the hand checks at the apex of a
-      // wind-up the way a real swing does, and the spline can never balloon
-      // the hand past the keyed (in-reach) extent. Same-direction keys keep
-      // full speed; the body channels (glow/yaw/pitch/dip/lunge) keep their
-      // whole carry-past. This is what keeps the arm in LOCKSTEP with the
-      // blade: the IK clamp stays dormant through the entire choreography.
-      for (let c = 1; c < 4; c++) {
+      for (let c = 1; c < ch; c++) m[c] = (TK[i + 1][c] - TK[i - 1][c]) / dt;
+      for (const c of damp) {
         const s0 = TK[i][c] - TK[i - 1][c],
           s1 = TK[i + 1][c] - TK[i][c];
         if (s0 * s1 < 0) m[c] *= 0.25;
@@ -878,11 +878,8 @@ const ATK_SPLINES = ATK_TRACKS.map((TK) => {
     tans.push(m);
   }
   return { keys: TK, tans };
-});
-// sample one swing frame: seq picks the track, at is the 0..1 swing clock.
-// Returns the full choreography frame buildWalker composes the body from.
-export function sampleAttack(seq, at) {
-  const S = ATK_SPLINES[Math.max(0, Math.min(3, seq | 0))];
+}
+function sampleChannelSpline(S, at) {
   const TK = S.keys;
   at = at == null ? 0 : Math.max(0, Math.min(1, at));
   let i = 0;
@@ -899,20 +896,68 @@ export function sampleAttack(seq, at) {
     h10 = u3 - 2 * u2 + u,
     h01 = -2 * u3 + 3 * u2,
     h11 = u3 - u2;
-  const lv = (c) => h00 * k0[c] + h10 * dt * m0[c] + h01 * k1[c] + h11 * dt * m1[c];
-  const dx = lv(4),
-    dy = lv(5),
-    dz = lv(6);
-  const dl = Math.hypot(dx, dy, dz) || 1e-4;
+  const out = new Array(k0.length);
+  for (let c = 1; c < k0.length; c++)
+    out[c] = h00 * k0[c] + h10 * dt * m0[c] + h01 * k1[c] + h11 * dt * m1[c];
+  return out;
+}
+// the swing splines: channels 1-3 (the hand path) carry the LOCKSTEP damping
+const ATK_SPLINES = ATK_TRACKS.map((TK) => buildChannelSpline(TK, [1, 2, 3]));
+
+// ── HEAVY BOLT: a two-hand mechanical repeater cannon (low fire rate).
+// Idle is the CLASSIC LOW READY: both hands on the weapon, stock in the
+// shoulder pocket, muzzle pitched down ~35 degrees, arms relaxed, head up
+// scanning. Combat levels the gun at the target; every shot is an EVENT:
+// the gun drives BACK along the bore, the muzzle climbs, the bolt block is
+// thrown and slams home, the body rocks and recovers. The CHARGE raises the
+// bore to a mortar angle, burns a charge at the muzzle, and LOBS an AOE
+// shell -- the deepest rock-back in the kit.
+// key: [t, recoil, pitch, bolt, glow, bodyPitch, lunge]
+//   recoil: 0..1+ drive back along the bore   pitch: bore delta (+ = climb)
+//   bolt:   0..1 block thrown back            glow:  muzzle charge/flash
+//   bodyPitch / lunge: the body rocks (exported as atkPitch / atkLunge)
+const GUN_TRACKS = [
+  [
+    // FIRE: hammer beat -> THE SHOT -> the bolt slams home -> settle
+    [0, 0, 0, 0, 0, 0, 0],
+    [0.1, 0, 0, 0, 0.55, 0, 0],
+    [0.16, 1, 0.1, 1, 1, -0.05, -0.45],
+    [0.42, 0.22, 0.03, 0.12, 0.12, -0.012, -0.1],
+    [1, 0, 0, 0, 0, 0, 0],
+  ],
+  [
+    // LOB (the charge): raise to the mortar angle, the burn, THE SHOT
+    // (the deepest rock-back in the kit), the long settle
+    [0, 0, 0, 0, 0, 0, 0],
+    [0.34, 0, 0.55, 0, 0.7, -0.03, -0.35],
+    [0.5, 0, 0.6, 0, 1.35, -0.04, -0.4],
+    [0.55, 1.6, 0.78, 1, 1.5, -0.12, -1.25],
+    [0.78, 0.5, 0.3, 0.2, 0.3, -0.05, -0.5],
+    [1, 0, 0, 0, 0, 0, 0],
+  ],
+];
+// the mechanical channels (recoil / pitch / bolt) check at their apexes
+const GUN_SPLINES = GUN_TRACKS.map((TK) => buildChannelSpline(TK, [1, 2, 3]));
+// the shot frames: when the damage lands and the muzzle flashes (per mode)
+export const GUN_SHOT_AT = [0.16, 0.55];
+export function sampleGun(mode, at) {
+  const v = sampleChannelSpline(GUN_SPLINES[mode ? 1 : 0], at);
+  return { recoil: v[1], pitch: v[2], bolt: v[3], glow: v[4], bodyPitch: v[5], lunge: v[6] };
+}
+// sample one swing frame: seq picks the track, at is the 0..1 swing clock.
+// Returns the full choreography frame buildWalker composes the body from.
+export function sampleAttack(seq, at) {
+  const v = sampleChannelSpline(ATK_SPLINES[Math.max(0, Math.min(3, seq | 0))], at);
+  const dl = Math.hypot(v[4], v[5], v[6]) || 1e-4;
   return {
-    pos: [lv(1), lv(2), lv(3)],
-    dir: [dx / dl, dy / dl, dz / dl],
-    glow: lv(7),
-    yawSh: lv(8),
-    pitch: lv(9),
-    dip: lv(10),
-    lunge: lv(11),
-    cw: Math.max(0, Math.min(1, lv(12))), // the carry blend never overshoots its bounds
+    pos: [v[1], v[2], v[3]],
+    dir: [v[4] / dl, v[5] / dl, v[6] / dl],
+    glow: v[7],
+    yawSh: v[8],
+    pitch: v[9],
+    dip: v[10],
+    lunge: v[11],
+    cw: Math.max(0, Math.min(1, v[12])), // the carry blend never overshoots its bounds
   };
 }
 export const walkerPose = {
@@ -928,6 +973,10 @@ export const walkerPose = {
   bladeTip: [0, 0, 0],
   bladeBase: [0, 0, 0], // the blade root above the guard (trail ribbon anchor)
   bladeGlow: 0,
+  // heavy-bolt exports (written only when pose.weapon === 'heavybolt')
+  muzzle: [0, 0, 0], // the bore's mouth (flash / lob spawn anchor)
+  gunRear: [0, 0, 0], // the receiver (shell-eject anchor)
+  gunGlow: 0,
   atkPitch: 0, // chest pitch into the active swing (renderer applies as o.pitch)
   atkLunge: 0, // forward step into the strike (model units, pre-scale)
 };
@@ -1081,7 +1130,13 @@ export function buildWalker(C, pose) {
     pose.weapon === 'greatsword' && pose.atk ? sampleAttack(pose.atk.seq, pose.atk.t) : null;
   const atkDip = ATK ? ATK.dip : 0;
   const atkYawSh = ATK ? ATK.yawSh : 0;
-  const atkYawHip = ATK ? ATK.yawSh * 0.45 : 0; // the hips lead a touch under the shoulders
+  // the HIPS LEAD: the pelvis samples the swing a beat AHEAD of the shoulders
+  // (soft-spine overlap -- the body's twist starts at the ground and travels
+  // up; the head then leads past the shoulders via atkHead). Scaled under the
+  // shoulders as before.
+  const atkYawHip = ATK
+    ? sampleAttack(pose.atk.seq, (pose.atk.t == null ? 0 : pose.atk.t) + 0.025).yawSh * 0.45
+    : 0;
   // weighty bob with a SHARP dip at each plant; the sprint crouch drops the whole upper body
   // (legs IK-bend automatically beneath it)
   // the bob IS the stride arc (peaks mid-flight, dips at each plant); at the bound it grows
@@ -1382,6 +1437,37 @@ export function buildWalker(C, pose) {
     );
   }
 
+  // ── HEAVY BOLT frame: one bore axis drives BOTH hands. pose.gun.aim blends
+  // the CLASSIC LOW READY (muzzle down ~35 deg, arms relaxed, stock in the
+  // shoulder pocket) up to the leveled firing hold (support elbow down, the
+  // gun driven at the target). The live cycle (fire / lob) adds recoil along
+  // the bore, muzzle climb, the thrown bolt block, and the body rock. Both
+  // hand targets are DESIGNED inside the arms' honest reach across the whole
+  // envelope (the lockstep rule, applied from day one). ──
+  let HB = null;
+  if (pose.weapon === 'heavybolt') {
+    const G = pose.gun || {};
+    const F = G.fire ? sampleGun(0, G.fire.t) : G.lob ? sampleGun(1, G.lob.t) : null;
+    const aim = G.aim == null ? 0 : Math.max(0, Math.min(1, G.aim));
+    const bore = -0.62 + 0.62 * aim + (F ? F.pitch : 0); // low ready -> level (+ the cycle's climb)
+    const ad = [Math.cos(bore), 0, Math.sin(bore)];
+    const rec = (F ? F.recoil : 0) * 0.55;
+    const rear = [
+      1.7 + 0.7 * aim - ad[0] * rec + breath * 0.08,
+      2.0,
+      10.4 + 0.5 * aim - ad[2] * rec + breath * 0.22,
+    ];
+    const fore = [rear[0] + ad[0] * 2.6, 0.6, rear[2] + ad[2] * 2.6];
+    HB = {
+      ad,
+      rear,
+      fore,
+      bolt: F ? F.bolt : 0,
+      glow: F ? F.glow : 0.12, // the pilot simmer at rest
+      bodyPitch: F ? F.bodyPitch : 0,
+      lunge: F ? F.lunge : 0,
+    };
+  }
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──
   for (const side of [1, -1]) {
     const pha = ph + (side > 0 ? Math.PI : 0) - 0.12; // a TIGHT trail behind the legs
@@ -1407,10 +1493,21 @@ export function buildWalker(C, pose) {
     // forward swing pulls slightly CROSS-BODY (follow-through), back-swing flares out
     let handY = side * 4.45 - sw * 0.07 * side; // barely any cross-body drift: the swing tracks straight
     let handD = [sw + guardX, handY, 7.8 + 1.1 * runW + pump - tuckA + guardZ]; // fists carried HIGH on bent elbows
-    if (airW > 0.001) {
-      // airborne: arms flare up and OUT for balance (higher on the ascent)
+    if (airW > 0.001 && !HB) {
+      // airborne: arms flare up and OUT for balance (higher on the ascent).
+      // A held two-hander never flares: the grip is the grip.
       handY = side * (4.45 + 0.9 * airW);
       handD = [L(handD[0], 1.2, airW), handY, L(handD[2], 9.6 + 1.6 * tuck, airW)];
+    }
+    if (HB) {
+      // TWO-HAND HOLD: firing hand on the rear grip, support hand crossed to
+      // the foregrip under the bore. The gait swing dies entirely -- a held
+      // two-hander is carried by the body, not pumped by the arms.
+      handD =
+        side > 0
+          ? [HB.rear[0], side * HB.rear[1], HB.rear[2]]
+          : [HB.fore[0], HB.fore[1], HB.fore[2]];
+      handY = handD[1];
     }
     if (ATK && pose.weapon === 'greatsword' && side < 0) {
       // OFF-ARM COUNTERBALANCE: the free arm works AGAINST the strike --
@@ -1456,6 +1553,16 @@ export function buildWalker(C, pose) {
       );
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
+        // CHARGE TREMBLE: past full burn (the nova raise) the weapon hand
+        // quivers under the load -- a fine deterministic shiver, never noise
+        const over = Math.max(0, ATK.glow - 1.2);
+        if (over > 0) {
+          handD = [
+            handD[0] + Math.sin(idT * 47) * 0.09 * over,
+            handD[1],
+            handD[2] + Math.sin(idT * 53 + 1.7) * 0.09 * over,
+          ];
+        }
         // the blade is RIGIDLY GRIPPED: its direction is this frame's
         // choreography, never a lagged sample -- a held sword cannot trail
         // its own wrist. The follow-through read belongs to the smear.
@@ -1478,7 +1585,14 @@ export function buildWalker(C, pose) {
     const wepCap = ATK
       ? ATK_ARM_STRETCH + (ARM_MAX_STRETCH - ATK_ARM_STRETCH) * ATK.cw
       : ARM_MAX_STRETCH;
-    const elbD = ik2(shD, handD, 3.0, 3.5, -1, bladeDir ? wepCap : undefined);
+    const elbD = ik2(
+      shD,
+      handD,
+      3.0,
+      3.5,
+      -1,
+      bladeDir ? wepCap : HB ? ARM_MAX_STRETCH : undefined,
+    );
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);
@@ -1705,12 +1819,77 @@ export function buildWalker(C, pose) {
       walkerPose.bladeBase = b1;
       walkerPose.bladeGlow = g;
     }
+    if (HB && side > 0 && wArms > 0.999) {
+      // ── the HEAVY BOLT itself: built once on the bore axis, anchored to the
+      // rear grip so it rides every IK frame with zero drift. A fat stock pad
+      // in the shoulder pocket, a chunky receiver with the side ammo drum,
+      // the long sleeved barrel into a muzzle brake, and the reciprocating
+      // BOLT BLOCK riding the top rail -- thrown back on the shot, slammed
+      // home on the recovery (the visible mechanical repeater action). ──
+      const ad = HB.ad;
+      const up = [-ad[2], 0, ad[0]]; // in-plane perpendicular: the bore's "up"
+      const R3 = [HB.rear[0], side * HB.rear[1], HB.rear[2]];
+      const at3 = (p2, k, uk) => [
+        p2[0] + ad[0] * k + up[0] * (uk || 0),
+        p2[1],
+        p2[2] + ad[2] * k + up[2] * (uk || 0),
+      ];
+      // stock pad: back into the shoulder pocket
+      obox(at3(R3, -1.35, 0.35), at3(R3, -0.45, 0.3), 1.5, 1.95, C.frameD, C.frameD);
+      // receiver: the heavy heart of the cannon
+      obox(at3(R3, -0.45, 0.25), at3(R3, 1.9, 0.25), 1.65, 2.15, C.gun, C.gunD);
+      // ammo drum: slung on the right flank of the receiver
+      {
+        const d0 = at3(R3, 0.45, -0.2),
+          d1 = at3(R3, 1.65, -0.2);
+        obox(
+          [d0[0], d0[1] + 1.35, d0[2]],
+          [d1[0], d1[1] + 1.35, d1[2]],
+          1.15,
+          1.6,
+          C.gunD,
+          C.frameD,
+        );
+      }
+      // the bolt block: thrown back along the top rail with the shot
+      {
+        const bt = at3(R3, 1.45 - 0.95 * HB.bolt, 1.25);
+        obox(
+          at3([bt[0], bt[1], bt[2]], -0.45),
+          at3([bt[0], bt[1], bt[2]], 0.45),
+          0.7,
+          0.7,
+          C.frame,
+          C.frameD,
+        );
+      }
+      // barrel: thick bore, a heat sleeve, the muzzle brake
+      obox(at3(R3, 1.9, 0.32), at3(R3, 6.3, 0.32), 0.92, 1.1, C.frame, C.frameD);
+      obox(at3(R3, 2.1, 0.32), at3(R3, 3.6, 0.32), 1.22, 1.42, C.gunD, C.frameD);
+      obox(at3(R3, 6.3, 0.32), at3(R3, 7.15, 0.32), 1.28, 1.5, C.gun, C.gunD);
+      // the muzzle vent: simmers at rest, burns through a cycle's glow
+      {
+        const g = Math.max(0, Math.min(1.5, HB.glow));
+        const AMB = [255, 176, 84],
+          AMB_HOT = [255, 244, 214];
+        const k = Math.min(1, g);
+        const vc = [
+          (AMB[0] + (AMB_HOT[0] - AMB[0]) * k + 0.5) | 0,
+          (AMB[1] + (AMB_HOT[1] - AMB[1]) * k + 0.5) | 0,
+          (AMB[2] + (AMB_HOT[2] - AMB[2]) * k + 0.5) | 0,
+        ];
+        if (g > 0.04) obox(at3(R3, 6.55, 0.32), at3(R3, 7.0, 0.32), 0.6, 0.7, vc, vc);
+        walkerPose.gunGlow = g;
+      }
+      walkerPose.muzzle = at3(R3, 7.2, 0.32);
+      walkerPose.gunRear = at3(R3, 0.9, 0.25);
+    }
     if (side > 0) {
       // body-dynamics exports for the renderer: the chest pitch into the cut
-      // and the forward step into the strike (callers apply o.pitch + a model
-      // -space x lunge so the bot visibly COMMITS its weight)
-      walkerPose.atkPitch = ATK ? ATK.pitch : 0;
-      walkerPose.atkLunge = ATK ? ATK.lunge : 0;
+      // (or the gun cycle's rock) and the forward step / rock-back (callers
+      // apply o.pitch + a model-space x lunge so the bot visibly COMMITS)
+      walkerPose.atkPitch = ATK ? ATK.pitch : HB ? HB.bodyPitch : 0;
+      walkerPose.atkLunge = ATK ? ATK.lunge : HB ? HB.lunge : 0;
     }
   }
 
@@ -1815,6 +1994,16 @@ export function buildWalker(C, pose) {
     walkerPose.bladeBase[0] * K,
     walkerPose.bladeBase[1] * K,
     walkerPose.bladeBase[2] * K,
+  ];
+  walkerPose.muzzle = [
+    walkerPose.muzzle[0] * K,
+    walkerPose.muzzle[1] * K,
+    walkerPose.muzzle[2] * K,
+  ];
+  walkerPose.gunRear = [
+    walkerPose.gunRear[0] * K,
+    walkerPose.gunRear[1] * K,
+    walkerPose.gunRear[2] * K,
   ];
   walkerPose.atkLunge = walkerPose.atkLunge * K;
   return faces;

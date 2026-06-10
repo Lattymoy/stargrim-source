@@ -19,6 +19,8 @@ import {
   ARM_MAX_STRETCH,
   ATK_ARM_STRETCH,
   sampleAttack,
+  sampleGun,
+  GUN_SHOT_AT,
   buildWalker,
   walkerPose,
 } from '../../prototypes/rover.js';
@@ -432,6 +434,114 @@ for (let seq = 0; seq < 4; seq++) {
     strike.free[0] < idle.free[0] - 0.3,
     'off-arm: the free hand sweeps back against the lunge',
     `${strike.free[0].toFixed(2)} vs idle ${idle.free[0].toFixed(2)}`,
+  );
+}
+
+// ── 5. HEAVY BOLT: the two-hand frame in lockstep from day one ──
+// Across the WHOLE envelope (aim 0..1, both cycles densely sampled, worst
+// breath both ways) every hand target the gun frame asks for sits inside
+// both arms' capped reach -- the IK clamp is dormant before the weapon ever
+// ships. Plus the cycle's endpoints rest, the shot frames peak, and the
+// muzzle rides the bore.
+{
+  const capR = 6.5 * ARM_MAX_STRETCH;
+  let worstR = 0,
+    worstL = 0;
+  for (let ai = 0; ai <= 8; ai++) {
+    const aim = ai / 8;
+    const states = [null];
+    for (let i = 0; i <= 200; i++) states.push({ mode: 0, t: i / 200 }, { mode: 1, t: i / 200 });
+    for (const st2 of states) {
+      const F = st2 ? sampleGun(st2.mode, st2.t) : null;
+      const bore = -0.62 + 0.62 * aim + (F ? F.pitch : 0);
+      const ad = [Math.cos(bore), Math.sin(bore)];
+      const rec = (F ? F.recoil : 0) * 0.55;
+      for (const br of [-0.22, 0.22]) {
+        const rear = [
+          1.7 + 0.7 * aim - ad[0] * rec + br * 0.08,
+          10.4 + 0.5 * aim - ad[1] * rec + br * 0.22,
+        ];
+        const fore = [rear[0] + ad[0] * 2.6, rear[1] + ad[1] * 2.6];
+        // shoulder z rides bob = breath (mov 0, no dip channel on the gun)
+        const shz = 12.7 + br;
+        const dR = Math.hypot(rear[0] - 0.2, rear[1] - shz);
+        const dL = Math.hypot(fore[0] - 0.2, fore[1] - shz);
+        if (dR > worstR) worstR = dR;
+        if (dL > worstL) worstL = dL;
+      }
+    }
+  }
+  assert(
+    worstR < capR - 0.05,
+    'heavy bolt: rear grip inside reach across the whole envelope',
+    `${worstR.toFixed(2)} vs ${capR.toFixed(2)}`,
+  );
+  assert(
+    worstL < capR - 0.05,
+    'heavy bolt: foregrip inside reach across the whole envelope',
+    `${worstL.toFixed(2)} vs ${capR.toFixed(2)}`,
+  );
+  // the cycles rest at their endpoints
+  for (const mode of [0, 1])
+    for (const t of [0, 1]) {
+      const f = sampleGun(mode, t);
+      assert(
+        Math.abs(f.recoil) < 1e-6 &&
+          Math.abs(f.pitch) < 1e-6 &&
+          Math.abs(f.bolt) < 1e-6 &&
+          Math.abs(f.lunge) < 1e-6,
+        `heavy bolt: mode ${mode} rests at t=${t}`,
+      );
+    }
+  // the shot frames carry the peaks: recoil and the thrown bolt crest AT the shot
+  for (const mode of [0, 1]) {
+    let peakT = 0,
+      peak = -1;
+    for (let i = 0; i <= 2000; i++) {
+      const f = sampleGun(mode, i / 2000);
+      if (f.recoil > peak) {
+        peak = f.recoil;
+        peakT = i / 2000;
+      }
+    }
+    assert(
+      Math.abs(peakT - GUN_SHOT_AT[mode]) < 0.06,
+      `heavy bolt: mode ${mode} recoil peaks at the shot frame`,
+      `peak t=${peakT.toFixed(3)} vs shot ${GUN_SHOT_AT[mode]}`,
+    );
+  }
+  // the built gun: muzzle sits down the bore from the receiver, glow flows,
+  // and the low-ready muzzle hangs well BELOW the leveled one (the 35-degree
+  // drop of the classic ready)
+  const C = new Proxy({}, { get: () => [120, 120, 120] });
+  buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0, weapon: 'heavybolt', gun: { aim: 0 } });
+  const lowMuz = [...walkerPose.muzzle];
+  buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0, weapon: 'heavybolt', gun: { aim: 1 } });
+  const lvlMuz = [...walkerPose.muzzle];
+  const lvlRear = [...walkerPose.gunRear];
+  assert(
+    lvlMuz[2] - lowMuz[2] > 4,
+    'heavy bolt: low ready drops the muzzle well below level',
+    `dz ${(lvlMuz[2] - lowMuz[2]).toFixed(1)}`,
+  );
+  const span = Math.hypot(lvlMuz[0] - lvlRear[0], lvlMuz[2] - lvlRear[2]);
+  assert(
+    span > 6 && span < 10,
+    'heavy bolt: the muzzle rides the bore off the receiver',
+    `span ${span.toFixed(1)}`,
+  );
+  buildWalker(C, {
+    m: 1,
+    phase: 0,
+    mov: 0,
+    t: 0,
+    weapon: 'heavybolt',
+    gun: { aim: 1, lob: { t: 0.5 } },
+  });
+  assert(
+    walkerPose.gunGlow > 1.2,
+    'heavy bolt: the lob charge burns at the muzzle',
+    `${walkerPose.gunGlow.toFixed(2)}`,
   );
 }
 
