@@ -311,6 +311,16 @@ squash pulse + dust ring at the crossover; fully reversible).
   booster glows all key off it; anchor row unchanged). Buffer headroom verified at the worst
   cases (diagonal folded rover, full-height bot, air-flared fists) -- no 48x42 clipping. Further
   zoom needs a buffer-size bump first.
+- **Booster suite + joint hardware (v9)**: the buggy's donor thrusters fold FLAT into the pack as
+  vent strips -- the bot's fire is feet + gauntlets ONLY. Directional flame PLUMES (stacked
+  falloff columns: white core -> orange -> deep tail, per-frame flicker; soles long, gauntlets
+  short), LAUNCH BLAST on liftoff (dust ring + embers + camera hit via `walkerLaunchBlast`),
+  RETRO-BURN braking re-fire when falling hard near the ground (vz < -11, height < 16), and
+  sole AFTERGLOW after cutoff (`boostHeat` decay 2.0/s). Joint hardware at every pivot (hip /
+  shoulder blocks, elbow pads, neck post) rides the live joints and hides inside the hull volume
+  when folded (1-to-1 preserved); wheels SPIN through their migration windows (tread `rot`
+  param); pauldron layers stagger (inner 0.42-0.74, outer 0.5-0.84). Headless FPS readings this
+  session ranged 12-33 (glow-heavy dusk captures lowest); device feel is the gate.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
