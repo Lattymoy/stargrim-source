@@ -307,6 +307,10 @@ squash pulse + dust ring at the crossover; fully reversible).
   wrist; pelvis ROLLS (unweighted hip drops, fading up the torso); head rides the gait on a
   double-time beat. Morph keeps keyed blocks; gait gating zeroes articulation at the lock
   boundary so the handoff is seamless.
+- **Zoom (v8.1)**: `ROVER_SCALE` 1.0 -> 1.15, the single coherent dial (sprite + shadow + lamp/
+  booster glows all key off it; anchor row unchanged). Buffer headroom verified at the worst
+  cases (diagonal folded rover, full-height bot, air-flared fists) -- no 48x42 clipping. Further
+  zoom needs a buffer-size bump first.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
