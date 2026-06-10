@@ -384,6 +384,17 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **FRAME DETAIL arc (Mac's full-control mandate)**: de-box primitives -- walker: tbox2
+  (two-ended z-taper), otaper (tapered IK-joint segments), partT (deploys INTO its sculpt:
+  folded = pure box, insets scale with the window -- the unfold shapes the part); ship: xtaper
+  + partX (x-axis). WALKER sculpt: V-chest (broad crown, waist hard in), narrowing pelvis,
+  muscle thighs, GREAVE shins (ankle flare), deltoid arms, BELLED gauntlets, tapered helm,
+  angled pauldrons, toe-tapered feet. SHIP sculpt: pointed PROW (nose to 13.6), boat-tailed
+  aft, FRUSTUM bell (throat + expanding lip), thin-tipped swept fins. IK ADDITIONS (additive,
+  weapons session untouched): ik2Pole (pole-vector 3D two-bone -- elbows flare through wide
+  swings), limbFrame (orientation frame with twist: pronation/supination), walkerPose.fistFrames
+  (live wrist frames). All windows/weights/anchors stable; audits clean across gait, morph,
+  ship matrices.
 - **Camera v27 (3 zoom views + step shake)**: ZV eased per form (ship 1.0 / buggy 1.25 / bot
   1.45, dt*2.5) at the PROJECTION level: projX/projY deltas, terrain RS/ZV + CTs/HS*ZV +
   range/ZV, liftPx, composite sx2/sy2, shadow scale, SCl/SCb, dust r, ribbon w + spawn
