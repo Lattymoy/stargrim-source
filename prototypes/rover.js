@@ -1077,17 +1077,19 @@ export function buildWalker(C, pose) {
 
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──
   for (const side of [1, -1]) {
-    const pha = ph + (side > 0 ? Math.PI : 0) - 0.26; // the arms TRAIL the legs (natural follow)
-    const sw = Math.cos(pha) * (3.1 + 2.0 * runW) * gm; // the arms WORK; at a sprint they DRIVE
-    const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.85) * (1.4 + 0.9 * runW) * gm; // hands ride up, softly
+    const pha = ph + (side > 0 ? Math.PI : 0) - 0.12; // a TIGHT trail behind the legs
+    // STRONG arm carriage: a compact, punchy arc (not a long loose pendulum), hands carried
+    // high on bent elbows, crisp snap on the drive
+    const sw = Math.cos(pha) * (2.7 + 1.9 * runW) * gm;
+    const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.65) * (1.6 + 0.9 * runW) * gm;
     const tuckA = Math.max(0, -Math.sin(pha)) * 0.5 * gm; // and tuck low on the back-swing
     const shD = [0.2, side * 4.2, 12.7 + bob];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
-    const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.28) * rdy,
-      guardZ = ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.22) * rdy + breath * 0.5;
+    const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
+      guardZ = ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.13) * rdy + breath * 0.4;
     // forward swing pulls slightly CROSS-BODY (follow-through), back-swing flares out
-    let handY = side * 4.45 - sw * 0.15 * side;
-    let handD = [sw + guardX, handY, 7.0 + 1.3 * runW + pump - tuckA + guardZ]; // sprint carries the fists high
+    let handY = side * 4.45 - sw * 0.07 * side; // barely any cross-body drift: the swing tracks straight
+    let handD = [sw + guardX, handY, 7.8 + 1.1 * runW + pump - tuckA + guardZ]; // fists carried HIGH on bent elbows
     if (airW > 0.001) {
       // airborne: arms flare up and OUT for balance (higher on the ascent)
       handY = side * (4.45 + 0.9 * airW);
@@ -1099,7 +1101,7 @@ export function buildWalker(C, pose) {
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);
     walkerPose.fists[side > 0 ? 0 : 1] = hand;
     box(sh[0] - 0.9, sh[0] + 0.9, sh[1] - 0.85, sh[1] + 0.85, sh[2] - 0.85, sh[2] + 0.8, C.frameD, C.frameD); // shoulder pivot
-    obox(sh, elb, L(1.0, 1.0, wArms), L(1.1, 1.25, wArms), C.frame, C.frameD); // slim upper arm
+    obox(sh, elb, L(1.0, 1.2, wArms), L(1.1, 1.45, wArms), C.frame, C.frameD); // strong upper arm
     box(elb[0] - 0.75, elb[0] + 0.85, elb[1] - 0.75, elb[1] + 0.75, elb[2] - 0.7, elb[2] + 0.7, C.gunD, C.frameD); // elbow pad
     obox(elb, hand, L(1.2, 1.95, wArms), L(1.4, 2.5, wArms), C.gun, C.gunD); // oversized forearm
     if (wArms > 0.999) {

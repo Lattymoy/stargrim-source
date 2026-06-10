@@ -2098,10 +2098,19 @@
           buggy.vx += chh * slopeAcc * dt;
           buggy.vy += shh * slopeAcc * dt;
           // ── auto-jump: striding toward a DEEP drop fires the booster hop across it ──
+          // CONSISTENCY: probe along the actual VELOCITY direction (not the eased heading),
+          // at three speed-scaled distances -- narrow chasms, off-angle approaches, and fast
+          // approaches all trigger reliably; the deepest sample decides.
           if (walker && speed > 22) {
-            const px = buggy.x + chh * 12,
-              py = buggy.y + shh * 12;
-            if (buggy.z - elevAt(px, py) > 7) doJump();
+            const ivx = buggy.vx / speed,
+              ivy = buggy.vy / speed;
+            const look = 8 + speed * 0.1;
+            let deep = 0;
+            for (const ds of [0.6, 1.0, 1.45]) {
+              const drop = buggy.z - elevAt(buggy.x + ivx * look * ds, buggy.y + ivy * look * ds);
+              if (drop > deep) deep = drop;
+            }
+            if (deep > 7) doJump();
           }
         }
         // ── vertical motion on the REAL surface ──
