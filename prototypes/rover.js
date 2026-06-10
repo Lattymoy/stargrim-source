@@ -1173,3 +1173,221 @@ export function buildWalker(C, pose) {
   walkerPose.fists = walkerPose.fists.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
   return faces;
 }
+
+// ── SHIP (the third Morpher form) ────────────────────────────────────────────
+// The buggy unfolds into a low swept interceptor. Family law: every ship part
+// has a donor part on the buggy, and the staged windows make the unfold
+// readable both ways (fold-up plays in reverse):
+//   hull sections      -> fuselage loft (aft engine block, waist, forward taper)
+//   belly / roof deck  -> ventral keel / dorsal spine
+//   REAR wheels        -> swing up+back into the outboard nacelle rings (they
+//                         visibly spin as they migrate, like the walker's)
+//   side hatch+vent mass -> swept main wings (two-segment swing per side)
+//   nose block         -> stretches + sharpens into the wedge nose; the glacis
+//                         headlights ride out to the cheeks as nav lamps
+//   MID wheels         -> fold flat under the keel as landing-gear discs
+//                         (pose.gear extends them down for touchdown)
+//   rear thruster vents -> unfold aft into the main nozzle trio (inner faces
+//                         lerp toward light with pose.thrust)
+//   cargo rack + crates -> split + rise into twin canted tail fins
+//   FRONT wheels       -> tuck inward as RCS discs in the nose cheeks
+//   LIDAR dome + light bar -> slide forward into the canopy bubble + sill
+//   antenna masts      -> lie back along the spine and lock LAST
+// pose: { s (0 buggy .. 1 ship), t (sec), gear (0 up .. 1 down), thrust (0..1) }
+// shipPose: nozzle / wingtip / gear-pad anchors (model units, post-scale) for
+// the caller's plumes, nav lamps, and ground-contact logic.
+export const shipPose = {
+  nozzles: [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+  wingtips: [
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+  gear: [
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+};
+export function buildShip(C, pose) {
+  const faces = [];
+  function face(pts, base, n) {
+    faces.push({ p: pts, b: base, n, w: null });
+  }
+  function box(x0, x1, y0, y1, z0, z1, top, side, bot) {
+    bot = bot || side;
+    const c = [
+      [x0, y0, z0],
+      [x1, y0, z0],
+      [x1, y1, z0],
+      [x0, y1, z0],
+      [x0, y0, z1],
+      [x1, y0, z1],
+      [x1, y1, z1],
+      [x0, y1, z1],
+    ];
+    face([c[4], c[5], c[6], c[7]], top, [0, 0, 1]);
+    face([c[3], c[2], c[1], c[0]], bot, [0, 0, -1]);
+    face([c[1], c[2], c[6], c[5]], side, [1, 0, 0]);
+    face([c[0], c[4], c[7], c[3]], side, [-1, 0, 0]);
+    face([c[3], c[7], c[6], c[2]], side, [0, 1, 0]);
+    face([c[0], c[1], c[5], c[4]], side, [0, -1, 0]);
+  }
+  const s = pose.s == null ? 1 : pose.s;
+  const gear = pose.gear == null ? 1 : pose.gear;
+  const thrust = pose.thrust || 0;
+  const W = (a, b) => {
+    let t = (s - a) / (b - a);
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    return t * t * (3 - 2 * t);
+  };
+  const L = (a, b, t) => a + (b - a) * t;
+  const LP = (a, b, t) => [L(a[0], b[0], t), L(a[1], b[1], t), L(a[2], b[2], t)];
+  const LC = (a, b, t) => [
+    (L(a[0], b[0], t) + 0.5) | 0,
+    (L(a[1], b[1], t) + 0.5) | 0,
+    (L(a[2], b[2], t) + 0.5) | 0,
+  ];
+  function part(F, D, w, cF, cD, csF, csD) {
+    box(
+      L(F[0], D[0], w),
+      L(F[1], D[1], w),
+      L(F[2], D[2], w),
+      L(F[3], D[3], w),
+      L(F[4], D[4], w),
+      L(F[5], D[5], w),
+      LC(cF, cD, w),
+      LC(csF != null ? csF : cF, csD != null ? csD : cD, w),
+    );
+  }
+  // wheel keyed between donor and destination (spins while migrating)
+  function wheelP(cx, cy, cz, r, halfW, rot) {
+    const N = 10,
+      TAU = Math.PI * 2;
+    rot = rot || 0;
+    const y0 = cy - halfW,
+      y1 = cy + halfW;
+    for (let i = 0; i < N; i++) {
+      const a0 = ((i + rot) / N) * TAU,
+        a1 = ((i + 1 + rot) / N) * TAU;
+      const p00 = [cx + Math.cos(a0) * r, y0, cz + Math.sin(a0) * r];
+      const p01 = [cx + Math.cos(a1) * r, y0, cz + Math.sin(a1) * r];
+      const p10 = [cx + Math.cos(a0) * r, y1, cz + Math.sin(a0) * r];
+      const p11 = [cx + Math.cos(a1) * r, y1, cz + Math.sin(a1) * r];
+      const am = (a0 + a1) / 2;
+      const tread = i % 2 === 0 ? C.tire : C.tireD;
+      face([p00, p01, p11, p10], tread, [Math.cos(am), 0, Math.sin(am)]);
+    }
+    // caps: sidewall ring + rim + hub (flat fans read fine at this scale)
+    for (const [yy, sgn] of [
+      [y0, -1],
+      [y1, 1],
+    ]) {
+      const ring = (rr, col) => {
+        const pts = [];
+        for (let i = 0; i < N; i++) {
+          const a = ((i + rot) / N) * TAU;
+          pts.push([cx + Math.cos(a) * rr, yy, cz + Math.sin(a) * rr]);
+        }
+        face(sgn > 0 ? pts : pts.slice().reverse(), col, [0, sgn, 0]);
+      };
+      ring(r, C.tireD);
+      ring(r * 0.62, C.rim);
+      ring(r * 0.3, C.hub);
+    }
+  }
+
+  // ── staging windows (the choreography) ──
+  const wBody = W(0.04, 0.38);
+  const wWRear = W(0.12, 0.42);
+  const wWings = W(0.28, 0.6);
+  const wNose = W(0.34, 0.64);
+  const wGearM = W(0.4, 0.68);
+  const wNoz = W(0.45, 0.74);
+  const wFins = W(0.55, 0.84);
+  const wWFront = W(0.58, 0.86);
+  const wCanopy = W(0.7, 0.94);
+  const wAnt = W(0.86, 1.0);
+
+  // ── FUSELAGE: the hull sections loft long + low ──
+  part([-12.8, -5.2, -4.6, 4.6, 1.7, 3.1], [-14.6, -5.0, -3.4, 3.4, 1.8, 4.4], wBody, C.hullT, C.hullT, C.hullB, C.hullB); // rear hull -> aft engine block
+  part([-5.2, 4.0, -6.0, 6.0, 1.8, 3.3], [-5.0, 4.5, -2.9, 2.9, 1.9, 4.1], wBody, C.hullT, C.hullT, C.hullB, C.hullT); // mid hull -> waist
+  part([4.0, 11.0, -5.4, 5.4, 1.9, 3.2], [4.5, 12.5, -2.5, 2.5, 2.0, 3.8], wBody, C.hullT, C.hullT, C.hullB, C.hullT); // fore hull -> forward taper
+  part([-10, 10, -3.8, 3.8, 0.8, 1.7], [-13.5, 13.0, -2.2, 2.2, 1.2, 1.9], wBody, C.hullD, C.hullD, C.frameD, C.frameD); // belly -> ventral keel
+  part([-3.6, 1.6, -2.2, 2.2, 5.5, 5.9], [-9.5, 7.0, -1.5, 1.5, 4.1, 4.7], wBody, C.gun, C.gunD, C.gunD, C.frameD); // roof deck -> dorsal spine
+
+  // ── NOSE: the block stretches forward + sharpens to the wedge ──
+  part([11.0, 13.0, -1.8, 1.8, 1.6, 2.85], [12.5, 19.5, -1.5, 1.5, 1.9, 3.0], wNose, C.hullT, C.hullT, C.hullB, C.hullD);
+  part([12.8, 13.0, -1.2, 1.2, 1.8, 2.5], [18.0, 20.6, -0.6, 0.6, 2.0, 2.6], wNose, C.hullB, C.hullD); // tip wedge
+  // glacis headlights -> cheek nav lamps
+  part([11.4, 12.2, -2.4, -1.3, 2.9, 3.6], [13.6, 15.2, -2.3, -1.6, 2.2, 2.9], wNose, C.light, C.light);
+  part([11.4, 12.2, 1.3, 2.4, 2.9, 3.6], [13.6, 15.2, 1.6, 2.3, 2.2, 2.9], wNose, C.light, C.light);
+
+  // ── WINGS: the side mass swings out in two segments and sweeps back ──
+  for (const side of [-1, 1]) {
+    const sy = (v) => side * v;
+    // inner panel: hinges off the waist
+    part([-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7], [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3], wWings, C.hullT, C.hullT, C.hullB, C.hullB);
+    // outer panel: sweeps back to the tip
+    part([-3.8, 1.5, sy(4.6), sy(5.9), 2.0, 2.6], [-12.8, -4.5, sy(7.4), sy(13.2), 2.9, 3.4], wWings, C.hullT, C.hullT, C.hullB, C.hullD);
+    // wingtip light fairing
+    part([-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5], [-12.4, -10.6, sy(12.5), sy(13.2), 2.9, 3.5], wWings, C.gunD, C.frameD);
+    shipPose.wingtips[side > 0 ? 0 : 1] = [L(-0.5, -11.5, wWings), sy(L(5.75, 12.85, wWings)), L(2.3, 3.2, wWings)];
+
+    // REAR wheel -> outboard nacelle ring (swings up + back, spinning)
+    const wr = LP([-8, sy(6), 2.7], [-11.4, sy(7.9), 4.0], wWRear);
+    wheelP(wr[0], wr[1], wr[2], L(2.7, 1.9, wWRear), L(1.35, 1.0, wWRear), wWRear * 7);
+    // nacelle body grows around the ring as it locks
+    if (wWRear > 0.55) box(wr[0] - 2.6, wr[0] + 2.2, wr[1] - 0.9, wr[1] + 0.9, wr[2] - 1.4, wr[2] + 1.4, C.hullB, C.hullD);
+
+    // MID wheel -> belly gear disc (folds flat; pose.gear drops it for touchdown)
+    const gz = L(2.7, 1.7, wGearM) - 1.1 * gear * wGearM;
+    const wm = LP([0, sy(6), 2.7], [1.5, sy(2.6), gz], wGearM);
+    wheelP(wm[0], wm[1], wm[2], L(2.7, 1.15, wGearM), L(1.35, 0.55, wGearM), wGearM * 5);
+    shipPose.gear[side > 0 ? 0 : 1] = wm;
+
+    // FRONT wheel -> RCS disc tucked into the nose cheek
+    const wf = LP([8, sy(6), 2.7], [9.5, sy(3.2), 2.4], wWFront);
+    wheelP(wf[0], wf[1], wf[2], L(2.7, 1.0, wWFront), L(1.35, 0.5, wWFront), wWFront * 6);
+
+    // CARGO RACK crates -> twin tail fins (rise + cant slightly outward)
+    part([-9.0, -7.0, sy(0.2), sy(2.1), 5.18, 6.0], [-14.2, -10.8, sy(1.7), sy(2.6), 4.4, 8.6], wFins, C.hullT, C.hullT, C.hullB, C.hullD);
+    part([-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8], [-13.4, -11.4, sy(1.9), sy(2.4), 7.8, 8.9], wFins, C.gunD, C.hullD); // fin cap
+  }
+  // rack base -> fin root fairing
+  part([-9.6, -4.6, -2.7, 2.7, 4.95, 5.18], [-14.6, -9.8, -2.8, 2.8, 4.2, 4.8], wFins, C.frameD, C.frameD);
+
+  // ── NOZZLES: the three rear vents unfold aft and open into the main trio ──
+  const nozGlow = LC(C.gunD, C.light, Math.min(1, thrust * 1.4));
+  for (let i = -1; i <= 1; i++) {
+    const ny = i * L(1.6, 2.35, wNoz);
+    part([-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6], [-16.4, -14.4, ny - 1.05, ny + 1.05, 2.1, 4.3], wNoz, C.gun, C.gunD, C.gunD, C.frameD);
+    // nozzle throat: the inner face heats toward light with thrust
+    if (wNoz > 0.5) box(-16.7, -16.35, ny - 0.72, ny + 0.72, 2.45, 3.95, nozGlow, nozGlow);
+    shipPose.nozzles[i + 1] = [L(-12.9, -16.6, wNoz), ny, L(3.05, 3.2, wNoz)];
+  }
+
+  // ── CANOPY: the LIDAR dome slides forward into the bubble; light bar -> sill ──
+  const cux = L(-0.2, 8.2, wCanopy);
+  part([cux - 1.6, cux + 1.4, -1.15, 1.15, 5.55, 6.05], [cux - 2.4, cux + 3.4, -1.5, 1.5, 3.8, 5.5], wCanopy, C.glass, C.glass, C.frameD, C.frameD);
+  part([7.6, 8.4, -3.0, 3.0, 4.35, 4.62], [5.4, 6.4, -1.8, 1.8, 3.6, 4.2], wCanopy, C.frameD, C.gunD); // light bar -> sill
+  // canopy frame rails
+  part([-1.8, 1.6, -1.3, -1.05, 5.5, 5.9], [5.6, 11.8, -1.65, -1.4, 3.7, 4.3], wCanopy, C.frame, C.frameD);
+  part([-1.8, 1.6, 1.05, 1.3, 5.5, 5.9], [5.6, 11.8, 1.4, 1.65, 3.7, 4.3], wCanopy, C.frame, C.frameD);
+
+  // ── ANTENNAE: the masts lie back along the spine and lock last ──
+  part([-3.3, -3.0, 1.3, 1.7, 5.85, 7.6], [-8.8, -4.4, 1.1, 1.45, 4.5, 4.85], wAnt, C.frameD, C.frameD);
+  part([-3.3, -3.0, -1.7, -1.3, 5.85, 7.0], [-8.2, -4.4, -1.45, -1.1, 4.5, 4.8], wAnt, C.frameD, C.frameD);
+  part([0.8, 1.5, -1.9, 1.9, 5.9, 6.4], [-3.8, -1.6, -1.4, 1.4, 4.45, 4.95], wAnt, C.gunD, C.frameD); // comms panel folds flat
+
+  // family scale law: the unfolded form is bigger than the folded mass
+  const K = L(1, 1.18, W(0.05, 0.9));
+  for (const f of faces) f.p = f.p.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
+  shipPose.nozzles = shipPose.nozzles.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
+  shipPose.wingtips = shipPose.wingtips.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
+  shipPose.gear = shipPose.gear.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
+  return faces;
+}

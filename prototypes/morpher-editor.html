@@ -143,7 +143,7 @@
       <div class="row" id="formRow">
         <button id="fBuggy" class="on">BUGGY</button>
         <button id="fBot">BOT</button>
-        <button id="fShip" disabled>SHIP — SOON</button>
+        <button id="fShip">SHIP</button>
         <button id="bMorph" class="act">MORPH ⇄</button>
         <button id="bJump" class="act">JUMP</button>
         <button id="bCopy">COPY TUNING</button>
@@ -179,6 +179,8 @@
         buildRover,
         buildWalker,
         walkerPose,
+        buildShip,
+        shipPose,
         renderRoverSprite,
         renderRoverShadow,
         roverRotate,
@@ -213,15 +215,20 @@
 
       // ── state ──
       const st = {
-        form: 0, // 0 = buggy, 1 = bot (target)
-        m: 0, // live morph value
-        pinned: false, // scrubber holds m; MORPH/tabs release it
+        form: 0, // 0 = buggy, 1 = bot, 2 = ship (target)
+        m: 0, // live BOT morph axis
+        mS: 0, // live SHIP morph axis (the two never overlap; routing goes through buggy)
+        route: null, // queued intermediate target (bot <-> ship folds to buggy first)
+        axis: 'bot', // which axis the scrubber edits ('bot' | 'ship')
+        pinned: false, // scrubber holds the axis; MORPH/tabs release it
         speed: 0,
         headingDeg: 210,
         zoom: 4.0,
         sunDeg: 50,
         walkPh: 0,
         z: 0, // pad height (jump)
+        hoverZ: 0, // ship hover altitude (eased)
+        gear: 1, // landing gear 0 up .. 1 down (eased by taxi speed)
         vz: 0,
         air: false,
         airAnim: 0,
@@ -232,15 +239,30 @@
       // ── controls ──
       const $ = (id) => document.getElementById(id);
       const fmt = (n, d = 2) => Number(n).toFixed(d);
+      function tabs() {
+        $('fBuggy').classList.toggle('on', st.form === 0);
+        $('fBot').classList.toggle('on', st.form === 1);
+        $('fShip').classList.toggle('on', st.form === 2);
+      }
       function setForm(f) {
-        st.form = f;
         st.pinned = false;
-        $('fBuggy').classList.toggle('on', f === 0);
-        $('fBot').classList.toggle('on', f === 1);
+        // bot <-> ship routes THROUGH the buggy: fold down first, then unfold.
+        // The two-stage sequence is the transformer read - no part teleports.
+        if ((f === 1 && st.mS > 0.01) || (f === 2 && st.m > 0.01)) {
+          st.route = f;
+          st.form = 0;
+        } else {
+          st.route = null;
+          st.form = f;
+        }
+        if (f === 1) st.axis = 'bot';
+        if (f === 2) st.axis = 'ship';
+        tabs();
       }
       $('fBuggy').onclick = () => setForm(0);
       $('fBot').onclick = () => setForm(1);
-      $('bMorph').onclick = () => setForm(st.form === 1 ? 0 : 1);
+      $('fShip').onclick = () => setForm(2);
+      $('bMorph').onclick = () => setForm(st.form === 0 ? (st.axis === 'ship' ? 2 : 1) : 0);
       $('bJump').onclick = () => {
         if (!st.air) {
           st.vz = 21; // pad-local jump impulse; reads like the game's hop
@@ -248,11 +270,19 @@
         }
       };
       $('sScrub').oninput = (e) => {
-        st.m = e.target.value / 1000;
+        const v = e.target.value / 1000;
         st.pinned = true;
-        st.form = st.m >= 0.5 ? 1 : 0;
-        $('fBuggy').classList.toggle('on', st.form === 0);
-        $('fBot').classList.toggle('on', st.form === 1);
+        st.route = null;
+        if (st.axis === 'ship') {
+          st.mS = v;
+          st.m = 0;
+          st.form = v >= 0.5 ? 2 : 0;
+        } else {
+          st.m = v;
+          st.mS = 0;
+          st.form = v >= 0.5 ? 1 : 0;
+        }
+        tabs();
       };
       $('sSpeed').oninput = (e) => (st.speed = +e.target.value);
       $('sHead').oninput = (e) => (st.headingDeg = +e.target.value);
@@ -298,23 +328,38 @@
         last = now;
         const tSec = now / 1000;
 
-        // transformation ease toward the target form (unless the scrubber pins it)
+        // transformation ease: each axis runs toward its target (unless pinned).
+        // Routing: bot <-> ship folds to the buggy first, then the queued form fires.
         if (!st.pinned) {
-          const d = st.form - st.m;
-          if (d !== 0) {
-            const step = dt / 0.95; // MIRROR surface-view: a beat under a second
-            st.m += Math.abs(d) < step ? d : Math.sign(d) * step;
+          const tB = st.form === 1 ? 1 : 0;
+          const tS = st.form === 2 ? 1 : 0;
+          const step = dt / 0.95; // MIRROR surface-view: a beat under a second
+          const dB = tB - st.m;
+          if (dB !== 0) {
+            st.m += Math.abs(dB) < step ? dB : Math.sign(dB) * step;
             if (Math.random() < 0.55) seamSpark();
           }
+          const dS = tS - st.mS;
+          if (dS !== 0) {
+            st.mS += Math.abs(dS) < step ? dS : Math.sign(dS) * step;
+            if (Math.random() < 0.55) seamSpark();
+          }
+          if (st.route != null && st.m < 0.005 && st.mS < 0.005) {
+            st.form = st.route;
+            st.route = null;
+            st.axis = st.form === 2 ? 'ship' : 'bot';
+            tabs();
+          }
         }
-        $('sScrub').value = Math.round(st.m * 1000);
+        $('sScrub').value = Math.round((st.axis === 'ship' ? st.mS : st.m) * 1000);
 
         // gait: CADENCE LOCK — phase rate derived from stride (MIRROR surface-view)
         const runK = Math.max(0, Math.min(1, (st.speed - 38) / 26));
         const movKc = Math.min(1, st.speed / 30);
         const halfStride = (5.3 + 1.0 * runK) * movKc; // MIRROR buildWalker Shalf
         const cadD = Math.max(0.8, halfStride / ((0.52 - 0.14 * runK) * Math.PI)); // MIRROR SFRAC
-        if (!st.air && st.speed > 2 && st.m > 0.5) st.walkPh += (st.speed * dt) / cadD;
+        if (!st.air && st.speed > 2 && st.m > 0.5 && st.mS < 0.05)
+          st.walkPh += (st.speed * dt) / cadD;
         // treadmill: the ground scrolls under the Morpher at SPEED (model units)
         st.scroll = (st.scroll + st.speed * dt) % 1e6;
 
@@ -329,6 +374,13 @@
           }
         }
         st.airAnim += ((st.air ? 1 : 0) - st.airAnim) * Math.min(1, dt * 9); // MIRROR ease
+        // ship flight on the bench: once the form locks it rises to a hover with
+        // an idle bob, climbing higher with speed; gear deploys below taxi speed.
+        const shipLock = Math.max(0, (st.mS - 0.85) / 0.15);
+        st.hoverZ +=
+          ((shipLock > 0 ? (2.6 + Math.min(3.4, st.speed * 0.07)) * shipLock : 0) - st.hoverZ) *
+          Math.min(1, dt * 2.4);
+        st.gear += ((st.speed < 8 ? 1 : 0) - st.gear) * Math.min(1, dt * 3);
 
         draw(tSec);
         hud();
@@ -389,9 +441,17 @@
         }
 
         const pose = posePayload(tSec);
-        const liveFaces = st.m > 0.03 ? buildWalker(RC, pose) : roverFaces; // MIRROR threshold
+        const shipP = {
+          s: st.mS,
+          t: tSec,
+          gear: st.gear,
+          thrust: Math.min(1, st.speed / 70),
+        };
+        const liveFaces =
+          st.mS > 0.03 ? buildShip(RC, shipP) : st.m > 0.03 ? buildWalker(RC, pose) : roverFaces; // MIRROR threshold
         const heading = hRad;
-        const liftPx = st.z * SC * 0.9;
+        const hoverBob = st.hoverZ > 0.1 ? Math.sin(tSec * 2.1) * 0.22 * Math.min(1, st.hoverZ) : 0;
+        const liftPx = (st.z + st.hoverZ + hoverBob) * SC * 0.9;
         const sunRad = (st.sunDeg * Math.PI) / 180;
         const sunDir = [Math.cos(sunRad) * 0.6, Math.sin(sunRad) * 0.6, 0.62];
         const o = { heading, pitch: 0, roll: 0, susp: st.m > 0.03 ? null : [0, 0, 0, 0, 0, 0] };
@@ -433,6 +493,41 @@
         const bound = Math.max(0, Math.min(1, pose.run));
         const rise = st.air && st.vz > 6 ? Math.min(1, (st.vz + 6) / 27) : 0;
         const fire = Math.max(rise, bound * 0.45);
+        // ship: aft engine streaks from the nozzle trio, swelling with thrust
+        if (st.mS > 0.7 && shipP.thrust > 0.04) {
+          const lampPosS = (mpt) => {
+            const r = roverRotate(o, mpt[0], mpt[1], mpt[2]);
+            return [cx + r[0] * SC, groundY - liftPx + (r[1] * T_CT - r[2] * T_ST) * SC];
+          };
+          // exhaust direction: opposite the nose, projected to the screen
+          const ex = -Math.cos(heading),
+            eySc = Math.sin(heading) * T_CT;
+          const tt = shipP.thrust;
+          for (const nz of shipPose.nozzles) {
+            const [bx, by] = lampPosS(nz);
+            const g2 = (off, rad, rgb, a) => {
+              const g = ctx.createRadialGradient(
+                bx + ex * off * SC,
+                by + eySc * off * SC,
+                0,
+                bx + ex * off * SC,
+                by + eySc * off * SC,
+                rad,
+              );
+              g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+              g.addColorStop(1, 'rgba(' + rgb + ',0)');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(bx + ex * off * SC, by + eySc * off * SC, rad, 0, 6.283);
+              ctx.fill();
+            };
+            const flick = 0.85 + Math.random() * 0.3; // MIRROR flame stack, laid aft
+            g2(0.3, 2.6 * SC * 0.25, '255,244,210', 0.9 * tt);
+            g2(1.4 * flick, 3.2 * SC * 0.25, '255,168,70', 0.75 * tt);
+            g2(2.8 * flick, 2.6 * SC * 0.25, '255,120,40', 0.5 * tt);
+            g2(4.4 * flick, 2.0 * SC * 0.25, '230,80,30', 0.3 * tt);
+          }
+        }
         if (fire > 0.03 && st.m > 0.5) {
           const lampPos = (mpt) => {
             const r = roverRotate(o, mpt[0], mpt[1], mpt[2]);
@@ -490,14 +585,17 @@
         $('vZoom').textContent = fmt(st.zoom, 1);
         $('vSun').textContent = st.sunDeg + '°';
         $('readout').textContent =
-          'm=' +
+          'mBot=' +
           fmt(st.m) +
-          ' phase=' +
-          fmt(st.walkPh, 1) +
-          ' run=' +
-          fmt(Math.max(0, Math.min(1, (st.speed - 38) / 26))) +
+          ' mShip=' +
+          fmt(st.mS) +
+          ' gear=' +
+          fmt(st.gear, 1) +
+          ' thrust=' +
+          fmt(Math.min(1, st.speed / 70)) +
           ' form=' +
-          (st.form === 1 ? 'BOT' : 'BUGGY');
+          (st.form === 2 ? 'SHIP' : st.form === 1 ? 'BOT' : 'BUGGY') +
+          (st.route != null ? ' routing...' : '');
       }
       requestAnimationFrame(frame);
     </script>
