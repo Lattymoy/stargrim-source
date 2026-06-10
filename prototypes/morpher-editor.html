@@ -27,7 +27,47 @@
       #wrap {
         max-width: 560px;
         margin: 0 auto;
-        padding: 8px 10px 26px;
+        padding: 8px 10px 0;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      #head {
+        flex: 0 0 auto;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #1c2630;
+        box-shadow: 0 8px 14px -10px #000;
+        z-index: 2;
+      }
+      #panes {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 4px 2px 30px;
+        overscroll-behavior: contain;
+      }
+      .grp {
+        margin-bottom: 10px;
+        padding: 2px 8px 8px;
+        background: #0d1118;
+        border: 1px solid #1a232e;
+        border-radius: 8px;
+      }
+      .grp-h {
+        color: #6f93a8;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        padding: 7px 0 2px;
+      }
+      .grp-h small {
+        color: #45576a;
+        font-weight: 400;
+        letter-spacing: 0.04em;
+      }
+      .grp.hidden {
+        display: none;
       }
       h1 {
         font-size: 14px;
@@ -41,7 +81,8 @@
       }
       canvas#stage {
         width: 100%;
-        aspect-ratio: 4 / 3;
+        height: min(40vh, 75vw);
+        object-fit: contain;
         display: block;
         background: #07090d;
         border: 1px solid #1c2630;
@@ -131,66 +172,87 @@
       }
       #readout {
         color: #5f7387;
-        padding-top: 6px;
+        padding-top: 4px;
         letter-spacing: 0.04em;
+        font-size: 11px;
+        white-space: nowrap;
+        overflow-x: auto;
       }
     </style>
   </head>
   <body>
     <div id="wrap">
-      <h1>MORPHER EDITOR <small>// buggy ⇄ bot workbench — rover.js live</small></h1>
-      <canvas id="stage" width="560" height="420"></canvas>
-      <div class="row" id="formRow">
-        <button id="fBuggy" class="on">BUGGY</button>
-        <button id="fBot">BOT</button>
-        <button id="fShip">SHIP</button>
-        <button id="bMorph" class="act">MORPH ⇄</button>
-        <button id="bJump" class="act">JUMP</button>
-        <button id="bCombat" class="act">COMBAT</button>
-        <button id="wGS" class="on">GREATSWORD</button>
-        <button id="wNone">UNARMED</button>
-        <button id="bSmash" disabled>SMASH 0%</button>
-        <button id="bCopy">COPY TUNING</button>
+      <div id="head">
+        <h1>MORPHER EDITOR <small>// the Morpher workbench — rover.js live</small></h1>
+        <canvas id="stage" width="560" height="420"></canvas>
+        <div class="row" id="formRow">
+          <button id="fBuggy" class="on">BUGGY</button>
+          <button id="fBot">BOT</button>
+          <button id="fShip">SHIP</button>
+          <button id="bMorph" class="act">MORPH ⇄</button>
+        </div>
+        <div class="row" id="actRow">
+          <button id="bJump" class="act">JUMP</button>
+          <button id="bCombat" class="act">COMBAT</button>
+          <button id="bSmash" disabled>SMASH 0%</button>
+          <button id="wGS" class="on">GREATSWORD</button>
+          <button id="wNone">UNARMED</button>
+          <button id="bCopy">COPY TUNING</button>
+        </div>
+        <div id="readout">m=0.00 phase=0.0 run=0.00 form=BUGGY</div>
       </div>
-      <div class="sl">
-        <label
-          ><span>MORPH SCRUB <span id="pinTag"></span></span><b id="vScrub">0.00</b></label
-        >
-        <input id="sScrub" type="range" min="0" max="1000" value="0" />
+      <div id="panes">
+        <div class="grp">
+          <div class="grp-h">MORPH</div>
+          <div class="sl">
+            <label
+              ><span>MORPH SCRUB <span id="pinTag"></span></span><b id="vScrub">0.00</b></label
+            >
+            <input id="sScrub" type="range" min="0" max="1000" value="0" />
+          </div>
+        </div>
+        <div class="grp">
+          <div class="grp-h">DRIVE</div>
+          <div class="sl">
+            <label><span>SPEED</span><b id="vSpeed">0</b></label>
+            <input id="sSpeed" type="range" min="0" max="70" value="0" />
+          </div>
+        </div>
+        <div class="grp">
+          <div class="grp-h">VIEW</div>
+          <div class="sl">
+            <label><span>HEADING</span><b id="vHead">210°</b></label>
+            <input id="sHead" type="range" min="0" max="360" value="210" />
+          </div>
+          <div class="sl">
+            <label><span>ZOOM</span><b id="vZoom">4.0</b></label>
+            <input id="sZoom" type="range" min="20" max="70" value="40" />
+          </div>
+          <div class="sl">
+            <label><span>SUN</span><b id="vSun">50°</b></label>
+            <input id="sSun" type="range" min="0" max="360" value="50" />
+          </div>
+        </div>
+        <div class="grp" id="grpCarry">
+          <div class="grp-h">GREATSWORD CARRY <small>bot + sword only</small></div>
+          <div class="sl">
+            <label><span>CARRY PITCH (blade up/down)</span><b id="vCp">58°</b></label>
+            <input id="sCp" type="range" min="-80" max="85" value="58" />
+          </div>
+          <div class="sl">
+            <label><span>CARRY YAW (fwd 0° / out 90° / back 180°)</span><b id="vCy">160°</b></label>
+            <input id="sCy" type="range" min="-180" max="180" value="160" />
+          </div>
+          <div class="sl">
+            <label><span>HAND FWD/BACK</span><b id="vHx">1.6</b></label>
+            <input id="sHx" type="range" min="-30" max="60" value="16" />
+          </div>
+          <div class="sl">
+            <label><span>HAND HEIGHT</span><b id="vHz">7.2</b></label>
+            <input id="sHz" type="range" min="40" max="120" value="72" />
+          </div>
+        </div>
       </div>
-      <div class="sl">
-        <label><span>SPEED</span><b id="vSpeed">0</b></label>
-        <input id="sSpeed" type="range" min="0" max="70" value="0" />
-      </div>
-      <div class="sl">
-        <label><span>HEADING</span><b id="vHead">210°</b></label>
-        <input id="sHead" type="range" min="0" max="360" value="210" />
-      </div>
-      <div class="sl">
-        <label><span>ZOOM</span><b id="vZoom">4.0</b></label>
-        <input id="sZoom" type="range" min="20" max="70" value="40" />
-      </div>
-      <div class="sl">
-        <label><span>SUN</span><b id="vSun">50°</b></label>
-        <input id="sSun" type="range" min="0" max="360" value="50" />
-      </div>
-      <div class="sl">
-        <label><span>CARRY PITCH (blade up/down)</span><b id="vCp">58°</b></label>
-        <input id="sCp" type="range" min="-80" max="85" value="58" />
-      </div>
-      <div class="sl">
-        <label><span>CARRY YAW (fwd 0° / out 90° / back 180°)</span><b id="vCy">160°</b></label>
-        <input id="sCy" type="range" min="-180" max="180" value="160" />
-      </div>
-      <div class="sl">
-        <label><span>HAND FWD/BACK</span><b id="vHx">1.6</b></label>
-        <input id="sHx" type="range" min="-30" max="60" value="16" />
-      </div>
-      <div class="sl">
-        <label><span>HAND HEIGHT</span><b id="vHz">7.2</b></label>
-        <input id="sHz" type="range" min="40" max="120" value="72" />
-      </div>
-      <div id="readout">m=0.00 phase=0.0 run=0.00 form=BUGGY</div>
     </div>
     <script type="module">
       'use strict';
@@ -1169,6 +1231,8 @@
         $('vHead').textContent = st.headingDeg + '°';
         $('vZoom').textContent = fmt(st.zoom, 1);
         $('vSun').textContent = st.sunDeg + '°';
+        const carryOn = st.weapon === 'greatsword' && st.m > 0.5 && st.mS < 0.05;
+        document.getElementById('grpCarry').classList.toggle('hidden', !carryOn);
         $('vCp').textContent = st.carryPitch + '°';
         $('vCy').textContent = st.carryYaw + '°';
         $('vHx').textContent = fmt(st.handX, 1);
