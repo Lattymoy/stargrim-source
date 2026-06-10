@@ -146,6 +146,8 @@
         <button id="fShip">SHIP</button>
         <button id="bMorph" class="act">MORPH ⇄</button>
         <button id="bJump" class="act">JUMP</button>
+        <button id="bCombat" class="act">COMBAT</button>
+        <button id="bSmash" disabled>SMASH 0%</button>
         <button id="bCopy">COPY TUNING</button>
       </div>
       <div class="sl">
@@ -230,11 +232,61 @@
         hoverZ: 0, // ship hover altitude (eased)
         gear: 1, // landing gear 0 up .. 1 down (eased by taxi speed)
         vz: 0,
+        // ── COMBAT mode (DQ Smash/Grow model): stop-to-shoot inside a visible
+        // range ring; moving holds fire; the third hit of the string is the
+        // finisher; the morph is the mid-fight form swap (no fire mid-morph).
+        combat: false,
+        wx: 0, // player world position (the pad becomes a world)
+        wy: 0,
+        moveX: 0, // live stick output
+        moveY: 0,
+        moving: false,
+        strStep: 0, // attack-string index 0/1/2 (2 = finisher)
+        strCd: 0, // time until the next hit may fire
+        cdg: 0, // Coup de Grace charge 0..1 (fills from damage dealt)
+        kills: 0,
+        hitsTaken: 0,
+        inRange: false,
+        flashT: 0, // smash flash
+        hurtT: 0, // player-hit red blink
         air: false,
         airAnim: 0,
         scroll: 0, // treadmill ground offset (model units)
       };
       const sparks = []; // {x, y, vx, vy, life} screen-space seam sparks
+      const drones = []; // {x, y, hp, maxHp, kind:'dummy'|'orbit'|'shooter', a, fireT, respT}
+      const bolts = []; // enemy bolts {x, y, vx, vy}
+      const tracers = []; // attack visuals {x0,y0,x1,y1,life,heavy}
+      // ── per-form combat profile (the DQ weapon-variety axis = the FORM) ──
+      //   ring: auto-attack range (model units, the visible circle)
+      //   cd:   seconds between string hits [hit1, hit2, finisher]
+      //   dmg:  damage per hit (finisher carries the string)
+      //   spd:  stick movement speed (world units/sec)
+      const FORM_COMBAT = [
+        { name: 'BUGGY', ring: 46, cd: [0.24, 0.24, 0.55], dmg: [5, 5, 13], spd: 64 }, // kiting form
+        { name: 'BOT', ring: 26, cd: [0.3, 0.3, 0.62], dmg: [9, 9, 24], spd: 38 }, // brawler
+        { name: 'SHIP', ring: 78, cd: [0.5, 0.5, 0.95], dmg: [12, 12, 30], spd: 52 }, // artillery
+      ];
+      // live blend of the profile across the two morph axes
+      function combatProfile() {
+        const B = FORM_COMBAT[0],
+          T = FORM_COMBAT[1],
+          S = FORM_COMBAT[2];
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const mix = (k, i) =>
+          lerp(
+            lerp(B[k][i] != null ? B[k][i] : B[k], T[k][i] != null ? T[k][i] : T[k], st.m),
+            S[k][i] != null ? S[k][i] : S[k],
+            st.mS,
+          );
+        return {
+          ring: lerp(lerp(B.ring, T.ring, st.m), S.ring, st.mS),
+          cd: [mix('cd', 0), mix('cd', 1), mix('cd', 2)],
+          dmg: [mix('dmg', 0), mix('dmg', 1), mix('dmg', 2)],
+          spd: lerp(lerp(B.spd, T.spd, st.m), S.spd, st.mS),
+        };
+      }
+      const morphing = () => (st.m > 0.03 && st.m < 0.97) || (st.mS > 0.03 && st.mS < 0.97);
 
       // ── controls ──
       const $ = (id) => document.getElementById(id);
@@ -269,6 +321,96 @@
           st.air = true;
         }
       };
+      function spawnDrones() {
+        drones.length = 0;
+        bolts.length = 0;
+        const ring = [
+          ['dummy', 34, -0.6], // inside the buggy/ship rings from the first frame
+          ['dummy', 58, 0.5], // inside ship range; buggy must step in
+          ['orbit', 80, 1.7],
+          ['orbit', 100, 2.9],
+          ['shooter', 120, 3.8],
+          ['shooter', 110, 5.2],
+        ];
+        for (const [kind, r, a] of ring)
+          drones.push({
+            x: st.wx + Math.cos(a) * r,
+            y: st.wy + Math.sin(a) * r * 0.7,
+            hp: kind === 'dummy' ? 30 : kind === 'orbit' ? 45 : 60,
+            maxHp: kind === 'dummy' ? 30 : kind === 'orbit' ? 45 : 60,
+            kind,
+            a,
+            fireT: 1.2 + Math.random(),
+            respT: 0,
+          });
+      }
+      $('bCombat').onclick = () => {
+        st.combat = !st.combat;
+        $('bCombat').classList.toggle('on', st.combat);
+        st.kills = 0;
+        st.hitsTaken = 0;
+        st.cdg = 0;
+        st.strStep = 0;
+        if (st.combat) spawnDrones();
+        else {
+          drones.length = 0;
+          bolts.length = 0;
+          tracers.length = 0;
+        }
+      };
+      $('bSmash').onclick = () => {
+        if (st.cdg < 1 || !st.combat) return;
+        // Coup de Grace: a radial blast well past the ring; everything caught
+        // takes the big hit and is FLUNG (the DQ smash). Charge resets.
+        const P = combatProfile();
+        const R = P.ring * 1.7;
+        for (const d of drones) {
+          if (d.respT > 0) continue;
+          const dx = d.x - st.wx,
+            dy = (d.y - st.wy) / 0.7;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= R) {
+            d.hp -= P.dmg[2] * 4;
+            const m2 = dist || 1;
+            d.x += (dx / m2) * 26;
+            d.y += (dy / m2) * 18;
+          }
+        }
+        st.cdg = 0;
+        st.flashT = 0.22;
+      };
+      // ── the touch stick: drag anywhere on the canvas to move (combat mode) ──
+      let stick = null; // {sx, sy}
+      stage.addEventListener('pointerdown', (e) => {
+        if (!st.combat) return;
+        const r = stage.getBoundingClientRect();
+        stick = { sx: e.clientX - r.left, sy: e.clientY - r.top };
+        stage.setPointerCapture(e.pointerId);
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!stick) return;
+        const r = stage.getBoundingClientRect();
+        const dx = e.clientX - r.left - stick.sx,
+          dy = e.clientY - r.top - stick.sy;
+        const m2 = Math.hypot(dx, dy);
+        if (m2 > 10) {
+          st.moveX = dx / m2;
+          st.moveY = dy / m2;
+          st.moving = true;
+        } else {
+          st.moving = false;
+          st.moveX = 0;
+          st.moveY = 0;
+        }
+      });
+      const stickUp = () => {
+        stick = null;
+        st.moving = false;
+        st.moveX = 0;
+        st.moveY = 0;
+      };
+      stage.addEventListener('pointerup', stickUp);
+      stage.addEventListener('pointercancel', stickUp);
       $('sScrub').oninput = (e) => {
         const v = e.target.value / 1000;
         st.pinned = true;
@@ -322,6 +464,7 @@
       }
 
       // ── loop ──
+      let combatHeading = (210 * Math.PI) / 180; // combat facing (movement/target driven)
       let last = performance.now();
       function frame(now) {
         const dt = Math.min(0.05, (now - last) / 1000);
@@ -382,11 +525,141 @@
           Math.min(1, dt * 2.4);
         st.gear += ((st.speed < 8 ? 1 : 0) - st.gear) * Math.min(1, dt * 3);
 
-        draw(tSec);
+        // ── COMBAT tick (the DQ Smash/Grow model) ──
+        if (st.combat) {
+          const P = combatProfile();
+          // movement: the stick drives world position; MOVING HOLDS FIRE and
+          // resets the string (the core stop-to-shoot decision).
+          if (st.moving) {
+            st.wx += st.moveX * P.spd * dt;
+            st.wy += st.moveY * P.spd * dt * 0.78; // depth axis foreshortened
+            st.speed = P.spd; // feeds the gait/grid/thrust paths
+            st.strStep = 0;
+            st.strCd = Math.max(st.strCd, 0.12); // a beat to settle after stopping
+            combatHeading = Math.atan2(-st.moveY, st.moveX); // face the run
+          } else {
+            st.speed = 0;
+          }
+          if (st.strCd > 0) st.strCd -= dt;
+          // stop-to-shoot: stationary + a target inside the RING + not mid-morph
+          {
+            let best = null,
+              bestD = 1e9;
+            for (const d of drones) {
+              if (d.respT > 0) continue;
+              const dx = d.x - st.wx,
+                dy = (d.y - st.wy) / 0.7;
+              const dist = Math.hypot(dx, dy);
+              if (dist <= P.ring && dist < bestD) {
+                bestD = dist;
+                best = d;
+              }
+            }
+            st.inRange = !!best;
+            if (best && !st.moving && !morphing() && st.strCd <= 0) {
+              const step = st.strStep;
+              const heavy = step === 2; // the FINISHER carries the string
+              best.hp -= P.dmg[step];
+              st.cdg = Math.min(1, st.cdg + P.dmg[step] / 220); // charge from damage dealt
+              combatHeading = Math.atan2(-(best.y - st.wy) / 0.7, best.x - st.wx); // square up
+              tracers.push({
+                x0: st.wx,
+                y0: st.wy,
+                x1: best.x,
+                y1: best.y,
+                life: heavy ? 0.16 : 0.1,
+                heavy,
+              });
+              if (heavy) {
+                // finisher: knockback + a spark pop at the mark
+                const kdx = best.x - st.wx,
+                  kdy = best.y - st.wy;
+                const km = Math.hypot(kdx, kdy) || 1;
+                best.x += (kdx / km) * 9;
+                best.y += (kdy / km) * 6;
+              }
+              st.strCd = P.cd[step];
+              st.strStep = (step + 1) % 3;
+            } else st.strStep = 0; // nothing in the ring: the string rests
+          }
+          // drones: orbiters circle the player; shooters hold range and FIRE
+          // (they hurt you from OUTSIDE your ring - the DQ range asymmetry)
+          for (const d of drones) {
+            if (d.respT > 0) {
+              d.respT -= dt;
+              if (d.respT <= 0) {
+                const a = Math.random() * 6.283;
+                const r = 80 + Math.random() * 50;
+                d.x = st.wx + Math.cos(a) * r;
+                d.y = st.wy + Math.sin(a) * r * 0.7;
+                d.hp = d.maxHp;
+              }
+              continue;
+            }
+            if (d.kind === 'orbit') {
+              d.a += dt * 0.55;
+              const r = 52;
+              const tx = st.wx + Math.cos(d.a) * r,
+                ty = st.wy + Math.sin(d.a) * r * 0.7;
+              d.x += (tx - d.x) * Math.min(1, dt * 1.6);
+              d.y += (ty - d.y) * Math.min(1, dt * 1.6);
+            } else if (d.kind === 'shooter') {
+              // hold a lane outside most rings, lob dodgeable bolts
+              d.fireT -= dt;
+              if (d.fireT <= 0) {
+                d.fireT = 2.1 + Math.random() * 0.7;
+                const bdx = st.wx - d.x,
+                  bdy = st.wy - d.y;
+                const bm = Math.hypot(bdx, bdy) || 1;
+                bolts.push({ x: d.x, y: d.y, vx: (bdx / bm) * 34, vy: (bdy / bm) * 34 });
+              }
+            }
+            if (d.hp <= 0) {
+              st.kills += 1;
+              d.respT = 2;
+              droneBurst(d);
+            }
+          }
+          // enemy bolts: travel, hit the player, expire
+          for (let i = bolts.length - 1; i >= 0; i--) {
+            const b = bolts[i];
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            const pdx = b.x - st.wx,
+              pdy = (b.y - st.wy) / 0.7;
+            if (Math.hypot(pdx, pdy) < 7) {
+              st.hitsTaken += 1;
+              st.hurtT = 0.25;
+              bolts.splice(i, 1);
+              continue;
+            }
+            if (Math.hypot(b.x - st.wx, b.y - st.wy) > 260) bolts.splice(i, 1);
+          }
+          if (st.hurtT > 0) st.hurtT -= dt;
+          if (st.flashT > 0) st.flashT -= dt;
+        }
+
+        draw(tSec, dt);
         hud();
         requestAnimationFrame(frame);
       }
 
+      function droneBurst(d) {
+        // spark pop at the drone's screen position when it dies
+        const cx = stage.width / 2,
+          groundY = stage.height * 0.66;
+        const SC = st.zoom;
+        const bx = cx + (d.x - st.wx) * SC,
+          by = groundY + (d.y - st.wy) * SC * 0.7;
+        for (let i = 0; i < 7; i++)
+          sparks.push({
+            x: bx,
+            y: by - 8,
+            vx: (Math.random() - 0.5) * 160,
+            vy: -40 - Math.random() * 90,
+            life: 0.3 + Math.random() * 0.3,
+          });
+      }
       function seamSpark() {
         const cx = stage.width / 2,
           gy = stage.height * 0.66;
@@ -399,7 +672,43 @@
         });
       }
 
-      function draw(tSec) {
+      // bench target drone: a small voxel-style dummy wearing its kind on its
+      // face (shooters carry the amber eye), with an hp pip once damaged.
+      function drawDrone(d) {
+        const cx = stage.width / 2,
+          groundY = stage.height * 0.66;
+        const SC = st.zoom;
+        const bx = cx + (d.x - st.wx) * SC,
+          by = groundY + (d.y - st.wy) * SC * 0.7;
+        // shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(bx, by, 7, 3, 0, 0, 6.283);
+        ctx.fill();
+        // body
+        ctx.fillStyle = '#05080c';
+        ctx.fillRect(bx - 6, by - 19, 12, 18);
+        ctx.fillStyle = d.kind === 'shooter' ? '#4a3b58' : '#3a4654';
+        ctx.fillRect(bx - 5, by - 18, 10, 16);
+        ctx.fillStyle = d.kind === 'shooter' ? '#62506f' : '#4d5c6e';
+        ctx.fillRect(bx - 5, by - 18, 10, 6);
+        if (d.kind === 'shooter') {
+          ctx.fillStyle = '#ffb84a';
+          ctx.fillRect(bx - 2, by - 15, 4, 3);
+        } else if (d.kind === 'orbit') {
+          ctx.fillStyle = '#9feef8';
+          ctx.fillRect(bx - 3, by - 15, 2, 2);
+          ctx.fillRect(bx + 1, by - 15, 2, 2);
+        }
+        if (d.hp < d.maxHp) {
+          const frac = Math.max(0, d.hp / d.maxHp);
+          ctx.fillStyle = '#000';
+          ctx.fillRect(bx - 7, by - 24, 14, 3);
+          ctx.fillStyle = frac > 0.4 ? '#7de8f3' : '#e2a555';
+          ctx.fillRect(bx - 6, by - 23, Math.round(12 * frac), 1);
+        }
+      }
+      function draw(tSec, dt) {
         const W = stage.width,
           H = stage.height;
         const SC = st.zoom;
@@ -418,28 +727,82 @@
         ctx.moveTo(0, groundY + 0.5);
         ctx.lineTo(W, groundY + 0.5);
         ctx.stroke();
-        // treadmill grid: lines every 8 model units, scrolling toward -heading.
-        // Drawn in the Morpher's travel axis so a planted foot HOLDS a line.
         const hRad = (st.headingDeg * Math.PI) / 180;
-        const stepPx = 8 * SC;
-        const off = (((st.scroll * SC) % stepPx) + stepPx) % stepPx;
         ctx.strokeStyle = '#16202b';
-        const dirX = Math.cos(hRad); // travel axis projected to screen x
-        for (let gx = -off; gx < W + stepPx; gx += stepPx) {
-          const x = Math.round(dirX >= 0 ? W - gx : gx) + 0.5;
-          // perspective squeeze: grid lines converge slightly toward the horizon
-          ctx.beginPath();
-          ctx.moveTo(x, groundY);
-          ctx.lineTo(cx + (x - cx) * 0.86, H);
-          ctx.stroke();
-        }
-        for (let gy = groundY + 6; gy < H; gy += 10) {
-          ctx.beginPath();
-          ctx.moveTo(0, gy + 0.5);
-          ctx.lineTo(W, gy + 0.5);
-          ctx.stroke();
+        if (st.combat) {
+          // world-anchored 2D pad grid: the ground holds still and the Morpher
+          // ACTUALLY travels across it (verticals by wx, depth lines by wy)
+          const stepPx = 8 * SC;
+          const offX = (((st.wx * SC) % stepPx) + stepPx) % stepPx;
+          for (let gx = -offX; gx < W + stepPx; gx += stepPx) {
+            ctx.beginPath();
+            ctx.moveTo(Math.round(gx) + 0.5, groundY);
+            ctx.lineTo(Math.round(cx + (gx - cx) * 0.86) + 0.5, H);
+            ctx.stroke();
+          }
+          const stepPy = 8 * SC * 0.7;
+          const offY = (((st.wy * SC * 0.7) % stepPy) + stepPy) % stepPy;
+          for (let gy = groundY + 6 - offY; gy < H; gy += stepPy) {
+            if (gy < groundY) continue;
+            ctx.beginPath();
+            ctx.moveTo(0, Math.round(gy) + 0.5);
+            ctx.lineTo(W, Math.round(gy) + 0.5);
+            ctx.stroke();
+          }
+        } else {
+          // treadmill grid: lines every 8 model units, scrolling toward -heading.
+          // Drawn in the Morpher's travel axis so a planted foot HOLDS a line.
+          const stepPx = 8 * SC;
+          const off = (((st.scroll * SC) % stepPx) + stepPx) % stepPx;
+          const dirX = Math.cos(hRad); // travel axis projected to screen x
+          for (let gx = -off; gx < W + stepPx; gx += stepPx) {
+            const x = Math.round(dirX >= 0 ? W - gx : gx) + 0.5;
+            // perspective squeeze: grid lines converge slightly toward the horizon
+            ctx.beginPath();
+            ctx.moveTo(x, groundY);
+            ctx.lineTo(cx + (x - cx) * 0.86, H);
+            ctx.stroke();
+          }
+          for (let gy = groundY + 6; gy < H; gy += 10) {
+            ctx.beginPath();
+            ctx.moveTo(0, gy + 0.5);
+            ctx.lineTo(W, gy + 0.5);
+            ctx.stroke();
+          }
         }
 
+        // ── COMBAT layer: the range ring + the drones behind the Morpher ──
+        const w2s = (px, py) => [cx + (px - st.wx) * SC, groundY + (py - st.wy) * SC * 0.7];
+        if (st.combat) {
+          const P = combatProfile();
+          // THE RING (the DQ attack range): an ellipse on the ground plane.
+          // Bright + ticking while firing; dim while moving (fire is held);
+          // dark mid-morph (the forms power down through a transformation).
+          const firing = !st.moving && !morphing() && st.strCd > 0;
+          const can = !st.moving && !morphing();
+          ctx.save();
+          ctx.lineWidth = firing ? 2 : 1.5;
+          ctx.strokeStyle = morphing()
+            ? 'rgba(80,95,110,0.25)'
+            : st.moving
+              ? 'rgba(110,140,165,0.3)'
+              : firing
+                ? 'rgba(125,232,243,0.9)'
+                : 'rgba(125,232,243,0.55)';
+          ctx.beginPath();
+          ctx.ellipse(cx, groundY, P.ring * SC, P.ring * SC * 0.7, 0, 0, 6.283);
+          ctx.stroke();
+          if (can) {
+            // string pips on the ring's south point: where you are in the 3-hit string
+            for (let i = 0; i < 3; i++) {
+              ctx.fillStyle = i < st.strStep ? '#7de8f3' : 'rgba(125,232,243,0.25)';
+              ctx.fillRect(cx - 10 + i * 8, groundY + P.ring * SC * 0.7 + 6, 5, 3);
+            }
+          }
+          ctx.restore();
+          // drones BEHIND the Morpher (py < wy) draw before it
+          for (const d of drones) if (d.respT <= 0 && d.y < st.wy) drawDrone(d);
+        }
         const pose = posePayload(tSec);
         const shipP = {
           s: st.mS,
@@ -449,7 +812,7 @@
         };
         const liveFaces =
           st.mS > 0.03 ? buildShip(RC, shipP) : st.m > 0.03 ? buildWalker(RC, pose) : roverFaces; // MIRROR threshold
-        const heading = hRad;
+        const heading = st.combat ? combatHeading : hRad;
         const hoverBob = st.hoverZ > 0.1 ? Math.sin(tSec * 2.1) * 0.22 * Math.min(1, st.hoverZ) : 0;
         const liftPx = (st.z + st.hoverZ + hoverBob) * SC * 0.9;
         const sunRad = (st.sunDeg * Math.PI) / 180;
@@ -556,6 +919,61 @@
             plume(...lampPos([fs[0], fs[1], fs[2] - 1.6]), 0.55, 3.0, fire * 0.8);
         }
 
+        if (st.combat) {
+          // drones IN FRONT of the Morpher
+          for (const d of drones) if (d.respT <= 0 && d.y >= st.wy) drawDrone(d);
+          // enemy bolts
+          for (const b of bolts) {
+            const [bx, by] = w2s(b.x, b.y);
+            ctx.fillStyle = 'rgba(255,150,90,0.95)';
+            ctx.beginPath();
+            ctx.arc(bx, by - 6, 3.2, 0, 6.283);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,220,170,0.95)';
+            ctx.beginPath();
+            ctx.arc(bx, by - 6, 1.4, 0, 6.283);
+            ctx.fill();
+          }
+          // attack tracers (the auto-attack visual; the finisher runs hot)
+          for (let i = tracers.length - 1; i >= 0; i--) {
+            const t = tracers[i];
+            t.life -= dt;
+            if (t.life <= 0) {
+              tracers.splice(i, 1);
+              continue;
+            }
+            const [ax, ay] = w2s(t.x0, t.y0);
+            const [bx2, by2] = w2s(t.x1, t.y1);
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, t.life * 9);
+            ctx.strokeStyle = t.heavy ? '#fff1c0' : '#7de8f3';
+            ctx.lineWidth = t.heavy ? 2.5 : 1.5;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay - 14);
+            ctx.lineTo(bx2, by2 - 8);
+            ctx.stroke();
+            // impact pop at the mark
+            ctx.fillStyle = t.heavy ? '#fff1c0' : '#9feef8';
+            const ir = t.heavy ? 5 : 3;
+            ctx.fillRect(bx2 - ir / 2, by2 - 8 - ir / 2, ir, ir);
+            ctx.restore();
+          }
+          // SMASH flash + player-hit blink
+          if (st.flashT > 0) {
+            ctx.fillStyle = 'rgba(235,250,255,' + (st.flashT * 2.2).toFixed(2) + ')';
+            ctx.fillRect(0, 0, W, H);
+          }
+          if (st.hurtT > 0) {
+            ctx.save();
+            ctx.globalAlpha = st.hurtT * 2.4;
+            ctx.strokeStyle = '#ff5a4a';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(cx, groundY, 14 * (1 + (0.25 - st.hurtT) * 3), 10, 0, 0, 6.283);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
         // seam sparks (during the transformation)
         for (let i = sparks.length - 1; i >= 0; i--) {
           const p = sparks[i];
@@ -584,18 +1002,39 @@
         $('vHead').textContent = st.headingDeg + '°';
         $('vZoom').textContent = fmt(st.zoom, 1);
         $('vSun').textContent = st.sunDeg + '°';
-        $('readout').textContent =
-          'mBot=' +
-          fmt(st.m) +
-          ' mShip=' +
-          fmt(st.mS) +
-          ' gear=' +
-          fmt(st.gear, 1) +
-          ' thrust=' +
-          fmt(Math.min(1, st.speed / 70)) +
-          ' form=' +
-          (st.form === 2 ? 'SHIP' : st.form === 1 ? 'BOT' : 'BUGGY') +
-          (st.route != null ? ' routing...' : '');
+        const sm = $('bSmash');
+        sm.textContent = st.cdg >= 1 ? 'SMASH!' : 'SMASH ' + Math.round(st.cdg * 100) + '%';
+        sm.disabled = !(st.combat && st.cdg >= 1);
+        sm.classList.toggle('on', st.combat && st.cdg >= 1);
+        $('readout').textContent = st.combat
+          ? 'RING=' +
+            Math.round(combatProfile().ring) +
+            ' string=' +
+            (st.strStep + 1) +
+            '/3 kills=' +
+            st.kills +
+            ' taken=' +
+            st.hitsTaken +
+            ' form=' +
+            (st.form === 2 ? 'SHIP' : st.form === 1 ? 'BOT' : 'BUGGY') +
+            (st.moving
+              ? ' MOVING (fire held)'
+              : morphing()
+                ? ' MORPHING (fire held)'
+                : st.inRange
+                  ? ' FIRING'
+                  : ' HOLDING (no target in ring)')
+          : 'mBot=' +
+            fmt(st.m) +
+            ' mShip=' +
+            fmt(st.mS) +
+            ' gear=' +
+            fmt(st.gear, 1) +
+            ' thrust=' +
+            fmt(Math.min(1, st.speed / 70)) +
+            ' form=' +
+            (st.form === 2 ? 'SHIP' : st.form === 1 ? 'BOT' : 'BUGGY') +
+            (st.route != null ? ' routing...' : '');
       }
       requestAnimationFrame(frame);
     </script>
