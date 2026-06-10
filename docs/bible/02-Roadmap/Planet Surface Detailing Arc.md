@@ -369,6 +369,21 @@ squash pulse + dust ring at the crossover; fully reversible).
   speed-scaled distances (8 + speed*0.1 x 0.6/1.0/1.45), deepest sample decides -- 10/10 live
   random-approach triggers. Audit: no removed-feature leftovers, mirror constants verified,
   retro units consistent, 480-pose matrix clean, 0 errors.
+- **SHIP integration (v17, "swipe up = the air vehicle")**: the parallel session's third Morpher
+  form (buildShip/shipPose, commit 1df3343) wired into surface-view, adopting the morpher
+  editor's patterns verbatim. FORM LADDER: swipe UP = ship (bot routes THROUGH the buggy via
+  `morphRoute`, firing when both axes < 0.005); swipe DOWN = ship folds to buggy (at altitude:
+  air=true, gravity + landing/retro catch it), ground = buggy<->bot toggle. Dual axes: `morphS`
+  eases at the same 0.95 beat with the same sparks/crossover burst. Render priority mirror:
+  mS>0.03 ship > m>0.03 walker > rover. FLIGHT mirrors the editor bench: hover 2.6+min(3.4,
+  speed*0.07) + bob sin(t*2.1)*0.22, waterline floor over seas, gear by taxi speed 8, thrust
+  speed/70, bank from turn rate (clamp 0.34), ACCEL 430/MAX 235/FRIC 1.4. Gates while the ship
+  axis is up: water/lava contact, crest launch, tire tracks (morphS<0.05), ground lamps
+  (morphS>0.08 -> dark). Exhaust = the house flame stack laid aft from shipPose.nozzles +
+  red/green wingtip navs. Verified: 5/5 integration tests, 46 FPS, 0 errors. MIRRORS now span
+  THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
+  pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
+  are pre-existing (parallel weapons work in flight).
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
