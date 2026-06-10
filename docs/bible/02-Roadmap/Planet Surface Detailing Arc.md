@@ -384,6 +384,14 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Ship v22 (tilt WORKS + trail redesigned)**: bank = saturating gain on stick-direction
+  (latDir * 3.2, clamp 0.6, deadband 0.06) -- numeric trace proved heading chases the stick in
+  ~0.3s so NO proportional signal can exceed ~0.25 in real play; saturation is the arcade
+  answer. Verified through REAL touch events (held 30px thumb drag, 2s turn): straight 0.00,
+  turn 0.60 sustained. METHODOLOGY RULE: feel verification goes through real input events
+  (touchstart/touchmove), never pinned state or direct joy writes. TRAIL: `jetTrail`
+  world-anchored ribbon (main-bell positions, 110 cap, solid white->orange->smoke quads + bloom
+  on the fresh half, ~0.7-1s life) drawn just before the sprite -- curves through banks.
 - **Ship v21 (tilt + booster rework, Mac: "no flight tilt / booster is ass")**: ROOT CAUSES --
   banking keyed on turn rate (near zero under a real thumb); now keys on STEERING INPUT
   (lateral stick vs heading, 0.5 rad full stick, live 0.44) + small rate term. Pitch: -0.17
