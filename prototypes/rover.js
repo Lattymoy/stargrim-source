@@ -767,6 +767,138 @@ export function renderRoverSprite(buf, faces, C, o) {
 // through the unfold. pose: { phase, mov, m }.
 // live walker joints (model space, post-scale): the surface view hangs booster flares and ember
 // jets off the ANIMATED feet + fists, so the fire rides the tuck/reach of the jump pose.
+// two-bone IK in the sagittal (x,z) plane: hip/shoulder H -> target F; bend = +1 knee-forward,
+// -1 elbow-back. Returns the mid joint. Optional `stretch` is the IK STRETCH LIMIT: the
+// fraction of full reach (l1+l2) the chain may extend to before the target is pulled in.
+// Omitted, it keeps the legacy near-full cap (l1+l2-0.02) -- the LEGS depend on riding
+// 95-98% of reach at stride extremes (walk 5.3/5.57, sprint 6.3/6.45), so they pass nothing.
+export function ik2(H, F, l1, l2, bend, stretch) {
+  const dx = F[0] - H[0],
+    dz = F[2] - H[2];
+  let d = Math.hypot(dx, dz);
+  const dMax = stretch ? (l1 + l2) * stretch : l1 + l2 - 0.02,
+    dMin = Math.abs(l1 - l2) + 0.02;
+  if (d > dMax) d = dMax;
+  else if (d < dMin) d = dMin;
+  const base = Math.atan2(dz, dx);
+  let cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+  if (cosA > 1) cosA = 1;
+  else if (cosA < -1) cosA = -1;
+  const A = Math.acos(cosA);
+  const ang = base + bend * A;
+  return [H[0] + Math.cos(ang) * l1, (H[1] + F[1]) / 2, H[2] + Math.sin(ang) * l1];
+}
+// the ARMS' stretch limit: attack keys and the editor's hand dials can ask for targets at or
+// beyond full reach; capped here the elbow always keeps ~25 degrees of bend instead of
+// snapping into a hyper-extended ramrod lock at the strike.
+export const ARM_MAX_STRETCH = 0.975;
+// ── ATTACK CHOREOGRAPHY: keyframe tracks for the weapon swings. Every key
+// carries the full body: hand target + blade direction + edge glow + the
+// shoulder/hip yaw that loads and releases the cut + chest pitch + a knee
+// dip (drops the whole frame through bob) + a forward lunge (exported for
+// the renderer: the bot STEPS INTO the strike). Anticipation is slow, the
+// strike is fast, the follow-through carries past - never a straight lerp
+// between two points. cw = blend back toward the carry stance (the arm
+// loop resolves it against its live carry point).
+// key: [t, x,y,z, dx,dy,dz, glow, yawSh, pitch, dip, lunge, cw]
+const ATK_TRACKS = [
+  [
+    // RISING CUT: load low-back behind the hip, whip up + through, carry over
+    [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.34, -3.2, 5.6, 3.6, -0.5, 0.15, -0.85, 0.4, -0.24, -0.02, 0.5, -0.4, 0],
+    [0.48, 3.6, 4.4, 7.2, 0.74, 0.0, 0.67, 1.0, 0.1, -0.05, -0.1, 0.8, 0],
+    [0.6, 6.6, 2.8, 13.0, 0.55, -0.2, 0.81, 0.9, 0.3, -0.07, -0.35, 1.1, 0],
+    [0.8, 4.0, 2.2, 13.6, 0.2, -0.3, 0.93, 0.4, 0.16, -0.03, -0.1, 0.5, 0.3],
+    [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+  ],
+  [
+    // CROSS SLASH: coil high outside, whip flat ACROSS the body, wrap around
+    [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.32, 2.6, 7.6, 10.6, 0.45, 0.85, 0.27, 0.45, -0.32, -0.03, 0.3, -0.3, 0],
+    [0.45, 6.6, 1.2, 9.4, 0.95, 0.05, 0.0, 1.0, 0.16, 0.07, 0.4, 1.7, 0],
+    [0.57, 4.6, -4.8, 8.6, 0.45, -0.86, -0.1, 0.85, 0.4, 0.07, 0.35, 1.4, 0],
+    [0.76, 1.6, -5.6, 8.0, 0.1, -0.95, -0.14, 0.35, 0.26, 0.03, 0.15, 0.6, 0.3],
+    [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+  ],
+  [
+    // OVERHEAD CRASH (the finisher): a slow tall raise arched back, THE
+    // DROP through the target line, a planted shudder, then the rise
+    [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.4, -1.0, 4.5, 15.0, 0.1, 0, 0.99, 0.7, -0.07, -0.11, -0.5, -0.5, 0],
+    [0.55, 7.4, 4.0, 2.8, 0.8, 0, -0.6, 1.25, 0.1, 0.15, 1.5, 2.3, 0],
+    [0.7, 7.6, 4.0, 2.5, 0.82, 0, -0.57, 0.7, 0.08, 0.13, 1.3, 2.2, 0],
+    [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+  ],
+  [
+    // NOVA: the charge raise (body tall, edge burning past white), an apex
+    // breath, THE PLANT (the deepest dip in the kit), a low hold, the rise
+    [0.0, 0, 0, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 1],
+    [0.5, 0.9, 4.2, 16.2, 0.04, 0, 1, 1.35, 0, -0.09, -0.65, -0.3, 0],
+    [0.58, 0.9, 4.2, 16.4, 0.02, 0, 1, 1.4, 0, -0.1, -0.7, -0.3, 0],
+    [0.7, 5.0, 4.1, 1.0, 0.25, 0, -0.97, 1.0, 0, 0.2, 1.9, 1.6, 0],
+    [0.88, 5.0, 4.1, 0.9, 0.27, 0, -0.96, 0.5, 0, 0.16, 1.6, 1.2, 0],
+    [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+  ],
+];
+// ── the SWING SPLINE: non-uniform Catmull-Rom through every track channel ──
+// The old sampler eased each segment in/out independently (smoothstep), so the
+// hand's velocity hit ZERO at every interior key -- four dead stops inside one
+// swing, the stop-motion/robotic read. Here each channel is a cubic Hermite
+// whose key tangents are the Catmull-Rom finite differences over the REAL key
+// times: motion is C1-continuous straight through the keys (no stalls), the
+// tight knot spacing the keys were authored with still carries the snap, and
+// the spline's natural carry-past at a steep key IS the follow-through arc
+// (a swing that stops dead at impact looks cut off). End tangents are zero:
+// every swing eases out of and settles back into the live carry stance.
+const ATK_SPLINES = ATK_TRACKS.map((TK) => {
+  const n = TK.length;
+  const tans = []; // per-key tangent for channels 1..12
+  for (let i = 0; i < n; i++) {
+    const m = new Array(13).fill(0);
+    if (i > 0 && i < n - 1) {
+      const dt = TK[i + 1][0] - TK[i - 1][0] || 1e-4;
+      for (let c = 1; c < 13; c++) m[c] = (TK[i + 1][c] - TK[i - 1][c]) / dt;
+    }
+    tans.push(m);
+  }
+  return { keys: TK, tans };
+});
+// sample one swing frame: seq picks the track, at is the 0..1 swing clock.
+// Returns the full choreography frame buildWalker composes the body from.
+export function sampleAttack(seq, at) {
+  const S = ATK_SPLINES[Math.max(0, Math.min(3, seq | 0))];
+  const TK = S.keys;
+  at = at == null ? 0 : Math.max(0, Math.min(1, at));
+  let i = 0;
+  while (i < TK.length - 2 && TK[i + 1][0] < at) i++;
+  const k0 = TK[i],
+    k1 = TK[i + 1],
+    m0 = S.tans[i],
+    m1 = S.tans[i + 1];
+  const dt = k1[0] - k0[0] || 1e-4;
+  const u = Math.max(0, Math.min(1, (at - k0[0]) / dt));
+  const u2 = u * u,
+    u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1,
+    h10 = u3 - 2 * u2 + u,
+    h01 = -2 * u3 + 3 * u2,
+    h11 = u3 - u2;
+  const lv = (c) => h00 * k0[c] + h10 * dt * m0[c] + h01 * k1[c] + h11 * dt * m1[c];
+  const dx = lv(4),
+    dy = lv(5),
+    dz = lv(6);
+  const dl = Math.hypot(dx, dy, dz) || 1e-4;
+  return {
+    pos: [lv(1), lv(2), lv(3)],
+    dir: [dx / dl, dy / dl, dz / dl],
+    glow: lv(7),
+    yawSh: lv(8),
+    pitch: lv(9),
+    dip: lv(10),
+    lunge: lv(11),
+    cw: Math.max(0, Math.min(1, lv(12))), // the carry blend never overshoots its bounds
+  };
+}
 export const walkerPose = {
   feet: [
     [0, 0, 0],
@@ -815,11 +947,20 @@ export function buildWalker(C, pose) {
   };
   const L = (a, b, t) => a + (b - a) * t;
   const LP = (a, b, t) => [L(a[0], b[0], t), L(a[1], b[1], t), L(a[2], b[2], t)];
-  const LC = (a, b, t) => [(L(a[0], b[0], t) + 0.5) | 0, (L(a[1], b[1], t) + 0.5) | 0, (L(a[2], b[2], t) + 0.5) | 0];
+  const LC = (a, b, t) => [
+    (L(a[0], b[0], t) + 0.5) | 0,
+    (L(a[1], b[1], t) + 0.5) | 0,
+    (L(a[2], b[2], t) + 0.5) | 0,
+  ];
   // keyed box part: bounds AND colours lerp from the buggy donor to the bot plate
   function part(F, D, w, cF, cD, csF, csD) {
     box(
-      L(F[0], D[0], w), L(F[1], D[1], w), L(F[2], D[2], w), L(F[3], D[3], w), L(F[4], D[4], w), L(F[5], D[5], w),
+      L(F[0], D[0], w),
+      L(F[1], D[1], w),
+      L(F[2], D[2], w),
+      L(F[3], D[3], w),
+      L(F[4], D[4], w),
+      L(F[5], D[5], w),
       LC(cF, cD, w),
       LC(csF != null ? csF : cF, csD != null ? csD : cD, w),
     );
@@ -842,31 +983,22 @@ export function buildWalker(C, pose) {
     const hw = w / 2,
       hd = d / 2;
     const P = (e, sy, sf) => [e[0] + sy * 0 + sf * fx * hd, e[1] + sy * hw, e[2] + sf * fz * hd];
-    const c = [P(a, -1, -1), P(a, -1, 1), P(a, 1, 1), P(a, 1, -1), P(b, -1, -1), P(b, -1, 1), P(b, 1, 1), P(b, 1, -1)];
+    const c = [
+      P(a, -1, -1),
+      P(a, -1, 1),
+      P(a, 1, 1),
+      P(a, 1, -1),
+      P(b, -1, -1),
+      P(b, -1, 1),
+      P(b, 1, 1),
+      P(b, 1, -1),
+    ];
     face([c[1], c[2], c[6], c[5]], colT, [fx, 0, fz]); // forward face (catches the light)
     face([c[0], c[4], c[7], c[3]], colS, [-fx, 0, -fz]);
     face([c[2], c[3], c[7], c[6]], colS, [0, 1, 0]);
     face([c[0], c[1], c[5], c[4]], colS, [0, -1, 0]);
     face([c[4], c[5], c[6], c[7]], colT, [ux, uy, uz]);
     face([c[3], c[2], c[1], c[0]], colS, [-ux, -uy, -uz]);
-  }
-  // two-bone IK in the sagittal (x,z) plane: hip/shoulder H -> target F; bend = +1 knee-forward,
-  // -1 elbow-back. Returns the mid joint.
-  function ik2(H, F, l1, l2, bend) {
-    const dx = F[0] - H[0],
-      dz = F[2] - H[2];
-    let d = Math.hypot(dx, dz);
-    const dMax = l1 + l2 - 0.02,
-      dMin = Math.abs(l1 - l2) + 0.02;
-    if (d > dMax) d = dMax;
-    else if (d < dMin) d = dMin;
-    const base = Math.atan2(dz, dx);
-    let cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
-    if (cosA > 1) cosA = 1;
-    else if (cosA < -1) cosA = -1;
-    const A = Math.acos(cosA);
-    const ang = base + bend * A;
-    return [H[0] + Math.cos(ang) * l1, (H[1] + F[1]) / 2, H[2] + Math.sin(ang) * l1];
   }
   // octagonal wheel: knobby tread ring + caps + outer rim/hub disks (a transforming part)
   function wheelP(cx, cy, cz, r, halfW, outSgn, rot) {
@@ -925,82 +1057,11 @@ export function buildWalker(C, pose) {
   // SPRINT: above walking pace the bot commits -- body drops into a crouch, the lean goes
   // aggressive, strides stretch, arms pump high. Blends in smoothly with speed (pose.run 0..1).
   const runW = (pose.run || 0) * W(0.85, 1);
-  // ── ATTACK CHOREOGRAPHY: keyframe tracks for the weapon swings. Every key
-  // carries the full body: hand target + blade direction + edge glow + the
-  // shoulder/hip yaw that loads and releases the cut + chest pitch + a knee
-  // dip (drops the whole frame through bob) + a forward lunge (exported for
-  // the renderer: the bot STEPS INTO the strike). Anticipation is slow, the
-  // strike is fast, the follow-through carries past - never a straight lerp
-  // between two points. cw = blend back toward the carry stance (the arm
-  // loop resolves it against its live carry point).
-  // key: [t, x,y,z, dx,dy,dz, glow, yawSh, pitch, dip, lunge, cw]
-  const ATK_TRACKS = [
-    [
-      // RISING CUT: load low-back behind the hip, whip up + through, carry over
-      [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-      [0.34, -3.2, 5.6, 3.6, -0.5, 0.15, -0.85, 0.4, -0.24, -0.02, 0.5, -0.4, 0],
-      [0.48, 3.6, 4.4, 7.2, 0.74, 0.0, 0.67, 1.0, 0.1, -0.05, -0.1, 0.8, 0],
-      [0.6, 6.6, 2.8, 13.0, 0.55, -0.2, 0.81, 0.9, 0.3, -0.07, -0.35, 1.1, 0],
-      [0.8, 4.0, 2.2, 13.6, 0.2, -0.3, 0.93, 0.4, 0.16, -0.03, -0.1, 0.5, 0.3],
-      [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-    ],
-    [
-      // CROSS SLASH: coil high outside, whip flat ACROSS the body, wrap around
-      [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-      [0.32, 2.6, 7.6, 10.6, 0.45, 0.85, 0.27, 0.45, -0.32, -0.03, 0.3, -0.3, 0],
-      [0.45, 6.6, 1.2, 9.4, 0.95, 0.05, 0.0, 1.0, 0.16, 0.07, 0.4, 1.7, 0],
-      [0.57, 4.6, -4.8, 8.6, 0.45, -0.86, -0.1, 0.85, 0.4, 0.07, 0.35, 1.4, 0],
-      [0.76, 1.6, -5.6, 8.0, 0.1, -0.95, -0.14, 0.35, 0.26, 0.03, 0.15, 0.6, 0.3],
-      [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-    ],
-    [
-      // OVERHEAD CRASH (the finisher): a slow tall raise arched back, THE
-      // DROP through the target line, a planted shudder, then the rise
-      [0.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-      [0.4, -1.0, 4.5, 15.0, 0.1, 0, 0.99, 0.7, -0.07, -0.11, -0.5, -0.5, 0],
-      [0.55, 7.4, 4.0, 2.8, 0.8, 0, -0.6, 1.25, 0.1, 0.15, 1.5, 2.3, 0],
-      [0.7, 7.6, 4.0, 2.5, 0.82, 0, -0.57, 0.7, 0.08, 0.13, 1.3, 2.2, 0],
-      [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-    ],
-    [
-      // NOVA: the charge raise (body tall, edge burning past white), an apex
-      // breath, THE PLANT (the deepest dip in the kit), a low hold, the rise
-      [0.0, 0, 0, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 1],
-      [0.5, 0.9, 4.2, 16.2, 0.04, 0, 1, 1.35, 0, -0.09, -0.65, -0.3, 0],
-      [0.58, 0.9, 4.2, 16.4, 0.02, 0, 1, 1.4, 0, -0.1, -0.7, -0.3, 0],
-      [0.7, 5.0, 4.1, 1.0, 0.25, 0, -0.97, 1.0, 0, 0.2, 1.9, 1.6, 0],
-      [0.88, 5.0, 4.1, 0.9, 0.27, 0, -0.96, 0.5, 0, 0.16, 1.6, 1.2, 0],
-      [1.0, 0, 0, 0, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-    ],
-  ];
-  let ATK = null; // sampled attack frame for this build
-  if (pose.weapon === 'greatsword' && pose.atk) {
-    const TK = ATK_TRACKS[Math.max(0, Math.min(3, pose.atk.seq | 0))];
-    const at = pose.atk.t == null ? 0 : Math.max(0, Math.min(1, pose.atk.t));
-    let k1 = TK[TK.length - 1],
-      k0 = TK[0];
-    for (let i = 1; i < TK.length; i++)
-      if (TK[i][0] >= at) {
-        k1 = TK[i];
-        k0 = TK[i - 1];
-        break;
-      }
-    let u = (at - k0[0]) / (k1[0] - k0[0] || 1e-4);
-    u = u * u * (3 - 2 * u); // ease each segment (slow in, slow out; the key
-    // SPACING carries the snap: strike segments span few hundredths)
-    const lv = (i) => k0[i] + (k1[i] - k0[i]) * u;
-    const dl = Math.hypot(lv(4), lv(5), lv(6)) || 1e-4;
-    ATK = {
-      pos: [lv(1), lv(2), lv(3)],
-      dir: [lv(4) / dl, lv(5) / dl, lv(6) / dl],
-      glow: lv(7),
-      yawSh: lv(8),
-      pitch: lv(9),
-      dip: lv(10),
-      lunge: lv(11),
-      cw: lv(12),
-    };
-  }
+  // ── ATTACK: the sampled swing frame for this build. Choreography lives in
+  // ATK_TRACKS at module scope; sampleAttack runs the Catmull-Rom swing
+  // spline through the keys (see the SWING SPLINE notes above buildWalker).
+  const ATK =
+    pose.weapon === 'greatsword' && pose.atk ? sampleAttack(pose.atk.seq, pose.atk.t) : null;
   const atkDip = ATK ? ATK.dip : 0;
   const atkYawSh = ATK ? ATK.yawSh : 0;
   const atkYawHip = ATK ? ATK.yawSh * 0.45 : 0; // the hips lead a touch under the shoulders
@@ -1009,7 +1070,10 @@ export function buildWalker(C, pose) {
   // the bob IS the stride arc (peaks mid-flight, dips at each plant); at the bound it grows
   // into a real ballistic hop -- rounder (lower exponent) and much taller
   const bob =
-    Math.pow(Math.abs(Math.sin(ph)), 1.5 - 0.5 * runW) * 0.95 * gm * (1 + 1.4 * runW) + breath - 0.75 * runW - atkDip;
+    Math.pow(Math.abs(Math.sin(ph)), 1.5 - 0.5 * runW) * 0.95 * gm * (1 + 1.4 * runW) +
+    breath -
+    0.75 * runW -
+    atkDip;
   const lean = 0.8 * gm + 1.9 * runW; // walking lean -> full sprint attack angle
   // ── action-figure body mechanics ──
   // hips rotate toward the leading leg; shoulders COUNTER-rotate; the head stays composed.
@@ -1091,25 +1155,72 @@ export function buildWalker(C, pose) {
     const foot = LP([-2.2, side * 2.45, 1.5], footD, wLegs);
     walkerPose.feet[side > 0 ? 0 : 1] = foot;
     // hip pivot block: the articulation visibly hangs off a joint piece, not bare geometry
-    box(hip[0] - 0.85, hip[0] + 0.85, hip[1] - 0.8, hip[1] + 0.8, hip[2] - 0.8, hip[2] + 0.75, C.frameD, C.frameD);
+    box(
+      hip[0] - 0.85,
+      hip[0] + 0.85,
+      hip[1] - 0.8,
+      hip[1] + 0.8,
+      hip[2] - 0.8,
+      hip[2] + 0.75,
+      C.frameD,
+      C.frameD,
+    );
     obox(hip, knee, L(1.1, 1.4, wLegs), L(1.3, 1.75, wLegs), C.frame, C.frameD); // thigh
     obox(knee, foot, L(1.2, 2.0, wLegs), L(1.5, 2.65, wLegs), C.gun, C.gunD); // flared armoured shin
     // knee cap: a real armour plate riding the joint, big enough to READ the bend
-    box(knee[0] + 0.25, knee[0] + 1.6, knee[1] - 0.95, knee[1] + 0.95, knee[2] - 0.85, knee[2] + 0.95, C.hullB, C.hullD);
+    box(
+      knee[0] + 0.25,
+      knee[0] + 1.6,
+      knee[1] - 0.95,
+      knee[1] + 0.95,
+      knee[2] - 0.85,
+      knee[2] + 0.95,
+      C.hullB,
+      C.hullD,
+    );
     // foot: ARTICULATED ankle once the legs lock -- a heel->toe slab pitched by the gait
     // (heel-strike lands toes-up, toe-off pushes the heel high) and by the air (toes point on
     // the rise, flex up to meet the landing). During the morph the foot stays a keyed block.
     if (wLegs > 0.999) {
-      const gaitHeel = fn < SFRAC ? Math.pow(Math.max(0, (fn / SFRAC - 0.68) / 0.32), 1.2) * 1.0 * gm : 0; // toe-off: heel drives up late in stance
-      const gaitToe = fn >= SFRAC ? Math.max(0, ((fn - SFRAC) / (1 - SFRAC) - 0.55) / 0.45) * 0.6 * gm : 0; // toes up to meet the ground late in swing
+      const gaitHeel =
+        fn < SFRAC ? Math.pow(Math.max(0, (fn / SFRAC - 0.68) / 0.32), 1.2) * 1.0 * gm : 0; // toe-off: heel drives up late in stance
+      const gaitToe =
+        fn >= SFRAC ? Math.max(0, ((fn - SFRAC) / (1 - SFRAC) - 0.55) / 0.45) * 0.6 * gm : 0; // toes up to meet the ground late in swing
       const airToe = -1.05 * tuck + 0.7 * reach; // point ballistic, flex for the ground
       const heelP = [foot[0] - 1.8, foot[1], foot[2] + gaitHeel];
       const toeP = [foot[0] + 2.5, foot[1], Math.max(foot[2] - 0.45, foot[2] + gaitToe + airToe)];
       obox(heelP, toeP, 2.4, 1.35, C.gun, C.gunD); // the foot slab, pitched at the ankle
-      box(heelP[0] - 0.4, heelP[0] + 0.9, foot[1] - 1.0, foot[1] + 1.0, heelP[2], heelP[2] + 1.3, C.gunD, C.frameD); // heel block
+      box(
+        heelP[0] - 0.4,
+        heelP[0] + 0.9,
+        foot[1] - 1.0,
+        foot[1] + 1.0,
+        heelP[2],
+        heelP[2] + 1.3,
+        C.gunD,
+        C.frameD,
+      ); // heel block
     } else {
-      box(foot[0] - 2.0, foot[0] + 0.7, foot[1] - 1.25, foot[1] + 1.25, foot[2] - 0.55, foot[2] + 0.85, C.gun, C.gunD);
-      box(foot[0] + 0.5, foot[0] + 2.7, foot[1] - 1.1, foot[1] + 1.1, foot[2] - 0.55, foot[2] + 0.45, C.gun, C.gunD);
+      box(
+        foot[0] - 2.0,
+        foot[0] + 0.7,
+        foot[1] - 1.25,
+        foot[1] + 1.25,
+        foot[2] - 0.55,
+        foot[2] + 0.85,
+        C.gun,
+        C.gunD,
+      );
+      box(
+        foot[0] + 0.5,
+        foot[0] + 2.7,
+        foot[1] - 1.1,
+        foot[1] + 1.1,
+        foot[2] - 0.55,
+        foot[2] + 0.45,
+        C.gun,
+        C.gunD,
+      );
     }
     // FRONT wheel -> heel hub (rides the foot joint)
     const wf = LP([8, side * 6, 2.7], [foot[0] - 1.3, side * 3.05, foot[2] + 0.5], wWFront);
@@ -1123,19 +1234,95 @@ export function buildWalker(C, pose) {
   }
 
   // ── TORSO: the hull sections stack (slim core: narrow pelvis, dark waist, tapered chest) ──
-  part([-12.8, -5.2, -4.6, 4.6, 1.7, 3.1], [-1.5, 1.5, -1.9, 1.9, 7.5 + bob, 8.9 + bob], wHull, C.hullT, C.hullT, C.hullB, C.hullB); // rear hull -> pelvis
-  part([-10, 10, -3.8, 3.8, 0.8, 1.7], [-1.4, 1.4, -1.7, 1.7, 7.0 + bob, 7.6 + bob], wBelly, C.hullD, C.hullD, C.frameD, C.frameD); // belly -> pelvis underside
-  part([-3.6, 1.6, -2.2, 2.2, 5.5, 5.9], [-1.3, 1.5, -1.6, 1.6, 8.9 + bob, 9.6 + bob], wDeck, C.gun, C.frameD, C.gunD, C.frameD); // roof deck -> waist seam
-  part([-5.2, 4.0, -6.0, 6.0, 1.8, 3.3], [-1.9, 2.2, -2.5, 2.5, 9.6 + bob, 11.8 + bob], wHull, C.hullT, C.hullT, C.hullB, C.hullT); // mid hull -> lower chest (white armour)
-  part([4.0, 11.0, -5.4, 5.4, 1.9, 3.2], [-2.2, 2.7, -3.1, 3.1, 11.8 + bob, 13.7 + bob], wHull, C.hullT, C.hullT, C.hullB, C.hullT); // fore hull -> upper chest (white armour)
-  part([11.0, 13.0, -1.8, 1.8, 1.6, 2.85], [2.1, 2.9, -1.0, 1.0, 11.1 + bob, 12.6 + bob], wChest, C.hullT, C.hullB, C.hullD, C.hullD); // nose -> chest core (narrow: white armour frames it)
-  part([7.6, 8.4, -3.0, 3.0, 4.35, 4.62], [-1.6, 2.0, -3.0, 3.0, 13.7 + bob, 14.15 + bob], wDeck, C.frameD, C.gunD, C.frameD, C.frameD); // light bar -> collar vent
+  part(
+    [-12.8, -5.2, -4.6, 4.6, 1.7, 3.1],
+    [-1.5, 1.5, -1.9, 1.9, 7.5 + bob, 8.9 + bob],
+    wHull,
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullB,
+  ); // rear hull -> pelvis
+  part(
+    [-10, 10, -3.8, 3.8, 0.8, 1.7],
+    [-1.4, 1.4, -1.7, 1.7, 7.0 + bob, 7.6 + bob],
+    wBelly,
+    C.hullD,
+    C.hullD,
+    C.frameD,
+    C.frameD,
+  ); // belly -> pelvis underside
+  part(
+    [-3.6, 1.6, -2.2, 2.2, 5.5, 5.9],
+    [-1.3, 1.5, -1.6, 1.6, 8.9 + bob, 9.6 + bob],
+    wDeck,
+    C.gun,
+    C.frameD,
+    C.gunD,
+    C.frameD,
+  ); // roof deck -> waist seam
+  part(
+    [-5.2, 4.0, -6.0, 6.0, 1.8, 3.3],
+    [-1.9, 2.2, -2.5, 2.5, 9.6 + bob, 11.8 + bob],
+    wHull,
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullT,
+  ); // mid hull -> lower chest (white armour)
+  part(
+    [4.0, 11.0, -5.4, 5.4, 1.9, 3.2],
+    [-2.2, 2.7, -3.1, 3.1, 11.8 + bob, 13.7 + bob],
+    wHull,
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullT,
+  ); // fore hull -> upper chest (white armour)
+  part(
+    [11.0, 13.0, -1.8, 1.8, 1.6, 2.85],
+    [2.1, 2.9, -1.0, 1.0, 11.1 + bob, 12.6 + bob],
+    wChest,
+    C.hullT,
+    C.hullB,
+    C.hullD,
+    C.hullD,
+  ); // nose -> chest core (narrow: white armour frames it)
+  part(
+    [7.6, 8.4, -3.0, 3.0, 4.35, 4.62],
+    [-1.6, 2.0, -3.0, 3.0, 13.7 + bob, 14.15 + bob],
+    wDeck,
+    C.frameD,
+    C.gunD,
+    C.frameD,
+    C.frameD,
+  ); // light bar -> collar vent
   // glacis headlights -> chest lamps (the glow emitters sit on these)
-  part([11.4, 12.2, -2.4, -1.3, 2.9, 3.6], [2.6, 3.1, -2.0, -1.0, 11.4 + bob, 12.2 + bob], wChest, C.light, C.light);
-  part([11.4, 12.2, 1.3, 2.4, 2.9, 3.6], [2.6, 3.1, 1.0, 2.0, 11.4 + bob, 12.2 + bob], wChest, C.light, C.light);
+  part(
+    [11.4, 12.2, -2.4, -1.3, 2.9, 3.6],
+    [2.6, 3.1, -2.0, -1.0, 11.4 + bob, 12.2 + bob],
+    wChest,
+    C.light,
+    C.light,
+  );
+  part(
+    [11.4, 12.2, 1.3, 2.4, 2.9, 3.6],
+    [2.6, 3.1, 1.0, 2.0, 11.4 + bob, 12.2 + bob],
+    wChest,
+    C.light,
+    C.light,
+  );
 
   // ── BACKPACK: the cargo rack folds up; the buggy's three rear thrusters become the bot's ──
-  part([-9.4, -4.8, -2.6, 2.6, 4.95, 6.0], [-3.6, -2.2, -2.4, 2.4, 10.4 + bob, 13.4 + bob], wPack, C.gun, C.gun, C.gunD, C.gunD);
+  part(
+    [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
+    [-3.6, -2.2, -2.4, 2.4, 10.4 + bob, 13.4 + bob],
+    wPack,
+    C.gun,
+    C.gun,
+    C.gunD,
+    C.gunD,
+  );
   // the buggy's three thrusters are NOT the bot's boosters (those live in the feet + gauntlets):
   // they fold FLAT into the pack as recessed vent strips
   for (let i = -1; i <= 1; i++)
@@ -1155,8 +1342,24 @@ export function buildWalker(C, pose) {
     const yF = side > 0 ? [5.3, 5.75] : [-5.75, -5.3];
     const yD = side > 0 ? [3.7, 5.6] : [-5.6, -3.7];
     const yDi = side > 0 ? [3.4, 4.5] : [-4.5, -3.4];
-    part([2.4, 5.2, yF[0], yF[1], 3.1, 4.0], [-1.8, 2.1, yD[0], yD[1], 12.5 + bob, 14.8 + bob], W(0.5, 0.84), C.hullD, C.hullT, C.frameD, C.hullB); // white pauldron slab, blue trim
-    part([-1.4, 1.0, yF[0], yF[1], 3.0, 3.9], [-1.0, 1.4, yDi[0], yDi[1], 11.6 + bob, 12.6 + bob], wPadIn, C.hullD, C.frameD, C.frameD, C.frameD);
+    part(
+      [2.4, 5.2, yF[0], yF[1], 3.1, 4.0],
+      [-1.8, 2.1, yD[0], yD[1], 12.5 + bob, 14.8 + bob],
+      W(0.5, 0.84),
+      C.hullD,
+      C.hullT,
+      C.frameD,
+      C.hullB,
+    ); // white pauldron slab, blue trim
+    part(
+      [-1.4, 1.0, yF[0], yF[1], 3.0, 3.9],
+      [-1.0, 1.4, yDi[0], yDi[1], 11.6 + bob, 12.6 + bob],
+      wPadIn,
+      C.hullD,
+      C.frameD,
+      C.frameD,
+      C.frameD,
+    );
   }
 
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──
@@ -1170,7 +1373,8 @@ export function buildWalker(C, pose) {
     const shD = [0.2, side * 4.2, 12.7 + bob];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
     const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
-      guardZ = ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.13) * rdy + breath * 0.4;
+      guardZ =
+        ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.13) * rdy + breath * 0.4;
     // forward swing pulls slightly CROSS-BODY (follow-through), back-swing flares out
     let handY = side * 4.45 - sw * 0.07 * side; // barely any cross-body drift: the swing tracks straight
     let handD = [sw + guardX, handY, 7.8 + 1.1 * runW + pump - tuckA + guardZ]; // fists carried HIGH on bent elbows
@@ -1196,7 +1400,10 @@ export function buildWalker(C, pose) {
       // the carry is MAC'S DIAL: pose.carry = { dir:[x,y,z], pos:[x,z] }
       // overrides orientation + hand placement live from the editor sliders
       // (y in dir is authored for the right side; pos keeps the side lane).
-      // Defaults: the shoulder rest. Breath sway + gait ride either way.
+      // Defaults: the UPRIGHT ON-GUARD CARRY -- blade pointing UP beside the
+      // sword-arm shoulder with a slight forward cant (pitch 75, yaw 20),
+      // the classic one-hand ready: tip skyward guarding the shoulder, never
+      // trailing behind. Breath sway + gait ride either way.
       const cv = pose.carry;
       const carry = [
         (cv && cv.pos ? cv.pos[0] : 1.6) + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy,
@@ -1204,7 +1411,7 @@ export function buildWalker(C, pose) {
         (cv && cv.pos ? cv.pos[1] : 7.2) + breath * 0.5 - tuckA * 0.5,
       ];
       const carryDir = NRM(
-        cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [-0.5, side * 0.18, 0.85],
+        cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.243, side * 0.089, 0.966],
       );
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
@@ -1217,14 +1424,36 @@ export function buildWalker(C, pose) {
       }
       handY = handD[1];
     }
-    const elbD = ik2(shD, handD, 3.0, 3.5, -1);
+    // the IK STRETCH LIMIT rides the WEAPON ARM only: attack keys + the editor
+    // hand dials can ask for targets at or past full reach, and the cap keeps
+    // the elbow off ramrod-lock there. The bare gait arms stay legacy -- the
+    // sprint pump is TUNED to throw the hands to ~98% reach and must not change.
+    const elbD = ik2(shD, handD, 3.0, 3.5, -1, bladeDir ? ARM_MAX_STRETCH : undefined);
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);
     walkerPose.fists[side > 0 ? 0 : 1] = hand;
-    box(sh[0] - 0.9, sh[0] + 0.9, sh[1] - 0.85, sh[1] + 0.85, sh[2] - 0.85, sh[2] + 0.8, C.frameD, C.frameD); // shoulder pivot
+    box(
+      sh[0] - 0.9,
+      sh[0] + 0.9,
+      sh[1] - 0.85,
+      sh[1] + 0.85,
+      sh[2] - 0.85,
+      sh[2] + 0.8,
+      C.frameD,
+      C.frameD,
+    ); // shoulder pivot
     obox(sh, elb, L(1.0, 1.2, wArms), L(1.1, 1.45, wArms), C.frame, C.frameD); // strong upper arm
-    box(elb[0] - 0.75, elb[0] + 0.85, elb[1] - 0.75, elb[1] + 0.75, elb[2] - 0.7, elb[2] + 0.7, C.gunD, C.frameD); // elbow pad
+    box(
+      elb[0] - 0.75,
+      elb[0] + 0.85,
+      elb[1] - 0.75,
+      elb[1] + 0.75,
+      elb[2] - 0.7,
+      elb[2] + 0.7,
+      C.gunD,
+      C.frameD,
+    ); // elbow pad
     obox(elb, hand, L(1.2, 1.95, wArms), L(1.4, 2.5, wArms), C.gun, C.gunD); // oversized forearm
     if (bladeDir && wArms > 0.999) {
       // ── the GRIPPING HAND, modeled like an actual grip. The FIST belongs to
@@ -1294,24 +1523,53 @@ export function buildWalker(C, pose) {
         pz2 = -pz2;
       }
       // wrist block caps the forearm; the fist mass CONTINUES THE ARM
-      obox(hand, [hand[0] + fdx * 0.7, hand[1] + fdy * 0.7, hand[2] + fdz * 0.7], 1.55, 1.65, C.frameD, C.frameD);
+      obox(
+        hand,
+        [hand[0] + fdx * 0.7, hand[1] + fdy * 0.7, hand[2] + fdz * 0.7],
+        1.55,
+        1.65,
+        C.frameD,
+        C.frameD,
+      );
       const palmC = [hand[0] + fdx * 1.5, hand[1] + fdy * 1.5, hand[2] + fdz * 1.5];
-      obox([palmC[0] - fdx * 0.85, palmC[1] - fdy * 0.85, palmC[2] - fdz * 0.85], [palmC[0] + fdx * 0.85, palmC[1] + fdy * 0.85, palmC[2] + fdz * 0.85], 2.15, 2.2, C.gunD, C.frameD);
+      obox(
+        [palmC[0] - fdx * 0.85, palmC[1] - fdy * 0.85, palmC[2] - fdz * 0.85],
+        [palmC[0] + fdx * 0.85, palmC[1] + fdy * 0.85, palmC[2] + fdz * 0.85],
+        2.15,
+        2.2,
+        C.gunD,
+        C.frameD,
+      );
       // THE BAR CROSSES THE HAND: the grip point sits a half-fist in FRONT of the palm
       const gripP = [palmC[0] + px2 * 1.0, palmC[1] + py2 * 1.0, palmC[2] + pz2 * 1.0];
       const at3 = (p, k) => [p[0] + d3[0] * k, p[1] + d3[1] * k, p[2] + d3[2] * k];
       // finger straps: two bands wrapping from the fist face OVER the bar
       for (const fk of [-0.55, 0.45])
         obox(
-          [palmC[0] + px2 * 0.55 + d3[0] * fk, palmC[1] + py2 * 0.55 + d3[1] * fk, palmC[2] + pz2 * 0.55 + d3[2] * fk],
-          [gripP[0] + px2 * 0.45 + d3[0] * fk, gripP[1] + py2 * 0.45 + d3[1] * fk, gripP[2] + pz2 * 0.45 + d3[2] * fk],
+          [
+            palmC[0] + px2 * 0.55 + d3[0] * fk,
+            palmC[1] + py2 * 0.55 + d3[1] * fk,
+            palmC[2] + pz2 * 0.55 + d3[2] * fk,
+          ],
+          [
+            gripP[0] + px2 * 0.45 + d3[0] * fk,
+            gripP[1] + py2 * 0.45 + d3[1] * fk,
+            gripP[2] + pz2 * 0.45 + d3[2] * fk,
+          ],
           1.1,
           0.85,
           C.gunD,
           C.frameD,
         );
       // thumb: locks the bar from the guard side
-      obox(at3([palmC[0] + px2 * 0.5, palmC[1] + py2 * 0.5, palmC[2] + pz2 * 0.5], 0.9), at3(gripP, 1.05), 0.75, 0.75, C.gun, C.gunD);
+      obox(
+        at3([palmC[0] + px2 * 0.5, palmC[1] + py2 * 0.5, palmC[2] + pz2 * 0.5], 0.9),
+        at3(gripP, 1.05),
+        0.75,
+        0.75,
+        C.gun,
+        C.gunD,
+      );
       walkerPose.fists[0] = palmC; // the plume anchor rides the true hand
       gripC = gripP;
     } else if (wArms > 0.999) {
@@ -1320,10 +1578,23 @@ export function buildWalker(C, pose) {
         fdy = hand[1] - elb[1],
         fdz = hand[2] - elb[2];
       const fdl = Math.hypot(fdx, fdy, fdz) || 1e-4;
-      const fEnd = [hand[0] + (fdx / fdl) * 1.9, hand[1] + (fdy / fdl) * 1.9, hand[2] + (fdz / fdl) * 1.9];
+      const fEnd = [
+        hand[0] + (fdx / fdl) * 1.9,
+        hand[1] + (fdy / fdl) * 1.9,
+        hand[2] + (fdz / fdl) * 1.9,
+      ];
       obox(hand, fEnd, 2.05, 2.15, C.gunD, C.frameD); // heavy fist, wrist-aligned
     } else {
-      box(hand[0] - 1.05, hand[0] + 1.15, hand[1] - 1.15, hand[1] + 1.15, hand[2] - 1.8, hand[2] + 0.1, C.gunD, C.frameD); // heavy fist
+      box(
+        hand[0] - 1.05,
+        hand[0] + 1.15,
+        hand[1] - 1.15,
+        hand[1] + 1.15,
+        hand[2] - 1.8,
+        hand[2] + 0.1,
+        C.gunD,
+        C.frameD,
+      ); // heavy fist
     }
     // ── PLASMA GREATSWORD: one-handed, immense mechanical power. A dark
     // industrial spine with a live plasma channel down the cutting edge; the
@@ -1393,12 +1664,48 @@ export function buildWalker(C, pose) {
   }
 
   // ── HEAD: the cab equipment housing rises; the LIDAR dome becomes the brow ──
-  part([5.2, 6.2, -0.7, 0.7, 4.5, 4.95], [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob], wHead, C.frameD, C.frameD); // neck post (hidden in the housing when folded)
-  part([3.8, 7.6, -2.5, 2.5, 4.3, 5.0], [-1.0, 1.4, -1.4, 1.4, 14.3 + bob, 16.4 + bob], wHead, C.gun, C.hullT, C.gunD, C.gun); // housing -> head
-  part([6.9, 7.5, -1.9, 1.9, 4.4, 4.9], [1.35, 1.75, -1.1, 1.1, 15.0 + bob, 16.0 + bob], wHead, C.gunD, C.glass, C.gunD, C.glass); // hidden slit -> visor
-  part([-1.4, 1.0, -1.0, 1.0, 5.85, 6.6], [0.2, 1.7, -1.4, 1.4, 16.2 + bob, 16.8 + bob], wHead, C.frame, C.hullB, C.frameD, C.hullD); // LIDAR dome -> brow plate
+  part(
+    [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
+    [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
+    wHead,
+    C.frameD,
+    C.frameD,
+  ); // neck post (hidden in the housing when folded)
+  part(
+    [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
+    [-1.0, 1.4, -1.4, 1.4, 14.3 + bob, 16.4 + bob],
+    wHead,
+    C.gun,
+    C.hullT,
+    C.gunD,
+    C.gun,
+  ); // housing -> head
+  part(
+    [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
+    [1.35, 1.75, -1.1, 1.1, 15.0 + bob, 16.0 + bob],
+    wHead,
+    C.gunD,
+    C.glass,
+    C.gunD,
+    C.glass,
+  ); // hidden slit -> visor
+  part(
+    [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
+    [0.2, 1.7, -1.4, 1.4, 16.2 + bob, 16.8 + bob],
+    wHead,
+    C.frame,
+    C.hullB,
+    C.frameD,
+    C.hullD,
+  ); // LIDAR dome -> brow plate
   // antenna masts -> the bot's antenna, locking last
-  part([-3.3, -3.0, 1.3, 1.7, 5.85, 7.6], [-0.15, 0.35, -0.25, 0.25, 16.6 + bob, L(16.9, 18.2, wAnt) + bob], W(0.62, 0.95), C.frameD, C.frameD);
+  part(
+    [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
+    [-0.15, 0.35, -0.25, 0.25, 16.6 + bob, L(16.9, 18.2, wAnt) + bob],
+    W(0.62, 0.95),
+    C.frameD,
+    C.frameD,
+  );
 
   // ── body-mechanics passes: a smooth TWIST runs up the frame (hip yaw at the legs blending to
   // the counter-rotated shoulder yaw through the chest, easing back toward the composed head
@@ -1439,14 +1746,20 @@ export function buildWalker(C, pose) {
   }
   // stride lean: everything above the waist shears forward with movement, so the whole upper
   // body (chest, head, pauldrons, the swinging arms) leans into the walk as one mass
-  if (lean > 0.001) for (const f of faces) f.p = f.p.map((p) => (p[2] > 9 ? [p[0] + (p[2] - 9) * 0.14 * lean, p[1], p[2]] : p));
+  if (lean > 0.001)
+    for (const f of faces)
+      f.p = f.p.map((p) => (p[2] > 9 ? [p[0] + (p[2] - 9) * 0.14 * lean, p[1], p[2]] : p));
   // scale: folded is EXACTLY buggy-sized (1-to-1 with the real model); the machine grows to its
   // full bot stature through the transformation (mass shifts as the frame extends)
   const K = L(1, 1.25, W(0.05, 0.9));
   for (const f of faces) f.p = f.p.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
   walkerPose.feet = walkerPose.feet.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
   walkerPose.fists = walkerPose.fists.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
-  walkerPose.bladeTip = [walkerPose.bladeTip[0] * K, walkerPose.bladeTip[1] * K, walkerPose.bladeTip[2] * K];
+  walkerPose.bladeTip = [
+    walkerPose.bladeTip[0] * K,
+    walkerPose.bladeTip[1] * K,
+    walkerPose.bladeTip[2] * K,
+  ];
   walkerPose.atkLunge = walkerPose.atkLunge * K;
   return faces;
 }
@@ -1591,50 +1904,194 @@ export function buildShip(C, pose) {
   const wAnt = W(0.86, 1.0);
 
   // ── FUSELAGE: the hull sections loft long + low ──
-  part([-12.8, -5.2, -4.6, 4.6, 1.7, 3.1], [-14.6, -5.0, -3.4, 3.4, 1.8, 4.4], wBody, C.hullT, C.hullT, C.hullB, C.hullB); // rear hull -> aft engine block
-  part([-5.2, 4.0, -6.0, 6.0, 1.8, 3.3], [-5.0, 4.5, -2.9, 2.9, 1.9, 4.1], wBody, C.hullT, C.hullT, C.hullB, C.hullT); // mid hull -> waist
-  part([4.0, 11.0, -5.4, 5.4, 1.9, 3.2], [4.5, 12.5, -2.5, 2.5, 2.0, 3.8], wBody, C.hullT, C.hullT, C.hullB, C.hullT); // fore hull -> forward taper
-  part([-10, 10, -3.8, 3.8, 0.8, 1.7], [-13.5, 13.0, -2.2, 2.2, 1.2, 1.9], wBody, C.hullD, C.hullD, C.frameD, C.frameD); // belly -> ventral keel
+  part(
+    [-12.8, -5.2, -4.6, 4.6, 1.7, 3.1],
+    [-14.6, -5.0, -3.4, 3.4, 1.8, 4.4],
+    wBody,
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullB,
+  ); // rear hull -> aft engine block
+  part(
+    [-5.2, 4.0, -6.0, 6.0, 1.8, 3.3],
+    [-5.0, 4.5, -2.9, 2.9, 1.9, 4.1],
+    wBody,
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullT,
+  ); // mid hull -> waist
+  part(
+    [4.0, 11.0, -5.4, 5.4, 1.9, 3.2],
+    [4.5, 12.5, -2.5, 2.5, 2.0, 3.8],
+    wBody,
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullT,
+  ); // fore hull -> forward taper
+  part(
+    [-10, 10, -3.8, 3.8, 0.8, 1.7],
+    [-13.5, 13.0, -2.2, 2.2, 1.2, 1.9],
+    wBody,
+    C.hullD,
+    C.hullD,
+    C.frameD,
+    C.frameD,
+  ); // belly -> ventral keel
   // the MAKO belt carries onto the ship: a blue chine stripe along each waist flank
-  part([-5.0, 4.0, -5.95, -5.6, 2.3, 2.75], [-6.5, 6.0, -3.05, -2.8, 2.6, 3.15], wBody, C.hullB, C.hullB);
-  part([-5.0, 4.0, 5.6, 5.95, 2.3, 2.75], [-6.5, 6.0, 2.8, 3.05, 2.6, 3.15], wBody, C.hullB, C.hullB);
-  part([-3.6, 1.6, -2.2, 2.2, 5.5, 5.9], [-9.5, 7.0, -1.5, 1.5, 4.1, 4.7], wBody, C.gun, C.gunD, C.gunD, C.frameD); // roof deck -> dorsal spine
+  part(
+    [-5.0, 4.0, -5.95, -5.6, 2.3, 2.75],
+    [-6.5, 6.0, -3.05, -2.8, 2.6, 3.15],
+    wBody,
+    C.hullB,
+    C.hullB,
+  );
+  part(
+    [-5.0, 4.0, 5.6, 5.95, 2.3, 2.75],
+    [-6.5, 6.0, 2.8, 3.05, 2.6, 3.15],
+    wBody,
+    C.hullB,
+    C.hullB,
+  );
+  part(
+    [-3.6, 1.6, -2.2, 2.2, 5.5, 5.9],
+    [-9.5, 7.0, -1.5, 1.5, 4.1, 4.7],
+    wBody,
+    C.gun,
+    C.gunD,
+    C.gunD,
+    C.frameD,
+  ); // roof deck -> dorsal spine
 
   // ── NOSE: the block stretches forward + sharpens to the wedge ──
-  part([11.0, 13.0, -1.8, 1.8, 1.6, 2.85], [12.5, 19.5, -1.5, 1.5, 1.9, 3.0], wNose, C.hullT, C.hullT, C.hullB, C.hullD);
-  part([12.8, 13.0, -1.2, 1.2, 1.8, 2.5], [18.0, 20.6, -0.6, 0.6, 2.0, 2.6], wNose, C.hullB, C.hullD); // tip wedge
+  part(
+    [11.0, 13.0, -1.8, 1.8, 1.6, 2.85],
+    [12.5, 19.5, -1.5, 1.5, 1.9, 3.0],
+    wNose,
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullD,
+  );
+  part(
+    [12.8, 13.0, -1.2, 1.2, 1.8, 2.5],
+    [18.0, 20.6, -0.6, 0.6, 2.0, 2.6],
+    wNose,
+    C.hullB,
+    C.hullD,
+  ); // tip wedge
   // glacis headlights -> cheek nav lamps
-  part([11.4, 12.2, -2.4, -1.3, 2.9, 3.6], [13.6, 15.2, -2.3, -1.6, 2.2, 2.9], wNose, C.light, C.light);
+  part(
+    [11.4, 12.2, -2.4, -1.3, 2.9, 3.6],
+    [13.6, 15.2, -2.3, -1.6, 2.2, 2.9],
+    wNose,
+    C.light,
+    C.light,
+  );
   part([11.4, 12.2, 1.3, 2.4, 2.9, 3.6], [13.6, 15.2, 1.6, 2.3, 2.2, 2.9], wNose, C.light, C.light);
 
   // ── WINGS: the side mass swings out in two segments and sweeps back ──
   for (const side of [-1, 1]) {
     const sy = (v) => side * v;
     // inner panel: hinges off the waist
-    part([-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7], [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3], wWings, C.hullT, C.hullT, C.hullB, C.hullB);
+    part(
+      [-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7],
+      [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3],
+      wWings,
+      C.hullT,
+      C.hullT,
+      C.hullB,
+      C.hullB,
+    );
     // bridge panel: closes the inner->outer sweep (the wing reads CONNECTED, not floating)
-    part([-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55], [-7.8, -0.5, sy(5.2), sy(9.4), 2.8, 3.35], wWings, C.hullT, C.hullT, C.hullB, C.hullB);
+    part(
+      [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
+      [-7.8, -0.5, sy(5.2), sy(9.4), 2.8, 3.35],
+      wWings,
+      C.hullT,
+      C.hullT,
+      C.hullB,
+      C.hullB,
+    );
     // outer panel, TWO segments stepping DOWN toward the tip (anhedral: the wing visibly
     // angles instead of lying flat)
-    part([-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6], [-11.0, -4.5, sy(7.4), sy(10.8), 2.9, 3.4], wWings, C.hullT, C.hullT, C.hullB, C.hullD);
-    part([-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55], [-12.8, -6.5, sy(10.4), sy(13.2), 2.5, 3.0], wWings, C.hullT, C.hullT, C.hullB, C.hullD);
+    part(
+      [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
+      [-11.0, -4.5, sy(7.4), sy(10.8), 2.9, 3.4],
+      wWings,
+      C.hullT,
+      C.hullT,
+      C.hullB,
+      C.hullD,
+    );
+    part(
+      [-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55],
+      [-12.8, -6.5, sy(10.4), sy(13.2), 2.5, 3.0],
+      wWings,
+      C.hullT,
+      C.hullT,
+      C.hullB,
+      C.hullD,
+    );
     // ELEVON: a trailing-edge control surface that DEFLECTS with the banking roll
     // (banking side drops its elevon, the other rises -- the wing visibly flies the turn)
     const elv = -sy(1) * bank * 1.6 * wWings;
-    part([-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5], [-13.4, -12.3, sy(8.0), sy(12.2), 2.62 + elv, 3.02 + elv], wWings, C.hullB, C.hullD);
+    part(
+      [-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5],
+      [-13.4, -12.3, sy(8.0), sy(12.2), 2.62 + elv, 3.02 + elv],
+      wWings,
+      C.hullB,
+      C.hullD,
+    );
     // leading-edge strake: a belt-blue accent running the wing's front edge
-    part([-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5], [-4.0, 3.2, sy(6.8), sy(7.7), 2.95, 3.3], wWings, C.hullB, C.hullD);
+    part(
+      [-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5],
+      [-4.0, 3.2, sy(6.8), sy(7.7), 2.95, 3.3],
+      wWings,
+      C.hullB,
+      C.hullD,
+    );
     // wingtip light fairing (rides the dropped tip)
-    part([-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5], [-12.4, -10.6, sy(12.5), sy(13.2), 2.5, 3.1], wWings, C.gunD, C.frameD);
-    shipPose.wingtips[side > 0 ? 0 : 1] = [L(-0.5, -11.5, wWings), sy(L(5.75, 12.85, wWings)), L(2.3, 2.8, wWings)];
+    part(
+      [-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5],
+      [-12.4, -10.6, sy(12.5), sy(13.2), 2.5, 3.1],
+      wWings,
+      C.gunD,
+      C.frameD,
+    );
+    shipPose.wingtips[side > 0 ? 0 : 1] = [
+      L(-0.5, -11.5, wWings),
+      sy(L(5.75, 12.85, wWings)),
+      L(2.3, 2.8, wWings),
+    ];
 
     // REAR wheel -> outboard nacelle ring (swings up + back, spinning)
     const wr = LP([-8, sy(6), 2.7], [-11.4, sy(7.9), 4.0], wWRear);
     wheelP(wr[0], wr[1], wr[2], L(2.7, 1.9, wWRear), L(1.35, 1.0, wWRear), wWRear * 7);
     // nacelle body grows around the ring as it locks, on a PYLON tying it into the wing
     if (wWRear > 0.55) {
-      box(wr[0] - 2.6, wr[0] + 2.2, wr[1] - 0.9, wr[1] + 0.9, wr[2] - 1.4, wr[2] + 1.4, C.hullB, C.hullD);
-      box(wr[0] - 1.5, wr[0] + 0.9, Math.min(wr[1], sy(6.2)), Math.max(wr[1], sy(6.2)), 2.95, wr[2] + 0.3, C.frameD, C.frameD);
+      box(
+        wr[0] - 2.6,
+        wr[0] + 2.2,
+        wr[1] - 0.9,
+        wr[1] + 0.9,
+        wr[2] - 1.4,
+        wr[2] + 1.4,
+        C.hullB,
+        C.hullD,
+      );
+      box(
+        wr[0] - 1.5,
+        wr[0] + 0.9,
+        Math.min(wr[1], sy(6.2)),
+        Math.max(wr[1], sy(6.2)),
+        2.95,
+        wr[2] + 0.3,
+        C.frameD,
+        C.frameD,
+      );
     }
 
     // MID wheel -> belly gear disc (folds flat; pose.gear drops it for touchdown)
@@ -1648,11 +2105,31 @@ export function buildShip(C, pose) {
     wheelP(wf[0], wf[1], wf[2], L(2.7, 1.0, wWFront), L(1.35, 0.5, wWFront), wWFront * 6);
 
     // CARGO RACK crates -> twin tail fins (rise + cant slightly outward)
-    part([-9.0, -7.0, sy(0.2), sy(2.1), 5.18, 6.0], [-14.2, -10.8, sy(1.7), sy(2.6), 4.4, 8.6], wFins, C.hullT, C.hullT, C.hullB, C.hullD);
-    part([-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8], [-13.4, -11.4, sy(1.9), sy(2.4), 7.8, 8.9], wFins, C.gunD, C.hullD); // fin cap
+    part(
+      [-9.0, -7.0, sy(0.2), sy(2.1), 5.18, 6.0],
+      [-14.2, -10.8, sy(1.7), sy(2.6), 4.4, 8.6],
+      wFins,
+      C.hullT,
+      C.hullT,
+      C.hullB,
+      C.hullD,
+    );
+    part(
+      [-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8],
+      [-13.4, -11.4, sy(1.9), sy(2.4), 7.8, 8.9],
+      wFins,
+      C.gunD,
+      C.hullD,
+    ); // fin cap
   }
   // rack base -> fin root fairing
-  part([-9.6, -4.6, -2.7, 2.7, 4.95, 5.18], [-14.6, -9.8, -2.8, 2.8, 4.2, 4.8], wFins, C.frameD, C.frameD);
+  part(
+    [-9.6, -4.6, -2.7, 2.7, 4.95, 5.18],
+    [-14.6, -9.8, -2.8, 2.8, 4.2, 4.8],
+    wFins,
+    C.frameD,
+    C.frameD,
+  );
 
   // ── NOZZLES: the three rear vents unfold aft and open into the main trio ──
   const nozGlow = LC(C.gunD, C.light, Math.min(1, thrust * 1.4));
@@ -1661,7 +2138,15 @@ export function buildShip(C, pose) {
     const ny = i * L(1.6, 2.85, wNoz);
     if (main) {
       // housing -> throat -> flared lip: a proper engine bell, dominant at the tail
-      part([-13.2, -12.6, -0.6, 0.6, 2.5, 3.6], [-15.6, -14.2, -1.5, 1.5, 1.85, 4.6], wNoz, C.gun, C.gunD, C.gunD, C.frameD); // housing block
+      part(
+        [-13.2, -12.6, -0.6, 0.6, 2.5, 3.6],
+        [-15.6, -14.2, -1.5, 1.5, 1.85, 4.6],
+        wNoz,
+        C.gun,
+        C.gunD,
+        C.gunD,
+        C.frameD,
+      ); // housing block
       if (wNoz > 0.5) {
         box(-17.0, -15.5, -1.55, 1.55, 1.95, 4.5, C.gunD, C.frameD); // throat section
         box(-18.1, -16.9, -1.95, 1.95, 1.6, 4.85, C.gunD, C.gunD); // flared bell lip
@@ -1676,7 +2161,15 @@ export function buildShip(C, pose) {
       shipPose.nozzles[1] = [L(-12.9, -18.4, wNoz), 0, L(3.05, 3.2, wNoz)];
     } else {
       // outboard pair: slim auxiliary nozzles flanking the main bell
-      part([-13.2, -12.6, i * 1.6 - 0.55, i * 1.6 + 0.55, 2.5, 3.6], [-16.0, -14.4, ny - 0.78, ny + 0.78, 2.45, 3.95], wNoz, C.gun, C.gunD, C.gunD, C.frameD);
+      part(
+        [-13.2, -12.6, i * 1.6 - 0.55, i * 1.6 + 0.55, 2.5, 3.6],
+        [-16.0, -14.4, ny - 0.78, ny + 0.78, 2.45, 3.95],
+        wNoz,
+        C.gun,
+        C.gunD,
+        C.gunD,
+        C.frameD,
+      );
       if (wNoz > 0.5) box(-16.3, -15.95, ny - 0.55, ny + 0.55, 2.7, 3.7, nozGlow, nozGlow);
       shipPose.nozzles[i + 1] = [L(-12.9, -16.5, wNoz), ny, L(3.05, 3.2, wNoz)];
     }
@@ -1684,16 +2177,60 @@ export function buildShip(C, pose) {
 
   // ── CANOPY: the LIDAR dome slides forward into the bubble; light bar -> sill ──
   const cux = L(-0.2, 8.2, wCanopy);
-  part([cux - 1.6, cux + 1.4, -1.15, 1.15, 5.55, 6.05], [cux - 2.4, cux + 3.4, -1.5, 1.5, 3.8, 5.5], wCanopy, C.glass, C.glass, C.frameD, C.frameD);
-  part([7.6, 8.4, -3.0, 3.0, 4.35, 4.62], [5.4, 6.4, -1.8, 1.8, 3.6, 4.2], wCanopy, C.frameD, C.gunD); // light bar -> sill
+  part(
+    [cux - 1.6, cux + 1.4, -1.15, 1.15, 5.55, 6.05],
+    [cux - 2.4, cux + 3.4, -1.5, 1.5, 3.8, 5.5],
+    wCanopy,
+    C.glass,
+    C.glass,
+    C.frameD,
+    C.frameD,
+  );
+  part(
+    [7.6, 8.4, -3.0, 3.0, 4.35, 4.62],
+    [5.4, 6.4, -1.8, 1.8, 3.6, 4.2],
+    wCanopy,
+    C.frameD,
+    C.gunD,
+  ); // light bar -> sill
   // canopy frame rails
-  part([-1.8, 1.6, -1.3, -1.05, 5.5, 5.9], [5.6, 11.8, -1.65, -1.4, 3.7, 4.3], wCanopy, C.frame, C.frameD);
-  part([-1.8, 1.6, 1.05, 1.3, 5.5, 5.9], [5.6, 11.8, 1.4, 1.65, 3.7, 4.3], wCanopy, C.frame, C.frameD);
+  part(
+    [-1.8, 1.6, -1.3, -1.05, 5.5, 5.9],
+    [5.6, 11.8, -1.65, -1.4, 3.7, 4.3],
+    wCanopy,
+    C.frame,
+    C.frameD,
+  );
+  part(
+    [-1.8, 1.6, 1.05, 1.3, 5.5, 5.9],
+    [5.6, 11.8, 1.4, 1.65, 3.7, 4.3],
+    wCanopy,
+    C.frame,
+    C.frameD,
+  );
 
   // ── ANTENNAE: the masts lie back along the spine and lock last ──
-  part([-3.3, -3.0, 1.3, 1.7, 5.85, 7.6], [-8.8, -4.4, 1.1, 1.45, 4.5, 4.85], wAnt, C.frameD, C.frameD);
-  part([-3.3, -3.0, -1.7, -1.3, 5.85, 7.0], [-8.2, -4.4, -1.45, -1.1, 4.5, 4.8], wAnt, C.frameD, C.frameD);
-  part([0.8, 1.5, -1.9, 1.9, 5.9, 6.4], [-3.8, -1.6, -1.4, 1.4, 4.45, 4.95], wAnt, C.gunD, C.frameD); // comms panel folds flat
+  part(
+    [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
+    [-8.8, -4.4, 1.1, 1.45, 4.5, 4.85],
+    wAnt,
+    C.frameD,
+    C.frameD,
+  );
+  part(
+    [-3.3, -3.0, -1.7, -1.3, 5.85, 7.0],
+    [-8.2, -4.4, -1.45, -1.1, 4.5, 4.8],
+    wAnt,
+    C.frameD,
+    C.frameD,
+  );
+  part(
+    [0.8, 1.5, -1.9, 1.9, 5.9, 6.4],
+    [-3.8, -1.6, -1.4, 1.4, 4.45, 4.95],
+    wAnt,
+    C.gunD,
+    C.frameD,
+  ); // comms panel folds flat
 
   // family scale law: the unfolded form is bigger than the folded mass
   const K = L(1, 1.18, W(0.05, 0.9));

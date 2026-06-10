@@ -237,11 +237,11 @@
           <div class="grp-h">GREATSWORD CARRY <small>bot + sword only</small></div>
           <div class="sl">
             <label><span>CARRY PITCH (blade up/down)</span><b id="vCp">58°</b></label>
-            <input id="sCp" type="range" min="-80" max="85" value="58" />
+            <input id="sCp" type="range" min="-80" max="85" value="75" />
           </div>
           <div class="sl">
             <label><span>CARRY YAW (fwd 0° / out 90° / back 180°)</span><b id="vCy">160°</b></label>
-            <input id="sCy" type="range" min="-180" max="180" value="160" />
+            <input id="sCy" type="range" min="-180" max="180" value="20" />
           </div>
           <div class="sl">
             <label><span>HAND FWD/BACK</span><b id="vHx">1.6</b></label>
@@ -533,8 +533,8 @@
       $('sHead').oninput = (e) => (st.headingDeg = +e.target.value);
       $('sZoom').oninput = (e) => (st.zoom = +e.target.value / 10);
       $('sSun').oninput = (e) => (st.sunDeg = +e.target.value);
-      st.carryPitch = 58;
-      st.carryYaw = 160;
+      st.carryPitch = 75; // the upright on-guard carry: blade UP beside the shoulder
+      st.carryYaw = 20; // slight forward cant -- never trailing behind
       st.handX = 1.6;
       st.handZ = 7.2;
       $('sCp').oninput = (e) => (st.carryPitch = +e.target.value);

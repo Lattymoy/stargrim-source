@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Greatsword: upright carry + spline attacks</title>
+    <style>
+      body {
+        background: #0a0c10;
+        color: #cfe3ee;
+        font-family: monospace;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      img {
+        width: 100%;
+        border: 1px solid #1c2630;
+        border-radius: 6px;
+        margin: 8px 0;
+      }
+      h2 {
+        color: #7de8f3;
+        font-size: 14px;
+        letter-spacing: 0.1em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>GREATSWORD: upright carry + the Catmull-Rom swing spline + the IK stretch limit</h1>
+    <p>
+      Left = before (shoulder-rest carry, per-segment smoothstep attacks). Right = after (the
+      upright on-guard carry: blade UP beside the shoulder with a slight forward cant — pitch 75 /
+      yaw 20 — never trailing behind; attacks resampled through a non-uniform Catmull-Rom spline so
+      the hand keeps velocity THROUGH every key instead of dead-stopping four times per swing; the
+      weapon arm's IK now caps at 97.5% reach so the elbow never locks ramrod-straight at a strike).
+      Same keys, same string. View: heading 270, zoom 7.0, sun 50 (default).
+    </p>
+    <h2>01 — THE CARRY (trailing shoulder rest → upright on-guard)</h2>
+    <img src="01-carry-before-after.png" />
+    <h2>02 — MID-SWING, same burst frame (low sweep)</h2>
+    <img src="02-midswing-before-after.png" />
+    <h2>
+      03 — THE SPLINED STRING (after): four frames through one combat string, the blade arcing
+      continuously
+    </h2>
+    <img src="03-spline-string-frames.png" />
+  </body>
+</html>
