@@ -341,6 +341,12 @@ squash pulse + dust ring at the crossover; fully reversible).
   dial is now halfStride (4.4 walk +1.6 sprint): bigger = longer steps + slower cadence, slide
   impossible at any setting. SFRAC + Shalf constants are mirrored between rover.js and
   surface-view -- keep them in sync.
+- **Stride feel + auto-jump (v13)**: half-stride 4.4 -> 5.3, stance fraction 0.62 -> 0.52 (more
+  flight, bounding lope) = footfalls at walk 4.23 -> 2.94/s, feet still pinned (re-proven 0.0000
+  drift). Arms trail the legs 0.26 rad, pump pow 0.85, cross-body 0.15. AUTO-JUMP: walker at
+  speed > 22 probes 12 units ahead along heading; drop > 7 fires doJump() (booster hop across
+  deep sections; natural cooldown via air state). Constants Shalf/SFRAC mirrored rover.js <->
+  surface-view: keep in sync.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
