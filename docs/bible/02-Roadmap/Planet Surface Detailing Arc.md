@@ -332,6 +332,15 @@ squash pulse + dust ring at the crossover; fully reversible).
   every pose. Hips 1.8 -> 2.2, feet 2.7 -> 3.0 (daylight between the legs from the front), hip
   hubs outboard 2.95, knee plates enlarged, shins flared 2.0/2.65. Dials: segment lengths (bend
   depth), hip/foot spacing, plate sizes.
+- **Pinned feet (v12, Mac: "sliding instead of planting")**: the slide was a physics violation --
+  the cosine stride + slow cadence dragged the ground under planted feet. Fixed structurally:
+  RECTIFIED GAIT (stance 62% sweeps the foot back LINEARLY, swing returns fast with a pow-lift
+  arc; ankle pitch re-keyed to the cycle) + CADENCE LOCK in surface-view (phase rate DERIVED from
+  stride: D = halfStride/(SFRAC*PI)) makes the planted foot's world position stationary BY
+  CONSTRUCTION at any speed. Numerically proven: 0.0000 drift over 373 stance frames. The feel
+  dial is now halfStride (4.4 walk +1.6 sprint): bigger = longer steps + slower cadence, slide
+  impossible at any setting. SFRAC + Shalf constants are mirrored between rover.js and
+  surface-view -- keep them in sync.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
