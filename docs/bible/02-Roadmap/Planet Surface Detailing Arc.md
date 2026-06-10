@@ -384,8 +384,10 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
-- **Ship design pass (v18)**: flight ceiling 7.5 + min(11, speed*0.09) (~20 at cruise; diverges
-  from the editor bench by Mac's call). Tail/brake glows gained the missing lampLock factor (the
+- **Ship design pass (v18 + v19)**: flight ceiling raised TWICE -- final: 30 + min(45,
+  speed*0.28) (~30 idle, ~75 cruise; 20 units read as barely a ship-length after projection).
+  Jets gained SOLID pixel-flame cores (4 opaque stepped quads under the additive bloom; pure
+  additive gradients are see-through in daylight). Tail/brake glows gained the missing lampLock factor (the
   "back lights" -- they leaked on the ship AND mid-morph). buildShip connections: wing BRIDGE
   panel (the outer panel had zero x-overlap with the inner -- a floating wing), nacelle pylons,
   belt-blue leading-edge strake, MAKO chine stripes on the waist (donors hidden in the buggy,
