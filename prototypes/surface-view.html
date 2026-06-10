@@ -549,6 +549,7 @@
         rollBoost: false, // bot -> vehicle dive: hit the ground rolling
         boostHeat: 0, // sole/gauntlet afterglow: 1 while firing, decays after cutoff
       };
+      window.__bug = buggy;
       // ── faux-3D rover (shared module) + pose rig ──
       const RC = makePalette('ALLIANCE');
       const roverFaces = buildRover(RC);
@@ -2099,6 +2100,12 @@
           const slopeAcc = -GSLOPE * (walker ? 0.35 : 1) * slopeA; // strides shrug off grades
           buggy.vx += chh * slopeAcc * dt;
           buggy.vy += shh * slopeAcc * dt;
+          // ── auto-jump: striding toward a DEEP drop fires the booster hop across it ──
+          if (walker && speed > 22) {
+            const px = buggy.x + chh * 12,
+              py = buggy.y + shh * 12;
+            if (buggy.z - elevAt(px, py) > 7) doJump();
+          }
         }
         // ── vertical motion on the REAL surface ──
         // Grounded the rover sticks to the surface; it only launches when it crests a rise fast
@@ -2252,8 +2259,8 @@
           // at speed/D with D = halfStride/(SFRAC*PI) makes the planted foot's world position
           // stationary by construction. Constants mirror buildWalker (Shalf, SFRAC 0.62).
           const movKc = Math.min(1, speed / 30);
-          const halfStride = (4.4 + 1.6 * runK) * movKc;
-          const cadD = Math.max(0.8, halfStride / (0.62 * Math.PI));
+          const halfStride = (5.3 + 1.0 * runK) * movKc; // mirrors buildWalker Shalf
+          const cadD = Math.max(0.8, halfStride / (0.52 * Math.PI)); // mirrors SFRAC 0.52
           if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / cadD;
           // a foot strikes when sin(phase) crosses zero (alternating sides)
           if (!buggy.air && Math.floor(prevPh / Math.PI) !== Math.floor(buggy.walkPh / Math.PI)) {

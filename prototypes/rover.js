@@ -959,7 +959,9 @@ export function buildWalker(C, pose) {
 
   // ── LEGS: IK-articulated, joints lerped folded -> gait pose. Long, deliberate strides; at
   // idle the stance is READY: feet staggered (lead foot forward), knees loaded ──
-  const Shalf = (4.4 + 1.6 * runW) * gm; // HALF-stride; the cadence lock in surface-view derives from this
+  // HALF-stride near the legs' full reach (walk 5.3 vs 5.57 reachable; sprint 6.3 vs 6.45
+  // crouched) -- long strides. The cadence lock in surface-view derives from this.
+  const Shalf = (5.3 + 1.0 * runW) * gm;
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
     // wider hip spacing: real daylight between the legs from any angle
@@ -970,7 +972,8 @@ export function buildWalker(C, pose) {
     // matched cadence in surface-view, its world position is pinned to the ground. During SWING
     // it returns fast with an arc of lift. (A cosine stride drags the feet across the ground:
     // that is the skating/moonwalk read.)
-    const SFRAC = 0.62; // stance fraction: keep in sync with the cadence lock in surface-view
+    const SFRAC = 0.52; // stance fraction (shorter stance = more flight per step, a bounding
+    // lope, SLOWER cadence): keep in sync with the cadence lock in surface-view
     const TAU2 = Math.PI * 2;
     const fn = (((phl % TAU2) + TAU2) % TAU2) / TAU2; // normalised cycle position 0..1
     let footX, lift;
@@ -1069,16 +1072,16 @@ export function buildWalker(C, pose) {
 
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──
   for (const side of [1, -1]) {
-    const pha = ph + (side > 0 ? Math.PI : 0);
+    const pha = ph + (side > 0 ? Math.PI : 0) - 0.26; // the arms TRAIL the legs (natural follow)
     const sw = Math.cos(pha) * (3.1 + 2.0 * runW) * gm; // the arms WORK; at a sprint they DRIVE
-    const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.7) * (1.5 + 0.9 * runW) * gm; // hands ride up, with snap
+    const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.85) * (1.4 + 0.9 * runW) * gm; // hands ride up, softly
     const tuckA = Math.max(0, -Math.sin(pha)) * 0.5 * gm; // and tuck low on the back-swing
     const shD = [0.2, side * 4.2, 12.7 + bob];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
     const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.28) * rdy,
       guardZ = ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.22) * rdy + breath * 0.5;
     // forward swing pulls slightly CROSS-BODY (follow-through), back-swing flares out
-    let handY = side * 4.45 - sw * 0.22 * side;
+    let handY = side * 4.45 - sw * 0.15 * side;
     let handD = [sw + guardX, handY, 7.0 + 1.3 * runW + pump - tuckA + guardZ]; // sprint carries the fists high
     if (airW > 0.001) {
       // airborne: arms flare up and OUT for balance (higher on the ascent)
