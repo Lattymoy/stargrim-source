@@ -326,6 +326,12 @@ squash pulse + dust ring at the crossover; fully reversible).
   attack angle (0.8 -> 2.7), strides stretch (+2.4) with higher lift, cadence slows per distance
   (divisor 5.4 -> 6.7), counter-rotation +45%, arms drive (+2.0 swing, fists carried +1.3 high),
   footfalls plant harder. All amplitudes are dials.
+- **Legs rebuilt (v11, Mac: "do better, perfect")**: ROOT issue found -- leg segments (8.2 total)
+  barely exceeded hip height (8.0), geometrically forcing near-straight knees; gait shaping could
+  never fix it. Segments now 4.8+4.5 (9.3 reach vs 8.0 stand) = PERMANENT ~45deg loaded flexion in
+  every pose. Hips 1.8 -> 2.2, feet 2.7 -> 3.0 (daylight between the legs from the front), hip
+  hubs outboard 2.95, knee plates enlarged, shins flared 2.0/2.65. Dials: segment lengths (bend
+  depth), hip/foot spacing, plate sizes.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
