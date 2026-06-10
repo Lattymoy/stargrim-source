@@ -147,6 +147,8 @@
         <button id="bMorph" class="act">MORPH ⇄</button>
         <button id="bJump" class="act">JUMP</button>
         <button id="bCombat" class="act">COMBAT</button>
+        <button id="wGS" class="on">GREATSWORD</button>
+        <button id="wNone">UNARMED</button>
         <button id="bSmash" disabled>SMASH 0%</button>
         <button id="bCopy">COPY TUNING</button>
       </div>
@@ -247,6 +249,11 @@
         kills: 0,
         hitsTaken: 0,
         inRange: false,
+        weapon: 'greatsword', // the bot's equipped weapon ('greatsword' | null)
+        atkAnim: null, // live swing { seq, t, dur }
+        novaLock: 0, // movement lock through the nova
+        pendingHits: [], // strike-frame damage [{d, dmg, at, heavy}]
+        novaRing: 0, // expanding nova shock ring (0 = off, else 0..1)
         flashT: 0, // smash flash
         hurtT: 0, // player-hit red blink
         air: false,
@@ -344,6 +351,13 @@
             respT: 0,
           });
       }
+      function setWeapon(w) {
+        st.weapon = w;
+        $('wGS').classList.toggle('on', w === 'greatsword');
+        $('wNone').classList.toggle('on', w == null);
+      }
+      $('wGS').onclick = () => setWeapon('greatsword');
+      $('wNone').onclick = () => setWeapon(null);
       $('bCombat').onclick = () => {
         st.combat = !st.combat;
         $('bCombat').classList.toggle('on', st.combat);
@@ -360,10 +374,19 @@
       };
       $('bSmash').onclick = () => {
         if (st.cdg < 1 || !st.combat) return;
-        if (combatProfile().ring <= 5) return; // unarmed buggy can't spend the charge
-        // Coup de Grace: a radial blast well past the ring; everything caught
-        // takes the big hit and is FLUNG (the DQ smash). Charge resets.
         const P = combatProfile();
+        if (P.ring <= 5) return; // unarmed buggy can't spend the charge
+        st.cdg = 0;
+        if (st.weapon && st.m > 0.5 && st.mS < 0.05) {
+          // the greatsword NOVA: a slow blinding raise, the ground plant, then
+          // the flash + shock ring + radial damage land AT THE SLAM
+          const dur = 1.05;
+          st.atkAnim = { seq: 3, t: 0, dur };
+          st.novaLock = dur * 0.85; // the charge commits you
+          st.pendingHits.push({ nova: true, dmg: P.dmg[2] * 4, at: dur * 0.62 });
+          return;
+        }
+        // ranged Coup de Grace: the immediate radial blast
         const R = P.ring * 1.7;
         for (const d of drones) {
           if (d.respT > 0) continue;
@@ -377,7 +400,6 @@
             d.y += (dy / m2) * 18;
           }
         }
-        st.cdg = 0;
         st.flashT = 0.22;
       };
       // ── the touch stick: drag anywhere on the canvas to move (combat mode) ──
@@ -453,7 +475,7 @@
       // the pose object passed to buildWalker — the full choreography contract
       function posePayload(tSec) {
         const runK = Math.max(0, Math.min(1, (st.speed - 38) / 26)); // MIRROR sprint weight
-        return {
+        const p = {
           phase: st.walkPh,
           mov: Math.min(1, st.speed / 30),
           m: st.m,
@@ -462,6 +484,11 @@
           fall: Math.max(0, Math.min(1, -st.vz / 18)),
           run: runK,
         };
+        if (st.weapon && st.m > 0.5 && st.mS < 0.05) {
+          p.weapon = st.weapon;
+          if (st.atkAnim) p.atk = { seq: st.atkAnim.seq, t: st.atkAnim.t };
+        }
+        return p;
       }
 
       // ── loop ──
@@ -526,12 +553,59 @@
           Math.min(1, dt * 2.4);
         st.gear += ((st.speed < 8 ? 1 : 0) - st.gear) * Math.min(1, dt * 3);
 
+        // ── weapon swing clock: the anim plays over its window; STRIKE-FRAME
+        // damage lands when the blade does (pending hits), not at fire time ──
+        if (st.atkAnim) {
+          st.atkAnim.t += dt / st.atkAnim.dur;
+          if (st.atkAnim.t >= 1) st.atkAnim = null;
+        }
+        if (st.novaLock > 0) st.novaLock -= dt;
+        for (let i = st.pendingHits.length - 1; i >= 0; i--) {
+          const ph = st.pendingHits[i];
+          ph.at -= dt;
+          if (ph.at > 0) continue;
+          st.pendingHits.splice(i, 1);
+          if (ph.nova) {
+            // the NOVA lands: blinding flash + shock ring + radial damage
+            st.flashT = 0.3;
+            st.novaRing = 0.001;
+            const R = combatProfile().ring * 1.7;
+            for (const d of drones) {
+              if (d.respT > 0) continue;
+              const ndx = d.x - st.wx,
+                ndy = (d.y - st.wy) / 0.7;
+              const nd = Math.hypot(ndx, ndy);
+              if (nd <= R) {
+                d.hp -= ph.dmg;
+                const nm = nd || 1;
+                d.x += (ndx / nm) * 30;
+                d.y += (ndy / nm) * 21;
+              }
+            }
+            continue;
+          }
+          if (ph.d.respT > 0 || ph.d.hp <= 0) continue; // the mark died first
+          ph.d.hp -= ph.dmg;
+          st.cdg = Math.min(1, st.cdg + ph.dmg / 220);
+          if (ph.heavy) {
+            const kdx = ph.d.x - st.wx,
+              kdy = ph.d.y - st.wy;
+            const km = Math.hypot(kdx, kdy) || 1;
+            ph.d.x += (kdx / km) * 9;
+            ph.d.y += (kdy / km) * 6;
+          }
+        }
+        if (st.novaRing > 0) {
+          st.novaRing += dt / 0.38;
+          if (st.novaRing >= 1) st.novaRing = 0;
+        }
+
         // ── COMBAT tick (the DQ Smash/Grow model) ──
         if (st.combat) {
           const P = combatProfile();
           // movement: the stick drives world position; MOVING HOLDS FIRE and
           // resets the string (the core stop-to-shoot decision).
-          if (st.moving) {
+          if (st.moving && st.novaLock <= 0) {
             st.wx += st.moveX * P.spd * dt;
             st.wy += st.moveY * P.spd * dt * 0.78; // depth axis foreshortened
             st.speed = P.spd; // feeds the gait/grid/thrust paths
@@ -557,31 +631,40 @@
               }
             }
             st.inRange = !!best;
-            if (best && !st.moving && !morphing() && st.strCd <= 0) {
+            if (best && !st.moving && !morphing() && st.strCd <= 0 && st.novaLock <= 0) {
               const step = st.strStep;
               const heavy = step === 2; // the FINISHER carries the string
-              best.hp -= P.dmg[step];
-              st.cdg = Math.min(1, st.cdg + P.dmg[step] / 220); // charge from damage dealt
               combatHeading = Math.atan2(-(best.y - st.wy) / 0.7, best.x - st.wx); // square up
-              tracers.push({
-                x0: st.wx,
-                y0: st.wy,
-                x1: best.x,
-                y1: best.y,
-                life: heavy ? 0.16 : 0.1,
-                heavy,
-              });
-              if (heavy) {
-                // finisher: knockback + a spark pop at the mark
-                const kdx = best.x - st.wx,
-                  kdy = best.y - st.wy;
-                const km = Math.hypot(kdx, kdy) || 1;
-                best.x += (kdx / km) * 9;
-                best.y += (kdy / km) * 6;
+              const swordOut = st.weapon && st.m > 0.5 && st.mS < 0.05;
+              if (swordOut) {
+                // the greatsword SWINGS: the anim plays over the window and the
+                // damage lands at the STRIKE FRAME, when the blade does
+                const dur = P.cd[step] * 0.92;
+                st.atkAnim = { seq: step, t: 0, dur };
+                st.pendingHits.push({ d: best, dmg: P.dmg[step], at: dur * 0.45, heavy });
+              } else {
+                // ranged forms (and the bare-fisted bot) keep the instant tracer
+                best.hp -= P.dmg[step];
+                st.cdg = Math.min(1, st.cdg + P.dmg[step] / 220); // charge from damage dealt
+                tracers.push({
+                  x0: st.wx,
+                  y0: st.wy,
+                  x1: best.x,
+                  y1: best.y,
+                  life: heavy ? 0.16 : 0.1,
+                  heavy,
+                });
+                if (heavy) {
+                  const kdx = best.x - st.wx,
+                    kdy = best.y - st.wy;
+                  const km = Math.hypot(kdx, kdy) || 1;
+                  best.x += (kdx / km) * 9;
+                  best.y += (kdy / km) * 6;
+                }
               }
               st.strCd = P.cd[step];
               st.strStep = (step + 1) % 3;
-            } else st.strStep = 0; // nothing in the ring: the string rests
+            } else st.strStep = st.moving || !best ? 0 : st.strStep; // moving or empty ring rests the string
           }
           // drones: orbiters circle the player; shooters hold range and FIRE
           // (they hurt you from OUTSIDE your ring - the DQ range asymmetry)
@@ -590,7 +673,9 @@
               d.respT -= dt;
               if (d.respT <= 0) {
                 const a = Math.random() * 6.283;
-                const r = 80 + Math.random() * 50;
+                // mixed-range respawns: some land inside the brawler's reach so
+                // every form can keep a string going from where it stands
+                const r = 30 + Math.random() * 90;
                 d.x = st.wx + Math.cos(a) * r;
                 d.y = st.wy + Math.sin(a) * r * 0.7;
                 d.hp = d.maxHp;
@@ -599,7 +684,10 @@
             }
             if (d.kind === 'orbit') {
               d.a += dt * 0.55;
-              const r = 52;
+              // the orbit BREATHES between 20 and 60: orbiters periodically
+              // dive through every form's ring, so even the brawler gets
+              // traffic without chasing (and big rings get strafed)
+              const r = 40 + Math.sin(d.a * 0.7) * 20;
               const tx = st.wx + Math.cos(d.a) * r,
                 ty = st.wy + Math.sin(d.a) * r * 0.7;
               d.x += (tx - d.x) * Math.min(1, dt * 1.6);
@@ -973,6 +1061,24 @@
             ctx.lineWidth = 3;
             ctx.beginPath();
             ctx.ellipse(cx, groundY, 14 * (1 + (0.25 - st.hurtT) * 3), 10, 0, 0, 6.283);
+            ctx.stroke();
+            ctx.restore();
+          }
+          if (st.novaRing > 0) {
+            // the nova shock: an expanding white-to-plasma ground ring
+            const nr = st.novaRing;
+            const P2 = combatProfile();
+            const rad = P2.ring * 1.7 * SC * nr;
+            ctx.save();
+            ctx.globalAlpha = (1 - nr) * 0.95;
+            ctx.lineWidth = 3.5 * (1 - nr) + 1;
+            ctx.strokeStyle = nr < 0.4 ? '#f4ffff' : '#7de8f3';
+            ctx.beginPath();
+            ctx.ellipse(cx, groundY, rad, rad * 0.7, 0, 0, 6.283);
+            ctx.stroke();
+            ctx.globalAlpha = (1 - nr) * 0.3;
+            ctx.beginPath();
+            ctx.ellipse(cx, groundY, rad * 0.92, rad * 0.92 * 0.7, 0, 0, 6.283);
             ctx.stroke();
             ctx.restore();
           }
