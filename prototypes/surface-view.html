@@ -2565,10 +2565,19 @@
         for (let i = dust.length - 1; i >= 0; i--)
           if (dust[i].age >= dust[i].life) dust.splice(i, 1);
 
-        const lookX = buggy.vx * 0.35,
-          lookY = buggy.vy * 0.35;
+        // camera: look-ahead scales down in flight so top speed looks ahead the same SCREEN
+        // distance as the rover's max (the ship must stay in frame)
+        const lookK = buggy.morphS > 0.5 ? 0.22 : 0.35;
+        const lookX = buggy.vx * lookK,
+          lookY = buggy.vy * lookK;
         cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
         cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
+        // camZ TRACKS (root fix: it was set once at boot, so flight altitude shoved the sprite
+        // off the top of the screen). Driving: follow the GROUND under the vehicle -- jumps
+        // keep their full visual arc. Flying: follow the SHIP -- it holds its screen line at
+        // any altitude and the terrain drops away below instead.
+        const camZTgt = buggy.morphS > 0.5 ? buggy.z : elevAt(buggy.x, buggy.y);
+        camZ += (camZTgt - camZ) * Math.min(1, dt * (buggy.morphS > 0.5 ? 2.4 : 4));
 
         const __r0 = performance.now();
         render();
