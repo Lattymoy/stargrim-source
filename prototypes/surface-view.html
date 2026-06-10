@@ -2225,7 +2225,7 @@
             // ── FLIGHT (mirrors the editor's bench): hover above terrain/water, climbing with
             // speed, with an idle bob; the gear stows above taxi speed ──
             const floorZ = tempAmt > 0 ? Math.max(gz, WATER_LVL) : gz;
-            const hovTgt = 2.6 + Math.min(3.4, speed * 0.07);
+            const hovTgt = 7.5 + Math.min(11, speed * 0.09); // high flight (Mac's call; diverges from the editor bench deliberately)
             buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
             const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
             const zTgt = floorZ + buggy.hoverZ + hovBob;
@@ -2252,14 +2252,36 @@
           }
         }
         buggy.prevGz = gz;
+        // ship exhaust trail: hard thrust streams embers aft from the nozzles
+        if (shipLock && speed > 30 && Math.random() < Math.min(1, speed / 140)) {
+          const ni = ((Math.random() * 3) | 0);
+          const nz = shipPose.nozzles[ni] || [-16, 0, 3];
+          const er = roverRotate({ heading: buggy.heading, pitch: 0, roll: 0 }, nz[0], nz[1], 0);
+          dust.push({
+            x: buggy.x + er[0],
+            y: buggy.y + er[1],
+            z: Math.max(0.5, buggy.z - gz + nz[2] - 0.5),
+            vx: -buggy.vx * 0.3 + (Math.random() - 0.5) * 10,
+            vy: -buggy.vy * 0.3 + (Math.random() - 0.5) * 8,
+            vz: (Math.random() - 0.5) * 4,
+            life: 0.25 + Math.random() * 0.25,
+            age: 0,
+            r: 1,
+            col: [255, 150, 70],
+            ember: true,
+            glint: false,
+            seed: Math.random() * 6.28,
+          });
+          if (dust.length > 170) dust.splice(0, dust.length - 170);
+        }
         // ship trims: gear deploys below taxi speed; banking leans into the turn rate
         buggy.gearS += ((shipLock && speed > 8 ? 0 : 1) - buggy.gearS) * Math.min(1, dt * 3);
         {
           let dh = buggy.heading - (buggy.prevHeadingS != null ? buggy.prevHeadingS : buggy.heading);
           if (dh > Math.PI) dh -= Math.PI * 2;
           else if (dh < -Math.PI) dh += Math.PI * 2;
-          const bankTgt = shipLock ? Math.max(-0.34, Math.min(0.34, (dh / Math.max(dt, 1e-4)) * 0.16)) : 0;
-          buggy.bankS += (bankTgt - buggy.bankS) * Math.min(1, dt * 5);
+          const bankTgt = shipLock ? Math.max(-0.55, Math.min(0.55, (dh / Math.max(dt, 1e-4)) * 0.3)) : 0;
+          buggy.bankS += (bankTgt - buggy.bankS) * Math.min(1, dt * 4.5);
           buggy.prevHeadingS = buggy.heading;
         }
         // ── jump boosters: ember jets on the ascent, RETRO-BURN braking near the ground ──
@@ -3086,13 +3108,16 @@
             if (tt > 0.04) {
               const ex = -Math.cos(buggy.heading),
                 eySc = Math.sin(buggy.heading) * T_CT;
+              const stretch = 1 + tt * 1.6; // the burn LENGTHENS with thrust
               for (const nz of shipPose.nozzles) {
                 const [bx, by] = lampPos(nz);
                 const flick = 0.85 + Math.random() * 0.3;
-                glow(bx + ex * 0.3, by + eySc * 0.3, 2.6, '255,244,210', 0.9 * tt);
-                glow(bx + ex * 1.4 * flick, by + eySc * 1.4 * flick, 3.2, '255,168,70', 0.75 * tt);
-                glow(bx + ex * 2.8 * flick, by + eySc * 2.8 * flick, 2.6, '255,120,40', 0.5 * tt);
-                glow(bx + ex * 4.4 * flick, by + eySc * 4.4 * flick, 2.0, '230,80,30', 0.3 * tt);
+                const off = (k) => k * flick * stretch;
+                glow(bx + ex * 0.3, by + eySc * 0.3, 2.7, '255,244,210', 0.95 * tt);
+                glow(bx + ex * off(1.3), by + eySc * off(1.3), 3.4, '255,168,70', 0.8 * tt);
+                glow(bx + ex * off(2.6), by + eySc * off(2.6), 2.8, '255,120,40', 0.55 * tt);
+                glow(bx + ex * off(4.1), by + eySc * off(4.1), 2.2, '230,80,30', 0.36 * tt);
+                glow(bx + ex * off(5.9), by + eySc * off(5.9), 1.7, '200,70,25', 0.22 * tt);
               }
             }
             if (hlOn > 0.05)
@@ -3142,7 +3167,7 @@
             }
           }
           // tail / brake lights (rear corners) -- dim running glow + bright on braking
-          const bk = (0.16 + 0.84 * buggy.brake) * faceVis([-0.95, 0, 0.32]);
+          const bk = (0.16 + 0.84 * buggy.brake) * faceVis([-0.95, 0, 0.32]) * lampLock;
           if (bk > 0.02 && buggy.morph < 0.08) {
             const rr = 4 + 2.4 * buggy.brake;
             for (const m of [

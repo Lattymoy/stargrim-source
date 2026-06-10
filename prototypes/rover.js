@@ -1317,6 +1317,9 @@ export function buildShip(C, pose) {
   part([-5.2, 4.0, -6.0, 6.0, 1.8, 3.3], [-5.0, 4.5, -2.9, 2.9, 1.9, 4.1], wBody, C.hullT, C.hullT, C.hullB, C.hullT); // mid hull -> waist
   part([4.0, 11.0, -5.4, 5.4, 1.9, 3.2], [4.5, 12.5, -2.5, 2.5, 2.0, 3.8], wBody, C.hullT, C.hullT, C.hullB, C.hullT); // fore hull -> forward taper
   part([-10, 10, -3.8, 3.8, 0.8, 1.7], [-13.5, 13.0, -2.2, 2.2, 1.2, 1.9], wBody, C.hullD, C.hullD, C.frameD, C.frameD); // belly -> ventral keel
+  // the MAKO belt carries onto the ship: a blue chine stripe along each waist flank
+  part([-5.0, 4.0, -5.95, -5.6, 2.3, 2.75], [-6.5, 6.0, -3.05, -2.8, 2.6, 3.15], wBody, C.hullB, C.hullB);
+  part([-5.0, 4.0, 5.6, 5.95, 2.3, 2.75], [-6.5, 6.0, 2.8, 3.05, 2.6, 3.15], wBody, C.hullB, C.hullB);
   part([-3.6, 1.6, -2.2, 2.2, 5.5, 5.9], [-9.5, 7.0, -1.5, 1.5, 4.1, 4.7], wBody, C.gun, C.gunD, C.gunD, C.frameD); // roof deck -> dorsal spine
 
   // ── NOSE: the block stretches forward + sharpens to the wedge ──
@@ -1331,8 +1334,12 @@ export function buildShip(C, pose) {
     const sy = (v) => side * v;
     // inner panel: hinges off the waist
     part([-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7], [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3], wWings, C.hullT, C.hullT, C.hullB, C.hullB);
+    // bridge panel: closes the inner->outer sweep (the wing reads CONNECTED, not floating)
+    part([-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55], [-7.8, -0.5, sy(5.2), sy(9.4), 2.8, 3.35], wWings, C.hullT, C.hullT, C.hullB, C.hullB);
     // outer panel: sweeps back to the tip
     part([-3.8, 1.5, sy(4.6), sy(5.9), 2.0, 2.6], [-12.8, -4.5, sy(7.4), sy(13.2), 2.9, 3.4], wWings, C.hullT, C.hullT, C.hullB, C.hullD);
+    // leading-edge strake: a belt-blue accent running the wing's front edge
+    part([-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5], [-4.0, 3.2, sy(6.8), sy(7.7), 2.95, 3.3], wWings, C.hullB, C.hullD);
     // wingtip light fairing
     part([-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5], [-12.4, -10.6, sy(12.5), sy(13.2), 2.9, 3.5], wWings, C.gunD, C.frameD);
     shipPose.wingtips[side > 0 ? 0 : 1] = [L(-0.5, -11.5, wWings), sy(L(5.75, 12.85, wWings)), L(2.3, 3.2, wWings)];
@@ -1340,8 +1347,11 @@ export function buildShip(C, pose) {
     // REAR wheel -> outboard nacelle ring (swings up + back, spinning)
     const wr = LP([-8, sy(6), 2.7], [-11.4, sy(7.9), 4.0], wWRear);
     wheelP(wr[0], wr[1], wr[2], L(2.7, 1.9, wWRear), L(1.35, 1.0, wWRear), wWRear * 7);
-    // nacelle body grows around the ring as it locks
-    if (wWRear > 0.55) box(wr[0] - 2.6, wr[0] + 2.2, wr[1] - 0.9, wr[1] + 0.9, wr[2] - 1.4, wr[2] + 1.4, C.hullB, C.hullD);
+    // nacelle body grows around the ring as it locks, on a PYLON tying it into the wing
+    if (wWRear > 0.55) {
+      box(wr[0] - 2.6, wr[0] + 2.2, wr[1] - 0.9, wr[1] + 0.9, wr[2] - 1.4, wr[2] + 1.4, C.hullB, C.hullD);
+      box(wr[0] - 1.5, wr[0] + 0.9, Math.min(wr[1], sy(6.2)), Math.max(wr[1], sy(6.2)), 2.95, wr[2] + 0.3, C.frameD, C.frameD);
+    }
 
     // MID wheel -> belly gear disc (folds flat; pose.gear drops it for touchdown)
     const gz = L(2.7, 1.7, wGearM) - 1.1 * gear * wGearM;
