@@ -1121,6 +1121,12 @@
       const jetTrail = []; // booster ribbon: world-anchored streak points {x, y, zAbs, age, life, w}
       const ripples = []; // expanding surface rings where the rover disturbs water/lava
       let camZ = 0;
+      // ── per-form camera zoom (Mac's 3 views): ship 1.0 / buggy 1.25 / bot 1.45, eased so
+      // every morph reads as a smooth lens move ──
+      let ZV = 1.25;
+      // bot footstep screen shake (slight)
+      let camShX = 0,
+        camShakeAmp = 0;
       let camBob = 0,
         camBobV = 0,
         camVert = 0; // camera vertical bob (landing spring) + speed rumble
@@ -1165,10 +1171,10 @@
 
       // ── project a world point (wx,wy,wz) to frame space ──
       function projX(wx) {
-        return BW / 2 + (wx - cam.x);
+        return BW / 2 + (wx - cam.x - camShX) * ZV;
       }
       function projY(wy, wz) {
-        return HORIZON + (wy - cam.y) * T_CT - (wz - camZ - camVert) * T_HS;
+        return HORIZON + (wy - cam.y) * T_CT * ZV - (wz - camZ - camVert) * T_HS * ZV;
       }
       // ── voxel-column heightmap terrain: real relief + occlusion at the rover's tilt ──
       // ── per-terrain surface response: how tracks + kicked dust look on each world ──
@@ -1308,14 +1314,14 @@
         depthBuf.fill(-1e9); // sky/far: never occludes the rover
         heightBuf.fill(-1e9);
         const HORs = HORIZON / RS,
-          CTs = T_CT / RS,
-          HS = T_HS / RS;
-        const NEARr = (BH - HORIZON) / T_CT + 14;
-        const FARr = -HORIZON / T_CT - 120;
+          CTs = (T_CT / RS) * ZV,
+          HS = (T_HS / RS) * ZV;
+        const NEARr = (BH - HORIZON) / (T_CT * ZV) + 14;
+        const FARr = -HORIZON / (T_CT * ZV) - 120 / ZV;
         const FOGINV = 1 / -FARr;
         const e = 2.2;
         for (let sx = 0; sx < TBW; sx++) {
-          const wx = cam.x + (sx - TBW / 2) * RS;
+          const wx = cam.x + camShX + ((sx - TBW / 2) * RS) / ZV;
           let yhigh = TBH;
           let step = 2.0;
           let prevWz = elevAt(wx, cam.y + NEARr + step);
@@ -2390,6 +2396,12 @@
         buggy.rollOut = buggy.roll + buggy.turnRoll;
         camBobV += (-camBob * 55 - camBobV * 8) * dt; // spring back to rest
         camBob += camBobV * dt;
+        // per-form zoom target: ship 1.0 / buggy 1.25 / bot 1.45, eased (a lens move, not a cut)
+        const zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25;
+        ZV += (zTgtV - ZV) * Math.min(1, dt * 2.5);
+        // slight footstep shake: amplitude decays fast; horizontal jitter resamples per frame
+        camShakeAmp *= Math.exp(-dt * 9);
+        camShX = (Math.random() - 0.5) * 2 * camShakeAmp;
         const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(t * 0.05);
         camVert = camBob + rumble;
         buggy.brake +=
@@ -2416,6 +2428,7 @@
             if (!waterContact && !lavaContact) tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t });
             if (tracks.length > 1400) tracks.shift();
             camBobV += (2.6 + 1.6 * runK) * Math.min(1, speed / 40); // each stride PLANTS; sprint hits harder
+            camShakeAmp = Math.min(2.0, camShakeAmp + 0.55 + 0.55 * runK); // slight screen shake per step
             if (!waterContact && Math.random() < 0.8 + runK * 0.4)
               dust.push({
                 x: fpx,
@@ -2782,7 +2795,7 @@
               gctx.lineTo(sx - (pd.vx / psp) * len, sy - (pd.vy / psp) * len * T_CT);
               gctx.stroke();
             } else {
-              const r = Math.max(1, Math.round(pd.r * (0.45 + k * 0.55))); // shrink as it fades
+              const r = Math.max(1, Math.round(pd.r * ZV * (0.45 + k * 0.55))); // shrink as it fades
               gctx.globalAlpha = k * 0.6;
               gctx.fillRect(sx, sy, r, r);
               if (r >= 2) {
@@ -2822,8 +2835,8 @@
         const sgx = projX(buggy.x);
         const groundSY = projY(buggy.y, floatBase);
         const liftPx = overWater
-          ? Math.max(0, buggy.z - surfZ) * T_HS // bobs at the waterline; lifts only when it jumps clear
-          : (buggy.z - gzr) * T_HS; // <0 when sunk into lava
+          ? Math.max(0, buggy.z - surfZ) * T_HS * ZV // bobs at the waterline; lifts only when it jumps clear
+          : (buggy.z - gzr) * T_HS * ZV; // <0 when sunk into lava
         const shK = 1 / (1 + (Math.max(0, liftPx) / T_HS) * 0.12);
         // form-aware geometry: walker faces are rebuilt per frame (articulated legs); the same
         // face list feeds the cast shadow AND the sprite so silhouette + body always agree.
@@ -2877,7 +2890,7 @@
             pitch: buggy.pitchOut * postureK + morphPitch,
             roll: buggy.rollOut * postureK,
             susp: isWalker ? null : buggy.susp,
-            scale: ROVER_SCALE,
+            scale: ROVER_SCALE * ZV,
             ox: sox,
             oy: soy,
             sunDir: SUN.dir,
@@ -2969,7 +2982,7 @@
           shh = Math.sin(buggy.heading);
         const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
         if (hlOn > 0.02) {
-          const SCb = ROVER_SCALE,
+          const SCb = ROVER_SCALE * ZV,
             STb = Math.sin(0.92);
           const poseB = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
           const lampScr = (m) => {
@@ -3130,8 +3143,8 @@
           padY = (rb.height - baseH) / 2;
         }
         const sq = buggy.sq;
-        const sx2 = 1 - sq * 0.5,
-          sy2 = 1 + sq;
+        const sx2 = (1 - sq * 0.5) * ZV,
+          sy2 = (1 + sq) * ZV;
         const w2 = blitBuf.width * sx2,
           h2 = blitBuf.height * sy2;
         // ── depth-aware rover composite (terrain nearer than the rover hides those pixels) ──
@@ -3153,7 +3166,7 @@
 
         // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
         {
-          const SCl = ROVER_SCALE,
+          const SCl = ROVER_SCALE * ZV,
             STl = Math.sin(0.92);
           // the lamp pose MATCHES the sprite pose exactly (it was missing the ship attitude,
           // so every emitter -- and the ribbon -- drifted off the hull in flight)
@@ -3230,7 +3243,7 @@
               let [bx2, by2] = lampPos(mp);
               if (Math.abs(shipTilt) > 0.015) {
                 const cxR = sgx,
-                  cyR = groundSY - liftPx + (roverBuf.height / 2 - ROVER_ANCHOR) * (1 + buggy.sq);
+                  cyR = groundSY - liftPx + (roverBuf.height / 2 - ROVER_ANCHOR) * (1 + buggy.sq) * ZV;
                 const dxp = bx2 - cxR,
                   dyp = by2 - cyR;
                 const ca = Math.cos(shipTilt),
@@ -3240,9 +3253,9 @@
               }
               const rB = roverRotate(pose, mp[0], mp[1], mp[2]);
               const zA = buggy.z + rB[2] * SCl;
-              const wx = cam.x + (bx2 - BW / 2);
-              const wy = cam.y + (by2 - HORIZON + (zA - camZ - camVert) * T_HS) / T_CT;
-              jetTrail.push({ x: wx, y: wy, zAbs: zA, age: 0, life: 0.7 + tt * 0.35, w: 3.0 + tt * 2.0 });
+              const wx = cam.x + camShX + (bx2 - BW / 2) / ZV;
+              const wy = cam.y + (by2 - HORIZON + (zA - camZ - camVert) * T_HS * ZV) / (T_CT * ZV);
+              jetTrail.push({ x: wx, y: wy, zAbs: zA, age: 0, life: 0.7 + tt * 0.35, w: (3.0 + tt * 2.0) * ZV });
               if (jetTrail.length > 110) jetTrail.shift();
             }
             if (tt <= 0.04) {
