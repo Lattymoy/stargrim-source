@@ -363,6 +363,12 @@ squash pulse + dust ring at the crossover; fully reversible).
   inside doJump(). PROCESS NOTE: after `git pull --rebase --autostash`, CHECK FOR CONFLICT
   MARKERS before editing -- a stale autostash replayed old constants into both files this
   session; resolved keeping upstream, stash dropped.
+- **Strong arms + hardened auto-jump + audit (v16)**: arm carriage tightened (trail 0.12, swing
+  2.7 compact, pump pow 0.65, fists at 7.8 on bent elbows, cross-body 0.07, guard micro-motion
+  -45%, upper arm 1.2/1.45). Auto-jump probes along VELOCITY (not eased heading) at 3
+  speed-scaled distances (8 + speed*0.1 x 0.6/1.0/1.45), deepest sample decides -- 10/10 live
+  random-approach triggers. Audit: no removed-feature leftovers, mirror constants verified,
+  retro units consistent, 480-pose matrix clean, 0 errors.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
