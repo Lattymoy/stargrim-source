@@ -384,6 +384,14 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Ship v21 (tilt + booster rework, Mac: "no flight tilt / booster is ass")**: ROOT CAUSES --
+  banking keyed on turn rate (near zero under a real thumb); now keys on STEERING INPUT
+  (lateral stick vs heading, 0.5 rad full stick, live 0.44) + small rate term. Pitch: -0.17
+  nose-down with thrust + climbS tracker (nose-up on liftoff). Booster rebuilt: 3-step bell
+  (housing/throat/flared lip) + thrust-heated rim ring + slimmed outboards; flame = 5-step
+  SOLID CONE (bulge + taper off a white heart, afterburner pulse, 1.5x main) + idle pilot
+  light at hover. Pinned A/B/C tilt frames prove the read. LESSON: synthetic-input tests can
+  validate signals real play never produces -- measure with REAL input ranges.
 - **Ship v20 (wing trim / anhedral / main booster + flight-leak seal)**: outer wing = two
   segments stepping DOWN (anhedral); trailing-edge ELEVONS deflect with bank (pose.bank,
   optional field -- surface-view feeds bankS; editor unaffected); center nozzle = MAIN booster
