@@ -864,14 +864,15 @@ export function buildWalker(C, pose) {
     return [H[0] + Math.cos(ang) * l1, (H[1] + F[1]) / 2, H[2] + Math.sin(ang) * l1];
   }
   // octagonal wheel: knobby tread ring + caps + outer rim/hub disks (a transforming part)
-  function wheelP(cx, cy, cz, r, halfW, outSgn) {
+  function wheelP(cx, cy, cz, r, halfW, outSgn, rot) {
     const N = 10,
       TAU = Math.PI * 2;
+    rot = rot || 0; // tread rotation: the wheels visibly SPIN as they migrate
     const y0 = cy - halfW,
       y1 = cy + halfW;
     for (let i = 0; i < N; i++) {
-      const a0 = (i / N) * TAU,
-        a1 = ((i + 1) / N) * TAU,
+      const a0 = ((i + rot) / N) * TAU,
+        a1 = ((i + 1 + rot) / N) * TAU,
         am = (a0 + a1) / 2;
       face(
         [
@@ -971,6 +972,8 @@ export function buildWalker(C, pose) {
     const knee = LP([-8.2, side * 2.0, 2.3], kneeD, wLegs);
     const foot = LP([-2.2, side * 2.45, 1.5], footD, wLegs);
     walkerPose.feet[side > 0 ? 0 : 1] = foot;
+    // hip pivot block: the articulation visibly hangs off a joint piece, not bare geometry
+    box(hip[0] - 0.85, hip[0] + 0.85, hip[1] - 0.8, hip[1] + 0.8, hip[2] - 0.8, hip[2] + 0.75, C.frameD, C.frameD);
     obox(hip, knee, L(1.1, 1.3, wLegs), L(1.3, 1.6, wLegs), C.frame, C.frameD); // slim thigh
     obox(knee, foot, L(1.2, 1.8, wLegs), L(1.5, 2.4, wLegs), C.gun, C.gunD); // flared shin
     // knee cap (accent plate riding the joint)
@@ -992,13 +995,13 @@ export function buildWalker(C, pose) {
     }
     // FRONT wheel -> heel hub (rides the foot joint)
     const wf = LP([8, side * 6, 2.7], [foot[0] - 1.3, side * 3.05, foot[2] + 0.5], wWFront);
-    wheelP(wf[0], wf[1], wf[2], L(2.7, 1.4, wWFront), L(1.35, 0.6, wWFront), side);
+    wheelP(wf[0], wf[1], wf[2], L(2.7, 1.4, wWFront), L(1.35, 0.6, wWFront), side, wWFront * 7);
     // MID wheel -> hip hub
     const wm = LP([0, side * 6, 2.7], [0, side * 2.5, 8.0 + bob], wWMid);
-    wheelP(wm[0], wm[1], wm[2], L(2.7, 1.5, wWMid), L(1.35, 0.62, wWMid), side);
+    wheelP(wm[0], wm[1], wm[2], L(2.7, 1.5, wWMid), L(1.35, 0.62, wWMid), side, wWMid * 6);
     // REAR wheel -> shoulder hub
     const wr = LP([-8, side * 6, 2.7], [-1.1, side * 4.7, 13.4 + bob], wWRear);
-    wheelP(wr[0], wr[1], wr[2], L(2.7, 1.65, wWRear), L(1.35, 0.66, wWRear), side);
+    wheelP(wr[0], wr[1], wr[2], L(2.7, 1.65, wWRear), L(1.35, 0.66, wWRear), side, wWRear * 8);
   }
 
   // ── TORSO: the hull sections stack (slim core: narrow pelvis, dark waist, tapered chest) ──
@@ -1015,10 +1018,12 @@ export function buildWalker(C, pose) {
 
   // ── BACKPACK: the cargo rack folds up; the buggy's three rear thrusters become the bot's ──
   part([-9.4, -4.8, -2.6, 2.6, 4.95, 6.0], [-3.6, -2.2, -2.4, 2.4, 10.4 + bob, 13.4 + bob], wPack, C.gun, C.gun, C.gunD, C.gunD);
+  // the buggy's three thrusters are NOT the bot's boosters (those live in the feet + gauntlets):
+  // they fold FLAT into the pack as recessed vent strips
   for (let i = -1; i <= 1; i++)
     part(
       [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
-      [-4.0, -3.3, i * 1.5 - 0.55, i * 1.5 + 0.55, 13.2 + bob, 14.6 + bob],
+      [-3.95, -3.5, i * 1.5 - 0.58, i * 1.5 + 0.58, 11.3 + bob, 12.1 + bob],
       wPack,
       C.gunD,
       C.gunD,
@@ -1027,12 +1032,13 @@ export function buildWalker(C, pose) {
     );
 
   // ── PAULDRONS: the side skirts swing up into layered shoulder armour (clear of the chest) ──
+  const wPadIn = W(0.42, 0.74); // inner mounts lead, outer slabs follow: layered shoulder motion
   for (const side of [1, -1]) {
     const yF = side > 0 ? [5.3, 5.75] : [-5.75, -5.3];
     const yD = side > 0 ? [3.7, 5.6] : [-5.6, -3.7];
     const yDi = side > 0 ? [3.4, 4.5] : [-4.5, -3.4];
-    part([2.4, 5.2, yF[0], yF[1], 3.1, 4.0], [-1.8, 2.1, yD[0], yD[1], 12.5 + bob, 14.8 + bob], wPad, C.hullD, C.hullT, C.frameD, C.hullB); // white pauldron slab, blue trim
-    part([-1.4, 1.0, yF[0], yF[1], 3.0, 3.9], [-1.0, 1.4, yDi[0], yDi[1], 11.6 + bob, 12.6 + bob], wPad, C.hullD, C.frameD, C.frameD, C.frameD);
+    part([2.4, 5.2, yF[0], yF[1], 3.1, 4.0], [-1.8, 2.1, yD[0], yD[1], 12.5 + bob, 14.8 + bob], W(0.5, 0.84), C.hullD, C.hullT, C.frameD, C.hullB); // white pauldron slab, blue trim
+    part([-1.4, 1.0, yF[0], yF[1], 3.0, 3.9], [-1.0, 1.4, yDi[0], yDi[1], 11.6 + bob, 12.6 + bob], wPadIn, C.hullD, C.frameD, C.frameD, C.frameD);
   }
 
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──
@@ -1058,7 +1064,9 @@ export function buildWalker(C, pose) {
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);
     walkerPose.fists[side > 0 ? 0 : 1] = hand;
+    box(sh[0] - 0.9, sh[0] + 0.9, sh[1] - 0.85, sh[1] + 0.85, sh[2] - 0.85, sh[2] + 0.8, C.frameD, C.frameD); // shoulder pivot
     obox(sh, elb, L(1.0, 1.0, wArms), L(1.1, 1.25, wArms), C.frame, C.frameD); // slim upper arm
+    box(elb[0] - 0.75, elb[0] + 0.85, elb[1] - 0.75, elb[1] + 0.75, elb[2] - 0.7, elb[2] + 0.7, C.gunD, C.frameD); // elbow pad
     obox(elb, hand, L(1.2, 1.95, wArms), L(1.4, 2.5, wArms), C.gun, C.gunD); // oversized forearm
     if (wArms > 0.999) {
       // the fist continues the forearm's line through the wrist joint
@@ -1074,6 +1082,7 @@ export function buildWalker(C, pose) {
   }
 
   // ── HEAD: the cab equipment housing rises; the LIDAR dome becomes the brow ──
+  part([5.2, 6.2, -0.7, 0.7, 4.5, 4.95], [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob], wHead, C.frameD, C.frameD); // neck post (hidden in the housing when folded)
   part([3.8, 7.6, -2.5, 2.5, 4.3, 5.0], [-1.0, 1.4, -1.4, 1.4, 14.3 + bob, 16.4 + bob], wHead, C.gun, C.hullT, C.gunD, C.gun); // housing -> head
   part([6.9, 7.5, -1.9, 1.9, 4.4, 4.9], [1.35, 1.75, -1.1, 1.1, 15.0 + bob, 16.0 + bob], wHead, C.gunD, C.glass, C.gunD, C.glass); // hidden slit -> visor
   part([-1.4, 1.0, -1.0, 1.0, 5.85, 6.6], [0.2, 1.7, -1.4, 1.4, 16.2 + bob, 16.8 + bob], wHead, C.frame, C.hullB, C.frameD, C.hullD); // LIDAR dome -> brow plate
