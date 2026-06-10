@@ -2225,7 +2225,7 @@
             // ── FLIGHT (mirrors the editor's bench): hover above terrain/water, climbing with
             // speed, with an idle bob; the gear stows above taxi speed ──
             const floorZ = tempAmt > 0 ? Math.max(gz, WATER_LVL) : gz;
-            const hovTgt = 7.5 + Math.min(11, speed * 0.09); // high flight (Mac's call; diverges from the editor bench deliberately)
+            const hovTgt = 30 + Math.min(45, speed * 0.28); // REAL altitude: ~30 idle, ~75 at cruise
             buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
             const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
             const zTgt = floorZ + buggy.hoverZ + hovBob;
@@ -3109,10 +3109,26 @@
               const ex = -Math.cos(buggy.heading),
                 eySc = Math.sin(buggy.heading) * T_CT;
               const stretch = 1 + tt * 1.6; // the burn LENGTHENS with thrust
+              const CORE = ['#fff4d2', '#ffa846', '#ff7828', '#e65020']; // solid flame steps
               for (const nz of shipPose.nozzles) {
                 const [bx, by] = lampPos(nz);
                 const flick = 0.85 + Math.random() * 0.3;
                 const off = (k) => k * flick * stretch;
+                // SOLID pixel-flame core (opaque, source-over): the jet reads in daylight
+                gctx.save();
+                gctx.globalCompositeOperation = 'source-over';
+                const cw = [3.2, 2.7, 2.1, 1.5];
+                const co = [0.4, 1.5, 2.9, 4.3];
+                for (let k = 0; k < 4; k++) {
+                  const ox = bx + ex * off(co[k]),
+                    oy = by + eySc * off(co[k]);
+                  gctx.fillStyle = CORE[k];
+                  gctx.globalAlpha = Math.min(1, tt * 1.6) * (1 - k * 0.12);
+                  gctx.fillRect(ox - cw[k] / 2, oy - cw[k] / 2, cw[k], cw[k]);
+                }
+                gctx.globalAlpha = 1;
+                gctx.restore();
+                // additive bloom over the solid core
                 glow(bx + ex * 0.3, by + eySc * 0.3, 2.7, '255,244,210', 0.95 * tt);
                 glow(bx + ex * off(1.3), by + eySc * off(1.3), 3.4, '255,168,70', 0.8 * tt);
                 glow(bx + ex * off(2.6), by + eySc * off(2.6), 2.8, '255,120,40', 0.55 * tt);
