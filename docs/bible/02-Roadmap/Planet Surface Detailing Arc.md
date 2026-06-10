@@ -384,6 +384,14 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Ship v26 (glued burn / decoupled flight / no hitch)**: ribbon spawn moved to the RENDER
+  pass (lampPos + shipTilt rotation about the sprite center + exact world inversion); lamp pose
+  now mirrors the sprite pose (was missing ship attitude -- all emitters drifted in flight).
+  TWO camZ trackers were fighting (pre-existing dt*5 ground-follow at motion-feel block vs v23
+  flight tracker) -- unified, form-aware. flightFloor glides (up dt*2.6 / down dt*0.8); slope
+  tPitch/tRoll target 0 in flight. Tilt-buffer composite rewritten with exact pad margins
+  (old correction popped ~7px at bank engage). HAZARD: anyone adding a camZ update must check
+  for the existing tracker first.
 - **Ship v25 (device notes)**: pitch -0.05 (was -0.17, tipped forward), bank sign negated at
   SOURCE (inverted on device; all consumers flip together), screen tilt 0.22 (subtle), ribbon
   spawn scaled by ROVER_SCALE + 0.88x depth (was raw model coords -- disconnected from the
