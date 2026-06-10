@@ -2230,7 +2230,13 @@
           if (shipLock) {
             // ── FLIGHT (mirrors the editor's bench): hover above terrain/water, climbing with
             // speed, with an idle bob; the gear stows above taxi speed ──
-            const floorZ = tempAmt > 0 ? Math.max(gz, WATER_LVL) : gz;
+            const rawFloor = tempAmt > 0 ? Math.max(gz, WATER_LVL) : gz;
+            // the flight floor GLIDES: rises quickly toward approaching high ground, sinks
+            // slowly past it -- the ship no longer rides every crater bowl below
+            if (buggy.flightFloor == null) buggy.flightFloor = rawFloor;
+            buggy.flightFloor +=
+              (rawFloor - buggy.flightFloor) * Math.min(1, dt * (rawFloor > buggy.flightFloor ? 2.6 : 0.8));
+            const floorZ = buggy.flightFloor;
             const hovTgt = 30 + Math.min(45, speed * 0.28); // REAL altitude: ~30 idle, ~75 at cruise
             buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
             const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
@@ -2240,6 +2246,7 @@
             buggy.vz = 0;
           } else {
             buggy.hoverZ = 0;
+            buggy.flightFloor = null; // next takeoff starts from fresh ground
             buggy.z = gz - buggy.lavaSink;
           }
           // launch when carried upward momentum outruns the ground falling away (a crest) -- but
@@ -2263,28 +2270,7 @@
         // into the sky every frame under thrust; the streak hangs where it was burned, fading
         // white -> orange -> smoke, and CURVES through banked turns. ──
         {
-          const tt2 = Math.min(1, speed / 70);
-          if (shipLock && tt2 > 0.15) {
-            const nz = shipPose.nozzles[1] || [-18, 0, 3.2];
-            // emission GLUED to the rendered bell: model coords scale by ROVER_SCALE on the
-            // sprite, so the world offset must too; spawn a touch inside the bell (x0.88) so
-            // the fresh end overlaps the hull tail
-            const tr = roverRotate(
-              { heading: buggy.heading, pitch: 0, roll: buggy.bankS },
-              nz[0] * 0.88 * ROVER_SCALE,
-              nz[1] * ROVER_SCALE,
-              nz[2] * ROVER_SCALE,
-            );
-            jetTrail.push({
-              x: buggy.x + tr[0],
-              y: buggy.y + tr[1],
-              zAbs: buggy.z + tr[2],
-              age: 0,
-              life: 0.7 + tt2 * 0.35,
-              w: 3.0 + tt2 * 2.0, // the fresh end IS the burn now (no static decal at the bell)
-            });
-            if (jetTrail.length > 110) jetTrail.shift();
-          }
+          // (spawn lives in the render pass, glued to the rendered bell; aging only here)
           for (let i = jetTrail.length - 1; i >= 0; i--) {
             jetTrail[i].age += dt;
             if (jetTrail[i].age >= jetTrail[i].life) jetTrail.splice(i, 1);
@@ -2374,8 +2360,8 @@
         }
         const tPitch = buggy.air ? buggy.pitch * 0.9 : (meanFront - meanRear) * PITCHG;
         const tRoll = buggy.air ? buggy.roll * 0.9 : (meanLeft - meanRight) * ROLLG;
-        buggy.pitch += (tPitch - buggy.pitch) * Math.min(1, dt * 10);
-        buggy.roll += (tRoll - buggy.roll) * Math.min(1, dt * 10);
+        buggy.pitch += ((shipLock ? 0 : tPitch) - buggy.pitch) * Math.min(1, dt * (shipLock ? 4 : 10));
+        buggy.roll += ((shipLock ? 0 : tRoll) - buggy.roll) * Math.min(1, dt * (shipLock ? 4 : 10));
         for (let i = 0; i < 6; i++) {
           const res = buggy.air
             ? -DROOP
@@ -2386,7 +2372,9 @@
           buggy.pitch + buggy.accPitch + Math.sin(t * 0.022) * 0.018 * Math.min(1, speed / 55);
         buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
         buggy.wheelRot += (speed * dt) / 4;
-        camZ += (gz - camZ) * Math.min(1, dt * 5);
+        // single camZ tracker (a second one near the camera block was fighting this one
+        // every frame in flight, jittering the whole world against the ship)
+        camZ += ((shipLock ? buggy.z : gz) - camZ) * Math.min(1, dt * (shipLock ? 2.4 : 5));
         // ── motion feel: weight transfer (pitch), lean into turns (roll), camera ──
         const dSp = (speed - buggy.prevSpeed) / (dt > 1e-4 ? dt : 1e-4);
         buggy.accSm += (dSp - buggy.accSm) * Math.min(1, dt * 6);
@@ -2585,12 +2573,7 @@
           lookY = buggy.vy * lookK;
         cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
         cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
-        // camZ TRACKS (root fix: it was set once at boot, so flight altitude shoved the sprite
-        // off the top of the screen). Driving: follow the GROUND under the vehicle -- jumps
-        // keep their full visual arc. Flying: follow the SHIP -- it holds its screen line at
-        // any altitude and the terrain drops away below instead.
-        const camZTgt = buggy.morphS > 0.5 ? buggy.z : elevAt(buggy.x, buggy.y);
-        camZ += (camZTgt - camZ) * Math.min(1, dt * (buggy.morphS > 0.5 ? 2.4 : 4));
+
 
         const __r0 = performance.now();
         render();
@@ -3125,11 +3108,13 @@
           anchorY: ROVER_ANCHOR,
         });
         let blitBuf = roverBuf;
-        let rbw = roverBuf.width,
-          rbh = roverBuf.height;
         // ── WHOLE-SHIP TILT: banking rotates the ENTIRE sprite into the turn (screen-space).
         // The 3D roll dips the wings; this leans the whole machine. ──
         const shipTilt = isShip ? buggy.bankS * 0.22 : 0; // subtle lean (Mac's call)
+        const baseW = roverBuf.width,
+          baseH = roverBuf.height;
+        let padX = 0,
+          padY = 0;
         if (Math.abs(shipTilt) > 0.015) {
           const rb = tiltBuf;
           rb.width = rb.width; // clear
@@ -3138,19 +3123,23 @@
           rc2.save();
           rc2.translate(rb.width / 2, rb.height / 2);
           rc2.rotate(shipTilt);
-          rc2.drawImage(roverBuf, -rbw / 2, -rbh / 2);
+          rc2.drawImage(roverBuf, -baseW / 2, -baseH / 2);
           rc2.restore();
           blitBuf = rb;
-          rbw = rb.width;
-          rbh = rb.height;
+          padX = (rb.width - baseW) / 2; // pure margins: the ship's own pixels do not move
+          padY = (rb.height - baseH) / 2;
         }
         const sq = buggy.sq;
-        const w2 = rbw * (1 - sq * 0.5),
-          h2 = rbh * (1 + sq);
+        const sx2 = 1 - sq * 0.5,
+          sy2 = 1 + sq;
+        const w2 = blitBuf.width * sx2,
+          h2 = blitBuf.height * sy2;
         // ── depth-aware rover composite (terrain nearer than the rover hides those pixels) ──
         {
-          const destX = Math.round(sgx - w2 / 2);
-          const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * (h2 / (blitBuf === roverBuf ? rbh : roverBuf.height)) - (blitBuf === roverBuf ? 0 : (rbh - roverBuf.height) * 0.5 * (h2 / rbh)));
+          // anchor from the ORIGINAL sprite dims; pads are margins scaled the same way, so the
+          // hull holds an identical screen position whether the tilt buffer is in use or not
+          const destX = Math.round(sgx - (baseW * sx2) / 2 - padX * sx2);
+          const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * sy2 - padY * sy2);
           // hide the part below the waterline: the animated sea surface over water, or the lava
           // surface line when sunk into lava.
           const clipY = overWater
@@ -3166,7 +3155,13 @@
         {
           const SCl = ROVER_SCALE,
             STl = Math.sin(0.92);
-          const pose = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
+          // the lamp pose MATCHES the sprite pose exactly (it was missing the ship attitude,
+          // so every emitter -- and the ribbon -- drifted off the hull in flight)
+          const pose = {
+            heading: buggy.heading,
+            pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+            roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
+          };
           const lampRelY = buggy.y - cam.y;
           const lampPos = (m) => {
             const r = roverRotate(pose, m[0], m[1], m[2]);
@@ -3226,6 +3221,30 @@
           // the idle pilot light + wingtip navs ──
           if (buggy.morphS > 0.7) {
             const tt = Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 70);
+            // ribbon spawn lives HERE so the emission is GLUED to the rendered bell: the same
+            // lampPos math as every emitter, plus the whole-sprite tilt rotation, inverted
+            // exactly back to world coordinates (it re-projects onto this very pixel)
+            if (isShip && tt > 0.15) {
+              const nz = shipPose.nozzles[1] || [-18, 0, 3.2];
+              const mp = [nz[0] * 0.88, nz[1], nz[2]];
+              let [bx2, by2] = lampPos(mp);
+              if (Math.abs(shipTilt) > 0.015) {
+                const cxR = sgx,
+                  cyR = groundSY - liftPx + (roverBuf.height / 2 - ROVER_ANCHOR) * (1 + buggy.sq);
+                const dxp = bx2 - cxR,
+                  dyp = by2 - cyR;
+                const ca = Math.cos(shipTilt),
+                  sa = Math.sin(shipTilt);
+                bx2 = cxR + dxp * ca - dyp * sa;
+                by2 = cyR + dxp * sa + dyp * ca;
+              }
+              const rB = roverRotate(pose, mp[0], mp[1], mp[2]);
+              const zA = buggy.z + rB[2] * SCl;
+              const wx = cam.x + (bx2 - BW / 2);
+              const wy = cam.y + (by2 - HORIZON + (zA - camZ - camVert) * T_HS) / T_CT;
+              jetTrail.push({ x: wx, y: wy, zAbs: zA, age: 0, life: 0.7 + tt * 0.35, w: 3.0 + tt * 2.0 });
+              if (jetTrail.length > 110) jetTrail.shift();
+            }
             if (tt <= 0.04) {
               // idle pilot light: the main bell glows softly at hover (the engine reads ALIVE)
               const [pbx, pby] = lampPos(shipPose.nozzles[1]);
