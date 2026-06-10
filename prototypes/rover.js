@@ -1193,10 +1193,11 @@ export function buildWalker(C, pose) {
         const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
         return [v[0] / l, v[1] / l, v[2] / l];
       };
-      // the heavy drag-carry: hand at the hip, blade TRAILING low behind the
-      // bot with the tip hovering just off the ground (never through it)
-      const carry = [0.8 + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy, side * 5.1, 6.6 + breath * 0.5 - tuckA * 0.5];
-      const carryDir = NRM([-0.85, side * 0.2, -0.36]); // tip back + down: the drag (hovers off the deck)
+      // the SHOULDER REST: the one-handed power carry. One fist at the hip,
+      // the blade laid back over the pauldron, tip riding high behind - the
+      // weapon is casually enormous. (Drags are two-hander language.)
+      const carry = [1.6 + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy, side * 5.15, 7.2 + breath * 0.5 - tuckA * 0.5];
+      const carryDir = NRM([-0.5, side * 0.18, 0.85]); // up + back: resting across the shoulder
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
         bladeDir = NRM(LP(ATK.dir, carryDir, ATK.cw));
