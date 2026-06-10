@@ -355,6 +355,14 @@ squash pulse + dust ring at the crossover; fully reversible).
   run-dependent SFRAC; pinning proven 0.0000 drift at run 0/0.5/1. Walk -> bound is fully
   speed-blended. THREE mirrored constants now live in both files: Shalf, SFRAC formula, run
   threshold (38/26) -- keep in sync.
+- **Gesture controls + arcade drive (v15)**: run booster puffs REMOVED (bound animations stay).
+  Bot drive is ARCADE: ACCEL 560 / FRIC 7.0 (stop ~330ms from max). JUMP + MORPH buttons removed;
+  jumping is auto-only (deep-drop probe), MORPH = swipe down (fast flick < 300ms, dy > 55,
+  |dy| > 1.8|dx|, touch or mouse) via doMorph(). Multi-touch fixed: first finger owns the stick,
+  only its end releases it (second-finger swipe mid-drive works). window.__jumps now increments
+  inside doJump(). PROCESS NOTE: after `git pull --rebase --autostash`, CHECK FOR CONFLICT
+  MARKERS before editing -- a stale autostash replayed old constants into both files this
+  session; resolved keeping upstream, stash dropped.
 - **Paint (v4)**: deployed plating wears the buggy's actual scheme -- white MAKO armour on the
   chest + pauldron slabs, blue belt at the pelvis, narrow blue chest core framed by white; all
   still donor-lerped through the windows. KNOWN READ: front-on at noon the shared sprite light
