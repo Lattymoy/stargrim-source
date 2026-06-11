@@ -1766,7 +1766,7 @@ export function buildWalker(C, pose) {
     const rec = (F ? F.recoil : 0) * 0.8 * kickK;
     const rear = [
       1.55 + (ST.hbRearX || 0) + 0.55 * aim - ad[0] * rec + breath * 0.08,
-      1.8,
+      1.8 + (ST.hbRearY || 0),
       9.9 + (ST.hbRearZ || 0) + 0.9 * aim - ad[2] * rec + breath * 0.22,
     ];
     const up0 = [-ad[2], 0, ad[0]];
@@ -1775,7 +1775,7 @@ export function buildWalker(C, pose) {
       foreDrop = -0.7 + (ST.hbForeDrop || 0);
     const fore = [
       rear[0] + ad[0] * foreD + up0[0] * foreDrop,
-      0.55,
+      0.55 + (ST.hbForeY || 0),
       rear[2] + ad[2] * foreD + up0[2] * foreDrop,
     ];
     HB = {
@@ -1927,7 +1927,7 @@ export function buildWalker(C, pose) {
     const wepCap = ATK
       ? ATK_ARM_STRETCH + (ARM_MAX_STRETCH - ATK_ARM_STRETCH) * ATK.cw
       : ARM_MAX_STRETCH;
-    const elbD = ik2(
+    let elbD = ik2(
       shD,
       handD,
       3.0,
@@ -1935,6 +1935,24 @@ export function buildWalker(C, pose) {
       -1,
       bladeDir ? wepCap : HB ? ARM_MAX_STRETCH : undefined,
     );
+    // HB elbow FLARE dials: blend the elbow's pole from its empirical sagittal direction
+    // toward pure outward -- the arm's last positional degree of freedom, per side
+    if (HB) {
+      const fk = Math.max(0, Math.min(1, (side > 0 ? ST.hbElbR : ST.hbElbL) || 0));
+      if (fk > 0.001) {
+        const mid = [
+          (shD[0] + handD[0]) / 2,
+          (shD[1] + handD[1]) / 2,
+          (shD[2] + handD[2]) / 2,
+        ];
+        const pole = [
+          (elbD[0] - mid[0]) * (1 - fk),
+          (elbD[1] - mid[1]) * (1 - fk) + side * 2.2 * fk,
+          (elbD[2] - mid[2]) * (1 - fk),
+        ];
+        elbD = ik2Pole(shD, handD, 3.0, 3.5, pole, ARM_MAX_STRETCH);
+      }
+    }
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
     const elb = LP([6.6, side * 4.7, 2.5], elbD, wArms);
     const hand = LP([10.4, side * 4.5, 2.4], handD, wArms);

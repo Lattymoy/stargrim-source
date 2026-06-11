@@ -314,6 +314,22 @@
             <input id="stFp" type="range" min="-6" max="6" value="0" />
           </div>
           <div class="sl">
+            <label><span>HB REAR SIDE</span><b id="vStRy">0.0</b></label>
+            <input id="stRy" type="range" min="-10" max="10" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>HB FORE SIDE</span><b id="vStFy">0.0</b></label>
+            <input id="stFy" type="range" min="-15" max="15" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>HB ELBOW R FLARE</span><b id="vStEr">0.0</b></label>
+            <input id="stEr" type="range" min="0" max="10" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>HB ELBOW L FLARE</span><b id="vStEl">0.0</b></label>
+            <input id="stEl" type="range" min="0" max="10" value="0" />
+          </div>
+          <div class="sl">
             <label><span>HB CROUCH DEPTH</span><b id="vStCk">1.0</b></label>
             <input id="stCk" type="range" min="0" max="20" value="10" />
           </div>
@@ -716,6 +732,10 @@
         hbCrouchK: 1,
         hbLean: 1,
         hbKick: 1,
+        hbRearY: 0,
+        hbForeY: 0,
+        hbElbR: 0,
+        hbElbL: 0,
       };
       const stWire = (id, key, scale, vfmt) => {
         $(id).oninput = (e) => {
@@ -742,6 +762,10 @@
       stWire('stCk', 'hbCrouchK', 0.1, f1);
       stWire('stLn', 'hbLean', 0.1, f1);
       stWire('stKk', 'hbKick', 0.1, f1);
+      stWire('stRy', 'hbRearY', 0.1, f1);
+      stWire('stFy', 'hbForeY', 0.1, f1);
+      stWire('stEr', 'hbElbR', 0.1, f1);
+      stWire('stEl', 'hbElbL', 0.1, f1);
       $('sHbAim').oninput = (e) => {
         st.aimHold = +e.target.value / 10;
         $('vHbAim').textContent = st.aimHold.toFixed(1);
