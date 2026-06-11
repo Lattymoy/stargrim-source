@@ -1,0 +1,128 @@
+// ── ENCOUNTER ZONES: procedural combat arenas over the limitless surface.
+//
+// The overworld is an infinite chunked plane. Encounter zones are placed the
+// same way the terrain scatter is: a coarse grid of CELLS, each of which may
+// deterministically host one zone, gated by a hash so only a fraction do and
+// the result is a pure function of (cell, seed) -- no storage, stable forever.
+//
+// A zone is just a world point + radius + state. The SCENE owns the live
+// fight (enemies, the energy wall, the camera); this module owns only the
+// math that must be deterministic and is worth testing in isolation:
+//   - where zones are (zonesNear)
+//   - whether a candidate point is fightable ground (walkable gate, injected)
+//   - the seal -> clear lifecycle (ZoneRuntime)
+//
+// Smash/Grow shape: walking into an idle zone SEALS it (a hard ring boxes
+// you in); you clear the wave; the ring lifts; the zone never re-arms.
+
+// A zone candidate, fully determined by its cell and the run seed.
+// cs = cell size (world units). seed = the run/world seed.
+// Returns null when the cell's hash gate is closed (most cells).
+export function zoneForCell(ci, cj, cs, seed) {
+  // gate: only ZONE_CHANCE of cells hold an encounter
+  const g = hashi(ci, cj, seed ^ 0x5a17);
+  if (g > ZONE_CHANCE) return null;
+  // jitter the centre inside the cell so zones never sit on a lattice
+  const jx = hashi(ci, cj, seed ^ 0x11) - 0.5;
+  const jy = hashi(ci, cj, seed ^ 0x29) - 0.5;
+  const x = (ci + 0.5 + jx * CELL_JITTER) * cs;
+  const y = (cj + 0.5 + jy * CELL_JITTER) * cs;
+  // radius + wave size scale with a per-zone roll (tougher zones are bigger)
+  const r = hashi(ci, cj, seed ^ 0x3b);
+  const radius = ZONE_R_MIN + (ZONE_R_MAX - ZONE_R_MIN) * r;
+  const wave = ZONE_WAVE_MIN + Math.round((ZONE_WAVE_MAX - ZONE_WAVE_MIN) * r);
+  return { ci, cj, x, y, radius, wave, key: ci * 73856093 + cj * 19349663 };
+}
+
+// Every zone whose cell falls in the neighbourhood of a world point. Used by
+// the scene each frame to know what is near the player. `walkable(x,y)` is
+// injected (the scene's terrain test); a zone centred on un-fightable ground
+// (water, a steep wall) is dropped so an arena never seals over a cliff.
+export function zonesNear(wx, wy, cs, seed, walkable, reach = 1) {
+  const ci0 = Math.floor(wx / cs);
+  const cj0 = Math.floor(wy / cs);
+  const out = [];
+  for (let di = -reach; di <= reach; di++)
+    for (let dj = -reach; dj <= reach; dj++) {
+      const z = zoneForCell(ci0 + di, cj0 + dj, cs, seed);
+      if (!z) continue;
+      if (walkable && !walkable(z.x, z.y)) continue;
+      out.push(z);
+    }
+  return out;
+}
+
+// The seal -> clear lifecycle for the zones the scene is tracking. The scene
+// holds one of these; it maps a zone key to its state and drives the ring +
+// wave from the transitions this returns. Pure state, no rendering.
+export class ZoneRuntime {
+  constructor() {
+    this.states = new Map(); // key -> 'idle' | 'sealed' | 'cleared'
+    this.active = null; // the key of the currently sealed zone (one at a time)
+  }
+  stateOf(key) {
+    return this.states.get(key) || 'idle';
+  }
+  // Walking the player at (px,py): if they have entered an IDLE zone and no
+  // other zone is sealed, seal it. Returns the zone that just sealed, else
+  // null. A sealed zone elsewhere blocks new seals (one fight at a time).
+  tryEnter(px, py, zones) {
+    if (this.active != null) return null;
+    for (const z of zones) {
+      if (this.stateOf(z.key) !== 'idle') continue;
+      const dx = px - z.x,
+        dy = py - z.y;
+      if (dx * dx + dy * dy <= z.radius * z.radius) {
+        this.states.set(z.key, 'sealed');
+        this.active = z.key;
+        return z;
+      }
+    }
+    return null;
+  }
+  // The wave for the active zone is down: lift the seal, mark it cleared so it
+  // never re-arms. Returns the key that cleared, or null if nothing was active.
+  clearActive() {
+    if (this.active == null) return null;
+    const k = this.active;
+    this.states.set(k, 'cleared');
+    this.active = null;
+    return k;
+  }
+  isSealed(key) {
+    return this.stateOf(key) === 'sealed';
+  }
+  isCleared(key) {
+    return this.stateOf(key) === 'cleared';
+  }
+}
+
+// The HARD WALL: keep a point inside the arena. Returns the corrected
+// position clamped to (radius - pad) of the centre, plus whether it bit and
+// the inward normal (for a wall spark / shove). The scene applies this to the
+// player every frame while a zone is sealed -- the boxed-in feel.
+export function confineToArena(px, py, cx, cy, radius, pad = 1.2) {
+  const dx = px - cx,
+    dy = py - cy;
+  const d = Math.hypot(dx, dy);
+  const lim = radius - pad;
+  if (d <= lim || d < 1e-6) return { x: px, y: py, hit: false, nx: 0, ny: 0 };
+  const nx = dx / d,
+    ny = dy / d;
+  return { x: cx + nx * lim, y: cy + ny * lim, hit: true, nx: -nx, ny: -ny };
+}
+
+// ── tunables (exported so the scene + harness share one source of truth) ──
+export const ZONE_CHANCE = 0.18; // fraction of cells that hold a zone
+export const CELL_JITTER = 0.7; // how far the centre wanders inside its cell
+export const ZONE_R_MIN = 70;
+export const ZONE_R_MAX = 120;
+export const ZONE_WAVE_MIN = 3;
+export const ZONE_WAVE_MAX = 7;
+
+// integer hash -> [0,1), matching the scene's ihash so placement is identical
+function hashi(i, j, s) {
+  let h = (i | 0) * 374761393 + (j | 0) * 668265263 + (s | 0) * 144124211;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Surface: procedural encounter zones (v1)</title>
+    <style>
+      body {
+        background: #0a0c10;
+        color: #cfe3ee;
+        font-family: monospace;
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      img {
+        width: 100%;
+        border: 1px solid #1c2630;
+        border-radius: 6px;
+        margin: 8px 0;
+      }
+      h2 {
+        color: #7de8f3;
+        font-size: 14px;
+        letter-spacing: 0.1em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>SURFACE: procedural encounter zones (v1)</h1>
+    <p>
+      The combat layer comes to the open overworld, Dragon Quest Smash/Grow style. The limitless
+      plane is seeded with hash-gated encounter ZONES (a pure function of cell + world seed, no
+      storage, only ever placed on walkable ground). Walking the grounded walker into an idle zone
+      SEALS it behind a hard energy-wall ring -- the camera punches, a wave of walker-rig enemies
+      (crimson-recast, red hostile chevrons) spawns inside, and both you and the pack are confined
+      to the arena until the wave falls. Clear it and the ring dissolves; that zone never re-arms.
+      One fight at a time. The placement / seal-clear lifecycle / hard-wall math is single-sourced
+      in src/space/encounterZones.js and locked by a 26-assertion harness (incl. a 10k-op state
+      stress). The auto-strike (nearest-target jabs + a ring-sweep finisher) is a PLACEHOLDER hook
+      the bench combat replaces next.
+    </p>
+    <h2>01 — THE SEAL: the energy-wall ring + the tagged hostile pack</h2>
+    <img src="01-the-seal.png" />
+    <h2>02 — MID-FIGHT: the finisher scatters the wave, the ring holds you in</h2>
+    <img src="02-mid-fight.png" />
+  </body>
+</html>

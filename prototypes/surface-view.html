@@ -235,6 +235,13 @@
         renderRoverShadow,
         roverRotate,
       } from './rover.js';
+      import {
+        zonesNear,
+        ZoneRuntime,
+        confineToArena,
+        ZONE_R_MIN,
+        ZONE_R_MAX,
+      } from '../src/space/encounterZones.js';
       // ─────────────────────────────────────────────────────────────────────
       // PLANET TRAVERSAL — limitless top-down plane. The world is chunked into
       // world-anchored tiles (seamless fbm + per-tile features), baked once and
@@ -257,54 +264,222 @@
           name: 'LUNAR',
           feature: 'craters',
           variants: [
-            { name: 'Regolith', ramp: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'], accent: '#c6c6ce' },
-            { name: 'Rust', ramp: ['#1a1410', '#352a22', '#54443a', '#7a6052', '#a4826c', '#cdaa90'], accent: '#cdaa90' },
-            { name: 'Basalt', ramp: ['#141418', '#26262e', '#3c3c46', '#565662', '#74747e', '#9a9aa2'], accent: '#9a9aa2' },
-            { name: 'Verdigris', tier: 'alien', ramp: ['#0e1a18', '#1c302c', '#2e4a44', '#447060', '#6a9a84', '#9accb0'], accent: '#9accb0' },
-            { name: 'Amethyst', tier: 'alien', ramp: ['#181426', '#2c2442', '#443a64', '#615488', '#897ab0', '#b8aad8'], accent: '#b8aad8' },
-            { name: 'Ember', tier: 'exotic', ramp: ['#1a0a0a', '#341412', '#56221c', '#82382a', '#b85a3c', '#e89060'], accent: '#ff9a50' },
-            { name: 'Bloom', tier: 'exotic', ramp: ['#1c0e1a', '#382034', '#5e3656', '#8a527e', '#b87aaa', '#e8aad6'], accent: '#ff9ae0' },
-            { name: 'Slate', ramp: ['#15171c', '#2a2e36', '#434a56', '#626c7c', '#8893a4', '#b4bece'], accent: '#b4bece' },
-            { name: 'Copper', tier: 'alien', ramp: ['#1c120a', '#341f12', '#56341c', '#82522a', '#b07e44', '#dcae6c'], accent: '#e8be78' },
-            { name: 'Mint', tier: 'alien', ramp: ['#141c18', '#26342c', '#3e5044', '#5c7060', '#869c84', '#bcd4b8'], accent: '#c8e8c0' },
-            { name: 'Aurora', tier: 'exotic', ramp: ['#10201c', '#1e3a36', '#345e58', '#56807c', '#88aaa0', '#c0d8cc'], accent: '#a0f0c0' },
-            { name: 'Goldleaf', tier: 'exotic', ramp: ['#1a1408', '#342812', '#5a4620', '#886c30', '#b89848', '#e8cc70'], accent: '#ffe080' },
+            {
+              name: 'Regolith',
+              ramp: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'],
+              accent: '#c6c6ce',
+            },
+            {
+              name: 'Rust',
+              ramp: ['#1a1410', '#352a22', '#54443a', '#7a6052', '#a4826c', '#cdaa90'],
+              accent: '#cdaa90',
+            },
+            {
+              name: 'Basalt',
+              ramp: ['#141418', '#26262e', '#3c3c46', '#565662', '#74747e', '#9a9aa2'],
+              accent: '#9a9aa2',
+            },
+            {
+              name: 'Verdigris',
+              tier: 'alien',
+              ramp: ['#0e1a18', '#1c302c', '#2e4a44', '#447060', '#6a9a84', '#9accb0'],
+              accent: '#9accb0',
+            },
+            {
+              name: 'Amethyst',
+              tier: 'alien',
+              ramp: ['#181426', '#2c2442', '#443a64', '#615488', '#897ab0', '#b8aad8'],
+              accent: '#b8aad8',
+            },
+            {
+              name: 'Ember',
+              tier: 'exotic',
+              ramp: ['#1a0a0a', '#341412', '#56221c', '#82382a', '#b85a3c', '#e89060'],
+              accent: '#ff9a50',
+            },
+            {
+              name: 'Bloom',
+              tier: 'exotic',
+              ramp: ['#1c0e1a', '#382034', '#5e3656', '#8a527e', '#b87aaa', '#e8aad6'],
+              accent: '#ff9ae0',
+            },
+            {
+              name: 'Slate',
+              ramp: ['#15171c', '#2a2e36', '#434a56', '#626c7c', '#8893a4', '#b4bece'],
+              accent: '#b4bece',
+            },
+            {
+              name: 'Copper',
+              tier: 'alien',
+              ramp: ['#1c120a', '#341f12', '#56341c', '#82522a', '#b07e44', '#dcae6c'],
+              accent: '#e8be78',
+            },
+            {
+              name: 'Mint',
+              tier: 'alien',
+              ramp: ['#141c18', '#26342c', '#3e5044', '#5c7060', '#869c84', '#bcd4b8'],
+              accent: '#c8e8c0',
+            },
+            {
+              name: 'Aurora',
+              tier: 'exotic',
+              ramp: ['#10201c', '#1e3a36', '#345e58', '#56807c', '#88aaa0', '#c0d8cc'],
+              accent: '#a0f0c0',
+            },
+            {
+              name: 'Goldleaf',
+              tier: 'exotic',
+              ramp: ['#1a1408', '#342812', '#5a4620', '#886c30', '#b89848', '#e8cc70'],
+              accent: '#ffe080',
+            },
           ],
         },
         {
           name: 'BARREN',
           feature: 'peaks',
           variants: [
-            { name: 'Ochre', ramp: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'], accent: '#cdb48c' },
-            { name: 'Red Mesa', ramp: ['#1c1008', '#3a1e12', '#5e3220', '#864c30', '#b06e44', '#d49460'], accent: '#d49460' },
-            { name: 'Pale Dust', ramp: ['#22201c', '#3c382f', '#5a5446', '#7e765f', '#a89c7e', '#d2c6a4'], accent: '#d2c6a4' },
-            { name: 'Jade', tier: 'alien', ramp: ['#0e1a10', '#1e3220', '#345434', '#4e7a4c', '#74a66e', '#a4d49a'], accent: '#a4d49a' },
-            { name: 'Cobalt', tier: 'alien', ramp: ['#0c1424', '#1a2848', '#2e4474', '#4868a4', '#7494d0', '#acc6f0'], accent: '#acc6f0' },
-            { name: 'Coral', tier: 'exotic', ramp: ['#1e0e12', '#3c1c26', '#62303e', '#90505a', '#c0807e', '#ecb6a4'], accent: '#ff9e88' },
-            { name: 'Void', tier: 'exotic', ramp: ['#0a0812', '#161024', '#281e44', '#42386e', '#6a5ca0', '#a898e0'], accent: '#c0a8ff' },
-            { name: 'Sienna', ramp: ['#1a1008', '#321e10', '#52341c', '#7a5230', '#a87a48', '#d0a468'], accent: '#d0a468' },
-            { name: 'Teal Ridge', tier: 'alien', ramp: ['#0c1a18', '#193230', '#2c504c', '#477470', '#6f9e98', '#a0ccc4'], accent: '#a0ccc4' },
-            { name: 'Plum', tier: 'alien', ramp: ['#160e16', '#2c1e2e', '#48344a', '#664e68', '#8a7088', '#b4a0b0'], accent: '#c8a8c0' },
-            { name: 'Neon Sand', tier: 'exotic', ramp: ['#16160a', '#2c2c10', '#4c4c1c', '#72702a', '#a0a040', '#d8d860'], accent: '#f0ff40' },
-            { name: 'Frostfire', tier: 'exotic', ramp: ['#101822', '#1e3040', '#345266', '#587a88', '#88aaae', '#c0dcd8'], accent: '#ff60c0' },
+            {
+              name: 'Ochre',
+              ramp: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'],
+              accent: '#cdb48c',
+            },
+            {
+              name: 'Red Mesa',
+              ramp: ['#1c1008', '#3a1e12', '#5e3220', '#864c30', '#b06e44', '#d49460'],
+              accent: '#d49460',
+            },
+            {
+              name: 'Pale Dust',
+              ramp: ['#22201c', '#3c382f', '#5a5446', '#7e765f', '#a89c7e', '#d2c6a4'],
+              accent: '#d2c6a4',
+            },
+            {
+              name: 'Jade',
+              tier: 'alien',
+              ramp: ['#0e1a10', '#1e3220', '#345434', '#4e7a4c', '#74a66e', '#a4d49a'],
+              accent: '#a4d49a',
+            },
+            {
+              name: 'Cobalt',
+              tier: 'alien',
+              ramp: ['#0c1424', '#1a2848', '#2e4474', '#4868a4', '#7494d0', '#acc6f0'],
+              accent: '#acc6f0',
+            },
+            {
+              name: 'Coral',
+              tier: 'exotic',
+              ramp: ['#1e0e12', '#3c1c26', '#62303e', '#90505a', '#c0807e', '#ecb6a4'],
+              accent: '#ff9e88',
+            },
+            {
+              name: 'Void',
+              tier: 'exotic',
+              ramp: ['#0a0812', '#161024', '#281e44', '#42386e', '#6a5ca0', '#a898e0'],
+              accent: '#c0a8ff',
+            },
+            {
+              name: 'Sienna',
+              ramp: ['#1a1008', '#321e10', '#52341c', '#7a5230', '#a87a48', '#d0a468'],
+              accent: '#d0a468',
+            },
+            {
+              name: 'Teal Ridge',
+              tier: 'alien',
+              ramp: ['#0c1a18', '#193230', '#2c504c', '#477470', '#6f9e98', '#a0ccc4'],
+              accent: '#a0ccc4',
+            },
+            {
+              name: 'Plum',
+              tier: 'alien',
+              ramp: ['#160e16', '#2c1e2e', '#48344a', '#664e68', '#8a7088', '#b4a0b0'],
+              accent: '#c8a8c0',
+            },
+            {
+              name: 'Neon Sand',
+              tier: 'exotic',
+              ramp: ['#16160a', '#2c2c10', '#4c4c1c', '#72702a', '#a0a040', '#d8d860'],
+              accent: '#f0ff40',
+            },
+            {
+              name: 'Frostfire',
+              tier: 'exotic',
+              ramp: ['#101822', '#1e3040', '#345266', '#587a88', '#88aaae', '#c0dcd8'],
+              accent: '#ff60c0',
+            },
           ],
         },
         {
           name: 'ICE',
           feature: 'ice',
           variants: [
-            { name: 'Glacier', ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'], accent: '#e6f2f6' },
-            { name: 'Methane', ramp: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'], accent: '#e0eefa' },
-            { name: 'Rime Grey', ramp: ['#20262a', '#384248', '#56666c', '#7a8a90', '#a4b4ba', '#dde8ec'], accent: '#dde8ec' },
-            { name: 'Amethyst', tier: 'alien', ramp: ['#1a1a36', '#2e2c58', '#48487e', '#6868a8', '#9494ce', '#d0d0f0'], accent: '#e0e0fa' },
-            { name: 'Jade', tier: 'alien', ramp: ['#142a2a', '#244a46', '#3a706a', '#589690', '#88c2ba', '#caeee8'], accent: '#e0faf4' },
-            { name: 'Rose', tier: 'exotic', ramp: ['#2a1626', '#4a2842', '#704066', '#9c6090', '#ca90bc', '#f0cae4'], accent: '#fae0f0' },
-            { name: 'Spectral', tier: 'exotic', ramp: ['#10202c', '#1c3c50', '#2c6478', '#3c96a0', '#70cccc', '#c0f6f0'], accent: '#60ffe0' },
-            { name: 'Frostbite', ramp: ['#101c2a', '#1e3650', '#305676', '#507aa0', '#7ea2c4', '#bcd8ec'], accent: '#cce4f8' },
-            { name: 'Citrine', tier: 'alien', ramp: ['#26221a', '#403828', '#605638', '#86784e', '#b0a06c', '#e0d49a'], accent: '#f0e4b0' },
-            { name: 'Verdant', tier: 'alien', ramp: ['#142824', '#26463e', '#3c6c60', '#5c9484', '#8cc0ae', '#cae8da'], accent: '#dcf4e4' },
-            { name: 'Prism', tier: 'exotic', ramp: ['#16182c', '#283050', '#3e5a7c', '#6a78b0', '#a890c8', '#e8c0e0'], accent: '#80f0ff' },
-            { name: 'Ultraviolet', tier: 'exotic', ramp: ['#160a26', '#2a1648', '#442a72', '#62489c', '#8a72c4', '#bcaae8'], accent: '#c060ff' },
+            {
+              name: 'Glacier',
+              ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'],
+              accent: '#e6f2f6',
+            },
+            {
+              name: 'Methane',
+              ramp: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'],
+              accent: '#e0eefa',
+            },
+            {
+              name: 'Rime Grey',
+              ramp: ['#20262a', '#384248', '#56666c', '#7a8a90', '#a4b4ba', '#dde8ec'],
+              accent: '#dde8ec',
+            },
+            {
+              name: 'Amethyst',
+              tier: 'alien',
+              ramp: ['#1a1a36', '#2e2c58', '#48487e', '#6868a8', '#9494ce', '#d0d0f0'],
+              accent: '#e0e0fa',
+            },
+            {
+              name: 'Jade',
+              tier: 'alien',
+              ramp: ['#142a2a', '#244a46', '#3a706a', '#589690', '#88c2ba', '#caeee8'],
+              accent: '#e0faf4',
+            },
+            {
+              name: 'Rose',
+              tier: 'exotic',
+              ramp: ['#2a1626', '#4a2842', '#704066', '#9c6090', '#ca90bc', '#f0cae4'],
+              accent: '#fae0f0',
+            },
+            {
+              name: 'Spectral',
+              tier: 'exotic',
+              ramp: ['#10202c', '#1c3c50', '#2c6478', '#3c96a0', '#70cccc', '#c0f6f0'],
+              accent: '#60ffe0',
+            },
+            {
+              name: 'Frostbite',
+              ramp: ['#101c2a', '#1e3650', '#305676', '#507aa0', '#7ea2c4', '#bcd8ec'],
+              accent: '#cce4f8',
+            },
+            {
+              name: 'Citrine',
+              tier: 'alien',
+              ramp: ['#26221a', '#403828', '#605638', '#86784e', '#b0a06c', '#e0d49a'],
+              accent: '#f0e4b0',
+            },
+            {
+              name: 'Verdant',
+              tier: 'alien',
+              ramp: ['#142824', '#26463e', '#3c6c60', '#5c9484', '#8cc0ae', '#cae8da'],
+              accent: '#dcf4e4',
+            },
+            {
+              name: 'Prism',
+              tier: 'exotic',
+              ramp: ['#16182c', '#283050', '#3e5a7c', '#6a78b0', '#a890c8', '#e8c0e0'],
+              accent: '#80f0ff',
+            },
+            {
+              name: 'Ultraviolet',
+              tier: 'exotic',
+              ramp: ['#160a26', '#2a1648', '#442a72', '#62489c', '#8a72c4', '#bcaae8'],
+              accent: '#c060ff',
+            },
           ],
         },
         {
@@ -312,17 +487,90 @@
           feature: 'lava',
           emissive: true,
           variants: [
-            { name: 'Molten', ramp: ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'], accent: '#ff7a28', lavaBase: '#280c08', lavaHot: '#ffa235' },
-            { name: 'Blue Hot', ramp: ['#0a0a10', '#161622', '#242436', '#36364c', '#4a4a64', '#62627e'], accent: '#4aa0ff', lavaBase: '#0a1024', lavaHot: '#cfe6ff' },
-            { name: 'Sulfur', ramp: ['#100e06', '#221e10', '#3a341c', '#564c2c', '#74683c', '#948650'], accent: '#e0d040', lavaBase: '#241c06', lavaHot: '#f4e466' },
-            { name: 'Verdant', tier: 'alien', ramp: ['#0a0c08', '#161c12', '#28301e', '#3e482e', '#586440', '#788654'], accent: '#80ff40', lavaBase: '#0a1c06', lavaHot: '#aaff50' },
-            { name: 'Violet', tier: 'alien', ramp: ['#0c0a10', '#1a1622', '#2c2638', '#443a54', '#5e5274', '#7c6e98'], accent: '#c060ff', lavaBase: '#1a0a24', lavaHot: '#d080ff' },
-            { name: 'Plasma', tier: 'exotic', ramp: ['#0a1418', '#142a30', '#22444c', '#346068', '#508488', '#74acac'], accent: '#ff40c0', lavaBase: '#240a1c', lavaHot: '#ff70e0' },
-            { name: 'Toxic', tier: 'exotic', ramp: ['#0c1006', '#1a220e', '#2e3a18', '#465824', '#647c34', '#88a448'], accent: '#c0ff20', lavaBase: '#1c2406', lavaHot: '#e0ff40' },
-            { name: 'Ashen', ramp: ['#0c0c0e', '#1a1a1e', '#2c2c30', '#444448', '#5e5e62', '#7a7a7e'], accent: '#e85030', lavaBase: '#200606', lavaHot: '#e04020' },
-            { name: 'Cyan Flow', tier: 'alien', ramp: ['#08100e', '#12201e', '#203432', '#344c48', '#4c6862', '#688680'], accent: '#40e0d0', lavaBase: '#06201c', lavaHot: '#60f0e0' },
-            { name: 'Rose Magma', tier: 'alien', ramp: ['#100a0c', '#221619', '#382428', '#523840', '#6e525c', '#8a7078'], accent: '#ff6080', lavaBase: '#240810', lavaHot: '#ff90a8' },
-            { name: 'Void Fire', tier: 'exotic', ramp: ['#0a0810', '#15121f', '#221e30', '#322c44', '#443c58', '#564e6c'], accent: '#a040ff', lavaBase: '#160628', lavaHot: '#c080ff' },
+            {
+              name: 'Molten',
+              ramp: ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'],
+              accent: '#ff7a28',
+              lavaBase: '#280c08',
+              lavaHot: '#ffa235',
+            },
+            {
+              name: 'Blue Hot',
+              ramp: ['#0a0a10', '#161622', '#242436', '#36364c', '#4a4a64', '#62627e'],
+              accent: '#4aa0ff',
+              lavaBase: '#0a1024',
+              lavaHot: '#cfe6ff',
+            },
+            {
+              name: 'Sulfur',
+              ramp: ['#100e06', '#221e10', '#3a341c', '#564c2c', '#74683c', '#948650'],
+              accent: '#e0d040',
+              lavaBase: '#241c06',
+              lavaHot: '#f4e466',
+            },
+            {
+              name: 'Verdant',
+              tier: 'alien',
+              ramp: ['#0a0c08', '#161c12', '#28301e', '#3e482e', '#586440', '#788654'],
+              accent: '#80ff40',
+              lavaBase: '#0a1c06',
+              lavaHot: '#aaff50',
+            },
+            {
+              name: 'Violet',
+              tier: 'alien',
+              ramp: ['#0c0a10', '#1a1622', '#2c2638', '#443a54', '#5e5274', '#7c6e98'],
+              accent: '#c060ff',
+              lavaBase: '#1a0a24',
+              lavaHot: '#d080ff',
+            },
+            {
+              name: 'Plasma',
+              tier: 'exotic',
+              ramp: ['#0a1418', '#142a30', '#22444c', '#346068', '#508488', '#74acac'],
+              accent: '#ff40c0',
+              lavaBase: '#240a1c',
+              lavaHot: '#ff70e0',
+            },
+            {
+              name: 'Toxic',
+              tier: 'exotic',
+              ramp: ['#0c1006', '#1a220e', '#2e3a18', '#465824', '#647c34', '#88a448'],
+              accent: '#c0ff20',
+              lavaBase: '#1c2406',
+              lavaHot: '#e0ff40',
+            },
+            {
+              name: 'Ashen',
+              ramp: ['#0c0c0e', '#1a1a1e', '#2c2c30', '#444448', '#5e5e62', '#7a7a7e'],
+              accent: '#e85030',
+              lavaBase: '#200606',
+              lavaHot: '#e04020',
+            },
+            {
+              name: 'Cyan Flow',
+              tier: 'alien',
+              ramp: ['#08100e', '#12201e', '#203432', '#344c48', '#4c6862', '#688680'],
+              accent: '#40e0d0',
+              lavaBase: '#06201c',
+              lavaHot: '#60f0e0',
+            },
+            {
+              name: 'Rose Magma',
+              tier: 'alien',
+              ramp: ['#100a0c', '#221619', '#382428', '#523840', '#6e525c', '#8a7078'],
+              accent: '#ff6080',
+              lavaBase: '#240810',
+              lavaHot: '#ff90a8',
+            },
+            {
+              name: 'Void Fire',
+              tier: 'exotic',
+              ramp: ['#0a0810', '#15121f', '#221e30', '#322c44', '#443c58', '#564e6c'],
+              accent: '#a040ff',
+              lavaBase: '#160628',
+              lavaHot: '#c080ff',
+            },
           ],
         },
         {
@@ -572,6 +820,46 @@
       flameBuf.width = 28;
       flameBuf.height = 34;
       const flCtx = flameBuf.getContext('2d');
+      // ── ENCOUNTER ZONES: procedural combat arenas (Smash/Grow boxing) ──
+      // Walking into an idle zone SEALS it behind a hard energy-wall ring; a
+      // wave of walker-rig enemies spawns; clearing the wave lifts the ring.
+      // The math (placement, seal/clear, the wall) lives in encounterZones.js;
+      // this scope owns the live fight + render.
+      const ZONE_CELL = 320; // world units per zone cell
+      const zoneRt = new ZoneRuntime();
+      let arena = null; // the live sealed arena { x, y, radius, key, sealT }
+      const enemies = []; // { x, y, vx, vy, heading, walkPh, hp, hitT, dead, deadT }
+      const ENEMY_HP = 60;
+      const ENEMY_R = 6; // body radius for contact + separation
+      const enemyBuf = document.createElement('canvas'); // shared blit target
+      enemyBuf.width = 48;
+      enemyBuf.height = 42;
+      const enemyShadowBuf = document.createElement('canvas');
+      enemyShadowBuf.width = 120;
+      enemyShadowBuf.height = 90;
+      const enShCtx = enemyShadowBuf.getContext('2d');
+      const ENEMY_PAL = (() => {
+        // makePalette only ships ALLIANCE (blue); derive a hostile CRIMSON by
+        // swapping the blue identity channels for red. A real palette object,
+        // so the enemy lights and shades correctly like any other build.
+        const p = makePalette('ALLIANCE');
+        const e = {};
+        for (const k in p) e[k] = p[k].slice();
+        const red = {
+          hullB: [168, 44, 46],
+          hullD: [96, 24, 28],
+          bodyS: [168, 44, 46],
+          bodyD: [96, 24, 28],
+          deck: [168, 44, 46],
+          glass: [212, 150, 120],
+          light: [255, 180, 150],
+        };
+        for (const k in red) if (e[k]) e[k] = red[k];
+        return e;
+      })();
+      let arenaPlayerHP = 100; // first-pass survivability (HUD/feedback come later)
+      let strikeClock = 0,
+        strikeStep = 0; // SMASH/GROW auto-strike cadence (placeholder combat hook)
       const ROVER_SCALE = 1.15, // slight zoom on the machine (Mac's call); sprite, shadow, and
         // lamp glows all key off this. Buffer headroom verified: tall bot, folded diagonal, and
         // the air-flared fists all stay inside the 48x42 sprite buffer at 1.15.
@@ -1102,7 +1390,9 @@
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
         if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
-        if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
+        if (craterAmt > 0)
+          z +=
+            (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
         if (tempAmt > 0) z += temperateField(wx, wy);
         return z;
@@ -1111,7 +1401,9 @@
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
         if (iceAmt > 0) z += iceField(wx, wy) * iceAmt;
-        if (craterAmt > 0) z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
+        if (craterAmt > 0)
+          z +=
+            (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
         if (tempAmt > 0) z += temperateField(wx, wy);
         return z;
@@ -1266,11 +1558,41 @@
         LUNAR: {
           groups: [
             // boulder clusters: a few large rounded blocks together (craggy dome columns)
-            { kind: 'boulder', cs: 280, chance: 0.5, nMin: 2, nMax: 6, spread: 34, sMin: 5.0, sMax: 13.0, slopeGate: true },
+            {
+              kind: 'boulder',
+              cs: 280,
+              chance: 0.5,
+              nMin: 2,
+              nMax: 6,
+              spread: 34,
+              sMin: 5.0,
+              sMax: 13.0,
+              slopeGate: true,
+            },
             // rock/debris fields: dense scatters of small fragments
-            { kind: 'rock', cs: 130, chance: 0.6, nMin: 4, nMax: 10, spread: 34, sMin: 1.8, sMax: 4.4, slopeGate: false },
+            {
+              kind: 'rock',
+              cs: 130,
+              chance: 0.6,
+              nMin: 4,
+              nMax: 10,
+              spread: 34,
+              sMin: 1.8,
+              sMax: 4.4,
+              slopeGate: false,
+            },
             // anomalous mineral fauna: rare crystalline growths, accent-coloured, faintly luminous
-            { kind: 'crystal', cs: 760, chance: 0.13, nMin: 3, nMax: 7, spread: 20, sMin: 3.5, sMax: 8.0, slopeGate: true },
+            {
+              kind: 'crystal',
+              cs: 760,
+              chance: 0.13,
+              nMin: 3,
+              nMax: 7,
+              spread: 20,
+              sMin: 3.5,
+              sMax: 8.0,
+              slopeGate: true,
+            },
           ],
         },
       };
@@ -1339,7 +1661,10 @@
               (lavaAmt > 0 ? volcanoField(wx, wy) : 0) +
               (tempAmt > 0 ? temperateField(wx, wy) : 0) +
               rvH;
-            const cv = craterAmt > 0 ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy) : 0;
+            const cv =
+              craterAmt > 0
+                ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)
+                : 0;
             const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
             const wz = baseZ + cvEff;
             // TEMPERATE water: below sea level the visible surface is the flat water plane, not the
@@ -1456,7 +1781,8 @@
                     cg -= edge * 11;
                     cb -= edge * 9;
                     // the fissure also casts a faint warm light onto the surrounding basalt
-                    if (crack > 0.12) lavaSpill = Math.max(lavaSpill, ss(0.12, 0.9, crack) * flat * 0.6);
+                    if (crack > 0.12)
+                      lavaSpill = Math.max(lavaSpill, ss(0.12, 0.9, crack) * flat * 0.6);
                   }
                 }
               }
@@ -1690,10 +2016,13 @@
                 if (ihash(cx, cy, seedR + gi * 17) > g.chance) continue;
                 const ccx = (cx + 0.2 + 0.6 * ihash(cx * 3 + 1, cy, seedR + gi)) * g.cs;
                 const ccy = (cy + 0.2 + 0.6 * ihash(cx, cy * 3 + 1, seedR + gi)) * g.cs;
-                const n = g.nMin + Math.floor((g.nMax - g.nMin + 0.99) * ihash(cx, cy, seedR + gi + 5));
+                const n =
+                  g.nMin + Math.floor((g.nMax - g.nMin + 0.99) * ihash(cx, cy, seedR + gi + 5));
                 for (let mi = 0; mi < n; mi++) {
-                  const mx = ccx + (ihash(cx * 5 + mi, cy * 7 - mi, seedR + 3) - 0.5) * 2 * g.spread;
-                  const my = ccy + (ihash(cx * 7 - mi, cy * 5 + mi, seedR + 9) - 0.5) * 2 * g.spread;
+                  const mx =
+                    ccx + (ihash(cx * 5 + mi, cy * 7 - mi, seedR + 3) - 0.5) * 2 * g.spread;
+                  const my =
+                    ccy + (ihash(cx * 7 - mi, cy * 5 + mi, seedR + 9) - 0.5) * 2 * g.spread;
                   const relY = my - cam.y;
                   if (relY < FARr + 4 || relY > NEARr - 2) continue;
                   const hSz = ihash(cx * 11 + mi, cy * 13 + mi, seedR + 13);
@@ -1704,7 +2033,8 @@
                   // craters stay untouched: no scatter in bowls OR on rims (gate on the crater
                   // fields' own contribution, not a slope guess)
                   if (craterAmt > 0) {
-                    const cvS = craterField(mx, my) + megaCraterField(mx, my) + giantCraterField(mx, my);
+                    const cvS =
+                      craterField(mx, my) + megaCraterField(mx, my) + giantCraterField(mx, my);
                     if (cvS < -0.3 || cvS > 0.3) continue;
                   }
                   if (g.slopeGate && Math.abs(elevAt(mx + 3, my) - gz) > 2.6) continue; // flats only
@@ -1715,7 +2045,10 @@
                   const hz = s * (g.kind === 'crystal' ? 1.6 : g.kind === 'boulder' ? 1.1 : 0.55);
                   const hPx = Math.max(1, Math.round(hz * HS));
                   // colours: ramp-derived so they follow the colour variant; crystals use the accent
-                  let litA, shA, tip = null, keepNight = 0;
+                  let litA,
+                    shA,
+                    tip = null,
+                    keepNight = 0;
                   if (g.kind === 'boulder') {
                     litA = ramp[5];
                     shA = ramp[1];
@@ -1732,7 +2065,8 @@
                     litF = (shR + (ltR - shR) * 0.85) * bLit,
                     shF = (shR + (ltR - shR) * 0.3) * bLit;
                   // soft contact shadow on the anti-sun side
-                  terCtx.fillStyle = 'rgba(' + ramp[0][0] + ',' + ramp[0][1] + ',' + ramp[0][2] + ',0.45)';
+                  terCtx.fillStyle =
+                    'rgba(' + ramp[0][0] + ',' + ramp[0][1] + ',' + ramp[0][2] + ',0.45)';
                   terCtx.fillRect(sxC - (wPx >> 1) + (sunRight ? -1 : 1), baseY - 1, wPx, 1);
                   for (let rx = 0; rx < wPx; rx++) {
                     const tx = sxC - (wPx >> 1) + rx;
@@ -1763,11 +2097,19 @@
                     terCtx.fillRect(tx, yTop, 1, colH);
                     if (colH > 2) {
                       // grounded: a dark base row seats the element on the surface
-                      terCtx.fillStyle = 'rgb(' + ((R * 0.55) | 0) + ',' + ((G * 0.55) | 0) + ',' + ((B * 0.55) | 0) + ')';
+                      terCtx.fillStyle =
+                        'rgb(' +
+                        ((R * 0.55) | 0) +
+                        ',' +
+                        ((G * 0.55) | 0) +
+                        ',' +
+                        ((B * 0.55) | 0) +
+                        ')';
                       terCtx.fillRect(tx, baseY - 1, 1, 1);
                     }
                     if (tip && colH > 1) {
-                      terCtx.fillStyle = 'rgb(' + (tip[0] | 0) + ',' + (tip[1] | 0) + ',' + (tip[2] | 0) + ')';
+                      terCtx.fillStyle =
+                        'rgb(' + (tip[0] | 0) + ',' + (tip[1] | 0) + ',' + (tip[2] | 0) + ')';
                       terCtx.fillRect(tx, yTop, 1, 1);
                     } else if (litSide && colH > 2) {
                       // sun-kissed crown pixel on the lit half
@@ -2241,13 +2583,16 @@
             // slowly past it -- the ship no longer rides every crater bowl below
             if (buggy.flightFloor == null) buggy.flightFloor = rawFloor;
             buggy.flightFloor +=
-              (rawFloor - buggy.flightFloor) * Math.min(1, dt * (rawFloor > buggy.flightFloor ? 2.6 : 0.8));
+              (rawFloor - buggy.flightFloor) *
+              Math.min(1, dt * (rawFloor > buggy.flightFloor ? 2.6 : 0.8));
             const floorZ = buggy.flightFloor;
             const hovTgt = 30 + Math.min(45, speed * 0.28); // REAL altitude: ~30 idle, ~75 at cruise
             buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
             const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
             const zTgt = floorZ + buggy.hoverZ + hovBob;
-            buggy.climbS = (buggy.climbS || 0) + ((zTgt - buggy.z) * 0.045 - (buggy.climbS || 0)) * Math.min(1, dt * 4);
+            buggy.climbS =
+              (buggy.climbS || 0) +
+              ((zTgt - buggy.z) * 0.045 - (buggy.climbS || 0)) * Math.min(1, dt * 4);
             buggy.z += (zTgt - buggy.z) * Math.min(1, dt * 3.2);
             buggy.vz = 0;
           } else {
@@ -2284,7 +2629,7 @@
         }
         // ship exhaust trail: hard thrust streams embers aft from the nozzles
         if (shipLock && speed > 30 && Math.random() < Math.min(1, speed / 140)) {
-          const ni = ((Math.random() * 3) | 0);
+          const ni = (Math.random() * 3) | 0;
           const nz = shipPose.nozzles[ni] || [-16, 0, 3];
           const er = roverRotate({ heading: buggy.heading, pitch: 0, roll: 0 }, nz[0], nz[1], 0);
           dust.push({
@@ -2307,7 +2652,8 @@
         // ship trims: gear deploys below taxi speed; banking leans into the turn rate
         buggy.gearS += ((shipLock && speed > 8 ? 0 : 1) - buggy.gearS) * Math.min(1, dt * 3);
         {
-          let dh = buggy.heading - (buggy.prevHeadingS != null ? buggy.prevHeadingS : buggy.heading);
+          let dh =
+            buggy.heading - (buggy.prevHeadingS != null ? buggy.prevHeadingS : buggy.heading);
           if (dh > Math.PI) dh -= Math.PI * 2;
           else if (dh < -Math.PI) dh += Math.PI * 2;
           // bank keys on the stick's DIRECTION relative to the heading -- normalized out of the
@@ -2325,7 +2671,8 @@
           if (shipLock) {
             const jm = Math.hypot(joy.x, joy.y);
             if (jm > 0.12) {
-              const latDir = (-Math.sin(buggy.heading) * joy.x + Math.cos(buggy.heading) * joy.y) / jm;
+              const latDir =
+                (-Math.sin(buggy.heading) * joy.x + Math.cos(buggy.heading) * joy.y) / jm;
               // sign: Mac's device call -- the lean was inverted; negated at the source so the
               // screen tilt, 3D roll, and elevons all flip together
               if (Math.abs(latDir) > 0.06) bankTgt = -Math.max(-0.6, Math.min(0.6, latDir * 3.2));
@@ -2336,7 +2683,9 @@
         }
         // ── jump boosters: ember jets on the ascent, RETRO-BURN braking near the ground ──
         const retroFire =
-          walker && buggy.air && buggy.vz < -11 && buggy.z - gz < 16 ? Math.min(1, (-buggy.vz - 8) / 16) : 0;
+          walker && buggy.air && buggy.vz < -11 && buggy.z - gz < 16
+            ? Math.min(1, (-buggy.vz - 8) / 16)
+            : 0;
         const boostFire = walker && buggy.air && (buggy.vz > -4 || retroFire > 0);
         buggy.boostHeat = boostFire ? 1 : Math.max(0, buggy.boostHeat - dt * 2.0);
         if (boostFire) {
@@ -2366,7 +2715,8 @@
         }
         const tPitch = buggy.air ? buggy.pitch * 0.9 : (meanFront - meanRear) * PITCHG;
         const tRoll = buggy.air ? buggy.roll * 0.9 : (meanLeft - meanRight) * ROLLG;
-        buggy.pitch += ((shipLock ? 0 : tPitch) - buggy.pitch) * Math.min(1, dt * (shipLock ? 4 : 10));
+        buggy.pitch +=
+          ((shipLock ? 0 : tPitch) - buggy.pitch) * Math.min(1, dt * (shipLock ? 4 : 10));
         buggy.roll += ((shipLock ? 0 : tRoll) - buggy.roll) * Math.min(1, dt * (shipLock ? 4 : 10));
         for (let i = 0; i < 6; i++) {
           const res = buggy.air
@@ -2425,7 +2775,8 @@
             const sideF = Math.floor(buggy.walkPh / Math.PI) % 2 === 0 ? 1 : -1;
             const fpx = buggy.x + chh * 2 - shh * 2.9 * sideF;
             const fpy = buggy.y + shh * 2 + chh * 2.9 * sideF;
-            if (!waterContact && !lavaContact) tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t });
+            if (!waterContact && !lavaContact)
+              tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t });
             if (tracks.length > 1400) tracks.shift();
             camBobV += (2.6 + 1.6 * runK) * Math.min(1, speed / 40); // each stride PLANTS; sprint hits harder
             camShakeAmp = Math.min(2.0, camShakeAmp + 0.55 + 0.55 * runK); // slight screen shake per step
@@ -2457,7 +2808,14 @@
         } else {
           buggy.wasAir = true;
         }
-        if (!buggy.air && !walker && buggy.morphS < 0.05 && !waterContact && speed > 20 && Math.random() < (speed / 210) * surf.dustAmt) {
+        if (
+          !buggy.air &&
+          !walker &&
+          buggy.morphS < 0.05 &&
+          !waterContact &&
+          speed > 20 &&
+          Math.random() < (speed / 210) * surf.dustAmt
+        ) {
           const chh = Math.cos(buggy.heading),
             shh = Math.sin(buggy.heading);
           const side = Math.random() < 0.5 ? 1 : -1;
@@ -2483,7 +2841,15 @@
           if (dust.length > 170) dust.splice(0, dust.length - 170);
         }
         // wheel-spin kick: hard throttle from low speed throws extra dirt from the rear
-        if (!buggy.air && !walker && buggy.morphS < 0.05 && !waterContact && (joy.x || joy.y) && speed < 70 && buggy.accSm > 55) {
+        if (
+          !buggy.air &&
+          !walker &&
+          buggy.morphS < 0.05 &&
+          !waterContact &&
+          (joy.x || joy.y) &&
+          speed < 70 &&
+          buggy.accSm > 55
+        ) {
           const chh2 = Math.cos(buggy.heading),
             shh2 = Math.sin(buggy.heading);
           const spin = Math.min(1, buggy.accSm / 180);
@@ -2587,6 +2953,169 @@
         cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
         cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
 
+        // ── ENCOUNTERS: scan, seal, fight, clear ──
+        // Only the grounded WALKER form fights (not the rover or in flight).
+        const canFight = buggy.form === 1 && buggy.morph > 0.9 && buggy.morphS < 0.1 && !buggy.air;
+        if (canFight && !arena) {
+          // walkable gate: fightable ground is above the waterline and not a
+          // brutal slope (sample a small cross to reject cliff faces)
+          const walkable = (x, y) => {
+            const z = elevAt(x, y);
+            if (tempAmt > 0 && z < WATER_LVL + 2) return false;
+            const gx = elevAt(x + 6, y) - elevAt(x - 6, y);
+            const gy = elevAt(x, y + 6) - elevAt(x, y - 6);
+            return Math.hypot(gx, gy) < 10;
+          };
+          const near = zonesNear(buggy.x, buggy.y, ZONE_CELL, SEED, walkable, 1);
+          const sealed = zoneRt.tryEnter(buggy.x, buggy.y, near);
+          if (sealed) {
+            arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
+            camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
+            // spawn the wave on a ring inside the wall, on walkable tiles
+            enemies.length = 0;
+            for (let n = 0; n < sealed.wave; n++) {
+              const a = (n / sealed.wave) * 6.283 + hash(sealed.ci, sealed.cj, n) * 0.6;
+              const rr = sealed.radius * (0.45 + 0.4 * hash(sealed.cj, sealed.ci, n + 7));
+              const ex = sealed.x + Math.cos(a) * rr;
+              const ey = sealed.y + Math.sin(a) * rr;
+              enemies.push({
+                x: ex,
+                y: ey,
+                vx: 0,
+                vy: 0,
+                heading: Math.atan2(sealed.y - ey, sealed.x - ex),
+                walkPh: Math.random() * 6.283,
+                hp: ENEMY_HP,
+                hitT: 0,
+                dead: false,
+                deadT: 0,
+              });
+            }
+          }
+        }
+        if (arena) {
+          arena.sealT += dt;
+          // enemies: approach the player, separate from each other, contact-bite
+          let alive = 0;
+          for (const e of enemies) {
+            if (e.dead) {
+              e.deadT += dt;
+              continue;
+            }
+            alive++;
+            const dx = buggy.x - e.x,
+              dy = buggy.y - e.y;
+            const d = Math.hypot(dx, dy) || 1e-4;
+            const ENEMY_SPD = 26;
+            let mvx = (dx / d) * ENEMY_SPD,
+              mvy = (dy / d) * ENEMY_SPD;
+            // separation: push off neighbours so the pack fans, never stacks
+            for (const o of enemies) {
+              if (o === e || o.dead) continue;
+              const ox = e.x - o.x,
+                oy = e.y - o.y;
+              const od = Math.hypot(ox, oy);
+              if (od > 1e-4 && od < ENEMY_R * 2.4) {
+                mvx += (ox / od) * (ENEMY_R * 2.4 - od) * 6;
+                mvy += (oy / od) * (ENEMY_R * 2.4 - od) * 6;
+              }
+            }
+            // hold at melee range (don't pile onto the player's exact pixel)
+            if (d < ENEMY_R + 7) {
+              mvx *= 0.15;
+              mvy *= 0.15;
+              if (e.hitCd == null || e.hitCd <= 0) {
+                arenaPlayerHP = Math.max(0, arenaPlayerHP - 6);
+                camShakeAmp = Math.min(4, camShakeAmp + 0.9);
+                e.hitCd = 0.8; // contact-bite cadence
+              }
+            }
+            if (e.hitCd > 0) e.hitCd -= dt;
+            e.vx += (mvx - e.vx) * Math.min(1, dt * 8);
+            e.vy += (mvy - e.vy) * Math.min(1, dt * 8);
+            // keep enemies inside the wall too (they can't leak out)
+            const cf = confineToArena(
+              e.x + e.vx * dt,
+              e.y + e.vy * dt,
+              arena.x,
+              arena.y,
+              arena.radius,
+              ENEMY_R,
+            );
+            e.x = cf.x;
+            e.y = cf.y;
+            const sp = Math.hypot(e.vx, e.vy);
+            if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
+            e.walkPh += (sp / 30) * dt * 9;
+            if (e.hitT > 0) e.hitT -= dt;
+          }
+          // SMASH/GROW auto-strike: a three-beat string. The two light jabs
+          // hit only the NEAREST enemy in the strike ring; the third beat is
+          // the FINISHER -- a full-ring sweep with a hard knockback (the move
+          // that scatters the pack). This is the placeholder hook the bench
+          // combat replaces; pacing is tuned for a real ~8s encounter.
+          strikeClock = (strikeClock || 0) + dt;
+          const STRIKE_EVERY = 0.42;
+          const STRIKE_R = 18;
+          if (strikeClock >= STRIKE_EVERY) {
+            strikeClock = 0;
+            strikeStep = ((strikeStep || 0) + 1) % 3;
+            const heavy = strikeStep === 2; // the finisher beat
+            const inRange = enemies.filter((e) => {
+              if (e.dead) return false;
+              const dx = e.x - buggy.x,
+                dy = e.y - buggy.y;
+              return Math.hypot(dx, dy) <= STRIKE_R + ENEMY_R;
+            });
+            // light: just the nearest target. heavy: the whole ring.
+            let targets = inRange;
+            if (!heavy && inRange.length) {
+              inRange.sort(
+                (a, b) =>
+                  (a.x - buggy.x) ** 2 +
+                  (a.y - buggy.y) ** 2 -
+                  ((b.x - buggy.x) ** 2 + (b.y - buggy.y) ** 2),
+              );
+              targets = [inRange[0]];
+            }
+            const dmg = heavy ? 26 : 14;
+            let landed = false;
+            for (const e of targets) {
+              const dx = e.x - buggy.x,
+                dy = e.y - buggy.y;
+              const d = Math.hypot(dx, dy) || 1;
+              e.hp -= dmg;
+              e.hitT = 0.18;
+              const k = (heavy ? 42 : 14) / d;
+              e.vx += dx * k;
+              e.vy += dy * k;
+              landed = true;
+              if (e.hp <= 0) {
+                e.dead = true;
+                e.deadT = 0;
+              }
+            }
+            if (landed) camShakeAmp = Math.min(4, camShakeAmp + (heavy ? 1.8 : 0.5));
+          }
+          // the HARD WALL: clamp the player inside every frame the seal holds
+          const pcf = confineToArena(buggy.x, buggy.y, arena.x, arena.y, arena.radius, 2.5);
+          if (pcf.hit) {
+            buggy.x = pcf.x;
+            buggy.y = pcf.y;
+            // kill outward velocity so you don't grind the wall
+            const vn = buggy.vx * -pcf.nx + buggy.vy * -pcf.ny;
+            if (vn > 0) {
+              buggy.vx -= -pcf.nx * vn;
+              buggy.vy -= -pcf.ny * vn;
+            }
+          }
+          // wave down -> lift the seal
+          if (alive === 0 && enemies.every((e) => e.dead && e.deadT > 0.5)) {
+            zoneRt.clearActive();
+            arena = null;
+            enemies.length = 0;
+          }
+        }
 
         const __r0 = performance.now();
         render();
@@ -2701,7 +3230,6 @@
           }
           gctx.stroke();
         }
-
 
         // ── dust / dirt kickup: soft falloff, size variety, embers flicker, ice glints ──
         // wake rings on the liquid surface (drawn under the dust + rover)
@@ -3067,7 +3595,10 @@
             gctx.translate(hitScr[0], hitScr[1]);
             gctx.scale(1, T_CT);
             const hg = gctx.createRadialGradient(0, 0, 0, 0, 0, hr);
-            hg.addColorStop(0, 'rgba(255,248,216,' + Math.min(0.75, 0.5 * I * conc).toFixed(3) + ')');
+            hg.addColorStop(
+              0,
+              'rgba(255,248,216,' + Math.min(0.75, 0.5 * I * conc).toFixed(3) + ')',
+            );
             hg.addColorStop(0.5, 'rgba(255,238,190,' + (0.16 * I * conc).toFixed(3) + ')');
             hg.addColorStop(1, 'rgba(255,238,190,0)');
             gctx.fillStyle = hg;
@@ -3088,7 +3619,8 @@
             if (sx < -8 || sx > BW + 8 || syp < -8 || syp > BH + 8) continue;
             const w = Math.max(1, tp.w * (1 - t * 0.72));
             ctx.globalAlpha = t < 0.78 ? 1 : (1 - t) / 0.22; // solid, then a quick smoke fade
-            ctx.fillStyle = t < 0.18 ? '#fff4d2' : t < 0.42 ? '#ffa846' : t < 0.68 ? '#e66428' : '#8d8078';
+            ctx.fillStyle =
+              t < 0.18 ? '#fff4d2' : t < 0.42 ? '#ffa846' : t < 0.68 ? '#e66428' : '#8d8078';
             ctx.fillRect(sx - w / 2, syp - w / 2, w, w);
           }
           ctx.globalAlpha = 1;
@@ -3100,7 +3632,14 @@
             const tp = jetTrail[i];
             const t = tp.age / tp.life;
             if (t > 0.55) break;
-            const g = gctx.createRadialGradient(projX(tp.x), projY(tp.y, tp.zAbs), 0, projX(tp.x), projY(tp.y, tp.zAbs), tp.w * 2.4);
+            const g = gctx.createRadialGradient(
+              projX(tp.x),
+              projY(tp.y, tp.zAbs),
+              0,
+              projX(tp.x),
+              projY(tp.y, tp.zAbs),
+              tp.w * 2.4,
+            );
             g.addColorStop(0, 'rgba(255,170,80,' + (0.3 * (1 - t)).toFixed(3) + ')');
             g.addColorStop(1, 'rgba(255,170,80,0)');
             gctx.fillStyle = g;
@@ -3161,7 +3700,16 @@
               ? groundSY
               : undefined;
           const occRef = overWater ? surfZ : gzr; // occlude against the surface so submersion is clean
-          depthClipDraw(blitBuf, destX, destY, Math.round(w2), Math.round(h2), buggy.y - cam.y, occRef, clipY);
+          depthClipDraw(
+            blitBuf,
+            destX,
+            destY,
+            Math.round(w2),
+            Math.round(h2),
+            buggy.y - cam.y,
+            occRef,
+            clipY,
+          );
         }
 
         // ── lamp emitters: glued to the model's actual lamp positions, pose-projected ──
@@ -3200,7 +3748,8 @@
           // jump boosters: directional flame PLUMES under the feet (primary lift) and gauntlets,
           // riding the live animated joints. Ascent thrust tapers with vz; a RETRO-BURN re-fires
           // to brake hard landings; after cutoff the soles hold a fading heat glow.
-          const boost = isWalker && buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
+          const boost =
+            isWalker && buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
           const retroR =
             isWalker && buggy.air && buggy.vz < -11 && liftPx < 16 * T_HS
               ? Math.min(1, (-buggy.vz - 8) / 16)
@@ -3243,7 +3792,8 @@
               let [bx2, by2] = lampPos(mp);
               if (Math.abs(shipTilt) > 0.015) {
                 const cxR = sgx,
-                  cyR = groundSY - liftPx + (roverBuf.height / 2 - ROVER_ANCHOR) * (1 + buggy.sq) * ZV;
+                  cyR =
+                    groundSY - liftPx + (roverBuf.height / 2 - ROVER_ANCHOR) * (1 + buggy.sq) * ZV;
                 const dxp = bx2 - cxR,
                   dyp = by2 - cyR;
                 const ca = Math.cos(shipTilt),
@@ -3255,7 +3805,14 @@
               const zA = buggy.z + rB[2] * SCl;
               const wx = cam.x + camShX + (bx2 - BW / 2) / ZV;
               const wy = cam.y + (by2 - HORIZON + (zA - camZ - camVert) * T_HS * ZV) / (T_CT * ZV);
-              jetTrail.push({ x: wx, y: wy, zAbs: zA, age: 0, life: 0.7 + tt * 0.35, w: (3.0 + tt * 2.0) * ZV });
+              jetTrail.push({
+                x: wx,
+                y: wy,
+                zAbs: zA,
+                age: 0,
+                life: 0.7 + tt * 0.35,
+                w: (3.0 + tt * 2.0) * ZV,
+              });
               if (jetTrail.length > 110) jetTrail.shift();
             }
             if (tt <= 0.04) {
@@ -3341,12 +3898,170 @@
           gctx.fillStyle = vg;
           gctx.fillRect(0, 0, BW, BH);
         }
+        // ── ENCOUNTER LAYER: enemies + the hard energy-wall ring ──
+        if (arena) {
+          // enemies first, painters-sorted by world-y (depth), into the frame
+          const order = enemies.map((e, i) => ({ e, i })).sort((a, b) => a.e.y - b.e.y);
+          for (const { e } of order) {
+            const eh = elevAt(e.x, e.y);
+            const esx = projX(e.x);
+            const esy = projY(e.y, eh);
+            if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) continue;
+            const espd = Math.hypot(e.vx, e.vy);
+            const eFaces = buildWalker(ENEMY_PAL, {
+              phase: e.walkPh,
+              mov: Math.min(1, espd / 26),
+              m: 1,
+              t: nowT / 1000,
+              air: 0,
+              fall: 0,
+              run: 0,
+            });
+            // shadow
+            const esbw = enemyShadowBuf.width,
+              esbh = enemyShadowBuf.height;
+            enShCtx.clearRect(0, 0, esbw, esbh);
+            renderRoverShadow(enShCtx, eFaces, {
+              heading: e.heading,
+              pitch: 0,
+              roll: 0,
+              susp: null,
+              scale: ROVER_SCALE * ZV,
+              ox: esbw * 0.5,
+              oy: esbh * 0.62,
+              sunDir: SUN.dir,
+              color: '#04060c',
+            });
+            gctx.globalAlpha = e.dead ? Math.max(0, 1 - e.deadT / 0.5) * 0.4 : 0.4;
+            gctx.drawImage(
+              enemyShadowBuf,
+              Math.round(esx - esbw * 0.5),
+              Math.round(esy - esbh * 0.62),
+            );
+            gctx.globalAlpha = 1;
+            // body
+            renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
+              heading: e.heading,
+              pitch: e.dead ? 0.5 : 0,
+              roll: 0,
+              susp: null,
+              scale: ROVER_SCALE,
+              sun: (SUN.az * 180) / Math.PI,
+              bands: 4,
+              anchorY: ROVER_ANCHOR,
+            });
+            const ew = enemyBuf.width * ZV,
+              ehh = enemyBuf.height * ZV;
+            gctx.globalAlpha = e.dead ? Math.max(0, 1 - e.deadT / 0.5) : 1;
+            gctx.drawImage(
+              enemyBuf,
+              Math.round(esx - ew / 2),
+              Math.round(esy - ROVER_ANCHOR * ZV),
+              ew,
+              ehh,
+            );
+            // hit flash: a white-hot wash on the moment of contact
+            if (e.hitT > 0 && !e.dead) {
+              gctx.save();
+              gctx.globalAlpha = Math.min(0.8, e.hitT * 6);
+              gctx.globalCompositeOperation = 'lighter';
+              gctx.drawImage(
+                enemyBuf,
+                Math.round(esx - ew / 2),
+                Math.round(esy - ROVER_ANCHOR * ZV),
+                ew,
+                ehh,
+              );
+              gctx.restore();
+            }
+            // HOSTILE MARKER: a small red chevron hovering above each living
+            // enemy -- the genre-standard "this is a threat" tag, readable at
+            // any zoom, so enemies never blur into the player at a glance.
+            if (!e.dead) {
+              const mkY = esy - ROVER_ANCHOR * ZV - 5 + Math.sin(nowT / 200 + e.walkPh) * 1.5;
+              gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : '#ff5a4a';
+              gctx.beginPath();
+              gctx.moveTo(esx - 4, mkY);
+              gctx.lineTo(esx + 4, mkY);
+              gctx.lineTo(esx, mkY + 4);
+              gctx.closePath();
+              gctx.fill();
+            }
+            gctx.globalAlpha = 1;
+          }
+          // the HARD WALL: a world-anchored energy ring around the arena. Drawn
+          // as a projected ellipse (the 3/4 tilt squashes y) with a pulsing
+          // double line + a faint inner fill, so the boundary reads as solid.
+          {
+            const pulse = 0.6 + 0.4 * Math.sin(nowT / 120);
+            const seal = Math.min(1, arena.sealT / 0.4); // snap-in on seal
+            const rx = arena.radius * ZV * seal;
+            const ry = arena.radius * ZV * T_CT * seal;
+            const cxp = projX(arena.x);
+            const cyp = projY(arena.y, elevAt(arena.x, arena.y));
+            gctx.save();
+            gctx.globalCompositeOperation = 'lighter';
+            gctx.strokeStyle = `rgba(120,232,243,${(0.5 * pulse).toFixed(2)})`;
+            gctx.lineWidth = 3;
+            gctx.beginPath();
+            gctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
+            gctx.stroke();
+            gctx.strokeStyle = `rgba(180,250,255,${(0.3 * pulse).toFixed(2)})`;
+            gctx.lineWidth = 1.5;
+            gctx.beginPath();
+            gctx.ellipse(cxp, cyp, rx * 0.97, ry * 0.97, 0, 0, 6.283);
+            gctx.stroke();
+            // faint containment fill
+            gctx.globalAlpha = 0.06 * pulse;
+            gctx.fillStyle = '#7de8f3';
+            gctx.beginPath();
+            gctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
+            gctx.fill();
+            gctx.restore();
+          }
+        }
+
         ctx.fillStyle = '#05060a';
         ctx.fillRect(0, 0, cv.width, cv.height);
         ctx.drawImage(frame, 0, 0, BW, BH, 0, 0, cv.width, cv.height);
 
         document.getElementById('coord').textContent =
           `${Math.round(buggy.x)},${Math.round(buggy.y)}`;
+      }
+
+      // ── probe hooks (opt-in via ?probe=1): let the headless capture morph
+      // to the walker and jump the player onto the nearest zone deterministically.
+      // Inert in normal use -- the flag is never set by the app. ──
+      if (new URLSearchParams(location.search).get('probe') === '1') {
+        window.__probe = {
+          morphWalker: () => {
+            if (buggy.form !== 1) doMorph('down');
+          },
+          toNearestZone: () => {
+            const near = zonesNear(buggy.x, buggy.y, ZONE_CELL, SEED, null, 4);
+            if (!near.length) return false;
+            near.sort(
+              (a, b) =>
+                (a.x - buggy.x) ** 2 +
+                (a.y - buggy.y) ** 2 -
+                ((b.x - buggy.x) ** 2 + (b.y - buggy.y) ** 2),
+            );
+            const z = near[0];
+            buggy.x = z.x;
+            buggy.y = z.y;
+            buggy.vx = 0;
+            buggy.vy = 0;
+            cam.x = z.x;
+            cam.y = z.y;
+            return true;
+          },
+          state: () => ({
+            form: buggy.form,
+            morph: buggy.morph,
+            arena: !!arena,
+            enemies: enemies.filter((e) => !e.dead).length,
+          }),
+        };
       }
 
       // ── input: drag anywhere = floating joystick ──
@@ -3474,7 +4189,8 @@
           }
           for (const [v, i] of items) {
             const chip = document.createElement('button');
-            chip.className = 'vchip' + (tier !== 'normal' ? ' ' + tier : '') + (i === variantIdx ? ' active' : '');
+            chip.className =
+              'vchip' + (tier !== 'normal' ? ' ' + tier : '') + (i === variantIdx ? ' active' : '');
             chip.textContent = v.name;
             chip.onclick = () => {
               if (variantIdx === i) return;
@@ -3584,8 +4300,7 @@
         }
         camBobV += 3;
       }
-      window.addEventListener('keydown', (e) => {
-      });
+      window.addEventListener('keydown', (e) => {});
 
       function resize() {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
