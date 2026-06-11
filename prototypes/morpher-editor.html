@@ -282,6 +282,16 @@
             <button id="psLow">LOW GUARD</button>
             <button id="psPort">HIGH PORT</button>
           </div>
+          <div class="row">
+            <button id="phLow">HB LOW READY</button>
+            <button id="phLvl">HB LEVELED</button>
+            <button id="phPat">HB PATROL</button>
+            <button id="phHip">HB HIP BRACE</button>
+          </div>
+          <div class="sl">
+            <label><span>HB BORE TRIM</span><b id="vStHb">0.0</b></label>
+            <input id="stHb" type="range" min="-10" max="10" value="0" />
+          </div>
           <div class="row"><button id="stCopy">COPY STANCE TUNING</button></div>
         </div>
         <div class="grp" id="grpCarry">
@@ -385,6 +395,7 @@
         hitstop: 0, // impact freeze: world time crawls while > 0 (the hit LANDS)
         shakeAmp: 0, // impact camera shake amplitude (px), exp decay
         aimW: 0, // heavy bolt: low ready (0) -> leveled (1), eased
+        aimHold: null, // preset aim pin (null = auto combat behaviour)
         gunAnim: null, // live gun cycle { mode: 0 fire | 1 lob, t, dur }
         muzzleFlashT: 0, // muzzle flash hang after a shot
         novaRing: 0, // expanding nova shock ring (0 = off, else 0..1)
@@ -619,6 +630,9 @@
         padRide: 1,
         restTwist: -0.3,
         carrySway: 1,
+        hbBore: 0,
+        hbRearX: 0,
+        hbRearZ: 0,
       };
       const stWire = (id, key, scale, vfmt) => {
         $(id).oninput = (e) => {
@@ -637,6 +651,22 @@
       stWire('stPR', 'padRide', 0.1, f1);
       stWire('stTw', 'restTwist', 0.1, f1);
       stWire('stSw', 'carrySway', 0.1, f1);
+      stWire('stHb', 'hbBore', 0.05, f1);
+      // ── heavy-bolt carry PRESETS: complete tuned holds (fore-grip reach-audited < 6.34) ──
+      const applyHB = (ps) => {
+        st.aimHold = ps.aim;
+        st.stance.hbBore = ps.hbBore;
+        st.stance.hbRearX = ps.hbRearX;
+        st.stance.hbRearZ = ps.hbRearZ;
+        const el = $('stHb');
+        if (el) el.value = String(Math.round(ps.hbBore / 0.05));
+        const L = $('vStHb');
+        if (L) L.textContent = ps.hbBore.toFixed(1);
+      };
+      $('phLow').onclick = () => applyHB({ aim: 0, hbBore: 0, hbRearX: 0, hbRearZ: 0 }); // the low heavy carry
+      $('phLvl').onclick = () => applyHB({ aim: 1, hbBore: 0, hbRearX: 0, hbRearZ: 0 }); // shoulder-pocket brace
+      $('phPat').onclick = () => applyHB({ aim: 0, hbBore: -0.14, hbRearX: -0.25, hbRearZ: -0.2 }); // slung low across the body
+      $('phHip').onclick = () => applyHB({ aim: 0.35, hbBore: 0.1, hbRearX: -0.3, hbRearZ: -0.3 }); // muzzle mid, ready to snap up
       // ── idle carry PRESETS: complete tuned holds, one tap each. Hand positions sit
       // inside the planar-IK reach budget (xz from the shoulder at (0.2, 12.7) < 6.34). ──
       const applyPreset = (ps) => {
@@ -830,7 +860,7 @@
             (st.inRange || st.strCd > 0 || st.gunAnim)
               ? 1
               : 0;
-          st.aimW += (want - st.aimW) * Math.min(1, dt * 5);
+          st.aimW += ((st.aimHold != null ? st.aimHold : want) - st.aimW) * Math.min(1, dt * 5);
         }
         if (st.novaLock > 0) st.novaLock -= sdt;
         for (let i = st.pendingHits.length - 1; i >= 0; i--) {

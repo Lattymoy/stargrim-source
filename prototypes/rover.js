@@ -1726,15 +1726,15 @@ export function buildWalker(C, pose) {
     const G = pose.gun || {};
     const F = G.fire ? sampleGun(0, G.fire.t) : G.lob ? sampleGun(1, G.lob.t) : null;
     const aim = G.aim == null ? 0 : Math.max(0, Math.min(1, G.aim));
-    const bore = -0.62 + 0.62 * aim + (F ? F.pitch : 0); // low ready -> level (+ the cycle's climb)
+    const bore = -0.62 + (ST.hbBore || 0) + 0.62 * aim + (F ? F.pitch : 0); // low ready -> level (+ the cycle's climb)
     const ad = [Math.cos(bore), 0, Math.sin(bore)];
     // a GIANT cannon: heavier recoil drive, and the mass reads in the whole body --
     // counterweight back-lean at the low carry, a braced forward lean at full aim
     const rec = (F ? F.recoil : 0) * 0.8;
     const rear = [
-      1.55 + 0.55 * aim - ad[0] * rec + breath * 0.08,
+      1.55 + (ST.hbRearX || 0) + 0.55 * aim - ad[0] * rec + breath * 0.08,
       1.8,
-      9.9 + 0.9 * aim - ad[2] * rec + breath * 0.22,
+      9.9 + (ST.hbRearZ || 0) + 0.9 * aim - ad[2] * rec + breath * 0.22,
     ];
     const up0 = [-ad[2], 0, ad[0]];
     // support hand on the UNDER-BARREL fore grip (down off the bore: the classic heavy hold)
