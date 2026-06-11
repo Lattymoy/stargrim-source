@@ -384,6 +384,11 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Greatsword wield pass (A+B+C+D)**: forged otaper blade to a true point, armour-metal
+  flats + bevel catch-lines; plasma wraps the tip + dim back seam (no dead angle); Rodrigues
+  TWIST about the blade axis at the grip (carry -0.3, windup flatter, strike edge-leading
+  +0.62 x lunge; tip/base exports axis-invariant); strike flare x1.16 off the glow key.
+  Dials: twist gains, flare ceiling, bevel/seam dims.
 - **Stance fix + pad rotation**: p.stance was gated behind st.weapon (dials dead on the
   unarmed bot) -- now unconditional in posePayload. Pads PIVOT about the shoulder
   (padPivot point pass at (0.2, 13.0+bob), angle from swing/coil/brace x padRide) instead of
