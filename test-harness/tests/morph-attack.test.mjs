@@ -525,8 +525,10 @@ for (let seq = 0; seq < 4; seq++) {
     `dz ${(lvlMuz[2] - lowMuz[2]).toFixed(1)}`,
   );
   const span = Math.hypot(lvlMuz[0] - lvlRear[0], lvlMuz[2] - lvlRear[2]);
+  // giant-cannon redesign (Mac): muzzle at +11.1 / gunRear at +1.2 along the bore -> ~9.9
+  // span; bounds widened to the cannon-class contract
   assert(
-    span > 6 && span < 10,
+    span > 8.5 && span < 13.5,
     'heavy bolt: the muzzle rides the bore off the receiver',
     `span ${span.toFixed(1)}`,
   );
