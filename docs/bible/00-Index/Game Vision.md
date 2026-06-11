@@ -1,41 +1,139 @@
-# Game Vision
+# Game Vision — Stargrim
 
-> **Stargrim** (renamed from Project Pace, 2026-05-29). The vision has evolved
-> toward hardcore survival + extraction-lite; the full current synopsis and the
-> object function/influence model live in [[Universe Objects]]. The Pitch +
-> Pillars below are the LOCKED 2026-05-16 baseline, now being reconciled with
-> the Stargrim framing (solo starfarer + recruitable allies, ship-as-lifeline,
-> ecosystem-by-star). Reconciliation is OPEN: do not treat the conflict as
-> resolved.
-
+> **CANONICAL REDESIGN (2026-06-11).** What we built changed the vision. Mac restated the
+> core as four pillars; this document is the new spine of the bible and takes precedence
+> over conflicting statements anywhere else in it. The 2026-05-16 baseline is preserved in
+> the appendix, clearly superseded. Mac: "more to follow" — open slots are marked and must
+> not be invented in the interim.
 
 ## Pitch
 
-Mobile-first space RPG: scour solar systems, keep your crew alive, fight 2D slight-iso ground combat.
+Mobile-first space RPG built on one verb: **the morph**. You traverse procedurally
+generated planets as a machine that is buggy, bipedal mech, and ship in one body. Space is
+not a flight sim: leaving an atmosphere, the morph locks to the system map and traverses to
+chosen bodies, or docks with the player hub. Surface runs are the game; the morph is how
+you play them; the hub is where they begin and end.
 
-## Pillars
+## The Four Pillars (2026-06-11)
 
-### 1. Crew is your lifeline
+### 1. Planetary traversal on procedural planets
 
-Your crew is your lifeline to the stars. Maintain their well-being as you traverse a galaxy within the far reaches of space. Every member is a person with needs, not a stat block — neglect breaks the run before any enemy does.
+Every world is generated: terrain, biomes, scatter, gravity, sky, and celestial neighbors.
+The surface is the primary playspace, and traversal across it is gameplay, not transit.
+The existing surface-view (terrain renderer, gravity selector, landing/launch arcs,
+encounter zones, surface combat) is this pillar's foundation.
 
-> **Reconciliation (partly resolved, 2026-05-30):** the crew-first framing is now **solo protagonist who crews a ship and recruits allies** — you start and play as one starfarer, recruit and switch between others, take them on expeditions (solo deploy for now). The character model is designed in [[Starfarers]]. The "needs, not a stat block" intent survives via personalities + the permadeath blood-mark spiral; "neglect breaks the run" survives as exposure + no-regen survival pressure rather than upkeep. Pillar 3 + the differentiator paragraph remain OPEN.
+### 2. Locked system traversal — never free-form
 
-### 2. A known galaxy, uncharted by your kind
+There is no manual space flight. In a solar system the morph travels by **auto-lock**:
+select a body (or the hub) on the system map, and the ship form traverses to it as an
+authored sequence. Consequences, by design:
 
-Explore a known galaxy in the far universe — mapped by others, but never by humanity. Systems, worlds, and ruins exist before you arrive; your role is to discover what's already there, not to generate it.
+- The space-flight-sim scope is dead. Piloting skill lives on planet surfaces only.
+- Transit gates are resources and unlocks (range, fuel, clearance), never stick skill.
+- The [[System Schematic Arc]] (already shipped as an Elite-style selection schematic) and
+  [[Space Map Arc]] (top-down tiers) are the correct shape and remain the map layer.
 
-### 3. [DEFERRED]
+### 3. Morphs are the main gameplay mechanic
 
-Third pillar reserved — to be decided in a later session. Likely candidate space: combat identity, progression shape, or persistence model. Do not invent in the interim.
+The form triad is the verb set: **buggy** for ground traversal, **bot** for combat and
+interaction, **ship** for ascent and transit. Design pressure everywhere should force form
+fluency — terrain that demands the buggy, encounters that demand the bot, escapes that
+demand the ship. Mastery of *when to shift* is the game's skill expression. Weapons,
+encounter zones, and [[Procedural Morphs]] (chassis families) all hang off this pillar:
+procedural planets and procedural morphs are the same idea on two axes.
 
-## What makes it different
+### 4. Atmosphere exit connects the morph to the player hub
 
-[TODO — fill once pillar 3 lands. This section reconciles the pillars into a one-paragraph differentiator versus FTL, Starsector, Cobalt Core, etc.]
+Exiting a planet's atmosphere, the morph connects to the **main player hub** — the orbit
+layer where runs end and begin. Docked, the combination has a name:
 
-## Status
+> **Morph + Dock = "Untitled"** (Mac's working designation, 2026-06-11 — the real name is
+> his to give; do not invent one).
 
-- Pitch: **LOCKED** 2026-05-16
-- Pillars 1–2: **LOCKED** 2026-05-16
-- Pillar 3: **DEFERRED**
-- Differentiator paragraph: **TODO** (blocked on pillar 3)
+The hub is the extraction destination, the progression and loadout layer, and the launch
+point for the next descent.
+
+## The Core Loop
+
+HUB → system map (auto-lock a body) → transit sequence → atmospheric entry + landing →
+**SURFACE RUN** (morph-driven traversal, combat, objectives, extraction pressure) → ascent
++ atmosphere exit → **DOCK** (Morph + Dock = Untitled) → decode / progress / refit → out
+again. Crashdown-style extraction tension belongs to the surface-run segment; the
+love-letter concepts (engram-style decode-at-extraction, the orbit feel) live at the dock.
+
+## Built systems → pillar map
+
+| Built | Pillar |
+| --- | --- |
+| surface-view terrain, gravity, scatter, landing/launch arcs | 1 |
+| encounter zones, surface combat, event markers | 1, 3 |
+| the morph triad, transformer choreography, frame detail, stance lock | 3 |
+| weapons (greatsword, heavy bolt), booster attacks, attack tracks | 3 |
+| morpher editor (the bench: dials, presets, orbit/pinch) | 3 (tooling) |
+| System Schematic (shipped module), Space Map tiers | 2 |
+| ship form, exit/ascent flight feel (bank, ribbon, camera) | 2, 4 |
+| Procedural Morphs chassis families | 1 x 3 |
+
+## Newly implied, not yet built
+
+The dock sequence (exit → connect), the hub itself (spaces, progression, loadout), transit
+presentation (what auto-lock traversal looks and feels like), per-planet procgen depth
+(biome identity, body variety), and the surface run's objective/extraction structure as a
+formal system.
+
+## Open — "more to follow" (Mac's slots)
+
+- The Untitled name (Morph + Dock).
+- Hub features, progression model, and what docking unlocks.
+- The fate of the superseded pillars: **crew/allies** and **a known galaxy, uncharted by
+  your kind** — both may return in evolved form; neither is abandoned, neither is current.
+- Crashdown's formal relationship to the surface-run segment.
+- Pillar details Mac has not yet stated. Do not invent.
+
+## Precedence + reconciliation flags
+
+This document supersedes conflicting design statements elsewhere in the bible. Flagged for
+follow-up reconciliation (not yet edited): [[Starfarers]] carries free-flight-era language;
+[[Universe Objects]] and the Dashboard pitch predate the four pillars (Dashboard pitch
+updated 2026-06-11 alongside this redesign). [[System Schematic Arc]] and
+[[Space Map Arc]] are already compatible with Pillar 2.
+
+---
+
+## Appendix — SUPERSEDED baseline (2026-05-16, preserved verbatim)
+
+> Everything below is the pre-redesign vision, kept for history. It is **not current**.
+
+### Pitch (superseded)
+
+Mobile-first space RPG: scour solar systems, keep your crew alive, fight 2D slight-iso
+ground combat.
+
+### Pillar 1 (superseded): Crew is your lifeline
+
+Your crew is your lifeline to the stars. Maintain their well-being as you traverse a galaxy
+within the far reaches of space. Every member is a person with needs, not a stat block —
+neglect breaks the run before any enemy does.
+
+> Reconciliation note (2026-05-30, historical): evolved to solo protagonist + recruitable
+> allies; character model in [[Starfarers]]. Parked under Open above.
+
+### Pillar 2 (superseded): A known galaxy, uncharted by your kind
+
+Explore a known galaxy in the far universe — mapped by others, but never by humanity.
+Systems, worlds, and ruins exist before you arrive; your role is to discover what's already
+there, not to generate it.
+
+> Parked under Open above; note the tension with the new Pillar 1 (procedural planets) is
+> resolvable — procedural generation is the authoring tool, "already there" is the fiction
+> — but the call is Mac's.
+
+### Pillar 3 (superseded): [DEFERRED]
+
+Reserved slot from the old structure; superseded by the new four.
+
+### Status (historical)
+
+Pitch + Pillars 1–2 locked 2026-05-16; pillar 3 deferred; differentiator TODO. All
+superseded 2026-06-11 by the four-pillar redesign above.

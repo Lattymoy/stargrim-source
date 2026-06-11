@@ -31,7 +31,7 @@ Prior arcs: [[Space Map Arc]] Phase 5 (interactive overworld + `GalaxyMap`) ship
 
 ## Pitch
 
-Mobile-first hardcore survival, extraction-lite space RPG: stranded on a dead world, scavenge a way to the stars, then survive the void (wild creatures and horrors, enemy foes, recruitable allies, a starship to keep running). A world's ecosystem is set by its star type and orbital distance; neutron systems are brutal, the galactic-core black hole holds the greatest mysteries.
+Mobile-first space RPG built on one verb: the morph. Traverse procedurally generated planets as a machine that is buggy, mech, and ship in one body; space traversal is locked auto-transit between bodies (never free flight); atmosphere exit docks the morph to the player hub (Morph + Dock = "Untitled", name pending). Surface runs are the game, the morph is how you play them, the hub is where they begin and end. (Four-pillar redesign, 2026-06-11.)
 
 See [[Game Vision]] for the vision and [[Universe Objects]] for the object function/influence model.
 
