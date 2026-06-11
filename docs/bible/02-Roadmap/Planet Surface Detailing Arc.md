@@ -387,6 +387,9 @@ squash pulse + dust ring at the crossover; fully reversible).
 - **HB tuning kit**: 8 dials (AIM+auto, rear fwd/height, fore dist/drop, crouch depth, lean,
   KICK = rec+rock+lunge as one) -> ST.hbForeD/hbForeDrop/hbCrouchK/hbLean/hbKick + aimHold.
   COPY emits aimHold. Defaults = current; fore dials clamp via the IK stretch cap.
+- **HB gait weld**: HB.rear gains bob x 0.85 + stride sway (cos ph x gm x (0.35+0.3 runW));
+  fore derives from rear so the gun + both grips translate rigidly (span 12.376 const across
+  gait). The twist pass already covered all faces. Symptom was the world-static cannon.
 - **MAC'S STANCE LOCK (2026-06-11)**: full COPY values baked (MAC_STANCE_LOCK in rover.js +
   editor opens at the lock). restTwist/carrySway locked OFF. Do not re-tune without Mac's
   explicit direction.
