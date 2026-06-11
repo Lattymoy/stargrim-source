@@ -664,10 +664,10 @@
           fall: Math.max(0, Math.min(1, -st.vz / 18)),
           run: runK,
         };
+        p.stance = st.stance; // live STANCE dials (unconditional: the unarmed bot tunes too)
         if (st.weapon && st.m > 0.5 && st.mS < 0.05) {
           p.weapon = st.weapon;
           if (st.atkAnim) p.atk = { seq: st.atkAnim.seq, t: st.atkAnim.t };
-          p.stance = st.stance; // live STANCE dials
           if (st.weapon === 'heavybolt') {
             p.gun = { aim: st.aimW };
             if (st.gunAnim) p.gun[st.gunAnim.mode === 1 ? 'lob' : 'fire'] = { t: st.gunAnim.t };
