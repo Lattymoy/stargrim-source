@@ -885,8 +885,10 @@
       const sparks = []; // combat hit/bounce particles {x,y(screen), vx,vy, life, c, sz}
       const floaters = []; // floating damage numbers {x,y(world), z, vy, age, life, text, c, big}
       const slashes = []; // swing arc swipes {x,y(world), face, arc, range, age, life, heavy}
+      const bladeTrail = []; // blade smear ribbon (screen-space) {tx,ty,bx,by,g,age}
       let hitstopT = 0; // impact freeze: world time crawls while > 0 (the finisher / coup land)
       let dtReal = 0; // real (unfrozen) dt, for render-side FX like sparks
+      let dtScene = 0; // world dt (crawls under hitstop), for render-side FX that should hang
       // world->screen at ground level, for spawning combat FX (mirrors projX/projY at wz=0)
       function w2sG(wx, wy) {
         return [projX(wx), projY(wy, elevAt(wx, wy))];
@@ -2374,6 +2376,7 @@
         if (hitstopT > 0) hitstopT -= rdt;
         const dt = hitstopT > 0 ? rdt * 0.08 : rdt;
         dtReal = rdt;
+        dtScene = dt;
         computeSun();
         updateSurface();
         nowT = t;
@@ -4131,6 +4134,55 @@
             const r = roverRotate(pose, m[0], m[1], m[2]);
             return [sgx + r[0] * SCl, groundSY - liftPx + (r[1] * T_CT - r[2] * STl) * SCl];
           };
+          // ── BLADE SMEAR: a fading ribbon through the greatsword's recent
+          // screen path (base -> tip), captured only while a swing is live and
+          // the edge is hot. Ported from the bench -- the 2D smear-frame read
+          // without authored frames; it hangs through hitstop (fade rides world
+          // time, so the freeze on the finisher holds the streak). ──
+          {
+            const hot = playerAtk && walkerPose.bladeGlow > 0.3;
+            if (hot) {
+              const [tx, ty] = lampPos(walkerPose.bladeTip);
+              const [bx2, by2] = lampPos(walkerPose.bladeBase);
+              const lastS = bladeTrail[bladeTrail.length - 1];
+              if (!lastS || Math.hypot(tx - lastS.tx, ty - lastS.ty) > 2.5)
+                bladeTrail.push({ tx, ty, bx: bx2, by: by2, g: walkerPose.bladeGlow, age: 0 });
+              if (bladeTrail.length > 26) bladeTrail.shift();
+            }
+            const FADE = 0.2;
+            for (let i = bladeTrail.length - 1; i >= 0; i--) {
+              bladeTrail[i].age += dtScene; // crawls under hitstop -> the smear hangs
+              if (bladeTrail[i].age > FADE) bladeTrail.splice(i, 1);
+            }
+            if (bladeTrail.length > 1) {
+              gctx.save();
+              for (let i = 0; i < bladeTrail.length - 1; i++) {
+                const a = bladeTrail[i],
+                  b2 = bladeTrail[i + 1];
+                const k = (1 - a.age / FADE) * Math.min(1, (a.g + b2.g) * 0.5);
+                if (k <= 0.02) continue;
+                gctx.globalAlpha = k * 0.34;
+                gctx.fillStyle = '#7de8f3';
+                gctx.beginPath();
+                gctx.moveTo(a.bx, a.by);
+                gctx.lineTo(a.tx, a.ty);
+                gctx.lineTo(b2.tx, b2.ty);
+                gctx.lineTo(b2.bx, b2.by);
+                gctx.closePath();
+                gctx.fill();
+                if ((a.g + b2.g) * 0.5 > 0.95) {
+                  gctx.globalAlpha = k * 0.7;
+                  gctx.strokeStyle = '#f4ffff';
+                  gctx.lineWidth = 1.5;
+                  gctx.beginPath();
+                  gctx.moveTo(a.tx, a.ty);
+                  gctx.lineTo(b2.tx, b2.ty);
+                  gctx.stroke();
+                }
+              }
+              gctx.restore();
+            } else if (!hot && bladeTrail.length) bladeTrail.length = 0;
+          }
           const faceVis = (n) => {
             const r = roverRotate(pose, n[0], n[1], n[2]);
             return Math.max(0, Math.min(1, (r[1] * T_CT + r[2] * STl) * 1.5 + 0.18));
@@ -4466,8 +4518,9 @@
             gctx.fillStyle = 'rgba(' + p.c + ',' + Math.min(1, p.life * 4).toFixed(2) + ')';
             gctx.fillRect(p.x, p.y, p.sz, p.sz);
           }
-          // SLASH arcs: a bright wedge swept through the strike cone at the
-          // moment of the swing -- the blade's reach made visible.
+          // SLASH crescents: a filled tapered wedge swept through the strike
+          // cone -- a ground-level shockwave under the blade smear. Bright
+          // leading edge, fading inner taper.
           for (let i = slashes.length - 1; i >= 0; i--) {
             const sl = slashes[i];
             sl.age += dtReal;
@@ -4478,14 +4531,23 @@
             const k = sl.age / sl.life;
             const cxp = projX(sl.x),
               cyp = projY(sl.y, elevAt(sl.x, sl.y));
-            const rad = sl.range * ZV * (0.7 + 0.4 * k); // sweeps outward
+            const rOut = sl.range * ZV * (0.8 + 0.45 * k); // sweeps outward
+            const rIn = rOut * 0.52;
+            const a0 = sl.face - sl.arc,
+              a1 = sl.face + sl.arc;
             gctx.save();
-            gctx.globalAlpha = (1 - k) * (sl.heavy ? 0.85 : 0.6);
-            gctx.strokeStyle = sl.heavy ? '#fff1c0' : '#cfeefe';
-            gctx.lineWidth = sl.heavy ? 4 : 2.5;
+            gctx.globalAlpha = (1 - k) * (sl.heavy ? 0.5 : 0.32);
+            gctx.fillStyle = sl.heavy ? '#fff1c0' : '#a8e8fb';
             gctx.beginPath();
-            // an arc on the ground ellipse spanning the cone
-            gctx.ellipse(cxp, cyp, rad, rad * T_CT, 0, sl.face - sl.arc, sl.face + sl.arc);
+            gctx.ellipse(cxp, cyp, rOut, rOut * T_CT, 0, a0, a1);
+            gctx.ellipse(cxp, cyp, rIn, rIn * T_CT, 0, a1, a0, true);
+            gctx.closePath();
+            gctx.fill();
+            gctx.globalAlpha = (1 - k) * (sl.heavy ? 0.9 : 0.65);
+            gctx.strokeStyle = sl.heavy ? '#ffffff' : '#dffaff';
+            gctx.lineWidth = sl.heavy ? 3 : 2;
+            gctx.beginPath();
+            gctx.ellipse(cxp, cyp, rOut, rOut * T_CT, 0, a0, a1);
             gctx.stroke();
             gctx.restore();
           }
