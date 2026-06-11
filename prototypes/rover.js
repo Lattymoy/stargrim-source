@@ -1310,7 +1310,7 @@ export function buildWalker(C, pose) {
     breath -
     0.75 * runW -
     atkDip -
-    hbAimPre * 0.55 * (1 - mov * 0.4) -
+    hbAimPre * 0.55 * (ST.hbCrouchK == null ? 1 : ST.hbCrouchK) * (1 - mov * 0.4) -
     (ST.crouch || 0) * rdy;
   const lean = 0.8 * gm + 1.9 * runW; // walking lean -> full sprint attack angle
   // ── action-figure body mechanics ──
@@ -1730,7 +1730,8 @@ export function buildWalker(C, pose) {
     const ad = [Math.cos(bore), 0, Math.sin(bore)];
     // a GIANT cannon: heavier recoil drive, and the mass reads in the whole body --
     // counterweight back-lean at the low carry, a braced forward lean at full aim
-    const rec = (F ? F.recoil : 0) * 0.8;
+    const kickK = ST.hbKick == null ? 1 : ST.hbKick;
+    const rec = (F ? F.recoil : 0) * 0.8 * kickK;
     const rear = [
       1.55 + (ST.hbRearX || 0) + 0.55 * aim - ad[0] * rec + breath * 0.08,
       1.8,
@@ -1738,10 +1739,12 @@ export function buildWalker(C, pose) {
     ];
     const up0 = [-ad[2], 0, ad[0]];
     // support hand on the UNDER-BARREL fore grip (down off the bore: the classic heavy hold)
+    const foreD = 2.8 + (ST.hbForeD || 0),
+      foreDrop = -0.7 + (ST.hbForeDrop || 0);
     const fore = [
-      rear[0] + ad[0] * 2.8 + up0[0] * -0.7,
+      rear[0] + ad[0] * foreD + up0[0] * foreDrop,
       0.55,
-      rear[2] + ad[2] * 2.8 + up0[2] * -0.7,
+      rear[2] + ad[2] * foreD + up0[2] * foreDrop,
     ];
     HB = {
       ad,
@@ -1750,8 +1753,10 @@ export function buildWalker(C, pose) {
       rec,
       bolt: F ? F.bolt : 0,
       glow: F ? F.glow : 0.12, // the pilot simmer at rest
-      bodyPitch: (F ? F.bodyPitch * 1.5 : 0) + 0.04 * (1 - aim) - 0.045 * aim,
-      lunge: F ? F.lunge * 1.25 : 0,
+      bodyPitch:
+        (F ? F.bodyPitch * 1.5 * kickK : 0) +
+        (0.04 * (1 - aim) - 0.045 * aim) * (ST.hbLean == null ? 1 : ST.hbLean),
+      lunge: F ? F.lunge * 1.25 * kickK : 0,
     };
   }
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──

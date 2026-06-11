@@ -292,6 +292,39 @@
             <label><span>HB BORE TRIM</span><b id="vStHb">0.0</b></label>
             <input id="stHb" type="range" min="-10" max="10" value="0" />
           </div>
+          <div class="sl">
+            <label><span>HB AIM</span><b id="vHbAim">auto</b></label>
+            <input id="sHbAim" type="range" min="0" max="10" value="0" />
+          </div>
+          <div class="row"><button id="hbAuto">HB AUTO AIM</button></div>
+          <div class="sl">
+            <label><span>HB REAR FWD</span><b id="vStRx">0.0</b></label>
+            <input id="stRx" type="range" min="-10" max="10" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>HB REAR HEIGHT</span><b id="vStRz">0.0</b></label>
+            <input id="stRz" type="range" min="-10" max="10" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>HB FORE DIST</span><b id="vStFd">0.0</b></label>
+            <input id="stFd" type="range" min="-8" max="8" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>HB FORE DROP</span><b id="vStFp">0.0</b></label>
+            <input id="stFp" type="range" min="-6" max="6" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>HB CROUCH DEPTH</span><b id="vStCk">1.0</b></label>
+            <input id="stCk" type="range" min="0" max="20" value="10" />
+          </div>
+          <div class="sl">
+            <label><span>HB LEAN</span><b id="vStLn">1.0</b></label>
+            <input id="stLn" type="range" min="0" max="20" value="10" />
+          </div>
+          <div class="sl">
+            <label><span>HB KICK</span><b id="vStKk">1.0</b></label>
+            <input id="stKk" type="range" min="0" max="20" value="10" />
+          </div>
           <div class="row"><button id="stCopy">COPY STANCE TUNING</button></div>
         </div>
         <div class="grp" id="grpCarry">
@@ -678,6 +711,11 @@
         hbBore: 0,
         hbRearX: 0,
         hbRearZ: 0,
+        hbForeD: 0,
+        hbForeDrop: 0,
+        hbCrouchK: 1,
+        hbLean: 1,
+        hbKick: 1,
       };
       const stWire = (id, key, scale, vfmt) => {
         $(id).oninput = (e) => {
@@ -697,16 +735,37 @@
       stWire('stTw', 'restTwist', 0.1, f1);
       stWire('stSw', 'carrySway', 0.1, f1);
       stWire('stHb', 'hbBore', 0.05, f1);
+      stWire('stRx', 'hbRearX', 0.1, f1);
+      stWire('stRz', 'hbRearZ', 0.1, f1);
+      stWire('stFd', 'hbForeD', 0.1, f1);
+      stWire('stFp', 'hbForeDrop', 0.1, f1);
+      stWire('stCk', 'hbCrouchK', 0.1, f1);
+      stWire('stLn', 'hbLean', 0.1, f1);
+      stWire('stKk', 'hbKick', 0.1, f1);
+      $('sHbAim').oninput = (e) => {
+        st.aimHold = +e.target.value / 10;
+        $('vHbAim').textContent = st.aimHold.toFixed(1);
+      };
+      $('hbAuto').onclick = () => {
+        st.aimHold = null;
+        $('vHbAim').textContent = 'auto';
+      };
       // ── heavy-bolt carry PRESETS: complete tuned holds (fore-grip reach-audited < 6.34) ──
       const applyHB = (ps) => {
         st.aimHold = ps.aim;
         st.stance.hbBore = ps.hbBore;
         st.stance.hbRearX = ps.hbRearX;
         st.stance.hbRearZ = ps.hbRearZ;
-        const el = $('stHb');
-        if (el) el.value = String(Math.round(ps.hbBore / 0.05));
-        const L = $('vStHb');
-        if (L) L.textContent = ps.hbBore.toFixed(1);
+        const sync2 = (sid, vid, raw, txt) => {
+          const el = $(sid);
+          if (el) el.value = String(raw);
+          const L = $(vid);
+          if (L) L.textContent = txt;
+        };
+        sync2('stHb', 'vStHb', Math.round(ps.hbBore / 0.05), ps.hbBore.toFixed(1));
+        sync2('stRx', 'vStRx', Math.round(ps.hbRearX * 10), ps.hbRearX.toFixed(1));
+        sync2('stRz', 'vStRz', Math.round(ps.hbRearZ * 10), ps.hbRearZ.toFixed(1));
+        sync2('sHbAim', 'vHbAim', Math.round(ps.aim * 10), ps.aim.toFixed(1));
       };
       $('phLow').onclick = () => applyHB({ aim: 0, hbBore: 0, hbRearX: 0, hbRearZ: 0 }); // the low heavy carry
       $('phLvl').onclick = () => applyHB({ aim: 1, hbBore: 0, hbRearX: 0, hbRearZ: 0 }); // shoulder-pocket brace
@@ -743,7 +802,10 @@
       $('psPort').onclick = () =>
         applyPreset({ pitch: 86, yaw: 0, hx: 1.8, hz: 8.0, twist: 0.0, sway: 0.7 }); // near-vertical at the side, parade
       $('stCopy').onclick = () => {
-        const t = 'stance: ' + JSON.stringify(st.stance, null, 2).replace(/"/g, '');
+        const t =
+          'stance: ' +
+          JSON.stringify(st.stance, null, 2).replace(/"/g, '') +
+          (st.aimHold != null ? '\naimHold: ' + st.aimHold.toFixed(2) : '\naimHold: auto');
         if (navigator.clipboard && navigator.clipboard.writeText)
           navigator.clipboard.writeText(t).catch(() => prompt('Copy stance tuning:', t));
         else prompt('Copy stance tuning:', t);
