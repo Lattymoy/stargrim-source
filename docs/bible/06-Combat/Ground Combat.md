@@ -52,10 +52,15 @@ duration — not a uniform cycle:
 the deepest plant in the kit — the launching pinball beat).
 
 **Heavy bolt** (engages ~100u — a real ranged identity): SLUG 0.55s → SLUG →
-**MORTAR LOB** 0.95s. Slugs are single-target lane shots **raycast from the
-bore mouth along the body heading** (the line the barrel is drawn on — flash,
-tracer, and hit sit on the gun); the lob is a charged ballistic shell (solved
-to land on the mark in 0.9s) whose **blast** is the launching AoE finisher.
+**MORTAR LOB** 0.95s. Slugs fire **LONG BOLTS — real projectiles** (340 u/s)
+from the bore mouth down the barrel line (the line the barrel is drawn on),
+with a simple lead solve (mark position + velocity × time-of-flight) so a
+hopping target meets the round; the bolt **carries the punch** — damage, knock
+along its line, the impact pop, and the hitstop bite land **on arrival** (the
+lob's grammar), and a clean miss flies the lane and fizzles at max range. The
+lob is a charged ballistic shell (solved to land on the mark in 0.9s) whose
+**blast** is the launching AoE finisher. *(2026-06-12: bolts replaced the
+original hitscan tracer lines — Mac's call, and the right one.)*
 The cannon **tracks** (heading ease ×30 vs the sword's weighty ×12) so the
 bore is on target by the shot frame. Weapon switch lives on the toolbar
 (GREATSWORD | HEAVY BOLT | ⚙ debug drawer); a mid-fight swap re-arms the
@@ -71,8 +76,17 @@ string; **morphing is combat-locked** (you fight in the form you brought).
 - Enemies **flinch** (hitT-driven recoil pitch), white **contact flash** on the
   slam and the blast, floating damage numbers (gold + big on heavies), blade
   smear ribbon + filled tapered slash crescents, muzzle flash (white core in a
-  big amber bloom), torso-height tracers, shell ejects, charge orb through the
-  lob raise, shells burn a spark trail over the arc, expanding blast rings.
+  big amber bloom), **long bolts in flight** (white-hot core in an amber shell,
+  fading two-segment tail, leading glow) with impact pops where rounds land,
+  shell ejects, charge orb through the lob raise, shells burn a spark trail
+  over the arc, expanding blast rings.
+- The **attack indicator is truthful, per-weapon**: it eases to the LIVE
+  step's actual reach (the old ring showed the max step's range — enemies
+  'inside the ring' whiffed hits 1–2), showing the engagement radius at idle;
+  the **cannon draws its firing LANE** — a wedge down the barrel line at the
+  live step's range + arc (a circle was the wrong shape; slugs only hit the
+  lane), widening + lengthening on the lob beat. String pips sit at a fixed
+  south offset.
 - Glowing-tip **event markers**: spawn burst per enemy at the seal (red =
   telegraph attacker, amber = hopper), hopper approach-leap blips, telegraph
   wind-up beacons.
