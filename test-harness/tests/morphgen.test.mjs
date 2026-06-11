@@ -298,7 +298,40 @@ const isRGB = (c) =>
   assert(ok, 'proc body: 200 seeds grounded + tagged + deterministic, all families exercised', why);
 }
 
-// ── 12. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 12. LIFT: raising the genome's lift raises the hull crown by exactly
+// liftZ, and the opened gap gets running gear (axle faces in the band)
+{
+  const C = makePalette('ALLIANCE');
+  const lo = generateMorphSpec(70707);
+  const mk = (liftZ) => {
+    const b = JSON.parse(JSON.stringify(lo.body.buggy));
+    const d = liftZ - b.liftZ;
+    b.liftZ = liftZ;
+    b.wheels = { ...b.wheels, r: 2.5 }; // pin the rubber: test the mechanism
+    b.belly = +(b.belly + d).toFixed(2);
+    b.hgt = +(b.hgt + d).toFixed(2);
+    return { ...lo, body: { ...lo.body, buggy: b } };
+  };
+  const fLo = buildProcBuggy(C, mk(0));
+  const fHi = buildProcBuggy(C, mk(3.2));
+  const crown = (fs) => {
+    let z = -1e9;
+    for (const f of fs) if (f.w == null) for (const p of f.p) z = Math.max(z, p[2]);
+    return z;
+  };
+  const dz = crown(fHi) - crown(fLo);
+  const R = 2.5;
+  let gear = 0;
+  for (const f of fHi)
+    if (f.w == null) for (const p of f.p) if (p[2] > R - 0.3 && p[2] < R + 0.3) gear++;
+  assert(
+    Math.abs(dz - 3.2) < 1e-6 && gear > 0,
+    'lift: crown rises by liftZ exactly + running gear fills the gap',
+    `dz ${dz.toFixed(3)} gear ${gear}`,
+  );
+}
+
+// ── 13. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

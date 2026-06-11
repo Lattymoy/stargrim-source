@@ -33,6 +33,10 @@ Five bugs this architecture had to defeat, all now harness-locked:
 4. **Normal sign is not side.** A left pauldron's INNER wall has a +y normal; a spike seated there stabs inward across the body. `sideSeats` filters by centroid side everywhere ±y seats are consumed.
 5. **Builders share corner arrays between adjacent faces.** Scaling per face-reference compounds shared corners (`scale^refcount`) and warps the body; `applyShape` dedupes points with a Set. The buggy/wheel discs are n-gons, so seat centroids divide by true point count.
 
+## Body layer (morphbody.js)
+
+The genome builds the machine itself, not a dressed copy of the locked one. Eight buggy chassis families (SCARAB survey, WEDGE racer, BRICK hauler, SKIFF runner, CRAWLER rock-rig, LONGHAUL land-train up to 10 wheels, BULLNOSE ram, MANTIS pinch-waist) as parametric loft stations with per-family cross-section character. **Lift** scales with tire size (`liftZ = lift * (1.0 + R * 0.8)`): the raised hull opens a gap that gets real running gear (axles spanning each pair, struts climbing into the belly) and the fender treatment switches from a hugging arch to a body lip once the wheel drops away. Bumper styles (PLATE / TUBE / BLADE / NONE), archetype kits, and a 1-3 piece accessory roll (mud flaps, rock sliders, roof basket, snorkel, winch, fuel cans, side pipes, ladder, beacon) with archetype + lift affinities. Paint LAYOUTS (SOLID / STRIPE / TWOTONE / PANELS / NOSE) are chosen per face during the loft, so schemes follow the hull geometry. Suspension tags stay contiguous 0..n-1 at any wheel count; the editor sizes its susp array from the live body.
+
 ## Editor (PROC GENOME panel)
 
 `BASE` (restore the locked baseline) · `RANDOM` · `◀ SEED` / `SEED ▶` · `TIER:` cycle (ANY/NORMAL/ALIEN/EXOTIC, forces the roll) · `ARCH:` cycle (ANY/each family) · `COPY SPEC` (paste-ready JS literal) · tap the GENOME readout to LOAD a seed. The buggy is baked once at apply (static); bot and ship are dressed + scaled per frame on the freshly built form, so details ride the gait and the morph fold.

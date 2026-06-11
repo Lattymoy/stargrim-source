@@ -36,55 +36,145 @@ const mixc = (a, b, t) => [
 // ── BUGGY BODY GENOME ────────────────────────────────────────────────────────
 // Profile families: each authors the hull's SILHOUETTE as parametric loft
 // stations [x, halfWidth, zBottom, zTop] plus a cross-section character.
-export const BUGGY_FAMILIES = ['SCARAB', 'WEDGE', 'BRICK', 'SKIFF'];
+// ── BUGGY BODY GENOME ────────────────────────────────────────────────────────
+// Profile families: each authors the hull's SILHOUETTE as parametric loft
+// stations [x, halfWidth, zBottom, zTop] plus a cross-section character.
+export const BUGGY_FAMILIES = [
+  'SCARAB', // rounded survey hull
+  'WEDGE', // sharp racer glacis
+  'BRICK', // slab-sided hauler
+  'SKIFF', // low open runner
+  'CRAWLER', // short tall rock-crawler, big rubber, max lift
+  'LONGHAUL', // stretched land-train: cab hump + long cargo spine
+  'BULLNOSE', // blunt heavy bow, tapered tail
+  'MANTIS', // pinched waist, flared nose + tail
+];
 
 export function rollBuggyBody(r, archetypeId, tier) {
-  // family bias by archetype voice
+  // family bias by archetype voice (every family reachable somewhere)
   const fam =
     {
-      VANGUARD: ['SCARAB', 'BRICK'],
-      DUNERUNNER: ['SKIFF', 'SCARAB'],
-      RAZORWING: ['WEDGE', 'SKIFF'],
-      IRONCLAD: ['BRICK', 'SCARAB'],
-      SPECTRE: ['WEDGE', 'SKIFF'],
-      CORSAIR: ['SKIFF', 'BRICK'],
-      AURELIAN: ['SCARAB', 'WEDGE'],
-      TIDEBREAKER: ['SCARAB', 'BRICK'],
-      EMBERWORN: ['BRICK', 'SCARAB'],
-      NULLDRIFT: ['WEDGE', 'SCARAB'],
+      VANGUARD: ['SCARAB', 'BRICK', 'BULLNOSE'],
+      DUNERUNNER: ['SKIFF', 'CRAWLER', 'SCARAB'],
+      RAZORWING: ['WEDGE', 'SKIFF', 'MANTIS'],
+      IRONCLAD: ['BRICK', 'BULLNOSE', 'LONGHAUL'],
+      SPECTRE: ['WEDGE', 'MANTIS', 'SKIFF'],
+      CORSAIR: ['SKIFF', 'LONGHAUL', 'CRAWLER'],
+      AURELIAN: ['SCARAB', 'WEDGE', 'BULLNOSE'],
+      TIDEBREAKER: ['SCARAB', 'LONGHAUL', 'BRICK'],
+      EMBERWORN: ['BRICK', 'CRAWLER', 'BULLNOSE'],
+      NULLDRIFT: ['WEDGE', 'MANTIS', 'SCARAB'],
     }[archetypeId] || BUGGY_FAMILIES;
   const family = pick(r, fam);
-  // overall stance
-  const len = rf(r, 11, 14.5); // half-length (locked is 13)
-  const wid = rf(r, 5.0, 6.6); // peak half-width (locked 6.0)
-  const hgt = rf(r, 5.2, 7.2); // hull crown z (locked ~5.8)
-  const belly = rf(r, 0.7, 1.3);
-  // wheels: count by family/archetype weight, geometry from stance
-  const heavySet = archetypeId === 'IRONCLAD' || archetypeId === 'DUNERUNNER' || family === 'BRICK';
-  const count = heavySet
-    ? pick(r, [6, 6, 8])
-    : family === 'WEDGE' || family === 'SKIFF'
-      ? pick(r, [4, 4, 6])
-      : pick(r, [4, 6, 6]);
-  const R = rf(r, 2.1, heavySet ? 3.3 : 2.9);
+
+  // per-family stance tables: length / width / height / wheels / lift band
+  const T = {
+    SCARAB: {
+      L: [11, 14],
+      W: [5.0, 6.4],
+      H: [5.2, 6.8],
+      n: [4, 6, 6],
+      R: [2.2, 2.9],
+      lift: [0.1, 0.8],
+    },
+    WEDGE: {
+      L: [11.5, 14.5],
+      W: [5.0, 6.6],
+      H: [4.8, 6.2],
+      n: [4, 4, 6],
+      R: [2.1, 2.7],
+      lift: [0, 0.25],
+    },
+    BRICK: {
+      L: [11, 14],
+      W: [5.4, 6.6],
+      H: [6.0, 7.4],
+      n: [6, 6, 8],
+      R: [2.4, 3.2],
+      lift: [0.3, 1.0],
+    },
+    SKIFF: {
+      L: [11, 14.5],
+      W: [5.0, 6.4],
+      H: [4.6, 5.6],
+      n: [4, 4, 6],
+      R: [2.1, 2.7],
+      lift: [0, 0.25],
+    },
+    CRAWLER: {
+      L: [8.5, 11],
+      W: [4.6, 5.6],
+      H: [6.2, 7.6],
+      n: [4, 4, 4],
+      R: [3.0, 3.8],
+      lift: [0.7, 1.0],
+    },
+    LONGHAUL: {
+      L: [15, 17.5],
+      W: [4.8, 6.0],
+      H: [5.6, 7.0],
+      n: [8, 8, 10],
+      R: [2.2, 2.8],
+      lift: [0.2, 0.7],
+    },
+    BULLNOSE: {
+      L: [11, 13.5],
+      W: [5.4, 6.6],
+      H: [5.8, 7.2],
+      n: [6, 6, 8],
+      R: [2.4, 3.1],
+      lift: [0.2, 0.8],
+    },
+    MANTIS: {
+      L: [12, 15],
+      W: [5.2, 6.6],
+      H: [5.0, 6.4],
+      n: [4, 6, 6],
+      R: [2.2, 2.9],
+      lift: [0.1, 0.5],
+    },
+  }[family];
+  const len = rf(r, T.L[0], T.L[1]);
+  const wid = rf(r, T.W[0], T.W[1]);
+  const baseH = rf(r, T.H[0], T.H[1]);
+  const baseBelly = rf(r, 0.7, 1.3);
+
+  // ── LIFT: the suspension stance. liftZ raises the whole hull off the
+  // axle line; the gap gets real running gear (axles + struts) and the
+  // fender treatment switches from a hugging arch to a body lip when the
+  // wheel drops away. DUNERUNNER machines ride taller across the board. ──
+  const lift = Math.min(1, rf(r, T.lift[0], T.lift[1]) + (archetypeId === 'DUNERUNNER' ? 0.25 : 0));
+  // lift rides the rubber: a crawler on 3.8 tires lifts further than a
+  // skiff on 2.2s, so the gap stays readable at every wheel size
+  const Rpre = rf(r, T.R[0], T.R[1]);
+  const liftZ = +(lift * (1.0 + Rpre * 0.8)).toFixed(2);
+  const belly = +(baseBelly + liftZ).toFixed(2);
+  const hgt = +(baseH + liftZ).toFixed(2);
+
+  const heavySet = archetypeId === 'IRONCLAD' || family === 'BRICK' || family === 'LONGHAUL';
+  const count = pick(r, T.n);
+  const R = Rpre * (heavySet ? rf(r, 1.0, 1.1) : 1);
   const TY = wid + rf(r, -0.4, 0.6);
-  const HW = rf(r, 1.0, 1.6);
+  const HW = family === 'CRAWLER' ? rf(r, 1.4, 1.9) : rf(r, 1.0, 1.6);
+
   // cross-section character: belly / shoulder / top width ratios
   const sect =
-    family === 'BRICK'
+    family === 'BRICK' || family === 'LONGHAUL' || family === 'BULLNOSE'
       ? { Wb: rf(r, 0.78, 0.9), Ws: rf(r, 0.95, 1.0), Wt: rf(r, 0.72, 0.86) }
-      : family === 'WEDGE'
+      : family === 'WEDGE' || family === 'MANTIS'
         ? { Wb: rf(r, 0.5, 0.62), Ws: rf(r, 0.8, 0.9), Wt: rf(r, 0.3, 0.46) }
         : family === 'SKIFF'
           ? { Wb: rf(r, 0.66, 0.78), Ws: rf(r, 0.86, 0.94), Wt: rf(r, 0.5, 0.66) }
-          : { Wb: rf(r, 0.56, 0.66), Ws: rf(r, 0.82, 0.9), Wt: rf(r, 0.46, 0.56) }; // SCARAB
+          : { Wb: rf(r, 0.56, 0.66), Ws: rf(r, 0.82, 0.9), Wt: rf(r, 0.46, 0.56) }; // SCARAB / CRAWLER
   const canopy = pick(
     r,
     family === 'SKIFF'
       ? ['NONE', 'VISOR']
-      : family === 'WEDGE'
+      : family === 'WEDGE' || family === 'MANTIS'
         ? ['VISOR', 'BUBBLE']
-        : ['BUBBLE', 'VISOR', 'TANDEM'],
+        : family === 'CRAWLER'
+          ? ['NONE', 'BUBBLE', 'VISOR']
+          : ['BUBBLE', 'VISOR', 'TANDEM'],
   );
   const kit =
     {
@@ -99,24 +189,69 @@ export function rollBuggyBody(r, archetypeId, tier) {
       EMBERWORN: 'MIL',
       NULLDRIFT: 'RACER',
     }[archetypeId] || 'SENSOR';
+
+  // ── BUMPER style: the front end is part of the body's voice ──
+  const bumper = pick(
+    r,
+    family === 'BULLNOSE' || family === 'BRICK'
+      ? ['PLATE', 'TUBE', 'BLADE']
+      : family === 'WEDGE' || family === 'SKIFF' || family === 'MANTIS'
+        ? ['NONE', 'BLADE', 'PLATE']
+        : ['TUBE', 'PLATE', 'NONE'],
+  );
+
+  // ── EXTRAS: a second accessory roll on every body. Affinity-weighted by
+  // archetype + lift so the loadout tells the machine's story. ──
+  const EXTRA_POOL = [
+    ['mudflaps', 1 + lift],
+    ['rockSliders', 0.6 + lift * 2],
+    ['roofBasket', kit === 'CARGO' ? 2.2 : 0.9],
+    ['snorkel', family === 'CRAWLER' ? 2.4 : 0.5 + lift],
+    ['winch', bumper === 'NONE' ? 0.3 : 1.4],
+    ['fuelCans', kit === 'SALVAGE' || kit === 'CARGO' ? 2 : 0.8],
+    ['sidePipes', kit === 'MIL' || kit === 'RACER' ? 1.8 : 0.7],
+    ['ladder', hgt > 7 ? 1.8 : 0.5],
+    ['beacon', kit === 'SENSOR' ? 2 : 0.8],
+  ];
+  const nx = ri(r, 1, 3);
+  const extras = [];
+  const bag = EXTRA_POOL.slice();
+  for (let i = 0; i < nx && bag.length; i++) {
+    let tot = 0;
+    for (const e of bag) tot += e[1];
+    let v = r() * tot,
+      idx = bag.length - 1;
+    for (let k = 0; k < bag.length; k++) {
+      v -= bag[k][1];
+      if (v <= 0) {
+        idx = k;
+        break;
+      }
+    }
+    extras.push(bag.splice(idx, 1)[0][0]);
+  }
+
   // paint LAYOUT (not hue -- the scheme): how accent/trim land on the hull
   const paint = pick(r, ['SOLID', 'STRIPE', 'TWOTONE', 'PANELS', 'NOSE']);
   return {
     family,
     len: +len.toFixed(2),
     wid: +wid.toFixed(2),
-    hgt: +hgt.toFixed(2),
-    belly: +belly.toFixed(2),
+    hgt,
+    belly,
+    lift: +lift.toFixed(2),
+    liftZ,
     wheels: { count, r: +R.toFixed(2), ty: +TY.toFixed(2), hw: +HW.toFixed(2) },
     sect: { Wb: +sect.Wb.toFixed(2), Ws: +sect.Ws.toFixed(2), Wt: +sect.Wt.toFixed(2) },
     canopy,
     kit,
+    bumper,
+    extras,
     paint,
     v: r(),
   };
 }
 
-// ── geometry primitives (MIRROR rover.js buildRover closure helpers) ────────
 function mkEmitter(faces) {
   let _wheelTag = null;
   const face = (pts, base, n) => faces.push({ p: pts, b: base, n, w: _wheelTag });
@@ -304,56 +439,6 @@ function makePainter(C, body, len) {
 }
 
 // per-family loft stations: the silhouette itself, from the genome stance
-function familyStations(body) {
-  const L = body.len,
-    W = body.wid,
-    H = body.hgt,
-    B = body.belly + 0.1;
-  const zf = (k) => B + (H - B) * k; // height fraction above the belly
-  switch (body.family) {
-    case 'WEDGE':
-      return [
-        [L, W * 0.18, zf(0.05), zf(0.3)],
-        [L * 0.7, W * 0.55, zf(0.1), zf(0.52)],
-        [L * 0.25, W * 0.9, zf(0.16), zf(0.8)],
-        [-L * 0.15, W, zf(0.18), zf(1.0)],
-        [-L * 0.55, W * 0.95, zf(0.16), zf(0.92)],
-        [-L * 0.85, W * 0.7, zf(0.12), zf(0.6)],
-        [-L, W * 0.3, zf(0.08), zf(0.34)],
-      ];
-    case 'BRICK':
-      return [
-        [L, W * 0.5, zf(0.08), zf(0.55)],
-        [L * 0.8, W * 0.92, zf(0.1), zf(0.92)],
-        [L * 0.4, W, zf(0.1), zf(1.0)],
-        [-L * 0.5, W, zf(0.1), zf(1.0)],
-        [-L * 0.85, W * 0.96, zf(0.1), zf(0.95)],
-        [-L, W * 0.55, zf(0.08), zf(0.6)],
-      ];
-    case 'SKIFF':
-      return [
-        [L, W * 0.22, zf(0.06), zf(0.3)],
-        [L * 0.65, W * 0.7, zf(0.08), zf(0.5)],
-        [L * 0.2, W, zf(0.1), zf(0.62)],
-        [-L * 0.3, W, zf(0.1), zf(0.66)],
-        [-L * 0.7, W * 0.85, zf(0.08), zf(0.56)],
-        [-L, W * 0.4, zf(0.06), zf(0.36)],
-      ];
-    default: // SCARAB -- the rounded survey hull
-      return [
-        [L, W * 0.2, zf(0.07), zf(0.42)],
-        [L * 0.85, W * 0.57, zf(0.14), zf(0.5)],
-        [L * 0.6, W * 0.9, zf(0.18), zf(0.56)],
-        [L * 0.23, W, zf(0.2), zf(0.6)],
-        [-L * 0.15, W, zf(0.2), zf(0.6)],
-        [-L * 0.54, W * 0.93, zf(0.18), zf(0.56)],
-        [-L * 0.85, W * 0.57, zf(0.14), zf(0.5)],
-        [-L, W * 0.2, zf(0.06), zf(0.46)],
-      ];
-  }
-}
-
-// ── canopy + kit dressers (built from the same primitives) ──────────────────
 function addCanopy(E, C, body) {
   const H = body.hgt,
     L = body.len;
@@ -470,6 +555,312 @@ function addKit(E, C, body) {
 }
 
 // ── THE BODY: a complete procedural buggy from the genome ────────────────────
+// per-family loft stations: the silhouette itself, from the genome stance
+function familyStations(body) {
+  const L = body.len,
+    W = body.wid,
+    H = body.hgt,
+    B = body.belly + 0.1;
+  const zf = (k) => B + (H - B) * k; // height fraction above the belly
+  switch (body.family) {
+    case 'WEDGE':
+      return [
+        [L, W * 0.18, zf(0.05), zf(0.3)],
+        [L * 0.7, W * 0.55, zf(0.1), zf(0.52)],
+        [L * 0.25, W * 0.9, zf(0.16), zf(0.8)],
+        [-L * 0.15, W, zf(0.18), zf(1.0)],
+        [-L * 0.55, W * 0.95, zf(0.16), zf(0.92)],
+        [-L * 0.85, W * 0.7, zf(0.12), zf(0.6)],
+        [-L, W * 0.3, zf(0.08), zf(0.34)],
+      ];
+    case 'BRICK':
+      return [
+        [L, W * 0.5, zf(0.08), zf(0.55)],
+        [L * 0.8, W * 0.92, zf(0.1), zf(0.92)],
+        [L * 0.4, W, zf(0.1), zf(1.0)],
+        [-L * 0.5, W, zf(0.1), zf(1.0)],
+        [-L * 0.85, W * 0.96, zf(0.1), zf(0.95)],
+        [-L, W * 0.55, zf(0.08), zf(0.6)],
+      ];
+    case 'SKIFF':
+      return [
+        [L, W * 0.22, zf(0.06), zf(0.3)],
+        [L * 0.65, W * 0.7, zf(0.08), zf(0.5)],
+        [L * 0.2, W, zf(0.1), zf(0.62)],
+        [-L * 0.3, W, zf(0.1), zf(0.66)],
+        [-L * 0.7, W * 0.85, zf(0.08), zf(0.56)],
+        [-L, W * 0.4, zf(0.06), zf(0.36)],
+      ];
+    case 'CRAWLER':
+      // short and TALL: a stubby cabin block riding high over big rubber
+      return [
+        [L, W * 0.42, zf(0.1), zf(0.5)],
+        [L * 0.62, W * 0.88, zf(0.12), zf(0.86)],
+        [L * 0.1, W, zf(0.14), zf(1.0)],
+        [-L * 0.45, W, zf(0.14), zf(0.98)],
+        [-L * 0.8, W * 0.86, zf(0.12), zf(0.78)],
+        [-L, W * 0.45, zf(0.1), zf(0.5)],
+      ];
+    case 'LONGHAUL':
+      // cab hump forward, long low cargo spine aft -- the land-train
+      return [
+        [L, W * 0.4, zf(0.08), zf(0.5)],
+        [L * 0.82, W * 0.9, zf(0.1), zf(1.0)],
+        [L * 0.55, W * 0.94, zf(0.1), zf(0.98)],
+        [L * 0.4, W * 0.9, zf(0.1), zf(0.62)],
+        [-L * 0.3, W, zf(0.1), zf(0.6)],
+        [-L * 0.85, W, zf(0.1), zf(0.58)],
+        [-L, W * 0.55, zf(0.08), zf(0.42)],
+      ];
+    case 'BULLNOSE':
+      // blunt heavy bow tapering to a low tail -- the ram tractor
+      return [
+        [L, W * 0.82, zf(0.1), zf(0.85)],
+        [L * 0.75, W, zf(0.12), zf(1.0)],
+        [L * 0.3, W, zf(0.12), zf(0.96)],
+        [-L * 0.25, W * 0.9, zf(0.1), zf(0.74)],
+        [-L * 0.7, W * 0.7, zf(0.08), zf(0.52)],
+        [-L, W * 0.4, zf(0.06), zf(0.34)],
+      ];
+    case 'MANTIS':
+      // flared nose + tail with a pinched waist -- the two-lobe insect
+      return [
+        [L, W * 0.3, zf(0.06), zf(0.36)],
+        [L * 0.66, W * 0.95, zf(0.1), zf(0.82)],
+        [L * 0.34, W * 0.8, zf(0.12), zf(0.7)],
+        [0, W * 0.55, zf(0.14), zf(0.56)],
+        [-L * 0.34, W * 0.82, zf(0.12), zf(0.74)],
+        [-L * 0.68, W * 0.96, zf(0.1), zf(0.86)],
+        [-L, W * 0.32, zf(0.06), zf(0.4)],
+      ];
+    default: // SCARAB -- the rounded survey hull
+      return [
+        [L, W * 0.2, zf(0.07), zf(0.42)],
+        [L * 0.85, W * 0.57, zf(0.14), zf(0.5)],
+        [L * 0.6, W * 0.9, zf(0.18), zf(0.56)],
+        [L * 0.23, W, zf(0.2), zf(0.6)],
+        [-L * 0.15, W, zf(0.2), zf(0.6)],
+        [-L * 0.54, W * 0.93, zf(0.18), zf(0.56)],
+        [-L * 0.85, W * 0.57, zf(0.14), zf(0.5)],
+        [-L, W * 0.2, zf(0.06), zf(0.46)],
+      ];
+  }
+}
+
+// ── running gear: what the lift reveals. Axles span each wheel pair, a
+// suspension strut climbs from every hub into the belly, and the fender
+// treatment switches by gap (hugging arch when the wheel fills the well,
+// flat body lip when it has dropped away). ──────────────────────────────────
+function addRunningGear(E, C, body, wheelXs) {
+  const W = body.wheels;
+  const clearance = body.belly - 0.2 - W.r; // hull bottom above the AXLE line
+  const gap = body.belly - 0.2 - (W.r * 2 + 0.3); // hull bottom vs wheel TOP
+  for (const wx of wheelXs) {
+    if (clearance > 0.5) {
+      // exposed axle across the pair + a strut per wheel into the belly
+      E.box(
+        wx - 0.3,
+        wx + 0.3,
+        -W.ty + 0.4,
+        W.ty - 0.4,
+        W.r - 0.28,
+        W.r + 0.28,
+        C.frameD,
+        C.frameD,
+      );
+      for (const sgn of [-1, 1])
+        E.box(
+          wx - 0.22,
+          wx + 0.22,
+          sgn * (W.ty - 1.4),
+          sgn * (W.ty - 0.7),
+          W.r,
+          body.belly + 0.4,
+          C.frame,
+          C.frameD,
+        );
+    }
+    for (const sgn of [-1, 1]) {
+      if (gap > 0.8) {
+        // flat fender lip on the body over the dropped wheel
+        E.box(
+          wx - W.r * 0.95,
+          wx + W.r * 0.95,
+          sgn * (W.ty - W.hw - 0.2),
+          sgn * (W.ty + W.hw + 0.2),
+          body.belly - 0.45,
+          body.belly - 0.1,
+          C.hullD,
+          C.frameD,
+        );
+      } else {
+        E.wheelWell(C, wx, sgn * W.ty, W.r, W.r, W.hw);
+      }
+    }
+  }
+}
+
+// ── bumper styles: the front end's voice ────────────────────────────────────
+function addBumper(E, C, body) {
+  if (body.bumper === 'NONE') return;
+  const x = body.len * 1.0,
+    z0 = body.belly + 0.1,
+    w = body.wid * 0.5;
+  if (body.bumper === 'PLATE') {
+    E.box(x - 0.1, x + 0.55, -w, w, z0, z0 + 1.5, C.gun, C.gunD);
+    E.box(x + 0.2, x + 0.7, -w * 0.5, w * 0.5, z0 + 0.3, z0 + 1.1, C.gunD, C.frameD);
+  } else if (body.bumper === 'TUBE') {
+    for (const fz of [z0 + 0.2, z0 + 1.1]) E.box(x, x + 0.45, -w, w, fz, fz + 0.4, C.gun, C.gunD);
+    for (const fy of [-0.7, 0, 0.7])
+      E.box(x, x + 0.45, fy * w - 0.2, fy * w + 0.2, z0 + 0.2, z0 + 1.5, C.gun, C.gunD);
+  } else {
+    // BLADE: an angled plow wedge
+    E.quadN(
+      [x - 0.2, -w, z0 + 1.4],
+      [x - 0.2, w, z0 + 1.4],
+      [x + 1.1, w * 0.7, z0],
+      [x + 1.1, -w * 0.7, z0],
+      C.gun,
+      [x - 1, 0, z0 + 0.5],
+    );
+    E.box(x - 0.3, x - 0.05, -w, w, z0, z0 + 1.45, C.gunD, C.frameD);
+  }
+}
+
+// ── extras: the accessory roll. Each piece reads at sprite scale and sits
+// ON the body it was rolled for (positions derive from the stance). ─────────
+function addExtras(E, C, body, wheelXs) {
+  const H = body.hgt,
+    L = body.len,
+    Wd = body.wid,
+    W = body.wheels;
+  for (const kind of body.extras) {
+    switch (kind) {
+      case 'mudflaps':
+        for (const wx of wheelXs)
+          for (const sgn of [-1, 1])
+            E.box(
+              wx - W.r - 0.55,
+              wx - W.r - 0.3,
+              sgn * (W.ty - W.hw),
+              sgn * (W.ty + W.hw),
+              Math.max(0.5, W.r * 0.4),
+              body.belly + 0.1,
+              C.tireD,
+              C.tireD,
+            );
+        break;
+      case 'rockSliders':
+        for (const sgn of [-1, 1])
+          E.box(
+            -L * 0.4,
+            L * 0.42,
+            sgn * (Wd * 0.8),
+            sgn * (Wd * 0.8 + 0.45),
+            body.belly - 0.5,
+            body.belly - 0.1,
+            C.frame,
+            C.frameD,
+          );
+        break;
+      case 'roofBasket': {
+        const x0 = -L * 0.55,
+          x1 = -L * 0.1,
+          wy = Wd * 0.4;
+        E.box(x0, x1, -wy, wy, H - 0.25, H - 0.1, C.frameD, C.frameD);
+        for (const sgn of [-1, 1])
+          E.box(x0, x1, sgn * wy - 0.12, sgn * wy + 0.12, H - 0.1, H + 0.45, C.frame, C.frameD);
+        E.box(x0 - 0.12, x0 + 0.12, -wy, wy, H - 0.1, H + 0.45, C.frame, C.frameD);
+        E.box(x1 - 0.12, x1 + 0.12, -wy, wy, H - 0.1, H + 0.45, C.frame, C.frameD);
+        break;
+      }
+      case 'snorkel': {
+        const sx = L * 0.32,
+          sy = Wd * 0.78;
+        E.box(
+          sx - 0.22,
+          sx + 0.22,
+          sy - 0.22,
+          sy + 0.22,
+          body.belly + 1.4,
+          H + 1.4,
+          C.frameD,
+          C.frameD,
+        );
+        E.box(sx - 0.3, sx + 0.55, sy - 0.3, sy + 0.3, H + 1.4, H + 1.85, C.gunD, C.frameD);
+        break;
+      }
+      case 'winch':
+        E.box(L * 0.92, L * 1.04, -1.1, 1.1, body.belly + 0.5, body.belly + 1.25, C.gunD, C.frameD);
+        E.box(
+          L * 1.04,
+          L * 1.12,
+          -0.4,
+          0.4,
+          body.belly + 0.7,
+          body.belly + 1.05,
+          C.frame,
+          C.frameD,
+        );
+        break;
+      case 'fuelCans':
+        for (let i = 0; i < 2; i++)
+          E.box(
+            -L * 0.95 + i * 0.2,
+            -L * 0.95 + 0.9 + i * 0.2,
+            Wd * 0.18 + i * 1.1 - 1.6,
+            Wd * 0.18 + i * 1.1 - 0.7,
+            H - 1.6,
+            H - 0.2,
+            mixc(C.hullB, [40, 40, 40], 0.3),
+            C.frameD,
+          );
+        break;
+      case 'sidePipes':
+        for (const sgn of [-1, 1]) {
+          E.box(
+            -L * 0.5,
+            L * 0.1,
+            sgn * (Wd * 0.86),
+            sgn * (Wd * 0.86 + 0.4),
+            body.belly + 0.7,
+            body.belly + 1.1,
+            C.gun,
+            C.gunD,
+          );
+          E.box(
+            -L * 0.62,
+            -L * 0.5,
+            sgn * (Wd * 0.86),
+            sgn * (Wd * 0.86 + 0.4),
+            body.belly + 0.75,
+            body.belly + 1.05,
+            C.gunD,
+            C.frameD,
+          );
+        }
+        break;
+      case 'ladder':
+        for (let i = 0; i < 4; i++)
+          E.box(
+            -L * 0.99,
+            -L * 0.93,
+            -0.8,
+            0.8,
+            body.belly + 0.8 + i * ((H - body.belly - 1.2) / 3),
+            body.belly + 1.0 + i * ((H - body.belly - 1.2) / 3),
+            C.frame,
+            C.frameD,
+          );
+        break;
+      case 'beacon':
+        E.box(L * 0.12, L * 0.12 + 0.5, -0.25, 0.25, H + 0.45, H + 0.85, C.light, C.frameD);
+        break;
+    }
+  }
+}
+
+// ── THE BODY: a complete procedural buggy from the genome ────────────────────
 export function buildProcBuggy(C, spec) {
   const body = spec.body && spec.body.buggy;
   const faces = [];
@@ -493,19 +884,24 @@ export function buildProcBuggy(C, spec) {
   const W = body.wheels;
   const n2 = W.count / 2;
   const span = body.len * 0.62;
+  const wheelXs = [];
   let tag = 0;
   for (let i = 0; i < n2; i++) {
     const wx = n2 === 1 ? 0 : span - (2 * span * i) / (n2 - 1);
+    wheelXs.push(wx);
     for (const sgn of [-1, 1]) {
-      E.wheelWell(C, wx, sgn * W.ty, W.r, W.r, W.hw);
       E.setWheelTag(tag++);
       E.wheel(C, wx, sgn * W.ty, W.r, W.r, W.hw);
       E.setWheelTag(null);
     }
   }
-  // canopy + kit + standard fittings
+  // running gear (axles / struts / fender treatment by lift gap)
+  addRunningGear(E, C, body, wheelXs);
+  // canopy + kit + bumper + extras + standard fittings
   addCanopy(E, C, body);
   addKit(E, C, body);
+  addBumper(E, C, body);
+  addExtras(E, C, body, wheelXs);
   // glacis headlights
   const hx = body.len * 0.88;
   for (const s of [-1, 1])
