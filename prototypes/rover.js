@@ -2402,6 +2402,7 @@ export function buildWalker(C, pose) {
       walkerPose.bladeGlow = g;
     }
     if (HB && side > 0 && wArms > 0.999) {
+      const hbF0 = faces.length; // every face from here is the rigid cannon
       // ── the HEAVY BOLT itself: built once on the bore axis, anchored to the
       // rear grip so it rides every IK frame with zero drift. A fat stock pad
       // in the shoulder pocket, a chunky receiver with the side ammo drum,
@@ -2515,6 +2516,7 @@ export function buildWalker(C, pose) {
       }
       walkerPose.muzzle = at3(R3, 11.1, 0.35);
       walkerPose.gunRear = at3(R3, 1.2, 0.2);
+      for (let i = hbF0; i < faces.length; i++) faces[i].hb = 1; // rigid-mass tag
     }
     if (side > 0) {
       // body-dynamics exports for the renderer: the chest pitch into the cut
@@ -2581,8 +2583,36 @@ export function buildWalker(C, pose) {
   if (gm > 0.001 || rdy > 0.001 || ATK) {
     const cosz = Math.cos,
       sinz = Math.sin;
+    // ── the HEAVY BOLT is a RIGID MASS: the per-point height-blended twist
+    // (hips -> shoulders -> head) SHEARS anything long enough to span the
+    // blend -- at low ready the muzzle hangs at hip height (full hip yaw)
+    // while the stock sits near the shoulders (counter-rotated), so every
+    // stride scissored the gun about its own length and the pelvic roll
+    // bobbed the muzzle out of phase with the stock: the walking wiggle.
+    // The whole cannon now takes ONE transform sampled at its stock anchor
+    // -- it still rides the body's twist/sway/roll, but as one piece. ──
+    let hbC = 1,
+      hbS = 0,
+      hbSk = 0,
+      hbRw = 0;
+    if (HB) {
+      let k = (HB.rear[2] - 7.5) / 5.0;
+      if (k < 0) k = 0;
+      else if (k > 1) k = 1;
+      const a = hipYaw + (shYaw - hipYaw) * k;
+      hbC = cosz(a);
+      hbS = sinz(a);
+      hbSk = Math.max(0, Math.min(1, (HB.rear[2] - 6) / 5));
+      hbRw = Math.max(0, Math.min(1, 1 - (HB.rear[2] - 6) / 4.5));
+    }
     for (const f of faces)
       f.p = f.p.map((p) => {
+        if (f.hb)
+          return [
+            p[0] * hbC - p[1] * hbS,
+            p[0] * hbS + p[1] * hbC + swayY * hbSk,
+            p[2] + p[1] * hipRoll * hbRw,
+          ];
         let k = (p[2] - 7.5) / 5.0;
         if (k < 0) k = 0;
         else if (k > 1) k = 1;
@@ -2609,12 +2639,39 @@ export function buildWalker(C, pose) {
         }
         return [p[0] * c - p[1] * s2, p[0] * s2 + p[1] * c + swayY * sk, p[2] + dz];
       });
+    if (HB) {
+      // the flash / shell-eject anchors ride the same rigid transform as the
+      // drawn cannon -- glued, never drifting off the bore mid-stride
+      const tf = (p) => [
+        p[0] * hbC - p[1] * hbS,
+        p[0] * hbS + p[1] * hbC + swayY * hbSk,
+        p[2] + p[1] * hipRoll * hbRw,
+      ];
+      walkerPose.muzzle = tf(walkerPose.muzzle);
+      walkerPose.gunRear = tf(walkerPose.gunRear);
+    }
   }
   // stride lean: everything above the waist shears forward with movement, so the whole upper
   // body (chest, head, pauldrons, the swinging arms) leans into the walk as one mass
-  if (lean > 0.001)
+  if (lean > 0.001) {
+    // the cannon spans the z>9 lean gate AND bobs across it every stride
+    // (hbRide), so the sheared fraction of a per-point lean OSCILLATES -- a
+    // kink crawling along the barrel. The rigid mass takes the lean as ONE
+    // anchor-sampled translation instead.
+    const hbLeanX = HB ? Math.max(0, HB.rear[2] - 9) * 0.14 * lean : 0;
     for (const f of faces)
-      f.p = f.p.map((p) => (p[2] > 9 ? [p[0] + (p[2] - 9) * 0.14 * lean, p[1], p[2]] : p));
+      f.p = f.p.map((p) =>
+        f.hb
+          ? [p[0] + hbLeanX, p[1], p[2]]
+          : p[2] > 9
+            ? [p[0] + (p[2] - 9) * 0.14 * lean, p[1], p[2]]
+            : p,
+      );
+    if (HB) {
+      walkerPose.muzzle[0] += hbLeanX;
+      walkerPose.gunRear[0] += hbLeanX;
+    }
+  }
   // scale: folded is EXACTLY buggy-sized (1-to-1 with the real model); the machine grows to its
   // full bot stature through the transformation (mass shifts as the frame extends)
   const K = L(1, 1.25, W(0.05, 0.9));
