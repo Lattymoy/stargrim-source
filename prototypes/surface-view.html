@@ -242,6 +242,16 @@
         ZONE_R_MIN,
         ZONE_R_MAX,
       } from '../src/space/encounterZones.js';
+      import {
+        GREATSWORD_COMBO,
+        HEAVYBOLT_COMBO,
+        comboAnim,
+        strikesInWindow,
+        inStrikeCone,
+        bounceInArena,
+        addSmash,
+        SMASH_PER_KILL,
+      } from '../src/space/combatCore.js';
       // ─────────────────────────────────────────────────────────────────────
       // PLANET TRAVERSAL — limitless top-down plane. The world is chunked into
       // world-anchored tiles (seamless fbm + per-tile features), baked once and
@@ -858,8 +868,25 @@
         return e;
       })();
       let arenaPlayerHP = 100; // first-pass survivability (HUD/feedback come later)
-      let strikeClock = 0,
-        strikeStep = 0; // SMASH/GROW auto-strike cadence (placeholder combat hook)
+      let combatCamW = 0; // 0 explore -> 1 combat (eased; drives lens + tilt)
+      let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped
+        comboPrevT = 0, // last frame's comboT (to detect strike crossings)
+        comboActive = false; // true while a held-position combo is running
+      let smashMeter = 0, // 0..1, charged by kills, spent on the coup de grace
+        smashFlash = 0; // the coup's screen flash timer
+      const STOP_SPEED = 7; // below this the player is "stopped" and the combo runs
+      let playerAtk = null, // { seq, t } fed to the player's buildWalker while attacking
+        combatFace = 0, // the heading the combo aims at (the nearest enemy)
+        wantSmash = false; // set when the coup button is tapped, consumed in update
+      let smashBtn = null; // {x,y,r} device-px tap region for the coup, when ready
+      const PLAYER_COMBO = GREATSWORD_COMBO; // the walker fights with the greatsword string
+      const sparks = []; // combat hit/bounce particles {x,y(screen), vx,vy, life, c, sz}
+      let hitstopT = 0; // impact freeze: world time crawls while > 0 (the finisher / coup land)
+      let dtReal = 0; // real (unfrozen) dt, for render-side FX like sparks
+      // world->screen at ground level, for spawning combat FX (mirrors projX/projY at wz=0)
+      function w2sG(wx, wy) {
+        return [projX(wx), projY(wy, elevAt(wx, wy))];
+      }
       const ROVER_SCALE = 1.15, // slight zoom on the machine (Mac's call); sprite, shadow, and
         // lamp glows all key off this. Buffer headroom verified: tall bot, folded diagonal, and
         // the air-flared fists all stay inside the 48x42 sprite buffer at 1.15.
@@ -1425,7 +1452,13 @@
       let nowT = 0; // current loop timestamp, shared with the render scope
       let beamReach = 30; // headlight throw distance, eased frame-to-frame for a natural sweep
       let HORIZON = 0; // rover's screen line; set in resize
-      const T_CT = Math.cos(0.92), // terrain tilt (matches the rover's own 3/4 angle)
+      // ── CAMERA TILT: the world's 3/4 viewing angle. Normally locked at the
+      // explore angle; during combat it eases STEEPER (more top-down, the arena
+      // reads as a stage) while the lens zooms in. Live so it can animate. ──
+      const TILT_EXPLORE = 0.92, // the traversal angle (matches the rover's own)
+        TILT_COMBAT = 1.14; // steeper: the fight is framed from higher up
+      let camTilt = TILT_EXPLORE;
+      let T_CT = Math.cos(camTilt), // terrain tilt (recomputed each frame from camTilt)
         T_HS = 1.25; // elevation -> screen px (relief strength)
       // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
       let tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
@@ -2329,8 +2362,14 @@
       const joy = { x: 0, y: 0 };
       let last = performance.now();
       function loop(t) {
-        const dt = Math.min(50, t - last) / 1000;
+        const rdt = Math.min(50, t - last) / 1000; // real elapsed
         last = t;
+        // HITSTOP: while the timer runs, WORLD time crawls to ~8% -- a landed
+        // finisher or coup hangs the frame for weight. Real time still decays
+        // the timer, the camera shake, and the muzzle/flash work below.
+        if (hitstopT > 0) hitstopT -= rdt;
+        const dt = hitstopT > 0 ? rdt * 0.08 : rdt;
+        dtReal = rdt;
         computeSun();
         updateSurface();
         nowT = t;
@@ -2747,8 +2786,17 @@
         camBobV += (-camBob * 55 - camBobV * 8) * dt; // spring back to rest
         camBob += camBobV * dt;
         // per-form zoom target: ship 1.0 / buggy 1.25 / bot 1.45, eased (a lens move, not a cut)
-        const zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25;
+        let zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25;
+        // COMBAT CAMERA: a sealed arena punches the lens in and tilts the world
+        // steeper -- the fight reads from higher up, the stage framing. Both
+        // ease (no cut); they release the moment the arena lifts.
+        const combatCam = arena ? 1 : 0;
+        combatCamW += (combatCam - combatCamW) * Math.min(1, dt * 3.2);
+        zTgtV *= 1 + 0.32 * combatCamW; // ~+32% zoom in the fight
         ZV += (zTgtV - ZV) * Math.min(1, dt * 2.5);
+        camTilt += ((arena ? TILT_COMBAT : TILT_EXPLORE) - camTilt) * Math.min(1, dt * 3.2);
+        T_CT = Math.cos(camTilt);
+        T_HS = 1.25 - 0.18 * combatCamW; // relief compresses a touch at the steeper angle
         // slight footstep shake: amplitude decays fast; horizontal jitter resamples per frame
         camShakeAmp *= Math.exp(-dt * 9);
         camShX = (Math.random() - 0.5) * 2 * camShakeAmp;
@@ -2978,143 +3026,395 @@
               const rr = sealed.radius * (0.45 + 0.4 * hash(sealed.cj, sealed.ci, n + 7));
               const ex = sealed.x + Math.cos(a) * rr;
               const ey = sealed.y + Math.sin(a) * rr;
+              // ~1 in 4 is a TELEGRAPH attacker (winds up a red-marked lunge you
+              // dash off); the rest are SLIME HOPPERS that bounce toward you.
+              const tele = hash(sealed.ci + n, sealed.cj, 91) > 0.74;
               enemies.push({
                 x: ex,
                 y: ey,
                 vx: 0,
                 vy: 0,
+                z: 0, // height: launched enemies arc up (pinball)
+                vz: 0,
                 heading: Math.atan2(sealed.y - ey, sealed.x - ex),
                 walkPh: Math.random() * 6.283,
                 hp: ENEMY_HP,
                 hitT: 0,
                 dead: false,
                 deadT: 0,
+                kind: tele ? 'tele' : 'hop',
+                hop: Math.random() * 6.283, // slime hop phase
+                hopCd: 0.3 + Math.random() * 0.5,
+                teleT: 0, // telegraph wind-up timer (0 = not winding)
+                teleX: 0,
+                teleY: 0,
+                launched: 0, // > 0 while flying from a hit (pinball state)
+                hitCd: 0,
               });
             }
           }
         }
         if (arena) {
           arena.sealT += dt;
-          // enemies: approach the player, separate from each other, contact-bite
+          const PINBALL_DRAG = 2.2, // ground drag on a launched body (1/s)
+            GRAV = 150; // hop / launch gravity (world u/s^2)
+          // ── ENEMIES: hopping slimes + telegraph attackers, all under pinball
+          // physics. A launched body is owned by physics (arc, wall-bounce,
+          // momentum) until it settles, then resumes its AI. ──
           let alive = 0;
           for (const e of enemies) {
+            if (e.hitT > 0) e.hitT -= dt;
+            if (e.hitCd > 0) e.hitCd -= dt;
             if (e.dead) {
               e.deadT += dt;
+              // a corpse still rides out its launch (bodies fly when killed mid-smash)
+              if (e.launched > 0) {
+                e.launched -= dt;
+                e.x += e.vx * dt;
+                e.y += e.vy * dt;
+                e.z = Math.max(0, e.z + e.vz * dt);
+                e.vz -= GRAV * dt;
+                e.vx *= Math.exp(-dt * PINBALL_DRAG);
+                e.vy *= Math.exp(-dt * PINBALL_DRAG);
+                const bo = bounceInArena(
+                  e.x,
+                  e.y,
+                  e.vx,
+                  e.vy,
+                  arena.x,
+                  arena.y,
+                  arena.radius,
+                  0.55,
+                  ENEMY_R,
+                );
+                if (bo.hit) {
+                  e.x = bo.x;
+                  e.y = bo.y;
+                  e.vx = bo.vx;
+                  e.vy = bo.vy;
+                }
+                e.heading += dt * 11;
+              }
               continue;
             }
             alive++;
             const dx = buggy.x - e.x,
               dy = buggy.y - e.y;
             const d = Math.hypot(dx, dy) || 1e-4;
-            const ENEMY_SPD = 26;
-            let mvx = (dx / d) * ENEMY_SPD,
-              mvy = (dy / d) * ENEMY_SPD;
-            // separation: push off neighbours so the pack fans, never stacks
-            for (const o of enemies) {
-              if (o === e || o.dead) continue;
-              const ox = e.x - o.x,
-                oy = e.y - o.y;
-              const od = Math.hypot(ox, oy);
-              if (od > 1e-4 && od < ENEMY_R * 2.4) {
-                mvx += (ox / od) * (ENEMY_R * 2.4 - od) * 6;
-                mvy += (oy / od) * (ENEMY_R * 2.4 - od) * 6;
+
+            // PINBALL: while launched, physics owns the body. It arcs up, drags
+            // out, bounces off the wall, and slams other enemies it crosses.
+            if (e.launched > 0) {
+              e.launched -= dt;
+              e.x += e.vx * dt;
+              e.y += e.vy * dt;
+              e.z += e.vz * dt;
+              e.vz -= GRAV * dt;
+              if (e.z < 0) {
+                e.z = 0;
+                e.vz = 0;
               }
+              e.vx *= Math.exp(-dt * PINBALL_DRAG);
+              e.vy *= Math.exp(-dt * PINBALL_DRAG);
+              const bo = bounceInArena(
+                e.x,
+                e.y,
+                e.vx,
+                e.vy,
+                arena.x,
+                arena.y,
+                arena.radius,
+                0.6,
+                ENEMY_R,
+              );
+              if (bo.hit) {
+                e.x = bo.x;
+                e.y = bo.y;
+                e.vx = bo.vx;
+                e.vy = bo.vy;
+                e.z = Math.max(e.z, 3);
+                camShakeAmp = Math.min(4, camShakeAmp + 0.6);
+                const [wsx, wsy] = w2sG(e.x, e.y);
+                for (let k = 0; k < 4; k++)
+                  sparks.push({
+                    x: wsx,
+                    y: wsy - e.z * ZV,
+                    vx: (Math.random() - 0.5) * 90,
+                    vy: -30 - Math.random() * 50,
+                    life: 0.2 + Math.random() * 0.15,
+                    c: '125,232,243',
+                    sz: 2,
+                  });
+              }
+              // momentum transfer: a flying body bowls into others (the pinball chain)
+              for (const o of enemies) {
+                if (o === e || o.dead || o.launched > 0) continue;
+                const ox = o.x - e.x,
+                  oy = o.y - e.y;
+                if (Math.hypot(ox, oy) < ENEMY_R * 2.2) {
+                  const on = Math.hypot(ox, oy) || 1;
+                  o.vx += (ox / on) * 90 + e.vx * 0.4;
+                  o.vy += (oy / on) * 90 + e.vy * 0.4;
+                  o.launched = 0.7;
+                  o.vz = 28;
+                  o.hp -= 8;
+                  o.hitT = 0.15;
+                  e.vx *= 0.6;
+                  e.vy *= 0.6;
+                  if (o.hp <= 0 && !o.dead) {
+                    o.dead = true;
+                    o.deadT = 0;
+                    smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+                  }
+                }
+              }
+              e.heading += dt * 11; // tumble through the air
+              if (e.z <= 0 && Math.hypot(e.vx, e.vy) < 9) e.launched = 0; // settle -> AI resumes
+              continue;
             }
-            // hold at melee range (don't pile onto the player's exact pixel)
-            if (d < ENEMY_R + 7) {
-              mvx *= 0.15;
-              mvy *= 0.15;
-              if (e.hitCd == null || e.hitCd <= 0) {
+
+            // ── grounded AI ──
+            let mvx = 0,
+              mvy = 0;
+            if (e.kind === 'tele') {
+              // TELEGRAPH attacker: close to lunge range, wind up a RED-MARKED
+              // dash, then strike the marked spot. You read the marker and move.
+              if (e.teleT > 0) {
+                e.teleT -= dt; // winding up: rooted, the marker grows
+                if (e.teleT <= 0) {
+                  const ld = Math.hypot(e.teleX - e.x, e.teleY - e.y) || 1;
+                  e.vx = ((e.teleX - e.x) / ld) * 150;
+                  e.vy = ((e.teleY - e.y) / ld) * 150;
+                  e.lungeT = 0.32;
+                }
+              } else if (e.lungeT > 0) {
+                e.lungeT -= dt; // the lunge: a fast committed dash
+                e.x += e.vx * dt;
+                e.y += e.vy * dt;
+                e.vx *= Math.exp(-dt * 4);
+                e.vy *= Math.exp(-dt * 4);
+                if (d < ENEMY_R + 9 && e.hitCd <= 0 && smashFlash <= 0) {
+                  arenaPlayerHP = Math.max(0, arenaPlayerHP - 14); // the lunge bites hard
+                  camShakeAmp = Math.min(4, camShakeAmp + 1.4);
+                  e.hitCd = 1.4;
+                }
+              } else if (d > 64) {
+                mvx = (dx / d) * 24; // close the gap
+                mvy = (dy / d) * 24;
+              } else if (e.hitCd <= 0) {
+                e.teleT = 0.65; // commit a telegraph at the player's CURRENT spot
+                e.teleX = buggy.x;
+                e.teleY = buggy.y;
+                e.hitCd = 1.7;
+              } else {
+                mvx = (-dy / d) * 16; // strafe while on cooldown
+                mvy = (dx / d) * 16;
+              }
+            } else {
+              // SLIME HOP: bounce toward the player in arcs (the DQ slime read)
+              if (e.z > 0 || e.vz > 0) {
+                e.x += e.vx * dt;
+                e.y += e.vy * dt;
+                e.z += e.vz * dt;
+                e.vz -= GRAV * dt;
+                if (e.z <= 0) {
+                  e.z = 0;
+                  e.vz = 0;
+                  e.vx = 0;
+                  e.vy = 0;
+                }
+              } else {
+                e.hopCd -= dt;
+                if (e.hopCd <= 0) {
+                  const sp = d > 14 ? 30 : 10; // hop in; small settle-hops when adjacent
+                  e.vx = (dx / d) * sp;
+                  e.vy = (dy / d) * sp;
+                  e.vz = 40;
+                  e.hopCd = 0.55 + Math.random() * 0.4;
+                }
+              }
+              if (d < ENEMY_R + 7 && e.hitCd <= 0 && smashFlash <= 0) {
                 arenaPlayerHP = Math.max(0, arenaPlayerHP - 6);
-                camShakeAmp = Math.min(4, camShakeAmp + 0.9);
-                e.hitCd = 0.8; // contact-bite cadence
+                camShakeAmp = Math.min(4, camShakeAmp + 0.7);
+                e.hitCd = 0.85;
               }
             }
-            if (e.hitCd > 0) e.hitCd -= dt;
-            e.vx += (mvx - e.vx) * Math.min(1, dt * 8);
-            e.vy += (mvy - e.vy) * Math.min(1, dt * 8);
-            // keep enemies inside the wall too (they can't leak out)
-            const cf = confineToArena(
-              e.x + e.vx * dt,
-              e.y + e.vy * dt,
-              arena.x,
-              arena.y,
-              arena.radius,
-              ENEMY_R,
-            );
+            // separation so a grounded pack fans instead of stacking
+            if (e.z <= 0.5) {
+              for (const o of enemies) {
+                if (o === e || o.dead) continue;
+                const ox = e.x - o.x,
+                  oy = e.y - o.y;
+                const od = Math.hypot(ox, oy);
+                if (od > 1e-4 && od < ENEMY_R * 2.4) {
+                  mvx += (ox / od) * (ENEMY_R * 2.4 - od) * 6;
+                  mvy += (oy / od) * (ENEMY_R * 2.4 - od) * 6;
+                }
+              }
+              e.vx += (mvx - e.vx) * Math.min(1, dt * 8);
+              e.vy += (mvy - e.vy) * Math.min(1, dt * 8);
+              e.x += e.vx * dt;
+              e.y += e.vy * dt;
+            }
+            const cf = confineToArena(e.x, e.y, arena.x, arena.y, arena.radius, ENEMY_R);
             e.x = cf.x;
             e.y = cf.y;
             const sp = Math.hypot(e.vx, e.vy);
             if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
-            e.walkPh += (sp / 30) * dt * 9;
-            if (e.hitT > 0) e.hitT -= dt;
+            else e.heading = Math.atan2(dy, dx); // face the player when still
+            e.walkPh += (Math.max(sp, e.z > 0 ? 30 : 0) / 30) * dt * 9;
           }
-          // SMASH/GROW auto-strike: a three-beat string. The two light jabs
-          // hit only the NEAREST enemy in the strike ring; the third beat is
-          // the FINISHER -- a full-ring sweep with a hard knockback (the move
-          // that scatters the pack). This is the placeholder hook the bench
-          // combat replaces; pacing is tuned for a real ~8s encounter.
-          strikeClock = (strikeClock || 0) + dt;
-          const STRIKE_EVERY = 0.42;
-          const STRIKE_R = 18;
-          if (strikeClock >= STRIKE_EVERY) {
-            strikeClock = 0;
-            strikeStep = ((strikeStep || 0) + 1) % 3;
-            const heavy = strikeStep === 2; // the finisher beat
-            const inRange = enemies.filter((e) => {
-              if (e.dead) return false;
-              const dx = e.x - buggy.x,
-                dy = e.y - buggy.y;
-              return Math.hypot(dx, dy) <= STRIKE_R + ENEMY_R;
-            });
-            // light: just the nearest target. heavy: the whole ring.
-            let targets = inRange;
-            if (!heavy && inRange.length) {
-              inRange.sort(
-                (a, b) =>
-                  (a.x - buggy.x) ** 2 +
-                  (a.y - buggy.y) ** 2 -
-                  ((b.x - buggy.x) ** 2 + (b.y - buggy.y) ** 2),
-              );
-              targets = [inRange[0]];
+
+          // ── STOP-TO-ATTACK: the Smash/Grow core. The player only attacks
+          // when STOPPED with an enemy in reach; the committed combo string
+          // runs off comboT (reset the instant you move). The finisher LAUNCHES
+          // (pinball). Movement is survival; standing still is damage. ──
+          const pSpeed = Math.hypot(buggy.vx, buggy.vy);
+          const commanding = joy.x !== 0 || joy.y !== 0;
+          const stopped = pSpeed < STOP_SPEED && !commanding;
+          let nearestE = null,
+            nearD = 1e9;
+          for (const e of enemies) {
+            if (e.dead || e.launched > 0) continue;
+            const dd = (e.x - buggy.x) ** 2 + (e.y - buggy.y) ** 2;
+            if (dd < nearD) {
+              nearD = dd;
+              nearestE = e;
             }
-            const dmg = heavy ? 26 : 14;
-            let landed = false;
-            for (const e of targets) {
-              const dx = e.x - buggy.x,
-                dy = e.y - buggy.y;
-              const d = Math.hypot(dx, dy) || 1;
-              e.hp -= dmg;
-              e.hitT = 0.18;
-              const k = (heavy ? 42 : 14) / d;
-              e.vx += dx * k;
-              e.vy += dy * k;
-              landed = true;
-              if (e.hp <= 0) {
+          }
+          const reachMax = Math.max(...PLAYER_COMBO.windows.map((w) => w.range)) + ENEMY_R;
+          const inReach = nearestE && Math.sqrt(nearD) < reachMax;
+          if (stopped && inReach && smashFlash <= 0) {
+            if (!comboActive) {
+              comboActive = true;
+              comboT = 0;
+              comboPrevT = 0;
+            }
+            comboPrevT = comboT;
+            comboT += dt;
+            // aim the combo at the nearest enemy; face the walker that way
+            combatFace = Math.atan2(nearestE.y - buggy.y, nearestE.x - buggy.x);
+            let dh = combatFace - buggy.heading;
+            while (dh > Math.PI) dh -= 2 * Math.PI;
+            while (dh < -Math.PI) dh += 2 * Math.PI;
+            buggy.heading += dh * Math.min(1, dt * 12);
+            // resolve strikes that crossed their contact instant this frame
+            // (offset by windup so the first hit lands after the commit beat)
+            const fired = strikesInWindow(
+              PLAYER_COMBO,
+              comboPrevT - PLAYER_COMBO.windups,
+              comboT - PLAYER_COMBO.windups,
+            );
+            for (const w of fired) {
+              let hitAny = false;
+              for (const e of enemies) {
+                if (e.dead || e.launched > 0) continue;
+                const ex = e.x - buggy.x,
+                  ey = e.y - buggy.y;
+                if (!inStrikeCone(ex, ey, w.range, combatFace, w.arc)) continue;
+                e.hp -= w.dmg;
+                e.hitT = 0.18;
+                hitAny = true;
+                const dd = Math.hypot(ex, ey) || 1;
+                const nx = ex / dd,
+                  ny = ey / dd;
+                e.vx += nx * w.knock;
+                e.vy += ny * w.knock;
+                if (w.heavy) {
+                  // the finisher LAUNCHES: airborne, into the pinball state
+                  e.launched = 1.2;
+                  e.vz = 52;
+                }
+                if (e.hp <= 0 && !e.dead) {
+                  e.dead = true;
+                  e.deadT = 0;
+                  smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+                  if (w.heavy) {
+                    e.launched = 1.3;
+                    e.vz = 64;
+                  }
+                }
+                const [hsx, hsy] = w2sG(e.x, e.y);
+                for (let k = 0; k < (w.heavy ? 7 : 3); k++)
+                  sparks.push({
+                    x: hsx,
+                    y: hsy - e.z * ZV,
+                    vx: nx * (60 + Math.random() * 80) + (Math.random() - 0.5) * 40,
+                    vy: ny * 40 - 40 - Math.random() * 50,
+                    life: 0.22 + Math.random() * 0.18,
+                    c: w.heavy ? '255,244,214' : '125,232,243',
+                    sz: w.heavy ? 3 : 2,
+                  });
+              }
+              if (hitAny) {
+                camShakeAmp = Math.min(4, camShakeAmp + (w.heavy ? 2.2 : 0.6));
+                if (w.heavy) hitstopT = 0.07; // the finisher hangs the frame
+              }
+            }
+          } else {
+            comboActive = false;
+            comboT = 0;
+            comboPrevT = 0;
+          }
+          // expose the swing anim for the player's render (drives buildWalker atk)
+          playerAtk = comboActive
+            ? (() => {
+                const a = comboAnim(
+                  PLAYER_COMBO,
+                  comboT - PLAYER_COMBO.windups < 0 ? 0 : comboT - PLAYER_COMBO.windups,
+                );
+                return { seq: a.seq, t: a.at };
+              })()
+            : null;
+
+          // ── COUP DE GRACE: a full meter + the SMASH button -> a screen-clearing
+          // radial launch. Everything flies (full pinball), heavy damage. ──
+          if (wantSmash && smashMeter >= 1 && smashFlash <= 0) {
+            smashMeter = 0;
+            smashFlash = 0.55;
+            camShakeAmp = 4;
+            hitstopT = 0.12;
+            for (const e of enemies) {
+              if (e.dead) continue;
+              const ex = e.x - buggy.x,
+                ey = e.y - buggy.y;
+              const dd = Math.hypot(ex, ey) || 1;
+              e.hp -= 130;
+              e.hitT = 0.3;
+              e.vx += (ex / dd) * 320;
+              e.vy += (ey / dd) * 320;
+              e.launched = 1.6;
+              e.vz = 72;
+              if (e.hp <= 0 && !e.dead) {
                 e.dead = true;
                 e.deadT = 0;
               }
             }
-            if (landed) camShakeAmp = Math.min(4, camShakeAmp + (heavy ? 1.8 : 0.5));
           }
+          if (smashFlash > 0) smashFlash -= dt;
+          wantSmash = false;
+
           // the HARD WALL: clamp the player inside every frame the seal holds
           const pcf = confineToArena(buggy.x, buggy.y, arena.x, arena.y, arena.radius, 2.5);
           if (pcf.hit) {
             buggy.x = pcf.x;
             buggy.y = pcf.y;
-            // kill outward velocity so you don't grind the wall
             const vn = buggy.vx * -pcf.nx + buggy.vy * -pcf.ny;
             if (vn > 0) {
               buggy.vx -= -pcf.nx * vn;
               buggy.vy -= -pcf.ny * vn;
             }
           }
-          // wave down -> lift the seal
-          if (alive === 0 && enemies.every((e) => e.dead && e.deadT > 0.5)) {
+          // wave down -> lift the seal, release the combat state
+          if (alive === 0 && enemies.every((e) => e.dead && e.deadT > 0.6 && e.launched <= 0)) {
             zoneRt.clearActive();
             arena = null;
             enemies.length = 0;
+            playerAtk = null;
+            comboActive = false;
           }
+        } else {
+          playerAtk = null;
         }
 
         const __r0 = performance.now();
@@ -3392,6 +3692,8 @@
                   air: buggy.airAnim,
                   fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
                   run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
+                  // the stop-to-attack combo drives the real greatsword swing
+                  ...(playerAtk ? { weapon: 'greatsword', atk: playerAtk } : {}),
                 })
               : roverFaces;
         // posture: the bot stands upright; the SHIP banks into its turns and trims nose-down
@@ -3900,24 +4202,51 @@
         }
         // ── ENCOUNTER LAYER: enemies + the hard energy-wall ring ──
         if (arena) {
-          // enemies first, painters-sorted by world-y (depth), into the frame
+          // TELEGRAPH markers first: red ground discs that GROW through a
+          // tele attacker's wind-up, under the bodies -- floor warnings you
+          // read and dash off of (the Smash/Grow red-marker dodge).
+          for (const e of enemies) {
+            if (e.dead || e.kind !== 'tele' || e.teleT <= 0) continue;
+            const grow = Math.max(0, Math.min(1, 1 - e.teleT / 0.65));
+            const [mx, my] = w2sG(e.teleX, e.teleY);
+            const wR = 13;
+            const rx = wR * ZV,
+              ry = wR * ZV * T_CT;
+            gctx.save();
+            gctx.globalAlpha = 0.2 + 0.4 * grow;
+            gctx.fillStyle = '#ff3b30';
+            gctx.beginPath();
+            gctx.ellipse(mx, my, rx * grow, ry * grow, 0, 0, 6.283);
+            gctx.fill();
+            gctx.globalAlpha = 0.5 + 0.5 * grow;
+            gctx.lineWidth = 2;
+            gctx.strokeStyle = '#ff6a5a';
+            gctx.beginPath();
+            gctx.ellipse(mx, my, rx, ry, 0, 0, 6.283);
+            gctx.stroke();
+            gctx.restore();
+          }
+          // enemies, painters-sorted by world-y (depth), into the frame
           const order = enemies.map((e, i) => ({ e, i })).sort((a, b) => a.e.y - b.e.y);
           for (const { e } of order) {
             const eh = elevAt(e.x, e.y);
             const esx = projX(e.x);
-            const esy = projY(e.y, eh);
+            const esy = projY(e.y, eh); // the GROUND point under the enemy
+            const liftZ = e.z * T_HS * ZV; // hop / launch height -> screen px
             if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) continue;
             const espd = Math.hypot(e.vx, e.vy);
+            const winding = e.kind === 'tele' && e.teleT > 0;
             const eFaces = buildWalker(ENEMY_PAL, {
               phase: e.walkPh,
               mov: Math.min(1, espd / 26),
               m: 1,
               t: nowT / 1000,
-              air: 0,
+              air: e.z > 1 ? Math.min(1, e.z / 14) : 0, // airborne pose while hopping/launched
               fall: 0,
               run: 0,
             });
-            // shadow
+            // shadow stays on the GROUND; it shrinks + fades as the body rises
+            const hk = Math.max(0, 1 - e.z / 30);
             const esbw = enemyShadowBuf.width,
               esbh = enemyShadowBuf.height;
             enShCtx.clearRect(0, 0, esbw, esbh);
@@ -3926,23 +4255,23 @@
               pitch: 0,
               roll: 0,
               susp: null,
-              scale: ROVER_SCALE * ZV,
+              scale: ROVER_SCALE * ZV * (0.6 + 0.4 * hk),
               ox: esbw * 0.5,
               oy: esbh * 0.62,
               sunDir: SUN.dir,
               color: '#04060c',
             });
-            gctx.globalAlpha = e.dead ? Math.max(0, 1 - e.deadT / 0.5) * 0.4 : 0.4;
+            gctx.globalAlpha = (e.dead ? Math.max(0, 1 - e.deadT / 0.5) : 1) * 0.4 * hk;
             gctx.drawImage(
               enemyShadowBuf,
               Math.round(esx - esbw * 0.5),
               Math.round(esy - esbh * 0.62),
             );
             gctx.globalAlpha = 1;
-            // body
+            // body (lifted by height; tele attacker rears back while winding up)
             renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
               heading: e.heading,
-              pitch: e.dead ? 0.5 : 0,
+              pitch: e.dead ? 0.5 : winding ? -0.22 : 0,
               roll: 0,
               susp: null,
               scale: ROVER_SCALE,
@@ -3952,34 +4281,25 @@
             });
             const ew = enemyBuf.width * ZV,
               ehh = enemyBuf.height * ZV;
+            const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ);
             gctx.globalAlpha = e.dead ? Math.max(0, 1 - e.deadT / 0.5) : 1;
-            gctx.drawImage(
-              enemyBuf,
-              Math.round(esx - ew / 2),
-              Math.round(esy - ROVER_ANCHOR * ZV),
-              ew,
-              ehh,
-            );
-            // hit flash: a white-hot wash on the moment of contact
-            if (e.hitT > 0 && !e.dead) {
+            gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
+            // hit flash + a winding-up red glow (telegraph tell on the body too)
+            if ((e.hitT > 0 || winding) && !e.dead) {
               gctx.save();
-              gctx.globalAlpha = Math.min(0.8, e.hitT * 6);
+              gctx.globalAlpha = winding
+                ? 0.25 + 0.3 * Math.sin(nowT / 50)
+                : Math.min(0.8, e.hitT * 6);
               gctx.globalCompositeOperation = 'lighter';
-              gctx.drawImage(
-                enemyBuf,
-                Math.round(esx - ew / 2),
-                Math.round(esy - ROVER_ANCHOR * ZV),
-                ew,
-                ehh,
-              );
+              gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
               gctx.restore();
             }
-            // HOSTILE MARKER: a small red chevron hovering above each living
-            // enemy -- the genre-standard "this is a threat" tag, readable at
-            // any zoom, so enemies never blur into the player at a glance.
+            // HOSTILE MARKER: a small chevron above each living enemy (red, or
+            // amber for a winding tele attacker) -- the threat tag, readable at
+            // any zoom so enemies never blur into the player.
             if (!e.dead) {
-              const mkY = esy - ROVER_ANCHOR * ZV - 5 + Math.sin(nowT / 200 + e.walkPh) * 1.5;
-              gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : '#ff5a4a';
+              const mkY = bodyY - 5 + Math.sin(nowT / 200 + e.walkPh) * 1.5;
+              gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : winding ? '#ffb028' : '#ff5a4a';
               gctx.beginPath();
               gctx.moveTo(esx - 4, mkY);
               gctx.lineTo(esx + 4, mkY);
@@ -3988,6 +4308,20 @@
               gctx.fill();
             }
             gctx.globalAlpha = 1;
+          }
+          // combat sparks (screen-space, drawn over the bodies)
+          for (let i = sparks.length - 1; i >= 0; i--) {
+            const p = sparks[i];
+            p.life -= dtReal;
+            if (p.life <= 0) {
+              sparks.splice(i, 1);
+              continue;
+            }
+            p.x += p.vx * dtReal;
+            p.y += p.vy * dtReal;
+            p.vy += 220 * dtReal;
+            gctx.fillStyle = 'rgba(' + p.c + ',' + Math.min(1, p.life * 4).toFixed(2) + ')';
+            gctx.fillRect(p.x, p.y, p.sz, p.sz);
           }
           // the HARD WALL: a world-anchored energy ring around the arena. Drawn
           // as a projected ellipse (the 3/4 tilt squashes y) with a pulsing
@@ -4024,6 +4358,76 @@
         ctx.fillStyle = '#05060a';
         ctx.fillRect(0, 0, cv.width, cv.height);
         ctx.drawImage(frame, 0, 0, BW, BH, 0, 0, cv.width, cv.height);
+
+        // ── COMBAT HUD (crisp, on the present layer) ──
+        if (arena || smashFlash > 0) {
+          const W = cv.width,
+            H = cv.height;
+          // coup-de-grace screen flash (white bloom that fades)
+          if (smashFlash > 0) {
+            ctx.fillStyle = `rgba(255,250,235,${(Math.min(1, smashFlash / 0.55) * 0.5).toFixed(2)})`;
+            ctx.fillRect(0, 0, W, H);
+          }
+          if (arena) {
+            const pad = 16,
+              barW = Math.min(260, W * 0.42),
+              barH = 12,
+              barTop = 54; // below the coord pill at the top
+            // PLAYER HP (top-left, below the coord pill)
+            ctx.fillStyle = 'rgba(6,10,16,0.7)';
+            ctx.fillRect(pad - 3, barTop - 3, barW + 6, barH + 6);
+            ctx.fillStyle = '#23303c';
+            ctx.fillRect(pad, barTop, barW, barH);
+            const hpK = Math.max(0, arenaPlayerHP / 100);
+            ctx.fillStyle = hpK > 0.3 ? '#5ad27a' : '#ff5a4a';
+            ctx.fillRect(pad, barTop, barW * hpK, barH);
+            ctx.fillStyle = '#cfe3ee';
+            ctx.font = '11px monospace';
+            ctx.fillText('HP', pad, barTop + barH + 14);
+            // enemies remaining
+            const left = enemies.filter((e) => !e.dead).length;
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#ff8a7a';
+            ctx.fillText(left + ' LEFT', W - pad, pad + 11);
+            ctx.textAlign = 'left';
+            // SMASH meter (above the button, bottom-right)
+            const mw = Math.min(200, W * 0.34),
+              mx = W - pad - mw,
+              my = H - pad - 64;
+            ctx.fillStyle = 'rgba(6,10,16,0.7)';
+            ctx.fillRect(mx - 3, my - 3, mw + 6, barH + 6);
+            ctx.fillStyle = '#2a2436';
+            ctx.fillRect(mx, my, mw, barH);
+            const full = smashMeter >= 1;
+            ctx.fillStyle = full ? '#ffd34a' : '#9a6cf0';
+            ctx.fillRect(mx, my, mw * smashMeter, barH);
+            ctx.fillStyle = full ? '#ffe27a' : '#b9a0f0';
+            ctx.textAlign = 'right';
+            ctx.fillText(full ? 'SMASH READY — TAP' : 'SMASH', W - pad, my - 6);
+            ctx.textAlign = 'left';
+            // the SMASH button glows when ready
+            if (full) {
+              const bx = W - pad - 52,
+                by = H - pad - 52,
+                br = 26;
+              const pulse = 0.6 + 0.4 * Math.sin(nowT / 100);
+              ctx.save();
+              ctx.globalAlpha = pulse;
+              ctx.fillStyle = '#ffd34a';
+              ctx.beginPath();
+              ctx.arc(bx + br, by + br, br, 0, 6.283);
+              ctx.fill();
+              ctx.globalAlpha = 1;
+              ctx.fillStyle = '#1a1206';
+              ctx.font = 'bold 13px monospace';
+              ctx.textAlign = 'center';
+              ctx.fillText('SMASH', bx + br, by + br + 4);
+              ctx.textAlign = 'left';
+              ctx.restore();
+              smashBtn = { x: bx, y: by, r: br * 2 }; // tap region (device px)
+            } else smashBtn = null;
+          } else smashBtn = null;
+        } else smashBtn = null;
 
         document.getElementById('coord').textContent =
           `${Math.round(buggy.x)},${Math.round(buggy.y)}`;
@@ -4097,8 +4501,25 @@
         if (dtl < 300 && Math.abs(dy) > 55 && Math.abs(dy) > 1.8 * Math.abs(dx))
           doMorph(dy < 0 ? 'up' : 'down');
       }
+      // SMASH coup tap: map client px -> canvas px and test the ready button
+      function hitSmash(cx, cy) {
+        if (!smashBtn) return false;
+        const r = cv.getBoundingClientRect();
+        const sx = (cx - r.left) * (cv.width / r.width);
+        const sy = (cy - r.top) * (cv.height / r.height);
+        return (
+          sx >= smashBtn.x &&
+          sx <= smashBtn.x + smashBtn.r &&
+          sy >= smashBtn.y &&
+          sy <= smashBtn.y + smashBtn.r
+        );
+      }
       cv.addEventListener('touchstart', (e) => {
         for (const tt of e.changedTouches) {
+          if (hitSmash(tt.clientX, tt.clientY)) {
+            wantSmash = true; // the coup -- never starts a joystick drag or a morph
+            continue;
+          }
           swipes.set(tt.identifier, { x0: tt.clientX, y0: tt.clientY, t0: performance.now() });
           if (touchId === null) jdown(tt.identifier, tt.clientX, tt.clientY);
         }
@@ -4115,6 +4536,10 @@
         }
       });
       cv.addEventListener('mousedown', (e) => {
+        if (hitSmash(e.clientX, e.clientY)) {
+          wantSmash = true;
+          return;
+        }
         swipes.set(-1, { x0: e.clientX, y0: e.clientY, t0: performance.now() });
         jdown(-1, e.clientX, e.clientY);
       });

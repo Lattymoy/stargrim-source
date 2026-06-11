@@ -1,0 +1,221 @@
+// ═══════════════════════════════════════════════════════════════════════
+// Combat core: the stop-to-attack combo timeline + pinball reflection.
+//
+//  1. comboAnim: continuous swing animation -- the active window covers the
+//     whole cycle (no gaps), progress runs 0..1 inside each window, and the
+//     cycle wraps so a held position loops the string.
+//  2. strikesInWindow: each strike fires exactly once per cycle as comboT
+//     sweeps its contact instant, correctly across cycle-boundary wraps, and
+//     never fires when the clock stands still (the move-reset case).
+//  3. inStrikeCone: range + forward-cone gating (and the ring case).
+//  4. bounceInArena: a launched body is contained, its outward radial speed
+//     flips with energy bleed, tangential motion is preserved -- on every
+//     bearing -- and repeated bounces strictly lose energy (pinball decay).
+//  5. addSmash: charges to a cap, never past, never below zero.
+// ═══════════════════════════════════════════════════════════════════════
+import {
+  GREATSWORD_COMBO,
+  HEAVYBOLT_COMBO,
+  comboAnim,
+  strikesInWindow,
+  inStrikeCone,
+  bounceInArena,
+  addSmash,
+  SMASH_PER_KILL,
+} from '../../src/space/combatCore.js';
+
+let passed = 0;
+let failed = 0;
+function assert(cond, name, detail = '') {
+  if (cond) {
+    passed++;
+  } else {
+    failed++;
+    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
+  }
+}
+
+// ── 1. comboAnim continuity ──
+for (const def of [GREATSWORD_COMBO, HEAVYBOLT_COMBO]) {
+  // windows tile the whole cycle with no gap or overlap
+  let tiled = true;
+  let prevEnd = 0;
+  for (const w of def.windows) {
+    if (Math.abs(w.t0 - prevEnd) > 1e-9) tiled = false;
+    prevEnd = w.t1;
+  }
+  if (Math.abs(prevEnd - def.cycle) > 1e-9) tiled = false;
+  assert(tiled, `combo: windows tile [0,cycle] with no gaps`);
+
+  // progress is monotonic 0..1 inside each window; never NaN; seq is valid
+  let ok = true;
+  for (let i = 0; i <= 600; i++) {
+    const t = (i / 600) * def.cycle * 2; // two cycles, exercise the wrap
+    const a = comboAnim(def, t);
+    if (!(a.at >= -1e-9 && a.at <= 1 + 1e-9)) ok = false;
+    if (!Number.isFinite(a.at)) ok = false;
+    if (def.windows.findIndex((w) => w.seq === a.seq) < 0) ok = false;
+  }
+  assert(ok, `combo: anim progress stays in [0,1] across the wrap`);
+
+  // negative / zero time is handled (clamps into cycle 0, no throw)
+  const a0 = comboAnim(def, 0);
+  assert(a0 && a0.at >= 0, `combo: t=0 resolves cleanly`);
+}
+
+// ── 2. strikesInWindow firing ──
+{
+  const def = GREATSWORD_COMBO;
+  // sweeping one full cycle in fine steps fires every window exactly once
+  const counts = new Map();
+  let prev = 0;
+  const N = 5000;
+  for (let i = 1; i <= N; i++) {
+    const cur = (i / N) * def.cycle;
+    for (const w of strikesInWindow(def, prev, cur))
+      counts.set(w.seq, (counts.get(w.seq) || 0) + 1);
+    prev = cur;
+  }
+  let eachOnce = true;
+  for (const w of def.windows) if ((counts.get(w.seq) || 0) !== 1) eachOnce = false;
+  assert(
+    eachOnce,
+    'strikes: each window fires exactly once per cycle',
+    JSON.stringify([...counts]),
+  );
+
+  // across TWO cycles, each fires twice (the wrap keeps the string looping)
+  const c2 = new Map();
+  prev = 0;
+  for (let i = 1; i <= N; i++) {
+    const cur = (i / N) * def.cycle * 2;
+    for (const w of strikesInWindow(def, prev, cur)) c2.set(w.seq, (c2.get(w.seq) || 0) + 1);
+    prev = cur;
+  }
+  let eachTwice = true;
+  for (const w of def.windows) if ((c2.get(w.seq) || 0) !== 2) eachTwice = false;
+  assert(eachTwice, 'strikes: the string loops -- each fires twice over two cycles');
+
+  // a frame where the clock does NOT advance (prev==cur, the move-reset case)
+  // fires nothing -- moving cancels the combo
+  assert(
+    strikesInWindow(def, 0.5, 0.5).length === 0,
+    'strikes: a stalled clock fires nothing (move cancels)',
+  );
+  assert(
+    strikesInWindow(def, 0.9, 0.4).length === 0,
+    'strikes: a reset clock (curT<prevT) fires nothing',
+  );
+
+  // the finisher is the heavy beat and carries the big launch
+  const fin = def.windows.find((w) => w.heavy);
+  assert(fin && fin.knock >= 200, 'strikes: the finisher carries a launch impulse (the smash)');
+  assert(
+    def.windows.filter((w) => !w.heavy).every((w) => w.knock < fin.knock),
+    'strikes: light beats launch far less than the finisher',
+  );
+}
+
+// ── 3. inStrikeCone ──
+{
+  // straight ahead, in range, narrow cone -> hit
+  assert(inStrikeCone(10, 0, 26, 0, 0.5), 'cone: target dead ahead in range is hit');
+  // behind, narrow cone -> miss
+  assert(!inStrikeCone(-10, 0, 26, 0, 0.5), 'cone: target behind a narrow cone is missed');
+  // out of range -> miss even dead ahead
+  assert(!inStrikeCone(40, 0, 26, 0, 0.5), 'cone: out of range is missed');
+  // a full ring (arc >= PI) hits any bearing in range
+  let ring = true;
+  for (let a = 0; a < 6.283; a += 0.2)
+    if (!inStrikeCone(Math.cos(a) * 10, Math.sin(a) * 10, 26, 0, Math.PI)) ring = false;
+  assert(ring, 'cone: a full-ring arc hits every bearing in range');
+  // the cone respects facing: aim left, target left -> hit
+  assert(inStrikeCone(-10, 0, 26, Math.PI, 0.6), 'cone: rotating the aim rotates the cone');
+}
+
+// ── 4. pinball reflection ──
+{
+  // inside: untouched
+  const ins = bounceInArena(5, 0, 10, 0, 0, 0, 100);
+  assert(!ins.hit && ins.x === 5 && ins.vx === 10, 'bounce: a body inside the ring is untouched');
+
+  // a body driven outward is clamped to the wall and its outward speed flips
+  const b = bounceInArena(120, 0, 80, 0, 0, 0, 100, 0.6);
+  assert(b.hit, 'bounce: a body past the wall is caught');
+  assert(Math.abs(Math.hypot(b.x, b.y) - 100) < 1e-6, 'bounce: clamped onto the ring');
+  assert(b.vx < 0, 'bounce: outward radial velocity flips inward', `vx=${b.vx}`);
+
+  // energy strictly drops on a bounce (restitution < 1)
+  const speedBefore = Math.hypot(80, 0);
+  const speedAfter = Math.hypot(b.vx, b.vy);
+  assert(
+    speedAfter < speedBefore,
+    'bounce: a bounce bleeds energy',
+    `${speedAfter.toFixed(1)} < ${speedBefore}`,
+  );
+
+  // tangential motion is preserved: hit the +x wall moving purely tangentially
+  // (+y) and the y component survives
+  const tang = bounceInArena(100, 0, 0, 50, 0, 0, 100, 0.6, 0);
+  assert(Math.abs(tang.vy - 50) < 1e-6, 'bounce: tangential velocity is preserved');
+
+  // repeated bounces decay toward rest -- a body fired hard settles, never gains
+  let x = 0,
+    y = 0,
+    vx = 300,
+    vy = 170,
+    maxSpeed = Math.hypot(vx, vy);
+  for (let i = 0; i < 400; i++) {
+    x += vx * 0.016;
+    y += vy * 0.016;
+    vx *= 0.94;
+    vy *= 0.94; // ground friction
+    const r = bounceInArena(x, y, vx, vy, 0, 0, 100, 0.62);
+    x = r.x;
+    y = r.y;
+    vx = r.vx;
+    vy = r.vy;
+    if (Math.hypot(vx, vy) > maxSpeed + 1e-6) maxSpeed = -1; // flag any energy gain
+    if (Math.hypot(x, y) > 100 + 1e-6) maxSpeed = -2; // flag any escape
+  }
+  assert(
+    maxSpeed > 0,
+    'bounce: repeated bounces never gain energy or escape the ring',
+    `${maxSpeed}`,
+  );
+
+  // every bearing: an outward shot is contained
+  let allIn = true;
+  for (let a = 0; a < 6.283; a += 0.05) {
+    const r = bounceInArena(
+      Math.cos(a) * 200,
+      Math.sin(a) * 200,
+      Math.cos(a) * 100,
+      Math.sin(a) * 100,
+      7,
+      -3,
+      80,
+      0.6,
+    );
+    if (Math.hypot(r.x - 7, r.y + 3) > 80 + 1e-6) allIn = false;
+    // the reflected radial component must point inward
+    const nx = (r.x - 7) / 80,
+      ny = (r.y + 3) / 80;
+    if (r.vx * nx + r.vy * ny > 1e-6) allIn = false;
+  }
+  assert(allIn, 'bounce: contains + reflects inward on every bearing');
+}
+
+// ── 5. smash meter ──
+{
+  assert(addSmash(0, SMASH_PER_KILL) === SMASH_PER_KILL, 'smash: a kill charges the meter');
+  assert(addSmash(0.95, 0.2) === 1, 'smash: charge caps at 1');
+  assert(addSmash(0.5, -1) === 0, 'smash: never drops below 0');
+  const kills = Math.ceil(1 / SMASH_PER_KILL);
+  let m = 0;
+  for (let i = 0; i < kills; i++) m = addSmash(m, SMASH_PER_KILL);
+  assert(m === 1, 'smash: a full gauge in the expected number of kills', `${kills} kills`);
+}
+
+console.log(`\ncombat-core: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);
