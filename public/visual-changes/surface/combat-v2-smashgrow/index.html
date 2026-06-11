@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Surface combat v2: the Smash/Grow loop</title>
+    <style>
+      body {
+        background: #0a0c10;
+        color: #cfe3ee;
+        font-family: monospace;
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      img {
+        width: 100%;
+        border: 1px solid #1c2630;
+        border-radius: 6px;
+        margin: 8px 0;
+      }
+      h2 {
+        color: #7de8f3;
+        font-size: 14px;
+        letter-spacing: 0.1em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>SURFACE COMBAT v2 — the Smash/Grow loop</h1>
+    <p>
+      Rebuilt against how the reference actually plays. The core is STOP-TO-ATTACK: the walker only
+      swings when you stop with an enemy in reach; moving cancels the combo. The committed
+      light/light/heavy string drives the real greatsword swing animations. Movement is survival
+      (group, kite, dodge the red telegraph markers); standing still is damage. The heavy FINISHER
+      and the SMASH coup launch enemies airborne — they arc, bounce off the arena wall, and bowl
+      into each other (the namesake "pinball"). Enemies: DQ-style slime hoppers + lunging telegraph
+      attackers. The camera tilts steeper and zooms in when a zone seals (the fight reads as a
+      stage). Controls were tightened across all three forms: diagonal input no longer runs faster
+      than cardinal, and facing tracks the stick immediately (the walker near-instant for
+      twin-stick, buggy/ship arcing in). HP resets each fight; a knockout DOWNs you and releases the
+      encounter.
+    </p>
+    <h2>01 — THE FIGHT: combat camera, the pack, hostile chevrons, the HUD</h2>
+    <img src="01-the-fight.png" />
+    <h2>02 — THE COUP: a full SMASH meter launches the whole pack (pinball)</h2>
+    <img src="02-coup-pinball.png" />
+    <h2>03 — DOWNED: HP hits 0, the encounter freezes and releases</h2>
+    <img src="03-downed.png" />
+  </body>
+</html>
