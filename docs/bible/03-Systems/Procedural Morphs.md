@@ -1,0 +1,46 @@
+# Procedural Morphs
+
+**Status:** LIVE in the morpher editor (2026-06-11). **Files:** `prototypes/morphgen.js` (the genome engine), `prototypes/morpher-editor.html` (PROC GENOME panel), `prototypes/rover.js` (2-line plasma hook), `test-harness/tests/morphgen.test.mjs` (14, in `test:fast`). **Gallery:** `public/visual-changes/proc-morphs/`.
+
+One seed = one machine identity expressed across all three Morpher forms (Ground Vehicle / Bot / Spaceship). The genome carries a shared palette, an effects block, an archetype family, a rarity tier, a silhouette, a per-form detail loadout, and a callsign. `generateMorphSpec(seed, {tier?, archetype?})` is a pure function: the same seed is the same machine forever, shareable as a number.
+
+## Design contract
+
+- **Purely additive.** The locked hand-built Morpher is the baseline and is never altered. The genome supplies a palette the existing builders consume, appends EXTRA faces on top of their output, and scales the finished face set. BASE mode = `makePalette('ALLIANCE')`, no details, no shape. The harness proves the restore path byte-identical.
+- **NORMAL tier keeps the locked identities:** plasma blade cyan `[125,232,243]` and warm lamp `[255,236,170]` are untouched below ALIEN.
+- **Anchor-by-scan.** Details locate themselves by scanning the live face set per build, so Mac can keep retuning the locked geometry and the details ride along with no constant going stale.
+
+## Genome anatomy
+
+`{ seed, name, archetype, tier, theme, palette, fx, shape, details }`
+
+- **Palette:** HSL harmony engine (mono / analogous / complement / split / triadic / clash) places hull, accent, and trim hues; metals warm or cool; glass tints against the scheme; derived through the same mapping as `makePalette`. EXOTIC may roll an iridescent two-tone hull.
+- **fx:** 4-stop flame ramp (classic / hot / smoky / cold / radiant / exotic dual-hue) consumed by the editor's plume + aft-burn sites via the `FLAME` ramp; `plasma`/`plasmaHot` ride `C` into the blade; `lamp` + `glow` for lights and emissive details.
+- **Archetypes (10):** VANGUARD, DUNERUNNER, RAZORWING, IRONCLAD, SPECTRE, CORSAIR, AURELIAN, TIDEBREAKER, EMBERWORN, NULLDRIFT. Each biases hue bands, harmony weights, flame character, silhouette ranges, per-form detail pools, and the callsign voice (prefix + numeric + core, e.g. `MAUL-29 OXHEART`).
+- **Tiers:** NORMAL / ALIEN / EXOTIC roll 68 / 26 / 6 on random. Higher tiers widen saturation, unlock wild flame hues and plasma recolors, raise the detail budget (2-4 / 3-5 / 4-7 per form), and permit asymmetric pieces.
+- **Details (17 kinds):** antennaMast, bannerMast, bullBar, canards, crestFin, dorsalFin, emblemGlow, exhaustStack, hornPair, hullBlisters, lightBar, noseProbe, padRidge, shoulderSpikes, sideFins, spoiler, wingBlades. Every archetype pool entry has a matching emitter (harness-checked by emission).
+- **Shape:** `{scale, height, width}` multiplies the finished face set about the ground plane plus the live form's pose anchors (feet, fists, blade, muzzle, nozzles, wingtips, gear) in lockstep, so plumes and smears stay welded to the scaled body. `atkLunge` rides the scale.
+
+## Placement architecture (the part that took blood)
+
+Attachments **seat flush on faces**, never on vertices, never at interpolated window coordinates. `scanWin` collects per-window extents plus the fully-inside faces grouped by axis normal (up / down / ±x / ±y), each as a seat record `{centroid, half-extents, area}`. Emitters pick the seat nearest a target (small area bonus so studs prefer real plates), clamp their footprint to the seat plate, and dedupe seats per row so pipes never stack. Studs/masts/stacks stand on UP faces; spikes/fins sprout from OUTWARD faces along their normal; plates mount on FORWARD faces.
+
+Five bugs this architecture had to defeat, all now harness-locked:
+
+1. **Window boxes lie under animation.** A posed bot's window union is wider than its solid body; anything placed inside the union floats. (Vertex snapping was tried and rejected: a box centered on a corner vertex touches at a point and still hangs in air.)
+2. **Whole-model extremes are limb-dominated.** A toe out-reaches the chest; bot chest/back windows now frame off the torso mass.
+3. **The guard fists live inside the naive shoulder window** (|y|>3.4, z~12) and breathe; the window is x-clamped to the pauldron band.
+4. **Normal sign is not side.** A left pauldron's INNER wall has a +y normal; a spike seated there stabs inward across the body. `sideSeats` filters by centroid side everywhere ±y seats are consumed.
+5. **Builders share corner arrays between adjacent faces.** Scaling per face-reference compounds shared corners (`scale^refcount`) and warps the body; `applyShape` dedupes points with a Set. The buggy/wheel discs are n-gons, so seat centroids divide by true point count.
+
+## Editor (PROC GENOME panel)
+
+`BASE` (restore the locked baseline) · `RANDOM` · `◀ SEED` / `SEED ▶` · `TIER:` cycle (ANY/NORMAL/ALIEN/EXOTIC, forces the roll) · `ARCH:` cycle (ANY/each family) · `COPY SPEC` (paste-ready JS literal) · tap the GENOME readout to LOAD a seed. The buggy is baked once at apply (static); bot and ship are dressed + scaled per frame on the freshly built form, so details ride the gait and the morph fold.
+
+## Harness invariants (`morphgen.test.mjs`, 14)
+
+Determinism; 500-seed structural sweep; forced tier×archetype grid; 68/26/6 distribution; well-formed faces for every archetype × form; ground-contact preservation; shared corners scale exactly once; NORMAL keeps locked plasma + lamp; paste-ready summary; **no floaters** (every detail kind, solo, per archetype × form: root distance to base-face AABBs < 0.35); `sideSeats` inner-wall exclusion; BASE restore byte-identity.
+
+## Not idempotent by design
+
+`emitDetails` appends and `applyShape` transforms; both are once-per-build operations. The editor rebuilds bot/ship every frame and rebuilds the buggy at every apply, so nothing accumulates. Do not call either twice on the same face list.
