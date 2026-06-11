@@ -387,6 +387,13 @@ squash pulse + dust ring at the crossover; fully reversible).
 - **HB tuning kit**: 8 dials (AIM+auto, rear fwd/height, fore dist/drop, crouch depth, lean,
   KICK = rec+rock+lunge as one) -> ST.hbForeD/hbForeDrop/hbCrouchK/hbLean/hbKick + aimHold.
   COPY emits aimHold. Defaults = current; fore dials clamp via the IK stretch cap.
+- **COMPREHENSIVE AUDIT (2026-06-11)**: 139-build geometry matrix clean (0.9 ms/build);
+  HB span + blade length rigid across all envelopes; MAC LOCK parity exact; editor<->model
+  contract closure perfect (no orphans either direction); ship morph smooth. FIXED: HB
+  reach clamp (left fore-grip hit 7.108 vs 6.34 at dynamic extremes; clamp at consumption,
+  tuned holds byte-identical). DOCUMENTED, not touched: sword authored carry-past 6.48
+  (intentional spline law); WHEEL-MIGRATION POP at m~0.845 (12 faces, ~5-unit basis snap,
+  1-frame blink, pre-existing choreography -- Mac's call whether to blend it).
 - **HB gait weld**: HB.rear gains bob x 0.85 + stride sway (cos ph x gm x (0.35+0.3 runW));
   fore derives from rear so the gun + both grips translate rigidly (span 12.376 const across
   gait). The twist pass already covered all faces. Symptom was the world-static cannon.
