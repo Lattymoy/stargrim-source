@@ -1505,17 +1505,66 @@ export function buildWalker(C, pose) {
     C.hullB,
     C.hullT,
   ); // mid hull -> lower chest (white armour)
+  // ── upper chest: a faceted angular composition (no single box) ──
+  // center core: a narrow keel rising between the pectorals
   partT(
-    [4.0, 11.0, -5.4, 5.4, 1.9, 3.2],
-    [-2.2, 2.7, -3.1, 3.1, 11.8 + bob, 13.7 + bob],
+    [8.2, 10.8, -1.6, 1.6, 1.9, 3.2],
+    [-2.0, 2.5, -1.5, 1.5, 11.9 + bob, 14.2 + bob],
     wHull,
-    [0.3,0.2,0.5,0.5],
-    [0.1,0.1,0.85,0.85],
+    [0.25, 0.1, 0.3, 0.3],
+    [0.1, 0.1, 0.4, 0.4],
     C.hullT,
     C.hullT,
     C.hullB,
     C.hullT,
-  ); // fore hull -> upper chest (white armour) (sculpted)
+  ); // chest keel (center facet)
+  // pectoral plates: per side, an angled facet sloping down-and-outward off the keel
+  partT(
+    [8.0, 10.6, 1.3, 4.9, 1.9, 3.15],
+    [-1.9, 2.4, 1.2, 3.35, 12.4 + bob, 14.55 + bob],
+    wHull,
+    [0.25, 0.12, 0.1, 1.35],
+    [0.12, 0.12, 0.45, 0.25],
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullT,
+  ); // right pectoral plate (angled facet)
+  partT(
+    [8.0, 10.6, -4.9, -1.3, 1.9, 3.15],
+    [-1.9, 2.4, -3.35, -1.2, 12.4 + bob, 14.55 + bob],
+    wHull,
+    [0.25, 0.12, 1.35, 0.1],
+    [0.12, 0.12, 0.25, 0.45],
+    C.hullT,
+    C.hullT,
+    C.hullB,
+    C.hullT,
+  ); // left pectoral plate (angled facet)
+  // collar bar: a thin angular clavicle crest closing the composition at the top
+  partT(
+    [4.3, 7.0, -2.3, 2.3, 3.0, 3.3],
+    [-1.5, 1.8, -2.15, 2.15, 14.45 + bob, 15.05 + bob],
+    wHull,
+    [0.4, 0.25, 0.85, 0.85],
+    [0.05, 0.05, 0.1, 0.1],
+    C.frameD,
+    C.hullB,
+    C.frameD,
+    C.frameD,
+  ); // collar crest (blue trim)
+  // waist wedge: a hard V cut between the chest facets and the pelvis
+  partT(
+    [4.2, 6.8, -2.6, 2.6, 1.85, 2.45],
+    [-1.4, 1.9, -2.0, 2.0, 10.9 + bob, 12.3 + bob],
+    wHull,
+    [0.05, 0.05, 0.15, 0.15],
+    [0.2, 0.2, 0.85, 0.85],
+    C.gunD,
+    C.frameD,
+    C.gunD,
+    C.frameD,
+  ); // waist wedge (dark seam, sharp V)
   part(
     [11.0, 13.0, -1.8, 1.8, 1.6, 2.85],
     [2.1, 2.9, -1.0, 1.0, 11.1 + bob, 12.6 + bob],
@@ -1590,6 +1639,30 @@ export function buildWalker(C, pose) {
       C.frameD,
       C.hullB,
     ); // pauldron: angled pad (outer-lower chamfer, inner-top taper), blue trim
+    // cap plate: a second, steeper armor layer overlapping the pad's crown (layered read)
+    partT(
+      [2.9, 4.7, yF[0] + side * 0.06, yF[1] - side * 0.06, 3.55, 3.95],
+      [-1.2, 1.5, side > 0 ? yD[0] + 0.7 : yD[0] - 0.02, side > 0 ? yD[1] + 0.02 : yD[1] - 0.7, 14.1 + bob, 15.15 + bob],
+      W(0.55, 0.88),
+      side > 0 ? [0.35, 0.2, 0.15, 1.0] : [0.35, 0.2, 1.0, 0.15],
+      side > 0 ? [0.1, 0.1, 0.05, 0.35] : [0.1, 0.1, 0.35, 0.05],
+      C.hullT,
+      C.hullT,
+      C.hullB,
+      C.hullD,
+    ); // pauldron cap plate (steep overlapping layer)
+    // edge blade: a thin canted trim plate riding the pad's outer face (blue accent)
+    partT(
+      [2.6, 5.0, side > 0 ? yF[1] - 0.18 : yF[0], side > 0 ? yF[1] : yF[0] + 0.18, 3.2, 3.9],
+      [-1.55, 1.85, side > 0 ? yD[1] - 0.12 : yD[0] - 0.32, side > 0 ? yD[1] + 0.32 : yD[0] + 0.12, 12.7 + bob, 14.45 + bob],
+      W(0.52, 0.86),
+      [0.85, 0.25, 0, 0],
+      [0.1, 0.6, 0, 0],
+      C.hullB,
+      C.hullB,
+      C.hullD,
+      C.hullD,
+    ); // pauldron edge blade (canted blue trim)
     part(
       [-1.4, 1.0, yF[0], yF[1], 3.0, 3.9],
       [-1.0, 1.4, yDi[0], yDi[1], 11.6 + bob, 12.6 + bob],
