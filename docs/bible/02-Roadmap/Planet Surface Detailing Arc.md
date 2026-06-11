@@ -392,8 +392,10 @@ squash pulse + dust ring at the crossover; fully reversible).
   contract closure perfect (no orphans either direction); ship morph smooth. FIXED: HB
   reach clamp (left fore-grip hit 7.108 vs 6.34 at dynamic extremes; clamp at consumption,
   tuned holds byte-identical). DOCUMENTED, not touched: sword authored carry-past 6.48
-  (intentional spline law); WHEEL-MIGRATION POP at m~0.845 (12 faces, ~5-unit basis snap,
-  1-frame blink, pre-existing choreography -- Mac's call whether to blend it).
+  (intentional spline law). The m~0.845 pop was MISATTRIBUTED to wheels; index probes proved
+  it was the FIST's keyed-block -> wrist-obox snap at the wArms 0.999 gate -- FIXED by a
+  continuous blended fist (swivels into the wrist over the window's last 3%; deployed form
+  byte-identical; worst fine-step delta 5.02 -> 0.57).
 - **HB gait weld**: HB.rear gains bob x 0.85 + stride sway (cos ph x gm x (0.35+0.3 runW));
   fore derives from rear so the gun + both grips translate rigidly (span 12.376 const across
   gait). The twist pass already covered all faces. Symptom was the world-static cannon.
