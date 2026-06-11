@@ -2064,6 +2064,9 @@ export function buildWalker(C, pose) {
     if (bladeDir && gripC && wArms > 0.999) {
       const d3 = bladeDir;
       const at3 = (p, k) => [p[0] + d3[0] * k, p[1] + d3[1] * k, p[2] + d3[2] * k];
+      const bladeI0 = faces.length; // everything emitted below twists as one rigid piece
+      // strike flare: rides the existing glow key -- only the hot peak widens the blade
+      const flareK = 1 + 0.16 * Math.max(0, Math.min(1, (bladeGlow - 0.75) / 0.45));
       // edge-normal: perpendicular to the blade in its swing plane
       let ex = -d3[2],
         ez = d3[0];
@@ -2093,24 +2096,105 @@ export function buildWalker(C, pose) {
         C.gunD,
       );
       obox(at3(guardC, 0.15), at3(guardC, 0.85), 1.5, 0.7, edgeCol, C.frameD); // ricasso energy vent
-      // the blade: lower haft -> tapered upper -> tip wedge (dark spine plates)
+      // ── the blade, FORGED: flowing tapered segments to a true point. The spine flats
+      // carry the armour metals (they catch light like the hull, so the sword reads as a
+      // physical object at every angle), with bright bevel catch-lines down both flats. ──
       const b1 = at3(guardC, 0.7),
         b2 = at3(guardC, 6.2),
         b3 = at3(guardC, 9.4),
-        tip = at3(guardC, 10.6);
-      obox(b1, b2, 0.62, 2.5, C.frame, C.frameD); // lower spine
-      obox(b2, b3, 0.55, 1.9, C.frame, C.frameD); // upper taper
-      obox(b3, tip, 0.45, 1.05, C.gunD, C.frameD); // tip wedge
-      // the plasma channel: a thin live strip proud of the cutting edge
+        tip = at3(guardC, 10.8);
+      otaper(b1, b2, 0.62 * flareK, 2.6 * flareK, 0.55 * flareK, 2.05 * flareK, C.hullD, C.frame); // lower: broad forged flat
+      otaper(b2, b3, 0.55 * flareK, 2.05 * flareK, 0.46 * flareK, 1.4 * flareK, C.hullD, C.frame); // upper: the flowing taper
+      otaper(b3, tip, 0.46, 1.4, 0.1, 0.16, C.hullT, C.gunD); // the POINT
+      // bevel catch-lines: thin bright strips riding both flats (the light readers)
+      otaper(
+        [b1[0], b1[1] + 0.36, b1[2]],
+        [b3[0], b3[1] + 0.29, b3[2]],
+        0.09,
+        1.45,
+        0.09,
+        1.05,
+        C.hullT,
+        C.hullD,
+      );
+      otaper(
+        [b1[0], b1[1] - 0.36, b1[2]],
+        [b3[0], b3[1] - 0.29, b3[2]],
+        0.09,
+        1.45,
+        0.09,
+        1.05,
+        C.hullT,
+        C.hullD,
+      );
+      // plasma channel proud of the cutting edge, WRAPPING through the tip point so the
+      // blade keeps a live line of light all the way out
       const eo = 1.18; // edge offset off the spine
       obox(
         [b1[0] + ex * eo, b1[1], b1[2] + ez * eo],
         [b3[0] + ex * eo * 0.78, b3[1], b3[2] + ez * eo * 0.78],
-        0.3,
-        0.62,
+        0.34 * flareK,
+        0.62 * flareK,
         edgeCol,
         edgeCol,
       );
+      otaper(
+        [b3[0] + ex * eo * 0.78, b3[1], b3[2] + ez * eo * 0.78],
+        at3(guardC, 10.55),
+        0.3,
+        0.5,
+        0.08,
+        0.1,
+        edgeCol,
+        edgeCol,
+      ); // the tip run
+      // back seam: a dim emissive line down the spine's back -- edge-on from behind, the
+      // sword never fully disappears
+      const seamCol = [
+        ((edgeCol[0] * 0.42 + 28) + 0.5) | 0,
+        ((edgeCol[1] * 0.42 + 30) + 0.5) | 0,
+        ((edgeCol[2] * 0.42 + 34) + 0.5) | 0,
+      ];
+      obox(
+        [b1[0] - ex * 0.92, b1[1], b1[2] - ez * 0.92],
+        [b3[0] - ex * 0.7, b3[1], b3[2] - ez * 0.7],
+        0.13,
+        0.4,
+        seamCol,
+        seamCol,
+      );
+      // ── the TWIST: the blade pronates through the swing. At the carry and through the
+      // wind-up the flats face out (a resting blade); into the strike it rotates
+      // EDGE-LEADING through the arc. Rodrigues rotation about the blade axis at the grip. ──
+      let tw = -0.3; // carry rest: flats toward camera-ish, edge tucked
+      if (ATK) {
+        tw += Math.max(0, -ATK.lunge) * -0.25; // the wind-up lays it flatter still
+        tw += Math.max(0, ATK.lunge) * 0.62; // the strike rolls it edge-first through the cut
+      }
+      if (Math.abs(tw) > 1e-3) {
+        const ca2 = Math.cos(tw),
+          sa2 = Math.sin(tw),
+          k1 = 1 - ca2;
+        const ax = d3[0],
+          ay = d3[1],
+          az = d3[2];
+        for (let fi = bladeI0; fi < faces.length; fi++) {
+          const pts = faces[fi].p;
+          for (let pi = 0; pi < pts.length; pi++) {
+            const vx = pts[pi][0] - gripC[0],
+              vy = pts[pi][1] - gripC[1],
+              vz = pts[pi][2] - gripC[2];
+            const dot = ax * vx + ay * vy + az * vz;
+            const cx = ay * vz - az * vy,
+              cy = az * vx - ax * vz,
+              cz = ax * vy - ay * vx;
+            pts[pi][0] = gripC[0] + vx * ca2 + cx * sa2 + ax * dot * k1;
+            pts[pi][1] = gripC[1] + vy * ca2 + cy * sa2 + ay * dot * k1;
+            pts[pi][2] = gripC[2] + vz * ca2 + cz * sa2 + az * dot * k1;
+          }
+        }
+      }
+      // (bladeTip/bladeBase lie ON the twist axis -- rotation-invariant, exported as-is)
       walkerPose.bladeTip = tip;
       walkerPose.bladeBase = b1;
       walkerPose.bladeGlow = g;
