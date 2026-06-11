@@ -1709,8 +1709,11 @@
         });
         const hz = Math.hypot(sunDir[0], sunDir[1]) || 1e-4;
         const tEl = Math.max(0.32, sunDir[2] / hz);
-        const offx = (-sunDir[0] / tEl) * st.z * SC;
-        const offy = (-sunDir[1] / tEl) * st.z * SC * T_CT;
+        // BOOSTER LEAP on the bench (parity with the game): a live swing's lift raises the
+        // whole rig; the shadow stays planted and slides out with the height
+        const atkLiftM = st.m > 0.5 && st.atkAnim ? walkerPose.atkLift || 0 : 0;
+        const offx = (-sunDir[0] / tEl) * (st.z + atkLiftM) * SC;
+        const offy = (-sunDir[1] / tEl) * (st.z + atkLiftM) * SC * T_CT;
         ctx.globalAlpha = 0.46;
         ctx.drawImage(
           shadowBuf,
@@ -1728,7 +1731,99 @@
           anchorY: ANCHOR,
         });
         const destX = Math.round(cx - roverBuf.width / 2 + lungeX);
-        const destY = Math.round(groundY - liftPx - ANCHOR + lungeY);
+        const atkLiftPx = atkLiftM * SC * 0.9;
+        const destY = Math.round(groundY - liftPx - atkLiftPx - ANCHOR + lungeY);
+        // ── BOOSTER PLUMES (parity with the game): while a swing keys boost, flame jets
+        // fire DOWN off the animated feet -- white-hot core, amber sheath, live flicker.
+        // Drawn under the sprite so the feet occlude the plume roots. ──
+        const atkFire = st.m > 0.5 && st.atkAnim ? Math.min(1.4, walkerPose.atkBoost || 0) : 0;
+        // LAUNCH DUST + LANDING SHOCK: edge-detect the leap. Kicking off scatters dust
+        // under the feet; crashing home rings the ground and throws sparks (the slam's
+        // exclamation mark). Spawned at the rig's ground point, world-time particles.
+        if (st.__prevAtkLift == null) st.__prevAtkLift = 0;
+        const liftNow = atkLiftM;
+        if (liftNow > 0.6 && st.__prevAtkLift <= 0.6) {
+          for (let i = 0; i < 9; i++) {
+            const a = Math.random() * 6.283;
+            sparks.push({
+              x: cx + lungeX + Math.cos(a) * 6,
+              y: groundY + lungeY - 2,
+              vx: Math.cos(a) * (60 + Math.random() * 70),
+              vy: -8 - Math.random() * 26,
+              life: 0.3 + Math.random() * 0.22,
+              c: '188,176,160',
+              sz: 2,
+            });
+          }
+        }
+        if (liftNow < 0.4 && st.__prevAtkLift >= 0.4 && st.__prevAtkLift > 1.2) {
+          // a hard return from height: the ground answers
+          st.landRing = { t: 0, x: cx + lungeX, y: groundY + lungeY };
+          for (let i = 0; i < 14; i++) {
+            const a = Math.random() * 6.283;
+            sparks.push({
+              x: cx + lungeX + Math.cos(a) * 9,
+              y: groundY + lungeY - 2,
+              vx: Math.cos(a) * (110 + Math.random() * 120),
+              vy: -20 - Math.random() * 60,
+              life: 0.28 + Math.random() * 0.26,
+              c: i < 4 ? '255,235,190' : '188,176,160',
+              sz: i < 4 ? 3 : 2,
+            });
+          }
+        }
+        st.__prevAtkLift = liftNow;
+        if (st.landRing) {
+          st.landRing.t += dt;
+          const lt = st.landRing.t / 0.34;
+          if (lt >= 1) st.landRing = null;
+          else {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(220,210,190,' + (0.55 * (1 - lt)).toFixed(2) + ')';
+            ctx.lineWidth = 2.5 * (1 - lt) + 0.8;
+            ctx.beginPath();
+            ctx.ellipse(st.landRing.x, st.landRing.y, (6 + 46 * lt) * (SC / 4), (6 + 46 * lt) * (SC / 4) * 0.4, 0, 0, 6.283);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+        if (atkFire > 0.03) {
+          const projJ = (mp) => {
+            const r = roverRotate(o, mp[0], mp[1], mp[2]);
+            return [
+              cx + r[0] * SC + lungeX,
+              groundY - liftPx - atkLiftPx + (r[1] * T_CT - r[2] * T_ST) * SC + lungeY,
+            ];
+          };
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const jets = [walkerPose.feet[0], walkerPose.feet[1]];
+          if (atkFire > 0.8) jets.push(walkerPose.fists[1]); // full burn: the free fist vents too
+          for (let ji = 0; ji < jets.length; ji++) {
+            const [jx, jy] = projJ(jets[ji]);
+            const flick = 1 + Math.sin(tSec * 41 + ji * 2.7) * 0.16 + Math.sin(tSec * 67 + ji) * 0.09;
+            const len = (7 + 24 * atkFire) * (SC / 4) * flick;
+            const wHalf = (1.5 + 1.9 * atkFire) * (SC / 4);
+            const g = ctx.createLinearGradient(jx, jy, jx, jy + len);
+            g.addColorStop(0, 'rgba(255,250,228,' + (0.85 * Math.min(1, atkFire)).toFixed(2) + ')');
+            g.addColorStop(0.35, 'rgba(255,196,92,' + (0.6 * Math.min(1, atkFire)).toFixed(2) + ')');
+            g.addColorStop(1, 'rgba(255,120,30,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(jx - wHalf, jy);
+            ctx.lineTo(jx + wHalf, jy);
+            ctx.lineTo(jx + wHalf * 0.22, jy + len);
+            ctx.lineTo(jx - wHalf * 0.22, jy + len);
+            ctx.closePath();
+            ctx.fill();
+            // nozzle bloom
+            ctx.fillStyle = 'rgba(255,244,214,' + (0.5 * Math.min(1, atkFire)).toFixed(2) + ')';
+            ctx.beginPath();
+            ctx.arc(jx, jy + 1, wHalf * 0.75, 0, 6.283);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
         ctx.drawImage(roverBuf, destX, destY);
 
         // ── BLADE SMEAR: a fading ribbon through the blade's recent screen
