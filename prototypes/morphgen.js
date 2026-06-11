@@ -362,6 +362,8 @@ function flameRamp(kind, r, hueSeed) {
   }
 }
 
+import { rollBuggyBody } from './morphbody.js';
+
 // ── the GENOME ───────────────────────────────────────────────────────────────
 export function generateMorphSpec(seed, opts = {}) {
   const s = seed >>> 0;
@@ -512,10 +514,19 @@ export function generateMorphSpec(seed, opts = {}) {
     ship: rollDetails(arch.pools.ship),
   };
 
+  // ── BODY genomes: the machine itself, per form. The buggy body is fully
+  // procedural (chassis family, wheels, canopy, kit, paint layout); bot and
+  // ship body genomes land in their own stages and stay null until then. ──
+  const body = {
+    buggy: rollBuggyBody(r, arch.id, tier),
+    bot: null,
+    ship: null,
+  };
+
   // ── callsign ──
   const name = pick(r, arch.prefixes) + '-' + ri(r, 1, 99) + ' ' + pick(r, arch.cores);
 
-  return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details };
+  return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };
 }
 
 // ── anchor scan: read landmark SURFACES off the LIVE face set so details
@@ -972,9 +983,21 @@ const EMIT = {
   lightBar(faces, d, a, P, fx) {
     const w = a.roof || a.dorsal;
     if (!w || !w.up.length) return;
-    const seat = pickSeat(w.up, (w.x0 + w.x1) / 2 + (w.x1 - w.x0) * 0.22, (w.y0 + w.y1) / 2, null);
+    // the bar belongs on the HULL roof, not a canopy cap or mast tip that
+    // happens to sit higher in the window: consider only seats near the
+    // window's best plate area, then aim for the forward-center
+    let maxA = 0;
+    for (const s of w.up) maxA = Math.max(maxA, s.area);
+    const plates = w.up.filter((s) => s.area >= maxA * 0.6);
+    const seat = pickSeat(
+      plates,
+      (w.x0 + w.x1) / 2 + (w.x1 - w.x0) * 0.22,
+      (w.y0 + w.y1) / 2,
+      null,
+    );
     if (!seat) return;
-    const hw = Math.min((w.y1 - w.y0) * 0.42, seat.h[1] + 1.4);
+    // and it may not out-reach its own seat by more than a lip
+    const hw = Math.max(0.5, Math.min((w.y1 - w.y0) * 0.42, seat.h[1] + 0.3));
     mkBox(
       faces,
       seat.c[0] - 0.35,
@@ -1017,23 +1040,26 @@ const EMIT = {
     }
     if (!struts.length) return;
     const h = 1.6 + 1.2 * d.size;
-    let topZ = -1e9,
+    // the LOWEST seat sets the wing altitude (so every strut visibly carries
+    // it on a curved tail); higher seats get a short stub, floored at 0.4
+    let topZ = 1e9,
       sx = 0,
       y0 = 1e9,
       y1 = -1e9;
+    for (const s of struts) topZ = Math.min(topZ, s.c[2] + h);
+    for (const s of struts) topZ = Math.max(topZ, s.c[2] + 0.4);
     for (const s of struts) {
       mkBox(
         faces,
-        s.c[0] - 0.25,
-        s.c[0] + 0.25,
-        s.c[1] - 0.25,
-        s.c[1] + 0.25,
+        s.c[0] - 0.4,
+        s.c[0] + 0.4,
+        s.c[1] - 0.4,
+        s.c[1] + 0.4,
         s.c[2],
-        s.c[2] + h,
+        topZ,
         P.frame,
         P.frameD,
       );
-      topZ = Math.max(topZ, s.c[2] + h);
       sx += s.c[0] / struts.length;
       y0 = Math.min(y0, s.c[1]);
       y1 = Math.max(y1, s.c[1]);

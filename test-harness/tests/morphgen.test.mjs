@@ -11,6 +11,7 @@ import {
   sideSeats,
 } from '../../prototypes/morphgen.js';
 import { makePalette, buildRover, buildWalker, buildShip } from '../../prototypes/rover.js';
+import { buildProcBuggy, BUGGY_FAMILIES } from '../../prototypes/morphbody.js';
 
 let pass = 0,
   fail = 0;
@@ -192,7 +193,7 @@ const isRGB = (c) =>
   for (let ai = 0; ai < ARCHETYPES.length && ok; ai++) {
     const sp = generateMorphSpec(4242 + ai, { archetype: ARCHETYPE_IDS[ai], tier: 'EXOTIC' });
     const builders = {
-      buggy: () => buildRover(C),
+      buggy: () => buildProcBuggy(C, sp),
       bot: () => buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0 }),
       ship: () => buildShip(C, { s: 1, t: 0, gear: 1, thrust: 0 }),
     };
@@ -257,7 +258,47 @@ const isRGB = (c) =>
   );
 }
 
-// ── 11. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 11. PROC BODY: every family builds a grounded, suspension-correct
+// machine -- deterministic, tires kiss z=0, wheel tags contiguous 0..n-1
+{
+  const C = makePalette('ALLIANCE');
+  let ok = true,
+    why = '',
+    seen = new Set();
+  for (let i = 0; i < 200 && ok; i++) {
+    const sp = generateMorphSpec((i * 2246822519 + 3) >>> 0);
+    const b = sp.body.buggy;
+    seen.add(b.family);
+    const f1 = buildProcBuggy(C, sp);
+    const f2 = buildProcBuggy(C, generateMorphSpec((i * 2246822519 + 3) >>> 0));
+    if (JSON.stringify(f1) !== JSON.stringify(f2)) {
+      ok = false;
+      why = 'nondeterministic seed ' + i;
+      break;
+    }
+    let minZ = 1e9;
+    const tags = new Set();
+    for (const fc of f1) {
+      if (fc.w != null) tags.add(fc.w);
+      for (const p of fc.p) minZ = Math.min(minZ, p[2]);
+    }
+    if (Math.abs(minZ) > 1e-9) {
+      ok = false;
+      why = `ground gap ${minZ.toFixed(3)} seed ${i}`;
+    }
+    if (tags.size !== b.wheels.count || Math.max(...tags) !== b.wheels.count - 1) {
+      ok = false;
+      why = `wheel tags ${[...tags]} vs count ${b.wheels.count} seed ${i}`;
+    }
+  }
+  if (ok && seen.size !== BUGGY_FAMILIES.length) {
+    ok = false;
+    why = 'families seen: ' + [...seen].join(',');
+  }
+  assert(ok, 'proc body: 200 seeds grounded + tagged + deterministic, all families exercised', why);
+}
+
+// ── 12. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');
