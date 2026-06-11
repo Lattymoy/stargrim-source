@@ -276,6 +276,12 @@
             <label><span>SWORD IDLE SWAY</span><b id="vStSw">1.0</b></label>
             <input id="stSw" type="range" min="0" max="20" value="10" />
           </div>
+          <div class="row">
+            <button id="psGuard">ON-GUARD</button>
+            <button id="psRest">SHOULDER REST</button>
+            <button id="psLow">LOW GUARD</button>
+            <button id="psPort">HIGH PORT</button>
+          </div>
           <div class="row"><button id="stCopy">COPY STANCE TUNING</button></div>
         </div>
         <div class="grp" id="grpCarry">
@@ -631,6 +637,36 @@
       stWire('stPR', 'padRide', 0.1, f1);
       stWire('stTw', 'restTwist', 0.1, f1);
       stWire('stSw', 'carrySway', 0.1, f1);
+      // ── idle carry PRESETS: complete tuned holds, one tap each. Hand positions sit
+      // inside the planar-IK reach budget (xz from the shoulder at (0.2, 12.7) < 6.34). ──
+      const applyPreset = (ps) => {
+        st.carryPitch = ps.pitch;
+        st.carryYaw = ps.yaw;
+        st.handX = ps.hx;
+        st.handZ = ps.hz;
+        st.stance.restTwist = ps.twist;
+        st.stance.carrySway = ps.sway;
+        const sync = (id, v, lbl, txt) => {
+          const el = $(id);
+          if (el) el.value = String(v);
+          const L = $(lbl);
+          if (L) L.textContent = txt;
+        };
+        sync('sCp', ps.pitch, 'vCp', ps.pitch + '°');
+        sync('sCy', ps.yaw, 'vCy', ps.yaw + '°');
+        sync('sHx', Math.round(ps.hx * 10), 'vHx', ps.hx.toFixed(1));
+        sync('sHz', Math.round(ps.hz * 10), 'vHz', ps.hz.toFixed(1));
+        sync('stTw', Math.round(ps.twist * 10), 'vStTw', ps.twist.toFixed(1));
+        sync('stSw', Math.round(ps.sway * 10), 'vStSw', ps.sway.toFixed(1));
+      };
+      $('psGuard').onclick = () =>
+        applyPreset({ pitch: 68, yaw: 30, hx: 2.5, hz: 7.5, twist: -0.1, sway: 1.0 }); // Mac's lock, plasma eased toward camera
+      $('psRest').onclick = () =>
+        applyPreset({ pitch: 52, yaw: 165, hx: 1.5, hz: 8.4, twist: 0.5, sway: 0.5 }); // blade laid back over the pauldron, flat down
+      $('psLow').onclick = () =>
+        applyPreset({ pitch: -28, yaw: 18, hx: 2.0, hz: 7.2, twist: 0.35, sway: 1.2 }); // tip down-forward, the relaxed fencer
+      $('psPort').onclick = () =>
+        applyPreset({ pitch: 86, yaw: 0, hx: 1.8, hz: 8.0, twist: 0.0, sway: 0.7 }); // near-vertical at the side, parade
       $('stCopy').onclick = () => {
         const t = 'stance: ' + JSON.stringify(st.stance, null, 2).replace(/"/g, '');
         if (navigator.clipboard && navigator.clipboard.writeText)
