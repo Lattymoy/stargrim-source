@@ -880,44 +880,51 @@ export const ATK_ARM_STRETCH = 0.935;
 // strike is fast, the follow-through carries past - never a straight lerp
 // between two points. cw = blend back toward the carry stance (the arm
 // loop resolves it against its live carry point).
-// key: [t, x,y,z, dx,dy,dz, glow, yawSh, pitch, dip, lunge, cw]
+// key: [t, x,y,z, dx,dy,dz, glow, yawSh, pitch, dip, lunge, cw, lift, boost]
+//   lift  = booster leap height (the body leaves the ground; feet tuck)
+//   boost = booster flame intensity (the plumes fire during the leap)
 const ATK_TRACKS = [
   [
     // RISING CUT: load low-back behind the hip, whip up + through, carry over
-    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-    [0.34, -1.77, 5.6, 7.4, -0.5, 0.15, -0.85, 0.4, -0.24, -0.02, 0.5, -0.4, 0],
-    [0.48, 3.11, 4.4, 8.01, 0.74, 0, 0.67, 1, 0.1, -0.05, 0.5, 1.15, 0],
-    [0.6, 5.8, 2.8, 13.01, 0.55, -0.2, 0.81, 0.9, 0.3, -0.07, -0.35, 1.66, 0],
-    [0.8, 4.0, 2.2, 13.6, 0.2, -0.3, 0.93, 0.4, 0.16, -0.03, -0.1, 0.5, 0.3],
-    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
+    [0.34, -1.77, 5.6, 7.4, -0.5, 0.15, -0.85, 0.4, -0.24, -0.02, 0.5, -0.4, 0, 0, 0],
+    [0.48, 3.11, 4.4, 8.01, 0.74, 0, 0.67, 1, 0.1, -0.05, 0.5, 1.15, 0, 0, 0],
+    [0.6, 5.8, 2.8, 13.01, 0.55, -0.2, 0.81, 0.9, 0.3, -0.07, -0.35, 1.66, 0, 0, 0],
+    [0.8, 4.0, 2.2, 13.6, 0.2, -0.3, 0.93, 0.4, 0.16, -0.03, -0.1, 0.5, 0.3, 0, 0],
+    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
   ],
   [
-    // CROSS SLASH: coil high outside, whip flat ACROSS the body, wrap around
-    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-    [0.32, 2.6, 7.6, 10.6, 0.45, 0.85, 0.27, 0.45, -0.32, -0.03, 0.3, -0.3, 0],
-    [0.45, 5.3, 1.2, 9.99, 0.95, 0.05, 0, 1, 0.16, 0.07, 0.87, 2.6, 0],
-    [0.57, 4.46, -4.8, 8.72, 0.45, -0.86, -0.1, 0.85, 0.4, 0.07, 0.35, 1.4, 0],
-    [0.76, 1.6, -5.6, 8.0, 0.1, -0.95, -0.14, 0.35, 0.26, 0.03, 0.15, 0.6, 0.3],
-    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    // BOOSTER AERIAL CUT: spool + coil high, LEAP off the boosters, sweep the
+    // blade down THROUGH the target mid-air, fall, land in a dip. The whole
+    // rig leaves the ground -- not an arm swing, a flying cut.
+    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
+    [0.2, 1.0, 7.2, 9.0, 0.2, 0.7, 0.4, 0.5, -0.25, -0.05, 0.55, -0.2, 0, 0, 0.45],
+    [0.36, 0.5, 6.5, 10.0, 0.3, 0.4, 0.6, 0.9, -0.1, 0.05, -0.4, 0.3, 0, 5.5, 1.0],
+    [0.5, 4.5, 1.5, 12.4, 0.6, -0.7, 0.5, 1.1, 0.2, 0.18, -0.3, 1.2, 0, 8.0, 0.7],
+    [0.66, 4.2, -1.5, 11.0, 0.4, -0.85, 0.2, 0.7, 0.28, 0.12, 0.2, 0.8, 0.2, 3.5, 0.3],
+    [0.82, 2.0, 2.0, 8.0, 0.1, -0.2, 0, 0.3, 0.12, 0.03, 0.9, 0.3, 0.3, 0, 0],
+    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
   ],
   [
-    // OVERHEAD CRASH (the finisher): a slow tall raise arched back, THE
-    // DROP through the target line, a planted shudder, then the rise
-    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
-    [0.4, -1.0, 4.5, 15.0, 0.1, 0, 0.99, 0.7, -0.07, -0.11, -0.5, -0.5, 0],
-    [0.55, 3.84, 4, 6.95, 0.8, 0, -0.6, 1.25, 0.1, 0.15, 2.1, 3.2, 0],
-    [0.7, 3.78, 4, 7.09, 0.82, 0, -0.57, 0.7, 0.08, 0.13, 1.9, 3.1, 0],
-    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    // BOOSTER-LAUNCHED OVERHEAD SLAM (the finisher): ROCKET up on full
+    // boosters, blade raised overhead at the apex, then CRASH down through
+    // the target line into a deep planted shudder -- the whole frame's weight
+    // behind it. The launch that scatters the pack (pinball).
+    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
+    [0.3, -1.0, 6.5, 13.0, 0.1, 0.3, 0.9, 0.7, -0.1, -0.12, -0.6, -0.4, 0, 9.0, 1.0],
+    [0.46, -1.5, 7.5, 14.4, 0.05, 0.2, 0.97, 1.0, 0, -0.15, -0.7, -0.5, 0, 16.0, 1.2],
+    [0.55, 3.84, 4, 6.95, 0.8, 0, -0.6, 1.3, 0.1, 0.16, 2.2, 3.3, 0, 0, 0.3],
+    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
   ],
   [
-    // NOVA: the charge raise (body tall, edge burning past white), an apex
-    // breath, THE PLANT (the deepest dip in the kit), a low hold, the rise
-    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.3, 0, 0, 0, 0, 1],
-    [0.5, 0.9, 4.2, 16.2, 0.04, 0, 1, 1.35, 0, -0.09, -0.65, -0.3, 0],
-    [0.58, 0.9, 4.2, 16.4, 0.02, 0, 1, 1.4, 0, -0.1, -0.7, -0.3, 0],
-    [0.7, 2.66, 4.1, 5.77, 0.25, 0, -0.97, 1, 0, 0.2, 2.5, 2.5, 0],
-    [0.88, 2.58, 4.1, 6.03, 0.27, 0, -0.96, 0.5, 0, 0.16, 2.2, 2.1, 0],
-    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1],
+    // NOVA: the charge raise (body tall, edge burning past white, boosters
+    // venting), an apex breath, THE PLANT (the deepest dip in the kit), the rise
+    [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.3, 0, 0, 0, 0, 1, 0, 0],
+    [0.5, 0.9, 4.2, 16.2, 0.04, 0, 1, 1.35, 0, -0.09, -0.65, -0.3, 0, 0, 0.6],
+    [0.58, 0.9, 4.2, 16.4, 0.02, 0, 1, 1.4, 0, -0.1, -0.7, -0.3, 0, 0, 0.6],
+    [0.7, 2.66, 4.1, 5.77, 0.25, 0, -0.97, 1, 0, 0.2, 2.5, 2.5, 0, 0, 0],
+    [0.88, 2.58, 4.1, 6.03, 0.27, 0, -0.96, 0.5, 0, 0.16, 2.2, 2.1, 0, 0, 0],
+    [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
   ],
 ];
 // ── the SWING SPLINE: non-uniform Catmull-Rom through every track channel ──
@@ -1034,6 +1041,8 @@ export function sampleAttack(seq, at) {
     dip: v[10],
     lunge: v[11],
     cw: Math.max(0, Math.min(1, v[12])), // the carry blend never overshoots its bounds
+    lift: v[13] || 0, // booster leap height (the body leaves the ground)
+    boost: v[14] || 0, // booster flame intensity during the swing
   };
 }
 export const walkerPose = {
@@ -1056,6 +1065,8 @@ export const walkerPose = {
   gunGlow: 0,
   atkPitch: 0, // chest pitch into the active swing (renderer applies as o.pitch)
   atkLunge: 0, // forward step into the strike (model units, pre-scale)
+  atkLift: 0, // booster leap height (renderer raises the whole sprite, shadow stays)
+  atkBoost: 0, // booster flame intensity during a swing (renderer fires the plumes)
 };
 export function buildWalker(C, pose) {
   const faces = [];
@@ -1287,6 +1298,8 @@ export function buildWalker(C, pose) {
   const ATK =
     pose.weapon === 'greatsword' && pose.atk ? sampleAttack(pose.atk.seq, pose.atk.t) : null;
   const atkDip = ATK ? ATK.dip : 0;
+  const atkLift = ATK ? ATK.lift : 0;
+  const atkBoost = ATK ? ATK.boost : 0;
   const atkYawSh = ATK ? ATK.yawSh : 0;
   // the HIPS LEAD: the pelvis samples the swing a beat AHEAD of the shoulders
   // (soft-spine overlap -- the body's twist starts at the ground and travels
@@ -1410,6 +1423,12 @@ export function buildWalker(C, pose) {
       // ascent: knees tucked high; descent: legs extend down, feet reaching for the landing
       footD[0] = L(footD[0], -0.9 * tuck + 0.5 * reach, airW);
       footD[2] = L(footD[2], 0.55 + 3.4 * tuck + 0.1 * reach, airW);
+    }
+    if (atkLift > 0.05) {
+      // a BOOSTER LEAP tucks the feet up under the body (legs fold, never
+      // dangle) -- clamped so the feet stay below the hips
+      footD[2] += Math.min(atkLift * 0.5, 5.5);
+      footD[0] -= Math.min(atkLift * 0.12, 2.2);
     }
     // LONGER segments than the hip height (9.3 reach vs 8.0 stand): the knees carry PERMANENT
     // deep flexion -- the legs are never geometrically forced straight, so every pose (stand,
@@ -2483,6 +2502,8 @@ export function buildWalker(C, pose) {
       // apply o.pitch + a model-space x lunge so the bot visibly COMMITS)
       walkerPose.atkPitch = ATK ? ATK.pitch : HB ? HB.bodyPitch : 0;
       walkerPose.atkLunge = ATK ? ATK.lunge : HB ? HB.lunge : 0;
+      walkerPose.atkLift = ATK ? ATK.lift : 0;
+      walkerPose.atkBoost = ATK ? ATK.boost : 0;
     }
   }
 
@@ -2601,6 +2622,7 @@ export function buildWalker(C, pose) {
     walkerPose.gunRear[2] * K,
   ];
   walkerPose.atkLunge = walkerPose.atkLunge * K;
+  walkerPose.atkLift = walkerPose.atkLift * K;
   return faces;
 }
 

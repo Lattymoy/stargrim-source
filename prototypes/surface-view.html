@@ -3520,6 +3520,7 @@
         } else {
           playerAtk = null;
         }
+        if (window.__atkPose) playerAtk = window.__atkPose; // probe: freeze a swing frame
 
         const __r0 = performance.now();
         render();
@@ -4097,7 +4098,11 @@
           // anchor from the ORIGINAL sprite dims; pads are margins scaled the same way, so the
           // hull holds an identical screen position whether the tilt buffer is in use or not
           const destX = Math.round(sgx - (baseW * sx2) / 2 - padX * sx2);
-          const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * sy2 - padY * sy2);
+          // BOOSTER LEAP: a live swing can rocket the whole rig up (atkLift).
+          // Only the sprite rises -- the shadow stays on the ground below, so
+          // the leap reads as height, not a teleport.
+          const atkLiftPx = playerAtk ? walkerPose.atkLift * T_HS * ZV : 0;
+          const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
           // hide the part below the waterline: the animated sea surface over water, or the lava
           // surface line when sunk into lava.
           const clipY = overWater
@@ -4130,9 +4135,15 @@
             roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
           };
           const lampRelY = buggy.y - cam.y;
+          // a booster leap lifts the whole sprite -- every emitter (plumes, the
+          // blade smear) rides up with it so nothing detaches from the rig
+          const atkLiftPx = playerAtk ? walkerPose.atkLift * T_HS * ZV : 0;
           const lampPos = (m) => {
             const r = roverRotate(pose, m[0], m[1], m[2]);
-            return [sgx + r[0] * SCl, groundSY - liftPx + (r[1] * T_CT - r[2] * STl) * SCl];
+            return [
+              sgx + r[0] * SCl,
+              groundSY - liftPx - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl,
+            ];
           };
           // ── BLADE SMEAR: a fading ribbon through the greatsword's recent
           // screen path (base -> tip), captured only while a swing is live and
@@ -4209,7 +4220,10 @@
             isWalker && buggy.air && buggy.vz < -11 && liftPx < 16 * T_HS
               ? Math.min(1, (-buggy.vz - 8) / 16)
               : 0;
-          const fire = Math.max(boost, retroR * 0.95);
+          // the SWING's boost channel fires the plumes too (the aerial cut + the
+          // launched slam ride their own boosters, not a jump)
+          const atkFire = playerAtk ? Math.min(1.4, walkerPose.atkBoost) : 0;
+          const fire = Math.max(boost, retroR * 0.95, atkFire);
           const plume = (bx, by, len, w, a) => {
             // a stacked falloff column: white-hot core -> orange -> deep orange tail
             const flick = 0.85 + Math.random() * 0.3; // living flame flicker
