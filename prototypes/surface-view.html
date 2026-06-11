@@ -967,6 +967,7 @@
       const aoeRings = []; // blast shock rings {x,y,age}
       let muzzleFlashT = 0; // muzzle flash hang after a shot (real time)
       let muzzleScreen = null; // the bore's screen point this frame (tracer/flash anchor)
+      let hbMuzzleW = null; // the bore mouth in WORLD coords (slug ray origin / shell spawn)
       // a vertical beacon planted at a world point, capped with a pulsing glowing
       // tip -- rises in, holds, fades out. Signals a combat EVENT at a location.
       function spawnEventMarker(x, y, color, life = 0.75, peakH = 30) {
@@ -3495,7 +3496,9 @@
               let dh = combatFace - buggy.heading;
               while (dh > Math.PI) dh -= 2 * Math.PI;
               while (dh < -Math.PI) dh += 2 * Math.PI;
-              buggy.heading += dh * Math.min(1, dt * 12);
+              // the CANNON tracks its mark (the bore must be ON target by the
+              // shot frame); the sword keeps the weightier body turn
+              buggy.heading += dh * Math.min(1, dt * (playerWeapon === 'heavybolt' ? 30 : 12));
               // STEP-IN: a real stride toward the target through the wind-up
               // (the gap-closer -- knockback no longer pushes the next hit out
               // of reach). A position nudge, not velocity, so the stop check
@@ -3548,26 +3551,35 @@
                   }
                   const T = 0.9,
                     GZ = 46;
+                  // the shell leaves the BORE MOUTH, not the chest
+                  const sx0 = hbMuzzleW ? hbMuzzleW[0] : buggy.x,
+                    sy0 = hbMuzzleW ? hbMuzzleW[1] : buggy.y,
+                    sz0 = hbMuzzleW ? hbMuzzleW[2] : 9;
                   lobShells.push({
-                    x: buggy.x,
-                    y: buggy.y,
-                    z: 9,
-                    vx: (tx - buggy.x) / T,
-                    vy: (ty - buggy.y) / T,
-                    vz: (0 - 9 + 0.5 * GZ * T * T) / T,
+                    x: sx0,
+                    y: sy0,
+                    z: sz0,
+                    vx: (tx - sx0) / T,
+                    vy: (ty - sy0) / T,
+                    vz: (0 - sz0 + 0.5 * GZ * T * T) / T,
                     dmg: w.dmg,
                   });
                   hitstopT = 0.06; // the launch beat; the LANDING carries the big stop
                 } else {
-                  // THE SLUG: a single-target lane shot -- the nearest enemy
-                  // in the bore's narrow cone takes the punt
+                  // THE SLUG: a single-target lane shot. The ray runs from the
+                  // BORE MOUTH along the BODY HEADING -- the line the barrel is
+                  // actually drawn on -- so the tracer, the flash, and the hit
+                  // all sit on the gun. (It used to ray from the body centre
+                  // along the aim, which kinked off the barrel.)
+                  const ox = hbMuzzleW ? hbMuzzleW[0] : buggy.x,
+                    oy = hbMuzzleW ? hbMuzzleW[1] : buggy.y;
                   let mark = null,
                     md = 1e9;
                   for (const e of enemies) {
                     if (e.dead || e.launched > 0) continue;
-                    const ex = e.x - buggy.x,
-                      ey = e.y - buggy.y;
-                    if (!inStrikeCone(ex, ey, w.range, combatFace, w.arc)) continue;
+                    const ex = e.x - ox,
+                      ey = e.y - oy;
+                    if (!inStrikeCone(ex, ey, w.range, buggy.heading, w.arc)) continue;
                     const dd = ex * ex + ey * ey;
                     if (dd < md) {
                       md = dd;
@@ -3577,9 +3589,9 @@
                   if (mark) {
                     mark.hp -= w.dmg;
                     mark.hitT = 0.14;
-                    const dd2 = Math.hypot(mark.x - buggy.x, mark.y - buggy.y) || 1;
-                    const nx = (mark.x - buggy.x) / dd2,
-                      ny = (mark.y - buggy.y) / dd2;
+                    const dd2 = Math.hypot(mark.x - ox, mark.y - oy) || 1;
+                    const nx = (mark.x - ox) / dd2,
+                      ny = (mark.y - oy) / dd2;
                     mark.vx += nx * w.knock;
                     mark.vy += ny * w.knock;
                     floaters.push({
@@ -3621,9 +3633,9 @@
                   } else {
                     // a clean miss still FIRES: the tracer burns downrange
                     tracers.push({
-                      tx: buggy.x + Math.cos(combatFace) * w.range,
-                      ty: buggy.y + Math.sin(combatFace) * w.range,
-                      tz: 6,
+                      tx: ox + Math.cos(buggy.heading) * w.range,
+                      ty: oy + Math.sin(buggy.heading) * w.range,
+                      tz: 8,
                       age: 0,
                       life: 0.08,
                       heavy: false,
@@ -3723,6 +3735,19 @@
             L.y += L.vy * dt;
             L.z += L.vz * dt;
             L.vz -= 46 * dt;
+            if (Math.random() < 0.6) {
+              // the shell burns over its arc (bench parity)
+              const [px2, py2] = w2sG(L.x, L.y);
+              sparks.push({
+                x: px2,
+                y: py2 - L.z * T_HS * ZV,
+                vx: (Math.random() - 0.5) * 26,
+                vy: 8 + Math.random() * 14,
+                life: 0.16 + Math.random() * 0.12,
+                c: '255,176,84',
+                sz: 2,
+              });
+            }
             if (L.z > 0) continue;
             lobShells.splice(i, 1);
             aoeRings.push({ x: L.x, y: L.y, age: 0 });
@@ -4783,6 +4808,15 @@
           if (playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9) {
             const mz = lampPos(pSnap.muzzle);
             muzzleScreen = { mz, recv: lampPos(pSnap.gunRear) };
+            // the bore mouth in WORLD space -- the same pose rotation the
+            // drawn flash uses, so the slug RAY and the shell SPAWN are
+            // exactly where the muzzle is on screen
+            const rM = roverRotate(pose, pSnap.muzzle[0], pSnap.muzzle[1], pSnap.muzzle[2]);
+            hbMuzzleW = [
+              buggy.x + rM[0] * ROVER_SCALE,
+              buggy.y + rM[1] * ROVER_SCALE,
+              Math.max(4, rM[2] * ROVER_SCALE),
+            ];
             // muzzle flash: a hard white core in an amber bloom, hanging
             // through its own short timer (Vlambeer rule: make it BIG)
             if (muzzleFlashT > 0) {
@@ -4812,6 +4846,7 @@
             }
           } else {
             muzzleScreen = null;
+            hbMuzzleW = null;
           }
           const faceVis = (n) => {
             const r = roverRotate(pose, n[0], n[1], n[2]);
@@ -5000,6 +5035,20 @@
             }
             const k = 1 - tr.age / tr.life;
             const [x1, y1] = w2sG(tr.tx, tr.ty);
+            if (tr.flash) {
+              // slug IMPACT FLASH: a small hot pop where the round lands
+              const fy = y1 - (tr.tz || 0) * ZV;
+              const fr = 9 * ZV * 0.45 * (0.6 + 0.6 * k);
+              const fg = gctx.createRadialGradient(x1, fy, 0, x1, fy, fr);
+              fg.addColorStop(0, 'rgba(255,244,214,' + (0.85 * k).toFixed(2) + ')');
+              fg.addColorStop(0.5, 'rgba(255,176,84,' + (0.5 * k).toFixed(2) + ')');
+              fg.addColorStop(1, 'rgba(255,140,40,0)');
+              gctx.fillStyle = fg;
+              gctx.beginPath();
+              gctx.arc(x1, fy, fr, 0, 6.283);
+              gctx.fill();
+              continue;
+            }
             gctx.save();
             gctx.globalAlpha = (tr.miss ? 0.5 : 0.9) * k;
             gctx.strokeStyle = '#ffd9a0';
