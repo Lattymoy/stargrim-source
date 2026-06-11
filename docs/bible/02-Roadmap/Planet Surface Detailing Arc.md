@@ -384,6 +384,12 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Stance fix + pad rotation**: p.stance was gated behind st.weapon (dials dead on the
+  unarmed bot) -- now unconditional in posePayload. Pads PIVOT about the shoulder
+  (padPivot point pass at (0.2, 13.0+bob), angle from swing/coil/brace x padRide) instead of
+  translating; inner mount stays fixed as the socket. Downstream z-graded torso twist adds
+  ~1% shear on rotated points (invisible, documented). LESSON: verify dials through the real
+  UI in the user's exact flow (unarmed bot), and READ the verification captures.
 - **Shoulder drive + STANCE panel**: pauldrons ride the arms (padDrive per side: swing x0.16,
   pump x0.15, greatsword coil lift x0.85, HB brace; x padRide gain). pose.stance contract
   (optional, defaults = current): idleX/idleZ (x 1-rdy), spread, guardX/guardZ/lead (x rdy),
