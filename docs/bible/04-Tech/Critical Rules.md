@@ -73,3 +73,20 @@ Universal rules — proven across project-fist, starfire, vestige-gps. These are
 ---
 
 Source: `NEW-PROJECT-INSTRUCTIONS.md` (project root). If this file diverges from the source, the source wins — re-sync immediately.
+
+## Rig & pose invariants (added 2026-06-12)
+
+- **Rigid masses take ONE transform.** Anything long and rigid (the heavy
+  bolt) must never go through per-point height-blended body passes (twist,
+  the z-gated lean) — tag its faces and apply the pass sampled once at its
+  anchor, or it shears/scissors with the gait. Proof method: track two
+  far-apart vertices' distance over a full stride sweep; a rigid body holds
+  it constant (the cannon: 1.283 → 0.000000).
+- **Never read `walkerPose` after another build.** It is a shared singleton;
+  any consumer must snapshot the fields it needs IMMEDIATELY after its own
+  buildWalker call (surface-view: `pSnap`). The depth split renders enemy
+  builds between the player's build and the emitter block — unsnapshotted
+  reads anchor the player's FX to an enemy's pose.
+- **Anim↔strike lock.** A weapon string's damage instants must sit exactly on
+  the animation impact frames (`strikeAt` ↔ the track's contact key /
+  `GUN_SHOT_AT`) — asserted in combat-core; no timing offsets anywhere.

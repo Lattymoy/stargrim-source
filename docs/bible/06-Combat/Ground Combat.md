@@ -11,6 +11,127 @@ bullets); this doc records what changes and why. Runs inside the [[Surface Loop]
 weapon render, bullets, casings, hitstop, screen-shake, the dynamic-aim lerp) are
 the foundation; the firing INPUT and enemy roster are what's new.
 
+> **AS-BUILT NOTE (2026-06-12):** on-foot combat is now **BUILT and live** in the
+> open overworld (`prototypes/surface-view.html`) as **Surface Combat v2** -- the
+> Smash/Grow model. See the section directly below. The spec from 2026-06-02
+> onward (drag-to-aim record, fodder/boss roster) remains the design history for
+> the separate [[Combat Prototype]] scene and the enemy-roster questions it left
+> open.
+
+---
+
+## SURFACE COMBAT v2 — AS BUILT (2026-06-11 → 12)
+
+**Status:** LIVE in surface-view. The Dragon Quest **Smash/Grow** model, built
+ground-up across one arc: _you only attack when stopped; moving cancels the
+string; movement is survival, standing still is damage._ Encounter zones seal a
+hard energy-wall arena; the wave fights inside; the finisher launches bodies
+into **pinball** off the wall; kills charge the **SMASH meter** for a
+screen-clearing coup de grâce; HP 0 is a DOWNED beat that releases the seal.
+
+### The string contract (`src/space/combatCore.js`)
+
+A weapon is an ordered **string of steps**, each a full swing with its own
+duration — not a uniform cycle:
+
+- `seq · dur · strikeAt` — the damage instant sits **exactly on the animation's
+  impact frame** (a harness assertion locks anim↔strike alignment forever; the
+  old `windups` offset is deleted).
+- `stepIn` — a **real world-space stride** toward the mark through the wind-up
+  (the gap-closer; knockback used to push the target out of the next hit's
+  reach — the combo defeated itself).
+- `grace` (0.5s) — the string survives a full hopper hop-arc of target gap
+  instead of hard-resetting on one empty frame (the old reset is why the
+  finisher _never fired in play_: measured 92% idle / 8% hit-1 / 0% finisher).
+- `rest` — a settle beat after the finisher; the bot drops to the live carry
+  stance before the string loops.
+
+**Greatsword** (engages ~40u): RISING CUT 0.46s → **BOOSTER AERIAL CUT** 0.52s
+(leap, descending sweep crosses mid-air in 8% of the move) → **BOOSTER SLAM**
+0.8s (rocket up, apex hang at full lift, the crash drives through in 10% into
+the deepest plant in the kit — the launching pinball beat).
+
+**Heavy bolt** (engages ~100u — a real ranged identity): SLUG 0.55s → SLUG →
+**MORTAR LOB** 0.95s. Slugs are single-target lane shots **raycast from the
+bore mouth along the body heading** (the line the barrel is drawn on — flash,
+tracer, and hit sit on the gun); the lob is a charged ballistic shell (solved
+to land on the mark in 0.9s) whose **blast** is the launching AoE finisher.
+The cannon **tracks** (heading ease ×30 vs the sword's weighty ×12) so the
+bore is on target by the shot frame. Weapon switch lives on the toolbar
+(GREATSWORD | HEAVY BOLT | ⚙ debug drawer); a mid-fight swap re-arms the
+string; **morphing is combat-locked** (you fight in the form you brought).
+
+### The feel layer (surface-view)
+
+- **Hitstop per beat** (the blade/slug BITES): melee 0.045 / 0.05 / 0.12;
+  slug 0.045; lob landing 0.13. World dt crawls to 8%; smear and flash decay
+  on real time so they burn through the freeze.
+- **Directional camera punch** along the cut; the cannon kicks **backward**
+  along the bore (recoil). Both are impulses with fast spring-back.
+- Enemies **flinch** (hitT-driven recoil pitch), white **contact flash** on the
+  slam and the blast, floating damage numbers (gold + big on heavies), blade
+  smear ribbon + filled tapered slash crescents, muzzle flash (white core in a
+  big amber bloom), torso-height tracers, shell ejects, charge orb through the
+  lob raise, shells burn a spark trail over the arc, expanding blast rings.
+- Glowing-tip **event markers**: spawn burst per enemy at the seal (red =
+  telegraph attacker, amber = hopper), hopper approach-leap blips, telegraph
+  wind-up beacons.
+
+### Encounters (`src/space/encounterZones.js`)
+
+- `ZONE_CHANCE 0.36`, cell 320 — measured **~1 encounter per 980u** of travel
+  (was ~1890 at 0.18). `CELL_JITTER 0.3` caps centre wander so adjacent zones
+  can never **stack** (min centre distance ≥ max radius; stacking tripped the
+  one-fight-at-a-time stress invariant and meant back-to-back fights with no
+  travel).
+- Every undiscovered zone shows an **always-on landmark** in every form — a
+  breathing holo ring at the true arena bounds + a tall pulsing cyan beacon —
+  so fights can be **spotted from the air** and flown to (they rendered
+  _nothing_ before; flying never found combat). Unfightable centres (water /
+  cliff) never advertise; sealed/cleared zones go dark. The seal stays
+  walker-only by design: spot → land → morph → step in.
+
+### Animation engineering (rover.js — the rules that hold it together)
+
+- **Snap timing:** ~40% committed load, the entire positional travel crossing
+  in **8–12%** at contact, overshoot, settle — never evenly-spaced keys.
+- **The weld, completed:** the greatsword is welded to the forearm; the heavy
+  bolt is a **rigid mass** — its faces are tagged and take ONE transform per
+  body pass, sampled at the stock anchor. The per-point height-blended twist
+  scissored the cannon about its own length every stride, and the z>9 lean
+  gate (which the bobbing gun crossed each step) crawled a kink along the
+  barrel — _the walking wiggle_. Proof: stock↔muzzle distance variation over a
+  full stride, **1.283 → 0.000000** model units (0.813 → 0 at full aim). The
+  shoulder pad + recoil ram keep their articulation (the mechanism _between_
+  body and gun); muzzle/receiver exports ride the same transforms so the flash
+  stays glued mid-stride.
+- **The pose snapshot:** `walkerPose` is a shared singleton and the depth
+  split renders behind-the-player enemies between the player's build and the
+  emitter block — every player emitter (smear, plumes, muzzle, sprite lift)
+  reads an immediate **snapshot** (`pSnap`), so an enemy build can never steal
+  the player's anchors mid-frame.
+- Walk speed: walker MAX 72 → **54** (the gait cadence derives from real
+  speed, so the legs slowed in perfect sync — zero animation edits, bench
+  parity intact).
+- **Bench parity is law:** the weapon is equipped whenever the walker is up
+  (m > 0.5) for player _and_ enemies; stance/carry/run formulas mirror the
+  editor's contract exactly.
+
+### Coverage & proofs
+
+137 rig invariants (lockstep reach computed against the cap, velocity
+continuity, weld) + 39 combat-core (incl. the anim↔strike lock, loop firing
+exactness, grace/rest structure) + 26 zone assertions. Driven-playtest matrix:
+string runs through to the slam (equal per-step time share), morph lock holds,
+cancel-on-move exact, both weapons NaN-free, coup/re-engage/defeat clean, FX
+pools bounded and drained on arena clear.
+
+### The dials (tune by hand, one number each)
+
+Per-step `dur / strikeAt / dmg / range / knock / arc / stepIn`, string `grace
+/ rest`, hitstop table, camera kick strengths, walk MAX, `ZONE_CHANCE` /
+`CELL_JITTER`, landmark brightness/height, lob flight time + blast radius.
+
 ---
 
 ## Firing model: drag-to-aim ranged, auto melee (TRIED → REVERTED 2026-06-04)
