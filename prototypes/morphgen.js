@@ -518,53 +518,139 @@ export function generateMorphSpec(seed, opts = {}) {
   return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details };
 }
 
-// ── anchor scan: read landmark boxes off the LIVE face set so details ride
-// whatever the locked builders produce, frame by frame ───────────────────────
-function scanBox(faces, pred) {
-  let n = 0;
-  const b = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9 };
-  for (const f of faces)
-    for (const p of f.p)
-      if (pred(p)) {
-        n++;
-        if (p[0] < b.x0) b.x0 = p[0];
-        if (p[0] > b.x1) b.x1 = p[0];
-        if (p[1] < b.y0) b.y0 = p[1];
-        if (p[1] > b.y1) b.y1 = p[1];
-        if (p[2] < b.z0) b.z0 = p[2];
-        if (p[2] > b.z1) b.z1 = p[2];
-      }
-  return n ? b : null;
+// ── anchor scan: read landmark SURFACES off the LIVE face set so details
+// ride whatever the locked builders produce, frame by frame. Each window
+// keeps its faces grouped by axis normal; attachments SEAT FLUSH on a chosen
+// face's plane (centroid + clamped footprint) -- never on a lone vertex,
+// never at an interpolated box coordinate, so nothing can float. ──────────
+function scanWin(faces, pred) {
+  const w = {
+    x0: 1e9,
+    x1: -1e9,
+    y0: 1e9,
+    y1: -1e9,
+    z0: 1e9,
+    z1: -1e9,
+    up: [],
+    dn: [],
+    px: [],
+    nx: [],
+    py: [],
+    ny: [],
+    n: 0,
+  };
+  for (const f of faces) {
+    let inside = true;
+    for (const p of f.p) if (!pred(p)) inside = false;
+    for (const p of f.p) {
+      if (!pred(p)) continue;
+      w.n++;
+      if (p[0] < w.x0) w.x0 = p[0];
+      if (p[0] > w.x1) w.x1 = p[0];
+      if (p[1] < w.y0) w.y0 = p[1];
+      if (p[1] > w.y1) w.y1 = p[1];
+      if (p[2] < w.z0) w.z0 = p[2];
+      if (p[2] > w.z1) w.z1 = p[2];
+    }
+    if (!inside) continue;
+    // a fully-inside face joins its normal bucket with a seat record:
+    // centroid + half extents (the flush-mount footprint)
+    let cx = 0,
+      cy = 0,
+      cz = 0;
+    for (const p of f.p) {
+      cx += p[0];
+      cy += p[1];
+      cz += p[2];
+    }
+    // n-gon safe: wheel discs and angled hull plates are not quads
+    cx /= f.p.length;
+    cy /= f.p.length;
+    cz /= f.p.length;
+    let hx = 0,
+      hy = 0,
+      hz = 0;
+    for (const p of f.p) {
+      hx = Math.max(hx, Math.abs(p[0] - cx));
+      hy = Math.max(hy, Math.abs(p[1] - cy));
+      hz = Math.max(hz, Math.abs(p[2] - cz));
+    }
+    const seat = { c: [cx, cy, cz], h: [hx, hy, hz], area: 0 };
+    seat.area = Math.abs(f.n[0]) > 0.7 ? hy * hz : Math.abs(f.n[1]) > 0.7 ? hx * hz : hx * hy;
+    if (f.n[2] > 0.7) w.up.push(seat);
+    else if (f.n[2] < -0.7) w.dn.push(seat);
+    else if (f.n[0] > 0.7) w.px.push(seat);
+    else if (f.n[0] < -0.7) w.nx.push(seat);
+    else if (f.n[1] > 0.7) w.py.push(seat);
+    else if (f.n[1] < -0.7) w.ny.push(seat);
+  }
+  return w.n ? w : null;
 }
+// pick the seat nearest a target (nulls in the target skip that axis);
+// tiny seats lose to a mild area bonus so studs prefer real plates
+function pickSeat(list, tx, ty, tz) {
+  if (!list || !list.length) return null;
+  let best = null,
+    bs = 1e18;
+  for (const s of list) {
+    const d =
+      (tx == null ? 0 : (s.c[0] - tx) * (s.c[0] - tx)) +
+      (ty == null ? 0 : (s.c[1] - ty) * (s.c[1] - ty)) +
+      (tz == null ? 0 : (s.c[2] - tz) * (s.c[2] - tz)) -
+      Math.min(2, s.area) * 0.6;
+    if (d < bs) {
+      bs = d;
+      best = s;
+    }
+  }
+  return best;
+}
+const clampHalf = (want, have) => Math.max(0.12, Math.min(want, have * 0.92));
+// outward faces for one side: normal sign alone is not side -- a left
+// pauldron's INNER wall has a +y normal, and an attachment seated there
+// stabs inward across the body gap. Filter by centroid side too.
+export const sideSeats = (w, sgn) => (sgn > 0 ? w.py : w.ny).filter((s) => s.c[1] * sgn > 0);
+
 function anchorsFor(form, faces) {
-  const all = scanBox(faces, () => true);
+  const all = scanWin(faces, () => true);
   if (!all) return null;
   const a = { all };
   if (form === 'bot') {
-    a.head = scanBox(faces, (p) => Math.abs(p[1]) < 2.2 && p[2] > all.z1 - 4.5);
-    a.back = scanBox(
+    a.head = scanWin(faces, (p) => Math.abs(p[1]) < 2.2 && p[2] > all.z1 - 4.5);
+    // the TORSO frames chest/back: whole-model extremes are limb-dominated
+    // mid-pose (a toe can out-reach the chest), so window off the core mass
+    const torso = scanWin(faces, (p) => Math.abs(p[1]) < 3 && p[2] > 8 && p[2] < 16);
+    if (torso) {
+      a.back = scanWin(
+        faces,
+        (p) => Math.abs(p[1]) < 3.2 && p[2] > 9 && p[2] < 15.5 && p[0] < torso.x0 + 1.6,
+      );
+      a.chest = scanWin(
+        faces,
+        (p) => Math.abs(p[1]) < 3 && p[2] > 8.5 && p[2] < 13.5 && p[0] > torso.x1 - 1.6,
+      );
+    }
+    // x-clamped: pauldrons hug the torso; the guard FISTS also live at
+    // |y|>3.4, z~12 but ride forward -- without the clamp, studs and spikes
+    // seat on the hands and breathe with them
+    a.shoulder = scanWin(
       faces,
-      (p) => p[0] < all.x0 + 2.2 && Math.abs(p[1]) < 4 && p[2] > 8 && p[2] < 16,
-    );
-    a.shoulder = scanBox(faces, (p) => Math.abs(p[1]) > 3.4 && p[2] > 11.5 && p[2] < 15);
-    a.chest = scanBox(
-      faces,
-      (p) => p[0] > all.x1 - 2.5 && Math.abs(p[1]) < 3 && p[2] > 8.5 && p[2] < 13,
+      (p) => Math.abs(p[1]) > 3.4 && p[2] > 11.5 && p[2] < 15.2 && p[0] > -3.5 && p[0] < 4,
     );
   } else if (form === 'buggy') {
-    a.roof = scanBox(
+    a.roof = scanWin(
       faces,
       (p) => Math.abs(p[1]) < 4.5 && Math.abs(p[0]) < 7 && p[2] > all.z1 - 2.2,
     );
-    a.rear = scanBox(faces, (p) => p[0] < all.x0 + 3 && p[2] > 2.5);
-    a.front = scanBox(faces, (p) => p[0] > all.x1 - 3 && p[2] > 1.5 && p[2] < 5.5);
-    a.side = scanBox(faces, (p) => Math.abs(p[1]) > all.y1 - 1.6 && p[2] > 1.5 && p[2] < 5);
+    a.rear = scanWin(faces, (p) => p[0] < all.x0 + 3 && p[2] > 2.5);
+    a.front = scanWin(faces, (p) => p[0] > all.x1 - 3 && p[2] > 1.5 && p[2] < 5.5);
+    a.side = scanWin(faces, (p) => Math.abs(p[1]) > all.y1 - 1.6 && p[2] > 1.5 && p[2] < 5);
   } else {
-    a.nose = scanBox(faces, (p) => p[0] > all.x1 - 3.5 && Math.abs(p[1]) < 4);
-    a.tail = scanBox(faces, (p) => p[0] < all.x0 + 4 && Math.abs(p[1]) < 6);
-    a.dorsal = scanBox(faces, (p) => Math.abs(p[1]) < 3.5 && p[2] > all.z1 - 2);
-    a.wingR = scanBox(faces, (p) => p[1] > all.y1 - 2.2);
-    a.wingL = scanBox(faces, (p) => p[1] < all.y0 + 2.2);
+    a.nose = scanWin(faces, (p) => p[0] > all.x1 - 3.5 && Math.abs(p[1]) < 4);
+    a.tail = scanWin(faces, (p) => p[0] < all.x0 + 4 && Math.abs(p[1]) < 6);
+    a.dorsal = scanWin(faces, (p) => Math.abs(p[1]) < 3.5 && p[2] > all.z1 - 2);
+    a.wingR = scanWin(faces, (p) => p[1] > all.y1 - 2.2);
+    a.wingL = scanWin(faces, (p) => p[1] < all.y0 + 2.2);
   }
   return a;
 }
@@ -590,7 +676,7 @@ function mkBox(faces, x0, x1, y0, y1, z0, z1, top, side, bot) {
   F([c[0], c[1], c[5], c[4]], side, [0, -1, 0]);
   F([c[2], c[3], c[7], c[6]], side, [0, 1, 0]);
 }
-// a swept blade: a thin box sheared along x as it rises (fins, crests, blades)
+// a swept blade: a thin plate sheared along x as it rises (fins, crests)
 function mkBlade(faces, cx, cy, baseZ, len, h, th, sweep, col, colD) {
   const x0 = cx - len / 2,
     x1 = cx + len / 2;
@@ -614,10 +700,9 @@ function mkBlade(faces, cx, cy, baseZ, len, h, th, sweep, col, colD) {
   F([lo[1], lo[2], hi[2], hi[1]], col, [1, 0, 0]);
   F([lo[0], lo[3], hi[3], hi[0]], col, [-1, 0, 0]);
 }
-// a tapering spike along an axis-aligned-ish direction (horns, probes)
+// a tapering spike from a base point along a direction (horns, probes)
 function mkSpike(faces, base, dir, len, w0, col, colD) {
   const tip = [base[0] + dir[0] * len, base[1] + dir[1] * len, base[2] + dir[2] * len];
-  // perpendicular pair for the base quad
   const up = Math.abs(dir[2]) > 0.85 ? [1, 0, 0] : [0, 0, 1];
   let ax = dir[1] * up[2] - dir[2] * up[1],
     ay = dir[2] * up[0] - dir[0] * up[2],
@@ -649,130 +734,194 @@ function mkSpike(faces, base, dir, len, w0, col, colD) {
     F([q[i], q[j], tip, tip], i % 2 ? colD : col, [mx / ml, my / ml, mz / ml]);
   }
 }
+// per-emission seat ledger: rows of pipes/studs/fins target DIFFERENT seats;
+// when a window only offers a few plates, duplicates would stack the same
+// geometry twice in the same spot (one visible pipe, double draw) -- skip.
+function takeSeat(used, seat) {
+  if (!seat) return null;
+  if (used.has(seat)) return null;
+  used.add(seat);
+  return seat;
+}
 
-// ── the detail library — each entry places one genome'd attachment off the
-// scanned anchors. All coordinates are MODEL space: they rotate, shade, and
-// shadow for free through renderRoverSprite. ────────────────────────────────
+// ── the detail library — every attachment SEATS on a chosen face: studs,
+// masts, and stacks stand on UP faces; spikes and fins sprout from OUTWARD
+// faces along their normal; plates mount on FORWARD faces. Built from the
+// seat's centroid with a footprint clamped to the seat plate, an attachment
+// cannot float by construction. Coordinates are MODEL space: they rotate,
+// shade, and shadow for free in the renderer. ───────────────────────────────
 const EMIT = {
   antennaMast(faces, d, a, P, fx) {
-    const box = a.roof || a.head || a.dorsal || a.all;
-    if (!box) return;
+    const w = a.roof || a.head || a.dorsal || a.all;
+    if (!w || !w.up.length) return;
+    const used = new Set();
     const n = d.count;
     for (let i = 0; i < n; i++) {
       const fy = n === 1 ? 0 : (i / (n - 1) - 0.5) * 2;
       if (d.asym && Math.sign(fy || d.asym) !== d.asym) continue;
-      const x = box.x0 + (box.x1 - box.x0) * (0.25 + 0.5 * d.v);
-      const y = ((box.y0 + box.y1) / 2 + fy * (box.y1 - box.y0) * 0.32) | 0;
+      const seat = takeSeat(
+        used,
+        pickSeat(
+          w.up,
+          w.x0 + (w.x1 - w.x0) * (0.25 + 0.5 * d.v),
+          (w.y0 + w.y1) / 2 + fy * (w.y1 - w.y0) * 0.32,
+          null,
+        ),
+      );
+      if (!seat) continue;
       const h = (3.2 + 2.6 * d.size) * (1 - 0.18 * i);
-      mkBox(faces, x - 0.16, x + 0.16, y - 0.16, y + 0.16, box.z1, box.z1 + h, P.frame, P.frameD);
+      const r = clampHalf(0.16, Math.min(seat.h[0], seat.h[1]));
       mkBox(
         faces,
-        x - 0.34,
-        x + 0.34,
-        y - 0.34,
-        y + 0.34,
-        box.z1 + h,
-        box.z1 + h + 0.6,
+        seat.c[0] - r,
+        seat.c[0] + r,
+        seat.c[1] - r,
+        seat.c[1] + r,
+        seat.c[2],
+        seat.c[2] + h,
+        P.frame,
+        P.frameD,
+      );
+      mkBox(
+        faces,
+        seat.c[0] - r - 0.18,
+        seat.c[0] + r + 0.18,
+        seat.c[1] - r - 0.18,
+        seat.c[1] + r + 0.18,
+        seat.c[2] + h,
+        seat.c[2] + h + 0.6,
         d.glowy ? fx.glow : P.light,
         P.frameD,
       );
     }
   },
   crestFin(faces, d, a, P, fx) {
-    const box = a.head || a.dorsal || a.roof || a.all;
-    if (!box) return;
-    const cx = (box.x0 + box.x1) / 2 + (box.x1 - box.x0) * 0.1 * d.sweep;
-    const h = (box.z1 - box.z0 + 2) * 0.5 * d.size + 1.6;
+    const w = a.head || a.dorsal || a.roof || a.all;
+    if (!w || !w.up.length) return;
+    const seat = pickSeat(w.up, (w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, null);
+    if (!seat) return;
+    const span = Math.max(1.4, seat.h[0] * 1.8 + 0.6);
+    const h = span * 0.45 * d.size + 1.6;
     mkBlade(
       faces,
-      cx,
-      (box.y0 + box.y1) / 2,
-      box.z1 - 0.2,
-      (box.x1 - box.x0) * 0.7,
+      seat.c[0] + span * 0.08 * d.sweep,
+      seat.c[1],
+      seat.c[2] - 0.15,
+      span,
       h,
-      0.24,
+      Math.min(0.24, Math.max(0.14, seat.h[1])),
       d.sweep,
       d.glowy ? fx.glow : P.hullB,
       P.hullD,
     );
   },
   hornPair(faces, d, a, P) {
-    const box = a.head || a.front || a.nose || a.all;
-    if (!box) return;
-    const z = box.z1 - 0.4;
+    const w = a.head || a.front || a.nose || a.all;
+    if (!w) return;
     const len = 2.2 + 2.2 * d.size;
-    for (const s of [1, -1]) {
-      if (d.asym && s !== d.asym) continue;
-      const y = s * ((box.y1 - box.y0) / 2) * 0.7;
+    for (const sgn of [1, -1]) {
+      if (d.asym && sgn !== d.asym) continue;
+      const seat = pickSeat(sideSeats(w, sgn), (w.x0 + w.x1) / 2 + 0.6, null, w.z1 - 0.8);
+      if (!seat) continue;
       mkSpike(
         faces,
-        [(box.x0 + box.x1) / 2 + 0.4, (box.y0 + box.y1) / 2 + y, z],
-        [0.55 + d.sweep * 0.4, s * 0.45, 0.65],
+        [seat.c[0], seat.c[1], seat.c[2]],
+        [0.55 + d.sweep * 0.4, sgn * 0.45, 0.65],
         len,
-        0.4 * d.size,
+        Math.max(0.16, Math.min(0.4 * d.size, seat.h[2] * 0.9)),
         P.gun,
         P.gunD,
       );
     }
   },
   exhaustStack(faces, d, a, P, fx) {
-    const box = a.rear || a.back || a.tail || a.all;
-    if (!box) return;
+    const w = a.rear || a.back || a.tail || a.all;
+    if (!w || !w.up.length) return;
+    const used = new Set();
     const n = 1 + d.count;
     for (let i = 0; i < n; i++) {
       const fy = (i / Math.max(1, n - 1) - 0.5) * 2;
       if (d.asym && Math.sign(fy || d.asym) !== d.asym) continue;
-      const y = (box.y0 + box.y1) / 2 + fy * (box.y1 - box.y0) * 0.3;
+      const seat = takeSeat(
+        used,
+        pickSeat(w.up, w.x0 + 0.6, (w.y0 + w.y1) / 2 + fy * (w.y1 - w.y0) * 0.3, null),
+      );
+      if (!seat) continue;
       const h = (2.0 + 1.8 * d.size) * (1 - 0.14 * Math.abs(fy));
-      const x = box.x0 + 0.2;
-      mkBox(faces, x - 0.5, x + 0.5, y - 0.5, y + 0.5, box.z1 - 0.6, box.z1 + h, P.gunD, P.gun);
+      const r = clampHalf(0.5, Math.min(seat.h[0], seat.h[1]));
       mkBox(
         faces,
-        x - 0.34,
-        x + 0.34,
-        y - 0.34,
-        y + 0.34,
-        box.z1 + h,
-        box.z1 + h + 0.3,
+        seat.c[0] - r,
+        seat.c[0] + r,
+        seat.c[1] - r,
+        seat.c[1] + r,
+        seat.c[2] - 0.4,
+        seat.c[2] + h,
+        P.gunD,
+        P.gun,
+      );
+      mkBox(
+        faces,
+        seat.c[0] - r * 0.66,
+        seat.c[0] + r * 0.66,
+        seat.c[1] - r * 0.66,
+        seat.c[1] + r * 0.66,
+        seat.c[2] + h,
+        seat.c[2] + h + 0.3,
         d.glowy ? fx.flame[1] : P.frameD,
         P.frameD,
       );
     }
   },
   shoulderSpikes(faces, d, a, P) {
-    const box = a.shoulder || a.side || a.wingR || a.all;
-    if (!box) return;
-    for (const s of [1, -1]) {
-      if (d.asym && s !== d.asym) continue;
-      const y = s > 0 ? box.y1 : box.y0;
-      for (let i = 0; i < d.count; i++)
+    const w = a.shoulder || a.side || a.wingR || a.all;
+    if (!w) return;
+    for (const sgn of [1, -1]) {
+      if (d.asym && sgn !== d.asym) continue;
+      const bucket = sideSeats(w, sgn);
+      const used = new Set();
+      for (let i = 0; i < d.count; i++) {
+        const seat = takeSeat(
+          used,
+          pickSeat(bucket, w.x0 + (w.x1 - w.x0) * (0.35 + 0.25 * i), null, w.z1 - 0.6 - 0.5 * i),
+        );
+        if (!seat) continue;
         mkSpike(
           faces,
-          [box.x0 + (box.x1 - box.x0) * (0.3 + 0.25 * i), y, box.z1 - 0.4 - 0.5 * i],
-          [0.12, s * 0.85, 0.5 - 0.18 * i],
+          [seat.c[0], seat.c[1], seat.c[2]],
+          [0.12, sgn * 0.85, 0.5 - 0.18 * i],
           1.5 + 1.4 * d.size - 0.3 * i,
-          0.34 * d.size,
+          Math.max(0.16, Math.min(0.34 * d.size, seat.h[2] * 0.8)),
           P.gun,
           P.gunD,
         );
+      }
     }
   },
   padRidge(faces, d, a, P) {
-    const box = a.shoulder || a.roof || a.dorsal || a.all;
-    if (!box) return;
-    for (const s of [1, -1]) {
-      if (d.asym && s !== d.asym) continue;
-      const y = (s > 0 ? box.y1 : box.y0) - s * 0.5;
+    const w = a.shoulder || a.roof || a.dorsal || a.all;
+    if (!w || !w.up.length) return;
+    for (const sgn of [1, -1]) {
+      if (d.asym && sgn !== d.asym) continue;
+      const side = w.up.filter((s) => s.c[1] * sgn > 0);
+      if (!side.length) continue;
+      const used = new Set();
       for (let i = 0; i < 2 + d.count; i++) {
-        const x = box.x0 + ((box.x1 - box.x0) * (i + 0.5)) / (2 + d.count);
+        const seat = takeSeat(
+          used,
+          pickSeat(side, w.x0 + ((w.x1 - w.x0) * (i + 0.5)) / (2 + d.count), null, null),
+        );
+        if (!seat) continue;
+        const rx = clampHalf(0.22, seat.h[0]);
+        const ry = clampHalf(0.7, seat.h[1]);
         mkBox(
           faces,
-          x - 0.22,
-          x + 0.22,
-          y - 0.7,
-          y + 0.7,
-          box.z1 - 0.1,
-          box.z1 + 0.5 + 0.35 * d.size,
+          seat.c[0] - rx,
+          seat.c[0] + rx,
+          seat.c[1] - ry,
+          seat.c[1] + ry,
+          seat.c[2],
+          seat.c[2] + 0.5 + 0.35 * d.size,
           P.hullB,
           P.hullD,
         );
@@ -780,90 +929,164 @@ const EMIT = {
     }
   },
   emblemGlow(faces, d, a, P, fx) {
-    const box = a.chest || a.roof || a.dorsal || a.nose || a.all;
-    if (!box) return;
-    const x = box.x1 + 0.12;
-    const cy = (box.y0 + box.y1) / 2 + d.asym * 0.8;
-    const cz = (box.z0 + box.z1) / 2;
-    const w = 0.8 * d.size;
-    mkBox(faces, x, x + 0.18, cy - w, cy + w, cz - w, cz + w, fx.glow, scalec(fx.glow, 0.6));
-  },
-  lightBar(faces, d, a, P, fx) {
-    const box = a.roof || a.dorsal;
-    if (!box) return;
-    const x = (box.x0 + box.x1) / 2 + (box.x1 - box.x0) * 0.22;
-    const w = (box.y1 - box.y0) * 0.42;
-    mkBox(faces, x - 0.35, x + 0.35, -w, w, box.z1, box.z1 + 0.5, P.frame, P.frameD);
-    const n = 2 + d.count;
-    for (let i = 0; i < n; i++) {
-      const y = -w + ((2 * w) / (n - 1)) * i;
+    const w = a.chest || a.roof || a.dorsal || a.nose || a.all;
+    if (!w) return;
+    const onFront = w.px.length > 0;
+    const seat = pickSeat(
+      onFront ? w.px : w.up,
+      null,
+      (w.y0 + w.y1) / 2 + d.asym * 0.8,
+      (w.z0 + w.z1) / 2,
+    );
+    if (!seat) return;
+    if (onFront) {
+      const hy = clampHalf(0.8 * d.size, seat.h[1]);
+      const hz = clampHalf(0.8 * d.size, seat.h[2]);
       mkBox(
         faces,
-        x - 0.24,
-        x + 0.24,
+        seat.c[0],
+        seat.c[0] + 0.18,
+        seat.c[1] - hy,
+        seat.c[1] + hy,
+        seat.c[2] - hz,
+        seat.c[2] + hz,
+        fx.glow,
+        scalec(fx.glow, 0.6),
+      );
+    } else {
+      const hx = clampHalf(0.8 * d.size, seat.h[0]);
+      const hy = clampHalf(0.8 * d.size, seat.h[1]);
+      mkBox(
+        faces,
+        seat.c[0] - hx,
+        seat.c[0] + hx,
+        seat.c[1] - hy,
+        seat.c[1] + hy,
+        seat.c[2],
+        seat.c[2] + 0.18,
+        fx.glow,
+        scalec(fx.glow, 0.6),
+      );
+    }
+  },
+  lightBar(faces, d, a, P, fx) {
+    const w = a.roof || a.dorsal;
+    if (!w || !w.up.length) return;
+    const seat = pickSeat(w.up, (w.x0 + w.x1) / 2 + (w.x1 - w.x0) * 0.22, (w.y0 + w.y1) / 2, null);
+    if (!seat) return;
+    const hw = Math.min((w.y1 - w.y0) * 0.42, seat.h[1] + 1.4);
+    mkBox(
+      faces,
+      seat.c[0] - 0.35,
+      seat.c[0] + 0.35,
+      seat.c[1] - hw,
+      seat.c[1] + hw,
+      seat.c[2],
+      seat.c[2] + 0.5,
+      P.frame,
+      P.frameD,
+    );
+    const n = 2 + d.count;
+    for (let i = 0; i < n; i++) {
+      const y = seat.c[1] - hw + ((2 * hw) / (n - 1)) * i;
+      mkBox(
+        faces,
+        seat.c[0] - 0.24,
+        seat.c[0] + 0.24,
         y - 0.28,
         y + 0.28,
-        box.z1 + 0.5,
-        box.z1 + 0.95,
+        seat.c[2] + 0.5,
+        seat.c[2] + 0.95,
         d.glowy ? fx.glow : P.light,
         P.frameD,
       );
     }
   },
   spoiler(faces, d, a, P) {
-    const box = a.rear || a.tail;
-    if (!box) return;
-    const x = box.x0 + 0.4;
-    const w = (box.y1 - box.y0) / 2 + 1.2 * d.size;
+    const w = a.rear || a.tail;
+    if (!w || !w.up.length) return;
+    // each strut SEATS on its own rear-deck plate; the wing spans the struts
+    const used = new Set();
+    const struts = [];
+    for (const sgn of [1, -1]) {
+      const seat = takeSeat(
+        used,
+        pickSeat(w.up, w.x0 + 0.8, (w.y0 + w.y1) / 2 + sgn * (w.y1 - w.y0) * 0.3, null),
+      );
+      if (seat) struts.push(seat);
+    }
+    if (!struts.length) return;
     const h = 1.6 + 1.2 * d.size;
-    for (const s of [1, -1])
+    let topZ = -1e9,
+      sx = 0,
+      y0 = 1e9,
+      y1 = -1e9;
+    for (const s of struts) {
       mkBox(
         faces,
-        x - 0.25,
-        x + 0.25,
-        s * (w - 0.6) - 0.25,
-        s * (w - 0.6) + 0.25,
-        box.z1 - 0.2,
-        box.z1 + h,
+        s.c[0] - 0.25,
+        s.c[0] + 0.25,
+        s.c[1] - 0.25,
+        s.c[1] + 0.25,
+        s.c[2],
+        s.c[2] + h,
         P.frame,
         P.frameD,
       );
+      topZ = Math.max(topZ, s.c[2] + h);
+      sx += s.c[0] / struts.length;
+      y0 = Math.min(y0, s.c[1]);
+      y1 = Math.max(y1, s.c[1]);
+    }
+    const wing = Math.max((y1 - y0) / 2 + 1.2, 2.2) + 0.8 * d.size;
+    const cy = (y0 + y1) / 2;
     mkBox(
       faces,
-      x - 0.9 - 0.4 * d.size,
-      x + 0.5,
-      -w,
-      w,
-      box.z1 + h,
-      box.z1 + h + 0.4,
+      sx - 0.9 - 0.4 * d.size,
+      sx + 0.5,
+      cy - wing,
+      cy + wing,
+      topZ,
+      topZ + 0.4,
       P.hullB,
       P.hullD,
     );
   },
   bullBar(faces, d, a, P) {
-    const box = a.front || a.nose;
-    if (!box) return;
-    const x = box.x1 + 0.5;
-    const w = (box.y1 - box.y0) / 2 - 0.4;
-    mkBox(faces, x, x + 0.45, -w, w, box.z0 + 0.4, box.z0 + 0.9, P.gun, P.gunD);
-    mkBox(faces, x, x + 0.45, -w, w, box.z1 - 0.5, box.z1, P.gun, P.gunD);
-    for (const fy of [-0.55, 0, 0.55])
-      mkBox(faces, x, x + 0.45, fy * w - 0.22, fy * w + 0.22, box.z0 + 0.4, box.z1, P.gun, P.gunD);
+    const w = a.front || a.nose;
+    if (!w || !w.px.length) return;
+    const seat = pickSeat(w.px, null, (w.y0 + w.y1) / 2, null);
+    if (!seat) return;
+    // tubes START on the bumper face (flush) and carry the frame forward
+    const x0 = seat.c[0],
+      x1 = seat.c[0] + 0.65;
+    const hw = Math.max(1.2, Math.min((w.y1 - w.y0) / 2 - 0.4, seat.h[1] + 1.6));
+    const zb = Math.max(w.z0 + 0.4, seat.c[2] - seat.h[2]);
+    const zt = Math.min(w.z1, seat.c[2] + seat.h[2] + 0.4);
+    for (const fy of [-0.7, 0, 0.7])
+      mkBox(faces, x0, x1, fy * hw - 0.22, fy * hw + 0.22, zb, zt, P.gun, P.gunD);
+    mkBox(faces, x1 - 0.45, x1, -hw, hw, zb, zb + 0.5, P.gun, P.gunD);
+    mkBox(faces, x1 - 0.45, x1, -hw, hw, zt - 0.5, zt, P.gun, P.gunD);
   },
   sideFins(faces, d, a, P) {
-    const box = a.side || a.wingR || a.shoulder || a.all;
-    if (!box) return;
-    for (const s of [1, -1]) {
-      if (d.asym && s !== d.asym) continue;
-      const y = s > 0 ? (a.all ? a.all.y1 : box.y1) : a.all ? a.all.y0 : box.y0;
+    const w = a.side || a.wingR || a.shoulder || a.all;
+    if (!w) return;
+    for (const sgn of [1, -1]) {
+      if (d.asym && sgn !== d.asym) continue;
+      const bucket = sideSeats(w, sgn);
+      const used = new Set();
       for (let i = 0; i < d.count; i++) {
-        const x = box.x0 + (box.x1 - box.x0) * (0.25 + 0.3 * i);
+        const seat = takeSeat(
+          used,
+          pickSeat(bucket, w.x0 + (w.x1 - w.x0) * (0.25 + 0.3 * i), null, null),
+        );
+        if (!seat) continue;
         mkBlade(
           faces,
-          x,
-          y + s * 0.2,
-          box.z0 + 0.4,
-          1.6 * d.size,
+          seat.c[0],
+          seat.c[1] + sgn * 0.1,
+          seat.c[2] - Math.min(0.6, seat.h[2]),
+          Math.min(1.6 * d.size, seat.h[0] * 2.2 + 0.6),
           1.4 + 0.9 * d.size,
           0.16,
           d.sweep,
@@ -874,20 +1097,20 @@ const EMIT = {
     }
   },
   canards(faces, d, a, P) {
-    const box = a.nose || a.front;
-    if (!box) return;
-    const x = box.x0 + (box.x1 - box.x0) * 0.35;
-    for (const s of [1, -1]) {
-      if (d.asym && s !== d.asym) continue;
-      const y0 = s > 0 ? box.y1 - 0.3 : box.y0 + 0.3;
+    const w = a.nose || a.front;
+    if (!w) return;
+    for (const sgn of [1, -1]) {
+      if (d.asym && sgn !== d.asym) continue;
+      const seat = pickSeat(sideSeats(w, sgn), w.x0 + (w.x1 - w.x0) * 0.35, null, null);
+      if (!seat) continue;
       mkBox(
         faces,
-        x - 0.8 * d.size,
-        x + 0.8 * d.size,
-        y0,
-        y0 + s * (2.4 + 1.6 * d.size),
-        (box.z0 + box.z1) / 2,
-        (box.z0 + box.z1) / 2 + 0.28,
+        seat.c[0] - Math.min(0.8 * d.size, seat.h[0] + 0.3),
+        seat.c[0] + Math.min(0.8 * d.size, seat.h[0] + 0.3),
+        seat.c[1],
+        seat.c[1] + sgn * (2.4 + 1.6 * d.size),
+        seat.c[2] - 0.14,
+        seat.c[2] + 0.14,
         P.hullB,
         P.hullD,
       );
@@ -895,19 +1118,20 @@ const EMIT = {
   },
   wingBlades(faces, d, a, P, fx) {
     for (const key of ['wingR', 'wingL']) {
-      const box = a[key];
-      if (!box) continue;
-      const s = key === 'wingR' ? 1 : -1;
-      if (d.asym && s !== d.asym) continue;
-      const cx = (box.x0 + box.x1) / 2;
+      const w = a[key];
+      if (!w || !w.up.length) continue;
+      const sgn = key === 'wingR' ? 1 : -1;
+      if (d.asym && sgn !== d.asym) continue;
+      const seat = pickSeat(w.up, (w.x0 + w.x1) / 2, sgn > 0 ? w.y1 : w.y0, null);
+      if (!seat) continue;
       mkBlade(
         faces,
-        cx,
-        s > 0 ? box.y1 : box.y0,
-        box.z1 - 0.1,
-        (box.x1 - box.x0) * 0.55,
+        seat.c[0],
+        seat.c[1],
+        seat.c[2] - 0.05,
+        Math.min((w.x1 - w.x0) * 0.55, seat.h[0] * 2 + 0.6),
         1.8 + 1.6 * d.size,
-        0.18,
+        Math.min(0.18, Math.max(0.12, seat.h[1])),
         d.sweep,
         d.glowy ? fx.glow : P.hullB,
         P.hullD,
@@ -915,62 +1139,78 @@ const EMIT = {
     }
   },
   dorsalFin(faces, d, a, P, fx) {
-    const box = a.dorsal || a.roof || a.head;
-    if (!box) return;
+    const w = a.dorsal || a.roof || a.head;
+    if (!w || !w.up.length) return;
+    const seat = pickSeat(w.up, (w.x0 + w.x1) / 2 - 1, (w.y0 + w.y1) / 2, null);
+    if (!seat) return;
     mkBlade(
       faces,
-      (box.x0 + box.x1) / 2 - 1,
-      (box.y0 + box.y1) / 2,
-      box.z1 - 0.1,
-      (box.x1 - box.x0) * 0.8 + 1,
+      seat.c[0],
+      seat.c[1],
+      seat.c[2] - 0.05,
+      Math.min((w.x1 - w.x0) * 0.8 + 1, seat.h[0] * 2 + 0.6),
       2.4 + 2.2 * d.size,
-      0.26,
+      Math.min(0.26, Math.max(0.14, seat.h[1])),
       -0.4 - 0.4 * Math.max(0, d.sweep),
       d.glowy ? fx.glow : P.hullB,
       P.hullD,
     );
   },
   noseProbe(faces, d, a, P, fx) {
-    const box = a.nose || a.front || a.head;
-    if (!box) return;
-    const cz = (box.z0 + box.z1) / 2 + 0.4;
+    const w = a.nose || a.front || a.head;
+    if (!w || !w.px.length) return;
+    const seat = pickSeat(w.px, null, (w.y0 + w.y1) / 2 + d.asym * 0.8, null);
+    if (!seat) return;
+    const L = 2.6 + 2.4 * d.size;
     mkSpike(
       faces,
-      [box.x1, (box.y0 + box.y1) / 2 + d.asym * 0.8, cz],
+      [seat.c[0], seat.c[1], seat.c[2]],
       [1, 0, 0.04],
-      2.6 + 2.4 * d.size,
-      0.3,
+      L,
+      Math.max(0.16, Math.min(0.3, seat.h[1] * 0.8)),
       P.gun,
       P.gunD,
     );
     mkBox(
       faces,
-      box.x1 + 2.6 + 2.4 * d.size - 0.2,
-      box.x1 + 2.6 + 2.4 * d.size + 0.2,
-      (box.y0 + box.y1) / 2 - 0.2 + d.asym * 0.8,
-      (box.y0 + box.y1) / 2 + 0.2 + d.asym * 0.8,
-      cz - 0.2,
-      cz + 0.2,
+      seat.c[0] + L - 0.2,
+      seat.c[0] + L + 0.2,
+      seat.c[1] - 0.2,
+      seat.c[1] + 0.2,
+      seat.c[2] + L * 0.04 - 0.2,
+      seat.c[2] + L * 0.04 + 0.2,
       d.glowy ? fx.glow : P.light,
       P.frameD,
     );
   },
   hullBlisters(faces, d, a, P) {
-    const box = a.all;
-    if (!box) return;
-    for (const s of [1, -1]) {
-      if (d.asym && s !== d.asym) continue;
+    const w = a.all;
+    if (!w) return;
+    for (const sgn of [1, -1]) {
+      if (d.asym && sgn !== d.asym) continue;
+      const bucket = sideSeats(w, sgn);
+      const used = new Set();
       for (let i = 0; i < 1 + d.count; i++) {
-        const x = box.x0 + (box.x1 - box.x0) * (0.3 + (0.4 * i) / (1 + d.count));
-        const y = s * (box.y1 - 1.5);
+        const seat = takeSeat(
+          used,
+          pickSeat(
+            bucket,
+            w.x0 + (w.x1 - w.x0) * (0.3 + (0.4 * i) / (1 + d.count)),
+            null,
+            w.z1 * 0.45,
+          ),
+        );
+        if (!seat) continue;
+        const hx = clampHalf(0.7 * d.size, seat.h[0]);
+        const hz = clampHalf(0.5, seat.h[2]);
         mkBox(
           faces,
-          x - 0.7 * d.size,
-          x + 0.7 * d.size,
-          y - 0.5,
-          y + 0.5,
-          box.z1 * 0.45,
-          box.z1 * 0.45 + 0.8 * d.size,
+          seat.c[0] - hx,
+          seat.c[0] + hx,
+          seat.c[1],
+          seat.c[1] + sgn * 0.8 * d.size,
+          seat.c[2] - hz,
+          seat.c[2] + hz,
           P.hullT,
           P.hullD,
         );
@@ -978,20 +1218,31 @@ const EMIT = {
     }
   },
   bannerMast(faces, d, a, P, fx) {
-    const box = a.back || a.rear || a.tail || a.all;
-    if (!box) return;
-    const x = box.x0 + 0.4,
-      y = (box.y0 + box.y1) / 2 + d.asym * 1.2;
+    const w = a.back || a.rear || a.tail || a.all;
+    if (!w || !w.up.length) return;
+    const seat = pickSeat(w.up, w.x0 + 0.6, (w.y0 + w.y1) / 2 + d.asym * 1.2, null);
+    if (!seat) return;
     const h = 4.5 + 3 * d.size;
-    mkBox(faces, x - 0.14, x + 0.14, y - 0.14, y + 0.14, box.z1, box.z1 + h, P.frame, P.frameD);
+    const r = clampHalf(0.14, Math.min(seat.h[0], seat.h[1]));
     mkBox(
       faces,
-      x - 0.06,
-      x + 1.7 + d.size,
-      y - 0.05,
-      y + 0.05,
-      box.z1 + h - 1.6,
-      box.z1 + h - 0.1,
+      seat.c[0] - r,
+      seat.c[0] + r,
+      seat.c[1] - r,
+      seat.c[1] + r,
+      seat.c[2],
+      seat.c[2] + h,
+      P.frame,
+      P.frameD,
+    );
+    mkBox(
+      faces,
+      seat.c[0] - 0.06,
+      seat.c[0] + 1.7 + d.size,
+      seat.c[1] - 0.05,
+      seat.c[1] + 0.05,
+      seat.c[2] + h - 1.6,
+      seat.c[2] + h - 0.1,
       d.glowy ? fx.glow : P.hullB,
       P.hullD,
     );
@@ -1022,8 +1273,14 @@ export function applyShape(faces, spec, poseRefs) {
     sy = scale * width,
     sz = scale * height;
   if (Math.abs(sx - 1) < 1e-4 && Math.abs(sy - 1) < 1e-4 && Math.abs(sz - 1) < 1e-4) return;
+  // the builders SHARE corner arrays between adjacent faces: scale each
+  // unique point exactly once or shared corners compound (scale^refcount)
+  // and the body warps non-uniformly
+  const seen = new Set();
   for (const f of faces)
     for (const p of f.p) {
+      if (seen.has(p)) continue;
+      seen.add(p);
       p[0] *= sx;
       p[1] *= sy;
       p[2] *= sz;

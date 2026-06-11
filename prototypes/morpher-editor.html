@@ -235,6 +235,23 @@
           </div>
         </div>
         <div class="panel">
+          <h3>PROC GENOME <small>// one seed, one machine, three forms</small></h3>
+          <div class="row">
+            <button id="pgBase" class="on">BASE</button>
+            <button id="pgRand">RANDOM</button>
+            <button id="pgPrev">◀ SEED</button>
+            <button id="pgNext">SEED ▶</button>
+          </div>
+          <div class="row">
+            <button id="pgTier">TIER: ANY</button>
+            <button id="pgArch">ARCH: ANY</button>
+            <button id="pgCopy">COPY SPEC</button>
+          </div>
+          <div class="sl">
+            <label><span>GENOME</span><b id="vProc">LOCKED BASELINE</b></label>
+          </div>
+        </div>
+        <div class="panel">
           <h3>STANCE</h3>
           <div class="sl">
             <label><span>IDLE HAND FWD</span><b id="vStIX">1.3</b></label>
@@ -377,6 +394,15 @@
         renderRoverShadow,
         roverRotate,
       } from './rover.js';
+      import {
+        generateMorphSpec,
+        emitDetails,
+        applyShape,
+        specSummary,
+        ARCHETYPE_IDS,
+        TIER_IDS,
+        randomSeed,
+      } from './morphgen.js';
       // ─────────────────────────────────────────────────────────────────────
       // MORPHER EDITOR — the workbench for the Morpher line (Buggy ⇄ Bot,
       // Ship soon). Imports the LIVE rover.js model: every polish made against
@@ -395,7 +421,11 @@
       const stage = document.getElementById('stage');
       const ctx = stage.getContext('2d');
       const RC = makePalette('ALLIANCE');
-      const roverFaces = buildRover(RC);
+      let roverFaces = buildRover(RC);
+      // booster/aft-burn flame ramp, core -> tail. Default = the locked stack;
+      // the PROC genome swaps the whole ramp (morphgen fx.flameStr).
+      const FLAME_BASE = ['255,244,210', '255,168,70', '255,120,40', '230,80,30'];
+      let FLAME = FLAME_BASE;
       const roverBuf = document.createElement('canvas');
       roverBuf.width = 280;
       roverBuf.height = 240;
@@ -843,6 +873,83 @@
       $('sCy').oninput = (e) => (st.carryYaw = +e.target.value);
       $('sHx').oninput = (e) => (st.handX = +e.target.value / 10);
       $('sHz').oninput = (e) => (st.handZ = +e.target.value / 10);
+      // ── PROC GENOME: one seed -> one machine across all three forms.
+      // BASE restores the locked hand-built Morpher byte-for-byte (the
+      // ALLIANCE palette, the locked flame stack, the locked plasma cyan,
+      // no details, no silhouette change). ──
+      st.proc = null; // the live MorphSpec (null = BASE)
+      st.procSeed = 1;
+      st.procTier = 0; // 0 = ANY, else TIER_IDS[procTier - 1]
+      st.procArch = 0; // 0 = ANY, else ARCHETYPE_IDS[procArch - 1]
+      const baseC = makePalette('ALLIANCE'); // pristine baseline snapshot
+      const procOpts = () => ({
+        tier: st.procTier ? TIER_IDS[st.procTier - 1] : undefined,
+        archetype: st.procArch ? ARCHETYPE_IDS[st.procArch - 1] : undefined,
+      });
+      const applyGenome = (spec) => {
+        st.proc = spec;
+        for (const k of Object.keys(baseC)) RC[k] = spec.palette[k];
+        RC.plasma = spec.fx.plasma; // rover.js blade hook
+        RC.plasmaHot = spec.fx.plasmaHot;
+        FLAME = spec.fx.flameStr;
+        // the buggy is static: bake details + silhouette once
+        roverFaces = buildRover(RC);
+        emitDetails(roverFaces, 'buggy', spec);
+        applyShape(roverFaces, spec);
+        $('vProc').textContent =
+          spec.name + ' • ' + spec.archetype + ' • ' + spec.tier + ' • #' + spec.seed;
+        $('pgBase').classList.remove('on');
+      };
+      const restoreBase = () => {
+        st.proc = null;
+        for (const k of Object.keys(baseC)) RC[k] = baseC[k];
+        delete RC.plasma;
+        delete RC.plasmaHot;
+        FLAME = FLAME_BASE;
+        roverFaces = buildRover(RC);
+        $('vProc').textContent = 'LOCKED BASELINE';
+        $('pgBase').classList.add('on');
+      };
+      const rollGenome = () => applyGenome(generateMorphSpec(st.procSeed, procOpts()));
+      $('pgBase').onclick = restoreBase;
+      $('pgRand').onclick = () => {
+        st.procSeed = randomSeed();
+        rollGenome();
+      };
+      $('pgPrev').onclick = () => {
+        st.procSeed = (st.procSeed - 1) >>> 0;
+        rollGenome();
+      };
+      $('pgNext').onclick = () => {
+        st.procSeed = (st.procSeed + 1) >>> 0;
+        rollGenome();
+      };
+      $('pgTier').onclick = () => {
+        st.procTier = (st.procTier + 1) % (TIER_IDS.length + 1);
+        $('pgTier').textContent = 'TIER: ' + (st.procTier ? TIER_IDS[st.procTier - 1] : 'ANY');
+        if (st.proc) rollGenome();
+      };
+      $('pgArch').onclick = () => {
+        st.procArch = (st.procArch + 1) % (ARCHETYPE_IDS.length + 1);
+        $('pgArch').textContent = 'ARCH: ' + (st.procArch ? ARCHETYPE_IDS[st.procArch - 1] : 'ANY');
+        if (st.proc) rollGenome();
+      };
+      // tap the readout to LOAD a seed (the shareable-machine path)
+      $('vProc').onclick = () => {
+        const v = prompt('Load genome seed:', st.proc ? st.proc.seed : st.procSeed);
+        if (v == null) return;
+        const n = parseInt(v, 10);
+        if (!Number.isFinite(n)) return;
+        st.procSeed = n >>> 0;
+        rollGenome();
+      };
+      $('pgCopy').onclick = () => {
+        if (!st.proc) return;
+        const t = specSummary(st.proc);
+        if (navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(t).catch(() => prompt('Copy morph spec:', t));
+        else prompt('Copy morph spec:', t);
+      };
       $('bCopy').onclick = () => {
         const pose = posePayload(performance.now() / 1000);
         const txt =
@@ -1541,6 +1648,31 @@
         };
         const liveFaces =
           st.mS > 0.03 ? buildShip(RC, shipP) : st.m > 0.03 ? buildWalker(RC, pose) : roverFaces; // MIRROR threshold
+        if (st.proc && (st.mS > 0.03 || st.m > 0.03)) {
+          // PROC: dress + scale the freshly built animated form. The buggy is
+          // pre-baked at apply time (static faces). Anchors scan the LIVE face
+          // set, so details ride the gait, the morph fold, and every Mac
+          // retune of the locked geometry without a constant going stale.
+          const form = st.mS > 0.03 ? 'ship' : 'bot';
+          emitDetails(liveFaces, form, st.proc);
+          // scale ONLY the live form's pose anchors: the other form's exports
+          // are stale this frame and would compound if rescaled every frame
+          applyShape(
+            liveFaces,
+            st.proc,
+            form === 'ship'
+              ? [shipPose.nozzles, shipPose.wingtips, shipPose.gear]
+              : [
+                  walkerPose.feet,
+                  walkerPose.fists,
+                  walkerPose.bladeTip,
+                  walkerPose.bladeBase,
+                  walkerPose.muzzle,
+                  walkerPose.gunRear,
+                ],
+          );
+          if (form === 'bot') walkerPose.atkLunge *= st.proc.shape.scale; // model-x distance rides the scale
+        }
         const heading = st.combat ? combatHeading : hRad;
         const hoverBob = st.hoverZ > 0.1 ? Math.sin(tSec * 2.1) * 0.22 * Math.min(1, st.hoverZ) : 0;
         const liftPx = (st.z + st.hoverZ + hoverBob) * SC * 0.9;
@@ -1754,10 +1886,10 @@
               ctx.fill();
             };
             const flick = 0.85 + Math.random() * 0.3; // MIRROR flame stack, laid aft
-            g2(0.3, 2.6 * SC * 0.25, '255,244,210', 0.9 * tt);
-            g2(1.4 * flick, 3.2 * SC * 0.25, '255,168,70', 0.75 * tt);
-            g2(2.8 * flick, 2.6 * SC * 0.25, '255,120,40', 0.5 * tt);
-            g2(4.4 * flick, 2.0 * SC * 0.25, '230,80,30', 0.3 * tt);
+            g2(0.3, 2.6 * SC * 0.25, FLAME[0], 0.9 * tt);
+            g2(1.4 * flick, 3.2 * SC * 0.25, FLAME[1], 0.75 * tt);
+            g2(2.8 * flick, 2.6 * SC * 0.25, FLAME[2], 0.5 * tt);
+            g2(4.4 * flick, 2.0 * SC * 0.25, FLAME[3], 0.3 * tt);
           }
         }
         if (fire > 0.03 && st.m > 0.5) {
@@ -1777,10 +1909,10 @@
           };
           const plume = (bx, by, len, w, a) => {
             const flick = 0.85 + Math.random() * 0.3; // MIRROR flame stack
-            glow(bx, by + 1, w * 0.55, '255,244,210', a * 0.95);
-            glow(bx, by + 2 + 2.6 * len * flick, w, '255,168,70', a * 0.8);
-            glow(bx, by + 2 + 5.4 * len * flick, w * 0.8, '255,120,40', a * 0.6);
-            glow(bx, by + 2 + 8.4 * len * flick, w * 0.55, '230,80,30', a * 0.38);
+            glow(bx, by + 1, w * 0.55, FLAME[0], a * 0.95);
+            glow(bx, by + 2 + 2.6 * len * flick, w, FLAME[1], a * 0.8);
+            glow(bx, by + 2 + 5.4 * len * flick, w * 0.8, FLAME[2], a * 0.6);
+            glow(bx, by + 2 + 8.4 * len * flick, w * 0.55, FLAME[3], a * 0.38);
           };
           for (const ft of walkerPose.feet)
             plume(...lampPos([ft[0], ft[1], ft[2] - 0.9]), 1, 4.6, fire);

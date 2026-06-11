@@ -8,6 +8,7 @@ import {
   ARCHETYPE_IDS,
   TIER_IDS,
   ARCHETYPES,
+  sideSeats,
 } from '../../prototypes/morphgen.js';
 import { makePalette, buildRover, buildWalker, buildShip } from '../../prototypes/rover.js';
 
@@ -128,22 +129,32 @@ const isRGB = (c) =>
   const sp = generateMorphSpec(7, { tier: 'EXOTIC' });
   const C = makePalette('ALLIANCE');
   const faces = buildRover(C);
-  let minZ0 = 1e9;
-  for (const f of faces) for (const p of f.p) minZ0 = Math.min(minZ0, p[2]);
+  let minZ0 = 1e9,
+    maxX0 = -1e9;
+  for (const f of faces)
+    for (const p of f.p) {
+      minZ0 = Math.min(minZ0, p[2]);
+      maxX0 = Math.max(maxX0, p[0]);
+    }
   const anchor = [10, -5, 8];
   const tip = [1, 2, 3];
   applyShape(faces, sp, [anchor, [tip]]);
   let minZ1 = 1e9,
-    sampled = null;
+    maxX1 = -1e9;
   for (const f of faces)
     for (const p of f.p) {
       minZ1 = Math.min(minZ1, p[2]);
-      if (!sampled) sampled = p;
+      maxX1 = Math.max(maxX1, p[0]);
     }
   const sz = sp.shape.scale * sp.shape.height;
   assert(
     Math.abs(minZ1 - minZ0 * sz) < 1e-9,
     'shape: ground plane scales about z=0 (no sink/float)',
+  );
+  assert(
+    Math.abs(maxX1 - maxX0 * sp.shape.scale) < 1e-9,
+    'shape: shared corners scale exactly ONCE (no refcount compounding)',
+    `maxX ${maxX0.toFixed(3)} -> ${maxX1.toFixed(3)} expected ${(maxX0 * sp.shape.scale).toFixed(3)}`,
   );
   assert(
     Math.abs(anchor[0] - 10 * sp.shape.scale) < 1e-9 && Math.abs(tip[2] - 3 * sz) < 1e-9,
@@ -168,6 +179,99 @@ const isRGB = (c) =>
   assert(
     t.startsWith('// Morph genome capture\nconst morphSpec = {') && t.endsWith(';\n'),
     'specSummary: house-format JS literal',
+  );
+}
+
+// ── 9. NO FLOATERS: every emitted detail ROOTS on the body. For each
+// archetype x form (EXOTIC budget, all kinds in play), each detail is
+// emitted SOLO and its nearest vertex to any base-face centroid must touch.
+{
+  const C = makePalette('ALLIANCE');
+  let ok = true,
+    why = '';
+  for (let ai = 0; ai < ARCHETYPES.length && ok; ai++) {
+    const sp = generateMorphSpec(4242 + ai, { archetype: ARCHETYPE_IDS[ai], tier: 'EXOTIC' });
+    const builders = {
+      buggy: () => buildRover(C),
+      bot: () => buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0 }),
+      ship: () => buildShip(C, { s: 1, t: 0, gear: 1, thrust: 0 }),
+    };
+    for (const form of ['buggy', 'bot', 'ship']) {
+      for (const d of sp.details[form]) {
+        const faces = builders[form]();
+        const nBase = faces.length;
+        // base-face AABBs: a faithful surface-distance proxy for the
+        // builders' axis-aligned quads (centroid distance punishes details
+        // legitimately seated mid-plate on a large face)
+        const boxes = [];
+        for (const f of faces) {
+          const b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+          for (const p of f.p) {
+            for (let k = 0; k < 3; k++) {
+              if (p[k] < b[k * 2]) b[k * 2] = p[k];
+              if (p[k] > b[k * 2 + 1]) b[k * 2 + 1] = p[k];
+            }
+          }
+          boxes.push(b);
+        }
+        emitDetails(faces, form, { ...sp, details: { ...sp.details, [form]: [d] } });
+        if (faces.length === nBase) continue; // a kind may pass on a form with no seat
+        let root = 1e9;
+        for (let i = nBase; i < faces.length; i++)
+          for (const p of faces[i].p)
+            for (const b of boxes) {
+              const dx = Math.max(b[0] - p[0], 0, p[0] - b[1]);
+              const dy = Math.max(b[2] - p[1], 0, p[1] - b[3]);
+              const dz = Math.max(b[4] - p[2], 0, p[2] - b[5]);
+              const dist = Math.hypot(dx, dy, dz);
+              if (dist < root) root = dist;
+            }
+        if (root > 0.35) {
+          ok = false;
+          why = `${ARCHETYPE_IDS[ai]} ${form} ${d.kind} root gap ${root.toFixed(2)}`;
+        }
+      }
+    }
+  }
+  assert(ok, 'no floaters: every detail roots on the body (all archetypes x forms)', why);
+}
+
+// ── 10. sideSeats: an inner wall (normal toward the body gap) never
+// qualifies as an outward seat -- only same-side centroids pass
+{
+  const w = {
+    py: [
+      { c: [0, 5.5, 13], h: [1, 0, 1] }, // RIGHT pauldron outer (+y normal, +y side)
+      { c: [0, -4.2, 13], h: [1, 0, 1] }, // LEFT pauldron INNER (+y normal, -y side)
+    ],
+    ny: [
+      { c: [0, -5.5, 13], h: [1, 0, 1] }, // LEFT outer
+      { c: [0, 4.2, 13], h: [1, 0, 1] }, // RIGHT inner
+    ],
+  };
+  const r = sideSeats(w, 1),
+    l = sideSeats(w, -1);
+  assert(
+    r.length === 1 && r[0].c[1] === 5.5 && l.length === 1 && l[0].c[1] === -5.5,
+    'sideSeats: inner walls excluded, outward seats only',
+  );
+}
+
+// ── 11. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+{
+  const RC = makePalette('ALLIANCE');
+  const baseC = makePalette('ALLIANCE');
+  const before = JSON.stringify(buildRover(RC));
+  const sp = generateMorphSpec(31337, { tier: 'EXOTIC' });
+  for (const k of Object.keys(baseC)) RC[k] = sp.palette[k];
+  RC.plasma = sp.fx.plasma;
+  RC.plasmaHot = sp.fx.plasmaHot;
+  for (const k of Object.keys(baseC)) RC[k] = baseC[k];
+  delete RC.plasma;
+  delete RC.plasmaHot;
+  assert(
+    JSON.stringify(RC) === JSON.stringify(baseC) && JSON.stringify(buildRover(RC)) === before,
+    'BASE: the restore path returns the locked baseline byte-for-byte',
   );
 }
 

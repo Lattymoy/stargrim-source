@@ -2255,8 +2255,8 @@ export function buildWalker(C, pose) {
       const el2 = Math.hypot(ex, ez) || 1e-4;
       ex /= el2;
       ez /= el2;
-      const PLASMA = [125, 232, 243];
-      const PLASMA_HOT = [235, 252, 255];
+      const PLASMA = C.plasma || [125, 232, 243]; // genome hook (morphgen); default = the locked cyan
+      const PLASMA_HOT = C.plasmaHot || [235, 252, 255];
       const g = Math.max(0, Math.min(1.4, bladeGlow));
       const edgeCol = [
         Math.min(255, (PLASMA[0] + (PLASMA_HOT[0] - PLASMA[0]) * Math.min(1, g) + 0.5) | 0),
