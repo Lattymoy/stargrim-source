@@ -298,36 +298,36 @@
           </div>
           <div class="row"><button id="hbAuto">HB AUTO AIM</button></div>
           <div class="sl">
-            <label><span>HB REAR FWD</span><b id="vStRx">0.0</b></label>
-            <input id="stRx" type="range" min="-10" max="10" value="0" />
+            <label><span>HB REAR FWD</span><b id="vStRx">1.0</b></label>
+            <input id="stRx" type="range" min="-10" max="10" value="10" />
           </div>
           <div class="sl">
-            <label><span>HB REAR HEIGHT</span><b id="vStRz">0.0</b></label>
-            <input id="stRz" type="range" min="-10" max="10" value="0" />
+            <label><span>HB REAR HEIGHT</span><b id="vStRz">1.0</b></label>
+            <input id="stRz" type="range" min="-10" max="10" value="10" />
           </div>
           <div class="sl">
-            <label><span>HB FORE DIST</span><b id="vStFd">0.0</b></label>
-            <input id="stFd" type="range" min="-8" max="8" value="0" />
+            <label><span>HB FORE DIST</span><b id="vStFd">0.8</b></label>
+            <input id="stFd" type="range" min="-8" max="8" value="8" />
           </div>
           <div class="sl">
-            <label><span>HB FORE DROP</span><b id="vStFp">0.0</b></label>
-            <input id="stFp" type="range" min="-6" max="6" value="0" />
+            <label><span>HB FORE DROP</span><b id="vStFp">-0.5</b></label>
+            <input id="stFp" type="range" min="-6" max="6" value="-5" />
           </div>
           <div class="sl">
-            <label><span>HB REAR SIDE</span><b id="vStRy">0.0</b></label>
-            <input id="stRy" type="range" min="-10" max="10" value="0" />
+            <label><span>HB REAR SIDE</span><b id="vStRy">-0.4</b></label>
+            <input id="stRy" type="range" min="-10" max="10" value="-4" />
           </div>
           <div class="sl">
-            <label><span>HB FORE SIDE</span><b id="vStFy">0.0</b></label>
-            <input id="stFy" type="range" min="-15" max="15" value="0" />
+            <label><span>HB FORE SIDE</span><b id="vStFy">-0.9</b></label>
+            <input id="stFy" type="range" min="-15" max="15" value="-9" />
           </div>
           <div class="sl">
-            <label><span>HB ELBOW R FLARE</span><b id="vStEr">0.0</b></label>
-            <input id="stEr" type="range" min="0" max="10" value="0" />
+            <label><span>HB ELBOW R FLARE</span><b id="vStEr">1.0</b></label>
+            <input id="stEr" type="range" min="0" max="10" value="10" />
           </div>
           <div class="sl">
-            <label><span>HB ELBOW L FLARE</span><b id="vStEl">0.0</b></label>
-            <input id="stEl" type="range" min="0" max="10" value="0" />
+            <label><span>HB ELBOW L FLARE</span><b id="vStEl">1.0</b></label>
+            <input id="stEl" type="range" min="0" max="10" value="10" />
           </div>
           <div class="sl">
             <label><span>HB CROUCH DEPTH</span><b id="vStCk">1.0</b></label>
@@ -725,18 +725,18 @@
         restTwist: 0,
         carrySway: 0,
         hbBore: 0,
-        hbRearX: 0,
-        hbRearZ: 0,
-        hbForeD: 0,
-        hbForeDrop: 0,
+        hbRearX: 1,
+        hbRearZ: 1,
+        hbForeD: 0.8,
+        hbForeDrop: -0.5,
         hbCrouchK: 1,
         hbLean: 1,
         hbKick: 1,
-        hbRearY: 0,
-        hbForeY: 0,
-        hbElbR: 0,
-        hbElbL: 0,
-      };
+        hbRearY: -0.4,
+        hbForeY: -0.9,
+        hbElbR: 1,
+        hbElbL: 1,
+      }; // MAC'S LOCK (2026-06-11): the HB hold, tuned and copied back
       const stWire = (id, key, scale, vfmt) => {
         $(id).oninput = (e) => {
           st.stance[key] = +e.target.value * scale;

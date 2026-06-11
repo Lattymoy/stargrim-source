@@ -1299,8 +1299,33 @@ export function buildWalker(C, pose) {
   // (legs IK-bend automatically beneath it)
   // the bob IS the stride arc (peaks mid-flight, dips at each plant); at the bound it grows
   // into a real ballistic hop -- rounder (lower exponent) and much taller
-  // optional stance overrides (the editor's STANCE sliders): every field defaults to 0/1
-  const ST = pose.stance || {};
+  // stance defaults = MAC'S LOCK (2026-06-11, tuned in the editor and copied back).
+  // pose.stance overrides per field; omitted fields read the lock.
+  const MAC_STANCE_LOCK = {
+    idleX: 1.3,
+    idleZ: 0.2,
+    spread: 0.7,
+    guardX: 0.2,
+    guardZ: -2,
+    lead: 0,
+    crouch: 0,
+    padRide: 0.9,
+    restTwist: 0,
+    carrySway: 0,
+    hbBore: 0,
+    hbRearX: 1,
+    hbRearZ: 1,
+    hbForeD: 0.8,
+    hbForeDrop: -0.5,
+    hbCrouchK: 1,
+    hbLean: 1,
+    hbKick: 1,
+    hbRearY: -0.4,
+    hbForeY: -0.9,
+    hbElbR: 1,
+    hbElbL: 1,
+  };
+  const ST = Object.assign({}, MAC_STANCE_LOCK, pose.stance || {});
   const padRide = ST.padRide == null ? 1 : ST.padRide; // shoulder-armour ride gain
   // heavy-bolt aim crouch: leveling the cannon BRACES the body down (knees bend via leg IK)
   const hbAimPre =
