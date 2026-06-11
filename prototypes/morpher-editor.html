@@ -600,6 +600,51 @@
       };
       stage.addEventListener('pointerup', stickUp);
       stage.addEventListener('pointercancel', stickUp);
+      // ── ORBIT + PINCH (non-combat): one finger drags the heading, two fingers pinch the
+      // zoom. Complements the combat stick exactly: each side no-ops on the other's gate. ──
+      stage.style.touchAction = 'none';
+      const orbit = new Map(); // pointerId -> {x, y}
+      const syncView = () => {
+        const sh = $('sHead'),
+          vh = $('vHead');
+        if (sh) sh.value = String(Math.round(st.headingDeg));
+        if (vh) vh.textContent = Math.round(st.headingDeg) + '°';
+        const sz = $('sZoom'),
+          vz = $('vZoom');
+        if (sz) sz.value = String(Math.round(st.zoom * 10));
+        if (vz) vz.textContent = st.zoom.toFixed(1);
+      };
+      stage.addEventListener('pointerdown', (e) => {
+        if (st.combat) return;
+        orbit.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try {
+          stage.setPointerCapture(e.pointerId);
+        } catch (_) {
+          /* synthetic pointers have no capture */
+        }
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (st.combat || !orbit.has(e.pointerId)) return;
+        const prev = orbit.get(e.pointerId);
+        if (orbit.size === 1) {
+          st.headingDeg = (st.headingDeg + (e.clientX - prev.x) * 0.45 + 360) % 360;
+          syncView();
+        } else if (orbit.size === 2) {
+          const ids = [...orbit.keys()];
+          const other = orbit.get(ids[0] === e.pointerId ? ids[1] : ids[0]);
+          const dPrev = Math.hypot(prev.x - other.x, prev.y - other.y);
+          const cur = { x: e.clientX, y: e.clientY };
+          const dNow = Math.hypot(cur.x - other.x, cur.y - other.y);
+          if (dPrev > 8) {
+            st.zoom = Math.max(2, Math.min(7, st.zoom * (dNow / dPrev)));
+            syncView();
+          }
+        }
+        orbit.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      });
+      const orbitUp = (e) => orbit.delete(e.pointerId);
+      stage.addEventListener('pointerup', orbitUp);
+      stage.addEventListener('pointercancel', orbitUp);
       $('sScrub').oninput = (e) => {
         const v = e.target.value / 1000;
         st.pinned = true;
@@ -1786,7 +1831,7 @@
           .previousElementSibling.querySelector('b')
           .classList.toggle('pin', st.pinned);
         $('vSpeed').textContent = st.speed;
-        $('vHead').textContent = st.headingDeg + '°';
+        $('vHead').textContent = Math.round(st.headingDeg) + '°';
         $('vZoom').textContent = fmt(st.zoom, 1);
         $('vSun').textContent = st.sunDeg + '°';
         const carryOn = st.weapon === 'greatsword' && st.m > 0.5 && st.mS < 0.05;
