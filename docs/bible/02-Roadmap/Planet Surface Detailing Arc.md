@@ -384,6 +384,11 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Shoulder drive + STANCE panel**: pauldrons ride the arms (padDrive per side: swing x0.16,
+  pump x0.15, greatsword coil lift x0.85, HB brace; x padRide gain). pose.stance contract
+  (optional, defaults = current): idleX/idleZ (x 1-rdy), spread, guardX/guardZ/lead (x rdy),
+  crouch (bob), padRide. Editor STANCE panel: 8 sliders + COPY STANCE TUNING. Proof: exactly
+  36 faces shift with the drive.
 - **HEAVY BOLT redesign (giant cannon)**: ~13.5-unit gun -- recoil RAM (telescopes with the
   shot), chest-class faceted receiver + vents, left-flank drum, top rail + 1.4-throw bolt,
   rear optic, ribbed jacketed bore to 9.6, under-barrel fore grip, flaring brake; muzzle at
