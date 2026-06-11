@@ -389,6 +389,30 @@ for (let seq = 0; seq < 4; seq++) {
       `dot ${lockDot.toFixed(4)}`,
     );
   }
+  // THE WELD (Mac, 2026-06-11): the sword NEVER animates on its own. The
+  // blade-vs-forearm angle is CONSTANT across idle time -- every sword
+  // motion is arm motion.
+  {
+    const angAt = (t) => {
+      buildWalker(C, { m: 1, phase: 0, mov: 0, t, weapon: 'greatsword' });
+      const tip = walkerPose.bladeTip,
+        base = walkerPose.bladeBase;
+      const fr = walkerPose.fistFrames[0].fwd;
+      const b = [tip[0] - base[0], tip[1] - base[1], tip[2] - base[2]];
+      const bl = Math.hypot(b[0], b[1], b[2]) || 1e-4;
+      return Math.acos(
+        Math.max(-1, Math.min(1, (b[0] * fr[0] + b[1] * fr[1] + b[2] * fr[2]) / bl)),
+      );
+    };
+    const a0 = angAt(0);
+    let maxDev = 0;
+    for (const t of [0.4, 0.9, 1.7, 2.6, 3.3]) maxDev = Math.max(maxDev, Math.abs(angAt(t) - a0));
+    assert(
+      maxDev < 0.002,
+      'weld: blade-vs-forearm angle constant at idle (the sword only moves with the arm)',
+      `max dev ${((maxDev * 180) / Math.PI).toFixed(4)}deg`,
+    );
+  }
   // the swing seam: t=0 with a live atk equals the idle carry exactly
   const seam = at({ seq: 1, t: 0 });
   const seamErr = Math.hypot(

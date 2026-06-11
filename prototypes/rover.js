@@ -1859,6 +1859,7 @@ export function buildWalker(C, pose) {
     // + blade direction, blended back to the live carry through its cw channel
     // - so every swing leaves from and returns to the true stance.
     let bladeDir = null; // unit vector hand -> tip while a weapon is held
+    let carryWeld = null; // rest target + dial dir: resolved against the live forearm post-IK
     let bladeGlow = 0;
     let gripC = null; // the palm point the weapon is gripped at
     if (pose.weapon === 'greatsword' && side > 0) {
@@ -1891,8 +1892,13 @@ export function buildWalker(C, pose) {
       ];
       const cd0 =
         cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.9221, side * 0.146, 0.3584];
-      // rigid grip: the carry direction is the dial + choreography, never its own animation
+      // the dial direction is authored at the REST pose; the weld below
+      // re-expresses it against the live forearm every frame
       const carryDir = NRM(cd0);
+      carryWeld = {
+        rest: [cv && cv.pos ? cv.pos[0] : 2.3, side * 5.15, cv && cv.pos ? cv.pos[1] : 7.7],
+        dir: carryDir,
+      };
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
         // CHARGE TREMBLE: past full burn (the nova raise) the weapon hand
@@ -1927,30 +1933,72 @@ export function buildWalker(C, pose) {
     const wepCap = ATK
       ? ATK_ARM_STRETCH + (ARM_MAX_STRETCH - ATK_ARM_STRETCH) * ATK.cw
       : ARM_MAX_STRETCH;
-    let elbD = ik2(
-      shD,
-      handD,
-      3.0,
-      3.5,
-      -1,
-      bladeDir ? wepCap : HB ? ARM_MAX_STRETCH : undefined,
-    );
+    let elbD = ik2(shD, handD, 3.0, 3.5, -1, bladeDir ? wepCap : HB ? ARM_MAX_STRETCH : undefined);
     // HB elbow FLARE dials: blend the elbow's pole from its empirical sagittal direction
     // toward pure outward -- the arm's last positional degree of freedom, per side
     if (HB) {
       const fk = Math.max(0, Math.min(1, (side > 0 ? ST.hbElbR : ST.hbElbL) || 0));
       if (fk > 0.001) {
-        const mid = [
-          (shD[0] + handD[0]) / 2,
-          (shD[1] + handD[1]) / 2,
-          (shD[2] + handD[2]) / 2,
-        ];
+        const mid = [(shD[0] + handD[0]) / 2, (shD[1] + handD[1]) / 2, (shD[2] + handD[2]) / 2];
         const pole = [
           (elbD[0] - mid[0]) * (1 - fk),
           (elbD[1] - mid[1]) * (1 - fk) + side * 2.2 * fk,
           (elbD[2] - mid[2]) * (1 - fk),
         ];
         elbD = ik2Pole(shD, handD, 3.0, 3.5, pole, ARM_MAX_STRETCH);
+      }
+    }
+    if (carryWeld) {
+      // ── WELD the carry to the FOREARM. The dial direction is authored at
+      // the rest pose; rotating it by the forearm's rest->live swing means
+      // every arm motion (breath, sway, gait, tremble) carries the sword with
+      // it. The sword NEVER animates on its own -- it is always driven by the
+      // arm (Mac, 2026-06-11). ──
+      // the REST pose is the authoring pose: static shoulder (MIRRORS shD's
+      // base [0.2, side*4.2, 12.7] with bob/coil zeroed) + the pure dial hand
+      const rSh = [0.2, side * 4.2, 12.7];
+      const rEl = ik2(rSh, carryWeld.rest, 3.0, 3.5, -1, ARM_MAX_STRETCH);
+      let rfx = carryWeld.rest[0] - rEl[0],
+        rfy = carryWeld.rest[1] - rEl[1],
+        rfz = carryWeld.rest[2] - rEl[2];
+      const rfl = Math.hypot(rfx, rfy, rfz) || 1e-4;
+      rfx /= rfl;
+      rfy /= rfl;
+      rfz /= rfl;
+      let lfx = handD[0] - elbD[0],
+        lfy = handD[1] - elbD[1],
+        lfz = handD[2] - elbD[2];
+      const lfl = Math.hypot(lfx, lfy, lfz) || 1e-4;
+      lfx /= lfl;
+      lfy /= lfl;
+      lfz /= lfl;
+      // Rodrigues: rotate the dial dir by the swing taking the rest forearm to the live one
+      let ax = rfy * lfz - rfz * lfy,
+        ay = rfz * lfx - rfx * lfz,
+        az = rfx * lfy - rfy * lfx;
+      const sA = Math.hypot(ax, ay, az);
+      const cA = Math.max(-1, Math.min(1, rfx * lfx + rfy * lfy + rfz * lfz));
+      let wd = carryWeld.dir;
+      if (sA > 1e-5) {
+        ax /= sA;
+        ay /= sA;
+        az /= sA;
+        const d = carryWeld.dir;
+        const k = ax * d[0] + ay * d[1] + az * d[2];
+        wd = [
+          d[0] * cA + (ay * d[2] - az * d[1]) * sA + ax * k * (1 - cA),
+          d[1] * cA + (az * d[0] - ax * d[2]) * sA + ay * k * (1 - cA),
+          d[2] * cA + (ax * d[1] - ay * d[0]) * sA + az * k * (1 - cA),
+        ];
+      }
+      if (ATK) {
+        const bx = L(ATK.dir[0], wd[0], ATK.cw),
+          by = L(ATK.dir[1], wd[1], ATK.cw),
+          bz = L(ATK.dir[2], wd[2], ATK.cw);
+        const bl = Math.hypot(bx, by, bz) || 1e-4;
+        bladeDir = [bx / bl, by / bl, bz / bl];
+      } else {
+        bladeDir = wd;
       }
     }
     const sh = LP([2.2, side * 4.7, 2.7], shD, wArms);
