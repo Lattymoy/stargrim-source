@@ -362,7 +362,8 @@ function flameRamp(kind, r, hueSeed) {
   }
 }
 
-import { rollBuggyBody } from './morphbody.js';
+import { rollBuggyBody, rollBotBody } from './morphbody.js';
+import { mkAnatomy } from './rover.js';
 
 // ── the GENOME ───────────────────────────────────────────────────────────────
 export function generateMorphSpec(seed, opts = {}) {
@@ -519,7 +520,7 @@ export function generateMorphSpec(seed, opts = {}) {
   // ship body genomes land in their own stages and stay null until then. ──
   const body = {
     buggy: rollBuggyBody(r, arch.id, tier),
-    bot: null,
+    bot: rollBotBody(r, arch.id, tier),
     ship: null,
   };
 
@@ -622,23 +623,34 @@ const clampHalf = (want, have) => Math.max(0.12, Math.min(want, have * 0.92));
 // stabs inward across the body gap. Filter by centroid side too.
 export const sideSeats = (w, sgn) => (sgn > 0 ? w.py : w.ny).filter((s) => s.c[1] * sgn > 0);
 
-function anchorsFor(form, faces) {
+function anchorsFor(form, faces, botDims) {
   const all = scanWin(faces, () => true);
   if (!all) return null;
   const a = { all };
   if (form === 'bot') {
-    a.head = scanWin(faces, (p) => Math.abs(p[1]) < 2.2 && p[2] > all.z1 - 4.5);
+    // anatomy-aware bands: the window constants are authored against the
+    // LOCKED skeleton, so a stretched genome bot remaps them through the
+    // SAME spine/width math the body itself used (mkAnatomy). dims absent =
+    // identity = the authored constants verbatim.
+    const A = botDims ? mkAnatomy(botDims) : null;
+    const az = (z) => (A ? A.z(z) : z);
+    const cw = A ? botDims.chestW || 1 : 1;
+    const sw = A ? botDims.shoW || 1 : 1;
+    const hs = A ? botDims.headS || 1 : 1;
+    a.head = scanWin(faces, (p) => Math.abs(p[1]) < 2.2 * hs && p[2] > all.z1 - 4.5 * hs);
     // the TORSO frames chest/back: whole-model extremes are limb-dominated
     // mid-pose (a toe can out-reach the chest), so window off the core mass
-    const torso = scanWin(faces, (p) => Math.abs(p[1]) < 3 && p[2] > 8 && p[2] < 16);
+    const torso = scanWin(faces, (p) => Math.abs(p[1]) < 3 * cw && p[2] > az(8) && p[2] < az(16));
     if (torso) {
       a.back = scanWin(
         faces,
-        (p) => Math.abs(p[1]) < 3.2 && p[2] > 9 && p[2] < 15.5 && p[0] < torso.x0 + 1.6,
+        (p) =>
+          Math.abs(p[1]) < 3.2 * cw && p[2] > az(9) && p[2] < az(15.5) && p[0] < torso.x0 + 1.6,
       );
       a.chest = scanWin(
         faces,
-        (p) => Math.abs(p[1]) < 3 && p[2] > 8.5 && p[2] < 13.5 && p[0] > torso.x1 - 1.6,
+        (p) =>
+          Math.abs(p[1]) < 3 * cw && p[2] > az(8.5) && p[2] < az(13.5) && p[0] > torso.x1 - 1.6,
       );
     }
     // x-clamped: pauldrons hug the torso; the guard FISTS also live at
@@ -646,7 +658,8 @@ function anchorsFor(form, faces) {
     // seat on the hands and breathe with them
     a.shoulder = scanWin(
       faces,
-      (p) => Math.abs(p[1]) > 3.4 && p[2] > 11.5 && p[2] < 15.2 && p[0] > -3.5 && p[0] < 4,
+      (p) =>
+        Math.abs(p[1]) > 3.4 * sw && p[2] > az(11.5) && p[2] < az(15.2) && p[0] > -3.5 && p[0] < 4,
     );
   } else if (form === 'buggy') {
     a.roof = scanWin(
@@ -1279,7 +1292,11 @@ const EMIT = {
 export function emitDetails(faces, form, spec) {
   const list = spec && spec.details && spec.details[form];
   if (!list || !list.length) return faces;
-  const a = anchorsFor(form, faces);
+  const a = anchorsFor(
+    form,
+    faces,
+    form === 'bot' && spec.body && spec.body.bot ? spec.body.bot.dims : null,
+  );
   if (!a) return faces;
   const P = spec.palette;
   for (const d of list) {

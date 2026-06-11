@@ -1653,7 +1653,15 @@
           thrust: Math.min(1, st.speed / 70),
         };
         const liveFaces =
-          st.mS > 0.03 ? buildShip(RC, shipP) : st.m > 0.03 ? buildWalker(RC, pose) : roverFaces; // MIRROR threshold
+          st.mS > 0.03
+            ? buildShip(RC, shipP)
+            : st.m > 0.03
+              ? buildWalker(
+                  RC,
+                  pose,
+                  st.proc && st.proc.body.bot ? st.proc.body.bot.dims : undefined,
+                )
+              : roverFaces; // MIRROR threshold
         if (st.proc && (st.mS > 0.03 || st.m > 0.03)) {
           // PROC: dress + scale the freshly built animated form. The buggy is
           // pre-baked at apply time (static faces). Anchors scan the LIVE face

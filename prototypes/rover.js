@@ -1075,7 +1075,60 @@ export const walkerPose = {
   atkLift: 0, // booster leap height (renderer raises the whole sprite, shadow stays)
   atkBoost: 0, // booster flame intensity during a swing (renderer fires the plumes)
 };
-export function buildWalker(C, pose) {
+// ── ANATOMY (PROC genome hook): a per-region remap of the walker's BODY
+// targets. The spine stretches in zones (legs / pelvis / chest / head),
+// widths scale per band (hips / chest / shoulders), and the IK absorbs the
+// rest -- the locked choreography (gait cadence Shalf/SFRAC, weapon
+// choreography, the weld) is never touched. dims absent = mapper absent =
+// the locked bot byte-for-byte.
+export function mkAnatomy(d) {
+  const legL = d.legL || 1,
+    torsoH = d.torsoH || 1,
+    headS = d.headS || 1,
+    hipW = d.hipW || 1,
+    chestW = d.chestW || 1,
+    shoW = d.shoW || 1;
+  // spine zones: [z0, z1, scale] -- cumulative piecewise stretch about z=0
+  const Z = [
+    [0, 8.0, legL],
+    [8.0, 9.6, 1],
+    [9.6, 14.6, torsoH],
+    [14.6, 40, headS],
+  ];
+  const zMap = (z) => {
+    let out = 0,
+      v = z;
+    for (const [a, b, k] of Z) {
+      if (v <= a) break;
+      out += (Math.min(v, b) - a) * k;
+    }
+    return v < 0 ? v : out;
+  };
+  const yMap = (y, zMid) => {
+    const k = zMid < 9.6 ? hipW : zMid < 14.6 ? (Math.abs(y) > 3 ? shoW : chestW) : headS;
+    return y * k;
+  };
+  return {
+    legL,
+    legT: d.legT || 1,
+    hipW,
+    armL: d.armL || 1,
+    armT: d.armT || 1,
+    shoW,
+    z: zMap,
+    hipZ: 8.0 * legL,
+    box(D) {
+      const zMid = (D[4] + D[5]) / 2;
+      return [D[0], D[1], yMap(D[2], zMid), yMap(D[3], zMid), zMap(D[4]), zMap(D[5])];
+    },
+    pt(p) {
+      return [p[0], yMap(p[1], p[2]), zMap(p[2])];
+    },
+  };
+}
+
+export function buildWalker(C, pose, dims) {
+  const A = dims ? mkAnatomy(dims) : null;
   const faces = [];
   function face(pts, base, n) {
     faces.push({ p: pts, b: base, n, w: null });
@@ -1115,6 +1168,7 @@ export function buildWalker(C, pose) {
   ];
   // keyed box part: bounds AND colours lerp from the buggy donor to the bot plate
   function part(F, D, w, cF, cD, csF, csD) {
+    if (A) D = A.box(D);
     box(
       L(F[0], D[0], w),
       L(F[1], D[1], w),
@@ -1195,6 +1249,7 @@ export function buildWalker(C, pose) {
   // part that deploys INTO a sculpted taper: folded it is a pure box hidden in the buggy;
   // the insets scale with the window weight, so the unfold itself shapes the part
   function partT(F, D, w, insT, insB, cF, cD, csF, csD) {
+    if (A) D = A.box(D);
     tbox2(
       L(F[0], D[0], w),
       L(F[1], D[1], w),
@@ -1402,7 +1457,7 @@ export function buildWalker(C, pose) {
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
     // wider hip spacing: real daylight between the legs from any angle
-    const hipD = [0, side * 1.95, 8.0 + bob]; // a tad narrower (Mac's call)
+    const hipD = [0, side * 1.95 * (A ? A.hipW : 1), (A ? A.hipZ : 8.0) + bob]; // a tad narrower (Mac's call)
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
     // ── RECTIFIED GAIT: no foot sliding, ever ──
     // During STANCE (62% of the cycle) the foot sweeps backward LINEARLY -- paired with the
@@ -1440,7 +1495,7 @@ export function buildWalker(C, pose) {
     // LONGER segments than the hip height (9.3 reach vs 8.0 stand): the knees carry PERMANENT
     // deep flexion -- the legs are never geometrically forced straight, so every pose (stand,
     // walk, sprint crouch, air tuck) keeps a real bent-knee mech silhouette
-    const kneeD = ik2(hipD, footD, 4.8, 4.5, 1); // knee bends forward
+    const kneeD = ik2(hipD, footD, 4.8 * (A ? A.legL : 1), 4.5 * (A ? A.legL : 1), 1); // knee bends forward
     // folded: thigh points back under the hull, shin folds forward (Z-fold), foot tucked mid
     const hip = LP([-2.6, side * 2.0, 2.5], hipD, wLegs);
     const knee = LP([-8.2, side * 2.0, 2.3], kneeD, wLegs);
@@ -1457,23 +1512,24 @@ export function buildWalker(C, pose) {
       C.frameD,
       C.frameD,
     );
+    const lT = A ? A.legT : 1;
     otaper(
       hip,
       knee,
-      L(1.1, 1.55, wLegs),
-      L(1.3, 2.0, wLegs),
-      L(1.05, 1.05, wLegs),
-      L(1.25, 1.35, wLegs),
+      L(1.1, 1.55 * lT, wLegs),
+      L(1.3, 2.0 * lT, wLegs),
+      L(1.05, 1.05 * lT, wLegs),
+      L(1.25, 1.35 * lT, wLegs),
       C.frame,
       C.frameD,
     ); // thigh: thick at the hip, slims to the knee
     otaper(
       knee,
       foot,
-      L(1.2, 1.3, wLegs),
-      L(1.5, 1.7, wLegs),
-      L(1.2, 2.25, wLegs),
-      L(1.5, 3.0, wLegs),
+      L(1.2, 1.3 * lT, wLegs),
+      L(1.5, 1.7 * lT, wLegs),
+      L(1.2, 2.25 * lT, wLegs),
+      L(1.5, 3.0 * lT, wLegs),
       C.gun,
       C.gunD,
     ); // greave: slim at the knee, FLARES down over the ankle
@@ -1866,7 +1922,7 @@ export function buildWalker(C, pose) {
       ATK && pose.weapon === 'greatsword' && side > 0
         ? Math.max(0, -ATK.lunge) * 1.1 * (1 - ATK.cw)
         : 0;
-    const shD = [0.2, side * 4.2, 12.7 + bob + coil];
+    const shD = [0.2, side * 4.2 * (A ? A.shoW : 1), (A ? A.z(12.7) : 12.7) + bob + coil];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
     const guardX = (2.1 + (ST.guardX || 0) + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
       guardZ =
@@ -1937,16 +1993,27 @@ export function buildWalker(C, pose) {
       // ~9s) rides the HAND TARGET, so the arm IK carries the sway and the
       // blade stays rigid in the grip -- weapon + arm move as ONE. (Was a
       // blade-direction wobble the forearm never followed.)
+      // anatomy-relative carry: the dial's hand placement is authored
+      // against the LOCKED shoulder [0.2, 4.2, 12.7]; under genome dims the
+      // same RELATIVE stance rides the live shoulder, scaled by the arm --
+      // so every anatomy carries the sword at Mac's locked read. dims
+      // absent = the authored absolutes verbatim.
+      const cAL = A ? A.armL : 1;
+      const cbx = A
+        ? 0.2 + ((cv && cv.pos ? cv.pos[0] : 2.3) - 0.2) * cAL
+        : cv && cv.pos
+          ? cv.pos[0]
+          : 2.3;
+      const cby = A ? 4.2 * A.shoW + (5.15 - 4.2) * cAL : 5.15;
+      const cbz = A
+        ? A.z(12.7) + ((cv && cv.pos ? cv.pos[1] : 7.7) - 12.7) * cAL
+        : cv && cv.pos
+          ? cv.pos[1]
+          : 7.7;
       const carry = [
-        (cv && cv.pos ? cv.pos[0] : 2.3) +
-          sw * 0.25 +
-          Math.sin(idT * 1.15) * 0.14 * rdy +
-          Math.sin(idT * 0.83) * 0.26 * swayK,
-        side * 5.15 + Math.cos(idT * 0.61 + 0.9) * 0.18 * swayK,
-        (cv && cv.pos ? cv.pos[1] : 7.7) +
-          breath * 0.5 -
-          tuckA * 0.5 +
-          Math.sin(idT * 0.47 + 2.1) * 0.1 * swayK,
+        cbx + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy + Math.sin(idT * 0.83) * 0.26 * swayK,
+        side * cby + Math.cos(idT * 0.61 + 0.9) * 0.18 * swayK,
+        cbz + breath * 0.5 - tuckA * 0.5 + Math.sin(idT * 0.47 + 2.1) * 0.1 * swayK,
       ];
       const cd0 =
         cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.9221, side * 0.146, 0.3584];
@@ -1954,7 +2021,7 @@ export function buildWalker(C, pose) {
       // re-expresses it against the live forearm every frame
       const carryDir = NRM(cd0);
       carryWeld = {
-        rest: [cv && cv.pos ? cv.pos[0] : 2.3, side * 5.15, cv && cv.pos ? cv.pos[1] : 7.7],
+        rest: [cbx, side * cby, cbz], // MIRROR the live carry base (anatomy-true)
         dir: carryDir,
       };
       if (ATK) {
@@ -2006,7 +2073,15 @@ export function buildWalker(C, pose) {
         handD[2] = shD[2] + rdz * rk;
       }
     }
-    let elbD = ik2(shD, handD, 3.0, 3.5, -1, bladeDir ? wepCap : HB ? ARM_MAX_STRETCH : undefined);
+    const aL = A ? A.armL : 1;
+    let elbD = ik2(
+      shD,
+      handD,
+      3.0 * aL,
+      3.5 * aL,
+      -1,
+      bladeDir ? wepCap : HB ? ARM_MAX_STRETCH : undefined,
+    );
     // HB elbow FLARE dials: blend the elbow's pole from its empirical sagittal direction
     // toward pure outward -- the arm's last positional degree of freedom, per side
     if (HB) {
@@ -2029,8 +2104,8 @@ export function buildWalker(C, pose) {
       // arm (Mac, 2026-06-11). ──
       // the REST pose is the authoring pose: static shoulder (MIRRORS shD's
       // base [0.2, side*4.2, 12.7] with bob/coil zeroed) + the pure dial hand
-      const rSh = [0.2, side * 4.2, 12.7];
-      const rEl = ik2(rSh, carryWeld.rest, 3.0, 3.5, -1, ARM_MAX_STRETCH);
+      const rSh = [0.2, side * 4.2 * (A ? A.shoW : 1), A ? A.z(12.7) : 12.7]; // MIRROR shD base, anatomy-true
+      const rEl = ik2(rSh, carryWeld.rest, 3.0 * aL, 3.5 * aL, -1, ARM_MAX_STRETCH); // MIRROR elbD segment lengths
       let rfx = carryWeld.rest[0] - rEl[0],
         rfy = carryWeld.rest[1] - rEl[1],
         rfz = carryWeld.rest[2] - rEl[2];
@@ -2089,13 +2164,14 @@ export function buildWalker(C, pose) {
       C.frameD,
       C.frameD,
     ); // shoulder pivot
+    const aT = A ? A.armT : 1;
     otaper(
       sh,
       elb,
-      L(1.0, 1.5, wArms),
-      L(1.1, 1.8, wArms),
-      L(1.0, 0.95, wArms),
-      L(1.1, 1.1, wArms),
+      L(1.0, 1.5 * aT, wArms),
+      L(1.1, 1.8 * aT, wArms),
+      L(1.0, 0.95 * aT, wArms),
+      L(1.1, 1.1 * aT, wArms),
       C.frame,
       C.frameD,
     ); // upper arm: deltoid mass slimming into the elbow
@@ -2112,10 +2188,10 @@ export function buildWalker(C, pose) {
     otaper(
       elb,
       hand,
-      L(1.2, 1.3, wArms),
-      L(1.4, 1.6, wArms),
-      L(1.2, 2.3, wArms),
-      L(1.4, 2.95, wArms),
+      L(1.2, 1.3 * aT, wArms),
+      L(1.4, 1.6 * aT, wArms),
+      L(1.2, 2.3 * aT, wArms),
+      L(1.4, 2.95 * aT, wArms),
       C.gun,
       C.gunD,
     ); // gauntlet: slim at the elbow, BELLING over the wrist

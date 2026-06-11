@@ -252,6 +252,94 @@ export function rollBuggyBody(r, archetypeId, tier) {
   };
 }
 
+// ── BOT BODY GENOME ──────────────────────────────────────────────────────────
+// Anatomy families: each authors a SILHOUETTE VOICE as dim centers the seed
+// jitters around. The dims feed buildWalker's anatomy mapper (rover.js):
+// spine zones stretch, widths scale per band, the IK absorbs the rest. The
+// locked choreography contracts (gait cadence, weapon keys, the weld) are
+// untouched by construction -- WARDEN at zero jitter IS the locked bot.
+export const BOT_FAMILIES = ['WARDEN', 'JUGGERNAUT', 'STALKER', 'SCOUT', 'BULWARK'];
+
+export function rollBotBody(r, archetypeId, tier) {
+  const fam =
+    {
+      VANGUARD: ['WARDEN', 'BULWARK'],
+      DUNERUNNER: ['SCOUT', 'STALKER'],
+      RAZORWING: ['STALKER', 'SCOUT'],
+      IRONCLAD: ['JUGGERNAUT', 'BULWARK'],
+      SPECTRE: ['STALKER', 'WARDEN'],
+      CORSAIR: ['BULWARK', 'JUGGERNAUT'],
+      AURELIAN: ['WARDEN', 'STALKER'],
+      TIDEBREAKER: ['BULWARK', 'WARDEN'],
+      EMBERWORN: ['JUGGERNAUT', 'BULWARK'],
+      NULLDRIFT: ['STALKER', 'SCOUT'],
+    }[archetypeId] || BOT_FAMILIES;
+  const family = pick(r, fam);
+  // dim centers per family voice; jitter widens with tier
+  const CTR = {
+    WARDEN: {
+      legL: 1,
+      legT: 1,
+      hipW: 1,
+      torsoH: 1,
+      chestW: 1,
+      shoW: 1,
+      armL: 1,
+      armT: 1,
+      headS: 1,
+    },
+    JUGGERNAUT: {
+      legL: 0.9,
+      legT: 1.28,
+      hipW: 1.12,
+      torsoH: 1.04,
+      chestW: 1.22,
+      shoW: 1.25,
+      armL: 0.95,
+      armT: 1.3,
+      headS: 0.85,
+    },
+    STALKER: {
+      legL: 1.22,
+      legT: 0.85,
+      hipW: 0.9,
+      torsoH: 1.1,
+      chestW: 0.88,
+      shoW: 0.95,
+      armL: 1.18,
+      armT: 0.85,
+      headS: 0.9,
+    },
+    SCOUT: {
+      legL: 1.14,
+      legT: 0.9,
+      hipW: 0.92,
+      torsoH: 0.94,
+      chestW: 0.92,
+      shoW: 0.9,
+      armL: 1.05,
+      armT: 0.9,
+      headS: 1.15,
+    },
+    BULWARK: {
+      legL: 0.9,
+      legT: 1.15,
+      hipW: 1.18,
+      torsoH: 1.1,
+      chestW: 1.16,
+      shoW: 1.12,
+      armL: 0.92,
+      armT: 1.12,
+      headS: 0.95,
+    },
+  }[family];
+  const J = tier === 'EXOTIC' ? 0.1 : tier === 'ALIEN' ? 0.07 : 0.05;
+  const dims = {};
+  for (const k of Object.keys(CTR)) dims[k] = +(CTR[k] * rf(r, 1 - J, 1 + J)).toFixed(3);
+  return { family, dims };
+}
+
+// ── geometry primitives (MIRROR rover.js buildRover closure helpers) ────────
 function mkEmitter(faces) {
   let _wheelTag = null;
   const face = (pts, base, n) => faces.push({ p: pts, b: base, n, w: _wheelTag });

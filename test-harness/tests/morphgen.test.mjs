@@ -10,7 +10,13 @@ import {
   ARCHETYPES,
   sideSeats,
 } from '../../prototypes/morphgen.js';
-import { makePalette, buildRover, buildWalker, buildShip } from '../../prototypes/rover.js';
+import {
+  makePalette,
+  buildRover,
+  buildWalker,
+  buildShip,
+  walkerPose,
+} from '../../prototypes/rover.js';
 import { buildProcBuggy, BUGGY_FAMILIES } from '../../prototypes/morphbody.js';
 
 let pass = 0,
@@ -194,7 +200,7 @@ const isRGB = (c) =>
     const sp = generateMorphSpec(4242 + ai, { archetype: ARCHETYPE_IDS[ai], tier: 'EXOTIC' });
     const builders = {
       buggy: () => buildProcBuggy(C, sp),
-      bot: () => buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0 }),
+      bot: () => buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0 }, sp.body.bot.dims),
       ship: () => buildShip(C, { s: 1, t: 0, gear: 1, thrust: 0 }),
     };
     for (const form of ['buggy', 'bot', 'ship']) {
@@ -331,7 +337,117 @@ const isRGB = (c) =>
   );
 }
 
-// ── 13. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 13. BOT ANATOMY: genome bots ground their feet through the gait, the
+// WELD holds under every anatomy, and the spine math is monotone
+{
+  const C = makePalette('ALLIANCE');
+  // (a) ground: RELATIVE to the locked gait at the same pose. The authored
+  // gait owns its dip (toe sweep, plant roll); anatomy may deepen it only
+  // by a wide-greave corner allowance, and never floats the feet
+  let ok = true,
+    why = '';
+  for (let i = 0; i < 30 && ok; i++) {
+    const sp = generateMorphSpec(9000 + i * 137);
+    const pose = { m: 1, phase: ((i % 7) / 7) * Math.PI * 2, mov: 1, t: i * 0.31 };
+    const minZof = (d) => {
+      const f = buildWalker(C, pose, d);
+      let z = 1e9;
+      for (const fc of f) for (const p of fc.p) z = Math.min(z, p[2]);
+      return z;
+    };
+    const bare = minZof(undefined);
+    const withDims = minZof(sp.body.bot.dims);
+    if (withDims < bare - 0.5 || withDims > bare + 0.9 || withDims > 0.4) {
+      ok = false;
+      why = `seed ${9000 + i * 137} bare ${bare.toFixed(2)} dims ${withDims.toFixed(2)}`;
+    }
+  }
+  assert(ok, 'bot anatomy: genome dims keep the feet grounded across the gait', why);
+  // (b) the WELD under anatomy: blade-vs-forearm angle constant at idle for
+  // the squat-heavy and tall-lean extremes (tolerance MIRRORS morph-attack)
+  for (const dims of [
+    {
+      legL: 0.85,
+      legT: 1.3,
+      hipW: 1.2,
+      chestW: 1.25,
+      shoW: 1.3,
+      armL: 0.9,
+      armT: 1.3,
+      torsoH: 1.05,
+      headS: 0.85,
+    },
+    {
+      legL: 1.25,
+      legT: 0.85,
+      hipW: 0.88,
+      chestW: 0.86,
+      shoW: 0.92,
+      armL: 1.2,
+      armT: 0.85,
+      torsoH: 1.12,
+      headS: 1.15,
+    },
+  ]) {
+    const angAt = (t) => {
+      buildWalker(C, { m: 1, phase: 0, mov: 0, t, weapon: 'greatsword' }, dims);
+      const tip = walkerPose.bladeTip,
+        base = walkerPose.bladeBase;
+      const fr = walkerPose.fistFrames[0].fwd;
+      const b = [tip[0] - base[0], tip[1] - base[1], tip[2] - base[2]];
+      const bl = Math.hypot(b[0], b[1], b[2]) || 1e-4;
+      return Math.acos(
+        Math.max(-1, Math.min(1, (b[0] * fr[0] + b[1] * fr[1] + b[2] * fr[2]) / bl)),
+      );
+    };
+    const a0 = angAt(0);
+    let maxDev = 0;
+    for (const t of [0.4, 0.9, 1.7, 2.6, 3.3]) maxDev = Math.max(maxDev, Math.abs(angAt(t) - a0));
+    assert(
+      maxDev < 0.002,
+      `bot anatomy: the weld holds (legL ${dims.legL})`,
+      `dev ${((maxDev * 180) / Math.PI).toFixed(4)}deg`,
+    );
+  }
+  // (c) monotone spine: longer legs build a taller machine
+  const crown = (d) => {
+    const f = buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0 }, d);
+    let z = -1e9;
+    for (const fc of f) for (const p of fc.p) z = Math.max(z, p[2]);
+    return z;
+  };
+  assert(
+    crown({ legL: 1.25 }) > crown({ legL: 0.85 }) + 2,
+    'bot anatomy: legL is monotone in stature',
+  );
+  // (d) the CARRY READ is anatomy-invariant: tip-vs-palm fwd/rise reproduce
+  // Mac's locked dial EXACTLY on every body (the rest frame mirrors the live
+  // frame, so the Rodrigues swing is identity at idle)
+  {
+    buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0, weapon: 'greatsword' });
+    const t0 = walkerPose.bladeTip.slice(),
+      p0 = walkerPose.fists[0].slice();
+    let ok2 = true,
+      why2 = '';
+    for (const d of [
+      { legL: 1.22, torsoH: 1.1, chestW: 0.88, shoW: 0.95, armL: 1.18, armT: 0.85 },
+      { legL: 0.9, torsoH: 1.04, chestW: 1.22, shoW: 1.25, armL: 0.95, armT: 1.3 },
+    ]) {
+      buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0, weapon: 'greatsword' }, d);
+      const fwd = walkerPose.bladeTip[0] - walkerPose.fists[0][0];
+      const rise = walkerPose.bladeTip[2] - walkerPose.fists[0][2];
+      const fwd0 = t0[0] - p0[0],
+        rise0 = t0[2] - p0[2];
+      if (Math.abs(fwd - fwd0) > 0.02 || Math.abs(rise - rise0) > 0.02) {
+        ok2 = false;
+        why2 = `legL ${d.legL}: fwd ${fwd.toFixed(2)} vs ${fwd0.toFixed(2)}, rise ${rise.toFixed(2)} vs ${rise0.toFixed(2)}`;
+      }
+    }
+    assert(ok2, 'bot anatomy: the carry read reproduces the locked dial on every body', why2);
+  }
+}
+
+// ── 14. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');
