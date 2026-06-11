@@ -387,6 +387,10 @@ squash pulse + dust ring at the crossover; fully reversible).
 - **HB tuning kit**: 8 dials (AIM+auto, rear fwd/height, fore dist/drop, crouch depth, lean,
   KICK = rec+rock+lunge as one) -> ST.hbForeD/hbForeDrop/hbCrouchK/hbLean/hbKick + aimHold.
   COPY emits aimHold. Defaults = current; fore dials clamp via the IK stretch cap.
+- **Booster attacks on the bench**: editor consumes atkLift (sprite raise, shadow planted +
+  sliding) + atkBoost (feet flame jets, fist vent past 0.8 burn) + launch dust + landing
+  shock ring (lift edge-detect). Game parity; tracks untouched. Next refinement candidates:
+  grounded-string impact feel, descent plume angling, apex hang-time read.
 - **COMPREHENSIVE AUDIT (2026-06-11)**: 139-build geometry matrix clean (0.9 ms/build);
   HB span + blade length rigid across all envelopes; MAC LOCK parity exact; editor<->model
   contract closure perfect (no orphans either direction); ship morph smooth. FIXED: HB
