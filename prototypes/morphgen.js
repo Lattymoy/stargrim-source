@@ -587,7 +587,7 @@ function scanWin(faces, pred) {
       hy = Math.max(hy, Math.abs(p[1] - cy));
       hz = Math.max(hz, Math.abs(p[2] - cz));
     }
-    const seat = { c: [cx, cy, cz], h: [hx, hy, hz], area: 0 };
+    const seat = { c: [cx, cy, cz], h: [hx, hy, hz], area: 0, b: f.b };
     seat.area = Math.abs(f.n[0]) > 0.7 ? hy * hz : Math.abs(f.n[1]) > 0.7 ? hx * hz : hx * hy;
     if (f.n[2] > 0.7) w.up.push(seat);
     else if (f.n[2] < -0.7) w.dn.push(seat);
@@ -622,6 +622,10 @@ const clampHalf = (want, have) => Math.max(0.12, Math.min(want, have * 0.92));
 // pauldron's INNER wall has a +y normal, and an attachment seated there
 // stabs inward across the body gap. Filter by centroid side too.
 export const sideSeats = (w, sgn) => (sgn > 0 ? w.py : w.ny).filter((s) => s.c[1] * sgn > 0);
+// standing details (masts, stacks, bars) never plant on canopy GLASS: a
+// mast through a glass pod reads broken. Palette glass is reference-shared
+// from makePalette/the genome, so identity is the honest test.
+const solidSeats = (seats, P) => seats.filter((s) => s.b !== P.glass);
 
 function anchorsFor(form, faces, botDims) {
   const all = scanWin(faces, () => true);
@@ -778,6 +782,8 @@ const EMIT = {
   antennaMast(faces, d, a, P, fx) {
     const w = a.roof || a.head || a.dorsal || a.all;
     if (!w || !w.up.length) return;
+    const ups = solidSeats(w.up, P);
+    if (!ups.length) return;
     const used = new Set();
     const n = d.count;
     for (let i = 0; i < n; i++) {
@@ -786,7 +792,7 @@ const EMIT = {
       const seat = takeSeat(
         used,
         pickSeat(
-          w.up,
+          ups,
           w.x0 + (w.x1 - w.x0) * (0.25 + 0.5 * d.v),
           (w.y0 + w.y1) / 2 + fy * (w.y1 - w.y0) * 0.32,
           null,
@@ -861,6 +867,8 @@ const EMIT = {
   exhaustStack(faces, d, a, P, fx) {
     const w = a.rear || a.back || a.tail || a.all;
     if (!w || !w.up.length) return;
+    const ups = solidSeats(w.up, P);
+    if (!ups.length) return;
     const used = new Set();
     const n = 1 + d.count;
     for (let i = 0; i < n; i++) {
@@ -868,7 +876,7 @@ const EMIT = {
       if (d.asym && Math.sign(fy || d.asym) !== d.asym) continue;
       const seat = takeSeat(
         used,
-        pickSeat(w.up, w.x0 + 0.6, (w.y0 + w.y1) / 2 + fy * (w.y1 - w.y0) * 0.3, null),
+        pickSeat(ups, w.x0 + 0.6, (w.y0 + w.y1) / 2 + fy * (w.y1 - w.y0) * 0.3, null),
       );
       if (!seat) continue;
       const h = (2.0 + 1.8 * d.size) * (1 - 0.14 * Math.abs(fy));
@@ -955,9 +963,10 @@ const EMIT = {
   emblemGlow(faces, d, a, P, fx) {
     const w = a.chest || a.roof || a.dorsal || a.nose || a.all;
     if (!w) return;
-    const onFront = w.px.length > 0;
+    const px = solidSeats(w.px, P);
+    const onFront = px.length > 0;
     const seat = pickSeat(
-      onFront ? w.px : w.up,
+      onFront ? px : solidSeats(w.up, P),
       null,
       (w.y0 + w.y1) / 2 + d.asym * 0.8,
       (w.z0 + w.z1) / 2,
@@ -978,8 +987,12 @@ const EMIT = {
         scalec(fx.glow, 0.6),
       );
     } else {
-      const hx = clampHalf(0.8 * d.size, seat.h[0]);
-      const hy = clampHalf(0.8 * d.size, seat.h[1]);
+      // on a deck the emblem reads as LIVERY: a slim 2.2:1 bar running along
+      // the seat plate's LONG axis (hull-top quads are wider transverse than
+      // longitudinal, so the clamp would crush a fixed-axis bar square)
+      const along = seat.h[0] >= seat.h[1];
+      const hx = along ? clampHalf(1.5 * d.size, seat.h[0]) : clampHalf(0.55 * d.size, seat.h[0]);
+      const hy = along ? clampHalf(0.55 * d.size, seat.h[1]) : clampHalf(1.5 * d.size, seat.h[1]);
       mkBox(
         faces,
         seat.c[0] - hx,
@@ -999,9 +1012,11 @@ const EMIT = {
     // the bar belongs on the HULL roof, not a canopy cap or mast tip that
     // happens to sit higher in the window: consider only seats near the
     // window's best plate area, then aim for the forward-center
+    const ups = solidSeats(w.up, P);
+    if (!ups.length) return;
     let maxA = 0;
-    for (const s of w.up) maxA = Math.max(maxA, s.area);
-    const plates = w.up.filter((s) => s.area >= maxA * 0.6);
+    for (const s of ups) maxA = Math.max(maxA, s.area);
+    const plates = ups.filter((s) => s.area >= maxA * 0.6);
     const seat = pickSeat(
       plates,
       (w.x0 + w.x1) / 2 + (w.x1 - w.x0) * 0.22,
@@ -1010,7 +1025,7 @@ const EMIT = {
     );
     if (!seat) return;
     // and it may not out-reach its own seat by more than a lip
-    const hw = Math.max(0.5, Math.min((w.y1 - w.y0) * 0.42, seat.h[1] + 0.3));
+    const hw = Math.max(0.5, Math.min(2.4, (w.y1 - w.y0) * 0.42, seat.h[1] + 0.3));
     mkBox(
       faces,
       seat.c[0] - 0.35,
@@ -1077,7 +1092,7 @@ const EMIT = {
       y0 = Math.min(y0, s.c[1]);
       y1 = Math.max(y1, s.c[1]);
     }
-    const wing = Math.max((y1 - y0) / 2 + 1.2, 2.2) + 0.8 * d.size;
+    const wing = Math.min(3.4, Math.max((y1 - y0) / 2 + 1.2, 2.2) + 0.8 * d.size);
     const cy = (y0 + y1) / 2;
     mkBox(
       faces,
@@ -1259,7 +1274,7 @@ const EMIT = {
   bannerMast(faces, d, a, P, fx) {
     const w = a.back || a.rear || a.tail || a.all;
     if (!w || !w.up.length) return;
-    const seat = pickSeat(w.up, w.x0 + 0.6, (w.y0 + w.y1) / 2 + d.asym * 1.2, null);
+    const seat = pickSeat(solidSeats(w.up, P), w.x0 + 0.6, (w.y0 + w.y1) / 2 + d.asym * 1.2, null);
     if (!seat) return;
     const h = 4.5 + 3 * d.size;
     const r = clampHalf(0.14, Math.min(seat.h[0], seat.h[1]));
