@@ -532,7 +532,7 @@ function hullLoft(E, stations, S, painter, capCol) {
       const j = (i + 1) % M;
       const fz = (A[i][2] + A[j][2] + B[i][2] + B[j][2]) / 4;
       const tn = (fz - lo) / (hi - lo);
-      E.quadN(A[i], A[j], B[j], B[i], painter(s, tn, (za[0] + zb[0]) / 2), ref);
+      E.quadN(A[i], A[j], B[j], B[i], painter(s, tn, (za[0] + zb[0]) / 2, i), ref);
     }
   }
   E.face(rings[0], capCol, [1, 0, 0]);
@@ -545,23 +545,46 @@ function makePainter(C, body, len) {
   const top = C.hullT,
     belt = C.hullB,
     dark = C.hullD;
-  const base = (tn) => (tn > 0.3 ? top : tn > 0.12 ? belt : dark);
+  // ── the TEXTURE layer (every layout wears it) ──
+  // rocker grime: the lowest hull band runs dark -- the machine sits IN the
+  // world, not on it. Palette-independent darkening so it reads on any hue.
+  const grime = mixc(dark, [14, 14, 17], 0.4);
+  // panel jitter: a deterministic per-station value step on the hull tones.
+  // At sprite scale this IS the texture: adjacent panels never render as one
+  // unbroken sheet of color.
+  const jit = (s, col) => mixc(col, dark, ((s * 73 + ((body.v * 97) | 0)) % 5) * 0.022);
+  const beltline = mixc(top, dark, 0.72); // the trim seam between zones
+  const shade = (s, tn, col) => (tn < 0.13 ? grime : jit(s, col));
+  const base = (s, tn) => (tn > 0.3 ? shade(s, tn, top) : tn > 0.13 ? jit(s, belt) : grime);
   switch (body.paint) {
-    case 'STRIPE': {
-      const x0 = -len * 0.25 + body.v * len * 0.3,
-        x1 = x0 + len * 0.35;
-      return (s, tn, x) => (x > x0 && x < x1 && tn > 0.3 ? belt : base(tn));
-    }
+    case 'STRIPE':
+      // a TRUE racing stripe: the crown quad runs accent the full length of
+      // the spine (narrow crowns read as a stripe, slab crowns as a topline)
+      return (s, tn, x, i) => (i === 4 && tn > 0.4 ? jit(s, belt) : base(s, tn));
     case 'TWOTONE':
-      return (s, tn) => (tn > 0.46 ? top : tn > 0.12 ? dark : dark);
+      // hard waistline BY SEGMENT: crown + shoulders clean, mid-sides accent,
+      // lower sides dark trim into the rocker. Geometric, so the seam renders
+      // on every family (a tn band misses when the quads are coarse).
+      return (s, tn, x, i) =>
+        i === 3 || i === 4 || i === 5
+          ? jit(s, top)
+          : i === 2 || i === 6
+            ? jit(s, belt)
+            : i === 1 || i === 7
+              ? beltline
+              : grime;
     case 'PANELS':
-      return (s, tn) => (tn > 0.3 ? (s % 2 ? top : mixc(top, belt, 0.45)) : base(tn));
+      // alternating panel bays with a stronger value step -- the workhorse read
+      return (s, tn) =>
+        tn > 0.3 ? (s % 2 ? jit(s, top) : jit(s, mixc(top, belt, 0.5))) : base(s, tn);
     case 'NOSE': {
+      // accent nose cap with a trim ring at the break
       const xN = len * 0.55;
-      return (s, tn, x) => (x > xN && tn > 0.12 ? belt : base(tn));
+      return (s, tn, x) =>
+        x > xN && tn > 0.13 ? jit(s, belt) : x > xN - 1.1 && tn > 0.13 ? beltline : base(s, tn);
     }
     default:
-      return (s, tn) => base(tn);
+      return (s, tn) => base(s, tn);
   }
 }
 

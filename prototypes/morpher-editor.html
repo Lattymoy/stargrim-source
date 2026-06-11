@@ -398,6 +398,7 @@
       import {
         generateMorphSpec,
         emitDetails,
+        emitLivery,
         applyShape,
         specSummary,
         ARCHETYPE_IDS,
@@ -428,6 +429,7 @@
       // the PROC genome swaps the whole ramp (morphgen fx.flameStr).
       const FLAME_BASE = ['255,244,210', '255,168,70', '255,120,40', '230,80,30'];
       let FLAME = FLAME_BASE;
+      let PL = { len: 1, wid: 1, flick: 1 }; // plume profile (genome fx.plume)
       let procSusp = [0, 0, 0, 0, 0, 0]; // sized to the live body's wheel count
       const roverBuf = document.createElement('canvas');
       roverBuf.width = 280;
@@ -895,6 +897,7 @@
         RC.plasma = spec.fx.plasma; // rover.js blade hook
         RC.plasmaHot = spec.fx.plasmaHot;
         FLAME = spec.fx.flameStr;
+        PL = spec.fx.plume || { len: 1, wid: 1, flick: 1 };
         // the buggy is static: bake the PROCEDURAL BODY (chassis family,
         // wheels, canopy, kit, paint layout all from the genome), then dress
         // + scale it once
@@ -912,6 +915,7 @@
         delete RC.plasma;
         delete RC.plasmaHot;
         FLAME = FLAME_BASE;
+        PL = { len: 1, wid: 1, flick: 1 };
         procSusp = [0, 0, 0, 0, 0, 0];
         roverFaces = buildRover(RC);
         $('vProc').textContent = 'LOCKED BASELINE';
@@ -1673,6 +1677,7 @@
           // set, so details ride the gait, the morph fold, and every Mac
           // retune of the locked geometry without a constant going stale.
           const form = st.mS > 0.03 ? 'ship' : 'bot';
+          emitLivery(liveFaces, form, st.proc, RC);
           emitDetails(liveFaces, form, st.proc);
           // scale ONLY the live form's pose anchors: the other form's exports
           // are stale this frame and would compound if rescaled every frame
@@ -2011,11 +2016,11 @@
               ctx.arc(bx + ex * off * SC, by + eySc * off * SC, rad, 0, 6.283);
               ctx.fill();
             };
-            const flick = 0.85 + Math.random() * 0.3; // MIRROR flame stack, laid aft
-            g2(0.3, 2.6 * SC * 0.25, FLAME[0], 0.9 * tt);
-            g2(1.4 * flick, 3.2 * SC * 0.25, FLAME[1], 0.75 * tt);
-            g2(2.8 * flick, 2.6 * SC * 0.25, FLAME[2], 0.5 * tt);
-            g2(4.4 * flick, 2.0 * SC * 0.25, FLAME[3], 0.3 * tt);
+            const flick = 1 - 0.15 * PL.flick + Math.random() * 0.3 * PL.flick; // MIRROR flame stack, laid aft
+            g2(0.3 * PL.len, 2.6 * SC * 0.25 * PL.wid, FLAME[0], 0.9 * tt);
+            g2(1.4 * flick * PL.len, 3.2 * SC * 0.25 * PL.wid, FLAME[1], 0.75 * tt);
+            g2(2.8 * flick * PL.len, 2.6 * SC * 0.25 * PL.wid, FLAME[2], 0.5 * tt);
+            g2(4.4 * flick * PL.len, 2.0 * SC * 0.25 * PL.wid * 0.9, FLAME[3], 0.3 * tt);
           }
         }
         if (fire > 0.03 && st.m > 0.5) {
@@ -2034,11 +2039,13 @@
             ctx.fill();
           };
           const plume = (bx, by, len, w, a) => {
-            const flick = 0.85 + Math.random() * 0.3; // MIRROR flame stack
-            glow(bx, by + 1, w * 0.55, FLAME[0], a * 0.95);
-            glow(bx, by + 2 + 2.6 * len * flick, w, FLAME[1], a * 0.8);
-            glow(bx, by + 2 + 5.4 * len * flick, w * 0.8, FLAME[2], a * 0.6);
-            glow(bx, by + 2 + 8.4 * len * flick, w * 0.55, FLAME[3], a * 0.38);
+            const flick = 1 - 0.15 * PL.flick + Math.random() * 0.3 * PL.flick; // MIRROR flame stack
+            const L2 = len * PL.len,
+              W2 = w * PL.wid;
+            glow(bx, by + 1, W2 * 0.55, FLAME[0], a * 0.95);
+            glow(bx, by + 2 + 2.6 * L2 * flick, W2, FLAME[1], a * 0.8);
+            glow(bx, by + 2 + 5.4 * L2 * flick, W2 * 0.8, FLAME[2], a * 0.6);
+            glow(bx, by + 2 + 8.4 * L2 * flick, W2 * 0.55, FLAME[3], a * 0.38);
           };
           for (const ft of walkerPose.feet)
             plume(...lampPos([ft[0], ft[1], ft[2] - 0.9]), 1, 4.6, fire);

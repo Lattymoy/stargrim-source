@@ -527,6 +527,52 @@ export function generateMorphSpec(seed, opts = {}) {
   // ── callsign ──
   const name = pick(r, arch.prefixes) + '-' + ri(r, 1, 99) + ' ' + pick(r, arch.cores);
 
+  // ── STAGE-D rolls: livery + plume profile from a FORKED stream. The main
+  // stream's draw order is a compatibility surface (every existing seed's
+  // machines are pinned to it), so late-arriving genome layers fork their
+  // own deterministic stream off the seed and consume ZERO main draws. ──
+  const r2 = mulberry((s ^ 0x9e3779b9) >>> 0);
+  body.bot.paint = pick(
+    r2,
+    {
+      IRONCLAD: ['GUARD', 'DUO', 'MONO'],
+      EMBERWORN: ['GUARD', 'DUO', 'MONO'],
+      SPECTRE: ['CORE', 'MONO', 'DUO'],
+      NULLDRIFT: ['CORE', 'MONO', 'DUO'],
+      VANGUARD: ['CORE', 'GUARD', 'MONO'],
+      AURELIAN: ['CORE', 'GUARD', 'MONO'],
+    }[arch.id] || ['MONO', 'GUARD', 'CORE', 'DUO'],
+  );
+  body.ship.paint = pick(
+    r2,
+    {
+      RAZORWING: ['TIPS', 'SPINE', 'MONO'],
+      SPECTRE: ['TIPS', 'SPINE', 'MONO'],
+      IRONCLAD: ['TAILBAND', 'NOSECONE', 'MONO'],
+      CORSAIR: ['TAILBAND', 'NOSECONE', 'MONO'],
+      AURELIAN: ['NOSECONE', 'SPINE', 'MONO'],
+      VANGUARD: ['NOSECONE', 'SPINE', 'MONO'],
+    }[arch.id] || ['MONO', 'NOSECONE', 'TIPS', 'SPINE', 'TAILBAND'],
+  );
+  // plume profile: the archetype's burn signature, tier-jittered
+  const PV = {
+    EMBERWORN: { len: 1.45, wid: 1.3, flick: 1.45 },
+    RAZORWING: { len: 1.55, wid: 0.72, flick: 0.9 },
+    NULLDRIFT: { len: 0.7, wid: 0.85, flick: 0.55 },
+    IRONCLAD: { len: 0.8, wid: 1.35, flick: 0.8 },
+    SPECTRE: { len: 1.1, wid: 0.7, flick: 0.7 },
+    CORSAIR: { len: 1.2, wid: 1.1, flick: 1.2 },
+    DUNERUNNER: { len: 1.15, wid: 1.0, flick: 1.1 },
+    AURELIAN: { len: 1.05, wid: 0.95, flick: 0.85 },
+    TIDEBREAKER: { len: 0.9, wid: 1.2, flick: 1.0 },
+  }[arch.id] || { len: 1, wid: 1, flick: 1 };
+  const PJ = tier === 'EXOTIC' ? 0.12 : tier === 'ALIEN' ? 0.08 : 0.05;
+  fx.plume = {
+    len: +(PV.len * rf(r2, 1 - PJ, 1 + PJ)).toFixed(3),
+    wid: +(PV.wid * rf(r2, 1 - PJ, 1 + PJ)).toFixed(3),
+    flick: +(PV.flick * rf(r2, 1 - PJ, 1 + PJ)).toFixed(3),
+  };
+
   return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };
 }
 
@@ -1304,6 +1350,74 @@ const EMIT = {
 };
 
 // append the genome's detail loadout for a form onto a live face list
+// ── LIVERY: a window repaint over the LIVE faces. The genome's paint layout
+// names a zone; faces inside it whose base color reference-equals a hull
+// channel swap to the accent. Geometry is never touched, mixc-shaded faces
+// are never touched (they carry the form's own shading), and MONO / absent
+// spec is a no-op -- the locked machines pass through verbatim. The buggy
+// paints itself during the loft (richer: jitter, grime, trim) and skips
+// this pass. Ship windows scale by the fold's end grow (K = 1.18).
+export function emitLivery(faces, form, spec, C) {
+  if (!spec || !spec.body) return;
+  const cen = (f) => {
+    let x = 0,
+      y = 0,
+      z = 0;
+    for (const p of f.p) {
+      x += p[0];
+      y += p[1];
+      z += p[2];
+    }
+    const n = f.p.length;
+    return [x / n, y / n, z / n];
+  };
+  if (form === 'bot') {
+    const b = spec.body.bot;
+    if (!b || !b.paint || b.paint === 'MONO') return;
+    const A = mkAnatomy(b.dims || {});
+    const az = (z) => A.z(z);
+    const sw = (b.dims && b.dims.shoW) || 1;
+    const cw = (b.dims && b.dims.chestW) || 1;
+    for (const f of faces) {
+      const isHull = f.b === C.hullT;
+      const isArmor = f.b === C.gun;
+      if (!isHull && !isArmor) continue;
+      const [x, y, z] = cen(f);
+      if (b.paint === 'GUARD') {
+        // pauldrons + greaves + boots carry the accent
+        const sho = Math.abs(y) > 3.4 * sw && z > az(11.5) && z < az(15.2) && x > -3.5 && x < 4;
+        if (sho || z < az(6.2)) f.b = isArmor ? mixc(C.hullB, C.gunD, 0.3) : C.hullB;
+      } else if (b.paint === 'CORE') {
+        if (isHull && Math.abs(y) < 3 * cw && z > az(9.6) && z < az(14.6)) f.b = C.hullB;
+      } else if (b.paint === 'DUO') {
+        if (isHull && z < az(9.6)) f.b = C.hullB;
+      }
+    }
+  } else if (form === 'ship') {
+    const sh = spec.body.ship;
+    if (!sh || !sh.paint || sh.paint === 'MONO') return;
+    const d = sh.dims || {};
+    const KS = 1.18; // MIRROR buildShip's end K
+    const fusW = d.fusW || 1,
+      span = d.span || 1,
+      noseL = d.noseL || 1;
+    const seam = 3.4 * fusW * KS;
+    for (const f of faces) {
+      if (f.b !== C.hullT) continue;
+      const [x, y, z] = cen(f);
+      if (sh.paint === 'NOSECONE') {
+        if (x > (12.5 + 2.2 * noseL) * KS) f.b = C.hullB;
+      } else if (sh.paint === 'TIPS') {
+        if (Math.abs(y) > seam + 4.6 * span * KS) f.b = C.hullB;
+      } else if (sh.paint === 'SPINE') {
+        if (Math.abs(y) < 1.7 * fusW * KS && f.n[2] > 0.6 && x < 12.5 * KS) f.b = C.hullB;
+      } else if (sh.paint === 'TAILBAND') {
+        if (x < -9.5 * KS && Math.abs(y) < seam) f.b = C.hullB;
+      }
+    }
+  }
+}
+
 export function emitDetails(faces, form, spec) {
   const list = spec && spec.details && spec.details[form];
   if (!list || !list.length) return faces;

@@ -1,6 +1,7 @@
 // morphgen harness — the procedural Morph genome's invariants.
 // Pure node, deterministic, fast. Run: node test-harness/tests/morphgen.test.mjs
 import {
+  emitLivery,
   generateMorphSpec,
   emitDetails,
   applyShape,
@@ -502,7 +503,69 @@ const isRGB = (c) =>
   );
 }
 
-// ── 15. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 15. STAGE D: liveries repaint colors ONLY (geometry untouched, hull
+// channels only, MONO is a no-op), every layout rolls, plume profiles stay
+// in range
+{
+  const C = makePalette('ALLIANCE');
+  const botPaints = new Set(),
+    shipPaints = new Set();
+  let ok = true,
+    why = '';
+  for (let i = 0; i < 200 && ok; i++) {
+    const sp = generateMorphSpec((i * 48271 + 5) >>> 0);
+    botPaints.add(sp.body.bot.paint);
+    shipPaints.add(sp.body.ship.paint);
+    const p = sp.fx.plume;
+    if (
+      !(p.len > 0.4 && p.len < 2.2 && p.wid > 0.4 && p.wid < 2.2 && p.flick > 0.3 && p.flick < 2.2)
+    ) {
+      ok = false;
+      why = 'plume out of range seed ' + i + ' ' + JSON.stringify(p);
+    }
+  }
+  assert(ok, 'stage D: plume profiles stay in range across 200 seeds', why);
+  assert(
+    botPaints.size === 4 && shipPaints.size === 5,
+    'stage D: every livery layout rolls',
+    `bot ${[...botPaints]} ship ${[...shipPaints]}`,
+  );
+  // invariance: the livery pass changes b fields only, never geometry, and
+  // only on hull-channel faces; a MONO spec changes nothing
+  const sp = generateMorphSpec(31337);
+  const C2 = sp.palette;
+  const f = buildWalker(C2, { m: 1, phase: 0, mov: 0, t: 0 }, sp.body.bot.dims);
+  const ptsBefore = f.map((fc) => fc.p);
+  const geoBefore = JSON.stringify(f.map((fc) => fc.p));
+  const bBefore = f.map((fc) => fc.b);
+  emitLivery(f, 'bot', sp, C2);
+  const samePts = f.every((fc, i) => fc.p === ptsBefore[i]);
+  assert(
+    samePts && JSON.stringify(f.map((fc) => fc.p)) === geoBefore,
+    'stage D: livery never touches geometry',
+  );
+  let changed = 0,
+    legal = true;
+  f.forEach((fc, i) => {
+    if (fc.b !== bBefore[i]) {
+      changed++;
+      if (bBefore[i] !== C2.hullT && bBefore[i] !== C2.gun) legal = false;
+    }
+  });
+  assert(legal, 'stage D: livery only repaints hull channels', `changed ${changed}`);
+  const mono = JSON.parse(
+    JSON.stringify({ ...sp, body: { ...sp.body, bot: { ...sp.body.bot, paint: 'MONO' } } }),
+  );
+  const f2 = buildWalker(C2, { m: 1, phase: 0, mov: 0, t: 0 }, sp.body.bot.dims);
+  const b2 = f2.map((fc) => fc.b);
+  emitLivery(f2, 'bot', mono, C2);
+  assert(
+    f2.every((fc, i) => fc.b === b2[i]),
+    'stage D: MONO livery is a no-op',
+  );
+}
+
+// ── 16. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');
