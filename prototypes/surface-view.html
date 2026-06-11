@@ -2483,8 +2483,8 @@
         const shipLock = buggy.morphS > 0.5; // the ship FLIES once its axis locks
         // the walker drives ARCADE (Mac's call): sharp acceleration in, quick stop out --
         // responsive over weighty. The gait animations carry the sense of mass instead.
-        const ACCEL = shipLock ? 430 : walker ? 560 : 280,
-          MAX = shipLock ? 235 : walker ? 72 : 150,
+        const ACCEL = shipLock ? 430 : walker ? 460 : 280,
+          MAX = shipLock ? 235 : walker ? 54 : 150,
           FRIC = shipLock ? 1.4 : walker ? 7.0 : 2.6;
         // molten lava (crater lake or river trench) gives the wheels poor grip: reduced traction
         // and heavy drag, so you move slowly through it but can still crawl out (never stuck).
@@ -5134,6 +5134,13 @@
       // buggy); swipe UP morphs into the SHIP. Bot <-> ship routes THROUGH the buggy (the
       // parallel editor's rule: fold down first, then unfold -- no part teleports).
       function doMorph(dir) {
+        if (arena) {
+          // COMBAT LOCK: no transformation inside a sealed arena -- you
+          // fight in the form you brought. A red blip + nudge says locked.
+          spawnEventMarker(buggy.x, buggy.y, '255,70,60', 0.4, 16);
+          camShakeAmp = Math.min(4, camShakeAmp + 0.8);
+          return;
+        }
         buggy.wasAir = true; // break the track ribbon at the transformation point
         if (dir === 'up') {
           if (buggy.formS === 1) return; // already the ship
