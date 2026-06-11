@@ -1,0 +1,34 @@
+# The Blight
+
+**The Blight** is Stargrim's enemy faction (named by Mac, 2026-06-11): the hostile life the
+morph fights on procedurally generated surfaces. Pillar-3 adjacent — enemies exist to
+pressure form fluency.
+
+## The body language
+
+Greenish-black chitin shells (two tapered segments: keel + crown), a pale bone ridge, a
+single glowing EYE that carries the kind identity, and bone spikes radiating from the back
+arc. Aggro is readable at a glance: the eye swells and runs hot, the spikes raise, the body
+lifts. Locomotion is hover (glowing under-vent) or legged scuttle, with the hopper kinds
+adding a ballistic crouch-spring-squash cycle.
+
+## Kinds (initial three, from surface combat)
+
+| Kind | Eye | Frame |
+| --- | --- | --- |
+| Orbiter | cyan | small hover, 4 spikes |
+| Shooter | amber | broad hover, 6-spike crown |
+| Hopper | violet | legged, 4 scuttle legs, hop cycle |
+
+## The Blight Editor
+
+`prototypes/blight-editor.html` — the enemy workbench, same shell language as the Morpher
+Editor (stage + orbit/pinch, kind presets, anim toggles IDLE/MOVE/AGGRO/HOP, full design
+dial set, COPY BLIGHT TUNING contract). The model lives in `prototypes/blight.js`
+(`buildBlight(C, pose)` through the shared face painter; `blightPose` exports eye/top/lift
+anchors for renderer effects). Units match the Morpher's world (the bot stands ~20; a
+standard Blight body is ~7-9, hovering ~3 clear).
+
+Design flow: Mac tunes in the editor → COPY emits `{ kind, d }` → values bake into
+`BLIGHT_KINDS` as the locked species. Surface combat adoption of `buildBlight` (replacing
+the bench dummies) is the follow-up arc.
