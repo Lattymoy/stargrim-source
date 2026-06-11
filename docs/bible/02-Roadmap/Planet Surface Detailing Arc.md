@@ -384,6 +384,9 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Idle carry presets**: ON-GUARD / SHOULDER REST / LOW GUARD / HIGH PORT buttons apply
+  complete holds (pitch/yaw/hand/twist/sway, reach-verified) + sync all sliders. Awaiting
+  Mac's pick (or COPY values) to lock as the default.
 - **Sword idle dials**: rest twist was hardcoded -0.3 atop MAC'S LOCKED carry (pitch 68/yaw
   30) -- now ST.restTwist (STANCE slider, default -0.3) + ST.carrySway (conical tip drift,
   figure-8 ~9s, x rdy, dead in swings; default 1). Locked carry numbers untouched. Awaiting
