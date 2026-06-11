@@ -51,6 +51,10 @@ The genome reshapes the ship's AIRFRAME through `mkShipFrame(dims)` in rover.js,
 
 **Locked contracts:** dims absent = mapper absent = the locked ship byte-for-byte (harness-baked 3-pose reference, including mid-fold). The fold choreography is untouched -- every dst target maps through the same frame, so the unfold stays coherent at any anatomy. The nozzle trio, wingtips, and gear pose refs ride the frame (and the sweep shear), so the editor's plumes, trails, and touchdown stay welded. Raw bell geometry (throat, lip, burn face, thrust rims) threads the mapper explicitly. Shared corners shear exactly once (the applyShape lesson, applied at birth this time).
 
+## Audit + playtest (2026-06-11, Mac's fin catch)
+
+Mac reported a tall tail fin missing on the ship. Numerical census proved both fins exist in every build (BASE and all frame families); git -L traced the read failure to the de-box pass (176375f), which tapered the fins into thin blades whose side faces blend to `hullD` at full deploy -- dark-on-dark, the far fin vanishes at rear-quarter angles. Fix (Mac's eye judges, before/after in the gallery): fin sides hold the **accent** channel instead, and both fins gain **nav-light tips** -- aviation-true, and they mark both fins at any angle on any genome palette. The rest of the audit ran clean: 420-build numerical sweep (60 seeds x all forms x mid-folds x weapon poses, no NaN, no explosions), live playtest of fold transitions on proc dims (coherent; the fold-weighted sweep visibly deploys), combat with the greatsword welded throughout, ship thrust and gear. No other defects.
+
 ## Design pass (2026-06-11)
 
 A loaded-seed contact sheet per family (extras + lift + EXOTIC detail budgets, 8 buggies + 5 bots) drove a defect catalog and root-cause fixes:
