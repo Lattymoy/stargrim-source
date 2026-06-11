@@ -886,6 +886,12 @@
       const floaters = []; // floating damage numbers {x,y(world), z, vy, age, life, text, c, big}
       const slashes = []; // swing arc swipes {x,y(world), face, arc, range, age, life, heavy}
       const bladeTrail = []; // blade smear ribbon (screen-space) {tx,ty,bx,by,g,age}
+      const eventMarkers = []; // glowing-tip event beacons {x,y(world), color, age, life, peakH}
+      // a vertical beacon planted at a world point, capped with a pulsing glowing
+      // tip -- rises in, holds, fades out. Signals a combat EVENT at a location.
+      function spawnEventMarker(x, y, color, life = 0.75, peakH = 30) {
+        eventMarkers.push({ x, y, color, age: 0, life, peakH });
+      }
       let hitstopT = 0; // impact freeze: world time crawls while > 0 (the finisher / coup land)
       let dtReal = 0; // real (unfrozen) dt, for render-side FX like sparks
       let dtScene = 0; // world dt (crawls under hitstop), for render-side FX that should hang
@@ -3267,6 +3273,7 @@
                 e.teleX = buggy.x;
                 e.teleY = buggy.y;
                 e.hitCd = 1.7;
+                spawnEventMarker(e.x, e.y, '255,70,60', 0.68, 32); // INCOMING: danger beacon
               } else {
                 mvx = (-dy / d) * 16; // strafe while on cooldown
                 mvy = (dx / d) * 16;
@@ -4518,6 +4525,51 @@
             }
             gctx.globalAlpha = 1;
           }
+          // EVENT MARKERS: a vertical beam fading up from the ground, capped
+          // with a pulsing glowing tip -- signals a combat event at a location
+          // (an incoming telegraph attack). Rises in, holds, fades.
+          for (let i = eventMarkers.length - 1; i >= 0; i--) {
+            const mk = eventMarkers[i];
+            mk.age += dtReal;
+            if (mk.age >= mk.life) {
+              eventMarkers.splice(i, 1);
+              continue;
+            }
+            const t = mk.age / mk.life;
+            const riseK = Math.min(1, mk.age / 0.16); // springs up
+            const fade = t > 0.78 ? (1 - t) / 0.22 : 1; // fades the last beat
+            const h = mk.peakH * riseK * (1 + 0.04 * Math.sin(nowT / 90)); // a slight bob
+            const [bx, by] = w2sG(mk.x, mk.y);
+            const tipX = bx,
+              tipY = by - h * T_HS * ZV;
+            gctx.save();
+            // the stem: a tapered beam, transparent at the ground -> colour at the tip
+            const grad = gctx.createLinearGradient(bx, by, tipX, tipY);
+            grad.addColorStop(0, 'rgba(' + mk.color + ',0)');
+            grad.addColorStop(1, 'rgba(' + mk.color + ',' + (0.85 * fade).toFixed(2) + ')');
+            gctx.strokeStyle = grad;
+            gctx.lineWidth = 2.5;
+            gctx.beginPath();
+            gctx.moveTo(bx, by);
+            gctx.lineTo(tipX, tipY);
+            gctx.stroke();
+            // the GLOWING TIP: a pulsing radial orb + a white-hot core
+            const pulse = 0.7 + 0.3 * Math.sin(nowT / 70);
+            const r = (5 + 2.5 * pulse) * Math.min(1, riseK * 1.4);
+            const og = gctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, r * 2.4);
+            og.addColorStop(0, 'rgba(' + mk.color + ',' + (0.95 * fade * pulse).toFixed(2) + ')');
+            og.addColorStop(0.45, 'rgba(' + mk.color + ',' + (0.45 * fade).toFixed(2) + ')');
+            og.addColorStop(1, 'rgba(' + mk.color + ',0)');
+            gctx.fillStyle = og;
+            gctx.beginPath();
+            gctx.arc(tipX, tipY, r * 2.4, 0, 6.283);
+            gctx.fill();
+            gctx.fillStyle = 'rgba(255,255,255,' + (0.9 * fade * pulse).toFixed(2) + ')';
+            gctx.beginPath();
+            gctx.arc(tipX, tipY, 1.7, 0, 6.283);
+            gctx.fill();
+            gctx.restore();
+          }
           // combat sparks (screen-space, drawn over the bodies)
           for (let i = sparks.length - 1; i >= 0; i--) {
             const p = sparks[i];
@@ -4752,6 +4804,23 @@
           },
           coup: () => {
             wantSmash = true;
+          },
+          debug: () => {
+            const fin = (v) => Number.isFinite(v);
+            const badEnemy = enemies.some(
+              (e) => !fin(e.x) || !fin(e.y) || !fin(e.z) || !fin(e.vx) || !fin(e.vy) || !fin(e.hp),
+            );
+            return {
+              combo: comboActive,
+              atkSeq: playerAtk ? playerAtk.seq : -1,
+              atkLift: +(walkerPose.atkLift || 0).toFixed(2),
+              smash: +smashMeter.toFixed(2),
+              defeatT: +defeatT.toFixed(2),
+              fps: Math.round(1000 / Math.max(1, dtEMA)),
+              posOk: fin(buggy.x) && fin(buggy.y) && fin(buggy.vx) && fin(buggy.vy),
+              enemiesOk: !badEnemy,
+              fx: sparks.length + floaters.length + slashes.length + bladeTrail.length,
+            };
           },
         };
       }
