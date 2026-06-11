@@ -384,6 +384,11 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Angular torso/shoulders (Mac: complex angular patterns)**: chest = 5-piece faceted
+  composition (keel + 2 angled pectoral plates + collar crest + waist wedge); pauldrons =
+  layered armor (pad + steep cap plate + canted blue edge blade). Cap plates tightened after
+  front-silhouette review (inboard + lowered). Donors: skirt/fore-hull slivers; facets emerge
+  through the unfold via partT insets. Dials: every inset array per facet.
 - **FRAME DETAIL arc (Mac's full-control mandate)**: de-box primitives -- walker: tbox2
   (two-ended z-taper), otaper (tapered IK-joint segments), partT (deploys INTO its sculpt:
   folded = pure box, insets scale with the window -- the unfold shapes the part); ship: xtaper
