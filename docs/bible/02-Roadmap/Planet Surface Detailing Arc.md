@@ -387,6 +387,9 @@ squash pulse + dust ring at the crossover; fully reversible).
 - **HB tuning kit**: 8 dials (AIM+auto, rear fwd/height, fore dist/drop, crouch depth, lean,
   KICK = rec+rock+lunge as one) -> ST.hbForeD/hbForeDrop/hbCrouchK/hbLean/hbKick + aimHold.
   COPY emits aimHold. Defaults = current; fore dials clamp via the IK stretch cap.
+- **MAC'S STANCE LOCK (2026-06-11)**: full COPY values baked (MAC_STANCE_LOCK in rover.js +
+  editor opens at the lock). restTwist/carrySway locked OFF. Do not re-tune without Mac's
+  explicit direction.
 - **HB arm control (complete)**: hbRearY/hbForeY lateral dials (both grips now full XYZ) +
   hbElbR/hbElbL elbow-pole flare (empirical-pole blend via ik2Pole; dial 0 = legacy ik2,
   first wired ik2Pole consumer). Per-dial real-UI verification is the standard.
