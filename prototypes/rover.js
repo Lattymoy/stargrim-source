@@ -1870,7 +1870,7 @@ export function buildWalker(C, pose) {
       // overrides orientation + hand placement live from the editor sliders
       // (y in dir is authored for the right side; pos keeps the side lane).
       // Defaults: MAC'S LOCKED carry (eye-tuned 2026-06-11): low-forward
-      // blade, pitch 21 / yaw -9, hand at fwd 2.3 / height 7.7. Breath sway
+      // blade, pitch 21 / yaw 9, hand at fwd 2.3 / height 7.7. Breath sway
       // + gait ride either way.
       const cv = pose.carry;
       const swayK = (ST.carrySway == null ? 1 : ST.carrySway) * rdy;
@@ -1890,7 +1890,7 @@ export function buildWalker(C, pose) {
           Math.sin(idT * 0.47 + 2.1) * 0.1 * swayK,
       ];
       const cd0 =
-        cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.9221, side * -0.146, 0.3584];
+        cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.9221, side * 0.146, 0.3584];
       // rigid grip: the carry direction is the dial + choreography, never its own animation
       const carryDir = NRM(cd0);
       if (ATK) {

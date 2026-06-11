@@ -382,7 +382,7 @@ for (let seq = 0; seq < 4; seq++) {
       idle.tip[1] - idle.palm[1],
       idle.tip[2] - idle.palm[2],
     ]);
-    const lockDot = g[0] * 0.9221 + g[1] * -0.146 + g[2] * 0.3584;
+    const lockDot = g[0] * 0.9221 + g[1] * 0.146 + g[2] * 0.3584;
     assert(
       lockDot > 0.99,
       'carry lock: rendered idle blade matches the authored lock',
@@ -422,7 +422,7 @@ for (let seq = 0; seq < 4; seq++) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
     return [v[0] / l, v[1] / l, v[2] / l];
   };
-  const CD = NRM3([0.9221, -0.146, 0.3584]); // MIRROR the default carryDir, right side
+  const CD = NRM3([0.9221, 0.146, 0.3584]); // MIRROR the default carryDir, right side
   let minDot = 1;
   for (let i = 8; i <= 152; i++) {
     const t = i / 160;

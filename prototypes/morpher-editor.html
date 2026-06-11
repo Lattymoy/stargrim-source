@@ -335,7 +335,7 @@
           </div>
           <div class="sl">
             <label><span>CARRY YAW (fwd 0° / out 90° / back 180°)</span><b id="vCy">160°</b></label>
-            <input id="sCy" type="range" min="-180" max="180" value="-9" />
+            <input id="sCy" type="range" min="-180" max="180" value="9" />
           </div>
           <div class="sl">
             <label><span>HAND FWD/BACK</span><b id="vHx">1.6</b></label>
@@ -812,7 +812,7 @@
       };
       $('sSun').oninput = (e) => (st.sunDeg = +e.target.value);
       st.carryPitch = 21; // MAC'S LOCK (2026-06-11): low-forward carry, eye-tuned
-      st.carryYaw = -9; // MAC'S LOCK: slight inward cant
+      st.carryYaw = 9; // MAC'S LOCK
       st.handX = 2.3; // MAC'S LOCK
       st.handZ = 7.7; // MAC'S LOCK
       $('sCp').oninput = (e) => (st.carryPitch = +e.target.value);
