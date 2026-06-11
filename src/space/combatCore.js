@@ -76,24 +76,56 @@ export const GREATSWORD_COMBO = {
   grace: 0.5, // target-gap persistence -- bridges a full hopper hop-arc
 };
 
-// The heavy-bolt "combo" is really a slow firing cadence: one heavy shot per
-// loop, a long forward cone, a big single-target launch (the slug punts).
+// The heavy bolt's string: two SLUGS (long-lane single-target punts off the
+// repeater cadence) into the MORTAR LOB -- a charged ballistic shell whose
+// blast is the launching AoE finisher (the cannon's pinball beat). `seq`
+// here picks the GUN cycle mode (0 fire / 1 lob), and each strikeAt sits
+// EXACTLY on rover.js GUN_SHOT_AT for that mode -- the damage frame is the
+// muzzle-flash frame. `gun`/`lob` flags drive the scene's resolution branch
+// (a slug raycasts one target; the lob launches a shell, the blast does the
+// work when it lands).
 export const HEAVYBOLT_COMBO = {
   steps: [
     {
       seq: 0,
-      dur: 1.15,
+      dur: 0.55,
       strikeAt: 0.16,
-      dmg: 30,
-      range: 80,
-      knock: 150,
+      dmg: 14,
+      range: 85,
+      knock: 80,
+      arc: 0.35,
+      heavy: false,
+      stepIn: 0,
+      gun: true,
+    },
+    {
+      seq: 0,
+      dur: 0.55,
+      strikeAt: 0.16,
+      dmg: 14,
+      range: 85,
+      knock: 80,
+      arc: 0.35,
+      heavy: false,
+      stepIn: 0,
+      gun: true,
+    },
+    {
+      seq: 1,
+      dur: 0.95,
+      strikeAt: 0.55,
+      dmg: 26,
+      range: 95,
+      knock: 240,
       arc: 0.5,
       heavy: true,
       stepIn: 0,
+      gun: true,
+      lob: true,
     },
   ],
-  rest: 0,
-  grace: 0.3,
+  rest: 0.25,
+  grace: 0.5,
 };
 
 // One full loop of the string: every step plus the rest beat.

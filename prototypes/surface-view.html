@@ -54,14 +54,64 @@
       #hud .tag b {
         color: #ffd27a;
       }
-      .btnrow {
+      /* ── the DEBUG DRAWER: every dev row tucked behind one toggle so the
+         play view stays clean. The slim toolbar (weapon + drawer toggle) is
+         the only strip that lives on screen. ── */
+      #toolbar {
         position: fixed;
         left: 8px;
         right: 8px;
         bottom: 8px;
         display: flex;
         gap: 8px;
+        z-index: 7;
+        align-items: stretch;
+      }
+      #toolbar .tbtn {
+        min-height: 44px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 7px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        padding: 0 14px;
+      }
+      #toolbar .tbtn:active {
+        background: #243246;
+      }
+      #toolbar .tbtn.on {
+        background: #243246;
+        border-color: #6fb7c6;
+        color: #aee9f4;
+      }
+      #wpnrow {
+        flex: 1;
+        display: flex;
+        gap: 6px;
+      }
+      #wpnrow .tbtn {
+        flex: 1;
+      }
+      #dbgdrawer {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 60px;
         z-index: 6;
+        display: none;
+        background: rgba(10, 14, 20, 0.92);
+        border: 1px solid #243044;
+        border-radius: 9px;
+        padding: 8px;
+      }
+      #dbgdrawer.open {
+        display: block;
+      }
+      .btnrow {
+        display: flex;
+        gap: 8px;
       }
       .btnrow button {
         flex: 1;
@@ -78,19 +128,14 @@
         background: #243246;
       }
       .varrow {
-        position: fixed;
-        left: 8px;
-        right: 8px;
-        bottom: 100px;
-        z-index: 6;
         display: flex;
+        margin-bottom: 8px;
         gap: 6px;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
         scrollbar-width: none;
       }
       .gravrow {
-        bottom: 140px;
       }
       .varrow::-webkit-scrollbar {
         display: none;
@@ -156,12 +201,8 @@
         border-color: #d878c8;
       }
       .todrow {
-        position: fixed;
-        left: 8px;
-        right: 8px;
-        bottom: 64px;
-        z-index: 6;
         display: flex;
+        margin-bottom: 8px;
         align-items: center;
         gap: 8px;
       }
@@ -210,15 +251,24 @@
     <div id="hud">
       <span class="tag"><b id="ptag">—</b> · <span id="coord">0,0</span></span>
     </div>
-    <div class="todrow">
-      <input id="todSlider" type="range" min="0" max="1000" value="320" />
-      <span id="todlab">06:00</span>
+    <div id="dbgdrawer">
+      <div class="todrow">
+        <input id="todSlider" type="range" min="0" max="1000" value="320" />
+        <span id="todlab">06:00</span>
+      </div>
+      <div class="varrow gravrow" id="gravrow"></div>
+      <div class="varrow" id="varrow"></div>
+      <div class="btnrow">
+        <button id="nextBtn">NEXT PLANET ▷</button>
+        <button id="seedBtn">RESEED ⟳</button>
+      </div>
     </div>
-    <div class="varrow gravrow" id="gravrow"></div>
-    <div class="varrow" id="varrow"></div>
-    <div class="btnrow">
-      <button id="nextBtn">NEXT PLANET ▷</button>
-      <button id="seedBtn">RESEED ⟳</button>
+    <div id="toolbar">
+      <div id="wpnrow">
+        <button class="tbtn on" id="wpnSword">⚔ GREATSWORD</button>
+        <button class="tbtn" id="wpnBolt">▣ HEAVY BOLT</button>
+      </div>
+      <button class="tbtn" id="dbgBtn">⚙</button>
     </div>
 
     <script type="module">
@@ -885,13 +935,38 @@
         combatFace = 0, // the heading the combo aims at (the nearest enemy)
         wantSmash = false; // set when the coup button is tapped, consumed in update
       let smashBtn = null; // {x,y,r} device-px tap region for the coup, when ready
-      const PLAYER_COMBO = GREATSWORD_COMBO; // the walker fights with the greatsword string
+      let playerWeapon = 'greatsword'; // 'greatsword' | 'heavybolt' (the toolbar switch)
+      let PLAYER_COMBO = GREATSWORD_COMBO; // the live weapon string (tracks playerWeapon)
+      let playerGun = null; // { aim, fire:{t} | lob:{t} } -- the heavy-bolt pose payload
+      let gunAim = 0; // the aim raise 0..1: low ready out of combat, leveled in a fight
+      function setWeapon(w) {
+        if (playerWeapon === w) return;
+        playerWeapon = w;
+        PLAYER_COMBO = w === 'heavybolt' ? HEAVYBOLT_COMBO : GREATSWORD_COMBO;
+        comboActive = false; // a mid-fight swap re-arms the string from the top
+        comboT = 0;
+        comboPrevT = 0;
+        comboGraceT = 0;
+        playerAtk = null;
+        playerGun = null;
+        const sw = document.getElementById('wpnSword'),
+          bo = document.getElementById('wpnBolt');
+        if (sw && bo) {
+          sw.classList.toggle('on', w === 'greatsword');
+          bo.classList.toggle('on', w === 'heavybolt');
+        }
+      }
       const sparks = []; // combat hit/bounce particles {x,y(screen), vx,vy, life, c, sz}
       const floaters = []; // floating damage numbers {x,y(world), z, vy, age, life, text, c, big}
       const slashes = []; // swing arc swipes {x,y(world), face, arc, range, age, life, heavy}
       const bladeTrail = []; // blade smear ribbon (screen-space) {tx,ty,bx,by,g,age}
       const eventMarkers = []; // glowing-tip event beacons {x,y(world), color, age, life, peakH}
       const zoneWalkCache = new Map(); // zone key -> fightable-terrain verdict (terrain is static)
+      const tracers = []; // heavy-bolt slug lines {tx,ty(world target), age, life, heavy, miss}
+      const lobShells = []; // mortar shells in flight {x,y,z,vx,vy,vz,dmg}
+      const aoeRings = []; // blast shock rings {x,y,age}
+      let muzzleFlashT = 0; // muzzle flash hang after a shot (real time)
+      let muzzleScreen = null; // the bore's screen point this frame (tracer/flash anchor)
       // a vertical beacon planted at a world point, capped with a pulsing glowing
       // tip -- rises in, holds, fades out. Signals a combat EVENT at a location.
       function spawnEventMarker(x, y, color, life = 0.75, peakH = 30) {
@@ -3042,6 +3117,9 @@
         // ── ENCOUNTERS: scan, seal, fight, clear ──
         // Only the grounded WALKER form fights (not the rover or in flight).
         const canFight = buggy.form === 1 && buggy.morph > 0.9 && buggy.morphS < 0.1 && !buggy.air;
+        // the AIM RAISE: the cannon levels from the low ready as a fight
+        // seals, drops back after -- the bench's aim dial, driven live
+        gunAim += ((arena && playerWeapon === 'heavybolt' ? 1 : 0) - gunAim) * Math.min(1, dt * 6);
         if (canFight && !arena) {
           // walkable gate: fightable ground is above the waterline and not a
           // brutal slope (sample a small cross to reject cliff faces)
@@ -3437,6 +3515,124 @@
             // instants sit exactly on the animation impact frames (no offset)
             const fired = strikesInWindow(PLAYER_COMBO, comboPrevT, comboT);
             for (const w of fired) {
+              if (w.gun) {
+                // ── HEAVY BOLT shot frame: the damage instant IS the muzzle
+                // flash frame (strikeAt sits on GUN_SHOT_AT). ──
+                muzzleFlashT = w.lob ? 0.13 : 0.09;
+                // recoil: the camera kicks BACK along the bore (the cannon
+                // answers), harder on the mortar
+                const rk = w.lob ? 4.2 : 2.6;
+                camKickX -= Math.cos(combatFace) * rk;
+                camKickY -= Math.sin(combatFace) * rk * 0.6 + (w.lob ? 1.2 : 0.5);
+                camShakeAmp = Math.min(4, camShakeAmp + (w.lob ? 2.4 : 1.1));
+                // shell eject off the receiver (screen-space brass)
+                if (muzzleScreen) {
+                  sparks.push({
+                    x: muzzleScreen.recv[0],
+                    y: muzzleScreen.recv[1],
+                    vx: -Math.cos(combatFace) * 50 + (Math.random() - 0.5) * 40,
+                    vy: -55 - Math.random() * 45,
+                    life: 0.3 + Math.random() * 0.2,
+                    c: '255,214,130',
+                    sz: 2,
+                  });
+                }
+                if (w.lob) {
+                  // THE MORTAR LOBS: a ballistic shell solved to land on the
+                  // nearest mark in ~0.9s -- the blast does the damage work
+                  let tx = buggy.x + Math.cos(combatFace) * 60,
+                    ty = buggy.y + Math.sin(combatFace) * 60;
+                  if (nearestE) {
+                    tx = nearestE.x;
+                    ty = nearestE.y;
+                  }
+                  const T = 0.9,
+                    GZ = 46;
+                  lobShells.push({
+                    x: buggy.x,
+                    y: buggy.y,
+                    z: 9,
+                    vx: (tx - buggy.x) / T,
+                    vy: (ty - buggy.y) / T,
+                    vz: (0 - 9 + 0.5 * GZ * T * T) / T,
+                    dmg: w.dmg,
+                  });
+                  hitstopT = 0.06; // the launch beat; the LANDING carries the big stop
+                } else {
+                  // THE SLUG: a single-target lane shot -- the nearest enemy
+                  // in the bore's narrow cone takes the punt
+                  let mark = null,
+                    md = 1e9;
+                  for (const e of enemies) {
+                    if (e.dead || e.launched > 0) continue;
+                    const ex = e.x - buggy.x,
+                      ey = e.y - buggy.y;
+                    if (!inStrikeCone(ex, ey, w.range, combatFace, w.arc)) continue;
+                    const dd = ex * ex + ey * ey;
+                    if (dd < md) {
+                      md = dd;
+                      mark = e;
+                    }
+                  }
+                  if (mark) {
+                    mark.hp -= w.dmg;
+                    mark.hitT = 0.14;
+                    const dd2 = Math.hypot(mark.x - buggy.x, mark.y - buggy.y) || 1;
+                    const nx = (mark.x - buggy.x) / dd2,
+                      ny = (mark.y - buggy.y) / dd2;
+                    mark.vx += nx * w.knock;
+                    mark.vy += ny * w.knock;
+                    floaters.push({
+                      x: mark.x,
+                      y: mark.y,
+                      z: mark.z + 14,
+                      vy: 34,
+                      age: 0,
+                      life: 0.7,
+                      text: '' + w.dmg,
+                      c: '255,176,84',
+                      big: false,
+                    });
+                    if (mark.hp <= 0 && !mark.dead) {
+                      mark.dead = true;
+                      mark.deadT = 0;
+                      smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+                    }
+                    const [hsx, hsy] = w2sG(mark.x, mark.y);
+                    for (let k = 0; k < 4; k++)
+                      sparks.push({
+                        x: hsx,
+                        y: hsy - mark.z * ZV,
+                        vx: nx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
+                        vy: ny * 40 - 45 - Math.random() * 50,
+                        life: 0.22 + Math.random() * 0.16,
+                        c: '255,176,84',
+                        sz: 2,
+                      });
+                    tracers.push({
+                      tx: mark.x,
+                      ty: mark.y,
+                      tz: mark.z,
+                      age: 0,
+                      life: 0.1,
+                      heavy: false,
+                    });
+                    hitstopT = 0.045;
+                  } else {
+                    // a clean miss still FIRES: the tracer burns downrange
+                    tracers.push({
+                      tx: buggy.x + Math.cos(combatFace) * w.range,
+                      ty: buggy.y + Math.sin(combatFace) * w.range,
+                      tz: 6,
+                      age: 0,
+                      life: 0.08,
+                      heavy: false,
+                      miss: true,
+                    });
+                  }
+                }
+                continue;
+              }
               let hitAny = false;
               // the SWING arc swipe (one per strike, in the aim direction)
               slashes.push({
@@ -3518,14 +3714,88 @@
             comboPrevT = 0;
             comboGraceT = 0;
           }
+          // ── MORTAR SHELLS in flight: ballistic on world time; the landing
+          // is the cannon's pinball beat -- shock ring, radial damage, the
+          // FULL LAUNCH, a flash, and the heaviest gun hitstop. ──
+          for (let i = lobShells.length - 1; i >= 0; i--) {
+            const L = lobShells[i];
+            L.x += L.vx * dt;
+            L.y += L.vy * dt;
+            L.z += L.vz * dt;
+            L.vz -= 46 * dt;
+            if (L.z > 0) continue;
+            lobShells.splice(i, 1);
+            aoeRings.push({ x: L.x, y: L.y, age: 0 });
+            const R = 28;
+            let any = false;
+            for (const e of enemies) {
+              if (e.dead) continue;
+              const dx = e.x - L.x,
+                dy = e.y - L.y;
+              const nd = Math.hypot(dx, dy);
+              if (nd > R) continue;
+              any = true;
+              const fall = 1 - (nd / R) * 0.5; // centre bites hardest
+              e.hp -= Math.round(L.dmg * fall);
+              e.hitT = 0.22;
+              const nm = nd || 1;
+              e.vx += (dx / nm) * 240 * fall;
+              e.vy += (dy / nm) * 240 * fall;
+              e.launched = 1.3;
+              e.vz = 58 * fall;
+              floaters.push({
+                x: e.x,
+                y: e.y,
+                z: e.z + 14,
+                vy: 34,
+                age: 0,
+                life: 0.7,
+                text: '' + Math.round(L.dmg * fall),
+                c: '255,214,90',
+                big: true,
+              });
+              if (e.hp <= 0 && !e.dead) {
+                e.dead = true;
+                e.deadT = 0;
+                smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+              }
+            }
+            const [ex2, ey2] = w2sG(L.x, L.y);
+            for (let k = 0; k < 16; k++) {
+              const a2 = Math.random() * 6.283;
+              sparks.push({
+                x: ex2,
+                y: ey2,
+                vx: Math.cos(a2) * (90 + Math.random() * 130),
+                vy: Math.sin(a2) * 50 - 50 - Math.random() * 60,
+                life: 0.26 + Math.random() * 0.22,
+                c: k < 5 ? '255,244,214' : '255,176,84',
+                sz: k < 5 ? 3 : 2,
+              });
+            }
+            slamFlash = Math.max(slamFlash, 0.1);
+            hitstopT = Math.max(hitstopT, any ? 0.13 : 0.07);
+            camShakeAmp = 4;
+          }
+
           // expose the swing anim for the player's render (drives buildWalker
           // atk); the rest beat reports idle -> the bot settles into carry
-          playerAtk = comboActive
-            ? (() => {
-                const a = comboAnim(PLAYER_COMBO, comboT);
-                return a.idle ? null : { seq: a.seq, t: a.at };
-              })()
-            : null;
+          if (playerWeapon === 'heavybolt') {
+            playerAtk = null;
+            const a = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
+            playerGun =
+              a && !a.idle
+                ? { aim: gunAim, [a.step.lob ? 'lob' : 'fire']: { t: a.at } }
+                : { aim: gunAim };
+          } else {
+            playerGun = null;
+            playerAtk = comboActive
+              ? (() => {
+                  const a = comboAnim(PLAYER_COMBO, comboT);
+                  return a.idle ? null : { seq: a.seq, t: a.at };
+                })()
+              : null;
+          }
 
           // ── COUP DE GRACE: a full meter + the SMASH button -> a screen-clearing
           // radial launch. Everything flies (full pinball), heavy damage. ──
@@ -3571,7 +3841,11 @@
             arena = null;
             enemies.length = 0;
             playerAtk = null;
+            playerGun = null;
             comboActive = false;
+            tracers.length = 0;
+            lobShells.length = 0;
+            aoeRings.length = 0;
           }
         } else {
           playerAtk = null;
@@ -3918,12 +4192,33 @@
                   fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
                   run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
                   // 1:1 with the editor's contract: the weapon is EQUIPPED
-                  // whenever the walker is up (m > 0.5) -- carry stance, idle
-                  // sword sway and all; the combo only layers the atk on top.
-                  ...(buggy.morph > 0.5 ? { weapon: 'greatsword' } : {}),
-                  ...(playerAtk ? { atk: playerAtk } : {}),
+                  // whenever the walker is up (m > 0.5) -- carry stance / low
+                  // ready and all; the combo only layers the cycle on top.
+                  ...(buggy.morph > 0.5 ? { weapon: playerWeapon } : {}),
+                  ...(playerWeapon === 'greatsword' && playerAtk ? { atk: playerAtk } : {}),
+                  ...(playerWeapon === 'heavybolt' && buggy.morph > 0.5
+                    ? { gun: playerGun || { aim: gunAim } }
+                    : {}),
                 })
               : roverFaces;
+        // ── PLAYER POSE SNAPSHOT: walkerPose is a shared singleton and the
+        // depth split renders BEHIND-enemies (their own buildWalker calls)
+        // between this build and the lamp block -- without a snapshot the
+        // smear / boosters / muzzle would anchor to an ENEMY'S pose for any
+        // frame an enemy stands behind the player. Copy everything the
+        // emitter block reads, immediately. ──
+        const pSnap = {
+          feet: walkerPose.feet.map((f) => [f[0], f[1], f[2]]),
+          fists: walkerPose.fists.map((f) => [f[0], f[1], f[2]]),
+          bladeTip: [...walkerPose.bladeTip],
+          bladeBase: [...walkerPose.bladeBase],
+          bladeGlow: walkerPose.bladeGlow,
+          muzzle: [...walkerPose.muzzle],
+          gunRear: [...walkerPose.gunRear],
+          gunGlow: walkerPose.gunGlow || 0,
+          atkLift: walkerPose.atkLift,
+          atkBoost: walkerPose.atkBoost,
+        };
         // posture: the bot stands upright; the SHIP banks into its turns and trims nose-down
         // a touch with thrust
         const postureK = (1 - 0.6 * buggy.morph) * (1 - 0.8 * buggy.morphS);
@@ -4217,7 +4512,7 @@
             let stepIdx = -1;
             if (comboActive) {
               const a = comboAnim(PLAYER_COMBO, comboT);
-              stepIdx = a.idle ? -1 : PLAYER_COMBO.steps.findIndex((w) => w.seq === a.seq);
+              stepIdx = a.idle ? -1 : PLAYER_COMBO.steps.indexOf(a.step);
             }
             for (let i = 0; i < 3; i++) {
               gctx.fillStyle = i <= stepIdx ? '#7de8f3' : 'rgba(125,232,243,0.25)';
@@ -4388,7 +4683,7 @@
           // BOOSTER LEAP: a live swing can rocket the whole rig up (atkLift).
           // Only the sprite rises -- the shadow stays on the ground below, so
           // the leap reads as height, not a teleport.
-          const atkLiftPx = playerAtk ? walkerPose.atkLift * T_HS * ZV : 0;
+          const atkLiftPx = playerAtk ? pSnap.atkLift * T_HS * ZV : 0;
           const destY = Math.round(groundSY - liftPx - ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
           // hide the part below the waterline: the animated sea surface over water, or the lava
           // surface line when sunk into lava.
@@ -4424,7 +4719,7 @@
           const lampRelY = buggy.y - cam.y;
           // a booster leap lifts the whole sprite -- every emitter (plumes, the
           // blade smear) rides up with it so nothing detaches from the rig
-          const atkLiftPx = playerAtk ? walkerPose.atkLift * T_HS * ZV : 0;
+          const atkLiftPx = playerAtk ? pSnap.atkLift * T_HS * ZV : 0;
           const lampPos = (m) => {
             const r = roverRotate(pose, m[0], m[1], m[2]);
             return [
@@ -4438,13 +4733,13 @@
           // without authored frames; it hangs through hitstop (fade rides world
           // time, so the freeze on the finisher holds the streak). ──
           {
-            const hot = playerAtk && walkerPose.bladeGlow > 0.3;
+            const hot = playerAtk && pSnap.bladeGlow > 0.3;
             if (hot) {
-              const [tx, ty] = lampPos(walkerPose.bladeTip);
-              const [bx2, by2] = lampPos(walkerPose.bladeBase);
+              const [tx, ty] = lampPos(pSnap.bladeTip);
+              const [bx2, by2] = lampPos(pSnap.bladeBase);
               const lastS = bladeTrail[bladeTrail.length - 1];
               if (!lastS || Math.hypot(tx - lastS.tx, ty - lastS.ty) > 2.5)
-                bladeTrail.push({ tx, ty, bx: bx2, by: by2, g: walkerPose.bladeGlow, age: 0 });
+                bladeTrail.push({ tx, ty, bx: bx2, by: by2, g: pSnap.bladeGlow, age: 0 });
               if (bladeTrail.length > 26) bladeTrail.shift();
             }
             const FADE = 0.2;
@@ -4481,6 +4776,43 @@
               gctx.restore();
             } else if (!hot && bladeTrail.length) bladeTrail.length = 0;
           }
+          // ── HEAVY BOLT muzzle work (bench parity): the projected bore
+          // anchors the flash and the lob's charge orb; the receiver anchors
+          // the shell eject. Snapshot-projected so an enemy build can never
+          // steal the anchor. ──
+          if (playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9) {
+            const mz = lampPos(pSnap.muzzle);
+            muzzleScreen = { mz, recv: lampPos(pSnap.gunRear) };
+            // muzzle flash: a hard white core in an amber bloom, hanging
+            // through its own short timer (Vlambeer rule: make it BIG)
+            if (muzzleFlashT > 0) {
+              const k = Math.min(1, muzzleFlashT / 0.08);
+              const rad = 22 * (ZV / 2.2) * (0.7 + 0.5 * k);
+              const g2 = gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
+              g2.addColorStop(0, 'rgba(255,248,224,' + (0.95 * k).toFixed(2) + ')');
+              g2.addColorStop(0.35, 'rgba(255,186,96,' + (0.7 * k).toFixed(2) + ')');
+              g2.addColorStop(1, 'rgba(255,140,40,0)');
+              gctx.fillStyle = g2;
+              gctx.beginPath();
+              gctx.arc(mz[0], mz[1], rad, 0, 6.283);
+              gctx.fill();
+              muzzleFlashT -= dtReal;
+            }
+            // the lob's charge: an orb swelling at the bore through the raise
+            if (playerGun && playerGun.lob && pSnap.gunGlow > 0.5) {
+              const ck = Math.min(1, (pSnap.gunGlow - 0.5) / 1.0);
+              const rad = 12 * (ZV / 2.2) * (0.4 + ck);
+              const g3 = gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
+              g3.addColorStop(0, 'rgba(255,244,214,' + (0.85 * ck).toFixed(2) + ')');
+              g3.addColorStop(1, 'rgba(255,156,64,0)');
+              gctx.fillStyle = g3;
+              gctx.beginPath();
+              gctx.arc(mz[0], mz[1], rad, 0, 6.283);
+              gctx.fill();
+            }
+          } else {
+            muzzleScreen = null;
+          }
           const faceVis = (n) => {
             const r = roverRotate(pose, n[0], n[1], n[2]);
             return Math.max(0, Math.min(1, (r[1] * T_CT + r[2] * STl) * 1.5 + 0.18));
@@ -4509,7 +4841,7 @@
               : 0;
           // the SWING's boost channel fires the plumes too (the aerial cut + the
           // launched slam ride their own boosters, not a jump)
-          const atkFire = playerAtk ? Math.min(1.4, walkerPose.atkBoost) : 0;
+          const atkFire = playerAtk ? Math.min(1.4, pSnap.atkBoost) : 0;
           const fire = Math.max(boost, retroR * 0.95, atkFire);
           const plume = (bx, by, len, w, a) => {
             // a stacked falloff column: white-hot core -> orange -> deep orange tail
@@ -4520,17 +4852,17 @@
             glow(bx, by + 2 + 8.4 * len * flick, w * 0.55, '230,80,30', a * 0.38);
           };
           if (fire > 0.03) {
-            for (const ft of walkerPose.feet) {
+            for (const ft of pSnap.feet) {
               const [bx, by] = lampPos([ft[0], ft[1], ft[2] - 0.9]);
               plume(bx, by, 1, 4.6, fire); // sole columns: the lift
             }
-            for (const fs of walkerPose.fists) {
+            for (const fs of pSnap.fists) {
               const [bx, by] = lampPos([fs[0], fs[1], fs[2] - 1.6]);
               plume(bx, by, 0.55, 3.0, fire * 0.8); // gauntlet jets: shorter, sharper
             }
           } else if (buggy.boostHeat > 0.05) {
             // heat afterglow: the soles cool down after cutoff
-            for (const ft of walkerPose.feet) {
+            for (const ft of pSnap.feet) {
               const [bx, by] = lampPos([ft[0], ft[1], ft[2] - 0.7]);
               glow(bx, by, 2.4, '255,110,45', 0.35 * buggy.boostHeat);
             }
@@ -4657,6 +4989,58 @@
         // ── ENCOUNTER LAYER: enemies + the hard energy-wall ring ──
         if (arena) {
           drawCombatEnemies(false); // enemies in front of the player
+          // HEAVY BOLT overlays: slug tracers from the bore, mortar shells
+          // burning over their arc, and the blast shock rings.
+          for (let i = tracers.length - 1; i >= 0; i--) {
+            const tr = tracers[i];
+            tr.age += dtReal;
+            if (tr.age >= tr.life || !muzzleScreen) {
+              if (tr.age >= tr.life) tracers.splice(i, 1);
+              continue;
+            }
+            const k = 1 - tr.age / tr.life;
+            const [x1, y1] = w2sG(tr.tx, tr.ty);
+            gctx.save();
+            gctx.globalAlpha = (tr.miss ? 0.5 : 0.9) * k;
+            gctx.strokeStyle = '#ffd9a0';
+            gctx.lineWidth = 2;
+            gctx.beginPath();
+            gctx.moveTo(muzzleScreen.mz[0], muzzleScreen.mz[1]);
+            gctx.lineTo(x1, y1 - (tr.tz || 0) * ZV);
+            gctx.stroke();
+            gctx.globalAlpha = 0.9 * k;
+            gctx.strokeStyle = '#fff6e0';
+            gctx.lineWidth = 0.8;
+            gctx.stroke();
+            gctx.restore();
+          }
+          for (const L of lobShells) {
+            const sx = projX(L.x),
+              sy = projY(L.y, elevAt(L.x, L.y)) - L.z * T_HS * ZV;
+            gctx.fillStyle = '#ffd9a0';
+            gctx.fillRect(sx - 2, sy - 2, 4, 4);
+            gctx.fillStyle = 'rgba(255,156,64,0.55)';
+            gctx.fillRect(sx - 4, sy - 4, 8, 8);
+          }
+          for (let i = aoeRings.length - 1; i >= 0; i--) {
+            const r = aoeRings[i];
+            r.age += dtReal;
+            const k = r.age / 0.36;
+            if (k >= 1) {
+              aoeRings.splice(i, 1);
+              continue;
+            }
+            const [cxp, cyp] = w2sG(r.x, r.y);
+            const rad = (4 + 30 * k) * ZV;
+            gctx.save();
+            gctx.globalAlpha = 0.7 * (1 - k);
+            gctx.strokeStyle = '#ffe9c4';
+            gctx.lineWidth = 3 * (1 - k) + 1;
+            gctx.beginPath();
+            gctx.ellipse(cxp, cyp, rad, rad * T_CT, 0, 0, 6.283);
+            gctx.stroke();
+            gctx.restore();
+          }
           // EVENT MARKERS: a vertical beam fading up from the ground, capped
           // with a pulsing glowing tip -- signals a combat event at a location
           // (an incoming telegraph attack). Rises in, holds, fades.
@@ -5217,6 +5601,13 @@
           }
         }
       }
+      document.getElementById('wpnSword').onclick = () => setWeapon('greatsword');
+      document.getElementById('wpnBolt').onclick = () => setWeapon('heavybolt');
+      document.getElementById('dbgBtn').onclick = () => {
+        const d = document.getElementById('dbgdrawer');
+        const open = d.classList.toggle('open');
+        document.getElementById('dbgBtn').classList.toggle('on', open);
+      };
       document.getElementById('nextBtn').onclick = () => {
         planetIdx = (planetIdx + 1) % PLANETS.length;
         variantIdx = 0; // each surface starts on its locked look
