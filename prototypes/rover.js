@@ -1789,10 +1789,17 @@ export function buildWalker(C, pose) {
     // counterweight back-lean at the low carry, a braced forward lean at full aim
     const kickK = ST.hbKick == null ? 1 : ST.hbKick;
     const rec = (F ? F.recoil : 0) * 0.8 * kickK;
+    // THE WELD (the sword's proven principle, adapted): gait enters at the REAR target.
+    // fore = rear + bore-frame offsets, so perturbing rear alone translates gun + BOTH
+    // grips as one rigid mass -- the cannon rides the mech instead of hanging in world
+    // space while the body bounces around it. Bob slightly damped (heavy mass lags a
+    // touch); a gentle stride sway works the carry with the gait.
+    const hbRide = bob * 0.85;
+    const hbSway = Math.cos(ph) * gm * (0.35 + 0.3 * runW);
     const rear = [
-      1.55 + (ST.hbRearX || 0) + 0.55 * aim - ad[0] * rec + breath * 0.08,
+      1.55 + (ST.hbRearX || 0) + 0.55 * aim - ad[0] * rec + breath * 0.08 + hbSway,
       1.8 + (ST.hbRearY || 0),
-      9.9 + (ST.hbRearZ || 0) + 0.9 * aim - ad[2] * rec + breath * 0.22,
+      9.9 + (ST.hbRearZ || 0) + 0.9 * aim - ad[2] * rec + breath * 0.22 + hbRide,
     ];
     const up0 = [-ad[2], 0, ad[0]];
     // support hand on the UNDER-BARREL fore grip (down off the bore: the classic heavy hold)
