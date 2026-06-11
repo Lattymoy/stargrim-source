@@ -868,6 +868,8 @@
         return e;
       })();
       let arenaPlayerHP = 100; // first-pass survivability (HUD/feedback come later)
+      let defeatT = 0, // > 0 while DOWNED (HP hit 0): counts down, then releases
+        defeatFlash = 0; // the red knockout screen wash
       let combatCamW = 0; // 0 explore -> 1 combat (eased; drives lens + tilt)
       let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped
         comboPrevT = 0, // last frame's comboT (to detect strike crossings)
@@ -2513,8 +2515,23 @@
         buggy.y += buggy.vy * dt;
         const speed = Math.hypot(buggy.vx, buggy.vy);
         if (Math.abs(buggy.vx) > 6) buggy.facing = buggy.vx > 0 ? 1 : -1;
-        // ── pose rig: heading from velocity, real surface under each wheel ──
-        if (speed > 8) buggy.heading = Math.atan2(buggy.vy, buggy.vx);
+        // ── FACING: track the INPUT direction promptly, not the velocity. The
+        // old model only turned once speed passed 8, so the body lagged the
+        // stick on every start + direction change. Now facing eases toward the
+        // commanded direction at a per-form rate -- the walker pivots near-
+        // instantly (twin-stick combat feel), the buggy + ship arc in with a
+        // touch of vehicle weight. No input: hold the travel heading. ──
+        const jmag = Math.hypot(joy.x, joy.y);
+        if (jmag > 0.05) {
+          const want = Math.atan2(joy.y, joy.x);
+          let dh = want - buggy.heading;
+          while (dh > Math.PI) dh -= 2 * Math.PI;
+          while (dh < -Math.PI) dh += 2 * Math.PI;
+          const TURN = shipLock ? 6 : walker ? 18 : 9;
+          buggy.heading += dh * Math.min(1, dt * TURN);
+        } else if (speed > 8) {
+          buggy.heading = Math.atan2(buggy.vy, buggy.vx);
+        }
         const chh = Math.cos(buggy.heading),
           shh = Math.sin(buggy.heading);
         const hs = [];
@@ -3018,6 +3035,8 @@
           const sealed = zoneRt.tryEnter(buggy.x, buggy.y, near);
           if (sealed) {
             arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
+            arenaPlayerHP = 100; // every encounter starts at full
+            smashMeter = 0; // and a fresh gauge
             camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
             // spawn the wave on a ring inside the wall, on walkable tiles
             enemies.length = 0;
@@ -3056,6 +3075,28 @@
         }
         if (arena) {
           arena.sealT += dt;
+          // ── DEFEAT: HP hit 0. The whole DOWNED beat freezes the fight (a
+          // slow, red-washed pause), then the encounter releases -- the seal
+          // breaks, enemies disperse, HP refills, and the zone is marked done
+          // so the respawn can't instantly re-seal into a death loop. (A
+          // sandbox knockout, not a roguelite run-end.) ──
+          if (defeatT > 0) {
+            defeatT -= dtReal;
+            if (defeatFlash > 0) defeatFlash -= dtReal;
+            if (defeatT <= 0) {
+              zoneRt.clearActive();
+              arena = null;
+              enemies.length = 0;
+              playerAtk = null;
+              comboActive = false;
+              arenaPlayerHP = 100;
+            }
+            const __r0d = performance.now();
+            render();
+            renderEMA += (performance.now() - __r0d - renderEMA) * 0.1;
+            requestAnimationFrame(loop);
+            return;
+          }
           const PINBALL_DRAG = 2.2, // ground drag on a launched body (1/s)
             GRAV = 150; // hop / launch gravity (world u/s^2)
           // ── ENEMIES: hopping slimes + telegraph attackers, all under pinball
@@ -3263,6 +3304,15 @@
             if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
             else e.heading = Math.atan2(dy, dx); // face the player when still
             e.walkPh += (Math.max(sp, e.z > 0 ? 30 : 0) / 30) * dt * 9;
+          }
+
+          // HP gone -> go DOWN (the freeze + release is handled at the top of
+          // the arena block next frame)
+          if (arenaPlayerHP <= 0 && defeatT <= 0) {
+            defeatT = 1.4;
+            defeatFlash = 0.6;
+            hitstopT = 0.25;
+            camShakeAmp = 4;
           }
 
           // ── STOP-TO-ATTACK: the Smash/Grow core. The player only attacks
@@ -4360,9 +4410,20 @@
         ctx.drawImage(frame, 0, 0, BW, BH, 0, 0, cv.width, cv.height);
 
         // ── COMBAT HUD (crisp, on the present layer) ──
-        if (arena || smashFlash > 0) {
+        if (arena || smashFlash > 0 || defeatFlash > 0) {
           const W = cv.width,
             H = cv.height;
+          // DEFEAT wash + DOWNED banner (the knockout beat)
+          if (defeatFlash > 0 || defeatT > 0) {
+            const k = defeatT > 0 ? Math.min(1, defeatT / 1.4) : Math.min(1, defeatFlash / 0.6);
+            ctx.fillStyle = `rgba(120,16,16,${(0.45 * k).toFixed(2)})`;
+            ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = `rgba(255,90,74,${k.toFixed(2)})`;
+            ctx.font = 'bold 34px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DOWNED', W / 2, H / 2);
+            ctx.textAlign = 'left';
+          }
           // coup-de-grace screen flash (white bloom that fades)
           if (smashFlash > 0) {
             ctx.fillStyle = `rgba(255,250,235,${(Math.min(1, smashFlash / 0.55) * 0.5).toFixed(2)})`;
@@ -4464,7 +4525,12 @@
             morph: buggy.morph,
             arena: !!arena,
             enemies: enemies.filter((e) => !e.dead).length,
+            hp: Math.round(arenaPlayerHP),
+            downed: defeatT > 0,
           }),
+          forceDefeat: () => {
+            arenaPlayerHP = 0;
+          },
         };
       }
 
@@ -4479,8 +4545,26 @@
       }
       function jmove(x, y) {
         const r = 46;
-        joy.x = Math.max(-1, Math.min(1, (x - jx0) / r));
-        joy.y = Math.max(-1, Math.min(1, (y - jy0) / r));
+        let nx = (x - jx0) / r,
+          ny = (y - jy0) / r;
+        // clamp the VECTOR magnitude (not each axis) so a diagonal isn't ~41%
+        // faster than a cardinal -- every direction responds the same.
+        const m = Math.hypot(nx, ny);
+        if (m > 1) {
+          nx /= m;
+          ny /= m;
+        }
+        // a small deadzone near centre for steady aim; rescale past it so the
+        // first bit of travel isn't dead and full tilt still reaches 1.
+        const DZ = 0.12;
+        if (m < DZ) {
+          joy.x = 0;
+          joy.y = 0;
+        } else {
+          const k = Math.min(1, (m - DZ) / (1 - DZ)) / m;
+          joy.x = nx * m * k;
+          joy.y = ny * m * k;
+        }
       }
       function jup() {
         touchId = null;
