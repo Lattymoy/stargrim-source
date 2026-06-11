@@ -1046,6 +1046,12 @@ export function sampleAttack(seq, at) {
   };
 }
 export const walkerPose = {
+  // ⚠ SHARED SINGLETON: every buildWalker() call overwrites this in place.
+  // A caller must read the fields it needs IMMEDIATELY after its own
+  // buildWalker() call, before any other build runs. In surface-view the
+  // player reads atkLift/blade*/feet/fists right after the player build; the
+  // per-enemy builds that follow then clobber it -- so it is NOT safe to read
+  // the player's pose after the enemy pass (e.g. post-frame in a probe).
   feet: [
     [0, 0, 0],
     [0, 0, 0],

@@ -4074,6 +4074,169 @@
           anchorY: ROVER_ANCHOR,
         });
         let blitBuf = roverBuf;
+        // ── COMBAT DEPTH: the player sprite must occlude correctly against
+        // enemies, so the fight body-draw is split around the player by
+        // world-y. Ground decals + enemies BEHIND the player (y < player)
+        // draw here, before the player sprite; enemies in FRONT draw in the
+        // encounter layer after it. Closures so both passes share them.
+        const drawGroundDecals = () => {
+          // THE RANGE RING (ported from the morph editor): the DQ attack-range
+          // ellipse on the ground around the player. Bright + thicker while the
+          // combo is firing, dim while moving (you can't attack moving), with
+          // 3 string pips at the south point showing where you are in the combo.
+          {
+            const reach = Math.max(...PLAYER_COMBO.windows.map((w) => w.range)) + ENEMY_R;
+            const rcx = projX(buggy.x),
+              rcy = projY(buggy.y, elevAt(buggy.x, buggy.y));
+            const rrx = reach * ZV,
+              rry = reach * ZV * T_CT;
+            const firing = comboActive;
+            gctx.save();
+            gctx.lineWidth = firing ? 2.5 : 1.5;
+            gctx.strokeStyle = firing ? 'rgba(125,232,243,0.9)' : 'rgba(125,232,243,0.4)';
+            gctx.beginPath();
+            gctx.ellipse(rcx, rcy, rrx, rry, 0, 0, 6.283);
+            gctx.stroke();
+            // string pips: which of the 3 hits the combo is on
+            let stepIdx = -1;
+            if (comboActive) {
+              const a = comboAnim(PLAYER_COMBO, Math.max(0, comboT - PLAYER_COMBO.windups));
+              stepIdx = PLAYER_COMBO.windows.findIndex((w) => w.seq === a.seq);
+            }
+            for (let i = 0; i < 3; i++) {
+              gctx.fillStyle = i <= stepIdx ? '#7de8f3' : 'rgba(125,232,243,0.25)';
+              gctx.fillRect(rcx - 10 + i * 8, rcy + rry + 6, 5, 3);
+            }
+            gctx.restore();
+          }
+          // TELEGRAPH markers first: red ground discs that GROW through a
+          // tele attacker's wind-up, under the bodies -- floor warnings you
+          // read and dash off of (the Smash/Grow red-marker dodge).
+          for (const e of enemies) {
+            if (e.dead || e.kind !== 'tele' || e.teleT <= 0) continue;
+            const grow = Math.max(0, Math.min(1, 1 - e.teleT / 0.65));
+            const [mx, my] = w2sG(e.teleX, e.teleY);
+            const wR = 13;
+            const rx = wR * ZV,
+              ry = wR * ZV * T_CT;
+            gctx.save();
+            gctx.globalAlpha = 0.2 + 0.4 * grow;
+            gctx.fillStyle = '#ff3b30';
+            gctx.beginPath();
+            gctx.ellipse(mx, my, rx * grow, ry * grow, 0, 0, 6.283);
+            gctx.fill();
+            gctx.globalAlpha = 0.5 + 0.5 * grow;
+            gctx.lineWidth = 2;
+            gctx.strokeStyle = '#ff6a5a';
+            gctx.beginPath();
+            gctx.ellipse(mx, my, rx, ry, 0, 0, 6.283);
+            gctx.stroke();
+            gctx.restore();
+          }
+        };
+        // enemies, painters-sorted by world-y (depth), into the frame
+        const drawEnemyActor = (e) => {
+          const eh = elevAt(e.x, e.y);
+          const esx = projX(e.x);
+          const esy = projY(e.y, eh); // the GROUND point under the enemy
+          const liftZ = e.z * T_HS * ZV; // hop / launch height -> screen px
+          if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) return;
+          const espd = Math.hypot(e.vx, e.vy);
+          const winding = e.kind === 'tele' && e.teleT > 0;
+          const eFaces = buildWalker(ENEMY_PAL, {
+            phase: e.walkPh,
+            mov: Math.min(1, espd / 26),
+            m: 1,
+            t: nowT / 1000,
+            air: e.z > 1 ? Math.min(1, e.z / 14) : 0, // airborne pose while hopping/launched
+            fall: 0,
+            run: 0,
+          });
+          // shadow stays on the GROUND; it shrinks + fades as the body rises
+          const hk = Math.max(0, 1 - e.z / 30);
+          const esbw = enemyShadowBuf.width,
+            esbh = enemyShadowBuf.height;
+          enShCtx.clearRect(0, 0, esbw, esbh);
+          renderRoverShadow(enShCtx, eFaces, {
+            heading: e.heading,
+            pitch: 0,
+            roll: 0,
+            susp: null,
+            scale: ROVER_SCALE * ZV * (0.6 + 0.4 * hk),
+            ox: esbw * 0.5,
+            oy: esbh * 0.62,
+            sunDir: SUN.dir,
+            color: '#04060c',
+          });
+          gctx.globalAlpha = (e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1) * 0.4 * hk;
+          gctx.drawImage(
+            enemyShadowBuf,
+            Math.round(esx - esbw * 0.5),
+            Math.round(esy - esbh * 0.62),
+          );
+          gctx.globalAlpha = 1;
+          // body (lifted by height; tele attacker rears back while winding up)
+          renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
+            heading: e.heading,
+            pitch: e.dead ? 0.5 : winding ? -0.22 : 0,
+            roll: 0,
+            susp: null,
+            scale: ROVER_SCALE,
+            sun: (SUN.az * 180) / Math.PI,
+            bands: 4,
+            anchorY: ROVER_ANCHOR,
+          });
+          const ew = enemyBuf.width * ZV,
+            ehh = enemyBuf.height * ZV;
+          const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ);
+          gctx.globalAlpha = e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1;
+          gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
+          // hit flash + a winding-up red glow (telegraph tell on the body too)
+          if ((e.hitT > 0 || winding) && !e.dead) {
+            gctx.save();
+            gctx.globalAlpha = winding
+              ? 0.25 + 0.3 * Math.sin(nowT / 50)
+              : Math.min(0.8, e.hitT * 6);
+            gctx.globalCompositeOperation = 'lighter';
+            gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
+            gctx.restore();
+          }
+          // HOSTILE MARKER: a small chevron above each living enemy (red, or
+          // amber for a winding tele attacker) -- the threat tag, readable at
+          // any zoom so enemies never blur into the player.
+          if (!e.dead) {
+            const mkY = bodyY - 5 + Math.sin(nowT / 200 + e.walkPh) * 1.5;
+            gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : winding ? '#ffb028' : '#ff5a4a';
+            gctx.beginPath();
+            gctx.moveTo(esx - 4, mkY);
+            gctx.lineTo(esx + 4, mkY);
+            gctx.lineTo(esx, mkY + 4);
+            gctx.closePath();
+            gctx.fill();
+            // HP BAR: a slim bar under the chevron, drains as it takes damage
+            const hw = 22,
+              hpk = Math.max(0, Math.min(1, e.hp / ENEMY_HP));
+            if (hpk < 1) {
+              const hbx = esx - hw / 2,
+                hby = mkY + 6;
+              gctx.fillStyle = 'rgba(6,10,16,0.8)';
+              gctx.fillRect(hbx - 1, hby - 1, hw + 2, 4);
+              gctx.fillStyle = '#3a1416';
+              gctx.fillRect(hbx, hby, hw, 2);
+              gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : '#ff5a4a';
+              gctx.fillRect(hbx, hby, hw * hpk, 2);
+            }
+          }
+          gctx.globalAlpha = 1;
+        };
+        const drawCombatEnemies = (back) => {
+          for (const e of enemies.slice().sort((a, b) => a.y - b.y))
+            if (back ? e.y < buggy.y : e.y >= buggy.y) drawEnemyActor(e);
+        };
+        if (arena) {
+          drawGroundDecals();
+          drawCombatEnemies(true); // enemies behind the player
+        }
         // ── WHOLE-SHIP TILT: banking rotates the ENTIRE sprite into the turn (screen-space).
         // The 3D roll dips the wings; this leans the whole machine. ──
         const shipTilt = isShip ? buggy.bankS * 0.22 : 0; // subtle lean (Mac's call)
@@ -4376,155 +4539,7 @@
         }
         // ── ENCOUNTER LAYER: enemies + the hard energy-wall ring ──
         if (arena) {
-          // THE RANGE RING (ported from the morph editor): the DQ attack-range
-          // ellipse on the ground around the player. Bright + thicker while the
-          // combo is firing, dim while moving (you can't attack moving), with
-          // 3 string pips at the south point showing where you are in the combo.
-          {
-            const reach = Math.max(...PLAYER_COMBO.windows.map((w) => w.range)) + ENEMY_R;
-            const rcx = projX(buggy.x),
-              rcy = projY(buggy.y, elevAt(buggy.x, buggy.y));
-            const rrx = reach * ZV,
-              rry = reach * ZV * T_CT;
-            const firing = comboActive;
-            gctx.save();
-            gctx.lineWidth = firing ? 2.5 : 1.5;
-            gctx.strokeStyle = firing ? 'rgba(125,232,243,0.9)' : 'rgba(125,232,243,0.4)';
-            gctx.beginPath();
-            gctx.ellipse(rcx, rcy, rrx, rry, 0, 0, 6.283);
-            gctx.stroke();
-            // string pips: which of the 3 hits the combo is on
-            let stepIdx = -1;
-            if (comboActive) {
-              const a = comboAnim(PLAYER_COMBO, Math.max(0, comboT - PLAYER_COMBO.windups));
-              stepIdx = PLAYER_COMBO.windows.findIndex((w) => w.seq === a.seq);
-            }
-            for (let i = 0; i < 3; i++) {
-              gctx.fillStyle = i <= stepIdx ? '#7de8f3' : 'rgba(125,232,243,0.25)';
-              gctx.fillRect(rcx - 10 + i * 8, rcy + rry + 6, 5, 3);
-            }
-            gctx.restore();
-          }
-          // TELEGRAPH markers first: red ground discs that GROW through a
-          // tele attacker's wind-up, under the bodies -- floor warnings you
-          // read and dash off of (the Smash/Grow red-marker dodge).
-          for (const e of enemies) {
-            if (e.dead || e.kind !== 'tele' || e.teleT <= 0) continue;
-            const grow = Math.max(0, Math.min(1, 1 - e.teleT / 0.65));
-            const [mx, my] = w2sG(e.teleX, e.teleY);
-            const wR = 13;
-            const rx = wR * ZV,
-              ry = wR * ZV * T_CT;
-            gctx.save();
-            gctx.globalAlpha = 0.2 + 0.4 * grow;
-            gctx.fillStyle = '#ff3b30';
-            gctx.beginPath();
-            gctx.ellipse(mx, my, rx * grow, ry * grow, 0, 0, 6.283);
-            gctx.fill();
-            gctx.globalAlpha = 0.5 + 0.5 * grow;
-            gctx.lineWidth = 2;
-            gctx.strokeStyle = '#ff6a5a';
-            gctx.beginPath();
-            gctx.ellipse(mx, my, rx, ry, 0, 0, 6.283);
-            gctx.stroke();
-            gctx.restore();
-          }
-          // enemies, painters-sorted by world-y (depth), into the frame
-          const order = enemies.map((e, i) => ({ e, i })).sort((a, b) => a.e.y - b.e.y);
-          for (const { e } of order) {
-            const eh = elevAt(e.x, e.y);
-            const esx = projX(e.x);
-            const esy = projY(e.y, eh); // the GROUND point under the enemy
-            const liftZ = e.z * T_HS * ZV; // hop / launch height -> screen px
-            if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) continue;
-            const espd = Math.hypot(e.vx, e.vy);
-            const winding = e.kind === 'tele' && e.teleT > 0;
-            const eFaces = buildWalker(ENEMY_PAL, {
-              phase: e.walkPh,
-              mov: Math.min(1, espd / 26),
-              m: 1,
-              t: nowT / 1000,
-              air: e.z > 1 ? Math.min(1, e.z / 14) : 0, // airborne pose while hopping/launched
-              fall: 0,
-              run: 0,
-            });
-            // shadow stays on the GROUND; it shrinks + fades as the body rises
-            const hk = Math.max(0, 1 - e.z / 30);
-            const esbw = enemyShadowBuf.width,
-              esbh = enemyShadowBuf.height;
-            enShCtx.clearRect(0, 0, esbw, esbh);
-            renderRoverShadow(enShCtx, eFaces, {
-              heading: e.heading,
-              pitch: 0,
-              roll: 0,
-              susp: null,
-              scale: ROVER_SCALE * ZV * (0.6 + 0.4 * hk),
-              ox: esbw * 0.5,
-              oy: esbh * 0.62,
-              sunDir: SUN.dir,
-              color: '#04060c',
-            });
-            gctx.globalAlpha = (e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1) * 0.4 * hk;
-            gctx.drawImage(
-              enemyShadowBuf,
-              Math.round(esx - esbw * 0.5),
-              Math.round(esy - esbh * 0.62),
-            );
-            gctx.globalAlpha = 1;
-            // body (lifted by height; tele attacker rears back while winding up)
-            renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
-              heading: e.heading,
-              pitch: e.dead ? 0.5 : winding ? -0.22 : 0,
-              roll: 0,
-              susp: null,
-              scale: ROVER_SCALE,
-              sun: (SUN.az * 180) / Math.PI,
-              bands: 4,
-              anchorY: ROVER_ANCHOR,
-            });
-            const ew = enemyBuf.width * ZV,
-              ehh = enemyBuf.height * ZV;
-            const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ);
-            gctx.globalAlpha = e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1;
-            gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
-            // hit flash + a winding-up red glow (telegraph tell on the body too)
-            if ((e.hitT > 0 || winding) && !e.dead) {
-              gctx.save();
-              gctx.globalAlpha = winding
-                ? 0.25 + 0.3 * Math.sin(nowT / 50)
-                : Math.min(0.8, e.hitT * 6);
-              gctx.globalCompositeOperation = 'lighter';
-              gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
-              gctx.restore();
-            }
-            // HOSTILE MARKER: a small chevron above each living enemy (red, or
-            // amber for a winding tele attacker) -- the threat tag, readable at
-            // any zoom so enemies never blur into the player.
-            if (!e.dead) {
-              const mkY = bodyY - 5 + Math.sin(nowT / 200 + e.walkPh) * 1.5;
-              gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : winding ? '#ffb028' : '#ff5a4a';
-              gctx.beginPath();
-              gctx.moveTo(esx - 4, mkY);
-              gctx.lineTo(esx + 4, mkY);
-              gctx.lineTo(esx, mkY + 4);
-              gctx.closePath();
-              gctx.fill();
-              // HP BAR: a slim bar under the chevron, drains as it takes damage
-              const hw = 22,
-                hpk = Math.max(0, Math.min(1, e.hp / ENEMY_HP));
-              if (hpk < 1) {
-                const hbx = esx - hw / 2,
-                  hby = mkY + 6;
-                gctx.fillStyle = 'rgba(6,10,16,0.8)';
-                gctx.fillRect(hbx - 1, hby - 1, hw + 2, 4);
-                gctx.fillStyle = '#3a1416';
-                gctx.fillRect(hbx, hby, hw, 2);
-                gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : '#ff5a4a';
-                gctx.fillRect(hbx, hby, hw * hpk, 2);
-              }
-            }
-            gctx.globalAlpha = 1;
-          }
+          drawCombatEnemies(false); // enemies in front of the player
           // EVENT MARKERS: a vertical beam fading up from the ground, capped
           // with a pulsing glowing tip -- signals a combat event at a location
           // (an incoming telegraph attack). Rises in, holds, fades.
@@ -4804,6 +4819,31 @@
           },
           coup: () => {
             wantSmash = true;
+          },
+          depthTest: () => {
+            // ISOLATE the occlusion test without clearing the arena: keep all
+            // enemies ALIVE (dead would empty the arena), shove the others far
+            // off-screen, and sit ONE live enemy overlapping the player from
+            // BEHIND. kind 'hop' + huge hopCd => no hop; no neighbours => no
+            // separation, so it holds put. The player must occlude its lower
+            // half if the depth split is right.
+            enemies.forEach((e, k) => {
+              if (k > 0) {
+                e.x = buggy.x + 6000;
+                e.y = buggy.y + 6000;
+                e.z = e.vx = e.vy = e.vz = 0;
+                e.hopCd = 99;
+              }
+            });
+            const e0 = enemies[0];
+            if (e0) {
+              e0.kind = 'hop';
+              e0.x = buggy.x;
+              e0.y = buggy.y - 4;
+              e0.z = e0.vx = e0.vy = e0.vz = e0.launched = e0.teleT = 0;
+              e0.hop = 0;
+              e0.hopCd = 99;
+            }
           },
           debug: () => {
             const fin = (v) => Number.isFinite(v);
@@ -5100,7 +5140,6 @@
         }
         camBobV += 3;
       }
-      window.addEventListener('keydown', (e) => {});
 
       function resize() {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
