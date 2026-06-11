@@ -45,6 +45,12 @@ The genome reshapes the walker's SKELETON through `mkAnatomy(dims)` in rover.js:
 
 **Locked contracts, held by construction:** dims absent = mapper absent = the locked bot byte-for-byte (harness-baked reference). The gait cadence (`Shalf`/`SFRAC`, the surface-view lock) is never touched -- the IK absorbs anatomy. The WELD's rest frame mirrors the live carry base anatomy-true (shoulder, hand, and segment lengths all mapped identically), so the carry read reproduces Mac's locked dial EXACTLY on every body: tip-vs-palm fwd/rise constant to 0.02 across the dim extremes, blade-vs-forearm angle constant to 0.002 rad. The detail layer's bot anchor windows remap through the same spine math, so studs and spikes seat correctly on stretched frames. Fist size stays locked (grip and weld precision).
 
+## Ship frames (rover.js mapper + morphbody genome)
+
+The genome reshapes the ship's AIRFRAME through `mkShipFrame(dims)` in rover.js, the anatomy mapper's sibling: the long axis stretches in zones (nose cone forward of 12.5, fixed mid, boat-tail aft of -14), widths band at the wing seam (fuselage width inside 3.4, wing span outside), height scales whole, and **sweep** is a fold-weighted shear applied as a final pass -- the wings visibly rake back as they deploy, and forward sweep is a legal roll. Six dims (`noseL tailL fusW fusH span sweep`); five families (KESTREL at zero jitter IS the locked ship; DART interceptor, MANTA flying wing, BARGE hauler, LANCE needle).
+
+**Locked contracts:** dims absent = mapper absent = the locked ship byte-for-byte (harness-baked 3-pose reference, including mid-fold). The fold choreography is untouched -- every dst target maps through the same frame, so the unfold stays coherent at any anatomy. The nozzle trio, wingtips, and gear pose refs ride the frame (and the sweep shear), so the editor's plumes, trails, and touchdown stay welded. Raw bell geometry (throat, lip, burn face, thrust rims) threads the mapper explicitly. Shared corners shear exactly once (the applyShape lesson, applied at birth this time).
+
 ## Design pass (2026-06-11)
 
 A loaded-seed contact sheet per family (extras + lift + EXOTIC detail budgets, 8 buggies + 5 bots) drove a defect catalog and root-cause fixes:
