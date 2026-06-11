@@ -4797,7 +4797,14 @@
             if (buggy.form !== 1) doMorph('down');
           },
           toNearestZone: () => {
-            const near = zonesNear(buggy.x, buggy.y, ZONE_CELL, SEED, null, 4);
+            const walk = (x, y) => {
+              const z = elevAt(x, y);
+              if (tempAmt > 0 && z < WATER_LVL + 2) return false;
+              const gx = elevAt(x + 6, y) - elevAt(x - 6, y);
+              const gy = elevAt(x, y + 6) - elevAt(x, y - 6);
+              return Math.hypot(gx, gy) < 10;
+            };
+            const near = zonesNear(buggy.x, buggy.y, ZONE_CELL, SEED, walk, 6);
             if (!near.length) return false;
             near.sort(
               (a, b) =>
@@ -4805,7 +4812,7 @@
                 (a.y - buggy.y) ** 2 -
                 ((b.x - buggy.x) ** 2 + (b.y - buggy.y) ** 2),
             );
-            const z = near[0];
+            const z = near[0]; // nearest WALKABLE zone (matches the seal's own filter)
             buggy.x = z.x;
             buggy.y = z.y;
             buggy.vx = 0;
