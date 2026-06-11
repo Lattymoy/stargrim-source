@@ -38,6 +38,13 @@
         letter-spacing: 0;
         font-weight: normal;
       }
+      #stageWrap {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #06080d;
+        padding: 6px 0 10px;
+      }
       #stage {
         width: 100%;
         aspect-ratio: 4/3;
@@ -150,7 +157,9 @@
   <body>
     <div id="wrap">
       <h1>BLIGHT EDITOR <small>— Stargrim enemy workbench</small></h1>
-      <canvas id="stage" width="560" height="420"></canvas>
+      <div id="stageWrap">
+        <canvas id="stage" width="560" height="420"></canvas>
+      </div>
 
       <div class="panel">
         <h2>KIND</h2>
