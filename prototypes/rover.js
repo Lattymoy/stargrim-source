@@ -1406,8 +1406,26 @@ export function buildWalker(C, pose) {
       C.frameD,
       C.frameD,
     );
-    otaper(hip, knee, L(1.1, 1.55, wLegs), L(1.3, 2.0, wLegs), L(1.05, 1.05, wLegs), L(1.25, 1.35, wLegs), C.frame, C.frameD); // thigh: thick at the hip, slims to the knee
-    otaper(knee, foot, L(1.2, 1.3, wLegs), L(1.5, 1.7, wLegs), L(1.2, 2.25, wLegs), L(1.5, 3.0, wLegs), C.gun, C.gunD); // greave: slim at the knee, FLARES down over the ankle
+    otaper(
+      hip,
+      knee,
+      L(1.1, 1.55, wLegs),
+      L(1.3, 2.0, wLegs),
+      L(1.05, 1.05, wLegs),
+      L(1.25, 1.35, wLegs),
+      C.frame,
+      C.frameD,
+    ); // thigh: thick at the hip, slims to the knee
+    otaper(
+      knee,
+      foot,
+      L(1.2, 1.3, wLegs),
+      L(1.5, 1.7, wLegs),
+      L(1.2, 2.25, wLegs),
+      L(1.5, 3.0, wLegs),
+      C.gun,
+      C.gunD,
+    ); // greave: slim at the knee, FLARES down over the ankle
     // knee cap: a real armour plate riding the joint, big enough to READ the bend
     box(
       knee[0] + 0.25,
@@ -1479,8 +1497,8 @@ export function buildWalker(C, pose) {
     [-12.8, -5.2, -4.6, 4.6, 1.7, 3.1],
     [-1.5, 1.5, -1.9, 1.9, 7.5 + bob, 8.9 + bob],
     wHull,
-    [0,0,0.45,0.45],
-    [0.05,0.05,0.12,0.12],
+    [0, 0, 0.45, 0.45],
+    [0.05, 0.05, 0.12, 0.12],
     C.hullT,
     C.hullT,
     C.hullB,
@@ -1681,7 +1699,14 @@ export function buildWalker(C, pose) {
     // cap plate: a second, steeper armor layer overlapping the pad's crown (layered read)
     partT(
       [2.9, 4.7, yF[0] + side * 0.06, yF[1] - side * 0.06, 3.55, 3.95],
-      [-1.2, 1.5, side > 0 ? yD[0] + 0.7 : yD[0] - 0.02, side > 0 ? yD[1] + 0.02 : yD[1] - 0.7, 14.1 + bob, 15.15 + bob],
+      [
+        -1.2,
+        1.5,
+        side > 0 ? yD[0] + 0.7 : yD[0] - 0.02,
+        side > 0 ? yD[1] + 0.02 : yD[1] - 0.7,
+        14.1 + bob,
+        15.15 + bob,
+      ],
       W(0.55, 0.88),
       side > 0 ? [0.35, 0.2, 0.15, 1.0] : [0.35, 0.2, 1.0, 0.15],
       side > 0 ? [0.1, 0.1, 0.05, 0.35] : [0.1, 0.1, 0.35, 0.05],
@@ -1693,7 +1718,14 @@ export function buildWalker(C, pose) {
     // edge blade: a thin canted trim plate riding the pad's outer face (blue accent)
     partT(
       [2.6, 5.0, side > 0 ? yF[1] - 0.18 : yF[0], side > 0 ? yF[1] : yF[0] + 0.18, 3.2, 3.9],
-      [-1.55, 1.85, side > 0 ? yD[1] - 0.12 : yD[0] - 0.32, side > 0 ? yD[1] + 0.32 : yD[0] + 0.12, 12.7 + bob, 14.45 + bob],
+      [
+        -1.55,
+        1.85,
+        side > 0 ? yD[1] - 0.12 : yD[0] - 0.32,
+        side > 0 ? yD[1] + 0.32 : yD[0] + 0.12,
+        12.7 + bob,
+        14.45 + bob,
+      ],
       W(0.52, 0.86),
       [0.85, 0.25, 0, 0],
       [0.1, 0.6, 0, 0],
@@ -1778,8 +1810,7 @@ export function buildWalker(C, pose) {
         : 0;
     const shD = [0.2, side * 4.2, 12.7 + bob + coil];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
-    const guardX =
-        (2.1 + (ST.guardX || 0) + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
+    const guardX = (2.1 + (ST.guardX || 0) + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
       guardZ =
         ((side > 0 ? 3.4 + (ST.lead || 0) : 2.6) +
           (ST.guardZ || 0) +
@@ -1838,25 +1869,30 @@ export function buildWalker(C, pose) {
       // the carry is MAC'S DIAL: pose.carry = { dir:[x,y,z], pos:[x,z] }
       // overrides orientation + hand placement live from the editor sliders
       // (y in dir is authored for the right side; pos keeps the side lane).
-      // Defaults: MAC'S LOCKED upright carry (eye-tuned 2026-06-10): blade UP
-      // beside the sword-arm shoulder, pitch 68 / yaw 30, hand at fwd 2.5 /
-      // height 7.5 -- the one-hand on-guard rest, tip skyward, never trailing
-      // behind. Breath sway + gait ride either way.
+      // Defaults: MAC'S LOCKED carry (eye-tuned 2026-06-11): low-forward
+      // blade, pitch 21 / yaw -9, hand at fwd 2.3 / height 7.7. Breath sway
+      // + gait ride either way.
       const cv = pose.carry;
-      const carry = [
-        (cv && cv.pos ? cv.pos[0] : 2.5) + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy,
-        side * 5.15,
-        (cv && cv.pos ? cv.pos[1] : 7.5) + breath * 0.5 - tuckA * 0.5,
-      ];
       const swayK = (ST.carrySway == null ? 1 : ST.carrySway) * rdy;
-      const cd0 = cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.3244, side * 0.1873, 0.9272];
-      // idle blade life: a slow conical drift of the tip (two incommensurate rates make a
-      // lazy figure-8 over ~9s) -- a held sword is never frozen; gone the instant a swing starts
-      const carryDir = NRM([
-        cd0[0] + Math.sin(idT * 0.83) * 0.02 * swayK,
-        cd0[1] + Math.cos(idT * 0.61 + 0.9) * 0.014 * swayK,
-        cd0[2] + Math.sin(idT * 0.47 + 2.1) * 0.008 * swayK,
-      ]);
+      // idle sword life: the figure-8 drift (two incommensurate rates over
+      // ~9s) rides the HAND TARGET, so the arm IK carries the sway and the
+      // blade stays rigid in the grip -- weapon + arm move as ONE. (Was a
+      // blade-direction wobble the forearm never followed.)
+      const carry = [
+        (cv && cv.pos ? cv.pos[0] : 2.3) +
+          sw * 0.25 +
+          Math.sin(idT * 1.15) * 0.14 * rdy +
+          Math.sin(idT * 0.83) * 0.26 * swayK,
+        side * 5.15 + Math.cos(idT * 0.61 + 0.9) * 0.18 * swayK,
+        (cv && cv.pos ? cv.pos[1] : 7.7) +
+          breath * 0.5 -
+          tuckA * 0.5 +
+          Math.sin(idT * 0.47 + 2.1) * 0.1 * swayK,
+      ];
+      const cd0 =
+        cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.9221, side * -0.146, 0.3584];
+      // rigid grip: the carry direction is the dial + choreography, never its own animation
+      const carryDir = NRM(cd0);
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
         // CHARGE TREMBLE: past full burn (the nova raise) the weapon hand
@@ -1914,7 +1950,16 @@ export function buildWalker(C, pose) {
       C.frameD,
       C.frameD,
     ); // shoulder pivot
-    otaper(sh, elb, L(1.0, 1.5, wArms), L(1.1, 1.8, wArms), L(1.0, 0.95, wArms), L(1.1, 1.1, wArms), C.frame, C.frameD); // upper arm: deltoid mass slimming into the elbow
+    otaper(
+      sh,
+      elb,
+      L(1.0, 1.5, wArms),
+      L(1.1, 1.8, wArms),
+      L(1.0, 0.95, wArms),
+      L(1.1, 1.1, wArms),
+      C.frame,
+      C.frameD,
+    ); // upper arm: deltoid mass slimming into the elbow
     box(
       elb[0] - 0.75,
       elb[0] + 0.85,
@@ -1925,7 +1970,16 @@ export function buildWalker(C, pose) {
       C.gunD,
       C.frameD,
     ); // elbow pad
-    otaper(elb, hand, L(1.2, 1.3, wArms), L(1.4, 1.6, wArms), L(1.2, 2.3, wArms), L(1.4, 2.95, wArms), C.gun, C.gunD); // gauntlet: slim at the elbow, BELLING over the wrist
+    otaper(
+      elb,
+      hand,
+      L(1.2, 1.3, wArms),
+      L(1.4, 1.6, wArms),
+      L(1.2, 2.3, wArms),
+      L(1.4, 2.95, wArms),
+      C.gun,
+      C.gunD,
+    ); // gauntlet: slim at the elbow, BELLING over the wrist
     if (bladeDir && wArms > 0.999) {
       // ── the GRIPPING HAND, modeled like an actual grip. The FIST belongs to
       // the ARM (its mass continues the forearm line); the BAR CROSSES it. The
@@ -2162,9 +2216,9 @@ export function buildWalker(C, pose) {
       // back seam: a dim emissive line down the spine's back -- edge-on from behind, the
       // sword never fully disappears
       const seamCol = [
-        ((edgeCol[0] * 0.42 + 28) + 0.5) | 0,
-        ((edgeCol[1] * 0.42 + 30) + 0.5) | 0,
-        ((edgeCol[2] * 0.42 + 34) + 0.5) | 0,
+        (edgeCol[0] * 0.42 + 28 + 0.5) | 0,
+        (edgeCol[1] * 0.42 + 30 + 0.5) | 0,
+        (edgeCol[2] * 0.42 + 34 + 0.5) | 0,
       ];
       obox(
         [b1[0] - ex * 0.92, b1[1], b1[2] - ez * 0.92],
@@ -2251,7 +2305,14 @@ export function buildWalker(C, pose) {
       // side vent slats on the right flank
       for (let vk = 0; vk < 3; vk++) {
         const v0 = at3(R3, 0.2 + vk * 0.75, 0.55);
-        obox([v0[0], v0[1] - 1.58, v0[2]], [v0[0] + 0.4, v0[1] - 1.58, v0[2]], 0.16, 1.3, C.frameD, C.frameD);
+        obox(
+          [v0[0], v0[1] - 1.58, v0[2]],
+          [v0[0] + 0.4, v0[1] - 1.58, v0[2]],
+          0.16,
+          1.3,
+          C.frameD,
+          C.frameD,
+        );
       }
       // the DRUM: a big rotary magazine slung on the LEFT flank
       {
@@ -2259,13 +2320,27 @@ export function buildWalker(C, pose) {
           d1 = at3(R3, 2.2, 0.1);
         obox([d0[0], d0[1] + 1.9, d0[2]], [d1[0], d1[1] + 1.9, d1[2]], 1.5, 2.3, C.gunD, C.frameD);
         const h0 = at3(R3, 1.3, 0.1);
-        obox([h0[0], h0[1] + 2.68, h0[2]], [h0[0] + 0.5, h0[1] + 2.68, h0[2]], 0.6, 0.9, C.hullB, C.hullD); // hub plate
+        obox(
+          [h0[0], h0[1] + 2.68, h0[2]],
+          [h0[0] + 0.5, h0[1] + 2.68, h0[2]],
+          0.6,
+          0.9,
+          C.hullB,
+          C.hullD,
+        ); // hub plate
       }
       // top rail + the reciprocating BOLT (thrown back on the shot, slammed home after)
       obox(at3(R3, -0.5, 1.55), at3(R3, 2.9, 1.55), 0.5, 0.4, C.frameD, C.frameD);
       {
         const bt = at3(R3, 2.1 - 1.4 * HB.bolt, 1.55);
-        obox(at3([bt[0], bt[1], bt[2]], -0.6), at3([bt[0], bt[1], bt[2]], 0.6), 1.05, 1.0, C.frame, C.frameD);
+        obox(
+          at3([bt[0], bt[1], bt[2]], -0.6),
+          at3([bt[0], bt[1], bt[2]], 0.6),
+          1.05,
+          1.0,
+          C.frame,
+          C.frameD,
+        );
       }
       // rear optic: an angular sight block with a glass face
       obox(at3(R3, -0.3, 2.2), at3(R3, 0.5, 2.2), 0.75, 0.7, C.gunD, C.frameD);
@@ -2273,7 +2348,14 @@ export function buildWalker(C, pose) {
       // the BORE: a thick jacketed barrel with heat-sleeve rib rings
       obox(at3(R3, 2.6, 0.35), at3(R3, 9.6, 0.35), 1.25, 1.5, C.frame, C.frameD);
       for (let rk = 0; rk < 3; rk++)
-        obox(at3(R3, 3.3 + rk * 1.5, 0.35), at3(R3, 3.9 + rk * 1.5, 0.35), 1.6, 1.9, C.gunD, C.frameD);
+        obox(
+          at3(R3, 3.3 + rk * 1.5, 0.35),
+          at3(R3, 3.9 + rk * 1.5, 0.35),
+          1.6,
+          1.9,
+          C.gunD,
+          C.frameD,
+        );
       // under-barrel FORE GRIP: a post + handle where the support hand holds
       obox(at3(R3, 2.8, -0.35), at3(R3, 2.8, -1.3), 0.6, 0.7, C.frameD, C.frameD);
       obox(at3(R3, 2.45, -1.45), at3(R3, 3.25, -1.45), 0.65, 0.75, C.gunD, C.frameD);
@@ -2898,8 +2980,30 @@ export function buildShip(C, pose) {
         C.frameD,
       ); // housing block
       if (wNoz > 0.5) {
-        xtaper(-17.0, -15.5, -1.45, 1.45, 2.05, 4.4, [0.1, 0.1, 0.05, 0.05], [-0.1, -0.1, -0.1, -0.1], C.gunD, C.frameD); // throat: widening aft
-        xtaper(-18.1, -16.9, -1.55, 1.55, 1.95, 4.5, [-0.4, -0.4, -0.35, -0.35], [0, 0, 0, 0], C.gunD, C.gunD); // the bell LIP: a true frustum flare
+        xtaper(
+          -17.0,
+          -15.5,
+          -1.45,
+          1.45,
+          2.05,
+          4.4,
+          [0.1, 0.1, 0.05, 0.05],
+          [-0.1, -0.1, -0.1, -0.1],
+          C.gunD,
+          C.frameD,
+        ); // throat: widening aft
+        xtaper(
+          -18.1,
+          -16.9,
+          -1.55,
+          1.55,
+          1.95,
+          4.5,
+          [-0.4, -0.4, -0.35, -0.35],
+          [0, 0, 0, 0],
+          C.gunD,
+          C.gunD,
+        ); // the bell LIP: a true frustum flare
         box(-18.25, -17.95, -1.55, 1.55, 1.95, 4.5, nozGlow, nozGlow); // the burning throat face
         // glowing rim ring around the lip under thrust
         if (thrust > 0.05) {

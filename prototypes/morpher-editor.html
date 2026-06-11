@@ -222,12 +222,12 @@
         <div class="grp">
           <div class="grp-h">VIEW</div>
           <div class="sl">
-            <label><span>HEADING</span><b id="vHead">210°</b></label>
-            <input id="sHead" type="range" min="0" max="360" value="210" />
+            <label><span>HEADING</span><b id="vHead">110°</b></label>
+            <input id="sHead" type="range" min="0" max="360" value="110" />
           </div>
           <div class="sl">
-            <label><span>ZOOM</span><b id="vZoom">4.0</b></label>
-            <input id="sZoom" type="range" min="20" max="70" value="40" />
+            <label><span>ZOOM</span><b id="vZoom">7.0</b></label>
+            <input id="sZoom" type="range" min="20" max="70" value="70" />
           </div>
           <div class="sl">
             <label><span>SUN</span><b id="vSun">50°</b></label>
@@ -237,24 +237,24 @@
         <div class="panel">
           <h3>STANCE</h3>
           <div class="sl">
-            <label><span>IDLE HAND FWD</span><b id="vStIX">0.0</b></label>
-            <input id="stIX" type="range" min="-20" max="20" value="0" />
+            <label><span>IDLE HAND FWD</span><b id="vStIX">1.3</b></label>
+            <input id="stIX" type="range" min="-20" max="20" value="13" />
           </div>
           <div class="sl">
-            <label><span>IDLE HAND HEIGHT</span><b id="vStIZ">0.0</b></label>
-            <input id="stIZ" type="range" min="-20" max="20" value="0" />
+            <label><span>IDLE HAND HEIGHT</span><b id="vStIZ">0.2</b></label>
+            <input id="stIZ" type="range" min="-20" max="20" value="2" />
           </div>
           <div class="sl">
-            <label><span>HAND SPREAD</span><b id="vStSp">0.0</b></label>
-            <input id="stSp" type="range" min="-15" max="15" value="0" />
+            <label><span>HAND SPREAD</span><b id="vStSp">0.7</b></label>
+            <input id="stSp" type="range" min="-15" max="15" value="7" />
           </div>
           <div class="sl">
-            <label><span>GUARD FWD</span><b id="vStGX">0.0</b></label>
-            <input id="stGX" type="range" min="-20" max="20" value="0" />
+            <label><span>GUARD FWD</span><b id="vStGX">0.2</b></label>
+            <input id="stGX" type="range" min="-20" max="20" value="2" />
           </div>
           <div class="sl">
-            <label><span>GUARD HEIGHT</span><b id="vStGZ">0.0</b></label>
-            <input id="stGZ" type="range" min="-20" max="20" value="0" />
+            <label><span>GUARD HEIGHT</span><b id="vStGZ">-2.0</b></label>
+            <input id="stGZ" type="range" min="-20" max="20" value="-20" />
           </div>
           <div class="sl">
             <label><span>LEAD HAND</span><b id="vStLd">0.0</b></label>
@@ -265,16 +265,16 @@
             <input id="stCr" type="range" min="0" max="15" value="0" />
           </div>
           <div class="sl">
-            <label><span>SHOULDER RIDE</span><b id="vStPR">1.0</b></label>
-            <input id="stPR" type="range" min="0" max="25" value="10" />
+            <label><span>SHOULDER RIDE</span><b id="vStPR">0.9</b></label>
+            <input id="stPR" type="range" min="0" max="25" value="9" />
           </div>
           <div class="sl">
-            <label><span>SWORD REST TWIST</span><b id="vStTw">-0.3</b></label>
-            <input id="stTw" type="range" min="-10" max="10" value="-3" />
+            <label><span>SWORD REST TWIST</span><b id="vStTw">0.0</b></label>
+            <input id="stTw" type="range" min="-10" max="10" value="0" />
           </div>
           <div class="sl">
-            <label><span>SWORD IDLE SWAY</span><b id="vStSw">1.0</b></label>
-            <input id="stSw" type="range" min="0" max="20" value="10" />
+            <label><span>SWORD IDLE SWAY</span><b id="vStSw">0.0</b></label>
+            <input id="stSw" type="range" min="0" max="20" value="0" />
           </div>
           <div class="row">
             <button id="psGuard">ON-GUARD</button>
@@ -331,19 +331,19 @@
           <div class="grp-h">GREATSWORD CARRY <small>bot + sword only</small></div>
           <div class="sl">
             <label><span>CARRY PITCH (blade up/down)</span><b id="vCp">58°</b></label>
-            <input id="sCp" type="range" min="-80" max="85" value="68" />
+            <input id="sCp" type="range" min="-80" max="85" value="21" />
           </div>
           <div class="sl">
             <label><span>CARRY YAW (fwd 0° / out 90° / back 180°)</span><b id="vCy">160°</b></label>
-            <input id="sCy" type="range" min="-180" max="180" value="30" />
+            <input id="sCy" type="range" min="-180" max="180" value="-9" />
           </div>
           <div class="sl">
             <label><span>HAND FWD/BACK</span><b id="vHx">1.6</b></label>
-            <input id="sHx" type="range" min="-30" max="60" value="25" />
+            <input id="sHx" type="range" min="-30" max="60" value="23" />
           </div>
           <div class="sl">
             <label><span>HAND HEIGHT</span><b id="vHz">7.2</b></label>
-            <input id="sHz" type="range" min="40" max="120" value="75" />
+            <input id="sHz" type="range" min="40" max="120" value="77" />
           </div>
         </div>
       </div>
@@ -398,8 +398,8 @@
         axis: 'bot', // which axis the scrubber edits ('bot' | 'ship')
         pinned: false, // scrubber holds the axis; MORPH/tabs release it
         speed: 0,
-        headingDeg: 210,
-        zoom: 4.0,
+        headingDeg: 110,
+        zoom: 7.0,
         sunDeg: 50,
         walkPh: 0,
         z: 0, // pad height (jump)
@@ -698,16 +698,16 @@
       $('sZoom').oninput = (e) => (st.zoom = +e.target.value / 10);
       // ── STANCE sliders -> pose.stance (live) + COPY TUNING ──
       st.stance = {
-        idleX: 0,
-        idleZ: 0,
-        spread: 0,
-        guardX: 0,
-        guardZ: 0,
+        idleX: 1.3,
+        idleZ: 0.2,
+        spread: 0.7,
+        guardX: 0.2,
+        guardZ: -2,
         lead: 0,
         crouch: 0,
-        padRide: 1,
-        restTwist: -0.3,
-        carrySway: 1,
+        padRide: 0.9,
+        restTwist: 0,
+        carrySway: 0,
         hbBore: 0,
         hbRearX: 0,
         hbRearZ: 0,
@@ -811,10 +811,10 @@
         else prompt('Copy stance tuning:', t);
       };
       $('sSun').oninput = (e) => (st.sunDeg = +e.target.value);
-      st.carryPitch = 68; // MAC'S LOCK (2026-06-10): the upright carry, eye-tuned
-      st.carryYaw = 30; // MAC'S LOCK: slight forward cant -- never trailing behind
-      st.handX = 2.5; // MAC'S LOCK
-      st.handZ = 7.5; // MAC'S LOCK
+      st.carryPitch = 21; // MAC'S LOCK (2026-06-11): low-forward carry, eye-tuned
+      st.carryYaw = -9; // MAC'S LOCK: slight inward cant
+      st.handX = 2.3; // MAC'S LOCK
+      st.handZ = 7.7; // MAC'S LOCK
       $('sCp').oninput = (e) => (st.carryPitch = +e.target.value);
       $('sCy').oninput = (e) => (st.carryYaw = +e.target.value);
       $('sHx').oninput = (e) => (st.handX = +e.target.value / 10);

@@ -364,16 +364,31 @@ for (let seq = 0; seq < 4; seq++) {
     return snap();
   };
   const idle = at(null);
-  // MAC'S LOCKED CARRY reads upright: the tip stands well ABOVE the palm with
-  // only a modest forward/lateral cant -- never trailing low behind
+  // MAC'S LOCKED CARRY (2026-06-11) reads low-forward: the tip rides well
+  // FORWARD of the palm with a moderate rise -- never drooping, never trailing
   const rise = idle.tip[2] - idle.palm[2];
-  assert(rise > 8, 'carry lock: blade tip stands well above the fist', `rise ${rise.toFixed(1)}`);
-  assert(
-    Math.abs(idle.tip[0] - idle.palm[0]) < rise * 0.6,
-    'carry lock: forward cant stays modest (upright, not a lean)',
-    `fwd ${(idle.tip[0] - idle.palm[0]).toFixed(1)} vs rise ${rise.toFixed(1)}`,
-  );
+  const fwd = idle.tip[0] - idle.palm[0];
+  assert(fwd > 10, 'carry lock: blade tip rides well forward of the fist', `fwd ${fwd.toFixed(1)}`);
+  assert(rise > 3, 'carry lock: the tip still rises, never droops', `rise ${rise.toFixed(1)}`);
   assert(idle.tip[0] >= idle.palm[0] - 1, 'carry lock: the blade never trails BEHIND the hand');
+  // the rendered idle blade agrees with the authored lock direction
+  {
+    const N0 = (v) => {
+      const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
+      return [v[0] / l, v[1] / l, v[2] / l];
+    };
+    const g = N0([
+      idle.tip[0] - idle.palm[0],
+      idle.tip[1] - idle.palm[1],
+      idle.tip[2] - idle.palm[2],
+    ]);
+    const lockDot = g[0] * 0.9221 + g[1] * -0.146 + g[2] * 0.3584;
+    assert(
+      lockDot > 0.99,
+      'carry lock: rendered idle blade matches the authored lock',
+      `dot ${lockDot.toFixed(4)}`,
+    );
+  }
   // the swing seam: t=0 with a live atk equals the idle carry exactly
   const seam = at({ seq: 1, t: 0 });
   const seamErr = Math.hypot(
@@ -407,7 +422,7 @@ for (let seq = 0; seq < 4; seq++) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
     return [v[0] / l, v[1] / l, v[2] / l];
   };
-  const CD = NRM3([0.3244, 0.1873, 0.9272]); // MIRROR the default carryDir, right side
+  const CD = NRM3([0.9221, -0.146, 0.3584]); // MIRROR the default carryDir, right side
   let minDot = 1;
   for (let i = 8; i <= 152; i++) {
     const t = i / 160;
