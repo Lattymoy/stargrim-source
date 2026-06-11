@@ -1655,7 +1655,11 @@
         };
         const liveFaces =
           st.mS > 0.03
-            ? buildShip(RC, shipP)
+            ? buildShip(
+                RC,
+                shipP,
+                st.proc && st.proc.body.ship ? st.proc.body.ship.dims : undefined,
+              )
             : st.m > 0.03
               ? buildWalker(
                   RC,
@@ -1791,7 +1795,15 @@
             ctx.strokeStyle = 'rgba(220,210,190,' + (0.55 * (1 - lt)).toFixed(2) + ')';
             ctx.lineWidth = 2.5 * (1 - lt) + 0.8;
             ctx.beginPath();
-            ctx.ellipse(st.landRing.x, st.landRing.y, (6 + 46 * lt) * (SC / 4), (6 + 46 * lt) * (SC / 4) * 0.4, 0, 0, 6.283);
+            ctx.ellipse(
+              st.landRing.x,
+              st.landRing.y,
+              (6 + 46 * lt) * (SC / 4),
+              (6 + 46 * lt) * (SC / 4) * 0.4,
+              0,
+              0,
+              6.283,
+            );
             ctx.stroke();
             ctx.restore();
           }
@@ -1810,12 +1822,16 @@
           if (atkFire > 0.8) jets.push(walkerPose.fists[1]); // full burn: the free fist vents too
           for (let ji = 0; ji < jets.length; ji++) {
             const [jx, jy] = projJ(jets[ji]);
-            const flick = 1 + Math.sin(tSec * 41 + ji * 2.7) * 0.16 + Math.sin(tSec * 67 + ji) * 0.09;
+            const flick =
+              1 + Math.sin(tSec * 41 + ji * 2.7) * 0.16 + Math.sin(tSec * 67 + ji) * 0.09;
             const len = (7 + 24 * atkFire) * (SC / 4) * flick;
             const wHalf = (1.5 + 1.9 * atkFire) * (SC / 4);
             const g = ctx.createLinearGradient(jx, jy, jx, jy + len);
             g.addColorStop(0, 'rgba(255,250,228,' + (0.85 * Math.min(1, atkFire)).toFixed(2) + ')');
-            g.addColorStop(0.35, 'rgba(255,196,92,' + (0.6 * Math.min(1, atkFire)).toFixed(2) + ')');
+            g.addColorStop(
+              0.35,
+              'rgba(255,196,92,' + (0.6 * Math.min(1, atkFire)).toFixed(2) + ')',
+            );
             g.addColorStop(1, 'rgba(255,120,30,0)');
             ctx.fillStyle = g;
             ctx.beginPath();

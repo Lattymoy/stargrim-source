@@ -339,6 +339,45 @@ export function rollBotBody(r, archetypeId, tier) {
   return { family, dims };
 }
 
+// ── SHIP BODY GENOME ─────────────────────────────────────────────────────────
+// Frame families: each authors a FLIGHT SILHOUETTE as dim centers for the
+// ship frame mapper in rover.js (nose / tail zone stretches, fuselage
+// width/height, wing span, fold-weighted sweep). KESTREL at zero jitter IS
+// the locked ship; the fold choreography is untouched by construction.
+export const SHIP_FAMILIES = ['KESTREL', 'DART', 'MANTA', 'BARGE', 'LANCE'];
+
+export function rollShipBody(r, archetypeId, tier) {
+  const fam =
+    {
+      VANGUARD: ['KESTREL', 'DART'],
+      DUNERUNNER: ['KESTREL', 'MANTA'],
+      RAZORWING: ['DART', 'LANCE'],
+      IRONCLAD: ['BARGE', 'KESTREL'],
+      SPECTRE: ['LANCE', 'DART'],
+      CORSAIR: ['BARGE', 'MANTA'],
+      AURELIAN: ['DART', 'KESTREL'],
+      TIDEBREAKER: ['MANTA', 'BARGE'],
+      EMBERWORN: ['BARGE', 'LANCE'],
+      NULLDRIFT: ['LANCE', 'MANTA'],
+    }[archetypeId] || SHIP_FAMILIES;
+  const family = pick(r, fam);
+  const CTR = {
+    KESTREL: { noseL: 1, tailL: 1, fusW: 1, fusH: 1, span: 1, sweep: 0 },
+    DART: { noseL: 1.4, tailL: 1.05, fusW: 0.88, fusH: 0.9, span: 0.82, sweep: 0.45 },
+    MANTA: { noseL: 0.78, tailL: 0.95, fusW: 1.08, fusH: 0.92, span: 1.32, sweep: 0.12 },
+    BARGE: { noseL: 0.85, tailL: 1.28, fusW: 1.18, fusH: 1.22, span: 0.86, sweep: -0.04 },
+    LANCE: { noseL: 1.45, tailL: 1.22, fusW: 0.85, fusH: 0.95, span: 0.95, sweep: 0.28 },
+  }[family];
+  const J = tier === 'EXOTIC' ? 0.1 : tier === 'ALIEN' ? 0.07 : 0.05;
+  const dims = {};
+  for (const k of Object.keys(CTR))
+    dims[k] =
+      k === 'sweep'
+        ? +(CTR[k] + rf(r, -J, J) * 0.6).toFixed(3)
+        : +(CTR[k] * rf(r, 1 - J, 1 + J)).toFixed(3);
+  return { family, dims };
+}
+
 // ── geometry primitives (MIRROR rover.js buildRover closure helpers) ────────
 function mkEmitter(faces) {
   let _wheelTag = null;

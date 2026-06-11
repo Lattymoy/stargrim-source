@@ -16,8 +16,9 @@ import {
   buildWalker,
   buildShip,
   walkerPose,
+  shipPose,
 } from '../../prototypes/rover.js';
-import { buildProcBuggy, BUGGY_FAMILIES } from '../../prototypes/morphbody.js';
+import { buildProcBuggy, BUGGY_FAMILIES, SHIP_FAMILIES } from '../../prototypes/morphbody.js';
 
 let pass = 0,
   fail = 0;
@@ -201,7 +202,7 @@ const isRGB = (c) =>
     const builders = {
       buggy: () => buildProcBuggy(C, sp),
       bot: () => buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0 }, sp.body.bot.dims),
-      ship: () => buildShip(C, { s: 1, t: 0, gear: 1, thrust: 0 }),
+      ship: () => buildShip(C, { s: 1, t: 0, gear: 1, thrust: 0 }, sp.body.ship.dims),
     };
     for (const form of ['buggy', 'bot', 'ship']) {
       for (const d of sp.details[form]) {
@@ -447,7 +448,61 @@ const isRGB = (c) =>
   }
 }
 
-// ── 14. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 14. SHIP FRAME: genome ships are deterministic, every family rolls,
+// the frame map is monotone, and the pose refs ride the frame
+{
+  const C = makePalette('ALLIANCE');
+  const seen = new Set();
+  let ok = true,
+    why = '';
+  for (let i = 0; i < 200 && ok; i++) {
+    const sp = generateMorphSpec((i * 2654435761 + 11) >>> 0);
+    seen.add(sp.body.ship.family);
+    const f1 = buildShip(C, { s: 1, t: 0, gear: 1, thrust: 0 }, sp.body.ship.dims);
+    const f2 = buildShip(
+      C,
+      { s: 1, t: 0, gear: 1, thrust: 0 },
+      generateMorphSpec((i * 2654435761 + 11) >>> 0).body.ship.dims,
+    );
+    if (JSON.stringify(f1) !== JSON.stringify(f2)) {
+      ok = false;
+      why = 'nondeterministic seed ' + i;
+    }
+  }
+  if (ok && seen.size !== SHIP_FAMILIES.length) {
+    ok = false;
+    why = 'families seen: ' + [...seen].join(',');
+  }
+  assert(ok, 'ship frame: 200 seeds deterministic, all families exercised', why);
+  const pose = { s: 1, t: 0, gear: 1, thrust: 0 };
+  const probe = (d) => {
+    buildShip(C, pose, d);
+    return { tip: shipPose.wingtips[0].slice(), noz: shipPose.nozzles[1].slice() };
+  };
+  const wide = probe({ span: 1.3 }),
+    slim = probe({ span: 0.8 });
+  assert(
+    Math.abs(wide.tip[1]) > Math.abs(slim.tip[1]) + 2,
+    'ship frame: span is monotone in wingtip reach',
+    `${wide.tip[1].toFixed(1)} vs ${slim.tip[1].toFixed(1)}`,
+  );
+  const longTail = probe({ tailL: 1.3 }),
+    shortTail = probe({ tailL: 0.85 });
+  assert(
+    longTail.noz[0] < shortTail.noz[0] - 1,
+    'ship frame: the nozzle trio rides the boat-tail stretch',
+    `${longTail.noz[0].toFixed(1)} vs ${shortTail.noz[0].toFixed(1)}`,
+  );
+  const swept = probe({ sweep: 0.5 }),
+    straight = probe({ sweep: 0 });
+  assert(
+    swept.tip[0] < straight.tip[0] - 2,
+    'ship frame: sweep shears the wingtip aft (pose ref rides the shear)',
+    `${swept.tip[0].toFixed(1)} vs ${straight.tip[0].toFixed(1)}`,
+  );
+}
+
+// ── 15. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

@@ -2801,6 +2801,38 @@ export function buildWalker(C, pose, dims) {
 // pose: { s (0 buggy .. 1 ship), t (sec), gear (0 up .. 1 down), thrust (0..1) }
 // shipPose: nozzle / wingtip / gear-pad anchors (model units, post-scale) for
 // the caller's plumes, nav lamps, and ground-contact logic.
+// ── SHIP FRAME (PROC genome hook): a per-zone remap of the ship's BODY
+// targets, the buildWalker anatomy mapper's sibling. The long axis
+// stretches in zones (nose cone / fixed mid / boat-tail), widths band at
+// the wing seam (fuselage vs span), height scales whole. Wing SWEEP is a
+// fold-weighted shear applied as a final pass. dims absent = mapper absent
+// = the locked ship byte-for-byte. All coordinates are PRE-K (the global
+// fold grow multiplies afterward, unchanged).
+export function mkShipFrame(d) {
+  const noseL = d.noseL || 1,
+    tailL = d.tailL || 1,
+    fusW = d.fusW || 1,
+    fusH = d.fusH || 1,
+    span = d.span || 1;
+  const xMap = (x) => (x > 12.5 ? 12.5 + (x - 12.5) * noseL : x < -14 ? -14 + (x + 14) * tailL : x);
+  const SEAM = 3.4;
+  const yMap = (y) => {
+    const a = Math.abs(y);
+    return a <= SEAM ? y * fusW : Math.sign(y) * (SEAM * fusW + (a - SEAM) * span);
+  };
+  const zMap = (z) => z * fusH;
+  return {
+    seam: SEAM * fusW,
+    sweep: d.sweep || 0,
+    x: xMap,
+    y: yMap,
+    z: zMap,
+    box(D) {
+      return [xMap(D[0]), xMap(D[1]), yMap(D[2]), yMap(D[3]), zMap(D[4]), zMap(D[5])];
+    },
+  };
+}
+
 export const shipPose = {
   nozzles: [
     [0, 0, 0],
@@ -2816,7 +2848,8 @@ export const shipPose = {
     [0, 0, 0],
   ],
 };
-export function buildShip(C, pose) {
+export function buildShip(C, pose, dims) {
+  const A = dims ? mkShipFrame(dims) : null;
   const faces = [];
   function face(pts, base, n) {
     faces.push({ p: pts, b: base, n, w: null });
@@ -2858,6 +2891,7 @@ export function buildShip(C, pose) {
     (L(a[2], b[2], t) + 0.5) | 0,
   ];
   function part(F, D, w, cF, cD, csF, csD) {
+    if (A) D = A.box(D);
     box(
       L(F[0], D[0], w),
       L(F[1], D[1], w),
@@ -2926,6 +2960,7 @@ export function buildShip(C, pose) {
     face([c[0], c[1], c[5], c[4]], side, [0, -1, 0.25]);
   }
   function partX(F, D, w, insA, insF, cF, cD, csF, csD) {
+    if (A) D = A.box(D);
     xtaper(
       L(F[0], D[0], w),
       L(F[1], D[1], w),
@@ -2940,6 +2975,7 @@ export function buildShip(C, pose) {
     );
   }
   function partT(F, D, w, insT, insB, cF, cD, csF, csD) {
+    if (A) D = A.box(D);
     tbox2(
       L(F[0], D[0], w),
       L(F[1], D[1], w),
@@ -3165,9 +3201,9 @@ export function buildShip(C, pose) {
       C.frameD,
     );
     shipPose.wingtips[side > 0 ? 0 : 1] = [
-      L(-0.5, -11.5, wWings),
-      sy(L(5.75, 12.85, wWings)),
-      L(2.3, 2.8, wWings),
+      L(-0.5, A ? A.x(-11.5) : -11.5, wWings),
+      sy(L(5.75, A ? A.y(12.85) : 12.85, wWings)),
+      L(2.3, A ? A.z(2.8) : 2.8, wWings),
     ];
 
     // REAR wheel -> outboard nacelle ring (swings up + back, spinning)
@@ -3198,8 +3234,8 @@ export function buildShip(C, pose) {
     }
 
     // MID wheel -> belly gear disc (folds flat; pose.gear drops it for touchdown)
-    const gz = L(2.7, 1.7, wGearM) - 1.1 * gear * wGearM;
-    const wm = LP([0, sy(6), 2.7], [1.5, sy(2.6), gz], wGearM);
+    const gz = L(2.7, A ? A.z(1.7) : 1.7, wGearM) - 1.1 * gear * wGearM;
+    const wm = LP([0, sy(6), 2.7], [1.5, sy(A ? A.y(2.6) : 2.6), gz], wGearM);
     wheelP(wm[0], wm[1], wm[2], L(2.7, 1.15, wGearM), L(1.35, 0.55, wGearM), wGearM * 5);
     shipPose.gear[side > 0 ? 0 : 1] = wm;
 
@@ -3240,7 +3276,7 @@ export function buildShip(C, pose) {
   const nozGlow = LC(C.gunD, C.light, Math.min(1, thrust * 1.4));
   for (let i = -1; i <= 1; i++) {
     const main = i === 0; // the CENTER is the MAIN BOOSTER: a real two-step bell
-    const ny = i * L(1.6, 2.85, wNoz);
+    const ny = i * L(1.6, A ? A.y(2.85) : 2.85, wNoz);
     if (main) {
       // housing -> throat -> flared lip: a proper engine bell, dominant at the tail
       part(
@@ -3254,38 +3290,56 @@ export function buildShip(C, pose) {
       ); // housing block
       if (wNoz > 0.5) {
         xtaper(
-          -17.0,
-          -15.5,
-          -1.45,
-          1.45,
-          2.05,
-          4.4,
+          A ? A.x(-17.0) : -17.0,
+          A ? A.x(-15.5) : -15.5,
+          A ? A.y(-1.45) : -1.45,
+          A ? A.y(1.45) : 1.45,
+          A ? A.z(2.05) : 2.05,
+          A ? A.z(4.4) : 4.4,
           [0.1, 0.1, 0.05, 0.05],
           [-0.1, -0.1, -0.1, -0.1],
           C.gunD,
           C.frameD,
         ); // throat: widening aft
         xtaper(
-          -18.1,
-          -16.9,
-          -1.55,
-          1.55,
-          1.95,
-          4.5,
+          A ? A.x(-18.1) : -18.1,
+          A ? A.x(-16.9) : -16.9,
+          A ? A.y(-1.55) : -1.55,
+          A ? A.y(1.55) : 1.55,
+          A ? A.z(1.95) : 1.95,
+          A ? A.z(4.5) : 4.5,
           [-0.4, -0.4, -0.35, -0.35],
           [0, 0, 0, 0],
           C.gunD,
           C.gunD,
         ); // the bell LIP: a true frustum flare
-        box(-18.25, -17.95, -1.55, 1.55, 1.95, 4.5, nozGlow, nozGlow); // the burning throat face
+        if (A)
+          box(
+            A.x(-18.25),
+            A.x(-17.95),
+            A.y(-1.55),
+            A.y(1.55),
+            A.z(1.95),
+            A.z(4.5),
+            nozGlow,
+            nozGlow,
+          );
+        else box(-18.25, -17.95, -1.55, 1.55, 1.95, 4.5, nozGlow, nozGlow); // the burning throat face
         // glowing rim ring around the lip under thrust
         if (thrust > 0.05) {
           const rim = LC(C.frameD, C.light, Math.min(1, thrust));
-          box(-18.2, -17.6, -2.05, 2.05, 1.5, 1.78, rim, rim);
-          box(-18.2, -17.6, -2.05, 2.05, 4.68, 4.96, rim, rim);
+          const rx0 = A ? A.x(-18.2) : -18.2,
+            rx1 = A ? A.x(-17.6) : -17.6,
+            ry = A ? A.y(2.05) : 2.05;
+          box(rx0, rx1, -ry, ry, A ? A.z(1.5) : 1.5, A ? A.z(1.78) : 1.78, rim, rim);
+          box(rx0, rx1, -ry, ry, A ? A.z(4.68) : 4.68, A ? A.z(4.96) : 4.96, rim, rim);
         }
       }
-      shipPose.nozzles[1] = [L(-12.9, -18.4, wNoz), 0, L(3.05, 3.2, wNoz)];
+      shipPose.nozzles[1] = [
+        L(-12.9, A ? A.x(-18.4) : -18.4, wNoz),
+        0,
+        L(3.05, A ? A.z(3.2) : 3.2, wNoz),
+      ];
     } else {
       // outboard pair: slim auxiliary nozzles flanking the main bell
       part(
@@ -3297,8 +3351,22 @@ export function buildShip(C, pose) {
         C.gunD,
         C.frameD,
       );
-      if (wNoz > 0.5) box(-16.3, -15.95, ny - 0.55, ny + 0.55, 2.7, 3.7, nozGlow, nozGlow);
-      shipPose.nozzles[i + 1] = [L(-12.9, -16.5, wNoz), ny, L(3.05, 3.2, wNoz)];
+      if (wNoz > 0.5)
+        box(
+          A ? A.x(-16.3) : -16.3,
+          A ? A.x(-15.95) : -15.95,
+          ny - 0.55,
+          ny + 0.55,
+          A ? A.z(2.7) : 2.7,
+          A ? A.z(3.7) : 3.7,
+          nozGlow,
+          nozGlow,
+        );
+      shipPose.nozzles[i + 1] = [
+        L(-12.9, A ? A.x(-16.5) : -16.5, wNoz),
+        ny,
+        L(3.05, A ? A.z(3.2) : 3.2, wNoz),
+      ];
     }
   }
 
@@ -3360,6 +3428,26 @@ export function buildShip(C, pose) {
   ); // comms panel folds flat
 
   // family scale law: the unfolded form is bigger than the folded mass
+  // ── WING SWEEP (PROC genome): a shear on everything outboard of the wing
+  // seam, fold-weighted so the sweep GROWS as the wings deploy. Each unique
+  // point shears exactly once (corner arrays are shared between faces). The
+  // wingtip pose refs ride the same shear so plumes and trails stay welded.
+  if (A && A.sweep) {
+    const sK = A.sweep * W(0.3, 0.9);
+    const seen = new Set();
+    for (const f of faces)
+      for (const p of f.p) {
+        if (seen.has(p)) continue;
+        seen.add(p);
+        const a = Math.abs(p[1]);
+        if (a > A.seam) p[0] -= sK * (a - A.seam);
+      }
+    for (const t of shipPose.wingtips) {
+      const a = Math.abs(t[1]);
+      if (a > A.seam) t[0] -= sK * (a - A.seam);
+    }
+  }
+
   const K = L(1, 1.18, W(0.05, 0.9));
   for (const f of faces) f.p = f.p.map((p) => [p[0] * K, p[1] * K, p[2] * K]);
   shipPose.nozzles = shipPose.nozzles.map((p) => [p[0] * K, p[1] * K, p[2] * K]);

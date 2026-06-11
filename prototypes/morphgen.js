@@ -362,7 +362,7 @@ function flameRamp(kind, r, hueSeed) {
   }
 }
 
-import { rollBuggyBody, rollBotBody } from './morphbody.js';
+import { rollBuggyBody, rollBotBody, rollShipBody } from './morphbody.js';
 import { mkAnatomy } from './rover.js';
 
 // ── the GENOME ───────────────────────────────────────────────────────────────
@@ -521,7 +521,7 @@ export function generateMorphSpec(seed, opts = {}) {
   const body = {
     buggy: rollBuggyBody(r, arch.id, tier),
     bot: rollBotBody(r, arch.id, tier),
-    ship: null,
+    ship: rollShipBody(r, arch.id, tier),
   };
 
   // ── callsign ──
