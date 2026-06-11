@@ -1299,6 +1299,9 @@ export function buildWalker(C, pose) {
   // (legs IK-bend automatically beneath it)
   // the bob IS the stride arc (peaks mid-flight, dips at each plant); at the bound it grows
   // into a real ballistic hop -- rounder (lower exponent) and much taller
+  // optional stance overrides (the editor's STANCE sliders): every field defaults to 0/1
+  const ST = pose.stance || {};
+  const padRide = ST.padRide == null ? 1 : ST.padRide; // shoulder-armour ride gain
   // heavy-bolt aim crouch: leveling the cannon BRACES the body down (knees bend via leg IK)
   const hbAimPre =
     pose.weapon === 'heavybolt' && pose.gun && pose.gun.aim ? Math.min(1, pose.gun.aim) : 0;
@@ -1307,7 +1310,8 @@ export function buildWalker(C, pose) {
     breath -
     0.75 * runW -
     atkDip -
-    hbAimPre * 0.55 * (1 - mov * 0.4);
+    hbAimPre * 0.55 * (1 - mov * 0.4) -
+    (ST.crouch || 0) * rdy;
   const lean = 0.8 * gm + 1.9 * runW; // walking lean -> full sprint attack angle
   // ── action-figure body mechanics ──
   // hips rotate toward the leading leg; shoulders COUNTER-rotate; the head stays composed.
@@ -1627,14 +1631,33 @@ export function buildWalker(C, pose) {
     );
 
   // ── PAULDRONS: the side skirts swing up into layered shoulder armour (clear of the chest) ──
+  // SHOULDER DRIVE: the armour ANIMATES with the arm -- it rides the gait swing and pump,
+  // lifts on the greatsword wind-up coil, and braces forward-down into the heavy bolt.
+  const padDrive = (side) => {
+    const pha = ph + (side > 0 ? Math.PI : 0) - 0.12; // mirrors the arms' phase exactly
+    const sw = Math.cos(pha) * (2.7 + 1.9 * runW) * gm;
+    const pump = Math.pow(Math.max(0, Math.sin(pha)), 0.65) * (1.6 + 0.9 * runW) * gm;
+    let dx = sw * 0.16,
+      dz = pump * 0.15;
+    if (ATK && pose.weapon === 'greatsword' && side > 0) {
+      dx += ATK.lunge * 0.22; // commits with the strike
+      dz += Math.max(0, -ATK.lunge) * 0.85; // and LIFTS on the loaded wind-up (the coil)
+    }
+    if (pose.weapon === 'heavybolt') {
+      dx += hbAimPre * (side > 0 ? 0.3 : 0.45); // both shoulders drive into the cannon
+      dz -= hbAimPre * 0.28; // and settle down onto the brace
+    }
+    return [dx * padRide, dz * padRide];
+  };
   const wPadIn = W(0.42, 0.74); // inner mounts lead, outer slabs follow: layered shoulder motion
   for (const side of [1, -1]) {
+    const [pdx, pdz] = padDrive(side);
     const yF = side > 0 ? [5.3, 5.75] : [-5.75, -5.3];
     const yD = side > 0 ? [3.7, 5.6] : [-5.6, -3.7];
     const yDi = side > 0 ? [3.4, 4.5] : [-4.5, -3.4];
     partT(
       [2.4, 5.2, yF[0], yF[1], 3.1, 4.0],
-      [-1.8, 2.1, yD[0], yD[1], 12.5 + bob, 14.8 + bob],
+      [-1.8 + pdx, 2.1 + pdx, yD[0], yD[1], 12.5 + bob + pdz, 14.8 + bob + pdz],
       W(0.5, 0.84),
       side > 0 ? [0.2, 0.2, 0.55, 0.05] : [0.2, 0.2, 0.05, 0.55],
       side > 0 ? [0.3, 0.3, 0.05, 0.7] : [0.3, 0.3, 0.7, 0.05],
@@ -1646,7 +1669,7 @@ export function buildWalker(C, pose) {
     // cap plate: a second, steeper armor layer overlapping the pad's crown (layered read)
     partT(
       [2.9, 4.7, yF[0] + side * 0.06, yF[1] - side * 0.06, 3.55, 3.95],
-      [-1.2, 1.5, side > 0 ? yD[0] + 0.7 : yD[0] - 0.02, side > 0 ? yD[1] + 0.02 : yD[1] - 0.7, 14.1 + bob, 15.15 + bob],
+      [-1.2 + pdx, 1.5 + pdx, side > 0 ? yD[0] + 0.7 : yD[0] - 0.02, side > 0 ? yD[1] + 0.02 : yD[1] - 0.7, 14.1 + bob + pdz, 15.15 + bob + pdz],
       W(0.55, 0.88),
       side > 0 ? [0.35, 0.2, 0.15, 1.0] : [0.35, 0.2, 1.0, 0.15],
       side > 0 ? [0.1, 0.1, 0.05, 0.35] : [0.1, 0.1, 0.35, 0.05],
@@ -1658,7 +1681,7 @@ export function buildWalker(C, pose) {
     // edge blade: a thin canted trim plate riding the pad's outer face (blue accent)
     partT(
       [2.6, 5.0, side > 0 ? yF[1] - 0.18 : yF[0], side > 0 ? yF[1] : yF[0] + 0.18, 3.2, 3.9],
-      [-1.55, 1.85, side > 0 ? yD[1] - 0.12 : yD[0] - 0.32, side > 0 ? yD[1] + 0.32 : yD[0] + 0.12, 12.7 + bob, 14.45 + bob],
+      [-1.55 + pdx, 1.85 + pdx, side > 0 ? yD[1] - 0.12 : yD[0] - 0.32, side > 0 ? yD[1] + 0.32 : yD[0] + 0.12, 12.7 + bob + pdz, 14.45 + bob + pdz],
       W(0.52, 0.86),
       [0.85, 0.25, 0, 0],
       [0.1, 0.6, 0, 0],
@@ -1737,12 +1760,21 @@ export function buildWalker(C, pose) {
         : 0;
     const shD = [0.2, side * 4.2, 12.7 + bob + coil];
     // idle guard: fists raised and forward, lead hand higher, micro-circling with the breath
-    const guardX = (2.1 + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
+    const guardX =
+        (2.1 + (ST.guardX || 0) + Math.sin(idT * 1.3 + side) * 0.16) * rdy,
       guardZ =
-        ((side > 0 ? 3.4 : 2.6) + Math.cos(idT * 1.1 + side * 0.7) * 0.13) * rdy + breath * 0.4;
+        ((side > 0 ? 3.4 + (ST.lead || 0) : 2.6) +
+          (ST.guardZ || 0) +
+          Math.cos(idT * 1.1 + side * 0.7) * 0.13) *
+          rdy +
+        breath * 0.4;
     // forward swing pulls slightly CROSS-BODY (follow-through), back-swing flares out
-    let handY = side * 4.45 - sw * 0.07 * side; // barely any cross-body drift: the swing tracks straight
-    let handD = [sw + guardX, handY, 7.8 + 1.1 * runW + pump - tuckA + guardZ]; // fists carried HIGH on bent elbows
+    let handY = side * (4.45 + (ST.spread || 0)) - sw * 0.07 * side; // barely any cross-body drift
+    let handD = [
+      sw + guardX + (ST.idleX || 0) * (1 - rdy),
+      handY,
+      7.8 + (ST.idleZ || 0) * (1 - rdy) + 1.1 * runW + pump - tuckA + guardZ,
+    ]; // fists carried HIGH on bent elbows
     if (airW > 0.001 && !HB) {
       // airborne: arms flare up and OUT for balance (higher on the ascent).
       // A held two-hander never flares: the grip is the grip.

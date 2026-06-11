@@ -234,6 +234,42 @@
             <input id="sSun" type="range" min="0" max="360" value="50" />
           </div>
         </div>
+        <div class="panel">
+          <h3>STANCE</h3>
+          <div class="sl">
+            <label><span>IDLE HAND FWD</span><b id="vStIX">0.0</b></label>
+            <input id="stIX" type="range" min="-20" max="20" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>IDLE HAND HEIGHT</span><b id="vStIZ">0.0</b></label>
+            <input id="stIZ" type="range" min="-20" max="20" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>HAND SPREAD</span><b id="vStSp">0.0</b></label>
+            <input id="stSp" type="range" min="-15" max="15" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>GUARD FWD</span><b id="vStGX">0.0</b></label>
+            <input id="stGX" type="range" min="-20" max="20" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>GUARD HEIGHT</span><b id="vStGZ">0.0</b></label>
+            <input id="stGZ" type="range" min="-20" max="20" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>LEAD HAND</span><b id="vStLd">0.0</b></label>
+            <input id="stLd" type="range" min="-15" max="15" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>COMBAT CROUCH</span><b id="vStCr">0.0</b></label>
+            <input id="stCr" type="range" min="0" max="15" value="0" />
+          </div>
+          <div class="sl">
+            <label><span>SHOULDER RIDE</span><b id="vStPR">1.0</b></label>
+            <input id="stPR" type="range" min="0" max="25" value="10" />
+          </div>
+          <div class="row"><button id="stCopy">COPY STANCE TUNING</button></div>
+        </div>
         <div class="grp" id="grpCarry">
           <div class="grp-h">GREATSWORD CARRY <small>bot + sword only</small></div>
           <div class="sl">
@@ -557,6 +593,29 @@
       $('sSpeed').oninput = (e) => (st.speed = +e.target.value);
       $('sHead').oninput = (e) => (st.headingDeg = +e.target.value);
       $('sZoom').oninput = (e) => (st.zoom = +e.target.value / 10);
+      // ── STANCE sliders -> pose.stance (live) + COPY TUNING ──
+      st.stance = { idleX: 0, idleZ: 0, spread: 0, guardX: 0, guardZ: 0, lead: 0, crouch: 0, padRide: 1 };
+      const stWire = (id, key, scale, vfmt) => {
+        $(id).oninput = (e) => {
+          st.stance[key] = +e.target.value * scale;
+          $('v' + id.charAt(0).toUpperCase() + id.slice(1)).textContent = vfmt(st.stance[key]);
+        };
+      };
+      const f1 = (v) => v.toFixed(1);
+      stWire('stIX', 'idleX', 0.1, f1);
+      stWire('stIZ', 'idleZ', 0.1, f1);
+      stWire('stSp', 'spread', 0.1, f1);
+      stWire('stGX', 'guardX', 0.1, f1);
+      stWire('stGZ', 'guardZ', 0.1, f1);
+      stWire('stLd', 'lead', 0.1, f1);
+      stWire('stCr', 'crouch', 0.1, f1);
+      stWire('stPR', 'padRide', 0.1, f1);
+      $('stCopy').onclick = () => {
+        const t = 'stance: ' + JSON.stringify(st.stance, null, 2).replace(/"/g, '');
+        if (navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(t).catch(() => prompt('Copy stance tuning:', t));
+        else prompt('Copy stance tuning:', t);
+      };
       $('sSun').oninput = (e) => (st.sunDeg = +e.target.value);
       st.carryPitch = 68; // MAC'S LOCK (2026-06-10): the upright carry, eye-tuned
       st.carryYaw = 30; // MAC'S LOCK: slight forward cant -- never trailing behind
@@ -608,6 +667,7 @@
         if (st.weapon && st.m > 0.5 && st.mS < 0.05) {
           p.weapon = st.weapon;
           if (st.atkAnim) p.atk = { seq: st.atkAnim.seq, t: st.atkAnim.t };
+          p.stance = st.stance; // live STANCE dials
           if (st.weapon === 'heavybolt') {
             p.gun = { aim: st.aimW };
             if (st.gunAnim) p.gun[st.gunAnim.mode === 1 ? 'lob' : 'fire'] = { t: st.gunAnim.t };
