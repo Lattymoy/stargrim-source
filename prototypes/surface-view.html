@@ -3081,6 +3081,15 @@
                 launched: 0, // > 0 while flying from a hit (pinball state)
                 hitCd: 0,
               });
+              // wave-spawn beacon over each enemy: red = telegraph attacker
+              // (the heavy hits to watch), amber = slime hopper.
+              spawnEventMarker(
+                ex,
+                ey,
+                tele ? '255,70,60' : '255,150,50',
+                tele ? 0.9 : 0.8,
+                tele ? 34 : 26,
+              );
             }
           }
         }
@@ -3299,6 +3308,8 @@
                   e.vy = (dy / d) * sp;
                   e.vz = 40;
                   e.hopCd = 0.55 + Math.random() * 0.4;
+                  // a hopper leaping IN from threat range gets a quick beacon
+                  if (d > 14 && d < 52) spawnEventMarker(e.x, e.y, '255,150,50', 0.5, 20);
                 }
               }
               if (d < ENEMY_R + 7 && e.hitCd <= 0 && smashFlash <= 0) {
