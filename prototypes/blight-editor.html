@@ -175,6 +175,13 @@
           <button id="aAggro">AGGRO</button>
           <button id="aHop">HOP</button>
         </div>
+        <h2>ATTACK (tap to play)</h2>
+        <div class="row">
+          <button id="atkLunge">LUNGE</button>
+          <button id="atkSlam">SLAM</button>
+          <button id="atkVolley">VOLLEY</button>
+          <button id="atkCharge">CHARGE</button>
+        </div>
       </div>
 
       <div class="panel">
@@ -220,16 +227,52 @@
           <input id="dKe" type="range" min="0" max="10" value="3" />
         </div>
         <div class="sl">
-          <label><span>SPIKES</span><b id="vSp">6</b></label>
-          <input id="dSp" type="range" min="0" max="10" value="6" />
+          <label><span>EYES</span><b id="vEn">1</b></label>
+          <input id="dEn" type="range" min="1" max="3" value="1" />
+        </div>
+        <h2 style="margin-top: 12px">PART A — back arc</h2>
+        <div class="row" id="rowA">
+          <button data-pt="none">NONE</button>
+          <button data-pt="spikes" class="on">SPIKES</button>
+          <button data-pt="horns">HORNS</button>
+          <button data-pt="fins">FINS</button>
+          <button data-pt="tendrils">TENDRILS</button>
+          <button data-pt="pods">PODS</button>
+          <button data-pt="plates">PLATES</button>
         </div>
         <div class="sl">
-          <label><span>SPIKE LENGTH</span><b id="vSL">6.0</b></label>
-          <input id="dSL" type="range" min="0" max="125" value="60" />
+          <label><span>A COUNT</span><b id="vAc">6</b></label>
+          <input id="dAc" type="range" min="0" max="10" value="6" />
         </div>
         <div class="sl">
-          <label><span>SPIKE DROOP</span><b id="vSD">0.5</b></label>
-          <input id="dSD" type="range" min="0" max="10" value="5" />
+          <label><span>A LENGTH</span><b id="vAl">6.0</b></label>
+          <input id="dAl" type="range" min="0" max="125" value="60" />
+        </div>
+        <div class="sl">
+          <label><span>A DROOP</span><b id="vAd">0.5</b></label>
+          <input id="dAd" type="range" min="0" max="10" value="5" />
+        </div>
+        <h2 style="margin-top: 12px">PART B — crown line</h2>
+        <div class="row" id="rowB">
+          <button data-pt="none">NONE</button>
+          <button data-pt="spikes">SPIKES</button>
+          <button data-pt="horns">HORNS</button>
+          <button data-pt="fins">FINS</button>
+          <button data-pt="tendrils">TENDRILS</button>
+          <button data-pt="pods" class="on">PODS</button>
+          <button data-pt="plates">PLATES</button>
+        </div>
+        <div class="sl">
+          <label><span>B COUNT</span><b id="vBc">3</b></label>
+          <input id="dBc" type="range" min="0" max="10" value="3" />
+        </div>
+        <div class="sl">
+          <label><span>B LENGTH</span><b id="vBl">2.6</b></label>
+          <input id="dBl" type="range" min="0" max="125" value="26" />
+        </div>
+        <div class="sl">
+          <label><span>B DROOP</span><b id="vBd">0.2</b></label>
+          <input id="dBd" type="range" min="0" max="10" value="2" />
         </div>
         <div class="sl">
           <label><span>EYE SIZE</span><b id="vEy">2.5</b></label>
@@ -248,6 +291,7 @@
           <input id="dLL" type="range" min="25" max="110" value="60" />
         </div>
         <button id="copyBtn">COPY BLIGHT TUNING</button>
+        <button id="randBtn" style="width: 100%; margin-top: 8px">RANDOMIZE SPECIES</button>
       </div>
     </div>
 
@@ -326,9 +370,24 @@
       wire('dBL', 'vBL', 0.1, (v) => v.toFixed(1), 'bodyL');
       wire('dCr', 'vCr', 0.1, (v) => v.toFixed(1), 'crown');
       wire('dKe', 'vKe', 0.1, (v) => v.toFixed(1), 'keel');
-      wire('dSp', 'vSp', 1, (v) => String(Math.round(v)), 'spikes');
-      wire('dSL', 'vSL', 0.1, (v) => v.toFixed(1), 'spikeLen');
-      wire('dSD', 'vSD', 0.1, (v) => v.toFixed(1), 'spikeDroop');
+      wire('dEn', 'vEn', 1, (v) => String(Math.round(v)), 'eyes');
+      wire('dAc', 'vAc', 1, (v) => String(Math.round(v)), 'aCount');
+      wire('dAl', 'vAl', 0.1, (v) => v.toFixed(1), 'aLen');
+      wire('dAd', 'vAd', 0.1, (v) => v.toFixed(1), 'aDroop');
+      wire('dBc', 'vBc', 1, (v) => String(Math.round(v)), 'bCount');
+      wire('dBl', 'vBl', 0.1, (v) => v.toFixed(1), 'bLen');
+      wire('dBd', 'vBd', 0.1, (v) => v.toFixed(1), 'bDroop');
+      // part-type rows
+      const wireTypeRow = (rowId, key) => {
+        const row = $(rowId);
+        for (const btn of row.querySelectorAll('button'))
+          btn.onclick = () => {
+            st.d[key] = btn.dataset.pt;
+            for (const b2 of row.querySelectorAll('button')) b2.classList.toggle('on', b2 === btn);
+          };
+      };
+      wireTypeRow('rowA', 'aType');
+      wireTypeRow('rowB', 'bType');
       wire('dEy', 'vEy', 0.1, (v) => v.toFixed(1), 'eyeSize');
       wire('dHo', 'vHo', 0.1, (v) => v.toFixed(1), 'hover');
       wire('dLg', 'vLg', 1, (v) => String(Math.round(v)), 'legs');
@@ -346,13 +405,23 @@
         set('dBL', 'vBL', Math.round(d.bodyL * 10), d.bodyL.toFixed(1));
         set('dCr', 'vCr', Math.round(d.crown * 10), d.crown.toFixed(1));
         set('dKe', 'vKe', Math.round(d.keel * 10), d.keel.toFixed(1));
-        set('dSp', 'vSp', Math.round(d.spikes), String(Math.round(d.spikes)));
-        set('dSL', 'vSL', Math.round(d.spikeLen * 10), d.spikeLen.toFixed(1));
-        set('dSD', 'vSD', Math.round(d.spikeDroop * 10), d.spikeDroop.toFixed(1));
+        set('dEn', 'vEn', Math.round(d.eyes || 1), String(Math.round(d.eyes || 1)));
+        set('dAc', 'vAc', Math.round(d.aCount), String(Math.round(d.aCount)));
+        set('dAl', 'vAl', Math.round(d.aLen * 10), d.aLen.toFixed(1));
+        set('dAd', 'vAd', Math.round(d.aDroop * 10), d.aDroop.toFixed(1));
+        set('dBc', 'vBc', Math.round(d.bCount), String(Math.round(d.bCount)));
+        set('dBl', 'vBl', Math.round(d.bLen * 10), d.bLen.toFixed(1));
+        set('dBd', 'vBd', Math.round(d.bDroop * 10), d.bDroop.toFixed(1));
         set('dEy', 'vEy', Math.round(d.eyeSize * 10), d.eyeSize.toFixed(1));
         set('dHo', 'vHo', Math.round(d.hover * 10), d.hover.toFixed(1));
         set('dLg', 'vLg', Math.round(d.legs), String(Math.round(d.legs)));
         set('dLL', 'vLL', Math.round(d.legLen * 10), d.legLen.toFixed(1));
+        for (const [rowId, key] of [
+          ['rowA', 'aType'],
+          ['rowB', 'bType'],
+        ])
+          for (const b2 of $(rowId).querySelectorAll('button'))
+            b2.classList.toggle('on', b2.dataset.pt === (st.d[key] || 'none'));
       };
 
       // ── kind presets ──
@@ -395,10 +464,58 @@
         animSync();
       };
 
+      // ── ATTACK PLAYER: tap plays one full move (honest windup) ──
+      st.atkAnim = null;
+      const playAtk = (type) => {
+        st.atkAnim = { type, t: 0, dur: type === 'charge' ? 1.9 : type === 'slam' ? 1.6 : 1.4 };
+      };
+      $('atkLunge').onclick = () => playAtk('lunge');
+      $('atkSlam').onclick = () => playAtk('slam');
+      $('atkVolley').onclick = () => playAtk('volley');
+      $('atkCharge').onclick = () => playAtk('charge');
+
+      // ── RANDOMIZE SPECIES: one tap rolls a coherent design ──
+      $('randBtn').onclick = () => {
+        const R = (a, b2) => a + Math.random() * (b2 - a);
+        const RI = (a, b2) => Math.round(R(a, b2));
+        const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+        const types = ['spikes', 'horns', 'fins', 'tendrils', 'pods', 'plates'];
+        const legged = Math.random() < 0.4;
+        st.d = Object.assign({}, DESIGN_DEFAULTS, {
+          size: R(0.7, 1.5),
+          bodyW: R(6, 12),
+          bodyH: R(5, 11),
+          bodyL: R(7, 14),
+          crown: R(0.2, 0.95),
+          keel: R(0, 0.6),
+          eyes: RI(1, 3),
+          eyeSize: R(1.6, 3.6),
+          hover: legged ? 0 : R(2, 5),
+          legs: legged ? pick([4, 6]) : 0,
+          legLen: R(4.5, 8),
+          aType: pick(types),
+          aCount: RI(2, 8),
+          aLen: R(3, 9),
+          aDroop: R(0, 0.8),
+          bType: Math.random() < 0.55 ? pick(types) : 'none',
+          bCount: RI(2, 5),
+          bLen: R(2, 6),
+          bDroop: R(0, 0.6),
+        });
+        syncSliders();
+      };
+
       // ── COPY contract ──
       $('copyBtn').onclick = () => {
         const lines = Object.entries(st.d)
-          .map(([k, v]) => '  ' + k + ': ' + (Number.isInteger(v) ? v : +v.toFixed(2)) + ',')
+          .map(
+            ([k, v]) =>
+              '  ' +
+              k +
+              ': ' +
+              (typeof v === 'string' ? "'" + v + "'" : Number.isInteger(v) ? v : +v.toFixed(2)) +
+              ',',
+          )
           .join('\n');
         const text = "blight: { kind: '" + st.kind + "',\n" + lines + '\n}';
         const fallback = () => window.prompt('Copy the Blight tuning:', text);
@@ -464,6 +581,10 @@
         if (st.mov > 0.02) st.phase += dt * (3.6 + st.mov * 2.2);
         if (st.hopOn) st.hop = (st.hop + dt / 0.95) % 1;
         else st.hop += (0 - st.hop) * Math.min(1, dt * 8);
+        if (st.atkAnim) {
+          st.atkAnim.t += dt / st.atkAnim.dur;
+          if (st.atkAnim.t >= 1) st.atkAnim = null;
+        }
 
         const W = stage.width,
           H = stage.height;
@@ -494,9 +615,14 @@
           hop: st.hop,
           d: st.d,
         };
+        if (st.atkAnim) pose.atk = { type: st.atkAnim.type, t: st.atkAnim.t };
         const faces = buildBlight(C, pose);
         const heading = (st.headingDeg * Math.PI) / 180;
-        const o = { heading, pitch: 0, roll: 0 };
+        const o = { heading, pitch: -blightPose.atkPitch, roll: 0 };
+        // the LUNGE: the body thrusts along its facing (model +x -> screen via rotate)
+        const lr = roverRotate(o, blightPose.atkLunge, 0, 0);
+        const lungeX = lr[0] * SC;
+        const lungeY = (lr[1] * T_CT - lr[2] * T_ST) * SC;
 
         // shadow: planted on the ground, sliding out with the body's lift
         const sunRad = (st.sunDeg * Math.PI) / 180;
@@ -518,7 +644,11 @@
         const offx = (-sunDir[0] / tEl) * lift * SC;
         const offy = (-sunDir[1] / tEl) * lift * SC * 0.5;
         ctx.globalAlpha = Math.max(0.18, 0.46 - lift * 0.03);
-        ctx.drawImage(shadowBuf, Math.round(W / 2 - sox + offx), Math.round(groundY + 1 - soy + offy));
+        ctx.drawImage(
+          shadowBuf,
+          Math.round(W / 2 - sox + offx + lungeX),
+          Math.round(groundY + 1 - soy + offy + lungeY),
+        );
         ctx.globalAlpha = 1;
 
         // the Blight
@@ -529,26 +659,52 @@
           bands: 4,
           anchorY: ANCHOR,
         });
-        ctx.drawImage(spriteBuf, Math.round(W / 2 - spriteBuf.width / 2), Math.round(groundY - ANCHOR));
+        ctx.drawImage(
+          spriteBuf,
+          Math.round(W / 2 - spriteBuf.width / 2 + lungeX),
+          Math.round(groundY - ANCHOR + lungeY),
+        );
 
-        // THE EYE GLOW: the kind identity, self-lit. An additive radial at the
-        // projected eye anchor; swells and runs hot with aggro.
+        // THE EYE GLOW: every eye self-lit in the kind color; swelling with aggro
+        // and a charge windup's gather; the CHARGE strike fires a discharge bolt.
         {
-          const r3 = roverRotate(o, blightPose.eye[0], blightPose.eye[1], blightPose.eye[2]);
-          const exS = W / 2 + r3[0] * SC;
-          const eyS = groundY + (r3[1] * T_CT - r3[2] * T_ST) * SC;
           const eg = C.eye;
-          const rad = (st.d.eyeSize * st.d.size * 1.1 + st.aggro * 1.6) * SC * 0.42;
-          const g2 = ctx.createRadialGradient(exS, eyS, 0, exS, eyS, rad);
-          g2.addColorStop(0, `rgba(${eg[0]},${eg[1]},${eg[2]},${(0.5 + 0.4 * st.aggro).toFixed(2)})`);
-          g2.addColorStop(0.45, `rgba(${eg[0]},${eg[1]},${eg[2]},${(0.18 + 0.2 * st.aggro).toFixed(2)})`);
-          g2.addColorStop(1, `rgba(${eg[0]},${eg[1]},${eg[2]},0)`);
+          const eb = blightPose.eyeBoost || 0;
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = g2;
-          ctx.beginPath();
-          ctx.arc(exS, eyS, rad, 0, 6.283);
-          ctx.fill();
+          for (const ep of blightPose.eyeList) {
+            const r3 = roverRotate(o, ep[0], ep[1], ep[2]);
+            const exS = W / 2 + r3[0] * SC + lungeX;
+            const eyS = groundY + (r3[1] * T_CT - r3[2] * T_ST) * SC + lungeY;
+            const rad = (st.d.eyeSize * st.d.size * 1.1 + st.aggro * 1.6 + eb * 1.8) * SC * 0.42;
+            const a0 = Math.min(1, 0.5 + 0.4 * st.aggro + 0.35 * eb);
+            const g2 = ctx.createRadialGradient(exS, eyS, 0, exS, eyS, rad);
+            g2.addColorStop(0, `rgba(${eg[0]},${eg[1]},${eg[2]},${a0.toFixed(2)})`);
+            g2.addColorStop(0.45, `rgba(${eg[0]},${eg[1]},${eg[2]},${(a0 * 0.4).toFixed(2)})`);
+            g2.addColorStop(1, `rgba(${eg[0]},${eg[1]},${eg[2]},0)`);
+            ctx.fillStyle = g2;
+            ctx.beginPath();
+            ctx.arc(exS, eyS, rad, 0, 6.283);
+            ctx.fill();
+            // the DISCHARGE: a hot bolt streaks out along the facing
+            const dis = blightPose.discharge || 0;
+            if (dis > 0.03) {
+              const dirR = roverRotate(o, 1, 0, 0);
+              const dxS = dirR[0],
+                dyS = dirR[1] * T_CT - dirR[2] * T_ST;
+              const len = (16 + 44 * dis) * (SC / 4);
+              const grad = ctx.createLinearGradient(exS, eyS, exS + dxS * len, eyS + dyS * len);
+              grad.addColorStop(0, `rgba(255,255,255,${(0.9 * dis).toFixed(2)})`);
+              grad.addColorStop(0.3, `rgba(${eg[0]},${eg[1]},${eg[2]},${(0.7 * dis).toFixed(2)})`);
+              grad.addColorStop(1, `rgba(${eg[0]},${eg[1]},${eg[2]},0)`);
+              ctx.strokeStyle = grad;
+              ctx.lineWidth = 2.2 + 3.5 * dis;
+              ctx.beginPath();
+              ctx.moveTo(exS, eyS);
+              ctx.lineTo(exS + dxS * len, eyS + dyS * len);
+              ctx.stroke();
+            }
+          }
           ctx.restore();
         }
         // aggro: the eye casts light on the ground
