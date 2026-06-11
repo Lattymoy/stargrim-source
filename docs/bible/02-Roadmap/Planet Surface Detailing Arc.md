@@ -384,6 +384,12 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **HEAVY BOLT redesign (giant cannon)**: ~13.5-unit gun -- recoil RAM (telescopes with the
+  shot), chest-class faceted receiver + vents, left-flank drum, top rail + 1.4-throw bolt,
+  rear optic, ribbed jacketed bore to 9.6, under-barrel fore grip, flaring brake; muzzle at
+  11.1. Stance: aim crouch -0.55 via hbAimPre in bob, carry back-lean / aim fore-brace via
+  HB.bodyPitch trim, rec 0.8, rock x1.5, lunge x1.25 (scaled at HB sampling -- GUN_TRACKS
+  untouched). Grips inside the planar-IK reach budget. Editor review at heading 355, zoom 10.
 - **Angular torso/shoulders (Mac: complex angular patterns)**: chest = 5-piece faceted
   composition (keel + 2 angled pectoral plates + collar crest + waist wedge); pauldrons =
   layered armor (pad + steep cap plate + canted blue edge blade). Cap plates tightened after
