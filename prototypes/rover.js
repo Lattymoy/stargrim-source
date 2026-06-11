@@ -2229,29 +2229,27 @@ export function buildWalker(C, pose) {
       );
       walkerPose.fists[0] = palmC; // the plume anchor rides the true hand
       gripC = gripP;
-    } else if (wArms > 0.999) {
-      // the fist continues the forearm's line through the wrist joint
+    } else {
+      // the fist, CONTINUOUS through the morph (audit fix 2026-06-11): it was a keyed
+      // world-aligned block that SNAPPED to a wrist-aligned box the instant wArms crossed
+      // 0.999 (a one-frame 5-unit pop at m~0.845). Now one oriented box whose direction
+      // blends from the keyed downward read into the forearm's line over the window's last
+      // 3% -- the fist visibly swivels and LOCKS into the wrist as the arm finishes.
       let fdx = hand[0] - elb[0],
         fdy = hand[1] - elb[1],
         fdz = hand[2] - elb[2];
       const fdl = Math.hypot(fdx, fdy, fdz) || 1e-4;
+      const bk = Math.max(0, Math.min(1, (wArms - 0.97) / 0.03)); // 0 keyed -> 1 wrist-locked
+      let dx2 = (fdx / fdl) * bk,
+        dy2 = (fdy / fdl) * bk,
+        dz2 = (fdz / fdl) * bk - (1 - bk);
+      const dl2 = Math.hypot(dx2, dy2, dz2) || 1e-4;
       const fEnd = [
-        hand[0] + (fdx / fdl) * 1.9,
-        hand[1] + (fdy / fdl) * 1.9,
-        hand[2] + (fdz / fdl) * 1.9,
+        hand[0] + (dx2 / dl2) * 1.9,
+        hand[1] + (dy2 / dl2) * 1.9,
+        hand[2] + (dz2 / dl2) * 1.9,
       ];
-      obox(hand, fEnd, 2.05, 2.15, C.gunD, C.frameD); // heavy fist, wrist-aligned
-    } else {
-      box(
-        hand[0] - 1.05,
-        hand[0] + 1.15,
-        hand[1] - 1.15,
-        hand[1] + 1.15,
-        hand[2] - 1.8,
-        hand[2] + 0.1,
-        C.gunD,
-        C.frameD,
-      ); // heavy fist
+      obox(hand, fEnd, 2.05 + 0.25 * (1 - bk), 2.15 + 0.05 * (1 - bk), C.gunD, C.frameD); // heavy fist
     }
     // ── PLASMA GREATSWORD: one-handed, immense mechanical power. A dark
     // industrial spine with a live plasma channel down the cutting edge; the
