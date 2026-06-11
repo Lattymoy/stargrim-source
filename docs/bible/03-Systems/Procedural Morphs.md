@@ -1,6 +1,8 @@
 # Procedural Morphs
 
-**Status:** LIVE in the morpher editor (2026-06-11). **Files:** `prototypes/morphgen.js` (the genome engine), `prototypes/morpher-editor.html` (PROC GENOME panel), `prototypes/rover.js` (2-line plasma hook), `test-harness/tests/morphgen.test.mjs` (14, in `test:fast`). **Gallery:** `public/visual-changes/proc-morphs/`.
+**Pillar:** this system serves Pillar 3 of [[Game Vision]] — morphs are the main gameplay mechanic; procedural planets and procedural morphs are the same idea on two axes. The genome is how every machine in the world gets a body.
+
+**Status:** LIVE in the morpher editor (2026-06-11). **Files:** `prototypes/morphgen.js` (the genome engine: palette / fx / details / shape / anchor windows), `prototypes/morphbody.js` (the body layer: buggy chassis + bot anatomy genomes), `prototypes/morpher-editor.html` (PROC GENOME panel), `prototypes/rover.js` (plasma hook + the `mkAnatomy` mapper and its threading), `test-harness/tests/morphgen.test.mjs` (21, in `test:fast`). **Gallery:** `public/visual-changes/proc-morphs/`.
 
 One seed = one machine identity expressed across all three Morpher forms (Ground Vehicle / Bot / Spaceship). The genome carries a shared palette, an effects block, an archetype family, a rarity tier, a silhouette, a per-form detail loadout, and a callsign. `generateMorphSpec(seed, {tier?, archetype?})` is a pure function: the same seed is the same machine forever, shareable as a number.
 
@@ -42,6 +44,16 @@ The genome builds the machine itself, not a dressed copy of the locked one. Eigh
 The genome reshapes the walker's SKELETON through `mkAnatomy(dims)` in rover.js: spine zones stretch independently (legs / pelvis / chest / head), widths scale per band (hips / chest / shoulders), and nine dims (`legL legT hipW torsoH chestW shoW armL armT headS`) thread the hip joint, IK segment lengths, member tapers, the shoulder anchor, and the weld's rest frame. Five families (WARDEN at zero jitter IS the locked bot; JUGGERNAUT, STALKER, SCOUT, BULWARK) set dim centers the seed jitters around, tier-widened.
 
 **Locked contracts, held by construction:** dims absent = mapper absent = the locked bot byte-for-byte (harness-baked reference). The gait cadence (`Shalf`/`SFRAC`, the surface-view lock) is never touched -- the IK absorbs anatomy. The WELD's rest frame mirrors the live carry base anatomy-true (shoulder, hand, and segment lengths all mapped identically), so the carry read reproduces Mac's locked dial EXACTLY on every body: tip-vs-palm fwd/rise constant to 0.02 across the dim extremes, blade-vs-forearm angle constant to 0.002 rad. The detail layer's bot anchor windows remap through the same spine math, so studs and spikes seat correctly on stretched frames. Fist size stays locked (grip and weld precision).
+
+## Design pass (2026-06-11)
+
+A loaded-seed contact sheet per family (extras + lift + EXOTIC detail budgets, 8 buggies + 5 bots) drove a defect catalog and root-cause fixes:
+
+- **Standing details never plant on canopy glass.** Seats now carry their face color; masts, stacks, banners, light bars, and emblems filter through `solidSeats` (palette glass is reference-shared, so identity is the honest test). A mast through a bubble pod reads broken; now it cannot happen by construction.
+- **The light bar is a cab accessory, never a wing.** Hull-top plates on proc bodies are huge, so the seat-lip clamp alone let the bar grow into a full-width plank. Absolute cap 2.4 half-width alongside the seat and window clamps.
+- **Spoiler wing absolute cap** (3.4 half-width) as prophylaxis against huge rear windows rolling huge wings.
+- **Deck emblems read as livery**: the bar runs along the seat plate's long axis at 2.2:1 where the plate allows; on squarish plates it settles as a power-core panel, which reads intentional at sprite scale.
+- **Verdicts, not just fixes:** the lift read on big rubber (wheel tops above the belly swallowing the gap) is physics-honest monster-truck stance — kept. The bots survived the pass clean; the anatomy-aware anchor windows from stage 4 did their job under every family's dims.
 
 ## Editor (PROC GENOME panel)
 
