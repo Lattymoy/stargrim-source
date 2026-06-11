@@ -387,9 +387,6 @@ squash pulse + dust ring at the crossover; fully reversible).
 - **HB tuning kit**: 8 dials (AIM+auto, rear fwd/height, fore dist/drop, crouch depth, lean,
   KICK = rec+rock+lunge as one) -> ST.hbForeD/hbForeDrop/hbCrouchK/hbLean/hbKick + aimHold.
   COPY emits aimHold. Defaults = current; fore dials clamp via the IK stretch cap.
-- **HB tuning kit**: 8 dials (aim pin + AUTO, rearX/Z, foreD/drop, crouchK, lean, KICK
-  scaling rec+rock+lunge) -> ST.hb* fields; presets sync; COPY emits aimHold. Past-reach
-  grip values clamp via the IK stretch cap.
 - **Editor orbit + pinch**: 1-finger drag = heading (0.45 deg/px), 2-finger pinch = zoom
   (clamp 2-7), sliders/labels sync; complements the combat stick via the st.combat gate.
   touch-action none on the stage; setPointerCapture guarded for synthetic pointers.
