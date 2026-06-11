@@ -840,7 +840,7 @@
       let arena = null; // the live sealed arena { x, y, radius, key, sealT }
       const enemies = []; // { x, y, vx, vy, heading, walkPh, hp, hitT, dead, deadT }
       const ENEMY_HP = 60;
-      const ENEMY_R = 10; // body radius for contact + separation (chunky targets)
+      const ENEMY_R = 6; // body radius for contact + separation
       const enemyBuf = document.createElement('canvas'); // shared blit target
       enemyBuf.width = 48;
       enemyBuf.height = 42;
@@ -2811,7 +2811,7 @@
         // ease (no cut); they release the moment the arena lifts.
         const combatCam = arena ? 1 : 0;
         combatCamW += (combatCam - combatCamW) * Math.min(1, dt * 3.2);
-        zTgtV *= 1 + 0.32 * combatCamW; // ~+32% zoom in the fight
+        zTgtV *= 1 + 0.12 * combatCamW; // a gentle push-in (the bigger arena stays roomy)
         ZV += (zTgtV - ZV) * Math.min(1, dt * 2.5);
         camTilt += ((arena ? TILT_COMBAT : TILT_EXPLORE) - camTilt) * Math.min(1, dt * 3.2);
         T_CT = Math.cos(camTilt);
@@ -3400,7 +3400,7 @@
                 if (e.dead || e.launched > 0) continue;
                 const ex = e.x - buggy.x,
                   ey = e.y - buggy.y;
-                if (!inStrikeCone(ex, ey, w.range + ENEMY_R, combatFace, w.arc)) continue;
+                if (!inStrikeCone(ex, ey, w.range, combatFace, w.arc)) continue;
                 e.hp -= w.dmg;
                 e.hitT = 0.18;
                 hitAny = true;

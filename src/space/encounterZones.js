@@ -115,8 +115,8 @@ export function confineToArena(px, py, cx, cy, radius, pad = 1.2) {
 // ── tunables (exported so the scene + harness share one source of truth) ──
 export const ZONE_CHANCE = 0.18; // fraction of cells that hold a zone
 export const CELL_JITTER = 0.7; // how far the centre wanders inside its cell
-export const ZONE_R_MIN = 70;
-export const ZONE_R_MAX = 120;
+export const ZONE_R_MIN = 130;
+export const ZONE_R_MAX = 200;
 export const ZONE_WAVE_MIN = 3;
 export const ZONE_WAVE_MAX = 7;
 
