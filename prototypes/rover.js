@@ -1299,11 +1299,15 @@ export function buildWalker(C, pose) {
   // (legs IK-bend automatically beneath it)
   // the bob IS the stride arc (peaks mid-flight, dips at each plant); at the bound it grows
   // into a real ballistic hop -- rounder (lower exponent) and much taller
+  // heavy-bolt aim crouch: leveling the cannon BRACES the body down (knees bend via leg IK)
+  const hbAimPre =
+    pose.weapon === 'heavybolt' && pose.gun && pose.gun.aim ? Math.min(1, pose.gun.aim) : 0;
   const bob =
     Math.pow(Math.abs(Math.sin(ph)), 1.5 - 0.5 * runW) * 0.95 * gm * (1 + 1.4 * runW) +
     breath -
     0.75 * runW -
-    atkDip;
+    atkDip -
+    hbAimPre * 0.55 * (1 - mov * 0.4);
   const lean = 0.8 * gm + 1.9 * runW; // walking lean -> full sprint attack angle
   // ── action-figure body mechanics ──
   // hips rotate toward the leading leg; shoulders COUNTER-rotate; the head stays composed.
@@ -1688,21 +1692,30 @@ export function buildWalker(C, pose) {
     const aim = G.aim == null ? 0 : Math.max(0, Math.min(1, G.aim));
     const bore = -0.62 + 0.62 * aim + (F ? F.pitch : 0); // low ready -> level (+ the cycle's climb)
     const ad = [Math.cos(bore), 0, Math.sin(bore)];
-    const rec = (F ? F.recoil : 0) * 0.55;
+    // a GIANT cannon: heavier recoil drive, and the mass reads in the whole body --
+    // counterweight back-lean at the low carry, a braced forward lean at full aim
+    const rec = (F ? F.recoil : 0) * 0.8;
     const rear = [
-      1.7 + 0.7 * aim - ad[0] * rec + breath * 0.08,
-      2.0,
-      10.4 + 0.5 * aim - ad[2] * rec + breath * 0.22,
+      1.55 + 0.55 * aim - ad[0] * rec + breath * 0.08,
+      1.8,
+      9.9 + 0.9 * aim - ad[2] * rec + breath * 0.22,
     ];
-    const fore = [rear[0] + ad[0] * 2.6, 0.6, rear[2] + ad[2] * 2.6];
+    const up0 = [-ad[2], 0, ad[0]];
+    // support hand on the UNDER-BARREL fore grip (down off the bore: the classic heavy hold)
+    const fore = [
+      rear[0] + ad[0] * 2.8 + up0[0] * -0.7,
+      0.55,
+      rear[2] + ad[2] * 2.8 + up0[2] * -0.7,
+    ];
     HB = {
       ad,
       rear,
       fore,
+      rec,
       bolt: F ? F.bolt : 0,
       glow: F ? F.glow : 0.12, // the pilot simmer at rest
-      bodyPitch: F ? F.bodyPitch : 0,
-      lunge: F ? F.lunge : 0,
+      bodyPitch: (F ? F.bodyPitch * 1.5 : 0) + 0.04 * (1 - aim) - 0.045 * aim,
+      lunge: F ? F.lunge * 1.25 : 0,
     };
   }
   // ── ARMS: IK elbows (bend back), slim upper arm, OVERSIZED forearm, heavy fist ──
@@ -2072,39 +2085,61 @@ export function buildWalker(C, pose) {
         p2[1],
         p2[2] + ad[2] * k + up[2] * (uk || 0),
       ];
-      // stock pad: back into the shoulder pocket
-      obox(at3(R3, -1.35, 0.35), at3(R3, -0.45, 0.3), 1.5, 1.95, C.frameD, C.frameD);
-      // receiver: the heavy heart of the cannon
-      obox(at3(R3, -0.45, 0.25), at3(R3, 1.9, 0.25), 1.65, 2.15, C.gun, C.gunD);
-      // ammo drum: slung on the right flank of the receiver
-      {
-        const d0 = at3(R3, 0.45, -0.2),
-          d1 = at3(R3, 1.65, -0.2);
-        obox(
-          [d0[0], d0[1] + 1.35, d0[2]],
-          [d1[0], d1[1] + 1.35, d1[2]],
-          1.15,
-          1.6,
-          C.gunD,
-          C.frameD,
-        );
+      // ══ THE GIANT MECHANICAL BOLT GUN (Mac: not a wittle wifle) ══
+      // ~13.5 units stock-to-muzzle on a 16.5-tall bot: a cannon, not a rifle. Massive
+      // shoulder pad fed by a HYDRAULIC RECOIL RAM that visibly compresses on the shot, a
+      // chest-class faceted receiver with side vents and a big flank DRUM, a ribbed heat
+      // jacket over the bore, a flaring muzzle brake, the reciprocating bolt on a top rail,
+      // an under-barrel fore grip the support hand actually holds, and a rear optic.
+      // shoulder pad: massive, planted in the pocket
+      obox(at3(R3, -2.3, 0.35), at3(R3, -1.5, 0.3), 2.0, 2.6, C.frameD, C.frameD);
+      // recoil ram: the outer sleeve COMPRESSES with the shot (rec drives it home)
+      obox(at3(R3, -1.5, 0.32), at3(R3, -0.2, 0.32), 0.55, 0.6, C.gunD, C.frameD); // inner rod
+      otaper(
+        at3(R3, -1.5, 0.32),
+        at3(R3, -0.7 - 0.4 * HB.rec, 0.32),
+        0.95,
+        1.0,
+        0.8,
+        0.85,
+        C.frame,
+        C.frameD,
+      ); // outer sleeve (telescopes)
+      // receiver: the heavy heart (chest-class block + a faceted top cowl)
+      obox(at3(R3, -0.7, 0.2), at3(R3, 2.6, 0.2), 2.45, 3.05, C.gun, C.gunD);
+      otaper(at3(R3, -0.4, 1.75), at3(R3, 2.3, 1.75), 2.0, 1.6, 1.4, 1.1, C.gunD, C.frameD); // cowl
+      // side vent slats on the right flank
+      for (let vk = 0; vk < 3; vk++) {
+        const v0 = at3(R3, 0.2 + vk * 0.75, 0.55);
+        obox([v0[0], v0[1] - 1.58, v0[2]], [v0[0] + 0.4, v0[1] - 1.58, v0[2]], 0.16, 1.3, C.frameD, C.frameD);
       }
-      // the bolt block: thrown back along the top rail with the shot
+      // the DRUM: a big rotary magazine slung on the LEFT flank
       {
-        const bt = at3(R3, 1.45 - 0.95 * HB.bolt, 1.25);
-        obox(
-          at3([bt[0], bt[1], bt[2]], -0.45),
-          at3([bt[0], bt[1], bt[2]], 0.45),
-          0.7,
-          0.7,
-          C.frame,
-          C.frameD,
-        );
+        const d0 = at3(R3, 0.6, 0.1),
+          d1 = at3(R3, 2.2, 0.1);
+        obox([d0[0], d0[1] + 1.9, d0[2]], [d1[0], d1[1] + 1.9, d1[2]], 1.5, 2.3, C.gunD, C.frameD);
+        const h0 = at3(R3, 1.3, 0.1);
+        obox([h0[0], h0[1] + 2.68, h0[2]], [h0[0] + 0.5, h0[1] + 2.68, h0[2]], 0.6, 0.9, C.hullB, C.hullD); // hub plate
       }
-      // barrel: thick bore, a heat sleeve, the muzzle brake
-      obox(at3(R3, 1.9, 0.32), at3(R3, 6.3, 0.32), 0.92, 1.1, C.frame, C.frameD);
-      obox(at3(R3, 2.1, 0.32), at3(R3, 3.6, 0.32), 1.22, 1.42, C.gunD, C.frameD);
-      obox(at3(R3, 6.3, 0.32), at3(R3, 7.15, 0.32), 1.28, 1.5, C.gun, C.gunD);
+      // top rail + the reciprocating BOLT (thrown back on the shot, slammed home after)
+      obox(at3(R3, -0.5, 1.55), at3(R3, 2.9, 1.55), 0.5, 0.4, C.frameD, C.frameD);
+      {
+        const bt = at3(R3, 2.1 - 1.4 * HB.bolt, 1.55);
+        obox(at3([bt[0], bt[1], bt[2]], -0.6), at3([bt[0], bt[1], bt[2]], 0.6), 1.05, 1.0, C.frame, C.frameD);
+      }
+      // rear optic: an angular sight block with a glass face
+      obox(at3(R3, -0.3, 2.2), at3(R3, 0.5, 2.2), 0.75, 0.7, C.gunD, C.frameD);
+      obox(at3(R3, 0.42, 2.2), at3(R3, 0.52, 2.2), 0.5, 0.45, C.glass, C.glass);
+      // the BORE: a thick jacketed barrel with heat-sleeve rib rings
+      obox(at3(R3, 2.6, 0.35), at3(R3, 9.6, 0.35), 1.25, 1.5, C.frame, C.frameD);
+      for (let rk = 0; rk < 3; rk++)
+        obox(at3(R3, 3.3 + rk * 1.5, 0.35), at3(R3, 3.9 + rk * 1.5, 0.35), 1.6, 1.9, C.gunD, C.frameD);
+      // under-barrel FORE GRIP: a post + handle where the support hand holds
+      obox(at3(R3, 2.8, -0.35), at3(R3, 2.8, -1.3), 0.6, 0.7, C.frameD, C.frameD);
+      obox(at3(R3, 2.45, -1.45), at3(R3, 3.25, -1.45), 0.65, 0.75, C.gunD, C.frameD);
+      // MUZZLE BRAKE: a flaring compensator over a dark slotted core
+      otaper(at3(R3, 9.6, 0.35), at3(R3, 10.9, 0.35), 1.3, 1.55, 2.0, 2.35, C.gun, C.gunD);
+      obox(at3(R3, 10.3, 0.35), at3(R3, 11.0, 0.35), 0.85, 0.95, C.frameD, C.frameD);
       // the muzzle vent: simmers at rest, burns through a cycle's glow
       {
         const g = Math.max(0, Math.min(1.5, HB.glow));
@@ -2116,11 +2151,11 @@ export function buildWalker(C, pose) {
           (AMB[1] + (AMB_HOT[1] - AMB[1]) * k + 0.5) | 0,
           (AMB[2] + (AMB_HOT[2] - AMB[2]) * k + 0.5) | 0,
         ];
-        if (g > 0.04) obox(at3(R3, 6.55, 0.32), at3(R3, 7.0, 0.32), 0.6, 0.7, vc, vc);
+        if (g > 0.04) obox(at3(R3, 10.35, 0.35), at3(R3, 10.85, 0.35), 0.95, 1.05, vc, vc);
         walkerPose.gunGlow = g;
       }
-      walkerPose.muzzle = at3(R3, 7.2, 0.32);
-      walkerPose.gunRear = at3(R3, 0.9, 0.25);
+      walkerPose.muzzle = at3(R3, 11.1, 0.35);
+      walkerPose.gunRear = at3(R3, 1.2, 0.2);
     }
     if (side > 0) {
       // body-dynamics exports for the renderer: the chest pitch into the cut
