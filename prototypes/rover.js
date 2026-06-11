@@ -1357,7 +1357,7 @@ export function buildWalker(C, pose) {
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
     // wider hip spacing: real daylight between the legs from any angle
-    const hipD = [0, side * 2.2, 8.0 + bob];
+    const hipD = [0, side * 1.95, 8.0 + bob]; // a tad narrower (Mac's call)
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
     // ── RECTIFIED GAIT: no foot sliding, ever ──
     // During STANCE (62% of the cycle) the foot sweeps backward LINEARLY -- paired with the
@@ -1380,7 +1380,7 @@ export function buildWalker(C, pose) {
       footX = Shalf * (2 * u - 1); // swing: return forward
       lift = Math.pow(Math.sin(u * Math.PI), 0.8) * (3.0 + 1.7 * runW) * gm; // arc of lift, quick up
     }
-    const footD = [footX + 0.3 + stanceX, side * 3.0, 0.55 + lift];
+    const footD = [footX + 0.3 + stanceX, side * 2.6, 0.55 + lift]; // a tad narrower (Mac's call)
     if (airW > 0.001) {
       // ascent: knees tucked high; descent: legs extend down, feet reaching for the landing
       footD[0] = L(footD[0], -0.9 * tuck + 0.5 * reach, airW);
