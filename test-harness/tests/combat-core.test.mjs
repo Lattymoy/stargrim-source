@@ -17,6 +17,7 @@ import {
   GREATSWORD_COMBO,
   HEAVYBOLT_COMBO,
   comboAnim,
+  comboCycle,
   strikesInWindow,
   inStrikeCone,
   bounceInArena,
@@ -35,83 +36,128 @@ function assert(cond, name, detail = '') {
   }
 }
 
-// ── 1. comboAnim continuity ──
+// ── 1. the combo contract + comboAnim continuity ──
 for (const def of [GREATSWORD_COMBO, HEAVYBOLT_COMBO]) {
-  // windows tile the whole cycle with no gap or overlap
-  let tiled = true;
-  let prevEnd = 0;
-  for (const w of def.windows) {
-    if (Math.abs(w.t0 - prevEnd) > 1e-9) tiled = false;
-    prevEnd = w.t1;
-  }
-  if (Math.abs(prevEnd - def.cycle) > 1e-9) tiled = false;
-  assert(tiled, `combo: windows tile [0,cycle] with no gaps`);
+  // structural contract: positive per-step durations, interior strike
+  // instants, sane gap-close strides, a non-negative rest, real grace
+  assert(
+    def.steps.every((w) => w.dur > 0 && w.strikeAt > 0 && w.strikeAt < 1),
+    'combo: every step has a positive duration and an interior strike instant',
+  );
+  assert(
+    def.steps.every((w) => Number.isFinite(w.stepIn) && w.stepIn >= 0 && w.stepIn <= 20),
+    'combo: gap-close strides are finite and bounded',
+  );
+  assert(def.rest >= 0 && def.grace > 0, 'combo: rest beat + grace window are sane');
+  const cyc = comboCycle(def);
+  assert(
+    Math.abs(cyc - (def.steps.reduce((a, w) => a + w.dur, 0) + def.rest)) < 1e-9,
+    'combo: the cycle is exactly the steps plus the rest beat',
+  );
 
-  // progress is monotonic 0..1 inside each window; never NaN; seq is valid
+  // the steps walk cumulatively: just before each join the outgoing step is
+  // at ~1; just after, the next step is at ~0 -- no gap, no overlap, no jump
+  let joins = true;
+  let acc = 0;
+  for (let i = 0; i < def.steps.length; i++) {
+    const before = comboAnim(def, acc + def.steps[i].dur - 1e-6);
+    const after = comboAnim(def, acc + def.steps[i].dur + 1e-6);
+    if (before.seq !== def.steps[i].seq || before.at < 0.999) joins = false;
+    if (i + 1 < def.steps.length) {
+      if (after.seq !== def.steps[i + 1].seq || after.at > 0.001) joins = false;
+    } else if (def.rest > 0 && !after.idle) joins = false; // the rest beat follows the finisher
+    acc += def.steps[i].dur;
+  }
+  assert(joins, 'combo: steps join seamlessly and the rest beat follows the finisher');
+
+  // progress stays in [0,1], finite, on a valid seq, and idle appears ONLY
+  // inside the rest gap -- across two full loops
   let ok = true;
-  for (let i = 0; i <= 600; i++) {
-    const t = (i / 600) * def.cycle * 2; // two cycles, exercise the wrap
+  const stepsEnd = cyc - def.rest;
+  for (let i = 0; i <= 800; i++) {
+    const t = (i / 800) * cyc * 2;
     const a = comboAnim(def, t);
-    if (!(a.at >= -1e-9 && a.at <= 1 + 1e-9)) ok = false;
-    if (!Number.isFinite(a.at)) ok = false;
-    if (def.windows.findIndex((w) => w.seq === a.seq) < 0) ok = false;
+    if (!(a.at >= -1e-9 && a.at <= 1 + 1e-9) || !Number.isFinite(a.at)) ok = false;
+    if (def.steps.findIndex((w) => w.seq === a.seq) < 0) ok = false;
+    const inRest = ((t % cyc) + cyc) % cyc >= stepsEnd - 1e-9;
+    if (
+      def.rest > 1e-9 &&
+      a.idle !== inRest &&
+      Math.abs((((t % cyc) + cyc) % cyc) - stepsEnd) > 1e-6
+    )
+      ok = false;
   }
-  assert(ok, `combo: anim progress stays in [0,1] across the wrap`);
+  assert(ok, 'combo: progress bounded + idle reported exactly in the rest gap, across the loop');
 
-  // negative / zero time is handled (clamps into cycle 0, no throw)
   const a0 = comboAnim(def, 0);
-  assert(a0 && a0.at >= 0, `combo: t=0 resolves cleanly`);
+  assert(a0 && a0.at >= 0 && !a0.idle, 'combo: t=0 resolves cleanly into the first step');
 }
 
-// ── 2. strikesInWindow firing ──
+// ── 2. strikesInWindow firing + anim alignment ──
 {
   const def = GREATSWORD_COMBO;
-  // sweeping one full cycle in fine steps fires every window exactly once
+  const cyc = comboCycle(def);
+  // sweeping one full loop in fine increments fires every step exactly once
   const counts = new Map();
   let prev = 0;
   const N = 5000;
   for (let i = 1; i <= N; i++) {
-    const cur = (i / N) * def.cycle;
+    const cur = (i / N) * cyc;
     for (const w of strikesInWindow(def, prev, cur))
       counts.set(w.seq, (counts.get(w.seq) || 0) + 1);
     prev = cur;
   }
   let eachOnce = true;
-  for (const w of def.windows) if ((counts.get(w.seq) || 0) !== 1) eachOnce = false;
-  assert(
-    eachOnce,
-    'strikes: each window fires exactly once per cycle',
-    JSON.stringify([...counts]),
-  );
+  for (const w of def.steps) if ((counts.get(w.seq) || 0) !== 1) eachOnce = false;
+  assert(eachOnce, 'strikes: each step fires exactly once per loop', JSON.stringify([...counts]));
 
-  // across TWO cycles, each fires twice (the wrap keeps the string looping)
+  // across TWO loops, each fires twice (held ground keeps the string going)
   const c2 = new Map();
   prev = 0;
   for (let i = 1; i <= N; i++) {
-    const cur = (i / N) * def.cycle * 2;
+    const cur = (i / N) * cyc * 2;
     for (const w of strikesInWindow(def, prev, cur)) c2.set(w.seq, (c2.get(w.seq) || 0) + 1);
     prev = cur;
   }
   let eachTwice = true;
-  for (const w of def.windows) if ((c2.get(w.seq) || 0) !== 2) eachTwice = false;
-  assert(eachTwice, 'strikes: the string loops -- each fires twice over two cycles');
+  for (const w of def.steps) if ((c2.get(w.seq) || 0) !== 2) eachTwice = false;
+  assert(eachTwice, 'strikes: the string loops -- each step fires twice over two loops');
 
-  // a frame where the clock does NOT advance (prev==cur, the move-reset case)
-  // fires nothing -- moving cancels the combo
-  assert(
-    strikesInWindow(def, 0.5, 0.5).length === 0,
-    'strikes: a stalled clock fires nothing (move cancels)',
-  );
-  assert(
-    strikesInWindow(def, 0.9, 0.4).length === 0,
-    'strikes: a reset clock (curT<prevT) fires nothing',
-  );
+  // a stalled clock (prev==cur) and a reset clock fire nothing
+  assert(strikesInWindow(def, 0.5, 0.5).length === 0, 'strikes: a stalled clock fires nothing');
+  assert(strikesInWindow(def, 0.9, 0.4).length === 0, 'strikes: a reset clock fires nothing');
 
-  // the finisher is the heavy beat and carries the big launch
-  const fin = def.windows.find((w) => w.heavy);
-  assert(fin && fin.knock >= 200, 'strikes: the finisher carries a launch impulse (the smash)');
+  // ANIM <-> STRIKE LOCK: at each step's absolute strike instant, comboAnim
+  // must report THAT step active at exactly strikeAt -- the impact frame the
+  // scene resolves damage on is the frame the swing animation crosses the
+  // target. (The old contract could drift these apart via the windups offset.)
+  let aligned = true;
+  let base = 0;
+  for (const w of def.steps) {
+    const ct = base + w.dur * w.strikeAt;
+    const a = comboAnim(def, ct);
+    if (a.seq !== w.seq || Math.abs(a.at - w.strikeAt) > 1e-6) aligned = false;
+    base += w.dur;
+  }
+  assert(aligned, 'strikes: damage instants sit exactly on the swing animation impact frames');
+
+  // strike instants are strictly ordered through the string
+  let ordered = true;
+  let lastCt = -1;
+  base = 0;
+  for (const w of def.steps) {
+    const ct = base + w.dur * w.strikeAt;
+    if (ct <= lastCt) ordered = false;
+    lastCt = ct;
+    base += w.dur;
+  }
+  assert(ordered, 'strikes: the string lands in order');
+
+  // the finisher is the LAST beat, is heavy, and out-launches every light
+  const fin = def.steps[def.steps.length - 1];
+  assert(fin.heavy && fin.knock >= 200, 'strikes: the finisher is the heavy launching beat');
   assert(
-    def.windows.filter((w) => !w.heavy).every((w) => w.knock < fin.knock),
+    def.steps.filter((w) => !w.heavy).every((w) => w.knock < fin.knock),
     'strikes: light beats launch far less than the finisher',
   );
 }

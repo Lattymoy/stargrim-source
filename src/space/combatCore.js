@@ -15,101 +15,125 @@
 //     bleeding energy) -- the namesake feel
 // The scene owns the live fight (enemy list, the player, spawning, the camera).
 
-// A weapon combo is an ordered set of WINDOWS within a looping cycle (seconds).
-// Each window plays one swing animation (seq) over [t0,t1) and deals its damage
-// at the swing's `contact` fraction. The cycle wraps: hold position and the
-// string repeats, exactly like Smash/Grow's continuous auto-combo.
-//   seq:     which buildWalker attack track plays
-//   contact: 0..1 fraction of the window where the hit lands (the swing's
-//            impact frame -- mirrors the bench STRIKE_AT)
-//   dmg / range / knock: the strike's bite, reach, and launch impulse
-//   arc:     half-angle (radians) of the strike's forward cone (Infinity = ring)
-//   heavy:   the finisher -- big launch, the pinball beat
+// A weapon combo is an ordered STRING of steps. Each step is one full swing
+// with ITS OWN duration -- pacing is per hit (a fast opener, a violent slow
+// finisher), not a uniform cycle. After the last step a REST beat holds the
+// carry stance, then the string loops: hold your ground and the bot keeps
+// swinging, exactly Smash/Grow's continuous auto-combo.
+//   seq      which buildWalker attack track plays
+//   dur      the step's duration in seconds
+//   strikeAt 0..1 fraction of the step where the blade crosses the target
+//            (the impact frame -- MUST sit on the track's contact snap)
+//   dmg / range / knock / arc / heavy -- the strike's bite, reach, launch,
+//            cone half-angle, and whether this is the launching finisher
+//   stepIn   world units of REAL forward stride toward the target through
+//            the wind-up: the gap-closer. Knockback used to push the target
+//            out of the next hit's reach -- the combo defeated itself; the
+//            stride is what lets a string CONNECT.
+// `grace` is combo persistence: the string survives this long with no
+// target in reach (a hopper mid-arc) instead of hard-resetting -- the old
+// one-empty-frame reset was why the finisher never fired in play.
 export const GREATSWORD_COMBO = {
-  cycle: 1.5,
-  windups: 0.12, // a beat of commitment before the first hit (you can't insta-swing)
-  windows: [
+  steps: [
+    // RISING CUT: the fast opener -- a committed low-back load, then up-through
     {
       seq: 0,
-      t0: 0.0,
-      t1: 0.45,
-      contact: 0.48,
+      dur: 0.46,
+      strikeAt: 0.52,
       dmg: 16,
-      range: 26,
-      knock: 70,
-      arc: 1.4,
+      range: 30,
+      knock: 95,
+      arc: 1.5,
       heavy: false,
+      stepIn: 10,
     },
+    // BOOSTER AERIAL CUT: leap + descending sweep, the widest light arc
     {
       seq: 1,
-      t0: 0.45,
-      t1: 0.9,
-      contact: 0.45,
-      dmg: 16,
-      range: 26,
-      knock: 84,
-      arc: 1.9,
+      dur: 0.52,
+      strikeAt: 0.5,
+      dmg: 18,
+      range: 32,
+      knock: 115,
+      arc: 2.0,
       heavy: false,
+      stepIn: 14,
     },
+    // BOOSTER SLAM: the launching finisher -- rocket up, hang, CRASH through
     {
       seq: 2,
-      t0: 0.9,
-      t1: 1.5,
-      contact: 0.55,
-      dmg: 34,
-      range: 30,
-      knock: 260,
-      arc: 2.7,
+      dur: 0.8,
+      strikeAt: 0.55,
+      dmg: 32,
+      range: 36,
+      knock: 290,
+      arc: 2.8,
       heavy: true,
+      stepIn: 6,
     },
   ],
+  rest: 0.3, // the settle beat after the slam before the string may loop
+  grace: 0.5, // target-gap persistence -- bridges a full hopper hop-arc
 };
 
 // The heavy-bolt "combo" is really a slow firing cadence: one heavy shot per
-// cycle, a long forward cone, a big single-target launch (the slug punts).
+// loop, a long forward cone, a big single-target launch (the slug punts).
 export const HEAVYBOLT_COMBO = {
-  cycle: 1.15,
-  windups: 0.16,
-  windows: [
+  steps: [
     {
       seq: 0,
-      t0: 0.0,
-      t1: 1.15,
-      contact: 0.16,
+      dur: 1.15,
+      strikeAt: 0.16,
       dmg: 30,
       range: 80,
       knock: 150,
       arc: 0.5,
       heavy: true,
+      stepIn: 0,
     },
   ],
+  rest: 0,
+  grace: 0.3,
 };
 
-// The active window + the swing's 0..1 progress at combo-time t (wrapped).
-// Drives the player's buildWalker atk channels so the real animation plays.
-export function comboAnim(def, t) {
-  const cyc = def.cycle;
-  const tt = ((t % cyc) + cyc) % cyc;
-  for (const w of def.windows)
-    if (tt >= w.t0 && tt < w.t1) return { seq: w.seq, at: (tt - w.t0) / (w.t1 - w.t0), window: w };
-  const last = def.windows[def.windows.length - 1];
-  return { seq: last.seq, at: 1, window: last };
+// One full loop of the string: every step plus the rest beat.
+export function comboCycle(def) {
+  let c = def.rest;
+  for (const w of def.steps) c += w.dur;
+  return c;
 }
 
-// Every strike whose contact instant falls in (prevT, curT]. comboT is absolute
-// (it accumulates while you stand still and resets to 0 the moment you move),
-// so this naturally handles wrapping across cycle boundaries -- a held position
-// keeps landing the looping string. Returns the window objects that fired.
+// The active step + the swing's 0..1 progress at combo-time t (looped).
+// Drives the player's buildWalker atk channels so the real animation plays.
+// In the REST gap it reports the last step held at 1 with idle:true -- the
+// renderer drops the atk and the bot settles into the live carry stance.
+export function comboAnim(def, t) {
+  const cyc = comboCycle(def);
+  let tt = ((t % cyc) + cyc) % cyc;
+  for (const w of def.steps) {
+    if (tt < w.dur) return { seq: w.seq, at: tt / w.dur, step: w, idle: false };
+    tt -= w.dur;
+  }
+  const last = def.steps[def.steps.length - 1];
+  return { seq: last.seq, at: 1, step: last, idle: true };
+}
+
+// Every strike whose contact instant falls in (prevT, curT]. comboT is
+// absolute (it accumulates while the string holds and resets when it
+// breaks), so this naturally handles looping across the cycle boundary.
+// Returns the step objects that fired.
 export function strikesInWindow(def, prevT, curT) {
   if (curT <= prevT) return [];
+  const cyc = comboCycle(def);
   const fired = [];
-  const startCycle = Math.floor(prevT / def.cycle);
-  const endCycle = Math.floor(curT / def.cycle);
-  for (let c = startCycle; c <= endCycle; c++)
-    for (const w of def.windows) {
-      const ct = c * def.cycle + w.t0 + (w.t1 - w.t0) * w.contact;
+  for (let c = Math.floor(prevT / cyc); c <= Math.floor(curT / cyc); c++) {
+    let base = c * cyc;
+    for (const w of def.steps) {
+      const ct = base + w.dur * w.strikeAt;
       if (ct > prevT && ct <= curT) fired.push(w);
+      base += w.dur;
     }
+  }
   return fired;
 }
 

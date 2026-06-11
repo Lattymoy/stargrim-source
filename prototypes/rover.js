@@ -885,35 +885,36 @@ export const ATK_ARM_STRETCH = 0.935;
 //   boost = booster flame intensity (the plumes fire during the leap)
 const ATK_TRACKS = [
   [
-    // RISING CUT: load low-back behind the hip, whip up + through, carry over
+    // RISING CUT (0.46s): a DEEP low-back load behind the hip (40% of the
+    // move), then the blade whips up-through in 12% -- all the travel lives
+    // in the snap -- overshoots high, settles. Contact at t=.52.
     [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
-    [0.34, -1.77, 5.6, 7.4, -0.5, 0.15, -0.85, 0.4, -0.24, -0.02, 0.5, -0.4, 0, 0, 0],
-    [0.48, 3.11, 4.4, 8.01, 0.74, 0, 0.67, 1, 0.1, -0.05, 0.5, 1.15, 0, 0, 0],
-    [0.6, 5.8, 2.8, 13.01, 0.55, -0.2, 0.81, 0.9, 0.3, -0.07, -0.35, 1.66, 0, 0, 0],
-    [0.8, 4.0, 2.2, 13.6, 0.2, -0.3, 0.93, 0.4, 0.16, -0.03, -0.1, 0.5, 0.3, 0, 0],
+    [0.4, -1.7, 5.7, 7.6, -0.55, 0.2, -0.8, 0.45, -0.42, -0.04, 0.6, -0.45, 0, 0, 0],
+    [0.52, 5.6, 2.6, 11.8, 0.62, -0.18, 0.77, 1.15, 0.34, -0.06, -0.35, 2.0, 0, 0, 0.35],
+    [0.64, 3.6, 1.8, 14.2, 0.2, -0.3, 0.93, 0.5, 0.18, -0.03, -0.15, 0.7, 0.25, 0, 0],
     [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
   ],
   [
-    // BOOSTER AERIAL CUT: spool + coil high, LEAP off the boosters, sweep the
-    // blade down THROUGH the target mid-air, fall, land in a dip. The whole
-    // rig leaves the ground -- not an arm swing, a flying cut.
+    // BOOSTER AERIAL CUT (0.52s): crouch-coil with the boosters spooling,
+    // LEAP rising, then the descending sweep crosses mid-air in 8% of the
+    // move; the landing eats a real dip. Contact at t=.5.
     [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
-    [0.2, 1.0, 7.2, 9.0, 0.2, 0.7, 0.4, 0.5, -0.25, -0.05, 0.55, -0.2, 0, 0, 0.45],
-    [0.36, 0.5, 6.5, 10.0, 0.3, 0.4, 0.6, 0.9, -0.1, 0.05, -0.4, 0.3, 0, 5.5, 1.0],
-    [0.5, 4.5, 1.5, 12.4, 0.6, -0.7, 0.5, 1.1, 0.2, 0.18, -0.3, 1.2, 0, 8.0, 0.7],
-    [0.66, 4.2, -1.5, 11.0, 0.4, -0.85, 0.2, 0.7, 0.28, 0.12, 0.2, 0.8, 0.2, 3.5, 0.3],
-    [0.82, 2.0, 2.0, 8.0, 0.1, -0.2, 0, 0.3, 0.12, 0.03, 0.9, 0.3, 0.3, 0, 0],
+    [0.3, 1.9, 7.2, 9.8, 0.1, 0.62, 0.5, 0.5, -0.3, -0.03, 0.95, -0.4, 0, 0, 0.55],
+    [0.42, 0.9, 6.1, 12.6, 0.3, 0.42, 0.72, 0.85, -0.12, 0.06, -0.5, 0.4, 0, 7.5, 1.15],
+    [0.5, 5.4, 0.6, 10.4, 0.7, -0.45, -0.3, 1.2, 0.4, 0.14, -0.3, 1.7, 0, 5.8, 0.6],
+    [0.66, 3.2, 1.4, 7.2, 0.5, -0.4, -0.5, 0.4, 0.2, 0.08, 1.15, 0.6, 0.25, 0, 0],
     [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
   ],
   [
-    // BOOSTER-LAUNCHED OVERHEAD SLAM (the finisher): ROCKET up on full
-    // boosters, blade raised overhead at the apex, then CRASH down through
-    // the target line into a deep planted shudder -- the whole frame's weight
-    // behind it. The launch that scatters the pack (pinball).
+    // BOOSTER SLAM (0.8s, the finisher): ignition + gather rising, an APEX
+    // HANG arched tall overhead at full lift, then the CRASH -- the whole
+    // descent driven through the target in 10% of the move into the deepest
+    // plant in the kit. The scene's hitstop supplies the held impact beat.
+    // Contact at t=.55.
     [0.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
-    [0.3, -1.0, 6.5, 13.0, 0.1, 0.3, 0.9, 0.7, -0.1, -0.12, -0.6, -0.4, 0, 9.0, 1.0],
-    [0.46, -1.5, 7.5, 14.4, 0.05, 0.2, 0.97, 1.0, 0, -0.15, -0.7, -0.5, 0, 16.0, 1.2],
-    [0.55, 3.84, 4, 6.95, 0.8, 0, -0.6, 1.3, 0.1, 0.16, 2.2, 3.3, 0, 0, 0.3],
+    [0.26, 0.2, 5.6, 12.6, 0.1, 0.15, 0.98, 0.75, -0.12, -0.1, -0.5, -0.4, 0, 8.5, 1.2],
+    [0.45, -1.6, 6.4, 15.4, 0.02, 0.1, 0.99, 1.3, -0.02, -0.17, -0.75, -0.6, 0, 16.5, 0.95],
+    [0.55, 4.1, 3.9, 6.6, 0.78, 0, -0.62, 1.35, 0.12, 0.17, 2.35, 3.4, 0, 0.4, 0.25],
     [1.0, 2.5, 5.15, 7.5, 0, 0, 0, 0.25, 0, 0, 0, 0, 1, 0, 0],
   ],
   [

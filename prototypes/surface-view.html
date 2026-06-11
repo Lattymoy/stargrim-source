@@ -877,6 +877,10 @@
       let smashMeter = 0, // 0..1, charged by kills, spent on the coup de grace
         smashFlash = 0; // the coup's screen flash timer
       const STOP_SPEED = 7; // below this the player is "stopped" and the combo runs
+      let comboGraceT = 0; // time spent with no target in reach (string persists through def.grace)
+      let camKickX = 0, // directional camera punch impulse (world units)
+        camKickY = 0;
+      let slamFlash = 0; // white contact flash on the heavy finisher
       let playerAtk = null, // { seq, t } fed to the player's buildWalker while attacking
         combatFace = 0, // the heading the combo aims at (the nearest enemy)
         wantSmash = false; // set when the coup button is tapped, consumed in update
@@ -2828,9 +2832,14 @@
         T_HS = 1.25 - 0.18 * combatCamW; // relief compresses a touch at the steeper angle
         // slight footstep shake: amplitude decays fast; horizontal jitter resamples per frame
         camShakeAmp *= Math.exp(-dt * 9);
-        camShX = (Math.random() - 0.5) * 2 * camShakeAmp;
+        // DIRECTIONAL CAMERA PUNCH: a strike kicks the camera ALONG the cut
+        // (not a generic wobble) -- an impulse that springs back fast. The
+        // kick rides dtReal so it releases through hitstop.
+        camKickX *= Math.exp(-dtReal * 11);
+        camKickY *= Math.exp(-dtReal * 11);
+        camShX = (Math.random() - 0.5) * 2 * camShakeAmp + camKickX;
         const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(t * 0.05);
-        camVert = camBob + rumble;
+        camVert = camBob + rumble + camKickY;
         buggy.brake +=
           ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
         buggy.prevSpeed = speed;
@@ -3382,29 +3391,51 @@
               nearestE = e;
             }
           }
-          const reachMax = Math.max(...PLAYER_COMBO.windows.map((w) => w.range)) + ENEMY_R;
+          const reachMax = Math.max(...PLAYER_COMBO.steps.map((w) => w.range)) + ENEMY_R;
           const inReach = nearestE && Math.sqrt(nearD) < reachMax;
-          if (stopped && inReach && smashFlash <= 0) {
+          // the string holds through brief target gaps (a hopper mid-arc, a
+          // launched body) -- GRACE -- instead of hard-resetting on one empty
+          // frame, which is why the finisher never used to fire in play.
+          const holdString =
+            stopped &&
+            smashFlash <= 0 &&
+            (inReach || (comboActive && comboGraceT < PLAYER_COMBO.grace));
+          if (holdString) {
             if (!comboActive) {
               comboActive = true;
               comboT = 0;
               comboPrevT = 0;
+              comboGraceT = 0;
             }
+            comboGraceT = inReach ? 0 : comboGraceT + dt;
             comboPrevT = comboT;
             comboT += dt;
-            // aim the combo at the nearest enemy; face the walker that way
-            combatFace = Math.atan2(nearestE.y - buggy.y, nearestE.x - buggy.x);
-            let dh = combatFace - buggy.heading;
-            while (dh > Math.PI) dh -= 2 * Math.PI;
-            while (dh < -Math.PI) dh += 2 * Math.PI;
-            buggy.heading += dh * Math.min(1, dt * 12);
-            // resolve strikes that crossed their contact instant this frame
-            // (offset by windup so the first hit lands after the commit beat)
-            const fired = strikesInWindow(
-              PLAYER_COMBO,
-              comboPrevT - PLAYER_COMBO.windups,
-              comboT - PLAYER_COMBO.windups,
-            );
+            const animNow = comboAnim(PLAYER_COMBO, comboT);
+            if (nearestE) {
+              // aim the string at the nearest enemy; face the walker that way
+              combatFace = Math.atan2(nearestE.y - buggy.y, nearestE.x - buggy.x);
+              let dh = combatFace - buggy.heading;
+              while (dh > Math.PI) dh -= 2 * Math.PI;
+              while (dh < -Math.PI) dh += 2 * Math.PI;
+              buggy.heading += dh * Math.min(1, dt * 12);
+              // STEP-IN: a real stride toward the target through the wind-up
+              // (the gap-closer -- knockback no longer pushes the next hit out
+              // of reach). A position nudge, not velocity, so the stop check
+              // stays true; the arena wall clamp below still contains it.
+              const w = animNow.step;
+              if (!animNow.idle && animNow.at < w.strikeAt && w.stepIn > 0) {
+                const dN = Math.sqrt(nearD);
+                const ideal = w.range * 0.55;
+                if (dN > ideal) {
+                  const adv = Math.min((w.stepIn / (w.dur * w.strikeAt)) * dt, dN - ideal);
+                  buggy.x += Math.cos(combatFace) * adv;
+                  buggy.y += Math.sin(combatFace) * adv;
+                }
+              }
+            }
+            // resolve strikes whose contact instant crossed this frame -- the
+            // instants sit exactly on the animation impact frames (no offset)
+            const fired = strikesInWindow(PLAYER_COMBO, comboPrevT, comboT);
             for (const w of fired) {
               let hitAny = false;
               // the SWING arc swipe (one per strike, in the aim direction)
@@ -3470,23 +3501,29 @@
                   });
               }
               if (hitAny) {
-                camShakeAmp = Math.min(4, camShakeAmp + (w.heavy ? 2.2 : 0.6));
-                if (w.heavy) hitstopT = 0.07; // the finisher hangs the frame
+                // CONTACT FEEL: every hit stops the world (the blade BITES) --
+                // scaled per beat -- and kicks the camera ALONG the cut. The
+                // finisher adds a white contact flash on top of its launch.
+                hitstopT = w.heavy ? 0.12 : w.seq === 1 ? 0.05 : 0.045;
+                const kick = w.heavy ? 5 : 2.2;
+                camKickX += Math.cos(combatFace) * kick;
+                camKickY += Math.sin(combatFace) * kick * 0.6;
+                camShakeAmp = Math.min(4, camShakeAmp + (w.heavy ? 1.6 : 0.4));
+                if (w.heavy) slamFlash = 0.12;
               }
             }
           } else {
             comboActive = false;
             comboT = 0;
             comboPrevT = 0;
+            comboGraceT = 0;
           }
-          // expose the swing anim for the player's render (drives buildWalker atk)
+          // expose the swing anim for the player's render (drives buildWalker
+          // atk); the rest beat reports idle -> the bot settles into carry
           playerAtk = comboActive
             ? (() => {
-                const a = comboAnim(
-                  PLAYER_COMBO,
-                  comboT - PLAYER_COMBO.windups < 0 ? 0 : comboT - PLAYER_COMBO.windups,
-                );
-                return { seq: a.seq, t: a.at };
+                const a = comboAnim(PLAYER_COMBO, comboT);
+                return a.idle ? null : { seq: a.seq, t: a.at };
               })()
             : null;
 
@@ -4164,7 +4201,7 @@
           // combo is firing, dim while moving (you can't attack moving), with
           // 3 string pips at the south point showing where you are in the combo.
           {
-            const reach = Math.max(...PLAYER_COMBO.windows.map((w) => w.range)) + ENEMY_R;
+            const reach = Math.max(...PLAYER_COMBO.steps.map((w) => w.range)) + ENEMY_R;
             const rcx = projX(buggy.x),
               rcy = projY(buggy.y, elevAt(buggy.x, buggy.y));
             const rrx = reach * ZV,
@@ -4179,8 +4216,8 @@
             // string pips: which of the 3 hits the combo is on
             let stepIdx = -1;
             if (comboActive) {
-              const a = comboAnim(PLAYER_COMBO, Math.max(0, comboT - PLAYER_COMBO.windups));
-              stepIdx = PLAYER_COMBO.windows.findIndex((w) => w.seq === a.seq);
+              const a = comboAnim(PLAYER_COMBO, comboT);
+              stepIdx = a.idle ? -1 : PLAYER_COMBO.steps.findIndex((w) => w.seq === a.seq);
             }
             for (let i = 0; i < 3; i++) {
               gctx.fillStyle = i <= stepIdx ? '#7de8f3' : 'rgba(125,232,243,0.25)';
@@ -4258,7 +4295,7 @@
           // body (lifted by height; tele attacker rears back while winding up)
           renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
             heading: e.heading,
-            pitch: e.dead ? 0.5 : winding ? -0.22 : 0,
+            pitch: e.dead ? 0.5 : (winding ? -0.22 : 0) - (e.hitT > 0 ? 0.5 * (e.hitT / 0.18) : 0), // hit FLINCH: the body recoils
             roll: 0,
             susp: null,
             scale: ROVER_SCALE,
@@ -4776,6 +4813,14 @@
         if (arena || smashFlash > 0 || defeatFlash > 0) {
           const W = cv.width,
             H = cv.height;
+          // SLAM CONTACT FLASH: a frame-wide white pop the instant the
+          // finisher lands -- it decays on REAL time so it burns through the
+          // hitstop freeze and releases with it.
+          if (slamFlash > 0) {
+            ctx.fillStyle = `rgba(255,252,240,${((slamFlash / 0.12) * 0.22).toFixed(3)})`;
+            ctx.fillRect(0, 0, W, H);
+            slamFlash -= dtReal;
+          }
           // DEFEAT wash + DOWNED banner (the knockout beat)
           if (defeatFlash > 0 || defeatT > 0) {
             const k = defeatT > 0 ? Math.min(1, defeatT / 1.4) : Math.min(1, defeatFlash / 0.6);
