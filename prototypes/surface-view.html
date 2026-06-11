@@ -962,7 +962,10 @@
       const bladeTrail = []; // blade smear ribbon (screen-space) {tx,ty,bx,by,g,age}
       const eventMarkers = []; // glowing-tip event beacons {x,y(world), color, age, life, peakH}
       const zoneWalkCache = new Map(); // zone key -> fightable-terrain verdict (terrain is static)
-      const tracers = []; // heavy-bolt slug lines {tx,ty(world target), age, life, heavy, miss}
+      const bolts = []; // heavy-bolt SLUGS in flight {x,y,z, dx,dy, sp, traveled, range, dmg, knock}
+      const impactFlashes = []; // small hot pops where a round lands {x,y,z,age,life}
+      let ringR = 0, // the attack indicator's eased reach (tracks the LIVE step)
+        ringArc = 0.35; // the bolt lane's eased half-angle
       const lobShells = []; // mortar shells in flight {x,y,z,vx,vy,vz,dmg}
       const aoeRings = []; // blast shock rings {x,y,age}
       let muzzleFlashT = 0; // muzzle flash hang after a shot (real time)
@@ -3566,13 +3569,13 @@
                   });
                   hitstopT = 0.06; // the launch beat; the LANDING carries the big stop
                 } else {
-                  // THE SLUG: a single-target lane shot. The ray runs from the
-                  // BORE MOUTH along the BODY HEADING -- the line the barrel is
-                  // actually drawn on -- so the tracer, the flash, and the hit
-                  // all sit on the gun. (It used to ray from the body centre
-                  // along the aim, which kinked off the barrel.)
+                  // THE SLUG fires a LONG BOLT -- a real projectile from the
+                  // bore mouth down the barrel line. The round CARRIES the
+                  // damage (it lands on arrival, like the lob's shell), with a
+                  // simple lead so a hopping mark meets it.
                   const ox = hbMuzzleW ? hbMuzzleW[0] : buggy.x,
-                    oy = hbMuzzleW ? hbMuzzleW[1] : buggy.y;
+                    oy = hbMuzzleW ? hbMuzzleW[1] : buggy.y,
+                    oz = hbMuzzleW ? hbMuzzleW[2] : 9;
                   let mark = null,
                     md = 1e9;
                   for (const e of enemies) {
@@ -3586,62 +3589,29 @@
                       mark = e;
                     }
                   }
+                  const SP = 340;
+                  let dx = Math.cos(buggy.heading),
+                    dy = Math.sin(buggy.heading);
                   if (mark) {
-                    mark.hp -= w.dmg;
-                    mark.hitT = 0.14;
-                    const dd2 = Math.hypot(mark.x - ox, mark.y - oy) || 1;
-                    const nx = (mark.x - ox) / dd2,
-                      ny = (mark.y - oy) / dd2;
-                    mark.vx += nx * w.knock;
-                    mark.vy += ny * w.knock;
-                    floaters.push({
-                      x: mark.x,
-                      y: mark.y,
-                      z: mark.z + 14,
-                      vy: 34,
-                      age: 0,
-                      life: 0.7,
-                      text: '' + w.dmg,
-                      c: '255,176,84',
-                      big: false,
-                    });
-                    if (mark.hp <= 0 && !mark.dead) {
-                      mark.dead = true;
-                      mark.deadT = 0;
-                      smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
-                    }
-                    const [hsx, hsy] = w2sG(mark.x, mark.y);
-                    for (let k = 0; k < 4; k++)
-                      sparks.push({
-                        x: hsx,
-                        y: hsy - mark.z * ZV,
-                        vx: nx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
-                        vy: ny * 40 - 45 - Math.random() * 50,
-                        life: 0.22 + Math.random() * 0.16,
-                        c: '255,176,84',
-                        sz: 2,
-                      });
-                    tracers.push({
-                      tx: mark.x,
-                      ty: mark.y,
-                      tz: mark.z,
-                      age: 0,
-                      life: 0.1,
-                      heavy: false,
-                    });
-                    hitstopT = 0.045;
-                  } else {
-                    // a clean miss still FIRES: the tracer burns downrange
-                    tracers.push({
-                      tx: ox + Math.cos(buggy.heading) * w.range,
-                      ty: oy + Math.sin(buggy.heading) * w.range,
-                      tz: 8,
-                      age: 0,
-                      life: 0.08,
-                      heavy: false,
-                      miss: true,
-                    });
+                    const tof = Math.sqrt(md) / SP;
+                    const ax = mark.x + mark.vx * tof - ox,
+                      ay = mark.y + mark.vy * tof - oy;
+                    const al = Math.hypot(ax, ay) || 1;
+                    dx = ax / al;
+                    dy = ay / al;
                   }
+                  bolts.push({
+                    x: ox,
+                    y: oy,
+                    z: oz,
+                    dx,
+                    dy,
+                    sp: SP,
+                    traveled: 0,
+                    range: w.range + ENEMY_R,
+                    dmg: w.dmg,
+                    knock: w.knock,
+                  });
                 }
                 continue;
               }
@@ -3726,6 +3696,69 @@
             comboPrevT = 0;
             comboGraceT = 0;
           }
+          // ── BOLTS in flight: fast straight rounds at bore height. The
+          // round carries the punch -- impact applies the damage, the knock
+          // along its line, the flinch, the flash, and the BITE (hitstop). A
+          // spent round fizzles at max range. ──
+          for (let i = bolts.length - 1; i >= 0; i--) {
+            const bo = bolts[i];
+            const step2 = bo.sp * dt;
+            bo.x += bo.dx * step2;
+            bo.y += bo.dy * step2;
+            bo.traveled += step2;
+            let hit = null;
+            for (const e of enemies) {
+              if (e.dead || e.launched > 0) continue;
+              const dd = (e.x - bo.x) ** 2 + (e.y - bo.y) ** 2;
+              if (dd < (ENEMY_R + 2.5) ** 2) {
+                hit = e;
+                break;
+              }
+            }
+            if (hit) {
+              hit.hp -= bo.dmg;
+              hit.hitT = 0.14;
+              hit.vx += bo.dx * bo.knock;
+              hit.vy += bo.dy * bo.knock;
+              floaters.push({
+                x: hit.x,
+                y: hit.y,
+                z: hit.z + 14,
+                vy: 34,
+                age: 0,
+                life: 0.7,
+                text: '' + bo.dmg,
+                c: '255,176,84',
+                big: false,
+              });
+              if (hit.hp <= 0 && !hit.dead) {
+                hit.dead = true;
+                hit.deadT = 0;
+                smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+              }
+              const [hsx, hsy] = w2sG(hit.x, hit.y);
+              for (let k = 0; k < 4; k++)
+                sparks.push({
+                  x: hsx,
+                  y: hsy - hit.z * ZV,
+                  vx: bo.dx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
+                  vy: bo.dy * 40 - 45 - Math.random() * 50,
+                  life: 0.22 + Math.random() * 0.16,
+                  c: '255,176,84',
+                  sz: 2,
+                });
+              impactFlashes.push({ x: hit.x, y: hit.y, z: hit.z + 9, age: 0, life: 0.12 });
+              hitstopT = Math.max(hitstopT, 0.05);
+              bolts.splice(i, 1);
+              continue;
+            }
+            if (bo.traveled >= bo.range) {
+              // a clean miss fizzles -- a faint pop where the round dies
+              impactFlashes.push({ x: bo.x, y: bo.y, z: 6, age: 0, life: 0.08 });
+              bolts.splice(i, 1);
+            }
+          }
+
           // ── MORTAR SHELLS in flight: ballistic on world time; the landing
           // is the cannon's pinball beat -- shock ring, radial damage, the
           // FULL LAUNCH, a flash, and the heaviest gun hitstop. ──
@@ -3868,7 +3901,8 @@
             playerAtk = null;
             playerGun = null;
             comboActive = false;
-            tracers.length = 0;
+            bolts.length = 0;
+            impactFlashes.length = 0;
             lobShells.length = 0;
             aoeRings.length = 0;
           }
@@ -4516,32 +4550,59 @@
         // draw here, before the player sprite; enemies in FRONT draw in the
         // encounter layer after it. Closures so both passes share them.
         const drawGroundDecals = () => {
-          // THE RANGE RING (ported from the morph editor): the DQ attack-range
-          // ellipse on the ground around the player. Bright + thicker while the
-          // combo is firing, dim while moving (you can't attack moving), with
-          // 3 string pips at the south point showing where you are in the combo.
+          // THE ATTACK INDICATOR: truthful, per-weapon. It eases to the LIVE
+          // step's actual reach (the old ring showed the MAX step's range, so
+          // enemies 'inside the ring' whiffed hits 1-2 -- the unreliability).
+          // The sword draws the DQ ground ring; the CANNON draws its firing
+          // LANE -- a wedge down the barrel line (a circle was the wrong
+          // shape: slugs only hit the narrow lane). Bright while firing, dim
+          // while moving; the 3 string pips live at the south point.
           {
-            const reach = Math.max(...PLAYER_COMBO.steps.map((w) => w.range)) + ENEMY_R;
+            const animI = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
+            const live = animI && !animI.idle ? animI.step : null;
+            const targetR =
+              (live ? live.range : Math.max(...PLAYER_COMBO.steps.map((w) => w.range))) + ENEMY_R;
+            if (ringR === 0) ringR = targetR;
+            ringR += (targetR - ringR) * Math.min(1, dtReal * 10);
+            const targetArc = live ? live.arc : PLAYER_COMBO.steps[0].arc;
+            ringArc += (targetArc - ringArc) * Math.min(1, dtReal * 10);
             const rcx = projX(buggy.x),
               rcy = projY(buggy.y, elevAt(buggy.x, buggy.y));
-            const rrx = reach * ZV,
-              rry = reach * ZV * T_CT;
+            const rrx = ringR * ZV,
+              rry = ringR * ZV * T_CT;
             const firing = comboActive;
             gctx.save();
-            gctx.lineWidth = firing ? 2.5 : 1.5;
-            gctx.strokeStyle = firing ? 'rgba(125,232,243,0.9)' : 'rgba(125,232,243,0.4)';
-            gctx.beginPath();
-            gctx.ellipse(rcx, rcy, rrx, rry, 0, 0, 6.283);
-            gctx.stroke();
-            // string pips: which of the 3 hits the combo is on
-            let stepIdx = -1;
-            if (comboActive) {
-              const a = comboAnim(PLAYER_COMBO, comboT);
-              stepIdx = a.idle ? -1 : PLAYER_COMBO.steps.indexOf(a.step);
+            if (playerWeapon === 'heavybolt') {
+              // the firing LANE: a wedge from the bot down the barrel line
+              const a0 = buggy.heading - ringArc,
+                a1 = buggy.heading + ringArc;
+              const rIn = 7 * ZV;
+              gctx.globalAlpha = firing ? 0.16 : 0.07;
+              gctx.fillStyle = '#7de8f3';
+              gctx.beginPath();
+              gctx.ellipse(rcx, rcy, rrx, rry, 0, a0, a1);
+              gctx.ellipse(rcx, rcy, rIn, rIn * T_CT, 0, a1, a0, true);
+              gctx.closePath();
+              gctx.fill();
+              gctx.globalAlpha = 1;
+              gctx.lineWidth = firing ? 2.5 : 1.5;
+              gctx.strokeStyle = firing ? 'rgba(125,232,243,0.9)' : 'rgba(125,232,243,0.4)';
+              gctx.beginPath();
+              gctx.ellipse(rcx, rcy, rrx, rry, 0, a0, a1);
+              gctx.stroke();
+            } else {
+              gctx.lineWidth = firing ? 2.5 : 1.5;
+              gctx.strokeStyle = firing ? 'rgba(125,232,243,0.9)' : 'rgba(125,232,243,0.4)';
+              gctx.beginPath();
+              gctx.ellipse(rcx, rcy, rrx, rry, 0, 0, 6.283);
+              gctx.stroke();
             }
+            // string pips: which of the 3 hits the combo is on
+            const stepIdx = live ? PLAYER_COMBO.steps.indexOf(live) : -1;
+            const pipY = rcy + Math.min(rry, 46 * ZV * T_CT) + 6;
             for (let i = 0; i < 3; i++) {
               gctx.fillStyle = i <= stepIdx ? '#7de8f3' : 'rgba(125,232,243,0.25)';
-              gctx.fillRect(rcx - 10 + i * 8, rcy + rry + 6, 5, 3);
+              gctx.fillRect(rcx - 10 + i * 8, pipY, 5, 3);
             }
             gctx.restore();
           }
@@ -5024,44 +5085,70 @@
         // ── ENCOUNTER LAYER: enemies + the hard energy-wall ring ──
         if (arena) {
           drawCombatEnemies(false); // enemies in front of the player
-          // HEAVY BOLT overlays: slug tracers from the bore, mortar shells
-          // burning over their arc, and the blast shock rings.
-          for (let i = tracers.length - 1; i >= 0; i--) {
-            const tr = tracers[i];
-            tr.age += dtReal;
-            if (tr.age >= tr.life || !muzzleScreen) {
-              if (tr.age >= tr.life) tracers.splice(i, 1);
-              continue;
-            }
-            const k = 1 - tr.age / tr.life;
-            const [x1, y1] = w2sG(tr.tx, tr.ty);
-            if (tr.flash) {
-              // slug IMPACT FLASH: a small hot pop where the round lands
-              const fy = y1 - (tr.tz || 0) * ZV;
-              const fr = 9 * ZV * 0.45 * (0.6 + 0.6 * k);
-              const fg = gctx.createRadialGradient(x1, fy, 0, x1, fy, fr);
-              fg.addColorStop(0, 'rgba(255,244,214,' + (0.85 * k).toFixed(2) + ')');
-              fg.addColorStop(0.5, 'rgba(255,176,84,' + (0.5 * k).toFixed(2) + ')');
-              fg.addColorStop(1, 'rgba(255,140,40,0)');
-              gctx.fillStyle = fg;
-              gctx.beginPath();
-              gctx.arc(x1, fy, fr, 0, 6.283);
-              gctx.fill();
-              continue;
-            }
+          // HEAVY BOLT overlays: LONG BOLTS in flight (a white-hot core in
+          // an amber shell with a fading tail, stretched along the travel
+          // line), impact pops, mortar shells, and the blast rings.
+          for (const bo of bolts) {
+            const [bx2, by2] = w2sG(bo.x, bo.y);
+            const byz = by2 - bo.z * T_HS * ZV;
+            const LEN = 9 * ZV; // the bolt's drawn length (screen px)
+            const tx2 = bx2 - bo.dx * LEN,
+              ty2 = byz - bo.dy * LEN * T_CT;
             gctx.save();
-            gctx.globalAlpha = (tr.miss ? 0.5 : 0.9) * k;
-            gctx.strokeStyle = '#ffd9a0';
-            gctx.lineWidth = 2;
+            // the fading tail (two short segments behind the round)
+            for (let t2 = 1; t2 <= 2; t2++) {
+              gctx.globalAlpha = 0.28 / t2;
+              gctx.strokeStyle = '#ff9c40';
+              gctx.lineWidth = 3.2 - t2 * 0.8;
+              gctx.beginPath();
+              gctx.moveTo(bx2 - bo.dx * LEN * t2, byz - bo.dy * LEN * t2 * T_CT);
+              gctx.lineTo(bx2 - bo.dx * LEN * (t2 + 0.7), byz - bo.dy * LEN * (t2 + 0.7) * T_CT);
+              gctx.stroke();
+            }
+            // the bolt body: amber shell over a white-hot core
+            gctx.globalAlpha = 0.95;
+            gctx.strokeStyle = '#ffb054';
+            gctx.lineWidth = 3.6;
+            gctx.lineCap = 'round';
             gctx.beginPath();
-            gctx.moveTo(muzzleScreen.mz[0], muzzleScreen.mz[1]);
-            gctx.lineTo(x1, y1 - (tr.tz || 0) * ZV);
+            gctx.moveTo(bx2, byz);
+            gctx.lineTo(tx2, ty2);
             gctx.stroke();
-            gctx.globalAlpha = 0.9 * k;
             gctx.strokeStyle = '#fff6e0';
-            gctx.lineWidth = 0.8;
+            gctx.lineWidth = 1.4;
+            gctx.beginPath();
+            gctx.moveTo(bx2, byz);
+            gctx.lineTo(tx2, ty2);
             gctx.stroke();
+            // the leading glow
+            const lg = gctx.createRadialGradient(bx2, byz, 0, bx2, byz, 5.5);
+            lg.addColorStop(0, 'rgba(255,248,224,0.9)');
+            lg.addColorStop(1, 'rgba(255,156,64,0)');
+            gctx.fillStyle = lg;
+            gctx.beginPath();
+            gctx.arc(bx2, byz, 5.5, 0, 6.283);
+            gctx.fill();
             gctx.restore();
+          }
+          for (let i = impactFlashes.length - 1; i >= 0; i--) {
+            const fl = impactFlashes[i];
+            fl.age += dtReal;
+            if (fl.age >= fl.life) {
+              impactFlashes.splice(i, 1);
+              continue;
+            }
+            const k = 1 - fl.age / fl.life;
+            const [x1, y1] = w2sG(fl.x, fl.y);
+            const fy = y1 - fl.z * ZV;
+            const fr = 9 * ZV * 0.45 * (0.6 + 0.6 * k);
+            const fg = gctx.createRadialGradient(x1, fy, 0, x1, fy, fr);
+            fg.addColorStop(0, 'rgba(255,244,214,' + (0.85 * k).toFixed(2) + ')');
+            fg.addColorStop(0.5, 'rgba(255,176,84,' + (0.5 * k).toFixed(2) + ')');
+            fg.addColorStop(1, 'rgba(255,140,40,0)');
+            gctx.fillStyle = fg;
+            gctx.beginPath();
+            gctx.arc(x1, fy, fr, 0, 6.283);
+            gctx.fill();
           }
           for (const L of lobShells) {
             const sx = projX(L.x),
