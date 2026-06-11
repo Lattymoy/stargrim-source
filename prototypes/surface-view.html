@@ -840,7 +840,7 @@
       let arena = null; // the live sealed arena { x, y, radius, key, sealT }
       const enemies = []; // { x, y, vx, vy, heading, walkPh, hp, hitT, dead, deadT }
       const ENEMY_HP = 60;
-      const ENEMY_R = 6; // body radius for contact + separation
+      const ENEMY_R = 10; // body radius for contact + separation (chunky targets)
       const enemyBuf = document.createElement('canvas'); // shared blit target
       enemyBuf.width = 48;
       enemyBuf.height = 42;
@@ -883,6 +883,8 @@
       let smashBtn = null; // {x,y,r} device-px tap region for the coup, when ready
       const PLAYER_COMBO = GREATSWORD_COMBO; // the walker fights with the greatsword string
       const sparks = []; // combat hit/bounce particles {x,y(screen), vx,vy, life, c, sz}
+      const floaters = []; // floating damage numbers {x,y(world), z, vy, age, life, text, c, big}
+      const slashes = []; // swing arc swipes {x,y(world), face, arc, range, age, life, heavy}
       let hitstopT = 0; // impact freeze: world time crawls while > 0 (the finisher / coup land)
       let dtReal = 0; // real (unfrozen) dt, for render-side FX like sparks
       // world->screen at ground level, for spawning combat FX (mirrors projX/projY at wz=0)
@@ -3241,6 +3243,17 @@
                 if (d < ENEMY_R + 9 && e.hitCd <= 0 && smashFlash <= 0) {
                   arenaPlayerHP = Math.max(0, arenaPlayerHP - 14); // the lunge bites hard
                   camShakeAmp = Math.min(4, camShakeAmp + 1.4);
+                  floaters.push({
+                    x: buggy.x,
+                    y: buggy.y,
+                    z: 20,
+                    vy: 30,
+                    age: 0,
+                    life: 0.7,
+                    text: '14',
+                    c: '255,90,74',
+                    big: true,
+                  });
                   e.hitCd = 1.4;
                 }
               } else if (d > 64) {
@@ -3281,6 +3294,17 @@
               if (d < ENEMY_R + 7 && e.hitCd <= 0 && smashFlash <= 0) {
                 arenaPlayerHP = Math.max(0, arenaPlayerHP - 6);
                 camShakeAmp = Math.min(4, camShakeAmp + 0.7);
+                floaters.push({
+                  x: buggy.x,
+                  y: buggy.y,
+                  z: 20,
+                  vy: 30,
+                  age: 0,
+                  life: 0.6,
+                  text: '6',
+                  c: '255,90,74',
+                  big: false,
+                });
                 e.hitCd = 0.85;
               }
             }
@@ -3361,11 +3385,22 @@
             );
             for (const w of fired) {
               let hitAny = false;
+              // the SWING arc swipe (one per strike, in the aim direction)
+              slashes.push({
+                x: buggy.x,
+                y: buggy.y,
+                face: combatFace,
+                arc: Math.min(Math.PI, w.arc),
+                range: w.range + ENEMY_R,
+                age: 0,
+                life: w.heavy ? 0.26 : 0.16,
+                heavy: w.heavy,
+              });
               for (const e of enemies) {
                 if (e.dead || e.launched > 0) continue;
                 const ex = e.x - buggy.x,
                   ey = e.y - buggy.y;
-                if (!inStrikeCone(ex, ey, w.range, combatFace, w.arc)) continue;
+                if (!inStrikeCone(ex, ey, w.range + ENEMY_R, combatFace, w.arc)) continue;
                 e.hp -= w.dmg;
                 e.hitT = 0.18;
                 hitAny = true;
@@ -3374,6 +3409,18 @@
                   ny = ey / dd;
                 e.vx += nx * w.knock;
                 e.vy += ny * w.knock;
+                // DAMAGE NUMBER: pops off the enemy, bigger + gold on the finisher
+                floaters.push({
+                  x: e.x,
+                  y: e.y,
+                  z: e.z + 14,
+                  vy: 34,
+                  age: 0,
+                  life: 0.7,
+                  text: '' + w.dmg,
+                  c: w.heavy ? '255,214,90' : '244,255,255',
+                  big: w.heavy,
+                });
                 if (w.heavy) {
                   // the finisher LAUNCHES: airborne, into the pinball state
                   e.launched = 1.3;
@@ -4256,6 +4303,35 @@
         }
         // ── ENCOUNTER LAYER: enemies + the hard energy-wall ring ──
         if (arena) {
+          // THE RANGE RING (ported from the morph editor): the DQ attack-range
+          // ellipse on the ground around the player. Bright + thicker while the
+          // combo is firing, dim while moving (you can't attack moving), with
+          // 3 string pips at the south point showing where you are in the combo.
+          {
+            const reach = Math.max(...PLAYER_COMBO.windows.map((w) => w.range)) + ENEMY_R;
+            const rcx = projX(buggy.x),
+              rcy = projY(buggy.y, elevAt(buggy.x, buggy.y));
+            const rrx = reach * ZV,
+              rry = reach * ZV * T_CT;
+            const firing = comboActive;
+            gctx.save();
+            gctx.lineWidth = firing ? 2.5 : 1.5;
+            gctx.strokeStyle = firing ? 'rgba(125,232,243,0.9)' : 'rgba(125,232,243,0.4)';
+            gctx.beginPath();
+            gctx.ellipse(rcx, rcy, rrx, rry, 0, 0, 6.283);
+            gctx.stroke();
+            // string pips: which of the 3 hits the combo is on
+            let stepIdx = -1;
+            if (comboActive) {
+              const a = comboAnim(PLAYER_COMBO, Math.max(0, comboT - PLAYER_COMBO.windups));
+              stepIdx = PLAYER_COMBO.windows.findIndex((w) => w.seq === a.seq);
+            }
+            for (let i = 0; i < 3; i++) {
+              gctx.fillStyle = i <= stepIdx ? '#7de8f3' : 'rgba(125,232,243,0.25)';
+              gctx.fillRect(rcx - 10 + i * 8, rcy + rry + 6, 5, 3);
+            }
+            gctx.restore();
+          }
           // TELEGRAPH markers first: red ground discs that GROW through a
           // tele attacker's wind-up, under the bodies -- floor warnings you
           // read and dash off of (the Smash/Grow red-marker dodge).
@@ -4360,6 +4436,19 @@
               gctx.lineTo(esx, mkY + 4);
               gctx.closePath();
               gctx.fill();
+              // HP BAR: a slim bar under the chevron, drains as it takes damage
+              const hw = 22,
+                hpk = Math.max(0, Math.min(1, e.hp / ENEMY_HP));
+              if (hpk < 1) {
+                const hbx = esx - hw / 2,
+                  hby = mkY + 6;
+                gctx.fillStyle = 'rgba(6,10,16,0.8)';
+                gctx.fillRect(hbx - 1, hby - 1, hw + 2, 4);
+                gctx.fillStyle = '#3a1416';
+                gctx.fillRect(hbx, hby, hw, 2);
+                gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : '#ff5a4a';
+                gctx.fillRect(hbx, hby, hw * hpk, 2);
+              }
             }
             gctx.globalAlpha = 1;
           }
@@ -4377,6 +4466,53 @@
             gctx.fillStyle = 'rgba(' + p.c + ',' + Math.min(1, p.life * 4).toFixed(2) + ')';
             gctx.fillRect(p.x, p.y, p.sz, p.sz);
           }
+          // SLASH arcs: a bright wedge swept through the strike cone at the
+          // moment of the swing -- the blade's reach made visible.
+          for (let i = slashes.length - 1; i >= 0; i--) {
+            const sl = slashes[i];
+            sl.age += dtReal;
+            if (sl.age >= sl.life) {
+              slashes.splice(i, 1);
+              continue;
+            }
+            const k = sl.age / sl.life;
+            const cxp = projX(sl.x),
+              cyp = projY(sl.y, elevAt(sl.x, sl.y));
+            const rad = sl.range * ZV * (0.7 + 0.4 * k); // sweeps outward
+            gctx.save();
+            gctx.globalAlpha = (1 - k) * (sl.heavy ? 0.85 : 0.6);
+            gctx.strokeStyle = sl.heavy ? '#fff1c0' : '#cfeefe';
+            gctx.lineWidth = sl.heavy ? 4 : 2.5;
+            gctx.beginPath();
+            // an arc on the ground ellipse spanning the cone
+            gctx.ellipse(cxp, cyp, rad, rad * T_CT, 0, sl.face - sl.arc, sl.face + sl.arc);
+            gctx.stroke();
+            gctx.restore();
+          }
+          // FLOATING DAMAGE NUMBERS: rise + fade above the struck target
+          for (let i = floaters.length - 1; i >= 0; i--) {
+            const f = floaters[i];
+            f.age += dtReal;
+            if (f.age >= f.life) {
+              floaters.splice(i, 1);
+              continue;
+            }
+            const k = f.age / f.life;
+            f.z += f.vy * dtReal; // rise
+            const fx = projX(f.x),
+              fy = projY(f.y, elevAt(f.x, f.y)) - f.z * ZV;
+            gctx.save();
+            gctx.globalAlpha = Math.min(1, (1 - k) * 1.6);
+            gctx.font = (f.big ? 'bold 20px' : 'bold 14px') + ' monospace';
+            gctx.textAlign = 'center';
+            gctx.lineWidth = 3;
+            gctx.strokeStyle = 'rgba(6,10,16,0.9)';
+            gctx.strokeText(f.text, fx, fy);
+            gctx.fillStyle = 'rgb(' + f.c + ')';
+            gctx.fillText(f.text, fx, fy);
+            gctx.restore();
+          }
+          gctx.textAlign = 'left';
           // the HARD WALL: a world-anchored energy ring around the arena. Drawn
           // as a projected ellipse (the 3/4 tilt squashes y) with a pulsing
           // double line + a faint inner fill, so the boundary reads as solid.
