@@ -1984,6 +1984,21 @@ export function buildWalker(C, pose) {
     const wepCap = ATK
       ? ATK_ARM_STRETCH + (ARM_MAX_STRETCH - ATK_ARM_STRETCH) * ATK.cw
       : ARM_MAX_STRETCH;
+    if (HB) {
+      // REACH CLAMP (audit 2026-06-11): the HB grips are DIAL-driven; at dynamic extremes
+      // (recoil + gait + aim stacking) a target can exit the arm's honest planar reach and
+      // the drawn forearm would rubber-stretch. Project the target back toward the shoulder
+      // in ik2's own plane; in-reach poses (everything Mac tuned) are byte-identical.
+      const rdx = handD[0] - shD[0],
+        rdz = handD[2] - shD[2];
+      const rd = Math.hypot(rdx, rdz),
+        rCap = (3.0 + 3.5) * ARM_MAX_STRETCH;
+      if (rd > rCap) {
+        const rk = rCap / rd;
+        handD[0] = shD[0] + rdx * rk;
+        handD[2] = shD[2] + rdz * rk;
+      }
+    }
     let elbD = ik2(shD, handD, 3.0, 3.5, -1, bladeDir ? wepCap : HB ? ARM_MAX_STRETCH : undefined);
     // HB elbow FLARE dials: blend the elbow's pole from its empirical sagittal direction
     // toward pure outward -- the arm's last positional degree of freedom, per side
