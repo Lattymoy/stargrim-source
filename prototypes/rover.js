@@ -3253,8 +3253,9 @@ export function buildShip(C, pose, dims) {
       C.hullT,
       C.hullT,
       C.hullB,
-      C.hullD,
-    ); // fin: sweeps back to a thin tapered tip
+      C.hullB,
+    ); // fin: sweeps back to a thin tapered tip (sides hold the accent --
+    // hullD blades vanished against the dark at rear-quarter angles)
     part(
       [-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8],
       [-13.4, -11.4, sy(1.9), sy(2.4), 7.8, 8.9],
@@ -3262,6 +3263,13 @@ export function buildShip(C, pose, dims) {
       C.gunD,
       C.hullD,
     ); // fin cap
+    part(
+      [-7.9, -7.6, sy(1.45), sy(1.75), 5.62, 5.74],
+      [-12.0, -11.5, sy(1.95), sy(2.35), 8.66, 8.9],
+      wFins,
+      C.light,
+      C.light,
+    ); // fin NAV LIGHT: both fins read at any angle, any palette
   }
   // rack base -> fin root fairing
   part(
