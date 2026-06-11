@@ -1843,9 +1843,15 @@ export function buildWalker(C, pose) {
         side * 5.15,
         (cv && cv.pos ? cv.pos[1] : 7.5) + breath * 0.5 - tuckA * 0.5,
       ];
-      const carryDir = NRM(
-        cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.3244, side * 0.1873, 0.9272],
-      );
+      const swayK = (ST.carrySway == null ? 1 : ST.carrySway) * rdy;
+      const cd0 = cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.3244, side * 0.1873, 0.9272];
+      // idle blade life: a slow conical drift of the tip (two incommensurate rates make a
+      // lazy figure-8 over ~9s) -- a held sword is never frozen; gone the instant a swing starts
+      const carryDir = NRM([
+        cd0[0] + Math.sin(idT * 0.83) * 0.02 * swayK,
+        cd0[1] + Math.cos(idT * 0.61 + 0.9) * 0.014 * swayK,
+        cd0[2] + Math.sin(idT * 0.47 + 2.1) * 0.008 * swayK,
+      ]);
       if (ATK) {
         handD = LP(ATK.pos, carry, ATK.cw);
         // CHARGE TREMBLE: past full burn (the nova raise) the weapon hand
@@ -2166,7 +2172,7 @@ export function buildWalker(C, pose) {
       // ── the TWIST: the blade pronates through the swing. At the carry and through the
       // wind-up the flats face out (a resting blade); into the strike it rotates
       // EDGE-LEADING through the arc. Rodrigues rotation about the blade axis at the grip. ──
-      let tw = -0.3; // carry rest: flats toward camera-ish, edge tucked
+      let tw = ST.restTwist == null ? -0.3 : ST.restTwist; // carry rest rotation (STANCE dial)
       if (ATK) {
         tw += Math.max(0, -ATK.lunge) * -0.25; // the wind-up lays it flatter still
         tw += Math.max(0, ATK.lunge) * 0.62; // the strike rolls it edge-first through the cut

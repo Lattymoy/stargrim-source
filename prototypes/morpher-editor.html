@@ -268,6 +268,14 @@
             <label><span>SHOULDER RIDE</span><b id="vStPR">1.0</b></label>
             <input id="stPR" type="range" min="0" max="25" value="10" />
           </div>
+          <div class="sl">
+            <label><span>SWORD REST TWIST</span><b id="vStTw">-0.3</b></label>
+            <input id="stTw" type="range" min="-10" max="10" value="-3" />
+          </div>
+          <div class="sl">
+            <label><span>SWORD IDLE SWAY</span><b id="vStSw">1.0</b></label>
+            <input id="stSw" type="range" min="0" max="20" value="10" />
+          </div>
           <div class="row"><button id="stCopy">COPY STANCE TUNING</button></div>
         </div>
         <div class="grp" id="grpCarry">
@@ -594,7 +602,18 @@
       $('sHead').oninput = (e) => (st.headingDeg = +e.target.value);
       $('sZoom').oninput = (e) => (st.zoom = +e.target.value / 10);
       // ── STANCE sliders -> pose.stance (live) + COPY TUNING ──
-      st.stance = { idleX: 0, idleZ: 0, spread: 0, guardX: 0, guardZ: 0, lead: 0, crouch: 0, padRide: 1 };
+      st.stance = {
+        idleX: 0,
+        idleZ: 0,
+        spread: 0,
+        guardX: 0,
+        guardZ: 0,
+        lead: 0,
+        crouch: 0,
+        padRide: 1,
+        restTwist: -0.3,
+        carrySway: 1,
+      };
       const stWire = (id, key, scale, vfmt) => {
         $(id).oninput = (e) => {
           st.stance[key] = +e.target.value * scale;
@@ -610,6 +629,8 @@
       stWire('stLd', 'lead', 0.1, f1);
       stWire('stCr', 'crouch', 0.1, f1);
       stWire('stPR', 'padRide', 0.1, f1);
+      stWire('stTw', 'restTwist', 0.1, f1);
+      stWire('stSw', 'carrySway', 0.1, f1);
       $('stCopy').onclick = () => {
         const t = 'stance: ' + JSON.stringify(st.stance, null, 2).replace(/"/g, '');
         if (navigator.clipboard && navigator.clipboard.writeText)
