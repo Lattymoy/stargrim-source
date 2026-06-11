@@ -384,6 +384,9 @@ squash pulse + dust ring at the crossover; fully reversible).
   THREE consumers (surface-view, morpher-editor, ship session): grep all before touching the
   pose contracts, 0.03/0.5 thresholds, or flight formulas. test:fast's 2 inventory-items fails
   are pre-existing (parallel weapons work in flight).
+- **Editor orbit + pinch**: 1-finger drag = heading (0.45 deg/px), 2-finger pinch = zoom
+  (clamp 2-7), sliders/labels sync; complements the combat stick via the st.combat gate.
+  touch-action none on the stage; setPointerCapture guarded for synthetic pointers.
 - **HB carry presets**: ST.hbBore/hbRearX/hbRearZ trims + st.aimHold pin; LOW READY /
   LEVELED / PATROL / HIP BRACE buttons (reach-audited 5.4-6.05) + HB BORE TRIM slider.
   Awaiting Mac's pick to lock defaults.
