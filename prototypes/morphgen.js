@@ -725,6 +725,12 @@ function scanWin(faces, pred) {
 // tiny seats lose to a mild area bonus so studs prefer real plates
 function pickSeat(list, tx, ty, tz) {
   if (!list || !list.length) return null;
+  // sliver guard: a stake post's 0.07-area top can sit nearer the window
+  // center than the cab roof and win on distance -- then the piece
+  // overhangs its seat and the floater gate fires. Real surfaces beat
+  // slivers whenever they exist; windows with ONLY slivers keep them.
+  const big = list.filter((s) => s.area >= 0.35);
+  if (big.length) list = big;
   let best = null,
     bs = 1e18;
   for (const s of list) {

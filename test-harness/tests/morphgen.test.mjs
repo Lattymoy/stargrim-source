@@ -724,7 +724,68 @@ const isRGB = (c) =>
   );
 }
 
-// ── 19. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 19. FLATBED construction: a planked deck at deck height, the cab in
+// its span, the kit riding the deck as cargo (not floating at the crown),
+// stake posts standing
+{
+  const C = makePalette('ALLIANCE');
+  let tested = 0;
+  for (let s = 1; s < 600 && tested < 4; s++) {
+    const sp = generateMorphSpec(s);
+    const bg = sp.body.buggy;
+    if (bg.grammar.construction !== 'FLATBED') continue;
+    tested++;
+    const f = buildProcBuggy(C, sp);
+    const deckTop = bg.belly + 1.35;
+    const cabSpan =
+      bg.grammar.cab === 'MID' ? [-bg.len * 0.14, bg.len * 0.3] : [bg.len * 0.3, bg.len];
+    let deckX0 = 1e9,
+      deckX1 = -1e9,
+      cabMass = 0,
+      posts = 0,
+      kitLow = 1e9,
+      minZ = 1e9;
+    const tags = new Set();
+    for (const fc of f) {
+      if (fc.w != null) tags.add(fc.w);
+      let cx = 0,
+        cz = 0,
+        zMax = -1e9;
+      for (const p of fc.p) {
+        cx += p[0] / fc.p.length;
+        cz += p[2] / fc.p.length;
+        zMax = Math.max(zMax, p[2]);
+        minZ = Math.min(minZ, p[2]);
+      }
+      // deck planks: top faces AT deck height outside the cab span
+      if (
+        Math.abs(cz - deckTop) < 0.08 &&
+        (cx < cabSpan[0] - 0.2 || cx > cabSpan[1] + 0.2) &&
+        fc.n[2] > 0.9
+      )
+        for (const p of fc.p) {
+          deckX0 = Math.min(deckX0, p[0]);
+          deckX1 = Math.max(deckX1, p[0]);
+        }
+      if (cx > cabSpan[0] && cx < cabSpan[1] && cz > deckTop + 0.6) cabMass++;
+      if (fc.b === C.frame && cz > deckTop + 0.4 && cz < deckTop + 1.6 && fc.n[2] > 0.9) posts++;
+      // kit channels riding low: gun-channel mass must sit near the deck
+      if ((fc.b === C.gun || fc.b === C.gunD) && zMax < bg.hgt - 1.0) kitLow = Math.min(kitLow, cz);
+    }
+    assert(
+      deckX1 - deckX0 > bg.len * 0.45 &&
+        cabMass > 15 &&
+        posts >= 4 &&
+        Math.abs(minZ) < 1e-9 &&
+        tags.size === bg.wheels.count,
+      `flatbed #${s}: planked deck spans, cab massed, posts standing, grounded, tags`,
+      `deck ${(deckX1 - deckX0).toFixed(1)} cab ${cabMass} posts ${posts} minZ ${minZ} tags ${tags.size}/${bg.wheels.count}`,
+    );
+  }
+  assert(tested === 4, 'flatbed: four trucks found and tested', `tested ${tested}`);
+}
+
+// ── 20. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

@@ -1164,6 +1164,80 @@ function buildOpenFrame(E, C, body, painter) {
   return { railTop, podSpan: [px0, px1], engineSpan: [ex0, ex1] };
 }
 
+// ── FLATBED construction: a working truck. The family loft crops to a cab
+// (FRONT or MID), the rest of the chassis is an open steel deck with stake
+// posts and a headboard, and the KIT rides the deck as visible cargo --
+// re-anchored from the hull crown down to the deck plate. ────────────────
+
+function buildFlatbed(E, C, body, painter) {
+  const G = body.grammar;
+  const L = body.len,
+    W = body.wid,
+    H = body.hgt;
+  const deckTop = body.belly + 1.35;
+  const cabSpan = G.cab === 'MID' ? [-L * 0.14, L * 0.3] : [L * 0.3, L]; // MID stays a CAB, not half the body
+  const fam = familyStations(body);
+  const cab = cropStations(fam, cabSpan[0], cabSpan[1]);
+  hullLoft(E, cab, body.sect, painter, C.hullT);
+  // deck plate(s): rear always; MID cabs get a short nose deck too
+  const decks = [[-L * 0.97, cabSpan[0] - 0.25]];
+  if (G.cab === 'MID') decks.push([cabSpan[1] + 0.25, L * 0.93]);
+  for (const [d0, d1] of decks) {
+    // PLANKED deck: segments, not one slab. Every window scan needs faces
+    // that sit fully inside it to mint seats (one long plate spans past the
+    // rear band and the tail loses every real seat -- details then climb
+    // the stake posts). The alternating tint is the worn-steel read.
+    const nPl = Math.max(2, Math.round((d1 - d0) / 2.4));
+    for (let i = 0; i < nPl; i++) {
+      const p0 = d0 + ((d1 - d0) * i) / nPl,
+        p1 = d0 + ((d1 - d0) * (i + 1)) / nPl;
+      const top = i % 2 ? C.frameD : mixc(mixc(C.frameD, C.hullB, 0.4), [128, 134, 148], 0.24); // accent hue + a guaranteed steel lift: the deck is the construction's identity and must read on EVERY palette
+      E.box(p0, p1 - 0.06, -W * 0.52, W * 0.52, deckTop - 0.35, deckTop, top, C.hullD);
+    }
+    // stake posts down both deck edges
+    const n = Math.max(2, Math.round((d1 - d0) / 2.6));
+    for (let i = 0; i <= n; i++) {
+      const px = d0 + ((d1 - d0) * i) / n;
+      for (const sgn of [-1, 1])
+        E.box(
+          px - 0.13,
+          px + 0.13,
+          sgn * (W * 0.52 - 0.05) - 0.13,
+          sgn * (W * 0.52 - 0.05) + 0.13,
+          deckTop,
+          deckTop + 1.45,
+          C.frame,
+          C.frameD,
+        );
+    }
+  }
+  // headboard: the bulkhead between cab and the rear deck
+  E.box(
+    cabSpan[0] - 0.25,
+    cabSpan[0] - 0.02,
+    -W * 0.5,
+    W * 0.5,
+    deckTop,
+    deckTop + 2.1,
+    C.frame,
+    C.frameD,
+  );
+  // the KIT rides the rear deck as cargo: emit at its authored crown
+  // anchors, then drop roof-anchored mass to the deck plate. Faces whose
+  // whole extent sits well below the crown (the bow winch, low skirts'
+  // roots) are body-anchored and stay put.
+  const sub = [];
+  addKit(mkEmitter(sub), C, body);
+  const dz = deckTop + 0.5 - H;
+  for (const fc of sub) {
+    let zMax = -1e9;
+    for (const p of fc.p) zMax = Math.max(zMax, p[2]);
+    if (zMax >= H - 1.2) fc.p = fc.p.map((p) => [p[0], p[1], p[2] + dz]);
+    E.face(fc.p, fc.b, fc.n);
+  }
+  return { deckTop, cabSpan };
+}
+
 // ── THE BODY: a complete procedural buggy from the genome ────────────────────
 export function buildProcBuggy(C, spec) {
   const body = spec.body && spec.body.buggy;
@@ -1173,11 +1247,14 @@ export function buildProcBuggy(C, spec) {
   const painter = makePainter(C, body, body.len);
   const G = body.grammar || { construction: 'ENCLOSED', cab: 'FRONT', superstructure: 'none' };
   const open = G.construction === 'OPENFRAME';
-  let frame = null;
+  const flat = G.construction === 'FLATBED';
+  let frame = null,
+    bed = null;
   if (open) frame = buildOpenFrame(E, C, body, painter);
+  else if (flat) bed = buildFlatbed(E, C, body, painter);
   // hull
-  if (!open) hullLoft(E, familyStations(body), body.sect, painter, C.hullT);
-  // tucked belly (the open frame's rails replace it)
+  if (!open && !flat) hullLoft(E, familyStations(body), body.sect, painter, C.hullT);
+  // tucked belly (the open frame's rails replace it; the flatbed keeps it)
   if (!open)
     E.box(
       -body.len * 0.77,
@@ -1216,13 +1293,17 @@ export function buildProcBuggy(C, spec) {
       : G.cab === 'REAR'
         ? -body.len * 0.87
         : 0
-    : G.cab === 'MID'
-      ? -body.len * 0.24
-      : G.cab === 'REAR'
-        ? -body.len * 0.55
-        : 0;
+    : flat
+      ? G.cab === 'MID'
+        ? -body.len * 0.22
+        : body.len * 0.35
+      : G.cab === 'MID'
+        ? -body.len * 0.24
+        : G.cab === 'REAR'
+          ? -body.len * 0.55
+          : 0;
   const perch = open ? frame.railTop - body.belly + 0.18 : 0;
-  const cabTop = cabDX || open ? (x) => stationTopAt(fam, x) + perch : null;
+  const cabTop = cabDX || open || flat ? (x) => stationTopAt(fam, x) + perch : null;
   if (open) {
     // open rigs carry a curated fit-out: the pod takes the canopy, the
     // engine IS the rear feature; wheel- and rail-anchored extras keep.
@@ -1257,6 +1338,41 @@ export function buildProcBuggy(C, spec) {
           s * (body.wid * 0.45) + 0.4,
           frame.railTop + 0.1,
           frame.railTop + 0.62,
+          C.light,
+          C.light,
+        );
+    }
+  } else if (flat) {
+    // the truck fit-out: canopy on the cab, kit already riding the deck
+    addCanopy(E, C, body, cabDX, cabTop);
+    if (G.cab !== 'MID') addBumper(E, C, body);
+    const keep = body.extras.filter(
+      (k) =>
+        ['mudflaps', 'rockSliders', 'beacon'].includes(k) || (k === 'snorkel' && G.cab !== 'MID'),
+    );
+    addExtras(E, C, { ...body, extras: keep }, wheelXs);
+    const hx = body.len * 0.88;
+    if (G.cab !== 'MID') {
+      for (const s of [-1, 1])
+        E.box(
+          hx - 0.4,
+          hx + 0.4,
+          s * 1.8 - 0.55,
+          s * 1.8 + 0.55,
+          body.belly + 1.8,
+          body.belly + 2.4,
+          C.light,
+          C.light,
+        );
+    } else {
+      for (const s of [-1, 1])
+        E.box(
+          hx - 0.3,
+          hx + 0.3,
+          s * 1.8 - 0.5,
+          s * 1.8 + 0.5,
+          bed.deckTop + 0.05,
+          bed.deckTop + 0.55,
           C.light,
           C.light,
         );
