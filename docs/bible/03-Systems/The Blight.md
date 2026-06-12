@@ -60,6 +60,12 @@ corridor ray. Stick movement, knockback via bounceInArena, HP pips + player bar,
 bursts + respawns. Encounter types v1 = foe count (1/3/5) x formation (ring/line/ambush);
 ZoneRuntime wave encounters are the v2 candidate.
 
+1:1 pass (2026-06-12): arena combat now matches surface-view exactly -- stopped-gated
+combo with grace persistence, turn-rate facing (sword 12 / cannon 30), direct-add
+knockback with exp(-4t) drag, world-freezing hitstop at the clock source, HB as slugs in
+flight (speed 340, impact carries the punch), slash swipes, damage floaters, cam kick.
+All constants cited to surface-view line numbers in the commit.
+
 Audit pass (2026-06-12): step-in ported (windup advance, surface-view parity); arena foes
 carry the full telegraph visuals (always-on eye glow, discharge flash, nova ring, erupt
 debris); roar in the hopper kit with AOE; six newest dials sync on preset/randomize/load;
