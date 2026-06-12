@@ -91,6 +91,43 @@ string; **morphing is combat-locked** (you fight in the form you brought).
   telegraph attacker, amber = hopper), hopper approach-leap blips, telegraph
   wind-up beacons.
 
+### The enemy lifecycle — the contract future enemies inherit
+
+Every enemy is one state object; new enemy KINDS only write a grounded-AI
+branch — **everything below comes free** (the bounce-and-fade dynamic Mac
+called out lives here, so future roster work builds on it, not beside it):
+
+- **Fields:** `x y z · vx vy vz · heading walkPh · hp hitT · dead deadT
+  fadeT · kind · launched hitCd` (+ per-kind: `hop hopCd · teleT teleX teleY
+  lungeT`). `ENEMY_HP 60 · ENEMY_R 6`; spawn ring 0.45–0.85 × arena radius,
+  ~1 in 4 telegraph; every spawn fires a seal beacon (red = tele, amber =
+  hopper).
+- **Hit reaction:** a hit sets `hitT` (slug 0.14 / melee 0.18 / blast 0.22)
+  → white flash + a recoil **flinch** pitch (−0.5 · hitT/0.18) in the body
+  draw; knockback adds straight into `vx/vy`.
+- **LAUNCHED (the pinball):** `launched > 0` means **physics owns the body
+  — the AI is suspended**. It arcs on `vz` under gravity, drags out at
+  e^(−1.7t), **tumbles** (heading += 11/s), and **bounces off the energy
+  wall** via `bounceInArena` (restitution 0.6, a spark burst + camera shake,
+  z popped ≥ 3 so the ricochet reads airborne). A flying body **bowls
+  through the pack**: any grounded enemy within 2.2 × R takes a 90-impulse
+  radial shove + 0.4 × the carrier's velocity, is itself launched (0.7s,
+  vz 28), eats 8 chip damage (chain kills charge SMASH), and the carrier
+  keeps 0.6× — the momentum chain. It **settles** (grounded + speed < 9) and
+  the AI resumes.
+- **Death → the fade:** `dead = true` starts `deadT`; **corpses run no AI
+  and no separation** (they hold position — the depth probe exploits this).
+  The fade **waits for the body to land**: `fadeT` only accrues while
+  `launched ≤ 0`, so a body killed mid-flight completes its full arc and
+  wall bounces FIRST, then fades over **0.4s** (body + shadow alpha
+  1 − fadeT/0.4). The wave clears only when every corpse has faded > 0.4 —
+  the arena release never pops visible bodies.
+- **Kinds today:** `hop` (slime hopper — approach leaps from threat range
+  with an amber blip, settle hops when adjacent, contact bite) and `tele`
+  (telegraph attacker — commits a 0.65s ground-disc wind-up at the player's
+  CURRENT spot with a red beacon, lunges, 1.7s cooldown). The Smash/Grow
+  read: dash off the disc, punish the recovery.
+
 ### Encounters (`src/space/encounterZones.js`)
 
 - `ZONE_CHANCE 0.36`, cell 320 — measured **~1 encounter per 980u** of travel
