@@ -65,6 +65,11 @@ behavior-defining combat constants and formulas live in src/space/combatCore.js;
 surface-view and the arena consume them. Identical by construction. 19 contract tests in
 the harness lock the law -- tuning happens in ONE place and drift breaks tests, not play.
 
+THE SHARED COMBAT LAW (2026-06-12, supersedes the 1:1 transcription): all
+behavior-defining combat constants and formulas live in src/space/combatCore.js; BOTH
+surface-view and the arena consume them. Identical by construction. 19 contract tests in
+the harness lock the law -- tuning happens in ONE place and drift breaks tests, not play.
+
 1:1 pass (2026-06-12): arena combat now matches surface-view exactly -- stopped-gated
 combo with grace persistence, turn-rate facing (sword 12 / cannon 30), direct-add
 knockback with exp(-4t) drag, world-freezing hitstop at the clock source, HB as slugs in
