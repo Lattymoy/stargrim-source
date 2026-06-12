@@ -127,6 +127,25 @@ export function buildRover(C) {
     face([p0, p1, p2, p3], base, [nx, ny, nz]);
   }
   function box(x0, x1, y0, y1, z0, z1, top, side, bot) {
+    // NORMALIZE flipped bounds (sy() callers on the -y side): the face
+    // normals below are hardcoded for sorted bounds -- flipped input gave
+    // the -y side inward-pointing normals, so its outer faces CULLED from
+    // outside views (Mac's missing fin backs) and lit wrong.
+    if (x0 > x1) {
+      const t = x0;
+      x0 = x1;
+      x1 = t;
+    }
+    if (y0 > y1) {
+      const t = y0;
+      y0 = y1;
+      y1 = t;
+    }
+    if (z0 > z1) {
+      const t = z0;
+      z0 = z1;
+      z1 = t;
+    }
     bot = bot || side;
     const c = [
       [x0, y0, z0],
@@ -1143,6 +1162,25 @@ export function buildWalker(C, pose, dims, topo) {
     faces.push({ p: pts, b: base, n, w: null });
   }
   function box(x0, x1, y0, y1, z0, z1, top, side, bot) {
+    // NORMALIZE flipped bounds (sy() callers on the -y side): the face
+    // normals below are hardcoded for sorted bounds -- flipped input gave
+    // the -y side inward-pointing normals, so its outer faces CULLED from
+    // outside views (Mac's missing fin backs) and lit wrong.
+    if (x0 > x1) {
+      const t = x0;
+      x0 = x1;
+      x1 = t;
+    }
+    if (y0 > y1) {
+      const t = y0;
+      y0 = y1;
+      y1 = t;
+    }
+    if (z0 > z1) {
+      const t = z0;
+      z0 = z1;
+      z1 = t;
+    }
     bot = bot || side;
     const c = [
       [x0, y0, z0],
@@ -1194,6 +1232,34 @@ export function buildWalker(C, pose, dims, topo) {
   // two-ended tapered box: TOP face insets by insT [ix0,ix1,iy0,iy1], BOTTOM by insB
   // (negative inset = expansion; positive clamped against inversion)
   function tbox2(x0, x1, y0, y1, z0, z1, insT, insB, top, side, bot) {
+    // NORMALIZE flipped bounds, swapping the per-edge inset pairs so the
+    // authored taper mirrors exactly. Flipped y made (y1-y0)*0.46 negative,
+    // corrupting every inset clamp on the -y side AND inverting normals.
+    if (x0 > x1) {
+      const t = x0;
+      x0 = x1;
+      x1 = t;
+      insT = [insT[1], insT[0], insT[2], insT[3]];
+      insB = [insB[1], insB[0], insB[2], insB[3]];
+    }
+    if (y0 > y1) {
+      const t = y0;
+      y0 = y1;
+      y1 = t;
+      insT = [insT[0], insT[1], insT[3], insT[2]];
+      insB = [insB[0], insB[1], insB[3], insB[2]];
+    }
+    if (z0 > z1) {
+      const t = z0;
+      z0 = z1;
+      z1 = t;
+      const ti = insT;
+      insT = insB;
+      insB = ti;
+      const tc = top;
+      top = bot || side;
+      bot = tc;
+    }
     bot = bot || side;
     const mx = (x1 - x0) * 0.46,
       my = (y1 - y0) * 0.46;
@@ -3162,6 +3228,25 @@ export function buildShip(C, pose, dims, topo) {
     faces.push({ p: pts, b: base, n, w: null });
   }
   function box(x0, x1, y0, y1, z0, z1, top, side, bot) {
+    // NORMALIZE flipped bounds (sy() callers on the -y side): the face
+    // normals below are hardcoded for sorted bounds -- flipped input gave
+    // the -y side inward-pointing normals, so its outer faces CULLED from
+    // outside views (Mac's missing fin backs) and lit wrong.
+    if (x0 > x1) {
+      const t = x0;
+      x0 = x1;
+      x1 = t;
+    }
+    if (y0 > y1) {
+      const t = y0;
+      y0 = y1;
+      y1 = t;
+    }
+    if (z0 > z1) {
+      const t = z0;
+      z0 = z1;
+      z1 = t;
+    }
     bot = bot || side;
     const c = [
       [x0, y0, z0],
@@ -3245,6 +3330,34 @@ export function buildShip(C, pose, dims, topo) {
   }
   // z-axis tapered box for the ship (fins, canopy): TOP face insets by insT, BOTTOM by insB
   function tbox2(x0, x1, y0, y1, z0, z1, insT, insB, top, side, bot) {
+    // NORMALIZE flipped bounds, swapping the per-edge inset pairs so the
+    // authored taper mirrors exactly. Flipped y made (y1-y0)*0.46 negative,
+    // corrupting every inset clamp on the -y side AND inverting normals.
+    if (x0 > x1) {
+      const t = x0;
+      x0 = x1;
+      x1 = t;
+      insT = [insT[1], insT[0], insT[2], insT[3]];
+      insB = [insB[1], insB[0], insB[2], insB[3]];
+    }
+    if (y0 > y1) {
+      const t = y0;
+      y0 = y1;
+      y1 = t;
+      insT = [insT[0], insT[1], insT[3], insT[2]];
+      insB = [insB[0], insB[1], insB[3], insB[2]];
+    }
+    if (z0 > z1) {
+      const t = z0;
+      z0 = z1;
+      z1 = t;
+      const ti = insT;
+      insT = insB;
+      insB = ti;
+      const tc = top;
+      top = bot || side;
+      bot = tc;
+    }
     bot = bot || side;
     const mx = (x1 - x0) * 0.46,
       my = (y1 - y0) * 0.46;
@@ -3460,13 +3573,15 @@ export function buildShip(C, pose, dims, topo) {
       ); // inner panel -> the forward CANARD
       part(
         [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
-        [5.5, 9.0, sy(2.2), sy(3.2), 2.7, 3.2],
+        [-9.8, -5.2, sy(3.0), sy(7.2), 2.85, 3.38],
         wWings,
         C.hullT,
         C.hullT,
         C.hullB,
         C.hullB,
-      ); // bridge -> the canard root fairing
+      ); // bridge -> the DELTA ROOT: spans the hull edge into the aft wing
+      // (the canard itself roots through the inner panel, which reaches the
+      // hull at sy 2.6 -- the bridge's old canard-fairing job is redundant)
       part(
         [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
         [-13.0, -6.0, sy(6.6), sy(10.2), 2.9, 3.4],
@@ -3728,8 +3843,11 @@ export function buildShip(C, pose, dims, topo) {
       box(
         wr[0] - 1.5,
         wr[0] + 0.9,
-        Math.min(wr[1], sy(6.2)),
-        Math.max(wr[1], sy(6.2)),
+        // the pylon reaches the wing assembly that ACTUALLY exists: on
+        // LIFTBODY and TRIFIN the locked wing surface at 6.2 is gone, so
+        // the pylon runs inboard to the chine / stub instead of floating
+        Math.min(wr[1], sy(WP === 'LIFTBODY' || WP === 'TRIFIN' ? 3.9 : 6.2)),
+        Math.max(wr[1], sy(WP === 'LIFTBODY' || WP === 'TRIFIN' ? 3.9 : 6.2)),
         2.95,
         wr[2] + 0.3,
         C.frameD,

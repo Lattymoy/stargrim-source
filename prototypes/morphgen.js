@@ -435,7 +435,11 @@ export function generateMorphSpec(seed, opts = {}) {
     Math.abs(metalWarm) * 0.45,
   );
   const metalD = scalec(metal, 0.52);
-  const glass = hsl(harmony === 'mono' ? hue + 150 : accentH + rf(r, -20, 20), 0.42, 0.62);
+  // GREYSCALE FUNCTIONAL PARTS (Mac's rule): cockpits and windows read as
+  // GLASS, not paint -- a near-neutral cool glazing on every machine. The
+  // old hue roll stays as a dead draw for main-stream position stability.
+  const _glassHueDead = harmony === 'mono' ? hue + 150 : accentH + rf(r, -20, 20);
+  const glass = hsl(212, 0.07, 0.6);
   const tire = mixc([30, 30, 34], hsl(hue, 0.3, 0.12), 0.35);
   const frame = mixc([122, 128, 138], hsl(hue, 0.25, 0.5), 0.3);
   const frameD = scalec(frame, 0.46);
@@ -785,6 +789,23 @@ export function generateMorphSpec(seed, opts = {}) {
     P.deck = accent;
     P.hullD = trim;
     P.bodyD = trim;
+  }
+
+  // ── BOOST VARIETY (Mac's note): the population's flames vary. The fork
+  // rerolls the whole ramp with widened kinds -- zero main-stream draws,
+  // the original flame roll stays in place as a dead draw. ──
+  {
+    const kind = wpick(r2, [
+      ['classic', 3],
+      ['hot', 2],
+      ['cold', 2],
+      ['radiant', 1.5],
+      ['exotic', tier === 'EXOTIC' ? 3 : 0.6],
+    ]);
+    const fl = flameRamp(kind, r2, C._p.hue);
+    fx.flame = fl;
+    fx.flameStr = fl.map((c) => c[0] + ',' + c[1] + ',' + c[2]);
+    fx.flameKind = kind;
   }
 
   return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };

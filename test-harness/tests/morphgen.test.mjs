@@ -1104,7 +1104,69 @@ const isRGB = (c) =>
   }
 }
 
-// ── 27. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 27. BOUNDS NORMALIZATION: the tail-fin band is an exact y-mirror
+// (flipped sy() bounds once corrupted the -y side's tapers and inverted
+// its normals -- Mac's missing fin backs). One authored single-sided
+// greeble is the only permitted exception.
+{
+  const C = makePalette('ALLIANCE');
+  const f = buildShip(C, { s: 1, t: 0, gear: 1, thrust: 0 });
+  const key = (fc, sgn) =>
+    fc.p
+      .map((p) => [p[0].toFixed(4), (sgn * p[1]).toFixed(4), p[2].toFixed(4)].join(','))
+      .sort()
+      .join('|');
+  const pos = [],
+    neg = new Set();
+  for (const fc of f) {
+    const ys = fc.p.map((p) => p[1]),
+      zs = fc.p.map((p) => p[2]);
+    if (Math.max(...zs) < 5.5 || Math.abs(ys.reduce((a, b) => a + b) / ys.length) < 1.5) continue;
+    if (ys[0] > 0) pos.push(fc);
+    else neg.add(key(fc, -1));
+  }
+  let unmatched = 0;
+  for (const fc of pos) if (!neg.has(key(fc, 1))) unmatched++;
+  assert(unmatched <= 4, 'bounds: the fin band y-mirrors (one greeble allowed)', String(unmatched));
+}
+
+// ── 28. WING CONNECTION: every wing plan's assembly overlaps the hull's
+// reach at the wing band -- across bare builds and real genome frames
+// (the piecewise frame zones once opened gaps the constants couldn't see)
+{
+  const C = makePalette('ALLIANCE');
+  const pose = { s: 1, t: 0, gear: 1, thrust: 0 };
+  const gate = (dims, topo) => {
+    const f = buildShip(C, pose, dims, topo);
+    let hullY = 0,
+      wingMinY = 99;
+    for (const fc of f) {
+      const ys = fc.p.map((p) => Math.abs(p[1])),
+        xs = fc.p.map((p) => p[0]),
+        zs = fc.p.map((p) => p[2]);
+      const yM = Math.max(...ys),
+        z0 = Math.min(...zs),
+        z1 = Math.max(...zs);
+      if (z0 > 1.8 && z1 < 4.6) {
+        if (yM < 6.5 && Math.min(...xs) > -12 && Math.max(...xs) < 8) hullY = Math.max(hullY, yM);
+        if (yM > 6.5) wingMinY = Math.min(wingMinY, Math.min(...fc.p.map((p) => Math.abs(p[1]))));
+      }
+    }
+    return wingMinY === 99 || wingMinY <= hullY + 0.15;
+  };
+  for (const wp of ['LOCKED', 'CANARD', 'TRIFIN', 'LIFTBODY'])
+    assert(gate(undefined, { wingPlan: wp }), `wings: bare ${wp} connected`);
+  for (let seed = 1; seed <= 40; seed++) {
+    const sp = generateMorphSpec(seed);
+    assert(
+      gate(sp.body.ship.dims, sp.body.ship.topo),
+      `wings: seed ${seed} connected`,
+      sp.body.ship.topo.wingPlan,
+    );
+  }
+}
+
+// ── 29. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');
