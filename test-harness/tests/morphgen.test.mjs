@@ -565,7 +565,43 @@ const isRGB = (c) =>
   );
 }
 
-// ── 16. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 16. TOPOLOGY GRAMMAR: every seed carries well-formed grammar fields,
+// every axis value rolls across the population, and the fork stays pinned
+{
+  const C_OK = new Set(['ENCLOSED', 'OPENFRAME', 'FLATBED']);
+  const CAB_OK = new Set(['FRONT', 'MID', 'REAR']);
+  const SS_OK = new Set(['none', 'crane', 'tower', 'tanks', 'hump']);
+  const seen = { c: new Set(), cab: new Set(), ss: new Set() };
+  let ok = true,
+    why = '';
+  for (let i = 0; i < 300 && ok; i++) {
+    const gr = generateMorphSpec((i * 7717 + 1) >>> 0).body.buggy.grammar;
+    if (
+      !C_OK.has(gr.construction) ||
+      !CAB_OK.has(gr.cab) ||
+      !SS_OK.has(gr.superstructure) ||
+      ![-1, 0, 1].includes(gr.superSide)
+    ) {
+      ok = false;
+      why = 'malformed grammar seed ' + i + ' ' + JSON.stringify(gr);
+    }
+    if (gr.superstructure === 'none' && gr.superSide !== 0) {
+      ok = false;
+      why = 'superSide without superstructure, seed ' + i;
+    }
+    seen.c.add(gr.construction);
+    seen.cab.add(gr.cab);
+    seen.ss.add(gr.superstructure);
+  }
+  assert(ok, 'grammar: every field well-formed across 300 seeds', why);
+  assert(
+    seen.c.size === 3 && seen.cab.size === 3 && seen.ss.size === 5,
+    'grammar: every axis value rolls',
+    `c ${[...seen.c]} cab ${[...seen.cab]} ss ${[...seen.ss]}`,
+  );
+}
+
+// ── 17. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

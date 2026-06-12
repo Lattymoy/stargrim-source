@@ -573,6 +573,83 @@ export function generateMorphSpec(seed, opts = {}) {
     flick: +(PV.flick * rf(r2, 1 - PJ, 1 + PJ)).toFixed(3),
   };
 
+  // ── BUGGY TOPOLOGY GRAMMAR (no-two-alike arc). Three orthogonal axes
+  // multiplied over the family system: CONSTRUCTION (the machine's grammar),
+  // CAB position, and an occasional SUPERSTRUCTURE with legal asymmetry.
+  // All fields roll NOW so every seed's machine is pinned for the whole
+  // arc; build stages consume them one at a time. Fork ordering contract:
+  // these draws sit AFTER every stage-D draw -- append-only, forever. ──
+  const bg = body.buggy;
+  const CONSTR_W = {
+    SCARAB: [
+      ['ENCLOSED', 5],
+      ['OPENFRAME', 2],
+      ['FLATBED', 1],
+    ],
+    WEDGE: [
+      ['ENCLOSED', 6],
+      ['OPENFRAME', 2],
+    ],
+    BRICK: [
+      ['ENCLOSED', 4],
+      ['FLATBED', 3],
+      ['OPENFRAME', 1],
+    ],
+    SKIFF: [
+      ['ENCLOSED', 4],
+      ['OPENFRAME', 4],
+    ],
+    CRAWLER: [
+      ['OPENFRAME', 5],
+      ['ENCLOSED', 3],
+    ],
+    LONGHAUL: [
+      ['ENCLOSED', 4],
+      ['FLATBED', 4],
+    ],
+    BULLNOSE: [
+      ['ENCLOSED', 5],
+      ['FLATBED', 2],
+      ['OPENFRAME', 1],
+    ],
+    MANTIS: [
+      ['ENCLOSED', 5],
+      ['OPENFRAME', 3],
+    ],
+  }[bg.family];
+  const construction = wpick(r2, CONSTR_W);
+  const cab = wpick(
+    r2,
+    bg.family === 'LONGHAUL' || bg.family === 'BULLNOSE'
+      ? [
+          ['FRONT', 6],
+          ['MID', 1],
+        ]
+      : construction === 'FLATBED'
+        ? [
+            ['FRONT', 4],
+            ['MID', 2],
+          ]
+        : [
+            ['FRONT', 4],
+            ['MID', 2],
+            ['REAR', 1],
+          ],
+  );
+  const superstructure = wpick(r2, [
+    ['none', 13],
+    [bg.kit === 'SALVAGE' ? 'crane' : 'tanks', 3],
+    [bg.kit === 'SENSOR' ? 'tower' : 'hump', 2.5],
+    [bg.kit === 'CARGO' ? 'tanks' : 'crane', 1.5],
+  ]);
+  bg.grammar = {
+    construction,
+    cab,
+    superstructure,
+    superSide: superstructure !== 'none' && chance(r2, 0.42) ? (chance(r2, 0.5) ? 1 : -1) : 0,
+    v: r2(),
+  };
+
   return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };
 }
 
@@ -712,13 +789,21 @@ function anchorsFor(form, faces, botDims) {
         Math.abs(p[1]) > 3.4 * sw && p[2] > az(11.5) && p[2] < az(15.2) && p[0] > -3.5 && p[0] < 4,
     );
   } else if (form === 'buggy') {
+    // extents-relative bands (floors keep today's behavior on standard
+    // bodies; the topology grammar's extremes scale instead of slipping)
+    const yR = Math.max(4.5, all.y1 * 0.72);
+    const xR = Math.max(7, all.x1 * 0.52);
+    const zHi = Math.max(5.5, all.z1 * 0.62);
     a.roof = scanWin(
       faces,
-      (p) => Math.abs(p[1]) < 4.5 && Math.abs(p[0]) < 7 && p[2] > all.z1 - 2.2,
+      (p) => Math.abs(p[1]) < yR && Math.abs(p[0]) < xR && p[2] > all.z1 - 2.2,
     );
-    a.rear = scanWin(faces, (p) => p[0] < all.x0 + 3 && p[2] > 2.5);
-    a.front = scanWin(faces, (p) => p[0] > all.x1 - 3 && p[2] > 1.5 && p[2] < 5.5);
-    a.side = scanWin(faces, (p) => Math.abs(p[1]) > all.y1 - 1.6 && p[2] > 1.5 && p[2] < 5);
+    a.rear = scanWin(faces, (p) => p[0] < all.x0 + 3 && p[2] > Math.max(2.5, all.z1 * 0.3));
+    a.front = scanWin(faces, (p) => p[0] > all.x1 - 3 && p[2] > 1.5 && p[2] < zHi);
+    a.side = scanWin(
+      faces,
+      (p) => Math.abs(p[1]) > all.y1 - 1.6 && p[2] > 1.5 && p[2] < zHi * 0.92,
+    );
   } else {
     a.nose = scanWin(faces, (p) => p[0] > all.x1 - 3.5 && Math.abs(p[1]) < 4);
     a.tail = scanWin(faces, (p) => p[0] < all.x0 + 4 && Math.abs(p[1]) < 6);
