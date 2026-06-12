@@ -402,15 +402,23 @@ export function generateMorphSpec(seed, opts = {}) {
     trimH = hue + rf(r, -20, 20);
   }
 
-  const sat = Math.min(1, rf(r, arch.sat[0], arch.sat[1]) * T.satX);
+  // ── SERIOUS PALETTE DISCIPLINE (Mac's note): military-industrial paint
+  // across the board. Saturation capped and pulled down, hull lightness
+  // compressed off pastel, a neutral grey wash on the body channels. The
+  // hue identity each seed rolled is untouched -- and glows, plasma, and
+  // nav lights stay vivid, because light is functional on a war machine. ──
+  const SR = { satCap: 0.52, satMul: 0.72, lumLift: 0.24, lumCap: 0.74, grey: [118, 120, 124], greyMix: 0.12 };
+  const sat = Math.min(SR.satCap, rf(r, arch.sat[0], arch.sat[1]) * T.satX * SR.satMul);
   const lum = rf(r, arch.lum[0], arch.lum[1]);
   const irid = chance(r, T.iridescent); // EXOTIC lean: hull splits into a two-tone sheen
 
   // ── theme (PRESET-shaped, 12 keys) ──
-  const hullBase = hsl(hue, sat * 0.5, Math.min(0.86, lum + 0.34));
-  const hull = irid ? mixc(hullBase, hsl(accentH, sat * 0.5, lum + 0.3), 0.35) : hullBase;
-  const accent = hsl(accentH, sat, lum);
-  const trim = hsl(trimH, sat * 0.9, Math.max(0.1, lum - 0.22));
+  const hullBase = mixc(hsl(hue, sat * 0.5, Math.min(SR.lumCap, lum + SR.lumLift)), SR.grey, SR.greyMix);
+  const hull = irid
+    ? mixc(hullBase, hsl(accentH, sat * 0.5, lum + 0.3), 0.35)
+    : hullBase;
+  const accent = mixc(hsl(accentH, sat, lum), SR.grey, SR.greyMix);
+  const trim = mixc(hsl(trimH, sat * 0.9, Math.max(0.1, lum - 0.22)), SR.grey, SR.greyMix);
   const metalWarm = rf(r, -1, 1); // cool steel <-> bronze-warm
   const metal = mixc(
     [100, 104, 112],
