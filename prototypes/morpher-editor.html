@@ -432,11 +432,11 @@
       let PL = { len: 1, wid: 1, flick: 1 }; // plume profile (genome fx.plume)
       let procSusp = [0, 0, 0, 0, 0, 0]; // sized to the live body's wheel count
       const roverBuf = document.createElement('canvas');
-      roverBuf.width = 280;
-      roverBuf.height = 240;
+      roverBuf.width = 560; // the old 280x240 was the 'invisible square' clipping attack apexes
+      roverBuf.height = 480;
       const shadowBuf = document.createElement('canvas');
-      shadowBuf.width = 280;
-      shadowBuf.height = 170;
+      shadowBuf.width = 560;
+      shadowBuf.height = 340;
       const shCtx = shadowBuf.getContext('2d');
       const ANCHOR = roverBuf.height * 0.62;
 

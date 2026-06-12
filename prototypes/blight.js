@@ -20,7 +20,7 @@
 // with count/length/droop dials. ATTACKS: pose.atk = {type, t 0..1} runs a
 // windup -> strike -> recover envelope (see ATK_TYPES).
 export const PART_TYPES = ['none', 'spikes', 'horns', 'fins', 'tendrils', 'pods', 'plates'];
-export const ATK_TYPES = ['lunge', 'slam', 'volley', 'charge'];
+export const ATK_TYPES = ['lunge', 'slam', 'volley', 'charge', 'spin', 'erupt', 'roar'];
 export const DESIGN_DEFAULTS = {
   size: 1.0, // overall scale
   bodyW: 8.0, // chitin core width (y)
@@ -81,6 +81,8 @@ export const blightPose = {
   ground: [0, 0, 0],
   lift: 0, // body clearance off the ground (hover + legs + hop) for shadow slide
   atkPitch: 0, // whole-body pitch for the renderer (the Morpher's proven pattern)
+  atkSpin: 0, // whole-body yaw (the SPIN attack), added to heading by the renderer
+  atkNova: 0, // 0..1 the ROAR's expanding shockwave window
   atkLunge: 0, // model-x thrust for the renderer
   eyeBoost: 0, // attack-driven eye intensity 0..1+ (charge swells it)
   discharge: 0, // 0..1 the CHARGE attack's release flash window
@@ -199,7 +201,7 @@ export function buildBlight(C, p) {
 
   // ── THE ATTACK ENVELOPE: windup (slow coil, the telegraph) -> strike (fast)
   // -> recover (ease home). Every channel is 0 outside an attack. ──
-  const A = { dx: 0, dz: 0, pitch: 0, squashK: 1, flare: 0, eyeB: 0, disch: 0 };
+  const A = { dx: 0, dz: 0, pitch: 0, squashK: 1, flare: 0, eyeB: 0, disch: 0, spin: 0, nova: 0 };
   if (p.atk && ATK_TYPES.includes(p.atk.type)) {
     const at = Math.max(0, Math.min(1, p.atk.t));
     const wind = seg(at, 0, 0.5); // the telegraph: half the move
@@ -224,6 +226,29 @@ export function buildBlight(C, p) {
       A.pitch = -0.08 * wind + 0.14 * strike;
       A.dx = -0.8 * wind + 1.6 * strike;
       A.eyeB = 0.6 * wind + 0.7 * strike;
+    } else if (p.atk.type === 'spin') {
+      // coil counter-slow -> TWO FULL TURNS through the release, parts out as blades
+      A.spin = -0.35 * wind * (1 - seg(at, 0.5, 0.7)) + seg(at, 0.5, 1) * Math.PI * 4;
+      A.flare = wind * 0.5 + seg(at, 0.5, 0.85) * 1.1;
+      A.dz = 0.6 * wind + 0.9 * strike;
+      A.squashK = 1 - 0.08 * wind;
+      A.eyeB = 0.4 * wind + 0.4 * strike;
+    } else if (p.atk.type === 'erupt') {
+      // SINK below the ground, quivering -> a violent BURST upward, everything flared
+      const sink = wind * (1 - seg(at, 0.48, 0.56));
+      A.dz = -(d.hover + d.bodyH * 0.75) * sink + 9.5 * strike;
+      A.squashK = 1 - 0.18 * sink + 0.14 * strike;
+      A.flare = strike * 1.2;
+      A.eyeB = 0.3 * sink + 0.9 * strike;
+      A.dx = Math.sin(t * 47) * 0.35 * sink; // the ground trembles around it
+    } else if (p.atk.type === 'roar') {
+      // REAR BACK, eyes blazing -> the NOVA: a shockwave rings out, body shudders
+      A.pitch = 0.4 * wind * (1 - seg(at, 0.55, 0.8));
+      A.dz = 1.6 * wind;
+      A.eyeB = 0.8 * wind + 1.0 * strike;
+      A.flare = wind * 0.8 + strike * 0.6;
+      A.nova = seg(at, 0.5, 0.95) * (1 - seg(at, 0.92, 1));
+      A.dx = Math.sin(t * 52) * 0.3 * strike;
     } else if (p.atk.type === 'charge') {
       // the eye GATHERS (swells, strobes faster and faster) -> DISCHARGE flash
       A.eyeB = wind * (1.4 + Math.sin(t * (14 + wind * 50)) * 0.25 * wind) + strike * 1.6;
@@ -428,5 +453,7 @@ export function buildBlight(C, p) {
   blightPose.atkLunge = A.dx * S;
   blightPose.eyeBoost = A.eyeB;
   blightPose.discharge = A.disch;
+  blightPose.atkSpin = A.spin;
+  blightPose.atkNova = A.nova;
   return faces;
 }

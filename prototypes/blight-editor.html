@@ -181,6 +181,13 @@
           <button id="atkSlam">SLAM</button>
           <button id="atkVolley">VOLLEY</button>
           <button id="atkCharge">CHARGE</button>
+          <button id="atkSpin">SPIN</button>
+          <button id="atkErupt">ERUPT</button>
+          <button id="atkRoar">ROAR</button>
+        </div>
+        <div class="sl">
+          <label><span>ATTACK TEMPO</span><b id="vTempo">1.0</b></label>
+          <input id="dTempo" type="range" min="5" max="20" value="10" />
         </div>
       </div>
 
@@ -317,13 +324,15 @@
       const stage = $('stage');
       const ctx = stage.getContext('2d');
 
+      // generous buffers: the old 280x240 was the 'invisible square' clipping big
+      // designs and attack apexes -- details now have room to fly
       const spriteBuf = document.createElement('canvas');
-      spriteBuf.width = 280;
-      spriteBuf.height = 240;
+      spriteBuf.width = 560;
+      spriteBuf.height = 480;
       const ANCHOR = spriteBuf.height * 0.62;
       const shadowBuf = document.createElement('canvas');
-      shadowBuf.width = 280;
-      shadowBuf.height = 170;
+      shadowBuf.width = 560;
+      shadowBuf.height = 340;
       const shCtx = shadowBuf.getContext('2d');
 
       const st = {
@@ -466,13 +475,22 @@
 
       // ── ATTACK PLAYER: tap plays one full move (honest windup) ──
       st.atkAnim = null;
+      st.tempo = 1;
+      $('dTempo').oninput = (e) => {
+        st.tempo = +e.target.value / 10;
+        $('vTempo').textContent = st.tempo.toFixed(1);
+      };
+      const ATK_BASE = { charge: 1.9, slam: 1.6, spin: 1.7, erupt: 1.8, roar: 1.8 };
       const playAtk = (type) => {
-        st.atkAnim = { type, t: 0, dur: type === 'charge' ? 1.9 : type === 'slam' ? 1.6 : 1.4 };
+        st.atkAnim = { type, t: 0, dur: (ATK_BASE[type] || 1.4) * st.tempo };
       };
       $('atkLunge').onclick = () => playAtk('lunge');
       $('atkSlam').onclick = () => playAtk('slam');
       $('atkVolley').onclick = () => playAtk('volley');
       $('atkCharge').onclick = () => playAtk('charge');
+      $('atkSpin').onclick = () => playAtk('spin');
+      $('atkErupt').onclick = () => playAtk('erupt');
+      $('atkRoar').onclick = () => playAtk('roar');
 
       // ── RANDOMIZE SPECIES: one tap rolls a coherent design ──
       $('randBtn').onclick = () => {
@@ -617,7 +635,7 @@
         };
         if (st.atkAnim) pose.atk = { type: st.atkAnim.type, t: st.atkAnim.t };
         const faces = buildBlight(C, pose);
-        const heading = (st.headingDeg * Math.PI) / 180;
+        const heading = (st.headingDeg * Math.PI) / 180 + (blightPose.atkSpin || 0);
         const o = { heading, pitch: -blightPose.atkPitch, roll: 0 };
         // the LUNGE: the body thrusts along its facing (model +x -> screen via rotate)
         const lr = roverRotate(o, blightPose.atkLunge, 0, 0);
@@ -665,6 +683,54 @@
           Math.round(groundY - ANCHOR + lungeY),
         );
 
+        // ERUPT DUST: bursting out of the ground throws debris (edge-detect the rise)
+        if (st.__dust == null) st.__dust = [];
+        if (st.__prevLift == null) st.__prevLift = 0;
+        if (st.atkAnim && st.atkAnim.type === 'erupt' && st.__prevLift < 0.5 && lift >= 0.5) {
+          for (let i = 0; i < 16; i++) {
+            const a2 = Math.random() * 6.283;
+            st.__dust.push({
+              x: W / 2 + Math.cos(a2) * 8,
+              y: groundY - 2,
+              vx: Math.cos(a2) * (70 + Math.random() * 110),
+              vy: -40 - Math.random() * 90,
+              life: 0.35 + Math.random() * 0.3,
+            });
+          }
+        }
+        st.__prevLift = lift;
+        for (let di = st.__dust.length - 1; di >= 0; di--) {
+          const D = st.__dust[di];
+          D.life -= dt;
+          if (D.life <= 0) {
+            st.__dust.splice(di, 1);
+            continue;
+          }
+          D.x += D.vx * dt;
+          D.y += D.vy * dt;
+          D.vy += 320 * dt;
+          ctx.fillStyle = 'rgba(150,148,128,' + Math.min(0.7, D.life * 2).toFixed(2) + ')';
+          ctx.fillRect(D.x - 1.5, D.y - 1.5, 3, 3);
+        }
+        // THE ROAR NOVA: an expanding shockwave ring centered on the body
+        const nova = blightPose.atkNova || 0;
+        if (nova > 0.02) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const eg2 = C.eye;
+          const nr = (4 + nova * 60) * (SC / 4);
+          ctx.strokeStyle = `rgba(${eg2[0]},${eg2[1]},${eg2[2]},${(0.65 * (1 - nova)).toFixed(2)})`;
+          ctx.lineWidth = 3.5 * (1 - nova) + 1;
+          ctx.beginPath();
+          ctx.ellipse(W / 2 + lungeX, groundY + lungeY - lift * SC * 0.4, nr, nr * 0.42, 0, 0, 6.283);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(255,255,255,${(0.3 * (1 - nova)).toFixed(2)})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(W / 2 + lungeX, groundY + lungeY - lift * SC * 0.4, nr * 0.82, nr * 0.345, 0, 0, 6.283);
+          ctx.stroke();
+          ctx.restore();
+        }
         // THE EYE GLOW: every eye self-lit in the kind color; swelling with aggro
         // and a charge windup's gather; the CHARGE strike fires a discharge bolt.
         {

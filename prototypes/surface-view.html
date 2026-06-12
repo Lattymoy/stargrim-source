@@ -867,14 +867,14 @@
       const RC = makePalette('ALLIANCE');
       const roverFaces = buildRover(RC);
       const roverBuf = document.createElement('canvas');
-      roverBuf.width = 48;
-      roverBuf.height = 42;
+      roverBuf.width = 96; // the old 48x42 clipped big attack poses (the invisible square)
+      roverBuf.height = 84;
       const tiltBuf = document.createElement('canvas'); // rotated-ship compositing buffer
-      tiltBuf.width = 66;
-      tiltBuf.height = 66;
+      tiltBuf.width = 120;
+      tiltBuf.height = 120;
       const shadowBuf = document.createElement('canvas');
-      shadowBuf.width = 120;
-      shadowBuf.height = 90;
+      shadowBuf.width = 168;
+      shadowBuf.height = 126;
       const shCtx = shadowBuf.getContext('2d');
       const flameBuf = document.createElement('canvas');
       flameBuf.width = 28;
@@ -984,9 +984,10 @@
         return [projX(wx), projY(wy, elevAt(wx, wy))];
       }
       const ROVER_SCALE = 1.15, // slight zoom on the machine (Mac's call); sprite, shadow, and
-        // lamp glows all key off this. Buffer headroom verified: tall bot, folded diagonal, and
-        // the air-flared fists all stay inside the 48x42 sprite buffer at 1.15.
-        ROVER_ANCHOR = 27,
+        // lamp glows all key off this. Buffer headroom RE-verified 2026-06-11: the booster
+        // attacks (slam apex, overhead blade, aerial cut sweep) outgrew the old 48x42 'invisible
+        // square' -- buffers doubled to 96x84 (anchor ratio preserved exactly: 27/42 = 54/84).
+        ROVER_ANCHOR = 54,
         RTILT_ST = Math.sin(0.92);
       const WHO = [];
       for (const wx of ROVER.WX) {
