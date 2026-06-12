@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Stargrim — Vessel Editor</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        height: 100%; background: #05060a; overflow: hidden;
+        font: 11px/1.4 ui-monospace, Menlo, monospace;
+        color: #cdd6e2; -webkit-user-select: none; user-select: none;
+      }
+      canvas#stage {
+        position: fixed; inset: 0; width: 100%; height: 100%;
+        display: block; image-rendering: pixelated; touch-action: none;
+      }
+      #ui {
+        position: fixed; bottom: 0; left: 0; right: 0;
+        display: flex; flex-direction: column; gap: 0;
+        pointer-events: none; z-index: 10;
+      }
+      #toolbar {
+        display: flex; align-items: center; gap: 6px;
+        padding: 6px 10px; background: rgba(5,6,10,0.88);
+        border-top: 1px solid #1a2030; pointer-events: all;
+        flex-wrap: wrap;
+      }
+      .lbl { color: #6a7d96; font-size: 10px; letter-spacing: 0.06em; }
+      .val { color: #ffd27a; min-width: 28px; text-align: right; }
+      input[type=range] {
+        -webkit-appearance: none; appearance: none;
+        width: 80px; height: 3px; background: #1e2a3a;
+        border-radius: 2px; outline: none; cursor: pointer;
+        flex-shrink: 0;
+      }
+      input[type=range]::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 14px; height: 14px;
+        border-radius: 50%; background: #4a8fc4; cursor: pointer;
+      }
+      button {
+        background: #0f1a28; border: 1px solid #243044;
+        color: #cdd6e2; padding: 5px 10px; border-radius: 4px;
+        cursor: pointer; font: inherit; letter-spacing: 0.05em;
+        font-size: 10px; pointer-events: all;
+      }
+      button:active { background: #1a2a3e; }
+      #copyBtn { color: #ffd27a; border-color: #4a3a10; }
+      #hint {
+        position: fixed; top: 10px; left: 0; right: 0;
+        text-align: center; pointer-events: none; z-index: 5;
+        font-size: 10px; color: #3a4a5a; letter-spacing: 0.08em;
+      }
+      .sep { width: 1px; height: 18px; background: #1e2a3a; flex-shrink: 0; }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="hint">DRAG TO ORBIT &nbsp;·&nbsp; PINCH TO ZOOM</div>
+    <div id="ui">
+      <div id="toolbar">
+        <span class="lbl">YAW</span>
+        <input type="range" id="sYaw" min="0" max="360" value="30" step="1" />
+        <span class="val" id="vYaw">30°</span>
+        <div class="sep"></div>
+        <span class="lbl">PITCH</span>
+        <input type="range" id="sPitch" min="-60" max="60" value="22" step="1" />
+        <span class="val" id="vPitch">22°</span>
+        <div class="sep"></div>
+        <span class="lbl">ZOOM</span>
+        <input type="range" id="sZoom" min="10" max="60" value="28" step="1" />
+        <span class="val" id="vZoom">2.8</span>
+        <div class="sep"></div>
+        <span class="lbl">SUN</span>
+        <input type="range" id="sSun" min="0" max="360" value="50" step="1" />
+        <span class="val" id="vSun">50°</span>
+        <div class="sep"></div>
+        <span class="lbl">SEED</span>
+        <input type="range" id="sSeed" min="0" max="999" value="1" step="1" />
+        <span class="val" id="vSeed">1</span>
+        <div class="sep"></div>
+        <span class="lbl">CLASS</span>
+        <input type="range" id="sClass" min="0" max="3" value="0" step="1" />
+        <span class="val" id="vClass">CARRIER</span>
+        <div class="sep"></div>
+        <button id="copyBtn">COPY SPEC</button>
+      </div>
+    </div>
+
+    <script>
+    'use strict';
+
+    // ── CANVAS SETUP ──────────────────────────────────────────────────────────
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // Off-screen buffer at 1/2 res, upscaled for pixelated look
+    const RS = 2; // render scale divisor
+    let BW = 0, BH = 0;
+    let buf, bctx;
+
+    function resize() {
+      BW = Math.ceil(window.innerWidth / RS);
+      BH = Math.ceil(window.innerHeight / RS);
+      canvas.width = BW * RS;
+      canvas.height = BH * RS;
+      buf = document.createElement('canvas');
+      buf.width = BW;
+      buf.height = BH;
+      bctx = buf.getContext('2d');
+      bctx.imageSmoothingEnabled = false;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // ── RNG ───────────────────────────────────────────────────────────────────
+    function mulberry32(seed) {
+      return function() {
+        seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+        let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    function ihash(a, b, c) {
+      let h = (a * 1619 + b * 31337 + c * 6271) | 0;
+      h ^= h >>> 13; h = Math.imul(h, 0x9e3779b9); h ^= h >>> 11;
+      return (h >>> 0) / 4294967296;
+    }
+
+    // ── COLOR RAMP ────────────────────────────────────────────────────────────
+    function lerpRGB(a, b, t) {
+      return [
+        (a[0] + (b[0]-a[0]) * t) | 0,
+        (a[1] + (b[1]-a[1]) * t) | 0,
+        (a[2] + (b[2]-a[2]) * t) | 0
+      ];
+    }
+    function rampColor(ramp, t) {
+      const n = ramp.length - 1;
+      const i = Math.min(n-1, Math.floor(t * n));
+      return lerpRGB(ramp[i], ramp[i+1], t * n - i);
+    }
+
+    // ── VESSEL GEOMETRY ───────────────────────────────────────────────────────
+    // A face: { p: [[x,y,z],...], n: [nx,ny,nz], b: colorRamp, emit: 0|1 }
+    // All geometry is built in model space. X = right, Y = forward, Z = up.
+    // The vessel is centered at origin. Long axis = Y (fore-aft).
+
+    function box(x0,y0,z0, x1,y1,z1, ramp, opts={}) {
+      // Returns 6 faces for an axis-aligned box, normals pointing outward.
+      const faces = [];
+      const corners = [
+        [x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0], // bottom
+        [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1], // top
+      ];
+      const def = [
+        // face, normal, verts
+        [[4,5,6,7],[0,0,1],  ramp],        // top    +Z
+        [[0,3,2,1],[0,0,-1], ramp],        // bottom -Z
+        [[0,1,5,4],[0,-1,0], ramp],        // front  -Y
+        [[2,3,7,6],[0,1,0],  ramp],        // back   +Y
+        [[0,4,7,3],[-1,0,0], ramp],        // left   -X
+        [[1,2,6,5],[1,0,0],  ramp],        // right  +X
+      ];
+      for (const [vi, n, r] of def) {
+        faces.push({ p: vi.map(i=>corners[i]), n, b: r, emit: opts.emit||0 });
+      }
+      return faces;
+    }
+
+    // Panel detail — subdivided face with alternating albedo variation for texture
+    function panelFace(p0,p1,p2,p3, nx,ny,nz, ramp, divU=3, divV=2, seed=0) {
+      const faces = [];
+      for (let u=0; u<divU; u++) {
+        for (let v=0; v<divV; v++) {
+          const u0=u/divU, u1=(u+1)/divU, v0=v/divV, v1=(v+1)/divV;
+          const gap = 0.015;
+          const gu0=u0+gap, gu1=u1-gap, gv0=v0+gap, gv1=v1-gap;
+          const lerp4 = (t,s) => {
+            const ab = [p0[0]+(p1[0]-p0[0])*t, p0[1]+(p1[1]-p0[1])*t, p0[2]+(p1[2]-p0[2])*t];
+            const cd = [p3[0]+(p2[0]-p3[0])*t, p3[1]+(p2[1]-p3[1])*t, p3[2]+(p2[2]-p3[2])*t];
+            return [ab[0]+(cd[0]-ab[0])*s, ab[1]+(cd[1]-ab[1])*s, ab[2]+(cd[2]-ab[2])*s];
+          };
+          const verts = [lerp4(gu0,gv0),lerp4(gu1,gv0),lerp4(gu1,gv1),lerp4(gu0,gv1)];
+          // slight value variation per panel for texture
+          const jit = (ihash(u+seed*7, v+seed*13, seed+3) - 0.5) * 0.12;
+          const jr = ramp.map(c => c.map(ch => Math.max(0,Math.min(255,(ch*(1+jit))|0))));
+          faces.push({ p: verts, n:[nx,ny,nz], b: jr, emit: 0 });
+        }
+      }
+      return faces;
+    }
+
+    // ── VESSEL CLASS DEFINITIONS ──────────────────────────────────────────────
+    const CLASSES = ['CARRIER','DREADNOUGHT','DESTROYER','FRIGATE'];
+
+    // Palette families per class
+    const PALETTES = {
+      CARRIER: {
+        hull:  [[28,32,42],[52,60,76],[88,100,118],[140,155,170],[195,205,215]],
+        accent:[[180,140,60],[210,170,80],[240,200,110],[255,225,155],[255,245,200]],
+        dark:  [[14,16,22],[22,26,34],[36,42,52],[55,65,78],[80,95,110]],
+        glow:  [[60,120,200],[80,150,230],[110,180,255],[160,210,255],[210,235,255]],
+        exhaust:[[200,100,40],[230,140,60],[255,180,90],[255,215,140],[255,240,200]],
+      },
+      DREADNOUGHT: {
+        hull:  [[30,20,20],[58,44,44],[95,75,72],[145,120,115],[190,165,160]],
+        accent:[[160,60,40],[195,85,55],[230,115,75],[255,155,110],[255,200,170]],
+        dark:  [[15,10,10],[25,18,18],[40,30,28],[62,48,45],[88,70,66]],
+        glow:  [[200,80,40],[230,110,60],[255,150,90],[255,190,140],[255,230,200]],
+        exhaust:[[180,60,20],[215,90,40],[250,130,65],[255,175,110],[255,220,175]],
+      },
+      DESTROYER: {
+        hull:  [[20,28,28],[40,58,55],[68,95,90],[112,148,142],[165,195,190]],
+        accent:[[40,160,130],[60,190,155],[85,220,180],[130,240,210],[190,255,240]],
+        dark:  [[10,15,15],[18,28,26],[30,45,42],[48,72,68],[72,105,100]],
+        glow:  [[40,200,160],[65,230,185],[95,255,210],[155,255,235],[215,255,250]],
+        exhaust:[[40,140,160],[60,170,195],[90,205,225],[140,230,245],[200,248,255]],
+      },
+      FRIGATE: {
+        hull:  [[25,25,35],[48,48,68],[78,80,105],[122,125,155],[172,175,200]],
+        accent:[[120,80,200],[150,105,230],[185,140,255],[215,180,255],[240,220,255]],
+        dark:  [[12,12,18],[22,22,32],[36,36,52],[56,58,80],[82,85,112]],
+        glow:  [[150,100,255],[180,130,255],[210,165,255],[235,200,255],[255,235,255]],
+        exhaust:[[100,60,200],[135,90,230],[170,125,255],[205,170,255],[240,220,255]],
+      },
+    };
+
+    // ── VESSEL BUILDER ────────────────────────────────────────────────────────
+    // Generates a massive vessel as a set of faces.
+    // All units are in "model units". The ship is large — hull ~300 long, ~60 wide.
+
+    function buildVessel(seed, classIdx) {
+      const rng = mulberry32(seed * 7919 + classIdx * 1337);
+      const r = () => rng();
+      const className = CLASSES[classIdx];
+      const pal = PALETTES[className];
+
+      const faces = [];
+      const add = (fs) => { for (const f of fs) faces.push(f); };
+
+      // ── DIMENSIONS (class-scaled) ──────────────────────────────────────────
+      const scales = { CARRIER:1.0, DREADNOUGHT:0.88, DESTROYER:0.72, FRIGATE:0.58 };
+      const K = scales[className];
+
+      const hullLen  = (260 + r()*40) * K;   // total fore-aft length
+      const hullW    = (48  + r()*14) * K;   // main hull half-width
+      const hullH    = (18  + r()*8)  * K;   // main hull half-height
+      const noseLen  = (40  + r()*20) * K;   // nose taper length
+      const tailLen  = (50  + r()*20) * K;   // tail taper length
+      const midLen   = hullLen - noseLen - tailLen;
+
+      const halfL = hullLen / 2;
+
+      // Y-axis: nose at +halfL, tail at -halfL
+      const noseY =  halfL;
+      const midFY =  halfL - noseLen;  // mid section front edge
+      const midBY = -halfL + tailLen;  // mid section back edge
+      const tailY = -halfL;
+
+      // ── MAIN HULL ─────────────────────────────────────────────────────────
+      // Mid section: the thick body
+      const hullRamp = pal.hull;
+      const darkRamp = pal.dark;
+      const accentRamp = pal.accent;
+
+      // Main hull block with panel subdivision
+      const mxW = hullW, mxH = hullH;
+
+      // top face (paneled)
+      add(panelFace(
+        [-mxW, midFY, mxH], [mxW, midFY, mxH],
+        [mxW, midBY, mxH], [-mxW, midBY, mxH],
+        0,0,1, hullRamp, 6, 3, seed
+      ));
+      // bottom face
+      add(panelFace(
+        [-mxW, midBY,-mxH], [mxW, midBY,-mxH],
+        [mxW, midFY,-mxH], [-mxW, midFY,-mxH],
+        0,0,-1, darkRamp, 5, 2, seed+1
+      ));
+      // port side
+      add(panelFace(
+        [-mxW, midFY,-mxH], [-mxW, midFY, mxH],
+        [-mxW, midBY, mxH], [-mxW, midBY,-mxH],
+        -1,0,0, hullRamp, 8, 4, seed+2
+      ));
+      // starboard side
+      add(panelFace(
+        [mxW, midBY,-mxH], [mxW, midBY, mxH],
+        [mxW, midFY, mxH], [mxW, midFY,-mxH],
+        1,0,0, hullRamp, 8, 4, seed+3
+      ));
+      // front bulkhead
+      add(panelFace(
+        [-mxW, midFY,-mxH], [mxW, midFY,-mxH],
+        [mxW, midFY, mxH], [-mxW, midFY, mxH],
+        0,1,0, hullRamp, 4, 3, seed+4
+      ));
+      // rear bulkhead
+      add(panelFace(
+        [mxW, midBY,-mxH], [-mxW, midBY,-mxH],
+        [-mxW, midBY, mxH], [mxW, midBY, mxH],
+        0,-1,0, darkRamp, 4, 3, seed+5
+      ));
+
+      // ── NOSE SECTION ──────────────────────────────────────────────────────
+      // Tapered bow — wedge shape narrowing to nose point
+      const noseTipW = mxW * (0.12 + r()*0.08);
+      const noseTipH = mxH * (0.25 + r()*0.15);
+      // nose top
+      add([{
+        p: [[-mxW,midFY,mxH],[mxW,midFY,mxH],[noseTipW,noseY,noseTipH],[-noseTipW,noseY,noseTipH]],
+        n:[0,0.3,0.95], b:hullRamp, emit:0
+      }]);
+      // nose bottom
+      add([{
+        p: [[-noseTipW,noseY,-noseTipH],[noseTipW,noseY,-noseTipH],[mxW,midFY,-mxH],[-mxW,midFY,-mxH]],
+        n:[0,0.3,-0.95], b:darkRamp, emit:0
+      }]);
+      // nose port
+      add([{
+        p: [[-noseTipW,noseY,-noseTipH],[-noseTipW,noseY,noseTipH],[- mxW,midFY,mxH],[-mxW,midFY,-mxH]],
+        n:[-0.9,0.2,0], b:hullRamp, emit:0
+      }]);
+      // nose starboard
+      add([{
+        p: [[mxW,midFY,-mxH],[mxW,midFY,mxH],[noseTipW,noseY,noseTipH],[noseTipW,noseY,-noseTipH]],
+        n:[0.9,0.2,0], b:hullRamp, emit:0
+      }]);
+      // nose face cap
+      add(panelFace(
+        [-noseTipW,noseY,-noseTipH],[noseTipW,noseY,-noseTipH],
+        [noseTipW,noseY,noseTipH],[-noseTipW,noseY,noseTipH],
+        0,1,0, accentRamp, 2,2, seed+6
+      ));
+
+      // ── TAIL SECTION ──────────────────────────────────────────────────────
+      const tailTipW = mxW * (0.55 + r()*0.15);
+      const tailTipH = mxH * (0.6 + r()*0.2);
+      add([{
+        p: [[-tailTipW,tailY,tailTipH],[tailTipW,tailY,tailTipH],[mxW,midBY,mxH],[-mxW,midBY,mxH]],
+        n:[0,-0.2,0.97], b:darkRamp, emit:0
+      }]);
+      add([{
+        p: [[-mxW,midBY,-mxH],[mxW,midBY,-mxH],[tailTipW,tailY,-tailTipH],[-tailTipW,tailY,-tailTipH]],
+        n:[0,-0.2,-0.97], b:darkRamp, emit:0
+      }]);
+      add([{
+        p: [[-mxW,midBY,-mxH],[-mxW,midBY,mxH],[-tailTipW,tailY,tailTipH],[-tailTipW,tailY,-tailTipH]],
+        n:[-0.95,-0.15,0], b:darkRamp, emit:0
+      }]);
+      add([{
+        p: [[tailTipW,tailY,-tailTipH],[tailTipW,tailY,tailTipH],[mxW,midBY,mxH],[mxW,midBY,-mxH]],
+        n:[0.95,-0.15,0], b:darkRamp, emit:0
+      }]);
+
+      // ── SUPERSTRUCTURE / COMMAND TOWER ────────────────────────────────────
+      const ctW  = (8 + r()*6) * K;
+      const ctLen = (40 + r()*30) * K;
+      const ctH  = (22 + r()*14) * K;
+      const ctY0 = midFY - ctLen * (0.1 + r()*0.3);
+      const ctY1 = ctY0 - ctLen;
+      const ctZ0 = mxH;
+      const ctZ1 = mxH + ctH;
+
+      add(box(-ctW, ctY1, ctZ0, ctW, ctY0, ctZ1, hullRamp));
+
+      // command tower bridge bump
+      const bridgeH = (6 + r()*4) * K;
+      add(box(-ctW*0.6, ctY0-ctLen*0.15, ctZ1, ctW*0.6, ctY0-ctLen*0.05, ctZ1+bridgeH, accentRamp));
+
+      // tower side stripes (accent panels)
+      const stripeH = 1.5 * K;
+      for (let i=0; i<3; i++) {
+        const sy = ctY1 + ctLen*(0.2 + i*0.25);
+        add(box(-ctW-0.2, sy, ctZ0+ctH*0.4+i*stripeH*2.5, ctW+0.2, sy+stripeH, ctZ0+ctH*0.5+i*stripeH*2.5, accentRamp));
+      }
+
+      // ── MAIN WINGS / HANGAR BAYS ──────────────────────────────────────────
+      const wingSpan  = (90 + r()*40) * K;
+      const wingLen   = (120 + r()*40) * K;
+      const wingThick = (8 + r()*6) * K;
+      const wingFY = midFY - noseLen * 0.1 - wingLen * (0.05 + r()*0.2);
+      const wingBY = wingFY - wingLen;
+      const wingZ  = -mxH * 0.1; // slightly below hull midline
+      const wingZT = wingZ + wingThick;
+
+      // port wing
+      add(box(mxW, wingBY, wingZ, wingSpan, wingFY, wingZT, hullRamp));
+      // starboard wing
+      add(box(-wingSpan, wingBY, wingZ, -mxW, wingFY, wingZT, hullRamp));
+
+      // Wing tip structures
+      const tipW = (10 + r()*8) * K;
+      const tipH = (16 + r()*10) * K;
+      add(box(wingSpan-tipW, wingBY+wingLen*0.1, wingZT, wingSpan, wingFY-wingLen*0.05, wingZT+tipH, darkRamp));
+      add(box(-wingSpan, wingBY+wingLen*0.1, wingZT, -wingSpan+tipW, wingFY-wingLen*0.05, wingZT+tipH, darkRamp));
+
+      // Hangar bay recesses (accent trim on wing front face)
+      const bayCount = 2 + Math.floor(r()*2);
+      const bayW = wingLen / (bayCount * 2 + 1);
+      for (let b=0; b<bayCount; b++) {
+        const bx0 = mxW + (wingSpan-mxW)*(b+0.3)/bayCount;
+        const bx1 = bx0 + bayW * 0.7;
+        // bay stripe on wing top
+        add(box(bx0, wingFY-2, wingZT-0.5, bx1, wingFY, wingZT+0.5, accentRamp));
+        add(box(-bx1, wingFY-2, wingZT-0.5, -bx0, wingFY, wingZT+0.5, accentRamp));
+      }
+
+      // ── ENGINE NACELLES ────────────────────────────────────────────────────
+      const nacCount = classIdx === 0 ? 4 : classIdx === 1 ? 3 : 2;
+      const nacR = (12 + r()*6) * K;
+      const nacLen = (60 + r()*30) * K;
+      const nacZOff = -mxH * 0.4;
+
+      const nacPositions = [];
+      if (nacCount === 4) {
+        nacPositions.push(
+          [ mxW * 0.55,  0],
+          [ mxW * 1.6,   0],
+          [-mxW * 0.55,  0],
+          [-mxW * 1.6,   0],
+        );
+      } else if (nacCount === 3) {
+        nacPositions.push([0,0],[ mxW*1.2,0],[-mxW*1.2,0]);
+      } else {
+        nacPositions.push([ mxW * 0.9, 0], [-mxW * 0.9, 0]);
+      }
+
+      const exhaustRamp = pal.exhaust;
+      const glowRamp    = pal.glow;
+
+      for (const [nx, ] of nacPositions) {
+        const ny0 = midBY;
+        const ny1 = tailY - nacLen;
+        const nr  = nacR;
+        // nacelle body (octagonal cross-section approximation via 8 long faces)
+        const segs = 8;
+        for (let s=0; s<segs; s++) {
+          const a0 = (s/segs)*Math.PI*2;
+          const a1 = ((s+1)/segs)*Math.PI*2;
+          const x0s = nx + Math.cos(a0)*nr, z0s = nacZOff + Math.sin(a0)*nr;
+          const x1s = nx + Math.cos(a1)*nr, z1s = nacZOff + Math.sin(a1)*nr;
+          const nmx = (Math.cos(a0)+Math.cos(a1))*0.5;
+          const nmz = (Math.sin(a0)+Math.sin(a1))*0.5;
+          const nmag = Math.hypot(nmx,nmz)||1;
+          // hull of nacelle
+          faces.push({
+            p:[[x0s,ny0,z0s],[x1s,ny0,z1s],[x1s,ny1,z1s],[x0s,ny1,z0s]],
+            n:[nmx/nmag,0,nmz/nmag], b:darkRamp, emit:0
+          });
+        }
+        // nacelle front cap
+        for (let s=0;s<segs;s++){
+          const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+          faces.push({
+            p:[[nx,ny0,nacZOff],[nx+Math.cos(a1)*nr,ny0,nacZOff+Math.sin(a1)*nr],[nx+Math.cos(a0)*nr,ny0,nacZOff+Math.sin(a0)*nr]],
+            n:[0,1,0], b:darkRamp, emit:0
+          });
+        }
+        // exhaust bell — glowing
+        const bellR = nr * 0.82;
+        const bellD = nr * 0.35;
+        for (let s=0;s<segs;s++){
+          const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+          faces.push({
+            p:[[nx+Math.cos(a0)*bellR,ny1,nacZOff+Math.sin(a0)*bellR],
+               [nx+Math.cos(a1)*bellR,ny1,nacZOff+Math.sin(a1)*bellR],
+               [nx+Math.cos(a1)*bellR,ny1-bellD,nacZOff+Math.sin(a1)*bellR],
+               [nx+Math.cos(a0)*bellR,ny1-bellD,nacZOff+Math.sin(a0)*bellR]],
+            n:[0,-1,0], b:exhaustRamp, emit:1
+          });
+        }
+        // exhaust glow disk
+        for (let s=0;s<segs;s++){
+          const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+          faces.push({
+            p:[[nx,ny1-bellD+0.2,nacZOff],
+               [nx+Math.cos(a0)*bellR*0.95,ny1-bellD+0.2,nacZOff+Math.sin(a0)*bellR*0.95],
+               [nx+Math.cos(a1)*bellR*0.95,ny1-bellD+0.2,nacZOff+Math.sin(a1)*bellR*0.95]],
+            n:[0,-1,0], b:glowRamp, emit:1
+          });
+        }
+      }
+
+      // ── SECONDARY HULL DETAILS ─────────────────────────────────────────────
+      // Dorsal spine ridge
+      const ridgeW = (4 + r()*3) * K;
+      const ridgeH = (6 + r()*4) * K;
+      const ridgeY0 = midFY - noseLen * 0.5;
+      const ridgeY1 = midBY + tailLen * 0.3;
+      add(box(-ridgeW, ridgeY1, mxH, ridgeW, ridgeY0, mxH+ridgeH, accentRamp));
+
+      // Sensor/antenna arrays on nose
+      const antH = (10 + r()*8) * K;
+      const antW = 1.5 * K;
+      add(box(-antW, noseY-2, noseTipH, antW, noseY+2, noseTipH+antH, accentRamp));
+      add(box(noseTipW*0.4-antW, noseY-3, noseTipH*0.7, noseTipW*0.4+antW, noseY+1, noseTipH*0.7+antH*0.6, accentRamp));
+
+      // Side engine pods (mid-hull, flanking)
+      const podCount = 2 + Math.floor(r()*2);
+      for (let p=0; p<podCount; p++) {
+        const podY = midBY + midLen * (0.15 + p * 0.28);
+        const podW = (5 + r()*4) * K;
+        const podH = (7 + r()*4) * K;
+        const podL = (18 + r()*12) * K;
+        add(box(mxW, podY, -mxH*0.2, mxW+podW, podY+podL, -mxH*0.2+podH, darkRamp));
+        add(box(-mxW-podW, podY, -mxH*0.2, -mxW, podY+podL, -mxH*0.2+podH, darkRamp));
+      }
+
+      // Weapon turret hardpoints on top hull
+      const turretCount = 2 + Math.floor(r()*3);
+      for (let t=0; t<turretCount; t++) {
+        const ty = midBY + midLen*(0.1 + t/(turretCount)*0.8);
+        const tx = (r()-0.5) * mxW * 1.2;
+        const tr = (4 + r()*3) * K;
+        const tH = (5 + r()*3) * K;
+        // turret base
+        add(box(tx-tr, ty-tr*1.2, mxH, tx+tr, ty+tr*1.2, mxH+tH*0.5, darkRamp));
+        // turret dome
+        add(box(tx-tr*0.75, ty-tr*0.75, mxH+tH*0.5, tx+tr*0.75, ty+tr*0.75, mxH+tH, accentRamp));
+        // barrel(s)
+        add(box(tx-tr*0.18, ty+tr*0.6, mxH+tH*0.65, tx+tr*0.18, ty+tr*1.8, mxH+tH*0.85, darkRamp));
+      }
+
+      // Hull vents / greebles
+      const ventCount = 4 + Math.floor(r()*4);
+      for (let v=0; v<ventCount; v++) {
+        const vx = (r()-0.5) * mxW * 1.6;
+        const vy = midBY + midLen*(0.05 + r()*0.9);
+        const vw = (3 + r()*4) * K;
+        const vl = (1.5) * K;
+        // side vent strip
+        const side = vx > 0 ? 1 : -1;
+        add(box(side*mxW - side*vl, vy, -mxH*0.3, side*mxW+side*0.2, vy+vw, -mxH*0.3+vw*0.4, glowRamp));
+      }
+
+      // Forward sensor dish (Carrier/Dreadnought)
+      if (classIdx <= 1) {
+        const dR = (14 + r()*6) * K;
+        const dishY = noseY - noseLen * 0.6;
+        const segsD = 12;
+        for (let s=0;s<segsD;s++){
+          const a0=(s/segsD)*Math.PI*2, a1=((s+1)/segsD)*Math.PI*2;
+          const rs = dR*(0.15 + (1-0.15)*0.5); // dish shape: parabolic face
+          faces.push({
+            p:[[0,dishY,mxH+ctH+2],[Math.cos(a0)*rs,dishY-dR*0.4,mxH+ctH+2+Math.sin(a0)*rs*0.6],
+               [Math.cos(a1)*rs,dishY-dR*0.4,mxH+ctH+2+Math.sin(a1)*rs*0.6]],
+            n:[0,1,0], b:accentRamp, emit:0
+          });
+        }
+      }
+
+      return faces;
+    }
+
+    // ── RENDERER (matches rover.js renderRoverSprite) ─────────────────────────
+    const TILT = 0.92; // vertical compression: cos(~22deg)
+
+    function renderVessel(faces, cam) {
+      const { yawRad, pitchRad, scale, sunAngleDeg } = cam;
+      const cy = Math.cos(yawRad), sy = Math.sin(yawRad);
+      const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
+      const ct = Math.cos(TILT), stilt = Math.sin(TILT);
+
+      // sun direction
+      const sa = (sunAngleDeg * Math.PI) / 180;
+      const sun = [Math.cos(sa)*0.65, Math.sin(sa)*0.45, 0.62];
+      const sl = Math.hypot(sun[0], sun[1], sun[2]);
+      sun[0]/=sl; sun[1]/=sl; sun[2]/=sl;
+
+      const BANDS = 5;
+
+      // Transform: yaw around Z, then pitch around X (elevation)
+      const rot = (x, y, z) => {
+        // yaw (around world Z = up)
+        const rx = x*cy - y*sy;
+        const ry = x*sy + y*cy;
+        const rz = z;
+        // pitch (tilt the view up/down, around X after yaw)
+        const ry2 = ry*cp - rz*sp;
+        const rz2 = ry*sp + rz*cp;
+        return [rx, ry2, rz2];
+      };
+
+      const CX = BW/2, CY = BH * 0.52;
+      const draw = [];
+
+      for (const f of faces) {
+        // rotate normal
+        const N = rot(f.n[0], f.n[1], f.n[2]);
+        // backface cull: cull faces pointing away from camera (camera is in +Z direction)
+        if (N[1]*ct + N[2]*stilt < -0.04) continue;
+
+        // lighting
+        const lit = Math.max(0, N[0]*sun[0] + N[1]*sun[1] + N[2]*sun[2]);
+        const emitBoost = f.emit ? 0.55 : 0;
+        const t = Math.min(1, lit + emitBoost);
+        const idx = Math.floor(t * (BANDS-1));
+        const cA = rampColor(f.b, idx/(BANDS-1));
+        const style = `rgb(${cA[0]},${cA[1]},${cA[2]})`;
+
+        // project vertices
+        let dep = 0;
+        const scr = [];
+        for (const p of f.p) {
+          const R = rot(p[0], p[1], p[2]);
+          dep += R[1]*ct + R[2]*stilt;
+          scr.push([CX + R[0]*scale, CY + (R[1]*ct - R[2]*stilt)*scale]);
+        }
+        const meanDep = Math.round((dep / f.p.length) * 128);
+        draw.push({ dep: meanDep, i: draw.length, style, scr, b: f.b, t });
+      }
+
+      draw.sort((a,b) => a.dep - b.dep || a.i - b.i);
+
+      // draw to off-screen buffer
+      bctx.clearRect(0, 0, BW, BH);
+      bctx.lineWidth = 0.5;
+      for (const d of draw) {
+        bctx.fillStyle = d.style;
+        bctx.strokeStyle = d.style;
+        bctx.beginPath();
+        bctx.moveTo(d.scr[0][0], d.scr[0][1]);
+        for (let i=1; i<d.scr.length; i++) bctx.lineTo(d.scr[i][0], d.scr[i][1]);
+        bctx.closePath();
+        bctx.fill();
+        bctx.stroke();
+      }
+
+      // ── POST: ink outlines + highlight pass (matches rover.js) ──
+      const id = bctx.getImageData(0, 0, BW, BH);
+      const a = id.data, n = BW*BH;
+      const al = new Uint8Array(n);
+      let ymin=BH, ymax=0;
+      for (let q=0;q<n;q++) {
+        if (a[q*4+3]>=128) {
+          al[q]=1; a[q*4+3]=255;
+          const yy=(q/BW)|0;
+          if (yy<ymin) ymin=yy;
+          if (yy>ymax) ymax=yy;
+        } else a[q*4+3]=0;
+      }
+      const sp2 = new Uint8ClampedArray(a);
+      const LINE=[32,36,46], HL=[228,232,228], TH=62;
+      const lum = i => sp2[i]*0.3 + sp2[i+1]*0.59 + sp2[i+2]*0.11;
+      const ink = i => { a[i]=LINE[0]; a[i+1]=LINE[1]; a[i+2]=LINE[2]; };
+      const lite = i => { a[i]=HL[0]; a[i+1]=HL[1]; a[i+2]=HL[2]; };
+      const md3 = (k,j) => Math.max(Math.abs(sp2[k]-sp2[j]),Math.abs(sp2[k+1]-sp2[j+1]),Math.abs(sp2[k+2]-sp2[j+2]));
+
+      for (let y=0;y<BH;y++) for (let x=0;x<BW;x++) {
+        const q=y*BW+x;
+        if (!al[q]) continue;
+        const k=q*4;
+        if (x<BW-1 && al[q+1]) { const j=(q+1)*4; if (md3(k,j)>TH) ink(lum(k)<=lum(j)?k:j); }
+        if (y<BH-1 && al[q+BW]) {
+          const j=(q+BW)*4;
+          if (md3(k,j)>TH) {
+            const dk=lum(k)<=lum(j)?k:j, lt=dk===k?j:k;
+            ink(dk);
+            if (lum(lt)>150) lite(lt);
+          }
+        }
+      }
+
+      // bottom-ambient darkening
+      const yr = ymax>ymin ? ymax-ymin : 1;
+      for (let y=0;y<BH;y++) for (let x=0;x<BW;x++) {
+        const q=y*BW+x;
+        if (!al[q]) continue;
+        const t2=(y-ymin)/yr;
+        if (t2<=0.5) continue;
+        const f2=1-0.16*((t2-0.5)/0.5);
+        const k=q*4; a[k]*=f2; a[k+1]*=f2; a[k+2]*=f2;
+      }
+
+      // outer edge darkening
+      const DK=[14,16,24];
+      for (let y=0;y<BH;y++) for (let x=0;x<BW;x++) {
+        const q=y*BW+x;
+        if (!al[q]) continue;
+        const top=y===0||!al[q-BW], bot=y===BH-1||!al[q+BW];
+        const le=x===0||!al[q-1], re=x===BW-1||!al[q+1];
+        if (!(top||bot||le||re)) continue;
+        const k=q*4;
+        if (top && !bot && lum(k)>130) { a[k]=HL[0]; a[k+1]=HL[1]; a[k+2]=HL[2]; }
+        else { a[k]=DK[0]; a[k+1]=DK[1]; a[k+2]=DK[2]; }
+      }
+
+      bctx.putImageData(id, 0, 0);
+
+      // blit to main canvas at RS scale
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(buf, 0, 0, BW, BH, 0, 0, BW*RS, BH*RS);
+    }
+
+    // ── BACKGROUND ────────────────────────────────────────────────────────────
+    function drawBackground() {
+      ctx.fillStyle = '#05060a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // subtle star field
+      const rng = mulberry32(42);
+      for (let i=0; i<200; i++) {
+        const sx = rng() * canvas.width;
+        const sy = rng() * canvas.height;
+        const bright = 40 + rng()*140;
+        const sz = rng() < 0.15 ? 2 : 1;
+        ctx.fillStyle = `rgb(${bright|0},${bright|0},${(bright*1.1)|0})`;
+        ctx.fillRect(sx|0, sy|0, sz, sz);
+      }
+    }
+
+    // ── STATE ─────────────────────────────────────────────────────────────────
+    let cam = { yawRad: 0.52, pitchRad: 0.38, scale: 2.8, sunAngleDeg: 50 };
+    let currentSeed = 1, currentClass = 0;
+    let vesselFaces = null;
+    let needsBuild = true;
+
+    function buildIfNeeded() {
+      if (!needsBuild) return;
+      vesselFaces = buildVessel(currentSeed, currentClass);
+      needsBuild = false;
+    }
+
+    // ── RENDER LOOP ───────────────────────────────────────────────────────────
+    function frame() {
+      buildIfNeeded();
+      drawBackground();
+      renderVessel(vesselFaces, cam);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    // ── ORBIT + PINCH INPUT ───────────────────────────────────────────────────
+    const stage = canvas;
+    const pointers = new Map();
+
+    stage.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { stage.setPointerCapture(e.pointerId); } catch(_) {}
+    });
+
+    stage.addEventListener('pointermove', e => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+
+      if (pointers.size === 1) {
+        // single drag: yaw + pitch
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        cam.yawRad   = (cam.yawRad   + dx * 0.008) % (Math.PI*2);
+        cam.pitchRad = Math.max(-Math.PI*0.45, Math.min(Math.PI*0.45, cam.pitchRad + dy * 0.006));
+        // sync sliders
+        document.getElementById('sYaw').value   = ((cam.yawRad * 180/Math.PI + 360) % 360).toFixed(0);
+        document.getElementById('sPitch').value = (cam.pitchRad * 180/Math.PI).toFixed(0);
+        document.getElementById('vYaw').textContent   = Math.round((cam.yawRad*180/Math.PI+360)%360) + '°';
+        document.getElementById('vPitch').textContent = Math.round(cam.pitchRad*180/Math.PI) + '°';
+      } else if (pointers.size === 2) {
+        // pinch: zoom
+        const ids = [...pointers.keys()];
+        const other = pointers.get(ids[0]===e.pointerId ? ids[1] : ids[0]);
+        const dPrev = Math.hypot(prev.x-other.x, prev.y-other.y);
+        const cur = { x: e.clientX, y: e.clientY };
+        const dNow = Math.hypot(cur.x-other.x, cur.y-other.y);
+        if (dPrev > 8) {
+          cam.scale = Math.max(0.5, Math.min(8, cam.scale * (dNow/dPrev)));
+          document.getElementById('sZoom').value = (cam.scale*10).toFixed(0);
+          document.getElementById('vZoom').textContent = cam.scale.toFixed(1);
+        }
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+
+    const ptrUp = e => pointers.delete(e.pointerId);
+    stage.addEventListener('pointerup', ptrUp);
+    stage.addEventListener('pointercancel', ptrUp);
+
+    // Mouse wheel zoom (desktop)
+    stage.addEventListener('wheel', e => {
+      e.preventDefault();
+      cam.scale = Math.max(0.5, Math.min(8, cam.scale * (e.deltaY > 0 ? 0.93 : 1.07)));
+      document.getElementById('sZoom').value = (cam.scale*10).toFixed(0);
+      document.getElementById('vZoom').textContent = cam.scale.toFixed(1);
+    }, { passive: false });
+
+    // ── SLIDERS ───────────────────────────────────────────────────────────────
+    const $ = id => document.getElementById(id);
+
+    $('sYaw').oninput = e => {
+      cam.yawRad = +e.target.value * Math.PI/180;
+      $('vYaw').textContent = e.target.value + '°';
+    };
+    $('sPitch').oninput = e => {
+      cam.pitchRad = +e.target.value * Math.PI/180;
+      $('vPitch').textContent = e.target.value + '°';
+    };
+    $('sZoom').oninput = e => {
+      cam.scale = +e.target.value / 10;
+      $('vZoom').textContent = cam.scale.toFixed(1);
+    };
+    $('sSun').oninput = e => {
+      cam.sunAngleDeg = +e.target.value;
+      $('vSun').textContent = e.target.value + '°';
+    };
+    $('sSeed').oninput = e => {
+      currentSeed = +e.target.value;
+      $('vSeed').textContent = e.target.value;
+      needsBuild = true;
+    };
+    $('sClass').oninput = e => {
+      currentClass = +e.target.value;
+      $('vClass').textContent = CLASSES[currentClass];
+      needsBuild = true;
+    };
+
+    $('copyBtn').addEventListener('click', () => {
+      const spec = {
+        seed: currentSeed,
+        class: CLASSES[currentClass],
+        yaw: Math.round((cam.yawRad*180/Math.PI+360)%360),
+        pitch: Math.round(cam.pitchRad*180/Math.PI),
+        scale: +cam.scale.toFixed(2),
+        sun: cam.sunAngleDeg,
+      };
+      const txt = JSON.stringify(spec, null, 2);
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(txt).then(() => {
+          $('copyBtn').textContent = 'COPIED!';
+          setTimeout(() => { $('copyBtn').textContent = 'COPY SPEC'; }, 1200);
+        });
+      } else {
+        prompt('COPY SPEC', txt);
+      }
+    });
+    </script>
+  </body>
+</html>
