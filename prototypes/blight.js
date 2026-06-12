@@ -19,8 +19,20 @@
 // ATTACHMENTS: two slots (A back arc, B crown line), each one of the PART_TYPES
 // with count/length/droop dials. ATTACKS: pose.atk = {type, t 0..1} runs a
 // windup -> strike -> recover envelope (see ATK_TYPES).
-export const PART_TYPES = ['none', 'spikes', 'horns', 'fins', 'tendrils', 'pods', 'plates'];
-export const ATK_TYPES = ['lunge', 'slam', 'volley', 'charge', 'spin', 'erupt', 'roar'];
+export const PART_TYPES = [
+  'none',
+  'spikes',
+  'horns',
+  'fins',
+  'tendrils',
+  'pods',
+  'plates',
+  'tail', // single, rear center: segmented sway + stinger tip (drives the STING attack)
+  'wings', // a pair, the sides: beating membranes
+  'crystals', // angular kind-glow shards along the line
+  'maw', // single, the front under the eyes: jaws that GAPE with attacks
+];
+export const ATK_TYPES = ['lunge', 'slam', 'volley', 'charge', 'spin', 'erupt', 'roar', 'sting', 'beam'];
 export const DESIGN_DEFAULTS = {
   size: 1.0, // overall scale
   bodyW: 8.0, // chitin core width (y)
@@ -37,6 +49,7 @@ export const DESIGN_DEFAULTS = {
   aCount: 5,
   aLen: 5.5,
   aDroop: 0.35, // 0 = raised/flat, 1 = swept down
+  twitch: 0.4, // idle personality: 0 calm .. 2 skittish
   bType: 'none', // attachment slot B (the crown line)
   bCount: 3,
   bLen: 4.0,
@@ -201,7 +214,7 @@ export function buildBlight(C, p) {
 
   // ── THE ATTACK ENVELOPE: windup (slow coil, the telegraph) -> strike (fast)
   // -> recover (ease home). Every channel is 0 outside an attack. ──
-  const A = { dx: 0, dz: 0, pitch: 0, squashK: 1, flare: 0, eyeB: 0, disch: 0, spin: 0, nova: 0 };
+  const A = { dx: 0, dz: 0, pitch: 0, squashK: 1, flare: 0, eyeB: 0, disch: 0, spin: 0, nova: 0, sting: 0 };
   if (p.atk && ATK_TYPES.includes(p.atk.type)) {
     const at = Math.max(0, Math.min(1, p.atk.t));
     const wind = seg(at, 0, 0.5); // the telegraph: half the move
@@ -249,6 +262,24 @@ export function buildBlight(C, p) {
       A.flare = wind * 0.8 + strike * 0.6;
       A.nova = seg(at, 0.5, 0.95) * (1 - seg(at, 0.92, 1));
       A.dx = Math.sin(t * 52) * 0.3 * strike;
+    } else if (p.atk.type === 'sting') {
+      // the tail COILS back high, quivering -> WHIPS over the body and strikes forward
+      A.sting = -0.8 * wind * (1 + Math.sin(t * 30) * 0.08 * wind) + seg(at, 0.5, 0.68) * 1.9;
+      A.dx = -1.4 * wind + 4.2 * strike;
+      A.pitch = 0.14 * wind - 0.18 * strike;
+      A.squashK = 1 - 0.08 * wind;
+      A.eyeB = 0.5 * wind + 0.7 * strike;
+      A.flare = strike * 0.5;
+    } else if (p.atk.type === 'beam') {
+      // gather fast -> a SUSTAINED ray; the recoil pushes the whole body slowly back
+      const gather = seg(at, 0, 0.32);
+      const hold = seg(at, 0.32, 0.4) * (1 - seg(at, 0.82, 0.95));
+      A.eyeB = gather * 1.2 + hold * 1.5;
+      A.disch = hold;
+      A.dx = -3.2 * seg(at, 0.4, 0.85) * hold - 0.4 * gather;
+      A.pitch = -0.05 * gather + 0.07 * hold;
+      A.squashK = 1 + 0.04 * gather;
+      A.dz = 0.5 * gather;
     } else if (p.atk.type === 'charge') {
       // the eye GATHERS (swells, strobes faster and faster) -> DISCHARGE flash
       A.eyeB = wind * (1.4 + Math.sin(t * (14 + wind * 50)) * 0.25 * wind) + strike * 1.6;
@@ -261,13 +292,17 @@ export function buildBlight(C, p) {
 
   // ── stance: hover bob / scuttle / hop spring ──
   const legged = d.legs >= 4;
+  const tw = Math.max(0, Math.min(2, d.twitch == null ? 0.4 : d.twitch));
   const breath = Math.sin(t * 1.7) * 0.1 + Math.sin(t * 2.9 + 1.2) * 0.05;
+  // TWITCH: skittish micro-jitter -- sharp little position ticks, more frequent and
+  // harder the higher the dial (an idle personality knob)
+  const jolt = (Math.sin(t * 9.3) > 0.92 ? Math.sin(t * 67) : 0) * 0.35 * tw;
   // hop: a ballistic arc with crouch at 0 and landing squash at 1
   const hopAir = Math.sin(Math.min(1, hop) * Math.PI); // 0..1..0
   const hopCrouch = hop < 0.12 ? (1 - hop / 0.12) * 0.5 : hop > 0.86 ? ((hop - 0.86) / 0.14) * 0.6 : 0;
   const hoverZ = legged ? 0 : (d.hover + breath * 0.6 + aggro * 0.5) * S;
   const legLift = legged ? (d.legLen * 0.78 - hopCrouch * 0.9) * S : 0;
-  const baseZ = hoverZ + legLift + hopAir * 10.5 * S + A.dz * S;
+  const baseZ = hoverZ + legLift + hopAir * 10.5 * S + A.dz * S + Math.abs(jolt) * 0.4 * S;
   const squash = (1 - hopCrouch * 0.22 + hopAir * 0.06) * A.squashK;
   const rise = aggro * 0.4 * S; // aggro lifts the whole body a touch
   const partFlare = Math.min(1.4, aggro + A.flare); // attacks flare the parts past aggro
@@ -401,6 +436,66 @@ export function buildBlight(C, p) {
           cy2 = root[1] + out[1] * pr * 0.4,
           cz2 = root[2] + pr * 0.5;
         box(cx2 - pr, cx2 + pr, cy2 - pr, cy2 + pr, cz2 - pr, cz2 + pr, pc, mix(pc, C.chitinD, 0.45));
+      } else if (type === 'tail') {
+        // SINGLE, rear center: four swaying segments to a stinger tip. The STING
+        // attack drives the whole tail: coil back-high, then whip over and forward.
+        if (i > 0) continue;
+        const stg = A.sting;
+        let pA = [-L2 * 0.92, 0, z0 + H * 0.45];
+        const segL = len / 4;
+        let wA2 = 0.85 * S;
+        // base direction: back and up; the sting rotates it over the body toward the front
+        let ang = 0.65 - stg * 1.25 + Math.sin(t * 1.6) * 0.12 * (1 - Math.abs(stg));
+        for (let sgi = 0; sgi < 4; sgi++) {
+          const dir3 = NRM3([-Math.cos(ang) * (1 - Math.max(0, stg) * 1.6), Math.sin(t * 2.1 + sgi) * 0.1, Math.sin(ang)]);
+          const pB = [pA[0] + dir3[0] * segL, pA[1] + dir3[1] * segL, pA[2] + dir3[2] * segL];
+          otaper(pA, pB, wA2, wA2, wA2 * 0.62, wA2 * 0.62, C.chitin, C.chitinD);
+          pA = pB;
+          wA2 *= 0.62;
+          ang += 0.34 + Math.max(0, stg) * 0.22 - droop * 0.25;
+        }
+        // the STINGER: a bone barb, kind-hot when striking
+        const sc2 = mix(C.bone, C.eyeHot, Math.max(0, Math.min(1, stg)));
+        const stTip = [pA[0] + (Math.max(0, stg) > 0.6 ? 1 : -0.4) * 1.6 * S, pA[1], pA[2] + (0.7 - Math.max(0, stg)) * 1.2 * S];
+        otaper(pA, stTip, 0.5 * S, 0.5 * S, 0.05 * S, 0.05 * S, sc2, C.chitinD);
+      } else if (type === 'wings') {
+        // A PAIR on the sides: raked membrane blades that BEAT at hover
+        if (i > 1) continue;
+        const side2 = i === 0 ? 1 : -1;
+        const beat = legged ? Math.sin(t * 2.2) * 0.12 : Math.sin(t * (7 + mov * 5)) * (0.28 + mov * 0.18);
+        const root2 = [0.1 * L2, side2 * W2 * 0.95, z0 + H * 0.7];
+        const span = len * (1 + partFlare * 0.2);
+        const tip2 = [
+          root2[0] - span * (0.35 + droop * 0.3),
+          side2 * (W2 * 0.95 + span * 0.85),
+          root2[2] + span * (0.5 - droop * 0.45 + beat),
+        ];
+        otaper(root2, tip2, 0.16 * S, 0.16 * S, 0.06 * S, 0.06 * S, C.bone, C.chitin);
+        const mid3 = [(root2[0] + tip2[0]) / 2, (root2[1] + tip2[1]) / 2, (root2[2] + tip2[2]) / 2 - 0.3 * S];
+        otaper(root2, mid3, 0.12 * S, 0.12 * S, 0.1 * S, 0.1 * S, mix(C.eye, C.chitin, 0.7), mix(C.eye, C.chitinD, 0.78));
+      } else if (type === 'crystals') {
+        // angular kind-glow shards: paired tapers leaning against each other
+        const cc = mix(mix(C.eye, C.bone, 0.35), C.eyeHot, partFlare * 0.7);
+        const lean = (k - 0.5) * 0.8;
+        const tipC = [root[0] + out[0] * len * 0.35 + lean * S, root[1] + out[1] * len * 0.35, root[2] + len * (0.85 - droop * 0.3)];
+        otaper(root, tipC, 0.55 * S, 0.55 * S, 0.06 * S, 0.06 * S, cc, mix(cc, C.chitinD, 0.5));
+        const tipC2 = [root[0] - lean * 0.7 * S, root[1] + out[1] * len * 0.2, root[2] + len * 0.5];
+        otaper([root[0] + 0.3 * S, root[1], root[2]], tipC2, 0.4 * S, 0.4 * S, 0.05 * S, 0.05 * S, mix(cc, C.chitin, 0.3), C.chitinD);
+      } else if (type === 'maw') {
+        // SINGLE, the front below the eye line: jaws that GAPE with attack heat
+        if (i > 0) continue;
+        const gape = Math.min(1, A.eyeB * 0.6 + partFlare * 0.4) * (0.5 + droop * 0.5);
+        const mx2 = L2 * 0.96,
+          mz2 = z0 + H * 0.26;
+        const jw = Math.min(W2 * 0.7, len * 0.5);
+        // upper jaw: a tapered snout; lower jaw swings DOWN with the gape
+        otaper([mx2 - 1.2 * S, 0, mz2 + 0.5 * S], [mx2 + len * 0.55, 0, mz2 + 0.55 * S + gape * 0.9 * S], jw * 1.6, 1.0 * S, jw * 0.9, 0.4 * S, C.chitinT, C.chitin);
+        otaper([mx2 - 1.0 * S, 0, mz2 - 0.2 * S], [mx2 + len * 0.5, 0, mz2 - 0.3 * S - gape * len * 0.45], jw * 1.4, 0.8 * S, jw * 0.7, 0.3 * S, C.chitin, C.chitinD);
+        // the throat glow shows as it opens
+        if (gape > 0.15) {
+          const tc = mix(C.eye, C.eyeHot, gape);
+          box(mx2 - 0.3 * S, mx2 + 0.5 * S, -jw * 0.5, jw * 0.5, mz2 - gape * 0.5 * S, mz2 + 0.3 * S, tc, tc);
+        }
       } else if (type === 'plates') {
         // overlapping armour scutes riding the line
         const pw = (0.9 - k * 0.25) * len * 0.4 + 0.5 * S;
@@ -450,7 +545,7 @@ export function buildBlight(C, p) {
   blightPose.ground = [0, 0, 0];
   blightPose.lift = baseZ;
   blightPose.atkPitch = A.pitch;
-  blightPose.atkLunge = A.dx * S;
+  blightPose.atkLunge = (A.dx + jolt) * S;
   blightPose.eyeBoost = A.eyeB;
   blightPose.discharge = A.disch;
   blightPose.atkSpin = A.spin;

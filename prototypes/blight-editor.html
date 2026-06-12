@@ -184,6 +184,14 @@
           <button id="atkSpin">SPIN</button>
           <button id="atkErupt">ERUPT</button>
           <button id="atkRoar">ROAR</button>
+          <button id="atkSting">STING</button>
+          <button id="atkBeam">BEAM</button>
+        </div>
+        <h2>TIER</h2>
+        <div class="row">
+          <button id="tMinion">MINION</button>
+          <button id="tElite">ELITE</button>
+          <button id="tBoss">BOSS</button>
         </div>
         <div class="sl">
           <label><span>ATTACK TEMPO</span><b id="vTempo">1.0</b></label>
@@ -237,6 +245,10 @@
           <label><span>EYES</span><b id="vEn">1</b></label>
           <input id="dEn" type="range" min="1" max="3" value="1" />
         </div>
+        <div class="sl">
+          <label><span>TWITCH</span><b id="vTw">0.4</b></label>
+          <input id="dTw" type="range" min="0" max="20" value="4" />
+        </div>
         <h2 style="margin-top: 12px">PART A — back arc</h2>
         <div class="row" id="rowA">
           <button data-pt="none">NONE</button>
@@ -246,6 +258,10 @@
           <button data-pt="tendrils">TENDRILS</button>
           <button data-pt="pods">PODS</button>
           <button data-pt="plates">PLATES</button>
+          <button data-pt="tail">TAIL</button>
+          <button data-pt="wings">WINGS</button>
+          <button data-pt="crystals">CRYSTALS</button>
+          <button data-pt="maw">MAW</button>
         </div>
         <div class="sl">
           <label><span>A COUNT</span><b id="vAc">6</b></label>
@@ -268,6 +284,10 @@
           <button data-pt="tendrils">TENDRILS</button>
           <button data-pt="pods" class="on">PODS</button>
           <button data-pt="plates">PLATES</button>
+          <button data-pt="tail">TAIL</button>
+          <button data-pt="wings">WINGS</button>
+          <button data-pt="crystals">CRYSTALS</button>
+          <button data-pt="maw">MAW</button>
         </div>
         <div class="sl">
           <label><span>B COUNT</span><b id="vBc">3</b></label>
@@ -299,6 +319,17 @@
         </div>
         <button id="copyBtn">COPY BLIGHT TUNING</button>
         <button id="randBtn" style="width: 100%; margin-top: 8px">RANDOMIZE SPECIES</button>
+        <h2 style="margin-top: 12px">SPECIES SLOTS</h2>
+        <div class="row">
+          <button id="sv1">SAVE 1</button>
+          <button id="sv2">SAVE 2</button>
+          <button id="sv3">SAVE 3</button>
+        </div>
+        <div class="row">
+          <button id="ld1">EMPTY</button>
+          <button id="ld2">EMPTY</button>
+          <button id="ld3">EMPTY</button>
+        </div>
       </div>
     </div>
 
@@ -380,6 +411,7 @@
       wire('dCr', 'vCr', 0.1, (v) => v.toFixed(1), 'crown');
       wire('dKe', 'vKe', 0.1, (v) => v.toFixed(1), 'keel');
       wire('dEn', 'vEn', 1, (v) => String(Math.round(v)), 'eyes');
+      wire('dTw', 'vTw', 0.1, (v) => v.toFixed(1), 'twitch');
       wire('dAc', 'vAc', 1, (v) => String(Math.round(v)), 'aCount');
       wire('dAl', 'vAl', 0.1, (v) => v.toFixed(1), 'aLen');
       wire('dAd', 'vAd', 0.1, (v) => v.toFixed(1), 'aDroop');
@@ -491,13 +523,84 @@
       $('atkSpin').onclick = () => playAtk('spin');
       $('atkErupt').onclick = () => playAtk('erupt');
       $('atkRoar').onclick = () => playAtk('roar');
+      $('atkSting').onclick = () => playAtk('sting');
+      $('atkBeam').onclick = () => playAtk('beam');
+
+      // ── TIERS: one tap sets the role band (size, eyes, tempo, presence) ──
+      const applyTier = (tier) => {
+        if (tier === 'minion') {
+          st.d.size = 0.65;
+          st.d.eyes = 1;
+          st.d.eyeSize = 1.8;
+          st.tempo = 0.8;
+        } else if (tier === 'elite') {
+          st.d.size = 1.1;
+          st.d.eyes = 2;
+          st.d.eyeSize = 2.4;
+          st.tempo = 1.0;
+        } else {
+          st.d.size = 1.7;
+          st.d.eyes = 3;
+          st.d.eyeSize = 3.0;
+          st.d.crown = Math.max(st.d.crown, 0.7);
+          st.tempo = 1.4;
+        }
+        $('dTempo').value = String(Math.round(st.tempo * 10));
+        $('vTempo').textContent = st.tempo.toFixed(1);
+        syncSliders();
+      };
+      $('tMinion').onclick = () => applyTier('minion');
+      $('tElite').onclick = () => applyTier('elite');
+      $('tBoss').onclick = () => applyTier('boss');
+
+      // ── SPECIES SLOTS: three saves that persist (localStorage) ──
+      const SLOT_KEY = 'blightSlots-v1';
+      const loadSlots = () => {
+        try {
+          return JSON.parse(localStorage.getItem(SLOT_KEY)) || [null, null, null];
+        } catch (_) {
+          return [null, null, null];
+        }
+      };
+      const slotLabels = () => {
+        const sl = loadSlots();
+        for (let i = 0; i < 3; i++)
+          $('ld' + (i + 1)).textContent = sl[i] ? 'LOAD ' + (i + 1) + ' (' + sl[i].kind + ')' : 'EMPTY';
+      };
+      for (let i = 0; i < 3; i++) {
+        $('sv' + (i + 1)).onclick = () => {
+          const sl = loadSlots();
+          sl[i] = { kind: st.kind, d: Object.assign({}, st.d), tempo: st.tempo };
+          try {
+            localStorage.setItem(SLOT_KEY, JSON.stringify(sl));
+          } catch (_) {
+            /* storage may be unavailable */
+          }
+          slotLabels();
+        };
+        $('ld' + (i + 1)).onclick = () => {
+          const sl = loadSlots();
+          if (!sl[i]) return;
+          st.kind = sl[i].kind;
+          C = makeBlightPalette(st.kind);
+          st.d = Object.assign({}, DESIGN_DEFAULTS, sl[i].d);
+          st.tempo = sl[i].tempo || 1;
+          $('dTempo').value = String(Math.round(st.tempo * 10));
+          $('vTempo').textContent = st.tempo.toFixed(1);
+          $('kOrbit').classList.toggle('on', st.kind === 'orbit');
+          $('kShooter').classList.toggle('on', st.kind === 'shooter');
+          $('kHopper').classList.toggle('on', st.kind === 'hopper');
+          syncSliders();
+        };
+      }
+      slotLabels();
 
       // ── RANDOMIZE SPECIES: one tap rolls a coherent design ──
       $('randBtn').onclick = () => {
         const R = (a, b2) => a + Math.random() * (b2 - a);
         const RI = (a, b2) => Math.round(R(a, b2));
         const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-        const types = ['spikes', 'horns', 'fins', 'tendrils', 'pods', 'plates'];
+        const types = ['spikes', 'horns', 'fins', 'tendrils', 'pods', 'plates', 'tail', 'wings', 'crystals', 'maw'];
         const legged = Math.random() < 0.4;
         st.d = Object.assign({}, DESIGN_DEFAULTS, {
           size: R(0.7, 1.5),
@@ -515,6 +618,7 @@
           aCount: RI(2, 8),
           aLen: R(3, 9),
           aDroop: R(0, 0.8),
+          twitch: R(0, 1.6),
           bType: Math.random() < 0.55 ? pick(types) : 'none',
           bCount: RI(2, 5),
           bLen: R(2, 6),
