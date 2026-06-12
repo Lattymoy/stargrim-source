@@ -301,6 +301,18 @@
         bounceInArena,
         addSmash,
         SMASH_PER_KILL,
+        BOLT_SPEED,
+        ENEMY_R,
+        STOP_SPEED,
+        MELEE_HIT_FLASH,
+        hitstopFor,
+        comboReach,
+        holdsString,
+        turnToward,
+        stepInAdvance,
+        applyHit,
+        spawnBolt,
+        updateBolts,
       } from '../src/space/combatCore.js';
       // ─────────────────────────────────────────────────────────────────────
       // PLANET TRAVERSAL — limitless top-down plane. The world is chunked into
@@ -890,7 +902,7 @@
       let arena = null; // the live sealed arena { x, y, radius, key, sealT }
       const enemies = []; // { x, y, vx, vy, heading, walkPh, hp, hitT, dead, deadT }
       const ENEMY_HP = 60;
-      const ENEMY_R = 6; // body radius for contact + separation
+      // ENEMY_R now lives in combatCore (the shared combat law)
       const enemyBuf = document.createElement('canvas'); // shared blit target
       enemyBuf.width = 48;
       enemyBuf.height = 42;
@@ -926,7 +938,7 @@
         comboActive = false; // true while a held-position combo is running
       let smashMeter = 0, // 0..1, charged by kills, spent on the coup de grace
         smashFlash = 0; // the coup's screen flash timer
-      const STOP_SPEED = 7; // below this the player is "stopped" and the combo runs
+      // STOP_SPEED now lives in combatCore (the shared combat law)
       let comboGraceT = 0; // time spent with no target in reach (string persists through def.grace)
       let camKickX = 0, // directional camera punch impulse (world units)
         camKickY = 0;
@@ -3474,15 +3486,19 @@
               nearestE = e;
             }
           }
-          const reachMax = Math.max(...PLAYER_COMBO.steps.map((w) => w.range)) + ENEMY_R;
+          const reachMax = comboReach(PLAYER_COMBO);
           const inReach = nearestE && Math.sqrt(nearD) < reachMax;
           // the string holds through brief target gaps (a hopper mid-arc, a
           // launched body) -- GRACE -- instead of hard-resetting on one empty
           // frame, which is why the finisher never used to fire in play.
-          const holdString =
-            stopped &&
-            smashFlash <= 0 &&
-            (inReach || (comboActive && comboGraceT < PLAYER_COMBO.grace));
+          const holdString = holdsString({
+            stopped,
+            blocked: smashFlash > 0,
+            inReach: !!inReach,
+            active: comboActive,
+            graceT: comboGraceT,
+            grace: PLAYER_COMBO.grace,
+          });
           if (holdString) {
             if (!comboActive) {
               comboActive = true;
@@ -3497,22 +3513,17 @@
             if (nearestE) {
               // aim the string at the nearest enemy; face the walker that way
               combatFace = Math.atan2(nearestE.y - buggy.y, nearestE.x - buggy.x);
-              let dh = combatFace - buggy.heading;
-              while (dh > Math.PI) dh -= 2 * Math.PI;
-              while (dh < -Math.PI) dh += 2 * Math.PI;
               // the CANNON tracks its mark (the bore must be ON target by the
               // shot frame); the sword keeps the weightier body turn
-              buggy.heading += dh * Math.min(1, dt * (playerWeapon === 'heavybolt' ? 30 : 12));
+              buggy.heading = turnToward(buggy.heading, combatFace, playerWeapon === 'heavybolt' ? 30 : 12, dt);
               // STEP-IN: a real stride toward the target through the wind-up
               // (the gap-closer -- knockback no longer pushes the next hit out
               // of reach). A position nudge, not velocity, so the stop check
               // stays true; the arena wall clamp below still contains it.
               const w = animNow.step;
-              if (!animNow.idle && animNow.at < w.strikeAt && w.stepIn > 0) {
-                const dN = Math.sqrt(nearD);
-                const ideal = w.range * 0.55;
-                if (dN > ideal) {
-                  const adv = Math.min((w.stepIn / (w.dur * w.strikeAt)) * dt, dN - ideal);
+              if (!animNow.idle) {
+                const adv = stepInAdvance(w, animNow.at, Math.sqrt(nearD), dt);
+                if (adv > 0) {
                   buggy.x += Math.cos(combatFace) * adv;
                   buggy.y += Math.sin(combatFace) * adv;
                 }
@@ -3590,29 +3601,17 @@
                       mark = e;
                     }
                   }
-                  const SP = 340;
                   let dx = Math.cos(buggy.heading),
                     dy = Math.sin(buggy.heading);
                   if (mark) {
-                    const tof = Math.sqrt(md) / SP;
+                    const tof = Math.sqrt(md) / BOLT_SPEED;
                     const ax = mark.x + mark.vx * tof - ox,
                       ay = mark.y + mark.vy * tof - oy;
                     const al = Math.hypot(ax, ay) || 1;
                     dx = ax / al;
                     dy = ay / al;
                   }
-                  bolts.push({
-                    x: ox,
-                    y: oy,
-                    z: oz,
-                    dx,
-                    dy,
-                    sp: SP,
-                    traveled: 0,
-                    range: w.range + ENEMY_R,
-                    dmg: w.dmg,
-                    knock: w.knock,
-                  });
+                  bolts.push({ ...spawnBolt(ox, oy, dx, dy, w), z: oz });
                 }
                 continue;
               }
@@ -3633,14 +3632,11 @@
                 const ex = e.x - buggy.x,
                   ey = e.y - buggy.y;
                 if (!inStrikeCone(ex, ey, w.range, combatFace, w.arc)) continue;
-                e.hp -= w.dmg;
-                e.hitT = 0.18;
                 hitAny = true;
                 const dd = Math.hypot(ex, ey) || 1;
                 const nx = ex / dd,
                   ny = ey / dd;
-                e.vx += nx * w.knock;
-                e.vy += ny * w.knock;
+                applyHit(e, w, nx, ny, MELEE_HIT_FLASH);
                 // DAMAGE NUMBER: pops off the enemy, bigger + gold on the finisher
                 floaters.push({
                   x: e.x,
@@ -3683,7 +3679,7 @@
                 // CONTACT FEEL: every hit stops the world (the blade BITES) --
                 // scaled per beat -- and kicks the camera ALONG the cut. The
                 // finisher adds a white contact flash on top of its launch.
-                hitstopT = w.heavy ? 0.12 : w.seq === 1 ? 0.05 : 0.045;
+                hitstopT = hitstopFor(w);
                 const kick = w.heavy ? 5 : 2.2;
                 camKickX += Math.cos(combatFace) * kick;
                 camKickY += Math.sin(combatFace) * kick * 0.6;
@@ -3701,64 +3697,41 @@
           // round carries the punch -- impact applies the damage, the knock
           // along its line, the flinch, the flash, and the BITE (hitstop). A
           // spent round fizzles at max range. ──
-          for (let i = bolts.length - 1; i >= 0; i--) {
-            const bo = bolts[i];
-            const step2 = bo.sp * dt;
-            bo.x += bo.dx * step2;
-            bo.y += bo.dy * step2;
-            bo.traveled += step2;
-            let hit = null;
-            for (const e of enemies) {
-              if (e.dead || e.launched > 0) continue;
-              const dd = (e.x - bo.x) ** 2 + (e.y - bo.y) ** 2;
-              if (dd < (ENEMY_R + 2.5) ** 2) {
-                hit = e;
-                break;
-              }
+          // flight + impact mechanics live in the law; effects stay scene-side
+          const boltRes = updateBolts(bolts, dt, enemies, (e) => e.launched > 0);
+          for (const { bolt: bo, target: hit } of boltRes.impacts) {
+            floaters.push({
+              x: hit.x,
+              y: hit.y,
+              z: hit.z + 14,
+              vy: 34,
+              age: 0,
+              life: 0.7,
+              text: '' + bo.dmg,
+              c: '255,176,84',
+              big: false,
+            });
+            if (hit.hp <= 0 && !hit.dead) {
+              hit.dead = true;
+              hit.deadT = 0;
+              smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
             }
-            if (hit) {
-              hit.hp -= bo.dmg;
-              hit.hitT = 0.14;
-              hit.vx += bo.dx * bo.knock;
-              hit.vy += bo.dy * bo.knock;
-              floaters.push({
-                x: hit.x,
-                y: hit.y,
-                z: hit.z + 14,
-                vy: 34,
-                age: 0,
-                life: 0.7,
-                text: '' + bo.dmg,
+            const [hsx, hsy] = w2sG(hit.x, hit.y);
+            for (let k = 0; k < 4; k++)
+              sparks.push({
+                x: hsx,
+                y: hsy - hit.z * ZV,
+                vx: bo.dx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
+                vy: bo.dy * 40 - 45 - Math.random() * 50,
+                life: 0.22 + Math.random() * 0.16,
                 c: '255,176,84',
-                big: false,
+                sz: 2,
               });
-              if (hit.hp <= 0 && !hit.dead) {
-                hit.dead = true;
-                hit.deadT = 0;
-                smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
-              }
-              const [hsx, hsy] = w2sG(hit.x, hit.y);
-              for (let k = 0; k < 4; k++)
-                sparks.push({
-                  x: hsx,
-                  y: hsy - hit.z * ZV,
-                  vx: bo.dx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
-                  vy: bo.dy * 40 - 45 - Math.random() * 50,
-                  life: 0.22 + Math.random() * 0.16,
-                  c: '255,176,84',
-                  sz: 2,
-                });
-              impactFlashes.push({ x: hit.x, y: hit.y, z: hit.z + 9, age: 0, life: 0.12 });
-              hitstopT = Math.max(hitstopT, 0.05);
-              bolts.splice(i, 1);
-              continue;
-            }
-            if (bo.traveled >= bo.range) {
-              // a clean miss fizzles -- a faint pop where the round dies
-              impactFlashes.push({ x: bo.x, y: bo.y, z: 6, age: 0, life: 0.08 });
-              bolts.splice(i, 1);
-            }
+            impactFlashes.push({ x: hit.x, y: hit.y, z: hit.z + 9, age: 0, life: 0.12 });
+            hitstopT = Math.max(hitstopT, 0.05);
           }
+          for (const fz of boltRes.fizzles)
+            impactFlashes.push({ x: fz.x, y: fz.y, z: 6, age: 0, life: 0.08 });
 
           // ── MORTAR SHELLS in flight: ballistic on world time; the landing
           // is the cannon's pinball beat -- shock ring, radial damage, the

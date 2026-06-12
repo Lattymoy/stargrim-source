@@ -393,6 +393,17 @@
         strikesInWindow,
         inStrikeCone,
         bounceInArena,
+        ENEMY_R,
+        STOP_SPEED,
+        MELEE_HIT_FLASH,
+        hitstopFor,
+        comboReach,
+        holdsString,
+        turnToward,
+        stepInAdvance,
+        applyHit,
+        spawnBolt,
+        updateBolts,
       } from '../src/space/combatCore.js';
       const TILT = 0.92; // MIRROR rover.js TILT (not exported; projection only)
       const T_CT = Math.cos(TILT),
@@ -701,8 +712,7 @@
       let camShakeAmp = 0,
         camKX = 0,
         camKY = 0;
-      const ENEMY_R = 6; // surface-view 893
-      const STOP_SPEED = 7; // surface-view 929
+      // ENEMY_R / STOP_SPEED come from combatCore: the shared combat law
       const spawnFoes = () => {
         foes = [];
         foeShots = [];
@@ -739,7 +749,7 @@
             respT: 0,
             ph: Math.random() * 6.28,
             strafe: Math.random() < 0.5 ? 1 : -1,
-            hurtT: 0,
+            hitT: 0,
           });
         }
         player.x = 0;
@@ -1020,10 +1030,16 @@
           // persists through target gaps via the combo's own grace ──
           const pSpeed = player.movK * 26; // stick magnitude -> world speed
           const stopped = pSpeed < STOP_SPEED;
-          const reachMax = Math.max(...COMBO.steps.map((w9) => w9.range)) + ENEMY_R;
-          const inReach = !!nearF && nearD < reachMax;
+          const inReach = !!nearF && nearD < comboReach(COMBO);
           if (player.graceT == null) player.graceT = 0;
-          const holdString = stopped && (inReach || (player.engaged && player.graceT < COMBO.grace));
+          const holdString = holdsString({
+            stopped,
+            blocked: false,
+            inReach,
+            active: player.engaged,
+            graceT: player.graceT,
+            grace: COMBO.grace,
+          });
           if (holdString) {
             if (!player.engaged) {
               player.engaged = true;
@@ -1037,10 +1053,7 @@
             if (nearF) {
               // face the mark: the cannon TRACKS (30), the sword turns weighty (12)
               const cf = Math.atan2(nearF.y - player.y, nearF.x - player.x);
-              let dh2 = cf - player.face;
-              while (dh2 > Math.PI) dh2 -= 2 * Math.PI;
-              while (dh2 < -Math.PI) dh2 += 2 * Math.PI;
-              player.face += dh2 * Math.min(1, dt * (player.weapon === 'heavybolt' ? 30 : 12));
+              player.face = turnToward(player.face, cf, player.weapon === 'heavybolt' ? 30 : 12, dt);
             }
           } else {
             player.engaged = false;
@@ -1052,14 +1065,10 @@
           // STEP-IN (surface-view parity): during a windup the player advances
           // toward the step's ideal range -- spacing feel matches the game
           if (player.engaged && !anim.idle) {
-            const w4 = anim.step;
-            if (anim.at < w4.strikeAt && w4.stepIn > 0) {
-              const ideal = w4.range * 0.55;
-              if (nearD > ideal) {
-                const adv = Math.min((w4.stepIn / (w4.dur * w4.strikeAt)) * dt, nearD - ideal);
-                player.x += Math.cos(player.face) * adv;
-                player.y += Math.sin(player.face) * adv;
-              }
+            const adv = stepInAdvance(anim.step, anim.at, nearD, dt);
+            if (adv > 0) {
+              player.x += Math.cos(player.face) * adv;
+              player.y += Math.sin(player.face) * adv;
             }
           }
           // strikes whose contact instant crossed this frame
@@ -1077,17 +1086,7 @@
                 dx3 = ax / al;
                 dy3 = ay / al;
               }
-              bolts.push({
-                x: player.x + dx3 * 4,
-                y: player.y + dy3 * 4,
-                dx: dx3,
-                dy: dy3,
-                sp: 340,
-                traveled: 0,
-                range: w3.range + ENEMY_R,
-                dmg: w3.dmg,
-                knock: w3.knock,
-              });
+              bolts.push(spawnBolt(player.x + dx3 * 4, player.y + dy3 * 4, dx3, dy3, w3));
               continue;
             }
             // the SWING arc swipe (one per strike, in the aim direction)
@@ -1101,13 +1100,9 @@
               if (dd2 > w3.range + ENEMY_R) continue;
               if (!inStrikeCone(ex2, ey2, w3.range + ENEMY_R, player.face, w3.arc)) continue;
               hitAny = true;
-              F.hp -= w3.dmg;
-              F.hurtT = 0.14;
-              // EXACT knock: direct velocity add (surface-view 3642), exp drag below
               const nx2 = ex2 / (dd2 || 1),
                 ny2 = ey2 / (dd2 || 1);
-              F.vx += nx2 * w3.knock;
-              F.vy += ny2 * w3.knock;
+              applyHit(F, w3, nx2, ny2, MELEE_HIT_FLASH);
               const [hx2, hy2] = w2s(F.x, F.y);
               floaters.push({ x: hx2, y: hy2 - 40, vy: 34, age: 0, life: 0.7, text: '' + w3.dmg });
               for (let si = 0; si < 4; si++)
@@ -1133,7 +1128,7 @@
             }
             if (hitAny) {
               // CONTACT FEEL (surface-view 3683-3690): the blade BITES
-              hitstopT = w3.heavy ? 0.12 : w3.seq === 1 ? 0.05 : 0.045;
+              hitstopT = hitstopFor(w3);
               const kick = w3.heavy ? 5 : 2.2;
               camKX += Math.cos(player.face) * kick;
               camKY += Math.sin(player.face) * kick * 0.6;
@@ -1142,45 +1137,24 @@
           }
           // ── BOLTS in flight (surface-view 3712+): impact applies damage, knock
           // along the line, sparks, and the bite; spent rounds fizzle at range ──
-          for (let bi = bolts.length - 1; bi >= 0; bi--) {
-            const bo = bolts[bi];
-            const step3 = bo.sp * dt;
-            bo.x += bo.dx * step3;
-            bo.y += bo.dy * step3;
-            bo.traveled += step3;
-            let hitF = null;
-            for (const F of foes) {
-              if (F.dead) continue;
-              const dd3 = (F.x - bo.x) ** 2 + (F.y - bo.y) ** 2;
-              if (dd3 < (ENEMY_R + 2.5) ** 2) {
-                hitF = F;
-                break;
-              }
+          // flight + impact mechanics live in the law; bench effects read the returns
+          const boltRes = updateBolts(bolts, dt, foes);
+          for (const { bolt: bo, target: hitF } of boltRes.impacts) {
+            const [hx3, hy3] = w2s(hitF.x, hitF.y);
+            floaters.push({ x: hx3, y: hy3 - 40, vy: 34, age: 0, life: 0.7, text: '' + bo.dmg });
+            for (let k2 = 0; k2 < 4; k2++)
+              st.__dust.push({
+                x: hx3,
+                y: hy3 - 14,
+                vx: bo.dx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
+                vy: bo.dy * 40 - 45 - Math.random() * 50,
+                life: 0.22 + Math.random() * 0.16,
+              });
+            hitstopT = Math.max(hitstopT, 0.05);
+            if (hitF.hp <= 0) {
+              hitF.dead = true;
+              hitF.respT = 2.4;
             }
-            if (hitF) {
-              hitF.hp -= bo.dmg;
-              hitF.hurtT = 0.14;
-              hitF.vx += bo.dx * bo.knock;
-              hitF.vy += bo.dy * bo.knock;
-              const [hx3, hy3] = w2s(hitF.x, hitF.y);
-              floaters.push({ x: hx3, y: hy3 - 40, vy: 34, age: 0, life: 0.7, text: '' + bo.dmg });
-              for (let k2 = 0; k2 < 4; k2++)
-                st.__dust.push({
-                  x: hx3,
-                  y: hy3 - 14,
-                  vx: bo.dx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
-                  vy: bo.dy * 40 - 45 - Math.random() * 50,
-                  life: 0.22 + Math.random() * 0.16,
-                });
-              hitstopT = Math.max(hitstopT, 0.05);
-              if (hitF.hp <= 0) {
-                hitF.dead = true;
-                hitF.respT = 2.4;
-              }
-              bolts.splice(bi, 1);
-              continue;
-            }
-            if (bo.traveled > bo.range) bolts.splice(bi, 1);
           }
 
           // ── FOES: kind AI driving the REAL attack envelope ──
@@ -1199,7 +1173,7 @@
               }
               continue;
             }
-            F.hurtT = Math.max(0, F.hurtT - dt);
+            F.hitT = Math.max(0, F.hitT - dt);
             const dxp = player.x - F.x,
               dyp = player.y - F.y;
             const dp = Math.hypot(dxp, dyp) || 1e-4;
@@ -1355,12 +1329,12 @@
                 bands: 4,
                 anchorY: ANCHOR,
               });
-              if (F.hurtT > 0) {
+              if (F.hitT > 0) {
                 ctx.save();
                 ctx.globalAlpha = 0.6;
               }
               ctx.drawImage(spriteBuf, Math.round(fsx - spriteBuf.width / 2), Math.round(fsy - ANCHOR));
-              if (F.hurtT > 0) ctx.restore();
+              if (F.hitT > 0) ctx.restore();
               // ── ATTACK VISUALS (bench parity: telegraphs must READ in the arena) ──
               const fo = {
                 heading: (faceToHeading(F.face) * Math.PI) / 180 + (blightPose.atkSpin || 0),

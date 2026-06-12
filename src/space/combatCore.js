@@ -209,3 +209,113 @@ export function addSmash(meter, amount) {
   return Math.max(0, Math.min(1, meter + amount));
 }
 export const SMASH_PER_KILL = 0.14; // ~7 kills to a full gauge
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SHARED COMBAT LAW (extracted 2026-06-12 from surface-view's inline loop so
+// the Blight Arena and the game run ONE implementation -- identical by
+// construction, never by transcription). Effects stay caller-side; these own
+// every behavior-defining constant and formula.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const ENEMY_R = 6; // body radius for contact + separation
+export const STOP_SPEED = 7; // below this the player is "stopped" and the combo runs
+export const BOLT_SPEED = 340; // heavy-bolt slug speed
+export const BOLT_HITSTOP = 0.05; // the bite a landed round applies (floor)
+export const MELEE_HIT_FLASH = 0.18; // target flash on a blade hit
+export const BOLT_HIT_FLASH = 0.14; // target flash on a landed round
+
+// the contact bite per melee step: heavy lands hardest, the aerial cut snaps
+export function hitstopFor(w) {
+  return w.heavy ? 0.12 : w.seq === 1 ? 0.05 : 0.045;
+}
+
+// max engage reach for a combo: the longest step's range plus the body radius
+export function comboReach(def) {
+  return Math.max(...def.steps.map((w) => w.range)) + ENEMY_R;
+}
+
+// the STOP-TO-ATTACK gate: the string holds while stopped with a target in
+// reach, and persists through brief gaps via the combo's own grace
+export function holdsString({ stopped, blocked, inReach, active, graceT, grace }) {
+  return stopped && !blocked && (inReach || (active && graceT < grace));
+}
+
+// wrapped turn toward a target heading at a rate (the cannon tracks at 30,
+// the sword turns weighty at 12)
+export function turnToward(face, target, rate, dt) {
+  let dh = target - face;
+  while (dh > Math.PI) dh -= 2 * Math.PI;
+  while (dh < -Math.PI) dh += 2 * Math.PI;
+  return face + dh * Math.min(1, dt * rate);
+}
+
+// STEP-IN: the windup stride toward the step's ideal range -- returns the
+// advance for this frame (a position nudge, never velocity)
+export function stepInAdvance(w, at, dist, dt) {
+  if (at >= w.strikeAt || w.stepIn <= 0) return 0;
+  const ideal = w.range * 0.55;
+  if (dist <= ideal) return 0;
+  return Math.min((w.stepIn / (w.dur * w.strikeAt)) * dt, dist - ideal);
+}
+
+// apply a landed hit to a target: damage, the hit flash, and the knock as a
+// DIRECT velocity add along the line (the one true knock)
+export function applyHit(target, dmgSource, nx, ny, flash) {
+  target.hp -= dmgSource.dmg;
+  target.hitT = flash;
+  target.vx += nx * dmgSource.knock;
+  target.vy += ny * dmgSource.knock;
+}
+
+// a heavy-bolt slug: fast straight round at bore height; the round carries
+// the punch
+export function spawnBolt(x, y, dx, dy, w) {
+  return {
+    x,
+    y,
+    dx,
+    dy,
+    sp: BOLT_SPEED,
+    traveled: 0,
+    range: w.range + ENEMY_R,
+    dmg: w.dmg,
+    knock: w.knock,
+  };
+}
+
+// fly the bolts and resolve impacts (damage + knock applied here, the one
+// source of truth); returns impact records for caller-side effects. Targets
+// need {x, y, hp, vx, vy, hitT, dead}; an optional skip(t) excludes (e.g.
+// launched bodies). Hit and spent rounds are removed in place.
+export function updateBolts(bolts, dt, targets, skip) {
+  const impacts = [];
+  const fizzles = [];
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const bo = bolts[i];
+    const step = bo.sp * dt;
+    bo.x += bo.dx * step;
+    bo.y += bo.dy * step;
+    bo.traveled += step;
+    let hit = null;
+    for (const t of targets) {
+      if (t.dead || (skip && skip(t))) continue;
+      const dd = (t.x - bo.x) ** 2 + (t.y - bo.y) ** 2;
+      if (dd < (ENEMY_R + 2.5) ** 2) {
+        hit = t;
+        break;
+      }
+    }
+    if (hit) {
+      applyHit(hit, bo, bo.dx, bo.dy, BOLT_HIT_FLASH);
+      impacts.push({ bolt: bo, target: hit });
+      bolts.splice(i, 1);
+      continue;
+    }
+    if (bo.traveled >= bo.range) {
+      // a clean miss fizzles -- the caller draws the pop where the round dies
+      fizzles.push({ x: bo.x, y: bo.y });
+      bolts.splice(i, 1);
+    }
+  }
+  return { impacts, fizzles };
+}
