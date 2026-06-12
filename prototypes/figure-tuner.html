@@ -138,8 +138,8 @@
         ['ICE', '#bcd2dc'],
       ];
       const TONES = [
-        ['BLACK', '#0b0d12'],
-        ['WHITE', '#e7ecf2'],
+        ['BLACK', '#0b0d12', '#5f6876'],
+        ['WHITE', '#e7ecf2', '#8d99a8'],
       ];
       const M_ARTS = FIGURE_VARIANTS.filter((n) => n.startsWith('M_front'));
       const F_ARTS = FIGURE_VARIANTS.filter((n) => n.startsWith('F_front'));
@@ -155,6 +155,7 @@
         const Z = ZOOMS[st.zoom] * dpr;
         const facing = FACINGS[st.face];
         const tone = TONES[st.tone][1];
+        const accent = TONES[st.tone][2];
         const groundY = H * 0.52;
         // ground line
         ctx.strokeStyle = 'rgba(0,0,0,0.25)';
@@ -165,18 +166,20 @@
         // front facings preview the variant picks; side/back use the locked art
         const mArt = facing === 'front' ? M_ARTS[st.mArt] : null;
         const fArt = facing === 'front' ? F_ARTS[st.fArt] : null;
-        drawFigure(ctx, W * 0.3, groundY, {
+        drawFigure(ctx, W * 0.25, groundY, {
           sex: 'M',
           facing,
           scale: Z,
           tone,
+          accent,
           art: mArt,
         });
-        drawFigure(ctx, W * 0.45, groundY, {
+        drawFigure(ctx, W * 0.55, groundY, {
           sex: 'F',
           facing,
           scale: Z,
           tone,
+          accent,
           art: fArt,
         });
         // the buggy at the SAME zoom for honest relative scale -- only at
@@ -208,8 +211,15 @@
         const rx = 10 * dpr - 28 * SZ; // trim the buffer's empty left margin
         ctx.drawImage(roverBuf, 0, 0, 96, 84, rx, sGround - ROVER_GROUND_Y * SZ, 96 * SZ, 84 * SZ);
         const fx0 = rx + 70 * SZ + 24 * dpr; // right of the buggy body
-        drawFigure(ctx, fx0, sGround, { sex: 'M', facing, scale: SZ, tone, art: mArt });
-        drawFigure(ctx, fx0 + 26 * dpr, sGround, { sex: 'F', facing, scale: SZ, tone, art: fArt });
+        drawFigure(ctx, fx0, sGround, { sex: 'M', facing, scale: SZ, tone, accent, art: mArt });
+        drawFigure(ctx, fx0 + 26 * dpr, sGround, {
+          sex: 'F',
+          facing,
+          scale: SZ,
+          tone,
+          accent,
+          art: fArt,
+        });
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.font = `${11 * dpr}px ui-monospace, monospace`;
         ctx.fillText('surface scale', 10 * dpr, sy + 16 * dpr);

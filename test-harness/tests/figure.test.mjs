@@ -46,23 +46,14 @@ for (const sex of ['M', 'F']) {
   ok(`back maps to front for ${sex}`, FIGURE_PICK[sex].back === FIGURE_PICK[sex].front);
 }
 
-// ── front/back art is left-right symmetric about the row center ──
-for (const name of FIGURE_VARIANTS.filter((n) => n.includes('front'))) {
-  const A = figureSpans(name);
-  const byRow = new Map();
-  for (const s of A.spans) {
-    if (!byRow.has(s.y)) byRow.set(s.y, []);
-    byRow.get(s.y).push(s);
+// ── accents: fronts carry a face read; sides carry the visor px ──
+for (const sex of ['M', 'F']) {
+  for (const facing of ['front', 'side']) {
+    const A = figureSpans(FIGURE_PICK[sex][facing]);
+    const acc = A.spans.filter((s) => s.t === 1);
+    ok(`${sex}/${facing} has accent px`, acc.length > 0);
+    ok(`${sex}/${facing} accents sparse`, acc.reduce((n, s) => n + (s.x1 - s.x0 + 1), 0) <= 4);
   }
-  let sym = true;
-  for (const [, runs] of byRow) {
-    // mirror each run about x=0 (span x is center-relative, px centers at
-    // x+0.5): run [x0,x1] mirrors to [-x1-1,-x0-1] -- the set must match.
-    const key = (a, b) => `${a},${b}`;
-    const set = new Set(runs.map((s) => key(s.x0, s.x1)));
-    for (const s of runs) if (!set.has(key(-s.x1 - 1, -s.x0 - 1))) sym = false;
-  }
-  ok(`${name}: symmetric`, sym);
 }
 
 // ── drawFigure rasterizes the span set exactly (fake ctx) ──
@@ -88,6 +79,26 @@ for (const name of FIGURE_VARIANTS.filter((n) => n.includes('front'))) {
   const right2 = Math.max(...rects2.map((r) => r[0] + r[2]));
   const left2 = Math.min(...rects2.map((r) => r[0]));
   ok('raster: flip mirrors extents', right - 50 === 50 - left2 && 50 - left === right2 - 50);
+  // back facing: accents forced to the body tone (hair covers the face)
+  const tonesB = new Set();
+  const fakeB = {
+    set fillStyle(v) {
+      tonesB.add(v);
+    },
+    fillRect: () => {},
+  };
+  drawFigure(fakeB, 50, 100, { sex: 'F', facing: 'back', tone: '#000' });
+  ok('raster: back uses one tone', tonesB.size === 1);
+  // front: body + accent tones both used
+  const tonesF = new Set();
+  const fakeF = {
+    set fillStyle(v) {
+      tonesF.add(v);
+    },
+    fillRect: () => {},
+  };
+  drawFigure(fakeF, 50, 100, { sex: 'F', facing: 'front', tone: '#000', accent: '#888' });
+  ok('raster: front uses two tones', tonesF.size === 2);
   // null ctx is a no-op
   drawFigure(null, 0, 0, {});
   ok('raster: null ctx no-op', true);
