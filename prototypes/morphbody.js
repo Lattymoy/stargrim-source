@@ -1238,6 +1238,205 @@ function buildFlatbed(E, C, body, painter) {
   return { deckTop, cabSpan };
 }
 
+// ── SUPERSTRUCTURES: silhouette-breaking mass, not greebles. Cranes,
+// towers, tank clusters, and machinery humps mount per construction
+// (hull roof / open-frame rails / flatbed deck) and consume superSide --
+// the population's first legal asymmetry. Every kind carries an accent or
+// a light: presence first. ───────────────────────────────────────────────
+
+function addSuperstructure(E, C, body, mx, mz) {
+  const G = body.grammar;
+  const kind = G.superstructure;
+  if (!kind || kind === 'none') return;
+  const W = body.wid;
+  const sy = (G.superSide || 0) * W * 0.22; // the asymmetric lateral shift
+  const v = G.v || 0.5;
+  const boomSgn = G.cab === 'REAR' ? 1 : -1; // the boom reaches away from the cab
+  // body-proportional scale: a crane on a land-train is a LAND-TRAIN crane
+  const k = Math.max(0.85, W / 6);
+  if (kind === 'crane') {
+    const postTop = mz + (3.6 + v * 0.9) * k;
+    E.box(
+      mx - 1.15 * k,
+      mx + 1.15 * k,
+      sy - 1.15 * k,
+      sy + 1.15 * k,
+      mz,
+      mz + 0.6,
+      C.gunD,
+      C.frameD,
+    ); // pedestal
+    E.box(
+      mx - 0.5 * k,
+      mx + 0.5 * k,
+      sy - 0.5 * k,
+      sy + 0.5 * k,
+      mz + 0.55,
+      postTop,
+      C.frame,
+      C.frameD,
+    ); // king post
+    E.box(
+      mx - boomSgn * 2.8 * k,
+      mx - boomSgn * 0.55,
+      sy - 0.9 * k,
+      sy + 0.9 * k,
+      postTop - 1.5,
+      postTop - 0.35,
+      C.gunD,
+      C.frameD,
+    ); // counterweight
+    E.box(
+      Math.min(mx + boomSgn * 0.3, mx + boomSgn * 3.4 * k),
+      Math.max(mx + boomSgn * 0.3, mx + boomSgn * 3.4 * k),
+      sy - 0.45 * k,
+      sy + 0.45 * k,
+      postTop - 0.8,
+      postTop - 0.15,
+      C.frame,
+      C.frameD,
+    ); // boom segment 1
+    const tipX = mx + boomSgn * 7.2 * k;
+    E.box(
+      Math.min(mx + boomSgn * 3.1 * k, tipX),
+      Math.max(mx + boomSgn * 3.1 * k, tipX),
+      sy - 0.38 * k,
+      sy + 0.38 * k,
+      postTop - 0.3,
+      postTop + 0.35,
+      C.frame,
+      C.frameD,
+    ); // boom segment 2 (stepped rise)
+    E.box(
+      tipX - 0.45,
+      tipX + 0.45,
+      sy - 0.45,
+      sy + 0.45,
+      postTop + 0.05,
+      postTop + 0.6,
+      C.light,
+      C.light,
+    ); // hot tip
+    E.box(
+      tipX - 0.16,
+      tipX + 0.16,
+      sy - 0.16,
+      sy + 0.16,
+      postTop - 2.2,
+      postTop + 0.05,
+      C.frameD,
+      C.frameD,
+    ); // cable drop
+    E.box(
+      tipX - 0.5,
+      tipX + 0.5,
+      sy - 0.5,
+      sy + 0.5,
+      postTop - 2.7,
+      postTop - 2.2,
+      C.gunD,
+      C.frameD,
+    ); // hook block
+  } else if (kind === 'tower') {
+    const t1 = mz + 2.6 * k,
+      t2 = mz + (4.4 + v * 0.7) * k;
+    E.box(mx - 0.8 * k, mx + 0.8 * k, sy - 0.8 * k, sy + 0.8 * k, mz, t1, C.frame, C.frameD);
+    E.box(mx - 0.6 * k, mx + 0.6 * k, sy - 0.6 * k, sy + 0.6 * k, t1, t2, C.frame, C.frameD);
+    E.box(
+      mx - 1.55 * k,
+      mx + 1.55 * k,
+      sy - 1.55 * k,
+      sy + 1.55 * k,
+      t2,
+      t2 + 0.48,
+      C.hullB,
+      C.frameD,
+    ); // platform (accent)
+    E.box(
+      mx - 0.55 * k,
+      mx + 0.55 * k,
+      sy - 0.55 * k,
+      sy + 0.55 * k,
+      t2 + 0.48,
+      t2 + 1.15,
+      C.gunD,
+      C.frameD,
+    ); // head house
+    E.box(mx - 0.16, mx + 0.16, sy - 0.16, sy + 0.16, t2 + 1.15, t2 + 1.9, C.frameD, C.frameD); // mast
+    E.box(mx - 0.3, mx + 0.3, sy - 0.3, sy + 0.3, t2 + 1.9, t2 + 2.25, C.light, C.light); // beacon head
+  } else if (kind === 'tanks') {
+    const drum = (cy, half, len, tall) => {
+      const z1 = mz + tall;
+      E.box(mx - len / 2, mx + len / 2, cy - half, cy + half, mz + 0.12, z1, C.gun, C.gunD);
+      E.box(
+        mx - len / 2 - 0.14,
+        mx - len / 2,
+        cy - half * 0.8,
+        cy + half * 0.8,
+        mz + 0.2,
+        z1 - 0.1,
+        C.hullB,
+        C.hullB,
+      ); // end cap
+      E.box(
+        mx + len / 2,
+        mx + len / 2 + 0.14,
+        cy - half * 0.8,
+        cy + half * 0.8,
+        mz + 0.2,
+        z1 - 0.1,
+        C.hullB,
+        C.hullB,
+      );
+      for (const bx of [-len * 0.22, len * 0.22])
+        E.box(
+          mx + bx - 0.12,
+          mx + bx + 0.12,
+          cy - half - 0.05,
+          cy + half + 0.05,
+          mz + 0.1,
+          z1 + 0.05,
+          C.frameD,
+          C.frameD,
+        ); // band rings
+    };
+    if (G.superSide !== 0) {
+      // asymmetric: one BIG drum offset, a small auxiliary opposite
+      drum(G.superSide * W * 0.22, 1.15 * k, (5.0 + v) * k, 2.25 * k);
+      drum(-G.superSide * W * 0.32, 0.55 * k, 2.6 * k, 1.1 * k);
+    } else {
+      drum(W * 0.26, 0.85 * k, (4.2 + v * 0.8) * k, 1.7 * k);
+      drum(-W * 0.26, 0.85 * k, (4.2 + v * 0.8) * k, 1.7 * k);
+    }
+  } else if (kind === 'hump') {
+    const hl = (2.6 + v * 0.7) * k;
+    E.box(mx - hl, mx + hl, sy - W * 0.34, sy + W * 0.34, mz, mz + 1.25, C.hullD, C.frameD); // base
+    E.box(
+      mx - hl * 0.82,
+      mx + hl * 0.82,
+      sy - W * 0.24,
+      sy + W * 0.24,
+      mz + 1.25,
+      mz + 2.15,
+      C.hullB,
+      C.hullD,
+    ); // whale-back (accent)
+    E.box(mx - hl - 0.7, mx - hl, sy - W * 0.2, sy + W * 0.2, mz, mz + 0.6, C.hullD, C.frameD); // tail taper
+    E.box(mx + hl, mx + hl + 0.7, sy - W * 0.2, sy + W * 0.2, mz, mz + 0.6, C.hullD, C.frameD); // nose taper
+    E.box(
+      mx - 0.5,
+      mx + 0.5,
+      sy - W * 0.26 - 0.08,
+      sy - W * 0.26 + 0.12,
+      mz + 0.6,
+      mz + 1.9,
+      C.frameD,
+      C.frameD,
+    ); // vent stack
+    E.box(mx - 0.9, mx + 0.9, sy - 0.1, sy + 0.1, mz + 2.15, mz + 2.31, C.light, C.light); // spine slit
+  }
+}
+
 // ── THE BODY: a complete procedural buggy from the genome ────────────────────
 export function buildProcBuggy(C, spec) {
   const body = spec.body && spec.body.buggy;
@@ -1411,6 +1610,25 @@ export function buildProcBuggy(C, spec) {
         C.light,
         C.light,
       );
+  }
+  // ── superstructure mount: per-construction footing, clear of the cab,
+  // the engine, and the flatbed's cargo zone ──
+  if (G.superstructure && G.superstructure !== 'none') {
+    let mx, mz;
+    if (open) {
+      mx =
+        G.cab === 'FRONT' ? -body.len * 0.08 : G.cab === 'MID' ? body.len * 0.66 : body.len * 0.1;
+      mz = frame.railTop;
+    } else if (flat) {
+      const cab0 = G.cab === 'MID' ? -body.len * 0.14 : body.len * 0.3;
+      mx = cab0 - 2.2;
+      mz = bed.deckTop;
+    } else {
+      mx =
+        G.cab === 'FRONT' ? -body.len * 0.38 : G.cab === 'MID' ? -body.len * 0.58 : body.len * 0.38;
+      mz = stationTopAt(fam, mx) - 0.12;
+    }
+    addSuperstructure(E, C, body, mx, mz);
   }
   return faces;
 }

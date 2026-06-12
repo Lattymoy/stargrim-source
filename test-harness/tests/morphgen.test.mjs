@@ -785,7 +785,68 @@ const isRGB = (c) =>
   assert(tested === 4, 'flatbed: four trucks found and tested', `tested ${tested}`);
 }
 
-// ── 20. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 20. SUPERSTRUCTURES: every kind adds real mass above its mount, and
+// asymmetric rolls shift single-mass kinds off the centerline. Measured
+// DIFFERENTIALLY: the same seed built with the superstructure suppressed
+// is the baseline, so canopies and masts can't fake the reading.
+{
+  const C = makePalette('ALLIANCE');
+  const seen = new Set();
+  let asymChecked = 0,
+    ok = true,
+    why = '';
+  for (let s = 1; s < 400 && ok && (seen.size < 4 || asymChecked < 2); s++) {
+    const sp = generateMorphSpec(s);
+    const bg = sp.body.buggy;
+    const kind = bg.grammar.superstructure;
+    if (kind === 'none') continue;
+    const f1 = buildProcBuggy(C, sp);
+    const sp0 = {
+      ...sp,
+      body: {
+        ...sp.body,
+        buggy: { ...bg, grammar: { ...bg.grammar, superstructure: 'none', superSide: 0 } },
+      },
+    };
+    const f0 = buildProcBuggy(C, sp0);
+    if (f1.length - f0.length < 12) {
+      ok = false;
+      why = `${kind} #${s} adds only ${f1.length - f0.length} faces`;
+      break;
+    }
+    let ySum = 0,
+      n = 0,
+      zTop = -1e9;
+    for (let i = f0.length; i < f1.length; i++)
+      for (const p of f1[i].p) {
+        ySum += p[1];
+        n++;
+        zTop = Math.max(zTop, p[2]);
+      }
+    if (zTop < bg.belly + 2.2) {
+      ok = false;
+      why = `${kind} #${s} tops out at ${zTop.toFixed(1)}`;
+      break;
+    }
+    seen.add(kind);
+    if (bg.grammar.superSide !== 0 && kind !== 'tanks') {
+      asymChecked++;
+      const yMean = ySum / n;
+      if (Math.abs(yMean) < 0.5 || Math.sign(yMean) !== Math.sign(bg.grammar.superSide)) {
+        ok = false;
+        why = `${kind} #${s} asym yMean ${yMean.toFixed(2)} vs side ${bg.grammar.superSide}`;
+      }
+    }
+  }
+  assert(ok, 'superstructures: real differential mass, mounted high, asym tracks side', why);
+  assert(
+    seen.size === 4 && asymChecked >= 2,
+    'superstructures: all four kinds + two asymmetric rigs exercised',
+    `kinds ${[...seen]} asym ${asymChecked}`,
+  );
+}
+
+// ── 21. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');
