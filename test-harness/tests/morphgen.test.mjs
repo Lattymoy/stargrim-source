@@ -979,7 +979,34 @@ const isRGB = (c) =>
   );
 }
 
-// ── 24. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 24. SHIP WING PLANS: every plan rolls and builds distinct, a LOCKED
+// roll is byte-identical, and the wingtip pose ref rides each plan's true
+// tip (trails and the sweep shear stay welded to the geometry)
+{
+  const C = makePalette('ALLIANCE');
+  const pose = { s: 1, t: 0, gear: 1, thrust: 0 };
+  const bare = JSON.stringify(buildShip(C, pose));
+  const bareTip = shipPose.wingtips[0].slice();
+  assert(
+    JSON.stringify(buildShip(C, pose, undefined, { wingPlan: 'LOCKED' })) === bare,
+    'wing plans: a LOCKED roll is the authored ship byte-for-byte',
+  );
+  const seen = new Set();
+  for (let s = 1; s < 300; s++) seen.add(generateMorphSpec(s).body.ship.topo.wingPlan);
+  assert(seen.size === 4, 'wing plans: all four plans roll', [...seen].join(','));
+  for (const w of ['CANARD', 'TRIFIN', 'LIFTBODY']) {
+    const f = JSON.stringify(buildShip(C, pose, undefined, { wingPlan: w }));
+    assert(f !== bare, `wing plans: ${w} builds distinct`);
+    const tip = shipPose.wingtips[0];
+    assert(
+      tip.some((v, i) => Math.abs(v - bareTip[i]) > 0.4),
+      `wing plans: ${w} moves the wingtip pose ref to its own tip`,
+      tip.map((v) => v.toFixed(1)).join(','),
+    );
+  }
+}
+
+// ── 25. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

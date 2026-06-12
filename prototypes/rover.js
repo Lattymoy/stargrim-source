@@ -3146,7 +3146,8 @@ export const shipPose = {
     [0, 0, 0],
   ],
 };
-export function buildShip(C, pose, dims) {
+export function buildShip(C, pose, dims, topo) {
+  const WP = (topo && topo.wingPlan) || 'LOCKED'; // wing plan (no-two-alike)
   const A = dims ? mkShipFrame(dims) : null;
   const faces = [];
   function face(pts, base, n) {
@@ -3432,77 +3433,274 @@ export function buildShip(C, pose, dims) {
   // ── WINGS: the side mass swings out in two segments and sweeps back ──
   for (const side of [-1, 1]) {
     const sy = (v) => side * v;
-    // inner panel: hinges off the waist
-    part(
-      [-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7],
-      [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3],
-      wWings,
-      C.hullT,
-      C.hullT,
-      C.hullB,
-      C.hullB,
-    );
-    // bridge panel: closes the inner->outer sweep (the wing reads CONNECTED, not floating)
-    part(
-      [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
-      [-7.8, -0.5, sy(5.2), sy(9.4), 2.8, 3.35],
-      wWings,
-      C.hullT,
-      C.hullT,
-      C.hullB,
-      C.hullB,
-    );
-    // outer panel, TWO segments stepping DOWN toward the tip (anhedral: the wing visibly
-    // angles instead of lying flat)
-    part(
-      [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
-      [-11.0, -4.5, sy(7.4), sy(10.8), 2.9, 3.4],
-      wWings,
-      C.hullT,
-      C.hullT,
-      C.hullB,
-      C.hullD,
-    );
-    part(
-      [-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55],
-      [-12.8, -6.5, sy(10.4), sy(13.2), 2.5, 3.0],
-      wWings,
-      C.hullT,
-      C.hullT,
-      C.hullB,
-      C.hullD,
-    );
-    // ELEVON: a trailing-edge control surface that DEFLECTS with the banking roll
-    // (banking side drops its elevon, the other rises -- the wing visibly flies the turn)
+    // TOPOLOGY (no-two-alike): the same seven fold sources per side carry
+    // alternate destinations -- CANARD (fore-planes + an aft main delta),
+    // TRIFIN (stub wings + canted vertical side fins joining the tail
+    // pair), LIFTBODY (the panels collapse into hull chines: the wingless
+    // body). Every plan keeps the banking elevon, and the wingtip pose ref
+    // rides each plan's true tip so trails and the sweep shear stay welded.
     const elv = -sy(1) * bank * 1.6 * wWings;
-    part(
-      [-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5],
-      [-13.4, -12.3, sy(8.0), sy(12.2), 2.62 + elv, 3.02 + elv],
-      wWings,
-      C.hullB,
-      C.hullD,
-    );
-    // leading-edge strake: a belt-blue accent running the wing's front edge
-    part(
-      [-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5],
-      [-4.0, 3.2, sy(6.8), sy(7.7), 2.95, 3.3],
-      wWings,
-      C.hullB,
-      C.hullD,
-    );
-    // wingtip light fairing (rides the dropped tip)
-    part(
-      [-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5],
-      [-12.4, -10.6, sy(12.5), sy(13.2), 2.5, 3.1],
-      wWings,
-      C.gunD,
-      C.frameD,
-    );
-    shipPose.wingtips[side > 0 ? 0 : 1] = [
-      L(-0.5, A ? A.x(-11.5) : -11.5, wWings),
-      sy(L(5.75, A ? A.y(12.85) : 12.85, wWings)),
-      L(2.3, A ? A.z(2.8) : 2.8, wWings),
-    ];
+    if (WP === 'CANARD') {
+      part(
+        [-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7],
+        [6.5, 10.5, sy(2.6), sy(5.4), 2.85, 3.25],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // inner panel -> the forward CANARD
+      part(
+        [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
+        [5.5, 9.0, sy(2.2), sy(3.2), 2.7, 3.2],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // bridge -> the canard root fairing
+      part(
+        [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
+        [-13.0, -6.0, sy(6.6), sy(10.2), 2.9, 3.4],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      ); // outer 1 -> the aft MAIN DELTA
+      part(
+        [-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55],
+        [-14.4, -8.5, sy(9.8), sy(12.6), 2.5, 3.0],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      ); // outer 2 -> the delta tip
+      part(
+        [-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5],
+        [-14.8, -13.7, sy(7.4), sy(11.6), 2.62 + elv, 3.02 + elv],
+        wWings,
+        C.hullB,
+        C.hullD,
+      ); // elevon on the delta's trailing edge
+      part(
+        [-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5],
+        [6.8, 10.2, sy(4.6), sy(5.5), 2.95, 3.3],
+        wWings,
+        C.hullB,
+        C.hullD,
+      ); // strake -> the canard leading accent
+      part(
+        [-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5],
+        [-13.9, -12.2, sy(11.9), sy(12.6), 2.5, 3.1],
+        wWings,
+        C.gunD,
+        C.frameD,
+      ); // tip fairing on the delta
+      shipPose.wingtips[side > 0 ? 0 : 1] = [
+        L(-0.5, A ? A.x(-13.0) : -13.0, wWings),
+        sy(L(5.75, A ? A.y(12.25) : 12.25, wWings)),
+        L(2.3, A ? A.z(2.8) : 2.8, wWings),
+      ];
+    } else if (WP === 'TRIFIN') {
+      part(
+        [-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7],
+        [-2.5, 2.0, sy(2.8), sy(6.4), 2.7, 3.3],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // inner panel -> the short stub wing
+      part(
+        [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
+        [-6.5, -3.5, sy(4.6), sy(5.6), 2.8, 4.4],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // bridge -> the fin root pylon
+      part(
+        [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
+        [-7.2, -4.0, sy(4.9), sy(5.7), 4.2, 7.4],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      ); // outer 1 -> the SIDE FIN rising
+      part(
+        [-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55],
+        [-6.6, -4.6, sy(5.0), sy(5.55), 7.2, 9.0],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      ); // outer 2 -> the fin's upper taper
+      part(
+        [-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5],
+        [-3.3, -2.4, sy(3.2), sy(6.2), 2.62 + elv, 3.02 + elv],
+        wWings,
+        C.hullB,
+        C.hullD,
+      ); // elevon stays a stub-wing trailing flap
+      part(
+        [-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5],
+        [-4.7, -3.9, sy(4.95), sy(5.62), 4.4, 8.6],
+        wWings,
+        C.hullB,
+        C.hullD,
+      ); // strake -> the fin's leading accent
+      part(
+        [-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5],
+        [-6.3, -5.0, sy(5.02), sy(5.52), 8.8, 9.4],
+        wWings,
+        C.gunD,
+        C.frameD,
+      ); // tip fairing caps the fin
+      shipPose.wingtips[side > 0 ? 0 : 1] = [
+        L(-0.5, A ? A.x(-5.6) : -5.6, wWings),
+        sy(L(5.75, A ? A.y(5.3) : 5.3, wWings)),
+        L(2.3, A ? A.z(9.1) : 9.1, wWings),
+      ];
+    } else if (WP === 'LIFTBODY') {
+      part(
+        [-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7],
+        [-2.0, 4.5, sy(3.4), sy(5.0), 2.5, 3.2],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // inner panel -> the forward chine
+      part(
+        [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
+        [-8.0, -1.5, sy(3.5), sy(5.1), 2.55, 3.25],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // bridge -> the mid chine
+      part(
+        [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
+        [-13.0, -7.5, sy(3.3), sy(4.8), 2.6, 3.2],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      ); // outer 1 -> the aft chine
+      part(
+        [-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55],
+        [-15.0, -12.5, sy(2.8), sy(4.0), 2.65, 3.1],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      ); // outer 2 -> the chine's tail taper
+      part(
+        [-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5],
+        [-15.6, -14.7, sy(2.6), sy(4.4), 2.62 + elv, 3.02 + elv],
+        wWings,
+        C.hullB,
+        C.hullD,
+      ); // elevon -> the body flap
+      part(
+        [-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5],
+        [-1.5, 4.0, sy(4.7), sy(5.08), 2.8, 3.15],
+        wWings,
+        C.hullB,
+        C.hullD,
+      ); // strake -> the chine's leading accent
+      part(
+        [-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5],
+        [-9.5, -7.0, sy(4.75), sy(5.12), 2.6, 3.05],
+        wWings,
+        C.gunD,
+        C.frameD,
+      ); // tip fairing -> the chine edge light
+      shipPose.wingtips[side > 0 ? 0 : 1] = [
+        L(-0.5, A ? A.x(-8.0) : -8.0, wWings),
+        sy(L(5.75, A ? A.y(4.9) : 4.9, wWings)),
+        L(2.3, A ? A.z(2.85) : 2.85, wWings),
+      ];
+    } else {
+      // inner panel: hinges off the waist
+      part(
+        [-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7],
+        [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      );
+      // bridge panel: closes the inner->outer sweep (the wing reads CONNECTED, not floating)
+      part(
+        [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
+        [-7.8, -0.5, sy(5.2), sy(9.4), 2.8, 3.35],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      );
+      // outer panel, TWO segments stepping DOWN toward the tip (anhedral: the wing visibly
+      // angles instead of lying flat)
+      part(
+        [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
+        [-11.0, -4.5, sy(7.4), sy(10.8), 2.9, 3.4],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      );
+      part(
+        [-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55],
+        [-12.8, -6.5, sy(10.4), sy(13.2), 2.5, 3.0],
+        wWings,
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      );
+      // ELEVON: a trailing-edge control surface that DEFLECTS with the banking roll
+      // (banking side drops its elevon, the other rises -- the wing visibly flies the turn)
+      part(
+        [-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5],
+        [-13.4, -12.3, sy(8.0), sy(12.2), 2.62 + elv, 3.02 + elv],
+        wWings,
+        C.hullB,
+        C.hullD,
+      );
+      // leading-edge strake: a belt-blue accent running the wing's front edge
+      part(
+        [-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5],
+        [-4.0, 3.2, sy(6.8), sy(7.7), 2.95, 3.3],
+        wWings,
+        C.hullB,
+        C.hullD,
+      );
+      // wingtip light fairing (rides the dropped tip)
+      part(
+        [-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5],
+        [-12.4, -10.6, sy(12.5), sy(13.2), 2.5, 3.1],
+        wWings,
+        C.gunD,
+        C.frameD,
+      );
+      shipPose.wingtips[side > 0 ? 0 : 1] = [
+        L(-0.5, A ? A.x(-11.5) : -11.5, wWings),
+        sy(L(5.75, A ? A.y(12.85) : 12.85, wWings)),
+        L(2.3, A ? A.z(2.8) : 2.8, wWings),
+      ];
+    }
 
     // REAR wheel -> outboard nacelle ring (swings up + back, spinning)
     const wr = LP([-8, sy(6), 2.7], [-11.4, sy(7.9), 4.0], wWRear);
