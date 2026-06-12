@@ -115,7 +115,7 @@ The flight prototype's **LAND** action (shown while orbiting a solid planet or m
 
 ## Controls
 
-Mobile-first; works on desktop via mouse + buttons.
+Touch-friendly; works on desktop via mouse + buttons.
 
 - **Move:** left-zone virtual joystick. The base plants at touchdown; drag to move in 2D (full corridor, x + depth). `JOY_RADIUS`, `DEAD_ZONE`.
 - **Attack:** automatic, no fire button. Auto-targets nearest in range, turns to face, fires / swings on cooldown.

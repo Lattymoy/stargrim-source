@@ -8,7 +8,9 @@
 
 ## Pitch
 
-Mobile-first space RPG built on one verb: **the morph**. You traverse procedurally
+A space RPG for **PC and mobile, both first-class** (platform canon corrected
+2026-06-12, Mac: the game is designed with both in mind; development simply
+happens primarily from mobile). Built on one verb: **the morph**. You traverse procedurally
 generated planets as a machine that is buggy, bipedal mech, and ship in one body. Space is
 not a flight sim: leaving an atmosphere, the morph locks to the system map and traverses to
 chosen bodies, or docks with the player hub. Surface runs are the game; the morph is how

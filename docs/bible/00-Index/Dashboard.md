@@ -22,7 +22,7 @@ Prior arcs: [[Space Map Arc]] Phase 5 (interactive overworld + `GalaxyMap`) ship
 | **Version**  | 0.1.0                                                            |
 | **Stack**    | HTML5 + Phaser 3.60 + Vite                                       |
 | **Language** | JavaScript (ES modules)                                          |
-| **Platform** | Mobile-first, PC secondary                                       |
+| **Platform** | PC + Mobile, both first-class (developed primarily from mobile)  |
 | **Saves**    | TBD (IndexedDB or localStorage — decide before save layer lands) |
 | **Source**   | `Lattymoy/project-pace` (private)                                |
 | **Deploy**   | `https://lattymoy.github.io/project-pace/`                       |
@@ -31,7 +31,7 @@ Prior arcs: [[Space Map Arc]] Phase 5 (interactive overworld + `GalaxyMap`) ship
 
 ## Pitch
 
-Mobile-first space RPG built on one verb: the morph. Traverse procedurally generated planets as a machine that is buggy, mech, and ship in one body; space traversal is locked auto-transit between bodies (never free flight); atmosphere exit docks the morph to the player hub (Morph + Dock = "Untitled", name pending). Surface runs are the game, the morph is how you play them, the hub is where they begin and end. (Four-pillar redesign, 2026-06-11.)
+A PC + mobile space RPG built on one verb: the morph. Traverse procedurally generated planets as a machine that is buggy, mech, and ship in one body; space traversal is locked auto-transit between bodies (never free flight); atmosphere exit docks the morph to the player hub (Morph + Dock = "Untitled", name pending). Surface runs are the game, the morph is how you play them, the hub is where they begin and end. (Four-pillar redesign, 2026-06-11.)
 
 See [[Game Vision]] for the vision and [[Universe Objects]] for the object function/influence model.
 

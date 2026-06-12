@@ -100,7 +100,7 @@ A horizontal **orbital spine**: a thin lit line running left -> right.
   readout (type, distance, hazard, landability, resources — whatever the data
   carries, forward-proofed).
 
-**Mobile-first reality (CANON: mobile-first).** The spine is wider than a portrait
+**Small-screen reality (CANON: PC + mobile, both first-class).** The spine is wider than a portrait
 screen, so it **pans horizontally** (drag / swipe), the focused body centring; the
 info panel collapses to a bottom sheet. This is the one place desktop-ED ergonomics
 yield to touch.
