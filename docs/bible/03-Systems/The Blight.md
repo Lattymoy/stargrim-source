@@ -23,9 +23,12 @@ adding a ballistic crouch-spring-squash cycle.
 ## Attachments + attacks (v2, 2026-06-11)
 
 Two attachment slots (A back arc, B crown line), six families each: spikes, horns, fins,
-tendrils (live sway), pods (kind-glow sacs), plates. Four attacks with honest windups
+tendrils (live sway), pods (kind-glow sacs), plates. Seven attacks with honest windups
 (telegraph = half the move): lunge, slam, volley, charge (eye gathers then DISCHARGES a
-bolt). Eyes 1..3. The editor plays attacks on tap and RANDOMIZE rolls coherent species.
+bolt), spin (two full turns, parts as blades), erupt (sinks below ground then bursts with
+debris), roar (rears back then rings a nova shockwave). ATTACK TEMPO dial scales the
+telegraph (the difficulty knob). Sprite buffers doubled across Blight/Morpher/surface-view
+(the 'invisible square'); surface-view anchor moved ratio-exact 27->54. Eyes 1..3. The editor plays attacks on tap and RANDOMIZE rolls coherent species.
 Exports: atkPitch/atkLunge/eyeBoost/discharge + eyeList.
 
 ## The Blight Editor
