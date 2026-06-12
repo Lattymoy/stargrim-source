@@ -1129,6 +1129,8 @@ export function mkAnatomy(d) {
 
 export function buildWalker(C, pose, dims, topo) {
   const HT = (topo && topo.head) || 'LOCKED'; // head topology (no-two-alike)
+  const BT = (topo && topo.back) || 'LOCKED'; // back topology
+  const PAS = (topo && topo.pauldronAsym) || 0; // cosmetic shoulder asymmetry
   const A = dims ? mkAnatomy(dims) : null;
   const faces = [];
   function face(pts, base, n) {
@@ -1733,28 +1735,120 @@ export function buildWalker(C, pose, dims, topo) {
     C.light,
   );
 
-  // ── BACKPACK: the cargo rack folds up; the buggy's three rear thrusters become the bot's ──
-  part(
-    [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
-    [-3.6, -2.2, -2.4, 2.4, 10.4 + bob, 13.4 + bob],
-    wPack,
-    C.gun,
-    C.gun,
-    C.gunD,
-    C.gunD,
-  );
-  // the buggy's three thrusters are NOT the bot's boosters (those live in the feet + gauntlets):
-  // they fold FLAT into the pack as recessed vent strips
-  for (let i = -1; i <= 1; i++)
+  // ── BACKPACK: the cargo rack folds up; the buggy's three rear thrusters become the bot's.
+  // TOPOLOGY (no-two-alike): the same sources carry alternate destinations
+  // -- exhaust STACKS (the thrusters rise as chimneys, tips igniting on the
+  // antenna's lock-last window), a cargo HUMP, or a WINGPACK (the outboard
+  // strips become stub wings, the center one a spine fin). LOCKED verbatim. ──
+  if (BT === 'STACKS') {
     part(
-      [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
-      [-3.95, -3.5, i * 1.5 - 0.58, i * 1.5 + 0.58, 11.3 + bob, 12.1 + bob],
+      [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
+      [-3.5, -2.3, -2.0, 2.0, 10.4 + bob, 13.0 + bob],
       wPack,
+      C.gun,
+      C.gun,
       C.gunD,
       C.gunD,
-      C.frameD,
-      C.frameD,
+    ); // rack -> the slimmer pack core
+    for (let i = -1; i <= 1; i++) {
+      part(
+        [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
+        [-3.85, -3.2, i * 1.5 - 0.5, i * 1.5 + 0.5, 11.5 + bob, 16.0 + bob + (i === 0 ? 0.7 : 0)],
+        wPack,
+        C.gunD,
+        C.gunD,
+        C.frameD,
+        C.frameD,
+      ); // thruster -> exhaust CHIMNEY (center stack runs taller)
+      part(
+        [-13.0, -12.8, i * 1.6 - 0.2, i * 1.6 + 0.2, 3.3, 3.55],
+        [
+          -3.78,
+          -3.27,
+          i * 1.5 - 0.42,
+          i * 1.5 + 0.42,
+          16.0 + bob + (i === 0 ? 0.7 : 0),
+          16.35 + bob + (i === 0 ? 0.7 : 0),
+        ],
+        W(0.88, 1.0),
+        C.light,
+        C.light,
+      ); // the tip IGNITES as the stack completes (lock-last, like the antenna)
+    }
+  } else if (BT === 'HUMP') {
+    partT(
+      [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
+      [-3.9, -1.9, -2.6, 2.6, 10.2 + bob, 14.2 + bob],
+      wPack,
+      [0.45, 0.4, 0.5, 0.5],
+      [0, 0.1, 0.12, 0.12],
+      C.gun,
+      C.gun,
+      C.gunD,
+      C.gunD,
+    ); // rack -> the rounded cargo shell: the turtle-back
+    for (let i = -1; i <= 1; i++)
+      part(
+        [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
+        [-4.0, -3.6, i * 1.4 - 0.5, i * 1.4 + 0.5, 10.7 + bob, 11.4 + bob],
+        wPack,
+        C.gunD,
+        C.gunD,
+        C.frameD,
+        C.frameD,
+      ); // thrusters -> low vents under the shell
+  } else if (BT === 'WINGPACK') {
+    part(
+      [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
+      [-3.4, -2.4, -3.2, 3.2, 11.0 + bob, 13.2 + bob],
+      wPack,
+      C.gun,
+      C.gun,
+      C.gunD,
+      C.gunD,
+    ); // rack -> the wide mounting plate
+    for (let i = -1; i <= 1; i++)
+      part(
+        [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
+        i === 0
+          ? [-3.9, -3.3, -0.3, 0.3, 13.2 + bob, 15.6 + bob]
+          : [
+              -3.8,
+              -2.6,
+              i * 2.7 - 0.45 + i * 1.55,
+              i * 2.7 + 0.45 + i * 1.55,
+              11.6 + bob,
+              12.55 + bob,
+            ],
+        wPack,
+        C.gunD,
+        i === 0 ? C.hullB : C.hullB,
+        C.frameD,
+        C.frameD,
+      ); // outboard thrusters -> stub wings; the center one -> the spine fin
+  } else {
+    part(
+      [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
+      [-3.6, -2.2, -2.4, 2.4, 10.4 + bob, 13.4 + bob],
+      wPack,
+      C.gun,
+      C.gun,
+      C.gunD,
+      C.gunD,
     );
+    // the buggy's three thrusters are NOT the bot's boosters (those live in the feet + gauntlets):
+    // they fold FLAT into the pack as recessed vent strips
+    for (let i = -1; i <= 1; i++)
+      part(
+        [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
+        [-3.95, -3.5, i * 1.5 - 0.58, i * 1.5 + 0.58, 11.3 + bob, 12.1 + bob],
+        wPack,
+        C.gunD,
+        C.gunD,
+        C.frameD,
+        C.frameD,
+      );
+  }
 
   // ── PAULDRONS: the side skirts swing up into layered shoulder armour (clear of the chest) ──
   // SHOULDER DRIVE: the armour ROTATES about the shoulder with the arm (a pivot, not a
@@ -1852,6 +1946,26 @@ export function buildWalker(C, pose, dims, topo) {
       C.frameD,
       C.frameD,
     );
+    // ── PAULDRON ASYMMETRY (no-two-alike, cosmetic): one shoulder carries
+    // the mass. A uniform inflate of every armor face about the SHOULDER
+    // PIVOT (the same anchor padPivot rotates around), so the grown pad
+    // still swings true through the gait and the weapon drives. The arms
+    // beneath are untouched -- both stay locked to the HB brace. ──
+    if (PAS !== 0) {
+      const pSc = side === PAS ? 1.26 : 0.9;
+      const py = side * 4.6,
+        pz = 13.0 + bob,
+        px = 0.15;
+      const seen = new Set();
+      for (let i = padI0; i < faces.length; i++)
+        for (const p of faces[i].p) {
+          if (seen.has(p)) continue;
+          seen.add(p);
+          p[0] = px + (p[0] - px) * pSc;
+          p[1] = py + (p[1] - py) * pSc;
+          p[2] = pz + (p[2] - pz) * pSc;
+        }
+    }
   }
 
   // ── HEAVY BOLT frame: one bore axis drives BOTH hands. pose.gun.aim blends

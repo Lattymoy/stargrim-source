@@ -935,7 +935,51 @@ const isRGB = (c) =>
   }
 }
 
-// ── 23. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 23. BOT BACKS + PAULDRON ASYMMETRY: every back rolls and builds
+// distinct, a LOCKED back is byte-identical, and an asymmetric roll
+// changes the build while leaving every weapon anchor untouched
+{
+  const C = makePalette('ALLIANCE');
+  const pose = { m: 1, phase: 0, mov: 0, t: 0 };
+  const bare = JSON.stringify(buildWalker(C, pose));
+  assert(
+    JSON.stringify(buildWalker(C, pose, undefined, { back: 'LOCKED', pauldronAsym: 0 })) === bare,
+    'back topo: LOCKED + symmetric is the authored build byte-for-byte',
+  );
+  for (const b of ['STACKS', 'HUMP', 'WINGPACK'])
+    assert(
+      JSON.stringify(buildWalker(C, pose, undefined, { back: b })) !== bare,
+      `back topo: ${b} builds distinct`,
+    );
+  const backs = new Set(),
+    asyms = new Set();
+  for (let s = 1; s < 300; s++) {
+    const t2 = generateMorphSpec(s).body.bot.topo;
+    backs.add(t2.back);
+    asyms.add(t2.pauldronAsym);
+  }
+  assert(
+    backs.size === 4 && asyms.size === 3,
+    'back topo: all backs + both asym sides roll',
+    `${[...backs]} | ${[...asyms]}`,
+  );
+  assert(
+    JSON.stringify(buildWalker(C, pose, undefined, { pauldronAsym: 1 })) !== bare,
+    'pauldron asym: an asymmetric roll changes the build',
+  );
+  // the greatsword pose refs survive asymmetry (the pads scale, the arms do not)
+  buildWalker(C, { m: 1, phase: 0.2, mov: 0, t: 1, weapon: 'greatsword' });
+  const bladeBase = walkerPose.bladeTip.slice();
+  buildWalker(C, { m: 1, phase: 0.2, mov: 0, t: 1, weapon: 'greatsword' }, undefined, {
+    pauldronAsym: 1,
+  });
+  assert(
+    walkerPose.bladeTip.every((v, i) => Math.abs(v - bladeBase[i]) < 1e-9),
+    'pauldron asym: weapon pose refs are untouched',
+  );
+}
+
+// ── 24. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');
