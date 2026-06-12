@@ -249,6 +249,18 @@
           <label><span>TWITCH</span><b id="vTw">0.4</b></label>
           <input id="dTw" type="range" min="0" max="20" value="4" />
         </div>
+        <div class="sl">
+          <label><span>CORRUPTION</span><b id="vCo">1.0</b></label>
+          <input id="dCo" type="range" min="0" max="20" value="10" />
+        </div>
+        <div class="sl">
+          <label><span>DORSAL RIDGE</span><b id="vRi">0.7</b></label>
+          <input id="dRi" type="range" min="0" max="10" value="7" />
+        </div>
+        <div class="sl">
+          <label><span>PULSE RATE</span><b id="vPu">1.2</b></label>
+          <input id="dPu" type="range" min="3" max="30" value="12" />
+        </div>
         <h2 style="margin-top: 12px">PART A — back arc</h2>
         <div class="row" id="rowA">
           <button data-pt="none">NONE</button>
@@ -275,6 +287,10 @@
           <label><span>A DROOP</span><b id="vAd">0.5</b></label>
           <input id="dAd" type="range" min="0" max="10" value="5" />
         </div>
+        <div class="sl">
+          <label><span>A CURVE</span><b id="vAk">0.3</b></label>
+          <input id="dAk" type="range" min="-10" max="10" value="3" />
+        </div>
         <h2 style="margin-top: 12px">PART B — crown line</h2>
         <div class="row" id="rowB">
           <button data-pt="none">NONE</button>
@@ -300,6 +316,10 @@
         <div class="sl">
           <label><span>B DROOP</span><b id="vBd">0.2</b></label>
           <input id="dBd" type="range" min="0" max="10" value="2" />
+        </div>
+        <div class="sl">
+          <label><span>B CURVE</span><b id="vBk">0.3</b></label>
+          <input id="dBk" type="range" min="-10" max="10" value="3" />
         </div>
         <div class="sl">
           <label><span>EYE SIZE</span><b id="vEy">2.5</b></label>
@@ -412,6 +432,11 @@
       wire('dKe', 'vKe', 0.1, (v) => v.toFixed(1), 'keel');
       wire('dEn', 'vEn', 1, (v) => String(Math.round(v)), 'eyes');
       wire('dTw', 'vTw', 0.1, (v) => v.toFixed(1), 'twitch');
+      wire('dCo', 'vCo', 0.1, (v) => v.toFixed(1), 'corruption');
+      wire('dRi', 'vRi', 0.1, (v) => v.toFixed(1), 'ridge');
+      wire('dPu', 'vPu', 0.1, (v) => v.toFixed(1), 'pulse');
+      wire('dAk', 'vAk', 0.1, (v) => v.toFixed(1), 'aCurve');
+      wire('dBk', 'vBk', 0.1, (v) => v.toFixed(1), 'bCurve');
       wire('dAc', 'vAc', 1, (v) => String(Math.round(v)), 'aCount');
       wire('dAl', 'vAl', 0.1, (v) => v.toFixed(1), 'aLen');
       wire('dAd', 'vAd', 0.1, (v) => v.toFixed(1), 'aDroop');
@@ -619,6 +644,11 @@
           aLen: R(3, 9),
           aDroop: R(0, 0.8),
           twitch: R(0, 1.6),
+          corruption: R(0.4, 1.8),
+          ridge: R(0, 1),
+          pulse: R(0.6, 2.4),
+          aCurve: R(-0.8, 0.8),
+          bCurve: R(-0.6, 0.6),
           bType: Math.random() < 0.55 ? pick(types) : 'none',
           bCount: RI(2, 5),
           bLen: R(2, 6),
@@ -833,6 +863,50 @@
           ctx.beginPath();
           ctx.ellipse(W / 2 + lungeX, groundY + lungeY - lift * SC * 0.4, nr * 0.82, nr * 0.345, 0, 0, 6.283);
           ctx.stroke();
+          ctx.restore();
+        }
+        // CORRUPTION AURA: a faint kind-colored breath of light behind the body,
+        // swelling with the pulse; MOTES drift up off a heavily corrupted shell
+        const corrK = st.d.corruption == null ? 1 : st.d.corruption;
+        if (corrK > 0.1) {
+          const pk = 0.5 + 0.5 * Math.sin(st.t * 1.6 * (st.d.pulse || 1.2));
+          const eg3 = C.eye;
+          const aR = (st.d.bodyL * st.d.size * 0.85 + pk * 1.6) * SC * 0.5;
+          const aY = groundY + lungeY - (lift + st.d.bodyH * st.d.size * 0.5) * SC * 0.45;
+          const ga = ctx.createRadialGradient(W / 2 + lungeX, aY, 0, W / 2 + lungeX, aY, aR);
+          const aA = 0.055 * corrK * (0.6 + 0.4 * pk) + st.aggro * 0.04;
+          ga.addColorStop(0, `rgba(${eg3[0]},${eg3[1]},${eg3[2]},${aA.toFixed(3)})`);
+          ga.addColorStop(1, `rgba(${eg3[0]},${eg3[1]},${eg3[2]},0)`);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = ga;
+          ctx.beginPath();
+          ctx.arc(W / 2 + lungeX, aY, aR, 0, 6.283);
+          ctx.fill();
+          ctx.restore();
+          if (st.__motes == null) st.__motes = [];
+          if (Math.random() < 0.05 * corrK * (0.5 + st.aggro)) {
+            st.__motes.push({
+              x: W / 2 + lungeX + (Math.random() - 0.5) * st.d.bodyL * st.d.size * SC * 0.5,
+              y: aY + (Math.random() - 0.4) * st.d.bodyH * st.d.size * SC * 0.3,
+              vy: -(8 + Math.random() * 14),
+              life: 1.1 + Math.random() * 0.8,
+            });
+          }
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let mi = st.__motes.length - 1; mi >= 0; mi--) {
+            const M = st.__motes[mi];
+            M.life -= dt;
+            if (M.life <= 0) {
+              st.__motes.splice(mi, 1);
+              continue;
+            }
+            M.y += M.vy * dt;
+            M.x += Math.sin(st.t * 3 + M.y * 0.1) * 6 * dt;
+            ctx.fillStyle = `rgba(${eg3[0]},${eg3[1]},${eg3[2]},${Math.min(0.55, M.life * 0.5).toFixed(2)})`;
+            ctx.fillRect(M.x - 1, M.y - 1, 2, 2);
+          }
           ctx.restore();
         }
         // THE EYE GLOW: every eye self-lit in the kind color; swelling with aggro

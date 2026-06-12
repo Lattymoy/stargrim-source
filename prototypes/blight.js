@@ -50,6 +50,11 @@ export const DESIGN_DEFAULTS = {
   aLen: 5.5,
   aDroop: 0.35, // 0 = raised/flat, 1 = swept down
   twitch: 0.4, // idle personality: 0 calm .. 2 skittish
+  corruption: 1.0, // vein intensity 0..2 (the glowing threads through the shell)
+  ridge: 0.7, // dorsal ridge prominence 0..1 (vertebral bumps down the spine)
+  pulse: 1.2, // corruption pulse rate
+  aCurve: 0.3, // slot A bend (spikes/horns/tendrils arc)
+  bCurve: 0.3, // slot B bend
   bType: 'none', // attachment slot B (the crown line)
   bCount: 3,
   bLen: 4.0,
@@ -76,14 +81,22 @@ export const BLIGHT_KINDS = {
 
 export function makeBlightPalette(kind) {
   const k = BLIGHT_KINDS[kind] || BLIGHT_KINDS.shooter;
+  const mx = (A, B, kk) => [
+    (A[0] + (B[0] - A[0]) * kk + 0.5) | 0,
+    (A[1] + (B[1] - A[1]) * kk + 0.5) | 0,
+    (A[2] + (B[2] - A[2]) * kk + 0.5) | 0,
+  ];
   return {
-    chitin: [44, 50, 46], // greenish-black plate
-    chitinD: [30, 35, 33],
-    chitinT: [60, 70, 62], // lit top facets
-    bone: [108, 116, 100], // pale ridge accents
-    vent: [22, 26, 24],
+    // void violet-black: deep enough that the sun bands keep it MENACING, never tan
+    chitin: [30, 26, 38],
+    chitinD: [20, 17, 27],
+    chitinT: [46, 41, 60],
+    bone: [88, 84, 76], // dimmed ridge accents (the corruption owns the light now)
+    vent: [14, 12, 18],
     eye: k.eye,
     eyeHot: k.eyeHot,
+    vein: mx(k.eye, [12, 10, 16], 0.55), // the corruption thread: kind light in dark flesh
+    veinHot: mx(k.eye, k.eyeHot, 0.5),
   };
 }
 
@@ -339,8 +352,37 @@ export function buildBlight(C, p) {
     C.chitinT,
     C.chitin,
   );
-  // pale ridge line down the crown (the bone accent)
-  box(-L2 * 0.6, L2 * 0.7, -0.14 * S, 0.14 * S, z1 - 0.06 * S, z1 + 0.12 * S, C.bone, C.bone);
+  // ── THE CORRUPTION: glowing veins threading the shell, pulsing with the body.
+  // Two seam lines fork along the crown edges; a heart-line crosses the flank. ──
+  const corr = Math.max(0, Math.min(2, d.corruption == null ? 1 : d.corruption));
+  const pulseR = d.pulse == null ? 1.2 : d.pulse;
+  const pulseK = 0.5 + 0.5 * Math.sin(t * (1.6 * pulseR)) * (0.6 + 0.4 * Math.sin(t * 0.7));
+  const veinHeat = Math.min(1, (0.35 + 0.45 * pulseK) * corr * 0.7 + aggro * 0.5 + A.eyeB * 0.3);
+  const veinC = mix(C.vein, C.veinHot, veinHeat);
+  if (corr > 0.05) {
+    for (const vy of [1, -1]) {
+      // crown-edge seams (fore section + aft fork)
+      box(-L2 * 0.55, L2 * 0.62, vy * W2 * 0.56 - 0.1 * S, vy * W2 * 0.56 + 0.1 * S, z0 + H * 0.44, z0 + H * 0.44 + 0.16 * S, veinC, veinC);
+      box(-L2 * 0.75, -L2 * 0.2, vy * W2 * 0.3 - 0.09 * S, vy * W2 * 0.3 + 0.09 * S, z0 + H * 0.78, z0 + H * 0.78 + 0.13 * S, veinC, veinC);
+      // flank heart-line: a vertical tick where shell meets shell
+      box(L2 * 0.32, L2 * 0.32 + 0.14 * S, vy * W2 * 0.6, vy * W2 * 0.72, z0 + H * 0.2, z0 + H * 0.5, veinC, veinC);
+    }
+  }
+  // ── DORSAL RIDGE: vertebral bumps marching down the spine (bone, corruption-lit gaps) ──
+  const ridge = Math.max(0, Math.min(1, d.ridge == null ? 0.7 : d.ridge));
+  if (ridge > 0.05) {
+    const nV = 4;
+    for (let vi = 0; vi < nV; vi++) {
+      const vk = vi / (nV - 1);
+      const vx = (0.62 - vk * 1.3) * L2 * 0.85;
+      const vh = (0.32 + 0.2 * Math.sin(vk * Math.PI)) * ridge * S;
+      box(vx - 0.42 * S, vx + 0.42 * S, -0.3 * S, 0.3 * S, z1 - 0.04 * S, z1 + vh, C.bone, C.chitinT);
+      if (vi < nV - 1 && corr > 0.05)
+        box(vx - 0.95 * S, vx - 0.62 * S, -0.1 * S, 0.1 * S, z1 - 0.02 * S, z1 + 0.1 * S, veinC, veinC);
+    }
+  } else {
+    box(-L2 * 0.6, L2 * 0.7, -0.14 * S, 0.14 * S, z1 - 0.06 * S, z1 + 0.12 * S, C.bone, C.bone);
+  }
 
   // ── the EYES: 1..3 across the face, kind-colored, flaring with aggro and
   // SWELLING through a charge windup ──
@@ -368,12 +410,21 @@ export function buildBlight(C, p) {
     const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
     return [v[0] / l, v[1] / l, v[2] / l];
   };
-  const emitPart = (slot, type, count, lenD, droopD) => {
+  const emitPart = (slot, type, count, lenD, droopD, curveD) => {
     if (!type || type === 'none') return;
     const n = Math.max(0, Math.round(count));
     if (!n) return;
     const droop = Math.max(0, droopD * (1 - partFlare * 0.7));
     const len = lenD * S * (1 + partFlare * 0.3);
+    const curve = Math.max(-1, Math.min(1, curveD == null ? 0.3 : curveD));
+    // SOCKET: a raised chitin boss the part grows from -- attachments belong to the
+    // body, they never just poke out of it. Sunk root -> proud collar with a vein rim.
+    const socket = (root, out2, w2) => {
+      const inn = [root[0] - out2[0] * 0.55 * S, root[1] - out2[1] * 0.55 * S, root[2] - Math.max(0.2, out2[2]) * 0.4 * S];
+      const lip = [root[0] + out2[0] * 0.28 * S, root[1] + out2[1] * 0.28 * S, root[2] + out2[2] * 0.22 * S];
+      otaper(inn, lip, w2 * 2.0, w2 * 2.0, w2 * 1.35, w2 * 1.35, C.chitinT, C.chitin);
+      if (corr > 0.05) otaper(lip, [lip[0] + out2[0] * 0.1 * S, lip[1] + out2[1] * 0.1 * S, lip[2] + 0.06 * S], w2 * 1.45, w2 * 1.45, w2 * 1.2, w2 * 1.2, veinC, veinC);
+    };
     for (let i = 0; i < n; i++) {
       const k = n === 1 ? 0.5 : i / (n - 1);
       let root, out;
@@ -393,31 +444,54 @@ export function buildBlight(C, p) {
       }
       if (type === 'spikes') {
         const dir = NRM3([out[0] * (0.7 + 0.2 * droop), out[1] * (0.7 + 0.2 * droop), 0.75 - droop * 1.1]);
-        const tip = [root[0] + dir[0] * len, root[1] + dir[1] * len, root[2] + dir[2] * len];
-        otaper(root, tip, 0.5 * S, 0.5 * S, 0.07 * S, 0.07 * S, C.bone, C.chitinD);
+        socket(root, dir, 0.5 * S);
+        // two segments: the curve dial arcs the tip section up (+) or trailing (-)
+        const mid4 = [root[0] + dir[0] * len * 0.55, root[1] + dir[1] * len * 0.55, root[2] + dir[2] * len * 0.55];
+        const dir2b = NRM3([dir[0] * (1 - Math.abs(curve) * 0.4), dir[1] * (1 - Math.abs(curve) * 0.4), dir[2] + curve * 0.9]);
+        const tip = [mid4[0] + dir2b[0] * len * 0.45, mid4[1] + dir2b[1] * len * 0.45, mid4[2] + dir2b[2] * len * 0.45];
+        otaper(root, mid4, 0.5 * S, 0.5 * S, 0.3 * S, 0.3 * S, C.bone, C.chitinD);
+        otaper(mid4, tip, 0.3 * S, 0.3 * S, 0.06 * S, 0.06 * S, C.bone, C.chitinD);
       } else if (type === 'horns') {
-        // two-segment forward curve: base sweeps up, tip hooks forward
+        // two-segment forward hook; the curve dial steers the tip (up-hook .. down-rake)
         const mid = [
           root[0] + (0.35 + out[0] * 0.3) * len * 0.55,
           root[1] + out[1] * 0.35 * len * 0.55,
           root[2] + (0.9 - droop * 0.6) * len * 0.55,
         ];
-        const tip = [mid[0] + 0.85 * len * 0.5, mid[1] + out[1] * 0.1 * len, mid[2] + (0.25 - droop * 0.5) * len * 0.5];
+        const tip = [
+          mid[0] + 0.85 * len * 0.5,
+          mid[1] + out[1] * 0.1 * len,
+          mid[2] + (0.25 - droop * 0.5 + curve * 0.55) * len * 0.5,
+        ];
+        socket(root, NRM3([0.3, out[1] * 0.3, 0.9]), 0.7 * S);
         otaper(root, mid, 0.7 * S, 0.7 * S, 0.42 * S, 0.42 * S, C.bone, C.chitin);
         otaper(mid, tip, 0.42 * S, 0.42 * S, 0.08 * S, 0.08 * S, C.bone, C.chitinD);
+        // ridged collar rings along the base segment (the keratin growth lines)
+        for (const rk of [0.28, 0.55, 0.8]) {
+          const rc3 = [root[0] + (mid[0] - root[0]) * rk, root[1] + (mid[1] - root[1]) * rk, root[2] + (mid[2] - root[2]) * rk];
+          const rw = (0.7 - 0.26 * rk) * S * 1.18;
+          otaper([rc3[0] - 0.07 * S, rc3[1], rc3[2]], [rc3[0] + 0.07 * S, rc3[1], rc3[2]], rw, rw, rw, rw, C.chitinT, C.chitin);
+        }
       } else if (type === 'fins') {
-        // a flat sail blade: tall, thin, raked back with droop
+        // a raked sail: leading spar, a kind-tinted membrane, and two RIB SPINES
         const tip = [root[0] - (0.3 + droop * 0.6) * len, root[1] + out[1] * 0.15 * len, root[2] + (0.95 - droop * 0.4) * len];
-        otaper(root, tip, 0.12 * S, 0.12 * S, 0.1 * S, 0.1 * S, C.chitinT, C.chitin);
-        // the membrane: a wider mid-panel
+        socket(root, NRM3([-0.2, out[1] * 0.2, 1]), 0.34 * S);
+        otaper(root, tip, 0.14 * S, 0.14 * S, 0.08 * S, 0.08 * S, C.bone, C.chitin);
+        const memC = mix(C.vein, C.chitin, 0.55 - veinHeat * 0.25);
         const mid2 = [(root[0] + tip[0]) / 2, (root[1] + tip[1]) / 2, (root[2] + tip[2]) / 2];
-        otaper(root, mid2, 0.1 * S, 0.1 * S, 0.1 * S, 0.1 * S, mix(C.eye, C.chitin, 0.75), mix(C.eye, C.chitinD, 0.8));
+        otaper(root, mid2, 0.1 * S, 0.1 * S, 0.1 * S, 0.1 * S, memC, mix(memC, C.chitinD, 0.5));
+        for (const rk of [0.4, 0.72]) {
+          const rb2 = [root[0] + (tip[0] - root[0]) * rk * 0.55 + 0.5 * S, root[1], root[2] + 0.05 * S];
+          const re2 = [root[0] + (tip[0] - root[0]) * rk, root[1] + (tip[1] - root[1]) * rk, root[2] + (tip[2] - root[2]) * rk];
+          otaper(rb2, re2, 0.07 * S, 0.07 * S, 0.05 * S, 0.05 * S, C.chitinT, C.chitin);
+        }
       } else if (type === 'tendrils') {
-        // three drooping segments with a live sway (each tendril its own phase)
+        // three drooping segments, live sway, a GLOW-BEAD bulb at every tip
         const sw = Math.sin(t * 1.9 + i * 1.7) * (0.18 + mov * 0.2);
         const sw2 = Math.sin(t * 2.6 + i * 1.7 + 1.1) * (0.14 + mov * 0.16);
         let pA = root;
-        let dir2 = NRM3([out[0] * 0.6 + sw * 0.4, out[1] * 0.6 + sw * 0.3, 0.4 - droop * 1.2]);
+        let dir2 = NRM3([out[0] * 0.6 + sw * 0.4, out[1] * 0.6 + sw * 0.3, 0.4 - droop * 1.2 + curve * 0.5]);
+        socket(root, dir2, 0.38 * S);
         const segL = len / 3;
         let wA = 0.38 * S;
         for (let sgi = 0; sgi < 3; sgi++) {
@@ -426,15 +500,21 @@ export function buildBlight(C, p) {
           otaper(pA, pB, wA, wA, wB, wB, sgi === 2 ? C.bone : C.chitin, C.chitinD);
           pA = pB;
           wA = wB;
-          dir2 = NRM3([dir2[0] + sw2 * 0.3, dir2[1] + sw2 * 0.25, dir2[2] - 0.55 - droop * 0.3]);
+          dir2 = NRM3([dir2[0] + sw2 * 0.3, dir2[1] + sw2 * 0.25, dir2[2] - 0.55 - droop * 0.3 + curve * 0.25]);
         }
+        const bead = mix(C.vein, C.eyeHot, veinHeat);
+        const br2 = (0.16 + 0.05 * Math.sin(t * 3.1 + i)) * S * (1 + partFlare * 0.4);
+        box(pA[0] - br2, pA[0] + br2, pA[1] - br2, pA[1] + br2, pA[2] - br2, pA[2] + br2, bead, mix(bead, C.chitinD, 0.4));
       } else if (type === 'pods') {
-        // glowing sacs: kind-colored, pulsing with breath, heating with flare
+        // glowing sacs on VEIN STALKS: each one grows from the shell on a short
+        // corruption-lit stem (the connection IS the design)
         const pr = (0.45 + 0.18 * Math.sin(t * 2.3 + i * 2.1)) * len * 0.35 + 0.3 * S;
-        const pc = mix(mix(C.eye, C.vent, 0.45), C.eyeHot, partFlare * 0.8);
-        const cx2 = root[0] + out[0] * pr * 0.4,
-          cy2 = root[1] + out[1] * pr * 0.4,
-          cz2 = root[2] + pr * 0.5;
+        const pc = mix(mix(C.eye, C.vent, 0.45), C.eyeHot, Math.min(1, partFlare * 0.8 + veinHeat * 0.3));
+        const cx2 = root[0] + out[0] * pr * 0.9,
+          cy2 = root[1] + out[1] * pr * 0.9,
+          cz2 = root[2] + pr * 0.95;
+        socket(root, NRM3([out[0], out[1], 0.8]), 0.3 * S);
+        otaper(root, [cx2, cy2, cz2 - pr * 0.4], 0.26 * S, 0.26 * S, 0.18 * S, 0.18 * S, veinC, mix(veinC, C.chitinD, 0.45));
         box(cx2 - pr, cx2 + pr, cy2 - pr, cy2 + pr, cz2 - pr, cz2 + pr, pc, mix(pc, C.chitinD, 0.45));
       } else if (type === 'tail') {
         // SINGLE, rear center: four swaying segments to a stinger tip. The STING
@@ -450,6 +530,9 @@ export function buildBlight(C, p) {
           const dir3 = NRM3([-Math.cos(ang) * (1 - Math.max(0, stg) * 1.6), Math.sin(t * 2.1 + sgi) * 0.1, Math.sin(ang)]);
           const pB = [pA[0] + dir3[0] * segL, pA[1] + dir3[1] * segL, pA[2] + dir3[2] * segL];
           otaper(pA, pB, wA2, wA2, wA2 * 0.62, wA2 * 0.62, C.chitin, C.chitinD);
+          // a dorsal BARB on each segment (bone, raked back along the tail)
+          const bm = [(pA[0] + pB[0]) / 2, (pA[1] + pB[1]) / 2, (pA[2] + pB[2]) / 2];
+          otaper(bm, [bm[0] - 0.5 * S, bm[1], bm[2] + (0.9 + wA2)], wA2 * 0.5, wA2 * 0.5, 0.05 * S, 0.05 * S, C.bone, C.chitinD);
           pA = pB;
           wA2 *= 0.62;
           ang += 0.34 + Math.max(0, stg) * 0.22 - droop * 0.25;
@@ -470,15 +553,34 @@ export function buildBlight(C, p) {
           side2 * (W2 * 0.95 + span * 0.85),
           root2[2] + span * (0.5 - droop * 0.45 + beat),
         ];
+        socket(root2, NRM3([0, side2, 0.5]), 0.3 * S);
         otaper(root2, tip2, 0.16 * S, 0.16 * S, 0.06 * S, 0.06 * S, C.bone, C.chitin);
+        const memW = mix(C.vein, C.chitin, 0.55 - veinHeat * 0.25);
         const mid3 = [(root2[0] + tip2[0]) / 2, (root2[1] + tip2[1]) / 2, (root2[2] + tip2[2]) / 2 - 0.3 * S];
-        otaper(root2, mid3, 0.12 * S, 0.12 * S, 0.1 * S, 0.1 * S, mix(C.eye, C.chitin, 0.7), mix(C.eye, C.chitinD, 0.78));
+        otaper(root2, mid3, 0.12 * S, 0.12 * S, 0.1 * S, 0.1 * S, memW, mix(memW, C.chitinD, 0.5));
+        // FINGER SPARS: two bone struts fanning through the membrane
+        for (const fk of [0.45, 0.78]) {
+          const fe = [root2[0] + (tip2[0] - root2[0]) * fk, root2[1] + (tip2[1] - root2[1]) * fk * 1.02, root2[2] + (tip2[2] - root2[2]) * fk - 0.4 * S * fk];
+          otaper(root2, fe, 0.08 * S, 0.08 * S, 0.04 * S, 0.04 * S, C.chitinT, C.chitin);
+        }
       } else if (type === 'crystals') {
         // angular kind-glow shards: paired tapers leaning against each other
-        const cc = mix(mix(C.eye, C.bone, 0.35), C.eyeHot, partFlare * 0.7);
+        const cc = mix(mix(C.eye, C.bone, 0.35), C.eyeHot, Math.min(1, partFlare * 0.7 + veinHeat * 0.3));
         const lean = (k - 0.5) * 0.8;
         const tipC = [root[0] + out[0] * len * 0.35 + lean * S, root[1] + out[1] * len * 0.35, root[2] + len * (0.85 - droop * 0.3)];
+        socket(root, NRM3([out[0] * 0.4, out[1] * 0.4, 1]), 0.5 * S);
         otaper(root, tipC, 0.55 * S, 0.55 * S, 0.06 * S, 0.06 * S, cc, mix(cc, C.chitinD, 0.5));
+        // the INNER CORE: a hot thread up the shard's heart
+        otaper(
+          [root[0], root[1], root[2] + 0.15 * S],
+          [root[0] + (tipC[0] - root[0]) * 0.75, root[1] + (tipC[1] - root[1]) * 0.75, root[2] + (tipC[2] - root[2]) * 0.75],
+          0.18 * S,
+          0.18 * S,
+          0.05 * S,
+          0.05 * S,
+          mix(cc, C.eyeHot, 0.6),
+          cc,
+        );
         const tipC2 = [root[0] - lean * 0.7 * S, root[1] + out[1] * len * 0.2, root[2] + len * 0.5];
         otaper([root[0] + 0.3 * S, root[1], root[2]], tipC2, 0.4 * S, 0.4 * S, 0.05 * S, 0.05 * S, mix(cc, C.chitin, 0.3), C.chitinD);
       } else if (type === 'maw') {
@@ -491,29 +593,35 @@ export function buildBlight(C, p) {
         // upper jaw: a tapered snout; lower jaw swings DOWN with the gape
         otaper([mx2 - 1.2 * S, 0, mz2 + 0.5 * S], [mx2 + len * 0.55, 0, mz2 + 0.55 * S + gape * 0.9 * S], jw * 1.6, 1.0 * S, jw * 0.9, 0.4 * S, C.chitinT, C.chitin);
         otaper([mx2 - 1.0 * S, 0, mz2 - 0.2 * S], [mx2 + len * 0.5, 0, mz2 - 0.3 * S - gape * len * 0.45], jw * 1.4, 0.8 * S, jw * 0.7, 0.3 * S, C.chitin, C.chitinD);
+        // TEETH: small bone tapers along both jaw edges (upper down, lower up)
+        const nT = 4;
+        for (let ti = 0; ti < nT; ti++) {
+          const tk = 0.25 + (ti / (nT - 1)) * 0.6;
+          const txp = mx2 - 1.0 * S + (len * 0.5 + 1.0 * S) * tk;
+          for (const sd2 of [1, -1]) {
+            const ty2 = sd2 * jw * 0.55 * (1 - tk * 0.3);
+            otaper([txp, ty2, mz2 + 0.45 * S + gape * 0.85 * S * tk], [txp, ty2, mz2 + 0.1 * S + gape * 0.5 * S * tk], 0.16 * S, 0.16 * S, 0.03 * S, 0.03 * S, C.bone, C.bone);
+            otaper([txp, ty2, mz2 - 0.15 * S - gape * len * 0.42 * tk], [txp, ty2, mz2 + 0.12 * S - gape * len * 0.3 * tk], 0.14 * S, 0.14 * S, 0.03 * S, 0.03 * S, C.bone, C.bone);
+          }
+        }
         // the throat glow shows as it opens
         if (gape > 0.15) {
           const tc = mix(C.eye, C.eyeHot, gape);
           box(mx2 - 0.3 * S, mx2 + 0.5 * S, -jw * 0.5, jw * 0.5, mz2 - gape * 0.5 * S, mz2 + 0.3 * S, tc, tc);
         }
       } else if (type === 'plates') {
-        // overlapping armour scutes riding the line
+        // overlapping armour scutes: raised rims, corruption glowing in the gaps
         const pw = (0.9 - k * 0.25) * len * 0.4 + 0.5 * S;
-        box(
-          root[0] - pw * 0.7,
-          root[0] + pw * 0.7,
-          root[1] - pw,
-          root[1] + pw,
-          root[2] - 0.15 * S,
-          root[2] + (0.45 + partFlare * 0.25) * S,
-          C.chitinT,
-          C.bone,
-        );
+        const ph2 = (0.45 + partFlare * 0.25) * S;
+        box(root[0] - pw * 0.7, root[0] + pw * 0.7, root[1] - pw, root[1] + pw, root[2] - 0.15 * S, root[2] + ph2, C.chitin, C.chitinD);
+        box(root[0] - pw * 0.7, root[0] - pw * 0.45, root[1] - pw, root[1] + pw, root[2] + ph2 - 0.06 * S, root[2] + ph2 + 0.1 * S, C.chitinT, C.bone);
+        if (corr > 0.05 && k > 0.01)
+          box(root[0] + pw * 0.72, root[0] + pw * 0.88, root[1] - pw * 0.7, root[1] + pw * 0.7, root[2] + 0.05 * S, root[2] + 0.2 * S, veinC, veinC);
       }
     }
   };
-  emitPart(0, d.aType, d.aCount, d.aLen, d.aDroop);
-  emitPart(1, d.bType, d.bCount, d.bLen, d.bDroop);
+  emitPart(0, d.aType, d.aCount, d.aLen, d.aDroop, d.aCurve);
+  emitPart(1, d.bType, d.bCount, d.bLen, d.bDroop, d.bCurve);
 
   // ── LOCOMOTION ──
   if (legged) {
