@@ -384,7 +384,6 @@
         renderRoverShadow,
         roverRotate,
         buildWalker,
-        walkerPose,
         makePalette,
       } from './rover.js';
       import {
@@ -515,6 +514,12 @@
         set('dHo', 'vHo', Math.round(d.hover * 10), d.hover.toFixed(1));
         set('dLg', 'vLg', Math.round(d.legs), String(Math.round(d.legs)));
         set('dLL', 'vLL', Math.round(d.legLen * 10), d.legLen.toFixed(1));
+        set('dTw', 'vTw', Math.round((d.twitch ?? 0.4) * 10), (d.twitch ?? 0.4).toFixed(1));
+        set('dCo', 'vCo', Math.round((d.corruption ?? 1) * 10), (d.corruption ?? 1).toFixed(1));
+        set('dRi', 'vRi', Math.round((d.ridge ?? 0.7) * 10), (d.ridge ?? 0.7).toFixed(1));
+        set('dPu', 'vPu', Math.round((d.pulse ?? 1.2) * 10), (d.pulse ?? 1.2).toFixed(1));
+        set('dAk', 'vAk', Math.round((d.aCurve ?? 0.3) * 10), (d.aCurve ?? 0.3).toFixed(1));
+        set('dBk', 'vBk', Math.round((d.bCurve ?? 0.3) * 10), (d.bCurve ?? 0.3).toFixed(1));
         for (const [rowId, key] of [
           ['rowA', 'aType'],
           ['rowB', 'bType'],
@@ -684,7 +689,7 @@
       const FOE_AI = {
         orbit: { pref: 26, speed: 16, atks: ['lunge', 'spin'], cd: [1.6, 2.6] },
         shooter: { pref: 40, speed: 11, atks: ['charge', 'volley', 'beam'], cd: [2.0, 3.4] },
-        hopper: { pref: 18, speed: 19, atks: ['slam', 'sting', 'erupt'], cd: [1.8, 3.0] },
+        hopper: { pref: 18, speed: 19, atks: ['slam', 'sting', 'erupt', 'roar'], cd: [1.8, 3.0] },
       };
       const FOE_DMG = { lunge: 9, slam: 14, volley: 7, charge: 11, spin: 10, erupt: 13, roar: 8, sting: 12, beam: 4 };
       let foes = [];
@@ -838,7 +843,8 @@
               ',',
           )
           .join('\n');
-        const text = "blight: { kind: '" + st.kind + "',\n" + lines + '\n}';
+        const text =
+          "blight: { kind: '" + st.kind + "', tempo: " + +st.tempo.toFixed(2) + ',\n' + lines + '\n}';
         const fallback = () => window.prompt('Copy the Blight tuning:', text);
         if (navigator.clipboard && navigator.clipboard.writeText)
           navigator.clipboard.writeText(text).then(
@@ -934,6 +940,7 @@
 
         // ═══ THE ARENA ═══
         if (st.arena) {
+          if (st.__dust == null) st.__dust = []; // shared pool: init BEFORE anything pushes
           const SCA = 3.4; // arena world->screen scale
           const cyA = H * 0.52;
           const w2s = (wx2, wy2) => [W / 2 + wx2 * SCA, cyA + wy2 * SCA * 0.52];
@@ -988,6 +995,19 @@
           if (player.engaged) player.comboT += dt;
           else player.comboT = Math.max(0, player.comboT - dt * 2);
           const anim = comboAnim(COMBO, player.comboT);
+          // STEP-IN (surface-view parity): during a windup the player advances
+          // toward the step's ideal range -- spacing feel matches the game
+          if (player.engaged && !anim.idle) {
+            const w4 = anim.step;
+            if (anim.at < w4.strikeAt && w4.stepIn > 0) {
+              const ideal = w4.range * 0.55;
+              if (nearD > ideal) {
+                const adv = Math.min((w4.stepIn / (w4.dur * w4.strikeAt)) * dt, nearD - ideal);
+                player.x += Math.cos(player.face) * adv;
+                player.y += Math.sin(player.face) * adv;
+              }
+            }
+          }
           // strikes whose contact instant crossed this frame
           const fired = strikesInWindow(COMBO, player.comboPrevT, player.comboT);
           for (const w3 of fired) {
@@ -1087,6 +1107,15 @@
                     player.hp -= FOE_DMG.beam * dt * 6;
                     player.hurtT = 0.15;
                   }
+                } else if (ty2 === 'roar') {
+                  // the nova is an AOE: anyone inside the ring when it fires
+                  if (dp < 24) {
+                    player.hp -= FOE_DMG.roar;
+                    player.hurtT = 0.3;
+                    player.x += (dxp / dp) * 9;
+                    player.y += (dyp / dp) * 9;
+                  }
+                  F.atk.hitDone = true;
                 } else if (dp < 16 + st.d.size * 6) {
                   player.hp -= FOE_DMG[ty2] || 8;
                   player.hurtT = 0.3;
@@ -1196,6 +1225,76 @@
               }
               ctx.drawImage(spriteBuf, Math.round(fsx - spriteBuf.width / 2), Math.round(fsy - ANCHOR));
               if (F.hurtT > 0) ctx.restore();
+              // ── ATTACK VISUALS (bench parity: telegraphs must READ in the arena) ──
+              const fo = {
+                heading: (faceToHeading(F.face) * Math.PI) / 180 + (blightPose.atkSpin || 0),
+                pitch: -blightPose.atkPitch,
+                roll: 0,
+              };
+              const ebF = blightPose.eyeBoost || 0;
+              {
+                // the eye glow is ALWAYS on (the kind identity), swelling with the gather
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                for (const ep of blightPose.eyeList) {
+                  const r4 = roverRotate(fo, ep[0], ep[1], ep[2]);
+                  const exA = fsx + r4[0] * SCA;
+                  const eyA = fsy + (r4[1] * T_CT - r4[2] * T_ST) * SCA;
+                  const radA = (st.d.eyeSize * st.d.size * 1.1 + 1.6 + ebF * 1.8) * SCA * 0.42;
+                  const aA2 = Math.min(1, 0.55 + 0.35 * ebF);
+                  const gA = ctx.createRadialGradient(exA, eyA, 0, exA, eyA, radA);
+                  gA.addColorStop(0, `rgba(${C.eye[0]},${C.eye[1]},${C.eye[2]},${aA2.toFixed(2)})`);
+                  gA.addColorStop(1, `rgba(${C.eye[0]},${C.eye[1]},${C.eye[2]},0)`);
+                  ctx.fillStyle = gA;
+                  ctx.beginPath();
+                  ctx.arc(exA, eyA, radA, 0, 6.283);
+                  ctx.fill();
+                  // the DISCHARGE flash on the charge's release
+                  const disA = blightPose.discharge || 0;
+                  if (disA > 0.03) {
+                    const len2 = (10 + 26 * disA) * SCA * 0.6;
+                    const gd = ctx.createLinearGradient(exA, eyA, exA + Math.cos(F.face) * len2, eyA + Math.sin(F.face) * len2 * 0.52);
+                    gd.addColorStop(0, `rgba(255,255,255,${(0.9 * disA).toFixed(2)})`);
+                    gd.addColorStop(1, `rgba(${C.eye[0]},${C.eye[1]},${C.eye[2]},0)`);
+                    ctx.strokeStyle = gd;
+                    ctx.lineWidth = 1.6 + 2.6 * disA;
+                    ctx.beginPath();
+                    ctx.moveTo(exA, eyA);
+                    ctx.lineTo(exA + Math.cos(F.face) * len2, eyA + Math.sin(F.face) * len2 * 0.52);
+                    ctx.stroke();
+                  }
+                }
+                ctx.restore();
+              }
+              // the ROAR NOVA ring (AOE telegraph + release)
+              const novaA = blightPose.atkNova || 0;
+              if (novaA > 0.02) {
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                const nrA = (3 + novaA * 24) * SCA;
+                ctx.strokeStyle = `rgba(${C.eye[0]},${C.eye[1]},${C.eye[2]},${(0.65 * (1 - novaA)).toFixed(2)})`;
+                ctx.lineWidth = 3 * (1 - novaA) + 1;
+                ctx.beginPath();
+                ctx.ellipse(fsx, fsy, nrA, nrA * 0.52, 0, 0, 6.283);
+                ctx.stroke();
+                ctx.restore();
+              }
+              // ERUPT debris on the burst (per-foe lift edge-detect)
+              if (F.__prevLift == null) F.__prevLift = 0;
+              const liftF = blightPose.lift || 0;
+              if (F.atk && F.atk.type === 'erupt' && F.__prevLift < 0.5 && liftF >= 0.5) {
+                for (let di2 = 0; di2 < 12; di2++) {
+                  const a6 = Math.random() * 6.283;
+                  st.__dust.push({
+                    x: fsx + Math.cos(a6) * 6,
+                    y: fsy - 2,
+                    vx: Math.cos(a6) * (60 + Math.random() * 90),
+                    vy: -35 - Math.random() * 80,
+                    life: 0.3 + Math.random() * 0.25,
+                  });
+                }
+              }
+              F.__prevLift = liftF;
               // the BEAM: a sustained kind-colored ray along the facing while the
               // strike window holds (the corridor the damage check walks)
               if (F.atk && F.atk.type === 'beam' && F.atk.t >= 0.4 && F.atk.t <= 0.85) {
@@ -1334,6 +1433,7 @@
 
         // ERUPT DUST: bursting out of the ground throws debris (edge-detect the rise)
         if (st.__dust == null) st.__dust = [];
+        if (st.__dust.length > 300) st.__dust.splice(0, st.__dust.length - 300);
         if (st.__prevLift == null) st.__prevLift = 0;
         if (st.atkAnim && st.atkAnim.type === 'erupt' && st.__prevLift < 0.5 && lift >= 0.5) {
           for (let i = 0; i < 16; i++) {
@@ -1400,6 +1500,7 @@
           ctx.fill();
           ctx.restore();
           if (st.__motes == null) st.__motes = [];
+          if (st.__motes.length > 120) st.__motes.splice(0, st.__motes.length - 120);
           if (Math.random() < 0.05 * corrK * (0.5 + st.aggro)) {
             st.__motes.push({
               x: W / 2 + lungeX + (Math.random() - 0.5) * st.d.bodyL * st.d.size * SC * 0.5,
