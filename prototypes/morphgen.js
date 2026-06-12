@@ -407,16 +407,25 @@ export function generateMorphSpec(seed, opts = {}) {
   // compressed off pastel, a neutral grey wash on the body channels. The
   // hue identity each seed rolled is untouched -- and glows, plasma, and
   // nav lights stay vivid, because light is functional on a war machine. ──
-  const SR = { satCap: 0.52, satMul: 0.72, lumLift: 0.24, lumCap: 0.74, grey: [118, 120, 124], greyMix: 0.12 };
+  const SR = {
+    satCap: 0.52,
+    satMul: 0.72,
+    lumLift: 0.24,
+    lumCap: 0.74,
+    grey: [118, 120, 124],
+    greyMix: 0.12,
+  };
   const sat = Math.min(SR.satCap, rf(r, arch.sat[0], arch.sat[1]) * T.satX * SR.satMul);
   const lum = rf(r, arch.lum[0], arch.lum[1]);
   const irid = chance(r, T.iridescent); // EXOTIC lean: hull splits into a two-tone sheen
 
   // ── theme (PRESET-shaped, 12 keys) ──
-  const hullBase = mixc(hsl(hue, sat * 0.5, Math.min(SR.lumCap, lum + SR.lumLift)), SR.grey, SR.greyMix);
-  const hull = irid
-    ? mixc(hullBase, hsl(accentH, sat * 0.5, lum + 0.3), 0.35)
-    : hullBase;
+  const hullBase = mixc(
+    hsl(hue, sat * 0.5, Math.min(SR.lumCap, lum + SR.lumLift)),
+    SR.grey,
+    SR.greyMix,
+  );
+  const hull = irid ? mixc(hullBase, hsl(accentH, sat * 0.5, lum + 0.3), 0.35) : hullBase;
   const accent = mixc(hsl(accentH, sat, lum), SR.grey, SR.greyMix);
   const trim = mixc(hsl(trimH, sat * 0.9, Math.max(0.1, lum - 0.22)), SR.grey, SR.greyMix);
   const metalWarm = rf(r, -1, 1); // cool steel <-> bronze-warm
@@ -468,6 +477,9 @@ export function generateMorphSpec(seed, opts = {}) {
     bodyD: theme.trim,
     cage: theme.frame,
     deck: theme.accent,
+    // raw rolled scalars, stashed for the post-fork HULL CLASS derivation
+    // (the body channels above are PRE-CLASS and get overwritten there)
+    _p: { hue, accentH, trimH },
   };
 
   // ── effects DNA ──
@@ -741,6 +753,50 @@ export function generateMorphSpec(seed, opts = {}) {
       ['HIGHBOOM', 1.5],
     ]),
   };
+
+  // ── HULL CLASS (Mac's direction): white with colored accents (the
+  // favorite, biggest weight), darks, greys, and RICH deep color -- never
+  // midtone pastel. Rolled from the append-only fork after every existing
+  // draw: zero main-stream draws, no seed reshuffles. The seed's rolled
+  // hue identity moves INTO the bright accent; the hull goes neutral or
+  // deep. Overwrites the pre-class body channels stashed above. ──
+  {
+    const P = C;
+    const pp = P._p;
+    const hullClass = wpick(r2, [
+      ['LIGHT', 4],
+      ['DARK', 3],
+      ['GREY', 2],
+      ['RICH', 2],
+    ]);
+    let hull, accent, trim;
+    if (hullClass === 'LIGHT') {
+      hull = hsl(pp.hue, 0.07, 0.85);
+      accent = hsl(pp.accentH, 0.84, 0.55);
+      trim = hsl(pp.trimH, 0.45, 0.2);
+    } else if (hullClass === 'DARK') {
+      hull = hsl(pp.hue, 0.2, rf(r2, 0.15, 0.27));
+      accent = hsl(pp.accentH, 0.88, 0.6);
+      trim = hsl(pp.trimH, 0.25, 0.44);
+    } else if (hullClass === 'GREY') {
+      hull = hsl(pp.hue, 0.05, rf(r2, 0.4, 0.6));
+      accent = hsl(pp.accentH, 0.84, 0.55);
+      trim = hsl(pp.trimH, 0.32, 0.2);
+    } else {
+      // RICH: deep saturated body color -- bright, not washed
+      hull = hsl(pp.hue, rf(r2, 0.4, 0.52), rf(r2, 0.3, 0.42));
+      accent = hsl(pp.accentH, 0.86, 0.62);
+      trim = hsl(pp.trimH, 0.5, 0.2);
+    }
+    P.hullT = hull;
+    P.bodyT = hull;
+    P.hullB = accent;
+    P.bodyS = accent;
+    P.deck = accent;
+    P.hullD = trim;
+    P.bodyD = trim;
+    P.hullClass = hullClass;
+  }
 
   return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };
 }
