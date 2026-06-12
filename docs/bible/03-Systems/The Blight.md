@@ -60,6 +60,12 @@ corridor ray. Stick movement, knockback via bounceInArena, HP pips + player bar,
 bursts + respawns. Encounter types v1 = foe count (1/3/5) x formation (ring/line/ambush);
 ZoneRuntime wave encounters are the v2 candidate.
 
+Audit pass (2026-06-12): step-in ported (windup advance, surface-view parity); arena foes
+carry the full telegraph visuals (always-on eye glow, discharge flash, nova ring, erupt
+debris); roar in the hopper kit with AOE; six newest dials sync on preset/randomize/load;
+COPY emits tempo; particle pools capped. Known bench behavior: switching kind or design
+mid-arena live-swaps the palette and keeps existing foe HP -- RESET respawns clean.
+
 Design flow: Mac tunes in the editor → COPY emits `{ kind, d }` → values bake into
 `BLIGHT_KINDS` as the locked species. Surface combat adoption of `buildBlight` (replacing
 the bench dummies) is the follow-up arc.
