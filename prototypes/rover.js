@@ -1127,7 +1127,8 @@ export function mkAnatomy(d) {
   };
 }
 
-export function buildWalker(C, pose, dims) {
+export function buildWalker(C, pose, dims, topo) {
+  const HT = (topo && topo.head) || 'LOCKED'; // head topology (no-two-alike)
   const A = dims ? mkAnatomy(dims) : null;
   const faces = [];
   function face(pts, base, n) {
@@ -2605,51 +2606,234 @@ export function buildWalker(C, pose, dims) {
     }
   }
 
-  // ── HEAD: the cab equipment housing rises; the LIDAR dome becomes the brow ──
-  part(
-    [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
-    [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
-    wHead,
-    C.frameD,
-    C.frameD,
-  ); // neck post (hidden in the housing when folded)
-  partT(
-    [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
-    [-1.0, 1.4, -1.4, 1.4, 14.3 + bob, 16.4 + bob],
-    wHead,
-    [0.32, 0.18, 0.42, 0.42],
-    [0, 0.08, 0.1, 0.1],
-    C.gun,
-    C.hullT,
-    C.gunD,
-    C.gun,
-  ); // housing -> head (the crown tapers: a sculpted helm)
-  part(
-    [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
-    [1.35, 1.75, -1.1, 1.1, 15.0 + bob, 16.0 + bob],
-    wHead,
-    C.gunD,
-    C.glass,
-    C.gunD,
-    C.glass,
-  ); // hidden slit -> visor
-  part(
-    [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
-    [0.2, 1.7, -1.4, 1.4, 16.2 + bob, 16.8 + bob],
-    wHead,
-    C.frame,
-    C.hullB,
-    C.frameD,
-    C.hullD,
-  ); // LIDAR dome -> brow plate
-  // antenna masts -> the bot's antenna, locking last
-  part(
-    [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
-    [-0.15, 0.35, -0.25, 0.25, 16.6 + bob, L(16.9, 18.2, wAnt) + bob],
-    W(0.62, 0.95),
-    C.frameD,
-    C.frameD,
-  );
+  // ── HEAD: the cab equipment housing rises; the LIDAR dome becomes the brow.
+  // TOPOLOGY (no-two-alike): the same five fold SOURCES carry alternate
+  // destinations -- a dome, a visor slab, twin horns, or a headless chest
+  // cluster -- so every architecture unfolds with the locked choreography.
+  // LOCKED is the authored head verbatim. All variants stay inside the
+  // twist pass's composed-head band (yaw blends above z 13.8). ──
+  if (HT === 'DOME') {
+    part(
+      [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
+      [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
+      wHead,
+      C.frameD,
+      C.frameD,
+    ); // neck post
+    partT(
+      [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
+      [-1.2, 1.5, -1.5, 1.5, 14.3 + bob, 16.6 + bob],
+      wHead,
+      [0.55, 0.5, 0.6, 0.6],
+      [0, 0.1, 0.12, 0.12],
+      C.gun,
+      C.hullT,
+      C.gunD,
+      C.gun,
+    ); // housing -> the rounded dome
+    part(
+      [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
+      [0.95, 1.5, -0.55, 0.55, 15.05 + bob, 15.8 + bob],
+      wHead,
+      C.gunD,
+      C.glass,
+      C.gunD,
+      C.glass,
+    ); // hidden slit -> the MONO EYE
+    part(
+      [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
+      [0.7, 1.0, -0.85, 0.85, 14.9 + bob, 15.95 + bob],
+      wHead,
+      C.frame,
+      C.hullB,
+      C.frameD,
+      C.hullD,
+    ); // LIDAR dome -> the eye's proud ring plate
+    part(
+      [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
+      [-0.45, -0.05, -0.2, 0.2, 16.5 + bob, L(16.7, 17.3, wAnt) + bob],
+      W(0.62, 0.95),
+      C.frameD,
+      C.frameD,
+    ); // antenna -> a short crown stub
+  } else if (HT === 'SLAB') {
+    part(
+      [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
+      [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
+      wHead,
+      C.frameD,
+      C.frameD,
+    ); // neck post
+    partT(
+      [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
+      [-1.2, 1.5, -2.1, 2.1, 14.3 + bob, 15.7 + bob],
+      wHead,
+      [0.2, 0.15, 0.25, 0.25],
+      [0, 0.08, 0.1, 0.1],
+      C.gun,
+      C.hullT,
+      C.gunD,
+      C.gun,
+    ); // housing -> the wide flat slab
+    part(
+      [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
+      [1.3, 1.7, -1.8, 1.8, 14.75 + bob, 15.35 + bob],
+      wHead,
+      C.gunD,
+      C.glass,
+      C.gunD,
+      C.glass,
+    ); // hidden slit -> the FULL-WIDTH visor band
+    part(
+      [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
+      [-0.2, 1.8, -2.2, 2.2, 15.7 + bob, 16.15 + bob],
+      wHead,
+      C.frame,
+      C.hullB,
+      C.frameD,
+      C.hullD,
+    ); // LIDAR dome -> the overhanging cap
+    part(
+      [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
+      [-0.6, 0.2, 0.9, 1.3, 15.7 + bob, L(15.9, 16.6, wAnt) + bob],
+      W(0.62, 0.95),
+      C.frameD,
+      C.frameD,
+    ); // antenna -> a low side blade
+  } else if (HT === 'TWINHORN') {
+    part(
+      [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
+      [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
+      wHead,
+      C.frameD,
+      C.frameD,
+    ); // neck post
+    partT(
+      [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
+      [-0.9, 1.2, -1.05, 1.05, 14.3 + bob, 16.7 + bob],
+      wHead,
+      [0.3, 0.2, 0.32, 0.32],
+      [0, 0.08, 0.1, 0.1],
+      C.gun,
+      C.hullT,
+      C.gunD,
+      C.gun,
+    ); // housing -> the tall narrow helm
+    part(
+      [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
+      [1.05, 1.45, -0.5, 0.5, 15.2 + bob, 15.85 + bob],
+      wHead,
+      C.gunD,
+      C.glass,
+      C.gunD,
+      C.glass,
+    ); // hidden slit -> the narrow slit eye
+    part(
+      [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
+      [0.0, 0.55, 0.7, 1.2, 16.5 + bob, 18.0 + bob],
+      wHead,
+      C.frame,
+      C.hullB,
+      C.frameD,
+      C.hullD,
+    ); // LIDAR dome -> the STARBOARD horn
+    part(
+      [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
+      [0.0, 0.5, -1.2, -0.7, 16.5 + bob, L(17.0, 18.2, wAnt) + bob],
+      W(0.62, 0.95),
+      C.frameD,
+      C.frameD,
+    ); // antenna -> the PORT horn (the masts cross mid-fold: a swirl)
+  } else if (HT === 'HEADLESS') {
+    part(
+      [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
+      [-0.4, 1.0, -0.9, 0.9, 13.5 + bob, 13.95 + bob],
+      wHead,
+      C.frameD,
+      C.frameD,
+    ); // neck post -> a flush collar
+    partT(
+      [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
+      [-1.1, 1.3, -1.6, 1.6, 13.4 + bob, 14.6 + bob],
+      wHead,
+      [0.18, 0.12, 0.2, 0.2],
+      [0, 0.06, 0.08, 0.08],
+      C.gun,
+      C.hullT,
+      C.gunD,
+      C.gun,
+    ); // housing -> the embedded sensor block: the hunch
+    part(
+      [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
+      [1.2, 1.55, -1.1, 1.1, 13.7 + bob, 14.2 + bob],
+      wHead,
+      C.gunD,
+      C.glass,
+      C.gunD,
+      C.glass,
+    ); // hidden slit -> the chest slit eye
+    part(
+      [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
+      [-0.6, 1.5, -1.7, 1.7, 14.55 + bob, 15.0 + bob],
+      wHead,
+      C.frame,
+      C.hullB,
+      C.frameD,
+      C.hullD,
+    ); // LIDAR dome -> the low cowl plate
+    part(
+      [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
+      [-2.8, -2.4, 1.6, 2.0, 14.4 + bob, L(15.4, 17.6, wAnt) + bob],
+      W(0.62, 0.95),
+      C.frameD,
+      C.frameD,
+    ); // antenna -> the shoulder whip
+  } else {
+    part(
+      [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
+      [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
+      wHead,
+      C.frameD,
+      C.frameD,
+    ); // neck post (hidden in the housing when folded)
+    partT(
+      [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
+      [-1.0, 1.4, -1.4, 1.4, 14.3 + bob, 16.4 + bob],
+      wHead,
+      [0.32, 0.18, 0.42, 0.42],
+      [0, 0.08, 0.1, 0.1],
+      C.gun,
+      C.hullT,
+      C.gunD,
+      C.gun,
+    ); // housing -> head (the crown tapers: a sculpted helm)
+    part(
+      [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
+      [1.35, 1.75, -1.1, 1.1, 15.0 + bob, 16.0 + bob],
+      wHead,
+      C.gunD,
+      C.glass,
+      C.gunD,
+      C.glass,
+    ); // hidden slit -> visor
+    part(
+      [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
+      [0.2, 1.7, -1.4, 1.4, 16.2 + bob, 16.8 + bob],
+      wHead,
+      C.frame,
+      C.hullB,
+      C.frameD,
+      C.hullD,
+    ); // LIDAR dome -> brow plate
+    // antenna masts -> the bot's antenna, locking last
+    part(
+      [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
+      [-0.15, 0.35, -0.25, 0.25, 16.6 + bob, L(16.9, 18.2, wAnt) + bob],
+      W(0.62, 0.95),
+      C.frameD,
+      C.frameD,
+    );
+  }
 
   // ── body-mechanics passes: a smooth TWIST runs up the frame (hip yaw at the legs blending to
   // the counter-rotated shoulder yaw through the chest, easing back toward the composed head

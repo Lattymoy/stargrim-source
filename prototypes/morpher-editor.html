@@ -1669,6 +1669,7 @@
                   RC,
                   pose,
                   st.proc && st.proc.body.bot ? st.proc.body.bot.dims : undefined,
+                  st.proc && st.proc.body.bot ? st.proc.body.bot.topo : undefined,
                 )
               : roverFaces; // MIRROR threshold
         if (st.proc && (st.mS > 0.03 || st.m > 0.03)) {

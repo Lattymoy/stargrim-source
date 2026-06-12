@@ -695,6 +695,45 @@ export function generateMorphSpec(seed, opts = {}) {
     bg.grammar.extreme = 'none';
   }
 
+  // ── BOT + SHIP TOPOLOGY (no-two-alike, second front). All fields roll
+  // NOW so every seed's machines are pinned for the whole arc; the
+  // builders consume them stage by stage. Fork ordering contract holds:
+  // these draws sit after every buggy-grammar and regime draw. ──
+  body.bot.topo = {
+    head: wpick(r2, [
+      ['LOCKED', 4],
+      ['DOME', 2],
+      ['SLAB', 2],
+      ['TWINHORN', 1.5],
+      ['HEADLESS', 1],
+    ]),
+    back: wpick(r2, [
+      ['LOCKED', 4],
+      ['STACKS', 2],
+      ['HUMP', 2],
+      ['WINGPACK', 1.5],
+    ]),
+    pauldronAsym: chance(r2, 0.18) ? (chance(r2, 0.5) ? 1 : -1) : 0,
+  };
+  body.ship.topo = {
+    wingPlan: wpick(r2, [
+      ['LOCKED', 4],
+      ['CANARD', 2],
+      ['TRIFIN', 1.5],
+      ['LIFTBODY', 1.5],
+    ]),
+    engines: wpick(r2, [
+      [3, 5],
+      [2, 2],
+      [4, 2],
+    ]),
+    tail: wpick(r2, [
+      ['LOCKED', 5],
+      ['VEE', 2],
+      ['HIGHBOOM', 1.5],
+    ]),
+  };
+
   return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };
 }
 

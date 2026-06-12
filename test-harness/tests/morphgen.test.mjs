@@ -916,7 +916,26 @@ const isRGB = (c) =>
   }
 }
 
-// ── 22. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 22. BOT HEAD TOPOLOGY: every architecture rolls and builds distinct
+// from the locked head; a LOCKED roll is byte-identical to no topo at all
+{
+  const C = makePalette('ALLIANCE');
+  const pose = { m: 1, phase: 0, mov: 0, t: 0 };
+  const bare = JSON.stringify(buildWalker(C, pose));
+  assert(
+    JSON.stringify(buildWalker(C, pose, undefined, { head: 'LOCKED' })) === bare,
+    'head topo: a LOCKED roll is the authored head byte-for-byte',
+  );
+  const seen = new Set();
+  for (let s = 1; s < 300; s++) seen.add(generateMorphSpec(s).body.bot.topo.head);
+  assert(seen.size === 5, 'head topo: all five architectures roll', [...seen].join(','));
+  for (const h of ['DOME', 'SLAB', 'TWINHORN', 'HEADLESS']) {
+    const f = JSON.stringify(buildWalker(C, pose, undefined, { head: h }));
+    assert(f !== bare, `head topo: ${h} builds distinct from LOCKED`);
+  }
+}
+
+// ── 23. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');
