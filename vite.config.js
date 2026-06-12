@@ -36,6 +36,7 @@ export default defineConfig({
         pixelFontSpecimen: resolve(__dirname, 'prototypes/pixel-font-specimen.html'),
         systemSchematic: resolve(__dirname, 'prototypes/system-schematic.html'),
         galaxyOverworld: resolve(__dirname, 'prototypes/galaxy-overworld.html'),
+        figureTuner: resolve(__dirname, 'prototypes/figure-tuner.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
       },
