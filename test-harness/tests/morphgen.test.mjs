@@ -1048,7 +1048,63 @@ const isRGB = (c) =>
   );
 }
 
-// ── 26. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 26. COPLANAR HYGIENE: no topology variant introduces overlapping
+// coplanar face pairs beyond the locked baseline -- the geometric half of
+// the flicker fix (the renderer's quantized stable sort is the other)
+{
+  const C = makePalette('ALLIANCE');
+  const pose = { m: 1, phase: 0.3, mov: 1, t: 2.0 };
+  const census = (f) => {
+    const planes = [];
+    for (const fc of f) {
+      const ex = [0, 1, 2].map(
+        (a) => Math.max(...fc.p.map((p) => p[a])) - Math.min(...fc.p.map((p) => p[a])),
+      );
+      const axis = ex.findIndex((e) => e < 1e-6);
+      if (axis < 0) continue;
+      const oth = [0, 1, 2].filter((a) => a !== axis);
+      planes.push({
+        axis,
+        v: fc.p[0][axis],
+        a: [Math.min(...fc.p.map((p) => p[oth[0]])), Math.max(...fc.p.map((p) => p[oth[0]]))],
+        b: [Math.min(...fc.p.map((p) => p[oth[1]])), Math.max(...fc.p.map((p) => p[oth[1]]))],
+      });
+    }
+    let n = 0;
+    for (let i = 0; i < planes.length; i++)
+      for (let j = i + 1; j < planes.length; j++) {
+        const P = planes[i],
+          Q = planes[j];
+        if (P.axis !== Q.axis || Math.abs(P.v - Q.v) > 0.015) continue;
+        if (
+          Math.min(P.a[1], Q.a[1]) - Math.max(P.a[0], Q.a[0]) > 0.05 &&
+          Math.min(P.b[1], Q.b[1]) - Math.max(P.b[0], Q.b[0]) > 0.05
+        )
+          n++;
+      }
+    return n;
+  };
+  const base = census(buildWalker(C, pose));
+  for (const topo of [
+    { head: 'DOME' },
+    { head: 'SLAB' },
+    { head: 'TWINHORN' },
+    { head: 'HEADLESS' },
+    { back: 'STACKS' },
+    { back: 'HUMP' },
+    { back: 'WINGPACK' },
+    { pauldronAsym: 1 },
+  ]) {
+    const n = census(buildWalker(C, pose, undefined, topo));
+    assert(
+      n <= base + 1,
+      `coplanar hygiene: ${JSON.stringify(topo)} stays at or near the locked baseline`,
+      `${n} vs base ${base}`,
+    );
+  }
+}
+
+// ── 27. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

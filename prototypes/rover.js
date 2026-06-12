@@ -613,9 +613,15 @@ export function renderRoverSprite(buf, faces, C, o) {
       dep += R3[1] * ct + R3[2] * st;
       scr.push([CX + R3[0] * SC, CY + (R3[1] * ct - R3[2] * st) * SC]);
     }
-    draw.push({ dep: dep / f.p.length, style, scr });
+    // QUANTIZED depth + emission-index tiebreak: coplanar faces' float
+    // depths oscillate by noise as the bob and camera move, flipping the
+    // comparator's sign frame to frame -- the pair swaps draw order and
+    // FLICKERS. Quantizing to 1/128 world units groups true ties, and the
+    // emission index picks a consistent winner (later-emitted draws on
+    // top: details over base, the right default). Geometry is untouched.
+    draw.push({ dep: Math.round((dep / f.p.length) * 128), i: draw.length, style, scr });
   }
-  draw.sort((a, b) => a.dep - b.dep);
+  draw.sort((a, b) => a.dep - b.dep || a.i - b.i);
 
   g.clearRect(0, 0, bw, bh);
   g.lineWidth = 0.6;
@@ -1767,7 +1773,7 @@ export function buildWalker(C, pose, dims, topo) {
           -3.27,
           i * 1.5 - 0.42,
           i * 1.5 + 0.42,
-          16.0 + bob + (i === 0 ? 0.7 : 0),
+          15.96 + bob + (i === 0 ? 0.7 : 0),
           16.35 + bob + (i === 0 ? 0.7 : 0),
         ],
         W(0.88, 1.0),
@@ -1811,7 +1817,7 @@ export function buildWalker(C, pose, dims, topo) {
       part(
         [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
         i === 0
-          ? [-3.9, -3.3, -0.3, 0.3, 13.2 + bob, 15.6 + bob]
+          ? [-3.9, -3.3, -0.3, 0.3, 13.16 + bob, 15.6 + bob]
           : [
               -3.8,
               -2.6,
@@ -2765,7 +2771,7 @@ export function buildWalker(C, pose, dims, topo) {
     ); // LIDAR dome -> the eye's proud ring plate
     part(
       [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
-      [-0.45, -0.05, -0.2, 0.2, 16.5 + bob, L(16.7, 17.3, wAnt) + bob],
+      [-0.45, -0.05, -0.2, 0.2, 16.46 + bob, L(16.68, 17.3, wAnt) + bob],
       W(0.62, 0.95),
       C.frameD,
       C.frameD,
@@ -2800,7 +2806,7 @@ export function buildWalker(C, pose, dims, topo) {
     ); // hidden slit -> the FULL-WIDTH visor band
     part(
       [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
-      [-0.2, 1.8, -2.2, 2.2, 15.7 + bob, 16.15 + bob],
+      [-0.2, 1.8, -2.2, 2.2, 15.67 + bob, 16.15 + bob],
       wHead,
       C.frame,
       C.hullB,
@@ -2809,7 +2815,7 @@ export function buildWalker(C, pose, dims, topo) {
     ); // LIDAR dome -> the overhanging cap
     part(
       [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
-      [-0.6, 0.2, 0.9, 1.3, 15.7 + bob, L(15.9, 16.6, wAnt) + bob],
+      [-0.6, 0.2, 0.9, 1.3, 15.74 + bob, L(15.94, 16.6, wAnt) + bob],
       W(0.62, 0.95),
       C.frameD,
       C.frameD,
@@ -2861,14 +2867,14 @@ export function buildWalker(C, pose, dims, topo) {
   } else if (HT === 'HEADLESS') {
     part(
       [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
-      [-0.4, 1.0, -0.9, 0.9, 13.5 + bob, 13.95 + bob],
+      [-0.4, 1.0, -0.9, 0.9, 13.52 + bob, 13.92 + bob],
       wHead,
       C.frameD,
       C.frameD,
     ); // neck post -> a flush collar
     partT(
       [3.8, 7.6, -2.5, 2.5, 4.3, 5.0],
-      [-1.1, 1.3, -1.6, 1.6, 13.4 + bob, 14.6 + bob],
+      [-1.1, 1.3, -1.6, 1.6, 13.43 + bob, 14.62 + bob],
       wHead,
       [0.18, 0.12, 0.2, 0.2],
       [0, 0.06, 0.08, 0.08],
@@ -2879,7 +2885,7 @@ export function buildWalker(C, pose, dims, topo) {
     ); // housing -> the embedded sensor block: the hunch
     part(
       [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
-      [1.2, 1.55, -1.1, 1.1, 13.7 + bob, 14.2 + bob],
+      [1.2, 1.55, -1.1, 1.1, 13.73 + bob, 14.22 + bob],
       wHead,
       C.gunD,
       C.glass,
@@ -2888,7 +2894,7 @@ export function buildWalker(C, pose, dims, topo) {
     ); // hidden slit -> the chest slit eye
     part(
       [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
-      [-0.6, 1.5, -1.7, 1.7, 14.55 + bob, 15.0 + bob],
+      [-0.6, 1.5, -1.7, 1.7, 14.66 + bob, 15.03 + bob],
       wHead,
       C.frame,
       C.hullB,
@@ -2897,7 +2903,7 @@ export function buildWalker(C, pose, dims, topo) {
     ); // LIDAR dome -> the low cowl plate
     part(
       [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
-      [-2.8, -2.4, 1.6, 2.0, 14.4 + bob, L(15.4, 17.6, wAnt) + bob],
+      [-2.8, -2.4, 1.6, 2.0, 14.43 + bob, L(15.43, 17.62, wAnt) + bob],
       W(0.62, 0.95),
       C.frameD,
       C.frameD,
