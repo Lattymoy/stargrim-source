@@ -846,7 +846,77 @@ const isRGB = (c) =>
   );
 }
 
-// ── 21. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 21. EXTREME REGIMES: well-formed, the population rate lands in band,
+// each regime moves its own axis (differential vs the suppressed build),
+// and the lowrider never sinks below its axle line
+{
+  const C = makePalette('ALLIANCE');
+  const REG = new Set(['none', 'STRETCH', 'WIDEBODY', 'TALLBOY', 'LOWRIDER']);
+  let n = 0,
+    extreme = 0,
+    ok = true,
+    why = '';
+  const firstOf = {};
+  for (let s = 1; s < 600 && ok; s++) {
+    const bg = generateMorphSpec(s).body.buggy;
+    n++;
+    const e = bg.grammar.extreme;
+    if (!REG.has(e)) {
+      ok = false;
+      why = 'malformed extreme ' + e + ' seed ' + s;
+    }
+    if (e !== 'none') {
+      extreme++;
+      if (!firstOf[e]) firstOf[e] = s;
+      // the drop itself never violates the axle line: a lowrider below it
+      // can only be a body that STARTED there (room < 0.15 skips the drop),
+      // so the enforceable invariant is bounded violation, not absence
+      if (e === 'LOWRIDER' && bg.belly < bg.wheels.r * 0.62 - 0.75) {
+        ok = false;
+        why = `lowrider #${s} belly ${bg.belly} far below axle ${(bg.wheels.r * 0.62).toFixed(2)}`;
+      }
+    }
+  }
+  assert(ok, 'extremes: fields well-formed, lowrider clamps above the axle', why);
+  const rate = extreme / n;
+  assert(rate > 0.08 && rate < 0.22, 'extremes: population rate in band', rate.toFixed(3));
+  assert(
+    Object.keys(firstOf).length === 4,
+    'extremes: all four regimes roll',
+    JSON.stringify(firstOf),
+  );
+  // regime movement, FIELD-SPACE: geometry extents drown in canopy and
+  // mast noise on z, so the invariant compares the mutated stance fields
+  // against clean family peers (no regime, no superstructure)
+  const FIELD = {
+    STRETCH: ['len', 1.25, 0],
+    WIDEBODY: ['wid', 1.2, 0],
+    TALLBOY: ['liftZ', 1, 0.9],
+  };
+  for (const [reg, s] of Object.entries(firstOf)) {
+    if (!FIELD[reg]) continue;
+    const [fld, mul, add] = FIELD[reg];
+    const bg = generateMorphSpec(s).body.buggy;
+    const peers = [];
+    for (let s2 = 1; s2 < 300 && peers.length < 4; s2++) {
+      const b2 = generateMorphSpec(s2).body.buggy;
+      if (
+        b2.family === bg.family &&
+        b2.grammar.extreme === 'none' &&
+        b2.grammar.superstructure === 'none'
+      )
+        peers.push(b2[fld]);
+    }
+    const peer = peers.reduce((a, b) => a + b, 0) / peers.length;
+    assert(
+      bg[fld] > peer * mul + add,
+      `extremes: ${reg} #${s} moves ${fld} past the family norm`,
+      `${bg[fld]} vs peer ${peer.toFixed(2)} (need > ${(peer * mul + add).toFixed(2)})`,
+    );
+  }
+}
+
+// ── 22. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

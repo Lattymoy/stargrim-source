@@ -650,6 +650,51 @@ export function generateMorphSpec(seed, opts = {}) {
     v: r2(),
   };
 
+  // ── EXTREME REGIMES (no-two-alike stage 6): families own corners, they
+  // don't hover near 1.0. A regime mutates the rolled stance post-hoc --
+  // zero main-stream draws, derived fields kept consistent (track follows
+  // width, belly and crown follow lift, the lowrider clamps above its own
+  // axle line). Append-only fork ordering holds: these draws sit last. ──
+  if (chance(r2, 0.14)) {
+    const home =
+      {
+        LONGHAUL: 'STRETCH',
+        BULLNOSE: 'STRETCH',
+        CRAWLER: 'TALLBOY',
+        MANTIS: 'TALLBOY',
+        SKIFF: 'LOWRIDER',
+        WEDGE: 'LOWRIDER',
+        BRICK: 'WIDEBODY',
+        SCARAB: 'WIDEBODY',
+      }[bg.family] || 'STRETCH';
+    const regime = chance(r2, 0.7)
+      ? home
+      : pick(r2, ['STRETCH', 'WIDEBODY', 'TALLBOY', 'LOWRIDER']);
+    if (regime === 'STRETCH') {
+      bg.len = +(bg.len * rf(r2, 1.32, 1.52)).toFixed(2);
+    } else if (regime === 'WIDEBODY') {
+      const f = rf(r2, 1.28, 1.42);
+      bg.wid = +(bg.wid * f).toFixed(2);
+      bg.wheels.ty = +(bg.wheels.ty * f).toFixed(2);
+    } else if (regime === 'TALLBOY') {
+      const d = +rf(r2, 1.1, 1.7).toFixed(2);
+      bg.liftZ = +(bg.liftZ + d).toFixed(2);
+      bg.belly = +(bg.belly + d).toFixed(2);
+      bg.hgt = +(bg.hgt + d).toFixed(2);
+    } else {
+      // LOWRIDER: drop the stance, never below the axle line, then squash.
+      // Bodies that already sit at the line skip the drop and only squash.
+      const room = bg.belly - bg.wheels.r * 0.62 - 0.2;
+      const d = room < 0.15 ? 0 : +Math.min(room, bg.liftZ * 0.75 + 0.45, 1.3).toFixed(2);
+      bg.liftZ = +(bg.liftZ - d).toFixed(2);
+      bg.belly = +(bg.belly - d).toFixed(2);
+      bg.hgt = +(bg.belly + (bg.hgt - d - bg.belly) * 0.8).toFixed(2);
+    }
+    bg.grammar.extreme = regime;
+  } else {
+    bg.grammar.extreme = 'none';
+  }
+
   return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };
 }
 
