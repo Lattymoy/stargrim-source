@@ -704,7 +704,6 @@ function addKit(E, C, body) {
   }
 }
 
-// ── THE BODY: a complete procedural buggy from the genome ────────────────────
 // per-family loft stations: the silhouette itself, from the genome stance
 function familyStations(body) {
   const L = body.len,
@@ -1010,6 +1009,126 @@ function addExtras(E, C, body, wheelXs) {
   }
 }
 
+// ── OPEN-FRAME construction: the machine's skeleton IS the silhouette.
+// Two chassis rails carry a cropped family-loft cab pod at one end and an
+// exposed powerplant at the other; the negative space between them is the
+// read. The family's cross-section survives in the pod, so a SCARAB open
+// rig still reads SCARAB. ─────────────────────────────────────────────────
+
+// crop the family stations to a span, interpolating the cut planes so the
+// pod keeps the family's silhouette curvature at its edges
+function cropStations(stations, cx0, cx1) {
+  const lerpSt = (a, b, x) => {
+    const t = (x - a[0]) / (b[0] - a[0] || 1e-6);
+    return [x, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+  };
+  const out = [];
+  for (let i = 0; i < stations.length; i++) {
+    const st = stations[i];
+    if (st[0] <= cx1 && st[0] >= cx0) {
+      if (!out.length && st[0] < cx1 && i > 0) out.push(lerpSt(stations[i - 1], st, cx1));
+      out.push(st);
+    } else if (st[0] < cx0) {
+      if (out.length) out.push(lerpSt(stations[i - 1], st, cx0));
+      break;
+    }
+  }
+  if (out.length < 2) {
+    const a = stations[0],
+      b = stations[stations.length - 1];
+    return [lerpSt(a, b, cx1), lerpSt(a, b, cx0)];
+  }
+  return out;
+}
+
+function buildOpenFrame(E, C, body, painter) {
+  const G = body.grammar;
+  const L = body.len,
+    W = body.wid;
+  // a TALL rail web riding the axle line: the skeleton must read between
+  // the wheels and under the perched pod (the fin lesson: presence first)
+  const railBot = body.belly + 0.1,
+    railTop = body.belly + 1.05;
+  const ry = W * 0.45;
+  for (const sgn of [-1, 1])
+    E.box(
+      -L * 0.96,
+      L * 0.96,
+      sgn * (ry - 0.38),
+      sgn * (ry + 0.38),
+      railBot,
+      railTop,
+      C.frame,
+      C.frameD,
+    );
+  for (const fx of [-0.72, -0.28, 0.22, 0.7])
+    E.box(
+      L * fx - 0.3,
+      L * fx + 0.3,
+      -ry + 0.2,
+      ry - 0.2,
+      railBot + 0.12,
+      railTop - 0.12,
+      C.frameD,
+      C.frameD,
+    );
+  // cab pod: the family loft cropped to the cab span and PERCHED on the
+  // rails -- the daylight under the pod line is the open-frame read
+  const span =
+    G.cab === 'FRONT' ? [L * 0.18, L] : G.cab === 'MID' ? [-L * 0.34, L * 0.4] : [-L, -L * 0.14];
+  const lift = railTop - body.belly + 0.18;
+  const pod = cropStations(
+    familyStations(body),
+    Math.min(span[0], span[1]),
+    Math.max(span[0], span[1]),
+  ).map((st) => [st[0], st[1], st[2] + lift, st[3] + lift]);
+  hullLoft(E, pod, body.sect, painter, C.hullT);
+  // cab floor: a thin sill tying the perched pod to the rail line
+  const px0 = Math.min(span[0], span[1]) - 0.1,
+    px1 = Math.max(span[0], span[1]) + 0.1;
+  E.box(px0, px1, -W * 0.5, W * 0.5, railTop - 0.02, railTop + 0.2, C.hullD, C.frameD);
+  // exposed POWERPLANT: hull-channel presence, top glow, upswept stacks
+  const pSgn = G.cab === 'REAR' ? 1 : -1;
+  const e1 = pSgn * L * 0.92,
+    e0 = pSgn * L * 0.34;
+  const ex0 = Math.min(e0, e1),
+    ex1 = Math.max(e0, e1);
+  const eb = railTop + 0.05,
+    et = railTop + 2.7 + body.lift * 0.3;
+  E.box(ex0 + 0.4, ex1 - 0.4, -W * 0.34, W * 0.34, eb, et - 0.6, C.gun, C.gunD); // block
+  E.box(ex0 + 0.8, ex1 - 0.8, -W * 0.4, W * 0.4, et - 0.7, et, C.hullB, C.gunD); // head cover (livery accent)
+  E.box(ex0 + 1.1, ex1 - 1.1, -W * 0.09, W * 0.09, et - 0.05, et + 0.25, C.light, C.light); // TOP glow spine
+  E.box(ex0 + 1.3, ex1 - 1.6, -W * 0.16, W * 0.16, et + 0.2, et + 0.85, C.frameD, C.frameD); // intake
+  // twin upswept exhaust stacks with hot tips
+  const sx = pSgn > 0 ? ex1 - 1.0 : ex0 + 1.0;
+  for (const sgn of [-1, 1]) {
+    E.box(
+      sx - 0.26,
+      sx + 0.26,
+      sgn * (W * 0.34),
+      sgn * (W * 0.34 + 0.5),
+      eb + 0.6,
+      et + 0.6,
+      C.gunD,
+      C.frameD,
+    );
+    E.box(
+      sx - 0.2,
+      sx + 0.2,
+      sgn * (W * 0.34 + 0.05),
+      sgn * (W * 0.34 + 0.45),
+      et + 0.6,
+      et + 0.95,
+      C.light,
+      C.light,
+    );
+  }
+  // radiator face on the engine's outboard end
+  const rx = pSgn > 0 ? ex1 - 0.4 : ex0 + 0.4;
+  E.box(rx - 0.16, rx + 0.16, -W * 0.3, W * 0.3, eb + 0.3, et - 0.9, C.frameD, C.frameD);
+  return { railTop, podSpan: [px0, px1], engineSpan: [ex0, ex1] };
+}
+
 // ── THE BODY: a complete procedural buggy from the genome ────────────────────
 export function buildProcBuggy(C, spec) {
   const body = spec.body && spec.body.buggy;
@@ -1017,19 +1136,24 @@ export function buildProcBuggy(C, spec) {
   if (!body) return faces;
   const E = mkEmitter(faces);
   const painter = makePainter(C, body, body.len);
+  const G = body.grammar || { construction: 'ENCLOSED', cab: 'FRONT', superstructure: 'none' };
+  const open = G.construction === 'OPENFRAME';
+  let frame = null;
+  if (open) frame = buildOpenFrame(E, C, body, painter);
   // hull
-  hullLoft(E, familyStations(body), body.sect, painter, C.hullT);
-  // tucked belly
-  E.box(
-    -body.len * 0.77,
-    body.len * 0.77,
-    -body.wid * 0.62,
-    body.wid * 0.62,
-    body.belly - 0.2,
-    body.belly + 0.7,
-    C.hullD,
-    C.frameD,
-  );
+  if (!open) hullLoft(E, familyStations(body), body.sect, painter, C.hullT);
+  // tucked belly (the open frame's rails replace it)
+  if (!open)
+    E.box(
+      -body.len * 0.77,
+      body.len * 0.77,
+      -body.wid * 0.62,
+      body.wid * 0.62,
+      body.belly - 0.2,
+      body.belly + 0.7,
+      C.hullD,
+      C.frameD,
+    );
   // wheels: count/2 stations spread along the chassis, tagged for suspension
   const W = body.wheels;
   const n2 = W.count / 2;
@@ -1047,23 +1171,63 @@ export function buildProcBuggy(C, spec) {
   }
   // running gear (axles / struts / fender treatment by lift gap)
   addRunningGear(E, C, body, wheelXs);
-  // canopy + kit + bumper + extras + standard fittings
-  addCanopy(E, C, body);
-  addKit(E, C, body);
-  addBumper(E, C, body);
-  addExtras(E, C, body, wheelXs);
-  // glacis headlights
-  const hx = body.len * 0.88;
-  for (const s of [-1, 1])
-    E.box(
-      hx - 0.4,
-      hx + 0.4,
-      s * 1.8 - 0.55,
-      s * 1.8 + 0.55,
-      body.belly + 1.8,
-      body.belly + 2.4,
-      C.light,
-      C.light,
+  if (open) {
+    // open rigs carry a curated fit-out: the pod takes the canopy, the
+    // engine IS the rear feature; wheel- and rail-anchored extras keep.
+    addCanopy(E, C, body);
+    if (G.cab === 'FRONT') addBumper(E, C, body);
+    const keep = body.extras.filter(
+      (k) =>
+        ['mudflaps', 'rockSliders', 'beacon'].includes(k) || (k === 'snorkel' && G.cab === 'FRONT'),
     );
+    addExtras(E, C, { ...body, extras: keep }, wheelXs);
+    // headlights ride the cab end: pod glacis when forward, rail tips otherwise
+    if (G.cab === 'FRONT') {
+      const hx = body.len * 0.88;
+      for (const s of [-1, 1])
+        E.box(
+          hx - 0.4,
+          hx + 0.4,
+          s * 1.8 - 0.55,
+          s * 1.8 + 0.55,
+          body.belly + 1.8,
+          body.belly + 2.4,
+          C.light,
+          C.light,
+        );
+    } else {
+      const hx = body.len * 0.93;
+      for (const s of [-1, 1])
+        E.box(
+          hx - 0.3,
+          hx + 0.3,
+          s * (body.wid * 0.45) - 0.4,
+          s * (body.wid * 0.45) + 0.4,
+          frame.railTop + 0.1,
+          frame.railTop + 0.62,
+          C.light,
+          C.light,
+        );
+    }
+  } else {
+    // canopy + kit + bumper + extras + standard fittings
+    addCanopy(E, C, body);
+    addKit(E, C, body);
+    addBumper(E, C, body);
+    addExtras(E, C, body, wheelXs);
+    // glacis headlights
+    const hx = body.len * 0.88;
+    for (const s of [-1, 1])
+      E.box(
+        hx - 0.4,
+        hx + 0.4,
+        s * 1.8 - 0.55,
+        s * 1.8 + 0.55,
+        body.belly + 1.8,
+        body.belly + 2.4,
+        C.light,
+        C.light,
+      );
+  }
   return faces;
 }

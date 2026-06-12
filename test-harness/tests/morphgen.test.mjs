@@ -601,7 +601,72 @@ const isRGB = (c) =>
   );
 }
 
-// ── 17. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 17. OPEN-FRAME construction: rails span the chassis, the family pod
+// lives in the cab span, the powerplant burns above the rail line, and
+// the wheel/ground contracts hold under the new grammar
+{
+  const C = makePalette('ALLIANCE');
+  let tested = 0;
+  for (let s = 1; s < 400 && tested < 4; s++) {
+    const sp = generateMorphSpec(s);
+    const bg = sp.body.buggy;
+    if (bg.grammar.construction !== 'OPENFRAME') continue;
+    tested++;
+    const f = buildProcBuggy(C, sp);
+    const railBand = [bg.belly + 0.1, bg.belly + 1.05];
+    let railX0 = 1e9,
+      railX1 = -1e9,
+      podHull = 0,
+      glowHi = 0,
+      minZ = 1e9;
+    const tags = new Set();
+    const span =
+      bg.grammar.cab === 'FRONT'
+        ? [bg.len * 0.18, bg.len]
+        : bg.grammar.cab === 'MID'
+          ? [-bg.len * 0.34, bg.len * 0.4]
+          : [-bg.len, -bg.len * 0.14];
+    const sLo = Math.min(span[0], span[1]),
+      sHi = Math.max(span[0], span[1]);
+    for (const fc of f) {
+      if (fc.w != null) tags.add(fc.w);
+      let cx = 0,
+        cz = 0;
+      for (const p of fc.p) {
+        cx += p[0] / fc.p.length;
+        cz += p[2] / fc.p.length;
+        minZ = Math.min(minZ, p[2]);
+      }
+      // rails: VERTEX x-extent of frame-channel faces in the rail band (a
+      // rail is one long box -- centroid spread would read zero)
+      if (
+        (fc.b === C.frame || fc.b === C.frameD) &&
+        cz > railBand[0] - 0.1 &&
+        cz < railBand[1] + 0.1
+      )
+        for (const p of fc.p) {
+          railX0 = Math.min(railX0, p[0]);
+          railX1 = Math.max(railX1, p[0]);
+        }
+      // pod: ANY mass perched above the rail line inside the cab span (the
+      // painter jitters hull colors, so geometry is the honest test)
+      if (fc.w == null && cz > railBand[1] + 0.25 && cx > sLo && cx < sHi) podHull++;
+      if (fc.b === C.light && cz > railBand[1] + 0.5) glowHi++;
+    }
+    assert(
+      railX1 - railX0 > bg.len * 1.4 &&
+        podHull > 20 &&
+        glowHi > 0 &&
+        Math.abs(minZ) < 1e-9 &&
+        tags.size === bg.wheels.count,
+      `open-frame #${s}: rails span, pod in cab span, hot powerplant, grounded, tags`,
+      `rails ${(railX1 - railX0).toFixed(1)}/${(bg.len * 1.4).toFixed(1)} pod ${podHull} glow ${glowHi} minZ ${minZ} tags ${tags.size}/${bg.wheels.count}`,
+    );
+  }
+  assert(tested === 4, 'open-frame: four rigs found and tested', `tested ${tested}`);
+}
+
+// ── 18. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');
