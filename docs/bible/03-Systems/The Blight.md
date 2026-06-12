@@ -4,11 +4,16 @@
 morph fights on procedurally generated surfaces. Pillar-3 adjacent — enemies exist to
 pressure form fluency.
 
-## The body language
+## The body language (v5 redesign, vision-grounded)
 
-Greenish-black chitin shells (two tapered segments: keel + crown), a pale bone ridge, a
-single glowing EYE that carries the kind identity, and bone spikes radiating from the back
-arc. Aggro is readable at a glance: the eye swells and runs hot, the spikes raise, the body
+The Blight is the morph's antithesis: the machine is clean Alliance white + cyan; the
+Blight is void-dark corrupted organism. Violet-black chitin that stays menacing under any
+sun, with THE CORRUPTION as its light: kind-colored veins threading the shell, pulsing,
+heating with aggro and attacks. A vertebral dorsal ridge runs the spine. Every attachment
+grows from a SOCKET (raised chitin boss, corruption-lit rim) -- parts belong to the body.
+Detail per family: horn collar rings, fin rib spines, tendril glow beads, pods on vein
+stalks, tail barbs, wing finger spars, crystal hot cores, maw teeth, plate rims. Dials:
+corruption, ridge, pulse, per-slot curve. Effects: corruption aura + rising motes. Aggro is readable at a glance: the eye swells and runs hot, the spikes raise, the body
 lifts. Locomotion is hover (glowing under-vent) or legged scuttle, with the hopper kinds
 adding a ballistic crouch-spring-squash cycle.
 
