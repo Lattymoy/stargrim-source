@@ -48,6 +48,18 @@ dial set, COPY BLIGHT TUNING contract). The model lives in `prototypes/blight.js
 anchors for renderer effects). Units match the Morpher's world (the bot stands ~20; a
 standard Blight body is ~7-9, hovering ~3 clear).
 
+## The Arena (combat integration, 2026-06-12)
+
+The editor fights with the game's own functions: the arena consumes src/space/combatCore.js
+(the same module surface-view runs), so bench combat equals game combat by construction.
+ENTER ARENA spawns the player bot (rover.js walker, sword or heavy bolt) versus the current
+design as live foes. Kind AI drives the real attack envelope (orbit: lunge/spin at 26;
+shooter: charge/volley/beam at 40; hopper: slam/sting/erupt at 18); telegraphs scale with
+the tempo dial; melee lands by range, charge/volley travel as shots, beam is a sustained
+corridor ray. Stick movement, knockback via bounceInArena, HP pips + player bar, kill
+bursts + respawns. Encounter types v1 = foe count (1/3/5) x formation (ring/line/ambush);
+ZoneRuntime wave encounters are the v2 candidate.
+
 Design flow: Mac tunes in the editor → COPY emits `{ kind, d }` → values bake into
 `BLIGHT_KINDS` as the locked species. Surface combat adoption of `buildBlight` (replacing
 the bench dummies) is the follow-up arc.
