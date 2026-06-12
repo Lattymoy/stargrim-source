@@ -1006,7 +1006,49 @@ const isRGB = (c) =>
   }
 }
 
-// ── 25. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 25. SHIP ENGINES + TAILS: counts and architectures roll and build
+// distinct, the nozzle pose array matches the count, and the singleton
+// ghost is dead (a locked build after a quad truncates back to three)
+{
+  const C = makePalette('ALLIANCE');
+  const pose = { s: 1, t: 3.1, gear: 0, thrust: 1 };
+  const bare = JSON.stringify(buildShip(C, pose));
+  const engs = new Set(),
+    tails = new Set();
+  for (let s = 1; s < 300; s++) {
+    const t2 = generateMorphSpec(s).body.ship.topo;
+    engs.add(t2.engines);
+    tails.add(t2.tail);
+  }
+  assert(
+    engs.size === 3 && tails.size === 3,
+    'engines/tails: all counts + architectures roll',
+    `${[...engs]} | ${[...tails]}`,
+  );
+  for (const n of [2, 4]) {
+    const f = JSON.stringify(buildShip(C, pose, undefined, { engines: n }));
+    assert(f !== bare, `engines: ${n}-count builds distinct`);
+    assert(
+      shipPose.nozzles.length === n,
+      `engines: nozzle pose array carries ${n}`,
+      String(shipPose.nozzles.length),
+    );
+  }
+  for (const tt of ['VEE', 'HIGHBOOM'])
+    assert(
+      JSON.stringify(buildShip(C, pose, undefined, { tail: tt })) !== bare,
+      `tails: ${tt} builds distinct`,
+    );
+  buildShip(C, pose, undefined, { engines: 4 });
+  buildShip(C, pose);
+  assert(
+    shipPose.nozzles.length === 3,
+    'engines: the singleton ghost is dead (locked after quad is three)',
+    String(shipPose.nozzles.length),
+  );
+}
+
+// ── 26. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

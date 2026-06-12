@@ -3148,6 +3148,8 @@ export const shipPose = {
 };
 export function buildShip(C, pose, dims, topo) {
   const WP = (topo && topo.wingPlan) || 'LOCKED'; // wing plan (no-two-alike)
+  const TT = (topo && topo.tail) || 'LOCKED'; // tail architecture
+  const ENG = (topo && topo.engines) || 3; // engine count
   const A = dims ? mkShipFrame(dims) : null;
   const faces = [];
   function face(pts, base, n) {
@@ -3739,33 +3741,90 @@ export function buildShip(C, pose, dims, topo) {
     const wf = LP([8, sy(6), 2.7], [9.5, sy(3.2), 2.4], wWFront);
     wheelP(wf[0], wf[1], wf[2], L(2.7, 1.0, wWFront), L(1.35, 0.5, wWFront), wWFront * 6);
 
-    // CARGO RACK crates -> twin tail fins (rise + cant slightly outward)
-    partT(
-      [-9.0, -7.0, sy(0.2), sy(2.1), 5.18, 6.0],
-      [-14.2, -10.8, sy(1.7), sy(2.6), 4.4, 8.6],
-      wFins,
-      [1.6, 0.25, 0.22, 0.22],
-      [0, 0, 0, 0],
-      C.hullT,
-      C.hullT,
-      C.hullB,
-      C.hullB,
-    ); // fin: sweeps back to a thin tapered tip (sides hold the accent --
-    // hullD blades vanished against the dark at rear-quarter angles)
-    part(
-      [-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8],
-      [-13.4, -11.4, sy(1.9), sy(2.4), 7.8, 8.9],
-      wFins,
-      C.gunD,
-      C.hullD,
-    ); // fin cap
-    part(
-      [-7.9, -7.6, sy(1.45), sy(1.75), 5.62, 5.74],
-      [-12.0, -11.5, sy(1.95), sy(2.35), 8.66, 8.9],
-      wFins,
-      C.light,
-      C.light,
-    ); // fin NAV LIGHT: both fins read at any angle, any palette
+    // CARGO RACK crates -> twin tail fins (rise + cant slightly outward).
+    // TOPOLOGY (no-two-alike): the same three sources per side carry
+    // alternate destinations -- VEE (the pieces step OUTWARD as they rise)
+    // or HIGHBOOM (both sides crowd the centerline into one tall boom).
+    if (TT === 'VEE') {
+      partT(
+        [-9.0, -7.0, sy(0.2), sy(2.1), 5.18, 6.0],
+        [-13.8, -10.8, sy(1.6), sy(2.7), 4.4, 6.7],
+        wFins,
+        [1.1, 0.2, 0.2, 0.2],
+        [0, 0, 0, 0],
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // fin -> the lower V segment
+      part(
+        [-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8],
+        [-13.2, -11.0, sy(2.9), sy(3.9), 6.4, 8.5],
+        wFins,
+        C.gunD,
+        C.hullD,
+      ); // cap -> the upper segment, STEPPED OUTBOARD
+      part(
+        [-7.9, -7.6, sy(1.45), sy(1.75), 5.62, 5.74],
+        [-12.4, -11.6, sy(3.6), sy(4.05), 8.35, 8.62],
+        wFins,
+        C.light,
+        C.light,
+      ); // nav light at the outer tip
+    } else if (TT === 'HIGHBOOM') {
+      partT(
+        [-9.0, -7.0, sy(0.2), sy(2.1), 5.18, 6.0],
+        [-14.0, -11.2, sy(0.22), sy(0.85), 4.4, 9.6],
+        wFins,
+        [1.3, 0.2, 0.15, 0.15],
+        [0, 0, 0, 0],
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // fin -> a boom half: the pair fuses into one tall tail
+      part(
+        [-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8],
+        [-13.3, -11.7, sy(0.28), sy(0.8), 9.4, 10.8],
+        wFins,
+        C.gunD,
+        C.hullD,
+      ); // cap -> the upper boom
+      part(
+        [-7.9, -7.6, sy(1.45), sy(1.75), 5.62, 5.74],
+        [-12.7, -12.0, sy(0.2), sy(0.62), 10.7, 11.05],
+        wFins,
+        C.light,
+        C.light,
+      ); // beacon at the boom head
+    } else {
+      partT(
+        [-9.0, -7.0, sy(0.2), sy(2.1), 5.18, 6.0],
+        [-14.2, -10.8, sy(1.7), sy(2.6), 4.4, 8.6],
+        wFins,
+        [1.6, 0.25, 0.22, 0.22],
+        [0, 0, 0, 0],
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      ); // fin: sweeps back to a thin tapered tip (sides hold the accent --
+      // hullD blades vanished against the dark at rear-quarter angles)
+      part(
+        [-8.6, -7.4, sy(0.5), sy(1.8), 5.3, 5.8],
+        [-13.4, -11.4, sy(1.9), sy(2.4), 7.8, 8.9],
+        wFins,
+        C.gunD,
+        C.hullD,
+      ); // fin cap
+      part(
+        [-7.9, -7.6, sy(1.45), sy(1.75), 5.62, 5.74],
+        [-12.0, -11.5, sy(1.95), sy(2.35), 8.66, 8.9],
+        wFins,
+        C.light,
+        C.light,
+      ); // fin NAV LIGHT: both fins read at any angle, any palette
+    }
   }
   // rack base -> fin root fairing
   part(
@@ -3776,101 +3835,184 @@ export function buildShip(C, pose, dims, topo) {
     C.frameD,
   );
 
-  // ── NOZZLES: the three rear vents unfold aft and open into the main trio ──
+  // ── NOZZLES: the three rear vents unfold aft and open into the main trio.
+  // TOPOLOGY (no-two-alike): the engine COUNT branches -- TWINS (the center
+  // source folds to a flush tail vent between two big bells) or a QUAD ROW
+  // (the center source SPLITS to feed the inner pair). The locked trio with
+  // its flagship two-step main bell stays verbatim. shipPose.nozzles is
+  // rebuilt per count; the editor iterates it generically. ──
   const nozGlow = LC(C.gunD, C.light, Math.min(1, thrust * 1.4));
-  for (let i = -1; i <= 1; i++) {
-    const main = i === 0; // the CENTER is the MAIN BOOSTER: a real two-step bell
-    const ny = i * L(1.6, A ? A.y(2.85) : 2.85, wNoz);
-    if (main) {
-      // housing -> throat -> flared lip: a proper engine bell, dominant at the tail
-      part(
-        [-13.2, -12.6, -0.6, 0.6, 2.5, 3.6],
-        [-15.6, -14.2, -1.5, 1.5, 1.85, 4.6],
-        wNoz,
-        C.gun,
-        C.gunD,
-        C.gunD,
-        C.frameD,
-      ); // housing block
-      if (wNoz > 0.5) {
-        xtaper(
-          A ? A.x(-17.0) : -17.0,
-          A ? A.x(-15.5) : -15.5,
-          A ? A.y(-1.45) : -1.45,
-          A ? A.y(1.45) : 1.45,
-          A ? A.z(2.05) : 2.05,
-          A ? A.z(4.4) : 4.4,
-          [0.1, 0.1, 0.05, 0.05],
-          [-0.1, -0.1, -0.1, -0.1],
-          C.gunD,
-          C.frameD,
-        ); // throat: widening aft
-        xtaper(
-          A ? A.x(-18.1) : -18.1,
-          A ? A.x(-16.9) : -16.9,
-          A ? A.y(-1.55) : -1.55,
-          A ? A.y(1.55) : 1.55,
-          A ? A.z(1.95) : 1.95,
-          A ? A.z(4.5) : 4.5,
-          [-0.4, -0.4, -0.35, -0.35],
-          [0, 0, 0, 0],
-          C.gunD,
-          C.gunD,
-        ); // the bell LIP: a true frustum flare
-        if (A)
-          box(
-            A.x(-18.25),
-            A.x(-17.95),
-            A.y(-1.55),
-            A.y(1.55),
-            A.z(1.95),
-            A.z(4.5),
-            nozGlow,
-            nozGlow,
-          );
-        else box(-18.25, -17.95, -1.55, 1.55, 1.95, 4.5, nozGlow, nozGlow); // the burning throat face
-        // glowing rim ring around the lip under thrust
-        if (thrust > 0.05) {
-          const rim = LC(C.frameD, C.light, Math.min(1, thrust));
-          const rx0 = A ? A.x(-18.2) : -18.2,
-            rx1 = A ? A.x(-17.6) : -17.6,
-            ry = A ? A.y(2.05) : 2.05;
-          box(rx0, rx1, -ry, ry, A ? A.z(1.5) : 1.5, A ? A.z(1.78) : 1.78, rim, rim);
-          box(rx0, rx1, -ry, ry, A ? A.z(4.68) : 4.68, A ? A.z(4.96) : 4.96, rim, rim);
-        }
-      }
-      shipPose.nozzles[1] = [
-        L(-12.9, A ? A.x(-18.4) : -18.4, wNoz),
-        0,
-        L(3.05, A ? A.z(3.2) : 3.2, wNoz),
-      ];
-    } else {
-      // outboard pair: slim auxiliary nozzles flanking the main bell
+  if (ENG === 2) {
+    shipPose.nozzles.length = 0;
+    // the center vent's fold target: a flush tail vent between the twins
+    part(
+      [-13.2, -12.6, -0.6, 0.6, 2.5, 3.6],
+      [-15.3, -14.5, -0.5, 0.5, 2.75, 3.55],
+      wNoz,
+      C.gunD,
+      C.frameD,
+      C.frameD,
+      C.frameD,
+    );
+    for (const i of [-1, 1]) {
+      const ny = i * L(1.6, A ? A.y(3.3) : 3.3, wNoz);
       part(
         [-13.2, -12.6, i * 1.6 - 0.55, i * 1.6 + 0.55, 2.5, 3.6],
-        [-16.0, -14.4, ny - 0.78, ny + 0.78, 2.45, 3.95],
+        [-16.7, -14.3, ny - 1.18, ny + 1.18, 2.2, 4.25],
         wNoz,
         C.gun,
         C.gunD,
         C.gunD,
         C.frameD,
-      );
+      ); // the BIG twin bell
       if (wNoz > 0.5)
         box(
-          A ? A.x(-16.3) : -16.3,
-          A ? A.x(-15.95) : -15.95,
-          ny - 0.55,
-          ny + 0.55,
-          A ? A.z(2.7) : 2.7,
-          A ? A.z(3.7) : 3.7,
+          A ? A.x(-17.05) : -17.05,
+          A ? A.x(-16.65) : -16.65,
+          ny - 0.92,
+          ny + 0.92,
+          A ? A.z(2.5) : 2.5,
+          A ? A.z(3.95) : 3.95,
           nozGlow,
           nozGlow,
         );
-      shipPose.nozzles[i + 1] = [
-        L(-12.9, A ? A.x(-16.5) : -16.5, wNoz),
+      shipPose.nozzles.push([
+        L(-12.9, A ? A.x(-17.2) : -17.2, wNoz),
         ny,
         L(3.05, A ? A.z(3.2) : 3.2, wNoz),
-      ];
+      ]);
+    }
+  } else if (ENG === 4) {
+    shipPose.nozzles.length = 0;
+    for (const q of [-1.5, -0.5, 0.5, 1.5]) {
+      const ny = q * L(1.1, A ? A.y(1.95) : 1.95, wNoz);
+      // inner pair shares the center source (it SPLITS); outers keep theirs
+      const srcY = Math.abs(q) < 1 ? [-0.6, 0.6] : [q * 1.07 - 0.55, q * 1.07 + 0.55];
+      part(
+        [-13.2, -12.6, srcY[0], srcY[1], 2.5, 3.6],
+        [-15.8, -14.4, ny - 0.68, ny + 0.68, 2.5, 3.9],
+        wNoz,
+        C.gun,
+        C.gunD,
+        C.gunD,
+        C.frameD,
+      ); // one of the quad row
+      if (wNoz > 0.5)
+        box(
+          A ? A.x(-16.1) : -16.1,
+          A ? A.x(-15.75) : -15.75,
+          ny - 0.5,
+          ny + 0.5,
+          A ? A.z(2.72) : 2.72,
+          A ? A.z(3.68) : 3.68,
+          nozGlow,
+          nozGlow,
+        );
+      shipPose.nozzles.push([
+        L(-12.9, A ? A.x(-16.3) : -16.3, wNoz),
+        ny,
+        L(3.05, A ? A.z(3.2) : 3.2, wNoz),
+      ]);
+    }
+  } else {
+    // the singleton guard: a prior 2- or 4-engine build leaves nozzles at
+    // the wrong length, and the indexed writes below never truncate -- a
+    // ghost nozzle would keep a stale plume alive in the editor
+    shipPose.nozzles.length = 3;
+    for (let i = -1; i <= 1; i++) {
+      const main = i === 0; // the CENTER is the MAIN BOOSTER: a real two-step bell
+      const ny = i * L(1.6, A ? A.y(2.85) : 2.85, wNoz);
+      if (main) {
+        // housing -> throat -> flared lip: a proper engine bell, dominant at the tail
+        part(
+          [-13.2, -12.6, -0.6, 0.6, 2.5, 3.6],
+          [-15.6, -14.2, -1.5, 1.5, 1.85, 4.6],
+          wNoz,
+          C.gun,
+          C.gunD,
+          C.gunD,
+          C.frameD,
+        ); // housing block
+        if (wNoz > 0.5) {
+          xtaper(
+            A ? A.x(-17.0) : -17.0,
+            A ? A.x(-15.5) : -15.5,
+            A ? A.y(-1.45) : -1.45,
+            A ? A.y(1.45) : 1.45,
+            A ? A.z(2.05) : 2.05,
+            A ? A.z(4.4) : 4.4,
+            [0.1, 0.1, 0.05, 0.05],
+            [-0.1, -0.1, -0.1, -0.1],
+            C.gunD,
+            C.frameD,
+          ); // throat: widening aft
+          xtaper(
+            A ? A.x(-18.1) : -18.1,
+            A ? A.x(-16.9) : -16.9,
+            A ? A.y(-1.55) : -1.55,
+            A ? A.y(1.55) : 1.55,
+            A ? A.z(1.95) : 1.95,
+            A ? A.z(4.5) : 4.5,
+            [-0.4, -0.4, -0.35, -0.35],
+            [0, 0, 0, 0],
+            C.gunD,
+            C.gunD,
+          ); // the bell LIP: a true frustum flare
+          if (A)
+            box(
+              A.x(-18.25),
+              A.x(-17.95),
+              A.y(-1.55),
+              A.y(1.55),
+              A.z(1.95),
+              A.z(4.5),
+              nozGlow,
+              nozGlow,
+            );
+          else box(-18.25, -17.95, -1.55, 1.55, 1.95, 4.5, nozGlow, nozGlow); // the burning throat face
+          // glowing rim ring around the lip under thrust
+          if (thrust > 0.05) {
+            const rim = LC(C.frameD, C.light, Math.min(1, thrust));
+            const rx0 = A ? A.x(-18.2) : -18.2,
+              rx1 = A ? A.x(-17.6) : -17.6,
+              ry = A ? A.y(2.05) : 2.05;
+            box(rx0, rx1, -ry, ry, A ? A.z(1.5) : 1.5, A ? A.z(1.78) : 1.78, rim, rim);
+            box(rx0, rx1, -ry, ry, A ? A.z(4.68) : 4.68, A ? A.z(4.96) : 4.96, rim, rim);
+          }
+        }
+        shipPose.nozzles[1] = [
+          L(-12.9, A ? A.x(-18.4) : -18.4, wNoz),
+          0,
+          L(3.05, A ? A.z(3.2) : 3.2, wNoz),
+        ];
+      } else {
+        // outboard pair: slim auxiliary nozzles flanking the main bell
+        part(
+          [-13.2, -12.6, i * 1.6 - 0.55, i * 1.6 + 0.55, 2.5, 3.6],
+          [-16.0, -14.4, ny - 0.78, ny + 0.78, 2.45, 3.95],
+          wNoz,
+          C.gun,
+          C.gunD,
+          C.gunD,
+          C.frameD,
+        );
+        if (wNoz > 0.5)
+          box(
+            A ? A.x(-16.3) : -16.3,
+            A ? A.x(-15.95) : -15.95,
+            ny - 0.55,
+            ny + 0.55,
+            A ? A.z(2.7) : 2.7,
+            A ? A.z(3.7) : 3.7,
+            nozGlow,
+            nozGlow,
+          );
+        shipPose.nozzles[i + 1] = [
+          L(-12.9, A ? A.x(-16.5) : -16.5, wNoz),
+          ny,
+          L(3.05, A ? A.z(3.2) : 3.2, wNoz),
+        ];
+      }
     }
   }
 
