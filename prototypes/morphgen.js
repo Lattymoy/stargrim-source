@@ -754,40 +754,30 @@ export function generateMorphSpec(seed, opts = {}) {
     ]),
   };
 
-  // ── HULL CLASS (Mac's direction): white with colored accents (the
-  // favorite, biggest weight), darks, greys, and RICH deep color -- never
-  // midtone pastel. Rolled from the append-only fork after every existing
-  // draw: zero main-stream draws, no seed reshuffles. The seed's rolled
-  // hue identity moves INTO the bright accent; the hull goes neutral or
-  // deep. Overwrites the pre-class body channels stashed above. ──
+  // ── BODY PAINT, the continuous model (Mac's direction was a vibe, not
+  // a spec): machines that look DESIGNED. Value first, on a continuum
+  // weighted toward bright and dark; the middle exists but arrives as
+  // NEUTRAL (saturation budget falls toward zero at mid-value, so pastel
+  // cannot happen); whites and blacks may carry a faint hue tint; a rich
+  // full-color body is the occasional tail, not a bucket. The seed's hue
+  // identity lives in the ACCENT, which is always confident. Rolled from
+  // the append-only fork tail -- zero main-stream draws. ──
   {
     const P = C;
     const pp = P._p;
-    const hullClass = wpick(r2, [
-      ['LIGHT', 4],
-      ['DARK', 3],
-      ['GREY', 2],
-      ['RICH', 2],
-    ]);
-    let hull, accent, trim;
-    if (hullClass === 'LIGHT') {
-      hull = hsl(pp.hue, 0.07, 0.85);
-      accent = hsl(pp.accentH, 0.84, 0.55);
-      trim = hsl(pp.trimH, 0.45, 0.2);
-    } else if (hullClass === 'DARK') {
-      hull = hsl(pp.hue, 0.2, rf(r2, 0.15, 0.27));
-      accent = hsl(pp.accentH, 0.88, 0.6);
-      trim = hsl(pp.trimH, 0.25, 0.44);
-    } else if (hullClass === 'GREY') {
-      hull = hsl(pp.hue, 0.05, rf(r2, 0.4, 0.6));
-      accent = hsl(pp.accentH, 0.84, 0.55);
-      trim = hsl(pp.trimH, 0.32, 0.2);
-    } else {
-      // RICH: deep saturated body color -- bright, not washed
-      hull = hsl(pp.hue, rf(r2, 0.4, 0.52), rf(r2, 0.3, 0.42));
-      accent = hsl(pp.accentH, 0.86, 0.62);
-      trim = hsl(pp.trimH, 0.5, 0.2);
-    }
+    const lobe = r2();
+    const V =
+      lobe < 0.52
+        ? 0.9 - Math.pow(r2(), 1.7) * 0.26 // bright lobe: whites down through silvers
+        : lobe < 0.84
+          ? 0.14 + Math.pow(r2(), 1.4) * 0.24 // dark lobe: blacks up through gunmetals
+          : 0.4 + r2() * 0.2; // the middle band -- forced neutral below
+    const dm = Math.min(1, Math.abs(V - 0.5) * 2.2);
+    let bodySat = 0.035 + Math.pow(dm, 1.6) * 0.11;
+    if (chance(r2, 0.15)) bodySat = 0.36 + r2() * 0.22; // the rich tail
+    const hull = hsl(pp.hue, bodySat, V);
+    const accent = hsl(pp.accentH, 0.78 + r2() * 0.14, V > 0.55 ? 0.5 : 0.58);
+    const trim = V > 0.5 ? hsl(pp.trimH, 0.42, 0.2) : hsl(pp.trimH, 0.3, 0.46);
     P.hullT = hull;
     P.bodyT = hull;
     P.hullB = accent;
@@ -795,7 +785,6 @@ export function generateMorphSpec(seed, opts = {}) {
     P.deck = accent;
     P.hullD = trim;
     P.bodyD = trim;
-    P.hullClass = hullClass;
   }
 
   return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };
