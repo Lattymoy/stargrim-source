@@ -666,7 +666,65 @@ const isRGB = (c) =>
   assert(tested === 4, 'open-frame: four rigs found and tested', `tested ${tested}`);
 }
 
-// ── 18. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 18. CAB POSITIONS: the canopy cluster tracks the cab grammar (glass
+// centroid orders FRONT > MID > REAR on enclosed bodies) and on open rigs
+// the canopy sits ON the pod span -- never floating over the open frame
+{
+  const C = makePalette('ALLIANCE');
+  const glassX = (sp) => {
+    const f = buildProcBuggy(C, sp);
+    let gx = 0,
+      n = 0;
+    for (const fc of f)
+      if (fc.b === C.glass)
+        for (const p of fc.p) {
+          gx += p[0];
+          n++;
+        }
+    return n ? gx / n : null;
+  };
+  const found = { FRONT: null, MID: null, REAR: null };
+  let openChecked = 0,
+    ok = true,
+    why = '';
+  for (let s = 1; s < 600; s++) {
+    const sp = generateMorphSpec(s);
+    const bg = sp.body.buggy;
+    if (bg.canopy === 'NONE') continue;
+    if (bg.grammar.construction === 'ENCLOSED' && found[bg.grammar.cab] == null) {
+      const gx = glassX(sp);
+      if (gx != null) found[bg.grammar.cab] = { gx, L: bg.len };
+    } else if (bg.grammar.construction === 'OPENFRAME' && openChecked < 3) {
+      const gx = glassX(sp);
+      if (gx == null) continue;
+      openChecked++;
+      const span =
+        bg.grammar.cab === 'FRONT'
+          ? [bg.len * 0.18, bg.len]
+          : bg.grammar.cab === 'MID'
+            ? [-bg.len * 0.34, bg.len * 0.4]
+            : [-bg.len, -bg.len * 0.14];
+      if (!(gx > Math.min(...span) - 0.6 && gx < Math.max(...span) + 0.6)) {
+        ok = false;
+        why = `open #${s} canopy ${gx.toFixed(1)} outside pod ${span.map((v) => v.toFixed(1))}`;
+      }
+    }
+    if (found.FRONT && found.MID && found.REAR && openChecked >= 3) break;
+  }
+  assert(ok, 'cab: open-rig canopies sit on the pod span', why);
+  assert(
+    found.FRONT && found.MID && found.REAR && openChecked >= 3,
+    'cab: all three enclosed positions + three open rigs found',
+    JSON.stringify({ found: Object.keys(found).filter((k) => found[k]), openChecked }),
+  );
+  assert(
+    found.FRONT.gx > found.MID.gx && found.MID.gx > found.REAR.gx,
+    'cab: enclosed canopy centroid orders FRONT > MID > REAR',
+    `${found.FRONT.gx.toFixed(1)} / ${found.MID.gx.toFixed(1)} / ${found.REAR.gx.toFixed(1)}`,
+  );
+}
+
+// ── 19. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

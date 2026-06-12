@@ -589,12 +589,15 @@ function makePainter(C, body, len) {
 }
 
 // per-family loft stations: the silhouette itself, from the genome stance
-function addCanopy(E, C, body) {
-  const H = body.hgt,
-    L = body.len;
+function addCanopy(E, C, body, dx = 0, topAt = null) {
+  // cab-position support: dx shifts the whole canopy cluster; topAt seats
+  // it on the LOCAL hull line (a rear cab on a tapered tail sits low).
+  // dx 0 with no topAt is the authored path, byte-for-byte.
+  const L = body.len;
+  const H = topAt ? topAt(L * 0.3 + dx) : body.hgt;
   if (body.canopy === 'NONE') {
     // open frame: rollcage hoops
-    for (const x of [L * 0.25, -L * 0.05])
+    for (const x of [L * 0.25 + dx, -L * 0.05 + dx])
       for (const s of [-1, 1])
         E.box(
           x - 0.2,
@@ -606,13 +609,31 @@ function addCanopy(E, C, body) {
           C.frame,
           C.frameD,
         );
-    E.box(L * 0.25 - 0.2, L * 0.25 + 0.2, -1.9, 1.9, H + 1.3, H + 1.55, C.frame, C.frameD);
-    E.box(-L * 0.05 - 0.2, -L * 0.05 + 0.2, -1.9, 1.9, H + 1.3, H + 1.55, C.frame, C.frameD);
+    E.box(
+      L * 0.25 + dx - 0.2,
+      L * 0.25 + dx + 0.2,
+      -1.9,
+      1.9,
+      H + 1.3,
+      H + 1.55,
+      C.frame,
+      C.frameD,
+    );
+    E.box(
+      -L * 0.05 + dx - 0.2,
+      -L * 0.05 + dx + 0.2,
+      -1.9,
+      1.9,
+      H + 1.3,
+      H + 1.55,
+      C.frame,
+      C.frameD,
+    );
     return;
   }
   if (body.canopy === 'VISOR') {
-    const x0 = L * 0.18,
-      x1 = L * 0.52;
+    const x0 = L * 0.18 + dx,
+      x1 = L * 0.52 + dx;
     E.quadN(
       [x1, -1.8, H - 0.5],
       [x1, 1.8, H - 0.5],
@@ -624,7 +645,7 @@ function addCanopy(E, C, body) {
     E.box(x0 - 0.9, x0, -1.5, 1.5, H - 0.3, H + 1.15, C.hullD, C.frameD);
     return;
   }
-  const pods = body.canopy === 'TANDEM' ? [L * 0.34, -L * 0.02] : [L * 0.22];
+  const pods = body.canopy === 'TANDEM' ? [L * 0.34 + dx, -L * 0.02 + dx] : [L * 0.22 + dx];
   for (const px of pods) {
     const r0 = 1.7;
     E.box(px - r0, px + r0, -r0 * 0.82, r0 * 0.82, H - 0.3, H + 0.45, C.frameD, C.frameD);
@@ -1015,6 +1036,20 @@ function addExtras(E, C, body, wheelXs) {
 // read. The family's cross-section survives in the pod, so a SCARAB open
 // rig still reads SCARAB. ─────────────────────────────────────────────────
 
+// interpolate the hull's TOP line (z1) at any x along the stations: shifted
+// canopies must SEAT on the local hull, not float at the global crown
+function stationTopAt(stations, x) {
+  for (let i = 0; i < stations.length - 1; i++) {
+    const a = stations[i],
+      b = stations[i + 1];
+    if ((x <= a[0] && x >= b[0]) || (x >= a[0] && x <= b[0])) {
+      const t = (x - a[0]) / (b[0] - a[0] || 1e-6);
+      return a[3] + (b[3] - a[3]) * t;
+    }
+  }
+  return stations[x > stations[0][0] ? 0 : stations.length - 1][3];
+}
+
 // crop the family stations to a span, interpolating the cut planes so the
 // pod keeps the family's silhouette curvature at its edges
 function cropStations(stations, cx0, cx1) {
@@ -1171,10 +1206,27 @@ export function buildProcBuggy(C, spec) {
   }
   // running gear (axles / struts / fender treatment by lift gap)
   addRunningGear(E, C, body, wheelXs);
+  // cab-position wiring: the canopy cluster targets the cab zone and seats
+  // on the LOCAL hull (or the perched pod) -- a fixed anchor floats the
+  // moment the cab moves
+  const fam = familyStations(body);
+  const cabDX = open
+    ? G.cab === 'MID'
+      ? -body.len * 0.27
+      : G.cab === 'REAR'
+        ? -body.len * 0.87
+        : 0
+    : G.cab === 'MID'
+      ? -body.len * 0.24
+      : G.cab === 'REAR'
+        ? -body.len * 0.55
+        : 0;
+  const perch = open ? frame.railTop - body.belly + 0.18 : 0;
+  const cabTop = cabDX || open ? (x) => stationTopAt(fam, x) + perch : null;
   if (open) {
     // open rigs carry a curated fit-out: the pod takes the canopy, the
     // engine IS the rear feature; wheel- and rail-anchored extras keep.
-    addCanopy(E, C, body);
+    addCanopy(E, C, body, cabDX, cabTop);
     if (G.cab === 'FRONT') addBumper(E, C, body);
     const keep = body.extras.filter(
       (k) =>
@@ -1211,8 +1263,23 @@ export function buildProcBuggy(C, spec) {
     }
   } else {
     // canopy + kit + bumper + extras + standard fittings
-    addCanopy(E, C, body);
-    addKit(E, C, body);
+    addCanopy(E, C, body, cabDX, cabTop);
+    if (G.cab === 'REAR') {
+      // the deck swaps ends: kit mass mirrors to the bow (a true mirror --
+      // x negated, winding reversed, normal x flipped -- so lighting holds)
+      const sub = [];
+      addKit(mkEmitter(sub), C, body);
+      for (const fc of sub) {
+        fc.p = fc.p
+          .slice()
+          .reverse()
+          .map((p) => [-p[0], p[1], p[2]]);
+        fc.n = [-fc.n[0], fc.n[1], fc.n[2]];
+        faces.push(fc);
+      }
+    } else {
+      addKit(E, C, body);
+    }
     addBumper(E, C, body);
     addExtras(E, C, body, wheelXs);
     // glacis headlights
