@@ -147,6 +147,46 @@ export function buildFigure(P, opt = {}) {
     pushFace([c[3], c[7], c[6], c[2]], side, rn([0, 1, 0]));
     pushFace([c[0], c[1], c[5], c[4]], side, rn([0, -1, 0]));
   }
+  // z-tapered box: a top rectangle (half-width hwT, depth [yt0,yt1]) lofted
+  // to a bottom rectangle (hwB, [yb0,yb1]) between z0..z1, with yaw+offset
+  // like boxT. The four side faces are SLANTED -> a real angled taper (the
+  // lower torso narrowing into the waist), not a vertical step. Side normals
+  // are computed from the slant so culling/shading hold.
+  function taperT(hwT, hwB, yt0, yt1, yb0, yb1, z0, z1, yaw, ox, oy, oz, top, side, bot) {
+    bot = bot || side;
+    const cy = Math.cos(yaw || 0),
+      sy = Math.sin(yaw || 0);
+    const tf = (x, y, zz) => [
+      x * cy - y * sy + (ox || 0),
+      x * sy + y * cy + (oy || 0),
+      zz + (oz || 0),
+    ];
+    const rn = (n) => {
+      const v = [n[0] * cy - n[1] * sy, n[0] * sy + n[1] * cy, n[2]];
+      const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
+      return [v[0] / l, v[1] / l, v[2] / l];
+    };
+    // 0..3 bottom (z0), 4..7 top (z1)
+    const c = [
+      tf(-hwB, yb0, z0),
+      tf(hwB, yb0, z0),
+      tf(hwB, yb1, z0),
+      tf(-hwB, yb1, z0),
+      tf(-hwT, yt0, z1),
+      tf(hwT, yt0, z1),
+      tf(hwT, yt1, z1),
+      tf(-hwT, yt1, z1),
+    ];
+    const dz = z1 - z0;
+    pushFace([c[4], c[5], c[6], c[7]], top, rn([0, 0, 1]));
+    pushFace([c[3], c[2], c[1], c[0]], bot, rn([0, 0, -1]));
+    // +x: outward+slant (narrowing up -> normal tilts up). -x mirrors.
+    pushFace([c[1], c[2], c[6], c[5]], side, rn([dz, 0, hwB - hwT]));
+    pushFace([c[0], c[4], c[7], c[3]], side, rn([-dz, 0, hwB - hwT]));
+    // +y / -y: slant from depth taper
+    pushFace([c[3], c[7], c[6], c[2]], side, rn([0, dz, yb1 - yt1]));
+    pushFace([c[0], c[1], c[5], c[4]], side, rn([0, -dz, yt0 - yb0]));
+  }
   // oriented cuboid between joints a->b, half-width hw (lateral) x half-thick
   // ht (front/back), via an orthonormal limb frame. Normals are the frame
   // axes themselves -> always outward.
@@ -260,26 +300,31 @@ export function buildFigure(P, opt = {}) {
     P.suit,
   );
 
-  // ── TORSO: one broad gear mass; waist follows the hips, chest the
-  // shoulders, so the counter-twist reads through the body. ──
+  // ── TORSO: broad chest, an ANGLED abdomen that narrows down into a
+  // pinched waist, then the hips flare back out -- the V-taper reads in the
+  // front silhouette (Mac's call). Depth narrows too so the side eases in. ──
   const chestD = 1.05 * D.chestD;
-  boxT(
-    -1.62,
-    1.62,
-    -0.86,
-    0.92,
-    z(8.3),
-    z(9.7),
-    hipYaw * 0.5,
+  // waist: the pinch (narrowest band), short
+  boxT(-1.3, 1.3, -0.78, 0.82, z(8.2), z(9.0), hipYaw * 0.5, sway, 0, ub, P.suit, P.suitD, P.suit); // waist
+  // abdomen: tapered loft from the chest width DOWN to the waist -> the angle
+  taperT(
+    1.66,
+    1.32,
+    -0.92,
+    chestD,
+    -0.8,
+    0.84,
+    z(8.9),
+    z(11.6),
+    shYaw * 0.55,
     sway,
     0,
     ub,
+    P.gear,
     P.suit,
-    P.suitD,
     P.suit,
-  ); // waist
-  boxT(-1.7, 1.7, -0.92, chestD, z(9.5), z(11.7), shYaw * 0.6, sway, 0, ub, P.gear, P.suit, P.suit); // mid torso
-  boxT(-1.72, 1.72, -0.94, chestD, z(11.5), z(13.1), shYaw, sway, 0, ub, P.gear, P.suit, P.suit); // upper chest
+  ); // lower torso -> waist
+  boxT(-1.72, 1.72, -0.94, chestD, z(11.4), z(13.1), shYaw, sway, 0, ub, P.gear, P.suit, P.suit); // upper chest
 
   // ── SHOULDER YOKE: deltoid cap (= arm outer, no shelf) + traps. ──
   boxT(-2.16, 2.16, -0.86, 0.9, z(12.6), z(13.25), shYaw, sway, 0, ub, P.suit, P.suit, P.suit);
