@@ -378,14 +378,14 @@
         const xb0=nx+Math.cos(a0)*nr, zb0=nz+Math.sin(a0)*nr;
         const xb1=nx+Math.cos(a1)*nr, zb1=nz+Math.sin(a1)*nr;
         F([[xa0,-146,za0],[xa1,-146,za1],[xb1,-152,zb1],[xb0,-152,zb0]],
-          [Math.cos((a0+a1)/2)*0.6,-0.8,Math.sin((a0+a1)/2)*0.6], EGLOW, 1);
+          [Math.cos((a0+a1)/2)*0.6,-0.8,Math.sin((a0+a1)/2)*0.6], EGLOW, 0);
       }
       for (let s=0;s<segs;s++) {
         const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
         F([[nx,-151.4,nz],
            [nx+Math.cos(a0)*nr*0.92,-151.4,nz+Math.sin(a0)*nr*0.92],
            [nx+Math.cos(a1)*nr*0.92,-151.4,nz+Math.sin(a1)*nr*0.92]],
-          [0,-1,0], EGLOW, 1);
+          [0,-1,0], BAYDK, 0);
       }
     }
     // cross-brace gantry between the big bells
@@ -503,62 +503,6 @@
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // BOOSTER PLUMES — per-frame emissive geometry off the four bells.
-    // Two states eased by burnT: IDLE (short pilot flame, heavy flicker)
-    // and BURN (long plume, steadier, shock diamonds). Each plume is a pair
-    // of perpendicular cross-quads (one always survives the backface cull
-    // at any yaw/pitch) in two layers: sheath + core, colored straight off
-    // the live eglow ramp so the booster color genome drives the fire.
-    // ════════════════════════════════════════════════════════════════════════
-
-    function buildPlumes(t, burnT) {
-      const out = [];
-      const Y0 = -152.2;
-      const Pe = curPaint.eglow;
-      for (let i = 0; i < NOZ.length; i++) {
-        const [nx, nz, nr] = NOZ[i];
-        const ph = i * 2.13;
-        // composite-sine flicker: 0..1, fast + irregular, per-nozzle phase
-        const fl = 0.5 + 0.5 * Math.sin(t * 11 + ph) * Math.sin(t * 6.3 + ph * 1.7);
-        const idleL = 1.1 * (0.55 + 0.7 * fl);   // idle: short, breathing hard
-        const burnL = 5.2 * (0.88 + 0.24 * fl);  // burn: long, steadier
-        const L  = nr * ((1 - burnT) * idleL + burnT * burnL);
-        const W  = nr * 0.72;
-        const Wt = W * 0.08;
-        const y1 = Y0 - L;
-        const sheath = lerpRGB(Pe[1], Pe[2], fl);
-        const core   = lerpRGB(Pe[3], Pe[4], 0.3 + 0.7 * fl);
-        const Q = (p, n, col) => out.push({ p, n, flat: col, emit: 1 });
-        // sheath cross
-        Q([[nx-W,Y0,nz],[nx+W,Y0,nz],[nx+Wt,y1,nz],[nx-Wt,y1,nz]], [0,0,1], sheath);
-        Q([[nx,Y0,nz-W],[nx,Y0,nz+W],[nx,y1,nz+Wt],[nx,y1,nz-Wt]], [1,0,0], sheath);
-        // core cross (shorter, brighter, drawn after = on top at equal depth)
-        const Wc = W * 0.5, Wct = Wc * 0.1, yc = Y0 - L * 0.82;
-        Q([[nx-Wc,Y0,nz],[nx+Wc,Y0,nz],[nx+Wct,yc,nz],[nx-Wct,yc,nz]], [0,0,1], core);
-        Q([[nx,Y0,nz-Wc],[nx,Y0,nz+Wc],[nx,yc,nz+Wct],[nx,yc,nz-Wct]], [1,0,0], core);
-        // shock diamonds, burn only
-        if (burnT > 0.25) {
-          for (const fr of [0.34, 0.62]) {
-            const yd = Y0 - L * fr, dl = nr * 0.5, dw = W * 0.55 * (1 - fr * 0.7);
-            const dc = lerpRGB(Pe[4], [255,255,255], 0.25 * burnT);
-            Q([[nx-dw,yd,nz],[nx,yd-dl,nz],[nx+dw,yd,nz],[nx,yd+dl*0.6,nz]], [0,0,1], dc);
-            Q([[nx,yd,nz-dw],[nx,yd-dl,nz],[nx,yd,nz+dw],[nx,yd+dl*0.6,nz]], [1,0,0], dc);
-          }
-        }
-        // bell-mouth pulse: a glow fan breathing with the flicker
-        const pr = nr * 0.88 * (0.78 + 0.34 * fl);
-        const pc = lerpRGB(Pe[3], Pe[4], fl);
-        for (let s = 0; s < 8; s++) {
-          const a0 = (s/8)*Math.PI*2, a1 = ((s+1)/8)*Math.PI*2;
-          Q([[nx, Y0+0.6, nz],
-             [nx+Math.cos(a0)*pr, Y0+0.6, nz+Math.sin(a0)*pr],
-             [nx+Math.cos(a1)*pr, Y0+0.6, nz+Math.sin(a1)*pr]], [0,-1,0], pc);
-        }
-      }
-      return out;
-    }
-
-    // ════════════════════════════════════════════════════════════════════════
     // RENDERER (rover.js pipeline)
     // ════════════════════════════════════════════════════════════════════════
     const TILT = 0.92;
@@ -612,7 +556,7 @@
       }
     }
 
-    function renderVessel(cam, plumes) {
+    function renderVessel(cam, tSec, burnT) {
       const cy = Math.cos(cam.yawRad), sy = Math.sin(cam.yawRad);
       const cp = Math.cos(cam.pitchRad), sp = Math.sin(cam.pitchRad);
       const ct = Math.cos(TILT), stilt = Math.sin(TILT);
@@ -628,18 +572,13 @@
       };
       const CX = BW/2, CYs = BH*0.52;
       const draw = [];
-      const all = plumes && plumes.length ? faces.concat(plumes) : faces;
-      for (const f of all) {
+      for (const f of faces) {
         const N = rot(f.n[0], f.n[1], f.n[2]);
         if (N[1]*ct + N[2]*stilt < -0.04) continue;
-        let cA;
-        if (f.flat) cA = f.flat; // plume: emissive flat color, no lighting
-        else {
-          const lit = Math.max(0, N[0]*sun[0] + N[1]*sun[1] + N[2]*sun[2]);
-          const t = Math.min(1, lit + (f.emit ? 0.55 : 0));
-          const idx = Math.floor(t * (BANDS-1));
-          cA = rampColor(f.b, idx/(BANDS-1));
-        }
+        const lit = Math.max(0, N[0]*sun[0] + N[1]*sun[1] + N[2]*sun[2]);
+        const t = Math.min(1, lit + (f.emit ? 0.55 : 0));
+        const idx = Math.floor(t * (BANDS-1));
+        const cA = rampColor(f.b, idx/(BANDS-1));
         let dep = 0;
         const scr = [];
         for (const p of f.p) {
@@ -719,6 +658,76 @@
         else { a[k]=DKe[0]; a[k+1]=DKe[1]; a[k+2]=DKe[2]; }
       }
       bctx.putImageData(id,0,0);
+      // ── BOOSTER PLUMES: the locked aft-burn language (the morpher editor's
+      // nozzle streaks, ported 1:1) — additive radial-gradient blobs chained
+      // along the exhaust axis, white-hot core to cool tail off the LIVE
+      // eglow ramp, MIRROR-stack per-frame flicker, 'lighter' compositing.
+      // Drawn into the half-res buffer so the glow pixels stay chunky after
+      // the blit. Alpha fades with exhaust facing so the chain never paints
+      // over the hull when the stern points away from the camera. ──
+      {
+        const Pe = curPaint.eglow;
+        const c0 = Pe[4].join(','), c1 = Pe[3].join(','),
+              c2 = Pe[2].join(','), c3 = Pe[1].join(',');
+        const Re = rot(0, -1, 0); // exhaust axis through the body pose
+        let edx = Re[0], edy = Re[1]*ct - Re[2]*stilt;
+        const em = Math.hypot(edx, edy);
+        // + = exhaust toward the viewer (matches the cull convention:
+        // positive transformed-normal depth faces the camera) -> plume fully
+        // visible; negative = nose-on, plume hidden behind the hull.
+        const facing = Re[1]*ct + Re[2]*stilt;
+        // full strength from toward-viewer through side-on; fades only as the
+        // view goes nose-on (facing < -0.15, fully hidden by -0.7)
+        const vis = Math.max(0, Math.min(1, (facing + 0.7) / 0.55));
+        if (vis > 0.02 && em > 1e-4) {
+          // raw projected axis (not normalized): offsets foreshorten
+          // naturally as the exhaust turns into the screen
+          bctx.save();
+          bctx.globalCompositeOperation = 'lighter';
+          const slowPulse = 0.5 + 0.5*Math.sin(tSec*2.1);
+          const tt = (0.38 + 0.3*slowPulse) * (1-burnT) + burnT; // idle breath -> full burn
+          // MIRROR-stack geometry: blob offsets in spacing units that exceed
+          // the blob radii (0.3 / 1.4 / 2.8 / 4.4 ...), radii swelling then
+          // tapering (0.55 / 1.0 / 0.8 / ...) — the separation is what makes
+          // the chain read as a comet streak instead of a saturated ball.
+          const STACK = [
+            [0.3, 0.55, 0.90, c0],
+            [1.1, 1.00, 0.75, c1],
+            [2.0, 0.92, 0.62, c1],
+            [3.0, 0.82, 0.50, c2],
+            [4.1, 0.70, 0.39, c2],
+            [5.3, 0.58, 0.30, c3],
+            [6.6, 0.47, 0.22, c3],
+            [8.0, 0.38, 0.16, c3],
+            [9.5, 0.30, 0.11, c3],
+          ];
+          const nBlobs = burnT > 0.3 ? 9 : 4;
+          for (let i = 0; i < NOZ.length; i++) {
+            const [nx, nz, nr] = NOZ[i];
+            const R = rot(nx, -152.2, nz);
+            const bx = CX + R[0]*cam.scale;
+            const by = CYs + (R[1]*ct - R[2]*stilt)*cam.scale;
+            const flick = 1 - 0.15 + Math.random()*0.3; // MIRROR flame stack
+            const U = nr*cam.scale * ((1-burnT)*0.34 + burnT*0.78) * flick; // spacing unit
+            const W = nr*cam.scale * (0.62 + 0.42*burnT);                   // blob size base
+            for (let s = 0; s < nBlobs; s++) {
+              const [off, rad, a, col] = STACK[s];
+              const gx = bx + edx*off*U, gy = by + edy*off*U;
+              const r2 = Math.max(1.2, rad*W);
+              const al = a*tt*vis;
+              if (al <= 0.012) continue;
+              const g = bctx.createRadialGradient(gx, gy, 0, gx, gy, r2);
+              g.addColorStop(0, 'rgba('+col+','+al.toFixed(3)+')');
+              g.addColorStop(1, 'rgba('+col+',0)');
+              bctx.fillStyle = g;
+              bctx.beginPath();
+              bctx.arc(gx, gy, r2, 0, 6.283);
+              bctx.fill();
+            }
+          }
+          bctx.restore();
+        }
+      }
       ctx.clearRect(0,0,canvas.width,canvas.height);
       ctx.drawImage(buf, 0,0,BW,BH, 0,0,BW*RS,BH*RS);
     }
@@ -745,7 +754,7 @@
       lastT = now;
       burnT += ((st.burn ? 1 : 0) - burnT) * Math.min(1, dt * 5); // eased throttle
       drawBackground();
-      renderVessel(cam, buildPlumes(now, burnT));
+      renderVessel(cam, now, burnT);
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
