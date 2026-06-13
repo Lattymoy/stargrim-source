@@ -207,8 +207,7 @@ export class FlightScene extends Scene {
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
-    const ORBIT_SIDE_HEADING = Math.PI / 2;
-    let viewPitch = 0.26; // orbit camera pitch (0 = level side-on, higher = look down on deck); live-tunable via slider
+    let orbitHeading = Math.PI / 2; // ship's rotation in orbit (side-on); live-tunable via slider
     // the ship's fixed on-screen orientation (a flattering 3/4). The world
     // camera rotates around it via viewYaw; the ship itself does not spin.
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
@@ -1614,9 +1613,9 @@ export class FlightScene extends Scene {
             // when flying. S.angle eases in both, so transitions never snap.
             // + viewYaw so the ship rotates WITH the world when you drag the
             // camera (stays fixed relative to its surroundings — decoupled).
-            headingRad: ORBIT_SIDE_HEADING + viewYaw,
+            headingRad: orbitHeading + viewYaw,
             yawRad: 0,
-            pitchRad: viewPitch, // orbit camera pitch — adjustable via the slider
+            pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
             sunAngleDeg: 50,
             cx: sx,
@@ -2253,10 +2252,10 @@ export class FlightScene extends Scene {
     }
 
     self._fns = {
-      setViewPitch: (v) => {
-        viewPitch = v;
+      setOrbitHeading: (v) => {
+        orbitHeading = v;
       },
-      getViewPitch: () => viewPitch,
+      getOrbitHeading: () => orbitHeading,
       pointerDownLogic,
       pointerMoveLogic,
       pointerUpLogic,
@@ -2493,8 +2492,8 @@ export class FlightScene extends Scene {
       b.textContent = m === 'duel' ? 'DUEL' : 'LANE';
     });
     this._btn.switch = mk('SWITCH', true, () => f.switchTarget());
-    // PITCH slider — live-tune the orbit camera pitch (0 = flat side-on,
-    // higher = look down on the deck). Mac dials it himself.
+    // ROTATE slider — live-tune the ship's rotation in orbit. Mac dials the
+    // orbit angle himself (full turn).
     const pitchWrap = document.createElement('div');
     pitchWrap.id = 'flight-pitch';
     const pitchLabel = document.createElement('span');
@@ -2502,15 +2501,15 @@ export class FlightScene extends Scene {
     const slider = document.createElement('input');
     slider.type = 'range';
     slider.min = '0';
-    slider.max = '1.2';
+    slider.max = '6.28';
     slider.step = '0.02';
-    slider.value = String(f.getViewPitch ? f.getViewPitch() : 0.26);
-    const fmt = (v) => `PITCH ${Number(v).toFixed(2)}`;
+    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : Math.PI / 2);
+    const fmt = (v) => `ROTATE ${Number(v).toFixed(2)}`;
     pitchLabel.textContent = fmt(slider.value);
     slider.addEventListener('input', (e) => {
       e.stopPropagation();
       const v = parseFloat(slider.value);
-      if (f.setViewPitch) f.setViewPitch(v);
+      if (f.setOrbitHeading) f.setOrbitHeading(v);
       pitchLabel.textContent = fmt(v);
     });
     // stop drags on the slider from rotating the camera
