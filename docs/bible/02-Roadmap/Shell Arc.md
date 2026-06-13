@@ -272,7 +272,7 @@ drawMap(); } else { step(dt); updateHud(); render(); }` → `update(dt)` runs
     was the deferred combat-mode button) — **2b must restore it to `let`**. (2) the real
     FlightScene has NO map-return yet (placeholder tap-to-return gone; stargate→map warp
     is 2c) — runtime loop is map→flight one-way until **2c** closes it.
-- **Phase 3 — migrate ground combat.** Port combat into a surface scene module.
+- **Phase 3 — migrate ground combat.** Port combat into a surface scene module. _(The resulting on-foot `surfaceScene` was later DELETED in the [[Surface Integration Arc]], 2026-06-13; the surface is being rebuilt as the morph/rover traversal.)_
   orbit→LAND becomes an in-memory scene swap (no reload); TAKE OFF returns to flight in
   the same runtime, ship/crew state intact on `game`. Verify against the standalone
   combat prototype.
@@ -321,7 +321,7 @@ verify green, byte-check shared renderers unchanged.
 
 ## Known gaps (logged from the 2026-06-02 audit)
 
-- **Player appearance isn't persisted; surface depends on stargaze running first.**
+- **Player appearance isn't persisted; surface depends on stargaze running first.** _(SUPERSEDED 2026-06-13: the on-foot `surfaceScene` was deleted in the [[Surface Integration Arc]]; this gap is moot — the surface is being rebuilt as the morph traversal, which derives the look at enter from the deployed starfarer.)_
   The new-game pick (StargazeScene) sets the player's look by mutating the rig's
   live palette once (`setPalette(appearanceFor(chosen))`); `surfaceScene` reads
   that live palette. Nothing stores the look on `game.crew`. So (a) a page reload

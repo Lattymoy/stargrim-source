@@ -94,6 +94,8 @@ Everything keys off two values `drawSky` stashes each frame into `SURF_LIGHT`: `
 
 **Lessons baked in.** Source the ground from the celestial ramps so it can't drift from the body overhead; world-anchor every scene particle (the embers were once screen-locked and slid against the world); keep the airless moon clear; desaturate dusk so cold worlds keep identity; verify formations at a _wide + dense_ spacing — single lucky screenshots hid that they were thin uniform sticks. Before/after gallery: `public/visual-changes/combat-terrain/per-type-surfaces/`.
 
+**SUPERSEDED (2026-06-13).** The runtime `src/space/surfaceScene.js` described in this and the next section was DELETED in the [[Surface Integration Arc]] — the on-foot surface is being rebuilt as the morph/rover traversal. The notes below are kept as surface design reference; the per-body seed (`hash(systemSeed|bodyId)`) is now the shared `bodyRenderSeed`.
+
 **Per-body variety (runtime `src/space/surfaceScene.js`, 2026-06-03).** The runtime scene extends the prototype's per-_type_ terrain with per-_body_ variety, so two worlds of the same kind aren't the same place recoloured:
 
 - **Matching is resolved through `surfaceKindFor(B)`** — an exhaustive map from the landed body's `planetType`/`type` to a ramp-kind present in `RAMP_VARIANTS`. Planets carry `planetType` (scorched/ice/temperate/barren); moons carry only `type:'moon'`. No body falls through to a wrong default. (gas giants aren't landable.)
