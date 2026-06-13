@@ -306,6 +306,12 @@ export function buildFigure(P, opt = {}) {
   // so a low weight reads as attentive listening. The interaction runner
   // alternates which figure is the active speaker. Zero by default.
   const talk = Math.max(0, Math.min(1, opt.talk || 0));
+  // TINKER (0..1): operate a console -- both hands work a panel in front
+  // (tapping / sliding controls, each hand on its own rhythm), leaning over it
+  // with the head down on the readout. A control console is drawn in front
+  // (gated below). Best viewed back-on (over the operator's shoulder). Zero by
+  // default.
+  const tinker = Math.max(0, Math.min(1, opt.tinker || 0));
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd, dragged);
   // WAIST LEAN (radians, signed: + folds the upper body forward at the waist,
@@ -325,6 +331,7 @@ export function buildFigure(P, opt = {}) {
     mov * 0.06 + // slight lean into the stride
     handshake * 0.13 + // slight bow into the greeting
     talk * 0.05 + // slight engaged lean in conversation
+    tinker * 0.24 + // lean over the console to work it
     (0.08 + Math.sin(idT * 5.5) * 0.2) * str; // strains forward + thrashes
   // a COLLAPSE buckles mid-fall: peaks at the halfway point of a topple and is
   // zero standing and zero flat, so the body crumples through the fall but the
@@ -381,6 +388,7 @@ export function buildFigure(P, opt = {}) {
     0.35 * dragged -
     0.15 * dragging - // dragged head hangs back; dragger looks down at the load
     0.1 * handshake - // a slight nod into the greeting
+    0.4 * tinker - // head down on the console readout
     Math.sin(idT * 4.6) * 0.1 * talk; // head bobs while talking
   const ub = bob; // upper-body vertical offset
 
@@ -475,6 +483,28 @@ export function buildFigure(P, opt = {}) {
       P.boot,
       P.boot,
     );
+  }
+
+  // ── CONSOLE: a control panel the figure operates (drawn only when tinkering).
+  // Built BEFORE the waist-hinge marker so the operator's lean folds over it
+  // while the console itself stays level on the floor. Its own steel + glowing-
+  // screen palette (NOT the dark figure tones) so it reads as separate
+  // hardware, not part of the silhouette. ──
+  if (tinker > 0.02) {
+    const cabinet = [64, 70, 82],
+      surface = [88, 95, 110],
+      bezel = [38, 42, 50],
+      screen = [92, 178, 202], // bright cyan readout glow
+      btnA = [212, 152, 70], // amber
+      btnB = [96, 188, 124]; // green
+    boxT(-3.4, 3.4, 2.6, 4.7, 0, 8.7, 0, 0, 0, 0, cabinet, cabinet, cabinet); // cabinet
+    boxT(-3.55, 3.55, 2.35, 4.95, 8.7, 9.35, 0, 0, 0, 0, surface, cabinet, cabinet); // work surface
+    boxT(-3.55, 3.55, 4.78, 5.0, 9.2, 17.0, 0, 0, 0, 0, bezel, bezel, bezel); // monitor backing/bezel
+    boxT(-3.4, 3.4, 4.5, 4.8, 9.5, 16.6, 0, 0, 0, 0, screen, screen, screen); // monitor face glows toward the operator
+    // control cells on the surface
+    boxT(-2.6, -1.2, 2.7, 3.7, 9.35, 9.66, 0, 0, 0, 0, btnA, btnA, bezel);
+    boxT(1.2, 2.6, 2.7, 3.7, 9.35, 9.66, 0, 0, 0, 0, btnB, btnB, bezel);
+    boxT(-0.6, 0.6, 2.8, 3.5, 9.35, 9.6, 0, 0, 0, 0, screen, screen, bezel);
   }
 
   // ── PELVIS / HIPS ── (yaws with the hips, rides sway+bob)
@@ -586,6 +616,11 @@ export function buildFigure(P, opt = {}) {
         Math.sin(idT * 5.7 + (s > 0 ? 2 : 0)) * 0.16;
       theta = theta + (g - theta) * talk;
     }
+    if (tinker > 0) {
+      // hands down on the panel, fingers working (small tap bob per hand)
+      const w = 0.82 + Math.sin(idT * 7.5 + (s > 0 ? 0 : 2.3)) * 0.06;
+      theta = theta + (w - theta) * tinker;
+    }
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
@@ -604,6 +639,10 @@ export function buildFigure(P, opt = {}) {
     if (talk > 0) {
       const base = 0.6 + Math.sin(idT * 4.0 + (toolArm ? 0 : 2.1)) * 0.1; // bent, hands move in/out
       talkReach = 1 - (1 - base) * talk;
+    }
+    if (tinker > 0) {
+      const base = 0.94 + Math.sin(idT * 6.2 + (toolArm ? 0.7 : 3.0)) * 0.06; // reach to the panel
+      talkReach = talkReach * (1 - (1 - base) * tinker);
     }
     const reach =
       (au1 + au2 - 0.1) *
@@ -629,6 +668,8 @@ export function buildFigure(P, opt = {}) {
     if (dragging > 0) hx = hx + (s * 0.4 - hx) * dragging; // hands in to grip the wrists
     if (handshake > 0 && toolArm) hx = hx + (0.15 - hx) * handshake; // hand to center to clasp
     if (talk > 0) hx = hx + (s * 0.6 + Math.sin(idT * 3.6 + (s > 0 ? 0 : 2.5)) * 0.45 - hx) * talk; // gesture in/out
+    if (tinker > 0)
+      hx = hx + (s * 0.75 + Math.sin(idT * 4.7 + (s > 0 ? 0 : 1.9)) * 0.5 - hx) * tinker; // work across the panel
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,

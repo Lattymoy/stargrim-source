@@ -33,11 +33,22 @@ export const FIGURE_STATES = [
   'shoot',
   'knockdown',
   'dead',
+  'tinker',
 ];
 
 // states that keep moving once settled (so a host can keep ticking them);
 // the rest hold a static pose (idle still has a gentle breath, hence included).
-const CYCLIC = new Set(['idle', 'walk', 'struggle', 'fixing', 'cooking', 'shoot', 'sit', 'lay']);
+const CYCLIC = new Set([
+  'idle',
+  'walk',
+  'struggle',
+  'fixing',
+  'cooking',
+  'shoot',
+  'sit',
+  'lay',
+  'tinker',
+]);
 // downed states ease in slower -- a collapse has weight and takes time
 const DOWNED = new Set(['lay', 'knockdown', 'dead']);
 
@@ -100,6 +111,7 @@ export function createFigureAnimator(opt = {}) {
       shoot: smoothstep(w.shoot),
       knockdown: smoothstep(w.knockdown),
       dead: smoothstep(w.dead),
+      tinker: smoothstep(w.tinker),
     };
   }
 
