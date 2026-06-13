@@ -92,14 +92,23 @@
         flex: 1;
         height: 34px;
       }
-      .btnrow {
+      .group {
         display: flex;
         gap: 6px;
         flex-wrap: wrap;
       }
-      .btnrow button {
-        flex: 1 1 22%;
-        min-height: 46px;
+      .glabel {
+        flex: 1 0 100%;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #5f6a7e;
+        padding: 1px 2px 0;
+      }
+      .group button {
+        flex: 1 1 28%;
+        min-height: 44px;
         background: #18222f;
         color: #cdd6e2;
         border: 1px solid #2c3a4f;
@@ -108,15 +117,15 @@
         font-weight: 700;
         letter-spacing: 0.04em;
       }
-      .btnrow button:active {
+      .group button:active {
         background: #243246;
       }
-      .btnrow button.on {
+      .group button.on {
         background: #2a4a3a;
         border-color: #3f7a5a;
         color: #b6f0cf;
       }
-      .btnrow button#modeBtn {
+      #modeBtn {
         background: #2f2440;
         border-color: #574a73;
         color: #d8c9f0;
@@ -144,31 +153,39 @@
           <input id="pxSlider" type="range" min="1" max="8" step="1" value="5" />
         </div>
       </div>
-      <div class="btnrow">
+      <div class="group solo">
+        <span class="glabel">Poses</span>
+        <button id="walkBtn">WALK: OFF</button>
+        <button id="sitBtn">SIT: OFF</button>
+        <button id="layBtn">LAY: OFF</button>
+        <button id="fixBtn">FIX: OFF</button>
+        <button id="cookBtn">COOK: OFF</button>
+        <button id="tinkerBtn">CONSOLE: OFF</button>
+        <button id="shootBtn">SHOOT: OFF</button>
+        <button id="struggleBtn">STRUGGLE: OFF</button>
+      </div>
+      <div class="group solo">
+        <span class="glabel">Downed</span>
+        <button id="kdBtn">KNOCKDOWN: OFF</button>
+        <button id="deadBtn">DEAD: OFF</button>
+        <button id="smooshBtn">SMOOSH: OFF</button>
+      </div>
+      <div class="group duo">
+        <span class="glabel">Scene</span>
+        <button id="sceneBtn">SCENE: MELEE</button>
+        <button id="pauseBtn">PAUSE</button>
+        <button id="floorBtn">FLOOR</button>
+        <button id="resetBtn">RESET VIEW</button>
+      </div>
+      <div class="group">
+        <span class="glabel">View</span>
         <button id="modeBtn">MODE: SOLO</button>
         <button id="palBtn">PAL: GAME</button>
         <button id="bgBtn">BG: TERRAIN</button>
         <button id="zoomBtn">ZOOM: 9x</button>
-        <!-- SOLO controls -->
-        <button class="solo" id="spinBtn">SPIN: OFF</button>
         <button class="solo" id="sunBtn">SUN: 55</button>
+        <button class="solo" id="spinBtn">SPIN: OFF</button>
         <button class="solo" id="frontBtn">SNAP FRONT</button>
-        <button class="solo" id="walkBtn">WALK: OFF</button>
-        <button class="solo" id="struggleBtn">STRUGGLE: OFF</button>
-        <button class="solo" id="fixBtn">FIX: OFF</button>
-        <button class="solo" id="cookBtn">COOK: OFF</button>
-        <button class="solo" id="sitBtn">SIT: OFF</button>
-        <button class="solo" id="layBtn">LAY: OFF</button>
-        <button class="solo" id="shootBtn">SHOOT: OFF</button>
-        <button class="solo" id="kdBtn">KNOCKDOWN: OFF</button>
-        <button class="solo" id="deadBtn">DEAD: OFF</button>
-        <button class="solo" id="tinkerBtn">CONSOLE: OFF</button>
-        <button class="solo" id="smooshBtn">SMOOSH: OFF</button>
-        <!-- DUO controls -->
-        <button class="duo" id="sceneBtn">SCENE: MELEE</button>
-        <button class="duo" id="pauseBtn">PAUSE</button>
-        <button class="duo" id="floorBtn">FLOOR</button>
-        <button class="duo" id="resetBtn">RESET VIEW</button>
       </div>
     </div>
     <script type="module">
@@ -272,7 +289,10 @@
         ctx.fillRect(0, 0, W, H);
         const Z = ZOOMS[st.zoom] * dpr;
         const pal = PALS[st.pal][1];
-        const groundY = H * 0.55;
+        // stand the figure(s) just above the controls panel (its height differs
+        // by mode), clamped so a tall panel never pushes them off the top
+        const panelTop = document.getElementById('bottom').getBoundingClientRect().top * dpr;
+        const groundY = Math.max(H * 0.34, Math.min(H * 0.62, panelTop - 18 * dpr));
         ctx.strokeStyle = 'rgba(0,0,0,0.22)';
         ctx.beginPath();
         ctx.moveTo(0, groundY + Z * 0.5);
