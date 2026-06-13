@@ -755,6 +755,42 @@ export class FlightScene extends Scene {
     const AP_AVOID_RANGE = 240; // look-ahead distance (world units) — see obstacles early
     const AP_AVOID_WIDTH = 40; // clearance padding so the ship routes WELL around a bound, not grazing it
     const AP_STEER_STRENGTH = 1.4; // how hard to swing off the direct line (enough to clear big bodies)
+    // Steer toward the target, but if the body we JUST LEFT lies across the
+    // straight-line path (its bound intersects the line to the target), follow
+    // that body's ring TANGENT on the side toward the target until the line of
+    // sight clears — then release to normal nav. This is how you leave an orbit
+    // without flying through the planet: slip along the ring you're on to where
+    // the target is in the clear, rather than cutting the corner. Not a full
+    // radial arc — only as far around as needed to see the target.
+    function departSteerAngle(target) {
+      if (!departFromId) return autopilotSteerAngle(target);
+      const body = worldObjects.find((o) => o.id === departFromId);
+      if (!body) {
+        departFromId = null;
+        return autopilotSteerAngle(target);
+      }
+      const cr = bodyWorldRadius(body);
+      const clearR = cr + AP_AVOID_WIDTH;
+      // vector to target + perpendicular distance of the body from that line
+      const tAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
+      const bdx = body.x - S.worldX,
+        bdy = body.y - S.worldY;
+      const bDist = Math.hypot(bdx, bdy);
+      const bAngle = Math.atan2(bdy, bdx);
+      const rel = ((bAngle - tAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const perp = Math.abs(Math.sin(rel)) * bDist;
+      const bodyAhead = Math.cos(rel) * bDist > 0; // body is toward the target side
+      // line of sight is clear if the body isn't ahead, or the line misses it
+      if (!bodyAhead || perp >= clearR || bDist > clearR * 3) {
+        departFromId = null;
+        return autopilotSteerAngle(target);
+      }
+      // else: tangent around the ring, turning toward the target side
+      const fromBody = Math.atan2(S.worldY - body.y, S.worldX - body.x);
+      const side = rel > 0 ? -1 : 1; // go around the side the target is on
+      return fromBody + side * (Math.PI / 2);
+    }
+
     function autopilotSteerAngle(target) {
       const directAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
       const distToTarget = Math.hypot(target.x - S.worldX, target.y - S.worldY);
@@ -1783,55 +1819,33 @@ export class FlightScene extends Scene {
           const adist = Math.hypot(adx, ady);
           const arriveR = orbitBound(bodyWorldRadius(apTarget));
           if (adist <= arriveR) {
+            // Enter orbit at a CLEAN, body-scaled radius — the same rule for the
+            // star and every planet/moon (was capturing the arrival-crossing
+            // distance, which varied and sat too tight because the fast approach
+            // overshoots inside arriveR). Snap the ship onto the ring along its
+            // current bearing so the orbit is consistent and clears collision.
             autopilot = false;
             orbiting = true;
             orbitTargetId = apTarget.id;
-            orbitOffX = S.worldX - apTarget.x;
-            orbitOffY = S.worldY - apTarget.y;
+            const entryAngle = Math.atan2(S.worldY - apTarget.y, S.worldX - apTarget.x);
+            orbitRadius = orbitBound(bodyWorldRadius(apTarget));
+            orbitAngle = entryAngle;
+            orbitOffX = Math.cos(entryAngle) * orbitRadius;
+            orbitOffY = Math.sin(entryAngle) * orbitRadius;
+            S.worldX = apTarget.x + orbitOffX;
+            S.worldY = apTarget.y + orbitOffY;
             S.speedState = 0;
           } else {
             S.speedState = adist < arriveR * 2.2 ? 1 : 2; // ease as we close
-            // DEPARTURE CLEAR: while still within the bound of the body we just
-            // left, steer straight away from it so we exit cleanly instead of
-            // grazing its collision bound; drop the ref once clear, then steer
-            // normally toward the target (with obstacle avoidance).
-            let steer;
-            let departing = false;
-            const departBody = departFromId
-              ? worldObjects.find((o) => o.id === departFromId)
-              : null;
-            if (departBody) {
-              const ddx = S.worldX - departBody.x,
-                ddy = S.worldY - departBody.y;
-              const dDist = Math.hypot(ddx, ddy);
-              const clearR = orbitBound(bodyWorldRadius(departBody)) + AP_AVOID_WIDTH;
-              if (dDist < clearR) {
-                steer = Math.atan2(ddy, ddx); // push radially outward
-                departing = true;
-              } else {
-                departFromId = null; // clear — resume normal nav
-                steer = autopilotSteerAngle(apTarget);
-              }
-            } else {
-              steer = autopilotSteerAngle(apTarget);
-            }
+            const steer = departSteerAngle(apTarget);
             const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-            // ROOT FIX for the departure ram: while clearing the departed body,
-            // do NOT accelerate until the nose is actually pointed outward. The
-            // ship rotates in place at the orbit standoff, then thrusts out — so
-            // it physically cannot move inward through the collision bound while
-            // it's still turning. (collision push-out reactivates the moment
-            // orbit ends, so any inward drift here would be a shove.)
-            if (departing && Math.abs(d) > 0.6) {
-              S.speedState = 0; // turn toward outward first, then thrust out
-            }
-            // gentler turn cap for auto-nav so the swing into the travel
-            // heading eases (no abrupt arrival swing); but the DEPART pivot uses
-            // a faster rate so the turn-out isn't a long dawdle at standstill.
-            const AP_RATE = TUNING.ROTATE_RATE * (departing ? 1.5 : 0.4);
-            const smooth = TUNING.TURN_SMOOTH * (departing ? 1.0 : 0.5);
+            // gentle turn cap for auto-nav so the swing into the travel heading
+            // eases (no abrupt arrival swing); a soft per-step clamp keeps it
+            // graceful.
+            const AP_RATE = TUNING.ROTATE_RATE * 0.4;
             const targetRate = Math.max(-1, Math.min(1, d / AP_RATE)) * AP_RATE;
-            S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, smooth));
+            S.turnRate +=
+              (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH * 0.5));
             S.angVel = S.turnRate * deltaMs;
             S.angle += S.angVel;
           }
@@ -1906,9 +1920,10 @@ export class FlightScene extends Scene {
       }
 
       // collision push-out — uses the VISUAL radius (bodyWorldRadius), so you
-      // stop at the body you see instead of flying through the big sprite into a
-      // tiny old collisionRadius. The sprite's transparent margin gives a small
-      // natural standoff. bgstars/typeless bodies (radius ~0) are effectively skipped.
+      // stop at the body you see. CLEAN ORBIT→FLIGHT HAND-OFF: the body just
+      // departed is skipped until the ship has moved clear of its orbit ring,
+      // so leaving orbit (the ship starts ON that ring, by the bound) doesn't
+      // get shoved — collision re-engages for it once the ship is past the ring.
       for (const o of worldObjects) {
         if (navLocked) break; // locked on orbit/duel — no world collision push-out
         if (o.type === 'bgstar') continue;
@@ -1917,6 +1932,11 @@ export class FlightScene extends Scene {
         const dx = S.worldX - o.x,
           dy = S.worldY - o.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
+        if (o.id === departFromId) {
+          // still leaving this body — clear the exemption once past its ring
+          if (dist >= orbitBound(cr)) departFromId = null;
+          else continue; // exempt while inside the ring we just left
+        }
         if (dist < cr && dist > 0) {
           const push = cr - dist + 0.1;
           S.worldX += (dx / dist) * push;
