@@ -17,7 +17,6 @@
       }
       #ui {
         position: fixed; bottom: 0; left: 0; right: 0;
-        display: flex; flex-direction: column; gap: 0;
         pointer-events: none; z-index: 10;
       }
       #toolbar {
@@ -31,8 +30,7 @@
       input[type=range] {
         -webkit-appearance: none; appearance: none;
         width: 80px; height: 3px; background: #1e2a3a;
-        border-radius: 2px; outline: none; cursor: pointer;
-        flex-shrink: 0;
+        border-radius: 2px; outline: none; cursor: pointer; flex-shrink: 0;
       }
       input[type=range]::-webkit-slider-thumb {
         -webkit-appearance: none; width: 14px; height: 14px;
@@ -56,32 +54,24 @@
   </head>
   <body>
     <canvas id="stage"></canvas>
-    <div id="hint">DRAG TO ORBIT &nbsp;·&nbsp; PINCH TO ZOOM</div>
+    <div id="hint">THE VESSEL &nbsp;·&nbsp; DRAG TO ORBIT &nbsp;·&nbsp; PINCH TO ZOOM</div>
     <div id="ui">
       <div id="toolbar">
         <span class="lbl">YAW</span>
-        <input type="range" id="sYaw" min="0" max="360" value="30" step="1" />
-        <span class="val" id="vYaw">30°</span>
+        <input type="range" id="sYaw" min="0" max="360" value="35" step="1" />
+        <span class="val" id="vYaw">35&deg;</span>
         <div class="sep"></div>
         <span class="lbl">PITCH</span>
-        <input type="range" id="sPitch" min="-60" max="60" value="22" step="1" />
-        <span class="val" id="vPitch">22°</span>
+        <input type="range" id="sPitch" min="-60" max="60" value="18" step="1" />
+        <span class="val" id="vPitch">18&deg;</span>
         <div class="sep"></div>
         <span class="lbl">ZOOM</span>
-        <input type="range" id="sZoom" min="10" max="60" value="28" step="1" />
-        <span class="val" id="vZoom">2.8</span>
+        <input type="range" id="sZoom" min="2" max="40" value="6" step="1" />
+        <span class="val" id="vZoom">0.6</span>
         <div class="sep"></div>
         <span class="lbl">SUN</span>
         <input type="range" id="sSun" min="0" max="360" value="50" step="1" />
-        <span class="val" id="vSun">50°</span>
-        <div class="sep"></div>
-        <span class="lbl">SEED</span>
-        <input type="range" id="sSeed" min="0" max="999" value="1" step="1" />
-        <span class="val" id="vSeed">1</span>
-        <div class="sep"></div>
-        <span class="lbl">CLASS</span>
-        <input type="range" id="sClass" min="0" max="3" value="0" step="1" />
-        <span class="val" id="vClass">CARRIER</span>
+        <span class="val" id="vSun">50&deg;</span>
         <div class="sep"></div>
         <button id="copyBtn">COPY SPEC</button>
       </div>
@@ -90,31 +80,32 @@
     <script>
     'use strict';
 
-    // ── CANVAS SETUP ──────────────────────────────────────────────────────────
+    // ════════════════════════════════════════════════════════════════════════
+    // THE VESSEL — one authored ship. Industrial mothership, Quasimorph
+    // register: asymmetric working freighter, worn steel, rust livery,
+    // antenna farm, slung fuel tanks, container deck, hangar door, engine
+    // cluster. Every part below is hand-placed. No procedural rolls.
+    // Axes: X = starboard(+), Y = bow(+), Z = up(+). Length ~300 units.
+    // ════════════════════════════════════════════════════════════════════════
+
     const canvas = document.getElementById('stage');
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // Off-screen buffer at 1/2 res, upscaled for pixelated look
-    const RS = 2; // render scale divisor
-    let BW = 0, BH = 0;
-    let buf, bctx;
-
+    const RS = 2;
+    let BW = 0, BH = 0, buf, bctx;
     function resize() {
       BW = Math.ceil(window.innerWidth / RS);
       BH = Math.ceil(window.innerHeight / RS);
-      canvas.width = BW * RS;
-      canvas.height = BH * RS;
+      canvas.width = BW * RS; canvas.height = BH * RS;
       buf = document.createElement('canvas');
-      buf.width = BW;
-      buf.height = BH;
+      buf.width = BW; buf.height = BH;
       bctx = buf.getContext('2d');
       bctx.imageSmoothingEnabled = false;
     }
     resize();
     window.addEventListener('resize', resize);
 
-    // ── RNG ───────────────────────────────────────────────────────────────────
     function mulberry32(seed) {
       return function() {
         seed |= 0; seed = seed + 0x6D2B79F5 | 0;
@@ -123,20 +114,13 @@
         return ((t ^ t >>> 14) >>> 0) / 4294967296;
       };
     }
-
     function ihash(a, b, c) {
       let h = (a * 1619 + b * 31337 + c * 6271) | 0;
       h ^= h >>> 13; h = Math.imul(h, 0x9e3779b9); h ^= h >>> 11;
       return (h >>> 0) / 4294967296;
     }
-
-    // ── COLOR RAMP ────────────────────────────────────────────────────────────
     function lerpRGB(a, b, t) {
-      return [
-        (a[0] + (b[0]-a[0]) * t) | 0,
-        (a[1] + (b[1]-a[1]) * t) | 0,
-        (a[2] + (b[2]-a[2]) * t) | 0
-      ];
+      return [(a[0]+(b[0]-a[0])*t)|0, (a[1]+(b[1]-a[1])*t)|0, (a[2]+(b[2]-a[2])*t)|0];
     }
     function rampColor(ramp, t) {
       const n = ramp.length - 1;
@@ -144,517 +128,338 @@
       return lerpRGB(ramp[i], ramp[i+1], t * n - i);
     }
 
-    // ── VESSEL GEOMETRY ───────────────────────────────────────────────────────
-    // A face: { p: [[x,y,z],...], n: [nx,ny,nz], b: colorRamp, emit: 0|1 }
-    // All geometry is built in model space. X = right, Y = forward, Z = up.
-    // The vessel is centered at origin. Long axis = Y (fore-aft).
+    // ── PALETTE: worn industrial steel + rust livery + warm light ──────────
+    const STEEL  = [[24,24,28],[44,45,50],[70,72,78],[105,108,114],[150,153,158]];
+    const DARK   = [[12,12,15],[20,21,25],[33,34,40],[50,52,60],[72,75,84]];
+    const RUST   = [[96,42,22],[140,62,30],[185,88,40],[220,122,58],[245,165,95]];
+    const WINDOW = [[120,80,30],[180,120,45],[230,165,70],[255,205,110],[255,235,170]];
+    const EGLOW  = [[150,60,20],[200,95,35],[240,140,55],[255,185,95],[255,225,160]];
+    const BAYDK  = [[8,8,11],[14,14,18],[22,23,28],[34,36,42],[50,53,60]];
+    // container livery variants (muted working colors)
+    const C_OLV  = [[28,32,20],[48,55,34],[72,82,52],[102,114,76],[138,150,108]];
+    const C_SLT  = [[20,26,34],[36,46,58],[56,70,86],[84,100,118],[118,136,154]];
+    const C_RED  = [[42,20,18],[70,32,28],[102,48,40],[140,70,58],[178,100,84]];
 
-    function box(x0,y0,z0, x1,y1,z1, ramp, opts={}) {
-      // Returns 6 faces for an axis-aligned box, normals pointing outward.
-      const faces = [];
-      const corners = [
-        [x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0], // bottom
-        [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1], // top
+    // ── GEOMETRY HELPERS ─────────────────────────────────────────────────────
+    const faces = [];
+    const F = (p, n, b, emit=0) => faces.push({ p, n, b, emit });
+
+    function box(x0,y0,z0, x1,y1,z1, ramp, emit=0) {
+      const c = [
+        [x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
+        [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],
       ];
-      const def = [
-        // face, normal, verts
-        [[4,5,6,7],[0,0,1],  ramp],        // top    +Z
-        [[0,3,2,1],[0,0,-1], ramp],        // bottom -Z
-        [[0,1,5,4],[0,-1,0], ramp],        // front  -Y
-        [[2,3,7,6],[0,1,0],  ramp],        // back   +Y
-        [[0,4,7,3],[-1,0,0], ramp],        // left   -X
-        [[1,2,6,5],[1,0,0],  ramp],        // right  +X
-      ];
-      for (const [vi, n, r] of def) {
-        faces.push({ p: vi.map(i=>corners[i]), n, b: r, emit: opts.emit||0 });
-      }
-      return faces;
+      F([c[4],c[5],c[6],c[7]], [0,0,1],  ramp, emit);
+      F([c[0],c[3],c[2],c[1]], [0,0,-1], ramp, emit);
+      F([c[0],c[1],c[5],c[4]], [0,-1,0], ramp, emit);
+      F([c[2],c[3],c[7],c[6]], [0,1,0],  ramp, emit);
+      F([c[0],c[4],c[7],c[3]], [-1,0,0], ramp, emit);
+      F([c[1],c[2],c[6],c[5]], [1,0,0],  ramp, emit);
     }
 
-    // Panel detail — subdivided face with alternating albedo variation for texture
-    function panelFace(p0,p1,p2,p3, nx,ny,nz, ramp, divU=3, divV=2, seed=0) {
-      const faces = [];
-      for (let u=0; u<divU; u++) {
-        for (let v=0; v<divV; v++) {
-          const u0=u/divU, u1=(u+1)/divU, v0=v/divV, v1=(v+1)/divV;
-          const gap = 0.015;
-          const gu0=u0+gap, gu1=u1-gap, gv0=v0+gap, gv1=v1-gap;
-          const lerp4 = (t,s) => {
-            const ab = [p0[0]+(p1[0]-p0[0])*t, p0[1]+(p1[1]-p0[1])*t, p0[2]+(p1[2]-p0[2])*t];
-            const cd = [p3[0]+(p2[0]-p3[0])*t, p3[1]+(p2[1]-p3[1])*t, p3[2]+(p2[2]-p3[2])*t];
-            return [ab[0]+(cd[0]-ab[0])*s, ab[1]+(cd[1]-ab[1])*s, ab[2]+(cd[2]-ab[2])*s];
-          };
-          const verts = [lerp4(gu0,gv0),lerp4(gu1,gv0),lerp4(gu1,gv1),lerp4(gu0,gv1)];
-          // slight value variation per panel for texture
-          const jit = (ihash(u+seed*7, v+seed*13, seed+3) - 0.5) * 0.12;
-          const jr = ramp.map(c => c.map(ch => Math.max(0,Math.min(255,(ch*(1+jit))|0))));
-          faces.push({ p: verts, n:[nx,ny,nz], b: jr, emit: 0 });
-        }
+    // paneled quad: subdivided with per-panel value jitter (texture, not procgen)
+    function panel(p0,p1,p2,p3, nx,ny,nz, ramp, divU, divV, sd) {
+      for (let u=0; u<divU; u++) for (let v=0; v<divV; v++) {
+        const g=0.012, u0=u/divU+g, u1=(u+1)/divU-g, v0=v/divV+g, v1=(v+1)/divV-g;
+        const L = (t,s) => {
+          const ab=[p0[0]+(p1[0]-p0[0])*t, p0[1]+(p1[1]-p0[1])*t, p0[2]+(p1[2]-p0[2])*t];
+          const cd=[p3[0]+(p2[0]-p3[0])*t, p3[1]+(p2[1]-p3[1])*t, p3[2]+(p2[2]-p3[2])*t];
+          return [ab[0]+(cd[0]-ab[0])*s, ab[1]+(cd[1]-ab[1])*s, ab[2]+(cd[2]-ab[2])*s];
+        };
+        const jit = (ihash(u+sd*7, v+sd*13, sd+3)-0.5)*0.13;
+        const jr = ramp.map(c => c.map(ch => Math.max(0,Math.min(255,(ch*(1+jit))|0))));
+        F([L(u0,v0),L(u1,v0),L(u1,v1),L(u0,v1)], [nx,ny,nz], jr);
       }
-      return faces;
     }
 
-    // ── VESSEL CLASS DEFINITIONS ──────────────────────────────────────────────
-    const CLASSES = ['CARRIER','DREADNOUGHT','DESTROYER','FRIGATE'];
-
-    // Palette families per class
-    const PALETTES = {
-      CARRIER: {
-        hull:  [[28,32,42],[52,60,76],[88,100,118],[140,155,170],[195,205,215]],
-        accent:[[180,140,60],[210,170,80],[240,200,110],[255,225,155],[255,245,200]],
-        dark:  [[14,16,22],[22,26,34],[36,42,52],[55,65,78],[80,95,110]],
-        glow:  [[60,120,200],[80,150,230],[110,180,255],[160,210,255],[210,235,255]],
-        exhaust:[[200,100,40],[230,140,60],[255,180,90],[255,215,140],[255,240,200]],
-      },
-      DREADNOUGHT: {
-        hull:  [[30,20,20],[58,44,44],[95,75,72],[145,120,115],[190,165,160]],
-        accent:[[160,60,40],[195,85,55],[230,115,75],[255,155,110],[255,200,170]],
-        dark:  [[15,10,10],[25,18,18],[40,30,28],[62,48,45],[88,70,66]],
-        glow:  [[200,80,40],[230,110,60],[255,150,90],[255,190,140],[255,230,200]],
-        exhaust:[[180,60,20],[215,90,40],[250,130,65],[255,175,110],[255,220,175]],
-      },
-      DESTROYER: {
-        hull:  [[20,28,28],[40,58,55],[68,95,90],[112,148,142],[165,195,190]],
-        accent:[[40,160,130],[60,190,155],[85,220,180],[130,240,210],[190,255,240]],
-        dark:  [[10,15,15],[18,28,26],[30,45,42],[48,72,68],[72,105,100]],
-        glow:  [[40,200,160],[65,230,185],[95,255,210],[155,255,235],[215,255,250]],
-        exhaust:[[40,140,160],[60,170,195],[90,205,225],[140,230,245],[200,248,255]],
-      },
-      FRIGATE: {
-        hull:  [[25,25,35],[48,48,68],[78,80,105],[122,125,155],[172,175,200]],
-        accent:[[120,80,200],[150,105,230],[185,140,255],[215,180,255],[240,220,255]],
-        dark:  [[12,12,18],[22,22,32],[36,36,52],[56,58,80],[82,85,112]],
-        glow:  [[150,100,255],[180,130,255],[210,165,255],[235,200,255],[255,235,255]],
-        exhaust:[[100,60,200],[135,90,230],[170,125,255],[205,170,255],[240,220,255]],
-      },
-    };
-
-    // ── VESSEL BUILDER ────────────────────────────────────────────────────────
-    // Generates a massive vessel as a set of faces.
-    // All units are in "model units". The ship is large — hull ~300 long, ~60 wide.
-
-    function buildVessel(seed, classIdx) {
-      const rng = mulberry32(seed * 7919 + classIdx * 1337);
-      const r = () => rng();
-      const className = CLASSES[classIdx];
-      const pal = PALETTES[className];
-
-      const faces = [];
-      const add = (fs) => { for (const f of fs) faces.push(f); };
-
-      // ── DIMENSIONS (class-scaled) ──────────────────────────────────────────
-      const scales = { CARRIER:1.0, DREADNOUGHT:0.88, DESTROYER:0.72, FRIGATE:0.58 };
-      const K = scales[className];
-
-      const hullLen  = (260 + r()*40) * K;   // total fore-aft length
-      const hullW    = (48  + r()*14) * K;   // main hull half-width
-      const hullH    = (18  + r()*8)  * K;   // main hull half-height
-      const noseLen  = (40  + r()*20) * K;   // nose taper length
-      const tailLen  = (50  + r()*20) * K;   // tail taper length
-      const midLen   = hullLen - noseLen - tailLen;
-
-      const halfL = hullLen / 2;
-
-      // Y-axis: nose at +halfL, tail at -halfL
-      const noseY =  halfL;
-      const midFY =  halfL - noseLen;  // mid section front edge
-      const midBY = -halfL + tailLen;  // mid section back edge
-      const tailY = -halfL;
-
-      // ── MAIN HULL ─────────────────────────────────────────────────────────
-      // Mid section: the thick body
-      const hullRamp = pal.hull;
-      const darkRamp = pal.dark;
-      const accentRamp = pal.accent;
-
-      // Main hull block with panel subdivision
-      const mxW = hullW, mxH = hullH;
-
-      // top face (paneled)
-      add(panelFace(
-        [-mxW, midFY, mxH], [mxW, midFY, mxH],
-        [mxW, midBY, mxH], [-mxW, midBY, mxH],
-        0,0,1, hullRamp, 6, 3, seed
-      ));
-      // bottom face
-      add(panelFace(
-        [-mxW, midBY,-mxH], [mxW, midBY,-mxH],
-        [mxW, midFY,-mxH], [-mxW, midFY,-mxH],
-        0,0,-1, darkRamp, 5, 2, seed+1
-      ));
-      // port side
-      add(panelFace(
-        [-mxW, midFY,-mxH], [-mxW, midFY, mxH],
-        [-mxW, midBY, mxH], [-mxW, midBY,-mxH],
-        -1,0,0, hullRamp, 8, 4, seed+2
-      ));
-      // starboard side
-      add(panelFace(
-        [mxW, midBY,-mxH], [mxW, midBY, mxH],
-        [mxW, midFY, mxH], [mxW, midFY,-mxH],
-        1,0,0, hullRamp, 8, 4, seed+3
-      ));
-      // front bulkhead
-      add(panelFace(
-        [-mxW, midFY,-mxH], [mxW, midFY,-mxH],
-        [mxW, midFY, mxH], [-mxW, midFY, mxH],
-        0,1,0, hullRamp, 4, 3, seed+4
-      ));
-      // rear bulkhead
-      add(panelFace(
-        [mxW, midBY,-mxH], [-mxW, midBY,-mxH],
-        [-mxW, midBY, mxH], [mxW, midBY, mxH],
-        0,-1,0, darkRamp, 4, 3, seed+5
-      ));
-
-      // ── NOSE SECTION ──────────────────────────────────────────────────────
-      // Tapered bow — wedge shape narrowing to nose point
-      const noseTipW = mxW * (0.12 + r()*0.08);
-      const noseTipH = mxH * (0.25 + r()*0.15);
-      // nose top
-      add([{
-        p: [[-mxW,midFY,mxH],[mxW,midFY,mxH],[noseTipW,noseY,noseTipH],[-noseTipW,noseY,noseTipH]],
-        n:[0,0.3,0.95], b:hullRamp, emit:0
-      }]);
-      // nose bottom
-      add([{
-        p: [[-noseTipW,noseY,-noseTipH],[noseTipW,noseY,-noseTipH],[mxW,midFY,-mxH],[-mxW,midFY,-mxH]],
-        n:[0,0.3,-0.95], b:darkRamp, emit:0
-      }]);
-      // nose port
-      add([{
-        p: [[-noseTipW,noseY,-noseTipH],[-noseTipW,noseY,noseTipH],[- mxW,midFY,mxH],[-mxW,midFY,-mxH]],
-        n:[-0.9,0.2,0], b:hullRamp, emit:0
-      }]);
-      // nose starboard
-      add([{
-        p: [[mxW,midFY,-mxH],[mxW,midFY,mxH],[noseTipW,noseY,noseTipH],[noseTipW,noseY,-noseTipH]],
-        n:[0.9,0.2,0], b:hullRamp, emit:0
-      }]);
-      // nose face cap
-      add(panelFace(
-        [-noseTipW,noseY,-noseTipH],[noseTipW,noseY,-noseTipH],
-        [noseTipW,noseY,noseTipH],[-noseTipW,noseY,noseTipH],
-        0,1,0, accentRamp, 2,2, seed+6
-      ));
-
-      // ── TAIL SECTION ──────────────────────────────────────────────────────
-      const tailTipW = mxW * (0.55 + r()*0.15);
-      const tailTipH = mxH * (0.6 + r()*0.2);
-      add([{
-        p: [[-tailTipW,tailY,tailTipH],[tailTipW,tailY,tailTipH],[mxW,midBY,mxH],[-mxW,midBY,mxH]],
-        n:[0,-0.2,0.97], b:darkRamp, emit:0
-      }]);
-      add([{
-        p: [[-mxW,midBY,-mxH],[mxW,midBY,-mxH],[tailTipW,tailY,-tailTipH],[-tailTipW,tailY,-tailTipH]],
-        n:[0,-0.2,-0.97], b:darkRamp, emit:0
-      }]);
-      add([{
-        p: [[-mxW,midBY,-mxH],[-mxW,midBY,mxH],[-tailTipW,tailY,tailTipH],[-tailTipW,tailY,-tailTipH]],
-        n:[-0.95,-0.15,0], b:darkRamp, emit:0
-      }]);
-      add([{
-        p: [[tailTipW,tailY,-tailTipH],[tailTipW,tailY,tailTipH],[mxW,midBY,mxH],[mxW,midBY,-mxH]],
-        n:[0.95,-0.15,0], b:darkRamp, emit:0
-      }]);
-
-      // ── SUPERSTRUCTURE / COMMAND TOWER ────────────────────────────────────
-      const ctW  = (8 + r()*6) * K;
-      const ctLen = (40 + r()*30) * K;
-      const ctH  = (22 + r()*14) * K;
-      const ctY0 = midFY - ctLen * (0.1 + r()*0.3);
-      const ctY1 = ctY0 - ctLen;
-      const ctZ0 = mxH;
-      const ctZ1 = mxH + ctH;
-
-      add(box(-ctW, ctY1, ctZ0, ctW, ctY0, ctZ1, hullRamp));
-
-      // command tower bridge bump
-      const bridgeH = (6 + r()*4) * K;
-      add(box(-ctW*0.6, ctY0-ctLen*0.15, ctZ1, ctW*0.6, ctY0-ctLen*0.05, ctZ1+bridgeH, accentRamp));
-
-      // tower side stripes (accent panels)
-      const stripeH = 1.5 * K;
-      for (let i=0; i<3; i++) {
-        const sy = ctY1 + ctLen*(0.2 + i*0.25);
-        add(box(-ctW-0.2, sy, ctZ0+ctH*0.4+i*stripeH*2.5, ctW+0.2, sy+stripeH, ctZ0+ctH*0.5+i*stripeH*2.5, accentRamp));
+    // n-gon prism along Y (pipes, tanks, engine housings)
+    function prismY(cx, cz, r, y0, y1, segs, ramp, caps=3) {
+      for (let s=0; s<segs; s++) {
+        const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+        const x0=cx+Math.cos(a0)*r, z0=cz+Math.sin(a0)*r;
+        const x1=cx+Math.cos(a1)*r, z1=cz+Math.sin(a1)*r;
+        const nx=(Math.cos(a0)+Math.cos(a1))*0.5, nz=(Math.sin(a0)+Math.sin(a1))*0.5;
+        const m=Math.hypot(nx,nz)||1;
+        F([[x0,y0,z0],[x1,y0,z1],[x1,y1,z1],[x0,y1,z0]], [nx/m,0,nz/m], ramp);
+        if (caps & 1) F([[cx,y1,cz],[x0,y1,z0],[x1,y1,z1]], [0,1,0], ramp);   // fore cap
+        if (caps & 2) F([[cx,y0,cz],[x1,y0,z1],[x0,y0,z0]], [0,-1,0], ramp);  // aft cap
       }
-
-      // ── MAIN WINGS / HANGAR BAYS ──────────────────────────────────────────
-      const wingSpan  = (90 + r()*40) * K;
-      const wingLen   = (120 + r()*40) * K;
-      const wingThick = (8 + r()*6) * K;
-      const wingFY = midFY - noseLen * 0.1 - wingLen * (0.05 + r()*0.2);
-      const wingBY = wingFY - wingLen;
-      const wingZ  = -mxH * 0.1; // slightly below hull midline
-      const wingZT = wingZ + wingThick;
-
-      // port wing
-      add(box(mxW, wingBY, wingZ, wingSpan, wingFY, wingZT, hullRamp));
-      // starboard wing
-      add(box(-wingSpan, wingBY, wingZ, -mxW, wingFY, wingZT, hullRamp));
-
-      // Wing tip structures
-      const tipW = (10 + r()*8) * K;
-      const tipH = (16 + r()*10) * K;
-      add(box(wingSpan-tipW, wingBY+wingLen*0.1, wingZT, wingSpan, wingFY-wingLen*0.05, wingZT+tipH, darkRamp));
-      add(box(-wingSpan, wingBY+wingLen*0.1, wingZT, -wingSpan+tipW, wingFY-wingLen*0.05, wingZT+tipH, darkRamp));
-
-      // Hangar bay recesses (accent trim on wing front face)
-      const bayCount = 2 + Math.floor(r()*2);
-      const bayW = wingLen / (bayCount * 2 + 1);
-      for (let b=0; b<bayCount; b++) {
-        const bx0 = mxW + (wingSpan-mxW)*(b+0.3)/bayCount;
-        const bx1 = bx0 + bayW * 0.7;
-        // bay stripe on wing top
-        add(box(bx0, wingFY-2, wingZT-0.5, bx1, wingFY, wingZT+0.5, accentRamp));
-        add(box(-bx1, wingFY-2, wingZT-0.5, -bx0, wingFY, wingZT+0.5, accentRamp));
-      }
-
-      // ── ENGINE NACELLES ────────────────────────────────────────────────────
-      const nacCount = classIdx === 0 ? 4 : classIdx === 1 ? 3 : 2;
-      const nacR = (12 + r()*6) * K;
-      const nacLen = (60 + r()*30) * K;
-      const nacZOff = -mxH * 0.4;
-
-      const nacPositions = [];
-      if (nacCount === 4) {
-        nacPositions.push(
-          [ mxW * 0.55,  0],
-          [ mxW * 1.6,   0],
-          [-mxW * 0.55,  0],
-          [-mxW * 1.6,   0],
-        );
-      } else if (nacCount === 3) {
-        nacPositions.push([0,0],[ mxW*1.2,0],[-mxW*1.2,0]);
-      } else {
-        nacPositions.push([ mxW * 0.9, 0], [-mxW * 0.9, 0]);
-      }
-
-      const exhaustRamp = pal.exhaust;
-      const glowRamp    = pal.glow;
-
-      for (const [nx, ] of nacPositions) {
-        const ny0 = midBY;
-        const ny1 = tailY - nacLen;
-        const nr  = nacR;
-        // nacelle body (octagonal cross-section approximation via 8 long faces)
-        const segs = 8;
-        for (let s=0; s<segs; s++) {
-          const a0 = (s/segs)*Math.PI*2;
-          const a1 = ((s+1)/segs)*Math.PI*2;
-          const x0s = nx + Math.cos(a0)*nr, z0s = nacZOff + Math.sin(a0)*nr;
-          const x1s = nx + Math.cos(a1)*nr, z1s = nacZOff + Math.sin(a1)*nr;
-          const nmx = (Math.cos(a0)+Math.cos(a1))*0.5;
-          const nmz = (Math.sin(a0)+Math.sin(a1))*0.5;
-          const nmag = Math.hypot(nmx,nmz)||1;
-          // hull of nacelle
-          faces.push({
-            p:[[x0s,ny0,z0s],[x1s,ny0,z1s],[x1s,ny1,z1s],[x0s,ny1,z0s]],
-            n:[nmx/nmag,0,nmz/nmag], b:darkRamp, emit:0
-          });
-        }
-        // nacelle front cap
-        for (let s=0;s<segs;s++){
-          const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
-          faces.push({
-            p:[[nx,ny0,nacZOff],[nx+Math.cos(a1)*nr,ny0,nacZOff+Math.sin(a1)*nr],[nx+Math.cos(a0)*nr,ny0,nacZOff+Math.sin(a0)*nr]],
-            n:[0,1,0], b:darkRamp, emit:0
-          });
-        }
-        // exhaust bell — glowing
-        const bellR = nr * 0.82;
-        const bellD = nr * 0.35;
-        for (let s=0;s<segs;s++){
-          const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
-          faces.push({
-            p:[[nx+Math.cos(a0)*bellR,ny1,nacZOff+Math.sin(a0)*bellR],
-               [nx+Math.cos(a1)*bellR,ny1,nacZOff+Math.sin(a1)*bellR],
-               [nx+Math.cos(a1)*bellR,ny1-bellD,nacZOff+Math.sin(a1)*bellR],
-               [nx+Math.cos(a0)*bellR,ny1-bellD,nacZOff+Math.sin(a0)*bellR]],
-            n:[0,-1,0], b:exhaustRamp, emit:1
-          });
-        }
-        // exhaust glow disk
-        for (let s=0;s<segs;s++){
-          const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
-          faces.push({
-            p:[[nx,ny1-bellD+0.2,nacZOff],
-               [nx+Math.cos(a0)*bellR*0.95,ny1-bellD+0.2,nacZOff+Math.sin(a0)*bellR*0.95],
-               [nx+Math.cos(a1)*bellR*0.95,ny1-bellD+0.2,nacZOff+Math.sin(a1)*bellR*0.95]],
-            n:[0,-1,0], b:glowRamp, emit:1
-          });
-        }
-      }
-
-      // ── SECONDARY HULL DETAILS ─────────────────────────────────────────────
-      // Dorsal spine ridge
-      const ridgeW = (4 + r()*3) * K;
-      const ridgeH = (6 + r()*4) * K;
-      const ridgeY0 = midFY - noseLen * 0.5;
-      const ridgeY1 = midBY + tailLen * 0.3;
-      add(box(-ridgeW, ridgeY1, mxH, ridgeW, ridgeY0, mxH+ridgeH, accentRamp));
-
-      // Sensor/antenna arrays on nose
-      const antH = (10 + r()*8) * K;
-      const antW = 1.5 * K;
-      add(box(-antW, noseY-2, noseTipH, antW, noseY+2, noseTipH+antH, accentRamp));
-      add(box(noseTipW*0.4-antW, noseY-3, noseTipH*0.7, noseTipW*0.4+antW, noseY+1, noseTipH*0.7+antH*0.6, accentRamp));
-
-      // Side engine pods (mid-hull, flanking)
-      const podCount = 2 + Math.floor(r()*2);
-      for (let p=0; p<podCount; p++) {
-        const podY = midBY + midLen * (0.15 + p * 0.28);
-        const podW = (5 + r()*4) * K;
-        const podH = (7 + r()*4) * K;
-        const podL = (18 + r()*12) * K;
-        add(box(mxW, podY, -mxH*0.2, mxW+podW, podY+podL, -mxH*0.2+podH, darkRamp));
-        add(box(-mxW-podW, podY, -mxH*0.2, -mxW, podY+podL, -mxH*0.2+podH, darkRamp));
-      }
-
-      // Weapon turret hardpoints on top hull
-      const turretCount = 2 + Math.floor(r()*3);
-      for (let t=0; t<turretCount; t++) {
-        const ty = midBY + midLen*(0.1 + t/(turretCount)*0.8);
-        const tx = (r()-0.5) * mxW * 1.2;
-        const tr = (4 + r()*3) * K;
-        const tH = (5 + r()*3) * K;
-        // turret base
-        add(box(tx-tr, ty-tr*1.2, mxH, tx+tr, ty+tr*1.2, mxH+tH*0.5, darkRamp));
-        // turret dome
-        add(box(tx-tr*0.75, ty-tr*0.75, mxH+tH*0.5, tx+tr*0.75, ty+tr*0.75, mxH+tH, accentRamp));
-        // barrel(s)
-        add(box(tx-tr*0.18, ty+tr*0.6, mxH+tH*0.65, tx+tr*0.18, ty+tr*1.8, mxH+tH*0.85, darkRamp));
-      }
-
-      // Hull vents / greebles
-      const ventCount = 4 + Math.floor(r()*4);
-      for (let v=0; v<ventCount; v++) {
-        const vx = (r()-0.5) * mxW * 1.6;
-        const vy = midBY + midLen*(0.05 + r()*0.9);
-        const vw = (3 + r()*4) * K;
-        const vl = (1.5) * K;
-        // side vent strip
-        const side = vx > 0 ? 1 : -1;
-        add(box(side*mxW - side*vl, vy, -mxH*0.3, side*mxW+side*0.2, vy+vw, -mxH*0.3+vw*0.4, glowRamp));
-      }
-
-      // Forward sensor dish (Carrier/Dreadnought)
-      if (classIdx <= 1) {
-        const dR = (14 + r()*6) * K;
-        const dishY = noseY - noseLen * 0.6;
-        const segsD = 12;
-        for (let s=0;s<segsD;s++){
-          const a0=(s/segsD)*Math.PI*2, a1=((s+1)/segsD)*Math.PI*2;
-          const rs = dR*(0.15 + (1-0.15)*0.5); // dish shape: parabolic face
-          faces.push({
-            p:[[0,dishY,mxH+ctH+2],[Math.cos(a0)*rs,dishY-dR*0.4,mxH+ctH+2+Math.sin(a0)*rs*0.6],
-               [Math.cos(a1)*rs,dishY-dR*0.4,mxH+ctH+2+Math.sin(a1)*rs*0.6]],
-            n:[0,1,0], b:accentRamp, emit:0
-          });
-        }
-      }
-
-      return faces;
     }
 
-    // ── RENDERER (matches rover.js renderRoverSprite) ─────────────────────────
-    const TILT = 0.92; // vertical compression: cos(~22deg)
+    // ════════════════════════════════════════════════════════════════════════
+    // BUILD THE VESSEL — part by part, fore to aft
+    // ════════════════════════════════════════════════════════════════════════
 
-    function renderVessel(faces, cam) {
-      const { yawRad, pitchRad, scale, sunAngleDeg } = cam;
-      const cy = Math.cos(yawRad), sy = Math.sin(yawRad);
-      const cp = Math.cos(pitchRad), sp = Math.sin(pitchRad);
+    // ── A. MAIN HULL (three stepped blocks: fore / mid / aft) ───────────────
+    // FORE HULL  y 60..130   x ±20  z -14..12
+    panel([-20,130, 12],[ 20,130, 12],[ 20, 60, 12],[-20, 60, 12], 0,0, 1, STEEL, 4,4, 1); // deck
+    panel([-20, 60,-14],[ 20, 60,-14],[ 20,130,-14],[-20,130,-14], 0,0,-1, DARK,  4,3, 2); // belly
+    panel([-20,130,-14],[-20,130, 12],[-20, 60, 12],[-20, 60,-14], -1,0,0, STEEL, 5,3, 3); // port
+    panel([ 20, 60,-14],[ 20, 60, 12],[ 20,130, 12],[ 20,130,-14],  1,0,0, STEEL, 5,3, 4); // stbd
+    // MID HULL   y -50..60   x ±22  z -16..14  (widest, deepest)
+    panel([-22, 60, 14],[ 22, 60, 14],[ 22,-50, 14],[-22,-50, 14], 0,0, 1, STEEL, 5,5, 5);
+    panel([-22,-50,-16],[ 22,-50,-16],[ 22, 60,-16],[-22, 60,-16], 0,0,-1, DARK,  5,4, 6);
+    panel([-22, 60,-16],[-22, 60, 14],[-22,-50, 14],[-22,-50,-16], -1,0,0, STEEL, 7,4, 7);
+    panel([ 22,-50,-16],[ 22,-50, 14],[ 22, 60, 14],[ 22, 60,-16],  1,0,0, STEEL, 7,4, 8);
+    // mid->fore step faces
+    panel([-22, 60,-16],[-20, 60,-14],[-20, 60, 12],[-22, 60, 14], 0,1,0, DARK, 1,2, 9);
+    panel([ 20, 60,-14],[ 22, 60,-16],[ 22, 60, 14],[ 20, 60, 12], 0,1,0, DARK, 1,2, 10);
+    F([[-20,60,12],[20,60,12],[22,60,14],[-22,60,14]], [0,1,0.4], STEEL);
+    F([[-22,60,-16],[22,60,-16],[20,60,-14],[-20,60,-14]], [0,1,-0.4], DARK);
+    // AFT HULL   y -120..-50  x ±19  z -14..11
+    panel([-19,-50, 11],[ 19,-50, 11],[ 19,-120, 11],[-19,-120, 11], 0,0, 1, STEEL, 4,4, 11);
+    panel([-19,-120,-14],[ 19,-120,-14],[ 19,-50,-14],[-19,-50,-14], 0,0,-1, DARK, 4,3, 12);
+    panel([-19,-50,-14],[-19,-50, 11],[-19,-120, 11],[-19,-120,-14], -1,0,0, STEEL, 5,3, 13);
+    panel([ 19,-120,-14],[ 19,-120, 11],[ 19,-50, 11],[ 19,-50,-14],  1,0,0, STEEL, 5,3, 14);
+    // mid->aft step faces
+    F([[-22,-50,14],[22,-50,14],[19,-50,11],[-19,-50,11]], [0,-1,0.4], STEEL);
+    F([[-19,-50,-14],[19,-50,-14],[22,-50,-16],[-22,-50,-16]], [0,-1,-0.4], DARK);
+    panel([-22,-50,-16],[-22,-50,14],[-19,-50,11],[-19,-50,-14], 0,-1,0, DARK, 1,2, 15);
+    panel([ 19,-50,-14],[ 19,-50,11],[ 22,-50,14],[ 22,-50,-16], 0,-1,0, DARK, 1,2, 16);
+
+    // ── B. BOW (y 130..152): blunt working prow + ram plate + mast ──────────
+    F([[-20,130,12],[20,130,12],[9,152,3],[-9,152,3]],     [0,0.35,0.93], STEEL); // top wedge
+    F([[-9,152,-7],[9,152,-7],[20,130,-14],[-20,130,-14]], [0,0.35,-0.93], DARK); // bottom wedge
+    F([[-9,152,-7],[-9,152,3],[-20,130,12],[-20,130,-14]], [-0.92,0.38,0], STEEL); // port wedge
+    F([[20,130,-14],[20,130,12],[9,152,3],[9,152,-7]],     [0.92,0.38,0], STEEL);  // stbd wedge
+    panel([-9,152,-7],[9,152,-7],[9,152,3],[-9,152,3], 0,1,0, RUST, 2,2, 17);      // ram plate
+    // bow nav mast + crossbar + tip light
+    box(-0.8,140,12, 0.8,141.6,30, DARK);
+    box(-4.5,140.2,24, 4.5,141.4,25.2, DARK);
+    box(-0.7,140.1,30, 0.7,141.5,31.4, WINDOW, 1);
+    // bow anchor fins (port/stbd cheek plates)
+    F([[-20,124,-2],[-20,134,2],[-26,138,0],[-26,128,-3]], [-0.9,0.1,0.35], DARK);
+    F([[-20,124,-2],[-26,128,-3],[-26,138,0],[-20,134,2]], [-0.9,0.1,-0.35], DARK);
+    F([[20,134,2],[20,124,-2],[26,128,-3],[26,138,0]], [0.9,0.1,0.35], DARK);
+    F([[20,124,-2],[20,134,2],[26,138,0],[26,128,-3]], [0.9,0.1,-0.35], DARK);
+
+    // ── C. COMMAND CASTLE (on fore deck, y 75..115): stepped bridge tower ───
+    box(-10, 77, 12, 10, 112, 26, STEEL);          // lower tier
+    box(-8,  81, 26,  8, 105, 36, STEEL);          // upper tier
+    box(-6,  85, 36,  6,  99, 40, DARK);           // bridge cap
+    // bridge window strip (forward + both sides, warm-lit)
+    for (let i=0;i<5;i++) box(-5.5+i*2.4, 104.6, 30.5, -3.7+i*2.4, 105.4, 32.0, WINDOW, 1);
+    for (let i=0;i<4;i++) box(-8.4, 86+i*4.6, 30.5, -7.8, 88+i*4.6, 32.0, WINDOW, 1);
+    for (let i=0;i<4;i++) box( 7.8, 86+i*4.6, 30.5,  8.4, 88+i*4.6, 32.0, WINDOW, 1);
+    // rust band around lower tier
+    box(-10.3, 77, 17, 10.3, 112, 19, RUST);
+    // antenna farm on the cap (hand-scattered, varied heights)
+    box(-4.2, 88, 40, -3.2, 89, 58, DARK);
+    box( 2.6, 94, 40,  3.4, 94.8, 52, DARK);
+    box(-0.6, 97, 40,  0.4, 98, 47, DARK);
+    box( 4.8, 87, 40,  5.5, 87.7, 49, DARK);
+    box(-4.0, 88.2, 58, -3.4, 88.8, 59.2, WINDOW, 1);  // mast beacon
+    // main sensor dish: starboard pylon, facing fore-up
+    box(11, 92, 22, 16, 96, 25, DARK);                 // pylon
+    {
+      const dcx=18, dcy=96, dcz=27, dr=8, segs=12;
+      for (let s=0;s<segs;s++) {
+        const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+        F([[dcx,dcy+2.5,dcz],
+           [dcx+Math.cos(a0)*dr, dcy, dcz+Math.sin(a0)*dr*0.8],
+           [dcx+Math.cos(a1)*dr, dcy, dcz+Math.sin(a1)*dr*0.8]],
+          [0.25,0.95,0.2], STEEL);
+      }
+      box(dcx-0.5, dcy+1.5, dcz-0.5, dcx+0.5, dcy+5, dcz+0.5, DARK); // feed horn
+    }
+    // small port dish
+    box(-13, 100, 22, -11, 103, 24, DARK);
+    {
+      const dcx=-14.5, dcy=102, dcz=26, dr=4, segs=10;
+      for (let s=0;s<segs;s++) {
+        const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+        F([[dcx,dcy+1.4,dcz],
+           [dcx+Math.cos(a0)*dr, dcy, dcz+Math.sin(a0)*dr*0.8],
+           [dcx+Math.cos(a1)*dr, dcy, dcz+Math.sin(a1)*dr*0.8]],
+          [-0.2,0.95,0.25], STEEL);
+      }
+    }
+
+    // ── D. MIDSHIP: container deck + hangar door + crane + slung tanks ──────
+    // container stacks (hand-placed, two tiers, mixed liveries)
+    const CONT = [
+      // [x0,y0,z0, w,l,h, ramp]
+      [-18,  38, 14, 8,14,6, C_OLV], [ -8,  38, 14, 8,14,6, C_SLT],
+      [  2,  38, 14, 8,14,6, C_RED], [ 12,  38, 14, 8,14,6, C_OLV],
+      [-18,  20, 14, 8,14,6, C_SLT], [ -8,  20, 14, 8,14,6, C_OLV],
+      [  2,  20, 14, 8,14,6, C_SLT], [ 12,  20, 14, 8,14,6, C_RED],
+      [-18,   2, 14, 8,14,6, C_RED], [ -8,   2, 14, 8,14,6, C_OLV],
+      [  2,   2, 14, 8,14,6, C_OLV], [-18, -16, 14, 8,14,6, C_SLT],
+      [ -8, -16, 14, 8,14,6, C_RED], [  2, -16, 14, 8,14,6, C_SLT],
+      // tier 2 (sparser, offset)
+      [-13,  29, 20, 8,14,6, C_RED], [ -3,  29, 20, 8,14,6, C_OLV],
+      [  7,  11, 20, 8,14,6, C_SLT], [-13,  -7, 20, 8,14,6, C_OLV],
+    ];
+    for (const [x,y,z,w,l,h,r] of CONT) box(x,y,z, x+w,y+l,z+h, r);
+
+    // HANGAR DOOR — starboard flank, closed bay: dark slab + rust warning frame
+    box(22.0, -20, -8, 22.5,  26,  6, BAYDK);            // door slab (proud)
+    box(22.5, -21, -9, 22.9,  27,  -8, RUST);            // frame bottom
+    box(22.5, -21,  6, 22.9,  27,   7, RUST);            // frame top
+    box(22.5, -21, -9, 22.9, -20,   7, RUST);            // frame aft
+    box(22.5,  26, -9, 22.9,  27,   7, RUST);            // frame fore
+    // door seam glow (thin strip at base — interior light bleeding under)
+    box(22.55, -18, -7.6, 22.75, 24, -7.0, WINDOW, 1);
+    // door panel ribs
+    for (let i=0;i<5;i++) box(22.5, -16+i*8.4, -7, 22.65, -15+i*8.4, 5, DARK);
+
+    // GANTRY CRANE — starboard, over the bay (asymmetric: this side only)
+    box(24, 28, 14, 27, 31, 38, DARK);                   // vertical post
+    box(12, 28.6, 35, 25.5, 30.4, 37.4, DARK);           // boom inboard over deck
+    box(25.5, 29, 30, 30, 30.6, 31.4, DARK);             // boom outboard stub
+    box(17, 29.1, 31.5, 18.4, 29.9, 35, DARK);           // hook cable run
+    box(16.4, 28.7, 29.8, 19, 30.3, 31.5, RUST);         // hook block
+
+    // SLUNG FUEL TANKS — port: two big; starboard: one small (asymmetry)
+    prismY(-28, -2, 7, -36, 16, 10, DARK);
+    prismY(-28, -2, 7,  20, 52, 10, DARK);
+    box(-29.2, 14.5, -10.4, -26.8, 21.5, 6, STEEL);      // tank saddle band
+    prismY( 27, -4, 4.6, -30, 8, 10, DARK);
+    box(-25.5, -10, -3.5, -22, -8.5, -0.5, DARK);        // tank feed stubs to hull
+    box(-25.5,  30, -3.5, -22,  31.5, -0.5, DARK);
+    box( 24.5, -14, -5, 22,  -12.5, -2, DARK);
+
+    // spine pipes along the deck edges (port + stbd) + one flank conduit
+    box(-21.5, -48, 14, -20.3, 58, 15.2, DARK);
+    box( 20.3, -48, 14,  21.5, 58, 15.2, DARK);
+    box(-23.0, -45, 2, -22.2, 55, 3.4, RUST);            // port rust conduit
+    // flank livery stripe (stbd, classic freighter band)
+    box(22.0, 30, 3, 22.3, 58, 6, RUST);
+
+    // ── E. ENGINEERING (y -115..-45): radiators + stacks + secondary mast ───
+    // radiator fin arrays (thin plates standing off both flanks)
+    for (let i=0;i<4;i++) {
+      const y = -58 - i*13;
+      box( 19,  y-1.2, -4, 30, y+1.2, 16, DARK);
+      box( 29.4, y-1.4, -4.6, 30, y+1.4, 16.6, RUST);    // fin tip edge
+      box(-30, y-1.2, -4, -19, y+1.2, 16, DARK);
+      box(-30, y-1.4, -4.6, -29.4, y+1.4, 16.6, RUST);
+    }
+    // heat stacks on aft deck
+    box(-12, -78, 11, -7, -72, 27, DARK);
+    box( -2, -84, 11,  3, -78, 24, DARK);
+    box(  8, -74, 11, 12, -69, 29, DARK);
+    box(-11.5,-77.5, 27, -7.5,-72.5, 28, RUST);          // stack collars
+    box(  8.4,-73.6, 29, 11.6,-69.4, 30, RUST);
+    // secondary comms mast
+    box(14, -95, 11, 15.4, -93.6, 32, DARK);
+    box(11, -95.4, 27, 18.5, -94.2, 28.2, DARK);
+    box(14.2,-94.9, 32, 15.2,-94.1, 33.2, WINDOW, 1);
+    // aft deck pipe run
+    box(-16, -110, 11, -14.6, -52, 12.4, DARK);
+
+    // ── F. STERN ENGINES (y -150..-115): engine block + 3 nozzles ───────────
+    box(-20, -140, -14, 20, -115, 12, STEEL);            // engine block
+    panel([-20,-140,-14],[20,-140,-14],[20,-140,12],[-20,-140,12], 0,-1,0, DARK, 3,2, 20); // aft face
+    // big twin nozzles (port/stbd) + small offset third (asymmetric: stbd-high)
+    const NOZ = [ [-11,-2, 8.5], [11,-2, 8.5], [5, 9, 4.5] ];
+    for (const [nx, nz, nr] of NOZ) {
+      prismY(nx, nz, nr*0.85, -146, -140, 10, DARK, 0); // housing throat
+      // bell ring (flared, exhaust-hot inner)
+      const segs=10;
+      for (let s=0;s<segs;s++) {
+        const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+        const xa0=nx+Math.cos(a0)*nr*0.85, za0=nz+Math.sin(a0)*nr*0.85;
+        const xa1=nx+Math.cos(a1)*nr*0.85, za1=nz+Math.sin(a1)*nr*0.85;
+        const xb0=nx+Math.cos(a0)*nr, zb0=nz+Math.sin(a0)*nr;
+        const xb1=nx+Math.cos(a1)*nr, zb1=nz+Math.sin(a1)*nr;
+        F([[xa0,-146,za0],[xa1,-146,za1],[xb1,-150,zb1],[xb0,-150,zb0]], 
+          [Math.cos((a0+a1)/2)*0.6,-0.8,Math.sin((a0+a1)/2)*0.6], EGLOW, 1);
+      }
+      // glow disk
+      for (let s=0;s<segs;s++) {
+        const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+        F([[nx,-149.4,nz],
+           [nx+Math.cos(a0)*nr*0.92,-149.4,nz+Math.sin(a0)*nr*0.92],
+           [nx+Math.cos(a1)*nr*0.92,-149.4,nz+Math.sin(a1)*nr*0.92]],
+          [0,-1,0], EGLOW, 1);
+      }
+    }
+    // fuel feed pipes from port tanks into engine block flank
+    box(-24, -118, -4, -20, -116.5, -2.5, DARK);
+    box(-24.8, -116.5, -4, -23.4, -40, -2.5, DARK);
+
+    // ── G. UNDERBELLY: keel fin + clamps + ventral antenna ──────────────────
+    F([[-1.2,-40,-16],[1.2,-40,-16],[1.2,18,-16],[-1.2,18,-16]], [0,0,-1], DARK);
+    F([[-1.2,-40,-16],[-1.2,-40,-26],[-1.2,18,-26],[-1.2,18,-16]], [-1,0,0], DARK);
+    F([[1.2,-40,-26],[1.2,-40,-16],[1.2,18,-16],[1.2,18,-26]], [1,0,0], DARK);
+    F([[-1.2,-40,-26],[1.2,-40,-26],[1.2,18,-26],[-1.2,18,-26]], [0,0,-1], DARK);
+    F([[-1.2,18,-26],[1.2,18,-26],[1.2,18,-16],[-1.2,18,-16]], [0,1,0], DARK);
+    F([[-1.2,-40,-16],[1.2,-40,-16],[1.2,-40,-26],[-1.2,-40,-26]], [0,-1,0], DARK);
+    box(-14, 80, -18, -8, 92, -14, DARK);                // docking clamps (fore belly)
+    box(  8, 80, -18, 14, 92, -14, DARK);
+    box(-0.6, -90, -20, 0.6, -88.8, -14, DARK);          // ventral antenna
+    // ventral running lights
+    box(-18, 100, -14.8, -16.5, 102, -14.2, WINDOW, 1);
+    box( 16.5, 100, -14.8, 18, 102, -14.2, WINDOW, 1);
+    box(-18, -100, -14.8, -16.5, -98, -14.2, RUST, 1);
+    box( 16.5, -100, -14.8, 18, -98, -14.2, RUST, 1);
+
+    // ════════════════════════════════════════════════════════════════════════
+    // RENDERER (rover.js pipeline: N·L bands, ink, highlight, quantize)
+    // ════════════════════════════════════════════════════════════════════════
+    const TILT = 0.92;
+
+    function renderVessel(cam) {
+      const cy = Math.cos(cam.yawRad), sy = Math.sin(cam.yawRad);
+      const cp = Math.cos(cam.pitchRad), sp = Math.sin(cam.pitchRad);
       const ct = Math.cos(TILT), stilt = Math.sin(TILT);
-
-      // sun direction
-      const sa = (sunAngleDeg * Math.PI) / 180;
+      const sa = (cam.sunAngleDeg * Math.PI) / 180;
       const sun = [Math.cos(sa)*0.65, Math.sin(sa)*0.45, 0.62];
-      const sl = Math.hypot(sun[0], sun[1], sun[2]);
+      const sl = Math.hypot(sun[0],sun[1],sun[2]);
       sun[0]/=sl; sun[1]/=sl; sun[2]/=sl;
-
       const BANDS = 5;
-
-      // Transform: yaw around Z, then pitch around X (elevation)
-      const rot = (x, y, z) => {
-        // yaw (around world Z = up)
-        const rx = x*cy - y*sy;
-        const ry = x*sy + y*cy;
-        const rz = z;
-        // pitch (tilt the view up/down, around X after yaw)
-        const ry2 = ry*cp - rz*sp;
-        const rz2 = ry*sp + rz*cp;
+      const rot = (x,y,z) => {
+        const rx = x*cy - y*sy, ry = x*sy + y*cy;
+        const ry2 = ry*cp - z*sp, rz2 = ry*sp + z*cp;
         return [rx, ry2, rz2];
       };
-
-      const CX = BW/2, CY = BH * 0.52;
+      const CX = BW/2, CYs = BH*0.52;
       const draw = [];
-
       for (const f of faces) {
-        // rotate normal
         const N = rot(f.n[0], f.n[1], f.n[2]);
-        // backface cull: cull faces pointing away from camera (camera is in +Z direction)
         if (N[1]*ct + N[2]*stilt < -0.04) continue;
-
-        // lighting
         const lit = Math.max(0, N[0]*sun[0] + N[1]*sun[1] + N[2]*sun[2]);
-        const emitBoost = f.emit ? 0.55 : 0;
-        const t = Math.min(1, lit + emitBoost);
+        const t = Math.min(1, lit + (f.emit ? 0.55 : 0));
         const idx = Math.floor(t * (BANDS-1));
         const cA = rampColor(f.b, idx/(BANDS-1));
-        const style = `rgb(${cA[0]},${cA[1]},${cA[2]})`;
-
-        // project vertices
         let dep = 0;
         const scr = [];
         for (const p of f.p) {
-          const R = rot(p[0], p[1], p[2]);
+          const R = rot(p[0],p[1],p[2]);
           dep += R[1]*ct + R[2]*stilt;
-          scr.push([CX + R[0]*scale, CY + (R[1]*ct - R[2]*stilt)*scale]);
+          scr.push([CX + R[0]*cam.scale, CYs + (R[1]*ct - R[2]*stilt)*cam.scale]);
         }
-        const meanDep = Math.round((dep / f.p.length) * 128);
-        draw.push({ dep: meanDep, i: draw.length, style, scr, b: f.b, t });
+        draw.push({ dep: Math.round((dep/f.p.length)*128), i: draw.length,
+                    style:`rgb(${cA[0]},${cA[1]},${cA[2]})`, scr });
       }
-
-      draw.sort((a,b) => a.dep - b.dep || a.i - b.i);
-
-      // draw to off-screen buffer
-      bctx.clearRect(0, 0, BW, BH);
+      draw.sort((a,b)=>a.dep-b.dep || a.i-b.i);
+      bctx.clearRect(0,0,BW,BH);
       bctx.lineWidth = 0.5;
       for (const d of draw) {
-        bctx.fillStyle = d.style;
-        bctx.strokeStyle = d.style;
+        bctx.fillStyle = d.style; bctx.strokeStyle = d.style;
         bctx.beginPath();
         bctx.moveTo(d.scr[0][0], d.scr[0][1]);
-        for (let i=1; i<d.scr.length; i++) bctx.lineTo(d.scr[i][0], d.scr[i][1]);
-        bctx.closePath();
-        bctx.fill();
-        bctx.stroke();
+        for (let i=1;i<d.scr.length;i++) bctx.lineTo(d.scr[i][0], d.scr[i][1]);
+        bctx.closePath(); bctx.fill(); bctx.stroke();
       }
-
-      // ── POST: ink outlines + highlight pass (matches rover.js) ──
-      const id = bctx.getImageData(0, 0, BW, BH);
-      const a = id.data, n = BW*BH;
-      const al = new Uint8Array(n);
+      // post: ink + highlight + ambient + edge (rover.js)
+      const id = bctx.getImageData(0,0,BW,BH);
+      const a = id.data, n = BW*BH, al = new Uint8Array(n);
       let ymin=BH, ymax=0;
       for (let q=0;q<n;q++) {
-        if (a[q*4+3]>=128) {
-          al[q]=1; a[q*4+3]=255;
-          const yy=(q/BW)|0;
-          if (yy<ymin) ymin=yy;
-          if (yy>ymax) ymax=yy;
+        if (a[q*4+3]>=128) { al[q]=1; a[q*4+3]=255;
+          const yy=(q/BW)|0; if (yy<ymin) ymin=yy; if (yy>ymax) ymax=yy;
         } else a[q*4+3]=0;
       }
       const sp2 = new Uint8ClampedArray(a);
-      const LINE=[32,36,46], HL=[228,232,228], TH=62;
+      const LINE=[30,32,40], HL=[226,228,222], TH=60;
       const lum = i => sp2[i]*0.3 + sp2[i+1]*0.59 + sp2[i+2]*0.11;
       const ink = i => { a[i]=LINE[0]; a[i+1]=LINE[1]; a[i+2]=LINE[2]; };
       const lite = i => { a[i]=HL[0]; a[i+1]=HL[1]; a[i+2]=HL[2]; };
       const md3 = (k,j) => Math.max(Math.abs(sp2[k]-sp2[j]),Math.abs(sp2[k+1]-sp2[j+1]),Math.abs(sp2[k+2]-sp2[j+2]));
-
       for (let y=0;y<BH;y++) for (let x=0;x<BW;x++) {
-        const q=y*BW+x;
-        if (!al[q]) continue;
+        const q=y*BW+x; if (!al[q]) continue;
         const k=q*4;
         if (x<BW-1 && al[q+1]) { const j=(q+1)*4; if (md3(k,j)>TH) ink(lum(k)<=lum(j)?k:j); }
         if (y<BH-1 && al[q+BW]) {
@@ -666,161 +471,96 @@
           }
         }
       }
-
-      // bottom-ambient darkening
       const yr = ymax>ymin ? ymax-ymin : 1;
       for (let y=0;y<BH;y++) for (let x=0;x<BW;x++) {
-        const q=y*BW+x;
-        if (!al[q]) continue;
-        const t2=(y-ymin)/yr;
-        if (t2<=0.5) continue;
+        const q=y*BW+x; if (!al[q]) continue;
+        const t2=(y-ymin)/yr; if (t2<=0.5) continue;
         const f2=1-0.16*((t2-0.5)/0.5);
         const k=q*4; a[k]*=f2; a[k+1]*=f2; a[k+2]*=f2;
       }
-
-      // outer edge darkening
-      const DK=[14,16,24];
+      const DKe=[12,13,19];
       for (let y=0;y<BH;y++) for (let x=0;x<BW;x++) {
-        const q=y*BW+x;
-        if (!al[q]) continue;
+        const q=y*BW+x; if (!al[q]) continue;
         const top=y===0||!al[q-BW], bot=y===BH-1||!al[q+BW];
         const le=x===0||!al[q-1], re=x===BW-1||!al[q+1];
         if (!(top||bot||le||re)) continue;
         const k=q*4;
         if (top && !bot && lum(k)>130) { a[k]=HL[0]; a[k+1]=HL[1]; a[k+2]=HL[2]; }
-        else { a[k]=DK[0]; a[k+1]=DK[1]; a[k+2]=DK[2]; }
+        else { a[k]=DKe[0]; a[k+1]=DKe[1]; a[k+2]=DKe[2]; }
       }
-
-      bctx.putImageData(id, 0, 0);
-
-      // blit to main canvas at RS scale
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(buf, 0, 0, BW, BH, 0, 0, BW*RS, BH*RS);
+      bctx.putImageData(id,0,0);
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(buf, 0,0,BW,BH, 0,0,BW*RS,BH*RS);
     }
 
-    // ── BACKGROUND ────────────────────────────────────────────────────────────
     function drawBackground() {
       ctx.fillStyle = '#05060a';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      // subtle star field
+      ctx.fillRect(0,0,canvas.width,canvas.height);
       const rng = mulberry32(42);
-      for (let i=0; i<200; i++) {
-        const sx = rng() * canvas.width;
-        const sy = rng() * canvas.height;
-        const bright = 40 + rng()*140;
-        const sz = rng() < 0.15 ? 2 : 1;
-        ctx.fillStyle = `rgb(${bright|0},${bright|0},${(bright*1.1)|0})`;
-        ctx.fillRect(sx|0, sy|0, sz, sz);
+      for (let i=0;i<200;i++) {
+        const sx=rng()*canvas.width, sy=rng()*canvas.height;
+        const b=40+rng()*140, sz=rng()<0.15?2:1;
+        ctx.fillStyle=`rgb(${b|0},${b|0},${(b*1.1)|0})`;
+        ctx.fillRect(sx|0,sy|0,sz,sz);
       }
     }
 
-    // ── STATE ─────────────────────────────────────────────────────────────────
-    let cam = { yawRad: 0.52, pitchRad: 0.38, scale: 2.8, sunAngleDeg: 50 };
-    let currentSeed = 1, currentClass = 0;
-    let vesselFaces = null;
-    let needsBuild = true;
-
-    function buildIfNeeded() {
-      if (!needsBuild) return;
-      vesselFaces = buildVessel(currentSeed, currentClass);
-      needsBuild = false;
-    }
-
-    // ── RENDER LOOP ───────────────────────────────────────────────────────────
+    // ── STATE + LOOP ─────────────────────────────────────────────────────────
+    let cam = { yawRad: 35*Math.PI/180, pitchRad: 18*Math.PI/180, scale: 0.6, sunAngleDeg: 50 };
     function frame() {
-      buildIfNeeded();
       drawBackground();
-      renderVessel(vesselFaces, cam);
+      renderVessel(cam);
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
 
-    // ── ORBIT + PINCH INPUT ───────────────────────────────────────────────────
+    // ── ORBIT + PINCH ────────────────────────────────────────────────────────
     const stage = canvas;
     const pointers = new Map();
-
     stage.addEventListener('pointerdown', e => {
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
       try { stage.setPointerCapture(e.pointerId); } catch(_) {}
     });
-
     stage.addEventListener('pointermove', e => {
       if (!pointers.has(e.pointerId)) return;
       const prev = pointers.get(e.pointerId);
-
       if (pointers.size === 1) {
-        // single drag: yaw + pitch
-        const dx = e.clientX - prev.x;
-        const dy = e.clientY - prev.y;
-        cam.yawRad   = (cam.yawRad   + dx * 0.008) % (Math.PI*2);
-        cam.pitchRad = Math.max(-Math.PI*0.45, Math.min(Math.PI*0.45, cam.pitchRad + dy * 0.006));
-        // sync sliders
-        document.getElementById('sYaw').value   = ((cam.yawRad * 180/Math.PI + 360) % 360).toFixed(0);
-        document.getElementById('sPitch').value = (cam.pitchRad * 180/Math.PI).toFixed(0);
-        document.getElementById('vYaw').textContent   = Math.round((cam.yawRad*180/Math.PI+360)%360) + '°';
-        document.getElementById('vPitch').textContent = Math.round(cam.pitchRad*180/Math.PI) + '°';
+        cam.yawRad = (cam.yawRad + (e.clientX-prev.x)*0.008) % (Math.PI*2);
+        cam.pitchRad = Math.max(-Math.PI*0.45, Math.min(Math.PI*0.45, cam.pitchRad + (e.clientY-prev.y)*0.006));
+        $('sYaw').value = ((cam.yawRad*180/Math.PI+360)%360).toFixed(0);
+        $('sPitch').value = (cam.pitchRad*180/Math.PI).toFixed(0);
+        $('vYaw').textContent = Math.round((cam.yawRad*180/Math.PI+360)%360)+'°';
+        $('vPitch').textContent = Math.round(cam.pitchRad*180/Math.PI)+'°';
       } else if (pointers.size === 2) {
-        // pinch: zoom
-        const ids = [...pointers.keys()];
+        const ids=[...pointers.keys()];
         const other = pointers.get(ids[0]===e.pointerId ? ids[1] : ids[0]);
         const dPrev = Math.hypot(prev.x-other.x, prev.y-other.y);
-        const cur = { x: e.clientX, y: e.clientY };
-        const dNow = Math.hypot(cur.x-other.x, cur.y-other.y);
+        const dNow = Math.hypot(e.clientX-other.x, e.clientY-other.y);
         if (dPrev > 8) {
-          cam.scale = Math.max(0.5, Math.min(8, cam.scale * (dNow/dPrev)));
-          document.getElementById('sZoom').value = (cam.scale*10).toFixed(0);
-          document.getElementById('vZoom').textContent = cam.scale.toFixed(1);
+          cam.scale = Math.max(0.2, Math.min(4, cam.scale * (dNow/dPrev)));
+          $('sZoom').value = (cam.scale*10).toFixed(0);
+          $('vZoom').textContent = cam.scale.toFixed(1);
         }
       }
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
     });
-
-    const ptrUp = e => pointers.delete(e.pointerId);
-    stage.addEventListener('pointerup', ptrUp);
-    stage.addEventListener('pointercancel', ptrUp);
-
-    // Mouse wheel zoom (desktop)
+    const up = e => pointers.delete(e.pointerId);
+    stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointercancel', up);
     stage.addEventListener('wheel', e => {
       e.preventDefault();
-      cam.scale = Math.max(0.5, Math.min(8, cam.scale * (e.deltaY > 0 ? 0.93 : 1.07)));
-      document.getElementById('sZoom').value = (cam.scale*10).toFixed(0);
-      document.getElementById('vZoom').textContent = cam.scale.toFixed(1);
-    }, { passive: false });
-
-    // ── SLIDERS ───────────────────────────────────────────────────────────────
-    const $ = id => document.getElementById(id);
-
-    $('sYaw').oninput = e => {
-      cam.yawRad = +e.target.value * Math.PI/180;
-      $('vYaw').textContent = e.target.value + '°';
-    };
-    $('sPitch').oninput = e => {
-      cam.pitchRad = +e.target.value * Math.PI/180;
-      $('vPitch').textContent = e.target.value + '°';
-    };
-    $('sZoom').oninput = e => {
-      cam.scale = +e.target.value / 10;
+      cam.scale = Math.max(0.2, Math.min(4, cam.scale * (e.deltaY>0?0.93:1.07)));
+      $('sZoom').value = (cam.scale*10).toFixed(0);
       $('vZoom').textContent = cam.scale.toFixed(1);
-    };
-    $('sSun').oninput = e => {
-      cam.sunAngleDeg = +e.target.value;
-      $('vSun').textContent = e.target.value + '°';
-    };
-    $('sSeed').oninput = e => {
-      currentSeed = +e.target.value;
-      $('vSeed').textContent = e.target.value;
-      needsBuild = true;
-    };
-    $('sClass').oninput = e => {
-      currentClass = +e.target.value;
-      $('vClass').textContent = CLASSES[currentClass];
-      needsBuild = true;
-    };
+    }, { passive:false });
 
+    const $ = id => document.getElementById(id);
+    $('sYaw').oninput = e => { cam.yawRad = +e.target.value*Math.PI/180; $('vYaw').textContent = e.target.value+'°'; };
+    $('sPitch').oninput = e => { cam.pitchRad = +e.target.value*Math.PI/180; $('vPitch').textContent = e.target.value+'°'; };
+    $('sZoom').oninput = e => { cam.scale = +e.target.value/10; $('vZoom').textContent = cam.scale.toFixed(1); };
+    $('sSun').oninput = e => { cam.sunAngleDeg = +e.target.value; $('vSun').textContent = e.target.value+'°'; };
     $('copyBtn').addEventListener('click', () => {
       const spec = {
-        seed: currentSeed,
-        class: CLASSES[currentClass],
         yaw: Math.round((cam.yawRad*180/Math.PI+360)%360),
         pitch: Math.round(cam.pitchRad*180/Math.PI),
         scale: +cam.scale.toFixed(2),
@@ -830,11 +570,9 @@
       if (navigator.clipboard) {
         navigator.clipboard.writeText(txt).then(() => {
           $('copyBtn').textContent = 'COPIED!';
-          setTimeout(() => { $('copyBtn').textContent = 'COPY SPEC'; }, 1200);
+          setTimeout(()=>{ $('copyBtn').textContent = 'COPY SPEC'; }, 1200);
         });
-      } else {
-        prompt('COPY SPEC', txt);
-      }
+      } else prompt('COPY SPEC', txt);
     });
     </script>
   </body>
