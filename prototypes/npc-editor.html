@@ -66,6 +66,72 @@
         gap: 6px;
         z-index: 6;
       }
+      /* ── data-driven accordion of poses / scenes ── */
+      #accordion {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 40vh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .cat {
+        border: 1px solid #243044;
+        border-radius: 6px;
+        background: rgba(10, 14, 20, 0.72);
+        overflow: hidden;
+      }
+      .cathead {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 10px;
+        background: #131c28;
+        color: #9fb0c6;
+        border: 0;
+        font: inherit;
+        font-weight: 700;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .cathead .chev {
+        color: #5f6a7e;
+        transition: transform 0.15s;
+      }
+      .cat.collapsed .chev {
+        transform: rotate(-90deg);
+      }
+      .cat.collapsed .catbody {
+        display: none;
+      }
+      .catbody {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 6px;
+      }
+      .catbody button {
+        flex: 1 1 30%;
+        min-height: 42px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 6px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .catbody button:active {
+        background: #243246;
+      }
+      .catbody button.on {
+        background: #2a4a3a;
+        border-color: #3f7a5a;
+        color: #b6f0cf;
+      }
+      /* ── sliders ── */
       .sliders {
         display: flex;
         flex-direction: column;
@@ -92,22 +158,14 @@
         flex: 1;
         height: 34px;
       }
-      .group {
+      /* ── persistent control bar ── */
+      .bar {
         display: flex;
         gap: 6px;
         flex-wrap: wrap;
       }
-      .glabel {
-        flex: 1 0 100%;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: #5f6a7e;
-        padding: 1px 2px 0;
-      }
-      .group button {
-        flex: 1 1 28%;
+      .bar button {
+        flex: 1 1 22%;
         min-height: 44px;
         background: #18222f;
         color: #cdd6e2;
@@ -117,15 +175,16 @@
         font-weight: 700;
         letter-spacing: 0.04em;
       }
-      .group button:active {
+      .bar button:active {
         background: #243246;
       }
-      .group button.on {
+      .bar button.on {
         background: #2a4a3a;
         border-color: #3f7a5a;
         color: #b6f0cf;
       }
       #modeBtn {
+        flex-basis: 100%;
         background: #2f2440;
         border-color: #574a73;
         color: #d8c9f0;
@@ -139,6 +198,7 @@
       <span class="tag" id="hd">0&deg;</span>
     </div>
     <div id="bottom">
+      <div id="accordion"></div>
       <div class="sliders">
         <div class="sliderrow duo">
           <label>RATE <b id="rtv">1.4/s</b></label>
@@ -153,32 +213,7 @@
           <input id="pxSlider" type="range" min="1" max="8" step="1" value="5" />
         </div>
       </div>
-      <div class="group solo">
-        <span class="glabel">Poses</span>
-        <button id="walkBtn">WALK: OFF</button>
-        <button id="sitBtn">SIT: OFF</button>
-        <button id="layBtn">LAY: OFF</button>
-        <button id="fixBtn">FIX: OFF</button>
-        <button id="cookBtn">COOK: OFF</button>
-        <button id="tinkerBtn">CONSOLE: OFF</button>
-        <button id="shootBtn">SHOOT: OFF</button>
-        <button id="struggleBtn">STRUGGLE: OFF</button>
-      </div>
-      <div class="group solo">
-        <span class="glabel">Downed</span>
-        <button id="kdBtn">KNOCKDOWN: OFF</button>
-        <button id="deadBtn">DEAD: OFF</button>
-        <button id="smooshBtn">SMOOSH: OFF</button>
-      </div>
-      <div class="group duo">
-        <span class="glabel">Scene</span>
-        <button id="sceneBtn">SCENE: MELEE</button>
-        <button id="pauseBtn">PAUSE</button>
-        <button id="floorBtn">FLOOR</button>
-        <button id="resetBtn">RESET VIEW</button>
-      </div>
-      <div class="group">
-        <span class="glabel">View</span>
+      <div class="bar">
         <button id="modeBtn">MODE: SOLO</button>
         <button id="palBtn">PAL: GAME</button>
         <button id="bgBtn">BG: TERRAIN</button>
@@ -186,18 +221,64 @@
         <button class="solo" id="sunBtn">SUN: 55</button>
         <button class="solo" id="spinBtn">SPIN: OFF</button>
         <button class="solo" id="frontBtn">SNAP FRONT</button>
+        <button class="duo" id="pauseBtn">PAUSE</button>
+        <button class="duo" id="floorBtn">FLOOR</button>
+        <button class="duo" id="resetBtn">RESET VIEW</button>
       </div>
     </div>
     <script type="module">
       // ── NPC Editor: one place to author the voxel NPC. SOLO mode is the
       // single-figure pose editor (every state, blended through the animator);
-      // DUO mode plays the two-character scenes (melee / drag / greet / talk),
-      // orbiting the camera around the pair. Shared palette / bg / zoom /
-      // pixelize across both. ──
+      // DUO mode plays the two-character scenes, orbiting the camera around the
+      // pair. Poses + scenes are a DATA-DRIVEN, categorised accordion -- adding
+      // one is a single line in POSE_GROUPS / SCENE_GROUPS below (and anything
+      // not categorised falls into a "More" bucket automatically). ──
       import { figurePalette, buildFigure, FIGURE_H } from './figure.js';
       import { renderRoverSprite } from '../src/morph/rover.js';
-      import { createFigureAnimator } from './figure-anim.js';
+      import { createFigureAnimator, FIGURE_STATES } from './figure-anim.js';
       import { INTERACTIONS, placeParticipant } from './figure-interact.js';
+
+      // ── the registries that drive the accordion. label optional (falls back
+      // to the key, or the interaction's own label). add a pose/scene by
+      // dropping its key in the right group. ──
+      const POSE_GROUPS = [
+        { name: 'Locomotion', items: [['walk', 'WALK']] },
+        {
+          name: 'Rest',
+          items: [
+            ['sit', 'SIT'],
+            ['lay', 'LAY'],
+          ],
+        },
+        {
+          name: 'Work',
+          items: [
+            ['fixing', 'FIX'],
+            ['cooking', 'COOK'],
+            ['tinker', 'CONSOLE'],
+          ],
+        },
+        {
+          name: 'Combat',
+          items: [
+            ['shoot', 'SHOOT'],
+            ['struggle', 'STRUGGLE'],
+          ],
+        },
+        {
+          name: 'Downed',
+          items: [
+            ['knockdown', 'KNOCKDOWN'],
+            ['dead', 'DEAD'],
+            ['smoosh', 'SMOOSH'],
+          ],
+        },
+      ];
+      const SCENE_GROUPS = [
+        { name: 'Combat', keys: ['melee'] },
+        { name: 'Care', keys: ['drag'] },
+        { name: 'Social', keys: ['greet', 'converse', 'argue', 'embrace'] },
+      ];
 
       const cv = document.getElementById('view');
       const ctx = cv.getContext('2d');
@@ -250,9 +331,92 @@
       let clock = 0,
         floor = 0,
         floorTarget = 0;
-      const INTER_KEYS = Object.keys(INTERACTIONS);
-      let interIdx = 0;
-      let inter = INTERACTIONS[INTER_KEYS[interIdx]];
+      let curScene = Object.keys(INTERACTIONS)[0];
+      let inter = INTERACTIONS[curScene];
+
+      const $ = (id) => document.getElementById(id);
+
+      // ── build the categorised item lists, with a fallback bucket for any key
+      // not placed in a group, so new poses/scenes always show up. ──
+      function soloGroups() {
+        const seen = new Set();
+        const groups = POSE_GROUPS.map((g) => {
+          g.items.forEach(([k]) => seen.add(k));
+          return { name: g.name, items: g.items };
+        });
+        const more = FIGURE_STATES.filter((k) => !seen.has(k)).map((k) => [k, k.toUpperCase()]);
+        if (more.length) groups.push({ name: 'More', items: more });
+        return groups;
+      }
+      function duoGroups() {
+        const seen = new Set();
+        const groups = SCENE_GROUPS.map((g) => {
+          const items = g.keys
+            .filter((k) => INTERACTIONS[k])
+            .map((k) => {
+              seen.add(k);
+              return [k, INTERACTIONS[k].label || k.toUpperCase()];
+            });
+          return { name: g.name, items };
+        });
+        const more = Object.keys(INTERACTIONS)
+          .filter((k) => !seen.has(k))
+          .map((k) => [k, INTERACTIONS[k].label || k.toUpperCase()]);
+        if (more.length) groups.push({ name: 'More', items: more });
+        return groups;
+      }
+
+      const collapsed = {}; // category name -> collapsed?
+      const itemBtns = new Map(); // key -> button (for active highlight)
+
+      function renderAccordion() {
+        const acc = $('accordion');
+        acc.innerHTML = '';
+        itemBtns.clear();
+        const groups = st.mode === 'solo' ? soloGroups() : duoGroups();
+        for (const g of groups) {
+          const cat = document.createElement('div');
+          cat.className = 'cat' + (collapsed[g.name] ? ' collapsed' : '');
+          const head = document.createElement('button');
+          head.className = 'cathead';
+          head.innerHTML = `<span>${g.name}</span><span class="chev">▾</span>`;
+          head.onclick = () => {
+            collapsed[g.name] = !collapsed[g.name];
+            cat.classList.toggle('collapsed');
+          };
+          cat.appendChild(head);
+          const body = document.createElement('div');
+          body.className = 'catbody';
+          for (const [key, label] of g.items) {
+            const b = document.createElement('button');
+            b.textContent = label;
+            b.onclick = () => selectItem(key);
+            body.appendChild(b);
+            itemBtns.set(key, b);
+          }
+          cat.appendChild(body);
+          acc.appendChild(cat);
+        }
+        syncActive();
+      }
+
+      function selectItem(key) {
+        if (st.mode === 'solo') anim.toggle(key);
+        else setScene(key);
+        syncActive();
+      }
+      function setScene(key) {
+        curScene = key;
+        inter = INTERACTIONS[key];
+        floor = floorTarget = 0;
+        clock = 0;
+        $('floorBtn').textContent = 'FLOOR';
+        $('floorBtn').classList.remove('on');
+      }
+      function syncActive() {
+        const active = st.mode === 'solo' ? anim.state : curScene;
+        for (const [key, b] of itemBtns) b.classList.toggle('on', key === active);
+      }
 
       // render one figure at a screen position with a given heading
       function blit(pal, faces, heading, gy, sc, x, pix) {
@@ -290,9 +454,9 @@
         const Z = ZOOMS[st.zoom] * dpr;
         const pal = PALS[st.pal][1];
         // stand the figure(s) just above the controls panel (its height differs
-        // by mode), clamped so a tall panel never pushes them off the top
-        const panelTop = document.getElementById('bottom').getBoundingClientRect().top * dpr;
-        const groundY = Math.max(H * 0.34, Math.min(H * 0.62, panelTop - 18 * dpr));
+        // by mode/scroll), clamped so a tall panel never pushes them off the top
+        const panelTop = $('bottom').getBoundingClientRect().top * dpr;
+        const groundY = Math.max(H * 0.3, Math.min(H * 0.62, panelTop - 18 * dpr));
         ctx.strokeStyle = 'rgba(0,0,0,0.22)';
         ctx.beginPath();
         ctx.moveTo(0, groundY + Z * 0.5);
@@ -301,7 +465,7 @@
 
         if (st.mode === 'solo') {
           blit(pal, figFaces(), st.heading, groundY, Z, W * 0.5, st.pix);
-          document.getElementById('hd').textContent =
+          $('hd').textContent =
             Math.round(((st.heading % (Math.PI * 2)) / Math.PI) * 180) + '\u00b0';
         } else {
           const parts = inter.frame(clock, { rate: st.rate, floor });
@@ -313,7 +477,7 @@
             const gy = groundY + pl.depth * Z * 0.16; // nearer figure sits a touch lower
             blit(pal, buildFigure(pal, p.opts), pl.heading, gy, Z, sx, st.pix);
           }
-          document.getElementById('hd').textContent =
+          $('hd').textContent =
             'view ' +
             Math.round((st.cam / Math.PI) * 180) +
             '\u00b0' +
@@ -357,7 +521,7 @@
         if (st.mode === 'solo') {
           if (st.spin) st.heading += dt * 1.2;
           anim.update(dt);
-          syncMotionButtons();
+          syncActive();
         } else {
           if (!st.paused) clock += dt;
           const fr = dt / 0.55; // KO ramp
@@ -368,8 +532,6 @@
         raf = requestAnimationFrame(frame);
       }
 
-      const $ = (id) => document.getElementById(id);
-
       function applyMode() {
         const solo = st.mode === 'solo';
         document.querySelectorAll('.solo').forEach((e) => (e.style.display = solo ? '' : 'none'));
@@ -377,6 +539,7 @@
         $('modeBtn').textContent = 'MODE: ' + (solo ? 'SOLO' : 'DUO');
         $('modeTag').textContent = solo ? 'NPC' : 'SCENE';
         $('hint').textContent = solo ? '— drag to rotate' : '— drag to orbit';
+        renderAccordion();
         draw();
       }
 
@@ -396,8 +559,7 @@
         st.zoom = (st.zoom + 1) % ZOOMS.length;
         $('zoomBtn').textContent = 'ZOOM: ' + ZOOMS[st.zoom] + 'x';
       };
-
-      // ── SOLO controls ──
+      // SOLO controls
       $('spinBtn').onclick = () => {
         st.spin = !st.spin;
         $('spinBtn').textContent = 'SPIN: ' + (st.spin ? 'ON' : 'OFF');
@@ -410,49 +572,12 @@
       $('frontBtn').onclick = () => {
         st.heading = 0;
       };
-      const MOTION = [
-        ['walk', 'walkBtn', 'WALK'],
-        ['struggle', 'struggleBtn', 'STRUGGLE'],
-        ['fixing', 'fixBtn', 'FIX'],
-        ['cooking', 'cookBtn', 'COOK'],
-        ['sit', 'sitBtn', 'SIT'],
-        ['lay', 'layBtn', 'LAY'],
-        ['shoot', 'shootBtn', 'SHOOT'],
-        ['knockdown', 'kdBtn', 'KNOCKDOWN'],
-        ['dead', 'deadBtn', 'DEAD'],
-        ['tinker', 'tinkerBtn', 'CONSOLE'],
-        ['smoosh', 'smooshBtn', 'SMOOSH'],
-      ];
-      function syncMotionButtons() {
-        const cur = anim.state;
-        for (const [k, id, label] of MOTION) {
-          const on = cur === k;
-          $(id).textContent = label + ': ' + (on ? 'ON' : 'OFF');
-          $(id).classList.toggle('on', on);
-        }
-      }
-      for (const [k, id] of MOTION) {
-        $(id).onclick = () => {
-          anim.toggle(k);
-          syncMotionButtons();
-        };
-      }
       $('trSlider').addEventListener('input', (e) => {
         const sec = parseInt(e.target.value, 10) / 100;
         anim.setTransition(sec);
         $('trv').textContent = sec.toFixed(2) + 's';
       });
-
-      // ── DUO controls ──
-      $('sceneBtn').onclick = () => {
-        interIdx = (interIdx + 1) % INTER_KEYS.length;
-        inter = INTERACTIONS[INTER_KEYS[interIdx]];
-        $('sceneBtn').textContent = 'SCENE: ' + inter.label;
-        floor = floorTarget = 0; // reset KO on scene switch
-        $('floorBtn').textContent = 'FLOOR';
-        $('floorBtn').classList.remove('on');
-        clock = 0;
-      };
+      // DUO controls
       $('pauseBtn').onclick = () => {
         st.paused = !st.paused;
         $('pauseBtn').textContent = st.paused ? 'PLAY' : 'PAUSE';
@@ -470,8 +595,7 @@
         st.rate = parseInt(e.target.value, 10) / 100;
         $('rtv').textContent = st.rate.toFixed(1) + '/s';
       });
-
-      // ── shared ──
+      // shared
       $('pxSlider').addEventListener('input', (e) => {
         st.pix = parseInt(e.target.value, 10);
         $('pxv').textContent = st.pix + '\u00d7';
@@ -479,7 +603,6 @@
 
       anim.setTransition(0.4);
       applyMode();
-      syncMotionButtons();
       resize();
       raf = requestAnimationFrame(frame);
     </script>
