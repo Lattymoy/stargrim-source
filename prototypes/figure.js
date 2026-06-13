@@ -308,9 +308,9 @@ export function buildFigure(P, opt = {}) {
   const talk = Math.max(0, Math.min(1, opt.talk || 0));
   // TINKER (0..1): operate a console -- both hands work a panel in front
   // (tapping / sliding controls, each hand on its own rhythm), leaning over it
-  // with the head down on the readout. A control console is drawn in front
-  // (gated below). Best viewed back-on (over the operator's shoulder). Zero by
-  // default.
+  // with the head down on the readout. The console itself is a separate
+  // environment prop at integration; this is just the operator posture. Best
+  // viewed back-on (over the operator's shoulder). Zero by default.
   const tinker = Math.max(0, Math.min(1, opt.tinker || 0));
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd, dragged);
@@ -483,28 +483,6 @@ export function buildFigure(P, opt = {}) {
       P.boot,
       P.boot,
     );
-  }
-
-  // ── CONSOLE: a control panel the figure operates (drawn only when tinkering).
-  // Built BEFORE the waist-hinge marker so the operator's lean folds over it
-  // while the console itself stays level on the floor. Its own steel + glowing-
-  // screen palette (NOT the dark figure tones) so it reads as separate
-  // hardware, not part of the silhouette. ──
-  if (tinker > 0.02) {
-    const cabinet = [64, 70, 82],
-      surface = [88, 95, 110],
-      bezel = [38, 42, 50],
-      screen = [92, 178, 202], // bright cyan readout glow
-      btnA = [212, 152, 70], // amber
-      btnB = [96, 188, 124]; // green
-    boxT(-3.4, 3.4, 2.6, 4.7, 0, 8.7, 0, 0, 0, 0, cabinet, cabinet, cabinet); // cabinet
-    boxT(-3.55, 3.55, 2.35, 4.95, 8.7, 9.35, 0, 0, 0, 0, surface, cabinet, cabinet); // work surface
-    boxT(-3.55, 3.55, 4.78, 5.0, 9.2, 17.0, 0, 0, 0, 0, bezel, bezel, bezel); // monitor backing/bezel
-    boxT(-3.4, 3.4, 4.5, 4.8, 9.5, 16.6, 0, 0, 0, 0, screen, screen, screen); // monitor face glows toward the operator
-    // control cells on the surface
-    boxT(-2.6, -1.2, 2.7, 3.7, 9.35, 9.66, 0, 0, 0, 0, btnA, btnA, bezel);
-    boxT(1.2, 2.6, 2.7, 3.7, 9.35, 9.66, 0, 0, 0, 0, btnB, btnB, bezel);
-    boxT(-0.6, 0.6, 2.8, 3.5, 9.35, 9.6, 0, 0, 0, 0, screen, screen, bezel);
   }
 
   // ── PELVIS / HIPS ── (yaws with the hips, rides sway+bob)
