@@ -97,6 +97,118 @@ function ikYZ(H, F, l1, l2, bend) {
   return [(H[0] + F[0]) / 2, H[1] + Math.cos(ang) * l1, H[2] + Math.sin(ang) * l1];
 }
 
+// ── shared voxel geometry helpers (faces-first so both the kinematic
+// builder and the posed/ragdoll builder draw with one vocabulary) ──
+function pf(faces, p, b, n) {
+  faces.push({ p, b, n, w: null });
+}
+// axis-aligned box with optional yaw-about-z + translate.
+function boxF(faces, x0, x1, y0, y1, z0, z1, yaw, ox, oy, oz, top, side, bot) {
+  bot = bot || side;
+  const cy = Math.cos(yaw || 0),
+    sy = Math.sin(yaw || 0);
+  const tf = (x, y, zz) => [
+    x * cy - y * sy + (ox || 0),
+    x * sy + y * cy + (oy || 0),
+    zz + (oz || 0),
+  ];
+  const rn = (n) => [n[0] * cy - n[1] * sy, n[0] * sy + n[1] * cy, n[2]];
+  const c = [
+    tf(x0, y0, z0),
+    tf(x1, y0, z0),
+    tf(x1, y1, z0),
+    tf(x0, y1, z0),
+    tf(x0, y0, z1),
+    tf(x1, y0, z1),
+    tf(x1, y1, z1),
+    tf(x0, y1, z1),
+  ];
+  pf(faces, [c[4], c[5], c[6], c[7]], top, rn([0, 0, 1]));
+  pf(faces, [c[3], c[2], c[1], c[0]], bot, rn([0, 0, -1]));
+  pf(faces, [c[1], c[2], c[6], c[5]], side, rn([1, 0, 0]));
+  pf(faces, [c[0], c[4], c[7], c[3]], side, rn([-1, 0, 0]));
+  pf(faces, [c[3], c[7], c[6], c[2]], side, rn([0, 1, 0]));
+  pf(faces, [c[0], c[1], c[5], c[4]], side, rn([0, -1, 0]));
+}
+// z-tapered box (slanted sides -> a real angled taper).
+function taperF(faces, hwT, hwB, yt0, yt1, yb0, yb1, z0, z1, yaw, ox, oy, oz, top, side, bot) {
+  bot = bot || side;
+  const cy = Math.cos(yaw || 0),
+    sy = Math.sin(yaw || 0);
+  const tf = (x, y, zz) => [
+    x * cy - y * sy + (ox || 0),
+    x * sy + y * cy + (oy || 0),
+    zz + (oz || 0),
+  ];
+  const rn = (n) => {
+    const v = [n[0] * cy - n[1] * sy, n[0] * sy + n[1] * cy, n[2]];
+    const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  };
+  const c = [
+    tf(-hwB, yb0, z0),
+    tf(hwB, yb0, z0),
+    tf(hwB, yb1, z0),
+    tf(-hwB, yb1, z0),
+    tf(-hwT, yt0, z1),
+    tf(hwT, yt0, z1),
+    tf(hwT, yt1, z1),
+    tf(-hwT, yt1, z1),
+  ];
+  const dz = z1 - z0;
+  pf(faces, [c[4], c[5], c[6], c[7]], top, rn([0, 0, 1]));
+  pf(faces, [c[3], c[2], c[1], c[0]], bot, rn([0, 0, -1]));
+  pf(faces, [c[1], c[2], c[6], c[5]], side, rn([dz, 0, hwB - hwT]));
+  pf(faces, [c[0], c[4], c[7], c[3]], side, rn([-dz, 0, hwB - hwT]));
+  pf(faces, [c[3], c[7], c[6], c[2]], side, rn([0, dz, yb1 - yt1]));
+  pf(faces, [c[0], c[1], c[5], c[4]], side, rn([0, -dz, yt0 - yb0]));
+}
+// oriented cuboid between two 3D points a->b (half-width hw, half-thick ht).
+function segF(faces, a, b, hw, ht, colT, colS) {
+  let fx = b[0] - a[0],
+    fy = b[1] - a[1],
+    fz = b[2] - a[2];
+  const fl = Math.hypot(fx, fy, fz) || 1e-4;
+  fx /= fl;
+  fy /= fl;
+  fz /= fl;
+  const vert = Math.abs(fz) > 0.92;
+  let ux = vert ? 1 : 0,
+    uy = 0,
+    uz = vert ? 0 : 1;
+  let sx = fy * uz - fz * uy,
+    sy = fz * ux - fx * uz,
+    sz = fx * uy - fy * ux;
+  const sl = Math.hypot(sx, sy, sz) || 1e-4;
+  sx /= sl;
+  sy /= sl;
+  sz /= sl;
+  ux = sy * fz - sz * fy;
+  uy = sz * fx - sx * fz;
+  uz = sx * fy - sy * fx;
+  const corner = (e, ws, wu) => [
+    e[0] + sx * ws + ux * wu,
+    e[1] + sy * ws + uy * wu,
+    e[2] + sz * ws + uz * wu,
+  ];
+  const c = [
+    corner(a, -hw, -ht),
+    corner(a, hw, -ht),
+    corner(a, hw, ht),
+    corner(a, -hw, ht),
+    corner(b, -hw, -ht),
+    corner(b, hw, -ht),
+    corner(b, hw, ht),
+    corner(b, -hw, ht),
+  ];
+  pf(faces, [c[1], c[2], c[6], c[5]], colS, [sx, sy, sz]);
+  pf(faces, [c[3], c[7], c[4], c[0]], colS, [-sx, -sy, -sz]);
+  pf(faces, [c[2], c[3], c[7], c[6]], colT, [ux, uy, uz]);
+  pf(faces, [c[0], c[1], c[5], c[4]], colS, [-ux, -uy, -uz]);
+  pf(faces, [c[4], c[5], c[6], c[7]], colT, [fx, fy, fz]);
+  pf(faces, [c[3], c[2], c[1], c[0]], colS, [-fx, -fy, -fz]);
+}
+
 // ── the model. Returns a face list for renderRoverSprite. ──
 // opt: proportion dials (tall/shoulderW/chestD/armT/legT/hipW/headS, all 1)
 // plus the pose: phase (rad), mov (0..1 gait weight), t (seconds, idle life).
@@ -115,125 +227,12 @@ export function buildFigure(P, opt = {}) {
   const T = D.tall;
   const z = (v) => v * T;
 
-  function pushFace(p, b, n) {
-    faces.push({ p, b, n, w: null });
-  }
-  // axis-aligned box with optional yaw-about-z + translate (upper-body
-  // twist/sway/bob). Normals rotate with the yaw so culling/shading hold.
-  function boxT(x0, x1, y0, y1, z0, z1, yaw, ox, oy, oz, top, side, bot) {
-    bot = bot || side;
-    const cy = Math.cos(yaw || 0),
-      sy = Math.sin(yaw || 0);
-    const tf = (x, y, zz) => [
-      x * cy - y * sy + (ox || 0),
-      x * sy + y * cy + (oy || 0),
-      zz + (oz || 0),
-    ];
-    const rn = (n) => [n[0] * cy - n[1] * sy, n[0] * sy + n[1] * cy, n[2]];
-    const c = [
-      tf(x0, y0, z0),
-      tf(x1, y0, z0),
-      tf(x1, y1, z0),
-      tf(x0, y1, z0),
-      tf(x0, y0, z1),
-      tf(x1, y0, z1),
-      tf(x1, y1, z1),
-      tf(x0, y1, z1),
-    ];
-    pushFace([c[4], c[5], c[6], c[7]], top, rn([0, 0, 1]));
-    pushFace([c[3], c[2], c[1], c[0]], bot, rn([0, 0, -1]));
-    pushFace([c[1], c[2], c[6], c[5]], side, rn([1, 0, 0]));
-    pushFace([c[0], c[4], c[7], c[3]], side, rn([-1, 0, 0]));
-    pushFace([c[3], c[7], c[6], c[2]], side, rn([0, 1, 0]));
-    pushFace([c[0], c[1], c[5], c[4]], side, rn([0, -1, 0]));
-  }
-  // z-tapered box: a top rectangle (half-width hwT, depth [yt0,yt1]) lofted
-  // to a bottom rectangle (hwB, [yb0,yb1]) between z0..z1, with yaw+offset
-  // like boxT. The four side faces are SLANTED -> a real angled taper (the
-  // lower torso narrowing into the waist), not a vertical step. Side normals
-  // are computed from the slant so culling/shading hold.
-  function taperT(hwT, hwB, yt0, yt1, yb0, yb1, z0, z1, yaw, ox, oy, oz, top, side, bot) {
-    bot = bot || side;
-    const cy = Math.cos(yaw || 0),
-      sy = Math.sin(yaw || 0);
-    const tf = (x, y, zz) => [
-      x * cy - y * sy + (ox || 0),
-      x * sy + y * cy + (oy || 0),
-      zz + (oz || 0),
-    ];
-    const rn = (n) => {
-      const v = [n[0] * cy - n[1] * sy, n[0] * sy + n[1] * cy, n[2]];
-      const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
-      return [v[0] / l, v[1] / l, v[2] / l];
-    };
-    // 0..3 bottom (z0), 4..7 top (z1)
-    const c = [
-      tf(-hwB, yb0, z0),
-      tf(hwB, yb0, z0),
-      tf(hwB, yb1, z0),
-      tf(-hwB, yb1, z0),
-      tf(-hwT, yt0, z1),
-      tf(hwT, yt0, z1),
-      tf(hwT, yt1, z1),
-      tf(-hwT, yt1, z1),
-    ];
-    const dz = z1 - z0;
-    pushFace([c[4], c[5], c[6], c[7]], top, rn([0, 0, 1]));
-    pushFace([c[3], c[2], c[1], c[0]], bot, rn([0, 0, -1]));
-    // +x: outward+slant (narrowing up -> normal tilts up). -x mirrors.
-    pushFace([c[1], c[2], c[6], c[5]], side, rn([dz, 0, hwB - hwT]));
-    pushFace([c[0], c[4], c[7], c[3]], side, rn([-dz, 0, hwB - hwT]));
-    // +y / -y: slant from depth taper
-    pushFace([c[3], c[7], c[6], c[2]], side, rn([0, dz, yb1 - yt1]));
-    pushFace([c[0], c[1], c[5], c[4]], side, rn([0, -dz, yt0 - yb0]));
-  }
-  // oriented cuboid between joints a->b, half-width hw (lateral) x half-thick
-  // ht (front/back), via an orthonormal limb frame. Normals are the frame
-  // axes themselves -> always outward.
-  function seg(a, b, hw, ht, colT, colS) {
-    let fx = b[0] - a[0],
-      fy = b[1] - a[1],
-      fz = b[2] - a[2];
-    const fl = Math.hypot(fx, fy, fz) || 1e-4;
-    fx /= fl;
-    fy /= fl;
-    fz /= fl;
-    const vert = Math.abs(fz) > 0.92;
-    let ux = vert ? 1 : 0,
-      uy = 0,
-      uz = vert ? 0 : 1;
-    let sx = fy * uz - fz * uy,
-      sy = fz * ux - fx * uz,
-      sz = fx * uy - fy * ux;
-    const sl = Math.hypot(sx, sy, sz) || 1e-4;
-    sx /= sl;
-    sy /= sl;
-    sz /= sl;
-    ux = sy * fz - sz * fy;
-    uy = sz * fx - sx * fz;
-    uz = sx * fy - sy * fx;
-    const corner = (e, ws, wu) => [
-      e[0] + sx * ws + ux * wu,
-      e[1] + sy * ws + uy * wu,
-      e[2] + sz * ws + uz * wu,
-    ];
-    const c = [
-      corner(a, -hw, -ht),
-      corner(a, hw, -ht),
-      corner(a, hw, ht),
-      corner(a, -hw, ht),
-      corner(b, -hw, -ht),
-      corner(b, hw, -ht),
-      corner(b, hw, ht),
-      corner(b, -hw, ht),
-    ];
-    pushFace([c[1], c[2], c[6], c[5]], colS, [sx, sy, sz]); // +side
-    pushFace([c[3], c[7], c[4], c[0]], colS, [-sx, -sy, -sz]); // -side
-    pushFace([c[2], c[3], c[7], c[6]], colT, [ux, uy, uz]); // +up
-    pushFace([c[0], c[1], c[5], c[4]], colS, [-ux, -uy, -uz]); // -up
-    pushFace([c[4], c[5], c[6], c[7]], colT, [fx, fy, fz]); // +fwd cap (b)
-    pushFace([c[3], c[2], c[1], c[0]], colS, [-fx, -fy, -fz]); // -fwd cap (a)
-  }
+  const pushFace = (p, b, n) => pf(faces, p, b, n);
+  const boxT = (x0, x1, y0, y1, z0, z1, yaw, ox, oy, oz, top, side, bot) =>
+    boxF(faces, x0, x1, y0, y1, z0, z1, yaw, ox, oy, oz, top, side, bot);
+  const taperT = (hwT, hwB, yt0, yt1, yb0, yb1, z0, z1, yaw, ox, oy, oz, top, side, bot) =>
+    taperF(faces, hwT, hwB, yt0, yt1, yb0, yb1, z0, z1, yaw, ox, oy, oz, top, side, bot);
+  const seg = (a, b, hw, ht, colT, colS) => segF(faces, a, b, hw, ht, colT, colS);
 
   // ── pose dynamics ──
   const ph = opt.phase || 0;
@@ -437,6 +436,81 @@ export function buildFigure(P, opt = {}) {
 
 // height of the model in world units (for anchor math / scale matching)
 export const FIGURE_H = 16.05;
+
+// ── POSED builder: draw the soldier from an explicit JOINTS object (3D
+// points) instead of the gait. Everything is an oriented segment, so the
+// torso/head/limbs TILT and FLOP -- this is what the ragdoll renders.
+// J = { pelvis, chest, neck, head, hipL,hipR, kneeL,kneeR, footL,footR,
+//       shoulderL,shoulderR, elbowL,elbowR, handL,handR } (all [x,y,z]).
+export function buildFigurePosed(P, J, dims = {}) {
+  const faces = [];
+  const aT = dims.armT || 1,
+    lT = dims.legT || 1,
+    hsz = dims.headS || 1;
+  const norm = (v) => {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1e-4;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  };
+  const add = (a, b, s) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+
+  // ── LEGS + boots ──
+  for (const sd of ['L', 'R']) {
+    const hip = J['hip' + sd],
+      knee = J['knee' + sd],
+      foot = J['foot' + sd];
+    segF(faces, hip, knee, 0.62 * lT, 0.66 * lT, P.suit, P.suit); // thigh
+    segF(faces, knee, foot, 0.55 * lT, 0.6 * lT, P.suit, P.suit); // shin
+    // boot: a stubby block whose toe juts FORWARD-perp to the shin (in y/z)
+    const sh = [foot[0] - knee[0], foot[1] - knee[1], foot[2] - knee[2]];
+    let perp = norm([0, sh[2], -sh[1]]); // perp in the sagittal plane
+    if (perp[1] < 0) perp = [0, -perp[1], -perp[2]]; // point the toe forward (+y)
+    const toe = add(foot, perp, 1.25);
+    const heel = add(foot, perp, -0.35);
+    segF(faces, heel, toe, 0.5, 0.42 * lT, P.boot, P.boot); // boot
+  }
+
+  // ── PELVIS bar (hips), TORSO taper (waist -> chest), SHOULDER bar ──
+  segF(faces, J.hipL, J.hipR, 0.9, 0.86, P.suit, P.suitD); // pelvis
+  const mid = [
+    (J.pelvis[0] + J.chest[0]) / 2,
+    (J.pelvis[1] + J.chest[1]) / 2,
+    (J.pelvis[2] + J.chest[2]) / 2,
+  ];
+  segF(faces, J.pelvis, mid, 0.85, 1.34, P.suit, P.suit); // waist (narrow)
+  segF(faces, mid, J.chest, 1.02, 1.7, P.gear, P.suit); // chest (broad)
+  segF(faces, J.shoulderL, J.shoulderR, 0.86, 0.9, P.suit, P.suit); // deltoid bar
+
+  // ── NECK + HEAD + HELMET ──
+  segF(faces, J.chest, J.neck, 0.42, 0.42, P.suitD, P.suitD); // neck
+  const up = norm([J.head[0] - J.neck[0], J.head[1] - J.neck[1], J.head[2] - J.neck[2]]);
+  const crown = add(J.head, up, 0.5 * hsz);
+  segF(faces, J.neck, crown, 0.64 * hsz, 0.66 * hsz, P.skin, P.skin); // head
+  const brimF = add(J.head, [0, 1, 0], 0.5);
+  segF(faces, add(J.head, up, -0.1), add(J.head, up, 0.18), 0.74 * hsz, 0.5, P.visor, P.visor); // visor brow
+  segF(
+    faces,
+    add(J.head, up, 0.2 * hsz),
+    add(crown, up, 0.18 * hsz),
+    0.76 * hsz,
+    0.78 * hsz,
+    P.helm,
+    P.helm,
+  ); // helmet
+  void brimF;
+
+  // ── ARMS ──
+  for (const sd of ['L', 'R']) {
+    const sh = J['shoulder' + sd],
+      el = J['elbow' + sd],
+      ha = J['hand' + sd];
+    segF(faces, sh, el, 0.62 * aT, 0.64 * aT, P.suit, P.suit); // upper arm
+    segF(faces, el, ha, 0.56 * aT, 0.58 * aT, P.suit, P.suit); // forearm
+    const hd = norm([ha[0] - el[0], ha[1] - el[1], ha[2] - el[2]]);
+    segF(faces, ha, add(ha, hd, 0.9), 0.58 * aT, 0.6 * aT, P.boot, P.boot); // glove
+  }
+
+  return faces;
+}
 
 // ── convenience: build + render into a buffer at a heading. ──
 export function renderFigure(buf, P, o) {

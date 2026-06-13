@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Ragdoll Playground — Stargrim</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        color: #cdd6e2;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+        cursor: grab;
+      }
+      #view.grabbing {
+        cursor: grabbing;
+      }
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        pointer-events: none;
+        z-index: 5;
+      }
+      #hud .tag {
+        background: rgba(10, 14, 20, 0.72);
+        border: 1px solid #243044;
+        border-radius: 4px;
+        padding: 3px 7px;
+      }
+      #hud .tag b {
+        color: #ffd27a;
+      }
+      .btnrow {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        display: flex;
+        gap: 6px;
+        z-index: 6;
+      }
+      .btnrow button {
+        flex: 1;
+        min-height: 46px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 6px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .btnrow button:active {
+        background: #243246;
+      }
+      .btnrow button.on {
+        background: #2a4a3a;
+        border-color: #3f7a5a;
+        color: #b6f0cf;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <span class="tag"><b>RAGDOLL</b> grab &amp; fling the soldiers</span>
+    </div>
+    <div class="btnrow">
+      <button id="resetBtn">STAND UP</button>
+      <button id="recoverBtn">AUTO-RECOVER: ON</button>
+      <button id="addBtn">ADD ONE</button>
+    </div>
+    <script type="module">
+      import { figurePalette, buildFigurePosed } from './figure.js';
+      import { makeRagdoll, SHOULDER_X, HIP_X } from './ragdoll.js';
+      import { renderRoverSprite } from './rover.js';
+
+      const cv = document.getElementById('view');
+      const ctx = cv.getContext('2d');
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const P = figurePalette();
+
+      // 3/4 projection (heading 0.3*PI reads like the tuner's 3/4, tilt 0.92)
+      const HEADING = 0.3 * Math.PI;
+      const TILT = 0.92;
+      const CT = Math.cos(TILT),
+        ST = Math.sin(TILT);
+      const CH = Math.cos(HEADING),
+        SH = Math.sin(HEADING);
+      let SC = 12 * dpr; // device px per world unit
+      let CX = 0,
+        CY = 0; // set on resize (CX = buffer center, CY = ground anchor)
+
+      // offscreen the figures render into (transparent, composited over the bg)
+      const off = document.createElement('canvas');
+      const offc = off.getContext('2d');
+
+      // general heading projection (pitch=roll=0)
+      const screenX = (x, y) => CX + (x * CH - y * SH) * SC;
+      const screenY = (x, y, z) => CY + ((x * SH + y * CH) * CT - z * ST) * SC;
+      // inverse for a dragged joint of known structural x -> world (y, z)
+      const dragY = (x, sx) => (x * CH - (sx - CX) / SC) / SH;
+      const dragZ = (x, y, sy) => ((x * SH + y * CH) * CT - (sy - CY) / SC) / ST;
+
+      // structural x per joint name (so drag inverse-maps z correctly)
+      const JX = {
+        head: 0,
+        neck: 0,
+        chest: 0,
+        pelvis: 0,
+        elbowL: -SHOULDER_X,
+        handL: -SHOULDER_X,
+        elbowR: SHOULDER_X,
+        handR: SHOULDER_X,
+        kneeL: -HIP_X,
+        footL: -HIP_X,
+        kneeR: HIP_X,
+        footR: HIP_X,
+      };
+
+      const dolls = [];
+      const jointX = (d, name) => JX[name] + d.baseX;
+      // spread figures along the SCREEN-HORIZONTAL world axis (CH,-SH) so they
+      // line up on a flat floor instead of staggering into depth.
+      function spawn(t) {
+        dolls.push(makeRagdoll(t * CH, -t * SH));
+      }
+      spawn(-7);
+      spawn(0);
+      spawn(7);
+
+      const st = { recover: true, grab: null }; // grab = {doll, name}
+
+      function draw() {
+        const W = cv.width,
+          H = cv.height;
+        // background: a simple shelter-ish room (floor band + back wall)
+        const grd = ctx.createLinearGradient(0, 0, 0, H);
+        grd.addColorStop(0, '#1a2230');
+        grd.addColorStop(1, '#0c1118');
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, W, H);
+        const floorY = CY; // z=0, x=0 line
+        ctx.fillStyle = '#171f2b';
+        ctx.fillRect(0, floorY, W, H - floorY);
+        ctx.strokeStyle = 'rgba(120,140,170,0.18)';
+        ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(0, floorY);
+        ctx.lineTo(W, floorY);
+        ctx.stroke();
+
+        // figures: one z-buffered pass over all joints in absolute world
+        offc.clearRect(0, 0, W, H);
+        const allFaces = [];
+        for (const d of dolls) {
+          const f = buildFigurePosed(P, d.joints(), {});
+          for (const fc of f) allFaces.push(fc);
+        }
+        renderRoverSprite(off, allFaces, P, {
+          heading: HEADING,
+          scale: SC,
+          sun: 58,
+          anchorY: CY,
+          bands: 4,
+        });
+        ctx.drawImage(off, 0, 0);
+
+        // grab indicator
+        if (st.grab) {
+          const p = st.grab.doll.pts[st.grab.name];
+          ctx.strokeStyle = '#ffd27a';
+          ctx.lineWidth = 2 * dpr;
+          ctx.beginPath();
+          const gx2 = jointX(st.grab.doll, st.grab.name);
+          ctx.arc(screenX(gx2, p.y), screenY(gx2, p.y, p.z), 9 * dpr, 0, 7);
+          ctx.stroke();
+        }
+      }
+
+      let raf = 0;
+      let pointer = null; // {sx, sy}
+      function frame() {
+        // grab target in world from the pointer
+        let grab = null;
+        if (st.grab && pointer) {
+          const name = st.grab.name;
+          const gx = jointX(st.grab.doll, name);
+          const gy = dragY(gx, pointer.sx);
+          grab = { name, y: gy, z: dragZ(gx, gy, pointer.sy) };
+          if (grab.z < 0.3) grab.z = 0.3;
+        }
+        for (const d of dolls) {
+          const g = st.grab && st.grab.doll === d ? grab : null;
+          d.step(g);
+          // gentle auto-recover when grounded, not held, lying slack
+          if (st.recover && !(st.grab && st.grab.doll === d)) {
+            const upright = d.pts.head.z - d.pts.pelvis.z; // ~7.4 when standing
+            const grounded = d.pts.footL.z < 1.0 || d.pts.footR.z < 1.0;
+            if (grounded && upright < 6.4) d.nudgeUpright(0.02);
+          }
+        }
+        draw();
+        raf = requestAnimationFrame(frame);
+      }
+
+      function pick(sx, sy) {
+        let best = null,
+          bestD = 26 * dpr; // grab radius
+        for (const d of dolls) {
+          for (const name in JX) {
+            const p = d.pts[name];
+            const jx = jointX(d, name);
+            const dx = screenX(jx, p.y) - sx,
+              dy = screenY(jx, p.y, p.z) - sy;
+            const dd = Math.hypot(dx, dy);
+            if (dd < bestD) {
+              bestD = dd;
+              best = { doll: d, name };
+            }
+          }
+        }
+        return best;
+      }
+
+      cv.addEventListener('pointerdown', (e) => {
+        const sx = e.clientX * dpr,
+          sy = e.clientY * dpr;
+        const hit = pick(sx, sy);
+        if (hit) {
+          st.grab = hit;
+          hit.doll.pts[hit.name].pinned = true;
+          pointer = { sx, sy };
+          cv.classList.add('grabbing');
+        }
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!st.grab) return;
+        pointer = { sx: e.clientX * dpr, sy: e.clientY * dpr };
+      });
+      window.addEventListener('pointerup', () => {
+        if (st.grab) {
+          st.grab.doll.pts[st.grab.name].pinned = false; // release -> fling
+          st.grab = null;
+          pointer = null;
+          cv.classList.remove('grabbing');
+        }
+      });
+
+      const $ = (id) => document.getElementById(id);
+      $('resetBtn').onclick = () => {
+        for (const d of dolls) for (let i = 0; i < 30; i++) d.nudgeUpright(0.25);
+      };
+      $('recoverBtn').onclick = () => {
+        st.recover = !st.recover;
+        $('recoverBtn').textContent = 'AUTO-RECOVER: ' + (st.recover ? 'ON' : 'OFF');
+        $('recoverBtn').classList.toggle('on', st.recover);
+      };
+      $('addBtn').onclick = () => {
+        const usedT = dolls.map((d) => d.baseX / CH);
+        let t = 0;
+        for (let k = 0; k < 40; k++) {
+          t = (Math.random() - 0.5) * 18;
+          if (usedT.every((u) => Math.abs(u - t) > 3)) break;
+        }
+        spawn(t);
+      };
+
+      function resize() {
+        cv.width = Math.round(cv.clientWidth * dpr);
+        cv.height = Math.round(cv.clientHeight * dpr);
+        off.width = cv.width;
+        off.height = cv.height;
+        CX = cv.width / 2;
+        CY = cv.height * 0.66;
+        // fit ~ a 16-unit figure to ~38% of height
+        SC = (cv.height * 0.4) / (16 * ST);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+      $('recoverBtn').classList.add('on');
+      frame();
+    </script>
+  </body>
+</html>
