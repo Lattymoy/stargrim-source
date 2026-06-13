@@ -481,7 +481,10 @@ export function generateSystem(seed) {
         size: Math.round(28 + rng() * 14), // 28-42 (moon-class, smaller than a planet)
         color: [120, 120, 110],
         collisionRadius: 12, // ~matches the moon visual radius (scale.js 'moon')
-        orbitRadius: Math.round(60 + rng() * 30), // 60-90 — farther out, clear of the planet
+        // orbit radius scales with the PARENT planet's size (+ a comfortable
+        // gap), so a moon clears a big gas giant just as it clears a small
+        // rocky world — a flat distance sat right on top of large planets.
+        orbitRadius: Math.round(size * 1.3 + 55), // ~127 (small) .. ~210 (gas giant)
         orbitPeriod: moonPeriod,
         rotationPeriod: moonPeriod, // tidally locked
         orbitOffset: rng() * TAU,
