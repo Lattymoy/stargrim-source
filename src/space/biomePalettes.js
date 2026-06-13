@@ -510,10 +510,29 @@ export function variantCount(biome) {
 }
 
 /**
+ * The deterministic per-body render seed: FNV-1a over `${systemSeed}|${id}`.
+ * THE single source for a body's seed — the in-space flight view, the schematic /
+ * map, and the surface variant rule (bodyVariant) all derive from this, so a body
+ * is the same in every view. Combining the system seed with the body id stops the
+ * generator's index-named bodies (every system has a "planet_0") from colliding.
+ * @param {number} systemSeed
+ * @param {string} id - the body id (callers pass a stable id; fall back to type)
+ */
+export function bodyRenderSeed(systemSeed, id) {
+  let h = 2166136261 >>> 0;
+  const s = `${systemSeed >>> 0}|${id}`;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
  * The variant index a body shows, derived deterministically from the system
  * seed + the body's id. The SAME rule is used by the in-space renderer and the
  * surface, so a body's colour is identical in both places. Mirrors the celestial
- * FNV-1a body seed (hashStr) so existing per-body identity is preserved.
+ * FNV-1a body seed (bodyRenderSeed) so existing per-body identity is preserved.
  * @param {number} systemSeed
  * @param {string} bodyId
  * @param {string} biome - a BIOME_VARIANTS key
@@ -521,11 +540,5 @@ export function variantCount(biome) {
 export function bodyVariant(systemSeed, bodyId, biome) {
   const n = variantCount(biome);
   if (!n) return 0;
-  let h = 2166136261 >>> 0;
-  const s = `${systemSeed >>> 0}|${bodyId}`;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) % n;
+  return bodyRenderSeed(systemSeed, bodyId) % n;
 }

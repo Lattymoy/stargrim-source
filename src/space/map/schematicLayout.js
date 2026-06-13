@@ -20,6 +20,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { habitableBand } from '../ecosystem.js';
+import { bodyRenderSeed } from '../biomePalettes.js';
 
 export const LAYOUT_DEFAULTS = {
   // spine + horizontal rhythm
@@ -276,23 +277,12 @@ export function layoutSystem(sys, opts = {}) {
   };
 }
 
-// Stable small hash of an id string -> uint32 (for per-body render seeds, so a
-// body's surface is stable across layouts). FNV-1a.
-function hashId(str) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
 // Per-body render seed. CRITICAL: combine the SYSTEM seed with the body id, so
 // the same body id in different systems (the generator names planets by index —
-// every system has a "planet_0") does NOT collide to one shared seed. Without
-// this, planet_0 of every system rendered identically (and seed-keyed paths
-// could serve the wrong sprite). FNV-1a over `${sysSeed}:${id}`.
+// every system has a "planet_0") does NOT collide to one shared seed. Uses the
+// shared bodyRenderSeed (the single source) so a body's colour + relief match the
+// flight view and the surface — they must not drift to a different seed string.
 function bodySeed(sysSeed, id, fallbackIndex) {
-  if (id) return hashId(`${sysSeed >>> 0}:${id}`);
+  if (id) return bodyRenderSeed(sysSeed, id);
   return (sysSeed >>> 0) + (fallbackIndex || 0);
 }

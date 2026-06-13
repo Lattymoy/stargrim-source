@@ -17,6 +17,7 @@ import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { gameClock } from './gameClock.js';
 import { renderBody } from './celestial/index.js';
+import { bodyRenderSeed } from './biomePalettes.js';
 import { renderVesselInto, applyPaint as applyVesselPaint } from '../vessel/vessel.js';
 import { renderPanorama, drawPanoramaSlice } from './celestial/backdrop.js';
 import { generateGalaxy } from './map/galaxyGen.js';
@@ -709,7 +710,7 @@ export class FlightScene extends Scene {
     function bodySpec(obj, lightAngle) {
       const spec = {
         type: obj.type,
-        seed: hashStr(`${system.seed >>> 0}|${obj.id || obj.type}`),
+        seed: bodyRenderSeed(system.seed, obj.id || obj.type),
         rotation: bodyRot.get(obj.id) || 0,
       };
       spec.time = (spec.rotation || 0) * 30; // matches editor's rot*TIME_SCALE default
@@ -720,15 +721,6 @@ export class FlightScene extends Scene {
       if (obj.type === 'star') spec.classId = obj.class;
       return spec;
     }
-    function hashStr(s) {
-      let h = 2166136261 >>> 0;
-      for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-      }
-      return h >>> 0;
-    }
-
     // Physical scale: map a world object to its scale.js entry, so on-screen
     // size reflects TRUE relative size (a gas giant dwarfs a moon; the star
     // dwarfs all) instead of the old flat obj.size. See src/space/scale.js.
