@@ -457,12 +457,44 @@ export function buildFigure(P, opt = {}) {
       const px = shoulderD[0],
         py = baseY,
         pTop = baseZ - 0.5;
+      const potBot = pTop - 1.45;
+      // STOVE/STAND: a block from the floor up to the pot so it isn't floating
+      boxT(
+        px - 0.95,
+        px + 0.95,
+        py - 0.95,
+        py + 0.95,
+        0,
+        potBot + 0.1,
+        0,
+        0,
+        0,
+        0,
+        P.suitD,
+        P.gear,
+        P.suitD,
+      ); // stove body
+      boxT(
+        px - 1.15,
+        px + 1.15,
+        py - 1.15,
+        py + 1.15,
+        0,
+        z(0.4),
+        0,
+        0,
+        0,
+        0,
+        P.boot,
+        P.boot,
+        P.boot,
+      ); // base foot
       boxT(
         px - 1.05,
         px + 1.05,
         py - 1.05,
         py + 1.05,
-        pTop - 1.45,
+        potBot,
         pTop,
         0,
         0,
