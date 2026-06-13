@@ -1866,6 +1866,15 @@ export class FlightScene extends Scene {
           S.speedState = 0;
           S.turnRate = 0;
           S.angVel = 0;
+          // ORIENTATION IN ORBIT: aim the vessel's side at the body. The ship
+          // sits on the ring at bearing orbitAngle from the body, so the
+          // direction TOWARD the body is orbitAngle+π. Set shipHeading to that
+          // radial directly (not velocity-derived — slow orbit gives tiny
+          // deltas that jitter/hitch). The ROTATE slider (orbitHeading) offsets
+          // it to put the LEFT side (vs nose/right) on the body, by eye.
+          shipHeading = orbitAngle + Math.PI;
+          shipPrevX = S.worldX;
+          shipPrevY = S.worldY;
         } else {
           // body gone (system changed) — drop orbit
           orbiting = false;
@@ -1916,7 +1925,8 @@ export class FlightScene extends Scene {
       // otherwise spin the hull erratically). Nose points the way it's moving,
       // flight and orbit alike. Ignore tiny jitter (hold heading) and large
       // single-frame jumps (a collision shove, not real travel).
-      {
+      // Only in FLIGHT — orbit sets shipHeading directly (radial to the body).
+      if (!orbiting) {
         const mvx = S.worldX - shipPrevX;
         const mvy = S.worldY - shipPrevY;
         const d2 = mvx * mvx + mvy * mvy;
@@ -1989,7 +1999,11 @@ export class FlightScene extends Scene {
           ? `${system.name}  ${system.center.class.replace('_', ' ')}`
           : `${system.name}  ${system.center.class.replace('_', ' ')}  #${seed}`
         : '';
-      hud.stat = `${st}  HDG ${hdg}  ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
+      const orbitObjForHud =
+        orbiting && orbitTargetId ? worldObjects.find((o) => o.id === orbitTargetId) : null;
+      hud.stat = orbiting
+        ? `ORBIT  ${orbitObjForHud ? orbitObjForHud.name || orbitTargetId : ''}`
+        : `${st}  HDG ${hdg}  ${S.worldX.toFixed(0)},${S.worldY.toFixed(0)}`;
       if (mode === 'combat') {
         hud.near = engaged
           ? combatMode === 'duel'
@@ -2401,6 +2415,34 @@ export class FlightScene extends Scene {
       _debugSetLock: (id) => {
         lockedTargetId = id;
       },
+      // test hooks for the orbit/projection inspection: drive the view yaw and
+      // read a body's current projected on-screen size + the ship's drawn angle.
+      _debugSetViewYaw: (v) => {
+        viewYaw = v;
+        viewYawTarget = v;
+      },
+      _debugGetViewYaw: () => viewYaw,
+      _debugBodyDrawSize: (id) => {
+        const o = worldObjects.find((x) => x.id === id);
+        if (!o) return null;
+        const camX = S.worldX,
+          camY = S.worldY;
+        const cosA = Math.cos(viewYaw),
+          sinA = Math.sin(viewYaw);
+        const dx = o.x - camX,
+          dy = o.y - camY;
+        const vy = dx * cosA + dy * sinA;
+        if (vy < 0.3) return { vy: +vy.toFixed(2), drawSize: 0, culled: true };
+        const worldR = bodyWorldRadius(o);
+        const drawSize = Math.max(1, Math.round(((worldR * 2) / vy) * W * 0.45 * 0.5));
+        return { vy: +vy.toFixed(2), drawSize, worldR: +worldR.toFixed(1), culled: false };
+      },
+      _debugDrawnShipAngle: () => ({
+        shipHeading: +shipHeading.toFixed(3),
+        orbitHeading: +orbitHeading.toFixed(3),
+        viewYaw: +viewYaw.toFixed(3),
+        drawn: +(-shipHeading + orbitHeading + viewYaw).toFixed(3),
+      }),
       // test hook: issue the real seamless-travel command (same as selecting a
       // body on the map + closing it). Mirrors closeMap exactly so probes test
       // the genuine path, incl. re-targeting mid-flight (autopilot forced on).
