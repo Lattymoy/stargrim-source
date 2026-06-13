@@ -62,12 +62,12 @@ draft, hard-clipped at the waterline, with drag + spray + wake rings. All three 
 and `85c0caf` (the replacements).
 
 
-## The Blight Editor + Arena prototype (deleted 2026-06-12, Mac's call)
+## Enemy workbench prototype (deleted 2026-06-12, Mac's call; name "Blight" retired with it)
 
 `prototypes/blight.js` + `prototypes/blight-editor.html`: the parametric enemy workbench
 (ten part families, nine telegraphed attacks, tiers, species slots, the combat arena).
-Deleted completely at Mac's direction. LASTING YIELD: the shared combat law -- the
-extraction of surface-view's combat constants/formulas into `src/space/combatCore.js`
-(holdsString, turnToward, stepInAdvance, applyHit, spawnBolt, updateBolts, the hitstop
-table) with 19 contract tests -- survives as live surface-view infrastructure. The Blight
-as a FACTION name/identity is not decided here; see [[The Blight]].
+Deleted completely at Mac's direction, and the faction name retired the same day.
+LASTING YIELD: the shared combat law -- the extraction of surface-view's combat
+constants/formulas into `src/space/combatCore.js` (holdsString, turnToward, stepInAdvance,
+applyHit, spawnBolt, updateBolts, the hitstop table) with 19 contract tests -- survives as
+live surface-view infrastructure.

@@ -99,7 +99,7 @@ Mac: "Bot/ship need the same love." The full topology genome rolled and pinned i
 
 **Boost variety:** the main-stream flame roll left most seeds on their archetype default. The fork now rerolls the whole ramp (classic 3 / hot 2 / cold 2 / radiant 1.5 / exotic 0.6, exotic-tier weighted up) -- distribution across 400 seeds: 127 / 88 / 86 / 68 / 31. Zero main-stream draws; every prior stack pinned.
 
-**Capture rule, corrected (second miss, owned):** the SCA 3.4 sheet was blight-editor's constant, not the surface scene's. The surface scene is `prototypes/surface-view.html`: ROVER_SCALE = 1.15 (times the per-form zoom views, ship 1.0 / buggy 1.25 / bot 1.45), bands 4, 96x84 sprite buffers, anchor 54, native canvas with pixelated upscale. Any future pixel-detail judgment reproduces THAT pipeline via native toDataURL reads. Mac closed the capture chase before a third sheet; the gallery sheet stands as an approximation and its caption no longer claims to be the surface treatment.
+**Capture rule, corrected (second miss, owned):** the SCA 3.4 sheet was the deleted enemy-editor prototype's constant, not the surface scene's. The surface scene is `prototypes/surface-view.html`: ROVER_SCALE = 1.15 (times the per-form zoom views, ship 1.0 / buggy 1.25 / bot 1.45), bands 4, 96x84 sprite buffers, anchor 54, native canvas with pixelated upscale. Any future pixel-detail judgment reproduces THAT pipeline via native toDataURL reads. Mac closed the capture chase before a third sheet; the gallery sheet stands as an approximation and its caption no longer claims to be the surface treatment.
 
 ## Stage D: liveries + plume profiles + the buggy paint polish (2026-06-11)
 

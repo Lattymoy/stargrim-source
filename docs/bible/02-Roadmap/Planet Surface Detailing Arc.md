@@ -387,9 +387,9 @@ squash pulse + dust ring at the crossover; fully reversible).
 - **HB tuning kit**: 8 dials (AIM+auto, rear fwd/height, fore dist/drop, crouch depth, lean,
   KICK = rec+rock+lunge as one) -> ST.hbForeD/hbForeDrop/hbCrouchK/hbLean/hbKick + aimHold.
   COPY emits aimHold. Defaults = current; fore dials clamp via the IK stretch cap.
-- **The Blight Editor**: enemy workbench shipped (blight.js parametric bodies + the editor
-  shell; kinds orbiter/shooter/hopper; see [[The Blight]]). Next: Mac tunes kinds, COPY
-  values bake into BLIGHT_KINDS, surface combat adopts buildBlight over the bench dummies.
+- **the enemy workbench prototype (deleted)**: enemy workbench shipped (enemy-workbench.js parametric bodies + the editor
+  shell; kinds orbiter/shooter/hopper; see the enemy workbench (deleted; see abandoned-explorations)). Next: Mac tunes kinds, COPY
+  values bake into its kind presets, surface combat adopts its body builder over the bench dummies.
 - **Booster attacks on the bench**: editor consumes atkLift (sprite raise, shadow planted +
   sliding) + atkBoost (feet flame jets, fist vent past 0.8 burn) + launch dust + landing
   shock ring (lift edge-detect). Game parity; tracks untouched. Next refinement candidates:

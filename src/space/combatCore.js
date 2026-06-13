@@ -212,8 +212,8 @@ export const SMASH_PER_KILL = 0.14; // ~7 kills to a full gauge
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SHARED COMBAT LAW (extracted 2026-06-12 from surface-view's inline loop so
-// the Blight Arena and the game run ONE implementation -- identical by
-// construction, never by transcription). Effects stay caller-side; these own
+// every consumer runs ONE implementation -- identical by construction, never
+// by transcription). Effects stay caller-side; these own
 // every behavior-defining constant and formula.
 // ═══════════════════════════════════════════════════════════════════════════
 
