@@ -5,7 +5,7 @@
 // it is left/right symmetric for the idle (a lopsided stand reads as damage);
 // the palette has every slot; and flatBlack collapses all tones to one ink.
 
-import { buildFigure, figurePalette, FIGURE_H } from '../../prototypes/figure.js';
+import { buildFigure, figurePalette, figureGait, FIGURE_H } from '../../prototypes/figure.js';
 
 let pass = 0;
 let fail = 0;
@@ -124,6 +124,61 @@ ok(
   let zmax2 = -Infinity;
   for (const f of wide) for (const pt of f.p) if (pt[2] > zmax2) zmax2 = pt[2];
   ok('tall dial raises the crown', zmax2 > FIGURE_H);
+}
+
+// ── ANIMATION: the gait. ──
+{
+  const TAU = Math.PI * 2;
+  // planted foot sweeps straight BACK at constant speed (no skate): across
+  // the stance window, foot Y is strictly decreasing and the per-step delta
+  // is constant; lift stays 0.
+  const SFRAC = 0.6;
+  const samples = [];
+  for (let i = 0; i <= 12; i++) {
+    const ph = (i / 12) * SFRAC * TAU * 0.98; // stay inside stance for foot 0
+    samples.push(figureGait({ mov: 1, phase: ph }).feet[0]);
+  }
+  const planted = samples.filter((f) => f.planted);
+  ok('stance: foot stays planted across the window', planted.length >= 10);
+  let mono = true,
+    flat = true;
+  const deltas = [];
+  for (let i = 1; i < planted.length; i++) {
+    deltas.push(planted[i].pos[1] - planted[i - 1].pos[1]);
+    if (planted[i].pos[1] >= planted[i - 1].pos[1]) mono = false;
+    if (Math.abs(planted[i].lift) > 1e-9) flat = false;
+  }
+  ok('stance: planted foot sweeps backward (no skate)', mono);
+  ok('stance: planted foot stays on the ground (no lift)', flat);
+  const dmin = Math.min(...deltas),
+    dmax = Math.max(...deltas);
+  ok('stance: backsweep is LINEAR (constant speed)', dmax - dmin < 1e-6);
+
+  // swing foot lifts off the ground
+  let maxLift = 0;
+  for (let i = 0; i <= 24; i++) {
+    const g = figureGait({ mov: 1, phase: (i / 24) * TAU });
+    maxLift = Math.max(maxLift, g.feet[0].lift, g.feet[1].lift);
+  }
+  ok('swing: the foot lifts off the ground', maxLift > 0.5);
+
+  // legs are 180 deg out of phase: at a generic phase the two feet differ
+  const g = figureGait({ mov: 1, phase: 0.7 });
+  ok('legs are out of phase', Math.abs(g.feet[0].pos[1] - g.feet[1].pos[1]) > 0.3);
+
+  // mov = 0 -> feet together, no lift, on the ground (clean idle)
+  const idle = figureGait({ mov: 0, phase: 1.3 });
+  ok('idle: feet symmetric + grounded', idle.feet[0].pos[1] === 0 && idle.feet[1].pos[1] === 0);
+}
+
+// walking breaks left/right symmetry (a mid-stride pose is asymmetric); idle
+// stays symmetric (already checked above for the static build).
+{
+  const walk = buildFigure(P, { mov: 1, phase: 0.8 });
+  let zlo = Infinity;
+  for (const f of walk) for (const pt of f.p) if (pt[2] < zlo) zlo = pt[2];
+  ok('walk: feet never punch through the ground', zlo >= -0.001);
+  ok('walk: produces valid faces', walk.length > 50 && walk.every((f) => f.p.length === 4));
 }
 
 console.log(`figure: ${pass} passed, ${fail} failed`);

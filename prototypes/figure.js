@@ -1,48 +1,106 @@
 // ── THE FIGURE: the on-foot pilot as an omnidirectional VOXEL model ───────
 // Recreates the standing soldier reference 1:1 in our voxel pixel-art system
 // (the same box/face geometry + renderRoverSprite rasterizer the rover and
-// the walker ride). NOT hand-drawn per-facing bitmaps -- a true 3D model
-// that renders at ANY heading, sun-shaded and band-quantized by the shared
-// renderer, so it turns with the camera like everything else on the surface.
+// the walker ride). A true 3D model that renders at ANY heading, sun-shaded
+// and band-quantized by the shared renderer, so it turns with the camera.
 //
 // Reference (uploads/15170.png, top-left pose): a tactical human, ~7 heads
 // tall, standing at ease -- helmeted head, broad shoulders, arms hanging at
 // the sides with a faint gap then meeting near the hip, waist taper, boots
-// shoulder-width apart. Measured silhouette profile (height-normalized,
-// width as % of total height) drove the proportions below:
-//   crown .00  shoulders .15-.25 (~26%)  chest+arms .30-.45 (~30%, widest)
-//   waist .50 (~21%)  hips .55-.65 (~23%)  legs .65-.93  boots .93-1.0
+// shoulder-width apart.
 //
-// Frame: z up (0 = ground, ~16 = crown), x = left/right, y = depth (+y is
-// forward, the facing the model walks toward). Everything is axis-aligned
-// boxes -- voxels -- so the read stays crisp at surface scale.
+// ── ANIMATION (mirrors the bot's gait, buildWalker) ──────────────────────
+// The limbs are ORIENTED SEGMENTS between joints. pose: { phase, mov, t }.
+//   - LEGS run 180 deg out of phase on a RECTIFIED gait: during stance the
+//     foot sweeps straight back at world speed (no skating); during swing it
+//     returns forward on a sin() lift arc. A two-bone law-of-cosines solve
+//     (ikYZ) places the knee so the legs genuinely bend.
+//   - ARMS swing CONTRALATERALLY (right arm with the left leg) as a shoulder
+//     pendulum, elbow IK-solved with a back-bend.
+//   - BODY: vertical bob (peaks mid-swing, dips at each plant), lateral sway
+//     over the planted foot, hips/shoulders counter-rotate, the head rides
+//     its own nod. At mov=0 every channel is zero -> the clean idle stance.
+//
+// Frame: z up (0 = ground, ~16 = crown), x = left/right, y = depth and the
+// FORWARD travel axis (+y is the way the model walks/faces).
 
 import { renderRoverSprite } from './rover.js';
 
 // ── palette: the silhouette identity is DARK; tonal separation only exists
-// so the 3D form reads when the figure turns. Near-black cool grays with a
-// faint top-light; gear/boots/helmet a hair deeper. flatBlack collapses it
-// all to one ink for a literal silhouette read (tuner toggle / distance). ──
+// so the 3D form reads when the figure turns. flatBlack collapses it. ──
 export function figurePalette(opt = {}) {
   if (opt.flatBlack) {
     const k = [14, 15, 19];
     return { skin: k, suit: k, suitD: k, gear: k, boot: k, helm: k, visor: k };
   }
   return {
-    suit: [40, 43, 51], // fatigues: the main body tone
-    suitD: [28, 30, 37], // shadow plane of the suit
-    gear: [33, 35, 43], // vest / webbing bulk over the chest
-    boot: [22, 23, 29], // boots + gloves, the deepest tone
-    helm: [30, 32, 39], // helmet shell
-    visor: [52, 56, 66], // faint brow/visor band -- the only "lit" read
-    skin: [46, 44, 48], // (face under brim, barely separated)
+    suit: [40, 43, 51],
+    suitD: [28, 30, 37],
+    gear: [33, 35, 43],
+    boot: [22, 23, 29],
+    helm: [30, 32, 39],
+    visor: [52, 56, 66],
+    skin: [46, 44, 48],
   };
 }
 
+// ── gait: the two foot targets (ankle points) for a pose. Pure -- the test
+// asserts no-skate from this, and surface-view can hang dust off the planted
+// foot. legX lateral, Shalf half-stride (y), SFRAC stance fraction. ──
+export function figureGait(opt = {}) {
+  const T = opt.tall || 1;
+  const legT = opt.legT || 1;
+  const hipW = opt.hipW || 1;
+  const ph = opt.phase || 0;
+  const mov = Math.max(0, Math.min(1, opt.mov || 0));
+  const legX = 0.92 * hipW;
+  const Shalf = 1.55 * mov;
+  const SFRAC = 0.6;
+  const TAU = Math.PI * 2;
+  const feet = [];
+  for (const s of [1, -1]) {
+    const phl = ph + (s > 0 ? 0 : Math.PI);
+    const fn = (((phl % TAU) + TAU) % TAU) / TAU;
+    let footY, lift, planted;
+    if (fn < SFRAC) {
+      const u = fn / SFRAC;
+      footY = Shalf * (1 - 2 * u);
+      lift = 0;
+      planted = true;
+    } else {
+      const u = (fn - SFRAC) / (1 - SFRAC);
+      footY = Shalf * (2 * u - 1);
+      lift = Math.pow(Math.sin(u * Math.PI), 0.8) * 1.25 * mov;
+      planted = false;
+    }
+    feet.push({ pos: [s * legX, footY, 0.72 * T + lift], planted, lift });
+  }
+  return { feet, legT, T }; // feet[0] = right (s=+1), feet[1] = left
+}
+
+// two-bone IK in the SAGITTAL (y,z) plane (the figure strides in y). H -> F,
+// bones l1/l2, bend = +1 knee-forward (+y) / -1 elbow-back (-y). Returns the
+// mid joint; x is the midpoint of H,F (limbs stay in their own vertical slab).
+function ikYZ(H, F, l1, l2, bend) {
+  const dy = F[1] - H[1],
+    dz = F[2] - H[2];
+  let d = Math.hypot(dy, dz);
+  const dMax = l1 + l2 - 0.02,
+    dMin = Math.abs(l1 - l2) + 0.02;
+  if (d > dMax) d = dMax;
+  else if (d < dMin) d = dMin;
+  const base = Math.atan2(dz, dy);
+  let cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+  if (cosA > 1) cosA = 1;
+  else if (cosA < -1) cosA = -1;
+  const ang = base + bend * Math.acos(cosA);
+  return [(H[0] + F[0]) / 2, H[1] + Math.cos(ang) * l1, H[2] + Math.sin(ang) * l1];
+}
+
 // ── the model. Returns a face list for renderRoverSprite. ──
-// dims: optional proportion multipliers (all default 1):
-//   tall, shoulderW, chestD, armT, legT, hipW, headS  -- the tuner dials.
-export function buildFigure(P, dims = {}) {
+// opt: proportion dials (tall/shoulderW/chestD/armT/legT/hipW/headS, all 1)
+// plus the pose: phase (rad), mov (0..1 gait weight), t (seconds, idle life).
+export function buildFigure(P, opt = {}) {
   const faces = [];
   const D = {
     tall: 1,
@@ -52,83 +110,282 @@ export function buildFigure(P, dims = {}) {
     legT: 1,
     hipW: 1,
     headS: 1,
-    ...dims,
+    ...opt,
   };
-  // box(x0,x1,y0,y1,z0,z1, top, side, bot?) -> 6 voxel faces with normals
-  function face(p, b, n) {
+  const T = D.tall;
+  const z = (v) => v * T;
+
+  function pushFace(p, b, n) {
     faces.push({ p, b, n, w: null });
   }
-  function box(x0, x1, y0, y1, z0, z1, top, side, bot) {
+  // axis-aligned box with optional yaw-about-z + translate (upper-body
+  // twist/sway/bob). Normals rotate with the yaw so culling/shading hold.
+  function boxT(x0, x1, y0, y1, z0, z1, yaw, ox, oy, oz, top, side, bot) {
     bot = bot || side;
-    const c = [
-      [x0, y0, z0],
-      [x1, y0, z0],
-      [x1, y1, z0],
-      [x0, y1, z0],
-      [x0, y0, z1],
-      [x1, y0, z1],
-      [x1, y1, z1],
-      [x0, y1, z1],
+    const cy = Math.cos(yaw || 0),
+      sy = Math.sin(yaw || 0);
+    const tf = (x, y, zz) => [
+      x * cy - y * sy + (ox || 0),
+      x * sy + y * cy + (oy || 0),
+      zz + (oz || 0),
     ];
-    face([c[4], c[5], c[6], c[7]], top, [0, 0, 1]);
-    face([c[3], c[2], c[1], c[0]], bot, [0, 0, -1]);
-    face([c[1], c[2], c[6], c[5]], side, [1, 0, 0]);
-    face([c[0], c[4], c[7], c[3]], side, [-1, 0, 0]);
-    face([c[3], c[7], c[6], c[2]], side, [0, 1, 0]);
-    face([c[0], c[1], c[5], c[4]], side, [0, -1, 0]);
+    const rn = (n) => [n[0] * cy - n[1] * sy, n[0] * sy + n[1] * cy, n[2]];
+    const c = [
+      tf(x0, y0, z0),
+      tf(x1, y0, z0),
+      tf(x1, y1, z0),
+      tf(x0, y1, z0),
+      tf(x0, y0, z1),
+      tf(x1, y0, z1),
+      tf(x1, y1, z1),
+      tf(x0, y1, z1),
+    ];
+    pushFace([c[4], c[5], c[6], c[7]], top, rn([0, 0, 1]));
+    pushFace([c[3], c[2], c[1], c[0]], bot, rn([0, 0, -1]));
+    pushFace([c[1], c[2], c[6], c[5]], side, rn([1, 0, 0]));
+    pushFace([c[0], c[4], c[7], c[3]], side, rn([-1, 0, 0]));
+    pushFace([c[3], c[7], c[6], c[2]], side, rn([0, 1, 0]));
+    pushFace([c[0], c[1], c[5], c[4]], side, rn([0, -1, 0]));
   }
-  const T = D.tall;
-  const z = (v) => v * T; // vertical scale dial
-  // measured half-extents (frac of H): torso ~1.7, shoulder+arm ~2.4, so
-  // arms bulge ~0.7 beyond the torso edge and sit flush against it.
-
-  // ── LEGS: straight, lean-ish (military but not stocky), small inseam
-  // gap, boots a touch apart and pointed forward (+y). ──
-  const legCx = 0.84 * D.hipW;
-  const thighHW = 0.66 * D.legT,
-    shinHW = 0.58 * D.legT;
-  for (const s of [-1, 1]) {
-    const cx = s * legCx;
-    box(cx - 0.66, cx + 0.66, -1.35, 1.6, z(0.0), z(1.15), P.boot, P.boot, P.boot); // boot
-    box(cx - shinHW, cx + shinHW, -0.74, 0.78, z(1.1), z(4.6), P.suit, P.suit, P.suit); // shin
-    box(cx - thighHW, cx + thighHW, -0.8, 0.86, z(4.5), z(7.4), P.suit, P.suit, P.suit); // thigh
+  // oriented cuboid between joints a->b, half-width hw (lateral) x half-thick
+  // ht (front/back), via an orthonormal limb frame. Normals are the frame
+  // axes themselves -> always outward.
+  function seg(a, b, hw, ht, colT, colS) {
+    let fx = b[0] - a[0],
+      fy = b[1] - a[1],
+      fz = b[2] - a[2];
+    const fl = Math.hypot(fx, fy, fz) || 1e-4;
+    fx /= fl;
+    fy /= fl;
+    fz /= fl;
+    const vert = Math.abs(fz) > 0.92;
+    let ux = vert ? 1 : 0,
+      uy = 0,
+      uz = vert ? 0 : 1;
+    let sx = fy * uz - fz * uy,
+      sy = fz * ux - fx * uz,
+      sz = fx * uy - fy * ux;
+    const sl = Math.hypot(sx, sy, sz) || 1e-4;
+    sx /= sl;
+    sy /= sl;
+    sz /= sl;
+    ux = sy * fz - sz * fy;
+    uy = sz * fx - sx * fz;
+    uz = sx * fy - sy * fx;
+    const corner = (e, ws, wu) => [
+      e[0] + sx * ws + ux * wu,
+      e[1] + sy * ws + uy * wu,
+      e[2] + sz * ws + uz * wu,
+    ];
+    const c = [
+      corner(a, -hw, -ht),
+      corner(a, hw, -ht),
+      corner(a, hw, ht),
+      corner(a, -hw, ht),
+      corner(b, -hw, -ht),
+      corner(b, hw, -ht),
+      corner(b, hw, ht),
+      corner(b, -hw, ht),
+    ];
+    pushFace([c[1], c[2], c[6], c[5]], colS, [sx, sy, sz]); // +side
+    pushFace([c[3], c[7], c[4], c[0]], colS, [-sx, -sy, -sz]); // -side
+    pushFace([c[2], c[3], c[7], c[6]], colT, [ux, uy, uz]); // +up
+    pushFace([c[0], c[1], c[5], c[4]], colS, [-ux, -uy, -uz]); // -up
+    pushFace([c[4], c[5], c[6], c[7]], colT, [fx, fy, fz]); // +fwd cap (b)
+    pushFace([c[3], c[2], c[1], c[0]], colS, [-fx, -fy, -fz]); // -fwd cap (a)
   }
 
-  // ── PELVIS / HIPS ──
-  box(-1.55 * D.hipW, 1.55 * D.hipW, -0.9, 0.96, z(7.2), z(8.5), P.suit, P.suitD, P.suit);
+  // ── pose dynamics ──
+  const ph = opt.phase || 0;
+  const mov = Math.max(0, Math.min(1, opt.mov || 0));
+  const idT = opt.t || 0;
+  const rdy = 1 - mov;
+  const breath = Math.sin(idT * 1.6) * 0.12 * rdy; // gentle idle life
+  const sinp = Math.sin(ph);
+  // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
+  const bob = Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov + breath;
+  const sway = sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy; // weight over the planted foot
+  const hipYaw = sinp * 0.1 * mov + Math.sin(idT * 0.7) * 0.025 * rdy;
+  const shYaw = -sinp * 0.14 * mov + Math.sin(idT * 0.9) * 0.04 * rdy; // counter-rotate (zero at t=0)
+  const headYaw = -sinp * 0.04 * mov + Math.sin(idT * 0.5) * 0.06 * rdy;
+  const headNod = Math.sin(ph * 2 + 0.7) * 0.13 * mov;
+  const ub = bob; // upper-body vertical offset
 
-  // ── TORSO: one broad gear mass (half ~1.7), overlapping bands in the
-  // gear tone, only a faint waist nip. ──
+  // ── LEGS: rectified gait, IK knees. ──
+  const legX = 0.92 * D.hipW;
+  const l1 = 3.42 * D.legT,
+    l2 = 3.42 * D.legT; // thigh / shin
+  const gait = figureGait(opt);
+  for (let gi = 0; gi < 2; gi++) {
+    const s = gi === 0 ? 1 : -1;
+    const ft = gait.feet[gi];
+    const lift = ft.lift;
+    const hipD = [s * legX + sway, 0, z(7.2) + bob];
+    const footD = [ft.pos[0], ft.pos[1], ft.pos[2]];
+    const knee = ikYZ(hipD, footD, l1, l2, +1); // knee bends forward
+    seg(hipD, knee, 0.62 * D.legT, 0.66 * D.legT, P.suit, P.suit); // thigh
+    seg(knee, footD, 0.55 * D.legT, 0.6 * D.legT, P.suit, P.suit); // shin
+    // boot: a block around the ankle, toe forward (+y); rides up with lift
+    boxT(
+      s * legX - 0.62,
+      s * legX + 0.62,
+      footD[1] - 0.95,
+      footD[1] + 1.5,
+      footD[2] - z(0.72),
+      footD[2] + z(0.42),
+      0,
+      0,
+      0,
+      0,
+      P.boot,
+      P.boot,
+      P.boot,
+    );
+  }
+
+  // ── PELVIS / HIPS ── (yaws with the hips, rides sway+bob)
+  boxT(
+    -1.55 * D.hipW,
+    1.55 * D.hipW,
+    -0.9,
+    0.96,
+    z(7.0),
+    z(8.5),
+    hipYaw,
+    sway,
+    0,
+    ub,
+    P.suit,
+    P.suitD,
+    P.suit,
+  );
+
+  // ── TORSO: one broad gear mass; waist follows the hips, chest the
+  // shoulders, so the counter-twist reads through the body. ──
   const chestD = 1.05 * D.chestD;
-  box(-1.62, 1.62, -0.86, 0.92, z(8.3), z(9.7), P.suit, P.suitD, P.suit); // waist (faint nip)
-  box(-1.7, 1.7, -0.92, chestD, z(9.5), z(11.7), P.gear, P.suit, P.suit); // mid torso / vest
-  box(-1.72, 1.72, -0.94, chestD, z(11.5), z(13.1), P.gear, P.suit, P.suit); // upper chest
+  boxT(
+    -1.62,
+    1.62,
+    -0.86,
+    0.92,
+    z(8.3),
+    z(9.7),
+    hipYaw * 0.5,
+    sway,
+    0,
+    ub,
+    P.suit,
+    P.suitD,
+    P.suit,
+  ); // waist
+  boxT(-1.7, 1.7, -0.92, chestD, z(9.5), z(11.7), shYaw * 0.6, sway, 0, ub, P.gear, P.suit, P.suit); // mid torso
+  boxT(-1.72, 1.72, -0.94, chestD, z(11.5), z(13.1), shYaw, sway, 0, ub, P.gear, P.suit, P.suit); // upper chest
 
-  // ── ARMS: thick, FLUSH against the torso (visible bulge ~0.7 beyond the
-  // side, no gap), hanging straight. Inner half tucks behind the torso. ──
-  const armT = 0.66 * D.armT;
-  const armCx = 2.16 - armT; // outer edge ~2.16 -- modest flare, near-vertical sides
+  // ── SHOULDER YOKE: deltoid cap (= arm outer, no shelf) + traps. ──
+  boxT(-2.16, 2.16, -0.86, 0.9, z(12.6), z(13.25), shYaw, sway, 0, ub, P.suit, P.suit, P.suit);
+  boxT(-1.42, 1.42, -0.82, 0.86, z(13.2), z(13.78), shYaw, sway, 0, ub, P.suit, P.suit, P.suit);
+
+  // ── ARMS: contralateral pendulum swing, elbow IK. Shoulder anchors ride
+  // the chest yaw (rotate the anchor about the spine) + sway + bob. ──
+  const shoX = 1.72 * D.shoulderW;
+  const au1 = 2.55 * D.armT,
+    au2 = 2.35 * D.armT; // upper / forearm
+  const cyS = Math.cos(shYaw),
+    syS = Math.sin(shYaw);
   for (const s of [-1, 1]) {
-    const cx = s * armCx;
-    box(cx - armT, cx + armT, -0.78, 0.82, z(10.8), z(13.0), P.suit, P.suitD, P.suit); // upper arm
-    box(cx - armT, cx + armT, -0.8, 0.84, z(8.4), z(10.9), P.suit, P.suit, P.suit); // forearm (clean column)
-    box(cx - armT, cx + armT, -0.82, 0.9, z(7.5), z(8.5), P.boot, P.boot, P.boot); // glove
+    // arm swings with the OPPOSITE leg: right arm uses left-leg phase
+    const armPh = ph + (s > 0 ? Math.PI : 0);
+    const theta = 0.4 * Math.sin(armPh) * mov; // +theta = hand forward (+y)
+    const sxx = s * shoX,
+      syy = 0;
+    const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
+    const reach = au1 + au2 - 0.1;
+    const handD = [
+      shoulderD[0],
+      shoulderD[1] + Math.sin(theta) * reach,
+      shoulderD[2] - Math.cos(theta) * reach,
+    ];
+    const elbow = ikYZ(shoulderD, handD, au1, au2, -1); // elbow bends back
+    seg(shoulderD, elbow, 0.62 * D.armT, 0.64 * D.armT, P.suit, P.suit); // upper arm
+    seg(elbow, handD, 0.56 * D.armT, 0.58 * D.armT, P.suit, P.suit); // forearm
+    // glove at the hand
+    seg(
+      handD,
+      [handD[0], handD[1] + Math.sin(theta) * 0.9, handD[2] - Math.cos(theta) * 0.9],
+      0.58 * D.armT,
+      0.6 * D.armT,
+      P.boot,
+      P.boot,
+    );
   }
 
-  // ── SHOULDER YOKE: a stepped cap that SLOPES chest-width up to the
-  // arm-top width, killing the hard deltoid shelf (two thin steps). ──
-  box(-2.16, 2.16, -0.86, 0.9, z(12.6), z(13.25), P.suit, P.suit, P.suit); // deltoid cap (= arm outer, no step)
-  box(-1.42, 1.42, -0.82, 0.86, z(13.2), z(13.78), P.suit, P.suit, P.suit); // traps slope to neck
+  // ── NECK ── (rides the chest yaw)
+  boxT(-0.4, 0.4, -0.46, 0.5, z(13.55), z(14.05), shYaw, sway, 0, ub, P.suitD, P.suitD, P.suitD);
 
-  // ── NECK: short, between the traps. ──
-  box(-0.4, 0.4, -0.46, 0.5, z(13.55), z(14.05), P.suitD, P.suitD, P.suitD);
-
-  // ── HEAD + HELMET: small (~7.5 heads tall overall). ──
+  // ── HEAD + HELMET ── (chest yaw + a touch of head yaw/nod)
   const hs = 0.86 * D.headS;
-  box(-0.64 * hs, 0.64 * hs, -0.64, 0.72, z(13.95), z(15.1), P.skin, P.skin, P.skin); // head
-  box(-0.72 * hs, 0.72 * hs, -0.5, 0.56, z(14.4), z(14.7), P.visor, P.visor, P.visor); // visor brow
-  box(-0.76 * hs, 0.76 * hs, -0.74, 0.8, z(15.0), z(16.05), P.helm, P.helm, P.helm); // helmet shell
-  box(-0.62 * hs, 0.62 * hs, -0.56, 1.0, z(14.9), z(15.2), P.helm, P.helm, P.helm); // brim (forward)
+  const hyaw = shYaw + headYaw;
+  const hz = ub + headNod * 0.4;
+  boxT(
+    -0.64 * hs,
+    0.64 * hs,
+    -0.64,
+    0.72,
+    z(13.95),
+    z(15.1),
+    hyaw,
+    sway,
+    0,
+    hz,
+    P.skin,
+    P.skin,
+    P.skin,
+  ); // head
+  boxT(
+    -0.72 * hs,
+    0.72 * hs,
+    -0.5,
+    0.56,
+    z(14.4),
+    z(14.7),
+    hyaw,
+    sway,
+    0,
+    hz,
+    P.visor,
+    P.visor,
+    P.visor,
+  ); // visor
+  boxT(
+    -0.76 * hs,
+    0.76 * hs,
+    -0.74,
+    0.8,
+    z(15.0),
+    z(16.05),
+    hyaw,
+    sway,
+    0,
+    hz,
+    P.helm,
+    P.helm,
+    P.helm,
+  ); // shell
+  boxT(
+    -0.62 * hs,
+    0.62 * hs,
+    -0.56,
+    1.0,
+    z(14.9),
+    z(15.2),
+    hyaw,
+    sway,
+    0,
+    hz,
+    P.helm,
+    P.helm,
+    P.helm,
+  ); // brim
 
   return faces;
 }
@@ -136,10 +393,14 @@ export function buildFigure(P, dims = {}) {
 // height of the model in world units (for anchor math / scale matching)
 export const FIGURE_H = 16.05;
 
-// ── convenience: build + render into a buffer at a heading, returning the
-// canvas. Callers composite it like the rover buffer. ──
+// ── convenience: build + render into a buffer at a heading. ──
 export function renderFigure(buf, P, o) {
-  const faces = buildFigure(P, o.dims || {});
+  const faces = buildFigure(P, {
+    ...(o.dims || {}),
+    phase: o.phase,
+    mov: o.mov,
+    t: o.t,
+  });
   renderRoverSprite(buf, faces, P, {
     heading: o.heading || 0,
     scale: o.scale || 2,

@@ -99,6 +99,7 @@
       <button id="bgBtn">BG: TERRAIN</button>
       <button id="zoomBtn">ZOOM: 9x</button>
       <button id="sunBtn">SUN: 55</button>
+      <button id="walkBtn">WALK: OFF</button>
       <button id="frontBtn">SNAP FRONT</button>
     </div>
     <script type="module">
@@ -143,9 +144,15 @@
       ];
       const ZOOMS = [6, 9, 14, 20];
       const SUNS = [55, 90, 20, 130];
-      const st = { heading: 0, pal: 0, bg: 0, zoom: 1, sun: 0, spin: false };
+      const st = { heading: 0, pal: 0, bg: 0, zoom: 1, sun: 0, spin: false, walk: false, phase: 0 };
+      const t0 = performance.now();
 
-      const figFaces = () => buildFigure(PALS[st.pal][1], {});
+      const figFaces = () =>
+        buildFigure(PALS[st.pal][1], {
+          mov: st.walk ? 1 : 0,
+          phase: st.phase,
+          t: (performance.now() - t0) / 1000,
+        });
 
       function blit(pal, faces, h, gy, sc, x) {
         const N = Math.ceil(FIGURE_H * sc) + 8;
@@ -251,12 +258,19 @@
       });
       window.addEventListener('pointerup', () => (dragging = false));
 
-      let spinRAF = 0;
-      function spinLoop() {
-        if (!st.spin) return;
-        st.heading += 0.02;
+      let animRAF = 0;
+      function animLoop() {
+        if (st.spin) st.heading += 0.02;
+        if (st.walk) st.phase += 0.09; // gait cadence
         draw();
-        spinRAF = requestAnimationFrame(spinLoop);
+        if (st.spin || st.walk) animRAF = requestAnimationFrame(animLoop);
+        else {
+          animRAF = 0;
+          draw(); // settle one idle frame
+        }
+      }
+      function kickAnim() {
+        if (!animRAF && (st.spin || st.walk)) animLoop();
       }
 
       const $ = (id) => document.getElementById(id);
@@ -264,8 +278,7 @@
         st.spin = !st.spin;
         $('spinBtn').textContent = 'SPIN: ' + (st.spin ? 'ON' : 'OFF');
         $('spinBtn').classList.toggle('on', st.spin);
-        if (st.spin) spinLoop();
-        else cancelAnimationFrame(spinRAF);
+        kickAnim();
       };
       $('palBtn').onclick = () => {
         st.pal = (st.pal + 1) % PALS.length;
@@ -286,6 +299,12 @@
         st.sun = (st.sun + 1) % SUNS.length;
         $('sunBtn').textContent = 'SUN: ' + SUNS[st.sun];
         draw();
+      };
+      $('walkBtn').onclick = () => {
+        st.walk = !st.walk;
+        $('walkBtn').textContent = 'WALK: ' + (st.walk ? 'ON' : 'OFF');
+        $('walkBtn').classList.toggle('on', st.walk);
+        kickAnim();
       };
       $('frontBtn').onclick = () => {
         st.heading = 0;
