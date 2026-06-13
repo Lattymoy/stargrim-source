@@ -1851,25 +1851,7 @@ export class FlightScene extends Scene {
           orbiting = false;
           orbitRadius = null;
           orbitTargetId = null;
-          orbitRadius = null;
         }
-      }
-
-      // SHIP HEADING = direction of actual travel. Compute it from how the
-      // world position changed this frame (velocity), so the nose always points
-      // the way the ship is moving — flying straight to a target, or curving
-      // around a body in orbit. One rule, every state. Eased so it turns
-      // smoothly; if barely moving, hold the last heading (no jitter).
-      {
-        const mvx = S.worldX - shipPrevX;
-        const mvy = S.worldY - shipPrevY;
-        if (mvx * mvx + mvy * mvy > 0.01) {
-          const travel = Math.atan2(mvy, mvx); // pure direction of travel on the 2D plane
-          const dh = ((travel - shipHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          shipHeading += dh * Math.min(1, ve * 2);
-        }
-        shipPrevX = S.worldX;
-        shipPrevY = S.worldY;
       }
 
       // advance each body's surface rotation by its class ROT_SPEED (dt seconds)
@@ -1897,6 +1879,24 @@ export class FlightScene extends Scene {
           S.worldY += (dy / dist) * push;
           S.speed *= 0.3;
         }
+      }
+
+      // SHIP HEADING = direction of actual travel — computed AFTER collision so
+      // it uses the final committed position (collision shoves earlier would
+      // otherwise spin the hull erratically). Nose points the way it's moving,
+      // flight and orbit alike. Ignore tiny jitter (hold heading) and large
+      // single-frame jumps (a collision shove, not real travel).
+      {
+        const mvx = S.worldX - shipPrevX;
+        const mvy = S.worldY - shipPrevY;
+        const d2 = mvx * mvx + mvy * mvy;
+        if (d2 > 0.01 && d2 < 10000) {
+          const travel = Math.atan2(mvy, mvx);
+          const dh = ((travel - shipHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          shipHeading += dh * Math.min(1, ve * 2);
+        }
+        shipPrevX = S.worldX;
+        shipPrevY = S.worldY;
       }
 
       // nearby target (for orbit/land) — within the orbit boundary, which is a
