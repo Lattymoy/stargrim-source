@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Station Assignment — Stargrim</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        color: #cdd6e2;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+        cursor: grab;
+      }
+      #view.grabbing {
+        cursor: grabbing;
+      }
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        pointer-events: none;
+        z-index: 5;
+      }
+      #hud .tag {
+        background: rgba(10, 14, 20, 0.72);
+        border: 1px solid #243044;
+        border-radius: 4px;
+        padding: 3px 7px;
+      }
+      #hud .tag b {
+        color: #ffd27a;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <span class="tag"><b>ASSIGN</b> drag a worker onto a station</span>
+    </div>
+    <script type="module">
+      // ── Station assignment: pick up a worker, CARRY it upright (it sways
+      // with the motion, springs back to vertical -- NOT a ragdoll), and drop
+      // it onto a station to assign it. The sprite renders at the 5x pixelize
+      // standard. ──
+      import { figurePalette, buildFigure, FIGURE_H } from './figure.js';
+      import { renderRoverSprite } from './rover.js';
+
+      const cv = document.getElementById('view');
+      const ctx = cv.getContext('2d');
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const P = figurePalette();
+
+      const HEADING = 0.28 * Math.PI; // a clean 3/4 read
+      const PIX = 5; // STANDARD character pixelize
+      let SS = 13 * dpr; // device px per world unit (sprite size)
+
+      // worker sprite -> offscreen buffer (transparent), pixelized, returned
+      function sprite(t, roll) {
+        const rsc = SS / PIX;
+        const N = Math.ceil(FIGURE_H * rsc) + 8;
+        const b = document.createElement('canvas');
+        b.width = N;
+        b.height = N;
+        renderRoverSprite(b, buildFigure(P, { mov: 0, t }), P, {
+          heading: HEADING,
+          roll,
+          scale: rsc,
+          sun: 58,
+          anchorY: N - 3,
+        });
+        return { b, N };
+      }
+      // draw a worker with its FEET at (fx, fy), swaying by roll
+      function drawWorker(fx, fy, t, roll) {
+        const { b, N } = sprite(t, roll);
+        ctx.drawImage(
+          b,
+          0,
+          0,
+          N,
+          N,
+          Math.round(fx - (N * PIX) / 2),
+          Math.round(fy - (N - 3) * PIX),
+          N * PIX,
+          N * PIX,
+        );
+      }
+
+      // ── stations ──
+      const stations = [{ label: 'REACTOR' }, { label: 'GYM' }, { label: 'GALLEY' }];
+      let layout = {};
+      function relayout() {
+        const W = cv.width,
+          H = cv.height;
+        const floorY = H * 0.64;
+        const padW = W * 0.06;
+        const slotW = (W - padW * 2) / stations.length;
+        stations.forEach((s, i) => {
+          s.cx = padW + slotW * (i + 0.5);
+          s.cy = floorY;
+          s.w = slotW * 0.84;
+        });
+        layout = { floorY, slotW };
+      }
+
+      // worker state
+      const worker = { slot: 0, t: 0, x: 0, y: 0, roll: 0, rollV: 0, held: false, lift: 0 };
+      function homePos(i) {
+        return { x: stations[i].cx, y: stations[i].cy };
+      }
+
+      let pointer = null,
+        prevX = 0,
+        hover = -1;
+
+      function step(dt) {
+        worker.t += dt;
+        let targetX, targetY;
+        if (worker.held && pointer) {
+          // carry: feet hang a bit below the cursor (held around the torso)
+          targetX = pointer.x;
+          targetY = pointer.y + 64 * dpr;
+          worker.lift += (1 - worker.lift) * 0.2;
+          // which station is under the cursor?
+          hover = -1;
+          let bd = layout.slotW * 0.6;
+          stations.forEach((s, i) => {
+            const d = Math.abs(s.cx - pointer.x);
+            if (d < bd && pointer.y < s.cy + 40 * dpr) {
+              bd = d;
+              hover = i;
+            }
+          });
+        } else {
+          const h = homePos(worker.slot);
+          targetX = h.x;
+          targetY = h.y;
+          worker.lift += (0 - worker.lift) * 0.2;
+          hover = -1;
+        }
+        // ease position toward target (weighty carry)
+        const k = worker.held ? 0.45 : 0.25;
+        const nx = worker.x + (targetX - worker.x) * k;
+        const ny = worker.y + (targetY - worker.y) * k;
+        const vx = nx - worker.x;
+        worker.x = nx;
+        worker.y = ny;
+        // ── SWAY: a damped spring lean driven by horizontal carry velocity.
+        // Leans into the sling, overshoots, settles upright. ──
+        const rollTarget = worker.held ? Math.max(-0.42, Math.min(0.42, -vx * 0.012)) : 0;
+        worker.rollV += (rollTarget - worker.roll) * 0.35 - worker.rollV * 0.45;
+        worker.roll += worker.rollV;
+      }
+
+      function draw() {
+        const W = cv.width,
+          H = cv.height;
+        const grd = ctx.createLinearGradient(0, 0, 0, H);
+        grd.addColorStop(0, '#1a2230');
+        grd.addColorStop(1, '#0c1118');
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, W, H);
+
+        // stations
+        ctx.textAlign = 'center';
+        ctx.font = `${12 * dpr}px ui-monospace, monospace`;
+        stations.forEach((s, i) => {
+          const on = worker.held && hover === i;
+          const occupied = !worker.held && worker.slot === i;
+          ctx.fillStyle = on ? 'rgba(120,200,150,0.16)' : 'rgba(120,140,170,0.06)';
+          ctx.strokeStyle = on ? '#5fcf8a' : occupied ? '#6f86b0' : 'rgba(120,140,170,0.3)';
+          ctx.lineWidth = (on ? 3 : 2) * dpr;
+          const pw = s.w,
+            px = s.cx - pw / 2,
+            py = s.cy - 8 * dpr,
+            ph = 16 * dpr;
+          roundRect(px, py, pw, ph, 6 * dpr);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = on ? '#9ff0c0' : '#8aa0c0';
+          ctx.fillText(s.label, s.cx, s.cy + 32 * dpr);
+        });
+
+        // shadow under the worker (shrinks as it lifts)
+        const shY = worker.held ? homePos(hover >= 0 ? hover : worker.slot).cy : worker.y;
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        const shScale = 1 - worker.lift * 0.4;
+        ctx.ellipse(worker.x, shY, 34 * dpr * shScale, 9 * dpr * shScale, 0, 0, 7);
+        ctx.fill();
+
+        drawWorker(worker.x, worker.y - worker.lift * 18 * dpr, worker.t, worker.roll);
+      }
+
+      function roundRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        step(dt);
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      // hit-test the worker (a box around its current screen position)
+      function onWorker(sx, sy) {
+        const w = 60 * dpr,
+          h = 200 * dpr;
+        return Math.abs(sx - worker.x) < w && sy > worker.y - h && sy < worker.y + 20 * dpr;
+      }
+
+      cv.addEventListener('pointerdown', (e) => {
+        const sx = e.clientX * dpr,
+          sy = e.clientY * dpr;
+        if (onWorker(sx, sy)) {
+          worker.held = true;
+          pointer = { x: sx, y: sy };
+          prevX = sx;
+          cv.classList.add('grabbing');
+        }
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!worker.held) return;
+        pointer = { x: e.clientX * dpr, y: e.clientY * dpr };
+      });
+      window.addEventListener('pointerup', () => {
+        if (!worker.held) return;
+        if (hover >= 0) worker.slot = hover; // assign to the station
+        worker.held = false;
+        pointer = null;
+        hover = -1;
+        cv.classList.remove('grabbing');
+      });
+
+      function resize() {
+        cv.width = Math.round(cv.clientWidth * dpr);
+        cv.height = Math.round(cv.clientHeight * dpr);
+        SS = Math.max(10, cv.height * 0.026);
+        relayout();
+        const h = homePos(worker.slot);
+        if (!worker.x) {
+          worker.x = h.x;
+          worker.y = h.y;
+        }
+      }
+      window.addEventListener('resize', resize);
+      resize();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
