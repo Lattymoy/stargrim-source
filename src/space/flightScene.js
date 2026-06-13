@@ -207,7 +207,7 @@ export class FlightScene extends Scene {
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
-    let orbitHeading = 0; // heading OFFSET (the ROTATE slider) — dial by eye so the nose lines up with travel
+    let orbitHeading = 3.14; // heading offset (ROTATE slider); 3.14 default
     let shipHeading = 3.14; // eased DISPLAY heading — follows the ship's actual travel direction
     let shipPrevX = 0,
       shipPrevY = 0; // last frame's world pos, to derive travel direction
@@ -296,7 +296,7 @@ export class FlightScene extends Scene {
     let orbitOffY = 0;
     let orbitRadius = null; // captured ring radius while orbiting (null = not set)
     let orbitAngle = 0; // current bearing around the body; advances to circle it
-    const ORBIT_ANG_SPEED = 0.25; // rad/sec the ship circles the body
+    const ORBIT_ANG_SPEED = 0.05; // rad/sec the ship circles the body (slow drift)
     // Autopilot (ported from project-starfire's locked-nav): when on, the ship
     // auto-steers toward the locked body, avoiding bodies in its path. Opt-in
     // (a button arms it on the current lockedTargetId); any manual swipe cancels
@@ -2581,7 +2581,7 @@ export class FlightScene extends Scene {
     slider.min = '0';
     slider.max = '6.28';
     slider.step = '0.02';
-    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 0);
+    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 3.14);
     const fmt = (v) => `ROTATE ${Number(v).toFixed(2)}`;
     pitchLabel.textContent = fmt(slider.value);
     slider.addEventListener('input', (e) => {
