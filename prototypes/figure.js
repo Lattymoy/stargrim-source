@@ -298,13 +298,25 @@ export function buildFigure(P, opt = {}) {
   const dragging = Math.max(0, Math.min(1, opt.dragging || 0));
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd, dragged);
+  // WAIST LEAN (radians, signed: + folds the upper body forward at the waist,
+  // - leans it back) -- a real hinge. Most action poses commit the torso now:
+  // hunch over work, weight into an aim / a punch, snap back from a hit, strain
+  // in a struggle, lean into a stride. opt.lean stays exposed for direct use.
+  const lean =
+    (opt.lean || 0) +
+    dragging * 0.82 + // hauls bent over the body
+    fix * 0.4 + // hunches over the repair
+    cook * 0.32 + // leans over the pot
+    shoot * 0.16 + // weight forward into the aim
+    guard * 0.14 + // ready, weight forward
+    punch * pnExt * 0.18 - // commits into the cross
+    hit * 0.32 + // snaps back from the blow (recoil)
+    sit * 0.12 + // settles forward toward the knees
+    mov * 0.06 + // slight lean into the stride
+    (0.08 + Math.sin(idT * 5.5) * 0.2) * str; // strains forward + thrashes
   // a COLLAPSE buckles mid-fall: peaks at the halfway point of a topple and is
   // zero standing and zero flat, so the body crumples through the fall but the
   // final downed pose stays clean. Only the active topple states drive it.
-  // WAIST LEAN (radians, signed: + folds the upper body forward, - leans it
-  // back) -- a real hinge at the waist. The rescuer hauls bent over; opt.lean
-  // is also exposed for other poses (e.g. a recoil could pass a small - lean).
-  const lean = (opt.lean || 0) + dragging * 0.82;
   const buckle = Math.sin(Math.PI * Math.min(1, Math.max(lay, kd, dd)));
   const firePh = idT * 6.5; // ~6-7 shots/sec
   const kick = Math.exp(-(firePh - Math.floor(firePh)) * 7) * shoot; // sharp recoil spike per shot
