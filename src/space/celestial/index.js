@@ -63,11 +63,13 @@ export function renderBody(spec) {
   if (spec.type === 'derelict') return renderDerelict(spec);
   if (spec.type === 'cracked') return renderCrackedCore(spec);
   if (spec.type === 'moon') {
-    return renderRock({ ...spec, variant: spec.variant != null ? spec.variant : 0 });
+    // moons read the LUNAR biome palette; no forced variant 0 — seed picks the
+    // variant (matches the surface's bodyVariant), so moons recolour per body.
+    return renderRock({ ...spec, biome: 'LUNAR' });
   }
   if (spec.type === 'planet') {
     if (spec.planetType === 'gas_giant') return renderGasGiant(spec);
-    if (spec.planetType === 'barren') return renderRock(spec);
+    if (spec.planetType === 'barren') return renderRock({ ...spec, biome: 'BARREN' });
     if (spec.planetType === 'ice') return renderIce(spec);
     if (spec.planetType === 'scorched') return renderScorched(spec);
     if (spec.planetType === 'temperate') return renderTemperate(spec);

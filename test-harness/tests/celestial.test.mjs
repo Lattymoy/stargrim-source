@@ -2,6 +2,7 @@
 // browser-only (canvas) and verified on device.
 import { hash2, vnoise, fbm } from '../../src/space/celestial/noise.js';
 import { STAR_RAMPS, hexRgb, STAR_RAMP_RGB } from '../../src/space/celestial/palette.js';
+import { BIOME_VARIANTS } from '../../src/space/biomePalettes.js';
 
 let pass = 0, fail = 0;
 const ok = (n, c) => { if (c) pass++; else { fail++; console.error('FAIL:', n); } };
@@ -70,7 +71,7 @@ console.log(`celestial-gas: ${p2} passed, ${f2} failed`);
 
 // ── rocky body pure surface sampler ──
 import { ROCK_RAMPS } from '../../src/space/celestial/palette.js';
-import { rockSurface, ROCK_TUNING, ROCK_VARIANTS } from '../../src/space/celestial/rocky.js';
+import { rockSurface, ROCK_TUNING, ROCK_VARIANTS, LUNAR_VARIANTS } from '../../src/space/celestial/rocky.js';
 
 let p3 = 0, f3 = 0;
 const ok3 = (n, c) => { if (c) p3++; else { f3++; console.error('FAIL:', n); } };
@@ -95,7 +96,8 @@ ok3('rockSurface craters modulate tone', (() => {
   return diff > 0;
 })());
 ok3('rock ramps 6-stop hex', Object.values(ROCK_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
-ok3('rock variants match ramps', ROCK_VARIANTS.length === Object.keys(ROCK_RAMPS).length);
+ok3('rock variants match BARREN biome', ROCK_VARIANTS.length === BIOME_VARIANTS.BARREN.length && ROCK_VARIANTS.every((n, i) => n === BIOME_VARIANTS.BARREN[i].name));
+ok3('lunar variants match LUNAR biome', LUNAR_VARIANTS.length === BIOME_VARIANTS.LUNAR.length && LUNAR_VARIANTS.every((n, i) => n === BIOME_VARIANTS.LUNAR[i].name));
 
 console.log(`celestial-rock: ${p3} passed, ${f3} failed`);
 
@@ -125,7 +127,7 @@ ok4('iceSurface cracks darken some samples', (() => {
   return diff > 0;
 })());
 ok4('ice ramps 6-stop hex', Object.values(ICE_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
-ok4('ice variants match ramps', ICE_VARIANTS.length === Object.keys(ICE_RAMPS).length);
+ok4('ice variants match ICE biome', ICE_VARIANTS.length === BIOME_VARIANTS.ICE.length && ICE_VARIANTS.every((n, i) => n === BIOME_VARIANTS.ICE[i].name));
 
 console.log(`celestial-ice: ${p4} passed, ${f4} failed`);
 
@@ -152,7 +154,7 @@ ok5('scorchedSurface tone[0,1], mat 0|1, emit matches', scoRange);
 ok5('scorched has both lava + crust', sawLava && sawCrust);
 ok5('lava ramps 6-stop hex', Object.values(LAVA_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 ok5('crust ramp 6-stop hex', SCORCHED_CRUST.length === 6 && SCORCHED_CRUST.every((h) => /^#[0-9a-f]{6}$/i.test(h)));
-ok5('scorched variants match lava ramps', SCORCHED_VARIANTS.length === Object.keys(LAVA_RAMPS).length);
+ok5('scorched variants match SCORCHED biome', SCORCHED_VARIANTS.length === BIOME_VARIANTS.SCORCHED.length && SCORCHED_VARIANTS.every((n, i) => n === BIOME_VARIANTS.SCORCHED[i].name));
 
 console.log(`celestial-scorched: ${p5} passed, ${f5} failed`);
 
@@ -187,7 +189,7 @@ ok6('cloud drift: CLOUD_PHASE shifts cloud sampling', (() => {
   return diff > 0;
 })());
 ok6('temperate ramps 6-stop hex', [TEMPERATE_OCEAN, TEMPERATE_CAP, TEMPERATE_CLOUD, ...Object.values(TEMPERATE_LAND_RAMPS)].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
-ok6('temperate variants match land ramps', TEMPERATE_VARIANTS.length === Object.keys(TEMPERATE_LAND_RAMPS).length);
+ok6('temperate variants match VERDANT biome', TEMPERATE_VARIANTS.length === BIOME_VARIANTS.VERDANT.length && TEMPERATE_VARIANTS.every((n, i) => n === BIOME_VARIANTS.VERDANT[i].name));
 
 console.log(`celestial-temperate: ${p6} passed, ${f6} failed`);
 

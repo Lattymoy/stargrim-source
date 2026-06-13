@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — Planetoid Recolour (visual changes)</title>
+    <style>
+      body {
+        background: #0a0a0a;
+        color: #d0d0d8;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 32px;
+        color: #b0c8e0;
+      }
+      p {
+        color: #b8b8c0;
+      }
+      .meta {
+        color: #707078;
+        font-size: 11px;
+      }
+      .pill {
+        display: inline-block;
+        background: #1a2030;
+        color: #8caee0;
+        padding: 2px 8px;
+        border-radius: 3px;
+        font-size: 11px;
+      }
+      img {
+        width: 100%;
+        max-width: 1280px;
+        border: 1px solid #222;
+        image-rendering: pixelated;
+        display: block;
+        margin: 8px 0 16px;
+      }
+      code {
+        background: #15151c;
+        padding: 1px 5px;
+        border-radius: 3px;
+        color: #c8b890;
+      }
+      ul {
+        color: #b8b8c0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Planetoid Recolour → Biome Palettes</h1>
+      <p class="meta">Surface Integration Arc · 2026-06-13 · <span class="pill">new treatment</span></p>
+      <p>
+        The in-space celestial bodies now draw their colour from the same single source as the
+        surface — <code>src/space/biomePalettes.js</code> (the 58 variants extracted verbatim from
+        <code>surface-view.html</code>). A body resolves to a variant by
+        <code>seed % count</code>, the same rule the surface uses, so a planet's colour in orbit
+        matches the colour you land on, 1-to-1. Geometry / relief is unchanged — colour only.
+      </p>
+
+      <h2>After — every variant of each biome body</h2>
+      <p>
+        Rendered in-space at a fixed light (35°) and rotation, seed 7. Five rows: barren planets
+        (BARREN), moons (LUNAR), ICE, SCORCHED, and temperate worlds (VERDANT).
+      </p>
+      <img src="./after-grid.png" alt="All biome body variants rendered in-space after the recolour" />
+
+      <h2>Notes</h2>
+      <ul>
+        <li>
+          <b>Anchors unchanged:</b> moon <code>Regolith</code> and ice <code>Glacier</code>
+          (variant 0) are byte-identical to the previous look — those ramps are shared, proving the
+          render pipeline itself didn't move.
+        </li>
+        <li>
+          <b>Barren planets recolour:</b> previously the rocky body only had three ramps; barren now
+          spans the full BARREN set (variant 0 = Ochre), while moons take the LUNAR set and vary by
+          seed instead of being forced grey.
+        </li>
+        <li>
+          <b>Temperate reads as its vegetation:</b> continents are built from each variant's
+          <code>flora</code> ramp and seas from its <code>water</code>, so a VERDANT world looks
+          green / gold / neon to match the surface and the variant name — not the muted base ground
+          ramp.
+        </li>
+        <li>
+          <b>Deferred (revisit):</b> the SCORCHED lava glow is subtle against the dark crust at this
+          light — left for a later detail pass.
+        </li>
+      </ul>
+    </div>
+  </body>
+</html>

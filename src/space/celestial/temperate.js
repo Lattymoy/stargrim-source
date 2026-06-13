@@ -12,12 +12,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import { fbm } from './noise.js';
-import {
-  TEMPERATE_OCEAN_RGB,
-  TEMPERATE_CAP_RGB,
-  TEMPERATE_CLOUD_RGB,
-  TEMPERATE_LAND_RAMP_RGB,
-} from './palette.js';
+import { hexRgb, TEMPERATE_CAP_RGB, TEMPERATE_CLOUD_RGB } from './palette.js';
+import { BIOME_VARIANTS } from '../biomePalettes.js';
 import { renderLitBody } from './litBody.js';
 import { varyTuning } from './vary.js';
 
@@ -46,7 +42,48 @@ export const TEMPERATE_TUNING = {
   ROT_SPEED: 0.12,
 };
 
-export const TEMPERATE_VARIANTS = Object.keys(TEMPERATE_LAND_RAMP_RGB);
+export const TEMPERATE_VARIANTS = BIOME_VARIANTS.VERDANT.map((v) => v.name);
+
+// litBody samples each ramp at 6 fixed stops (idx 0..5), so the surface's land +
+// water palettes are expanded to 6-stop rgb ramps here.
+
+// Continents read as the surface's VEGETATION, not the muted base ground ramp —
+// that is what makes a VERDANT world green / gold / neon per variant (and match
+// its name). The 4-stop flora ramp (dark canopy -> bright foliage) is interpolated
+// to 6 stops, low elevation dark -> high elevation bright.
+function floraRamp(flora) {
+  const stops = flora.map(hexRgb); // 4 x [r,g,b]
+  const out = [];
+  for (let i = 0; i < 6; i++) {
+    const t = (i / 5) * (stops.length - 1);
+    const lo = Math.floor(t),
+      hi = Math.min(stops.length - 1, lo + 1),
+      f = t - lo;
+    out.push([
+      Math.round(stops[lo][0] + (stops[hi][0] - stops[lo][0]) * f),
+      Math.round(stops[lo][1] + (stops[hi][1] - stops[lo][1]) * f),
+      Math.round(stops[lo][2] + (stops[hi][2] - stops[lo][2]) * f),
+    ]);
+  }
+  return out;
+}
+
+// Seas match the surface's water: a deep -> shallow gradient (idx 0 deepest/darkest
+// .. idx 5 shallowest/brightest), so alien-water variants show their colour from orbit.
+function oceanRamp(water) {
+  const d = hexRgb(water.deep),
+    s = hexRgb(water.shallow);
+  const out = [];
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5;
+    out.push([
+      Math.round(d[0] + (s[0] - d[0]) * t),
+      Math.round(d[1] + (s[1] - d[1]) * t),
+      Math.round(d[2] + (s[2] - d[2]) * t),
+    ]);
+  }
+  return out;
+}
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -111,8 +148,11 @@ export function renderTemperate(spec) {
   const base = spec.tuning || TEMPERATE_TUNING;
   const seed = spec.seed >>> 0;
   const T = varyTuning(seed, base, TEMPERATE_VARY);
-  const variant = spec.variant != null ? spec.variant : seed % TEMPERATE_VARIANTS.length;
-  const land = TEMPERATE_LAND_RAMP_RGB[TEMPERATE_VARIANTS[variant]];
+  const vs = BIOME_VARIANTS.VERDANT;
+  const variant = spec.variant != null ? spec.variant : seed % vs.length;
+  const v = vs[variant];
+  const land = floraRamp(v.flora); // continents read as the surface's vegetation
+  const ocean = oceanRamp(v.water); // seas match the surface's water (deep -> shallow)
   // Clouds drift relative to the surface: sample them at a different
   // absolute longitude than the rotating surface.
   const rotation = spec.rotation || 0;
@@ -122,8 +162,8 @@ export function renderTemperate(spec) {
     rotation,
     lightAngle: spec.lightAngle,
     tuning: T2,
-    ramps: [TEMPERATE_OCEAN_RGB, land, TEMPERATE_CAP_RGB, TEMPERATE_CLOUD_RGB],
+    ramps: [ocean, land, TEMPERATE_CAP_RGB, TEMPERATE_CLOUD_RGB],
     surfaceFn: temperateSurface,
-    atmosphere: { ramp: TEMPERATE_OCEAN_RGB, strength: T.ATMO_STRENGTH },
+    atmosphere: { ramp: ocean, strength: T.ATMO_STRENGTH },
   });
 }

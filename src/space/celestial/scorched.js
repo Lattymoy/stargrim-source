@@ -10,7 +10,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import { fbm } from './noise.js';
-import { SCORCHED_CRUST_RGB, LAVA_RAMP_RGB } from './palette.js';
+import { rampRgb, hexRgb } from './palette.js';
+import { BIOME_VARIANTS } from '../biomePalettes.js';
 import { renderLitBody } from './litBody.js';
 import { varyTuning } from './vary.js';
 
@@ -38,7 +39,25 @@ export const SCORCHED_TUNING = {
   ROT_SPEED: 0.1,
 };
 
-export const SCORCHED_VARIANTS = Object.keys(LAVA_RAMP_RGB);
+export const SCORCHED_VARIANTS = BIOME_VARIANTS.SCORCHED.map((v) => v.name);
+
+// Build the 6-stop emissive lava ramp (deep crust -> white-hot) from a variant's
+// lavaBase + lavaHot, sampling the SAME heat curve the surface uses (R linear,
+// G quadratic, B cubic in heat) so the planetoid's lava colour matches its surface.
+function lavaRamp(baseHex, hotHex) {
+  const b = hexRgb(baseHex),
+    h = hexRgb(hotHex);
+  const out = [];
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5;
+    out.push([
+      Math.round(b[0] + (h[0] - b[0]) * t),
+      Math.round(b[1] + (h[1] - b[1]) * t * t),
+      Math.round(b[2] + (h[2] - b[2]) * t * t * t),
+    ]);
+  }
+  return out;
+}
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -88,14 +107,17 @@ export function renderScorched(spec) {
   const base = spec.tuning || SCORCHED_TUNING;
   const seed = spec.seed >>> 0;
   const T = varyTuning(seed, base, SCORCHED_VARY);
-  const variant = spec.variant != null ? spec.variant : seed % SCORCHED_VARIANTS.length;
-  const lava = LAVA_RAMP_RGB[SCORCHED_VARIANTS[variant]];
+  const vs = BIOME_VARIANTS.SCORCHED;
+  const variant = spec.variant != null ? spec.variant : seed % vs.length;
+  const v = vs[variant];
+  const crust = rampRgb(v.ramp); // per-variant basalt/crust tone (was a fixed ramp)
+  const lava = lavaRamp(v.lavaBase, v.lavaHot); // emissive glow, matched to the surface
   return renderLitBody({
     seed,
     rotation: spec.rotation,
     lightAngle: spec.lightAngle,
     tuning: T,
-    ramps: [SCORCHED_CRUST_RGB, lava],
+    ramps: [crust, lava],
     surfaceFn: scorchedSurface,
     atmosphere: { ramp: lava, strength: T.ATMO_STRENGTH },
   });

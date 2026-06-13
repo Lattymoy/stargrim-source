@@ -11,7 +11,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import { fbm, hashSeed } from './noise.js';
-import { ICE_RAMP_RGB } from './palette.js';
+import { rampRgb } from './palette.js';
+import { BIOME_VARIANTS } from '../biomePalettes.js';
 import { renderLitBody } from './litBody.js';
 import { varyTuning } from './vary.js';
 
@@ -46,7 +47,7 @@ export const ICE_TUNING = {
   ROT_SPEED: 0.1,
 };
 
-export const ICE_VARIANTS = Object.keys(ICE_RAMP_RGB);
+export const ICE_VARIANTS = BIOME_VARIANTS.ICE.map((v) => v.name);
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -174,8 +175,9 @@ export function renderIce(spec) {
   const base = spec.tuning || ICE_TUNING;
   const seed = spec.seed >>> 0;
   const T = varyTuning(seed, base, ICE_VARY);
-  const variant = spec.variant != null ? spec.variant : seed % ICE_VARIANTS.length;
-  const ramp = ICE_RAMP_RGB[ICE_VARIANTS[variant]];
+  const vs = BIOME_VARIANTS.ICE;
+  const variant = spec.variant != null ? spec.variant : seed % vs.length;
+  const ramp = rampRgb(vs[variant].ramp);
   return renderLitBody({
     seed,
     rotation: spec.rotation,

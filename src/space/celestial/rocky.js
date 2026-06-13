@@ -10,7 +10,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import { fbm, hashSeed } from './noise.js';
-import { ROCK_RAMP_RGB } from './palette.js';
+import { rampRgb } from './palette.js';
+import { BIOME_VARIANTS } from '../biomePalettes.js';
 import { renderLitBody } from './litBody.js';
 import { varyTuning } from './vary.js';
 
@@ -43,7 +44,11 @@ export const ROCK_TUNING = {
   ROT_SPEED: 0.1,
 };
 
-export const ROCK_VARIANTS = Object.keys(ROCK_RAMP_RGB);
+// Variant NAME lists for the editors, from the shared single source. Barren
+// planets use BARREN; moons use LUNAR (renderRock picks the set by spec.biome).
+export const BARREN_VARIANTS = BIOME_VARIANTS.BARREN.map((v) => v.name);
+export const LUNAR_VARIANTS = BIOME_VARIANTS.LUNAR.map((v) => v.name);
+export const ROCK_VARIANTS = BARREN_VARIANTS; // back-compat alias (class-editor rock body)
 
 function clamp01(v) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -194,8 +199,14 @@ export function renderRock(spec) {
   const base = spec.tuning || ROCK_TUNING;
   const seed = spec.seed >>> 0;
   const T = varyTuning(seed, base, ROCK_VARY);
-  const variant = spec.variant != null ? spec.variant : seed % ROCK_VARIANTS.length;
-  const ramp = ROCK_RAMP_RGB[ROCK_VARIANTS[variant]];
+  // Colour comes from the shared single source: barren planets read BARREN, moons
+  // read LUNAR (set by renderBody via spec.biome). With no explicit variant (the
+  // flight path), variant = seed % count — the same rule the surface uses
+  // (bodyVariant), so a body's in-space colour matches its surface 1-to-1.
+  const biome = spec.biome === 'LUNAR' ? 'LUNAR' : 'BARREN';
+  const vs = BIOME_VARIANTS[biome];
+  const variant = spec.variant != null ? spec.variant : seed % vs.length;
+  const ramp = rampRgb(vs[variant].ramp);
   return renderLitBody({
     seed,
     rotation: spec.rotation,
