@@ -46,6 +46,33 @@ export const INTERACTIONS = {
       ];
     },
   },
+
+  // Drag rescue: a rescuer hauls a downed ally by the wrists -- the ally is
+  // reclined off the ground (arms trailing overhead), the rescuer crouches,
+  // grips, and steps (a slow haul cadence). cfg.rate sets the haul tempo.
+  drag: {
+    label: 'DRAG',
+    participants: 2,
+    frame(t, cfg = {}) {
+      const rate = cfg.rate ?? 0.9;
+      const phase = t * (3 + rate * 2); // step / haul cadence
+      const tug = 0.5 - 0.5 * Math.cos(phase); // 0..1 pull each step
+      return [
+        {
+          role: 'rescuer',
+          opts: { dragging: 1, mov: 0.4, phase, t },
+          x: 4.7 + 0.2 * tug, // rocks back on each pull
+          heading: Math.PI / 2, // faces -x, toward the downed ally
+        },
+        {
+          role: 'downed',
+          opts: { dragged: 1, t },
+          x: -2.1 + 0.3 * tug, // jostles toward the rescuer on the pull
+          heading: 0, // reclined along the drag axis, head toward the rescuer
+        },
+      ];
+    },
+  },
 };
 
 // Place a participant for a camera orbiting the pair: rotate its ground

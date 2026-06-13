@@ -121,7 +121,7 @@
   <body>
     <canvas id="view"></canvas>
     <div id="hud">
-      <span class="tag"><b>DUO</b> melee — drag to orbit</span>
+      <span class="tag"><b>DUO</b> — drag to orbit</span>
       <span class="tag" id="hd">view 0°</span>
     </div>
     <div class="sliders">
@@ -135,6 +135,7 @@
       </div>
     </div>
     <div class="btnrow">
+      <button id="modeBtn">MODE: MELEE</button>
       <button id="pauseBtn">PAUSE</button>
       <button id="floorBtn">FLOOR</button>
       <button id="palBtn">PAL: GAME</button>
@@ -172,7 +173,9 @@
       let floor = 0,
         floorTarget = 0;
       let clock = 0;
-      const inter = INTERACTIONS.melee;
+      const INTER_KEYS = Object.keys(INTERACTIONS);
+      let interIdx = 0;
+      let inter = INTERACTIONS[INTER_KEYS[interIdx]];
 
       // render one figure at a screen position with a given heading
       function blitFig(pal, faces, heading, gy, sc, x, pix) {
@@ -269,6 +272,15 @@
       }
 
       const $ = (id) => document.getElementById(id);
+      $('modeBtn').onclick = () => {
+        interIdx = (interIdx + 1) % INTER_KEYS.length;
+        inter = INTERACTIONS[INTER_KEYS[interIdx]];
+        $('modeBtn').textContent = 'MODE: ' + inter.label;
+        floor = floorTarget = 0; // reset KO when switching
+        floorBtn.textContent = 'FLOOR';
+        floorBtn.classList.remove('on');
+        clock = 0;
+      };
       $('pauseBtn').onclick = () => {
         st.paused = !st.paused;
         $('pauseBtn').textContent = st.paused ? 'PLAY' : 'PAUSE';

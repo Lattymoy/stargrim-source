@@ -290,8 +290,14 @@ export function buildFigure(P, opt = {}) {
   const guard = Math.max(0, Math.min(1, opt.guard || 0));
   const punch = Math.max(0, Math.min(1, opt.punch || 0));
   const hit = Math.max(0, Math.min(1, opt.hit || 0));
+  // DRAG (0..1): dragged = a downed ally being hauled -- reclined off the
+  // ground, arms trailing overhead toward the rescuer, legs together, head
+  // lolled, limp. dragging = the rescuer -- crouched, gripping low in front,
+  // hauling (the host gives it a slow step cadence). Zero by default.
+  const dragged = Math.max(0, Math.min(1, opt.dragged || 0));
+  const dragging = Math.max(0, Math.min(1, opt.dragging || 0));
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
-  const life = 1 - Math.max(kd, dd);
+  const life = 1 - Math.max(kd, dd, dragged);
   const firePh = idT * 6.5; // ~6-7 shots/sec
   const kick = Math.exp(-(firePh - Math.floor(firePh)) * 7) * shoot; // sharp recoil spike per shot
   const breath = Math.sin(idT * 1.6) * 0.12 * rdy * life; // gentle idle life (off when downed)
@@ -306,7 +312,8 @@ export function buildFigure(P, opt = {}) {
     -0.18 * kick + // recoil jolt
     -0.45 * guard -
     0.32 * hit -
-    0.15 * punch * pnExt; // melee crouch / wince / drop into the strike
+    0.15 * punch * pnExt - // melee crouch / wince / drop into the strike
+    0.5 * dragging; // crouch low to haul
   const sway =
     sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy + Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
   const hipYaw =
@@ -325,7 +332,8 @@ export function buildFigure(P, opt = {}) {
     Math.sin(idT * 5.7) * 0.16 * str +
     0.6 * dd +
     0.25 * kd +
-    0.5 * hit; // head lolls when downed / snapped aside by a blow
+    0.5 * hit +
+    0.45 * dragged; // head lolls when downed / snapped aside by a blow / lolls while dragged
   const headNod =
     Math.sin(ph * 2 + 0.7) * 0.13 * mov +
     Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
@@ -335,7 +343,9 @@ export function buildFigure(P, opt = {}) {
     0.4 * dd +
     0.2 * kd -
     0.2 * guard -
-    0.18 * hit; // dip to the work/pot/sights; lolls when downed; chin tuck / wince
+    0.18 * hit - // dip to the work/pot/sights; lolls when downed; chin tuck / wince
+    0.35 * dragged -
+    0.15 * dragging; // dragged head hangs back; dragger looks down at the load
   const ub = bob; // upper-body vertical offset
 
   // ── LEGS: rectified gait, IK knees. ──
@@ -397,6 +407,17 @@ export function buildFigure(P, opt = {}) {
         footD[0] + (fx - footD[0]) * kd,
         footD[1] + (fy - footD[1]) * kd,
         footD[2] + (fz - footD[2]) * kd,
+      ];
+    }
+    if (dragged > 0) {
+      // legs together, straight, trailing limp
+      const fx = s * legX * 0.5,
+        fy = 1.2,
+        fz = z(0.7);
+      footD = [
+        footD[0] + (fx - footD[0]) * dragged,
+        footD[1] + (fy - footD[1]) * dragged,
+        footD[2] + (fz - footD[2]) * dragged,
       ];
     }
     const knee = ikYZ(hipD, footD, l1, l2, +1); // knee bends forward
@@ -515,6 +536,8 @@ export function buildFigure(P, opt = {}) {
     if (guard > 0) theta = theta + (1.18 - theta) * guard; // fists up near the face
     if (punch > 0 && toolArm) theta = theta + (1.52 - theta) * punch * pnExt; // right cross fires out
     if (hit > 0) theta = theta + (1.45 - theta) * hit; // cover up
+    if (dragged > 0) theta = theta + (2.05 - theta) * dragged; // arms trail overhead toward the rescuer
+    if (dragging > 0) theta = theta + (1.02 - theta) * dragging; // reach low in front to grip
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
@@ -548,6 +571,8 @@ export function buildFigure(P, opt = {}) {
     if (guard > 0) hx = hx + (s * 0.42 - hx) * guard; // fists in front of the face
     if (punch > 0 && toolArm) hx = hx + (0.16 - hx) * punch * pnExt; // cross crosses toward center
     if (hit > 0) hx = hx + (s * 0.28 - hx) * hit; // hands to the face to cover
+    if (dragged > 0) hx = hx + (s * 0.45 - hx) * dragged; // wrists drawn together overhead
+    if (dragging > 0) hx = hx + (s * 0.4 - hx) * dragging; // hands in to grip the wrists
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,
@@ -702,13 +727,13 @@ export function buildFigure(P, opt = {}) {
   // ground (rotate every face about the depth axis), then drop it so its
   // lowest point rests on the floor. It lies across the view, still facing
   // out. ──
-  // ── DOWNED: LAY / KNOCKDOWN / DEAD all tip the figure onto the ground.
-  // Build upright, then rotate the whole face list about the depth axis,
-  // recenter and rest it on the floor. The limb pose (set above) is what makes
-  // each read different. ──
-  const downAmt = Math.max(lay, kd, dd);
-  if (downAmt > 0) {
-    const a = downAmt * 1.52; // ~87deg over
+  // ── DOWNED / DRAGGED: LAY / KNOCKDOWN / DEAD tip the figure flat; DRAGGED
+  // reclines it partway (hauled off the ground). Build upright, then rotate the
+  // whole face list about the depth axis, recenter and rest it on the floor.
+  // The limb pose (set above) is what makes each read different. ──
+  const tipAng = Math.max(lay, kd, dd) * 1.52 + dragged * 0.92; // dragged reclines ~53deg
+  if (tipAng > 0.001) {
+    const a = tipAng;
     const ca = Math.cos(a),
       sa = Math.sin(a);
     // points are shared across faces -- collect uniques so each is rotated /
