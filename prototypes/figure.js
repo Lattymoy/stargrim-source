@@ -312,8 +312,13 @@ export function buildFigure(P, opt = {}) {
   // environment prop at integration; this is just the operator posture. Best
   // viewed back-on (over the operator's shoulder). Zero by default.
   const tinker = Math.max(0, Math.min(1, opt.tinker || 0));
+  // SMOOSH (0..1): the little guy gets stomped flat into a puddle -- limbs
+  // splay out and the whole figure is crushed to ~a tenth of its height while
+  // spreading wide (a flat splat). Ramping it in IS the squash. Zero by
+  // default.
+  const smoosh = Math.max(0, Math.min(1, opt.smoosh || 0));
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
-  const life = 1 - Math.max(kd, dd, dragged);
+  const life = 1 - Math.max(kd, dd, dragged, smoosh);
   // WAIST LEAN (radians, signed: + folds the upper body forward at the waist,
   // - leans it back) -- a real hinge. Most action poses commit the torso now:
   // hunch over work, weight into an aim / a punch, snap back from a hit, strain
@@ -464,6 +469,17 @@ export function buildFigure(P, opt = {}) {
         footD[2] + (fz - footD[2]) * dragged,
       ];
     }
+    if (smoosh > 0) {
+      // legs flung wide apart, splatted out
+      const fx = s * legX * 2.0,
+        fy = 2.2 + s * 0.8,
+        fz = z(0.7);
+      footD = [
+        footD[0] + (fx - footD[0]) * smoosh,
+        footD[1] + (fy - footD[1]) * smoosh,
+        footD[2] + (fz - footD[2]) * smoosh,
+      ];
+    }
     const knee = ikYZ(hipD, footD, l1, l2, +1); // knee bends forward
     seg(hipD, knee, 0.62 * D.legT, 0.66 * D.legT, P.suit, P.suit); // thigh
     seg(knee, footD, 0.55 * D.legT, 0.6 * D.legT, P.suit, P.suit); // shin
@@ -599,6 +615,7 @@ export function buildFigure(P, opt = {}) {
       const w = 0.82 + Math.sin(idT * 7.5 + (s > 0 ? 0 : 2.3)) * 0.06;
       theta = theta + (w - theta) * tinker;
     }
+    if (smoosh > 0) theta = theta + (1.4 - theta) * smoosh; // arms flung out to the sides
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
@@ -648,6 +665,7 @@ export function buildFigure(P, opt = {}) {
     if (talk > 0) hx = hx + (s * 0.6 + Math.sin(idT * 3.6 + (s > 0 ? 0 : 2.5)) * 0.45 - hx) * talk; // gesture in/out
     if (tinker > 0)
       hx = hx + (s * 0.75 + Math.sin(idT * 4.7 + (s > 0 ? 0 : 1.9)) * 0.5 - hx) * tinker; // work across the panel
+    if (smoosh > 0) hx = hx + (s * 2.8 - hx) * smoosh; // arms splayed wide
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,
@@ -854,6 +872,25 @@ export function buildFigure(P, opt = {}) {
       const n = f.n;
       f.n = [n[0] * ca + n[2] * sa, n[1], -n[0] * sa + n[2] * ca];
     }
+  }
+
+  // ── SMOOSH: crush the whole figure flat and spread it wide -- a stomped
+  // puddle. Scale height toward the floor and blow up x/y (the splayed limbs
+  // become the splatter). Shared points, so transform uniques once. Exclusive
+  // with the tip states, so it runs on the upright (or partly-splayed) build. ──
+  if (smoosh > 0.001) {
+    const zS = 1 - 0.9 * smoosh, // flatten to ~10% height
+      xyS = 1 + 1.5 * smoosh; // spread wide into a splat
+    const pts = new Set();
+    for (const f of faces) for (const p of f.p) pts.add(p);
+    let minZ = Infinity;
+    for (const p of pts) {
+      p[0] *= xyS;
+      p[1] *= xyS;
+      p[2] *= zS;
+      if (p[2] < minZ) minZ = p[2];
+    }
+    for (const p of pts) p[2] -= minZ; // settle onto the floor
   }
 
   return faces;

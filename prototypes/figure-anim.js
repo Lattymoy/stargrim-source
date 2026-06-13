@@ -34,6 +34,7 @@ export const FIGURE_STATES = [
   'knockdown',
   'dead',
   'tinker',
+  'smoosh',
 ];
 
 // states that keep moving once settled (so a host can keep ticking them);
@@ -112,6 +113,7 @@ export function createFigureAnimator(opt = {}) {
       knockdown: smoothstep(w.knockdown),
       dead: smoothstep(w.dead),
       tinker: smoothstep(w.tinker),
+      smoosh: smoothstep(w.smoosh),
     };
   }
 
