@@ -305,6 +305,20 @@
         src="tall-fin-depth-fix.png"
         alt="Before and after: the near tall fin restored by depth strips"
       />
+      <h2>The tall fin, the TRUE fix (round 3)</h2>
+      <p class="meta">
+        the real bug all along: a dorsalFin DETAIL had migrated onto one tail fin and fused with it
+        -- one tall fin, no twin. The dorsal anchor window keyed off the global max z and assumed
+        the spine was the ship's highest surface; the topology arc's tall fins broke that assumption
+        and the window became fin-tops-only. The window now finds the centerline ridge's own top,
+        the seat filters to |y| under 1.8, and a thirty-seed full-pipeline invariant forbids
+        single-sided tall off-center pieces. The depth-strip and bounds fixes from rounds 1-2 were
+        real renderer bugs, kept -- they just were not this one.
+      </p>
+      <img
+        src="tall-fin-true-fix.png"
+        alt="Before and after at the reported seed: the twins restored"
+      />
       <img src="pixel-scale-sheet.png" alt="All three forms at the surface scene's pixel detail" />
       <h2>Bot</h2>
       <img src="bot-strip.png" alt="Bot: base, normal, alien, exotic" />
