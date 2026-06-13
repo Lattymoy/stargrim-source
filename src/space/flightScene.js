@@ -519,6 +519,14 @@ export class FlightScene extends Scene {
       lockedTargetId = null;
       orbiting = false;
       orbitTargetId = null;
+      // AUTO-ONLY: if the schematic handed us a destination body, lock it and
+      // arm the autopilot on spawn — the vessel flies there + orbits on its own
+      // (the player's only choice was the body on the schematic). Defer one tick
+      // is unnecessary: worldObjects already exist above.
+      if (location && location.bodyId && worldObjects.some((o) => o.id === location.bodyId)) {
+        lockedTargetId = location.bodyId;
+        autopilot = true;
+      }
       map.open = false;
       map.bundle = null;
       map.selectedId = null;
@@ -1587,13 +1595,35 @@ export class FlightScene extends Scene {
           if (!apTarget) autopilot = false;
         }
         if (apTarget) {
-          const steer = autopilotSteerAngle(apTarget);
-          // turn toward steer via flight's turnRate model (same path as the stick)
-          const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          const targetRate = Math.max(-1, Math.min(1, d / TUNING.ROTATE_RATE)) * TUNING.ROTATE_RATE;
-          S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
-          S.angVel = S.turnRate * deltaMs;
-          S.angle += S.angVel;
+          // AUTO-ONLY (Vessel Integration take 2): the autopilot is the ONLY
+          // pilot. It drives throttle (cruise toward the mark) AND, on reaching
+          // the target's orbit ring, hands off into orbit mode — no manual
+          // throttle, no arrival the player has to fly. Selecting a body on the
+          // schematic is the whole input; this carries it out.
+          const adx = apTarget.x - S.worldX,
+            ady = apTarget.y - S.worldY;
+          const adist = Math.sqrt(adx * adx + ady * ady);
+          const arriveR = orbitBound(bodyWorldRadius(apTarget));
+          if (adist <= arriveR) {
+            // arrived: drop autopilot INTO orbit of the target
+            autopilot = false;
+            orbiting = true;
+            orbitTargetId = apTarget.id;
+            orbitOffX = S.worldX - apTarget.x;
+            orbitOffY = S.worldY - apTarget.y;
+            S.speedState = 0;
+          } else {
+            // still en route: cruise, easing to a stop as we close (a smooth
+            // arrival, not a slam into the ring)
+            S.speedState = adist < arriveR * 2.2 ? 1 : 2;
+            const steer = autopilotSteerAngle(apTarget);
+            const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+            const targetRate =
+              Math.max(-1, Math.min(1, d / TUNING.ROTATE_RATE)) * TUNING.ROTATE_RATE;
+            S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
+            S.angVel = S.turnRate * deltaMs;
+            S.angle += S.angVel;
+          }
         } else {
           const turnInput = joy.active ? joy.inputX : 0;
           const targetRate = -turnInput * TUNING.ROTATE_RATE;
@@ -1911,21 +1941,12 @@ export class FlightScene extends Scene {
         return;
       }
       if (orbiting) return;
-      if (!joy.active && inJoyZone(cy)) {
-        autopilot = false; // manual control cancels autopilot
-        joy.active = true;
-        joy.pointerId = pid;
-        joy.cx = cx;
-        joy.cy = cy;
-        joy.inputX = 0;
-        joy.inputY = 0;
-      } else if (!swipe.active) {
-        autopilot = false; // manual control cancels autopilot
-        swipe.active = true;
-        swipe.pointerId = pid;
-        swipe.sx = cx;
-        swipe.sy = cy;
-      }
+      // FREE FLIGHT STRIPPED (Vessel Integration take 2): the joystick (steer/
+      // strafe) and swipe (throttle) are gone — the vessel is flown ONLY by the
+      // autopilot toward the body selected on the schematic. The map-overlay
+      // drag above is preserved; everything below (manual piloting) is disabled.
+      void inJoyZone;
+      void swipe;
     }
     function pointerMoveLogic(pid, cx, cy) {
       const dpr = self._dpr || 1;

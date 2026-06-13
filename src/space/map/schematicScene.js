@@ -14,6 +14,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../../game/Scene.js';
+import { withBody } from './cosmosSpine.js';
 import {
   getSchematicBundle,
   drawSchematic,
@@ -91,9 +92,13 @@ export class SchematicScene extends Scene {
     travel.textContent = 'TRAVEL';
     travel.addEventListener('click', (e) => {
       e.stopPropagation();
+      // carry the selected body so the flight view auto-navigates + auto-orbits
+      // it on arrival (no free flight). No selection = arrive orbiting the star.
+      let loc = this._location || undefined;
+      if (loc && this.selectedId) loc = withBody(loc, this.selectedId);
       this.requestTransition({
         to: 'flight',
-        location: this._location || undefined,
+        location: loc,
         effect: 'warp',
       });
     });

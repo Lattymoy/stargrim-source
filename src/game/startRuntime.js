@@ -14,13 +14,12 @@ import { Runtime } from './Runtime.js';
 import { createGameState } from './gameState.js';
 import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
-// FlightScene is UNBOOTED (Vessel Integration Arc, 2026-06-12): the free-flight
-// pixel-sprite layer is retired from the boot, preserved in the tree. The
-// 'flight' registry key now mounts VesselScene (the vessel orbits the star;
-// selecting a body auto-navigates + auto-orbits; WARP leaves the system), so
-// the map's {to:'flight'} handoff and the surface return path keep working.
-// import { FlightScene } from '../space/flightScene.js';
-import { VesselScene } from '../space/vesselScene.js';
+// The flight view is the in-system player experience (Vessel Integration, take 2,
+// 2026-06-12): the original FlightScene perspective view, free-flight control
+// STRIPPED — selecting a body on the schematic auto-navigates + auto-orbits it,
+// and the authored mothership flies it. VesselScene (the top-down orbital map
+// experiment) is retired; transit.js is kept (reusable).
+import { FlightScene } from '../space/flightScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
 import { SchematicScene } from '../space/map/schematicScene.js';
 
@@ -36,7 +35,7 @@ export function startRuntime(canvas, opts = {}) {
   const runtime = new Runtime(canvas, game);
   runtime.register(new StargazeScene());
   runtime.register(new MapScene());
-  runtime.register(new VesselScene()); // key 'flight' — the vessel-orbit scene
+  runtime.register(new FlightScene()); // key 'flight' — the auto-only vessel view
   runtime.register(new SurfaceScene());
   runtime.register(new SchematicScene());
   runtime.goto(opts.start || 'map');
