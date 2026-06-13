@@ -1,0 +1,19 @@
+<!doctype html><html><body style="background:#05060a">
+<canvas id="buggy" width="168" height="126"></canvas>
+<canvas id="bot" width="168" height="126"></canvas>
+<canvas id="ship" width="168" height="126"></canvas>
+<script type="module">
+import { makePalette, buildRover, buildWalker, buildShip, renderRoverSprite } from '../../prototypes/rover.js';
+const C = makePalette('ALLIANCE');
+const jobs = [
+  ['buggy', buildRover(C), 280],
+  ['bot', buildWalker(C, { m: 1, phase: 0, mov: 0, t: 0 }), 220],
+  ['ship', buildShip(C, { s: 1, t: 0, gear: 1, thrust: 0 }), 55],
+];
+for (const [idc, faces, hd] of jobs) {
+  renderRoverSprite(document.getElementById(idc), faces, C, {
+    heading: (hd * Math.PI) / 180, scale: 3.4, sun: 50, ox: 84, oy: 76,
+  });
+}
+window.__done = true;
+</script></body></html>

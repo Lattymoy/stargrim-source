@@ -501,6 +501,7 @@ function rampColor(base, t) {
 // with the game frame). Pose: heading (yaw), pitch (nose up+), roll (left up+),
 // per-wheel suspension susp[6] (model-z offset). No ground shadow (caller draws it).
 const TILT = 0.92;
+let _zb = null; // renderRoverSprite's reusable per-pixel depth buffer
 
 // Rotate a model-space vector through the rover's current pose (pitch->roll->heading).
 // Used to glue light emitters to their exact positions on the body and to test which
@@ -605,7 +606,20 @@ export function renderRoverSprite(buf, faces, C, o) {
     return [rx, ry, nz];
   };
 
-  const draw = [];
+  // ── per-pixel z-buffered scanline fill (replaces the mean-depth painter
+  // sort). The painter misordered genuinely-separated faces whose depth
+  // MEANS crossed under rotation — small proud details popped against big
+  // plates (audit: test-harness/capture/morph-occlusion-audit.mjs, 22k /
+  // 22k / 58k misordered px per form across a 5-degree sweep, every heading
+  // affected). Faces rasterize in emission order; the z-test epsilon keeps
+  // the locked 1/128-bucket tiebreak: later-emitted wins EXACT coplanar
+  // ties, details over base. Lighting, banding, and the whole post-pass
+  // below are unchanged. ──
+  const n = bw * bh;
+  if (!_zb || _zb.length !== n) _zb = new Float32Array(n);
+  _zb.fill(-1e9);
+  const id = g.createImageData(bw, bh);
+  const a = id.data;
   const pal = [],
     palSeen = new Set();
   const addPal = (c) => {
@@ -615,6 +629,7 @@ export function renderRoverSprite(buf, faces, C, o) {
       pal.push(c);
     }
   };
+  const ZEPS = 1 / 128;
   for (const f of faces) {
     const N = rot(f.n[0], f.n[1], f.n[2]);
     if (N[1] * ct + N[2] * st < -0.03) continue;
@@ -623,76 +638,93 @@ export function renderRoverSprite(buf, faces, C, o) {
     if (idx >= BANDS - 1) idx = BANDS - 1;
     const cA = rampColor(f.b, idx / (BANDS - 1));
     addPal(cA);
-    const style = `rgb(${cA[0]},${cA[1]},${cA[2]})`;
     const dz = susp && f.w != null ? susp[f.w] : 0;
-    const RV = f.p.map((p) => rot(p[0], p[1], p[2] + dz));
-    const dV = RV.map((R3) => R3[1] * ct + R3[2] * st);
-    const sV = RV.map((R3) => [CX + R3[0] * SC, CY + (R3[1] * ct - R3[2] * st) * SC]);
-    // QUANTIZED depth + emission-index tiebreak: coplanar faces' float
-    // depths oscillate by noise as the bob and camera move, flipping the
-    // comparator's sign frame to frame -- the pair swaps draw order and
-    // FLICKERS. Quantizing to 1/128 world units groups true ties, and the
-    // emission index picks a consistent winner (later-emitted draws on
-    // top: details over base, the right default). Geometry is untouched.
-    const emit = (pts, deps) => {
-      const dep = deps.reduce((a, b) => a + b) / deps.length;
-      draw.push({ dep: Math.round(dep * 128), i: draw.length, style, scr: pts });
-    };
-    // ELONGATED faces break the painter's sort: a long deck's MEAN depth
-    // sits nearer than a tail fin's, so the deck draws after it and paints
-    // the whole fin out (Mac's missing tall fin). Quads spanning more than
-    // SPLIT_T world units of view depth are subdivided into strips, each
-    // sorting at its own local depth. Render-side only; geometry untouched.
-    const span = Math.max(...dV) - Math.min(...dV);
-    const SPLIT_T = 2.6;
-    if (f.p.length === 4 && span > SPLIT_T) {
-      // strip along the deeper edge pair: pick the vertex pairing whose
-      // edges carry the depth gradient (0-1/3-2 vs 0-3/1-2)
-      const eA = Math.abs(dV[1] - dV[0]) + Math.abs(dV[2] - dV[3]);
-      const eB = Math.abs(dV[3] - dV[0]) + Math.abs(dV[2] - dV[1]);
-      const [a0, a1, b0, b1] = eA >= eB ? [0, 1, 3, 2] : [0, 3, 1, 2];
-      const n = Math.min(8, Math.ceil(span / SPLIT_T));
-      const lp = (P, Q, t) => [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t];
-      const ld = (P, Q, t) => P + (Q - P) * t;
-      for (let k2 = 0; k2 < n; k2++) {
-        const t0 = k2 / n,
-          t1 = (k2 + 1) / n;
-        emit(
-          [
-            lp(sV[a0], sV[a1], t0),
-            lp(sV[a0], sV[a1], t1),
-            lp(sV[b0], sV[b1], t1),
-            lp(sV[b0], sV[b1], t0),
-          ],
-          [
-            ld(dV[a0], dV[a1], t0),
-            ld(dV[a0], dV[a1], t1),
-            ld(dV[b0], dV[b1], t1),
-            ld(dV[b0], dV[b1], t0),
-          ],
-        );
+    const scr = [],
+      pd = [];
+    let mDep = 0,
+      bx0 = 1e9,
+      bx1 = -1e9,
+      by0 = 1e9,
+      by1 = -1e9;
+    for (const p of f.p) {
+      const R3 = rot(p[0], p[1], p[2] + dz);
+      const d = R3[1] * ct + R3[2] * st;
+      mDep += d;
+      pd.push(d);
+      const sx = CX + R3[0] * SC,
+        sy = CY + (R3[1] * ct - R3[2] * st) * SC;
+      scr.push([sx, sy]);
+      if (sx < bx0) bx0 = sx;
+      if (sx > bx1) bx1 = sx;
+      if (sy < by0) by0 = sy;
+      if (sy > by1) by1 = sy;
+    }
+    mDep /= f.p.length;
+    // sub-pixel faces (studs, tips): plot the centroid so they survive the
+    // hard-coverage raster the way the old stroke kept them alive
+    if (bx1 - bx0 < 1.4 && by1 - by0 < 1.4) {
+      const x = ((bx0 + bx1) * 0.5) | 0,
+        y = ((by0 + by1) * 0.5) | 0;
+      if (x >= 0 && x < bw && y >= 0 && y < bh) {
+        const qi = y * bw + x;
+        if (mDep >= _zb[qi] - ZEPS) {
+          if (mDep > _zb[qi]) _zb[qi] = mDep;
+          const k = qi * 4;
+          a[k] = cA[0];
+          a[k + 1] = cA[1];
+          a[k + 2] = cA[2];
+          a[k + 3] = 255;
+        }
       }
-    } else emit(sV, dV);
+      continue;
+    }
+    for (let t = 1; t < scr.length - 1; t++) {
+      let p0 = scr[0],
+        p1 = scr[t],
+        p2 = scr[t + 1];
+      let d0 = pd[0],
+        d1 = pd[t],
+        d2 = pd[t + 1];
+      let area = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+      if (area < 0) {
+        const tp = p1;
+        p1 = p2;
+        p2 = tp;
+        const td = d1;
+        d1 = d2;
+        d2 = td;
+        area = -area;
+      }
+      if (area < 1e-6) continue;
+      const inv = 1 / area;
+      const x0 = Math.max(0, Math.floor(Math.min(p0[0], p1[0], p2[0])));
+      const x1 = Math.min(bw - 1, Math.ceil(Math.max(p0[0], p1[0], p2[0])));
+      const y0 = Math.max(0, Math.floor(Math.min(p0[1], p1[1], p2[1])));
+      const y1 = Math.min(bh - 1, Math.ceil(Math.max(p0[1], p1[1], p2[1])));
+      for (let y = y0; y <= y1; y++) {
+        const cy2 = y + 0.5;
+        for (let x = x0; x <= x1; x++) {
+          const cx2 = x + 0.5;
+          const w0 = (p2[0] - p1[0]) * (cy2 - p1[1]) - (p2[1] - p1[1]) * (cx2 - p1[0]);
+          if (w0 < 0) continue;
+          const w1 = (p0[0] - p2[0]) * (cy2 - p2[1]) - (p0[1] - p2[1]) * (cx2 - p2[0]);
+          if (w1 < 0) continue;
+          const w2 = area - w0 - w1;
+          if (w2 < 0) continue;
+          const qi = y * bw + x;
+          const pz = (w0 * d0 + w1 * d1 + w2 * d2) * inv;
+          if (pz < _zb[qi] - ZEPS) continue;
+          if (pz > _zb[qi]) _zb[qi] = pz;
+          const k = qi * 4;
+          a[k] = cA[0];
+          a[k + 1] = cA[1];
+          a[k + 2] = cA[2];
+          a[k + 3] = 255;
+        }
+      }
+    }
   }
-  draw.sort((a, b) => a.dep - b.dep || a.i - b.i);
-
-  g.clearRect(0, 0, bw, bh);
-  g.lineWidth = 0.6;
-  for (const d of draw) {
-    g.fillStyle = d.style;
-    g.strokeStyle = d.style;
-    g.beginPath();
-    g.moveTo(d.scr[0][0], d.scr[0][1]);
-    for (let i = 1; i < d.scr.length; i++) g.lineTo(d.scr[i][0], d.scr[i][1]);
-    g.closePath();
-    g.fill();
-    g.stroke();
-  }
-
-  const id = g.getImageData(0, 0, bw, bh),
-    a = id.data,
-    n = bw * bh,
-    al = new Uint8Array(n);
+  const al = new Uint8Array(n);
   let ymin = bh,
     ymax = 0;
   for (let q = 0; q < n; q++) {
