@@ -14,12 +14,12 @@ import { Runtime } from './Runtime.js';
 import { createGameState } from './gameState.js';
 import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
-// The flight view is the in-system player experience (Vessel Integration, take 2,
-// 2026-06-12): the original FlightScene perspective view, free-flight control
-// STRIPPED — selecting a body on the schematic auto-navigates + auto-orbits it,
-// and the authored mothership flies it. VesselScene (the top-down orbital map
-// experiment) is retired; transit.js is kept (reusable).
-import { FlightScene } from '../space/flightScene.js';
+// The in-system view is SystemScene (Vessel Integration take 3, 2026-06-12):
+// a 3D-ish scene — the true-3D mothership orbits a body on the flat orbital
+// plane, selecting a body flies it there seamlessly and locks into the new
+// orbit, free-rotate + slight-zoom camera. NOT the top-down map (take 1) and
+// NOT the FlightScene chase-cam (take 2); both retired. transit.js kept.
+import { SystemScene } from '../space/systemScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
 import { SchematicScene } from '../space/map/schematicScene.js';
 
@@ -35,7 +35,7 @@ export function startRuntime(canvas, opts = {}) {
   const runtime = new Runtime(canvas, game);
   runtime.register(new StargazeScene());
   runtime.register(new MapScene());
-  runtime.register(new FlightScene()); // key 'flight' — the auto-only vessel view
+  runtime.register(new SystemScene()); // key 'flight' — the 3D in-system view
   runtime.register(new SurfaceScene());
   runtime.register(new SchematicScene());
   runtime.goto(opts.start || 'map');
