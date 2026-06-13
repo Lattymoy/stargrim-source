@@ -334,6 +334,15 @@
     box(22.5, -52, -13, 22.9, -51, 11, RUST);
     box(22.55, -97, -11.5, 22.75, -55, -10.8, WINDOW, 1); // light bleeding at the sill
     for (let i=0;i<5;i++) box(22.5, -95+i*9.4, -10.5, 22.65, -94+i*9.4, 9, DARK); // ribs
+    // HANGAR DOOR — port flank, the mirror bay: one hangar runs through the
+    // hull, the morph launches and returns through either side
+    box(-22.5, -100, -12, -22.0, -52, 10, BAYDK);
+    box(-22.9, -101, -13, -22.5, -51, -12, RUST);
+    box(-22.9, -101, 10, -22.5, -51, 11, RUST);
+    box(-22.9, -101, -13, -22.5, -100, 11, RUST);
+    box(-22.9, -52, -13, -22.5, -51, 11, RUST);
+    box(-22.75, -97, -11.5, -22.55, -55, -10.8, WINDOW, 1); // sill light
+    for (let i=0;i<5;i++) box(-22.65, -95+i*9.4, -10.5, -22.5, -94+i*9.4, 9, DARK); // ribs
     // RADIATOR PANELS — dorsal pair AND ventral pair (radiating, not nautical fins)
     box(-1.4, -68, 16, 1.4, -50, 38, DARK);
     box(-1.4, -96, 16, 1.4, -78, 34, DARK);
@@ -343,10 +352,11 @@
     box(-1.4, -96, -36, 1.4, -78, -18, DARK);
     box(-1.6, -68, -41.4, 1.6, -50, -40.2, RUST);
     box(-1.6, -96, -37.4, 1.6, -78, -36.2, RUST);
-    // side radiators (smaller, port/stbd)
-    box(-32, -64, -2, -22, -61.5, 12, DARK);
-    box(-32, -88, -2, -22, -85.5, 12, DARK);
-    box( 22, -76, -2, 32, -73.5, 12, DARK);
+    // side radiators (smaller, port/stbd) — clear of both hangar apertures:
+    // fore of the doors and aft on the port engine margin
+    box(-32, -47, -2, -22, -44.5, 12, DARK);
+    box(-32, -109, -2, -22, -106.5, 12, DARK);
+    box( 22, -47, -2, 32, -44.5, 12, DARK);
     // REACTOR BULGE — dorsal hump with collar
     box(-9, -76, 16, 9, -58, 25, STEEL);
     box(-7, -74, 25, 7, -60, 29, DARK);
@@ -357,7 +367,7 @@
     box(-16, -60, -24, -10, -48, -18, DARK);             // ventral equipment pod
     box(-0.6, -104, -25, 0.6, -102.8, -18, DARK);        // ventral antenna
     // flank pipes + livery
-    box(-23.2, -108, 6, -22.2, -40, 7.4, DARK);
+    box(-23.2, -108, 12.5, -22.2, -40, 13.9, DARK); // conduit above the lintel
     box( 22.2, -46, 0, 22.5, -40, 14, RUST);             // stbd livery patch
     box(-22.5, -110, -16, -22.2, -42, -13, RUST);        // port belly stripe
 
@@ -391,9 +401,10 @@
     // cross-brace gantry between the big bells
     box(-13, -134, -16, 13, -131, -13, DARK);
     box(-13, -134, 8, 13, -131, 11, DARK);
-    // fuel feed pipes from the truss tanks back along the flanks
-    box(-24.6, -120, 1.5, -23.2, -30, 3, DARK);
-    box( 22.6, -118, -4.5, 24, -16, -3, DARK);
+    // fuel feed pipes from the truss tanks: belly route under the keel
+    // line so neither hangar aperture is crossed
+    box(-18, -120, -19.5, -16.6, -40, -18, DARK);
+    box( 16.6, -118, -19.5, 18, -16, -18, DARK);
     // stern running lights
     box(-26.4, -120, 18, -25, -118, 19.6, RUST, 1);
     box( 25, -120, 18, 26.4, -118, 19.6, WINDOW, 1);
