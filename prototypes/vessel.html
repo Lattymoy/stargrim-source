@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05060a" />
+    <title>Project Pace — Vessel</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        width: 100%;
+        background: #05060a;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      // Boots the runtime straight into the in-system VesselScene (the 'flight'
+      // key). A real system location (universe → galaxy → system) so the scene
+      // has a system to generate + orbit. This is the landing's "SYSTEM" door
+      // until the full map→schematic→vessel flow is wired from the entry.
+      import { startRuntime } from '../src/game/startRuntime.js';
+      import { universeLocation, withGalaxy, withSystem } from '../src/space/map/cosmosSpine.js';
+      import { createGameState } from '../src/game/gameState.js';
+
+      const SYSTEM_SEED = 0xc0ffee;
+      let loc = universeLocation();
+      loc = withGalaxy(loc, 0x1234);
+      loc = withSystem(loc, SYSTEM_SEED);
+
+      const game = createGameState(SYSTEM_SEED);
+      game.location = loc;
+
+      const cv = document.createElement('canvas');
+      const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+      cv.width = Math.round(window.innerWidth * dpr);
+      cv.height = Math.round(window.innerHeight * dpr);
+      document.body.appendChild(cv);
+
+      startRuntime(cv, { start: 'flight', game });
+    </script>
+  </body>
+</html>
