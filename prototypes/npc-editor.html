@@ -38,7 +38,7 @@
       }
       #hud {
         position: fixed;
-        top: 8px;
+        top: calc(8px + env(safe-area-inset-top, 0px));
         left: 8px;
         right: 8px;
         display: flex;
@@ -60,18 +60,54 @@
         position: fixed;
         left: 8px;
         right: 8px;
-        bottom: 8px;
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
         display: flex;
         flex-direction: column;
         gap: 6px;
         z-index: 6;
+      }
+      #grab {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 8px;
+        background: rgba(10, 14, 20, 0.85);
+        border: 1px solid #243044;
+        border-radius: 6px;
+        color: #9fb0c6;
+        font-weight: 700;
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      #grab .knob {
+        width: 34px;
+        height: 4px;
+        border-radius: 2px;
+        background: #3a4760;
+      }
+      #grab .chev {
+        color: #5f6a7e;
+        transition: transform 0.15s;
+      }
+      #bottom.closed .chev {
+        transform: rotate(180deg);
+      }
+      #sheet {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #bottom.closed #sheet {
+        display: none;
       }
       /* ── data-driven accordion of poses / scenes ── */
       #accordion {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        max-height: 40vh;
+        max-height: 30vh;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
       }
@@ -114,7 +150,7 @@
       }
       .catbody button {
         flex: 1 1 30%;
-        min-height: 42px;
+        min-height: 44px;
         background: #18222f;
         color: #cdd6e2;
         border: 1px solid #2c3a4f;
@@ -198,32 +234,37 @@
       <span class="tag" id="hd">0&deg;</span>
     </div>
     <div id="bottom">
-      <div id="accordion"></div>
-      <div class="sliders">
-        <div class="sliderrow duo">
-          <label>RATE <b id="rtv">1.4/s</b></label>
-          <input id="rtSlider" type="range" min="40" max="280" step="5" value="140" />
-        </div>
-        <div class="sliderrow solo">
-          <label>TRANSITION <b id="trv">0.40s</b></label>
-          <input id="trSlider" type="range" min="0" max="120" step="1" value="40" />
-        </div>
-        <div class="sliderrow">
-          <label>PIXELIZE <b id="pxv">5×</b></label>
-          <input id="pxSlider" type="range" min="1" max="8" step="1" value="5" />
-        </div>
+      <div id="grab">
+        <span class="knob"></span><span id="grabLbl">NPC</span><span class="chev">▾</span>
       </div>
-      <div class="bar">
-        <button id="modeBtn">MODE: SOLO</button>
-        <button id="palBtn">PAL: GAME</button>
-        <button id="bgBtn">BG: TERRAIN</button>
-        <button id="zoomBtn">ZOOM: 9x</button>
-        <button class="solo" id="sunBtn">SUN: 55</button>
-        <button class="solo" id="spinBtn">SPIN: OFF</button>
-        <button class="solo" id="frontBtn">SNAP FRONT</button>
-        <button class="duo" id="pauseBtn">PAUSE</button>
-        <button class="duo" id="floorBtn">FLOOR</button>
-        <button class="duo" id="resetBtn">RESET VIEW</button>
+      <div id="sheet">
+        <div id="accordion"></div>
+        <div class="sliders">
+          <div class="sliderrow duo">
+            <label>RATE <b id="rtv">1.4/s</b></label>
+            <input id="rtSlider" type="range" min="40" max="280" step="5" value="140" />
+          </div>
+          <div class="sliderrow solo">
+            <label>TRANSITION <b id="trv">0.40s</b></label>
+            <input id="trSlider" type="range" min="0" max="120" step="1" value="40" />
+          </div>
+          <div class="sliderrow">
+            <label>PIXELIZE <b id="pxv">5×</b></label>
+            <input id="pxSlider" type="range" min="1" max="8" step="1" value="5" />
+          </div>
+        </div>
+        <div class="bar">
+          <button id="modeBtn">MODE: SOLO</button>
+          <button id="palBtn">PAL: GAME</button>
+          <button id="bgBtn">BG: TERRAIN</button>
+          <button id="zoomBtn">ZOOM: 9x</button>
+          <button class="solo" id="sunBtn">SUN: 55</button>
+          <button class="solo" id="spinBtn">SPIN: OFF</button>
+          <button class="solo" id="frontBtn">SNAP FRONT</button>
+          <button class="duo" id="pauseBtn">PAUSE</button>
+          <button class="duo" id="floorBtn">FLOOR</button>
+          <button class="duo" id="resetBtn">RESET VIEW</button>
+        </div>
       </div>
     </div>
     <script type="module">
@@ -366,7 +407,7 @@
         return groups;
       }
 
-      const collapsed = {}; // category name -> collapsed?
+      const opened = new Set(); // category names expanded (default: collapsed, tidy on mobile)
       const itemBtns = new Map(); // key -> button (for active highlight)
 
       function renderAccordion() {
@@ -374,14 +415,16 @@
         acc.innerHTML = '';
         itemBtns.clear();
         const groups = st.mode === 'solo' ? soloGroups() : duoGroups();
+        if (!groups.some((g) => opened.has(g.name))) opened.add(groups[0].name); // keep one open
         for (const g of groups) {
           const cat = document.createElement('div');
-          cat.className = 'cat' + (collapsed[g.name] ? ' collapsed' : '');
+          cat.className = 'cat' + (opened.has(g.name) ? '' : ' collapsed');
           const head = document.createElement('button');
           head.className = 'cathead';
           head.innerHTML = `<span>${g.name}</span><span class="chev">▾</span>`;
           head.onclick = () => {
-            collapsed[g.name] = !collapsed[g.name];
+            if (opened.has(g.name)) opened.delete(g.name);
+            else opened.add(g.name);
             cat.classList.toggle('collapsed');
           };
           cat.appendChild(head);
@@ -416,7 +459,18 @@
       function syncActive() {
         const active = st.mode === 'solo' ? anim.state : curScene;
         for (const [key, b] of itemBtns) b.classList.toggle('on', key === active);
+        const lbl =
+          active && itemBtns.has(active)
+            ? itemBtns.get(active).textContent
+            : st.mode === 'solo'
+              ? 'IDLE'
+              : '—';
+        $('grabLbl').textContent = (st.mode === 'solo' ? 'NPC' : 'SCENE') + ' · ' + lbl;
       }
+
+      // tap the handle to drop/raise the whole control sheet (figure goes
+      // full-screen when closed -- the figure ground is measured off the panel)
+      $('grab').onclick = () => $('bottom').classList.toggle('closed');
 
       // render one figure at a screen position with a given heading
       function blit(pal, faces, heading, gy, sc, x, pix) {
