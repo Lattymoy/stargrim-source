@@ -211,6 +211,12 @@ export class FlightScene extends Scene {
     let shipHeading = 3.14; // eased DISPLAY heading — follows the ship's actual travel direction
     let shipPrevX = 0,
       shipPrevY = 0; // last frame's world pos, to derive travel direction
+    // Orbit body-size stabilization: in orbit, the orbited body's drawn size is
+    // driven by true ship→body distance (stable as the view rotates) instead of
+    // perspective depth vy (which swings wildly + culls). This factor eases 0→1
+    // on orbit entry / 1→0 on exit so the size blends across the seam (entry is
+    // head-on, vy≈dist, so the seam is small) rather than popping.
+    let orbitSizeBlend = 0;
     // the ship's fixed on-screen orientation (a flattering 3/4). The world
     // camera rotates around it via viewYaw; the ship itself does not spin.
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
@@ -998,8 +1004,19 @@ export class FlightScene extends Scene {
         const screenY = vpY + (H * 0.35) / vy;
         // visual radius from scale.js (shared with collision — see bodyWorldRadius)
         const worldR = bodyWorldRadius(obj);
-        // perspective: world radius -> screen px (same 1/vy law as positions)
-        const drawSize = Math.max(1, Math.round(((worldR * 2) / vy) * W * 0.45 * 0.5));
+        // SIZE DEPTH: position uses perspective vy, but the ORBITED body's drawn
+        // SIZE uses true ship→body distance so it stays stable as the view
+        // rotates around it (vy swings 7×+ and culls; distance is constant). For
+        // every other body, and in flight, size stays on perspective vy (so
+        // approach still grows the body head-on). orbitSizeBlend eases the swap
+        // across the orbit-entry seam (entry is head-on, vy≈dist → small seam).
+        let sizeDepth = vy;
+        if (orbitSizeBlend > 0.001 && obj.id === orbitTargetId) {
+          const trueDist = Math.hypot(dx, dy);
+          sizeDepth = vy * (1 - orbitSizeBlend) + trueDist * orbitSizeBlend;
+        }
+        // perspective: world radius -> screen px (same 1/depth law as positions)
+        const drawSize = Math.max(1, Math.round(((worldR * 2) / sizeDepth) * W * 0.45 * 0.5));
         // cull by the body's full EXTENT, not its centre — a big near body whose
         // centre sits low still fills the upper screen and must be drawn.
         if (screenX + drawSize < 0 || screenX - drawSize > W) continue;
@@ -1742,6 +1759,12 @@ export class FlightScene extends Scene {
       const ve = Math.min(1, deltaMs / 16.6667 / 8);
       viewYaw += (viewYawTarget - viewYaw) * ve;
       viewZoom += (viewZoomTarget - viewZoom) * ve;
+      // ease the orbit body-size blend: 1 while orbiting (stable distance-based
+      // size), 0 in flight (perspective 1/vy growth). ~0.5s transition.
+      {
+        const bt = Math.min(1, deltaMs / 16.6667 / 30);
+        orbitSizeBlend += ((orbiting ? 1 : 0) - orbitSizeBlend) * bt;
+      }
       // (ship heading is derived from actual velocity at the END of step — the
       // nose always points the way it's moving, in flight AND orbit.)
 
@@ -2434,7 +2457,12 @@ export class FlightScene extends Scene {
         const vy = dx * cosA + dy * sinA;
         if (vy < 0.3) return { vy: +vy.toFixed(2), drawSize: 0, culled: true };
         const worldR = bodyWorldRadius(o);
-        const drawSize = Math.max(1, Math.round(((worldR * 2) / vy) * W * 0.45 * 0.5));
+        let sizeDepth = vy;
+        if (orbitSizeBlend > 0.001 && o.id === orbitTargetId) {
+          const trueDist = Math.hypot(dx, dy);
+          sizeDepth = vy * (1 - orbitSizeBlend) + trueDist * orbitSizeBlend;
+        }
+        const drawSize = Math.max(1, Math.round(((worldR * 2) / sizeDepth) * W * 0.45 * 0.5));
         return { vy: +vy.toFixed(2), drawSize, worldR: +worldR.toFixed(1), culled: false };
       },
       _debugDrawnShipAngle: () => ({
