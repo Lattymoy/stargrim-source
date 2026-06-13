@@ -904,11 +904,15 @@
       const ENEMY_HP = 60;
       // ENEMY_R now lives in combatCore (the shared combat law)
       const enemyBuf = document.createElement('canvas'); // shared blit target
-      enemyBuf.width = 48;
-      enemyBuf.height = 42;
+      // enemies are rover-class bodies: they SHARE the player buffer geometry
+      // (the 2026-06-11 clipping fix resized the player and missed these --
+      // ROVER_ANCHOR 54 on a 42-tall buffer painted the body above the top
+      // edge. Deriving from roverBuf kills the desync class for good.)
+      enemyBuf.width = roverBuf.width;
+      enemyBuf.height = roverBuf.height;
       const enemyShadowBuf = document.createElement('canvas');
-      enemyShadowBuf.width = 120;
-      enemyShadowBuf.height = 90;
+      enemyShadowBuf.width = shadowBuf.width;
+      enemyShadowBuf.height = shadowBuf.height;
       const enShCtx = enemyShadowBuf.getContext('2d');
       const ENEMY_PAL = (() => {
         // makePalette only ships ALLIANCE (blue); derive a hostile CRIMSON by
@@ -999,7 +1003,7 @@
         // lamp glows all key off this. Buffer headroom RE-verified 2026-06-11: the booster
         // attacks (slam apex, overhead blade, aerial cut sweep) outgrew the old 48x42 'invisible
         // square' -- buffers doubled to 96x84 (anchor ratio preserved exactly: 27/42 = 54/84).
-        ROVER_ANCHOR = 54,
+        ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42)), // 54 at 84-tall: DERIVED, never a free absolute
         RTILT_ST = Math.sin(0.92);
       const WHO = [];
       for (const wx of ROVER.WX) {
