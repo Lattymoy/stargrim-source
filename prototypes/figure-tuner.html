@@ -135,6 +135,7 @@
       <button id="cookBtn">COOK: OFF</button>
       <button id="sitBtn">SIT: OFF</button>
       <button id="layBtn">LAY: OFF</button>
+      <button id="shootBtn">SHOOT: OFF</button>
       <button id="frontBtn">SNAP FRONT</button>
     </div>
     <script type="module">
@@ -192,6 +193,7 @@
         cooking: false,
         sit: false,
         lay: false,
+        shoot: false,
         phase: 0,
         pix: 5,
       };
@@ -205,6 +207,7 @@
           cooking: st.cooking ? 1 : 0,
           sit: st.sit ? 1 : 0,
           lay: st.lay ? 1 : 0,
+          shoot: st.shoot ? 1 : 0,
           phase: st.phase,
           t: (performance.now() - t0) / 1000,
         });
@@ -337,7 +340,16 @@
         if (st.spin) st.heading += 0.02;
         if (st.walk) st.phase += 0.09; // gait cadence
         draw(); // struggle reads real-time t in figFaces, so redrawing advances it
-        if (st.spin || st.walk || st.struggle || st.fixing || st.cooking || st.sit || st.lay)
+        if (
+          st.spin ||
+          st.walk ||
+          st.struggle ||
+          st.fixing ||
+          st.cooking ||
+          st.sit ||
+          st.lay ||
+          st.shoot
+        )
           animRAF = requestAnimationFrame(animLoop);
         else {
           animRAF = 0;
@@ -347,7 +359,14 @@
       function kickAnim() {
         if (
           !animRAF &&
-          (st.spin || st.walk || st.struggle || st.fixing || st.cooking || st.sit || st.lay)
+          (st.spin ||
+            st.walk ||
+            st.struggle ||
+            st.fixing ||
+            st.cooking ||
+            st.sit ||
+            st.lay ||
+            st.shoot)
         )
           animLoop();
       }
@@ -387,6 +406,7 @@
         ['cooking', 'cookBtn', 'COOK'],
         ['sit', 'sitBtn', 'SIT'],
         ['lay', 'layBtn', 'LAY'],
+        ['shoot', 'shootBtn', 'SHOOT'],
       ];
       function setMotion(key) {
         st[key] = !st[key];
@@ -403,6 +423,7 @@
       $('cookBtn').onclick = () => setMotion('cooking');
       $('sitBtn').onclick = () => setMotion('sit');
       $('layBtn').onclick = () => setMotion('lay');
+      $('shootBtn').onclick = () => setMotion('shoot');
       $('frontBtn').onclick = () => {
         st.heading = 0;
         draw();

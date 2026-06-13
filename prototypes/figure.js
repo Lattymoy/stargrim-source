@@ -258,6 +258,12 @@ export function buildFigure(P, opt = {}) {
   // default.
   const sit = Math.max(0, Math.min(1, opt.sit || 0));
   const lay = Math.max(0, Math.min(1, opt.lay || 0));
+  // SHOOT (0..1): hold a rifle aimed forward and fire -- on each shot the
+  // rifle + arms jerk back and the muzzle climbs (recoil), then settle. Zero
+  // by default. The recoil drives the rifle through the hands (the rule).
+  const shoot = Math.max(0, Math.min(1, opt.shoot || 0));
+  const firePh = idT * 6.5; // ~6-7 shots/sec
+  const kick = Math.exp(-(firePh - Math.floor(firePh)) * 7) * shoot; // sharp recoil spike per shot
   const breath = Math.sin(idT * 1.6) * 0.12 * rdy; // gentle idle life
   const sinp = Math.sin(ph);
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
@@ -266,7 +272,8 @@ export function buildFigure(P, opt = {}) {
     breath +
     Math.sin(idT * 7.0) * 0.3 * str +
     (-0.6 + Math.sin(idT * 6.0) * 0.12) * fix + // crouch + small work bob
-    -3.6 * sit; // sit: drop the hips/torso to the ground
+    -3.6 * sit + // sit: drop the hips/torso to the ground
+    -0.18 * kick; // recoil jolt
   const sway =
     sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy + Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
   const hipYaw =
@@ -398,6 +405,8 @@ export function buildFigure(P, opt = {}) {
     au2 = 2.35 * D.armT; // upper / forearm
   const cyS = Math.cos(shYaw),
     syS = Math.sin(shYaw);
+  let handL = null,
+    handR = null; // kept for the two-handed rifle
   for (const s of [-1, 1]) {
     // arm swings with the OPPOSITE leg: right arm uses left-leg phase
     const armPh = ph + (s > 0 ? Math.PI : 0);
@@ -428,18 +437,29 @@ export function buildFigure(P, opt = {}) {
     }
     if (sit > 0) theta = theta + (0.72 - theta) * sit; // hands rest forward (on the knees)
     if (lay > 0) theta = theta + (0.12 - theta) * lay; // arms settle to the sides
+    if (shoot > 0) {
+      const target = 1.52 + 0.12 * kick; // aim level forward; muzzle climbs on recoil
+      theta = theta + (target - theta) * shoot;
+    }
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
     // bend the arms in to work; the stirring hand also moves in/out (cos),
     // which combines with the theta sweep into an OVAL stir
     const stirReach = toolArm && cook > 0 ? 1 + 0.16 * Math.cos(stirPh) * cook : 1;
-    const reach = (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) * stirReach;
+    // rifle hold: left hand forward on the foregrip, right hand pulled in to
+    // the trigger; both pull back on recoil
+    let shootReach = 1;
+    if (shoot > 0) shootReach = 1 - (1 - (toolArm ? 0.72 : 0.92)) * shoot - 0.16 * kick;
+    const reach =
+      (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) * stirReach * shootReach;
     const handD = [
       shoulderD[0],
       shoulderD[1] + Math.sin(theta) * reach,
       shoulderD[2] - Math.cos(theta) * reach,
     ];
+    if (s < 0) handL = handD;
+    else handR = handD;
     const elbow = ikYZ(shoulderD, handD, au1, au2, -1); // elbow bends back
     seg(shoulderD, elbow, 0.62 * D.armT, 0.64 * D.armT, P.suit, P.suit); // upper arm
     seg(elbow, handD, 0.56 * D.armT, 0.58 * D.armT, P.suit, P.suit); // forearm
@@ -482,6 +502,37 @@ export function buildFigure(P, opt = {}) {
       const bowl = [handD[0], tip[1] + dy * 0.5, tip[2] + dz * 0.5];
       seg(tip, bowl, 0.46, 0.34, P.boot, P.boot); // ladle bowl
     }
+  }
+
+  // ── RIFLE (silhouette, two-handed) aimed forward. Anchored to the midpoint
+  // of the two hands and pointing along the aim line, so the recoil (which
+  // moves the hands) carries it. ──
+  if (shoot > 0.02 && handL && handR) {
+    const aimT = 1.52 + 0.12 * kick;
+    const dy = Math.sin(aimT),
+      dz = -Math.cos(aimT);
+    const mx = (handL[0] + handR[0]) / 2,
+      my = (handL[1] + handR[1]) / 2,
+      mz = (handL[2] + handR[2]) / 2;
+    const at = (t) => [mx, my + dy * t, mz + dz * t];
+    const stock = at(-2.6),
+      muzzle = at(4.8);
+    seg(stock, muzzle, 0.3, 0.32, P.boot, P.boot); // barrel/receiver
+    // stock: thicker, kicks back-down toward the shoulder
+    seg(
+      stock,
+      [mx + 0.2, stock[1] - dy * 0.4, stock[2] - dz * 0.4 - 0.5],
+      0.5,
+      0.62,
+      P.boot,
+      P.boot,
+    );
+    // magazine: hangs down just ahead of the trigger
+    const mag = at(-0.4);
+    seg(mag, [mag[0], mag[1] - 0.15, mag[2] - 1.5], 0.34, 0.4, P.boot, P.boot);
+    // foresight nub near the muzzle
+    const fs = at(3.9);
+    seg(fs, [fs[0], fs[1], fs[2] + 0.7], 0.18, 0.2, P.boot, P.boot);
   }
 
   // ── NECK ── (rides the chest yaw)
