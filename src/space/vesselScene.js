@@ -1,0 +1,503 @@
+// ─────────────────────────────────────────────────────────────
+// VesselScene — the system tier of Pillar 2 made flesh: LOCKED
+// traversal, never free-form. The authored mothership
+// (src/vessel/vessel.js) is the player object inside a solar system.
+//
+// THE DIRECTIVE (Vessel Integration Arc, Mac 2026-06-12):
+//   - every system opens with the vessel ORBITING THE STAR;
+//   - selecting a body AUTO-NAVIGATES + AUTO-ORBITS it (no free flight);
+//   - the only manual control is the VIEW (slight zoom + rotation);
+//   - WARP leaves the system (the gate's old travel role, on the ship).
+//
+// Mounted under the runtime's 'flight' key (FlightScene unbooted), so the
+// map's existing {to:'flight', effect:'warp'} handoff and the surface
+// return path keep working unchanged.
+//
+// Top-down 2D orbital camera (the schematic/map pattern), NOT the old
+// first-person flight projection. Bodies are the real celestial sprites
+// (renderBody); the vessel is z-buffered (renderVesselInto); motion is the
+// pure transit core (src/vessel/transit.js — harnessed, NO GUESSWORK).
+// ─────────────────────────────────────────────────────────────
+
+import { Scene } from '../game/Scene.js';
+import { generateSystem } from './systemGenerator.js';
+import { computeOrbits } from './orbitalMechanics.js';
+import { renderBody } from './celestial/index.js';
+import { worldRadius, scaleFor } from './scale.js';
+import { renderVesselInto, applyPaint } from '../vessel/vessel.js';
+import {
+  TRANSIT_TUNING,
+  startOrbit,
+  selectTarget,
+  stepTransit,
+  vesselPose,
+  orbitRadius,
+} from '../vessel/transit.js';
+
+// World→screen scale keys (mirrors FlightScene's table so on-screen size
+// reflects true relative size: a gas giant dwarfs a moon, the star dwarfs all).
+const SCALE_KEY = {
+  gas_giant: 'gas',
+  barren: 'rock',
+  ice: 'ice',
+  scorched: 'scorched',
+  temperate: 'temperate',
+};
+
+// Camera framing + the SLIGHT manual band (Mac: "zoom in/out and rotate the
+// view ... only ... slightly"). zoom 1 == fit the whole system to the view.
+const CAM = {
+  ZOOM_MIN: 0.82, // pulled out a touch
+  ZOOM_MAX: 1.6, // pushed in a touch — never a free dive
+  ZOOM_EASE: 8, // per-second ease toward the target zoom
+  ROT_EASE: 7, // per-second ease toward the target view rotation
+  FIT_PAD: 1.18, // the fit zoom leaves this much margin around the outer orbit
+  FOLLOW_EASE: 2.6, // how quickly the camera centre chases the vessel
+  PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
+};
+
+function hashStr(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export class VesselScene extends Scene {
+  constructor() {
+    super('flight'); // mounts under the legacy key — see header
+    this._sys = null;
+    this._transit = null;
+    this._elapsed = 0; // system clock (s) driving orbits
+    this._controls = null;
+    this._dpr = 1;
+  }
+
+  // ── mount: build the system from the location seed, park the vessel in
+  // orbit of the STAR, frame the camera to the whole system. ──
+  enter(game, ctx, W, H) {
+    this.W = W;
+    this.H = H;
+    this._game = game;
+    this._location = game && game.location ? { ...game.location } : null;
+
+    const seed = (this._location && this._location.systemSeed) >>> 0;
+    this._seed = seed;
+    this._sys = generateSystem(seed);
+    // paint the vessel from the system seed so a given system's ship reads
+    // consistently (cosmetic only; deterministic).
+    applyPaint(seed);
+
+    // the camera centre (world), the live + target zoom, and the view rotation
+    const fit = this._fitZoom();
+    this._cam = {
+      x: this._sys.center.x,
+      y: this._sys.center.y,
+      zoom: fit,
+      zoomTarget: fit,
+      fit,
+      rot: 0, // applied as a screen-space spin of the whole plane
+      rotTarget: 0,
+      sunDeg: 50,
+    };
+
+    // park in orbit of the star (id is `star_<seed>`)
+    this._transit = startOrbit(this._sys.center.id, (id) => this._bodyPos(id), 0, TRANSIT_TUNING);
+
+    // per-body rotation phase (advances each frame, like the flight view)
+    this._bodyRot = new Map();
+    this._burn = 0; // eased plume drive
+
+    this._buildControls();
+  }
+
+  exit() {
+    if (this._controls) {
+      this._controls.remove();
+      this._controls = null;
+    }
+  }
+
+  // the runtime pushes the buffer-px-per-client-px ratio here (GalaxyMap
+  // pattern); without it client taps scale wrong on a 2x screen.
+  setSceneDpr(dpr) {
+    this._dpr = dpr || 1;
+  }
+
+  // ── the body-position resolver the transit core consumes: world {x,y,r}
+  // for any body id, at the CURRENT orbit time (so destinations move live). ──
+  _bodyPos(id) {
+    const objs = this._objs || [];
+    const o = objs.find((b) => b.id === id);
+    if (!o) return null;
+    return { x: o.worldX, y: o.worldY, r: this._bodyWorldRadius(o) };
+  }
+
+  _bodyScaleEntry(obj) {
+    if (obj.type === 'planet') return scaleFor(SCALE_KEY[obj.planetType] || 'rock');
+    if (obj.type === 'moon') return scaleFor('moon');
+    if (obj.type === 'star') return scaleFor('star', obj.class);
+    if (obj.type === 'station') return scaleFor('station');
+    return null;
+  }
+
+  _bodyWorldRadius(obj) {
+    const entry = this._bodyScaleEntry(obj);
+    let r = entry ? worldRadius(entry) : obj.size || 4;
+    if (obj.type === 'station') r = Math.max(r, 8);
+    return r;
+  }
+
+  // fit the whole system (outer orbit) into the view height with margin
+  _fitZoom() {
+    const outer =
+      this._sys.planets.length > 0
+        ? this._sys.planets[this._sys.planets.length - 1].orbitRadius
+        : 400;
+    const span = outer * 2 * CAM.FIT_PAD;
+    const z = Math.min(this.W, this.H / CAM.PITCH) / span;
+    return z;
+  }
+
+  // ── sim: advance the system clock + orbits, drive the transit state
+  // machine, ease the camera (follow the vessel, ease zoom + rotation). ──
+  update(dt, game) {
+    void game;
+    const s = (dt > 50 ? 50 : dt) / 1000;
+    this._elapsed += s;
+
+    // live body positions this frame (destinations move under the transit)
+    this._objs = computeOrbits(this._sys, this._elapsed);
+
+    // advance the transit (orbit drift, or the authored journey)
+    this._transit = stepTransit(this._transit, s, (id) => this._bodyPos(id), this._elapsed);
+    const pose = vesselPose(this._transit, (id) => this._bodyPos(id), this._elapsed);
+    this._pose = pose;
+
+    // plume follows the burn envelope, eased so ramp/brake read smooth
+    this._burn += (pose.burn - this._burn) * Math.min(1, s * 6);
+
+    // advance each body's render rotation (matches the flight view's animacy)
+    for (const o of this._objs) {
+      if (o.type === 'asteroid') continue;
+      const prev = this._bodyRot.get(o.id) || 0;
+      this._bodyRot.set(o.id, prev + s * 0.25);
+    }
+
+    // camera: centre eases toward the vessel so it stays roughly framed while
+    // the system stays legible; zoom + rotation ease toward their targets
+    const cam = this._cam;
+    cam.x += (pose.x - cam.x) * Math.min(1, s * CAM.FOLLOW_EASE);
+    cam.y += (pose.y - cam.y) * Math.min(1, s * CAM.FOLLOW_EASE);
+    cam.zoom += (cam.zoomTarget - cam.zoom) * Math.min(1, s * CAM.ZOOM_EASE);
+    cam.rot += (cam.rotTarget - cam.rot) * Math.min(1, s * CAM.ROT_EASE);
+
+    // refresh the contextual label (what the vessel is orbiting / heading to)
+    this._refreshStatus();
+  }
+
+  // world→screen with the orbital camera: translate by camera centre, scale by
+  // zoom, squash Y by the view pitch, then spin the plane by the view rotation.
+  _project(wx, wy) {
+    const cam = this._cam;
+    const dx = (wx - cam.x) * cam.zoom;
+    const dy = (wy - cam.y) * cam.zoom * CAM.PITCH;
+    const c = Math.cos(cam.rot),
+      sn = Math.sin(cam.rot);
+    const rx = dx * c - dy * sn;
+    const ry = dx * sn + dy * c;
+    return [this.W / 2 + rx, this.H / 2 + ry];
+  }
+
+  render(ctx, W, H, game) {
+    void game;
+    this.W = W;
+    this.H = H;
+    const cam = this._cam;
+
+    // backdrop: deep space + a stable starfield (seeded by the system)
+    ctx.fillStyle = '#05060a';
+    ctx.fillRect(0, 0, W, H);
+    this._drawStars(ctx, W, H);
+
+    // orbit rings (faint) — drawn under the bodies for legibility of the layout
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120,150,190,0.12)';
+    ctx.lineWidth = 1;
+    for (const p of this._sys.planets) {
+      this._strokeOrbit(ctx, this._sys.center.x, this._sys.center.y, p.orbitRadius);
+    }
+    ctx.restore();
+
+    // bodies: real celestial sprites, sorted far→near by screen-y so nearer
+    // bodies overlap farther ones. renderBody returns a SHARED canvas, so each
+    // sprite is blitted IMMEDIATELY after it renders (no cross-frame caching).
+    const drawList = [];
+    for (const o of this._objs) {
+      if (o.type === 'asteroid') {
+        const [sx, sy] = this._project(o.worldX, o.worldY);
+        if (sx < -4 || sx > W + 4 || sy < -4 || sy > H + 4) continue;
+        drawList.push({ asteroid: true, sx, sy });
+        continue;
+      }
+      const [sx, sy] = this._project(o.worldX, o.worldY);
+      const rWorld = this._bodyWorldRadius(o);
+      const d = Math.max(2, rWorld * 2 * cam.zoom);
+      if (sx + d < 0 || sx - d > W || sy + d < 0 || sy - d > H) continue;
+      drawList.push({ o, sx, sy, d });
+    }
+    drawList.sort((a, b) => a.sy - b.sy);
+
+    // the star's screen point lights the planet discs
+    const starObj = this._objs.find((o) => o.type === 'star');
+    const [starSx, starSy] = starObj
+      ? this._project(starObj.worldX, starObj.worldY)
+      : [W / 2, H / 2];
+
+    for (const item of drawList) {
+      if (item.asteroid) {
+        ctx.fillStyle = 'rgba(150,140,125,0.8)';
+        ctx.fillRect(Math.floor(item.sx), Math.floor(item.sy), 1, 1);
+        continue;
+      }
+      const { o, sx, sy, d } = item;
+      const lightAngle =
+        o.type === 'star' ? null : (Math.atan2(starSy - sy, starSx - sx) * 180) / Math.PI;
+      const res = renderBody(this._bodySpec(o, lightAngle));
+      if (res && res.canvas) {
+        ctx.drawImage(res.canvas, Math.round(sx - d / 2), Math.round(sy - d / 2), d, d);
+      }
+    }
+
+    // ── the vessel: z-buffered render at the projected pose. The vessel's
+    // own heading aims it along travel; the camera rotation spins the view,
+    // so the vessel yaw = its world heading + the view rotation. ──
+    this._drawVessel(ctx, W, H);
+  }
+
+  _bodySpec(obj, lightAngle) {
+    const spec = {
+      type: obj.type,
+      seed: hashStr(`${this._seed >>> 0}|${obj.id || obj.type}`),
+      rotation: this._bodyRot.get(obj.id) || 0,
+    };
+    spec.time = (spec.rotation || 0) * 30;
+    if (lightAngle != null) spec.lightAngle = lightAngle;
+    if (obj.type === 'planet') spec.planetType = obj.planetType;
+    if (obj.type === 'star') spec.classId = obj.class;
+    return spec;
+  }
+
+  _strokeOrbit(ctx, cx, cy, radius) {
+    // an ellipse in screen space: sample the world circle through _project so
+    // it picks up the pitch + view rotation exactly like the bodies do
+    ctx.beginPath();
+    const STEPS = 64;
+    for (let i = 0; i <= STEPS; i++) {
+      const a = (i / STEPS) * Math.PI * 2;
+      const [sx, sy] = this._project(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+  }
+
+  _drawStars(ctx, W, H) {
+    // a cheap stable field, seeded by the system (parallax-free; the camera
+    // pans little). Re-derived each frame — no allocation churn beyond locals.
+    let s = (this._seed ^ 0x9e3779b9) >>> 0;
+    const rnd = () => {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let i = 0; i < 160; i++) {
+      const sx = rnd() * W,
+        sy = rnd() * H;
+      const b = 40 + rnd() * 130;
+      ctx.fillStyle = `rgb(${b | 0},${b | 0},${(b * 1.1) | 0})`;
+      ctx.fillRect(sx | 0, sy | 0, rnd() < 0.15 ? 2 : 1, 1);
+    }
+  }
+
+  // the vessel render needs its own pixel buffer + z-buffer (vessel.js
+  // rasterizes into one). Build lazily, resize with the view.
+  _ensureVesselBuf(W, H) {
+    if (!this._vbuf || this._vbuf.width !== W || this._vbuf.height !== H) {
+      this._vbuf = document.createElement('canvas');
+      this._vbuf.width = W;
+      this._vbuf.height = H;
+      this._vbctx = this._vbuf.getContext('2d');
+      this._vbctx.imageSmoothingEnabled = false;
+      this._vid = this._vbctx.createImageData(W, H);
+      this._vzbuf = new Float32Array(W * H);
+    }
+  }
+
+  _drawVessel(ctx, W, H) {
+    const pose = this._pose;
+    if (!pose) return;
+    this._ensureVesselBuf(W, H);
+    // clear the vessel buffer's pixels + depth
+    this._vid.data.fill(0);
+    this._vzbuf.fill(0);
+
+    const [sx, sy] = this._project(pose.x, pose.y);
+    // the vessel sits at a fixed comfortable on-screen scale (it's the player
+    // object, not a body whose size scales with zoom); a faint zoom influence
+    // keeps it feeling connected to the view.
+    const vesselScale = 0.42 * (0.85 + 0.15 * (this._cam.zoom / this._cam.fit));
+    // yaw: world heading + the view rotation (the plane spins under it). The
+    // vessel renderer's yaw is a turntable angle; offset so "heading" reads as
+    // nose-forward along travel.
+    const yaw = pose.heading + this._cam.rot + Math.PI / 2;
+
+    renderVesselInto(
+      {
+        bctx: this._vbctx,
+        id: this._vid,
+        zbuf: this._vzbuf,
+        BW: W,
+        BH: H,
+      },
+      {
+        yawRad: yaw,
+        pitchRad: 0.26 + this._cam.rot * 0, // a gentle 3/4 tilt
+        scale: vesselScale,
+        sunAngleDeg: this._cam.sunDeg,
+        cx: sx,
+        cy: sy,
+      },
+      this._elapsed,
+      this._burn,
+    );
+    ctx.drawImage(this._vbuf, 0, 0);
+  }
+
+  // ── input: drag = rotate the view; wheel/pinch = SLIGHT zoom (clamped band).
+  // No thrust, no free flight — the vessel is driven only by selection. ──
+  pointerDown(id, x, y) {
+    void id;
+    this._drag = { x, y, moved: 0, downX: x, downY: y };
+    this._lastPt = { x, y };
+  }
+
+  pointerMove(id, x, y) {
+    void id;
+    this._lastPt = { x, y };
+    if (!this._drag) return;
+    const dx = (x - this._drag.x) * this._dpr;
+    const dy = (y - this._drag.y) * this._dpr;
+    this._drag.moved += Math.abs(dx) + Math.abs(dy);
+    // horizontal drag spins the view plane (a gentle factor — this is framing,
+    // not piloting)
+    this._cam.rotTarget += dx * 0.004;
+    this._drag.x = x;
+    this._drag.y = y;
+    void dy;
+  }
+
+  pointerUp() {
+    const drag = this._drag;
+    this._drag = null;
+    if (!drag) return;
+    // a tap (negligible movement) selects the nearest body → auto-navigate.
+    // The runtime's pointerUp carries NO coords, so use the last known point
+    // (which equals the down point for a tap).
+    if (drag.moved < 8) {
+      const pt = this._lastPt || { x: drag.downX, y: drag.downY };
+      const hit = this._bodyAtScreen(pt.x, pt.y);
+      if (hit) {
+        this._transit = selectTarget(
+          this._transit,
+          hit.id,
+          (bid) => this._bodyPos(bid),
+          this._elapsed,
+          TRANSIT_TUNING,
+        );
+      }
+    }
+  }
+
+  wheel(deltaY) {
+    const cam = this._cam;
+    const z = cam.zoomTarget * (1 - deltaY * 0.0012);
+    cam.zoomTarget = Math.max(cam.fit * CAM.ZOOM_MIN, Math.min(cam.fit * CAM.ZOOM_MAX, z));
+  }
+
+  // nearest selectable body to a CLIENT-px tap (scaled to buffer space)
+  _bodyAtScreen(cx, cy) {
+    const bx = cx * this._dpr,
+      by = cy * this._dpr;
+    let best = null,
+      bestD = 1e9;
+    for (const o of this._objs || []) {
+      if (o.type === 'asteroid') continue;
+      const [sx, sy] = this._project(o.worldX, o.worldY);
+      const r = Math.max(14, this._bodyWorldRadius(o) * this._cam.zoom);
+      const d = Math.hypot(sx - bx, sy - by);
+      if (d < r && d < bestD) {
+        bestD = d;
+        best = o;
+      }
+    }
+    return best;
+  }
+
+  // ── DOM controls: WARP (leave the system → galaxy map, the gate's old role)
+  // + a status label (orbiting <body> / → <body>). LAND is deferred this arc. ──
+  _buildControls() {
+    const wrap = document.createElement('div');
+    wrap.id = 'vessel-controls';
+    const style = document.createElement('style');
+    style.textContent = `
+      #vessel-controls{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));top:0;z-index:6;pointer-events:none;}
+      #vessel-status{position:absolute;top:max(16px,env(safe-area-inset-top));left:0;right:0;text-align:center;font:600 13px monospace;letter-spacing:1px;color:#bfe0ff;text-shadow:0 1px 3px #000;}
+      #vessel-warp{position:absolute;right:16px;bottom:max(20px,env(safe-area-inset-bottom));font:700 14px monospace;letter-spacing:1px;padding:12px 24px;min-height:46px;border-radius:8px;pointer-events:auto;background:#3a1d63ee;color:#e9dfff;border:1px solid #6e4aa5;}
+      #vessel-warp:active{background:#4a2580ee;}`;
+    wrap.appendChild(style);
+
+    const status = document.createElement('div');
+    status.id = 'vessel-status';
+    wrap.appendChild(status);
+    this._status = status;
+
+    const warp = document.createElement('button');
+    warp.id = 'vessel-warp';
+    warp.textContent = 'WARP ⇲';
+    warp.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // leave the system: back to the map tier, carrying our location so we
+      // arrive in the galaxy we launched from. Reuses the generic galaxy-expand.
+      this.requestTransition({
+        to: 'map',
+        location: this._location || undefined,
+        effect: 'warp',
+      });
+    });
+    wrap.appendChild(warp);
+
+    document.body.appendChild(wrap);
+    this._controls = wrap;
+  }
+
+  _refreshStatus() {
+    if (!this._status || !this._transit) return;
+    const idName = (id) => {
+      const o = (this._objs || []).find((b) => b.id === id);
+      return o ? o.name || o.type : '';
+    };
+    if (this._transit.mode === 'orbit') {
+      this._status.textContent = `ORBITING ${idName(this._transit.bodyId)}`.toUpperCase();
+    } else {
+      this._status.textContent = `→ ${idName(this._transit.toId)}`.toUpperCase();
+    }
+  }
+}
+
+// keep the orbitRadius export reachable for callers/tests that import from the
+// scene module surface (the transit core owns the math).
+export { orbitRadius };
