@@ -1861,7 +1861,7 @@ export class FlightScene extends Scene {
         const mvx = S.worldX - shipPrevX;
         const mvy = S.worldY - shipPrevY;
         if (mvx * mvx + mvy * mvy > 0.01) {
-          const travel = Math.atan2(mvy, mvx);
+          const travel = Math.atan2(mvy, mvx) + Math.PI; // +PI: nose leads (model axis flip)
           const dh = ((travel - shipHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
           shipHeading += dh * Math.min(1, ve * 2);
         }
