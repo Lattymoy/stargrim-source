@@ -206,6 +206,9 @@ export class FlightScene extends Scene {
       viewZoom = 1,
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
+    // the ship's fixed on-screen orientation (a flattering 3/4). The world
+    // camera rotates around it via viewYaw; the ship itself does not spin.
+    const SHIP_HERO_HEADING = Math.PI * 0.5;
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
     let vbuf = null,
       vbctx = null,
@@ -1583,10 +1586,12 @@ export class FlightScene extends Scene {
         renderVesselInto(
           { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
           {
-            // the ship's heading relative to the (absolute) camera angle, so
-            // the 3D model faces its true world heading and the camera orbits
-            // around it independently
-            headingRad: S.angle - viewYaw,
+            // The ship holds a FIXED hero orientation on screen — it is the
+            // steady subject. Dragging rotates only the world camera (viewYaw)
+            // BEHIND it, so you orbit the scene around a ship that doesn't spin
+            // with the camera or with its own flight heading. (The Quasimorph
+            // reference: the vessel is the fixed subject, the world turns.)
+            headingRad: SHIP_HERO_HEADING,
             yawRad: 0,
             pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
