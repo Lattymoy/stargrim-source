@@ -89,6 +89,28 @@ export const INTERACTIONS = {
       ];
     },
   },
+
+  // Conversation: two figures face off at chatting distance and TALK, taking
+  // turns -- the active speaker gestures fully while the other drops to a low
+  // weight (attentive listening), then they swap. Each figure's gestures run
+  // on an offset clock so they are not in lockstep. cfg.rate scales the tempo.
+  converse: {
+    label: 'TALK',
+    participants: 2,
+    gap: 8.6,
+    frame(t, cfg = {}) {
+      const gap = cfg.gap ?? this.gap;
+      const period = 7 / (cfg.rate ?? 1); // seconds for a full A-then-B exchange
+      const s = Math.sin((t * 2 * Math.PI) / period);
+      const sm = (x) => x * x * (3 - 2 * x);
+      const aTalk = 0.22 + 0.78 * sm(Math.max(0, s)); // A leads the first half
+      const bTalk = 0.22 + 0.78 * sm(Math.max(0, -s)); // B the second
+      return [
+        { role: 'a', opts: { talk: aTalk, t }, x: -gap / 2, heading: -Math.PI / 2 },
+        { role: 'b', opts: { talk: bTalk, t: t + 11.3 }, x: gap / 2, heading: Math.PI / 2 },
+      ];
+    },
+  },
 };
 
 // Place a participant for a camera orbiting the pair: rotate its ground
