@@ -388,7 +388,10 @@ export function buildFigure(P, opt = {}) {
     const workPh = idT * 6.0;
     const toolArm = s > 0;
     if (fix > 0) {
-      const target = toolArm ? 1.16 + 0.16 * Math.sin(workPh) : 0.86 + 0.05 * Math.sin(workPh + 1);
+      // the ARM pumps -- this is what works the tool. (slightly irregular)
+      const target = toolArm
+        ? 1.18 + 0.3 * Math.sin(workPh) + 0.07 * Math.sin(workPh * 1.7)
+        : 0.86 + 0.05 * Math.sin(workPh + 1);
       theta = theta + (target - theta) * fix;
     }
     const sxx = s * shoX,
@@ -412,10 +415,13 @@ export function buildFigure(P, opt = {}) {
       P.boot,
       P.boot,
     );
-    // ── TOOL (silhouette wrench) gripped in the working hand. The wrist turns
-    // with the work cadence so it reads as wrenching/tightening. ──
+    // ── TOOL (silhouette wrench) gripped in the working hand. It is a RIGID
+    // extension of the forearm -- the arm's motion moves it, the tool has no
+    // motion of its own. ──
     if (fix > 0.02 && toolArm) {
-      const toolAng = theta + 0.16 + 0.34 * Math.sin(workPh); // turn the wrist
+      const fdy = handD[1] - elbow[1],
+        fdz = handD[2] - elbow[2];
+      const toolAng = Math.atan2(fdy, -fdz) + 0.12; // forearm direction + a fixed grip
       const dy = Math.sin(toolAng),
         dz = -Math.cos(toolAng);
       const len = 2.5 * Math.min(1, fix * 1.5);
