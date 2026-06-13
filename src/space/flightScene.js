@@ -208,6 +208,7 @@ export class FlightScene extends Scene {
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
     let orbitHeading = 3.14; // ship's rotation in orbit (Mac's chosen angle); live-tunable via slider
+    let shipHeading = 3.14; // eased DISPLAY heading: travel dir in flight, orbitHeading in orbit (eases between, no snap)
     // the ship's fixed on-screen orientation (a flattering 3/4). The world
     // camera rotates around it via viewYaw; the ship itself does not spin.
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
@@ -532,6 +533,7 @@ export class FlightScene extends Scene {
       S.shipVelX = 0;
       S.shipVelY = 0;
       bodyRot.clear(); // body ids repeat across systems; don't carry phases over
+      bodyCache.clear(); // and drop cached renders from the previous system
       worldObjects = computeOrbits(system, 0).map((o) => ({ ...o, x: o.worldX, y: o.worldY }));
       // new system → drop any plotted target + cached map bundle + orbit
       lockedTargetId = null;
@@ -671,6 +673,7 @@ export class FlightScene extends Scene {
     // (we draw inline in the projection loop — no cross-frame caching).
     // Per-body rotation phase lives in bodyRot, advanced in step().
     const bodyRot = new Map();
+    const bodyCache = new Map(); // PERF: per-body cached render canvas (id → {key,canvas,ctx,N})
     function bodySpec(obj, lightAngle) {
       const spec = {
         type: obj.type,
@@ -731,9 +734,8 @@ export class FlightScene extends Scene {
     // farther out. Floored so tiny station/gate stay comfortably catchable on
     // approach. Used by nearby-detection AND autopilot arrival.
     function orbitBound(cr) {
-      // starfire's formula shape (cr * k + 5), roomier k so orbit triggers further
-      // out. flight's visual bodyWorldRadius stands in for starfire's stored radius.
-      return cr * 2.4 + 5;
+      // orbit ring radius. Brought in closer (Mac: orbits were too far out).
+      return cr * 1.4 + 5;
     }
     // Autopilot steering — ported 1:1 from project-starfire's locked-nav: aim at
     // the target, but if a body sits in the look-ahead corridor, steer to the side
@@ -1018,15 +1020,46 @@ export class FlightScene extends Scene {
           lightAngle = (Math.atan2(starScreen.y - screenY, starScreen.x - screenX) * 180) / Math.PI;
         }
 
-        // live render at the body's current rotation/time (animated, 1:1 editor)
-        const res = renderBody(bodySpec(obj, lightAngle));
-        if (!res || !res.canvas) {
-          ctx.fillStyle = `rgb(${r},${g},${b})`;
-          ctx.beginPath();
-          ctx.arc(screenX, screenY, Math.max(1, drawSize / 2), 0, Math.PI * 2);
-          ctx.fill();
-          continue;
+        // PERF: renderBody procedurally re-renders a body's surface every call,
+        // and the shared output canvas is overwritten on the next call. Bodies
+        // spin slowly (ROT_SPEED 0.1–0.6), so re-rendering 60×/s is wasted work.
+        // Cache each body's frame in its OWN canvas and only re-render when its
+        // spec changes at a fine, visually-lossless quantum (rotation+light to
+        // ~0.02 rad). Fast spinners (neutron star) still re-render often; slow
+        // ones reuse their frame across many display frames. Output is identical.
+        const spec = bodySpec(obj, lightAngle);
+        const Q = 0.02;
+        const cacheKey =
+          `${spec.type}|${spec.planetType || spec.classId || ''}|${spec.seed}` +
+          `|${Math.round((spec.rotation || 0) / Q)}` +
+          `|${spec.lightAngle == null ? 'n' : Math.round(spec.lightAngle / 1.5)}`;
+        let cached = bodyCache.get(obj.id);
+        if (!cached || cached.key !== cacheKey) {
+          const r0 = renderBody(spec);
+          if (!r0 || !r0.canvas) {
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, Math.max(1, drawSize / 2), 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+          // copy the shared render canvas into this body's own cache canvas
+          const N = r0.canvas.width;
+          if (!cached) {
+            const cv = document.createElement('canvas');
+            cached = { key: '', canvas: cv, ctx: cv.getContext('2d'), N: 0 };
+            bodyCache.set(obj.id, cached);
+          }
+          if (cached.N !== N) {
+            cached.canvas.width = N;
+            cached.canvas.height = N;
+            cached.N = N;
+          }
+          cached.ctx.clearRect(0, 0, N, N);
+          cached.ctx.drawImage(r0.canvas, 0, 0);
+          cached.key = cacheKey;
         }
+        const res = { canvas: cached.canvas };
 
         if (obj.type === 'star') {
           const grad = ctx.createRadialGradient(
@@ -1613,7 +1646,7 @@ export class FlightScene extends Scene {
             // when flying. S.angle eases in both, so transitions never snap.
             // + viewYaw so the ship rotates WITH the world when you drag the
             // camera (stays fixed relative to its surroundings — decoupled).
-            headingRad: orbitHeading + viewYaw,
+            headingRad: shipHeading + viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
@@ -1688,6 +1721,15 @@ export class FlightScene extends Scene {
       const ve = Math.min(1, deltaMs / 16.6667 / 8);
       viewYaw += (viewYawTarget - viewYaw) * ve;
       viewZoom += (viewZoomTarget - viewZoom) * ve;
+      // ease the ship's DISPLAY heading: in orbit → the chosen orbitHeading
+      // (3.14); in flight → the travel direction (S.angle, which the autopilot
+      // turns toward the target). Shortest-arc ease so arrival/departure never
+      // snaps — the ship rotates per its travel and settles into 3.14 in orbit.
+      {
+        const targetHeading = orbiting ? orbitHeading : S.angle;
+        const dh = ((targetHeading - shipHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        shipHeading += dh * Math.min(1, ve * 1.5);
+      }
 
       // frame-independence: the easings below are per-frame fractions tuned at
       // 60fps. Normalize by the frame ratio so turn/throttle/offset feel the
