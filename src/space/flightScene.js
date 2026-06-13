@@ -1589,20 +1589,15 @@ export class FlightScene extends Scene {
         renderVesselInto(
           { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
           {
-            // The ship holds a FIXED hero orientation on screen — it is the
-            // steady subject. Dragging rotates only the world camera (viewYaw)
-            // BEHIND it, so you orbit the scene around a ship that doesn't spin
-            // with the camera or with its own flight heading. (The Quasimorph
-            // reference: the vessel is the fixed subject, the world turns.)
-            // The ship turns with the CAMERA (viewYaw) so dragging shows its
-            // different sides — the 3D turn-around — from a flattering hero
-            // base. Its FLIGHT heading (S.angle) is deliberately excluded, so
-            // it doesn't spin on its own while travelling/orbiting.
-            // While ORBITING, the hull points along its orbital tangent so its
-            // SIDE faces the camera (broadside around the body); otherwise the
-            // hero base + camera. Both are camera-relative (− viewYaw) so the
-            // world camera still orbits independently.
-            headingRad: orbiting ? S.angle - viewYaw : SHIP_HERO_HEADING + viewYaw,
+            // Heading sources are kept SEPARATE from the camera so dragging
+            // never moves the ship:
+            //  • orbiting → the orbital tangent (S.angle) alone, so the ship
+            //    circles the body showing its side; camera drag rotates only
+            //    the world/background behind it.
+            //  • free → a fixed hero angle + viewYaw, so dragging turns the
+            //    ship to show its faces (the 3D turn-around) when it's the
+            //    stationary subject.
+            headingRad: orbiting ? S.angle : SHIP_HERO_HEADING + viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
