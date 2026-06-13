@@ -1166,7 +1166,43 @@ const isRGB = (c) =>
   }
 }
 
-// ── 29. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 29. DETAIL SEATING: no single-sided tall piece off the centerline --
+// the dorsal window once keyed off the global max z, and when the
+// topology arc's fins outgrew the spine, dorsal details migrated onto ONE
+// fin (a tall fin with no twin). Full pipeline, thirty seeds.
+{
+  const C = makePalette('ALLIANCE');
+  for (let seed = 1; seed <= 30; seed++) {
+    const sp = generateMorphSpec(seed);
+    const f = buildShip(
+      C,
+      { s: 1, t: 0.7, gear: 1, thrust: 0 },
+      sp.body.ship.dims,
+      sp.body.ship.topo,
+    );
+    emitLivery(f, 'ship', sp, sp.palette);
+    emitDetails(f, 'ship', sp);
+    applyShape(f, sp, [shipPose.nozzles, shipPose.wingtips, shipPose.gear]);
+    let p = 0,
+      n = 0;
+    for (const fc of f) {
+      const ys = fc.p.map((v) => v[1]),
+        zs = fc.p.map((v) => v[2]);
+      const yMid = ys.reduce((a, b) => a + b) / ys.length;
+      if (Math.max(...zs) > 14.5 && Math.abs(yMid) > 1.8) {
+        if (yMid > 0) p++;
+        else n++;
+      }
+    }
+    assert(
+      p > 0 === n > 0,
+      `detail seating: seed ${seed} has no single-sided tall off-center piece`,
+      `+y ${p} -y ${n}`,
+    );
+  }
+}
+
+// ── 30. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

@@ -971,7 +971,15 @@ function anchorsFor(form, faces, botDims) {
   } else {
     a.nose = scanWin(faces, (p) => p[0] > all.x1 - 3.5 && Math.abs(p[1]) < 4);
     a.tail = scanWin(faces, (p) => p[0] < all.x0 + 4 && Math.abs(p[1]) < 6);
-    a.dorsal = scanWin(faces, (p) => Math.abs(p[1]) < 3.5 && p[2] > all.z1 - 2);
+    // the dorsal RIDGE: high faces near the CENTERLINE. The old window keyed
+    // off the global max z and assumed the spine was the ship's highest
+    // surface -- the topology arc's tall fins broke that, the window became
+    // fin-tops-only, and dorsal details migrated onto ONE fin (Mac's tall
+    // fin with no twin). Two passes: the spine's own max, then the band.
+    let spineZ1 = -1e9;
+    for (const fc of faces)
+      for (const p of fc.p) if (Math.abs(p[1]) < 1.8 && p[2] > spineZ1) spineZ1 = p[2];
+    a.dorsal = scanWin(faces, (p) => Math.abs(p[1]) < 1.8 && p[2] > spineZ1 - 2);
     a.wingR = scanWin(faces, (p) => p[1] > all.y1 - 2.2);
     a.wingL = scanWin(faces, (p) => p[1] < all.y0 + 2.2);
   }
@@ -1490,7 +1498,19 @@ const EMIT = {
   dorsalFin(faces, d, a, P, fx) {
     const w = a.dorsal || a.roof || a.head;
     if (!w || !w.up.length) return;
-    const seat = pickSeat(w.up, (w.x0 + w.x1) / 2 - 1, (w.y0 + w.y1) / 2, null);
+    // a dorsal fin sits on the DORSAL RIDGE by definition. The window's
+    // biggest up-faces are now often the tail-fin CAPS (the topology arc
+    // outgrew the old spine), and an unconstrained seat migrated the blade
+    // onto ONE fin -- fusing into a tall fin with no twin (Mac's missing
+    // tall fin, the real one). Centerline candidates win whenever they
+    // exist; windows with none keep the old behavior.
+    const spine = w.up.filter((s) => Math.abs(s.c[1]) < 1.8);
+    const seat = pickSeat(
+      spine.length ? spine : w.up,
+      (w.x0 + w.x1) / 2 - 1,
+      (w.y0 + w.y1) / 2,
+      null,
+    );
     if (!seat) return;
     mkBlade(
       faces,
