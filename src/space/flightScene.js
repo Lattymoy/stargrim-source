@@ -217,6 +217,7 @@ export class FlightScene extends Scene {
     // on orbit entry / 1→0 on exit so the size blends across the seam (entry is
     // head-on, vy≈dist, so the seam is small) rather than popping.
     let orbitSizeBlend = 0;
+    let apPrevDist = null; // last frame's distance to the autopilot target (closest-approach arrival)
     // the ship's fixed on-screen orientation (a flattering 3/4). The world
     // camera rotates around it via viewYaw; the ship itself does not spin.
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
@@ -617,6 +618,31 @@ export class FlightScene extends Scene {
       swipe.pointerId = null;
       syncMapBtn();
     }
+    // Begin seamless travel to a body: leave orbit, arm autopilot, and point
+    // the ship AT the target now so it doesn't carve a wide arc swinging from
+    // its stale orbit heading (fast 5× travel + slow nav turn = a big curve if
+    // the start heading is far off). Shared by closeMap (map select) and the
+    // travel debug hook so both behave identically.
+    function beginTravel(id) {
+      if (id && id !== orbitTargetId) {
+        lockedTargetId = id;
+        orbiting = false;
+        orbitRadius = null;
+        orbitTargetId = null;
+        autopilot = true;
+        apPrevDist = null;
+        const t = worldObjects.find((o) => o.id === id);
+        if (t) {
+          const a = Math.atan2(t.y - S.worldY, t.x - S.worldX);
+          S.angle = a;
+          shipHeading = a; // flight heading derives from velocity; seed it aligned
+          shipPrevX = S.worldX;
+          shipPrevY = S.worldY;
+        }
+      } else {
+        lockedTargetId = id;
+      }
+    }
     function closeMap() {
       // commit the highlighted body as the locked target (or clear if none)
       const newTarget = map.selectedId;
@@ -625,15 +651,7 @@ export class FlightScene extends Scene {
       // flies there on autopilot (which locks into the new body's orbit on
       // arrival). No separate AUTO press — selection IS the command. (Always-
       // orbit otherwise blocked travel, since toggleAutopilot bails if orbiting.)
-      if (newTarget && newTarget !== orbitTargetId) {
-        lockedTargetId = newTarget;
-        orbiting = false; // leave the current orbit
-        orbitRadius = null;
-        orbitTargetId = null;
-        autopilot = true; // fly to the new target
-      } else {
-        lockedTargetId = newTarget;
-      }
+      beginTravel(newTarget);
       syncMapBtn();
     }
     function syncMapBtn() {
@@ -1803,7 +1821,13 @@ export class FlightScene extends Scene {
             ady = apTarget.y - S.worldY;
           const adist = Math.hypot(adx, ady);
           const arriveR = orbitBound(bodyWorldRadius(apTarget));
-          if (adist <= arriveR) {
+          // arrival: within the ring, OR a near-miss — close (<1.6× ring) but
+          // now receding (the fast 5× approach can pass just outside the ring
+          // without ever stepping inside it; catch the closest approach so it
+          // doesn't sail by and loop). apPrevDist tracks last frame's distance.
+          const receding = apPrevDist != null && adist > apPrevDist;
+          apPrevDist = adist;
+          if (adist <= arriveR || (adist < arriveR * 1.6 && receding)) {
             // Enter orbit at a CLEAN, body-scaled radius — the same rule for the
             // star and every planet/moon (was capturing the arrival-crossing
             // distance, which varied and sat too tight because the fast approach
@@ -2475,15 +2499,7 @@ export class FlightScene extends Scene {
       // body on the map + closing it). Mirrors closeMap exactly so probes test
       // the genuine path, incl. re-targeting mid-flight (autopilot forced on).
       _debugTravelTo: (id) => {
-        if (id && id !== orbitTargetId) {
-          lockedTargetId = id;
-          orbiting = false;
-          orbitRadius = null;
-          orbitTargetId = null;
-          autopilot = true;
-        } else {
-          lockedTargetId = id;
-        }
+        beginTravel(id);
       },
       _debugWorldObjects: () =>
         worldObjects.map((o) => ({ id: o.id, type: o.type, x: o.x, y: o.y })),
