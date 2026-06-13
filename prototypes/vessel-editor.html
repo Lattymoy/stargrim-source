@@ -15,15 +15,11 @@
         position: fixed; inset: 0; width: 100%; height: 100%;
         display: block; image-rendering: pixelated; touch-action: none;
       }
-      #ui {
-        position: fixed; bottom: 0; left: 0; right: 0;
-        pointer-events: none; z-index: 10;
-      }
+      #ui { position: fixed; bottom: 0; left: 0; right: 0; pointer-events: none; z-index: 10; }
       #toolbar {
         display: flex; align-items: center; gap: 6px;
         padding: 6px 10px; background: rgba(5,6,10,0.88);
-        border-top: 1px solid #1a2030; pointer-events: all;
-        flex-wrap: wrap;
+        border-top: 1px solid #1a2030; pointer-events: all; flex-wrap: wrap;
       }
       .lbl { color: #6a7d96; font-size: 10px; letter-spacing: 0.06em; }
       .val { color: #ffd27a; min-width: 28px; text-align: right; }
@@ -54,7 +50,7 @@
   </head>
   <body>
     <canvas id="stage"></canvas>
-    <div id="hint">THE VESSEL &nbsp;·&nbsp; DRAG TO ORBIT &nbsp;·&nbsp; PINCH TO ZOOM</div>
+    <div id="hint">THE VESSEL &nbsp;&middot;&nbsp; DRAG TO ORBIT &nbsp;&middot;&nbsp; PINCH TO ZOOM</div>
     <div id="ui">
       <div id="toolbar">
         <span class="lbl">YAW</span>
@@ -62,8 +58,8 @@
         <span class="val" id="vYaw">35&deg;</span>
         <div class="sep"></div>
         <span class="lbl">PITCH</span>
-        <input type="range" id="sPitch" min="-60" max="60" value="18" step="1" />
-        <span class="val" id="vPitch">18&deg;</span>
+        <input type="range" id="sPitch" min="-60" max="60" value="14" step="1" />
+        <span class="val" id="vPitch">14&deg;</span>
         <div class="sep"></div>
         <span class="lbl">ZOOM</span>
         <input type="range" id="sZoom" min="2" max="40" value="6" step="1" />
@@ -81,10 +77,12 @@
     'use strict';
 
     // ════════════════════════════════════════════════════════════════════════
-    // THE VESSEL — one authored ship. Industrial mothership, Quasimorph
-    // register: asymmetric working freighter, worn steel, rust livery,
-    // antenna farm, slung fuel tanks, container deck, hangar door, engine
-    // cluster. Every part below is hand-placed. No procedural rolls.
+    // THE VESSEL — one authored ship, a true STAR vessel. No waterline:
+    // mass hangs below as much as above. Forward-facing command module
+    // (bridge looks where it flies), exposed truss spine with cargo clamped
+    // radially around it, engineering block, and an engine cluster that is
+    // the biggest single mass on the ship. Industrial register kept: worn
+    // steel, rust livery, warm windows, asymmetry. Every part hand-placed.
     // Axes: X = starboard(+), Y = bow(+), Z = up(+). Length ~300 units.
     // ════════════════════════════════════════════════════════════════════════
 
@@ -128,14 +126,13 @@
       return lerpRGB(ramp[i], ramp[i+1], t * n - i);
     }
 
-    // ── PALETTE: worn industrial steel + rust livery + warm light ──────────
+    // ── PALETTE ──────────────────────────────────────────────────────────────
     const STEEL  = [[24,24,28],[44,45,50],[70,72,78],[105,108,114],[150,153,158]];
     const DARK   = [[12,12,15],[20,21,25],[33,34,40],[50,52,60],[72,75,84]];
     const RUST   = [[96,42,22],[140,62,30],[185,88,40],[220,122,58],[245,165,95]];
     const WINDOW = [[120,80,30],[180,120,45],[230,165,70],[255,205,110],[255,235,170]];
     const EGLOW  = [[150,60,20],[200,95,35],[240,140,55],[255,185,95],[255,225,160]];
     const BAYDK  = [[8,8,11],[14,14,18],[22,23,28],[34,36,42],[50,53,60]];
-    // container livery variants (muted working colors)
     const C_OLV  = [[28,32,20],[48,55,34],[72,82,52],[102,114,76],[138,150,108]];
     const C_SLT  = [[20,26,34],[36,46,58],[56,70,86],[84,100,118],[118,136,154]];
     const C_RED  = [[42,20,18],[70,32,28],[102,48,40],[140,70,58],[178,100,84]];
@@ -157,7 +154,6 @@
       F([c[1],c[2],c[6],c[5]], [1,0,0],  ramp, emit);
     }
 
-    // paneled quad: subdivided with per-panel value jitter (texture, not procgen)
     function panel(p0,p1,p2,p3, nx,ny,nz, ramp, divU, divV, sd) {
       for (let u=0; u<divU; u++) for (let v=0; v<divV; v++) {
         const g=0.012, u0=u/divU+g, u1=(u+1)/divU-g, v0=v/divV+g, v1=(v+1)/divV-g;
@@ -172,7 +168,15 @@
       }
     }
 
-    // n-gon prism along Y (pipes, tanks, engine housings)
+    function pbox(x0,y0,z0, x1,y1,z1, ramp, sd, du=3, dv=2) {
+      panel([x0,y1,z1],[x1,y1,z1],[x1,y0,z1],[x0,y0,z1], 0,0,1,  ramp, du,dv, sd);
+      panel([x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0], 0,0,-1, ramp, du,dv, sd+1);
+      panel([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1], 0,-1,0, ramp, du,dv, sd+2);
+      panel([x1,y1,z0],[x0,y1,z0],[x0,y1,z1],[x1,y1,z1], 0,1,0,  ramp, du,dv, sd+3);
+      panel([x0,y1,z0],[x0,y0,z0],[x0,y0,z1],[x0,y1,z1], -1,0,0, ramp, du,dv, sd+4);
+      panel([x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1], 1,0,0,  ramp, du,dv, sd+5);
+    }
+
     function prismY(cx, cz, r, y0, y1, segs, ramp, caps=3) {
       for (let s=0; s<segs; s++) {
         const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
@@ -181,222 +185,209 @@
         const nx=(Math.cos(a0)+Math.cos(a1))*0.5, nz=(Math.sin(a0)+Math.sin(a1))*0.5;
         const m=Math.hypot(nx,nz)||1;
         F([[x0,y0,z0],[x1,y0,z1],[x1,y1,z1],[x0,y1,z0]], [nx/m,0,nz/m], ramp);
-        if (caps & 1) F([[cx,y1,cz],[x0,y1,z0],[x1,y1,z1]], [0,1,0], ramp);   // fore cap
-        if (caps & 2) F([[cx,y0,cz],[x1,y0,z1],[x0,y0,z0]], [0,-1,0], ramp);  // aft cap
+        if (caps & 1) F([[cx,y1,cz],[x0,y1,z0],[x1,y1,z1]], [0,1,0], ramp);
+        if (caps & 2) F([[cx,y0,cz],[x1,y0,z1],[x0,y0,z0]], [0,-1,0], ramp);
+      }
+    }
+
+    // dish: shallow cone fan facing dir (+y fore / -z ventral etc), simple read
+    function dish(cx,cy,cz, r, fwd, ramp) {
+      const segs=12, d=2.5;
+      for (let s=0;s<segs;s++) {
+        const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
+        let p0,p1,c;
+        if (fwd==='+y') { c=[cx,cy+d,cz]; p0=[cx+Math.cos(a0)*r,cy,cz+Math.sin(a0)*r*0.8]; p1=[cx+Math.cos(a1)*r,cy,cz+Math.sin(a1)*r*0.8]; F([c,p0,p1],[0,1,0.15],ramp); }
+        else if (fwd==='-z') { c=[cx,cy,cz-d]; p0=[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r*0.8,cz]; p1=[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r*0.8,cz]; F([c,p0,p1],[0,0.15,-1],ramp); }
+        else { c=[cx,cy,cz+d]; p0=[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r*0.8,cz]; p1=[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r*0.8,cz]; F([c,p0,p1],[0,0.15,1],ramp); }
       }
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // BUILD THE VESSEL — part by part, fore to aft
+    // BUILD — fore to aft
     // ════════════════════════════════════════════════════════════════════════
 
-    // ── A. MAIN HULL (three stepped blocks: fore / mid / aft) ───────────────
-    // FORE HULL  y 60..130   x ±20  z -14..12
-    panel([-20,130, 12],[ 20,130, 12],[ 20, 60, 12],[-20, 60, 12], 0,0, 1, STEEL, 4,4, 1); // deck
-    panel([-20, 60,-14],[ 20, 60,-14],[ 20,130,-14],[-20,130,-14], 0,0,-1, DARK,  4,3, 2); // belly
-    panel([-20,130,-14],[-20,130, 12],[-20, 60, 12],[-20, 60,-14], -1,0,0, STEEL, 5,3, 3); // port
-    panel([ 20, 60,-14],[ 20, 60, 12],[ 20,130, 12],[ 20,130,-14],  1,0,0, STEEL, 5,3, 4); // stbd
-    // MID HULL   y -50..60   x ±22  z -16..14  (widest, deepest)
-    panel([-22, 60, 14],[ 22, 60, 14],[ 22,-50, 14],[-22,-50, 14], 0,0, 1, STEEL, 5,5, 5);
-    panel([-22,-50,-16],[ 22,-50,-16],[ 22, 60,-16],[-22, 60,-16], 0,0,-1, DARK,  5,4, 6);
-    panel([-22, 60,-16],[-22, 60, 14],[-22,-50, 14],[-22,-50,-16], -1,0,0, STEEL, 7,4, 7);
-    panel([ 22,-50,-16],[ 22,-50, 14],[ 22, 60, 14],[ 22, 60,-16],  1,0,0, STEEL, 7,4, 8);
-    // mid->fore step faces
-    panel([-22, 60,-16],[-20, 60,-14],[-20, 60, 12],[-22, 60, 14], 0,1,0, DARK, 1,2, 9);
-    panel([ 20, 60,-14],[ 22, 60,-16],[ 22, 60, 14],[ 20, 60, 12], 0,1,0, DARK, 1,2, 10);
-    F([[-20,60,12],[20,60,12],[22,60,14],[-22,60,14]], [0,1,0.4], STEEL);
-    F([[-22,60,-16],[22,60,-16],[20,60,-14],[-20,60,-14]], [0,1,-0.4], DARK);
-    // AFT HULL   y -120..-50  x ±19  z -14..11
-    panel([-19,-50, 11],[ 19,-50, 11],[ 19,-120, 11],[-19,-120, 11], 0,0, 1, STEEL, 4,4, 11);
-    panel([-19,-120,-14],[ 19,-120,-14],[ 19,-50,-14],[-19,-50,-14], 0,0,-1, DARK, 4,3, 12);
-    panel([-19,-50,-14],[-19,-50, 11],[-19,-120, 11],[-19,-120,-14], -1,0,0, STEEL, 5,3, 13);
-    panel([ 19,-120,-14],[ 19,-120, 11],[ 19,-50, 11],[ 19,-50,-14],  1,0,0, STEEL, 5,3, 14);
-    // mid->aft step faces
-    F([[-22,-50,14],[22,-50,14],[19,-50,11],[-19,-50,11]], [0,-1,0.4], STEEL);
-    F([[-19,-50,-14],[19,-50,-14],[22,-50,-16],[-22,-50,-16]], [0,-1,-0.4], DARK);
-    panel([-22,-50,-16],[-22,-50,14],[-19,-50,11],[-19,-50,-14], 0,-1,0, DARK, 1,2, 15);
-    panel([ 19,-50,-14],[ 19,-50,11],[ 22,-50,14],[ 22,-50,-16], 0,-1,0, DARK, 1,2, 16);
-
-    // ── B. BOW (y 130..152): blunt working prow + ram plate + mast ──────────
-    F([[-20,130,12],[20,130,12],[9,152,3],[-9,152,3]],     [0,0.35,0.93], STEEL); // top wedge
-    F([[-9,152,-7],[9,152,-7],[20,130,-14],[-20,130,-14]], [0,0.35,-0.93], DARK); // bottom wedge
-    F([[-9,152,-7],[-9,152,3],[-20,130,12],[-20,130,-14]], [-0.92,0.38,0], STEEL); // port wedge
-    F([[20,130,-14],[20,130,12],[9,152,3],[9,152,-7]],     [0.92,0.38,0], STEEL);  // stbd wedge
-    panel([-9,152,-7],[9,152,-7],[9,152,3],[-9,152,3], 0,1,0, RUST, 2,2, 17);      // ram plate
-    // bow nav mast + crossbar + tip light
-    box(-0.8,140,12, 0.8,141.6,30, DARK);
-    box(-4.5,140.2,24, 4.5,141.4,25.2, DARK);
-    box(-0.7,140.1,30, 0.7,141.5,31.4, WINDOW, 1);
-    // bow anchor fins (port/stbd cheek plates)
-    F([[-20,124,-2],[-20,134,2],[-26,138,0],[-26,128,-3]], [-0.9,0.1,0.35], DARK);
-    F([[-20,124,-2],[-26,128,-3],[-26,138,0],[-20,134,2]], [-0.9,0.1,-0.35], DARK);
-    F([[20,134,2],[20,124,-2],[26,128,-3],[26,138,0]], [0.9,0.1,0.35], DARK);
-    F([[20,124,-2],[20,134,2],[26,138,0],[26,128,-3]], [0.9,0.1,-0.35], DARK);
-
-    // ── C. COMMAND CASTLE (on fore deck, y 75..115): stepped bridge tower ───
-    box(-10, 77, 12, 10, 112, 26, STEEL);          // lower tier
-    box(-8,  81, 26,  8, 105, 36, STEEL);          // upper tier
-    box(-6,  85, 36,  6,  99, 40, DARK);           // bridge cap
-    // bridge window strip (forward + both sides, warm-lit)
-    for (let i=0;i<5;i++) box(-5.5+i*2.4, 104.6, 30.5, -3.7+i*2.4, 105.4, 32.0, WINDOW, 1);
-    for (let i=0;i<4;i++) box(-8.4, 86+i*4.6, 30.5, -7.8, 88+i*4.6, 32.0, WINDOW, 1);
-    for (let i=0;i<4;i++) box( 7.8, 86+i*4.6, 30.5,  8.4, 88+i*4.6, 32.0, WINDOW, 1);
-    // rust band around lower tier
-    box(-10.3, 77, 17, 10.3, 112, 19, RUST);
-    // antenna farm on the cap (hand-scattered, varied heights)
-    box(-4.2, 88, 40, -3.2, 89, 58, DARK);
-    box( 2.6, 94, 40,  3.4, 94.8, 52, DARK);
-    box(-0.6, 97, 40,  0.4, 98, 47, DARK);
-    box( 4.8, 87, 40,  5.5, 87.7, 49, DARK);
-    box(-4.0, 88.2, 58, -3.4, 88.8, 59.2, WINDOW, 1);  // mast beacon
-    // main sensor dish: starboard pylon, facing fore-up
-    box(11, 92, 22, 16, 96, 25, DARK);                 // pylon
-    {
-      const dcx=18, dcy=96, dcz=27, dr=8, segs=12;
-      for (let s=0;s<segs;s++) {
-        const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
-        F([[dcx,dcy+2.5,dcz],
-           [dcx+Math.cos(a0)*dr, dcy, dcz+Math.sin(a0)*dr*0.8],
-           [dcx+Math.cos(a1)*dr, dcy, dcz+Math.sin(a1)*dr*0.8]],
-          [0.25,0.95,0.2], STEEL);
-      }
-      box(dcx-0.5, dcy+1.5, dcz-0.5, dcx+0.5, dcy+5, dcz+0.5, DARK); // feed horn
+    // ── A. FORE COMMAND MODULE (y 98..146): blunt block, bridge faces FORWARD ─
+    pbox(-16, 98, -14, 16, 146, 14, STEEL, 1, 4, 3);
+    // forward face repanel (the ship's face)
+    panel([-16,146,-14],[16,146,-14],[16,146,14],[-16,146,14], 0,1,0, STEEL, 4,3, 30);
+    // BRIDGE WINDOW STRIP — forward face, upper band: it looks where it flies
+    for (let i=0;i<6;i++) box(-13+i*4.4, 146.0, 6, -10.6+i*4.4, 146.7, 8.4, WINDOW, 1);
+    // second window row, smaller (crew deck)
+    for (let i=0;i<4;i++) box(-8+i*4.4, 146.0, 1.5, -6.2+i*4.4, 146.6, 3.2, WINDOW, 1);
+    // DOCKING COLLAR — dead center of the nose, ringed in glow
+    prismY(0, -6, 6.5, 146, 153, 8, DARK, 1);
+    for (let s=0;s<8;s++) {
+      const a0=(s/8)*Math.PI*2, a1=((s+1)/8)*Math.PI*2;
+      F([[Math.cos(a0)*6.8,152.2,-6+Math.sin(a0)*6.8],[Math.cos(a1)*6.8,152.2,-6+Math.sin(a1)*6.8],
+         [Math.cos(a1)*5.2,153.0,-6+Math.sin(a1)*5.2],[Math.cos(a0)*5.2,153.0,-6+Math.sin(a0)*5.2]],
+        [0,1,0], WINDOW, 1);
     }
-    // small port dish
-    box(-13, 100, 22, -11, 103, 24, DARK);
-    {
-      const dcx=-14.5, dcy=102, dcz=26, dr=4, segs=10;
-      for (let s=0;s<segs;s++) {
-        const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
-        F([[dcx,dcy+1.4,dcz],
-           [dcx+Math.cos(a0)*dr, dcy, dcz+Math.sin(a0)*dr*0.8],
-           [dcx+Math.cos(a1)*dr, dcy, dcz+Math.sin(a1)*dr*0.8]],
-          [-0.2,0.95,0.25], STEEL);
-      }
-    }
+    // sensor cheek pods (port/stbd of the face)
+    box(-19, 132, -4, -16, 144, 5, DARK);
+    box( 16, 132, -4, 19, 144, 5, DARK);
+    box(-18.6, 143.2, -1, -16.4, 144.6, 2, RUST);
+    // rust collar band around the module
+    box(-16.3, 104, -14.3, 16.3, 108, 14.3, RUST);
+    // DORSAL antenna masts (3, varied)
+    box(-9, 118, 14, -7.8, 119.2, 34, DARK);
+    box(  4, 110, 14,  4.9, 110.9, 27, DARK);
+    box( 10, 126, 14, 10.8, 126.8, 23, DARK);
+    box(-8.9, 118.1, 34, -7.9, 119.1, 35.4, WINDOW, 1);  // beacon
+    box(-12, 118.3, 29, -4.5, 119.0, 30, DARK);          // crossbar
+    // VENTRAL mast + VENTRAL main dish on a pylon — mass hangs below
+    box(-2, 112, -22, -0.8, 113.2, -14, DARK);
+    box( 6, 124, -19, 8, 128, -14, DARK);                // dish pylon
+    dish(7, 126, -24, 8, '-z', STEEL);
+    box(6.6, 125.6, -27, 7.4, 126.4, -22, DARK);         // feed horn
+    // dorsal small dish
+    dish(-11, 134, 17, 4, '+z', STEEL);
 
-    // ── D. MIDSHIP: container deck + hangar door + crane + slung tanks ──────
-    // container stacks (hand-placed, two tiers, mixed liveries)
+    // ── B. NECK (y 86..98): step from command module into the spine ─────────
+    pbox(-9, 86, -9, 9, 98, 9, DARK, 40, 2, 2);
+    box(-9.4, 90, -9.4, 9.4, 93, 9.4, RUST);
+
+    // ── C. TRUSS SPINE (y -38..86): exposed lattice, cargo clamped RADIALLY ──
+    // central spine girder
+    pbox(-5, -38, -5, 5, 86, 5, DARK, 50, 6, 1);
+    // ring frames every ~15: posts + rungs above AND below (the lattice read)
+    for (let i=0;i<8;i++) {
+      const y = 80 - i*15.5;
+      box(-6.4, y, -13, -5.0, y+1.4, 13, DARK);          // port post
+      box( 5.0, y, -13,  6.4, y+1.4, 13, DARK);          // stbd post
+      box(-6.4, y, 11.6, 6.4, y+1.4, 13, DARK);          // top rung
+      box(-6.4, y, -13, 6.4, y+1.4, -11.6, DARK);        // bottom rung
+    }
+    // longitudinal truss chords (4 corners)
+    box(-6.2, -38, 11.8, -5.0, 86, 13, DARK);
+    box( 5.0, -38, 11.8,  6.2, 86, 13, DARK);
+    box(-6.2, -38, -13, -5.0, 86, -11.8, DARK);
+    box( 5.0, -38, -13,  6.2, 86, -11.8, DARK);
+
+    // CARGO clamped around the spine — dorsal, VENTRAL, port, stbd racks.
+    // (no gravity: the stacking is radial, some slots deliberately empty)
     const CONT = [
-      // [x0,y0,z0, w,l,h, ramp]
-      [-18,  38, 14, 8,14,6, C_OLV], [ -8,  38, 14, 8,14,6, C_SLT],
-      [  2,  38, 14, 8,14,6, C_RED], [ 12,  38, 14, 8,14,6, C_OLV],
-      [-18,  20, 14, 8,14,6, C_SLT], [ -8,  20, 14, 8,14,6, C_OLV],
-      [  2,  20, 14, 8,14,6, C_SLT], [ 12,  20, 14, 8,14,6, C_RED],
-      [-18,   2, 14, 8,14,6, C_RED], [ -8,   2, 14, 8,14,6, C_OLV],
-      [  2,   2, 14, 8,14,6, C_OLV], [-18, -16, 14, 8,14,6, C_SLT],
-      [ -8, -16, 14, 8,14,6, C_RED], [  2, -16, 14, 8,14,6, C_SLT],
-      // tier 2 (sparser, offset)
-      [-13,  29, 20, 8,14,6, C_RED], [ -3,  29, 20, 8,14,6, C_OLV],
-      [  7,  11, 20, 8,14,6, C_SLT], [-13,  -7, 20, 8,14,6, C_OLV],
+      // dorsal row (z 13..19)
+      [-9, 62, 13, 18, C_OLV], [-9, 42, 13, 18, C_SLT], [-9, 4, 13, 18, C_RED],
+      [-9,-16, 13, 18, C_OLV],
+      // ventral row (z -19..-13) — hangs
+      [-9, 52, -19, 18, C_RED], [-9, 32, -19, 18, C_OLV], [-9, -6, -19, 18, C_SLT],
+      [-9,-26, -19, 18, C_SLT],
+      // port row (x -17..-7)
+      null, null,
+      // stbd row (x 7..17)
+      null, null,
     ];
-    for (const [x,y,z,w,l,h,r] of CONT) box(x,y,z, x+w,y+l,z+h, r);
-
-    // HANGAR DOOR — starboard flank, closed bay: dark slab + rust warning frame
-    box(22.0, -20, -8, 22.5,  26,  6, BAYDK);            // door slab (proud)
-    box(22.5, -21, -9, 22.9,  27,  -8, RUST);            // frame bottom
-    box(22.5, -21,  6, 22.9,  27,   7, RUST);            // frame top
-    box(22.5, -21, -9, 22.9, -20,   7, RUST);            // frame aft
-    box(22.5,  26, -9, 22.9,  27,   7, RUST);            // frame fore
-    // door seam glow (thin strip at base — interior light bleeding under)
-    box(22.55, -18, -7.6, 22.75, 24, -7.0, WINDOW, 1);
-    // door panel ribs
-    for (let i=0;i<5;i++) box(22.5, -16+i*8.4, -7, 22.65, -15+i*8.4, 5, DARK);
-
-    // GANTRY CRANE — starboard, over the bay (asymmetric: this side only)
-    box(24, 28, 14, 27, 31, 38, DARK);                   // vertical post
-    box(12, 28.6, 35, 25.5, 30.4, 37.4, DARK);           // boom inboard over deck
-    box(25.5, 29, 30, 30, 30.6, 31.4, DARK);             // boom outboard stub
-    box(17, 29.1, 31.5, 18.4, 29.9, 35, DARK);           // hook cable run
-    box(16.4, 28.7, 29.8, 19, 30.3, 31.5, RUST);         // hook block
-
-    // SLUNG FUEL TANKS — port: two big; starboard: one small (asymmetry)
-    prismY(-28, -2, 7, -36, 16, 10, DARK);
-    prismY(-28, -2, 7,  20, 52, 10, DARK);
-    box(-29.2, 14.5, -10.4, -26.8, 21.5, 6, STEEL);      // tank saddle band
-    prismY( 27, -4, 4.6, -30, 8, 10, DARK);
-    box(-25.5, -10, -3.5, -22, -8.5, -0.5, DARK);        // tank feed stubs to hull
-    box(-25.5,  30, -3.5, -22,  31.5, -0.5, DARK);
-    box( 24.5, -14, -5, 22,  -12.5, -2, DARK);
-
-    // spine pipes along the deck edges (port + stbd) + one flank conduit
-    box(-21.5, -48, 14, -20.3, 58, 15.2, DARK);
-    box( 20.3, -48, 14,  21.5, 58, 15.2, DARK);
-    box(-23.0, -45, 2, -22.2, 55, 3.4, RUST);            // port rust conduit
-    // flank livery stripe (stbd, classic freighter band)
-    box(22.0, 30, 3, 22.3, 58, 6, RUST);
-
-    // ── E. ENGINEERING (y -115..-45): radiators + stacks + secondary mast ───
-    // radiator fin arrays (thin plates standing off both flanks)
-    for (let i=0;i<4;i++) {
-      const y = -58 - i*13;
-      box( 19,  y-1.2, -4, 30, y+1.2, 16, DARK);
-      box( 29.4, y-1.4, -4.6, 30, y+1.4, 16.6, RUST);    // fin tip edge
-      box(-30, y-1.2, -4, -19, y+1.2, 16, DARK);
-      box(-30, y-1.4, -4.6, -29.4, y+1.4, 16.6, RUST);
+    for (const c of CONT) {
+      if (!c) continue;
+      const [x,y,z,l,r] = c;
+      box(x, y, z, x+18, y+l, z+6, r);
     }
-    // heat stacks on aft deck
-    box(-12, -78, 11, -7, -72, 27, DARK);
-    box( -2, -84, 11,  3, -78, 24, DARK);
-    box(  8, -74, 11, 12, -69, 29, DARK);
-    box(-11.5,-77.5, 27, -7.5,-72.5, 28, RUST);          // stack collars
-    box(  8.4,-73.6, 29, 11.6,-69.4, 30, RUST);
-    // secondary comms mast
-    box(14, -95, 11, 15.4, -93.6, 32, DARK);
-    box(11, -95.4, 27, 18.5, -94.2, 28.2, DARK);
-    box(14.2,-94.9, 32, 15.2,-94.1, 33.2, WINDOW, 1);
-    // aft deck pipe run
-    box(-16, -110, 11, -14.6, -52, 12.4, DARK);
+    // port flank containers (rotated orientation: long axis along y)
+    box(-17, 48, -8, -7, 66, -2, C_SLT);
+    box(-17, 48,  2, -7, 66,  8, C_OLV);
+    box(-17, 10, -3, -7, 28,  3, C_RED);
+    // stbd flank containers (one fewer — asymmetry)
+    box(  7, 38, -8, 17, 56, -2, C_OLV);
+    box(  7, -2, -3, 17, 16,  3, C_SLT);
 
-    // ── F. STERN ENGINES (y -150..-115): engine block + 3 nozzles ───────────
-    box(-20, -140, -14, 20, -115, 12, STEEL);            // engine block
-    panel([-20,-140,-14],[20,-140,-14],[20,-140,12],[-20,-140,12], 0,-1,0, DARK, 3,2, 20); // aft face
-    // big twin nozzles (port/stbd) + small offset third (asymmetric: stbd-high)
-    const NOZ = [ [-11,-2, 8.5], [11,-2, 8.5], [5, 9, 4.5] ];
+    // SLUNG FUEL TANKS on the truss — port pair, stbd single
+    prismY(-22, 3, 6, 18, 58, 10, DARK);
+    prismY(-22, 3, 6, -30, 8, 10, DARK);
+    box(-23.4, 34, -3.5, -20.6, 39, 9.5, STEEL);         // saddle band
+    prismY( 21, -3, 4.6, -16, 30, 10, DARK);
+    box(-17.5, 36, 1.5, -7, 38.5, 4, DARK);              // tank-to-spine struts
+    box(-17.5, -8, 1.5, -7, -5.5, 4, DARK);
+    box(  7, 6, -4.5, 16.5, 8.5, -2, DARK);
+
+    // MANIPULATOR ARM on the dorsal truss (fore end) — the working claw
+    box( 3, 74, 13, 6, 77, 24, DARK);                    // shoulder post
+    box( 3, 64, 22, 5.8, 75, 24.4, DARK);                // upper arm (reaches aft)
+    box( 3.2, 62, 15, 5.6, 65, 23, DARK);                // forearm (drops)
+    box( 2.6, 60.5, 13.5, 6.2, 63.5, 16, RUST);          // claw block
+    // pipe runs along the spine
+    box(-4.2, -38, 5.2, -2.8, 86, 6.4, RUST);
+    box( 2.8, -38, -6.4, 4.2, 86, -5.2, DARK);
+
+    // ── D. ENGINEERING BLOCK (y -112..-38): the dense mass aft of the truss ──
+    pbox(-22, -112, -18, 22, -38, 16, STEEL, 60, 5, 4);
+    // truss-to-block collar
+    box(-8, -40, -8, 8, -36, 8, DARK);
+    // HANGAR DOOR — stbd flank, big, closed: dark slab + rust frame + seam glow
+    box(22.0, -100, -12, 22.5, -52, 10, BAYDK);
+    box(22.5, -101, -13, 22.9, -51, -12, RUST);
+    box(22.5, -101, 10, 22.9, -51, 11, RUST);
+    box(22.5, -101, -13, 22.9, -100, 11, RUST);
+    box(22.5, -52, -13, 22.9, -51, 11, RUST);
+    box(22.55, -97, -11.5, 22.75, -55, -10.8, WINDOW, 1); // light bleeding at the sill
+    for (let i=0;i<5;i++) box(22.5, -95+i*9.4, -10.5, 22.65, -94+i*9.4, 9, DARK); // ribs
+    // RADIATOR PANELS — dorsal pair AND ventral pair (radiating, not nautical fins)
+    box(-1.4, -68, 16, 1.4, -50, 38, DARK);
+    box(-1.4, -96, 16, 1.4, -78, 34, DARK);
+    box(-1.6, -68, 37.2, 1.6, -50, 38.4, RUST);
+    box(-1.6, -96, 33.2, 1.6, -78, 34.4, RUST);
+    box(-1.4, -68, -40, 1.4, -50, -18, DARK);
+    box(-1.4, -96, -36, 1.4, -78, -18, DARK);
+    box(-1.6, -68, -41.4, 1.6, -50, -40.2, RUST);
+    box(-1.6, -96, -37.4, 1.6, -78, -36.2, RUST);
+    // side radiators (smaller, port/stbd)
+    box(-32, -64, -2, -22, -61.5, 12, DARK);
+    box(-32, -88, -2, -22, -85.5, 12, DARK);
+    box( 22, -76, -2, 32, -73.5, 12, DARK);
+    // REACTOR BULGE — dorsal hump with collar
+    box(-9, -76, 16, 9, -58, 25, STEEL);
+    box(-7, -74, 25, 7, -60, 29, DARK);
+    box(-9.4, -68, 16, 9.4, -65, 26, RUST);
+    // heat stacks + ventral gear
+    box( 12, -70, 16, 16.5, -65, 30, DARK);
+    box( 12.4, -66, 30, 16.1, -65.4, 31.2, RUST);
+    box(-16, -60, -24, -10, -48, -18, DARK);             // ventral equipment pod
+    box(-0.6, -104, -25, 0.6, -102.8, -18, DARK);        // ventral antenna
+    // flank pipes + livery
+    box(-23.2, -108, 6, -22.2, -40, 7.4, DARK);
+    box( 22.2, -46, 0, 22.5, -40, 14, RUST);             // stbd livery patch
+    box(-22.5, -110, -16, -22.2, -42, -13, RUST);        // port belly stripe
+
+    // ── E. ENGINE CLUSTER (y -152..-112): the biggest mass on the ship ──────
+    // mount block flares WIDER than engineering — engines dominate the stern
+    pbox(-26, -126, -22, 26, -112, 20, DARK, 80, 4, 3);
+    F([[-22,-112,16],[22,-112,16],[26,-112,20],[-26,-112,20]], [0,1,0.5], DARK);
+    F([[-26,-112,-22],[26,-112,-22],[22,-112,-18],[-22,-112,-18]], [0,1,-0.5], DARK);
+    // THREE BIG BELLS + one small offset (asymmetric, stbd-high)
+    const NOZ = [ [-13,-2, 11.5], [13,-2, 11.5], [0, 11, 7.5], [17, 13, 4.2] ];
     for (const [nx, nz, nr] of NOZ) {
-      prismY(nx, nz, nr*0.85, -146, -140, 10, DARK, 0); // housing throat
-      // bell ring (flared, exhaust-hot inner)
+      prismY(nx, nz, nr*0.8, -146, -126, 10, DARK, 0);   // housing
       const segs=10;
       for (let s=0;s<segs;s++) {
         const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
-        const xa0=nx+Math.cos(a0)*nr*0.85, za0=nz+Math.sin(a0)*nr*0.85;
-        const xa1=nx+Math.cos(a1)*nr*0.85, za1=nz+Math.sin(a1)*nr*0.85;
+        const xa0=nx+Math.cos(a0)*nr*0.8, za0=nz+Math.sin(a0)*nr*0.8;
+        const xa1=nx+Math.cos(a1)*nr*0.8, za1=nz+Math.sin(a1)*nr*0.8;
         const xb0=nx+Math.cos(a0)*nr, zb0=nz+Math.sin(a0)*nr;
         const xb1=nx+Math.cos(a1)*nr, zb1=nz+Math.sin(a1)*nr;
-        F([[xa0,-146,za0],[xa1,-146,za1],[xb1,-150,zb1],[xb0,-150,zb0]], 
+        F([[xa0,-146,za0],[xa1,-146,za1],[xb1,-152,zb1],[xb0,-152,zb0]],
           [Math.cos((a0+a1)/2)*0.6,-0.8,Math.sin((a0+a1)/2)*0.6], EGLOW, 1);
       }
-      // glow disk
       for (let s=0;s<segs;s++) {
         const a0=(s/segs)*Math.PI*2, a1=((s+1)/segs)*Math.PI*2;
-        F([[nx,-149.4,nz],
-           [nx+Math.cos(a0)*nr*0.92,-149.4,nz+Math.sin(a0)*nr*0.92],
-           [nx+Math.cos(a1)*nr*0.92,-149.4,nz+Math.sin(a1)*nr*0.92]],
+        F([[nx,-151.4,nz],
+           [nx+Math.cos(a0)*nr*0.92,-151.4,nz+Math.sin(a0)*nr*0.92],
+           [nx+Math.cos(a1)*nr*0.92,-151.4,nz+Math.sin(a1)*nr*0.92]],
           [0,-1,0], EGLOW, 1);
       }
     }
-    // fuel feed pipes from port tanks into engine block flank
-    box(-24, -118, -4, -20, -116.5, -2.5, DARK);
-    box(-24.8, -116.5, -4, -23.4, -40, -2.5, DARK);
-
-    // ── G. UNDERBELLY: keel fin + clamps + ventral antenna ──────────────────
-    F([[-1.2,-40,-16],[1.2,-40,-16],[1.2,18,-16],[-1.2,18,-16]], [0,0,-1], DARK);
-    F([[-1.2,-40,-16],[-1.2,-40,-26],[-1.2,18,-26],[-1.2,18,-16]], [-1,0,0], DARK);
-    F([[1.2,-40,-26],[1.2,-40,-16],[1.2,18,-16],[1.2,18,-26]], [1,0,0], DARK);
-    F([[-1.2,-40,-26],[1.2,-40,-26],[1.2,18,-26],[-1.2,18,-26]], [0,0,-1], DARK);
-    F([[-1.2,18,-26],[1.2,18,-26],[1.2,18,-16],[-1.2,18,-16]], [0,1,0], DARK);
-    F([[-1.2,-40,-16],[1.2,-40,-16],[1.2,-40,-26],[-1.2,-40,-26]], [0,-1,0], DARK);
-    box(-14, 80, -18, -8, 92, -14, DARK);                // docking clamps (fore belly)
-    box(  8, 80, -18, 14, 92, -14, DARK);
-    box(-0.6, -90, -20, 0.6, -88.8, -14, DARK);          // ventral antenna
-    // ventral running lights
-    box(-18, 100, -14.8, -16.5, 102, -14.2, WINDOW, 1);
-    box( 16.5, 100, -14.8, 18, 102, -14.2, WINDOW, 1);
-    box(-18, -100, -14.8, -16.5, -98, -14.2, RUST, 1);
-    box( 16.5, -100, -14.8, 18, -98, -14.2, RUST, 1);
+    // cross-brace gantry between the big bells
+    box(-13, -134, -16, 13, -131, -13, DARK);
+    box(-13, -134, 8, 13, -131, 11, DARK);
+    // fuel feed pipes from the truss tanks back along the flanks
+    box(-24.6, -120, 1.5, -23.2, -30, 3, DARK);
+    box( 22.6, -118, -4.5, 24, -16, -3, DARK);
+    // stern running lights
+    box(-26.4, -120, 18, -25, -118, 19.6, RUST, 1);
+    box( 25, -120, 18, 26.4, -118, 19.6, WINDOW, 1);
+    box(-26.4, -120, -21.6, -25, -118, -20, WINDOW, 1);
+    box( 25, -120, -21.6, 26.4, -118, -20, RUST, 1);
 
     // ════════════════════════════════════════════════════════════════════════
-    // RENDERER (rover.js pipeline: N·L bands, ink, highlight, quantize)
+    // RENDERER (rover.js pipeline)
     // ════════════════════════════════════════════════════════════════════════
     const TILT = 0.92;
 
@@ -443,7 +434,6 @@
         for (let i=1;i<d.scr.length;i++) bctx.lineTo(d.scr[i][0], d.scr[i][1]);
         bctx.closePath(); bctx.fill(); bctx.stroke();
       }
-      // post: ink + highlight + ambient + edge (rover.js)
       const id = bctx.getImageData(0,0,BW,BH);
       const a = id.data, n = BW*BH, al = new Uint8Array(n);
       let ymin=BH, ymax=0;
@@ -505,8 +495,7 @@
       }
     }
 
-    // ── STATE + LOOP ─────────────────────────────────────────────────────────
-    let cam = { yawRad: 35*Math.PI/180, pitchRad: 18*Math.PI/180, scale: 0.6, sunAngleDeg: 50 };
+    let cam = { yawRad: 35*Math.PI/180, pitchRad: 14*Math.PI/180, scale: 0.6, sunAngleDeg: 50 };
     function frame() {
       drawBackground();
       renderVessel(cam);
@@ -514,7 +503,6 @@
     }
     requestAnimationFrame(frame);
 
-    // ── ORBIT + PINCH ────────────────────────────────────────────────────────
     const stage = canvas;
     const pointers = new Map();
     stage.addEventListener('pointerdown', e => {
