@@ -123,6 +123,10 @@
       <label>PIXELIZE <b id="pxv">5×</b></label>
       <input id="pxSlider" type="range" min="1" max="8" step="1" value="5" />
     </div>
+    <div class="sliderrow">
+      <label>TRANSITION <b id="trv">0.40s</b></label>
+      <input id="trSlider" type="range" min="0" max="120" step="1" value="40" />
+    </div>
     <div class="btnrow">
       <button id="spinBtn">SPIN: OFF</button>
       <button id="palBtn">PAL: GAME</button>
@@ -148,6 +152,7 @@
       // palette / a brighter eval palette / a flat-black silhouette.
       import { figurePalette, buildFigure, FIGURE_H } from './figure.js';
       import { makePalette, buildRover, renderRoverSprite } from './rover.js';
+      import { createFigureAnimator } from './figure-anim.js';
 
       const cv = document.getElementById('view');
       const ctx = cv.getContext('2d');
@@ -189,34 +194,12 @@
         zoom: 1,
         sun: 0,
         spin: false,
-        walk: false,
-        struggle: false,
-        fixing: false,
-        cooking: false,
-        sit: false,
-        lay: false,
-        shoot: false,
-        knockdown: false,
-        dead: false,
-        phase: 0,
         pix: 5,
       };
-      const t0 = performance.now();
+      // the animator owns all motion state + blends transitions between them
+      const anim = createFigureAnimator();
 
-      const figFaces = () =>
-        buildFigure(PALS[st.pal][1], {
-          mov: st.walk ? 1 : 0,
-          struggle: st.struggle ? 1 : 0,
-          fixing: st.fixing ? 1 : 0,
-          cooking: st.cooking ? 1 : 0,
-          sit: st.sit ? 1 : 0,
-          lay: st.lay ? 1 : 0,
-          shoot: st.shoot ? 1 : 0,
-          knockdown: st.knockdown ? 1 : 0,
-          dead: st.dead ? 1 : 0,
-          phase: st.phase,
-          t: (performance.now() - t0) / 1000,
-        });
+      const figFaces = () => buildFigure(PALS[st.pal][1], anim.opts());
 
       function blit(pal, faces, h, gy, sc, x, pix) {
         pix = Math.max(1, pix || 1);
@@ -342,43 +325,22 @@
       window.addEventListener('pointerup', () => (dragging = false));
 
       let animRAF = 0;
-      function animLoop() {
-        if (st.spin) st.heading += 0.02;
-        if (st.walk) st.phase += 0.09; // gait cadence
-        draw(); // struggle reads real-time t in figFaces, so redrawing advances it
-        if (
-          st.spin ||
-          st.walk ||
-          st.struggle ||
-          st.fixing ||
-          st.cooking ||
-          st.sit ||
-          st.lay ||
-          st.shoot ||
-          st.knockdown ||
-          st.dead
-        )
-          animRAF = requestAnimationFrame(animLoop);
-        else {
-          animRAF = 0;
-          draw(); // settle one idle frame
-        }
+      let lastT = performance.now();
+      function frame(now) {
+        const dt = (now - lastT) / 1000;
+        lastT = now;
+        if (st.spin) st.heading += dt * 1.2; // spin cadence
+        anim.update(dt);
+        syncMotionButtons();
+        draw();
+        if (anim.animating || st.spin) animRAF = requestAnimationFrame(frame);
+        else animRAF = 0; // settled into a static pose
       }
       function kickAnim() {
-        if (
-          !animRAF &&
-          (st.spin ||
-            st.walk ||
-            st.struggle ||
-            st.fixing ||
-            st.cooking ||
-            st.sit ||
-            st.lay ||
-            st.shoot ||
-            st.knockdown ||
-            st.dead)
-        )
-          animLoop();
+        if (!animRAF) {
+          lastT = performance.now();
+          animRAF = requestAnimationFrame(frame);
+        }
       }
 
       const $ = (id) => document.getElementById(id);
@@ -408,7 +370,9 @@
         $('sunBtn').textContent = 'SUN: ' + SUNS[st.sun];
         draw();
       };
-      // the three motion states are mutually exclusive
+      // each motion button TRANSITIONS to its state (click the active one to
+      // return to idle); the highlight tracks the animator's target state so it
+      // updates the instant you click, while the figure blends over.
       const MOTION = [
         ['walk', 'walkBtn', 'WALK'],
         ['struggle', 'struggleBtn', 'STRUGGLE'],
@@ -420,24 +384,21 @@
         ['knockdown', 'kdBtn', 'KNOCKDOWN'],
         ['dead', 'deadBtn', 'DEAD'],
       ];
-      function setMotion(key) {
-        st[key] = !st[key];
-        if (st[key]) for (const [k] of MOTION) if (k !== key) st[k] = false;
+      function syncMotionButtons() {
+        const cur = anim.state;
         for (const [k, id, label] of MOTION) {
-          $(id).textContent = label + ': ' + (st[k] ? 'ON' : 'OFF');
-          $(id).classList.toggle('on', st[k]);
+          const on = cur === k;
+          $(id).textContent = label + ': ' + (on ? 'ON' : 'OFF');
+          $(id).classList.toggle('on', on);
         }
-        kickAnim();
       }
-      $('walkBtn').onclick = () => setMotion('walk');
-      $('struggleBtn').onclick = () => setMotion('struggle');
-      $('fixBtn').onclick = () => setMotion('fixing');
-      $('cookBtn').onclick = () => setMotion('cooking');
-      $('sitBtn').onclick = () => setMotion('sit');
-      $('layBtn').onclick = () => setMotion('lay');
-      $('shootBtn').onclick = () => setMotion('shoot');
-      $('kdBtn').onclick = () => setMotion('knockdown');
-      $('deadBtn').onclick = () => setMotion('dead');
+      for (const [k, id] of MOTION) {
+        $(id).onclick = () => {
+          anim.toggle(k);
+          syncMotionButtons();
+          kickAnim();
+        };
+      }
       $('frontBtn').onclick = () => {
         st.heading = 0;
         draw();
@@ -447,7 +408,15 @@
         document.getElementById('pxv').textContent = st.pix + '\u00d7';
         draw();
       });
+      $('trSlider').addEventListener('input', (e) => {
+        const sec = parseInt(e.target.value, 10) / 100;
+        anim.setTransition(sec);
+        $('trv').textContent = sec.toFixed(2) + 's';
+      });
+      anim.setTransition(0.4);
+      syncMotionButtons();
       resize();
+      kickAnim(); // idle breathes + transitions run from boot
     </script>
   </body>
 </html>
