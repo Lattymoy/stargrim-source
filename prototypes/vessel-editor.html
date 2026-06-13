@@ -97,7 +97,7 @@
     ctx.imageSmoothingEnabled = false;
 
     const RS = 2;
-    let BW = 0, BH = 0, buf, bctx, id;
+    let BW = 0, BH = 0, buf, bctx, id, zbuf;
     function resize() {
       BW = Math.ceil(window.innerWidth / RS);
       BH = Math.ceil(window.innerHeight / RS);
@@ -107,6 +107,7 @@
       bctx = buf.getContext('2d');
       bctx.imageSmoothingEnabled = false;
       id = bctx.createImageData(BW, BH);
+      zbuf = new Float32Array(BW * BH);
     }
     resize();
     window.addEventListener('resize', resize);
@@ -527,11 +528,17 @@
     // shimmer during orbit). Emissive faces stay clean.
     const TX_F1 = 1.15, TX_F2 = 0.21, TX_PATCH = 0.10, TX_FINE = 0.14;
 
-    function rasterTri(a, scr, mv, i0, i1, i2, rgb, emit, fineA) {
+    function rasterTri(a, scr, mv, pd, i0, i1, i2, rgb, emit, fineA) {
       let p0=scr[i0], p1=scr[i1], p2=scr[i2];
       let m0=mv[i0],  m1=mv[i1],  m2=mv[i2];
+      let d0=pd[i0],  d1=pd[i1],  d2=pd[i2];
       let area = (p1[0]-p0[0])*(p2[1]-p0[1]) - (p1[1]-p0[1])*(p2[0]-p0[0]);
-      if (area < 0) { const tp=p1; p1=p2; p2=tp; const tm=m1; m1=m2; m2=tm; area=-area; }
+      if (area < 0) {
+        const tp=p1; p1=p2; p2=tp;
+        const tm=m1; m1=m2; m2=tm;
+        const td=d1; d1=d2; d2=td;
+        area=-area;
+      }
       if (area < 1e-6) return;
       const inv = 1/area;
       const x0 = Math.max(0, Math.floor(Math.min(p0[0],p1[0],p2[0])));
@@ -548,9 +555,17 @@
           if (w1 < 0) continue;
           const w2 = area - w0 - w1;
           if (w2 < 0) continue;
+          const l0=w0*inv, l1=w1*inv, l2=w2*inv;
+          // per-pixel depth: true hidden-surface removal. The epsilon lets a
+          // later-emitted face win an EXACT coplanar tie (the locked
+          // details-over-base rule) without letting genuinely-behind
+          // geometry (proud offsets are >= 0.2 units) bleed through.
+          const qi = y*BW + x;
+          const pz = l0*d0 + l1*d1 + l2*d2;
+          if (pz < zbuf[qi] - 0.012) continue;
+          if (pz > zbuf[qi]) zbuf[qi] = pz;
           let r=rgb[0], g=rgb[1], bl=rgb[2];
           if (!emit) {
-            const l0=w0*inv, l1=w1*inv, l2=w2*inv;
             const mx = l0*m0[0]+l1*m1[0]+l2*m2[0];
             const my = l0*m0[1]+l1*m1[1]+l2*m2[1];
             const mz = l0*m0[2]+l1*m1[2]+l2*m2[2];
@@ -561,7 +576,7 @@
             g=Math.max(0,Math.min(255,g*(1+v)));
             bl=Math.max(0,Math.min(255,bl*(1+v)));
           }
-          const k=(y*BW+x)*4;
+          const k=qi*4;
           a[k]=r; a[k+1]=g; a[k+2]=bl; a[k+3]=255;
         }
       }
@@ -591,20 +606,25 @@
         const idx = Math.floor(t * (BANDS-1));
         const cA = rampColor(f.b, idx/(BANDS-1));
         let dep = 0;
-        const scr = [];
+        const scr = [], pd = [];
         for (const p of f.p) {
           const R = rot(p[0],p[1],p[2]);
-          dep += R[1]*ct + R[2]*stilt;
+          const d = R[1]*ct + R[2]*stilt;
+          dep += d;
+          pd.push(d);
           scr.push([CX + R[0]*cam.scale, CYs + (R[1]*ct - R[2]*stilt)*cam.scale]);
         }
-        draw.push({ dep: Math.round((dep/f.p.length)*128), i: draw.length,
-                    rgb: cA, scr, mv: f.p, emit: f.emit });
+        draw.push({ dep: dep/f.p.length, rgb: cA, scr, pd, mv: f.p, emit: f.emit });
       }
-      draw.sort((a,b)=>a.dep-b.dep || a.i-b.i);
+      // no painter sort: the rasterizer z-tests per pixel, so occlusion is
+      // exact at every rotation (mean-depth sorting popped small proud
+      // details against the big hull faces as the angle moved their means
+      // across each other). Emission order survives as the coplanar
+      // tiebreak via the z-test epsilon.
 
-      // painter rasterization with model-locked texture
       const a = id.data;
       a.fill(0);
+      zbuf.fill(-1e9);
       const fineA = TX_FINE * Math.min(1, Math.max(0, (cam.scale - 0.4) * 1.6));
       for (const d of draw) {
         let bx0=1e9,bx1=-1e9,by0=1e9,by1=-1e9;
@@ -616,13 +636,17 @@
         if (bx1-bx0 < 1.4 && by1-by0 < 1.4) {
           const x=((bx0+bx1)*0.5)|0, y=((by0+by1)*0.5)|0;
           if (x>=0&&x<BW&&y>=0&&y<BH) {
-            const k=(y*BW+x)*4;
-            a[k]=d.rgb[0]; a[k+1]=d.rgb[1]; a[k+2]=d.rgb[2]; a[k+3]=255;
+            const qi=y*BW+x;
+            if (d.dep >= zbuf[qi] - 0.012) {
+              if (d.dep > zbuf[qi]) zbuf[qi] = d.dep;
+              const k=qi*4;
+              a[k]=d.rgb[0]; a[k+1]=d.rgb[1]; a[k+2]=d.rgb[2]; a[k+3]=255;
+            }
           }
           continue;
         }
         for (let t2=1; t2<d.scr.length-1; t2++)
-          rasterTri(a, d.scr, d.mv, 0, t2, t2+1, d.rgb, d.emit, fineA);
+          rasterTri(a, d.scr, d.mv, d.pd, 0, t2, t2+1, d.rgb, d.emit, fineA);
       }
 
       const n = BW*BH, al = new Uint8Array(n);
