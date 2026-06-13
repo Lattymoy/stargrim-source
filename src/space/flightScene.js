@@ -2367,8 +2367,8 @@ export class FlightScene extends Scene {
         return;
       }
       if (o.type === 'station') return; // DOCK still inert
-      // Surface: hand off to the ground scene in-memory (no page reload). Carry the
-      // landed body via game.location (systemSeed + bodyId); SurfaceScene reads it.
+      // Surface: hand off to the surface scene in-memory (no page reload). Carry the
+      // landed body via game.location (systemSeed + bodyId); the surface scene reads it.
       const here = location
         ? { ...location, systemSeed: seed >>> 0, bodyId: orbitTargetId }
         : { universeSeed: DEFAULT_UNIVERSE_SEED, systemSeed: seed >>> 0, bodyId: orbitTargetId };

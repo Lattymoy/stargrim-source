@@ -96,8 +96,10 @@ TARGET; the first build step is the readouts + the SUIT REQUIRED verdict
 - **The continuous input for Model B exists:** a planet's `orbitRadius` relative
   to the star class's `band` gives the 0..1 "distance from comfortable" — no new
   data to generate.
-- **`planetType` reaches the surface scene already** — `surfaceScene.js` keys
-  terrain/biome off `kind` (scorched/ice/temperate/barren/moon). The suit gate
+- **`planetType` reaches the surface already** — the morph traversal surface
+  (`prototypes/surface-view.html`; the old on-foot `surfaceScene.js` was DELETED
+  2026-06-13) keys terrain/biome off the body type (scorched/ice/temperate/barren/
+  moon), now via the shared [[Surface Integration Arc]] biome map. The suit gate
   reads the same field.
 - **NO suit concept exists yet.** The only "suit" in code is _cosmetic_ — a
   `crew-rig.mjs` helmet/material option for the sprite's look. A suit as an

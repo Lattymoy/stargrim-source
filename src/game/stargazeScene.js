@@ -225,8 +225,8 @@ export class StargazeScene extends Scene {
     this._done = true;
     const chosen = this._cands[i];
     if (this._game) this._game.crew = createRoster(chosen);
-    // Carry the chosen look into gameplay: surfaceScene draws the player from
-    // the rig's live palette, so set it to the picked starfarer's appearance.
+    // Carry the chosen look into gameplay: the rig's live palette drives how the
+    // starfarer is drawn wherever they appear, so set it to the picked appearance.
     setPalette(appearanceFor(chosen));
     this.requestTransition({ to: NEXT_SCENE, effect: 'fade' });
   }

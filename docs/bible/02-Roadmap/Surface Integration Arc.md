@@ -1,0 +1,89 @@
+# Surface Integration Arc
+
+**Status:** OPEN (2026-06-13). Mac's mandate: land the morph on a planetoid and
+have the surface you arrive on BE that planetoid — same biome type, same colour,
+**1-to-1, no exceptions**. This connects the in-space flight view to the surface
+for the first time, makes the morph-traversal surface a live runtime scene, and
+unifies planet colour across orbit and ground.
+
+Supersedes the on-foot surface entirely (see _Deletions_). Gas giants + stations
+are deferred (a gas giant is a flight dive; stations dock).
+
+---
+
+## Context — verified state at arc open
+
+- **Live flight scene:** `src/space/systemScene.js` (key `'flight'`) — the 3D
+  vessel orbiting a body on the flat orbital plane (`renderVesselInto`), a nav
+  state machine (orbit ⇄ seamless flight), WARP → map. It has **no LAND action
+  yet** (only WARP). The earlier flight iterations are retired + unregistered,
+  kept in-tree: `vesselScene.js` (take 1, top-down orbital map) and
+  `flightScene.js` (take 2, chase-cam). `systemScene.js` is take 3.
+- **The surface** is the morph/rover **traversal** (`prototypes/surface-view.html`
+  + `rover.js`): the buggy/mech driving procedural planetary terrain, with
+  per-world detailing and a 58-variant biome COLOUR system. It is
+  **prototype-only** — never ported to the runtime.
+- **Biome colour — single source of truth:** `src/space/biomePalettes.js` — the
+  five surface biome types (LUNAR / BARREN / ICE / SCORCHED / VERDANT), each an
+  ordered variant list (`ramp` + `accent`, plus material keys: SCORCHED
+  `lavaBase`/`lavaHot`; VERDANT `grass`/`dirt`/`water{…}`/`flora`), extracted
+  verbatim from surface-view (byte-verified equal). surface-view reads it; the
+  celestial renderers will too.
+- **Deleted on-foot surface:** `surfaceScene.js` + `dungeonGen` / `dungeonRender`
+  / `bulletHell` + the dungeon harness — removed completely (the on-foot
+  starfarer ground-combat scene is deprecated, Mac 2026-06-13). LAND previously
+  routed there; it now no-ops (the runtime guards a transition to the
+  unregistered `'surface'` key — warn, not crash) until this arc re-registers it.
+
+---
+
+## The 1-to-1 rule
+
+Every body carries a biome TYPE and a COLOUR VARIANT; the planetoid (in orbit)
+and the surface (on the ground) show the **same** palette for the **same** body.
+
+- **TYPE map:** `moon → LUNAR`, `barren → BARREN`, `ice → ICE`,
+  `scorched → SCORCHED`, `temperate → VERDANT`.
+- **VARIANT:** `bodyVariant(systemSeed, bodyId, biome)` — a deterministic FNV-1a
+  hash mod the biome's variant count, mirroring the celestial body seed
+  (`hashStr(systemSeed|bodyId)`) so the in-space renderer and the surface resolve
+  a body to the identical variant → identical palette, with no worldgen change.
+- **MATCH = the shared 6-stop ground `ramp` + `accent`.** Channels one side
+  doesn't share (celestial cap/cloud; surface flora/dust) stay per-renderer.
+
+---
+
+## Plan — one step at a time, byte-verified, Mac's eye locks each
+
+1. **Recolour the planetoids** off `biomePalettes`: `rocky.js` splits BARREN
+   (barren planets) vs LUNAR (moons); `ice.js` / `scorched.js` / `temperate.js`
+   read their biome's variants. Variant count 3 → 11/12, so bodies recolour to
+   the surface palettes (intended). Class-editor variant lists follow. Geometry /
+   feature byte-identical; only colour changes. Before/after captures for Mac.
+2. **Port the morph traversal → runtime `SurfaceScene`** (key `'surface'`),
+   reusing `rover.js` + `biomePalettes`, following the Shell-Arc prototype→Scene
+   pattern (runtime owns canvas / loop / input; the scene owns transient state and
+   rebuilds seed-derived state from `game.location` in `enter()`).
+3. **Wire LAND:** add the LAND action to `systemScene.js` (shown when orbiting a
+   landable body) → `requestTransition({ to: 'surface', location: { systemSeed,
+   bodyId }, effect })`; the surface resolves the body → biome → `bodyVariant` →
+   matching palette. TAKE OFF returns to orbit.
+4. **Close-out:** verify the full orbit → LAND → surface → TAKE OFF loop; the
+   guard from the deletion stops mattering once `'surface'` is registered.
+
+---
+
+## Deferred / open
+
+- **Gas giants** (flight dive) + **stations** (dock) — not landable in this arc.
+- **Surface gameplay loop** (exposure / mining / loot / interiors / extract) —
+  [[Surface Loop]] + [[Surface Survival]] were designed for the on-foot scene;
+  re-grounding that design on the morph is a separate, later question.
+
+---
+
+## Discipline
+
+Byte-level verify every commit (extract render bodies pre/post; diff geometry vs
+colour). Push to main, working commits. No guesswork — every claim here is
+grounded in the code at arc open.

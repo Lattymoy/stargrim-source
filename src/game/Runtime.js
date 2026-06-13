@@ -162,7 +162,14 @@ export class Runtime {
     if (s.pendingTransition) {
       const req = s.pendingTransition;
       s.clearTransition();
-      this.goto(req.to, { location: req.location, effect: req.effect, data: req.data });
+      // Guard a request for a scene that isn't registered (e.g. LAND while the
+      // morph surface scene is mid-arc and not yet mounted): warn + ignore rather
+      // than crash the loop. A direct goto() with a bad key still throws (dev guard).
+      if (this.scenes.has(req.to)) {
+        this.goto(req.to, { location: req.location, effect: req.effect, data: req.data });
+      } else {
+        console.warn(`Runtime: ignoring transition to unregistered scene "${req.to}"`);
+      }
       // render the freshly-entered scene this frame
     }
 

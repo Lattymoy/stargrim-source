@@ -3216,7 +3216,7 @@ function savePalette() {
 }
 
 // Runtime palette swap. Mutates the live `userPalette` in place (per axis), so
-// ESM importers that hold the binding (e.g. surfaceScene) and the next draw
+// ESM importers that hold the binding (e.g. the starfarer editor) and the next draw
 // pick up the new look without a reload. Lets one running app render several
 // starfarers — each with their own appearance — by swapping between draws.
 export function setPalette(p) {

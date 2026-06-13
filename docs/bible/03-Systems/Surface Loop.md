@@ -6,9 +6,15 @@ named CANON in the synopsis: _"stranded on a dead world, scavenge a way to the
 stars."_ Pairs with [[Surface Survival]] (the exposure pressure this loop runs
 against) and feeds [[Ships]] / [[Starfarers]].
 
-**Mostly not built** — the surface scene exists (side-on walk line, terrain,
-combat, a pickup system) but the loop below — mining, loot-to-extract, interiors
-— is the spec to build. Building blocks that already exist are flagged.
+> **Under revision (2026-06-13):** this loop was designed for an ON-FOOT surface.
+> That scene (`surfaceScene.js`) has since been **DELETED**; the surface is now the
+> **morph traversal** (drive / mech / fly — see [[Surface Integration Arc]]). The
+> intent below (scavenge → survive exposure → extract) is kept for reference, but how
+> it re-grounds on the morph is open — treat the on-foot specifics (walk line,
+> doorway-pan interiors) as historical, not current.
+
+**Mostly not built** — the loop below — mining, loot-to-extract, interiors — is the
+spec to build, now against the morph surface rather than the deleted on-foot scene.
 
 ---
 
@@ -86,10 +92,10 @@ band test as planets, a contained first world to learn on.
 
 ## What already exists in code (build ON this)
 
-- **Side-on walk line + terrain** — `surfaceScene.js` (the ground-combat scene):
-  horizontal `FLOOR_Y` movement, foreground formations / canyon walls, far/near
-  parallax depth layers. A code comment at the rocky surface already notes
-  _"(future: caves, settlements)"_ — interiors were anticipated.
+- **Side-on walk line + terrain** — was `surfaceScene.js` (the on-foot ground-combat
+  scene), **DELETED 2026-06-13**. The current surface is the morph traversal
+  (`prototypes/surface-view.html` + `rover.js`): procedural planetary terrain the
+  buggy / mech drives. Surface-loop building blocks re-home onto it.
 - **A pickup system** — `pickups[]` with `dropPickup`, collect-on-walkover at
   `PICKUP_RADIUS` (currently `hp`/`ammo` dropped by killed enemies). This is the
   seed of loot/material collection — extend it from combat-drops to placed

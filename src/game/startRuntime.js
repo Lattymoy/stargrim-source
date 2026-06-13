@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
 // startRuntime — the single entry that boots the raw-canvas runtime
-// with all gameplay scenes registered (map / flight / surface).
+// with all gameplay scenes registered (map / flight).
 //
 // One source of truth so both the standalone host (prototypes/shell.html)
 // and the live Phaser Title -> runtime handoff (src/main.js) start the
@@ -15,14 +15,10 @@ import { createGameState } from './gameState.js';
 import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
 // The in-system view is FlightScene — the ORIGINAL forward-perspective scene
-// (Vessel Integration, final: 2026-06-12). Only two changes from the original:
-// (1) the 2D ship sprite is replaced by the 3D mothership (renderVesselInto),
-// (2) the camera can orbit around the vessel (drag) + zoom, independent of the
-// vessel's own heading. Auto-navigation (select on the schematic → seamless
-// traverse + orbit-lock) is the original autopilot. SystemScene + the top-down
-// VesselScene experiments are retired (kept in-tree).
+// (Vessel Integration, final 2026-06-12): the 2D ship sprite replaced by the 3D
+// mothership (renderVesselInto), with an orbit + zoom camera around the vessel.
+// SystemScene + the top-down VesselScene experiments are retired (kept in-tree).
 import { FlightScene } from '../space/flightScene.js';
-import { SurfaceScene } from '../space/surfaceScene.js';
 import { SchematicScene } from '../space/map/schematicScene.js';
 
 /**
@@ -37,8 +33,9 @@ export function startRuntime(canvas, opts = {}) {
   const runtime = new Runtime(canvas, game);
   runtime.register(new StargazeScene());
   runtime.register(new MapScene());
-  runtime.register(new FlightScene()); // key 'flight' — original view + 3D vessel
-  runtime.register(new SurfaceScene());
+  runtime.register(new FlightScene()); // key 'flight' — the live vessel view
+  // NOTE: the 'surface' scene is unregistered — the on-foot surface was deleted;
+  // the morph traversal surface (this arc) re-registers it. LAND no-ops until then.
   runtime.register(new SchematicScene());
   runtime.goto(opts.start || 'map');
   runtime.start();

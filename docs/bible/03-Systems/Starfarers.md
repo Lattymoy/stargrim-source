@@ -19,7 +19,9 @@ deterministic from the seed) — deliberately NOT on the record yet. Deferred
 (touch later): appearance promoted onto the record, stat→system wiring,
 recruitment, equipment.
 
-> **KNOWN GAP — appearance is not persisted (logged 2026-06-02).** The chosen
+> **KNOWN GAP — appearance is not persisted (logged 2026-06-02; partly superseded
+> 2026-06-13 — the on-foot `surfaceScene` that consumed the look was DELETED, so how
+> the starfarer appearance surfaces on the morph traversal is now TBD).** The chosen
 > starfarer's look exists only in the rig's live palette: StargazeScene calls
 > `setPalette(appearanceFor(chosen))` once on pick, and `surfaceScene` reads that
 > live palette for the player. It is NOT stored on `game.crew`, so a page reload
