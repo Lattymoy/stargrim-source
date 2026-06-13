@@ -60,3 +60,14 @@ rover to interact with / be in the water. Replaced by buoyancy: it floats SUBMER
 draft, hard-clipped at the waterline, with drag + spray + wake rings. All three live in
 `surface-view.html`; commits `44b8494` (the global swell + surface-ride, both superseded)
 and `85c0caf` (the replacements).
+
+
+## The Blight Editor + Arena prototype (deleted 2026-06-12, Mac's call)
+
+`prototypes/blight.js` + `prototypes/blight-editor.html`: the parametric enemy workbench
+(ten part families, nine telegraphed attacks, tiers, species slots, the combat arena).
+Deleted completely at Mac's direction. LASTING YIELD: the shared combat law -- the
+extraction of surface-view's combat constants/formulas into `src/space/combatCore.js`
+(holdsString, turnToward, stepInAdvance, applyHit, spawnBolt, updateBolts, the hitstop
+table) with 19 contract tests -- survives as live surface-view infrastructure. The Blight
+as a FACTION name/identity is not decided here; see [[The Blight]].

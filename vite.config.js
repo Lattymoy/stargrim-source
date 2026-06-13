@@ -16,7 +16,6 @@ export default defineConfig({
         walkCycleStudio: resolve(__dirname, 'prototypes/walk-cycle-studio.html'),
         movementPrototype: resolve(__dirname, 'prototypes/movement-prototype.html'),
         morpherEditor: resolve(__dirname, 'prototypes/morpher-editor.html'),
-        blightEditor: resolve(__dirname, 'prototypes/blight-editor.html'),
         combatPrototype: resolve(__dirname, 'prototypes/combat-prototype.html'),
         arenaPrototype: resolve(__dirname, 'prototypes/arena.html'),
         inventoryPrototype: resolve(__dirname, 'prototypes/inventory-prototype.html'),
