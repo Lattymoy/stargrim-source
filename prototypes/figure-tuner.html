@@ -136,6 +136,8 @@
       <button id="sitBtn">SIT: OFF</button>
       <button id="layBtn">LAY: OFF</button>
       <button id="shootBtn">SHOOT: OFF</button>
+      <button id="kdBtn">KNOCKDOWN: OFF</button>
+      <button id="deadBtn">DEAD: OFF</button>
       <button id="frontBtn">SNAP FRONT</button>
     </div>
     <script type="module">
@@ -194,6 +196,8 @@
         sit: false,
         lay: false,
         shoot: false,
+        knockdown: false,
+        dead: false,
         phase: 0,
         pix: 5,
       };
@@ -208,6 +212,8 @@
           sit: st.sit ? 1 : 0,
           lay: st.lay ? 1 : 0,
           shoot: st.shoot ? 1 : 0,
+          knockdown: st.knockdown ? 1 : 0,
+          dead: st.dead ? 1 : 0,
           phase: st.phase,
           t: (performance.now() - t0) / 1000,
         });
@@ -348,7 +354,9 @@
           st.cooking ||
           st.sit ||
           st.lay ||
-          st.shoot
+          st.shoot ||
+          st.knockdown ||
+          st.dead
         )
           animRAF = requestAnimationFrame(animLoop);
         else {
@@ -366,7 +374,9 @@
             st.cooking ||
             st.sit ||
             st.lay ||
-            st.shoot)
+            st.shoot ||
+            st.knockdown ||
+            st.dead)
         )
           animLoop();
       }
@@ -407,6 +417,8 @@
         ['sit', 'sitBtn', 'SIT'],
         ['lay', 'layBtn', 'LAY'],
         ['shoot', 'shootBtn', 'SHOOT'],
+        ['knockdown', 'kdBtn', 'KNOCKDOWN'],
+        ['dead', 'deadBtn', 'DEAD'],
       ];
       function setMotion(key) {
         st[key] = !st[key];
@@ -424,6 +436,8 @@
       $('sitBtn').onclick = () => setMotion('sit');
       $('layBtn').onclick = () => setMotion('lay');
       $('shootBtn').onclick = () => setMotion('shoot');
+      $('kdBtn').onclick = () => setMotion('knockdown');
+      $('deadBtn').onclick = () => setMotion('dead');
       $('frontBtn').onclick = () => {
         st.heading = 0;
         draw();

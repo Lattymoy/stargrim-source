@@ -262,9 +262,16 @@ export function buildFigure(P, opt = {}) {
   // rifle + arms jerk back and the muzzle climbs (recoil), then settle. Zero
   // by default. The recoil drives the rifle through the hands (the rule).
   const shoot = Math.max(0, Math.min(1, opt.shoot || 0));
+  // KNOCKDOWN / DEAD (0..1): downed states. Both tip the figure to the ground
+  // (shared with LAY) with collapsed limb poses -- knockdown = just-floored
+  // (limbs flung, a knee up), dead = limp sprawl. `life` stills the idle when
+  // downed. Zero by default.
+  const kd = Math.max(0, Math.min(1, opt.knockdown || 0));
+  const dd = Math.max(0, Math.min(1, opt.dead || 0));
+  const life = 1 - Math.max(kd, dd);
   const firePh = idT * 6.5; // ~6-7 shots/sec
   const kick = Math.exp(-(firePh - Math.floor(firePh)) * 7) * shoot; // sharp recoil spike per shot
-  const breath = Math.sin(idT * 1.6) * 0.12 * rdy; // gentle idle life
+  const breath = Math.sin(idT * 1.6) * 0.12 * rdy * life; // gentle idle life (off when downed)
   const sinp = Math.sin(ph);
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
   const bob =
@@ -284,13 +291,19 @@ export function buildFigure(P, opt = {}) {
     Math.sin(idT * 6.3) * 0.26 * str +
     0.12 * fix; // turn slightly toward the work
   const headYaw =
-    -sinp * 0.04 * mov + Math.sin(idT * 0.5) * 0.06 * rdy + Math.sin(idT * 5.7) * 0.16 * str;
+    -sinp * 0.04 * mov +
+    Math.sin(idT * 0.5) * 0.06 * rdy * life +
+    Math.sin(idT * 5.7) * 0.16 * str +
+    0.6 * dd +
+    0.25 * kd; // head lolls to the side when downed
   const headNod =
     Math.sin(ph * 2 + 0.7) * 0.13 * mov +
     Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
     0.85 * fix -
     0.5 * cook -
-    0.3 * shoot; // dip to the work/pot/sights
+    0.3 * shoot -
+    0.4 * dd +
+    0.2 * kd; // dip to the work/pot/sights; lolls when downed
   const ub = bob; // upper-body vertical offset
 
   // ── LEGS: rectified gait, IK knees. ──
@@ -329,6 +342,29 @@ export function buildFigure(P, opt = {}) {
         footD[0] + (fx - footD[0]) * sit,
         footD[1] + (fy - footD[1]) * sit,
         footD[2] + (fz - footD[2]) * sit,
+      ];
+    }
+    if (dd > 0) {
+      // limp: legs splay apart, nearly straight forward
+      const fx = s * legX * 1.7,
+        fy = 4.6,
+        fz = z(0.8);
+      footD = [
+        footD[0] + (fx - footD[0]) * dd,
+        footD[1] + (fy - footD[1]) * dd,
+        footD[2] + (fz - footD[2]) * dd,
+      ];
+    }
+    if (kd > 0) {
+      // right leg knee up (foot tucked in/up), left leg flung out straighter
+      const up = gi === 0;
+      const fx = s * legX * (up ? 1.0 : 1.5),
+        fy = up ? 2.4 : 4.4,
+        fz = up ? z(3.6) : z(0.8);
+      footD = [
+        footD[0] + (fx - footD[0]) * kd,
+        footD[1] + (fy - footD[1]) * kd,
+        footD[2] + (fz - footD[2]) * kd,
       ];
     }
     const knee = ikYZ(hipD, footD, l1, l2, +1); // knee bends forward
@@ -442,6 +478,8 @@ export function buildFigure(P, opt = {}) {
       const target = 1.57 + 0.1 * kick; // aim level forward; muzzle climbs on recoil
       theta = theta + (target - theta) * shoot;
     }
+    if (dd > 0) theta = theta + ((s < 0 ? 0.7 : -0.55) - theta) * dd; // limp: one arm fwd, one back
+    if (kd > 0) theta = theta + ((s < 0 ? 1.95 : 2.15) - theta) * kd; // flung up overhead
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
@@ -462,6 +500,8 @@ export function buildFigure(P, opt = {}) {
       const xT = toolArm ? 0.4 : -0.05;
       hx = hx + (xT - hx) * shoot;
     }
+    if (dd > 0) hx = hx + (s * 2.7 - hx) * dd; // arms loose, out from the body
+    if (kd > 0) hx = hx + (s * 2.3 - hx) * kd; // flung out
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,
@@ -616,8 +656,13 @@ export function buildFigure(P, opt = {}) {
   // ground (rotate every face about the depth axis), then drop it so its
   // lowest point rests on the floor. It lies across the view, still facing
   // out. ──
-  if (lay > 0) {
-    const a = lay * 1.52; // ~87deg over
+  // ── DOWNED: LAY / KNOCKDOWN / DEAD all tip the figure onto the ground.
+  // Build upright, then rotate the whole face list about the depth axis,
+  // recenter and rest it on the floor. The limb pose (set above) is what makes
+  // each read different. ──
+  const downAmt = Math.max(lay, kd, dd);
+  if (downAmt > 0) {
+    const a = downAmt * 1.52; // ~87deg over
     const ca = Math.cos(a),
       sa = Math.sin(a);
     // points are shared across faces -- collect uniques so each is rotated /
