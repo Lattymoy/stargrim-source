@@ -104,16 +104,37 @@
         const crownFromTop = (N - 3 - FIGURE_H * TILT_ST * rsc) * PIX;
         return { b, N, crownFromTop };
       }
-      // draw the worker hanging from its HEAD at (hx, hy), swaying by `sway`
-      // (a 2D rotation about the head -> the body swings below like a pendulum)
-      function drawWorker(hx, hy, t, sway) {
+      // draw the worker hanging from its HEAD at (hx, hy). Instead of rotating
+      // the whole sprite as one rigid plank, slice it into horizontal bands and
+      // shear each one sideways by a sway value that GROWS toward the feet and
+      // LAGS in time down the body -> the head leads, the torso curves, the
+      // feet trail. Reads as a loose body being swung, not a board.
+      const swayHist = [];
+      function drawWorker(hx, hy, t) {
         const { b, N, crownFromTop } = sprite(t);
-        ctx.save();
-        ctx.translate(hx, hy);
-        ctx.rotate(sway);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(b, 0, 0, N, N, -(N * PIX) / 2, -crownFromTop, N * PIX, N * PIX);
-        ctx.restore();
+        const figPx = FIGURE_H * TILT_ST * (SS / PIX) * PIX; // crown->feet, screen px
+        const STRIP = 2; // source rows per band
+        const AMP = 300 * dpr; // how far the feet can whip
+        const LAG = 16; // frames of delay accumulated head->feet
+        const crownRowBuf = crownFromTop / PIX;
+        for (let sy = 0; sy < N; sy += STRIP) {
+          const depth = Math.max(0, ((sy - crownRowBuf) * PIX) / figPx); // 0 head .. 1 feet
+          const li = swayHist.length - 1 - Math.round(depth * LAG);
+          const ang = swayHist[Math.max(0, li)] || 0;
+          const shift = ang * Math.pow(depth, 1.5) * AMP; // ease-in: top leads, body follows
+          ctx.drawImage(
+            b,
+            0,
+            sy,
+            N,
+            STRIP,
+            hx - (N * PIX) / 2 + shift,
+            hy - crownFromTop + sy * PIX,
+            N * PIX,
+            STRIP * PIX,
+          );
+        }
       }
 
       // ── stations ──
@@ -163,17 +184,20 @@
           ty = h.y;
           hover = -1;
         }
-        const k = worker.held ? 0.45 : 0.25;
+        const k = worker.held ? 0.32 : 0.25; // trailing carry -> the body swings
         const nx = worker.x + (tx - worker.x) * k;
         const ny = worker.y + (ty - worker.y) * k;
         const vx = nx - worker.x;
         worker.x = nx;
         worker.y = ny;
-        // SWAY: a damped spring lean driven by carry velocity. The body swings
-        // below the head, overshoots, settles upright. NOT a flop.
-        const swayTarget = worker.held ? Math.max(-0.45, Math.min(0.45, -vx * 0.014)) : 0;
-        worker.swayV += (swayTarget - worker.sway) * 0.32 - worker.swayV * 0.45;
+        // SWAY: a LOOSE damped spring driven by carry velocity, plus a little
+        // perpetual life so it never freezes stiff. Big overshoot, slow settle.
+        const idle = worker.held ? Math.sin(worker.t * 5.0) * 0.05 : 0;
+        const swayTarget = worker.held ? Math.max(-0.85, Math.min(0.85, -vx * 0.03)) + idle : 0;
+        worker.swayV += (swayTarget - worker.sway) * 0.1 - worker.swayV * 0.16; // very loose
         worker.sway += worker.swayV;
+        swayHist.push(worker.sway);
+        if (swayHist.length > 48) swayHist.shift();
       }
 
       function draw() {
@@ -211,7 +235,7 @@
         ctx.ellipse(shX, shY, 34 * dpr * sh, 9 * dpr * sh, 0, 0, 7);
         ctx.fill();
 
-        drawWorker(worker.x, worker.y, worker.t, worker.sway);
+        drawWorker(worker.x, worker.y, worker.t);
       }
 
       function roundRect(x, y, w, h, r) {
