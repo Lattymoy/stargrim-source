@@ -317,7 +317,7 @@ export function buildFigure(P, opt = {}) {
     -0.45 * guard -
     0.32 * hit -
     0.15 * punch * pnExt - // melee crouch / wince / drop into the strike
-    0.5 * dragging - // crouch low to haul
+    0.3 * dragging - // slight knee bend while bent over
     2.6 * buckle; // knees give out mid-collapse
   const sway =
     sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy + Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
@@ -728,12 +728,32 @@ export function buildFigure(P, opt = {}) {
     P.helm,
   ); // brim
 
-  // ── LAY DOWN: the figure is built upright; tip the WHOLE thing onto the
-  // ground (rotate every face about the depth axis), then drop it so its
-  // lowest point rests on the floor. It lies across the view, still facing
-  // out. ──
+  // ── DRAGGING: pitch the rescuer forward about the feet so it hunches over
+  // the body it is hauling (the rig has no waist bend, so the whole figure
+  // leans). Points are shared, so transform uniques once. ──
+  if (dragging > 0.02) {
+    const b = dragging * 0.62; // ~36deg forward lean
+    const cb = Math.cos(b),
+      sb = Math.sin(b);
+    const pts = new Set();
+    for (const f of faces) for (const p of f.p) pts.add(p);
+    let minZ = Infinity;
+    for (const p of pts) {
+      const ny = p[1] * cb + p[2] * sb, // top tips toward +y (the way it faces)
+        nz = -p[1] * sb + p[2] * cb;
+      p[1] = ny;
+      p[2] = nz;
+      if (nz < minZ) minZ = nz;
+    }
+    for (const p of pts) p[2] -= minZ; // keep the feet on the floor
+    for (const f of faces) {
+      const n = f.n;
+      f.n = [n[0], n[1] * cb + n[2] * sb, -n[1] * sb + n[2] * cb];
+    }
+  }
+
   // ── DOWNED / DRAGGED: LAY / KNOCKDOWN / DEAD tip the figure flat; DRAGGED
-  // reclines it partway (hauled off the ground). Build upright, then rotate the
+  // also lies flat (hauled along the ground). Build upright, then rotate the
   // whole face list about the depth axis, recenter and rest it on the floor.
   // The limb pose (set above) is what makes each read different. ──
   const tipAng = Math.max(lay, kd, dd, dragged) * 1.52; // all lie flat on the ground
