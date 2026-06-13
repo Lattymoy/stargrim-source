@@ -13,12 +13,15 @@ are deferred (a gas giant is a flight dive; stations dock).
 
 ## Context — verified state at arc open
 
-- **Live flight scene:** `src/space/systemScene.js` (key `'flight'`) — the 3D
-  vessel orbiting a body on the flat orbital plane (`renderVesselInto`), a nav
-  state machine (orbit ⇄ seamless flight), WARP → map. It has **no LAND action
-  yet** (only WARP). The earlier flight iterations are retired + unregistered,
-  kept in-tree: `vesselScene.js` (take 1, top-down orbital map) and
-  `flightScene.js` (take 2, chase-cam). `systemScene.js` is take 3.
+- **Live flight scene:** `src/space/flightScene.js` (key `'flight'`) — the
+  Vessel-Integration vessel view (final 2026-06-13): the original
+  forward-perspective scene with the authored 3D **mothership** (`renderVesselInto`)
+  and a free orbit camera, always circling a body, WARP → map. It **already has a
+  LAND action** — `landAction()` → `requestTransition({ to: 'surface' })` + a LAND
+  button — which currently no-ops (the runtime guards the unregistered `'surface'`
+  key) until the morph surface mounts. The earlier flight iterations are retired +
+  unregistered, kept in-tree: `vesselScene.js` (take 1, top-down orbital map) and
+  the `systemScene.js` 3D-orbit experiment.
 - **The surface** is the morph/rover **traversal** (`prototypes/surface-view.html`
   + `rover.js`): the buggy/mech driving procedural planetary terrain, with
   per-world detailing and a 58-variant biome COLOUR system. It is
@@ -64,10 +67,12 @@ and the surface (on the ground) show the **same** palette for the **same** body.
    reusing `rover.js` + `biomePalettes`, following the Shell-Arc prototype→Scene
    pattern (runtime owns canvas / loop / input; the scene owns transient state and
    rebuilds seed-derived state from `game.location` in `enter()`).
-3. **Wire LAND:** add the LAND action to `systemScene.js` (shown when orbiting a
-   landable body) → `requestTransition({ to: 'surface', location: { systemSeed,
-   bodyId }, effect })`; the surface resolves the body → biome → `bodyVariant` →
-   matching palette. TAKE OFF returns to orbit.
+3. **LAND** already exists in the live `flightScene.js` (`landAction()` →
+   `requestTransition({ to: 'surface', location })` + a LAND button), today no-op'd
+   by the runtime guard. Once the morph surface registers `'surface'` (step 2) LAND
+   reaches it; the work here is to confirm the carry of
+   `location: { systemSeed, bodyId }` and that the surface resolves body → biome →
+   `bodyVariant` → matching palette, plus a TAKE OFF return to orbit.
 4. **Close-out:** verify the full orbit → LAND → surface → TAKE OFF loop; the
    guard from the deletion stops mattering once `'surface'` is registered.
 
