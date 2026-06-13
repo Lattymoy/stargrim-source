@@ -208,7 +208,6 @@ export class FlightScene extends Scene {
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's fixed on-screen orientation (a flattering 3/4). The world
     // camera rotates around it via viewYaw; the ship itself does not spin.
-    const SHIP_HERO_HEADING = Math.PI * 0.5;
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
     let vbuf = null,
       vbctx = null,
@@ -1595,7 +1594,12 @@ export class FlightScene extends Scene {
             // different sides — the 3D turn-around — from a flattering hero
             // base. Its FLIGHT heading (S.angle) is deliberately excluded, so
             // it doesn't spin on its own while travelling/orbiting.
-            headingRad: SHIP_HERO_HEADING + viewYaw,
+            // The hull faces its eased nav heading: the orbital tangent
+            // (sideways) when orbiting, the travel direction (nose-forward)
+            // when flying. S.angle eases in both, so transitions never snap.
+            // + viewYaw so the ship rotates WITH the world when you drag the
+            // camera (stays fixed relative to its surroundings — decoupled).
+            headingRad: S.angle + viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
@@ -1750,16 +1754,22 @@ export class FlightScene extends Scene {
         y: o.worldY,
       }));
 
-      // ── Orbit mode — follow the body at the captured offset, face it (starfire) ──
+      // ── Orbit mode — follow the body; ease the hull to its orbital TANGENT
+      // so it sits sideways (broadside) to the body, like a ship circling.
+      // The 0.06 ease means the swing from nose-forward (arrival) to sideways
+      // is gradual, never abrupt. ──
       if (orbiting && orbitTargetId) {
         const orbitObj = worldObjects.find((o) => o.id === orbitTargetId);
         if (orbitObj) {
           S.worldX = orbitObj.x + orbitOffX;
           S.worldY = orbitObj.y + orbitOffY;
-          S.targetAngle = Math.atan2(orbitObj.y - S.worldY, orbitObj.x - S.worldX);
-          // ease the heading onto the body (matches starfire's 0.06 angle chase)
+          // tangent to the orbit; +PI/2 again lands the hull's long axis
+          // broadside to the view so the ship RESTS showing its side profile
+          // (the stern-on default read wrong). Camera drag still orbits freely.
+          const toBody = Math.atan2(orbitObj.y - S.worldY, orbitObj.x - S.worldX);
+          S.targetAngle = toBody + Math.PI;
           const d = ((S.targetAngle - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-          S.angle += d * 0.06;
+          S.angle += d * 0.06; // smooth swing to sideways
           S.speed = 0;
           S.speedState = 0;
           S.turnRate = 0;
