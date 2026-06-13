@@ -779,7 +779,16 @@ export function generateMorphSpec(seed, opts = {}) {
     const dm = Math.min(1, Math.abs(V - 0.5) * 2.2);
     let bodySat = 0.035 + Math.pow(dm, 1.6) * 0.11;
     if (chance(r2, 0.15)) bodySat = 0.36 + r2() * 0.22; // the rich tail
-    const hull = hsl(pp.hue, bodySat, V);
+    let hull = hsl(pp.hue, bodySat, V);
+    if (irid) {
+      // IRIDESCENT (the EXOTIC lean, rewired onto the continuum): the hull
+      // splits into a two-tone SHEEN -- a second tone at an accent-family
+      // hue, same value neighborhood, blended in. On light hulls it reads
+      // as a tinted pearl gloss; on darks, an oil-slick. This is the tier
+      // signature the continuum had silently overwritten.
+      const sheen = hsl(pp.accentH + 36, Math.min(0.55, bodySat + 0.3), Math.min(0.92, V + 0.06));
+      hull = mixc(hull, sheen, 0.38);
+    }
     const accent = hsl(pp.accentH, 0.78 + r2() * 0.14, V > 0.55 ? 0.5 : 0.58);
     const trim = V > 0.5 ? hsl(pp.trimH, 0.42, 0.2) : hsl(pp.trimH, 0.3, 0.46);
     P.hullT = hull;
