@@ -37,7 +37,6 @@ export default defineConfig({
         galaxyOverworld: resolve(__dirname, 'prototypes/galaxy-overworld.html'),
         vesselEditor: resolve(__dirname, 'prototypes/vessel-editor.html'),
         figureTuner: resolve(__dirname, 'prototypes/figure-tuner.html'),
-        ragdollPlayground: resolve(__dirname, 'prototypes/ragdoll-playground.html'),
         vessel: resolve(__dirname, 'prototypes/vessel.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),
