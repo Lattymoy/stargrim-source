@@ -1,4 +1,13 @@
 // ─────────────────────────────────────────────────────────────
+// ⚠️ RETIRED (Vessel Integration take 1, 2026-06-12). NOT imported,
+// NOT registered. The live in-system scene is FlightScene
+// (src/space/flightScene.js) — the original first-person perspective
+// with free flight stripped (auto-navigate + auto-orbit). This
+// top-down orbital-map scene was take 1; Mac's vision (Quasimorph ref)
+// was the flight perspective, not a new top-down view. Kept in-tree as
+// the pivot record + because the approach (and its transit.js core) may
+// be reusable. See [[Vessel Integration Arc]] → the PIVOT box.
+// ─────────────────────────────────────────────────────────────
 // VesselScene — the system tier of Pillar 2 made flesh: LOCKED
 // traversal, never free-form. The authored mothership
 // (src/vessel/vessel.js) is the player object inside a solar system.

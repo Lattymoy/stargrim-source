@@ -1,10 +1,27 @@
 # Vessel Integration Arc
 
-**Status:** STEPS 1-5 SHIPPED + AUDITED (2026-06-12). LAND (vessel→surface descent) deferred at Mac's call. The authored mothership
+**Status:** SHIPPED + AUDITED (2026-06-12), via a mid-arc PIVOT (take 1 → take 2 — see the box below). LAND (vessel→surface descent) deferred at Mac's call. The authored mothership
 (`src/vessel/vessel.js`, extracted from the vessel editor) becomes **the player
 object inside a solar system**, replacing the pixel-sprite free-flight layer.
 This is the system tier of Pillar 2 made flesh: _locked traversal, never
 free-form_.
+
+> **PIVOT (2026-06-12): take 1 → take 2.** Take 1 built a NEW top-down
+> orbital-map scene (`vesselScene.js`) — the vessel circling the star on a
+> 2D orrery, tap-to-select, the pure `transit.js` core driving an authored
+> ORBIT→TRANSIT→ORBIT curve. Shipped + audited. But Mac's vision (Quasimorph
+> as reference) was the **original first-person FlightScene perspective** with
+> free flight _removed_, not a new top-down view. Take 2 reverted to
+> FlightScene as the base: re-booted it under `flight`, stripped the joystick
+>
+> - throttle, made the existing autopilot the ONLY pilot (it now drives
+>   throttle + auto-orbits on arrival), wired the schematic's TRAVEL to carry
+>   the selected body, and swapped the placeholder ship for the authored
+>   mothership (`renderVesselInto`). **`vesselScene.js` + `transit.js` are
+>   retired** (kept in-tree, unimported; transit.js is a clean reusable core).
+>   The sections below marked _(take 1)_ describe the retired orbital-map scene
+>   and are kept as history; **the live scene is FlightScene** — see _As built
+>   (take 2)_.
 
 ## The directive (canon, Mac 2026-06-12)
 
@@ -35,7 +52,7 @@ free-form_.
 - LAND keeps the shipped contract: `{to:'surface', location, effect:'fade'}`
   with the body carried in the location (gameState `enterBody` helpers).
 
-## The scene (src/vessel/vesselScene.js)
+## The scene _(take 1 — RETIRED)_ (src/space/vesselScene.js)
 
 - **enter:** build the system from the location's seed (`systemGenerator`),
   anchor the vessel **in orbit of the star**, camera at the framing default.
@@ -49,7 +66,7 @@ free-form_.
 - **transitions:** LAND (orbiting a landable body) → surface; WARP → map with
   the galaxy-expand.
 
-## The transit state machine (src/vessel/transit.js — pure, harnessed)
+## The transit state machine _(take 1 — RETIRED, kept reusable)_ (src/vessel/transit.js)
 
 `ORBIT(anchor) → DEPART(burn ramps) → CRUISE(eased path, plume sustained) →
 ARRIVE(brake flip, burn falls) → ORBIT(target)`. Position is an authored
@@ -68,7 +85,47 @@ envelope correct per phase, re-selection mid-transit re-targets cleanly.
 4. ✅ `VesselScene` + registration swap (`flight` key; FlightScene unbooted, preserved).
 5. ✅ Full driven audit + Dashboard entry + gallery. (LAND→surface deferred.)
 
-## As built (steps 4-5, 2026-06-12)
+## As built (take 2 — LIVE, 2026-06-12)
+
+The live in-system scene is **`src/space/flightScene.js`** — the original
+Starfire forward-perspective flight view, free flight stripped:
+
+- **The view is unchanged:** the immersive rear-3/4 cockpit perspective, real
+  celestial sprites, parallax sky, the locked-target HUD. Stargates were
+  already removed from generation (take-1 step 2 stands; 0 across 200 seeds).
+- **Free flight stripped:** the joystick (steer/strafe) and swipe (throttle)
+  input paths are disabled in `pointerDownLogic` — `joy`/`swipe` never arm, so
+  their per-frame guards fall inert. The map-overlay drag is preserved.
+- **Auto-only nav:** the schematic's TRAVEL carries the selected body
+  (`withBody`); on spawn, a handed-in `location.bodyId` locks the target and
+  arms the autopilot. The autopilot is now the ONLY pilot — it drives throttle
+  (PULSE/CRUISE toward the mark, easing near the ring) and **auto-enters orbit
+  on arrival** (it used to only steer + disarm, leaving throttle manual).
+- **The mothership flies it:** `renderVesselInto` renders the authored vessel
+  (its own z-buffer) into a reused full-screen buffer, centred at the ship
+  anchor, banked about it by the turn tilt, boosters burning with thrust;
+  `applyVesselPaint(seed)` gives a deterministic per-system livery. Rear 3/4
+  in free flight, side-on in orbit. The old procedural-ship draw is preserved
+  as `drawProceduralShip` (combat layer / reference; no longer the player
+  craft).
+- **WARP** → map (the gate's old role). LAND deferred.
+
+**Audit (take 2, driven real runtime):** auto-flight confirmed — HUD shows
+PULSE + `TGT <body> AHEAD` with distance closing, the mothership renders
+correctly (bridge/hull detail, four-thruster cluster lit by its burn), ~42fps,
+zero errors. test:fast green except the 2 pre-existing inventory-items fails.
+Galleries `public/visual-changes/vessel-integration/` are _(take 1)_ captures
+(orbital map) — superseded; left as the pivot record.
+
+**Open follow-up (logged, not a regression):** autopilot CRUISE pace is
+leisurely — the base flight speed is 1:1 with the original manual view (short
+hops), so cross-system auto-travel wants an autopilot-specific travel boost,
+NOT a base-speed change (that would alter the whole view's feel). A near
+planet still takes ~tens of seconds today.
+
+---
+
+## As built _(take 1 — RETIRED, history)_
 
 `src/space/vesselScene.js` — mounted under the runtime `flight` key. A top-down
 orbital camera (the schematic/map pattern, NOT the retired first-person flight

@@ -32,10 +32,12 @@
   </head>
   <body>
     <script type="module">
-      // Boots the runtime straight into the in-system VesselScene (the 'flight'
-      // key). A real system location (universe → galaxy → system) so the scene
-      // has a system to generate + orbit. This is the landing's "SYSTEM" door
-      // until the full map→schematic→vessel flow is wired from the entry.
+      // Boots the runtime straight into the in-system flight view (the 'flight'
+      // scene — the auto-only FlightScene: the authored mothership flies, and
+      // selecting a body on the schematic auto-navigates + auto-orbits it). A
+      // real system location (universe → galaxy → system) so the scene has a
+      // system to generate + orbit. This is the landing's "SYSTEM" door until
+      // the full map → schematic → flight flow is wired from the entry.
       import { startRuntime } from '../src/game/startRuntime.js';
       import { universeLocation, withGalaxy, withSystem } from '../src/space/map/cosmosSpine.js';
       import { createGameState } from '../src/game/gameState.js';
