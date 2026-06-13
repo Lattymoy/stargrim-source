@@ -7,7 +7,10 @@
 // half-res buffer set — raster + post + plumes + putImageData. The caller
 // owns compositing (background, bodies, blit).
 //   target: { bctx, id, zbuf, BW, BH }
-//   cam: { yawRad, pitchRad, scale, sunAngleDeg, cx, cy }
+//   cam: { yawRad, pitchRad, scale, sunAngleDeg, cx, cy, headingRad? }
+//        headingRad (optional): rotate the MODEL about its vertical to face a
+//        travel direction (the scene flies the ship); omit for the display
+//        turntable (editor) — identity, unchanged.
 
 function mulberry32(seed) {
   return function () {
@@ -738,6 +741,17 @@ export function renderVesselInto(target, cam, tSec, burnT) {
     sp = Math.sin(cam.pitchRad);
   const ct = Math.cos(TILT),
     stilt = Math.sin(TILT);
+  // Optional HEADING: a true rotation of the model about its OWN vertical
+  // axis (Z) BEFORE the view transform, so the ship turns rigidly in 3D to
+  // face a travel direction (the scene flies it). Applied identically to
+  // vertices and normals, so lighting + occlusion stay correct. Omitted by
+  // the editor (no headingRad) → identity, byte-for-byte unchanged there.
+  // This is the right fix for "fly the ship": heading turns the MODEL in
+  // world space; yaw/pitch remain the CAMERA. Conflating the two (spinning
+  // the camera-yaw to fake heading) collapsed the long axis — the smear.
+  const hasHeading = cam.headingRad != null && cam.headingRad !== 0;
+  const ch = hasHeading ? Math.cos(cam.headingRad) : 1,
+    sh = hasHeading ? Math.sin(cam.headingRad) : 0;
   const sa = (cam.sunAngleDeg * Math.PI) / 180;
   const sun = [Math.cos(sa) * 0.65, Math.sin(sa) * 0.45, 0.62];
   const sl = Math.hypot(sun[0], sun[1], sun[2]);
@@ -746,8 +760,17 @@ export function renderVesselInto(target, cam, tSec, burnT) {
   sun[2] /= sl;
   const BANDS = 5;
   const rot = (x, y, z) => {
-    const rx = x * cy - y * sy,
-      ry = x * sy + y * cy;
+    // 1) HEADING: yaw the MODEL about its own Z (vertical), turning the nose
+    //    (+Y) toward the travel direction — a rigid in-world turn.
+    let hx = x,
+      hy = y;
+    if (hasHeading) {
+      hx = x * ch - y * sh;
+      hy = x * sh + y * ch;
+    }
+    // 2) CAMERA yaw (about Z), then 3) CAMERA pitch (about X).
+    const rx = hx * cy - hy * sy,
+      ry = hx * sy + hy * cy;
     const ry2 = ry * cp - z * sp,
       rz2 = ry * sp + z * cp;
     return [rx, ry2, rz2];

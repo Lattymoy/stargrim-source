@@ -414,28 +414,21 @@ export class SystemScene extends Scene {
     if (!pose || !this._ensureVesselBuf(W, H)) return;
     this._vid.data.fill(0);
     this._vzbuf.fill(0);
-    // The vessel's model +Y is the nose; its `yaw` spins it about its own
-    // vertical. Feeding the raw plane-heading there spun it flat (side-on) as
-    // it drifted. Instead we hold a steady HERO 3/4 (so the detailed model
-    // always reads) and let heading only BANK it a little — the nose tips
-    // toward travel without the hull ever going edge-on. The camera yaw adds
-    // in so the ship turns WITH the view when you rotate.
-    const headRel = pose.heading - this._cam.yaw; // travel dir relative to view
-    const HERO = -0.6; // the standing 3/4 presentation angle (radians)
-    const bank = Math.sin(headRel) * 0.5; // ±~0.5 rad lean toward travel
-    const yaw = HERO + bank + this._cam.yaw * 0.15;
-    // a touch of pitch so we look slightly DOWN onto the deck (3/4 from above),
-    // leaning a bit more into the turn for a banked feel
-    const pitch = 0.22 + Math.cos(headRel) * 0.05;
+    // The ship turns in 3D via headingRad (a rigid model yaw about its own
+    // vertical), so it can face any travel direction WITHOUT the smear the
+    // old camera-yaw fake caused. The CAMERA presentation stays fixed + clean
+    // (a gentle hero pitch), only spun by the view rotation. heading = the
+    // plane travel direction relative to the camera yaw, so the nose points
+    // where it flies and turns WITH the view.
+    const heading = pose.heading - this._cam.yaw + Math.PI / 2; // +Y nose → travel
     const vesselScale = 0.46 * (0.9 + 0.1 * (this._cam.zoom / this._cam.fit));
-    // lift the vessel a little off its plane point so it floats clear of the
-    // body it orbits rather than intersecting the sprite
     const lift = 16 * this._cam.zoom;
     renderVesselInto(
       { bctx: this._vbctx, id: this._vid, zbuf: this._vzbuf, BW: W, BH: H },
       {
-        yawRad: yaw,
-        pitchRad: pitch,
+        headingRad: heading,
+        yawRad: 0, // camera yaw stays neutral; heading owns the ship's facing
+        pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
         scale: vesselScale,
         sunAngleDeg: this._cam.sunDeg,
         cx: sx,
