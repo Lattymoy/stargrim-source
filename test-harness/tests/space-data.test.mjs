@@ -94,7 +94,6 @@ function makeFixture() {
       dockRadius: 16,
     },
     asteroidBelt: { orbitRadius: 300, width: 12, density: 20, seed: 555 },
-    stargate: { id: 'gate', name: 'Gate', x: 0, y: 750, size: 90, collisionRadius: 26 },
   };
 }
 
@@ -106,8 +105,14 @@ function makeFixture() {
   const seqA = [a(), a(), a(), a()];
   const seqB = [b(), b(), b(), b()];
   const seqC = [c(), c(), c(), c()];
-  ok('rng: same seed -> identical sequence', seqA.every((v, i) => v === seqB[i]));
-  ok('rng: different seed -> different sequence', seqA.some((v, i) => v !== seqC[i]));
+  ok(
+    'rng: same seed -> identical sequence',
+    seqA.every((v, i) => v === seqB[i]),
+  );
+  ok(
+    'rng: different seed -> different sequence',
+    seqA.some((v, i) => v !== seqC[i]),
+  );
   ok(
     'rng: outputs in [0,1)',
     seqA.every((v) => v >= 0 && v < 1),
@@ -115,14 +120,17 @@ function makeFixture() {
 }
 
 // ── validateSystem accepts a valid fixture ──
-ok('validate: accepts valid system', (() => {
-  try {
-    validateSystem(makeFixture());
-    return true;
-  } catch {
-    return false;
-  }
-})());
+ok(
+  'validate: accepts valid system',
+  (() => {
+    try {
+      validateSystem(makeFixture());
+      return true;
+    } catch {
+      return false;
+    }
+  })(),
+);
 
 // ── validateSystem rejects each missing / invalid field ──
 throws('validate: rejects missing center', () => {
@@ -180,16 +188,19 @@ throws('validate: rejects negative orbitPeriod', () => {
   s.planets[0].orbitPeriod = -5;
   validateSystem(s);
 });
-ok('validate: orbitOffset = 0 is allowed (finite, not >0)', (() => {
-  try {
-    const s = makeFixture();
-    s.planets[0].orbitOffset = 0;
-    validateSystem(s);
-    return true;
-  } catch {
-    return false;
-  }
-})());
+ok(
+  'validate: orbitOffset = 0 is allowed (finite, not >0)',
+  (() => {
+    try {
+      const s = makeFixture();
+      s.planets[0].orbitOffset = 0;
+      validateSystem(s);
+      return true;
+    } catch {
+      return false;
+    }
+  })(),
+);
 
 // ── computeOrbits geometry + determinism ──
 {
@@ -202,7 +213,6 @@ ok('validate: orbitOffset = 0 is allowed (finite, not >0)', (() => {
   const p1 = at0.find((o) => o.id === 'p1');
   const moon = at0.find((o) => o.id === 'p0_moon');
   const stn = at0.find((o) => o.id === 'stn');
-  const gate = at0.find((o) => o.type === 'stargate');
   const asteroids = at0.filter((o) => o.type === 'asteroid');
 
   ok('orbits: star at center', star && approx(star.worldX, 0) && approx(star.worldY, 0));
@@ -211,20 +221,29 @@ ok('validate: orbitOffset = 0 is allowed (finite, not >0)', (() => {
   // p1 orbitOffset PI/2 -> (0, +orbitRadius)
   ok('orbits: p1 at offset-PI/2 angle', p1 && approx(p1.worldX, 0) && approx(p1.worldY, 400));
   // moon offset 0 relative to p0 -> p0 + (orbitRadius, 0)
-  ok('orbits: moon relative to its planet', moon && approx(moon.worldX, 225) && approx(moon.worldY, 0));
-  // station offset 0 relative to p1 -> p1 + (orbitRadius, 0)
-  ok('orbits: station relative to parent', stn && approx(stn.worldX, 35) && approx(stn.worldY, 400));
-  ok('orbits: stargate fixed position', gate && approx(gate.worldX, 0) && approx(gate.worldY, 750));
-  ok('orbits: asteroid belt density honored', asteroids.length === 20);
   ok(
-    'orbits: deterministic for a fixed clock',
-    JSON.stringify(at0) === JSON.stringify(at0b),
+    'orbits: moon relative to its planet',
+    moon && approx(moon.worldX, 225) && approx(moon.worldY, 0),
   );
+  // station offset 0 relative to p1 -> p1 + (orbitRadius, 0)
+  ok(
+    'orbits: station relative to parent',
+    stn && approx(stn.worldX, 35) && approx(stn.worldY, 400),
+  );
+  ok(
+    'orbits: no stargate emitted (removed, Vessel Integration Arc)',
+    !at0.some((o) => o.type === 'stargate'),
+  );
+  ok('orbits: asteroid belt density honored', asteroids.length === 20);
+  ok('orbits: deterministic for a fixed clock', JSON.stringify(at0) === JSON.stringify(at0b));
 
   // Advancing the clock moves the planets.
   const at500 = computeOrbits(sys, 500);
   const p0b = at500.find((o) => o.id === 'p0');
-  ok('orbits: planet moves as the clock advances', !approx(p0b.worldX, 200) || !approx(p0b.worldY, 0));
+  ok(
+    'orbits: planet moves as the clock advances',
+    !approx(p0b.worldX, 200) || !approx(p0b.worldY, 0),
+  );
 }
 
 // ── generator determinism ──
@@ -307,15 +326,21 @@ ok('validate: orbitOffset = 0 is allowed (finite, not >0)', (() => {
   const s1 = getSystem(4242);
   const s2 = getSystem(4242);
   ok('registry: returns same cached instance for a seed', s1 === s2);
-  ok('registry: matches direct generation by value', JSON.stringify(s1) === JSON.stringify(generateSystem(4242)));
-  ok('registry: default seed resolves to a valid system', (() => {
-    try {
-      validateSystem(getSystem(getDefaultSeed()));
-      return true;
-    } catch {
-      return false;
-    }
-  })());
+  ok(
+    'registry: matches direct generation by value',
+    JSON.stringify(s1) === JSON.stringify(generateSystem(4242)),
+  );
+  ok(
+    'registry: default seed resolves to a valid system',
+    (() => {
+      try {
+        validateSystem(getSystem(getDefaultSeed()));
+        return true;
+      } catch {
+        return false;
+      }
+    })(),
+  );
   ok('registry: coerces seed to uint32 (same key)', getSystem(4242) === getSystem(4242 >>> 0));
 }
 

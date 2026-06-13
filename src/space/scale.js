@@ -35,7 +35,6 @@ export const SCALE = {
   temperate: { realSize: 6400, unit: 'km', perimeterMul: 1.3 },
   station: { realSize: 1.2, unit: 'km', perimeterMul: 1.6 },
   derelict: { realSize: 0.18, unit: 'km', perimeterMul: 1.8 },
-  stargate: { realSize: 2.5, unit: 'km', perimeterMul: 1.5 },
   comet: { realSize: 8, unit: 'km', perimeterMul: 2.0 }, // nucleus
   asteroid: { realSize: 1.2, unit: 'km', perimeterMul: 1.6 },
   cracked: { realSize: 2500, unit: 'km', perimeterMul: 1.4 },

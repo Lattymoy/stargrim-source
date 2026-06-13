@@ -3,7 +3,7 @@
 //
 // Paints the schematic into a canvas: deep-void backdrop, habitable-band wash
 // (the survival layer), orbital spine, real renderBody celestial sprites at their
-// layout nodes (star, planets, moons, station, gate), labels, and the selection
+// layout nodes (star, planets, moons, station), labels, and the selection
 // focus ring + survival info panel.
 //
 // drawSchematic + getSchematicBundle run in the browser (renderBody needs a real
@@ -64,8 +64,6 @@ export const THEME = {
   labelTypeDefault: 'rgba(160,190,215,0.88)',
   labelMoon: 'rgba(150,166,196,0.78)',
   labelStation: 'rgba(150,224,184,0.9)', // stations read teal/green (docking, safe harbour)
-  labelGate: 'rgba(150,224,184,0.92)',
-  labelGateType: 'rgba(120,200,170,0.82)',
   // selection focus ring + info panel
   focus: 'rgba(224,234,250,0.9)',
   panelBg: 'rgba(8,12,22,0.92)',
@@ -175,12 +173,6 @@ export function getSchematicBundle(seed, opts = {}) {
     if (sr) sprites.set(layout.station.id, sr);
   }
 
-  // stargate sprite
-  if (layout.gate) {
-    const gr = snapshot(renderBody({ type: 'stargate', seed: layout.gate.seed, rotation: 0 }));
-    if (gr) sprites.set(layout.gate.id, gr);
-  }
-
   const b = { sys, layout, sprites };
   if (useCache) {
     _bundleCache.set(key, b);
@@ -254,7 +246,7 @@ export function focusPanX(bounds, bodyX, W, zoom, opts = {}) {
 
 /**
  * Find the body under a screen point (px, py). Pure given the layout + view.
- * Tests every drawn body (star, planets, moons, station, gate) and returns the
+ * Tests every drawn body (star, planets, moons, station) and returns the
  * closest hit within a forgiving touch radius, or null. Moons/stations get a
  * minimum touch radius so tiny targets stay tappable on a phone.
  * @returns {object|null} the layout body (with its `kind`), or null
@@ -280,7 +272,6 @@ export function hitTest(layout, view, px, py, opts = {}) {
     for (const m of n.moons) consider(m);
   }
   consider(layout.station);
-  consider(layout.gate);
   consider(layout.star);
   // belt: a horizontal span on the spine (not a point) — hit if the tap is within
   // its x-span (padded) and within a vertical touch band of the spine. A planet
@@ -361,13 +352,6 @@ export function describeBody(body, layout, sys) {
     if (parent) rows.push({ k: 'ORBITS', v: parent.name });
     note = 'Docking + resupply. Safe harbour.';
     return { title: body.name, kind: 'station', rows, note };
-  }
-
-  if (body.kind === 'stargate') {
-    rows.push({ k: 'TYPE', v: 'STARGATE' });
-    rows.push({ k: 'FUNCTION', v: 'SYSTEM EXIT' });
-    note = 'Jump link to the next system.';
-    return { title: body.name || 'STARGATE', kind: 'stargate', rows, note };
   }
 
   if (body.kind === 'belt') {
@@ -532,8 +516,6 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   }
   if (layout.station)
     drawBody(sprites.get(layout.station.id), layout.station.x, layout.station.y, layout.station.r);
-  if (layout.gate)
-    drawBody(sprites.get(layout.gate.id), layout.gate.x, layout.gate.y, layout.gate.r);
   drawBody(sprites.get('star'), layout.star.x, layout.star.y, layout.star.r);
 
   // ── selection focus ring (under labels, over bodies) ──
@@ -556,11 +538,10 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   drawScanlines(ctx, W, H);
 }
 
-/** Find any body (star/planet/moon/station/gate) by id. */
+/** Find any body (star/planet/moon/station) by id. */
 export function findBodyById(layout, id) {
   if (!id) return null;
   if (layout.star && layout.star.id === id) return layout.star;
-  if (layout.gate && layout.gate.id === id) return layout.gate;
   if (layout.station && layout.station.id === id) return layout.station;
   if (layout.belt && layout.belt.id === id) return layout.belt;
   for (const n of layout.nodes) {
@@ -808,32 +789,6 @@ function drawLabels(ctx, layout, view, W) {
       drawText(ctx, layout.station.name, stx, sty, {
         scale: s,
         color: THEME.labelStation,
-        align: 'center',
-        baseline: 'top',
-      });
-    }
-  }
-
-  // gate label (name + STARGATE tag), above the terminus
-  if (layout.gate) {
-    const gx = view.toX(layout.gate.x);
-    if (gx > -60 && gx < W + 60) {
-      let gTypeY = Math.round(ySpine - layout.gate.r * view.zoom - gap - lineH);
-      let gNameY = gTypeY - lineH;
-      if (gNameY < 2) {
-        const shift = 2 - gNameY;
-        gNameY += shift;
-        gTypeY += shift;
-      }
-      drawText(ctx, layout.gate.name || 'GATE', gx, gNameY, {
-        scale: s,
-        color: THEME.labelGate,
-        align: 'center',
-        baseline: 'top',
-      });
-      drawText(ctx, 'STARGATE', gx, gTypeY, {
-        scale: s,
-        color: THEME.labelGateType,
         align: 'center',
         baseline: 'top',
       });

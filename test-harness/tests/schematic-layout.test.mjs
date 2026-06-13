@@ -178,7 +178,7 @@ ok('all elements fit within bounds', () => {
   return true;
 });
 
-// ── sparse system (1 planet, no moon, no gate) ──
+// ── sparse system (1 planet, no moon) ──
 ok('sparse system lays out cleanly', () => {
   const sys = {
     seed: 1,
@@ -197,7 +197,7 @@ ok('sparse system lays out cleanly', () => {
     ],
   };
   const L = layoutSystem(sys);
-  return L.nodes.length === 1 && L.gate === null && L.bands.length >= 1 && L.bounds.w > 0;
+  return L.nodes.length === 1 && L.gate === undefined && L.bands.length >= 1 && L.bounds.w > 0;
 });
 
 // ── empty system (star only) ──
@@ -241,7 +241,6 @@ ok('dense system (10 planets, multi-moon) lays out without overlap', () => {
     name: 'DENSE',
     center: { id: 'star_99', class: 'blue_giant', size: 68, color: [150, 180, 255] },
     planets,
-    stargate: { id: 'gate_99', name: 'DENSE Bridge', x: 0, y: 1100 },
   };
   let threw = false;
   let L;
@@ -256,7 +255,7 @@ ok('dense system (10 planets, multi-moon) lays out without overlap', () => {
     if (L.nodes[i].x - L.nodes[i - 1].x < L.nodes[i].r + L.nodes[i - 1].r) return false;
   // total moons == 0+1+2+0+1+2+0+1+2+0 = 9
   const totalMoons = L.nodes.reduce((s, n) => s + n.moons.length, 0);
-  return totalMoons === 9 && L.gate && L.gate.x > L.nodes[9].x;
+  return totalMoons === 9 && L.gate === undefined && L.spine.xTo === L.nodes[9].x;
 });
 
 // ── belt placement (between correct neighbors via radius->x) ──
@@ -454,7 +453,7 @@ ok('describeBody planet reports zone verdict from orbit (not type)', () => {
   }
   return true;
 });
-ok('describeBody covers star / moon / station / gate', () => {
+ok('describeBody covers star / moon / station', () => {
   const sys = generateSystem(6); // has a station
   const L = layoutSystem(sys);
   const star = describeBody(L.star, L, sys);
@@ -462,7 +461,6 @@ ok('describeBody covers star / moon / station / gate', () => {
   const moon = L.nodes.flatMap((n) => n.moons)[0];
   if (moon && describeBody(moon, L, sys).kind !== 'moon') return false;
   if (L.station && describeBody(L.station, L, sys).kind !== 'station') return false;
-  if (L.gate && describeBody(L.gate, L, sys).kind !== 'stargate') return false;
   return describeBody(null, L, sys) === null;
 });
 

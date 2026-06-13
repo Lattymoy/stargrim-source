@@ -21,7 +21,6 @@
 //   station?    { id, name, parentPlanet, orbitRadius, orbitPeriod,
 //                 orbitOffset, size, color, collisionRadius,
 //                 dockRadius }
-//   stargate?   { id, name, x, y, size, color?, collisionRadius }
 //   asteroidBelt? { seed, density, orbitRadius, width }
 //
 // Ported from project-starfire data/OrbitalMechanics.js. Changes:
@@ -182,21 +181,6 @@ export function computeOrbits(sys, elapsedSeconds) {
         worldY: parent.worldY + Math.sin(sAngle) * s.orbitRadius,
       });
     }
-  }
-
-  // Stargate - fixed position, does not orbit. Bridge to other systems.
-  if (sys.stargate) {
-    const g = sys.stargate;
-    objects.push({
-      id: g.id,
-      name: g.name,
-      type: 'stargate',
-      size: g.size,
-      color: g.color || [180, 200, 230],
-      collisionRadius: g.collisionRadius,
-      worldX: g.x,
-      worldY: g.y,
-    });
   }
 
   // Asteroid belt - slow drift around the system center. Re-seeded

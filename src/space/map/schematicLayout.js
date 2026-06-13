@@ -3,12 +3,12 @@
 //
 // Turns a generated system into the left-to-right schematic's geometry: the
 // orbital spine, body nodes in orbital order, moon sub-columns, the belt, the
-// stargate terminus, and the habitable-band wash zones. Pure + deterministic —
+// and the habitable-band wash zones. Pure + deterministic —
 // NO rendering, no canvas, no color (those are the renderer's job, Pieces 3+).
 //
 // Model (see docs/bible/02-Roadmap/System Schematic Arc.md):
 //   - Bodies are EVENLY spaced left->right in orbital order (legible, ED-classic).
-//   - A piecewise radius->x map (anchored on star@0 and the gate) lets
+//   - A piecewise radius->x map (anchored on star@0 and the nodes) lets
 //     radius-based things (the band wash, the asteroid belt) land at their true
 //     orbital position BETWEEN the evenly-spaced bodies — an honest band over a
 //     legible body row.
@@ -26,7 +26,6 @@ export const LAYOUT_DEFAULTS = {
   starGapX: 26, // star centre x from the left edge
   firstGapX: 52, // gap from star centre to the first planet node
   pitchX: 64, // x between adjacent planet nodes (even spacing)
-  gateGapX: 56, // gap from the last planet node to the gate terminus
   spineY: 70, // y of the spine line (label room sits above)
   // body size clamps (radius in layout units)
   starMinR: 16,
@@ -40,7 +39,6 @@ export const LAYOUT_DEFAULTS = {
   moonSizeRef: 40,
   beltR: 5,
   beltSpanFrac: 0.34, // belt half-width as a fraction of pitchX (schematic field span)
-  gateR: 11,
   stationMinR: 4,
   stationMaxR: 7,
   stationSizeRef: 50,
@@ -61,7 +59,7 @@ const clampR = (size, minR, maxR, ref) => minR + (maxR - minR) * clamp01((size |
 
 // Build a piecewise-linear radius->x interpolator from sorted (radius,x) samples.
 // Clamps outside the sample range. Robust to sparse systems (always has the
-// star@0 and gate anchors).
+// star@0 and node anchors).
 function makeRadiusToX(samples) {
   const pts = samples.slice().sort((a, b) => a.r - b.r);
   // dedupe equal radii (keep first)
@@ -103,7 +101,7 @@ function moonsOf(planet) {
  * @param {object} sys - from generateSystem()
  * @param {object} [opts] - overrides of LAYOUT_DEFAULTS
  * @returns {object} pure-data layout:
- *   { star, nodes[], belt|null, gate|null, bands[], spine, bounds, scale }
+ *   { star, nodes[], belt|null, bands[], spine, bounds, scale }
  */
 export function layoutSystem(sys, opts = {}) {
   const o = { ...LAYOUT_DEFAULTS, ...opts };
@@ -201,26 +199,9 @@ export function layoutSystem(sys, opts = {}) {
 
   const lastNodeX = nodes.length ? nodes[nodes.length - 1].x : star.x;
 
-  // ── stargate terminus (far right) ──
-  let gate = null;
-  if (sys.stargate) {
-    const gx = lastNodeX + o.gateGapX;
-    gate = {
-      kind: 'stargate',
-      id: sys.stargate.id,
-      name: sys.stargate.name,
-      seed: bodySeed(sys.seed, sys.stargate.id, 999),
-      orbitRadius: Math.hypot(sys.stargate.x || 0, sys.stargate.y || 0),
-      x: gx,
-      y: spineY,
-      r: o.gateR,
-    };
-  }
-
   // ── radius -> x interpolation (for the band wash + belt) ──
   const samples = [{ r: 0, x: star.x }];
   for (const n of nodes) samples.push({ r: n.orbitRadius, x: n.x });
-  if (gate) samples.push({ r: gate.orbitRadius, x: gate.x });
   const radiusToX = makeRadiusToX(samples);
 
   // ── asteroid belt (at its orbital position on the spine) ──
@@ -247,12 +228,10 @@ export function layoutSystem(sys, opts = {}) {
   }
 
   // ── spine extent + content bounds ──
-  const rightMostX = gate
-    ? gate.x + gate.r
-    : lastNodeX + (nodes.length ? nodes[nodes.length - 1].r : star.r);
+  const rightMostX = lastNodeX + (nodes.length ? nodes[nodes.length - 1].r : star.r);
   const minX = 0;
   const maxX = rightMostX + o.marginX;
-  const spine = { xFrom: star.x, xTo: gate ? gate.x : lastNodeX, y: spineY };
+  const spine = { xFrom: star.x, xTo: lastNodeX, y: spineY };
 
   // vertical extents from actual elements + label room
   let topY = star.y - star.r;
@@ -269,11 +248,7 @@ export function layoutSystem(sys, opts = {}) {
   const maxY = botY + o.marginBottom;
 
   // ── habitable-band wash zones (the survival layer) ──
-  const refRadius = nodes.length
-    ? nodes[nodes.length - 1].orbitRadius
-    : gate
-      ? gate.orbitRadius
-      : 1;
+  const refRadius = nodes.length ? nodes[nodes.length - 1].orbitRadius : 1;
   const band = habitableBand(center.class, refRadius);
   const bands = [];
   if (band) {
@@ -294,7 +269,6 @@ export function layoutSystem(sys, opts = {}) {
     nodes,
     station,
     belt,
-    gate,
     bands,
     spine,
     bounds: { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY },

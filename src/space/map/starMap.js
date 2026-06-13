@@ -4,10 +4,9 @@
 // Top-down view of ONE solar system from generateSystem(): the star at
 // centre, faint orbit rings, the asteroid belt as a speckled annulus,
 // planets (and their moons / station) at their live orbital positions
-// from computeOrbits(t), and the stargate parked at the system edge
 // (the fly-out point to the galaxy map). Same viewport primitive as the
 // galaxy / universe maps (world-unit pan + zoom), so the three tiers feel
-// continuous. The star and stargate use the real celestial sprites
+// continuous. The star uses the real celestial sprite
 // (cached); planets are shaded colour discs at nav-map scale (not real
 // scale, which would be invisible). Emissive. See [[Space Map Arc]].
 // ─────────────────────────────────────────────────────────────
@@ -25,15 +24,14 @@ export const STAR_MAP_TUNING = {
   ORBIT_RING: 0.5, // orbit-ring opacity gain
   BELT: 1.0, // asteroid-belt speckle density gain
   STAR_SIZE: 0.16, // star sprite size (fraction of native)
-  GATE_SIZE: 0.12, // stargate sprite size (fraction of native)
   PLANET_SIZE: 1.0, // planet-disc size multiplier
   BG_DUST: 1.0, // backdrop starfield density
   TIME_SCALE: 30, // seconds of orbital time per ROT unit (tuner motion)
   ROT_SPEED: 1.0,
 };
 
-// ── Per-seed cache: the generated system + its real star / stargate
-//    sprites (rendered once, scaled on draw). ──
+// ── Per-seed cache: the generated system + its real star sprite
+//    (rendered once, scaled on draw). ──
 const _cache = new Map();
 function getSystemBundle(seed) {
   let b = _cache.get(seed);
@@ -46,9 +44,7 @@ function getSystemBundle(seed) {
       rotation: 0,
     }).canvas;
     const starC = copyCanvas(star);
-    const gateSprite = renderBody({ type: 'stargate', seed, rotation: 0 }).canvas;
-    const gateC = copyCanvas(gateSprite);
-    b = { sys, starC, gateC };
+    b = { sys, starC };
     _cache.set(seed, b);
     if (_cache.size > 24) _cache.delete(_cache.keys().next().value);
   }
@@ -81,7 +77,7 @@ function ensureCanvas() {
 export function renderStarMap(spec) {
   const T = spec.tuning || STAR_MAP_TUNING;
   const seed = spec.seed >>> 0 || 1;
-  const { sys, starC, gateC } = getSystemBundle(seed);
+  const { sys, starC } = getSystemBundle(seed);
   const time = spec.time || 0;
   const zoom = spec.zoom != null ? spec.zoom : T.ZOOM != null ? T.ZOOM : 1;
   const panX = spec.panX || 0;
@@ -192,13 +188,6 @@ export function renderStarMap(spec) {
       cctx.fillRect(x, y + 2, 1, 1);
       continue;
     }
-  }
-
-  // ── Stargate at the system edge (fly-out point) ──
-  if (sys.stargate) {
-    const [gx, gy] = project(sys.stargate.x, sys.stargate.y);
-    const gs = Math.max(8, Math.round(N * T.GATE_SIZE));
-    if (inView(gx, gy, gs, N)) cctx.drawImage(gateC, gx - gs / 2, gy - gs / 2, gs, gs);
   }
 
   return { canvas: _canvas, N, surfaceR: half };

@@ -529,16 +529,10 @@ export function generateSystem(seed) {
     };
   }
 
-  // ── Stargate (fixed, at the system edge; spawn anchor) ──
+  // ── system bounds (the old gate anchor; the spawn edge survives it) ──
+  // Stargates are REMOVED (Vessel Integration Arc, 2026-06-12): systems no
+  // longer carry one. Leaving a system is a WARP from the vessel.
   const bounds = Math.round(outerRadius + 120);
-  const stargate = {
-    id: `gate_${seed}`,
-    name: `${starName} Bridge`,
-    x: 0,
-    y: bounds,
-    size: 90,
-    collisionRadius: 26,
-  };
 
   const system = {
     id: `sys_${seed}`,
@@ -549,7 +543,6 @@ export function generateSystem(seed) {
     spawnAngle: -Math.PI / 2,
     center,
     planets,
-    stargate,
   };
   if (station) system.station = station;
   if (asteroidBelt) system.asteroidBelt = asteroidBelt;
