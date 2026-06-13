@@ -750,13 +750,17 @@ export class FlightScene extends Scene {
     // with more clearance. Returns the desired heading (radians). Uses flight's
     // visual bodyWorldRadius (so it dodges the body you SEE), and the caller feeds
     // this into flight's turnRate steering rather than starfire's raw angle-chase.
-    const AP_AVOID_RANGE = 60; // look-ahead distance (world units)
-    const AP_AVOID_WIDTH = 8; // avoidance corridor half-width padding
-    const AP_STEER_STRENGTH = 0.8; // how hard to swing off the direct line
+    const AP_AVOID_RANGE = 240; // look-ahead distance (world units) — see obstacles early
+    const AP_AVOID_WIDTH = 40; // clearance padding so the ship routes WELL around a bound, not grazing it
+    const AP_STEER_STRENGTH = 1.4; // how hard to swing off the direct line (enough to clear big bodies)
     function autopilotSteerAngle(target) {
       const directAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
       const distToTarget = Math.hypot(target.x - S.worldX, target.y - S.worldY);
-      let steerAngle = directAngle;
+      // Find the MOST blocking body in the path corridor (deepest intrusion into
+      // our line, ahead of us, before the target) and steer around it. Checking
+      // all bodies — not bailing on the first — lets the ship route past several.
+      let worst = null;
+      let worstIntrusion = 0;
       for (const o of worldObjects) {
         if (o.id === target.id) continue;
         if (o.type === 'asteroid' || o.type === 'bgstar') continue;
@@ -765,20 +769,26 @@ export class FlightScene extends Scene {
         const odx = o.x - S.worldX,
           ody = o.y - S.worldY;
         const oDist = Math.hypot(odx, ody);
-        if (oDist > Math.min(AP_AVOID_RANGE, distToTarget)) continue; // not ahead of the target
+        if (oDist > Math.min(AP_AVOID_RANGE, distToTarget)) continue; // not between us + target
         if (oDist < 1) continue;
         const oAngle = Math.atan2(ody, odx);
         const angleDiff = ((oAngle - directAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        if (Math.cos(angleDiff) * oDist <= 0) continue; // behind us
         const perpDist = Math.abs(Math.sin(angleDiff) * oDist); // distance from our line
         const avoidRadius = cr + AP_AVOID_WIDTH;
-        if (perpDist < avoidRadius && Math.cos(angleDiff) * oDist > 0) {
-          const steerDir = angleDiff > 0 ? -1 : 1; // turn away from the obstacle
-          const steerAmount = (1 - perpDist / avoidRadius) * AP_STEER_STRENGTH;
-          steerAngle = directAngle + steerDir * steerAmount;
-          break;
+        if (perpDist >= avoidRadius) continue; // clear of this body
+        const intrusion = (1 - perpDist / avoidRadius) / oDist; // deeper + nearer = worse
+        if (intrusion > worstIntrusion) {
+          worstIntrusion = intrusion;
+          worst = { angleDiff, perpDist, avoidRadius };
         }
       }
-      return steerAngle;
+      if (worst) {
+        const steerDir = worst.angleDiff > 0 ? -1 : 1; // turn away from the obstacle
+        const steerAmount = (1 - worst.perpDist / worst.avoidRadius) * AP_STEER_STRENGTH;
+        return directAngle + steerDir * steerAmount;
+      }
+      return directAngle;
     }
 
     // Each class's ROT_SPEED (the editor advances rot by this * dt). Drives the
