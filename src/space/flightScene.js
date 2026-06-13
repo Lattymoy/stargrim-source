@@ -517,8 +517,6 @@ export class FlightScene extends Scene {
       system = getSystem(seed);
       applyVesselPaint(seed); // the mothership's deterministic per-system livery
       gameClock.reset();
-      S.worldX = system.spawn ? system.spawn.x : 0;
-      S.worldY = system.spawn ? system.spawn.y : system.bounds;
       S.angle = system.spawnAngle != null ? system.spawnAngle : -Math.PI / 2;
       S.turnRate = 0;
       S.angVel = 0;
@@ -535,11 +533,30 @@ export class FlightScene extends Scene {
       lockedTargetId = null;
       orbiting = false;
       orbitTargetId = null;
-      // AUTO-NAV: if the schematic handed us a destination body, lock it +
-      // arm the autopilot so the vessel flies there + orbits on its own.
+      // ALWAYS IN ORBIT (Mac): the vessel is never in open space. On spawn it
+      // sits in orbit of the STAR. If the schematic handed a destination body,
+      // the autopilot then DEPARTS that orbit and flies to the target, locking
+      // into its orbit on arrival — so every journey is orbit → orbit.
+      const star = worldObjects.find((o) => o.type === 'star') || worldObjects[0];
+      if (star) {
+        const r = orbitBound(bodyWorldRadius(star)) * 0.92; // sit on the star's ring
+        const a = S.angle;
+        S.worldX = star.x + Math.cos(a) * r;
+        S.worldY = star.y + Math.sin(a) * r;
+        orbiting = true;
+        orbitTargetId = star.id;
+        orbitOffX = S.worldX - star.x;
+        orbitOffY = S.worldY - star.y;
+      } else {
+        S.worldX = system.spawn ? system.spawn.x : 0;
+        S.worldY = system.spawn ? system.spawn.y : system.bounds;
+      }
+      // AUTO-NAV: a handed-in destination body → leave orbit and fly to it.
       if (location && location.bodyId && worldObjects.some((o) => o.id === location.bodyId)) {
         lockedTargetId = location.bodyId;
         autopilot = true;
+        orbiting = false; // depart the star's orbit toward the target
+        orbitTargetId = null;
       }
       map.open = false;
       map.bundle = null;
@@ -760,7 +777,7 @@ export class FlightScene extends Scene {
     function render() {
       const camX = S.worldX,
         camY = S.worldY,
-        camAngle = S.angle + viewYaw; // the camera orbits the vessel via viewYaw
+        camAngle = viewYaw; // ABSOLUTE camera angle — independent of ship heading
       const cosA = Math.cos(camAngle),
         sinA = Math.sin(camAngle);
       const vpY = H * 0.28; // vanishing point
@@ -773,17 +790,10 @@ export class FlightScene extends Scene {
       ctx.fillStyle = '#06080c';
       ctx.fillRect(0, 0, W, H);
 
-      // Speed rumble: jitter the camera with velocity² (sells the pulse/boost).
-      // During a stargate warp the rumble is driven by the warp instead (rev builds
-      // it; enter eases it out as the whole view scales down into the gate).
+      // Screen shake REMOVED (Mac). The warp 'enter' scale-down stays (it's the
+      // gate transition, not a rumble).
       const wv = self._fns ? self._fns.warpVisual() : null;
-      const lockedNav = autopilot || engaged || engaging;
-      const shakeAmp = wv
-        ? wv.shake
-        : lockedNav
-          ? 0
-          : TUNING.PULSE_SHAKE * Math.pow(S.speed / (TUNING.PULSE_SPEED || 1), 2);
-      lastShake = shakeAmp;
+      lastShake = 0;
       ctx.save();
       if (wv && wv.kind === 'enter') {
         // pull the whole scene toward screen centre as it shrinks away into the gate
@@ -792,8 +802,6 @@ export class FlightScene extends Scene {
         ctx.scale(s, s);
         ctx.translate(-W / 2, -H / 2);
       }
-      if (shakeAmp > 0.05)
-        ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
 
       // ── Galaxy sky: nebula reflecting this system's galaxy + its neighbouring
       // systems as stars. Pans only a SMALL fraction of heading (SKY_PARALLAX)
@@ -1575,9 +1583,10 @@ export class FlightScene extends Scene {
         renderVesselInto(
           { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
           {
-            // the ship's heading relative to the camera; +PI so "behind" view
-            // (viewYaw 0) shows the stern with the nose pointing into the screen
-            headingRad: -viewYaw + Math.PI,
+            // the ship's heading relative to the (absolute) camera angle, so
+            // the 3D model faces its true world heading and the camera orbits
+            // around it independently
+            headingRad: S.angle - viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
