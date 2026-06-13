@@ -207,7 +207,7 @@ export class FlightScene extends Scene {
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
-    let orbitHeading = 3.14; // (retained for the ROTATE slider hook; heading now follows velocity)
+    let orbitHeading = 0; // heading OFFSET (the ROTATE slider) — dial by eye so the nose lines up with travel
     let shipHeading = 3.14; // eased DISPLAY heading — follows the ship's actual travel direction
     let shipPrevX = 0,
       shipPrevY = 0; // last frame's world pos, to derive travel direction
@@ -1654,7 +1654,10 @@ export class FlightScene extends Scene {
             // when flying. S.angle eases in both, so transitions never snap.
             // + viewYaw so the ship rotates WITH the world when you drag the
             // camera (stays fixed relative to its surroundings — decoupled).
-            headingRad: shipHeading + viewYaw,
+            // travel direction (shipHeading) + your dial-by-eye offset (the
+            // ROTATE slider = orbitHeading) + camera. Slide it until the nose
+            // lines up with travel; that's the one fixed offset.
+            headingRad: shipHeading + orbitHeading + viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
@@ -1861,7 +1864,7 @@ export class FlightScene extends Scene {
         const mvx = S.worldX - shipPrevX;
         const mvy = S.worldY - shipPrevY;
         if (mvx * mvx + mvy * mvy > 0.01) {
-          const travel = Math.atan2(mvy, mvx) + Math.PI; // +PI: nose leads (model axis flip)
+          const travel = Math.atan2(mvy, mvx); // pure direction of travel on the 2D plane
           const dh = ((travel - shipHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
           shipHeading += dh * Math.min(1, ve * 2);
         }
@@ -2578,7 +2581,7 @@ export class FlightScene extends Scene {
     slider.min = '0';
     slider.max = '6.28';
     slider.step = '0.02';
-    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 3.14);
+    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 0);
     const fmt = (v) => `ROTATE ${Number(v).toFixed(2)}`;
     pitchLabel.textContent = fmt(slider.value);
     slider.addEventListener('input', (e) => {
