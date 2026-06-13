@@ -404,7 +404,7 @@ export function buildFigure(P, opt = {}) {
     }
     if (cook > 0) {
       // right arm stirs (theta sweeps); left arm steadies the pot
-      const target = toolArm ? 0.8 + 0.17 * Math.sin(stirPh) : 0.62 + 0.04 * Math.sin(stirPh + 1);
+      const target = toolArm ? 0.78 + 0.3 * Math.sin(stirPh) : 0.62 + 0.05 * Math.sin(stirPh + 1);
       theta = theta + (target - theta) * cook;
     }
     const sxx = s * shoX,
@@ -412,7 +412,7 @@ export function buildFigure(P, opt = {}) {
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
     // bend the arms in to work; the stirring hand also moves in/out (cos),
     // which combines with the theta sweep into an OVAL stir
-    const stirReach = toolArm && cook > 0 ? 1 + 0.1 * Math.cos(stirPh) * cook : 1;
+    const stirReach = toolArm && cook > 0 ? 1 + 0.16 * Math.cos(stirPh) * cook : 1;
     const reach = (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook) * stirReach;
     const handD = [
       shoulderD[0],

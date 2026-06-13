@@ -331,7 +331,7 @@
         if (st.spin) st.heading += 0.02;
         if (st.walk) st.phase += 0.09; // gait cadence
         draw(); // struggle reads real-time t in figFaces, so redrawing advances it
-        if (st.spin || st.walk || st.struggle || st.fixing)
+        if (st.spin || st.walk || st.struggle || st.fixing || st.cooking)
           animRAF = requestAnimationFrame(animLoop);
         else {
           animRAF = 0;
