@@ -3,6 +3,7 @@
 import {
   emitLivery,
   generateMorphSpec,
+  starterSpec,
   emitDetails,
   applyShape,
   specSummary,
@@ -1202,7 +1203,65 @@ const isRGB = (c) =>
   }
 }
 
-// ── 30. BASE restore (MIRROR the editor's restore path) is byte-identical ──
+// ── 30. THE STARTER LOCK (Mac's call, pre-integration): starterSpec()
+// through the FULL pipeline (build + livery + details + shape) yields the
+// authored builds BYTE-FOR-BYTE, and the pose-anchor exports come through
+// untouched. The first morph the player begins with is the machine Mac
+// tuned, and it can never drift.
+{
+  const C = makePalette('ALLIANCE');
+  const sp = starterSpec();
+  const J = JSON.stringify;
+  const wPoses = [
+    { m: 1, phase: 0, mov: 0, t: 0 },
+    { m: 1, phase: 0.37, mov: 1, t: 2.2, run: 1 },
+    { m: 1, phase: 0.2, mov: 0, t: 1, weapon: 'greatsword' },
+  ];
+  for (const p of wPoses) {
+    const bare = J(buildWalker(C, p));
+    const f = buildWalker(C, p, sp.body.bot.dims, sp.body.bot.topo);
+    emitLivery(f, 'bot', sp, C);
+    emitDetails(f, 'bot', sp);
+    const refs = [
+      walkerPose.feet,
+      walkerPose.fists,
+      walkerPose.bladeTip,
+      walkerPose.bladeBase,
+      walkerPose.muzzle,
+      walkerPose.gunRear,
+    ];
+    const before = J(refs);
+    applyShape(f, sp, refs);
+    assert(J(f) === bare, 'starter: bot byte-identical through the full pipeline');
+    assert(J(refs) === before, 'starter: bot pose refs untouched');
+  }
+  const sPoses = [
+    { s: 1, t: 0, gear: 1, thrust: 0 },
+    { s: 1, t: 3.1, gear: 0, thrust: 1 },
+    { s: 0.5, t: 1.2, gear: 0.5, thrust: 0.3 },
+  ];
+  for (const p of sPoses) {
+    const bare = J(buildShip(C, p));
+    const f = buildShip(C, p, sp.body.ship.dims, sp.body.ship.topo);
+    emitLivery(f, 'ship', sp, C);
+    emitDetails(f, 'ship', sp);
+    const refs = [shipPose.nozzles, shipPose.wingtips, shipPose.gear];
+    const before = J(refs);
+    applyShape(f, sp, refs);
+    assert(J(f) === bare, 'starter: ship byte-identical through the full pipeline');
+    assert(J(refs) === before, 'starter: ship pose refs untouched');
+  }
+  {
+    const bare = J(buildRover(C));
+    const f = buildRover(C);
+    emitLivery(f, 'buggy', sp, C);
+    emitDetails(f, 'buggy', sp);
+    applyShape(f, sp, []);
+    assert(J(f) === bare, 'starter: buggy bake byte-identical through the pipeline');
+  }
+}
+
+// ── 31. BASE restore (MIRROR the editor's restore path) is byte-identical ──
 {
   const RC = makePalette('ALLIANCE');
   const baseC = makePalette('ALLIANCE');

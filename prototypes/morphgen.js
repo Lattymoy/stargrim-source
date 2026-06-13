@@ -317,6 +317,50 @@ const TIER_ROLL = [
   ['EXOTIC', 6],
 ];
 
+// ── THE STARTER (Mac's lock, pre-integration): the authored Morpher --
+// the default machine this whole system was built around -- is the first
+// morph the player begins with inside the game. This spec runs the FULL
+// proc pipeline (build + livery + details + shape) and yields the
+// authored builds BYTE-FOR-BYTE: every field is the pipeline's proven
+// no-op value (paint MONO, empty details, shape identity, the classic
+// flame's literal stops), and the harness pins the contract. Integration
+// consumes starterSpec() for the player's first morph; rolled seeds come
+// later. The starter never drifts. Pair with makePalette('ALLIANCE'). ──
+export function starterSpec() {
+  const flame = flameRamp('classic');
+  const plasma = [125, 232, 243];
+  return {
+    seed: 0,
+    name: 'MORPHER',
+    archetype: 'STARTER',
+    tier: 'NORMAL',
+    theme: 'ALLIANCE',
+    palette: null, // the consumer supplies makePalette('ALLIANCE') -- the authored theme
+    fx: {
+      flame,
+      flameStr: flame.map((c) => c[0] + ',' + c[1] + ',' + c[2]),
+      flameKind: 'classic',
+      plasma,
+      plasmaHot: mixc(plasma, [255, 255, 255], 0.72),
+    },
+    shape: { scale: 1, height: 1, width: 1 }, // applyShape's exact identity
+    details: { buggy: [], bot: [], ship: [] }, // emitDetails no-op
+    body: {
+      buggy: { paint: 'MONO', grammar: { construction: 'LOCKED', extreme: 'none' } },
+      bot: {
+        paint: 'MONO',
+        dims: undefined,
+        topo: { head: 'LOCKED', back: 'LOCKED', pauldronAsym: 0 },
+      },
+      ship: {
+        paint: 'MONO',
+        dims: undefined,
+        topo: { wingPlan: 'LOCKED', engines: 3, tail: 'LOCKED' },
+      },
+    },
+  };
+}
+
 // ── flame ramps — 4 stops, core -> tail (MIRROR the editor plume layout).
 // 'classic' stop 0 reproduces the locked warm-white core family. ────────────
 function flameRamp(kind, r, hueSeed) {
