@@ -252,6 +252,12 @@ export function buildFigure(P, opt = {}) {
   // oval), the left steadies; the figure dips its head to the pot. Zero by
   // default. Tool motion comes from the arm (the rule).
   const cook = Math.max(0, Math.min(1, opt.cooking || 0));
+  // SIT (0..1): lower the hips to the ground, fold the legs (feet forward,
+  // knees up), hands rest. LAY (0..1): builds upright then tips the whole
+  // figure onto the ground (handled after the body is built). Both zero by
+  // default.
+  const sit = Math.max(0, Math.min(1, opt.sit || 0));
+  const lay = Math.max(0, Math.min(1, opt.lay || 0));
   const breath = Math.sin(idT * 1.6) * 0.12 * rdy; // gentle idle life
   const sinp = Math.sin(ph);
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
@@ -259,7 +265,8 @@ export function buildFigure(P, opt = {}) {
     Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov +
     breath +
     Math.sin(idT * 7.0) * 0.3 * str +
-    (-0.6 + Math.sin(idT * 6.0) * 0.12) * fix; // crouch + small work bob
+    (-0.6 + Math.sin(idT * 6.0) * 0.12) * fix + // crouch + small work bob
+    -3.6 * sit; // sit: drop the hips/torso to the ground
   const sway =
     sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy + Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
   const hipYaw =
@@ -302,6 +309,18 @@ export function buildFigure(P, opt = {}) {
         footD[0] + (fx - footD[0]) * str,
         footD[1] + (fy - footD[1]) * str,
         footD[2] + (fz - footD[2]) * str,
+      ];
+    }
+    if (sit > 0) {
+      // feet out in front on the ground; with the hips dropped the knees fold
+      // up -> a seated pose
+      const fx = s * legX,
+        fy = 3.4,
+        fz = z(0.7);
+      footD = [
+        footD[0] + (fx - footD[0]) * sit,
+        footD[1] + (fy - footD[1]) * sit,
+        footD[2] + (fz - footD[2]) * sit,
       ];
     }
     const knee = ikYZ(hipD, footD, l1, l2, +1); // knee bends forward
@@ -407,13 +426,15 @@ export function buildFigure(P, opt = {}) {
       const target = toolArm ? 0.78 + 0.3 * Math.sin(stirPh) : 0.62 + 0.05 * Math.sin(stirPh + 1);
       theta = theta + (target - theta) * cook;
     }
+    if (sit > 0) theta = theta + (0.72 - theta) * sit; // hands rest forward (on the knees)
+    if (lay > 0) theta = theta + (0.12 - theta) * lay; // arms settle to the sides
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
     // bend the arms in to work; the stirring hand also moves in/out (cos),
     // which combines with the theta sweep into an OVAL stir
     const stirReach = toolArm && cook > 0 ? 1 + 0.16 * Math.cos(stirPh) * cook : 1;
-    const reach = (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook) * stirReach;
+    const reach = (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) * stirReach;
     const handD = [
       shoulderD[0],
       shoulderD[1] + Math.sin(theta) * reach,
@@ -530,6 +551,41 @@ export function buildFigure(P, opt = {}) {
     P.helm,
     P.helm,
   ); // brim
+
+  // ── LAY DOWN: the figure is built upright; tip the WHOLE thing onto the
+  // ground (rotate every face about the depth axis), then drop it so its
+  // lowest point rests on the floor. It lies across the view, still facing
+  // out. ──
+  if (lay > 0) {
+    const a = lay * 1.52; // ~87deg over
+    const ca = Math.cos(a),
+      sa = Math.sin(a);
+    // points are shared across faces -- collect uniques so each is rotated /
+    // shifted exactly once
+    const pts = new Set();
+    for (const f of faces) for (const p of f.p) pts.add(p);
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity;
+    for (const p of pts) {
+      const nx = p[0] * ca + p[2] * sa, // height -> screen-horizontal (broadside at front)
+        nz = -p[0] * sa + p[2] * ca;
+      p[0] = nx;
+      p[2] = nz;
+      if (nx < minX) minX = nx;
+      if (nx > maxX) maxX = nx;
+      if (nz < minZ) minZ = nz;
+    }
+    const cx = (minX + maxX) / 2;
+    for (const p of pts) {
+      p[0] -= cx; // recenter sideways
+      p[2] -= minZ; // rest on the floor
+    }
+    for (const f of faces) {
+      const n = f.n;
+      f.n = [n[0] * ca + n[2] * sa, n[1], -n[0] * sa + n[2] * ca];
+    }
+  }
 
   return faces;
 }
