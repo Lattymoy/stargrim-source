@@ -453,8 +453,16 @@ export function buildFigure(P, opt = {}) {
     if (shoot > 0) shootReach = 1 - (1 - (toolArm ? 0.72 : 0.92)) * shoot - 0.16 * kick;
     const reach =
       (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) * stirReach * shootReach;
+    let hx = shoulderD[0];
+    if (shoot > 0) {
+      // bring the hands together onto the rifle: rear (right) hand stays
+      // right-of-center at the shoulder, front (left) hand crosses in to the
+      // foregrip. The IK puts each elbow at the midpoint, so the arms angle in.
+      const xT = toolArm ? 0.7 : 0.05;
+      hx = hx + (xT - hx) * shoot;
+    }
     const handD = [
-      shoulderD[0],
+      hx,
       shoulderD[1] + Math.sin(theta) * reach,
       shoulderD[2] - Math.cos(theta) * reach,
     ];
@@ -504,34 +512,30 @@ export function buildFigure(P, opt = {}) {
     }
   }
 
-  // ── RIFLE (silhouette, two-handed) aimed forward. Anchored to the midpoint
-  // of the two hands and pointing along the aim line, so the recoil (which
-  // moves the hands) carries it. ──
+  // ── RIFLE (silhouette, two-handed) -- lies along the line THROUGH both
+  // hands (rear -> front), extended to the stock and muzzle, so both hands
+  // read as gripping it. Recoil moves the hands, which carries the rifle. ──
   if (shoot > 0.02 && handL && handR) {
-    const aimT = 1.52 + 0.12 * kick;
-    const dy = Math.sin(aimT),
-      dz = -Math.cos(aimT);
-    const mx = (handL[0] + handR[0]) / 2,
-      my = (handL[1] + handR[1]) / 2,
-      mz = (handL[2] + handR[2]) / 2;
-    const at = (t) => [mx, my + dy * t, mz + dz * t];
-    const stock = at(-2.6),
-      muzzle = at(4.8);
+    let vx = handL[0] - handR[0],
+      vy = handL[1] - handR[1],
+      vz = handL[2] - handR[2];
+    const L = Math.hypot(vx, vy, vz) || 1;
+    vx /= L;
+    vy /= L;
+    vz /= L;
+    const along = (base, t) => [base[0] + vx * t, base[1] + vy * t, base[2] + vz * t];
+    const stock = along(handR, -1.9),
+      muzzle = along(handL, 3.6);
     seg(stock, muzzle, 0.3, 0.32, P.boot, P.boot); // barrel/receiver
-    // stock: thicker, kicks back-down toward the shoulder
-    seg(
-      stock,
-      [mx + 0.2, stock[1] - dy * 0.4, stock[2] - dz * 0.4 - 0.5],
-      0.5,
-      0.62,
-      P.boot,
-      P.boot,
-    );
-    // magazine: hangs down just ahead of the trigger
-    const mag = at(-0.4);
-    seg(mag, [mag[0], mag[1] - 0.15, mag[2] - 1.5], 0.34, 0.4, P.boot, P.boot);
-    // foresight nub near the muzzle
-    const fs = at(3.9);
+    seg(handR, [stock[0], stock[1], stock[2] - 0.45], 0.5, 0.62, P.boot, P.boot); // stock, dropped to the shoulder
+    // magazine: hangs down between the hands, toward the trigger
+    const mp = [
+      handR[0] * 0.65 + handL[0] * 0.35,
+      handR[1] * 0.65 + handL[1] * 0.35,
+      handR[2] * 0.65 + handL[2] * 0.35,
+    ];
+    seg(mp, [mp[0], mp[1], mp[2] - 1.5], 0.34, 0.4, P.boot, P.boot);
+    const fs = along(handL, 2.6); // foresight near the muzzle
     seg(fs, [fs[0], fs[1], fs[2] + 0.7], 0.18, 0.2, P.boot, P.boot);
   }
 
