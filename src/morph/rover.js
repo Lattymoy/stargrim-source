@@ -96,7 +96,7 @@ export function buildRover(C) {
   function face(pts, base, n) {
     faces.push({ p: pts, b: base, n, w: _wheelTag });
   }
-  function lerp3(a, b, t) {
+  function _lerp3(a, b, t) {
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   }
   // arbitrary quad with auto-computed outward normal (ref = interior point)
@@ -165,7 +165,7 @@ export function buildRover(C) {
     face([c[0], c[1], c[5], c[4]], side, [0, -1, 0]);
   }
   // cylinder with axle along Y (wheels): tread + caps
-  function cyl(cx, cy0, cy1, cz, r, tread, cap, N) {
+  function _cyl(cx, cy0, cy1, cz, r, tread, cap, N) {
     N = N || 12;
     for (let i = 0; i < N; i++) {
       const a0 = (i / N) * Math.PI * 2,
@@ -242,7 +242,7 @@ export function buildRover(C) {
   }
   // rounded fender arch over a wheel (curved top strip + outer skirt)
   // thin top fender lip over a wheel (hull-coloured strip + dark underside)
-  function arch(cx, cyc, cz, r, halfW) {
+  function _arch(cx, cyc, cz, r, halfW) {
     const Ra = r + 0.3,
       y0 = cyc - halfW - 0.12,
       y1 = cyc + halfW + 0.12,
@@ -324,7 +324,7 @@ export function buildRover(C) {
       [x, -hw, zm],
     ];
   }
-  function hullLoft(stations, top, belt, bot, cap) {
+  function _hullLoft(stations, top, belt, bot, cap) {
     const M = 8;
     const rings = stations.map((st) => hullProfile(st[0], st[1], st[2], st[3]));
     for (let s = 0; s < rings.length - 1; s++) {
@@ -514,9 +514,9 @@ export function roverRotate(o, x, y, z) {
     sp = Math.sin(pitch),
     cr = Math.cos(roll),
     sr = Math.sin(roll);
-  let nx = x * cp - z * sp,
-    nz = x * sp + z * cp;
-  let ny = y * cr - nz * sr;
+  const nx = x * cp - z * sp;
+  let nz = x * sp + z * cp;
+  const ny = y * cr - nz * sr;
   nz = y * sr + nz * cr;
   return [nx * ch - ny * sh, nx * sh + ny * ch, nz];
 }
@@ -543,9 +543,9 @@ export function renderRoverShadow(sg, faces, o) {
   const shx = -L[0] / Lz,
     shy = -L[1] / Lz; // ground offset per unit of height
   const rot = (x, y, z) => {
-    let nx = x * cp - z * sp,
-      nz = x * sp + z * cp;
-    let ny = y * cr - nz * sr;
+    const nx = x * cp - z * sp;
+    let nz = x * sp + z * cp;
+    const ny = y * cr - nz * sr;
     nz = y * sr + nz * cr;
     return [nx * ch - ny * sh, nx * sh + ny * ch, nz];
   };
@@ -596,9 +596,9 @@ export function renderRoverSprite(buf, faces, C, o) {
 
   // rotate a vector through pitch (x,z) -> roll (y,z) -> heading (x,y)
   const rot = (x, y, z) => {
-    let nx = x * cp - z * sp,
-      nz = x * sp + z * cp;
-    let ny = y * cr - nz * sr;
+    const nx = x * cp - z * sp;
+    let nz = x * sp + z * cp;
+    const ny = y * cr - nz * sr;
     nz = y * sr + nz * cr;
     const rx = nx * ch - ny * sh,
       ry = nx * sh + ny * ch;
@@ -678,11 +678,11 @@ export function renderRoverSprite(buf, faces, C, o) {
       continue;
     }
     for (let t = 1; t < scr.length - 1; t++) {
-      let p0 = scr[0],
-        p1 = scr[t],
+      const p0 = scr[0];
+      let p1 = scr[t],
         p2 = scr[t + 1];
-      let d0 = pd[0],
-        d1 = pd[t],
+      const d0 = pd[0];
+      let d1 = pd[t],
         d2 = pd[t + 1];
       let area = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
       if (area < 0) {
@@ -884,7 +884,7 @@ export function ik2(H, F, l1, l2, bend, stretch) {
 // can track sideways in a stance. H/F world points, l1/l2 bone lengths, pole a direction
 // hint (need not be normalized or perpendicular). Optional stretch as in ik2.
 export function ik2Pole(H, F, l1, l2, pole, stretch) {
-  let dx = F[0] - H[0],
+  const dx = F[0] - H[0],
     dy = F[1] - H[1],
     dz = F[2] - H[2];
   let d = Math.hypot(dx, dy, dz);
@@ -1186,8 +1186,8 @@ export function mkAnatomy(d) {
     [14.6, 40, headS],
   ];
   const zMap = (z) => {
-    let out = 0,
-      v = z;
+    let out = 0;
+    const v = z;
     for (const [a, b, k] of Z) {
       if (v <= a) break;
       out += (Math.min(v, b) - a) * k;
@@ -1501,7 +1501,7 @@ export function buildWalker(C, pose, dims, topo) {
     pose.weapon === 'greatsword' && pose.atk ? sampleAttack(pose.atk.seq, pose.atk.t) : null;
   const atkDip = ATK ? ATK.dip : 0;
   const atkLift = ATK ? ATK.lift : 0;
-  const atkBoost = ATK ? ATK.boost : 0;
+  const _atkBoost = ATK ? ATK.boost : 0;
   const atkYawSh = ATK ? ATK.yawSh : 0;
   // the HIPS LEAD: the pelvis samples the swing a beat AHEAD of the shoulders
   // (soft-spine overlap -- the body's twist starts at the ground and travels
@@ -1583,7 +1583,7 @@ export function buildWalker(C, pose, dims, topo) {
   const wWFront = W(0.2, 0.64); // front wheels become the heels
   const wChest = W(0.3, 0.7); // nose sets as the chest core
   const wDeck = W(0.3, 0.7);
-  const wPad = W(0.45, 0.8); // side skirts swing up into pauldrons
+  const _wPad = W(0.45, 0.8); // side skirts swing up into pauldrons
   const wWRear = W(0.45, 0.8); // rear wheels rise to the shoulders
   const wArms = W(0.5, 0.85); // arms deploy from the side rails
   const wHead = W(0.62, 0.95); // the cab housing rises into the head
@@ -2570,12 +2570,12 @@ export function buildWalker(C, pose, dims, topo) {
       // 0.999 (a one-frame 5-unit pop at m~0.845). Now one oriented box whose direction
       // blends from the keyed downward read into the forearm's line over the window's last
       // 3% -- the fist visibly swivels and LOCKS into the wrist as the arm finishes.
-      let fdx = hand[0] - elb[0],
+      const fdx = hand[0] - elb[0],
         fdy = hand[1] - elb[1],
         fdz = hand[2] - elb[2];
       const fdl = Math.hypot(fdx, fdy, fdz) || 1e-4;
       const bk = Math.max(0, Math.min(1, (wArms - 0.97) / 0.03)); // 0 keyed -> 1 wrist-locked
-      let dx2 = (fdx / fdl) * bk,
+      const dx2 = (fdx / fdl) * bk,
         dy2 = (fdy / fdl) * bk,
         dz2 = (fdz / fdl) * bk - (1 - bk);
       const dl2 = Math.hypot(dx2, dy2, dz2) || 1e-4;
