@@ -292,6 +292,19 @@
         src="mac-notes-ship-fixes.png"
         alt="Before and after at the reported seed: fins, wings, canopy"
       />
+      <h2>The tall fin, actually fixed (round 2)</h2>
+      <p class="meta">
+        the back-face fix was the wrong target: both fins existed fully in the geometry, and the
+        RENDERER hid one -- the painter's algorithm sorts by mean depth, the 19-unit cargo deck's
+        center sits nearer than the near fin's, so the deck drew after it and painted the whole fin
+        out. Quads spanning more than 2.6 world units of view depth now subdivide into strips that
+        each sort at their own local depth. Render-side only; geometry byte-identical; the shared
+        renderer carries the fix into the surface scene too.
+      </p>
+      <img
+        src="tall-fin-depth-fix.png"
+        alt="Before and after: the near tall fin restored by depth strips"
+      />
       <img src="pixel-scale-sheet.png" alt="All three forms at the surface scene's pixel detail" />
       <h2>Bot</h2>
       <img src="bot-strip.png" alt="Bot: base, normal, alien, exotic" />
