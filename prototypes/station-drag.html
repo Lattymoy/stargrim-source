@@ -80,12 +80,16 @@
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const P = figurePalette();
 
-      const HEADING = 0.28 * Math.PI; // a clean 3/4 read
+      const HEADING = 0; // FRONT face -- the worker always faces the player
+      const TILT_ST = Math.sin(0.92); // matches renderRoverSprite's camera tilt
       const PIX = 5; // STANDARD character pixelize
-      let SS = 13 * dpr; // device px per world unit (sprite size)
+      let SS = 13 * dpr; // device px per world unit
+      let FH = 0; // figure screen height (crown -> feet), px
 
-      // worker sprite -> offscreen buffer (transparent), pixelized, returned
-      function sprite(t, roll) {
+      // worker sprite -> offscreen buffer (transparent), front-facing, upright.
+      // Returns the buffer + the crown's pixel offset from the top (the head
+      // is the carry pivot).
+      function sprite(t) {
         const rsc = SS / PIX;
         const N = Math.ceil(FIGURE_H * rsc) + 8;
         const b = document.createElement('canvas');
@@ -93,27 +97,23 @@
         b.height = N;
         renderRoverSprite(b, buildFigure(P, { mov: 0, t }), P, {
           heading: HEADING,
-          roll,
           scale: rsc,
           sun: 58,
           anchorY: N - 3,
         });
-        return { b, N };
+        const crownFromTop = (N - 3 - FIGURE_H * TILT_ST * rsc) * PIX;
+        return { b, N, crownFromTop };
       }
-      // draw a worker with its FEET at (fx, fy), swaying by roll
-      function drawWorker(fx, fy, t, roll) {
-        const { b, N } = sprite(t, roll);
-        ctx.drawImage(
-          b,
-          0,
-          0,
-          N,
-          N,
-          Math.round(fx - (N * PIX) / 2),
-          Math.round(fy - (N - 3) * PIX),
-          N * PIX,
-          N * PIX,
-        );
+      // draw the worker hanging from its HEAD at (hx, hy), swaying by `sway`
+      // (a 2D rotation about the head -> the body swings below like a pendulum)
+      function drawWorker(hx, hy, t, sway) {
+        const { b, N, crownFromTop } = sprite(t);
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.rotate(sway);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(b, 0, 0, N, N, -(N * PIX) / 2, -crownFromTop, N * PIX, N * PIX);
+        ctx.restore();
       }
 
       // ── stations ──
@@ -133,53 +133,47 @@
         layout = { floorY, slotW };
       }
 
-      // worker state
-      const worker = { slot: 0, t: 0, x: 0, y: 0, roll: 0, rollV: 0, held: false, lift: 0 };
-      function homePos(i) {
-        return { x: stations[i].cx, y: stations[i].cy };
+      // worker state. (x,y) is the HEAD anchor (the carry/pivot point).
+      const worker = { slot: 0, t: 0, x: 0, y: 0, sway: 0, swayV: 0, held: false };
+      function homeHead(i) {
+        return { x: stations[i].cx, y: stations[i].cy - FH }; // feet on the floor
       }
 
       let pointer = null,
-        prevX = 0,
         hover = -1;
 
       function step(dt) {
         worker.t += dt;
-        let targetX, targetY;
+        let tx, ty;
         if (worker.held && pointer) {
-          // carry: feet hang a bit below the cursor (held around the torso)
-          targetX = pointer.x;
-          targetY = pointer.y + 64 * dpr;
-          worker.lift += (1 - worker.lift) * 0.2;
-          // which station is under the cursor?
+          tx = pointer.x; // head follows the cursor (held from the head)
+          ty = pointer.y;
           hover = -1;
           let bd = layout.slotW * 0.6;
           stations.forEach((s, i) => {
             const d = Math.abs(s.cx - pointer.x);
-            if (d < bd && pointer.y < s.cy + 40 * dpr) {
+            if (d < bd) {
               bd = d;
               hover = i;
             }
           });
         } else {
-          const h = homePos(worker.slot);
-          targetX = h.x;
-          targetY = h.y;
-          worker.lift += (0 - worker.lift) * 0.2;
+          const h = homeHead(worker.slot);
+          tx = h.x;
+          ty = h.y;
           hover = -1;
         }
-        // ease position toward target (weighty carry)
         const k = worker.held ? 0.45 : 0.25;
-        const nx = worker.x + (targetX - worker.x) * k;
-        const ny = worker.y + (targetY - worker.y) * k;
+        const nx = worker.x + (tx - worker.x) * k;
+        const ny = worker.y + (ty - worker.y) * k;
         const vx = nx - worker.x;
         worker.x = nx;
         worker.y = ny;
-        // ── SWAY: a damped spring lean driven by horizontal carry velocity.
-        // Leans into the sling, overshoots, settles upright. ──
-        const rollTarget = worker.held ? Math.max(-0.42, Math.min(0.42, -vx * 0.012)) : 0;
-        worker.rollV += (rollTarget - worker.roll) * 0.35 - worker.rollV * 0.45;
-        worker.roll += worker.rollV;
+        // SWAY: a damped spring lean driven by carry velocity. The body swings
+        // below the head, overshoots, settles upright. NOT a flop.
+        const swayTarget = worker.held ? Math.max(-0.45, Math.min(0.45, -vx * 0.014)) : 0;
+        worker.swayV += (swayTarget - worker.sway) * 0.32 - worker.swayV * 0.45;
+        worker.sway += worker.swayV;
       }
 
       function draw() {
@@ -191,7 +185,6 @@
         ctx.fillStyle = grd;
         ctx.fillRect(0, 0, W, H);
 
-        // stations
         ctx.textAlign = 'center';
         ctx.font = `${12 * dpr}px ui-monospace, monospace`;
         stations.forEach((s, i) => {
@@ -200,26 +193,25 @@
           ctx.fillStyle = on ? 'rgba(120,200,150,0.16)' : 'rgba(120,140,170,0.06)';
           ctx.strokeStyle = on ? '#5fcf8a' : occupied ? '#6f86b0' : 'rgba(120,140,170,0.3)';
           ctx.lineWidth = (on ? 3 : 2) * dpr;
-          const pw = s.w,
-            px = s.cx - pw / 2,
-            py = s.cy - 8 * dpr,
-            ph = 16 * dpr;
-          roundRect(px, py, pw, ph, 6 * dpr);
+          const pw = s.w;
+          roundRect(s.cx - pw / 2, s.cy - 8 * dpr, pw, 16 * dpr, 6 * dpr);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = on ? '#9ff0c0' : '#8aa0c0';
           ctx.fillText(s.label, s.cx, s.cy + 32 * dpr);
         });
 
-        // shadow under the worker (shrinks as it lifts)
-        const shY = worker.held ? homePos(hover >= 0 ? hover : worker.slot).cy : worker.y;
+        // shadow on the floor (under the destination/home slot)
+        const shX = worker.x;
+        const shY = (worker.held ? homeHead(hover >= 0 ? hover : worker.slot).y : worker.y) + FH;
+        const liftFrac = worker.held ? Math.max(0, Math.min(1, (shY - (worker.y + FH)) / 200)) : 0;
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
         ctx.beginPath();
-        const shScale = 1 - worker.lift * 0.4;
-        ctx.ellipse(worker.x, shY, 34 * dpr * shScale, 9 * dpr * shScale, 0, 0, 7);
+        const sh = 1 - liftFrac * 0.5;
+        ctx.ellipse(shX, shY, 34 * dpr * sh, 9 * dpr * sh, 0, 0, 7);
         ctx.fill();
 
-        drawWorker(worker.x, worker.y - worker.lift * 18 * dpr, worker.t, worker.roll);
+        drawWorker(worker.x, worker.y, worker.t, worker.sway);
       }
 
       function roundRect(x, y, w, h, r) {
@@ -241,11 +233,13 @@
         requestAnimationFrame(frame);
       }
 
-      // hit-test the worker (a box around its current screen position)
+      // hit-test: tap anywhere on the worker (head-to-feet) to pick it up
       function onWorker(sx, sy) {
-        const w = 60 * dpr,
-          h = 200 * dpr;
-        return Math.abs(sx - worker.x) < w && sy > worker.y - h && sy < worker.y + 20 * dpr;
+        return (
+          Math.abs(sx - worker.x) < 55 * dpr &&
+          sy > worker.y - 18 * dpr &&
+          sy < worker.y + FH + 14 * dpr
+        );
       }
 
       cv.addEventListener('pointerdown', (e) => {
@@ -254,7 +248,6 @@
         if (onWorker(sx, sy)) {
           worker.held = true;
           pointer = { x: sx, y: sy };
-          prevX = sx;
           cv.classList.add('grabbing');
         }
       });
@@ -264,7 +257,7 @@
       });
       window.addEventListener('pointerup', () => {
         if (!worker.held) return;
-        if (hover >= 0) worker.slot = hover; // assign to the station
+        if (hover >= 0) worker.slot = hover;
         worker.held = false;
         pointer = null;
         hover = -1;
@@ -275,9 +268,10 @@
         cv.width = Math.round(cv.clientWidth * dpr);
         cv.height = Math.round(cv.clientHeight * dpr);
         SS = Math.max(10, cv.height * 0.026);
+        FH = FIGURE_H * TILT_ST * SS;
         relayout();
-        const h = homePos(worker.slot);
         if (!worker.x) {
+          const h = homeHead(worker.slot);
           worker.x = h.x;
           worker.y = h.y;
         }
