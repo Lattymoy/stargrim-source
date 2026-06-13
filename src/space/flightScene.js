@@ -206,9 +206,9 @@ export class FlightScene extends Scene {
       viewZoom = 1,
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
-    // the ship's fixed on-screen orientation — a dramatic 3/4 hero angle (NOT
-    // flat side-on). It never changes; the camera orbits the world around it.
-    const SHIP_HERO_HEADING = Math.PI * 0.78;
+    // the ship's fixed on-screen orientation (a flattering 3/4). The world
+    // camera rotates around it via viewYaw; the ship itself does not spin.
+    const SHIP_HERO_HEADING = Math.PI * 0.5;
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
     let vbuf = null,
       vbctx = null,
@@ -536,7 +536,6 @@ export class FlightScene extends Scene {
       lockedTargetId = null;
       orbiting = false;
       orbitTargetId = null;
-      S.orbitAngle = null;
       // ALWAYS IN ORBIT (Mac): the vessel is never in open space. On spawn it
       // sits in orbit of the STAR. If the schematic handed a destination body,
       // the autopilot then DEPARTS that orbit and flies to the target, locking
@@ -561,7 +560,6 @@ export class FlightScene extends Scene {
         autopilot = true;
         orbiting = false; // depart the star's orbit toward the target
         orbitTargetId = null;
-        S.orbitAngle = null;
       }
       map.open = false;
       map.bundle = null;
@@ -809,11 +807,10 @@ export class FlightScene extends Scene {
       }
 
       // ── Galaxy sky: nebula reflecting this system's galaxy + its neighbouring
-      // Galaxy sky: the panorama pans 1:1 with the camera rotation (Mac) — a
-      // full camera turn scrolls the panorama exactly once, so the background
-      // is locked to worldspace rather than drifting at a parallax fraction.
+      // systems as stars. Pans only a SMALL fraction of heading (SKY_PARALLAX)
+      // so the distant sky drifts subtly as you turn rather than whipping past. ──
       if (skyPano) {
-        drawPanoramaSlice(ctx, skyPano, -camAngle, W, H);
+        drawPanoramaSlice(ctx, skyPano, -camAngle * TUNING.SKY_PARALLAX, W, H);
       }
 
       // ── Near-field dust: parallax motes that streak along their real screen-motion
@@ -1589,12 +1586,16 @@ export class FlightScene extends Scene {
         renderVesselInto(
           { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
           {
-            // The ship is the FIXED SUBJECT: its on-screen orientation is a
-            // constant hero 3/4 and never changes — not with the camera, not
-            // with its flight/orbit heading. Camera drag rotates only the
-            // world + background; orbit motion moves the ship's POSITION around
-            // the body (it circles), but its facing stays this hero angle.
-            headingRad: SHIP_HERO_HEADING,
+            // The ship holds a FIXED hero orientation on screen — it is the
+            // steady subject. Dragging rotates only the world camera (viewYaw)
+            // BEHIND it, so you orbit the scene around a ship that doesn't spin
+            // with the camera or with its own flight heading. (The Quasimorph
+            // reference: the vessel is the fixed subject, the world turns.)
+            // The ship turns with the CAMERA (viewYaw) so dragging shows its
+            // different sides — the 3D turn-around — from a flattering hero
+            // base. Its FLIGHT heading (S.angle) is deliberately excluded, so
+            // it doesn't spin on its own while travelling/orbiting.
+            headingRad: SHIP_HERO_HEADING + viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
@@ -1749,24 +1750,16 @@ export class FlightScene extends Scene {
         y: o.worldY,
       }));
 
-      // ── Orbit mode — circle the body, presenting the ship's SIDE (Mac). The
-      // offset vector rotates slowly so the ship actually orbits; S.orbitAngle
-      // tracks its bearing around the body, and drawShip points the hull along
-      // the orbital TANGENT (broadside to the camera). ──
+      // ── Orbit mode — follow the body at the captured offset, face it (starfire) ──
       if (orbiting && orbitTargetId) {
         const orbitObj = worldObjects.find((o) => o.id === orbitTargetId);
         if (orbitObj) {
-          // advance the orbit bearing + rotate the offset to circle the body
-          const r = Math.hypot(orbitOffX, orbitOffY) || 1;
-          if (S.orbitAngle == null) S.orbitAngle = Math.atan2(orbitOffY, orbitOffX);
-          S.orbitAngle += 0.18 * (deltaMs / 1000); // rad/s orbital drift
-          orbitOffX = Math.cos(S.orbitAngle) * r;
-          orbitOffY = Math.sin(S.orbitAngle) * r;
           S.worldX = orbitObj.x + orbitOffX;
           S.worldY = orbitObj.y + orbitOffY;
-          // heading = the orbital tangent (perpendicular to the body direction),
-          // so the ship travels broadside around the body — its side to us.
-          S.angle = S.orbitAngle + Math.PI / 2;
+          S.targetAngle = Math.atan2(orbitObj.y - S.worldY, orbitObj.x - S.worldX);
+          // ease the heading onto the body (matches starfire's 0.06 angle chase)
+          const d = ((S.targetAngle - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          S.angle += d * 0.06;
           S.speed = 0;
           S.speedState = 0;
           S.turnRate = 0;
@@ -1775,8 +1768,6 @@ export class FlightScene extends Scene {
           // body gone (system changed) — drop orbit
           orbiting = false;
           orbitTargetId = null;
-          S.orbitAngle = null;
-          S.orbitAngle = null;
         }
       }
 
@@ -1972,7 +1963,6 @@ export class FlightScene extends Scene {
       if (orbiting) {
         orbiting = false;
         orbitTargetId = null;
-        S.orbitAngle = null;
         return;
       }
       if (!nearbyTarget || mode === 'combat') return;
@@ -2027,7 +2017,6 @@ export class FlightScene extends Scene {
       if (m === 'combat') {
         orbiting = false;
         orbitTargetId = null;
-        S.orbitAngle = null;
         initTargets();
       } else {
         deployTarget = 0;
