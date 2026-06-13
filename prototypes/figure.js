@@ -244,19 +244,31 @@ export function buildFigure(P, opt = {}) {
   // body squirms, the arms flail, the legs kick. Zero by default, so idle and
   // walk are untouched. Driven by `t` for the timing.
   const str = Math.max(0, Math.min(1, opt.struggle || 0));
+  // FIXING (0..1): a universal "working on something" loop -- the figure
+  // crouches a little, dips its head to the work, and one arm works a tool
+  // (a silhouette wrench) in front while the other braces. Zero by default.
+  const fix = Math.max(0, Math.min(1, opt.fixing || 0));
   const breath = Math.sin(idT * 1.6) * 0.12 * rdy; // gentle idle life
   const sinp = Math.sin(ph);
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
-  const bob = Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov + breath + Math.sin(idT * 7.0) * 0.3 * str;
+  const bob =
+    Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov +
+    breath +
+    Math.sin(idT * 7.0) * 0.3 * str +
+    (-0.6 + Math.sin(idT * 6.0) * 0.12) * fix; // crouch + small work bob
   const sway =
     sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy + Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
   const hipYaw =
     sinp * 0.1 * mov + Math.sin(idT * 0.7) * 0.025 * rdy + Math.sin(idT * 5.1 + 1) * 0.22 * str;
   const shYaw =
-    -sinp * 0.14 * mov + Math.sin(idT * 0.9) * 0.04 * rdy + Math.sin(idT * 6.3) * 0.26 * str; // torso twist
+    -sinp * 0.14 * mov +
+    Math.sin(idT * 0.9) * 0.04 * rdy +
+    Math.sin(idT * 6.3) * 0.26 * str +
+    0.12 * fix; // turn slightly toward the work
   const headYaw =
     -sinp * 0.04 * mov + Math.sin(idT * 0.5) * 0.06 * rdy + Math.sin(idT * 5.7) * 0.16 * str;
-  const headNod = Math.sin(ph * 2 + 0.7) * 0.13 * mov + Math.sin(idT * 6.7 + 0.3) * 0.2 * str; // thrash
+  const headNod =
+    Math.sin(ph * 2 + 0.7) * 0.13 * mov + Math.sin(idT * 6.7 + 0.3) * 0.2 * str - 0.85 * fix; // dip to the work
   const ub = bob; // upper-body vertical offset
 
   // ── LEGS: rectified gait, IK knees. ──
@@ -371,10 +383,18 @@ export function buildFigure(P, opt = {}) {
       const thetaStr = 0.85 + 1.15 * Math.sin(aPh) + 0.3 * Math.sin(aPh * 1.6);
       theta = theta + (thetaStr - theta) * str;
     }
+    // FIXING: right arm (s>0) works the tool, left arm braces. Both reach in
+    // front; the tool arm pumps with the work cadence.
+    const workPh = idT * 6.0;
+    const toolArm = s > 0;
+    if (fix > 0) {
+      const target = toolArm ? 1.16 + 0.16 * Math.sin(workPh) : 0.86 + 0.05 * Math.sin(workPh + 1);
+      theta = theta + (target - theta) * fix;
+    }
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
-    const reach = au1 + au2 - 0.1;
+    const reach = (au1 + au2 - 0.1) * (1 - 0.24 * fix); // bend the arms in to work
     const handD = [
       shoulderD[0],
       shoulderD[1] + Math.sin(theta) * reach,
@@ -392,6 +412,18 @@ export function buildFigure(P, opt = {}) {
       P.boot,
       P.boot,
     );
+    // ── TOOL (silhouette wrench) gripped in the working hand. The wrist turns
+    // with the work cadence so it reads as wrenching/tightening. ──
+    if (fix > 0.02 && toolArm) {
+      const toolAng = theta + 0.16 + 0.34 * Math.sin(workPh); // turn the wrist
+      const dy = Math.sin(toolAng),
+        dz = -Math.cos(toolAng);
+      const len = 2.5 * Math.min(1, fix * 1.5);
+      const shaftEnd = [handD[0], handD[1] + dy * len, handD[2] + dz * len];
+      seg(handD, shaftEnd, 0.24, 0.26, P.boot, P.boot); // handle
+      const headEnd = [handD[0], shaftEnd[1] + dy * 0.75, shaftEnd[2] + dz * 0.75];
+      seg(shaftEnd, headEnd, 0.52, 0.54, P.boot, P.boot); // wrench head (wider jaw)
+    }
   }
 
   // ── NECK ── (rides the chest yaw)

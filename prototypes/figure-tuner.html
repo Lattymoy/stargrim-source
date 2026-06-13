@@ -131,6 +131,7 @@
       <button id="sunBtn">SUN: 55</button>
       <button id="walkBtn">WALK: OFF</button>
       <button id="struggleBtn">STRUGGLE: OFF</button>
+      <button id="fixBtn">FIX: OFF</button>
       <button id="frontBtn">SNAP FRONT</button>
     </div>
     <script type="module">
@@ -184,6 +185,7 @@
         spin: false,
         walk: false,
         struggle: false,
+        fixing: false,
         phase: 0,
         pix: 5,
       };
@@ -193,6 +195,7 @@
         buildFigure(PALS[st.pal][1], {
           mov: st.walk ? 1 : 0,
           struggle: st.struggle ? 1 : 0,
+          fixing: st.fixing ? 1 : 0,
           phase: st.phase,
           t: (performance.now() - t0) / 1000,
         });
@@ -325,14 +328,15 @@
         if (st.spin) st.heading += 0.02;
         if (st.walk) st.phase += 0.09; // gait cadence
         draw(); // struggle reads real-time t in figFaces, so redrawing advances it
-        if (st.spin || st.walk || st.struggle) animRAF = requestAnimationFrame(animLoop);
+        if (st.spin || st.walk || st.struggle || st.fixing)
+          animRAF = requestAnimationFrame(animLoop);
         else {
           animRAF = 0;
           draw(); // settle one idle frame
         }
       }
       function kickAnim() {
-        if (!animRAF && (st.spin || st.walk || st.struggle)) animLoop();
+        if (!animRAF && (st.spin || st.walk || st.struggle || st.fixing)) animLoop();
       }
 
       const $ = (id) => document.getElementById(id);
@@ -362,28 +366,24 @@
         $('sunBtn').textContent = 'SUN: ' + SUNS[st.sun];
         draw();
       };
-      $('walkBtn').onclick = () => {
-        st.walk = !st.walk;
-        if (st.walk && st.struggle) {
-          st.struggle = false;
-          $('struggleBtn').textContent = 'STRUGGLE: OFF';
-          $('struggleBtn').classList.remove('on');
+      // the three motion states are mutually exclusive
+      const MOTION = [
+        ['walk', 'walkBtn', 'WALK'],
+        ['struggle', 'struggleBtn', 'STRUGGLE'],
+        ['fixing', 'fixBtn', 'FIX'],
+      ];
+      function setMotion(key) {
+        st[key] = !st[key];
+        if (st[key]) for (const [k] of MOTION) if (k !== key) st[k] = false;
+        for (const [k, id, label] of MOTION) {
+          $(id).textContent = label + ': ' + (st[k] ? 'ON' : 'OFF');
+          $(id).classList.toggle('on', st[k]);
         }
-        $('walkBtn').textContent = 'WALK: ' + (st.walk ? 'ON' : 'OFF');
-        $('walkBtn').classList.toggle('on', st.walk);
         kickAnim();
-      };
-      $('struggleBtn').onclick = () => {
-        st.struggle = !st.struggle;
-        if (st.struggle && st.walk) {
-          st.walk = false;
-          $('walkBtn').textContent = 'WALK: OFF';
-          $('walkBtn').classList.remove('on');
-        }
-        $('struggleBtn').textContent = 'STRUGGLE: ' + (st.struggle ? 'ON' : 'OFF');
-        $('struggleBtn').classList.toggle('on', st.struggle);
-        kickAnim();
-      };
+      }
+      $('walkBtn').onclick = () => setMotion('walk');
+      $('struggleBtn').onclick = () => setMotion('struggle');
+      $('fixBtn').onclick = () => setMotion('fixing');
       $('frontBtn').onclick = () => {
         st.heading = 0;
         draw();
