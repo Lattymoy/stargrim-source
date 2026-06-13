@@ -292,6 +292,9 @@ export class FlightScene extends Scene {
     let orbitTargetId = null;
     let orbitOffX = 0;
     let orbitOffY = 0;
+    let orbitRadius = null; // captured ring radius while orbiting (null = not set)
+    let orbitAngle = 0; // current bearing around the body; advances to circle it
+    const ORBIT_ANG_SPEED = 0.25; // rad/sec the ship circles the body
     // Autopilot (ported from project-starfire's locked-nav): when on, the ship
     // auto-steers toward the locked body, avoiding bodies in its path. Opt-in
     // (a button arms it on the current lockedTargetId); any manual swipe cancels
@@ -538,6 +541,7 @@ export class FlightScene extends Scene {
       // new system → drop any plotted target + cached map bundle + orbit
       lockedTargetId = null;
       orbiting = false;
+      orbitRadius = null;
       orbitTargetId = null;
       // ALWAYS IN ORBIT (Mac): the vessel is never in open space. On spawn it
       // sits in orbit of the STAR. If the schematic handed a destination body,
@@ -562,6 +566,7 @@ export class FlightScene extends Scene {
         lockedTargetId = location.bodyId;
         autopilot = true;
         orbiting = false; // depart the star's orbit toward the target
+        orbitRadius = null;
         orbitTargetId = null;
       }
       map.open = false;
@@ -615,6 +620,7 @@ export class FlightScene extends Scene {
       if (newTarget && newTarget !== orbitTargetId) {
         lockedTargetId = newTarget;
         orbiting = false; // leave the current orbit
+        orbitRadius = null;
         orbitTargetId = null;
         autopilot = true; // fly to the new target
       } else {
@@ -1825,6 +1831,17 @@ export class FlightScene extends Scene {
       if (orbiting && orbitTargetId) {
         const orbitObj = worldObjects.find((o) => o.id === orbitTargetId);
         if (orbitObj) {
+          // A REAL ORBIT: the ship circles the body. Keep the captured orbit
+          // radius, and advance the orbit ANGLE over time so the ship traces a
+          // circle around the planet (not parked at a fixed offset). The offset
+          // is recomputed each frame from radius + advancing angle.
+          if (orbitRadius == null) {
+            orbitRadius = Math.hypot(orbitOffX, orbitOffY) || orbitBound(bodyWorldRadius(orbitObj));
+            orbitAngle = Math.atan2(orbitOffY, orbitOffX);
+          }
+          orbitAngle += ORBIT_ANG_SPEED * (deltaMs / 1000); // circle the body
+          orbitOffX = Math.cos(orbitAngle) * orbitRadius;
+          orbitOffY = Math.sin(orbitAngle) * orbitRadius;
           S.worldX = orbitObj.x + orbitOffX;
           S.worldY = orbitObj.y + orbitOffY;
           S.speed = 0;
@@ -1834,7 +1851,9 @@ export class FlightScene extends Scene {
         } else {
           // body gone (system changed) — drop orbit
           orbiting = false;
+          orbitRadius = null;
           orbitTargetId = null;
+          orbitRadius = null;
         }
       }
 
@@ -2029,6 +2048,7 @@ export class FlightScene extends Scene {
     function toggleOrbit() {
       if (orbiting) {
         orbiting = false;
+        orbitRadius = null;
         orbitTargetId = null;
         return;
       }
@@ -2083,6 +2103,7 @@ export class FlightScene extends Scene {
       if (ctrlEls && ctrlEls.switch) ctrlEls.switch.classList.toggle('hidden', m !== 'combat');
       if (m === 'combat') {
         orbiting = false;
+        orbitRadius = null;
         orbitTargetId = null;
         initTargets();
       } else {
