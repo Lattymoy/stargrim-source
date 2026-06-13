@@ -292,6 +292,7 @@ export class FlightScene extends Scene {
     // appears (inert placeholder for now — the ground/dock handoff is a later arc).
     let orbiting = false;
     let orbitTargetId = null;
+    let departFromId = null; // body just left; autopilot clears its bound before steering at the target
     let orbitOffX = 0;
     let orbitOffY = 0;
     let orbitRadius = null; // captured ring radius while orbiting (null = not set)
@@ -621,6 +622,16 @@ export class FlightScene extends Scene {
       // orbit otherwise blocked travel, since toggleAutopilot bails if orbiting.)
       if (newTarget && newTarget !== orbitTargetId) {
         lockedTargetId = newTarget;
+        // leaving orbit: point radially outward from the body we're leaving now
+        // (clean exit, not grazing the bound), and remember it so avoidance
+        // clears its bound before steering at the target.
+        const ob = orbitTargetId ? worldObjects.find((o) => o.id === orbitTargetId) : null;
+        if (ob) {
+          const out = Math.atan2(S.worldY - ob.y, S.worldX - ob.x);
+          S.angle = out;
+          shipHeading = -out;
+        }
+        departFromId = orbitTargetId;
         orbiting = false; // leave the current orbit
         orbitRadius = null;
         orbitTargetId = null;
@@ -1789,7 +1800,28 @@ export class FlightScene extends Scene {
             S.speedState = 0;
           } else {
             S.speedState = adist < arriveR * 2.2 ? 1 : 2; // ease as we close
-            const steer = autopilotSteerAngle(apTarget);
+            // DEPARTURE CLEAR: while still within the bound of the body we just
+            // left, steer straight away from it so we exit cleanly instead of
+            // grazing its collision bound; drop the ref once clear, then steer
+            // normally toward the target (with obstacle avoidance).
+            let steer;
+            const departBody = departFromId
+              ? worldObjects.find((o) => o.id === departFromId)
+              : null;
+            if (departBody) {
+              const ddx = S.worldX - departBody.x,
+                ddy = S.worldY - departBody.y;
+              const dDist = Math.hypot(ddx, ddy);
+              const clearR = orbitBound(bodyWorldRadius(departBody)) + AP_AVOID_WIDTH;
+              if (dDist < clearR) {
+                steer = Math.atan2(ddy, ddx); // push radially outward
+              } else {
+                departFromId = null; // clear — resume normal nav
+                steer = autopilotSteerAngle(apTarget);
+              }
+            } else {
+              steer = autopilotSteerAngle(apTarget);
+            }
             const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
             // gentler turn cap for auto-nav so the swing OUT of the sideways
             // orbit heading into the travel heading eases smoothly (no abrupt
@@ -2072,6 +2104,16 @@ export class FlightScene extends Scene {
     }
     function toggleOrbit() {
       if (orbiting) {
+        // leaving orbit: point the ship radially OUTWARD from the body now, so
+        // it exits clean instead of drifting inward through the bound while the
+        // heading slowly eases. departFromId keeps avoidance clearing the bound.
+        const ob = orbitTargetId ? worldObjects.find((o) => o.id === orbitTargetId) : null;
+        if (ob) {
+          const out = Math.atan2(S.worldY - ob.y, S.worldX - ob.x);
+          S.angle = out;
+          shipHeading = -out; // drawn heading is -shipHeading (handedness), so nose points out
+        }
+        departFromId = orbitTargetId;
         orbiting = false;
         orbitRadius = null;
         orbitTargetId = null;
