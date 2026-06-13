@@ -810,7 +810,7 @@ export class FlightScene extends Scene {
       // systems as stars. Pans only a SMALL fraction of heading (SKY_PARALLAX)
       // so the distant sky drifts subtly as you turn rather than whipping past. ──
       if (skyPano) {
-        drawPanoramaSlice(ctx, skyPano, -camAngle * TUNING.SKY_PARALLAX, W, H);
+        drawPanoramaSlice(ctx, skyPano, -camAngle, W, H);
       }
 
       // ── Near-field dust: parallax motes that streak along their real screen-motion
