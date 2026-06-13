@@ -78,6 +78,19 @@ export function figureGait(opt = {}) {
   return { feet, legT, T }; // feet[0] = right (s=+1), feet[1] = left
 }
 
+// Strike timing for the melee punch -- one source of truth shared by the
+// `punch` pose layer and the interaction runner (so the defender's flinch can
+// be synced to the exact impact). Returns the strike extension (0 = guard,
+// 1 = full reach) and the cycle phase; impact lands at IMPACT_PH.
+export const PUNCH_RATE = 1.4; // punches per second
+export const IMPACT_PH = 0.3; // cycle phase at full extension
+export function figureStrikePhase(t, rate = PUNCH_RATE) {
+  const pp = (((t * rate) % 1) + 1) % 1;
+  const sm = (x) => x * x * (3 - 2 * x);
+  const ext = pp < IMPACT_PH ? sm(pp / IMPACT_PH) : 1 - sm((pp - IMPACT_PH) / (1 - IMPACT_PH));
+  return { pp, ext };
+}
+
 // two-bone IK in the SAGITTAL (y,z) plane (the figure strides in y). H -> F,
 // bones l1/l2, bend = +1 knee-forward (+y) / -1 elbow-back (-y). Returns the
 // mid joint; x is the midpoint of H,F (limbs stay in their own vertical slab).
@@ -268,6 +281,16 @@ export function buildFigure(P, opt = {}) {
   // downed. Zero by default.
   const kd = Math.max(0, Math.min(1, opt.knockdown || 0));
   const dd = Math.max(0, Math.min(1, opt.dead || 0));
+  // MELEE (0..1): guard = fighting stance (fists up, bladed, crouched) -- the
+  // shared base for both fighters. punch = a cross thrown by the right hand,
+  // cycling on its own clock (layered on guard for the attacker). hit = a
+  // flinch (head snaps aside, cover up, wince) layered on guard for the
+  // defender, driven to spike on impact by the interaction runner. Zero by
+  // default.
+  const guard = Math.max(0, Math.min(1, opt.guard || 0));
+  const punch = Math.max(0, Math.min(1, opt.punch || 0));
+  const hit = Math.max(0, Math.min(1, opt.hit || 0));
+  const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd);
   const firePh = idT * 6.5; // ~6-7 shots/sec
   const kick = Math.exp(-(firePh - Math.floor(firePh)) * 7) * shoot; // sharp recoil spike per shot
@@ -280,7 +303,10 @@ export function buildFigure(P, opt = {}) {
     Math.sin(idT * 7.0) * 0.3 * str +
     (-0.6 + Math.sin(idT * 6.0) * 0.12) * fix + // crouch + small work bob
     -3.6 * sit + // sit: drop the hips/torso to the ground
-    -0.18 * kick; // recoil jolt
+    -0.18 * kick + // recoil jolt
+    -0.45 * guard -
+    0.32 * hit -
+    0.15 * punch * pnExt; // melee crouch / wince / drop into the strike
   const sway =
     sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy + Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
   const hipYaw =
@@ -289,13 +315,17 @@ export function buildFigure(P, opt = {}) {
     -sinp * 0.14 * mov +
     Math.sin(idT * 0.9) * 0.04 * rdy +
     Math.sin(idT * 6.3) * 0.26 * str +
-    0.12 * fix; // turn slightly toward the work
+    0.12 * fix + // turn slightly toward the work
+    0.16 * guard +
+    0.34 * punch * pnExt -
+    0.3 * hit; // bladed stance / twist into the cross / flinch away
   const headYaw =
     -sinp * 0.04 * mov +
     Math.sin(idT * 0.5) * 0.06 * rdy * life +
     Math.sin(idT * 5.7) * 0.16 * str +
     0.6 * dd +
-    0.25 * kd; // head lolls to the side when downed
+    0.25 * kd +
+    0.5 * hit; // head lolls when downed / snapped aside by a blow
   const headNod =
     Math.sin(ph * 2 + 0.7) * 0.13 * mov +
     Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
@@ -303,7 +333,9 @@ export function buildFigure(P, opt = {}) {
     0.5 * cook -
     0.3 * shoot -
     0.4 * dd +
-    0.2 * kd; // dip to the work/pot/sights; lolls when downed
+    0.2 * kd -
+    0.2 * guard -
+    0.18 * hit; // dip to the work/pot/sights; lolls when downed; chin tuck / wince
   const ub = bob; // upper-body vertical offset
 
   // ── LEGS: rectified gait, IK knees. ──
@@ -480,6 +512,9 @@ export function buildFigure(P, opt = {}) {
     }
     if (dd > 0) theta = theta + ((s < 0 ? 0.7 : -0.55) - theta) * dd; // limp: one arm fwd, one back
     if (kd > 0) theta = theta + ((s < 0 ? 1.95 : 2.15) - theta) * kd; // flung up overhead
+    if (guard > 0) theta = theta + (1.18 - theta) * guard; // fists up near the face
+    if (punch > 0 && toolArm) theta = theta + (1.52 - theta) * punch * pnExt; // right cross fires out
+    if (hit > 0) theta = theta + (1.45 - theta) * hit; // cover up
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
@@ -490,8 +525,16 @@ export function buildFigure(P, opt = {}) {
     // the trigger; both pull back on recoil
     let shootReach = 1;
     if (shoot > 0) shootReach = 1 - (1 - (toolArm ? 0.42 : 0.96)) * shoot - 0.16 * kick;
+    let meleeReach = 1;
+    if (guard > 0) meleeReach = 1 - 0.55 * guard; // fists pulled in to the face
+    if (punch > 0 && toolArm) meleeReach = meleeReach + (1 - meleeReach) * punch * pnExt; // strike to full reach
+    if (hit > 0) meleeReach = meleeReach * (1 - 0.16 * hit); // cover, hands closer
     const reach =
-      (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) * stirReach * shootReach;
+      (au1 + au2 - 0.1) *
+      (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) *
+      stirReach *
+      shootReach *
+      meleeReach;
     let hx = shoulderD[0];
     if (shoot > 0) {
       // SHOULDERED aim: rear (right/trigger) hand pulls in near the shoulder,
@@ -502,6 +545,9 @@ export function buildFigure(P, opt = {}) {
     }
     if (dd > 0) hx = hx + (s * 2.7 - hx) * dd; // arms loose, out from the body
     if (kd > 0) hx = hx + (s * 2.3 - hx) * kd; // flung out
+    if (guard > 0) hx = hx + (s * 0.42 - hx) * guard; // fists in front of the face
+    if (punch > 0 && toolArm) hx = hx + (0.16 - hx) * punch * pnExt; // cross crosses toward center
+    if (hit > 0) hx = hx + (s * 0.28 - hx) * hit; // hands to the face to cover
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,
