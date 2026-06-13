@@ -19,7 +19,7 @@ import {
   buildShip,
   walkerPose,
   shipPose,
-} from '../../prototypes/rover.js';
+} from '../../src/morph/rover.js';
 import { buildProcBuggy, BUGGY_FAMILIES, SHIP_FAMILIES } from '../../prototypes/morphbody.js';
 
 let pass = 0,

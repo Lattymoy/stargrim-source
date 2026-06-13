@@ -16,7 +16,7 @@ const HTML = `<!doctype html><body style="margin:0;background:#b9b2a3">
 <canvas id="strip"></canvas><canvas id="cell" width=120 height=150></canvas>
 <script type="module">
 import { buildFigure } from './prototypes/figure.js';
-import { renderRoverSprite } from './prototypes/rover.js';
+import { renderRoverSprite } from './src/morph/rover.js';
 const EVAL = { suit:[120,128,150], suitD:[80,86,104], gear:[100,107,128], boot:[60,64,78], helm:[92,99,120], visor:[150,160,182], skin:[120,116,124] };
 const draw = (cv, h, ph, N, SC, anchor) => {
   const b = document.createElement('canvas'); b.width=N; b.height=N;

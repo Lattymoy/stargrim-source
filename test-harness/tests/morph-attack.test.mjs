@@ -23,7 +23,7 @@ import {
   GUN_SHOT_AT,
   buildWalker,
   walkerPose,
-} from '../../prototypes/rover.js';
+} from '../../src/morph/rover.js';
 
 let passed = 0;
 let failed = 0;
@@ -134,7 +134,7 @@ const STRIKE_AT = [0.48, 0.45, 0.55, 0.7]; // MIRROR morpher-editor.html
 // the OLD per-segment smoothstep sampler, kept here only to prove the defect
 // it had: velocity zeroing at every interior key (the robotic stop-motion).
 import { readFileSync } from 'node:fs';
-const SRC = readFileSync(new URL('../../prototypes/rover.js', import.meta.url), 'utf8');
+const SRC = readFileSync(new URL('../../src/morph/rover.js', import.meta.url), 'utf8');
 const TRACKS = (() => {
   // pull ATK_TRACKS straight out of the shipped source so the harness can
   // never drift from the real keys

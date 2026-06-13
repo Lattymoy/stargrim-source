@@ -7,7 +7,7 @@
 // richer types add named material keys (SCORCHED: lavaBase/lavaHot; VERDANT:
 // grass/dirt/water{shallow,deep,foam,sand}/flora[]).
 //
-// BOTH the planet-surface renderer (prototypes/surface-view.html + rover.js)
+// BOTH the planet-surface renderer (prototypes/surface-view.html + src/morph/rover.js)
 // AND the in-space celestial renderers (src/space/celestial/*) read from here,
 // so a body's biome type + colour matches 1-to-1 on the ground and in orbit.
 //

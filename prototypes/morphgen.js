@@ -407,7 +407,7 @@ function flameRamp(kind, r, hueSeed) {
 }
 
 import { rollBuggyBody, rollBotBody, rollShipBody } from './morphbody.js';
-import { mkAnatomy } from './rover.js';
+import { mkAnatomy } from '../src/morph/rover.js';
 
 // ── the GENOME ───────────────────────────────────────────────────────────────
 export function generateMorphSpec(seed, opts = {}) {

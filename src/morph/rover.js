@@ -388,7 +388,6 @@ export function buildRover(C) {
       C.hullT,
       C.hullB,
       C.hullD,
-      C.hullT,
     );
     // ── tucked belly ──
     box(-10, 10, -3.8, 3.8, 0.8, 1.7, C.hullD, C.frameD);

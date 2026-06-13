@@ -15,7 +15,7 @@ const HTML = `<!doctype html><body style="margin:0;background:#d6d6d6">
 <canvas id="turn"></canvas><canvas id="cmp"></canvas><img id=ref src="/ref" style="display:none">
 <script type="module">
 import { figurePalette, buildFigure, FIGURE_H } from './prototypes/figure.js';
-import { renderRoverSprite } from './prototypes/rover.js';
+import { renderRoverSprite } from './src/morph/rover.js';
 const P = figurePalette();
 const EVAL = { suit:[120,128,150], suitD:[80,86,104], gear:[100,107,128], boot:[60,64,78], helm:[92,99,120], visor:[150,160,182], skin:[120,116,124] };
 const FLAT = (k=>({skin:k,suit:k,suitD:k,gear:k,boot:k,helm:k,visor:k}))([20,21,26]);

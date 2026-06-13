@@ -24,7 +24,7 @@
 // Frame: z up (0 = ground, ~16 = crown), x = left/right, y = depth and the
 // FORWARD travel axis (+y is the way the model walks/faces).
 
-import { renderRoverSprite } from './rover.js';
+import { renderRoverSprite } from '../src/morph/rover.js';
 
 // ── palette: the silhouette identity is DARK; tonal separation only exists
 // so the 3D form reads when the figure turns. flatBlack collapses it. ──

@@ -7,7 +7,7 @@
 // misorder — the class of bug that pops details in and out as the heading
 // moves face means across each other.
 // Pure node. Run: node test-harness/capture/morph-occlusion-audit.mjs
-import { makePalette, buildRover, buildWalker, buildShip } from '../../prototypes/rover.js';
+import { makePalette, buildRover, buildWalker, buildShip } from '../../src/morph/rover.js';
 
 const TILT = 0.92;
 const ct = Math.cos(TILT), st = Math.sin(TILT);
