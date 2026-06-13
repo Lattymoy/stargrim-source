@@ -208,6 +208,7 @@ export class FlightScene extends Scene {
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
     const ORBIT_SIDE_HEADING = Math.PI / 2;
+    let viewPitch = 0.26; // orbit camera pitch (0 = level side-on, higher = look down on deck); live-tunable via slider
     // the ship's fixed on-screen orientation (a flattering 3/4). The world
     // camera rotates around it via viewYaw; the ship itself does not spin.
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
@@ -1615,7 +1616,7 @@ export class FlightScene extends Scene {
             // camera (stays fixed relative to its surroundings — decoupled).
             headingRad: ORBIT_SIDE_HEADING + viewYaw,
             yawRad: 0,
-            pitchRad: 0, // LEVEL — pure flat side-on profile (matches the HIS Magnum reference: camera level with the hull, not looking down on the deck)
+            pitchRad: viewPitch, // orbit camera pitch — adjustable via the slider
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
             sunAngleDeg: 50,
             cx: sx,
@@ -2252,6 +2253,10 @@ export class FlightScene extends Scene {
     }
 
     self._fns = {
+      setViewPitch: (v) => {
+        viewPitch = v;
+      },
+      getViewPitch: () => viewPitch,
       pointerDownLogic,
       pointerMoveLogic,
       pointerUpLogic,
@@ -2452,7 +2457,10 @@ export class FlightScene extends Scene {
         #flight-controls{position:absolute;top:34px;right:6px;z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
         #flight-controls button{font:600 13px monospace;padding:8px 10px;min-height:40px;min-width:88px;background:#182234ee;color:#cfe3ff;border:1px solid #2a3a52;border-radius:5px;text-align:center;}
         #flight-controls button.on{background:#2a4a6e;border-color:#3a6ea5;}
-        #flight-controls button.hidden{display:none;}`;
+        #flight-controls button.hidden{display:none;}
+        #flight-pitch{display:flex;flex-direction:column;align-items:flex-end;gap:3px;margin-top:8px;background:#182234cc;border:1px solid #2a3a52;border-radius:5px;padding:6px 8px;}
+        #flight-pitch-label{font:600 11px monospace;color:#cfe3ff;letter-spacing:1px;}
+        #flight-pitch input[type=range]{width:120px;accent-color:#3a6ea5;}`;
       document.head.appendChild(st);
     }
     const wrap = document.createElement('div');
@@ -2485,6 +2493,31 @@ export class FlightScene extends Scene {
       b.textContent = m === 'duel' ? 'DUEL' : 'LANE';
     });
     this._btn.switch = mk('SWITCH', true, () => f.switchTarget());
+    // PITCH slider — live-tune the orbit camera pitch (0 = flat side-on,
+    // higher = look down on the deck). Mac dials it himself.
+    const pitchWrap = document.createElement('div');
+    pitchWrap.id = 'flight-pitch';
+    const pitchLabel = document.createElement('span');
+    pitchLabel.id = 'flight-pitch-label';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '0';
+    slider.max = '1.2';
+    slider.step = '0.02';
+    slider.value = String(f.getViewPitch ? f.getViewPitch() : 0.26);
+    const fmt = (v) => `PITCH ${Number(v).toFixed(2)}`;
+    pitchLabel.textContent = fmt(slider.value);
+    slider.addEventListener('input', (e) => {
+      e.stopPropagation();
+      const v = parseFloat(slider.value);
+      if (f.setViewPitch) f.setViewPitch(v);
+      pitchLabel.textContent = fmt(v);
+    });
+    // stop drags on the slider from rotating the camera
+    slider.addEventListener('pointerdown', (e) => e.stopPropagation());
+    pitchWrap.appendChild(pitchLabel);
+    pitchWrap.appendChild(slider);
+    wrap.appendChild(pitchWrap);
     document.body.appendChild(wrap);
     this._controls = wrap;
     // give the scene's button-sync a handle to these (replaces getElementById)
