@@ -1654,10 +1654,10 @@ export class FlightScene extends Scene {
             // when flying. S.angle eases in both, so transitions never snap.
             // + viewYaw so the ship rotates WITH the world when you drag the
             // camera (stays fixed relative to its surroundings — decoupled).
-            // travel direction (shipHeading) + your dial-by-eye offset (the
-            // ROTATE slider = orbitHeading) + camera. Slide it until the nose
-            // lines up with travel; that's the one fixed offset.
-            headingRad: shipHeading + orbitHeading + viewYaw,
+            // world atan2 increases clockwise (screen-Y down); the model's
+            // headingRad rotates counter-clockwise — so negate shipHeading to
+            // make the hull turn the SAME way as its travel.
+            headingRad: -shipHeading + orbitHeading + viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
