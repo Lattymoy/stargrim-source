@@ -207,7 +207,7 @@ export class FlightScene extends Scene {
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
-    let orbitHeading = Math.PI / 2; // ship's rotation in orbit (side-on); live-tunable via slider
+    let orbitHeading = 3.14; // ship's rotation in orbit (Mac's chosen angle); live-tunable via slider
     // the ship's fixed on-screen orientation (a flattering 3/4). The world
     // camera rotates around it via viewYaw; the ship itself does not spin.
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
@@ -2503,7 +2503,7 @@ export class FlightScene extends Scene {
     slider.min = '0';
     slider.max = '6.28';
     slider.step = '0.02';
-    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : Math.PI / 2);
+    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 3.14);
     const fmt = (v) => `ROTATE ${Number(v).toFixed(2)}`;
     pitchLabel.textContent = fmt(slider.value);
     slider.addEventListener('input', (e) => {
