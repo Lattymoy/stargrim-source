@@ -85,6 +85,32 @@
         border-color: #3f7a5a;
         color: #b6f0cf;
       }
+      .sliderrow {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 152px;
+        z-index: 6;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(10, 14, 20, 0.72);
+        border: 1px solid #243044;
+        border-radius: 6px;
+        padding: 7px 10px;
+      }
+      .sliderrow label {
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+      .sliderrow label b {
+        color: #ffd27a;
+      }
+      .sliderrow input[type='range'] {
+        flex: 1;
+        height: 34px;
+      }
     </style>
   </head>
   <body>
@@ -92,6 +118,10 @@
     <div id="hud">
       <span class="tag"><b>FIGURE</b> voxel soldier — drag to rotate</span>
       <span class="tag" id="hd">0&deg;</span>
+    </div>
+    <div class="sliderrow">
+      <label>PIXELIZE <b id="pxv">1×</b></label>
+      <input id="pxSlider" type="range" min="1" max="8" step="1" value="1" />
     </div>
     <div class="btnrow">
       <button id="spinBtn">SPIN: OFF</button>
@@ -144,7 +174,17 @@
       ];
       const ZOOMS = [6, 9, 14, 20];
       const SUNS = [55, 90, 20, 130];
-      const st = { heading: 0, pal: 0, bg: 0, zoom: 1, sun: 0, spin: false, walk: false, phase: 0 };
+      const st = {
+        heading: 0,
+        pal: 0,
+        bg: 0,
+        zoom: 1,
+        sun: 0,
+        spin: false,
+        walk: false,
+        phase: 0,
+        pix: 1,
+      };
       const t0 = performance.now();
 
       const figFaces = () =>
@@ -154,18 +194,31 @@
           t: (performance.now() - t0) / 1000,
         });
 
-      function blit(pal, faces, h, gy, sc, x) {
-        const N = Math.ceil(FIGURE_H * sc) + 8;
+      function blit(pal, faces, h, gy, sc, x, pix) {
+        pix = Math.max(1, pix || 1);
+        const rsc = sc / pix; // coarse render scale -> chunky pixels on upscale
+        const N = Math.ceil(FIGURE_H * rsc) + 8;
         const b = document.createElement('canvas');
         b.width = N;
         b.height = N;
         renderRoverSprite(b, faces, pal, {
           heading: h,
-          scale: sc,
+          scale: rsc,
           sun: SUNS[st.sun],
           anchorY: N - 2,
         });
-        ctx.drawImage(b, Math.round(x - N / 2), Math.round(gy - (N - 2)));
+        // nearest-neighbour upscale keeps the footprint (rsc*pix = sc), chunkier
+        ctx.drawImage(
+          b,
+          0,
+          0,
+          N,
+          N,
+          Math.round(x - (N * pix) / 2),
+          Math.round(gy - (N - 2) * pix),
+          N * pix,
+          N * pix,
+        );
       }
 
       function draw() {
@@ -182,29 +235,35 @@
         ctx.moveTo(0, groundY + Z * 0.5);
         ctx.lineTo(W, groundY + Z * 0.5);
         ctx.stroke();
-        // the figure, large
-        blit(pal, figFaces(), st.heading, groundY, Z, W * 0.4);
+        // the figure, large (pixelized by the slider)
+        blit(pal, figFaces(), st.heading, groundY, Z, W * 0.4, st.pix);
         // the buggy beside it at the same zoom (when it fits)
         if (96 * Z < W * 0.62) {
+          // render the buggy at a coarse scale too, then upscale by pix, so
+          // the whole scene shares one pixel density (honest in-game preview)
+          const rpix = Math.max(1, st.pix);
+          const rZ = Z / rpix;
+          const rbw = Math.ceil(96 * rZ),
+            rbh = Math.ceil(84 * rZ);
           const rb = document.createElement('canvas');
-          rb.width = 96;
-          rb.height = 84;
+          rb.width = rbw;
+          rb.height = rbh;
           renderRoverSprite(rb, roverFaces, RC, {
             heading: st.heading,
-            scale: 1.15,
+            scale: 1.15 * rZ,
             sun: SUNS[st.sun],
-            anchorY: ROVER_GY,
+            anchorY: ROVER_GY * rZ,
           });
           ctx.drawImage(
             rb,
             0,
             0,
-            96,
-            84,
-            W * 0.74 - 48 * Z,
-            groundY - ROVER_GY * Z,
-            96 * Z,
-            84 * Z,
+            rbw,
+            rbh,
+            W * 0.74 - (rbw * rpix) / 2,
+            groundY - ROVER_GY * rZ * rpix,
+            rbw * rpix,
+            rbh * rpix,
           );
         }
         // ── true-surface-scale strip (PS=3 device px per buffer px) ──
@@ -310,6 +369,11 @@
         st.heading = 0;
         draw();
       };
+      $('pxSlider').addEventListener('input', (e) => {
+        st.pix = parseInt(e.target.value, 10);
+        document.getElementById('pxv').textContent = st.pix + '\u00d7';
+        draw();
+      });
       resize();
     </script>
   </body>

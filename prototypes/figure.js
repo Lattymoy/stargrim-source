@@ -227,12 +227,12 @@ export function buildFigure(P, opt = {}) {
     seg(knee, footD, 0.55 * D.legT, 0.6 * D.legT, P.suit, P.suit); // shin
     // boot: a block around the ankle, toe forward (+y); rides up with lift
     boxT(
-      s * legX - 0.62,
-      s * legX + 0.62,
-      footD[1] - 0.95,
-      footD[1] + 1.5,
+      s * legX - 0.5,
+      s * legX + 0.5,
+      footD[1] - 0.72,
+      footD[1] + 1.18,
       footD[2] - z(0.72),
-      footD[2] + z(0.42),
+      footD[2] + z(0.32),
       0,
       0,
       0,
