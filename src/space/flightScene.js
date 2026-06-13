@@ -208,7 +208,13 @@ export class FlightScene extends Scene {
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
-    let orbitHeading = 4.72; // heading offset (ROTATE slider) — Mac's chosen left-side-to-body value
+    let orbitHeading = 0; // ROTATE slider — fine trim on top of the port lock (0 = port exactly on body)
+    // PORT LOCK: while orbiting, the port flank (-X) is kept facing the body by
+    // computing this offset every frame from the body's on-screen bearing (the
+    // forward-perspective projection warps bearing non-linearly, so it must be
+    // measured from the real projection, not a constant). Holds for every body,
+    // every orbit position, and during camera drag. Seeded null until computed.
+    let portLockHeading = null;
     let shipHeading = 3.14; // eased DISPLAY heading — follows the ship's actual travel direction
     let shipPrevX = 0,
       shipPrevY = 0; // last frame's world pos, to derive travel direction
@@ -826,6 +832,32 @@ export class FlightScene extends Scene {
       return (t && t.ROT_SPEED) || 0;
     }
 
+    // Compute the orbitHeading offset that points the PORT flank (-X) at the
+    // orbited body, from the body's actual on-screen bearing. Returns null if
+    // there's no orbit body or it's behind the camera (caller holds last value).
+    // Math verified empirically: port screen-dir = 180° - Hdeg (H = drawn
+    // heading), so to aim port at bearing B: oh = (180-B) + shipHeadingDeg -
+    // viewYawDeg. + the orbitHeading slider as a fine trim on top.
+    function computePortLockHeading() {
+      if (!orbiting || !orbitTargetId) return null;
+      const o = worldObjects.find((x) => x.id === orbitTargetId);
+      if (!o) return null;
+      const cosA = Math.cos(viewYaw),
+        sinA = Math.sin(viewYaw);
+      const dx = o.x - S.worldX,
+        dy = o.y - S.worldY;
+      const vx = dx * sinA - dy * cosA;
+      const vy = dx * cosA + dy * sinA;
+      if (vy < 0.3) return null; // body behind camera — hold last lock
+      const vpY = H * 0.28;
+      const bodyScreenX = W / 2 + (vx / vy) * W * 0.45;
+      const bodyScreenY = vpY + (H * 0.35) / vy;
+      const B = Math.atan2(H * TUNING.SHIP_Y_FRAC - bodyScreenY, bodyScreenX - W / 2); // screen-up +
+      const shipHeadingPart = shipHeading; // radians
+      // oh = (π - B) + shipHeading - viewYaw  (the deg formula in radians)
+      return Math.PI - B + shipHeadingPart - viewYaw;
+    }
+
     function render() {
       const camX = S.worldX,
         camY = S.worldY,
@@ -833,6 +865,16 @@ export class FlightScene extends Scene {
       const cosA = Math.cos(camAngle),
         sinA = Math.sin(camAngle);
       const vpY = H * 0.28; // vanishing point
+      // PORT LOCK: keep the port flank (-X) on the orbited body. Recompute each
+      // frame (the projection warps the bearing, so it can't be a constant);
+      // when the body is behind the camera computePortLockHeading returns null
+      // and we hold the last value (body off-screen anyway).
+      if (orbiting) {
+        const pl = computePortLockHeading();
+        if (pl != null) portLockHeading = pl;
+      } else {
+        portLockHeading = null;
+      }
       if (prevCamX === null) {
         prevCamX = camX;
         prevCamY = camY;
@@ -1694,7 +1736,15 @@ export class FlightScene extends Scene {
             // world atan2 increases clockwise (screen-Y down); the model's
             // headingRad rotates counter-clockwise — so negate shipHeading to
             // make the hull turn the SAME way as its travel.
-            headingRad: -shipHeading + orbitHeading + viewYaw,
+            // In orbit, the port flank is locked on the body via portLockHeading
+            // (computed per-frame); the orbitHeading slider adds fine trim. In
+            // flight, headingRad follows travel (orbitHeading unused for lock).
+            headingRad:
+              -shipHeading +
+              (orbiting && portLockHeading != null
+                ? portLockHeading + orbitHeading
+                : orbitHeading) +
+              viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
@@ -2487,6 +2537,46 @@ export class FlightScene extends Scene {
         viewYaw: +viewYaw.toFixed(3),
         drawn: +(-shipHeading + orbitHeading + viewYaw).toFixed(3),
       }),
+      // PORT-LOCK measurement: compute the body's on-screen bearing B (from the
+      // real projection), the orbitHeading that should put the port flank (-X)
+      // on it, and the RESIDUAL error between where port actually points and
+      // the body — to verify the lock empirically across orbit positions + yaw.
+      _debugPortAim: () => {
+        const o = worldObjects.find((x) => x.id === orbitTargetId);
+        if (!o) return null;
+        const cosA = Math.cos(viewYaw),
+          sinA = Math.sin(viewYaw);
+        const dx = o.x - S.worldX,
+          dy = o.y - S.worldY;
+        const vx = dx * sinA - dy * cosA;
+        const vy = dx * cosA + dy * sinA;
+        const vpY = H * 0.28;
+        const bodyScreenX = W / 2 + (vx / Math.max(0.3, vy)) * W * 0.45;
+        const bodyScreenY = vpY + (H * 0.35) / Math.max(0.3, vy);
+        const shipCx = W / 2,
+          shipCy = H * TUNING.SHIP_Y_FRAC;
+        // on-screen bearing to body (screen-up positive, to match the transform measurement)
+        const B = (Math.atan2(shipCy - bodyScreenY, bodyScreenX - shipCx) * 180) / Math.PI;
+        // measured relationship: port screen dir = 180 - Hdeg ; Hdeg = -sh+oh+vy (deg)
+        // want 180 - Hdeg = B  ->  Hdeg = 180 - B  ->  oh = (180-B) + shDeg - vyDeg
+        const shDeg = (shipHeading * 180) / Math.PI;
+        const vyDeg = (viewYaw * 180) / Math.PI;
+        const neededOhDeg = 180 - B + shDeg - vyDeg;
+        const neededOh =
+          ((((neededOhDeg * Math.PI) / 180) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        // residual with CURRENT orbitHeading: where does port actually point vs B?
+        const effectiveOh =
+          orbiting && portLockHeading != null ? portLockHeading + orbitHeading : orbitHeading;
+        const Hdeg = ((-shipHeading + effectiveOh + viewYaw) * 180) / Math.PI;
+        const portDir = (((180 - Hdeg) % 360) + 360) % 360;
+        const Bn = ((B % 360) + 360) % 360;
+        const residual = Math.round((((portDir - Bn + 540) % 360) - 180) * 10) / 10;
+        return {
+          bodyBearing: Math.round(B),
+          neededOrbitHeading: +neededOh.toFixed(3),
+          currentPortResidualDeg: residual,
+        };
+      },
       // test hook: issue the real seamless-travel command (same as selecting a
       // body on the map + closing it). Mirrors closeMap exactly so probes test
       // the genuine path, incl. re-targeting mid-flight (autopilot forced on).
@@ -2703,7 +2793,7 @@ export class FlightScene extends Scene {
     slider.min = '0';
     slider.max = '6.28';
     slider.step = '0.02';
-    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 4.72);
+    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 0);
     const fmt = (v) => `ROTATE ${Number(v).toFixed(2)}`;
     pitchLabel.textContent = fmt(slider.value);
     slider.addEventListener('input', (e) => {
