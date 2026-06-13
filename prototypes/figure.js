@@ -451,15 +451,15 @@ export function buildFigure(P, opt = {}) {
     // rifle hold: left hand forward on the foregrip, right hand pulled in to
     // the trigger; both pull back on recoil
     let shootReach = 1;
-    if (shoot > 0) shootReach = 1 - (1 - (toolArm ? 0.66 : 0.99)) * shoot - 0.16 * kick;
+    if (shoot > 0) shootReach = 1 - (1 - (toolArm ? 0.42 : 0.96)) * shoot - 0.16 * kick;
     const reach =
       (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) * stirReach * shootReach;
     let hx = shoulderD[0];
     if (shoot > 0) {
-      // bring the hands together onto the rifle: rear (right) hand stays
-      // right-of-center at the shoulder, front (left) hand crosses in to the
-      // foregrip. The IK puts each elbow at the midpoint, so the arms angle in.
-      const xT = toolArm ? 0.7 : 0.05;
+      // SHOULDERED aim: rear (right/trigger) hand pulls in near the shoulder,
+      // front (left/support) hand reaches forward to the foregrip. Each elbow
+      // lands at the midpoint (IK), so the arms make the aiming triangle.
+      const xT = toolArm ? 0.4 : -0.05;
       hx = hx + (xT - hx) * shoot;
     }
     const handD = [
@@ -517,7 +517,7 @@ export function buildFigure(P, opt = {}) {
   // hands (rear -> front), extended to the stock and muzzle, so both hands
   // read as gripping it. Recoil moves the hands, which carries the rifle. ──
   if (shoot > 0.02 && handL && handR) {
-    // horizontal aim line through the hands (no droop); muzzle climbs on recoil
+    // horizontal aim line through the hands; muzzle climbs on recoil
     let vx = handL[0] - handR[0],
       vy = handL[1] - handR[1];
     const Lh = Math.hypot(vx, vy) || 1;
@@ -525,15 +525,22 @@ export function buildFigure(P, opt = {}) {
     vy /= Lh;
     const baseZ = (handL[2] + handR[2]) / 2;
     const at = (hand, t, dz = 0) => [hand[0] + vx * t, hand[1] + vy * t, baseZ + dz];
-    const stock = at(handR, -2.2, -0.15),
-      muzzle = at(handL, 4.6, kick * 1.1); // climb
-    seg(stock, muzzle, 0.3, 0.34, P.boot, P.boot); // barrel/receiver
-    seg(handR, [stock[0], stock[1], stock[2] - 0.45], 0.52, 0.64, P.boot, P.boot); // stock to the shoulder
-    // magazine: hangs down between the hands, toward the trigger
-    const mp = at(handR, 0.5, 0);
-    seg(mp, [mp[0], mp[1], mp[2] - 1.6], 0.34, 0.42, P.boot, P.boot);
-    const fs = at(handL, 3.2, 0); // foresight near the muzzle
-    seg(fs, [fs[0], fs[1], fs[2] + 0.75], 0.18, 0.22, P.boot, P.boot);
+    // receiver + barrel: from just behind the trigger hand, forward past the
+    // support hand to a long muzzle
+    const breech = at(handR, -0.9),
+      muzzle = at(handL, 5.6, kick * 1.1);
+    seg(breech, muzzle, 0.3, 0.34, P.boot, P.boot); // barrel
+    // STOCK: angles back + up from the breech into the shoulder pocket
+    const butt = [handR[0] + 0.95, handR[1] - 2.4 * vy, baseZ + 0.75];
+    seg(breech, butt, 0.46, 0.66, P.boot, P.boot);
+    // pistol grip: down from the trigger hand
+    seg(handR, [handR[0], handR[1] - 0.1, handR[2] - 1.25], 0.3, 0.34, P.boot, P.boot);
+    // magazine: down, just forward of the grip
+    const mp = at(handR, 1.1, 0);
+    seg(mp, [mp[0], mp[1], mp[2] - 1.65], 0.34, 0.42, P.boot, P.boot);
+    // foresight near the muzzle
+    const fs = at(handL, 4.0, kick * 1.1 * 0.7);
+    seg(fs, [fs[0], fs[1], fs[2] + 0.8], 0.18, 0.22, P.boot, P.boot);
   }
 
   // ── NECK ── (rides the chest yaw)
@@ -543,6 +550,7 @@ export function buildFigure(P, opt = {}) {
   const hs = 0.86 * D.headS;
   const hyaw = shYaw + headYaw;
   const hz = ub + headNod * 0.4;
+  const hfy = 0.9 * shoot; // lean the head forward over the sights when aiming
   boxT(
     -0.64 * hs,
     0.64 * hs,
@@ -552,7 +560,7 @@ export function buildFigure(P, opt = {}) {
     z(15.1),
     hyaw,
     sway,
-    0,
+    hfy,
     hz,
     P.skin,
     P.skin,
@@ -567,7 +575,7 @@ export function buildFigure(P, opt = {}) {
     z(14.7),
     hyaw,
     sway,
-    0,
+    hfy,
     hz,
     P.visor,
     P.visor,
@@ -582,7 +590,7 @@ export function buildFigure(P, opt = {}) {
     z(16.05),
     hyaw,
     sway,
-    0,
+    hfy,
     hz,
     P.helm,
     P.helm,
@@ -597,7 +605,7 @@ export function buildFigure(P, opt = {}) {
     z(15.2),
     hyaw,
     sway,
-    0,
+    hfy,
     hz,
     P.helm,
     P.helm,
