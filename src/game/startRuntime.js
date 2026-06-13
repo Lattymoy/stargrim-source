@@ -19,6 +19,7 @@ import { MapScene } from '../space/map/mapScene.js';
 // mothership (renderVesselInto), with an orbit + zoom camera around the vessel.
 // SystemScene + the top-down VesselScene experiments are retired (kept in-tree).
 import { FlightScene } from '../space/flightScene.js';
+import { SurfaceScene } from '../space/surfaceScene.js';
 import { SchematicScene } from '../space/map/schematicScene.js';
 
 /**
@@ -34,8 +35,7 @@ export function startRuntime(canvas, opts = {}) {
   runtime.register(new StargazeScene());
   runtime.register(new MapScene());
   runtime.register(new FlightScene()); // key 'flight' — the live vessel view
-  // NOTE: the 'surface' scene is unregistered — the on-foot surface was deleted;
-  // the morph traversal surface (this arc) re-registers it. LAND no-ops until then.
+  runtime.register(new SurfaceScene()); // key 'surface' — the ground you land on (Surface Integration Arc)
   runtime.register(new SchematicScene());
   runtime.goto(opts.start || 'map');
   runtime.start();
