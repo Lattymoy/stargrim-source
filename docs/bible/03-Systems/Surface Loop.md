@@ -36,7 +36,7 @@ more haul = more risk of not making it back.
 
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
-> **Feel prototype:** `prototypes/interior-prototype.html` demonstrates this locked mechanic - stacked exterior/interior, the downward-pan-as-transition (continuous, no cut), sprawling cavern vs small building, shelterFactor (1.0/0.4/0.0) driving a mock exposure drain + helmet on/off, and the moon-interior start. Mining / loot / interior generation / threats-inside are still open (placeholders only).
+> **No prototype (removed 2026-06-13).** The old `interior-prototype.html` feel-prototype was deleted — very old, unused. The mechanic described below is design intent only: not built, and to be re-grounded on the morph surface if/when interiors are built. Mining / loot / interior generation / threats-inside remain open.
 
 The world is **vertically stacked**: the exterior surface on top, an interior
 playspace **below it**. A doorway / cavern mouth on the exterior walk line is the
