@@ -764,11 +764,11 @@ export class FlightScene extends Scene {
     // farther out. Floored so tiny station/gate stay comfortably catchable on
     // approach. Used by nearby-detection AND autopilot arrival.
     function orbitBound(cr) {
-      // orbit ring radius = 1.4× the body's visual radius (Mac). No additive
+      // orbit ring radius = 1.2× the body visual radius (Mac wanted it closer). No additive
       // floor: station/gate are already floored to r=8 in bodyWorldRadius, so
       // a flat multiple gives a true 1.4× for every body (the old +5 pushed
       // small bodies out to ~1.6–1.7×, which read as orbiting too far away).
-      return cr * 1.4;
+      return cr * 1.2;
     }
     // Autopilot steering — ported 1:1 from project-starfire's locked-nav: aim at
     // the target, but if a body sits in the look-ahead corridor, steer to the side
@@ -1738,16 +1738,18 @@ export class FlightScene extends Scene {
             // camera (stays fixed relative to its surroundings — decoupled).
             // world atan2 increases clockwise (screen-Y down); the model's
             // headingRad rotates counter-clockwise — so negate shipHeading to
-            // make the hull turn the SAME way as its travel.
+            // make the hull turn the SAME way as its travel. The +π in flight
+            // points the NOSE (+Y) along the travel direction: at headingRad 0
+            // the model's nose faces DOWN-screen, so without the offset the ship
+            // flew stern/booster-first. Orbit uses the empirically-calibrated
+            // starboard lock instead (no π — it's measured against the render).
             // In orbit, the starboard flank is locked on the body via starboardLockHeading
             // (computed per-frame); the orbitHeading slider adds fine trim. In
             // flight, headingRad follows travel (orbitHeading unused for lock).
             headingRad:
-              -shipHeading +
-              (orbiting && starboardLockHeading != null
-                ? starboardLockHeading + orbitHeading
-                : orbitHeading) +
-              viewYaw,
+              orbiting && starboardLockHeading != null
+                ? -shipHeading + starboardLockHeading + orbitHeading + viewYaw
+                : -shipHeading + orbitHeading + viewYaw + Math.PI,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
