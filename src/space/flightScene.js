@@ -1615,7 +1615,7 @@ export class FlightScene extends Scene {
             // camera (stays fixed relative to its surroundings — decoupled).
             headingRad: ORBIT_SIDE_HEADING + viewYaw,
             yawRad: 0,
-            pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
+            pitchRad: 0, // LEVEL — pure flat side-on profile (matches the HIS Magnum reference: camera level with the hull, not looking down on the deck)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
             sunAngleDeg: 50,
             cx: sx,
