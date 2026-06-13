@@ -2401,6 +2401,20 @@ export class FlightScene extends Scene {
       _debugSetLock: (id) => {
         lockedTargetId = id;
       },
+      // test hook: issue the real seamless-travel command (same as selecting a
+      // body on the map + closing it). Mirrors closeMap exactly so probes test
+      // the genuine path, incl. re-targeting mid-flight (autopilot forced on).
+      _debugTravelTo: (id) => {
+        if (id && id !== orbitTargetId) {
+          lockedTargetId = id;
+          orbiting = false;
+          orbitRadius = null;
+          orbitTargetId = null;
+          autopilot = true;
+        } else {
+          lockedTargetId = id;
+        }
+      },
       _debugWorldObjects: () =>
         worldObjects.map((o) => ({ id: o.id, type: o.type, x: o.x, y: o.y })),
       _debugShip: () => ({ x: S.worldX, y: S.worldY, angle: S.angle, autopilot }),
