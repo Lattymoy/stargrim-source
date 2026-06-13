@@ -1,6 +1,6 @@
 # Vessel Integration Arc
 
-**Status:** SHIPPED + AUDITED (2026-06-12), via a mid-arc PIVOT (take 1 → take 2 — see the box below). LAND (vessel→surface descent) deferred at Mac's call. The authored mothership
+**Status:** SHIPPED + AUDITED (2026-06-13), via two mid-arc pivots (take 1 → take 2 → take 3 — see the boxes below). LAND (vessel→surface descent) deferred at Mac's call. The authored mothership
 (`src/vessel/vessel.js`, extracted from the vessel editor) becomes **the player
 object inside a solar system**, replacing the pixel-sprite free-flight layer.
 This is the system tier of Pillar 2 made flesh: _locked traversal, never
@@ -85,43 +85,93 @@ envelope correct per phase, re-selection mid-transit re-targets cleanly.
 4. ✅ `VesselScene` + registration swap (`flight` key; FlightScene unbooted, preserved).
 5. ✅ Full driven audit + Dashboard entry + gallery. (LAND→surface deferred.)
 
-## As built (take 2 — LIVE, 2026-06-12)
+## As built (take 3 — LIVE, 2026-06-13)
+
+> **PIVOT (2026-06-13): take 2 → take 3.** Take 2 stripped FlightScene down to
+> an auto-only rear-chase view. Mac's full vision (Quasimorph reference, the
+> HIS Magnum side-on at a moon): the ORIGINAL flight view, the 2D ship sprite
+> replaced by the 3D vessel, **a free orbit camera you rotate/zoom around a
+> vessel that keeps its own heading** (not rear-locked), the ship **always in
+> orbit** of a body, **seamless** auto-traversal that **routes around** other
+> bodies, and the ship **flying nose-first** along its travel. Take 3 is that.
 
 The live in-system scene is **`src/space/flightScene.js`** — the original
-Starfire forward-perspective flight view, free flight stripped:
+forward-perspective flight scene restored from `d32de1e~1`, with the 3D vessel
+and an orbit camera layered on. Everything below is current and verified.
 
-- **The view is unchanged:** the immersive rear-3/4 cockpit perspective, real
-  celestial sprites, parallax sky, the locked-target HUD. Stargates were
-  already removed from generation (take-1 step 2 stands; 0 across 200 seeds).
-- **Free flight stripped:** the joystick (steer/strafe) and swipe (throttle)
-  input paths are disabled in `pointerDownLogic` — `joy`/`swipe` never arm, so
-  their per-frame guards fall inert. The map-overlay drag is preserved.
-- **Auto-only nav:** the schematic's TRAVEL carries the selected body
-  (`withBody`); on spawn, a handed-in `location.bodyId` locks the target and
-  arms the autopilot. The autopilot is now the ONLY pilot — it drives throttle
-  (PULSE/CRUISE toward the mark, easing near the ring) and **auto-enters orbit
-  on arrival** (it used to only steer + disarm, leaving throttle manual).
-- **The mothership flies it:** `renderVesselInto` renders the authored vessel
-  (its own z-buffer) into a reused full-screen buffer, centred at the ship
-  anchor, banked about it by the turn tilt, boosters burning with thrust;
-  `applyVesselPaint(seed)` gives a deterministic per-system livery. Rear 3/4
-  in free flight, side-on in orbit. The old procedural-ship draw is preserved
-  as `drawProceduralShip` (combat layer / reference; no longer the player
-  craft).
-- **WARP** → map (the gate's old role). LAND deferred.
+**The 3D vessel replaces the 2D sprite.** `renderVesselInto` (from the vessel
+editor, `src/vessel/vessel.js`) draws the authored mothership — real geometry
+through a per-pixel z-buffer — into a reused full-screen buffer at the ship
+anchor. `applyVesselPaint(seed)` gives a deterministic per-system livery. The
+old procedural ship is kept as `drawProceduralShip` (combat/reference; no
+longer the player craft). The renderer gained an optional `headingRad` that
+rotates the MODEL about its own vertical before the view transform (rigid
+in-world turn, applied to verts + normals) — the editor passes none, so it is
+byte-identical there.
 
-**Audit (take 2, driven real runtime):** auto-flight confirmed — HUD shows
-PULSE + `TGT <body> AHEAD` with distance closing, the mothership renders
-correctly (bridge/hull detail, four-thruster cluster lit by its burn), ~42fps,
-zero errors. test:fast green except the 2 pre-existing inventory-items fails.
-Galleries `public/visual-changes/vessel-integration/` are _(take 1)_ captures
-(orbital map) — superseded; left as the pivot record.
+**The camera orbits the vessel, fully decoupled (`camAngle = viewYaw`,
+ABSOLUTE).** Drag rotates the view (`viewYaw`) around the ship; wheel/pinch
+zooms slightly (`viewZoom`, clamped). Camera movement does NOT move the ship —
+the world + 1:1 background rotate around a vessel that holds its own heading.
+The old joystick/swipe free-flight input is inert (never armed).
 
-**Open follow-up (logged, not a regression):** autopilot CRUISE pace is
-leisurely — the base flight speed is 1:1 with the original manual view (short
-hops), so cross-system auto-travel wants an autopilot-specific travel boost,
-NOT a base-speed change (that would alter the whole view's feel). A near
-planet still takes ~tens of seconds today.
+**Ship heading = direction of actual travel (one rule, every state).** Each
+frame the heading is derived from the change in world position (velocity) and
+eased toward it, so the nose always leads where the ship is moving — flying
+straight at a target, or curving around a body in orbit. Computed AFTER the
+collision push-out (using the final committed position) and ignoring large
+single-frame shoves, so collisions can't spin the hull. Drawn as
+`-shipHeading + orbitHeading + viewYaw`: the negate fixes world-vs-model
+handedness (world atan2 is CW with screen-Y down, the model rotates CCW);
+`orbitHeading` is a dial-by-eye offset on the **ROTATE slider** (default 3.14);
+`+ viewYaw` keeps the camera decoupled.
+
+**Always in orbit — and orbit means CIRCLING the body.** On spawn the vessel
+sits in orbit of the star (never open space). Orbit mode captures the ring
+radius then advances an orbit ANGLE over time (`ORBIT_ANG_SPEED = 0.05` rad/s,
+a slow drift) and recomputes its position on the ring each frame, so the ship
+genuinely circles the body (it used to park at a fixed offset — the long-
+standing "not really orbiting" bug). `orbitBound = cr*1.4 + 5` (brought in
+closer at Mac's call). Moons generate at `orbitRadius` 60–90 (was 22–36) so
+they sit clear of their planet.
+
+**Seamless travel that routes around obstacles.** Selecting a body on the
+schematic (`closeMap`) departs the current orbit and arms the autopilot — no
+separate AUTO press (always-orbit had blocked `toggleAutopilot`). The autopilot
+drives throttle and auto-enters the destination's orbit on arrival; departure
+and arrival headings ease (no abrupt swing). Autopilot travel is 5× the base
+`MOVE_SCALE` so cross-system trips are brisk (~12s) while manual feel is
+unchanged. **Smart traversal:** `autopilotSteerAngle` looks 240u ahead, keeps a
+40u clearance margin, steers at 1.4 strength, and routes around the MOST
+blocking body across all bodies in the corridor (not just the first) — so the
+ship navigates around the star/planets/moons instead of plowing through and
+getting shoved.
+
+**Other:** screen shake removed; background panorama scrolls 1:1 with the
+camera (parallax damping removed). **PERF (pre-existing solar-system cost):** a
+per-body render cache (`bodyCache`) keyed by spec quantized to ~0.02 rad
+rotation — each body re-renders only when its frame meaningfully changes,
+reusing its canvas otherwise. Pixel-identical output, steady 60fps (was
+re-rendering every body's procedural surface 60×/s). Cache cleared on system
+change. **WARP** → map. LAND deferred.
+
+**Audit (take 3, driven real runtime, 2026-06-13):** camera decouple holds
+(HDG steady across a hard drag while the world sweeps); orbit circles the body
+(bearing sweeps, radius constant); heading follows travel nose-first; seamless
+select→fly→orbit-lock verified end to end; smart traversal held min ~136u
+clearance from every body across a cross-system trip; 60fps; zero console
+errors. test:fast green except the 2 pre-existing inventory-items fails (an
+unrelated concurrent weapon-stat WIP). Take-1 galleries under
+`public/visual-changes/vessel-integration/` are superseded (orbital map).
+
+---
+
+## As built _(take 2 — RETIRED, history)_
+
+Take 2 stripped FlightScene to an auto-only rear-chase view: joystick/throttle
+disabled, autopilot the only pilot, the schematic's TRAVEL carrying the body,
+the mothership swapped in rear-3/4. Superseded by take 3 (orbit camera + the
+circling orbit + velocity heading + smart traversal). Kept as the pivot record.
 
 ---
 
