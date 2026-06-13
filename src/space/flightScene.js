@@ -207,7 +207,7 @@ export class FlightScene extends Scene {
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
-    let orbitHeading = 3.14; // heading offset (ROTATE slider); 3.14 default
+    let orbitHeading = 4.72; // heading offset (ROTATE slider) — Mac's chosen left-side-to-body value
     let shipHeading = 3.14; // eased DISPLAY heading — follows the ship's actual travel direction
     let shipPrevX = 0,
       shipPrevY = 0; // last frame's world pos, to derive travel direction
@@ -2695,7 +2695,7 @@ export class FlightScene extends Scene {
     slider.min = '0';
     slider.max = '6.28';
     slider.step = '0.02';
-    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 3.14);
+    slider.value = String(f.getOrbitHeading ? f.getOrbitHeading() : 4.72);
     const fmt = (v) => `ROTATE ${Number(v).toFixed(2)}`;
     pitchLabel.textContent = fmt(slider.value);
     slider.addEventListener('input', (e) => {
