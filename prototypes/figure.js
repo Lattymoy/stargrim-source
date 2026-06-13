@@ -312,6 +312,13 @@ export function buildFigure(P, opt = {}) {
   // driven (two of them, dominance alternating). Zero by default.
   const argue = Math.max(0, Math.min(1, opt.argue || 0));
   const argJab = argue > 0 ? Math.pow(Math.max(0, Math.sin((opt.t || 0) * 4.6)), 2) : 0; // sharp jab pulse
+  // HUG (0..1): wrap both arms around the other and pull in, head turned to
+  // rest beside theirs, leaning into the embrace with a slow squeeze. hugHigh
+  // (0..1) sets the arm height -- one partner goes over the shoulders, the
+  // other around the waist, so they interlock. Interaction-driven. Zero by default.
+  const hug = Math.max(0, Math.min(1, opt.hug || 0));
+  const hugHigh = opt.hugHigh == null ? 0.5 : opt.hugHigh;
+  const squeeze = hug > 0 ? Math.sin((opt.t || 0) * 1.5) * 0.05 : 0; // gentle rhythmic squeeze
   // TINKER (0..1): operate a console -- both hands work a panel in front
   // (tapping / sliding controls, each hand on its own rhythm), leaning over it
   // with the head down on the readout. The console itself is a separate
@@ -344,6 +351,7 @@ export function buildFigure(P, opt = {}) {
     talk * 0.05 + // slight engaged lean in conversation
     argue * 0.26 +
     argJab * 0.1 * argue + // lean in to argue, lunge on each jab
+    hug * 0.12 + // lean into the embrace
     tinker * 0.24 + // lean over the console to work it
     (0.08 + Math.sin(idT * 5.5) * 0.2) * str; // strains forward + thrashes
   // a COLLAPSE buckles mid-fall: peaks at the halfway point of a topple and is
@@ -388,7 +396,8 @@ export function buildFigure(P, opt = {}) {
     0.5 * hit +
     0.45 * dragged + // head lolls when downed / snapped aside by a blow / lolls while dragged
     Math.sin(idT * 2.9) * 0.13 * talk + // head tilts while talking
-    Math.sin(idT * 3.6) * 0.2 * argue; // head shakes -- disagreement
+    Math.sin(idT * 3.6) * 0.2 * argue + // head shakes -- disagreement
+    0.62 * hug; // head turned to nestle beside theirs (over the shoulder)
   const headNod =
     Math.sin(ph * 2 + 0.7) * 0.13 * mov +
     Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
@@ -631,6 +640,7 @@ export function buildFigure(P, opt = {}) {
         : 0.95 + Math.sin(idT * 5.1) * 0.38; // off hand gestures hard
       theta = theta + (target - theta) * argue;
     }
+    if (hug > 0) theta = theta + (1.05 + hugHigh * 0.72 + squeeze - theta) * hug; // wrap: waist (low) -> over shoulders (high)
     if (smoosh > 0) theta = theta + (0.2 - theta) * smoosh; // arms crush straight down (stubs, not long)
     const sxx = s * shoX,
       syy = 0;
@@ -659,6 +669,7 @@ export function buildFigure(P, opt = {}) {
       const base = toolArm ? 1 + 0.2 * argJab : 0.62; // jab thrusts out; off hand bent in
       talkReach = talkReach * (1 - (1 - base) * argue);
     }
+    if (hug > 0) talkReach = talkReach * (1 + 0.12 * hug); // reach around the other
     const reach =
       (au1 + au2 - 0.1) *
       (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) *
@@ -691,6 +702,7 @@ export function buildFigure(P, opt = {}) {
         : s * 0.95 + Math.sin(idT * 4.4) * 0.5; // off hand throws wide
       hx = hx + (target - hx) * argue;
     }
+    if (hug > 0) hx = hx + (s * 0.85 - hx) * hug; // arms come around the sides
     if (smoosh > 0) hx = hx + (s * 0.5 - hx) * smoosh; // hands tucked close to the body
     const handD = [
       hx,

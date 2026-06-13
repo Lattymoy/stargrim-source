@@ -133,6 +133,22 @@ export const INTERACTIONS = {
       ];
     },
   },
+
+  // Hug: the two step right into each other and embrace -- arms wrapped (one
+  // partner over the shoulders, the other around the waist, so they interlock),
+  // heads nestled to the side, a slow shared squeeze. cfg unused.
+  embrace: {
+    label: 'HUG',
+    participants: 2,
+    gap: 4.3, // close, but enough to read as two figures embracing
+    frame(t, cfg = {}) {
+      const gap = cfg.gap ?? this.gap;
+      return [
+        { role: 'a', opts: { hug: 1, hugHigh: 1, t }, x: -gap / 2, heading: -Math.PI / 2 },
+        { role: 'b', opts: { hug: 1, hugHigh: 0, t }, x: gap / 2, heading: Math.PI / 2 },
+      ];
+    },
+  },
 };
 
 // Place a participant for a camera orbiting the pair: rotate its ground
