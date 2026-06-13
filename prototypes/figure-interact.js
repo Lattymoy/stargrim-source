@@ -65,9 +65,12 @@ export const INTERACTIONS = {
           heading: Math.PI / 2, // faces -x, toward the downed ally
         },
         {
-          role: 'downed',
-          opts: { dragged: 1, t },
-          x: -1.2 + 0.3 * tug, // flat on the ground, head/wrists toward the rescuer; jostles on the pull
+          role: 'captive',
+          // held by the wrists (dragged) but RESISTING -- legs kick, torso and
+          // head thrash (struggle layers over the haul). Offset clock so the
+          // thrash is out of step with the captor's pulls.
+          opts: { dragged: 1, struggle: 0.85, t: t + 6.4 },
+          x: -1.2 + 0.3 * tug, // flat on the ground, wrists toward the captor; jostles on the pull
           heading: 0, // lies flat along the drag axis
         },
       ];

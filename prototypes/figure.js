@@ -478,14 +478,16 @@ export function buildFigure(P, opt = {}) {
       ];
     }
     if (dragged > 0) {
-      // legs together, straight, trailing limp
+      // legs together, straight, trailing limp -- UNLESS the dragged figure is
+      // also struggling, in which case the kick (set above) wins so they thrash
+      const pull = dragged * (1 - str);
       const fx = s * legX * 0.5,
         fy = 1.2,
         fz = z(0.7);
       footD = [
-        footD[0] + (fx - footD[0]) * dragged,
-        footD[1] + (fy - footD[1]) * dragged,
-        footD[2] + (fz - footD[2]) * dragged,
+        footD[0] + (fx - footD[0]) * pull,
+        footD[1] + (fy - footD[1]) * pull,
+        footD[2] + (fz - footD[2]) * pull,
       ];
     }
     if (smoosh > 0) {
