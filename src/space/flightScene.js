@@ -197,6 +197,15 @@ export class FlightScene extends Scene {
 
     let worldObjects = [];
     let nearbyTarget = null;
+    // CAMERA ORBIT (Vessel Integration final): the camera looks from
+    // S.angle + viewYaw — so dragging orbits the view AROUND the vessel while
+    // the vessel keeps its own world heading (S.angle). viewZoom is a slight
+    // in/out. Both ease toward their targets for smoothness.
+    let viewYaw = 0,
+      viewYawTarget = 0,
+      viewZoom = 1,
+      viewZoomTarget = 1;
+    const camDrag = { active: false, pointerId: null, lastX: 0 };
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
     let vbuf = null,
       vbctx = null,
@@ -506,7 +515,7 @@ export class FlightScene extends Scene {
       seed = s >>> 0;
       if (loc) location = loc;
       system = getSystem(seed);
-      applyVesselPaint(seed); // the mothership's deterministic livery for this system
+      applyVesselPaint(seed); // the mothership's deterministic per-system livery
       gameClock.reset();
       S.worldX = system.spawn ? system.spawn.x : 0;
       S.worldY = system.spawn ? system.spawn.y : system.bounds;
@@ -526,10 +535,8 @@ export class FlightScene extends Scene {
       lockedTargetId = null;
       orbiting = false;
       orbitTargetId = null;
-      // AUTO-ONLY: if the schematic handed us a destination body, lock it and
-      // arm the autopilot on spawn — the vessel flies there + orbits on its own
-      // (the player's only choice was the body on the schematic). Defer one tick
-      // is unnecessary: worldObjects already exist above.
+      // AUTO-NAV: if the schematic handed us a destination body, lock it +
+      // arm the autopilot so the vessel flies there + orbits on its own.
       if (location && location.bodyId && worldObjects.some((o) => o.id === location.bodyId)) {
         lockedTargetId = location.bodyId;
         autopilot = true;
@@ -753,7 +760,7 @@ export class FlightScene extends Scene {
     function render() {
       const camX = S.worldX,
         camY = S.worldY,
-        camAngle = S.angle;
+        camAngle = S.angle + viewYaw; // the camera orbits the vessel via viewYaw
       const cosA = Math.cos(camAngle),
         sinA = Math.sin(camAngle);
       const vpY = H * 0.28; // vanishing point
@@ -1023,7 +1030,7 @@ export class FlightScene extends Scene {
       }
 
       drawTargetMarker(camX, camY, cosA, sinA, vpY);
-      drawShip();
+      drawShip((Date.now() / 640) % 1);
       if (mode === 'combat') drawCombat();
       ctx.restore(); // end speed-rumble transform
       prevCamX = camX;
@@ -1527,12 +1534,12 @@ export class FlightScene extends Scene {
       }
     }
 
-    // The authored MOTHERSHIP (src/vessel/vessel.js) is the player vessel in
-    // the flight view (Vessel Integration take 2). It points "into" the screen
-    // (rear 3/4), banks with the turn tilt, and its boosters burn with thrust.
-    // Rendered into a reused buffer (vessel.js rasterizes with its own z-buffer)
-    // and blitted at the ship anchor. The procedural-ship path (generateShipGrids
-    // / drawPlume) is preserved below but no longer the player craft.
+    // The 3D MOTHERSHIP (src/vessel/vessel.js) replaces the 2D ship sprite.
+    // It holds its own world heading (S.angle); the camera orbits around it
+    // (viewYaw), so the ship's facing RELATIVE to the camera is -viewYaw — look
+    // from behind and you see its stern, orbit the view and you see its flanks.
+    // renderVesselInto's headingRad turns the real geometry (no smear). Anchor,
+    // bank, thrust + plume are the original drawShip's.
     function ensureVesselBuf() {
       if (!vbuf || vbuf.width !== W || vbuf.height !== H) {
         vbuf = (typeof document !== 'undefined' && document.createElement('canvas')) || null;
@@ -1546,12 +1553,14 @@ export class FlightScene extends Scene {
       }
       return !!vbuf;
     }
-    function drawShip() {
+    function drawShip(phase) {
+      void phase;
       const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
       const sx = W / 2 + S.shipOffX;
       const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
-      // bank from turn + lateral velocity (same feel as the old ship)
-      const offFrac = S.shipOffX / (W * TUNING.OFF_X);
+      // bank from turn + lateral velocity (same inputs as the original)
+      const inFlankDuel = mode === 'combat' && (engaged || engaging) && combatMode === 'duel';
+      const offFrac = inFlankDuel ? S.combatLean : S.shipOffX / (W * TUNING.OFF_X);
       const turnLean = TUNING.ROTATE_RATE ? -S.turnRate / TUNING.ROTATE_RATE : 0;
       const tilt = Math.max(
         -1,
@@ -1559,20 +1568,19 @@ export class FlightScene extends Scene {
       );
       const rot = tilt * TUNING.SHIP_BANK;
       S.shipRot = rot;
+      const exits = engineExits(sx, sy, rot);
       if (ensureVesselBuf()) {
         vid.data.fill(0);
         vzbuf.fill(0);
-        // yaw: orbit shows the vessel side-on; free flight shows the rear 3/4.
-        const yaw = orbiting ? Math.PI * 0.5 : Math.PI; // rear 3/4 into-screen
-        // render the vessel CENTERED in its full-screen buffer, then blit the
-        // buffer 1:1 (the rotate handles bank). cx/cy is the vessel centre in
-        // buffer space, so it must be the ship anchor — not 0,0.
         renderVesselInto(
           { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
           {
-            yawRad: yaw,
-            pitchRad: 0.34, // a gentle downward 3/4 so the deck reads
-            scale: TUNING.SHIP_SCALE * 0.7,
+            // the ship's heading relative to the camera; +PI so "behind" view
+            // (viewYaw 0) shows the stern with the nose pointing into the screen
+            headingRad: -viewYaw + Math.PI,
+            yawRad: 0,
+            pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
+            scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
             sunAngleDeg: 50,
             cx: sx,
             cy: sy,
@@ -1580,8 +1588,6 @@ export class FlightScene extends Scene {
           Date.now() / 1000,
           thrust,
         );
-        // blit aligned (the vessel is already at sx,sy in the buffer); bank by
-        // rotating about the anchor.
         if (Math.abs(rot) < 0.001) {
           ctx.drawImage(vbuf, 0, 0);
         } else {
@@ -1593,12 +1599,11 @@ export class FlightScene extends Scene {
           ctx.restore();
         }
       }
-      const exits = engineExits(sx, sy, rot);
       drawPlume(frameDt, exits, rot, thrust, S.shipVelX);
     }
 
-    // ── the old procedural-ship draw, kept for reference/combat (no longer the
-    // player craft in the flight view). Renamed so it doesn't shadow drawShip. ──
+    // the original procedural-ship draw, preserved (combat/reference; no longer
+    // the player craft). eslint-disable for the now-unused phase shadow.
     // eslint-disable-next-line no-unused-vars
     function drawProceduralShip(phase) {
       const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
@@ -1643,6 +1648,10 @@ export class FlightScene extends Scene {
     // ── Sim step (faithful to SpaceScene.update) ──
     function step(deltaMs) {
       gameClock.update(deltaMs);
+      // ease the orbit camera toward its drag/zoom targets (smooth, no snap)
+      const ve = Math.min(1, deltaMs / 16.6667 / 8);
+      viewYaw += (viewYawTarget - viewYaw) * ve;
+      viewZoom += (viewZoomTarget - viewZoom) * ve;
 
       // frame-independence: the easings below are per-frame fractions tuned at
       // 60fps. Normalize by the frame ratio so turn/throttle/offset feel the
@@ -1673,17 +1682,13 @@ export class FlightScene extends Scene {
           if (!apTarget) autopilot = false;
         }
         if (apTarget) {
-          // AUTO-ONLY (Vessel Integration take 2): the autopilot is the ONLY
-          // pilot. It drives throttle (cruise toward the mark) AND, on reaching
-          // the target's orbit ring, hands off into orbit mode — no manual
-          // throttle, no arrival the player has to fly. Selecting a body on the
-          // schematic is the whole input; this carries it out.
+          // AUTO-NAV: the autopilot drives throttle toward the mark and, on
+          // reaching the body's orbit ring, hands off into orbit — seamless.
           const adx = apTarget.x - S.worldX,
             ady = apTarget.y - S.worldY;
-          const adist = Math.sqrt(adx * adx + ady * ady);
+          const adist = Math.hypot(adx, ady);
           const arriveR = orbitBound(bodyWorldRadius(apTarget));
           if (adist <= arriveR) {
-            // arrived: drop autopilot INTO orbit of the target
             autopilot = false;
             orbiting = true;
             orbitTargetId = apTarget.id;
@@ -1691,9 +1696,7 @@ export class FlightScene extends Scene {
             orbitOffY = S.worldY - apTarget.y;
             S.speedState = 0;
           } else {
-            // still en route: cruise, easing to a stop as we close (a smooth
-            // arrival, not a slam into the ring)
-            S.speedState = adist < arriveR * 2.2 ? 1 : 2;
+            S.speedState = adist < arriveR * 2.2 ? 1 : 2; // ease as we close
             const steer = autopilotSteerAngle(apTarget);
             const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
             const targetRate =
@@ -1896,9 +1899,11 @@ export class FlightScene extends Scene {
       cy: 0,
       radius: 50,
     };
+    // eslint-disable-next-line no-unused-vars
     function inJoyZone(py) {
       return py > (window.innerHeight || 1) * 0.5; // whole bottom half is the strafe/steer stick
     }
+    // eslint-disable-next-line no-unused-vars
     function joyUpdate(px, py) {
       let dx = px - joy.cx,
         dy = py - joy.cy;
@@ -2018,13 +2023,17 @@ export class FlightScene extends Scene {
         }
         return;
       }
-      if (orbiting) return;
-      // FREE FLIGHT STRIPPED (Vessel Integration take 2): the joystick (steer/
-      // strafe) and swipe (throttle) are gone — the vessel is flown ONLY by the
-      // autopilot toward the body selected on the schematic. The map-overlay
-      // drag above is preserved; everything below (manual piloting) is disabled.
-      void inJoyZone;
-      void swipe;
+      if (orbiting) {
+        // even while orbiting a body you can still drag to look around it
+        camDrag.active = true;
+        camDrag.pointerId = pid;
+        camDrag.lastX = cx;
+        return;
+      }
+      // drag = orbit the CAMERA around the vessel (not piloting — nav is auto).
+      camDrag.active = true;
+      camDrag.pointerId = pid;
+      camDrag.lastX = cx;
     }
     function pointerMoveLogic(pid, cx, cy) {
       const dpr = self._dpr || 1;
@@ -2039,7 +2048,11 @@ export class FlightScene extends Scene {
         }
         return;
       }
-      if (joy.active && pid === joy.pointerId) joyUpdate(cx, cy);
+      if (camDrag.active && pid === camDrag.pointerId) {
+        const dx = (cx - camDrag.lastX) * dpr;
+        camDrag.lastX = cx;
+        viewYawTarget += dx * 0.005; // orbit the camera around the vessel
+      }
     }
     function pointerUpLogic(pid, cx, cy, cancelled) {
       const dpr = self._dpr || 1;
@@ -2063,6 +2076,11 @@ export class FlightScene extends Scene {
             }
           }
         }
+        return;
+      }
+      if (camDrag.active && pid === camDrag.pointerId) {
+        camDrag.active = false;
+        camDrag.pointerId = null;
         return;
       }
       if (joy.active && pid === joy.pointerId) {
@@ -2184,10 +2202,17 @@ export class FlightScene extends Scene {
       return !!warp;
     }
 
+    function wheelLogic(deltaY) {
+      // slight in/out zoom around the vessel, clamped
+      const z = viewZoomTarget * (1 - deltaY * 0.0012);
+      viewZoomTarget = Math.max(0.7, Math.min(1.7, z));
+    }
+
     self._fns = {
       pointerDownLogic,
       pointerMoveLogic,
       pointerUpLogic,
+      wheelLogic,
       keyLogic,
       loadSystem,
       resolveLocation,
@@ -2363,6 +2388,9 @@ export class FlightScene extends Scene {
   }
   pointerUp(id) {
     if (this._fns) this._fns.pointerUpLogic(id, this._lastX || 0, this._lastY || 0, false);
+  }
+  wheel(deltaY) {
+    if (this._fns) this._fns.wheelLogic(deltaY);
   }
   keyInput(type, code) {
     if (type === 'down' && this._fns) this._fns.keyLogic(code);
