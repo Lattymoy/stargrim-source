@@ -1732,7 +1732,12 @@ export class FlightScene extends Scene {
       // turns toward the target). Shortest-arc ease so arrival/departure never
       // snaps — the ship rotates per its travel and settles into 3.14 in orbit.
       {
-        const targetHeading = orbiting ? orbitHeading : S.angle;
+        // In orbit the ship faces along its ORBITAL TANGENT — it turns as it
+        // circles the body so its nose always points the way it's travelling
+        // around the planet (not a fixed rotation). orbitHeading (the slider)
+        // is an offset to fine-tune the hull's angle relative to that tangent.
+        // In flight it faces the travel direction (S.angle).
+        const targetHeading = orbiting ? orbitAngle + Math.PI / 2 + (orbitHeading - 3.14) : S.angle;
         const dh = ((targetHeading - shipHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         shipHeading += dh * Math.min(1, ve * 1.5);
       }
