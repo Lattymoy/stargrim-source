@@ -111,6 +111,28 @@ export const INTERACTIONS = {
       ];
     },
   },
+
+  // Argument: a heated TALK -- the two square off CLOSE and both stay agitated
+  // (high baseline) while dominance alternates (whoever is pressing the point
+  // jabs hardest and leans in). Jabs run on offset clocks so they talk over
+  // each other. cfg.rate scales the tempo.
+  argue: {
+    label: 'ARGUE',
+    participants: 2,
+    gap: 8.0, // in each other's face
+    frame(t, cfg = {}) {
+      const gap = cfg.gap ?? this.gap;
+      const period = 5 / (cfg.rate ?? 1); // quicker, heated
+      const s = Math.sin((t * 2 * Math.PI) / period);
+      const sm = (x) => x * x * (3 - 2 * x);
+      const aArg = 0.62 + 0.38 * sm(Math.max(0, s)); // A presses the point
+      const bArg = 0.62 + 0.38 * sm(Math.max(0, -s)); // then B
+      return [
+        { role: 'a', opts: { argue: aArg, t }, x: -gap / 2, heading: -Math.PI / 2 },
+        { role: 'b', opts: { argue: bArg, t: t + 9.7 }, x: gap / 2, heading: Math.PI / 2 },
+      ];
+    },
+  },
 };
 
 // Place a participant for a camera orbiting the pair: rotate its ground

@@ -306,6 +306,12 @@ export function buildFigure(P, opt = {}) {
   // so a low weight reads as attentive listening. The interaction runner
   // alternates which figure is the active speaker. Zero by default.
   const talk = Math.max(0, Math.min(1, opt.talk || 0));
+  // ARGUE (0..1): a heated version of talk -- the dominant hand jabs/points
+  // forward at the other, the off hand gestures hard, the body leans in
+  // (lunging on each jab) and the head shakes in disagreement. Interaction-
+  // driven (two of them, dominance alternating). Zero by default.
+  const argue = Math.max(0, Math.min(1, opt.argue || 0));
+  const argJab = argue > 0 ? Math.pow(Math.max(0, Math.sin((opt.t || 0) * 4.6)), 2) : 0; // sharp jab pulse
   // TINKER (0..1): operate a console -- both hands work a panel in front
   // (tapping / sliding controls, each hand on its own rhythm), leaning over it
   // with the head down on the readout. The console itself is a separate
@@ -336,6 +342,8 @@ export function buildFigure(P, opt = {}) {
     mov * 0.06 + // slight lean into the stride
     handshake * 0.13 + // slight bow into the greeting
     talk * 0.05 + // slight engaged lean in conversation
+    argue * 0.26 +
+    argJab * 0.1 * argue + // lean in to argue, lunge on each jab
     tinker * 0.24 + // lean over the console to work it
     (0.08 + Math.sin(idT * 5.5) * 0.2) * str; // strains forward + thrashes
   // a COLLAPSE buckles mid-fall: peaks at the halfway point of a topple and is
@@ -379,7 +387,8 @@ export function buildFigure(P, opt = {}) {
     0.25 * kd +
     0.5 * hit +
     0.45 * dragged + // head lolls when downed / snapped aside by a blow / lolls while dragged
-    Math.sin(idT * 2.9) * 0.13 * talk; // head tilts while talking
+    Math.sin(idT * 2.9) * 0.13 * talk + // head tilts while talking
+    Math.sin(idT * 3.6) * 0.2 * argue; // head shakes -- disagreement
   const headNod =
     Math.sin(ph * 2 + 0.7) * 0.13 * mov +
     Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
@@ -394,7 +403,8 @@ export function buildFigure(P, opt = {}) {
     0.15 * dragging - // dragged head hangs back; dragger looks down at the load
     0.1 * handshake - // a slight nod into the greeting
     0.4 * tinker - // head down on the console readout
-    Math.sin(idT * 4.6) * 0.1 * talk; // head bobs while talking
+    Math.sin(idT * 4.6) * 0.1 * talk - // head bobs while talking
+    (0.06 + argJab * 0.12) * argue; // chin out, jerks forward on each jab
   const ub = bob; // upper-body vertical offset
 
   // ── LEGS: rectified gait, IK knees. ──
@@ -615,6 +625,12 @@ export function buildFigure(P, opt = {}) {
       const w = 0.82 + Math.sin(idT * 7.5 + (s > 0 ? 0 : 2.3)) * 0.06;
       theta = theta + (w - theta) * tinker;
     }
+    if (argue > 0) {
+      const target = toolArm
+        ? 1.12 + argJab * 0.5 // dominant hand jabs/points forward at the other
+        : 0.95 + Math.sin(idT * 5.1) * 0.38; // off hand gestures hard
+      theta = theta + (target - theta) * argue;
+    }
     if (smoosh > 0) theta = theta + (0.2 - theta) * smoosh; // arms crush straight down (stubs, not long)
     const sxx = s * shoX,
       syy = 0;
@@ -638,6 +654,10 @@ export function buildFigure(P, opt = {}) {
     if (tinker > 0) {
       const base = 0.94 + Math.sin(idT * 6.2 + (toolArm ? 0.7 : 3.0)) * 0.06; // reach to the panel
       talkReach = talkReach * (1 - (1 - base) * tinker);
+    }
+    if (argue > 0) {
+      const base = toolArm ? 1 + 0.2 * argJab : 0.62; // jab thrusts out; off hand bent in
+      talkReach = talkReach * (1 - (1 - base) * argue);
     }
     const reach =
       (au1 + au2 - 0.1) *
@@ -665,6 +685,12 @@ export function buildFigure(P, opt = {}) {
     if (talk > 0) hx = hx + (s * 0.6 + Math.sin(idT * 3.6 + (s > 0 ? 0 : 2.5)) * 0.45 - hx) * talk; // gesture in/out
     if (tinker > 0)
       hx = hx + (s * 0.75 + Math.sin(idT * 4.7 + (s > 0 ? 0 : 1.9)) * 0.5 - hx) * tinker; // work across the panel
+    if (argue > 0) {
+      const target = toolArm
+        ? 0.12 // pointing finger crosses to center, at the other
+        : s * 0.95 + Math.sin(idT * 4.4) * 0.5; // off hand throws wide
+      hx = hx + (target - hx) * argue;
+    }
     if (smoosh > 0) hx = hx + (s * 0.5 - hx) * smoosh; // hands tucked close to the body
     const handD = [
       hx,
