@@ -240,15 +240,23 @@ export function buildFigure(P, opt = {}) {
   const mov = Math.max(0, Math.min(1, opt.mov || 0));
   const idT = opt.t || 0;
   const rdy = 1 - mov;
+  // STRUGGLE (0..1): an authored "held captive" flail layered on top -- the
+  // body squirms, the arms flail, the legs kick. Zero by default, so idle and
+  // walk are untouched. Driven by `t` for the timing.
+  const str = Math.max(0, Math.min(1, opt.struggle || 0));
   const breath = Math.sin(idT * 1.6) * 0.12 * rdy; // gentle idle life
   const sinp = Math.sin(ph);
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
-  const bob = Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov + breath;
-  const sway = sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy; // weight over the planted foot
-  const hipYaw = sinp * 0.1 * mov + Math.sin(idT * 0.7) * 0.025 * rdy;
-  const shYaw = -sinp * 0.14 * mov + Math.sin(idT * 0.9) * 0.04 * rdy; // counter-rotate (zero at t=0)
-  const headYaw = -sinp * 0.04 * mov + Math.sin(idT * 0.5) * 0.06 * rdy;
-  const headNod = Math.sin(ph * 2 + 0.7) * 0.13 * mov;
+  const bob = Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov + breath + Math.sin(idT * 7.0) * 0.3 * str;
+  const sway =
+    sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy + Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
+  const hipYaw =
+    sinp * 0.1 * mov + Math.sin(idT * 0.7) * 0.025 * rdy + Math.sin(idT * 5.1 + 1) * 0.22 * str;
+  const shYaw =
+    -sinp * 0.14 * mov + Math.sin(idT * 0.9) * 0.04 * rdy + Math.sin(idT * 6.3) * 0.26 * str; // torso twist
+  const headYaw =
+    -sinp * 0.04 * mov + Math.sin(idT * 0.5) * 0.06 * rdy + Math.sin(idT * 5.7) * 0.16 * str;
+  const headNod = Math.sin(ph * 2 + 0.7) * 0.13 * mov + Math.sin(idT * 6.7 + 0.3) * 0.2 * str; // thrash
   const ub = bob; // upper-body vertical offset
 
   // ── LEGS: rectified gait, IK knees. ──
@@ -261,7 +269,22 @@ export function buildFigure(P, opt = {}) {
     const ft = gait.feet[gi];
     const lift = ft.lift;
     const hipD = [s * legX + sway, 0, z(7.2) + bob];
-    const footD = [ft.pos[0], ft.pos[1], ft.pos[2]];
+    let footD = [ft.pos[0], ft.pos[1], ft.pos[2]];
+    if (str > 0) {
+      // kick: the leg swings as a pendulum from the hip (sagittal y/z), legs
+      // alternating, irregular -> a frantic bicycle kick when held.
+      const legPh = idT * 7.6 + (gi === 0 ? 0 : Math.PI) + s * 0.5;
+      const kick = 0.55 + 0.85 * Math.sin(legPh) + 0.25 * Math.sin(legPh * 1.7);
+      const ext = 6.2 * (0.72 + 0.18 * Math.sin(legPh * 1.3 + 1));
+      const fx = hipD[0],
+        fy = hipD[1] + Math.sin(kick) * ext,
+        fz = hipD[2] - Math.cos(kick) * ext;
+      footD = [
+        footD[0] + (fx - footD[0]) * str,
+        footD[1] + (fy - footD[1]) * str,
+        footD[2] + (fz - footD[2]) * str,
+      ];
+    }
     const knee = ikYZ(hipD, footD, l1, l2, +1); // knee bends forward
     seg(hipD, knee, 0.62 * D.legT, 0.66 * D.legT, P.suit, P.suit); // thigh
     seg(knee, footD, 0.55 * D.legT, 0.6 * D.legT, P.suit, P.suit); // shin
@@ -340,7 +363,14 @@ export function buildFigure(P, opt = {}) {
   for (const s of [-1, 1]) {
     // arm swings with the OPPOSITE leg: right arm uses left-leg phase
     const armPh = ph + (s > 0 ? Math.PI : 0);
-    const theta = 0.4 * Math.sin(armPh) * mov; // +theta = hand forward (+y)
+    let theta = 0.4 * Math.sin(armPh) * mov; // +theta = hand forward (+y)
+    if (str > 0) {
+      // flail: arms wave around fast and asymmetrically (theta sweeps past the
+      // horizontal so the hands fly up and out)
+      const aPh = idT * 8.6 + (s > 0 ? Math.PI : 0) + s * 0.7;
+      const thetaStr = 0.85 + 1.15 * Math.sin(aPh) + 0.3 * Math.sin(aPh * 1.6);
+      theta = theta + (thetaStr - theta) * str;
+    }
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];

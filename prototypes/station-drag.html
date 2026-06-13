@@ -68,10 +68,11 @@
       <span class="tag"><b>ASSIGN</b> drag a worker onto a station</span>
     </div>
     <script type="module">
-      // ── Station assignment: pick up a worker, CARRY it upright (it sways
-      // with the motion, springs back to vertical -- NOT a ragdoll), and drop
-      // it onto a station to assign it. The sprite renders at the 5x pixelize
-      // standard. ──
+      // ── Station assignment: pick up a worker, carry it upright by the head
+      // -- it plays a STRUGGLE animation (flailing limbs, squirming) while held
+      // -- and drop it onto a station to assign it. Sprite at the 5x pixelize
+      // standard; the motion is authored on the figure's joints, not the
+      // bitmap. ──
       import { figurePalette, buildFigure, FIGURE_H } from './figure.js';
       import { renderRoverSprite } from './rover.js';
 
@@ -89,13 +90,13 @@
       // worker sprite -> offscreen buffer (transparent), front-facing, upright.
       // Returns the buffer + the crown's pixel offset from the top (the head
       // is the carry pivot).
-      function sprite(t) {
+      function sprite(t, struggle) {
         const rsc = SS / PIX;
         const N = Math.ceil(FIGURE_H * rsc) + 8;
         const b = document.createElement('canvas');
         b.width = N;
         b.height = N;
-        renderRoverSprite(b, buildFigure(P, { mov: 0, t }), P, {
+        renderRoverSprite(b, buildFigure(P, { mov: 0, t, struggle }), P, {
           heading: HEADING,
           scale: rsc,
           sun: 58,
@@ -104,16 +105,23 @@
         const crownFromTop = (N - 3 - FIGURE_H * TILT_ST * rsc) * PIX;
         return { b, N, crownFromTop };
       }
-      // draw the worker hanging from its HEAD at (hx, hy), swaying by `sway`
-      // (a 2D rotation about the head -> the body swings below like a pendulum)
-      function drawWorker(hx, hy, t, sway) {
-        const { b, N, crownFromTop } = sprite(t);
-        ctx.save();
-        ctx.translate(hx, hy);
-        ctx.rotate(sway);
+      // draw the worker with its HEAD at (hx, hy). The motion lives in the
+      // figure's joints (the struggle animation) -- the sprite is drawn
+      // upright and undistorted.
+      function drawWorker(hx, hy, t, struggle) {
+        const { b, N, crownFromTop } = sprite(t, struggle);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(b, 0, 0, N, N, -(N * PIX) / 2, -crownFromTop, N * PIX, N * PIX);
-        ctx.restore();
+        ctx.drawImage(
+          b,
+          0,
+          0,
+          N,
+          N,
+          Math.round(hx - (N * PIX) / 2),
+          Math.round(hy - crownFromTop),
+          N * PIX,
+          N * PIX,
+        );
       }
 
       // ── stations ──
@@ -133,8 +141,9 @@
         layout = { floorY, slotW };
       }
 
-      // worker state. (x,y) is the HEAD anchor (the carry/pivot point).
-      const worker = { slot: 0, t: 0, x: 0, y: 0, sway: 0, swayV: 0, held: false };
+      // worker state. (x,y) is the HEAD anchor (the carry point). `struggle`
+      // ramps 0->1 while held -> the figure plays its flail animation.
+      const worker = { slot: 0, t: 0, x: 0, y: 0, struggle: 0, held: false };
       function homeHead(i) {
         return { x: stations[i].cx, y: stations[i].cy - FH }; // feet on the floor
       }
@@ -163,17 +172,11 @@
           ty = h.y;
           hover = -1;
         }
-        const k = worker.held ? 0.45 : 0.25;
-        const nx = worker.x + (tx - worker.x) * k;
-        const ny = worker.y + (ty - worker.y) * k;
-        const vx = nx - worker.x;
-        worker.x = nx;
-        worker.y = ny;
-        // SWAY: a damped spring lean driven by carry velocity. The body swings
-        // below the head, overshoots, settles upright. NOT a flop.
-        const swayTarget = worker.held ? Math.max(-0.45, Math.min(0.45, -vx * 0.014)) : 0;
-        worker.swayV += (swayTarget - worker.sway) * 0.32 - worker.swayV * 0.45;
-        worker.sway += worker.swayV;
+        const k = worker.held ? 0.5 : 0.25;
+        worker.x += (tx - worker.x) * k;
+        worker.y += (ty - worker.y) * k;
+        // struggle ramps up while held, eases out when set down
+        worker.struggle += ((worker.held ? 1 : 0) - worker.struggle) * 0.12;
       }
 
       function draw() {
@@ -211,7 +214,7 @@
         ctx.ellipse(shX, shY, 34 * dpr * sh, 9 * dpr * sh, 0, 0, 7);
         ctx.fill();
 
-        drawWorker(worker.x, worker.y, worker.t, worker.sway);
+        drawWorker(worker.x, worker.y, worker.t, worker.struggle);
       }
 
       function roundRect(x, y, w, h, r) {
