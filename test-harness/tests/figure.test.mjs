@@ -1,16 +1,11 @@
-// Figure silhouette (prototypes/figure.js). Bitmap structural integrity:
-// every variant parses to uniform-width rows, locked picks match the FIGURE
-// height constants, all spans sit inside the art width, front/back art is
-// left-right symmetric (a lopsided idle reads as damage at 1x), and
-// drawFigure rasterizes the exact span set onto a fake ctx.
+// The on-foot figure (prototypes/figure.js) — an omnidirectional VOXEL model
+// rendered through renderRoverSprite. Structural integrity of the geometry:
+// every face is a 4-point quad with a unit normal and an [r,g,b] color; the
+// model sits in the expected vertical band (feet at z~0, crown near FIGURE_H);
+// it is left/right symmetric for the idle (a lopsided stand reads as damage);
+// the palette has every slot; and flatBlack collapses all tones to one ink.
 
-import {
-  drawFigure,
-  figureSpans,
-  FIGURE,
-  FIGURE_PICK,
-  FIGURE_VARIANTS,
-} from '../../prototypes/figure.js';
+import { buildFigure, figurePalette, FIGURE_H } from '../../prototypes/figure.js';
 
 let pass = 0;
 let fail = 0;
@@ -23,85 +18,112 @@ const ok = (n, c) => {
   }
 };
 
-// ── every variant parses, spans ordered and in-bounds ──
-for (const name of FIGURE_VARIANTS) {
-  const A = figureSpans(name);
-  ok(`${name}: has rows`, A.h > 0);
-  ok(`${name}: has spans`, A.spans.length > 0);
-  ok(
-    `${name}: spans ordered + sane`,
-    A.spans.every((s) => s.x1 >= s.x0 && s.y >= 0 && s.y < A.h),
-  );
-}
+const P = figurePalette();
+const faces = buildFigure(P, {});
 
-// ── locked picks exist and match the height constants ──
-for (const sex of ['M', 'F']) {
-  for (const facing of ['front', 'side', 'back']) {
-    const name = FIGURE_PICK[sex][facing];
-    ok(`pick ${sex}/${facing} is a variant`, FIGURE_VARIANTS.includes(name));
-    const A = figureSpans(name);
-    const H = sex === 'M' ? FIGURE.H_M : FIGURE.H_F;
-    ok(`pick ${sex}/${facing} height ${H}`, A.h === H);
+// ── face structure ──
+ok('builds faces', faces.length > 50);
+ok(
+  'every face is a 4-pt quad',
+  faces.every((f) => Array.isArray(f.p) && f.p.length === 4 && f.p.every((pt) => pt.length === 3)),
+);
+ok(
+  'every face has an [r,g,b] base color',
+  faces.every(
+    (f) => Array.isArray(f.b) && f.b.length === 3 && f.b.every((c) => c >= 0 && c <= 255),
+  ),
+);
+ok(
+  'every normal is a unit-ish axis vector',
+  faces.every((f) => {
+    const n = f.n;
+    const L = Math.hypot(n[0], n[1], n[2]);
+    return Math.abs(L - 1) < 1e-6;
+  }),
+);
+
+// ── vertical band: feet near ground, crown near FIGURE_H, nothing below 0 ──
+let zMin = Infinity,
+  zMax = -Infinity;
+for (const f of faces)
+  for (const pt of f.p) {
+    if (pt[2] < zMin) zMin = pt[2];
+    if (pt[2] > zMax) zMax = pt[2];
   }
-  ok(`back maps to front for ${sex}`, FIGURE_PICK[sex].back === FIGURE_PICK[sex].front);
-}
+ok('feet at ground (z>=0)', zMin >= -0.001);
+ok('crown reaches near FIGURE_H', zMax >= FIGURE_H - 0.5 && zMax <= FIGURE_H + 0.5);
 
-// ── accents: fronts carry a face read; sides carry the visor px ──
-for (const sex of ['M', 'F']) {
-  for (const facing of ['front', 'side']) {
-    const A = figureSpans(FIGURE_PICK[sex][facing]);
-    const acc = A.spans.filter((s) => s.t === 1);
-    ok(`${sex}/${facing} has accent px`, acc.length > 0);
-    ok(`${sex}/${facing} accents sparse`, acc.reduce((n, s) => n + (s.x1 - s.x0 + 1), 0) <= 4);
-  }
-}
-
-// ── drawFigure rasterizes the span set exactly (fake ctx) ──
+// ── left/right symmetry about x=0: the set of faces must map onto itself
+// when x is negated (mirrored quad winding allowed) ──
 {
-  const rects = [];
-  const fake = {
-    fillStyle: '',
-    fillRect: (x, y, w, h) => rects.push([x, y, w, h]),
+  const key = (f) => {
+    // signature independent of vertex order within mirrored pairs:
+    // sorted |x| extents + y/z extents + color, with x mirrored.
+    const xs = f.p.map((p) => p[0]);
+    const ys = f.p.map((p) => p[1]);
+    const zs = f.p.map((p) => p[2]);
+    const r = (v) => Math.round(v * 100) / 100;
+    return [
+      r(Math.min(...xs)),
+      r(Math.max(...xs)),
+      r(Math.min(...ys)),
+      r(Math.max(...ys)),
+      r(Math.min(...zs)),
+      r(Math.max(...zs)),
+      f.b.join(','),
+    ].join('|');
   };
-  drawFigure(fake, 50, 100, { sex: 'M', facing: 'front', scale: 2 });
-  const A = figureSpans(FIGURE_PICK.M.front);
-  ok('raster: one rect per span', rects.length === A.spans.length);
+  const mkey = (f) => {
+    const xs = f.p.map((p) => -p[0]);
+    const ys = f.p.map((p) => p[1]);
+    const zs = f.p.map((p) => p[2]);
+    const r = (v) => Math.round(v * 100) / 100;
+    return [
+      r(Math.min(...xs)),
+      r(Math.max(...xs)),
+      r(Math.min(...ys)),
+      r(Math.max(...ys)),
+      r(Math.min(...zs)),
+      r(Math.max(...zs)),
+      f.b.join(','),
+    ].join('|');
+  };
+  const set = new Map();
+  for (const f of faces) set.set(key(f), (set.get(key(f)) || 0) + 1);
+  let symmetric = true;
+  const seen = new Map(set);
+  for (const f of faces) {
+    const mk = mkey(f);
+    if (!seen.has(mk)) {
+      symmetric = false;
+      break;
+    }
+  }
+  ok('model is left/right symmetric (idle)', symmetric);
+}
+
+// ── palette ──
+const SLOTS = ['suit', 'suitD', 'gear', 'boot', 'helm', 'visor', 'skin'];
+ok(
+  'palette has every slot as [r,g,b]',
+  SLOTS.every((s) => Array.isArray(P[s]) && P[s].length === 3),
+);
+{
+  const fb = figurePalette({ flatBlack: true });
+  const uniq = new Set(SLOTS.map((s) => fb[s].join(',')));
+  ok('flatBlack collapses all tones to one ink', uniq.size === 1);
+}
+
+// ── dims dials reshape without breaking structure ──
+{
+  const wide = buildFigure(P, { shoulderW: 1.4, tall: 1.2 });
   ok(
-    'raster: all rects 2px tall, above the anchor',
-    rects.every((r) => r[3] === 2 && r[1] >= 100 - FIGURE.H_M * 2 && r[1] < 100),
+    'dims still produce valid faces',
+    wide.every((f) => f.p.length === 4),
   );
-  // flip mirrors the x extents about the anchor
-  const right = Math.max(...rects.map((r) => r[0] + r[2]));
-  const left = Math.min(...rects.map((r) => r[0]));
-  const rects2 = [];
-  const fake2 = { fillStyle: '', fillRect: (...a) => rects2.push(a) };
-  drawFigure(fake2, 50, 100, { sex: 'M', facing: 'front', scale: 2, flip: true });
-  const right2 = Math.max(...rects2.map((r) => r[0] + r[2]));
-  const left2 = Math.min(...rects2.map((r) => r[0]));
-  ok('raster: flip mirrors extents', right - 50 === 50 - left2 && 50 - left === right2 - 50);
-  // back facing: accents forced to the body tone (hair covers the face)
-  const tonesB = new Set();
-  const fakeB = {
-    set fillStyle(v) {
-      tonesB.add(v);
-    },
-    fillRect: () => {},
-  };
-  drawFigure(fakeB, 50, 100, { sex: 'F', facing: 'back', tone: '#000' });
-  ok('raster: back uses one tone', tonesB.size === 1);
-  // front: body + accent tones both used
-  const tonesF = new Set();
-  const fakeF = {
-    set fillStyle(v) {
-      tonesF.add(v);
-    },
-    fillRect: () => {},
-  };
-  drawFigure(fakeF, 50, 100, { sex: 'F', facing: 'front', tone: '#000', accent: '#888' });
-  ok('raster: front uses two tones', tonesF.size === 2);
-  // null ctx is a no-op
-  drawFigure(null, 0, 0, {});
-  ok('raster: null ctx no-op', true);
+  let zmax2 = -Infinity;
+  for (const f of wide) for (const pt of f.p) if (pt[2] > zmax2) zmax2 = pt[2];
+  ok('tall dial raises the crown', zmax2 > FIGURE_H);
 }
 
 console.log(`figure: ${pass} passed, ${fail} failed`);

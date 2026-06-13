@@ -44,16 +44,14 @@
         display: flex;
         gap: 6px;
         flex-wrap: wrap;
-        align-items: center;
         pointer-events: none;
         z-index: 5;
       }
       #hud .tag {
-        background: rgba(10, 14, 20, 0.7);
+        background: rgba(10, 14, 20, 0.72);
         border: 1px solid #243044;
         border-radius: 4px;
         padding: 3px 7px;
-        pointer-events: auto;
       }
       #hud .tag b {
         color: #ffd27a;
@@ -92,137 +90,140 @@
   <body>
     <canvas id="view"></canvas>
     <div id="hud">
-      <span class="tag" id="info"><b>FIGURE</b> piece 1: standing idle</span>
+      <span class="tag"><b>FIGURE</b> voxel soldier — drag to rotate</span>
+      <span class="tag" id="hd">0&deg;</span>
     </div>
     <div class="btnrow">
-      <button id="faceBtn">FACING: FRONT</button>
-      <button id="zoomBtn">ZOOM: 10x</button>
+      <button id="spinBtn">SPIN: OFF</button>
+      <button id="palBtn">PAL: GAME</button>
       <button id="bgBtn">BG: TERRAIN</button>
-      <button id="toneBtn">TONE: BLACK</button>
-      <button id="mArtBtn">M ART: A</button>
-      <button id="fArtBtn">F ART: A</button>
+      <button id="zoomBtn">ZOOM: 9x</button>
+      <button id="sunBtn">SUN: 55</button>
+      <button id="frontBtn">SNAP FRONT</button>
     </div>
     <script type="module">
-      // ── Figure Tuner: the eye-pass surface for the pilot silhouettes ──
-      // Shows M + F at the chosen facing/zoom over swatch backgrounds, the
-      // buggy beside them at the SAME zoom so relative scale is honest, and
-      // a true-surface-scale strip along the bottom (figures + buggy at the
-      // virtual-buffer pixel size the game composites at).
-      import { drawFigure, FIGURE_VARIANTS } from './figure.js';
+      // ── Figure Tuner: eye-pass for the omnidirectional voxel soldier ──
+      // Drag (or auto-SPIN) rotates the heading; the buggy stands beside it
+      // at the SAME scale and a true-surface-scale strip (PS=3 device px per
+      // buffer px) shows the honest in-game size. PAL cycles the game-dark
+      // palette / a brighter eval palette / a flat-black silhouette.
+      import { figurePalette, buildFigure, FIGURE_H } from './figure.js';
       import { makePalette, buildRover, renderRoverSprite } from './rover.js';
 
       const cv = document.getElementById('view');
       const ctx = cv.getContext('2d');
       const dpr = Math.min(2, window.devicePixelRatio || 1);
 
-      // the buggy, side-on at surface scale, pre-rendered once
+      // buggy beside the figure, pre-rendered per heading on demand
       const RC = makePalette('ALLIANCE');
       const roverFaces = buildRover(RC);
-      const roverBuf = document.createElement('canvas');
-      roverBuf.width = 96;
-      roverBuf.height = 84;
-      const ROVER_GROUND_Y = 60; // anchorY: wheel contact row in the buffer
-      renderRoverSprite(roverBuf, roverFaces, RC, {
-        heading: 0,
-        scale: 1.15,
-        sun: 50,
-        anchorY: ROVER_GROUND_Y,
-      });
+      const ROVER_GY = 60;
 
-      const FACINGS = ['front', 'side', 'back'];
-      const ZOOMS = [6, 10, 14, 20];
+      const PALS = [
+        ['GAME', figurePalette()],
+        [
+          'EVAL',
+          {
+            suit: [120, 128, 150],
+            suitD: [80, 86, 104],
+            gear: [100, 107, 128],
+            boot: [60, 64, 78],
+            helm: [92, 99, 120],
+            visor: [150, 160, 182],
+            skin: [120, 116, 124],
+          },
+        ],
+        ['FLAT', figurePalette({ flatBlack: true })],
+      ];
       const BGS = [
-        ['TERRAIN', '#9a8f7d'], // lunar regolith tone
-        ['LIGHT', '#e8e4da'],
+        ['TERRAIN', '#9a8f7d'],
         ['DARK', '#141a26'],
+        ['LIGHT', '#e8e4da'],
         ['ICE', '#bcd2dc'],
       ];
-      const TONES = [
-        ['BLACK', '#0b0d12', '#5f6876'],
-        ['WHITE', '#e7ecf2', '#8d99a8'],
-      ];
-      const M_ARTS = FIGURE_VARIANTS.filter((n) => n.startsWith('M_front'));
-      const F_ARTS = FIGURE_VARIANTS.filter((n) => n.startsWith('F_front'));
-      const st = { face: 0, zoom: 1, bg: 0, tone: 0, mArt: 0, fArt: 0 };
+      const ZOOMS = [6, 9, 14, 20];
+      const SUNS = [55, 90, 20, 130];
+      const st = { heading: 0, pal: 0, bg: 0, zoom: 1, sun: 0, spin: false };
+
+      const figFaces = () => buildFigure(PALS[st.pal][1], {});
+
+      function blit(pal, faces, h, gy, sc, x) {
+        const N = Math.ceil(FIGURE_H * sc) + 8;
+        const b = document.createElement('canvas');
+        b.width = N;
+        b.height = N;
+        renderRoverSprite(b, faces, pal, {
+          heading: h,
+          scale: sc,
+          sun: SUNS[st.sun],
+          anchorY: N - 2,
+        });
+        ctx.drawImage(b, Math.round(x - N / 2), Math.round(gy - (N - 2)));
+      }
 
       function draw() {
         const W = cv.width,
           H = cv.height;
-        const [, bgCol] = BGS[st.bg];
         ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = bgCol;
+        ctx.fillStyle = BGS[st.bg][1];
         ctx.fillRect(0, 0, W, H);
         const Z = ZOOMS[st.zoom] * dpr;
-        const facing = FACINGS[st.face];
-        const tone = TONES[st.tone][1];
-        const accent = TONES[st.tone][2];
-        const groundY = H * 0.52;
-        // ground line
-        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+        const pal = PALS[st.pal][1];
+        const groundY = H * 0.54;
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
         ctx.beginPath();
         ctx.moveTo(0, groundY + Z * 0.5);
         ctx.lineTo(W, groundY + Z * 0.5);
         ctx.stroke();
-        // front facings preview the variant picks; side/back use the locked art
-        const mArt = facing === 'front' ? M_ARTS[st.mArt] : null;
-        const fArt = facing === 'front' ? F_ARTS[st.fArt] : null;
-        drawFigure(ctx, W * 0.25, groundY, {
-          sex: 'M',
-          facing,
-          scale: Z,
-          tone,
-          accent,
-          art: mArt,
-        });
-        drawFigure(ctx, W * 0.55, groundY, {
-          sex: 'F',
-          facing,
-          scale: Z,
-          tone,
-          accent,
-          art: fArt,
-        });
-        // the buggy at the SAME zoom for honest relative scale -- only at
-        // zooms where 96 buffer px actually fit beside the figures
-        if (96 * Z < W * 0.6) {
+        // the figure, large
+        blit(pal, figFaces(), st.heading, groundY, Z, W * 0.4);
+        // the buggy beside it at the same zoom (when it fits)
+        if (96 * Z < W * 0.62) {
+          const rb = document.createElement('canvas');
+          rb.width = 96;
+          rb.height = 84;
+          renderRoverSprite(rb, roverFaces, RC, {
+            heading: st.heading,
+            scale: 1.15,
+            sun: SUNS[st.sun],
+            anchorY: ROVER_GY,
+          });
           ctx.drawImage(
-            roverBuf,
+            rb,
             0,
             0,
             96,
             84,
-            W * 0.72 - 48 * Z,
-            groundY - ROVER_GROUND_Y * Z,
+            W * 0.74 - 48 * Z,
+            groundY - ROVER_GY * Z,
             96 * Z,
             84 * Z,
           );
         }
-        // ── true-surface-scale strip ──
-        // surface-view composites the rover 1:1 into a virtual buffer that
-        // scales x3 to device pixels (PS=3) -- so 3 device px per buffer px
-        // here IS the in-game size. Buffer margin trimmed so the buggy's
-        // body sits left and the figures stand beside it.
+        // ── true-surface-scale strip (PS=3 device px per buffer px) ──
         const SZ = 3;
-        const stripH = 90 * dpr;
-        const sy = H - 130 * dpr - stripH; // clear of the button rows
+        const stripH = 92 * dpr;
+        const sy = H - 130 * dpr - stripH;
         ctx.fillStyle = 'rgba(0,0,0,0.12)';
         ctx.fillRect(0, sy, W, stripH);
         const sGround = sy + stripH - 14 * dpr;
-        const rx = 10 * dpr - 28 * SZ; // trim the buffer's empty left margin
-        ctx.drawImage(roverBuf, 0, 0, 96, 84, rx, sGround - ROVER_GROUND_Y * SZ, 96 * SZ, 84 * SZ);
-        const fx0 = rx + 70 * SZ + 24 * dpr; // right of the buggy body
-        drawFigure(ctx, fx0, sGround, { sex: 'M', facing, scale: SZ, tone, accent, art: mArt });
-        drawFigure(ctx, fx0 + 26 * dpr, sGround, {
-          sex: 'F',
-          facing,
-          scale: SZ,
-          tone,
-          accent,
-          art: fArt,
+        const rb2 = document.createElement('canvas');
+        rb2.width = 96;
+        rb2.height = 84;
+        renderRoverSprite(rb2, roverFaces, RC, {
+          heading: st.heading,
+          scale: 1.15,
+          sun: SUNS[st.sun],
+          anchorY: ROVER_GY,
         });
-        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        const rx = 10 * dpr - 28 * SZ;
+        ctx.drawImage(rb2, 0, 0, 96, 84, rx, sGround - ROVER_GY * SZ, 96 * SZ, 84 * SZ);
+        blit(pal, figFaces(), st.heading, sGround, SZ, rx + 70 * SZ + 26 * dpr);
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.font = `${11 * dpr}px ui-monospace, monospace`;
         ctx.fillText('surface scale', 10 * dpr, sy + 16 * dpr);
+        document.getElementById('hd').textContent =
+          Math.round(((st.heading % (Math.PI * 2)) / Math.PI) * 180) + '\u00b0';
       }
 
       function resize() {
@@ -232,15 +233,43 @@
       }
       window.addEventListener('resize', resize);
 
-      const $ = (id) => document.getElementById(id);
-      $('faceBtn').onclick = () => {
-        st.face = (st.face + 1) % FACINGS.length;
-        $('faceBtn').textContent = 'FACING: ' + FACINGS[st.face].toUpperCase();
+      // drag to rotate
+      let dragging = false,
+        lastX = 0;
+      cv.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        st.spin = false;
+        document.getElementById('spinBtn').textContent = 'SPIN: OFF';
+        document.getElementById('spinBtn').classList.remove('on');
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        st.heading += (e.clientX - lastX) * 0.015;
+        lastX = e.clientX;
         draw();
+      });
+      window.addEventListener('pointerup', () => (dragging = false));
+
+      let spinRAF = 0;
+      function spinLoop() {
+        if (!st.spin) return;
+        st.heading += 0.02;
+        draw();
+        spinRAF = requestAnimationFrame(spinLoop);
+      }
+
+      const $ = (id) => document.getElementById(id);
+      $('spinBtn').onclick = () => {
+        st.spin = !st.spin;
+        $('spinBtn').textContent = 'SPIN: ' + (st.spin ? 'ON' : 'OFF');
+        $('spinBtn').classList.toggle('on', st.spin);
+        if (st.spin) spinLoop();
+        else cancelAnimationFrame(spinRAF);
       };
-      $('zoomBtn').onclick = () => {
-        st.zoom = (st.zoom + 1) % ZOOMS.length;
-        $('zoomBtn').textContent = 'ZOOM: ' + ZOOMS[st.zoom] + 'x';
+      $('palBtn').onclick = () => {
+        st.pal = (st.pal + 1) % PALS.length;
+        $('palBtn').textContent = 'PAL: ' + PALS[st.pal][0];
         draw();
       };
       $('bgBtn').onclick = () => {
@@ -248,19 +277,18 @@
         $('bgBtn').textContent = 'BG: ' + BGS[st.bg][0];
         draw();
       };
-      $('toneBtn').onclick = () => {
-        st.tone = (st.tone + 1) % TONES.length;
-        $('toneBtn').textContent = 'TONE: ' + TONES[st.tone][0];
+      $('zoomBtn').onclick = () => {
+        st.zoom = (st.zoom + 1) % ZOOMS.length;
+        $('zoomBtn').textContent = 'ZOOM: ' + ZOOMS[st.zoom] + 'x';
         draw();
       };
-      $('mArtBtn').onclick = () => {
-        st.mArt = (st.mArt + 1) % M_ARTS.length;
-        $('mArtBtn').textContent = 'M ART: ' + M_ARTS[st.mArt].slice(-1);
+      $('sunBtn').onclick = () => {
+        st.sun = (st.sun + 1) % SUNS.length;
+        $('sunBtn').textContent = 'SUN: ' + SUNS[st.sun];
         draw();
       };
-      $('fArtBtn').onclick = () => {
-        st.fArt = (st.fArt + 1) % F_ARTS.length;
-        $('fArtBtn').textContent = 'F ART: ' + F_ARTS[st.fArt].slice(-1);
+      $('frontBtn').onclick = () => {
+        st.heading = 0;
         draw();
       };
       resize();

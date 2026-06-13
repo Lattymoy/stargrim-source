@@ -1,74 +1,72 @@
-// Visual self-review for the figure silhouette: every authored variant at 12x
-// on light + dark, plus a scale row next to the buggy at 4x.
-// Run: node test-harness/capture/figure-capture.mjs   (dev eye, not in test:fast)
+// Visual review for the omnidirectional voxel figure: a full turntable
+// (8 headings) plus a 1:1 compare against the reference silhouette and a
+// flat-black silhouette check. Dev eye, not in test:fast.
+// Run: node test-harness/capture/figure-capture.mjs
 import { spawn } from 'child_process';
 import { writeFileSync, rmSync, mkdirSync } from 'fs';
 import { chromium } from 'playwright';
 
-const PORT = 5605;
+const PORT = 5614;
 const ROOT = process.cwd();
-const TMP = `${ROOT}/__figure-capture.html`;
-const OUT_DIR = `${ROOT}/test-harness/output`;
+const TMP = `${ROOT}/__figcap.html`;
+const OUT = `${ROOT}/test-harness/output`;
 
-const HTML = `<!doctype html><html><head><meta charset="utf8">
-<style>body{margin:0;background:#888}canvas{display:block}</style></head>
-<body><canvas id="grid"></canvas>
+const HTML = `<!doctype html><body style="margin:0;background:#d6d6d6">
+<canvas id="turn"></canvas><canvas id="cmp"></canvas><img id=ref src="/ref" style="display:none">
 <script type="module">
-import { drawFigure, FIGURE_VARIANTS } from './prototypes/figure.js';
-import { makePalette, buildRover, renderRoverSprite } from './prototypes/rover.js';
-const cvs=document.getElementById('grid');
-const Z=12, cellW=11*Z, cellH=16*Z, pad=12;
-const names=FIGURE_VARIANTS;
-cvs.width=pad+names.length*(cellW+pad);
-cvs.height=pad+2*(cellH+pad)+240;
-const ctx=cvs.getContext('2d');ctx.imageSmoothingEnabled=false;
-let ry=pad;
-for(const bg of ['#e8e4da','#1a2030']){
-  names.forEach((n,ci)=>{
-    const x0=pad+ci*(cellW+pad);
-    ctx.fillStyle=bg;ctx.fillRect(x0,ry,cellW,cellH);
-    drawFigure(ctx, x0+cellW/2, ry+cellH-1.5*Z, {art:n, scale:Z,
-      tone: bg==='#1a2030' ? '#dde3ea' : '#0b0d12'});
-    ctx.fillStyle= bg==='#1a2030' ? '#9fb0c8' : '#222';
-    ctx.font='11px monospace';
-    ctx.fillText(n, x0+3, ry+12);
-  });
-  ry+=cellH+pad;
-}
-// scale row: buggy side-on + locked picks at 4x on terrain ground
-const RC=makePalette('ALLIANCE');const rf=buildRover(RC);
-const rb=document.createElement('canvas');rb.width=96;rb.height=84;
-renderRoverSprite(rb, rf, RC, {heading:0, scale:1.15, sun:50, anchorY:60});
-const Z2=4, gy=ry, gh=220;
-ctx.fillStyle='#9a8f7d';ctx.fillRect(0,gy,cvs.width,gh);
-const groundY=gy+gh-50;
-// rover anchorY=60 puts its ground line at buffer y=60; align that to groundY
-ctx.drawImage(rb, 0,0,96,84, 40, groundY-60*Z2+ (60-60)*Z2 - (60*Z2-60*Z2), 96*Z2, 84*Z2);
-// simpler: top of drawn rover = groundY - 60*Z2 ... wheels rest at y=60 in buf
-ctx.fillStyle='#9a8f7d';ctx.fillRect(0,gy,cvs.width,gh); // redo bg, redraw rover clean
-ctx.fillStyle='#222';ctx.font='13px monospace';
-ctx.fillText('scale @4x: buggy vs locked picks  (M front/side, F front/side)', 14, gy+16);
-ctx.drawImage(rb, 0,0,96,84, 40, groundY-60*Z2, 96*Z2, 84*Z2);
-let fx=500;
-for(const [sex,f] of [['M','front'],['M','side'],['F','front'],['F','side']]){
-  drawFigure(ctx, fx, groundY, {sex, facing:f, scale:Z2});
-  fx+=70;
-}
-ctx.strokeStyle='rgba(0,0,0,0.35)';ctx.beginPath();ctx.moveTo(0,groundY+Z2/2);ctx.lineTo(cvs.width,groundY+Z2/2);ctx.stroke();
-window.__done=1;
-</script></body></html>`;
+import { figurePalette, buildFigure, FIGURE_H } from './prototypes/figure.js';
+import { renderRoverSprite } from './prototypes/rover.js';
+const P = figurePalette();
+const EVAL = { suit:[120,128,150], suitD:[80,86,104], gear:[100,107,128], boot:[60,64,78], helm:[92,99,120], visor:[150,160,182], skin:[120,116,124] };
+const FLAT = (k=>({skin:k,suit:k,suitD:k,gear:k,boot:k,helm:k,visor:k}))([20,21,26]);
+function fig(pal,h,N,SC){const b=document.createElement('canvas');b.width=N;b.height=N;
+  renderRoverSprite(b, buildFigure(pal,{}), pal, {heading:h, scale:SC, sun:60, anchorY:N*0.95}); return b;}
 
+// ── turntable: 8 evenly-spaced headings, eval palette ──
+const tc=document.getElementById('turn'); const tx=tc.getContext('2d');
+const N=150, SC=8.2, pad=10, COLS=8;
+tc.width=pad+COLS*(N*0.62+pad); tc.height=N+28;
+tx.fillStyle='#d6d6d6';tx.fillRect(0,0,tc.width,tc.height);tx.imageSmoothingEnabled=false;
+const cw=N*0.62;
+for(let i=0;i<COLS;i++){
+  const h=i/COLS*Math.PI*2;
+  tx.drawImage(fig(EVAL,h,N,SC), pad+i*(cw+pad)+(cw-N)/2, 0);
+  tx.fillStyle='#333';tx.font='11px monospace';
+  tx.fillText((i*45)+'\\u00b0', pad+i*(cw+pad)+4, N+16);
+}
+
+// ── 1:1 compare: reference | front | flat-black | 3/4 | side ──
+const cc=document.getElementById('cmp'); const cx2=cc.getContext('2d');
+const M=380, MSC=20.5, mpad=16, FH=FIGURE_H*MSC, mcw=M*0.6;
+cc.width=mpad+5*(mcw+mpad); cc.height=M+28;
+cx2.fillStyle='#d6d6d6';cx2.fillRect(0,0,cc.width,cc.height);cx2.imageSmoothingEnabled=false;
+const labels=['REFERENCE','voxel front','flat-black','voxel 3/4','voxel side'];
+const imgs=[null, fig(EVAL,0,M,MSC), fig(FLAT,0,M,MSC), fig(EVAL,Math.PI*0.25,M,MSC), fig(EVAL,Math.PI*0.5,M,MSC)];
+window.__lay=()=>{
+ const ref=document.getElementById('ref');
+ for(let i=0;i<5;i++){const x=mpad+i*(mcw+mpad);
+   if(i===0){const rh=FH, rw=ref.width/ref.height*rh; cx2.drawImage(ref, x+(mcw-rw)/2, M-rh, rw, rh);}
+   else cx2.drawImage(imgs[i], x+(mcw-M)/2, 0);
+   cx2.fillStyle='#333';cx2.font='12px monospace';cx2.fillText(labels[i], x+4, M+18);}
+ window.__done=1;
+};
+const ri=document.getElementById('ref'); if(ri.complete&&ri.naturalWidth)window.__lay(); else ri.onload=window.__lay;
+</script></body>`;
 writeFileSync(TMP, HTML);
-mkdirSync(OUT_DIR, { recursive: true });
+mkdirSync(OUT, { recursive: true });
 const vite = spawn('npx', ['vite', '--port', PORT], { cwd: ROOT, stdio: 'ignore' });
-await new Promise((r) => setTimeout(r, 3000));
+await new Promise((r) => setTimeout(r, 2800));
 const br = await chromium.launch();
-const pg = await br.newPage({ viewport: { width: 1200, height: 900 } });
+const pg = await br.newPage({ viewport: { width: 1280, height: 820 } });
 pg.on('pageerror', (e) => console.log('[err]', e.message));
-await pg.goto(`http://localhost:${PORT}/project-pace/__figure-capture.html`);
-await pg.waitForFunction(() => window.__done, null, { timeout: 15000 });
-await pg.locator('#grid').screenshot({ path: `${OUT_DIR}/figure-capture.png` });
-console.log('wrote', `${OUT_DIR}/figure-capture.png`);
+await pg.route('**/ref', (route) => route.fulfill({ path: '/tmp/ref-idle-w.png' }));
+await pg.goto(`http://localhost:${PORT}/project-pace/__figcap.html`);
+await pg
+  .waitForFunction(() => window.__done, null, { timeout: 15000 })
+  .catch(() => console.log('TIMEOUT'));
+await pg.locator('#turn').screenshot({ path: `${OUT}/figure-turntable.png` });
+await pg.locator('#cmp').screenshot({ path: `${OUT}/figure-compare.png` });
+console.log('wrote turntable + compare');
 await br.close();
 vite.kill();
 rmSync(TMP);
