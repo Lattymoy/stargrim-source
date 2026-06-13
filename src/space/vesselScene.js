@@ -349,7 +349,7 @@ export class VesselScene extends Scene {
     // the vessel sits at a fixed comfortable on-screen scale (it's the player
     // object, not a body whose size scales with zoom); a faint zoom influence
     // keeps it feeling connected to the view.
-    const vesselScale = 0.42 * (0.85 + 0.15 * (this._cam.zoom / this._cam.fit));
+    const vesselScale = 0.17 * (0.85 + 0.15 * (this._cam.zoom / this._cam.fit));
     // yaw: world heading + the view rotation (the plane spins under it). The
     // vessel renderer's yaw is a turntable angle; offset so "heading" reads as
     // nose-forward along travel.
