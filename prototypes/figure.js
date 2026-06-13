@@ -470,10 +470,10 @@ export function buildFigure(P, opt = {}) {
       ];
     }
     if (smoosh > 0) {
-      // legs flung wide apart, splatted out
-      const fx = s * legX * 1.6,
-        fy = 2.0 + s * 0.7,
-        fz = z(0.7);
+      // legs tucked together straight down -> crush into stubs, no long legs
+      const fx = s * legX * 0.7,
+        fy = 0.4,
+        fz = z(0.6);
       footD = [
         footD[0] + (fx - footD[0]) * smoosh,
         footD[1] + (fy - footD[1]) * smoosh,
@@ -615,7 +615,7 @@ export function buildFigure(P, opt = {}) {
       const w = 0.82 + Math.sin(idT * 7.5 + (s > 0 ? 0 : 2.3)) * 0.06;
       theta = theta + (w - theta) * tinker;
     }
-    if (smoosh > 0) theta = theta + (1.4 - theta) * smoosh; // arms flung out to the sides
+    if (smoosh > 0) theta = theta + (0.2 - theta) * smoosh; // arms crush straight down (stubs, not long)
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
@@ -665,7 +665,7 @@ export function buildFigure(P, opt = {}) {
     if (talk > 0) hx = hx + (s * 0.6 + Math.sin(idT * 3.6 + (s > 0 ? 0 : 2.5)) * 0.45 - hx) * talk; // gesture in/out
     if (tinker > 0)
       hx = hx + (s * 0.75 + Math.sin(idT * 4.7 + (s > 0 ? 0 : 1.9)) * 0.5 - hx) * tinker; // work across the panel
-    if (smoosh > 0) hx = hx + (s * 2.3 - hx) * smoosh; // arms splayed wide
+    if (smoosh > 0) hx = hx + (s * 0.5 - hx) * smoosh; // hands tucked close to the body
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,
@@ -880,7 +880,7 @@ export function buildFigure(P, opt = {}) {
   // with the tip states, so it runs on the upright (or partly-splayed) build. ──
   if (smoosh > 0.001) {
     const zS = 1 - 0.92 * smoosh, // flatten to ~8% height
-      xyS = 1 + 1.05 * smoosh; // spread (condensed -- a tighter splat)
+      xyS = 1 + 0.65 * smoosh; // modest spread -- a small condensed splat
     const pts = new Set();
     for (const f of faces) for (const p of f.p) pts.add(p);
     let minZ = Infinity;
