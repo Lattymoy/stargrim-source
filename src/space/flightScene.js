@@ -207,8 +207,10 @@ export class FlightScene extends Scene {
       viewZoomTarget = 1;
     const camDrag = { active: false, pointerId: null, lastX: 0 };
     // the ship's heading in orbit — shows its side profile (broadside)
-    let orbitHeading = 3.14; // ship's rotation in orbit (Mac's chosen angle); live-tunable via slider
-    let shipHeading = 3.14; // eased DISPLAY heading: travel dir in flight, orbitHeading in orbit (eases between, no snap)
+    let orbitHeading = 3.14; // (retained for the ROTATE slider hook; heading now follows velocity)
+    let shipHeading = 3.14; // eased DISPLAY heading — follows the ship's actual travel direction
+    let shipPrevX = 0,
+      shipPrevY = 0; // last frame's world pos, to derive travel direction
     // the ship's fixed on-screen orientation (a flattering 3/4). The world
     // camera rotates around it via viewYaw; the ship itself does not spin.
     // mothership render buffer (vessel.js rasterizes with its own z-buffer)
@@ -1727,20 +1729,8 @@ export class FlightScene extends Scene {
       const ve = Math.min(1, deltaMs / 16.6667 / 8);
       viewYaw += (viewYawTarget - viewYaw) * ve;
       viewZoom += (viewZoomTarget - viewZoom) * ve;
-      // ease the ship's DISPLAY heading: in orbit → the chosen orbitHeading
-      // (3.14); in flight → the travel direction (S.angle, which the autopilot
-      // turns toward the target). Shortest-arc ease so arrival/departure never
-      // snaps — the ship rotates per its travel and settles into 3.14 in orbit.
-      {
-        // In orbit the ship faces along its ORBITAL TANGENT — it turns as it
-        // circles the body so its nose always points the way it's travelling
-        // around the planet (not a fixed rotation). orbitHeading (the slider)
-        // is an offset to fine-tune the hull's angle relative to that tangent.
-        // In flight it faces the travel direction (S.angle).
-        const targetHeading = orbiting ? orbitAngle + Math.PI / 2 + (orbitHeading - 3.14) : S.angle;
-        const dh = ((targetHeading - shipHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-        shipHeading += dh * Math.min(1, ve * 1.5);
-      }
+      // (ship heading is derived from actual velocity at the END of step — the
+      // nose always points the way it's moving, in flight AND orbit.)
 
       // frame-independence: the easings below are per-frame fractions tuned at
       // 60fps. Normalize by the frame ratio so turn/throttle/offset feel the
@@ -1860,6 +1850,23 @@ export class FlightScene extends Scene {
           orbitTargetId = null;
           orbitRadius = null;
         }
+      }
+
+      // SHIP HEADING = direction of actual travel. Compute it from how the
+      // world position changed this frame (velocity), so the nose always points
+      // the way the ship is moving — flying straight to a target, or curving
+      // around a body in orbit. One rule, every state. Eased so it turns
+      // smoothly; if barely moving, hold the last heading (no jitter).
+      {
+        const mvx = S.worldX - shipPrevX;
+        const mvy = S.worldY - shipPrevY;
+        if (mvx * mvx + mvy * mvy > 0.01) {
+          const travel = Math.atan2(mvy, mvx);
+          const dh = ((travel - shipHeading + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          shipHeading += dh * Math.min(1, ve * 2);
+        }
+        shipPrevX = S.worldX;
+        shipPrevY = S.worldY;
       }
 
       // advance each body's surface rotation by its class ROT_SPEED (dt seconds)
