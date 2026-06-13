@@ -1,7 +1,8 @@
-// Ragdoll physics (prototypes/ragdoll.js). Position-based Verlet must keep
-// bones rigid (constraint relaxation conserves length), never let a point
-// punch through the floor, settle a dropped doll back onto its feet, and pin
-// a grabbed joint to the cursor. No DOM -- pure simulation.
+// Dweller physics (prototypes/ragdoll.js) -- the HELD-MARIONETTE model, not a
+// ragdoll. Asserts the Fallout-Shelter behavior: stands on the floor; when
+// carried the torso stays UPRIGHT (head above chest above pelvis) and lifts
+// off the ground while the limbs dangle; bones keep rigid length; on release
+// it falls and stands back up. No DOM -- pure simulation.
 
 import { makeRagdoll, SHOULDER_X, HIP_X } from '../../prototypes/ragdoll.js';
 
@@ -15,78 +16,79 @@ const ok = (n, c) => {
     console.error('FAIL:', n);
   }
 };
+const dist = (a, b) => Math.hypot(a[1] - b[1], a[2] - b[2]); // (y,z) distance
+const finite = (p) => p.every(Number.isFinite);
 
-const restLen = (d) =>
-  d.bones.map((b) => {
-    const a = d.pts[b.a],
-      c = d.pts[b.b];
-    return { len: b.len, cur: Math.hypot(c.y - a.y, c.z - a.z) };
-  });
-
-// ── bones stay rigid through a hard perturbation + settle ──
+// ── stands on the floor, upright ──
 {
   const d = makeRagdoll(0, 0);
-  // yank a hand far away for several frames (like a violent fling)
-  for (let i = 0; i < 40; i++) d.step({ name: 'handR', y: 12, z: 16 });
-  for (let i = 0; i < 120; i++) d.step(null); // release + settle
-  const bl = restLen(d);
+  for (let i = 0; i < 90; i++) d.step(null);
+  const j = d.joints();
+  ok('stands: grounded', d.grounded);
+  ok('stands: pelvis at standing height', Math.abs(d.pel.z - d.STAND_Z) < 0.1);
+  ok('stands: upright (head well above pelvis)', j.head[2] - j.pelvis[2] > 6);
+  ok('stands: feet on the floor', j.footL[2] < 1.0 && j.footR[2] < 1.0);
+}
+
+// ── carried: torso stays UPRIGHT and lifts off the ground; limbs dangle ──
+{
+  const d = makeRagdoll(0, 0);
+  for (let i = 0; i < 90; i++) d.step({ y: 0, z: 16 });
+  const j = d.joints();
   ok(
-    'bones conserve length (<6% drift) after fling + settle',
-    bl.every((b) => Math.abs(b.cur - b.len) / b.len < 0.06),
+    'carry: torso stacks upright (head>chest>pelvis)',
+    j.head[2] > j.chest[2] && j.chest[2] > j.pelvis[2],
+  );
+  ok('carry: lifted off the floor', d.pel.z > d.STAND_Z + 1);
+  ok(
+    'carry: feet dangle (off the floor, below the hips)',
+    j.footL[2] > 1.5 && j.footL[2] < j.hipL[2],
   );
   ok(
-    'no NaN anywhere',
-    Object.values(d.pts).every((p) => Number.isFinite(p.y) && Number.isFinite(p.z)),
+    'carry: hands hang below the shoulders',
+    j.handL[2] < j.shoulderL[2] && j.handR[2] < j.shoulderR[2],
   );
+  // not flopped: head stays roughly over the pelvis (small horizontal offset)
+  ok('carry: not flopped (head ~ over pelvis)', Math.abs(j.head[1] - j.pelvis[1]) < 3.5);
 }
 
-// ── floor: no point sinks below its radius once settled ──
+// ── bones keep rigid drawn length (limbs are inextensible) ──
 {
   const d = makeRagdoll(0, 0);
-  for (let i = 0; i < 200; i++) d.step(null);
+  for (let i = 0; i < 30; i++) d.step({ y: 6, z: 15 }); // yank around
+  for (let i = 0; i < 40; i++) d.step(null);
+  const j = d.joints();
+  const near = (a, b, len) => Math.abs(dist(a, b) - len) / len < 0.08;
   ok(
-    'no point punches through the floor',
-    Object.values(d.pts).every((p) => p.z >= p.r - 0.01),
+    'bone: upper arm rigid',
+    near(j.shoulderL, j.elbowL, 2.95) && near(j.shoulderR, j.elbowR, 2.95),
   );
+  ok('bone: forearm rigid', near(j.elbowL, j.handL, 2.55));
+  ok('bone: thigh rigid', near(j.hipL, j.kneeL, 3.2));
+  ok('bone: shin rigid', near(j.kneeL, j.footL, 3.1));
 }
 
-// ── a dropped doll settles low (feet on the ground, body collapsed onto it) ──
+// ── released from a lift -> falls and stands back up ──
 {
   const d = makeRagdoll(0, 0);
-  // lift it up and drop (no support) -> it should fall and rest on the floor
-  for (const k in d.pts) {
-    d.pts[k].z += 6;
-    d.pts[k].pz += 6;
-  }
-  for (let i = 0; i < 240; i++) d.step(null);
-  const lowest = Math.min(...Object.values(d.pts).map((p) => p.z));
-  ok('dropped doll falls to the floor', lowest <= 1.2);
+  for (let i = 0; i < 60; i++) d.step({ y: 0, z: 18 }); // hold up high
+  ok('was lifted', d.pel.z > d.STAND_Z + 2);
+  for (let i = 0; i < 240; i++) d.step(null); // let go
+  ok('lands and stands (pelvis back to standing height)', Math.abs(d.pel.z - d.STAND_Z) < 0.2);
+  ok('lands grounded', d.grounded);
 }
 
-// ── grab pins a joint to the target ──
+// ── no NaN through a violent carry + release ──
 {
   const d = makeRagdoll(0, 0);
-  for (let i = 0; i < 60; i++) d.step({ name: 'head', y: 5, z: 18 });
-  ok('grabbed head holds at the target', Math.hypot(d.pts.head.y - 5, d.pts.head.z - 18) < 0.5);
+  for (let i = 0; i < 50; i++) d.step({ y: i % 2 ? 9 : -9, z: 17 });
+  for (let i = 0; i < 50; i++) d.step(null);
+  const j = d.joints();
+  ok('no NaN', Object.values(j).every(finite));
 }
 
-// ── nudgeUpright pulls the slumped doll back toward a stance ──
-{
-  const d = makeRagdoll(0, 0);
-  for (let i = 0; i < 200; i++) d.step(null); // let it slump
-  const beforeUp = d.pts.head.z - d.pts.pelvis.z;
-  for (let i = 0; i < 60; i++) {
-    d.nudgeUpright(0.2);
-    d.step(null);
-  }
-  const afterUp = d.pts.head.z - d.pts.pelvis.z;
-  ok('nudgeUpright raises the head over the pelvis (stands up)', afterUp > beforeUp);
-}
-
-// ── structural offsets sane ──
-ok('shoulder/hip half-widths positive', SHOULDER_X > 0 && HIP_X > 0 && SHOULDER_X > HIP_X);
-
-// ── joints() returns a full set for the renderer ──
+// ── structural + joints() completeness ──
+ok('half-widths sane', SHOULDER_X > HIP_X && HIP_X > 0);
 {
   const d = makeRagdoll(3, -1);
   const j = d.joints();
@@ -109,10 +111,12 @@ ok('shoulder/hip half-widths positive', SHOULDER_X > 0 && HIP_X > 0 && SHOULDER_
     'footR',
   ];
   ok(
-    'joints() has every named point as [x,y,z]',
-    need.every((n) => Array.isArray(j[n]) && j[n].length === 3 && j[n].every(Number.isFinite)),
+    'joints() complete [x,y,z]',
+    need.every((n) => Array.isArray(j[n]) && j[n].length === 3 && finite(j[n])),
   );
-  ok('baseX shifts central joints along x', Math.abs(j.pelvis[0] - 3) < 1e-9);
+  ok('baseX offsets central joints', Math.abs(j.pelvis[0] - 3) < 1e-9);
+  d.reset();
+  ok('reset returns to standing height', Math.abs(d.pel.z - d.STAND_Z) < 1e-9);
 }
 
 console.log(`ragdoll: ${pass} passed, ${fail} failed`);
