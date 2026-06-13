@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — Vessel Integration (visual changes)</title>
+    <style>
+      body { background:#0a0a0a; color:#d0d0d8; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; line-height:1.5; margin:0; padding:24px; }
+      .wrap { max-width:1280px; margin:0 auto; }
+      h1 { font-size:18px; letter-spacing:0.08em; text-transform:uppercase; }
+      h2 { font-size:14px; letter-spacing:0.06em; text-transform:uppercase; margin-top:32px; color:#b0c8e0; }
+      p { color:#b8b8c0; max-width:760px; }
+      .meta { color:#707078; font-size:11px; }
+      .pill { display:inline-block; background:#1a2030; color:#8caee0; padding:2px 8px; border-radius:3px; font-size:11px; }
+      img { width:100%; max-width:420px; border:1px solid #222; image-rendering:pixelated; display:block; margin:8px 0 16px; }
+      code { background:#15151c; padding:1px 5px; border-radius:3px; color:#c0d0e0; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Vessel Integration — the vessel is the in-system player object</h1>
+      <p class="meta">Arc: Vessel Integration (2026-06-12) · scene <code>src/space/vesselScene.js</code> · transit core <code>src/vessel/transit.js</code> · vessel <code>src/vessel/vessel.js</code></p>
+      <p>
+        Pillar 2 made flesh: locked traversal, never free flight. The authored mothership replaces the
+        pixel-sprite flight layer. Every system opens with the vessel <span class="pill">ORBITING THE STAR</span>;
+        selecting a body <span class="pill">AUTO-NAVIGATES + AUTO-ORBITS</span> it; the only manual control is the
+        view (slight zoom + rotation); <span class="pill">WARP</span> leaves the system. Stargates removed.
+      </p>
+
+      <h2>1 · Entry — orbiting the star</h2>
+      <p>The vessel parks on the star's orbit ring the instant a system loads (ring-exact). Orbit rings + the live
+        system laid out around it; the WARP door bottom-right.</p>
+      <img src="./01-orbit-star.png" alt="vessel orbiting the star on entry" />
+
+      <h2>2 · Transit — the authored journey</h2>
+      <p>Tapping a body begins an authored transit: a smoothstep depart→cruise→brake with the engine plume driven by
+        the burn envelope. The destination is resolved LIVE each frame, so the vessel converges onto the body's
+        moving orbit ring (verified to 1e-13 across 636 transits). Status reads <code>→ NEREX</code>.</p>
+      <img src="./02-transit-burn.png" alt="vessel mid-transit with engine plume firing" />
+
+      <h2>3 · Arrival — auto-orbit</h2>
+      <p>The transit parks the vessel in orbit of the target, drifting tangent. Status reads
+        <code>ORBITING NEREX</code>.</p>
+      <img src="./03-orbit-planet.png" alt="vessel auto-orbiting the destination planet" />
+
+      <h2>4 · View — slight zoom + rotation only</h2>
+      <p>Drag rotates the view plane; wheel/pinch zooms within a clamped band (fit × [0.82, 1.6]). No thrust, no
+        free flight — the vessel is driven only by selection.</p>
+      <img src="./04-view-rotate-zoom.png" alt="the view rotated and zoomed slightly" />
+    </div>
+  </body>
+</html>

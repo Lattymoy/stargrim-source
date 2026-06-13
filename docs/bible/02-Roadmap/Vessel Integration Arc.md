@@ -1,10 +1,10 @@
 # Vessel Integration Arc
 
-**Status:** ACTIVE (opened 2026-06-12, Mac's directive). The authored mothership
+**Status:** STEPS 1-5 SHIPPED + AUDITED (2026-06-12). LAND (vessel→surface descent) deferred at Mac's call. The authored mothership
 (`src/vessel/vessel.js`, extracted from the vessel editor) becomes **the player
 object inside a solar system**, replacing the pixel-sprite free-flight layer.
-This is the system tier of Pillar 2 made flesh: *locked traversal, never
-free-form*.
+This is the system tier of Pillar 2 made flesh: _locked traversal, never
+free-form_.
 
 ## The directive (canon, Mac 2026-06-12)
 
@@ -53,7 +53,7 @@ free-form*.
 
 `ORBIT(anchor) → DEPART(burn ramps) → CRUISE(eased path, plume sustained) →
 ARRIVE(brake flip, burn falls) → ORBIT(target)`. Position is an authored
-curve from the departure orbit point to the target's *predicted* orbit point;
+curve from the departure orbit point to the target's _predicted_ orbit point;
 duration scales with distance (clamped to a mobile-honest band). The module is
 pure (state in, state out) so the harness can prove: star-orbit on entry,
 selection always converges to target orbit, no NaN across the sweep, burn
@@ -61,10 +61,42 @@ envelope correct per phase, re-selection mid-transit re-targets cleanly.
 
 ## Sequencing (each step ships verified)
 
-1. Design lock (this doc).
-2. Stargate removal — generator / renderers / schematic / scale / palette /
-   suites. Self-contained, harness-proven.
-3. `transit.js` + its harness (the pure core; NO GUESSWORK lives here).
-4. `VesselScene` + registration swap + a landing-page door to the runtime.
-5. Full driven audit (map → system → select → orbit → land → surface → return
-   → warp → map), Dashboard entry, gallery captures.
+1. ✅ Design lock (this doc).
+2. ✅ Stargate removal — generator / renderers / schematic / scale / palette /
+   suites. Self-contained, harness-proven (0 stargates across 200 seeds).
+3. ✅ `transit.js` + its harness (the pure core; 17 assertions).
+4. ✅ `VesselScene` + registration swap (`flight` key; FlightScene unbooted, preserved).
+5. ✅ Full driven audit + Dashboard entry + gallery. (LAND→surface deferred.)
+
+## As built (steps 4-5, 2026-06-12)
+
+`src/space/vesselScene.js` — mounted under the runtime `flight` key. A top-down
+orbital camera (the schematic/map pattern, NOT the retired first-person flight
+projection): translate by the camera centre, scale by zoom, squash Y by a view
+pitch, spin the plane by the view rotation. The camera eases to follow the
+vessel while keeping the system framed.
+
+- **Entry:** `enter()` builds the system from the location seed, computes the
+  opening orbit frame, and parks the vessel on the star's ring. (Computing the
+  frame in `enter` — before the first `update` — is load-bearing: the runtime
+  can `render` a freshly-mounted scene first, and an audit caught the crash.)
+- **Bodies:** real `renderBody` sprites, far→near, star-lit discs, the shared
+  render canvas blitted immediately per body.
+- **Vessel:** z-buffered via `renderVesselInto`; on-screen scale 0.17 so it
+  reads as a ship beside the star (not overlapping); the plume follows the
+  transit burn envelope.
+- **Input:** tap a body → `selectTarget` (auto-navigate + auto-orbit); drag →
+  rotate the view; wheel/pinch → slight zoom clamped to fit × [0.82, 1.6].
+  Two runtime plumbing facts handled: `pointerUp` carries no coords (last
+  pointer position is tracked) and dpr arrives via `setSceneDpr`.
+- **WARP** → `{to:'map', effect:'warp'}` (the gate's old role).
+
+**Audit:** real runtime round-trip (schematic→vessel→select→arrive→warp→map),
+~52fps, zero errors; transit stress 120 seeds × 636 transits × 636 mid-flight
+retargets, zero NaN, worst ring-park error 9.2e-14. Gallery:
+`public/visual-changes/vessel-integration/`.
+
+**Open follow-ups (Mac's eye / later arcs):** the star-orbit ring sits at the
+star's own radius so the parked vessel rides its edge (parking distance is one
+dial); vessel feature legibility at 0.17; and LAND (the deferred vessel→surface
+descent).
