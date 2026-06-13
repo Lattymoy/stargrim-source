@@ -17,6 +17,7 @@ import { getSystem, getDefaultSeed } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { gameClock } from './gameClock.js';
 import { renderBody } from './celestial/index.js';
+import { renderVesselInto, applyPaint as applyVesselPaint } from '../vessel/vessel.js';
 import { renderPanorama, drawPanoramaSlice } from './celestial/backdrop.js';
 import { generateGalaxy } from './map/galaxyGen.js';
 import { childSeed } from './map/cosmosSeeds.js';
@@ -196,6 +197,11 @@ export class FlightScene extends Scene {
 
     let worldObjects = [];
     let nearbyTarget = null;
+    // mothership render buffer (vessel.js rasterizes with its own z-buffer)
+    let vbuf = null,
+      vbctx = null,
+      vid = null,
+      vzbuf = null;
     let lockedTargetId = null; // body the player plotted on the system map (schematic)
 
     // ── In-flight system map (schematic overlay: open → plot → lock → close) ──
@@ -500,6 +506,7 @@ export class FlightScene extends Scene {
       seed = s >>> 0;
       if (loc) location = loc;
       system = getSystem(seed);
+      applyVesselPaint(seed); // the mothership's deterministic livery for this system
       gameClock.reset();
       S.worldX = system.spawn ? system.spawn.x : 0;
       S.worldY = system.spawn ? system.spawn.y : system.bounds;
@@ -1016,7 +1023,7 @@ export class FlightScene extends Scene {
       }
 
       drawTargetMarker(camX, camY, cosA, sinA, vpY);
-      drawShip((Date.now() / 640) % 1);
+      drawShip();
       if (mode === 'combat') drawCombat();
       ctx.restore(); // end speed-rumble transform
       prevCamX = camX;
@@ -1520,9 +1527,80 @@ export class FlightScene extends Scene {
       }
     }
 
-    // Procedural Pace ship sprite + plume (Phase 4 ship plug-in). Points "into"
-    // the screen; turning rotates the world, ship banks with tilt.
-    function drawShip(phase) {
+    // The authored MOTHERSHIP (src/vessel/vessel.js) is the player vessel in
+    // the flight view (Vessel Integration take 2). It points "into" the screen
+    // (rear 3/4), banks with the turn tilt, and its boosters burn with thrust.
+    // Rendered into a reused buffer (vessel.js rasterizes with its own z-buffer)
+    // and blitted at the ship anchor. The procedural-ship path (generateShipGrids
+    // / drawPlume) is preserved below but no longer the player craft.
+    function ensureVesselBuf() {
+      if (!vbuf || vbuf.width !== W || vbuf.height !== H) {
+        vbuf = (typeof document !== 'undefined' && document.createElement('canvas')) || null;
+        if (!vbuf) return false;
+        vbuf.width = W;
+        vbuf.height = H;
+        vbctx = vbuf.getContext('2d');
+        vbctx.imageSmoothingEnabled = false;
+        vid = vbctx.createImageData(W, H);
+        vzbuf = new Float32Array(W * H);
+      }
+      return !!vbuf;
+    }
+    function drawShip() {
+      const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
+      const sx = W / 2 + S.shipOffX;
+      const sy = H * TUNING.SHIP_Y_FRAC + S.shipOffY;
+      // bank from turn + lateral velocity (same feel as the old ship)
+      const offFrac = S.shipOffX / (W * TUNING.OFF_X);
+      const turnLean = TUNING.ROTATE_RATE ? -S.turnRate / TUNING.ROTATE_RATE : 0;
+      const tilt = Math.max(
+        -1,
+        Math.min(1, offFrac + turnLean * 0.35 + (S.shipVelX / TUNING.SHIP_MAX_VEL) * 0.3),
+      );
+      const rot = tilt * TUNING.SHIP_BANK;
+      S.shipRot = rot;
+      if (ensureVesselBuf()) {
+        vid.data.fill(0);
+        vzbuf.fill(0);
+        // yaw: orbit shows the vessel side-on; free flight shows the rear 3/4.
+        const yaw = orbiting ? Math.PI * 0.5 : Math.PI; // rear 3/4 into-screen
+        // render the vessel CENTERED in its full-screen buffer, then blit the
+        // buffer 1:1 (the rotate handles bank). cx/cy is the vessel centre in
+        // buffer space, so it must be the ship anchor — not 0,0.
+        renderVesselInto(
+          { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
+          {
+            yawRad: yaw,
+            pitchRad: 0.34, // a gentle downward 3/4 so the deck reads
+            scale: TUNING.SHIP_SCALE * 0.7,
+            sunAngleDeg: 50,
+            cx: sx,
+            cy: sy,
+          },
+          Date.now() / 1000,
+          thrust,
+        );
+        // blit aligned (the vessel is already at sx,sy in the buffer); bank by
+        // rotating about the anchor.
+        if (Math.abs(rot) < 0.001) {
+          ctx.drawImage(vbuf, 0, 0);
+        } else {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(rot);
+          ctx.translate(-sx, -sy);
+          ctx.drawImage(vbuf, 0, 0);
+          ctx.restore();
+        }
+      }
+      const exits = engineExits(sx, sy, rot);
+      drawPlume(frameDt, exits, rot, thrust, S.shipVelX);
+    }
+
+    // ── the old procedural-ship draw, kept for reference/combat (no longer the
+    // player craft in the flight view). Renamed so it doesn't shadow drawShip. ──
+    // eslint-disable-next-line no-unused-vars
+    function drawProceduralShip(phase) {
       const thrust = Math.max(0, Math.min(1, S.speed / TUNING.PULSE_SPEED));
       const grids = generateShipGrids(spec, {
         phase,
