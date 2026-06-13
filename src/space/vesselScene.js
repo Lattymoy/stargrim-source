@@ -103,8 +103,14 @@ export class VesselScene extends Scene {
       sunDeg: 50,
     };
 
+    // compute the opening frame's body positions FIRST, so the body resolver
+    // (_bodyPos reads _objs) works for startOrbit, and so render() is safe if
+    // it runs before the first update() (the runtime may draw on mount).
+    this._objs = computeOrbits(this._sys, 0);
+
     // park in orbit of the star (id is `star_<seed>`)
     this._transit = startOrbit(this._sys.center.id, (id) => this._bodyPos(id), 0, TRANSIT_TUNING);
+    this._pose = vesselPose(this._transit, (id) => this._bodyPos(id), 0);
 
     // per-body rotation phase (advances each frame, like the flight view)
     this._bodyRot = new Map();
