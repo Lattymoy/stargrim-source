@@ -132,6 +132,7 @@
       <button id="walkBtn">WALK: OFF</button>
       <button id="struggleBtn">STRUGGLE: OFF</button>
       <button id="fixBtn">FIX: OFF</button>
+      <button id="cookBtn">COOK: OFF</button>
       <button id="frontBtn">SNAP FRONT</button>
     </div>
     <script type="module">
@@ -186,6 +187,7 @@
         walk: false,
         struggle: false,
         fixing: false,
+        cooking: false,
         phase: 0,
         pix: 5,
       };
@@ -196,6 +198,7 @@
           mov: st.walk ? 1 : 0,
           struggle: st.struggle ? 1 : 0,
           fixing: st.fixing ? 1 : 0,
+          cooking: st.cooking ? 1 : 0,
           phase: st.phase,
           t: (performance.now() - t0) / 1000,
         });
@@ -336,7 +339,7 @@
         }
       }
       function kickAnim() {
-        if (!animRAF && (st.spin || st.walk || st.struggle || st.fixing)) animLoop();
+        if (!animRAF && (st.spin || st.walk || st.struggle || st.fixing || st.cooking)) animLoop();
       }
 
       const $ = (id) => document.getElementById(id);
@@ -371,6 +374,7 @@
         ['walk', 'walkBtn', 'WALK'],
         ['struggle', 'struggleBtn', 'STRUGGLE'],
         ['fixing', 'fixBtn', 'FIX'],
+        ['cooking', 'cookBtn', 'COOK'],
       ];
       function setMotion(key) {
         st[key] = !st[key];
@@ -384,6 +388,7 @@
       $('walkBtn').onclick = () => setMotion('walk');
       $('struggleBtn').onclick = () => setMotion('struggle');
       $('fixBtn').onclick = () => setMotion('fixing');
+      $('cookBtn').onclick = () => setMotion('cooking');
       $('frontBtn').onclick = () => {
         st.heading = 0;
         draw();

@@ -248,6 +248,10 @@ export function buildFigure(P, opt = {}) {
   // crouches a little, dips its head to the work, and one arm works a tool
   // (a silhouette wrench) in front while the other braces. Zero by default.
   const fix = Math.max(0, Math.min(1, opt.fixing || 0));
+  // COOKING (0..1): stir a pot with a ladle in front. The right arm stirs (an
+  // oval), the left steadies; the figure dips its head to the pot. Zero by
+  // default. Tool motion comes from the arm (the rule).
+  const cook = Math.max(0, Math.min(1, opt.cooking || 0));
   const breath = Math.sin(idT * 1.6) * 0.12 * rdy; // gentle idle life
   const sinp = Math.sin(ph);
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
@@ -268,7 +272,10 @@ export function buildFigure(P, opt = {}) {
   const headYaw =
     -sinp * 0.04 * mov + Math.sin(idT * 0.5) * 0.06 * rdy + Math.sin(idT * 5.7) * 0.16 * str;
   const headNod =
-    Math.sin(ph * 2 + 0.7) * 0.13 * mov + Math.sin(idT * 6.7 + 0.3) * 0.2 * str - 0.85 * fix; // dip to the work
+    Math.sin(ph * 2 + 0.7) * 0.13 * mov +
+    Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
+    0.85 * fix -
+    0.5 * cook; // dip to the work/pot
   const ub = bob; // upper-body vertical offset
 
   // ── LEGS: rectified gait, IK knees. ──
@@ -386,6 +393,7 @@ export function buildFigure(P, opt = {}) {
     // FIXING: right arm (s>0) works the tool, left arm braces. Both reach in
     // front; the tool arm pumps with the work cadence.
     const workPh = idT * 6.0;
+    const stirPh = idT * 4.4; // stirring cadence
     const toolArm = s > 0;
     if (fix > 0) {
       // the ARM pumps -- this is what works the tool. (slightly irregular)
@@ -394,10 +402,18 @@ export function buildFigure(P, opt = {}) {
         : 0.86 + 0.05 * Math.sin(workPh + 1);
       theta = theta + (target - theta) * fix;
     }
+    if (cook > 0) {
+      // right arm stirs (theta sweeps); left arm steadies the pot
+      const target = toolArm ? 0.8 + 0.17 * Math.sin(stirPh) : 0.62 + 0.04 * Math.sin(stirPh + 1);
+      theta = theta + (target - theta) * cook;
+    }
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
-    const reach = (au1 + au2 - 0.1) * (1 - 0.24 * fix); // bend the arms in to work
+    // bend the arms in to work; the stirring hand also moves in/out (cos),
+    // which combines with the theta sweep into an OVAL stir
+    const stirReach = toolArm && cook > 0 ? 1 + 0.1 * Math.cos(stirPh) * cook : 1;
+    const reach = (au1 + au2 - 0.1) * (1 - 0.24 * fix - 0.2 * cook) * stirReach;
     const handD = [
       shoulderD[0],
       shoulderD[1] + Math.sin(theta) * reach,
@@ -429,6 +445,59 @@ export function buildFigure(P, opt = {}) {
       seg(handD, shaftEnd, 0.24, 0.26, P.boot, P.boot); // handle
       const headEnd = [handD[0], shaftEnd[1] + dy * 0.75, shaftEnd[2] + dz * 0.75];
       seg(shaftEnd, headEnd, 0.52, 0.54, P.boot, P.boot); // wrench head (wider jaw)
+    }
+    // ── COOKING: a POT (steady, in front of the stirring hand) and a LADLE
+    // gripped in that hand. The ladle is rigid to the forearm -- the stir
+    // comes from the arm, not the ladle. ──
+    if (cook > 0.02 && toolArm) {
+      // pot sits at the stirring hand's steady base (no stir wobble), a bit low
+      const bR = (au1 + au2 - 0.1) * (1 - 0.2 * cook);
+      const baseY = shoulderD[1] + Math.sin(0.8) * bR;
+      const baseZ = shoulderD[2] - Math.cos(0.8) * bR;
+      const px = shoulderD[0],
+        py = baseY,
+        pTop = baseZ - 0.5;
+      boxT(
+        px - 1.05,
+        px + 1.05,
+        py - 1.05,
+        py + 1.05,
+        pTop - 1.45,
+        pTop,
+        0,
+        0,
+        0,
+        0,
+        P.boot,
+        P.boot,
+        P.boot,
+      ); // pot body
+      boxT(
+        px - 1.22,
+        px + 1.22,
+        py - 1.22,
+        py + 1.22,
+        pTop - 0.18,
+        pTop + 0.12,
+        0,
+        0,
+        0,
+        0,
+        P.suitD,
+        P.suitD,
+        P.suitD,
+      ); // rim
+      // ladle: rigid extension of the forearm, dipping into the pot
+      const fdy = handD[1] - elbow[1],
+        fdz = handD[2] - elbow[2];
+      const ang = Math.atan2(fdy, -fdz) + 0.05;
+      const dy = Math.sin(ang),
+        dz = -Math.cos(ang);
+      const len = 2.3 * Math.min(1, cook * 1.5);
+      const tip = [handD[0], handD[1] + dy * len, handD[2] + dz * len];
+      seg(handD, tip, 0.2, 0.22, P.boot, P.boot); // ladle handle (thin)
+      const bowl = [handD[0], tip[1] + dy * 0.5, tip[2] + dz * 0.5];
+      seg(tip, bowl, 0.46, 0.34, P.boot, P.boot); // ladle bowl
     }
   }
 
