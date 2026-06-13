@@ -301,6 +301,10 @@ export function buildFigure(P, opt = {}) {
   // a COLLAPSE buckles mid-fall: peaks at the halfway point of a topple and is
   // zero standing and zero flat, so the body crumples through the fall but the
   // final downed pose stays clean. Only the active topple states drive it.
+  // WAIST LEAN (radians, signed: + folds the upper body forward, - leans it
+  // back) -- a real hinge at the waist. The rescuer hauls bent over; opt.lean
+  // is also exposed for other poses (e.g. a recoil could pass a small - lean).
+  const lean = (opt.lean || 0) + dragging * 0.82;
   const buckle = Math.sin(Math.PI * Math.min(1, Math.max(lay, kd, dd)));
   const firePh = idT * 6.5; // ~6-7 shots/sec
   const kick = Math.exp(-(firePh - Math.floor(firePh)) * 7) * shoot; // sharp recoil spike per shot
@@ -469,6 +473,9 @@ export function buildFigure(P, opt = {}) {
   const chestD = 1.05 * D.chestD;
   // waist: the pinch (narrowest band), short
   boxT(-1.3, 1.3, -0.78, 0.82, z(8.2), z(9.0), hipYaw * 0.5, sway, 0, ub, P.suit, P.suitD, P.suit); // waist
+  // everything above the waist pinch is the UPPER BODY -- it hinges at the
+  // waist (see the lean block below). Record where it starts in the face list.
+  const upperStart = faces.length;
   // abdomen: tapered loft from the chest width DOWN to the waist -> the angle
   taperT(
     1.66,
@@ -728,27 +735,25 @@ export function buildFigure(P, opt = {}) {
     P.helm,
   ); // brim
 
-  // ── DRAGGING: pitch the rescuer forward about the feet so it hunches over
-  // the body it is hauling (the rig has no waist bend, so the whole figure
-  // leans). Points are shared, so transform uniques once. ──
-  if (dragging > 0.02) {
-    const b = dragging * 0.62; // ~36deg forward lean
-    const cb = Math.cos(b),
-      sb = Math.sin(b);
+  // ── WAIST HINGE: fold the upper body (abdomen and up) about the waist in
+  // the sagittal plane, legs and hips planted. Upper-body points are distinct
+  // from the lower body (each box owns its corners), so collecting + rotating
+  // the uniques above `upperStart` leaves the legs untouched. ──
+  if (Math.abs(lean) > 0.001) {
+    const zw = z(9.0); // pivot at the waist
+    const cw = Math.cos(lean),
+      sw = Math.sin(lean);
     const pts = new Set();
-    for (const f of faces) for (const p of f.p) pts.add(p);
-    let minZ = Infinity;
+    for (let i = upperStart; i < faces.length; i++) for (const p of faces[i].p) pts.add(p);
     for (const p of pts) {
-      const ny = p[1] * cb + p[2] * sb, // top tips toward +y (the way it faces)
-        nz = -p[1] * sb + p[2] * cb;
-      p[1] = ny;
-      p[2] = nz;
-      if (nz < minZ) minZ = nz;
+      const y = p[1],
+        zz = p[2] - zw;
+      p[1] = y * cw + zz * sw; // +lean tips the top toward +y (the way it faces)
+      p[2] = zw + (-y * sw + zz * cw);
     }
-    for (const p of pts) p[2] -= minZ; // keep the feet on the floor
-    for (const f of faces) {
-      const n = f.n;
-      f.n = [n[0], n[1] * cb + n[2] * sb, -n[1] * sb + n[2] * cb];
+    for (let i = upperStart; i < faces.length; i++) {
+      const n = faces[i].n;
+      faces[i].n = [n[0], n[1] * cw + n[2] * sw, -n[1] * sw + n[2] * cw];
     }
   }
 
