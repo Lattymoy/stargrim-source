@@ -1591,7 +1591,11 @@ export class FlightScene extends Scene {
             // BEHIND it, so you orbit the scene around a ship that doesn't spin
             // with the camera or with its own flight heading. (The Quasimorph
             // reference: the vessel is the fixed subject, the world turns.)
-            headingRad: SHIP_HERO_HEADING,
+            // The ship turns with the CAMERA (viewYaw) so dragging shows its
+            // different sides — the 3D turn-around — from a flattering hero
+            // base. Its FLIGHT heading (S.angle) is deliberately excluded, so
+            // it doesn't spin on its own while travelling/orbiting.
+            headingRad: SHIP_HERO_HEADING + viewYaw,
             yawRad: 0,
             pitchRad: 0.26, // a gentle look down onto the deck (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
