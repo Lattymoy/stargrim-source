@@ -602,8 +602,20 @@ export class FlightScene extends Scene {
     }
     function closeMap() {
       // commit the highlighted body as the locked target (or clear if none)
-      lockedTargetId = map.selectedId;
+      const newTarget = map.selectedId;
       map.open = false;
+      // SEAMLESS TRAVEL: selecting a NEW body departs the current orbit and
+      // flies there on autopilot (which locks into the new body's orbit on
+      // arrival). No separate AUTO press — selection IS the command. (Always-
+      // orbit otherwise blocked travel, since toggleAutopilot bails if orbiting.)
+      if (newTarget && newTarget !== orbitTargetId) {
+        lockedTargetId = newTarget;
+        orbiting = false; // leave the current orbit
+        orbitTargetId = null;
+        autopilot = true; // fly to the new target
+      } else {
+        lockedTargetId = newTarget;
+      }
       syncMapBtn();
     }
     function syncMapBtn() {
@@ -1721,9 +1733,13 @@ export class FlightScene extends Scene {
             S.speedState = adist < arriveR * 2.2 ? 1 : 2; // ease as we close
             const steer = autopilotSteerAngle(apTarget);
             const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-            const targetRate =
-              Math.max(-1, Math.min(1, d / TUNING.ROTATE_RATE)) * TUNING.ROTATE_RATE;
-            S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
+            // gentler turn cap for auto-nav so the swing OUT of the sideways
+            // orbit heading into the travel heading eases smoothly (no abrupt
+            // departure swing); a soft per-step clamp keeps it graceful.
+            const AP_RATE = TUNING.ROTATE_RATE * 0.4;
+            const targetRate = Math.max(-1, Math.min(1, d / AP_RATE)) * AP_RATE;
+            S.turnRate +=
+              (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH * 0.5));
             S.angVel = S.turnRate * deltaMs;
             S.angle += S.angVel;
           }
@@ -1742,8 +1758,12 @@ export class FlightScene extends Scene {
       if (Math.abs(S.speed - target) < 0.005) S.speed = target;
       // move in facing direction — gated during engagement (combatStep orbits the anchor)
       if (S.speed > 0.01 && !navLocked) {
-        S.worldX += Math.cos(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
-        S.worldY += Math.sin(S.angle) * S.speed * deltaMs * TUNING.MOVE_SCALE;
+        // auto-nav cross-system trips would be a 60s+ crawl at the base
+        // manual MOVE_SCALE; give the autopilot a travel multiplier so the
+        // journey is brisk. Manual flight (no autopilot) keeps the base feel.
+        const moveScale = TUNING.MOVE_SCALE * (autopilot ? 5 : 1);
+        S.worldX += Math.cos(S.angle) * S.speed * deltaMs * moveScale;
+        S.worldY += Math.sin(S.angle) * S.speed * deltaMs * moveScale;
       }
 
       // orbital positions
