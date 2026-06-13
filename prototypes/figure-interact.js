@@ -73,6 +73,22 @@ export const INTERACTIONS = {
       ];
     },
   },
+
+  // Greeting: two figures face off and shake hands -- each extends the right
+  // hand to the centre and clasps, pumping in sync (same clock), with a slight
+  // bow. cfg unused.
+  greet: {
+    label: 'GREET',
+    participants: 2,
+    gap: 7.4, // so the extended right hands meet in the middle
+    frame(t, cfg = {}) {
+      const gap = cfg.gap ?? this.gap;
+      return [
+        { role: 'a', opts: { handshake: 1, t }, x: -gap / 2, heading: -Math.PI / 2 },
+        { role: 'b', opts: { handshake: 1, t }, x: gap / 2, heading: Math.PI / 2 },
+      ];
+    },
+  },
 };
 
 // Place a participant for a camera orbiting the pair: rotate its ground

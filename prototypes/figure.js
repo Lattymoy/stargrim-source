@@ -296,6 +296,11 @@ export function buildFigure(P, opt = {}) {
   // hauling (the host gives it a slow step cadence). Zero by default.
   const dragged = Math.max(0, Math.min(1, opt.dragged || 0));
   const dragging = Math.max(0, Math.min(1, opt.dragging || 0));
+  // HANDSHAKE (0..1): a greeting -- the right hand reaches forward to the
+  // centre and clasps, pumping up and down (the shake); the left arm hangs
+  // relaxed. Paired with a slight forward lean + nod below. Zero by default.
+  const handshake = Math.max(0, Math.min(1, opt.handshake || 0));
+  const shakePump = handshake > 0 ? Math.sin((opt.t || 0) * 11) * 0.15 : 0; // vertical shake
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd, dragged);
   // WAIST LEAN (radians, signed: + folds the upper body forward at the waist,
@@ -313,6 +318,7 @@ export function buildFigure(P, opt = {}) {
     hit * 0.32 + // snaps back from the blow (recoil)
     sit * 0.12 + // settles forward toward the knees
     mov * 0.06 + // slight lean into the stride
+    handshake * 0.13 + // slight bow into the greeting
     (0.08 + Math.sin(idT * 5.5) * 0.2) * str; // strains forward + thrashes
   // a COLLAPSE buckles mid-fall: peaks at the halfway point of a topple and is
   // zero standing and zero flat, so the body crumples through the fall but the
@@ -366,7 +372,8 @@ export function buildFigure(P, opt = {}) {
     0.2 * guard -
     0.18 * hit - // dip to the work/pot/sights; lolls when downed; chin tuck / wince
     0.35 * dragged -
-    0.15 * dragging; // dragged head hangs back; dragger looks down at the load
+    0.15 * dragging - // dragged head hangs back; dragger looks down at the load
+    0.1 * handshake; // a slight nod into the greeting
   const ub = bob; // upper-body vertical offset
 
   // ── LEGS: rectified gait, IK knees. ──
@@ -562,6 +569,7 @@ export function buildFigure(P, opt = {}) {
     if (hit > 0) theta = theta + (1.45 - theta) * hit; // cover up
     if (dragged > 0) theta = theta + (2.05 - theta) * dragged; // arms trail overhead toward the rescuer
     if (dragging > 0) theta = theta + (0.66 - theta) * dragging; // reach down-forward to wrists on the ground
+    if (handshake > 0 && toolArm) theta = theta + (1.16 + shakePump - theta) * handshake; // reach out + shake
     const sxx = s * shoX,
       syy = 0;
     const shoulderD = [sxx * cyS - syy * syS + sway, sxx * syS + syy * cyS, z(13.0) + ub];
@@ -597,6 +605,7 @@ export function buildFigure(P, opt = {}) {
     if (hit > 0) hx = hx + (s * 0.28 - hx) * hit; // hands to the face to cover
     if (dragged > 0) hx = hx + (s * 0.45 - hx) * dragged; // wrists drawn together overhead
     if (dragging > 0) hx = hx + (s * 0.4 - hx) * dragging; // hands in to grip the wrists
+    if (handshake > 0 && toolArm) hx = hx + (0.15 - hx) * handshake; // hand to center to clasp
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,
