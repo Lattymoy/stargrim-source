@@ -97,11 +97,12 @@
     </div>
     <div class="btnrow">
       <button id="resetBtn">STAND UP</button>
+      <button id="recoverBtn">AUTO-RECOVER: ON</button>
       <button id="addBtn">ADD ONE</button>
     </div>
     <script type="module">
       import { figurePalette, buildFigurePosed } from './figure.js';
-      import { makeRagdoll } from './ragdoll.js';
+      import { makeRagdoll, SHOULDER_X, HIP_X } from './ragdoll.js';
       import { renderRoverSprite } from './rover.js';
 
       const cv = document.getElementById('view');
@@ -116,40 +117,60 @@
         ST = Math.sin(TILT);
       const CH = Math.cos(HEADING),
         SH = Math.sin(HEADING);
-      let SC = 12 * dpr;
+      let SC = 12 * dpr; // device px per world unit
       let CX = 0,
-        CY = 0;
+        CY = 0; // set on resize (CX = buffer center, CY = ground anchor)
 
+      // offscreen the figures render into (transparent, composited over the bg)
       const off = document.createElement('canvas');
       const offc = off.getContext('2d');
 
       // general heading projection (pitch=roll=0)
       const screenX = (x, y) => CX + (x * CH - y * SH) * SC;
       const screenY = (x, y, z) => CY + ((x * SH + y * CH) * CT - z * ST) * SC;
-      // inverse for a carried point of known structural x -> world (y, z)
+      // inverse for a dragged joint of known structural x -> world (y, z)
       const dragY = (x, sx) => (x * CH - (sx - CX) / SC) / SH;
       const dragZ = (x, y, sy) => ((x * SH + y * CH) * CT - (sy - CY) / SC) / ST;
 
+      // structural x per joint name (so drag inverse-maps z correctly)
+      const JX = {
+        head: 0,
+        neck: 0,
+        chest: 0,
+        pelvis: 0,
+        elbowL: -SHOULDER_X,
+        handL: -SHOULDER_X,
+        elbowR: SHOULDER_X,
+        handR: SHOULDER_X,
+        kneeL: -HIP_X,
+        footL: -HIP_X,
+        kneeR: HIP_X,
+        footR: HIP_X,
+      };
+
       const dolls = [];
+      const jointX = (d, name) => JX[name] + d.baseX;
+      // spread figures along the SCREEN-HORIZONTAL world axis (CH,-SH) so they
+      // line up on a flat floor instead of staggering into depth.
       function spawn(t) {
-        // spread along the screen-horizontal world axis (CH,-SH) -> flat floor
         dolls.push(makeRagdoll(t * CH, -t * SH));
       }
       spawn(-7);
       spawn(0);
       spawn(7);
 
-      const st = { grab: null }; // grab = { doll }
+      const st = { recover: true, grab: null }; // grab = {doll, name}
 
       function draw() {
         const W = cv.width,
           H = cv.height;
+        // background: a simple shelter-ish room (floor band + back wall)
         const grd = ctx.createLinearGradient(0, 0, 0, H);
         grd.addColorStop(0, '#1a2230');
         grd.addColorStop(1, '#0c1118');
         ctx.fillStyle = grd;
         ctx.fillRect(0, 0, W, H);
-        const floorY = CY;
+        const floorY = CY; // z=0, x=0 line
         ctx.fillStyle = '#171f2b';
         ctx.fillRect(0, floorY, W, H - floorY);
         ctx.strokeStyle = 'rgba(120,140,170,0.18)';
@@ -159,6 +180,7 @@
         ctx.lineTo(W, floorY);
         ctx.stroke();
 
+        // figures: one z-buffered pass over all joints in absolute world
         offc.clearRect(0, 0, W, H);
         const allFaces = [];
         for (const d of dolls) {
@@ -174,46 +196,57 @@
         });
         ctx.drawImage(off, 0, 0);
 
+        // grab indicator
         if (st.grab) {
-          const d = st.grab.doll;
-          const j = d.joints();
-          const c = j.chest;
+          const p = st.grab.doll.pts[st.grab.name];
           ctx.strokeStyle = '#ffd27a';
           ctx.lineWidth = 2 * dpr;
           ctx.beginPath();
-          ctx.arc(screenX(c[0], c[1]), screenY(c[0], c[1], c[2]), 10 * dpr, 0, 7);
+          const gx2 = jointX(st.grab.doll, st.grab.name);
+          ctx.arc(screenX(gx2, p.y), screenY(gx2, p.y, p.z), 9 * dpr, 0, 7);
           ctx.stroke();
         }
       }
 
       let raf = 0;
-      let pointer = null;
+      let pointer = null; // {sx, sy}
       function frame() {
+        // grab target in world from the pointer
+        let grab = null;
+        if (st.grab && pointer) {
+          const name = st.grab.name;
+          const gx = jointX(st.grab.doll, name);
+          const gy = dragY(gx, pointer.sx);
+          grab = { name, y: gy, z: dragZ(gx, gy, pointer.sy) };
+          if (grab.z < 0.3) grab.z = 0.3;
+        }
         for (const d of dolls) {
-          let grab = null;
-          if (st.grab && st.grab.doll === d && pointer) {
-            // carry by the chest: map the cursor at the chest's world x
-            const gy = dragY(d.baseX, pointer.sx);
-            grab = { y: gy, z: Math.max(d.CARRY + 0.5, dragZ(d.baseX, gy, pointer.sy)) };
+          const g = st.grab && st.grab.doll === d ? grab : null;
+          d.step(g);
+          // gentle auto-recover when grounded, not held, lying slack
+          if (st.recover && !(st.grab && st.grab.doll === d)) {
+            const upright = d.pts.head.z - d.pts.pelvis.z; // ~7.4 when standing
+            const grounded = d.pts.footL.z < 1.0 || d.pts.footR.z < 1.0;
+            if (grounded && upright < 6.4) d.nudgeUpright(0.02);
           }
-          d.step(grab);
         }
         draw();
         raf = requestAnimationFrame(frame);
       }
 
-      // hit-test: nearest figure whose body is near the cursor
       function pick(sx, sy) {
         let best = null,
-          bestD = 40 * dpr;
+          bestD = 26 * dpr; // grab radius
         for (const d of dolls) {
-          const j = d.joints();
-          for (const name of ['chest', 'head', 'pelvis', 'handL', 'handR', 'footL', 'footR']) {
-            const p = j[name];
-            const dd = Math.hypot(screenX(p[0], p[1]) - sx, screenY(p[0], p[1], p[2]) - sy);
+          for (const name in JX) {
+            const p = d.pts[name];
+            const jx = jointX(d, name);
+            const dx = screenX(jx, p.y) - sx,
+              dy = screenY(jx, p.y, p.z) - sy;
+            const dd = Math.hypot(dx, dy);
             if (dd < bestD) {
               bestD = dd;
-              best = d;
+              best = { doll: d, name };
             }
           }
         }
@@ -225,7 +258,8 @@
           sy = e.clientY * dpr;
         const hit = pick(sx, sy);
         if (hit) {
-          st.grab = { doll: hit };
+          st.grab = hit;
+          hit.doll.pts[hit.name].pinned = true;
           pointer = { sx, sy };
           cv.classList.add('grabbing');
         }
@@ -236,7 +270,8 @@
       });
       window.addEventListener('pointerup', () => {
         if (st.grab) {
-          st.grab = null; // release -> falls upright, lands, stands
+          st.grab.doll.pts[st.grab.name].pinned = false; // release -> fling
+          st.grab = null;
           pointer = null;
           cv.classList.remove('grabbing');
         }
@@ -244,7 +279,12 @@
 
       const $ = (id) => document.getElementById(id);
       $('resetBtn').onclick = () => {
-        for (const d of dolls) d.reset();
+        for (const d of dolls) for (let i = 0; i < 30; i++) d.nudgeUpright(0.25);
+      };
+      $('recoverBtn').onclick = () => {
+        st.recover = !st.recover;
+        $('recoverBtn').textContent = 'AUTO-RECOVER: ' + (st.recover ? 'ON' : 'OFF');
+        $('recoverBtn').classList.toggle('on', st.recover);
       };
       $('addBtn').onclick = () => {
         const usedT = dolls.map((d) => d.baseX / CH);
@@ -263,10 +303,12 @@
         off.height = cv.height;
         CX = cv.width / 2;
         CY = cv.height * 0.66;
+        // fit ~ a 16-unit figure to ~38% of height
         SC = (cv.height * 0.4) / (16 * ST);
       }
       window.addEventListener('resize', resize);
       resize();
+      $('recoverBtn').classList.add('on');
       frame();
     </script>
   </body>

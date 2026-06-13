@@ -1,217 +1,153 @@
-// ── DWELLER PHYSICS: a held-marionette, NOT a ragdoll ─────────────────────
-// Modelled on Fallout Shelter: players describe the dwellers as "puppets on
-// wires." Grab one and it is LIFTED UPRIGHT -- the torso stays vertical (head
-// up, feet down) and only the LIMBS dangle and swing with lag, like a
-// marionette. On release the body falls upright, lands on its feet, stands.
-// It never collapses into a flopped ragdoll.
+// ── RAGDOLL: a Verlet point-mass skeleton for the voxel soldier ───────────
+// Fallout-Shelter-style: grab a joint and the rest dangles + flails on
+// physics, fling it, it settles on the ground. The sim runs in the SIDE-ON
+// (y, z) plane -- y = horizontal on screen, z = up -- with a structural x per
+// limb so left/right read in the side view. buildFigurePosed renders the
+// soldier from the joints this produces, so the same model flops.
 //
-//   - TORSO: a rigid upright column (pelvis->chest->neck->head) carried by a
-//     sway angle `lean` (a damped pendulum that lags carry motion, restores
-//     to vertical). Held: the chest eases to the cursor. Free: the pelvis
-//     falls and rests at standing height (feet on the floor).
-//   - LIMBS: each arm/leg is a damped ANGULAR double-pendulum hanging from the
-//     shoulder/hip -- gravity always restores it to hanging-down (so it can
-//     NEVER invert), body acceleration throws it into a swing, and the lower
-//     bone lags the upper. At rest the angles are zero -> a clean stand.
+// Position-based Verlet: stable under hard grabs and stacked constraints,
+// no velocity blowups. Each frame: integrate -> satisfy bone constraints
+// (several iterations) -> clamp to the floor. The grabbed point is pinned to
+// the cursor but keeps its prior position, so releasing flings it.
 
-const G = 0.05; // torso gravity (world units / step^2)
-const LEAN_DAMP = 0.9;
-const LEAN_K = 0.16; // torso restoring spring toward vertical
-const LEAN_DRIVE = 0.05;
-const LEAN_MAX = 0.5;
-const PEL_DAMP = 0.95;
-
-// limb pendulum tuning
-const LIMB_G = 0.05; // gravity restoring torque toward hanging-down
-const LIMB_DAMP = 0.9; // swing damping
-const SWING_DRIVE = 3.2; // how hard body acceleration throws the limbs
-const LOWER_LAG = 0.16; // lower bone follows the upper with this lag
+const G = 0.042; // gravity per step (world units / step^2)
+const DAMP = 0.99; // air drag (velocity retention)
+const GROUND_FRICTION = 0.55; // horizontal velocity kept on ground contact
+const ITER = 14; // constraint relaxation passes
 
 export const SHOULDER_X = 1.72;
 export const HIP_X = 0.92;
 
-const SPINE_PC = 5.0,
-  SPINE_CN = 1.4,
-  SPINE_NH = 1.0;
-const SHO_UP = 0.8;
-const CARRY = 5.6; // carry handle height above the pelvis (upper chest)
+// rest stance (world units, z up). y is local; the figure's base y is added
+// in. Limb points carry their structural x so drawn bones keep 3D length.
+function restPose(baseY) {
+  const P = (x, y, z, r) => ({ x, y: baseY + y, z, py: baseY + y, pz: z, r, pinned: false });
+  return {
+    head: P(0, 0, 14.4, 0.7),
+    neck: P(0, 0, 13.4, 0.5),
+    chest: P(0, 0, 12.0, 1.0),
+    pelvis: P(0, 0, 7.0, 0.9),
+    elbowL: P(-SHOULDER_X, 0, 9.7, 0.5),
+    handL: P(-SHOULDER_X, 0, 7.3, 0.5),
+    elbowR: P(SHOULDER_X, 0, 9.7, 0.5),
+    handR: P(SHOULDER_X, 0, 7.3, 0.5),
+    kneeL: P(-HIP_X, 0, 3.9, 0.5),
+    footL: P(-HIP_X, 0, 0.7, 0.7),
+    kneeR: P(HIP_X, 0, 3.9, 0.5),
+    footR: P(HIP_X, 0, 0.7, 0.7),
+  };
+}
 
-const UPPER_ARM = 2.95,
-  FOREARM = 2.55;
-const THIGH = 3.2,
-  SHIN = 3.1;
-const FOOT_Z = 0.7;
-const STAND_Z = FOOT_Z + THIGH + SHIN; // pelvis height when standing
+// bones: [a, b] name pairs. Lengths are measured in the (y,z) plane at rest
+// (x is structural/constant per bone end), so constraints live in 2D while
+// the drawn segments stay rigid in 3D.
+const BONES = [
+  ['head', 'neck'],
+  ['neck', 'chest'],
+  ['chest', 'pelvis'],
+  ['chest', 'head'], // stiffener: keeps the neck from folding flat
+  ['chest', 'elbowL'],
+  ['elbowL', 'handL'],
+  ['chest', 'elbowR'],
+  ['elbowR', 'handR'],
+  ['pelvis', 'kneeL'],
+  ['kneeL', 'footL'],
+  ['pelvis', 'kneeR'],
+  ['kneeR', 'footR'],
+];
 
 export function makeRagdoll(baseX = 0, baseY = 0) {
-  const pel = { y: baseY, z: STAND_Z, py: baseY, pz: STAND_Z };
-  const lean = { a: 0, pa: 0 };
-  const homeY = baseY;
-  let grounded = true;
-  let prevVy = 0;
-
-  // limbs: th1 (upper from vertical, +y forward), th2 (lower). w = ang vel.
-  const limb = () => ({ th1: 0, w1: 0, th2: 0, w2: 0 });
-  const arms = { L: limb(), R: limb() };
-  const legs = { L: limb(), R: limb() };
-
-  function torso() {
-    const uy = Math.sin(lean.a),
-      uz = Math.cos(lean.a);
-    const chest = [pel.y + uy * SPINE_PC, pel.z + uz * SPINE_PC];
-    const neck = [chest[0] + uy * SPINE_CN, chest[1] + uz * SPINE_CN];
-    const head = [neck[0] + uy * SPINE_NH, neck[1] + uz * SPINE_NH];
-    return {
-      uy,
-      uz,
-      chest,
-      neck,
-      head,
-      shY: chest[0] + uy * SHO_UP,
-      shZ: chest[1] + uz * SHO_UP,
-      hipY: pel.y,
-      hipZ: pel.z,
-    };
-  }
-
-  // advance one limb (gravity-down restore + swing drive + lower-bone lag)
-  function stepLimb(p, accel, settle) {
-    // upper
-    p.w1 += -LIMB_G * Math.sin(p.th1); // gravity pulls toward hanging-down
-    p.w1 += -SWING_DRIVE * accel; // pivot accel throws it (trails motion)
-    p.w1 *= LIMB_DAMP;
-    p.th1 += p.w1;
-    // lower: its own gravity + follows the upper with lag
-    p.w2 += -LIMB_G * Math.sin(p.th2);
-    p.w2 += LOWER_LAG * (p.th1 - p.th2);
-    p.w2 += -SWING_DRIVE * 0.6 * accel;
-    p.w2 *= LIMB_DAMP;
-    p.th2 += p.w2;
-    if (settle > 0) {
-      // ease angles toward zero (a clean stand) when grounded + not held
-      p.th1 *= 1 - settle;
-      p.th2 *= 1 - settle;
-      p.w1 *= 1 - settle;
-      p.w2 *= 1 - settle;
-    }
-  }
+  const pts = restPose(baseY);
+  const bones = BONES.map(([a, b]) => {
+    const dy = pts[b].y - pts[a].y,
+      dz = pts[b].z - pts[a].z;
+    return { a, b, len: Math.hypot(dy, dz) };
+  });
 
   function step(grab) {
-    // ── torso: carry (eased) or fall to standing ──
-    if (grab) {
-      const uy = Math.sin(lean.a),
-        uz = Math.cos(lean.a);
-      const ty = grab.y - uy * CARRY,
-        tz = grab.z - uz * CARRY;
-      pel.py = pel.y;
-      pel.pz = pel.z;
-      pel.y += (ty - pel.y) * 0.5; // ease (no teleport spike) + weighty follow
-      pel.z += (tz - pel.z) * 0.5;
-      grounded = false;
-    } else {
-      const vy = (pel.y - pel.py) * PEL_DAMP,
-        vz = (pel.z - pel.pz) * PEL_DAMP;
-      pel.py = pel.y;
-      pel.pz = pel.z;
-      pel.y += vy;
-      pel.z += vz - G;
-      if (pel.z <= STAND_Z) {
-        pel.z = STAND_Z;
-        pel.py += (pel.y - pel.py) * 0.4;
-        pel.y += (homeY - pel.y) * 0.05;
-        grounded = true;
-      } else {
-        grounded = false;
+    // integrate
+    for (const k in pts) {
+      const p = pts[k];
+      if (p.pinned) continue;
+      const vy = (p.y - p.py) * DAMP,
+        vz = (p.z - p.pz) * DAMP;
+      p.py = p.y;
+      p.pz = p.z;
+      p.y += vy;
+      p.z += vz - G;
+    }
+    // grabbed point: snap to the cursor (keeps py/pz -> release flings)
+    if (grab && pts[grab.name]) {
+      const p = pts[grab.name];
+      p.y = grab.y;
+      p.z = grab.z;
+    }
+    // satisfy bones + floor, relaxed
+    for (let it = 0; it < ITER; it++) {
+      for (const bn of bones) {
+        const a = pts[bn.a],
+          b = pts[bn.b];
+        const dy = b.y - a.y,
+          dz = b.z - a.z;
+        const d = Math.hypot(dy, dz) || 1e-4;
+        const diff = (d - bn.len) / d;
+        const ax = grab && grab.name === bn.a ? 0 : 0.5;
+        const bx = grab && grab.name === bn.b ? 0 : 0.5;
+        const tot = ax + bx || 1;
+        const ka = ax / tot,
+          kb = bx / tot;
+        a.y += dy * diff * ka;
+        a.z += dz * diff * ka;
+        b.y -= dy * diff * kb;
+        b.z -= dz * diff * kb;
+      }
+      // floor
+      for (const k in pts) {
+        const p = pts[k];
+        if (p.z < p.r) {
+          p.z = p.r;
+          p.py += (p.y - p.py) * GROUND_FRICTION; // shed horizontal speed
+        }
       }
     }
-
-    // ── torso sway ──
-    const vyNow = pel.y - pel.py;
-    const drive = vyNow * LEAN_DRIVE;
-    const la = (lean.a - lean.pa) * LEAN_DAMP;
-    lean.pa = lean.a;
-    lean.a += la - LEAN_K * lean.a - drive;
-    if (grounded && !grab) lean.a *= 0.8;
-    if (lean.a > LEAN_MAX) lean.a = LEAN_MAX;
-    else if (lean.a < -LEAN_MAX) lean.a = -LEAN_MAX;
-
-    // ── limbs: angular pendulums driven by the pivot's horizontal accel ──
-    const accel = vyNow - prevVy; // body horizontal acceleration
-    prevVy = vyNow;
-    const settle = grounded && !grab ? 0.22 : 0;
-    stepLimb(arms.L, accel, settle);
-    stepLimb(arms.R, accel, settle);
-    stepLimb(legs.L, accel, settle);
-    stepLimb(legs.R, accel, settle);
   }
 
-  // end positions from a limb's angles, hanging from pivot (py,pz)
-  function armEnds(p, pvY, pvZ) {
-    const e = [pvY + UPPER_ARM * Math.sin(p.th1), pvZ - UPPER_ARM * Math.cos(p.th1)];
-    const h = [e[0] + FOREARM * Math.sin(p.th2), e[1] - FOREARM * Math.cos(p.th2)];
-    return { e, h };
-  }
-  function legEnds(p, pvY, pvZ) {
-    const k = [pvY + THIGH * Math.sin(p.th1), pvZ - THIGH * Math.cos(p.th1)];
-    const f = [k[0] + SHIN * Math.sin(p.th2), k[1] - SHIN * Math.cos(p.th2)];
-    return { k, f };
-  }
-
+  // the JOINTS object buildFigurePosed wants (3D points with structural x).
+  // baseX shifts the whole figure along world-x (its render placement).
   function joints() {
-    const T = torso();
-    const bx = baseX;
     const j = {};
-    j.pelvis = [bx, pel.y, pel.z];
-    j.chest = [bx, T.chest[0], T.chest[1]];
-    j.neck = [bx, T.neck[0], T.neck[1]];
-    j.head = [bx, T.head[0], T.head[1]];
-    j.hipL = [bx - HIP_X, pel.y, pel.z];
-    j.hipR = [bx + HIP_X, pel.y, pel.z];
-    j.shoulderL = [bx - SHOULDER_X, T.shY, T.shZ];
-    j.shoulderR = [bx + SHOULDER_X, T.shY, T.shZ];
-    const aL = armEnds(arms.L, T.shY, T.shZ),
-      aR = armEnds(arms.R, T.shY, T.shZ);
-    j.elbowL = [bx - SHOULDER_X, aL.e[0], aL.e[1]];
-    j.handL = [bx - SHOULDER_X, aL.h[0], aL.h[1]];
-    j.elbowR = [bx + SHOULDER_X, aR.e[0], aR.e[1]];
-    j.handR = [bx + SHOULDER_X, aR.h[0], aR.h[1]];
-    const lL = legEnds(legs.L, pel.y, pel.z),
-      lR = legEnds(legs.R, pel.y, pel.z);
-    j.kneeL = [bx - HIP_X, lL.k[0], lL.k[1]];
-    j.footL = [bx - HIP_X, lL.f[0], lL.f[1]];
-    j.kneeR = [bx + HIP_X, lR.k[0], lR.k[1]];
-    j.footR = [bx + HIP_X, lR.f[0], lR.f[1]];
+    const bx = baseX;
+    const c = pts.chest,
+      pv = pts.pelvis;
+    j.pelvis = [bx, pv.y, pv.z];
+    j.chest = [bx, c.y, c.z];
+    j.neck = [bx, pts.neck.y, pts.neck.z];
+    j.head = [bx, pts.head.y, pts.head.z];
+    j.hipL = [bx - HIP_X, pv.y, pv.z];
+    j.hipR = [bx + HIP_X, pv.y, pv.z];
+    j.shoulderL = [bx - SHOULDER_X, c.y, c.z + 0.8];
+    j.shoulderR = [bx + SHOULDER_X, c.y, c.z + 0.8];
+    for (const sd of ['L', 'R']) {
+      j['elbow' + sd] = [bx + pts['elbow' + sd].x, pts['elbow' + sd].y, pts['elbow' + sd].z];
+      j['hand' + sd] = [bx + pts['hand' + sd].x, pts['hand' + sd].y, pts['hand' + sd].z];
+      j['knee' + sd] = [bx + pts['knee' + sd].x, pts['knee' + sd].y, pts['knee' + sd].z];
+      j['foot' + sd] = [bx + pts['foot' + sd].x, pts['foot' + sd].y, pts['foot' + sd].z];
+    }
     return j;
   }
 
-  function reset() {
-    pel.y = homeY;
-    pel.z = STAND_Z;
-    pel.py = homeY;
-    pel.pz = STAND_Z;
-    lean.a = 0;
-    lean.pa = 0;
-    prevVy = 0;
-    for (const s of ['L', 'R']) {
-      arms[s].th1 = arms[s].w1 = arms[s].th2 = arms[s].w2 = 0;
-      legs[s].th1 = legs[s].w1 = legs[s].th2 = legs[s].w2 = 0;
+  // tug the whole ragdoll toward a resting upright stance (used to "stand up"
+  // and for a gentle settle); soft so it still reads as physics.
+  function nudgeUpright(k) {
+    const rest = restPose(centroidY());
+    for (const name in pts) {
+      pts[name].y += (rest[name].y - pts[name].y) * k;
+      pts[name].z += (rest[name].z - pts[name].z) * k;
     }
   }
+  function centroidY() {
+    return (pts.pelvis.y + pts.chest.y) / 2;
+  }
 
-  return {
-    pel,
-    lean,
-    arms,
-    legs,
-    step,
-    joints,
-    reset,
-    baseX,
-    baseY,
-    get grounded() {
-      return grounded;
-    },
-    STAND_Z,
-    CARRY,
-  };
+  return { pts, bones, step, joints, nudgeUpright, centroidY, baseX, baseY };
 }
