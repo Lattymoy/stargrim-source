@@ -471,8 +471,8 @@ export function buildFigure(P, opt = {}) {
     }
     if (smoosh > 0) {
       // legs flung wide apart, splatted out
-      const fx = s * legX * 2.0,
-        fy = 2.2 + s * 0.8,
+      const fx = s * legX * 1.6,
+        fy = 2.0 + s * 0.7,
         fz = z(0.7);
       footD = [
         footD[0] + (fx - footD[0]) * smoosh,
@@ -665,7 +665,7 @@ export function buildFigure(P, opt = {}) {
     if (talk > 0) hx = hx + (s * 0.6 + Math.sin(idT * 3.6 + (s > 0 ? 0 : 2.5)) * 0.45 - hx) * talk; // gesture in/out
     if (tinker > 0)
       hx = hx + (s * 0.75 + Math.sin(idT * 4.7 + (s > 0 ? 0 : 1.9)) * 0.5 - hx) * tinker; // work across the panel
-    if (smoosh > 0) hx = hx + (s * 2.8 - hx) * smoosh; // arms splayed wide
+    if (smoosh > 0) hx = hx + (s * 2.3 - hx) * smoosh; // arms splayed wide
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,
@@ -879,8 +879,8 @@ export function buildFigure(P, opt = {}) {
   // become the splatter). Shared points, so transform uniques once. Exclusive
   // with the tip states, so it runs on the upright (or partly-splayed) build. ──
   if (smoosh > 0.001) {
-    const zS = 1 - 0.9 * smoosh, // flatten to ~10% height
-      xyS = 1 + 1.5 * smoosh; // spread wide into a splat
+    const zS = 1 - 0.92 * smoosh, // flatten to ~8% height
+      xyS = 1 + 1.05 * smoosh; // spread (condensed -- a tighter splat)
     const pts = new Set();
     for (const f of faces) for (const p of f.p) pts.add(p);
     let minZ = Infinity;

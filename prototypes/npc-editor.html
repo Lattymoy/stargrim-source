@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>NPC Editor — Stargrim</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        color: #cdd6e2;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        pointer-events: none;
+        z-index: 5;
+      }
+      #hud .tag {
+        background: rgba(10, 14, 20, 0.72);
+        border: 1px solid #243044;
+        border-radius: 4px;
+        padding: 3px 7px;
+      }
+      #hud .tag b {
+        color: #ffd27a;
+      }
+      #bottom {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        z-index: 6;
+      }
+      .sliders {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .sliderrow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(10, 14, 20, 0.72);
+        border: 1px solid #243044;
+        border-radius: 6px;
+        padding: 7px 10px;
+      }
+      .sliderrow label {
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+      .sliderrow label b {
+        color: #ffd27a;
+      }
+      .sliderrow input[type='range'] {
+        flex: 1;
+        height: 34px;
+      }
+      .btnrow {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .btnrow button {
+        flex: 1 1 22%;
+        min-height: 46px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 6px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .btnrow button:active {
+        background: #243246;
+      }
+      .btnrow button.on {
+        background: #2a4a3a;
+        border-color: #3f7a5a;
+        color: #b6f0cf;
+      }
+      .btnrow button#modeBtn {
+        background: #2f2440;
+        border-color: #574a73;
+        color: #d8c9f0;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <span class="tag"><b id="modeTag">NPC</b> <span id="hint">— drag to rotate</span></span>
+      <span class="tag" id="hd">0&deg;</span>
+    </div>
+    <div id="bottom">
+      <div class="sliders">
+        <div class="sliderrow duo">
+          <label>RATE <b id="rtv">1.4/s</b></label>
+          <input id="rtSlider" type="range" min="40" max="280" step="5" value="140" />
+        </div>
+        <div class="sliderrow solo">
+          <label>TRANSITION <b id="trv">0.40s</b></label>
+          <input id="trSlider" type="range" min="0" max="120" step="1" value="40" />
+        </div>
+        <div class="sliderrow">
+          <label>PIXELIZE <b id="pxv">5×</b></label>
+          <input id="pxSlider" type="range" min="1" max="8" step="1" value="5" />
+        </div>
+      </div>
+      <div class="btnrow">
+        <button id="modeBtn">MODE: SOLO</button>
+        <button id="palBtn">PAL: GAME</button>
+        <button id="bgBtn">BG: TERRAIN</button>
+        <button id="zoomBtn">ZOOM: 9x</button>
+        <!-- SOLO controls -->
+        <button class="solo" id="spinBtn">SPIN: OFF</button>
+        <button class="solo" id="sunBtn">SUN: 55</button>
+        <button class="solo" id="frontBtn">SNAP FRONT</button>
+        <button class="solo" id="walkBtn">WALK: OFF</button>
+        <button class="solo" id="struggleBtn">STRUGGLE: OFF</button>
+        <button class="solo" id="fixBtn">FIX: OFF</button>
+        <button class="solo" id="cookBtn">COOK: OFF</button>
+        <button class="solo" id="sitBtn">SIT: OFF</button>
+        <button class="solo" id="layBtn">LAY: OFF</button>
+        <button class="solo" id="shootBtn">SHOOT: OFF</button>
+        <button class="solo" id="kdBtn">KNOCKDOWN: OFF</button>
+        <button class="solo" id="deadBtn">DEAD: OFF</button>
+        <button class="solo" id="tinkerBtn">CONSOLE: OFF</button>
+        <button class="solo" id="smooshBtn">SMOOSH: OFF</button>
+        <!-- DUO controls -->
+        <button class="duo" id="sceneBtn">SCENE: MELEE</button>
+        <button class="duo" id="pauseBtn">PAUSE</button>
+        <button class="duo" id="floorBtn">FLOOR</button>
+        <button class="duo" id="resetBtn">RESET VIEW</button>
+      </div>
+    </div>
+    <script type="module">
+      // ── NPC Editor: one place to author the voxel NPC. SOLO mode is the
+      // single-figure pose editor (every state, blended through the animator);
+      // DUO mode plays the two-character scenes (melee / drag / greet / talk),
+      // orbiting the camera around the pair. Shared palette / bg / zoom /
+      // pixelize across both. ──
+      import { figurePalette, buildFigure, FIGURE_H } from './figure.js';
+      import { renderRoverSprite } from './rover.js';
+      import { createFigureAnimator } from './figure-anim.js';
+      import { INTERACTIONS, placeParticipant } from './figure-interact.js';
+
+      const cv = document.getElementById('view');
+      const ctx = cv.getContext('2d');
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+      const PALS = [
+        ['GAME', figurePalette()],
+        [
+          'EVAL',
+          {
+            suit: [120, 128, 150],
+            suitD: [80, 86, 104],
+            gear: [100, 107, 128],
+            boot: [60, 64, 78],
+            helm: [92, 99, 120],
+            visor: [150, 160, 182],
+            skin: [120, 116, 124],
+          },
+        ],
+        ['FLAT', figurePalette({ flatBlack: true })],
+      ];
+      const BGS = [
+        ['TERRAIN', '#9a8f7d'],
+        ['DARK', '#141a26'],
+        ['LIGHT', '#e8e4da'],
+        ['ICE', '#bcd2dc'],
+      ];
+      const ZOOMS = [6, 9, 14, 20];
+      const SUNS = [55, 90, 20, 130];
+
+      const st = {
+        mode: 'solo',
+        heading: 0,
+        pal: 0,
+        bg: 0,
+        zoom: 1,
+        sun: 0,
+        spin: false,
+        pix: 5,
+        cam: 0.55,
+        rate: 1.4,
+        paused: false,
+      };
+
+      // SOLO: the animator owns all motion state + blends transitions.
+      const anim = createFigureAnimator();
+      const figFaces = () => buildFigure(PALS[st.pal][1], anim.opts());
+
+      // DUO: the interaction registry + a KO ramp.
+      let clock = 0,
+        floor = 0,
+        floorTarget = 0;
+      const INTER_KEYS = Object.keys(INTERACTIONS);
+      let interIdx = 0;
+      let inter = INTERACTIONS[INTER_KEYS[interIdx]];
+
+      // render one figure at a screen position with a given heading
+      function blit(pal, faces, heading, gy, sc, x, pix) {
+        pix = Math.max(1, pix || 1);
+        const rsc = sc / pix; // coarse render scale -> chunky pixels on upscale
+        const N = Math.ceil(FIGURE_H * rsc) + 8;
+        const b = document.createElement('canvas');
+        b.width = N;
+        b.height = N;
+        renderRoverSprite(b, faces, pal, {
+          heading,
+          scale: rsc,
+          sun: SUNS[st.sun],
+          anchorY: N - 2,
+        });
+        ctx.drawImage(
+          b,
+          0,
+          0,
+          N,
+          N,
+          Math.round(x - (N * pix) / 2),
+          Math.round(gy - (N - 2) * pix),
+          N * pix,
+          N * pix,
+        );
+      }
+
+      function draw() {
+        const W = cv.width,
+          H = cv.height;
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = BGS[st.bg][1];
+        ctx.fillRect(0, 0, W, H);
+        const Z = ZOOMS[st.zoom] * dpr;
+        const pal = PALS[st.pal][1];
+        const groundY = H * 0.55;
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath();
+        ctx.moveTo(0, groundY + Z * 0.5);
+        ctx.lineTo(W, groundY + Z * 0.5);
+        ctx.stroke();
+
+        if (st.mode === 'solo') {
+          blit(pal, figFaces(), st.heading, groundY, Z, W * 0.5, st.pix);
+          document.getElementById('hd').textContent =
+            Math.round(((st.heading % (Math.PI * 2)) / Math.PI) * 180) + '\u00b0';
+        } else {
+          const parts = inter.frame(clock, { rate: st.rate, floor });
+          const placed = parts.map((p) => ({ p, pl: placeParticipant(p, st.cam) }));
+          placed.sort((a, b) => a.pl.depth - b.pl.depth); // far -> near
+          const cx = W * 0.5;
+          for (const { p, pl } of placed) {
+            const sx = cx + pl.sx * Z;
+            const gy = groundY + pl.depth * Z * 0.16; // nearer figure sits a touch lower
+            blit(pal, buildFigure(pal, p.opts), pl.heading, gy, Z, sx, st.pix);
+          }
+          document.getElementById('hd').textContent =
+            'view ' +
+            Math.round((st.cam / Math.PI) * 180) +
+            '\u00b0' +
+            (st.paused ? ' — paused' : '');
+        }
+      }
+
+      function resize() {
+        cv.width = Math.round(cv.clientWidth * dpr);
+        cv.height = Math.round(cv.clientHeight * dpr);
+        draw();
+      }
+      window.addEventListener('resize', resize);
+
+      // drag: rotate the figure (solo) / orbit the camera (duo)
+      let dragging = false,
+        lastX = 0;
+      cv.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        if (st.mode === 'solo' && st.spin) {
+          st.spin = false;
+          $('spinBtn').textContent = 'SPIN: OFF';
+          $('spinBtn').classList.remove('on');
+        }
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        if (st.mode === 'solo') st.heading += (e.clientX - lastX) * 0.015;
+        else st.cam += (e.clientX - lastX) * 0.012;
+        lastX = e.clientX;
+      });
+      window.addEventListener('pointerup', () => (dragging = false));
+
+      // one continuous loop drives both modes
+      let raf = 0,
+        lastT = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - lastT) / 1000);
+        lastT = now;
+        if (st.mode === 'solo') {
+          if (st.spin) st.heading += dt * 1.2;
+          anim.update(dt);
+          syncMotionButtons();
+        } else {
+          if (!st.paused) clock += dt;
+          const fr = dt / 0.55; // KO ramp
+          if (floor < floorTarget) floor = Math.min(floorTarget, floor + fr);
+          else if (floor > floorTarget) floor = Math.max(floorTarget, floor - fr);
+        }
+        draw();
+        raf = requestAnimationFrame(frame);
+      }
+
+      const $ = (id) => document.getElementById(id);
+
+      function applyMode() {
+        const solo = st.mode === 'solo';
+        document.querySelectorAll('.solo').forEach((e) => (e.style.display = solo ? '' : 'none'));
+        document.querySelectorAll('.duo').forEach((e) => (e.style.display = solo ? 'none' : ''));
+        $('modeBtn').textContent = 'MODE: ' + (solo ? 'SOLO' : 'DUO');
+        $('modeTag').textContent = solo ? 'NPC' : 'SCENE';
+        $('hint').textContent = solo ? '— drag to rotate' : '— drag to orbit';
+        draw();
+      }
+
+      $('modeBtn').onclick = () => {
+        st.mode = st.mode === 'solo' ? 'duo' : 'solo';
+        applyMode();
+      };
+      $('palBtn').onclick = () => {
+        st.pal = (st.pal + 1) % PALS.length;
+        $('palBtn').textContent = 'PAL: ' + PALS[st.pal][0];
+      };
+      $('bgBtn').onclick = () => {
+        st.bg = (st.bg + 1) % BGS.length;
+        $('bgBtn').textContent = 'BG: ' + BGS[st.bg][0];
+      };
+      $('zoomBtn').onclick = () => {
+        st.zoom = (st.zoom + 1) % ZOOMS.length;
+        $('zoomBtn').textContent = 'ZOOM: ' + ZOOMS[st.zoom] + 'x';
+      };
+
+      // ── SOLO controls ──
+      $('spinBtn').onclick = () => {
+        st.spin = !st.spin;
+        $('spinBtn').textContent = 'SPIN: ' + (st.spin ? 'ON' : 'OFF');
+        $('spinBtn').classList.toggle('on', st.spin);
+      };
+      $('sunBtn').onclick = () => {
+        st.sun = (st.sun + 1) % SUNS.length;
+        $('sunBtn').textContent = 'SUN: ' + SUNS[st.sun];
+      };
+      $('frontBtn').onclick = () => {
+        st.heading = 0;
+      };
+      const MOTION = [
+        ['walk', 'walkBtn', 'WALK'],
+        ['struggle', 'struggleBtn', 'STRUGGLE'],
+        ['fixing', 'fixBtn', 'FIX'],
+        ['cooking', 'cookBtn', 'COOK'],
+        ['sit', 'sitBtn', 'SIT'],
+        ['lay', 'layBtn', 'LAY'],
+        ['shoot', 'shootBtn', 'SHOOT'],
+        ['knockdown', 'kdBtn', 'KNOCKDOWN'],
+        ['dead', 'deadBtn', 'DEAD'],
+        ['tinker', 'tinkerBtn', 'CONSOLE'],
+        ['smoosh', 'smooshBtn', 'SMOOSH'],
+      ];
+      function syncMotionButtons() {
+        const cur = anim.state;
+        for (const [k, id, label] of MOTION) {
+          const on = cur === k;
+          $(id).textContent = label + ': ' + (on ? 'ON' : 'OFF');
+          $(id).classList.toggle('on', on);
+        }
+      }
+      for (const [k, id] of MOTION) {
+        $(id).onclick = () => {
+          anim.toggle(k);
+          syncMotionButtons();
+        };
+      }
+      $('trSlider').addEventListener('input', (e) => {
+        const sec = parseInt(e.target.value, 10) / 100;
+        anim.setTransition(sec);
+        $('trv').textContent = sec.toFixed(2) + 's';
+      });
+
+      // ── DUO controls ──
+      $('sceneBtn').onclick = () => {
+        interIdx = (interIdx + 1) % INTER_KEYS.length;
+        inter = INTERACTIONS[INTER_KEYS[interIdx]];
+        $('sceneBtn').textContent = 'SCENE: ' + inter.label;
+        floor = floorTarget = 0; // reset KO on scene switch
+        $('floorBtn').textContent = 'FLOOR';
+        $('floorBtn').classList.remove('on');
+        clock = 0;
+      };
+      $('pauseBtn').onclick = () => {
+        st.paused = !st.paused;
+        $('pauseBtn').textContent = st.paused ? 'PLAY' : 'PAUSE';
+        $('pauseBtn').classList.toggle('on', st.paused);
+      };
+      $('floorBtn').onclick = () => {
+        floorTarget = floorTarget > 0.5 ? 0 : 1;
+        $('floorBtn').textContent = floorTarget > 0.5 ? 'GET UP' : 'FLOOR';
+        $('floorBtn').classList.toggle('on', floorTarget > 0.5);
+      };
+      $('resetBtn').onclick = () => {
+        st.cam = 0.55;
+      };
+      $('rtSlider').addEventListener('input', (e) => {
+        st.rate = parseInt(e.target.value, 10) / 100;
+        $('rtv').textContent = st.rate.toFixed(1) + '/s';
+      });
+
+      // ── shared ──
+      $('pxSlider').addEventListener('input', (e) => {
+        st.pix = parseInt(e.target.value, 10);
+        $('pxv').textContent = st.pix + '\u00d7';
+      });
+
+      anim.setTransition(0.4);
+      applyMode();
+      syncMotionButtons();
+      resize();
+      raf = requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
