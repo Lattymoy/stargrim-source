@@ -61,14 +61,14 @@ export const INTERACTIONS = {
         {
           role: 'rescuer',
           opts: { dragging: 1, mov: 0.4, phase, t },
-          x: 4.7 + 0.2 * tug, // rocks back on each pull
+          x: 5.8 + 0.2 * tug, // stands just past the head end, rocks back on the pull
           heading: Math.PI / 2, // faces -x, toward the downed ally
         },
         {
           role: 'downed',
           opts: { dragged: 1, t },
-          x: -2.1 + 0.3 * tug, // jostles toward the rescuer on the pull
-          heading: 0, // reclined along the drag axis, head toward the rescuer
+          x: -1.2 + 0.3 * tug, // flat on the ground, head/wrists toward the rescuer; jostles on the pull
+          heading: 0, // lies flat along the drag axis
         },
       ];
     },

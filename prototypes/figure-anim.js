@@ -38,6 +38,8 @@ export const FIGURE_STATES = [
 // states that keep moving once settled (so a host can keep ticking them);
 // the rest hold a static pose (idle still has a gentle breath, hence included).
 const CYCLIC = new Set(['idle', 'walk', 'struggle', 'fixing', 'cooking', 'shoot', 'sit', 'lay']);
+// downed states ease in slower -- a collapse has weight and takes time
+const DOWNED = new Set(['lay', 'knockdown', 'dead']);
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smoothstep = (x) => x * x * (3 - 2 * x); // ease in/out on the blend
@@ -77,7 +79,8 @@ export function createFigureAnimator(opt = {}) {
     }
     // ramp the selected one up only once the others are essentially gone
     if (selected !== 'idle' && others < 0.1) {
-      w[selected] = Math.min(1, w[selected] + dt / inDur);
+      const ind = DOWNED.has(selected) ? inDur * 1.7 : inDur; // collapses fall slower
+      w[selected] = Math.min(1, w[selected] + dt / ind);
     }
 
     // advance the gait while there's any walk weight (freezes otherwise)
