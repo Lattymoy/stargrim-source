@@ -130,6 +130,7 @@
       <button id="zoomBtn">ZOOM: 9x</button>
       <button id="sunBtn">SUN: 55</button>
       <button id="walkBtn">WALK: OFF</button>
+      <button id="struggleBtn">STRUGGLE: OFF</button>
       <button id="frontBtn">SNAP FRONT</button>
     </div>
     <script type="module">
@@ -182,6 +183,7 @@
         sun: 0,
         spin: false,
         walk: false,
+        struggle: false,
         phase: 0,
         pix: 5,
       };
@@ -190,6 +192,7 @@
       const figFaces = () =>
         buildFigure(PALS[st.pal][1], {
           mov: st.walk ? 1 : 0,
+          struggle: st.struggle ? 1 : 0,
           phase: st.phase,
           t: (performance.now() - t0) / 1000,
         });
@@ -321,15 +324,15 @@
       function animLoop() {
         if (st.spin) st.heading += 0.02;
         if (st.walk) st.phase += 0.09; // gait cadence
-        draw();
-        if (st.spin || st.walk) animRAF = requestAnimationFrame(animLoop);
+        draw(); // struggle reads real-time t in figFaces, so redrawing advances it
+        if (st.spin || st.walk || st.struggle) animRAF = requestAnimationFrame(animLoop);
         else {
           animRAF = 0;
           draw(); // settle one idle frame
         }
       }
       function kickAnim() {
-        if (!animRAF && (st.spin || st.walk)) animLoop();
+        if (!animRAF && (st.spin || st.walk || st.struggle)) animLoop();
       }
 
       const $ = (id) => document.getElementById(id);
@@ -361,8 +364,24 @@
       };
       $('walkBtn').onclick = () => {
         st.walk = !st.walk;
+        if (st.walk && st.struggle) {
+          st.struggle = false;
+          $('struggleBtn').textContent = 'STRUGGLE: OFF';
+          $('struggleBtn').classList.remove('on');
+        }
         $('walkBtn').textContent = 'WALK: ' + (st.walk ? 'ON' : 'OFF');
         $('walkBtn').classList.toggle('on', st.walk);
+        kickAnim();
+      };
+      $('struggleBtn').onclick = () => {
+        st.struggle = !st.struggle;
+        if (st.struggle && st.walk) {
+          st.walk = false;
+          $('walkBtn').textContent = 'WALK: OFF';
+          $('walkBtn').classList.remove('on');
+        }
+        $('struggleBtn').textContent = 'STRUGGLE: ' + (st.struggle ? 'ON' : 'OFF');
+        $('struggleBtn').classList.toggle('on', st.struggle);
         kickAnim();
       };
       $('frontBtn').onclick = () => {
