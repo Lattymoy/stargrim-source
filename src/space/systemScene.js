@@ -61,8 +61,8 @@ const CAM = {
 // from distance, clamped so a hop still reads as a journey and the far
 // rim stays patient — tuned to the SCENE, not FlightScene's base speed.
 const FLIGHT = {
-  ORBIT_PAD: 1.5, // vessel ring = body radius * pad + floor
-  ORBIT_MIN_R: 46,
+  ORBIT_PAD: 2.1, // vessel ring = body radius * pad + floor (clears the sprite)
+  ORBIT_MIN_R: 62,
   ORBIT_ANG_SPEED: 0.045, // rad/s parked drift around a body
   CRUISE: 520, // world units/sec
   MIN_S: 2.6,
@@ -414,21 +414,32 @@ export class SystemScene extends Scene {
     if (!pose || !this._ensureVesselBuf(W, H)) return;
     this._vid.data.fill(0);
     this._vzbuf.fill(0);
-    // the vessel's heading lives on the plane; the camera yaw spins the plane,
-    // so the model yaw = plane heading + camera yaw → it turns WITH the view
-    // and points along travel. A fixed scale (it's the player object) with a
-    // slight zoom influence so it feels attached to the camera.
-    const yaw = pose.heading + this._cam.yaw;
-    const vesselScale = 0.5 * (0.9 + 0.1 * (this._cam.zoom / this._cam.fit));
+    // The vessel's model +Y is the nose; its `yaw` spins it about its own
+    // vertical. Feeding the raw plane-heading there spun it flat (side-on) as
+    // it drifted. Instead we hold a steady HERO 3/4 (so the detailed model
+    // always reads) and let heading only BANK it a little — the nose tips
+    // toward travel without the hull ever going edge-on. The camera yaw adds
+    // in so the ship turns WITH the view when you rotate.
+    const headRel = pose.heading - this._cam.yaw; // travel dir relative to view
+    const HERO = -0.6; // the standing 3/4 presentation angle (radians)
+    const bank = Math.sin(headRel) * 0.5; // ±~0.5 rad lean toward travel
+    const yaw = HERO + bank + this._cam.yaw * 0.15;
+    // a touch of pitch so we look slightly DOWN onto the deck (3/4 from above),
+    // leaning a bit more into the turn for a banked feel
+    const pitch = 0.22 + Math.cos(headRel) * 0.05;
+    const vesselScale = 0.46 * (0.9 + 0.1 * (this._cam.zoom / this._cam.fit));
+    // lift the vessel a little off its plane point so it floats clear of the
+    // body it orbits rather than intersecting the sprite
+    const lift = 16 * this._cam.zoom;
     renderVesselInto(
       { bctx: this._vbctx, id: this._vid, zbuf: this._vzbuf, BW: W, BH: H },
       {
         yawRad: yaw,
-        pitchRad: 0, // the vessel's own TILT handles the oblique look
+        pitchRad: pitch,
         scale: vesselScale,
         sunAngleDeg: this._cam.sunDeg,
         cx: sx,
-        cy: sy,
+        cy: sy - lift,
       },
       this._elapsed,
       this._burn,
