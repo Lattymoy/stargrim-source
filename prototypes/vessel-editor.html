@@ -69,6 +69,12 @@
         <input type="range" id="sSun" min="0" max="360" value="50" step="1" />
         <span class="val" id="vSun">50&deg;</span>
         <div class="sep"></div>
+        <span class="lbl">PAINT</span>
+        <input type="range" id="sPaint" min="0" max="999" value="0" step="1" />
+        <span class="val" id="vPaint">0</span>
+        <div class="sep"></div>
+        <button id="burnBtn">IDLE</button>
+        <div class="sep"></div>
         <button id="copyBtn">COPY SPEC</button>
       </div>
     </div>
@@ -140,7 +146,14 @@
 
     // ── GEOMETRY HELPERS ─────────────────────────────────────────────────────
     const faces = [];
-    const F = (p, n, b, emit=0) => faces.push({ p, n, b, emit });
+    // every face records its SOURCE ramp + panel jitter + centroid Y, so the
+    // paint layer can remap ramps by identity and restore the authored
+    // baseline byte-for-byte (seed 0 = BASE, the morphgen contract).
+    const F = (p, n, b, emit=0, src=b, jit=0) => {
+      let cy = 0;
+      for (const v of p) cy += v[1];
+      faces.push({ p, n, b, emit, src, jit, cy: cy / p.length });
+    };
 
     function box(x0,y0,z0, x1,y1,z1, ramp, emit=0) {
       const c = [
@@ -165,7 +178,7 @@
         };
         const jit = (ihash(u+sd*7, v+sd*13, sd+3)-0.5)*0.13;
         const jr = ramp.map(c => c.map(ch => Math.max(0,Math.min(255,(ch*(1+jit))|0))));
-        F([L(u0,v0),L(u1,v0),L(u1,v1),L(u0,v1)], [nx,ny,nz], jr);
+        F([L(u0,v0),L(u1,v0),L(u1,v1),L(u0,v1)], [nx,ny,nz], jr, 0, ramp, jit);
       }
     }
 
@@ -387,6 +400,164 @@
     box(-26.4, -120, -21.6, -25, -118, -20, WINDOW, 1);
     box( 25, -120, -21.6, 26.4, -118, -20, RUST, 1);
 
+
+    // ════════════════════════════════════════════════════════════════════════
+    // PAINT GENOME — the geometry above is LOCKED; paint is the generated
+    // layer over it (the morphgen contract). One seed = one full coat:
+    // hull class + livery layout + booster flame. Seed 0 = BASE, restoring
+    // the authored ramps byte-for-byte via each face's stored src + jit.
+    // Hull classes follow the locked morphgen round-2 model: the rolled hue
+    // identity lives in the ACCENT; the hull goes neutral or deep; pastel is
+    // structurally impossible. Windows stay warm (function light), boosters
+    // stay vivid (light is functional on a working ship).
+    // ════════════════════════════════════════════════════════════════════════
+
+    function hsl2rgb(h, s, l) {
+      const k = n => (n + h * 12) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return [(f(0) * 255) | 0, (f(8) * 255) | 0, (f(4) * 255) | 0];
+    }
+    // 5-stop ramp dark->bright; saturation eases down toward the bright end
+    function mkRamp(h, s, l0, l1, whiten = 0.18) {
+      const out = [];
+      for (let i = 0; i < 5; i++) {
+        const t = i / 4;
+        out.push(hsl2rgb(h, s * (1 - whiten * t), l0 + (l1 - l0) * t));
+      }
+      return out;
+    }
+    function pickW(r, pairs) {
+      let tot = 0;
+      for (const [, w] of pairs) tot += w;
+      let v = r() * tot;
+      for (const [name, w] of pairs) { v -= w; if (v <= 0) return name; }
+      return pairs[pairs.length - 1][0];
+    }
+
+    const HULL_CLASSES = [['LIGHT',4],['DARK',3],['GREY',2],['RICH',2]];
+    const FLAMES = [['CLASSIC',4],['HOT',2],['EMBER',2],['RADIANT',1],['EXOTIC',1]];
+    const FLAME_HUE = { CLASSIC:0.055, HOT:0.58, EMBER:0.015, RADIANT:0.46, EXOTIC:0.79 };
+    const LAYOUTS = [['STANDARD',3],['NOSEBAND',2],['ENGINEBAND',2],['TAILBAND',2],['MINIMAL',1]];
+    const LAYOUT_BAND = { NOSEBAND:[118,128], ENGINEBAND:[-52,-44], TAILBAND:[-112,-103] };
+
+    function genPaint(seed) {
+      const r = mulberry32(Math.imul(seed, 2654435761) ^ 0x9e37);
+      const hue = r();
+      const cls = pickW(r, HULL_CLASSES);
+      let hull, dark;
+      if (cls === 'LIGHT')      { hull = mkRamp(hue, 0.06, 0.30, 0.88); dark = mkRamp(hue, 0.08, 0.07, 0.36); }
+      else if (cls === 'DARK')  { hull = mkRamp(hue, 0.10, 0.06, 0.34); dark = mkRamp(hue, 0.10, 0.04, 0.22); }
+      else if (cls === 'GREY')  { hull = mkRamp(hue, 0.03, 0.12, 0.62); dark = mkRamp(hue, 0.04, 0.05, 0.32); }
+      else /* RICH */           { hull = mkRamp(hue, 0.45, 0.10, 0.52); dark = mkRamp(hue, 0.30, 0.05, 0.28); }
+      const accHue = cls === 'RICH' ? (hue + 0.45) % 1 : hue;
+      const accent = mkRamp(accHue, 0.82, 0.16, 0.80, 0.10);
+      const trim   = mkRamp(hue, 0.10, 0.14, 0.40);
+      const bay    = dark.map(c => c.map(ch => (ch * 0.6) | 0));
+      const flame  = pickW(r, FLAMES);
+      const eglow  = mkRamp(FLAME_HUE[flame], 0.92, 0.22, 0.93, 0.42);
+      const layout = pickW(r, LAYOUTS);
+      return { hull, dark, accent, trim, bay, eglow,
+               band: LAYOUT_BAND[layout] || null,
+               info: { cls, layout, flame } };
+    }
+
+    function jitRamp(rmp, jit) {
+      if (jit === 0) return rmp;
+      return rmp.map(c => c.map(ch => Math.max(0, Math.min(255, (ch * (1 + jit)) | 0))));
+    }
+
+    let curPaint = { eglow: EGLOW };
+    let paintInfo = { cls: 'BASE', layout: 'BASE', flame: 'CLASSIC' };
+
+    function applyPaint(seed) {
+      if (seed === 0) {
+        // BASE: restore the authored coat exactly (src + recorded jitter)
+        for (const f of faces) f.b = jitRamp(f.src, f.jit);
+        curPaint = { eglow: EGLOW };
+        paintInfo = { cls: 'BASE', layout: 'BASE', flame: 'CLASSIC' };
+        return;
+      }
+      const P = genPaint(seed);
+      curPaint = P;
+      paintInfo = P.info;
+      for (const f of faces) {
+        const s = f.src;
+        let m;
+        if (s === WINDOW) m = WINDOW;                       // function light: always warm
+        else if (s === EGLOW) m = P.eglow;                  // booster color
+        else if (s === BAYDK) m = P.bay;
+        else if (s === RUST) {
+          // MINIMAL strips livery to trim, but the hangar safety frame
+          // keeps its accent on every coat (it marks a working door).
+          const safety = f.cy > -102 && f.cy < -50;
+          m = (P.info.layout === 'MINIMAL' && !safety) ? P.trim : P.accent;
+        }
+        else if (s === STEEL) {
+          m = (P.band && f.cy > P.band[0] && f.cy < P.band[1]) ? P.accent : P.hull;
+        }
+        else if (s === DARK) m = P.dark;
+        else m = s;                                          // cargo containers: not ship paint
+        f.b = jitRamp(m, f.jit);
+      }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // BOOSTER PLUMES — per-frame emissive geometry off the four bells.
+    // Two states eased by burnT: IDLE (short pilot flame, heavy flicker)
+    // and BURN (long plume, steadier, shock diamonds). Each plume is a pair
+    // of perpendicular cross-quads (one always survives the backface cull
+    // at any yaw/pitch) in two layers: sheath + core, colored straight off
+    // the live eglow ramp so the booster color genome drives the fire.
+    // ════════════════════════════════════════════════════════════════════════
+
+    function buildPlumes(t, burnT) {
+      const out = [];
+      const Y0 = -152.2;
+      const Pe = curPaint.eglow;
+      for (let i = 0; i < NOZ.length; i++) {
+        const [nx, nz, nr] = NOZ[i];
+        const ph = i * 2.13;
+        // composite-sine flicker: 0..1, fast + irregular, per-nozzle phase
+        const fl = 0.5 + 0.5 * Math.sin(t * 11 + ph) * Math.sin(t * 6.3 + ph * 1.7);
+        const idleL = 1.1 * (0.55 + 0.7 * fl);   // idle: short, breathing hard
+        const burnL = 5.2 * (0.88 + 0.24 * fl);  // burn: long, steadier
+        const L  = nr * ((1 - burnT) * idleL + burnT * burnL);
+        const W  = nr * 0.72;
+        const Wt = W * 0.08;
+        const y1 = Y0 - L;
+        const sheath = lerpRGB(Pe[1], Pe[2], fl);
+        const core   = lerpRGB(Pe[3], Pe[4], 0.3 + 0.7 * fl);
+        const Q = (p, n, col) => out.push({ p, n, flat: col, emit: 1 });
+        // sheath cross
+        Q([[nx-W,Y0,nz],[nx+W,Y0,nz],[nx+Wt,y1,nz],[nx-Wt,y1,nz]], [0,0,1], sheath);
+        Q([[nx,Y0,nz-W],[nx,Y0,nz+W],[nx,y1,nz+Wt],[nx,y1,nz-Wt]], [1,0,0], sheath);
+        // core cross (shorter, brighter, drawn after = on top at equal depth)
+        const Wc = W * 0.5, Wct = Wc * 0.1, yc = Y0 - L * 0.82;
+        Q([[nx-Wc,Y0,nz],[nx+Wc,Y0,nz],[nx+Wct,yc,nz],[nx-Wct,yc,nz]], [0,0,1], core);
+        Q([[nx,Y0,nz-Wc],[nx,Y0,nz+Wc],[nx,yc,nz+Wct],[nx,yc,nz-Wct]], [1,0,0], core);
+        // shock diamonds, burn only
+        if (burnT > 0.25) {
+          for (const fr of [0.34, 0.62]) {
+            const yd = Y0 - L * fr, dl = nr * 0.5, dw = W * 0.55 * (1 - fr * 0.7);
+            const dc = lerpRGB(Pe[4], [255,255,255], 0.25 * burnT);
+            Q([[nx-dw,yd,nz],[nx,yd-dl,nz],[nx+dw,yd,nz],[nx,yd+dl*0.6,nz]], [0,0,1], dc);
+            Q([[nx,yd,nz-dw],[nx,yd-dl,nz],[nx,yd,nz+dw],[nx,yd+dl*0.6,nz]], [1,0,0], dc);
+          }
+        }
+        // bell-mouth pulse: a glow fan breathing with the flicker
+        const pr = nr * 0.88 * (0.78 + 0.34 * fl);
+        const pc = lerpRGB(Pe[3], Pe[4], fl);
+        for (let s = 0; s < 8; s++) {
+          const a0 = (s/8)*Math.PI*2, a1 = ((s+1)/8)*Math.PI*2;
+          Q([[nx, Y0+0.6, nz],
+             [nx+Math.cos(a0)*pr, Y0+0.6, nz+Math.sin(a0)*pr],
+             [nx+Math.cos(a1)*pr, Y0+0.6, nz+Math.sin(a1)*pr]], [0,-1,0], pc);
+        }
+      }
+      return out;
+    }
+
     // ════════════════════════════════════════════════════════════════════════
     // RENDERER (rover.js pipeline)
     // ════════════════════════════════════════════════════════════════════════
@@ -441,7 +612,7 @@
       }
     }
 
-    function renderVessel(cam) {
+    function renderVessel(cam, plumes) {
       const cy = Math.cos(cam.yawRad), sy = Math.sin(cam.yawRad);
       const cp = Math.cos(cam.pitchRad), sp = Math.sin(cam.pitchRad);
       const ct = Math.cos(TILT), stilt = Math.sin(TILT);
@@ -457,13 +628,18 @@
       };
       const CX = BW/2, CYs = BH*0.52;
       const draw = [];
-      for (const f of faces) {
+      const all = plumes && plumes.length ? faces.concat(plumes) : faces;
+      for (const f of all) {
         const N = rot(f.n[0], f.n[1], f.n[2]);
         if (N[1]*ct + N[2]*stilt < -0.04) continue;
-        const lit = Math.max(0, N[0]*sun[0] + N[1]*sun[1] + N[2]*sun[2]);
-        const t = Math.min(1, lit + (f.emit ? 0.55 : 0));
-        const idx = Math.floor(t * (BANDS-1));
-        const cA = rampColor(f.b, idx/(BANDS-1));
+        let cA;
+        if (f.flat) cA = f.flat; // plume: emissive flat color, no lighting
+        else {
+          const lit = Math.max(0, N[0]*sun[0] + N[1]*sun[1] + N[2]*sun[2]);
+          const t = Math.min(1, lit + (f.emit ? 0.55 : 0));
+          const idx = Math.floor(t * (BANDS-1));
+          cA = rampColor(f.b, idx/(BANDS-1));
+        }
         let dep = 0;
         const scr = [];
         for (const p of f.p) {
@@ -560,9 +736,16 @@
     }
 
     let cam = { yawRad: 35*Math.PI/180, pitchRad: 14*Math.PI/180, scale: 0.6, sunAngleDeg: 50 };
+    const st = { burn: false, paintSeed: 0 };
+    let burnT = 0, lastT = 0;
+    applyPaint(0); // boot on the authored BASE coat
     function frame() {
+      const now = performance.now() / 1000;
+      const dt = Math.min(0.05, lastT ? now - lastT : 0.016);
+      lastT = now;
+      burnT += ((st.burn ? 1 : 0) - burnT) * Math.min(1, dt * 5); // eased throttle
       drawBackground();
-      renderVessel(cam);
+      renderVessel(cam, buildPlumes(now, burnT));
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
@@ -611,12 +794,26 @@
     $('sPitch').oninput = e => { cam.pitchRad = +e.target.value*Math.PI/180; $('vPitch').textContent = e.target.value+'°'; };
     $('sZoom').oninput = e => { cam.scale = +e.target.value/10; $('vZoom').textContent = cam.scale.toFixed(1); };
     $('sSun').oninput = e => { cam.sunAngleDeg = +e.target.value; $('vSun').textContent = e.target.value+'°'; };
+    $('sPaint').oninput = e => {
+      st.paintSeed = +e.target.value;
+      $('vPaint').textContent = e.target.value;
+      applyPaint(st.paintSeed);
+    };
+    $('burnBtn').addEventListener('click', () => {
+      st.burn = !st.burn;
+      $('burnBtn').textContent = st.burn ? 'BURN' : 'IDLE';
+    });
     $('copyBtn').addEventListener('click', () => {
       const spec = {
         yaw: Math.round((cam.yawRad*180/Math.PI+360)%360),
         pitch: Math.round(cam.pitchRad*180/Math.PI),
         scale: +cam.scale.toFixed(2),
         sun: cam.sunAngleDeg,
+        paint: st.paintSeed,
+        hullClass: paintInfo.cls,
+        layout: paintInfo.layout,
+        flame: paintInfo.flame,
+        burn: st.burn,
       };
       const txt = JSON.stringify(spec, null, 2);
       if (navigator.clipboard) {
