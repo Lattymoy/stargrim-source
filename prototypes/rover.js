@@ -625,20 +625,54 @@ export function renderRoverSprite(buf, faces, C, o) {
     addPal(cA);
     const style = `rgb(${cA[0]},${cA[1]},${cA[2]})`;
     const dz = susp && f.w != null ? susp[f.w] : 0;
-    let dep = 0;
-    const scr = [];
-    for (const p of f.p) {
-      const R3 = rot(p[0], p[1], p[2] + dz);
-      dep += R3[1] * ct + R3[2] * st;
-      scr.push([CX + R3[0] * SC, CY + (R3[1] * ct - R3[2] * st) * SC]);
-    }
+    const RV = f.p.map((p) => rot(p[0], p[1], p[2] + dz));
+    const dV = RV.map((R3) => R3[1] * ct + R3[2] * st);
+    const sV = RV.map((R3) => [CX + R3[0] * SC, CY + (R3[1] * ct - R3[2] * st) * SC]);
     // QUANTIZED depth + emission-index tiebreak: coplanar faces' float
     // depths oscillate by noise as the bob and camera move, flipping the
     // comparator's sign frame to frame -- the pair swaps draw order and
     // FLICKERS. Quantizing to 1/128 world units groups true ties, and the
     // emission index picks a consistent winner (later-emitted draws on
     // top: details over base, the right default). Geometry is untouched.
-    draw.push({ dep: Math.round((dep / f.p.length) * 128), i: draw.length, style, scr });
+    const emit = (pts, deps) => {
+      const dep = deps.reduce((a, b) => a + b) / deps.length;
+      draw.push({ dep: Math.round(dep * 128), i: draw.length, style, scr: pts });
+    };
+    // ELONGATED faces break the painter's sort: a long deck's MEAN depth
+    // sits nearer than a tail fin's, so the deck draws after it and paints
+    // the whole fin out (Mac's missing tall fin). Quads spanning more than
+    // SPLIT_T world units of view depth are subdivided into strips, each
+    // sorting at its own local depth. Render-side only; geometry untouched.
+    const span = Math.max(...dV) - Math.min(...dV);
+    const SPLIT_T = 2.6;
+    if (f.p.length === 4 && span > SPLIT_T) {
+      // strip along the deeper edge pair: pick the vertex pairing whose
+      // edges carry the depth gradient (0-1/3-2 vs 0-3/1-2)
+      const eA = Math.abs(dV[1] - dV[0]) + Math.abs(dV[2] - dV[3]);
+      const eB = Math.abs(dV[3] - dV[0]) + Math.abs(dV[2] - dV[1]);
+      const [a0, a1, b0, b1] = eA >= eB ? [0, 1, 3, 2] : [0, 3, 1, 2];
+      const n = Math.min(8, Math.ceil(span / SPLIT_T));
+      const lp = (P, Q, t) => [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t];
+      const ld = (P, Q, t) => P + (Q - P) * t;
+      for (let k2 = 0; k2 < n; k2++) {
+        const t0 = k2 / n,
+          t1 = (k2 + 1) / n;
+        emit(
+          [
+            lp(sV[a0], sV[a1], t0),
+            lp(sV[a0], sV[a1], t1),
+            lp(sV[b0], sV[b1], t1),
+            lp(sV[b0], sV[b1], t0),
+          ],
+          [
+            ld(dV[a0], dV[a1], t0),
+            ld(dV[a0], dV[a1], t1),
+            ld(dV[b0], dV[b1], t1),
+            ld(dV[b0], dV[b1], t0),
+          ],
+        );
+      }
+    } else emit(sV, dV);
   }
   draw.sort((a, b) => a.dep - b.dep || a.i - b.i);
 
