@@ -446,80 +446,10 @@ export function buildFigure(P, opt = {}) {
       const headEnd = [handD[0], shaftEnd[1] + dy * 0.75, shaftEnd[2] + dz * 0.75];
       seg(shaftEnd, headEnd, 0.52, 0.54, P.boot, P.boot); // wrench head (wider jaw)
     }
-    // ── COOKING: a POT (steady, in front of the stirring hand) and a LADLE
-    // gripped in that hand. The ladle is rigid to the forearm -- the stir
+    // ── COOKING: a LADLE gripped in the stirring hand. No pot -- the figure
+    // just works the utensil. The ladle is rigid to the forearm, so the stir
     // comes from the arm, not the ladle. ──
     if (cook > 0.02 && toolArm) {
-      // pot sits at the stirring hand's steady base (no stir wobble), a bit low
-      const bR = (au1 + au2 - 0.1) * (1 - 0.2 * cook);
-      const baseY = shoulderD[1] + Math.sin(0.8) * bR;
-      const baseZ = shoulderD[2] - Math.cos(0.8) * bR;
-      const px = shoulderD[0],
-        py = baseY,
-        pTop = baseZ - 0.5;
-      const potBot = pTop - 1.45;
-      // STOVE/STAND: a block from the floor up to the pot so it isn't floating
-      boxT(
-        px - 0.95,
-        px + 0.95,
-        py - 0.95,
-        py + 0.95,
-        0,
-        potBot + 0.1,
-        0,
-        0,
-        0,
-        0,
-        P.suitD,
-        P.gear,
-        P.suitD,
-      ); // stove body
-      boxT(
-        px - 1.15,
-        px + 1.15,
-        py - 1.15,
-        py + 1.15,
-        0,
-        z(0.4),
-        0,
-        0,
-        0,
-        0,
-        P.boot,
-        P.boot,
-        P.boot,
-      ); // base foot
-      boxT(
-        px - 1.05,
-        px + 1.05,
-        py - 1.05,
-        py + 1.05,
-        potBot,
-        pTop,
-        0,
-        0,
-        0,
-        0,
-        P.boot,
-        P.boot,
-        P.boot,
-      ); // pot body
-      boxT(
-        px - 1.22,
-        px + 1.22,
-        py - 1.22,
-        py + 1.22,
-        pTop - 0.18,
-        pTop + 0.12,
-        0,
-        0,
-        0,
-        0,
-        P.suitD,
-        P.suitD,
-        P.suitD,
-      ); // rim
-      // ladle: rigid extension of the forearm, dipping into the pot
       const fdy = handD[1] - elbow[1],
         fdz = handD[2] - elbow[2];
       const ang = Math.atan2(fdy, -fdz) + 0.05;
