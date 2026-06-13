@@ -292,7 +292,6 @@ export class FlightScene extends Scene {
     // appears (inert placeholder for now — the ground/dock handoff is a later arc).
     let orbiting = false;
     let orbitTargetId = null;
-    let departFromId = null; // body just left; autopilot clears its bound before steering at the target
     let orbitOffX = 0;
     let orbitOffY = 0;
     let orbitRadius = null; // captured ring radius while orbiting (null = not set)
@@ -622,7 +621,6 @@ export class FlightScene extends Scene {
       // orbit otherwise blocked travel, since toggleAutopilot bails if orbiting.)
       if (newTarget && newTarget !== orbitTargetId) {
         lockedTargetId = newTarget;
-        departFromId = orbitTargetId; // autopilot clears this body's bound before accelerating at the target
         orbiting = false; // leave the current orbit
         orbitRadius = null;
         orbitTargetId = null;
@@ -755,42 +753,6 @@ export class FlightScene extends Scene {
     const AP_AVOID_RANGE = 240; // look-ahead distance (world units) — see obstacles early
     const AP_AVOID_WIDTH = 40; // clearance padding so the ship routes WELL around a bound, not grazing it
     const AP_STEER_STRENGTH = 1.4; // how hard to swing off the direct line (enough to clear big bodies)
-    // Steer toward the target, but if the body we JUST LEFT lies across the
-    // straight-line path (its bound intersects the line to the target), follow
-    // that body's ring TANGENT on the side toward the target until the line of
-    // sight clears — then release to normal nav. This is how you leave an orbit
-    // without flying through the planet: slip along the ring you're on to where
-    // the target is in the clear, rather than cutting the corner. Not a full
-    // radial arc — only as far around as needed to see the target.
-    function departSteerAngle(target) {
-      if (!departFromId) return autopilotSteerAngle(target);
-      const body = worldObjects.find((o) => o.id === departFromId);
-      if (!body) {
-        departFromId = null;
-        return autopilotSteerAngle(target);
-      }
-      const cr = bodyWorldRadius(body);
-      const clearR = cr + AP_AVOID_WIDTH;
-      // vector to target + perpendicular distance of the body from that line
-      const tAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
-      const bdx = body.x - S.worldX,
-        bdy = body.y - S.worldY;
-      const bDist = Math.hypot(bdx, bdy);
-      const bAngle = Math.atan2(bdy, bdx);
-      const rel = ((bAngle - tAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      const perp = Math.abs(Math.sin(rel)) * bDist;
-      const bodyAhead = Math.cos(rel) * bDist > 0; // body is toward the target side
-      // line of sight is clear if the body isn't ahead, or the line misses it
-      if (!bodyAhead || perp >= clearR || bDist > clearR * 3) {
-        departFromId = null;
-        return autopilotSteerAngle(target);
-      }
-      // else: tangent around the ring, turning toward the target side
-      const fromBody = Math.atan2(S.worldY - body.y, S.worldX - body.x);
-      const side = rel > 0 ? -1 : 1; // go around the side the target is on
-      return fromBody + side * (Math.PI / 2);
-    }
-
     function autopilotSteerAngle(target) {
       const directAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
       const distToTarget = Math.hypot(target.x - S.worldX, target.y - S.worldY);
@@ -1837,7 +1799,7 @@ export class FlightScene extends Scene {
             S.speedState = 0;
           } else {
             S.speedState = adist < arriveR * 2.2 ? 1 : 2; // ease as we close
-            const steer = departSteerAngle(apTarget);
+            const steer = autopilotSteerAngle(apTarget);
             const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
             // gentle turn cap for auto-nav so the swing into the travel heading
             // eases (no abrupt arrival swing); a soft per-step clamp keeps it
@@ -1919,29 +1881,33 @@ export class FlightScene extends Scene {
         if (rs) bodyRot.set(o.id, (bodyRot.get(o.id) || 0) + rs * dtSec);
       }
 
-      // collision push-out — uses the VISUAL radius (bodyWorldRadius), so you
-      // stop at the body you see. CLEAN ORBIT→FLIGHT HAND-OFF: the body just
-      // departed is skipped until the ship has moved clear of its orbit ring,
-      // so leaving orbit (the ship starts ON that ring, by the bound) doesn't
-      // get shoved — collision re-engages for it once the ship is past the ring.
+      // collision — the ship cannot enter a body's bound. Instead of a hard
+      // radial shove that kills speed (read as "ramming"), push the ship just
+      // back to the surface AND deflect its motion TANGENTIALLY, so it slides
+      // smoothly around the body keeping its speed. ALWAYS on (no departure
+      // exemption needed — orbit radius clears the bound, and a slide can't ram).
       for (const o of worldObjects) {
-        if (navLocked) break; // locked on orbit/duel — no world collision push-out
+        if (navLocked) break; // orbit/duel own position
         if (o.type === 'bgstar') continue;
         const cr = bodyWorldRadius(o);
         if (cr <= 0) continue;
         const dx = S.worldX - o.x,
           dy = S.worldY - o.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        if (o.id === departFromId) {
-          // still leaving this body — clear the exemption once past its ring
-          if (dist >= orbitBound(cr)) departFromId = null;
-          else continue; // exempt while inside the ring we just left
-        }
         if (dist < cr && dist > 0) {
-          const push = cr - dist + 0.1;
-          S.worldX += (dx / dist) * push;
-          S.worldY += (dy / dist) * push;
-          S.speed *= 0.3;
+          const nx = dx / dist,
+            ny = dy / dist; // outward normal
+          // 1) place back on the surface (no penetration)
+          S.worldX = o.x + nx * cr;
+          S.worldY = o.y + ny * cr;
+          // 2) deflect heading to the tangent on the side it's already going,
+          //    so it slides around rather than stopping. Keep most of the speed.
+          const tangentA = Math.atan2(ny, nx) + Math.PI / 2;
+          const tangentB = Math.atan2(ny, nx) - Math.PI / 2;
+          const da = ((tangentA - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const db = ((tangentB - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          S.angle = Math.abs(da) < Math.abs(db) ? tangentA : tangentB;
+          S.speed *= 0.85; // gentle scrub, not a stop
         }
       }
 
@@ -2126,7 +2092,6 @@ export class FlightScene extends Scene {
     }
     function toggleOrbit() {
       if (orbiting) {
-        departFromId = orbitTargetId; // autopilot clears this body's bound before accelerating
         orbiting = false;
         orbitRadius = null;
         orbitTargetId = null;
