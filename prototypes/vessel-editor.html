@@ -91,7 +91,7 @@
     ctx.imageSmoothingEnabled = false;
 
     const RS = 2;
-    let BW = 0, BH = 0, buf, bctx;
+    let BW = 0, BH = 0, buf, bctx, id;
     function resize() {
       BW = Math.ceil(window.innerWidth / RS);
       BH = Math.ceil(window.innerHeight / RS);
@@ -100,6 +100,7 @@
       buf.width = BW; buf.height = BH;
       bctx = buf.getContext('2d');
       bctx.imageSmoothingEnabled = false;
+      id = bctx.createImageData(BW, BH);
     }
     resize();
     window.addEventListener('resize', resize);
@@ -391,6 +392,55 @@
     // ════════════════════════════════════════════════════════════════════════
     const TILT = 0.92;
 
+    // ── MODEL-LOCKED HULL TEXTURE ────────────────────────────────────────────
+    // Per-pixel value noise keyed to MODEL coordinates, so plating grain
+    // sticks to the geometry under rotation (the terrain's world-locked
+    // grain, applied to a hull). Two octaves: fine grain + broad patch
+    // mottle, each quantized to 3 steps so it reads as pixel dither, not
+    // gradient. The fine octave fades at far zoom (sub-pixel cells would
+    // shimmer during orbit). Emissive faces stay clean.
+    const TX_F1 = 1.15, TX_F2 = 0.21, TX_PATCH = 0.10, TX_FINE = 0.14;
+
+    function rasterTri(a, scr, mv, i0, i1, i2, rgb, emit, fineA) {
+      let p0=scr[i0], p1=scr[i1], p2=scr[i2];
+      let m0=mv[i0],  m1=mv[i1],  m2=mv[i2];
+      let area = (p1[0]-p0[0])*(p2[1]-p0[1]) - (p1[1]-p0[1])*(p2[0]-p0[0]);
+      if (area < 0) { const tp=p1; p1=p2; p2=tp; const tm=m1; m1=m2; m2=tm; area=-area; }
+      if (area < 1e-6) return;
+      const inv = 1/area;
+      const x0 = Math.max(0, Math.floor(Math.min(p0[0],p1[0],p2[0])));
+      const x1 = Math.min(BW-1, Math.ceil(Math.max(p0[0],p1[0],p2[0])));
+      const y0 = Math.max(0, Math.floor(Math.min(p0[1],p1[1],p2[1])));
+      const y1 = Math.min(BH-1, Math.ceil(Math.max(p0[1],p1[1],p2[1])));
+      for (let y=y0; y<=y1; y++) {
+        const cyp = y+0.5;
+        for (let x=x0; x<=x1; x++) {
+          const cxp = x+0.5;
+          const w0 = (p2[0]-p1[0])*(cyp-p1[1]) - (p2[1]-p1[1])*(cxp-p1[0]);
+          if (w0 < 0) continue;
+          const w1 = (p0[0]-p2[0])*(cyp-p2[1]) - (p0[1]-p2[1])*(cxp-p2[0]);
+          if (w1 < 0) continue;
+          const w2 = area - w0 - w1;
+          if (w2 < 0) continue;
+          let r=rgb[0], g=rgb[1], bl=rgb[2];
+          if (!emit) {
+            const l0=w0*inv, l1=w1*inv, l2=w2*inv;
+            const mx = l0*m0[0]+l1*m1[0]+l2*m2[0];
+            const my = l0*m0[1]+l1*m1[1]+l2*m2[1];
+            const mz = l0*m0[2]+l1*m1[2]+l2*m2[2];
+            const h1 = ihash(Math.floor(mx*TX_F1), Math.floor(my*TX_F1), Math.floor(mz*TX_F1));
+            const h2 = ihash(Math.floor(mx*TX_F2)+97, Math.floor(my*TX_F2)+31, Math.floor(mz*TX_F2));
+            const v = (((h1*3)|0)*0.5-0.5)*fineA + (((h2*3)|0)*0.5-0.5)*TX_PATCH;
+            r=Math.max(0,Math.min(255,r*(1+v)));
+            g=Math.max(0,Math.min(255,g*(1+v)));
+            bl=Math.max(0,Math.min(255,bl*(1+v)));
+          }
+          const k=(y*BW+x)*4;
+          a[k]=r; a[k+1]=g; a[k+2]=bl; a[k+3]=255;
+        }
+      }
+    }
+
     function renderVessel(cam) {
       const cy = Math.cos(cam.yawRad), sy = Math.sin(cam.yawRad);
       const cp = Math.cos(cam.pitchRad), sp = Math.sin(cam.pitchRad);
@@ -422,20 +472,34 @@
           scr.push([CX + R[0]*cam.scale, CYs + (R[1]*ct - R[2]*stilt)*cam.scale]);
         }
         draw.push({ dep: Math.round((dep/f.p.length)*128), i: draw.length,
-                    style:`rgb(${cA[0]},${cA[1]},${cA[2]})`, scr });
+                    rgb: cA, scr, mv: f.p, emit: f.emit });
       }
       draw.sort((a,b)=>a.dep-b.dep || a.i-b.i);
-      bctx.clearRect(0,0,BW,BH);
-      bctx.lineWidth = 0.5;
+
+      // painter rasterization with model-locked texture
+      const a = id.data;
+      a.fill(0);
+      const fineA = TX_FINE * Math.min(1, Math.max(0, (cam.scale - 0.4) * 1.6));
       for (const d of draw) {
-        bctx.fillStyle = d.style; bctx.strokeStyle = d.style;
-        bctx.beginPath();
-        bctx.moveTo(d.scr[0][0], d.scr[0][1]);
-        for (let i=1;i<d.scr.length;i++) bctx.lineTo(d.scr[i][0], d.scr[i][1]);
-        bctx.closePath(); bctx.fill(); bctx.stroke();
+        let bx0=1e9,bx1=-1e9,by0=1e9,by1=-1e9;
+        for (const s of d.scr) {
+          if (s[0]<bx0) bx0=s[0]; if (s[0]>bx1) bx1=s[0];
+          if (s[1]<by0) by0=s[1]; if (s[1]>by1) by1=s[1];
+        }
+        // sub-pixel faces (beacons, window slivers at far zoom): plot centroid
+        if (bx1-bx0 < 1.4 && by1-by0 < 1.4) {
+          const x=((bx0+bx1)*0.5)|0, y=((by0+by1)*0.5)|0;
+          if (x>=0&&x<BW&&y>=0&&y<BH) {
+            const k=(y*BW+x)*4;
+            a[k]=d.rgb[0]; a[k+1]=d.rgb[1]; a[k+2]=d.rgb[2]; a[k+3]=255;
+          }
+          continue;
+        }
+        for (let t2=1; t2<d.scr.length-1; t2++)
+          rasterTri(a, d.scr, d.mv, 0, t2, t2+1, d.rgb, d.emit, fineA);
       }
-      const id = bctx.getImageData(0,0,BW,BH);
-      const a = id.data, n = BW*BH, al = new Uint8Array(n);
+
+      const n = BW*BH, al = new Uint8Array(n);
       let ymin=BH, ymax=0;
       for (let q=0;q<n;q++) {
         if (a[q*4+3]>=128) { al[q]=1; a[q*4+3]=255;
