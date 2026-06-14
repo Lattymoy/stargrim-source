@@ -188,11 +188,13 @@ function drawHull(ctx, ship, occ, cx, cy, glow) {
 }
 
 /**
- * Render the ship panel growing up from the bar's top edge. The panel is sized
- * to the ship (a "ship card"), not the whole screen, so the schematic is the hero.
+ * Render the ship panel growing up from the bar's top edge to fill the screen.
+ * The schematic is drawn at a fixed readable cell size and can be PANNED (clamped)
+ * so a larger assembly scrolls within the viewport. opts.view {x,y} is clamped
+ * in place each frame.
  * @param {object} cfg    a cockpit-HUD device profile (uses barH, glow, accentW, labelScale)
  * @param {Array}  ship   modules [{type,col,row,w,h}] (prototypes/vessel.js model)
- * @param {object} opts   { progress: 0..1, title }
+ * @param {object} opts   { progress: 0..1, title, view:{x,y} }
  */
 export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const prog = clamp01(opts.progress != null ? opts.progress : 1);
@@ -202,6 +204,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const eased = smooth(prog);
   const ls = cfg.labelScale || 1;
   const aw = Math.max(1, cfg.accentW || 1.5);
+  const view = opts.view || (opts.view = { x: 0, y: 0 });
 
   // ship bounding box
   let minC = Infinity,
@@ -217,35 +220,59 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const cols = Math.max(1, maxC - minC);
   const rows = Math.max(1, maxR - minR);
 
-  // panel + header metrics
+  // full-screen panel geometry
   const barEdge = Math.round(H - cfg.barH);
   const x0 = Math.round(W * 0.03);
   const w = W - x0 * 2;
   const rad = 9;
+  const panelTopFull = Math.round(H * 0.06);
+  const panelH = barEdge - panelTopFull;
+  const panelTop = Math.round(barEdge - panelH * eased);
+
+  // header metrics
   const titleScale = ls + 1;
   const cap = GLYPH_H * titleScale;
   const topPad = Math.max(10, Math.round(cap * 0.7));
   const divGap = Math.max(8, Math.round(cap * 0.5));
-  const midGap = Math.max(12, Math.round(H * 0.022));
-  const botPad = Math.max(14, Math.round(H * 0.024));
   const headerH = topPad + cap + divGap;
 
-  // size cells from width, capped so the ship is a sensible hero size; if the
-  // resulting panel would be too tall, fall back to a height-limited cell size.
-  const padX = Math.round(w * 0.06);
-  const contentW = w - padX * 2;
-  let cs = Math.min(contentW / cols, H * 0.1, 64);
-  const maxPanelH = barEdge - Math.round(H * 0.07);
-  let panelH = headerH + midGap + cs * rows + botPad;
-  if (panelH > maxPanelH) {
-    cs = Math.max(6, (maxPanelH - headerH - midGap - botPad) / rows);
-    panelH = headerH + midGap + cs * rows + botPad;
-  }
-  const shipW = cs * cols,
-    shipH = cs * rows;
+  // content viewport (full layout coords — translated with the rise below)
+  const padX = Math.round(w * 0.05);
+  const cvX0 = x0 + padX;
+  const cvW = w - padX * 2;
+  const cvY0 = panelTopFull + headerH + Math.max(10, Math.round(H * 0.012));
+  const cvY1 = barEdge - Math.max(10, Math.round(H * 0.012));
+  const cvH = cvY1 - cvY0;
 
-  const panelTop = Math.round(barEdge - panelH * eased);
-  const panelTopFull = barEdge - panelH;
+  // fixed, readable cell size
+  const cs = Math.max(28, Math.min(cvW / 9, 52));
+  const shipPxW = cols * cs;
+  const shipPxH = rows * cs;
+
+  // clamp pan: centred base, pan within the overflow (+ a margin)
+  const mg = cs * 0.5;
+  const limX = shipPxW > cvW ? (shipPxW - cvW) / 2 + mg : 0;
+  const limY = shipPxH > cvH ? (shipPxH - cvH) / 2 + mg : 0;
+  view.x = Math.max(-limX, Math.min(limX, view.x || 0));
+  view.y = Math.max(-limY, Math.min(limY, view.y || 0));
+
+  const baseX = cvX0 + (cvW - shipPxW) / 2 + view.x;
+  const baseY = cvY0 + (cvH - shipPxH) / 2 + view.y;
+  const cx = (c) => baseX + (c - minC) * cs;
+  const cy = (r) => baseY + (r - minR) * cs;
+
+  // one label scale for the whole ship: the largest that fits every room
+  let labelScale = 1;
+  for (const sc of [2, 1]) {
+    const fits = ship.every((m) => {
+      if (m.w < 2 || m.type === 'lift' || MODULES[m.type].lane === 'structural') return true;
+      return measureText(MODULES[m.type].name, { scale: sc, tracking: 1 }).w <= m.w * cs - 6;
+    });
+    if (fits) {
+      labelScale = sc;
+      break;
+    }
+  }
 
   ctx.save();
 
@@ -257,8 +284,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   ctx.fillStyle = pgrad;
   ctx.fill();
 
-  // clip content to the panel body, drawn at the FULL layout position then
-  // shifted with the rise, so it slides up as one piece and reveals cleanly.
+  // clip to the panel, shift with the rise, fade in
   ctx.save();
   roundTopRect(ctx, x0, panelTop, w, barEdge - panelTop + 2, rad);
   ctx.clip();
@@ -302,12 +328,11 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   ctx.lineTo(hxR, divY);
   ctx.stroke();
 
-  // ── schematic: centred in the content band ──
-  const cTop = panelTopFull + headerH + midGap;
-  const ox = x0 + padX + (contentW - shipW) / 2 - minC * cs;
-  const oy = cTop + (shipH - cs * rows) / 2 - minR * cs;
-  const cx = (c) => ox + c * cs;
-  const cy = (r) => oy + r * cs;
+  // ── schematic, clipped to the content viewport, pannable ──
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0 + 2, cvY0, w - 4, cvH);
+  ctx.clip();
 
   // faint amber build grid behind the ship
   ctx.strokeStyle = amber(0.06);
@@ -323,24 +348,27 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   }
   ctx.stroke();
 
-  // one label scale for the whole ship: the largest that fits every room
-  let labelScale = 1;
-  for (const sc of [2, 1]) {
-    const fits = ship.every((m) => {
-      if (m.w < 2 || m.type === 'lift' || MODULES[m.type].lane === 'structural') return true;
-      return measureText(MODULES[m.type].name, { scale: sc, tracking: 1 }).w <= m.w * cs - 6;
-    });
-    if (fits) {
-      labelScale = sc;
-      break;
-    }
-  }
-
   const occ = occupancy(ship);
   for (const m of ship) drawModule(ctx, m, cx, cy, cs, glow, labelScale);
   drawHull(ctx, ship, occ, cx, cy, glow);
 
-  ctx.restore(); // content clip + translate + alpha
+  // edge fades hint that the ship pans beyond the viewport
+  const fadeW = Math.round(cvW * 0.08);
+  if (limX > 0.5) {
+    const lf = ctx.createLinearGradient(x0 + 2, 0, x0 + 2 + fadeW, 0);
+    lf.addColorStop(0, P.panelTop);
+    lf.addColorStop(1, 'rgba(28,20,9,0)');
+    ctx.fillStyle = lf;
+    ctx.fillRect(x0 + 2, cvY0, fadeW, cvH);
+    const rf = ctx.createLinearGradient(x0 + w - 2 - fadeW, 0, x0 + w - 2, 0);
+    rf.addColorStop(0, 'rgba(28,20,9,0)');
+    rf.addColorStop(1, P.panelTop);
+    ctx.fillStyle = rf;
+    ctx.fillRect(x0 + w - 2 - fadeW, cvY0, fadeW, cvH);
+  }
+  ctx.restore(); // content viewport clip
+
+  ctx.restore(); // panel clip + translate + alpha
 
   // ── lit top edge + corner brackets (crisp, over the clip) ──
   const edgePath = () => {

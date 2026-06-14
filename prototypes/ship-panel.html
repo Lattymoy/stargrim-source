@@ -48,25 +48,32 @@
   </head>
   <body>
     <canvas id="cv"></canvas>
-    <div id="hint">tap — open / close the ship</div>
+    <div id="hint">drag to pan · tap to open / close</div>
     <script type="module">
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderShipPanel } from './ship-panel.js';
 
-      // A demo managed ship: a lower deck + an upper deck reached by a lift.
+      // A larger demo managed ship: two full decks + a lift, wider than a phone
+      // viewport so panning is exercised.
       const SHIP = [
-        { type: 'engine', col: 2, row: 4, w: 2, h: 2 },
-        { type: 'reactor', col: 4, row: 4, w: 2, h: 2 },
-        { type: 'quarters', col: 6, row: 4, w: 2, h: 2 },
-        { type: 'command', col: 8, row: 4, w: 2, h: 2 },
-        { type: 'lift', col: 10, row: 2, w: 1, h: 4 },
-        { type: 'gunnery', col: 8, row: 2, w: 2, h: 2 },
-        { type: 'sensors', col: 6, row: 2, w: 2, h: 2 },
+        // lower deck (rows 5-6)
+        { type: 'engine', col: 1, row: 5, w: 2, h: 2 },
+        { type: 'reactor', col: 3, row: 5, w: 2, h: 2 },
+        { type: 'cargo', col: 5, row: 5, w: 2, h: 2 },
+        { type: 'quarters', col: 7, row: 5, w: 2, h: 2 },
+        { type: 'command', col: 9, row: 5, w: 2, h: 2 },
+        { type: 'gunnery', col: 11, row: 5, w: 2, h: 2 },
+        // lift up at the stern
+        { type: 'lift', col: 13, row: 3, w: 1, h: 3 },
+        // upper deck (rows 3-4)
+        { type: 'galley', col: 7, row: 3, w: 2, h: 2 },
+        { type: 'medbay', col: 9, row: 3, w: 2, h: 2 },
+        { type: 'sensors', col: 11, row: 3, w: 2, h: 2 },
       ];
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       const state = { active: 'SHIP', context: 'other' };
-      const panel = { progress: 0, open: true };
+      const panel = { progress: 0, open: true, view: { x: 0, y: 0 } };
 
       const cv = document.getElementById('cv');
       let stars = null;
@@ -108,14 +115,34 @@
         const mode = W < 560 ? 'mobile' : 'desktop';
 
         backdrop(ctx, W, H);
-        renderShipPanel(ctx, W, H, cfg[mode], SHIP, { progress: panel.progress, title: 'SHIP' });
+        renderShipPanel(ctx, W, H, cfg[mode], SHIP, {
+          progress: panel.progress,
+          title: 'SHIP',
+          view: panel.view,
+        });
         renderCockpitHud(ctx, W, H, cfg[mode], state);
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
 
-      cv.addEventListener('pointerdown', () => {
-        panel.open = !panel.open;
+      // drag to pan the schematic; a tap (no drag) toggles open/close
+      let drag = null;
+      cv.addEventListener('pointerdown', (e) => {
+        drag = { x: e.clientX, y: e.clientY, vx: panel.view.x, vy: panel.view.y, moved: false };
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x,
+          dy = e.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+        if (panel.open) {
+          panel.view.x = drag.vx + dx;
+          panel.view.y = drag.vy + dy;
+        }
+      });
+      window.addEventListener('pointerup', () => {
+        if (drag && !drag.moved) panel.open = !panel.open;
+        drag = null;
       });
     </script>
   </body>
