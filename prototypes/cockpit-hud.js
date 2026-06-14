@@ -59,6 +59,15 @@ export const DEFAULT_CFG = {
 // always-on menu anchor; wings carry the rest.
 export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 'LOG'] };
 
+// The center button is the context-sensitive primary action — driven by what
+// the ship is currently orbiting. Falls back to MENU when neither applies
+// (the "stubbed for other functions" state).
+export const CENTER_BY_CONTEXT = {
+  orbit_planet: { label: 'LAND', icon: 'land' },
+  orbit_star: { label: 'WARP', icon: 'warp' },
+  other: { label: 'MENU', icon: 'menu' },
+};
+
 function rr(ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -112,10 +121,40 @@ function drawBays(ctx, cfg, P, state, x0, x1, top, bot, labels) {
   }
 }
 
-// Center primary: amber-tinted bay + a hamburger glyph and the MENU label.
-// menuScale scales the whole button (box + icon + label) as one unit about the
-// bar's bottom edge — independent of the frame silhouette and the wing bays.
-function drawCenter(ctx, cfg, P, state, x0, x1, top, bot, label) {
+// Context icon for the center button, drawn within an iconW x cap box.
+function drawCenterIcon(ctx, type, gx, iy, w, cap, color, bar) {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = bar;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const cx = gx + w / 2;
+  if (type === 'land') {
+    ctx.beginPath();
+    ctx.moveTo(gx, iy + cap * 0.32);
+    ctx.lineTo(cx, iy + cap * 0.78);
+    ctx.lineTo(gx + w, iy + cap * 0.32);
+    ctx.stroke();
+  } else if (type === 'warp') {
+    for (let j = 0; j < 2; j++) {
+      const bx = gx + j * (w * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(bx, iy + cap * 0.2);
+      ctx.lineTo(bx + w * 0.5, iy + cap * 0.5);
+      ctx.lineTo(bx, iy + cap * 0.8);
+      ctx.stroke();
+    }
+  } else {
+    const stepY = Math.round(cap / 2);
+    for (let k = 0; k < 3; k++) ctx.fillRect(gx, iy + k * stepY, w, bar);
+  }
+}
+
+// Center primary: the context-sensitive action — amber-tinted bay + an icon and
+// label (LAND / WARP / MENU). menuScale scales the whole button (box + icon +
+// label) as one unit about the bar's bottom edge — independent of the frame
+// silhouette and the wing bays.
+function drawCenter(ctx, cfg, P, state, x0, x1, top, bot, label, iconType) {
   const w = x1 - x0;
   const midY = (top + bot) / 2;
   const ms = cfg.menuScale != null ? cfg.menuScale : 1;
@@ -145,11 +184,9 @@ function drawCenter(ctx, cfg, P, state, x0, x1, top, bot, label) {
   const gx = Math.round((x0 + x1) / 2 - groupW / 2);
   const cap = GLYPH_H * cfg.labelScale;
 
-  ctx.fillStyle = P.accent;
   const iy = Math.round(midY - cap / 2);
   const bar = Math.max(1, Math.round(cfg.labelScale * 0.9));
-  const stepY = Math.round(cap / 2);
-  for (let k = 0; k < 3; k++) ctx.fillRect(gx, iy + k * stepY, iconW, bar);
+  drawCenterIcon(ctx, iconType, gx, iy, iconW, cap, P.accent, bar);
 
   drawText(ctx, label, gx + iconW + gap, iy, {
     scale: cfg.labelScale,
@@ -209,5 +246,7 @@ export function renderCockpitHud(ctx, W, H, cfg, state) {
   const bot = H - 6;
   drawBays(ctx, cfg, P, state, cfg.padX, lWingEnd, wingTopY + 8, bot, LAYOUT.left);
   drawBays(ctx, cfg, P, state, rWingStart, W - cfg.padX, wingTopY + 8, bot, LAYOUT.right);
-  drawCenter(ctx, cfg, P, state, cStart, cEnd, centerTopY + 8, bot, LAYOUT.center);
+  const ctxKey = state.context && CENTER_BY_CONTEXT[state.context] ? state.context : 'other';
+  const center = CENTER_BY_CONTEXT[ctxKey];
+  drawCenter(ctx, cfg, P, state, cStart, cEnd, centerTopY + 8, bot, center.label, center.icon);
 }

@@ -153,6 +153,10 @@
         <div class="tabs" id="tabs"></div>
       </div>
       <div class="panel">
+        <h2>Center context (preview)</h2>
+        <div class="tabs" id="ctx"></div>
+      </div>
+      <div class="panel">
         <h2>Geometry — <span id="modeName">desktop</span></h2>
         <div id="sliders"></div>
       </div>
@@ -168,7 +172,7 @@
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       let mode = 'desktop';
-      const state = { active: 'MAP' };
+      const state = { active: 'MAP', context: 'other' };
 
       const SLIDERS = [
         { k: 'barH', min: 48, max: 110, step: 1, fixed: 0 },
@@ -284,6 +288,26 @@
         });
       }
 
+      function buildContext() {
+        const host = document.getElementById('ctx');
+        host.innerHTML = '';
+        [
+          ['orbit_planet', 'Orbit planet'],
+          ['orbit_star', 'Orbit star'],
+          ['other', 'Other'],
+        ].forEach(([k, lbl]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (k === state.context) b.className = 'on';
+          b.onclick = () => {
+            state.context = k;
+            buildContext();
+            render();
+          };
+          host.appendChild(b);
+        });
+      }
+
       function buildSliders() {
         const host = document.getElementById('sliders');
         host.innerHTML = '';
@@ -332,6 +356,7 @@
 
       buildModes();
       buildTabs();
+      buildContext();
       buildSliders();
       applyMode();
       window.addEventListener('resize', render);
