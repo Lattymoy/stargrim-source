@@ -96,7 +96,7 @@ const CAM = {
   ZOOM_MIN: 0.24, // clamp floor (× fit) for manual zoom-out — just above the fade threshold
   ZOOM_MAX: 3.0, // hard zoom-in cap — can dive in close, but never unbounded
   ZOOM_OUT_TO_MAP: 0.2, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy (well below START_ZOOM, so there's room to zoom out first)
-  START_ZOOM: 1.0, // initial zoom = the fixed base (no auto-fit to pull back from)
+  START_ZOOM: 0.45, // initial zoom as a ratio of the fixed base — opens well out (sizes unaffected; BASE_ZOOM unchanged); stays above ZOOM_OUT_TO_MAP
   BASE_ZOOM: 0.09, // FIXED world→screen scale (see _fitZoom) — the sliders scale on screen relative to this
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
