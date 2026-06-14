@@ -584,7 +584,9 @@ let playerAtk = null; // { seq, t } fed to the player's buildWalker while a mele
 let playerGun = null; // { aim, fire? } — the heavy-bolt pose payload (the mortar lob lands next)
 let gunAim = 0; // the aim raise 0..1: low ready out of combat, leveled in a fight
 const bolts = []; // heavy-bolt SLUGS in flight: { x, y, z, dx, dy, sp, traveled, range, dmg, knock }
-let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug's spawn point)
+const lobShells = []; // mortar SHELLS in flight: { x, y, z, vx, vy, vz, dmg } (ballistic on world time)
+const aoeRings = []; // blast shock rings: { x, y, age }
+let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
 let comboActive = false; // true while a held-position combo is running
 let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
   comboPrevT = 0, // last frame's comboT (to detect strike-instant crossings)
@@ -2058,6 +2060,38 @@ function renderMorph() {
       gctx.restore();
     }
   }
+  // ── MORTAR SHELLS arcing + the blast SHOCK RINGS: the shell is a small amber box at its bore
+  //    height; the ring expands + fades on the ground at the impact. (proto 4715-4741) ──
+  if (arena) {
+    for (const L of lobShells) {
+      const sx = projX(L.x),
+        sy = projY(L.y, elevAt(L.x, L.y)) - L.z * T_HS * ZV;
+      gctx.fillStyle = '#ffd9a0';
+      gctx.fillRect(sx - 2, sy - 2, 4, 4);
+      gctx.fillStyle = 'rgba(255,156,64,0.55)';
+      gctx.fillRect(sx - 4, sy - 4, 8, 8);
+    }
+    for (let i = aoeRings.length - 1; i >= 0; i--) {
+      const r = aoeRings[i];
+      r.age += dtReal;
+      const k = r.age / 0.36;
+      if (k >= 1) {
+        aoeRings.splice(i, 1);
+        continue;
+      }
+      const cxp = projX(r.x),
+        cyp = projY(r.y, elevAt(r.x, r.y));
+      const rad = (4 + 30 * k) * ZV;
+      gctx.save();
+      gctx.globalAlpha = 0.7 * (1 - k);
+      gctx.strokeStyle = '#ffe9c4';
+      gctx.lineWidth = 3 * (1 - k) + 1;
+      gctx.beginPath();
+      gctx.ellipse(cxp, cyp, rad, rad * T_CT, 0, 0, 6.283);
+      gctx.stroke();
+      gctx.restore();
+    }
+  }
   // ── ship jet ribbon SPAWN: glued to the rendered bell. The same lampPos projection as any
   //    emitter (pose MATCHES the sprite attitude exactly), plus the whole-sprite tilt rotation,
   //    inverted EXACTLY back to world coordinates so the node re-projects onto this very pixel;
@@ -2968,14 +3002,41 @@ function updateMorph(dt, joy) {
       const fired = strikesInWindow(PLAYER_COMBO, comboPrevT, comboT);
       for (const w of fired) {
         if (w.gun) {
-          // ── HEAVY BOLT shot frame (the damage instant IS the muzzle frame). The mortar lob
-          //    lands with its own sub-slice, so only the SLUG fires here. ──
-          if (w.lob) continue;
-          // recoil: the cannon answers — the camera kicks BACK along the bore
-          camKickX -= Math.cos(combatFace) * 2.6;
-          camKickY -= Math.sin(combatFace) * 2.6 * 0.6 + 0.5;
-          camShakeAmp = Math.min(4, camShakeAmp + 1.1);
+          // ── HEAVY BOLT shot frame (the damage instant IS the muzzle frame). The mortar LOBS a
+          //    ballistic shell; the SLUG fires a flat bolt. ──
+          // recoil: the cannon answers — the camera kicks BACK along the bore, harder on the mortar
+          const rk = w.lob ? 4.2 : 2.6;
+          camKickX -= Math.cos(combatFace) * rk;
+          camKickY -= Math.sin(combatFace) * rk * 0.6 + (w.lob ? 1.2 : 0.5);
+          camShakeAmp = Math.min(4, camShakeAmp + (w.lob ? 2.4 : 1.1));
           // (the muzzle flash + the shell-eject brass are deferred to the combat-FX sub-slice)
+          if (w.lob) {
+            // THE MORTAR LOBS: a ballistic shell solved to land on the nearest mark in ~0.9s —
+            // the blast does the damage work
+            let tx = buggy.x + Math.cos(combatFace) * 60,
+              ty = buggy.y + Math.sin(combatFace) * 60;
+            if (nearestE) {
+              tx = nearestE.x;
+              ty = nearestE.y;
+            }
+            const T = 0.9,
+              GZ = 46;
+            // the shell leaves the BORE MOUTH, not the chest
+            const sx0 = hbMuzzleW ? hbMuzzleW[0] : buggy.x,
+              sy0 = hbMuzzleW ? hbMuzzleW[1] : buggy.y,
+              sz0 = hbMuzzleW ? hbMuzzleW[2] : 9;
+            lobShells.push({
+              x: sx0,
+              y: sy0,
+              z: sz0,
+              vx: (tx - sx0) / T,
+              vy: (ty - sy0) / T,
+              vz: (0 - sz0 + 0.5 * GZ * T * T) / T,
+              dmg: w.dmg,
+            });
+            hitstopT = 0.06; // the launch beat; the LANDING carries the big stop
+            continue;
+          }
           // THE SLUG fires a LONG BOLT from the bore mouth down the barrel line, with a simple
           // lead so a hopping mark meets it
           const ox = hbMuzzleW ? hbMuzzleW[0] : buggy.x,
@@ -3062,15 +3123,56 @@ function updateMorph(dt, joy) {
       }
       hitstopT = Math.max(hitstopT, 0.05);
     }
+    // ── MORTAR SHELLS in flight: ballistic on world time; the landing is the cannon's pinball
+    //    beat — a shock ring, radial falloff damage, the FULL LAUNCH, and the heaviest gun hitstop.
+    //    (proto 3327-3399; the shell-trail / blast sparks, the floaters, and the slam flash are
+    //    deferred to the combat-FX sub-slice.) ──
+    for (let i = lobShells.length - 1; i >= 0; i--) {
+      const L = lobShells[i];
+      L.x += L.vx * dt;
+      L.y += L.vy * dt;
+      L.z += L.vz * dt;
+      L.vz -= 46 * dt;
+      if (L.z > 0) continue;
+      lobShells.splice(i, 1);
+      aoeRings.push({ x: L.x, y: L.y, age: 0 });
+      const R = 28;
+      let any = false;
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const dx = e.x - L.x,
+          dy = e.y - L.y;
+        const nd = Math.hypot(dx, dy);
+        if (nd > R) continue;
+        any = true;
+        const fall = 1 - (nd / R) * 0.5; // centre bites hardest
+        e.hp -= Math.round(L.dmg * fall);
+        e.hitT = 0.22;
+        const nm = nd || 1;
+        e.vx += (dx / nm) * 240 * fall;
+        e.vy += (dy / nm) * 240 * fall;
+        e.launched = 1.3;
+        e.vz = 58 * fall;
+        if (e.hp <= 0 && !e.dead) {
+          e.dead = true;
+          e.deadT = 0;
+          smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+        }
+      }
+      hitstopT = Math.max(hitstopT, any ? 0.13 : 0.07);
+      camShakeAmp = 4;
+    }
     // expose the swing / aim for the player's render (drives buildWalker's atk or gun); the rest
     // beat reports idle, so the bot settles back into carry
     if (playerWeapon === 'heavybolt') {
       playerAtk = null;
-      // the bot raises + holds the cannon; a slug step fires from the bore (the mortar-lob pose
-      // arrives with that sub-slice, so only non-lob steps drive the fire animation here)
+      // the bot raises + holds the cannon; a slug step fires the bolt, a lob step raises the
+      // mortar (the rest beat reports idle, so it settles back into carry)
       const a = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
       playerGun =
-        a && !a.idle && !a.step.lob ? { aim: gunAim, fire: { t: a.at } } : { aim: gunAim };
+        a && !a.idle
+          ? { aim: gunAim, [a.step.lob ? 'lob' : 'fire']: { t: a.at } }
+          : { aim: gunAim };
     } else {
       playerGun = null;
       playerAtk = comboActive
@@ -3353,6 +3455,8 @@ function resetMorphState() {
   playerGun = null;
   gunAim = 0;
   bolts.length = 0;
+  lobShells.length = 0;
+  aoeRings.length = 0;
   hbMuzzleW = null;
   comboActive = false;
   comboT = 0;
