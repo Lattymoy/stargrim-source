@@ -15,7 +15,13 @@
 // createSurface(biome, variant) configures it. See [[Surface Integration Arc]].
 // ─────────────────────────────────────────────────────────────
 
-import { makePalette, buildRover, renderRoverSprite, renderRoverShadow } from '../morph/rover.js';
+import {
+  makePalette,
+  buildRover,
+  renderRoverSprite,
+  renderRoverShadow,
+  ROVER,
+} from '../morph/rover.js';
 
 // biome -> active terrain feature (the surface-view PLANETS mapping)
 const BIOME_FEATURE = {
@@ -510,9 +516,11 @@ function applyVariant(v) {
 
 // ── camera / view state (static establishing view; values match the prototype) ──
 const cam = { x: 0, y: 0 };
-let camZ = 0; // set per render to the rover's ground height (landed view)
-const camShX = 0,
-  camVert = 0;
+let camZ = 0; // eased to the rover's ground height by updateMorph
+let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
+let camBob = 0, // landing-bob spring (stays 0 until the air/landing slice)
+  camBobV = 0;
+const camShX = 0; // horizontal shake (combat/footstep; 0 for the grounded rover)
 let nowT = 0; // animation phase (lava crust / foam drift); set per frame
 const ZV = 1.25;
 let HORIZON = 0;
@@ -1042,12 +1050,11 @@ function renderTerrain() {
 }
 
 // Render the configured surface into the scene context. opts.time drives the
-// lava/foam animation phase (defaults to a still frame). Camera is the module's
-// establishing default (origin, explore tilt) until the traversal slice adds control.
+// lava/foam animation phase (defaults to a still frame). The camera (cam / camZ /
+// camVert) is driven by updateMorph; this just renders the current state.
 function renderSurface(ctx, w, h, opts) {
   if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
   nowT = (opts && opts.time) || 0;
-  camZ = roverGroundH(buggy.x, buggy.y); // camera sits at the rover's height (landed view)
   computeSun();
   renderTerrain();
   ctx.imageSmoothingEnabled = false;
@@ -1145,7 +1152,44 @@ let roverBuf = null,
   RC = null,
   roverFaces = null;
 let gctx = null; // the frame ctx the rover composites onto (set by renderSurface)
-const buggy = { x: 0, y: 0, z: 0, heading: 0, susp: [0, 0, 0, 0, 0, 0] };
+// the buggy: position + the full grounded-driving physics state (faithful to the
+// prototype's rover form). Morph/ship/walker/air fields are added with those slices.
+const buggy = {
+  x: 0,
+  y: 0,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  heading: 0,
+  facing: 1,
+  wheelRot: 0,
+  pitch: 0, // terrain-slope pitch (eased)
+  pitchOut: 0, // pitch + accel weight-transfer + idle bob (fed to the sprite)
+  roll: 0, // terrain-slope roll (eased)
+  rollOut: 0, // roll + turn lean (fed to the sprite)
+  sq: 0, // suspension squash (landings; decays to 0)
+  susp: [0, 0, 0, 0, 0, 0], // per-wheel compression
+  prevGz: 0,
+  prevSpeed: 0,
+  prevHeading: 0,
+  accSm: 0, // smoothed acceleration (weight transfer)
+  accPitch: 0,
+  turnRoll: 0,
+  brake: 0,
+};
+// ── rover driving constants (faithful from the prototype's rover form) ──
+const ACCEL = 280, // input acceleration (world u/s^2)
+  MAX = 150, // top speed (u/s)
+  FRIC = 2.6, // velocity damping
+  GSLOPE = 130, // gravity along the grade (base gravity; body-gravity scaling is later)
+  PITCHG = 0.05, // slope -> pitch gain
+  ROLLG = 0.05, // slope -> roll gain
+  LOOK_K = 0.35; // camera look-ahead factor
+const WHO = []; // 6 wheel offsets (model space): ROVER.WX x ±ROVER.TY
+for (const _wx of ROVER.WX) {
+  WHO.push([_wx, -ROVER.TY]);
+  WHO.push([_wx, ROVER.TY]);
+}
 function sizeMorphBuffers() {
   roverBuf = document.createElement('canvas');
   roverBuf.width = 96;
@@ -1162,8 +1206,7 @@ function sizeMorphBuffers() {
 // render the landed rover (planar shadow + voxel sprite) onto the frame, occluded by terrain
 function renderMorph() {
   if (!roverBuf) sizeMorphBuffers();
-  const groundH = roverGroundH(buggy.x, buggy.y);
-  buggy.z = groundH;
+  const groundH = buggy.z; // the rover's settled ground height (set by updateMorph)
   const sgx = projX(buggy.x);
   const groundSY = projY(buggy.y, groundH);
   const relY = buggy.y - cam.y;
@@ -1175,8 +1218,8 @@ function renderMorph() {
   shCtx.clearRect(0, 0, sbw, sbh);
   renderRoverShadow(shCtx, roverFaces, {
     heading: buggy.heading,
-    pitch: 0,
-    roll: 0,
+    pitch: buggy.pitchOut,
+    roll: buggy.rollOut,
     susp: buggy.susp,
     scale: ROVER_SCALE * ZV,
     ox: sox,
@@ -1203,8 +1246,8 @@ function renderMorph() {
   // ── voxel sprite ──
   renderRoverSprite(roverBuf, roverFaces, RC, {
     heading: buggy.heading,
-    pitch: 0,
-    roll: 0,
+    pitch: buggy.pitchOut,
+    roll: buggy.rollOut,
     susp: buggy.susp,
     scale: ROVER_SCALE,
     sun: (SUN.az * 180) / Math.PI,
@@ -1217,6 +1260,141 @@ function renderMorph() {
   const destY = Math.round(groundSY - ROVER_ANCHOR * ZV);
   depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), relY, groundH, undefined);
 }
+
+// ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
+//    [-1,1]. Faithful to the prototype's grounded rover-form loop; the air/launch,
+//    lava/water interaction, and the mech/ship/walker morphs are later slices.
+function updateMorph(dt, joy) {
+  if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
+  const jx = (joy && joy.x) || 0,
+    jy = (joy && joy.y) || 0;
+  // input acceleration (solid ground: full traction)
+  buggy.vx += jx * ACCEL * dt;
+  buggy.vy += jy * ACCEL * dt;
+  // cap top speed by magnitude (so diagonals aren't faster than cardinals)
+  const sp0 = Math.hypot(buggy.vx, buggy.vy);
+  if (sp0 > MAX) {
+    buggy.vx *= MAX / sp0;
+    buggy.vy *= MAX / sp0;
+  }
+  // friction (lighter while commanded, so the rover holds its line under input)
+  const fr = Math.max(0, 1 - FRIC * dt * (jx || jy ? 0.4 : 1));
+  buggy.vx *= fr;
+  buggy.vy *= fr;
+  buggy.x += buggy.vx * dt;
+  buggy.y += buggy.vy * dt;
+  const speed = Math.hypot(buggy.vx, buggy.vy);
+  if (Math.abs(buggy.vx) > 6) buggy.facing = buggy.vx > 0 ? 1 : -1;
+  // heading eases toward the commanded direction (vehicle arc); idle holds the travel heading
+  const jmag = Math.hypot(jx, jy);
+  if (jmag > 0.05) {
+    const want = Math.atan2(jy, jx);
+    let dh = want - buggy.heading;
+    while (dh > Math.PI) dh -= 2 * Math.PI;
+    while (dh < -Math.PI) dh += 2 * Math.PI;
+    buggy.heading += dh * Math.min(1, dt * 9);
+  } else if (speed > 8) {
+    buggy.heading = Math.atan2(buggy.vy, buggy.vx);
+  }
+  const chh = Math.cos(buggy.heading),
+    shh = Math.sin(buggy.heading);
+  // sample the ground under each of the 6 wheels (heading-rotated model offsets)
+  const hs = [];
+  for (let i = 0; i < 6; i++) {
+    const mx = WHO[i][0],
+      my = WHO[i][1];
+    hs[i] = roverGroundH(buggy.x + (mx * chh - my * shh), buggy.y + (mx * shh + my * chh));
+  }
+  const meanFront = (hs[0] + hs[1]) / 2,
+    meanRear = (hs[4] + hs[5]) / 2;
+  const meanRight = (hs[0] + hs[2] + hs[4]) / 3,
+    meanLeft = (hs[1] + hs[3] + hs[5]) / 3;
+  // slope-aware driving: gravity along the grade in the travel direction (uphill drags,
+  // downhill assists), clamped so a steep grade is felt but never stalls
+  let slopeA = (meanFront - meanRear) / 16;
+  if (slopeA > 0.55) slopeA = 0.55;
+  else if (slopeA < -0.55) slopeA = -0.55;
+  const slopeAcc = -GSLOPE * slopeA;
+  buggy.vx += chh * slopeAcc * dt;
+  buggy.vy += shh * slopeAcc * dt;
+  // grounded: the rover sticks to the surface (the launch/air behaviour is a later slice)
+  const gz = roverGroundH(buggy.x, buggy.y);
+  buggy.z = gz;
+  buggy.prevGz = gz;
+  // pitch/roll ease toward the terrain slope under the wheels
+  const tPitch = (meanFront - meanRear) * PITCHG,
+    tRoll = (meanLeft - meanRight) * ROLLG;
+  buggy.pitch += (tPitch - buggy.pitch) * Math.min(1, dt * 10);
+  buggy.roll += (tRoll - buggy.roll) * Math.min(1, dt * 10);
+  // per-wheel suspension: compression vs the buggy's tilted plane
+  for (let i = 0; i < 6; i++) {
+    const res = hs[i] - gz - (WHO[i][0] * Math.sin(buggy.pitch) + WHO[i][1] * Math.sin(buggy.roll));
+    buggy.susp[i] += (res - buggy.susp[i]) * Math.min(1, dt * 14);
+  }
+  // weight transfer (accel pitch) + a faint idle bob -> the pitch the sprite uses
+  const dSp = (speed - buggy.prevSpeed) / (dt > 1e-4 ? dt : 1e-4);
+  buggy.accSm += (dSp - buggy.accSm) * Math.min(1, dt * 6);
+  const accPitchT = Math.max(-0.06, Math.min(0.06, buggy.accSm * 0.00035));
+  buggy.accPitch += (accPitchT - buggy.accPitch) * Math.min(1, dt * 7);
+  buggy.pitchOut =
+    buggy.pitch + buggy.accPitch + Math.sin(nowT * 0.022) * 0.018 * Math.min(1, speed / 55);
+  buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
+  buggy.wheelRot += (speed * dt) / 4;
+  // lean into turns -> the roll the sprite uses
+  let dH = buggy.heading - buggy.prevHeading;
+  if (dH > Math.PI) dH -= 2 * Math.PI;
+  else if (dH < -Math.PI) dH += 2 * Math.PI;
+  buggy.prevHeading = buggy.heading;
+  const turnRate = dH / (dt > 1e-4 ? dt : 1e-4);
+  const leanT = Math.max(-0.07, Math.min(0.07, -turnRate * Math.min(1, speed / MAX) * 0.6));
+  buggy.turnRoll += (leanT - buggy.turnRoll) * Math.min(1, dt * 7);
+  buggy.rollOut = buggy.roll + buggy.turnRoll;
+  buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
+  buggy.prevSpeed = speed;
+  // ── camera: ease toward the buggy + a velocity look-ahead; height eases to the ground;
+  //    a faint speed rumble on the vertical ──
+  camZ += (gz - camZ) * Math.min(1, dt * 5);
+  camBobV += (-camBob * 55 - camBobV * 8) * dt; // spring back to rest (0 until landings)
+  camBob += camBobV * dt;
+  const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(nowT * 0.05);
+  camVert = camBob + rumble;
+  const lookX = buggy.vx * LOOK_K,
+    lookY = buggy.vy * LOOK_K;
+  cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
+  cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
+}
+
+// seed the rover at the landing point (world origin), matching the prototype's boot:
+// buggy.z = elevAt(0,0); camZ = buggy.z; everything else at rest. Called from createSurface.
+function resetMorphState() {
+  buggy.x = 0;
+  buggy.y = 0;
+  buggy.vx = 0;
+  buggy.vy = 0;
+  buggy.heading = 0;
+  buggy.facing = 1;
+  buggy.wheelRot = 0;
+  buggy.pitch = 0;
+  buggy.pitchOut = 0;
+  buggy.roll = 0;
+  buggy.rollOut = 0;
+  buggy.sq = 0;
+  for (let i = 0; i < 6; i++) buggy.susp[i] = 0;
+  buggy.prevSpeed = 0;
+  buggy.prevHeading = 0;
+  buggy.accSm = 0;
+  buggy.accPitch = 0;
+  buggy.turnRoll = 0;
+  buggy.brake = 0;
+  buggy.z = elevAt(0, 0);
+  buggy.prevGz = buggy.z;
+  camZ = buggy.z;
+  camBob = 0;
+  camBobV = 0;
+  camVert = 0;
+  cam.x = 0;
+  cam.y = 0;
+}
 export function createSurface(biome, variant) {
   const feature = BIOME_FEATURE[biome] || 'craters';
   craterAmt = feature === 'craters' ? 1 : 0;
@@ -1225,6 +1403,7 @@ export function createSurface(biome, variant) {
   lavaAmt = feature === 'lava' ? 1 : 0;
   tempAmt = feature === 'temperate' ? 1 : 0;
   if (variant) applyVariant(variant);
+  resetMorphState(); // seed the rover at the landing point (boot state) for this surface
   return {
     biome,
     variant,
@@ -1235,4 +1414,4 @@ export function createSurface(biome, variant) {
   };
 }
 
-export { elevAt, BIOME_FEATURE, renderSurface };
+export { elevAt, BIOME_FEATURE, renderSurface, updateMorph, resetMorphState };

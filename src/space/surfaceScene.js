@@ -29,7 +29,7 @@ import { Scene } from '../game/Scene.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME, BIOME_VARIANTS, bodyVariant } from './biomePalettes.js';
-import { createSurface, renderSurface } from './surfaceWorld.js';
+import { createSurface, renderSurface, updateMorph } from './surfaceWorld.js';
 
 export class SurfaceScene extends Scene {
   constructor() {
@@ -37,6 +37,11 @@ export class SurfaceScene extends Scene {
     this._resolved = null; // { systemSeed, bodyId, body, biome, variantIdx, variant }
     this._controls = null;
     this._t = 0; // scene clock (seconds) — terrain/morph animation hangs off this next
+    // floating joystick: drag anywhere on the canvas to drive (ported from the prototype)
+    this._joy = { x: 0, y: 0 };
+    this._touchId = null;
+    this._jx0 = 0;
+    this._jy0 = 0;
   }
 
   // Rebuild the landed body from game.location (the spine address). Pure + deterministic:
@@ -63,6 +68,9 @@ export class SurfaceScene extends Scene {
   enter(game, ctx, W, H) {
     this._game = game;
     this._t = 0;
+    this._touchId = null;
+    this._joy.x = 0;
+    this._joy.y = 0;
     this._resolved = this._resolveBody(game);
     if (this._resolved.biome) createSurface(this._resolved.biome, this._resolved.variant);
     this._buildControls();
@@ -73,10 +81,52 @@ export class SurfaceScene extends Scene {
 
   exit() {
     this._teardownControls();
+    this._touchId = null;
+    this._joy.x = 0;
+    this._joy.y = 0;
   }
 
   update(dt) {
-    this._t += (dt > 50 ? 50 : dt) / 1000;
+    const dts = (dt > 50 ? 50 : dt) / 1000;
+    this._t += dts;
+    if (this._resolved && this._resolved.biome) updateMorph(dts, this._joy);
+  }
+
+  // ── floating joystick: first finger/cursor owns the stick; drag vector (radius 46 client
+  //    px, magnitude-clamped, deadzone 0.12) -> joy in [-1,1]. Verbatim from the prototype. ──
+  pointerDown(id, x, y) {
+    if (this._touchId !== null) return;
+    this._touchId = id;
+    this._jx0 = x;
+    this._jy0 = y;
+  }
+
+  pointerMove(id, x, y) {
+    if (id !== this._touchId) return;
+    const r = 46;
+    let nx = (x - this._jx0) / r,
+      ny = (y - this._jy0) / r;
+    const m = Math.hypot(nx, ny);
+    if (m > 1) {
+      nx /= m;
+      ny /= m;
+    }
+    const DZ = 0.12;
+    if (m < DZ) {
+      this._joy.x = 0;
+      this._joy.y = 0;
+    } else {
+      const k = Math.min(1, (m - DZ) / (1 - DZ)) / m;
+      this._joy.x = nx * m * k;
+      this._joy.y = ny * m * k;
+    }
+  }
+
+  pointerUp(id) {
+    if (id !== this._touchId) return;
+    this._touchId = null;
+    this._joy.x = 0;
+    this._joy.y = 0;
   }
 
   render(ctx, W, H, game) {
