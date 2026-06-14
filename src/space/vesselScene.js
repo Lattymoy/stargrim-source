@@ -83,7 +83,8 @@ export class VesselScene extends Scene {
     this._controls = null;
     this._dpr = 1;
     // ── live debug tuners (standard adjustments) ──
-    this._sizeMul = 1; // planetoid draw-size multiplier
+    this._sizeMul = 1; // planetoid (planet/moon/station) draw-size multiplier
+    this._starMul = 1; // star draw-size multiplier (separate from planetoids)
     this._orbitMul = 1; // orbit-band distance multiplier
     this._seedOverride = null; // debug system switcher (null = use location seed)
   }
@@ -141,14 +142,12 @@ export class VesselScene extends Scene {
     const om = this._orbitMul || 1;
     if (om !== 1) {
       for (const p of sys.planets) {
-        p.orbitRadius *= om;
-        if (Array.isArray(p.moons)) for (const m of p.moons) m.orbitRadius *= om;
+        p.orbitRadius = Math.round(p.orbitRadius * om);
+        if (p.moon) p.moon.orbitRadius = Math.round(p.moon.orbitRadius * om);
       }
-      if (sys.belt) {
-        if (sys.belt.inner != null) sys.belt.inner *= om;
-        if (sys.belt.outer != null) sys.belt.outer *= om;
-        if (sys.belt.radius != null) sys.belt.radius *= om;
-      }
+      if (sys.station) sys.station.orbitRadius = Math.round(sys.station.orbitRadius * om);
+      if (sys.asteroidBelt)
+        sys.asteroidBelt.orbitRadius = Math.round(sys.asteroidBelt.orbitRadius * om);
     }
     this._sys = sys;
     applyPaint(this._seed);
@@ -209,7 +208,9 @@ export class VesselScene extends Scene {
     const entry = this._bodyScaleEntry(obj);
     let r = entry ? worldRadius(entry) : obj.size || 4;
     if (obj.type === 'station') r = Math.max(r, 8);
-    return r * (this._sizeMul || 1); // live size tuner
+    // separate tuners: the star scales independently of the planetoids
+    const mul = obj.type === 'star' ? this._starMul || 1 : this._sizeMul || 1;
+    return r * mul;
   }
 
   // fit the whole system (outer orbit) into the view height with margin
@@ -562,9 +563,12 @@ export class VesselScene extends Scene {
         <button data-act="rand">⟳</button>
         <button data-act="next">›</button>
       </div>
-      <div class="row"><label>SIZE</label>
+      <div class="row"><label>PLANETS</label>
         <input type="range" id="vdbg-size" min="0.25" max="4" step="0.05" value="${this._sizeMul}">
         <span class="val" id="vdbg-size-v">${this._sizeMul.toFixed(2)}</span></div>
+      <div class="row"><label>STAR</label>
+        <input type="range" id="vdbg-star" min="0.25" max="4" step="0.05" value="${this._starMul}">
+        <span class="val" id="vdbg-star-v">${this._starMul.toFixed(2)}</span></div>
       <div class="row"><label>ORBIT</label>
         <input type="range" id="vdbg-orbit" min="0.3" max="3" step="0.05" value="${this._orbitMul}">
         <span class="val" id="vdbg-orbit-v">${this._orbitMul.toFixed(2)}</span></div>`;
@@ -594,6 +598,13 @@ export class VesselScene extends Scene {
       stop(e);
       this._sizeMul = parseFloat(sizeIn.value);
       sizeV.textContent = this._sizeMul.toFixed(2);
+    });
+    const starIn = /** @type {HTMLInputElement} */ (dbg.querySelector('#vdbg-star')),
+      starV = dbg.querySelector('#vdbg-star-v');
+    starIn.addEventListener('input', (e) => {
+      stop(e);
+      this._starMul = parseFloat(starIn.value);
+      starV.textContent = this._starMul.toFixed(2);
     });
     const orbitIn = /** @type {HTMLInputElement} */ (dbg.querySelector('#vdbg-orbit')),
       orbitV = dbg.querySelector('#vdbg-orbit-v');
