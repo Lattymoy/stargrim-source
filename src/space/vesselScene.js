@@ -93,10 +93,10 @@ function clampStarRadius(r) {
 // Camera framing + the manual zoom band. View rotation was removed; zoom in to
 // a hard cap, zoom out past the framed system to fade up to the galaxy.
 const CAM = {
-  ZOOM_MIN: 0.82, // below this (zooming out past the framed system) → fade up to the galaxy
+  ZOOM_MIN: 0.24, // clamp floor (× fit) for manual zoom-out — just above the fade threshold
   ZOOM_MAX: 3.0, // hard zoom-in cap — can dive in close, but never unbounded
-  ZOOM_OUT_TO_MAP: 0.7, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy
-  START_ZOOM: 0.8, // initial zoom as a ratio of fit — opens a step out (breathing room) without changing fit/body sizes; must stay > ZOOM_OUT_TO_MAP
+  ZOOM_OUT_TO_MAP: 0.2, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy (well below START_ZOOM, so there's room to zoom out first)
+  START_ZOOM: 0.45, // initial zoom as a ratio of fit — opens well out (room to re-tune sizes) without changing fit; stays > ZOOM_OUT_TO_MAP
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   FOLLOW_EASE: 2.6, // how quickly the camera centre chases the vessel
