@@ -98,7 +98,7 @@ const CAM = {
   ZOOM_OUT_TO_MAP: 0.2, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy (well below START_ZOOM, so there's room to zoom out first)
   START_ZOOM: 0.45, // initial zoom as a ratio of the fixed base — opens well out (sizes unaffected; BASE_ZOOM unchanged); stays above ZOOM_OUT_TO_MAP
   BASE_ZOOM: 0.09, // FIXED world→screen scale (see _fitZoom) — the sliders scale on screen relative to this
-  MAX_OUTER: 5000, // cap on the outer-orbit world radius (see _buildSystem) — above the largest seed (~3959), so effectively a safety ceiling only; no system clamps in practice
+  MAX_OUTER: 100000, // safety ceiling only — set high so the orbit tuners can widen freely without the cap interfering
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
@@ -699,25 +699,25 @@ export class VesselScene extends Scene {
         <button data-act="next">›</button>
       </div>
       <div class="row"><label>PLANETS</label>
-        <input type="range" id="vdbg-size" min="0.25" max="10" step="0.05" value="${this._sizeMul}">
+        <input type="range" id="vdbg-size" min="0.25" max="30" step="0.05" value="${this._sizeMul}">
         <span class="val" id="vdbg-size-v">${this._sizeMul.toFixed(2)}</span></div>
       <div class="row"><label>STAR</label>
-        <input type="range" id="vdbg-star" min="0.25" max="4" step="0.05" value="${this._starMul}">
+        <input type="range" id="vdbg-star" min="0.25" max="20" step="0.05" value="${this._starMul}">
         <span class="val" id="vdbg-star-v">${this._starMul.toFixed(2)}</span></div>
       <div class="row"><label>ORBIT</label>
-        <input type="range" id="vdbg-orbit" min="0.3" max="12" step="0.05" value="${this._orbitMul}">
+        <input type="range" id="vdbg-orbit" min="0.3" max="60" step="0.05" value="${this._orbitMul}">
         <span class="val" id="vdbg-orbit-v">${this._orbitMul.toFixed(2)}</span></div>
       <div class="row"><label>INNER</label>
-        <input type="range" id="vdbg-inner" min="0.3" max="6" step="0.05" value="${this._innerMul}">
+        <input type="range" id="vdbg-inner" min="0.3" max="30" step="0.05" value="${this._innerMul}">
         <span class="val" id="vdbg-inner-v">${this._innerMul.toFixed(2)}</span></div>
       <div class="row"><label>MOONS</label>
-        <input type="range" id="vdbg-moon" min="0.3" max="6" step="0.05" value="${this._moonMul}">
+        <input type="range" id="vdbg-moon" min="0.3" max="30" step="0.05" value="${this._moonMul}">
         <span class="val" id="vdbg-moon-v">${this._moonMul.toFixed(2)}</span></div>
       <div class="row"><label>ST.ORBIT</label>
-        <input type="range" id="vdbg-station" min="0.3" max="12" step="0.05" value="${this._stationMul}">
+        <input type="range" id="vdbg-station" min="0.3" max="40" step="0.05" value="${this._stationMul}">
         <span class="val" id="vdbg-station-v">${this._stationMul.toFixed(2)}</span></div>
       <div class="row"><label>ST.SIZE</label>
-        <input type="range" id="vdbg-station-size" min="0.25" max="8" step="0.05" value="${this._stationSizeMul}">
+        <input type="range" id="vdbg-station-size" min="0.25" max="30" step="0.05" value="${this._stationSizeMul}">
         <span class="val" id="vdbg-station-size-v">${this._stationSizeMul.toFixed(2)}</span></div>`;
     wrap.appendChild(dbg);
     const stop = (e) => e.stopPropagation();
