@@ -28,6 +28,7 @@ import {
   ROVER,
 } from '../morph/rover.js';
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
+import { ENEMY_R } from './combatCore.js';
 
 // biome -> active terrain feature (the surface-view PLANETS mapping)
 const BIOME_FEATURE = {
@@ -553,6 +554,7 @@ const ZONE_CELL = 320; // world units per zone cell (proto 484)
 const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fight sealed at a time
 const enemies = []; // the live wave { x,y,vx,vy,z,vz,heading,walkPh,hp,hitT,dead,deadT,kind,... }
 const ENEMY_HP = 60; // proto 488
+let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
 // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
 const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
 const SUN = {
@@ -1872,6 +1874,33 @@ function renderMorph() {
     bands: 4,
     anchorY: ROVER_ANCHOR,
   });
+  // ── TELEGRAPH lunge markers: a red ground-ring grows at each winding tele attacker's marked
+  //    spot — the tell you read and dodge. A projected ellipse (tilt-squashed) on the ground.
+  //    (proto 4174-4194) ──
+  if (arena) {
+    for (const e of enemies) {
+      if (e.dead || e.kind !== 'tele' || e.teleT <= 0) continue;
+      const grow = Math.max(0, Math.min(1, 1 - e.teleT / 0.65));
+      const mx = projX(e.teleX),
+        my = projY(e.teleY, elevAt(e.teleX, e.teleY));
+      const wR = 13;
+      const rx = wR * ZV,
+        ry = wR * ZV * T_CT;
+      gctx.save();
+      gctx.globalAlpha = 0.2 + 0.4 * grow;
+      gctx.fillStyle = '#ff3b30';
+      gctx.beginPath();
+      gctx.ellipse(mx, my, rx * grow, ry * grow, 0, 0, 6.283);
+      gctx.fill();
+      gctx.globalAlpha = 0.5 + 0.5 * grow;
+      gctx.lineWidth = 2;
+      gctx.strokeStyle = '#ff6a5a';
+      gctx.beginPath();
+      gctx.ellipse(mx, my, rx, ry, 0, 0, 6.283);
+      gctx.stroke();
+      gctx.restore();
+    }
+  }
   // enemies behind the player draw first (depth); the wall + front enemies come after (proto 4296-4298)
   if (arena) drawCombatEnemies(true);
   // ── whole-ship tilt: banking rotates the ENTIRE sprite into the turn (screen-space); the 3D
@@ -2507,6 +2536,7 @@ function updateMorph(dt, joy) {
     const sealed = zoneRt.tryEnter(buggy.x, buggy.y, near);
     if (sealed) {
       arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
+      arenaPlayerHP = 100; // every encounter starts at full
       camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
       // spawn the wave on a ring inside the wall, on walkable tiles. ~1 in 4 is a TELEGRAPH
       // attacker (winds up a red-marked lunge you dash off); the rest are SLIME HOPPERS that
@@ -2557,6 +2587,108 @@ function updateMorph(dt, joy) {
         buggy.vx -= -pcf.nx * vn;
         buggy.vy -= -pcf.ny * vn;
       }
+    }
+    // ── ENEMY AI: grounded slime hoppers + telegraph attackers. The dead/launched pinball
+    //    branches and the player STOP-TO-ATTACK both fire only off a hit, so they land with the
+    //    player-attack slice; here the live wave chases, hops, telegraphs a lunge, and bites your
+    //    HP. GRAV is the local hop/launch gravity (stronger than the rover's). (proto 2813-3050) ──
+    const GRAV = 150; // hop / launch gravity (world u/s^2)
+    for (const e of enemies) {
+      if (e.hitT > 0) e.hitT -= dt;
+      if (e.hitCd > 0) e.hitCd -= dt;
+      const dx = buggy.x - e.x,
+        dy = buggy.y - e.y;
+      const d = Math.hypot(dx, dy) || 1e-4;
+      // ── grounded AI ──
+      let mvx = 0,
+        mvy = 0;
+      if (e.kind === 'tele') {
+        // TELEGRAPH attacker: at lunge range, wind up a RED-MARKED dash, then strike the marked
+        // spot. You read the marker and move off it.
+        if (e.teleT > 0) {
+          e.teleT -= dt; // winding up: rooted, the marker grows
+          if (e.teleT <= 0) {
+            const ld = Math.hypot(e.teleX - e.x, e.teleY - e.y) || 1;
+            e.vx = ((e.teleX - e.x) / ld) * 150;
+            e.vy = ((e.teleY - e.y) / ld) * 150;
+            e.lungeT = 0.32;
+          }
+        } else if (e.lungeT > 0) {
+          e.lungeT -= dt; // the lunge: a fast committed dash
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          e.vx *= Math.exp(-dt * 4);
+          e.vy *= Math.exp(-dt * 4);
+          if (d < ENEMY_R + 9 && e.hitCd <= 0) {
+            arenaPlayerHP = Math.max(0, arenaPlayerHP - 14); // the lunge bites hard
+            camShakeAmp = Math.min(4, camShakeAmp + 1.4);
+            e.hitCd = 1.4;
+          }
+        } else if (d > 64) {
+          mvx = (dx / d) * 24; // close the gap
+          mvy = (dy / d) * 24;
+        } else if (e.hitCd <= 0) {
+          e.teleT = 0.65; // commit a telegraph at the player's CURRENT spot
+          e.teleX = buggy.x;
+          e.teleY = buggy.y;
+          e.hitCd = 1.7;
+        } else {
+          mvx = (-dy / d) * 16; // strafe while on cooldown
+          mvy = (dx / d) * 16;
+        }
+      } else {
+        // SLIME HOP: bounce toward the player in arcs (the DQ slime read)
+        if (e.z > 0 || e.vz > 0) {
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          e.z += e.vz * dt;
+          e.vz -= GRAV * dt;
+          if (e.z <= 0) {
+            e.z = 0;
+            e.vz = 0;
+            e.vx = 0;
+            e.vy = 0;
+          }
+        } else {
+          e.hopCd -= dt;
+          if (e.hopCd <= 0) {
+            const sp = d > 14 ? 30 : 10; // hop in; small settle-hops when adjacent
+            e.vx = (dx / d) * sp;
+            e.vy = (dy / d) * sp;
+            e.vz = 40;
+            e.hopCd = 0.55 + Math.random() * 0.4;
+          }
+        }
+        if (d < ENEMY_R + 7 && e.hitCd <= 0) {
+          arenaPlayerHP = Math.max(0, arenaPlayerHP - 6);
+          camShakeAmp = Math.min(4, camShakeAmp + 0.7);
+          e.hitCd = 0.85;
+        }
+      }
+      // separation so a grounded pack fans out instead of stacking
+      if (e.z <= 0.5) {
+        for (const o of enemies) {
+          if (o === e || o.dead) continue;
+          const ox = e.x - o.x,
+            oy = e.y - o.y;
+          const od = Math.hypot(ox, oy);
+          if (od > 1e-4 && od < ENEMY_R * 2.4) {
+            mvx += (ox / od) * (ENEMY_R * 2.4 - od) * 6;
+            mvy += (oy / od) * (ENEMY_R * 2.4 - od) * 6;
+          }
+        }
+        e.vx += (mvx - e.vx) * Math.min(1, dt * 8);
+        e.vy += (mvy - e.vy) * Math.min(1, dt * 8);
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+      }
+      const cf = confineToArena(e.x, e.y, arena.x, arena.y, arena.radius, ENEMY_R);
+      e.x = cf.x;
+      e.y = cf.y;
+      const sp = Math.hypot(e.vx, e.vy);
+      if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
+      else e.heading = Math.atan2(dy, dx); // face the player when still
+      e.walkPh += (Math.max(sp, e.z > 0 ? 30 : 0) / 30) * dt * 9;
     }
   }
   // ── camera frame: per-form zoom + the combat tilt / push-in / relief-squeeze (eased on
@@ -2826,6 +2958,7 @@ function resetMorphState() {
   // drop any sealed arena, re-arm the zones, and snap the combat camera back to the explore frame.
   arena = null;
   enemies.length = 0;
+  arenaPlayerHP = 100;
   zoneRt.states.clear();
   zoneRt.active = null;
   hitstopT = 0;
