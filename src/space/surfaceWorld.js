@@ -2546,10 +2546,18 @@ function updateMorph(dt, joy) {
   }
   if (arena) {
     arena.sealT += dt; // advance the seal-ring snap-in
-    // the HARD WALL: keep the player inside the sealed arena (proto 3448)
-    const cf = confineToArena(buggy.x, buggy.y, arena.x, arena.y, arena.radius, 2.5);
-    buggy.x = cf.x;
-    buggy.y = cf.y;
+    // the HARD WALL: clamp the player inside every frame the seal holds, and on contact kill the
+    // inward velocity component so they slide along the wall instead of jittering into it (proto 3448)
+    const pcf = confineToArena(buggy.x, buggy.y, arena.x, arena.y, arena.radius, 2.5);
+    if (pcf.hit) {
+      buggy.x = pcf.x;
+      buggy.y = pcf.y;
+      const vn = buggy.vx * -pcf.nx + buggy.vy * -pcf.ny;
+      if (vn > 0) {
+        buggy.vx -= -pcf.nx * vn;
+        buggy.vy -= -pcf.ny * vn;
+      }
+    }
   }
   // ── camera frame: per-form zoom + the combat tilt / push-in / relief-squeeze (eased on
   //    combatCamW, no cut — they release the instant the arena lifts), plus the footstep/seal
