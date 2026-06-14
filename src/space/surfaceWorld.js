@@ -1210,8 +1210,164 @@ function sizeMorphBuffers() {
 }
 
 // render the landed rover (planar shadow + voxel sprite) onto the frame, occluded by terrain
+function surfaceProfile(feature, v) {
+  const r = v.ramp.map(hex);
+  const acc = hex(v.accent);
+  const s = {
+    trackCol: mixc(r[1], r[0], 0.35),
+    trackAlpha: 0.5,
+    treadCol: r[0],
+    treadAlpha: 0.4,
+    dustCol: r[4],
+    dustAmt: 1.0,
+    dustRise: 1.0,
+    dustGrav: 30,
+    ember: false,
+    emberCol: acc,
+    glint: false,
+  };
+  switch (feature) {
+    case 'craters': // fine low-gravity regolith: deep prints, floaty pale dust
+      s.dustCol = r[4];
+      s.dustRise = 1.6;
+      s.dustGrav = 18;
+      s.dustAmt = 1.15;
+      break;
+    case 'dunes': // loose sand: clear ruts, lots of kickup
+      s.dustCol = r[4];
+      s.dustAmt = 1.5;
+      s.dustRise = 1.15;
+      s.trackAlpha = 0.55;
+      break;
+    case 'ice': // hard ice: faint scrape, sparse chips that fall fast
+      s.trackCol = mixc(r[2], acc, 0.35);
+      s.trackAlpha = 0.3;
+      s.treadAlpha = 0.22;
+      s.dustCol = r[5];
+      s.dustAmt = 0.5;
+      s.dustRise = 0.4;
+      s.dustGrav = 55;
+      s.glint = true; // icy chips catch the light
+      break;
+    case 'lava': // basalt/ash: dark prints + glowing embers
+      s.trackCol = r[0];
+      s.trackAlpha = 0.55;
+      s.dustCol = r[2];
+      s.dustAmt = 0.85;
+      s.ember = true;
+      break;
+    case 'flora': // soil/turf: scuffed dark prints, accent-tinted scuff
+      s.trackCol = mixc(r[1], r[0], 0.45);
+      s.dustCol = mixc(r[3], acc, 0.25);
+      s.dustAmt = 0.95;
+      break;
+  }
+  return s;
+}
+let surf = null; // active surface FX palette (set in createSurface)
+const dust = []; // kicked-up debris particles
+const beamReach = 30; // headlight throw distance (read by the dust headlight glow)
+const HOCC = 4; // height a rim must exceed the element's base by, to occlude (world units)
+function occluded(sx, sy, relY, baseH) {
+  const tx = (sx / RS) | 0,
+    ty = (sy / RS) | 0;
+  if (tx < 0 || ty < 0 || tx >= terBuf.width || ty >= terBuf.height) return false;
+  const i = ty * terBuf.width + tx;
+  return depthBuf[i] > relY + 1.5 && heightBuf[i] > baseH + HOCC;
+}
 function renderMorph() {
   if (!roverBuf) sizeMorphBuffers();
+  const chhB = Math.cos(buggy.heading),
+    shhB = Math.sin(buggy.heading);
+  const hlOnB = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
+  for (const pd of dust) {
+    const k = 1 - pd.age / pd.life;
+    if (k <= 0) continue;
+    const eg = pd.water ? WATER_LVL : elevAt(pd.x, pd.y); // spray sits on the surface, not the bed
+    const sx = Math.round(projX(pd.x)),
+      sy = Math.round(projY(pd.y, eg + pd.z));
+    if (occluded(sx, sy, pd.y - cam.y, eg + pd.z)) continue; // hidden behind a nearer rim
+    let litGlow = 0;
+    if (hlOnB > 0.02) {
+      const rdx = pd.x - buggy.x,
+        rdy = pd.y - buggy.y;
+      const fwd = rdx * chhB + rdy * shhB;
+      if (fwd > 2 && fwd < beamReach) {
+        const al = Math.abs(-rdx * shhB + rdy * chhB);
+        const halfW = 4 + fwd * 0.42;
+        if (al < halfW) {
+          const cen = 1 - al / halfW; // bright at the cone centre
+          const near = 1 - (fwd / beamReach) * 0.55; // brighter close in
+          const low = Math.max(0, 1 - pd.z / 26); // ground-hugging motes catch most
+          litGlow = hlOnB * cen * near * (0.5 + 0.5 * low);
+        }
+      }
+    }
+    const c = pd.col;
+    const ph = pd.seed || 0;
+    if (pd.ember) {
+      // flicker + cool from the ember colour toward dark red as it ages
+      const fl = 0.62 + 0.38 * Math.sin(pd.age * 32 + ph);
+      const cl = 1 - k;
+      const er = (c[0] + (96 - c[0]) * cl) | 0,
+        eg = (c[1] + (22 - c[1]) * cl) | 0,
+        eb = (c[2] + (10 - c[2]) * cl) | 0;
+      gctx.globalCompositeOperation = 'lighter';
+      gctx.globalAlpha = k * fl;
+      gctx.fillStyle = `rgb(${er},${eg},${eb})`;
+      gctx.fillRect(sx, sy, 1, 1);
+      if (fl > 0.93) {
+        // brief twinkle pop
+        gctx.fillRect(sx - 1, sy, 3, 1);
+        gctx.fillRect(sx, sy - 1, 1, 3);
+      }
+      gctx.globalCompositeOperation = 'source-over';
+    } else if (pd.glint) {
+      // icy chip: bright specular twinkle
+      const tw = Math.sin(pd.age * 38 + ph);
+      gctx.globalCompositeOperation = 'lighter';
+      gctx.globalAlpha = k * (0.35 + 0.65 * Math.max(0, tw));
+      gctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+      gctx.fillRect(sx, sy, 1, 1);
+      gctx.globalCompositeOperation = 'source-over';
+    } else {
+      const psp = Math.hypot(pd.vx, pd.vy);
+      gctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+      if (psp > 75) {
+        // fast particle: a short motion streak along its travel
+        const len = Math.min(5, psp * 0.035);
+        gctx.globalAlpha = k * 0.4;
+        gctx.lineWidth = 1;
+        gctx.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+        gctx.beginPath();
+        gctx.moveTo(sx, sy);
+        gctx.lineTo(sx - (pd.vx / psp) * len, sy - (pd.vy / psp) * len * T_CT);
+        gctx.stroke();
+      } else {
+        const r = Math.max(1, Math.round(pd.r * ZV * (0.45 + k * 0.55))); // shrink as it fades
+        gctx.globalAlpha = k * 0.6;
+        gctx.fillRect(sx, sy, r, r);
+        if (r >= 2) {
+          // soft 1px surround
+          gctx.globalAlpha = k * 0.18;
+          gctx.fillRect(sx - 1, sy - 1, r + 2, r + 2);
+        }
+      }
+    }
+    if (litGlow > 0.02) {
+      // warm light caught on the mote, additive over its base colour
+      gctx.globalCompositeOperation = 'lighter';
+      gctx.globalAlpha = Math.min(0.6, k * litGlow * 0.7);
+      gctx.fillStyle = 'rgb(255,240,200)';
+      gctx.fillRect(sx, sy, 1, 1);
+      if (litGlow > 0.4) {
+        gctx.globalAlpha = Math.min(0.35, k * litGlow * 0.4);
+        gctx.fillRect(sx - 1, sy - 1, 3, 3);
+      }
+      gctx.globalCompositeOperation = 'source-over';
+    }
+  }
+  gctx.globalAlpha = 1;
   const groundH = buggy.z; // sprite height + occlusion (airborne = above the ground)
   const sgx = projX(buggy.x);
   const groundSY = projY(buggy.y, groundH); // sprite base (at the rover's height)
@@ -1358,6 +1514,23 @@ function updateMorph(dt, joy) {
       camBobV += Math.min(45, impact) * 0.22; // landing jolts the camera, not the sprite
       buggy.vz = 0;
       buggy.sq = -Math.min(0.26, 0.05 + impact * 0.0052); // squash scales with the hit
+      const nLand = Math.min(22, 5 + Math.round(impact * 0.42)); // more debris on harder hits
+      for (let d = 0; d < nLand; d++)
+        dust.push({
+          x: buggy.x + (Math.random() - 0.5) * 16,
+          y: buggy.y + (Math.random() - 0.5) * 6,
+          z: 0.5,
+          vx: (Math.random() - 0.5) * 44,
+          vy: (Math.random() - 0.5) * 30,
+          vz: 6 + Math.random() * 16,
+          life: 0.5 + Math.random() * 0.6,
+          age: 0,
+          r: 1 + (Math.random() < 0.4 ? 1 : 0),
+          col: surf ? surf.dustCol : [200, 200, 200],
+          ember: surf && surf.ember && Math.random() < 0.4,
+          glint: surf && surf.glint && Math.random() < 0.4,
+          seed: Math.random() * 6.28,
+        });
     }
   } else {
     let climb = (gz - buggy.prevGz) / (dt > 1e-4 ? dt : 1e-4); // ground rise rate
@@ -1422,6 +1595,22 @@ function updateMorph(dt, joy) {
   // brake signal, then commit prevSpeed after dSp + brake have read it (proto 2523-2525)
   buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
   buggy.prevSpeed = speed;
+  for (const p of dust) {
+    p.age += dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    p.vz -= (p.ember ? surf.dustGrav * 0.3 : surf.dustGrav) * dt;
+    p.vx *= 0.9;
+    p.vy *= 0.9;
+    if (p.z < 0) {
+      p.z = 0;
+      p.vz *= -0.2;
+      p.vx *= 0.6;
+      p.vy *= 0.6;
+    }
+  }
+  for (let i = dust.length - 1; i >= 0; i--) if (dust[i].age >= dust[i].life) dust.splice(i, 1);
   // camera follows the buggy + a velocity look-ahead (proto 2716-2720)
   const lookX = buggy.vx * LOOK_K,
     lookY = buggy.vy * LOOK_K;
@@ -1461,6 +1650,7 @@ function resetMorphState() {
   camVert = 0;
   cam.x = 0;
   cam.y = 0;
+  dust.length = 0;
 }
 export function createSurface(biome, variant) {
   const feature = BIOME_FEATURE[biome] || 'craters';
@@ -1469,7 +1659,10 @@ export function createSurface(biome, variant) {
   iceAmt = feature === 'ice' ? 1 : 0;
   lavaAmt = feature === 'lava' ? 1 : 0;
   tempAmt = feature === 'temperate' ? 1 : 0;
-  if (variant) applyVariant(variant);
+  if (variant) {
+    applyVariant(variant);
+    surf = surfaceProfile(feature, variant);
+  }
   resetMorphState(); // seed the rover at the landing point (boot state) for this surface
   return {
     biome,
