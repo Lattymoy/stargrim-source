@@ -21,7 +21,7 @@
 // ─────────────────────────────────────────────────────────────
 
 export const TRANSIT_TUNING = {
-  ORBIT_PAD: 1.45, // vessel ring = body visual radius * pad + floor
+  ORBIT_PAD: 1.05, // vessel ring = body visual radius * pad + floor (snug to the sprite edge, just clear of the glow)
   ORBIT_MIN_R: 58, // never parked inside a tiny body's sprite
   ORBIT_ANG_SPEED: 0.05, // rad/s parked drift around the body
   CRUISE_SPEED: 420, // world units/s -> duration = dist / speed, clamped:
