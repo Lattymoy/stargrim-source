@@ -342,6 +342,15 @@ export function buildFigure(P, opt = {}) {
   // lurching off-balance, head whipping around. Both zero by default.
   const run = Math.max(0, Math.min(1, opt.run || 0));
   const frantic = Math.max(0, Math.min(1, opt.frantic || 0));
+  // EXECUTION scene pieces. KNEEL (0..1): down on both knees, hips dropped,
+  // shins folded back. BEG (0..1): arms raised forward/up, pleading. PISTOL
+  // (0..1): one arm extended, aiming a handgun (a small gun is drawn at the
+  // hand). RECOIL (0..1): a transient kick spike the scene feeds on the shot --
+  // the gun jerks up and the shooter rocks back. All zero by default.
+  const kneel = Math.max(0, Math.min(1, opt.kneel || 0));
+  const beg = Math.max(0, Math.min(1, opt.beg || 0));
+  const pistol = Math.max(0, Math.min(1, opt.pistol || 0));
+  const recoil = Math.max(0, Math.min(1, opt.recoil || 0));
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd, dragged, smoosh);
   // WAIST LEAN (radians, signed: + folds the upper body forward at the waist,
@@ -367,6 +376,9 @@ export function buildFigure(P, opt = {}) {
     tinker * 0.24 + // lean over the console to work it
     run * 0.36 + // pitched forward into the sprint
     frantic * (0.16 + Math.sin(idT * 7.3) * 0.34) + // lurching, off-balance
+    pistol * 0.1 - // settles into the aim
+    recoil * 0.22 - // rocks back on the shot
+    beg * 0.12 + // leans back away from the gun, pleading
     (0.08 + Math.sin(idT * 5.5) * 0.2) * str; // strains forward + thrashes
   // a COLLAPSE buckles mid-fall: peaks at the halfway point of a topple and is
   // zero standing and zero flat, so the body crumples through the fall but the
@@ -385,6 +397,7 @@ export function buildFigure(P, opt = {}) {
     Math.sin(idT * 7.0) * 0.3 * str +
     (-0.6 + Math.sin(idT * 6.0) * 0.12) * fix + // crouch + small work bob
     -3.6 * sit + // sit: drop the hips/torso to the ground
+    -2.7 * kneel + // kneel: hips drop so the thigh stands the body up on its knees
     -0.18 * kick + // recoil jolt
     -0.45 * guard -
     0.32 * hit -
@@ -423,7 +436,9 @@ export function buildFigure(P, opt = {}) {
     Math.sin(ph * 2 + 0.7) * 0.13 * mov +
     Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
     0.22 * run + // chin forward into the sprint
-    Math.sin(idT * 8.8) * 0.3 * frantic - // jerky bobbing in panic
+    Math.sin(idT * 8.8) * 0.3 * frantic + // jerky bobbing in panic
+    0.35 * beg - // chin up, pleading up at the aggressor
+    0.22 * pistol - // head down to the sights
     0.85 * fix -
     0.5 * cook -
     0.3 * shoot -
@@ -475,6 +490,18 @@ export function buildFigure(P, opt = {}) {
         footD[0] + (fx - footD[0]) * sit,
         footD[1] + (fy - footD[1]) * sit,
         footD[2] + (fz - footD[2]) * sit,
+      ];
+    }
+    if (kneel > 0) {
+      // knees down on the ground in front, shins flat back -- foot a shin-length
+      // behind the knee, both on the floor; thigh near-vertical from the hip
+      const fx = s * legX,
+        fy = -2.9,
+        fz = z(0.7);
+      footD = [
+        footD[0] + (fx - footD[0]) * kneel,
+        footD[1] + (fy - footD[1]) * kneel,
+        footD[2] + (fz - footD[2]) * kneel,
       ];
     }
     if (dd > 0) {
@@ -625,6 +652,12 @@ export function buildFigure(P, opt = {}) {
       const thetaF = 2.6 + 0.45 * Math.sin(fPh) + 0.2 * Math.sin(fPh * 1.7);
       theta = theta + (thetaF - theta) * frantic;
     }
+    if (beg > 0) {
+      // both hands raised, pleading -- up and forward, trembling slightly
+      const tremor = Math.sin(idT * 13 + s) * 0.06;
+      theta = theta + (1.98 + tremor - theta) * beg;
+    }
+    if (pistol > 0) theta = theta + (1.4 + 0.32 * recoil - theta) * pistol; // level aim; muzzle climbs on the shot
     // FIXING: right arm (s>0) works the tool, left arm braces. Both reach in
     // front; the tool arm pumps with the work cadence.
     const workPh = idT * 6.0;
@@ -740,6 +773,8 @@ export function buildFigure(P, opt = {}) {
     if (hug > 0) hx = hx + (s * 0.85 - hx) * hug; // arms come around the sides
     if (smoosh > 0) hx = hx + (s * 0.5 - hx) * smoosh; // hands tucked close to the body
     if (frantic > 0) hx = hx + (s * (0.7 + Math.sin(idT * 9.5 + s * 1.5) * 0.55) - hx) * frantic; // hands wave just over the head
+    if (beg > 0) hx = hx + (s * 0.5 - hx) * beg; // hands raised in close together
+    if (pistol > 0) hx = hx + (s * 0.12 - hx) * pistol; // both hands to center on the grip
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,
@@ -819,6 +854,16 @@ export function buildFigure(P, opt = {}) {
     // foresight near the muzzle
     const fs = at(handL, 4.0, kick * 1.1 * 0.7);
     seg(fs, [fs[0], fs[1], fs[2] + 0.8], 0.18, 0.22, P.boot, P.boot);
+  }
+
+  // ── HANDGUN (silhouette) -- a short slide forward from the trigger hand and
+  // a grip down. Points +y at the target; the muzzle climbs on the recoil
+  // spike the scene feeds. Drawn through handR so the hands read as gripping it.
+  if (pistol > 0.02 && handR) {
+    const climb = recoil * 1.4;
+    const muzz = [handR[0], handR[1] + 2.5, handR[2] + 0.15 + climb];
+    seg(handR, muzz, 0.34, 0.3, P.boot, P.boot); // slide / barrel
+    seg(handR, [handR[0], handR[1] - 0.35, handR[2] - 1.35], 0.36, 0.4, P.boot, P.boot); // grip down
   }
 
   // ── NECK ── (rides the chest yaw)

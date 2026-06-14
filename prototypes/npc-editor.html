@@ -323,7 +323,15 @@
           name: 'Combat',
           items: [
             ['shoot', 'SHOOT'],
+            ['pistol', 'PISTOL'],
             ['struggle', 'STRUGGLE'],
+          ],
+        },
+        {
+          name: 'React',
+          items: [
+            ['kneel', 'KNEEL'],
+            ['beg', 'BEG'],
           ],
         },
         {
@@ -336,7 +344,7 @@
         },
       ];
       const SCENE_GROUPS = [
-        { name: 'Combat', keys: ['melee'] },
+        { name: 'Combat', keys: ['melee', 'execute'] },
         { name: 'Care', keys: ['drag', 'dragResist'] },
         { name: 'Social', keys: ['greet', 'converse', 'argue', 'embrace'] },
       ];

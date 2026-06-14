@@ -177,6 +177,38 @@ export const INTERACTIONS = {
       ];
     },
   },
+
+  // Execution: the shooter stands over a kneeling, begging victim, fires, and
+  // the body topples. One shot per cycle: beg -> SHOT (recoil spike) -> the
+  // victim slumps from kneeling to dead -> a held beat -> loop.
+  execute: {
+    label: 'EXECUTE',
+    participants: 2,
+    gap: 6.6,
+    frame(t, cfg = {}) {
+      const gap = cfg.gap ?? this.gap;
+      const CYCLE = 6.0;
+      const shotT = 3.0;
+      const tc = t % CYCLE;
+      const recoil = tc >= shotT && tc < shotT + 0.25 ? 1 - (tc - shotT) / 0.25 : 0; // muzzle-flash kick
+      const fall = Math.max(0, Math.min(1, (tc - shotT) / 1.1)); // body topples after the shot
+      return [
+        {
+          role: 'shooter',
+          opts: { pistol: 1, recoil, t },
+          x: gap / 2,
+          heading: -Math.PI / 2, // faces -x, gun on the victim
+        },
+        {
+          role: 'victim',
+          // kneeling + pleading until the shot, then collapses to the ground
+          opts: { kneel: 1 - fall, beg: 1 - fall, dead: fall, t },
+          x: -gap / 2,
+          heading: Math.PI / 2, // faces +x, up at the shooter
+        },
+      ];
+    },
+  },
 };
 
 // Place a participant for a camera orbiting the pair: rotate its ground
