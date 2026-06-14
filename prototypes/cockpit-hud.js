@@ -1,37 +1,37 @@
 /**
  * Cockpit HUD — the player's main bottom bar (present outside surfaces).
  *
- * Shape: Frame B — a raised-center console (center plateau holds the always-on
- * MENU anchor; wings hold the function bays). Buttons: underline-tab style.
- * Palette: amber avionics. Labels render in the live Techno pixel font
- * (src/ui/pixelText.js) so the HUD is consistent with the rest of the UI.
+ * Shape: Frame B — a raised-center console. The center button is the
+ * context-sensitive primary action (LAND when orbiting a planet / WARP when
+ * orbiting a star / MENU otherwise). Wings hold the function bays (underline
+ * tabs). Labels render in the live Techno pixel font (src/ui/pixelText.js).
  *
- * Pure renderer: draws the bar anchored to the bottom of a WxH canvas viewport.
- * Geometry/style come from `cfg` (a per-device profile — see DEFAULT_CFG), so
- * desktop and mobile are independently tunable to parity. The caller draws the
- * scene behind it. No state beyond what's passed in.
+ * Visual: "luminous amber console" — a warm material panel, a glowing lit top
+ * edge with a parallel structural line, a hero center medallion with a soft
+ * glow + bracket frame, lit active states, and amber detail nodes. Everything
+ * amber, layered for depth. The `glow` cfg field tunes the bloom.
  *
- * Tuned in prototypes/cockpit-hud.html. Promote to src/ui/ when wired to the
- * runtime scenes (map / flight / schematic).
+ * Pure renderer: draws the bar anchored to the bottom of a WxH viewport. Per-
+ * device cfg profiles (DEFAULT_CFG) keep desktop/mobile independently tunable.
+ * Tuned in prototypes/cockpit-hud.html; promote to src/ui/ when wired.
  */
 
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
 
-// Amber avionics — locked scheme. Warm console that reads as a cockpit and
-// pops against the cool space view behind it.
 export const PALETTE = {
-  panel: '#17100a',
-  panelEdge: 'rgba(205,150,82,0.55)', // bronze top hairline
-  accent: '#f7b34d', // amber — active state, primary, lit top edge
-  accentSoft: 'rgba(247,179,77,0.95)',
-  accentGlow: 'rgba(247,179,77,0.16)', // primary-bay tint
-  label: 'rgba(245,224,190,0.92)', // warm cream label
-  labelActive: '#fff1d8',
-  divider: 'rgba(190,140,80,0.24)',
+  panelTop: '#1c1409',
+  panelBot: '#0c0904',
+  sheen: 'rgba(255,210,140,0.10)',
+  edge: '#ffc463', // crisp lit top line
+  edgeDim: 'rgba(170,116,52,0.5)', // parallel structural line
+  accent: '#f7b34d', // base amber (bloom, washes)
+  accentBright: '#ffd584', // brightest amber (medallion, active)
+  node: 'rgba(255,206,128,0.95)',
+  divider: 'rgba(150,108,58,0.26)',
+  label: 'rgba(244,222,186,0.78)',
+  labelActive: '#fff4dc',
 };
 
-// Per-device profiles. The tuner edits the active one; both are exported so the
-// runtime can pick by viewport. Fractions are of the viewport width W.
 export const DEFAULT_CFG = {
   desktop: {
     barH: 48,
@@ -42,6 +42,7 @@ export const DEFAULT_CFG = {
     labelScale: 1,
     padX: 0,
     menuScale: 1,
+    glow: 1,
   },
   mobile: {
     barH: 48,
@@ -52,16 +53,13 @@ export const DEFAULT_CFG = {
     labelScale: 1,
     padX: 0,
     menuScale: 0.95,
+    glow: 1,
   },
 };
 
-// Button layout (placeholder set — functions firm up later). Center is the
-// always-on menu anchor; wings carry the rest.
 export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 'LOG'] };
 
-// The center button is the context-sensitive primary action — driven by what
-// the ship is currently orbiting. Falls back to MENU when neither applies
-// (the "stubbed for other functions" state).
+// Center button = context action. Falls back to MENU ("stubbed for other").
 export const CENTER_BY_CONTEXT = {
   orbit_planet: { label: 'LAND', icon: 'land' },
   orbit_star: { label: 'WARP', icon: 'warp' },
@@ -79,30 +77,131 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function topPath(ctx, top) {
+function topPath(ctx, pts) {
   ctx.beginPath();
-  ctx.moveTo(top[0][0], top[0][1]);
-  for (let i = 1; i < top.length; i++) ctx.lineTo(top[i][0], top[i][1]);
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
 }
 
-// Underline-tab bays across [x0,x1]: thin dividers, label centered in the live
-// font, active bay gets the amber underline.
-function drawBays(ctx, cfg, P, state, x0, x1, top, bot, labels) {
+function shiftY(pts, dy) {
+  return pts.map((p) => [p[0], p[1] + dy]);
+}
+
+function strokePoly(ctx, pts, color, w) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = w;
+  topPath(ctx, pts);
+  ctx.stroke();
+}
+
+function node(ctx, x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function corners(ctx, x, y, w, h, len, color, lw) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const L = Math.min(len, w * 0.4, h * 0.45);
+  ctx.beginPath();
+  ctx.moveTo(x, y + L);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + L, y);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + w - L, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + L);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x, y + h - L);
+  ctx.lineTo(x, y + h);
+  ctx.lineTo(x + L, y + h);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + w - L, y + h);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + w, y + h - L);
+  ctx.stroke();
+}
+
+// Warm material panel.
+function fillPanel(ctx, top, W, H, P) {
+  topPath(ctx, top);
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  const minY = Math.min.apply(null, top.map((p) => p[1]));
+  const g = ctx.createLinearGradient(0, minY, 0, H);
+  g.addColorStop(0, P.panelTop);
+  g.addColorStop(1, P.panelBot);
+  ctx.fillStyle = g;
+  ctx.fill();
+}
+
+// Luminous lit top edge: bloom halo + crisp line + dim structural line + sheen.
+function drawEdge(ctx, top, cfg, P, glow) {
+  const bh = cfg.barH;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  strokePoly(ctx, shiftY(top, Math.max(2, Math.round(bh * 0.08))), P.edgeDim, 1);
+  if (glow > 0) {
+    ctx.save();
+    ctx.strokeStyle = P.accent;
+    ctx.globalAlpha = 0.1 * glow;
+    strokePoly(ctx, top, P.accent, Math.max(4, bh * 0.18));
+    ctx.globalAlpha = 0.2 * glow;
+    strokePoly(ctx, top, P.accent, Math.max(2, bh * 0.08));
+    ctx.restore();
+  }
+  strokePoly(ctx, top, P.edge, Math.max(0.5, cfg.accentW));
+  strokePoly(ctx, shiftY(top, Math.max(1.5, bh * 0.05)), P.sheen, 1);
+}
+
+// Corner + shoulder detail nodes.
+function drawAccents(ctx, top, W, P, cfg) {
+  const r = Math.max(1.2, cfg.barH * 0.04);
+  const wingTop = top[0][1];
+  node(ctx, 1.5, wingTop, r, P.node);
+  node(ctx, W - 1.5, wingTop, r, P.node);
+  node(ctx, top[2][0], top[2][1], r, P.node);
+  node(ctx, top[3][0], top[3][1], r, P.node);
+}
+
+// Wing bays: underline tabs with a lit active state.
+function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow) {
   const n = labels.length;
   const w = (x1 - x0) / n;
-  const midY = (top + bot) / 2;
+  const labTop = wingTop + Math.max(5, Math.round(cfg.barH * 0.16));
+  const midY = (labTop + bot) / 2;
+  const cap = GLYPH_H * cfg.labelScale;
   for (let i = 0; i < n; i++) {
+    const bx0 = x0 + w * i;
     const cx = x0 + w * (i + 0.5);
-    if (i > 0) {
-      ctx.strokeStyle = P.divider;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(Math.round(x0 + w * i) + 0.5, top + 2);
-      ctx.lineTo(Math.round(x0 + w * i) + 0.5, bot - 2);
-      ctx.stroke();
-    }
     const active = state.active === labels[i];
-    const cap = GLYPH_H * cfg.labelScale;
+    if (active) {
+      const g = ctx.createLinearGradient(0, labTop, 0, bot);
+      g.addColorStop(0, 'rgba(247,179,77,0)');
+      g.addColorStop(1, 'rgba(247,179,77,' + (0.2 * Math.max(0.4, glow)).toFixed(3) + ')');
+      ctx.fillStyle = g;
+      ctx.fillRect(bx0 + 1, labTop, w - 2, bot - labTop);
+    }
+    if (i > 0) {
+      strokePoly(
+        ctx,
+        [
+          [Math.round(bx0) + 0.5, wingTop + 3],
+          [Math.round(bx0) + 0.5, bot - 3],
+        ],
+        P.divider,
+        1,
+      );
+      node(ctx, Math.round(bx0) + 0.5, wingTop, Math.max(1.1, cfg.barH * 0.032), P.node);
+    }
     drawText(ctx, labels[i], Math.round(cx), Math.round(midY - cap / 2), {
       scale: cfg.labelScale,
       color: active ? P.labelActive : P.label,
@@ -111,17 +210,29 @@ function drawBays(ctx, cfg, P, state, x0, x1, top, bot, labels) {
       tracking: 1,
     });
     if (active) {
-      ctx.strokeStyle = P.accent;
-      ctx.lineWidth = 2;
+      const uy = bot - 2;
+      const hw = w * 0.28;
+      if (glow > 0) {
+        ctx.save();
+        ctx.strokeStyle = P.accent;
+        ctx.globalAlpha = 0.5 * glow;
+        ctx.lineWidth = Math.max(2, cfg.barH * 0.08);
+        ctx.beginPath();
+        ctx.moveTo(cx - hw, uy);
+        ctx.lineTo(cx + hw, uy);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.strokeStyle = P.accentBright;
+      ctx.lineWidth = Math.max(1, cfg.barH * 0.03);
       ctx.beginPath();
-      ctx.moveTo(cx - w * 0.3, bot - 2);
-      ctx.lineTo(cx + w * 0.3, bot - 2);
+      ctx.moveTo(cx - hw, uy);
+      ctx.lineTo(cx + hw, uy);
       ctx.stroke();
     }
   }
 }
 
-// Context icon for the center button, drawn within an iconW x cap box.
 function drawCenterIcon(ctx, type, gx, iy, w, cap, color, bar) {
   ctx.fillStyle = color;
   ctx.strokeStyle = color;
@@ -150,15 +261,12 @@ function drawCenterIcon(ctx, type, gx, iy, w, cap, color, bar) {
   }
 }
 
-// Center primary: the context-sensitive action — amber-tinted bay + an icon and
-// label (LAND / WARP / MENU). menuScale scales the whole button (box + icon +
-// label) as one unit about the bar's bottom edge — independent of the frame
-// silhouette and the wing bays.
-function drawCenter(ctx, cfg, P, state, x0, x1, top, bot, label, iconType) {
-  const w = x1 - x0;
-  const midY = (top + bot) / 2;
+// Hero center medallion — glow + bracket frame + icon/label. menuScale scales
+// the whole unit about the bar bottom, independent of frame and wings.
+function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow) {
   const ms = cfg.menuScale != null ? cfg.menuScale : 1;
   const cxm = (x0 + x1) / 2;
+  const padTop = Math.max(5, Math.round(cfg.barH * 0.16));
 
   ctx.save();
   ctx.translate(cxm, bot);
@@ -166,31 +274,37 @@ function drawCenter(ctx, cfg, P, state, x0, x1, top, bot, label, iconType) {
   ctx.translate(-cxm, -bot);
 
   const bx = x0 + 3;
-  const by = top;
-  const bw = w - 6;
-  const bh = bot - top;
-  rr(ctx, bx, by, bw, bh, 4);
-  ctx.fillStyle = P.accentGlow;
+  const by = centerTop + padTop;
+  const bw = x1 - x0 - 6;
+  const bhh = bot - by;
+  const midY = by + bhh / 2;
+
+  if (glow > 0) {
+    const rg = ctx.createRadialGradient(cxm, midY, 1, cxm, midY, bw * 0.72);
+    rg.addColorStop(0, 'rgba(247,179,77,' + (0.24 * glow).toFixed(3) + ')');
+    rg.addColorStop(1, 'rgba(247,179,77,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(bx - bw * 0.35, by - padTop, bw * 1.7, bhh + padTop * 2);
+  }
+
+  ctx.fillStyle = 'rgba(247,179,77,0.1)';
+  rr(ctx, bx, by, bw, bhh, 4);
   ctx.fill();
-  rr(ctx, bx, by, bw, bh, 4);
-  ctx.strokeStyle = P.accentSoft;
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  corners(ctx, bx, by, bw, bhh, Math.max(4, cfg.barH * 0.2), P.accentBright, Math.max(1, cfg.accentW));
+  node(ctx, cxm, by - Math.max(3, cfg.barH * 0.1), Math.max(1, cfg.barH * 0.03), P.node);
 
   const iconW = 5 * cfg.labelScale;
   const gap = 4 * cfg.labelScale;
-  const m = measureText(label, { scale: cfg.labelScale, tracking: 1 });
+  const m = measureText(center.label, { scale: cfg.labelScale, tracking: 1 });
   const groupW = iconW + gap + m.w;
-  const gx = Math.round((x0 + x1) / 2 - groupW / 2);
+  const gx = Math.round(cxm - groupW / 2);
   const cap = GLYPH_H * cfg.labelScale;
-
   const iy = Math.round(midY - cap / 2);
   const bar = Math.max(1, Math.round(cfg.labelScale * 0.9));
-  drawCenterIcon(ctx, iconType, gx, iy, iconW, cap, P.accent, bar);
-
-  drawText(ctx, label, gx + iconW + gap, iy, {
+  drawCenterIcon(ctx, center.icon, gx, iy, iconW, cap, P.accentBright, bar);
+  drawText(ctx, center.label, gx + iconW + gap, iy, {
     scale: cfg.labelScale,
-    color: P.accent,
+    color: P.accentBright,
     align: 'left',
     baseline: 'top',
     tracking: 1,
@@ -202,10 +316,11 @@ function drawCenter(ctx, cfg, P, state, x0, x1, top, bot, label, iconType) {
 /**
  * Draw the cockpit HUD anchored to the bottom of a WxH viewport.
  * @param {object} cfg  one device profile from DEFAULT_CFG (or a tuned clone)
- * @param {object} state  { active: <label string> }
+ * @param {object} state  { active: <label>, context: 'orbit_planet'|'orbit_star'|'other' }
  */
 export function renderCockpitHud(ctx, W, H, cfg, state) {
   const P = PALETTE;
+  const glow = cfg.glow != null ? cfg.glow : 1;
   const wingTopY = Math.round(H - cfg.barH);
   const centerTopY = Math.round(wingTopY - cfg.centerRise);
   const cw = W * cfg.centerWidthFrac;
@@ -223,30 +338,14 @@ export function renderCockpitHud(ctx, W, H, cfg, state) {
     [rWingStart, wingTopY],
     [W, wingTopY],
   ];
-
-  topPath(ctx, top);
-  ctx.lineTo(W, H);
-  ctx.lineTo(0, H);
-  ctx.closePath();
-  ctx.fillStyle = P.panel;
-  ctx.fill();
-
-  ctx.lineJoin = 'round';
-  topPath(ctx, top);
-  ctx.strokeStyle = P.panelEdge;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  if (cfg.accentW > 0) {
-    topPath(ctx, top);
-    ctx.strokeStyle = P.accentSoft;
-    ctx.lineWidth = cfg.accentW;
-    ctx.stroke();
-  }
-
   const bot = H - 6;
-  drawBays(ctx, cfg, P, state, cfg.padX, lWingEnd, wingTopY + 8, bot, LAYOUT.left);
-  drawBays(ctx, cfg, P, state, rWingStart, W - cfg.padX, wingTopY + 8, bot, LAYOUT.right);
+
+  fillPanel(ctx, top, W, H, P);
+  drawEdge(ctx, top, cfg, P, glow);
+  drawAccents(ctx, top, W, P, cfg);
+  drawWing(ctx, cfg, P, state, cfg.padX, lWingEnd, wingTopY, bot, LAYOUT.left, glow);
+  drawWing(ctx, cfg, P, state, rWingStart, W - cfg.padX, wingTopY, bot, LAYOUT.right, glow);
+
   const ctxKey = state.context && CENTER_BY_CONTEXT[state.context] ? state.context : 'other';
-  const center = CENTER_BY_CONTEXT[ctxKey];
-  drawCenter(ctx, cfg, P, state, cStart, cEnd, centerTopY + 8, bot, center.label, center.icon);
+  drawCenter(ctx, cfg, P, cStart, cEnd, centerTopY, bot, CENTER_BY_CONTEXT[ctxKey], glow);
 }
