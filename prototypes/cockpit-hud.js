@@ -45,7 +45,7 @@ export const DEFAULT_CFG = {
     glow: 1.6,
   },
   mobile: {
-    barH: 38,
+    barH: 28,
     centerRise: 4,
     centerWidthFrac: 0.24,
     rampFrac: 0.04,
