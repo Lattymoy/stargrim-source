@@ -53,6 +53,40 @@ const SCALE_KEY = {
   temperate: 'temperate',
 };
 
+// Draw-radius clamp (nav-map legibility). A body's true sqrt-compressed
+// worldRadius spans too wide a range for a readable top-down map: planets run
+// ~22 (scorched) → ~100 (gas giant) world units, and the gas giant ends up
+// ~4× a rocky world and big enough to overlap the star at the inner orbit.
+// These bands remap each CATEGORY's real radius into a tight, ordered range
+// (so a gas giant still reads biggest, a moon smaller than planets, a station
+// smallest) WITHOUT touching scale.js — the true scale stays intact for the
+// sim/flight view; this is display-only. lo/hi are the measured real-radius
+// bounds per category; min/max the clamped output (world units, before the
+// scene's size tuner multiplies). Stars use a log remap (their real range is
+// vast) capped so no star can swallow its planets.
+const DRAW_CLAMP = {
+  planet: { lo: 22.4, hi: 100.4, min: 13, max: 30 }, // scorched..gas giant
+  moon: { lo: 15.6, hi: 15.6, min: 9, max: 9 }, // single moon class → fixed, < planets
+  station: { lo: 0.4, hi: 0.4, min: 6, max: 6 }, // fixed, smallest
+  starMin: 70,
+  starMax: 240,
+  starLo: 34.7,
+  starHi: 2238.6, // white dwarf .. red giant (real radius bounds)
+};
+function clampBand(r, b) {
+  if (b.hi === b.lo) return b.min;
+  const t = Math.max(0, Math.min(1, (r - b.lo) / (b.hi - b.lo)));
+  return b.min + t * (b.max - b.min);
+}
+function clampStarRadius(r) {
+  const lt =
+    (Math.log(r) - Math.log(DRAW_CLAMP.starLo)) /
+    (Math.log(DRAW_CLAMP.starHi) - Math.log(DRAW_CLAMP.starLo));
+  return (
+    DRAW_CLAMP.starMin + Math.max(0, Math.min(1, lt)) * (DRAW_CLAMP.starMax - DRAW_CLAMP.starMin)
+  );
+}
+
 // Camera framing + the SLIGHT manual band (Mac: "zoom in/out and rotate the
 // view ... only ... slightly"). zoom 1 == fit the whole system to the view.
 const CAM = {
@@ -249,8 +283,13 @@ export class VesselScene extends Scene {
 
   _bodyWorldRadius(obj) {
     const entry = this._bodyScaleEntry(obj);
-    let r = entry ? worldRadius(entry) : obj.size || 4;
-    if (obj.type === 'station') r = Math.max(r, 8);
+    const raw = entry ? worldRadius(entry) : obj.size || 4;
+    // clamp the raw (true-scale) radius into a legible nav-map band per category
+    let r;
+    if (obj.type === 'star') r = clampStarRadius(raw);
+    else if (obj.type === 'moon') r = clampBand(raw, DRAW_CLAMP.moon);
+    else if (obj.type === 'station') r = clampBand(raw, DRAW_CLAMP.station);
+    else r = clampBand(raw, DRAW_CLAMP.planet); // planets
     // separate tuners: the star scales independently of the planetoids
     const mul = obj.type === 'star' ? this._starMul || 1 : this._sizeMul || 1;
     return r * mul;
@@ -336,8 +375,8 @@ export class VesselScene extends Scene {
       this._strokeOrbit(ctx, this._sys.center.x, this._sys.center.y, p.orbitRadius);
     }
     // moon orbit rings — around each planet's CURRENT position (the moon orbits
-    // the planet, not the star), a touch fainter as a sub-orbit.
-    ctx.strokeStyle = 'rgba(120,150,190,0.09)';
+    // the planet, not the star). Visible but a touch fainter than planet rings.
+    ctx.strokeStyle = 'rgba(120,150,190,0.18)';
     for (const p of this._sys.planets) {
       if (!p.moon) continue;
       const pos = (this._objs || []).find((o) => o.id === p.id);
