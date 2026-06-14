@@ -98,7 +98,7 @@ const CAM = {
   ZOOM_OUT_TO_MAP: 0.2, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy (well below START_ZOOM, so there's room to zoom out first)
   START_ZOOM: 0.45, // initial zoom as a ratio of the fixed base — opens well out (sizes unaffected; BASE_ZOOM unchanged); stays above ZOOM_OUT_TO_MAP
   BASE_ZOOM: 0.09, // FIXED world→screen scale (see _fitZoom) — the sliders scale on screen relative to this
-  MAX_OUTER: 3200, // cap on the outer-orbit world radius (see _buildSystem) — the largest seeds scale down to this so no system blows past the rest
+  MAX_OUTER: 3800, // cap on the outer-orbit world radius (see _buildSystem) — only the genuine largest seeds clamp; smaller systems untouched
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
