@@ -27,6 +27,7 @@ import {
   roverRotate,
   ROVER,
 } from '../morph/rover.js';
+import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 
 // biome -> active terrain feature (the surface-view PLANETS mapping)
 const BIOME_FEATURE = {
@@ -529,14 +530,27 @@ let camZ = 0; // eased to the rover's ground height by updateMorph
 let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
 let camBob = 0, // landing-bob spring (kicked by touchdown impact in updateMorph)
   camBobV = 0;
-const camShX = 0; // horizontal shake (combat/footstep; 0 for the grounded rover)
+let camShX = 0; // horizontal shake: 0 in traversal; combat footstep/strike shake + kick drive it
 let nowT = 0; // animation phase (lava crust / foam drift); set per frame
 let ZV = 1.25; // vertical projection scale; eased per form (rover 1.25 / walker 1.45, proto 2502-2509)
 let HORIZON = 0;
 const TILT_EXPLORE = 0.92; // the traversal viewing angle
-const camTilt = TILT_EXPLORE;
-const T_CT = Math.cos(camTilt), // terrain tilt (from camTilt)
-  T_HS = 1.25; // elevation -> screen px (relief strength)
+const TILT_COMBAT = 1.14; // steeper: a sealed fight is framed from higher up (proto 1156)
+let camTilt = TILT_EXPLORE; // eases toward TILT_COMBAT while an arena is sealed
+let T_CT = Math.cos(camTilt), // terrain tilt (from camTilt; re-derived per frame under combat)
+  T_HS = 1.25; // elevation -> screen px (relief; compresses a touch at the steeper combat angle)
+// ── combat substrate (the encounter wiring lands over combatCore + encounterZones across the
+//    coming slices). For now: the camera-frame + impact-freeze foundation. ──
+let arena = null; // the live sealed arena { x, y, radius, key, sealT } while a fight is on
+let combatCamW = 0; // 0 traversal .. 1 combat: eases the steeper tilt + push-in + relief squeeze
+let hitstopT = 0; // impact freeze: world time crawls to ~8% while > 0 (a finisher/coup lands)
+let dtReal = 0; // real frame dt (never crawls) — decays the timer, the shake, and muzzle work
+let camShakeAmp = 0; // footstep/seal shake amplitude; decays fast, resampled per frame
+let camKickX = 0, // directional strike punch ALONG the cut (springs back); rides dtReal
+  camKickY = 0;
+const SEED = 1; // zone-placement seed (surfaceWorld's terrain is deterministic; fixed for now)
+const ZONE_CELL = 320; // world units per zone cell (proto 484)
+const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fight sealed at a time
 // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
 const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
 const SUN = {
@@ -1916,6 +1930,35 @@ function renderMorph() {
       if (jetTrail.length > 110) jetTrail.shift();
     }
   }
+  // ── arena wall: a world-anchored energy ring around the sealed arena — a projected ellipse
+  //    (the tilt squashes y) with a pulsing double line + a faint containment fill, so the
+  //    boundary reads solid. Snaps in over ~0.4s on seal. (proto 4860-4886) ──
+  if (arena) {
+    const pulse = 0.6 + 0.4 * Math.sin(nowT / 120);
+    const seal = Math.min(1, arena.sealT / 0.4); // snap-in on seal
+    const rx = arena.radius * ZV * seal;
+    const ry = arena.radius * ZV * T_CT * seal;
+    const cxp = projX(arena.x);
+    const cyp = projY(arena.y, elevAt(arena.x, arena.y));
+    gctx.save();
+    gctx.globalCompositeOperation = 'lighter';
+    gctx.strokeStyle = `rgba(120,232,243,${(0.5 * pulse).toFixed(2)})`;
+    gctx.lineWidth = 3;
+    gctx.beginPath();
+    gctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
+    gctx.stroke();
+    gctx.strokeStyle = `rgba(180,250,255,${(0.3 * pulse).toFixed(2)})`;
+    gctx.lineWidth = 1.5;
+    gctx.beginPath();
+    gctx.ellipse(cxp, cyp, rx * 0.97, ry * 0.97, 0, 0, 6.283);
+    gctx.stroke();
+    gctx.globalAlpha = 0.06 * pulse; // faint containment fill
+    gctx.fillStyle = '#7de8f3';
+    gctx.beginPath();
+    gctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
+    gctx.fill();
+    gctx.restore();
+  }
 }
 
 // ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
@@ -1923,6 +1966,11 @@ function renderMorph() {
 //    mech/ship/walker morphs are later slices.
 function updateMorph(dt, joy) {
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
+  // HITSTOP: while the timer runs, WORLD time crawls to ~8% — a landed finisher/coup hangs the
+  // frame for weight. Real time still decays the timer, the shake, and the kicks (proto 2067-2069).
+  dtReal = dt;
+  if (hitstopT > 0) hitstopT -= dtReal;
+  dt = hitstopT > 0 ? dtReal * 0.08 : dtReal;
   const jx = (joy && joy.x) || 0,
     jy = (joy && joy.y) || 0;
   // ── transformation: ease the morph toward the target form; sparks at the seams, a burst at
@@ -2025,9 +2073,6 @@ function updateMorph(dt, joy) {
   const ACCEL = shipLock ? 430 : walker ? 460 : 280,
     MAX = shipLock ? 235 : walker ? 54 : 150,
     FRIC = shipLock ? 1.4 : walker ? 7.0 : 2.6;
-  // per-form zoom: ship 1.0 / walker 1.45 / buggy 1.25, eased (a lens move, proto 2502-2509)
-  const zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25;
-  ZV += (zTgtV - ZV) * Math.min(1, dt * 2.5);
   // liquid contact: lava (grounded only) + deep water drag the rover and cut its grip
   //    (proto 2175-2201). lavaUnder samples the molten field + river-lava at the rover;
   //    grounded-only so an airborne rover crossing a bed is unaffected.
@@ -2312,9 +2357,51 @@ function updateMorph(dt, joy) {
   // camera bob spring back to rest (kicked by the touchdown impact above; proto 2499-2500)
   camBobV += (-camBob * 55 - camBobV * 8) * dt;
   camBob += camBobV * dt;
-  // faint speed rumble on the camera vertical (proto 2521-2522; combat kick deferred)
+  // ── ENCOUNTERS: only the grounded WALKER form fights (not the rover, not in flight). Driving
+  //    the walker into an idle zone seals it into an arena (one fight at a time); walkable rejects
+  //    water + cliff faces so a zone never centers off-map. The wave spawn + HP land with the next
+  //    slice — here the arena seals, the camera reframes, and the wall contains you. (proto 2722-2742) ──
+  const canFight = buggy.form === 1 && buggy.morph > 0.9 && buggy.morphS < 0.1 && !buggy.air;
+  if (canFight && !arena) {
+    const walkable = (x, y) => {
+      const z = elevAt(x, y);
+      if (tempAmt > 0 && z < WATER_LVL + 2) return false;
+      const gx = elevAt(x + 6, y) - elevAt(x - 6, y);
+      const gy = elevAt(x, y + 6) - elevAt(x, y - 6);
+      return Math.hypot(gx, gy) < 10;
+    };
+    const near = zonesNear(buggy.x, buggy.y, ZONE_CELL, SEED, walkable, 1);
+    const sealed = zoneRt.tryEnter(buggy.x, buggy.y, near);
+    if (sealed) {
+      arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
+      camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
+    }
+  }
+  if (arena) {
+    arena.sealT += dt; // advance the seal-ring snap-in
+    // the HARD WALL: keep the player inside the sealed arena (proto 3448)
+    const cf = confineToArena(buggy.x, buggy.y, arena.x, arena.y, arena.radius, 2.5);
+    buggy.x = cf.x;
+    buggy.y = cf.y;
+  }
+  // ── camera frame: per-form zoom + the combat tilt / push-in / relief-squeeze (eased on
+  //    combatCamW, no cut — they release the instant the arena lifts), plus the footstep/seal
+  //    shake and the directional strike kick (rides dtReal so it springs back through the
+  //    hitstop freeze). At arena=null this reduces EXACTLY to the traversal camera. (proto 2506-2522) ──
+  const combatCam = arena ? 1 : 0;
+  combatCamW += (combatCam - combatCamW) * Math.min(1, dt * 3.2);
+  let zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25; // per-form lens (proto 2502-2509)
+  zTgtV *= 1 + 0.12 * combatCamW; // a gentle combat push-in (the bigger arena stays roomy)
+  ZV += (zTgtV - ZV) * Math.min(1, dt * 2.5);
+  camTilt += ((arena ? TILT_COMBAT : TILT_EXPLORE) - camTilt) * Math.min(1, dt * 3.2);
+  T_CT = Math.cos(camTilt);
+  T_HS = 1.25 - 0.18 * combatCamW; // relief compresses a touch at the steeper combat angle
+  camShakeAmp *= Math.exp(-dt * 9); // footstep/seal shake amplitude decays fast
+  camKickX *= Math.exp(-dtReal * 11); // directional strike punch springs back (through hitstop)
+  camKickY *= Math.exp(-dtReal * 11);
+  camShX = (Math.random() - 0.5) * 2 * camShakeAmp + camKickX;
   const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(nowT * 0.05);
-  camVert = camBob + rumble;
+  camVert = camBob + rumble + camKickY;
   // brake signal, then commit prevSpeed after dSp + brake have read it (proto 2523-2525)
   buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
   buggy.prevSpeed = speed;
@@ -2560,6 +2647,19 @@ function resetMorphState() {
   jetTrail.length = 0;
   tracks.length = 0;
   buggy.wasAir = false;
+  // combat resets to traversal each landing (surfaceWorld regenerates the surface per entry):
+  // drop any sealed arena, re-arm the zones, and snap the combat camera back to the explore frame.
+  arena = null;
+  zoneRt.states.clear();
+  zoneRt.active = null;
+  hitstopT = 0;
+  combatCamW = 0;
+  camShakeAmp = 0;
+  camKickX = 0;
+  camKickY = 0;
+  camTilt = TILT_EXPLORE;
+  T_CT = Math.cos(TILT_EXPLORE);
+  T_HS = 1.25;
   buggy.rippleT = 0;
 }
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
