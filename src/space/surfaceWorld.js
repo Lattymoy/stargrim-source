@@ -1270,6 +1270,7 @@ function surfaceProfile(feature, v) {
 }
 let surf = null; // active surface FX palette (set in createSurface)
 const dust = []; // kicked-up debris particles
+const ripples = []; // expanding surface rings where the rover disturbs water/lava (proto 1138)
 const beamReach = 30; // headlight throw distance (read by the dust headlight glow)
 const HOCC = 4; // height a rim must exceed the element's base by, to occlude (world units)
 function occluded(sx, sy, relY, baseH) {
@@ -1284,6 +1285,29 @@ function renderMorph() {
   const chhB = Math.cos(buggy.heading),
     shhB = Math.sin(buggy.heading);
   const hlOnB = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
+  // wake rings on the liquid surface, drawn under the dust + rover (proto 3591-3613)
+  for (const rp of ripples) {
+    const k = rp.age / rp.life;
+    if (k >= 1) continue;
+    const sZ = rp.lava ? elevAt(rp.x, rp.y) : WATER_LVL;
+    const cx = Math.round(projX(rp.x)),
+      cy = Math.round(projY(rp.y, sZ));
+    if (occluded(cx, cy, rp.y - cam.y, sZ)) continue;
+    const rad = 4 + k * (rp.lava ? 15 : 22);
+    gctx.globalAlpha = (1 - k) * (rp.lava ? 0.5 : 0.45);
+    if (rp.lava) {
+      gctx.globalCompositeOperation = 'lighter';
+      gctx.strokeStyle = 'rgb(255,150,60)';
+    } else {
+      gctx.strokeStyle = `rgb(${W_FOAM[0]},${W_FOAM[1]},${W_FOAM[2]})`;
+    }
+    gctx.lineWidth = 1;
+    gctx.beginPath();
+    gctx.ellipse(cx, cy, rad, Math.max(1, rad * T_CT), 0, 0, 6.283);
+    gctx.stroke();
+    gctx.globalCompositeOperation = 'source-over';
+  }
+  gctx.globalAlpha = 1;
   for (const pd of dust) {
     const k = 1 - pd.age / pd.life;
     if (k <= 0) continue;
@@ -1713,6 +1737,57 @@ function updateMorph(dt, joy) {
     }
     if (dust.length > 170) dust.splice(0, dust.length - 170);
   }
+  // ── liquid interaction: spray/splatter thrown up + wake rings spreading out (proto 2645-2694) ──
+  // driving through water throws white spray off the bow and sides; lava throws glowing
+  // splatter. Both also push expanding rings across the surface so the rover visibly
+  // disturbs the liquid it moves through.
+  if (!buggy.air && (waterContact || lavaContact) && speed > 12) {
+    const chh = Math.cos(buggy.heading),
+      shh = Math.sin(buggy.heading);
+    const isLava = lavaContact;
+    if (Math.random() < (speed / 120) * (isLava ? 0.6 : 0.9)) {
+      const n = 1 + ((Math.random() * 2) | 0);
+      for (let q = 0; q < n; q++) {
+        const side = Math.random() < 0.5 ? 1 : -1;
+        const fwd = 3 + Math.random() * 7; // thrown from around the bow
+        const lat = ROVER.TY * side * (0.4 + Math.random() * 0.8);
+        dust.push({
+          x: buggy.x + chh * fwd - shh * lat,
+          y: buggy.y + shh * fwd + chh * lat,
+          z: 0.5,
+          vx: side * shh * 42 + chh * speed * 0.1 + (Math.random() - 0.5) * 22,
+          vy: -side * chh * 42 + shh * speed * 0.1 + (Math.random() - 0.5) * 22,
+          vz: isLava ? 14 + Math.random() * 20 : 24 + Math.random() * 28,
+          life: isLava ? 0.7 + Math.random() * 0.6 : 0.4 + Math.random() * 0.4,
+          age: 0,
+          r: 1 + (Math.random() < 0.4 ? 1 : 0),
+          col: isLava ? surf.emberCol : W_FOAM,
+          ember: isLava,
+          glint: !isLava && Math.random() < 0.5, // foam droplets sparkle
+          water: !isLava, // render at the water surface, not the seabed below
+          seed: Math.random() * 6.28,
+        });
+      }
+      if (dust.length > 230) dust.splice(0, dust.length - 230);
+    }
+    buggy.rippleT = (buggy.rippleT || 0) + dt;
+    const interval = 0.13 - Math.min(0.07, speed / 2200);
+    if (buggy.rippleT > interval) {
+      buggy.rippleT = 0;
+      ripples.push({
+        x: buggy.x - chh * 4,
+        y: buggy.y - shh * 4,
+        age: 0,
+        life: isLava ? 1.1 : 0.85,
+        lava: isLava,
+      });
+      if (ripples.length > 64) ripples.shift();
+    }
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    ripples[i].age += dt;
+    if (ripples[i].age >= ripples[i].life) ripples.splice(i, 1);
+  }
   for (const p of dust) {
     p.age += dt;
     p.x += p.vx * dt;
@@ -1770,6 +1845,8 @@ function resetMorphState() {
   cam.x = 0;
   cam.y = 0;
   dust.length = 0;
+  ripples.length = 0;
+  buggy.rippleT = 0;
 }
 export function createSurface(biome, variant) {
   const feature = BIOME_FEATURE[biome] || 'craters';
