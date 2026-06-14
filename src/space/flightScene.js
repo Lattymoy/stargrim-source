@@ -1749,7 +1749,7 @@ export class FlightScene extends Scene {
             headingRad:
               orbiting && starboardLockHeading != null
                 ? -shipHeading + starboardLockHeading + orbitHeading + viewYaw
-                : -shipHeading + orbitHeading + Math.PI,
+                : -shipHeading + orbitHeading + viewYaw + Math.PI,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
@@ -2540,11 +2540,7 @@ export class FlightScene extends Scene {
         shipHeading: +shipHeading.toFixed(3),
         orbitHeading: +orbitHeading.toFixed(3),
         viewYaw: +viewYaw.toFixed(3),
-        drawn: +(
-          orbiting && starboardLockHeading != null
-            ? -shipHeading + starboardLockHeading + orbitHeading + viewYaw
-            : -shipHeading + orbitHeading + Math.PI
-        ).toFixed(3),
+        drawn: +(-shipHeading + orbitHeading + viewYaw).toFixed(3),
       }),
       // STARBOARD-LOCK measurement: body's on-screen bearing B, the orbitHeading
       // that puts the starboard flank (+X) on it, and the RESIDUAL between where
