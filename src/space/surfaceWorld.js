@@ -1195,6 +1195,7 @@ const buggy = {
   form: 0, // 0 = rover, 1 = walker (target the morph eases toward)
   morph: 0, // eased 0..1 toward form (the transformation; staged inside buildWalker)
   walkPh: 0, // walk-cycle phase, advances with distance travelled
+  wasAir: false, // true while airborne / just morphed — breaks the tire ribbon at that seam (proto 440)
   airAnim: 0, // eased airborne weight for the bot's jump pose
   rollBoost: false, // bot -> vehicle dive: hit the ground rolling (kinetic morph)
   boostHeat: 0, // sole/gauntlet afterglow: 1 while firing, decays after cutoff
@@ -1300,6 +1301,7 @@ let surf = null; // active surface FX palette (set in createSurface)
 const dust = []; // kicked-up debris particles
 const ripples = []; // expanding surface rings where the rover disturbs water/lava (proto 1138)
 const jetTrail = []; // ship: world-anchored luminous ribbon written by the bell under thrust (proto)
+const tracks = []; // ground tracks: rover tire ribbons + walker footprints, age-faded (proto 1135)
 const beamReach = 30; // headlight throw distance (read by the dust headlight glow)
 const HOCC = 4; // height a rim must exceed the element's base by, to occlude (world units)
 function occluded(sx, sy, relY, baseH) {
@@ -1314,6 +1316,97 @@ function renderMorph() {
   const chhB = Math.cos(buggy.heading),
     shhB = Math.sin(buggy.heading);
   const hlOnB = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
+  // ── ground tracks: the rover's two tire gauge ribbons + perpendicular tread ticks, and the
+  //    walker's heel-toe footprints — all per-biome coloured (trackCol/treadCol), age-faded
+  //    (fresh 22s, then erode over 20s) and occlusion-culled. Drawn first, under the wake rings,
+  //    dust, and sprite. brk nodes break the ribbon at jump/morph seams (proto 3500-3589). ──
+  {
+    const TY = ROVER.TY,
+      HW = 1.35;
+    gctx.lineCap = 'round';
+    gctx.lineJoin = 'round';
+    const visible = (x, y) => Math.abs(x - cam.x) < BW * 0.75 && Math.abs(y - cam.y) < BH * 1.05;
+    // tire ribbons — per segment so very old tracks erode out
+    gctx.lineWidth = 2.6;
+    const trkRGB = `rgb(${surf.trackCol[0]},${surf.trackCol[1]},${surf.trackCol[2]})`;
+    gctx.strokeStyle = trkRGB;
+    for (const side of [1, -1]) {
+      let prev = null;
+      for (let i = 0; i < tracks.length; i++) {
+        const tk = tracks[i];
+        if (tk.brk || tk.fp || !visible(tk.x, tk.y)) {
+          prev = null;
+          continue;
+        }
+        const px = -Math.sin(tk.h),
+          py = Math.cos(tk.h);
+        const gx = tk.x + px * TY * side,
+          gy = tk.y + py * TY * side;
+        const eh = elevAt(gx, gy);
+        const sx = projX(gx),
+          sy = projY(gy, eh);
+        if (occluded(sx, sy, gy - cam.y, eh)) {
+          prev = null;
+          continue;
+        }
+        if (prev) {
+          const age = nowT - (tk.t || 0);
+          const f = age < 22000 ? 1 : Math.max(0, 1 - (age - 22000) / 20000);
+          if (f > 0.03) {
+            gctx.globalAlpha = surf.trackAlpha * f;
+            gctx.beginPath();
+            gctx.moveTo(prev[0], prev[1]);
+            gctx.lineTo(sx, sy);
+            gctx.stroke();
+          }
+        }
+        prev = [sx, sy];
+      }
+    }
+    gctx.globalAlpha = 1;
+    // walker footprints: small heel-toe dabs where each stride landed
+    gctx.fillStyle = trkRGB;
+    for (let i = 0; i < tracks.length; i++) {
+      const tk = tracks[i];
+      if (!tk.fp || !visible(tk.x, tk.y)) continue;
+      const eh = elevAt(tk.x, tk.y);
+      const sx = projX(tk.x),
+        sy = projY(tk.y, eh);
+      if (occluded(sx, sy, tk.y - cam.y, eh)) continue;
+      const age = nowT - (tk.t || 0);
+      const f = age < 22000 ? 1 : Math.max(0, 1 - (age - 22000) / 20000);
+      if (f <= 0.03) continue;
+      gctx.globalAlpha = surf.trackAlpha * f;
+      const px = Math.cos(tk.h) * 1.6,
+        py = Math.sin(tk.h) * 1.0;
+      gctx.fillRect(sx - 1, sy - 1, 2, 2); // heel
+      gctx.fillRect(sx + px - 1, sy + py * T_CT - 1, 2, 1); // toe
+    }
+    gctx.globalAlpha = 1;
+    // tread ticks (perpendicular grooves across each tire)
+    gctx.lineWidth = 1;
+    gctx.strokeStyle = `rgba(${surf.treadCol[0]},${surf.treadCol[1]},${surf.treadCol[2]},${surf.treadAlpha})`;
+    gctx.beginPath();
+    for (let i = 0; i < tracks.length; i += 2) {
+      const t = tracks[i];
+      if (t.brk || t.fp || !visible(t.x, t.y)) continue;
+      const teh = elevAt(t.x, t.y);
+      if (occluded(projX(t.x), projY(t.y, teh), t.y - cam.y, teh)) continue;
+      const px = -Math.sin(t.h),
+        py = Math.cos(t.h);
+      for (const side of [1, -1]) {
+        const gx = t.x + px * TY * side,
+          gy = t.y + py * TY * side;
+        const ax = gx + px * HW,
+          ay = gy + py * HW;
+        const bx = gx - px * HW,
+          by = gy - py * HW;
+        gctx.moveTo(projX(ax), projY(ay, elevAt(ax, ay)));
+        gctx.lineTo(projX(bx), projY(by, elevAt(bx, by)));
+      }
+    }
+    gctx.stroke();
+  }
   // wake rings on the liquid surface, drawn under the dust + rover (proto 3591-3613)
   for (const rp of ripples) {
     const k = rp.age / rp.life;
@@ -2129,11 +2222,53 @@ function updateMorph(dt, joy) {
   //    buildWalker's Shalf/SFRAC) so the planted foot is stationary — no sliding. Footfall prints
   //    land with the deferred track system. ──
   if (walker) {
+    const prevPh = buggy.walkPh;
     const runK = Math.max(0, Math.min(1, (speed - 38) / 26)); // sprint weight
     const movKc = Math.min(1, speed / 30);
     const halfStride = (5.3 + 1.0 * runK) * movKc; // mirrors buildWalker Shalf
     const cadD = Math.max(0.8, halfStride / ((0.52 - 0.14 * runK) * Math.PI)); // mirrors SFRAC
     if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / cadD;
+    // a foot strikes when sin(phase) crosses zero (alternating sides): plant a print + kick a puff.
+    // (the prototype also bumps camShakeAmp here; surfaceWorld runs no camera shake — camShX is a
+    // const 0 — so that one line is omitted, consistent with the grounded no-shake stance.)
+    if (!buggy.air && Math.floor(prevPh / Math.PI) !== Math.floor(buggy.walkPh / Math.PI)) {
+      const sideF = Math.floor(buggy.walkPh / Math.PI) % 2 === 0 ? 1 : -1;
+      const fpx = buggy.x + chh * 2 - shh * 2.9 * sideF;
+      const fpy = buggy.y + shh * 2 + chh * 2.9 * sideF;
+      if (!waterContact && !lavaContact)
+        tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t: nowT });
+      if (tracks.length > 1400) tracks.shift();
+      camBobV += (2.6 + 1.6 * runK) * Math.min(1, speed / 40); // each stride PLANTS; sprint hits harder
+      if (!waterContact && Math.random() < 0.8 + runK * 0.4)
+        dust.push({
+          x: fpx,
+          y: fpy,
+          z: 0.4,
+          vx: (Math.random() - 0.5) * 16,
+          vy: (Math.random() - 0.5) * 12,
+          vz: 6 + Math.random() * 8,
+          life: 0.4 + Math.random() * 0.4,
+          age: 0,
+          r: 1,
+          col: surf ? surf.dustCol : [200, 200, 200],
+          ember: surf && surf.ember && Math.random() < 0.3,
+          glint: false,
+          seed: Math.random() * 6.28,
+        });
+    }
+  }
+  // ── rover tire ribbon: lay a track node every few units of travel; wasAir breaks the ribbon at
+  //    the seam (after a jump or a morph). Walker plants footprints instead; the ship lays nothing
+  //    (gated by !walker + morphS < 0.05), and liquid leaves no track (proto 2567-2576). ──
+  if (!buggy.air && !walker && buggy.morphS < 0.05 && !waterContact && !lavaContact) {
+    const lastT = tracks[tracks.length - 1];
+    if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
+      tracks.push({ x: buggy.x, y: buggy.y, h: buggy.heading, brk: buggy.wasAir, t: nowT });
+      if (tracks.length > 1400) tracks.shift();
+      buggy.wasAir = false;
+    }
+  } else {
+    buggy.wasAir = true;
   }
   // ── driving dust: the wheels kick up debris on dry ground (gated by !waterContact;
   //    per-biome amount via surf.dustAmt). Spray over liquid is its own slice.
@@ -2322,6 +2457,8 @@ function resetMorphState() {
   dust.length = 0;
   ripples.length = 0;
   jetTrail.length = 0;
+  tracks.length = 0;
+  buggy.wasAir = false;
   buggy.rippleT = 0;
 }
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
@@ -2376,6 +2513,7 @@ function walkerLaunchBlast() {
   camBobV += 3;
 }
 function morphInput(dir) {
+  buggy.wasAir = true; // break the tire ribbon at the transformation seam (proto 5271)
   // swipe UP morphs into the SHIP; bot <-> ship routes THROUGH the buggy (fold down first, then
   // unfold — no part teleports). swipe DOWN toggles the ground forms or folds the ship back.
   if (dir === 'up') {
