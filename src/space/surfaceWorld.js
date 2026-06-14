@@ -19,8 +19,10 @@ import {
   makePalette,
   buildRover,
   buildWalker,
+  walkerPose,
   renderRoverSprite,
   renderRoverShadow,
+  roverRotate,
   ROVER,
 } from '../morph/rover.js';
 
@@ -527,7 +529,7 @@ let camBob = 0, // landing-bob spring (kicked by touchdown impact in updateMorph
   camBobV = 0;
 const camShX = 0; // horizontal shake (combat/footstep; 0 for the grounded rover)
 let nowT = 0; // animation phase (lava crust / foam drift); set per frame
-const ZV = 1.25;
+let ZV = 1.25; // vertical projection scale; eased per form (rover 1.25 / walker 1.45, proto 2502-2509)
 let HORIZON = 0;
 const TILT_EXPLORE = 0.92; // the traversal viewing angle
 const camTilt = TILT_EXPLORE;
@@ -1194,11 +1196,9 @@ const buggy = {
   rollBoost: false, // bot -> vehicle dive: hit the ground rolling (kinetic morph)
   boostHeat: 0, // sole/gauntlet afterglow: 1 while firing, decays after cutoff
 };
-// ── rover driving constants (faithful from the prototype's rover form) ──
-const ACCEL = 280, // input acceleration (world u/s^2)
-  MAX = 150, // top speed (u/s)
-  FRIC = 2.6, // velocity damping
-  GSLOPE = 130, // gravity along the grade (base gravity; body-gravity scaling is later)
+// ── driving constants. ACCEL/MAX/FRIC are now per-form (set in updateMorph: the walker drives
+//    ARCADE — sharp in, quick stop, low top speed); the slope/camera/air constants are shared. ──
+const GSLOPE = 130, // gravity along the grade (base gravity; body-gravity scaling is later)
   PITCHG = 0.05, // slope -> pitch gain
   ROLLG = 0.05, // slope -> roll gain
   LOOK_K = 0.35, // camera look-ahead factor
@@ -1634,6 +1634,15 @@ function updateMorph(dt, joy) {
     }
   }
   buggy.airAnim += ((buggy.air ? 1 : 0) - buggy.airAnim) * Math.min(1, dt * 9);
+  // form flags + per-form driving (proto 2166-2172). The walker drives ARCADE: sharp accel in,
+  // quick stop out, low top speed — the gait carries the sense of mass. (Ship branch lands w/ slice 2.)
+  const walker = buggy.morph > 0.5;
+  const ACCEL = walker ? 460 : 280,
+    MAX = walker ? 54 : 150,
+    FRIC = walker ? 7.0 : 2.6;
+  // per-form zoom: a lens push-in for the walker (1.45) vs the buggy (1.25), eased (proto 2502-2509)
+  const zTgtV = walker ? 1.45 : 1.25;
+  ZV += (zTgtV - ZV) * Math.min(1, dt * 2.5);
   // liquid contact: lava (grounded only) + deep water drag the rover and cut its grip
   //    (proto 2175-2201). lavaUnder samples the molten field + river-lava at the rover;
   //    grounded-only so an airborne rover crossing a bed is unaffected.
@@ -1681,7 +1690,8 @@ function updateMorph(dt, joy) {
     let dh = want - buggy.heading;
     while (dh > Math.PI) dh -= 2 * Math.PI;
     while (dh < -Math.PI) dh += 2 * Math.PI;
-    buggy.heading += dh * Math.min(1, dt * 9);
+    const TURN = walker ? 18 : 9; // the walker turns sharper than the buggy (proto 2226)
+    buggy.heading += dh * Math.min(1, dt * TURN);
   } else if (speed > 8) {
     buggy.heading = Math.atan2(buggy.vy, buggy.vx);
   }
@@ -1708,6 +1718,20 @@ function updateMorph(dt, joy) {
     const slopeAcc = -GSLOPE * slopeA;
     buggy.vx += chh * slopeAcc * dt;
     buggy.vy += shh * slopeAcc * dt;
+  }
+  // ── auto-jump: striding toward a DEEP drop fires the booster hop across it (proto 2255-2269).
+  //    Probe along the actual velocity (not the eased heading) at three speed-scaled distances —
+  //    narrow chasms, off-angle and fast approaches all trigger; the deepest sample decides. ──
+  if (walker && speed > 22) {
+    const ivx = buggy.vx / speed,
+      ivy = buggy.vy / speed;
+    const look = 8 + speed * 0.1;
+    let deep = 0;
+    for (const ds of [0.6, 1.0, 1.45]) {
+      const drop = buggy.z - elevAt(buggy.x + ivx * look * ds, buggy.y + ivy * look * ds);
+      if (drop > deep) deep = drop;
+    }
+    if (deep > 7) doJump();
   }
   // ── vertical motion: grounded the rover sticks to the surface + launches off a crest
   //    or a steep drop-off; airborne it arcs under gravity and lands with a jolt + squash
@@ -1754,7 +1778,7 @@ function updateMorph(dt, joy) {
     buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8); // vertical momentum lags the ground
     if (buggy.vz > 44) buggy.vz = 44;
     buggy.z = gz - buggy.lavaSink; // grounded rest, sunk into lava when in contact
-    if (iceAmt === 0) {
+    if (iceAmt === 0 && !walker) {
       // crest: carried upward momentum outruns the ground falling away
       if (buggy.vz > 16 && buggy.vz > climb + 12) buggy.air = true;
       // or a steep drop-off at speed: fly off the lip and let gravity arc it in
@@ -1765,6 +1789,39 @@ function updateMorph(dt, joy) {
     }
   }
   buggy.prevGz = gz;
+  // ── jump boosters: ember jets on the ascent, RETRO-BURN braking near the ground (proto 2436-2462).
+  //    Emitters ride the live walker joints (walkerPose, populated by the last render's buildWalker). ──
+  const retroFire =
+    walker && buggy.air && buggy.vz < -11 && buggy.z - gz < 16
+      ? Math.min(1, (-buggy.vz - 8) / 16)
+      : 0;
+  const boostFire = walker && buggy.air && (buggy.vz > -4 || retroFire > 0);
+  buggy.boostHeat = boostFire ? 1 : Math.max(0, buggy.boostHeat - dt * 2.0);
+  if (boostFire) {
+    for (let bi = 0; bi < 2; bi++) {
+      const em =
+        Math.random() < 0.6
+          ? walkerPose.feet[(Math.random() * 2) | 0]
+          : walkerPose.fists[(Math.random() * 2) | 0];
+      const br = roverRotate({ heading: buggy.heading, pitch: 0, roll: 0 }, em[0], em[1], 0);
+      dust.push({
+        x: buggy.x + br[0],
+        y: buggy.y + br[1],
+        z: Math.max(0.5, buggy.z - gz + em[2] - 1),
+        vx: -buggy.vx * 0.08 + (Math.random() - 0.5) * 12,
+        vy: -buggy.vy * 0.08 + (Math.random() - 0.5) * 9,
+        vz: -24 - Math.random() * 12, // hard downward jet
+        life: 0.28 + Math.random() * 0.22,
+        age: 0,
+        r: 1,
+        col: [255, 176, 92],
+        ember: true,
+        glint: false,
+        seed: Math.random() * 6.28,
+      });
+    }
+    if (dust.length > 170) dust.splice(0, dust.length - 170);
+  }
   // pitch/roll ease toward the terrain slope under the wheels; airborne they hold + level
   // off (×0.9) instead of chasing the ground below (proto 2468-2472)
   const tPitch = buggy.air ? buggy.pitch * 0.9 : (meanFront - meanRear) * PITCHG;
@@ -1813,7 +1870,7 @@ function updateMorph(dt, joy) {
   //    buggy.walkPh for the leg cycle; the cadence is DERIVED from the stride (constants mirror
   //    buildWalker's Shalf/SFRAC) so the planted foot is stationary — no sliding. Footfall prints
   //    land with the deferred track system. ──
-  if (buggy.morph > 0.5) {
+  if (walker) {
     const runK = Math.max(0, Math.min(1, (speed - 38) / 26)); // sprint weight
     const movKc = Math.min(1, speed / 30);
     const halfStride = (5.3 + 1.0 * runK) * movKc; // mirrors buildWalker Shalf
@@ -1823,7 +1880,13 @@ function updateMorph(dt, joy) {
   // ── driving dust: the wheels kick up debris on dry ground (gated by !waterContact;
   //    per-biome amount via surf.dustAmt). Spray over liquid is its own slice.
   //    (proto 2577-2644, rover path; walker/morphS guards dropped — rover-only) ──
-  if (!buggy.air && !waterContact && speed > 20 && Math.random() < (speed / 210) * surf.dustAmt) {
+  if (
+    !buggy.air &&
+    !walker &&
+    !waterContact &&
+    speed > 20 &&
+    Math.random() < (speed / 210) * surf.dustAmt
+  ) {
     const chh = Math.cos(buggy.heading),
       shh = Math.sin(buggy.heading);
     const side = Math.random() < 0.5 ? 1 : -1;
@@ -1849,7 +1912,7 @@ function updateMorph(dt, joy) {
     if (dust.length > 170) dust.splice(0, dust.length - 170);
   }
   // wheel-spin kick: hard throttle from low speed throws extra dirt from the rear (proto 2609-2643)
-  if (!buggy.air && !waterContact && (jx || jy) && speed < 70 && buggy.accSm > 55) {
+  if (!buggy.air && !walker && !waterContact && (jx || jy) && speed < 70 && buggy.accSm > 55) {
     const chh2 = Math.cos(buggy.heading),
       shh2 = Math.sin(buggy.heading);
     const spin = Math.min(1, buggy.accSm / 180);
@@ -1990,6 +2053,54 @@ function resetMorphState() {
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
 // The bot<->ship routing + swipe-up (the ship) land with slice 2. The easing + crossover burst
 // live in updateMorph; here we only set the target form + the kinetic-morph leap. (proto 5287-5294)
+// jump action (the walker auto-jump fires this; manual jump can wire to it later). Sets the
+// launch velocity + squash, fires the walker's liftoff blast, and kicks a ring of dust. (proto)
+function doJump() {
+  if (!buggy.air) {
+    buggy.air = true;
+    buggy.vz = JUMP_V;
+    buggy.sq = 0.12;
+    if (buggy.morph > 0.5) walkerLaunchBlast(); // booster liftoff: blast ring + ember flash
+    for (let d = 0; d < 12; d++)
+      dust.push({
+        x: buggy.x + (Math.random() - 0.5) * 12,
+        y: buggy.y + 2 + (Math.random() - 0.5) * 4,
+        z: 0.5,
+        vx: (Math.random() - 0.5) * 34,
+        vy: (Math.random() - 0.5) * 18 + 2,
+        vz: 5 + Math.random() * 12,
+        life: 0.4 + Math.random() * 0.4,
+        age: 0,
+        r: 1 + (Math.random() < 0.4 ? 1 : 0),
+        col: surf ? surf.dustCol : [200, 200, 200],
+        ember: surf && surf.ember && Math.random() < 0.4,
+        glint: surf && surf.glint && Math.random() < 0.4,
+        seed: Math.random() * 6.28,
+      });
+  }
+}
+// the walker's booster liftoff: a ring of kicked dust + a flash of embers under the feet (proto)
+function walkerLaunchBlast() {
+  for (let d2 = 0; d2 < 12; d2++) {
+    const a = (d2 / 12) * 6.283;
+    dust.push({
+      x: buggy.x + Math.cos(a) * 4.5,
+      y: buggy.y + Math.sin(a) * 3.2,
+      z: 0.6,
+      vx: Math.cos(a) * 52,
+      vy: Math.sin(a) * 36,
+      vz: 4 + Math.random() * 8,
+      life: 0.4 + Math.random() * 0.4,
+      age: 0,
+      r: 1 + (Math.random() < 0.4 ? 1 : 0),
+      col: surf ? surf.dustCol : [200, 200, 200],
+      ember: d2 % 3 === 0,
+      glint: false,
+      seed: Math.random() * 6.28,
+    });
+  }
+  camBobV += 3;
+}
 function morphInput(dir) {
   if (dir !== 'down') return; // up (ship) lands with slice 2
   buggy.form = 1 - buggy.form; // ground toggle: rover <-> walker
