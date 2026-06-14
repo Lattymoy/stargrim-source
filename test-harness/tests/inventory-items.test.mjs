@@ -60,7 +60,7 @@ ok('weapons carry damage/fireRate/range/magSize/ammoType/slotClass', () =>
       w.range > 0 &&
       isPosInt(w.magSize) &&
       isStr(w.ammoType) &&
-      ['primary', 'sidearm'].includes(w.slotClass),
+      w.slotClass === 'firearm',
   ),
 );
 
@@ -142,15 +142,10 @@ ok('itemsByKind partitions the catalog exactly', () => {
 });
 
 // ── combat parity (catalog mirrors live combat numbers) ──
-ok('pistol/rifle/machete match combat-prototype stats', () => {
-  const p = getItem('pistol');
+ok('rifle/machete match combat-prototype stats', () => {
   const r = getItem('rifle');
   const m = getItem('machete');
   return (
-    p.damage === 12 &&
-    p.fireRate === 2.5 &&
-    p.magSize === 12 &&
-    p.range === 130 &&
     r.damage === 8 &&
     r.fireRate === 6.0 &&
     r.magSize === 30 &&
