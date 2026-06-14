@@ -34,7 +34,7 @@ export const PALETTE = {
 
 export const DEFAULT_CFG = {
   desktop: {
-    barH: 48,
+    barH: 40,
     centerRise: 8,
     centerWidthFrac: 0.2,
     rampFrac: 0.05,
@@ -45,7 +45,7 @@ export const DEFAULT_CFG = {
     glow: 1,
   },
   mobile: {
-    barH: 48,
+    barH: 40,
     centerRise: 7,
     centerWidthFrac: 0.29,
     rampFrac: 0.065,
