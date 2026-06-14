@@ -295,16 +295,7 @@
       import { renderRoverSprite } from '../src/morph/rover.js';
       import { createFigureAnimator, FIGURE_STATES } from './figure-anim.js';
       import { INTERACTIONS, placeParticipant } from './figure-interact.js';
-      import {
-        COLS,
-        DECKS,
-        DECK_SPAN,
-        DECK_NAMES,
-        ENGINE_DECKS,
-        NOSE_DECK,
-        inHull,
-        hullOutline,
-      } from './vessel.js';
+      import { GRID_COLS, GRID_ROWS, MODULES, startingShip, occupancy, hasCell } from './vessel.js';
 
       const POSE_GROUPS = [
         {
@@ -571,11 +562,11 @@
 
       const $ = (id) => document.getElementById(id);
 
-      // ── VESSEL: the ship-management hub. A fixed silhouette drawn as a side-on
-      // cutaway -- horizontal DECKS inside a ship hull, a cell grid masked per
-      // deck (where modules will install). SLICE 1 renders the empty hull: the
-      // stepped silhouette, the deck floors, the buildable grid, a bow + engines.
-      const vessel = { clock: 0 };
+      // ── VESSEL: the ship-management hub (Pixel Starships-style). The ship IS
+      // its modules -- rectangular rooms placed on a build grid; the silhouette
+      // is their emergent union, no fixed hull. SLICE 1 renders the starting
+      // ship (engine, two mid modules, command -- four 2x2 rooms in a row).
+      const vessel = { clock: 0, ship: startingShip() };
       let vStars = null;
 
       function vesselLayout() {
@@ -584,17 +575,14 @@
         const panelTop = $('panel').getBoundingClientRect().top * dpr;
         const top = 44 * dpr;
         const availH = panelTop - top - 14 * dpr;
-        const marginX = W * 0.05;
-        const cs = Math.min((W - marginX * 2) / COLS, availH / DECKS);
-        const gridW = cs * COLS,
-          gridH = cs * DECKS;
-        return { cs, ox: (W - gridW) / 2, oy: top + (availH - gridH) / 2, gridW, gridH };
+        const marginX = W * 0.06;
+        const cs = Math.min((W - marginX * 2) / GRID_COLS, availH / GRID_ROWS);
+        return { cs, ox: (W - cs * GRID_COLS) / 2, oy: top + (availH - cs * GRID_ROWS) / 2 };
       }
 
-      function drawVessel(pal) {
+      function drawVessel() {
         const W = cv.width,
           H = cv.height;
-        // space backdrop (the hub sits in orbit) — own dark field, ignores BG
         ctx.fillStyle = '#070a12';
         ctx.fillRect(0, 0, W, H);
         if (!vStars || vStars.W !== W || vStars.H !== H) {
@@ -609,33 +597,44 @@
 
         const { cs, ox, oy } = vesselLayout();
         const cx = (c) => ox + c * cs;
-        const cy = (d) => oy + d * cs;
+        const cy = (r) => oy + r * cs;
+        const ship = vessel.ship;
+        const occ = occupancy(ship);
+        const FLOORLINE = 'rgba(150,176,214,0.18)';
+        const SKIN = '#9bb6da';
 
-        const PLATE = '#27303f',
-          PLATE_HI = '#36425a',
-          RECESS = '#0e131d',
-          FLOORLINE = '#46587a',
-          SKIN = '#8aa6cf',
-          GLOW = '#ff8a3a';
+        // faint build grid behind the ship
+        ctx.strokeStyle = 'rgba(90,110,150,0.08)';
+        ctx.lineWidth = 1;
+        for (let c = 0; c <= GRID_COLS; c++) {
+          ctx.beginPath();
+          ctx.moveTo(cx(c), cy(0));
+          ctx.lineTo(cx(c), cy(GRID_ROWS));
+          ctx.stroke();
+        }
+        for (let r = 0; r <= GRID_ROWS; r++) {
+          ctx.beginPath();
+          ctx.moveTo(cx(0), cy(r));
+          ctx.lineTo(cx(GRID_COLS), cy(r));
+          ctx.stroke();
+        }
 
-        // ── engine nozzles + exhaust glow off the aft of the engine decks ──
-        for (const d of ENGINE_DECKS) {
-          const ax = cx(DECK_SPAN[d][0]); // hull aft edge
-          const y0 = cy(d) + cs * 0.22,
-            y1 = cy(d + 1) - cs * 0.22;
-          // housing
+        // engine nozzles + exhaust off the aft (outer-left) edge of each engine
+        for (const m of ship) {
+          if (m.type !== 'engine') continue;
+          const ax = cx(m.col);
+          const y0 = cy(m.row) + cs * 0.2,
+            y1 = cy(m.row + m.h) - cs * 0.2;
           ctx.fillStyle = '#222a3a';
           ctx.fillRect(ax - cs * 0.5, y0, cs * 0.5, y1 - y0);
-          // flared bell
           ctx.fillStyle = '#161c28';
           ctx.beginPath();
           ctx.moveTo(ax - cs * 0.5, y0);
-          ctx.lineTo(ax - cs * 0.92, y0 - cs * 0.07);
-          ctx.lineTo(ax - cs * 0.92, y1 + cs * 0.07);
+          ctx.lineTo(ax - cs * 0.92, y0 - cs * 0.06);
+          ctx.lineTo(ax - cs * 0.92, y1 + cs * 0.06);
           ctx.lineTo(ax - cs * 0.5, y1);
           ctx.closePath();
           ctx.fill();
-          // exhaust plume
           const g = ctx.createLinearGradient(ax - cs * 0.92, 0, ax - cs * 1.9, 0);
           g.addColorStop(0, 'rgba(255,150,70,0.75)');
           g.addColorStop(1, 'rgba(255,150,70,0)');
@@ -643,78 +642,66 @@
           ctx.fillRect(ax - cs * 1.9, y0 + cs * 0.04, cs * 1.0, y1 - y0 - cs * 0.08);
         }
 
-        // ── pointed bow off the front of the nose deck ──
-        {
-          const fx = cx(DECK_SPAN[NOSE_DECK][1] + 1);
-          const yT = cy(NOSE_DECK),
-            yB = cy(NOSE_DECK + 1);
-          ctx.fillStyle = PLATE;
-          ctx.beginPath();
-          ctx.moveTo(fx - 1, yT);
-          ctx.lineTo(fx + cs * 1.5, (yT + yB) / 2);
-          ctx.lineTo(fx - 1, yB);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = SKIN;
-          ctx.lineWidth = 2 * dpr;
-          ctx.stroke();
-        }
-
-        // ── hull body (filled silhouette) ──
-        const poly = hullOutline(cx, cy);
-        ctx.beginPath();
-        ctx.moveTo(poly[0][0], poly[0][1]);
-        for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
-        ctx.closePath();
-        ctx.fillStyle = PLATE;
-        ctx.fill();
-
-        // ── buildable cells: recessed corridor tiles (the module grid) ──
-        for (let d = 0; d < DECKS; d++) {
-          const s = DECK_SPAN[d];
-          for (let c = s[0]; c <= s[1]; c++) {
-            ctx.fillStyle = RECESS;
-            ctx.fillRect(cx(c) + dpr, cy(d) + dpr, cs - 2 * dpr, cs - 2 * dpr);
+        // each module as a room
+        ctx.textAlign = 'center';
+        for (const m of ship) {
+          const def = MODULES[m.type];
+          const x = cx(m.col),
+            y = cy(m.row),
+            w = cs * m.w,
+            h = cs * m.h;
+          ctx.fillStyle = '#0c1019';
+          ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = def.color;
+          ctx.globalAlpha = 0.1;
+          ctx.fillRect(x, y, w, h);
+          ctx.globalAlpha = 1;
+          // internal cell grid + per-row floor line
+          ctx.strokeStyle = FLOORLINE;
+          ctx.lineWidth = 1;
+          for (let c = 1; c < m.w; c++) {
+            ctx.beginPath();
+            ctx.moveTo(x + c * cs, y + 2 * dpr);
+            ctx.lineTo(x + c * cs, y + h - 2 * dpr);
+            ctx.stroke();
           }
+          for (let r = 1; r <= m.h; r++) {
+            ctx.beginPath();
+            ctx.moveTo(x + 2 * dpr, y + r * cs - dpr);
+            ctx.lineTo(x + w - 2 * dpr, y + r * cs - dpr);
+            ctx.stroke();
+          }
+          // colour accent bar + room border
+          ctx.fillStyle = def.color;
+          ctx.fillRect(x, y, w, 3 * dpr);
+          ctx.strokeStyle = 'rgba(10,14,22,0.9)';
+          ctx.lineWidth = 1.5 * dpr;
+          ctx.strokeRect(x + 0.75 * dpr, y + 0.75 * dpr, w - 1.5 * dpr, h - 1.5 * dpr);
+          ctx.fillStyle = 'rgba(222,232,247,0.88)';
+          ctx.font = `${Math.min(11 * dpr, cs * 0.3)}px ui-monospace, monospace`;
+          ctx.fillText(def.name, x + w / 2, y + h / 2 + 3 * dpr);
         }
-
-        // ── deck floor lines: the walk surface at each deck base ──
-        ctx.strokeStyle = FLOORLINE;
-        ctx.lineWidth = 1.5 * dpr;
-        for (let d = 0; d < DECKS; d++) {
-          const s = DECK_SPAN[d];
-          ctx.beginPath();
-          ctx.moveTo(cx(s[0]) + cs * 0.1, cy(d + 1) - dpr);
-          ctx.lineTo(cx(s[1] + 1) - cs * 0.1, cy(d + 1) - dpr);
-          ctx.stroke();
-        }
-
-        // ── hull skin: outline + a top-edge highlight for read ──
-        ctx.strokeStyle = SKIN;
-        ctx.lineWidth = 2.5 * dpr;
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(poly[0][0], poly[0][1]);
-        for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
-        ctx.closePath();
-        ctx.stroke();
-        ctx.strokeStyle = PLATE_HI;
-        ctx.lineWidth = 1.5 * dpr;
-        const b = DECK_SPAN[0];
-        ctx.beginPath();
-        ctx.moveTo(cx(b[0]) + dpr, cy(0) + dpr);
-        ctx.lineTo(cx(b[1] + 1) - dpr, cy(0) + dpr);
-        ctx.stroke();
-
-        // ── deck name tags in a clean strip left of the ship ──
-        ctx.font = `${9 * dpr}px ui-monospace, monospace`;
-        ctx.textAlign = 'right';
-        ctx.fillStyle = 'rgba(150,170,205,0.6)';
-        const tagX = Math.max(34 * dpr, ox - cs * 1.15);
-        for (let d = 0; d < DECKS; d++) ctx.fillText(DECK_NAMES[d], tagX, cy(d) + cs * 0.62);
         ctx.textAlign = 'left';
 
-        $('hd').textContent = DECKS + ' decks · ' + COLS + ' wide';
+        // hull skin: outline the emergent silhouette (cell edges bordering space)
+        ctx.strokeStyle = SKIN;
+        ctx.lineWidth = 2.5 * dpr;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (const m of ship)
+          for (let c = m.col; c < m.col + m.w; c++)
+            for (let r = m.row; r < m.row + m.h; r++) {
+              if (!hasCell(occ, c, r - 1)) (ctx.moveTo(cx(c), cy(r)), ctx.lineTo(cx(c + 1), cy(r)));
+              if (!hasCell(occ, c, r + 1))
+                (ctx.moveTo(cx(c), cy(r + 1)), ctx.lineTo(cx(c + 1), cy(r + 1)));
+              if (!hasCell(occ, c - 1, r)) (ctx.moveTo(cx(c), cy(r)), ctx.lineTo(cx(c), cy(r + 1)));
+              if (!hasCell(occ, c + 1, r))
+                (ctx.moveTo(cx(c + 1), cy(r)), ctx.lineTo(cx(c + 1), cy(r + 1)));
+            }
+        ctx.stroke();
+        ctx.lineCap = 'butt';
+
+        $('hd').textContent = ship.length + ' modules';
       }
 
       // ── categories, with a fallback "More" tab so new keys always appear ──
@@ -846,7 +833,7 @@
           return;
         }
         if (st.mode === 'vessel') {
-          drawVessel(pal);
+          drawVessel();
           return;
         }
         const panelTop = $('panel').getBoundingClientRect().top * dpr;

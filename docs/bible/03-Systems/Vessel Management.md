@@ -1,15 +1,14 @@
 # Vessel Management (Stargrim)
 
 **Status:** DESIGN + PROTOTYPE (slice 1), started 2026-06-14. The **hub** — the
-ship interior you manage and crew between surface runs. A fixed ship silhouette
-drawn as a side-on cutaway (Fallout-Shelter floors inside a hull); you install
-**modules** into its decks, and the **crew** ([[NPC Figures]]) walk the decks to
-work them. Built as a **VESSEL mode** inside the NPC editor (`npc-editor.html`)
-so it shares the figures, the CARRY pickup, and the render path — which makes the
-eventual runtime integration cheap.
+ship you build, crew, and manage between surface runs. **The ship IS its modules**
+(Pixel Starships-style): rectangular module rooms placed on a build grid, the
+ship's silhouette the EMERGENT union of them — no fixed hull. Built as a **VESSEL
+mode** inside the NPC editor (`npc-editor.html`) so it shares the figures, the
+CARRY pickup, and the render path — making the eventual runtime integration cheap.
 
-Files: `prototypes/vessel.js` (the model — hull silhouette + grid; modules +
-pathing land here next), the VESSEL mode in `prototypes/npc-editor.html`.
+Files: `prototypes/vessel.js` (the model — the grid, the module catalog, the
+ship); the VESSEL mode in `prototypes/npc-editor.html`.
 
 > Labels (as elsewhere): **CANON** = Mac's stated direction, do not contradict.
 > **PROPOSED** = a framework drafted for ratification, change freely. **OPEN** =
@@ -24,7 +23,7 @@ morph is how you play them, the **hub** is where they begin and end."* This is
 that hub. It closes the loop between the systems already built:
 
 - **Exterior** — the orbiting mothership in the flight view (built).
-- **Interior** — this. The same ship, opened up.
+- **Interior** — this. The ship you actually build and run.
 - **Crew** — the [[Starfarers]] roster lives and works here; one deploys.
 - **Morph** — launches from a bay here for a surface run, returns here.
 
@@ -35,80 +34,76 @@ aptitude→system wiring finally landing. And the [[Inventory]] "ship hold =
 persistent shared stash" becomes a **physical module** (the cargo hold) you can
 see and walk to.
 
-**CANON (Mac, 2026-06-14):** the management silhouette is **decoupled** from the
-small orbiting vessel sprite (indistinguishable at that scale), giving full
-creative freedom — **one canonical hull** to design the expansion language
-around. **Connectivity is purely crew pathing** (no power routing). The
+**CANON (Mac, 2026-06-14):** the managed ship is **decoupled** from the small
+orbiting vessel sprite (indistinguishable at that scale), giving full creative
+freedom. **Connectivity is purely crew pathing** (no power routing). The
 resource/economy **sim is deferred — design first.**
 
 ---
 
-## The silhouette + the grid (CANON: one fixed hull)
+## The ship = its modules (CANON: modular, Pixel-Starships-style)
 
-A side-on **cutaway**: horizontal **decks** stacked inside a ship hull, a cell
-**grid** masked per deck. The hull shape is fixed; what changes is what you build
-into it.
+There is **no fixed hull shape.** The ship is whatever modules you place; its
+silhouette is the union of them, outlined with a hull skin. You start small and
+**grow the ship by adding modules.**
 
-- `COLS × DECKS` grid (currently **18 × 5**). Col 0 = aft (left), col 17 = nose
-  (right); deck 0 = top, deck 4 = keel.
-- Each deck has a column **span** `[c0, c1]` — the cutaway outline. The spans are
-  shaped as a ship: a short **BRIDGE** tower up top-forward, a long **MAIN** spine
-  that runs to the nose, tapered **UPPER / LOWER** crew decks, a **KEEL** belly,
-  the aft squared where the engines mount. **Deck length varies on purpose** —
-  that variation is the expansion-design freedom (the bridge fits a couple of
-  modules; the main deck fits a row of them).
-- `inHull(col, deck)` is the build mask. Cells inside the hull are buildable
-  (corridor by default); cells outside are hull/space.
-- The hull renders as a stepped silhouette (`hullOutline`) with a pointed bow off
-  the MAIN deck and exhaust nozzles off the aft engine decks — in space, with
-  deck-name tags. **(Slice 1, shipped.)**
-
-The hull is authored data (`DECK_SPAN`), so the shape is one edit to retune; it
-was tuned by eye in the editor.
+- A **build grid** (currently **14 × 8**) — the buildable area, with room to grow.
+- **Modules** are rectangular rooms at sizes **1×1 / 2×2 / 3×3 / 4×4** (Mac). A
+  bigger module = a bigger/upgraded room. A placed module carries its own `w/h`,
+  so a type can be installed or upgraded at any of those sizes.
+- The **starting ship** is **four 2×2 modules in a flat row** (Mac): **ENGINE**
+  (aft, with the exhaust nozzles), two in the middle (**REACTOR**, **QUARTERS**
+  — the starter loadout, tunable), and **COMMAND** (forward). A flat block —
+  **no taper / no cone.**
+- Modules render as cutaway **rooms** — a recessed interior with a per-type colour
+  wash + accent bar, an internal floor grid (the crew walk surface), a label, and
+  a room border. The whole assembly gets a bright **hull skin** traced around its
+  emergent boundary (handles any shape — verified on a grown ship mixing all four
+  sizes). **(Slice 1, shipped.)**
 
 ---
 
-## Modules (PROPOSED catalog — design first, stubs OK)
+## Module catalog (PROPOSED — design first, stubs OK)
 
-A module occupies a horizontal **run of cells on one deck** (1 deck tall, N wide
-— Fallout-Shelter rooms). Two functional lanes plus the structural pieces. The
-**work pose** column is the [[NPC Figures]] pose an assigned crew member plays —
-all of these already exist.
+Two functional lanes plus the structural pieces. The **work pose** is the
+[[NPC Figures]] pose an assigned crew member plays — all already exist. Default
+`base` size is the starter footprint; upgrades grow it.
 
 ### Ship systems (← Starfarer aptitudes)
 
-| Module | Role | Aptitude | Deck | Work pose |
+| Module | Role | Aptitude | Base | Work pose |
 | --- | --- | --- | --- | --- |
-| **BRIDGE** | command / helm — fly the ship, plot transit | Piloting (+ Wayfaring) | top | console (`tinker`) |
-| **GUNNERY** | weapons control | Gunnery | any | console / `shoot` |
-| **ENGINEERING** | the reactor + drive, upkeep | Engineering | aft / keel | `fixing` |
-| **SENSORS** | scan the system, find bodies/POIs | Wayfaring | upper | console (`tinker`) |
+| **COMMAND** | helm — fly the ship, plot transit | Piloting (+ Wayfaring) | 2×2 | console (`tinker`) |
+| **ENGINE** | propulsion (carries the nozzles) | Engineering | 2×2 | `fixing` |
+| **REACTOR** | power core (sim deferred — a room for now) | Engineering | 2×2 | `fixing` |
+| **GUNNERY** | weapons control | Gunnery | 2×2 | `shoot` |
+| **SENSORS** | scan the system, find bodies/POIs | Wayfaring | 2×2 | console (`tinker`) |
 
 ### Life + run support
 
-| Module | Role | Deck | Work pose |
+| Module | Role | Base | Work pose |
 | --- | --- | --- | --- |
-| **QUARTERS** | bunks; off-duty crew rest here | any | `sit` / `lay` |
-| **GALLEY** | mess; food | any | `cooking` |
-| **MEDBAY** | heal injured crew; treat the blood-mark spiral ([[Starfarers]]) | any | `fixing` |
-| **TRAINING** | drill room; crew grow aptitudes over time | any | (training pose — a candidate new pose) |
-| **CARGO HOLD** | the ship-hold stash grid made physical ([[Inventory]]) | keel | `fixing` (sorting) |
-| **MORPH BAY** | the morph docks here; **LAUNCH a surface run** — the hub→runs hinge | keel / aft | console |
+| **QUARTERS** | bunks; off-duty crew rest here | 2×2 | `sit` / `lay` |
+| **GALLEY** | mess; food | 2×2 | `cooking` |
+| **MEDBAY** | heal injured crew; treat the blood-mark spiral ([[Starfarers]]) | 2×2 | `fixing` |
+| **TRAINING** | drill room; crew grow aptitudes over time | 2×2 | (training pose — a candidate new pose) |
+| **CARGO HOLD** | the ship-hold stash grid made physical ([[Inventory]]) | 2×2 | `fixing` |
+| **MORPH BAY** | the morph docks here; **LAUNCH a surface run** — the hub→runs hinge | 3×3 | console |
 
 ### Structural
 
 | Piece | Role |
 | --- | --- |
-| **CORRIDOR** | the default buildable cell — walkable, connects modules along a deck |
-| **LIFT** | a vertical shaft spanning decks; how crew change decks (the connectivity) |
+| **CORRIDOR** | a plain walkable room — connects modules |
+| **LIFT** | a vertical shaft; how crew change decks/rows (the connectivity) |
 
-**Module schema (PROPOSED):** `{ id, name, w (min cells), color, pose, aptitude?,
-lane }`. The aptitude field is laid in now for the deferred stat→system wiring;
-nothing reads it yet.
+**Module schema (in `vessel.js`):** catalog `{ name, base, color, pose, lane }`;
+a placed module is `{ type, col, row, w, h }`. The aptitude→system wiring is laid
+in by `lane`/`pose` now; nothing reads it for gameplay yet.
 
-**OPEN:** module sizing (fixed-width vs growable like Fallout Shelter's merged
-rooms), whether duplicates stack a bonus, the TRAINING pose, and the exact
-starting loadout.
+**OPEN:** whether each type has a fixed set of upgrade sizes or free sizing,
+whether duplicates stack a bonus, the TRAINING pose, the exact starter loadout
+(the two middle modules), and adjacency/door rules.
 
 ---
 
@@ -116,22 +111,18 @@ starting loadout.
 
 "Connect" is **mechanical only for crew movement** — no power/resource routing.
 
-- Each deck is a horizontal **corridor** (the floor line is the walk surface).
-- **Lifts** are vertical shafts; a crew member changes decks only through a lift.
-- The **walkable graph**: nodes = buildable cells; edges = horizontal adjacency
-  within a deck (always) + vertical adjacency at lift cells (only where a lift is
-  built). A module is **reachable** only if a corridor+lift path exists to it —
-  so you must build lifts to connect decks. That reachability is the only thing
-  "connection" gates.
-- A crew member assigned to a module **paths** to it (walk to the nearest lift →
-  lift to the module's deck → walk to the module) and plays its work pose;
+- Adjacent modules **connect** where they share an edge (a doorway); crew walk
+  between them along the floor grid.
+- **Lifts** carry crew between stacked rows; a module is **reachable** only if a
+  walk+lift path exists to it — so the ship has to stay connected as it grows.
+  That reachability is the only thing "connection" gates.
+- A crew member assigned to a module **paths** to it and plays its work pose;
   off-duty crew idle in QUARTERS or a corridor.
 
 **Assignment = the CARRY mechanic, evolved.** The existing CARRY pickup (grab a
 figure by the head, it lifts + sways) becomes: drag a crew member → drop onto a
-**module** → it walks there (pathing) and starts working. Same gesture as the
-station-assignment sketch CARRY already does, now over the ship grid with real
-movement instead of a teleport.
+**module** → it walks there (pathing) and starts working — same gesture, now over
+the ship grid with real movement instead of a teleport.
 
 ---
 
@@ -139,22 +130,22 @@ movement instead of a teleport.
 
 Not being built until designed: power/heat economy gating operation, food/morale,
 incidents (fires, hull breaches, boarders), repair loops, and any module that
-*produces* a resource. The whole first build is the **layout + crew-movement**
-problem with **zero economy** — a living ship you crew, not a sim you balance yet.
+*produces* a resource. The whole first build is the **build + crew-movement**
+problem with **zero economy** — a living ship you assemble and crew, not a sim
+you balance yet.
 
 ---
 
 ## Build phases
 
-- **Slice 1 — the hull + grid (SHIPPED 2026-06-14).** VESSEL mode; the ship
-  silhouette (stepped cutaway, bow, engines, deck tags) + the buildable deck grid,
-  in space. Static.
-- **Slice 2 — modules.** The catalog (stubbed) + placing modules into deck cells
-  (a module palette; tap a type, tap a cell) + lift shafts. Modules render as
-  coloured rooms with an icon/label.
-- **Slice 3 — pathing + crew.** The walkable graph (corridors + lifts); figures
-  walking it; CARRY-to-assign (drag a crew member → drop on a module → it paths
-  there → works).
+- **Slice 1 — the modular grid + starting ship (SHIPPED 2026-06-14).** VESSEL
+  mode; the build grid + the starting four-2×2 ship (engine/reactor/quarters/
+  command) as cutaway rooms with the emergent hull skin, engine exhaust, in space.
+  Static. (The render is general — proven on a grown ship mixing 1×1…4×4 modules.)
+- **Slice 2 — building.** A module palette + place/move/remove modules into the
+  grid (size-aware, no-overlap, must stay connected) + lifts. The ship grows.
+- **Slice 3 — pathing + crew.** Module adjacency + lift graph; figures walking it;
+  CARRY-to-assign (drag a crew member → drop on a module → it paths there → works).
 - **Slice 4 — polish.** A populated, living ship — crew at their stations, idle
   routines, the read locked with Mac.
 
@@ -165,8 +156,8 @@ the resource sim.
 
 ## Status
 
-- **Built:** the VESSEL mode + the hull silhouette + the deck grid (slice 1).
-- **Open:** everything from slice 2 on (modules, lifts, pathing, crew), the
+- **Built:** the VESSEL mode + the modular grid + the starting ship (slice 1).
+- **Open:** everything from slice 2 on (building, lifts, pathing, crew), the
   module catalog ratification, and the deferred sim. The figure/Starfarer
   relationship (which record the crew here come from, how appearance/aptitude
   flow in) ties into the [[Starfarers]] "appearance not persisted" gap and the

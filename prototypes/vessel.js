@@ -1,72 +1,61 @@
-// vessel.js — the vessel-management model. One FIXED ship silhouette, drawn as a
-// side-on cutaway (Fallout-Shelter floors inside a ship hull). The hull is a
-// grid of cells masked per DECK; modules install into deck cells and corridors
-// + lift shafts form the walkable graph the crew (figures) path along.
+// vessel.js — the vessel-management model. The ship IS its modules (Pixel
+// Starships-style): rectangular module blocks placed on a build grid, and the
+// ship's silhouette is the EMERGENT union of those modules — no fixed hull. The
+// player starts with a few modules and grows the ship by adding more, at sizes
+// 1x1 / 2x2 / 3x3 / 4x4. Crew (figures) walk between adjacent modules.
 //
-// The silhouette is deliberately DECOUPLED from the small orbiting vessel sprite
-// (which is indistinguishable at that scale) — this is its own expansion-design
-// language. One canonical hull to build into.
+// Decoupled from the small orbiting vessel sprite (indistinguishable at scale) —
+// this is its own build language.
 //
-// SLICE 1 = the hull + the deck grid (this file's job today). Modules, lifts,
-// and crew pathing land in the next slices.
+// SLICE 1 = the modular grid + the starting ship, rendered. Placement/building,
+// lifts, and crew pathing land in the next slices.
 
-export const COLS = 18; // grid columns, 0 = aft (left) .. 17 = nose (right)
-export const DECKS = 5; // horizontal decks, 0 = top .. 4 = keel
+export const GRID_COLS = 14; // buildable grid, room to grow
+export const GRID_ROWS = 8;
 
-// Per-deck column span [c0, c1] inclusive — the cutaway outline. Shaped as a
-// ship: a short command bridge up top-forward, a long MAIN spine that reaches
-// the nose, a tapered keel, the aft squared where the engines mount. Decks vary
-// in length on purpose — that variation IS the expansion-design freedom.
-export const DECK_SPAN = [
-  [11, 15], // 0 BRIDGE — command tower, short + forward
-  [3, 16], //  1 UPPER  — crew decks
-  [1, 17], //  2 MAIN   — the spine, longest, reaches the nose tip
-  [1, 16], //  3 LOWER  — crew decks
-  [3, 14], //  4 KEEL   — belly / engineering
-];
-export const DECK_NAMES = ['BRIDGE', 'UPPER', 'MAIN', 'LOWER', 'KEEL'];
+// module catalog: type -> { name, base size, color, work pose, lane }. `base` is
+// the default footprint (square); a placed module carries its own w/h, so a type
+// can be installed/upgraded at 1x1..4x4.
+export const MODULES = {
+  command: { name: 'COMMAND', base: 2, color: '#e6a83c', pose: 'tinker', lane: 'systems' },
+  engine: { name: 'ENGINE', base: 2, color: '#ff7a3a', pose: 'fixing', lane: 'systems' },
+  reactor: { name: 'REACTOR', base: 2, color: '#5fcf8a', pose: 'fixing', lane: 'systems' },
+  quarters: { name: 'QUARTERS', base: 2, color: '#6f9bdc', pose: 'sit', lane: 'support' },
+  gunnery: { name: 'GUNNERY', base: 2, color: '#e05a5a', pose: 'shoot', lane: 'systems' },
+  sensors: { name: 'SENSORS', base: 2, color: '#4fc8d8', pose: 'tinker', lane: 'systems' },
+  galley: { name: 'GALLEY', base: 2, color: '#d8a85a', pose: 'cooking', lane: 'support' },
+  medbay: { name: 'MEDBAY', base: 2, color: '#7fd8c0', pose: 'fixing', lane: 'support' },
+  cargo: { name: 'CARGO', base: 2, color: '#b89a6a', pose: 'fixing', lane: 'support' },
+  morphbay: { name: 'MORPH BAY', base: 3, color: '#9a86e0', pose: 'tinker', lane: 'support' },
+};
 
-// the aft decks the engine nozzles hang off (the squared-off back)
-export const ENGINE_DECKS = [2, 3];
-// the deck whose forward cell is the sharp bow (the silhouette comes to a point)
-export const NOSE_DECK = 2;
-
-// is a cell inside the buildable hull?
-export function inHull(col, deck) {
-  if (deck < 0 || deck >= DECKS) return false;
-  const s = DECK_SPAN[deck];
-  return col >= s[0] && col <= s[1];
+// the starting ship: four 2x2 modules in a row — engine (aft), two in the
+// middle, command (forward). A flat block, no taper.
+export function startingShip() {
+  const r = 3; // top row of the strip (vertically centred in the 8-row grid)
+  return [
+    { type: 'engine', col: 3, row: r, w: 2, h: 2 },
+    { type: 'reactor', col: 5, row: r, w: 2, h: 2 },
+    { type: 'quarters', col: 7, row: r, w: 2, h: 2 },
+    { type: 'command', col: 9, row: r, w: 2, h: 2 },
+  ];
 }
 
-// the cell span [c0, c1] of a deck (or null if out of range)
-export function deckSpan(deck) {
-  return deck >= 0 && deck < DECKS ? DECK_SPAN[deck] : null;
+// the set of cells occupied by the ship's modules, keyed 'col,row'
+export function occupancy(ship) {
+  const occ = new Set();
+  for (const m of ship)
+    for (let c = m.col; c < m.col + m.w; c++)
+      for (let r = m.row; r < m.row + m.h; r++) occ.add(c + ',' + r);
+  return occ;
 }
 
-// count of buildable cells in a deck
-export function deckWidth(deck) {
-  const s = deckSpan(deck);
-  return s ? s[1] - s[0] + 1 : 0;
-}
+export const hasCell = (occ, c, r) => occ.has(c + ',' + r);
 
-// The stepped hull silhouette as a closed list of [x, y] points, given the cell
-// -> pixel edge mappers cx(col) (left edge of a column) and cy(deck) (top edge
-// of a deck). Walks the right (nose) side top→bottom, across the keel, up the
-// left (aft) side, and closes along the bridge roof. Width changes between decks
-// fall out as the stair-stepped tiers of the cutaway.
-export function hullOutline(cx, cy) {
-  const pts = [];
-  for (let d = 0; d < DECKS; d++) {
-    const R = cx(DECK_SPAN[d][1] + 1);
-    pts.push([R, cy(d)]);
-    pts.push([R, cy(d + 1)]);
-  }
-  const last = DECK_SPAN[DECKS - 1];
-  pts.push([cx(last[0]), cy(DECKS)]);
-  for (let d = DECKS - 1; d >= 0; d--) {
-    const L = cx(DECK_SPAN[d][0]);
-    pts.push([L, cy(d + 1)]);
-    pts.push([L, cy(d)]);
-  }
-  return pts; // closes back to the first point along the top of deck 0
+// would a w×h module at (col,row) fit — in bounds and not overlapping the ship?
+export function canPlace(occ, col, row, w, h) {
+  if (col < 0 || row < 0 || col + w > GRID_COLS || row + h > GRID_ROWS) return false;
+  for (let c = col; c < col + w; c++)
+    for (let r = row; r < row + h; r++) if (occ.has(c + ',' + r)) return false;
+  return true;
 }
