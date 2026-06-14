@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim — Header Face Specimen</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: #05060c;
+        color: #aeb8d0;
+        font-family: ui-monospace, monospace;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 10px 12px 6px;
+        border-bottom: 1px solid #16203a;
+      }
+      header h1 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #cdd7ee;
+      }
+      header p {
+        font-size: 11px;
+        color: #5f6b88;
+        margin-top: 2px;
+      }
+      .wrap {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        max-width: 820px;
+      }
+      .panel {
+        border: 1px solid #16203a;
+        border-radius: 4px;
+        background: #0a0c14;
+        padding: 10px;
+      }
+      .panel h2 {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: #7f8aa8;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+      }
+      canvas {
+        width: 100%;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        display: block;
+      }
+      .ctl {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .ctl label {
+        font-size: 11px;
+        color: #7f8aa8;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .ctl input[type='range'] {
+        width: 140px;
+      }
+      button {
+        font-family: inherit;
+        font-size: 11px;
+        color: #9be0bb;
+        background: #1c3a2e;
+        border: 1px solid #2f6b50;
+        border-radius: 3px;
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      textarea {
+        width: 100%;
+        height: 160px;
+        font-family: inherit;
+        font-size: 11px;
+        color: #aeb8d0;
+        background: #11151f;
+        border: 1px solid #28344f;
+        border-radius: 3px;
+        padding: 8px;
+        resize: vertical;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>STARGRIM · HEADER FACE SPECIMEN</h1>
+      <p>Condensed bold squared type (6×9, proportional). Caps-only; lowercase folds to caps.</p>
+    </header>
+    <div class="wrap">
+      <div class="panel">
+        <h2>Section titles</h2>
+        <div class="ctl">
+          <label>scale <input id="scale" type="range" min="2" max="7" value="4" /><span id="scaleV">4</span></label>
+        </div>
+        <canvas id="samples"></canvas>
+      </div>
+      <div class="panel">
+        <h2>Full charset</h2>
+        <canvas id="charset"></canvas>
+      </div>
+      <div class="panel">
+        <h2>Export</h2>
+        <button id="bExport">generate map</button>
+        <textarea id="out" readonly placeholder="Press generate, then copy the HEADER block into prototypes/header-font-data.js"></textarea>
+      </div>
+    </div>
+
+    <script type="module">
+      import { HEADER, glyphRows, glyphWidth } from './header-font-data.js';
+
+      function drawLine(ctx, str, x, y, s, color, tracking) {
+        ctx.fillStyle = color;
+        let cx = x;
+        for (const ch of str) {
+          const rows = glyphRows(ch);
+          const w = rows[0].length;
+          for (let r = 0; r < rows.length; r++) {
+            const row = rows[r];
+            for (let c = 0; c < w; c++) {
+              if (row.charAt(c) === '#') ctx.fillRect(cx + c * s, y + r * s, s, s);
+            }
+          }
+          cx += (w + tracking) * s;
+        }
+      }
+
+      function crisp(canvas, hCss) {
+        const dpr = window.devicePixelRatio || 1;
+        const wCss = canvas.clientWidth || 320;
+        canvas.style.height = hCss + 'px';
+        canvas.width = Math.round(wCss * dpr);
+        canvas.height = Math.round(hCss * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#0a0c14';
+        ctx.fillRect(0, 0, wCss, hCss);
+        return ctx;
+      }
+
+      let scale = 4;
+      const samples = ['STAR MAP', 'INVENTORY', 'CARGO HOLD', 'OPTIONS', 'NAV LOG', 'QUIT'];
+      function renderSamples() {
+        const c = document.getElementById('samples');
+        const lineH = 9 * scale + 8;
+        const ctx = crisp(c, 6 + samples.length * lineH + 4);
+        let y = 6;
+        for (const w of samples) {
+          drawLine(ctx, w, 6, y, scale, '#cdd7ee', 1);
+          y += lineH;
+        }
+      }
+
+      function renderCharset() {
+        const c = document.getElementById('charset');
+        const s = 4;
+        const rowsArr = ['ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', '0123456789', '.,:;!?-\'"()'];
+        const lineH = 9 * s + 8;
+        const ctx = crisp(c, 6 + rowsArr.length * lineH + 4);
+        let y = 6;
+        for (const line of rowsArr) {
+          drawLine(ctx, line, 6, y, s, '#9aa6c4', 1);
+          y += lineH;
+        }
+      }
+
+      function exportMap() {
+        let out = 'export const HEADER = {\n';
+        for (const k of Object.keys(HEADER)) {
+          const keyStr = "'" + k.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+          const rows = HEADER[k].map((r) => "'" + r + "'").join(', ');
+          out += '  ' + keyStr + ': [' + rows + '],\n';
+        }
+        out += '};\n';
+        return out;
+      }
+
+      function drawAll() {
+        renderSamples();
+        renderCharset();
+      }
+      const scaleEl = document.getElementById('scale');
+      scaleEl.addEventListener('input', () => {
+        scale = +scaleEl.value;
+        document.getElementById('scaleV').textContent = scale;
+        renderSamples();
+      });
+      document.getElementById('bExport').addEventListener('click', () => {
+        const el = document.getElementById('out');
+        el.value = exportMap();
+        el.focus();
+        el.select();
+      });
+      window.addEventListener('resize', drawAll);
+      console.log('Header glyphs:', Object.keys(HEADER).length);
+      drawAll();
+    </script>
+  </body>
+</html>
