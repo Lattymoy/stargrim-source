@@ -87,8 +87,8 @@ export class VesselScene extends Scene {
     // dialed-in standard values; the sliders still adjust from here. ──
     this._sizeMul = 4.0; // planetoid (planet/moon/station) draw-size multiplier
     this._starMul = 0.75; // star draw-size multiplier (separate from planetoids)
-    this._orbitMul = 3.0; // planet-band gap spread multiplier (bands grow apart)
-    this._moonMul = 1.6; // moon orbit-distance multiplier (independent of planet bands)
+    this._orbitMul = 5.0; // planet-band gap spread multiplier (bands grow apart)
+    this._moonMul = 2.35; // moon orbit-distance multiplier (independent of planet bands)
     this._seedOverride = null; // debug system switcher (null = use location seed)
   }
 
@@ -632,7 +632,7 @@ export class VesselScene extends Scene {
         <input type="range" id="vdbg-star" min="0.25" max="4" step="0.05" value="${this._starMul}">
         <span class="val" id="vdbg-star-v">${this._starMul.toFixed(2)}</span></div>
       <div class="row"><label>ORBIT</label>
-        <input type="range" id="vdbg-orbit" min="0.3" max="3" step="0.05" value="${this._orbitMul}">
+        <input type="range" id="vdbg-orbit" min="0.3" max="8" step="0.05" value="${this._orbitMul}">
         <span class="val" id="vdbg-orbit-v">${this._orbitMul.toFixed(2)}</span></div>
       <div class="row"><label>MOONS</label>
         <input type="range" id="vdbg-moon" min="0.3" max="4" step="0.05" value="${this._moonMul}">
