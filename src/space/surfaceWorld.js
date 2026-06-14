@@ -1618,6 +1618,62 @@ function updateMorph(dt, joy) {
   // brake signal, then commit prevSpeed after dSp + brake have read it (proto 2523-2525)
   buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
   buggy.prevSpeed = speed;
+  // ── driving dust: the wheels kick up debris on dry ground (gated by !waterContact;
+  //    per-biome amount via surf.dustAmt). Spray over liquid is its own slice.
+  //    (proto 2577-2644, rover path; walker/morphS guards dropped — rover-only) ──
+  if (!buggy.air && !waterContact && speed > 20 && Math.random() < (speed / 210) * surf.dustAmt) {
+    const chh = Math.cos(buggy.heading),
+      shh = Math.sin(buggy.heading);
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const wx = buggy.x - chh * 8 - shh * ROVER.TY * side;
+    const wy = buggy.y - shh * 8 + chh * ROVER.TY * side;
+    const ember = surf.ember && Math.random() < 0.5;
+    const back = 0.4 + Math.random() * 0.5;
+    dust.push({
+      x: wx,
+      y: wy,
+      z: 0.5,
+      vx: -chh * speed * 0.12 * back + (Math.random() - 0.5) * 10,
+      vy: -shh * speed * 0.12 * back + (Math.random() - 0.5) * 10,
+      vz: (8 + Math.random() * 14) * (ember ? 1.5 : surf.dustRise),
+      life: 0.6 + Math.random() * 0.7,
+      age: 0,
+      r: ember ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0),
+      col: ember ? surf.emberCol : surf.dustCol,
+      ember,
+      glint: surf.glint && Math.random() < 0.4,
+      seed: Math.random() * 6.28,
+    });
+    if (dust.length > 170) dust.splice(0, dust.length - 170);
+  }
+  // wheel-spin kick: hard throttle from low speed throws extra dirt from the rear (proto 2609-2643)
+  if (!buggy.air && !waterContact && (jx || jy) && speed < 70 && buggy.accSm > 55) {
+    const chh2 = Math.cos(buggy.heading),
+      shh2 = Math.sin(buggy.heading);
+    const spin = Math.min(1, buggy.accSm / 180);
+    for (const sd of [1, -1]) {
+      if (Math.random() > 0.4 + spin * 0.5) continue;
+      const wx = buggy.x - chh2 * 8 - shh2 * ROVER.TY * sd;
+      const wy = buggy.y - shh2 * 8 + chh2 * ROVER.TY * sd;
+      const ember = surf.ember && Math.random() < 0.4;
+      dust.push({
+        x: wx,
+        y: wy,
+        z: 0.4,
+        vx: -chh2 * (30 + spin * 40) + (Math.random() - 0.5) * 14,
+        vy: -shh2 * (30 + spin * 40) + (Math.random() - 0.5) * 14,
+        vz: (10 + Math.random() * 16) * (ember ? 1.5 : surf.dustRise),
+        life: 0.5 + Math.random() * 0.6,
+        age: 0,
+        r: ember ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0),
+        col: ember ? surf.emberCol : surf.dustCol,
+        ember,
+        glint: surf.glint && Math.random() < 0.4,
+        seed: Math.random() * 6.28,
+      });
+    }
+    if (dust.length > 170) dust.splice(0, dust.length - 170);
+  }
   for (const p of dust) {
     p.age += dt;
     p.x += p.vx * dt;
