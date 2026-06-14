@@ -1299,6 +1299,7 @@ function surfaceProfile(feature, v) {
 let surf = null; // active surface FX palette (set in createSurface)
 const dust = []; // kicked-up debris particles
 const ripples = []; // expanding surface rings where the rover disturbs water/lava (proto 1138)
+const jetTrail = []; // ship: world-anchored luminous ribbon written by the bell under thrust (proto)
 const beamReach = 30; // headlight throw distance (read by the dust headlight glow)
 const HOCC = 4; // height a rim must exceed the element's base by, to occlude (world units)
 function occluded(sx, sy, relY, baseH) {
@@ -1577,6 +1578,49 @@ function renderMorph() {
     depthClipDraw(flameBuf, Math.round(sgx - fox), Math.round(baseY - foy), fW, fH, relY, buggy.z);
     gctx.restore();
   }
+  // ── ship jet ribbon: the solid luminous streak hanging in the sky where it was burned, drawn
+  //    before the sprite so the ship occludes its own bell. On the single canvas buffer both the
+  //    fill (source-over) and the sparse additive bloom land on gctx (proto 4057-4096). ──
+  if (jetTrail.length > 1) {
+    gctx.save();
+    for (let i = 0; i < jetTrail.length; i++) {
+      const tp = jetTrail[i];
+      const t = tp.age / tp.life;
+      const sx = projX(tp.x),
+        syp = projY(tp.y, tp.zAbs);
+      if (sx < -8 || sx > BW + 8 || syp < -8 || syp > BH + 8) continue;
+      const w = Math.max(1, tp.w * (1 - t * 0.72));
+      gctx.globalAlpha = t < 0.78 ? 1 : (1 - t) / 0.22; // solid, then a quick smoke fade
+      gctx.fillStyle =
+        t < 0.18 ? '#fff4d2' : t < 0.42 ? '#ffa846' : t < 0.68 ? '#e66428' : '#8d8078';
+      gctx.fillRect(sx - w / 2, syp - w / 2, w, w);
+    }
+    gctx.globalAlpha = 1;
+    gctx.restore();
+    // sparse additive bloom riding the fresh half of the ribbon
+    gctx.save();
+    gctx.globalCompositeOperation = 'lighter';
+    for (let i = jetTrail.length - 1; i >= 0; i -= 3) {
+      const tp = jetTrail[i];
+      const t = tp.age / tp.life;
+      if (t > 0.55) break;
+      const g = gctx.createRadialGradient(
+        projX(tp.x),
+        projY(tp.y, tp.zAbs),
+        0,
+        projX(tp.x),
+        projY(tp.y, tp.zAbs),
+        tp.w * 2.4,
+      );
+      g.addColorStop(0, 'rgba(255,170,80,' + (0.3 * (1 - t)).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(255,170,80,0)');
+      gctx.fillStyle = g;
+      gctx.beginPath();
+      gctx.arc(projX(tp.x), projY(tp.y, tp.zAbs), tp.w * 2.4, 0, 6.283);
+      gctx.fill();
+    }
+    gctx.restore();
+  }
   // ── voxel sprite ──
   renderRoverSprite(roverBuf, liveFaces, RC, {
     heading: buggy.heading,
@@ -1631,6 +1675,53 @@ function renderMorph() {
       ? Math.round(projY(buggy.y, gzr))
       : undefined;
   depthClipDraw(blitBuf, destX, destY, Math.round(w2), Math.round(h2), relY, occRef, clipY);
+  // ── ship jet ribbon SPAWN: glued to the rendered bell. The same lampPos projection as any
+  //    emitter (pose MATCHES the sprite attitude exactly), plus the whole-sprite tilt rotation,
+  //    inverted EXACTLY back to world coordinates so the node re-projects onto this very pixel;
+  //    pushed as a world-anchored point the ribbon render reads next frame, so the streak hangs
+  //    in the sky and CURVES through banked turns (proto 4360-4374 lampPos, 4548-4562 spawn). ──
+  if (isShip && buggy.morphS > 0.7) {
+    const tt = Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 70);
+    if (tt > 0.15) {
+      const SCl = ROVER_SCALE * ZV,
+        STl = Math.sin(0.92);
+      const pose = {
+        heading: buggy.heading,
+        pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+        roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
+      };
+      const lampPos = (m) => {
+        const r = roverRotate(pose, m[0], m[1], m[2]);
+        return [sgx + r[0] * SCl, groundSY + (r[1] * T_CT - r[2] * STl) * SCl];
+      };
+      const nz = shipPose.nozzles[1] || [-18, 0, 3.2];
+      const mp = [nz[0] * 0.88, nz[1], nz[2]];
+      let [bx2, by2] = lampPos(mp);
+      if (Math.abs(shipTilt) > 0.015) {
+        const cxR = sgx,
+          cyR = groundSY + (roverBuf.height / 2 - ROVER_ANCHOR) * (1 + buggy.sq) * ZV;
+        const dxp = bx2 - cxR,
+          dyp = by2 - cyR;
+        const ca = Math.cos(shipTilt),
+          sa = Math.sin(shipTilt);
+        bx2 = cxR + dxp * ca - dyp * sa;
+        by2 = cyR + dxp * sa + dyp * ca;
+      }
+      const rB = roverRotate(pose, mp[0], mp[1], mp[2]);
+      const zA = buggy.z + rB[2] * SCl;
+      const wx = cam.x + camShX + (bx2 - BW / 2) / ZV;
+      const wy = cam.y + (by2 - HORIZON + (zA - camZ - camVert) * T_HS * ZV) / (T_CT * ZV);
+      jetTrail.push({
+        x: wx,
+        y: wy,
+        zAbs: zA,
+        age: 0,
+        life: 0.7 + tt * 0.35,
+        w: (3.0 + tt * 2.0) * ZV,
+      });
+      if (jetTrail.length > 110) jetTrail.shift();
+    }
+  }
 }
 
 // ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
@@ -1911,6 +2002,14 @@ function updateMorph(dt, joy) {
     }
   }
   buggy.prevGz = gz;
+  // ── ship jet ribbon: a world-anchored luminous streak. The bell writes its position into the
+  //    sky every frame under thrust; the streak hangs where it was burned, fading white -> orange
+  //    -> smoke, and CURVES through banked turns. The spawn lives in the render pass (glued to the
+  //    rendered bell); only the aging is here (proto 2372-2380). ──
+  for (let i = jetTrail.length - 1; i >= 0; i--) {
+    jetTrail[i].age += dt;
+    if (jetTrail[i].age >= jetTrail[i].life) jetTrail.splice(i, 1);
+  }
   // ── ship exhaust: hard thrust streams embers aft from the nozzles (proto 2382-2403) ──
   if (shipLock && speed > 30 && Math.random() < Math.min(1, speed / 140)) {
     const ni = (Math.random() * 3) | 0;
@@ -2222,6 +2321,7 @@ function resetMorphState() {
   cam.y = 0;
   dust.length = 0;
   ripples.length = 0;
+  jetTrail.length = 0;
   buggy.rippleT = 0;
 }
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
