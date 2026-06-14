@@ -65,13 +65,38 @@ export const INTERACTIONS = {
           heading: Math.PI / 2, // faces -x, toward the downed ally
         },
         {
-          role: 'captive',
-          // held by the wrists (dragged) but RESISTING -- legs kick, torso and
-          // head thrash (struggle layers over the haul). Offset clock so the
-          // thrash is out of step with the captor's pulls.
-          opts: { dragged: 1, struggle: 0.85, t: t + 6.4 },
-          x: -1.2 + 0.3 * tug, // flat on the ground, wrists toward the captor; jostles on the pull
+          role: 'downed',
+          opts: { dragged: 1, t },
+          x: -1.2 + 0.3 * tug, // flat on the ground, head/wrists toward the rescuer; jostles on the pull
           heading: 0, // lies flat along the drag axis
+        },
+      ];
+    },
+  },
+
+  // Drag (resisting): same haul, but the dragged figure RESISTS -- held by the
+  // wrists yet kicking and writhing (struggle layers over the dragged pose; the
+  // leg-pull yields to the kick). The captor's pull rhythm is the same.
+  dragResist: {
+    label: 'RESIST',
+    participants: 2,
+    frame(t, cfg = {}) {
+      const rate = cfg.rate ?? 0.9;
+      const phase = t * (3 + rate * 2);
+      const tug = 0.5 - 0.5 * Math.cos(phase);
+      return [
+        {
+          role: 'captor',
+          opts: { dragging: 1, mov: 0.4, phase, t },
+          x: 5.8 + 0.2 * tug,
+          heading: Math.PI / 2,
+        },
+        {
+          role: 'captive',
+          // offset clock so the thrash is out of step with the captor's pulls
+          opts: { dragged: 1, struggle: 0.85, t: t + 6.4 },
+          x: -1.2 + 0.3 * tug,
+          heading: 0,
         },
       ];
     },
