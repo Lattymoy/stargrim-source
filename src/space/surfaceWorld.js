@@ -472,8 +472,7 @@ function elevAt(wx, wy) {
 // Faithful port of surface-view.html's renderTerrain + its lighting / camera /
 // palette. Draws the configured surface (the height layer above) as a 3/4-tilted
 // voxel-column heightmap into an offscreen RS-scaled buffer, then upscales to the
-// scene canvas. Scatter is cut; the landed morph + traversal are still to come
-// (their projX/projY + combat tilt land with those slices). Buffers are
+// scene canvas. Scatter is cut. Buffers are
 // created lazily (browser-only) so the pure height layer still imports under node.
 
 // hex + colour ramp cache (set by applyVariant from the body's variant)
@@ -520,7 +519,7 @@ function applyVariant(v) {
 const cam = { x: 0, y: 0 };
 let camZ = 0; // eased to the rover's ground height by updateMorph
 let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
-let camBob = 0, // landing-bob spring (stays 0 until the air/landing slice)
+let camBob = 0, // landing-bob spring (kicked by touchdown impact in updateMorph)
   camBobV = 0;
 const camShX = 0; // horizontal shake (combat/footstep; 0 for the grounded rover)
 let nowT = 0; // animation phase (lava crust / foam drift); set per frame
@@ -1070,8 +1069,8 @@ function renderSurface(ctx, w, h, opts) {
 // renderer, palette, and shadow are the shared src/morph/rover.js — this is the
 // integration: build palette + faces once, render shadow + sprite into buffers,
 // composite onto the terrain at the rover's screen spot with depth-occlusion.
-// Static landed view (the prototype's squash / lift / morph / water-lava are
-// driving/combat concerns, out of scope here). Buffers are lazy (browser-only).
+// Renders the driving + airborne rover (squash + lift in); the morphs and
+// water/lava movement remain out of scope. Buffers are lazy (browser-only).
 
 // project a world point to frame space (re-added — the rover placement needs it)
 function projX(wx) {
@@ -1441,8 +1440,8 @@ function renderMorph() {
 }
 
 // ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
-//    [-1,1]. Faithful to the prototype's grounded rover-form loop; the air/launch,
-//    lava/water interaction, and the mech/ship/walker morphs are later slices.
+//    [-1,1]. Faithful to the prototype's grounded + air rover-form loop; lava/water
+//    movement and the mech/ship/walker morphs are later slices.
 function updateMorph(dt, joy) {
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
   const jx = (joy && joy.x) || 0,
@@ -1501,7 +1500,7 @@ function updateMorph(dt, joy) {
   }
   // ── vertical motion: grounded the rover sticks to the surface + launches off a crest
   //    or a steep drop-off; airborne it arcs under gravity and lands with a jolt + squash
-  //    (proto 2281-2371, rover path; landing dust deferred to the dust-FX slice) ──
+  //    (proto 2281-2371, rover path) ──
   let gz = roverGroundH(buggy.x, buggy.y);
   if (tempAmt > 0 && gz < WATER_FLOOR) gz = WATER_FLOOR; // buoyant: rest at the waterline
   if (buggy.air) {
@@ -1586,7 +1585,7 @@ function updateMorph(dt, joy) {
   const leanT = Math.max(-0.07, Math.min(0.07, -turnRate * Math.min(1, speed / MAX) * 0.6));
   buggy.turnRoll += (leanT - buggy.turnRoll) * Math.min(1, dt * 7);
   buggy.rollOut = buggy.roll + buggy.turnRoll;
-  // camera bob spring back to rest — 0 until the air/landing slice kicks it (proto 2499-2500)
+  // camera bob spring back to rest (kicked by the touchdown impact above; proto 2499-2500)
   camBobV += (-camBob * 55 - camBobV * 8) * dt;
   camBob += camBobV * dt;
   // faint speed rumble on the camera vertical (proto 2521-2522; combat kick deferred)
