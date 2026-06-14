@@ -25,6 +25,8 @@
 
 export const FIGURE_STATES = [
   'walk',
+  'run',
+  'frantic',
   'struggle',
   'fixing',
   'cooking',
@@ -42,6 +44,8 @@ export const FIGURE_STATES = [
 const CYCLIC = new Set([
   'idle',
   'walk',
+  'run',
+  'frantic',
   'struggle',
   'fixing',
   'cooking',
@@ -95,15 +99,19 @@ export function createFigureAnimator(opt = {}) {
       w[selected] = Math.min(1, w[selected] + dt / ind);
     }
 
-    // advance the gait while there's any walk weight (freezes otherwise)
-    if (w.walk > 0.01) phase += dt * gaitRate;
+    // advance the gait while any locomotion is active (walk/run/frantic);
+    // a run/sprint turns the legs over faster
+    const loco = Math.max(w.walk, w.run, w.frantic);
+    if (loco > 0.01) phase += dt * gaitRate * (1 + 0.75 * w.run + 1.0 * w.frantic);
   }
 
   function opts() {
     return {
-      mov: smoothstep(w.walk),
+      mov: smoothstep(Math.max(w.walk, w.run, w.frantic)),
       phase,
       t: clock,
+      run: smoothstep(w.run),
+      frantic: smoothstep(w.frantic),
       struggle: smoothstep(w.struggle),
       fixing: smoothstep(w.fixing),
       cooking: smoothstep(w.cooking),

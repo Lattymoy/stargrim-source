@@ -53,8 +53,13 @@ export function figureGait(opt = {}) {
   const hipW = opt.hipW || 1;
   const ph = opt.phase || 0;
   const mov = Math.max(0, Math.min(1, opt.mov || 0));
+  const run = Math.max(0, Math.min(1, opt.run || 0));
+  const frantic = Math.max(0, Math.min(1, opt.frantic || 0));
   const legX = 0.92 * hipW;
-  const Shalf = 1.55 * mov;
+  // a run reaches further per step (longer stride) and lifts the knees higher
+  // (toward a flight phase); frantic is a touch longer + irregular
+  const stride = 1 + 0.6 * run + 0.28 * frantic;
+  const Shalf = 1.55 * stride * mov;
   const SFRAC = 0.6;
   const TAU = Math.PI * 2;
   const feet = [];
@@ -70,7 +75,7 @@ export function figureGait(opt = {}) {
     } else {
       const u = (fn - SFRAC) / (1 - SFRAC);
       footY = Shalf * (2 * u - 1);
-      lift = Math.pow(Math.sin(u * Math.PI), 0.8) * 1.25 * mov;
+      lift = Math.pow(Math.sin(u * Math.PI), 0.8) * (1.25 + 1.15 * run + 0.45 * frantic) * mov;
       planted = false;
     }
     feet.push({ pos: [s * legX, footY, 0.72 * T + lift], planted, lift });
@@ -330,6 +335,13 @@ export function buildFigure(P, opt = {}) {
   // spreading wide (a flat splat). Ramping it in IS the squash. Zero by
   // default.
   const smoosh = Math.max(0, Math.min(1, opt.smoosh || 0));
+  // RUN / FRANTIC (0..1): locomotion layers that ride the same gait as walk
+  // (mov drives the legs; the host advances `phase` faster). RUN = a hard
+  // sprint -- longer stride, pitched forward, elbows bent and pumping, a heavy
+  // pound per step. FRANTIC = a panicked, chaotic run -- arms flailing, body
+  // lurching off-balance, head whipping around. Both zero by default.
+  const run = Math.max(0, Math.min(1, opt.run || 0));
+  const frantic = Math.max(0, Math.min(1, opt.frantic || 0));
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd, dragged, smoosh);
   // WAIST LEAN (radians, signed: + folds the upper body forward at the waist,
@@ -353,6 +365,8 @@ export function buildFigure(P, opt = {}) {
     argJab * 0.1 * argue + // lean in to argue, lunge on each jab
     hug * 0.12 + // lean into the embrace
     tinker * 0.24 + // lean over the console to work it
+    run * 0.36 + // pitched forward into the sprint
+    frantic * (0.16 + Math.sin(idT * 7.3) * 0.34) + // lurching, off-balance
     (0.08 + Math.sin(idT * 5.5) * 0.2) * str; // strains forward + thrashes
   // a COLLAPSE buckles mid-fall: peaks at the halfway point of a topple and is
   // zero standing and zero flat, so the body crumples through the fall but the
@@ -365,6 +379,8 @@ export function buildFigure(P, opt = {}) {
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
   const bob =
     Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov +
+    Math.pow(Math.abs(sinp), 1.5) * 0.5 * run + // heavier pound per stride at a sprint
+    Math.sin(idT * 9.3) * 0.32 * frantic + // erratic vertical jolts
     breath +
     Math.sin(idT * 7.0) * 0.3 * str +
     (-0.6 + Math.sin(idT * 6.0) * 0.12) * fix + // crouch + small work bob
@@ -376,7 +392,11 @@ export function buildFigure(P, opt = {}) {
     0.3 * dragging - // slight knee bend while bent over
     2.6 * buckle; // knees give out mid-collapse
   const sway =
-    sinp * 0.5 * mov + Math.sin(idT * 0.8) * 0.16 * rdy + Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
+    sinp * 0.5 * mov +
+    sinp * 0.22 * run + // wider torso roll at speed
+    Math.sin(idT * 6.1) * 0.6 * frantic + // lurching side to side
+    Math.sin(idT * 0.8) * 0.16 * rdy +
+    Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
   const hipYaw =
     sinp * 0.1 * mov + Math.sin(idT * 0.7) * 0.025 * rdy + Math.sin(idT * 5.1 + 1) * 0.22 * str;
   const shYaw =
@@ -397,10 +417,13 @@ export function buildFigure(P, opt = {}) {
     0.45 * dragged + // head lolls when downed / snapped aside by a blow / lolls while dragged
     Math.sin(idT * 2.9) * 0.13 * talk + // head tilts while talking
     Math.sin(idT * 3.6) * 0.2 * argue + // head shakes -- disagreement
+    Math.sin(idT * 7.7) * 0.45 * frantic + // head whipping around in a panic
     0.62 * hug; // head turned to nestle beside theirs (over the shoulder)
   const headNod =
     Math.sin(ph * 2 + 0.7) * 0.13 * mov +
     Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
+    0.22 * run + // chin forward into the sprint
+    Math.sin(idT * 8.8) * 0.3 * frantic - // jerky bobbing in panic
     0.85 * fix -
     0.5 * cook -
     0.3 * shoot -
@@ -592,6 +615,16 @@ export function buildFigure(P, opt = {}) {
       const thetaStr = 0.85 + 1.15 * Math.sin(aPh) + 0.3 * Math.sin(aPh * 1.6);
       theta = theta + (thetaStr - theta) * str;
     }
+    if (run > 0) {
+      // a hard sprint: arms drive fore/aft with a big pump (elbows bent below)
+      theta = theta + (1.0 * Math.sin(armPh) - theta) * run;
+    }
+    if (frantic > 0) {
+      // panic: arms flail fast + asymmetrically, flying up and around
+      const fPh = idT * 9.6 + (s > 0 ? Math.PI : 0) + s * 0.9;
+      const thetaF = 0.7 + 1.25 * Math.sin(fPh) + 0.4 * Math.sin(fPh * 1.7);
+      theta = theta + (thetaF - theta) * frantic;
+    }
     // FIXING: right arm (s>0) works the tool, left arm braces. Both reach in
     // front; the tool arm pumps with the work cadence.
     const workPh = idT * 6.0;
@@ -674,7 +707,7 @@ export function buildFigure(P, opt = {}) {
     if (hug > 0) talkReach = talkReach * (1 + 0.12 * hug); // reach around the other
     const reach =
       (au1 + au2 - 0.1) *
-      (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit) *
+      (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit - 0.32 * run) *
       stirReach *
       shootReach *
       meleeReach *
@@ -706,6 +739,7 @@ export function buildFigure(P, opt = {}) {
     }
     if (hug > 0) hx = hx + (s * 0.85 - hx) * hug; // arms come around the sides
     if (smoosh > 0) hx = hx + (s * 0.5 - hx) * smoosh; // hands tucked close to the body
+    if (frantic > 0) hx = hx + (s * (1.3 + Math.sin(idT * 8.2 + s * 1.5) * 0.9) - hx) * frantic; // arms fling out wide and erratic
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,

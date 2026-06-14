@@ -296,7 +296,14 @@
       import { INTERACTIONS, placeParticipant } from './figure-interact.js';
 
       const POSE_GROUPS = [
-        { name: 'Move', items: [['walk', 'WALK']] },
+        {
+          name: 'Move',
+          items: [
+            ['walk', 'WALK'],
+            ['run', 'RUN'],
+            ['frantic', 'FRANTIC'],
+          ],
+        },
         {
           name: 'Rest',
           items: [
