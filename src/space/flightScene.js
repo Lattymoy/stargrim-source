@@ -1059,17 +1059,13 @@ export class FlightScene extends Scene {
         const screenY = vpY + (H * 0.35) / vy;
         // visual radius from scale.js (shared with collision — see bodyWorldRadius)
         const worldR = bodyWorldRadius(obj);
-        // SIZE DEPTH: position uses perspective vy, but the ORBITED body's drawn
-        // SIZE uses true ship→body distance so it stays stable as the view
-        // rotates around it (vy swings 7×+ and culls; distance is constant). For
-        // every other body, and in flight, size stays on perspective vy (so
-        // approach still grows the body head-on). orbitSizeBlend eases the swap
-        // across the orbit-entry seam (entry is head-on, vy≈dist → small seam).
-        let sizeDepth = vy;
-        if (orbitSizeBlend > 0.001 && obj.id === orbitTargetId) {
-          const trueDist = Math.hypot(dx, dy);
-          sizeDepth = vy * (1 - orbitSizeBlend) + trueDist * orbitSizeBlend;
-        }
+        // SIZE DEPTH: position uses perspective vy (so bodies fan out across the
+        // screen with the view), but the drawn SIZE uses the TRUE ship→body
+        // distance — NOT vy — so a body does not shrink/grow/morph when you only
+        // rotate the camera (vy swings with camAngle; distance is constant).
+        // Approaching a body still grows it, because true distance shrinks as you
+        // fly in. Applies to every body in flight and orbit alike.
+        const sizeDepth = Math.max(0.3, Math.hypot(dx, dy));
         // perspective: world radius -> screen px (same 1/depth law as positions)
         const drawSize = Math.max(1, Math.round(((worldR * 2) / sizeDepth) * W * 0.45 * 0.5));
         // cull by the body's full EXTENT, not its centre — a big near body whose
@@ -2526,15 +2522,16 @@ export class FlightScene extends Scene {
         const dx = o.x - camX,
           dy = o.y - camY;
         const vy = dx * cosA + dy * sinA;
-        if (vy < 0.3) return { vy: +vy.toFixed(2), drawSize: 0, culled: true };
         const worldR = bodyWorldRadius(o);
-        let sizeDepth = vy;
-        if (orbitSizeBlend > 0.001 && o.id === orbitTargetId) {
-          const trueDist = Math.hypot(dx, dy);
-          sizeDepth = vy * (1 - orbitSizeBlend) + trueDist * orbitSizeBlend;
-        }
+        // size now uses TRUE distance (camera-angle independent), matching render
+        const sizeDepth = Math.max(0.3, Math.hypot(dx, dy));
         const drawSize = Math.max(1, Math.round(((worldR * 2) / sizeDepth) * W * 0.45 * 0.5));
-        return { vy: +vy.toFixed(2), drawSize, worldR: +worldR.toFixed(1), culled: false };
+        return {
+          vy: +vy.toFixed(2),
+          drawSize,
+          worldR: +worldR.toFixed(1),
+          culled: vy < 0.3,
+        };
       },
       _debugDrawnShipAngle: () => ({
         shipHeading: +shipHeading.toFixed(3),
