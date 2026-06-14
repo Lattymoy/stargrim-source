@@ -34,24 +34,24 @@ export const PALETTE = {
 // runtime can pick by viewport. Fractions are of the viewport width W.
 export const DEFAULT_CFG = {
   desktop: {
-    barH: 64,
-    centerRise: 22,
-    centerWidthFrac: 0.26,
+    barH: 48,
+    centerRise: 8,
+    centerWidthFrac: 0.2,
     rampFrac: 0.05,
-    accentW: 1.5,
-    labelScale: 2,
-    padX: 16,
+    accentW: 0.5,
+    labelScale: 1,
+    padX: 0,
     menuScale: 1,
   },
   mobile: {
-    barH: 72,
-    centerRise: 20,
-    centerWidthFrac: 0.34,
-    rampFrac: 0.06,
-    accentW: 1.5,
-    labelScale: 2,
-    padX: 10,
-    menuScale: 1,
+    barH: 48,
+    centerRise: 7,
+    centerWidthFrac: 0.29,
+    rampFrac: 0.065,
+    accentW: 0.5,
+    labelScale: 1,
+    padX: 0,
+    menuScale: 0.95,
   },
 };
 
