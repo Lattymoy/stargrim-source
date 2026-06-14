@@ -100,7 +100,6 @@ const CAM = {
   BASE_ZOOM: 0.09, // FIXED world→screen scale (see _fitZoom) — the sliders scale on screen relative to this
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
-  FOLLOW_EASE: 2.6, // how quickly the camera centre chases the vessel
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
 };
 
@@ -318,7 +317,7 @@ export class VesselScene extends Scene {
     // making the ORBIT/INNER/size sliders do nothing visible. With a fixed base
     // zoom, every slider directly changes what you see: ORBIT spreads the rings
     // wider, PLANETS grows the bodies, INNER pushes the inner ring out. The
-    // camera follows the vessel so you stay oriented; manual zoom still works.
+    // camera is anchored on the star (static); manual zoom still works.
     return CAM.BASE_ZOOM;
   }
 
@@ -347,11 +346,12 @@ export class VesselScene extends Scene {
       this._bodyRot.set(o.id, prev + s * 0.25);
     }
 
-    // camera: centre eases toward the vessel so it stays roughly framed while
-    // the system stays legible; zoom + rotation ease toward their targets
+    // camera: ANCHORED ON THE STAR (system centre) — fixed, no follow. The
+    // bodies and the vessel orbit within a static frame; the camera never
+    // drifts. Only zoom eases toward its target.
     const cam = this._cam;
-    cam.x += (pose.x - cam.x) * Math.min(1, s * CAM.FOLLOW_EASE);
-    cam.y += (pose.y - cam.y) * Math.min(1, s * CAM.FOLLOW_EASE);
+    cam.x = this._sys.center.x;
+    cam.y = this._sys.center.y;
     cam.zoom += (cam.zoomTarget - cam.zoom) * Math.min(1, s * CAM.ZOOM_EASE);
 
     // refresh the contextual label (what the vessel is orbiting / heading to)
