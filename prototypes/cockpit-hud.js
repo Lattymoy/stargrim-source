@@ -45,14 +45,14 @@ export const DEFAULT_CFG = {
     glow: 1,
   },
   mobile: {
-    barH: 40,
+    barH: 44,
     centerRise: 7,
-    centerWidthFrac: 0.29,
-    rampFrac: 0.065,
+    centerWidthFrac: 0.24,
+    rampFrac: 0.045,
     accentW: 0.5,
     labelScale: 1,
     padX: 0,
-    menuScale: 0.95,
+    menuScale: 1,
     glow: 1,
   },
 };
