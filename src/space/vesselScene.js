@@ -332,6 +332,15 @@ export class VesselScene extends Scene {
     for (const p of this._sys.planets) {
       this._strokeOrbit(ctx, this._sys.center.x, this._sys.center.y, p.orbitRadius);
     }
+    // moon orbit rings — around each planet's CURRENT position (the moon orbits
+    // the planet, not the star), a touch fainter as a sub-orbit.
+    ctx.strokeStyle = 'rgba(120,150,190,0.09)';
+    for (const p of this._sys.planets) {
+      if (!p.moon) continue;
+      const pos = (this._objs || []).find((o) => o.id === p.id);
+      if (!pos) continue;
+      this._strokeOrbit(ctx, pos.worldX, pos.worldY, p.moon.orbitRadius);
+    }
     ctx.restore();
 
     // bodies: real celestial sprites, sorted far→near by screen-y so nearer
