@@ -1166,6 +1166,7 @@ const buggy = {
   vy: 0,
   vz: 0, // vertical velocity (launch / fall)
   air: false, // airborne (launched off a crest or drop-off)
+  lavaSink: 0, // depth settled into lava (0..18 world-u; drives render submersion)
   heading: 0,
   facing: 1,
   wheelRot: 0,
@@ -1413,8 +1414,13 @@ function renderMorph() {
   // airborne: the shadow detaches toward anti-sun by the rover's height above the ground
   const offx = (-SUN.dir[0] / tEl) * airH * ROVER_SCALE;
   const offy = (-SUN.dir[1] / tEl) * airH * ROVER_SCALE * T_CT;
-  // a submerged rover casts no shadow: hide it over water (the lava-sink fade is a later slice)
-  const subM = !buggy.air && overWater ? 0 : 1;
+  // a submerged rover casts no shadow over water; over lava the shadow fades as it sinks in
+  // (proto 3883-3886). Airborne over a liquid it still casts on the surface.
+  let subM = 1;
+  if (!buggy.air) {
+    if (overWater) subM = 0;
+    else if (buggy.lavaSink > 0.5) subM = Math.max(0, 1 - buggy.lavaSink / 9);
+  }
   const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6)) * shK * subM;
   if (shA > 0.012) {
     gctx.globalAlpha = shA;
@@ -1449,10 +1455,15 @@ function renderMorph() {
     h2 = roverBuf.height * sy2;
   const destX = Math.round(sgx - (roverBuf.width * sx2) / 2);
   const destY = Math.round(groundSY - ROVER_ANCHOR * sy2);
-  // occlude against the ground footprint (gzr); over water occlude against the surface and
-  // hard-clip at the bobbing waterline so the submerged hull is hidden (proto 4338-4347)
+  // occlude against the ground footprint (gzr); over a liquid occlude against the surface and
+  // hard-clip at it so the submerged part is hidden — the bobbing sea line over water, the lava
+  // surface line (gzr) when sunk into lava (proto 4337-4344)
   const occRef = overWater ? surfZ : gzr;
-  const clipY = overWater ? Math.round(projY(buggy.y, surfZ)) : undefined;
+  const clipY = overWater
+    ? Math.round(projY(buggy.y, surfZ))
+    : buggy.lavaSink > 0.5
+      ? Math.round(projY(buggy.y, gzr))
+      : undefined;
   depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), relY, occRef, clipY);
 }
 
@@ -1543,6 +1554,10 @@ function updateMorph(dt, joy) {
   //    (proto 2281-2371, rover path) ──
   let gz = roverGroundH(buggy.x, buggy.y);
   if (tempAmt > 0 && gz < WATER_FLOOR) gz = WATER_FLOOR; // buoyant: rest at the waterline
+  // partial sink: the rover settles into lava (visibly submerged mid-body) but never fully
+  // disappears, and releases as it crawls back onto solid ground (proto 2278-2280)
+  if (lavaContact) buggy.lavaSink = Math.min(buggy.lavaSink + 28 * dt, 18);
+  else buggy.lavaSink = Math.max(buggy.lavaSink - 40 * dt, 0);
   if (buggy.air) {
     buggy.vz -= GRAV * dt;
     buggy.z += buggy.vz * dt;
@@ -1578,7 +1593,7 @@ function updateMorph(dt, joy) {
     else if (climb < -140) climb = -140;
     buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8); // vertical momentum lags the ground
     if (buggy.vz > 44) buggy.vz = 44;
-    buggy.z = gz;
+    buggy.z = gz - buggy.lavaSink; // grounded rest, sunk into lava when in contact
     if (iceAmt === 0) {
       // crest: carried upward momentum outruns the ground falling away
       if (buggy.vz > 16 && buggy.vz > climb + 12) buggy.air = true;
@@ -1722,6 +1737,7 @@ function resetMorphState() {
   buggy.vy = 0;
   buggy.vz = 0;
   buggy.air = false;
+  buggy.lavaSink = 0;
   buggy.heading = 0;
   buggy.facing = 1;
   buggy.wheelRot = 0;
