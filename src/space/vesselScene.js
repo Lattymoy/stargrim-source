@@ -445,6 +445,8 @@ export class VesselScene extends Scene {
       ? this._project(starObj.worldX, starObj.worldY)
       : [W / 2, H / 2];
 
+    const targetId = this._transit && this._transit.mode === 'transit' ? this._transit.toId : null;
+    this._targetSil = null; // captured silhouette of the in-transit target (screen px)
     for (const item of drawList) {
       const { o, sx, sy, d } = item;
       const lightAngle =
@@ -452,6 +454,11 @@ export class VesselScene extends Scene {
       const res = renderBody(this._bodySpec(o, lightAngle));
       if (res && res.canvas) {
         ctx.drawImage(res.canvas, Math.round(sx - d / 2), Math.round(sy - d / 2), d, d);
+        // the target's true silhouette radius on screen: surfaceR scaled by the
+        // sprite's draw scale (d / N). Lets the reticle hug the actual edge.
+        if (o.id === targetId && res.N) {
+          this._targetSil = { x: sx, y: sy, r: (res.surfaceR * d) / res.N };
+        }
       }
     }
 
@@ -464,54 +471,119 @@ export class VesselScene extends Scene {
     this._drawVessel(ctx, W, H);
   }
 
-  // amber selection ring around the in-transit target + a dashed amber path
-  // from the ship to it. Only while traveling (mode 'transit'); clears on
-  // arrival. Amber echoes the map's selection focus, recoloured for the vessel.
+  // Two distinct elements while traveling (mode 'transit'), cleared on arrival:
+  //   1) a SILHOUETTE-LOCKED targeting reticle that hugs the target's actual
+  //      edge — arc brackets with gaps + a fine outline + cardinal ticks, slowly
+  //      rotating so it reads as an active lock, not a static circle.
+  //   2) a separate NAV ROUTE: a directional flowing dashed beam from the ship,
+  //      its own element (bright leading head, soft tail), not tethered to ring.
   _drawNavTarget(ctx) {
     const tr = this._transit;
     if (!tr || tr.mode !== 'transit' || !tr.toId) return;
-    const target = (this._objs || []).find((o) => o.id === tr.toId);
     const pose = this._pose;
-    if (!target || !pose) return;
-    const AMBER = '255, 176, 56';
+    const sil = this._targetSil; // captured during the body draw (exact edge)
+    if (!pose || !sil) return;
+    const AMBER = '255, 178, 64';
+    const AMBER_HOT = '255, 214, 140';
+    const t = this._elapsed;
 
-    const [tx, ty] = this._project(target.worldX, target.worldY);
-    // target draw radius in px (matches the body's zoom-scaled cosmetic size)
-    const tr_px = this._bodyWorldRadius(target) * this._cam.zoom * CAM.BODY_PX;
-    const ringR = Math.max(10, tr_px + 6);
     const [sx, sy] = this._project(pose.x, pose.y);
+    const tx = sil.x;
+    const ty = sil.y;
 
+    // ════ 1. SILHOUETTE-LOCKED RETICLE ════
+    // sits a hair outside the surface so the planet reads through it.
+    const r = sil.r + 3;
     ctx.save();
+    ctx.translate(tx, ty);
 
-    // dashed path: ship → target (stops at the ring edge so it doesn't overlap)
+    // a) fine continuous outline tracing the silhouette — faint, the "lock seal"
+    ctx.strokeStyle = `rgba(${AMBER}, 0.28)`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // b) four bright arc brackets with clear gaps, slowly rotating (active lock)
+    const spin = t * 0.35; // slow clockwise drift
+    const arc = Math.PI / 2 - 0.95; // each bracket spans ~90° minus a wide gap
+    ctx.strokeStyle = `rgba(${AMBER}, 0.95)`;
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 4; k++) {
+      const a0 = spin + (k * Math.PI) / 2 + 0.475;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, a0, a0 + arc);
+      ctx.stroke();
+    }
+
+    // c) cardinal ticks just outside the brackets (counter-rotating a touch),
+    //    short radial dashes that punctuate the lock
+    ctx.strokeStyle = `rgba(${AMBER_HOT}, 0.8)`;
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 4; k++) {
+      const a = -spin * 0.6 + (k * Math.PI) / 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      ctx.beginPath();
+      ctx.moveTo(ca * (r + 3), sa * (r + 3));
+      ctx.lineTo(ca * (r + 7), sa * (r + 7));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // ════ 2. NAV ROUTE (its own element) ════
+    // a directional flowing beam from ship → just short of the reticle. Energy
+    // flows toward the target: a moving dash with a bright leading head.
     const dx = tx - sx;
     const dy = ty - sy;
-    const len = Math.hypot(dx, dy) || 1;
-    const ex = tx - (dx / len) * ringR; // endpoint on the ring's near edge
-    const ey = ty - (dy / len) * ringR;
-    ctx.strokeStyle = `rgba(${AMBER}, 0.7)`;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([5, 5]);
-    ctx.lineDashOffset = -(this._elapsed * 18) % 10; // gentle crawl toward target
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-
-    // selection ring around the target (soft outer glow + crisp ring), pulsing
-    ctx.setLineDash([]);
-    const pulse = 0.78 + 0.22 * Math.sin(this._elapsed * 3);
-    ctx.strokeStyle = `rgba(${AMBER}, 0.2)`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(tx, ty, ringR + 2, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = `rgba(${AMBER}, ${pulse.toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(tx, ty, ringR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.restore();
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    // trim both ends: leave the ship a touch, stop outside the reticle
+    const startGap = 10;
+    const endGap = r + 8;
+    const x0 = sx + ux * startGap;
+    const y0 = sy + uy * startGap;
+    const routeLen = Math.max(0, dist - startGap - endGap);
+    if (routeLen > 4) {
+      const x1 = x0 + ux * routeLen;
+      const y1 = y0 + uy * routeLen;
+      ctx.save();
+      // soft base line — the route's "ghost"
+      ctx.strokeStyle = `rgba(${AMBER}, 0.16)`;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      // flowing dashes traveling toward the target
+      ctx.strokeStyle = `rgba(${AMBER}, 0.85)`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 9]);
+      ctx.lineDashOffset = -(t * 34) % 12; // flow toward target
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      // bright leading head: a small chevron at the route's destination end,
+      // pointing the way in
+      ctx.setLineDash([]);
+      const hx = x1;
+      const hy = y1;
+      const wing = 4;
+      // perpendicular
+      const px = -uy;
+      const py = ux;
+      ctx.strokeStyle = `rgba(${AMBER_HOT}, 0.95)`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(hx - ux * wing + px * wing, hy - uy * wing + py * wing);
+      ctx.lineTo(hx, hy);
+      ctx.lineTo(hx - ux * wing - px * wing, hy - uy * wing - py * wing);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   _bodySpec(obj, lightAngle) {
