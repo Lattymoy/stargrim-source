@@ -1748,7 +1748,7 @@ export class FlightScene extends Scene {
                 : -shipHeading + orbitHeading + viewYaw + Math.PI,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
-            scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
+            scale: TUNING.SHIP_SCALE * 0.5 * viewZoom,
             sunAngleDeg: 50,
             cx: sx,
             cy: sy,
@@ -2306,7 +2306,10 @@ export class FlightScene extends Scene {
       if (camDrag.active && pid === camDrag.pointerId) {
         const dx = (cx - camDrag.lastX) * dpr;
         camDrag.lastX = cx;
-        viewYawTarget += dx * 0.005; // orbit the camera around the vessel
+        // Drag-to-rotate only in orbit. During traversal the camera rotation is
+        // locked (it follows the flight naturally) — player drag is ignored, which
+        // avoids the body shrink/grow + swing that manual rotation caused in flight.
+        if (orbiting) viewYawTarget += dx * 0.005;
       }
     }
     function pointerUpLogic(pid, cx, cy, cancelled) {
