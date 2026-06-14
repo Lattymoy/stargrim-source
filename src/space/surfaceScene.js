@@ -29,7 +29,13 @@ import { Scene } from '../game/Scene.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME, BIOME_VARIANTS, bodyVariant } from './biomePalettes.js';
-import { createSurface, renderSurface, updateMorph, morphInput } from './surfaceWorld.js';
+import {
+  createSurface,
+  renderSurface,
+  updateMorph,
+  morphInput,
+  setPlayerWeapon,
+} from './surfaceWorld.js';
 
 export class SurfaceScene extends Scene {
   constructor() {
@@ -192,6 +198,18 @@ export class SurfaceScene extends Scene {
     }
     const wrap = document.createElement('div');
     wrap.id = 'surface-controls';
+    // weapon toggle: greatsword <-> heavy bolt (the equipped weapon shows on the walker; the
+    // combo fires it when stopped in a fight)
+    this._weapon = 'greatsword';
+    const wb = document.createElement('button');
+    wb.textContent = '⚔ GREATSWORD';
+    wb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._weapon = this._weapon === 'greatsword' ? 'heavybolt' : 'greatsword';
+      setPlayerWeapon(this._weapon);
+      wb.textContent = this._weapon === 'greatsword' ? '⚔ GREATSWORD' : '◎ HEAVY BOLT';
+    });
+    wrap.appendChild(wb);
     const b = document.createElement('button');
     b.textContent = 'TAKE OFF';
     b.addEventListener('click', (e) => {

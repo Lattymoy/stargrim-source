@@ -30,6 +30,7 @@ import {
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import {
   GREATSWORD_COMBO,
+  HEAVYBOLT_COMBO,
   comboReach,
   comboAnim,
   strikesInWindow,
@@ -574,8 +575,11 @@ const ENEMY_HP = 60; // proto 488
 let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
 // ── player STOP-TO-ATTACK state: the greatsword combo string runs only while stopped with an
 //    enemy in reach (the heavy-bolt weapon + the coup-de-grace land in the next sub-slices). ──
-const PLAYER_COMBO = GREATSWORD_COMBO; // the live combo string (the heavy-bolt swap arrives with that weapon)
-let playerAtk = null; // { seq, t } fed to the player's buildWalker while a combo swings
+let playerWeapon = 'greatsword'; // 'greatsword' | 'heavybolt' — the toolbar swap (setPlayerWeapon)
+let PLAYER_COMBO = GREATSWORD_COMBO; // the live combo string (tracks playerWeapon)
+let playerAtk = null; // { seq, t } fed to the player's buildWalker while a melee combo swings
+let playerGun = null; // { aim, fire? } — the heavy-bolt pose payload (the firing lands with the gun's bolts)
+let gunAim = 0; // the aim raise 0..1: low ready out of combat, leveled in a fight
 let comboActive = false; // true while a held-position combo is running
 let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
   comboPrevT = 0, // last frame's comboT (to detect strike-instant crossings)
@@ -1620,7 +1624,13 @@ function renderMorph() {
             air: buggy.airAnim,
             fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
             run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
-            ...(playerAtk ? { atk: playerAtk } : {}),
+            // the weapon is EQUIPPED whenever the walker is up (carry stance / low ready); the
+            // combo swing or the gun aim only layers on top (proto 3818-3822)
+            ...(buggy.morph > 0.5 ? { weapon: playerWeapon } : {}),
+            ...(playerWeapon === 'greatsword' && playerAtk ? { atk: playerAtk } : {}),
+            ...(playerWeapon === 'heavybolt' && buggy.morph > 0.5
+              ? { gun: playerGun || { aim: gunAim } }
+              : {}),
           })
         : roverFaces;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
@@ -2552,6 +2562,9 @@ function updateMorph(dt, joy) {
   //    water + cliff faces so a zone never centers off-map. The wave spawn + HP land with the next
   //    slice — here the arena seals, the camera reframes, and the wall contains you. (proto 2722-2742) ──
   const canFight = buggy.form === 1 && buggy.morph > 0.9 && buggy.morphS < 0.1 && !buggy.air;
+  // the AIM RAISE: the heavy-bolt cannon levels from the low ready as a fight seals, drops back
+  // after — the bench's aim dial, driven live (proto 2727)
+  gunAim += ((arena && playerWeapon === 'heavybolt' ? 1 : 0) - gunAim) * Math.min(1, dt * 6);
   if (canFight && !arena) {
     const walkable = (x, y) => {
       const z = elevAt(x, y);
@@ -2917,14 +2930,22 @@ function updateMorph(dt, joy) {
       comboPrevT = 0;
       comboGraceT = 0;
     }
-    // expose the swing for the player's render (drives buildWalker's atk); the rest beat reports
-    // idle, so the bot settles back into carry
-    playerAtk = comboActive
-      ? (() => {
-          const a = comboAnim(PLAYER_COMBO, comboT);
-          return a.idle ? null : { seq: a.seq, t: a.at };
-        })()
-      : null;
+    // expose the swing / aim for the player's render (drives buildWalker's atk or gun); the rest
+    // beat reports idle, so the bot settles back into carry
+    if (playerWeapon === 'heavybolt') {
+      playerAtk = null;
+      // the bot raises + holds the cannon at the aim level; the fire/lob pose + the actual bolts
+      // land with the gun's firing sub-slice
+      playerGun = { aim: gunAim };
+    } else {
+      playerGun = null;
+      playerAtk = comboActive
+        ? (() => {
+            const a = comboAnim(PLAYER_COMBO, comboT);
+            return a.idle ? null : { seq: a.seq, t: a.at };
+          })()
+        : null;
+    }
   }
   // ── camera frame: per-form zoom + the combat tilt / push-in / relief-squeeze (eased on
   //    combatCamW, no cut — they release the instant the arena lifts), plus the footstep/seal
@@ -3195,6 +3216,8 @@ function resetMorphState() {
   enemies.length = 0;
   arenaPlayerHP = 100;
   playerAtk = null;
+  playerGun = null;
+  gunAim = 0;
   comboActive = false;
   comboT = 0;
   comboPrevT = 0;
@@ -3297,6 +3320,15 @@ function morphInput(dir) {
     }
   }
 }
+// the toolbar weapon swap: greatsword <-> heavybolt. A mid-fight swap re-arms the string from the
+// top so the new weapon's cycle starts clean. (proto 3543-3547)
+function setPlayerWeapon(w) {
+  if (playerWeapon === w) return;
+  playerWeapon = w;
+  PLAYER_COMBO = w === 'heavybolt' ? HEAVYBOLT_COMBO : GREATSWORD_COMBO;
+  comboActive = false;
+  comboT = 0;
+}
 export function createSurface(biome, variant) {
   const feature = BIOME_FEATURE[biome] || 'craters';
   craterAmt = feature === 'craters' ? 1 : 0;
@@ -3319,4 +3351,12 @@ export function createSurface(biome, variant) {
   };
 }
 
-export { elevAt, BIOME_FEATURE, renderSurface, updateMorph, resetMorphState, morphInput };
+export {
+  elevAt,
+  BIOME_FEATURE,
+  renderSurface,
+  updateMorph,
+  resetMorphState,
+  morphInput,
+  setPlayerWeapon,
+};

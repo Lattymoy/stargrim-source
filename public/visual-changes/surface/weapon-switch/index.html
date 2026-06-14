@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>combat slice 6 — weapon switch + heavy-bolt aim</title>
+<style>body{margin:0;padding:24px;background:#0c0d12;color:#d8dae4;font:14px/1.5 system-ui,sans-serif}h1{font-size:18px;margin:0 0 4px}p{color:#9aa0b0;max-width:920px;margin:0 0 16px}.row{display:flex;gap:16px;max-width:1200px;margin:0 0 16px;flex-wrap:wrap}figure{margin:0;flex:1 1 360px}figcaption{font-weight:600;margin:0 0 6px}figcaption span{color:#9aa0b0;font-weight:400}img{display:block;width:100%;border:1px solid #23252e;image-rendering:pixelated}code{color:#c4c8d4}</style></head>
+<body><h1>combat — slice 6: weapon switch + heavy-bolt aim pose</h1>
+<p>The toolbar weapon swap and the cannon stance — the foundation for the heavy-bolt gun. A new <strong>WEAPON button</strong> toggles <code>greatsword ⇄ heavybolt</code> (<code>setPlayerWeapon</code>); a mid-fight swap re-arms the combo from the top. The walker now <strong>EQUIPS the held weapon</strong> whenever it's up (carry stance / low ready) — the greatsword sits in hand between swings instead of appearing only mid-strike, and on heavy-bolt the bot shoulders the cannon. The <strong>aim raise</strong> (<code>gunAim</code>) levels the cannon from the low ready as a fight seals and drops it back after — eased live, exactly the bench's aim dial.</p>
+<p><strong>1-to-1:</strong> the <code>gunAim</code> ease and the weapon-equip pose spreads are token-identical to the prototype; <code>setPlayerWeapon</code> mirrors the prototype's <code>setWeapon</code>. Runtime-verified on BARREN: switching to heavy-bolt in a fight eases <code>gunAim</code> 0→1 (0.1, 0.81, 0.96, 0.99, 1), sets the gun pose, and switching back drops it to 0; the equip + gun pose render with no errors. <strong>Deferred (the gun's firing, next):</strong> the slug bolts (a projectile from the bore mouth — needs the muzzle-world snapshot + the bolt render) and the mortar lob, then the muzzle FX (flash, shell eject). The pose holds at <code>{ aim }</code> until the bolts land. <strong>Next:</strong> the slug firing.</p>
+<div class="row">
+<figure><figcaption>greatsword <span>· the blade equipped, sweeping mid-combo</span></figcaption><img src="greatsword-crop.png" alt="greatsword carry"/></figure>
+<figure><figcaption>heavy bolt <span>· the cannon leveled at full aim (gunAim 1)</span></figcaption><img src="heavybolt-crop.png" alt="heavy bolt aim"/></figure>
+</div>
+<div class="row">
+<figure><figcaption>greatsword — arena <span>(full frame)</span></figcaption><img src="greatsword.png" alt="greatsword arena"/></figure>
+<figure><figcaption>heavy bolt — arena <span>(full frame)</span></figcaption><img src="heavybolt.png" alt="heavy bolt arena"/></figure>
+</div>
+</body></html>
