@@ -68,8 +68,8 @@ const SCALE_KEY = {
 // scene's size tuner multiplies). Stars use a log remap (their real range is
 // vast) capped so no star can swallow its planets.
 const DRAW_CLAMP = {
-  planet: { lo: 22.4, hi: 100.4, min: 13, max: 30 }, // scorched..gas giant
-  moon: { lo: 15.6, hi: 15.6, min: 9, max: 9 }, // single moon class → fixed, < planets
+  planet: { lo: 22.4, hi: 100.4, min: 22, max: 22 }, // ALL planets one fixed size (min==max), no per-type variation
+  moon: { lo: 15.6, hi: 15.6, min: 12, max: 12 }, // ALL moons one fixed size, < planets
   station: { lo: 0.4, hi: 0.4, min: 6, max: 6 }, // fixed, smallest
   starMin: 70,
   starMax: 240,
@@ -449,8 +449,8 @@ export class VesselScene extends Scene {
 
     for (const item of drawList) {
       if (item.asteroid) {
-        ctx.fillStyle = 'rgba(150,140,125,0.85)';
-        const ad = Math.max(2, Math.round(2.2 * cam.zoom));
+        ctx.fillStyle = 'rgba(165,150,130,0.9)';
+        const ad = Math.max(4, Math.round(60 * cam.zoom));
         ctx.fillRect(Math.floor(item.sx - ad / 2), Math.floor(item.sy - ad / 2), ad, ad);
         continue;
       }
