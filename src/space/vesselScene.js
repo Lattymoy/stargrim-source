@@ -96,8 +96,9 @@ const CAM = {
   ZOOM_MIN: 0.82, // below this (zooming out past the framed system) → fade up to the galaxy
   ZOOM_MAX: 3.0, // hard zoom-in cap — can dive in close, but never unbounded
   ZOOM_OUT_TO_MAP: 0.7, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy
+  START_ZOOM: 0.8, // initial zoom as a ratio of fit — opens a step out (breathing room) without changing fit/body sizes; must stay > ZOOM_OUT_TO_MAP
   ZOOM_EASE: 8, // per-second ease toward the target zoom
-  FIT_PAD: 1.6, // fit-zoom margin around the outer orbit (higher = starts more zoomed out)
+  FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   FOLLOW_EASE: 2.6, // how quickly the camera centre chases the vessel
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
 };
@@ -145,13 +146,16 @@ export class VesselScene extends Scene {
     this._seed = seed;
     this._buildSystem();
 
-    // the camera centre (world), the live + target zoom, and the view rotation
+    // the camera centre (world) + zoom. fit frames the whole system (and sets
+    // body draw-size); we OPEN a step out from it (START_ZOOM) for breathing
+    // room, without changing fit, so the tuned body sizes are unaffected.
     const fit = this._fitZoom();
+    const startZoom = fit * CAM.START_ZOOM;
     this._cam = {
       x: this._sys.center.x,
       y: this._sys.center.y,
-      zoom: fit,
-      zoomTarget: fit,
+      zoom: startZoom,
+      zoomTarget: startZoom,
       fit,
       sunDeg: 50,
     };
@@ -242,8 +246,8 @@ export class VesselScene extends Scene {
         // bands and the change looks like nothing happened.
         const fit = this._fitZoom();
         this._cam.fit = fit;
-        this._cam.zoom = fit;
-        this._cam.zoomTarget = fit;
+        this._cam.zoom = fit * CAM.START_ZOOM;
+        this._cam.zoomTarget = fit * CAM.START_ZOOM;
       }
     }
     this._transit = startOrbit(
