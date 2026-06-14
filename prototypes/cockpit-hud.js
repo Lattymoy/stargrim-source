@@ -94,13 +94,6 @@ function strokePoly(ctx, pts, color, w) {
   ctx.stroke();
 }
 
-function node(ctx, x, y, r, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
 function corners(ctx, x, y, w, h, len, color, lw) {
   ctx.strokeStyle = color;
   ctx.lineWidth = lw;
@@ -162,16 +155,6 @@ function drawEdge(ctx, top, cfg, P, glow) {
   strokePoly(ctx, shiftY(top, Math.max(1.5, bh * 0.05)), P.sheen, 1);
 }
 
-// Corner + shoulder detail nodes.
-function drawAccents(ctx, top, W, P, cfg) {
-  const r = Math.max(1.2, cfg.barH * 0.04);
-  const wingTop = top[0][1];
-  node(ctx, 1.5, wingTop, r, P.node);
-  node(ctx, W - 1.5, wingTop, r, P.node);
-  node(ctx, top[2][0], top[2][1], r, P.node);
-  node(ctx, top[3][0], top[3][1], r, P.node);
-}
-
 // Wing bays: underline tabs with a lit active state.
 function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow) {
   const n = labels.length;
@@ -200,7 +183,6 @@ function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow) {
         P.divider,
         1,
       );
-      node(ctx, Math.round(bx0) + 0.5, wingTop, Math.max(1.1, cfg.barH * 0.032), P.node);
     }
     drawText(ctx, labels[i], Math.round(cx), Math.round(midY - cap / 2), {
       scale: cfg.labelScale,
@@ -291,7 +273,6 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow) {
   rr(ctx, bx, by, bw, bhh, 4);
   ctx.fill();
   corners(ctx, bx, by, bw, bhh, Math.max(4, cfg.barH * 0.2), P.accentBright, Math.max(1, cfg.accentW));
-  node(ctx, cxm, by - Math.max(3, cfg.barH * 0.1), Math.max(1, cfg.barH * 0.03), P.node);
 
   const iconW = 5 * cfg.labelScale;
   const gap = 4 * cfg.labelScale;
@@ -342,7 +323,6 @@ export function renderCockpitHud(ctx, W, H, cfg, state) {
 
   fillPanel(ctx, top, W, H, P);
   drawEdge(ctx, top, cfg, P, glow);
-  drawAccents(ctx, top, W, P, cfg);
   drawWing(ctx, cfg, P, state, cfg.padX, lWingEnd, wingTopY, bot, LAYOUT.left, glow);
   drawWing(ctx, cfg, P, state, rWingStart, W - cfg.padX, wingTopY, bot, LAYOUT.right, glow);
 
