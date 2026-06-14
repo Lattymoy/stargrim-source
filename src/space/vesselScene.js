@@ -95,7 +95,7 @@ const CAM = {
   ZOOM_OUT_TO_MAP: 0.7, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   ROT_EASE: 7, // per-second ease toward the target view rotation
-  FIT_PAD: 1.18, // the fit zoom leaves this much margin around the outer orbit
+  FIT_PAD: 1.6, // fit-zoom margin around the outer orbit (higher = starts more zoomed out)
   FOLLOW_EASE: 2.6, // how quickly the camera centre chases the vessel
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
 };
@@ -121,8 +121,9 @@ export class VesselScene extends Scene {
     // dialed-in standard values; the sliders still adjust from here. ──
     this._sizeMul = 4.0; // planetoid (planet/moon/station) draw-size multiplier
     this._starMul = 0.75; // star draw-size multiplier (separate from planetoids)
-    this._orbitMul = 5.0; // planet-band gap spread multiplier (bands grow apart)
-    this._moonMul = 2.35; // moon orbit-distance multiplier (independent of planet bands)
+    this._orbitMul = 8.0; // planet-band gap spread multiplier (bands grow apart)
+    this._moonMul = 4.0; // moon orbit-distance multiplier (independent of planet bands)
+    this._stationMul = 1.0; // station orbit-distance multiplier (around its parent planet)
     this._seedOverride = null; // debug system switcher (null = use location seed)
   }
 
@@ -179,6 +180,7 @@ export class VesselScene extends Scene {
     const sys = generateSystem(this._seed);
     const om = this._orbitMul || 1;
     const mm = this._moonMul || 1;
+    const sm = this._stationMul || 1;
     // PROGRESSIVE band spread: widen the GAP between successive planet orbits by
     // `om` (not a flat scale, which keeps proportions). Innermost stays put; each
     // band out moves by the accumulated extra gap, so the rings grow APART as the
@@ -219,8 +221,9 @@ export class VesselScene extends Scene {
     }
     if (sys.asteroidBelt)
       sys.asteroidBelt.orbitRadius = Math.round(remap(sys.asteroidBelt.orbitRadius));
-    // station orbits a planet at a small radius — leave its planet-relative
-    // orbit as-is (it tracks the planet's position, which already moved).
+    // station orbits its parent planet at a small radius (planet-relative, tracks
+    // the planet which already moved); its own multiplier sets that distance.
+    if (sys.station) sys.station.orbitRadius = Math.round(sys.station.orbitRadius * sm);
     this._sys = sys;
     applyPaint(this._seed);
   }
@@ -383,6 +386,12 @@ export class VesselScene extends Scene {
       if (!pos) continue;
       this._strokeOrbit(ctx, pos.worldX, pos.worldY, p.moon.orbitRadius);
     }
+    // station orbit ring — around its PARENT planet's current position.
+    if (this._sys.station) {
+      const st = this._sys.station;
+      const parent = (this._objs || []).find((o) => o.id === st.parentPlanet);
+      if (parent) this._strokeOrbit(ctx, parent.worldX, parent.worldY, st.orbitRadius);
+    }
     ctx.restore();
 
     // bodies: real celestial sprites, sorted far→near by screen-y so nearer
@@ -412,8 +421,9 @@ export class VesselScene extends Scene {
 
     for (const item of drawList) {
       if (item.asteroid) {
-        ctx.fillStyle = 'rgba(150,140,125,0.8)';
-        ctx.fillRect(Math.floor(item.sx), Math.floor(item.sy), 1, 1);
+        ctx.fillStyle = 'rgba(150,140,125,0.85)';
+        const ad = Math.max(2, Math.round(2.2 * cam.zoom));
+        ctx.fillRect(Math.floor(item.sx - ad / 2), Math.floor(item.sy - ad / 2), ad, ad);
         continue;
       }
       const { o, sx, sy, d } = item;
@@ -671,11 +681,14 @@ export class VesselScene extends Scene {
         <input type="range" id="vdbg-star" min="0.25" max="4" step="0.05" value="${this._starMul}">
         <span class="val" id="vdbg-star-v">${this._starMul.toFixed(2)}</span></div>
       <div class="row"><label>ORBIT</label>
-        <input type="range" id="vdbg-orbit" min="0.3" max="8" step="0.05" value="${this._orbitMul}">
+        <input type="range" id="vdbg-orbit" min="0.3" max="12" step="0.05" value="${this._orbitMul}">
         <span class="val" id="vdbg-orbit-v">${this._orbitMul.toFixed(2)}</span></div>
       <div class="row"><label>MOONS</label>
-        <input type="range" id="vdbg-moon" min="0.3" max="4" step="0.05" value="${this._moonMul}">
-        <span class="val" id="vdbg-moon-v">${this._moonMul.toFixed(2)}</span></div>`;
+        <input type="range" id="vdbg-moon" min="0.3" max="6" step="0.05" value="${this._moonMul}">
+        <span class="val" id="vdbg-moon-v">${this._moonMul.toFixed(2)}</span></div>
+      <div class="row"><label>STATION</label>
+        <input type="range" id="vdbg-station" min="0.3" max="6" step="0.05" value="${this._stationMul}">
+        <span class="val" id="vdbg-station-v">${this._stationMul.toFixed(2)}</span></div>`;
     wrap.appendChild(dbg);
     const stop = (e) => e.stopPropagation();
     dbg.addEventListener('pointerdown', stop);
@@ -724,6 +737,14 @@ export class VesselScene extends Scene {
       stop(e);
       this._moonMul = parseFloat(moonIn.value);
       moonV.textContent = this._moonMul.toFixed(2);
+      this._rebuild({ refit: false });
+    });
+    const stationIn = /** @type {HTMLInputElement} */ (dbg.querySelector('#vdbg-station')),
+      stationV = dbg.querySelector('#vdbg-station-v');
+    stationIn.addEventListener('input', (e) => {
+      stop(e);
+      this._stationMul = parseFloat(stationIn.value);
+      stationV.textContent = this._stationMul.toFixed(2);
       this._rebuild({ refit: false });
     });
 
