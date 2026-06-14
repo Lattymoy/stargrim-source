@@ -937,11 +937,11 @@
           for (let i = 0; i < vessel.crew.length; i++) {
             if (i === vessel.carry) continue; // drawn at the pointer
             const k = vessel.crew[i];
-            drawK(k, cx(k.cc), cy(k.cr + 1), cs * 0.12);
+            drawK(k, cx(k.cc), cy(k.cr + 1), cs * 0.088);
           }
           if (vessel.carry >= 0 && vessel.carryPt) {
             const k = vessel.crew[vessel.carry];
-            drawK(k, vessel.carryPt.x, vessel.carryPt.y, cs * 0.14);
+            drawK(k, vessel.carryPt.x, vessel.carryPt.y, cs * 0.105);
           }
         }
 
@@ -1092,7 +1092,7 @@
           const k = vessel.crew[i];
           const fx = ox + k.cc * cs,
             fy = oy + (k.cr + 1) * cs;
-          if (Math.abs(sx - fx) < cs * 0.55 && sy > fy - cs * 1.5 && sy < fy + cs * 0.3) return i;
+          if (Math.abs(sx - fx) < cs * 0.55 && sy > fy - cs * 1.15 && sy < fy + cs * 0.3) return i;
         }
         return -1;
       }
