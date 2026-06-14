@@ -776,8 +776,8 @@ export class FlightScene extends Scene {
     // visual bodyWorldRadius (so it dodges the body you SEE), and the caller feeds
     // this into flight's turnRate steering rather than starfire's raw angle-chase.
     const AP_AVOID_RANGE = 240; // look-ahead distance (world units) — see obstacles early
-    const AP_AVOID_WIDTH = 40; // clearance padding so the ship routes WELL around a bound, not grazing it
-    const AP_STEER_STRENGTH = 1.4; // how hard to swing off the direct line (enough to clear big bodies)
+    const AP_AVOID_WIDTH = 8; // small clearance past the collision bound — skirt it, don't arc wide
+    const AP_STEER_STRENGTH = 1.0; // swing only as hard as needed to clear the bound
     function autopilotSteerAngle(target) {
       const directAngle = Math.atan2(target.y - S.worldY, target.x - S.worldX);
       const distToTarget = Math.hypot(target.x - S.worldX, target.y - S.worldY);
@@ -862,9 +862,17 @@ export class FlightScene extends Scene {
     }
 
     function render() {
+      // During traversal the camera faces the body being travelled to, so the
+      // destination planet stays the focus of the view. In orbit / idle it uses
+      // viewYaw (orbit drag). camAngle points the projection's "forward".
+      let travelFocusAngle = null;
+      if (!orbiting && autopilot && lockedTargetId) {
+        const t = worldObjects.find((o) => o.id === lockedTargetId);
+        if (t) travelFocusAngle = Math.atan2(t.y - S.worldY, t.x - S.worldX);
+      }
       const camX = S.worldX,
         camY = S.worldY,
-        camAngle = viewYaw; // ABSOLUTE camera angle — independent of ship heading
+        camAngle = travelFocusAngle != null ? travelFocusAngle : viewYaw;
       const cosA = Math.cos(camAngle),
         sinA = Math.sin(camAngle);
       const vpY = H * 0.28; // vanishing point
