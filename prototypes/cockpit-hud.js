@@ -162,22 +162,34 @@ function drawEdge(ctx, top, cfg, P, glow) {
 }
 
 // Wing bays: underline tabs with a lit active state.
-function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow) {
+function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow, gp) {
   const n = labels.length;
   const w = (x1 - x0) / n;
   const labTop = wingTop + Math.max(5, Math.round(cfg.barH * 0.16));
   const midY = (labTop + bot) / 2;
   const cap = GLYPH_H * cfg.labelScale;
+  gp = gp || 1;
   for (let i = 0; i < n; i++) {
     const bx0 = x0 + w * i;
     const cx = x0 + w * (i + 0.5);
     const active = state.active === labels[i];
     if (active) {
+      const wa = 0.22 * Math.max(0.4, glow) * gp;
       const g = ctx.createLinearGradient(0, labTop, 0, bot);
       g.addColorStop(0, 'rgba(247,179,77,0)');
-      g.addColorStop(1, 'rgba(247,179,77,' + (0.2 * Math.max(0.4, glow)).toFixed(3) + ')');
+      g.addColorStop(0.55, 'rgba(247,179,77,' + (wa * 0.4).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(247,179,77,' + wa.toFixed(3) + ')');
       ctx.fillStyle = g;
       ctx.fillRect(bx0 + 1, labTop, w - 2, bot - labTop);
+      ctx.save();
+      ctx.strokeStyle = P.accent;
+      ctx.globalAlpha = 0.32 * gp;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(bx0 + w * 0.22, wingTop + 2.5);
+      ctx.lineTo(bx0 + w * 0.78, wingTop + 2.5);
+      ctx.stroke();
+      ctx.restore();
     }
     if (i > 0) {
       strokePoly(
@@ -199,12 +211,14 @@ function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow) {
     });
     if (active) {
       const uy = bot - 2;
-      const hw = w * 0.28;
+      const hw = w * 0.3;
+      const ec = Math.max(2, cfg.barH * 0.09);
+      ctx.lineCap = 'round';
       if (glow > 0) {
         ctx.save();
         ctx.strokeStyle = P.accent;
-        ctx.globalAlpha = 0.5 * glow;
-        ctx.lineWidth = Math.max(2, cfg.barH * 0.08);
+        ctx.globalAlpha = 0.55 * glow * gp;
+        ctx.lineWidth = Math.max(2, cfg.barH * 0.12);
         ctx.beginPath();
         ctx.moveTo(cx - hw, uy);
         ctx.lineTo(cx + hw, uy);
@@ -212,11 +226,16 @@ function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow) {
         ctx.restore();
       }
       ctx.strokeStyle = P.accentBright;
-      ctx.lineWidth = Math.max(1, cfg.barH * 0.03);
+      ctx.lineWidth = Math.max(1, cfg.barH * 0.04);
       ctx.beginPath();
       ctx.moveTo(cx - hw, uy);
       ctx.lineTo(cx + hw, uy);
+      ctx.moveTo(cx - hw, uy);
+      ctx.lineTo(cx - hw, uy - ec);
+      ctx.moveTo(cx + hw, uy);
+      ctx.lineTo(cx + hw, uy - ec);
       ctx.stroke();
+      ctx.lineCap = 'butt';
     }
   }
 }
@@ -249,12 +268,14 @@ function drawCenterIcon(ctx, type, gx, iy, w, cap, color, bar) {
   }
 }
 
-// Hero center medallion — glow + bracket frame + icon/label. menuScale scales
-// the whole unit about the bar bottom, independent of frame and wings.
-function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow) {
+// Hero center medallion — layered halo + core glow, a dimensional gradient bay,
+// a refined inner frame + top sheen, corner brackets with bolt dots, and the
+// icon/label. menuScale scales the whole unit; gp breathes the glow subtly.
+function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
   const ms = cfg.menuScale != null ? cfg.menuScale : 1;
   const cxm = (x0 + x1) / 2;
   const padTop = Math.max(5, Math.round(cfg.barH * 0.16));
+  gp = gp || 1;
 
   ctx.save();
   ctx.translate(cxm, bot);
@@ -266,20 +287,63 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow) {
   const bw = x1 - x0 - 6;
   const bhh = bot - by;
   const midY = by + bhh / 2;
+  const rad = 4;
 
+  // Outer halo (pulsing).
   if (glow > 0) {
-    const rg = ctx.createRadialGradient(cxm, midY, 1, cxm, midY, bw * 0.72);
-    rg.addColorStop(0, 'rgba(247,179,77,' + (0.24 * glow).toFixed(3) + ')');
-    rg.addColorStop(1, 'rgba(247,179,77,0)');
-    ctx.fillStyle = rg;
-    ctx.fillRect(bx - bw * 0.35, by - padTop, bw * 1.7, bhh + padTop * 2);
+    const hg = ctx.createRadialGradient(cxm, midY, 1, cxm, midY, bw * 0.85);
+    hg.addColorStop(0, 'rgba(247,179,77,' + (0.22 * glow * gp).toFixed(3) + ')');
+    hg.addColorStop(0.6, 'rgba(247,179,77,' + (0.08 * glow * gp).toFixed(3) + ')');
+    hg.addColorStop(1, 'rgba(247,179,77,0)');
+    ctx.fillStyle = hg;
+    ctx.fillRect(bx - bw * 0.5, by - padTop * 1.4, bw * 2, bhh + padTop * 2.4);
   }
 
-  ctx.fillStyle = 'rgba(247,179,77,0.1)';
-  rr(ctx, bx, by, bw, bhh, 4);
-  ctx.fill();
-  corners(ctx, bx, by, bw, bhh, Math.max(4, cfg.barH * 0.2), P.accentBright, Math.max(1, cfg.accentW));
+  // Dimensional bay fill + inner core glow (clipped to the bay).
+  ctx.save();
+  rr(ctx, bx, by, bw, bhh, rad);
+  ctx.clip();
+  const bg = ctx.createLinearGradient(0, by, 0, by + bhh);
+  bg.addColorStop(0, 'rgba(247,179,77,0.05)');
+  bg.addColorStop(1, 'rgba(247,179,77,0.17)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(bx, by, bw, bhh);
+  if (glow > 0) {
+    const cg = ctx.createRadialGradient(cxm, midY, 1, cxm, midY, bw * 0.45);
+    cg.addColorStop(0, 'rgba(255,213,132,' + (0.32 * glow * gp).toFixed(3) + ')');
+    cg.addColorStop(1, 'rgba(255,213,132,0)');
+    ctx.fillStyle = cg;
+    ctx.fillRect(bx, by, bw, bhh);
+  }
+  ctx.restore();
 
+  // Inner frame + top sheen.
+  ctx.strokeStyle = 'rgba(176,120,54,0.5)';
+  ctx.lineWidth = 1;
+  rr(ctx, bx + 0.5, by + 0.5, bw - 1, bhh - 1, rad);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,224,170,0.45)';
+  ctx.beginPath();
+  ctx.moveTo(bx + rad + 2, by + 2.5);
+  ctx.lineTo(bx + bw - rad - 2, by + 2.5);
+  ctx.stroke();
+
+  // Corner brackets + bolt dots.
+  corners(ctx, bx, by, bw, bhh, Math.max(4, cfg.barH * 0.2), P.accentBright, Math.max(1, cfg.accentW));
+  ctx.fillStyle = P.accentBright;
+  const dotR = Math.max(1, cfg.accentW * 0.9);
+  [
+    [bx, by],
+    [bx + bw, by],
+    [bx, by + bhh],
+    [bx + bw, by + bhh],
+  ].forEach((c) => {
+    ctx.beginPath();
+    ctx.arc(c[0], c[1], dotR, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Icon + label.
   const iconW = 5 * cfg.labelScale;
   const gap = 4 * cfg.labelScale;
   const m = measureText(center.label, { scale: cfg.labelScale, tracking: 1 });
@@ -288,10 +352,10 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow) {
   const cap = GLYPH_H * cfg.labelScale;
   const iy = Math.round(midY - cap / 2);
   const bar = Math.max(1, Math.round(cfg.labelScale * 0.9));
-  drawCenterIcon(ctx, center.icon, gx, iy, iconW, cap, P.accentBright, bar);
+  drawCenterIcon(ctx, center.icon, gx, iy, iconW, cap, P.labelActive, bar);
   drawText(ctx, center.label, gx + iconW + gap, iy, {
     scale: cfg.labelScale,
-    color: P.accentBright,
+    color: P.labelActive,
     align: 'left',
     baseline: 'top',
     tracking: 1,
@@ -308,6 +372,8 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow) {
 export function renderCockpitHud(ctx, W, H, cfg, state) {
   const P = PALETTE;
   const glow = cfg.glow != null ? cfg.glow : 1;
+  const t = (state && state.t) || 0;
+  const gp = 1 + 0.15 * Math.sin((t * Math.PI * 2) / 3.0);
   const wingTopY = Math.round(H - cfg.barH);
   const centerTopY = Math.round(wingTopY - cfg.centerRise);
   const cw = W * cfg.centerWidthFrac;
@@ -329,8 +395,8 @@ export function renderCockpitHud(ctx, W, H, cfg, state) {
 
   fillPanel(ctx, top, W, H, P);
   drawEdge(ctx, top, cfg, P, glow);
-  drawWing(ctx, cfg, P, state, cfg.padX, lWingEnd, wingTopY, bot, LAYOUT.left, glow);
-  drawWing(ctx, cfg, P, state, rWingStart, W - cfg.padX, wingTopY, bot, LAYOUT.right, glow);
+  drawWing(ctx, cfg, P, state, cfg.padX, lWingEnd, wingTopY, bot, LAYOUT.left, glow, gp);
+  drawWing(ctx, cfg, P, state, rWingStart, W - cfg.padX, wingTopY, bot, LAYOUT.right, glow, gp);
 
   // Dividers separating the inner bays (CARGO / SHIP) from the center button.
   strokePoly(
@@ -353,7 +419,7 @@ export function renderCockpitHud(ctx, W, H, cfg, state) {
   );
 
   const ctxKey = state.context && CENTER_BY_CONTEXT[state.context] ? state.context : 'other';
-  drawCenter(ctx, cfg, P, cStart, cEnd, centerTopY, bot, CENTER_BY_CONTEXT[ctxKey], glow);
+  drawCenter(ctx, cfg, P, cStart, cEnd, centerTopY, bot, CENTER_BY_CONTEXT[ctxKey], glow, gp);
 }
 
 function clamp01(v) {

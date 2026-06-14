@@ -187,7 +187,7 @@
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       let mode = 'desktop';
-      const state = { active: 'MAP', context: 'other' };
+      const state = { active: 'MAP', context: 'other', t: 0 };
       const popup = { progress: 0, open: false, scale: 'system' };
       const SCALES = {
         system: { name: 'KEPLER-442b', distance: '2.4 AU' },
@@ -270,10 +270,7 @@
         const cv = document.getElementById('cv');
         const W = cv.clientWidth,
           H = cv.clientHeight;
-        if (!W || !H) {
-          requestAnimationFrame(render);
-          return;
-        }
+        if (!W || !H) return;
         const dpr = window.devicePixelRatio || 1;
         cv.width = Math.round(W * dpr);
         cv.height = Math.round(H * dpr);
@@ -346,22 +343,6 @@
         });
       }
 
-      let popupRaf = null;
-      function tweenPopup(target) {
-        if (popupRaf) cancelAnimationFrame(popupRaf);
-        const start = popup.progress;
-        const t0 = performance.now();
-        const dur = 320;
-        const step = (now) => {
-          const k = Math.min(1, (now - t0) / dur);
-          popup.progress = start + (target - start) * k;
-          render();
-          if (k < 1) popupRaf = requestAnimationFrame(step);
-          else popupRaf = null;
-        };
-        popupRaf = requestAnimationFrame(step);
-      }
-
       function buildPopupToggle() {
         const host = document.getElementById('popToggle');
         host.innerHTML = '';
@@ -371,7 +352,6 @@
         b.onclick = () => {
           popup.open = !popup.open;
           buildPopupToggle();
-          tweenPopup(popup.open ? 1 : 0);
         };
         host.appendChild(b);
       }
@@ -449,8 +429,21 @@
       buildScale();
       buildSliders();
       applyMode();
-      window.addEventListener('resize', render);
-      requestAnimationFrame(render);
+      let _last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - _last) / 1000);
+        _last = now;
+        state.t = now / 1000;
+        const tgt = popup.open ? 1 : 0;
+        if (Math.abs(popup.progress - tgt) > 0.0008) {
+          popup.progress += (tgt - popup.progress) * (1 - Math.exp(-dt / 0.07));
+        } else {
+          popup.progress = tgt;
+        }
+        render();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
     </script>
   </body>
 </html>
