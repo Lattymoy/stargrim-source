@@ -56,8 +56,9 @@ const SCALE_KEY = {
 // Camera framing + the SLIGHT manual band (Mac: "zoom in/out and rotate the
 // view ... only ... slightly"). zoom 1 == fit the whole system to the view.
 const CAM = {
-  ZOOM_MIN: 0.82, // pulled out a touch
-  ZOOM_MAX: 1.6, // pushed in a touch — never a free dive
+  ZOOM_MIN: 0.82, // below this (zooming out past the framed system) → fade up to the galaxy
+  ZOOM_MAX: 3.0, // hard zoom-in cap — can dive in close, but never unbounded
+  ZOOM_OUT_TO_MAP: 0.7, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   ROT_EASE: 7, // per-second ease toward the target view rotation
   FIT_PAD: 1.18, // the fit zoom leaves this much margin around the outer orbit
@@ -96,6 +97,7 @@ export class VesselScene extends Scene {
   enter(game, ctx, W, H) {
     this.W = W;
     this.H = H;
+    this._leaving = false; // guard: zoom-out-to-galaxy fires once per visit
     this._game = game;
     this._location = game && game.location ? { ...game.location } : null;
 
@@ -536,6 +538,18 @@ export class VesselScene extends Scene {
   wheel(deltaY) {
     const cam = this._cam;
     const z = cam.zoomTarget * (1 - deltaY * 0.0012);
+    // Zooming OUT past the framed system fades up to the galaxy (which itself
+    // zooms out into the universe — one continuous hierarchy). Fire once.
+    if (z < cam.fit * CAM.ZOOM_OUT_TO_MAP && !this._leaving) {
+      this._leaving = true;
+      this.requestTransition({
+        to: 'map',
+        location: this._location || undefined,
+        effect: 'fade',
+      });
+      return;
+    }
+    // Otherwise clamp into the manual band: free to dive in to the hard cap.
     cam.zoomTarget = Math.max(cam.fit * CAM.ZOOM_MIN, Math.min(cam.fit * CAM.ZOOM_MAX, z));
   }
 
