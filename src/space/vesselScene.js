@@ -96,6 +96,7 @@ function clampStarRadius(r) {
 const CAM = {
   START_ZOOM: 0.92, // view scale as a ratio of the screen-fit (1.0 = exactly fit; <1 leaves a little extra breathing room)
   FIT_MARGIN: 0.12, // fraction of the viewport kept as padding around the outer orbit
+  PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
   BASE_ZOOM: 0.09, // (legacy) no longer drives layout — _fitZoom is screen-derived now
   MAX_OUTER: 100000, // safety ceiling only — set high so the orbit tuners can widen freely without the cap interfering
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
@@ -155,6 +156,8 @@ export class VesselScene extends Scene {
       y: this._sys.center.y,
       zoom: startZoom,
       fit,
+      panX: 0, // drag-to-scroll offset from the star (world units), clamped
+      panY: 0,
       sunDeg: 50,
     };
 
@@ -369,10 +372,11 @@ export class VesselScene extends Scene {
 
     // camera: ANCHORED ON THE STAR (system centre) — fixed, no follow. The
     // bodies and the vessel orbit within a static frame; the camera never
-    // drifts. Zoom is fixed (no zoom in this view).
+    // drifts. Zoom is fixed (no zoom in this view). Centre = star + the
+    // drag-to-scroll pan offset (clamped in pointerMove).
     const cam = this._cam;
-    cam.x = this._sys.center.x;
-    cam.y = this._sys.center.y;
+    cam.x = this._sys.center.x + (cam.panX || 0);
+    cam.y = this._sys.center.y + (cam.panY || 0);
 
     // refresh the contextual label (what the vessel is orbiting / heading to)
     this._refreshStatus();
@@ -570,13 +574,32 @@ export class VesselScene extends Scene {
     void id;
     this._lastPt = { x, y };
     if (!this._drag) return;
-    // track movement only to distinguish a tap (selects a body) from a drag.
-    // View rotation was removed, so drag has no other effect.
     const dx = (x - this._drag.x) * this._dpr;
     const dy = (y - this._drag.y) * this._dpr;
     this._drag.moved += Math.abs(dx) + Math.abs(dy);
+    // DRAG-TO-SCROLL: move the camera by the drag (screen delta → world delta).
+    // Dragging right pulls the view right (camera moves left), like grabbing the
+    // map. Clamped to the system's outer-orbit extent so it can't scroll into
+    // empty space. (A tap barely moves, so pointerUp's moved<8 still selects.)
+    const cam = this._cam;
+    if (cam && cam.zoom > 0) {
+      cam.panX -= dx / cam.zoom;
+      cam.panY -= dy / (cam.zoom * CAM.PITCH);
+      const lim = this._panLimit();
+      cam.panX = Math.max(-lim, Math.min(lim, cam.panX));
+      cam.panY = Math.max(-lim, Math.min(lim, cam.panY));
+    }
     this._drag.x = x;
     this._drag.y = y;
+  }
+
+  // pan clamp: the star can be dragged to roughly the system's outer-orbit
+  // radius from centre, so the outermost ring stays reachable but the system
+  // never scrolls fully out of view.
+  _panLimit() {
+    const ps = this._sys && this._sys.planets;
+    const outer = ps && ps.length > 0 ? ps[ps.length - 1].orbitRadius : 800;
+    return outer * CAM.PAN_LIMIT;
   }
 
   pointerUp() {
