@@ -15,6 +15,8 @@
 // createSurface(biome, variant) configures it. See [[Surface Integration Arc]].
 // ─────────────────────────────────────────────────────────────
 
+import { makePalette, buildRover, renderRoverSprite, renderRoverShadow } from '../morph/rover.js';
+
 // biome -> active terrain feature (the surface-view PLANETS mapping)
 const BIOME_FEATURE = {
   LUNAR: 'craters',
@@ -508,8 +510,8 @@ function applyVariant(v) {
 
 // ── camera / view state (static establishing view; values match the prototype) ──
 const cam = { x: 0, y: 0 };
-const camZ = 0,
-  camShX = 0,
+let camZ = 0; // set per render to the rover's ground height (landed view)
+const camShX = 0,
   camVert = 0;
 let nowT = 0; // animation phase (lava crust / foam drift); set per frame
 const ZV = 1.25;
@@ -1045,10 +1047,175 @@ function renderTerrain() {
 function renderSurface(ctx, w, h, opts) {
   if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
   nowT = (opts && opts.time) || 0;
+  camZ = roverGroundH(buggy.x, buggy.y); // camera sits at the rover's height (landed view)
   computeSun();
   renderTerrain();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
+  gctx = ctx;
+  renderMorph();
+}
+
+// ════════════════════════ MORPH layer: the landed rover ════════════════════════
+// Places the morph (buggy form) on the terrain where you set down. The voxel
+// renderer, palette, and shadow are the shared src/morph/rover.js — this is the
+// integration: build palette + faces once, render shadow + sprite into buffers,
+// composite onto the terrain at the rover's screen spot with depth-occlusion.
+// Static landed view (the prototype's squash / lift / morph / water-lava are
+// driving/combat concerns, out of scope here). Buffers are lazy (browser-only).
+
+// project a world point to frame space (re-added — the rover placement needs it)
+function projX(wx) {
+  return BW / 2 + (wx - cam.x - camShX) * ZV;
+}
+function projY(wy, wz) {
+  return HORIZON + (wy - cam.y) * T_CT * ZV - (wz - camZ - camVert) * T_HS * ZV;
+}
+// ── voxel-column heightmap terrain: real relief + occlusion at the rover's tilt ──
+
+// ── blit a rover-attached buffer, clearing each column from the crest of any
+//    nearer + higher terrain down (terrain depth-occlusion; faithful) ──
+function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
+  const bw = buf.width,
+    bh = buf.height;
+  const TBWp = terBuf.width,
+    TBHp = terBuf.height;
+  const bottom = destY + dH;
+  const scanRows = Math.min(TBHp, ((bottom / RS) | 0) + 1);
+  const bctx = buf.getContext('2d');
+  const dThresh = relY + 1.5;
+  // Occlusion ramps in smoothly over a height band above the element's base instead of a
+  // hard on/off at +HOCC -- that hard gate was the residual pop at the rim/ground edge.
+  // The band is wide so even a steep inner wall ramps over several frames, not one.
+  const hLo = baseH + 1.5,
+    hHi = baseH + 11,
+    hSpan = hHi - hLo;
+  const txLo = Math.max(0, (destX / RS) | 0),
+    txHi = Math.min(TBWp - 1, ((destX + dW) / RS) | 0);
+  const crestByTx = [];
+  for (let tx = txLo; tx <= txHi; tx++) {
+    let crest = bottom;
+    let prevD = -1e9;
+    for (let ty = 0; ty < scanRows; ty++) {
+      const i = ty * TBWp + tx;
+      const d = depthBuf[i];
+      if (d > dThresh) {
+        // first (topmost) nearer pixel: in this projection the highest terrain projects
+        // highest, so its height is the rim crest -> the occlusion weight.
+        const denom = d - prevD;
+        const frac = denom > 1e-6 && prevD < dThresh ? (dThresh - prevD) / denom : 0;
+        let crestRow = (ty - 1 + frac) * RS;
+        if (crestRow < 0) crestRow = 0;
+        let w = (heightBuf[i] - hLo) / hSpan;
+        if (w < 0) w = 0;
+        else if (w > 1) w = 1;
+        w = w * w * (3 - 2 * w); // smoothstep: continuous onset, no threshold pop
+        crest = bottom - w * (bottom - crestRow);
+        break;
+      }
+      prevD = d;
+    }
+    crestByTx[tx - txLo] = crest;
+  }
+  for (let rx = 0; rx < bw; rx++) {
+    const fxf = destX + (rx * dW) / bw;
+    if (fxf < 0 || fxf >= BW) continue;
+    const txf = fxf / RS;
+    let tlo = txf | 0;
+    if (tlo < txLo) tlo = txLo;
+    if (tlo > txHi) tlo = txHi;
+    const c0 = crestByTx[tlo - txLo];
+    const c1 = tlo + 1 <= txHi ? crestByTx[tlo + 1 - txLo] : c0;
+    const crest = c0 + (c1 - c0) * (txf - tlo); // horizontal lerp
+    const cl = clipY !== undefined && clipY < crest ? clipY : crest; // hide below the lava line
+    if (cl < bottom) {
+      const lc = Math.max(0, (((cl - destY) * bh) / dH) | 0);
+      if (lc < bh) bctx.clearRect(rx, lc, 1, bh - lc);
+    }
+  }
+  gctx.drawImage(buf, 0, 0, bw, bh, destX, destY, dW, dH);
+}
+
+// ── rover render state + buffers (lazy; browser-only) ──
+const ROVER_SCALE = 1.15; // slight zoom on the machine (Mac's call)
+let ROVER_ANCHOR = 0; // wheel-contact row in roverBuf (derived from its height)
+let roverBuf = null,
+  shadowBuf = null,
+  shCtx = null,
+  RC = null,
+  roverFaces = null;
+let gctx = null; // the frame ctx the rover composites onto (set by renderSurface)
+const buggy = { x: 0, y: 0, z: 0, heading: 0, susp: [0, 0, 0, 0, 0, 0] };
+function sizeMorphBuffers() {
+  roverBuf = document.createElement('canvas');
+  roverBuf.width = 96;
+  roverBuf.height = 84;
+  shadowBuf = document.createElement('canvas');
+  shadowBuf.width = 168;
+  shadowBuf.height = 126;
+  shCtx = shadowBuf.getContext('2d');
+  ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
+  RC = makePalette('ALLIANCE');
+  roverFaces = buildRover(RC);
+}
+
+// render the landed rover (planar shadow + voxel sprite) onto the frame, occluded by terrain
+function renderMorph() {
+  if (!roverBuf) sizeMorphBuffers();
+  const groundH = roverGroundH(buggy.x, buggy.y);
+  buggy.z = groundH;
+  const sgx = projX(buggy.x);
+  const groundSY = projY(buggy.y, groundH);
+  const relY = buggy.y - cam.y;
+  // ── planar cast shadow ──
+  const sbw = shadowBuf.width,
+    sbh = shadowBuf.height;
+  const sox = sbw * 0.5,
+    soy = sbh * 0.62; // wheel-contact origin in the shadow buffer
+  shCtx.clearRect(0, 0, sbw, sbh);
+  renderRoverShadow(shCtx, roverFaces, {
+    heading: buggy.heading,
+    pitch: 0,
+    roll: 0,
+    susp: buggy.susp,
+    scale: ROVER_SCALE * ZV,
+    ox: sox,
+    oy: soy,
+    sunDir: SUN.dir,
+    color: '#05070e',
+  });
+  const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
+  const tEl = Math.max(0.32, SUN.dir[2] / hz);
+  const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6));
+  if (shA > 0.012) {
+    gctx.globalAlpha = shA;
+    depthClipDraw(
+      shadowBuf,
+      Math.round(sgx - sox),
+      Math.round(groundSY + 1 - soy),
+      sbw,
+      sbh,
+      relY,
+      groundH,
+    );
+    gctx.globalAlpha = 1;
+  }
+  // ── voxel sprite ──
+  renderRoverSprite(roverBuf, roverFaces, RC, {
+    heading: buggy.heading,
+    pitch: 0,
+    roll: 0,
+    susp: buggy.susp,
+    scale: ROVER_SCALE,
+    sun: (SUN.az * 180) / Math.PI,
+    bands: 4,
+    anchorY: ROVER_ANCHOR,
+  });
+  const w2 = roverBuf.width * ZV,
+    h2 = roverBuf.height * ZV;
+  const destX = Math.round(sgx - (roverBuf.width * ZV) / 2);
+  const destY = Math.round(groundSY - ROVER_ANCHOR * ZV);
+  depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), relY, groundH, undefined);
 }
 export function createSurface(biome, variant) {
   const feature = BIOME_FEATURE[biome] || 'craters';
