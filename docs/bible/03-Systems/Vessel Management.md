@@ -142,8 +142,13 @@ you balance yet.
   mode; the build grid + the starting four-2×2 ship (engine/reactor/quarters/
   command) as cutaway rooms with the emergent hull skin, engine exhaust, in space.
   Static. (The render is general — proven on a grown ship mixing 1×1…4×4 modules.)
-- **Slice 2 — building.** A module palette + place/move/remove modules into the
-  grid (size-aware, no-overlap, must stay connected) + lifts. The ship grows.
+- **Slice 2 — building (SHIPPED 2026-06-14).** A module palette (every catalog
+  type + a MOVE tool) + a footprint **SIZE** selector (1–4); **place** modules by
+  dragging a ghost onto the grid (green/red validity — in bounds, no overlap, and
+  the ship must stay one connected region), **move** a placed module by dragging
+  it, **remove** by dragging it off the grid (only if the rest stays connected).
+  **LIFT** shafts place as 1-wide × N ladder columns. Validity + connectivity live
+  in `vessel.js` (`placeValid` / `removeValid` / `connected`, flood-fill).
 - **Slice 3 — pathing + crew.** Module adjacency + lift graph; figures walking it;
   CARRY-to-assign (drag a crew member → drop on a module → it paths there → works).
 - **Slice 4 — polish.** A populated, living ship — crew at their stations, idle
@@ -156,9 +161,10 @@ the resource sim.
 
 ## Status
 
-- **Built:** the VESSEL mode + the modular grid + the starting ship (slice 1).
-- **Open:** everything from slice 2 on (building, lifts, pathing, crew), the
-  module catalog ratification, and the deferred sim. The figure/Starfarer
-  relationship (which record the crew here come from, how appearance/aptitude
-  flow in) ties into the [[Starfarers]] "appearance not persisted" gap and the
-  [[NPC Figures]] runtime-wiring open item.
+- **Built:** the VESSEL mode + the modular grid + the starting ship (slice 1) +
+  the build interaction — palette, size-aware place/move/remove with
+  connectivity-enforced validity, and lift shafts (slice 2).
+- **Open:** slice 3 on (pathing + crew), the module catalog ratification, and the
+  deferred sim. The figure/Starfarer relationship (which record the crew here come
+  from, how appearance/aptitude flow in) ties into the [[Starfarers]] "appearance
+  not persisted" gap and the [[NPC Figures]] runtime-wiring open item.

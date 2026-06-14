@@ -27,6 +27,8 @@ export const MODULES = {
   medbay: { name: 'MEDBAY', base: 2, color: '#7fd8c0', pose: 'fixing', lane: 'support' },
   cargo: { name: 'CARGO', base: 2, color: '#b89a6a', pose: 'fixing', lane: 'support' },
   morphbay: { name: 'MORPH BAY', base: 3, color: '#9a86e0', pose: 'tinker', lane: 'support' },
+  corridor: { name: 'CORRIDOR', base: 1, color: '#566782', pose: null, lane: 'structural' },
+  lift: { name: 'LIFT', base: 1, color: '#8a9ab0', pose: null, lane: 'structural' },
 };
 
 // the starting ship: four 2x2 modules in a row — engine (aft), two in the
@@ -58,4 +60,73 @@ export function canPlace(occ, col, row, w, h) {
   for (let c = col; c < col + w; c++)
     for (let r = row; r < row + h; r++) if (occ.has(c + ',' + r)) return false;
   return true;
+}
+
+// ── building helpers: validity + connectivity ──
+
+// flood-fill: is a set of 'c,r' cells one 4-connected region?
+export function connected(cells) {
+  if (cells.size === 0) return true;
+  const start = cells.values().next().value;
+  const seen = new Set([start]);
+  const stack = [start];
+  while (stack.length) {
+    const [c, r] = stack.pop().split(',').map(Number);
+    for (const [dc, dr] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const k = c + dc + ',' + (r + dr);
+      if (cells.has(k) && !seen.has(k)) {
+        seen.add(k);
+        stack.push(k);
+      }
+    }
+  }
+  return seen.size === cells.size;
+}
+
+// occupancy of every module except index `except` (-1 = none)
+export function occupancyExcept(ship, except) {
+  const occ = new Set();
+  ship.forEach((m, i) => {
+    if (i === except) return;
+    for (let c = m.col; c < m.col + m.w; c++)
+      for (let r = m.row; r < m.row + m.h; r++) occ.add(c + ',' + r);
+  });
+  return occ;
+}
+
+// can a w×h footprint sit at (col,row): in bounds, no overlap (ignoring the
+// module at `except`), and the resulting ship stays ONE connected region.
+export function placeValid(ship, col, row, w, h, except = -1) {
+  if (col < 0 || row < 0 || col + w > GRID_COLS || row + h > GRID_ROWS) return false;
+  const other = occupancyExcept(ship, except);
+  const cand = [];
+  for (let c = col; c < col + w; c++)
+    for (let r = row; r < row + h; r++) {
+      const k = c + ',' + r;
+      if (other.has(k)) return false;
+      cand.push(k);
+    }
+  if (other.size === 0) return true; // first module — anywhere in bounds
+  const union = new Set(other);
+  cand.forEach((k) => union.add(k));
+  return connected(union);
+}
+
+// would removing module `idx` leave the rest connected?
+export function removeValid(ship, idx) {
+  return connected(occupancyExcept(ship, idx));
+}
+
+// which module (index) covers cell (col,row), or -1
+export function moduleAt(ship, col, row) {
+  for (let i = ship.length - 1; i >= 0; i--) {
+    const m = ship[i];
+    if (col >= m.col && col < m.col + m.w && row >= m.row && row < m.row + m.h) return i;
+  }
+  return -1;
 }
