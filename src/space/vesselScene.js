@@ -82,6 +82,10 @@ export class VesselScene extends Scene {
     this._elapsed = 0; // system clock (s) driving orbits
     this._controls = null;
     this._dpr = 1;
+    // ── live debug tuners (standard adjustments) ──
+    this._sizeMul = 1; // planetoid draw-size multiplier
+    this._orbitMul = 1; // orbit-band distance multiplier
+    this._seedOverride = null; // debug system switcher (null = use location seed)
   }
 
   // ── mount: build the system from the location seed, park the vessel in
@@ -92,12 +96,12 @@ export class VesselScene extends Scene {
     this._game = game;
     this._location = game && game.location ? { ...game.location } : null;
 
-    const seed = (this._location && this._location.systemSeed) >>> 0;
+    const seed =
+      this._seedOverride != null
+        ? this._seedOverride >>> 0
+        : (this._location && this._location.systemSeed) >>> 0;
     this._seed = seed;
-    this._sys = generateSystem(seed);
-    // paint the vessel from the system seed so a given system's ship reads
-    // consistently (cosmetic only; deterministic).
-    applyPaint(seed);
+    this._buildSystem();
 
     // the camera centre (world), the live + target zoom, and the view rotation
     const fit = this._fitZoom();
@@ -126,6 +130,49 @@ export class VesselScene extends Scene {
     this._burn = 0; // eased plume drive
 
     this._buildControls();
+  }
+
+  // Build (or rebuild) the system from this._seed, applying the live orbit-band
+  // multiplier to every orbit radius (planets, their moons, the asteroid belt)
+  // so the band tuner moves the whole layout consistently. Paints the vessel
+  // from the seed (deterministic, cosmetic).
+  _buildSystem() {
+    const sys = generateSystem(this._seed);
+    const om = this._orbitMul || 1;
+    if (om !== 1) {
+      for (const p of sys.planets) {
+        p.orbitRadius *= om;
+        if (Array.isArray(p.moons)) for (const m of p.moons) m.orbitRadius *= om;
+      }
+      if (sys.belt) {
+        if (sys.belt.inner != null) sys.belt.inner *= om;
+        if (sys.belt.outer != null) sys.belt.outer *= om;
+        if (sys.belt.radius != null) sys.belt.radius *= om;
+      }
+    }
+    this._sys = sys;
+    applyPaint(this._seed);
+  }
+
+  // Rebuild after a debug tuner change (seed switch / orbit-band), re-park in
+  // star orbit, reframe the camera. Size tuner needs no rebuild (read live).
+  _rebuild() {
+    this._buildSystem();
+    this._objs = computeOrbits(this._sys, this._elapsed);
+    const fit = this._fitZoom();
+    if (this._cam) {
+      this._cam.x = this._sys.center.x;
+      this._cam.y = this._sys.center.y;
+      this._cam.fit = fit;
+      this._cam.zoom = fit;
+      this._cam.zoomTarget = fit;
+    }
+    this._transit = startOrbit(
+      this._sys.center.id,
+      (id) => this._bodyPos(id),
+      this._elapsed,
+      TRANSIT_TUNING,
+    );
   }
 
   exit() {
@@ -162,7 +209,7 @@ export class VesselScene extends Scene {
     const entry = this._bodyScaleEntry(obj);
     let r = entry ? worldRadius(entry) : obj.size || 4;
     if (obj.type === 'station') r = Math.max(r, 8);
-    return r;
+    return r * (this._sizeMul || 1); // live size tuner
   }
 
   // fit the whole system (outer orbit) into the view height with margin
@@ -472,7 +519,16 @@ export class VesselScene extends Scene {
       #vessel-controls{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));top:0;z-index:6;pointer-events:none;}
       #vessel-status{position:absolute;top:max(16px,env(safe-area-inset-top));left:0;right:0;text-align:center;font:600 13px monospace;letter-spacing:1px;color:#bfe0ff;text-shadow:0 1px 3px #000;}
       #vessel-warp{position:absolute;right:16px;bottom:max(20px,env(safe-area-inset-bottom));font:700 14px monospace;letter-spacing:1px;padding:12px 24px;min-height:46px;border-radius:8px;pointer-events:auto;background:#3a1d63ee;color:#e9dfff;border:1px solid #6e4aa5;}
-      #vessel-warp:active{background:#4a2580ee;}`;
+      #vessel-warp:active{background:#4a2580ee;}
+      #vessel-debug{position:absolute;left:10px;top:max(40px,calc(env(safe-area-inset-top) + 28px));width:200px;background:#0c1018e0;border:1px solid #2a3550;border-radius:8px;padding:9px 10px;pointer-events:auto;font:600 11px monospace;color:#cfe0ff;}
+      #vessel-debug .row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:5px 0;}
+      #vessel-debug label{flex:0 0 auto;color:#9ab4d8;}
+      #vessel-debug input[type=range]{flex:1 1 auto;min-width:0;}
+      #vessel-debug .val{flex:0 0 34px;text-align:right;color:#e9dfff;}
+      #vessel-debug .sys{display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid #223;padding-bottom:6px;margin-bottom:4px;}
+      #vessel-debug button{font:700 12px monospace;background:#1c2740;color:#cfe0ff;border:1px solid #34466e;border-radius:5px;min-width:30px;min-height:26px;padding:2px 8px;}
+      #vessel-debug button:active{background:#26345a;}
+      #vessel-debug .seed{color:#bfe0ff;font-size:10px;}`;
     wrap.appendChild(style);
 
     const status = document.createElement('div');
@@ -494,6 +550,59 @@ export class VesselScene extends Scene {
       });
     });
     wrap.appendChild(warp);
+
+    // ── DEBUG PANEL: system switcher + body-size + orbit-band tuners ──
+    const dbg = document.createElement('div');
+    dbg.id = 'vessel-debug';
+    const baseSeed = this._seed >>> 0;
+    dbg.innerHTML = `
+      <div class="sys">
+        <button data-act="prev">‹</button>
+        <span class="seed">SYS <span id="vdbg-seed">${baseSeed.toString(16)}</span></span>
+        <button data-act="rand">⟳</button>
+        <button data-act="next">›</button>
+      </div>
+      <div class="row"><label>SIZE</label>
+        <input type="range" id="vdbg-size" min="0.25" max="4" step="0.05" value="${this._sizeMul}">
+        <span class="val" id="vdbg-size-v">${this._sizeMul.toFixed(2)}</span></div>
+      <div class="row"><label>ORBIT</label>
+        <input type="range" id="vdbg-orbit" min="0.3" max="3" step="0.05" value="${this._orbitMul}">
+        <span class="val" id="vdbg-orbit-v">${this._orbitMul.toFixed(2)}</span></div>`;
+    wrap.appendChild(dbg);
+    const stop = (e) => e.stopPropagation();
+    dbg.addEventListener('pointerdown', stop);
+    dbg.addEventListener('click', stop);
+    const seedLbl = dbg.querySelector('#vdbg-seed');
+    const switchSeed = (s) => {
+      this._seedOverride = s >>> 0;
+      this._seed = s >>> 0;
+      seedLbl.textContent = (s >>> 0).toString(16);
+      this._rebuild();
+    };
+    dbg.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        stop(e);
+        const act = btn.getAttribute('data-act');
+        if (act === 'prev') switchSeed((this._seed - 1) >>> 0);
+        else if (act === 'next') switchSeed((this._seed + 1) >>> 0);
+        else if (act === 'rand') switchSeed((Math.random() * 0xffffffff) >>> 0);
+      });
+    });
+    const sizeIn = /** @type {HTMLInputElement} */ (dbg.querySelector('#vdbg-size')),
+      sizeV = dbg.querySelector('#vdbg-size-v');
+    sizeIn.addEventListener('input', (e) => {
+      stop(e);
+      this._sizeMul = parseFloat(sizeIn.value);
+      sizeV.textContent = this._sizeMul.toFixed(2);
+    });
+    const orbitIn = /** @type {HTMLInputElement} */ (dbg.querySelector('#vdbg-orbit')),
+      orbitV = dbg.querySelector('#vdbg-orbit-v');
+    orbitIn.addEventListener('input', (e) => {
+      stop(e);
+      this._orbitMul = parseFloat(orbitIn.value);
+      orbitV.textContent = this._orbitMul.toFixed(2);
+      this._rebuild(); // orbit band needs a rebuild (positions/rings/fit)
+    });
 
     document.body.appendChild(wrap);
     this._controls = wrap;
