@@ -88,6 +88,8 @@ function clampBand(r, b) {
 // a hard cap, zoom out past the framed system to fade up to the galaxy.
 const CAM = {
   START_ZOOM: 1.0, // view scale = BASE_ZOOM exactly (no screen-fit to scale against)
+  MOBILE_W: 600, // viewport width (CSS px) below which we treat it as mobile
+  MOBILE_ZOOM_OUT: 0.7, // on mobile, open this much zoomed out (×) so more of the system fits; desktop = 1
   PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
   SIZE_PX: 0.5, // fixed pixel scale for COSMETIC body size (× the DRAW_CLAMP radius) — constant across all systems, independent of the orbit scale
   BASE_ZOOM: 0.09, // FIXED world→screen scale for orbit positions (drag-to-pan to see past the viewport)
@@ -144,8 +146,12 @@ export class VesselScene extends Scene {
 
     // the camera centre (world) + a FIXED zoom (no zoom in this view). The
     // scale is BASE_ZOOM × START_ZOOM; the frame is static, anchored on the star.
+    // On mobile (narrow viewport) we open a bit more zoomed out so more of the
+    // wide-spread system is visible; desktop is unaffected.
     const fit = this._fitZoom();
-    const startZoom = fit * CAM.START_ZOOM;
+    const isMobile =
+      typeof window !== 'undefined' && window.innerWidth && window.innerWidth < CAM.MOBILE_W;
+    const startZoom = fit * CAM.START_ZOOM * (isMobile ? CAM.MOBILE_ZOOM_OUT : 1);
     this._cam = {
       x: this._sys.center.x,
       y: this._sys.center.y,
@@ -253,7 +259,9 @@ export class VesselScene extends Scene {
         // bands and the change looks like nothing happened.
         const fit = this._fitZoom();
         this._cam.fit = fit;
-        this._cam.zoom = fit * CAM.START_ZOOM;
+        const mob =
+          typeof window !== 'undefined' && window.innerWidth && window.innerWidth < CAM.MOBILE_W;
+        this._cam.zoom = fit * CAM.START_ZOOM * (mob ? CAM.MOBILE_ZOOM_OUT : 1);
       }
     }
     this._transit = startOrbit(
