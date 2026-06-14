@@ -1072,8 +1072,9 @@ function renderSurface(ctx, w, h, opts) {
 // renderer, palette, and shadow are the shared src/morph/rover.js — this is the
 // integration: build palette + faces once, render shadow + sprite into buffers,
 // composite onto the terrain at the rover's screen spot with depth-occlusion.
-// Renders the driving + airborne rover (squash + lift in); the morphs and
-// water/lava movement remain out of scope. Buffers are lazy (browser-only).
+// Renders the driving + airborne rover (squash + lift in) and its liquid interaction
+// (water float + lava sink); the mech/ship/walker morphs remain out of scope. Buffers
+// are lazy (browser-only).
 
 // project a world point to frame space (re-added — the rover placement needs it)
 function projX(wx) {
@@ -1379,7 +1380,7 @@ function renderMorph() {
   if (tempAmt > 0 && gzr < WATER_FLOOR) gzr = WATER_FLOOR;
   // over deep water the rover floats partially submerged: its hull rides DRAFT below the
   // animated surface and is hard-clipped at the waterline, so it bobs with the swell instead
-  // of perching on top (proto 3776-3787). Lava-sink is a later slice.
+  // of perching on top (proto 3776-3787).
   const overWater = tempAmt > 0 && gzr < WATER_LVL;
   const bob = overWater ? BOB_AMP * Math.sin(nowT * BOB_SPD + buggy.x * 0.05) : 0;
   const surfZ = WATER_LVL + bob; // local water surface the rover bobs on
@@ -1475,8 +1476,8 @@ function renderMorph() {
 }
 
 // ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
-//    [-1,1]. Faithful to the prototype's grounded + air rover-form loop; lava/water
-//    movement and the mech/ship/walker morphs are later slices.
+//    [-1,1]. Faithful to the prototype's grounded + air rover-form loop; the
+//    mech/ship/walker morphs are later slices.
 function updateMorph(dt, joy) {
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
   const jx = (joy && joy.x) || 0,
