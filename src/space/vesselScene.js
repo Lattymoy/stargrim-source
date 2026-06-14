@@ -93,13 +93,9 @@ function clampStarRadius(r) {
 // Camera framing + the manual zoom band. View rotation was removed; zoom in to
 // a hard cap, zoom out past the framed system to fade up to the galaxy.
 const CAM = {
-  ZOOM_MIN: 0.24, // clamp floor (× fit) for manual zoom-out — just above the fade threshold
-  ZOOM_MAX: 3.0, // hard zoom-in cap — can dive in close, but never unbounded
-  ZOOM_OUT_TO_MAP: 0.2, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy (well below START_ZOOM, so there's room to zoom out first)
-  START_ZOOM: 0.45, // initial zoom as a ratio of the fixed base — opens well out (sizes unaffected; BASE_ZOOM unchanged); stays above ZOOM_OUT_TO_MAP
+  START_ZOOM: 0.45, // fixed view scale as a ratio of BASE_ZOOM (no zoom in this view; this just sets how far out the static frame sits)
   BASE_ZOOM: 0.09, // FIXED world→screen scale (see _fitZoom) — the sliders scale on screen relative to this
   MAX_OUTER: 100000, // safety ceiling only — set high so the orbit tuners can widen freely without the cap interfering
-  ZOOM_EASE: 8, // per-second ease toward the target zoom
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
 };
@@ -138,7 +134,6 @@ export class VesselScene extends Scene {
   enter(game, ctx, W, H) {
     this.W = W;
     this.H = H;
-    this._leaving = false; // guard: zoom-out-to-galaxy fires once per visit
     this._game = game;
     this._location = game && game.location ? { ...game.location } : null;
 
@@ -149,16 +144,14 @@ export class VesselScene extends Scene {
     this._seed = seed;
     this._buildSystem();
 
-    // the camera centre (world) + zoom. fit frames the whole system (and sets
-    // body draw-size); we OPEN a step out from it (START_ZOOM) for breathing
-    // room, without changing fit, so the tuned body sizes are unaffected.
+    // the camera centre (world) + a FIXED zoom (no zoom in this view). The
+    // scale is BASE_ZOOM × START_ZOOM; the frame is static, anchored on the star.
     const fit = this._fitZoom();
     const startZoom = fit * CAM.START_ZOOM;
     this._cam = {
       x: this._sys.center.x,
       y: this._sys.center.y,
       zoom: startZoom,
-      zoomTarget: startZoom,
       fit,
       sunDeg: 50,
     };
@@ -265,7 +258,6 @@ export class VesselScene extends Scene {
         const fit = this._fitZoom();
         this._cam.fit = fit;
         this._cam.zoom = fit * CAM.START_ZOOM;
-        this._cam.zoomTarget = fit * CAM.START_ZOOM;
       }
     }
     this._transit = startOrbit(
@@ -363,11 +355,10 @@ export class VesselScene extends Scene {
 
     // camera: ANCHORED ON THE STAR (system centre) — fixed, no follow. The
     // bodies and the vessel orbit within a static frame; the camera never
-    // drifts. Only zoom eases toward its target.
+    // drifts. Zoom is fixed (no zoom in this view).
     const cam = this._cam;
     cam.x = this._sys.center.x;
     cam.y = this._sys.center.y;
-    cam.zoom += (cam.zoomTarget - cam.zoom) * Math.min(1, s * CAM.ZOOM_EASE);
 
     // refresh the contextual label (what the vessel is orbiting / heading to)
     this._refreshStatus();
@@ -608,22 +599,10 @@ export class VesselScene extends Scene {
     }
   }
 
-  wheel(deltaY) {
-    const cam = this._cam;
-    const z = cam.zoomTarget * (1 - deltaY * 0.0012);
-    // Zooming OUT past the framed system fades up to the galaxy (which itself
-    // zooms out into the universe — one continuous hierarchy). Fire once.
-    if (z < cam.fit * CAM.ZOOM_OUT_TO_MAP && !this._leaving) {
-      this._leaving = true;
-      this.requestTransition({
-        to: 'map',
-        location: this._location || undefined,
-        effect: 'fade',
-      });
-      return;
-    }
-    // Otherwise clamp into the manual band: free to dive in to the hard cap.
-    cam.zoomTarget = Math.max(cam.fit * CAM.ZOOM_MIN, Math.min(cam.fit * CAM.ZOOM_MAX, z));
+  wheel() {
+    // Zoom removed from the solar-system view (Mac's call): the camera sits at a
+    // fixed scale, no wheel/pinch zoom and no zoom-out-to-galaxy. WARP leaves the
+    // system; the galaxy is reached from the map, not by zooming out here.
   }
 
   // nearest selectable body to a CLIENT-px tap (scaled to buffer space)
