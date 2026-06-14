@@ -13,15 +13,23 @@ are deferred (a gas giant is a flight dive; stations dock).
 
 ## Context — verified state at arc open
 
-- **Live flight scene:** `src/space/flightScene.js` (key `'flight'`) — the
+> **Update (2026-06-14):** the in-system scene was reverted from the
+> forward-perspective FlightScene back to the **top-down `VesselScene`** (see
+> [[Vessel Integration Arc]]). LAND's contract is unchanged and
+> scene-independent (`requestTransition({ to: 'surface', location })`), so the
+> surface work below is unaffected — only the scene that *launches* LAND
+> changed. The snapshot below describes the state when this arc opened.
+
+- **Live flight scene (at arc open):** `src/space/flightScene.js` (key
+  `'flight'`) — the
   Vessel-Integration vessel view (final 2026-06-13): the original
   forward-perspective scene with the authored 3D **mothership** (`renderVesselInto`)
   and a free orbit camera, always circling a body, WARP → map. It **already has a
   LAND action** — `landAction()` → `requestTransition({ to: 'surface' })` + a LAND
   button — which currently no-ops (the runtime guards the unregistered `'surface'`
-  key) until the morph surface mounts. The earlier flight iterations are retired +
-  unregistered, kept in-tree: `vesselScene.js` (take 1, top-down orbital map) and
-  the `systemScene.js` 3D-orbit experiment.
+  key) until the morph surface mounts. (As of 2026-06-14 the live scene is
+  `vesselScene.js`; FlightScene + `systemScene.js` are the retired iterations,
+  kept in-tree.)
 - **The surface** is the morph/rover **traversal** (`prototypes/surface-view.html`
   - `rover.js`): the buggy/mech driving procedural planetary terrain, with
     per-world detailing and a 58-variant biome COLOUR system. It is
@@ -69,7 +77,7 @@ and the surface (on the ground) show the **same** palette for the **same** body.
    reusing `rover.js` + `biomePalettes`, following the Shell-Arc prototype→Scene
    pattern (runtime owns canvas / loop / input; the scene owns transient state and
    rebuilds seed-derived state from `game.location` in `enter()`).
-3. **LAND** already exists in the live `flightScene.js` (`landAction()` →
+3. **LAND** already exists as an in-system action (`landAction()` →
    `requestTransition({ to: 'surface', location })` + a LAND button), today no-op'd
    by the runtime guard. Once the morph surface registers `'surface'` (step 2) LAND
    reaches it; the work here is to confirm the carry of

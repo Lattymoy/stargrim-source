@@ -1,10 +1,22 @@
 # Vessel Integration Arc
 
-**Status:** SHIPPED + AUDITED (2026-06-13), via two mid-arc pivots (take 1 → take 2 → take 3 — see the boxes below). LAND (vessel→surface descent) deferred at Mac's call. The authored mothership
-(`src/vessel/vessel.js`, extracted from the vessel editor) becomes **the player
+**Status:** SHIPPED + AUDITED. In-system view is the **top-down `VesselScene`** as of the 2026-06-14 revert (take 1's scene, now matured — see _As built (top-down, LIVE)_ below). The arc went take 1 (top-down) → take 2 → take 3 (forward-perspective FlightScene) → **reverted to top-down** (the perspective view's vy-depth projection fought a long string of camera bugs). LAND (vessel→surface descent) deferred at Mac's call. The authored mothership
+(`src/vessel/vessel.js`, extracted from the vessel editor) is **the player
 object inside a solar system**, replacing the pixel-sprite free-flight layer.
 This is the system tier of Pillar 2 made flesh: _locked traversal, never
 free-form_.
+
+> **PIVOT (2026-06-14): take 3 → back to top-down.** The forward-perspective
+> FlightScene (take 3, "the vision") could not be made to read right: bodies
+> shrank/grew/morphed when the camera rotated, the ship looked sideways during
+> travel, planets you passed swung wildly across the screen, and orbit entry
+> snapped — all rooted in the `vx/vy` depth projection (screen position + size
+> keyed off depth-through-the-camera). Mac's call: revert to the **top-down
+> VesselScene** we started with (take 1), which has no depth axis so none of
+> those failure modes exist. The registration swapped back (`flight` key →
+> `VesselScene`); FlightScene + SystemScene stay in-tree, retired. The top-down
+> scene was then matured well past its take-1 state — see _As built (top-down,
+> LIVE)_. The take-3 "As built" section below is kept as history.
 
 > **PIVOT (2026-06-12): take 1 → take 2.** Take 1 built a NEW top-down
 > orbital-map scene (`vesselScene.js`) — the vessel circling the star on a
@@ -20,8 +32,10 @@ free-form_.
 >   mothership (`renderVesselInto`). **`vesselScene.js` + `transit.js` are
 >   retired** (kept in-tree, unimported; transit.js is a clean reusable core).
 >   The sections below marked _(take 1)_ describe the retired orbital-map scene
->   and are kept as history; **the live scene is FlightScene** — see _As built
->   (take 2)_.
+>   and are kept as history; at this pivot the live scene became FlightScene —
+>   **but note this was later reverted (2026-06-14): the live scene is again the
+>   top-down VesselScene.** See _As built (top-down, LIVE)_ + the 2026-06-14
+>   pivot box above.
 
 ## The directive (canon, Mac 2026-06-12)
 
@@ -33,7 +47,7 @@ free-form_.
    renderers, the schematic, and every map surface.
 4. **Selecting a body auto-navigates and auto-orbits.** No free flight: the
    transit is an authored sequence, arrival locks into orbit of the target.
-5. **The view is the only manual control:** slight zoom in/out and rotation.
+5. **The view is the only manual control:** zoom only (rotation was later removed). Zoom out fades up to the galaxy; zoom in has a hard cap.
 6. **Leaving a solar system is a WARP from the vessel** (a vessel action — the
    gate's travel role moves onto the ship), returning to the map tier.
 
@@ -85,7 +99,65 @@ envelope correct per phase, re-selection mid-transit re-targets cleanly.
 4. ✅ `VesselScene` + registration swap (`flight` key; FlightScene unbooted, preserved).
 5. ✅ Full driven audit + Dashboard entry + gallery. (LAND→surface deferred.)
 
-## As built (take 3 — LIVE, 2026-06-13)
+## As built (top-down, LIVE, 2026-06-14)
+
+The live in-system scene is **`src/space/vesselScene.js`** — the top-down 2D
+orbital view, reverted from the perspective FlightScene and matured. Bodies are
+the real celestial sprites (`renderBody`); the vessel is z-buffered
+(`renderVesselInto`); motion is the pure `transit.js` core (ORBIT->TRANSIT->ORBIT,
+harnessed). The scene header carries the canonical summary.
+
+**Projection.** Top-down: pan by camera centre, scale by zoom, squash Y by a
+fixed view pitch (`CAM.PITCH`). **No view rotation** — removed at Mac's call;
+the framing is fixed (drag only distinguishes a tap from a drag for selection).
+Because there is no depth axis, the perspective bugs that killed take 3
+(size/shape changing on rotation, sideways ship, swing-by) cannot occur.
+
+**Draw-radius clamp (nav-map legibility).** A body's true sqrt-compressed
+`worldRadius` (scale.js) spans too wide a range to read on a top-down map
+(planets ~22->~100 world units; a gas giant drew ~4x a rocky world and could
+overlap the star at the inner orbit). `DRAW_CLAMP` (in `vesselScene.js`,
+display-only — **scale.js true-scale is untouched** for the sim/flight path)
+remaps each CATEGORY into a tight, ordered band before the size tuner: planets
+13-30, moon 9, station 6 (world units), stars log-remapped 70-240 and capped so
+none can swallow its planets. Applied in `_bodyWorldRadius`, the single point
+the draw, orbit-distance, and tap-hit-test all share. Verified across 1000
+seeds: 0 planets-on-star, 0 orbit overlaps, 0 hidden moon rings. (In practice
+only red/yellow dwarfs spawn, so the giant-star case is theoretical.)
+
+**Orbit rings.** Faint ellipses under the bodies: planet orbits around the
+star; **moon orbits** around each planet's live position; **station orbit**
+around its parent planet's live position. (Ring alpha 0.18 so sub-orbits read.)
+
+**Asteroid belt** draws as 2-3px dots (scales gently with zoom) so the belt
+reads as a speckled annulus, not single pixels.
+
+**Zoom is the hierarchy.** Wheel/pinch zooms within a clamped band. Zoom IN to
+a hard cap (`ZOOM_MAX`). Zoom OUT past the framed system (`ZOOM_OUT_TO_MAP` x
+fit) fires a `{to:'map', effect:'fade'}` transition to the galaxy — bound to
+this system's `galaxySeed` — which itself zooms out into the universe. So
+system -> galaxy -> universe is one continuous zoom-out. The scene opens
+**framed out** (`FIT_PAD` margin) to show the whole system.
+
+**Debug tuners** (`_buildControls`, DOM panel; standard adjustments, persisted
+as the constructor defaults once Mac dials them): a SYSTEM switcher (prev /
+random / next reseeds + rebuilds), and live sliders — **PLANETS** (`_sizeMul`,
+planet/moon/station size), **STAR** (`_starMul`), **ORBIT** (`_orbitMul`,
+PROGRESSIVE band spread — widens the GAP between successive planet orbits, inner
+anchored, outer moves most), **MOONS** (`_moonMul`, moon orbit distance),
+**STATION** (`_stationMul`, station orbit distance). The panel swallows its own
+pointer events so dragging a slider doesn't reach the scene. **Current
+defaults:** PLANETS 4.0, STAR 0.75, ORBIT 8.0, MOONS 4.0, STATION 1.0.
+
+**Generation issues found + fixed (deep-dive 2026-06-14):** oversized/undersized
+planets and planets-on-the-star -> the draw-radius clamp above (root cause was
+unclamped true-scale sizing, not the generator). Moon rings "missing" -> drawn
+correctly but too faint (alpha 0.09->0.18). All four reported issues closed and
+verified across 1000 seeds + visual spot-checks.
+
+---
+
+## As built (take 3 — RETIRED, history, 2026-06-13)
 
 > **PIVOT (2026-06-13): take 2 → take 3.** Take 2 stripped FlightScene down to
 > an auto-only rear-chase view. Mac's full vision (Quasimorph reference, the
@@ -95,9 +167,7 @@ envelope correct per phase, re-selection mid-transit re-targets cleanly.
 > orbit** of a body, **seamless** auto-traversal that **routes around** other
 > bodies, and the ship **flying nose-first** along its travel. Take 3 is that.
 
-The live in-system scene is **`src/space/flightScene.js`** — the original
-forward-perspective flight scene restored from `d32de1e~1`, with the 3D vessel
-and an orbit camera layered on. Everything below is current and verified.
+_(History — this was take 3. The forward-perspective FlightScene is now retired; the live scene is the top-down VesselScene above.)_ Take 3 restored `src/space/flightScene.js` — the original forward-perspective flight scene from `d32de1e~1`, with the 3D vessel and an orbit camera layered on.
 
 **The 3D vessel replaces the 2D sprite.** `renderVesselInto` (from the vessel
 editor, `src/vessel/vessel.js`) draws the authored mothership — real geometry

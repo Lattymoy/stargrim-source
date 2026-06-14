@@ -1,31 +1,34 @@
 // ─────────────────────────────────────────────────────────────
-// ⚠️ RETIRED (Vessel Integration take 1, 2026-06-12). NOT imported,
-// NOT registered. The live in-system scene is FlightScene
-// (src/space/flightScene.js) — the original first-person perspective
-// with free flight stripped (auto-navigate + auto-orbit). This
-// top-down orbital-map scene was take 1; Mac's vision (Quasimorph ref)
-// was the flight perspective, not a new top-down view. Kept in-tree as
-// the pivot record + because the approach (and its transit.js core) may
-// be reusable. See [[Vessel Integration Arc]] → the PIVOT box.
-// ─────────────────────────────────────────────────────────────
-// VesselScene — the system tier of Pillar 2 made flesh: LOCKED
-// traversal, never free-form. The authored mothership
-// (src/vessel/vessel.js) is the player object inside a solar system.
+// VesselScene — the LIVE in-system view (Vessel Integration, reverted to
+// top-down 2026-06-14). The system tier of Pillar 2: LOCKED traversal,
+// never free-form. The authored mothership (src/vessel/vessel.js) is the
+// player object inside a solar system.
 //
-// THE DIRECTIVE (Vessel Integration Arc, Mac 2026-06-12):
-//   - every system opens with the vessel ORBITING THE STAR;
+// History: this top-down scene was "take 1", shelved for a forward-
+// perspective FlightScene ("the vision"). The perspective view fought a
+// long string of camera bugs (bodies swinging/morphing on rotation, ship
+// sideways, orbit-entry snap) all rooted in its vy-depth projection, so
+// Mac reverted to this top-down view. FlightScene + SystemScene stay
+// in-tree, retired. See [[Vessel Integration Arc]] → the PIVOT box.
+//
+// THE DIRECTIVE (as it now stands):
+//   - every system opens with the vessel ORBITING THE STAR, framed top-down
+//     and zoomed out to show the whole system;
 //   - selecting a body AUTO-NAVIGATES + AUTO-ORBITS it (no free flight);
-//   - the only manual control is the VIEW (slight zoom + rotation);
+//   - manual control is ZOOM only (view rotation was removed): zoom in to a
+//     hard cap; zoom out past the framed system fades up to the galaxy
+//     (which itself zooms out into the universe — one continuous hierarchy);
 //   - WARP leaves the system (the gate's old travel role, on the ship).
 //
-// Mounted under the runtime's 'flight' key (FlightScene unbooted), so the
-// map's existing {to:'flight', effect:'warp'} handoff and the surface
-// return path keep working unchanged.
+// Mounted under the runtime's 'flight' key, so the map's {to:'flight'}
+// handoff and the surface return path keep working unchanged.
 //
-// Top-down 2D orbital camera (the schematic/map pattern), NOT the old
-// first-person flight projection. Bodies are the real celestial sprites
-// (renderBody); the vessel is z-buffered (renderVesselInto); motion is the
-// pure transit core (src/vessel/transit.js — harnessed, NO GUESSWORK).
+// Top-down 2D orbital camera (the schematic/map pattern). Bodies are the
+// real celestial sprites (renderBody) with draw-radius CLAMPED to a legible
+// nav-map band (see DRAW_CLAMP — scale.js true-scale is untouched); the
+// vessel is z-buffered (renderVesselInto); motion is the pure transit core
+// (src/vessel/transit.js — harnessed, NO GUESSWORK). Debug tuners (size,
+// star, orbit, moons, station + system switcher) live in _buildControls.
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
@@ -87,14 +90,13 @@ function clampStarRadius(r) {
   );
 }
 
-// Camera framing + the SLIGHT manual band (Mac: "zoom in/out and rotate the
-// view ... only ... slightly"). zoom 1 == fit the whole system to the view.
+// Camera framing + the manual zoom band. View rotation was removed; zoom in to
+// a hard cap, zoom out past the framed system to fade up to the galaxy.
 const CAM = {
   ZOOM_MIN: 0.82, // below this (zooming out past the framed system) → fade up to the galaxy
   ZOOM_MAX: 3.0, // hard zoom-in cap — can dive in close, but never unbounded
   ZOOM_OUT_TO_MAP: 0.7, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy
   ZOOM_EASE: 8, // per-second ease toward the target zoom
-  ROT_EASE: 7, // per-second ease toward the target view rotation
   FIT_PAD: 1.6, // fit-zoom margin around the outer orbit (higher = starts more zoomed out)
   FOLLOW_EASE: 2.6, // how quickly the camera centre chases the vessel
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
@@ -151,8 +153,6 @@ export class VesselScene extends Scene {
       zoom: fit,
       zoomTarget: fit,
       fit,
-      rot: 0, // applied as a screen-space spin of the whole plane
-      rotTarget: 0,
       sunDeg: 50,
     };
 
@@ -340,23 +340,20 @@ export class VesselScene extends Scene {
     cam.x += (pose.x - cam.x) * Math.min(1, s * CAM.FOLLOW_EASE);
     cam.y += (pose.y - cam.y) * Math.min(1, s * CAM.FOLLOW_EASE);
     cam.zoom += (cam.zoomTarget - cam.zoom) * Math.min(1, s * CAM.ZOOM_EASE);
-    cam.rot += (cam.rotTarget - cam.rot) * Math.min(1, s * CAM.ROT_EASE);
 
     // refresh the contextual label (what the vessel is orbiting / heading to)
     this._refreshStatus();
   }
 
   // world→screen with the orbital camera: translate by camera centre, scale by
-  // zoom, squash Y by the view pitch, then spin the plane by the view rotation.
+  // zoom, squash Y by the view pitch (top-down, no plane rotation).
   _project(wx, wy) {
     const cam = this._cam;
+    // top-down: pan by camera, scale by zoom, squash Y by the view pitch. (View
+    // rotation was removed — the framing is fixed, so no plane spin here.)
     const dx = (wx - cam.x) * cam.zoom;
     const dy = (wy - cam.y) * cam.zoom * CAM.PITCH;
-    const c = Math.cos(cam.rot),
-      sn = Math.sin(cam.rot);
-    const rx = dx * c - dy * sn;
-    const ry = dx * sn + dy * c;
-    return [this.W / 2 + rx, this.H / 2 + ry];
+    return [this.W / 2 + dx, this.H / 2 + dy];
   }
 
   render(ctx, W, H, game) {
@@ -435,9 +432,8 @@ export class VesselScene extends Scene {
       }
     }
 
-    // ── the vessel: z-buffered render at the projected pose. The vessel's
-    // own heading aims it along travel; the camera rotation spins the view,
-    // so the vessel yaw = its world heading + the view rotation. ──
+    // ── the vessel: z-buffered render at the projected pose. Its yaw is its
+    // world heading (nose-forward along travel); no view-rotation term. ──
     this._drawVessel(ctx, W, H);
   }
 
@@ -514,10 +510,9 @@ export class VesselScene extends Scene {
     // object, not a body whose size scales with zoom); a faint zoom influence
     // keeps it feeling connected to the view.
     const vesselScale = 0.17 * (0.85 + 0.15 * (this._cam.zoom / this._cam.fit));
-    // yaw: world heading + the view rotation (the plane spins under it). The
-    // vessel renderer's yaw is a turntable angle; offset so "heading" reads as
-    // nose-forward along travel.
-    const yaw = pose.heading + this._cam.rot + Math.PI / 2;
+    // yaw: world heading offset so "heading" reads as nose-forward along travel.
+    // (View rotation removed — no plane spin to compensate.)
+    const yaw = pose.heading + Math.PI / 2;
 
     renderVesselInto(
       {
@@ -529,7 +524,7 @@ export class VesselScene extends Scene {
       },
       {
         yawRad: yaw,
-        pitchRad: 0.26 + this._cam.rot * 0, // a gentle 3/4 tilt
+        pitchRad: 0.26, // a gentle 3/4 tilt
         scale: vesselScale,
         sunAngleDeg: this._cam.sunDeg,
         cx: sx,
@@ -541,8 +536,9 @@ export class VesselScene extends Scene {
     ctx.drawImage(this._vbuf, 0, 0);
   }
 
-  // ── input: drag = rotate the view; wheel/pinch = SLIGHT zoom (clamped band).
-  // No thrust, no free flight — the vessel is driven only by selection. ──
+  // ── input: wheel/pinch = zoom (clamped band; zoom-out past fit → galaxy).
+  // Drag does nothing (view rotation removed). No thrust, no free flight —
+  // the vessel is driven only by selection. ──
   pointerDown(id, x, y) {
     void id;
     this._drag = { x, y, moved: 0, downX: x, downY: y };
@@ -553,13 +549,13 @@ export class VesselScene extends Scene {
     void id;
     this._lastPt = { x, y };
     if (!this._drag) return;
+    // track movement only to distinguish a tap (selects a body) from a drag.
+    // View rotation was removed, so drag has no other effect.
     const dx = (x - this._drag.x) * this._dpr;
     const dy = (y - this._drag.y) * this._dpr;
     this._drag.moved += Math.abs(dx) + Math.abs(dy);
-    // view rotation removed (Mac's call): drag no longer spins the system plane.
     this._drag.x = x;
     this._drag.y = y;
-    void dy;
   }
 
   pointerUp() {
