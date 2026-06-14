@@ -23,9 +23,9 @@ are deferred (a gas giant is a flight dive; stations dock).
   unregistered, kept in-tree: `vesselScene.js` (take 1, top-down orbital map) and
   the `systemScene.js` 3D-orbit experiment.
 - **The surface** is the morph/rover **traversal** (`prototypes/surface-view.html`
-  + `rover.js`): the buggy/mech driving procedural planetary terrain, with
-  per-world detailing and a 58-variant biome COLOUR system. It is
-  **prototype-only** — never ported to the runtime.
+  - `rover.js`): the buggy/mech driving procedural planetary terrain, with
+    per-world detailing and a 58-variant biome COLOUR system. It is
+    **prototype-only** — never ported to the runtime.
 - **Biome colour — single source of truth:** `src/space/biomePalettes.js` — the
   five surface biome types (LUNAR / BARREN / ICE / SCORCHED / VERDANT), each an
   ordered variant list (`ramp` + `accent`, plus material keys: SCORCHED
@@ -58,7 +58,7 @@ and the surface (on the ground) show the **same** palette for the **same** body.
 
 ## Plan — one step at a time, byte-verified, Mac's eye locks each
 
-**Status (2026-06-14):** Step 1 **DONE** (`4fc63a5`). Step 2 — the **terrain foundation is in + 1-to-1 audited**: the integration spine (`2900632`), the faithful height pipeline (`f97ed58`, Layer 1 — `elevAt` + fields as a node-tested module), and the voxel terrain renderer (`764def7`, Layer 2 — `renderTerrain` + lighting/camera/palette) are ported into `SurfaceScene`; every extracted function whitespace-collapse-identical to `surface-view.html`, all 5 biomes visually verified (gallery `public/visual-changes/surface/terrain-render`). **Traversal is the remaining step-2 slice (scatter cut — see _Deferred / cut_); the landed morph — the buggy placed + shadowed on the terrain at the landing point — is in (`10c2c0f`).** Steps 3–4 — the orbit→LAND→surface→TAKE OFF loop is **wired + live** (`'surface'` registered in `startRuntime`; flight `landAction` carries `location`; surface `_resolveBody` → biome → `bodyVariant` → matching palette; TAKE OFF returns to orbit), pending the full surface content.
+**Status (2026-06-14):** Step 1 **DONE** (`4fc63a5`). Step 2 — the **terrain foundation is in + 1-to-1 audited**: the integration spine (`2900632`), the faithful height pipeline (`f97ed58`, Layer 1 — `elevAt` + fields as a node-tested module), and the voxel terrain renderer (`764def7`, Layer 2 — `renderTerrain` + lighting/camera/palette) are ported into `SurfaceScene`; every extracted function whitespace-collapse-identical to `surface-view.html`, all 5 biomes visually verified (gallery `public/visual-changes/surface/terrain-render`). **The landed morph (`10c2c0f`) and now grounded traversal (`7358973`) are in: the buggy drives the surface under a floating joystick — heading/velocity (ACCEL 280 / MAX 150 / FRIC 2.6), 6-wheel terrain sampling, slope-gravity, terrain-follow z, per-wheel suspension, slope pitch/roll + turn lean, and a follow-camera (look-ahead 0.35, camZ eased to ground) — all ported 1-to-1 from the prototype's rover-form loop. The remaining traversal slices (air/launch/cresting, lava/water interaction, and the mech/ship/walker morphs + combat) are separate systems on other forms, deferred to their own passes. Scatter remains cut — see _Deferred / cut_.** Steps 3–4 — the orbit→LAND→surface→TAKE OFF loop is **wired + live** (`'surface'` registered in `startRuntime`; flight `landAction` carries `location`; surface `_resolveBody` → biome → `bodyVariant` → matching palette; TAKE OFF returns to orbit), pending the full surface content.
 
 1. **Recolour the planetoids** off `biomePalettes`: `rocky.js` splits BARREN
    (barren planets) vs LUNAR (moons); `ice.js` / `scorched.js` / `temperate.js`
