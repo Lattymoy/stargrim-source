@@ -122,12 +122,13 @@ export class VesselScene extends Scene {
     this._dpr = 1;
     // ── live debug tuners (standard adjustments) — defaults are Mac's
     // dialed-in standard values; the sliders still adjust from here. ──
-    this._sizeMul = 4.0; // planetoid (planet/moon/station) draw-size multiplier
-    this._starMul = 0.75; // star draw-size multiplier (separate from planetoids)
-    this._orbitMul = 8.0; // planet-band gap spread multiplier (bands grow apart)
-    this._innerMul = 1.0; // inner-orbit anchor: how far the innermost band sits from the star
-    this._moonMul = 4.0; // moon orbit-distance multiplier (independent of planet bands)
-    this._stationMul = 1.0; // station orbit-distance multiplier (around its parent planet)
+    this._sizeMul = 10.0; // planetoid (planet/moon) draw-size multiplier
+    this._starMul = 4.0; // star draw-size multiplier (separate from planetoids)
+    this._orbitMul = 12.0; // planet-band gap spread multiplier (bands grow apart)
+    this._innerMul = 3.2; // inner-orbit anchor: how far the innermost band sits from the star
+    this._moonMul = 6.0; // moon orbit-distance multiplier (independent of planet bands)
+    this._stationMul = 6.0; // station orbit-distance multiplier (around its parent planet)
+    this._stationSizeMul = 1.0; // station draw-size multiplier (separate from planetoids)
     this._seedOverride = null; // debug system switcher (null = use location seed)
   }
 
@@ -299,8 +300,12 @@ export class VesselScene extends Scene {
     else if (obj.type === 'moon') r = clampBand(raw, DRAW_CLAMP.moon);
     else if (obj.type === 'station') r = clampBand(raw, DRAW_CLAMP.station);
     else r = clampBand(raw, DRAW_CLAMP.planet); // planets
-    // separate tuners: the star scales independently of the planetoids
-    const mul = obj.type === 'star' ? this._starMul || 1 : this._sizeMul || 1;
+    // separate size tuners: star, station, and planets/moons each scale on
+    // their own multiplier.
+    let mul;
+    if (obj.type === 'star') mul = this._starMul || 1;
+    else if (obj.type === 'station') mul = this._stationSizeMul || 1;
+    else mul = this._sizeMul || 1;
     return r * mul;
   }
 
@@ -691,9 +696,12 @@ export class VesselScene extends Scene {
       <div class="row"><label>MOONS</label>
         <input type="range" id="vdbg-moon" min="0.3" max="6" step="0.05" value="${this._moonMul}">
         <span class="val" id="vdbg-moon-v">${this._moonMul.toFixed(2)}</span></div>
-      <div class="row"><label>STATION</label>
-        <input type="range" id="vdbg-station" min="0.3" max="6" step="0.05" value="${this._stationMul}">
-        <span class="val" id="vdbg-station-v">${this._stationMul.toFixed(2)}</span></div>`;
+      <div class="row"><label>ST.ORBIT</label>
+        <input type="range" id="vdbg-station" min="0.3" max="12" step="0.05" value="${this._stationMul}">
+        <span class="val" id="vdbg-station-v">${this._stationMul.toFixed(2)}</span></div>
+      <div class="row"><label>ST.SIZE</label>
+        <input type="range" id="vdbg-station-size" min="0.25" max="8" step="0.05" value="${this._stationSizeMul}">
+        <span class="val" id="vdbg-station-size-v">${this._stationSizeMul.toFixed(2)}</span></div>`;
     wrap.appendChild(dbg);
     const stop = (e) => e.stopPropagation();
     dbg.addEventListener('pointerdown', stop);
@@ -759,6 +767,14 @@ export class VesselScene extends Scene {
       this._stationMul = parseFloat(stationIn.value);
       stationV.textContent = this._stationMul.toFixed(2);
       this._rebuild({ refit: false });
+    });
+    const stSizeIn = /** @type {HTMLInputElement} */ (dbg.querySelector('#vdbg-station-size')),
+      stSizeV = dbg.querySelector('#vdbg-station-size-v');
+    stSizeIn.addEventListener('input', (e) => {
+      stop(e);
+      this._stationSizeMul = parseFloat(stSizeIn.value);
+      stSizeV.textContent = this._stationSizeMul.toFixed(2);
+      // draw-size only (read live in _bodyWorldRadius) — no rebuild needed.
     });
 
     document.body.appendChild(wrap);
