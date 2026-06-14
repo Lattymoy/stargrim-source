@@ -98,6 +98,7 @@ const CAM = {
   ZOOM_OUT_TO_MAP: 0.2, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy (well below START_ZOOM, so there's room to zoom out first)
   START_ZOOM: 0.45, // initial zoom as a ratio of the fixed base — opens well out (sizes unaffected; BASE_ZOOM unchanged); stays above ZOOM_OUT_TO_MAP
   BASE_ZOOM: 0.09, // FIXED world→screen scale (see _fitZoom) — the sliders scale on screen relative to this
+  MAX_OUTER: 3200, // cap on the outer-orbit world radius (see _buildSystem) — the largest seeds scale down to this so no system blows past the rest
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
@@ -203,6 +204,20 @@ export class VesselScene extends Scene {
         prevNew = prevNew + gap * om;
         prevOld = oldR[i];
         sys.planets[i].orbitRadius = Math.round(prevNew);
+      }
+    }
+    // OUTER-ORBIT CAP: the generator's largest 5-planet systems spread far
+    // bigger than small ones (outer ~4000 vs ~950 world units at defaults), so
+    // big seeds blow past the screen while small ones sit tight. Cap the outer
+    // orbit at MAX_OUTER: if exceeded, scale every planet orbit down by the same
+    // factor so the outermost ring lands at the cap. Small systems untouched;
+    // the largest now frame consistently. (remap below carries belt/station to
+    // the capped positions since it reads the post-cap planet radii.)
+    if (sys.planets.length > 0) {
+      const outer = sys.planets[sys.planets.length - 1].orbitRadius;
+      if (outer > CAM.MAX_OUTER) {
+        const k = CAM.MAX_OUTER / outer;
+        for (const p of sys.planets) p.orbitRadius = Math.round(p.orbitRadius * k);
       }
     }
     // remap a planet-relative radius from old to new band positions (lerp within
