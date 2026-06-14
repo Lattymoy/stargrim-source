@@ -149,10 +149,18 @@ you balance yet.
   it, **remove** by dragging it off the grid (only if the rest stays connected).
   **LIFT** shafts place as 1-wide × N ladder columns. Validity + connectivity live
   in `vessel.js` (`placeValid` / `removeValid` / `connected`, flood-fill).
-- **Slice 3 — pathing + crew.** Module adjacency + lift graph; figures walking it;
-  CARRY-to-assign (drag a crew member → drop on a module → it paths there → works).
-- **Slice 4 — polish.** A populated, living ship — crew at their stations, idle
-  routines, the read locked with Mac.
+- **Slice 3 — pathing + crew (SHIPPED 2026-06-14).** A **BUILD / CREW** sub-mode
+  toggle. In CREW: figures live in the ship (one per non-structural module,
+  playing that module's work pose), and a **CARRY-to-assign** — drag a crew member
+  onto a workable module and they **path there and start working**. Crew walk
+  horizontally along a deck and change rows **only through a LIFT** (vertical
+  movement needs a lift built between the decks — the connectivity rule made
+  literal); the path is a BFS over the walk graph (`findPath` in `vessel.js`).
+  Crew store their work **pose**, not a module index, so building doesn't strand
+  them; `reconcileCrew` snaps anyone whose floor cell was removed onto the nearest
+  one. Crew wear a warm jumpsuit to read against the dark interiors.
+- **Slice 4 — polish.** A populated, living ship — idle routines, multiple crew
+  per station, the read locked with Mac.
 
 Then (separate, deferred): the runtime port (this mode → a real hub scene) and
 the resource sim.
@@ -162,9 +170,9 @@ the resource sim.
 ## Status
 
 - **Built:** the VESSEL mode + the modular grid + the starting ship (slice 1) +
-  the build interaction — palette, size-aware place/move/remove with
-  connectivity-enforced validity, and lift shafts (slice 2).
-- **Open:** slice 3 on (pathing + crew), the module catalog ratification, and the
-  deferred sim. The figure/Starfarer relationship (which record the crew here come
-  from, how appearance/aptitude flow in) ties into the [[Starfarers]] "appearance
-  not persisted" gap and the [[NPC Figures]] runtime-wiring open item.
+  the build interaction (slice 2) + **crew + pathing** (slice 3 — a BUILD/CREW
+  toggle, crew figures that walk the decks and ride lifts, CARRY-to-assign).
+- **Open:** slice 4 (polish), the module catalog ratification, and the deferred
+  sim. The figure/Starfarer relationship (which record the crew here come from,
+  how appearance/aptitude flow in) ties into the [[Starfarers]] "appearance not
+  persisted" gap and the [[NPC Figures]] runtime-wiring open item.

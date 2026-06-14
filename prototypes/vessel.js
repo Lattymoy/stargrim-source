@@ -130,3 +130,67 @@ export function moduleAt(ship, col, row) {
   }
   return -1;
 }
+
+// ── crew pathing: a walkable graph over the ship ──
+// Crew walk horizontally along a deck (row); they change rows ONLY through a
+// LIFT cell. So vertical movement needs a lift built between the decks — that is
+// the "connectivity = crew pathing" rule made concrete.
+
+// cells that belong to a lift module
+export function liftCells(ship) {
+  const s = new Set();
+  for (const m of ship) {
+    if (m.type !== 'lift') continue;
+    for (let c = m.col; c < m.col + m.w; c++)
+      for (let r = m.row; r < m.row + m.h; r++) s.add(c + ',' + r);
+  }
+  return s;
+}
+
+// the cell a crew member stands in to work a module (bottom row, centred)
+export function workCell(m) {
+  return { col: m.col + (m.w >> 1), row: m.row + m.h - 1 };
+}
+
+// BFS a walk path of cells from `from` to `to`, or null if unreachable.
+export function findPath(ship, from, to) {
+  const occ = occupancy(ship);
+  const lifts = liftCells(ship);
+  const key = (c, r) => c + ',' + r;
+  const fk = key(from.col, from.row),
+    tk = key(to.col, to.row);
+  if (!occ.has(fk) || !occ.has(tk)) return null;
+  const neighbors = (k) => {
+    const [c, r] = k.split(',').map(Number);
+    const out = [];
+    if (occ.has(key(c - 1, r))) out.push(key(c - 1, r));
+    if (occ.has(key(c + 1, r))) out.push(key(c + 1, r));
+    // vertical: allowed when this cell or the one above/below is a lift cell
+    // (travel within a shaft, or step out of the shaft into a stacked module)
+    if (occ.has(key(c, r - 1)) && (lifts.has(k) || lifts.has(key(c, r - 1))))
+      out.push(key(c, r - 1));
+    if (occ.has(key(c, r + 1)) && (lifts.has(k) || lifts.has(key(c, r + 1))))
+      out.push(key(c, r + 1));
+    return out;
+  };
+  const prev = new Map([[fk, null]]);
+  const q = [fk];
+  while (q.length) {
+    const k = q.shift();
+    if (k === tk) break;
+    for (const n of neighbors(k))
+      if (!prev.has(n)) {
+        prev.set(n, k);
+        q.push(n);
+      }
+  }
+  if (!prev.has(tk)) return null;
+  const path = [];
+  let k = tk;
+  while (k) {
+    const [c, r] = k.split(',').map(Number);
+    path.unshift({ col: c, row: r });
+    k = prev.get(k);
+  }
+  return path;
+}
