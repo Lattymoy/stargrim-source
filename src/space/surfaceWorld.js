@@ -51,6 +51,7 @@ const PEAK_H = 64, // mountain ranges rise up to ~this above the flatland
 const WATER_LVL = -6, // sea level (z): terrain below this is underwater
   DRAFT = 3.4, // z units the rover sits below the surface when afloat
   WATER_FLOOR = WATER_LVL - DRAFT, // resting z of a floating rover (proto WATER_FLOOR)
+  WATER_DRAG = 2.2, // horizontal drag while afloat (felt slowdown; proto 1042)
   T_PEAK = 80, // mountain-range height
   T_BASIN = 34; // hilly-basin depression depth
 const RVF_T = 0.0013, // temperate river frequency (sparse meanders)
@@ -1446,9 +1447,32 @@ function updateMorph(dt, joy) {
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
   const jx = (joy && joy.x) || 0,
     jy = (joy && joy.y) || 0;
-  // input acceleration (solid ground: full traction)
-  buggy.vx += jx * ACCEL * dt;
-  buggy.vy += jy * ACCEL * dt;
+  // liquid contact: lava (grounded only) + deep water drag the rover and cut its grip
+  //    (proto 2175-2201). lavaUnder samples the molten field + river-lava at the rover;
+  //    grounded-only so an airborne rover crossing a bed is unaffected.
+  let lavaUnder = 0;
+  if (lavaAmt > 0) {
+    lavaUnder = lavaHeat(buggy.x, buggy.y);
+    roverGroundH(buggy.x, buggy.y); // refresh _riverLava at the rover
+    if (_riverLava > lavaUnder) lavaUnder = _riverLava;
+  }
+  const inLava = lavaUnder > 0.25;
+  const lavaContact = inLava && !buggy.air;
+  const waterContact = tempAmt > 0 && !buggy.air && roverGroundH(buggy.x, buggy.y) < WATER_LVL;
+  const trac = lavaContact ? 0.42 : waterContact ? 0.58 : 1; // reduced movement in lava/water
+  // input acceleration (× traction: full on solid ground, reduced in liquid)
+  buggy.vx += jx * ACCEL * trac * dt;
+  buggy.vy += jy * ACCEL * trac * dt;
+  // liquid drag: extra horizontal damping in lava/water (felt slowdown; can always crawl out)
+  if (lavaContact) {
+    const lavaDrag = Math.max(0, 1 - 2.6 * dt);
+    buggy.vx *= lavaDrag;
+    buggy.vy *= lavaDrag;
+  } else if (waterContact) {
+    const wd = Math.max(0, 1 - WATER_DRAG * dt);
+    buggy.vx *= wd;
+    buggy.vy *= wd;
+  }
   // cap top speed by magnitude (so diagonals aren't faster than cardinals)
   const sp0 = Math.hypot(buggy.vx, buggy.vy);
   if (sp0 > MAX) {
