@@ -68,7 +68,7 @@ const SCALE_KEY = {
 // scene's size tuner multiplies). Stars use a log remap (their real range is
 // vast) capped so no star can swallow its planets.
 const DRAW_CLAMP = {
-  // Fixed COSMETIC sizes (radius, in the units the draw scales by SIZE_PX). Every
+  // Cosmetic body sizes (radius). Drawn at radius × zoom × BODY_PX, so they
   // body of a type renders at exactly this size in EVERY system — no per-type,
   // per-class, or per-system variation. The generator math (orbits, types,
   // classes) can vary freely; the drawn size never does.
@@ -87,11 +87,9 @@ function clampBand(r, b) {
 // Camera framing + the manual zoom band. View rotation was removed; zoom in to
 // a hard cap, zoom out past the framed system to fade up to the galaxy.
 const CAM = {
-  START_ZOOM: 1.0, // view scale = BASE_ZOOM exactly (no screen-fit to scale against)
-  MOBILE_W: 600, // viewport width (CSS px) below which we treat it as mobile
-  MOBILE_ZOOM_OUT: 0.7, // on mobile, open this much zoomed out (×) so more of the system fits; desktop = 1
+  START_ZOOM: 0.5, // unified view scale (× BASE_ZOOM) — zoomed out enough that the ship's orbit fits even narrow mobile portrait; bodies scale with zoom so the star shrinks to stay clear
   PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
-  SIZE_PX: 0.5, // fixed pixel scale for COSMETIC body size (× the DRAW_CLAMP radius) — constant across all systems, independent of the orbit scale
+  BODY_PX: 5.6, // body draw-size boost (size = cosmetic radius × zoom × this) — scales WITH zoom so bodies+orbits shrink together to fit any screen
   BASE_ZOOM: 0.09, // FIXED world→screen scale for orbit positions (drag-to-pan to see past the viewport)
   BAND_BASE: 1000, // innermost planet band distance (world units, before INNER/ORBIT scaling) — fixed, clears even a large (STAR-maxed) star
   BAND_STEP: 140, // gap between successive planet bands (world units, before scaling) — fixed for consistent spacing every system
@@ -146,12 +144,10 @@ export class VesselScene extends Scene {
 
     // the camera centre (world) + a FIXED zoom (no zoom in this view). The
     // scale is BASE_ZOOM × START_ZOOM; the frame is static, anchored on the star.
-    // On mobile (narrow viewport) we open a bit more zoomed out so more of the
-    // wide-spread system is visible; desktop is unaffected.
+    // ONE zoom for desktop + mobile alike (no per-viewport branch) so the layout
+    // reads the same everywhere and tunes against a single baseline.
     const fit = this._fitZoom();
-    const isMobile =
-      typeof window !== 'undefined' && window.innerWidth && window.innerWidth < CAM.MOBILE_W;
-    const startZoom = fit * CAM.START_ZOOM * (isMobile ? CAM.MOBILE_ZOOM_OUT : 1);
+    const startZoom = fit * CAM.START_ZOOM;
     this._cam = {
       x: this._sys.center.x,
       y: this._sys.center.y,
@@ -259,9 +255,7 @@ export class VesselScene extends Scene {
         // bands and the change looks like nothing happened.
         const fit = this._fitZoom();
         this._cam.fit = fit;
-        const mob =
-          typeof window !== 'undefined' && window.innerWidth && window.innerWidth < CAM.MOBILE_W;
-        this._cam.zoom = fit * CAM.START_ZOOM * (mob ? CAM.MOBILE_ZOOM_OUT : 1);
+        this._cam.zoom = fit * CAM.START_ZOOM;
       }
     }
     this._transit = startOrbit(
@@ -291,7 +285,10 @@ export class VesselScene extends Scene {
     const objs = this._objs || [];
     const o = objs.find((b) => b.id === id);
     if (!o) return null;
-    return { x: o.worldX, y: o.worldY, r: this._bodyWorldRadius(o) };
+    // r is the cosmetic world radius (× BODY_PX gives the drawn px after ×zoom).
+    // The vessel's orbit ring (× pad) clears the sprite because both the sprite
+    // and the ring now share the same world→screen scale.
+    return { x: o.worldX, y: o.worldY, r: this._bodyWorldRadius(o) * CAM.BODY_PX };
   }
 
   _bodyScaleEntry(obj) {
@@ -328,7 +325,7 @@ export class VesselScene extends Scene {
     // drag-to-pan handles seeing past the viewport now). Orbits render at a
     // consistent scale across systems rather than being squeezed to fit, so a
     // wide system genuinely reads wide and you pan to explore it. Body cosmetic
-    // size is separate (fixed pixels via SIZE_PX), unaffected by this.
+    // bodies scale with this zoom (× BODY_PX), so they shrink/grow with it.
     return CAM.BASE_ZOOM;
   }
 
@@ -384,6 +381,7 @@ export class VesselScene extends Scene {
     void game;
     this.W = W;
     this.H = H;
+    const cam = this._cam;
 
     // backdrop: deep space + a stable starfield (seeded by the system)
     ctx.fillStyle = '#05060a';
@@ -420,11 +418,10 @@ export class VesselScene extends Scene {
     const drawList = [];
     for (const o of this._objs) {
       const [sx, sy] = this._project(o.worldX, o.worldY);
-      // COSMETIC size is fixed pixels (× SIZE_PX), NOT × the per-system fit zoom
-      // — so a body of a given type is the exact same size in every system,
-      // regardless of how the orbits are framed. Position above still uses the
-      // fit zoom, so bodies sit correctly on their (variable) orbits.
-      const d = Math.max(2, this._bodyWorldRadius(o) * CAM.SIZE_PX);
+      // body draw size SCALES WITH ZOOM (× zoom × BODY_PX), same as positions —
+      // so zooming out shrinks bodies and orbits TOGETHER and the whole system
+      // fits any screen. The size multipliers (in rWorld) set relative sizes.
+      const d = Math.max(2, this._bodyWorldRadius(o) * cam.zoom * CAM.BODY_PX);
       if (sx + d < 0 || sx - d > W || sy + d < 0 || sy - d > H) continue;
       drawList.push({ o, sx, sy, d });
     }
@@ -524,9 +521,12 @@ export class VesselScene extends Scene {
     // object, not a body whose size scales with zoom); a faint zoom influence
     // keeps it feeling connected to the view.
     const vesselScale = 0.17 * (0.85 + 0.15 * (this._cam.zoom / this._cam.fit));
-    // yaw: world heading offset so "heading" reads as nose-forward along travel.
-    // (View rotation removed — no plane spin to compensate.)
-    const yaw = pose.heading + Math.PI / 2;
+    // HEADING: turn the MODEL about its vertical so the nose (+Y) points along
+    // travel. pose.heading is atan2(dy,dx) (0 = +X), the nose is +Y (+90°), so
+    // the model turn is heading − π/2. (Done via headingRad, NOT camera yawRad —
+    // faking heading with the camera yaw smears the hull and faced it backwards,
+    // thruster-first.)
+    const headingRad = pose.heading - Math.PI / 2;
 
     renderVesselInto(
       {
@@ -537,7 +537,8 @@ export class VesselScene extends Scene {
         BH: H,
       },
       {
-        yawRad: yaw,
+        yawRad: 0, // fixed top-down turntable; heading turns the model, not the camera
+        headingRad,
         pitchRad: 0.26, // a gentle 3/4 tilt
         scale: vesselScale,
         sunAngleDeg: this._cam.sunDeg,
@@ -622,6 +623,7 @@ export class VesselScene extends Scene {
 
   // nearest selectable body to a CLIENT-px tap (scaled to buffer space)
   _bodyAtScreen(cx, cy) {
+    const cam = this._cam;
     const bx = cx * this._dpr,
       by = cy * this._dpr;
     let best = null,
@@ -631,7 +633,7 @@ export class VesselScene extends Scene {
       const [sx, sy] = this._project(o.worldX, o.worldY);
       // hit radius matches the drawn cosmetic size (fixed pixels), with a floor
       // so small bodies stay tappable.
-      const r = Math.max(16, this._bodyWorldRadius(o) * CAM.SIZE_PX);
+      const r = Math.max(16, this._bodyWorldRadius(o) * cam.zoom * CAM.BODY_PX);
       const d = Math.hypot(sx - bx, sy - by);
       if (d < r && d < bestD) {
         bestD = d;
