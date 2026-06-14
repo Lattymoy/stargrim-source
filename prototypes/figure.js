@@ -620,9 +620,9 @@ export function buildFigure(P, opt = {}) {
       theta = theta + (1.0 * Math.sin(armPh) - theta) * run;
     }
     if (frantic > 0) {
-      // panic: arms flail fast + asymmetrically, flying up and around
-      const fPh = idT * 9.6 + (s > 0 ? Math.PI : 0) + s * 0.9;
-      const thetaF = 0.7 + 1.25 * Math.sin(fPh) + 0.4 * Math.sin(fPh * 1.7);
+      // panic: arms thrown up OVER THE HEAD, waving fast + asymmetrically
+      const fPh = idT * 11 + (s > 0 ? Math.PI : 0) + s * 0.9;
+      const thetaF = 2.6 + 0.45 * Math.sin(fPh) + 0.2 * Math.sin(fPh * 1.7);
       theta = theta + (thetaF - theta) * frantic;
     }
     // FIXING: right arm (s>0) works the tool, left arm braces. Both reach in
@@ -739,7 +739,7 @@ export function buildFigure(P, opt = {}) {
     }
     if (hug > 0) hx = hx + (s * 0.85 - hx) * hug; // arms come around the sides
     if (smoosh > 0) hx = hx + (s * 0.5 - hx) * smoosh; // hands tucked close to the body
-    if (frantic > 0) hx = hx + (s * (1.3 + Math.sin(idT * 8.2 + s * 1.5) * 0.9) - hx) * frantic; // arms fling out wide and erratic
+    if (frantic > 0) hx = hx + (s * (0.7 + Math.sin(idT * 9.5 + s * 1.5) * 0.55) - hx) * frantic; // hands wave just over the head
     const handD = [
       hx,
       shoulderD[1] + Math.sin(theta) * reach,

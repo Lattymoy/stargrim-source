@@ -102,7 +102,7 @@ export function createFigureAnimator(opt = {}) {
     // advance the gait while any locomotion is active (walk/run/frantic);
     // a run/sprint turns the legs over faster
     const loco = Math.max(w.walk, w.run, w.frantic);
-    if (loco > 0.01) phase += dt * gaitRate * (1 + 0.75 * w.run + 1.0 * w.frantic);
+    if (loco > 0.01) phase += dt * gaitRate * (1 + 1.5 * w.run + 2.0 * w.frantic);
   }
 
   function opts() {
