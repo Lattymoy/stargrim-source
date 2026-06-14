@@ -29,6 +29,7 @@ import { Scene } from '../game/Scene.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME, BIOME_VARIANTS, bodyVariant } from './biomePalettes.js';
+import { createSurface, renderSurface } from './surfaceWorld.js';
 
 export class SurfaceScene extends Scene {
   constructor() {
@@ -63,6 +64,7 @@ export class SurfaceScene extends Scene {
     this._game = game;
     this._t = 0;
     this._resolved = this._resolveBody(game);
+    if (this._resolved.biome) createSurface(this._resolved.biome, this._resolved.variant);
     this._buildControls();
     void ctx;
     void W;
@@ -79,33 +81,23 @@ export class SurfaceScene extends Scene {
 
   render(ctx, W, H, game) {
     const r = this._resolved || this._resolveBody(game);
-    // The surface fills the whole buffer (top-down). Until the terrain port lands, paint
-    // a mid-tone from the resolved variant's ramp so the biome resolution is visible, and
-    // label what was resolved. This establishing fill is REPLACED by renderTerrain next.
-    const ramp = r.variant && r.variant.ramp;
-    ctx.fillStyle = ramp ? ramp[2] : '#0a0a0e';
-    ctx.fillRect(0, 0, W, H);
-
-    const cx = Math.round(W / 2);
-    const cy = Math.round(H / 2);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#e8e8f0';
-    ctx.font = '600 16px monospace';
-    ctx.fillText('SURFACE', cx, cy - 34);
-    ctx.font = '600 13px monospace';
     if (r.biome) {
-      ctx.fillText(`${r.biome} · ${r.variant ? r.variant.name : '?'}`, cx, cy - 12);
-      ctx.fillStyle = '#9aa0b0';
-      ctx.font = '11px monospace';
-      ctx.fillText(`body ${r.bodyId} · system ${r.systemSeed}`, cx, cy + 8);
-      ctx.fillText('terrain render — next commit', cx, cy + 28);
+      // faithful voxel terrain (height + render layers in surfaceWorld). Camera is the
+      // module's establishing default until the traversal slice adds drive controls.
+      renderSurface(ctx, W, H, { time: this._t * 1000 });
     } else {
+      ctx.fillStyle = '#0a0a0e';
+      ctx.fillRect(0, 0, W, H);
+      const cx = Math.round(W / 2);
+      const cy = Math.round(H / 2);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = '#c08080';
+      ctx.font = '600 13px monospace';
       ctx.fillText('no body in location — land from flight', cx, cy - 8);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
     }
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
   }
 
   // TAKE OFF → back to flight (the surface->flight half; flight re-derives the system).

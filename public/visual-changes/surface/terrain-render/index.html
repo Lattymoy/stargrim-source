@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>surface terrain render — biomes</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #0c0d12;
+        color: #d8dae4;
+        font: 14px/1.5 system-ui, sans-serif;
+      }
+      h1 {
+        font-size: 18px;
+        font-weight: 600;
+        margin: 0 0 4px;
+      }
+      p {
+        color: #9aa0b0;
+        max-width: 760px;
+        margin: 0 0 20px;
+      }
+      .grid {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        max-width: 920px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        font-weight: 600;
+        margin: 0 0 6px;
+      }
+      figcaption span {
+        color: #9aa0b0;
+        font-weight: 400;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid #23252e;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>surface terrain render — biomes</h1>
+    <p>
+      Faithful port of the prototype's voxel-column terrain into SurfaceScene: per-column march into
+      an offscreen RS-scaled buffer with sun diffuse + shadow-march + crater AO + distance fog, plus
+      per-biome material passes. Establishing camera (origin, explore tilt). Each render is the
+      first variant of its biome. Scatter and the landed morph are follow-on slices.
+    </p>
+    <div class="grid">
+      <figure>
+        <figcaption>LUNAR <span>· Regolith — crater bowls, raised sunlit rims, regolith dust</span></figcaption>
+        <img src="lunar.png" alt="lunar terrain" />
+      </figure>
+      <figure>
+        <figcaption>BARREN <span>· Ochre — ochre flats, exposed rock faces on slopes, strata</span></figcaption>
+        <img src="barren.png" alt="barren terrain" />
+      </figure>
+      <figure>
+        <figcaption>ICE <span>· Glacier — frost / clear-ice mottle, crack network, glossy sheen</span></figcaption>
+        <img src="ice.png" alt="ice terrain" />
+      </figure>
+      <figure>
+        <figcaption>SCORCHED <span>· Molten — molten crater lakes, glowing basalt fissures, rim glow</span></figcaption>
+        <img src="scorched.png" alt="scorched terrain" />
+      </figure>
+      <figure>
+        <figcaption>VERDANT <span>· Verdant — grass / dirt, depth-coloured water, sand beaches, foam</span></figcaption>
+        <img src="verdant.png" alt="verdant terrain" />
+      </figure>
+    </div>
+  </body>
+</html>
