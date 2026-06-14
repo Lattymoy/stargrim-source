@@ -70,6 +70,7 @@ const SCALE_KEY = {
 const DRAW_CLAMP = {
   planet: { lo: 22.4, hi: 100.4, min: 22, max: 22 }, // ALL planets one fixed size (min==max), no per-type variation
   moon: { lo: 15.6, hi: 15.6, min: 12, max: 12 }, // ALL moons one fixed size, < planets
+  asteroid: { lo: 1, hi: 1, min: 7, max: 7 }, // small fixed draw radius for belt rocks (rendered via renderAsteroid texture)
   station: { lo: 0.4, hi: 0.4, min: 6, max: 6 }, // fixed, smallest
   starMin: 70,
   starMax: 240,
@@ -307,6 +308,7 @@ export class VesselScene extends Scene {
     if (obj.type === 'star') r = clampStarRadius(raw);
     else if (obj.type === 'moon') r = clampBand(raw, DRAW_CLAMP.moon);
     else if (obj.type === 'station') r = clampBand(raw, DRAW_CLAMP.station);
+    else if (obj.type === 'asteroid') r = clampBand(raw, DRAW_CLAMP.asteroid);
     else r = clampBand(raw, DRAW_CLAMP.planet); // planets
     // separate size tuners: star, station, and planets/moons each scale on
     // their own multiplier.
@@ -427,12 +429,6 @@ export class VesselScene extends Scene {
     // sprite is blitted IMMEDIATELY after it renders (no cross-frame caching).
     const drawList = [];
     for (const o of this._objs) {
-      if (o.type === 'asteroid') {
-        const [sx, sy] = this._project(o.worldX, o.worldY);
-        if (sx < -4 || sx > W + 4 || sy < -4 || sy > H + 4) continue;
-        drawList.push({ asteroid: true, sx, sy });
-        continue;
-      }
       const [sx, sy] = this._project(o.worldX, o.worldY);
       const rWorld = this._bodyWorldRadius(o);
       const d = Math.max(2, rWorld * 2 * cam.zoom);
@@ -448,12 +444,6 @@ export class VesselScene extends Scene {
       : [W / 2, H / 2];
 
     for (const item of drawList) {
-      if (item.asteroid) {
-        ctx.fillStyle = 'rgba(165,150,130,0.9)';
-        const ad = Math.max(4, Math.round(60 * cam.zoom));
-        ctx.fillRect(Math.floor(item.sx - ad / 2), Math.floor(item.sy - ad / 2), ad, ad);
-        continue;
-      }
       const { o, sx, sy, d } = item;
       const lightAngle =
         o.type === 'star' ? null : (Math.atan2(starSy - sy, starSx - sx) * 180) / Math.PI;
