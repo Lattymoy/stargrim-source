@@ -18,6 +18,7 @@
 import {
   makePalette,
   buildRover,
+  buildWalker,
   renderRoverSprite,
   renderRoverShadow,
   ROVER,
@@ -1186,6 +1187,12 @@ const buggy = {
   accPitch: 0,
   turnRoll: 0,
   brake: 0,
+  form: 0, // 0 = rover, 1 = walker (target the morph eases toward)
+  morph: 0, // eased 0..1 toward form (the transformation; staged inside buildWalker)
+  walkPh: 0, // walk-cycle phase, advances with distance travelled
+  airAnim: 0, // eased airborne weight for the bot's jump pose
+  rollBoost: false, // bot -> vehicle dive: hit the ground rolling (kinetic morph)
+  boostHeat: 0, // sole/gauntlet afterglow: 1 while firing, decays after cutoff
 };
 // ── rover driving constants (faithful from the prototype's rover form) ──
 const ACCEL = 280, // input acceleration (world u/s^2)
@@ -1405,6 +1412,23 @@ function renderMorph() {
   gctx.globalAlpha = 1;
   const sgx = projX(buggy.x);
   const relY = buggy.y - cam.y;
+  // ── morph render: the walker is a parametric model that renders its whole staged
+  //    transformation from morph 0.03 on (proto 3803-3823); at rest as the rover liveFaces IS
+  //    roverFaces, so the rover path stays byte-identical. The ship build lands with slice 2. ──
+  const spdR = Math.hypot(buggy.vx, buggy.vy);
+  const isWalker = buggy.morph > 0.5;
+  const liveFaces =
+    buggy.morph > 0.03
+      ? buildWalker(RC, {
+          phase: buggy.walkPh,
+          mov: Math.min(1, spdR / 30),
+          m: buggy.morph,
+          t: nowT / 1000,
+          air: buggy.airAnim,
+          fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
+          run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
+        })
+      : roverFaces;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
   // grounded rover's shadow sits right under it and an airborne rover's stays on the ground
   let gzr = roverGroundH(buggy.x, buggy.y);
@@ -1434,11 +1458,11 @@ function renderMorph() {
   const sox = sbw * 0.5,
     soy = sbh * 0.62; // wheel-contact origin in the shadow buffer
   shCtx.clearRect(0, 0, sbw, sbh);
-  renderRoverShadow(shCtx, roverFaces, {
+  renderRoverShadow(shCtx, liveFaces, {
     heading: buggy.heading,
     pitch: buggy.pitchOut,
     roll: buggy.rollOut,
-    susp: buggy.susp,
+    susp: isWalker ? null : buggy.susp,
     scale: ROVER_SCALE * ZV,
     ox: sox,
     oy: soy,
@@ -1520,11 +1544,11 @@ function renderMorph() {
     gctx.restore();
   }
   // ── voxel sprite ──
-  renderRoverSprite(roverBuf, roverFaces, RC, {
+  renderRoverSprite(roverBuf, liveFaces, RC, {
     heading: buggy.heading,
     pitch: buggy.pitchOut,
     roll: buggy.rollOut,
-    susp: buggy.susp,
+    susp: isWalker ? null : buggy.susp,
     scale: ROVER_SCALE,
     sun: (SUN.az * 180) / Math.PI,
     bands: 4,
@@ -1558,6 +1582,58 @@ function updateMorph(dt, joy) {
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
   const jx = (joy && joy.x) || 0,
     jy = (joy && joy.y) || 0;
+  // ── transformation: ease the morph toward the target form; sparks at the seams, a burst at
+  //    the crossover (proto 2076-2128). buildWalker stages the unfold from buggy.morph ──
+  {
+    const prevM = buggy.morph;
+    const d = buggy.form - buggy.morph;
+    if (d !== 0) {
+      const step = dt / 0.95; // a beat under a second: long enough to read the staged unfold
+      buggy.morph += Math.abs(d) < step ? d : Math.sign(d) * step;
+      // mechanical sparks pop at the shifting seams throughout the transformation
+      if (Math.random() < 0.55)
+        dust.push({
+          x: buggy.x + (Math.random() - 0.5) * 12,
+          y: buggy.y + (Math.random() - 0.5) * 8,
+          z: 2 + Math.random() * 9 + Math.max(0, buggy.z - elevAt(buggy.x, buggy.y)),
+          vx: (Math.random() - 0.5) * 30,
+          vy: (Math.random() - 0.5) * 20,
+          vz: 4 + Math.random() * 10,
+          life: 0.25 + Math.random() * 0.3,
+          age: 0,
+          r: 1,
+          col: [255, 226, 150],
+          ember: true,
+          glint: true,
+          seed: Math.random() * 6.28,
+        });
+      if ((prevM - 0.5) * (buggy.morph - 0.5) <= 0 && prevM !== buggy.morph) {
+        // the chassis reconfigures: squash pulse + a ring of kicked dust
+        buggy.sq = -0.3;
+        camBobV += 9;
+        const vhX = Math.max(0, buggy.z - elevAt(buggy.x, buggy.y)); // ring at vehicle height
+        for (let d2 = 0; d2 < 14; d2++) {
+          const a = (d2 / 14) * 6.283;
+          dust.push({
+            x: buggy.x + Math.cos(a) * 7,
+            y: buggy.y + Math.sin(a) * 5,
+            z: 1 + vhX,
+            vx: Math.cos(a) * 42,
+            vy: Math.sin(a) * 30,
+            vz: 10 + Math.random() * 12,
+            life: 0.5 + Math.random() * 0.5,
+            age: 0,
+            r: 1 + (Math.random() < 0.5 ? 1 : 0),
+            col: surf ? surf.dustCol : [200, 200, 200],
+            ember: false,
+            glint: false,
+            seed: Math.random() * 6.28,
+          });
+        }
+      }
+    }
+  }
+  buggy.airAnim += ((buggy.air ? 1 : 0) - buggy.airAnim) * Math.min(1, dt * 9);
   // liquid contact: lava (grounded only) + deep water drag the rover and cut its grip
   //    (proto 2175-2201). lavaUnder samples the molten field + river-lava at the rover;
   //    grounded-only so an airborne rover crossing a bed is unaffected.
@@ -1733,6 +1809,17 @@ function updateMorph(dt, joy) {
   // brake signal, then commit prevSpeed after dSp + brake have read it (proto 2523-2525)
   buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
   buggy.prevSpeed = speed;
+  // ── walker gait: phase advances with distance travelled (proto 2528-2538). buildWalker reads
+  //    buggy.walkPh for the leg cycle; the cadence is DERIVED from the stride (constants mirror
+  //    buildWalker's Shalf/SFRAC) so the planted foot is stationary — no sliding. Footfall prints
+  //    land with the deferred track system. ──
+  if (buggy.morph > 0.5) {
+    const runK = Math.max(0, Math.min(1, (speed - 38) / 26)); // sprint weight
+    const movKc = Math.min(1, speed / 30);
+    const halfStride = (5.3 + 1.0 * runK) * movKc; // mirrors buildWalker Shalf
+    const cadD = Math.max(0.8, halfStride / ((0.52 - 0.14 * runK) * Math.PI)); // mirrors SFRAC
+    if (!buggy.air && speed > 2) buggy.walkPh += (speed * dt) / cadD;
+  }
   // ── driving dust: the wheels kick up debris on dry ground (gated by !waterContact;
   //    per-biome amount via surf.dustAmt). Spray over liquid is its own slice.
   //    (proto 2577-2644, rover path; walker/morphS guards dropped — rover-only) ──
@@ -1900,6 +1987,26 @@ function resetMorphState() {
   ripples.length = 0;
   buggy.rippleT = 0;
 }
+// morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
+// The bot<->ship routing + swipe-up (the ship) land with slice 2. The easing + crossover burst
+// live in updateMorph; here we only set the target form + the kinetic-morph leap. (proto 5287-5294)
+function morphInput(dir) {
+  if (dir !== 'down') return; // up (ship) lands with slice 2
+  buggy.form = 1 - buggy.form; // ground toggle: rover <-> walker
+  // kinetic morph: transforming at speed turns the change into a MOVE. Rising: the rolling buggy
+  // LEAPS and assembles mid-air (hero landing). Folding: a low forward dive, hits the ground
+  // rolling (momentum carried into the wheels).
+  const spd = Math.hypot(buggy.vx, buggy.vy);
+  if (spd > 24 && !buggy.air) {
+    buggy.air = true;
+    if (buggy.form === 1) {
+      buggy.vz = Math.max(buggy.vz, 16); // leap up to assemble
+    } else {
+      buggy.vz = Math.max(buggy.vz, 9); // low forward dive
+      buggy.rollBoost = true;
+    }
+  }
+}
 export function createSurface(biome, variant) {
   const feature = BIOME_FEATURE[biome] || 'craters';
   craterAmt = feature === 'craters' ? 1 : 0;
@@ -1922,4 +2029,4 @@ export function createSurface(biome, variant) {
   };
 }
 
-export { elevAt, BIOME_FEATURE, renderSurface, updateMorph, resetMorphState };
+export { elevAt, BIOME_FEATURE, renderSurface, updateMorph, resetMorphState, morphInput };

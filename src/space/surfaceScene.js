@@ -29,7 +29,7 @@ import { Scene } from '../game/Scene.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME, BIOME_VARIANTS, bodyVariant } from './biomePalettes.js';
-import { createSurface, renderSurface, updateMorph } from './surfaceWorld.js';
+import { createSurface, renderSurface, updateMorph, morphInput } from './surfaceWorld.js';
 
 export class SurfaceScene extends Scene {
   constructor() {
@@ -42,6 +42,11 @@ export class SurfaceScene extends Scene {
     this._touchId = null;
     this._jx0 = 0;
     this._jy0 = 0;
+    // morph gesture: the active pointer's flick is checked on release (swipe DOWN = morph).
+    // pointerUp carries no coords, so we track the last-seen position to measure the flick.
+    this._swipeStart = null; // { x, y, t }
+    this._lastX = 0;
+    this._lastY = 0;
   }
 
   // Rebuild the landed body from game.location (the spine address). Pure + deterministic:
@@ -82,6 +87,7 @@ export class SurfaceScene extends Scene {
   exit() {
     this._teardownControls();
     this._touchId = null;
+    this._swipeStart = null;
     this._joy.x = 0;
     this._joy.y = 0;
   }
@@ -99,10 +105,15 @@ export class SurfaceScene extends Scene {
     this._touchId = id;
     this._jx0 = x;
     this._jy0 = y;
+    this._swipeStart = { x, y, t: Date.now() }; // track for a morph flick on release
+    this._lastX = x;
+    this._lastY = y;
   }
 
   pointerMove(id, x, y) {
     if (id !== this._touchId) return;
+    this._lastX = x;
+    this._lastY = y;
     const r = 46;
     let nx = (x - this._jx0) / r,
       ny = (y - this._jy0) / r;
@@ -124,6 +135,18 @@ export class SurfaceScene extends Scene {
 
   pointerUp(id) {
     if (id !== this._touchId) return;
+    // morph gesture (proto flickCheck): a quick flick on release morphs — < 300ms, > 55px and
+    // dominantly vertical. Down toggles the ground forms; up (the ship) lands with slice 2 and
+    // is filtered inside morphInput.
+    const sw = this._swipeStart;
+    if (sw) {
+      const dtl = Date.now() - sw.t;
+      const dy = this._lastY - sw.y;
+      const dx = this._lastX - sw.x;
+      if (dtl < 300 && Math.abs(dy) > 55 && Math.abs(dy) > 1.8 * Math.abs(dx))
+        morphInput(dy < 0 ? 'up' : 'down');
+    }
+    this._swipeStart = null;
     this._touchId = null;
     this._joy.x = 0;
     this._joy.y = 0;
