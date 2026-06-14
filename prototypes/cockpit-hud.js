@@ -211,14 +211,13 @@ function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow, gp) {
     });
     if (active) {
       const uy = bot - 2;
-      const hw = w * 0.3;
-      const ec = Math.max(2, cfg.barH * 0.09);
+      const hw = w * 0.28;
       ctx.lineCap = 'round';
       if (glow > 0) {
         ctx.save();
         ctx.strokeStyle = P.accent;
-        ctx.globalAlpha = 0.55 * glow * gp;
-        ctx.lineWidth = Math.max(2, cfg.barH * 0.12);
+        ctx.globalAlpha = 0.3 * glow * gp;
+        ctx.lineWidth = Math.max(2, cfg.barH * 0.07);
         ctx.beginPath();
         ctx.moveTo(cx - hw, uy);
         ctx.lineTo(cx + hw, uy);
@@ -226,14 +225,10 @@ function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow, gp) {
         ctx.restore();
       }
       ctx.strokeStyle = P.accentBright;
-      ctx.lineWidth = Math.max(1, cfg.barH * 0.04);
+      ctx.lineWidth = Math.max(1, cfg.barH * 0.028);
       ctx.beginPath();
       ctx.moveTo(cx - hw, uy);
       ctx.lineTo(cx + hw, uy);
-      ctx.moveTo(cx - hw, uy);
-      ctx.lineTo(cx - hw, uy - ec);
-      ctx.moveTo(cx + hw, uy);
-      ctx.lineTo(cx + hw, uy - ec);
       ctx.stroke();
       ctx.lineCap = 'butt';
     }
