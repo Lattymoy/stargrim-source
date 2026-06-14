@@ -455,9 +455,63 @@ export class VesselScene extends Scene {
       }
     }
 
+    // ── nav target: an amber ring around the selected body + a dashed amber
+    // path the ship is following, shown from selection until arrival. ──
+    this._drawNavTarget(ctx);
+
     // ── the vessel: z-buffered render at the projected pose. Its yaw is its
     // world heading (nose-forward along travel); no view-rotation term. ──
     this._drawVessel(ctx, W, H);
+  }
+
+  // amber selection ring around the in-transit target + a dashed amber path
+  // from the ship to it. Only while traveling (mode 'transit'); clears on
+  // arrival. Amber echoes the map's selection focus, recoloured for the vessel.
+  _drawNavTarget(ctx) {
+    const tr = this._transit;
+    if (!tr || tr.mode !== 'transit' || !tr.toId) return;
+    const target = (this._objs || []).find((o) => o.id === tr.toId);
+    const pose = this._pose;
+    if (!target || !pose) return;
+    const AMBER = '255, 176, 56';
+
+    const [tx, ty] = this._project(target.worldX, target.worldY);
+    // target draw radius in px (matches the body's zoom-scaled cosmetic size)
+    const tr_px = this._bodyWorldRadius(target) * this._cam.zoom * CAM.BODY_PX;
+    const ringR = Math.max(10, tr_px + 6);
+    const [sx, sy] = this._project(pose.x, pose.y);
+
+    ctx.save();
+
+    // dashed path: ship → target (stops at the ring edge so it doesn't overlap)
+    const dx = tx - sx;
+    const dy = ty - sy;
+    const len = Math.hypot(dx, dy) || 1;
+    const ex = tx - (dx / len) * ringR; // endpoint on the ring's near edge
+    const ey = ty - (dy / len) * ringR;
+    ctx.strokeStyle = `rgba(${AMBER}, 0.7)`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.lineDashOffset = -(this._elapsed * 18) % 10; // gentle crawl toward target
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    // selection ring around the target (soft outer glow + crisp ring), pulsing
+    ctx.setLineDash([]);
+    const pulse = 0.78 + 0.22 * Math.sin(this._elapsed * 3);
+    ctx.strokeStyle = `rgba(${AMBER}, 0.2)`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(tx, ty, ringR + 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(${AMBER}, ${pulse.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(tx, ty, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   _bodySpec(obj, lightAngle) {
