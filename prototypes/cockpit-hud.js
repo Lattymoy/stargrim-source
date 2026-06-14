@@ -43,6 +43,8 @@ export const DEFAULT_CFG = {
     padX: 0,
     menuScale: 1,
     glow: 1.6,
+    popupH: 30,
+    popupWidthFrac: 0.42,
   },
   mobile: {
     barH: 28,
@@ -54,6 +56,8 @@ export const DEFAULT_CFG = {
     padX: 0,
     menuScale: 1,
     glow: 1.6,
+    popupH: 24,
+    popupWidthFrac: 0.66,
   },
 };
 
@@ -348,4 +352,152 @@ export function renderCockpitHud(ctx, W, H, cfg, state) {
 
   const ctxKey = state.context && CENTER_BY_CONTEXT[state.context] ? state.context : 'other';
   drawCenter(ctx, cfg, P, cStart, cEnd, centerTopY, bot, CENTER_BY_CONTEXT[ctxKey], glow);
+}
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smooth(t) {
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Slim destination readout that slides up from the bar's top edge and back.
+ * Clipped to the bar's top silhouette so it grows out of the console contour.
+ * Scale-agnostic: the caller supplies the destination name + distance string
+ * (system: planet + AU, galaxy: system + ly, universe: galaxy + Mly, ...).
+ * @param {object} popup  { progress: 0..1, name, distance }
+ */
+export function renderDestinationPopup(ctx, W, H, cfg, popup) {
+  const prog = clamp01(popup && popup.progress != null ? popup.progress : 0);
+  if (prog <= 0.001) return;
+  const P = PALETTE;
+  const glow = cfg.glow != null ? cfg.glow : 1;
+
+  const wingTopY = Math.round(H - cfg.barH);
+  const centerTopY = Math.round(wingTopY - cfg.centerRise);
+  const cw = W * cfg.centerWidthFrac;
+  const cStart = Math.round(W / 2 - cw / 2);
+  const cEnd = Math.round(W / 2 + cw / 2);
+  const ramp = Math.round(W * cfg.rampFrac);
+  const lWingEnd = cStart - ramp;
+  const rWingStart = cEnd + ramp;
+  const top = [
+    [0, wingTopY],
+    [lWingEnd, wingTopY],
+    [cStart, centerTopY],
+    [cEnd, centerTopY],
+    [rWingStart, wingTopY],
+    [W, wingTopY],
+  ];
+
+  const panelH = cfg.popupH || 24;
+  const w = Math.round(W * (cfg.popupWidthFrac || 0.5));
+  const x0 = Math.round((W - w) / 2);
+  const eased = smooth(prog);
+  const panelTop = wingTopY - panelH * eased;
+  const bottomY = wingTopY + 2;
+  const rad = Math.min(8, panelH * 0.45);
+
+  ctx.save();
+
+  // Clip to ABOVE the bar's top silhouette so the popup hugs the edge exactly.
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(W, 0);
+  ctx.lineTo(W, wingTopY);
+  for (let i = top.length - 1; i >= 0; i--) ctx.lineTo(top[i][0], top[i][1]);
+  ctx.closePath();
+  ctx.clip();
+
+  // Material panel (rounded top; bottom runs past the silhouette, clip trims it).
+  ctx.beginPath();
+  ctx.moveTo(x0, bottomY);
+  ctx.lineTo(x0, panelTop + rad);
+  ctx.arcTo(x0, panelTop, x0 + rad, panelTop, rad);
+  ctx.lineTo(x0 + w - rad, panelTop);
+  ctx.arcTo(x0 + w, panelTop, x0 + w, panelTop + rad, rad);
+  ctx.lineTo(x0 + w, bottomY);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, panelTop, 0, wingTopY);
+  g.addColorStop(0, P.panelTop);
+  g.addColorStop(1, P.panelBot);
+  ctx.fillStyle = g;
+  ctx.fill();
+
+  // Lit top edge (bloom + crisp) along the rounded top.
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const edgePath = () => {
+    ctx.beginPath();
+    ctx.moveTo(x0, panelTop + rad);
+    ctx.arcTo(x0, panelTop, x0 + rad, panelTop, rad);
+    ctx.lineTo(x0 + w - rad, panelTop);
+    ctx.arcTo(x0 + w, panelTop, x0 + w, panelTop + rad, rad);
+  };
+  if (glow > 0) {
+    ctx.strokeStyle = P.accent;
+    ctx.globalAlpha = 0.12 * glow * eased;
+    ctx.lineWidth = Math.max(4, panelH * 0.22);
+    edgePath();
+    ctx.stroke();
+    ctx.globalAlpha = 0.22 * glow * eased;
+    ctx.lineWidth = Math.max(2, panelH * 0.1);
+    edgePath();
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = P.edge;
+  ctx.lineWidth = Math.max(0.75, cfg.accentW);
+  edgePath();
+  ctx.stroke();
+
+  // Content: waypoint diamond + destination name + remaining distance.
+  const name = (popup && popup.name) || '';
+  const dist = (popup && popup.distance) || '';
+  const ts = cfg.labelScale || 1;
+  const cap = GLYPH_H * ts;
+  const gapIcon = 5 * ts;
+  const gapMid = 9 * ts;
+  const icoW = cap;
+  const nameW = measureText(name, { scale: ts, tracking: 1 }).w;
+  const distW = dist ? measureText(dist, { scale: ts, tracking: 1 }).w : 0;
+  const groupW = icoW + gapIcon + nameW + (dist ? gapMid + distW : 0);
+  const gx = Math.round(W / 2 - groupW / 2);
+  const cy = panelTop + panelH / 2;
+  const iy = Math.round(cy - cap / 2);
+
+  ctx.globalAlpha = eased;
+  // waypoint diamond marker
+  ctx.strokeStyle = P.accentBright;
+  ctx.lineWidth = Math.max(1, ts);
+  const dcx = gx + icoW / 2;
+  const dr = cap * 0.38;
+  ctx.beginPath();
+  ctx.moveTo(dcx, cy - dr);
+  ctx.lineTo(dcx + dr, cy);
+  ctx.lineTo(dcx, cy + dr);
+  ctx.lineTo(dcx - dr, cy);
+  ctx.closePath();
+  ctx.stroke();
+  // destination name (bright) + remaining distance (amber)
+  drawText(ctx, name, gx + icoW + gapIcon, iy, {
+    scale: ts,
+    color: P.labelActive,
+    align: 'left',
+    baseline: 'top',
+    tracking: 1,
+  });
+  if (dist) {
+    drawText(ctx, dist, gx + icoW + gapIcon + nameW + gapMid, iy, {
+      scale: ts,
+      color: P.accent,
+      align: 'left',
+      baseline: 'top',
+      tracking: 1,
+    });
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
 }

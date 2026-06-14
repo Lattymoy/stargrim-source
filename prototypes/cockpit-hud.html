@@ -157,6 +157,11 @@
         <div class="tabs" id="ctx"></div>
       </div>
       <div class="panel">
+        <h2>Destination popup</h2>
+        <div class="tabs" id="popToggle"></div>
+        <div class="tabs" id="popScale"></div>
+      </div>
+      <div class="panel">
         <h2>Geometry — <span id="modeName">desktop</span></h2>
         <div id="sliders"></div>
       </div>
@@ -168,11 +173,23 @@
     </div>
 
     <script type="module">
-      import { renderCockpitHud, DEFAULT_CFG, LAYOUT, PALETTE } from './cockpit-hud.js';
+      import {
+        renderCockpitHud,
+        renderDestinationPopup,
+        DEFAULT_CFG,
+        LAYOUT,
+        PALETTE,
+      } from './cockpit-hud.js';
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       let mode = 'desktop';
       const state = { active: 'MAP', context: 'other' };
+      const popup = { progress: 0, open: false, scale: 'system' };
+      const SCALES = {
+        system: { name: 'KEPLER-442b', distance: '2.4 AU' },
+        galaxy: { name: 'SIRIUS', distance: '8.6 ly' },
+        universe: { name: 'ANDROMEDA', distance: '2.5 Mly' },
+      };
 
       const SLIDERS = [
         { k: 'barH', min: 24, max: 110, step: 1, fixed: 0 },
@@ -184,6 +201,8 @@
         { k: 'padX', min: 0, max: 40, step: 1, fixed: 0 },
         { k: 'menuScale', min: 0.6, max: 1.6, step: 0.05, fixed: 2 },
         { k: 'glow', min: 0, max: 1.6, step: 0.1, fixed: 1 },
+        { k: 'popupH', min: 12, max: 56, step: 1, fixed: 0 },
+        { k: 'popupWidthFrac', min: 0.2, max: 0.9, step: 0.01, fixed: 2 },
       ];
 
       function drawScene(ctx, W, H) {
@@ -251,6 +270,12 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.imageSmoothingEnabled = false;
         drawScene(ctx, W, H);
+        const sc = SCALES[popup.scale] || SCALES.system;
+        renderDestinationPopup(ctx, W, H, cfg[mode], {
+          progress: popup.progress,
+          name: sc.name,
+          distance: sc.distance,
+        });
         renderCockpitHud(ctx, W, H, cfg[mode], state);
       }
 
@@ -309,6 +334,56 @@
         });
       }
 
+      let popupRaf = null;
+      function tweenPopup(target) {
+        if (popupRaf) cancelAnimationFrame(popupRaf);
+        const start = popup.progress;
+        const t0 = performance.now();
+        const dur = 320;
+        const step = (now) => {
+          const k = Math.min(1, (now - t0) / dur);
+          popup.progress = start + (target - start) * k;
+          render();
+          if (k < 1) popupRaf = requestAnimationFrame(step);
+          else popupRaf = null;
+        };
+        popupRaf = requestAnimationFrame(step);
+      }
+
+      function buildPopupToggle() {
+        const host = document.getElementById('popToggle');
+        host.innerHTML = '';
+        const b = document.createElement('button');
+        b.textContent = popup.open ? 'Retract' : 'Expand';
+        if (popup.open) b.className = 'on';
+        b.onclick = () => {
+          popup.open = !popup.open;
+          buildPopupToggle();
+          tweenPopup(popup.open ? 1 : 0);
+        };
+        host.appendChild(b);
+      }
+
+      function buildScale() {
+        const host = document.getElementById('popScale');
+        host.innerHTML = '';
+        [
+          ['system', 'System'],
+          ['galaxy', 'Galaxy'],
+          ['universe', 'Universe'],
+        ].forEach(([k, lbl]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (k === popup.scale) b.className = 'on';
+          b.onclick = () => {
+            popup.scale = k;
+            buildScale();
+            render();
+          };
+          host.appendChild(b);
+        });
+      }
+
       function buildSliders() {
         const host = document.getElementById('sliders');
         host.innerHTML = '';
@@ -358,6 +433,8 @@
       buildModes();
       buildTabs();
       buildContext();
+      buildPopupToggle();
+      buildScale();
       buildSliders();
       applyMode();
       window.addEventListener('resize', render);
