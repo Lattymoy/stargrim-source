@@ -34,26 +34,26 @@ export const PALETTE = {
 
 export const DEFAULT_CFG = {
   desktop: {
-    barH: 40,
-    centerRise: 8,
+    barH: 38,
+    centerRise: 7,
     centerWidthFrac: 0.2,
-    rampFrac: 0.05,
-    accentW: 0.5,
-    labelScale: 1,
+    rampFrac: 0.04,
+    accentW: 1.5,
+    labelScale: 2,
     padX: 0,
     menuScale: 1,
-    glow: 1,
+    glow: 1.6,
   },
   mobile: {
-    barH: 44,
-    centerRise: 7,
+    barH: 38,
+    centerRise: 4,
     centerWidthFrac: 0.24,
-    rampFrac: 0.045,
-    accentW: 0.5,
+    rampFrac: 0.04,
+    accentW: 1.5,
     labelScale: 1,
     padX: 0,
     menuScale: 1,
-    glow: 1,
+    glow: 1.6,
   },
 };
 
