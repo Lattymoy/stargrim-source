@@ -872,11 +872,14 @@ export class FlightScene extends Scene {
 
     function render() {
       // During traversal the camera faces the body being travelled to, so the
-      // destination planet stays the focus of the view. In orbit / idle it uses
-      // viewYaw (orbit drag). camAngle points the projection's "forward".
+      // destination planet stays the focus. It keeps facing through the orbit-
+      // entry blend (orbitSizeBlend easing in) so the view doesn't snap from
+      // target-facing to absolute viewYaw the instant orbit engages. In settled
+      // orbit / idle it uses viewYaw (orbit drag).
       let travelFocusAngle = null;
-      if (!orbiting && autopilot && lockedTargetId) {
-        const t = worldObjects.find((o) => o.id === lockedTargetId);
+      const focusId = autopilot ? lockedTargetId : orbiting ? orbitTargetId : null;
+      if (focusId && (!orbiting || orbitSizeBlend < 0.999)) {
+        const t = worldObjects.find((o) => o.id === focusId);
         if (t) travelFocusAngle = Math.atan2(t.y - S.worldY, t.x - S.worldX);
       }
       const camX = S.worldX,
@@ -1764,10 +1767,17 @@ export class FlightScene extends Scene {
             // absolute frame — otherwise, when the travel heading diverges from
             // the straight-line-to-target (skirting a bound, or at departure),
             // the ship looked sideways. shipHeading − camAngle is the bank.
-            headingRad:
-              orbiting && starboardLockHeading != null
-                ? -shipHeading + starboardLockHeading + orbitHeading + viewYaw
-                : -shipHeading + orbitHeading + currentCamAngle + Math.PI,
+            // Heading eases from the flight pose (nose forward in view) into the
+            // orbit pose (starboard flank locked on the body) across entry, via
+            // orbitSizeBlend (0 flight → 1 orbit, ~0.5s). Shortest-arc lerp so it
+            // rotates the short way; no hard snap when orbit engages.
+            headingRad: (() => {
+              const flightH = -shipHeading + orbitHeading + currentCamAngle + Math.PI;
+              if (starboardLockHeading == null || orbitSizeBlend < 0.001) return flightH;
+              const orbitH = -shipHeading + starboardLockHeading + orbitHeading + viewYaw;
+              const dd = ((orbitH - flightH + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+              return flightH + dd * orbitSizeBlend;
+            })(),
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.5 * viewZoom,
