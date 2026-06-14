@@ -180,9 +180,11 @@ amber-monochrome with intensity tiers (systems brightest, support mid, structura
 dim) instead of the editor's per-type colours. Pure renderer in
 `prototypes/ship-panel.js` (`renderShipPanel`), reusing the [[Vessel Management]]
 model (`prototypes/vessel.js`) + the pixel font; demoed in `prototypes/ship-panel.html`.
-The panel **fills the screen** (grows from the bar to the top); the schematic is
-drawn at a fixed readable cell size and **pans** (drag, clamped, with edge fades)
-so a larger assembly scrolls within the viewport. Promote to `src/ui/` alongside
+The panel **fills the screen** (grows from the bar to the top). The **build grid
+spans the whole canvas** (drawn everywhere, not just behind the ship) so the open
+buildable space reads at a glance; the schematic is drawn at a fixed readable cell
+size and **pans** (drag, clamped to the grid bounds, with edge fades) so a larger
+assembly scrolls within the viewport. Promote to `src/ui/` alongside
 the HUD when wired. This is the read for the bottom-bar menu system Mac is
 building; the editor's build/crew interactions feed the same model behind it.
 

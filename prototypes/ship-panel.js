@@ -12,7 +12,7 @@
  */
 
 import { PALETTE } from './cockpit-hud.js';
-import { MODULES, occupancy, hasCell } from './vessel.js';
+import { MODULES, occupancy, hasCell, GRID_COLS, GRID_ROWS } from './vessel.js';
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
 
 // per-lane amber intensity (same hue, different presence)
@@ -206,20 +206,6 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const aw = Math.max(1, cfg.accentW || 1.5);
   const view = opts.view || (opts.view = { x: 0, y: 0 });
 
-  // ship bounding box
-  let minC = Infinity,
-    minR = Infinity,
-    maxC = -Infinity,
-    maxR = -Infinity;
-  for (const m of ship) {
-    minC = Math.min(minC, m.col);
-    minR = Math.min(minR, m.row);
-    maxC = Math.max(maxC, m.col + m.w);
-    maxR = Math.max(maxR, m.row + m.h);
-  }
-  const cols = Math.max(1, maxC - minC);
-  const rows = Math.max(1, maxR - minR);
-
   // full-screen panel geometry
   const barEdge = Math.round(H - cfg.barH);
   const x0 = Math.round(W * 0.03);
@@ -246,20 +232,21 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
 
   // fixed, readable cell size
   const cs = Math.max(28, Math.min(cvW / 9, 52));
-  const shipPxW = cols * cs;
-  const shipPxH = rows * cs;
 
-  // clamp pan: centred base, pan within the overflow (+ a margin)
-  const mg = cs * 0.5;
-  const limX = shipPxW > cvW ? (shipPxW - cvW) / 2 + mg : 0;
-  const limY = shipPxH > cvH ? (shipPxH - cvH) / 2 + mg : 0;
+  // The whole BUILD GRID is the canvas (freedom to build everywhere): centre it
+  // in the viewport, pan over it clamped to the grid bounds + a cell of margin.
+  const gridPxW = GRID_COLS * cs;
+  const gridPxH = GRID_ROWS * cs;
+  const mg = cs;
+  const limX = Math.max(0, (gridPxW - cvW) / 2) + mg;
+  const limY = Math.max(0, (gridPxH - cvH) / 2) + mg;
   view.x = Math.max(-limX, Math.min(limX, view.x || 0));
   view.y = Math.max(-limY, Math.min(limY, view.y || 0));
 
-  const baseX = cvX0 + (cvW - shipPxW) / 2 + view.x;
-  const baseY = cvY0 + (cvH - shipPxH) / 2 + view.y;
-  const cx = (c) => baseX + (c - minC) * cs;
-  const cy = (r) => baseY + (r - minR) * cs;
+  const baseX = cvX0 + (cvW - gridPxW) / 2 + view.x; // cell 0 x
+  const baseY = cvY0 + (cvH - gridPxH) / 2 + view.y; // cell 0 y
+  const cx = (c) => baseX + c * cs;
+  const cy = (r) => baseY + r * cs;
 
   // one label scale for the whole ship: the largest that fits every room
   let labelScale = 1;
@@ -334,17 +321,25 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   ctx.rect(x0 + 2, cvY0, w - 4, cvH);
   ctx.clip();
 
-  // faint amber build grid behind the ship
-  ctx.strokeStyle = amber(0.06);
+  // build grid — spans the whole viewport so the buildable space reads as open
+  ctx.strokeStyle = amber(0.08);
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let c = 0; c <= cols; c++) {
-    ctx.moveTo(cx(minC + c), cy(minR));
-    ctx.lineTo(cx(minC + c), cy(maxR));
+  const vx0 = x0 + 2,
+    vx1 = x0 + w - 2;
+  const c0 = Math.floor((vx0 - baseX) / cs),
+    c1 = Math.ceil((vx1 - baseX) / cs);
+  for (let c = c0; c <= c1; c++) {
+    const X = baseX + c * cs;
+    ctx.moveTo(X, cvY0);
+    ctx.lineTo(X, cvY1);
   }
-  for (let r = 0; r <= rows; r++) {
-    ctx.moveTo(cx(minC), cy(minR + r));
-    ctx.lineTo(cx(maxC), cy(minR + r));
+  const r0 = Math.floor((cvY0 - baseY) / cs),
+    r1 = Math.ceil((cvY1 - baseY) / cs);
+  for (let r = r0; r <= r1; r++) {
+    const Y = baseY + r * cs;
+    ctx.moveTo(vx0, Y);
+    ctx.lineTo(vx1, Y);
   }
   ctx.stroke();
 
@@ -354,7 +349,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
 
   // edge fades hint that the ship pans beyond the viewport
   const fadeW = Math.round(cvW * 0.08);
-  if (limX > 0.5) {
+  if (gridPxW > cvW) {
     const lf = ctx.createLinearGradient(x0 + 2, 0, x0 + 2 + fadeW, 0);
     lf.addColorStop(0, P.panelTop);
     lf.addColorStop(1, 'rgba(28,20,9,0)');
