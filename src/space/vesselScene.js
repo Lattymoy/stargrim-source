@@ -87,7 +87,7 @@ function clampBand(r, b) {
 // Camera framing + the manual zoom band. View rotation was removed; zoom in to
 // a hard cap, zoom out past the framed system to fade up to the galaxy.
 const CAM = {
-  START_ZOOM: 0.5, // unified view scale (× BASE_ZOOM) — zoomed out enough that the ship's orbit fits even narrow mobile portrait; bodies scale with zoom so the star shrinks to stay clear
+  START_ZOOM: 0.7, // unified view scale (× BASE_ZOOM) for desktop + mobile — purely a framing choice; ship-clears-star is structural (ORBIT_PAD ratio), independent of this
   PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
   BODY_PX: 5.6, // body draw-size boost (size = cosmetic radius × zoom × this) — scales WITH zoom so bodies+orbits shrink together to fit any screen
   BASE_ZOOM: 0.09, // FIXED world→screen scale for orbit positions (drag-to-pan to see past the viewport)
