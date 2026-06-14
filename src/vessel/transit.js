@@ -29,6 +29,7 @@ export const TRANSIT_TUNING = {
   MAX_TRANSIT_S: 9.0, // the far Kuiper line stays mobile-honest
   DEPART_FRAC: 0.22, // burn ramps up over the first fraction of the trip
   ARRIVE_FRAC: 0.26, // and brakes over the last
+  STAR_CLEARANCE: 1.5, // transit path bends around the star at this × its radius (only body avoided)
 };
 
 /** The vessel's parked ring radius around a body of visual radius r. */
@@ -55,7 +56,7 @@ export function startOrbit(bodyId, posOf, tSec, T = TRANSIT_TUNING) {
  * already orbited (or an unknown id) is a no-op. Re-selecting mid-transit
  * re-targets cleanly from the vessel's CURRENT pose.
  */
-export function selectTarget(state, targetId, posOf, tSec, T = TRANSIT_TUNING) {
+export function selectTarget(state, targetId, posOf, tSec, T = TRANSIT_TUNING, starId = null) {
   if (!state) return state;
   if (state.mode === 'orbit' && state.bodyId === targetId) return state;
   if (state.mode === 'transit' && state.toId === targetId) return state;
@@ -69,6 +70,8 @@ export function selectTarget(state, targetId, posOf, tSec, T = TRANSIT_TUNING) {
     mode: 'transit',
     fromId: state.mode === 'orbit' ? state.bodyId : state.fromId,
     toId: targetId,
+    // the star is the one body the path must not cross; null = no avoidance.
+    starId: starId != null ? starId : state.starId != null ? state.starId : null,
     t: 0,
     dur,
     x0: here.x,
@@ -123,10 +126,23 @@ export function vesselPose(state, posOf, tSec, T = TRANSIT_TUNING) {
   const p1 = ringPoint(dest, state.x0, state.y0, T);
   const u = Math.max(0, Math.min(1, state.t / state.dur));
   const e = u * u * (3 - 2 * u); // smoothstep: still leaving, still braking
-  const x = state.x0 + (p1.x - state.x0) * e;
-  const y = state.y0 + (p1.y - state.y0) * e;
-  // heading from the eased velocity direction (analytic, no history needed)
-  const heading = Math.atan2(p1.y - state.y0, p1.x - state.x0);
+  const p0 = { x: state.x0, y: state.y0 };
+
+  // STAR AVOIDANCE — the star is the only body the path may not cross. If the
+  // straight chord p0→p1 passes within the star's keep-out radius, route along a
+  // quadratic curve with a control point lifted away from the star; otherwise
+  // the curve degenerates to the straight line. (No starId = always straight.)
+  const ctrl = starDetourControl(p0, p1, state.starId ? posOf(state.starId) : null, T);
+
+  // quadratic Bézier B(e) and its tangent B'(e) for position + heading.
+  const me = 1 - e;
+  const x = me * me * p0.x + 2 * me * e * ctrl.x + e * e * p1.x;
+  const y = me * me * p0.y + 2 * me * e * ctrl.y + e * e * p1.y;
+  const tx = 2 * me * (ctrl.x - p0.x) + 2 * e * (p1.x - ctrl.x);
+  const ty = 2 * me * (ctrl.y - p0.y) + 2 * e * (p1.y - ctrl.y);
+  // heading from the curve tangent; fall back to the chord if tangent is ~0.
+  const heading =
+    Math.abs(tx) + Math.abs(ty) > 1e-6 ? Math.atan2(ty, tx) : Math.atan2(p1.y - p0.y, p1.x - p0.x);
   // burn envelope by trip fraction
   let burn;
   if (u < T.DEPART_FRAC) burn = u / T.DEPART_FRAC;
@@ -142,6 +158,43 @@ export function vesselPose(state, posOf, tSec, T = TRANSIT_TUNING) {
     toId: state.toId,
     progress: u,
   };
+}
+
+/**
+ * Control point for a quadratic path p0→p1 that clears the star. Returns the
+ * chord midpoint (→ straight line) when there's no star or the chord already
+ * clears it; otherwise a point pushed perpendicular, away from the star, far
+ * enough that the curve bows outside the keep-out radius.
+ */
+function starDetourControl(p0, p1, star, T) {
+  const mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+  if (!star) return mid;
+  const keepOut = (star.r || 0) * (T.STAR_CLEARANCE || 1.5);
+  if (keepOut <= 0) return mid;
+  // distance from the star centre to the chord (segment p0→p1).
+  const vx = p1.x - p0.x;
+  const vy = p1.y - p0.y;
+  const len2 = vx * vx + vy * vy || 1;
+  let s = ((star.x - p0.x) * vx + (star.y - p0.y) * vy) / len2;
+  s = Math.max(0, Math.min(1, s));
+  const cx = p0.x + vx * s;
+  const cy = p0.y + vy * s;
+  const dStar = Math.hypot(star.x - cx, star.y - cy);
+  if (dStar >= keepOut) return mid; // chord already clears the star
+  // push the control point away from the star, perpendicular to the chord. A
+  // quad curve reaches ~halfway to its control point at the midpoint, so lift
+  // by ~2× the needed clearance from the midpoint.
+  let nx = mid.x - star.x;
+  let ny = mid.y - star.y;
+  let nl = Math.hypot(nx, ny);
+  if (nl < 1e-6) {
+    // star ~on the chord midpoint: pick the chord normal instead.
+    nx = -vy;
+    ny = vx;
+    nl = Math.hypot(nx, ny) || 1;
+  }
+  const lift = 2 * (keepOut - dStar + (star.r || 0) * 0.5);
+  return { x: mid.x + (nx / nl) * lift, y: mid.y + (ny / nl) * lift };
 }
 
 /** The point on `dest`'s vessel ring nearest the approach from (ax, ay). */

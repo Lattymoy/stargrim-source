@@ -153,5 +153,44 @@ const resolverAt = makeResolver(sys);
   );
 }
 
+// ── 6. star avoidance: a path that would cross the star bends around it ──
+{
+  // synthetic opposite-side bodies so the straight chord crosses the star.
+  const bodies = {
+    star: { x: 0, y: 0, r: 200 },
+    pA: { x: -1500, y: 0, r: 30 },
+    pB: { x: 1500, y: 0, r: 30 },
+  };
+  const posOf = (id) => bodies[id];
+  let st = startOrbit('pA', posOf, 0);
+  st = selectTarget(st, 'pB', posOf, 0, TRANSIT_TUNING, 'star');
+  let t = 0;
+  let minDist = Infinity;
+  let finite = true;
+  for (let i = 0; i < 600 && st.mode !== 'orbit'; i++) {
+    const p = vesselPose(st, posOf, t, TRANSIT_TUNING);
+    minDist = Math.min(minDist, Math.hypot(p.x - bodies.star.x, p.y - bodies.star.y));
+    if (!Number.isFinite(p.x + p.y + p.heading)) finite = false;
+    st = stepTransit(st, 1 / 60, posOf, t);
+    t += 1 / 60;
+  }
+  ok('avoidance: path stays outside the star radius', minDist > bodies.star.r);
+  ok('avoidance: heading stays finite along the curved path', finite);
+  ok('avoidance: still parks at the destination', st.mode === 'orbit' && st.bodyId === 'pB');
+
+  // CONTROL: without a starId the path is straight (passes through the star).
+  let s2 = startOrbit('pA', posOf, 0);
+  s2 = selectTarget(s2, 'pB', posOf, 0); // no starId
+  let t2 = 0;
+  let min2 = Infinity;
+  for (let i = 0; i < 600 && s2.mode !== 'orbit'; i++) {
+    const p = vesselPose(s2, posOf, t2, TRANSIT_TUNING);
+    min2 = Math.min(min2, Math.hypot(p.x, p.y));
+    s2 = stepTransit(s2, 1 / 60, posOf, t2);
+    t2 += 1 / 60;
+  }
+  ok('control: no starId → path runs straight through the star', min2 < bodies.star.r);
+}
+
 console.log(`vessel-transit: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

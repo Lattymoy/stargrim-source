@@ -608,6 +608,7 @@ export class VesselScene extends Scene {
           (bid) => this._bodyPos(bid),
           this._elapsed,
           TRANSIT_TUNING,
+          this._sys.center.id, // the star — the one body transits route around
         );
       }
     }
