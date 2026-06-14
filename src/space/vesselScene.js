@@ -14,21 +14,27 @@
 // THE DIRECTIVE (as it now stands):
 //   - every system opens with the vessel ORBITING THE STAR, framed top-down
 //     and zoomed out to show the whole system;
-//   - selecting a body AUTO-NAVIGATES + AUTO-ORBITS it (no free flight);
-//   - manual control is ZOOM only (view rotation was removed): zoom in to a
-//     hard cap; zoom out past the framed system fades up to the galaxy
-//     (which itself zooms out into the universe — one continuous hierarchy);
-//   - WARP leaves the system (the gate's old travel role, on the ship).
+//   - selecting a body AUTO-NAVIGATES + AUTO-ORBITS it (no free flight),
+//     the path routing AROUND THE STAR (the one body it can't overlap);
+//   - manual control is DRAG-TO-PAN only (view rotation AND zoom both removed):
+//     a fixed world→screen scale, drag to scroll the system, clamped so it
+//     never scrolls fully out of view;
+//   - WARP leaves the system (the gate's old travel role, on the ship). The
+//     galaxy is reached from the map, not by zooming out here.
 //
 // Mounted under the runtime's 'flight' key, so the map's {to:'flight'}
 // handoff and the surface return path keep working unchanged.
 //
 // Top-down 2D orbital camera (the schematic/map pattern). Bodies are the
-// real celestial sprites (renderBody) with draw-radius CLAMPED to a legible
-// nav-map band (see DRAW_CLAMP — scale.js true-scale is untouched); the
-// vessel is z-buffered (renderVesselInto); motion is the pure transit core
-// (src/vessel/transit.js — harnessed, NO GUESSWORK). Debug tuners (size,
-// star, orbit, moons, station + system switcher) live in _buildControls.
+// real celestial sprites (renderBody) at a FIXED cosmetic size per type that
+// SCALES WITH ZOOM (see DRAW_CLAMP + BODY_PX — scale.js true-scale is
+// untouched); orbit BANDS are fixed/static per index (consistent every
+// system). The vessel is z-buffered (renderVesselInto), turns its MODEL to
+// fly nose-first (headingRad), and eases into orbit seamlessly; motion is the
+// pure transit core (src/vessel/transit.js — harnessed, NO GUESSWORK). A
+// selected body gets a silhouette-locked amber reticle + a nav route beam.
+// Debug tuners (planets, star, orbit, inner, moons, station orbit + size, +
+// a system switcher) live in _buildControls.
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
@@ -68,7 +74,7 @@ const SCALE_KEY = {
 // scene's size tuner multiplies). Stars use a log remap (their real range is
 // vast) capped so no star can swallow its planets.
 const DRAW_CLAMP = {
-  // Cosmetic body sizes (radius). Drawn at radius × zoom × BODY_PX, so they
+  // Cosmetic body sizes (radius). Drawn at radius × zoom × BODY_PX, so every
   // body of a type renders at exactly this size in EVERY system — no per-type,
   // per-class, or per-system variation. The generator math (orbits, types,
   // classes) can vary freely; the drawn size never does.
@@ -94,7 +100,6 @@ const CAM = {
   BAND_BASE: 1000, // innermost planet band distance (world units, before INNER/ORBIT scaling) — fixed, clears even a large (STAR-maxed) star
   BAND_STEP: 140, // gap between successive planet bands (world units, before scaling) — fixed for consistent spacing every system
   MAX_OUTER: 100000, // safety ceiling only — set high so the orbit tuners can widen freely without the cap interfering
-  FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
 };
 

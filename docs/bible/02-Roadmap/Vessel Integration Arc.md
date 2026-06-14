@@ -47,7 +47,10 @@ free-form_.
    renderers, the schematic, and every map surface.
 4. **Selecting a body auto-navigates and auto-orbits.** No free flight: the
    transit is an authored sequence, arrival locks into orbit of the target.
-5. **The view is the only manual control:** zoom only (rotation was later removed). Zoom out fades up to the galaxy; zoom in has a hard cap.
+5. **The view is the only manual control:** drag-to-pan (both view rotation AND
+   zoom were later removed). A fixed world→screen scale; drag scrolls the system,
+   clamped so it never scrolls fully out of view. The galaxy is reached from the
+   map, not by zooming out here.
 6. **Leaving a solar system is a WARP from the vessel** (a vessel action — the
    gate's travel role moves onto the ship), returning to the map tier.
 
@@ -95,65 +98,107 @@ envelope correct per phase, re-selection mid-transit re-targets cleanly.
 1. ✅ Design lock (this doc).
 2. ✅ Stargate removal — generator / renderers / schematic / scale / palette /
    suites. Self-contained, harness-proven (0 stargates across 200 seeds).
-3. ✅ `transit.js` + its harness (the pure core; 17 assertions).
+3. ✅ `transit.js` + its harness (the pure core; now 21 assertions — added
+   star-avoidance + the orbit-insertion direction).
 4. ✅ `VesselScene` + registration swap (`flight` key; FlightScene unbooted, preserved).
 5. ✅ Full driven audit + Dashboard entry + gallery. (LAND→surface deferred.)
+6. ✅ Maturation pass (2026-06-14): zoom removed → drag-to-pan; fixed
+   zoom-scaled cosmetic body sizes (incl. stars); fixed static orbit bands; real
+   asteroid textures; nose-first heading via `headingRad`; star-only path
+   avoidance; seamless orbit insertion; close orbiting (`ORBIT_PAD` 1.05);
+   unified desktop/mobile zoom. See _As built (top-down, LIVE)_.
+7. ✅ Nav polish: silhouette-locked targeting reticle + separate nav route beam.
 
-## As built (top-down, LIVE, 2026-06-14)
+## As built (top-down, LIVE, 2026-06-14 — matured)
 
 The live in-system scene is **`src/space/vesselScene.js`** — the top-down 2D
-orbital view, reverted from the perspective FlightScene and matured. Bodies are
-the real celestial sprites (`renderBody`); the vessel is z-buffered
-(`renderVesselInto`); motion is the pure `transit.js` core (ORBIT->TRANSIT->ORBIT,
-harnessed). The scene header carries the canonical summary.
+orbital view, reverted from the perspective FlightScene and then matured well
+past its take-1 state over a long tuning session. Bodies are the real celestial
+sprites (`renderBody`); the vessel is z-buffered (`renderVesselInto`); motion is
+the pure `transit.js` core (ORBIT->TRANSIT->ORBIT, harnessed, 21 assertions).
+The scene header carries the canonical summary.
 
-**Projection.** Top-down: pan by camera centre, scale by zoom, squash Y by a
-fixed view pitch (`CAM.PITCH`). **No view rotation** — removed at Mac's call;
-the framing is fixed (drag only distinguishes a tap from a drag for selection).
-Because there is no depth axis, the perspective bugs that killed take 3
-(size/shape changing on rotation, sideways ship, swing-by) cannot occur.
+**Projection.** Top-down: pan by camera centre, scale by a FIXED zoom, squash Y
+by a fixed view pitch (`CAM.PITCH` 0.62). **No view rotation and no manual
+zoom** — both removed at Mac's call. Because there is no depth axis, the
+perspective bugs that killed take 3 cannot occur.
 
-**Draw-radius clamp (nav-map legibility).** A body's true sqrt-compressed
-`worldRadius` (scale.js) spans too wide a range to read on a top-down map
-(planets ~22->~100 world units; a gas giant drew ~4x a rocky world and could
-overlap the star at the inner orbit). `DRAW_CLAMP` (in `vesselScene.js`,
-display-only — **scale.js true-scale is untouched** for the sim/flight path)
-remaps each CATEGORY into a tight, ordered band before the size tuner: planets
-13-30, moon 9, station 6 (world units), stars log-remapped 70-240 and capped so
-none can swallow its planets. Applied in `_bodyWorldRadius`, the single point
-the draw, orbit-distance, and tap-hit-test all share. Verified across 1000
-seeds: 0 planets-on-star, 0 orbit overlaps, 0 hidden moon rings. (In practice
-only red/yellow dwarfs spawn, so the giant-star case is theoretical.)
+**One fixed scale, unified across devices.** `_fitZoom()` returns a fixed
+`BASE_ZOOM` (0.09); the opening scale is `BASE_ZOOM x START_ZOOM` (0.7), the
+**same on desktop and mobile** (the earlier mobile-only zoom-out was folded into
+one unified value so the layout reads identically and tunes once). There is no
+screen-fit — a wide system genuinely reads wide and you drag to explore it.
 
-**Orbit rings.** Faint ellipses under the bodies: planet orbits around the
-star; **moon orbits** around each planet's live position; **station orbit**
-around its parent planet's live position. (Ring alpha 0.18 so sub-orbits read.)
+**Drag-to-pan (the only manual control).** Drag scrolls the view:
+`cam.panX/panY` is a world offset from the star, converted from the drag delta
+(screen->world, grab-the-map direction), clamped by `_panLimit()` to `PAN_LIMIT`
+(0.8) x the outer-orbit radius — so the system can be pushed to a screen edge but
+never scrolled fully out of view. A tap (movement < 8px) still selects a body.
 
-**Asteroid belt** draws as 2-3px dots (scales gently with zoom) so the belt
-reads as a speckled annulus, not single pixels.
+**Bodies: ONE fixed cosmetic size per type, scaling with zoom.** `DRAW_CLAMP`
+gives every body of a type a single fixed radius — planet 22, moon 12, station
+9, asteroid 6, **star 34 (no per-class variation)** — identical in EVERY system
+(the generator varies which bodies/types/how many; the drawn size never varies).
+Critically the draw size is `cosmetic radius x zoom x BODY_PX` (5.6) — it
+**scales with zoom**, same as positions/orbits — so zooming out shrinks bodies
+and orbits together and the whole system fits any screen (this is what fixed the
+"star wider than a phone screen" case). `scale.js` true-scale is untouched for
+the sim path. Applied in `_bodyWorldRadius`, the single point the draw, orbit
+distance, and tap-hit-test share.
 
-**Zoom is the hierarchy.** Wheel/pinch zooms within a clamped band. Zoom IN to
-a hard cap (`ZOOM_MAX`). Zoom OUT past the framed system (`ZOOM_OUT_TO_MAP` x
-fit) fires a `{to:'map', effect:'fade'}` transition to the galaxy — bound to
-this system's `galaxySeed` — which itself zooms out into the universe. So
-system -> galaxy -> universe is one continuous zoom-out. The scene opens
-**framed out** (`FIT_PAD` margin) to show the whole system.
+**Orbit bands: FIXED static distances.** Planet *i* sits at a fixed slot
+`BAND_BASE + i*BAND_STEP*orbitMul`, x`innerMul` — so orbit distances are
+IDENTICAL across every system regardless of seed or planet count (was scaling
+the generator's variable orbit radii, which made spacing differ every system and
+sometimes land on the star). `BAND_BASE` 1000 / `BAND_STEP` 140 chosen so the
+innermost band clears even the STAR-maxed star. INNER scales the whole layout;
+ORBIT scales the inter-band gap. `MAX_OUTER` is an inert safety ceiling (100000,
+never triggers). Belt + station remap onto the fixed slots.
 
-**Debug tuners** (`_buildControls`, DOM panel; standard adjustments, persisted
-as the constructor defaults once Mac dials them): a SYSTEM switcher (prev /
-random / next reseeds + rebuilds), and live sliders — **PLANETS** (`_sizeMul`,
-planet/moon/station size), **STAR** (`_starMul`), **ORBIT** (`_orbitMul`,
-PROGRESSIVE band spread — widens the GAP between successive planet orbits, inner
-anchored, outer moves most), **MOONS** (`_moonMul`, moon orbit distance),
-**STATION** (`_stationMul`, station orbit distance). The panel swallows its own
-pointer events so dragging a slider doesn't reach the scene. **Current
-defaults:** PLANETS 4.0, STAR 0.75, ORBIT 8.0, MOONS 4.0, STATION 1.0.
+**Orbit rings** are faint ellipses under the bodies (planet orbits around the
+star; moon orbits around each planet's live position; station orbit around its
+parent planet). **Asteroid belt** uses the **real `renderAsteroid` textures**
+(routed through `renderBody` like every other body, fixed small size) — not flat
+squares.
 
-**Generation issues found + fixed (deep-dive 2026-06-14):** oversized/undersized
-planets and planets-on-the-star -> the draw-radius clamp above (root cause was
-unclamped true-scale sizing, not the generator). Moon rings "missing" -> drawn
-correctly but too faint (alpha 0.09->0.18). All four reported issues closed and
-verified across 1000 seeds + visual spot-checks.
+**The vessel.**
+- **Flies nose-first** — heading turns the MODEL via `headingRad` (nose +Y, so
+  `headingRad = heading - pi/2`), NOT the camera yaw (faking it with camera yaw
+  smeared the hull and faced it backwards/thruster-first). The rendered heading
+  EASES toward the pose heading along the shortest arc, so turns are smooth.
+- **Routes around the star** — the transit path is straight unless the chord
+  would pass within `STAR_CLEARANCE` (1.5x) of the star, in which case it bends
+  along a quadratic curve lifted away from the star. ONLY the star is avoided;
+  planets/moons/asteroids are overlapped freely.
+- **Seamless orbit insertion** — on arrival the orbit drift DIRECTION (CW/CCW)
+  is chosen to continue the incoming heading (not reverse it), so there is no
+  ~90-180 deg snap at the handoff; with the eased render heading, the turn into
+  orbit is gradual.
+- **Orbits close** — `ORBIT_PAD` 1.05 parks the ship snug to the body's sprite
+  edge (just clear of the glow). Stays > 1.0 so it never parks inside a body.
+  Ship-clears-star is structural (ring/star ratio = ORBIT_PAD at any zoom), not a
+  zoom workaround.
+
+**Nav target (on selection, cleared on arrival) — two distinct designed
+elements.** (1) A **silhouette-locked targeting reticle**: it traces the
+target's ACTUAL edge (the body's true `surfaceR` captured during its draw,
+scaled by the sprite scale `d/N`), built as a lock — a faint continuous seal
+ring under four bright bracket arcs with wide gaps, slowly rotating, plus
+cardinal ticks radiating at the gaps. (2) A **separate nav route beam**: a
+directional flowing line from the ship — soft ghost base + traveling dashes
+(flow toward target) + a bright leading chevron head — trimmed at both ends, its
+own element rather than a tether to the ring. Amber `rgba(255,178,64)` + hot
+`rgba(255,214,140)`, echoing the map's selection focus recoloured.
+
+**Debug tuners** (`_buildControls`, DOM panel; persisted as constructor defaults
+once Mac dials them): a SYSTEM switcher (prev / random / next reseeds) and seven
+live sliders — **PLANETS** (`_sizeMul`, planet/moon size), **STAR**
+(`_starMul`), **ORBIT** (`_orbitMul`, inter-band gap), **INNER** (`_innerMul`,
+how far the whole layout sits from the star), **MOONS** (`_moonMul`, moon orbit
+distance), **ST.ORBIT** (`_stationMul`, station orbit distance), **ST.SIZE**
+(`_stationSizeMul`, station draw size). The panel swallows its own pointer
+events. **Current defaults:** PLANETS 5.85, STAR 9.15, ORBIT 6.75, INNER 4.9,
+MOONS 10.85, ST.ORBIT 27.5, ST.SIZE 8.4.
 
 ---
 
