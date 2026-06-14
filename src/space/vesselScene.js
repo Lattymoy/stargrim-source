@@ -68,27 +68,20 @@ const SCALE_KEY = {
 // scene's size tuner multiplies). Stars use a log remap (their real range is
 // vast) capped so no star can swallow its planets.
 const DRAW_CLAMP = {
-  planet: { lo: 22.4, hi: 100.4, min: 22, max: 22 }, // ALL planets one fixed size (min==max), no per-type variation
-  moon: { lo: 15.6, hi: 15.6, min: 12, max: 12 }, // ALL moons one fixed size, < planets
-  asteroid: { lo: 1, hi: 1, min: 7, max: 7 }, // small fixed draw radius for belt rocks (rendered via renderAsteroid texture)
-  station: { lo: 0.4, hi: 0.4, min: 6, max: 6 }, // fixed, smallest
-  starMin: 70,
-  starMax: 240,
-  starLo: 34.7,
-  starHi: 2238.6, // white dwarf .. red giant (real radius bounds)
+  // Fixed COSMETIC sizes (radius, in the units the draw scales by SIZE_PX). Every
+  // body of a type renders at exactly this size in EVERY system — no per-type,
+  // per-class, or per-system variation. The generator math (orbits, types,
+  // classes) can vary freely; the drawn size never does.
+  planet: { lo: 22.4, hi: 100.4, min: 22, max: 22 }, // all planets identical
+  moon: { lo: 15.6, hi: 15.6, min: 12, max: 12 }, // all moons identical, < planets
+  station: { lo: 0.4, hi: 0.4, min: 9, max: 9 }, // all stations identical
+  asteroid: { lo: 1, hi: 1, min: 6, max: 6 }, // all belt rocks identical
+  star: 34, // all stars identical (no per-class size)
 };
 function clampBand(r, b) {
   if (b.hi === b.lo) return b.min;
   const t = Math.max(0, Math.min(1, (r - b.lo) / (b.hi - b.lo)));
   return b.min + t * (b.max - b.min);
-}
-function clampStarRadius(r) {
-  const lt =
-    (Math.log(r) - Math.log(DRAW_CLAMP.starLo)) /
-    (Math.log(DRAW_CLAMP.starHi) - Math.log(DRAW_CLAMP.starLo));
-  return (
-    DRAW_CLAMP.starMin + Math.max(0, Math.min(1, lt)) * (DRAW_CLAMP.starMax - DRAW_CLAMP.starMin)
-  );
 }
 
 // Camera framing + the manual zoom band. View rotation was removed; zoom in to
@@ -97,6 +90,7 @@ const CAM = {
   START_ZOOM: 0.92, // view scale as a ratio of the screen-fit (1.0 = exactly fit; <1 leaves a little extra breathing room)
   FIT_MARGIN: 0.12, // fraction of the viewport kept as padding around the outer orbit
   PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
+  SIZE_PX: 0.5, // fixed pixel scale for COSMETIC body size (× the DRAW_CLAMP radius) — constant across all systems, independent of the fit zoom
   BASE_ZOOM: 0.09, // (legacy) no longer drives layout — _fitZoom is screen-derived now
   MAX_OUTER: 100000, // safety ceiling only — set high so the orbit tuners can widen freely without the cap interfering
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
@@ -308,7 +302,8 @@ export class VesselScene extends Scene {
     const raw = entry ? worldRadius(entry) : obj.size || 4;
     // clamp the raw (true-scale) radius into a legible nav-map band per category
     let r;
-    if (obj.type === 'star') r = clampStarRadius(raw);
+    if (obj.type === 'star')
+      r = DRAW_CLAMP.star; // ALL stars one fixed size, no per-class variation
     else if (obj.type === 'moon') r = clampBand(raw, DRAW_CLAMP.moon);
     else if (obj.type === 'station') r = clampBand(raw, DRAW_CLAMP.station);
     else if (obj.type === 'asteroid') r = clampBand(raw, DRAW_CLAMP.asteroid);
@@ -397,7 +392,6 @@ export class VesselScene extends Scene {
     void game;
     this.W = W;
     this.H = H;
-    const cam = this._cam;
 
     // backdrop: deep space + a stable starfield (seeded by the system)
     ctx.fillStyle = '#05060a';
@@ -434,8 +428,11 @@ export class VesselScene extends Scene {
     const drawList = [];
     for (const o of this._objs) {
       const [sx, sy] = this._project(o.worldX, o.worldY);
-      const rWorld = this._bodyWorldRadius(o);
-      const d = Math.max(2, rWorld * 2 * cam.zoom);
+      // COSMETIC size is fixed pixels (× SIZE_PX), NOT × the per-system fit zoom
+      // — so a body of a given type is the exact same size in every system,
+      // regardless of how the orbits are framed. Position above still uses the
+      // fit zoom, so bodies sit correctly on their (variable) orbits.
+      const d = Math.max(2, this._bodyWorldRadius(o) * CAM.SIZE_PX);
       if (sx + d < 0 || sx - d > W || sy + d < 0 || sy - d > H) continue;
       drawList.push({ o, sx, sy, d });
     }
@@ -639,7 +636,9 @@ export class VesselScene extends Scene {
     for (const o of this._objs || []) {
       if (o.type === 'asteroid') continue;
       const [sx, sy] = this._project(o.worldX, o.worldY);
-      const r = Math.max(14, this._bodyWorldRadius(o) * this._cam.zoom);
+      // hit radius matches the drawn cosmetic size (fixed pixels), with a floor
+      // so small bodies stay tappable.
+      const r = Math.max(16, this._bodyWorldRadius(o) * CAM.SIZE_PX);
       const d = Math.hypot(sx - bx, sy - by);
       if (d < r && d < bestD) {
         bestD = d;
