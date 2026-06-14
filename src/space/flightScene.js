@@ -313,6 +313,8 @@ export class FlightScene extends Scene {
     let orbitOffX = 0;
     let orbitOffY = 0;
     let orbitRadius = null; // captured ring radius while orbiting (null = not set)
+    let orbitRadiusTarget = null; // ring radius orbitRadius eases toward on entry (seamless slide-in)
+    let apApproachSpeed = null; // autopilot continuous-decel target speed on approach (null = not closing)
     let orbitAngle = 0; // current bearing around the body; advances to circle it
     const ORBIT_ANG_SPEED = 0.05; // rad/sec the ship circles the body (slow drift)
     // Autopilot (ported from project-starfire's locked-nav): when on, the ship
@@ -562,6 +564,7 @@ export class FlightScene extends Scene {
       lockedTargetId = null;
       orbiting = false;
       orbitRadius = null;
+      orbitRadiusTarget = null;
       orbitTargetId = null;
       // ALWAYS IN ORBIT (Mac): the vessel is never in open space. On spawn it
       // sits in orbit of the STAR. If the schematic handed a destination body,
@@ -587,6 +590,7 @@ export class FlightScene extends Scene {
         autopilot = true;
         orbiting = false; // depart the star's orbit toward the target
         orbitRadius = null;
+        orbitRadiusTarget = null;
         orbitTargetId = null;
       }
       map.open = false;
@@ -639,6 +643,7 @@ export class FlightScene extends Scene {
         lockedTargetId = id;
         orbiting = false;
         orbitRadius = null;
+        orbitRadiusTarget = null;
         orbitTargetId = null;
         autopilot = true;
         apPrevDist = null;
@@ -1888,24 +1893,36 @@ export class FlightScene extends Scene {
           const receding = apPrevDist != null && adist > apPrevDist;
           apPrevDist = adist;
           if (adist <= arriveR || (adist < arriveR * 1.6 && receding)) {
-            // Enter orbit at a CLEAN, body-scaled radius — the same rule for the
-            // star and every planet/moon (was capturing the arrival-crossing
-            // distance, which varied and sat too tight because the fast approach
-            // overshoots inside arriveR). Snap the ship onto the ring along its
-            // current bearing so the orbit is consistent and clears collision.
+            // Seamless entry: hand off into orbit at the ship's ACTUAL current
+            // position + distance — no teleport onto the ring. orbitRadius starts
+            // at the real arrival distance and EASES to the body-scaled target
+            // ring over the next moment (orbitRadiusTarget), so the ship slides
+            // into its orbit instead of snapping. Speed isn't hard-zeroed here;
+            // the orbit motion takes over from where the ship is.
             autopilot = false;
             orbiting = true;
             orbitTargetId = apTarget.id;
+            apApproachSpeed = null;
             const entryAngle = Math.atan2(S.worldY - apTarget.y, S.worldX - apTarget.x);
-            orbitRadius = orbitBound(bodyWorldRadius(apTarget));
             orbitAngle = entryAngle;
+            orbitRadius = adist; // start where we ARE
+            orbitRadiusTarget = orbitBound(bodyWorldRadius(apTarget)); // ease to this
             orbitOffX = Math.cos(entryAngle) * orbitRadius;
             orbitOffY = Math.sin(entryAngle) * orbitRadius;
-            S.worldX = apTarget.x + orbitOffX;
-            S.worldY = apTarget.y + orbitOffY;
-            S.speedState = 0;
           } else {
-            S.speedState = adist < arriveR * 2.2 ? 1 : 2; // ease as we close
+            // CONTINUOUS DECELERATION: scale the approach speed down with the
+            // distance remaining to the orbit ring, so the ship glides in and
+            // eases to near-zero right at the orbit instead of stepping cruise->
+            // stop. Full speed beyond ~6× the ring; tapers to a crawl at the ring.
+            const slowBand = arriveR * 6;
+            const closeFrac = Math.max(0, Math.min(1, (adist - arriveR) / (slowBand - arriveR)));
+            // ease-in curve so most of the slowdown happens near the body, but a
+            // floor (0.35×cruise) keeps it moving enough to actually reach the
+            // ring instead of stalling just outside it.
+            apApproachSpeed =
+              TUNING.CRUISE_SPEED * 0.35 +
+              (TUNING.PULSE_SPEED - TUNING.CRUISE_SPEED * 0.35) * (closeFrac * closeFrac);
+            S.speedState = 2; // speed target now comes from apApproachSpeed (set below)
             const steer = autopilotSteerAngle(apTarget);
             const d = ((steer - S.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
             // gentle turn cap for auto-nav so the swing into the travel heading
@@ -1919,6 +1936,7 @@ export class FlightScene extends Scene {
             S.angle += S.angVel;
           }
         } else {
+          apApproachSpeed = null;
           const turnInput = joy.active ? joy.inputX : 0;
           const targetRate = -turnInput * TUNING.ROTATE_RATE;
           S.turnRate += (targetRate - S.turnRate) * lerpF(Math.min(0.95, TUNING.TURN_SMOOTH));
@@ -1928,7 +1946,13 @@ export class FlightScene extends Scene {
       }
       // speed
       const target =
-        S.speedState === 2 ? TUNING.PULSE_SPEED : S.speedState === 1 ? TUNING.CRUISE_SPEED : 0;
+        apApproachSpeed != null
+          ? apApproachSpeed
+          : S.speedState === 2
+            ? TUNING.PULSE_SPEED
+            : S.speedState === 1
+              ? TUNING.CRUISE_SPEED
+              : 0;
       S.speed += (target - S.speed) * lerpF(TUNING.SPEED_LERP);
       if (Math.abs(S.speed - target) < 0.005) S.speed = target;
       // move in facing direction — gated during engagement (combatStep orbits the anchor)
@@ -1964,6 +1988,15 @@ export class FlightScene extends Scene {
             orbitRadius = Math.hypot(orbitOffX, orbitOffY) || orbitBound(bodyWorldRadius(orbitObj));
             orbitAngle = Math.atan2(orbitOffY, orbitOffX);
           }
+          // Ease the radius toward the target ring (set on entry) so the ship
+          // slides smoothly into its orbit instead of snapping to the radius.
+          if (orbitRadiusTarget != null) {
+            orbitRadius += (orbitRadiusTarget - orbitRadius) * lerpF(0.06);
+            if (Math.abs(orbitRadius - orbitRadiusTarget) < 0.5) {
+              orbitRadius = orbitRadiusTarget;
+              orbitRadiusTarget = null;
+            }
+          }
           orbitAngle += ORBIT_ANG_SPEED * (deltaMs / 1000); // circle the body
           orbitOffX = Math.cos(orbitAngle) * orbitRadius;
           orbitOffY = Math.sin(orbitAngle) * orbitRadius;
@@ -1986,6 +2019,7 @@ export class FlightScene extends Scene {
           // body gone (system changed) — drop orbit
           orbiting = false;
           orbitRadius = null;
+          orbitRadiusTarget = null;
           orbitTargetId = null;
         }
       }
@@ -2215,6 +2249,7 @@ export class FlightScene extends Scene {
       if (orbiting) {
         orbiting = false;
         orbitRadius = null;
+        orbitRadiusTarget = null;
         orbitTargetId = null;
         return;
       }
@@ -2270,6 +2305,7 @@ export class FlightScene extends Scene {
       if (m === 'combat') {
         orbiting = false;
         orbitRadius = null;
+        orbitRadiusTarget = null;
         orbitTargetId = null;
         initTargets();
       } else {
