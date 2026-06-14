@@ -527,7 +527,7 @@ export function renderVisorHud(ctx, W, H, cfg, loc) {
   const pad = Math.max(8, Math.round(cfg.visorTop || 14));
   const aw = Math.max(1, cfg.accentW);
   const trk = 2;
-  const fl = Math.max(16, Math.round(cap * 1.9));
+  const fl = Math.max(18, Math.round(cap * 2.0));
   const iy = pad + Math.round(cap * 0.55);
   const ry = iy + cap / 2;
 
@@ -549,45 +549,19 @@ export function renderVisorHud(ctx, W, H, cfg, loc) {
   cornerTick(ctx, W - pad, pad, fl, -1, 1);
 
   // Compact single-line readout, centered under the rim.
-  const typeStr = loc.type || '';
   const nameStr = loc.name;
   const facStr = loc.sub || '';
-  const wType = typeStr ? measureText(typeStr, { scale: ts, tracking: trk }).w : 0;
   const wName = measureText(nameStr, { scale: ts, tracking: trk }).w;
   const wFac = facStr ? measureText(facStr, { scale: ts, tracking: trk }).w : 0;
-  const mk = Math.round(cap * 0.5);
-  const gMk = Math.round(cap * 0.7);
-  const gSeg = Math.round(cap * 0.85);
+  const isz = Math.round(cap * 1.6);
+  const gIcon = Math.round(cap * 0.75);
   const gDiv = facStr ? Math.round(cap * 1.1) : 0;
-  const total = mk + gMk + (typeStr ? wType + gSeg : 0) + wName + (facStr ? gDiv + wFac : 0);
+  const total = isz + gIcon + wName + (facStr ? gDiv + wFac : 0);
   let x = Math.round(W / 2 - total / 2);
 
-  // marker diamond
-  ctx.strokeStyle = P.accentBright;
-  ctx.lineWidth = Math.max(1, ts);
-  const dr = mk / 2;
-  ctx.beginPath();
-  ctx.moveTo(x + dr, ry - dr);
-  ctx.lineTo(x + 2 * dr, ry);
-  ctx.lineTo(x + dr, ry + dr);
-  ctx.lineTo(x, ry);
-  ctx.closePath();
-  ctx.stroke();
-  x += mk + gMk;
-
-  // TYPE label (dim amber)
-  if (typeStr) {
-    ctx.globalAlpha = 0.7;
-    drawText(ctx, typeStr, x, iy, {
-      scale: ts,
-      color: P.accent,
-      align: 'left',
-      baseline: 'top',
-      tracking: trk,
-    });
-    ctx.globalAlpha = 1;
-    x += wType + gSeg;
-  }
+  // scale icon (solar system / galaxy / sector)
+  drawScaleIcon(ctx, loc.icon || 'system', x + isz / 2, ry, isz, P, aw);
+  x += isz + gIcon;
 
   // NAME (bright)
   drawText(ctx, nameStr, x, iy, {
@@ -618,4 +592,93 @@ export function renderVisorHud(ctx, W, H, cfg, loc) {
     });
     x += wFac;
   }
+}
+
+/**
+ * Three detailed amber scale icons, drawn centered at (cx, cy) within a box of
+ * size s: a solar system (tilted orbits + sun + planets), a spiral galaxy
+ * (core + two arms + faint halo), and a sector (hex cell + inner hex + nodes).
+ */
+function drawScaleIcon(ctx, kind, cx, cy, s, P, aw) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = P.accent;
+  ctx.fillStyle = P.accentBright;
+  ctx.lineWidth = Math.max(1, aw * 0.85);
+  const r = s / 2;
+  const dot = (px, py, rad) => {
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(1, rad), 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  if (kind === 'galaxy') {
+    const turns = 1.7;
+    const steps = 26;
+    const flat = 0.62;
+    const rot = -0.4;
+    for (let a = 0; a < 2; a++) {
+      const phase = rot + a * Math.PI;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const th = t * turns * Math.PI * 2;
+        const rr = r * 0.12 + t * r * 0.88;
+        const px = cx + rr * Math.cos(th + phase);
+        const py = cy + rr * Math.sin(th + phase) * flat;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    dot(cx, cy, r * 0.16);
+    dot(cx + r * 0.58, cy + r * 0.26, r * 0.07);
+    dot(cx - r * 0.52, cy - r * 0.3, r * 0.06);
+  } else if (kind === 'sector') {
+    const hex = (rad) => {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        const px = cx + rad * Math.cos(a);
+        const py = cy + rad * Math.sin(a);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    };
+    hex(r * 0.92);
+    ctx.globalAlpha = 0.5;
+    hex(r * 0.44);
+    ctx.globalAlpha = 1;
+    dot(cx, cy, r * 0.13);
+    for (let i = 0; i < 6; i += 2) {
+      const a = (Math.PI / 3) * i - Math.PI / 6;
+      dot(cx + r * 0.92 * Math.cos(a), cy + r * 0.92 * Math.sin(a), r * 0.1);
+    }
+  } else {
+    const tilt = -0.4;
+    const flat = 0.5;
+    const pt = (rx, ry, ang) => {
+      const ex = rx * Math.cos(ang);
+      const ey = ry * Math.sin(ang);
+      return [
+        cx + ex * Math.cos(tilt) - ey * Math.sin(tilt),
+        cy + ex * Math.sin(tilt) + ey * Math.cos(tilt),
+      ];
+    };
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 0.9, r * 0.9 * flat, tilt, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 0.52, r * 0.52 * flat, tilt, 0, Math.PI * 2);
+    ctx.stroke();
+    dot(cx, cy, r * 0.17);
+    const p1 = pt(r * 0.52, r * 0.52 * flat, 0.6);
+    const p2 = pt(r * 0.9, r * 0.9 * flat, Math.PI + 0.8);
+    dot(p1[0], p1[1], r * 0.1);
+    dot(p2[0], p2[1], r * 0.12);
+  }
+  ctx.restore();
 }
