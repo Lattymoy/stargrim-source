@@ -505,9 +505,7 @@ export class VesselScene extends Scene {
     const dx = (x - this._drag.x) * this._dpr;
     const dy = (y - this._drag.y) * this._dpr;
     this._drag.moved += Math.abs(dx) + Math.abs(dy);
-    // horizontal drag spins the view plane (a gentle factor — this is framing,
-    // not piloting)
-    this._cam.rotTarget += dx * 0.004;
+    // view rotation removed (Mac's call): drag no longer spins the system plane.
     this._drag.x = x;
     this._drag.y = y;
     void dy;
