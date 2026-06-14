@@ -167,11 +167,31 @@ the resource sim.
 
 ---
 
+## In-game surface — the SHIP panel
+
+The editor (npc-editor VESSEL mode) is the *workshop*. In the game, the managed
+ship surfaces through the **cockpit HUD's SHIP bay** (`LAYOUT.right`) as an
+**expandable menu** that grows up out of the bar's top edge into a luminous amber
+console panel — the same theme as the HUD (shared `PALETTE` from
+`prototypes/cockpit-hud.js`: warm `#1c1409`→`#0c0904` material, `#ffc463` lit edge,
+`#f7b34d`/`#ffd584` amber, bracket corners, glow). Inside, the ship renders as an
+**amber schematic** — module rooms + a glowing hull outline, **no engine/exhaust**,
+amber-monochrome with intensity tiers (systems brightest, support mid, structural
+dim) instead of the editor's per-type colours. Pure renderer in
+`prototypes/ship-panel.js` (`renderShipPanel`), reusing the [[Vessel Management]]
+model (`prototypes/vessel.js`) + the pixel font; demoed in `prototypes/ship-panel.html`.
+Panel is sized to the ship (a "ship card"), not the screen. Promote to `src/ui/`
+alongside the HUD when wired. This is the read for the bottom-bar menu system Mac
+is building; the editor's build/crew interactions feed the same model behind it.
+
+---
+
 ## Status
 
 - **Built:** the VESSEL mode + the modular grid + the starting ship (slice 1) +
   the build interaction (slice 2) + **crew + pathing** (slice 3 — a BUILD/CREW
-  toggle, crew figures that walk the decks and ride lifts, CARRY-to-assign).
+  toggle, crew figures that walk the decks and ride lifts, CARRY-to-assign) + the
+  **in-game SHIP panel** (amber expandable-menu render, no engine).
 - **Open:** slice 4 (polish), the module catalog ratification, and the deferred
   sim. The figure/Starfarer relationship (which record the crew here come from,
   how appearance/aptitude flow in) ties into the [[Starfarers]] "appearance not

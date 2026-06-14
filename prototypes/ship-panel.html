@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05060c" />
+    <title>Stargrim — Ship Panel</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #05060c;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+      }
+      #hint {
+        position: fixed;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        font:
+          11px/1.4 ui-monospace,
+          monospace;
+        color: #5f6b88;
+        letter-spacing: 0.08em;
+        z-index: 5;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="cv"></canvas>
+    <div id="hint">tap — open / close the ship</div>
+    <script type="module">
+      import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
+      import { renderShipPanel } from './ship-panel.js';
+
+      // A demo managed ship: a lower deck + an upper deck reached by a lift.
+      const SHIP = [
+        { type: 'engine', col: 2, row: 4, w: 2, h: 2 },
+        { type: 'reactor', col: 4, row: 4, w: 2, h: 2 },
+        { type: 'quarters', col: 6, row: 4, w: 2, h: 2 },
+        { type: 'command', col: 8, row: 4, w: 2, h: 2 },
+        { type: 'lift', col: 10, row: 2, w: 1, h: 4 },
+        { type: 'gunnery', col: 8, row: 2, w: 2, h: 2 },
+        { type: 'sensors', col: 6, row: 2, w: 2, h: 2 },
+      ];
+
+      const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
+      const state = { active: 'SHIP', context: 'other' };
+      const panel = { progress: 0, open: true };
+
+      const cv = document.getElementById('cv');
+      let stars = null;
+
+      function backdrop(ctx, W, H) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#080a12');
+        g.addColorStop(1, '#04050a');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        if (!stars) {
+          stars = [];
+          for (let i = 0; i < 70; i++)
+            stars.push({ x: Math.random(), y: Math.random(), a: 0.2 + Math.random() * 0.5 });
+        }
+        for (const s of stars) {
+          ctx.fillStyle = 'rgba(200,210,235,' + s.a.toFixed(2) + ')';
+          ctx.fillRect(Math.round(s.x * W), Math.round(s.y * H), 1, 1);
+        }
+      }
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const target = panel.open ? 1 : 0;
+        const sp = dt / 0.32;
+        if (panel.progress < target) panel.progress = Math.min(target, panel.progress + sp);
+        else if (panel.progress > target) panel.progress = Math.max(target, panel.progress - sp);
+
+        const W = cv.clientWidth,
+          H = cv.clientHeight;
+        const dpr = window.devicePixelRatio || 1;
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        const ctx = cv.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        const mode = W < 560 ? 'mobile' : 'desktop';
+
+        backdrop(ctx, W, H);
+        renderShipPanel(ctx, W, H, cfg[mode], SHIP, { progress: panel.progress, title: 'SHIP' });
+        renderCockpitHud(ctx, W, H, cfg[mode], state);
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      cv.addEventListener('pointerdown', () => {
+        panel.open = !panel.open;
+      });
+    </script>
+  </body>
+</html>
