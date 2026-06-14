@@ -514,28 +514,27 @@ function cornerTick(ctx, x, y, len, sx, sy) {
 
 /**
  * Top "visor" HUD — current occupied location for the active scale (NMS-style).
- * system: occupied system name + controlling faction (stub).
- * galaxy: occupied galaxy name.   universe: occupied sector (stub).
+ * A top frame (corner brackets + rim) with a compact single-line readout laid
+ * out beneath it: marker · TYPE · NAME · | · FACTION. Faction is system-only
+ * (stub); galaxy shows the occupied galaxy; universe the occupied sector (stub).
  * Caller supplies { type, name, sub } where sub is the faction/null.
  */
 export function renderVisorHud(ctx, W, H, cfg, loc) {
   if (!loc || !loc.name) return;
   const P = PALETTE;
-  const glow = cfg.glow != null ? cfg.glow : 1;
-  const ls = cfg.labelScale || 1;
-  const nameScale = ls + 1;
-  const subScale = ls;
-  const nameCap = GLYPH_H * nameScale;
-  const subCap = GLYPH_H * subScale;
-  const cx = W / 2;
-  const pad = Math.max(10, Math.round(cfg.visorTop || 14));
+  const ts = cfg.labelScale || 1;
+  const cap = GLYPH_H * ts;
+  const pad = Math.max(8, Math.round(cfg.visorTop || 14));
   const aw = Math.max(1, cfg.accentW);
+  const trk = 2;
+  const fl = Math.max(16, Math.round(cap * 1.9));
+  const iy = pad + Math.round(cap * 0.55);
+  const ry = iy + cap / 2;
 
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Visor frame: faint top rim + top-corner brackets.
-  const fl = Math.max(16, Math.round(nameCap * 1.2));
+  // Top frame: faint rim + top-corner brackets.
   ctx.strokeStyle = P.edgeDim;
   ctx.lineWidth = 1;
   ctx.globalAlpha = 0.6;
@@ -549,98 +548,74 @@ export function renderVisorHud(ctx, W, H, cfg, loc) {
   cornerTick(ctx, pad, pad, fl, 1, 1);
   cornerTick(ctx, W - pad, pad, fl, -1, 1);
 
-  // Type tag (small, dim) with a diamond marker.
-  let y = pad + Math.round(nameCap * 0.55);
-  const tag = loc.type || '';
-  if (tag) {
-    const tagW = measureText(tag, { scale: subScale, tracking: 2 }).w;
-    const mk = subCap * 0.42;
-    const total = mk + 6 + tagW;
-    const tgx = Math.round(cx - total / 2);
-    const mcy = y + subCap / 2;
-    ctx.strokeStyle = P.accent;
-    ctx.lineWidth = Math.max(1, subScale);
-    ctx.globalAlpha = 0.85;
-    ctx.beginPath();
-    ctx.moveTo(tgx + mk / 2, mcy - mk / 2);
-    ctx.lineTo(tgx + mk, mcy);
-    ctx.lineTo(tgx + mk / 2, mcy + mk / 2);
-    ctx.lineTo(tgx, mcy);
-    ctx.closePath();
-    ctx.stroke();
-    drawText(ctx, tag, tgx + mk + 6, Math.round(y), {
-      scale: subScale,
+  // Compact single-line readout, centered under the rim.
+  const typeStr = loc.type || '';
+  const nameStr = loc.name;
+  const facStr = loc.sub || '';
+  const wType = typeStr ? measureText(typeStr, { scale: ts, tracking: trk }).w : 0;
+  const wName = measureText(nameStr, { scale: ts, tracking: trk }).w;
+  const wFac = facStr ? measureText(facStr, { scale: ts, tracking: trk }).w : 0;
+  const mk = Math.round(cap * 0.5);
+  const gMk = Math.round(cap * 0.7);
+  const gSeg = Math.round(cap * 0.85);
+  const gDiv = facStr ? Math.round(cap * 1.1) : 0;
+  const total = mk + gMk + (typeStr ? wType + gSeg : 0) + wName + (facStr ? gDiv + wFac : 0);
+  let x = Math.round(W / 2 - total / 2);
+
+  // marker diamond
+  ctx.strokeStyle = P.accentBright;
+  ctx.lineWidth = Math.max(1, ts);
+  const dr = mk / 2;
+  ctx.beginPath();
+  ctx.moveTo(x + dr, ry - dr);
+  ctx.lineTo(x + 2 * dr, ry);
+  ctx.lineTo(x + dr, ry + dr);
+  ctx.lineTo(x, ry);
+  ctx.closePath();
+  ctx.stroke();
+  x += mk + gMk;
+
+  // TYPE label (dim amber)
+  if (typeStr) {
+    ctx.globalAlpha = 0.7;
+    drawText(ctx, typeStr, x, iy, {
+      scale: ts,
       color: P.accent,
       align: 'left',
       baseline: 'top',
-      tracking: 2,
+      tracking: trk,
     });
     ctx.globalAlpha = 1;
-    y += subCap + Math.round(nameCap * 0.32);
+    x += wType + gSeg;
   }
 
-  // Primary name (big, bright) framed by a scan reticle.
-  const nameW = measureText(loc.name, { scale: nameScale, tracking: 1 }).w;
-  const nameY = Math.round(y);
-  const bpadX = Math.round(nameCap * 0.6);
-  const bpadY = Math.round(nameCap * 0.32);
-  const bx0 = Math.round(cx - nameW / 2 - bpadX);
-  const bw = nameW + bpadX * 2;
-  const by0 = nameY - bpadY;
-  const bh = nameCap + bpadY * 2;
-  const rl = Math.max(6, Math.round(nameCap * 0.5));
-  ctx.strokeStyle = P.accentBright;
-  ctx.lineWidth = aw;
-  cornerTick(ctx, bx0, by0, rl, 1, 1);
-  cornerTick(ctx, bx0 + bw, by0, rl, -1, 1);
-  cornerTick(ctx, bx0, by0 + bh, rl, 1, -1);
-  cornerTick(ctx, bx0 + bw, by0 + bh, rl, -1, -1);
-  drawText(ctx, loc.name, Math.round(cx), nameY, {
-    scale: nameScale,
+  // NAME (bright)
+  drawText(ctx, nameStr, x, iy, {
+    scale: ts,
     color: P.labelActive,
-    align: 'center',
+    align: 'left',
     baseline: 'top',
-    tracking: 1,
+    tracking: trk,
   });
-  y = by0 + bh;
+  x += wName;
 
-  // Faction / sub line (system only).
-  if (loc.sub) {
-    const sy = y + Math.round(subCap * 0.55);
-    drawText(ctx, loc.sub, Math.round(cx), Math.round(sy), {
-      scale: subScale,
-      color: P.accent,
-      align: 'center',
-      baseline: 'top',
-      tracking: 2,
-    });
-    y = sy + subCap;
-  }
-
-  // Lit underline with bloom + end ticks.
-  const uy = y + Math.round(subCap * 0.6);
-  const uw = Math.max(bw, Math.round(W * 0.16));
-  const ux0 = Math.round(cx - uw / 2);
-  const ux1 = Math.round(cx + uw / 2);
-  const tick = Math.max(3, Math.round(nameCap * 0.3));
-  if (glow > 0) {
-    ctx.strokeStyle = P.accent;
-    ctx.globalAlpha = 0.4 * glow;
-    ctx.lineWidth = Math.max(2, nameCap * 0.18);
+  // divider + FACTION (amber)
+  if (facStr) {
+    const dvx = x + Math.round(gDiv / 2);
+    ctx.strokeStyle = P.divider;
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(ux0, uy);
-    ctx.lineTo(ux1, uy);
+    ctx.moveTo(dvx + 0.5, ry - cap * 0.45);
+    ctx.lineTo(dvx + 0.5, ry + cap * 0.45);
     ctx.stroke();
-    ctx.globalAlpha = 1;
+    x += gDiv;
+    drawText(ctx, facStr, x, iy, {
+      scale: ts,
+      color: P.accent,
+      align: 'left',
+      baseline: 'top',
+      tracking: trk,
+    });
+    x += wFac;
   }
-  ctx.strokeStyle = P.edge;
-  ctx.lineWidth = aw;
-  ctx.beginPath();
-  ctx.moveTo(ux0, uy);
-  ctx.lineTo(ux1, uy);
-  ctx.moveTo(ux0, uy);
-  ctx.lineTo(ux0, uy - tick);
-  ctx.moveTo(ux1, uy);
-  ctx.lineTo(ux1, uy - tick);
-  ctx.stroke();
 }
