@@ -91,6 +91,8 @@ const CAM = {
   PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
   SIZE_PX: 0.5, // fixed pixel scale for COSMETIC body size (× the DRAW_CLAMP radius) — constant across all systems, independent of the orbit scale
   BASE_ZOOM: 0.09, // FIXED world→screen scale for orbit positions (drag-to-pan to see past the viewport)
+  BAND_BASE: 1000, // innermost planet band distance (world units, before INNER/ORBIT scaling) — fixed, clears even a large (STAR-maxed) star
+  BAND_STEP: 140, // gap between successive planet bands (world units, before scaling) — fixed for consistent spacing every system
   MAX_OUTER: 100000, // safety ceiling only — set high so the orbit tuners can widen freely without the cap interfering
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
@@ -180,22 +182,18 @@ export class VesselScene extends Scene {
     const mm = this._moonMul || 1;
     const sm = this._stationMul || 1;
     const im = this._innerMul || 1;
-    // PROGRESSIVE band spread anchored at the INNER orbit. The innermost band
-    // sits at its base radius × innerMul (the inner-orbit tuner); each band out
-    // then moves by its accumulated gap × om, so the rings grow APART as ORBIT
-    // climbs while INNER sets how far the whole system sits from the star.
-    // Record old→new radii to keep the belt in its gap + the station relative.
+    // FIXED band layout (not the generator's variable orbit radii): planet i
+    // always sits at the same slot — BAND_BASE + i*BAND_STEP — so orbit
+    // distances are IDENTICAL across every system (nothing ever lands on the
+    // star, and INNER/ORBIT behave consistently seed-to-seed). The generator
+    // still decides WHICH planets/types/how many; only the spacing is fixed.
+    // INNER scales the whole layout (how far out it all sits); ORBIT scales the
+    // gap between successive bands. oldR (pre-layout radii) is recorded so the
+    // belt/station remap to the new fixed slots.
     const oldR = sys.planets.map((p) => p.orbitRadius);
-    if ((om !== 1 || im !== 1) && sys.planets.length > 0) {
-      let prevOld = oldR[0];
-      let prevNew = oldR[0] * im; // innermost anchored at the inner-orbit tuner
-      sys.planets[0].orbitRadius = Math.round(prevNew);
-      for (let i = 1; i < sys.planets.length; i++) {
-        const gap = oldR[i] - prevOld;
-        prevNew = prevNew + gap * om;
-        prevOld = oldR[i];
-        sys.planets[i].orbitRadius = Math.round(prevNew);
-      }
+    for (let i = 0; i < sys.planets.length; i++) {
+      const slot = CAM.BAND_BASE + i * CAM.BAND_STEP * om;
+      sys.planets[i].orbitRadius = Math.round(slot * im);
     }
     // OUTER-ORBIT CAP: the generator's largest 5-planet systems spread far
     // bigger than small ones (outer ~4000 vs ~950 world units at defaults), so
@@ -214,7 +212,7 @@ export class VesselScene extends Scene {
     // remap a planet-relative radius from old to new band positions (lerp within
     // the band it falls in) so belt/station ride along with the spread.
     const remap = (r) => {
-      if ((om === 1 && im === 1) || sys.planets.length < 2) return r;
+      if (sys.planets.length < 2) return r;
       for (let i = 0; i < sys.planets.length - 1; i++) {
         if (r >= oldR[i] && r <= oldR[i + 1]) {
           const t = (r - oldR[i]) / (oldR[i + 1] - oldR[i] || 1);
