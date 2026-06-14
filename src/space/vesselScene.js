@@ -87,11 +87,10 @@ function clampBand(r, b) {
 // Camera framing + the manual zoom band. View rotation was removed; zoom in to
 // a hard cap, zoom out past the framed system to fade up to the galaxy.
 const CAM = {
-  START_ZOOM: 0.92, // view scale as a ratio of the screen-fit (1.0 = exactly fit; <1 leaves a little extra breathing room)
-  FIT_MARGIN: 0.12, // fraction of the viewport kept as padding around the outer orbit
+  START_ZOOM: 1.0, // view scale = BASE_ZOOM exactly (no screen-fit to scale against)
   PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
-  SIZE_PX: 0.5, // fixed pixel scale for COSMETIC body size (× the DRAW_CLAMP radius) — constant across all systems, independent of the fit zoom
-  BASE_ZOOM: 0.09, // (legacy) no longer drives layout — _fitZoom is screen-derived now
+  SIZE_PX: 0.5, // fixed pixel scale for COSMETIC body size (× the DRAW_CLAMP radius) — constant across all systems, independent of the orbit scale
+  BASE_ZOOM: 0.09, // FIXED world→screen scale for orbit positions (drag-to-pan to see past the viewport)
   MAX_OUTER: 100000, // safety ceiling only — set high so the orbit tuners can widen freely without the cap interfering
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
@@ -116,13 +115,13 @@ export class VesselScene extends Scene {
     this._dpr = 1;
     // ── live debug tuners (standard adjustments) — defaults are Mac's
     // dialed-in standard values; the sliders still adjust from here. ──
-    this._sizeMul = 2.0; // planetoid (planet/moon) draw-size multiplier
-    this._starMul = 1.2; // star draw-size multiplier (separate from planetoids)
-    this._orbitMul = 2.0; // planet-band gap spread multiplier (bands grow apart)
-    this._innerMul = 1.0; // inner-orbit anchor: how far the innermost band sits from the star
-    this._moonMul = 6.0; // moon orbit-distance multiplier (independent of planet bands)
-    this._stationMul = 6.0; // station orbit-distance multiplier (around its parent planet)
-    this._stationSizeMul = 1.0; // station draw-size multiplier (separate from planetoids)
+    this._sizeMul = 3.55; // planetoid (planet/moon) draw-size multiplier
+    this._starMul = 6.0; // star draw-size multiplier (separate from planetoids)
+    this._orbitMul = 2.55; // planet-band gap spread multiplier (bands grow apart)
+    this._innerMul = 1.7; // inner-orbit anchor: how far the innermost band sits from the star
+    this._moonMul = 1.7; // moon orbit-distance multiplier (independent of planet bands)
+    this._stationMul = 3.5; // station orbit-distance multiplier (around its parent planet)
+    this._stationSizeMul = 4.9; // station draw-size multiplier (separate from planetoids)
     this._seedOverride = null; // debug system switcher (null = use location seed)
   }
 
@@ -319,25 +318,12 @@ export class VesselScene extends Scene {
 
   // fit the whole system (outer orbit) into the view height with margin
   _fitZoom() {
-    // Auto-fit the whole system to the SCREEN BOUNDS, on any aspect ratio. The
-    // outer orbit is an ellipse: horizontal radius = outer×zoom, vertical radius
-    // = outer×zoom×PITCH. We pick the largest zoom that keeps BOTH the full
-    // width (2×horizontal) inside W and the full pitched height (2×vertical)
-    // inside H, minus a margin — so on a tall phone it's width-bound and on a
-    // wide desktop it's height-bound, and the orbits never spill off-screen.
-    // NOTE: body draw-size scales with this fit (rWorld × zoom), so everything
-    // scales together to fit the screen; the size multipliers set RELATIVE
-    // proportions within that fitted system.
-    const outer =
-      this._sys && this._sys.planets.length > 0
-        ? this._sys.planets[this._sys.planets.length - 1].orbitRadius
-        : 400;
-    const margin = CAM.FIT_MARGIN; // fraction of the viewport left as padding
-    const usableW = (this.W || 800) * (1 - margin);
-    const usableH = (this.H || 600) * (1 - margin);
-    const zoomW = usableW / (2 * outer); // fit width
-    const zoomH = usableH / (2 * outer * CAM.PITCH); // fit pitched height
-    return Math.min(zoomW, zoomH); // whichever axis is tighter
+    // FIXED world→screen scale for orbit positions (no screen-bounds auto-fit —
+    // drag-to-pan handles seeing past the viewport now). Orbits render at a
+    // consistent scale across systems rather than being squeezed to fit, so a
+    // wide system genuinely reads wide and you pan to explore it. Body cosmetic
+    // size is separate (fixed pixels via SIZE_PX), unaffected by this.
+    return CAM.BASE_ZOOM;
   }
 
   // ── sim: advance the system clock + orbits, drive the transit state
