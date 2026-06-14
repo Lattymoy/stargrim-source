@@ -49,6 +49,8 @@ const RVF = 0.0016, // river noise frequency (low -> sparse, long meanders)
 const PEAK_H = 64, // mountain ranges rise up to ~this above the flatland
   PIT_D = 56; // pits / caverns drop up to ~this below
 const WATER_LVL = -6, // sea level (z): terrain below this is underwater
+  DRAFT = 3.4, // z units the rover sits below the surface when afloat
+  WATER_FLOOR = WATER_LVL - DRAFT, // resting z of a floating rover (proto WATER_FLOOR)
   T_PEAK = 80, // mountain-range height
   T_BASIN = 34; // hilly-basin depression depth
 const RVF_T = 0.0013, // temperate river frequency (sparse meanders)
@@ -1304,6 +1306,7 @@ function updateMorph(dt, joy) {
     const mx = WHO[i][0],
       my = WHO[i][1];
     hs[i] = roverGroundH(buggy.x + (mx * chh - my * shh), buggy.y + (mx * shh + my * chh));
+    if (tempAmt > 0 && hs[i] < WATER_FLOOR) hs[i] = WATER_FLOOR; // buoyant: wheels float, not sink
   }
   const meanFront = (hs[0] + hs[1]) / 2,
     meanRear = (hs[4] + hs[5]) / 2;
@@ -1318,29 +1321,33 @@ function updateMorph(dt, joy) {
   buggy.vx += chh * slopeAcc * dt;
   buggy.vy += shh * slopeAcc * dt;
   // grounded: the rover sticks to the surface (the launch/air behaviour is a later slice)
-  const gz = roverGroundH(buggy.x, buggy.y);
+  let gz = roverGroundH(buggy.x, buggy.y);
+  if (tempAmt > 0 && gz < WATER_FLOOR) gz = WATER_FLOOR; // buoyant: rest at the waterline
   buggy.z = gz;
   buggy.prevGz = gz;
-  // pitch/roll ease toward the terrain slope under the wheels
+  // pitch/roll ease toward the terrain slope under the wheels (proto 2468-2472)
   const tPitch = (meanFront - meanRear) * PITCHG,
     tRoll = (meanLeft - meanRight) * ROLLG;
   buggy.pitch += (tPitch - buggy.pitch) * Math.min(1, dt * 10);
   buggy.roll += (tRoll - buggy.roll) * Math.min(1, dt * 10);
-  // per-wheel suspension: compression vs the buggy's tilted plane
+  // per-wheel suspension: compression vs the buggy's tilted plane (proto 2473-2478)
   for (let i = 0; i < 6; i++) {
     const res = hs[i] - gz - (WHO[i][0] * Math.sin(buggy.pitch) + WHO[i][1] * Math.sin(buggy.roll));
     buggy.susp[i] += (res - buggy.susp[i]) * Math.min(1, dt * 14);
   }
-  // weight transfer (accel pitch) + a faint idle bob -> the pitch the sprite uses
-  const dSp = (speed - buggy.prevSpeed) / (dt > 1e-4 ? dt : 1e-4);
-  buggy.accSm += (dSp - buggy.accSm) * Math.min(1, dt * 6);
-  const accPitchT = Math.max(-0.06, Math.min(0.06, buggy.accSm * 0.00035));
-  buggy.accPitch += (accPitchT - buggy.accPitch) * Math.min(1, dt * 7);
+  // pitchOut reads the PRIOR frame's accPitch (updated just below) + the idle bob (proto 2479-2482)
   buggy.pitchOut =
     buggy.pitch + buggy.accPitch + Math.sin(nowT * 0.022) * 0.018 * Math.min(1, speed / 55);
   buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
   buggy.wheelRot += (speed * dt) / 4;
-  // lean into turns -> the roll the sprite uses
+  // camera height eases to the ground (proto 2485)
+  camZ += (gz - camZ) * Math.min(1, dt * 5);
+  // weight transfer: smoothed accel -> accPitch, consumed by pitchOut next frame (proto 2487-2490)
+  const dSp = (speed - buggy.prevSpeed) / (dt > 1e-4 ? dt : 1e-4);
+  buggy.accSm += (dSp - buggy.accSm) * Math.min(1, dt * 6);
+  const accPitchT = Math.max(-0.06, Math.min(0.06, buggy.accSm * 0.00035));
+  buggy.accPitch += (accPitchT - buggy.accPitch) * Math.min(1, dt * 7);
+  // lean into turns -> the roll the sprite reads (proto 2491-2498)
   let dH = buggy.heading - buggy.prevHeading;
   if (dH > Math.PI) dH -= 2 * Math.PI;
   else if (dH < -Math.PI) dH += 2 * Math.PI;
@@ -1349,15 +1356,16 @@ function updateMorph(dt, joy) {
   const leanT = Math.max(-0.07, Math.min(0.07, -turnRate * Math.min(1, speed / MAX) * 0.6));
   buggy.turnRoll += (leanT - buggy.turnRoll) * Math.min(1, dt * 7);
   buggy.rollOut = buggy.roll + buggy.turnRoll;
-  buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
-  buggy.prevSpeed = speed;
-  // ── camera: ease toward the buggy + a velocity look-ahead; height eases to the ground;
-  //    a faint speed rumble on the vertical ──
-  camZ += (gz - camZ) * Math.min(1, dt * 5);
-  camBobV += (-camBob * 55 - camBobV * 8) * dt; // spring back to rest (0 until landings)
+  // camera bob spring back to rest — 0 until the air/landing slice kicks it (proto 2499-2500)
+  camBobV += (-camBob * 55 - camBobV * 8) * dt;
   camBob += camBobV * dt;
+  // faint speed rumble on the camera vertical (proto 2521-2522; combat kick deferred)
   const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(nowT * 0.05);
   camVert = camBob + rumble;
+  // brake signal, then commit prevSpeed after dSp + brake have read it (proto 2523-2525)
+  buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
+  buggy.prevSpeed = speed;
+  // camera follows the buggy + a velocity look-ahead (proto 2716-2720)
   const lookX = buggy.vx * LOOK_K,
     lookY = buggy.vy * LOOK_K;
   cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
