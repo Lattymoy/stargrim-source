@@ -96,7 +96,8 @@ const CAM = {
   ZOOM_MIN: 0.24, // clamp floor (× fit) for manual zoom-out — just above the fade threshold
   ZOOM_MAX: 3.0, // hard zoom-in cap — can dive in close, but never unbounded
   ZOOM_OUT_TO_MAP: 0.2, // zoomTarget ratio (× fit) that triggers the fade up to the galaxy (well below START_ZOOM, so there's room to zoom out first)
-  START_ZOOM: 0.45, // initial zoom as a ratio of fit — opens well out (room to re-tune sizes) without changing fit; stays > ZOOM_OUT_TO_MAP
+  START_ZOOM: 1.0, // initial zoom = the fixed base (no auto-fit to pull back from)
+  BASE_ZOOM: 0.09, // FIXED world→screen scale (see _fitZoom) — the sliders scale on screen relative to this
   ZOOM_EASE: 8, // per-second ease toward the target zoom
   FIT_PAD: 1.18, // fit-zoom margin around the outer orbit
   FOLLOW_EASE: 2.6, // how quickly the camera centre chases the vessel
@@ -124,8 +125,8 @@ export class VesselScene extends Scene {
     // dialed-in standard values; the sliders still adjust from here. ──
     this._sizeMul = 10.0; // planetoid (planet/moon) draw-size multiplier
     this._starMul = 4.0; // star draw-size multiplier (separate from planetoids)
-    this._orbitMul = 12.0; // planet-band gap spread multiplier (bands grow apart)
-    this._innerMul = 3.2; // inner-orbit anchor: how far the innermost band sits from the star
+    this._orbitMul = 2.5; // planet-band gap spread multiplier (bands grow apart)
+    this._innerMul = 1.3; // inner-orbit anchor: how far the innermost band sits from the star
     this._moonMul = 6.0; // moon orbit-distance multiplier (independent of planet bands)
     this._stationMul = 6.0; // station orbit-distance multiplier (around its parent planet)
     this._stationSizeMul = 1.0; // station draw-size multiplier (separate from planetoids)
@@ -311,13 +312,14 @@ export class VesselScene extends Scene {
 
   // fit the whole system (outer orbit) into the view height with margin
   _fitZoom() {
-    const outer =
-      this._sys.planets.length > 0
-        ? this._sys.planets[this._sys.planets.length - 1].orbitRadius
-        : 400;
-    const span = outer * 2 * CAM.FIT_PAD;
-    const z = Math.min(this.W, this.H / CAM.PITCH) / span;
-    return z;
+    // FIXED world→screen scale (NOT derived from the orbits). This is the key:
+    // if the zoom auto-fit to the outer orbit, spreading the orbits would force
+    // the zoom smaller and cancel the change on screen (and shrink the bodies) —
+    // making the ORBIT/INNER/size sliders do nothing visible. With a fixed base
+    // zoom, every slider directly changes what you see: ORBIT spreads the rings
+    // wider, PLANETS grows the bodies, INNER pushes the inner ring out. The
+    // camera follows the vessel so you stay oriented; manual zoom still works.
+    return CAM.BASE_ZOOM;
   }
 
   // ── sim: advance the system clock + orbits, drive the transit state
