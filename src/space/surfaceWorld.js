@@ -1195,6 +1195,8 @@ const buggy = {
   airAnim: 0, // eased airborne weight for the bot's jump pose
   rollBoost: false, // bot -> vehicle dive: hit the ground rolling (kinetic morph)
   boostHeat: 0, // sole/gauntlet afterglow: 1 while firing, decays after cutoff
+  morphS: 0, // eased ship-axis morph (0 ground forms .. 1 ship) — the ship form lands next
+  bankS: 0, // smoothed banking roll (ship turns); 0 for rover/walker
 };
 // ── driving constants. ACCEL/MAX/FRIC are now per-form (set in updateMorph: the walker drives
 //    ARCADE — sharp in, quick stop, low top speed); the slope/camera/air constants are shared. ──
@@ -1452,6 +1454,14 @@ function renderMorph() {
   const airH = Math.max(0, buggy.z - shSurf); // height above that surface (world u)
   const liftPx = airH * T_HS * ZV; // that height in screen px
   const shK = 1 / (1 + (liftPx / T_HS) * 0.12); // shadow fades as the rover rises
+  // ── body attitude (proto 3845-3856): the walker stands more upright (postureK scales the
+  //    terrain pitch/roll down), the transform adds a kinetic chest-up/dive (morphPitch). The
+  //    ship trim (shipPitch) + bank roll (shipRoll) are 0 until the ship form lands. ──
+  const postureK = (1 - 0.6 * buggy.morph) * (1 - 0.8 * buggy.morphS);
+  const morphPitch =
+    Math.sin(buggy.morph * Math.PI) * (buggy.form === 1 ? -0.11 : 0.15) * Math.min(1, spdR / 30);
+  const shipPitch = 0; // ship nose-trim lands with the ship form
+  const shipRoll = buggy.bankS;
   // ── planar cast shadow ──
   const sbw = shadowBuf.width,
     sbh = shadowBuf.height;
@@ -1460,8 +1470,8 @@ function renderMorph() {
   shCtx.clearRect(0, 0, sbw, sbh);
   renderRoverShadow(shCtx, liveFaces, {
     heading: buggy.heading,
-    pitch: buggy.pitchOut,
-    roll: buggy.rollOut,
+    pitch: buggy.pitchOut * postureK + morphPitch,
+    roll: buggy.rollOut * postureK,
     susp: isWalker ? null : buggy.susp,
     scale: ROVER_SCALE * ZV,
     ox: sox,
@@ -1546,8 +1556,8 @@ function renderMorph() {
   // ── voxel sprite ──
   renderRoverSprite(roverBuf, liveFaces, RC, {
     heading: buggy.heading,
-    pitch: buggy.pitchOut,
-    roll: buggy.rollOut,
+    pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+    roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
     susp: isWalker ? null : buggy.susp,
     scale: ROVER_SCALE,
     sun: (SUN.az * 180) / Math.PI,
