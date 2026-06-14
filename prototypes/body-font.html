@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim — Body Font Tuner (Techno)</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: #05060c;
+        color: #aeb8d0;
+        font-family: ui-monospace, monospace;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 10px 12px 6px;
+        border-bottom: 1px solid #16203a;
+      }
+      header h1 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #cdd7ee;
+      }
+      header p {
+        font-size: 11px;
+        color: #5f6b88;
+        margin-top: 2px;
+      }
+      .wrap {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        max-width: 760px;
+      }
+      .panel {
+        border: 1px solid #16203a;
+        border-radius: 4px;
+        background: #0a0c14;
+        padding: 10px;
+      }
+      .panel h2 {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: #7f8aa8;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+      }
+      .editrow {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 2px;
+        width: min(72vw, 280px);
+      }
+      .cell {
+        aspect-ratio: 1 / 1;
+        background: #11151f;
+        border: 1px solid #1c2740;
+        border-radius: 2px;
+        cursor: pointer;
+      }
+      .cell.on {
+        background: #dfe6f5;
+        border-color: #dfe6f5;
+      }
+      .cell[data-r='0'] {
+        border-top-color: #2f3f63;
+      }
+      .cell[data-r='6'] {
+        border-bottom: 2px solid #3a4d78;
+      }
+      .cell[data-r='7'] {
+        background: #0c0f17;
+      }
+      .cell.on[data-r='7'] {
+        background: #9fb4ff;
+        border-color: #9fb4ff;
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .cmp {
+        display: flex;
+        gap: 12px;
+      }
+      .cmp .box {
+        text-align: center;
+      }
+      .cmp .box span {
+        display: block;
+        font-size: 10px;
+        color: #5f6b88;
+        margin-bottom: 4px;
+      }
+      .cmp canvas {
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        background: #11151f;
+        border: 1px solid #1c2740;
+        border-radius: 3px;
+      }
+      .btns {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      button {
+        font-family: inherit;
+        font-size: 11px;
+        color: #cdd7ee;
+        background: #121a2e;
+        border: 1px solid #28344f;
+        border-radius: 3px;
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      button:active {
+        transform: scale(0.97);
+      }
+      button.primary {
+        background: #1c3a2e;
+        border-color: #2f6b50;
+        color: #9be0bb;
+      }
+      .charset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+      }
+      .chip {
+        min-width: 24px;
+        height: 26px;
+        padding: 0 4px;
+        font-size: 13px;
+        line-height: 26px;
+        text-align: center;
+        color: #9aa6c4;
+        background: #11151f;
+        border: 1px solid #1c2740;
+        border-radius: 3px;
+        cursor: pointer;
+        white-space: pre;
+      }
+      .chip.sel {
+        outline: 2px solid #cdd7ee;
+        color: #eef2fb;
+      }
+      .chip.edited {
+        border-color: #6b5a2f;
+        color: #ffd56e;
+      }
+      .stage {
+        width: 100%;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        display: block;
+        background: #0a0c14;
+        border: 1px solid #16203a;
+        border-radius: 3px;
+      }
+      .ctl {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .ctl label {
+        font-size: 11px;
+        color: #7f8aa8;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .ctl input[type='range'] {
+        width: 120px;
+      }
+      .ctl input[type='text'] {
+        flex: 1;
+        min-width: 160px;
+        font-family: inherit;
+        font-size: 12px;
+        color: #dfe6f5;
+        background: #11151f;
+        border: 1px solid #28344f;
+        border-radius: 3px;
+        padding: 6px 8px;
+      }
+      textarea {
+        width: 100%;
+        height: 150px;
+        font-family: inherit;
+        font-size: 11px;
+        color: #aeb8d0;
+        background: #11151f;
+        border: 1px solid #28344f;
+        border-radius: 3px;
+        padding: 8px;
+        resize: vertical;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>STARGRIM · BODY FONT TUNER — TECHNO</h1>
+      <p>Locked Body direction. Edit a glyph, compare to the live System font, export the map.</p>
+    </header>
+    <div class="wrap">
+      <div class="panel">
+        <h2>Editing <span id="selName">a</span></h2>
+        <div class="editrow">
+          <div class="grid" id="grid"></div>
+          <div class="side">
+            <div class="cmp">
+              <div class="box">
+                <span>Techno</span>
+                <canvas id="cmpT" width="48" height="64"></canvas>
+              </div>
+              <div class="box">
+                <span>System</span>
+                <canvas id="cmpS" width="48" height="64"></canvas>
+              </div>
+            </div>
+            <div class="btns">
+              <button id="bClear">clear</button>
+              <button id="bRevert">revert glyph</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Charset — tap to edit</h2>
+        <div class="charset" id="charset"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Specimen</h2>
+        <div class="ctl">
+          <label>scale <input id="scale" type="range" min="1" max="6" value="3" /><span id="scaleV">3</span></label>
+        </div>
+        <div class="ctl">
+          <input id="sample" type="text" />
+        </div>
+        <canvas id="stage" class="stage"></canvas>
+      </div>
+
+      <div class="panel">
+        <h2>Full charset</h2>
+        <canvas id="full" class="stage"></canvas>
+      </div>
+
+      <div class="panel">
+        <h2>Export</h2>
+        <div class="btns" style="margin-bottom: 8px">
+          <button id="bExport" class="primary">generate map</button>
+          <span id="exportNote" style="font-size: 11px; color: #5f6b88; align-self: center"></span>
+        </div>
+        <textarea id="out" readonly placeholder="Press generate, then copy the TECHNO block into prototypes/body-font-data.js"></textarea>
+      </div>
+    </div>
+
+    <script type="module">
+      import { TECHNO } from './body-font-data.js';
+      import { glyphRows as systemRows } from '../src/ui/pixelText.js';
+
+      const TOFU = ['#####', '#...#', '#...#', '#...#', '#...#', '#...#', '#####', '.....'];
+      const ORIG = {};
+      const face = {};
+      for (const k of Object.keys(TECHNO)) {
+        ORIG[k] = TECHNO[k].slice();
+        face[k] = TECHNO[k].slice();
+      }
+      const KEYS = Object.keys(face);
+      let sel = 'a';
+      let scale = 3;
+
+      const technoRows = (ch) => face[ch] || TOFU;
+
+      function drawStr(ctx, rowsFn, str, x, y, s, color) {
+        ctx.fillStyle = color;
+        let cx = x;
+        const adv = 6 * s;
+        for (const ch of str) {
+          const rows = rowsFn(ch);
+          for (let r = 0; r < 8; r++) {
+            const row = rows[r] || '.....';
+            for (let c = 0; c < 5; c++) {
+              if (row.charAt(c) === '#') ctx.fillRect(cx + c * s, y + r * s, s, s);
+            }
+          }
+          cx += adv;
+        }
+      }
+
+      function crisp(canvas, wCss, hCss) {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.style.width = wCss + 'px';
+        canvas.style.height = hCss + 'px';
+        canvas.width = Math.round(wCss * dpr);
+        canvas.height = Math.round(hCss * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        return ctx;
+      }
+
+      // ---- editor grid ----
+      const gridEl = document.getElementById('grid');
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 5; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.addEventListener('click', () => toggle(r, c));
+          gridEl.appendChild(cell);
+        }
+      }
+      function renderGrid() {
+        const rows = face[sel] || TOFU;
+        for (const cell of gridEl.children) {
+          const r = +cell.dataset.r;
+          const c = +cell.dataset.c;
+          const on = (rows[r] || '.....').charAt(c) === '#';
+          cell.classList.toggle('on', on);
+        }
+        document.getElementById('selName').textContent = JSON.stringify(sel);
+      }
+      function toggle(r, c) {
+        const rows = face[sel];
+        const row = rows[r];
+        const nv = row.charAt(c) === '#' ? '.' : '#';
+        rows[r] = row.slice(0, c) + nv + row.slice(c + 1);
+        renderGrid();
+        renderCompare();
+        renderStage();
+        renderFull();
+        markChips();
+      }
+
+      // ---- compare canvases ----
+      function renderCompare() {
+        const s = 6;
+        const ct = crisp(document.getElementById('cmpT'), 5 * s + 6, 8 * s + 6);
+        ct.clearRect(0, 0, 999, 999);
+        drawStr(ct, technoRows, sel, 3, 3, s, '#dfe6f5');
+        const cs = crisp(document.getElementById('cmpS'), 5 * s + 6, 8 * s + 6);
+        cs.clearRect(0, 0, 999, 999);
+        drawStr(cs, systemRows, sel, 3, 3, s, '#7f8aa8');
+      }
+
+      // ---- charset chips ----
+      const charsetEl = document.getElementById('charset');
+      for (const k of KEYS) {
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.dataset.k = k;
+        chip.textContent = k === ' ' ? '\u2423' : k;
+        chip.addEventListener('click', () => select(k));
+        charsetEl.appendChild(chip);
+      }
+      function markChips() {
+        for (const chip of charsetEl.children) {
+          const k = chip.dataset.k;
+          chip.classList.toggle('sel', k === sel);
+          const edited = face[k].join('') !== ORIG[k].join('');
+          chip.classList.toggle('edited', edited);
+        }
+      }
+      function select(k) {
+        sel = k;
+        renderGrid();
+        renderCompare();
+        markChips();
+      }
+
+      // ---- specimen ----
+      const sampleEl = document.getElementById('sample');
+      sampleEl.value = 'Stargrim: dock at bay 7, fuel 84%.';
+      function renderStage() {
+        const stage = document.getElementById('stage');
+        const wCss = stage.clientWidth || 320;
+        const lines = [
+          sampleEl.value || ' ',
+          'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+          'abcdefghijklmnopqrstuvwxyz',
+          '0123456789',
+          '.,:;!?-+=/\\()[]<>*%#\'"_',
+          'FUEL 84%  HULL 1200  READY?',
+        ];
+        const lineH = 8 * scale + Math.max(4, scale);
+        const hCss = 8 + lines.length * lineH + 4;
+        const ctx = crisp(stage, wCss, hCss);
+        ctx.fillStyle = '#0a0c14';
+        ctx.fillRect(0, 0, wCss, hCss);
+        let y = 8;
+        for (const ln of lines) {
+          drawStr(ctx, technoRows, ln, 6, y, scale, '#dfe6f5');
+          y += lineH;
+        }
+      }
+
+      // ---- full charset preview ----
+      function renderFull() {
+        const full = document.getElementById('full');
+        const wCss = full.clientWidth || 320;
+        const s = 3;
+        const cellW = 5 * s + 6;
+        const cellH = 8 * s + 6;
+        const cols = Math.max(1, Math.floor((wCss - 8) / cellW));
+        const rowsN = Math.ceil(KEYS.length / cols);
+        const hCss = 8 + rowsN * cellH + 4;
+        const ctx = crisp(full, wCss, hCss);
+        ctx.fillStyle = '#0a0c14';
+        ctx.fillRect(0, 0, wCss, hCss);
+        let i = 0;
+        for (let r = 0; r < rowsN; r++) {
+          for (let c = 0; c < cols && i < KEYS.length; c++, i++) {
+            const k = KEYS[i];
+            const x = 6 + c * cellW;
+            const y = 8 + r * cellH;
+            const edited = face[k].join('') !== ORIG[k].join('');
+            drawStr(ctx, technoRows, k, x, y, s, edited ? '#ffd56e' : '#9aa6c4');
+          }
+        }
+      }
+
+      // ---- controls ----
+      const scaleEl = document.getElementById('scale');
+      scaleEl.addEventListener('input', () => {
+        scale = +scaleEl.value;
+        document.getElementById('scaleV').textContent = scale;
+        renderStage();
+      });
+      sampleEl.addEventListener('input', renderStage);
+      document.getElementById('bClear').addEventListener('click', () => {
+        face[sel] = ['.....', '.....', '.....', '.....', '.....', '.....', '.....', '.....'];
+        renderGrid();
+        renderCompare();
+        renderStage();
+        renderFull();
+        markChips();
+      });
+      document.getElementById('bRevert').addEventListener('click', () => {
+        face[sel] = ORIG[sel].slice();
+        renderGrid();
+        renderCompare();
+        renderStage();
+        renderFull();
+        markChips();
+      });
+
+      // ---- export ----
+      function exportMap() {
+        let out = 'export const TECHNO = {\n';
+        for (const k of KEYS) {
+          const keyStr = "'" + k.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+          const rows = face[k].map((r) => "'" + r + "'").join(', ');
+          out += '  ' + keyStr + ': [' + rows + '],\n';
+        }
+        out += '};\n';
+        return out;
+      }
+      const outEl = document.getElementById('out');
+      document.getElementById('bExport').addEventListener('click', () => {
+        outEl.value = exportMap();
+        outEl.focus();
+        outEl.select();
+        const editedCount = KEYS.filter((k) => face[k].join('') !== ORIG[k].join('')).length;
+        document.getElementById('exportNote').textContent =
+          editedCount === 0 ? 'no edits vs saved' : editedCount + ' glyph(s) edited';
+      });
+
+      function redraw() {
+        renderGrid();
+        renderCompare();
+        renderStage();
+        renderFull();
+        markChips();
+      }
+      window.addEventListener('resize', () => {
+        renderStage();
+        renderFull();
+      });
+      console.log('Techno glyphs:', KEYS.length);
+      redraw();
+    </script>
+  </body>
+</html>

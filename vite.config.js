@@ -32,6 +32,7 @@ export default defineConfig({
         classEditor: resolve(__dirname, 'editors/class-editor.html'),
         starfarerEditor: resolve(__dirname, 'editors/starfarer-editor.html'),
         pixelFontSpecimen: resolve(__dirname, 'prototypes/pixel-font-specimen.html'),
+        bodyFontTuner: resolve(__dirname, 'prototypes/body-font.html'),
         systemSchematic: resolve(__dirname, 'prototypes/system-schematic.html'),
         galaxyOverworld: resolve(__dirname, 'prototypes/galaxy-overworld.html'),
         vesselEditor: resolve(__dirname, 'prototypes/vessel-editor.html'),
