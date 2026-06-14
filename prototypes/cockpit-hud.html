@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim — Cockpit HUD Tuner</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: #05060c;
+        color: #aeb8d0;
+        font-family: ui-monospace, monospace;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 10px 12px 6px;
+        border-bottom: 1px solid #16203a;
+      }
+      header h1 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #f5deb0;
+      }
+      header p {
+        font-size: 11px;
+        color: #5f6b88;
+        margin-top: 2px;
+      }
+      .wrap {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-width: 860px;
+      }
+      .stage {
+        border: 1px solid #16203a;
+        border-radius: 4px;
+        background: #02030a;
+        padding: 12px;
+        display: flex;
+        justify-content: center;
+        align-items: flex-end;
+      }
+      canvas {
+        display: block;
+        image-rendering: auto;
+        box-shadow: 0 0 0 1px #11203a;
+      }
+      .panel {
+        border: 1px solid #16203a;
+        border-radius: 4px;
+        background: #0a0c14;
+        padding: 10px 12px;
+      }
+      .panel h2 {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: #7f8aa8;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+      }
+      .modes,
+      .tabs {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
+      }
+      button {
+        font-family: inherit;
+        font-size: 11px;
+        color: #cdd7ee;
+        background: #11151f;
+        border: 1px solid #28344f;
+        border-radius: 3px;
+        padding: 6px 11px;
+        cursor: pointer;
+      }
+      button.on {
+        color: #1a120a;
+        background: #f7b34d;
+        border-color: #f7b34d;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 6px 0;
+        font-size: 11px;
+      }
+      .row label {
+        width: 116px;
+        color: #8a96b4;
+        flex: none;
+      }
+      .row input[type='range'] {
+        flex: 1;
+        accent-color: #f7b34d;
+      }
+      .row .val {
+        width: 44px;
+        text-align: right;
+        color: #cdd7ee;
+        flex: none;
+      }
+      .export button {
+        color: #9be0bb;
+        background: #1c3a2e;
+        border-color: #2f6b50;
+      }
+      textarea {
+        width: 100%;
+        height: 150px;
+        margin-top: 8px;
+        font-family: inherit;
+        font-size: 11px;
+        color: #aeb8d0;
+        background: #11151f;
+        border: 1px solid #28344f;
+        border-radius: 3px;
+        padding: 8px;
+        resize: vertical;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>STARGRIM · COCKPIT HUD TUNER</h1>
+      <p>Frame B · underline tabs · amber. Independent desktop/mobile profiles — tune each to parity.</p>
+    </header>
+    <div class="wrap">
+      <div class="panel">
+        <h2>Device</h2>
+        <div class="modes" id="modes"></div>
+      </div>
+      <div class="stage"><canvas id="cv"></canvas></div>
+      <div class="panel">
+        <h2>Active tab (preview)</h2>
+        <div class="tabs" id="tabs"></div>
+      </div>
+      <div class="panel">
+        <h2>Geometry — <span id="modeName">desktop</span></h2>
+        <div id="sliders"></div>
+      </div>
+      <div class="panel export">
+        <h2>Export</h2>
+        <button id="bExport">generate cfg</button>
+        <textarea id="out" readonly placeholder="Press generate, then paste DEFAULT_CFG into prototypes/cockpit-hud.js"></textarea>
+      </div>
+    </div>
+
+    <script type="module">
+      import { renderCockpitHud, DEFAULT_CFG, LAYOUT, PALETTE } from './cockpit-hud.js';
+
+      const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
+      let mode = 'desktop';
+      const state = { active: 'MAP' };
+
+      const SLIDERS = [
+        { k: 'barH', min: 48, max: 110, step: 1, fixed: 0 },
+        { k: 'centerRise', min: 0, max: 48, step: 1, fixed: 0 },
+        { k: 'centerWidthFrac', min: 0.18, max: 0.46, step: 0.01, fixed: 2 },
+        { k: 'rampFrac', min: 0, max: 0.12, step: 0.005, fixed: 3 },
+        { k: 'accentW', min: 0, max: 3, step: 0.5, fixed: 1 },
+        { k: 'labelScale', min: 1, max: 3, step: 1, fixed: 0 },
+        { k: 'padX', min: 0, max: 40, step: 1, fixed: 0 },
+      ];
+
+      function drawScene(ctx, W, H) {
+        ctx.fillStyle = '#05070e';
+        ctx.fillRect(0, 0, W, H);
+        let s = 1234;
+        const rnd = () => {
+          s = (s * 1103515245 + 12345) & 0x7fffffff;
+          return s / 0x7fffffff;
+        };
+        for (let i = 0; i < 90; i++) {
+          const x = Math.round(rnd() * W),
+            y = Math.round(rnd() * H * 0.92);
+          const a = 0.25 + rnd() * 0.6;
+          ctx.fillStyle = `rgba(190,206,240,${a.toFixed(2)})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+        const cx = W * 0.5,
+          cy = H * 1.55,
+          r = W * 0.62;
+        ctx.fillStyle = '#0a1726';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120,170,220,0.5)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI * 1.18, Math.PI * 1.82);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(90,140,200,0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 6, Math.PI * 1.22, Math.PI * 1.78);
+        ctx.stroke();
+      }
+
+      function applyMode() {
+        const cv = document.getElementById('cv');
+        if (mode === 'desktop') {
+          cv.style.width = '100%';
+          cv.style.maxWidth = '760px';
+          cv.style.height = '';
+          cv.style.aspectRatio = '16 / 9';
+        } else {
+          cv.style.width = '';
+          cv.style.maxWidth = '';
+          cv.style.height = '480px';
+          cv.style.aspectRatio = '9 / 19.5';
+        }
+        document.getElementById('modeName').textContent = mode;
+      }
+
+      function render() {
+        const cv = document.getElementById('cv');
+        const W = cv.clientWidth,
+          H = cv.clientHeight;
+        if (!W || !H) {
+          requestAnimationFrame(render);
+          return;
+        }
+        const dpr = window.devicePixelRatio || 1;
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        const ctx = cv.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        drawScene(ctx, W, H);
+        renderCockpitHud(ctx, W, H, cfg[mode], state);
+      }
+
+      function buildModes() {
+        const host = document.getElementById('modes');
+        host.innerHTML = '';
+        ['desktop', 'mobile'].forEach((m) => {
+          const b = document.createElement('button');
+          b.textContent = m;
+          if (m === mode) b.className = 'on';
+          b.onclick = () => {
+            mode = m;
+            buildModes();
+            buildSliders();
+            applyMode();
+            requestAnimationFrame(render);
+          };
+          host.appendChild(b);
+        });
+      }
+
+      function buildTabs() {
+        const host = document.getElementById('tabs');
+        host.innerHTML = '';
+        const all = [...LAYOUT.left, LAYOUT.center, ...LAYOUT.right];
+        all.forEach((lbl) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (lbl === state.active) b.className = 'on';
+          b.onclick = () => {
+            state.active = lbl;
+            buildTabs();
+            render();
+          };
+          host.appendChild(b);
+        });
+      }
+
+      function buildSliders() {
+        const host = document.getElementById('sliders');
+        host.innerHTML = '';
+        SLIDERS.forEach((sp) => {
+          const row = document.createElement('div');
+          row.className = 'row';
+          const lab = document.createElement('label');
+          lab.textContent = sp.k;
+          const inp = document.createElement('input');
+          inp.type = 'range';
+          inp.min = sp.min;
+          inp.max = sp.max;
+          inp.step = sp.step;
+          inp.value = cfg[mode][sp.k];
+          const val = document.createElement('span');
+          val.className = 'val';
+          val.textContent = (+cfg[mode][sp.k]).toFixed(sp.fixed);
+          inp.oninput = () => {
+            cfg[mode][sp.k] = +inp.value;
+            val.textContent = (+inp.value).toFixed(sp.fixed);
+            render();
+          };
+          row.append(lab, inp, val);
+          host.appendChild(row);
+        });
+      }
+
+      document.getElementById('bExport').onclick = () => {
+        const fmt = (o) =>
+          '{\n' +
+          Object.keys(o)
+            .map((k) => '    ' + k + ': ' + o[k] + ',')
+            .join('\n') +
+          '\n  }';
+        const txt =
+          'export const DEFAULT_CFG = {\n  desktop: ' +
+          fmt(cfg.desktop) +
+          ',\n  mobile: ' +
+          fmt(cfg.mobile) +
+          ',\n};\n';
+        const el = document.getElementById('out');
+        el.value = txt;
+        el.focus();
+        el.select();
+      };
+
+      buildModes();
+      buildTabs();
+      buildSliders();
+      applyMode();
+      window.addEventListener('resize', render);
+      requestAnimationFrame(render);
+    </script>
+  </body>
+</html>

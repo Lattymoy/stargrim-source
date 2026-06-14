@@ -35,6 +35,7 @@ export default defineConfig({
         bodyFontTuner: resolve(__dirname, 'prototypes/body-font.html'),
         titleFontSpecimen: resolve(__dirname, 'prototypes/title-font.html'),
         headerFontSpecimen: resolve(__dirname, 'prototypes/header-font.html'),
+        cockpitHud: resolve(__dirname, 'prototypes/cockpit-hud.html'),
         systemSchematic: resolve(__dirname, 'prototypes/system-schematic.html'),
         galaxyOverworld: resolve(__dirname, 'prototypes/galaxy-overworld.html'),
         vesselEditor: resolve(__dirname, 'prototypes/vessel-editor.html'),
