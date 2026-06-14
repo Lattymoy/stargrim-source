@@ -1159,6 +1159,7 @@ let ROVER_ANCHOR = 0; // wheel-contact row in roverBuf (derived from its height)
 let roverBuf = null,
   shadowBuf = null,
   flameBuf = null,
+  tiltBuf = null,
   shCtx = null,
   flCtx = null,
   RC = null,
@@ -1232,6 +1233,9 @@ function sizeMorphBuffers() {
   flameBuf.width = 28;
   flameBuf.height = 34;
   flCtx = flameBuf.getContext('2d');
+  tiltBuf = document.createElement('canvas'); // rotated-ship compositing buffer (proto 468-470)
+  tiltBuf.width = 120;
+  tiltBuf.height = 120;
   ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
   RC = makePalette('ALLIANCE');
   roverFaces = buildRover(RC);
@@ -1584,15 +1588,39 @@ function renderMorph() {
     bands: 4,
     anchorY: ROVER_ANCHOR,
   });
+  // ── whole-ship tilt: banking rotates the ENTIRE sprite into the turn (screen-space); the 3D
+  //    roll dips the wings, this leans the whole machine (proto 4302-4321) ──
+  const shipTilt = isShip ? buggy.bankS * 0.22 : 0; // subtle lean
+  const baseW = roverBuf.width,
+    baseH = roverBuf.height;
+  let blitBuf = roverBuf,
+    padX = 0,
+    padY = 0;
+  if (Math.abs(shipTilt) > 0.015) {
+    const rb = tiltBuf;
+    rb.width = rb.width; // clear
+    const rc2 = rb.getContext('2d');
+    rc2.imageSmoothingEnabled = false;
+    rc2.save();
+    rc2.translate(rb.width / 2, rb.height / 2);
+    rc2.rotate(shipTilt);
+    rc2.drawImage(roverBuf, -baseW / 2, -baseH / 2);
+    rc2.restore();
+    blitBuf = rb;
+    padX = (rb.width - baseW) / 2; // pure margins: the ship's own pixels do not move
+    padY = (rb.height - baseH) / 2;
+  }
   // landing squash: on touchdown buggy.sq goes negative, compressing the sprite
   // (wider + shorter) and easing back to 0 — the base stays planted via the anchor
   const sq = buggy.sq;
   const sx2 = (1 - sq * 0.5) * ZV,
     sy2 = (1 + sq) * ZV;
-  const w2 = roverBuf.width * sx2,
-    h2 = roverBuf.height * sy2;
-  const destX = Math.round(sgx - (roverBuf.width * sx2) / 2);
-  const destY = Math.round(groundSY - ROVER_ANCHOR * sy2);
+  const w2 = blitBuf.width * sx2,
+    h2 = blitBuf.height * sy2;
+  // anchor from the ORIGINAL sprite dims; the pads are margins scaled the same way, so the hull
+  // holds an identical screen position whether the tilt buffer is in use or not
+  const destX = Math.round(sgx - (baseW * sx2) / 2 - padX * sx2);
+  const destY = Math.round(groundSY - ROVER_ANCHOR * sy2 - padY * sy2);
   // occlude against the ground footprint (gzr); over a liquid occlude against the surface and
   // hard-clip at it so the submerged part is hidden — the bobbing sea line over water, the lava
   // surface line (gzr) when sunk into lava (proto 4337-4344)
@@ -1602,7 +1630,7 @@ function renderMorph() {
     : buggy.lavaSink > 0.5
       ? Math.round(projY(buggy.y, gzr))
       : undefined;
-  depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), relY, occRef, clipY);
+  depthClipDraw(blitBuf, destX, destY, Math.round(w2), Math.round(h2), relY, occRef, clipY);
 }
 
 // ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
