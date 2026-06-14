@@ -82,11 +82,12 @@ export class VesselScene extends Scene {
     this._elapsed = 0; // system clock (s) driving orbits
     this._controls = null;
     this._dpr = 1;
-    // ── live debug tuners (standard adjustments) ──
-    this._sizeMul = 1; // planetoid (planet/moon/station) draw-size multiplier
-    this._starMul = 1; // star draw-size multiplier (separate from planetoids)
-    this._orbitMul = 1; // planet-band gap spread multiplier (bands grow apart)
-    this._moonMul = 1; // moon orbit-distance multiplier (independent of planet bands)
+    // ── live debug tuners (standard adjustments) — defaults are Mac's
+    // dialed-in standard values; the sliders still adjust from here. ──
+    this._sizeMul = 4.0; // planetoid (planet/moon/station) draw-size multiplier
+    this._starMul = 0.75; // star draw-size multiplier (separate from planetoids)
+    this._orbitMul = 3.0; // planet-band gap spread multiplier (bands grow apart)
+    this._moonMul = 1.6; // moon orbit-distance multiplier (independent of planet bands)
     this._seedOverride = null; // debug system switcher (null = use location seed)
   }
 
