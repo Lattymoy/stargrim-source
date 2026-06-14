@@ -155,16 +155,21 @@ export class VesselScene extends Scene {
 
   // Rebuild after a debug tuner change (seed switch / orbit-band), re-park in
   // star orbit, reframe the camera. Size tuner needs no rebuild (read live).
-  _rebuild() {
+  _rebuild({ refit = true } = {}) {
     this._buildSystem();
     this._objs = computeOrbits(this._sys, this._elapsed);
-    const fit = this._fitZoom();
     if (this._cam) {
       this._cam.x = this._sys.center.x;
       this._cam.y = this._sys.center.y;
-      this._cam.fit = fit;
-      this._cam.zoom = fit;
-      this._cam.zoomTarget = fit;
+      if (refit) {
+        // refit only on a system switch — framing a new layout. The orbit tuner
+        // must NOT refit, or the auto-fit zooms out to exactly cancel the wider
+        // bands and the change looks like nothing happened.
+        const fit = this._fitZoom();
+        this._cam.fit = fit;
+        this._cam.zoom = fit;
+        this._cam.zoomTarget = fit;
+      }
     }
     this._transit = startOrbit(
       this._sys.center.id,
@@ -612,7 +617,7 @@ export class VesselScene extends Scene {
       stop(e);
       this._orbitMul = parseFloat(orbitIn.value);
       orbitV.textContent = this._orbitMul.toFixed(2);
-      this._rebuild(); // orbit band needs a rebuild (positions/rings/fit)
+      this._rebuild({ refit: false }); // orbit band: rebuild but keep zoom so the change shows
     });
 
     document.body.appendChild(wrap);
