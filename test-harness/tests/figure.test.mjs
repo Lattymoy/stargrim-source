@@ -181,5 +181,76 @@ ok(
   ok('walk: produces valid faces', walk.length > 50 && walk.every((f) => f.p.length === 4));
 }
 
+// ── every pose layer renders structurally sound geometry across a few phases:
+// valid quads, finite coordinates, a sane face count, and feet that stay on the
+// floor (the boot sole sits at ~0; -0.05 covers its thickness). Guards the whole
+// pose vocabulary -- solo states + interaction-only poses -- from regression. ──
+{
+  const POSES = [
+    'run',
+    'frantic',
+    'struggle',
+    'fixing',
+    'cooking',
+    'sit',
+    'lay',
+    'shoot',
+    'pistol',
+    'kneel',
+    'beg',
+    'knockdown',
+    'dead',
+    'tinker',
+    'smoosh',
+    'guard',
+    'punch',
+    'hit',
+    'dragging',
+    'dragged',
+    'handshake',
+    'talk',
+    'argue',
+    'hug',
+  ];
+  let valid = true,
+    finite = true,
+    grounded = true,
+    sane = true;
+  for (const pose of POSES) {
+    const moving = pose === 'run' || pose === 'frantic';
+    for (const t of [0, 0.4, 1.1, 2.3]) {
+      const f = buildFigure(P, { [pose]: 1, t, phase: t * 3, mov: moving ? 1 : 0 });
+      if (f.length < 40) sane = false;
+      if (!f.every((q) => Array.isArray(q.p) && q.p.length === 4)) valid = false;
+      for (const q of f)
+        for (const pt of q.p) {
+          if (!pt.every(Number.isFinite)) finite = false;
+          if (pt[2] < -0.05) grounded = false;
+        }
+    }
+  }
+  ok('every pose renders valid quads', valid);
+  ok('every pose has finite coordinates', finite);
+  ok('every pose keeps a sane face count', sane);
+  ok('every pose keeps feet on the floor (no clipping through)', grounded);
+}
+
+// ── the execution scene pieces compose cleanly (kneel+beg victim, pistol+recoil
+// shooter, dragged+struggle captive). ──
+{
+  const victim = buildFigure(P, { kneel: 1, beg: 1, t: 0.5 });
+  ok(
+    'kneel+beg composes (the begging victim)',
+    victim.length > 50 && victim.every((q) => q.p.length === 4),
+  );
+  const shooter = buildFigure(P, { pistol: 1, recoil: 1, t: 0.5 });
+  ok('pistol draws a gun (adds geometry over idle)', shooter.length > faces.length);
+  const captive = buildFigure(P, { dragged: 1, struggle: 0.85, t: 0.5 });
+  ok(
+    'dragged+struggle composes (the thrashing captive)',
+    captive.every((q) => q.p.length === 4),
+  );
+}
+
 console.log(`figure: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
