@@ -157,9 +157,12 @@
         <div class="tabs" id="ctx"></div>
       </div>
       <div class="panel">
+        <h2>View scale (visor + popup)</h2>
+        <div class="tabs" id="popScale"></div>
+      </div>
+      <div class="panel">
         <h2>Destination popup</h2>
         <div class="tabs" id="popToggle"></div>
-        <div class="tabs" id="popScale"></div>
       </div>
       <div class="panel">
         <h2>Geometry — <span id="modeName">desktop</span></h2>
@@ -176,6 +179,7 @@
       import {
         renderCockpitHud,
         renderDestinationPopup,
+        renderVisorHud,
         DEFAULT_CFG,
         LAYOUT,
         PALETTE,
@@ -190,6 +194,12 @@
         galaxy: { name: 'SIRIUS', distance: '8.6 ly' },
         universe: { name: 'ANDROMEDA', distance: '2.5 Mly' },
       };
+      // Current occupied location per scale (faction + sector are stubs).
+      const LOCATIONS = {
+        system: { type: 'SYSTEM', name: 'SOL', sub: 'TERRAN DOMINION' },
+        galaxy: { type: 'GALAXY', name: 'MILKY WAY', sub: null },
+        universe: { type: 'SECTOR', name: 'VEIL SECTOR', sub: null },
+      };
 
       const SLIDERS = [
         { k: 'barH', min: 24, max: 110, step: 1, fixed: 0 },
@@ -203,6 +213,7 @@
         { k: 'glow', min: 0, max: 1.6, step: 0.1, fixed: 1 },
         { k: 'popupH', min: 12, max: 56, step: 1, fixed: 0 },
         { k: 'popupWidthFrac', min: 0.2, max: 0.9, step: 0.01, fixed: 2 },
+        { k: 'visorTop', min: 4, max: 60, step: 1, fixed: 0 },
       ];
 
       function drawScene(ctx, W, H) {
@@ -270,6 +281,7 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.imageSmoothingEnabled = false;
         drawScene(ctx, W, H);
+        renderVisorHud(ctx, W, H, cfg[mode], LOCATIONS[popup.scale] || LOCATIONS.system);
         const sc = SCALES[popup.scale] || SCALES.system;
         renderDestinationPopup(ctx, W, H, cfg[mode], {
           progress: popup.progress,
