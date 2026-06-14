@@ -28,7 +28,23 @@ import {
   ROVER,
 } from '../morph/rover.js';
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
-import { ENEMY_R } from './combatCore.js';
+import {
+  GREATSWORD_COMBO,
+  comboReach,
+  comboAnim,
+  strikesInWindow,
+  inStrikeCone,
+  applyHit,
+  holdsString,
+  turnToward,
+  stepInAdvance,
+  hitstopFor,
+  addSmash,
+  ENEMY_R,
+  STOP_SPEED,
+  MELEE_HIT_FLASH,
+  SMASH_PER_KILL,
+} from './combatCore.js';
 
 // biome -> active terrain feature (the surface-view PLANETS mapping)
 const BIOME_FEATURE = {
@@ -555,6 +571,16 @@ const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fi
 const enemies = []; // the live wave { x,y,vx,vy,z,vz,heading,walkPh,hp,hitT,dead,deadT,kind,... }
 const ENEMY_HP = 60; // proto 488
 let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
+// ── player STOP-TO-ATTACK state: the greatsword combo string runs only while stopped with an
+//    enemy in reach (the heavy-bolt weapon + the coup-de-grace land in the next sub-slices). ──
+const PLAYER_COMBO = GREATSWORD_COMBO; // the live combo string (the heavy-bolt swap arrives with that weapon)
+let playerAtk = null; // { seq, t } fed to the player's buildWalker while a combo swings
+let comboActive = false; // true while a held-position combo is running
+let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
+  comboPrevT = 0, // last frame's comboT (to detect strike-instant crossings)
+  comboGraceT = 0; // brief grace so the string holds through a target gap instead of hard-resetting
+let combatFace = 0; // the aim angle at the nearest enemy (the combo + step-in face this)
+let smashMeter = 0; // 0..1, charged by kills (spent on the coup, which arrives later)
 // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
 const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
 const SUN = {
@@ -1593,6 +1619,7 @@ function renderMorph() {
             air: buggy.airAnim,
             fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
             run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
+            ...(playerAtk ? { atk: playerAtk } : {}),
           })
         : roverFaces;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
@@ -2596,6 +2623,11 @@ function updateMorph(dt, joy) {
     for (const e of enemies) {
       if (e.hitT > 0) e.hitT -= dt;
       if (e.hitCd > 0) e.hitCd -= dt;
+      if (e.dead) {
+        e.deadT += dt;
+        e.fadeT = (e.fadeT || 0) + dt; // corpse fades out (launched-corpse pinball lands with the launch sub-slice)
+        continue;
+      }
       const dx = buggy.x - e.x,
         dy = buggy.y - e.y;
       const d = Math.hypot(dx, dy) || 1e-4;
@@ -2690,6 +2722,105 @@ function updateMorph(dt, joy) {
       else e.heading = Math.atan2(dy, dx); // face the player when still
       e.walkPh += (Math.max(sp, e.z > 0 ? 30 : 0) / 30) * dt * 9;
     }
+    // ── STOP-TO-ATTACK: the player attacks only while STOPPED with an enemy in reach; the
+    //    committed combo string runs off comboT (reset the instant you move). The string holds
+    //    through a brief target gap (GRACE) so the finisher fires. (proto 3060-3280; the launch +
+    //    pinball, the heavy-bolt gun, the coup-de-grace, and the hit FX land in the following
+    //    sub-slices — so every fired step here is a greatsword blade strike) ──
+    const pSpeed = Math.hypot(buggy.vx, buggy.vy);
+    const commanding = joy.x !== 0 || joy.y !== 0;
+    const stopped = pSpeed < STOP_SPEED && !commanding;
+    let nearestE = null,
+      nearD = 1e9;
+    for (const e of enemies) {
+      if (e.dead || e.launched > 0) continue;
+      const dd = (e.x - buggy.x) ** 2 + (e.y - buggy.y) ** 2;
+      if (dd < nearD) {
+        nearD = dd;
+        nearestE = e;
+      }
+    }
+    const reachMax = comboReach(PLAYER_COMBO);
+    const inReach = nearestE && Math.sqrt(nearD) < reachMax;
+    const holdString = holdsString({
+      stopped,
+      blocked: false, // the coup-de-grace blocks the string; the coup is a later sub-slice
+      inReach: !!inReach,
+      active: comboActive,
+      graceT: comboGraceT,
+      grace: PLAYER_COMBO.grace,
+    });
+    if (holdString) {
+      if (!comboActive) {
+        comboActive = true;
+        comboT = 0;
+        comboPrevT = 0;
+        comboGraceT = 0;
+      }
+      comboGraceT = inReach ? 0 : comboGraceT + dt;
+      comboPrevT = comboT;
+      comboT += dt;
+      const animNow = comboAnim(PLAYER_COMBO, comboT);
+      if (nearestE) {
+        // aim the string at the nearest enemy; turn the body that way
+        combatFace = Math.atan2(nearestE.y - buggy.y, nearestE.x - buggy.x);
+        buggy.heading = turnToward(buggy.heading, combatFace, 12, dt); // greatsword body turn (heavybolt's faster aim arrives with the gun)
+        // STEP-IN: a real stride toward the target through the wind-up (a position nudge, not
+        // velocity, so the stop check stays true; the arena wall clamp still contains it)
+        const w = animNow.step;
+        if (!animNow.idle) {
+          const adv = stepInAdvance(w, animNow.at, Math.sqrt(nearD), dt);
+          if (adv > 0) {
+            buggy.x += Math.cos(combatFace) * adv;
+            buggy.y += Math.sin(combatFace) * adv;
+          }
+        }
+      }
+      // resolve strikes whose contact instant crossed this frame (the instants sit on the
+      // animation impact frames). every fired step is a blade strike (greatsword only here).
+      const fired = strikesInWindow(PLAYER_COMBO, comboPrevT, comboT);
+      for (const w of fired) {
+        let hitAny = false;
+        for (const e of enemies) {
+          if (e.dead || e.launched > 0) continue;
+          const ex = e.x - buggy.x,
+            ey = e.y - buggy.y;
+          if (!inStrikeCone(ex, ey, w.range, combatFace, w.arc)) continue;
+          hitAny = true;
+          const dd = Math.hypot(ex, ey) || 1;
+          const nx = ex / dd,
+            ny = ey / dd;
+          applyHit(e, w, nx, ny, MELEE_HIT_FLASH);
+          if (e.hp <= 0 && !e.dead) {
+            e.dead = true;
+            e.deadT = 0;
+            smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+          }
+        }
+        if (hitAny) {
+          // CONTACT FEEL: every hit stops the world (the blade BITES, scaled per beat) and kicks
+          // the camera ALONG the cut
+          hitstopT = hitstopFor(w);
+          const kick = w.heavy ? 5 : 2.2;
+          camKickX += Math.cos(combatFace) * kick;
+          camKickY += Math.sin(combatFace) * kick * 0.6;
+          camShakeAmp = Math.min(4, camShakeAmp + (w.heavy ? 1.6 : 0.4));
+        }
+      }
+    } else {
+      comboActive = false;
+      comboT = 0;
+      comboPrevT = 0;
+      comboGraceT = 0;
+    }
+    // expose the swing for the player's render (drives buildWalker's atk); the rest beat reports
+    // idle, so the bot settles back into carry
+    playerAtk = comboActive
+      ? (() => {
+          const a = comboAnim(PLAYER_COMBO, comboT);
+          return a.idle ? null : { seq: a.seq, t: a.at };
+        })()
+      : null;
   }
   // ── camera frame: per-form zoom + the combat tilt / push-in / relief-squeeze (eased on
   //    combatCamW, no cut — they release the instant the arena lifts), plus the footstep/seal
@@ -2959,6 +3090,12 @@ function resetMorphState() {
   arena = null;
   enemies.length = 0;
   arenaPlayerHP = 100;
+  playerAtk = null;
+  comboActive = false;
+  comboT = 0;
+  comboPrevT = 0;
+  comboGraceT = 0;
+  smashMeter = 0;
   zoneRt.states.clear();
   zoneRt.active = null;
   hitstopT = 0;
