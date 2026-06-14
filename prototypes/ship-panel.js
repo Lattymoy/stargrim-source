@@ -14,6 +14,7 @@
 import { PALETTE } from './cockpit-hud.js';
 import { MODULES, occupancy, hasCell, GRID_COLS, GRID_ROWS } from './vessel.js';
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
+import { drawRoomInterior } from './ship-rooms.js';
 
 // per-lane amber intensity (same hue, different presence)
 const TIER = { systems: 1, support: 0.74, structural: 0.46 };
@@ -56,8 +57,8 @@ function bracket(ctx, x, y, len, sx, sy, color, lw) {
   ctx.stroke();
 }
 
-// One module as an amber schematic room. Lifts render as a rung shaft.
-function drawModule(ctx, m, cx, cy, cs, glow, labelScale) {
+// One module: the room shell + its detailed interior + a corner name tag.
+function drawModule(ctx, m, cx, cy, cs, glow, t) {
   const def = MODULES[m.type];
   const tier = TIER[def.lane] != null ? TIER[def.lane] : 0.7;
   const x = cx(m.col),
@@ -84,33 +85,20 @@ function drawModule(ctx, m, cx, cy, cs, glow, labelScale) {
     return;
   }
 
-  // interior — a faint warm wash so rooms sit above the panel ground
+  // interior wash so the room sits above the panel ground
   const ig = ctx.createLinearGradient(0, y, 0, y + h);
-  ig.addColorStop(0, 'rgba(247,179,77,' + (0.07 * tier).toFixed(3) + ')');
-  ig.addColorStop(1, 'rgba(247,179,77,0.02)');
+  ig.addColorStop(0, 'rgba(247,179,77,' + (0.06 * tier).toFixed(3) + ')');
+  ig.addColorStop(1, 'rgba(247,179,77,0.015)');
   ctx.fillStyle = ig;
   ctx.fillRect(x, y, w, h);
 
-  // internal cell grid (very faint)
-  ctx.strokeStyle = amber(0.1 * tier);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let c = 1; c < m.w; c++) {
-    ctx.moveTo(x + c * cs, y + 3);
-    ctx.lineTo(x + c * cs, y + h - 3);
-  }
-  for (let r = 1; r < m.h; r++) {
-    ctx.moveTo(x + 3, y + r * cs);
-    ctx.lineTo(x + w - 3, y + r * cs);
-  }
-  ctx.stroke();
+  // detailed equipment + a tinkering crew member
+  drawRoomInterior(ctx, m.type, x, y, w, h, t);
 
-  // room border
+  // room border + lit top accent
   ctx.strokeStyle = amber(0.34 + 0.28 * tier);
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-
-  // lit top accent (per-room glow line, scaled by tier)
   if (glow > 0) {
     ctx.strokeStyle = amber(0.28 * tier * glow);
     ctx.lineWidth = 3;
@@ -126,15 +114,16 @@ function drawModule(ctx, m, cx, cy, cs, glow, labelScale) {
   ctx.lineTo(x + w - 1, y + 1);
   ctx.stroke();
 
-  // label (pixel font) at the ship-wide uniform scale, if it fits the room
-  if (m.w >= 2) {
-    const lw = measureText(def.name, { scale: labelScale, tracking: 1 }).w;
-    if (lw <= w - 6) {
-      const lcap = GLYPH_H * labelScale;
-      drawText(ctx, def.name, Math.round(x + w / 2), Math.round(y + h / 2 - lcap / 2), {
-        scale: labelScale,
-        color: tier >= 1 ? PALETTE.labelActive : PALETTE.label,
-        align: 'center',
+  // small corner name tag (over a dark backing so it stays legible)
+  if (m.w >= 2 || m.h >= 2) {
+    const tw = measureText(def.name, { scale: 1, tracking: 1 }).w;
+    if (tw + 5 <= w - 6) {
+      ctx.fillStyle = 'rgba(10,7,3,0.74)';
+      ctx.fillRect(x + 3, y + 4, tw + 5, GLYPH_H + 4);
+      drawText(ctx, def.name, x + 5, y + 6, {
+        scale: 1,
+        color: amberB(0.85),
+        align: 'left',
         baseline: 'top',
         tracking: 1,
       });
@@ -205,6 +194,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const ls = cfg.labelScale || 1;
   const aw = Math.max(1, cfg.accentW || 1.5);
   const view = opts.view || (opts.view = { x: 0, y: 0 });
+  const t = opts.t || 0;
 
   // full-screen panel geometry
   const barEdge = Math.round(H - cfg.barH);
@@ -247,19 +237,6 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const baseY = cvY0 + (cvH - gridPxH) / 2 + view.y; // cell 0 y
   const cx = (c) => baseX + c * cs;
   const cy = (r) => baseY + r * cs;
-
-  // one label scale for the whole ship: the largest that fits every room
-  let labelScale = 1;
-  for (const sc of [2, 1]) {
-    const fits = ship.every((m) => {
-      if (m.w < 2 || m.type === 'lift' || MODULES[m.type].lane === 'structural') return true;
-      return measureText(MODULES[m.type].name, { scale: sc, tracking: 1 }).w <= m.w * cs - 6;
-    });
-    if (fits) {
-      labelScale = sc;
-      break;
-    }
-  }
 
   ctx.save();
 
@@ -344,7 +321,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   ctx.stroke();
 
   const occ = occupancy(ship);
-  for (const m of ship) drawModule(ctx, m, cx, cy, cs, glow, labelScale);
+  for (const m of ship) drawModule(ctx, m, cx, cy, cs, glow, t);
   drawHull(ctx, ship, occ, cx, cy, glow);
 
   // edge fades hint that the ship pans beyond the viewport

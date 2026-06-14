@@ -174,9 +174,9 @@ ship surfaces through the **cockpit HUD's SHIP bay** (`LAYOUT.right`) as an
 **expandable menu** that grows up out of the bar's top edge into a luminous amber
 console panel — the same theme as the HUD (shared `PALETTE` from
 `prototypes/cockpit-hud.js`: warm `#1c1409`→`#0c0904` material, `#ffc463` lit edge,
-`#f7b34d`/`#ffd584` amber, bracket corners, glow). Inside, the ship renders as an
-**amber schematic** — module rooms + a glowing hull outline, **no engine/exhaust**,
-amber-monochrome with intensity tiers (systems brightest, support mid, structural
+`#f7b34d`/`#ffd584` amber, bracket corners, glow). Inside, the ship renders as an **amber schematic** — module rooms + a glowing
+hull outline, **no engine/exhaust**, 
+Each room also carries a **detailed side-view interior** (`prototypes/ship-rooms.js`): distinctive equipment per type — a pulsing reactor core, an engine turbine, a captain's console + viewport, bunks, a cannon + shells, a sweeping radar scope, a galley range with steam, a med bed with a vitals trace, cargo crates, a morph cradle — and a little amber **crew figure tinkering** at the station, everything animated off a shared clock so the ship reads as manned and alive. amber-monochrome with intensity tiers (systems brightest, support mid, structural
 dim) instead of the editor's per-type colours. Pure renderer in
 `prototypes/ship-panel.js` (`renderShipPanel`), reusing the [[Vessel Management]]
 model (`prototypes/vessel.js`) + the pixel font; demoed in `prototypes/ship-panel.html`.
