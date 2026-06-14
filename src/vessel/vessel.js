@@ -777,6 +777,23 @@ export function renderVesselInto(target, cam, tSec, burnT) {
   };
   const CX = cam.cx != null ? cam.cx : BW / 2,
     CYs = cam.cy != null ? cam.cy : BH * 0.52;
+  // Keep the ship visually centered on (CX, CYs) at ANY heading: rotating a long
+  // hull about the model origin makes its projected mass swing off to one side
+  // (reads as the ship sliding left/right when you turn the camera). Compute the
+  // model's projected centroid and offset by it so the ship pivots in place.
+  let cenX = 0,
+    cenY = 0,
+    cenN = 0;
+  for (const f of faces) {
+    for (const p of f.p) {
+      const R = rot(p[0], p[1], p[2]);
+      cenX += R[0] * cam.scale;
+      cenY += (R[1] * ct - R[2] * stilt) * cam.scale;
+      cenN++;
+    }
+  }
+  const offX = cenN ? cenX / cenN : 0,
+    offY = cenN ? cenY / cenN : 0;
   const draw = [];
   for (const f of faces) {
     const N = rot(f.n[0], f.n[1], f.n[2]);
@@ -793,7 +810,7 @@ export function renderVesselInto(target, cam, tSec, burnT) {
       const d = R[1] * ct + R[2] * stilt;
       dep += d;
       pd.push(d);
-      scr.push([CX + R[0] * cam.scale, CYs + (R[1] * ct - R[2] * stilt) * cam.scale]);
+      scr.push([CX + R[0] * cam.scale - offX, CYs + (R[1] * ct - R[2] * stilt) * cam.scale - offY]);
     }
     draw.push({ dep: dep / f.p.length, rgb: cA, scr, pd, mv: f.p, emit: f.emit });
   }
