@@ -20,6 +20,8 @@ import {
   buildRover,
   buildWalker,
   walkerPose,
+  buildShip,
+  shipPose,
   renderRoverSprite,
   renderRoverShadow,
   roverRotate,
@@ -1195,8 +1197,14 @@ const buggy = {
   airAnim: 0, // eased airborne weight for the bot's jump pose
   rollBoost: false, // bot -> vehicle dive: hit the ground rolling (kinetic morph)
   boostHeat: 0, // sole/gauntlet afterglow: 1 while firing, decays after cutoff
-  morphS: 0, // eased ship-axis morph (0 ground forms .. 1 ship) — the ship form lands next
+  morphS: 0, // eased ship-axis morph (0 ground forms .. 1 ship)
   bankS: 0, // smoothed banking roll (ship turns); 0 for rover/walker
+  formS: 0, // ship axis target (0 ground forms, 1 ship)
+  morphRoute: null, // bot <-> ship routes THROUGH the buggy (no part teleports); queued form
+  flightFloor: null, // ship flight: eased terrain floor the hover altitude rides above
+  hoverZ: 0, // ship flight: eased hover altitude above the floor
+  climbS: 0, // ship flight: eased climb rate (feeds the nose-trim pitch)
+  gearS: 1, // landing gear 0 up .. 1 down (eases by taxi speed)
 };
 // ── driving constants. ACCEL/MAX/FRIC are now per-form (set in updateMorph: the walker drives
 //    ARCADE — sharp in, quick stop, low top speed); the slope/camera/air constants are shared. ──
@@ -1414,23 +1422,33 @@ function renderMorph() {
   gctx.globalAlpha = 1;
   const sgx = projX(buggy.x);
   const relY = buggy.y - cam.y;
-  // ── morph render: the walker is a parametric model that renders its whole staged
-  //    transformation from morph 0.03 on (proto 3803-3823); at rest as the rover liveFaces IS
-  //    roverFaces, so the rover path stays byte-identical. The ship build lands with slice 2. ──
+  // ── morph render: render priority MIRRORS the editor — ship axis > bot axis > rover. Each
+  //    parametric model renders its whole staged transformation from 0.03 on; at rest as the
+  //    rover liveFaces IS roverFaces, so the rover path stays byte-identical. (proto 3791-3823) ──
   const spdR = Math.hypot(buggy.vx, buggy.vy);
-  const isWalker = buggy.morph > 0.5;
+  const isWalker = buggy.morph > 0.5 && buggy.morphS <= 0.5;
+  const isShip = buggy.morphS > 0.5;
+  const shipP = {
+    s: buggy.morphS,
+    t: nowT / 1000,
+    gear: buggy.gearS,
+    thrust: Math.min(1, spdR / 70), // mirror the editor's bench
+    bank: buggy.bankS, // elevons deflect with the banking roll
+  };
   const liveFaces =
-    buggy.morph > 0.03
-      ? buildWalker(RC, {
-          phase: buggy.walkPh,
-          mov: Math.min(1, spdR / 30),
-          m: buggy.morph,
-          t: nowT / 1000,
-          air: buggy.airAnim,
-          fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
-          run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
-        })
-      : roverFaces;
+    buggy.morphS > 0.03
+      ? buildShip(RC, shipP)
+      : buggy.morph > 0.03
+        ? buildWalker(RC, {
+            phase: buggy.walkPh,
+            mov: Math.min(1, spdR / 30),
+            m: buggy.morph,
+            t: nowT / 1000,
+            air: buggy.airAnim,
+            fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
+            run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
+          })
+        : roverFaces;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
   // grounded rover's shadow sits right under it and an airborne rover's stays on the ground
   let gzr = roverGroundH(buggy.x, buggy.y);
@@ -1460,7 +1478,9 @@ function renderMorph() {
   const postureK = (1 - 0.6 * buggy.morph) * (1 - 0.8 * buggy.morphS);
   const morphPitch =
     Math.sin(buggy.morph * Math.PI) * (buggy.form === 1 ? -0.11 : 0.15) * Math.min(1, spdR / 30);
-  const shipPitch = 0; // ship nose-trim lands with the ship form
+  const shipPitch = isShip
+    ? -0.05 * shipP.thrust + Math.max(-0.1, Math.min(0.14, buggy.climbS))
+    : 0;
   const shipRoll = buggy.bankS;
   // ── planar cast shadow ──
   const sbw = shadowBuf.width,
@@ -1644,14 +1664,56 @@ function updateMorph(dt, joy) {
     }
   }
   buggy.airAnim += ((buggy.air ? 1 : 0) - buggy.airAnim) * Math.min(1, dt * 9);
+  // ── ship axis: eases like the bot axis (same beat, sparks, crossover burst), with a fold-OFF
+  //    at altitude handing the machine to gravity, and the through-buggy routing (bot<->ship fold
+  //    down to the buggy first, then the queued unfold fires) (proto 2129-2165) ──
+  {
+    const prevS = buggy.morphS;
+    const dS = buggy.formS - buggy.morphS;
+    if (dS !== 0) {
+      const stepS = dt / 0.95;
+      buggy.morphS += Math.abs(dS) < stepS ? dS : Math.sign(dS) * stepS;
+      if (Math.random() < 0.55)
+        dust.push({
+          x: buggy.x + (Math.random() - 0.5) * 12,
+          y: buggy.y + (Math.random() - 0.5) * 8,
+          z: 2 + Math.random() * 9 + Math.max(0, buggy.z - elevAt(buggy.x, buggy.y)),
+          vx: (Math.random() - 0.5) * 30,
+          vy: (Math.random() - 0.5) * 20,
+          vz: 4 + Math.random() * 10,
+          life: 0.25 + Math.random() * 0.3,
+          age: 0,
+          r: 1,
+          col: [255, 226, 150],
+          ember: true,
+          glint: true,
+          seed: Math.random() * 6.28,
+        });
+      if ((prevS - 0.5) * (buggy.morphS - 0.5) <= 0 && prevS !== buggy.morphS) {
+        buggy.sq = -0.3;
+        camBobV += 9;
+        // folding OFF the ship at altitude: gravity takes the machine from here
+        if (buggy.morphS < 0.5 && buggy.z - elevAt(buggy.x, buggy.y) > 1.5 && !buggy.air) {
+          buggy.air = true;
+          buggy.vz = Math.max(buggy.vz, 0);
+        }
+      }
+    }
+    // through-the-buggy routing: when BOTH axes are folded, the queued form fires
+    if (buggy.morphRoute != null && buggy.morph < 0.005 && buggy.morphS < 0.005) {
+      if (buggy.morphRoute === 2) buggy.formS = 1;
+      buggy.morphRoute = null;
+    }
+  }
   // form flags + per-form driving (proto 2166-2172). The walker drives ARCADE: sharp accel in,
-  // quick stop out, low top speed — the gait carries the sense of mass. (Ship branch lands w/ slice 2.)
-  const walker = buggy.morph > 0.5;
-  const ACCEL = walker ? 460 : 280,
-    MAX = walker ? 54 : 150,
-    FRIC = walker ? 7.0 : 2.6;
-  // per-form zoom: a lens push-in for the walker (1.45) vs the buggy (1.25), eased (proto 2502-2509)
-  const zTgtV = walker ? 1.45 : 1.25;
+  // quick stop out, low top speed. The ship FLIES once its axis locks (morphS > 0.5).
+  const walker = buggy.morph > 0.5 && buggy.morphS <= 0.5;
+  const shipLock = buggy.morphS > 0.5;
+  const ACCEL = shipLock ? 430 : walker ? 460 : 280,
+    MAX = shipLock ? 235 : walker ? 54 : 150,
+    FRIC = shipLock ? 1.4 : walker ? 7.0 : 2.6;
+  // per-form zoom: ship 1.0 / walker 1.45 / buggy 1.25, eased (a lens move, proto 2502-2509)
+  const zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25;
   ZV += (zTgtV - ZV) * Math.min(1, dt * 2.5);
   // liquid contact: lava (grounded only) + deep water drag the rover and cut its grip
   //    (proto 2175-2201). lavaUnder samples the molten field + river-lava at the rover;
@@ -1663,8 +1725,9 @@ function updateMorph(dt, joy) {
     if (_riverLava > lavaUnder) lavaUnder = _riverLava;
   }
   const inLava = lavaUnder > 0.25;
-  const lavaContact = inLava && !buggy.air;
-  const waterContact = tempAmt > 0 && !buggy.air && roverGroundH(buggy.x, buggy.y) < WATER_LVL;
+  const lavaContact = inLava && !buggy.air && !shipLock;
+  const waterContact =
+    tempAmt > 0 && !buggy.air && !shipLock && roverGroundH(buggy.x, buggy.y) < WATER_LVL;
   const trac = lavaContact ? 0.42 : waterContact ? 0.58 : 1; // reduced movement in lava/water
   // input acceleration (× traction: full on solid ground, reduced in liquid)
   buggy.vx += jx * ACCEL * trac * dt;
@@ -1700,7 +1763,7 @@ function updateMorph(dt, joy) {
     let dh = want - buggy.heading;
     while (dh > Math.PI) dh -= 2 * Math.PI;
     while (dh < -Math.PI) dh += 2 * Math.PI;
-    const TURN = walker ? 18 : 9; // the walker turns sharper than the buggy (proto 2226)
+    const TURN = shipLock ? 6 : walker ? 18 : 9; // ship widest, walker sharpest (proto 2226)
     buggy.heading += dh * Math.min(1, dt * TURN);
   } else if (speed > 8) {
     buggy.heading = Math.atan2(buggy.vy, buggy.vx);
@@ -1724,7 +1787,7 @@ function updateMorph(dt, joy) {
   let slopeA = (meanFront - meanRear) / 16;
   if (slopeA > 0.55) slopeA = 0.55;
   else if (slopeA < -0.55) slopeA = -0.55;
-  if (!buggy.air) {
+  if (!buggy.air && !shipLock) {
     const slopeAcc = -GSLOPE * slopeA;
     buggy.vx += chh * slopeAcc * dt;
     buggy.vy += shh * slopeAcc * dt;
@@ -1787,8 +1850,29 @@ function updateMorph(dt, joy) {
     else if (climb < -140) climb = -140;
     buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8); // vertical momentum lags the ground
     if (buggy.vz > 44) buggy.vz = 44;
-    buggy.z = gz - buggy.lavaSink; // grounded rest, sunk into lava when in contact
-    if (iceAmt === 0 && !walker) {
+    if (shipLock) {
+      // ── FLIGHT (proto 2330-2350): hover above terrain/water, climbing with speed, with an
+      //    idle bob. The flight floor GLIDES — rising quickly toward approaching high ground,
+      //    sinking slowly past it — so the ship doesn't ride every crater bowl below. ──
+      const rawFloor = tempAmt > 0 ? Math.max(gz, WATER_LVL) : gz;
+      if (buggy.flightFloor == null) buggy.flightFloor = rawFloor;
+      buggy.flightFloor +=
+        (rawFloor - buggy.flightFloor) *
+        Math.min(1, dt * (rawFloor > buggy.flightFloor ? 2.6 : 0.8));
+      const floorZ = buggy.flightFloor;
+      const hovTgt = 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
+      buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
+      const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
+      const zTgt = floorZ + buggy.hoverZ + hovBob;
+      buggy.climbS = buggy.climbS + ((zTgt - buggy.z) * 0.045 - buggy.climbS) * Math.min(1, dt * 4);
+      buggy.z += (zTgt - buggy.z) * Math.min(1, dt * 3.2);
+      buggy.vz = 0;
+    } else {
+      buggy.hoverZ = 0;
+      buggy.flightFloor = null; // next takeoff starts from fresh ground
+      buggy.z = gz - buggy.lavaSink; // grounded rest, sunk into lava when in contact
+    }
+    if (iceAmt === 0 && !walker && !shipLock) {
       // crest: carried upward momentum outruns the ground falling away
       if (buggy.vz > 16 && buggy.vz > climb + 12) buggy.air = true;
       // or a steep drop-off at speed: fly off the lip and let gravity arc it in
@@ -1799,6 +1883,43 @@ function updateMorph(dt, joy) {
     }
   }
   buggy.prevGz = gz;
+  // ── ship exhaust: hard thrust streams embers aft from the nozzles (proto 2382-2403) ──
+  if (shipLock && speed > 30 && Math.random() < Math.min(1, speed / 140)) {
+    const ni = (Math.random() * 3) | 0;
+    const nz = shipPose.nozzles[ni] || [-16, 0, 3];
+    const er = roverRotate({ heading: buggy.heading, pitch: 0, roll: 0 }, nz[0], nz[1], 0);
+    dust.push({
+      x: buggy.x + er[0],
+      y: buggy.y + er[1],
+      z: Math.max(0.5, buggy.z - gz + nz[2] - 0.5),
+      vx: -buggy.vx * 0.3 + (Math.random() - 0.5) * 10,
+      vy: -buggy.vy * 0.3 + (Math.random() - 0.5) * 8,
+      vz: (Math.random() - 0.5) * 4,
+      life: 0.25 + Math.random() * 0.25,
+      age: 0,
+      r: 1,
+      col: [255, 150, 70],
+      ember: true,
+      glint: false,
+      seed: Math.random() * 6.28,
+    });
+    if (dust.length > 170) dust.splice(0, dust.length - 170);
+  }
+  // ── ship trims: gear deploys below taxi speed; banking leans into the turn (proto 2405-2434).
+  //    Bank keys on the stick's DIRECTION relative to heading (the sine of the stick-vs-heading
+  //    angle: 0..1 regardless of drag distance), with saturating gain + a deadband — any
+  //    deliberate turn slams to full bank and holds, straight flight is dead level. ──
+  buggy.gearS += ((shipLock && speed > 8 ? 0 : 1) - buggy.gearS) * Math.min(1, dt * 3);
+  let bankTgt = 0;
+  if (shipLock) {
+    const jm = Math.hypot(jx, jy);
+    if (jm > 0.12) {
+      const latDir = (-Math.sin(buggy.heading) * jx + Math.cos(buggy.heading) * jy) / jm;
+      // sign: the lean reads inverted on device, so it's negated at the source (proto 2429)
+      if (Math.abs(latDir) > 0.06) bankTgt = -Math.max(-0.6, Math.min(0.6, latDir * 3.2));
+    }
+  }
+  buggy.bankS += (bankTgt - buggy.bankS) * Math.min(1, dt * 6);
   // ── jump boosters: ember jets on the ascent, RETRO-BURN braking near the ground (proto 2436-2462).
   //    Emitters ride the live walker joints (walkerPose, populated by the last render's buildWalker). ──
   const retroFire =
@@ -1836,8 +1957,8 @@ function updateMorph(dt, joy) {
   // off (×0.9) instead of chasing the ground below (proto 2468-2472)
   const tPitch = buggy.air ? buggy.pitch * 0.9 : (meanFront - meanRear) * PITCHG;
   const tRoll = buggy.air ? buggy.roll * 0.9 : (meanLeft - meanRight) * ROLLG;
-  buggy.pitch += (tPitch - buggy.pitch) * Math.min(1, dt * 10);
-  buggy.roll += (tRoll - buggy.roll) * Math.min(1, dt * 10);
+  buggy.pitch += ((shipLock ? 0 : tPitch) - buggy.pitch) * Math.min(1, dt * (shipLock ? 4 : 10));
+  buggy.roll += ((shipLock ? 0 : tRoll) - buggy.roll) * Math.min(1, dt * (shipLock ? 4 : 10));
   // per-wheel suspension: compression vs the tilted plane grounded; the wheels droop in air
   // (proto 2473-2478)
   for (let i = 0; i < 6; i++) {
@@ -1852,7 +1973,7 @@ function updateMorph(dt, joy) {
   buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
   buggy.wheelRot += (speed * dt) / 4;
   // camera height eases to the ground (proto 2485)
-  camZ += (gz - camZ) * Math.min(1, dt * 5);
+  camZ += ((shipLock ? buggy.z : gz) - camZ) * Math.min(1, dt * (shipLock ? 2.4 : 5));
   // weight transfer: smoothed accel -> accPitch, consumed by pitchOut next frame (proto 2487-2490)
   const dSp = (speed - buggy.prevSpeed) / (dt > 1e-4 ? dt : 1e-4);
   buggy.accSm += (dSp - buggy.accSm) * Math.min(1, dt * 6);
@@ -2048,6 +2169,21 @@ function resetMorphState() {
   buggy.accPitch = 0;
   buggy.turnRoll = 0;
   buggy.brake = 0;
+  // morph + ship axes reset to the grounded rover each landing (surface regenerates per entry)
+  buggy.form = 0;
+  buggy.morph = 0;
+  buggy.walkPh = 0;
+  buggy.airAnim = 0;
+  buggy.rollBoost = false;
+  buggy.boostHeat = 0;
+  buggy.morphS = 0;
+  buggy.formS = 0;
+  buggy.morphRoute = null;
+  buggy.flightFloor = null;
+  buggy.hoverZ = 0;
+  buggy.climbS = 0;
+  buggy.bankS = 0;
+  buggy.gearS = 1;
   buggy.z = elevAt(0, 0);
   buggy.prevGz = buggy.z;
   camZ = buggy.z;
@@ -2112,7 +2248,23 @@ function walkerLaunchBlast() {
   camBobV += 3;
 }
 function morphInput(dir) {
-  if (dir !== 'down') return; // up (ship) lands with slice 2
+  // swipe UP morphs into the SHIP; bot <-> ship routes THROUGH the buggy (fold down first, then
+  // unfold — no part teleports). swipe DOWN toggles the ground forms or folds the ship back.
+  if (dir === 'up') {
+    if (buggy.formS === 1) return; // already the ship
+    if (buggy.morph > 0.01 || buggy.form === 1) {
+      buggy.form = 0; // bot folds to the buggy first...
+      buggy.morphRoute = 2; // ...then the queued ship unfold fires (when both axes are folded)
+    } else {
+      buggy.formS = 1; // buggy -> ship directly
+    }
+    return;
+  }
+  buggy.morphRoute = null; // a down-swipe cancels any queued ascent
+  if (buggy.morphS > 0.01 || buggy.formS === 1) {
+    buggy.formS = 0; // the ship folds back to the buggy (mid-air: gravity takes it)
+    return;
+  }
   buggy.form = 1 - buggy.form; // ground toggle: rover <-> walker
   // kinetic morph: transforming at speed turns the change into a MOVE. Rising: the rolling buggy
   // LEAPS and assembles mid-air (hero landing). Folding: a low forward dive, hits the ground
