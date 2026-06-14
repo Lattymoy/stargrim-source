@@ -1155,13 +1155,15 @@ let roverBuf = null,
   roverFaces = null;
 let gctx = null; // the frame ctx the rover composites onto (set by renderSurface)
 // the buggy: position + the full grounded-driving physics state (faithful to the
-// prototype's rover form). Morph/ship/walker/air fields are added with those slices.
+// prototype's rover form, now incl. air/launch). Morph/ship/walker fields land with those.
 const buggy = {
   x: 0,
   y: 0,
   z: 0,
   vx: 0,
   vy: 0,
+  vz: 0, // vertical velocity (launch / fall)
+  air: false, // airborne (launched off a crest or drop-off)
   heading: 0,
   facing: 1,
   wheelRot: 0,
@@ -1186,7 +1188,9 @@ const ACCEL = 280, // input acceleration (world u/s^2)
   GSLOPE = 130, // gravity along the grade (base gravity; body-gravity scaling is later)
   PITCHG = 0.05, // slope -> pitch gain
   ROLLG = 0.05, // slope -> roll gain
-  LOOK_K = 0.35; // camera look-ahead factor
+  LOOK_K = 0.35, // camera look-ahead factor
+  GRAV = 42, // air gravity (world u/s^2; the Normal-gravity default, matching GSLOPE)
+  DROOP = 1.3; // suspension droop when airborne (wheels hang)
 const WHO = []; // 6 wheel offsets (model space): ROVER.WX x ±ROVER.TY
 for (const _wx of ROVER.WX) {
   WHO.push([_wx, -ROVER.TY]);
@@ -1208,10 +1212,18 @@ function sizeMorphBuffers() {
 // render the landed rover (planar shadow + voxel sprite) onto the frame, occluded by terrain
 function renderMorph() {
   if (!roverBuf) sizeMorphBuffers();
-  const groundH = buggy.z; // the rover's settled ground height (set by updateMorph)
+  const groundH = buggy.z; // sprite height + occlusion (airborne = above the ground)
   const sgx = projX(buggy.x);
-  const groundSY = projY(buggy.y, groundH);
+  const groundSY = projY(buggy.y, groundH); // sprite base (at the rover's height)
   const relY = buggy.y - cam.y;
+  // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
+  // grounded rover's shadow sits right under it and an airborne rover's stays on the ground
+  let gzr = roverGroundH(buggy.x, buggy.y);
+  if (tempAmt > 0 && gzr < WATER_FLOOR) gzr = WATER_FLOOR;
+  const shadowSY = projY(buggy.y, gzr);
+  const airH = Math.max(0, buggy.z - gzr); // height above the ground (world u)
+  const liftPx = airH * T_HS * ZV; // that height in screen px
+  const shK = 1 / (1 + (liftPx / T_HS) * 0.12); // shadow fades as the rover rises
   // ── planar cast shadow ──
   const sbw = shadowBuf.width,
     sbh = shadowBuf.height;
@@ -1231,17 +1243,20 @@ function renderMorph() {
   });
   const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
   const tEl = Math.max(0.32, SUN.dir[2] / hz);
-  const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6));
+  // airborne: the shadow detaches toward anti-sun by the rover's height above the ground
+  const offx = (-SUN.dir[0] / tEl) * airH * ROVER_SCALE;
+  const offy = (-SUN.dir[1] / tEl) * airH * ROVER_SCALE * T_CT;
+  const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6)) * shK;
   if (shA > 0.012) {
     gctx.globalAlpha = shA;
     depthClipDraw(
       shadowBuf,
-      Math.round(sgx - sox),
-      Math.round(groundSY + 1 - soy),
+      Math.round(sgx - sox + offx),
+      Math.round(shadowSY + 1 - soy + offy),
       sbw,
       sbh,
       relY,
-      groundH,
+      gzr,
     );
     gctx.globalAlpha = 1;
   }
@@ -1256,11 +1271,17 @@ function renderMorph() {
     bands: 4,
     anchorY: ROVER_ANCHOR,
   });
-  const w2 = roverBuf.width * ZV,
-    h2 = roverBuf.height * ZV;
-  const destX = Math.round(sgx - (roverBuf.width * ZV) / 2);
-  const destY = Math.round(groundSY - ROVER_ANCHOR * ZV);
-  depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), relY, groundH, undefined);
+  // landing squash: on touchdown buggy.sq goes negative, compressing the sprite
+  // (wider + shorter) and easing back to 0 — the base stays planted via the anchor
+  const sq = buggy.sq;
+  const sx2 = (1 - sq * 0.5) * ZV,
+    sy2 = (1 + sq) * ZV;
+  const w2 = roverBuf.width * sx2,
+    h2 = roverBuf.height * sy2;
+  const destX = Math.round(sgx - (roverBuf.width * sx2) / 2);
+  const destY = Math.round(groundSY - ROVER_ANCHOR * sy2);
+  // occlude the sprite against terrain at its ground footprint (gzr), not its air height
+  depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), relY, gzr, undefined);
 }
 
 // ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
@@ -1313,26 +1334,62 @@ function updateMorph(dt, joy) {
   const meanRight = (hs[0] + hs[2] + hs[4]) / 3,
     meanLeft = (hs[1] + hs[3] + hs[5]) / 3;
   // slope-aware driving: gravity along the grade in the travel direction (uphill drags,
-  // downhill assists), clamped so a steep grade is felt but never stalls
+  // downhill assists), clamped so a steep grade is felt but never stalls (grounded only)
   let slopeA = (meanFront - meanRear) / 16;
   if (slopeA > 0.55) slopeA = 0.55;
   else if (slopeA < -0.55) slopeA = -0.55;
-  const slopeAcc = -GSLOPE * slopeA;
-  buggy.vx += chh * slopeAcc * dt;
-  buggy.vy += shh * slopeAcc * dt;
-  // grounded: the rover sticks to the surface (the launch/air behaviour is a later slice)
+  if (!buggy.air) {
+    const slopeAcc = -GSLOPE * slopeA;
+    buggy.vx += chh * slopeAcc * dt;
+    buggy.vy += shh * slopeAcc * dt;
+  }
+  // ── vertical motion: grounded the rover sticks to the surface + launches off a crest
+  //    or a steep drop-off; airborne it arcs under gravity and lands with a jolt + squash
+  //    (proto 2281-2371, rover path; landing dust deferred to the dust-FX slice) ──
   let gz = roverGroundH(buggy.x, buggy.y);
   if (tempAmt > 0 && gz < WATER_FLOOR) gz = WATER_FLOOR; // buoyant: rest at the waterline
-  buggy.z = gz;
+  if (buggy.air) {
+    buggy.vz -= GRAV * dt;
+    buggy.z += buggy.vz * dt;
+    if (buggy.z <= gz) {
+      buggy.air = false;
+      buggy.z = gz;
+      const impact = -buggy.vz; // downward speed at touchdown (0 feather .. 30+ hard)
+      camBobV += Math.min(45, impact) * 0.22; // landing jolts the camera, not the sprite
+      buggy.vz = 0;
+      buggy.sq = -Math.min(0.26, 0.05 + impact * 0.0052); // squash scales with the hit
+    }
+  } else {
+    let climb = (gz - buggy.prevGz) / (dt > 1e-4 ? dt : 1e-4); // ground rise rate
+    if (climb > 55)
+      climb = 55; // clamp near-vertical edges so they don't rocket the rover
+    else if (climb < -140) climb = -140;
+    buggy.vz += (climb - buggy.vz) * Math.min(1, dt * 8); // vertical momentum lags the ground
+    if (buggy.vz > 44) buggy.vz = 44;
+    buggy.z = gz;
+    if (iceAmt === 0) {
+      // crest: carried upward momentum outruns the ground falling away
+      if (buggy.vz > 16 && buggy.vz > climb + 12) buggy.air = true;
+      // or a steep drop-off at speed: fly off the lip and let gravity arc it in
+      else if (climb < -30 && speed > 38) {
+        buggy.air = true;
+        buggy.vz = Math.max(buggy.vz, 0);
+      }
+    }
+  }
   buggy.prevGz = gz;
-  // pitch/roll ease toward the terrain slope under the wheels (proto 2468-2472)
-  const tPitch = (meanFront - meanRear) * PITCHG,
-    tRoll = (meanLeft - meanRight) * ROLLG;
+  // pitch/roll ease toward the terrain slope under the wheels; airborne they hold + level
+  // off (×0.9) instead of chasing the ground below (proto 2468-2472)
+  const tPitch = buggy.air ? buggy.pitch * 0.9 : (meanFront - meanRear) * PITCHG;
+  const tRoll = buggy.air ? buggy.roll * 0.9 : (meanLeft - meanRight) * ROLLG;
   buggy.pitch += (tPitch - buggy.pitch) * Math.min(1, dt * 10);
   buggy.roll += (tRoll - buggy.roll) * Math.min(1, dt * 10);
-  // per-wheel suspension: compression vs the buggy's tilted plane (proto 2473-2478)
+  // per-wheel suspension: compression vs the tilted plane grounded; the wheels droop in air
+  // (proto 2473-2478)
   for (let i = 0; i < 6; i++) {
-    const res = hs[i] - gz - (WHO[i][0] * Math.sin(buggy.pitch) + WHO[i][1] * Math.sin(buggy.roll));
+    const res = buggy.air
+      ? -DROOP
+      : hs[i] - gz - (WHO[i][0] * Math.sin(buggy.pitch) + WHO[i][1] * Math.sin(buggy.roll));
     buggy.susp[i] += (res - buggy.susp[i]) * Math.min(1, dt * 14);
   }
   // pitchOut reads the PRIOR frame's accPitch (updated just below) + the idle bob (proto 2479-2482)
@@ -1379,6 +1436,8 @@ function resetMorphState() {
   buggy.y = 0;
   buggy.vx = 0;
   buggy.vy = 0;
+  buggy.vz = 0;
+  buggy.air = false;
   buggy.heading = 0;
   buggy.facing = 1;
   buggy.wheelRot = 0;
