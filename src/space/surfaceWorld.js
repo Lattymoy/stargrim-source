@@ -36,6 +36,8 @@ import {
   strikesInWindow,
   inStrikeCone,
   applyHit,
+  spawnBolt,
+  updateBolts,
   holdsString,
   turnToward,
   stepInAdvance,
@@ -45,6 +47,7 @@ import {
   ENEMY_R,
   STOP_SPEED,
   MELEE_HIT_FLASH,
+  BOLT_SPEED,
   SMASH_PER_KILL,
 } from './combatCore.js';
 
@@ -578,8 +581,10 @@ let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained 
 let playerWeapon = 'greatsword'; // 'greatsword' | 'heavybolt' — the toolbar swap (setPlayerWeapon)
 let PLAYER_COMBO = GREATSWORD_COMBO; // the live combo string (tracks playerWeapon)
 let playerAtk = null; // { seq, t } fed to the player's buildWalker while a melee combo swings
-let playerGun = null; // { aim, fire? } — the heavy-bolt pose payload (the firing lands with the gun's bolts)
+let playerGun = null; // { aim, fire? } — the heavy-bolt pose payload (the mortar lob lands next)
 let gunAim = 0; // the aim raise 0..1: low ready out of combat, leveled in a fight
+const bolts = []; // heavy-bolt SLUGS in flight: { x, y, z, dx, dy, sp, traveled, range, dmg, knock }
+let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug's spawn point)
 let comboActive = false; // true while a held-position combo is running
 let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
   comboPrevT = 0, // last frame's comboT (to detect strike-instant crossings)
@@ -1633,6 +1638,10 @@ function renderMorph() {
               : {}),
           })
         : roverFaces;
+  // snapshot the player's bore-mouth NOW, before any enemy buildWalker (in drawCombatEnemies)
+  // overwrites the shared walkerPose — the slug's muzzle anchor must stay the player's, not an
+  // enemy's pose for a frame an enemy stands behind the player (proto 3831-3842)
+  const pSnap = isWalker ? { muzzle: [...walkerPose.muzzle] } : null;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
   // grounded rover's shadow sits right under it and an airborne rover's stays on the ground
   let gzr = roverGroundH(buggy.x, buggy.y);
@@ -1912,9 +1921,25 @@ function renderMorph() {
     bands: 4,
     anchorY: ROVER_ANCHOR,
   });
-  // ── TELEGRAPH lunge markers: a red ground-ring grows at each winding tele attacker's marked
-  //    spot — the tell you read and dodge. A projected ellipse (tilt-squashed) on the ground.
-  //    (proto 4174-4194) ──
+  // ── HEAVY BOLT bore mouth in WORLD space: the same pose rotation the sprite uses, so the slug
+  //    spawns exactly where the muzzle sits on screen. Built off the snapshot (pSnap) so an enemy
+  //    build can never steal the anchor. (proto 4431-4444; the muzzle flash / shell eject / lob
+  //    charge are deferred to the FX + mortar sub-slices.) ──
+  if (playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9 && pSnap) {
+    const pose = {
+      heading: buggy.heading,
+      pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+      roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
+    };
+    const rM = roverRotate(pose, pSnap.muzzle[0], pSnap.muzzle[1], pSnap.muzzle[2]);
+    hbMuzzleW = [
+      buggy.x + rM[0] * ROVER_SCALE,
+      buggy.y + rM[1] * ROVER_SCALE,
+      Math.max(4, rM[2] * ROVER_SCALE),
+    ];
+  } else {
+    hbMuzzleW = null;
+  }
   if (arena) {
     for (const e of enemies) {
       if (e.dead || e.kind !== 'tele' || e.teleT <= 0) continue;
@@ -1986,6 +2011,53 @@ function renderMorph() {
   depthClipDraw(blitBuf, destX, destY, Math.round(w2), Math.round(h2), relY, occRef, clipY);
   // enemies in front of the player draw over the body (depth) (proto 4649)
   if (arena) drawCombatEnemies(false);
+  // ── HEAVY BOLT slugs in flight: a white-hot core in an amber shell with a fading tail, stretched
+  //    along the travel line, lifted by the round's bore height. (proto 4653-4693) ──
+  if (arena) {
+    for (const bo of bolts) {
+      const bx2 = projX(bo.x),
+        by2 = projY(bo.y, elevAt(bo.x, bo.y));
+      const byz = by2 - bo.z * T_HS * ZV;
+      const LEN = 9 * ZV; // the bolt's drawn length (screen px)
+      const tx2 = bx2 - bo.dx * LEN,
+        ty2 = byz - bo.dy * LEN * T_CT;
+      gctx.save();
+      // the fading tail (two short segments behind the round)
+      for (let t2 = 1; t2 <= 2; t2++) {
+        gctx.globalAlpha = 0.28 / t2;
+        gctx.strokeStyle = '#ff9c40';
+        gctx.lineWidth = 3.2 - t2 * 0.8;
+        gctx.beginPath();
+        gctx.moveTo(bx2 - bo.dx * LEN * t2, byz - bo.dy * LEN * t2 * T_CT);
+        gctx.lineTo(bx2 - bo.dx * LEN * (t2 + 0.7), byz - bo.dy * LEN * (t2 + 0.7) * T_CT);
+        gctx.stroke();
+      }
+      // the bolt body: amber shell over a white-hot core
+      gctx.globalAlpha = 0.95;
+      gctx.strokeStyle = '#ffb054';
+      gctx.lineWidth = 3.6;
+      gctx.lineCap = 'round';
+      gctx.beginPath();
+      gctx.moveTo(bx2, byz);
+      gctx.lineTo(tx2, ty2);
+      gctx.stroke();
+      gctx.strokeStyle = '#fff6e0';
+      gctx.lineWidth = 1.4;
+      gctx.beginPath();
+      gctx.moveTo(bx2, byz);
+      gctx.lineTo(tx2, ty2);
+      gctx.stroke();
+      // the leading glow
+      const lg = gctx.createRadialGradient(bx2, byz, 0, bx2, byz, 5.5);
+      lg.addColorStop(0, 'rgba(255,248,224,0.9)');
+      lg.addColorStop(1, 'rgba(255,156,64,0)');
+      gctx.fillStyle = lg;
+      gctx.beginPath();
+      gctx.arc(bx2, byz, 5.5, 0, 6.283);
+      gctx.fill();
+      gctx.restore();
+    }
+  }
   // ── ship jet ribbon SPAWN: glued to the rendered bell. The same lampPos projection as any
   //    emitter (pose MATCHES the sprite attitude exactly), plus the whole-sprite tilt rotation,
   //    inverted EXACTLY back to world coordinates so the node re-projects onto this very pixel;
@@ -2872,7 +2944,14 @@ function updateMorph(dt, joy) {
       if (nearestE) {
         // aim the string at the nearest enemy; turn the body that way
         combatFace = Math.atan2(nearestE.y - buggy.y, nearestE.x - buggy.x);
-        buggy.heading = turnToward(buggy.heading, combatFace, 12, dt); // greatsword body turn (heavybolt's faster aim arrives with the gun)
+        // the CANNON tracks its mark fast (the bore must be ON target by the shot frame); the
+        // sword keeps the weightier body turn
+        buggy.heading = turnToward(
+          buggy.heading,
+          combatFace,
+          playerWeapon === 'heavybolt' ? 30 : 12,
+          dt,
+        );
         // STEP-IN: a real stride toward the target through the wind-up (a position nudge, not
         // velocity, so the stop check stays true; the arena wall clamp still contains it)
         const w = animNow.step;
@@ -2888,6 +2967,46 @@ function updateMorph(dt, joy) {
       // animation impact frames). every fired step is a blade strike (greatsword only here).
       const fired = strikesInWindow(PLAYER_COMBO, comboPrevT, comboT);
       for (const w of fired) {
+        if (w.gun) {
+          // ── HEAVY BOLT shot frame (the damage instant IS the muzzle frame). The mortar lob
+          //    lands with its own sub-slice, so only the SLUG fires here. ──
+          if (w.lob) continue;
+          // recoil: the cannon answers — the camera kicks BACK along the bore
+          camKickX -= Math.cos(combatFace) * 2.6;
+          camKickY -= Math.sin(combatFace) * 2.6 * 0.6 + 0.5;
+          camShakeAmp = Math.min(4, camShakeAmp + 1.1);
+          // (the muzzle flash + the shell-eject brass are deferred to the combat-FX sub-slice)
+          // THE SLUG fires a LONG BOLT from the bore mouth down the barrel line, with a simple
+          // lead so a hopping mark meets it
+          const ox = hbMuzzleW ? hbMuzzleW[0] : buggy.x,
+            oy = hbMuzzleW ? hbMuzzleW[1] : buggy.y,
+            oz = hbMuzzleW ? hbMuzzleW[2] : 9;
+          let mark = null,
+            md = 1e9;
+          for (const e of enemies) {
+            if (e.dead || e.launched > 0) continue;
+            const ex = e.x - ox,
+              ey = e.y - oy;
+            if (!inStrikeCone(ex, ey, w.range, buggy.heading, w.arc)) continue;
+            const dd = ex * ex + ey * ey;
+            if (dd < md) {
+              md = dd;
+              mark = e;
+            }
+          }
+          let dx = Math.cos(buggy.heading),
+            dy = Math.sin(buggy.heading);
+          if (mark) {
+            const tof = Math.sqrt(md) / BOLT_SPEED;
+            const ax = mark.x + mark.vx * tof - ox,
+              ay = mark.y + mark.vy * tof - oy;
+            const al = Math.hypot(ax, ay) || 1;
+            dx = ax / al;
+            dy = ay / al;
+          }
+          bolts.push({ ...spawnBolt(ox, oy, dx, dy, w), z: oz });
+          continue;
+        }
         let hitAny = false;
         for (const e of enemies) {
           if (e.dead || e.launched > 0) continue;
@@ -2930,13 +3049,28 @@ function updateMorph(dt, joy) {
       comboPrevT = 0;
       comboGraceT = 0;
     }
+    // ── BOLTS in flight: fast straight rounds at bore height. updateBolts is the one source of
+    //    truth for the damage + knock; the kill and the BITE (hitstop) stay scene-side. (proto
+    //    3289-3325; the impact floaters / sparks / flash + the fizzle pops are deferred to the
+    //    combat-FX sub-slice.) ──
+    const boltRes = updateBolts(bolts, dt, enemies, (e) => e.launched > 0);
+    for (const { target: hit } of boltRes.impacts) {
+      if (hit.hp <= 0 && !hit.dead) {
+        hit.dead = true;
+        hit.deadT = 0;
+        smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+      }
+      hitstopT = Math.max(hitstopT, 0.05);
+    }
     // expose the swing / aim for the player's render (drives buildWalker's atk or gun); the rest
     // beat reports idle, so the bot settles back into carry
     if (playerWeapon === 'heavybolt') {
       playerAtk = null;
-      // the bot raises + holds the cannon at the aim level; the fire/lob pose + the actual bolts
-      // land with the gun's firing sub-slice
-      playerGun = { aim: gunAim };
+      // the bot raises + holds the cannon; a slug step fires from the bore (the mortar-lob pose
+      // arrives with that sub-slice, so only non-lob steps drive the fire animation here)
+      const a = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
+      playerGun =
+        a && !a.idle && !a.step.lob ? { aim: gunAim, fire: { t: a.at } } : { aim: gunAim };
     } else {
       playerGun = null;
       playerAtk = comboActive
@@ -3218,6 +3352,8 @@ function resetMorphState() {
   playerAtk = null;
   playerGun = null;
   gunAim = 0;
+  bolts.length = 0;
+  hbMuzzleW = null;
   comboActive = false;
   comboT = 0;
   comboPrevT = 0;
