@@ -58,6 +58,8 @@ and the surface (on the ground) show the **same** palette for the **same** body.
 
 ## Plan — one step at a time, byte-verified, Mac's eye locks each
 
+**Status (2026-06-14):** Step 1 **DONE** (`4fc63a5`). Step 2 — the **terrain foundation is in + 1-to-1 audited**: the integration spine (`2900632`), the faithful height pipeline (`f97ed58`, Layer 1 — `elevAt` + fields as a node-tested module), and the voxel terrain renderer (`764def7`, Layer 2 — `renderTerrain` + lighting/camera/palette) are ported into `SurfaceScene`; every extracted function whitespace-collapse-identical to `surface-view.html`, all 5 biomes visually verified (gallery `public/visual-changes/surface/terrain-render`). **Scatter, the landed morph, and traversal are the remaining step-2 slices.** Steps 3–4 — the orbit→LAND→surface→TAKE OFF loop is **wired + live** (`'surface'` registered in `startRuntime`; flight `landAction` carries `location`; surface `_resolveBody` → biome → `bodyVariant` → matching palette; TAKE OFF returns to orbit), pending the full surface content.
+
 1. **Recolour the planetoids** off `biomePalettes`: `rocky.js` splits BARREN
    (barren planets) vs LUNAR (moons); `ice.js` / `scorched.js` / `temperate.js`
    read their biome's variants. Variant count 3 → 11/12, so bodies recolour to
