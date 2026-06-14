@@ -125,6 +125,7 @@ export class VesselScene extends Scene {
     this._sizeMul = 4.0; // planetoid (planet/moon/station) draw-size multiplier
     this._starMul = 0.75; // star draw-size multiplier (separate from planetoids)
     this._orbitMul = 8.0; // planet-band gap spread multiplier (bands grow apart)
+    this._innerMul = 1.0; // inner-orbit anchor: how far the innermost band sits from the star
     this._moonMul = 4.0; // moon orbit-distance multiplier (independent of planet bands)
     this._stationMul = 1.0; // station orbit-distance multiplier (around its parent planet)
     this._seedOverride = null; // debug system switcher (null = use location seed)
@@ -185,15 +186,16 @@ export class VesselScene extends Scene {
     const om = this._orbitMul || 1;
     const mm = this._moonMul || 1;
     const sm = this._stationMul || 1;
-    // PROGRESSIVE band spread: widen the GAP between successive planet orbits by
-    // `om` (not a flat scale, which keeps proportions). Innermost stays put; each
-    // band out moves by the accumulated extra gap, so the rings grow APART as the
-    // slider climbs. Record old→new radii to keep the belt in its gap + the
-    // station planet-relative.
+    const im = this._innerMul || 1;
+    // PROGRESSIVE band spread anchored at the INNER orbit. The innermost band
+    // sits at its base radius × innerMul (the inner-orbit tuner); each band out
+    // then moves by its accumulated gap × om, so the rings grow APART as ORBIT
+    // climbs while INNER sets how far the whole system sits from the star.
+    // Record old→new radii to keep the belt in its gap + the station relative.
     const oldR = sys.planets.map((p) => p.orbitRadius);
-    if (om !== 1 && sys.planets.length > 0) {
+    if ((om !== 1 || im !== 1) && sys.planets.length > 0) {
       let prevOld = oldR[0];
-      let prevNew = oldR[0]; // innermost anchored
+      let prevNew = oldR[0] * im; // innermost anchored at the inner-orbit tuner
       sys.planets[0].orbitRadius = Math.round(prevNew);
       for (let i = 1; i < sys.planets.length; i++) {
         const gap = oldR[i] - prevOld;
@@ -205,7 +207,7 @@ export class VesselScene extends Scene {
     // remap a planet-relative radius from old to new band positions (lerp within
     // the band it falls in) so belt/station ride along with the spread.
     const remap = (r) => {
-      if (om === 1 || sys.planets.length < 2) return r;
+      if ((om === 1 && im === 1) || sys.planets.length < 2) return r;
       for (let i = 0; i < sys.planets.length - 1; i++) {
         if (r >= oldR[i] && r <= oldR[i + 1]) {
           const t = (r - oldR[i]) / (oldR[i + 1] - oldR[i] || 1);
@@ -675,7 +677,7 @@ export class VesselScene extends Scene {
         <button data-act="next">›</button>
       </div>
       <div class="row"><label>PLANETS</label>
-        <input type="range" id="vdbg-size" min="0.25" max="4" step="0.05" value="${this._sizeMul}">
+        <input type="range" id="vdbg-size" min="0.25" max="10" step="0.05" value="${this._sizeMul}">
         <span class="val" id="vdbg-size-v">${this._sizeMul.toFixed(2)}</span></div>
       <div class="row"><label>STAR</label>
         <input type="range" id="vdbg-star" min="0.25" max="4" step="0.05" value="${this._starMul}">
@@ -683,6 +685,9 @@ export class VesselScene extends Scene {
       <div class="row"><label>ORBIT</label>
         <input type="range" id="vdbg-orbit" min="0.3" max="12" step="0.05" value="${this._orbitMul}">
         <span class="val" id="vdbg-orbit-v">${this._orbitMul.toFixed(2)}</span></div>
+      <div class="row"><label>INNER</label>
+        <input type="range" id="vdbg-inner" min="0.3" max="6" step="0.05" value="${this._innerMul}">
+        <span class="val" id="vdbg-inner-v">${this._innerMul.toFixed(2)}</span></div>
       <div class="row"><label>MOONS</label>
         <input type="range" id="vdbg-moon" min="0.3" max="6" step="0.05" value="${this._moonMul}">
         <span class="val" id="vdbg-moon-v">${this._moonMul.toFixed(2)}</span></div>
@@ -730,6 +735,14 @@ export class VesselScene extends Scene {
       this._orbitMul = parseFloat(orbitIn.value);
       orbitV.textContent = this._orbitMul.toFixed(2);
       this._rebuild({ refit: false }); // orbit band: rebuild but keep zoom so the change shows
+    });
+    const innerIn = /** @type {HTMLInputElement} */ (dbg.querySelector('#vdbg-inner')),
+      innerV = dbg.querySelector('#vdbg-inner-v');
+    innerIn.addEventListener('input', (e) => {
+      stop(e);
+      this._innerMul = parseFloat(innerIn.value);
+      innerV.textContent = this._innerMul.toFixed(2);
+      this._rebuild({ refit: false });
     });
     const moonIn = /** @type {HTMLInputElement} */ (dbg.querySelector('#vdbg-moon')),
       moonV = dbg.querySelector('#vdbg-moon-v');
