@@ -52,6 +52,8 @@ const WATER_LVL = -6, // sea level (z): terrain below this is underwater
   DRAFT = 3.4, // z units the rover sits below the surface when afloat
   WATER_FLOOR = WATER_LVL - DRAFT, // resting z of a floating rover (proto WATER_FLOOR)
   WATER_DRAG = 2.2, // horizontal drag while afloat (felt slowdown; proto 1042)
+  BOB_AMP = 0.7, // gentle idle bob of a floating rover (z; proto 1040)
+  BOB_SPD = 0.0022, // bob speed (proto 1041)
   T_PEAK = 80, // mountain-range height
   T_BASIN = 34; // hilly-basin depression depth
 const RVF_T = 0.0013, // temperate river frequency (sparse meanders)
@@ -1368,14 +1370,23 @@ function renderMorph() {
     }
   }
   gctx.globalAlpha = 1;
-  const groundH = buggy.z; // sprite height + occlusion (airborne = above the ground)
   const sgx = projX(buggy.x);
-  const groundSY = projY(buggy.y, groundH); // sprite base (at the rover's height)
   const relY = buggy.y - cam.y;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
   // grounded rover's shadow sits right under it and an airborne rover's stays on the ground
   let gzr = roverGroundH(buggy.x, buggy.y);
   if (tempAmt > 0 && gzr < WATER_FLOOR) gzr = WATER_FLOOR;
+  // over deep water the rover floats partially submerged: its hull rides DRAFT below the
+  // animated surface and is hard-clipped at the waterline, so it bobs with the swell instead
+  // of perching on top (proto 3776-3787). Lava-sink is a later slice.
+  const overWater = tempAmt > 0 && gzr < WATER_LVL;
+  const bob = overWater ? BOB_AMP * Math.sin(nowT * BOB_SPD + buggy.x * 0.05) : 0;
+  const surfZ = WATER_LVL + bob; // local water surface the rover bobs on
+  // sprite base z: the rover's height on land/air; over water the bobbing hull line
+  // (surfZ - DRAFT), lifting only when it jumps clear — the projY fold of the prototype's
+  // groundSY - liftPx, exact since projY is linear in z
+  const groundH = overWater ? surfZ - DRAFT + Math.max(0, buggy.z - surfZ) : buggy.z;
+  const groundSY = projY(buggy.y, groundH); // sprite base
   const shadowSY = projY(buggy.y, gzr);
   const airH = Math.max(0, buggy.z - gzr); // height above the ground (world u)
   const liftPx = airH * T_HS * ZV; // that height in screen px
@@ -1402,7 +1413,9 @@ function renderMorph() {
   // airborne: the shadow detaches toward anti-sun by the rover's height above the ground
   const offx = (-SUN.dir[0] / tEl) * airH * ROVER_SCALE;
   const offy = (-SUN.dir[1] / tEl) * airH * ROVER_SCALE * T_CT;
-  const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6)) * shK;
+  // a submerged rover casts no shadow: hide it over water (the lava-sink fade is a later slice)
+  const subM = !buggy.air && overWater ? 0 : 1;
+  const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6)) * shK * subM;
   if (shA > 0.012) {
     gctx.globalAlpha = shA;
     depthClipDraw(
@@ -1436,8 +1449,11 @@ function renderMorph() {
     h2 = roverBuf.height * sy2;
   const destX = Math.round(sgx - (roverBuf.width * sx2) / 2);
   const destY = Math.round(groundSY - ROVER_ANCHOR * sy2);
-  // occlude the sprite against terrain at its ground footprint (gzr), not its air height
-  depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), relY, gzr, undefined);
+  // occlude against the ground footprint (gzr); over water occlude against the surface and
+  // hard-clip at the bobbing waterline so the submerged hull is hidden (proto 4338-4347)
+  const occRef = overWater ? surfZ : gzr;
+  const clipY = overWater ? Math.round(projY(buggy.y, surfZ)) : undefined;
+  depthClipDraw(roverBuf, destX, destY, Math.round(w2), Math.round(h2), relY, occRef, clipY);
 }
 
 // ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
