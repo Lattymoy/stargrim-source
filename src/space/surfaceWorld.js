@@ -1389,7 +1389,11 @@ function renderMorph() {
   const groundH = overWater ? surfZ - DRAFT + Math.max(0, buggy.z - surfZ) : buggy.z;
   const groundSY = projY(buggy.y, groundH); // sprite base
   const shadowSY = projY(buggy.y, gzr);
-  const airH = Math.max(0, buggy.z - gzr); // height above the ground (world u)
+  // height above the surface the shadow is cast on — the ground (gzr) on land/lava, the water
+  // plane (WATER_LVL) over water, so a rover jumping over a lake throws its shadow on the
+  // surface rather than its submerged rest line (proto 3876-3878)
+  const shSurf = overWater ? WATER_LVL : gzr;
+  const airH = Math.max(0, buggy.z - shSurf); // height above that surface (world u)
   const liftPx = airH * T_HS * ZV; // that height in screen px
   const shK = 1 / (1 + (liftPx / T_HS) * 0.12); // shadow fades as the rover rises
   // ── planar cast shadow ──
@@ -1423,15 +1427,18 @@ function renderMorph() {
   }
   const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6)) * shK * subM;
   if (shA > 0.012) {
+    // over water the shadow sits on the sea surface (WATER_LVL), not the submerged hull line;
+    // on land/lava it is the ground footprint (proto 3890, 3899)
+    const shGY = overWater ? projY(buggy.y, WATER_LVL) : shadowSY;
     gctx.globalAlpha = shA;
     depthClipDraw(
       shadowBuf,
       Math.round(sgx - sox + offx),
-      Math.round(shadowSY + 1 - soy + offy),
+      Math.round(shGY + 1 - soy + offy),
       sbw,
       sbh,
       relY,
-      gzr,
+      shSurf,
     );
     gctx.globalAlpha = 1;
   }
