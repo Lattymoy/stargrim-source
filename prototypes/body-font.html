@@ -224,7 +224,7 @@
   <body>
     <header>
       <h1>STARGRIM · BODY FONT TUNER — TECHNO</h1>
-      <p>Locked Body direction. Edit a glyph, compare to the live System font, export the map.</p>
+      <p>Locked Body direction. Edit a glyph, compare to the live font, export the map.</p>
     </header>
     <div class="wrap">
       <div class="panel">
@@ -238,7 +238,7 @@
                 <canvas id="cmpT" width="48" height="64"></canvas>
               </div>
               <div class="box">
-                <span>System</span>
+                <span>Live</span>
                 <canvas id="cmpS" width="48" height="64"></canvas>
               </div>
             </div>
@@ -283,7 +283,7 @@
 
     <script type="module">
       import { TECHNO } from './body-font-data.js';
-      import { glyphRows as systemRows } from '../src/ui/pixelText.js';
+      import { glyphRows as liveRows } from '../src/ui/pixelText.js';
 
       const TOFU = ['#####', '#...#', '#...#', '#...#', '#...#', '#...#', '#####', '.....'];
       const ORIG = {};
@@ -368,7 +368,7 @@
         drawStr(ct, technoRows, sel, 3, 3, s, '#dfe6f5');
         const cs = crisp(document.getElementById('cmpS'), 5 * s + 6, 8 * s + 6);
         cs.clearRect(0, 0, 999, 999);
-        drawStr(cs, systemRows, sel, 3, 3, s, '#7f8aa8');
+        drawStr(cs, liveRows, sel, 3, 3, s, '#7f8aa8');
       }
 
       // ---- charset chips ----

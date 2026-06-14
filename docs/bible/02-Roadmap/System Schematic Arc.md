@@ -136,7 +136,7 @@ A label-dense schematic that is a real game UI needs **crisp pixel type**, and p
 has **no in-canvas bitmap font** (prototypes draw the world in canvas, UI chrome in
 DOM). So the first piece is a compact pixel font drawn into the buffer:
 
-- A tight **5x7 sans** (primary labels) + a **3x5 micro** (dense secondary labels),
+- A tight **5x7 sans** (primary labels; a 3x5 micro for dense labels was planned but never built),
   authored to the pixel value discipline, glyphs designed at final size so scale 1
   is already legible (no scaled-down system font).
 - A `drawText(ctx, str, x, y, opts)` primitive (color, scale, tracking, align).
@@ -156,7 +156,7 @@ in `prototypes/`; bulk design forbidden; re-tuning a locked piece needs Mac's ok
 new visual treatment ships a before/after gallery.
 
 1. **Pixel text system** — [SHIPPED 2026-05-30] `src/ui/pixelText.js`: author-fresh
-   in-canvas pixel font (5x7 primary + 3x5 micro, glyphs designed at final size) +
+   in-canvas pixel font (5x7, glyphs designed at final size; the planned 3x5 micro was never built) +
    `drawText(ctx, str, x, y, opts)` (color/scale/tracking/align). Standalone-tunable,
    harness `pixel-text.test.mjs` (15, in `test:fast`) + Playwright eye. The foundation
    every label uses; also resolves the bible's deferred bitmap-font item. (Resolved the
