@@ -215,6 +215,10 @@ export class FlightScene extends Scene {
     // measured from the real projection, not a constant). Holds for every body,
     // every orbit position, and during camera drag. Seeded null until computed.
     let starboardLockHeading = null;
+    // The camera's facing this frame (set in render). drawShip reads it so the
+    // ship is drawn relative to the camera — during travel the camera faces the
+    // target, so the ship stays nose-forward in view instead of looking sideways.
+    let currentCamAngle = 0;
     let shipHeading = 3.14; // eased DISPLAY heading — follows the ship's actual travel direction
     let shipPrevX = 0,
       shipPrevY = 0; // last frame's world pos, to derive travel direction
@@ -873,6 +877,7 @@ export class FlightScene extends Scene {
       const camX = S.worldX,
         camY = S.worldY,
         camAngle = travelFocusAngle != null ? travelFocusAngle : viewYaw;
+      currentCamAngle = camAngle;
       const cosA = Math.cos(camAngle),
         sinA = Math.sin(camAngle);
       const vpY = H * 0.28; // vanishing point
@@ -1747,13 +1752,17 @@ export class FlightScene extends Scene {
             // the model's nose faces DOWN-screen, so without the offset the ship
             // flew stern/booster-first. Orbit uses the empirically-calibrated
             // starboard lock instead (no π — it's measured against the render).
-            // In orbit, the starboard flank is locked on the body via starboardLockHeading
-            // (computed per-frame); the orbitHeading slider adds fine trim. In
-            // flight, headingRad follows travel (orbitHeading unused for lock).
+            // In orbit, the starboard flank is locked on the body via
+            // starboardLockHeading; the orbitHeading slider adds trim. In flight
+            // the nose points forward IN THE VIEW: the camera faces the target
+            // (camAngle), so the ship is drawn relative to camAngle, not the
+            // absolute frame — otherwise, when the travel heading diverges from
+            // the straight-line-to-target (skirting a bound, or at departure),
+            // the ship looked sideways. shipHeading − camAngle is the bank.
             headingRad:
               orbiting && starboardLockHeading != null
                 ? -shipHeading + starboardLockHeading + orbitHeading + viewYaw
-                : -shipHeading + orbitHeading + viewYaw + Math.PI,
+                : -shipHeading + orbitHeading + currentCamAngle + Math.PI,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.5 * viewZoom,
