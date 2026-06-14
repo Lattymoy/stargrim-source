@@ -1302,7 +1302,7 @@ const dust = []; // kicked-up debris particles
 const ripples = []; // expanding surface rings where the rover disturbs water/lava (proto 1138)
 const jetTrail = []; // ship: world-anchored luminous ribbon written by the bell under thrust (proto)
 const tracks = []; // ground tracks: rover tire ribbons + walker footprints, age-faded (proto 1135)
-const beamReach = 30; // headlight throw distance (read by the dust headlight glow)
+let beamReach = 30; // headlight throw, eased toward the beam's terrain-raycast hit (read by litGlow + the cone)
 const HOCC = 4; // height a rim must exceed the element's base by, to occlude (world units)
 function occluded(sx, sy, relY, baseH) {
   const tx = (sx / RS) | 0,
@@ -1674,6 +1674,107 @@ function renderMorph() {
   // ── ship jet ribbon: the solid luminous streak hanging in the sky where it was burned, drawn
   //    before the sprite so the ship occludes its own bell. On the single canvas buffer both the
   //    fill (source-over) and the sparse additive bloom land on gctx (proto 4057-4096). ──
+  // ── headlights: a soft fanning cone + a hot warm pool on the ground ahead, at night. The beam
+  //    is RAYCAST against the heightfield (a wall/uphill ahead stops it short, downhill/nose-up
+  //    lets it run far, a jump throws it from height), easing beamReach toward the hit. Drawn
+  //    additive on the ground, under the sprite. lampScr folds groundSY-liftPx like every emitter;
+  //    dust in the beam already brightens via litGlow — this is the beam itself. (proto 3954-4053) ──
+  {
+    const chh = Math.cos(buggy.heading),
+      shh = Math.sin(buggy.heading);
+    const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
+    if (hlOn > 0.02) {
+      const SCb = ROVER_SCALE * ZV,
+        STb = Math.sin(0.92);
+      const poseB = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
+      const lampScr = (m) => {
+        const r = roverRotate(poseB, m[0], m[1], m[2]);
+        return [sgx + r[0] * SCb, groundSY + (r[1] * T_CT - r[2] * STb) * SCb];
+      };
+      const nL = lampScr([11.8, 1.85, 3.25]),
+        nR = lampScr([11.8, -1.85, 3.25]);
+      const px = -shh,
+        py = chh;
+      const grnd = (d, lat) => {
+        const wx = buggy.x + chh * d + px * lat,
+          wy = buggy.y + shh * d + py * lat;
+        return [projX(wx), projY(wy, elevAt(wx, wy))];
+      };
+      const nMidX = (nL[0] + nR[0]) / 2,
+        nMidY = (nL[1] + nR[1]) / 2;
+      if (!occluded(nMidX, nMidY, buggy.y - cam.y, gzr)) {
+        const I = hlOn;
+        const blo = 1 + Math.max(0, 0.72 - SUN.day) * 0.7;
+        // raycast the beam down its forward+down direction (pitch tilts it, clamped + damped so
+        // rough ground does not whipsaw it) until it meets the terrain
+        const beamDown = 0.12; // base downward tilt -> ~27u throw on the level
+        const pitchTilt = Math.max(-0.12, Math.min(0.12, buggy.pitchOut)) * 0.4;
+        const dzSlope = Math.max(0.06, beamDown - pitchTilt);
+        const lampWorldH = buggy.z + 3.2; // lamp height above the rover base (rises midair)
+        const MAXR = 56 * blo;
+        let target = MAXR;
+        for (let d = 6; d <= MAXR; d += 3) {
+          if (lampWorldH - dzSlope * d <= elevAt(buggy.x + chh * d, buggy.y + shh * d)) {
+            target = d;
+            break;
+          }
+        }
+        beamReach += (target - beamReach) * 0.18; // ease so the throw sweeps smoothly
+        const reach = beamReach;
+        const hitX = buggy.x + chh * reach,
+          hitY = buggy.y + shh * reach;
+        const fMid = grnd(reach, 0);
+        const hitScr = [projX(hitX), projY(hitY, elevAt(hitX, hitY))];
+        const conc = Math.max(0.45, Math.min(1.5, 38 / reach)); // close hit -> concentrated
+        const wF = Math.max(6, reach * 0.42);
+        gctx.save();
+        gctx.globalCompositeOperation = 'lighter';
+        // 1) wide soft penumbra cone
+        const fL = grnd(reach, wF),
+          fR = grnd(reach, -wF);
+        let g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
+        g.addColorStop(0, 'rgba(255,238,196,' + (0.14 * I).toFixed(3) + ')');
+        g.addColorStop(0.6, 'rgba(255,232,178,' + (0.07 * I).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(255,232,178,0)');
+        gctx.fillStyle = g;
+        gctx.beginPath();
+        gctx.moveTo(nL[0], nL[1]);
+        gctx.lineTo(fL[0], fL[1]);
+        gctx.lineTo(fR[0], fR[1]);
+        gctx.lineTo(nR[0], nR[1]);
+        gctx.closePath();
+        gctx.fill();
+        // 2) brighter inner cone
+        const iL = grnd(reach * 0.92, wF * 0.45),
+          iR = grnd(reach * 0.92, -wF * 0.45);
+        g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
+        g.addColorStop(0, 'rgba(255,244,206,' + (0.27 * I).toFixed(3) + ')');
+        g.addColorStop(0.7, 'rgba(255,238,190,' + (0.09 * I).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(255,238,190,0)');
+        gctx.fillStyle = g;
+        gctx.beginPath();
+        gctx.moveTo(nL[0], nL[1]);
+        gctx.lineTo(iL[0], iL[1]);
+        gctx.lineTo(iR[0], iR[1]);
+        gctx.lineTo(nR[0], nR[1]);
+        gctx.closePath();
+        gctx.fill();
+        // 3) hot pool where the beam actually lands (climbs walls, shrinks when blocked)
+        const hr = Math.max(7, Math.min(22, reach * 0.34)) * blo;
+        gctx.translate(hitScr[0], hitScr[1]);
+        gctx.scale(1, T_CT);
+        const hg = gctx.createRadialGradient(0, 0, 0, 0, 0, hr);
+        hg.addColorStop(0, 'rgba(255,248,216,' + Math.min(0.75, 0.5 * I * conc).toFixed(3) + ')');
+        hg.addColorStop(0.5, 'rgba(255,238,190,' + (0.16 * I * conc).toFixed(3) + ')');
+        hg.addColorStop(1, 'rgba(255,238,190,0)');
+        gctx.fillStyle = hg;
+        gctx.beginPath();
+        gctx.arc(0, 0, hr, 0, 6.283);
+        gctx.fill();
+        gctx.restore();
+      }
+    }
+  }
   if (jetTrail.length > 1) {
     gctx.save();
     for (let i = 0; i < jetTrail.length; i++) {
