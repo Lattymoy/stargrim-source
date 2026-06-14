@@ -41,6 +41,7 @@ export const DEFAULT_CFG = {
     accentW: 1.5,
     labelScale: 2,
     padX: 16,
+    menuScale: 1,
   },
   mobile: {
     barH: 72,
@@ -50,6 +51,7 @@ export const DEFAULT_CFG = {
     accentW: 1.5,
     labelScale: 2,
     padX: 10,
+    menuScale: 1,
   },
 };
 
@@ -111,9 +113,19 @@ function drawBays(ctx, cfg, P, state, x0, x1, top, bot, labels) {
 }
 
 // Center primary: amber-tinted bay + a hamburger glyph and the MENU label.
+// menuScale scales the whole button (box + icon + label) as one unit about the
+// bar's bottom edge — independent of the frame silhouette and the wing bays.
 function drawCenter(ctx, cfg, P, state, x0, x1, top, bot, label) {
   const w = x1 - x0;
   const midY = (top + bot) / 2;
+  const ms = cfg.menuScale != null ? cfg.menuScale : 1;
+  const cxm = (x0 + x1) / 2;
+
+  ctx.save();
+  ctx.translate(cxm, bot);
+  ctx.scale(ms, ms);
+  ctx.translate(-cxm, -bot);
+
   const bx = x0 + 3;
   const by = top;
   const bw = w - 6;
@@ -146,6 +158,8 @@ function drawCenter(ctx, cfg, P, state, x0, x1, top, bot, label) {
     baseline: 'top',
     tracking: 1,
   });
+
+  ctx.restore();
 }
 
 /**
