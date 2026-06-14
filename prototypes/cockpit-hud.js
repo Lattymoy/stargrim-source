@@ -326,6 +326,26 @@ export function renderCockpitHud(ctx, W, H, cfg, state) {
   drawWing(ctx, cfg, P, state, cfg.padX, lWingEnd, wingTopY, bot, LAYOUT.left, glow);
   drawWing(ctx, cfg, P, state, rWingStart, W - cfg.padX, wingTopY, bot, LAYOUT.right, glow);
 
+  // Dividers separating the inner bays (CARGO / SHIP) from the center button.
+  strokePoly(
+    ctx,
+    [
+      [lWingEnd + 0.5, wingTopY + 3],
+      [lWingEnd + 0.5, bot - 3],
+    ],
+    P.divider,
+    1,
+  );
+  strokePoly(
+    ctx,
+    [
+      [rWingStart + 0.5, wingTopY + 3],
+      [rWingStart + 0.5, bot - 3],
+    ],
+    P.divider,
+    1,
+  );
+
   const ctxKey = state.context && CENTER_BY_CONTEXT[state.context] ? state.context : 'other';
   drawCenter(ctx, cfg, P, cStart, cEnd, centerTopY, bot, CENTER_BY_CONTEXT[ctxKey], glow);
 }
