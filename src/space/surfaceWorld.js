@@ -462,8 +462,8 @@ function elevAt(wx, wy) {
 // Faithful port of surface-view.html's renderTerrain + its lighting / camera /
 // palette. Draws the configured surface (the height layer above) as a 3/4-tilted
 // voxel-column heightmap into an offscreen RS-scaled buffer, then upscales to the
-// scene canvas. Scatter, the landed morph, and traversal use accent/flora colours
-// and projX/projY + combat tilt — those land with their own slices. Buffers are
+// scene canvas. Scatter is cut; the landed morph + traversal are still to come
+// (their projX/projY + combat tilt land with those slices). Buffers are
 // created lazily (browser-only) so the pure height layer still imports under node.
 
 // hex + colour ramp cache (set by applyVariant from the body's variant)
@@ -491,7 +491,7 @@ const SURF_SPD = 0.0016,
 
 // pull the active variant's palette into the render cache (adapted: takes the
 // resolved variant object directly instead of the dev PLANETS[idx] picker;
-// accent/flora are set by the scatter slice that uses them).
+// accent + flora go unused by the terrain render — scatter, their consumer, is cut).
 function applyVariant(v) {
   pRamp = v.ramp.map(hex);
   if (v.grass) GRASS = hex(v.grass);
@@ -639,7 +639,7 @@ function sizeBuffers(w, h) {
   heightBuf = new Float32Array(terBuf.width * terBuf.height);
 }
 
-// ── the terrain draw (faithful; scatter + composite split out into renderSurface) ──
+// ── the terrain draw (faithful; the final composite is split out into renderSurface) ──
 function renderTerrain() {
   const TBW = terBuf.width,
     TBH = terBuf.height;
