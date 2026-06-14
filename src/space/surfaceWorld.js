@@ -551,6 +551,8 @@ let camKickX = 0, // directional strike punch ALONG the cut (springs back); ride
 const SEED = 1; // zone-placement seed (surfaceWorld's terrain is deterministic; fixed for now)
 const ZONE_CELL = 320; // world units per zone cell (proto 484)
 const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fight sealed at a time
+const enemies = []; // the live wave { x,y,vx,vy,z,vz,heading,walkPh,hp,hitT,dead,deadT,kind,... }
+const ENEMY_HP = 60; // proto 488
 // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
 const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
 const SUN = {
@@ -1174,6 +1176,10 @@ let roverBuf = null,
   shadowBuf = null,
   flameBuf = null,
   tiltBuf = null,
+  enemyBuf = null, // enemy body blit target — shares roverBuf geometry (proto 490-496)
+  enemyShadowBuf = null,
+  enShCtx = null,
+  ENEMY_PAL = null, // crimson hostile palette (ALLIANCE with the blue channels swapped, proto 501-519)
   shCtx = null,
   flCtx = null,
   RC = null,
@@ -1254,6 +1260,32 @@ function sizeMorphBuffers() {
   ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
   RC = makePalette('ALLIANCE');
   roverFaces = buildRover(RC);
+  // enemy bodies are rover-class: they SHARE the player buffer geometry (deriving from roverBuf
+  // kills the anchor-desync class). ENEMY_PAL = ALLIANCE with the blue identity channels swapped
+  // for a hostile crimson, so enemies light + shade correctly like any build. (proto 490-519)
+  enemyBuf = document.createElement('canvas');
+  enemyBuf.width = roverBuf.width;
+  enemyBuf.height = roverBuf.height;
+  enemyShadowBuf = document.createElement('canvas');
+  enemyShadowBuf.width = shadowBuf.width;
+  enemyShadowBuf.height = shadowBuf.height;
+  enShCtx = enemyShadowBuf.getContext('2d');
+  ENEMY_PAL = (() => {
+    const p = makePalette('ALLIANCE');
+    const e = {};
+    for (const k in p) e[k] = p[k].slice();
+    const red = {
+      hullB: [168, 44, 46],
+      hullD: [96, 24, 28],
+      bodyS: [168, 44, 46],
+      bodyD: [96, 24, 28],
+      deck: [168, 44, 46],
+      glass: [212, 150, 120],
+      light: [255, 180, 150],
+    };
+    for (const k in red) if (e[k]) e[k] = red[k];
+    return e;
+  })();
 }
 
 // render the landed rover (planar shadow + voxel sprite) onto the frame, occluded by terrain
@@ -1840,6 +1872,8 @@ function renderMorph() {
     bands: 4,
     anchorY: ROVER_ANCHOR,
   });
+  // enemies behind the player draw first (depth); the wall + front enemies come after (proto 4296-4298)
+  if (arena) drawCombatEnemies(true);
   // ── whole-ship tilt: banking rotates the ENTIRE sprite into the turn (screen-space); the 3D
   //    roll dips the wings, this leans the whole machine (proto 4302-4321) ──
   const shipTilt = isShip ? buggy.bankS * 0.22 : 0; // subtle lean
@@ -1883,6 +1917,8 @@ function renderMorph() {
       ? Math.round(projY(buggy.y, gzr))
       : undefined;
   depthClipDraw(blitBuf, destX, destY, Math.round(w2), Math.round(h2), relY, occRef, clipY);
+  // enemies in front of the player draw over the body (depth) (proto 4649)
+  if (arena) drawCombatEnemies(false);
   // ── ship jet ribbon SPAWN: glued to the rendered bell. The same lampPos projection as any
   //    emitter (pose MATCHES the sprite attitude exactly), plus the whole-sprite tilt rotation,
   //    inverted EXACTLY back to world coordinates so the node re-projects onto this very pixel;
@@ -1959,6 +1995,103 @@ function renderMorph() {
     gctx.fill();
     gctx.restore();
   }
+}
+
+// ── COMBAT ENEMIES: the wave is rendered as rover-class crimson walker bodies (the shared
+//    buildWalker sprite + ENEMY_PAL), each with a depth-aware shadow, a hit/winding glow, a threat
+//    chevron, and a draining HP bar. drawCombatEnemies painter-sorts by world-y and splits the wave
+//    front/back of the player so the depth reads. Movement + the telegraph ground-ring land with the
+//    enemy-AI slice; here the wave spawns and renders in place. (proto 4197-4295) ──
+function drawEnemyActor(e) {
+  const eh = elevAt(e.x, e.y);
+  const esx = projX(e.x);
+  const esy = projY(e.y, eh); // the GROUND point under the enemy
+  const liftZ = e.z * T_HS * ZV; // hop / launch height -> screen px
+  if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) return;
+  const espd = Math.hypot(e.vx, e.vy);
+  const winding = e.kind === 'tele' && e.teleT > 0;
+  const eFaces = buildWalker(ENEMY_PAL, {
+    phase: e.walkPh,
+    mov: Math.min(1, espd / 26),
+    m: 1,
+    t: nowT / 1000,
+    air: e.z > 1 ? Math.min(1, e.z / 14) : 0, // airborne pose while hopping/launched
+    fall: 0,
+    run: 0,
+    weapon: 'greatsword', // bots always carry their weapon (bench parity)
+  });
+  // shadow stays on the GROUND; it shrinks + fades as the body rises
+  const hk = Math.max(0, 1 - e.z / 30);
+  const esbw = enemyShadowBuf.width,
+    esbh = enemyShadowBuf.height;
+  enShCtx.clearRect(0, 0, esbw, esbh);
+  renderRoverShadow(enShCtx, eFaces, {
+    heading: e.heading,
+    pitch: 0,
+    roll: 0,
+    susp: null,
+    scale: ROVER_SCALE * ZV * (0.6 + 0.4 * hk),
+    ox: esbw * 0.5,
+    oy: esbh * 0.62,
+    sunDir: SUN.dir,
+    color: '#04060c',
+  });
+  gctx.globalAlpha = (e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1) * 0.4 * hk;
+  gctx.drawImage(enemyShadowBuf, Math.round(esx - esbw * 0.5), Math.round(esy - esbh * 0.62));
+  gctx.globalAlpha = 1;
+  // body (lifted by height; tele attacker rears back while winding, recoils on a hit)
+  renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
+    heading: e.heading,
+    pitch: e.dead ? 0.5 : (winding ? -0.22 : 0) - (e.hitT > 0 ? 0.5 * (e.hitT / 0.18) : 0),
+    roll: 0,
+    susp: null,
+    scale: ROVER_SCALE,
+    sun: (SUN.az * 180) / Math.PI,
+    bands: 4,
+    anchorY: ROVER_ANCHOR,
+  });
+  const ew = enemyBuf.width * ZV,
+    ehh = enemyBuf.height * ZV;
+  const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ);
+  gctx.globalAlpha = e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1;
+  gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
+  // hit flash + a winding-up red glow (telegraph tell on the body too)
+  if ((e.hitT > 0 || winding) && !e.dead) {
+    gctx.save();
+    gctx.globalAlpha = winding ? 0.25 + 0.3 * Math.sin(nowT / 50) : Math.min(0.8, e.hitT * 6);
+    gctx.globalCompositeOperation = 'lighter';
+    gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
+    gctx.restore();
+  }
+  // HOSTILE MARKER: a small chevron above each living enemy (red, or amber for a winding tele
+  // attacker) + a slim HP bar that appears once it takes damage — readable at any zoom.
+  if (!e.dead) {
+    const mkY = bodyY - 5 + Math.sin(nowT / 200 + e.walkPh) * 1.5;
+    gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : winding ? '#ffb028' : '#ff5a4a';
+    gctx.beginPath();
+    gctx.moveTo(esx - 4, mkY);
+    gctx.lineTo(esx + 4, mkY);
+    gctx.lineTo(esx, mkY + 4);
+    gctx.closePath();
+    gctx.fill();
+    const hw = 22,
+      hpk = Math.max(0, Math.min(1, e.hp / ENEMY_HP));
+    if (hpk < 1) {
+      const hbx = esx - hw / 2,
+        hby = mkY + 6;
+      gctx.fillStyle = 'rgba(6,10,16,0.8)';
+      gctx.fillRect(hbx - 1, hby - 1, hw + 2, 4);
+      gctx.fillStyle = '#3a1416';
+      gctx.fillRect(hbx, hby, hw, 2);
+      gctx.fillStyle = e.hitT > 0 ? '#fff1c0' : '#ff5a4a';
+      gctx.fillRect(hbx, hby, hw * hpk, 2);
+    }
+  }
+  gctx.globalAlpha = 1;
+}
+function drawCombatEnemies(back) {
+  for (const e of enemies.slice().sort((a, b) => a.y - b.y))
+    if (back ? e.y < buggy.y : e.y >= buggy.y) drawEnemyActor(e);
 }
 
 // ── DRIVE the rover: one physics + camera step. dt in seconds, joy = { x, y } in
@@ -2375,6 +2508,40 @@ function updateMorph(dt, joy) {
     if (sealed) {
       arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
       camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
+      // spawn the wave on a ring inside the wall, on walkable tiles. ~1 in 4 is a TELEGRAPH
+      // attacker (winds up a red-marked lunge you dash off); the rest are SLIME HOPPERS that
+      // bounce toward you. The spawn-beacon event-markers are deferred (surfaceWorld has no marker
+      // system) — each enemy's own threat chevron reads the wave. (proto 2745-2789)
+      enemies.length = 0;
+      for (let n = 0; n < sealed.wave; n++) {
+        const a = (n / sealed.wave) * 6.283 + hash(sealed.ci, sealed.cj, n) * 0.6;
+        const rr = sealed.radius * (0.45 + 0.4 * hash(sealed.cj, sealed.ci, n + 7));
+        const ex = sealed.x + Math.cos(a) * rr;
+        const ey = sealed.y + Math.sin(a) * rr;
+        const tele = hash(sealed.ci + n, sealed.cj, 91) > 0.74;
+        enemies.push({
+          x: ex,
+          y: ey,
+          vx: 0,
+          vy: 0,
+          z: 0, // height: launched enemies arc up (pinball)
+          vz: 0,
+          heading: Math.atan2(sealed.y - ey, sealed.x - ex),
+          walkPh: Math.random() * 6.283,
+          hp: ENEMY_HP,
+          hitT: 0,
+          dead: false,
+          deadT: 0,
+          kind: tele ? 'tele' : 'hop',
+          hop: Math.random() * 6.283, // slime hop phase
+          hopCd: 0.3 + Math.random() * 0.5,
+          teleT: 0, // telegraph wind-up timer (0 = not winding)
+          teleX: 0,
+          teleY: 0,
+          launched: 0, // > 0 while flying from a hit (pinball state)
+          hitCd: 0,
+        });
+      }
     }
   }
   if (arena) {
@@ -2650,6 +2817,7 @@ function resetMorphState() {
   // combat resets to traversal each landing (surfaceWorld regenerates the surface per entry):
   // drop any sealed arena, re-arm the zones, and snap the combat camera back to the explore frame.
   arena = null;
+  enemies.length = 0;
   zoneRt.states.clear();
   zoneRt.active = null;
   hitstopT = 0;
