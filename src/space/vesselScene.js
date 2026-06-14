@@ -170,6 +170,7 @@ export class VesselScene extends Scene {
     // per-body rotation phase (advances each frame, like the flight view)
     this._bodyRot = new Map();
     this._burn = 0; // eased plume drive
+    this._heading = this._pose ? this._pose.heading : 0; // eased render heading (smooths orbit insertion)
 
     this._buildControls();
   }
@@ -346,6 +347,17 @@ export class VesselScene extends Scene {
 
     // plume follows the burn envelope, eased so ramp/brake read smooth
     this._burn += (pose.burn - this._burn) * Math.min(1, s * 6);
+
+    // ease the RENDERED heading toward the pose heading (shortest arc) so the
+    // transit→orbit handoff — where heading flips from travel-direction to the
+    // tangent orbit drift — turns smoothly instead of snapping ~90°. Seeded to
+    // the pose heading on first frame so there's no startup spin.
+    if (this._heading == null) this._heading = pose.heading;
+    else {
+      let dh = pose.heading - this._heading;
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh)); // wrap to [-π, π], shortest way
+      this._heading += dh * Math.min(1, s * 2.5);
+    }
 
     // advance each body's render rotation (matches the flight view's animacy)
     for (const o of this._objs) {
@@ -525,8 +537,8 @@ export class VesselScene extends Scene {
     // travel. pose.heading is atan2(dy,dx) (0 = +X), the nose is +Y (+90°), so
     // the model turn is heading − π/2. (Done via headingRad, NOT camera yawRad —
     // faking heading with the camera yaw smears the hull and faced it backwards,
-    // thruster-first.)
-    const headingRad = pose.heading - Math.PI / 2;
+    // thruster-first.) Uses the EASED heading so orbit insertion turns smoothly.
+    const headingRad = (this._heading != null ? this._heading : pose.heading) - Math.PI / 2;
 
     renderVesselInto(
       {

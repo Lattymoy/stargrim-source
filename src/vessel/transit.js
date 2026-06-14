@@ -47,6 +47,7 @@ export function startOrbit(bodyId, posOf, tSec, T = TRANSIT_TUNING) {
     mode: 'orbit',
     bodyId,
     ang: ((tSec || 0) * 0.13) % (Math.PI * 2),
+    dir: 1,
     r: orbitRadius(b ? b.r : 0, T),
   };
 }
@@ -83,17 +84,29 @@ export function selectTarget(state, targetId, posOf, tSec, T = TRANSIT_TUNING, s
 export function stepTransit(state, dt, posOf, tSec, T = TRANSIT_TUNING) {
   if (!state) return state;
   if (state.mode === 'orbit') {
-    return { ...state, ang: state.ang + T.ORBIT_ANG_SPEED * dt };
+    return { ...state, ang: state.ang + (state.dir || 1) * T.ORBIT_ANG_SPEED * dt };
   }
   const t = state.t + dt;
   if (t >= state.dur) {
-    // arrival: park on the target's ring at the approach bearing
+    // arrival: park on the target's ring at the approach bearing. Choose the
+    // drift DIRECTION (CW/CCW) whose tangent best continues the incoming heading
+    // so the insertion flows instead of snapping ~90° to the orbit tangent.
     const dest = posOf(state.toId);
     const p = ringPoint(dest, state.x0, state.y0, T);
+    const ang = Math.atan2(p.y - dest.y, p.x - dest.x);
+    // the heading the ship had on arrival (tangent of the curve at the end ≈
+    // straight chord here): toward the ring point from the start.
+    const inHeading = Math.atan2(p.y - state.y0, p.x - state.x0);
+    // the two possible drift tangents at this bearing:
+    const tCCW = ang + Math.PI / 2;
+    const tCW = ang - Math.PI / 2;
+    const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const dir = angDiff(tCCW, inHeading) <= angDiff(tCW, inHeading) ? 1 : -1;
     return {
       mode: 'orbit',
       bodyId: state.toId,
-      ang: Math.atan2(p.y - dest.y, p.x - dest.x),
+      ang,
+      dir,
       r: orbitRadius(dest.r, T),
     };
   }
@@ -115,7 +128,8 @@ export function vesselPose(state, posOf, tSec, T = TRANSIT_TUNING) {
     return {
       x,
       y,
-      heading: state.ang + Math.PI / 2, // the parked tangent drift
+      // tangent drift in the chosen direction (matches the arrival heading)
+      heading: state.ang + (state.dir || 1) * (Math.PI / 2),
       burn: 0,
       mode: 'orbit',
       bodyId: state.bodyId,
