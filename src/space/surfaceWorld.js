@@ -40,6 +40,7 @@ import {
   stepInAdvance,
   hitstopFor,
   addSmash,
+  bounceInArena,
   ENEMY_R,
   STOP_SPEED,
   MELEE_HIT_FLASH,
@@ -2620,17 +2621,111 @@ function updateMorph(dt, joy) {
     //    player-attack slice; here the live wave chases, hops, telegraphs a lunge, and bites your
     //    HP. GRAV is the local hop/launch gravity (stronger than the rover's). (proto 2813-3050) ──
     const GRAV = 150; // hop / launch gravity (world u/s^2)
+    const PINBALL_DRAG = 1.7; // launched-body air drag (the pinball bleeds speed each second)
     for (const e of enemies) {
       if (e.hitT > 0) e.hitT -= dt;
       if (e.hitCd > 0) e.hitCd -= dt;
       if (e.dead) {
         e.deadT += dt;
-        e.fadeT = (e.fadeT || 0) + dt; // corpse fades out (launched-corpse pinball lands with the launch sub-slice)
+        // a corpse still rides out its launch (bodies fly when killed mid-smash)
+        if (e.launched > 0) {
+          e.launched -= dt;
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          e.z = Math.max(0, e.z + e.vz * dt);
+          e.vz -= GRAV * dt;
+          e.vx *= Math.exp(-dt * PINBALL_DRAG);
+          e.vy *= Math.exp(-dt * PINBALL_DRAG);
+          const bo = bounceInArena(
+            e.x,
+            e.y,
+            e.vx,
+            e.vy,
+            arena.x,
+            arena.y,
+            arena.radius,
+            0.55,
+            ENEMY_R,
+          );
+          if (bo.hit) {
+            e.x = bo.x;
+            e.y = bo.y;
+            e.vx = bo.vx;
+            e.vy = bo.vy;
+          }
+          e.heading += dt * 11;
+          if (e.z <= 0 && Math.hypot(e.vx, e.vy) < 9) e.launched = 0; // settled
+        }
+        // the fade only runs AFTER the body has landed, so a launched corpse stays fully
+        // visible through its whole pinball arc
+        if (e.launched <= 0) e.fadeT = (e.fadeT || 0) + dt;
         continue;
       }
       const dx = buggy.x - e.x,
         dy = buggy.y - e.y;
       const d = Math.hypot(dx, dy) || 1e-4;
+
+      // PINBALL: while launched, physics owns the body. It arcs up, drags out, bounces off the
+      // wall, and slams other enemies it crosses (the smash chain). (proto 2864-2932; the bounce
+      // sparks land with the combat-FX slice.)
+      if (e.launched > 0) {
+        e.launched -= dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.z += e.vz * dt;
+        e.vz -= GRAV * dt;
+        if (e.z < 0) {
+          e.z = 0;
+          e.vz = 0;
+        }
+        e.vx *= Math.exp(-dt * PINBALL_DRAG);
+        e.vy *= Math.exp(-dt * PINBALL_DRAG);
+        const bo = bounceInArena(
+          e.x,
+          e.y,
+          e.vx,
+          e.vy,
+          arena.x,
+          arena.y,
+          arena.radius,
+          0.6,
+          ENEMY_R,
+        );
+        if (bo.hit) {
+          e.x = bo.x;
+          e.y = bo.y;
+          e.vx = bo.vx;
+          e.vy = bo.vy;
+          e.z = Math.max(e.z, 3);
+          camShakeAmp = Math.min(4, camShakeAmp + 0.6);
+        }
+        // momentum transfer: a flying body bowls into others (the pinball chain)
+        for (const o of enemies) {
+          if (o === e || o.dead || o.launched > 0) continue;
+          const ox = o.x - e.x,
+            oy = o.y - e.y;
+          if (Math.hypot(ox, oy) < ENEMY_R * 2.2) {
+            const on = Math.hypot(ox, oy) || 1;
+            o.vx += (ox / on) * 90 + e.vx * 0.4;
+            o.vy += (oy / on) * 90 + e.vy * 0.4;
+            o.launched = 0.7;
+            o.vz = 28;
+            o.hp -= 8;
+            o.hitT = 0.15;
+            e.vx *= 0.6;
+            e.vy *= 0.6;
+            if (o.hp <= 0 && !o.dead) {
+              o.dead = true;
+              o.deadT = 0;
+              smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+            }
+          }
+        }
+        e.heading += dt * 11; // tumble through the air
+        if (e.z <= 0 && Math.hypot(e.vx, e.vy) < 9) e.launched = 0; // settle -> AI resumes
+        continue;
+      }
+
       // ── grounded AI ──
       let mvx = 0,
         mvy = 0;
@@ -2791,10 +2886,19 @@ function updateMorph(dt, joy) {
           const nx = ex / dd,
             ny = ey / dd;
           applyHit(e, w, nx, ny, MELEE_HIT_FLASH);
+          if (w.heavy) {
+            // the finisher LAUNCHES: airborne, into the pinball state
+            e.launched = 1.3;
+            e.vz = 64;
+          }
           if (e.hp <= 0 && !e.dead) {
             e.dead = true;
             e.deadT = 0;
             smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+            if (w.heavy) {
+              e.launched = 1.3;
+              e.vz = 64;
+            }
           }
         }
         if (hitAny) {
