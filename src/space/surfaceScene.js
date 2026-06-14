@@ -35,6 +35,7 @@ import {
   updateMorph,
   morphInput,
   setPlayerWeapon,
+  requestSmash,
 } from './surfaceWorld.js';
 
 export class SurfaceScene extends Scene {
@@ -210,6 +211,14 @@ export class SurfaceScene extends Scene {
       wb.textContent = this._weapon === 'greatsword' ? '⚔ GREATSWORD' : '◎ HEAVY BOLT';
     });
     wrap.appendChild(wb);
+    // SMASH: the coup-de-grace — fires when the smash meter (shown on-canvas) is full
+    const sb = document.createElement('button');
+    sb.textContent = '✸ SMASH';
+    sb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      requestSmash();
+    });
+    wrap.appendChild(sb);
     const b = document.createElement('button');
     b.textContent = 'TAKE OFF';
     b.addEventListener('click', (e) => {

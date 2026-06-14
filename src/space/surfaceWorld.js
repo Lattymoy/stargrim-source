@@ -592,7 +592,9 @@ let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in re
   comboPrevT = 0, // last frame's comboT (to detect strike-instant crossings)
   comboGraceT = 0; // brief grace so the string holds through a target gap instead of hard-resetting
 let combatFace = 0; // the aim angle at the nearest enemy (the combo + step-in face this)
-let smashMeter = 0; // 0..1, charged by kills (spent on the coup, which arrives later)
+let smashMeter = 0; // 0..1, charged by kills (spent on the coup-de-grace)
+let wantSmash = false; // set when the SMASH button is tapped, consumed in the update
+let smashFlash = 0; // the coup's screen-flash timer (also blocks the string + enemy bites)
 // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
 const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
 const SUN = {
@@ -2168,6 +2170,37 @@ function renderMorph() {
     gctx.fill();
     gctx.restore();
   }
+  // ── coup-de-grace screen flash + the SMASH meter readout. The HP bar, the enemies-left count,
+  //    and the on-canvas button glow land with the win/lose HUD. (proto 4895-4960) ──
+  if (arena || smashFlash > 0) {
+    const W = BW,
+      H = BH;
+    // the coup's screen flash: a white bloom that fades
+    if (smashFlash > 0) {
+      gctx.fillStyle = `rgba(255,250,235,${(Math.min(1, smashFlash / 0.55) * 0.5).toFixed(2)})`;
+      gctx.fillRect(0, 0, W, H);
+    }
+    if (arena) {
+      // SMASH meter (bottom-right): fills with kills, gold + "READY" when full
+      const pad = 16,
+        barH = 12;
+      const mw = Math.min(200, W * 0.34),
+        mx = W - pad - mw,
+        my = H - pad - 64;
+      gctx.fillStyle = 'rgba(6,10,16,0.7)';
+      gctx.fillRect(mx - 3, my - 3, mw + 6, barH + 6);
+      gctx.fillStyle = '#2a2436';
+      gctx.fillRect(mx, my, mw, barH);
+      const full = smashMeter >= 1;
+      gctx.fillStyle = full ? '#ffd34a' : '#9a6cf0';
+      gctx.fillRect(mx, my, mw * smashMeter, barH);
+      gctx.fillStyle = full ? '#ffe27a' : '#b9a0f0';
+      gctx.font = '11px monospace';
+      gctx.textAlign = 'right';
+      gctx.fillText(full ? 'SMASH READY — TAP' : 'SMASH', W - pad, my - 6);
+      gctx.textAlign = 'left';
+    }
+  }
 }
 
 // ── COMBAT ENEMIES: the wave is rendered as rover-class crimson walker bodies (the shared
@@ -2865,7 +2898,7 @@ function updateMorph(dt, joy) {
           e.y += e.vy * dt;
           e.vx *= Math.exp(-dt * 4);
           e.vy *= Math.exp(-dt * 4);
-          if (d < ENEMY_R + 9 && e.hitCd <= 0) {
+          if (d < ENEMY_R + 9 && e.hitCd <= 0 && smashFlash <= 0) {
             arenaPlayerHP = Math.max(0, arenaPlayerHP - 14); // the lunge bites hard
             camShakeAmp = Math.min(4, camShakeAmp + 1.4);
             e.hitCd = 1.4;
@@ -2905,7 +2938,7 @@ function updateMorph(dt, joy) {
             e.hopCd = 0.55 + Math.random() * 0.4;
           }
         }
-        if (d < ENEMY_R + 7 && e.hitCd <= 0) {
+        if (d < ENEMY_R + 7 && e.hitCd <= 0 && smashFlash <= 0) {
           arenaPlayerHP = Math.max(0, arenaPlayerHP - 6);
           camShakeAmp = Math.min(4, camShakeAmp + 0.7);
           e.hitCd = 0.85;
@@ -2958,7 +2991,7 @@ function updateMorph(dt, joy) {
     const inReach = nearestE && Math.sqrt(nearD) < reachMax;
     const holdString = holdsString({
       stopped,
-      blocked: false, // the coup-de-grace blocks the string; the coup is a later sub-slice
+      blocked: smashFlash > 0, // the coup-de-grace flash blocks the string
       inReach: !!inReach,
       active: comboActive,
       graceT: comboGraceT,
@@ -3182,6 +3215,32 @@ function updateMorph(dt, joy) {
           })()
         : null;
     }
+    // ── COUP DE GRACE: a full meter + the SMASH button → a screen-clearing radial launch.
+    //    Everything flies (full pinball) under heavy damage. (proto 3422-3445) ──
+    if (wantSmash && smashMeter >= 1 && smashFlash <= 0) {
+      smashMeter = 0;
+      smashFlash = 0.55;
+      camShakeAmp = 4;
+      hitstopT = 0.12;
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const ex = e.x - buggy.x,
+          ey = e.y - buggy.y;
+        const dd = Math.hypot(ex, ey) || 1;
+        e.hp -= 130;
+        e.hitT = 0.3;
+        e.vx += (ex / dd) * 380;
+        e.vy += (ey / dd) * 380;
+        e.launched = 1.8;
+        e.vz = 92;
+        if (e.hp <= 0 && !e.dead) {
+          e.dead = true;
+          e.deadT = 0;
+        }
+      }
+    }
+    if (smashFlash > 0) smashFlash -= dt;
+    wantSmash = false;
   }
   // ── camera frame: per-form zoom + the combat tilt / push-in / relief-squeeze (eased on
   //    combatCamW, no cut — they release the instant the arena lifts), plus the footstep/seal
@@ -3463,6 +3522,8 @@ function resetMorphState() {
   comboPrevT = 0;
   comboGraceT = 0;
   smashMeter = 0;
+  wantSmash = false;
+  smashFlash = 0;
   zoneRt.states.clear();
   zoneRt.active = null;
   hitstopT = 0;
@@ -3569,6 +3630,10 @@ function setPlayerWeapon(w) {
   comboActive = false;
   comboT = 0;
 }
+// the SMASH button: requests the coup-de-grace, consumed next update if the meter is full
+function requestSmash() {
+  wantSmash = true;
+}
 export function createSurface(biome, variant) {
   const feature = BIOME_FEATURE[biome] || 'craters';
   craterAmt = feature === 'craters' ? 1 : 0;
@@ -3599,4 +3664,5 @@ export {
   resetMorphState,
   morphInput,
   setPlayerWeapon,
+  requestSmash,
 };
