@@ -184,7 +184,7 @@ export const INTERACTIONS = {
   execute: {
     label: 'EXECUTE',
     participants: 2,
-    gap: 6.6,
+    gap: 8.4,
     frame(t, cfg = {}) {
       const gap = cfg.gap ?? this.gap;
       const CYCLE = 6.0;
@@ -197,14 +197,14 @@ export const INTERACTIONS = {
           role: 'shooter',
           opts: { pistol: 1, recoil, t },
           x: gap / 2,
-          heading: -Math.PI / 2, // faces -x, gun on the victim
+          heading: Math.PI / 2, // at +x, faces -x -> gun on the victim
         },
         {
           role: 'victim',
           // kneeling + pleading until the shot, then collapses to the ground
           opts: { kneel: 1 - fall, beg: 1 - fall, dead: fall, t },
           x: -gap / 2,
-          heading: Math.PI / 2, // faces +x, up at the shooter
+          heading: -Math.PI / 2, // at -x, faces +x -> up at the shooter
         },
       ];
     },
