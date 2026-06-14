@@ -15,10 +15,13 @@ import { createGameState } from './gameState.js';
 import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
 // The in-system view is FlightScene — the ORIGINAL forward-perspective scene
-// (Vessel Integration, final 2026-06-12): the 2D ship sprite replaced by the 3D
-// mothership (renderVesselInto), with an orbit + zoom camera around the vessel.
-// SystemScene + the top-down VesselScene experiments are retired (kept in-tree).
-import { FlightScene } from '../space/flightScene.js';
+// IN-SYSTEM VIEW = the top-down VesselScene (Mac's call, reverted from the
+// forward-perspective FlightScene): a top-down 2D orbital camera, vessel orbits
+// the star, select a body to auto-navigate + auto-orbit, manual control is just
+// view zoom + rotation. Mounts under the legacy 'flight' key so the map handoff
+// ({to:'flight'}) and surface return path keep working unchanged. FlightScene +
+// SystemScene stay in-tree, retired.
+import { VesselScene } from '../space/vesselScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
 import { SchematicScene } from '../space/map/schematicScene.js';
 
@@ -34,7 +37,7 @@ export function startRuntime(canvas, opts = {}) {
   const runtime = new Runtime(canvas, game);
   runtime.register(new StargazeScene());
   runtime.register(new MapScene());
-  runtime.register(new FlightScene()); // key 'flight' — the live vessel view
+  runtime.register(new VesselScene()); // key 'flight' — the top-down in-system view
   runtime.register(new SurfaceScene()); // key 'surface' — the ground you land on (Surface Integration Arc)
   runtime.register(new SchematicScene());
   runtime.goto(opts.start || 'map');
