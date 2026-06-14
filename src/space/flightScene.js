@@ -864,7 +864,12 @@ export class FlightScene extends Scene {
     function render() {
       const camX = S.worldX,
         camY = S.worldY,
-        camAngle = viewYaw; // ABSOLUTE camera angle — independent of ship heading
+        // Camera facing. In ORBIT it's absolute (viewYaw) — the starboard lock is
+        // built against that, and the ship is stationary so it reads clean. In
+        // FLIGHT the camera CHASES the travel heading (S.angle) + viewYaw as a
+        // look-around offset, so the world stays anchored to your direction of
+        // motion instead of swinging in absolute space as you fly + drag.
+        camAngle = orbiting ? viewYaw : S.angle + viewYaw;
       const cosA = Math.cos(camAngle),
         sinA = Math.sin(camAngle);
       const vpY = H * 0.28; // vanishing point
@@ -1749,7 +1754,7 @@ export class FlightScene extends Scene {
             headingRad:
               orbiting && starboardLockHeading != null
                 ? -shipHeading + starboardLockHeading + orbitHeading + viewYaw
-                : -shipHeading + orbitHeading + viewYaw + Math.PI,
+                : orbitHeading + viewYaw + Math.PI,
             yawRad: 0,
             pitchRad: 0.26, // orbit camera pitch (hero 3/4)
             scale: TUNING.SHIP_SCALE * 0.7 * viewZoom,
