@@ -1153,7 +1153,9 @@ const ROVER_SCALE = 1.15; // slight zoom on the machine (Mac's call)
 let ROVER_ANCHOR = 0; // wheel-contact row in roverBuf (derived from its height)
 let roverBuf = null,
   shadowBuf = null,
+  flameBuf = null,
   shCtx = null,
+  flCtx = null,
   RC = null,
   roverFaces = null;
 let gctx = null; // the frame ctx the rover composites onto (set by renderSurface)
@@ -1194,7 +1196,8 @@ const ACCEL = 280, // input acceleration (world u/s^2)
   ROLLG = 0.05, // slope -> roll gain
   LOOK_K = 0.35, // camera look-ahead factor
   GRAV = 42, // air gravity (world u/s^2; the Normal-gravity default, matching GSLOPE)
-  DROOP = 1.3; // suspension droop when airborne (wheels hang)
+  DROOP = 1.3, // suspension droop when airborne (wheels hang)
+  JUMP_V = 30; // reference launch velocity — normalizes the booster-flame intensity (proto 597)
 const WHO = []; // 6 wheel offsets (model space): ROVER.WX x ±ROVER.TY
 for (const _wx of ROVER.WX) {
   WHO.push([_wx, -ROVER.TY]);
@@ -1208,6 +1211,10 @@ function sizeMorphBuffers() {
   shadowBuf.width = 168;
   shadowBuf.height = 126;
   shCtx = shadowBuf.getContext('2d');
+  flameBuf = document.createElement('canvas'); // booster-flame plume buffer (proto 475-477)
+  flameBuf.width = 28;
+  flameBuf.height = 34;
+  flCtx = flameBuf.getContext('2d');
   ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
   RC = makePalette('ALLIANCE');
   roverFaces = buildRover(RC);
@@ -1466,6 +1473,51 @@ function renderMorph() {
       shSurf,
     );
     gctx.globalAlpha = 1;
+  }
+  // ── booster flame: a downward jet plume on the launch ascent, occluded like the rover
+  //    (proto 3904-3951). baseY uses groundSY directly — the projY fold already absorbs the
+  //    prototype's groundSY - liftPx (exact since projY is linear in z) ──
+  if (buggy.air && buggy.vz > 8) {
+    const fi = Math.max(0, Math.min(1, (buggy.vz + 6) / (JUMP_V + 6)));
+    const baseY = groundSY + 1;
+    const flick = 0.82 + Math.random() * 0.36;
+    const len = (12 * fi + 5) * flick;
+    const wid = 3.4 * fi + 1.6;
+    // render the booster into a buffer at a local origin, then clip it per-column against
+    // nearer + higher terrain (same occlusion as the rover) so it never shows through a rim
+    const fW = flameBuf.width,
+      fH = flameBuf.height;
+    const fox = fW / 2,
+      foy = 2; // local origin = flame top-centre
+    flCtx.clearRect(0, 0, fW, fH);
+    flCtx.save();
+    flCtx.translate(fox - sgx, foy - baseY); // (sgx, baseY) -> (fox, foy)
+    flCtx.globalCompositeOperation = 'lighter';
+    flCtx.fillStyle = 'rgba(90,150,255,' + (0.4 * fi).toFixed(3) + ')';
+    flCtx.beginPath();
+    flCtx.ellipse(sgx, baseY + len * 0.4, wid * 1.8, len * 0.6, 0, 0, 6.283);
+    flCtx.fill();
+    flCtx.fillStyle = 'rgba(255,236,200,' + (0.85 * fi).toFixed(3) + ')';
+    flCtx.beginPath();
+    flCtx.moveTo(sgx - wid, baseY);
+    flCtx.lineTo(sgx + wid, baseY);
+    flCtx.lineTo(sgx + wid * 0.3, baseY + len * 0.7);
+    flCtx.lineTo(sgx, baseY + len);
+    flCtx.lineTo(sgx - wid * 0.3, baseY + len * 0.7);
+    flCtx.closePath();
+    flCtx.fill();
+    flCtx.fillStyle = 'rgba(255,255,255,' + (0.9 * fi).toFixed(3) + ')';
+    flCtx.beginPath();
+    flCtx.moveTo(sgx - wid * 0.5, baseY);
+    flCtx.lineTo(sgx + wid * 0.5, baseY);
+    flCtx.lineTo(sgx, baseY + len * 0.6);
+    flCtx.closePath();
+    flCtx.fill();
+    flCtx.restore();
+    gctx.save();
+    gctx.globalCompositeOperation = 'lighter';
+    depthClipDraw(flameBuf, Math.round(sgx - fox), Math.round(baseY - foy), fW, fH, relY, buggy.z);
+    gctx.restore();
   }
   // ── voxel sprite ──
   renderRoverSprite(roverBuf, roverFaces, RC, {

@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>booster flame — launch-ascent jet</title>
+<style>body{margin:0;padding:24px;background:#0c0d12;color:#d8dae4;font:14px/1.5 system-ui,sans-serif}h1{font-size:18px;margin:0 0 4px}p{color:#9aa0b0;max-width:860px;margin:0 0 18px}.row{display:flex;gap:16px;max-width:1480px;margin:0 0 16px;flex-wrap:wrap}figure{margin:0;flex:1 1 380px}figcaption{font-weight:600;margin:0 0 6px}figcaption span{color:#9aa0b0;font-weight:400}img{display:block;width:100%;border:1px solid #23252e;image-rendering:pixelated}code{color:#c4c8d4}</style></head>
+<body><h1>booster flame — launch-ascent jet</h1>
+<p>When the rover launches off a crest or drop-off and is ascending fast (<code>buggy.air &amp;&amp; vz &gt; 8</code>) it now fires a downward booster flame — a blue glow, a white-hot tapered plume, and a bright core, with intensity scaling by ascent speed (<code>fi = (vz+6)/(JUMP_V+6)</code>). Rendered into a 28×34 buffer and depth-clipped per-column against nearer + higher terrain, exactly like the rover sprite, so it never shows through a rim. 1-to-1 with <code>surface-view.html</code> (3904-3951); the flame drawing + buffer setup are byte-identical, the sprite-base <code>baseY</code> uses the same projY fold the rover sprite does. (The walker/ship boosters — feet/gauntlet plumes, the ship's jet ribbon + exhaust — stay deferred with their morphs.)</p>
+<p><strong>Note:</strong> the capture poses an airborne launch (lifted, <code>vz=22</code>) so the plume reads at a fixed frame; in play it fires briefly during the ascent of a launch and fades as <code>vz</code> drops past 8. BARREN body.</p>
+<div class="row">
+<figure><figcaption>BEFORE <span>· rover ascending, no jet</span></figcaption><img src="before.png" alt="before — no flame"/></figure>
+<figure><figcaption>AFTER <span>· blue-white booster plume under the rover</span></figcaption><img src="after.png" alt="after — booster flame"/></figure>
+</div>
+<div class="row">
+<figure><figcaption>BEFORE <span>· detail (4×)</span></figcaption><img src="before-crop.png" alt="before detail"/></figure>
+<figure><figcaption>AFTER <span>· detail (4×) — glow + white-hot core jet</span></figcaption><img src="after-crop.png" alt="after detail"/></figure>
+</div>
+</body></html>
