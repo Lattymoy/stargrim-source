@@ -428,7 +428,7 @@
             navTap(drag.bay);
           } else if (shown === 'CARGO') {
             const { W, H, mode } = dims();
-            const hit = cargoHitTest(W, H, cfg[mode], inv, { view: cargoView }, e.clientX, e.clientY);
+            const hit = cargoHitTest(W, H, cfg[mode], inv, { view: cargoView, progress }, e.clientX, e.clientY);
             if (hit) {
               detail.subject = hit.subject;
               detail.key = hit.key;

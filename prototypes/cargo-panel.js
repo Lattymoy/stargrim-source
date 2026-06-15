@@ -412,7 +412,12 @@ export function renderCargoPanel(ctx, W, H, cfg, inv, opts = {}) {
  * outside. key is stable ('morph' | 'weapon' | 'item:N') so taps can toggle.
  */
 export function cargoHitTest(W, H, cfg, inv, opts, px, py) {
-  const L = consoleLayout(W, H, cfg, 1);
+  const prog = opts && opts.progress != null ? opts.progress : 1;
+  const L = consoleLayout(W, H, cfg, prog);
+  // while the panel is growing, its content is drawn translated down by
+  // (panelTop - panelTopFull); map the screen tap back into content space so a
+  // tap mid-animation lands on the slot under the finger
+  py -= L.panelTop - L.panelTopFull;
   const G = cargoGrid(L, inv, (opts && opts.view) || { y: 0 });
   if (py >= G.eqY && py <= G.eqY + G.eqH) {
     if (px >= G.gx0 && px <= G.gx0 + G.eqW) return { key: 'morph', subject: morphSubject(inv) };
