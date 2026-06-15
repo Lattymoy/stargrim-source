@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05060c" />
+    <title>Stargrim — Cockpit HUD</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #05060c;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+      }
+      #hint {
+        position: fixed;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        font:
+          11px/1.4 ui-monospace,
+          monospace;
+        color: #5f6b88;
+        letter-spacing: 0.08em;
+        z-index: 5;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="cv"></canvas>
+    <div id="hint">tap a bay to open · tap it again to close</div>
+    <script type="module">
+      import { renderCockpitHud, renderVisorHud, DEFAULT_CFG } from './cockpit-hud.js';
+      import { renderCargoPanel, cargoHitTest, renderItemDetail } from './cargo-panel.js';
+      import { renderShipPanel } from './ship-panel.js';
+      import { renderLogPanel } from './log-panel.js';
+      import { ITEMS } from '../src/inventory/items.js';
+      import { moduleAt } from './vessel.js';
+      import { initCrew, stepCrew, crewAt, assignCrew, stepCarry } from './vessel-crew.js';
+
+      // ── stub content (each is its panel's demo data) ──────────────────────
+      const loc = { icon: 'system', name: 'SOL', sub: 'TERRAN DOMINION' };
+
+      const inv = {
+        morph: {
+          name: 'SCOUT',
+          sub: 'VANGUARD CLASS',
+          detail: {
+            desc: 'Light recon chassis tuned for speed and low signature. Trades plating for mobility.',
+            stats: [
+              ['CLASS', 'VANGUARD'],
+              ['ARMOR', 'LIGHT'],
+              ['MOBILITY', 'HIGH'],
+              ['SLOTS', '4'],
+            ],
+          },
+        },
+        weapon: { name: 'RIFLE', sub: '8 DMG / 30 RND', item: ITEMS.rifle },
+        capacity: 56,
+        items: [
+          { item: ITEMS.machete, count: 1 },
+          { item: ITEMS.scout_suit, count: 1 },
+          { item: ITEMS.satchel, count: 1 },
+          { item: ITEMS.rucksack, count: 1 },
+          { item: ITEMS.medkit, count: 1 },
+          { item: ITEMS.ammo_heavy, count: 60 },
+          { item: ITEMS.ammo_heavy, count: 60 },
+          { item: ITEMS.ammo_light, count: 60 },
+          { item: ITEMS.ammo_light, count: 38 },
+          { item: ITEMS.bandage, count: 5 },
+          { item: ITEMS.bandage, count: 3 },
+          { item: ITEMS.stim, count: 5 },
+          { item: ITEMS.stim, count: 4 },
+          { item: ITEMS.power_cell, count: 5 },
+          { item: ITEMS.power_cell, count: 2 },
+          { item: ITEMS.alloy, count: 10 },
+          { item: ITEMS.alloy, count: 6 },
+          { item: ITEMS.scrap, count: 20 },
+          { item: ITEMS.scrap, count: 20 },
+          { item: ITEMS.scrap, count: 11 },
+          { item: ITEMS.data_chip, count: 1 },
+          { item: ITEMS.data_chip, count: 1 },
+        ].filter((e) => e.item),
+      };
+
+      const SHIP = [
+        { type: 'engine', col: 1, row: 5, w: 2, h: 2 },
+        { type: 'reactor', col: 3, row: 5, w: 2, h: 2 },
+        { type: 'cargo', col: 5, row: 5, w: 2, h: 2 },
+        { type: 'quarters', col: 7, row: 5, w: 2, h: 2 },
+        { type: 'command', col: 9, row: 5, w: 2, h: 2 },
+        { type: 'gunnery', col: 11, row: 5, w: 2, h: 2 },
+        { type: 'corridor', col: 0, row: 5, w: 1, h: 2 },
+        { type: 'corridor', col: 6, row: 3, w: 1, h: 2 },
+        { type: 'lift', col: 13, row: 3, w: 1, h: 4 },
+        { type: 'galley', col: 7, row: 3, w: 2, h: 2 },
+        { type: 'medbay', col: 9, row: 3, w: 2, h: 2 },
+        { type: 'sensors', col: 11, row: 3, w: 2, h: 2 },
+      ];
+
+      const log = {
+        sections: [
+          {
+            title: 'DISCOVERIES',
+            type: 'entries',
+            rows: [
+              { title: 'KEPLER-442B', sub: 'Class M world - Terran space', tag: 'NEW' },
+              { title: 'THE VEIL NEBULA', sub: 'Stellar nursery - Sector 7' },
+              { title: 'DERELICT HALCYON', sub: 'Salvage wreck - 3 modules intact' },
+              { title: 'XENO SIGNAL 0x4F', sub: 'Unknown origin - decrypting' },
+              { title: 'ICE MOON THALASSA', sub: 'Subsurface ocean - life probable' },
+              { title: 'RING STATION ECHO', sub: 'Abandoned hab - power online' },
+              { title: 'CRIMSON DRIFT FIELD', sub: 'Asteroid belt - rich in alloy' },
+              { title: 'PULSAR PK-9', sub: 'Navigation hazard - logged' },
+              { title: 'GHOST FREIGHTER MARROW', sub: 'No crew - cargo sealed' },
+              { title: 'EMERALD COMET', sub: 'Volatile ice - approach with care' },
+              { title: 'SUNKEN ARRAY', sub: 'Pre-collapse tech - partial signal' },
+              { title: 'THE LONG SILENCE', sub: 'Dead system - no star' },
+            ],
+          },
+          {
+            title: 'FACTIONS',
+            type: 'factions',
+            rows: [
+              { name: 'TERRAN DOMINION', standing: 'ALLIED', value: 0.86 },
+              { name: 'THE CARTOGRAPHERS', standing: 'FRIENDLY', value: 0.71 },
+              { name: 'FREEHOLD COLLECTIVE', standing: 'FRIENDLY', value: 0.64 },
+              { name: 'ORION COMBINE', standing: 'NEUTRAL', value: 0.48 },
+              { name: 'CRIMSON REACH', standing: 'WARY', value: 0.3 },
+              { name: 'VOID SYNDICATE', standing: 'HOSTILE', value: 0.12 },
+            ],
+          },
+          {
+            title: 'PLANNED',
+            type: 'locked',
+            rows: [
+              { title: 'BESTIARY', note: 'Lifeforms catalogued in the field' },
+              { title: 'CONTRACTS', note: 'Active bounties and jobs' },
+              { title: 'CODEX', note: 'Lore, schematics and records' },
+            ],
+          },
+        ],
+      };
+
+      // ── state ─────────────────────────────────────────────────────────────
+      const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
+      const state = { active: '', context: 'other', t: 0 };
+
+      let openPanel = 'NONE'; // target panel: NONE | CARGO | SHIP | LOG
+      let shown = 'NONE'; // panel currently rendered (persists through close anim)
+      let progress = 0; // grow animation of the open panel
+
+      const cargoView = { y: 0 };
+      const logView = { y: 0 };
+      const shipView = { x: 0, y: 0 };
+      const detail = { open: false, progress: 0, subject: null, key: null };
+
+      // ship crew sim + carry-drag
+      const crew = initCrew(SHIP);
+      let carry = -1;
+      let carryPt = null;
+      let carryLift = null;
+      let dropMod = -1;
+      const shipOpts = { progress: 0, title: 'SHIP', view: shipView, t: 0, crew, layout: null };
+
+      const cv = document.getElementById('cv');
+      const dims = () => {
+        const W = cv.clientWidth,
+          H = cv.clientHeight;
+        return { W, H, mode: W < 560 ? 'mobile' : 'desktop' };
+      };
+
+      let stars = null;
+      function backdrop(ctx, W, H) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#080a12');
+        g.addColorStop(1, '#04050a');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        if (!stars) {
+          stars = [];
+          for (let i = 0; i < 90; i++)
+            stars.push({ x: Math.random(), y: Math.random(), a: 0.2 + Math.random() * 0.5 });
+        }
+        for (const s of stars) {
+          ctx.fillStyle = 'rgba(200,210,235,' + s.a.toFixed(2) + ')';
+          ctx.fillRect(Math.round(s.x * W), Math.round(s.y * H), 1, 1);
+        }
+      }
+
+      // which bay is under (px,py) on the cockpit bar (mirrors renderCockpitHud)
+      function bayAt(W, H, c, px, py) {
+        const wingTopY = Math.round(H - c.barH);
+        const cw = W * c.centerWidthFrac;
+        const cStart = Math.round(W / 2 - cw / 2);
+        const cEnd = Math.round(W / 2 + cw / 2);
+        const ramp = Math.round(W * c.rampFrac);
+        const lWingEnd = cStart - ramp;
+        const rWingStart = cEnd + ramp;
+        const centerTopY = Math.round(wingTopY - c.centerRise);
+        const padX = c.padX;
+        if (px >= cStart && px <= cEnd && py >= centerTopY) return 'MENU';
+        if (py < wingTopY) return null;
+        if (px >= padX && px <= lWingEnd) {
+          const w = (lWingEnd - padX) / 2;
+          return px < padX + w ? 'MAP' : 'CARGO';
+        }
+        if (px >= rWingStart && px <= W - padX) {
+          const w = (W - padX - rWingStart) / 2;
+          return px < rWingStart + w ? 'SHIP' : 'LOG';
+        }
+        return 'BAR';
+      }
+
+      function navTap(bay) {
+        if (bay === 'CARGO' || bay === 'SHIP' || bay === 'LOG') {
+          openPanel = openPanel === bay ? 'NONE' : bay;
+        } else if (bay === 'MAP' || bay === 'MENU') {
+          openPanel = 'NONE'; // not built yet — return to the cockpit view
+        }
+        detail.open = false;
+      }
+
+      // pointer → ship cell using the layout renderShipPanel hands back
+      function ptrToCell(e) {
+        const L = shipOpts.layout;
+        if (!L) return null;
+        const rect = cv.getBoundingClientRect();
+        const sx = e.clientX - rect.left,
+          sy = e.clientY - rect.top;
+        const ty = L.panelTop - L.panelTopFull;
+        return { col: (sx - L.baseX) / L.cs, row: (sy - ty - L.baseY) / L.cs };
+      }
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+
+        if (openPanel !== 'NONE') shown = openPanel;
+        const target = openPanel !== 'NONE' ? 1 : 0;
+        const sp = dt / 0.32;
+        if (progress < target) progress = Math.min(target, progress + sp);
+        else if (progress > target) progress = Math.max(target, progress - sp);
+        if (progress <= 0.001 && openPanel === 'NONE') shown = 'NONE';
+
+        const dTarget = detail.open && shown === 'CARGO' ? 1 : 0;
+        const dsp = dt / 0.14;
+        if (detail.progress < dTarget) detail.progress = Math.min(dTarget, detail.progress + dsp);
+        else if (detail.progress > dTarget) detail.progress = Math.max(dTarget, detail.progress - dsp);
+
+        if (shown === 'SHIP') {
+          stepCrew(crew, dt, carry);
+          if (carry >= 0 && carryLift && carryPt) stepCarry(carryLift, carryPt.col, carryPt.row, dt, 1.0);
+        }
+        state.active = openPanel === 'NONE' ? '' : openPanel;
+        state.t = now / 1000;
+
+        const { W, H, mode } = dims();
+        const c = cfg[mode];
+        const dpr = window.devicePixelRatio || 1;
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        const ctx = cv.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+
+        backdrop(ctx, W, H);
+        if (shown === 'CARGO') {
+          renderCargoPanel(ctx, W, H, c, inv, { progress, title: 'CARGO', view: cargoView });
+        } else if (shown === 'SHIP') {
+          shipOpts.progress = progress;
+          shipOpts.t = now / 1000;
+          shipOpts.carry = carry;
+          shipOpts.carryPt = carryPt;
+          shipOpts.carryLift = carryLift;
+          shipOpts.dropMod = dropMod;
+          renderShipPanel(ctx, W, H, c, SHIP, shipOpts);
+        } else if (shown === 'LOG') {
+          renderLogPanel(ctx, W, H, c, log, { progress, title: 'LOG', view: logView });
+        }
+        renderCockpitHud(ctx, W, H, c, state);
+        if (shown === 'NONE') renderVisorHud(ctx, W, H, c, loc);
+        if (shown === 'CARGO' && detail.progress > 0.001)
+          renderItemDetail(ctx, W, H, c, detail.subject, detail.progress);
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // ── pointer routing ────────────────────────────────────────────────────
+      let drag = null;
+      cv.addEventListener('pointerdown', (e) => {
+        const { W, H, mode } = dims();
+        const c = cfg[mode];
+        drag = { x: e.clientX, y: e.clientY, moved: false };
+
+        // a tap dismisses the cargo detail card before anything else
+        if (shown === 'CARGO' && detail.open) {
+          drag.dismiss = true;
+          return;
+        }
+        // taps that start on the bar are navigation (handled on release)
+        const bay = bayAt(W, H, c, e.clientX, e.clientY);
+        if (bay) {
+          drag.bay = bay;
+          return;
+        }
+        // otherwise the open panel handles it
+        if (shown === 'SHIP') {
+          const cell = ptrToCell(e);
+          if (cell) {
+            const i = crewAt(crew, cell.col, cell.row);
+            if (i >= 0) {
+              carry = i;
+              carryPt = { col: cell.col, row: cell.row };
+              carryLift = { x: cell.col, y: cell.row, sway: 0, strug: 0, t: 0 };
+              dropMod = -1;
+              drag.carry = true;
+              return;
+            }
+          }
+          drag.pan = true;
+          drag.vx = shipView.x;
+          drag.vy = shipView.y;
+        } else if (shown === 'CARGO' || shown === 'LOG') {
+          drag.scroll = true;
+          drag.vy = (shown === 'CARGO' ? cargoView : logView).y;
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4) drag.moved = true;
+        if (drag.carry) {
+          const cell = ptrToCell(e);
+          if (cell) {
+            carryPt = { col: cell.col, row: cell.row };
+            const mi = moduleAt(SHIP, Math.floor(cell.col), Math.floor(cell.row));
+            const mod = mi >= 0 ? SHIP[mi] : null;
+            dropMod = mod && mod.type !== 'lift' && mod.type !== 'corridor' ? mi : -1;
+          }
+          return;
+        }
+        if (drag.pan) {
+          shipView.x = drag.vx + (e.clientX - drag.x);
+          shipView.y = drag.vy + (e.clientY - drag.y);
+        } else if (drag.scroll) {
+          const v = shown === 'CARGO' ? cargoView : logView;
+          v.y = drag.vy - (e.clientY - drag.y);
+        }
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (!drag) return;
+        if (drag.carry) {
+          if (dropMod >= 0) assignCrew(crew[carry], SHIP, dropMod);
+          carry = -1;
+          carryPt = null;
+          carryLift = null;
+          dropMod = -1;
+          drag = null;
+          return;
+        }
+        if (!drag.moved) {
+          if (drag.dismiss) {
+            detail.open = false;
+          } else if (drag.bay) {
+            navTap(drag.bay);
+          } else if (shown === 'CARGO') {
+            const { W, H, mode } = dims();
+            const hit = cargoHitTest(W, H, cfg[mode], inv, { view: cargoView }, e.clientX, e.clientY);
+            if (hit) {
+              detail.subject = hit.subject;
+              detail.key = hit.key;
+              detail.open = true;
+            }
+          }
+        }
+        drag = null;
+      });
+
+      cv.addEventListener(
+        'wheel',
+        (e) => {
+          if (shown === 'CARGO' && !detail.open) {
+            cargoView.y += e.deltaY;
+            e.preventDefault();
+          } else if (shown === 'LOG') {
+            logView.y += e.deltaY;
+            e.preventDefault();
+          } else if (shown === 'SHIP') {
+            shipView.y -= e.deltaY;
+            e.preventDefault();
+          }
+        },
+        { passive: false },
+      );
+    </script>
+  </body>
+</html>
