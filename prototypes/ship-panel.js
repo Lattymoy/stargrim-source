@@ -14,7 +14,7 @@
 import { PALETTE } from './cockpit-hud.js';
 import { MODULES, occupancy, hasCell, GRID_COLS, GRID_ROWS } from './vessel.js';
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
-import { drawRoomInterior } from './ship-rooms.js';
+import { drawRoomInterior, drawCrew } from './ship-rooms.js';
 
 // per-lane amber intensity (same hue, different presence)
 const TIER = { systems: 1, support: 0.74, structural: 0.46 };
@@ -180,6 +180,82 @@ function drawHull(ctx, ship, occ, cx, cy, glow, t) {
   ctx.globalAlpha = 1;
 }
 
+// The live, selected NPC: a highlighted crew figure that can be carried + walks
+// a path. Drawn in the content viewport (pans/clips with the ship).
+function drawNpc(ctx, npc, cx, cy, cs, t) {
+  const inset = cs * 0.16;
+  const facing = npc.facing || 1;
+  let fx, footY, pose;
+  if (npc.state === 'carried') {
+    fx = cx(npc.px);
+    footY = cy(npc.py) - cs * 0.35;
+    pose = 'idle';
+  } else {
+    fx = cx(npc.ccol + 0.5);
+    footY = cy(npc.crow + 1) - inset;
+    pose = npc.state === 'walking' ? 'walk' : 'idle';
+  }
+
+  // planned route while walking + a destination ring
+  if (npc.state === 'walking' && npc.path) {
+    const start = npc.pi < 0 ? 0 : npc.pi;
+    ctx.save();
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = amberB(0.5);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(fx, footY);
+    for (let i = start + 1; i < npc.path.length; i++) {
+      const p = npc.path[i];
+      ctx.lineTo(cx(p.col + 0.5), cy(p.row + 1) - inset);
+    }
+    ctx.stroke();
+    ctx.restore();
+    const tg = npc.path[npc.path.length - 1];
+    ctx.strokeStyle = amberB(0.7);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(cx(tg.col + 0.5), cy(tg.row + 1) - inset, cs * 0.3, cs * 0.12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // floor highlight (selected) or carry shadow
+  if (npc.state === 'carried') {
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(fx, cy(npc.py + 1) - inset, cs * 0.22, cs * 0.08, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    const f = 0.5 + 0.5 * Math.sin(t * 4);
+    const g = ctx.createRadialGradient(fx, footY, 1, fx, footY, cs * 0.55);
+    g.addColorStop(0, 'rgba(255,213,132,' + (0.22 * f).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(255,213,132,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(fx, footY, cs * 0.55, cs * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = amberB(0.4 + 0.45 * f);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(fx, footY, cs * 0.3, cs * 0.12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // the figure (a touch larger + brighter than decorative crew)
+  drawCrew(ctx, fx, footY, cs * 0.64, t, 99, facing, pose);
+
+  // selected chevron above the head
+  const top = footY - cs * 0.64 - cs * 0.14;
+  const bob = Math.sin(t * 4) * cs * 0.03;
+  ctx.fillStyle = amberB(0.85);
+  ctx.beginPath();
+  ctx.moveTo(fx, top + cs * 0.11 + bob);
+  ctx.lineTo(fx - cs * 0.07, top + bob);
+  ctx.lineTo(fx + cs * 0.07, top + bob);
+  ctx.closePath();
+  ctx.fill();
+}
+
 /**
  * Render the ship panel growing up from the bar's top edge to fill the screen.
  * The schematic is drawn at a fixed readable cell size and can be PANNED (clamped)
@@ -241,6 +317,9 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const baseY = cvY0 + (cvH - gridPxH) / 2 + view.y; // cell 0 y
   const cx = (c) => baseX + c * cs;
   const cy = (r) => baseY + r * cs;
+
+  // hand the layout back so the host can map pointer ↔ cell + hit-test rooms
+  opts.layout = { baseX, baseY, cs, x0, w, cvY0, cvY1, cvH, panelTop, panelTopFull };
 
   ctx.save();
 
@@ -339,6 +418,9 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
     ctx.fillStyle = amberB((0.05 + (i % 4) * 0.035) * (0.55 + 0.45 * Math.sin(t * 1.8 + i)));
     ctx.fillRect(px, py, sz, sz);
   }
+
+  // the live selected NPC (on top of the rooms, under the edge fades)
+  if (opts.npc) drawNpc(ctx, opts.npc, cx, cy, cs, t);
 
   // edge fades hint that the ship pans beyond the viewport
   const fadeW = Math.round(cvW * 0.08);

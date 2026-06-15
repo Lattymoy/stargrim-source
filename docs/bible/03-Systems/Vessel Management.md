@@ -200,3 +200,6 @@ building; the editor's build/crew interactions feed the same model behind it.
   sim. The figure/Starfarer relationship (which record the crew here come from,
   how appearance/aptitude flow in) ties into the [[Starfarers]] "appearance not
   persisted" gap and the [[NPC Figures]] runtime-wiring open item.
+
+
+The panel supports **live crew traversal**: a selected NPC can be picked up and dropped on a room, then paths there (deck walk + lift ride via `findPath`), drawing a dotted route to a destination ring and walking it to take up the station.
