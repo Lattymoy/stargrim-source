@@ -1663,6 +1663,7 @@ function renderMorph() {
         bladeTip: [...walkerPose.bladeTip],
         bladeBase: [...walkerPose.bladeBase],
         bladeGlow: walkerPose.bladeGlow,
+        atkLift: walkerPose.atkLift,
       }
     : null;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
@@ -1687,6 +1688,10 @@ function renderMorph() {
   const shSurf = overWater ? WATER_LVL : gzr;
   const airH = Math.max(0, buggy.z - shSurf); // height above that surface (world u)
   const liftPx = airH * T_HS * ZV; // that height in screen px
+  // BOOSTER LEAP: a live greatsword swing can rocket the whole rig up (atkLift). Only the sprite
+  // rises — the shadow stays on the ground below — so the leap reads as height, not a teleport.
+  // groundSY already carries the jump lift, so this is the ONLY term to fold (proto 4331-4335). ──
+  const atkLiftPx = playerAtk && pSnap ? pSnap.atkLift * T_HS * ZV : 0;
   const shK = 1 / (1 + (liftPx / T_HS) * 0.12); // shadow fades as the rover rises
   // ── body attitude (proto 3845-3856): the walker stands more upright (postureK scales the
   //    terrain pitch/roll down), the transform adds a kinetic chest-up/dive (morphPitch). The
@@ -2055,7 +2060,7 @@ function renderMorph() {
   // anchor from the ORIGINAL sprite dims; the pads are margins scaled the same way, so the hull
   // holds an identical screen position whether the tilt buffer is in use or not
   const destX = Math.round(sgx - (baseW * sx2) / 2 - padX * sx2);
-  const destY = Math.round(groundSY - ROVER_ANCHOR * sy2 - padY * sy2);
+  const destY = Math.round(groundSY - ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
   // occlude against the ground footprint (gzr); over a liquid occlude against the surface and
   // hard-clip at it so the submerged part is hidden — the bobbing sea line over water, the lava
   // surface line (gzr) when sunk into lava (proto 4337-4344)
@@ -2081,7 +2086,7 @@ function renderMorph() {
     };
     const lampPos = (m) => {
       const r = roverRotate(pose, m[0], m[1], m[2]);
-      return [sgx + r[0] * SCl, groundSY + (r[1] * T_CT - r[2] * STl) * SCl];
+      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl];
     };
     const hot = playerAtk && pSnap.bladeGlow > 0.3;
     if (hot) {
@@ -2139,7 +2144,7 @@ function renderMorph() {
     };
     const lampPos = (m) => {
       const r = roverRotate(pose, m[0], m[1], m[2]);
-      return [sgx + r[0] * SCl, groundSY + (r[1] * T_CT - r[2] * STl) * SCl];
+      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl];
     };
     const mz = lampPos(pSnap.muzzle);
     muzzleScreen = { mz, recv: lampPos(pSnap.gunRear) };

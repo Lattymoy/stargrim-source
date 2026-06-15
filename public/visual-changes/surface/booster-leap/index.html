@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>combat FX 7 — booster leap</title>
+<style>body{margin:0;padding:24px;background:#0c0d12;color:#d8dae4;font:14px/1.5 system-ui,sans-serif}h1{font-size:18px;margin:0 0 4px}p{color:#9aa0b0;max-width:920px;margin:0 0 16px}.row{display:flex;gap:16px;max-width:1200px;margin:0 0 16px;flex-wrap:wrap}figure{margin:0;flex:1 1 320px}figcaption{font-weight:600;margin:0 0 6px}figcaption span{color:#9aa0b0;font-weight:400}img{display:block;width:100%;border:1px solid #23252e;image-rendering:pixelated}code{color:#c4c8d4}</style></head>
+<body><h1>combat FX — pass 7: booster leap</h1>
+<p>A live greatsword swing rockets the whole rig up off the ground (the <code>atkLift</code> the walker build already computes for the wind-up). Only the <em>sprite</em> rises — its shadow stays planted on the ground below — so the lift reads as height and weight behind the strike, not a teleport. The leap height is folded into the sprite composite (<code>destY -= atkLiftPx</code>), and crucially also back into the two emitter projections (the blade smear and the muzzle), so the glowing blade ribbon rides up <em>with</em> the rig instead of detaching at ground level.</p>
+<p><strong>1-to-1:</strong> the composite and the projections match the prototype (modulo the single-canvas <code>groundSY</code> fold that already absorbs the jump-lift term). This closes the deferral the blade-smear slice flagged. Runtime-verified on BARREN: a greatsword swing lifted the rig ~8.7 px at the wind-up peak; the shadow held; no errors. <strong>Remaining:</strong> the telegraph beacons — then win/lose closes the arc.</p>
+<div class="row">
+<figure><figcaption>the leap <span>(4×) · rig up at the wind-up, shadow planted</span></figcaption><img src="leap-crop.png" alt="booster leap"/></figure>
+<figure><figcaption>arena <span>(full frame)</span></figcaption><img src="leap.png" alt="leap arena"/></figure>
+</div>
+</body></html>
