@@ -1,6 +1,9 @@
 # Morph Generation Integration Arc
 
-**Status:** OPEN (2026-06-15). Mac's mandate: fit the fully-developed **procedural
+**Status:** IN PROGRESS (opened 2026-06-15). Slices 1-2 done + audited (genome
+hosted in `src/morph`, composition with the renderer verified); slice 3 (wire the
+generator into the surface, genome-OFF, starter byte-identical) is next. Mac's
+mandate: fit the fully-developed **procedural
 morph generation** prototype into the runtime as a proper arc — so morphs are
 *generated* (varied archetype/tier per seed), not the one fixed ALLIANCE body the
 runtime renders today. Make it an arc to avoid bugs; this is a central system.
@@ -77,25 +80,36 @@ The reference pipeline (from `morpher-editor.html`), to reproduce exactly:
 
 ## Plan — one step at a time, byte-verified, Mac's eye locks each
 
-1. **Move the genome into `src/morph/`** — `morphgen.js` → `src/morph/morphgen.js`,
-   `morphbody.js` → `src/morph/morphbody.js`, verbatim (whitespace-collapse
-   identical). Re-point `morphgen.test.mjs` imports to `src/`. No behavior change;
-   the suite stays green (178 assertions). Prototype copies stay as dormant
-   reference. **This is the pure hosting step — no runtime wiring yet.**
-2. **Reconcile the `src` renderer with the genome-aware path** — confirm
-   `buildProcBuggy` + `applyShape` + `emitLivery` + `emitDetails` compose with
-   `src/morph/rover.js` exactly as in the editor (the renderer is the same
-   `rover.js`, so this should already hold — verify, don't assume). Resolve any
-   divergence between the base `buildRover(C)` and the proc path. Still no runtime
-   change; this is a parity check + a node harness that builds a spec and asserts
-   the faces match the editor's output.
+**Status (2026-06-15): slices 1-2 DONE + audited; slice 3 next.**
+
+1. ✅ **DONE (`76bac6f`) — Move the genome into `src/morph/`.** `morphgen.js` +
+   `morphbody.js` moved in verbatim. The only edits beyond the literal copy were
+   forced + behavior-preserving (the prototypes were never linted/typechecked):
+   morphgen's one import path (`../src/morph/rover.js` → `./rover.js`, now a
+   sibling; the `./morphbody.js` sibling import unchanged) + an unused destructure
+   `z → _z`; morphbody's vestigial unused helpers `mulberry`/`chance` →
+   `_mulberry`/`_chance` (zero call sites, kept inert), unused arg `tier → _tier`,
+   and a `[string, number][]` JSDoc on `EXTRA_POOL` so typecheck reads `e[1]` as a
+   number. `morphgen.test.mjs` re-pointed to `src/`. Verified: harness green, full
+   check clean, the runtime surface renders byte-unchanged (genome hosted, not
+   wired). Prototype copies remain as dormant reference.
+2. ✅ **DONE (`28631f9`) — Genome-aware path composes with the `src` renderer.**
+   Nothing needed reconciling: `buildProcBuggy` is self-contained (geometry
+   primitives mirror `rover.js`, same `{p,b,n,w}` faces); `applyShape` operates on
+   faces with an early-return at scale ≈ 1 (the byte-identity guarantee);
+   `emitLivery`/`emitDetails` key off faces + palette, using the `mkAnatomy`
+   `rover.js` exports. The composition was already largely proven by the harness
+   (§30 starterSpec byte-identical through the full pipeline, §31 BASE restore,
+   §15 livery recolor-only); added **§32** locking that GENERATED specs compose
+   through the full pipeline across all tiers + forms (verified 360/360, folded
+   in). harness 178 → 179. No runtime change.
 3. **Wire the generator into the surface (genome-OFF by default first)** — the
    surface obtains a `spec` (initially `starterSpec()` — the deterministic
    baseline, which must render byte-identical to today's fixed ALLIANCE body),
    and routes through `buildProcBuggy`/`applyShape`/`emitLivery`/`emitDetails`
    following the editor. **Acceptance: the starter spec is visually identical to
    the current runtime morph** (proves the pipeline swap is lossless before any
-   variation is introduced).
+   variation is introduced). §30 already proves the spec math supports this.
 4. **Turn on generation** — derive the player's morph `seed` from the game
    (TBD in the gameplay-placement step; for now a fixed/known seed), so
    `generateMorphSpec(seed)` produces a varied archetype/tier morph that drives
