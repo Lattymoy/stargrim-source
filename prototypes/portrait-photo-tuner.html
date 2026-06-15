@@ -1,0 +1,109 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>photo portrait tuner — Stargrim</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0b0a08;
+        color: #c8a24a;
+        font: 12px monospace;
+      }
+      h1 {
+        font-size: 13px;
+        font-weight: normal;
+        color: #ffc463;
+        padding: 14px 16px 2px;
+        letter-spacing: 1px;
+        margin: 0;
+      }
+      h2 {
+        font-size: 11px;
+        font-weight: normal;
+        color: #8a6f30;
+        padding: 8px 16px 0;
+        margin: 0;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 8px 16px 14px;
+      }
+      .cell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+      }
+      figcaption,
+      .lab {
+        font-size: 10px;
+        opacity: 0.75;
+      }
+      canvas {
+        image-rendering: pixelated;
+        background: #070502;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>PHOTO PORTRAIT · real base + procedural grooming</h1>
+    <h2>one identity, dialed grooming</h2>
+    <div class="row" id="dial"></div>
+    <h2>roster — varied identities + grooming</h2>
+    <div class="row" id="roster"></div>
+    <script type="module">
+      import { renderPhotoPortrait } from './portrait-photo.js';
+      function load(src) {
+        return new Promise((r) => {
+          const im = new Image();
+          im.onload = () => r(im);
+          im.src = src;
+        });
+      }
+      async function cut(src, S) {
+        const im = await load(src);
+        const c = document.createElement('canvas');
+        c.width = S;
+        c.height = S;
+        const x = c.getContext('2d');
+        x.clearRect(0, 0, S, S);
+        x.drawImage(im, 0, 0, S, S);
+        const d = x.getImageData(0, 0, S, S);
+        return { data: d.data, w: S, h: S };
+      }
+      function tile(parent, label, faceData, opts) {
+        const S = 240;
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        const l = document.createElement('div');
+        l.className = 'lab';
+        l.textContent = label;
+        cell.appendChild(l);
+        const c = document.createElement('canvas');
+        c.width = S;
+        c.height = S;
+        cell.appendChild(c);
+        parent.appendChild(cell);
+        renderPhotoPortrait(c.getContext('2d'), faceData, S, S, { cells: 38, ...opts });
+      }
+      const F = [];
+      for (let i = 1; i <= 4; i++) F.push(await cut('./portrait-photo/face' + i + '.png', 240));
+      const dial = document.getElementById('dial');
+      tile(dial, 'base', F[0], {});
+      tile(dial, 'stubble', F[0], { beardStyle: 'stubble' });
+      tile(dial, 'goatee', F[0], { beardStyle: 'goatee', beardCov: 0.6 });
+      tile(dial, 'full beard', F[0], { beardStyle: 'full', beardCov: 0.9 });
+      tile(dial, 'beard + glasses', F[0], { beardStyle: 'full', beardCov: 0.9, glasses: true });
+      const roster = document.getElementById('roster');
+      tile(roster, 'beard', F[1], { beardStyle: 'beard', beardCov: 0.5 });
+      tile(roster, 'glasses', F[2], { glasses: true });
+      tile(roster, 'goatee', F[3], { beardStyle: 'goatee', beardCov: 0.7 });
+      tile(roster, 'clean', F[1], {});
+      tile(roster, 'stubble + glasses', F[3], { beardStyle: 'stubble', glasses: true });
+    </script>
+  </body>
+</html>
