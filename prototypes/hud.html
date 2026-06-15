@@ -169,6 +169,8 @@
       let openPanel = 'NONE'; // target panel: NONE | CARGO | SHIP | LOG
       let shown = 'NONE'; // panel currently rendered (persists through close anim)
       let progress = 0; // grow animation of the open panel
+      let fadeFrom = 'NONE'; // outgoing panel during a tab crossfade
+      let fade = 0; // crossfade opacity of the incoming panel (0..1)
 
       const cargoView = { y: 0 };
       const logView = { y: 0 };
@@ -184,6 +186,9 @@
       const shipOpts = { progress: 0, title: 'SHIP', view: shipView, t: 0, crew, layout: null };
 
       const cv = document.getElementById('cv');
+      // offscreen buffer used to crossfade one panel into the next
+      const off = document.createElement('canvas');
+      const octx = off.getContext('2d');
       const dims = () => {
         const W = cv.clientWidth,
           H = cv.clientHeight;
@@ -234,11 +239,34 @@
 
       function navTap(bay) {
         if (bay === 'CARGO' || bay === 'SHIP' || bay === 'LOG') {
-          openPanel = openPanel === bay ? 'NONE' : bay;
+          const next = openPanel === bay ? 'NONE' : bay;
+          // crossfade when swapping one fully-open panel for another
+          if (next !== 'NONE' && shown !== 'NONE' && shown !== next && progress > 0.9) {
+            fadeFrom = shown;
+            fade = 0;
+          }
+          openPanel = next;
         } else if (bay === 'MAP' || bay === 'MENU') {
           openPanel = 'NONE'; // not built yet — return to the cockpit view
         }
         detail.open = false;
+      }
+
+      // render one panel into the given 2D context at the current grow progress
+      function drawPanel(which, g, W, H, c, now) {
+        if (which === 'CARGO') {
+          renderCargoPanel(g, W, H, c, inv, { progress, title: 'CARGO', view: cargoView });
+        } else if (which === 'SHIP') {
+          shipOpts.progress = progress;
+          shipOpts.t = now / 1000;
+          shipOpts.carry = carry;
+          shipOpts.carryPt = carryPt;
+          shipOpts.carryLift = carryLift;
+          shipOpts.dropMod = dropMod;
+          renderShipPanel(g, W, H, c, SHIP, shipOpts);
+        } else if (which === 'LOG') {
+          renderLogPanel(g, W, H, c, log, { progress, title: 'LOG', view: logView });
+        }
       }
 
       // pointer → ship cell using the layout renderShipPanel hands back
@@ -264,12 +292,17 @@
         else if (progress > target) progress = Math.max(target, progress - sp);
         if (progress <= 0.001 && openPanel === 'NONE') shown = 'NONE';
 
+        if (fadeFrom !== 'NONE') {
+          fade = Math.min(1, fade + dt / 0.28);
+          if (fade >= 1) fadeFrom = 'NONE';
+        }
+
         const dTarget = detail.open && shown === 'CARGO' ? 1 : 0;
         const dsp = dt / 0.14;
         if (detail.progress < dTarget) detail.progress = Math.min(dTarget, detail.progress + dsp);
         else if (detail.progress > dTarget) detail.progress = Math.max(dTarget, detail.progress - dsp);
 
-        if (shown === 'SHIP') {
+        if (shown === 'SHIP' || fadeFrom === 'SHIP') {
           stepCrew(crew, dt, carry);
           if (carry >= 0 && carryLift && carryPt) stepCarry(carryLift, carryPt.col, carryPt.row, dt, 1.0);
         }
@@ -286,22 +319,29 @@
         ctx.imageSmoothingEnabled = false;
 
         backdrop(ctx, W, H);
-        if (shown === 'CARGO') {
-          renderCargoPanel(ctx, W, H, c, inv, { progress, title: 'CARGO', view: cargoView });
-        } else if (shown === 'SHIP') {
-          shipOpts.progress = progress;
-          shipOpts.t = now / 1000;
-          shipOpts.carry = carry;
-          shipOpts.carryPt = carryPt;
-          shipOpts.carryLift = carryLift;
-          shipOpts.dropMod = dropMod;
-          renderShipPanel(ctx, W, H, c, SHIP, shipOpts);
-        } else if (shown === 'LOG') {
-          renderLogPanel(ctx, W, H, c, log, { progress, title: 'LOG', view: logView });
+        if (fadeFrom !== 'NONE') {
+          // crossfade: outgoing panel on the main canvas, incoming on the
+          // offscreen buffer composited over it at the rising fade opacity
+          drawPanel(fadeFrom, ctx, W, H, c, now);
+          if (off.width !== cv.width || off.height !== cv.height) {
+            off.width = cv.width;
+            off.height = cv.height;
+          }
+          octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          octx.clearRect(0, 0, W, H);
+          octx.imageSmoothingEnabled = false;
+          drawPanel(shown, octx, W, H, c, now);
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = fade;
+          ctx.drawImage(off, 0, 0);
+          ctx.restore();
+        } else if (shown !== 'NONE') {
+          drawPanel(shown, ctx, W, H, c, now);
         }
         renderCockpitHud(ctx, W, H, c, state);
         if (shown === 'NONE') renderVisorHud(ctx, W, H, c, loc);
-        if (shown === 'CARGO' && detail.progress > 0.001)
+        if (shown === 'CARGO' && detail.progress > 0.001 && fadeFrom === 'NONE')
           renderItemDetail(ctx, W, H, c, detail.subject, detail.progress);
         requestAnimationFrame(frame);
       }
