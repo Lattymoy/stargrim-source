@@ -24,7 +24,8 @@ export const CREW_PAL = {
   skin: [44, 40, 45],
 };
 
-const SPEED = 4.5; // cells / sec
+const SPEED = 2.8; // cells / sec (walking) — lower = slower stroll
+const GAIT = SPEED * 1.78; // leg-swing rate, locked to SPEED so the feet don't slide
 const TILT_ST = Math.sin(0.92); // matches renderRoverSprite's camera tilt (for the carry pivot)
 
 // spawn a crew member standing at a module's work cell, working
@@ -79,7 +80,7 @@ export function stepCrew(crew, dt, carryIdx = -1) {
         k.cr += (dy / d) * step;
         if (Math.abs(dx) > 0.02) k.heading = dx > 0 ? -Math.PI / 2 : Math.PI / 2;
       }
-      k.phase += dt * 8;
+      k.phase += dt * GAIT;
     } else {
       k.phase += dt * 1.5;
     }
