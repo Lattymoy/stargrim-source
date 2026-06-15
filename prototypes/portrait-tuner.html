@@ -14,21 +14,22 @@
         font-size: 13px;
         font-weight: normal;
         color: #ffc463;
-        padding: 14px 16px 0;
+        padding: 14px 16px 2px;
         margin: 0;
         letter-spacing: 1px;
       }
-      .strip {
-        display: flex;
-        gap: 14px;
-        padding: 12px 16px;
-        align-items: flex-start;
+      h2 {
+        font-size: 11px;
+        font-weight: normal;
+        color: #8a6f30;
+        padding: 8px 16px 0;
+        margin: 0;
       }
       .grid {
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
-        padding: 6px 16px 20px;
+        padding: 8px 16px 16px;
       }
       figure {
         margin: 0;
@@ -38,8 +39,7 @@
         opacity: 0.7;
         font-size: 10px;
       }
-      canvas,
-      img {
+      canvas {
         image-rendering: pixelated;
         background: #070502;
         display: block;
@@ -48,39 +48,98 @@
   </head>
   <body>
     <h1>AMBER HALFTONE PORTRAITS · procedural variation</h1>
-    <div class="strip">
-      <figure>
-        <canvas id="hero" width="240" height="240"></canvas>
-        <figcaption>default</figcaption>
-      </figure>
-    </div>
+    <h2>reference archetypes (hand-set params)</h2>
+    <div class="grid" id="arch"></div>
+    <h2>seeded range</h2>
     <div class="grid" id="grid"></div>
     <script type="module">
       import { amberHalftone, faceField, faceParams } from './portrait.js';
-
-      // hero (default params) at full screen density
-      {
-        const ctx = document.getElementById('hero').getContext('2d');
-        amberHalftone(ctx, faceField(240, 240, {}), 0, 0, 240, 240, { cells: 36 });
+      function draw(canvas, params, cells) {
+        amberHalftone(
+          canvas.getContext('2d'),
+          faceField(canvas.width, canvas.height, params),
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+          { cells },
+        );
       }
-
-      // a grid of seeded starfarers
-      const grid = document.getElementById('grid');
-      const S = 150;
-      for (let seed = 1; seed <= 12; seed++) {
+      function tile(parent, label, S, params, cells) {
         const fig = document.createElement('figure');
         const c = document.createElement('canvas');
         c.width = S;
         c.height = S;
         fig.appendChild(c);
         const cap = document.createElement('figcaption');
-        cap.textContent = 'seed ' + seed;
+        cap.textContent = label;
         fig.appendChild(cap);
-        grid.appendChild(fig);
-        amberHalftone(c.getContext('2d'), faceField(S, S, faceParams(seed)), 0, 0, S, S, {
-          cells: 30,
-        });
+        parent.appendChild(fig);
+        draw(c, params, cells);
       }
+      const arch = [
+        [
+          'A balding+beard',
+          {
+            age: 0.82,
+            fullness: 0.6,
+            headW: 0.245,
+            jawTaper: 0.14,
+            hairTop: 0.12,
+            hairThin: 0.85,
+            hairSideY: 0.5,
+            hairRecede: 0.07,
+            hairVal: 0.3,
+            browDark: 0.8,
+            beardStyle: 'full',
+            beardCov: 0.9,
+            beardVal: 0.26,
+          },
+        ],
+        [
+          'B long+glasses+goatee',
+          {
+            age: 0.45,
+            fullness: 0.05,
+            hairTop: 0.14,
+            hairLen: 0.2,
+            hairSideY: 0.6,
+            hairVal: 0.19,
+            beardStyle: 'goatee',
+            beardCov: 0.6,
+            glasses: true,
+          },
+        ],
+        [
+          'C medium swept',
+          {
+            age: 0.28,
+            hairTop: 0.15,
+            hairLen: 0.03,
+            hairSideY: 0.56,
+            hairPart: 0.045,
+            hairVal: 0.17,
+            beardStyle: 'clean',
+          },
+        ],
+        [
+          'D short angular',
+          {
+            age: 0.3,
+            headW: 0.232,
+            cheekDX: 0.142,
+            jawTaper: 0.16,
+            hairTop: 0.17,
+            hairSideY: 0.47,
+            hairVal: 0.18,
+            beardStyle: 'clean',
+          },
+        ],
+      ];
+      const ap = document.getElementById('arch');
+      for (const [label, params] of arch) tile(ap, label, 210, params, 34);
+      const grid = document.getElementById('grid');
+      for (let seed = 1; seed <= 16; seed++) tile(grid, 'seed ' + seed, 150, faceParams(seed), 30);
     </script>
   </body>
 </html>
