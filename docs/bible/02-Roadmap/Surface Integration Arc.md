@@ -86,6 +86,65 @@ and the surface (on the ground) show the **same** palette for the **same** body.
 4. **Close-out:** verify the full orbit → LAND → surface → TAKE OFF loop; the
    guard from the deletion stops mattering once `'surface'` is registered.
 
+
+## Post-completion — perf, input, and new features (2026-06-15)
+
+After the arc closed, a run of work on the live surface (the scene is hosted in
+the runtime; `surface-view.html` stays the reference source of truth):
+
+**Adaptive render-scale (`34a2f09`).** Ported the prototype's framerate-protection
+the hand-port had been missing: the terrain render-scale `RS` is now adaptive
+(`RS_BASE` 2 → `RS_MAX` 5) instead of fixed. Each frame `renderSurface` times the
+render + smooths a frame-interval EMA (`dtEMA`) and a render-cost EMA
+(`renderEMA`); gated by a 90-frame cooldown it coarsens (`RS++`) under sustained
+load (`dtEMA > 24`, ~<42fps) and refines (`RS--`) back toward baseline when
+there's clear headroom (`renderEMA < 7`). The wide dead band + cooldown pin
+capable hardware at `RS_BASE` so the look is unchanged there; only a struggling
+device steps coarser. Reset to baseline on each landing (`createSurface`). Matches
+the prototype's loop-tail logic exactly.
+
+**Device-resolution attempt → REVERTED (`38cc1ff` then `a279ee9`).** A change to
+render the surface at full device pixels (`fullRes` + a `resScale` dpr-cap on the
+Runtime) was made to chase "the prototype looks sharper," then reverted: it 9×'d
+the pixel/fill cost (262×568 → 780×1688 on a phone) — a real perf hit, and NOT
+how the prototype runs inside the runtime (it was an invention, not parity). The
+surface is back on the runtime's default virtual buffer; the Runtime `resScale`
+path was removed (map scenes unchanged). **Lesson:** the softness was a real
+observation but the fix was wrong; the resolution model is the runtime's, not the
+standalone page's.
+
+**Terrain rasterised into ImageData (`5b37681`).** Profiling (CDP sampler, rover
+driving) put terrain at ~86% of frame time, the native `fillRect` + fillStyle-
+string path ~18% of it. The terrain raster now writes straight into one
+`ImageData` (a single `putImageData`/frame) instead of per-column-segment
+`fillStyle` strings + `fillRect` — same opaque pixels, no string allocs, no CSS
+colour parse: **~42% faster, bit-identical** output (the noise field, the real
+cost, is untouched). The rover/scatter/UI `fillRect`s are unchanged — only the
+terrain column raster moved to ImageData.
+
+**Night-lamp parity restoration (`d0cf24a`).** An exhaustive surface-vs-prototype
+diff found the vehicle's night lamps + vignette had been dropped in the port;
+restored 1-to-1 (the warm pool the rover/walker casts in low light + the screen
+vignette).
+
+**Multi-touch — drive + swipe-to-morph at once (`a3b9675`).** The port had locked
+the joystick to the first pointer and ignored all others, so you couldn't swipe-
+to-transform while driving like in the prototype. Reworked to the prototype's
+model: a per-pointer `_swipes` map tracks EVERY finger for flick detection, the
+joystick binds only to the first, and each finger is flick-checked on its own
+release; if the driving finger lifts while another is down, driving hands over to
+it (re-anchored, no jolt). Verified the drive stays steady through a second-finger
+morph swipe.
+
+**Landing-assist boosters — NEW FEATURE (`a3b9675`).** Not parity: when airborne
+and descending near the ground (e.g. after a mid-air transform), both the buggy
+AND bot fire a retro-burn that eases the fall so touchdown is cushioned instead of
+a slam. It scales with proximity × descent speed, easing `vz` toward a soft ~−7
+u/s and cancelling gravity as it nears the deck; drives `boostHeat` and widens the
+visual retro plume to fire through the assist band so the boosters show. Not
+form-gated. Math-verified: a ~50 u/s slam lands at ~7 u/s (86% softer). Feel is
+for Mac to judge on a real device.
+
 ---
 
 ## Deferred / cut
