@@ -730,6 +730,10 @@ let terBuf = null,
   terCtx = null,
   depthBuf = null,
   heightBuf = null;
+// terrain is rasterised straight into this ImageData (one putImageData/frame) instead of a
+// per-column-segment fillStyle-string + fillRect: same opaque pixels, no string allocs, no CSS parse.
+let terImg = null,
+  terData32 = null;
 function sizeBuffers(w, h) {
   BW = w;
   BH = h;
@@ -743,6 +747,8 @@ function sizeBuffers(w, h) {
   terBuf.height = Math.ceil(BH / RS);
   depthBuf = new Float32Array(terBuf.width * terBuf.height);
   heightBuf = new Float32Array(terBuf.width * terBuf.height);
+  terImg = terCtx.createImageData(terBuf.width, terBuf.height);
+  terData32 = new Uint32Array(terImg.data.buffer);
 }
 
 // ── the terrain draw (faithful; the final composite is split out into renderSurface) ──
@@ -779,8 +785,8 @@ function renderTerrain() {
     SUN.skyCol,
     0.4,
   );
-  terCtx.fillStyle = 'rgb(' + HZ[0] + ',' + HZ[1] + ',' + HZ[2] + ')';
-  terCtx.fillRect(0, 0, TBW, TBH);
+  // far/haze base fill (opaque): R=HZ0,G=HZ1,B=HZ2,A=255 packed little-endian into the Uint32 view
+  terData32.fill(((255 << 24) | (HZ[2] << 16) | (HZ[1] << 8) | HZ[0]) >>> 0);
   depthBuf.fill(-1e9); // sky/far: never occludes the rover
   heightBuf.fill(-1e9);
   const HORs = HORIZON / RS,
@@ -1038,8 +1044,9 @@ function renderTerrain() {
             else if (G < 0) G = 0;
             if (B > 255) B = 255;
             else if (B < 0) B = 0;
-            terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
-            terCtx.fillRect(sx, yy, 1, ye - yy);
+            const _col = ((255 << 24) | (B << 16) | (G << 8) | R) >>> 0;
+            const _yb1 = ye > TBH ? TBH : ye;
+            for (let _py = yy < 0 ? 0 : yy; _py < _yb1; _py++) terData32[_py * TBW + sx] = _col;
             yy = ye;
           }
         } else if (underwater) {
@@ -1091,8 +1098,9 @@ function renderTerrain() {
           else if (G < 0) G = 0;
           if (B > 255) B = 255;
           else if (B < 0) B = 0;
-          terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
-          terCtx.fillRect(sx, sY, 1, yhigh - sY);
+          const _col = ((255 << 24) | (B << 16) | (G << 8) | R) >>> 0;
+          const _yb2 = yhigh > TBH ? TBH : yhigh;
+          for (let _py = sY < 0 ? 0 : sY; _py < _yb2; _py++) terData32[_py * TBW + sx] = _col;
         } else {
           const tm = rockW > 0 ? 1 + (texC - 1) * rockW : 1;
           let R = cr * tm * tr * ao + iceSpec * 0.92,
@@ -1128,8 +1136,9 @@ function renderTerrain() {
           else if (G < 0) G = 0;
           if (B > 255) B = 255;
           else if (B < 0) B = 0;
-          terCtx.fillStyle = 'rgb(' + R + ',' + G + ',' + B + ')';
-          terCtx.fillRect(sx, sY, 1, yhigh - sY);
+          const _col = ((255 << 24) | (B << 16) | (G << 8) | R) >>> 0;
+          const _yb3 = yhigh > TBH ? TBH : yhigh;
+          for (let _py = sY < 0 ? 0 : sY; _py < _yb3; _py++) terData32[_py * TBW + sx] = _col;
         }
         for (let yy = sY; yy < yhigh; yy++) {
           depthBuf[yy * TBW + sx] = relY;
@@ -1143,6 +1152,7 @@ function renderTerrain() {
       if (relY < -170) step = 9.0;
     }
   }
+  terCtx.putImageData(terImg, 0, 0);
 }
 
 // Render the configured surface into the scene context. opts.time drives the
