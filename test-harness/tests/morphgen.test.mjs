@@ -11,7 +11,7 @@ import {
   TIER_IDS,
   ARCHETYPES,
   sideSeats,
-} from '../../prototypes/morphgen.js';
+} from '../../src/morph/morphgen.js';
 import {
   makePalette,
   buildRover,
@@ -20,7 +20,7 @@ import {
   walkerPose,
   shipPose,
 } from '../../src/morph/rover.js';
-import { buildProcBuggy, BUGGY_FAMILIES, SHIP_FAMILIES } from '../../prototypes/morphbody.js';
+import { buildProcBuggy, BUGGY_FAMILIES, SHIP_FAMILIES } from '../../src/morph/morphbody.js';
 
 let pass = 0,
   fail = 0;
