@@ -52,7 +52,7 @@
     <script type="module">
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderShipPanel } from './ship-panel.js';
-      import { moduleAt } from './vessel.js';
+      import { moduleAt, MODULES } from './vessel.js';
       import {
         initCrew,
         stepCrew,
@@ -149,6 +149,12 @@
         carryPt,
         carryLift,
         dropMod,
+        // starfarer roster for the bottom portrait strip — one per crew member,
+        // stable (independent of who's at which station). Portraits TBD.
+        portraits: SHIP.filter((m) => MODULES[m.type].lane !== 'structural').map((m) => ({
+          label: MODULES[m.type].name,
+        })),
+        portraitScroll: 0,
         layout: null,
       };
 
@@ -225,7 +231,26 @@
 
       // press a crew member to pick it up; otherwise drag to pan / tap to toggle
       let drag = null;
+      let stripDrag = null; // { x, scroll0 } while scrolling the portrait strip
+
+      // is a pointer over the bottom portrait strip? (canvas-space, minus the
+      // panel's grow offset, matching ptrToCell)
+      function ptrInStrip(e) {
+        const L = panelOpts.layout;
+        if (!L || !L.strip) return false;
+        const rect = cv.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const ty = L.panelTop - L.panelTopFull;
+        const sy = e.clientY - rect.top - ty;
+        const s = L.strip;
+        return sx >= s.x && sx <= s.x + s.w && sy >= s.y && sy <= s.y + s.h;
+      }
+
       cv.addEventListener('pointerdown', (e) => {
+        if (panel.open && ptrInStrip(e)) {
+          stripDrag = { x: e.clientX, scroll0: panelOpts.portraitScroll || 0 };
+          return;
+        }
         const c = ptrToCell(e);
         if (c) {
           const i = crewAt(crew, c.col, c.row);
@@ -240,6 +265,13 @@
         drag = { x: e.clientX, y: e.clientY, vx: panel.view.x, vy: panel.view.y, moved: false };
       });
       window.addEventListener('pointermove', (e) => {
+        if (stripDrag) {
+          const dx = e.clientX - stripDrag.x;
+          const s = panelOpts.layout && panelOpts.layout.strip;
+          const max = s ? Math.max(0, s.contentW - s.viewW) : 0;
+          panelOpts.portraitScroll = Math.max(0, Math.min(max, stripDrag.scroll0 - dx));
+          return;
+        }
         if (carry >= 0) {
           const c = ptrToCell(e);
           if (c) {
@@ -260,6 +292,10 @@
         }
       });
       window.addEventListener('pointerup', () => {
+        if (stripDrag) {
+          stripDrag = null;
+          return;
+        }
         if (carry >= 0) {
           if (dropMod >= 0) assignCrew(crew[carry], SHIP, dropMod);
           carry = -1;

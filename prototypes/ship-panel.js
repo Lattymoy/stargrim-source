@@ -183,8 +183,113 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
   }
 }
 
+// ── bottom portrait strip ────────────────────────────────────────────────────
+// a horizontally-scrolling row of starfarer (crew/NPC) slots docked at the foot
+// of the panel. Portraits aren't authored yet, so each slot shows a placeholder
+// head-and-shoulders silhouette + the starfarer's label. The host drives scroll:
+//   opts.portraits     = [{ label }]   (the roster)
+//   opts.portraitScroll = px           (clamped here; bounds handed back via layout)
+function drawPortraitStrip(ctx, L, opts, stripY, stripH) {
+  const { x0, w } = L;
+  const list = opts.portraits || [];
+  const x = x0 + 2,
+    sw = w - 4;
+
+  // recessed dock backing + top separator line
+  ctx.fillStyle = 'rgba(8,6,3,0.62)';
+  ctx.fillRect(x, stripY, sw, stripH);
+  ctx.strokeStyle = amber(0.32);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x, stripY + 0.5);
+  ctx.lineTo(x + sw, stripY + 0.5);
+  ctx.stroke();
+
+  // slot geometry
+  const padY = 7;
+  const labelH = GLYPH_H + 3;
+  const iconH = stripH - padY * 2 - labelH;
+  const iconW = Math.round(iconH * 0.82);
+  const gap = 10;
+  const padX = 12;
+  const pitch = iconW + gap;
+  const contentW = padX * 2 + (list.length ? list.length * pitch - gap : 0);
+  const viewW = sw;
+  const maxScroll = Math.max(0, contentW - viewW);
+  const scroll = Math.max(0, Math.min(maxScroll, opts.portraitScroll || 0));
+  opts.portraitScroll = scroll; // clamp back so the host stays in range
+
+  // hand strip bounds + scroll range back for hit-testing + clamping
+  opts.layout.strip = { x, y: stripY, w: sw, h: stripH, contentW, viewW };
+
+  // clip slots to the dock, draw each (culling off-screen ones)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, stripY, sw, stripH);
+  ctx.clip();
+  const top = stripY + padY;
+  for (let i = 0; i < list.length; i++) {
+    const ix = x + padX - scroll + i * pitch;
+    if (ix + iconW < x || ix > x + sw) continue;
+    drawPortraitSlot(ctx, ix, top, iconW, iconH, list[i].label || '');
+  }
+  ctx.restore();
+
+  // edge fades hint there's more to scroll
+  if (contentW > viewW) {
+    const fw = 22;
+    const lf = ctx.createLinearGradient(x, 0, x + fw, 0);
+    lf.addColorStop(0, 'rgba(8,6,3,0.92)');
+    lf.addColorStop(1, 'rgba(8,6,3,0)');
+    ctx.fillStyle = lf;
+    ctx.fillRect(x, stripY + 1, fw, stripH - 1);
+    const rf = ctx.createLinearGradient(x + sw - fw, 0, x + sw, 0);
+    rf.addColorStop(0, 'rgba(8,6,3,0)');
+    rf.addColorStop(1, 'rgba(8,6,3,0.92)');
+    ctx.fillStyle = rf;
+    ctx.fillRect(x + sw - fw, stripY + 1, fw, stripH - 1);
+  }
+}
+
+// one placeholder portrait slot: amber frame, head + shoulders silhouette, label
+function drawPortraitSlot(ctx, ix, iy, iw, ih, label) {
+  ctx.fillStyle = 'rgba(20,14,5,0.85)';
+  ctx.fillRect(ix, iy, iw, ih);
+  ctx.strokeStyle = amber(0.5);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
+
+  const cx = ix + iw / 2;
+  const headR = ih * 0.19;
+  const headY = iy + ih * 0.4;
+  ctx.fillStyle = amberB(0.4);
+  ctx.beginPath();
+  ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+  ctx.fill();
+  // trapezoidal bust below the head
+  const shY = headY + headR * 1.05;
+  const shW = iw * 0.66;
+  ctx.beginPath();
+  ctx.moveTo(cx - shW * 0.24, shY);
+  ctx.lineTo(cx + shW * 0.24, shY);
+  ctx.lineTo(cx + shW * 0.5, iy + ih - 1);
+  ctx.lineTo(cx - shW * 0.5, iy + ih - 1);
+  ctx.closePath();
+  ctx.fill();
+
+  if (label) {
+    const lw = measureText(label, { scale: 1, tracking: 1 }).w;
+    drawText(ctx, label, Math.round(cx - lw / 2), iy + ih + 2, {
+      scale: 1,
+      color: amberB(0.7),
+      align: 'left',
+      baseline: 'top',
+      tracking: 1,
+    });
+  }
+}
+
 /**
- * Render the ship panel growing up from the bar's top edge to fill the screen.
  * The schematic is drawn at a fixed readable cell size and can be PANNED (clamped)
  * so a larger assembly scrolls within the viewport. opts.view {x,y} is clamped
  * in place each frame.
@@ -201,6 +306,13 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const L = consoleLayout(W, H, cfg, prog);
   const { x0, w, cvX0, cvW, cvY0, cvY1, cvH, glow, panelTop, panelTopFull } = L;
 
+  // reserve a band at the foot of the content for the scrolling portrait strip;
+  // the schematic centres + clips to the area above it.
+  const hasStrip = (opts.portraits && opts.portraits.length) || opts.showPortraits;
+  const stripH = hasStrip ? Math.round(Math.min(108, Math.max(76, cvH * 0.17))) : 0;
+  const schemH = cvH - stripH;
+  const schemY1 = cvY0 + schemH;
+
   // fixed, readable cell size
   const cs = Math.max(28, Math.min(cvW / 9, 52));
 
@@ -210,12 +322,12 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const gridPxH = GRID_ROWS * cs;
   const mg = cs;
   const limX = Math.max(0, (gridPxW - cvW) / 2) + mg;
-  const limY = Math.max(0, (gridPxH - cvH) / 2) + mg;
+  const limY = Math.max(0, (gridPxH - schemH) / 2) + mg;
   view.x = Math.max(-limX, Math.min(limX, view.x || 0));
   view.y = Math.max(-limY, Math.min(limY, view.y || 0));
 
   const baseX = cvX0 + (cvW - gridPxW) / 2 + view.x; // cell 0 x
-  const baseY = cvY0 + (cvH - gridPxH) / 2 + view.y; // cell 0 y
+  const baseY = cvY0 + (schemH - gridPxH) / 2 + view.y; // cell 0 y
   const cx = (c) => baseX + c * cs;
   const cy = (r) => baseY + r * cs;
 
@@ -228,7 +340,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   // ── schematic, clipped to the content viewport, pannable ──
   ctx.save();
   ctx.beginPath();
-  ctx.rect(x0 + 2, cvY0, w - 4, cvH);
+  ctx.rect(x0 + 2, cvY0, w - 4, schemH);
   ctx.clip();
 
   // build grid — spans the whole viewport so the buildable space reads as open
@@ -287,6 +399,8 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
     ctx.fillRect(x0 + w - 2 - fadeW, cvY0, fadeW, cvH);
   }
   ctx.restore(); // content viewport clip
+
+  if (stripH > 0) drawPortraitStrip(ctx, L, opts, schemY1, stripH);
 
   endConsolePanel(ctx, L);
 }
