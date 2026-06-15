@@ -567,6 +567,7 @@ let arena = null; // the live sealed arena { x, y, radius, key, sealT } while a 
 let combatCamW = 0; // 0 traversal .. 1 combat: eases the steeper tilt + push-in + relief squeeze
 let hitstopT = 0; // impact freeze: world time crawls to ~8% while > 0 (a finisher/coup lands)
 let dtReal = 0; // real frame dt (never crawls) — decays the timer, the shake, and muzzle work
+let dtScene = 0; // world dt (crawls under hitstop) — for render-side FX that should HANG (blade smear)
 let camShakeAmp = 0; // footstep/seal shake amplitude; decays fast, resampled per frame
 let camKickX = 0, // directional strike punch ALONG the cut (springs back); rides dtReal
   camKickY = 0;
@@ -589,6 +590,7 @@ const aoeRings = []; // blast shock rings: { x, y, age }
 const sparks = []; // combat hit / bounce particles (screen-space): { x, y, vx, vy, life, c, sz }
 const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, age, life, text, c, big }
 const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, range, age, life, heavy }
+const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty, bx, by, g, age }
 let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
 let comboActive = false; // true while a held-position combo is running
 let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
@@ -1650,7 +1652,14 @@ function renderMorph() {
   // snapshot the player's bore-mouth NOW, before any enemy buildWalker (in drawCombatEnemies)
   // overwrites the shared walkerPose — the slug's muzzle anchor must stay the player's, not an
   // enemy's pose for a frame an enemy stands behind the player (proto 3831-3842)
-  const pSnap = isWalker ? { muzzle: [...walkerPose.muzzle] } : null;
+  const pSnap = isWalker
+    ? {
+        muzzle: [...walkerPose.muzzle],
+        bladeTip: [...walkerPose.bladeTip],
+        bladeBase: [...walkerPose.bladeBase],
+        bladeGlow: walkerPose.bladeGlow,
+      }
+    : null;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
   // grounded rover's shadow sits right under it and an airborne rover's stays on the ground
   let gzr = roverGroundH(buggy.x, buggy.y);
@@ -2071,6 +2080,66 @@ function renderMorph() {
       ? Math.round(projY(buggy.y, gzr))
       : undefined;
   depthClipDraw(blitBuf, destX, destY, Math.round(w2), Math.round(h2), relY, occRef, clipY);
+  // ── BLADE SMEAR: a fading ribbon through the greatsword's recent screen path (base → tip),
+  //    captured only while a swing is live and the edge is hot. The age rides dtScene (the frozen
+  //    world time), so the streak HANGS through the hitstop freeze on a finisher. The blade nodes
+  //    are projected with the same pose/lampPos as any emitter; groundSY already carries the lift,
+  //    so atkLiftPx folds out (the booster-leap is deferred). (proto 4355-4426) ──
+  if (isWalker && pSnap) {
+    const SCl = ROVER_SCALE * ZV,
+      STl = Math.sin(0.92);
+    const pose = {
+      heading: buggy.heading,
+      pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+      roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
+    };
+    const lampPos = (m) => {
+      const r = roverRotate(pose, m[0], m[1], m[2]);
+      return [sgx + r[0] * SCl, groundSY + (r[1] * T_CT - r[2] * STl) * SCl];
+    };
+    const hot = playerAtk && pSnap.bladeGlow > 0.3;
+    if (hot) {
+      const [tx, ty] = lampPos(pSnap.bladeTip);
+      const [bx2, by2] = lampPos(pSnap.bladeBase);
+      const lastS = bladeTrail[bladeTrail.length - 1];
+      if (!lastS || Math.hypot(tx - lastS.tx, ty - lastS.ty) > 2.5)
+        bladeTrail.push({ tx, ty, bx: bx2, by: by2, g: pSnap.bladeGlow, age: 0 });
+      if (bladeTrail.length > 26) bladeTrail.shift();
+    }
+    const FADE = 0.2;
+    for (let i = bladeTrail.length - 1; i >= 0; i--) {
+      bladeTrail[i].age += dtScene; // crawls under hitstop → the smear hangs
+      if (bladeTrail[i].age > FADE) bladeTrail.splice(i, 1);
+    }
+    if (bladeTrail.length > 1) {
+      gctx.save();
+      for (let i = 0; i < bladeTrail.length - 1; i++) {
+        const a = bladeTrail[i],
+          b2 = bladeTrail[i + 1];
+        const k = (1 - a.age / FADE) * Math.min(1, (a.g + b2.g) * 0.5);
+        if (k <= 0.02) continue;
+        gctx.globalAlpha = k * 0.34;
+        gctx.fillStyle = '#7de8f3';
+        gctx.beginPath();
+        gctx.moveTo(a.bx, a.by);
+        gctx.lineTo(a.tx, a.ty);
+        gctx.lineTo(b2.tx, b2.ty);
+        gctx.lineTo(b2.bx, b2.by);
+        gctx.closePath();
+        gctx.fill();
+        if ((a.g + b2.g) * 0.5 > 0.95) {
+          gctx.globalAlpha = k * 0.7;
+          gctx.strokeStyle = '#f4ffff';
+          gctx.lineWidth = 1.5;
+          gctx.beginPath();
+          gctx.moveTo(a.tx, a.ty);
+          gctx.lineTo(b2.tx, b2.ty);
+          gctx.stroke();
+        }
+      }
+      gctx.restore();
+    } else if (!hot && bladeTrail.length) bladeTrail.length = 0;
+  }
   // enemies in front of the player draw over the body (depth) (proto 4649)
   if (arena) drawCombatEnemies(false);
   // ── HEAVY BOLT slugs in flight: a white-hot core in an amber shell with a fading tail, stretched
@@ -2440,6 +2509,7 @@ function updateMorph(dt, joy) {
   dtReal = dt;
   if (hitstopT > 0) hitstopT -= dtReal;
   dt = hitstopT > 0 ? dtReal * 0.08 : dtReal;
+  dtScene = dt;
   const jx = (joy && joy.x) || 0,
     jy = (joy && joy.y) || 0;
   // ── transformation: ease the morph toward the target form; sparks at the seams, a burst at
@@ -3783,6 +3853,7 @@ function resetMorphState() {
   sparks.length = 0;
   floaters.length = 0;
   slashes.length = 0;
+  bladeTrail.length = 0;
   hbMuzzleW = null;
   comboActive = false;
   comboT = 0;
