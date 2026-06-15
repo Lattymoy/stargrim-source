@@ -171,9 +171,76 @@ export function blitFigure(ctx, faces, heading, fx, fy, z, pix = 2, pal = CREW_P
   );
 }
 
+// ── CRT / Pip-Boy look ──────────────────────────────────────────────────────
+// Grey source palette (per-part brightness gives the figure its form); the voxel
+// render is then remapped to an amber phosphor ramp with bloom + scanlines so the
+// crew read like they're drawn on the same amber CRT as the rest of the UI.
+const CRT_SRC = {
+  suit: [150, 150, 150],
+  suitD: [112, 112, 112],
+  gear: [122, 122, 122],
+  boot: [82, 82, 82],
+  helm: [182, 182, 182],
+  visor: [236, 236, 236],
+  skin: [176, 176, 176],
+};
+
+// build a CRT phosphor sprite into an offscreen canvas at screen size:
+// luminance → amber ramp, additive bloom halo, scanlines confined to the figure.
+function crtSprite(faces, heading, z, pix, sun) {
+  pix = Math.max(1, pix || 1);
+  const rsc = z / pix;
+  const N = Math.ceil(FIGURE_H * rsc) + 8;
+  const b = document.createElement('canvas');
+  b.width = N;
+  b.height = N;
+  renderRoverSprite(b, faces, CRT_SRC, { heading, scale: rsc, sun, anchorY: N - 2 });
+  // remap luminance to an amber phosphor ramp
+  const bx = b.getContext('2d');
+  const img = bx.getImageData(0, 0, N, N);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 8) continue;
+    const L = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255;
+    const a = Math.pow(L, 0.72);
+    d[i] = (26 + a * 229) | 0;
+    d[i + 1] = (16 + a * 197) | 0;
+    d[i + 2] = (6 + a * 126) | 0;
+  }
+  bx.putImageData(img, 0, 0);
+  const W = N * pix,
+    H = N * pix;
+  const o = document.createElement('canvas');
+  o.width = W;
+  o.height = H;
+  const ox = o.getContext('2d');
+  // additive bloom halo
+  ox.imageSmoothingEnabled = true;
+  ox.globalCompositeOperation = 'lighter';
+  ox.globalAlpha = 0.5;
+  ox.filter = `blur(${(pix * 1.3).toFixed(1)}px)`;
+  ox.drawImage(b, 0, 0, N, N, 0, 0, W, H);
+  ox.filter = 'none';
+  ox.globalAlpha = 1;
+  // sharp phosphor
+  ox.globalCompositeOperation = 'source-over';
+  ox.imageSmoothingEnabled = false;
+  ox.drawImage(b, 0, 0, N, N, 0, 0, W, H);
+  // scanlines, masked to the phosphor only
+  ox.globalCompositeOperation = 'source-atop';
+  ox.fillStyle = 'rgba(0,0,0,0.34)';
+  for (let y = 0; y < H; y += 2) ox.fillRect(0, y, W, 1);
+  ox.globalCompositeOperation = 'source-over';
+  return { canvas: o, w: W, h: H, N, rsc };
+}
+
 // render a crew's actual figure at (fx, fy), feet on the floor
 export function drawCrewFigure(ctx, k, fx, fy, z, pix = 2, pal = CREW_PAL, sun = 55) {
-  blitFigure(ctx, crewFaces(k, pal), k.heading, fx, fy, z, pix, pal, sun);
+  const s = crtSprite(crewFaces(k, CRT_SRC), k.heading, z, pix, sun);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(s.canvas, Math.round(fx - s.w / 2), Math.round(fy - (s.h - 2 * pix)));
+  ctx.restore();
 }
 
 // advance a carry "lift" state toward a target (in the host's own coord space):
@@ -205,32 +272,12 @@ export function drawCarriedFigure(
   sun = 55,
 ) {
   pix = Math.max(1, pix || 1);
-  const rsc = z / pix;
-  const N = Math.ceil(FIGURE_H * rsc) + 8;
-  const b = document.createElement('canvas');
-  b.width = N;
-  b.height = N;
-  renderRoverSprite(b, buildFigure(pal, { mov: 0, t, struggle }), pal, {
-    heading: 0,
-    scale: rsc,
-    sun,
-    anchorY: N - 3,
-  });
-  const crownFromTop = (N - 3 - FIGURE_H * TILT_ST * rsc) * pix;
+  const s = crtSprite(buildFigure(CRT_SRC, { mov: 0, t, struggle }), 0, z, pix, sun);
+  const crownFromTop = (s.N - 2 - FIGURE_H * TILT_ST * s.rsc) * pix;
   ctx.save();
   ctx.translate(hx, hy);
   ctx.rotate(sway);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(
-    b,
-    0,
-    0,
-    N,
-    N,
-    Math.round(-(N * pix) / 2),
-    Math.round(-crownFromTop),
-    N * pix,
-    N * pix,
-  );
+  ctx.drawImage(s.canvas, Math.round(-s.w / 2), Math.round(-crownFromTop));
   ctx.restore();
 }
