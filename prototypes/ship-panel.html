@@ -53,7 +53,14 @@
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderShipPanel } from './ship-panel.js';
       import { moduleAt } from './vessel.js';
-      import { initCrew, stepCrew, crewAt, assignCrew, stepCarry } from './vessel-crew.js';
+      import {
+        initCrew,
+        stepCrew,
+        crewAt,
+        assignCrew,
+        routeCrew,
+        stepCarry,
+      } from './vessel-crew.js';
 
       // A larger demo managed ship: two full decks + a lift, wider than a phone
       // viewport so panning is exercised.
@@ -82,6 +89,50 @@
       // the full crew — one real figure at every non-structural module, exactly
       // like the npc-editor's crew view. Driven by the shared vessel-crew sim.
       const crew = initCrew(SHIP);
+
+      // ── crew routine demo ──────────────────────────────────────────────────
+      // two NPCs leave their stations, path to meet, stop to talk, then return.
+      // engine crew (lower deck) rides up to meet the sensors crew by the galley.
+      const ROUTE_A = 0,
+        ROUTE_B = 8; // engine crew + sensors crew
+      const MEET_A = { col: 6, row: 4 }, // corridor c6 floor
+        MEET_B = { col: 7, row: 4 }; // galley-left
+      const routine = { phase: 'wait', timer: 1.5 };
+      const bothArrived = () => crew[ROUTE_A].state !== 'walk' && crew[ROUTE_B].state !== 'walk';
+
+      function stepRoutine(dt) {
+        if (carry >= 0) return; // pause while the user is dragging a crew
+        const r = routine;
+        r.timer -= dt;
+        if (r.phase === 'wait') {
+          if (r.timer <= 0) {
+            const a = routeCrew(crew[ROUTE_A], SHIP, MEET_A, null);
+            const b = routeCrew(crew[ROUTE_B], SHIP, MEET_B, null);
+            if (a && b) r.phase = 'gather';
+            else r.timer = 2; // pathing failed, retry
+          }
+        } else if (r.phase === 'gather') {
+          if (bothArrived()) {
+            crew[ROUTE_A].state = 'interact';
+            crew[ROUTE_A].heading = -Math.PI / 2; // left figure faces right
+            crew[ROUTE_B].state = 'interact';
+            crew[ROUTE_B].heading = Math.PI / 2; // right figure faces left
+            r.phase = 'talk';
+            r.timer = 4.5;
+          }
+        } else if (r.phase === 'talk') {
+          if (r.timer <= 0) {
+            assignCrew(crew[ROUTE_A], SHIP, crew[ROUTE_A].home);
+            assignCrew(crew[ROUTE_B], SHIP, crew[ROUTE_B].home);
+            r.phase = 'return';
+          }
+        } else if (r.phase === 'return') {
+          if (bothArrived()) {
+            r.phase = 'wait';
+            r.timer = 3;
+          }
+        }
+      }
       let carry = -1; // index of the carried crew (-1 none)
       let carryPt = null; // pointer position in cell coords while carrying
       let carryLift = null; // {x,y,sway,strug,t} — held figure's lift/sway state
@@ -130,6 +181,8 @@
         if (panel.progress < target) panel.progress = Math.min(target, panel.progress + sp);
         else if (panel.progress > target) panel.progress = Math.max(target, panel.progress - sp);
 
+        // drive the two-NPC routine, then let the shared sim walk + animate
+        stepRoutine(dt);
         // the shared crew sim does the walking + animation (carried one is skipped)
         stepCrew(crew, dt, carry);
         // the held figure lags + sways toward the pointer, springs back upright

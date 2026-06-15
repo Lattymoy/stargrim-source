@@ -38,6 +38,7 @@ export function spawnCrew(ship, modIdx) {
     heading: -Math.PI / 2, // face right
     phase: Math.random() * 6,
     pose, // work pose to play at the station (decoupled from module index)
+    home: modIdx, // module this crew is assigned to (for returning after a routine)
     path: null,
     pi: 0, // index into path
     state: pose ? 'work' : 'idle',
@@ -127,23 +128,29 @@ export function crewAt(crew, col, row) {
   return -1;
 }
 
+// route a crew to an arbitrary floor cell, playing `pose` on arrival (null → idle)
+export function routeCrew(k, ship, cell, pose = null) {
+  const from = { col: Math.floor(k.cc), row: Math.round(k.cr) };
+  const path = findPath(ship, from, cell);
+  if (!path) return false;
+  k.path = path;
+  k.pi = 0;
+  k.state = 'walk';
+  k.pose = pose;
+  return true;
+}
+
 // send a carried crew to a module: path from its cell to the work cell -> bool
 export function assignCrew(k, ship, modIdx) {
-  const from = { col: Math.floor(k.cc), row: Math.round(k.cr) };
-  const path = findPath(ship, from, workCell(ship[modIdx]));
-  if (path) {
-    k.path = path;
-    k.pi = 0;
-    k.state = 'walk';
-    k.pose = MODULES[ship[modIdx].type].pose;
-    return true;
-  }
-  return false;
+  const ok = routeCrew(k, ship, workCell(ship[modIdx]), MODULES[ship[modIdx].type].pose);
+  if (ok) k.home = modIdx;
+  return ok;
 }
 
 // the buildFigure pose params for a crew this frame
 export function crewFaces(k, pal = CREW_PAL) {
   if (k.state === 'walk') return buildFigure(pal, { mov: 1, phase: k.phase });
+  if (k.state === 'interact') return buildFigure(pal, { talk: 1, t: k.phase });
   if (k.state === 'work' && k.pose) return buildFigure(pal, { [k.pose]: 1, t: k.phase });
   return buildFigure(pal, { t: k.phase });
 }
@@ -257,6 +264,7 @@ function crtCached(state, pose, heading, qphase, z, pix, sun) {
   if (!s) {
     let faces;
     if (state === 'walk') faces = buildFigure(CRT_AMBER, { mov: 1, phase: qphase });
+    else if (state === 'interact') faces = buildFigure(CRT_AMBER, { talk: 1, t: qphase });
     else if (state === 'work' && pose) faces = buildFigure(CRT_AMBER, { [pose]: 1, t: qphase });
     else faces = buildFigure(CRT_AMBER, { t: qphase });
     s = buildCrtSprite(faces, heading, z, pix, sun);
