@@ -610,6 +610,7 @@ let combatFace = 0; // the aim angle at the nearest enemy (the combo + step-in f
 let smashMeter = 0; // 0..1, charged by kills (spent on the coup-de-grace)
 let wantSmash = false; // set when the SMASH button is tapped, consumed in the update
 let smashFlash = 0; // the coup's screen-flash timer (also blocks the string + enemy bites)
+let slamFlash = 0; // white frame-wide contact flash on the heavy melee finisher + the mortar blast
 let ringR = 0; // the attack-indicator ring's eased reach (tracks the LIVE combo step)
 let ringArc = 0.35; // the bolt firing-lane's eased half-angle
 // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
@@ -2497,6 +2498,13 @@ function renderMorph() {
   if (arena || smashFlash > 0 || defeatFlash > 0) {
     const W = BW,
       H = BH;
+    // SLAM CONTACT FLASH: a frame-wide white pop the instant the finisher lands — it decays on REAL
+    // time so it burns through the hitstop freeze and releases with it.
+    if (slamFlash > 0) {
+      gctx.fillStyle = `rgba(255,252,240,${((slamFlash / 0.12) * 0.22).toFixed(3)})`;
+      gctx.fillRect(0, 0, W, H);
+      slamFlash -= dtReal;
+    }
     // DEFEAT wash + DOWNED banner (the knockout beat)
     if (defeatFlash > 0 || defeatT > 0) {
       const k = defeatT > 0 ? Math.min(1, defeatT / 1.4) : Math.min(1, defeatFlash / 0.6);
@@ -2514,9 +2522,28 @@ function renderMorph() {
       gctx.fillRect(0, 0, W, H);
     }
     if (arena) {
-      // SMASH meter (bottom-right): fills with kills, gold + "READY" when full
+      // PLAYER HP (top-left, below the coord pill)
       const pad = 16,
-        barH = 12;
+        barW = Math.min(260, W * 0.42),
+        barH = 12,
+        barTop = 54;
+      gctx.fillStyle = 'rgba(6,10,16,0.7)';
+      gctx.fillRect(pad - 3, barTop - 3, barW + 6, barH + 6);
+      gctx.fillStyle = '#23303c';
+      gctx.fillRect(pad, barTop, barW, barH);
+      const hpK = Math.max(0, arenaPlayerHP / 100);
+      gctx.fillStyle = hpK > 0.3 ? '#5ad27a' : '#ff5a4a';
+      gctx.fillRect(pad, barTop, barW * hpK, barH);
+      gctx.fillStyle = '#cfe3ee';
+      gctx.font = '11px monospace';
+      gctx.fillText('HP', pad, barTop + barH + 14);
+      // enemies remaining
+      const left = enemies.filter((e) => !e.dead).length;
+      gctx.textAlign = 'right';
+      gctx.fillStyle = '#ff8a7a';
+      gctx.fillText(left + ' LEFT', W - pad, pad + 11);
+      gctx.textAlign = 'left';
+      // SMASH meter (bottom-right): fills with kills, gold + "READY" when full
       const mw = Math.min(200, W * 0.34),
         mx = W - pad - mw,
         my = H - pad - 64;
@@ -3590,6 +3617,7 @@ function updateMorph(dt, joy) {
           camKickX += Math.cos(combatFace) * kick;
           camKickY += Math.sin(combatFace) * kick * 0.6;
           camShakeAmp = Math.min(4, camShakeAmp + (w.heavy ? 1.6 : 0.4));
+          if (w.heavy) slamFlash = 0.12;
         }
       }
     } else {
@@ -3714,6 +3742,7 @@ function updateMorph(dt, joy) {
           sz: k < 5 ? 3 : 2,
         });
       }
+      slamFlash = Math.max(slamFlash, 0.1);
       hitstopT = Math.max(hitstopT, any ? 0.13 : 0.07);
       camShakeAmp = 4;
     }
@@ -4047,6 +4076,7 @@ function resetMorphState() {
   arenaPlayerHP = 100;
   defeatT = 0;
   defeatFlash = 0;
+  slamFlash = 0;
   playerAtk = null;
   playerGun = null;
   gunAim = 0;
