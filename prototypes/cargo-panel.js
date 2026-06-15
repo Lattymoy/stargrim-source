@@ -1,21 +1,29 @@
 /**
  * Cargo panel — the slot inventory that opens from the cockpit HUD's CARGO bay.
  *
- * Same luminous amber console as the ship panel (shared PALETTE): a full-screen
- * panel growing up from the bar edge, a header (CARGO + slot count), then:
- *   • two LARGE equipment slots pinned at the top — equipped MORPH + WEAPON,
- *   • a uniform grid of EQUAL slots below that PANS VERTICALLY.
- * Every item occupies one slot (no footprints); empties read as open slots.
+ * Uses the shared console shell (console-panel.js) for the chrome — a full-screen
+ * panel growing up from the bar edge, header (CARGO + slot count), lit edge +
+ * brackets. Content: two LARGE equipped slots pinned at the top (MORPH + WEAPON)
+ * and a uniform grid of EQUAL slots below that PANS VERTICALLY. Every item is one
+ * slot (no footprints); empties read as open slots.
  *
- * Tapping a filled slot (cargoHitTest) selects it and opens an item-detail card
- * (renderItemDetail) with a description + kind-appropriate stats. All detail
- * content is STUBBED — this is UI scaffolding, not the real item/combat systems.
- *
- * Chrome mirrors ship-panel.js so the two consoles read identically.
+ * Tapping a filled slot (cargoHitTest) opens an item-detail card (renderItemDetail)
+ * with a description + kind-appropriate stats. All detail content is STUBBED —
+ * UI scaffolding, not the real item/combat systems.
  */
 
 import { PALETTE } from './cockpit-hud.js';
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
+import {
+  clamp01,
+  smooth,
+  amber,
+  amberB,
+  bracket,
+  consoleLayout,
+  beginConsolePanel,
+  endConsolePanel,
+} from './console-panel.js';
 
 // kind → amber intensity (same hue, different presence)
 const KIND_TIER = {
@@ -61,30 +69,6 @@ const STAT_LABELS = {
   stack: 'STACK',
 };
 
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-function smooth(t) {
-  return t * t * (3 - 2 * t);
-}
-function amber(a) {
-  return 'rgba(247,179,77,' + a.toFixed(3) + ')';
-}
-function amberB(a) {
-  return 'rgba(255,213,132,' + a.toFixed(3) + ')';
-}
-
-function roundTopRect(ctx, x, y, w, h, r) {
-  r = Math.min(r, w / 2, h);
-  ctx.beginPath();
-  ctx.moveTo(x, y + h);
-  ctx.lineTo(x, y + r);
-  ctx.arcTo(x, y, x + r, y, r);
-  ctx.lineTo(x + w - r, y);
-  ctx.arcTo(x + w, y, x + w, y + r, r);
-  ctx.lineTo(x + w, y + h);
-  ctx.closePath();
-}
 function roundRect(ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -94,19 +78,6 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-
-// L-shaped corner bracket (one corner). sx/sy are the inward directions.
-function bracket(ctx, x, y, len, sx, sy, color, lw) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = lw;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x, y + sy * len);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x + sx * len, y);
-  ctx.stroke();
 }
 
 // Greedy word-wrap into lines that fit maxW at a given scale.
@@ -330,37 +301,21 @@ function drawEquipSlot(ctx, x, y, w, h, label, name, sub, glow, ls, aw) {
   }
 }
 
-// Shared geometry for the cargo panel at full-open, used by render + hit-test.
-function cargoLayout(W, H, cfg, inv, view) {
-  const ls = cfg.labelScale || 1;
+// Cargo-specific geometry on top of a console layout L. Clamps view.y in place.
+function cargoGrid(L, inv, view) {
   const items = inv.items || [];
   const capacity = inv.capacity || Math.max(48, items.length);
-  const barEdge = Math.round(H - cfg.barH);
-  const x0 = Math.round(W * 0.03);
-  const w = W - x0 * 2;
-  const rad = 9;
-  const panelTopFull = Math.round(H * 0.06);
-  const titleScale = ls + 1;
-  const cap = GLYPH_H * titleScale;
-  const topPad = Math.max(10, Math.round(cap * 0.7));
-  const divGap = Math.max(8, Math.round(cap * 0.5));
-  const headerH = topPad + cap + divGap;
-  const padX = Math.round(w * 0.05);
-  const cvX0 = x0 + padX;
-  const cvW = w - padX * 2;
-  const cvY0 = panelTopFull + headerH + Math.max(10, Math.round(H * 0.012));
-  const cvY1 = barEdge - Math.max(10, Math.round(H * 0.012));
-  const cols = Math.max(3, Math.min(8, Math.floor(cvW / 84)));
-  const slot = Math.min(cvW / cols, 104);
+  const cols = Math.max(3, Math.min(8, Math.floor(L.cvW / 84)));
+  const slot = Math.min(L.cvW / cols, 104);
   const gridW = cols * slot;
-  const gx0 = cvX0 + Math.round((cvW - gridW) / 2);
+  const gx0 = L.cvX0 + Math.round((L.cvW - gridW) / 2);
   const eqGap = Math.round(slot * 0.16);
   const eqW = (gridW - eqGap) / 2;
   const eqH = Math.round(slot * 1.55);
-  const eqY = cvY0;
+  const eqY = L.cvY0;
   const stashLabelY = eqY + eqH + Math.max(8, Math.round(slot * 0.22));
   const stashTop = stashLabelY + GLYPH_H + Math.max(6, Math.round(slot * 0.16));
-  const stashViewH = cvY1 - stashTop;
+  const stashViewH = L.cvY1 - stashTop;
   const rows = Math.ceil(capacity / cols);
   const gridPxH = rows * slot;
   const maxScroll = Math.max(0, gridPxH - stashViewH);
@@ -368,101 +323,43 @@ function cargoLayout(W, H, cfg, inv, view) {
   if (view) view.y = vy;
   const baseY = stashTop - vy;
   return {
-    ls, items, capacity, barEdge, x0, w, rad, panelTopFull, titleScale, cap, topPad, divGap,
-    cvX0, cvW, cvY0, cvY1, cols, slot, gridW, gx0, eqGap, eqW, eqH, eqY, stashLabelY, stashTop,
-    stashViewH, maxScroll, baseY,
+    items, capacity, cols, slot, gridW, gx0, eqGap, eqW, eqH, eqY, stashLabelY,
+    stashTop, stashViewH, maxScroll, baseY,
   };
 }
 
 /**
- * Render the cargo panel growing up from the bar's top edge to fill the screen.
- * Two large equipped slots (morph + weapon) are pinned at the top; below, a
- * uniform slot grid PANS VERTICALLY (opts.view.y, clamped). One item per slot.
+ * Render the cargo panel. Two large equipped slots (morph + weapon) pinned at the
+ * top; below, a uniform slot grid that PANS VERTICALLY (opts.view.y, clamped).
  * @param {object} cfg   a cockpit-HUD device profile (barH, glow, accentW, labelScale)
  * @param {object} inv   { morph:{name,sub,detail}, weapon:{name,sub,item}, items:[{item,count}], capacity }
  * @param {object} opts  { progress: 0..1, title, view:{y} }
  */
 export function renderCargoPanel(ctx, W, H, cfg, inv, opts = {}) {
-  const prog = clamp01(opts.progress != null ? opts.progress : 1);
-  if (prog <= 0.001) return;
+  const prog = opts.progress != null ? opts.progress : 1;
+  if (clamp01(prog) <= 0.001) return;
   const P = PALETTE;
-  const glow = cfg.glow != null ? cfg.glow : 1;
-  const eased = smooth(prog);
-  const ls = cfg.labelScale || 1;
-  const aw = Math.max(1, cfg.accentW || 1.5);
   const view = opts.view || (opts.view = { y: 0 });
-  const L = cargoLayout(W, H, cfg, inv, view);
+  const L = consoleLayout(W, H, cfg, prog);
+  const G = cargoGrid(L, inv, view);
+  const items = inv.items || [];
+  const maxLabel = L.ls + 1;
 
-  const panelTop = Math.round(L.barEdge - (L.barEdge - L.panelTopFull) * eased);
-  const x0 = L.x0;
-  const w = L.w;
-  const rad = L.rad;
-  const cap = L.cap;
-  const maxLabel = ls + 1;
-
-  ctx.save();
-
-  // ── console panel: warm material fill ──
-  roundTopRect(ctx, x0, panelTop, w, L.barEdge - panelTop + 2, rad);
-  const pgrad = ctx.createLinearGradient(0, panelTop, 0, L.barEdge);
-  pgrad.addColorStop(0, P.panelTop);
-  pgrad.addColorStop(1, P.panelBot);
-  ctx.fillStyle = pgrad;
-  ctx.fill();
-
-  // clip to the panel, shift with the rise, fade in
-  ctx.save();
-  roundTopRect(ctx, x0, panelTop, w, L.barEdge - panelTop + 2, rad);
-  ctx.clip();
-  ctx.translate(0, panelTop - L.panelTopFull);
-  ctx.globalAlpha = eased;
-
-  // ── header: CARGO + slot count + lit divider ──
-  const hx = x0 + Math.round(w * 0.045);
-  const hxR = x0 + w - Math.round(w * 0.045);
-  const hy = L.panelTopFull + L.topPad;
-  drawText(ctx, opts.title || 'CARGO', hx, hy, {
-    scale: L.titleScale,
-    color: P.labelActive,
-    align: 'left',
-    baseline: 'top',
-    tracking: 2,
+  beginConsolePanel(ctx, L, {
+    title: opts.title || 'CARGO',
+    rightLabel: items.length + ' / ' + G.capacity,
   });
-  drawText(ctx, L.items.length + ' / ' + L.capacity, hxR, hy + Math.round(cap * 0.18), {
-    scale: ls,
-    color: P.accent,
-    align: 'right',
-    baseline: 'top',
-    tracking: 2,
-  });
-  const divY = hy + cap + L.divGap;
-  if (glow > 0) {
-    ctx.strokeStyle = P.accent;
-    ctx.globalAlpha = eased * 0.32 * glow;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(hx, divY);
-    ctx.lineTo(hxR, divY);
-    ctx.stroke();
-    ctx.globalAlpha = eased;
-  }
-  ctx.strokeStyle = P.edgeDim;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(hx, divY);
-  ctx.lineTo(hxR, divY);
-  ctx.stroke();
 
   // ── equipped gear (pinned): morph + weapon ──
   const morph = inv.morph || {};
   const weapon = inv.weapon || {};
-  drawEquipSlot(ctx, L.gx0, L.eqY, L.eqW, L.eqH, 'MORPH', morph.name, morph.sub, glow, ls, aw);
+  drawEquipSlot(ctx, G.gx0, G.eqY, G.eqW, G.eqH, 'MORPH', morph.name, morph.sub, L.glow, L.ls, L.aw);
   drawEquipSlot(
-    ctx, L.gx0 + L.eqW + L.eqGap, L.eqY, L.eqW, L.eqH, 'WEAPON', weapon.name, weapon.sub, glow, ls, aw,
+    ctx, G.gx0 + G.eqW + G.eqGap, G.eqY, G.eqW, G.eqH, 'WEAPON', weapon.name, weapon.sub, L.glow, L.ls, L.aw,
   );
 
-  // stash section label
-  drawText(ctx, 'HOLD', L.gx0, L.stashLabelY, {
+  // stash section label + divider
+  drawText(ctx, 'HOLD', G.gx0, G.stashLabelY, {
     scale: 1,
     color: P.accent,
     align: 'left',
@@ -472,85 +369,41 @@ export function renderCargoPanel(ctx, W, H, cfg, inv, opts = {}) {
   ctx.strokeStyle = P.edgeDim;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(L.gx0 + measureText('HOLD', { scale: 1, tracking: 2 }).w + 8, L.stashLabelY + GLYPH_H / 2);
-  ctx.lineTo(L.gx0 + L.gridW, L.stashLabelY + GLYPH_H / 2);
+  ctx.moveTo(G.gx0 + measureText('HOLD', { scale: 1, tracking: 2 }).w + 8, G.stashLabelY + GLYPH_H / 2);
+  ctx.lineTo(G.gx0 + G.gridW, G.stashLabelY + GLYPH_H / 2);
   ctx.stroke();
 
   // ── slot grid, clipped to its viewport, pannable (vertical) ──
   ctx.save();
   ctx.beginPath();
-  ctx.rect(L.gx0 - 2, L.stashTop, L.gridW + 4, L.stashViewH);
+  ctx.rect(G.gx0 - 2, G.stashTop, G.gridW + 4, G.stashViewH);
   ctx.clip();
-  for (let idx = 0; idx < L.capacity; idx++) {
-    const col = idx % L.cols;
-    const row = Math.floor(idx / L.cols);
-    const sx = L.gx0 + col * L.slot;
-    const sy = L.baseY + row * L.slot;
-    if (sy + L.slot < L.stashTop || sy > L.cvY1) continue;
-    drawSlot(ctx, sx, sy, L.slot, L.items[idx] || null, glow, maxLabel);
+  for (let idx = 0; idx < G.capacity; idx++) {
+    const col = idx % G.cols;
+    const row = Math.floor(idx / G.cols);
+    const sx = G.gx0 + col * G.slot;
+    const sy = G.baseY + row * G.slot;
+    if (sy + G.slot < G.stashTop || sy > L.cvY1) continue;
+    drawSlot(ctx, sx, sy, G.slot, items[idx] || null, L.glow, maxLabel);
   }
-  const fadeH = Math.round(L.stashViewH * 0.08);
+  const fadeH = Math.round(G.stashViewH * 0.08);
   if (view.y > 1) {
-    const tf = ctx.createLinearGradient(0, L.stashTop, 0, L.stashTop + fadeH);
+    const tf = ctx.createLinearGradient(0, G.stashTop, 0, G.stashTop + fadeH);
     tf.addColorStop(0, P.panelTop);
     tf.addColorStop(1, 'rgba(28,20,9,0)');
     ctx.fillStyle = tf;
-    ctx.fillRect(L.gx0 - 2, L.stashTop, L.gridW + 4, fadeH);
+    ctx.fillRect(G.gx0 - 2, G.stashTop, G.gridW + 4, fadeH);
   }
-  if (view.y < L.maxScroll - 1) {
+  if (view.y < G.maxScroll - 1) {
     const bf = ctx.createLinearGradient(0, L.cvY1 - fadeH, 0, L.cvY1);
     bf.addColorStop(0, 'rgba(28,20,9,0)');
     bf.addColorStop(1, P.panelTop);
     ctx.fillStyle = bf;
-    ctx.fillRect(L.gx0 - 2, L.cvY1 - fadeH, L.gridW + 4, fadeH);
+    ctx.fillRect(G.gx0 - 2, L.cvY1 - fadeH, G.gridW + 4, fadeH);
   }
   ctx.restore(); // slot grid clip
 
-  ctx.restore(); // panel clip + translate + alpha
-
-  // ── lit top edge + corner brackets + side rails (mirror ship-panel) ──
-  const edgePath = () => {
-    ctx.beginPath();
-    ctx.moveTo(x0, panelTop + rad);
-    ctx.arcTo(x0, panelTop, x0 + rad, panelTop, rad);
-    ctx.lineTo(x0 + w - rad, panelTop);
-    ctx.arcTo(x0 + w, panelTop, x0 + w, panelTop + rad, rad);
-  };
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  if (glow > 0) {
-    ctx.strokeStyle = P.accent;
-    ctx.globalAlpha = eased * 0.14 * glow;
-    ctx.lineWidth = 7;
-    edgePath();
-    ctx.stroke();
-    ctx.globalAlpha = eased * 0.24 * glow;
-    ctx.lineWidth = 3;
-    edgePath();
-    ctx.stroke();
-  }
-  ctx.globalAlpha = eased;
-  ctx.strokeStyle = P.edge;
-  ctx.lineWidth = aw;
-  edgePath();
-  ctx.stroke();
-  const rail = ctx.createLinearGradient(0, panelTop, 0, L.barEdge);
-  rail.addColorStop(0, P.edgeDim);
-  rail.addColorStop(1, 'rgba(170,116,52,0)');
-  ctx.strokeStyle = rail;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x0 + 0.5, panelTop + rad);
-  ctx.lineTo(x0 + 0.5, L.barEdge);
-  ctx.moveTo(x0 + w - 0.5, panelTop + rad);
-  ctx.lineTo(x0 + w - 0.5, L.barEdge);
-  ctx.stroke();
-  const bl = Math.max(10, Math.round(cap * 0.7));
-  bracket(ctx, x0 + rad - 2, panelTop + rad - 2, bl, 1, 1, P.accentBright, aw);
-  bracket(ctx, x0 + w - rad + 2, panelTop + rad - 2, bl, -1, 1, P.accentBright, aw);
-  ctx.globalAlpha = 1;
-
-  ctx.restore();
+  endConsolePanel(ctx, L);
 }
 
 /**
@@ -559,19 +412,20 @@ export function renderCargoPanel(ctx, W, H, cfg, inv, opts = {}) {
  * outside. key is stable ('morph' | 'weapon' | 'item:N') so taps can toggle.
  */
 export function cargoHitTest(W, H, cfg, inv, opts, px, py) {
-  const L = cargoLayout(W, H, cfg, inv, (opts && opts.view) || { y: 0 });
-  if (py >= L.eqY && py <= L.eqY + L.eqH) {
-    if (px >= L.gx0 && px <= L.gx0 + L.eqW) return { key: 'morph', subject: morphSubject(inv) };
-    if (px >= L.gx0 + L.eqW + L.eqGap && px <= L.gx0 + L.gridW)
+  const L = consoleLayout(W, H, cfg, 1);
+  const G = cargoGrid(L, inv, (opts && opts.view) || { y: 0 });
+  if (py >= G.eqY && py <= G.eqY + G.eqH) {
+    if (px >= G.gx0 && px <= G.gx0 + G.eqW) return { key: 'morph', subject: morphSubject(inv) };
+    if (px >= G.gx0 + G.eqW + G.eqGap && px <= G.gx0 + G.gridW)
       return { key: 'weapon', subject: weaponSubject(inv) };
   }
-  if (py >= L.stashTop && py <= L.cvY1 && px >= L.gx0 && px <= L.gx0 + L.gridW) {
-    const col = Math.floor((px - L.gx0) / L.slot);
-    const row = Math.floor((py - L.baseY) / L.slot);
-    if (col >= 0 && col < L.cols && row >= 0) {
-      const idx = row * L.cols + col;
-      const entry = L.items[idx];
-      if (entry && idx < L.capacity) return { key: 'item:' + idx, subject: subjectFromItem(entry.item) };
+  if (py >= G.stashTop && py <= L.cvY1 && px >= G.gx0 && px <= G.gx0 + G.gridW) {
+    const col = Math.floor((px - G.gx0) / G.slot);
+    const row = Math.floor((py - G.baseY) / G.slot);
+    if (col >= 0 && col < G.cols && row >= 0) {
+      const idx = row * G.cols + col;
+      const entry = G.items[idx];
+      if (entry && idx < G.capacity) return { key: 'item:' + idx, subject: subjectFromItem(entry.item) };
     }
   }
   return null;
@@ -615,23 +469,22 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
 
   // height
   let ch = pad;
-  ch += tagCap + 3; // kind tag
-  ch += cap; // title
-  ch += sectionGap; // before divider
-  ch += 1 + sectionGap; // divider + gap
+  ch += tagCap + 3;
+  ch += cap;
+  ch += sectionGap;
+  ch += 1 + sectionGap;
   ch += descLines.length * descLineH;
   ch += sectionGap;
-  ch += GLYPH_H + Math.round(GLYPH_H * 0.5); // STATS label
+  ch += GLYPH_H + Math.round(GLYPH_H * 0.5);
   ch += stats.length * rowH;
   ch += sectionGap;
-  ch += GLYPH_H; // footer note
+  ch += GLYPH_H;
   ch += pad;
 
   const cx0 = Math.round((W - cw) / 2);
   const cy0 = Math.round((H - ch) / 2);
 
   ctx.save();
-  // scale-in about centre
   const sc = 0.93 + 0.07 * eased;
   ctx.translate(W / 2, H / 2);
   ctx.scale(sc, sc);
@@ -661,7 +514,6 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
   ctx.strokeStyle = P.edge;
   ctx.lineWidth = aw;
   ctx.stroke();
-  // corner brackets
   const bl = Math.max(10, Math.round(cap * 0.7));
   bracket(ctx, cx0 + rad - 1, cy0 + rad - 1, bl, 1, 1, P.accentBright, aw);
   bracket(ctx, cx0 + cw - rad + 1, cy0 + rad - 1, bl, -1, 1, P.accentBright, aw);
@@ -669,7 +521,6 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
   bracket(ctx, cx0 + cw - rad + 1, cy0 + ch - rad + 1, bl, -1, -1, P.accentBright, aw);
 
   let y = cy0 + pad;
-  // kind tag
   drawText(ctx, subject.kind || 'ITEM', cx0 + pad, y, {
     scale: 1,
     color: P.accent,
@@ -677,20 +528,17 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
     baseline: 'top',
     tracking: 3,
   });
-  // close ×
   const xs = Math.round(GLYPH_H * 1.1);
   const xx = cx0 + cw - pad - xs;
-  const xy = y;
   ctx.strokeStyle = P.accent;
   ctx.lineWidth = aw;
   ctx.beginPath();
-  ctx.moveTo(xx, xy);
-  ctx.lineTo(xx + xs, xy + xs);
-  ctx.moveTo(xx + xs, xy);
-  ctx.lineTo(xx, xy + xs);
+  ctx.moveTo(xx, y);
+  ctx.lineTo(xx + xs, y + xs);
+  ctx.moveTo(xx + xs, y);
+  ctx.lineTo(xx, y + xs);
   ctx.stroke();
   y += tagCap + 3;
-  // title
   drawText(ctx, subject.title || '', cx0 + pad, y, {
     scale: titleScale,
     color: P.labelActive,
@@ -699,7 +547,6 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
     tracking: 1,
   });
   y += cap + sectionGap;
-  // divider
   if (glow > 0) {
     ctx.strokeStyle = P.accent;
     ctx.globalAlpha = eased * 0.3 * glow;
@@ -717,7 +564,6 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
   ctx.lineTo(cx0 + cw - pad, y);
   ctx.stroke();
   y += sectionGap;
-  // description
   for (const line of descLines) {
     drawText(ctx, line, cx0 + pad, y, {
       scale: descScale,
@@ -729,7 +575,6 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
     y += descLineH;
   }
   y += sectionGap;
-  // STATS label
   drawText(ctx, 'STATS', cx0 + pad, y, {
     scale: 1,
     color: P.accent,
@@ -738,7 +583,6 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
     tracking: 3,
   });
   y += GLYPH_H + Math.round(GLYPH_H * 0.5);
-  // stat rows
   for (const [label, value] of stats) {
     drawText(ctx, label, cx0 + pad, y, {
       scale: Math.max(1, ls),
@@ -757,7 +601,6 @@ export function renderItemDetail(ctx, W, H, cfg, subject, prog) {
     y += rowH;
   }
   y += sectionGap;
-  // footer note (honest: stub)
   drawText(ctx, 'placeholder data', cx0 + pad, y, {
     scale: 1,
     color: P.edgeDim,
