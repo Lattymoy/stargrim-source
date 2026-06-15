@@ -598,6 +598,8 @@ let combatFace = 0; // the aim angle at the nearest enemy (the combo + step-in f
 let smashMeter = 0; // 0..1, charged by kills (spent on the coup-de-grace)
 let wantSmash = false; // set when the SMASH button is tapped, consumed in the update
 let smashFlash = 0; // the coup's screen-flash timer (also blocks the string + enemy bites)
+let ringR = 0; // the attack-indicator ring's eased reach (tracks the LIVE combo step)
+let ringArc = 0.35; // the bolt firing-lane's eased half-angle
 // ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
 const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
 const SUN = {
@@ -1946,6 +1948,59 @@ function renderMorph() {
     ];
   } else {
     hbMuzzleW = null;
+  }
+  // ── ATTACK-REACH ring: the indicator tracks the LIVE combo step's reach (not the max, so an
+  //    enemy 'inside the ring' won't whiff). The sword draws the full DQ ground ring; the cannon
+  //    draws its firing LANE — a wedge down the barrel line (slugs only hit the narrow lane). Bright
+  //    while firing, dim while moving; the 3 string pips sit at the south point. (proto 4122-4180) ──
+  if (arena) {
+    const animI = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
+    const live = animI && !animI.idle ? animI.step : null;
+    const targetR =
+      (live ? live.range : Math.max(...PLAYER_COMBO.steps.map((w) => w.range))) + ENEMY_R;
+    if (ringR === 0) ringR = targetR;
+    ringR += (targetR - ringR) * Math.min(1, dtReal * 10);
+    const targetArc = live ? live.arc : PLAYER_COMBO.steps[0].arc;
+    ringArc += (targetArc - ringArc) * Math.min(1, dtReal * 10);
+    const rcx = projX(buggy.x),
+      rcy = projY(buggy.y, elevAt(buggy.x, buggy.y));
+    const rrx = ringR * ZV,
+      rry = ringR * ZV * T_CT;
+    const firing = comboActive;
+    gctx.save();
+    if (playerWeapon === 'heavybolt') {
+      // the firing LANE: a wedge from the bot down the barrel line
+      const a0 = buggy.heading - ringArc,
+        a1 = buggy.heading + ringArc;
+      const rIn = 7 * ZV;
+      gctx.globalAlpha = firing ? 0.16 : 0.07;
+      gctx.fillStyle = '#7de8f3';
+      gctx.beginPath();
+      gctx.ellipse(rcx, rcy, rrx, rry, 0, a0, a1);
+      gctx.ellipse(rcx, rcy, rIn, rIn * T_CT, 0, a1, a0, true);
+      gctx.closePath();
+      gctx.fill();
+      gctx.globalAlpha = 1;
+      gctx.lineWidth = firing ? 2.5 : 1.5;
+      gctx.strokeStyle = firing ? 'rgba(125,232,243,0.9)' : 'rgba(125,232,243,0.4)';
+      gctx.beginPath();
+      gctx.ellipse(rcx, rcy, rrx, rry, 0, a0, a1);
+      gctx.stroke();
+    } else {
+      gctx.lineWidth = firing ? 2.5 : 1.5;
+      gctx.strokeStyle = firing ? 'rgba(125,232,243,0.9)' : 'rgba(125,232,243,0.4)';
+      gctx.beginPath();
+      gctx.ellipse(rcx, rcy, rrx, rry, 0, 0, 6.283);
+      gctx.stroke();
+    }
+    // string pips: which of the 3 hits the combo is on
+    const stepIdx = live ? PLAYER_COMBO.steps.indexOf(live) : -1;
+    const pipY = rcy + Math.min(rry, 46 * ZV * T_CT) + 6;
+    for (let i = 0; i < 3; i++) {
+      gctx.fillStyle = i <= stepIdx ? '#7de8f3' : 'rgba(125,232,243,0.25)';
+      gctx.fillRect(rcx - 10 + i * 8, pipY, 5, 3);
+    }
+    gctx.restore();
   }
   if (arena) {
     for (const e of enemies) {
@@ -3714,6 +3769,8 @@ function resetMorphState() {
   smashMeter = 0;
   wantSmash = false;
   smashFlash = 0;
+  ringR = 0;
+  ringArc = 0.35;
   zoneRt.states.clear();
   zoneRt.active = null;
   hitstopT = 0;

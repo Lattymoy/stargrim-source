@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>combat FX 3 — attack-reach ring</title>
+<style>body{margin:0;padding:24px;background:#0c0d12;color:#d8dae4;font:14px/1.5 system-ui,sans-serif}h1{font-size:18px;margin:0 0 4px}p{color:#9aa0b0;max-width:920px;margin:0 0 16px}.row{display:flex;gap:16px;max-width:1200px;margin:0 0 16px;flex-wrap:wrap}figure{margin:0;flex:1 1 360px}figcaption{font-weight:600;margin:0 0 6px}figcaption span{color:#9aa0b0;font-weight:400}img{display:block;width:100%;border:1px solid #23252e;image-rendering:pixelated}code{color:#c4c8d4}</style></head>
+<body><h1>combat FX — pass 3: attack-reach ring</h1>
+<p>A live indicator under the player showing exactly what the current attack will reach — so you commit knowing whether a target is actually in range. It tracks the LIVE combo step's reach (not the max, which is why an enemy that looked "inside the ring" used to whiff the first hits). The <strong>greatsword</strong> draws the full DQ-style ground ring; the <strong>heavy-bolt</strong> draws its firing LANE instead — a narrow wedge down the barrel line, since slugs only hit that lane, not a circle. Both ease smoothly as the reach changes, brighten while a combo is firing and dim while moving, and carry 3 string pips at the south point that light up to show which of the 3 hits you're on.</p>
+<p><strong>1-to-1:</strong> the whole block is token-identical to the prototype (447/447 tokens). Runtime-verified on BARREN for both weapons; no errors. <strong>Next FX:</strong> the greatsword blade smear, the gun flourish (muzzle flash, impact pops, shell-eject), the telegraph beacons — then win/lose.</p>
+<div class="row">
+<figure><figcaption>greatsword <span>· the ground-reach ring (under the arena wall)</span></figcaption><img src="sword-crop.png" alt="sword ring"/></figure>
+<figure><figcaption>heavy-bolt <span>· the firing-lane wedge down the barrel</span></figcaption><img src="cannon-crop.png" alt="cannon lane"/></figure>
+</div>
+<div class="row">
+<figure><figcaption>sword (full)</figcaption><img src="sword.png" alt="sword arena"/></figure>
+<figure><figcaption>cannon (full)</figcaption><img src="cannon.png" alt="cannon arena"/></figure>
+</div>
+</body></html>
