@@ -13,15 +13,15 @@ import { MODULES, occupancy, hasCell, workCell, findPath } from './vessel.js';
 import { buildFigure, FIGURE_H } from './figure.js';
 import { renderRoverSprite } from '../src/morph/rover.js';
 
-// crew wear a warm jumpsuit so they read against the dark room interiors
+// crew render as near-black silhouettes (faint cool shading keeps some form)
 export const CREW_PAL = {
-  suit: [170, 140, 94],
-  suitD: [122, 99, 64],
-  gear: [82, 94, 114],
-  boot: [54, 50, 44],
-  helm: [192, 160, 112],
-  visor: [110, 205, 220],
-  skin: [206, 168, 140],
+  suit: [30, 28, 34],
+  suitD: [19, 18, 23],
+  gear: [24, 25, 31],
+  boot: [14, 13, 17],
+  helm: [36, 34, 41],
+  visor: [48, 66, 76],
+  skin: [44, 40, 45],
 };
 
 const SPEED = 4.5; // cells / sec
