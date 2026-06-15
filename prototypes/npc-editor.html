@@ -402,8 +402,10 @@
         reconcileCrew,
         crewAt,
         assignCrew,
+        stepCarry as stepCarrySway,
         blitFigure,
         drawCrewFigure,
+        drawCarriedFigure,
         CREW_PAL,
       } from './vessel-crew.js';
       import {
@@ -701,6 +703,7 @@
         crew: [], // figures living in the ship
         carry: -1, // crew index being dragged (crew sub-mode)
         carryPt: null, // pointer pos while carrying a crew member
+        carryLift: null, // held figure lift/sway state
         dropMod: -1, // module index hovered while carrying
       };
       let vStars = null;
@@ -911,9 +914,20 @@
             const k = vessel.crew[i];
             drawK(k, cx(k.cc), cy(k.cr + 1), cs * 0.088);
           }
-          if (vessel.carry >= 0 && vessel.carryPt) {
-            const k = vessel.crew[vessel.carry];
-            drawK(k, vessel.carryPt.x, vessel.carryPt.y, cs * 0.105);
+          if (vessel.carry >= 0 && vessel.carryLift) {
+            const L = vessel.carryLift;
+            drawCarriedFigure(
+              ctx,
+              L.x,
+              L.y,
+              cs * 0.105,
+              L.sway,
+              L.strug,
+              L.t,
+              3,
+              CREW_PAL,
+              SUNS[st.sun],
+            );
           }
         }
 
@@ -1172,6 +1186,7 @@
             if (ci >= 0) {
               vessel.carry = ci;
               vessel.carryPt = { x: sx, y: sy };
+              vessel.carryLift = { x: sx, y: sy, sway: 0, strug: 0, t: 0 };
               vessel.dropMod = -1;
             }
             return;
@@ -1266,6 +1281,7 @@
                 assignCrew(vessel.crew[vessel.carry], vessel.ship, vessel.dropMod);
               vessel.carry = -1;
               vessel.carryPt = null;
+              vessel.carryLift = null;
               vessel.dropMod = -1;
             }
             return;
@@ -1308,6 +1324,8 @@
         } else if (st.mode === 'vessel') {
           vessel.clock += dt;
           if (vessel.sub === 'crew') stepCrew(vessel.crew, dt, vessel.carry);
+          if (vessel.sub === 'crew' && vessel.carry >= 0 && vessel.carryLift && vessel.carryPt)
+            stepCarrySway(vessel.carryLift, vessel.carryPt.x, vessel.carryPt.y, dt, 0.05);
         } else {
           if (!st.paused) clock += dt;
           const fr = dt / 0.55;

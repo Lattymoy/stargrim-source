@@ -53,7 +53,7 @@
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderShipPanel } from './ship-panel.js';
       import { moduleAt } from './vessel.js';
-      import { initCrew, stepCrew, crewAt, assignCrew } from './vessel-crew.js';
+      import { initCrew, stepCrew, crewAt, assignCrew, stepCarry } from './vessel-crew.js';
 
       // A larger demo managed ship: two full decks + a lift, wider than a phone
       // viewport so panning is exercised.
@@ -84,6 +84,7 @@
       const crew = initCrew(SHIP);
       let carry = -1; // index of the carried crew (-1 none)
       let carryPt = null; // pointer position in cell coords while carrying
+      let carryLift = null; // {x,y,sway,strug,t} — held figure's lift/sway state
       let dropMod = -1; // module the carried crew will be sent to
 
       // persistent opts so renderShipPanel hands the layout back for hit-testing
@@ -95,6 +96,7 @@
         crew,
         carry,
         carryPt,
+        carryLift,
         dropMod,
         layout: null,
       };
@@ -130,6 +132,9 @@
 
         // the shared crew sim does the walking + animation (carried one is skipped)
         stepCrew(crew, dt, carry);
+        // the held figure lags + sways toward the pointer, springs back upright
+        if (carry >= 0 && carryLift && carryPt)
+          stepCarry(carryLift, carryPt.col, carryPt.row, dt, 1.0);
 
         const W = cv.clientWidth,
           H = cv.clientHeight;
@@ -146,6 +151,7 @@
         panelOpts.t = now / 1000;
         panelOpts.carry = carry;
         panelOpts.carryPt = carryPt;
+        panelOpts.carryLift = carryLift;
         panelOpts.dropMod = dropMod;
         renderShipPanel(ctx, W, H, cfg[mode], SHIP, panelOpts);
         renderCockpitHud(ctx, W, H, cfg[mode], state);
@@ -173,6 +179,7 @@
           if (i >= 0) {
             carry = i;
             carryPt = { col: c.col, row: c.row };
+            carryLift = { x: c.col, y: c.row, sway: 0, strug: 0, t: 0 };
             dropMod = -1;
             return;
           }
@@ -204,6 +211,7 @@
           if (dropMod >= 0) assignCrew(crew[carry], SHIP, dropMod);
           carry = -1;
           carryPt = null;
+          carryLift = null;
           dropMod = -1;
           return;
         }

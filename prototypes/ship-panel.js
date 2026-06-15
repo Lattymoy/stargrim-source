@@ -15,7 +15,7 @@ import { PALETTE } from './cockpit-hud.js';
 import { MODULES, occupancy, hasCell, GRID_COLS, GRID_ROWS } from './vessel.js';
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
 import { drawRoomInterior } from './ship-rooms.js';
-import { drawCrewFigure } from './vessel-crew.js';
+import { drawCrewFigure, drawCarriedFigure } from './vessel-crew.js';
 
 // per-lane amber intensity (same hue, different presence)
 const TIER = { systems: 1, support: 0.74, structural: 0.46 };
@@ -189,7 +189,6 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
   if (!crew || !crew.length) return;
   const inset = cs * 0.16;
   const carry = opts.carry ?? -1;
-  const carryPt = opts.carryPt; // {col,row} in cell coords
   const dropMod = opts.dropMod ?? -1;
 
   // drop-target highlight on the module the carried crew will be sent to
@@ -207,9 +206,10 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
     drawCrewFigure(ctx, k, cx(k.cc), cy(k.cr + 1) - inset, cs * 0.088, 3);
   }
 
-  // carried crew at the pointer
-  if (carry >= 0 && carryPt) {
-    drawCrewFigure(ctx, crew[carry], cx(carryPt.col), cy(carryPt.row), cs * 0.105, 3);
+  // carried crew: held by the crown, swaying into the drag, springing upright
+  if (carry >= 0 && opts.carryLift) {
+    const L = opts.carryLift;
+    drawCarriedFigure(ctx, cx(L.x), cy(L.y), cs * 0.105, L.sway, L.strug, L.t, 3);
   }
 }
 

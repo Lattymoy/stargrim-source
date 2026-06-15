@@ -25,6 +25,7 @@ export const CREW_PAL = {
 };
 
 const SPEED = 4.5; // cells / sec
+const TILT_ST = Math.sin(0.92); // matches renderRoverSprite's camera tilt (for the carry pivot)
 
 // spawn a crew member standing at a module's work cell, working
 export function spawnCrew(ship, modIdx) {
@@ -173,4 +174,63 @@ export function blitFigure(ctx, faces, heading, fx, fy, z, pix = 3, pal = CREW_P
 // render a crew's actual figure at (fx, fy), feet on the floor
 export function drawCrewFigure(ctx, k, fx, fy, z, pix = 3, pal = CREW_PAL, sun = 55) {
   blitFigure(ctx, crewFaces(k, pal), k.heading, fx, fy, z, pix, pal, sun);
+}
+
+// advance a carry "lift" state toward a target (in the host's own coord space):
+// the held figure lags the pointer, leans into the drag by the horizontal lag,
+// and springs back upright + still when the pointer stops. Also eases a squirm.
+// state: { x, y, sway, strug, t }. swayScale tunes lean per unit of lag.
+export function stepCarry(state, targetX, targetY, dt, swayScale = 0.3) {
+  state.x += (targetX - state.x) * 0.5;
+  state.y += (targetY - state.y) * 0.5;
+  const tSway = Math.max(-0.3, Math.min(0.3, (targetX - state.x) * swayScale));
+  state.sway += (tSway - state.sway) * 0.3;
+  state.strug += (1 - state.strug) * 0.12;
+  state.t += dt;
+}
+
+// render a CARRIED figure: held by the crown at (hx,hy), body hanging below and
+// tilted by `sway` (leans into the drag, springs back upright), squirming by
+// `struggle`. Faces the camera while carried — not a ragdoll, not a marionette.
+export function drawCarriedFigure(
+  ctx,
+  hx,
+  hy,
+  z,
+  sway,
+  struggle,
+  t,
+  pix = 3,
+  pal = CREW_PAL,
+  sun = 55,
+) {
+  pix = Math.max(1, pix || 1);
+  const rsc = z / pix;
+  const N = Math.ceil(FIGURE_H * rsc) + 8;
+  const b = document.createElement('canvas');
+  b.width = N;
+  b.height = N;
+  renderRoverSprite(b, buildFigure(pal, { mov: 0, t, struggle }), pal, {
+    heading: 0,
+    scale: rsc,
+    sun,
+    anchorY: N - 3,
+  });
+  const crownFromTop = (N - 3 - FIGURE_H * TILT_ST * rsc) * pix;
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(sway);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    b,
+    0,
+    0,
+    N,
+    N,
+    Math.round(-(N * pix) / 2),
+    Math.round(-crownFromTop),
+    N * pix,
+    N * pix,
+  );
+  ctx.restore();
 }
