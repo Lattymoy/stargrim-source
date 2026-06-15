@@ -134,24 +134,53 @@ One stat block per machine (not per form); each form expresses the stats it uses
 - **Starship combat is DEFERRED** — comes later; not part of the initial combat
   design. Ground (chassis) combat is the focus.
 
+### Morph ↔ Starfarer relationship (Q4 — SETTLED)
+**The morph is its own thing.** Morph and Starfarer are **separate lanes** — the
+morph performs purely on its OWN stats (Integrity, Speed/Mobility + its weapon).
+The deployed Starfarer does **not** cross-feed the morph's combat/traversal
+performance (no pilot-aptitude → morph-stat buffs). Clean lanes; dodges the
+pilot × machine balancing trap.
+
+The Starfarer is its own layer: a pilot with **weighted specialization stats**.
+**All Starfarers can pilot any morph** — specialization *weights* a Starfarer
+toward things, it does not gate which morphs they can pilot.
+
+**⚠ Scope guard (Mac, explicit):** the existing 6 Starfarer stats in
+`src/starfarer/` (`hlth/tol/pilot/gun/eng/way`) are **STUBBED — not the final
+selection.** Do NOT treat them as canon, do NOT build the morph design around
+their specific names/meanings, and do NOT pull the "how specialization weights
+things" thread yet. The Starfarer stat model is a separate, later conversation.
+Settled here is only the *relationship*: separate lanes, all can pilot.
+
 ---
 
 ## Open questions (the queue)
 
 1. ✅ What IS a morph — settled.
-2. ✅ Classes (Bantam/Amalgam/Magnum; class = spine + envelope; archetype =
-   cosmetic; tier folded in) — settled.
-3. ✅ Stats (Integrity + Speed/Mobility; power on weapons; class drives both;
-   archetype cosmetic) — settled.
-4. **Modules + crew** — what are the "modules and crew" that upkeep the vessel +
-   morphs? (Ties morphs to the vessel-management + crew systems.) **← NEXT**
-5. **Enemy Starfarers** — which enemies field which classes, and how does that
-   scale encounter difficulty?
-6. **Found + rebuilt morphs** — what does "find a morph in the field and rebuild
-   it" look like as a loop? What's scavenged, what's the rebuild cost? How does
-   the hangar (stored-morph cap) gate it?
-7. **Permanent destruction** — what exactly is lost when a morph is destroyed
-   (whole machine? salvageable parts?), and how does the stored set buffer it?
+2. ✅ Classes — settled.
+3. ✅ Stats — settled.
+4. ✅ Morph ↔ Starfarer relationship (separate lanes; all can pilot) — settled.
+
+> **Reconciliation note (after reading the existing system docs):** much of the
+> *surrounding* design already exists as CANON — don't re-derive it here:
+> [[Starfarers]] (mortal, permadeath, solo-start + recruited roster, one deployed),
+> [[Vessel Management]] (the ship IS its modules, build grid, crew assigned to
+> modules — the hangar/bay is a module here), [[Surface Loop]] (scavenge → survive
+> → extract), [[Surface Survival]] (one hostility value → temp + O₂). The genuinely
+> NEW layer this doc owns is **the morph as a MANAGED, DESTRUCTIBLE, STORED asset**
+> and how it connects to those systems. Remaining questions are mostly those
+> *connections*.
+
+5. **Enemy Starfarers + morphs** — which enemies field which classes, how does
+   that scale encounter difficulty? (Connects morph classes → combat.) **← NEXT**
+6. **Found + rebuilt morphs** — the field loop: what's scavenged, what's the
+   rebuild cost, how does the hangar (stored-morph cap, a [[Vessel Management]]
+   module) gate it? (Connects morph → vessel modules + [[Surface Loop]] scavenge.)
+7. **Permanent destruction** — what's lost when a morph is destroyed (whole
+   machine? salvageable parts?), how does the stored set buffer it?
+8. **Starfarer appearance on the morph** — [[Starfarers]] flags this TBD (the
+   on-foot scene that showed the look was deleted). How/whether the pilot's look
+   surfaces on the morph. (Cosmetic; lower priority.)
 
 ---
 
