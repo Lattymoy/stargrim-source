@@ -1871,9 +1871,21 @@ function renderMorph() {
   }
   // ── booster flame: a downward jet plume on the launch ascent, occluded like the rover
   //    (proto 3904-3951). baseY uses groundSY directly — the projY fold already absorbs the
-  //    prototype's groundSY - liftPx (exact since projY is linear in z) ──
-  if (buggy.air && buggy.vz > 8) {
-    const fi = Math.max(0, Math.min(1, (buggy.vz + 6) / (JUMP_V + 6)));
+  //    prototype's groundSY - liftPx (exact since projY is linear in z). Also fires on the
+  //    landing-assist DESCENT (the rover's blue booster cushioning a fall) — rover form only;
+  //    the walker uses its joint boosters, the ship never. ──
+  const ascendFlame = buggy.air && buggy.vz > 8;
+  const assistFlame =
+    buggy.air &&
+    !isWalker &&
+    !isShip &&
+    buggy.vz < -6 &&
+    buggy.z - roverGroundH(buggy.x, buggy.y) < 22;
+  if (ascendFlame || assistFlame) {
+    // ascent: normalize to JUMP_V. descent (assist): scale with how hard we're braking.
+    const fi = ascendFlame
+      ? Math.max(0, Math.min(1, (buggy.vz + 6) / (JUMP_V + 6)))
+      : Math.max(0.25, Math.min(1, (-buggy.vz - 4) / 18));
     const baseY = groundSY + 1;
     const flick = 0.82 + Math.random() * 0.36;
     const len = (12 * fi + 5) * flick;
@@ -3295,10 +3307,13 @@ function updateMorph(dt, joy) {
   }
   buggy.bankS += (bankTgt - buggy.bankS) * Math.min(1, dt * 6);
   // ── jump boosters: ember jets on the ascent, RETRO-BURN braking near the ground (proto 2436-2462).
-  //    Emitters ride the live walker joints (walkerPose, populated by the last render's buildWalker). ──
+  //    Emitters ride the live walker joints (walkerPose, populated by the last render's buildWalker).
+  //    The retro now also covers the landing-assist band (descending within the assist window) so the
+  //    bot fires its JOINT boosters while a fall is being cushioned — the walker's half of the
+  //    landing-assist (the rover fires its blue flame). ──
   const retroFire =
-    walker && buggy.air && buggy.vz < -11 && buggy.z - gz < 16
-      ? Math.min(1, (-buggy.vz - 8) / 16)
+    walker && buggy.air && buggy.vz < -6 && buggy.z - gz < 22
+      ? Math.min(1, (-buggy.vz - 4) / 16)
       : 0;
   const boostFire = walker && buggy.air && (buggy.vz > -4 || retroFire > 0);
   buggy.boostHeat = boostFire ? 1 : Math.max(0, buggy.boostHeat - dt * 2.0);
