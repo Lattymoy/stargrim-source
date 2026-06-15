@@ -1,0 +1,179 @@
+# Cockpit HUD (Stargrim)
+
+**Status:** PROTOTYPE, started 2026-06. The in-game **interface shell** — the
+always-present cockpit bar + location visor over the world, and the full-screen
+panels (cargo, ship, log) that grow up out of the bar. This is the surface of the
+**player hub** (see the Pitch in [[Dashboard]]): the morph docks to the hub
+between surface runs, and this is how you read and manage it. All in `prototypes/`,
+not yet ported to the runtime (`src/`). Content is **stubbed** — UI scaffolding,
+not the real item/economy/faction systems.
+
+Surfaces three existing systems: cargo → [[Inventory]], ship → [[Vessel
+Management]] / [[Ships]], log → discoveries + [[Starfarers]] faction standing.
+Text renders in the [[Typography]] Body face.
+
+> Labels (as elsewhere): **AS-BUILT** = shipped in the prototype, the recorded
+> behaviour. **LOCKED** = settled with Mac. **PROPOSED** = drafted, change freely.
+> **OPEN** = unresolved, do not invent past it.
+
+---
+
+## The amber theme (LOCKED)
+
+Everything in the HUD is **amber-monochrome**: elements differ by **intensity**,
+never by hue. The house palette lives in `prototypes/cockpit-hud.js` as the
+exported `PALETTE` (panel fills `panelTop`/`panelBot`, edges `edge`/`edgeDim`,
+accents `accent`/`accentBright`, `divider`, `label`/`labelActive`); every panel
+and the shell import it so the whole interface reads as one console. The look is a
+warm dark material panel with a luminous lit top edge, corner brackets, and side
+rails fading into the bar. Mac's reaction locked it ("So beautiful :,)").
+
+---
+
+## The cockpit bar + visor — `cockpit-hud.js` (AS-BUILT)
+
+The persistent HUD frame, present over the world and under any open panel.
+
+- **The bar** (`renderCockpitHud(ctx, W, H, cfg, state)`): a swept wing-shape
+  pinned to the bottom. `LAYOUT = { left: ['MAP','CARGO'], center: 'MENU', right:
+  ['SHIP','LOG'] }` — two bays per wing split into equal slots, plus a raised
+  central **MENU** medallion. `state.active` highlights the open bay; `state.context`
+  selects the medallion glyph (`CENTER_BY_CONTEXT`).
+- **The visor** (`renderVisorHud(ctx, W, H, cfg, loc)`): a top-of-screen location
+  readout — a scale icon (`system`/`galaxy`/`sector`) + the occupied location name
+  + faction sub. `loc = { icon, name, sub }`.
+- **Config** (`DEFAULT_CFG`): per-device `desktop`/`mobile` profiles (`barH`,
+  `centerRise`, `centerWidthFrac`, `rampFrac`, `padX`, `labelScale`, `glow`,
+  `visorTop`, …). Tuned in `prototypes/cockpit-hud.html`.
+
+Bar geometry (for pointer hit-testing the bays): `wingTopY = round(H - barH)`;
+`cStart/cEnd` from `centerWidthFrac` about the middle; `ramp = round(W·rampFrac)`;
+`lWingEnd = cStart - ramp`, `rWingStart = cEnd + ramp`; each wing's `[x0,x1]` splits
+into `n` equal slots. The medallion rises to `centerTopY = wingTopY - centerRise`.
+
+---
+
+## The shared console shell — `console-panel.js` (AS-BUILT)
+
+Every full-screen panel grows up out of the bar's top edge with **identical
+chrome**. That chrome is owned once, here, so the panels stay in lockstep:
+
+- `consoleLayout(W, H, cfg, progress)` → the geometry. Content fields
+  (`cvX0/cvW/cvY0/cvY1/cvH`) are **progress-independent** (the grow is applied by a
+  translate), so hit-tests read them via `consoleLayout(W,H,cfg,1)`.
+- `beginConsolePanel(ctx, L, { title, rightLabel })` — warm panel fill, then clip
+  + translate + fade, then the header (title left, right-label right, lit divider).
+  Leaves the context in the **content space**.
+- The caller draws its content between `begin`/`end` using `L.cv*`, balancing its
+  own save/restore for any inner viewport clip.
+- `endConsolePanel(ctx, L)` — the lit top edge (bloom + crisp), side rails, two
+  corner brackets.
+
+Also exports the shared helpers (`clamp01`, `smooth`, `amber`, `amberB`,
+`roundTopRect`, `bracket`). Cargo, ship, and log **all** render through this shell.
+
+---
+
+## The panels (AS-BUILT)
+
+Each is a full-screen panel rendered through the console shell. Content is stubbed
+(Mac: UI scaffolding only — real item/combat/economy/faction systems are deferred).
+
+### Cargo — `cargo-panel.js` (surfaces [[Inventory]])
+A **slot grid** (not spatial footprints — Mac switched to one-item-per-slot). Two
+large equipped slots pinned at the top (the **morph** + the **weapon**,
+corner-bracketed with name + stat line); below, a uniform grid of equal square
+slots (name + stack badge, kind-tiered amber) that **pans vertically** (drag +
+wheel, top/bottom fades). Header shows the slot count.
+**Tap-to-inspect:** tapping a filled slot, the morph, or the weapon opens a centred
+amber **item-detail card** over a dim backdrop (kind tag, title, stub description,
+kind-appropriate stats from the item template, "placeholder data" marker); any tap
+dismisses. `cargoHitTest(...)` returns `{ key, subject }`. Item templates in
+`src/inventory/items.js`.
+
+### Ship — `ship-panel.js` (surfaces [[Vessel Management]] / [[Ships]])
+The **modular managed ship** as an amber schematic (from `prototypes/vessel.js`):
+rooms on the build grid with detailed live interiors (`ship-rooms.js`), a glowing
+hull union, **live crew figures** + **NPC carry-drag reassignment** + ambient dust
+(`vessel-crew.js`). **2D-pannable** (drag, clamped). Hands back `opts.layout` so the
+host maps pointer ↔ cell for room hit-testing + crew pickup. (Developed primarily
+in a parallel session; the chrome was migrated onto the shared shell, the content
+left 1-to-1.)
+
+### Log — `log-panel.js`
+The ship's record, one **vertically-scrolling** column: discovery entries (marker +
+title + sub + optional NEW tag), faction standing rows (name + standing label +
+a standing fill bar with a neutral centre tick — surfaces [[Starfarers]] relations),
+and locked/planned rows (padlock + SOON). Header shows the logged count.
+
+---
+
+## The integration — `hud.html` (AS-BUILT)
+
+The cockpit bar is the **hub** that opens the panels. One harness wires it all:
+
+- **World view** (no panel): starfield backdrop + the visor (top) + the bar
+  (bottom). The visor shows only here.
+- **Open a panel:** tapping CARGO / SHIP / LOG grows that panel up out of the bar.
+  `bayAt(...)` hit-tests the bar (mirrors `renderCockpitHud`'s geometry).
+- **Tabs model (LOCKED):** tapping a *different* bay while open **crossfades** to
+  it (the incoming panel renders to an offscreen buffer, composited over the
+  outgoing one at a rising opacity, ~0.28s); tapping the *active* bay closes back to
+  the world. MAP / MENU are **stubs** (no panel yet) that return to the world view.
+- **Per-panel interactions, routed by which is open:** cargo tap-to-inspect +
+  scroll; ship crew carry-drag + 2D pan; log scroll. Bar taps take precedence; the
+  cargo detail card dismisses first.
+
+---
+
+## Constraints
+
+- **Bitfont** ([[Typography]] Body, `src/ui/pixelText.js`): uppercase A–Z + 0–9 +
+  a fixed punctuation set. The middle-dot `·` is **not** supported — separators use
+  `-` or `/`.
+- **Amber-mono:** intensity, never hue.
+- **Both devices first-class:** every panel + the bar carry desktop + mobile
+  profiles.
+
+---
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `prototypes/cockpit-hud.js` | bar + visor + `PALETTE` + `DEFAULT_CFG` + `LAYOUT` |
+| `prototypes/console-panel.js` | the shared grow-from-bar chrome + helpers |
+| `prototypes/cargo-panel.js` | the slot-inventory panel + item-detail card |
+| `prototypes/ship-panel.js` | the modular-ship schematic panel (+ crew, parallel session) |
+| `prototypes/log-panel.js` | the discoveries / factions / planned record |
+| `prototypes/hud.html` | the integrated hub (bar opens the panels) |
+| `prototypes/cockpit-hud.html` | the bar + visor tuner |
+| `prototypes/{cargo,ship,log}-panel.html` | per-panel demo harnesses |
+
+**Live:** integrated HUD `…/project-pace/prototypes/hud.html`; tuner
+`…/prototypes/cockpit-hud.html`; per-panel demos
+`…/prototypes/{cargo,ship,log}-panel.html`.
+
+---
+
+## Status / what's left
+
+- **Stubbed content:** the panels are UI scaffolding. Real item/economy, combat
+  stats, and faction systems are **deferred** (Mac wants the interface first).
+- **MAP / MENU panels:** unbuilt (the bays close to the world view for now).
+- **Not yet in the runtime:** all prototype-layer; the eventual port wires the bar
+  + panels into `src/` over the actual player hub + live inventory/ship/log data.
+- **Possible next:** real item icons in slots, drag-to-equip, the MAP + MENU
+  panels.
+
+---
+
+## Commit trail (this work)
+
+- `1114f9e` extract the shared `console-panel` shell; migrate cargo + log
+- `bd5e4af` ship panel adopts the shared console shell
+- `1f98e17` integrated cockpit HUD — the bar opens the cargo/ship/log panels
+- `c0a8a50` crossfade between the panel tabs (offscreen-composited)
+
+See [[Inventory]], [[Vessel Management]], [[Ships]], [[Starfarers]], [[Typography]],
+[[Dashboard]].
