@@ -3043,6 +3043,17 @@ function updateMorph(dt, joy) {
           if (d < ENEMY_R + 9 && e.hitCd <= 0 && smashFlash <= 0) {
             arenaPlayerHP = Math.max(0, arenaPlayerHP - 14); // the lunge bites hard
             camShakeAmp = Math.min(4, camShakeAmp + 1.4);
+            floaters.push({
+              x: buggy.x,
+              y: buggy.y,
+              z: 20,
+              vy: 30,
+              age: 0,
+              life: 0.7,
+              text: '14',
+              c: '255,90,74',
+              big: true,
+            });
             e.hitCd = 1.4;
           }
         } else if (d > 64) {
@@ -3083,6 +3094,17 @@ function updateMorph(dt, joy) {
         if (d < ENEMY_R + 7 && e.hitCd <= 0 && smashFlash <= 0) {
           arenaPlayerHP = Math.max(0, arenaPlayerHP - 6);
           camShakeAmp = Math.min(4, camShakeAmp + 0.7);
+          floaters.push({
+            x: buggy.x,
+            y: buggy.y,
+            z: 20,
+            vy: 30,
+            age: 0,
+            life: 0.6,
+            text: '6',
+            c: '255,90,74',
+            big: false,
+          });
           e.hitCd = 0.85;
         }
       }
