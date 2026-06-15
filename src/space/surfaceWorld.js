@@ -1665,6 +1665,8 @@ function renderMorph() {
   // enemy's pose for a frame an enemy stands behind the player (proto 3831-3842)
   const pSnap = isWalker
     ? {
+        feet: walkerPose.feet.map((f) => [f[0], f[1], f[2]]),
+        fists: walkerPose.fists.map((f) => [f[0], f[1], f[2]]),
         muzzle: [...walkerPose.muzzle],
         gunRear: [...walkerPose.gunRear],
         gunGlow: walkerPose.gunGlow || 0,
@@ -1672,6 +1674,7 @@ function renderMorph() {
         bladeBase: [...walkerPose.bladeBase],
         bladeGlow: walkerPose.bladeGlow,
         atkLift: walkerPose.atkLift,
+        atkBoost: walkerPose.atkBoost,
       }
     : null;
   // the surface the shadow is cast on: the rover's REST ground (buoyancy-clamped), so a
@@ -2191,6 +2194,70 @@ function renderMorph() {
   } else {
     muzzleScreen = null;
     hbMuzzleW = null;
+  }
+  // ── WALKER BOOSTER PLUMES: directional flame columns under the feet (primary lift) + the
+  //    gauntlets, riding the live joints. Ascent thrust tapers with vz; a RETRO-BURN re-fires to
+  //    brake hard landings; a swing's boost channel fires them too (the aerial cut); after cutoff
+  //    the soles hold a fading heat glow. Same pose/lampPos as every emitter — folds atkLiftPx in.
+  //    (proto 4478-4525) ──
+  if (isWalker && pSnap) {
+    const SCl = ROVER_SCALE * ZV,
+      STl = Math.sin(0.92);
+    const pose = {
+      heading: buggy.heading,
+      pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+      roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
+    };
+    const lampPos = (m) => {
+      const r = roverRotate(pose, m[0], m[1], m[2]);
+      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl];
+    };
+    const lampRelY = buggy.y - cam.y;
+    const glow = (x, y, rad, rgb, a) => {
+      if (a <= 0.012) return;
+      if (occluded(x, y, lampRelY, gzr)) return; // hidden behind a nearer rim
+      const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      gctx.fillStyle = g;
+      gctx.beginPath();
+      gctx.arc(x, y, rad, 0, 6.283);
+      gctx.fill();
+    };
+    gctx.save();
+    gctx.globalCompositeOperation = 'lighter';
+    // ascent thrust tapers with vz; a RETRO-BURN re-fires to brake hard landings; a swing fires
+    // them too (the aerial cut + the launched slam ride their own boosters, not a jump)
+    const boost = buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
+    const retroR =
+      buggy.air && buggy.vz < -11 && liftPx < 16 * T_HS ? Math.min(1, (-buggy.vz - 8) / 16) : 0;
+    const atkFire = playerAtk ? Math.min(1.4, pSnap.atkBoost) : 0;
+    const fire = Math.max(boost, retroR * 0.95, atkFire);
+    const plume = (bx, by, len, w, a) => {
+      // a stacked falloff column: white-hot core → orange → deep orange tail
+      const flick = 0.85 + Math.random() * 0.3; // living flame flicker
+      glow(bx, by + 1, w * 0.55, '255,244,210', a * 0.95);
+      glow(bx, by + 2 + 2.6 * len * flick, w, '255,168,70', a * 0.8);
+      glow(bx, by + 2 + 5.4 * len * flick, w * 0.8, '255,120,40', a * 0.6);
+      glow(bx, by + 2 + 8.4 * len * flick, w * 0.55, '230,80,30', a * 0.38);
+    };
+    if (fire > 0.03) {
+      for (const ft of pSnap.feet) {
+        const [bx, by] = lampPos([ft[0], ft[1], ft[2] - 0.9]);
+        plume(bx, by, 1, 4.6, fire); // sole columns: the lift
+      }
+      for (const fs of pSnap.fists) {
+        const [bx, by] = lampPos([fs[0], fs[1], fs[2] - 1.6]);
+        plume(bx, by, 0.55, 3.0, fire * 0.8); // gauntlet jets: shorter, sharper
+      }
+    } else if (buggy.boostHeat > 0.05) {
+      // heat afterglow: the soles cool down after cutoff
+      for (const ft of pSnap.feet) {
+        const [bx, by] = lampPos([ft[0], ft[1], ft[2] - 0.7]);
+        glow(bx, by, 2.4, '255,110,45', 0.35 * buggy.boostHeat);
+      }
+    }
+    gctx.restore();
   }
   // enemies in front of the player draw over the body (depth) (proto 4649)
   if (arena) drawCombatEnemies(false);
@@ -2846,23 +2913,23 @@ function updateMorph(dt, joy) {
   if (slopeA > 0.55) slopeA = 0.55;
   else if (slopeA < -0.55) slopeA = -0.55;
   if (!buggy.air && !shipLock) {
-    const slopeAcc = -GSLOPE * slopeA;
+    const slopeAcc = -GSLOPE * (walker ? 0.35 : 1) * slopeA; // strides shrug off grades
     buggy.vx += chh * slopeAcc * dt;
     buggy.vy += shh * slopeAcc * dt;
-  }
-  // ── auto-jump: striding toward a DEEP drop fires the booster hop across it (proto 2255-2269).
-  //    Probe along the actual velocity (not the eased heading) at three speed-scaled distances —
-  //    narrow chasms, off-angle and fast approaches all trigger; the deepest sample decides. ──
-  if (walker && speed > 22) {
-    const ivx = buggy.vx / speed,
-      ivy = buggy.vy / speed;
-    const look = 8 + speed * 0.1;
-    let deep = 0;
-    for (const ds of [0.6, 1.0, 1.45]) {
-      const drop = buggy.z - elevAt(buggy.x + ivx * look * ds, buggy.y + ivy * look * ds);
-      if (drop > deep) deep = drop;
+    // ── auto-jump: striding toward a DEEP drop fires the booster hop across it (proto 2255-2269).
+    //    Probe along the actual velocity (not the eased heading) at three speed-scaled distances —
+    //    narrow chasms, off-angle and fast approaches all trigger; the deepest sample decides. ──
+    if (walker && speed > 22) {
+      const ivx = buggy.vx / speed,
+        ivy = buggy.vy / speed;
+      const look = 8 + speed * 0.1;
+      let deep = 0;
+      for (const ds of [0.6, 1.0, 1.45]) {
+        const drop = buggy.z - elevAt(buggy.x + ivx * look * ds, buggy.y + ivy * look * ds);
+        if (drop > deep) deep = drop;
+      }
+      if (deep > 7) doJump();
     }
-    if (deep > 7) doJump();
   }
   // ── vertical motion: grounded the rover sticks to the surface + launches off a crest
   //    or a steep drop-off; airborne it arcs under gravity and lands with a jolt + squash
@@ -2880,6 +2947,14 @@ function updateMorph(dt, joy) {
       buggy.air = false;
       buggy.z = gz;
       const impact = -buggy.vz; // downward speed at touchdown (0 feather .. 30+ hard)
+      if (buggy.rollBoost) {
+        buggy.rollBoost = false;
+        if (buggy.morph < 0.5) {
+          // the fold lands ON ITS WHEELS: carried momentum kicks the rollout
+          buggy.vx *= 1.18;
+          buggy.vy *= 1.18;
+        }
+      }
       camBobV += Math.min(45, impact) * 0.22; // landing jolts the camera, not the sprite
       buggy.vz = 0;
       buggy.sq = -Math.min(0.26, 0.05 + impact * 0.0052); // squash scales with the hit
