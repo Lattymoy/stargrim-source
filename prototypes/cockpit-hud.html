@@ -200,7 +200,7 @@
       // Schematic panel: a top-anchored console that DESCENDS from the top edge.
       const schem = { progress: 0, open: false };
       const schemCfg = {
-        topInset: 0,
+        topInset: 6,
         botGap: 10,
         headerScale: 2,
         zoom: 1.6,
@@ -296,7 +296,14 @@
         const barEdge = Math.round(H - cf.barH);
         const x0 = Math.round(W * 0.03);
         const w = W - x0 * 2;
-        const topY = Math.round(schemCfg.topInset);
+        // Anchor the panel just below the visor so it connects under the system
+        // title instead of covering it.
+        const vpad = Math.max(8, Math.round(cf.visorTop || 14));
+        const vcap = GLYPH_H * (cf.labelScale || 1);
+        const vry = vpad + Math.round(vcap * 0.55) + vcap / 2;
+        const visz = Math.round(vcap * 1.6);
+        const visorBottom = Math.round(vry + visz / 2 + vcap * 0.5);
+        const topY = visorBottom + Math.round(schemCfg.topInset);
         const botFull = barEdge - Math.round(schemCfg.botGap);
         const panelBot = Math.round(topY + (botFull - topY) * eased); // leading edge eases down
 
