@@ -114,16 +114,10 @@ export class Runtime {
     const vw = window.innerWidth || 1;
     const vh = window.innerHeight || 1;
     // full-res scenes (e.g. the map) want device-ish full buffer; others use the
-    // fixed virtual height with aspect-tracked width. A full-res scene may also
-    // set `resScale` (a devicePixelRatio cap) to render at DEVICE pixels — what
-    // the standalone prototypes do (surface-view: dpr capped at 2) — for true
-    // pixel parity instead of just CSS-pixel resolution.
+    // fixed virtual height with aspect-tracked width.
     if (this.active && this.active.fullRes) {
-      const ds = this.active.resScale
-        ? Math.min(this.active.resScale, window.devicePixelRatio || 1)
-        : 1;
-      this.W = Math.round(vw * ds);
-      this.H = Math.round(vh * ds);
+      this.W = vw;
+      this.H = vh;
     } else {
       this.H = RUNTIME_TUNING.VIRTUAL_H;
       this.W = Math.max(RUNTIME_TUNING.MIN_W, Math.round(this.H * (vw / vh)));

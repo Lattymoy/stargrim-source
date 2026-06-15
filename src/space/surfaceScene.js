@@ -41,16 +41,6 @@ import {
 export class SurfaceScene extends Scene {
   constructor() {
     super('surface');
-    // Render at FULL DEVICE RESOLUTION (like the standalone surface-view
-    // prototype), not the runtime's upscaled VIRTUAL_H=568 buffer. The fixed
-    // virtual buffer was crushing the surface to ~262x568 then stretching it
-    // ~4.5x to fill a phone — the blur/softness that made the port feel worse
-    // than the prototype. renderSurface sizes its buffers off the W/H it's
-    // handed and the input math is relative client-space, so both already work
-    // at device res; this just stops the downscale. (Same flag the map scenes
-    // use.) → 1-to-1 sharpness with surface-view.
-    this.fullRes = true;
-    this.resScale = 2; // render at device pixels, dpr capped at 2 — matches surface-view exactly
     this._resolved = null; // { systemSeed, bodyId, body, biome, variantIdx, variant }
     this._controls = null;
     this._t = 0; // scene clock (seconds) — terrain/morph animation hangs off this next
