@@ -20,6 +20,7 @@ import { GalaxyMap } from './galaxyMap.js';
 export class MapScene extends Scene {
   constructor() {
     super('map');
+    this.hud = true; // the persistent cockpit HUD (bar + visor) rides the map too
     this.fullRes = true; // the map fills the whole viewport (not the virtual buffer)
     this.map = null;
     this._dpr = 1;
@@ -62,8 +63,29 @@ export class MapScene extends Scene {
 
   render(ctx, W, H, game) {
     if (!this.map) return;
-    this.map.render(ctx, W, H);
+    // hud=false: the cockpit visor (drawn by the runtime overlay) replaces
+    // GalaxyMap's built-in top-left location text.
+    this.map.render(ctx, W, H, false);
     void game;
+  }
+
+  // ── persistent cockpit HUD hooks (src/ui/cockpitHudController). The visor
+  // shows the occupied galaxy; the bar's center stays MENU (no orbit context on
+  // the map). System TRAVEL/VIEW remain their own controls — the prototype HUD
+  // has no galaxy-map travel/view affordance, so nothing is invented here. ──
+  hudState() {
+    const g = this.map && this.map.galaxy;
+    return {
+      level: 'galaxy',
+      name: g ? g.name : '',
+      sub: null,
+      context: 'other',
+      dest: { open: false },
+    };
+  }
+
+  hudAction() {
+    // bays inert on the map; navigation here is select-a-system + TRAVEL/VIEW
   }
 
   exit(game) {
@@ -86,7 +108,7 @@ export class MapScene extends Scene {
       const st = document.createElement('style');
       st.id = 'map-scene-style';
       st.textContent = `
-        #map-controls{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;gap:10px;}
+        #map-controls{position:absolute;left:50%;bottom:max(86px,calc(env(safe-area-inset-bottom) + 74px));transform:translateX(-50%);z-index:6;display:flex;gap:10px;}
         #map-controls button{font:600 15px monospace;letter-spacing:1px;padding:12px 26px;min-height:48px;background:#1d3c63ee;color:#dff1ff;border:1px solid #3a6ea5;border-radius:8px;}
         #map-controls button.view{background:#232834ee;border-color:#3a4255;}
         #map-controls button.hidden{display:none;}`;
