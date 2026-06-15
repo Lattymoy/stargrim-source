@@ -88,7 +88,7 @@
         c.height = S;
         cell.appendChild(c);
         parent.appendChild(cell);
-        renderPhotoPortrait(c.getContext('2d'), faceData, S, S, { cells: 38, ...opts });
+        renderPhotoPortrait(c.getContext('2d'), faceData, S, S, { cells: 25, ...opts });
       }
       const F = [];
       for (let i = 1; i <= 4; i++) F.push(await cut('./portrait-photo/face' + i + '.png', 240));

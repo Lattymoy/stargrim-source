@@ -126,7 +126,7 @@ export function photoPortrait(cut, W, H, opts = {}) {
 // Convenience: render a cutout straight to a 2D context as an amber portrait.
 export function renderPhotoPortrait(ctx, cut, W, H, opts = {}) {
   amberHalftone(ctx, photoPortrait(cut, W, H, opts), 0, 0, W, H, {
-    cells: opts.cells ?? 40,
+    cells: opts.cells ?? 25,
     ...(opts.screen || {}),
   });
 }
