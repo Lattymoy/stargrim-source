@@ -25,12 +25,7 @@ import { generateSystem } from './systemGenerator.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME } from './biomePalettes.js';
 import { drawText, GLYPH_H } from '../ui/pixelText.js';
-import {
-  renderCockpitHud,
-  renderVisorHud,
-  DEFAULT_CFG,
-  PALETTE,
-} from '../../prototypes/cockpit-hud.js';
+import { renderCockpitHud, renderVisorHud, DEFAULT_CFG, PALETTE } from '../ui/cockpitHud.js';
 
 // a default home system until the cosmos spine drives the hub's location
 const DEFAULT_SEED = 0x5eed;
