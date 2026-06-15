@@ -52,50 +52,50 @@
     <script type="module">
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderCargoPanel } from './cargo-panel.js';
-      import { createGrid, addItem, footprint } from '../src/inventory/grid.js';
       import { ITEMS } from '../src/inventory/items.js';
 
-      // A near-full cargo hold: gear up top, then materials/ammo packed in so the
-      // grid overflows the viewport and the vertical scroll is exercised. addItem
-      // auto-fits each onto the spatial grid.
-      const grid = createGrid(8, 24);
-      const GEAR = [
-        ['rifle', 1],
-        ['machete', 1],
-        ['scout_suit', 1],
-        ['rucksack', 1],
-        ['satchel', 1],
-        ['medkit', 1],
-      ];
-      for (const [id, n] of GEAR) {
-        const it = ITEMS[id];
-        if (it) addItem(grid, it, n);
-      }
-      const POOL = [
-        ['ammo_heavy', 60],
-        ['scrap', 20],
-        ['alloy', 10],
-        ['power_cell', 5],
-        ['bandage', 5],
-        ['stim', 5],
-        ['ammo_light', 60],
-        ['data_chip', 1],
-      ];
-      const cellsUsed = () => {
-        let u = 0;
-        grid.placements.forEach((p) => {
-          const f = footprint(p.item, p.rot);
-          u += f.w * f.h;
-        });
-        return u;
+      // Equipped gear + a stash of one-slot items. Each entry is a single slot
+      // (stacks included), so the grid below is uniform and overflows to scroll.
+      const inv = {
+        morph: { name: 'SCOUT', sub: 'VANGUARD CLASS' },
+        weapon: { name: 'RIFLE', sub: '8 DMG / 30 RND' },
+        capacity: 56,
+        items: [
+          { item: ITEMS.machete, count: 1 },
+          { item: ITEMS.scout_suit, count: 1 },
+          { item: ITEMS.satchel, count: 1 },
+          { item: ITEMS.rucksack, count: 1 },
+          { item: ITEMS.medkit, count: 1 },
+          { item: ITEMS.ammo_heavy, count: 60 },
+          { item: ITEMS.ammo_heavy, count: 60 },
+          { item: ITEMS.ammo_heavy, count: 42 },
+          { item: ITEMS.ammo_light, count: 60 },
+          { item: ITEMS.ammo_light, count: 60 },
+          { item: ITEMS.ammo_light, count: 38 },
+          { item: ITEMS.bandage, count: 5 },
+          { item: ITEMS.bandage, count: 5 },
+          { item: ITEMS.bandage, count: 3 },
+          { item: ITEMS.stim, count: 5 },
+          { item: ITEMS.stim, count: 5 },
+          { item: ITEMS.stim, count: 4 },
+          { item: ITEMS.power_cell, count: 5 },
+          { item: ITEMS.power_cell, count: 5 },
+          { item: ITEMS.power_cell, count: 2 },
+          { item: ITEMS.alloy, count: 10 },
+          { item: ITEMS.alloy, count: 10 },
+          { item: ITEMS.alloy, count: 6 },
+          { item: ITEMS.scrap, count: 20 },
+          { item: ITEMS.scrap, count: 20 },
+          { item: ITEMS.scrap, count: 20 },
+          { item: ITEMS.scrap, count: 11 },
+          { item: ITEMS.data_chip, count: 1 },
+          { item: ITEMS.data_chip, count: 1 },
+          { item: ITEMS.data_chip, count: 1 },
+          { item: ITEMS.data_chip, count: 1 },
+          { item: ITEMS.data_chip, count: 1 },
+          { item: ITEMS.data_chip, count: 1 },
+        ].filter((e) => e.item),
       };
-      let gi = 0;
-      while (cellsUsed() < 176 && gi < 800) {
-        const [id, n] = POOL[gi % POOL.length];
-        gi++;
-        const it = ITEMS[id];
-        if (it) addItem(grid, it, n);
-      }
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       const state = { active: 'CARGO', context: 'other' };
@@ -141,7 +141,7 @@
         const mode = W < 560 ? 'mobile' : 'desktop';
 
         backdrop(ctx, W, H);
-        renderCargoPanel(ctx, W, H, cfg[mode], grid, {
+        renderCargoPanel(ctx, W, H, cfg[mode], inv, {
           progress: panel.progress,
           title: 'CARGO',
           view: panel.view,

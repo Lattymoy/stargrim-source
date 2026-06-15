@@ -1,18 +1,18 @@
 /**
- * Cargo panel — the grid inventory that opens from the cockpit HUD's CARGO bay.
+ * Cargo panel — the slot inventory that opens from the cockpit HUD's CARGO bay.
  *
  * Same luminous amber console as the ship panel (shared PALETTE): a full-screen
- * panel that grows up out of the bar's top edge, a header (CARGO + capacity),
- * and a SPATIAL GRID inventory (src/inventory) that PANS VERTICALLY. Items hold
- * w×h footprints on the grid; empty cells read as open stowage space.
+ * panel growing up from the bar edge, a header (CARGO + slot count), then:
+ *   • two LARGE equipment slots pinned at the top — equipped MORPH + WEAPON,
+ *   • a uniform grid of EQUAL slots below that PANS VERTICALLY.
+ * Every item occupies exactly one slot (no footprints); empties read as open
+ * slots. Item cells are tiered by kind (weapons brightest → materials dim).
  *
- * Amber-monochrome: item cells differ by KIND intensity tier (weapons brightest,
- * gear mid, materials dim), never by hue. The console chrome mirrors
- * ship-panel.js so the two read identically — a future refactor could share it.
+ * Chrome mirrors ship-panel.js so the two consoles read identically — a future
+ * refactor could share it.
  */
 
 import { PALETTE } from './cockpit-hud.js';
-import { footprint } from '../src/inventory/grid.js';
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
 
 // kind → amber intensity (same hue, different presence)
@@ -64,29 +64,31 @@ function bracket(ctx, x, y, len, sx, sy, color, lw) {
   ctx.stroke();
 }
 
-// One item placement as an amber inventory cell (footprint w×h): warm interior,
-// border, lit top accent, the item NAME at the largest scale that fits, and a
-// stack badge when count > 1.
-function drawItemCell(ctx, p, cx, cy, cs, glow, maxLabel) {
-  const it = p.item;
-  const f = footprint(it, p.rot);
-  const tier = KIND_TIER[it.kind] != null ? KIND_TIER[it.kind] : 0.7;
-  const x = cx(p.x);
-  const y = cy(p.y);
-  const w = cs * f.w;
-  const h = cs * f.h;
-
-  // interior wash
-  const ig = ctx.createLinearGradient(0, y, 0, y + h);
-  ig.addColorStop(0, amber(0.11 * tier + 0.02));
-  ig.addColorStop(1, amber(0.03));
-  ctx.fillStyle = ig;
-  ctx.fillRect(x + 1.5, y + 1.5, w - 3, h - 3);
-
-  // border
-  ctx.strokeStyle = amber(0.36 + 0.3 * tier);
+// One inventory slot (square): empty frame, or a filled item cell with the item
+// NAME (largest scale that fits) and a stack badge when count > 1.
+function drawSlot(ctx, x, y, s, entry, glow, maxLabel) {
+  // empty slot ground
+  ctx.fillStyle = amber(0.025);
+  ctx.fillRect(x + 1.5, y + 1.5, s - 3, s - 3);
+  ctx.strokeStyle = amber(0.15);
   ctx.lineWidth = 1;
-  ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+  ctx.strokeRect(x + 1.5, y + 1.5, s - 3, s - 3);
+  if (!entry) return;
+
+  const it = entry.item;
+  const tier = KIND_TIER[it.kind] != null ? KIND_TIER[it.kind] : 0.7;
+
+  // filled interior wash
+  const ig = ctx.createLinearGradient(0, y, 0, y + s);
+  ig.addColorStop(0, amber(0.12 * tier + 0.03));
+  ig.addColorStop(1, amber(0.04));
+  ctx.fillStyle = ig;
+  ctx.fillRect(x + 1.5, y + 1.5, s - 3, s - 3);
+
+  // border (brighter for filled)
+  ctx.strokeStyle = amber(0.34 + 0.32 * tier);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 1.5, y + 1.5, s - 3, s - 3);
 
   // lit top accent (glow + crisp)
   if (glow > 0) {
@@ -94,28 +96,28 @@ function drawItemCell(ctx, p, cx, cy, cs, glow, maxLabel) {
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(x + 2.5, y + 3);
-    ctx.lineTo(x + w - 2.5, y + 3);
+    ctx.lineTo(x + s - 2.5, y + 3);
     ctx.stroke();
   }
   ctx.strokeStyle = amberB(0.5 + 0.4 * tier);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x + 2.5, y + 2.5);
-  ctx.lineTo(x + w - 2.5, y + 2.5);
+  ctx.lineTo(x + s - 2.5, y + 2.5);
   ctx.stroke();
 
-  // name — largest scale (<= maxLabel) that fits the footprint
+  // name — largest scale (<= maxLabel) that fits the slot
   const name = it.name.toUpperCase();
   let sc = 0;
-  for (let s = maxLabel; s >= 1; s--) {
-    if (measureText(name, { scale: s, tracking: 1 }).w <= w - 8 && GLYPH_H * s <= h - 8) {
-      sc = s;
+  for (let z = maxLabel; z >= 1; z--) {
+    if (measureText(name, { scale: z, tracking: 1 }).w <= s - 8) {
+      sc = z;
       break;
     }
   }
   if (sc > 0) {
     const lcap = GLYPH_H * sc;
-    drawText(ctx, name, Math.round(x + w / 2), Math.round(y + h / 2 - lcap / 2), {
+    drawText(ctx, name, Math.round(x + s / 2), Math.round(y + s / 2 - lcap / 2), {
       scale: sc,
       color: tier >= 1 ? PALETTE.labelActive : PALETTE.label,
       align: 'center',
@@ -124,39 +126,111 @@ function drawItemCell(ctx, p, cx, cy, cs, glow, maxLabel) {
     });
   }
 
-  // stack badge — bottom-right if there's a name, else centered
-  if (p.count > 1) {
-    const cstr = '' + p.count;
-    if (sc > 0) {
-      drawText(ctx, cstr, Math.round(x + w - 4), Math.round(y + h - 4 - GLYPH_H), {
+  // stack badge bottom-right
+  if (entry.count > 1) {
+    drawText(ctx, '' + entry.count, Math.round(x + s - 4), Math.round(y + s - 4 - GLYPH_H), {
+      scale: 1,
+      color: PALETTE.accentBright,
+      align: 'right',
+      baseline: 'top',
+      tracking: 1,
+    });
+  }
+}
+
+// A large equipped-gear slot: a corner-bracketed amber bay with a top-left label
+// (MORPH / WEAPON), the equipped NAME centred large, and an optional stat line.
+function drawEquipSlot(ctx, x, y, w, h, label, name, sub, glow, ls, aw) {
+  const bg = ctx.createLinearGradient(0, y, 0, y + h);
+  bg.addColorStop(0, amber(0.09));
+  bg.addColorStop(1, amber(0.02));
+  ctx.fillStyle = bg;
+  ctx.fillRect(x + 1.5, y + 1.5, w - 3, h - 3);
+
+  ctx.strokeStyle = amber(0.42);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+
+  // lit top accent
+  if (glow > 0) {
+    ctx.strokeStyle = amber(0.34 * glow);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + 3);
+    ctx.lineTo(x + w - 3, y + 3);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = amberB(0.7);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 3, y + 2.5);
+  ctx.lineTo(x + w - 3, y + 2.5);
+  ctx.stroke();
+
+  // corner brackets (equipped = important)
+  const bl = Math.max(8, Math.round(h * 0.16));
+  bracket(ctx, x + 3, y + 3, bl, 1, 1, PALETTE.accentBright, aw);
+  bracket(ctx, x + w - 3, y + 3, bl, -1, 1, PALETTE.accentBright, aw);
+  bracket(ctx, x + 3, y + h - 3, bl, 1, -1, PALETTE.accentBright, aw);
+  bracket(ctx, x + w - 3, y + h - 3, bl, -1, -1, PALETTE.accentBright, aw);
+
+  // label (top-left, small dim)
+  drawText(ctx, label, Math.round(x + bl + 4), Math.round(y + 6), {
+    scale: 1,
+    color: PALETTE.accent,
+    align: 'left',
+    baseline: 'top',
+    tracking: 2,
+  });
+
+  // equipped name (centred, large) or EMPTY
+  const cy = y + Math.round(h * 0.52);
+  if (name) {
+    let sc = 1;
+    for (let z = ls + 2; z >= 1; z--) {
+      if (measureText(name, { scale: z, tracking: 1 }).w <= w - 16) {
+        sc = z;
+        break;
+      }
+    }
+    const cap = GLYPH_H * sc;
+    drawText(ctx, name, Math.round(x + w / 2), Math.round(cy - cap / 2), {
+      scale: sc,
+      color: PALETTE.labelActive,
+      align: 'center',
+      baseline: 'top',
+      tracking: 1,
+    });
+    if (sub) {
+      drawText(ctx, sub, Math.round(x + w / 2), Math.round(y + h - 6 - GLYPH_H), {
         scale: 1,
-        color: PALETTE.accentBright,
-        align: 'right',
-        baseline: 'top',
-        tracking: 1,
-      });
-    } else {
-      const cw = measureText(cstr, { scale: 1, tracking: 1 }).w;
-      drawText(ctx, cstr, Math.round(x + w / 2 - cw / 2), Math.round(y + h / 2 - GLYPH_H / 2), {
-        scale: 1,
-        color: PALETTE.accentBright,
-        align: 'left',
+        color: PALETTE.accent,
+        align: 'center',
         baseline: 'top',
         tracking: 1,
       });
     }
+  } else {
+    const cap = GLYPH_H * ls;
+    drawText(ctx, 'EMPTY', Math.round(x + w / 2), Math.round(cy - cap / 2), {
+      scale: ls,
+      color: PALETTE.label,
+      align: 'center',
+      baseline: 'top',
+      tracking: 2,
+    });
   }
 }
 
 /**
  * Render the cargo panel growing up from the bar's top edge to fill the screen.
- * The spatial inventory grid fills the viewport width and PANS VERTICALLY
- * (opts.view.y, clamped in place). Items occupy w×h footprints.
+ * Two large equipped slots (morph + weapon) are pinned at the top; below, a
+ * uniform slot grid PANS VERTICALLY (opts.view.y, clamped). One item per slot.
  * @param {object} cfg   a cockpit-HUD device profile (barH, glow, accentW, labelScale)
- * @param {object} grid  a src/inventory grid { w, h, placements: Map }
+ * @param {object} inv   { morph:{name,sub}, weapon:{name,sub}, items:[{item,count}], capacity }
  * @param {object} opts  { progress: 0..1, title, view:{y} }
  */
-export function renderCargoPanel(ctx, W, H, cfg, grid, opts = {}) {
+export function renderCargoPanel(ctx, W, H, cfg, inv, opts = {}) {
   const prog = clamp01(opts.progress != null ? opts.progress : 1);
   if (prog <= 0.001) return;
   const P = PALETTE;
@@ -165,6 +239,8 @@ export function renderCargoPanel(ctx, W, H, cfg, grid, opts = {}) {
   const ls = cfg.labelScale || 1;
   const aw = Math.max(1, cfg.accentW || 1.5);
   const view = opts.view || (opts.view = { y: 0 });
+  const items = inv.items || [];
+  const capacity = inv.capacity || Math.max(48, items.length);
 
   // full-screen panel geometry (mirror ship-panel)
   const barEdge = Math.round(H - cfg.barH);
@@ -182,25 +258,35 @@ export function renderCargoPanel(ctx, W, H, cfg, grid, opts = {}) {
   const divGap = Math.max(8, Math.round(cap * 0.5));
   const headerH = topPad + cap + divGap;
 
-  // content viewport
+  // content area
   const padX = Math.round(w * 0.05);
   const cvX0 = x0 + padX;
   const cvW = w - padX * 2;
   const cvY0 = panelTopFull + headerH + Math.max(10, Math.round(H * 0.012));
   const cvY1 = barEdge - Math.max(10, Math.round(H * 0.012));
-  const cvH = cvY1 - cvY0;
 
-  // cells fill the width up to a cap (centered); the grid scrolls vertically
-  const cs = Math.max(34, Math.min(cvW / grid.w, 58));
-  const gridPxW = grid.w * cs;
-  const gridPxH = grid.h * cs;
-  const maxScroll = Math.max(0, gridPxH - cvH);
+  // equal slots: fill the width up to a cap (centred), 3–8 columns
+  const cols = Math.max(3, Math.min(8, Math.floor(cvW / 84)));
+  const slot = Math.min(cvW / cols, 104);
+  const gridW = cols * slot;
+  const gx0 = cvX0 + Math.round((cvW - gridW) / 2);
+
+  // equipment row (pinned) — two large slots spanning the grid width
+  const eqGap = Math.round(slot * 0.16);
+  const eqW = (gridW - eqGap) / 2;
+  const eqH = Math.round(slot * 1.55);
+  const eqY = cvY0;
+
+  // stash scroll viewport (below the equipment row + a label strip)
+  const stashLabelY = eqY + eqH + Math.max(8, Math.round(slot * 0.22));
+  const stashTop = stashLabelY + GLYPH_H + Math.max(6, Math.round(slot * 0.16));
+  const stashViewH = cvY1 - stashTop;
+  const rows = Math.ceil(capacity / cols);
+  const gridPxH = rows * slot;
+  const maxScroll = Math.max(0, gridPxH - stashViewH);
   view.y = Math.max(0, Math.min(maxScroll, view.y || 0));
-  const baseX = cvX0 + Math.round((cvW - gridPxW) / 2);
-  const baseY = cvY0 - view.y;
-  const cx = (c) => baseX + c * cs;
-  const cy = (r) => baseY + r * cs;
-  const maxLabel = cs >= 34 ? ls + 1 : 1;
+  const baseY = stashTop - view.y;
+  const maxLabel = ls + 1;
 
   ctx.save();
 
@@ -219,7 +305,7 @@ export function renderCargoPanel(ctx, W, H, cfg, grid, opts = {}) {
   ctx.translate(0, panelTop - panelTopFull);
   ctx.globalAlpha = eased;
 
-  // ── header: CARGO + capacity + lit divider ──
+  // ── header: CARGO + slot count + lit divider ──
   const hx = x0 + Math.round(w * 0.045);
   const hxR = x0 + w - Math.round(w * 0.045);
   const hy = panelTopFull + topPad;
@@ -230,13 +316,7 @@ export function renderCargoPanel(ctx, W, H, cfg, grid, opts = {}) {
     baseline: 'top',
     tracking: 2,
   });
-  let used = 0;
-  grid.placements.forEach((p) => {
-    const f = footprint(p.item, p.rot);
-    used += f.w * f.h;
-  });
-  const total = grid.w * grid.h;
-  drawText(ctx, used + ' / ' + total, hxR, hy + Math.round(cap * 0.18), {
+  drawText(ctx, items.length + ' / ' + capacity, hxR, hy + Math.round(cap * 0.18), {
     scale: ls,
     color: P.accent,
     align: 'right',
@@ -261,50 +341,57 @@ export function renderCargoPanel(ctx, W, H, cfg, grid, opts = {}) {
   ctx.lineTo(hxR, divY);
   ctx.stroke();
 
-  // ── grid inventory, clipped to the content viewport, vertically pannable ──
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(cvX0 - 2, cvY0, cvW + 4, cvH);
-  ctx.clip();
+  // ── equipped gear (pinned): morph + weapon ──
+  const morph = inv.morph || {};
+  const weapon = inv.weapon || {};
+  drawEquipSlot(ctx, gx0, eqY, eqW, eqH, 'MORPH', morph.name, morph.sub, glow, ls, aw);
+  drawEquipSlot(ctx, gx0 + eqW + eqGap, eqY, eqW, eqH, 'WEAPON', weapon.name, weapon.sub, glow, ls, aw);
 
-  // faint full grid
-  ctx.strokeStyle = amber(0.08);
+  // stash section label
+  drawText(ctx, 'HOLD', gx0, stashLabelY, {
+    scale: 1,
+    color: P.accent,
+    align: 'left',
+    baseline: 'top',
+    tracking: 2,
+  });
+  ctx.strokeStyle = P.edgeDim;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  const gTop = baseY;
-  const gBot = baseY + gridPxH;
-  for (let c = 0; c <= grid.w; c++) {
-    const X = baseX + c * cs;
-    ctx.moveTo(X, gTop);
-    ctx.lineTo(X, gBot);
-  }
-  for (let r = 0; r <= grid.h; r++) {
-    const Y = gTop + r * cs;
-    ctx.moveTo(baseX, Y);
-    ctx.lineTo(baseX + grid.w * cs, Y);
-  }
+  ctx.moveTo(gx0 + measureText('HOLD', { scale: 1, tracking: 2 }).w + 8, stashLabelY + GLYPH_H / 2);
+  ctx.lineTo(gx0 + gridW, stashLabelY + GLYPH_H / 2);
   ctx.stroke();
 
-  // items
-  grid.placements.forEach((p) => drawItemCell(ctx, p, cx, cy, cs, glow, maxLabel));
-
+  // ── slot grid, clipped to its viewport, pannable (vertical) ──
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(gx0 - 2, stashTop, gridW + 4, stashViewH);
+  ctx.clip();
+  for (let idx = 0; idx < capacity; idx++) {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const sx = gx0 + col * slot;
+    const sy = baseY + row * slot;
+    if (sy + slot < stashTop || sy > cvY1) continue;
+    drawSlot(ctx, sx, sy, slot, items[idx] || null, glow, maxLabel);
+  }
   // top / bottom edge fades hint the vertical scroll
-  const fadeH = Math.round(cvH * 0.07);
+  const fadeH = Math.round(stashViewH * 0.08);
   if (view.y > 1) {
-    const tf = ctx.createLinearGradient(0, cvY0, 0, cvY0 + fadeH);
+    const tf = ctx.createLinearGradient(0, stashTop, 0, stashTop + fadeH);
     tf.addColorStop(0, P.panelTop);
     tf.addColorStop(1, 'rgba(28,20,9,0)');
     ctx.fillStyle = tf;
-    ctx.fillRect(cvX0 - 2, cvY0, cvW + 4, fadeH);
+    ctx.fillRect(gx0 - 2, stashTop, gridW + 4, fadeH);
   }
   if (view.y < maxScroll - 1) {
     const bf = ctx.createLinearGradient(0, cvY1 - fadeH, 0, cvY1);
     bf.addColorStop(0, 'rgba(28,20,9,0)');
     bf.addColorStop(1, P.panelTop);
     ctx.fillStyle = bf;
-    ctx.fillRect(cvX0 - 2, cvY1 - fadeH, cvW + 4, fadeH);
+    ctx.fillRect(gx0 - 2, cvY1 - fadeH, gridW + 4, fadeH);
   }
-  ctx.restore(); // viewport clip
+  ctx.restore(); // slot grid clip
 
   ctx.restore(); // panel clip + translate + alpha
 
@@ -334,7 +421,6 @@ export function renderCargoPanel(ctx, W, H, cfg, grid, opts = {}) {
   ctx.lineWidth = aw;
   edgePath();
   ctx.stroke();
-  // side rails fading down into the bar
   const rail = ctx.createLinearGradient(0, panelTop, 0, barEdge);
   rail.addColorStop(0, P.edgeDim);
   rail.addColorStop(1, 'rgba(170,116,52,0)');
@@ -346,7 +432,6 @@ export function renderCargoPanel(ctx, W, H, cfg, grid, opts = {}) {
   ctx.moveTo(x0 + w - 0.5, panelTop + rad);
   ctx.lineTo(x0 + w - 0.5, barEdge);
   ctx.stroke();
-  // top corner brackets (bright)
   const bl = Math.max(10, Math.round(cap * 0.7));
   bracket(ctx, x0 + rad - 2, panelTop + rad - 2, bl, 1, 1, P.accentBright, aw);
   bracket(ctx, x0 + w - rad + 2, panelTop + rad - 2, bl, -1, 1, P.accentBright, aw);
