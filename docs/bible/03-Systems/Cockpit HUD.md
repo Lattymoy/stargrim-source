@@ -1,12 +1,15 @@
 # Cockpit HUD (Stargrim)
 
-**Status:** PROTOTYPE, started 2026-06. The in-game **interface shell** — the
-always-present cockpit bar + location visor over the world, and the full-screen
-panels (cargo, ship, log) that grow up out of the bar. This is the surface of the
-**player hub** (see the Pitch in [[Dashboard]]): the morph docks to the hub
-between surface runs, and this is how you read and manage it. All in `prototypes/`,
-not yet ported to the runtime (`src/`). Content is **stubbed** — UI scaffolding,
-not the real item/economy/faction systems.
+**Status:** Hub **IN-RUNTIME** (the cockpit + LAND/ORBIT); panels **PROTOTYPE**.
+Started 2026-06. The in-game **interface shell** — the always-present cockpit bar +
+location visor over the world, and the full-screen panels (cargo, ship, log) that
+grow up out of the bar. This is the surface of the **player hub** (see the Pitch in
+[[Dashboard]]): the morph docks to the hub between surface runs. The HUB itself —
+the bar + visor + **LAND/ORBIT** — now ships as a runtime scene
+(`src/space/cockpitScene.js`; the game boots into it). The cargo/ship/log **panels
+remain prototype-only** (`prototypes/`) and land in-game later, with real function.
+Panel content is **stubbed** — UI scaffolding, not the real item/economy/faction
+systems.
 
 Surfaces three existing systems: cargo → [[Inventory]], ship → [[Vessel
 Management]] / [[Ships]], log → discoveries + [[Starfarers]] faction standing.
@@ -141,6 +144,7 @@ The cockpit bar is the **hub** that opens the panels. One harness wires it all:
 
 | File | Role |
 | --- | --- |
+| `src/space/cockpitScene.js` | **the in-game HUB scene** (cockpit + LAND/ORBIT, key `cockpit`) |
 | `prototypes/cockpit-hud.js` | bar + visor + `PALETTE` + `DEFAULT_CFG` + `LAYOUT` |
 | `prototypes/console-panel.js` | the shared grow-from-bar chrome + helpers |
 | `prototypes/cargo-panel.js` | the slot-inventory panel + item-detail card |
@@ -161,10 +165,14 @@ The cockpit bar is the **hub** that opens the panels. One harness wires it all:
 - **Stubbed content:** the panels are UI scaffolding. Real item/economy, combat
   stats, and faction systems are **deferred** (Mac wants the interface first).
 - **MAP / MENU panels:** unbuilt (the bays close to the world view for now).
-- **Not yet in the runtime:** all prototype-layer; the eventual port wires the bar
-  + panels into `src/` over the actual player hub + live inventory/ship/log data.
-- **Possible next:** real item icons in slots, drag-to-equip, the MAP + MENU
-  panels.
+- **In the runtime:** the HUB scene (`src/space/cockpitScene.js`) — cockpit bar +
+  visor + working **LAND** (→ the current body's surface) and **ORBIT** (→ the
+  orbital VesselScene) — ships in-game; the runtime boots into it. The current body
+  resolves from `game.location`'s systemSeed (default home `0x5EED`) via
+  `generateSystem`→`computeOrbits`. The bar's CARGO/SHIP/LOG/MAP/MENU bays render
+  but are **inert**.
+- **Remaining:** port the panels into the runtime (over live inventory/ship/log
+  data), then MAP→the live map + MENU; real item icons, drag-to-equip.
 
 ---
 
@@ -172,8 +180,10 @@ The cockpit bar is the **hub** that opens the panels. One harness wires it all:
 
 - `1114f9e` extract the shared `console-panel` shell; migrate cargo + log
 - `bd5e4af` ship panel adopts the shared console shell
-- `1f98e17` integrated cockpit HUD — the bar opens the cargo/ship/log panels
+- `1f98e17` integrated cockpit HUD (prototype) — the bar opens the panels
 - `c0a8a50` crossfade between the panel tabs (offscreen-composited)
+- `c88d4da` cargo hit-test accounts for the grow translation
+- `f99d3fe` **in-game HUB scene** — cockpit + LAND/ORBIT in the runtime, panels deferred
 
 See [[Inventory]], [[Vessel Management]], [[Ships]], [[Starfarers]], [[Typography]],
 [[Dashboard]].
