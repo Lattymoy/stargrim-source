@@ -578,6 +578,14 @@ export function renderDestinationPopup(ctx, W, H, cfg, popup) {
   ctx.restore();
 }
 
+function cornerTick(ctx, x, y, len, sx, sy) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + sy * len);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + sx * len, y);
+  ctx.stroke();
+}
+
 /**
  * Top "visor" HUD — current occupied location for the active scale (NMS-style).
  * A top frame (corner brackets + rim) with a compact single-line readout laid
@@ -593,44 +601,33 @@ export function renderVisorHud(ctx, W, H, cfg, loc) {
   const pad = Math.max(8, Math.round(cfg.visorTop || 14));
   const aw = Math.max(1, cfg.accentW);
   const trk = 2;
+  const fl = Math.max(18, Math.round(cap * 2.0));
   const iy = pad + Math.round(cap * 0.55);
   const ry = iy + cap / 2;
 
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Rounded glowing amber border around the readout — matches the dropdown panel
-  // edge: a thin lit line with a soft amber bloom behind it.
-  const glow = cfg.glow != null ? cfg.glow : 1;
-  const isz = Math.round(cap * 1.6);
-  const vpad = Math.round(cap * 0.5);
-  const bx0 = pad;
-  const bw = W - pad * 2;
-  const by0 = Math.max(2, Math.round(ry - isz / 2 - vpad));
-  const bh = Math.round(ry + isz / 2 + vpad) - by0;
-  const br = Math.min(Math.round(bh / 2), Math.round(cap * 0.9));
-  if (glow > 0) {
-    ctx.strokeStyle = P.accent;
-    ctx.globalAlpha = 0.12 * glow;
-    ctx.lineWidth = 7;
-    rr(ctx, bx0, by0, bw, bh, br);
-    ctx.stroke();
-    ctx.globalAlpha = 0.22 * glow;
-    ctx.lineWidth = 3;
-    rr(ctx, bx0, by0, bw, bh, br);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = P.edge;
-  ctx.lineWidth = aw;
-  rr(ctx, bx0, by0, bw, bh, br);
+  // Top frame: faint rim + top-corner brackets.
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(pad + fl, pad);
+  ctx.lineTo(W - pad - fl, pad);
   ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = P.accent;
+  ctx.lineWidth = aw;
+  cornerTick(ctx, pad, pad, fl, 1, 1);
+  cornerTick(ctx, W - pad, pad, fl, -1, 1);
 
   // Compact single-line readout, centered under the rim.
   const nameStr = loc.name;
   const facStr = loc.sub || '';
   const wName = measureText(nameStr, { scale: ts, tracking: trk }).w;
   const wFac = facStr ? measureText(facStr, { scale: ts, tracking: trk }).w : 0;
+  const isz = Math.round(cap * 1.6);
   const gIcon = Math.round(cap * 0.75);
   const gDiv = facStr ? Math.round(cap * 1.1) : 0;
   const total = isz + gIcon + wName + (facStr ? gDiv + wFac : 0);
