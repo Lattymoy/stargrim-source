@@ -202,4 +202,4 @@ building; the editor's build/crew interactions feed the same model behind it.
   persisted" gap and the [[NPC Figures]] runtime-wiring open item.
 
 
-The panel supports **live crew traversal**: a selected NPC can be picked up and dropped on a room, then paths there (deck walk + lift ride via `findPath`), drawing a dotted route to a destination ring and walking it to take up the station. The traversing crew is the actual voxel figure (buildFigure + renderRoverSprite), and plays the station's work pose on arrival.
+The panel supports **live crew traversal**: a selected NPC can be picked up and dropped on a room, then paths there (deck walk + lift ride via `findPath`), drawing a dotted route to a destination ring and walking it to take up the station. The traversing crew is driven by the **shared crew sim** in `prototypes/vessel-crew.js` — the same `spawnCrew` / `stepCrew` / `crewAt` / `assignCrew` / `drawCrewFigure` the npc-editor uses (one source, no duplicate logic). They are the actual voxel figure (buildFigure + renderRoverSprite), show the drop-target highlight while carried, and play the station's work pose on arrival.

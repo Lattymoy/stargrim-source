@@ -397,6 +397,16 @@
       import { createFigureAnimator, FIGURE_STATES } from './figure-anim.js';
       import { INTERACTIONS, placeParticipant } from './figure-interact.js';
       import {
+        initCrew,
+        stepCrew,
+        reconcileCrew,
+        crewAt,
+        assignCrew,
+        blitFigure,
+        drawCrewFigure,
+        CREW_PAL,
+      } from './vessel-crew.js';
+      import {
         GRID_COLS,
         GRID_ROWS,
         MODULES,
@@ -695,40 +705,8 @@
       };
       let vStars = null;
       // crew wear a warm jumpsuit so they read against the dark room interiors
-      const crewPal = {
-        suit: [170, 140, 94],
-        suitD: [122, 99, 64],
-        gear: [82, 94, 114],
-        boot: [54, 50, 44],
-        helm: [192, 160, 112],
-        visor: [110, 205, 220],
-        skin: [206, 168, 140],
-      };
-
-      // spawn a crew member standing at a module's work cell, working
-      function spawnCrew(modIdx) {
-        const m = vessel.ship[modIdx];
-        const wc = workCell(m);
-        const pose = MODULES[m.type].pose; // null for structural
-        return {
-          cc: wc.col + 0.5, // fractional cell position (centre)
-          cr: wc.row,
-          heading: -Math.PI / 2, // face right
-          phase: Math.random() * 6,
-          pose, // work pose to play at the station (decoupled from module index)
-          path: null,
-          pi: 0, // index into path
-          state: pose ? 'work' : 'idle',
-        };
-      }
-      function initCrew() {
-        // one crew at each non-structural starting module
-        vessel.crew = [];
-        vessel.ship.forEach((m, i) => {
-          if (MODULES[m.type].lane !== 'structural') vessel.crew.push(spawnCrew(i));
-        });
-      }
-      initCrew();
+      // crew sim (spawn / step / path / carry / figure) lives in ./vessel-crew.js
+      vessel.crew = initCrew(vessel.ship);
 
       function vesselLayout() {
         const W = cv.width,
@@ -914,14 +892,8 @@
           }
         } else {
           // ── crew sub-mode: figures living in the ship ──
-          const drawK = (k, fx, fy, z) => {
-            let faces;
-            if (k.state === 'walk') faces = buildFigure(crewPal, { mov: 1, phase: k.phase });
-            else if (k.state === 'work' && k.pose)
-              faces = buildFigure(crewPal, { [k.pose]: 1, t: k.phase });
-            else faces = buildFigure(crewPal, { t: k.phase });
-            blit(crewPal, faces, k.heading, fy, z, fx, 3);
-          };
+          const drawK = (k, fx, fy, z) =>
+            drawCrewFigure(ctx, k, fx, fy, z, 3, CREW_PAL, SUNS[st.sun]);
           // drop-target highlight
           if (vessel.carry >= 0 && vessel.dropMod >= 0) {
             const m = ship[vessel.dropMod];
@@ -983,7 +955,7 @@
             vessel.carry = -1;
             vessel.carryPt = null;
             vessel.dropMod = -1;
-            if (key === 'crew') reconcileCrew();
+            if (key === 'crew') reconcileCrew(vessel.crew, vessel.ship);
             renderVesselUI();
           };
           sub.appendChild(b);
@@ -1021,81 +993,7 @@
         }
       }
 
-      // ── crew: stepping along paths, reconciling, hit-testing ──
-      function stepCrew(dt) {
-        const SPEED = 4.5; // cells/sec
-        vessel.crew.forEach((k, i) => {
-          if (i === vessel.carry) return; // carried: positioned by the drag
-          if (k.state === 'walk' && k.path) {
-            const t = k.path[k.pi];
-            const tx = t.col + 0.5,
-              ty = t.row;
-            const dx = tx - k.cc,
-              dy = ty - k.cr,
-              d = Math.hypot(dx, dy) || 1;
-            const step = SPEED * dt;
-            if (d <= step) {
-              k.cc = tx;
-              k.cr = ty;
-              k.pi++;
-              if (k.pi >= k.path.length) {
-                k.state = k.pose ? 'work' : 'idle';
-                k.path = null;
-              }
-            } else {
-              k.cc += (dx / d) * step;
-              k.cr += (dy / d) * step;
-              if (Math.abs(dx) > 0.02) k.heading = dx > 0 ? -Math.PI / 2 : Math.PI / 2;
-            }
-            k.phase += dt * 8;
-          } else {
-            k.phase += dt * 1.5;
-          }
-        });
-      }
-
-      function nearestCell(col, row) {
-        let best = null,
-          bestD = 1e9;
-        for (const m of vessel.ship)
-          for (let c = m.col; c < m.col + m.w; c++)
-            for (let r = m.row; r < m.row + m.h; r++) {
-              const d = Math.abs(c - col) + Math.abs(r - row);
-              if (d < bestD) {
-                bestD = d;
-                best = { col: c, row: r };
-              }
-            }
-        return best;
-      }
-
-      // after building, snap any crew whose floor cell vanished onto the nearest one
-      function reconcileCrew() {
-        const occ = occupancy(vessel.ship);
-        for (const k of vessel.crew) {
-          if (!hasCell(occ, Math.floor(k.cc), Math.round(k.cr))) {
-            const near = nearestCell(Math.floor(k.cc), Math.round(k.cr));
-            if (near) {
-              k.cc = near.col + 0.5;
-              k.cr = near.row;
-            }
-            k.state = 'idle';
-            k.pose = null;
-            k.path = null;
-          }
-        }
-      }
-
-      function vesselCrewAt(sx, sy) {
-        const { cs, ox, oy } = vesselLayout();
-        for (let i = vessel.crew.length - 1; i >= 0; i--) {
-          const k = vessel.crew[i];
-          const fx = ox + k.cc * cs,
-            fy = oy + (k.cr + 1) * cs;
-          if (Math.abs(sx - fx) < cs * 0.55 && sy > fy - cs * 1.15 && sy < fy + cs * 0.3) return i;
-        }
-        return -1;
-      }
+      // crew stepping / reconcile / hit-test now live in ./vessel-crew.js
 
       // ── categories, with a fallback "More" tab so new keys always appear ──
       function groupsFor(mode) {
@@ -1187,31 +1085,7 @@
         $('modeTag').textContent = (st.mode === 'solo' ? 'NPC' : 'SCENE') + ' · ' + lbl;
       }
 
-      function blit(pal, faces, heading, gy, sc, x, pix) {
-        pix = Math.max(1, pix || 1);
-        const rsc = sc / pix;
-        const N = Math.ceil(FIGURE_H * rsc) + 8;
-        const b = document.createElement('canvas');
-        b.width = N;
-        b.height = N;
-        renderRoverSprite(b, faces, pal, {
-          heading,
-          scale: rsc,
-          sun: SUNS[st.sun],
-          anchorY: N - 2,
-        });
-        ctx.drawImage(
-          b,
-          0,
-          0,
-          N,
-          N,
-          Math.round(x - (N * pix) / 2),
-          Math.round(gy - (N - 2) * pix),
-          N * pix,
-          N * pix,
-        );
-      }
+      // figure blit now lives in ./vessel-crew.js (blitFigure)
 
       function draw() {
         const W = cv.width,
@@ -1238,7 +1112,7 @@
         ctx.stroke();
 
         if (st.mode === 'solo') {
-          blit(pal, figFaces(), st.heading, groundY, Z, W * 0.5, st.pix);
+          blitFigure(ctx, figFaces(), st.heading, W * 0.5, groundY, Z, st.pix, pal, SUNS[st.sun]);
           $('hd').textContent =
             Math.round(((st.heading % (Math.PI * 2)) / Math.PI) * 180) + '\u00b0';
         } else {
@@ -1249,7 +1123,17 @@
           for (const { p, pl } of placed) {
             const sx = cx + pl.sx * Z;
             const gy = groundY + pl.depth * Z * 0.16;
-            blit(pal, buildFigure(pal, p.opts), pl.heading, gy, Z, sx, st.pix);
+            blitFigure(
+              ctx,
+              buildFigure(pal, p.opts),
+              pl.heading,
+              sx,
+              gy,
+              Z,
+              st.pix,
+              pal,
+              SUNS[st.sun],
+            );
           }
           $('hd').textContent =
             'view ' +
@@ -1283,7 +1167,8 @@
           const sx = e.clientX * dpr,
             sy = e.clientY * dpr;
           if (vessel.sub === 'crew') {
-            const ci = vesselCrewAt(sx, sy);
+            const vl = vesselLayout();
+            const ci = crewAt(vessel.crew, (sx - vl.ox) / vl.cs, (sy - vl.oy) / vl.cs);
             if (ci >= 0) {
               vessel.carry = ci;
               vessel.carryPt = { x: sx, y: sy };
@@ -1377,18 +1262,8 @@
         if (st.mode === 'vessel') {
           if (vessel.sub === 'crew') {
             if (vessel.carry >= 0) {
-              const k = vessel.crew[vessel.carry];
-              if (vessel.dropMod >= 0) {
-                const m = vessel.ship[vessel.dropMod];
-                const from = { col: Math.floor(k.cc), row: Math.round(k.cr) };
-                const path = findPath(vessel.ship, from, workCell(m));
-                if (path) {
-                  k.path = path;
-                  k.pi = 0;
-                  k.state = 'walk';
-                  k.pose = MODULES[m.type].pose;
-                }
-              }
+              if (vessel.dropMod >= 0)
+                assignCrew(vessel.crew[vessel.carry], vessel.ship, vessel.dropMod);
               vessel.carry = -1;
               vessel.carryPt = null;
               vessel.dropMod = -1;
@@ -1432,7 +1307,7 @@
           stepCarry(dt);
         } else if (st.mode === 'vessel') {
           vessel.clock += dt;
-          if (vessel.sub === 'crew') stepCrew(dt);
+          if (vessel.sub === 'crew') stepCrew(vessel.crew, dt, vessel.carry);
         } else {
           if (!st.paused) clock += dt;
           const fr = dt / 0.55;
