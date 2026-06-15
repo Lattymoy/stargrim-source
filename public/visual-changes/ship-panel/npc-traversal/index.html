@@ -1,8 +1,8 @@
-<!doctype html><meta charset="utf-8"><title>NPC traversal — pick up + send to gunnery</title>
+<!doctype html><meta charset="utf-8"><title>NPC traversal — the real figure carried to gunnery</title>
 <style>body{background:#0b0a07;color:#f7b34d;font:14px system-ui;margin:0;padding:24px}
 h1{font-size:18px}figure{margin:0 0 28px}img{width:100%;max-width:1100px;border:1px solid #5a3e1c;border-radius:6px;display:block}
 figcaption{margin:8px 2px;color:#d8b27a}</style>
-<h1>SHIP panel — carry one NPC to gunnery (deck walk + lift)</h1>
-<figure><img src="1-route.png"><figcaption>1 — dropped on gunnery: BFS path drawn (upper deck → lift → gunnery), destination ring at the work cell.</figcaption></figure>
-<figure><img src="2-transit.png"><figcaption>2 — walked the upper deck to sensors; remaining route shows the lift descent into gunnery.</figcaption></figure>
-<figure><img src="3-arrived.png"><figcaption>3 — arrived + standing at the gunnery work cell (the corridor it left is now empty).</figcaption></figure>
+<h1>SHIP panel — carry the actual crew figure to gunnery</h1>
+<figure><img src="1-route.png"><figcaption>1 — the real voxel figure (buildFigure + renderRoverSprite) walks the upper deck; BFS route traces on to the lift + gunnery.</figcaption></figure>
+<figure><img src="2-arrived.png"><figcaption>2 — arrived at gunnery (decorative stick-crew remain as schematic ambiance).</figcaption></figure>
+<figure><img src="3-stationed.png"><figcaption>3 — stationed: the figure takes up gunnery and plays its work pose (shoot, rifle aimed) on the selection ring.</figcaption></figure>

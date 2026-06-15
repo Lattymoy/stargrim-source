@@ -14,7 +14,43 @@
 import { PALETTE } from './cockpit-hud.js';
 import { MODULES, occupancy, hasCell, GRID_COLS, GRID_ROWS } from './vessel.js';
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
-import { drawRoomInterior, drawCrew } from './ship-rooms.js';
+import { drawRoomInterior } from './ship-rooms.js';
+import { buildFigure, FIGURE_H } from './figure.js';
+import { renderRoverSprite } from '../src/morph/rover.js';
+
+// the actual crew figure (voxel soldier) — warm jumpsuit so it reads in the ship
+const CREW_PAL = {
+  suit: [170, 140, 94],
+  suitD: [122, 99, 64],
+  gear: [82, 94, 114],
+  boot: [54, 50, 44],
+  helm: [192, 160, 112],
+  visor: [110, 205, 220],
+  skin: [206, 168, 140],
+};
+const CREW_SUN = 55;
+
+// render the voxel figure: small sprite upscaled nearest (PIXELIZE), feet at footY
+function blitFigure(ctx, faces, heading, gx, footY, sc, pix) {
+  pix = Math.max(1, pix || 1);
+  const rsc = sc / pix;
+  const N = Math.ceil(FIGURE_H * rsc) + 8;
+  const b = document.createElement('canvas');
+  b.width = N;
+  b.height = N;
+  renderRoverSprite(b, faces, CREW_PAL, { heading, scale: rsc, sun: CREW_SUN, anchorY: N - 2 });
+  ctx.drawImage(
+    b,
+    0,
+    0,
+    N,
+    N,
+    Math.round(gx - (N * pix) / 2),
+    Math.round(footY - (N - 2) * pix),
+    N * pix,
+    N * pix,
+  );
+}
 
 // per-lane amber intensity (same hue, different presence)
 const TIER = { systems: 1, support: 0.74, structural: 0.46 };
@@ -185,15 +221,14 @@ function drawHull(ctx, ship, occ, cx, cy, glow, t) {
 function drawNpc(ctx, npc, cx, cy, cs, t) {
   const inset = cs * 0.16;
   const facing = npc.facing || 1;
-  let fx, footY, pose;
-  if (npc.state === 'carried') {
+  let fx, footY;
+  const carried = npc.state === 'carried';
+  if (carried) {
     fx = cx(npc.px);
     footY = cy(npc.py) - cs * 0.35;
-    pose = 'idle';
   } else {
     fx = cx(npc.ccol + 0.5);
     footY = cy(npc.crow + 1) - inset;
-    pose = npc.state === 'walking' ? 'walk' : 'idle';
   }
 
   // planned route while walking + a destination ring
@@ -241,11 +276,17 @@ function drawNpc(ctx, npc, cx, cy, cs, t) {
     ctx.stroke();
   }
 
-  // the figure (a touch larger + brighter than decorative crew)
-  drawCrew(ctx, fx, footY, cs * 0.64, t, 99, facing, pose);
+  // the actual crew figure (voxel soldier), animated by phase
+  const ph = npc.phase || 0;
+  let faces;
+  if (npc.state === 'walking') faces = buildFigure(CREW_PAL, { mov: 1, phase: ph });
+  else if (npc.pose) faces = buildFigure(CREW_PAL, { [npc.pose]: 1, t: ph });
+  else faces = buildFigure(CREW_PAL, { t: ph });
+  const heading = facing > 0 ? -Math.PI / 2 : Math.PI / 2;
+  blitFigure(ctx, faces, heading, fx, footY, cs * (carried ? 0.105 : 0.088), 3);
 
   // selected chevron above the head
-  const top = footY - cs * 0.64 - cs * 0.14;
+  const top = footY - cs * 1.55;
   const bob = Math.sin(t * 4) * cs * 0.03;
   ctx.fillStyle = amberB(0.85);
   ctx.beginPath();

@@ -52,7 +52,7 @@
     <script type="module">
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderShipPanel } from './ship-panel.js';
-      import { moduleAt, workCell, findPath } from './vessel.js';
+      import { MODULES, moduleAt, workCell, findPath } from './vessel.js';
 
       // A larger demo managed ship: two full decks + a lift, wider than a phone
       // viewport so panning is exercised.
@@ -85,6 +85,8 @@
         crow: 4,
         facing: 1,
         state: 'idle', // 'idle' | 'carried' | 'walking'
+        pose: null, // work pose once stationed
+        phase: 0, // figure animation phase
         path: null,
         pi: 0,
         segT: 0,
@@ -139,6 +141,8 @@
             npc.facing = 1;
             npc.state = 'idle';
             npc.path = null;
+            const ai = moduleAt(SHIP, end.col, end.row);
+            npc.pose = ai >= 0 ? MODULES[SHIP[ai].type].pose : null;
           } else {
             const a = npc.path[npc.pi];
             const b = npc.path[npc.pi + 1];
@@ -147,6 +151,7 @@
             if (b.col !== a.col) npc.facing = b.col > a.col ? 1 : -1;
           }
         }
+        npc.phase += (npc.state === 'walking' ? 8 : 1.5) * dt;
 
         const W = cv.clientWidth,
           H = cv.clientHeight;
@@ -193,6 +198,7 @@
         const c = ptrToCell(e);
         if (c && npc.state === 'idle' && overNpc(c)) {
           npc.state = 'carried';
+          npc.pose = null;
           npc.px = c.col;
           npc.py = c.row;
           return;
