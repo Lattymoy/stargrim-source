@@ -223,36 +223,44 @@ function rReactor(ctx, x, y, w, h, fy, t) {
   floorGlow(ctx, cxp, fy, R * 1.7, 1, t, 0);
   console2(ctx, x + w * 0.74, fy, w * 0.2, h * 0.22, t, 3);
   drawCrew(ctx, x + w * 0.18, fy, h * 0.36, t, 11, 1, 'idle');
-  drawCrew(ctx, x + w * 0.84, fy, h * 0.42, t, 7, -1);
+  drawCrew(ctx, x + w * 0.64, fy, h * 0.42, t, 7, 1);
 }
 
 function rEngine(ctx, x, y, w, h, fy, t) {
   deck(ctx, x, fy, w);
-  // turbine drum
-  const dx = x + w * 0.16;
-  const dy = fy - h * 0.34;
-  const dw = w * 0.46;
+  // turbine drum (left, compact)
+  const dx = x + w * 0.07;
+  const dw = w * 0.26;
+  const dy = fy - h * 0.36;
   const dh = h * 0.4;
   ctx.fillStyle = warm(0.7);
   ctx.fillRect(dx, dy, dw, dh);
   ctx.strokeStyle = A(0.6);
   ctx.lineWidth = 1.2;
   ctx.strokeRect(dx + 0.5, dy + 0.5, dw - 1, dh - 1);
-  for (let i = 1; i < 5; i++) {
+  for (let i = 1; i < 4; i++) {
     ctx.strokeStyle = A(0.3);
     ctx.beginPath();
-    ctx.moveTo(dx + (dw / 5) * i, dy + 2);
-    ctx.lineTo(dx + (dw / 5) * i, dy + dh - 2);
+    ctx.moveTo(dx + (dw / 4) * i, dy + 2);
+    ctx.lineTo(dx + (dw / 4) * i, dy + dh - 2);
     ctx.stroke();
   }
+  // coolant pipes from the drum top up to the ceiling (clear of the crew)
+  ctx.strokeStyle = A(0.42);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(dx + dw * 0.35, dy);
+  ctx.lineTo(dx + dw * 0.35, y + h * 0.14);
+  ctx.moveTo(dx + dw * 0.7, dy);
+  ctx.lineTo(dx + dw * 0.7, y + h * 0.14);
+  ctx.stroke();
   // spinning fan at the drum's aft face
   const fcx = dx + dw + h * 0.16;
   const fcy = dy + dh * 0.5;
-  const fr = Math.min(dh * 0.6, h * 0.22);
-  const rot = t * 3.2;
+  const fr = Math.min(dh * 0.48, h * 0.14);
   ctx.save();
   ctx.translate(fcx, fcy);
-  ctx.rotate(rot);
+  ctx.rotate(t * 3.2);
   ctx.strokeStyle = AB(0.7);
   ctx.lineWidth = 1.4;
   for (let i = 0; i < 5; i++) {
@@ -267,15 +275,13 @@ function rEngine(ctx, x, y, w, h, fy, t) {
   ctx.beginPath();
   ctx.arc(fcx, fcy, fr, 0, TAU);
   ctx.stroke();
-  // exhaust conduit + heat shimmer (internal only)
-  ctx.strokeStyle = A(0.4 + 0.3 * pulse(t, 6, 1));
-  ctx.lineWidth = 2;
+  ctx.fillStyle = A(0.45 + 0.4 * pulse(t, 6, 1));
   ctx.beginPath();
-  ctx.moveTo(fcx + fr, fcy);
-  ctx.lineTo(x + w - 2, fcy);
-  ctx.stroke();
-  console2(ctx, x + w * 0.7, fy, w * 0.22, h * 0.2, t, 5);
-  drawCrew(ctx, x + w * 0.82, fy, h * 0.42, t, 2, -1);
+  ctx.arc(fcx, fcy, fr * 0.22, 0, TAU); // hub
+  ctx.fill();
+  // console + crew on the right, clear of the fan
+  console2(ctx, x + w * 0.78, fy, w * 0.18, h * 0.2, t, 5);
+  drawCrew(ctx, x + w * 0.68, fy, h * 0.42, t, 2, 1);
 }
 
 function rCommand(ctx, x, y, w, h, fy, t) {
@@ -315,7 +321,7 @@ function rCommand(ctx, x, y, w, h, fy, t) {
   ctx.lineTo(chx - w * 0.1, fy);
   ctx.stroke();
   floorGlow(ctx, x + w * 0.33, fy, w * 0.2, 0.8, t, 2);
-  drawCrew(ctx, x + w * 0.42, fy, h * 0.4, t, 4, 1);
+  drawCrew(ctx, x + w * 0.58, fy, h * 0.4, t, 4, -1);
 }
 
 function rQuarters(ctx, x, y, w, h, fy, t) {
@@ -354,41 +360,76 @@ function rQuarters(ctx, x, y, w, h, fy, t) {
   ctx.moveTo(x + w * 0.82, fy - h * 0.4);
   ctx.lineTo(x + w * 0.82, fy);
   ctx.stroke();
-  drawCrew(ctx, x + w * 0.84, fy, h * 0.34, t, 9, -1);
+  drawCrew(ctx, x + w * 0.68, fy, h * 0.34, t, 9, 1);
 }
 
 function rGunnery(ctx, x, y, w, h, fy, t) {
   deck(ctx, x, fy, w);
-  // recoil cradle + cannon angled up
-  const mx = x + w * 0.3;
-  const my = fy - h * 0.12;
-  ctx.strokeStyle = A(0.6);
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(mx - w * 0.06, my - h * 0.1, w * 0.18, h * 0.1);
-  const recoil = Math.max(0, Math.sin(t * 0.9) > 0.92 ? (Math.sin(t * 0.9) - 0.92) * 60 : 0);
-  ctx.save();
-  ctx.translate(mx + w * 0.03 + recoil * -0.5, my - h * 0.06);
-  ctx.rotate(-0.5);
-  ctx.fillStyle = warm(0.7);
-  ctx.fillRect(0, -h * 0.07, w * 0.5, h * 0.14);
-  ctx.strokeStyle = AB(0.7);
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(0, -h * 0.07, w * 0.5, h * 0.14);
-  ctx.strokeRect(w * 0.5, -h * 0.05, w * 0.06, h * 0.1); // muzzle
-  ctx.restore();
-  // shell rack
+  // shell rack (far left): clean rounded-tip rounds in a rack
+  ctx.lineWidth = 1.1;
+  const rackX = x + w * 0.06;
   for (let i = 0; i < 3; i++) {
-    const sx = x + w * 0.04 + i * w * 0.06;
+    const sx = rackX + i * w * 0.055;
+    const sw = w * 0.032;
+    ctx.fillStyle = warm(0.6);
+    ctx.fillRect(sx, fy - h * 0.13, sw, h * 0.13);
     ctx.strokeStyle = AB(0.6);
-    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(sx, fy);
-    ctx.lineTo(sx, fy - h * 0.18);
-    ctx.arc(sx + w * 0.018, fy - h * 0.18, w * 0.018, Math.PI, 0);
-    ctx.lineTo(sx + w * 0.036, fy);
+    ctx.lineTo(sx, fy - h * 0.13);
+    ctx.lineTo(sx + sw / 2, fy - h * 0.18);
+    ctx.lineTo(sx + sw, fy - h * 0.13);
+    ctx.lineTo(sx + sw, fy);
     ctx.stroke();
   }
-  drawCrew(ctx, x + w * 0.78, fy, h * 0.4, t, 1, -1);
+  ctx.strokeStyle = A(0.4);
+  ctx.beginPath();
+  ctx.moveTo(rackX - w * 0.02, fy - h * 0.13);
+  ctx.lineTo(rackX + w * 0.19, fy - h * 0.13);
+  ctx.stroke();
+
+  // mount pedestal at the pivot
+  const px = x + w * 0.52;
+  const py = fy - h * 0.26;
+  ctx.strokeStyle = A(0.55);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(px - w * 0.09, fy);
+  ctx.lineTo(px - w * 0.045, py);
+  ctx.lineTo(px + w * 0.045, py);
+  ctx.lineTo(px + w * 0.09, fy);
+  ctx.stroke();
+
+  // cannon (breech → barrel → muzzle) as one assembly, rotated about the pivot,
+  // pointing up to open space so it never crosses the crew
+  const recoil = Math.sin(t * 0.8) > 0.95 ? (Math.sin(t * 0.8) - 0.95) * 70 : 0;
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(-0.42);
+  ctx.translate(-recoil, 0);
+  const bt = h * 0.11;
+  const bl = w * 0.34;
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = AB(0.7);
+  ctx.fillStyle = warm(0.72);
+  ctx.fillRect(-w * 0.07, -bt * 0.7, w * 0.1, bt * 1.4); // breech
+  ctx.strokeRect(-w * 0.07, -bt * 0.7, w * 0.1, bt * 1.4);
+  ctx.fillStyle = warm(0.6);
+  ctx.fillRect(w * 0.03, -bt / 2, bl, bt); // barrel
+  ctx.strokeRect(w * 0.03, -bt / 2, bl, bt);
+  ctx.fillStyle = warm(0.72);
+  ctx.fillRect(w * 0.03 + bl - w * 0.015, -bt * 0.78, w * 0.035, bt * 1.56); // muzzle
+  ctx.strokeRect(w * 0.03 + bl - w * 0.015, -bt * 0.78, w * 0.035, bt * 1.56);
+  if (recoil > 4) {
+    ctx.fillStyle = AB(0.85);
+    ctx.beginPath();
+    ctx.arc(w * 0.03 + bl + w * 0.05, 0, bt * 0.6, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // crew at the breech (between rack and mount), loading the gun
+  drawCrew(ctx, x + w * 0.3, fy, h * 0.4, t, 1, 1);
 }
 
 function rSensors(ctx, x, y, w, h, fy, t) {
@@ -431,7 +472,7 @@ function rSensors(ctx, x, y, w, h, fy, t) {
   deck(ctx, x, fy, w);
   floorGlow(ctx, cxp, fy, R * 1.5, 0.7, t, 1);
   console2(ctx, x + w * 0.68, fy, w * 0.24, h * 0.22, t, 6);
-  drawCrew(ctx, x + w * 0.8, fy, h * 0.42, t, 5, -1);
+  drawCrew(ctx, x + w * 0.62, fy, h * 0.42, t, 5, 1);
 }
 
 function rGalley(ctx, x, y, w, h, fy, t) {
@@ -446,7 +487,7 @@ function rGalley(ctx, x, y, w, h, fy, t) {
   ctx.lineWidth = 1.2;
   ctx.strokeRect(cx0 + 0.5, cy0 + 0.5, cw - 1, h * 0.22 - 1);
   // hotplate glow
-  const hx = cx0 + cw * 0.7;
+  const hx = cx0 + cw * 0.85;
   ctx.fillStyle = A(0.3 + 0.4 * pulse(t, 4, 0));
   ctx.beginPath();
   ctx.ellipse(hx, cy0, cw * 0.12, h * 0.02, 0, 0, TAU);
@@ -474,7 +515,7 @@ function rGalley(ctx, x, y, w, h, fy, t) {
   ctx.lineTo(cx0 + cw * 0.5, y + h * 0.24);
   ctx.stroke();
   floorGlow(ctx, hx, fy, cw * 0.4, 0.7, t, 0);
-  drawCrew(ctx, x + w * 0.8, fy, h * 0.4, t, 3, -1);
+  drawCrew(ctx, x + w * 0.72, fy, h * 0.4, t, 3, -1);
 }
 
 function rMedbay(ctx, x, y, w, h, fy, t) {
@@ -526,7 +567,7 @@ function rMedbay(ctx, x, y, w, h, fy, t) {
   ctx.lineTo(bx + bw * 0.5 + h * 0.06, fy - h * 0.1);
   ctx.stroke();
   floorGlow(ctx, sx + sw * 0.5, fy, sw * 0.7, 0.6, t, 3);
-  drawCrew(ctx, x + w * 0.5, fy, h * 0.4, t, 8, 1);
+  drawCrew(ctx, x + w * 0.52, fy, h * 0.4, t, 8, -1);
 }
 
 function rCargo(ctx, x, y, w, h, fy, t) {
