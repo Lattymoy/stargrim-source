@@ -15,42 +15,7 @@ import { PALETTE } from './cockpit-hud.js';
 import { MODULES, occupancy, hasCell, GRID_COLS, GRID_ROWS } from './vessel.js';
 import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
 import { drawRoomInterior } from './ship-rooms.js';
-import { buildFigure, FIGURE_H } from './figure.js';
-import { renderRoverSprite } from '../src/morph/rover.js';
-
-// the actual crew figure (voxel soldier) — warm jumpsuit so it reads in the ship
-const CREW_PAL = {
-  suit: [170, 140, 94],
-  suitD: [122, 99, 64],
-  gear: [82, 94, 114],
-  boot: [54, 50, 44],
-  helm: [192, 160, 112],
-  visor: [110, 205, 220],
-  skin: [206, 168, 140],
-};
-const CREW_SUN = 55;
-
-// render the voxel figure: small sprite upscaled nearest (PIXELIZE), feet at footY
-function blitFigure(ctx, faces, heading, gx, footY, sc, pix) {
-  pix = Math.max(1, pix || 1);
-  const rsc = sc / pix;
-  const N = Math.ceil(FIGURE_H * rsc) + 8;
-  const b = document.createElement('canvas');
-  b.width = N;
-  b.height = N;
-  renderRoverSprite(b, faces, CREW_PAL, { heading, scale: rsc, sun: CREW_SUN, anchorY: N - 2 });
-  ctx.drawImage(
-    b,
-    0,
-    0,
-    N,
-    N,
-    Math.round(gx - (N * pix) / 2),
-    Math.round(footY - (N - 2) * pix),
-    N * pix,
-    N * pix,
-  );
-}
+import { drawCrewFigure } from './vessel-crew.js';
 
 // per-lane amber intensity (same hue, different presence)
 const TIER = { systems: 1, support: 0.74, structural: 0.46 };
@@ -216,85 +181,92 @@ function drawHull(ctx, ship, occ, cx, cy, glow, t) {
   ctx.globalAlpha = 1;
 }
 
-// The live, selected NPC: a highlighted crew figure that can be carried + walks
-// a path. Drawn in the content viewport (pans/clips with the ship).
-function drawNpc(ctx, npc, cx, cy, cs, t) {
+// The crew that live in the ship, rendered over the rooms (pans/clips with the
+// schematic). Uses the shared vessel-crew sim — crew objects carry cc/cr/state/
+// pose/phase/heading; the carried one is drawn lifted at the pointer with a
+// drop-target highlight on its destination module.
+function drawCrewLayer(ctx, ship, opts, cx, cy, cs, t) {
+  const crew = opts.crew;
+  if (!crew || !crew.length) return;
   const inset = cs * 0.16;
-  const facing = npc.facing || 1;
-  let fx, footY;
-  const carried = npc.state === 'carried';
-  if (carried) {
-    fx = cx(npc.px);
-    footY = cy(npc.py) - cs * 0.35;
-  } else {
-    fx = cx(npc.ccol + 0.5);
-    footY = cy(npc.crow + 1) - inset;
+  const carry = opts.carry ?? -1;
+  const carryPt = opts.carryPt; // {col,row} in cell coords
+  const dropMod = opts.dropMod ?? -1;
+
+  // drop-target highlight on the module the carried crew will be sent to
+  if (carry >= 0 && dropMod >= 0) {
+    const m = ship[dropMod];
+    ctx.strokeStyle = amberB(0.85);
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(cx(m.col) + 1, cy(m.row) + 1, cs * m.w - 2, cs * m.h - 2);
   }
 
-  // planned route while walking + a destination ring
-  if (npc.state === 'walking' && npc.path) {
-    const start = npc.pi < 0 ? 0 : npc.pi;
-    ctx.save();
-    ctx.setLineDash([3, 4]);
-    ctx.strokeStyle = amberB(0.5);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(fx, footY);
-    for (let i = start + 1; i < npc.path.length; i++) {
-      const p = npc.path[i];
-      ctx.lineTo(cx(p.col + 0.5), cy(p.row + 1) - inset);
+  for (let i = 0; i < crew.length; i++) {
+    if (i === carry) continue; // drawn at the pointer below
+    const k = crew[i];
+    const fx = cx(k.cc),
+      footY = cy(k.cr + 1) - inset;
+
+    // planned route + destination ring while walking
+    if (k.state === 'walk' && k.path) {
+      const start = k.pi < 0 ? 0 : k.pi;
+      ctx.save();
+      ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = amberB(0.5);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(fx, footY);
+      for (let j = start; j < k.path.length; j++) {
+        const p = k.path[j];
+        ctx.lineTo(cx(p.col + 0.5), cy(p.row + 1) - inset);
+      }
+      ctx.stroke();
+      ctx.restore();
+      const tg = k.path[k.path.length - 1];
+      ctx.strokeStyle = amberB(0.7);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(cx(tg.col + 0.5), cy(tg.row + 1) - inset, cs * 0.3, cs * 0.12, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
-    ctx.stroke();
-    ctx.restore();
-    const tg = npc.path[npc.path.length - 1];
-    ctx.strokeStyle = amberB(0.7);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(cx(tg.col + 0.5), cy(tg.row + 1) - inset, cs * 0.3, cs * 0.12, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
 
-  // floor highlight (selected) or carry shadow
-  if (npc.state === 'carried') {
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    ctx.beginPath();
-    ctx.ellipse(fx, cy(npc.py + 1) - inset, cs * 0.22, cs * 0.08, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    const f = 0.5 + 0.5 * Math.sin(t * 4);
-    const g = ctx.createRadialGradient(fx, footY, 1, fx, footY, cs * 0.55);
-    g.addColorStop(0, 'rgba(255,213,132,' + (0.22 * f).toFixed(3) + ')');
+    // selection ring (crew are interactive — tap to pick up)
+    const f = 0.5 + 0.5 * Math.sin(t * 4 + k.cc);
+    const g = ctx.createRadialGradient(fx, footY, 1, fx, footY, cs * 0.5);
+    g.addColorStop(0, 'rgba(255,213,132,' + (0.18 * f).toFixed(3) + ')');
     g.addColorStop(1, 'rgba(255,213,132,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(fx, footY, cs * 0.55, cs * 0.22, 0, 0, Math.PI * 2);
+    ctx.ellipse(fx, footY, cs * 0.5, cs * 0.2, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = amberB(0.4 + 0.45 * f);
+    ctx.strokeStyle = amberB(0.35 + 0.4 * f);
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(fx, footY, cs * 0.3, cs * 0.12, 0, 0, Math.PI * 2);
+    ctx.ellipse(fx, footY, cs * 0.28, cs * 0.11, 0, 0, Math.PI * 2);
     ctx.stroke();
+
+    drawCrewFigure(ctx, k, fx, footY, cs * 0.088, 3);
   }
 
-  // the actual crew figure (voxel soldier), animated by phase
-  const ph = npc.phase || 0;
-  let faces;
-  if (npc.state === 'walking') faces = buildFigure(CREW_PAL, { mov: 1, phase: ph });
-  else if (npc.pose) faces = buildFigure(CREW_PAL, { [npc.pose]: 1, t: ph });
-  else faces = buildFigure(CREW_PAL, { t: ph });
-  const heading = facing > 0 ? -Math.PI / 2 : Math.PI / 2;
-  blitFigure(ctx, faces, heading, fx, footY, cs * (carried ? 0.105 : 0.088), 3);
-
-  // selected chevron above the head
-  const top = footY - cs * 1.55;
-  const bob = Math.sin(t * 4) * cs * 0.03;
-  ctx.fillStyle = amberB(0.85);
-  ctx.beginPath();
-  ctx.moveTo(fx, top + cs * 0.11 + bob);
-  ctx.lineTo(fx - cs * 0.07, top + bob);
-  ctx.lineTo(fx + cs * 0.07, top + bob);
-  ctx.closePath();
-  ctx.fill();
+  // carried crew: lifted at the pointer with a floor shadow
+  if (carry >= 0 && carryPt) {
+    const k = crew[carry];
+    const fx = cx(carryPt.col),
+      footY = cy(carryPt.row) - cs * 0.35;
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(
+      fx,
+      cy(Math.round(carryPt.row) + 1) - inset,
+      cs * 0.22,
+      cs * 0.08,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    drawCrewFigure(ctx, k, fx, footY, cs * 0.105, 3);
+  }
 }
 
 /**
@@ -460,8 +432,8 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
     ctx.fillRect(px, py, sz, sz);
   }
 
-  // the live selected NPC (on top of the rooms, under the edge fades)
-  if (opts.npc) drawNpc(ctx, opts.npc, cx, cy, cs, t);
+  // the crew that live in the ship (on top of the rooms, under the edge fades)
+  if (opts.crew) drawCrewLayer(ctx, ship, opts, cx, cy, cs, t);
 
   // edge fades hint that the ship pans beyond the viewport
   const fadeW = Math.round(cvW * 0.08);
