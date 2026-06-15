@@ -172,42 +172,57 @@ export function blitFigure(ctx, faces, heading, fx, fy, z, pix = 2, pal = CREW_P
 }
 
 // ── CRT / Pip-Boy look ──────────────────────────────────────────────────────
-// Grey source palette (per-part brightness gives the figure its form); the voxel
-// render is then remapped to an amber phosphor ramp with bloom + scanlines so the
-// crew read like they're drawn on the same amber CRT as the rest of the UI.
-const CRT_SRC = {
-  suit: [150, 150, 150],
-  suitD: [112, 112, 112],
-  gear: [122, 122, 122],
-  boot: [82, 82, 82],
-  helm: [182, 182, 182],
-  visor: [236, 236, 236],
-  skin: [176, 176, 176],
+// The crew read like they're drawn on the same amber CRT as the rest of the UI:
+// rendered directly in amber phosphor tones (the voxel shading gives the form),
+// with an additive bloom halo and scanlines. To keep it cheap, finished sprites
+// are cached by pose + heading + a quantised animation frame (idle/working crew
+// barely change, so it's near-100% cache hits) — no per-frame pixel work.
+const CRT_AMBER = {
+  suit: [182, 150, 92],
+  suitD: [150, 123, 74],
+  gear: [159, 130, 79],
+  boot: [120, 98, 58],
+  helm: [205, 170, 104],
+  visor: [255, 225, 160],
+  skin: [200, 165, 102],
 };
+const CRT_FRAMES = 16; // animation frames cached per cycle
 
-// build a CRT phosphor sprite into an offscreen canvas at screen size:
-// luminance → amber ramp, additive bloom halo, scanlines confined to the figure.
-function crtSprite(faces, heading, z, pix, sun) {
+// reused scratch buffer for the raw voxel render (never cached)
+let _vbuf = null;
+function voxelBuf(N) {
+  if (!_vbuf) _vbuf = document.createElement('canvas');
+  if (_vbuf.width !== N || _vbuf.height !== N) {
+    _vbuf.width = N;
+    _vbuf.height = N;
+  } else {
+    _vbuf.getContext('2d').clearRect(0, 0, N, N);
+  }
+  return _vbuf;
+}
+
+// scanline overlay as a repeating 1×2 pattern, built once
+let _scanPat = null;
+function scanPattern(ctx) {
+  if (_scanPat) return _scanPat;
+  const sc = document.createElement('canvas');
+  sc.width = 1;
+  sc.height = 2;
+  const s = sc.getContext('2d');
+  s.fillStyle = 'rgba(0,0,0,0.34)';
+  s.fillRect(0, 1, 1, 1);
+  _scanPat = ctx.createPattern(sc, 'repeat');
+  return _scanPat;
+}
+
+// build a finished CRT phosphor sprite (amber + bloom + scanlines) onto a new
+// offscreen canvas at screen size. Anchor (feet) is at h - 2*pix.
+function buildCrtSprite(faces, heading, z, pix, sun) {
   pix = Math.max(1, pix || 1);
   const rsc = z / pix;
   const N = Math.ceil(FIGURE_H * rsc) + 8;
-  const b = document.createElement('canvas');
-  b.width = N;
-  b.height = N;
-  renderRoverSprite(b, faces, CRT_SRC, { heading, scale: rsc, sun, anchorY: N - 2 });
-  // remap luminance to an amber phosphor ramp
-  const bx = b.getContext('2d');
-  const img = bx.getImageData(0, 0, N, N);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] < 8) continue;
-    const L = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255;
-    const a = Math.pow(L, 0.72);
-    d[i] = (26 + a * 229) | 0;
-    d[i + 1] = (16 + a * 197) | 0;
-    d[i + 2] = (6 + a * 126) | 0;
-  }
-  bx.putImageData(img, 0, 0);
+  const b = voxelBuf(N);
+  renderRoverSprite(b, faces, CRT_AMBER, { heading, scale: rsc, sun, anchorY: N - 2 });
   const W = N * pix,
     H = N * pix;
   const o = document.createElement('canvas');
@@ -228,15 +243,35 @@ function crtSprite(faces, heading, z, pix, sun) {
   ox.drawImage(b, 0, 0, N, N, 0, 0, W, H);
   // scanlines, masked to the phosphor only
   ox.globalCompositeOperation = 'source-atop';
-  ox.fillStyle = 'rgba(0,0,0,0.34)';
-  for (let y = 0; y < H; y += 2) ox.fillRect(0, y, W, 1);
+  ox.fillStyle = scanPattern(ox);
+  ox.fillRect(0, 0, W, H);
   ox.globalCompositeOperation = 'source-over';
   return { canvas: o, w: W, h: H, N, rsc };
 }
 
-// render a crew's actual figure at (fx, fy), feet on the floor
+// cache of finished sprites keyed by pose/heading/frame/scale
+const _crtCache = new Map();
+function crtCached(state, pose, heading, qphase, z, pix, sun) {
+  const key = `${state}|${pose || ''}|${heading < 0 ? 'L' : 'R'}|${Math.round(qphase * 100)}|${Math.round(z)}|${pix}|${sun}`;
+  let s = _crtCache.get(key);
+  if (!s) {
+    let faces;
+    if (state === 'walk') faces = buildFigure(CRT_AMBER, { mov: 1, phase: qphase });
+    else if (state === 'work' && pose) faces = buildFigure(CRT_AMBER, { [pose]: 1, t: qphase });
+    else faces = buildFigure(CRT_AMBER, { t: qphase });
+    s = buildCrtSprite(faces, heading, z, pix, sun);
+    if (_crtCache.size > 400) _crtCache.clear();
+    _crtCache.set(key, s);
+  }
+  return s;
+}
+
+// render a crew's actual figure at (fx, fy), feet on the floor (cached)
 export function drawCrewFigure(ctx, k, fx, fy, z, pix = 2, pal = CREW_PAL, sun = 55) {
-  const s = crtSprite(crewFaces(k, CRT_SRC), k.heading, z, pix, sun);
+  const TWO_PI = Math.PI * 2;
+  const cyc = ((k.phase % TWO_PI) + TWO_PI) % TWO_PI;
+  const qphase = (Math.round((cyc / TWO_PI) * CRT_FRAMES) % CRT_FRAMES) * (TWO_PI / CRT_FRAMES);
+  const s = crtCached(k.state, k.pose, k.heading, qphase, z, pix, sun);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(s.canvas, Math.round(fx - s.w / 2), Math.round(fy - (s.h - 2 * pix)));
@@ -272,7 +307,7 @@ export function drawCarriedFigure(
   sun = 55,
 ) {
   pix = Math.max(1, pix || 1);
-  const s = crtSprite(buildFigure(CRT_SRC, { mov: 0, t, struggle }), 0, z, pix, sun);
+  const s = buildCrtSprite(buildFigure(CRT_AMBER, { mov: 0, t, struggle }), 0, z, pix, sun);
   const crownFromTop = (s.N - 2 - FIGURE_H * TILT_ST * s.rsc) * pix;
   ctx.save();
   ctx.translate(hx, hy);
