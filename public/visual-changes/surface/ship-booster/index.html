@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>ship booster — parity fix</title>
+<style>body{margin:0;padding:24px;background:#0c0d12;color:#d8dae4;font:14px/1.5 system-ui,sans-serif}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;color:#9aa0b0;margin:18px 0 6px;font-weight:600}p{color:#9aa0b0;max-width:940px;margin:0 0 14px}img{display:block;width:100%;max-width:680px;border:1px solid #23252e;image-rendering:pixelated;margin-bottom:10px}code{color:#c4c8d4}</style></head>
+<body><h1>parity fix — ship booster (1-to-1)</h1>
+<p>The ship's boost was rendering a hard, saturated orange-red streak. The prototype shows a soft, pale, wide warm-white plume with sparse bright embers — and <strong>no hard core line</strong>.</p>
+<p><strong>Root cause:</strong> the prototype's ribbon render draws a hard <code>fillRect</code> CORE loop to <code>ctx</code> (the visible canvas), but the whole scene is rendered into an offscreen frame buffer (<code>gctx</code>) that is blitted over the entire canvas at the end of the loop (<code>ctx.drawImage(frame, …)</code>, proto line 4892). The core is drawn <em>before</em> that blit, so it is overwritten every frame and never appears — the prototype's visible burn is ONLY the additive bloom (drawn to <code>gctx</code>). This surface port flattens the indirection (<code>gctx === ctx</code>, straight to the canvas), so faithfully reproducing the core loop painted a streak the prototype never displays. Fix: drop the core loop, keep the bloom — bloom-only is the true 1-to-1 output.</p>
+<h2>Before (wrong — hard orange core)</h2>
+<img src="before.png" alt="before: hard orange core streak"/>
+<h2>After (bloom-only, matches prototype)</h2>
+<img src="after.png" alt="after: soft pale bloom plume"/>
+<h2>After (left) vs prototype (right)</h2>
+<img src="after_vs_prototype.png" alt="after vs prototype side by side"/>
+</body></html>

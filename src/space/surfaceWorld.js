@@ -2019,21 +2019,13 @@ function renderMorph() {
     }
   }
   if (jetTrail.length > 1) {
-    gctx.save();
-    for (let i = 0; i < jetTrail.length; i++) {
-      const tp = jetTrail[i];
-      const t = tp.age / tp.life;
-      const sx = projX(tp.x),
-        syp = projY(tp.y, tp.zAbs);
-      if (sx < -8 || sx > BW + 8 || syp < -8 || syp > BH + 8) continue;
-      const w = Math.max(1, tp.w * (1 - t * 0.72));
-      gctx.globalAlpha = t < 0.78 ? 1 : (1 - t) / 0.22; // solid, then a quick smoke fade
-      gctx.fillStyle =
-        t < 0.18 ? '#fff4d2' : t < 0.42 ? '#ffa846' : t < 0.68 ? '#e66428' : '#8d8078';
-      gctx.fillRect(sx - w / 2, syp - w / 2, w, w);
-    }
-    gctx.globalAlpha = 1;
-    gctx.restore();
+    // The prototype has a hard fillRect CORE loop here, but it draws to `ctx` (the visible canvas)
+    // BEFORE the offscreen frame buffer (gctx) is blitted over the whole canvas at the end of its loop
+    // (proto: ctx.drawImage(frame, ...) line 4892). So that core is overwritten every frame and NEVER
+    // shows — the prototype's visible burn is ONLY the additive bloom below. This port renders straight
+    // to the canvas (gctx === ctx, no frame-buffer indirection), so reproducing the core loop painted a
+    // saturated orange streak the prototype never displays. Bloom-only is the 1-to-1 match (proto core
+    // loop 4059-4073 = dead pixels; proto bloom 4074-4092 = the burn).
     // sparse additive bloom riding the fresh half of the ribbon
     gctx.save();
     gctx.globalCompositeOperation = 'lighter';
