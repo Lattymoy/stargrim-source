@@ -132,48 +132,52 @@ function drawModule(ctx, m, cx, cy, cs, glow, t) {
 }
 
 // Glowing amber hull outline traced around the emergent silhouette.
-function drawHull(ctx, ship, occ, cx, cy, glow) {
-  const trace = () => {
+function drawHull(ctx, ship, occ, cx, cy, glow, t) {
+  const edges = [];
+  for (const m of ship)
+    for (let c = m.col; c < m.col + m.w; c++)
+      for (let r = m.row; r < m.row + m.h; r++) {
+        if (!hasCell(occ, c, r - 1)) edges.push([cx(c), cy(r), cx(c + 1), cy(r)]);
+        if (!hasCell(occ, c, r + 1)) edges.push([cx(c), cy(r + 1), cx(c + 1), cy(r + 1)]);
+        if (!hasCell(occ, c - 1, r)) edges.push([cx(c), cy(r), cx(c), cy(r + 1)]);
+        if (!hasCell(occ, c + 1, r)) edges.push([cx(c + 1), cy(r), cx(c + 1), cy(r + 1)]);
+      }
+  const strokeAll = (col, wd) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = wd;
     ctx.beginPath();
-    for (const m of ship)
-      for (let c = m.col; c < m.col + m.w; c++)
-        for (let r = m.row; r < m.row + m.h; r++) {
-          if (!hasCell(occ, c, r - 1)) {
-            ctx.moveTo(cx(c), cy(r));
-            ctx.lineTo(cx(c + 1), cy(r));
-          }
-          if (!hasCell(occ, c, r + 1)) {
-            ctx.moveTo(cx(c), cy(r + 1));
-            ctx.lineTo(cx(c + 1), cy(r + 1));
-          }
-          if (!hasCell(occ, c - 1, r)) {
-            ctx.moveTo(cx(c), cy(r));
-            ctx.lineTo(cx(c), cy(r + 1));
-          }
-          if (!hasCell(occ, c + 1, r)) {
-            ctx.moveTo(cx(c + 1), cy(r));
-            ctx.lineTo(cx(c + 1), cy(r + 1));
-          }
-        }
+    for (const e of edges) {
+      ctx.moveTo(e[0], e[1]);
+      ctx.lineTo(e[2], e[3]);
+    }
+    ctx.stroke();
   };
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (glow > 0) {
-    ctx.strokeStyle = PALETTE.accent;
     ctx.globalAlpha = 0.16 * glow;
-    ctx.lineWidth = 6;
-    trace();
-    ctx.stroke();
+    strokeAll(PALETTE.accent, 6);
     ctx.globalAlpha = 0.28 * glow;
-    ctx.lineWidth = 3;
-    trace();
-    ctx.stroke();
+    strokeAll(PALETTE.accent, 3);
     ctx.globalAlpha = 1;
   }
-  ctx.strokeStyle = PALETTE.edge;
-  ctx.lineWidth = 2;
-  trace();
-  ctx.stroke();
+  strokeAll(PALETTE.edge, 2);
+  // energy coursing: a bright wave travels around the hull perimeter
+  for (const e of edges) {
+    const mx = (e[0] + e[2]) / 2,
+      my = (e[1] + e[3]) / 2;
+    const b = Math.sin((mx + my) * 0.025 - t * 3);
+    if (b > 0.45) {
+      ctx.globalAlpha = (b - 0.45) * 1.6;
+      ctx.strokeStyle = amberB(1);
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(e[0], e[1]);
+      ctx.lineTo(e[2], e[3]);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 /**
@@ -322,7 +326,19 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
 
   const occ = occupancy(ship);
   for (const m of ship) drawModule(ctx, m, cx, cy, cs, glow, t);
-  drawHull(ctx, ship, occ, cx, cy, glow);
+  drawHull(ctx, ship, occ, cx, cy, glow, t);
+
+  // ambient dust drifting in the amber haze (twinkling, slow upward drift)
+  for (let i = 0; i < 40; i++) {
+    const bx = (i * 73.13) % 1;
+    const by = (i * 49.71) % 1;
+    const sp = 0.5 + (i % 5) * 0.15;
+    const px = x0 + 2 + ((((bx + Math.sin(t * 0.2 + i) * 0.012) % 1) + 1) % 1) * (w - 4);
+    const py = cvY0 + ((((by - t * 0.01 * sp) % 1) + 1) % 1) * cvH;
+    const sz = i % 8 === 0 ? 2 : 1;
+    ctx.fillStyle = amberB((0.05 + (i % 4) * 0.035) * (0.55 + 0.45 * Math.sin(t * 1.8 + i)));
+    ctx.fillRect(px, py, sz, sz);
+  }
 
   // edge fades hint that the ship pans beyond the viewport
   const fadeW = Math.round(cvW * 0.08);

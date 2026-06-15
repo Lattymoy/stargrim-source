@@ -85,11 +85,12 @@ function console2(ctx, x, fy, w, h, t, seed) {
   ctx.stroke();
 }
 
-// the amber schematic crew figure, leaning into a station and tinkering
-export function drawCrew(ctx, x, fy, H, t, seed, facing) {
+// the amber schematic crew figure. pose: 'tinker' (default) | 'idle' | 'walk'
+export function drawCrew(ctx, x, fy, H, t, seed, facing, pose) {
   facing = facing || 1;
+  pose = pose || 'tinker';
   const tick = t * 5.5 + seed * 1.9;
-  const bob = Math.sin(tick) * H * 0.025;
+  const bob = Math.sin(tick) * H * (pose === 'walk' ? 0.04 : 0.025);
   const hipY = fy - H * 0.42 + bob;
   const shY = fy - H * 0.72 + bob;
   const headR = H * 0.16;
@@ -99,38 +100,66 @@ export function drawCrew(ctx, x, fy, H, t, seed, facing) {
   ctx.lineJoin = 'round';
   ctx.strokeStyle = AB(0.92);
   ctx.lineWidth = lw;
-  // legs (slight stance)
-  ctx.beginPath();
-  ctx.moveTo(x - H * 0.11, fy);
-  ctx.lineTo(x - H * 0.02, hipY);
-  ctx.moveTo(x + H * 0.11, fy);
-  ctx.lineTo(x + H * 0.02, hipY);
-  ctx.stroke();
+
+  // legs
+  if (pose === 'walk') {
+    const stride = Math.sin(tick) * H * 0.16;
+    ctx.beginPath();
+    ctx.moveTo(x + stride, fy);
+    ctx.lineTo(x, hipY);
+    ctx.moveTo(x - stride, fy);
+    ctx.lineTo(x, hipY);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(x - H * 0.11, fy);
+    ctx.lineTo(x - H * 0.02, hipY);
+    ctx.moveTo(x + H * 0.11, fy);
+    ctx.lineTo(x + H * 0.02, hipY);
+    ctx.stroke();
+  }
   // torso
   ctx.beginPath();
   ctx.moveTo(x, hipY);
   ctx.lineTo(x, shY);
   ctx.stroke();
-  // back arm
-  ctx.beginPath();
-  ctx.moveTo(x, shY + H * 0.04);
-  ctx.lineTo(x - facing * H * 0.11, shY + H * 0.24);
-  ctx.stroke();
-  // working arm: reaches toward the station, hand busy
-  const wob = Math.sin(tick * 1.8) * H * 0.06;
-  const hx = x + facing * H * 0.32;
-  const hy = shY + H * 0.2 + wob;
-  ctx.beginPath();
-  ctx.moveTo(x, shY + H * 0.04);
-  ctx.lineTo(x + facing * H * 0.17, shY + H * 0.15);
-  ctx.lineTo(hx, hy);
-  ctx.stroke();
-  // tinker spark at the hand
-  if (Math.sin(tick * 1.8) > 0.7) {
-    ctx.fillStyle = AB(0.9);
+
+  // arms
+  if (pose === 'tinker') {
     ctx.beginPath();
-    ctx.arc(hx + facing * 1.5, hy, Math.max(0.8, H * 0.05), 0, TAU);
-    ctx.fill();
+    ctx.moveTo(x, shY + H * 0.04);
+    ctx.lineTo(x - facing * H * 0.11, shY + H * 0.24);
+    ctx.stroke();
+    const wob = Math.sin(tick * 1.8) * H * 0.06;
+    const hx = x + facing * H * 0.32;
+    const hy = shY + H * 0.2 + wob;
+    ctx.beginPath();
+    ctx.moveTo(x, shY + H * 0.04);
+    ctx.lineTo(x + facing * H * 0.17, shY + H * 0.15);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    if (Math.sin(tick * 1.8) > 0.7) {
+      ctx.fillStyle = AB(0.9);
+      ctx.beginPath();
+      ctx.arc(hx + facing * 1.5, hy, Math.max(0.8, H * 0.05), 0, TAU);
+      ctx.fill();
+    }
+  } else if (pose === 'walk') {
+    const swing = Math.sin(tick) * H * 0.12;
+    ctx.beginPath();
+    ctx.moveTo(x, shY + H * 0.05);
+    ctx.lineTo(x + swing, shY + H * 0.26);
+    ctx.moveTo(x, shY + H * 0.05);
+    ctx.lineTo(x - swing, shY + H * 0.26);
+    ctx.stroke();
+  } else {
+    const sway = Math.sin(t * 1.5 + seed) * H * 0.03;
+    ctx.beginPath();
+    ctx.moveTo(x, shY + H * 0.05);
+    ctx.lineTo(x - H * 0.09 + sway, shY + H * 0.28);
+    ctx.moveTo(x, shY + H * 0.05);
+    ctx.lineTo(x + H * 0.09 + sway, shY + H * 0.28);
+    ctx.stroke();
   }
   // head (dark fill, amber rim)
   ctx.fillStyle = warm(0.95);
@@ -142,6 +171,18 @@ export function drawCrew(ctx, x, fy, H, t, seed, facing) {
   ctx.beginPath();
   ctx.arc(x, headY, headR, 0, TAU);
   ctx.stroke();
+}
+
+// a soft light pool cast on the deck by a glowing fixture
+function floorGlow(ctx, cxp, floorY, rw, intensity, t, seed) {
+  const f = 0.55 + 0.45 * pulse(t, 3, seed);
+  const g = ctx.createRadialGradient(cxp, floorY, 1, cxp, floorY, rw);
+  g.addColorStop(0, A(0.22 * intensity * f));
+  g.addColorStop(1, A(0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(cxp, floorY, rw, rw * 0.4, 0, 0, TAU);
+  ctx.fill();
 }
 
 // ── room interiors ────────────────────────────────────────────────────────
@@ -179,7 +220,9 @@ function rReactor(ctx, x, y, w, h, fy, t) {
   ctx.lineTo(cxp + R, fy);
   ctx.stroke();
   deck(ctx, x, fy, w);
+  floorGlow(ctx, cxp, fy, R * 1.7, 1, t, 0);
   console2(ctx, x + w * 0.74, fy, w * 0.2, h * 0.22, t, 3);
+  drawCrew(ctx, x + w * 0.18, fy, h * 0.36, t, 11, 1, 'idle');
   drawCrew(ctx, x + w * 0.84, fy, h * 0.42, t, 7, -1);
 }
 
@@ -271,6 +314,7 @@ function rCommand(ctx, x, y, w, h, fy, t) {
   ctx.lineTo(chx - w * 0.1, fy - h * 0.2); // seat
   ctx.lineTo(chx - w * 0.1, fy);
   ctx.stroke();
+  floorGlow(ctx, x + w * 0.33, fy, w * 0.2, 0.8, t, 2);
   drawCrew(ctx, x + w * 0.42, fy, h * 0.4, t, 4, 1);
 }
 
@@ -385,6 +429,7 @@ function rSensors(ctx, x, y, w, h, fy, t) {
   ctx.arc(cxp + R * 0.4, cyp - R * 0.3, 1.6, 0, TAU);
   ctx.fill();
   deck(ctx, x, fy, w);
+  floorGlow(ctx, cxp, fy, R * 1.5, 0.7, t, 1);
   console2(ctx, x + w * 0.68, fy, w * 0.24, h * 0.22, t, 6);
   drawCrew(ctx, x + w * 0.8, fy, h * 0.42, t, 5, -1);
 }
@@ -428,6 +473,7 @@ function rGalley(ctx, x, y, w, h, fy, t) {
   ctx.moveTo(cx0 + cw * 0.5, y + h * 0.12);
   ctx.lineTo(cx0 + cw * 0.5, y + h * 0.24);
   ctx.stroke();
+  floorGlow(ctx, hx, fy, cw * 0.4, 0.7, t, 0);
   drawCrew(ctx, x + w * 0.8, fy, h * 0.4, t, 3, -1);
 }
 
@@ -479,6 +525,7 @@ function rMedbay(ctx, x, y, w, h, fy, t) {
   ctx.moveTo(bx + bw * 0.5 - h * 0.06, fy - h * 0.1);
   ctx.lineTo(bx + bw * 0.5 + h * 0.06, fy - h * 0.1);
   ctx.stroke();
+  floorGlow(ctx, sx + sw * 0.5, fy, sw * 0.7, 0.6, t, 3);
   drawCrew(ctx, x + w * 0.5, fy, h * 0.4, t, 8, 1);
 }
 
@@ -580,6 +627,11 @@ function rCorridor(ctx, x, y, w, h, fy, t) {
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = AB(0.6 * f);
   ctx.fillRect(x + w * 0.46, y + h * 0.28, w * 0.08, 2);
+  // a crew walking the corridor
+  const ph = t * 0.7 + (x + y) * 0.01;
+  const px = x + w * 0.5 + Math.sin(ph) * w * 0.26;
+  const dir = Math.cos(ph) >= 0 ? 1 : -1;
+  drawCrew(ctx, px, fy, Math.min(h * 0.5, w * 0.9), t, x + y, dir, 'walk');
 }
 
 const ROOMS = {
