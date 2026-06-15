@@ -3104,6 +3104,7 @@ function updateMorph(dt, joy) {
     //    HP. GRAV is the local hop/launch gravity (stronger than the rover's). (proto 2813-3050) ──
     const GRAV = 150; // hop / launch gravity (world u/s^2)
     const PINBALL_DRAG = 1.7; // launched-body air drag (the pinball bleeds speed each second)
+    let alive = 0; // living enemies this frame — wave clears at 0
     for (const e of enemies) {
       if (e.hitT > 0) e.hitT -= dt;
       if (e.hitCd > 0) e.hitCd -= dt;
@@ -3143,6 +3144,7 @@ function updateMorph(dt, joy) {
         if (e.launched <= 0) e.fadeT = (e.fadeT || 0) + dt;
         continue;
       }
+      alive++;
       const dx = buggy.x - e.x,
         dy = buggy.y - e.y;
       const d = Math.hypot(dx, dy) || 1e-4;
@@ -3723,6 +3725,19 @@ function updateMorph(dt, joy) {
     }
     if (smashFlash > 0) smashFlash -= dt;
     wantSmash = false;
+    // wave down → lift the seal, release the combat state (proto 3459-3470)
+    if (alive === 0 && enemies.every((e) => e.dead && (e.fadeT || 0) > 0.4)) {
+      zoneRt.clearActive();
+      arena = null;
+      enemies.length = 0;
+      playerAtk = null;
+      playerGun = null;
+      comboActive = false;
+      bolts.length = 0;
+      impactFlashes.length = 0;
+      lobShells.length = 0;
+      aoeRings.length = 0;
+    }
   }
   // ── camera frame: per-form zoom + the combat tilt / push-in / relief-squeeze (eased on
   //    combatCamW, no cut — they release the instant the arena lifts), plus the footstep/seal
