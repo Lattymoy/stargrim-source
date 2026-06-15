@@ -2295,6 +2295,118 @@ function renderMorph() {
     }
     gctx.restore();
   }
+  // ── VEHICLE LAMPS: ship pilot light + wingtip navs, then the headlight halos + tail/brake glows,
+  //    all on the same pose/lampPos/glow as every emitter. The ship jet-ribbon spawn already lives
+  //    with the ribbon render above, so it's not repeated here. (proto 4530-4625) ──
+  {
+    const SCl = ROVER_SCALE * ZV,
+      STl = Math.sin(0.92);
+    const pose = {
+      heading: buggy.heading,
+      pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+      roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
+    };
+    const lampPos = (m) => {
+      const r = roverRotate(pose, m[0], m[1], m[2]);
+      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl];
+    };
+    const lampRelY = buggy.y - cam.y;
+    const glow = (x, y, rad, rgb, a) => {
+      if (a <= 0.012) return;
+      if (occluded(x, y, lampRelY, gzr)) return; // hidden behind a nearer rim
+      const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      gctx.fillStyle = g;
+      gctx.beginPath();
+      gctx.arc(x, y, rad, 0, 6.283);
+      gctx.fill();
+    };
+    const faceVis = (n) => {
+      const r = roverRotate(pose, n[0], n[1], n[2]);
+      return Math.max(0, Math.min(1, (r[1] * T_CT + r[2] * STl) * 1.5 + 0.18));
+    };
+    const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
+    gctx.save();
+    gctx.globalCompositeOperation = 'lighter';
+    // SHIP: the idle pilot light + wingtip navs (the burn is the world-anchored ribbon above)
+    if (buggy.morphS > 0.7) {
+      const tt = Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 70);
+      if (tt <= 0.04) {
+        // idle pilot light: the main bell glows softly at hover (the engine reads ALIVE)
+        const [pbx, pby] = lampPos(shipPose.nozzles[1]);
+        glow(pbx, pby, 2.6, '255,160,75', 0.4 + 0.12 * Math.sin(nowT / 180));
+      }
+      if (hlOn > 0.05)
+        for (let wi = 0; wi < 2; wi++) {
+          const [bx, by] = lampPos(shipPose.wingtips[wi]);
+          glow(bx, by, 1.6, wi === 0 ? '255,90,90' : '120,255,140', 0.8 * hlOn);
+        }
+    }
+    // headlights (glacis pair) + front light bar — gated by forward-facing visibility
+    const bloom = 1 + Math.max(0, 0.72 - SUN.day) * 0.9; // halos swell at true night
+    const lampLock =
+      buggy.morphS > 0.08
+        ? 0 // ship axis up: the ground-form lamp rigs are folded away
+        : buggy.morph < 0.08
+          ? 1
+          : buggy.morph > 0.92
+            ? 1
+            : 0; // lights off mid-transformation
+    const hF = hlOn * faceVis([0.95, 0, 0.32]) * lampLock;
+    if (hF > 0.02) {
+      for (const m of isWalker
+        ? [
+            [2.2, -1.1, 20.5],
+            [2.2, 1.1, 20.5],
+          ]
+        : [
+            [11.8, -1.85, 3.25],
+            [11.8, 1.85, 3.25],
+          ]) {
+        const [lx, ly] = lampPos(m);
+        glow(lx, ly, 5.5 * bloom, '255,236,190', 0.85 * hF);
+        glow(lx, ly, 1.8, '255,253,242', 1.0 * hF);
+      }
+      for (const m of isWalker
+        ? [
+            [3.9, -1.75, 15.5],
+            [3.9, 1.75, 15.5],
+          ]
+        : [
+            [8, -1.7, 4.5],
+            [8, 0, 4.5],
+            [8, 1.7, 4.5],
+          ]) {
+        const [lx, ly] = lampPos(m);
+        glow(lx, ly, 3, '255,240,200', 0.4 * hF);
+        glow(lx, ly, 1.2, '255,252,236', 0.65 * hF);
+      }
+    }
+    // tail / brake lights (rear corners) — dim running glow + bright on braking
+    const bk = (0.16 + 0.84 * buggy.brake) * faceVis([-0.95, 0, 0.32]) * lampLock;
+    if (bk > 0.02 && buggy.morph < 0.08) {
+      const rr = 4 + 2.4 * buggy.brake;
+      for (const m of [
+        [-13.2, -1.85, 3.2],
+        [-13.2, 1.85, 3.2],
+      ]) {
+        const [lx, ly] = lampPos(m);
+        glow(lx, ly, rr * bloom, '255,54,34', 0.9 * bk);
+        glow(lx, ly, 1.7, '255,175,150', 0.95 * bk);
+      }
+    }
+    gctx.restore();
+  }
+  // night vignette: gently darken the edges as the sun goes down (proto 4632-4645)
+  const nightVig = Math.max(0, 0.72 - SUN.day);
+  if (nightVig > 0.01) {
+    const vg = gctx.createRadialGradient(BW / 2, BH * 0.5, BH * 0.22, BW / 2, BH * 0.5, BH * 0.92);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(2,3,8,${(nightVig * 0.6).toFixed(3)})`);
+    gctx.fillStyle = vg;
+    gctx.fillRect(0, 0, BW, BH);
+  }
   // enemies in front of the player draw over the body (depth) (proto 4649)
   if (arena) drawCombatEnemies(false);
   // ── HEAVY BOLT slugs in flight: a white-hot core in an amber shell with a fading tail, stretched
