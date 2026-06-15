@@ -6,72 +6,50 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#000000" />
-    <title>Project Pace</title>
-    <!-- DEACTIVATED (2026-06-12, Mac's call): the old runtime boot
-         (src/main.js -> startRuntime 'stargaze' -- the starfarer pixel-art
-         NPC/ship pick) no longer launches from the entry point. The SURFACE
-         VIEW and the MORPH EDITOR are the new starting points. All starfarer
-         code + harnesses remain in the repo, just unbooted. -->
+    <meta name="theme-color" content="#03040b" />
+    <title>Stargrim</title>
+    <!-- The live entry now boots the unified raw-canvas RUNTIME directly (map /
+         flight / surface / schematic / cockpit) via the shared startRuntime —
+         the same entry prototypes/shell.html uses. It opens on the COCKPIT HUB
+         (startRuntime's default scene): the cockpit bar + visor, with ORBIT →
+         the in-system orbital view and LAND → the body's surface.
+
+         The old dev landing page (SURFACE VIEW / MORPH EDITOR / SYSTEM links)
+         is retired from the root; those prototypes are still reachable directly
+         at prototypes/surface-view.html, prototypes/morpher-editor.html, and
+         prototypes/vessel.html. The Phaser title shim (src/main.js) is unused. -->
     <style>
-      html,
-      body {
+      * {
         margin: 0;
         padding: 0;
-        background: #06080c;
-        height: 100%;
+        box-sizing: border-box;
+      }
+      html,
+      body {
         width: 100%;
-        font-family: 'Courier New', monospace;
+        height: 100%;
+        overflow: hidden;
+        background: #03040b;
+        touch-action: none;
+        overscroll-behavior: none;
         -webkit-user-select: none;
         user-select: none;
       }
-      #landing {
-        height: 100dvh;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 18px;
-      }
-      h1 {
-        color: #cdd6e2;
-        letter-spacing: 0.22em;
-        font-size: 20px;
-        font-weight: 700;
-        margin: 0 0 14px;
-      }
-      a.go {
+      #stage {
         display: block;
-        width: min(78vw, 340px);
-        text-align: center;
-        padding: 16px 0;
-        background: #18222f;
-        color: #aee9f4;
-        border: 1px solid #2c3a4f;
-        border-radius: 9px;
-        text-decoration: none;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        font-size: 15px;
-      }
-      a.go:active {
-        background: #243246;
-        border-color: #6fb7c6;
-      }
-      .sub {
-        color: #56637a;
-        font-size: 11px;
-        letter-spacing: 0.1em;
+        image-rendering: pixelated;
+        touch-action: none;
       }
     </style>
   </head>
   <body>
-    <div id="landing">
-      <h1>PROJECT PACE</h1>
-      <a class="go" href="./prototypes/surface-view.html">SURFACE VIEW &#9654;</a>
-      <a class="go" href="./prototypes/morpher-editor.html">MORPH EDITOR &#9881;</a>
-      <a class="go" href="./prototypes/vessel.html">SYSTEM &#9737;</a>
-      <div class="sub">the surface is the starting point</div>
-    </div>
+    <canvas id="stage"></canvas>
+    <script type="module">
+      // Boot the unified runtime on the live entry. Default scene = the cockpit
+      // hub (startRuntime), the player's front door: ORBIT → orbital view, LAND
+      // → the surface. Single source of truth with prototypes/shell.html.
+      import { startRuntime } from './src/game/startRuntime.js';
+      startRuntime(document.getElementById('stage'));
+    </script>
   </body>
 </html>
