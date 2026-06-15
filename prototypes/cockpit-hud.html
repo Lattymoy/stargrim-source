@@ -199,7 +199,15 @@
       const popup = { progress: 0, open: false, scale: 'system' };
       // Schematic panel: a top-anchored console that DESCENDS from the top edge.
       const schem = { progress: 0, open: false };
-      const schemCfg = { topInset: 0, botGap: 10, headerScale: 2, zoom: 1.6, pad: 8 };
+      const schemCfg = {
+        topInset: 0,
+        botGap: 10,
+        headerScale: 2,
+        zoom: 1.6,
+        pad: 8,
+        holoW: 1.0,
+        holoH: 1.0,
+      };
       const schemBundle = getSchematicBundle(1);
       const SCALES = {
         system: { name: 'KEPLER-442b', distance: '2.4 AU' },
@@ -360,21 +368,31 @@
         ctx.lineTo(hxR, divY);
         ctx.stroke();
 
-        // content: the system schematic fit into the content rect
-        if (schemBundle && cvW > 20 && cvH > 20) {
+        // content: the system schematic in a sized "holo field" centred in the
+        // content rect (holoW/holoH are fractions of that rect).
+        const holoW = Math.round(cvW * schemCfg.holoW);
+        const holoH = Math.round(cvH * schemCfg.holoH);
+        const holoX = Math.round(cvX0 + (cvW - holoW) / 2);
+        const holoY = Math.round(cvY0 + (cvH - holoH) / 2);
+        if (schemBundle && holoW > 20 && holoH > 20) {
           ctx.save();
           ctx.beginPath();
-          ctx.rect(cvX0, cvY0, cvW, cvH);
+          ctx.rect(holoX, holoY, holoW, holoH);
           ctx.clip();
-          ctx.translate(cvX0, cvY0);
-          const view = fitView(schemBundle.layout.bounds, cvW, cvH, {
+          ctx.translate(holoX, holoY);
+          const view = fitView(schemBundle.layout.bounds, holoW, holoH, {
             zoom: schemCfg.zoom,
             align: 'left',
             pad: schemCfg.pad,
             panPxX: 0,
           });
-          drawSchematic(ctx, schemBundle, view, cvW, cvH, { selectedId: null });
+          drawSchematic(ctx, schemBundle, view, holoW, holoH, { selectedId: null });
           ctx.restore();
+          // faint frame so the holo field reads as a defined area
+          ctx.globalAlpha = eased;
+          ctx.strokeStyle = P.edgeDim;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(holoX + 0.5, holoY + 0.5, holoW - 1, holoH - 1);
         }
         ctx.restore(); // content clip/translate/alpha
 
@@ -571,6 +589,8 @@
         { k: 'headerScale', min: 1, max: 3, step: 1, fixed: 0 },
         { k: 'zoom', min: 0.8, max: 3, step: 0.1, fixed: 1 },
         { k: 'pad', min: 0, max: 40, step: 1, fixed: 0 },
+        { k: 'holoW', min: 0.3, max: 1, step: 0.02, fixed: 2 },
+        { k: 'holoH', min: 0.3, max: 1, step: 0.02, fixed: 2 },
       ];
       function buildSchemSliders() {
         const host = document.getElementById('schemSliders');
