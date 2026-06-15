@@ -41,6 +41,7 @@ export default defineConfig({
         vesselEditor: resolve(__dirname, 'prototypes/vessel-editor.html'),
         npcEditor: resolve(__dirname, 'prototypes/npc-editor.html'),
         shipPanel: resolve(__dirname, 'prototypes/ship-panel.html'),
+        cargoPanel: resolve(__dirname, 'prototypes/cargo-panel.html'),
         vessel: resolve(__dirname, 'prototypes/vessel.html'),
         // Add prototypes here as they get authored, e.g.:
         // walkCyclePrototype: resolve(__dirname, 'walk-cycle-prototype.html'),

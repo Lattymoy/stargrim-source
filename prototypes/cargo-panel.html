@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05060c" />
+    <title>Stargrim — Cargo Panel</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #05060c;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+      }
+      #hint {
+        position: fixed;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        font:
+          11px/1.4 ui-monospace,
+          monospace;
+        color: #5f6b88;
+        letter-spacing: 0.08em;
+        z-index: 5;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="cv"></canvas>
+    <div id="hint">drag up / down to scroll · tap to open / close</div>
+    <script type="module">
+      import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
+      import { renderCargoPanel } from './cargo-panel.js';
+      import { createGrid, addItem, footprint } from '../src/inventory/grid.js';
+      import { ITEMS } from '../src/inventory/items.js';
+
+      // A near-full cargo hold: gear up top, then materials/ammo packed in so the
+      // grid overflows the viewport and the vertical scroll is exercised. addItem
+      // auto-fits each onto the spatial grid.
+      const grid = createGrid(8, 24);
+      const GEAR = [
+        ['rifle', 1],
+        ['machete', 1],
+        ['scout_suit', 1],
+        ['rucksack', 1],
+        ['satchel', 1],
+        ['medkit', 1],
+      ];
+      for (const [id, n] of GEAR) {
+        const it = ITEMS[id];
+        if (it) addItem(grid, it, n);
+      }
+      const POOL = [
+        ['ammo_heavy', 60],
+        ['scrap', 20],
+        ['alloy', 10],
+        ['power_cell', 5],
+        ['bandage', 5],
+        ['stim', 5],
+        ['ammo_light', 60],
+        ['data_chip', 1],
+      ];
+      const cellsUsed = () => {
+        let u = 0;
+        grid.placements.forEach((p) => {
+          const f = footprint(p.item, p.rot);
+          u += f.w * f.h;
+        });
+        return u;
+      };
+      let gi = 0;
+      while (cellsUsed() < 176 && gi < 800) {
+        const [id, n] = POOL[gi % POOL.length];
+        gi++;
+        const it = ITEMS[id];
+        if (it) addItem(grid, it, n);
+      }
+
+      const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
+      const state = { active: 'CARGO', context: 'other' };
+      const panel = { progress: 0, open: true, view: { y: 0 } };
+
+      const cv = document.getElementById('cv');
+      let stars = null;
+
+      function backdrop(ctx, W, H) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#080a12');
+        g.addColorStop(1, '#04050a');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        if (!stars) {
+          stars = [];
+          for (let i = 0; i < 70; i++)
+            stars.push({ x: Math.random(), y: Math.random(), a: 0.2 + Math.random() * 0.5 });
+        }
+        for (const s of stars) {
+          ctx.fillStyle = 'rgba(200,210,235,' + s.a.toFixed(2) + ')';
+          ctx.fillRect(Math.round(s.x * W), Math.round(s.y * H), 1, 1);
+        }
+      }
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const target = panel.open ? 1 : 0;
+        const sp = dt / 0.32;
+        if (panel.progress < target) panel.progress = Math.min(target, panel.progress + sp);
+        else if (panel.progress > target) panel.progress = Math.max(target, panel.progress - sp);
+
+        const W = cv.clientWidth,
+          H = cv.clientHeight;
+        const dpr = window.devicePixelRatio || 1;
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        const ctx = cv.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        const mode = W < 560 ? 'mobile' : 'desktop';
+
+        backdrop(ctx, W, H);
+        renderCargoPanel(ctx, W, H, cfg[mode], grid, {
+          progress: panel.progress,
+          title: 'CARGO',
+          view: panel.view,
+        });
+        renderCockpitHud(ctx, W, H, cfg[mode], state);
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // drag up/down to scroll the grid; a tap (no drag) toggles open/close
+      let drag = null;
+      cv.addEventListener('pointerdown', (e) => {
+        drag = { y: e.clientY, vy: panel.view.y, moved: false };
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dy = e.clientY - drag.y;
+        if (Math.abs(dy) > 4) drag.moved = true;
+        if (panel.open) panel.view.y = drag.vy - dy;
+      });
+      window.addEventListener('pointerup', () => {
+        if (drag && !drag.moved) panel.open = !panel.open;
+        drag = null;
+      });
+      cv.addEventListener(
+        'wheel',
+        (e) => {
+          if (panel.open) {
+            panel.view.y += e.deltaY;
+            e.preventDefault();
+          }
+        },
+        { passive: false },
+      );
+    </script>
+  </body>
+</html>
