@@ -46,14 +46,14 @@ export class SurfaceScene extends Scene {
     this._t = 0; // scene clock (seconds) — terrain/morph animation hangs off this next
     // floating joystick: drag anywhere on the canvas to drive (ported from the prototype)
     this._joy = { x: 0, y: 0 };
-    this._touchId = null;
+    this._touchId = null; // the ONE pointer bound to the joystick (first finger down)
     this._jx0 = 0;
     this._jy0 = 0;
-    // morph gesture: the active pointer's flick is checked on release (swipe DOWN = morph).
-    // pointerUp carries no coords, so we track the last-seen position to measure the flick.
-    this._swipeStart = null; // { x, y, t }
-    this._lastX = 0;
-    this._lastY = 0;
+    // every active pointer, keyed by id → { x0, y0, t0, x, y }, for per-finger
+    // flick detection: a SECOND finger can flick-to-morph while the first drives
+    // (the prototype's `swipes` multi-touch model). Single-touch tracking lost
+    // this — you couldn't swipe-to-transform while moving.
+    this._swipes = new Map();
   }
 
   // Rebuild the landed body from game.location (the spine address). Pure + deterministic:
@@ -81,6 +81,7 @@ export class SurfaceScene extends Scene {
     this._game = game;
     this._t = 0;
     this._touchId = null;
+    this._swipes.clear();
     this._joy.x = 0;
     this._joy.y = 0;
     this._resolved = this._resolveBody(game);
@@ -94,7 +95,7 @@ export class SurfaceScene extends Scene {
   exit() {
     this._teardownControls();
     this._touchId = null;
-    this._swipeStart = null;
+    this._swipes.clear();
     this._joy.x = 0;
     this._joy.y = 0;
   }
@@ -108,19 +109,23 @@ export class SurfaceScene extends Scene {
   // ── floating joystick: first finger/cursor owns the stick; drag vector (radius 46 client
   //    px, magnitude-clamped, deadzone 0.12) -> joy in [-1,1]. Verbatim from the prototype. ──
   pointerDown(id, x, y) {
-    if (this._touchId !== null) return;
-    this._touchId = id;
-    this._jx0 = x;
-    this._jy0 = y;
-    this._swipeStart = { x, y, t: Date.now() }; // track for a morph flick on release
-    this._lastX = x;
-    this._lastY = y;
+    // record EVERY pointer for flick detection; bind the joystick only to the
+    // first finger down (others stay free to flick-to-morph while it drives).
+    this._swipes.set(id, { x0: x, y0: y, t0: Date.now(), x, y });
+    if (this._touchId === null) {
+      this._touchId = id;
+      this._jx0 = x;
+      this._jy0 = y;
+    }
   }
 
   pointerMove(id, x, y) {
-    if (id !== this._touchId) return;
-    this._lastX = x;
-    this._lastY = y;
+    const sw = this._swipes.get(id);
+    if (sw) {
+      sw.x = x;
+      sw.y = y;
+    }
+    if (id !== this._touchId) return; // only the bound finger drives the joystick
     const r = 46;
     let nx = (x - this._jx0) / r,
       ny = (y - this._jy0) / r;
@@ -141,22 +146,33 @@ export class SurfaceScene extends Scene {
   }
 
   pointerUp(id) {
-    if (id !== this._touchId) return;
-    // morph gesture (proto flickCheck): a quick flick on release morphs — < 300ms, > 55px and
-    // dominantly vertical. Down toggles the ground forms; up (the ship) lands with slice 2 and
-    // is filtered inside morphInput.
-    const sw = this._swipeStart;
+    // flick-check the RELEASED pointer (proto flickCheck): a quick flick morphs —
+    // < 300ms, > 55px, dominantly vertical. Down toggles the ground forms; up
+    // (the ship) is filtered inside morphInput. Each finger is checked on its own
+    // release, so a second-finger swipe morphs even while the first drives.
+    const sw = this._swipes.get(id);
     if (sw) {
-      const dtl = Date.now() - sw.t;
-      const dy = this._lastY - sw.y;
-      const dx = this._lastX - sw.x;
+      const dtl = Date.now() - sw.t0;
+      const dy = sw.y - sw.y0;
+      const dx = sw.x - sw.x0;
       if (dtl < 300 && Math.abs(dy) > 55 && Math.abs(dy) > 1.8 * Math.abs(dx))
         morphInput(dy < 0 ? 'up' : 'down');
+      this._swipes.delete(id);
     }
-    this._swipeStart = null;
-    this._touchId = null;
-    this._joy.x = 0;
-    this._joy.y = 0;
+    if (id === this._touchId) {
+      // the driving finger lifted: drop the joystick. If another finger is still
+      // down, hand driving to it so motion continues without a stutter.
+      this._touchId = null;
+      this._joy.x = 0;
+      this._joy.y = 0;
+      const next = this._swipes.keys().next();
+      if (!next.done) {
+        const ns = this._swipes.get(next.value);
+        this._touchId = next.value;
+        this._jx0 = ns.x; // re-anchor to the takeover finger so the stick doesn't jolt
+        this._jy0 = ns.y;
+      }
+    }
   }
 
   render(ctx, W, H, game) {

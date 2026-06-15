@@ -2263,10 +2263,12 @@ function renderMorph() {
     gctx.save();
     gctx.globalCompositeOperation = 'lighter';
     // ascent thrust tapers with vz; a RETRO-BURN re-fires to brake hard landings; a swing fires
-    // them too (the aerial cut + the launched slam ride their own boosters, not a jump)
+    // them too (the aerial cut + the launched slam ride their own boosters, not a jump). The
+    // landing-assist (physics) also fires the retro while easing a descent near the ground, so
+    // the plume shows whenever the boosters are cushioning a landing (buggy + bot).
     const boost = buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
-    const retroR =
-      buggy.air && buggy.vz < -11 && liftPx < 16 * T_HS ? Math.min(1, (-buggy.vz - 8) / 16) : 0;
+    const nearGround = liftPx < 22 * T_HS; // within the landing-assist height window
+    const retroR = buggy.air && buggy.vz < -6 && nearGround ? Math.min(1, (-buggy.vz - 4) / 16) : 0;
     const atkFire = playerAtk ? Math.min(1.4, pSnap.atkBoost) : 0;
     const fire = Math.max(boost, retroR * 0.95, atkFire);
     const plume = (bx, by, len, w, a) => {
@@ -3089,6 +3091,24 @@ function updateMorph(dt, joy) {
   if (lavaContact) buggy.lavaSink = Math.min(buggy.lavaSink + 28 * dt, 18);
   else buggy.lavaSink = Math.max(buggy.lavaSink - 40 * dt, 0);
   if (buggy.air) {
+    // ── landing-assist booster (buggy + bot): descending near the ground, fire a
+    //    retro-burn that eases the fall so touchdown is cushioned, not a slam. The
+    //    closer + faster the descent, the harder the counter-thrust (it scales with
+    //    both proximity and downward speed, capped). Feeds boostHeat so the visual
+    //    plume + afterglow fire. Form-agnostic — works for the fold and the walker. ──
+    const HALT_H = 22; // start braking within this height of the ground (world u)
+    const ground = gz;
+    const above = buggy.z - ground;
+    if (!shipLock && buggy.vz < -6 && above < HALT_H && above > 0) {
+      // proximity 0..1 (1 right at the ground) × how much we're overspeeding a soft
+      // touchdown — pushes vz up toward a gentle landing speed rather than a slam.
+      const prox = 1 - above / HALT_H;
+      const SOFT_VZ = -7; // the descent speed we ease toward (a feather landing)
+      const need = Math.max(0, -buggy.vz + SOFT_VZ); // how much downward speed to shed
+      const brake = need * prox * Math.min(1, dt * 9); // eased upward correction
+      buggy.vz += brake + GRAV * dt * prox; // also cancel gravity as we near the deck
+      buggy.boostHeat = 1; // fire the retro plume + afterglow
+    }
     buggy.vz -= GRAV * dt;
     buggy.z += buggy.vz * dt;
     if (buggy.z <= gz) {
