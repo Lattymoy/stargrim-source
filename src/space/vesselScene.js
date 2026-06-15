@@ -805,6 +805,8 @@ export class VesselScene extends Scene {
       #vessel-controls{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));top:0;z-index:6;pointer-events:none;}
       #vessel-status{position:absolute;top:max(16px,env(safe-area-inset-top));left:0;right:0;text-align:center;font:600 13px monospace;letter-spacing:1px;color:#bfe0ff;text-shadow:0 1px 3px #000;}
       #vessel-warp{position:absolute;right:16px;bottom:max(20px,env(safe-area-inset-bottom));font:700 14px monospace;letter-spacing:1px;padding:12px 24px;min-height:46px;border-radius:8px;pointer-events:auto;background:#3a1d63ee;color:#e9dfff;border:1px solid #6e4aa5;}
+      #vessel-land{position:absolute;right:140px;bottom:max(20px,env(safe-area-inset-bottom));font:700 14px monospace;letter-spacing:1px;padding:12px 24px;min-height:46px;border-radius:8px;pointer-events:auto;background:#15402aee;color:#dfffe9;border:1px solid #4aa56e;}
+      #vessel-land:active{background:#1d5638ee;}
       #vessel-warp:active{background:#4a2580ee;}
       #vessel-debug{position:absolute;left:10px;top:max(40px,calc(env(safe-area-inset-top) + 28px));width:200px;background:#0c1018e0;border:1px solid #2a3550;border-radius:8px;padding:9px 10px;pointer-events:auto;font:600 11px monospace;color:#cfe0ff;}
       #vessel-debug .row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:5px 0;}
