@@ -438,9 +438,12 @@ function rgba(c, a) {
 export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   const { layout, sprites } = bundle;
   const selectedId = opts.selectedId || null;
+  // backdrop on by default; false => transparent (skip void/vignette/scanlines) so
+  // the schematic can render over another surface.
+  const backdrop = opts.backdrop !== false;
   ctx.imageSmoothingEnabled = false;
 
-  drawBackdrop(ctx, W, H, bundle.sys.seed);
+  if (backdrop) drawBackdrop(ctx, W, H, bundle.sys.seed);
 
   // ── habitable-band wash (behind the spine) ──
   const yTop = view.toY(layout.bounds.minY);
@@ -537,7 +540,7 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   }
 
   // ── holographic scanline overlay (Piece 8), last ──
-  drawScanlines(ctx, W, H);
+  if (backdrop) drawScanlines(ctx, W, H);
 }
 
 /** Find any body (star/planet/moon/station) by id. */

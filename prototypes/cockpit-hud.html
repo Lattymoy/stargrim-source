@@ -189,7 +189,7 @@
         LAYOUT,
         PALETTE,
       } from './cockpit-hud.js';
-      import { smooth, clamp01, bracket } from './console-panel.js';
+      import { smooth, clamp01 } from './console-panel.js';
       import { drawText, GLYPH_H } from '../src/ui/pixelText.js';
       import { getSchematicBundle, drawSchematic, fitView } from '../src/space/map/schematicRender.js';
 
@@ -317,15 +317,8 @@
         const cvH = cvY1 - cvY0;
 
         ctx.save();
-        // body material fill (square top connects up to the visor; rounded bottom)
-        roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
-        const pgrad = ctx.createLinearGradient(0, topY, 0, panelBot);
-        pgrad.addColorStop(0, P.panelTop);
-        pgrad.addColorStop(1, P.panelBot);
-        ctx.fillStyle = pgrad;
-        ctx.fill();
-
-        // clip + slide content down with the panel + fade in
+        // clip + slide content down with the panel + fade in. No material fill —
+        // the panel interior shows the scene/void behind the schematic.
         ctx.save();
         roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
         ctx.clip();
@@ -349,7 +342,10 @@
             pad: schemCfg.pad,
             panPxX: 0,
           });
-          drawSchematic(ctx, schemBundle, view, holoW, holoH, { selectedId: null });
+          drawSchematic(ctx, schemBundle, view, holoW, holoH, {
+            selectedId: null,
+            backdrop: false,
+          });
           ctx.restore();
           // faint frame so the holo field reads as a defined area
           ctx.globalAlpha = eased;
@@ -360,8 +356,8 @@
         ctx.restore(); // content clip/translate/alpha
 
         // frame: side rails (continuing the visor's bracket arms straight down) +
-        // a lit bottom edge + bottom corner brackets. NO top edge — the visor is
-        // the top of this box, so the rails just hand off from its brackets.
+        // a lit bottom edge. NO top edge — the visor is the top of this box, so the
+        // rails just hand off from its brackets.
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         const botEdge = () => {
@@ -399,10 +395,6 @@
         ctx.lineTo(x0 + w - 0.5, panelBot - rad);
         ctx.stroke();
 
-        // bottom corner brackets (mirror of the visor's top brackets)
-        const bl = Math.max(10, Math.round(vcap * 0.7));
-        bracket(ctx, x0 + rad - 2, panelBot - rad + 2, bl, 1, -1, P.accentBright, aw);
-        bracket(ctx, x0 + w - rad + 2, panelBot - rad + 2, bl, -1, -1, P.accentBright, aw);
         ctx.globalAlpha = 1;
         ctx.restore();
       }
