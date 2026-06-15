@@ -714,7 +714,18 @@ function roverGroundH(wx, wy) {
 // ── offscreen terrain buffers (lazy; browser-only) ──
 let BW = 0,
   BH = 0;
-const RS = 2;
+// Adaptive terrain render-scale (1/RS-res voxel pass, upscaled). Ported from the
+// prototype: pinned at RS_BASE on capable hardware (the tuned look), steps coarser
+// only under SUSTAINED load and returns toward baseline once there's clear
+// headroom. The wide dead band + cooldown keep capable devices at RS_BASE so the
+// look is unchanged there; only a struggling device coarsens.
+const RS_BASE = 2,
+  RS_MAX = 5;
+let RS = RS_BASE;
+let dtEMA = 16.7, // smoothed wall-clock frame interval (ms) → detects dropped frames
+  renderEMA = 10, // smoothed render() cost (ms, not vsync-capped) → detects headroom
+  qCooldown = 120; // frames before the quality controller may act (let the EMAs settle)
+let _lastRenderTime = 0; // wall-clock of the previous renderSurface call (for the dt EMA)
 let terBuf = null,
   terCtx = null,
   depthBuf = null,
@@ -1140,12 +1151,37 @@ function renderTerrain() {
 function renderSurface(ctx, w, h, opts) {
   if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
   nowT = (opts && opts.time) || 0;
+
+  // adaptive render-scale controller (ported from the prototype's loop tail):
+  // smooth the wall-clock frame interval + the render cost, then coarsen/refine RS.
+  const _t0 = window.performance ? window.performance.now() : Date.now();
+  if (_lastRenderTime) {
+    const frameMs = Math.min(50, _t0 - _lastRenderTime);
+    dtEMA += (frameMs - dtEMA) * 0.1;
+  }
+  _lastRenderTime = _t0;
+
   computeSun();
   renderTerrain();
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
   gctx = ctx;
   renderMorph();
+
+  // measure render cost (EMA), then step RS under the prototype's thresholds.
+  const _renderMs = (window.performance ? window.performance.now() : Date.now()) - _t0;
+  renderEMA += (_renderMs - renderEMA) * 0.1;
+  if (qCooldown > 0) {
+    qCooldown--;
+  } else if (dtEMA > 24 && RS < RS_MAX) {
+    RS++; // sustained <~42fps → coarsen
+    sizeBuffers(BW, BH);
+    qCooldown = 90;
+  } else if (RS > RS_BASE && renderEMA < 7) {
+    RS--; // clear headroom → refine toward baseline
+    sizeBuffers(BW, BH);
+    qCooldown = 90;
+  }
 }
 
 // ════════════════════════ MORPH layer: the landed rover ════════════════════════
@@ -4305,6 +4341,14 @@ export function createSurface(biome, variant) {
     surf = surfaceProfile(feature, variant);
   }
   resetMorphState(); // seed the rover at the landing point (boot state) for this surface
+  // reset the adaptive render-scale controller for a fresh landing: baseline RS,
+  // settled EMAs, fresh cooldown so the EMAs settle before it may act.
+  RS = RS_BASE;
+  dtEMA = 16.7;
+  renderEMA = 10;
+  qCooldown = 120;
+  _lastRenderTime = 0;
+  if (terBuf && BW && BH) sizeBuffers(BW, BH);
   return {
     biome,
     variant,
