@@ -116,6 +116,7 @@ function hashStr(s) {
 export class VesselScene extends Scene {
   constructor() {
     super('flight'); // mounts under the legacy key — see header
+    this.hud = true; // the persistent cockpit HUD rides this scene
     this._sys = null;
     this._transit = null;
     this._elapsed = 0; // system clock (s) driving orbits
@@ -798,6 +799,14 @@ export class VesselScene extends Scene {
   // ── DOM controls: WARP (leave the system → galaxy map, the gate's old role)
   // + a status label (orbiting <body> / → <body>). LAND is deferred this arc. ──
   _buildControls() {
+    // The persistent cockpit HUD now provides the in-game UI — the visor (status),
+    // LAND (contextual), and MAP/WARP (the bar). The old DOM status/buttons +
+    // layout tuner sliders are retained as DEV-ONLY tools, behind ?dev.
+    const dev = typeof window !== 'undefined' && window.location.search.includes('dev');
+    if (!dev) {
+      this._controls = null;
+      return;
+    }
     const wrap = document.createElement('div');
     wrap.id = 'vessel-controls';
     const style = document.createElement('style');
@@ -969,6 +978,45 @@ export class VesselScene extends Scene {
 
     document.body.appendChild(wrap);
     this._controls = wrap;
+  }
+
+  // ── persistent cockpit HUD hooks: the runtime draws the bar + visor + the
+  // contextual LAND action on top of this scene (src/ui/cockpitHudController) ──
+  _systemName() {
+    return 'SYSTEM ' + (this._seed >>> 0).toString(16).toUpperCase();
+  }
+
+  hudState() {
+    const tr = this._transit;
+    const nameOf = (id) => {
+      const o = (this._objs || []).find((b) => b.id === id);
+      return o ? (o.name || o.type).toUpperCase() : '';
+    };
+    let sub = '';
+    if (tr && tr.mode === 'orbit') sub = nameOf(tr.bodyId);
+    else if (tr) sub = '→ ' + nameOf(tr.toId);
+    const landable = this._landableBodyId() != null;
+    return {
+      level: 'system',
+      name: this._systemName(),
+      sub,
+      primary: landable ? { id: 'land', label: 'LAND', enabled: true } : null,
+    };
+  }
+
+  hudAction(id) {
+    if (id === 'land') {
+      const bodyId = this._landableBodyId();
+      if (bodyId == null) return;
+      this.requestTransition({
+        to: 'surface',
+        location: { ...(this._location || {}), bodyId },
+        effect: 'fade',
+      });
+    } else if (id === 'bay:map') {
+      this.requestTransition({ to: 'map', location: this._location || undefined, effect: 'warp' });
+    }
+    // bay:cargo / bay:ship / bay:log / bay:menu — inert until the panels land
   }
 
   // The body the ship can LAND on right now: only when parked in orbit (not

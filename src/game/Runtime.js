@@ -24,6 +24,7 @@
 
 import { isScene } from './Scene.js';
 import { setLocation } from './gameState.js';
+import { CockpitHud } from '../ui/cockpitHudController.js';
 
 export const RUNTIME_TUNING = {
   VIRTUAL_H: 568, // fixed virtual height (matches flight/combat); width tracks aspect
@@ -48,6 +49,12 @@ export class Runtime {
     this._running = false;
     this._last = 0;
     this._raf = 0;
+
+    // the persistent cockpit HUD overlay, drawn on top of any scene that opts
+    // in (scene.hud === true); _hudPointers tracks pointers the HUD claimed so
+    // their move/up route to the HUD, not the scene.
+    this._hud = new CockpitHud();
+    this._hudPointers = new Set();
 
     // transition state
     this._fade = null; // { from: canvas, t, dur } during a fade
@@ -212,6 +219,9 @@ export class Runtime {
 
     active.render(this.ctx, this.W, this.H, this.game);
 
+    // the persistent cockpit HUD rides on top of any scene that opts in
+    if (active && active.hud) this._hud.render(this.ctx, this.W, this.H, active);
+
     // fade overlay (outgoing frame dissolving out over the new scene)
     if (this._fade) {
       this._fade.t += dt;
@@ -240,16 +250,35 @@ export class Runtime {
       } catch (err) {
         void err;
       }
+      ensureDpr();
+      // the persistent HUD gets first refusal; if it claims the press, the scene
+      // does not see this pointer until it is released
+      if (
+        this.active &&
+        this.active.hud &&
+        this._hud.pointerDown(this.active, e.clientX * this._dpr(), e.clientY * this._dpr())
+      ) {
+        this._hudPointers.add(e.pointerId);
+        return;
+      }
       if (this.active && this.active.pointerDown) {
-        ensureDpr();
         this.active.pointerDown(e.pointerId, e.clientX, e.clientY);
       }
     });
     c.addEventListener('pointermove', (e) => {
+      if (this._hudPointers.has(e.pointerId)) {
+        this._hud.pointerMove(this.active, e.clientX * this._dpr(), e.clientY * this._dpr());
+        return;
+      }
       if (this.active && this.active.pointerMove)
         this.active.pointerMove(e.pointerId, e.clientX, e.clientY);
     });
     const up = (e) => {
+      if (this._hudPointers.has(e.pointerId)) {
+        this._hudPointers.delete(e.pointerId);
+        this._hud.pointerUp(this.active);
+        return;
+      }
       if (this.active && this.active.pointerUp) this.active.pointerUp(e.pointerId);
     };
     c.addEventListener('pointerup', up);
