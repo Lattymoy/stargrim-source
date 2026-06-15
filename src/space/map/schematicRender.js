@@ -11,7 +11,7 @@
 // docs/bible/02-Roadmap/System Schematic Arc.md (Pieces 3-6).
 //
 // Colors live in THEME (tunable). Elite's GRAMMAR — dark void, thin lit lines,
-// restrained state-color — in OUR cobalt/void palette, with our bodies as jewels.
+// restrained state-color — in OUR amber console palette, with our bodies as jewels.
 // ─────────────────────────────────────────────────────────────
 
 import { generateSystem } from '../systemGenerator.js';
@@ -28,50 +28,52 @@ import { classifyOrbit } from '../ecosystem.js';
 import { drawText, measureText, CELL_H } from '../../ui/pixelText.js';
 
 export const THEME = {
-  void: '#04060d',
+  void: '#070509',
   star1: [255, 232, 196],
   star2: [200, 214, 255],
   star3: [228, 232, 245],
-  spine: 'rgba(140,180,230,0.55)',
-  spineCore: 'rgba(210,230,255,0.95)',
-  spineGlow: [150, 190, 240], // soft bloom colour around the lit line
+  spine: 'rgba(247,179,77,0.5)',
+  spineCore: 'rgba(255,213,132,0.95)',
+  spineGlow: [255, 200, 120], // soft bloom colour around the lit line
   // holographic finish (Piece 8) — all STATIC (no per-frame animation, so the
   // prototype's rAF loop still idles at rest; mobile-efficient by design)
-  vignette: 'rgba(2,4,9,0.55)', // darkens the void edges (projection containment)
-  scanline: 'rgba(120,150,200,0.035)', // faint every-other-row hologram texture
-  // habitable-band wash (kind -> rgb), painted at low alpha behind the spine
+  vignette: 'rgba(6,3,0,0.55)', // darkens the void edges (projection containment)
+  scanline: 'rgba(247,179,77,0.030)', // faint every-other-row hologram texture
+  // habitable-band wash (kind -> rgb): amber-monochrome with a subtle hot->cold
+  // brightness gradient (read the actual zone from the label/info panel), painted
+  // at low alpha behind the spine.
   band: {
-    scorched: [196, 84, 52],
-    habitable: [78, 196, 120],
-    frozen: [110, 156, 220],
-    hostile: [170, 96, 220],
+    scorched: [255, 188, 96],
+    habitable: [247, 179, 77],
+    frozen: [206, 168, 116],
+    hostile: [188, 138, 76],
   },
   bandAlpha: 0.1,
   bandEdgeAlpha: 0.22, // a brighter sliver at each zone boundary
-  belt: [156, 142, 120], // asteroid-field specks (rocky tan-grey)
-  // labels (Piece 4): mixed-case names brightest, uppercase type tinted by
-  // accent, distance dimmest — ED grammar, restrained.
-  labelName: 'rgba(224,234,250,0.96)',
-  labelDist: 'rgba(120,150,186,0.82)',
-  labelStar: 'rgba(242,212,150,0.92)',
+  belt: [176, 150, 110], // asteroid-field specks (warm rocky tan)
+  // labels (Piece 4): mixed-case names brightest, uppercase type amber, distance
+  // dimmest — ED grammar, restrained, in the amber console palette.
+  labelName: '#fff4dc',
+  labelDist: 'rgba(190,138,72,0.82)',
+  labelStar: 'rgba(255,213,132,0.95)',
   typeAccent: {
-    scorched: 'rgba(255,150,92,0.92)',
-    temperate: 'rgba(120,212,150,0.92)',
-    ice: 'rgba(152,202,236,0.92)',
-    barren: 'rgba(182,184,196,0.9)',
-    gas_giant: 'rgba(226,190,132,0.92)',
+    scorched: 'rgba(247,179,77,0.92)',
+    temperate: 'rgba(247,179,77,0.92)',
+    ice: 'rgba(247,179,77,0.92)',
+    barren: 'rgba(247,179,77,0.92)',
+    gas_giant: 'rgba(247,179,77,0.92)',
   },
-  labelTypeDefault: 'rgba(160,190,215,0.88)',
-  labelMoon: 'rgba(150,166,196,0.78)',
-  labelStation: 'rgba(150,224,184,0.9)', // stations read teal/green (docking, safe harbour)
+  labelTypeDefault: 'rgba(247,179,77,0.88)',
+  labelMoon: 'rgba(196,148,82,0.78)',
+  labelStation: 'rgba(255,206,128,0.9)',
   // selection focus ring + info panel
-  focus: 'rgba(224,234,250,0.9)',
-  panelBg: 'rgba(8,12,22,0.92)',
-  panelBorder: 'rgba(60,84,128,0.85)',
-  panelAccent: 'rgba(140,180,230,0.9)',
-  panelKey: 'rgba(120,150,186,0.85)',
-  panelVal: 'rgba(224,234,250,0.96)',
-  panelNote: 'rgba(132,156,190,0.8)',
+  focus: 'rgba(255,213,132,0.92)',
+  panelBg: 'rgba(18,12,6,0.94)',
+  panelBorder: 'rgba(170,116,52,0.85)',
+  panelAccent: 'rgba(247,179,77,0.92)',
+  panelKey: 'rgba(190,138,72,0.85)',
+  panelVal: '#fff4dc',
+  panelNote: 'rgba(190,138,72,0.8)',
 };
 
 // per-seed cache: { layout, sprites: Map(key -> {canvas, N}) }

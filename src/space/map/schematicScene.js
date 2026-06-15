@@ -74,7 +74,7 @@ export class SchematicScene extends Scene {
       st.textContent = `
         #schematic-controls{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));z-index:6;display:flex;justify-content:flex-start;padding:0 16px;pointer-events:none;}
         #schematic-controls button{font:600 14px monospace;letter-spacing:1px;padding:11px 22px;min-height:46px;border-radius:8px;pointer-events:auto;}
-        #schematic-back{background:#232834ee;color:#cfe3ff;border:1px solid #3a4255;}`;
+        #schematic-back{background:#1c1409ee;color:#ffd584;border:1px solid #aa7434;}`;
       document.head.appendChild(st);
     }
     const wrap = document.createElement('div');
