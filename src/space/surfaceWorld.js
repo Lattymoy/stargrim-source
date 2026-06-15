@@ -592,6 +592,11 @@ const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, ag
 const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, range, age, life, heavy }
 const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty, bx, by, g, age }
 const impactFlashes = []; // hot pops where a round lands (world-space): { x, y, z, age, life }
+const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y, color, age, life, peakH }
+// spawn a glowing-tip beacon at a world point — signals a combat event (an incoming telegraph attack)
+function spawnEventMarker(x, y, color, life = 0.75, peakH = 30) {
+  eventMarkers.push({ x, y, color, age: 0, life, peakH });
+}
 let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
 let muzzleFlashT = 0; // muzzle-flash hang after a shot (real time)
 let muzzleScreen = null; // the bore's SCREEN point this frame (flash / shell-eject / charge-orb anchor)
@@ -2336,6 +2341,54 @@ function renderMorph() {
       if (jetTrail.length > 110) jetTrail.shift();
     }
   }
+  // ── TELEGRAPH BEACONS: a tapered beam springs up from the ground with a pulsing glowing tip —
+  //    signals a combat event at a location (an incoming telegraph attack). Rises in, holds, fades.
+  //    (proto 4743-4785) ──
+  if (arena || eventMarkers.length) {
+    for (let i = eventMarkers.length - 1; i >= 0; i--) {
+      const mk = eventMarkers[i];
+      mk.age += dtReal;
+      if (mk.age >= mk.life) {
+        eventMarkers.splice(i, 1);
+        continue;
+      }
+      const t = mk.age / mk.life;
+      const riseK = Math.min(1, mk.age / 0.16); // springs up
+      const fade = t > 0.78 ? (1 - t) / 0.22 : 1; // fades the last beat
+      const h = mk.peakH * riseK * (1 + 0.04 * Math.sin(nowT / 90)); // a slight bob
+      const bx = projX(mk.x),
+        by = projY(mk.y, elevAt(mk.x, mk.y));
+      const tipX = bx,
+        tipY = by - h * T_HS * ZV;
+      gctx.save();
+      // the stem: a tapered beam, transparent at the ground → colour at the tip
+      const grad = gctx.createLinearGradient(bx, by, tipX, tipY);
+      grad.addColorStop(0, 'rgba(' + mk.color + ',0)');
+      grad.addColorStop(1, 'rgba(' + mk.color + ',' + (0.85 * fade).toFixed(2) + ')');
+      gctx.strokeStyle = grad;
+      gctx.lineWidth = 2.5;
+      gctx.beginPath();
+      gctx.moveTo(bx, by);
+      gctx.lineTo(tipX, tipY);
+      gctx.stroke();
+      // the GLOWING TIP: a pulsing radial orb + a white-hot core
+      const pulse = 0.7 + 0.3 * Math.sin(nowT / 70);
+      const r = (5 + 2.5 * pulse) * Math.min(1, riseK * 1.4);
+      const og = gctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, r * 2.4);
+      og.addColorStop(0, 'rgba(' + mk.color + ',' + (0.95 * fade * pulse).toFixed(2) + ')');
+      og.addColorStop(0.45, 'rgba(' + mk.color + ',' + (0.45 * fade).toFixed(2) + ')');
+      og.addColorStop(1, 'rgba(' + mk.color + ',0)');
+      gctx.fillStyle = og;
+      gctx.beginPath();
+      gctx.arc(tipX, tipY, r * 2.4, 0, 6.283);
+      gctx.fill();
+      gctx.fillStyle = 'rgba(255,255,255,' + (0.9 * fade * pulse).toFixed(2) + ')';
+      gctx.beginPath();
+      gctx.arc(tipX, tipY, 1.7, 0, 6.283);
+      gctx.fill();
+      gctx.restore();
+    }
+  }
   // ── combat sparks (screen-space, over the bodies) + floating DAMAGE NUMBERS (world-space, rising
   //    + fading). Both ride dtReal so they animate through the hitstop freeze. (proto 4787-4858) ──
   if (arena || sparks.length || floaters.length || slashes.length) {
@@ -3019,6 +3072,15 @@ function updateMorph(dt, joy) {
           launched: 0, // > 0 while flying from a hit (pinball state)
           hitCd: 0,
         });
+        // wave-spawn beacon over each enemy: red = telegraph attacker (the heavy hits to watch),
+        // amber = slime hopper
+        spawnEventMarker(
+          ex,
+          ey,
+          tele ? '255,70,60' : '255,150,50',
+          tele ? 0.9 : 0.8,
+          tele ? 34 : 26,
+        );
       }
     }
   }
@@ -3202,6 +3264,7 @@ function updateMorph(dt, joy) {
           e.teleX = buggy.x;
           e.teleY = buggy.y;
           e.hitCd = 1.7;
+          spawnEventMarker(e.x, e.y, '255,70,60', 0.68, 32); // INCOMING: danger beacon
         } else {
           mvx = (-dy / d) * 16; // strafe while on cooldown
           mvy = (dx / d) * 16;
@@ -3227,6 +3290,8 @@ function updateMorph(dt, joy) {
             e.vy = (dy / d) * sp;
             e.vz = 40;
             e.hopCd = 0.55 + Math.random() * 0.4;
+            // a hopper leaping IN from threat range gets a quick beacon
+            if (d > 14 && d < 52) spawnEventMarker(e.x, e.y, '255,150,50', 0.5, 20);
           }
         }
         if (d < ENEMY_R + 7 && e.hitCd <= 0 && smashFlash <= 0) {
@@ -3940,6 +4005,7 @@ function resetMorphState() {
   impactFlashes.length = 0;
   muzzleFlashT = 0;
   muzzleScreen = null;
+  eventMarkers.length = 0;
   hbMuzzleW = null;
   comboActive = false;
   comboT = 0;
