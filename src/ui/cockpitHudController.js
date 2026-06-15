@@ -68,7 +68,7 @@ export class CockpitHud {
     }
     renderCockpitHud(ctx, W, H, cfg, {
       active: st.active || '',
-      context: st.level === 'system' ? 'other' : st.level,
+      context: st.context || 'other',
       t: this._t,
     });
   }

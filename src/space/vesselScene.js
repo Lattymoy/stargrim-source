@@ -988,24 +988,52 @@ export class VesselScene extends Scene {
       const o = (this._objs || []).find((b) => b.id === id);
       return o ? (o.name || o.type).toUpperCase() : '';
     };
-    // visor = the occupied SYSTEM (its central star's designation). No faction
-    // data exists in-game, so sub is null — the renderer then shows just the
-    // icon + name, exactly as the prototype does at galaxy/universe scale. The
-    // destination popup shows the body being navigated to while in transit.
-    const systemName = this._sys && this._sys.center ? nameOf(this._sys.center.id) : '';
+    const starId = this._sys && this._sys.center ? this._sys.center.id : null;
+    // visor = the occupied SYSTEM (central-star designation); no faction data
+    // in-game, so sub is null (icon + name only, as the prototype's galaxy scale).
+    const systemName = starId ? nameOf(starId) : '';
+    // center medallion = the contextual action (CENTER_BY_CONTEXT): orbiting the
+    // star → WARP, orbiting a landable body → LAND, otherwise → MENU.
+    let context = 'other';
+    if (tr && tr.mode === 'orbit') {
+      if (tr.bodyId === starId) context = 'orbit_star';
+      else if (this._landableBodyId() != null) context = 'orbit_planet';
+    }
+    // destination popup shows the body being navigated to while in transit
     const dest =
       tr && tr.mode === 'transit'
         ? { open: true, name: nameOf(tr.toId), distance: '' }
         : { open: false };
-    return { level: 'system', name: systemName, sub: null, active: '', dest };
+    return { level: 'system', context, name: systemName, sub: null, active: '', dest };
   }
 
   hudAction(id) {
-    // MAP bay → warp out to the galaxy map. CARGO/SHIP/LOG/MENU stay inert until
-    // the panels land. (Tapping a body in the view navigates + orbits it.)
-    if (id === 'bay:map') {
+    const tr = this._transit;
+    const starId = this._sys && this._sys.center ? this._sys.center.id : null;
+    if (id === 'bay:menu') {
+      // the center medallion's contextual action (mirrors CENTER_BY_CONTEXT)
+      if (tr && tr.mode === 'orbit' && tr.bodyId === starId) {
+        // WARP — jump out to the galaxy map
+        this.requestTransition({
+          to: 'map',
+          location: this._location || undefined,
+          effect: 'warp',
+        });
+      } else {
+        // LAND — descend to the orbited body's surface
+        const bodyId = this._landableBodyId();
+        if (bodyId != null) {
+          this.requestTransition({
+            to: 'surface',
+            location: { ...(this._location || {}), bodyId },
+            effect: 'fade',
+          });
+        }
+      }
+    } else if (id === 'bay:map') {
       this.requestTransition({ to: 'map', location: this._location || undefined, effect: 'warp' });
     }
+    // bay:cargo / bay:ship / bay:log — inert until the panels land
   }
 
   // The body the ship can LAND on right now: only when parked in orbit (not
