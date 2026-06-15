@@ -282,22 +282,37 @@ function drawPortraitSlot(ctx, ix, iy, iw, ih, entry) {
   ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
 
   const cx = ix + iw / 2;
-  const sil = placed ? 0.6 : 0.3;
-  const headR = ih * 0.19;
-  const headY = iy + ih * 0.4;
-  ctx.fillStyle = amberB(sil);
-  ctx.beginPath();
-  ctx.arc(cx, headY, headR, 0, Math.PI * 2);
-  ctx.fill();
-  const shY = headY + headR * 1.05;
-  const shW = iw * 0.66;
-  ctx.beginPath();
-  ctx.moveTo(cx - shW * 0.24, shY);
-  ctx.lineTo(cx + shW * 0.24, shY);
-  ctx.lineTo(cx + shW * 0.5, iy + ih - 1);
-  ctx.lineTo(cx - shW * 0.5, iy + ih - 1);
-  ctx.closePath();
-  ctx.fill();
+  if (entry.portrait) {
+    // real portrait: drawn at the slot's muted key (dim idle, brighter when placed)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ix, iy, iw, ih);
+    ctx.clip();
+    ctx.globalAlpha = placed ? 0.9 : 0.6;
+    const pimg = entry.portrait;
+    const pscale = Math.max(iw / pimg.width, ih / pimg.height); // cover, keep aspect ratio
+    const pdw = pimg.width * pscale,
+      pdh = pimg.height * pscale;
+    ctx.drawImage(pimg, ix + (iw - pdw) / 2, iy + (ih - pdh) * 0.3, pdw, pdh); // bias to keep the head
+    ctx.restore();
+  } else {
+    const sil = placed ? 0.6 : 0.3;
+    const headR = ih * 0.19;
+    const headY = iy + ih * 0.4;
+    ctx.fillStyle = amberB(sil);
+    ctx.beginPath();
+    ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+    const shY = headY + headR * 1.05;
+    const shW = iw * 0.66;
+    ctx.beginPath();
+    ctx.moveTo(cx - shW * 0.24, shY);
+    ctx.lineTo(cx + shW * 0.24, shY);
+    ctx.lineTo(cx + shW * 0.5, iy + ih - 1);
+    ctx.lineTo(cx - shW * 0.5, iy + ih - 1);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   const label = placed ? entry.moduleName || '' : entry.callsign || '';
   if (label) {

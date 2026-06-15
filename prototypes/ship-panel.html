@@ -145,6 +145,27 @@
       let carryLift = null; // {x,y,sway,strug,t} — held figure's lift/sway state
       let dropMod = -1; // module the carried crew will be sent to
 
+      // amber crew portraits: drop baked PNGs into ./portrait-amber/ (see
+      // test-harness/bake-amber-portrait.py) and they fill the strip in order;
+      // any slot without one falls back to the placeholder silhouette.
+      const portraitUrls = Object.entries(
+        import.meta.glob('./portrait-amber/*.png', {
+          eager: true,
+          query: '?url',
+          import: 'default',
+        }),
+      )
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, u]) => u);
+      const portraitImgs = [];
+      portraitUrls.forEach((u, i) => {
+        const im = new Image();
+        im.onload = () => {
+          portraitImgs[i] = im;
+        };
+        im.src = u;
+      });
+
       // persistent opts so renderShipPanel hands the layout back for hit-testing
       const panelOpts = {
         progress: 0,
@@ -219,10 +240,11 @@
         panelOpts.carryLift = carryLift;
         panelOpts.dropMod = dropMod;
         // the portraits ARE the NPCs — reflect each one's live placement state
-        panelOpts.portraits = crew.map((k) => ({
+        panelOpts.portraits = crew.map((k, i) => ({
           callsign: k.callsign,
           placed: !k.stored,
           moduleName: k.stored ? null : MODULES[SHIP[k.home].type].name,
+          portrait: portraitImgs[i],
         }));
         renderShipPanel(ctx, W, H, cfg[mode], SHIP, panelOpts);
         renderCockpitHud(ctx, W, H, cfg[mode], state);
