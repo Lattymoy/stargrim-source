@@ -184,6 +184,22 @@ against the rendered prototype caught it, because the divergence was architectur
 parity pass must render BOTH and compare pixels. The in-arena combat FX and the
 deep update/AI logic have been token-diffed but not yet pixel-compared this way.
 
+**Follow-up — the combat layer IS now pixel-compared too (see Dashboard).** Drove a
+sealed arena in both the prototype (its built-in `?probe=1` hooks) and this port (a
+temporary matching `__probe`, since removed), at matched resolution (mine rendered
+through the prototype's `PS=3`→3× pipeline so the scale + chunkiness line up), and
+compared **seal / melee (greatsword) / coup / heavy-bolt** — every element, FX, and
+behaviour matches (attack-reach ring, 6-enemy layout, arena wall, HP/`X LEFT`/SMASH
+HUD, telegraph + spawn beacons, escalating damage numbers, foot plumes, the coup
+white-flash + radial corpse launch, the cannon firing-lane + muzzle flash + slug
+hits). The combat FX render to `gctx`, so they were never exposed to the booster's
+`ctx`-flattening class. **The one remaining difference is the resolution model** —
+the runtime's `VIRTUAL_H 568` virtual buffer (CSS-upscaled) vs the prototype's
+`PS=3` + post-blit HUD, so the in-game surface is finer + less-zoomed with a chunkier
+HUD — a settled, cross-cutting runtime decision (the device-pixel variant was already
+reverted), NOT a combat bug. The deep update/AI logic remains token-diffed (not
+separately pixel-traced).
+
 ---
 
 ## Deferred / cut
