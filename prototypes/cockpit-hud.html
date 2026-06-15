@@ -165,6 +165,11 @@
         <div class="tabs" id="popToggle"></div>
       </div>
       <div class="panel">
+        <h2>Schematic panel (descends from top)</h2>
+        <div class="tabs" id="schemToggle"></div>
+        <div id="schemSliders"></div>
+      </div>
+      <div class="panel">
         <h2>Geometry — <span id="modeName">desktop</span></h2>
         <div id="sliders"></div>
       </div>
@@ -184,11 +189,18 @@
         LAYOUT,
         PALETTE,
       } from './cockpit-hud.js';
+      import { smooth, clamp01, bracket } from './console-panel.js';
+      import { drawText, GLYPH_H } from '../src/ui/pixelText.js';
+      import { getSchematicBundle, drawSchematic, fitView } from '../src/space/map/schematicRender.js';
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       let mode = 'desktop';
       const state = { active: 'MAP', context: 'other', t: 0 };
       const popup = { progress: 0, open: false, scale: 'system' };
+      // Schematic panel: a top-anchored console that DESCENDS from the top edge.
+      const schem = { progress: 0, open: false };
+      const schemCfg = { topInset: 0, botGap: 10, headerScale: 2, zoom: 1.6, pad: 8 };
+      const schemBundle = getSchematicBundle(1);
       const SCALES = {
         system: { name: 'KEPLER-442b', distance: '2.4 AU' },
         galaxy: { name: 'SIRIUS', distance: '8.6 ly' },
@@ -250,6 +262,169 @@
         ctx.stroke();
       }
 
+      // Rounded-BOTTOM rect (the descending/leading edge is the bottom).
+      function roundBottomRect(ctx, x, y, w, h, r) {
+        r = Math.min(r, w / 2, h);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+        ctx.lineTo(x + r, y + h);
+        ctx.arcTo(x, y + h, x, y + h - r, r);
+        ctx.closePath();
+      }
+
+      // The schematic as a console panel anchored at the TOP that descends to just
+      // above the bar — same amber shell as the bottom panels, mirrored vertically.
+      function drawSchematicPanel(ctx, W, H, cf, prog) {
+        if (prog <= 0.001) return;
+        const P = PALETTE;
+        const eased = smooth(clamp01(prog));
+        const glow = cf.glow != null ? cf.glow : 1;
+        const aw = Math.max(1, cf.accentW || 1.5);
+        const ls = cf.labelScale || 1;
+        const rad = 9;
+        const barEdge = Math.round(H - cf.barH);
+        const x0 = Math.round(W * 0.03);
+        const w = W - x0 * 2;
+        const topY = Math.round(schemCfg.topInset);
+        const botFull = barEdge - Math.round(schemCfg.botGap);
+        const panelBot = Math.round(topY + (botFull - topY) * eased); // leading edge eases down
+
+        const titleScale = schemCfg.headerScale;
+        const cap = GLYPH_H * titleScale;
+        const topPad = Math.max(10, Math.round(cap * 0.7));
+        const divGap = Math.max(8, Math.round(cap * 0.5));
+        const headerH = topPad + cap + divGap;
+        const padX = Math.round(w * 0.05);
+        const cvX0 = x0 + padX;
+        const cvW = w - padX * 2;
+        const cvY0 = topY + headerH + 10;
+        const cvY1 = botFull - 10;
+        const cvH = cvY1 - cvY0;
+
+        ctx.save();
+        // warm material fill
+        roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
+        const pgrad = ctx.createLinearGradient(0, topY, 0, panelBot);
+        pgrad.addColorStop(0, P.panelTop);
+        pgrad.addColorStop(1, P.panelBot);
+        ctx.fillStyle = pgrad;
+        ctx.fill();
+
+        // clip + slide content down with the panel + fade in
+        ctx.save();
+        roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
+        ctx.clip();
+        ctx.translate(0, panelBot - botFull); // closed: shifted up (hidden); open: 0
+        ctx.globalAlpha = eased;
+
+        // header: system name + right label + lit divider
+        const hx = x0 + Math.round(w * 0.045);
+        const hxR = x0 + w - Math.round(w * 0.045);
+        const hy = topY + topPad;
+        const title =
+          schemBundle && schemBundle.sys && schemBundle.sys.name
+            ? String(schemBundle.sys.name).toUpperCase()
+            : 'SYSTEM';
+        drawText(ctx, title, hx, hy, {
+          scale: titleScale,
+          color: P.labelActive,
+          align: 'left',
+          baseline: 'top',
+          tracking: 2,
+        });
+        drawText(ctx, 'SYSTEM', hxR, hy + Math.round(cap * 0.18), {
+          scale: ls,
+          color: P.accent,
+          align: 'right',
+          baseline: 'top',
+          tracking: 2,
+        });
+        const divY = hy + cap + divGap;
+        if (glow > 0) {
+          ctx.strokeStyle = P.accent;
+          ctx.globalAlpha = eased * 0.32 * glow;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(hx, divY);
+          ctx.lineTo(hxR, divY);
+          ctx.stroke();
+          ctx.globalAlpha = eased;
+        }
+        ctx.strokeStyle = P.edgeDim;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hx, divY);
+        ctx.lineTo(hxR, divY);
+        ctx.stroke();
+
+        // content: the system schematic fit into the content rect
+        if (schemBundle && cvW > 20 && cvH > 20) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cvX0, cvY0, cvW, cvH);
+          ctx.clip();
+          ctx.translate(cvX0, cvY0);
+          const view = fitView(schemBundle.layout.bounds, cvW, cvH, {
+            zoom: schemCfg.zoom,
+            align: 'left',
+            pad: schemCfg.pad,
+            panPxX: 0,
+          });
+          drawSchematic(ctx, schemBundle, view, cvW, cvH, { selectedId: null });
+          ctx.restore();
+        }
+        ctx.restore(); // content clip/translate/alpha
+
+        // lit BOTTOM (leading) edge + corner brackets
+        const edgePath = () => {
+          ctx.beginPath();
+          ctx.moveTo(x0, panelBot - rad);
+          ctx.arcTo(x0, panelBot, x0 + rad, panelBot, rad);
+          ctx.lineTo(x0 + w - rad, panelBot);
+          ctx.arcTo(x0 + w, panelBot, x0 + w, panelBot - rad, rad);
+        };
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        if (glow > 0) {
+          ctx.strokeStyle = P.accent;
+          ctx.globalAlpha = eased * 0.14 * glow;
+          ctx.lineWidth = 7;
+          edgePath();
+          ctx.stroke();
+          ctx.globalAlpha = eased * 0.24 * glow;
+          ctx.lineWidth = 3;
+          edgePath();
+          ctx.stroke();
+        }
+        ctx.globalAlpha = eased;
+        ctx.strokeStyle = P.edge;
+        ctx.lineWidth = aw;
+        edgePath();
+        ctx.stroke();
+
+        // side rails (leading edge -> top)
+        const rail = ctx.createLinearGradient(0, panelBot, 0, topY);
+        rail.addColorStop(0, P.edgeDim);
+        rail.addColorStop(1, 'rgba(170,116,52,0)');
+        ctx.strokeStyle = rail;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x0 + 0.5, panelBot - rad);
+        ctx.lineTo(x0 + 0.5, topY);
+        ctx.moveTo(x0 + w - 0.5, panelBot - rad);
+        ctx.lineTo(x0 + w - 0.5, topY);
+        ctx.stroke();
+
+        const bl = Math.max(10, Math.round(cap * 0.7));
+        bracket(ctx, x0 + rad - 2, panelBot - rad + 2, bl, 1, -1, P.accentBright, aw);
+        bracket(ctx, x0 + w - rad + 2, panelBot - rad + 2, bl, -1, -1, P.accentBright, aw);
+        ctx.globalAlpha = 1;
+        ctx.restore();
+      }
+
       function applyMode() {
         const cv = document.getElementById('cv');
         if (mode === 'desktop') {
@@ -285,6 +460,7 @@
           name: sc.name,
           distance: sc.distance,
         });
+        drawSchematicPanel(ctx, W, H, cfg[mode], schem.progress);
         renderCockpitHud(ctx, W, H, cfg[mode], state);
       }
 
@@ -376,6 +552,53 @@
         });
       }
 
+      function buildSchemToggle() {
+        const host = document.getElementById('schemToggle');
+        host.innerHTML = '';
+        const b = document.createElement('button');
+        b.textContent = schem.open ? 'Retract' : 'Descend';
+        if (schem.open) b.className = 'on';
+        b.onclick = () => {
+          schem.open = !schem.open;
+          buildSchemToggle();
+        };
+        host.appendChild(b);
+      }
+
+      const SCHEM_SLIDERS = [
+        { k: 'topInset', min: 0, max: 80, step: 1, fixed: 0 },
+        { k: 'botGap', min: 0, max: 80, step: 1, fixed: 0 },
+        { k: 'headerScale', min: 1, max: 3, step: 1, fixed: 0 },
+        { k: 'zoom', min: 0.8, max: 3, step: 0.1, fixed: 1 },
+        { k: 'pad', min: 0, max: 40, step: 1, fixed: 0 },
+      ];
+      function buildSchemSliders() {
+        const host = document.getElementById('schemSliders');
+        host.innerHTML = '';
+        SCHEM_SLIDERS.forEach((sp) => {
+          const row = document.createElement('div');
+          row.className = 'row';
+          const lab = document.createElement('label');
+          lab.textContent = sp.k;
+          const inp = document.createElement('input');
+          inp.type = 'range';
+          inp.min = sp.min;
+          inp.max = sp.max;
+          inp.step = sp.step;
+          inp.value = schemCfg[sp.k];
+          const val = document.createElement('span');
+          val.className = 'val';
+          val.textContent = (+schemCfg[sp.k]).toFixed(sp.fixed);
+          inp.oninput = () => {
+            schemCfg[sp.k] = +inp.value;
+            val.textContent = (+inp.value).toFixed(sp.fixed);
+            render();
+          };
+          row.append(lab, inp, val);
+          host.appendChild(row);
+        });
+      }
+
       function buildSliders() {
         const host = document.getElementById('sliders');
         host.innerHTML = '';
@@ -427,6 +650,8 @@
       buildContext();
       buildPopupToggle();
       buildScale();
+      buildSchemToggle();
+      buildSchemSliders();
       buildSliders();
       applyMode();
       let _last = performance.now();
@@ -439,6 +664,12 @@
           popup.progress += (tgt - popup.progress) * (1 - Math.exp(-dt / 0.07));
         } else {
           popup.progress = tgt;
+        }
+        const stgt = schem.open ? 1 : 0;
+        if (Math.abs(schem.progress - stgt) > 0.0008) {
+          schem.progress += (stgt - schem.progress) * (1 - Math.exp(-dt / 0.07));
+        } else {
+          schem.progress = stgt;
         }
         render();
         requestAnimationFrame(loop);
