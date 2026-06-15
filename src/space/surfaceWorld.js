@@ -574,6 +574,7 @@ let camKickX = 0, // directional strike punch ALONG the cut (springs back); ride
 const SEED = 1; // zone-placement seed (surfaceWorld's terrain is deterministic; fixed for now)
 const ZONE_CELL = 320; // world units per zone cell (proto 484)
 const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fight sealed at a time
+const zoneWalkCache = new Map(); // zone key -> fightable-terrain verdict; terrain is static within a surface, cleared on surface change
 const enemies = []; // the live wave { x,y,vx,vy,z,vz,heading,walkPh,hp,hitT,dead,deadT,kind,... }
 const ENEMY_HP = 60; // proto 488
 let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
@@ -1670,6 +1671,68 @@ function renderMorph() {
     }
   }
   gctx.globalAlpha = 1;
+  // ── ENCOUNTER-ZONE LANDMARKS: every undiscovered (idle) zone shows a holo ground ring at its
+  //    arena bounds + a tall pulsing beacon at its centre -- ALWAYS rendered, every form, so you can
+  //    SPOT fights from the air and fly/drive to them. Sealed/cleared zones drop theirs (the live
+  //    fight has the energy wall; a cleared site goes dark). (proto 3707-3768) ──
+  {
+    const zNear = zonesNear(cam.x, cam.y, ZONE_CELL, SEED, null, 3);
+    for (const z of zNear) {
+      if (zoneRt.stateOf(z.key) !== 'idle') continue;
+      // a zone the seal would reject (water / cliff centre) never fights, so it never advertises.
+      // Terrain is static: cache the verdict per zone key (matches the seal's own walkable filter).
+      let wOk = zoneWalkCache.get(z.key);
+      if (wOk === undefined) {
+        const zc = elevAt(z.x, z.y);
+        const gx = elevAt(z.x + 6, z.y) - elevAt(z.x - 6, z.y);
+        const gy = elevAt(z.x, z.y + 6) - elevAt(z.x, z.y - 6);
+        wOk = !(tempAmt > 0 && zc < WATER_LVL + 2) && Math.hypot(gx, gy) < 10;
+        zoneWalkCache.set(z.key, wOk);
+      }
+      if (!wOk) continue;
+      const zx = projX(z.x),
+        zy = projY(z.y, elevAt(z.x, z.y));
+      const rx = z.radius * ZV,
+        ry = z.radius * ZV * T_CT;
+      if (zx < -rx - 40 || zx > BW + rx + 40 || zy < -ry - 60 || zy > BH + ry + 60) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(nowT / 600 + (z.key % 7));
+      gctx.save();
+      // the holo bounds ring: a quiet cyan ellipse breathing at the arena's true radius
+      gctx.globalAlpha = 0.3 + 0.18 * pulse;
+      gctx.strokeStyle = '#7de8f3';
+      gctx.lineWidth = 1.5;
+      gctx.beginPath();
+      gctx.ellipse(zx, zy, rx, ry, 0, 0, 6.283);
+      gctx.stroke();
+      // the BEACON: a tall tapered column + glowing tip at the centre, sized in world units so it
+      // reads as a landmark from ship altitude
+      const h = 84 * T_HS * ZV * (1 + 0.05 * pulse);
+      const tipY = zy - h;
+      const grad = gctx.createLinearGradient(zx, zy, zx, tipY);
+      grad.addColorStop(0, 'rgba(125,232,243,0)');
+      grad.addColorStop(1, 'rgba(125,232,243,' + (0.75 + 0.25 * pulse).toFixed(2) + ')');
+      gctx.strokeStyle = grad;
+      gctx.lineWidth = 2;
+      gctx.beginPath();
+      gctx.moveTo(zx, zy);
+      gctx.lineTo(zx, tipY);
+      gctx.stroke();
+      const r = 5.5 + 2.5 * pulse;
+      const og = gctx.createRadialGradient(zx, tipY, 0, zx, tipY, r * 2.6);
+      og.addColorStop(0, 'rgba(125,232,243,' + (0.85 + 0.15 * pulse).toFixed(2) + ')');
+      og.addColorStop(0.5, 'rgba(125,232,243,0.3)');
+      og.addColorStop(1, 'rgba(125,232,243,0)');
+      gctx.fillStyle = og;
+      gctx.beginPath();
+      gctx.arc(zx, tipY, r * 2.6, 0, 6.283);
+      gctx.fill();
+      gctx.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * pulse).toFixed(2) + ')';
+      gctx.beginPath();
+      gctx.arc(zx, tipY, 1.6, 0, 6.283);
+      gctx.fill();
+      gctx.restore();
+    }
+  }
   const sgx = projX(buggy.x);
   const relY = buggy.y - cam.y;
   // ── morph render: render priority MIRRORS the editor — ship axis > bot axis > rover. Each
@@ -4355,6 +4418,7 @@ function resetMorphState() {
   ringR = 0;
   ringArc = 0.35;
   zoneRt.states.clear();
+  zoneWalkCache.clear(); // terrain (hence fightable verdict) changes with the surface
   zoneRt.active = null;
   hitstopT = 0;
   combatCamW = 0;
