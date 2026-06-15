@@ -1279,5 +1279,71 @@ const isRGB = (c) =>
   );
 }
 
+// ── 32. GENERATED-SPEC COMPOSITION (slice-2 lock): the editor's exact runtime
+// pipeline composes against the renderer for GENERATED specs across every tier,
+// producing well-formed faces — the static rover bake (buildProcBuggy →
+// emitDetails → applyShape) and the per-form live dress (emitLivery →
+// emitDetails → applyShape on the bot + ship). §30 proves the STARTER is
+// byte-identical; this proves the VARIED specs the runtime will generate all
+// compose cleanly (no throw, valid faces) before any wiring lands. ──
+{
+  const validFaces = (f) =>
+    Array.isArray(f) &&
+    f.length > 0 &&
+    f.every((x) => Array.isArray(x.p) && x.p.length >= 3 && Array.isArray(x.b) && x.b.length === 3);
+  let ok = true,
+    why = '';
+  for (const tier of TIER_IDS) {
+    for (let i = 0; i < 40 && ok; i++) {
+      const sp = generateMorphSpec((i * 2654435761 + 7) >>> 0, { tier });
+      const C = sp.palette;
+      try {
+        const rf = buildProcBuggy(C, sp);
+        emitDetails(rf, 'buggy', sp);
+        applyShape(rf, sp);
+        if (!validFaces(rf)) {
+          ok = false;
+          why = `buggy bake ${tier} #${i}`;
+        }
+        const bf = buildWalker(
+          C,
+          { m: 1, phase: 0, mov: 0, t: 0 },
+          sp.body.bot.dims,
+          sp.body.bot.topo,
+        );
+        emitLivery(bf, 'bot', sp, C);
+        emitDetails(bf, 'bot', sp);
+        applyShape(bf, sp, [
+          walkerPose.feet,
+          walkerPose.fists,
+          walkerPose.bladeTip,
+          walkerPose.bladeBase,
+        ]);
+        if (ok && !validFaces(bf)) {
+          ok = false;
+          why = `bot dress ${tier} #${i}`;
+        }
+        const sf = buildShip(
+          C,
+          { s: 1, t: 0, gear: 1, thrust: 0 },
+          sp.body.ship.dims,
+          sp.body.ship.topo,
+        );
+        emitLivery(sf, 'ship', sp, C);
+        emitDetails(sf, 'ship', sp);
+        applyShape(sf, sp, [shipPose.nozzles, shipPose.wingtips, shipPose.gear]);
+        if (ok && !validFaces(sf)) {
+          ok = false;
+          why = `ship dress ${tier} #${i}`;
+        }
+      } catch (e) {
+        ok = false;
+        why = `${tier} #${i} threw: ${e.message}`;
+      }
+    }
+  }
+  assert(ok, 'generated specs compose through the full pipeline (all tiers, all forms)', why);
+}
+
 console.log(`\nmorphgen: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
