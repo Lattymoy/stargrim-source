@@ -593,6 +593,8 @@ const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, ran
 const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty, bx, by, g, age }
 const impactFlashes = []; // hot pops where a round lands (world-space): { x, y, z, age, life }
 let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
+let muzzleFlashT = 0; // muzzle-flash hang after a shot (real time)
+let muzzleScreen = null; // the bore's SCREEN point this frame (flash / shell-eject / charge-orb anchor)
 let comboActive = false; // true while a held-position combo is running
 let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
   comboPrevT = 0, // last frame's comboT (to detect strike-instant crossings)
@@ -1656,6 +1658,8 @@ function renderMorph() {
   const pSnap = isWalker
     ? {
         muzzle: [...walkerPose.muzzle],
+        gunRear: [...walkerPose.gunRear],
+        gunGlow: walkerPose.gunGlow || 0,
         bladeTip: [...walkerPose.bladeTip],
         bladeBase: [...walkerPose.bladeBase],
         bladeGlow: walkerPose.bladeGlow,
@@ -1940,25 +1944,6 @@ function renderMorph() {
     bands: 4,
     anchorY: ROVER_ANCHOR,
   });
-  // ── HEAVY BOLT bore mouth in WORLD space: the same pose rotation the sprite uses, so the slug
-  //    spawns exactly where the muzzle sits on screen. Built off the snapshot (pSnap) so an enemy
-  //    build can never steal the anchor. (proto 4431-4444; the muzzle flash / shell eject / lob
-  //    charge are deferred to the FX + mortar sub-slices.) ──
-  if (playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9 && pSnap) {
-    const pose = {
-      heading: buggy.heading,
-      pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
-      roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
-    };
-    const rM = roverRotate(pose, pSnap.muzzle[0], pSnap.muzzle[1], pSnap.muzzle[2]);
-    hbMuzzleW = [
-      buggy.x + rM[0] * ROVER_SCALE,
-      buggy.y + rM[1] * ROVER_SCALE,
-      Math.max(4, rM[2] * ROVER_SCALE),
-    ];
-  } else {
-    hbMuzzleW = null;
-  }
   // ── ATTACK-REACH ring: the indicator tracks the LIVE combo step's reach (not the max, so an
   //    enemy 'inside the ring' won't whiff). The sword draws the full DQ ground ring; the cannon
   //    draws its firing LANE — a wedge down the barrel line (slugs only hit the narrow lane). Bright
@@ -2140,6 +2125,59 @@ function renderMorph() {
       }
       gctx.restore();
     } else if (!hot && bladeTrail.length) bladeTrail.length = 0;
+  }
+  // ── HEAVY BOLT muzzle work: the projected bore anchors the muzzle flash + the lob's charge orb;
+  //    the receiver anchors the shell eject; the bore mouth in WORLD (hbMuzzleW) is the slug / shell
+  //    spawn. Snapshot-projected (pSnap) so an enemy build can't steal the anchor. (proto 4427-4471) ──
+  if (playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9 && pSnap) {
+    const SCl = ROVER_SCALE * ZV,
+      STl = Math.sin(0.92);
+    const pose = {
+      heading: buggy.heading,
+      pitch: buggy.pitchOut * postureK + morphPitch + shipPitch,
+      roll: buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll,
+    };
+    const lampPos = (m) => {
+      const r = roverRotate(pose, m[0], m[1], m[2]);
+      return [sgx + r[0] * SCl, groundSY + (r[1] * T_CT - r[2] * STl) * SCl];
+    };
+    const mz = lampPos(pSnap.muzzle);
+    muzzleScreen = { mz, recv: lampPos(pSnap.gunRear) };
+    const rM = roverRotate(pose, pSnap.muzzle[0], pSnap.muzzle[1], pSnap.muzzle[2]);
+    hbMuzzleW = [
+      buggy.x + rM[0] * ROVER_SCALE,
+      buggy.y + rM[1] * ROVER_SCALE,
+      Math.max(4, rM[2] * ROVER_SCALE),
+    ];
+    // muzzle flash: a hard white core in an amber bloom, hanging through its own short timer
+    if (muzzleFlashT > 0) {
+      const k = Math.min(1, muzzleFlashT / 0.08);
+      const rad = 22 * (ZV / 2.2) * (0.7 + 0.5 * k);
+      const g2 = gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
+      g2.addColorStop(0, 'rgba(255,248,224,' + (0.95 * k).toFixed(2) + ')');
+      g2.addColorStop(0.35, 'rgba(255,186,96,' + (0.7 * k).toFixed(2) + ')');
+      g2.addColorStop(1, 'rgba(255,140,40,0)');
+      gctx.fillStyle = g2;
+      gctx.beginPath();
+      gctx.arc(mz[0], mz[1], rad, 0, 6.283);
+      gctx.fill();
+      muzzleFlashT -= dtReal;
+    }
+    // the lob's charge: an orb swelling at the bore through the raise
+    if (playerGun && playerGun.lob && pSnap.gunGlow > 0.5) {
+      const ck = Math.min(1, (pSnap.gunGlow - 0.5) / 1.0);
+      const rad = 12 * (ZV / 2.2) * (0.4 + ck);
+      const g3 = gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
+      g3.addColorStop(0, 'rgba(255,244,214,' + (0.85 * ck).toFixed(2) + ')');
+      g3.addColorStop(1, 'rgba(255,156,64,0)');
+      gctx.fillStyle = g3;
+      gctx.beginPath();
+      gctx.arc(mz[0], mz[1], rad, 0, 6.283);
+      gctx.fill();
+    }
+  } else {
+    muzzleScreen = null;
+    hbMuzzleW = null;
   }
   // enemies in front of the player draw over the body (depth) (proto 4649)
   if (arena) drawCombatEnemies(false);
@@ -3296,12 +3334,24 @@ function updateMorph(dt, joy) {
         if (w.gun) {
           // ── HEAVY BOLT shot frame (the damage instant IS the muzzle frame). The mortar LOBS a
           //    ballistic shell; the SLUG fires a flat bolt. ──
+          muzzleFlashT = w.lob ? 0.13 : 0.09;
           // recoil: the cannon answers — the camera kicks BACK along the bore, harder on the mortar
           const rk = w.lob ? 4.2 : 2.6;
           camKickX -= Math.cos(combatFace) * rk;
           camKickY -= Math.sin(combatFace) * rk * 0.6 + (w.lob ? 1.2 : 0.5);
           camShakeAmp = Math.min(4, camShakeAmp + (w.lob ? 2.4 : 1.1));
-          // (the muzzle flash + the shell-eject brass are deferred to the combat-FX sub-slice)
+          // shell eject off the receiver (screen-space brass)
+          if (muzzleScreen) {
+            sparks.push({
+              x: muzzleScreen.recv[0],
+              y: muzzleScreen.recv[1],
+              vx: -Math.cos(combatFace) * 50 + (Math.random() - 0.5) * 40,
+              vy: -55 - Math.random() * 45,
+              life: 0.3 + Math.random() * 0.2,
+              c: '255,214,130',
+              sz: 2,
+            });
+          }
           if (w.lob) {
             // THE MORTAR LOBS: a ballistic shell solved to land on the nearest mark in ~0.9s —
             // the blast does the damage work
@@ -3883,6 +3933,8 @@ function resetMorphState() {
   slashes.length = 0;
   bladeTrail.length = 0;
   impactFlashes.length = 0;
+  muzzleFlashT = 0;
+  muzzleScreen = null;
   hbMuzzleW = null;
   comboActive = false;
   comboT = 0;
