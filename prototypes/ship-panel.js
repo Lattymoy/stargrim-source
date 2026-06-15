@@ -181,11 +181,10 @@ function drawHull(ctx, ship, occ, cx, cy, glow, t) {
   ctx.globalAlpha = 1;
 }
 
-// The crew that live in the ship, rendered over the rooms (pans/clips with the
-// schematic). Uses the shared vessel-crew sim — crew objects carry cc/cr/state/
-// pose/phase/heading; the carried one is drawn lifted at the pointer with a
-// drop-target highlight on its destination module.
-function drawCrewLayer(ctx, ship, opts, cx, cy, cs, t) {
+// The crew that live in the ship — rendered the same way as the npc-editor's
+// crew view: every station manned by the real figure, a drop-target highlight on
+// the module a carried crew will be sent to, and the carried one at the pointer.
+function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
   const crew = opts.crew;
   if (!crew || !crew.length) return;
   const inset = cs * 0.16;
@@ -196,76 +195,21 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs, t) {
   // drop-target highlight on the module the carried crew will be sent to
   if (carry >= 0 && dropMod >= 0) {
     const m = ship[dropMod];
-    ctx.strokeStyle = amberB(0.85);
+    ctx.strokeStyle = '#5fcf8a';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(cx(m.col) + 1, cy(m.row) + 1, cs * m.w - 2, cs * m.h - 2);
   }
 
+  // every crew at its station (skip the carried one, drawn at the pointer)
   for (let i = 0; i < crew.length; i++) {
-    if (i === carry) continue; // drawn at the pointer below
+    if (i === carry) continue;
     const k = crew[i];
-    const fx = cx(k.cc),
-      footY = cy(k.cr + 1) - inset;
-
-    // planned route + destination ring while walking
-    if (k.state === 'walk' && k.path) {
-      const start = k.pi < 0 ? 0 : k.pi;
-      ctx.save();
-      ctx.setLineDash([3, 4]);
-      ctx.strokeStyle = amberB(0.5);
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(fx, footY);
-      for (let j = start; j < k.path.length; j++) {
-        const p = k.path[j];
-        ctx.lineTo(cx(p.col + 0.5), cy(p.row + 1) - inset);
-      }
-      ctx.stroke();
-      ctx.restore();
-      const tg = k.path[k.path.length - 1];
-      ctx.strokeStyle = amberB(0.7);
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(cx(tg.col + 0.5), cy(tg.row + 1) - inset, cs * 0.3, cs * 0.12, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // selection ring (crew are interactive — tap to pick up)
-    const f = 0.5 + 0.5 * Math.sin(t * 4 + k.cc);
-    const g = ctx.createRadialGradient(fx, footY, 1, fx, footY, cs * 0.5);
-    g.addColorStop(0, 'rgba(255,213,132,' + (0.18 * f).toFixed(3) + ')');
-    g.addColorStop(1, 'rgba(255,213,132,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(fx, footY, cs * 0.5, cs * 0.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = amberB(0.35 + 0.4 * f);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(fx, footY, cs * 0.28, cs * 0.11, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    drawCrewFigure(ctx, k, fx, footY, cs * 0.088, 3);
+    drawCrewFigure(ctx, k, cx(k.cc), cy(k.cr + 1) - inset, cs * 0.088, 3);
   }
 
-  // carried crew: lifted at the pointer with a floor shadow
+  // carried crew at the pointer
   if (carry >= 0 && carryPt) {
-    const k = crew[carry];
-    const fx = cx(carryPt.col),
-      footY = cy(carryPt.row) - cs * 0.35;
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    ctx.beginPath();
-    ctx.ellipse(
-      fx,
-      cy(Math.round(carryPt.row) + 1) - inset,
-      cs * 0.22,
-      cs * 0.08,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    drawCrewFigure(ctx, k, fx, footY, cs * 0.105, 3);
+    drawCrewFigure(ctx, crew[carry], cx(carryPt.col), cy(carryPt.row), cs * 0.105, 3);
   }
 }
 
@@ -433,7 +377,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   }
 
   // the crew that live in the ship (on top of the rooms, under the edge fades)
-  if (opts.crew) drawCrewLayer(ctx, ship, opts, cx, cy, cs, t);
+  if (opts.crew) drawCrewLayer(ctx, ship, opts, cx, cy, cs);
 
   // edge fades hint that the ship pans beyond the viewport
   const fadeW = Math.round(cvW * 0.08);

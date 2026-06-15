@@ -48,12 +48,12 @@
   </head>
   <body>
     <canvas id="cv"></canvas>
-    <div id="hint">tap the marked crew · drop on a room to send them</div>
+    <div id="hint">drag a crew onto a room to reassign them</div>
     <script type="module">
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderShipPanel } from './ship-panel.js';
       import { moduleAt } from './vessel.js';
-      import { spawnCrew, stepCrew, crewAt, assignCrew } from './vessel-crew.js';
+      import { initCrew, stepCrew, crewAt, assignCrew } from './vessel-crew.js';
 
       // A larger demo managed ship: two full decks + a lift, wider than a phone
       // viewport so panning is exercised.
@@ -79,11 +79,9 @@
       const state = { active: 'SHIP', context: 'other' };
       const panel = { progress: 0, open: true, view: { x: 0, y: 0 } };
 
-      // one crew member, spawned at the upper corridor, ready to be reassigned.
-      // Driven entirely by the shared vessel-crew sim (the same one the npc-editor
-      // uses) — no bespoke pathing/animation here.
-      const ci = SHIP.findIndex((m) => m.type === 'corridor' && m.col === 6);
-      const crew = [spawnCrew(SHIP, ci)];
+      // the full crew — one real figure at every non-structural module, exactly
+      // like the npc-editor's crew view. Driven by the shared vessel-crew sim.
+      const crew = initCrew(SHIP);
       let carry = -1; // index of the carried crew (-1 none)
       let carryPt = null; // pointer position in cell coords while carrying
       let dropMod = -1; // module the carried crew will be sent to
