@@ -2256,7 +2256,9 @@
           // CONSISTENCY: probe along the actual VELOCITY direction (not the eased heading),
           // at three speed-scaled distances -- narrow chasms, off-angle approaches, and fast
           // approaches all trigger reliably; the deepest sample decides.
-          if (walker && speed > 22) {
+          // SUPPRESSED on ICE: the sheet is flat -- its fracture network is cosmetic seams the
+          // walker bridges, not chasms it hops (mirrors the rover's iceAmt===0 launch gate).
+          if (walker && speed > 22 && iceAmt === 0) {
             const ivx = buggy.vx / speed,
               ivy = buggy.vy / speed;
             const look = 8 + speed * 0.1;

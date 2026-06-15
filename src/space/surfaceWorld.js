@@ -3145,8 +3145,10 @@ function updateMorph(dt, joy) {
     buggy.vy += shh * slopeAcc * dt;
     // ── auto-jump: striding toward a DEEP drop fires the booster hop across it (proto 2255-2269).
     //    Probe along the actual velocity (not the eased heading) at three speed-scaled distances —
-    //    narrow chasms, off-angle and fast approaches all trigger; the deepest sample decides. ──
-    if (walker && speed > 22) {
+    //    narrow chasms, off-angle and fast approaches all trigger; the deepest sample decides.
+    //    SUPPRESSED on ICE: the sheet is flat — its fracture network lives in elevAt as cosmetic
+    //    seams the walker bridges, not chasms it hops (mirrors the rover's iceAmt===0 launch gate). ──
+    if (walker && speed > 22 && iceAmt === 0) {
       const ivx = buggy.vx / speed,
         ivy = buggy.vy / speed;
       const look = 8 + speed * 0.1;
