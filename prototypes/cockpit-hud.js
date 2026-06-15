@@ -579,9 +579,11 @@ export function renderDestinationPopup(ctx, W, H, cfg, popup) {
 }
 
 function cornerTick(ctx, x, y, len, sx, sy) {
+  const r = Math.min(len * 0.7, 8);
   ctx.beginPath();
   ctx.moveTo(x, y + sy * len);
-  ctx.lineTo(x, y);
+  ctx.lineTo(x, y + sy * r);
+  ctx.arcTo(x, y, x + sx * r, y, r);
   ctx.lineTo(x + sx * len, y);
   ctx.stroke();
 }
