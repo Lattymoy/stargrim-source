@@ -611,24 +611,28 @@ export function renderVisorHud(ctx, W, H, cfg, loc) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Top frame: rim + rounded corner brackets, with the dropdown's glow treatment
-  // (soft amber bloom behind a slim crisp line).
-  const frame = (lw, color, alpha) => {
+  // Top frame: faint rim + rounded corner brackets, with a soft amber bloom
+  // behind the brackets.
+  const brackets = (lw, color, alpha) => {
     ctx.strokeStyle = color;
     ctx.globalAlpha = alpha;
     ctx.lineWidth = lw;
-    ctx.beginPath();
-    ctx.moveTo(pad + fl, pad);
-    ctx.lineTo(W - pad - fl, pad);
-    ctx.stroke();
     cornerTick(ctx, pad, pad, fl, 1, 1);
     cornerTick(ctx, W - pad, pad, fl, -1, 1);
   };
   if (glow > 0) {
-    frame(7, P.accent, 0.12 * glow);
-    frame(3, P.accent, 0.22 * glow);
+    brackets(7, P.accent, 0.12 * glow);
+    brackets(3, P.accent, 0.22 * glow);
   }
-  frame(aw, P.edge, 1);
+  ctx.strokeStyle = P.edgeDim;
+  ctx.globalAlpha = 0.6;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad + fl, pad);
+  ctx.lineTo(W - pad - fl, pad);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  brackets(aw, P.accent, 1);
   ctx.globalAlpha = 1;
 
   // Compact single-line readout, centered under the rim.

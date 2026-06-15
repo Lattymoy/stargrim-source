@@ -270,16 +270,15 @@
         ctx.stroke();
       }
 
-      // Rounded-BOTTOM rect (the descending/leading edge is the bottom).
-      function roundBottomRect(ctx, x, y, w, h, r) {
-        r = Math.min(r, w / 2, h);
+      // Fully-rounded rect (both top and bottom corners).
+      function rrect(ctx, x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + w, y);
-        ctx.lineTo(x + w, y + h - r);
-        ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-        ctx.lineTo(x + r, y + h);
-        ctx.arcTo(x, y + h, x, y + h - r, r);
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
         ctx.closePath();
       }
 
@@ -321,7 +320,7 @@
 
         ctx.save();
         // warm material fill
-        roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
+        rrect(ctx, x0, topY, w, panelBot - topY, rad);
         const pgrad = ctx.createLinearGradient(0, topY, 0, panelBot);
         pgrad.addColorStop(0, P.panelTop);
         pgrad.addColorStop(1, P.panelBot);
@@ -330,7 +329,7 @@
 
         // clip + slide content down with the panel + fade in
         ctx.save();
-        roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
+        rrect(ctx, x0, topY, w, panelBot - topY, rad);
         ctx.clip();
         ctx.translate(0, panelBot - botFull); // closed: shifted up (hidden); open: 0
         ctx.globalAlpha = eased;
@@ -403,8 +402,16 @@
         }
         ctx.restore(); // content clip/translate/alpha
 
-        // lit BOTTOM (leading) edge + corner brackets
-        const edgePath = () => {
+        // Symmetric framing — lit edge + corner brackets at BOTH top and bottom,
+        // with slim side rails connecting them, like the other popup menus.
+        const topEdge = () => {
+          ctx.beginPath();
+          ctx.moveTo(x0, topY + rad);
+          ctx.arcTo(x0, topY, x0 + rad, topY, rad);
+          ctx.lineTo(x0 + w - rad, topY);
+          ctx.arcTo(x0 + w, topY, x0 + w, topY + rad, rad);
+        };
+        const botEdge = () => {
           ctx.beginPath();
           ctx.moveTo(x0, panelBot - rad);
           ctx.arcTo(x0, panelBot, x0 + rad, panelBot, rad);
@@ -413,37 +420,42 @@
         };
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
-        if (glow > 0) {
-          ctx.strokeStyle = P.accent;
-          ctx.globalAlpha = eased * 0.14 * glow;
-          ctx.lineWidth = 7;
-          edgePath();
+        const litEdge = (path) => {
+          if (glow > 0) {
+            ctx.strokeStyle = P.accent;
+            ctx.globalAlpha = eased * 0.14 * glow;
+            ctx.lineWidth = 7;
+            path();
+            ctx.stroke();
+            ctx.globalAlpha = eased * 0.24 * glow;
+            ctx.lineWidth = 3;
+            path();
+            ctx.stroke();
+          }
+          ctx.globalAlpha = eased;
+          ctx.strokeStyle = P.edge;
+          ctx.lineWidth = aw;
+          path();
           ctx.stroke();
-          ctx.globalAlpha = eased * 0.24 * glow;
-          ctx.lineWidth = 3;
-          edgePath();
-          ctx.stroke();
-        }
-        ctx.globalAlpha = eased;
-        ctx.strokeStyle = P.edge;
-        ctx.lineWidth = aw;
-        edgePath();
-        ctx.stroke();
+        };
+        litEdge(topEdge);
+        litEdge(botEdge);
 
-        // side rails (leading edge -> top)
-        const rail = ctx.createLinearGradient(0, panelBot, 0, topY);
-        rail.addColorStop(0, P.edgeDim);
-        rail.addColorStop(1, 'rgba(170,116,52,0)');
-        ctx.strokeStyle = rail;
+        // slim side rails connecting the top and bottom edges on each side
+        ctx.globalAlpha = eased;
+        ctx.strokeStyle = P.edgeDim;
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(x0 + 0.5, panelBot - rad);
-        ctx.lineTo(x0 + 0.5, topY);
-        ctx.moveTo(x0 + w - 0.5, panelBot - rad);
-        ctx.lineTo(x0 + w - 0.5, topY);
+        ctx.moveTo(x0 + 0.5, topY + rad);
+        ctx.lineTo(x0 + 0.5, panelBot - rad);
+        ctx.moveTo(x0 + w - 0.5, topY + rad);
+        ctx.lineTo(x0 + w - 0.5, panelBot - rad);
         ctx.stroke();
 
+        // corner brackets at all four corners
         const bl = Math.max(10, Math.round(cap * 0.7));
+        bracket(ctx, x0 + rad - 2, topY + rad - 2, bl, 1, 1, P.accentBright, aw);
+        bracket(ctx, x0 + w - rad + 2, topY + rad - 2, bl, -1, 1, P.accentBright, aw);
         bracket(ctx, x0 + rad - 2, panelBot - rad + 2, bl, 1, -1, P.accentBright, aw);
         bracket(ctx, x0 + w - rad + 2, panelBot - rad + 2, bl, -1, -1, P.accentBright, aw);
         ctx.globalAlpha = 1;
