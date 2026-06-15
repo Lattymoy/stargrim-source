@@ -4080,6 +4080,13 @@ function walkerLaunchBlast() {
   camBobV += 3;
 }
 function morphInput(dir) {
+  if (arena) {
+    // COMBAT LOCK: no transformation inside a sealed arena — you fight in the form you brought.
+    // A red blip + a nudge says locked. (proto 5264-5269)
+    spawnEventMarker(buggy.x, buggy.y, '255,70,60', 0.4, 16);
+    camShakeAmp = Math.min(4, camShakeAmp + 0.8);
+    return;
+  }
   buggy.wasAir = true; // break the tire ribbon at the transformation seam (proto 5271)
   // swipe UP morphs into the SHIP; bot <-> ship routes THROUGH the buggy (fold down first, then
   // unfold — no part teleports). swipe DOWN toggles the ground forms or folds the ship back.
