@@ -577,6 +577,8 @@ const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fi
 const enemies = []; // the live wave { x,y,vx,vy,z,vz,heading,walkPh,hp,hitT,dead,deadT,kind,... }
 const ENEMY_HP = 60; // proto 488
 let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
+let defeatT = 0; // > 0 while DOWNED (HP hit 0): counts down, freezes the fight, then releases
+let defeatFlash = 0; // the red knockout screen wash
 // ── player STOP-TO-ATTACK state: the greatsword combo string runs only while stopped with an
 //    enemy in reach (the heavy-bolt weapon + the coup-de-grace land in the next sub-slices). ──
 let playerWeapon = 'greatsword'; // 'greatsword' | 'heavybolt' — the toolbar swap (setPlayerWeapon)
@@ -2492,9 +2494,20 @@ function renderMorph() {
   }
   // ── coup-de-grace screen flash + the SMASH meter readout. The HP bar, the enemies-left count,
   //    and the on-canvas button glow land with the win/lose HUD. (proto 4895-4960) ──
-  if (arena || smashFlash > 0) {
+  if (arena || smashFlash > 0 || defeatFlash > 0) {
     const W = BW,
       H = BH;
+    // DEFEAT wash + DOWNED banner (the knockout beat)
+    if (defeatFlash > 0 || defeatT > 0) {
+      const k = defeatT > 0 ? Math.min(1, defeatT / 1.4) : Math.min(1, defeatFlash / 0.6);
+      gctx.fillStyle = `rgba(120,16,16,${(0.45 * k).toFixed(2)})`;
+      gctx.fillRect(0, 0, W, H);
+      gctx.fillStyle = `rgba(255,90,74,${k.toFixed(2)})`;
+      gctx.font = 'bold 34px monospace';
+      gctx.textAlign = 'center';
+      gctx.fillText('DOWNED', W / 2, H / 2);
+      gctx.textAlign = 'left';
+    }
     // the coup's screen flash: a white bloom that fades
     if (smashFlash > 0) {
       gctx.fillStyle = `rgba(255,250,235,${(Math.min(1, smashFlash / 0.55) * 0.5).toFixed(2)})`;
@@ -3086,6 +3099,24 @@ function updateMorph(dt, joy) {
   }
   if (arena) {
     arena.sealT += dt; // advance the seal-ring snap-in
+    // ── DEFEAT: HP hit 0. The whole DOWNED beat freezes the fight (a slow, red-washed pause), then
+    //    the encounter releases — the seal breaks, enemies disperse, HP refills, and the zone is
+    //    marked done so the respawn can't instantly re-seal into a death loop. A sandbox knockout,
+    //    not a run-end. (proto 2791-2812; render() / rAF tail → an early return from updateMorph —
+    //    renderSurface still draws the frozen, washed frame.) ──
+    if (defeatT > 0) {
+      defeatT -= dtReal;
+      if (defeatFlash > 0) defeatFlash -= dtReal;
+      if (defeatT <= 0) {
+        zoneRt.clearActive();
+        arena = null;
+        enemies.length = 0;
+        playerAtk = null;
+        comboActive = false;
+        arenaPlayerHP = 100;
+      }
+      return;
+    }
     // the HARD WALL: clamp the player inside every frame the seal holds, and on contact kill the
     // inward velocity component so they slide along the wall instead of jittering into it (proto 3448)
     const pcf = confineToArena(buggy.x, buggy.y, arena.x, arena.y, arena.radius, 2.5);
@@ -3337,6 +3368,13 @@ function updateMorph(dt, joy) {
       if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
       else e.heading = Math.atan2(dy, dx); // face the player when still
       e.walkPh += (Math.max(sp, e.z > 0 ? 30 : 0) / 30) * dt * 9;
+    }
+    // HP gone → go DOWN (the freeze + release is handled at the top of the arena block next frame)
+    if (arenaPlayerHP <= 0 && defeatT <= 0) {
+      defeatT = 1.4;
+      defeatFlash = 0.6;
+      hitstopT = 0.25;
+      camShakeAmp = 4;
     }
     // ── STOP-TO-ATTACK: the player attacks only while STOPPED with an enemy in reach; the
     //    committed combo string runs off comboT (reset the instant you move). The string holds
@@ -4007,6 +4045,8 @@ function resetMorphState() {
   arena = null;
   enemies.length = 0;
   arenaPlayerHP = 100;
+  defeatT = 0;
+  defeatFlash = 0;
   playerAtk = null;
   playerGun = null;
   gunAim = 0;
