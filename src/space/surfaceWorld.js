@@ -586,6 +586,8 @@ let gunAim = 0; // the aim raise 0..1: low ready out of combat, leveled in a fig
 const bolts = []; // heavy-bolt SLUGS in flight: { x, y, z, dx, dy, sp, traveled, range, dmg, knock }
 const lobShells = []; // mortar SHELLS in flight: { x, y, z, vx, vy, vz, dmg } (ballistic on world time)
 const aoeRings = []; // blast shock rings: { x, y, age }
+const sparks = []; // combat hit / bounce particles (screen-space): { x, y, vx, vy, life, c, sz }
+const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, age, life, text, c, big }
 let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
 let comboActive = false; // true while a held-position combo is running
 let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
@@ -2141,6 +2143,46 @@ function renderMorph() {
       if (jetTrail.length > 110) jetTrail.shift();
     }
   }
+  // ── combat sparks (screen-space, over the bodies) + floating DAMAGE NUMBERS (world-space, rising
+  //    + fading). Both ride dtReal so they animate through the hitstop freeze. (proto 4787-4858) ──
+  if (arena || sparks.length || floaters.length) {
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const p = sparks[i];
+      p.life -= dtReal;
+      if (p.life <= 0) {
+        sparks.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dtReal;
+      p.y += p.vy * dtReal;
+      p.vy += 220 * dtReal;
+      gctx.fillStyle = 'rgba(' + p.c + ',' + Math.min(1, p.life * 4).toFixed(2) + ')';
+      gctx.fillRect(p.x, p.y, p.sz, p.sz);
+    }
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.age += dtReal;
+      if (f.age >= f.life) {
+        floaters.splice(i, 1);
+        continue;
+      }
+      const k = f.age / f.life;
+      f.z += f.vy * dtReal; // rise
+      const fx = projX(f.x),
+        fy = projY(f.y, elevAt(f.x, f.y)) - f.z * ZV;
+      gctx.save();
+      gctx.globalAlpha = Math.min(1, (1 - k) * 1.6);
+      gctx.font = (f.big ? 'bold 20px' : 'bold 14px') + ' monospace';
+      gctx.textAlign = 'center';
+      gctx.lineWidth = 3;
+      gctx.strokeStyle = 'rgba(6,10,16,0.9)';
+      gctx.strokeText(f.text, fx, fy);
+      gctx.fillStyle = 'rgb(' + f.c + ')';
+      gctx.fillText(f.text, fx, fy);
+      gctx.restore();
+    }
+    gctx.textAlign = 'left';
+  }
   // ── arena wall: a world-anchored energy ring around the sealed arena — a projected ellipse
   //    (the tilt squashes y) with a pulsing double line + a faint containment fill, so the
   //    boundary reads solid. Snaps in over ~0.4s on seal. (proto 4860-4886) ──
@@ -2850,6 +2892,18 @@ function updateMorph(dt, joy) {
           e.vy = bo.vy;
           e.z = Math.max(e.z, 3);
           camShakeAmp = Math.min(4, camShakeAmp + 0.6);
+          const wsx = projX(e.x),
+            wsy = projY(e.y, elevAt(e.x, e.y));
+          for (let k = 0; k < 4; k++)
+            sparks.push({
+              x: wsx,
+              y: wsy - e.z * ZV,
+              vx: (Math.random() - 0.5) * 90,
+              vy: -30 - Math.random() * 50,
+              life: 0.2 + Math.random() * 0.15,
+              c: '125,232,243',
+              sz: 2,
+            });
         }
         // momentum transfer: a flying body bowls into others (the pinball chain)
         for (const o of enemies) {
@@ -3112,6 +3166,18 @@ function updateMorph(dt, joy) {
           const nx = ex / dd,
             ny = ey / dd;
           applyHit(e, w, nx, ny, MELEE_HIT_FLASH);
+          // DAMAGE NUMBER: pops off the enemy, bigger + gold on the finisher
+          floaters.push({
+            x: e.x,
+            y: e.y,
+            z: e.z + 14,
+            vy: 34,
+            age: 0,
+            life: 0.7,
+            text: '' + w.dmg,
+            c: w.heavy ? '255,214,90' : '244,255,255',
+            big: w.heavy,
+          });
           if (w.heavy) {
             // the finisher LAUNCHES: airborne, into the pinball state
             e.launched = 1.3;
@@ -3126,6 +3192,19 @@ function updateMorph(dt, joy) {
               e.vz = 64;
             }
           }
+          // hit sparks fly along the cut — more + white-hot on the finisher
+          const hsx = projX(e.x),
+            hsy = projY(e.y, elevAt(e.x, e.y));
+          for (let k = 0; k < (w.heavy ? 7 : 3); k++)
+            sparks.push({
+              x: hsx,
+              y: hsy - e.z * ZV,
+              vx: nx * (60 + Math.random() * 80) + (Math.random() - 0.5) * 40,
+              vy: ny * 40 - 40 - Math.random() * 50,
+              life: 0.22 + Math.random() * 0.18,
+              c: w.heavy ? '255,244,214' : '125,232,243',
+              sz: w.heavy ? 3 : 2,
+            });
         }
         if (hitAny) {
           // CONTACT FEEL: every hit stops the world (the blade BITES, scaled per beat) and kicks
@@ -3145,15 +3224,39 @@ function updateMorph(dt, joy) {
     }
     // ── BOLTS in flight: fast straight rounds at bore height. updateBolts is the one source of
     //    truth for the damage + knock; the kill and the BITE (hitstop) stay scene-side. (proto
-    //    3289-3325; the impact floaters / sparks / flash + the fizzle pops are deferred to the
-    //    combat-FX sub-slice.) ──
+    //    3289-3325; the impact flash + the fizzle pops are deferred to the gun-flourish sub-slice.) ──
     const boltRes = updateBolts(bolts, dt, enemies, (e) => e.launched > 0);
-    for (const { target: hit } of boltRes.impacts) {
+    for (const { bolt: bo, target: hit } of boltRes.impacts) {
+      // DAMAGE NUMBER off the struck enemy
+      floaters.push({
+        x: hit.x,
+        y: hit.y,
+        z: hit.z + 14,
+        vy: 34,
+        age: 0,
+        life: 0.7,
+        text: '' + bo.dmg,
+        c: '255,176,84',
+        big: false,
+      });
       if (hit.hp <= 0 && !hit.dead) {
         hit.dead = true;
         hit.deadT = 0;
         smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
       }
+      // impact sparks spray along the bolt's line
+      const hsx = projX(hit.x),
+        hsy = projY(hit.y, elevAt(hit.x, hit.y));
+      for (let k = 0; k < 4; k++)
+        sparks.push({
+          x: hsx,
+          y: hsy - hit.z * ZV,
+          vx: bo.dx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
+          vy: bo.dy * 40 - 45 - Math.random() * 50,
+          life: 0.22 + Math.random() * 0.16,
+          c: '255,176,84',
+          sz: 2,
+        });
       hitstopT = Math.max(hitstopT, 0.05);
     }
     // ── MORTAR SHELLS in flight: ballistic on world time; the landing is the cannon's pinball
@@ -3166,6 +3269,20 @@ function updateMorph(dt, joy) {
       L.y += L.vy * dt;
       L.z += L.vz * dt;
       L.vz -= 46 * dt;
+      if (Math.random() < 0.6) {
+        // the shell burns over its arc
+        const px2 = projX(L.x),
+          py2 = projY(L.y, elevAt(L.x, L.y));
+        sparks.push({
+          x: px2,
+          y: py2 - L.z * T_HS * ZV,
+          vx: (Math.random() - 0.5) * 26,
+          vy: 8 + Math.random() * 14,
+          life: 0.16 + Math.random() * 0.12,
+          c: '255,176,84',
+          sz: 2,
+        });
+      }
       if (L.z > 0) continue;
       lobShells.splice(i, 1);
       aoeRings.push({ x: L.x, y: L.y, age: 0 });
@@ -3186,11 +3303,37 @@ function updateMorph(dt, joy) {
         e.vy += (dy / nm) * 240 * fall;
         e.launched = 1.3;
         e.vz = 58 * fall;
+        floaters.push({
+          x: e.x,
+          y: e.y,
+          z: e.z + 14,
+          vy: 34,
+          age: 0,
+          life: 0.7,
+          text: '' + Math.round(L.dmg * fall),
+          c: '255,214,90',
+          big: true,
+        });
         if (e.hp <= 0 && !e.dead) {
           e.dead = true;
           e.deadT = 0;
           smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
         }
+      }
+      // detonation burst: a spray of sparks at the impact point
+      const ex2 = projX(L.x),
+        ey2 = projY(L.y, elevAt(L.x, L.y));
+      for (let k = 0; k < 16; k++) {
+        const a2 = Math.random() * 6.283;
+        sparks.push({
+          x: ex2,
+          y: ey2,
+          vx: Math.cos(a2) * (90 + Math.random() * 130),
+          vy: Math.sin(a2) * 50 - 50 - Math.random() * 60,
+          life: 0.26 + Math.random() * 0.22,
+          c: k < 5 ? '255,244,214' : '255,176,84',
+          sz: k < 5 ? 3 : 2,
+        });
       }
       hitstopT = Math.max(hitstopT, any ? 0.13 : 0.07);
       camShakeAmp = 4;
@@ -3516,6 +3659,8 @@ function resetMorphState() {
   bolts.length = 0;
   lobShells.length = 0;
   aoeRings.length = 0;
+  sparks.length = 0;
+  floaters.length = 0;
   hbMuzzleW = null;
   comboActive = false;
   comboT = 0;
