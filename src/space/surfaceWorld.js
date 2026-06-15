@@ -591,6 +591,7 @@ const sparks = []; // combat hit / bounce particles (screen-space): { x, y, vx, 
 const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, age, life, text, c, big }
 const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, range, age, life, heavy }
 const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty, bx, by, g, age }
+const impactFlashes = []; // hot pops where a round lands (world-space): { x, y, z, age, life }
 let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
 let comboActive = false; // true while a held-position combo is running
 let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
@@ -2189,6 +2190,30 @@ function renderMorph() {
       gctx.restore();
     }
   }
+  // ── IMPACT POPS: a hot radial flash where each round lands (or fizzles out). (proto 4695-4714) ──
+  if (arena || impactFlashes.length) {
+    for (let i = impactFlashes.length - 1; i >= 0; i--) {
+      const fl = impactFlashes[i];
+      fl.age += dtReal;
+      if (fl.age >= fl.life) {
+        impactFlashes.splice(i, 1);
+        continue;
+      }
+      const k = 1 - fl.age / fl.life;
+      const x1 = projX(fl.x),
+        y1 = projY(fl.y, elevAt(fl.x, fl.y));
+      const fy = y1 - fl.z * ZV;
+      const fr = 9 * ZV * 0.45 * (0.6 + 0.6 * k);
+      const fg = gctx.createRadialGradient(x1, fy, 0, x1, fy, fr);
+      fg.addColorStop(0, 'rgba(255,244,214,' + (0.85 * k).toFixed(2) + ')');
+      fg.addColorStop(0.5, 'rgba(255,176,84,' + (0.5 * k).toFixed(2) + ')');
+      fg.addColorStop(1, 'rgba(255,140,40,0)');
+      gctx.fillStyle = fg;
+      gctx.beginPath();
+      gctx.arc(x1, fy, fr, 0, 6.283);
+      gctx.fill();
+    }
+  }
   // ── MORTAR SHELLS arcing + the blast SHOCK RINGS: the shell is a small amber box at its bore
   //    height; the ring expands + fades on the ground at the impact. (proto 4715-4741) ──
   if (arena) {
@@ -3448,8 +3473,11 @@ function updateMorph(dt, joy) {
           c: '255,176,84',
           sz: 2,
         });
+      impactFlashes.push({ x: hit.x, y: hit.y, z: hit.z + 9, age: 0, life: 0.12 });
       hitstopT = Math.max(hitstopT, 0.05);
     }
+    for (const fz of boltRes.fizzles)
+      impactFlashes.push({ x: fz.x, y: fz.y, z: 6, age: 0, life: 0.08 });
     // ── MORTAR SHELLS in flight: ballistic on world time; the landing is the cannon's pinball
     //    beat — a shock ring, radial falloff damage, the FULL LAUNCH, and the heaviest gun hitstop.
     //    (proto 3327-3399; the shell-trail / blast sparks, the floaters, and the slam flash are
@@ -3854,6 +3882,7 @@ function resetMorphState() {
   floaters.length = 0;
   slashes.length = 0;
   bladeTrail.length = 0;
+  impactFlashes.length = 0;
   hbMuzzleW = null;
   comboActive = false;
   comboT = 0;
