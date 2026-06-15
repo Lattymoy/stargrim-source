@@ -48,17 +48,29 @@
   </head>
   <body>
     <canvas id="cv"></canvas>
-    <div id="hint">drag up / down to scroll · tap to open / close</div>
+    <div id="hint">tap a slot to inspect · drag up / down to scroll</div>
     <script type="module">
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
-      import { renderCargoPanel } from './cargo-panel.js';
+      import { renderCargoPanel, cargoHitTest, renderItemDetail } from './cargo-panel.js';
       import { ITEMS } from '../src/inventory/items.js';
 
       // Equipped gear + a stash of one-slot items. Each entry is a single slot
       // (stacks included), so the grid below is uniform and overflows to scroll.
       const inv = {
-        morph: { name: 'SCOUT', sub: 'VANGUARD CLASS' },
-        weapon: { name: 'RIFLE', sub: '8 DMG / 30 RND' },
+        morph: {
+          name: 'SCOUT',
+          sub: 'VANGUARD CLASS',
+          detail: {
+            desc: 'Light recon chassis tuned for speed and low signature. Trades plating for mobility.',
+            stats: [
+              ['CLASS', 'VANGUARD'],
+              ['ARMOR', 'LIGHT'],
+              ['MOBILITY', 'HIGH'],
+              ['SLOTS', '4'],
+            ],
+          },
+        },
+        weapon: { name: 'RIFLE', sub: '8 DMG / 30 RND', item: ITEMS.rifle },
         capacity: 56,
         items: [
           { item: ITEMS.machete, count: 1 },
@@ -100,6 +112,7 @@
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       const state = { active: 'CARGO', context: 'other' };
       const panel = { progress: 0, open: true, view: { y: 0 } };
+      const detail = { open: false, progress: 0, subject: null, key: null };
 
       const cv = document.getElementById('cv');
       let stars = null;
@@ -129,6 +142,10 @@
         const sp = dt / 0.32;
         if (panel.progress < target) panel.progress = Math.min(target, panel.progress + sp);
         else if (panel.progress > target) panel.progress = Math.max(target, panel.progress - sp);
+        const dTarget = detail.open && panel.open ? 1 : 0;
+        const dsp = dt / 0.14;
+        if (detail.progress < dTarget) detail.progress = Math.min(dTarget, detail.progress + dsp);
+        else if (detail.progress > dTarget) detail.progress = Math.max(dTarget, detail.progress - dsp);
 
         const W = cv.clientWidth,
           H = cv.clientHeight;
@@ -147,29 +164,55 @@
           view: panel.view,
         });
         renderCockpitHud(ctx, W, H, cfg[mode], state);
+        if (detail.progress > 0.001)
+          renderItemDetail(ctx, W, H, cfg[mode], detail.subject, detail.progress);
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
 
-      // drag up/down to scroll the grid; a tap (no drag) toggles open/close
+      // tap a slot to inspect it; drag up/down scrolls the grid (when no card)
+      const modeOf = () => (cv.clientWidth < 560 ? 'mobile' : 'desktop');
       let drag = null;
       cv.addEventListener('pointerdown', (e) => {
-        drag = { y: e.clientY, vy: panel.view.y, moved: false };
+        drag = { x: e.clientX, y: e.clientY, vy: panel.view.y, moved: false };
       });
       window.addEventListener('pointermove', (e) => {
         if (!drag) return;
         const dy = e.clientY - drag.y;
-        if (Math.abs(dy) > 4) drag.moved = true;
-        if (panel.open) panel.view.y = drag.vy - dy;
+        if (Math.abs(e.clientX - drag.x) + Math.abs(dy) > 4) drag.moved = true;
+        if (panel.open && !detail.open) panel.view.y = drag.vy - dy;
       });
-      window.addEventListener('pointerup', () => {
-        if (drag && !drag.moved) panel.open = !panel.open;
+      window.addEventListener('pointerup', (e) => {
+        if (drag && !drag.moved) {
+          if (detail.open) {
+            detail.open = false;
+          } else if (panel.open) {
+            const hit = cargoHitTest(
+              cv.clientWidth,
+              cv.clientHeight,
+              cfg[modeOf()],
+              inv,
+              { view: panel.view },
+              e.clientX,
+              e.clientY,
+            );
+            if (hit) {
+              detail.subject = hit.subject;
+              detail.key = hit.key;
+              detail.open = true;
+            } else {
+              panel.open = false;
+            }
+          } else {
+            panel.open = true;
+          }
+        }
         drag = null;
       });
       cv.addEventListener(
         'wheel',
         (e) => {
-          if (panel.open) {
+          if (panel.open && !detail.open) {
             panel.view.y += e.deltaY;
             e.preventDefault();
           }
