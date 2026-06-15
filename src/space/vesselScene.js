@@ -980,43 +980,32 @@ export class VesselScene extends Scene {
     this._controls = wrap;
   }
 
-  // ── persistent cockpit HUD hooks: the runtime draws the bar + visor + the
-  // contextual LAND action on top of this scene (src/ui/cockpitHudController) ──
-  _systemName() {
-    return 'SYSTEM ' + (this._seed >>> 0).toString(16).toUpperCase();
-  }
-
+  // ── persistent cockpit HUD hooks: the runtime draws the prototype HUD (bar +
+  // visor + destination popup) on top of this scene (src/ui/cockpitHudController) ──
   hudState() {
     const tr = this._transit;
     const nameOf = (id) => {
       const o = (this._objs || []).find((b) => b.id === id);
       return o ? (o.name || o.type).toUpperCase() : '';
     };
-    let sub = '';
-    if (tr && tr.mode === 'orbit') sub = nameOf(tr.bodyId);
-    else if (tr) sub = '→ ' + nameOf(tr.toId);
-    const landable = this._landableBodyId() != null;
-    return {
-      level: 'system',
-      name: this._systemName(),
-      sub,
-      primary: landable ? { id: 'land', label: 'LAND', enabled: true } : null,
-    };
+    // visor = the occupied SYSTEM (its central star's designation). No faction
+    // data exists in-game, so sub is null — the renderer then shows just the
+    // icon + name, exactly as the prototype does at galaxy/universe scale. The
+    // destination popup shows the body being navigated to while in transit.
+    const systemName = this._sys && this._sys.center ? nameOf(this._sys.center.id) : '';
+    const dest =
+      tr && tr.mode === 'transit'
+        ? { open: true, name: nameOf(tr.toId), distance: '' }
+        : { open: false };
+    return { level: 'system', name: systemName, sub: null, active: '', dest };
   }
 
   hudAction(id) {
-    if (id === 'land') {
-      const bodyId = this._landableBodyId();
-      if (bodyId == null) return;
-      this.requestTransition({
-        to: 'surface',
-        location: { ...(this._location || {}), bodyId },
-        effect: 'fade',
-      });
-    } else if (id === 'bay:map') {
+    // MAP bay → warp out to the galaxy map. CARGO/SHIP/LOG/MENU stay inert until
+    // the panels land. (Tapping a body in the view navigates + orbits it.)
+    if (id === 'bay:map') {
       this.requestTransition({ to: 'map', location: this._location || undefined, effect: 'warp' });
     }
-    // bay:cargo / bay:ship / bay:log / bay:menu — inert until the panels land
   }
 
   // The body the ship can LAND on right now: only when parked in orbit (not
