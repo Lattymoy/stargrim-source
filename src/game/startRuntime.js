@@ -24,6 +24,7 @@ import { MapScene } from '../space/map/mapScene.js';
 import { VesselScene } from '../space/vesselScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
 import { SchematicScene } from '../space/map/schematicScene.js';
+import { CockpitScene } from '../space/cockpitScene.js';
 
 /**
  * Boot the runtime on the given canvas with all scenes registered.
@@ -40,7 +41,8 @@ export function startRuntime(canvas, opts = {}) {
   runtime.register(new VesselScene()); // key 'flight' — the top-down in-system view
   runtime.register(new SurfaceScene()); // key 'surface' — the ground you land on (Surface Integration Arc)
   runtime.register(new SchematicScene());
-  runtime.goto(opts.start || 'map');
+  runtime.register(new CockpitScene()); // key 'cockpit' — the docked player hub
+  runtime.goto(opts.start || 'cockpit');
   runtime.start();
 
   // expose for probes/debugging
