@@ -188,6 +188,39 @@ assembly scrolls within the viewport. Promote to `src/ui/` alongside
 the HUD when wired. This is the read for the bottom-bar menu system Mac is
 building; the editor's build/crew interactions feed the same model behind it.
 
+### The crew + the portrait roster — deploy / store (SHIPPED 2026-06-15)
+
+The crew live inside the panel, rendered on the **same amber CRT as the console** —
+each placed starfarer is its voxel figure drawn directly in amber phosphor with an
+additive bloom halo + scanlines, finished sprites cached per pose/heading so a full
+crew stays cheap (`drawCrewFigure`, `prototypes/vessel-crew.js`). They walk the decks
+and ride lifts via the shared sim.
+
+Docked at the **foot of the panel is a horizontally-scrolling portrait strip — the
+starfarer roster**, one slot per NPC. **The portraits ARE the crew**, and the vessel
+**starts empty**: every starfarer begins **stored** in the strip. Two gestures move
+them:
+
+- **Deploy** — drag a portrait **up** out of the strip onto a module; the starfarer
+  **appears there working** (instant placement, `placeCrew`).
+- **Store** — drag a crew figure **down** onto the strip; they leave the ship and
+  return to the roster (`storeCrew`).
+
+A **deployed slot brightens and its label becomes the module it mans** (a stored slot
+shows the starfarer's callsign), so the strip reads at a glance who is stationed where
+and who is free. Drops only land on **non-structural, unmanned** modules; a green
+**store-hint** lights the strip while a carried crew hovers it; a strip touch
+disambiguates by direction (**up = pick up to deploy, sideways = scroll**).
+
+This is the in-game evolution of the editor's CARRY-to-assign. The editor drags a crew
+over the grid and they **walk** to the module (`assignCrew`, pathing); the panel
+**deploys/stores instantly** from the roster (`placeCrew` / `storeCrew`) — you're
+managing the crew complement, not nudging a figure across a deck.
+
+Portrait art is **TBD**: slots show a placeholder head-and-shoulders silhouette today,
+but the strip's layout, scroll, labels, and deployed/stored states are all in place for
+real portraits to drop into (`drawPortraitSlot`).
+
 ---
 
 ## Status
@@ -195,11 +228,14 @@ building; the editor's build/crew interactions feed the same model behind it.
 - **Built:** the VESSEL mode + the modular grid + the starting ship (slice 1) +
   the build interaction (slice 2) + **crew + pathing** (slice 3 — a BUILD/CREW
   toggle, crew figures that walk the decks and ride lifts, CARRY-to-assign) + the
-  **in-game SHIP panel** (amber expandable-menu render, no engine).
+  **in-game SHIP panel** (amber expandable-menu render, no engine) rendering the
+  crew on the console CRT + the **bottom starfarer portrait roster** (vessel starts
+  empty; deploy a starfarer by dragging its portrait onto a module, store it by
+  dragging the figure back; deployed portraits name their module).
 - **Open:** slice 4 (polish), the module catalog ratification, and the deferred
   sim. The figure/Starfarer relationship (which record the crew here come from,
   how appearance/aptitude flow in) ties into the [[Starfarers]] "appearance not
   persisted" gap and the [[NPC Figures]] runtime-wiring open item.
 
 
-The panel renders the **full crew at parity with the npc-editor's crew view** — one real figure at every non-structural module, standing in its work pose. **Any** crew member can be picked up and dropped on a room; it then paths there (deck walk + lift ride via `findPath`) and takes up the station, with the same green drop-target highlight the editor uses. The traversing crew is driven by the **shared crew sim** in `prototypes/vessel-crew.js` — the same `spawnCrew` / `stepCrew` / `crewAt` / `assignCrew` / `drawCrewFigure` the npc-editor uses (one source, no duplicate logic). They are the actual voxel figure (buildFigure + renderRoverSprite), show the drop-target highlight while carried, and play the station's work pose on arrival.
+Both surfaces run the **same crew sim** (`prototypes/vessel-crew.js` — `spawnCrew` / `stepCrew` / `crewAt` / `placeCrew` / `storeCrew` / `assignCrew` / `drawCrewFigure`): one source, no duplicate logic. The crew are the actual voxel figures (buildFigure + renderRoverSprite), play each station's work pose, and show the green drop-target highlight while carried — the npc-editor **walks** them to a module, the SHIP panel **deploys/stores** them from the roster.
