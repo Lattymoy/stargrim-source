@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05060c" />
+    <title>Stargrim — Log Panel</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #05060c;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+      }
+      #hint {
+        position: fixed;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        font:
+          11px/1.4 ui-monospace,
+          monospace;
+        color: #5f6b88;
+        letter-spacing: 0.08em;
+        z-index: 5;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="cv"></canvas>
+    <div id="hint">drag up / down to scroll - tap to open / close</div>
+    <script type="module">
+      import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
+      import { renderLogPanel } from './log-panel.js';
+
+      // Stubbed ship's record — discoveries, faction relations, planned features.
+      const log = {
+        sections: [
+          {
+            title: 'DISCOVERIES',
+            type: 'entries',
+            rows: [
+              { title: 'KEPLER-442B', sub: 'Class M world - Terran space', tag: 'NEW' },
+              { title: 'THE VEIL NEBULA', sub: 'Stellar nursery - Sector 7' },
+              { title: 'DERELICT HALCYON', sub: 'Salvage wreck - 3 modules intact' },
+              { title: 'XENO SIGNAL 0x4F', sub: 'Unknown origin - decrypting' },
+              { title: 'ICE MOON THALASSA', sub: 'Subsurface ocean - life probable' },
+              { title: 'RING STATION ECHO', sub: 'Abandoned hab - power online' },
+              { title: 'CRIMSON DRIFT FIELD', sub: 'Asteroid belt - rich in alloy' },
+              { title: 'PULSAR PK-9', sub: 'Navigation hazard - logged' },
+              { title: 'GHOST FREIGHTER MARROW', sub: 'No crew - cargo sealed' },
+              { title: 'EMERALD COMET', sub: 'Volatile ice - approach with care' },
+              { title: 'SUNKEN ARRAY', sub: 'Pre-collapse tech - partial signal' },
+              { title: 'THE LONG SILENCE', sub: 'Dead system - no star' },
+              { title: 'OUTPOST VIGIL', sub: 'Independent - trades fuel' },
+              { title: 'ANOMALY 7-THETA', sub: 'Spatial fold - unstable' },
+              { title: 'STORM WORLD BOREAS', sub: 'Perpetual tempest - no landing' },
+              { title: 'THE QUIET STAR', sub: 'Dimming sun - cause unknown' },
+              { title: 'RELAY BUOY 12', sub: 'Functional - rebroadcasting' },
+              { title: 'CARGO DROP UNCLAIMED', sub: 'Sealed crates - 6 units' },
+              { title: 'FRACTURED MOONLET', sub: 'Recent impact - debris cloud' },
+              { title: 'WHISPER GATE', sub: 'Dormant structure - resonant' },
+            ],
+          },
+          {
+            title: 'FACTIONS',
+            type: 'factions',
+            rows: [
+              { name: 'TERRAN DOMINION', standing: 'ALLIED', value: 0.86 },
+              { name: 'THE CARTOGRAPHERS', standing: 'FRIENDLY', value: 0.71 },
+              { name: 'FREEHOLD COLLECTIVE', standing: 'FRIENDLY', value: 0.64 },
+              { name: 'ORION COMBINE', standing: 'NEUTRAL', value: 0.48 },
+              { name: 'CRIMSON REACH', standing: 'WARY', value: 0.3 },
+              { name: 'VOID SYNDICATE', standing: 'HOSTILE', value: 0.12 },
+            ],
+          },
+          {
+            title: 'PLANNED',
+            type: 'locked',
+            rows: [
+              { title: 'BESTIARY', note: 'Lifeforms catalogued in the field' },
+              { title: 'CONTRACTS', note: 'Active bounties and jobs' },
+              { title: 'CODEX', note: 'Lore, schematics and records' },
+            ],
+          },
+        ],
+      };
+
+      const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
+      const state = { active: 'LOG', context: 'other' };
+      const panel = { progress: 0, open: true, view: { y: 0 } };
+
+      const cv = document.getElementById('cv');
+      let stars = null;
+
+      function backdrop(ctx, W, H) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#080a12');
+        g.addColorStop(1, '#04050a');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        if (!stars) {
+          stars = [];
+          for (let i = 0; i < 70; i++)
+            stars.push({ x: Math.random(), y: Math.random(), a: 0.2 + Math.random() * 0.5 });
+        }
+        for (const s of stars) {
+          ctx.fillStyle = 'rgba(200,210,235,' + s.a.toFixed(2) + ')';
+          ctx.fillRect(Math.round(s.x * W), Math.round(s.y * H), 1, 1);
+        }
+      }
+
+      let last = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const target = panel.open ? 1 : 0;
+        const sp = dt / 0.32;
+        if (panel.progress < target) panel.progress = Math.min(target, panel.progress + sp);
+        else if (panel.progress > target) panel.progress = Math.max(target, panel.progress - sp);
+
+        const W = cv.clientWidth,
+          H = cv.clientHeight;
+        const dpr = window.devicePixelRatio || 1;
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        const ctx = cv.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        const mode = W < 560 ? 'mobile' : 'desktop';
+
+        backdrop(ctx, W, H);
+        renderLogPanel(ctx, W, H, cfg[mode], log, {
+          progress: panel.progress,
+          title: 'LOG',
+          view: panel.view,
+        });
+        renderCockpitHud(ctx, W, H, cfg[mode], state);
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // drag up/down to scroll; a tap (no drag) toggles open/close
+      let drag = null;
+      cv.addEventListener('pointerdown', (e) => {
+        drag = { y: e.clientY, vy: panel.view.y, moved: false };
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dy = e.clientY - drag.y;
+        if (Math.abs(dy) > 4) drag.moved = true;
+        if (panel.open) panel.view.y = drag.vy - dy;
+      });
+      window.addEventListener('pointerup', () => {
+        if (drag && !drag.moved) panel.open = !panel.open;
+        drag = null;
+      });
+      cv.addEventListener(
+        'wheel',
+        (e) => {
+          if (panel.open) {
+            panel.view.y += e.deltaY;
+            e.preventDefault();
+          }
+        },
+        { passive: false },
+      );
+    </script>
+  </body>
+</html>
