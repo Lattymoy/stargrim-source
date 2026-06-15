@@ -14,7 +14,6 @@
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../../game/Scene.js';
-import { withBody } from './cosmosSpine.js';
 import {
   getSchematicBundle,
   drawSchematic,
@@ -65,17 +64,17 @@ export class SchematicScene extends Scene {
     this._teardownControls();
   }
 
-  // ── DOM controls: BACK (to the galaxy map) + TRAVEL (fly to this system).
+  // ── DOM control: BACK (to the galaxy map). The schematic is a viewer — you
+  // inspect the system's bodies here; warping to the system stays on the map.
   _buildControls() {
     if (typeof document === 'undefined' || this._controls) return;
     if (!document.getElementById('schematic-scene-style')) {
       const st = document.createElement('style');
       st.id = 'schematic-scene-style';
       st.textContent = `
-        #schematic-controls{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));z-index:6;display:flex;justify-content:space-between;padding:0 16px;pointer-events:none;}
+        #schematic-controls{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));z-index:6;display:flex;justify-content:flex-start;padding:0 16px;pointer-events:none;}
         #schematic-controls button{font:600 14px monospace;letter-spacing:1px;padding:11px 22px;min-height:46px;border-radius:8px;pointer-events:auto;}
-        #schematic-back{background:#232834ee;color:#cfe3ff;border:1px solid #3a4255;}
-        #schematic-travel{background:#1d3c63ee;color:#dff1ff;border:1px solid #3a6ea5;}`;
+        #schematic-back{background:#232834ee;color:#cfe3ff;border:1px solid #3a4255;}`;
       document.head.appendChild(st);
     }
     const wrap = document.createElement('div');
@@ -87,23 +86,7 @@ export class SchematicScene extends Scene {
       e.stopPropagation();
       this.requestTransition({ to: 'map', location: this._location || undefined, effect: 'fade' });
     });
-    const travel = document.createElement('button');
-    travel.id = 'schematic-travel';
-    travel.textContent = 'TRAVEL';
-    travel.addEventListener('click', (e) => {
-      e.stopPropagation();
-      // carry the selected body so the flight view auto-navigates + auto-orbits
-      // it on arrival (no free flight). No selection = arrive orbiting the star.
-      let loc = this._location || undefined;
-      if (loc && this.selectedId) loc = withBody(loc, this.selectedId);
-      this.requestTransition({
-        to: 'flight',
-        location: loc,
-        effect: 'warp',
-      });
-    });
     wrap.appendChild(back);
-    wrap.appendChild(travel);
     document.body.appendChild(wrap);
     this._controls = wrap;
   }

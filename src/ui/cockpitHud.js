@@ -69,6 +69,7 @@ export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 
 export const CENTER_BY_CONTEXT = {
   orbit_planet: { label: 'DESCEND', icon: 'land' },
   orbit_star: { label: 'WARP', icon: 'warp' },
+  view_system: { label: 'DESCEND', icon: 'land' },
   other: { label: 'MENU', icon: 'menu' },
 };
 

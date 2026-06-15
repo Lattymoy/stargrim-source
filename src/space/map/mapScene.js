@@ -29,15 +29,15 @@ export class MapScene extends Scene {
   enter(game, ctx, W, H) {
     this.map = new GalaxyMap({
       onSelect: (node) => {
-        // show TRAVEL + VIEW affordances only when a system is selected
-        if (this._travelBtn) this._travelBtn.classList.toggle('hidden', !node);
-        if (this._viewBtn) this._viewBtn.classList.toggle('hidden', !node);
-        // remember the selected system's location so VIEW can open its schematic
+        // WARP affordance shows only when a system is selected; opening the
+        // schematic (DESCEND) is the bar's contextual center, not a DOM button.
+        if (this._warpBtn) this._warpBtn.classList.toggle('hidden', !node);
+        // remember the selected system's location so DESCEND can open its schematic
         this._selectedLocation = node && this.map ? this.map.locationOf(node) : null;
       },
       onTravel: (node, location) => {
         // in-memory transition to flight at the picked system (real galaxy+system)
-        if (this._travelBtn) this._travelBtn.textContent = 'TRAVELLING…';
+        if (this._warpBtn) this._warpBtn.textContent = 'WARPING…';
         this.requestTransition({ to: 'flight', location, effect: 'warp' });
       },
     });
@@ -69,23 +69,29 @@ export class MapScene extends Scene {
     void game;
   }
 
-  // ── persistent cockpit HUD hooks (src/ui/cockpitHudController). The visor
-  // shows the occupied galaxy; the bar's center stays MENU (no orbit context on
-  // the map). System TRAVEL/VIEW remain their own controls — the prototype HUD
-  // has no galaxy-map travel/view affordance, so nothing is invented here. ──
+  // ── persistent cockpit HUD hooks. The visor shows the occupied galaxy. With a
+  // system selected, the bar's center becomes DESCEND (open the schematic viewer);
+  // otherwise it's MENU. WARP (fly to the system) stays its own control. ──
   hudState() {
     const g = this.map && this.map.galaxy;
     return {
       level: 'galaxy',
       name: g ? g.name : '',
       sub: null,
-      context: 'other',
+      context: this._selectedLocation ? 'view_system' : 'other',
       dest: { open: false },
     };
   }
 
-  hudAction() {
-    // bays inert on the map; navigation here is select-a-system + TRAVEL/VIEW
+  hudAction(id) {
+    // center (DESCEND) with a system selected → open its schematic viewer
+    if (id === 'bay:menu' && this._selectedLocation) {
+      this.requestTransition({
+        to: 'schematic',
+        location: this._selectedLocation,
+        effect: 'fade',
+      });
+    }
   }
 
   exit(game) {
@@ -99,9 +105,9 @@ export class MapScene extends Scene {
     this._teardownControls();
   }
 
-  // ── DOM controls: TRAVEL + VIEW, shown when a system is selected. TRAVEL flies
-  // to the system; VIEW opens its schematic (the star tier). Built on enter,
-  // removed on exit (same lifecycle discipline as FlightScene).
+  // ── DOM control: WARP, shown when a system is selected — flies to that system
+  // (warp is unchanged; only the label is WARP now). Opening the schematic is the
+  // bar's DESCEND center, not a button. Built on enter, removed on exit.
   _buildControls() {
     if (typeof document === 'undefined' || this._controls) return;
     if (!document.getElementById('map-scene-style')) {
@@ -110,47 +116,29 @@ export class MapScene extends Scene {
       st.textContent = `
         #map-controls{position:absolute;left:50%;bottom:max(86px,calc(env(safe-area-inset-bottom) + 74px));transform:translateX(-50%);z-index:6;display:flex;gap:10px;}
         #map-controls button{font:600 15px monospace;letter-spacing:1px;padding:12px 26px;min-height:48px;background:#1d3c63ee;color:#dff1ff;border:1px solid #3a6ea5;border-radius:8px;}
-        #map-controls button.view{background:#232834ee;border-color:#3a4255;}
         #map-controls button.hidden{display:none;}`;
       document.head.appendChild(st);
     }
     const wrap = document.createElement('div');
     wrap.id = 'map-controls';
-    const view = document.createElement('button');
-    view.className = 'view';
-    view.textContent = 'VIEW';
-    view.classList.add('hidden');
-    view.addEventListener('click', (e) => {
-      e.stopPropagation();
-      // open the schematic for the selected system (its star tier)
-      if (this._selectedLocation)
-        this.requestTransition({
-          to: 'schematic',
-          location: this._selectedLocation,
-          effect: 'fade',
-        });
-    });
-    const travel = document.createElement('button');
-    travel.textContent = 'TRAVEL';
-    travel.classList.add('hidden');
-    travel.addEventListener('click', (e) => {
+    const warp = document.createElement('button');
+    warp.textContent = 'WARP';
+    warp.classList.add('hidden');
+    warp.addEventListener('click', (e) => {
       e.stopPropagation();
       if (this.map) this.map.triggerTravel();
     });
-    wrap.appendChild(view);
-    wrap.appendChild(travel);
+    wrap.appendChild(warp);
     document.body.appendChild(wrap);
     this._controls = wrap;
-    this._travelBtn = travel;
-    this._viewBtn = view;
+    this._warpBtn = warp;
   }
 
   _teardownControls() {
     if (this._controls && this._controls.parentNode)
       this._controls.parentNode.removeChild(this._controls);
     this._controls = null;
-    this._travelBtn = null;
-    this._viewBtn = null;
+    this._warpBtn = null;
   }
 
   // ── input forwarding ──

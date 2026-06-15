@@ -69,6 +69,7 @@ export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 
 export const CENTER_BY_CONTEXT = {
   orbit_planet: { label: 'DESCEND', icon: 'land' },
   orbit_star: { label: 'WARP', icon: 'warp' },
+  view_system: { label: 'DESCEND', icon: 'land' },
   other: { label: 'MENU', icon: 'menu' },
 };
 
@@ -134,7 +135,10 @@ function fillPanel(ctx, top, W, H, P) {
   ctx.lineTo(W, H);
   ctx.lineTo(0, H);
   ctx.closePath();
-  const minY = Math.min.apply(null, top.map((p) => p[1]));
+  const minY = Math.min.apply(
+    null,
+    top.map((p) => p[1]),
+  );
   const g = ctx.createLinearGradient(0, minY, 0, H);
   g.addColorStop(0, P.panelTop);
   g.addColorStop(1, P.panelBot);
@@ -324,7 +328,16 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
   ctx.stroke();
 
   // Corner brackets + bolt dots.
-  corners(ctx, bx, by, bw, bhh, Math.max(4, cfg.barH * 0.2), P.accentBright, Math.max(1, cfg.accentW));
+  corners(
+    ctx,
+    bx,
+    by,
+    bw,
+    bhh,
+    Math.max(4, cfg.barH * 0.2),
+    P.accentBright,
+    Math.max(1, cfg.accentW),
+  );
   ctx.fillStyle = P.accentBright;
   const dotR = Math.max(1, cfg.accentW * 0.9);
   [
