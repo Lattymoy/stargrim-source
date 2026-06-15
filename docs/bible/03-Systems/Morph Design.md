@@ -152,6 +152,34 @@ their specific names/meanings, and do NOT pull the "how specialization weights
 things" thread yet. The Starfarer stat model is a separate, later conversation.
 Settled here is only the *relationship*: separate lanes, all can pilot.
 
+### Enemy Starfarers + morphs (Q5 — SETTLED, one piece parked)
+**Enemies field the SAME 3 classes** the player can pilot (an enemy Bantam =
+fast/fragile attacker, Magnum = slow/armored bruiser, Amalgam = rare elite). No
+separate enemy taxonomy — the classes ARE the enemy types. Coherent (the world is
+morphs), reuses the genome, and means what you fight is what you could
+salvage/rebuild (ties into the find/rebuild loop).
+
+**Factions (NEW — settled):** there are **4 factions, each with its own color
+coordination.** Enemy morphs are faction-affiliated; the color-coding is how the
+player reads who they're fighting. **The player is NOT a faction**, and **faction
+CREATION is explicitly OUT OF SCOPE** here. Faction is an *enemy/world* axis only.
+(The existing crimson `ENEMY_PAL` is effectively one faction's color already; the
+genome produces palettes, so faction color-coordination is a cosmetic-layer job.)
+
+So an NPC morph carries three cosmetic/identity layers atop the mechanical spine:
+**class** (silhouette + stats — the spine), **archetype** (cosmetic family,
+genome), and **faction** (color identity, NPC-only).
+
+**Amalgam-as-enemy = the natural elite/mini-boss (settled):** since Amalgam is the
+rare balanced class, a rare enemy Amalgam reads as an elite encounter — a free
+payoff from the rarity already defined.
+
+**⏸ PARKED for its own discussion — encounter difficulty / DANGER LEVELS:** Mac
+wants difficulty scaling handled separately, thinking in terms of **danger levels
+for planetoid bodies** (the body you land on carries a danger rating driving
+what/how-many you face). Not designed here. (Likely connects to [[Surface
+Survival]]'s per-body hostility + [[Universe Objects]] orbital bands.)
+
 ---
 
 ## Open questions (the queue)
@@ -171,16 +199,24 @@ Settled here is only the *relationship*: separate lanes, all can pilot.
 > and how it connects to those systems. Remaining questions are mostly those
 > *connections*.
 
-5. **Enemy Starfarers + morphs** — which enemies field which classes, how does
-   that scale encounter difficulty? (Connects morph classes → combat.) **← NEXT**
+5. ✅ Enemy Starfarers + morphs (same 3 classes; 4 color-coded factions; player
+   not a faction; Amalgam = elite) — settled. Difficulty/danger-levels PARKED.
 6. **Found + rebuilt morphs** — the field loop: what's scavenged, what's the
    rebuild cost, how does the hangar (stored-morph cap, a [[Vessel Management]]
    module) gate it? (Connects morph → vessel modules + [[Surface Loop]] scavenge.)
+   **← NEXT**
 7. **Permanent destruction** — what's lost when a morph is destroyed (whole
    machine? salvageable parts?), how does the stored set buffer it?
-8. **Starfarer appearance on the morph** — [[Starfarers]] flags this TBD (the
-   on-foot scene that showed the look was deleted). How/whether the pilot's look
-   surfaces on the morph. (Cosmetic; lower priority.)
+8. **Starfarer appearance on the morph** — [[Starfarers]] flags this TBD. Cosmetic;
+   lower priority.
+
+### Parked topics (their own conversations, not lost)
+- **Danger levels for planetoid bodies** — encounter difficulty scaling per body
+  (from Q5). Connects to [[Surface Survival]] hostility + orbital bands.
+- **Weapons** — power lives on weapons (from Q3); the weapon/equipment system is
+  its own design (damage, types, how they attach to morphs).
+- **Starfarer stat model** — the real (non-stubbed) specialization stats + how
+  weighting works (from Q4). Separate later conversation.
 
 ---
 
