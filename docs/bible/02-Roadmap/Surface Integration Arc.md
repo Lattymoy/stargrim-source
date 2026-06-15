@@ -145,6 +145,45 @@ visual retro plume to fire through the assist band so the boosters show. Not
 form-gated. Math-verified: a ~50 u/s slam lands at ~7 u/s (86% softer). Feel is
 for Mac to judge on a real device.
 
+**Parity audit + beacons/booster fixes — and the divergence CLASS the prior
+token-diffs missed (`95b0fac`, `ce8005f`).** Mac flagged three surface gaps.
+**Combat beacons (`95b0fac`):** the idle encounter-zone landmarks — a holo ground
+ring + a tall pulsing beacon for EVERY undiscovered zone near the camera, so a
+fight reads from the air before you walk into it — were missing entirely. Ported
+the prototype's block (3707-3768) into renderMorph, after the litGlow decals and
+before the rover sprite (the prototype's order), `w2sG` inlined to `projX`/`projY`;
+the advertise rule IS the seal's own walkable filter
+(`!(tempAmt>0 && zc<WATER_LVL+2) && hypot(grad)<10` — water + steepness; lava
+banks are steep so the rule covers them), cached per zone key in a new
+`zoneWalkCache` and cleared in `resetMorphState` (the verdict is
+terrain-dependent, so it must reset per biome). Verified BARREN + VERDANT — rings
++ tips before entry, none over VERDANT's river. **Ship booster (`ce8005f`):**
+rendered a hard saturated orange-red core streak; the prototype shows ONLY a soft
+pale additive-bloom plume with sparse embers. The cause is a class token-diffs
+cannot see: the prototype draws the whole scene into an OFFSCREEN frame buffer
+(`gctx`) and blits it over the visible canvas at the end of its loop
+(`ctx.drawImage(frame, …)`, proto 4892); the ribbon's hard `fillRect` CORE loop
+draws to `ctx` (the VISIBLE canvas) *before* that blit, so it is overwritten every
+frame and never shows — the prototype's burn is the bloom alone. This port
+FLATTENS that indirection (`gctx === ctx`, rendering straight to the canvas), so
+faithfully reproducing the core loop painted a streak the prototype never
+displays. Fixed by dropping the dead core loop and keeping the bloom; verified
+headless against the prototype DRIVEN to the same north heading. **Audit of the
+class:** grepped EVERY bare-`ctx` draw in the prototype — the booster core
+(4059-4073) was the ONLY one before the blit; all others (4890+) are post-blit
+screen-space HUD overlays (HP bar / DOWNED / slam+smash flashes), which this port
+already renders LAST (after enemies + the arena wall). So the `ctx`/`gctx`
+flattening class is now CLOSED; the port holds only sprite/element buffers (no
+main scene frame buffer). A visual sweep across all 5 biomes (rover) + ship showed
+no missing elements and no garbage. **Lesson (important for this port):**
+token-level source-diffs are necessary but NOT sufficient — the booster bug
+matched line-for-line and was invisible to a code diff; only a PIXEL comparison
+against the rendered prototype caught it, because the divergence was architectural
+(the flattened frame buffer), not textual. The earlier "1-to-1" sign-offs
+(combat, booster-plumes, lamps) were token-diffs — sound for logic, but a true
+parity pass must render BOTH and compare pixels. The in-arena combat FX and the
+deep update/AI logic have been token-diffed but not yet pixel-compared this way.
+
 ---
 
 ## Deferred / cut
