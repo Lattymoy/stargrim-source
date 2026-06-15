@@ -18,22 +18,45 @@ import numpy as np
 from scipy import ndimage
 
 AMBERB = np.array([255, 213, 132], np.uint8)  # ship-panel.js amberB phosphor
+CELLS = 64  # dots across the frame — the single shared lattice for ALL portraits
 
 
-def bake(path):
+def _halftone(tone, matte, cells):
+    """Amplitude-modulated amber halftone: one fixed 45° dot lattice, dot radius
+    proportional to sqrt(local luminance). Identical for every portrait so the
+    roster shares dot structure. Returns 0..1 coverage, gated by the matte."""
+    H, W = tone.shape
+    pitch = W / cells
+    ang = np.deg2rad(45.0)
+    ca, sa = np.cos(ang), np.sin(ang)
+    ys, xs = np.mgrid[0:H, 0:W].astype(np.float32)
+    u = xs * ca + ys * sa
+    v = -xs * sa + ys * ca
+    cu = np.round(u / pitch) * pitch
+    cv = np.round(v / pitch) * pitch
+    dist = np.hypot(u - cu, v - cv)
+    cx = np.clip((cu * ca - cv * sa).astype(int), 0, W - 1)
+    cy = np.clip((cu * sa + cv * ca).astype(int), 0, H - 1)
+    lc = np.clip(tone[cy, cx], 0, 1)  # luminance sampled at each dot centre
+    radius = pitch * 0.6 * np.sqrt(lc)  # ∝ sqrt(lum); >0.5*pitch merges in highlights
+    cov = np.clip((radius - dist) / 1.0 + 0.5, 0, 1)  # soft (anti-aliased) dot edge
+    return cov * np.clip(matte, 0, 1)
+
+
+def bake(path, cells=CELLS):
     im = Image.open(path)
     has_alpha = im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info)
     rgba = im.convert('RGBA')
     W, H = rgba.size
     s = min(W, H)
     rgba = rgba.crop(((W - s) // 2, (H - s) // 2, (W + s) // 2, (H + s) // 2))  # center square
-    g = np.asarray(rgba.convert('L'), np.float32) / 255.0
+    # recover continuous tone (blur away the source's own halftone dots)
+    tone = np.asarray(rgba.convert('L').filter(ImageFilter.GaussianBlur(4)), np.float32) / 255.0
 
     if has_alpha:
         matte = np.asarray(rgba.split()[3], np.float32) / 255.0
     else:
-        # tone-based matte: blur to kill the halftone dots, flood the border white
-        tone = np.asarray(rgba.convert('L').filter(ImageFilter.GaussianBlur(5)), np.float32) / 255.0
+        # tone-based matte: flood the border white, fill, keep the largest blob
         white = tone > 0.88
         lbl, _ = ndimage.label(white)
         border = set(lbl[0, :]) | set(lbl[-1, :]) | set(lbl[:, 0]) | set(lbl[:, -1])
@@ -45,27 +68,33 @@ def bake(path):
             subj = l2 == (np.argmax(sizes) + 1)
         matte = ndimage.gaussian_filter(subj.astype(np.float32), 0.8)
 
-    alpha = np.clip(g * np.clip(matte, 0, 1), 0, 1)  # amber where lit, transparent where dark/outside
-    out = np.zeros((g.shape[0], g.shape[1], 4), np.uint8)
+    cov = _halftone(tone, matte, cells)  # re-screen through the shared lattice
+    out = np.zeros((tone.shape[0], tone.shape[1], 4), np.uint8)
     out[..., 0], out[..., 1], out[..., 2] = AMBERB
-    out[..., 3] = (alpha * 255).astype(np.uint8)
+    out[..., 3] = (np.clip(cov, 0, 1) * 255).astype(np.uint8)
     return Image.fromarray(out, 'RGBA')
 
 
 def main(argv):
     outdir = 'prototypes/portrait-amber'
+    cells = CELLS
     ins = []
     i = 0
     while i < len(argv):
         if argv[i] in ('-o', '--out'):
-            outdir = argv[i + 1]; i += 2
+            outdir = argv[i + 1]
+            i += 2
+        elif argv[i] in ('-c', '--cells'):
+            cells = int(argv[i + 1])
+            i += 2
         else:
-            ins.append(argv[i]); i += 1
+            ins.append(argv[i])
+            i += 1
     os.makedirs(outdir, exist_ok=True)
     for p in ins:
         name = os.path.splitext(os.path.basename(p))[0] + '.png'
-        bake(p).save(os.path.join(outdir, name))
-        print('baked', os.path.join(outdir, name))
+        bake(p, cells).save(os.path.join(outdir, name))
+        print('baked', os.path.join(outdir, name), 'at', cells, 'cells')
 
 
 if __name__ == '__main__':
