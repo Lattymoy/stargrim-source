@@ -59,6 +59,8 @@
         crewAt,
         assignCrew,
         routeCrew,
+        placeCrew,
+        storeCrew,
         stepCarry,
       } from './vessel-crew.js';
 
@@ -86,9 +88,14 @@
       const state = { active: 'SHIP', context: 'other' };
       const panel = { progress: 0, open: true, view: { x: 0, y: 0 } };
 
-      // the full crew — one real figure at every non-structural module, exactly
-      // like the npc-editor's crew view. Driven by the shared vessel-crew sim.
+      // the starfarer roster. They start STORED in the menu — the vessel begins
+      // empty; deploy them by dragging a portrait onto a module. Each gets a
+      // placeholder callsign until real identities + portraits exist.
       const crew = initCrew(SHIP);
+      crew.forEach((k, i) => {
+        storeCrew(k);
+        k.callsign = String(i + 1).padStart(2, '0');
+      });
 
       // ── crew routine demo ──────────────────────────────────────────────────
       // two NPCs leave their stations, path to meet, stop to talk, then return.
@@ -149,12 +156,9 @@
         carryPt,
         carryLift,
         dropMod,
-        // starfarer roster for the bottom portrait strip — one per crew member,
-        // stable (independent of who's at which station). Portraits TBD.
-        portraits: SHIP.filter((m) => MODULES[m.type].lane !== 'structural').map((m) => ({
-          label: MODULES[m.type].name,
-        })),
+        portraits: [], // rebuilt each frame from crew state (below)
         portraitScroll: 0,
+        storeHint: false,
         layout: null,
       };
 
@@ -187,8 +191,10 @@
         if (panel.progress < target) panel.progress = Math.min(target, panel.progress + sp);
         else if (panel.progress > target) panel.progress = Math.max(target, panel.progress - sp);
 
-        // drive the two-NPC routine, then let the shared sim walk + animate
-        stepRoutine(dt);
+        // (the two-NPC navigate→meet→return routine is paused — the vessel now
+        // starts empty; deploy crew from the portrait strip. stepRoutine is kept
+        // for when we adapt it to placed crew.)
+        // stepRoutine(dt);
         // the shared crew sim does the walking + animation (carried one is skipped)
         stepCrew(crew, dt, carry);
         // the held figure lags + sways toward the pointer, springs back upright
@@ -212,6 +218,12 @@
         panelOpts.carryPt = carryPt;
         panelOpts.carryLift = carryLift;
         panelOpts.dropMod = dropMod;
+        // the portraits ARE the NPCs — reflect each one's live placement state
+        panelOpts.portraits = crew.map((k) => ({
+          callsign: k.callsign,
+          placed: !k.stored,
+          moduleName: k.stored ? null : MODULES[SHIP[k.home].type].name,
+        }));
         renderShipPanel(ctx, W, H, cfg[mode], SHIP, panelOpts);
         renderCockpitHud(ctx, W, H, cfg[mode], state);
         requestAnimationFrame(frame);
@@ -229,9 +241,12 @@
         return { col: (sx - L.baseX) / L.cs, row: (sy - ty - L.baseY) / L.cs };
       }
 
-      // press a crew member to pick it up; otherwise drag to pan / tap to toggle
+      // strip drag scrolls the roster; dragging a portrait UP out of the strip
+      // picks up that starfarer to deploy it. A crew figure can be picked up from
+      // a module and dropped on the strip to store it. Else drag pans / tap toggles.
       let drag = null;
       let stripDrag = null; // { x, scroll0 } while scrolling the portrait strip
+      let stripPending = null; // { slot, x, y, scroll0 } — strip touch, scroll vs pickup TBD
 
       // is a pointer over the bottom portrait strip? (canvas-space, minus the
       // panel's grow offset, matching ptrToCell)
@@ -246,25 +261,73 @@
         return sx >= s.x && sx <= s.x + s.w && sy >= s.y && sy <= s.y + s.h;
       }
 
+      // which roster slot (NPC index) is under the pointer in the strip? (-1 none)
+      function stripSlotAt(e) {
+        const s = panelOpts.layout && panelOpts.layout.strip;
+        if (!s) return -1;
+        const rect = cv.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const startX = s.x + s.padX - s.scroll;
+        const i = Math.floor((sx - startX) / s.pitch);
+        if (i < 0 || i >= s.count) return -1;
+        const slotX = startX + i * s.pitch;
+        return sx >= slotX && sx <= slotX + s.iconW ? i : -1;
+      }
+
+      // a module is a valid drop only if non-structural + not already manned
+      function dropTarget(c) {
+        const mi = moduleAt(SHIP, Math.floor(c.col), Math.floor(c.row));
+        if (mi < 0) return -1;
+        const m = SHIP[mi];
+        if (m.type === 'lift' || m.type === 'corridor') return -1;
+        const taken = crew.some((k, j) => j !== carry && !k.stored && k.home === mi);
+        return taken ? -1 : mi;
+      }
+
+      function pickUp(i, c) {
+        carry = i;
+        carryPt = { col: c.col, row: c.row };
+        carryLift = { x: c.col, y: c.row, sway: 0, strug: 0, t: 0 };
+        dropMod = -1;
+        panelOpts.storeHint = false;
+      }
+
       cv.addEventListener('pointerdown', (e) => {
         if (panel.open && ptrInStrip(e)) {
-          stripDrag = { x: e.clientX, scroll0: panelOpts.portraitScroll || 0 };
+          stripPending = {
+            slot: stripSlotAt(e),
+            x: e.clientX,
+            y: e.clientY,
+            scroll0: panelOpts.portraitScroll || 0,
+          };
           return;
         }
         const c = ptrToCell(e);
         if (c) {
           const i = crewAt(crew, c.col, c.row);
           if (i >= 0) {
-            carry = i;
-            carryPt = { col: c.col, row: c.row };
-            carryLift = { x: c.col, y: c.row, sway: 0, strug: 0, t: 0 };
-            dropMod = -1;
+            pickUp(i, c);
             return;
           }
         }
         drag = { x: e.clientX, y: e.clientY, vx: panel.view.x, vy: panel.view.y, moved: false };
       });
+
       window.addEventListener('pointermove', (e) => {
+        // settle an unsettled strip touch: drag up = pick up to deploy; sideways = scroll
+        if (stripPending) {
+          const dx = e.clientX - stripPending.x,
+            dy = e.clientY - stripPending.y;
+          if (-dy > 8 && -dy > Math.abs(dx)) {
+            if (stripPending.slot >= 0)
+              pickUp(stripPending.slot, ptrToCell(e) || { col: 0, row: 0 });
+            stripPending = null;
+            return;
+          } else if (Math.abs(dx) > 8) {
+            stripDrag = { x: stripPending.x, scroll0: stripPending.scroll0 };
+            stripPending = null;
+          } else return;
+        }
         if (stripDrag) {
           const dx = e.clientX - stripDrag.x;
           const s = panelOpts.layout && panelOpts.layout.strip;
@@ -276,10 +339,9 @@
           const c = ptrToCell(e);
           if (c) {
             carryPt = { col: c.col, row: c.row };
-            const mi = moduleAt(SHIP, Math.floor(c.col), Math.floor(c.row));
-            const mod = mi >= 0 ? SHIP[mi] : null;
-            dropMod = mod && mod.type !== 'lift' && mod.type !== 'corridor' ? mi : -1;
+            dropMod = dropTarget(c);
           }
+          panelOpts.storeHint = ptrInStrip(e); // over the strip → can store
           return;
         }
         if (!drag) return;
@@ -291,17 +353,25 @@
           panel.view.y = drag.vy + dy;
         }
       });
-      window.addEventListener('pointerup', () => {
+
+      window.addEventListener('pointerup', (e) => {
+        if (stripPending) {
+          stripPending = null;
+          return;
+        }
         if (stripDrag) {
           stripDrag = null;
           return;
         }
         if (carry >= 0) {
-          if (dropMod >= 0) assignCrew(crew[carry], SHIP, dropMod);
+          if (dropMod >= 0) placeCrew(crew[carry], SHIP, dropMod);
+          else if (ptrInStrip(e)) storeCrew(crew[carry]);
+          // else: a stored one stays stored; a placed one snaps back to its module
           carry = -1;
           carryPt = null;
           carryLift = null;
           dropMod = -1;
+          panelOpts.storeHint = false;
           return;
         }
         if (drag && !drag.moved) panel.open = !panel.open;

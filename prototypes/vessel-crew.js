@@ -58,7 +58,7 @@ export function initCrew(ship) {
 // step crew along their paths; carryIdx is skipped (positioned by the drag)
 export function stepCrew(crew, dt, carryIdx = -1) {
   crew.forEach((k, i) => {
-    if (i === carryIdx) return;
+    if (i === carryIdx || k.stored) return;
     if (k.state === 'walk' && k.path) {
       const t = k.path[k.pi];
       const tx = t.col + 0.5,
@@ -124,6 +124,7 @@ export function reconcileCrew(crew, ship) {
 export function crewAt(crew, col, row) {
   for (let i = crew.length - 1; i >= 0; i--) {
     const k = crew[i];
+    if (k.stored) continue;
     if (Math.abs(col - k.cc) < 0.55 && row > k.cr - 0.15 && row < k.cr + 1.3) return i;
   }
   return -1;
@@ -146,6 +147,30 @@ export function assignCrew(k, ship, modIdx) {
   const ok = routeCrew(k, ship, workCell(ship[modIdx]), MODULES[ship[modIdx].type].pose);
   if (ok) k.home = modIdx;
   return ok;
+}
+
+// instantly place a stored crew into a module: appears at the work cell, working
+export function placeCrew(k, ship, modIdx) {
+  const wc = workCell(ship[modIdx]);
+  k.cc = wc.col + 0.5;
+  k.cr = wc.row;
+  k.heading = -Math.PI / 2;
+  k.pose = MODULES[ship[modIdx].type].pose;
+  k.state = k.pose ? 'work' : 'idle';
+  k.home = modIdx;
+  k.path = null;
+  k.pi = 0;
+  k.stored = false;
+}
+
+// recall a crew to the menu: removed from the ship until it's placed again
+export function storeCrew(k) {
+  k.stored = true;
+  k.state = 'idle';
+  k.pose = null;
+  k.path = null;
+  k.pi = 0;
+  k.home = -1;
 }
 
 // the buildFigure pose params for a crew this frame

@@ -169,9 +169,9 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
     ctx.strokeRect(cx(m.col) + 1, cy(m.row) + 1, cs * m.w - 2, cs * m.h - 2);
   }
 
-  // every crew at its station (skip the carried one, drawn at the pointer)
+  // every crew at its station (skip the carried one + stored ones in the menu)
   for (let i = 0; i < crew.length; i++) {
-    if (i === carry) continue;
+    if (i === carry || crew[i].stored) continue;
     const k = crew[i];
     drawCrewFigure(ctx, k, cx(k.cc), cy(k.cr + 1) - inset, cs * 0.088, 2);
   }
@@ -185,21 +185,24 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
 
 // ── bottom portrait strip ────────────────────────────────────────────────────
 // a horizontally-scrolling row of starfarer (crew/NPC) slots docked at the foot
-// of the panel. Portraits aren't authored yet, so each slot shows a placeholder
-// head-and-shoulders silhouette + the starfarer's label. The host drives scroll:
-//   opts.portraits     = [{ label }]   (the roster)
-//   opts.portraitScroll = px           (clamped here; bounds handed back via layout)
+// of the panel. The portraits ARE the NPCs: drag one up into a module to deploy
+// it; drag a crew figure down here to store it. A deployed slot shows the module
+// it's manning. Portraits aren't authored yet, so each slot is a placeholder
+// head-and-shoulders silhouette. Host drives:
+//   opts.portraits     = [{ callsign, placed, moduleName }]  (index-aligned with crew)
+//   opts.portraitScroll = px        (clamped here; range handed back via layout)
+//   opts.storeHint     = bool       (a carried crew is hovering the strip)
 function drawPortraitStrip(ctx, L, opts, stripY, stripH) {
   const { x0, w } = L;
   const list = opts.portraits || [];
   const x = x0 + 2,
     sw = w - 4;
 
-  // recessed dock backing + top separator line
-  ctx.fillStyle = 'rgba(8,6,3,0.62)';
+  // recessed dock backing + top separator (brightens when a crew can be stored)
+  ctx.fillStyle = opts.storeHint ? 'rgba(24,17,5,0.7)' : 'rgba(8,6,3,0.62)';
   ctx.fillRect(x, stripY, sw, stripH);
-  ctx.strokeStyle = amber(0.32);
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = opts.storeHint ? '#5fcf8a' : amber(0.32);
+  ctx.lineWidth = opts.storeHint ? 2 : 1;
   ctx.beginPath();
   ctx.moveTo(x, stripY + 0.5);
   ctx.lineTo(x + sw, stripY + 0.5);
@@ -219,8 +222,20 @@ function drawPortraitStrip(ctx, L, opts, stripY, stripH) {
   const scroll = Math.max(0, Math.min(maxScroll, opts.portraitScroll || 0));
   opts.portraitScroll = scroll; // clamp back so the host stays in range
 
-  // hand strip bounds + scroll range back for hit-testing + clamping
-  opts.layout.strip = { x, y: stripY, w: sw, h: stripH, contentW, viewW };
+  // hand strip bounds + slot geometry + scroll range back for hit-testing
+  opts.layout.strip = {
+    x,
+    y: stripY,
+    w: sw,
+    h: stripH,
+    contentW,
+    viewW,
+    padX,
+    pitch,
+    iconW,
+    scroll,
+    count: list.length,
+  };
 
   // clip slots to the dock, draw each (culling off-screen ones)
   ctx.save();
@@ -231,7 +246,7 @@ function drawPortraitStrip(ctx, L, opts, stripY, stripH) {
   for (let i = 0; i < list.length; i++) {
     const ix = x + padX - scroll + i * pitch;
     if (ix + iconW < x || ix > x + sw) continue;
-    drawPortraitSlot(ctx, ix, top, iconW, iconH, list[i].label || '');
+    drawPortraitSlot(ctx, ix, top, iconW, iconH, list[i]);
   }
   ctx.restore();
 
@@ -251,22 +266,29 @@ function drawPortraitStrip(ctx, L, opts, stripY, stripH) {
   }
 }
 
-// one placeholder portrait slot: amber frame, head + shoulders silhouette, label
-function drawPortraitSlot(ctx, ix, iy, iw, ih, label) {
-  ctx.fillStyle = 'rgba(20,14,5,0.85)';
-  ctx.fillRect(ix, iy, iw, ih);
-  ctx.strokeStyle = amber(0.5);
-  ctx.lineWidth = 1;
+// one portrait slot. Placed → bright frame + silhouette, label = the module it
+// mans. Stored → dim (available), label = the starfarer's callsign.
+function drawPortraitSlot(ctx, ix, iy, iw, ih, entry) {
+  const placed = !!entry.placed;
+  if (placed) {
+    ctx.fillStyle = 'rgba(60,42,12,0.5)';
+    ctx.fillRect(ix, iy, iw, ih);
+  } else {
+    ctx.fillStyle = 'rgba(20,14,5,0.85)';
+    ctx.fillRect(ix, iy, iw, ih);
+  }
+  ctx.strokeStyle = amber(placed ? 0.72 : 0.32);
+  ctx.lineWidth = placed ? 1.5 : 1;
   ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
 
   const cx = ix + iw / 2;
+  const sil = placed ? 0.6 : 0.3;
   const headR = ih * 0.19;
   const headY = iy + ih * 0.4;
-  ctx.fillStyle = amberB(0.4);
+  ctx.fillStyle = amberB(sil);
   ctx.beginPath();
   ctx.arc(cx, headY, headR, 0, Math.PI * 2);
   ctx.fill();
-  // trapezoidal bust below the head
   const shY = headY + headR * 1.05;
   const shW = iw * 0.66;
   ctx.beginPath();
@@ -277,11 +299,12 @@ function drawPortraitSlot(ctx, ix, iy, iw, ih, label) {
   ctx.closePath();
   ctx.fill();
 
+  const label = placed ? entry.moduleName || '' : entry.callsign || '';
   if (label) {
     const lw = measureText(label, { scale: 1, tracking: 1 }).w;
     drawText(ctx, label, Math.round(cx - lw / 2), iy + ih + 2, {
       scale: 1,
-      color: amberB(0.7),
+      color: amberB(placed ? 0.88 : 0.5),
       align: 'left',
       baseline: 'top',
       tracking: 1,
