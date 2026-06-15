@@ -43,6 +43,7 @@ import { computeOrbits } from './orbitalMechanics.js';
 import { renderBody } from './celestial/index.js';
 import { worldRadius, scaleFor } from './scale.js';
 import { renderVesselInto, applyPaint } from '../vessel/vessel.js';
+import { CELESTIAL_TO_BIOME } from './biomePalettes.js';
 import {
   TRANSIT_TUNING,
   startOrbit,
@@ -168,8 +169,16 @@ export class VesselScene extends Scene {
     // it runs before the first update() (the runtime may draw on mount).
     this._objs = computeOrbits(this._sys, 0);
 
-    // park in orbit of the star (id is `star_<seed>`)
-    this._transit = startOrbit(this._sys.center.id, (id) => this._bodyPos(id), 0, TRANSIT_TUNING);
+    // Park in orbit. Default: the star (id `star_<seed>`). But if we arrived
+    // carrying a bodyId (e.g. TAKE OFF from that body's surface), resume orbit
+    // there so the round-trip is seamless instead of snapping back to the star.
+    const resumeId =
+      this._location &&
+      this._location.bodyId != null &&
+      (this._objs || []).some((o) => o.id === this._location.bodyId)
+        ? this._location.bodyId
+        : this._sys.center.id;
+    this._transit = startOrbit(resumeId, (id) => this._bodyPos(id), 0, TRANSIT_TUNING);
     this._pose = vesselPose(this._transit, (id) => this._bodyPos(id), 0);
 
     // per-body rotation phase (advances each frame, like the flight view)
@@ -828,6 +837,27 @@ export class VesselScene extends Scene {
     });
     wrap.appendChild(warp);
 
+    // LAND: descend to the surface of the body we're orbiting. Only shown when
+    // parked at a landable body (see _landableBodyId + _refreshStatus). Carries
+    // the body in game.location (systemSeed is already there; we add bodyId) so
+    // SurfaceScene rebuilds that body's biome terrain. TAKE OFF returns here.
+    const land = document.createElement('button');
+    land.id = 'vessel-land';
+    land.textContent = 'LAND ⇲';
+    land.style.display = 'none';
+    land.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const bodyId = this._landableBodyId();
+      if (bodyId == null) return;
+      this.requestTransition({
+        to: 'surface',
+        location: { ...(this._location || {}), bodyId },
+        effect: 'fade',
+      });
+    });
+    wrap.appendChild(land);
+    this._land = land;
+
     // ── DEBUG PANEL: system switcher + body-size + orbit-band tuners ──
     const dbg = document.createElement('div');
     dbg.id = 'vessel-debug';
@@ -939,6 +969,19 @@ export class VesselScene extends Scene {
     this._controls = wrap;
   }
 
+  // The body the ship can LAND on right now: only when parked in orbit (not
+  // mid-transit) AND the body resolves to a surface biome (the same map
+  // SurfaceScene uses — planet types + moon; never the star/station/asteroid).
+  // Returns the body id, or null if landing isn't available.
+  _landableBodyId() {
+    const tr = this._transit;
+    if (!tr || tr.mode !== 'orbit' || tr.bodyId == null) return null;
+    const o = (this._objs || []).find((b) => b.id === tr.bodyId);
+    if (!o) return null;
+    const key = o.type === 'moon' ? 'moon' : o.planetType;
+    return key && CELESTIAL_TO_BIOME[key] ? tr.bodyId : null;
+  }
+
   _refreshStatus() {
     if (!this._status || !this._transit) return;
     const idName = (id) => {
@@ -949,6 +992,10 @@ export class VesselScene extends Scene {
       this._status.textContent = `ORBITING ${idName(this._transit.bodyId)}`.toUpperCase();
     } else {
       this._status.textContent = `→ ${idName(this._transit.toId)}`.toUpperCase();
+    }
+    // LAND shows only when parked at a body with a surface to land on.
+    if (this._land) {
+      this._land.style.display = this._landableBodyId() != null ? '' : 'none';
     }
   }
 }
