@@ -150,7 +150,7 @@ export function crewFaces(k, pal = CREW_PAL) {
 
 // blit pre-built figure faces: a small sprite upscaled nearest (PIXELIZE), feet
 // anchored at (fx, fy). z is the on-screen figure scale; pix the pixelize factor.
-export function blitFigure(ctx, faces, heading, fx, fy, z, pix = 3, pal = CREW_PAL, sun = 55) {
+export function blitFigure(ctx, faces, heading, fx, fy, z, pix = 2, pal = CREW_PAL, sun = 55) {
   pix = Math.max(1, pix || 1);
   const rsc = z / pix;
   const N = Math.ceil(FIGURE_H * rsc) + 8;
@@ -172,7 +172,7 @@ export function blitFigure(ctx, faces, heading, fx, fy, z, pix = 3, pal = CREW_P
 }
 
 // render a crew's actual figure at (fx, fy), feet on the floor
-export function drawCrewFigure(ctx, k, fx, fy, z, pix = 3, pal = CREW_PAL, sun = 55) {
+export function drawCrewFigure(ctx, k, fx, fy, z, pix = 2, pal = CREW_PAL, sun = 55) {
   blitFigure(ctx, crewFaces(k, pal), k.heading, fx, fy, z, pix, pal, sun);
 }
 
@@ -200,7 +200,7 @@ export function drawCarriedFigure(
   sway,
   struggle,
   t,
-  pix = 3,
+  pix = 2,
   pal = CREW_PAL,
   sun = 55,
 ) {

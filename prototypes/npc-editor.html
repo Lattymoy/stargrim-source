@@ -896,7 +896,7 @@
         } else {
           // ── crew sub-mode: figures living in the ship ──
           const drawK = (k, fx, fy, z) =>
-            drawCrewFigure(ctx, k, fx, fy, z, 3, CREW_PAL, SUNS[st.sun]);
+            drawCrewFigure(ctx, k, fx, fy, z, 2, CREW_PAL, SUNS[st.sun]);
           // drop-target highlight
           if (vessel.carry >= 0 && vessel.dropMod >= 0) {
             const m = ship[vessel.dropMod];
@@ -924,7 +924,7 @@
               L.sway,
               L.strug,
               L.t,
-              3,
+              2,
               CREW_PAL,
               SUNS[st.sun],
             );

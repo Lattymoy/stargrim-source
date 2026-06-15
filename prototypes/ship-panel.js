@@ -203,13 +203,13 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
   for (let i = 0; i < crew.length; i++) {
     if (i === carry) continue;
     const k = crew[i];
-    drawCrewFigure(ctx, k, cx(k.cc), cy(k.cr + 1) - inset, cs * 0.088, 3);
+    drawCrewFigure(ctx, k, cx(k.cc), cy(k.cr + 1) - inset, cs * 0.088, 2);
   }
 
   // carried crew: held by the crown, swaying into the drag, springing upright
   if (carry >= 0 && opts.carryLift) {
     const L = opts.carryLift;
-    drawCarriedFigure(ctx, cx(L.x), cy(L.y), cs * 0.105, L.sway, L.strug, L.t, 3);
+    drawCarriedFigure(ctx, cx(L.x), cy(L.y), cs * 0.105, L.sway, L.strug, L.t, 2);
   }
 }
 
