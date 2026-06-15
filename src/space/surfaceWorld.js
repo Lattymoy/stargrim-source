@@ -588,6 +588,7 @@ const lobShells = []; // mortar SHELLS in flight: { x, y, z, vx, vy, vz, dmg } (
 const aoeRings = []; // blast shock rings: { x, y, age }
 const sparks = []; // combat hit / bounce particles (screen-space): { x, y, vx, vy, life, c, sz }
 const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, age, life, text, c, big }
+const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, range, age, life, heavy }
 let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
 let comboActive = false; // true while a held-position combo is running
 let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
@@ -2145,7 +2146,7 @@ function renderMorph() {
   }
   // ── combat sparks (screen-space, over the bodies) + floating DAMAGE NUMBERS (world-space, rising
   //    + fading). Both ride dtReal so they animate through the hitstop freeze. (proto 4787-4858) ──
-  if (arena || sparks.length || floaters.length) {
+  if (arena || sparks.length || floaters.length || slashes.length) {
     for (let i = sparks.length - 1; i >= 0; i--) {
       const p = sparks[i];
       p.life -= dtReal;
@@ -2158,6 +2159,38 @@ function renderMorph() {
       p.vy += 220 * dtReal;
       gctx.fillStyle = 'rgba(' + p.c + ',' + Math.min(1, p.life * 4).toFixed(2) + ')';
       gctx.fillRect(p.x, p.y, p.sz, p.sz);
+    }
+    // SLASH crescents: a filled tapered wedge swept through the strike cone — a ground-level
+    // shockwave under the blade, with a bright leading edge
+    for (let i = slashes.length - 1; i >= 0; i--) {
+      const sl = slashes[i];
+      sl.age += dtReal;
+      if (sl.age >= sl.life) {
+        slashes.splice(i, 1);
+        continue;
+      }
+      const k = sl.age / sl.life;
+      const cxp = projX(sl.x),
+        cyp = projY(sl.y, elevAt(sl.x, sl.y));
+      const rOut = sl.range * ZV * (0.8 + 0.45 * k); // sweeps outward
+      const rIn = rOut * 0.52;
+      const a0 = sl.face - sl.arc,
+        a1 = sl.face + sl.arc;
+      gctx.save();
+      gctx.globalAlpha = (1 - k) * (sl.heavy ? 0.5 : 0.32);
+      gctx.fillStyle = sl.heavy ? '#fff1c0' : '#a8e8fb';
+      gctx.beginPath();
+      gctx.ellipse(cxp, cyp, rOut, rOut * T_CT, 0, a0, a1);
+      gctx.ellipse(cxp, cyp, rIn, rIn * T_CT, 0, a1, a0, true);
+      gctx.closePath();
+      gctx.fill();
+      gctx.globalAlpha = (1 - k) * (sl.heavy ? 0.9 : 0.65);
+      gctx.strokeStyle = sl.heavy ? '#ffffff' : '#dffaff';
+      gctx.lineWidth = sl.heavy ? 3 : 2;
+      gctx.beginPath();
+      gctx.ellipse(cxp, cyp, rOut, rOut * T_CT, 0, a0, a1);
+      gctx.stroke();
+      gctx.restore();
     }
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
@@ -3156,6 +3189,17 @@ function updateMorph(dt, joy) {
           continue;
         }
         let hitAny = false;
+        // the SWING arc swipe (one per strike, in the aim direction)
+        slashes.push({
+          x: buggy.x,
+          y: buggy.y,
+          face: combatFace,
+          arc: Math.min(Math.PI, w.arc),
+          range: w.range + ENEMY_R,
+          age: 0,
+          life: w.heavy ? 0.26 : 0.16,
+          heavy: w.heavy,
+        });
         for (const e of enemies) {
           if (e.dead || e.launched > 0) continue;
           const ex = e.x - buggy.x,
@@ -3661,6 +3705,7 @@ function resetMorphState() {
   aoeRings.length = 0;
   sparks.length = 0;
   floaters.length = 0;
+  slashes.length = 0;
   hbMuzzleW = null;
   comboActive = false;
   comboT = 0;
