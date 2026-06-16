@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — COMMAND bridge + connector doors (visual changes)</title>
+    <style>
+      body {
+        background: #0a0805;
+        color: #f7b34d;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 32px;
+        color: #ffd584;
+      }
+      p {
+        color: #d8b884;
+        max-width: 760px;
+      }
+      .meta {
+        color: #aa7434;
+        font-size: 11px;
+      }
+      .pill {
+        display: inline-block;
+        background: #1a1409;
+        color: #ffd584;
+        padding: 2px 8px;
+        border-radius: 3px;
+        font-size: 11px;
+      }
+      .pair {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin: 12px 0 8px;
+      }
+      figure {
+        margin: 0;
+        flex: 1 1 320px;
+      }
+      figcaption {
+        color: #aa7434;
+        font-size: 11px;
+        margin-bottom: 6px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      img {
+        width: 100%;
+        border: 1px solid #3a2a12;
+        image-rendering: pixelated;
+        display: block;
+      }
+      code {
+        background: #161009;
+        padding: 1px 4px;
+        border-radius: 2px;
+        color: #ffe4a8;
+      }
+      a {
+        color: #ffd584;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>COMMAND bridge rework + hull connector doors</h1>
+      <p class="meta">
+        Locked: 2026-06-16 &nbsp;·&nbsp;
+        <span class="pill">SHIP PANEL — in-runtime</span> &nbsp;·&nbsp; In-game:
+        tap the SHIP bay → CREW tab. Renderers:
+        <code>src/ui/shipRooms.js</code> (<code>rCommand</code>),
+        <code>src/ui/shipPanel.js</code> (<code>drawHull</code> / crew layer).
+      </p>
+
+      <h2>Bridge interior — before / after</h2>
+      <p>
+        The old <code>rCommand</code> was still 2×2-tuned for the tall 3×4 room: a
+        thin star strip, a captain's console, a high-backed chair, and the operator
+        standing in profile on the deck. The rework reads the room as a bridge:
+        no chair, a large forward viewscreen on the back wall, a raised two-tier
+        platform centred on the deck, and the operator standing back-on to the
+        screen (the <code>tinker</code> / CONSOLE pose at <code>heading: 0</code>),
+        lifted onto the platform. The lift only fires once the crew is AT station
+        (<code>state === 'work'</code>); in transit they walk the deck.
+      </p>
+      <div class="pair">
+        <figure>
+          <figcaption>Before</figcaption>
+          <img src="before-bridge.png" alt="Old COMMAND bridge" />
+        </figure>
+        <figure>
+          <figcaption>After</figcaption>
+          <img src="after-bridge.png" alt="New COMMAND bridge" />
+        </figure>
+      </div>
+
+      <h2>Connector doors — open as a crew passes</h2>
+      <p>
+        Every module's hull outline now carries connector doorways at the
+        bottom-left and bottom-right corners. They are the hull line itself, not a
+        drawn object: each door's side-wall segment recedes UP into the rest of the
+        border to open, while the bottom border stays whole. Opening is driven by
+        crew — each door recedes by how close the nearest WALKING crew is to that
+        corner (shut otherwise; stationed / idle crew don't trigger it). Below, a
+        crew walks through the bottom-left doorway, so that door is receded up while
+        the bottom-right stays shut. The treatment lives in <code>drawHull</code>,
+        so any module gets it as it is built out.
+      </p>
+      <div class="pair">
+        <figure>
+          <figcaption>Crew at bottom-left doorway → that door open</figcaption>
+          <img src="after-door-open.png" alt="Connector door open as crew passes" />
+        </figure>
+      </div>
+    </div>
+  </body>
+</html>

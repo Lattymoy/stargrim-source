@@ -46,25 +46,6 @@ function deck(ctx, x, fy, w) {
   ctx.stroke();
 }
 
-// a glowing read-out panel (wall console screen) with a travelling scanline
-function screen(ctx, x, y, w, h, t, seed) {
-  const f = 0.4 + 0.6 * pulse(t, 3.1, seed);
-  const g = ctx.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, AB(0.42 * f));
-  g.addColorStop(1, A(0.16 * f));
-  ctx.fillStyle = g;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = AB(0.7);
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  const ly = y + 1 + ((t * 18 + seed * 11) % Math.max(1, h - 2));
-  ctx.strokeStyle = AB(0.5 * f);
-  ctx.beginPath();
-  ctx.moveTo(x + 1, ly);
-  ctx.lineTo(x + w - 1, ly);
-  ctx.stroke();
-}
-
 // a small floor console box (the workstation the crew leans into)
 function console2(ctx, x, fy, w, h, t, seed) {
   ctx.fillStyle = warm(0.8);
@@ -194,42 +175,63 @@ function rEngine(ctx, x, y, w, h, fy, t) {
 }
 
 function rCommand(ctx, x, y, w, h, fy, t) {
-  // viewport strip with drifting stars
-  const vy = y + h * 0.12;
-  const vh = h * 0.22;
-  ctx.fillStyle = warm(0.85);
-  ctx.fillRect(x + w * 0.1, vy, w * 0.8, vh);
-  ctx.strokeStyle = A(0.5);
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + w * 0.1 + 0.5, vy + 0.5, w * 0.8 - 1, vh - 1);
-  for (let i = 0; i < 7; i++) {
-    const sx = x + w * 0.12 + ((i * 53.3 + t * 8) % (w * 0.76));
-    const sy = vy + 3 + ((i * 31.7) % (vh - 6));
-    ctx.fillStyle = AB(0.5 + 0.4 * pulse(t, 5, i));
+  // LARGE forward viewscreen — the bridge's window on space (the dominant back wall)
+  const svx = x + w * 0.09,
+    svy = y + h * 0.08;
+  const svw = w * 0.82,
+    svh = h * 0.46;
+  ctx.fillStyle = warm(0.9); // dark screen well
+  ctx.fillRect(svx, svy, svw, svh);
+  // drifting starfield inside the screen
+  for (let i = 0; i < 16; i++) {
+    const sx = svx + 3 + ((i * 73.7 + t * 7) % (svw - 6));
+    const sy = svy + 3 + ((i * 41.3) % (svh - 6));
+    ctx.fillStyle = AB(0.35 + 0.45 * pulse(t, 5, i));
     ctx.fillRect(sx, sy, 1.4, 1.4);
   }
-  deck(ctx, x, fy, w);
-  // captain's console
-  const conY = fy - h * 0.18;
-  ctx.fillStyle = warm(0.8);
-  ctx.fillRect(x + w * 0.16, conY, w * 0.34, h * 0.18);
+  // a faint horizon/planet-limb glow low in the screen
+  ctx.fillStyle = AB(0.08);
+  ctx.fillRect(svx, svy + svh * 0.72, svw, svh * 0.28);
+  // screen frame + inner scan line
   ctx.strokeStyle = A(0.6);
-  ctx.strokeRect(x + w * 0.16 + 0.5, conY + 0.5, w * 0.34 - 1, h * 0.18 - 1);
-  screen(ctx, x + w * 0.19, conY - h * 0.16, w * 0.28, h * 0.15, t, 2);
-  // captain's chair (high back) facing the console
-  const chx = x + w * 0.68;
-  ctx.strokeStyle = AB(0.8);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(svx + 0.5, svy + 0.5, svw - 1, svh - 1);
+  ctx.strokeStyle = AB(0.45);
+  ctx.strokeRect(svx + 2.5, svy + 2.5, svw - 5, svh - 5);
+
+  deck(ctx, x, fy, w);
+
+  // RAISED COMMAND PLATFORM (dais) — centered; the operator stands on the top
+  // surface (feet land at platTop; drawCrewLayer lifts the COMMAND figure to match).
+  const platTop = y + h * 0.79;
+  const pcx = x + w * 0.5;
+  const ptw = w * 0.5;
+  const pl = pcx - ptw / 2,
+    pr = pcx + ptw / 2;
+  // main riser (front face of the raised platform)
+  ctx.fillStyle = warm(0.8);
+  ctx.fillRect(pl, platTop, ptw, fy - platTop);
+  ctx.strokeStyle = A(0.55);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pl + 0.5, platTop + 0.5, ptw - 1, fy - platTop - 1);
+  // a lower step at the base (two-tier dais)
+  const stepH = h * 0.05;
+  ctx.fillStyle = warm(0.82);
+  ctx.fillRect(pl - w * 0.07, fy - stepH, ptw + w * 0.14, stepH);
+  ctx.strokeStyle = AB(0.45);
+  ctx.beginPath();
+  ctx.moveTo(pl - w * 0.07, fy - stepH + 0.5);
+  ctx.lineTo(pr + w * 0.07, fy - stepH + 0.5);
+  ctx.stroke();
+  // lit platform top surface (the line the operator stands on)
+  ctx.strokeStyle = AB(0.78);
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(chx + w * 0.1, fy);
-  ctx.lineTo(chx + w * 0.1, fy - h * 0.4); // back
-  ctx.lineTo(chx, fy - h * 0.4);
-  ctx.lineTo(chx, fy - h * 0.22); // headrest underside
-  ctx.moveTo(chx, fy - h * 0.22);
-  ctx.lineTo(chx - w * 0.1, fy - h * 0.2); // seat
-  ctx.lineTo(chx - w * 0.1, fy);
+  ctx.moveTo(pl - 2, platTop);
+  ctx.lineTo(pr + 2, platTop);
   ctx.stroke();
-  floorGlow(ctx, x + w * 0.33, fy, w * 0.2, 0.8, t, 2);
+  // platform underglow
+  floorGlow(ctx, pcx, fy, w * 0.4, 0.7, t, 3);
 }
 
 function rQuarters(ctx, x, y, w, h, fy, _t) {

@@ -130,10 +130,18 @@ UI-interface refresh pass before moving to the next.
 - **Note:** fuel/range is a SEPARATE system (speed = how fast, fuel = how far) —
   not COMMAND's, picked up when that system is reached.
 - **UI refresh:** the SHIP panel (the whole CREW/BUILD menu) is now **in-game** —
-  it opens from the SHIP bay and COMMAND places at 3×4 there. What remains for
-  COMMAND specifically is its **bridge interior art** (`rCommand` in
-  `src/ui/shipRooms.js`) — still tuned for 2×2 and sparse in the tall 3×4 room —
-  which is the next step.
+  it opens from the SHIP bay and COMMAND places at 3×4 there. Its **bridge interior**
+  (`rCommand` in `src/ui/shipRooms.js`) is reworked for the tall room (2026-06-16):
+  no chair, a **large forward viewscreen** on the back wall, a **raised two-tier
+  platform** centred on the deck, and the operator standing **back-on to the screen**
+  (the `tinker` / CONSOLE pose at `heading: 0`), lifted onto the platform only when
+  AT station (`state === 'work'`) — in transit they walk the deck.
+- **Connector doors (every module):** the **hull outline** (`drawHull`,
+  `src/ui/shipPanel.js`) carries doorways at the **bottom-left + bottom-right
+  corners** — the hull line itself recedes UP to open (the bottom border stays
+  whole), driven by how close the nearest **walking** crew is to that corner (shut
+  otherwise). Generic in `drawHull`, so any module gets it as it is built out.
+  Pathing crew specifically through the door cells is a later refinement.
 
 ---
 

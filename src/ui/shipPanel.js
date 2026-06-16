@@ -103,16 +103,44 @@ function drawModule(ctx, m, cx, cy, cs, glow, t) {
 }
 
 // Glowing amber hull outline traced around the emergent silhouette.
-function drawHull(ctx, ship, occ, cx, cy, glow, t) {
+function drawHull(ctx, ship, occ, cx, cy, glow, t, crew) {
+  // connector doors open as a crew walks through: each bottom-corner door recedes
+  // UP by how close the nearest WALKING crew is to that corner, shut otherwise.
+  // Stationed / idle crew don't trigger it.
+  const walkers = (crew || []).filter((k) => k.state === 'walk' && !k.stored);
+  const doorAt = (col, row) => {
+    let o = 0;
+    for (const k of walkers) {
+      const d = Math.hypot(k.cc - col, k.cr - row);
+      if (d < 1.3) o = Math.max(o, 1 - d / 1.3);
+    }
+    return o;
+  };
   const edges = [];
-  for (const m of ship)
+  for (const m of ship) {
+    // every module gets connector doors: the hull recedes UP at the bottom-left +
+    // bottom-right corners (side walls only) to open. The bottom border is untouched.
+    const csz = cx(m.col + 1) - cx(m.col);
+    const dh = Math.min(cy(m.row + m.h) - cy(m.row) - 2, csz * 1.35);
+    const botR = m.row + m.h - 1;
+    const dyL = doorAt(m.col, botR) * dh; // bottom-left door
+    const dyR = doorAt(m.col + m.w, botR) * dh; // bottom-right door
+    const leftDoor = (c, r) => r === botR && c === m.col;
+    const rightDoor = (c, r) => r === botR && c === m.col + m.w - 1;
     for (let c = m.col; c < m.col + m.w; c++)
       for (let r = m.row; r < m.row + m.h; r++) {
         if (!hasCell(occ, c, r - 1)) edges.push([cx(c), cy(r), cx(c + 1), cy(r)]);
         if (!hasCell(occ, c, r + 1)) edges.push([cx(c), cy(r + 1), cx(c + 1), cy(r + 1)]);
-        if (!hasCell(occ, c - 1, r)) edges.push([cx(c), cy(r), cx(c), cy(r + 1)]);
-        if (!hasCell(occ, c + 1, r)) edges.push([cx(c + 1), cy(r), cx(c + 1), cy(r + 1)]);
+        if (!hasCell(occ, c - 1, r)) {
+          const yb = leftDoor(c, r) ? cy(r + 1) - dyL : cy(r + 1);
+          edges.push([cx(c), cy(r), cx(c), yb]);
+        }
+        if (!hasCell(occ, c + 1, r)) {
+          const yb = rightDoor(c, r) ? cy(r + 1) - dyR : cy(r + 1);
+          edges.push([cx(c + 1), cy(r), cx(c + 1), yb]);
+        }
       }
+  }
   const strokeAll = (col, wd) => {
     ctx.strokeStyle = col;
     ctx.lineWidth = wd;
@@ -173,7 +201,17 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
   for (let i = 0; i < crew.length; i++) {
     if (i === carry || crew[i].stored) continue;
     const k = crew[i];
-    drawCrewFigure(ctx, k, cx(k.cc), cy(k.cr + 1) - inset, cs * 0.088, 2);
+    const m = ship[k.home];
+    if (m && m.type === 'command' && k.state === 'work') {
+      // COMMAND, AT STATION: stand the operator CENTERED on the raised platform,
+      // BACK-ON to the viewscreen. platTop mirrors rCommand (0.79 of room height).
+      // In transit (state 'walk') the figure falls through to the deck route below.
+      const fx = cx(m.col + m.w / 2);
+      const platTop = cy(m.row) + m.h * cs * 0.79;
+      drawCrewFigure(ctx, { ...k, heading: 0 }, fx, platTop, cs * 0.088, 2);
+    } else {
+      drawCrewFigure(ctx, k, cx(k.cc), cy(k.cr + 1) - inset, cs * 0.088, 2);
+    }
   }
 
   // carried crew: held by the crown, swaying into the drag, springing upright
@@ -536,7 +574,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
 
   const occ = occupancy(ship);
   for (const m of ship) drawModule(ctx, m, cx, cy, cs, glow, t);
-  drawHull(ctx, ship, occ, cx, cy, glow, t);
+  drawHull(ctx, ship, occ, cx, cy, glow, t, opts.crew);
   if (tab === 'BUILD') drawBuildGhost(ctx, opts.buildGhost, cx, cy, cs);
 
   // ambient dust drifting in the amber haze (twinkling, slow upward drift)
