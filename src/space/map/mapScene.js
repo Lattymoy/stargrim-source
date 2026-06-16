@@ -80,14 +80,14 @@ export class MapScene extends Scene {
     const g = this.map && this.map.galaxy;
     const sel = this._selectedLocation;
     const seed = sel ? sel.systemSeed >>> 0 : 0;
-    // descended: the top bar IS expanded showing this system's schematic, so the
-    // visor reads the system and the center becomes RETRACT.
+    // Descend is driven by tapping the top bar (the visor), not a bottom button,
+    // so the center stays MENU. While descended the visor reads the system.
     if (this._descend && sel) {
       return {
         level: 'system',
         name: this._selectedName || '',
         sub: null,
-        context: 'descending',
+        context: 'other',
         dest: { open: false },
         descend: { open: true, seed },
       };
@@ -96,16 +96,15 @@ export class MapScene extends Scene {
       level: 'galaxy',
       name: g ? g.name : '',
       sub: null,
-      context: sel ? 'view_system' : 'other',
+      context: 'other',
       dest: { open: false },
       descend: { open: false, seed },
     };
   }
 
   hudAction(id) {
-    // center with a system selected toggles DESCEND/RETRACT — the top bar expands
-    // to show the system's schematic in place (no scene switch).
-    if (id === 'bay:menu' && this._selectedLocation) {
+    // tap the top bar (visor) to descend into / retract from the selected system
+    if (id === 'visor' && this._selectedLocation) {
       this._descend = !this._descend;
     }
   }

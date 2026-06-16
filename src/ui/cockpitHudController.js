@@ -26,6 +26,7 @@ import {
 } from './cockpitHud.js';
 import { renderDescendPanel } from './descendPanel.js';
 import { getSchematicBundle } from '../space/map/schematicRender.js';
+import { GLYPH_H } from './pixelText.js';
 
 const ICON_FOR = { system: 'system', galaxy: 'galaxy', sector: 'sector', universe: 'sector' };
 
@@ -40,6 +41,8 @@ export class CockpitHud {
     this._descend = 0; // eased open/closed progress of the descend (top-bar) panel
     this._descendSeed = null; // system seed the cached schematic bundle is built for
     this._descendBundle = null;
+    this._descendAvailable = false; // is the top bar currently tappable to descend?
+    this._descendOpen = false; // is the descend panel currently open?
   }
 
   _cfg(W, scale = 1) {
@@ -87,6 +90,10 @@ export class CockpitHud {
         this._descendBundle = getSchematicBundle(seed);
       }
     }
+    // the top bar (visor) is tappable to descend whenever a system is in view
+    // (selected) or already descended; tracked for _bayAt hit-testing.
+    this._descendAvailable = !!(desc && (desc.open || desc.seed));
+    this._descendOpen = !!(desc && desc.open);
 
     // prototype order: visor (top) → destination popup → descend panel → bar (top)
     renderVisorHud(ctx, W, H, cfg, {
@@ -129,6 +136,11 @@ export class CockpitHud {
     const centerTopY = Math.round(wingTopY - c.centerRise);
     const padX = c.padX;
     if (bx >= cStart && bx <= cEnd && by >= centerTopY) return 'MENU';
+    // the top bar (visor / expanded descend panel) — tap to descend / retract
+    if (this._descendAvailable) {
+      const v = this._visorRegion(c);
+      if (bx >= v.x0 && bx <= v.x1 && by >= v.y0 && by <= v.y1) return 'VISOR';
+    }
     if (by < wingTopY) return null;
     if (bx >= padX && bx <= lWingEnd) {
       const w = (lWingEnd - padX) / 2;
@@ -139,6 +151,25 @@ export class CockpitHud {
       return bx < rWingStart + w ? 'SHIP' : 'LOG';
     }
     return 'BAR';
+  }
+
+  // The tappable top-bar region. Closed: the visor header band (brackets +
+  // readout). Open: the whole expanded descend panel, so a tap anywhere on it
+  // retracts. Geometry mirrors renderVisorHud / renderDescendPanel.
+  _visorRegion(c) {
+    const W = this._W;
+    const H = this._H;
+    const ts = c.labelScale || 1;
+    const cap = GLYPH_H * ts;
+    const pad = Math.max(8, Math.round(c.visorTop || 14));
+    const fl = Math.max(18, Math.round(cap * 2.0));
+    const x0 = pad;
+    const x1 = W - pad;
+    if (this._descendOpen) {
+      const botFull = Math.round(H - c.barH) - 10; // = SCHEM_PANEL.botGap
+      return { x0, x1, y0: 0, y1: botFull };
+    }
+    return { x0, x1, y0: 0, y1: pad + fl + Math.round(cap * 0.6) };
   }
 
   // returns true if the HUD claimed this press (so the runtime won't forward it)
@@ -162,6 +193,9 @@ export class CockpitHud {
     const p = this._press;
     this._press = null;
     if (!p || p.moved > 8 || p.id === 'BAR') return;
-    if (scene && scene.hudAction) scene.hudAction('bay:' + p.id.toLowerCase());
+    if (!scene || !scene.hudAction) return;
+    if (p.id === 'VISOR')
+      scene.hudAction('visor'); // tap the top bar to descend/retract
+    else scene.hudAction('bay:' + p.id.toLowerCase());
   }
 }
