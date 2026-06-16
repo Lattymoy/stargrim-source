@@ -197,7 +197,8 @@ crew stays cheap (`drawCrewFigure`, `prototypes/vessel-crew.js`). They walk the 
 and ride lifts via the shared sim.
 
 Docked at the **foot of the panel is a horizontally-scrolling portrait strip — the
-starfarer roster**, one slot per NPC. **The portraits ARE the crew**, and the vessel
+starfarer roster**, one slot per NPC. **Each slot is a crew member** (its face drawn
+from the portrait pool, below), and the vessel
 **starts empty**: every starfarer begins **stored** in the strip. Two gestures move
 them:
 
@@ -217,9 +218,16 @@ over the grid and they **walk** to the module (`assignCrew`, pathing); the panel
 **deploys/stores instantly** from the roster (`placeCrew` / `storeCrew`) — you're
 managing the crew complement, not nudging a figure across a deck.
 
-Portrait art is **TBD**: slots show a placeholder head-and-shoulders silhouette today,
-but the strip's layout, scroll, labels, and deployed/stored states are all in place for
-real portraits to drop into (`drawPortraitSlot`).
+**Portrait art — SHIPPED (full-field amber halftone, drawn from a pool).** Faces are
+not authored per-crew. `prototypes/portrait-amber/` is a **pool** of baked portraits —
+**any size** (12 at time of writing) — and each crew member draws a **stable** one from
+the whole pool keyed by callsign (`poolPick` in `ship-panel.html`: FNV-1a hash → pool
+index), so a given starfarer always shows the same face and the pool can grow without
+touching code. Add 50 portraits and the same 9 crew keep drawing from all of them; the
+slot count is the **crew count**, not the portrait count. A slot whose portrait hasn't
+loaded (or an empty pool) falls back to the placeholder head-and-shoulders silhouette
+(`drawPortraitSlot`). The locked portrait look + the generated-source → console-amber
+bake pipeline + the "add a portrait" workflow are specced in [[Crew Portraits]].
 
 ---
 
