@@ -58,27 +58,36 @@ def bake(path, cells=CELLS):
     tone = np.clip((tone - bp) / max(wp - bp, 0.2), 0, 1)
     tone = np.clip((tone - 0.5) * 1.1 + 0.5, 0, 1)
 
-    if has_alpha:
-        matte = np.asarray(rgba.split()[3], np.float32) / 255.0
-    elif tone[[0, -1], :].mean() + tone[:, [0, -1]].mean() > 1.0:
-        # LIGHT background -> matte the subject out (flood the border white, keep largest blob)
-        white = tone > 0.88
-        lbl, _ = ndimage.label(white)
-        border = set(lbl[0, :]) | set(lbl[-1, :]) | set(lbl[:, 0]) | set(lbl[:, -1])
-        border.discard(0)
-        subj = ndimage.binary_fill_holes(~np.isin(lbl, list(border)))
-        l2, n2 = ndimage.label(subj)
-        if n2 > 0:
-            sizes = ndimage.sum(np.ones_like(l2), l2, range(1, n2 + 1))
-            subj = l2 == (np.argmax(sizes) + 1)
-        matte = ndimage.gaussian_filter(subj.astype(np.float32), 0.8)
-    else:
-        # DARK background -> keep the whole dotted field, fade it out with a vignette
-        H, W = tone.shape
-        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-        r = np.hypot((xx / (W - 1) - 0.5) / 0.5, (yy / (H - 1) - 0.5) / 0.5)  # 0 centre, 1 mid-edge
-        matte = 1.0 - np.clip((r - 0.85) / (1.18 - 0.85), 0, 1)
-        matte = matte * matte * (3 - 2 * matte)
+    # vignette + soft "screen edge" fade, shared by every portrait
+    H, W = tone.shape
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    rad = np.hypot((xx / (W - 1) - 0.5) / 0.5, (yy / (H - 1) - 0.5) / 0.5)  # 0 centre, 1 mid-edge
+    vign = 1.0 - np.clip((rad - 0.85) / (1.18 - 0.85), 0, 1)
+    vign = vign * vign * (3 - 2 * vign)
+
+    is_light = (not has_alpha) and (tone[[0, -1], :].mean() + tone[:, [0, -1]].mean() > 1.0)
+    if has_alpha or is_light:
+        # isolate the subject, then synthesize the SAME dim dotted field + glow halo
+        # behind it, so light/transparent sources match the dark-bg full-field look
+        if has_alpha:
+            subj = np.asarray(rgba.split()[3], np.float32) / 255.0
+        else:
+            white = tone > 0.88
+            lbl, _ = ndimage.label(white)
+            border = set(lbl[0, :]) | set(lbl[-1, :]) | set(lbl[:, 0]) | set(lbl[:, -1])
+            border.discard(0)
+            blob = ndimage.binary_fill_holes(~np.isin(lbl, list(border)))
+            l2, n2 = ndimage.label(blob)
+            if n2 > 0:
+                sizes = ndimage.sum(np.ones_like(l2), l2, range(1, n2 + 1))
+                blob = l2 == (np.argmax(sizes) + 1)
+            subj = ndimage.gaussian_filter(blob.astype(np.float32), 0.8)
+        glow = ndimage.gaussian_filter(subj, W * 0.05)
+        glow = glow / max(glow.max(), 1e-6)
+        bg = 0.05 + 0.16 * glow  # dim field, a touch brighter near the head
+        tone = tone * subj + bg * (1 - subj)  # subject tone + synthetic surround
+    # dark-background sources keep their own field as-is
+    matte = vign
 
     cov = _halftone(tone, matte, cells)  # re-screen through the shared lattice
     out = np.zeros((tone.shape[0], tone.shape[1], 4), np.uint8)
