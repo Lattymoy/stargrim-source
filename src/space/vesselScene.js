@@ -141,6 +141,7 @@ export class VesselScene extends Scene {
     this.H = H;
     this._game = game;
     this._location = game && game.location ? { ...game.location } : null;
+    this._descend = false; // descend (top-bar system schematic) open?
 
     const seed =
       this._seedOverride != null
@@ -1004,12 +1005,27 @@ export class VesselScene extends Scene {
       tr && tr.mode === 'transit'
         ? { open: true, name: nameOf(tr.toId), distance: '' }
         : { open: false };
-    return { level: 'system', context, name: systemName, sub: null, active: '', dest };
+    return {
+      level: 'system',
+      context,
+      name: systemName,
+      sub: null,
+      active: '',
+      dest,
+      // tap the top bar to pull the occupied system's schematic down (always
+      // available in-system; seed may legitimately be 0, hence the flag).
+      descend: { open: this._descend, seed: (this._seed || 0) >>> 0, available: true },
+    };
   }
 
   hudAction(id) {
     const tr = this._transit;
     const starId = this._sys && this._sys.center ? this._sys.center.id : null;
+    if (id === 'visor') {
+      // tap the top bar to pull down / retract the occupied system's schematic
+      this._descend = !this._descend;
+      return;
+    }
     if (id === 'bay:menu') {
       // the center medallion's contextual action (mirrors CENTER_BY_CONTEXT)
       if (tr && tr.mode === 'orbit' && tr.bodyId === starId) {

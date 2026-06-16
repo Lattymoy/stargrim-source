@@ -91,8 +91,11 @@ export class CockpitHud {
       }
     }
     // the top bar (visor) is tappable to descend whenever a system is in view
-    // (selected) or already descended; tracked for _bayAt hit-testing.
-    this._descendAvailable = !!(desc && (desc.open || desc.seed));
+    // (selected) or already descended; tracked for _bayAt hit-testing. Scenes may
+    // signal availability explicitly (flight is always in a system, even seed 0).
+    this._descendAvailable = !!(
+      desc && (desc.available != null ? desc.available : desc.open || desc.seed)
+    );
     this._descendOpen = !!(desc && desc.open);
 
     // prototype order: visor (top) → destination popup → descend panel → bar (top)
