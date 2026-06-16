@@ -216,6 +216,9 @@
         offsetX: 0, // shift the whole system left/right inside the panel
         offsetY: 0, // shift the whole system up/down inside the panel (+ = lower)
       };
+      // drag-to-pan state for the schematic field
+      const schemPan = { x: 0, y: 0, dragging: false, lastX: 0, lastY: 0 };
+      let schemFieldRect = null; // {x,y,w,h} screen px of the field, set each frame (open)
       // Schematic bundle with a TUNABLE layout. Sprites are rendered once (shared
       // from the cache); body positions/sizes come from layoutCfg and are recomputed
       // cheaply via layoutSystem — sprites scale to the node at draw time, so moving
@@ -356,6 +359,17 @@
         const holoX = Math.round(cvX0 + (cvW - holoW) / 2 + schemCfg.offsetX);
         const holoY = Math.round(cvY0 + (cvH - holoH) / 2 + schemCfg.offsetY);
         if (schemBundle && holoW > 20 && holoH > 20) {
+          // drag-to-pan: clamp so the system can't be dragged off the field, and
+          // expose the field rect (screen px) for pointer hit-testing while open
+          const pb = schemBundle.layout.bounds;
+          const cW = pb.w * schemCfg.zoom;
+          const cH = pb.h * schemCfg.zoom;
+          const ax = -schemCfg.pad;
+          const bx = holoW - schemCfg.pad - cW;
+          const ey = (holoH - cH) / 2;
+          schemPan.x = Math.max(Math.min(ax, bx), Math.min(Math.max(ax, bx), schemPan.x));
+          schemPan.y = Math.max(Math.min(-ey, ey), Math.min(Math.max(-ey, ey), schemPan.y));
+          schemFieldRect = { x: holoX, y: holoY, w: holoW, h: holoH };
           ctx.save();
           ctx.beginPath();
           ctx.rect(holoX, holoY, holoW, holoH);
@@ -365,7 +379,8 @@
             zoom: schemCfg.zoom,
             align: 'left',
             pad: schemCfg.pad,
-            panPxX: 0,
+            panPxX: schemPan.x,
+            panPxY: schemPan.y,
           });
           drawSchematic(ctx, schemBundle, view, holoW, holoH, {
             selectedId: null,
@@ -695,6 +710,43 @@
       buildLayoutSliders();
       buildSliders();
       applyMode();
+      // drag-to-pan the schematic field (only while the descend panel is open)
+      const cvPan = document.getElementById('cv');
+      cvPan.style.touchAction = 'none';
+      function panPt(e) {
+        const r = cvPan.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      }
+      cvPan.addEventListener('pointerdown', (e) => {
+        if (!schem.open || !schemFieldRect) return;
+        const p = panPt(e);
+        const f = schemFieldRect;
+        if (p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h) {
+          schemPan.dragging = true;
+          schemPan.lastX = p.x;
+          schemPan.lastY = p.y;
+          cvPan.setPointerCapture(e.pointerId);
+          e.preventDefault();
+        }
+      });
+      cvPan.addEventListener('pointermove', (e) => {
+        if (!schemPan.dragging) return;
+        const p = panPt(e);
+        schemPan.x += p.x - schemPan.lastX;
+        schemPan.y += p.y - schemPan.lastY;
+        schemPan.lastX = p.x;
+        schemPan.lastY = p.y;
+      });
+      function endPan(e) {
+        schemPan.dragging = false;
+        try {
+          cvPan.releasePointerCapture(e.pointerId);
+        } catch (err) {
+          void err;
+        }
+      }
+      cvPan.addEventListener('pointerup', endPan);
+      cvPan.addEventListener('pointercancel', endPan);
       let _last = performance.now();
       function loop(now) {
         const dt = Math.min(0.05, (now - _last) / 1000);
