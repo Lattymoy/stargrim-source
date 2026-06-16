@@ -122,34 +122,25 @@ function corners(ctx, x, y, w, h, len, color, lw) {
   ctx.lineWidth = lw;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const L = Math.min(len, w * 0.4, h * 0.4);
-  const r = Math.min(L * 0.7, 8);
-  // top-left
+  const L = Math.min(len, w * 0.4, h * 0.45);
   ctx.beginPath();
   ctx.moveTo(x, y + L);
-  ctx.lineTo(x, y + r);
-  ctx.arcTo(x, y, x + r, y, r);
+  ctx.lineTo(x, y);
   ctx.lineTo(x + L, y);
   ctx.stroke();
-  // top-right
   ctx.beginPath();
   ctx.moveTo(x + w - L, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y);
   ctx.lineTo(x + w, y + L);
   ctx.stroke();
-  // bottom-left
   ctx.beginPath();
   ctx.moveTo(x, y + h - L);
-  ctx.lineTo(x, y + h - r);
-  ctx.arcTo(x, y + h, x + r, y + h, r);
+  ctx.lineTo(x, y + h);
   ctx.lineTo(x + L, y + h);
   ctx.stroke();
-  // bottom-right
   ctx.beginPath();
   ctx.moveTo(x + w - L, y + h);
-  ctx.lineTo(x + w - r, y + h);
-  ctx.arcTo(x + w, y + h, x + w, y + h - r, r);
+  ctx.lineTo(x + w, y + h);
   ctx.lineTo(x + w, y + h - L);
   ctx.stroke();
 }
@@ -364,7 +355,7 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
     by,
     bw,
     bhh,
-    Math.max(14, cfg.barH * 0.55),
+    Math.max(4, cfg.barH * 0.2),
     P.accentBright,
     Math.max(1, cfg.accentW),
   );
