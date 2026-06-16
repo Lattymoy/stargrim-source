@@ -122,8 +122,8 @@ function corners(ctx, x, y, w, h, len, color, lw) {
   ctx.lineWidth = lw;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const L = Math.min(len, w * 0.4, h * 0.45);
-  const r = Math.min(L * 0.7, 6);
+  const L = Math.min(len, w * 0.4, h * 0.4);
+  const r = Math.min(L * 0.7, 8);
   // top-left
   ctx.beginPath();
   ctx.moveTo(x, y + L);
@@ -364,7 +364,7 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
     by,
     bw,
     bhh,
-    Math.max(4, cfg.barH * 0.2),
+    Math.max(14, cfg.barH * 0.55),
     P.accentBright,
     Math.max(1, cfg.accentW),
   );
