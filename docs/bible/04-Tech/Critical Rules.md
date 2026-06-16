@@ -70,6 +70,14 @@ Universal rules — proven across project-fist, starfire, vestige-gps. These are
 - Any HTML in `editors/`/`prototypes/` MUST register in `vite.config.js` `rollupOptions.input` with its folder path or it 404s on gh-pages.
 - Subfolder HTMLs import via `../src/...` (one level up), not `./src/...`.
 
+## Git & deploy gates
+
+- Push to `main`; GitHub Actions (`deploy.yml`) auto-deploys to gh-pages.
+- Deploy GATES are ALL hard blockers (no continue-on-error): `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build`. Any failure fails the build, gh-pages stays on the previous commit, and that breaks EVERY parallel session's deploy too.
+- `.husky/pre-commit` runs `npm run check` (lint, format:check, typecheck). **Never use `git commit --no-verify`.** Bypassing it has shipped unformatted code that other sessions had to clean up and that broke the format gate.
+- Before committing: `npm run format` then `npm run check`, then commit normally and let the hook verify. Always `git pull --rebase --autostash` first (parallel sessions move the repo).
+- If `typecheck` fails LOCALLY on `node_modules/phaser` (or the 3 title-shell scenes), the cause is a stale `node_modules` missing `phaser.d.ts`: run `npm ci` (jsconfig has `skipLibCheck` and excludes `node_modules`, so a clean install passes). Do not work around it.
+
 ---
 
 Source: `NEW-PROJECT-INSTRUCTIONS.md` (project root). If this file diverges from the source, the source wins — re-sync immediately.

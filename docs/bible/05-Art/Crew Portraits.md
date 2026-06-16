@@ -98,9 +98,10 @@ python3 test-harness/bake-amber-portrait.py <in1> <in2> ... -o prototypes/portra
 3. Bake: `python3 test-harness/bake-amber-portrait.py /path/in.png -o /tmp/bk`
 4. Drop into the pool: `cp /tmp/bk/in.png prototypes/portrait-amber/NN.png` (next free
    number).
-5. Commit + push (push to `main`; pre-commit hook runs lint/format/`test:fast` — use
-   `git -c core.hooksPath=/dev/null commit --no-verify` if it blocks on pre-existing
-   failures; always `git pull --rebase` then `git push`).
+5. Commit + push: `git pull --rebase --autostash`, then `npm run format` + `npm run check`
+   (the pre-commit hook is `npm run check` = lint + format:check + typecheck), then commit
+   normally (never `--no-verify`) and `git push` to `main`. If typecheck fails locally on
+   Phaser, run `npm ci` (stale node_modules). See [[Critical Rules]] "Git & deploy gates".
 
 **Verify the render** (optional but recommended): capture `prototypes/ship-panel.html`
 with Playwright — spawn `npx vite`, goto `…/project-pace/prototypes/ship-panel.html`,
