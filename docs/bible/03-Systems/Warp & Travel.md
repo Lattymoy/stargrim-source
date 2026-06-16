@@ -41,9 +41,13 @@ linked to, and can **see** (fog of war, below).
 
 ## The route network — links + fog of war
 
-- **Universe (galaxy↔galaxy): AS-BUILT.** `universeRender.js` draws a faint web —
-  every galaxy links to its nearest neighbour (guaranteeing no orphan) plus a 2nd
-  when one is close (`BG_LINKS`).
+- **Universe (galaxy↔galaxy): AS-BUILT.** `linkGraph.rngEdges` builds a deterministic
+  **Relative Neighbourhood Graph** over the galaxy field (edge iff nothing sits in the
+  lune between two galaxies) — connected, sparse, organic, and computable from each
+  galaxy's neighbourhood so it works on the **infinite chunked field** without a global
+  MST. `universeRender` draws it, cached per padded chunk-range (no flicker on pan).
+  **Look (LOCKED 2026-06-16):** the same **pixel hyperlane** as the galaxy tier, so the
+  two read as one system. Mac-approved.
 - **Galaxy (system↔system): AS-BUILT.** `linkGraph.js` builds a deterministic
   MST backbone (every system reachable) + a few loops + **4 spokes into the core**;
   `generateGalaxy` carries it, `galaxyMap` draws it. **Look (LOCKED 2026-06-16):**
@@ -105,7 +109,7 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 | Piece                                            | State                                       |
 | ------------------------------------------------ | ------------------------------------------- |
 | Solar → galaxy warp (orbit star → WARP → map)    | **IN-RUNTIME** (`vesselScene.js`)           |
-| Universe galaxy↔galaxy link web                  | **IN-RUNTIME** (`universeRender.js` `BG_LINKS`) |
+| Universe galaxy↔galaxy link web                  | **IN-RUNTIME** (`linkGraph.rngEdges` RNG, hyperlane look) |
 | Galaxy system↔system link-graph + lines          | **IN-RUNTIME** (`linkGraph.js`, MST + loops) |
 | Galaxy → universe gate (galactic core)           | **OPEN**                                    |
 | Warp Cores (item, sources, cost, carry)          | **OPEN — design locked, unbuilt**           |
