@@ -18,7 +18,7 @@ import numpy as np
 from scipy import ndimage
 
 AMBERB = np.array([255, 213, 132], np.uint8)  # ship-panel.js amberB phosphor
-CELLS = 64  # dots across the frame — the single shared lattice for ALL portraits
+CELLS = 96  # dots across the frame — the single shared lattice for ALL portraits
 
 
 def _halftone(tone, matte, cells):
@@ -50,13 +50,18 @@ def bake(path, cells=CELLS):
     W, H = rgba.size
     s = min(W, H)
     rgba = rgba.crop(((W - s) // 2, (H - s) // 2, (W + s) // 2, (H + s) // 2))  # center square
-    # recover continuous tone (blur away the source's own halftone dots)
+    # recover continuous tone (blur away the source's own halftone dots), then
+    # stretch levels so the subject's brights reach full glow (the source may be a
+    # mid-luminance colour like orange, which would otherwise screen dim)
     tone = np.asarray(rgba.convert('L').filter(ImageFilter.GaussianBlur(4)), np.float32) / 255.0
+    bp, wp = np.percentile(tone, 3), np.percentile(tone, 97)
+    tone = np.clip((tone - bp) / max(wp - bp, 0.2), 0, 1)
+    tone = np.clip((tone - 0.5) * 1.1 + 0.5, 0, 1)
 
     if has_alpha:
         matte = np.asarray(rgba.split()[3], np.float32) / 255.0
-    else:
-        # tone-based matte: flood the border white, fill, keep the largest blob
+    elif tone[[0, -1], :].mean() + tone[:, [0, -1]].mean() > 1.0:
+        # LIGHT background -> matte the subject out (flood the border white, keep largest blob)
         white = tone > 0.88
         lbl, _ = ndimage.label(white)
         border = set(lbl[0, :]) | set(lbl[-1, :]) | set(lbl[:, 0]) | set(lbl[:, -1])
@@ -67,6 +72,13 @@ def bake(path, cells=CELLS):
             sizes = ndimage.sum(np.ones_like(l2), l2, range(1, n2 + 1))
             subj = l2 == (np.argmax(sizes) + 1)
         matte = ndimage.gaussian_filter(subj.astype(np.float32), 0.8)
+    else:
+        # DARK background -> keep the whole dotted field, fade it out with a vignette
+        H, W = tone.shape
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        r = np.hypot((xx / (W - 1) - 0.5) / 0.5, (yy / (H - 1) - 0.5) / 0.5)  # 0 centre, 1 mid-edge
+        matte = 1.0 - np.clip((r - 0.85) / (1.18 - 0.85), 0, 1)
+        matte = matte * matte * (3 - 2 * matte)
 
     cov = _halftone(tone, matte, cells)  # re-screen through the shared lattice
     out = np.zeros((tone.shape[0], tone.shape[1], 4), np.uint8)
