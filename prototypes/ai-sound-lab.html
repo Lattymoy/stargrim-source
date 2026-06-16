@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim — AI Sound Audition</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: #05060c;
+        color: #aeb8d0;
+        font-family: ui-monospace, monospace;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 12px;
+        border-bottom: 1px solid #16203a;
+      }
+      header h1 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #f5deb0;
+      }
+      header p {
+        font-size: 11px;
+        color: #5f6b88;
+        margin-top: 3px;
+        line-height: 1.4;
+      }
+      .wrap {
+        padding: 12px;
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      .sec {
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        color: #f5deb0;
+        margin: 16px 0 8px;
+        border-bottom: 1px solid #16203a;
+        padding-bottom: 4px;
+      }
+      .snd {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid #0d1426;
+      }
+      .snd button {
+        flex: 0 0 auto;
+        width: 58px;
+        height: 48px;
+        border: 1px solid #2a3a5e;
+        border-radius: 6px;
+        background: #0c1426;
+        color: #d7e0f4;
+        font: inherit;
+        font-size: 16px;
+      }
+      .snd button.bed {
+        background: #1c1409;
+        border-color: #7a5a1e;
+        color: #ffd584;
+      }
+      .snd button.on {
+        background: #3a2a0c;
+        border-color: #ffc463;
+        color: #fff4dc;
+      }
+      .meta {
+        min-width: 0;
+      }
+      .meta .name {
+        font-size: 13px;
+        color: #d7e0f4;
+        letter-spacing: 0.04em;
+      }
+      .meta .prompt {
+        font-size: 11px;
+        color: #5f6b88;
+        margin-top: 2px;
+        line-height: 1.35;
+      }
+      .stopall {
+        position: sticky;
+        bottom: 10px;
+        margin-top: 20px;
+        width: 100%;
+        height: 46px;
+        border: 1px solid #5a2a2a;
+        border-radius: 8px;
+        background: #1a0c0c;
+        color: #e0a0a0;
+        font: inherit;
+        font-size: 12px;
+        letter-spacing: 0.06em;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>AI SOUND AUDITION — grim / powerful</h1>
+      <p>
+        ElevenLabs-generated, leaning cinematic + weighty (since "powerful" was
+        the gap). Pick a bed flavour by ear, audition the one-shots. Tell me
+        what lands and what to re-prompt.
+      </p>
+    </header>
+    <div class="wrap">
+      <div class="sec">AMBIENT BEDS — pick the atmosphere (loops)</div>
+      <div id="beds"></div>
+      <div class="sec">ONE-SHOTS</div>
+      <div id="shots"></div>
+      <button class="stopall" id="stopall">◼ STOP ALL</button>
+    </div>
+    <script>
+      const BASE = '../audio/signature/';
+      const BEDS = [
+        { id: 'bed-cinematic', name: 'BED · VAST CINEMATIC', prompt: 'vast cinematic deep space drone, low sub-bass rumble, ominous and powerful' },
+        { id: 'bed-derelict', name: 'BED · COLD DERELICT', prompt: 'cold derelict ship ambience, deep mechanical hum, distant metallic creaks, sterile and tense' },
+      ];
+      const SHOTS = [
+        { id: 'weapon', name: 'WEAPON', prompt: 'heavy futuristic cannon, deep powerful bass impact' },
+        { id: 'impact', name: 'IMPACT', prompt: 'massive metallic hull impact, deep resonant clang' },
+        { id: 'ui-tick', name: 'UI TICK', prompt: 'minimal cold UI click, dark muted blip' },
+        { id: 'ui-confirm', name: 'CONFIRM', prompt: 'cold interface confirm tone, grounded not cheerful' },
+        { id: 'alert', name: 'ALERT', prompt: 'ominous deep alarm, slow low warning pulse, not shrill' },
+      ];
+      const audios = {};
+      function getAudio(id) {
+        if (!audios[id]) audios[id] = new Audio(BASE + id + '.mp3');
+        return audios[id];
+      }
+      function stopAll() {
+        Object.values(audios).forEach((a) => {
+          a.pause();
+          a.currentTime = 0;
+          a.loop = false;
+        });
+        document.querySelectorAll('.snd button.on').forEach((b) => b.classList.remove('on'));
+      }
+      function row(container, s, isBed) {
+        const div = document.createElement('div');
+        div.className = 'snd';
+        const btn = document.createElement('button');
+        btn.className = isBed ? 'bed' : '';
+        btn.textContent = '▶';
+        btn.onclick = () => {
+          const a = getAudio(s.id);
+          if (isBed) {
+            if (a.paused) {
+              stopAll();
+              a.loop = true;
+              a.play();
+              btn.classList.add('on');
+              btn.textContent = '◼';
+            } else {
+              a.pause();
+              a.currentTime = 0;
+              btn.classList.remove('on');
+              btn.textContent = '▶';
+            }
+          } else {
+            a.currentTime = 0;
+            a.play();
+          }
+        };
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML = `<div class="name">${s.name}</div><div class="prompt">${s.prompt}</div>`;
+        div.appendChild(btn);
+        div.appendChild(meta);
+        container.appendChild(div);
+      }
+      BEDS.forEach((s) => row(document.getElementById('beds'), s, true));
+      SHOTS.forEach((s) => row(document.getElementById('shots'), s, false));
+      document.getElementById('stopall').onclick = stopAll;
+    </script>
+  </body>
+</html>

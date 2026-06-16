@@ -14,6 +14,7 @@ export default defineConfig({
         main: resolve(__dirname, 'index.html'),
         warpSequence: resolve(__dirname, 'prototypes/warp-sequence.html'),
         soundLab: resolve(__dirname, 'prototypes/sound-lab.html'),
+        aiSoundLab: resolve(__dirname, 'prototypes/ai-sound-lab.html'),
         crewRigPrototype: resolve(__dirname, 'prototypes/crew-rig-prototype.html'),
         walkCycleStudio: resolve(__dirname, 'prototypes/walk-cycle-studio.html'),
         movementPrototype: resolve(__dirname, 'prototypes/movement-prototype.html'),
