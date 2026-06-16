@@ -24,6 +24,8 @@ import {
   renderDestinationPopup,
   DEFAULT_CFG,
 } from './cockpitHud.js';
+import { renderDescendPanel } from './descendPanel.js';
+import { getSchematicBundle } from '../space/map/schematicRender.js';
 
 const ICON_FOR = { system: 'system', galaxy: 'galaxy', sector: 'sector', universe: 'sector' };
 
@@ -35,6 +37,9 @@ export class CockpitHud {
     this._press = null;
     this._popup = 0; // eased open/closed progress of the destination popup
     this._scale = 1; // HUD size scale (full-res scenes pass >1; see render)
+    this._descend = 0; // eased open/closed progress of the descend (top-bar) panel
+    this._descendSeed = null; // system seed the cached schematic bundle is built for
+    this._descendBundle = null;
   }
 
   _cfg(W, scale = 1) {
@@ -69,7 +74,21 @@ export class CockpitHud {
     this._popup += (tgt - this._popup) * (1 - Math.exp(-0.016 / 0.07));
     if (Math.abs(this._popup - tgt) < 0.0008) this._popup = tgt;
 
-    // prototype order: visor (top) → destination popup → bar (on top)
+    // ease the descend panel (the top bar expanding) open/closed; build (and
+    // cache) the selected system's schematic bundle when it opens on a new seed.
+    const desc = st.descend;
+    const dtgt = desc && desc.open ? 1 : 0;
+    this._descend += (dtgt - this._descend) * (1 - Math.exp(-0.016 / 0.09));
+    if (Math.abs(this._descend - dtgt) < 0.0008) this._descend = dtgt;
+    if (desc && desc.open) {
+      const seed = (desc.seed || 0) >>> 0;
+      if (seed !== this._descendSeed) {
+        this._descendSeed = seed;
+        this._descendBundle = getSchematicBundle(seed);
+      }
+    }
+
+    // prototype order: visor (top) → destination popup → descend panel → bar (top)
     renderVisorHud(ctx, W, H, cfg, {
       icon: ICON_FOR[st.level] || 'system',
       name: st.name || '',
@@ -80,6 +99,12 @@ export class CockpitHud {
         progress: this._popup,
         name: dest.name || '',
         distance: dest.distance || '',
+      });
+    }
+    if (this._descend > 0.001 && this._descendBundle) {
+      renderDescendPanel(ctx, W, H, cfg, {
+        progress: this._descend,
+        bundle: this._descendBundle,
       });
     }
     renderCockpitHud(ctx, W, H, cfg, {

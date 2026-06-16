@@ -71,6 +71,7 @@ export const CENTER_BY_CONTEXT = {
   orbit_star: { label: 'WARP', icon: 'warp' },
   view_system: { label: 'DESCEND', icon: 'land' },
   other: { label: 'MENU', icon: 'menu' },
+  descending: { label: 'RETRACT', icon: 'retract' },
 };
 
 function rr(ctx, x, y, w, h, r) {
@@ -272,6 +273,12 @@ function drawCenterIcon(ctx, type, gx, iy, w, cap, color, bar) {
     ctx.moveTo(gx, iy + cap * 0.32);
     ctx.lineTo(cx, iy + cap * 0.78);
     ctx.lineTo(gx + w, iy + cap * 0.32);
+    ctx.stroke();
+  } else if (type === 'retract') {
+    ctx.beginPath();
+    ctx.moveTo(gx, iy + cap * 0.68);
+    ctx.lineTo(cx, iy + cap * 0.22);
+    ctx.lineTo(gx + w, iy + cap * 0.68);
     ctx.stroke();
   } else if (type === 'warp') {
     for (let j = 0; j < 2; j++) {

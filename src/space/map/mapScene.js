@@ -24,6 +24,8 @@ export class MapScene extends Scene {
     this.fullRes = true; // the map fills the whole viewport (not the virtual buffer)
     this.map = null;
     this._dpr = 1;
+    this._descend = false; // descend (top-bar schematic) open?
+    this._selectedName = null;
   }
 
   enter(game, ctx, W, H) {
@@ -34,6 +36,8 @@ export class MapScene extends Scene {
         if (this._warpBtn) this._warpBtn.classList.toggle('hidden', !node);
         // remember the selected system's location so DESCEND can open its schematic
         this._selectedLocation = node && this.map ? this.map.locationOf(node) : null;
+        this._selectedName = node && this.map ? this.map.systemName(node) : null;
+        this._descend = false; // a new/cleared selection retracts the descend panel
       },
       onTravel: (node, location) => {
         // in-memory transition to flight at the picked system (real galaxy+system)
@@ -74,23 +78,35 @@ export class MapScene extends Scene {
   // otherwise it's MENU. WARP (fly to the system) stays its own control. ──
   hudState() {
     const g = this.map && this.map.galaxy;
+    const sel = this._selectedLocation;
+    const seed = sel ? sel.systemSeed >>> 0 : 0;
+    // descended: the top bar IS expanded showing this system's schematic, so the
+    // visor reads the system and the center becomes RETRACT.
+    if (this._descend && sel) {
+      return {
+        level: 'system',
+        name: this._selectedName || '',
+        sub: null,
+        context: 'descending',
+        dest: { open: false },
+        descend: { open: true, seed },
+      };
+    }
     return {
       level: 'galaxy',
       name: g ? g.name : '',
       sub: null,
-      context: this._selectedLocation ? 'view_system' : 'other',
+      context: sel ? 'view_system' : 'other',
       dest: { open: false },
+      descend: { open: false, seed },
     };
   }
 
   hudAction(id) {
-    // center (DESCEND) with a system selected → open its schematic viewer
+    // center with a system selected toggles DESCEND/RETRACT — the top bar expands
+    // to show the system's schematic in place (no scene switch).
     if (id === 'bay:menu' && this._selectedLocation) {
-      this.requestTransition({
-        to: 'schematic',
-        location: this._selectedLocation,
-        effect: 'fade',
-      });
+      this._descend = !this._descend;
     }
   }
 
