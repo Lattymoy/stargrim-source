@@ -113,7 +113,7 @@ classes.
 
 | Aptitude | Seat | Governs (PROPOSED) |
 |---|---|---|
-| **Piloting** | Pilot | flight handling / speed / fuel-range efficiency |
+| **Piloting** | Pilot | warp route-web visibility — fog-of-war reveal ([[Warp & Travel]]) |
 | **Gunnery** | Gunner | how well ship weapons are run (not their damage) |
 | **Engineering** | Engineer | repair rate / power / overheat tolerance |
 | **Wayfaring** | Wayfarer | nav / scan / **detection** (the dropped STLH idea, relocated from foot to ship) |

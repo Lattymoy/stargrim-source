@@ -1,8 +1,9 @@
 # Warp & Travel (Stargrim)
 
-**Status:** DESIGN — the **model is LOCKED**; the economy numbers, the galaxy
-link-graph, and the galaxy→universe gate are **OPEN / unbuilt**. The solar→galaxy
-warp and the universe's galaxy web are already **IN-RUNTIME**. Started 2026-06-16.
+**Status:** DESIGN — the **model is LOCKED** and **both route webs are AS-BUILT**
+(galaxy + universe, the pixel-hyperlane look, 2026-06-16). Still **OPEN**: the economy
+numbers, the galaxy→universe gate, Warp Cores, and the fog/cost wiring. The solar→galaxy
+warp is **IN-RUNTIME**. Started 2026-06-16.
 
 How the player crosses space. **There is no fuel** in Stargrim (Mac's call) —
 **warping** is the cost model, and **Warp Cores** are the currency. Cores are the
@@ -98,9 +99,10 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 **OPEN / reconcile when the stat model lands:**
 
 - Routes belong to **Piloting** now; whether **Wayfaring** keeps a body scan /
-  detection role (its PROPOSED nav/scan in [[Starfarers]]) or is absorbed is OPEN.
-- The [[Starfarers]] aptitude table still lists Piloting as "speed / fuel-range
-  efficiency" — both obsolete now (no fuel; speed retired). That table needs a pass.
+  detection role (its PROPOSED nav/scan in [[Starfarers]]) or is absorbed is OPEN —
+  the two read as overlapping nav roles until the stat model resolves it.
+- The [[Starfarers]] Piloting row is updated to the route-visibility role; the old
+  "speed / fuel-range" framing is gone (no fuel, speed retired).
 
 ---
 
@@ -110,7 +112,7 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 | ------------------------------------------------ | ------------------------------------------- |
 | Solar → galaxy warp (orbit star → WARP → map)    | **IN-RUNTIME** (`vesselScene.js`)           |
 | Universe galaxy↔galaxy link web                  | **IN-RUNTIME** (`linkGraph.rngEdges` RNG, hyperlane look) |
-| Galaxy system↔system link-graph + lines          | **IN-RUNTIME** (`linkGraph.js`, MST + loops) |
+| Galaxy system↔system link-graph + lines          | **IN-RUNTIME** (`linkGraph.js`, MST + loops + 4 core spokes) |
 | Galaxy → universe gate (galactic core)           | **OPEN**                                    |
 | Warp Cores (item, sources, cost, carry)          | **OPEN — design locked, unbuilt**           |
 | Fog of war + Piloting reveal                     | **OPEN**                                    |

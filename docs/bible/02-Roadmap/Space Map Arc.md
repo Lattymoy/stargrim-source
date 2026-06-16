@@ -220,6 +220,11 @@ node, so:
 
 ### Universe field: links + spacing (replaces the cosmic web)
 
+> **Links superseded (2026-06-16):** the galaxy↔galaxy links are now a deterministic
+> **Relative Neighbourhood Graph** drawn in the pixel-hyperlane look — the real warp
+> route web (see [[Warp & Travel]]), replacing the nearest-neighbour `BG_LINKS` lines
+> described in the first bullet below. The CHUNK spacing below is unchanged.
+
 - Galaxies are connected by faint lines (`renderUniverse`, `BG_LINKS`): every galaxy
   links to its nearest neighbour unconditionally (no orphan), plus a 2nd if close,
   fading with distance; the neighbour search queries a CHUNK-padded region so
