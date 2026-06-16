@@ -73,7 +73,7 @@ Two functional lanes plus the structural pieces. The **work pose** is the
 
 | Module | Role | Aptitude | Base | Work pose |
 | --- | --- | --- | --- | --- |
-| **COMMAND** | helm — fly the ship, plot transit | Piloting (+ Wayfaring) | 2×2 | console (`tinker`) |
+| **COMMAND** | helm — fly the ship | Piloting | 3×4 (LOCKED) | console (`tinker`) |
 | **ENGINE** | propulsion (carries the nozzles) | Engineering | 2×2 | `fixing` |
 | **REACTOR** | power core (sim deferred — a room for now) | Engineering | 2×2 | `fixing` |
 | **GUNNERY** | weapons control | Gunnery | 2×2 | `shoot` |
@@ -104,6 +104,28 @@ in by `lane`/`pose` now; nothing reads it for gameplay yet.
 **OPEN:** whether each type has a fixed set of upgrade sizes or free sizing,
 whether duplicates stack a bonus, the TRAINING pose, the exact starter loadout
 (the two middle modules), and adjacency/door rules.
+
+---
+
+## Module specs — locked one-by-one
+
+Detailed per-module designs as Mac defines them. Each locked module also gets a
+UI-interface refresh pass before moving to the next.
+
+### COMMAND (LOCKED 2026-06-16)
+
+- **Size:** 3×4. (Supersedes the 2×2 in the catalog/starter description above —
+  the "starting ship = four 2×2 modules" line is now stale for COMMAND; the exact
+  starter loadout is still OPEN.)
+- **Starfarer slots:** 1.
+- **Required for traversal:** YES — no pilot in the COMMAND slot, no flight.
+- **Aptitude:** Piloting only (Wayfaring removed from COMMAND).
+- **Function:** the pilot's **Piloting** stat sets **ship speed**, which sets how
+  fast you cross **AU distances**. Travel is **abstract / map-select** — you pick a
+  destination and your speed resolves the crossing, not real-time stick-flying.
+- **Note:** fuel/range is a SEPARATE system (speed = how fast, fuel = how far) —
+  not COMMAND's, picked up when that system is reached.
+- **UI refresh:** pending (next step after this lock).
 
 ---
 
