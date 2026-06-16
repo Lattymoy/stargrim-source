@@ -94,6 +94,7 @@ let canvas, ctx;
 let worldBuf, worldCtx; // the "screen" / world view (gets distorted)
 let destBuf, destCtx; // the destination view, rendered ahead for the crossover
 let vbuf, vbctx, vid, vzbuf; // the real-ship raster target (z-buffered)
+let shipCached = false; // true once the parked-pose ship frame is rastered (idle reuse)
 
 // ── pixel display-text (amber, scaled, glow) using the real authored faces ──
 function faceFor(tier) {
@@ -143,38 +144,80 @@ function paintGlyphs(c, str, f, x, y, scale, color) {
   }
 }
 
-// ── credible STAND-IN backdrops (tuning context; real renderers wire at integration) ──
-function drawStarfield(c, W, H, seed, density) {
-  c.save();
+// ── credible STAND-IN backdrops, BAKED once (see bakeBackdrops). The starfields
+// + orbit rings + the whole galaxy field are static, so they're rendered into
+// offscreen buffers a single time; the per-frame path blits the buffer and only
+// redraws the cheap animated bits (star pulse, planet). This turns ~1700
+// fillRects + thousands of Math.sin PER FRAME into one drawImage. ──
+let sysBakeBuf, galBakeBuf;
+
+function bakeStarfield(c, W, H, seed, density) {
   for (let i = 0; i < density; i++) {
-    const r = pseudo(seed + i * 2.13);
-    const x = r * W;
+    const x = pseudo(seed + i * 2.13) * W;
     const y = pseudo(seed + i * 7.71) * H;
-    const b = 0.25 + pseudo(seed + i * 3.3) * 0.6;
-    const tw = 0.7 + 0.3 * Math.sin(STATE.t * 2 + i);
-    c.fillStyle = `rgba(255,238,210,${(b * tw).toFixed(3)})`;
+    const b = 0.3 + pseudo(seed + i * 3.3) * 0.6;
+    c.fillStyle = `rgba(255,238,210,${b.toFixed(3)})`;
     c.fillRect(x, y, 1, 1);
   }
-  c.restore();
+}
+
+function bakeBackdrops(W, H) {
+  // system: starfield + orbit rings (static layers only)
+  sysBakeBuf = document.createElement('canvas');
+  sysBakeBuf.width = W;
+  sysBakeBuf.height = H;
+  const s = sysBakeBuf.getContext('2d');
+  s.fillStyle = '#05060c';
+  s.fillRect(0, 0, W, H);
+  bakeStarfield(s, W, H, 11, 130);
+  s.strokeStyle = 'rgba(170,116,52,0.28)';
+  s.lineWidth = 1;
+  for (const rr of [70, 116, 168]) {
+    s.beginPath();
+    s.ellipse(W * 0.5, H * 0.42, rr, rr * 0.86, 0, 0, Math.PI * 2);
+    s.stroke();
+  }
+
+  // galaxy: the entire field + core (fully static)
+  galBakeBuf = document.createElement('canvas');
+  galBakeBuf.width = W;
+  galBakeBuf.height = H;
+  const g = galBakeBuf.getContext('2d');
+  g.fillStyle = '#04040a';
+  g.fillRect(0, 0, W, H);
+  bakeStarfield(g, W, H, 91, 90);
+  const cx = W * 0.5;
+  const cy = H * 0.44;
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 1700; i++) {
+    const t = pseudo(i * 1.7);
+    const arm = i % 2;
+    const rad = Math.pow(t, 0.62) * Math.min(W, H) * 0.46;
+    const th = rad * 0.024 + arm * Math.PI + (pseudo(i * 5.1) - 0.5) * 0.5;
+    const x = cx + Math.cos(th) * rad;
+    const y = cy + Math.sin(th) * rad * 0.72;
+    const fall = 1 - rad / (Math.min(W, H) * 0.46);
+    const a = (0.05 + 0.32 * fall) * (0.4 + 0.6 * pseudo(i * 9.3));
+    g.fillStyle = `rgba(255,224,182,${a.toFixed(3)})`;
+    g.fillRect(x, y, 1, 1);
+  }
+  g.restore();
+  const gg = g.createRadialGradient(cx, cy, 0, cx, cy, 90);
+  gg.addColorStop(0, 'rgba(255,246,226,0.95)');
+  gg.addColorStop(0.4, 'rgba(255,213,132,0.5)');
+  gg.addColorStop(1, 'rgba(247,179,77,0)');
+  g.fillStyle = gg;
+  g.beginPath();
+  g.arc(cx, cy, 90, 0, Math.PI * 2);
+  g.fill();
 }
 
 function drawStarSystem(c, W, H) {
-  c.fillStyle = '#05060c';
-  c.fillRect(0, 0, W, H);
-  drawStarfield(c, W, H, 11, 130);
+  c.drawImage(sysBakeBuf, 0, 0);
   const sx = W * 0.5;
   const sy = H * 0.42;
-  // orbit rings (faint amber)
-  c.save();
-  c.strokeStyle = 'rgba(170,116,52,0.28)';
-  c.lineWidth = 1;
-  for (const rr of [70, 116, 168]) {
-    c.beginPath();
-    c.ellipse(sx, sy, rr, rr * 0.86, 0, 0, Math.PI * 2);
-    c.stroke();
-  }
-  c.restore();
-  // the star: layered amber core + corona
+  // animated star pulse + planet (cheap, per-frame on top of the bake)
   const pulse = 0.9 + 0.1 * Math.sin(STATE.t * 1.4);
   const g = c.createRadialGradient(sx, sy, 0, sx, sy, 60 * pulse);
   g.addColorStop(0, '#fff6e2');
@@ -189,7 +232,6 @@ function drawStarSystem(c, W, H) {
   c.beginPath();
   c.arc(sx, sy, 15, 0, Math.PI * 2);
   c.fill();
-  // a planet on the second ring
   const pa = STATE.t * 0.25;
   const px = sx + Math.cos(pa) * 116;
   const py = sy + Math.sin(pa) * 116 * 0.86;
@@ -201,44 +243,10 @@ function drawStarSystem(c, W, H) {
   c.beginPath();
   c.arc(px + 2.5, py - 1, 8, 0, Math.PI * 2);
   c.fill();
-  return { sx, sy }; // the warp vector points away from the star
 }
 
-function drawGalaxy(c, W, H) {
-  c.fillStyle = '#04040a';
-  c.fillRect(0, 0, W, H);
-  drawStarfield(c, W, H, 91, 90);
-  const cx = W * 0.5;
-  const cy = H * 0.44;
-  const rot = STATE.t * 0.04;
-  // spiral arms via point-sampling a 2-arm density field (matches the real
-  // galaxy renderer's structure: core bulge + arms + dust + star-dust)
-  c.save();
-  c.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 1700; i++) {
-    const t = pseudo(i * 1.7);
-    const arm = i % 2;
-    const rad = Math.pow(t, 0.62) * Math.min(W, H) * 0.46;
-    const baseTh = rad * 0.024 + arm * Math.PI + rot;
-    const jitter = (pseudo(i * 5.1) - 0.5) * 0.5;
-    const th = baseTh + jitter;
-    const x = cx + Math.cos(th) * rad;
-    const y = cy + Math.sin(th) * rad * 0.72;
-    const fall = 1 - rad / (Math.min(W, H) * 0.46);
-    const a = (0.05 + 0.32 * fall) * (0.4 + 0.6 * pseudo(i * 9.3));
-    c.fillStyle = `rgba(255,224,182,${a.toFixed(3)})`;
-    c.fillRect(x, y, 1, 1);
-  }
-  c.restore();
-  // core bulge bloom
-  const g = c.createRadialGradient(cx, cy, 0, cx, cy, 90);
-  g.addColorStop(0, 'rgba(255,246,226,0.95)');
-  g.addColorStop(0.4, 'rgba(255,213,132,0.5)');
-  g.addColorStop(1, 'rgba(247,179,77,0)');
-  c.fillStyle = g;
-  c.beginPath();
-  c.arc(cx, cy, 90, 0, Math.PI * 2);
-  c.fill();
+function drawGalaxy(c) {
+  c.drawImage(galBakeBuf, 0, 0);
 }
 
 // ── the tear: a jagged almond rift that splits open, white-hot core + amber spill ──
@@ -293,30 +301,32 @@ function drawTear(c, cx, cy, angle, openK, scale) {
   c.restore();
 }
 
-// ── the screen distortion: slice displacement + amber warm/cool split, off a buffer ──
+// ── the screen distortion: per-row slice displacement (direct strip draws) +
+// a cheap whole-image amber warm/cool split. No per-row canvas round-trips
+// (the old path did ~8 canvas ops PER ROW; this is ~rows + 4 total). ──
 function drawDistorted(c, src, W, H, k) {
   const rows = Math.max(8, TUNE.distortRows | 0);
   const sh = H / rows;
   const amp = TUNE.distortAmp * Math.sin(Math.PI * k); // peaks mid-crossover
   const split = TUNE.chromaSplit * Math.sin(Math.PI * k);
-  c.save();
+  // base: displaced horizontal strips, drawn directly
   for (let i = 0; i < rows; i++) {
     const sy = i * sh;
     const phase = (i / rows) * Math.PI * 2 * TUNE.distortFreq + STATE.t * 6;
     const dx = Math.sin(phase) * amp + (pseudo(i * 2.7 + k * 3) - 0.5) * amp * 0.6;
-    // amber warm/cool chroma split (monochrome-safe: warm shifts +x, cool -x)
-    if (split > 0.3) {
-      c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = 0.5;
-      drawTint(c, src, 0, sy, W, sh, dx + split, '#ffd584');
-      drawTint(c, src, 0, sy, W, sh, dx - split, '#b9742e');
-      c.globalAlpha = 1;
-      c.globalCompositeOperation = 'source-over';
-    } else {
-      c.drawImage(src, 0, sy, W, sh, dx, sy, W, sh);
-    }
+    c.drawImage(src, 0, sy, W, sh, dx, sy, W, sh);
   }
-  c.restore();
+  // amber warm/cool split: two pre-tinted whole-image passes, offset (cheap)
+  if (split > 0.3) {
+    const warm = tintWhole(src, W, H, '#ffd584', 0);
+    const cool = tintWhole(src, W, H, '#b9742e', 1);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.4;
+    c.drawImage(warm, split, 0);
+    c.drawImage(cool, -split, 0);
+    c.restore();
+  }
   // bloom-to-white at the peak
   const flash = TUNE.whiteFlash * Math.sin(Math.PI * k);
   if (flash > 0.01) {
@@ -328,26 +338,35 @@ function drawDistorted(c, src, W, H, k) {
   }
 }
 
-let tintBuf, tintCtx;
-function drawTint(c, src, sx, sy, sw, sh, dx, tint) {
-  if (!tintBuf) {
-    tintBuf = document.createElement('canvas');
-    tintCtx = tintBuf.getContext('2d');
+// two reusable whole-canvas tint buffers (slot 0 = warm, slot 1 = cool)
+const tintBufs = [];
+function tintWhole(src, W, H, tint, slot) {
+  let b = tintBufs[slot];
+  if (!b) {
+    const cv = document.createElement('canvas');
+    b = tintBufs[slot] = { cv, cx: cv.getContext('2d') };
   }
-  if (tintBuf.width !== sw || tintBuf.height !== sh) {
-    tintBuf.width = sw;
-    tintBuf.height = sh;
+  if (b.cv.width !== W || b.cv.height !== H) {
+    b.cv.width = W;
+    b.cv.height = H;
   }
-  tintCtx.clearRect(0, 0, sw, sh);
-  tintCtx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
-  tintCtx.globalCompositeOperation = 'multiply';
-  tintCtx.fillStyle = tint;
-  tintCtx.fillRect(0, 0, sw, sh);
-  tintCtx.globalCompositeOperation = 'source-over';
-  c.drawImage(tintBuf, sx + dx, sy);
+  const x = b.cx;
+  x.globalCompositeOperation = 'source-over';
+  x.clearRect(0, 0, W, H);
+  x.drawImage(src, 0, 0);
+  x.globalCompositeOperation = 'multiply';
+  x.fillStyle = tint;
+  x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'source-over';
+  return b.cv;
 }
 
 // ── the real mothership, rasterized into the z-buffered target ──
+// Re-rastering the full software 3D model + clearing the ~1.1M-element buffers
+// every frame is the single heaviest op. The ship only changes while a beat is
+// animating (charge/countdown/launch); in idle the pose is fixed, so we raster
+// ONCE and reuse the cached buffer (shipCached is reset on entering idle / on a
+// variant flip so the parked frame re-renders fresh exactly once).
 function drawShip(c, W, H, cx, cy, scale, headingRad, burnT) {
   if (!vbuf) {
     vbuf = document.createElement('canvas');
@@ -358,22 +377,26 @@ function drawShip(c, W, H, cx, cy, scale, headingRad, burnT) {
     vid = vbctx.createImageData(W, H);
     vzbuf = new Float32Array(W * H);
   }
-  vid.data.fill(0);
-  vzbuf.fill(0);
-  renderVesselInto(
-    { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
-    {
-      yawRad: 0,
-      headingRad,
-      pitchRad: 0.26,
-      scale,
-      sunAngleDeg: 50,
-      cx,
-      cy,
-    },
-    STATE.t,
-    burnT,
-  );
+  const animating = STATE.phase !== 'idle';
+  if (animating || !shipCached) {
+    vid.data.fill(0);
+    vzbuf.fill(0);
+    renderVesselInto(
+      { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
+      {
+        yawRad: 0,
+        headingRad,
+        pitchRad: 0.26,
+        scale,
+        sunAngleDeg: 50,
+        cx,
+        cy,
+      },
+      STATE.t,
+      burnT,
+    );
+    shipCached = true;
+  }
   c.drawImage(vbuf, 0, 0);
 }
 
@@ -575,7 +598,7 @@ function advance(dt) {
       } else {
         STATE.phase = 'idle';
         STATE.clock = 0;
-        STATE.withShip ? null : null;
+        shipCached = false; // re-render the parked ship once on return to idle
         setPlayLabel('PLAY WARP');
       }
     }
@@ -619,6 +642,7 @@ function boot() {
   destBuf.height = RH;
   destCtx = destBuf.getContext('2d');
   applyPaint(0); // BASE coat mothership (seed 0)
+  bakeBackdrops(RW, RH); // render the static starfield/galaxy layers ONCE
 
   wireControls();
 
@@ -651,6 +675,7 @@ function wireControls() {
     e.target.textContent = STATE.withShip ? 'WITH SHIP (sys→gal)' : 'MINUS SHIP (→galaxy)';
     STATE.phase = 'idle';
     STATE.clock = 0;
+    shipCached = false;
     setPlayLabel('PLAY WARP');
   };
   document.getElementById('tier').onclick = (e) => {
