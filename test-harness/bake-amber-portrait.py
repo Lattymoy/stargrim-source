@@ -47,6 +47,8 @@ def bake(path, cells=CELLS):
     im = Image.open(path)
     has_alpha = im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info)
     rgba = im.convert('RGBA')
+    if has_alpha and rgba.split()[3].getextrema()[0] == 255:
+        has_alpha = False  # alpha present but fully opaque -> flat source, use the light-bg path
     W, H = rgba.size
     s = min(W, H)
     rgba = rgba.crop(((W - s) // 2, (H - s) // 2, (W + s) // 2, (H + s) // 2))  # center square
