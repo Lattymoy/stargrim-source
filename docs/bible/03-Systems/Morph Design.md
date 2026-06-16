@@ -267,6 +267,39 @@ now cosmetic-only.)
 
 ## Open questions (the queue)
 
+> ### ⏭ NEXT SESSION — resume here (paused 2026-06-15, mid-difficulty discussion)
+> The 8 core morph questions are DONE (spec complete above). We then opened the
+> first parked thread — **danger / difficulty** — and got partway. State of that
+> conversation:
+>
+> **What we established (not yet written as a formal decision):**
+> - Difficulty's first input ALREADY EXISTS + is built/tested: `galaxyDanger(nx,
+>   ny, g)` in `src/space/map/galaxyField.js` → a 0..1 value (core-ward gradient +
+>   neutron-region warps). Its GAMEPLAY COUPLING was deliberately deferred — which
+>   is exactly the seam we're now at.
+> - Also canon ([[Universe Objects]]): the nested 3-tier model (galaxy black-hole
+>   gradient → neutron regions → star-class habitable band), and body-type tiers
+>   (moon = safer/medium, inherits from parent planet/gas-giant).
+> - Leaning toward **ONE danger axis, not two** (a dangerous world is harsh in
+>   BOTH exposure AND enemies, together — no separate "weather dial" vs "enemy
+>   dial"; rare per-body twists can be a someday-maybe add-on). NOT yet locked.
+>
+> **The open fork to resume on (Mac's live concern: "difficulty has to take a lot
+> into account"):** is difficulty —
+> - **(more authoring)** the planet described by MORE numbers, or
+> - **(one fans out)** the single built 0..1 danger value FANS OUT to derive
+>   everything else — enemy count, class mix (Bantam/Magnum/Amalgam), faction,
+>   elites (rare Amalgam), loot — with the planet authoring only that one number?
+>
+> Claude's lean: the latter — one AUTHORED input (the existing danger field),
+> everything else DERIVED from it; and the player's OWN strength (morph class +
+> weapon + Starfarer condition) is NOT part of the planet's difficulty — it's the
+> counterweight you bring. That's "accounts for a lot" without over-authoring.
+> **Resume by answering that fork, then formalize the difficulty model + how the
+> 4 factions relate to it.** (This is still a PARKED-topic conversation; the core
+> morph spec does not depend on it.)
+
+
 1. ✅ What IS a morph — settled.
 2. ✅ Classes — settled.
 3. ✅ Stats — settled.
