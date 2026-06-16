@@ -48,10 +48,11 @@ reference, and the **same view represents the surface** (Mac):
 
 ---
 
-## Item kinds (IN DISCUSSION)
+## Item kinds (PARKED — revisit later)
 
-The as-built panel tiers items by `kind`. The taxonomy is being reworked with Mac
-(next conversation). Entailed by locked decisions so far:
+`weapon` and `morph` are locked (they are the two equipped assets). The rest of
+the taxonomy is **PARKED** at Mac's call — revisit later, not the immediate next
+step. The as-built panel tiers items by `kind`; entailed cleanups so far:
 
 - **Retired:** `ammo` (no ammo), `suit` (Survivability is a stat), `backpack`
   (its carry-expander role is replaced by the morph Storage stat).
