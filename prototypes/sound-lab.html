@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim — Sound Signature Lab</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: #05060c;
+        color: #aeb8d0;
+        font-family: ui-monospace, monospace;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 10px 12px 6px;
+        border-bottom: 1px solid #16203a;
+      }
+      header h1 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #f5deb0;
+      }
+      header p {
+        font-size: 11px;
+        color: #5f6b88;
+        margin-top: 2px;
+        line-height: 1.4;
+      }
+      .wrap {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-width: 760px;
+        margin: 0 auto;
+      }
+      .viewer {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #05060c;
+        padding-bottom: 10px;
+        box-shadow: 0 6px 10px -6px #05060c;
+      }
+      .scope {
+        border: 1px solid #16203a;
+        border-radius: 4px;
+        background: #05060c;
+        padding: 6px;
+        margin-bottom: 10px;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 360 / 150;
+        image-rendering: pixelated;
+      }
+      .pads {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+      .pads button {
+        min-height: 48px;
+        border: 1px solid #2a3a5e;
+        border-radius: 6px;
+        background: #0c1426;
+        color: #d7e0f4;
+        font: inherit;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+      }
+      .pads button.amber {
+        background: #1c1409;
+        border-color: #7a5a1e;
+        color: #ffd584;
+      }
+      .pads button.on {
+        background: #3a2a0c;
+        border-color: #ffc463;
+        color: #fff4dc;
+        font-weight: 600;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .row button {
+        flex: 1;
+        min-height: 40px;
+        border: 1px solid #2a3a5e;
+        border-radius: 6px;
+        background: #0c1426;
+        color: #9fb0d0;
+        font: inherit;
+        font-size: 12px;
+      }
+      .tuning-head {
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        color: #f5deb0;
+        padding: 6px 0 4px;
+        border-top: 1px solid #2a3a5e;
+      }
+      .tuning-head span {
+        color: #5f6b88;
+        letter-spacing: 0.04em;
+      }
+      #sliders {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-bottom: 40vh;
+      }
+      .grp {
+        margin-top: 12px;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        color: #f5deb0;
+        border-bottom: 1px solid #16203a;
+        padding-bottom: 3px;
+      }
+      label.sl {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-areas: 'name val' 'slider slider';
+        gap: 2px 8px;
+        align-items: center;
+        padding: 5px 0;
+      }
+      label.sl span {
+        grid-area: name;
+        font-size: 12px;
+        color: #9fb0d0;
+      }
+      label.sl b {
+        grid-area: val;
+        font-size: 12px;
+        color: #ffd584;
+        font-weight: 600;
+      }
+      label.sl input {
+        grid-area: slider;
+        width: 100%;
+        height: 26px;
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 3px;
+        background: #2a3a5e;
+        border-radius: 2px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        margin-top: -12px;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #f7b34d;
+        border: 2px solid #1c1409;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #f7b34d;
+        border: 2px solid #1c1409;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>SOUND SIGNATURE LAB</h1>
+      <p>
+        The grim, powerful procedural palette. Tap pads to audition; toggle the
+        AMBIENT BED and ride DANGER to hear it darken. The scope shows the
+        low-end weight. Procedural / no files; sliders lock it to your ear.
+      </p>
+    </header>
+    <div class="wrap">
+      <div class="viewer">
+        <div class="scope"><canvas id="scope"></canvas></div>
+        <div class="pads">
+          <button id="bed" class="amber">AMBIENT BED</button>
+          <button id="weapon">WEAPON</button>
+          <button id="impact">IMPACT</button>
+          <button id="tick">UI TICK</button>
+          <button id="confirm">CONFIRM</button>
+          <button id="deny">DENY</button>
+          <button id="alert">ALERT</button>
+          <button id="copy">COPY TUNING</button>
+        </div>
+      </div>
+      <div class="tuning-head">TUNING <span>— scroll; the pads stay pinned</span></div>
+      <div id="sliders"></div>
+    </div>
+    <script type="module" src="./sound-lab.js"></script>
+  </body>
+</html>
