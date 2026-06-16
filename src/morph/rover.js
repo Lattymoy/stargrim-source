@@ -2264,26 +2264,29 @@ export function buildWalker(C, pose, dims, topo) {
         : cv && cv.pos
           ? cv.pos[1]
           : 7.7;
-      // ── WALK STANCE: a second carry (pose.carryWalk) eased in by mov. At a
-      // standstill (mov 0, or carryWalk absent) it contributes nothing -- the
-      // rest carry is the LOCKED hold byte-for-byte; pushing the stick eases
-      // the hand + blade to the walk pose, easing off returns to the hold. The
-      // walk dial set mirrors rest (fwd / height / pitch / yaw).
+      // ── WALK STANCE: a second carry eased in by mov. At a standstill (mov 0)
+      // it contributes nothing -- the rest carry is the LOCKED hold byte-for-
+      // byte; pushing the stick eases the hand + blade to the walk pose, easing
+      // off returns to the hold. The default IS MAC'S LOCK (walk pitch -29 /
+      // yaw -1 / hand -3.0 / height 10.9, captured 2026-06-16); the editor
+      // overrides via pose.carryWalk while tuning.
       let bx = cbx,
         bz = cbz;
       let cd0 =
         cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.9221, side * 0.146, 0.3584];
       const cw = pose.carryWalk;
-      if (cw && mov > 0.0001) {
-        const wfx = A ? 0.2 + ((cw.pos ? cw.pos[0] : 2.3) - 0.2) * cAL : cw.pos ? cw.pos[0] : 2.3;
-        const wfz = A
-          ? A.z(12.7) + ((cw.pos ? cw.pos[1] : 7.7) - 12.7) * cAL
-          : cw.pos
-            ? cw.pos[1]
-            : 7.7;
+      if (mov > 0.0001) {
+        const wp0 = cw && cw.pos ? cw.pos[0] : -3;
+        const wp1 = cw && cw.pos ? cw.pos[1] : 10.9;
+        const wfx = A ? 0.2 + (wp0 - 0.2) * cAL : wp0;
+        const wfz = A ? A.z(12.7) + (wp1 - 12.7) * cAL : wp1;
         bx = L(cbx, wfx, mov);
         bz = L(cbz, wfz, mov);
-        if (cw.dir) cd0 = LP(cd0, [cw.dir[0], side * cw.dir[1], cw.dir[2]], mov);
+        const wd =
+          cw && cw.dir
+            ? [cw.dir[0], side * cw.dir[1], cw.dir[2]]
+            : [0.8745, side * -0.0153, -0.4848];
+        cd0 = LP(cd0, wd, mov);
       }
       const carry = [
         bx + Math.sin(idT * 1.15) * 0.14 * rdy + Math.sin(idT * 0.83) * 0.26 * swayK,

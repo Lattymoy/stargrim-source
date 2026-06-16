@@ -383,20 +383,20 @@
         <div class="grp" id="grpCarryWalk">
           <div class="grp-h">GREATSWORD WALK CARRY <small>eases in with speed</small></div>
           <div class="sl">
-            <label><span>WALK PITCH (blade up/down)</span><b id="vWCp">21°</b></label>
-            <input id="sWCp" type="range" min="-80" max="85" value="21" />
+            <label><span>WALK PITCH (blade up/down)</span><b id="vWCp">-29°</b></label>
+            <input id="sWCp" type="range" min="-80" max="85" value="-29" />
           </div>
           <div class="sl">
-            <label><span>WALK YAW (fwd 0° / out 90° / back 180°)</span><b id="vWCy">9°</b></label>
-            <input id="sWCy" type="range" min="-180" max="180" value="9" />
+            <label><span>WALK YAW (fwd 0° / out 90° / back 180°)</span><b id="vWCy">-1°</b></label>
+            <input id="sWCy" type="range" min="-180" max="180" value="-1" />
           </div>
           <div class="sl">
-            <label><span>WALK HAND FWD/BACK</span><b id="vWHx">2.3</b></label>
-            <input id="sWHx" type="range" min="-30" max="60" value="23" />
+            <label><span>WALK HAND FWD/BACK</span><b id="vWHx">-3.0</b></label>
+            <input id="sWHx" type="range" min="-30" max="60" value="-30" />
           </div>
           <div class="sl">
-            <label><span>WALK HAND HEIGHT</span><b id="vWHz">7.7</b></label>
-            <input id="sWHz" type="range" min="40" max="120" value="77" />
+            <label><span>WALK HAND HEIGHT</span><b id="vWHz">10.9</b></label>
+            <input id="sWHz" type="range" min="40" max="120" value="109" />
           </div>
         </div>
       </div>
@@ -897,16 +897,28 @@
       $('sCy').oninput = (e) => (st.carryYaw = +e.target.value);
       $('sHx').oninput = (e) => (st.handX = +e.target.value / 10);
       $('sHz').oninput = (e) => (st.handZ = +e.target.value / 10);
-      // WALK CARRY: a second hold eased in by speed; defaults == the rest lock
-      // so walk == hold until dialed apart.
-      st.walkPitch = 21;
-      st.walkYaw = 9;
-      st.walkHandX = 2.3;
-      st.walkHandZ = 7.7;
-      $('sWCp').oninput = (e) => (st.walkPitch = +e.target.value);
-      $('sWCy').oninput = (e) => (st.walkYaw = +e.target.value);
-      $('sWHx').oninput = (e) => (st.walkHandX = +e.target.value / 10);
-      $('sWHz').oninput = (e) => (st.walkHandZ = +e.target.value / 10);
+      // WALK CARRY: Mac's lock (2026-06-16). The baked rover.js default matches
+      // these, so the editor opens on the live in-game stance.
+      st.walkPitch = -29;
+      st.walkYaw = -1;
+      st.walkHandX = -3.0;
+      st.walkHandZ = 10.9;
+      $('sWCp').oninput = (e) => {
+        st.walkPitch = +e.target.value;
+        $('vWCp').textContent = st.walkPitch + '°';
+      };
+      $('sWCy').oninput = (e) => {
+        st.walkYaw = +e.target.value;
+        $('vWCy').textContent = st.walkYaw + '°';
+      };
+      $('sWHx').oninput = (e) => {
+        st.walkHandX = +e.target.value / 10;
+        $('vWHx').textContent = fmt(st.walkHandX, 1);
+      };
+      $('sWHz').oninput = (e) => {
+        st.walkHandZ = +e.target.value / 10;
+        $('vWHz').textContent = fmt(st.walkHandZ, 1);
+      };
       // ── PROC GENOME: one seed -> one machine across all three forms.
       // BASE restores the locked hand-built Morpher byte-for-byte (the
       // ALLIANCE palette, the locked flame stack, the locked plasma cyan,
