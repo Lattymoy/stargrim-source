@@ -19,6 +19,7 @@ export default [
         clearInterval: 'readonly',
         requestAnimationFrame: 'readonly',
         cancelAnimationFrame: 'readonly',
+        performance: 'readonly',
         localStorage: 'readonly',
         sessionStorage: 'readonly',
         indexedDB: 'readonly',
