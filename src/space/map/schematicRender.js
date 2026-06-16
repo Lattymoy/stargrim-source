@@ -446,11 +446,15 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   if (backdrop) drawBackdrop(ctx, W, H, bundle.sys.seed);
 
   // ── habitable-band wash (behind the spine) ──
-  const yTop = view.toY(layout.bounds.minY);
-  const yBot = view.toY(layout.bounds.maxY);
-  for (const band of layout.bands) {
-    const x0 = view.toX(band.xFrom);
-    const x1 = view.toX(band.xTo);
+  // bandFill: stretch the wash to fill the whole field (the panel interior) instead
+  // of hugging the system's orbital span — the outer bands run to the field edges.
+  const fillField = opts.bandFill === true;
+  const yTop = fillField ? 0 : view.toY(layout.bounds.minY);
+  const yBot = fillField ? H : view.toY(layout.bounds.maxY);
+  const lastBand = layout.bands.length - 1;
+  layout.bands.forEach((band, bi) => {
+    const x0 = fillField && bi === 0 ? 0 : view.toX(band.xFrom);
+    const x1 = fillField && bi === lastBand ? W : view.toX(band.xTo);
     const col = THEME.band[band.kind] || THEME.band.hostile;
     // soft vertical wash, brighter toward the spine line
     const ySpine = view.toY(layout.spine.y);
@@ -466,7 +470,7 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
     // boundary sliver
     ctx.fillStyle = rgba(col, THEME.bandEdgeAlpha);
     ctx.fillRect(Math.round(x1) - 1, Math.round(yTop), 1, Math.ceil(yBot - yTop));
-  }
+  });
 
   // ── spine line (holographic: soft glow falloff + bright core) ──
   const sy = Math.round(view.toY(layout.spine.y));
