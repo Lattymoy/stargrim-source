@@ -170,6 +170,10 @@
         <div id="schemSliders"></div>
       </div>
       <div class="panel">
+        <h2>Body layout (positions inside the map)</h2>
+        <div id="layoutSliders"></div>
+      </div>
+      <div class="panel">
         <h2>Geometry — <span id="modeName">desktop</span></h2>
         <div id="sliders"></div>
       </div>
@@ -192,6 +196,8 @@
       import { smooth, clamp01 } from './console-panel.js';
       import { drawText, GLYPH_H } from '../src/ui/pixelText.js';
       import { getSchematicBundle, drawSchematic, fitView } from '../src/space/map/schematicRender.js';
+      import { layoutSystem } from '../src/space/map/schematicLayout.js';
+      import { generateSystem } from '../src/space/systemGenerator.js';
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       let mode = 'desktop';
@@ -208,7 +214,24 @@
         holoW: 1.0,
         holoH: 1.0,
       };
-      const schemBundle = getSchematicBundle(1);
+      // Schematic bundle with a TUNABLE layout. Sprites are rendered once (shared
+      // from the cache); body positions/sizes come from layoutCfg and are recomputed
+      // cheaply via layoutSystem — sprites scale to the node at draw time, so moving
+      // bodies never re-renders them.
+      const schemSys = generateSystem(1);
+      const schemBundle = { ...getSchematicBundle(1) };
+      const layoutCfg = {
+        starGapX: 26, // star centre x from the left edge
+        firstGapX: 52, // gap from the star to the first planet
+        pitchX: 64, // x spacing between adjacent planets
+        spineY: 70, // y of the body row (label room above)
+        moonStem: 12, // gap from a planet to its first moon
+        moonPitch: 16, // vertical gap between stacked moons
+      };
+      function relayout() {
+        schemBundle.layout = layoutSystem(schemSys, layoutCfg);
+      }
+      relayout();
       const SCALES = {
         system: { name: 'KEPLER-442b', distance: '2.4 AU' },
         galaxy: { name: 'SIRIUS', distance: '8.6 ly' },
@@ -548,6 +571,42 @@
         { k: 'holoW', min: 0.3, max: 1, step: 0.02, fixed: 2 },
         { k: 'holoH', min: 0.3, max: 1, step: 0.02, fixed: 2 },
       ];
+      const LAYOUT_SLIDERS = [
+        { k: 'starGapX', min: 8, max: 90, step: 1, fixed: 0 },
+        { k: 'firstGapX', min: 16, max: 140, step: 1, fixed: 0 },
+        { k: 'pitchX', min: 24, max: 160, step: 1, fixed: 0 },
+        { k: 'spineY', min: 24, max: 160, step: 1, fixed: 0 },
+        { k: 'moonStem', min: 2, max: 48, step: 1, fixed: 0 },
+        { k: 'moonPitch', min: 4, max: 48, step: 1, fixed: 0 },
+      ];
+      function buildLayoutSliders() {
+        const host = document.getElementById('layoutSliders');
+        host.innerHTML = '';
+        LAYOUT_SLIDERS.forEach((sp) => {
+          const row = document.createElement('div');
+          row.className = 'row';
+          const lab = document.createElement('label');
+          lab.textContent = sp.k;
+          const inp = document.createElement('input');
+          inp.type = 'range';
+          inp.min = sp.min;
+          inp.max = sp.max;
+          inp.step = sp.step;
+          inp.value = layoutCfg[sp.k];
+          const val = document.createElement('span');
+          val.className = 'val';
+          val.textContent = (+layoutCfg[sp.k]).toFixed(sp.fixed);
+          inp.oninput = () => {
+            layoutCfg[sp.k] = +inp.value;
+            val.textContent = (+inp.value).toFixed(sp.fixed);
+            relayout();
+            render();
+          };
+          row.append(lab, inp, val);
+          host.appendChild(row);
+        });
+      }
+
       function buildSchemSliders() {
         const host = document.getElementById('schemSliders');
         host.innerHTML = '';
@@ -628,6 +687,7 @@
       buildScale();
       buildSchemToggle();
       buildSchemSliders();
+      buildLayoutSliders();
       buildSliders();
       applyMode();
       let _last = performance.now();
