@@ -195,7 +195,7 @@
       } from './cockpit-hud.js';
       import { smooth, clamp01 } from './console-panel.js';
       import { drawText, GLYPH_H } from '../src/ui/pixelText.js';
-      import { getSchematicBundle, drawSchematic, fitView } from '../src/space/map/schematicRender.js';
+      import { getSchematicBundle, drawSchematic, fitView, THEME } from '../src/space/map/schematicRender.js';
       import { layoutSystem } from '../src/space/map/schematicLayout.js';
       import { generateSystem } from '../src/space/systemGenerator.js';
 
@@ -215,6 +215,7 @@
         holoH: 1.0,
         offsetX: 0, // shift the whole system left/right inside the panel
         offsetY: 0, // shift the whole system up/down inside the panel (+ = lower)
+        scrim: 0.8, // dim the world view behind so the amber holo doesn't clash with it
       };
       // drag-to-pan state for the schematic field
       const schemPan = { x: 0, y: 0, dragging: false, lastX: 0, lastY: 0 };
@@ -345,11 +346,16 @@
         const cvH = cvY1 - cvY0;
 
         ctx.save();
-        // clip + slide content down with the panel + fade in. No material fill —
-        // the panel interior shows the scene/void behind the schematic.
+        // clip + slide content down with the panel + fade in, over a dark scrim that
+        // sinks the world view behind so the amber holo doesn't clash with it.
         ctx.save();
         roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
         ctx.clip();
+        if (schemCfg.scrim > 0) {
+          ctx.globalAlpha = eased * schemCfg.scrim;
+          ctx.fillStyle = THEME.void;
+          ctx.fillRect(x0, topY, w, panelBot - topY);
+        }
         ctx.translate(0, panelBot - botFull);
         ctx.globalAlpha = eased;
 
@@ -590,6 +596,7 @@
         { k: 'holoH', min: 0.3, max: 1, step: 0.02, fixed: 2 },
         { k: 'offsetX', min: -250, max: 250, step: 2, fixed: 0 },
         { k: 'offsetY', min: -250, max: 250, step: 2, fixed: 0 },
+        { k: 'scrim', min: 0, max: 1, step: 0.02, fixed: 2 },
       ];
       const LAYOUT_SLIDERS = [
         { k: 'starGapX', min: 8, max: 90, step: 1, fixed: 0 },
