@@ -44,9 +44,11 @@ linked to, and can **see** (fog of war, below).
 - **Universe (galaxy↔galaxy): AS-BUILT.** `universeRender.js` draws a faint web —
   every galaxy links to its nearest neighbour (guaranteeing no orphan) plus a 2nd
   when one is close (`BG_LINKS`).
-- **Galaxy (system↔system): OPEN, to build.** The galaxy map draws **no** system
-  links yet. It should **mirror the universe**: a deterministic system link-graph +
-  the connecting lines. This is the concrete build the warp model needs.
+- **Galaxy (system↔system): AS-BUILT.** `linkGraph.js` builds a deterministic
+  MST backbone (every system reachable) + a few loops + **4 spokes into the core**;
+  `generateGalaxy` carries it, `galaxyMap` draws it. **Look (LOCKED 2026-06-16):**
+  a **pixel hyperlane** — a faint lane with crisp travel-pips marching along it (a
+  star-chart, not plain lines), Mac-approved.
 - **Fog of war (LOCKED):** the network is **fogged** — you do not see the whole web.
   **Piloting** lifts it (below). You can only warp along links you can see, so sight
   gates where you can go.
