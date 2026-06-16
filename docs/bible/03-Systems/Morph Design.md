@@ -216,6 +216,32 @@ choice of which morph to extract carries both the machine AND its cargo.
   **chance-triggered** when extracting a loaded morph (extra risk for the haul).
   Its own design conversation.
 
+### Permanent destruction (Q7 — core SETTLED, degradation parked)
+The destruction sequence (morph Integrity → critical):
+1. **Morph goes CRITICAL** — a state, not an instant delete.
+2. **The Starfarer EJECTS** — survives, now **on foot** (one-hit-fragile, the Q6
+   risk window). Morph-destruction and Starfarer-death stay DISTINCT: you lose the
+   *machine* here; you lose the *person* only if the on-foot escape then fails. The
+   on-foot fragility from Q6 is exactly what this state runs against.
+3. **The morph's STORAGE spills as a PICKUP** — its cargo survives as a
+   recoverable pickup even though the machine is gone. Meaningful-but-not-total:
+   you lost the morph; you can still recover the haul if you brave it.
+4. **Get back into a morph**, two ways:
+   - **Recover a morph in the FIELD** (a found field-prop, per Q6), or
+   - **Call a morph in from the VESSEL** — the vessel delivers a STORED morph to
+     the stranded Starfarer mid-run.
+
+**Two NEW capabilities this introduces (noted, light-design later):**
+- **Vessel morph call-in** — the hangar's stored morphs can be deployed to the
+  surface mid-run, not just swapped between runs. Gives stored morphs immediate
+  in-run purpose. (How it's called / cost / cooldown — TBD.)
+- **Storage-spill pickup** — destroyed-morph cargo becomes a field pickup.
+
+**⏸ PARKED (Mac: "talk about this later"):** **Starfarers DEGRADE with planetary
+conditions** while on foot (and maybe in-morph) — pointing at a **"suit"
+equipment** that protects against exposure, tying the on-foot vulnerability into
+[[Surface Survival]]'s existing hostility → temp/O₂ system. Its own conversation.
+
 ---
 
 ## Open questions (the queue)
@@ -240,22 +266,22 @@ choice of which morph to extract carries both the machine AND its cargo.
 6. ✅ Found + claimed morphs (field props; functional → on-foot swap at one-hit
    risk; husk → loot; ownership = extract with it; morphs carry inventory via the
    Storage stat) — core settled; deeper ideas parked.
-7. **Permanent destruction** — what's lost when a morph is destroyed (whole
-   machine? salvageable parts?), how does the stored set buffer it? **← NEXT**
+7. ✅ Permanent destruction (morph critical → NPC ejects on foot → storage spills
+   as pickup → recover field morph or call one in from vessel) — core settled;
+   degradation parked.
 8. **Starfarer appearance on the morph** — [[Starfarers]] flags this TBD. Cosmetic;
-   lower priority.
+   lower priority. **← LAST queued; then the doc is a complete first-pass spec.**
 
 ### Parked topics (their own conversations, not lost)
-- **Danger levels for planetoid bodies** — encounter difficulty scaling per body
-  (Q5). Connects to [[Surface Survival]] hostility + orbital bands.
-- **Fate of the OLD morph on field-swap** — morph-autonomy augment, or a
-  safe/defend-based extraction to recover it (Q6).
-- **Extraction-defend mode** — a defend sub-mode, maybe chance-triggered when
-  extracting a loaded morph (Q6).
-- **Weapons** — power lives on weapons (Q3); the weapon/equipment system is its
-  own design (damage, types, attachment to morphs).
-- **Starfarer stat model** — the real (non-stubbed) specialization stats + how
-  weighting works (Q4). Separate later conversation.
+- **Danger levels for planetoid bodies** — encounter difficulty per body (Q5).
+- **Fate of the OLD morph on field-swap** — autonomy augment, or safe/defend-based
+  extraction (Q6).
+- **Extraction-defend mode** — defend sub-mode, maybe chance-triggered (Q6).
+- **Vessel morph call-in details** — how it's called, cost, cooldown (Q7).
+- **Starfarer degradation + "suit" equipment** — on-foot (and in-morph?) exposure,
+  suit as protection, ties into [[Surface Survival]] (Q7).
+- **Weapons** — power lives on weapons (Q3); its own equipment system.
+- **Starfarer stat model** — the real (non-stubbed) specialization stats (Q4).
 
 ---
 
