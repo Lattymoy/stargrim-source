@@ -1545,8 +1545,9 @@ export function buildWalker(C, pose, dims, topo) {
   // heavy-bolt aim crouch: leveling the cannon BRACES the body down (knees bend via leg IK)
   const hbAimPre =
     pose.weapon === 'heavybolt' && pose.gun && pose.gun.aim ? Math.min(1, pose.gun.aim) : 0;
+  const gaitBob = Math.pow(Math.abs(Math.sin(ph)), 1.5 - 0.5 * runW) * 0.95 * gm * (1 + 1.4 * runW);
   const bob =
-    Math.pow(Math.abs(Math.sin(ph)), 1.5 - 0.5 * runW) * 0.95 * gm * (1 + 1.4 * runW) +
+    gaitBob +
     breath -
     0.75 * runW -
     atkDip -
@@ -2219,11 +2220,12 @@ export function buildWalker(C, pose, dims, topo) {
       handY = handD[1];
     }
     // ── WEAPON ARM (optional; absent pose.weapon leaves everything above untouched) ──
-    // The RIGHT arm stops gait-swinging and HOLDS the weapon: a heavy one-hand
-    // low carry at idle (tip trailing, breathing, quarter-gait sway while
-    // walking). During an attack the sampled ATK frame drives the hand target
-    // + blade direction, blended back to the live carry through its cw channel
-    // - so every swing leaves from and returns to the true stance.
+    // The RIGHT arm stops gait-swinging and HOLDS the weapon STEADY: a heavy
+    // one-hand low carry (tip trailing, breathing at rest, no gait sway -- the
+    // blade does not wobble with the stride). During an attack the sampled ATK
+    // frame drives the hand target + blade direction, blended back to the live
+    // carry through its cw channel - so every swing leaves from and returns to
+    // the true stance.
     let bladeDir = null; // unit vector hand -> tip while a weapon is held
     let carryWeld = null; // rest target + dial dir: resolved against the live forearm post-IK
     let bladeGlow = 0;
@@ -2284,9 +2286,9 @@ export function buildWalker(C, pose, dims, topo) {
         if (cw.dir) cd0 = LP(cd0, [cw.dir[0], side * cw.dir[1], cw.dir[2]], mov);
       }
       const carry = [
-        bx + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy + Math.sin(idT * 0.83) * 0.26 * swayK,
+        bx + Math.sin(idT * 1.15) * 0.14 * rdy + Math.sin(idT * 0.83) * 0.26 * swayK,
         side * cby + Math.cos(idT * 0.61 + 0.9) * 0.18 * swayK,
-        bz + breath * 0.5 - tuckA * 0.5 + Math.sin(idT * 0.47 + 2.1) * 0.1 * swayK,
+        bz + breath * 0.5 + Math.sin(idT * 0.47 + 2.1) * 0.1 * swayK,
       ];
       // the dial direction is authored at the REST pose; the weld below
       // re-expresses it against the live forearm every frame
@@ -2384,9 +2386,15 @@ export function buildWalker(C, pose, dims, topo) {
       rfx /= rfl;
       rfy /= rfl;
       rfz /= rfl;
-      let lfx = handD[0] - elbD[0],
-        lfy = handD[1] - elbD[1],
-        lfz = handD[2] - elbD[2];
+      // the live forearm reference drops the oscillating GAIT bob (gaitBob), so
+      // the stride never rotates the blade -- the sword no longer wobbles with
+      // each step (and worse at a run). breath / sprint offset / attack coil all
+      // remain in shD, so the rest hold and the swing are unchanged.
+      const shStable = [shD[0], shD[1], shD[2] - gaitBob];
+      const lEl = ik2(shStable, handD, 3.0 * aL, 3.5 * aL, -1, ARM_MAX_STRETCH);
+      let lfx = handD[0] - lEl[0],
+        lfy = handD[1] - lEl[1],
+        lfz = handD[2] - lEl[2];
       const lfl = Math.hypot(lfx, lfy, lfz) || 1e-4;
       lfx /= lfl;
       lfy /= lfl;
