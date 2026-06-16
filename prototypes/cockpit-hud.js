@@ -304,41 +304,125 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
     ctx.fillRect(bx - bw * 0.5, by - padTop * 1.4, bw * 2, bhh + padTop * 2.4);
   }
 
-  // Recessed, backlit console key — set into the bar with depth, no border.
-  roundTopRect(ctx, bx, by, bw, bhh, rad);
-  const fg = ctx.createRadialGradient(cxm, midY, 2, cxm, midY, bw * 0.62);
-  fg.addColorStop(0, P.accentBright);
-  fg.addColorStop(0.62, P.accent);
-  fg.addColorStop(1, '#c5862f'); // deeper toward the rim so it seats in the console
-  ctx.fillStyle = fg;
-  ctx.fill();
+  // ===== Detailed console key — machined recess, backlit face, chamfers,
+  // brushed grain, specular sheen, scanlines, status pips, engraved label. =====
+  const keyR = rad;
+
+  // (1) Machined recess the key seats into: a dark groove with a lit top lip.
   ctx.save();
-  roundTopRect(ctx, bx, by, bw, bhh, rad);
+  roundTopRect(ctx, bx - 2, by - 2, bw + 4, bhh + 2, keyR + 2);
+  ctx.fillStyle = '#150c03';
+  ctx.fill();
   ctx.clip();
-  // shadow cast down from the top lip of the recess
-  const insetTop = ctx.createLinearGradient(0, by, 0, by + bhh * 0.5);
-  insetTop.addColorStop(0, 'rgba(42,26,5,0.55)');
-  insetTop.addColorStop(1, 'rgba(42,26,5,0)');
-  ctx.fillStyle = insetTop;
-  ctx.fillRect(bx, by, bw, bhh * 0.5);
-  // light pooling along the bottom of the recess
-  const insetBot = ctx.createLinearGradient(0, by + bhh, 0, by + bhh * 0.62);
-  insetBot.addColorStop(0, 'rgba(255,238,205,0.4)');
-  insetBot.addColorStop(1, 'rgba(255,238,205,0)');
-  ctx.fillStyle = insetBot;
-  ctx.fillRect(bx, by + bhh * 0.62, bw, bhh * 0.38);
+  const lip = ctx.createLinearGradient(0, by - 2, 0, by + 4);
+  lip.addColorStop(0, 'rgba(255,226,172,0.75)');
+  lip.addColorStop(1, 'rgba(255,226,172,0)');
+  ctx.fillStyle = lip;
+  ctx.fillRect(bx - 2, by - 2, bw + 4, 6);
   ctx.restore();
 
-  // Icon + label — knocked out dark on the lit key.
-  const ink = '#1d1408';
+  // (2) Key face — backlit, hotspot above centre.
+  ctx.save();
+  roundTopRect(ctx, bx, by, bw, bhh, keyR);
+  ctx.clip();
+  const hotY = by + bhh * 0.4;
+  const baseG = ctx.createRadialGradient(cxm, hotY, 2, cxm, hotY, bw * 0.72);
+  baseG.addColorStop(0, '#ffe9b6');
+  baseG.addColorStop(0.45, P.accentBright);
+  baseG.addColorStop(0.75, P.accent);
+  baseG.addColorStop(1, '#a4651f');
+  ctx.fillStyle = baseG;
+  ctx.fillRect(bx, by, bw, bhh);
+
+  // (3) Brushed vertical grain (subtle material texture).
+  ctx.globalAlpha = 0.05;
+  for (let gxs = Math.round(bx) + 1; gxs < bx + bw; gxs += 2) {
+    ctx.fillStyle = gxs % 4 < 2 ? '#fff1d4' : '#6e451a';
+    ctx.fillRect(gxs, by, 1, bhh);
+  }
+  ctx.globalAlpha = 1;
+
+  // (4) Top chamfer highlight.
+  const topHi = ctx.createLinearGradient(0, by, 0, by + bhh * 0.3);
+  topHi.addColorStop(0, 'rgba(255,247,228,0.85)');
+  topHi.addColorStop(1, 'rgba(255,247,228,0)');
+  ctx.fillStyle = topHi;
+  ctx.fillRect(bx, by, bw, bhh * 0.3);
+
+  // (5) Bottom chamfer shadow (seats the key).
+  const botSh = ctx.createLinearGradient(0, by + bhh, 0, by + bhh * 0.55);
+  botSh.addColorStop(0, 'rgba(34,20,4,0.65)');
+  botSh.addColorStop(1, 'rgba(34,20,4,0)');
+  ctx.fillStyle = botSh;
+  ctx.fillRect(bx, by + bhh * 0.55, bw, bhh * 0.45);
+
+  // (6) Side chamfers — lit left, shadowed right.
+  const lSh = ctx.createLinearGradient(bx, 0, bx + bw * 0.15, 0);
+  lSh.addColorStop(0, 'rgba(255,240,210,0.4)');
+  lSh.addColorStop(1, 'rgba(255,240,210,0)');
+  ctx.fillStyle = lSh;
+  ctx.fillRect(bx, by, bw * 0.15, bhh);
+  const rSh = ctx.createLinearGradient(bx + bw, 0, bx + bw * 0.85, 0);
+  rSh.addColorStop(0, 'rgba(40,24,5,0.42)');
+  rSh.addColorStop(1, 'rgba(40,24,5,0)');
+  ctx.fillStyle = rSh;
+  ctx.fillRect(bx + bw * 0.85, by, bw * 0.15, bhh);
+
+  // (7) Specular sheen — a glossy diagonal streak across the upper face.
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = '#fffaf0';
+  ctx.beginPath();
+  ctx.moveTo(bx, by + bhh * 0.1);
+  ctx.lineTo(bx + bw * 0.55, by);
+  ctx.lineTo(bx + bw * 0.4, by + bhh * 0.52);
+  ctx.lineTo(bx, by + bhh * 0.44);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // (8) Holographic scanlines (very subtle).
+  ctx.globalAlpha = 0.045;
+  ctx.fillStyle = '#1c1004';
+  for (let sy = Math.round(by) + 1; sy < by + bhh; sy += 2) ctx.fillRect(bx, sy, bw, 1);
+  ctx.globalAlpha = 1;
+  ctx.restore(); // end key-face clip
+
+  // (9) Status pips — tiny indicator LEDs flanking the label.
+  const pipR = Math.max(1, Math.round(cfg.labelScale * 0.55));
+  const pipY = by + bhh - Math.max(3, Math.round(bhh * 0.17));
+  [bx + bw * 0.15, bx + bw * 0.85].forEach((px) => {
+    const pg = ctx.createRadialGradient(px, pipY, 0, px, pipY, pipR * 3.2);
+    pg.addColorStop(0, 'rgba(255,243,210,' + (0.85 * gp).toFixed(2) + ')');
+    pg.addColorStop(1, 'rgba(255,243,210,0)');
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.arc(px, pipY, pipR * 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff4da';
+    ctx.beginPath();
+    ctx.arc(px, pipY, pipR, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // (10) Engraved label + icon — dark, with a lit lower edge (cut-in look).
+  const ink = '#241606';
+  const emboss = 'rgba(255,238,200,0.5)';
   const iconW = 5 * cfg.labelScale;
   const gap = 4 * cfg.labelScale;
   const m = measureText(center.label, { scale: cfg.labelScale, tracking: 1 });
   const groupW = iconW + gap + m.w;
   const gx = Math.round(cxm - groupW / 2);
   const cap = GLYPH_H * cfg.labelScale;
-  const iy = Math.round(midY - cap / 2);
+  const iy = Math.round(midY - cap / 2) - 1;
   const bar = Math.max(1, Math.round(cfg.labelScale * 0.9));
+  drawCenterIcon(ctx, center.icon, gx, iy + 1, iconW, cap, emboss, bar);
+  drawText(ctx, center.label, gx + iconW + gap, iy + 1, {
+    scale: cfg.labelScale,
+    color: emboss,
+    align: 'left',
+    baseline: 'top',
+    tracking: 1,
+  });
   drawCenterIcon(ctx, center.icon, gx, iy, iconW, cap, ink, bar);
   drawText(ctx, center.label, gx + iconW + gap, iy, {
     scale: cfg.labelScale,
