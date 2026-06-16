@@ -381,10 +381,10 @@ function drawBuildPalette(ctx, L, opts, bandY, bandH) {
     sw = w - 4;
   const types = Object.keys(MODULES);
 
-  ctx.fillStyle = 'rgba(8,6,3,0.72)';
+  ctx.fillStyle = opts.removeHint ? 'rgba(40,14,14,0.8)' : 'rgba(8,6,3,0.72)';
   ctx.fillRect(x, bandY, sw, bandH);
-  ctx.strokeStyle = amber(0.32);
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = opts.removeHint ? '#e05a5a' : amber(0.32);
+  ctx.lineWidth = opts.removeHint ? 2 : 1;
   ctx.beginPath();
   ctx.moveTo(x, bandY + 0.5);
   ctx.lineTo(x + sw, bandY + 0.5);

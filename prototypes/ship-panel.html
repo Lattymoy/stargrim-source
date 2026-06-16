@@ -52,7 +52,7 @@
     <script type="module">
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderShipPanel } from './ship-panel.js';
-      import { moduleAt, MODULES, placeValid } from './vessel.js';
+      import { moduleAt, MODULES, placeValid, removeValid } from './vessel.js';
       import {
         initCrew,
         stepCrew,
@@ -151,6 +151,7 @@
       let buildGhost = null; // { col, row, w, h, valid } — live snap preview
       let palettePending = null; // chip touch, scroll-vs-pick TBD
       let paletteDrag = null; // { x, scroll0 } while scrolling the palette
+      let removeHint = false; // a placed module is hovering the shelf → release to remove
 
       // amber crew portraits: drop baked PNGs into ./portrait-amber/ (see
       // test-harness/bake-amber-portrait.py) and they fill the strip in order;
@@ -259,6 +260,7 @@
         panelOpts.dropMod = dropMod;
         panelOpts.tab = tab;
         panelOpts.buildGhost = buildGhost;
+        panelOpts.removeHint = removeHint;
         // the portraits ARE the NPCs — reflect each one's live placement state
         panelOpts.portraits = crew.map((k, i) => ({
           callsign: k.callsign,
@@ -378,6 +380,7 @@
           if (tg) {
             tab = tg;
             buildDrag = buildGhost = palettePending = paletteDrag = null;
+            removeHint = false;
             carry = -1;
             carryPt = carryLift = null;
             dropMod = -1;
@@ -456,6 +459,13 @@
           return;
         }
         if (buildDrag) {
+          // a PLACED module dragged onto the shelf → remove gesture (no grid ghost)
+          if (buildDrag.fromIdx >= 0 && ptrInPalette(e)) {
+            buildGhost = null;
+            removeHint = true;
+            return;
+          }
+          removeHint = false;
           const c = ptrToCell(e);
           if (c) {
             const gc = Math.round(c.col - buildDrag.w / 2);
@@ -520,7 +530,19 @@
           return;
         }
         if (buildDrag) {
-          if (buildGhost && buildGhost.valid) {
+          // drop a placed module on the shelf → remove it (if the ship stays whole)
+          if (buildDrag.fromIdx >= 0 && ptrInPalette(e)) {
+            const idx = buildDrag.fromIdx;
+            if (removeValid(SHIP, idx)) {
+              SHIP.splice(idx, 1);
+              // the splice shifts module indices — repair crew home refs
+              for (const k of crew) {
+                if (k.stored) continue;
+                if (k.home === idx) storeCrew(k); // its module is gone → back to the dock
+                else if (k.home > idx) k.home -= 1;
+              }
+            }
+          } else if (buildGhost && buildGhost.valid) {
             if (buildDrag.fromIdx >= 0) {
               SHIP[buildDrag.fromIdx].col = buildGhost.col;
               SHIP[buildDrag.fromIdx].row = buildGhost.row;
@@ -536,6 +558,7 @@
           }
           buildDrag = null;
           buildGhost = null;
+          removeHint = false;
           return;
         }
         if (stripPending) {
