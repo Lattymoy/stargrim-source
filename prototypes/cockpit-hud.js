@@ -84,20 +84,36 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function topPath(ctx, pts) {
+function topPath(ctx, pts, maxR) {
   ctx.beginPath();
   ctx.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  if (!maxR || pts.length < 3) {
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    return;
+  }
+  // round each interior corner; radius clamped to half the shorter adjacent segment
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const c = pts[i + 1];
+    const r = Math.min(
+      maxR,
+      Math.hypot(b[0] - a[0], b[1] - a[1]) / 2,
+      Math.hypot(c[0] - b[0], c[1] - b[1]) / 2,
+    );
+    ctx.arcTo(b[0], b[1], c[0], c[1], r);
+  }
+  ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
 }
 
 function shiftY(pts, dy) {
   return pts.map((p) => [p[0], p[1] + dy]);
 }
 
-function strokePoly(ctx, pts, color, w) {
+function strokePoly(ctx, pts, color, w, maxR) {
   ctx.strokeStyle = color;
   ctx.lineWidth = w;
-  topPath(ctx, pts);
+  topPath(ctx, pts, maxR);
   ctx.stroke();
 }
 
@@ -139,8 +155,8 @@ function corners(ctx, x, y, w, h, len, color, lw) {
 }
 
 // Warm material panel.
-function fillPanel(ctx, top, W, H, P) {
-  topPath(ctx, top);
+function fillPanel(ctx, top, W, H, P, maxR) {
+  topPath(ctx, top, maxR);
   ctx.lineTo(W, H);
   ctx.lineTo(0, H);
   ctx.closePath();
@@ -156,22 +172,22 @@ function fillPanel(ctx, top, W, H, P) {
 }
 
 // Luminous lit top edge: bloom halo + crisp line + dim structural line + sheen.
-function drawEdge(ctx, top, cfg, P, glow) {
+function drawEdge(ctx, top, cfg, P, glow, maxR) {
   const bh = cfg.barH;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  strokePoly(ctx, shiftY(top, Math.max(2, Math.round(bh * 0.08))), P.edgeDim, 1);
+  strokePoly(ctx, shiftY(top, Math.max(2, Math.round(bh * 0.08))), P.edgeDim, 1, maxR);
   if (glow > 0) {
     ctx.save();
     ctx.strokeStyle = P.accent;
     ctx.globalAlpha = 0.1 * glow;
-    strokePoly(ctx, top, P.accent, Math.max(4, bh * 0.18));
+    strokePoly(ctx, top, P.accent, Math.max(4, bh * 0.18), maxR);
     ctx.globalAlpha = 0.2 * glow;
-    strokePoly(ctx, top, P.accent, Math.max(2, bh * 0.08));
+    strokePoly(ctx, top, P.accent, Math.max(2, bh * 0.08), maxR);
     ctx.restore();
   }
-  strokePoly(ctx, top, P.edge, Math.max(0.5, cfg.accentW));
-  strokePoly(ctx, shiftY(top, Math.max(1.5, bh * 0.05)), P.sheen, 1);
+  strokePoly(ctx, top, P.edge, Math.max(0.5, cfg.accentW), maxR);
+  strokePoly(ctx, shiftY(top, Math.max(1.5, bh * 0.05)), P.sheen, 1, maxR);
 }
 
 // Wing bays: underline tabs with a lit active state.
@@ -415,8 +431,9 @@ export function renderCockpitHud(ctx, W, H, cfg, state) {
   ];
   const bot = H - 6;
 
-  fillPanel(ctx, top, W, H, P);
-  drawEdge(ctx, top, cfg, P, glow);
+  const edgeR = Math.max(3, Math.round(ramp * 0.5));
+  fillPanel(ctx, top, W, H, P, edgeR);
+  drawEdge(ctx, top, cfg, P, glow, edgeR);
   drawWing(ctx, cfg, P, state, cfg.padX, lWingEnd, wingTopY, bot, LAYOUT.left, glow, gp);
   drawWing(ctx, cfg, P, state, rWingStart, W - cfg.padX, wingTopY, bot, LAYOUT.right, glow, gp);
 
