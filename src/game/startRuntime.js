@@ -23,7 +23,6 @@ import { MapScene } from '../space/map/mapScene.js';
 // SystemScene stay in-tree, retired.
 import { VesselScene } from '../space/vesselScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
-import { SchematicScene } from '../space/map/schematicScene.js';
 
 /**
  * Boot the runtime on the given canvas with all scenes registered.
@@ -39,7 +38,6 @@ export function startRuntime(canvas, opts = {}) {
   runtime.register(new MapScene());
   runtime.register(new VesselScene()); // key 'flight' — the top-down in-system view
   runtime.register(new SurfaceScene()); // key 'surface' — the ground you land on (Surface Integration Arc)
-  runtime.register(new SchematicScene());
   // The cockpit HUD is now a PERSISTENT OVERLAY (src/ui/cockpitHudController),
   // drawn over the scenes that opt in — not a standalone scene. Boot into the
   // system view (the HUD rides it); the bar's MAP takes you out to the galaxy.
