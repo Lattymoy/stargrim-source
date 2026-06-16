@@ -7,8 +7,12 @@ ship's silhouette the EMERGENT union of them — no fixed hull. Built as a **VES
 mode** inside the NPC editor (`npc-editor.html`) so it shares the figures, the
 CARRY pickup, and the render path — making the eventual runtime integration cheap.
 
-Files: `prototypes/vessel.js` (the model — the grid, the module catalog, the
-ship); the VESSEL mode in `prototypes/npc-editor.html`.
+Files: the model — the grid, the module catalog, the ship — is now
+`src/vessel/moduleModel.js` (relocated from `prototypes/vessel.js`, which is now a
+re-export shim); the VESSEL mode in `prototypes/npc-editor.html`. The in-game
+SHIP-panel render stack also lives in `src/` (`src/ui/shipPanel.js` /
+`shipRooms.js` / `vesselCrew.js` / `consolePanel.js` / `figure.js`), with shims at
+the old prototype paths.
 
 > Labels (as elsewhere): **CANON** = Mac's stated direction, do not contradict.
 > **PROPOSED** = a framework drafted for ratification, change freely. **OPEN** =
@@ -125,7 +129,11 @@ UI-interface refresh pass before moving to the next.
   destination and your speed resolves the crossing, not real-time stick-flying.
 - **Note:** fuel/range is a SEPARATE system (speed = how fast, fuel = how far) —
   not COMMAND's, picked up when that system is reached.
-- **UI refresh:** pending (next step after this lock).
+- **UI refresh:** the SHIP panel (the whole CREW/BUILD menu) is now **in-game** —
+  it opens from the SHIP bay and COMMAND places at 3×4 there. What remains for
+  COMMAND specifically is its **bridge interior art** (`rCommand` in
+  `src/ui/shipRooms.js`) — still tuned for 2×2 and sparse in the tall 3×4 room —
+  which is the next step.
 
 ---
 
@@ -195,13 +203,13 @@ The editor (npc-editor VESSEL mode) is the *workshop*. In the game, the managed
 ship surfaces through the **cockpit HUD's SHIP bay** (`LAYOUT.right`) as an
 **expandable menu** that grows up out of the bar's top edge into a luminous amber
 console panel — the same theme as the HUD (shared `PALETTE` from
-`prototypes/cockpit-hud.js`: warm `#1c1409`→`#0c0904` material, `#ffc463` lit edge,
+`src/ui/cockpitHud.js`: warm `#1c1409`→`#0c0904` material, `#ffc463` lit edge,
 `#f7b34d`/`#ffd584` amber, bracket corners, glow). Inside, the ship renders as an **amber schematic** — module rooms + a glowing
 hull outline, **no engine/exhaust**, 
-Each room also carries a **detailed side-view interior** (`prototypes/ship-rooms.js`): distinctive equipment per type — a pulsing reactor core, an engine turbine, a captain's console + viewport, bunks, a cannon + shells, a sweeping radar scope, a galley range with steam, a med bed with a vitals trace, cargo crates, a morph cradle — everything animated off a shared clock so the ship reads as alive. A depth pass adds **energy coursing around the hull** (a bright wave travelling the outline), **ambient dust**, **equipment light-pools** cast on the decks, amber-monochrome with intensity tiers (systems brightest, support mid, structural
+Each room also carries a **detailed side-view interior** (`src/ui/shipRooms.js`): distinctive equipment per type — a pulsing reactor core, an engine turbine, a captain's console + viewport, bunks, a cannon + shells, a sweeping radar scope, a galley range with steam, a med bed with a vitals trace, cargo crates, a morph cradle — everything animated off a shared clock so the ship reads as alive. A depth pass adds **energy coursing around the hull** (a bright wave travelling the outline), **ambient dust**, **equipment light-pools** cast on the decks, amber-monochrome with intensity tiers (systems brightest, support mid, structural
 dim) instead of the editor's per-type colours. Pure renderer in
-`prototypes/ship-panel.js` (`renderShipPanel`), reusing the [[Vessel Management]]
-model (`prototypes/vessel.js`) + the pixel font; demoed in `prototypes/ship-panel.html`.
+`src/ui/shipPanel.js` (`renderShipPanel`), reusing the [[Vessel Management]]
+model (`src/vessel/moduleModel.js`) + the pixel font. **Wired into the live runtime** via `src/ui/shipPanelController.js` — the CockpitHud opens it from the SHIP bay (the controller holds the ship/crew/view + the CREW/BUILD subtab, renders the panel under the bar, routes input). Still solo-tunes in `prototypes/ship-panel.html`.
 The panel **fills the screen** (grows from the bar to the top). The **build grid
 spans the whole canvas** (drawn everywhere, not just behind the ship) so the open
 buildable space reads at a glance; the schematic is drawn at a fixed readable cell
@@ -215,7 +223,7 @@ building; the editor's build/crew interactions feed the same model behind it.
 The crew live inside the panel, rendered on the **same amber CRT as the console** —
 each placed starfarer is its voxel figure drawn directly in amber phosphor with an
 additive bloom halo + scanlines, finished sprites cached per pose/heading so a full
-crew stays cheap (`drawCrewFigure`, `prototypes/vessel-crew.js`). They walk the decks
+crew stays cheap (`drawCrewFigure`, `src/ui/vesselCrew.js`). They walk the decks
 and ride lifts via the shared sim.
 
 Docked at the **foot of the panel is a horizontally-scrolling portrait strip — the
@@ -258,7 +266,7 @@ bake pipeline + the "add a portrait" workflow are specced in [[Crew Portraits]].
 - **Built:** the VESSEL mode + the modular grid + the starting ship (slice 1) +
   the build interaction (slice 2) + **crew + pathing** (slice 3 — a BUILD/CREW
   toggle, crew figures that walk the decks and ride lifts, CARRY-to-assign) + the
-  **in-game SHIP panel** (amber expandable-menu render, no engine) rendering the
+  **in-game SHIP panel** (amber expandable-menu render, no engine) — **now wired into the live runtime**, opening from the SHIP bay via `src/ui/shipPanelController.js` (render stack relocated to `src/`) — rendering the
   crew on the console CRT + the **bottom starfarer portrait roster** (vessel starts
   empty; deploy a starfarer by dragging its portrait onto a module, store it by
   dragging the figure back; deployed portraits name their module).
@@ -268,4 +276,4 @@ bake pipeline + the "add a portrait" workflow are specced in [[Crew Portraits]].
   persisted" gap and the [[NPC Figures]] runtime-wiring open item.
 
 
-Both surfaces run the **same crew sim** (`prototypes/vessel-crew.js` — `spawnCrew` / `stepCrew` / `crewAt` / `placeCrew` / `storeCrew` / `assignCrew` / `drawCrewFigure`): one source, no duplicate logic. The crew are the actual voxel figures (buildFigure + renderRoverSprite), play each station's work pose, and show the green drop-target highlight while carried — the npc-editor **walks** them to a module, the SHIP panel **deploys/stores** them from the roster.
+Both surfaces run the **same crew sim** (`src/ui/vesselCrew.js` — `spawnCrew` / `stepCrew` / `crewAt` / `placeCrew` / `storeCrew` / `assignCrew` / `drawCrewFigure`): one source, no duplicate logic. The crew are the actual voxel figures (buildFigure + renderRoverSprite), play each station's work pose, and show the green drop-target highlight while carried — the npc-editor **walks** them to a module, the SHIP panel **deploys/stores** them from the roster.
