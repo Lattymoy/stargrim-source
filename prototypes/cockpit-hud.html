@@ -213,6 +213,8 @@
         pad: 8,
         holoW: 1.0,
         holoH: 1.0,
+        offsetX: 0, // shift the whole system left/right inside the panel
+        offsetY: 0, // shift the whole system up/down inside the panel (+ = lower)
       };
       // Schematic bundle with a TUNABLE layout. Sprites are rendered once (shared
       // from the cache); body positions/sizes come from layoutCfg and are recomputed
@@ -351,8 +353,8 @@
         // content: the system schematic in a sized "holo field"
         const holoW = Math.round(cvW * schemCfg.holoW);
         const holoH = Math.round(cvH * schemCfg.holoH);
-        const holoX = Math.round(cvX0 + (cvW - holoW) / 2);
-        const holoY = Math.round(cvY0 + (cvH - holoH) / 2);
+        const holoX = Math.round(cvX0 + (cvW - holoW) / 2 + schemCfg.offsetX);
+        const holoY = Math.round(cvY0 + (cvH - holoH) / 2 + schemCfg.offsetY);
         if (schemBundle && holoW > 20 && holoH > 20) {
           ctx.save();
           ctx.beginPath();
@@ -570,6 +572,8 @@
         { k: 'pad', min: 0, max: 40, step: 1, fixed: 0 },
         { k: 'holoW', min: 0.3, max: 1, step: 0.02, fixed: 2 },
         { k: 'holoH', min: 0.3, max: 1, step: 0.02, fixed: 2 },
+        { k: 'offsetX', min: -250, max: 250, step: 2, fixed: 0 },
+        { k: 'offsetY', min: -250, max: 250, step: 2, fixed: 0 },
       ];
       const LAYOUT_SLIDERS = [
         { k: 'starGapX', min: 8, max: 90, step: 1, fixed: 0 },
