@@ -14,7 +14,7 @@
 
 import { PALETTE } from './cockpitHud.js';
 
-const P = PALETTE;
+const _P = PALETTE;
 const TAU = Math.PI * 2;
 function A(a) {
   return 'rgba(247,179,77,' + a.toFixed(3) + ')';
@@ -232,7 +232,7 @@ function rCommand(ctx, x, y, w, h, fy, t) {
   floorGlow(ctx, x + w * 0.33, fy, w * 0.2, 0.8, t, 2);
 }
 
-function rQuarters(ctx, x, y, w, h, fy, t) {
+function rQuarters(ctx, x, y, w, h, fy, _t) {
   deck(ctx, x, fy, w);
   // stacked bunks
   const bx = x + w * 0.12;

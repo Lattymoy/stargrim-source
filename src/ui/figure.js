@@ -462,7 +462,7 @@ export function buildFigure(P, opt = {}) {
   for (let gi = 0; gi < 2; gi++) {
     const s = gi === 0 ? 1 : -1;
     const ft = gait.feet[gi];
-    const lift = ft.lift;
+    const _lift = ft.lift;
     const hipD = [s * legX + sway, 0, z(7.2) + bob];
     let footD = [ft.pos[0], ft.pos[1], ft.pos[2]];
     if (str > 0) {

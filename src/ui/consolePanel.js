@@ -86,8 +86,26 @@ export function consoleLayout(W, H, cfg, progress) {
   const cvY1 = barEdge - Math.max(10, Math.round(H * 0.012));
   const cvH = cvY1 - cvY0;
   return {
-    eased, ls, glow, aw, barEdge, x0, w, rad, panelTopFull, panelTop, titleScale,
-    cap, topPad, divGap, headerH, cvX0, cvW, cvY0, cvY1, cvH,
+    eased,
+    ls,
+    glow,
+    aw,
+    barEdge,
+    x0,
+    w,
+    rad,
+    panelTopFull,
+    panelTop,
+    titleScale,
+    cap,
+    topPad,
+    divGap,
+    headerH,
+    cvX0,
+    cvW,
+    cvY0,
+    cvY1,
+    cvH,
   };
 }
 
@@ -98,7 +116,21 @@ export function consoleLayout(W, H, cfg, progress) {
  */
 export function beginConsolePanel(ctx, L, opts = {}) {
   const P = PALETTE;
-  const { x0, w, rad, panelTop, barEdge, panelTopFull, eased, glow, cap, titleScale, ls, topPad, divGap } = L;
+  const {
+    x0,
+    w,
+    rad,
+    panelTop,
+    barEdge,
+    panelTopFull,
+    eased,
+    glow,
+    cap,
+    titleScale,
+    ls,
+    topPad,
+    divGap,
+  } = L;
 
   ctx.save();
   // warm material fill

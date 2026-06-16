@@ -301,7 +301,7 @@ function crtCached(state, pose, heading, qphase, z, pix, sun) {
 }
 
 // render a crew's actual figure at (fx, fy), feet on the floor (cached)
-export function drawCrewFigure(ctx, k, fx, fy, z, pix = 2, pal = CREW_PAL, sun = 55) {
+export function drawCrewFigure(ctx, k, fx, fy, z, pix = 2, _pal = CREW_PAL, sun = 55) {
   const TWO_PI = Math.PI * 2;
   const cyc = ((k.phase % TWO_PI) + TWO_PI) % TWO_PI;
   const qphase = (Math.round((cyc / TWO_PI) * CRT_FRAMES) % CRT_FRAMES) * (TWO_PI / CRT_FRAMES);
@@ -337,7 +337,7 @@ export function drawCarriedFigure(
   struggle,
   t,
   pix = 2,
-  pal = CREW_PAL,
+  _pal = CREW_PAL,
   sun = 55,
 ) {
   pix = Math.max(1, pix || 1);
