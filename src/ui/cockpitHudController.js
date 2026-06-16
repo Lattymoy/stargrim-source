@@ -44,6 +44,7 @@ export class CockpitHud {
     this._descendBundle = null;
     this._descendAvailable = false; // is the top bar currently tappable to descend?
     this._descendOpen = false; // is the descend panel currently open?
+    this._descendPan = { x: 0, y: 0, field: null }; // schematic drag-to-pan state + field rect
     this._ship = new ShipPanelController(); // the in-game SHIP menu (panel + BUILD)
   }
 
@@ -117,7 +118,13 @@ export class CockpitHud {
       renderDescendPanel(ctx, W, H, cfg, {
         progress: this._descend,
         bundle: this._descendBundle,
+        pan: this._descendPan,
       });
+    } else {
+      // closed → reset the pan so each descend opens centred
+      this._descendPan.x = 0;
+      this._descendPan.y = 0;
+      this._descendPan.field = null;
     }
     // the SHIP menu (expandable panel) renders over the scene, beneath the bar
     this._ship.render(ctx, W, H, cfg);
@@ -181,6 +188,20 @@ export class CockpitHud {
 
   // returns true if the HUD claimed this press (so the runtime won't forward it)
   pointerDown(scene, bx, by) {
+    // descend panel open + press inside the schematic field → drag-to-pan (a tap
+    // without dragging still retracts, handled in pointerUp)
+    const pf = this._descendPan.field;
+    if (
+      this._descendOpen &&
+      pf &&
+      bx >= pf.x &&
+      bx <= pf.x + pf.w &&
+      by >= pf.y &&
+      by <= pf.y + pf.h
+    ) {
+      this._press = { id: 'PAN', x: bx, y: by, moved: 0 };
+      return true;
+    }
     const bay = this._bayAt(bx, by);
     if (bay) {
       this._press = { id: bay, x: bx, y: by, moved: 0 };
@@ -196,7 +217,13 @@ export class CockpitHud {
 
   pointerMove(scene, bx, by) {
     if (this._press) {
-      this._press.moved += Math.abs(bx - this._press.x) + Math.abs(by - this._press.y);
+      const dx = bx - this._press.x;
+      const dy = by - this._press.y;
+      this._press.moved += Math.abs(dx) + Math.abs(dy);
+      if (this._press.id === 'PAN') {
+        this._descendPan.x += dx;
+        this._descendPan.y += dy;
+      }
       this._press.x = bx;
       this._press.y = by;
       return;
@@ -209,6 +236,11 @@ export class CockpitHud {
     this._press = null;
     if (p) {
       if (p.moved <= 8 && p.id !== 'BAR') {
+        if (p.id === 'PAN') {
+          // a tap (no drag) inside the panel retracts, like a visor tap
+          if (scene && scene.hudAction) scene.hudAction('visor');
+          return;
+        }
         if (p.id === 'SHIP') {
           this._ship.toggle(); // the SHIP bay toggles the menu (was inert)
           return;

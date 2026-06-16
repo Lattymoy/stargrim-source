@@ -15,10 +15,18 @@
 
 import { PALETTE } from './cockpitHud.js';
 import { GLYPH_H } from './pixelText.js';
-import { fitView, drawSchematic } from '../space/map/schematicRender.js';
+import { fitView, drawSchematic, THEME } from '../space/map/schematicRender.js';
 
 // Frozen panel tuning (the Tuner's schemCfg, locked).
-const SCHEM_PANEL = { topInset: 0, botGap: 10, zoom: 1.6, pad: 8, holoW: 1.0, holoH: 1.0 };
+export const SCHEM_PANEL = {
+  topInset: 0,
+  botGap: 10,
+  zoom: 1.6,
+  pad: 8,
+  holoW: 1.0,
+  holoH: 1.0,
+  scrim: 0.8,
+};
 
 function smooth(t) {
   return t * t * (3 - 2 * t);
@@ -77,11 +85,16 @@ export function renderDescendPanel(ctx, W, H, cf, opts = {}) {
   const cvH = cvY1 - cvY0;
 
   ctx.save();
-  // clip + slide content down with the panel + fade in. No material fill — the
-  // panel interior shows the scene/void behind the schematic.
+  // clip + slide content down with the panel + fade in, over a dark scrim that
+  // sinks the world view behind so the amber holo doesn't clash with it.
   ctx.save();
   roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
   ctx.clip();
+  if (SCHEM_PANEL.scrim > 0) {
+    ctx.globalAlpha = eased * SCHEM_PANEL.scrim;
+    ctx.fillStyle = THEME.void;
+    ctx.fillRect(x0, topY, w, panelBot - topY);
+  }
   ctx.translate(0, panelBot - botFull);
   ctx.globalAlpha = eased;
 
@@ -91,6 +104,20 @@ export function renderDescendPanel(ctx, W, H, cf, opts = {}) {
   const holoX = Math.round(cvX0 + (cvW - holoW) / 2);
   const holoY = Math.round(cvY0 + (cvH - holoH) / 2);
   if (bundle && bundle.layout && holoW > 20 && holoH > 20) {
+    // drag-to-pan: clamp so the system can't be dragged off the field, and expose
+    // the field rect (screen px) for the controller's pointer hit-testing.
+    const pan = opts.pan;
+    if (pan) {
+      const pb = bundle.layout.bounds;
+      const cW = pb.w * SCHEM_PANEL.zoom;
+      const cH = pb.h * SCHEM_PANEL.zoom;
+      const padN = SCHEM_PANEL.pad;
+      const eX = holoW - padN - cW; // x-bound where the content's right edge meets the field
+      const eY = (holoH - cH) / 2; // y half-slack
+      pan.x = Math.max(Math.min(-padN, eX), Math.min(Math.max(-padN, eX), pan.x || 0));
+      pan.y = Math.max(Math.min(-eY, eY), Math.min(Math.max(-eY, eY), pan.y || 0));
+      pan.field = { x: holoX, y: holoY, w: holoW, h: holoH };
+    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(holoX, holoY, holoW, holoH);
@@ -100,7 +127,8 @@ export function renderDescendPanel(ctx, W, H, cf, opts = {}) {
       zoom: SCHEM_PANEL.zoom,
       align: 'left',
       pad: SCHEM_PANEL.pad,
-      panPxX: 0,
+      panPxX: pan ? pan.x : 0,
+      panPxY: pan ? pan.y : 0,
     });
     drawSchematic(ctx, bundle, view, holoW, holoH, {
       selectedId: null,

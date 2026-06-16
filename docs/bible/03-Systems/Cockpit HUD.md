@@ -56,7 +56,39 @@ into `n` equal slots. The medallion rises to `centerTopY = wingTopY - centerRise
 
 ---
 
-## The shared console shell — `console-panel.js` (AS-BUILT)
+## The descend panel — `descendPanel.js` (IN-RUNTIME)
+
+The **descend menu IS the visor expanding downward**: tap the top bar (visor) and
+its frame grows down into the selected system's **schematic**, drawn backdrop-free
+into a centred holo field. No header, no top edge — the visor is the top of the
+box; side rails hand off from its brackets to a lit bottom edge. Tap the panel
+again (without dragging) to retract.
+
+- **Renderer** `renderDescendPanel(ctx, W, H, cf, { progress, bundle, pan })`
+  (`src/ui/descendPanel.js`). `SCHEM_PANEL` is the frozen panel tuning (the Tuner's
+  `schemCfg`, locked). The schematic comes from `getSchematicBundle(seed)`.
+- **Owner** `CockpitHud` (`src/ui/cockpitHudController.js`) eases `progress` 0→1,
+  caches the system bundle per seed, holds the pan state, and routes pointer input.
+  Availability + open/close ride on the scene's `hudState().descend`.
+- Tuned in `prototypes/cockpit-hud.html` (the Cockpit HUD Tuner).
+
+Three holo treatments, **LOCKED** (Mac signed each off in the Tuner):
+
+- **Band-fill** — the amber habitable-band wash **fills the whole field** (stretched
+  past the system's orbital bounds), so the holo reads as a lit amber display rather
+  than a thin band (`drawSchematic` opt `bandFill: true`).
+- **Scrim** — a dark scrim (`THEME.void` at `SCHEM_PANEL.scrim`, **0.8**) fills the
+  panel interior **under** the schematic, sinking the world view behind the panel so
+  the bright planet horizon doesn't clash with the amber wash. Eases in with the panel.
+- **Drag-to-pan** — drag the field to **pan the system**, clamped so it can't be
+  dragged off the field (a content edge stops at the matching field edge; wider
+  systems scroll to reveal their outer bodies). Fed to `fitView` as `panPxX/panPxY`.
+  The panel clamps the pan + exposes the field rect; the controller claims a press
+  inside the field as a `'PAN'` drag (a press that moves ≤8px is a tap → retract).
+  Pan resets to centred each time the panel reopens.
+
+---
+
 
 Every full-screen panel grows up out of the bar's top edge with **identical
 chrome**. That chrome is owned once, here, so the panels stay in lockstep:
