@@ -1,10 +1,10 @@
 # Morph Design — what Morphs ARE in the game
 
-**Status:** IN DESIGN (opened 2026-06-15). A living doc, built through
-conversation. The procedural genome (`[[Procedural Morphs]]`) answered how morphs
-*look* and *vary*; this doc defines what a morph IS as a game entity — its
-function in the world, its class, its stats, and who fields it. The Morph
-Generation Integration Arc is **paused** pending this design.
+**Status:** FIRST-PASS COMPLETE (2026-06-15). The core morph spec is settled (Q1-8
+below). Remaining work is the parked sub-system conversations (none blocking) +
+the eventual code. The procedural genome (`[[Procedural Morphs]]`) is now
+understood as **cosmetic-only** — it dresses morphs, the systems here are what
+make morphs a GAME. Built through conversation, one question at a time.
 
 This doc records DECISIONS as they're settled (one question at a time). Open
 questions sit in the queue at the bottom. Nothing here is code yet.
@@ -242,6 +242,27 @@ conditions** while on foot (and maybe in-morph) — pointing at a **"suit"
 equipment** that protects against exposure, tying the on-foot vulnerability into
 [[Surface Survival]]'s existing hostility → temp/O₂ system. Its own conversation.
 
+### Starfarer appearance on the morph (Q8 — SETTLED)
+The pilot's look shows in **two contexts, never layered on the morph** (the morph
+has its own look — class silhouette + archetype + genome palette):
+1. **On foot in the field** — the exposed moments (the Q6 swap window, the Q7
+   post-ejection state). You see the *person* only when they're out of the morph.
+2. **In the hub / roster UI** — crew management, picking who deploys.
+
+**Key correction to existing canon:** the canonical Starfarer in-world look is the
+**VOXEL Starfarer** — **one cohesive BLACK figure** (rendered **AMBER in the new
+ship UI**) — **NOT** the deprecated procedural-appearance system
+(`appearanceFor` / `src/starfarer/appearance.js`). Every Starfarer uses the same
+voxel figure; there is **no per-character procedural look** to resolve or surface.
+
+This **moots the [[Starfarers]] "appearance not persisted" TBD/gap** entirely:
+nothing per-character to persist — everyone is the voxel figure. The "derive
+`appearanceFor(getActive(crew))` at render so the look survives reload" concern
+dissolves. **⚠ Flag: reconcile [[Starfarers]]** — its appearance section (the
+`appearanceFor` look + the persistence gap) is superseded by the voxel figure.
+(The procedural-appearance system is deprecated, as the procedural-morph genome is
+now cosmetic-only.)
+
 ---
 
 ## Open questions (the queue)
@@ -269,8 +290,15 @@ equipment** that protects against exposure, tying the on-foot vulnerability into
 7. ✅ Permanent destruction (morph critical → NPC ejects on foot → storage spills
    as pickup → recover field morph or call one in from vessel) — core settled;
    degradation parked.
-8. **Starfarer appearance on the morph** — [[Starfarers]] flags this TBD. Cosmetic;
-   lower priority. **← LAST queued; then the doc is a complete first-pass spec.**
+8. ✅ Starfarer appearance (voxel figure — black, amber in ship UI; shows on foot
+   + in hub; corrects/supersedes the deprecated procedural-appearance canon) —
+   settled.
+
+**✅ The core morph spec is COMPLETE (first pass).** What a morph IS, its classes,
+stats, the morph↔pilot relationship, enemies/factions, the find/claim loop, the
+destruction model, and appearance are all settled. What remains is the parked
+list below — each its own conversation, none blocking — plus the eventual code
+(the integration arc + the naming rename) once Mac wants to build.
 
 ### Parked topics (their own conversations, not lost)
 - **Danger levels for planetoid bodies** — encounter difficulty per body (Q5).
@@ -278,10 +306,18 @@ equipment** that protects against exposure, tying the on-foot vulnerability into
   extraction (Q6).
 - **Extraction-defend mode** — defend sub-mode, maybe chance-triggered (Q6).
 - **Vessel morph call-in details** — how it's called, cost, cooldown (Q7).
-- **Starfarer degradation + "suit" equipment** — on-foot (and in-morph?) exposure,
-  suit as protection, ties into [[Surface Survival]] (Q7).
+- **Starfarer degradation + "suit" equipment** — on-foot/in-morph exposure, suit
+  as protection, ties into [[Surface Survival]] (Q7).
 - **Weapons** — power lives on weapons (Q3); its own equipment system.
 - **Starfarer stat model** — the real (non-stubbed) specialization stats (Q4).
+
+### Doc reconciliation flags (for a later bible pass)
+- **[[Starfarers]]** — appearance section superseded by the voxel figure (Q8);
+  the `appearanceFor` persistence gap is moot.
+- **[[Game Vision]]** — naming (Starship/Chassis/Rover) + the crew/hub "open slots"
+  this design fills; update on a Vision reconciliation pass.
+- **Naming rename in CODE** — ship→starship, bot/walker→chassis, buggy→rover —
+  tracked for the integration arc, a careful separate task.
 
 ---
 
