@@ -19,19 +19,24 @@ deterministic from the seed) — deliberately NOT on the record yet. Deferred
 (touch later): appearance promoted onto the record, stat→system wiring,
 recruitment, equipment.
 
-> **KNOWN GAP — appearance is not persisted (logged 2026-06-02; partly superseded
-> 2026-06-13 — the on-foot `surfaceScene` that consumed the look was DELETED, so how
-> the starfarer appearance surfaces on the morph traversal is now TBD).** The chosen
-> starfarer's look exists only in the rig's live palette: StargazeScene calls
-> `setPalette(appearanceFor(chosen))` once on pick, and `surfaceScene` reads that
-> live palette for the player. It is NOT stored on `game.crew`, so a page reload
-> resets the player to the rig default. Harmless today (no continue/save path,
-> and the sole new-game route runs stargaze → surface). **Fix when save/continue
-> lands:** have `surfaceScene` derive the look at enter from the deployed
-> starfarer — `appearanceFor(getActive(game.crew))` — instead of relying on the
-> one-time mutation. That makes the look follow whoever is deployed and survive
-> reload (since `crew` is the persisted shape), and folds naturally into
-> promoting appearance onto the record.
+> **RESOLVED (2026-06-16) — the persistence gap is now MOOT.** The canonical
+> Starfarer look is no longer the per-character procedural `appearanceFor` system.
+> Per [[Morph Design]] Q8, a Starfarer is represented two ways, neither
+> per-character-procedural:
+> - **In-world: the VOXEL figure** — one cohesive BLACK figure (rendered AMBER in
+>   the ship UI), shown on foot (the morph swap/ejection windows) — the same figure
+>   for every Starfarer.
+> - **In the roster/hub UI: a PORTRAIT** drawn from the [[Crew Portraits]] pool by
+>   callsign (the locked amber-halftone look).
+>
+> Because neither is a per-character generated look, **there is nothing per-character
+> to persist** — the old "set `appearanceFor(chosen)` once, not stored on
+> `game.crew`, resets on reload" concern dissolves entirely. (`appearanceFor` /
+> `src/starfarer/appearance.js` still exists and is referenced by
+> `stargazeScene.js`, but it is **no longer the canonical Starfarer appearance** —
+> deprecated like the procedural-morph genome is now cosmetic-only.) The
+> deleted on-foot `surfaceScene` that once consumed the procedural look is replaced
+> by the voxel figure surfacing in the Q6/Q7 on-foot moments.
 
 Sources: [[Game Vision]], [[Universe Objects]] (ecosystem band = the exposure
 pressure), [[Ships]] (the hardware the crew operates), [[Ship Combat]],

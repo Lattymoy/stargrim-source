@@ -11,7 +11,8 @@
 A space RPG for **PC and mobile, both first-class** (platform canon corrected
 2026-06-12, Mac: the game is designed with both in mind; development simply
 happens primarily from mobile). Built on one verb: **the morph**. You traverse procedurally
-generated planets as a machine that is buggy, bipedal mech, and ship in one body. Space is
+generated planets as a machine that is rover, bipedal chassis, and starship in one body
+(formerly buggy / bot / ship). Space is
 not a flight sim: leaving an atmosphere, the morph locks to the system map and traverses to
 chosen bodies, or docks with the player hub. Surface runs are the game; the morph is how
 you play them; the hub is where they begin and end.
@@ -28,7 +29,7 @@ encounter zones, surface combat) is this pillar's foundation.
 ### 2. Locked system traversal — never free-form
 
 There is no manual space flight. In a solar system the morph travels by **auto-lock**:
-select a body (or the hub) on the system map, and the ship form traverses to it as an
+select a body (or the hub) on the system map, and the starship form traverses to it as an
 authored sequence. Consequences, by design:
 
 - The space-flight-sim scope is dead. Piloting skill lives on planet surfaces only.
@@ -38,12 +39,17 @@ authored sequence. Consequences, by design:
 
 ### 3. Morphs are the main gameplay mechanic
 
-The form triad is the verb set: **buggy** for ground traversal, **bot** for combat and
-interaction, **ship** for ascent and transit. Design pressure everywhere should force form
-fluency — terrain that demands the buggy, encounters that demand the bot, escapes that
-demand the ship. Mastery of *when to shift* is the game's skill expression. Weapons,
-encounter zones, and [[Procedural Morphs]] (chassis families) all hang off this pillar:
-procedural planets and procedural morphs are the same idea on two axes.
+The form triad is the verb set: **rover** for ground traversal, **chassis** for
+combat and interaction, **starship** for ascent and transit. (Naming updated
+2026-06-15 — formerly buggy / bot / ship.) Design pressure everywhere should force
+form fluency — terrain that demands the rover, encounters that demand the chassis,
+escapes that demand the starship. Mastery of *when to shift* is the game's skill
+expression. Weapons, encounter zones, and [[Procedural Morphs]] (chassis families)
+all hang off this pillar: procedural planets and procedural morphs are the same
+idea on two axes. **What a morph IS as a game entity — classes (Bantam/Magnum/
+Amalgam), stats (Integrity/Speed/Storage), the find/claim loop, destruction, the
+pilot relationship — is now defined in [[Morph Design]]** (the procedural genome
+is cosmetic-only; the systems are what make morphs a game).
 
 ### 4. Atmosphere exit connects the morph to the player hub
 
@@ -87,19 +93,29 @@ formal system.
 ## Open — "more to follow" (Mac's slots)
 
 - The Untitled name (Morph + Dock).
-- Hub features, progression model, and what docking unlocks.
+- Hub features, progression model, and what docking unlocks. _(Partially filled
+  2026-06-15+: the morph-as-managed-asset loop — hangar storage, find/claim/rebuild,
+  permanent destruction, vessel morph call-in — is defined in [[Morph Design]], and
+  the vessel/modules + crew systems give the hub concrete substance. Full
+  progression model still open.)_
 - The fate of the superseded pillars: **crew/allies** and **a known galaxy, uncharted by
   your kind** — both may return in evolved form; neither is abandoned, neither is current.
+  _(Update: **crew/allies has RETURNED as current** — [[Starfarers]] (mortal roster,
+  permadeath, solo-start + recruit) + the morph↔pilot relationship in [[Morph Design]]
+  make crew a core system again, as the redesign anticipated.)_
 - Crashdown's formal relationship to the surface-run segment.
 - Pillar details Mac has not yet stated. Do not invent.
 
 ## Precedence + reconciliation flags
 
 This document supersedes conflicting design statements elsewhere in the bible. Flagged for
-follow-up reconciliation (not yet edited): [[Starfarers]] carries free-flight-era language;
-[[Universe Objects]] and the Dashboard pitch predate the four pillars (Dashboard pitch
-updated 2026-06-11 alongside this redesign). [[System Schematic Arc]] and
-[[Space Map Arc]] are already compatible with Pillar 2.
+follow-up reconciliation: [[Starfarers]] carries free-flight-era language (its
+appearance/persistence gap was RESOLVED 2026-06-16 — voxel figure + [[Crew Portraits]]
+pool); [[Universe Objects]] and the Dashboard pitch predate the four pillars (Dashboard
+pitch updated 2026-06-11 alongside this redesign). [[System Schematic Arc]] and
+[[Space Map Arc]] are already compatible with Pillar 2. **[[Morph Design]] (2026-06-15) is
+now the canonical definition of morphs as game entities** — Pillar 3 detail lives there;
+the naming (rover/chassis/starship) is updated here to match.
 
 ---
 

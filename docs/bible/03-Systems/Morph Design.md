@@ -354,13 +354,16 @@ list below — each its own conversation, none blocking — plus the eventual co
 - **Vessel morph call-in details** — how it's called, cost, cooldown (Q7).
 - **Starfarer stat model** — the real (non-stubbed) specialization stats (Q4).
 
-### Doc reconciliation flags (for a later bible pass)
-- **[[Starfarers]]** — appearance section superseded by the voxel figure (Q8);
-  the `appearanceFor` persistence gap is moot.
-- **[[Game Vision]]** — naming (Starship/Chassis/Rover) + the crew/hub "open slots"
-  this design fills; update on a Vision reconciliation pass.
-- **Naming rename in CODE** — ship→starship, bot/walker→chassis, buggy→rover —
-  tracked for the integration arc, a careful separate task.
+### Doc reconciliation flags
+- ✅ **[[Starfarers]]** (done 2026-06-16) — appearance/persistence gap RESOLVED:
+  superseded by the voxel figure (in-world) + [[Crew Portraits]] pool (UI); the
+  `appearanceFor` persistence concern is moot (nothing per-character to persist).
+- ✅ **[[Game Vision]]** (done 2026-06-16) — naming updated to rover/chassis/
+  starship; the crew/allies "open slot" marked RETURNED; the hub/progression slot
+  marked partially filled by the morph-asset loop; Morph Design noted as canonical
+  for Pillar 3.
+- ⏳ **Naming rename in CODE** — ship→starship, bot/walker→chassis, buggy→rover —
+  still tracked for the integration arc, a careful separate task (NOT a doc edit).
 
 ---
 
