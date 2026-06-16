@@ -245,9 +245,14 @@ The destruction sequence (morph Integrity → critical):
      the stranded Starfarer mid-run.
 
 **Two NEW capabilities this introduces (noted, light-design later):**
-- **Vessel morph call-in** — the hangar's stored morphs can be deployed to the
-  surface mid-run, not just swapped between runs. Gives stored morphs immediate
-  in-run purpose. (How it's called / cost / cooldown — TBD.)
+- **Vessel morph call-in (RESOLVED 2026-06-16) = a consumable BEACON.** The
+  inbound mirror of the Q6 extraction device: deploy a beacon to summon a chosen
+  STORED morph from the hangar to your position mid-run. **Finite + carry-gated** —
+  no cost, no cooldown; how many beacons you packed is the only limit. With none,
+  you're down to finding a field morph or dying (permadeath stakes). **Not
+  instant** — the morph drops from orbit over a few seconds, so you stay exposed on
+  foot while it arrives, keeping the one-hit risk window real. Beacon (call down) +
+  extraction device (send up) are the symmetric consumable pair of morph logistics.
 - **Storage-spill pickup** — destroyed-morph cargo becomes a field pickup.
 
 **✅ RESOLVED (2026-06-16):** **exposure tolerance is a Starfarer stat —
@@ -361,7 +366,6 @@ list below — each its own conversation, none blocking — plus the eventual co
 (the integration arc + the naming rename) once Mac wants to build.
 
 ### Parked topics (their own conversations, not lost)
-- **Vessel morph call-in details** — how it's called, cost, cooldown (Q7).
 - **Starfarer stat model** — the real (non-stubbed) specialization stats (Q4).
 
 ### Doc reconciliation flags
