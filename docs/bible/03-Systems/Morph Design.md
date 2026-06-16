@@ -103,14 +103,18 @@ framing require reshaping how `morphbody.js` rolls bodies? Must read the genome'
 body-roll ranges before claiming the class-envelope is cheap. Tracked for the
 integration arc.
 
-### Stats (Q3 — SETTLED)
-A morph has **two stats** — deliberately lean:
+### Stats (Q3 — SETTLED, revised at Q6)
+A morph has **three stats** — still lean:
 - **Integrity** — the machine's durability / HP. Magnum high, Bantam low.
 - **Speed / Mobility** — movement (rover + chassis now; starship flight later).
   Bantam high, Magnum low.
+- **Storage** — inventory capacity the morph carries. (Added at Q6: morphs carry
+  inventory, and extracting a *loaded* morph is how a haul comes home — so storage
+  is a real stat with risk/reward weight. How class weights it is open; a natural
+  fit is Magnum high / Bantam low, but TBD.)
 
 **Power is NOT a morph stat — it lives on WEAPONS.** The morph is the chassis
-(toughness + speed); the weapon is the damage. This cleanly separates the machine
+(toughness + speed + carry); the weapon is the damage. This cleanly separates the machine
 you maintain from the armament you equip: a Bantam and a Magnum can carry the same
 weapon but play completely differently (Bantam darts in/out, Magnum stands and
 trades). Weapons become their own equipment axis (defined later, with
@@ -180,6 +184,38 @@ for planetoid bodies** (the body you land on carries a danger rating driving
 what/how-many you face). Not designed here. (Likely connects to [[Surface
 Survival]]'s per-body hostility + [[Universe Objects]] orbital bands.)
 
+### Found + claimed morphs — the field loop (Q6 — core SETTLED, deeper ideas parked)
+Morphs (Starship / Chassis / Rover) exist as **physical props in the field** —
+buried or parked on a body's surface. Finding one is a read-on-approach gamble:
+
+- **Functional morph found → SWAP IN.** You exit your current morph as the
+  **Starfarer ON FOOT** — and on foot you are **extremely fragile (one hit in the
+  field, real risk)** — then enter the found morph and pilot it. The on-foot
+  window is the tension: you're never more exposed than between morphs. *(This
+  gives the Starfarer-on-foot state a concrete PURPOSE — a high-risk swap window,
+  not a general traversal mode — and ties straight into the permadeath stakes.)*
+- **Husk / other variant found → LOOT POPUP** with valuables (resources/items)
+  instead of a pilotable machine.
+
+**Ownership = EXTRACTION (settled).** Claiming a morph in the field is NOT
+ownership. **A found morph is yours only if you EXTRACT with it.** Surviving the
+trip out with it is the acquisition — which is what connects field-swap to the
+hangar (extract with it → it's yours → stored in the hangar, capacity-limited).
+So field-swap and hangar storage are ONE pipeline: swap in the field → extract →
+own → store.
+
+**Morphs carry inventory (the Storage stat, see Q3).** You can exit a morph with a
+full inventory; extracting a *loaded* morph is how a haul comes home — so the
+choice of which morph to extract carries both the machine AND its cargo.
+
+**⏸ PARKED (Mac: "talk about this later" — promising, not decided):**
+- **Fate of your OLD morph when you swap.** Open ideas: a **morph-autonomy
+  augment** (the abandoned morph acts on its own / follows), or a **safe-extraction
+  mechanic** to recover it — possibly a **defend-based extraction**. Its own design.
+- **Extraction-defend mode** — a defend-the-point sub-mode, possibly
+  **chance-triggered** when extracting a loaded morph (extra risk for the haul).
+  Its own design conversation.
+
 ---
 
 ## Open questions (the queue)
@@ -201,22 +237,25 @@ Survival]]'s per-body hostility + [[Universe Objects]] orbital bands.)
 
 5. ✅ Enemy Starfarers + morphs (same 3 classes; 4 color-coded factions; player
    not a faction; Amalgam = elite) — settled. Difficulty/danger-levels PARKED.
-6. **Found + rebuilt morphs** — the field loop: what's scavenged, what's the
-   rebuild cost, how does the hangar (stored-morph cap, a [[Vessel Management]]
-   module) gate it? (Connects morph → vessel modules + [[Surface Loop]] scavenge.)
-   **← NEXT**
+6. ✅ Found + claimed morphs (field props; functional → on-foot swap at one-hit
+   risk; husk → loot; ownership = extract with it; morphs carry inventory via the
+   Storage stat) — core settled; deeper ideas parked.
 7. **Permanent destruction** — what's lost when a morph is destroyed (whole
-   machine? salvageable parts?), how does the stored set buffer it?
+   machine? salvageable parts?), how does the stored set buffer it? **← NEXT**
 8. **Starfarer appearance on the morph** — [[Starfarers]] flags this TBD. Cosmetic;
    lower priority.
 
 ### Parked topics (their own conversations, not lost)
 - **Danger levels for planetoid bodies** — encounter difficulty scaling per body
-  (from Q5). Connects to [[Surface Survival]] hostility + orbital bands.
-- **Weapons** — power lives on weapons (from Q3); the weapon/equipment system is
-  its own design (damage, types, how they attach to morphs).
+  (Q5). Connects to [[Surface Survival]] hostility + orbital bands.
+- **Fate of the OLD morph on field-swap** — morph-autonomy augment, or a
+  safe/defend-based extraction to recover it (Q6).
+- **Extraction-defend mode** — a defend sub-mode, maybe chance-triggered when
+  extracting a loaded morph (Q6).
+- **Weapons** — power lives on weapons (Q3); the weapon/equipment system is its
+  own design (damage, types, attachment to morphs).
 - **Starfarer stat model** — the real (non-stubbed) specialization stats + how
-  weighting works (from Q4). Separate later conversation.
+  weighting works (Q4). Separate later conversation.
 
 ---
 
