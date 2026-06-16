@@ -1,0 +1,77 @@
+# Weapons (Stargrim)
+
+**Status:** LOCKED (2026-06-16). The weapon system — what a weapon IS, how it
+scales, and where its variety comes from. Combat FEEL is owned by [[Ground Combat]]
+(the as-built Smash/Grow strings in `combatCore.js`); this doc owns the
+weapon-as-asset layer on top. Supersedes the weapon framing in [[Inventory]] (the
+on-foot Starfarer-gear / 5-slot model predates the morph-combat pivot — see that
+doc's reconciliation note).
+
+## The frame
+
+Combat is fought in **chassis** form (the morph; see [[Morph Design]]). The chassis
+is the machine — toughness + speed + carry; **the weapon is the damage.** Power
+lives on the weapon, never on the morph: a Bantam and a Magnum can run the same
+weapon and play completely differently. Weapons and morphs are **parallel loot
+axes** — both drop in the field, both gated by a planet's danger-derived loot tier
+([[Morph Design]] difficulty lock), and together they form the player counterweight
+the planet's difficulty is measured against.
+
+## Two layers
+
+### Type — authored, fixed
+
+A hand-designed roster of weapon types. Each type owns a fixed **3-key attack
+string** plus a **charge ability**, in the live Smash/Grow grammar ([[Ground
+Combat]] / `combatCore.js` is the foundation). The attack pattern IS the type's
+identity and is **never rolled**.
+
+**Set in stone today (2):**
+
+- **Greatsword** — melee.
+- **Heavy Bolt** — ranged (slug string → mortar finisher).
+
+New types are added by hand, one at a time. Small roster by design.
+
+### Instance — rolled on drop
+
+On top of its type, each dropped weapon rolls:
+
+- **Rarity — the single power dial.** Rarity maps directly to the planet's
+  danger-derived loot tier: a world's danger gates the rarity band that can drop.
+  Rarity IS the power, applied as a **flat per-tier value**. There is **no rolled
+  stat range** — one clean power axis.
+- **Modifier(s) — from the type's authored pool.** A modifier changes how part of
+  the kit FUNCTIONS, not just a number — e.g. the Heavy Bolt's mortar rolling
+  **cluster / incendiary / concussion**. Each modifier is a hand-built behavior in
+  a **bounded per-type pool**; **rarity gates how many / which** a drop carries. The
+  modifier pool is where the design work lives and what makes two drops of the same
+  type feel different.
+
+## Explicitly NOT in v1
+
+- **No procedural weapon design.** Appearance is per-type authored, not generated.
+  The roster is small enough that bespoke art per type is the right call.
+- **No rolled stat ranges.** Rarity is the only power axis; modifiers carry all the
+  variety. **Reversible:** if drops ever feel thin, a rolled-stat layer drops in
+  later as an additive layer — never a teardown.
+
+## Acquisition
+
+Weapons drop in the field loop (scavenge → extract; see [[Surface Loop]]), rarity
+gated by planet danger. Exact drop sourcing (enemy husks vs world caches) ties into
+the morph field loop ([[Morph Design]] Q6) and is detailed there.
+
+## Stats — TBD
+
+The concrete per-tier power value and any secondary fields are not yet set. What's
+LOCKED is the SHAPE: rarity = flat per-tier power, modifiers = bounded authored
+pools per type, no rolled ranges in v1.
+
+---
+
+## The dials (when built)
+
+Per-type: the 3-key string + charge timing ([[Ground Combat]] owns these), the
+modifier pool (authored behaviors), the rarity → power curve, and the rarity →
+modifier-count/selection gating.

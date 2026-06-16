@@ -117,8 +117,8 @@ A morph has **three stats** — still lean:
 (toughness + speed + carry); the weapon is the damage. This cleanly separates the machine
 you maintain from the armament you equip: a Bantam and a Magnum can carry the same
 weapon but play completely differently (Bantam darts in/out, Magnum stands and
-trades). Weapons become their own equipment axis (defined later, with
-combat/equipment) without bloating morph stats.
+trades). Weapons become their own equipment axis (now defined in [[Weapons]]:
+authored types + rarity + modifiers) without bloating morph stats.
 
 **Class is the single dial across both stats:** Bantam = fast/fragile, Magnum =
 slow/tough, Amalgam = balanced (good at both). **Archetype does NOT touch stats**
@@ -352,7 +352,6 @@ list below — each its own conversation, none blocking — plus the eventual co
 - **Vessel morph call-in details** — how it's called, cost, cooldown (Q7).
 - **Starfarer degradation + "suit" equipment** — on-foot/in-morph exposure, suit
   as protection, ties into [[Surface Survival]] (Q7).
-- **Weapons** — power lives on weapons (Q3); its own equipment system.
 - **Starfarer stat model** — the real (non-stubbed) specialization stats (Q4).
 
 ### Doc reconciliation flags (for a later bible pass)

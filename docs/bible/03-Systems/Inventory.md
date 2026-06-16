@@ -14,6 +14,15 @@ Prototype]] (ground weapons), [[Ships]] (ship-shared cargo).
 
 ---
 
+> **Reconciliation (2026-06-16):** the **weapon** model here is SUPERSEDED by
+> [[Weapons]]. Weapons are the **morph/chassis armament** (combat is fought in
+> chassis form, [[Morph Design]]), not Starfarer on-foot gear — so the
+> Primary/Sidearm/Melee weapon slots and the weapon item schema
+> (`damage/fireRate/ammoType/magSize/slotClass`) below are stale; rarity + authored
+> modifiers replace them. The broader carry split (ship hold safe / carry at risk,
+> the 5-slot Suit/Backpack model) also predates the morph-combat pivot and is
+> UNRECONCILED — treat it as open, not canon, until it gets its own pass.
+
 ## The two-tier model (CANON)
 
 Inventory mirrors an extraction game's stash/raid split, mapped onto the
