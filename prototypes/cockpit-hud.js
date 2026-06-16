@@ -117,43 +117,6 @@ function strokePoly(ctx, pts, color, w, maxR) {
   ctx.stroke();
 }
 
-function corners(ctx, x, y, w, h, len, color, lw) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = lw;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const L = Math.min(len, w * 0.4, h * 0.45);
-  const r = Math.min(L * 0.7, 6);
-  // top-left
-  ctx.beginPath();
-  ctx.moveTo(x, y + L);
-  ctx.lineTo(x, y + r);
-  ctx.arcTo(x, y, x + r, y, r);
-  ctx.lineTo(x + L, y);
-  ctx.stroke();
-  // top-right
-  ctx.beginPath();
-  ctx.moveTo(x + w - L, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.arcTo(x + w, y, x + w, y + r, r);
-  ctx.lineTo(x + w, y + L);
-  ctx.stroke();
-  // bottom-left
-  ctx.beginPath();
-  ctx.moveTo(x, y + h - L);
-  ctx.lineTo(x, y + h - r);
-  ctx.arcTo(x, y + h, x + r, y + h, r);
-  ctx.lineTo(x + L, y + h);
-  ctx.stroke();
-  // bottom-right
-  ctx.beginPath();
-  ctx.moveTo(x + w - L, y + h);
-  ctx.lineTo(x + w - r, y + h);
-  ctx.arcTo(x + w, y + h, x + w, y + h - r, r);
-  ctx.lineTo(x + w, y + h - L);
-  ctx.stroke();
-}
-
 // Warm material panel.
 function fillPanel(ctx, top, W, H, P, maxR) {
   topPath(ctx, top, maxR);
@@ -316,7 +279,7 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
   const bw = x1 - x0 - 6;
   const bhh = bot - by;
   const midY = by + bhh / 2;
-  const rad = 4;
+  const rad = Math.max(6, Math.round(bhh * 0.32));
 
   // Outer halo (pulsing).
   if (glow > 0) {
@@ -328,60 +291,26 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
     ctx.fillRect(bx - bw * 0.5, by - padTop * 1.4, bw * 2, bhh + padTop * 2.4);
   }
 
-  // Dimensional bay fill + inner core glow (clipped to the bay).
+  // Solid lit "key" — a filled amber tab. No border, brackets, or bolt dots.
+  rr(ctx, bx, by, bw, bhh, rad);
+  const fg = ctx.createLinearGradient(0, by, 0, by + bhh);
+  fg.addColorStop(0, P.accentBright);
+  fg.addColorStop(1, P.accent);
+  ctx.fillStyle = fg;
+  ctx.fill();
+  // top sheen highlight, clipped to the key
   ctx.save();
   rr(ctx, bx, by, bw, bhh, rad);
   ctx.clip();
-  const bg = ctx.createLinearGradient(0, by, 0, by + bhh);
-  bg.addColorStop(0, 'rgba(247,179,77,0.05)');
-  bg.addColorStop(1, 'rgba(247,179,77,0.17)');
-  ctx.fillStyle = bg;
-  ctx.fillRect(bx, by, bw, bhh);
-  if (glow > 0) {
-    const cg = ctx.createRadialGradient(cxm, midY, 1, cxm, midY, bw * 0.45);
-    cg.addColorStop(0, 'rgba(255,213,132,' + (0.32 * glow * gp).toFixed(3) + ')');
-    cg.addColorStop(1, 'rgba(255,213,132,0)');
-    ctx.fillStyle = cg;
-    ctx.fillRect(bx, by, bw, bhh);
-  }
+  const sh = ctx.createLinearGradient(0, by, 0, by + bhh * 0.55);
+  sh.addColorStop(0, 'rgba(255,243,216,0.5)');
+  sh.addColorStop(1, 'rgba(255,243,216,0)');
+  ctx.fillStyle = sh;
+  ctx.fillRect(bx, by, bw, bhh * 0.55);
   ctx.restore();
 
-  // Inner frame + top sheen.
-  ctx.strokeStyle = 'rgba(176,120,54,0.5)';
-  ctx.lineWidth = 1;
-  rr(ctx, bx + 0.5, by + 0.5, bw - 1, bhh - 1, rad);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,224,170,0.45)';
-  ctx.beginPath();
-  ctx.moveTo(bx + rad + 2, by + 2.5);
-  ctx.lineTo(bx + bw - rad - 2, by + 2.5);
-  ctx.stroke();
-
-  // Corner brackets + bolt dots.
-  corners(
-    ctx,
-    bx,
-    by,
-    bw,
-    bhh,
-    Math.max(4, cfg.barH * 0.2),
-    P.accentBright,
-    Math.max(1, cfg.accentW),
-  );
-  ctx.fillStyle = P.accentBright;
-  const dotR = Math.max(1, cfg.accentW * 0.9);
-  [
-    [bx, by],
-    [bx + bw, by],
-    [bx, by + bhh],
-    [bx + bw, by + bhh],
-  ].forEach((c) => {
-    ctx.beginPath();
-    ctx.arc(c[0], c[1], dotR, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // Icon + label.
+  // Icon + label — knocked out dark on the lit key.
+  const ink = '#1d1408';
   const iconW = 5 * cfg.labelScale;
   const gap = 4 * cfg.labelScale;
   const m = measureText(center.label, { scale: cfg.labelScale, tracking: 1 });
@@ -390,10 +319,10 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
   const cap = GLYPH_H * cfg.labelScale;
   const iy = Math.round(midY - cap / 2);
   const bar = Math.max(1, Math.round(cfg.labelScale * 0.9));
-  drawCenterIcon(ctx, center.icon, gx, iy, iconW, cap, P.labelActive, bar);
+  drawCenterIcon(ctx, center.icon, gx, iy, iconW, cap, ink, bar);
   drawText(ctx, center.label, gx + iconW + gap, iy, {
     scale: cfg.labelScale,
-    color: P.labelActive,
+    color: ink,
     align: 'left',
     baseline: 'top',
     tracking: 1,
