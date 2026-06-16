@@ -25,7 +25,6 @@ best read from the code, not certain — correct as needed.
 | `prototypes/vessel-editor.html` | `vessel/vessel.js` — the mothership, rendered in VesselScene (`renderVesselInto`/`applyPaint`). |
 | `editors/ship-editor.html`, `editors/ship-tuner.html`, `prototypes/ship-side-tuner.html` | `sprite/ship/` — the ship spec (held in `game/gameState.js`). |
 | `editors/class-editor.html` | `space/celestial/*` + `space/map/*Render.js` — celestial bodies, live in the flight / map / schematic views. |
-| `editors/starfarer-editor.html` | `starfarer/*` — the starfarer core + roster. |
 | `prototypes/body-font.html`, `prototypes/pixel-font-specimen.html` | `ui/pixelText.js` — the live in-canvas UI font (Body / Techno). |
 
 ## Runtime launchers — boot the actual game
@@ -58,3 +57,4 @@ System exists as a prototype but is not in the live runtime yet.
 | `prototypes/arena.html` | Early standalone combat; superseded by `space/combatCore.js` + the surface-view combat. |
 | `prototypes/space-flight-prototype.html` | The forward-perspective flight view ("the vision"); retired in favour of the top-down VesselScene. Its celestial / ship sub-systems are integrated; the view approach is dead. |
 | `prototypes/crew-rig-prototype.html`, `prototypes/movement-prototype.html`, `prototypes/weapon-stance-prototype.html`, `prototypes/walk-cycle-studio.html`, `prototypes/rogue-hood-prototype.html`, `prototypes/scrap-armor-prototype.html`, `prototypes/suit-spacesuit-prototype.html` | The crew rig — a procedural humanoid figure, its locomotion / stance / walk explorations, and its outfit prototypes (rogue hood / scrap armor / spacesuit; the outfit ones are unregistered in `vite.config.js`). Deprecated, together with `src/crew-rig.mjs` + `src/starfarer/outfits.js`. The canonical starfarer look is the in-world voxel figure + the crew-portrait pool. (`src/starfarer/appearance.js` is NOT deprecated — it is still wired into the live StargazeScene and is independent of crew-rig/outfits.) |
+| `editors/starfarer-editor.html` | Edits the procedural starfarer figure / outfits (crew-rig + `outfits.js`) — the deprecated procedural approach. Canonical starfarer look is the in-world voxel figure + the crew-portrait pool. |
