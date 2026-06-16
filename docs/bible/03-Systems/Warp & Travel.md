@@ -1,0 +1,120 @@
+# Warp & Travel (Stargrim)
+
+**Status:** DESIGN — the **model is LOCKED**; the economy numbers, the galaxy
+link-graph, and the galaxy→universe gate are **OPEN / unbuilt**. The solar→galaxy
+warp and the universe's galaxy web are already **IN-RUNTIME**. Started 2026-06-16.
+
+How the player crosses space. **There is no fuel** in Stargrim (Mac's call) —
+**warping** is the cost model, and **Warp Cores** are the currency. Cores are the
+**first new item** in the game and the facilitation of travel.
+
+> Labels: **AS-BUILT / IN-RUNTIME** = shipped in code. **LOCKED** = settled with
+> Mac. **PROPOSED** = drafted, change freely. **OPEN** = unresolved, do not invent
+> past it.
+
+---
+
+## Two axes of movement (LOCKED)
+
+Travel is two different kinds of move:
+
+**Vertical — zoom out a tier. Free, position-gated.** Return to the centre of your
+current structure to ascend:
+
+- **Solar → galaxy:** orbit a star. **IN-RUNTIME** (the vessel view's WARP leaves
+  the system to the map).
+- **Galaxy → universe:** sit at the **galactic core**. **OPEN** (gate not built).
+
+No item, no cost — purely where you are.
+
+**Lateral — jump to a sibling. Costs Warp Cores, linked neighbours only.**
+
+- **Solar → solar** (within a galaxy): a core, to a **linked** system.
+- **Galaxy → galaxy** (within the universe): a core, to a **linked** galaxy.
+- **Cost scales with hops** — a route across several links costs more cores than a
+  single jump.
+
+The **link graph IS the route network**: you can only warp to a neighbour you are
+linked to, and can **see** (fog of war, below).
+
+---
+
+## The route network — links + fog of war
+
+- **Universe (galaxy↔galaxy): AS-BUILT.** `universeRender.js` draws a faint web —
+  every galaxy links to its nearest neighbour (guaranteeing no orphan) plus a 2nd
+  when one is close (`BG_LINKS`).
+- **Galaxy (system↔system): OPEN, to build.** The galaxy map draws **no** system
+  links yet. It should **mirror the universe**: a deterministic system link-graph +
+  the connecting lines. This is the concrete build the warp model needs.
+- **Fog of war (LOCKED):** the network is **fogged** — you do not see the whole web.
+  **Piloting** lifts it (below). You can only warp along links you can see, so sight
+  gates where you can go.
+
+---
+
+## Warp Cores — the first new item
+
+- **Sources — a mix (LOCKED):**
+  - **Found / looted** — rare; the exciting drops (the precious part).
+  - **Crafted** and **Bought** — both **dependable fallbacks**: when finds dry up you
+    can always work toward one, so a player is **never hard-stranded**.
+- **Feel (LOCKED):** precious to **spend**, never impossible to **get**. The find
+  rate is not the wall.
+- **Spend:** cores per lateral jump — the **REACTOR** powers the warp and the
+  REACTOR's **Engineering** sets the cost ([[Vessel Management]]); more hops, more
+  cores (above).
+
+**OPEN economy knobs** (settle when we build it): base cost per hop, found drop rate,
+the crafting recipe, the vendor price, the carry limit. Only the economy's **shape**
+(mixed sources, precious-but-not-blocking) is locked — the numbers are all OPEN.
+
+---
+
+## Stat ties (per [[Vessel Management]]; into the parked stat model)
+
+Warp wires into two of the four Starfarer **aptitudes** (assigned per-seat stats —
+[[Starfarers]]). The module specifics are locked in [[Vessel Management]] (COMMAND +
+REACTOR, 2026-06-16); the full stat model is still parked (Q4, [[Morph Design]]).
+
+- **Piloting → sight (COMMAND seat).** Higher Piloting extends how far the
+  **branching warp pathways** on the map are visible — more lookahead into the route
+  tree. This **is** the fog-of-war reveal. Piloting **no longer sets ship speed**
+  (that COMMAND role was retired 2026-06-16; travel is warp, not a speed/time cross).
+- **Engineering → cost (REACTOR seat).** Warp between systems is **powered by the
+  REACTOR** module; each jump consumes Warp Cores, and the REACTOR Starfarer's
+  **Engineering** sets the cost — higher Engineering → cheaper warp (fewer cores).
+
+Clean split: **Piloting (COMMAND) = how much of the route web you can read;
+Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs the
+*cost* of getting there.
+
+**OPEN / reconcile when the stat model lands:**
+
+- Routes belong to **Piloting** now; whether **Wayfaring** keeps a body scan /
+  detection role (its PROPOSED nav/scan in [[Starfarers]]) or is absorbed is OPEN.
+- The [[Starfarers]] aptitude table still lists Piloting as "speed / fuel-range
+  efficiency" — both obsolete now (no fuel; speed retired). That table needs a pass.
+
+---
+
+## Integration status
+
+| Piece                                            | State                                       |
+| ------------------------------------------------ | ------------------------------------------- |
+| Solar → galaxy warp (orbit star → WARP → map)    | **IN-RUNTIME** (`vesselScene.js`)           |
+| Universe galaxy↔galaxy link web                  | **IN-RUNTIME** (`universeRender.js` `BG_LINKS`) |
+| Galaxy system↔system link-graph + lines          | **OPEN — to build** (mirror the universe)   |
+| Galaxy → universe gate (galactic core)           | **OPEN**                                    |
+| Warp Cores (item, sources, cost, carry)          | **OPEN — design locked, unbuilt**           |
+| Fog of war + Piloting reveal                     | **OPEN**                                    |
+| Engineering cost factor                          | **OPEN**                                    |
+
+---
+
+## Why travel at all
+
+**OPEN.** The reason to cross space is still the unknown — exploration is the
+placeholder pull while the game systems develop. The warp _mechanics_ (cost, cores,
+stats) can be built without the _motivation_ locked; the "why" lands as the loop
+fills in.

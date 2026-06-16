@@ -156,8 +156,10 @@ UI-interface refresh pass before moving to the next.
 - **Function — WARP:** the REACTOR powers **warp** between systems. Each warp
   **consumes Warp Cores**, and the REACTOR Starfarer's **Engineering** sets that
   cost — higher Engineering → cheaper warp (fewer cores per jump).
-- **Warp Cores:** a consumable resource (the warp "fuel"). Where they come from
-  (mined / bought / crafted) is **OPEN**.
+- **Warp Cores:** a consumable resource. Sources are a **mix** — rare **found**
+  drops plus dependable **crafting** and **buying** (precious to spend, never
+  impossible to get); the full economy + the whole travel model live in
+  [[Warp & Travel]].
 - **Split from COMMAND:** Piloting (COMMAND) governs how far out the **branching
   warp pathways** are visible — where you *can* go; REACTOR (Engineering + Warp
   Cores) is the *cost* of actually warping there. Piloting no longer touches ship
