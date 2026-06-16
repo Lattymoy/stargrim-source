@@ -433,11 +433,6 @@ function drawBuildPalette(ctx, L, opts, bandY, bandH) {
     ctx.strokeStyle = amberB(0.6 * tier + 0.2);
     ctx.lineWidth = 1;
     ctx.strokeRect(ix + 0.5, top + 0.5, chipW - 1, chipH - 1);
-    drawText(ctx, '' + def.base, ix + chipW / 2, top + chipH / 2 - GLYPH_H / 2, {
-      scale: 1,
-      align: 'center',
-      color: amberB(0.5 * tier + 0.4),
-    });
     drawText(ctx, def.name, ix + chipW / 2, top + chipH + 2, {
       scale: 1,
       align: 'center',

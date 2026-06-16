@@ -425,8 +425,8 @@
               const def = MODULES[MODULE_KEYS[palettePending.chip]];
               buildDrag = {
                 type: MODULE_KEYS[palettePending.chip],
-                w: def.base,
-                h: def.base,
+                w: def.w || def.base,
+                h: def.h || def.base,
                 fromIdx: -1,
               };
             }

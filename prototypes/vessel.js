@@ -14,10 +14,11 @@ export const GRID_COLS = 14; // buildable grid, room to grow
 export const GRID_ROWS = 8;
 
 // module catalog: type -> { name, base size, color, work pose, lane }. `base` is
-// the default footprint (square); a placed module carries its own w/h, so a type
-// can be installed/upgraded at 1x1..4x4.
+// the default SQUARE footprint; a module may instead declare a fixed non-square
+// footprint via explicit `w`/`h` (e.g. COMMAND 3×4, locked). A placed module
+// carries its own w/h, so square types can still be installed at 1x1..4x4.
 export const MODULES = {
-  command: { name: 'COMMAND', base: 2, color: '#e6a83c', pose: 'tinker', lane: 'systems' },
+  command: { name: 'COMMAND', base: 2, w: 3, h: 4, color: '#e6a83c', pose: 'tinker', lane: 'systems' },
   engine: { name: 'ENGINE', base: 2, color: '#ff7a3a', pose: 'fixing', lane: 'systems' },
   reactor: { name: 'REACTOR', base: 2, color: '#5fcf8a', pose: 'fixing', lane: 'systems' },
   quarters: { name: 'QUARTERS', base: 2, color: '#6f9bdc', pose: 'sit', lane: 'support' },
