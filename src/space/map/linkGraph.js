@@ -119,3 +119,71 @@ export function buildLinkGraph(nodes, opts = {}) {
 
   return { edges, adj };
 }
+
+/**
+ * Relative Neighbourhood Graph edges over `nodes` (each {x,y}): an edge i–j exists
+ * iff no other node lies in the "lune" between them — i.e. nothing is closer to
+ * BOTH i and j than they are to each other. Connected, sparse, organic (avg degree
+ * ~2.5 → mostly tree with a few loops), and computable from each node's local
+ * neighbourhood — the route web for the endless universe field, where a global MST
+ * isn't possible. Deterministic (lune blockers found among each node's k nearest).
+ * @param {Array<{x:number,y:number}>} nodes
+ * @param {{ k?: number }} [opts]  k = candidate neighbours considered per node (default 14)
+ * @returns {number[][]} edges as [i, j] index pairs (i < j)
+ */
+export function rngEdges(nodes, opts = {}) {
+  const n = nodes.length;
+  const edges = [];
+  if (n < 2) return edges;
+  const K = Math.min(opts.k != null ? opts.k : 14, n - 1);
+  const d2 = (i, j) => {
+    const dx = nodes[i].x - nodes[j].x;
+    const dy = nodes[i].y - nodes[j].y;
+    return dx * dx + dy * dy;
+  };
+  // each node's K nearest (index list, ascending distance) — lune blockers for any
+  // short RNG edge incident to a node live within its nearest neighbours.
+  const near = [];
+  for (let i = 0; i < n; i++) {
+    const arr = [];
+    for (let j = 0; j < n; j++) if (j !== i) arr.push([d2(i, j), j]);
+    arr.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    arr.length = K;
+    near.push(arr);
+  }
+  const seen = new Set();
+  for (let i = 0; i < n; i++) {
+    for (let t = 0; t < near[i].length; t++) {
+      const dij = near[i][t][0];
+      const j = near[i][t][1];
+      const a = i < j ? i : j;
+      const b = i < j ? j : i;
+      const key = a * n + b;
+      if (seen.has(key)) continue;
+      let blocked = false;
+      const ni = near[i];
+      for (let u = 0; u < ni.length && ni[u][0] < dij; u++) {
+        const c = ni[u][1];
+        if (c !== j && d2(j, c) < dij) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) {
+        const nj = near[j];
+        for (let u = 0; u < nj.length && nj[u][0] < dij; u++) {
+          const c = nj[u][1];
+          if (c !== i && d2(i, c) < dij) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      if (!blocked) {
+        seen.add(key);
+        edges.push([a, b]);
+      }
+    }
+  }
+  return edges;
+}

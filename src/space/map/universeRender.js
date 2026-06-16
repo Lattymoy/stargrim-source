@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { queryUniverse, CHUNK } from './universeGen.js';
+import { rngEdges } from './linkGraph.js';
 import { generateGalaxyLite } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 import { drawUniverseBackdrop } from './mapBackdrop.js';
@@ -74,6 +75,11 @@ function galaxySprite(galaxySeed, apx) {
 
 let _canvas = null;
 let _ctx = null;
+// RNG route-link cache: recompute only when the padded chunk range changes, not
+// every frame. Keyed on uSeed:density:chunk-bounds; padded order is deterministic
+// for a given range, so the edge index pairs stay valid frame-to-frame.
+/** @type {{ key: string, padded: any[], edges: number[][] }} */
+let _linkCache = { key: '', padded: [], edges: [] };
 function ensureCanvas() {
   if (!_canvas) {
     _canvas = document.createElement('canvas');
@@ -116,53 +122,50 @@ export function renderUniverse(spec) {
 
   const nodes = queryUniverse(uSeed, minX, minY, maxX, maxY, T.DENSITY != null ? T.DENSITY : 1);
 
-  // ── Galaxy links: faint lines connecting every galaxy to its nearest
-  // neighbours so the whole field reads as a connected web. Each galaxy always
-  // links to its single nearest neighbour (guarantees no orphan), plus a 2nd if
-  // reasonably close. Brightness fades with distance. Query is padded so galaxies
-  // near the screen edge still see off-screen neighbours. ──
+  // ── Galaxy links: the warp route web — a deterministic Relative Neighbourhood
+  // Graph over the galaxies (connected, sparse, no flicker), drawn as the same
+  // pixel hyperlane as the galaxy tier. The query is padded so visible galaxies
+  // see their off-screen neighbours; the RNG is cached per padded chunk-range. ──
   if (T.BG_LINKS !== 0) {
-    // pad the neighbour search beyond the visible nodes so edge galaxies link out
-    const padded = queryUniverse(
-      uSeed,
-      minX - CHUNK,
-      minY - CHUNK,
-      maxX + CHUNK,
-      maxY + CHUNK,
-      T.DENSITY != null ? T.DENSITY : 1,
-    );
-    const proj = (n) => [cxp + (n.x - panX) * pxPerUnit, half + (n.y - panY) * pxPerUnit];
-    cctx.lineCap = 'round';
-    const seen = new Set();
-    const linkFade = CHUNK * 2.2; // distance at which a link fades out
-    for (const a of nodes) {
-      const near = padded
-        .map((b) => ({ b, d: (b.x - a.x) ** 2 + (b.y - a.y) ** 2 }))
-        .filter((o) => o.d > 1e-9)
-        .sort((p, q) => p.d - q.d)
-        .slice(0, 2);
-      const [ax, ay] = proj(a);
-      for (let k = 0; k < near.length; k++) {
-        const { b, d } = near[k];
-        const dist = Math.sqrt(d);
-        // always draw the nearest (k===0); the 2nd only if not far
-        if (k > 0 && dist > linkFade) continue;
-        const key =
-          a.galaxySeed < b.galaxySeed
-            ? a.galaxySeed * 2654435761 + b.galaxySeed
-            : b.galaxySeed * 2654435761 + a.galaxySeed;
-        if (seen.has(key >>> 0)) continue;
-        seen.add(key >>> 0);
-        const [bx, by] = proj(b);
-        const fa = 0.18 * Math.max(0.3, 1 - dist / linkFade);
-        cctx.strokeStyle = `rgba(120,140,205,${fa.toFixed(3)})`;
-        cctx.lineWidth = 1;
-        cctx.beginPath();
-        cctx.moveTo(ax, ay);
-        cctx.lineTo(bx, by);
-        cctx.stroke();
+    const PAD = CHUNK * 2; // pad enough that a visible galaxy's RNG neighbours load
+    const density = T.DENSITY != null ? T.DENSITY : 1;
+    const ck = `${uSeed}:${density}:${Math.floor((minX - PAD) / CHUNK)}:${Math.floor(
+      (maxX + PAD) / CHUNK,
+    )}:${Math.floor((minY - PAD) / CHUNK)}:${Math.floor((maxY + PAD) / CHUNK)}`;
+    if (ck !== _linkCache.key) {
+      const padded = queryUniverse(uSeed, minX - PAD, minY - PAD, maxX + PAD, maxY + PAD, density);
+      _linkCache = { key: ck, padded, edges: rngEdges(padded) };
+    }
+    const padded = _linkCache.padded;
+    const edges = _linkCache.edges;
+    const PIP_GAP = 5;
+    cctx.globalCompositeOperation = 'lighter';
+    for (let e = 0; e < edges.length; e++) {
+      const a = padded[edges[e][0]];
+      const b = padded[edges[e][1]];
+      const ax = cxp + (a.x - panX) * pxPerUnit;
+      const ay = half + (a.y - panY) * pxPerUnit;
+      const bx = cxp + (b.x - panX) * pxPerUnit;
+      const by = half + (b.y - panY) * pxPerUnit;
+      if ((ax < 0 && bx < 0) || (ax > NW && bx > NW) || (ay < 0 && by < 0) || (ay > N && by > N))
+        continue;
+      cctx.strokeStyle = 'rgba(110,140,205,0.07)';
+      cctx.lineWidth = 1;
+      cctx.beginPath();
+      cctx.moveTo(ax, ay);
+      cctx.lineTo(bx, by);
+      cctx.stroke();
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len = Math.hypot(dx, dy);
+      const steps = Math.floor(len / PIP_GAP);
+      cctx.fillStyle = 'rgba(150,195,245,0.62)';
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        cctx.fillRect((ax + dx * t) | 0, (ay + dy * t) | 0, 1, 1);
       }
     }
+    cctx.globalCompositeOperation = 'source-over';
   }
 
   // Big galaxies last so they sit on top.
