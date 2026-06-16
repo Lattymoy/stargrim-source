@@ -2262,18 +2262,37 @@ export function buildWalker(C, pose, dims, topo) {
         : cv && cv.pos
           ? cv.pos[1]
           : 7.7;
-      const carry = [
-        cbx + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy + Math.sin(idT * 0.83) * 0.26 * swayK,
-        side * cby + Math.cos(idT * 0.61 + 0.9) * 0.18 * swayK,
-        cbz + breath * 0.5 - tuckA * 0.5 + Math.sin(idT * 0.47 + 2.1) * 0.1 * swayK,
-      ];
-      const cd0 =
+      // ── WALK STANCE: a second carry (pose.carryWalk) eased in by mov. At a
+      // standstill (mov 0, or carryWalk absent) it contributes nothing -- the
+      // rest carry is the LOCKED hold byte-for-byte; pushing the stick eases
+      // the hand + blade to the walk pose, easing off returns to the hold. The
+      // walk dial set mirrors rest (fwd / height / pitch / yaw).
+      let bx = cbx,
+        bz = cbz;
+      let cd0 =
         cv && cv.dir ? [cv.dir[0], side * cv.dir[1], cv.dir[2]] : [0.9221, side * 0.146, 0.3584];
+      const cw = pose.carryWalk;
+      if (cw && mov > 0.0001) {
+        const wfx = A ? 0.2 + ((cw.pos ? cw.pos[0] : 2.3) - 0.2) * cAL : cw.pos ? cw.pos[0] : 2.3;
+        const wfz = A
+          ? A.z(12.7) + ((cw.pos ? cw.pos[1] : 7.7) - 12.7) * cAL
+          : cw.pos
+            ? cw.pos[1]
+            : 7.7;
+        bx = L(cbx, wfx, mov);
+        bz = L(cbz, wfz, mov);
+        if (cw.dir) cd0 = LP(cd0, [cw.dir[0], side * cw.dir[1], cw.dir[2]], mov);
+      }
+      const carry = [
+        bx + sw * 0.25 + Math.sin(idT * 1.15) * 0.14 * rdy + Math.sin(idT * 0.83) * 0.26 * swayK,
+        side * cby + Math.cos(idT * 0.61 + 0.9) * 0.18 * swayK,
+        bz + breath * 0.5 - tuckA * 0.5 + Math.sin(idT * 0.47 + 2.1) * 0.1 * swayK,
+      ];
       // the dial direction is authored at the REST pose; the weld below
       // re-expresses it against the live forearm every frame
       const carryDir = NRM(cd0);
       carryWeld = {
-        rest: [cbx, side * cby, cbz], // MIRROR the live carry base (anatomy-true)
+        rest: [bx, side * cby, bz], // MIRROR the live carry base (anatomy-true)
         dir: carryDir,
       };
       if (ATK) {

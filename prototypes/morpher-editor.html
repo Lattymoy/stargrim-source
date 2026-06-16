@@ -380,6 +380,25 @@
             <input id="sHz" type="range" min="40" max="120" value="77" />
           </div>
         </div>
+        <div class="grp" id="grpCarryWalk">
+          <div class="grp-h">GREATSWORD WALK CARRY <small>eases in with speed</small></div>
+          <div class="sl">
+            <label><span>WALK PITCH (blade up/down)</span><b id="vWCp">21°</b></label>
+            <input id="sWCp" type="range" min="-80" max="85" value="21" />
+          </div>
+          <div class="sl">
+            <label><span>WALK YAW (fwd 0° / out 90° / back 180°)</span><b id="vWCy">9°</b></label>
+            <input id="sWCy" type="range" min="-180" max="180" value="9" />
+          </div>
+          <div class="sl">
+            <label><span>WALK HAND FWD/BACK</span><b id="vWHx">2.3</b></label>
+            <input id="sWHx" type="range" min="-30" max="60" value="23" />
+          </div>
+          <div class="sl">
+            <label><span>WALK HAND HEIGHT</span><b id="vWHz">7.7</b></label>
+            <input id="sWHz" type="range" min="40" max="120" value="77" />
+          </div>
+        </div>
       </div>
     </div>
     <script type="module">
@@ -878,6 +897,16 @@
       $('sCy').oninput = (e) => (st.carryYaw = +e.target.value);
       $('sHx').oninput = (e) => (st.handX = +e.target.value / 10);
       $('sHz').oninput = (e) => (st.handZ = +e.target.value / 10);
+      // WALK CARRY: a second hold eased in by speed; defaults == the rest lock
+      // so walk == hold until dialed apart.
+      st.walkPitch = 21;
+      st.walkYaw = 9;
+      st.walkHandX = 2.3;
+      st.walkHandZ = 7.7;
+      $('sWCp').oninput = (e) => (st.walkPitch = +e.target.value);
+      $('sWCy').oninput = (e) => (st.walkYaw = +e.target.value);
+      $('sWHx').oninput = (e) => (st.walkHandX = +e.target.value / 10);
+      $('sWHz').oninput = (e) => (st.walkHandZ = +e.target.value / 10);
       // ── PROC GENOME: one seed -> one machine across all three forms.
       // BASE restores the locked hand-built Morpher byte-for-byte (the
       // ALLIANCE palette, the locked flame stack, the locked plasma cyan,
@@ -980,6 +1009,14 @@
           fmt(st.handX, 1) +
           ', handZ: ' +
           fmt(st.handZ, 1) +
+          ', walkPitch: ' +
+          st.walkPitch +
+          ', walkYaw: ' +
+          st.walkYaw +
+          ', walkHandX: ' +
+          fmt(st.walkHandX, 1) +
+          ', walkHandZ: ' +
+          fmt(st.walkHandZ, 1) +
           ', speed: ' +
           st.speed +
           ' };\n';
@@ -1013,6 +1050,12 @@
           p.carry = {
             dir: [Math.cos(cp) * Math.cos(cy), Math.cos(cp) * Math.sin(cy), Math.sin(cp)],
             pos: [st.handX, st.handZ],
+          };
+          const wcp = (st.walkPitch * Math.PI) / 180,
+            wcy = (st.walkYaw * Math.PI) / 180;
+          p.carryWalk = {
+            dir: [Math.cos(wcp) * Math.cos(wcy), Math.cos(wcp) * Math.sin(wcy), Math.sin(wcp)],
+            pos: [st.walkHandX, st.walkHandZ],
           };
         }
         return p;
