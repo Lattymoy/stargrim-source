@@ -84,6 +84,19 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// Rounded TOP, flush square bottom — for a tab that seats on the bar's base.
+function roundTopRect(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h);
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+}
+
 function topPath(ctx, pts, maxR) {
   ctx.beginPath();
   ctx.moveTo(pts[0][0], pts[0][1]);
@@ -266,7 +279,7 @@ function drawCenterIcon(ctx, type, gx, iy, w, cap, color, bar) {
 function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
   const ms = cfg.menuScale != null ? cfg.menuScale : 1;
   const cxm = (x0 + x1) / 2;
-  const padTop = Math.max(5, Math.round(cfg.barH * 0.16));
+  const padTop = Math.max(4, Math.round(cfg.barH * 0.1));
   gp = gp || 1;
 
   ctx.save();
@@ -291,22 +304,29 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
     ctx.fillRect(bx - bw * 0.5, by - padTop * 1.4, bw * 2, bhh + padTop * 2.4);
   }
 
-  // Solid lit "key" — a filled amber tab. No border, brackets, or bolt dots.
-  rr(ctx, bx, by, bw, bhh, rad);
-  const fg = ctx.createLinearGradient(0, by, 0, by + bhh);
+  // Recessed, backlit console key — set into the bar with depth, no border.
+  roundTopRect(ctx, bx, by, bw, bhh, rad);
+  const fg = ctx.createRadialGradient(cxm, midY, 2, cxm, midY, bw * 0.62);
   fg.addColorStop(0, P.accentBright);
-  fg.addColorStop(1, P.accent);
+  fg.addColorStop(0.62, P.accent);
+  fg.addColorStop(1, '#c5862f'); // deeper toward the rim so it seats in the console
   ctx.fillStyle = fg;
   ctx.fill();
-  // top sheen highlight, clipped to the key
   ctx.save();
-  rr(ctx, bx, by, bw, bhh, rad);
+  roundTopRect(ctx, bx, by, bw, bhh, rad);
   ctx.clip();
-  const sh = ctx.createLinearGradient(0, by, 0, by + bhh * 0.55);
-  sh.addColorStop(0, 'rgba(255,243,216,0.5)');
-  sh.addColorStop(1, 'rgba(255,243,216,0)');
-  ctx.fillStyle = sh;
-  ctx.fillRect(bx, by, bw, bhh * 0.55);
+  // shadow cast down from the top lip of the recess
+  const insetTop = ctx.createLinearGradient(0, by, 0, by + bhh * 0.5);
+  insetTop.addColorStop(0, 'rgba(42,26,5,0.55)');
+  insetTop.addColorStop(1, 'rgba(42,26,5,0)');
+  ctx.fillStyle = insetTop;
+  ctx.fillRect(bx, by, bw, bhh * 0.5);
+  // light pooling along the bottom of the recess
+  const insetBot = ctx.createLinearGradient(0, by + bhh, 0, by + bhh * 0.62);
+  insetBot.addColorStop(0, 'rgba(255,238,205,0.4)');
+  insetBot.addColorStop(1, 'rgba(255,238,205,0)');
+  ctx.fillStyle = insetBot;
+  ctx.fillRect(bx, by + bhh * 0.62, bw, bhh * 0.38);
   ctx.restore();
 
   // Icon + label — knocked out dark on the lit key.
