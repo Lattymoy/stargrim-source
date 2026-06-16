@@ -52,7 +52,7 @@
     <script type="module">
       import { renderCockpitHud, DEFAULT_CFG } from './cockpit-hud.js';
       import { renderShipPanel } from './ship-panel.js';
-      import { moduleAt, MODULES } from './vessel.js';
+      import { moduleAt, MODULES, placeValid } from './vessel.js';
       import {
         initCrew,
         stepCrew,
@@ -144,6 +144,13 @@
       let carryPt = null; // pointer position in cell coords while carrying
       let carryLift = null; // {x,y,sway,strug,t} — held figure's lift/sway state
       let dropMod = -1; // module the carried crew will be sent to
+
+      // BUILD subtab state
+      let tab = 'CREW'; // 'CREW' | 'BUILD'
+      let buildDrag = null; // { type, w, h, fromIdx } — placing a new or moving a placed module
+      let buildGhost = null; // { col, row, w, h, valid } — live snap preview
+      let palettePending = null; // chip touch, scroll-vs-pick TBD
+      let paletteDrag = null; // { x, scroll0 } while scrolling the palette
 
       // amber crew portraits: drop baked PNGs into ./portrait-amber/ (see
       // test-harness/bake-amber-portrait.py) and they fill the strip in order;
@@ -250,6 +257,8 @@
         panelOpts.carryPt = carryPt;
         panelOpts.carryLift = carryLift;
         panelOpts.dropMod = dropMod;
+        panelOpts.tab = tab;
+        panelOpts.buildGhost = buildGhost;
         // the portraits ARE the NPCs — reflect each one's live placement state
         panelOpts.portraits = crew.map((k, i) => ({
           callsign: k.callsign,
@@ -307,6 +316,43 @@
         return sx >= slotX && sx <= slotX + s.iconW ? i : -1;
       }
 
+      // ── BUILD subtab hit-testing (panel-content space, matching ptrInStrip) ──
+      function ptrXY(e) {
+        const L = panelOpts.layout;
+        if (!L) return null;
+        const rect = cv.getBoundingClientRect();
+        const ty = L.panelTop - L.panelTopFull;
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top - ty };
+      }
+      function tabAt(e) {
+        const tabs = panelOpts.layout && panelOpts.layout.tabs;
+        const p = ptrXY(e);
+        if (!tabs || !p) return null;
+        for (const k of ['crew', 'build']) {
+          const r = tabs[k];
+          if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h)
+            return k === 'crew' ? 'CREW' : 'BUILD';
+        }
+        return null;
+      }
+      function ptrInPalette(e) {
+        const pl = panelOpts.layout && panelOpts.layout.palette;
+        const p = ptrXY(e);
+        if (!pl || !p) return false;
+        return p.x >= pl.x && p.x <= pl.x + pl.w && p.y >= pl.y && p.y <= pl.y + pl.h;
+      }
+      function paletteChipAt(e) {
+        const pl = panelOpts.layout && panelOpts.layout.palette;
+        const p = ptrXY(e);
+        if (!pl || !p) return -1;
+        const startX = pl.x + pl.padX - pl.scroll;
+        const i = Math.floor((p.x - startX) / pl.pitch);
+        if (i < 0 || i >= pl.count) return -1;
+        const chipX = startX + i * pl.pitch;
+        return p.x >= chipX && p.x <= chipX + pl.chipW ? i : -1;
+      }
+      const MODULE_KEYS = Object.keys(MODULES);
+
       // a module is a valid drop only if non-structural + not already manned
       function dropTarget(c) {
         const mi = moduleAt(SHIP, Math.floor(c.col), Math.floor(c.row));
@@ -326,6 +372,41 @@
       }
 
       cv.addEventListener('pointerdown', (e) => {
+        // subtab toggle (works in either mode); reset transient drags on switch
+        if (panel.open) {
+          const tg = tabAt(e);
+          if (tg) {
+            tab = tg;
+            buildDrag = buildGhost = palettePending = paletteDrag = null;
+            carry = -1;
+            carryPt = carryLift = null;
+            dropMod = -1;
+            return;
+          }
+        }
+        if (tab === 'BUILD') {
+          if (panel.open && ptrInPalette(e)) {
+            palettePending = {
+              chip: paletteChipAt(e),
+              x: e.clientX,
+              y: e.clientY,
+              scroll0: panelOpts.buildScroll || 0,
+            };
+            return;
+          }
+          const c = ptrToCell(e);
+          if (c) {
+            const mi = moduleAt(SHIP, Math.floor(c.col), Math.floor(c.row));
+            if (mi >= 0) {
+              const m = SHIP[mi];
+              buildDrag = { type: m.type, w: m.w, h: m.h, fromIdx: mi };
+              return;
+            }
+          }
+          drag = { x: e.clientX, y: e.clientY, vx: panel.view.x, vy: panel.view.y, moved: false };
+          return;
+        }
+        // CREW mode
         if (panel.open && ptrInStrip(e)) {
           stripPending = {
             slot: stripSlotAt(e),
@@ -347,6 +428,48 @@
       });
 
       window.addEventListener('pointermove', (e) => {
+        // BUILD: settle a palette touch — drag up = pick a module to place; sideways = scroll
+        if (palettePending) {
+          const dx = e.clientX - palettePending.x,
+            dy = e.clientY - palettePending.y;
+          if (-dy > 8 && -dy > Math.abs(dx)) {
+            if (palettePending.chip >= 0) {
+              const def = MODULES[MODULE_KEYS[palettePending.chip]];
+              buildDrag = {
+                type: MODULE_KEYS[palettePending.chip],
+                w: def.base,
+                h: def.base,
+                fromIdx: -1,
+              };
+            }
+            palettePending = null;
+          } else if (Math.abs(dx) > 8) {
+            paletteDrag = { x: palettePending.x, scroll0: palettePending.scroll0 };
+            palettePending = null;
+          } else return;
+        }
+        if (paletteDrag) {
+          const dx = e.clientX - paletteDrag.x;
+          const pl = panelOpts.layout && panelOpts.layout.palette;
+          const max = pl ? Math.max(0, pl.contentW - pl.viewW) : 0;
+          panelOpts.buildScroll = Math.max(0, Math.min(max, paletteDrag.scroll0 - dx));
+          return;
+        }
+        if (buildDrag) {
+          const c = ptrToCell(e);
+          if (c) {
+            const gc = Math.round(c.col - buildDrag.w / 2);
+            const gr = Math.round(c.row - buildDrag.h / 2);
+            buildGhost = {
+              col: gc,
+              row: gr,
+              w: buildDrag.w,
+              h: buildDrag.h,
+              valid: placeValid(SHIP, gc, gr, buildDrag.w, buildDrag.h, buildDrag.fromIdx),
+            };
+          }
+          return;
+        }
         // settle an unsettled strip touch: drag up = pick up to deploy; sideways = scroll
         if (stripPending) {
           const dx = e.clientX - stripPending.x,
@@ -388,6 +511,33 @@
       });
 
       window.addEventListener('pointerup', (e) => {
+        if (palettePending) {
+          palettePending = null;
+          return;
+        }
+        if (paletteDrag) {
+          paletteDrag = null;
+          return;
+        }
+        if (buildDrag) {
+          if (buildGhost && buildGhost.valid) {
+            if (buildDrag.fromIdx >= 0) {
+              SHIP[buildDrag.fromIdx].col = buildGhost.col;
+              SHIP[buildDrag.fromIdx].row = buildGhost.row;
+            } else {
+              SHIP.push({
+                type: buildDrag.type,
+                col: buildGhost.col,
+                row: buildGhost.row,
+                w: buildDrag.w,
+                h: buildDrag.h,
+              });
+            }
+          }
+          buildDrag = null;
+          buildGhost = null;
+          return;
+        }
         if (stripPending) {
           stripPending = null;
           return;

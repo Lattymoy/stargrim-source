@@ -327,6 +327,140 @@ function drawPortraitSlot(ctx, ix, iy, iw, ih, entry) {
   }
 }
 
+// ── BUILD subtab: CREW/BUILD toggle, module palette, placement ghost ──────────
+
+// CREW | BUILD pill toggle, pinned at the top of the content viewport. Hands its
+// hit-rects back via opts.layout.tabs so the host can switch on tap.
+function drawTabToggle(ctx, L, opts, tab) {
+  const pillW = 72,
+    pillH = 22,
+    gap = 6;
+  const x = L.cvX0 + (L.cvW - (pillW * 2 + gap)) / 2;
+  const y = L.cvY0 + 6;
+  opts.layout.tabs = {
+    crew: { x, y, w: pillW, h: pillH },
+    build: { x: x + pillW + gap, y, w: pillW, h: pillH },
+  };
+  const pill = (label, px, on) => {
+    ctx.fillStyle = on ? amberB(0.18) : 'rgba(8,6,3,0.72)';
+    ctx.fillRect(px, y, pillW, pillH);
+    ctx.strokeStyle = on ? amberB(0.85) : amber(0.32);
+    ctx.lineWidth = on ? 1.5 : 1;
+    ctx.strokeRect(px + 0.5, y + 0.5, pillW - 1, pillH - 1);
+    drawText(ctx, label, px + pillW / 2, y + (pillH - GLYPH_H) / 2, {
+      scale: 1,
+      align: 'center',
+      color: on ? amberB(0.95) : amber(0.6),
+    });
+  };
+  pill('CREW', x, tab !== 'BUILD');
+  pill('BUILD', x + pillW + gap, tab === 'BUILD');
+}
+
+// the placement ghost: translucent footprint at the snapped cell, green=valid,
+// red=invalid. ghost = { col, row, w, h, valid }.
+function drawBuildGhost(ctx, ghost, cx, cy, cs) {
+  if (!ghost) return;
+  const x = cx(ghost.col),
+    y = cy(ghost.row);
+  const w = cs * ghost.w,
+    h = cs * ghost.h;
+  ctx.fillStyle = ghost.valid ? 'rgba(95,207,138,0.22)' : 'rgba(224,90,90,0.22)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = ghost.valid ? '#5fcf8a' : '#e05a5a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+}
+
+// the BUILD palette: a horizontally-scrolling row of module chips at the foot,
+// one per catalog type. Amber-monochrome by lane tier (never hue, matching the
+// schematic). Hands its geometry back via opts.layout.palette for the host.
+function drawBuildPalette(ctx, L, opts, bandY, bandH) {
+  const { x0, w } = L;
+  const x = x0 + 2,
+    sw = w - 4;
+  const types = Object.keys(MODULES);
+
+  ctx.fillStyle = 'rgba(8,6,3,0.72)';
+  ctx.fillRect(x, bandY, sw, bandH);
+  ctx.strokeStyle = amber(0.32);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x, bandY + 0.5);
+  ctx.lineTo(x + sw, bandY + 0.5);
+  ctx.stroke();
+
+  const padY = 7;
+  const labelH = GLYPH_H + 3;
+  const chipH = bandH - padY * 2 - labelH;
+  const chipW = Math.round(chipH * 1.15);
+  const gap = 10;
+  const padX = 12;
+  const pitch = chipW + gap;
+  const contentW = padX * 2 + types.length * pitch - gap;
+  const viewW = sw;
+  const maxScroll = Math.max(0, contentW - viewW);
+  const scroll = Math.max(0, Math.min(maxScroll, opts.buildScroll || 0));
+  opts.buildScroll = scroll;
+
+  opts.layout.palette = {
+    x,
+    y: bandY,
+    w: sw,
+    h: bandH,
+    contentW,
+    viewW,
+    padX,
+    pitch,
+    chipW,
+    scroll,
+    count: types.length,
+    types,
+  };
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, bandY, sw, bandH);
+  ctx.clip();
+  const top = bandY + padY;
+  for (let i = 0; i < types.length; i++) {
+    const ix = x + padX - scroll + i * pitch;
+    if (ix + chipW < x || ix > x + sw) continue;
+    const def = MODULES[types[i]];
+    const tier = TIER[def.lane] || 0.6;
+    ctx.fillStyle = amberB(0.1 * tier + 0.04);
+    ctx.fillRect(ix, top, chipW, chipH);
+    ctx.strokeStyle = amberB(0.6 * tier + 0.2);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ix + 0.5, top + 0.5, chipW - 1, chipH - 1);
+    drawText(ctx, '' + def.base, ix + chipW / 2, top + chipH / 2 - GLYPH_H / 2, {
+      scale: 1,
+      align: 'center',
+      color: amberB(0.5 * tier + 0.4),
+    });
+    drawText(ctx, def.name, ix + chipW / 2, top + chipH + 2, {
+      scale: 1,
+      align: 'center',
+      color: amber(0.62),
+    });
+  }
+  ctx.restore();
+
+  if (contentW > viewW) {
+    const fw = 22;
+    const lf = ctx.createLinearGradient(x, 0, x + fw, 0);
+    lf.addColorStop(0, 'rgba(8,6,3,0.92)');
+    lf.addColorStop(1, 'rgba(8,6,3,0)');
+    ctx.fillStyle = lf;
+    ctx.fillRect(x, bandY + 1, fw, bandH - 1);
+    const rf = ctx.createLinearGradient(x + sw - fw, 0, x + sw, 0);
+    rf.addColorStop(0, 'rgba(8,6,3,0)');
+    rf.addColorStop(1, 'rgba(8,6,3,0.92)');
+    ctx.fillStyle = rf;
+    ctx.fillRect(x + sw - fw, bandY + 1, fw, bandH - 1);
+  }
+}
+
 /**
  * The schematic is drawn at a fixed readable cell size and can be PANNED (clamped)
  * so a larger assembly scrolls within the viewport. opts.view {x,y} is clamped
@@ -341,13 +475,15 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const P = PALETTE;
   const view = opts.view || (opts.view = { x: 0, y: 0 });
   const t = opts.t || 0;
+  const tab = opts.tab || 'CREW';
   const L = consoleLayout(W, H, cfg, prog);
   const { x0, w, cvX0, cvW, cvY0, cvY1, cvH, glow, panelTop, panelTopFull } = L;
 
   // reserve a band at the foot of the content for the scrolling portrait strip;
   // the schematic centres + clips to the area above it.
   const hasStrip = (opts.portraits && opts.portraits.length) || opts.showPortraits;
-  const stripH = hasStrip ? Math.round(Math.min(108, Math.max(76, cvH * 0.17))) : 0;
+  const wantBand = tab === 'BUILD' || hasStrip;
+  const stripH = wantBand ? Math.round(Math.min(108, Math.max(76, cvH * 0.17))) : 0;
   const schemH = cvH - stripH;
   const schemY1 = cvY0 + schemH;
 
@@ -406,6 +542,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   const occ = occupancy(ship);
   for (const m of ship) drawModule(ctx, m, cx, cy, cs, glow, t);
   drawHull(ctx, ship, occ, cx, cy, glow, t);
+  if (tab === 'BUILD') drawBuildGhost(ctx, opts.buildGhost, cx, cy, cs);
 
   // ambient dust drifting in the amber haze (twinkling, slow upward drift)
   for (let i = 0; i < 40; i++) {
@@ -420,7 +557,7 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   }
 
   // the crew that live in the ship (on top of the rooms, under the edge fades)
-  if (opts.crew) drawCrewLayer(ctx, ship, opts, cx, cy, cs);
+  if (tab === 'CREW' && opts.crew) drawCrewLayer(ctx, ship, opts, cx, cy, cs);
 
   // edge fades hint that the ship pans beyond the viewport
   const fadeW = Math.round(cvW * 0.08);
@@ -438,7 +575,12 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
   }
   ctx.restore(); // content viewport clip
 
-  if (stripH > 0) drawPortraitStrip(ctx, L, opts, schemY1, stripH);
+  if (stripH > 0) {
+    if (tab === 'BUILD') drawBuildPalette(ctx, L, opts, schemY1, stripH);
+    else drawPortraitStrip(ctx, L, opts, schemY1, stripH);
+  }
+
+  drawTabToggle(ctx, L, opts, tab);
 
   endConsolePanel(ctx, L);
 }
