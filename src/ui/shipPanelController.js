@@ -1,0 +1,428 @@
+// shipPanelController — drives the in-game SHIP menu (the expandable panel that
+// opens from the cockpit HUD's SHIP bay). This is the prototype host
+// (prototypes/ship-panel.html) ported 1-to-1 into a controller the CockpitHud
+// owns: it holds the modular ship + crew + view + the BUILD subtab state, steps
+// the crew + open/close easing each frame, renders renderShipPanel, and consumes
+// pointer input (pan / crew deploy-store / module place-move-remove).
+//
+// Pointer coords arrive already in canvas/device-px space (the Runtime passes
+// clientX*dpr), matching renderShipPanel's W/H space — so hit-testing uses them
+// directly against the layout renderShipPanel hands back.
+
+import { renderShipPanel } from './shipPanel.js';
+import { MODULES, moduleAt, placeValid, removeValid } from '../vessel/moduleModel.js';
+import { initCrew, stepCrew, stepCarry, crewAt, placeCrew, storeCrew } from './vesselCrew.js';
+
+const MODULE_KEYS = Object.keys(MODULES);
+
+export class ShipPanelController {
+  constructor() {
+    // The player's vessel starts EMPTY — built up in BUILD, COMMAND first.
+    this.ship = [];
+    this.crew = initCrew(this.ship); // [] while the ship is empty
+    this.crew.forEach((k, i) => {
+      storeCrew(k);
+      k.callsign = String(i + 1).padStart(2, '0');
+    });
+
+    this._open = false; // target state (toggled by the SHIP bay)
+    this._progress = 0; // eased 0..1 open amount
+    this._t = 0; // animation clock (seconds)
+    this._last = 0; // perf timestamp for dt
+
+    this.view = { x: 0, y: 0 };
+
+    // crew carry/deploy/store
+    this.carry = -1;
+    this.carryPt = null;
+    this.carryLift = null;
+    this.dropMod = -1;
+
+    // BUILD subtab
+    this.tab = 'CREW';
+    this.buildDrag = null;
+    this.buildGhost = null;
+    this.palettePending = null;
+    this.paletteDrag = null;
+    this.removeHint = false;
+
+    // strip (crew dock) scrolling
+    this.stripPending = null;
+    this.stripDrag = null;
+
+    // pan
+    this.drag = null;
+
+    // last pointer in canvas px (pointerUp gets no coords)
+    this._pt = { x: 0, y: 0 };
+
+    // persistent opts so renderShipPanel hands the layout back for hit-testing
+    this.opts = {
+      progress: 0,
+      title: 'SHIP',
+      view: this.view,
+      t: 0,
+      crew: this.crew,
+      carry: -1,
+      carryPt: null,
+      carryLift: null,
+      dropMod: -1,
+      tab: 'CREW',
+      buildGhost: null,
+      removeHint: false,
+      buildScroll: 0,
+      portraits: [],
+      portraitScroll: 0,
+      storeHint: false,
+      layout: null,
+    };
+  }
+
+  get active() {
+    return this._open || this._progress > 0.001;
+  }
+
+  open() {
+    this._open = true;
+  }
+  close() {
+    this._open = false;
+  }
+  toggle() {
+    this._open = !this._open;
+  }
+
+  // ── per-frame step + render (called by the CockpitHud controller) ──
+  render(ctx, W, H, cfg) {
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    const dt = this._last ? Math.min(0.05, now - this._last) : 0;
+    this._last = now;
+    this._t += dt;
+
+    // ease open/closed
+    const target = this._open ? 1 : 0;
+    const sp = dt * 6;
+    if (this._progress < target) this._progress = Math.min(target, this._progress + sp);
+    else if (this._progress > target) this._progress = Math.max(target, this._progress - sp);
+
+    if (this._progress <= 0.001 && !this._open) return; // fully closed — nothing to draw
+
+    // crew animation (skip the carried one)
+    stepCrew(this.crew, dt, this.carry);
+    if (this.carry >= 0 && this.carryLift && this.carryPt)
+      stepCarry(this.carryLift, this.carryPt.col, this.carryPt.row, dt, 1.0);
+
+    const o = this.opts;
+    o.progress = this._progress;
+    o.t = this._t;
+    o.view = this.view;
+    o.crew = this.crew;
+    o.carry = this.carry;
+    o.carryPt = this.carryPt;
+    o.carryLift = this.carryLift;
+    o.dropMod = this.dropMod;
+    o.tab = this.tab;
+    o.buildGhost = this.buildGhost;
+    o.removeHint = this.removeHint;
+    o.portraits = this.crew.map((k) => ({
+      placed: !k.stored,
+      moduleName: k.stored ? null : MODULES[this.ship[k.home].type].name,
+      callsign: k.callsign,
+      img: null,
+    }));
+
+    renderShipPanel(ctx, W, H, cfg, this.ship, o);
+  }
+
+  // ── hit-testing against the handed-back layout (canvas px) ──
+  _cell(bx, by) {
+    const L = this.opts.layout;
+    if (!L) return null;
+    const ty = L.panelTop - L.panelTopFull;
+    return { col: (bx - L.baseX) / L.cs, row: (by - ty - L.baseY) / L.cs };
+  }
+  _inStrip(bx, by) {
+    const L = this.opts.layout;
+    if (!L || !L.strip) return false;
+    const ty = L.panelTop - L.panelTopFull;
+    const s = L.strip;
+    const y = by - ty;
+    return bx >= s.x && bx <= s.x + s.w && y >= s.y && y <= s.y + s.h;
+  }
+  _stripSlot(bx) {
+    const s = this.opts.layout && this.opts.layout.strip;
+    if (!s) return -1;
+    const startX = s.x + s.padX - s.scroll;
+    const i = Math.floor((bx - startX) / s.pitch);
+    if (i < 0 || i >= s.count) return -1;
+    const slotX = startX + i * s.pitch;
+    return bx >= slotX && bx <= slotX + s.iconW ? i : -1;
+  }
+  _tabAt(bx, by) {
+    const tabs = this.opts.layout && this.opts.layout.tabs;
+    if (!tabs) return null;
+    const ty = this.opts.layout.panelTop - this.opts.layout.panelTopFull;
+    const y = by - ty;
+    for (const k of ['crew', 'build']) {
+      const r = tabs[k];
+      if (bx >= r.x && bx <= r.x + r.w && y >= r.y && y <= r.y + r.h)
+        return k === 'crew' ? 'CREW' : 'BUILD';
+    }
+    return null;
+  }
+  _inPalette(bx, by) {
+    const pl = this.opts.layout && this.opts.layout.palette;
+    if (!pl) return false;
+    const ty = this.opts.layout.panelTop - this.opts.layout.panelTopFull;
+    const y = by - ty;
+    return bx >= pl.x && bx <= pl.x + pl.w && y >= pl.y && y <= pl.y + pl.h;
+  }
+  _paletteChip(bx) {
+    const pl = this.opts.layout && this.opts.layout.palette;
+    if (!pl) return -1;
+    const startX = pl.x + pl.padX - pl.scroll;
+    const i = Math.floor((bx - startX) / pl.pitch);
+    if (i < 0 || i >= pl.count) return -1;
+    const chipX = startX + i * pl.pitch;
+    return bx >= chipX && bx <= chipX + pl.chipW ? i : -1;
+  }
+  _dropTarget(c) {
+    const mi = moduleAt(this.ship, Math.floor(c.col), Math.floor(c.row));
+    if (mi < 0) return -1;
+    const m = this.ship[mi];
+    if (m.type === 'lift' || m.type === 'corridor') return -1;
+    const taken = this.crew.some((k, j) => j !== this.carry && !k.stored && k.home === mi);
+    return taken ? -1 : mi;
+  }
+  _pickUp(i, c) {
+    this.carry = i;
+    this.carryPt = { col: c.col, row: c.row };
+    this.carryLift = { x: c.col, y: c.row, sway: 0, strug: 0, t: 0 };
+    this.dropMod = -1;
+    this.opts.storeHint = false;
+  }
+
+  // ── pointer input (returns true when the menu consumes the press) ──
+  pointerDown(bx, by) {
+    this._pt = { x: bx, y: by };
+    if (!this.active) return false;
+
+    // subtab toggle (either mode)
+    const tg = this._tabAt(bx, by);
+    if (tg) {
+      this.tab = tg;
+      this.buildDrag = this.buildGhost = this.palettePending = this.paletteDrag = null;
+      this.removeHint = false;
+      this.carry = -1;
+      this.carryPt = this.carryLift = null;
+      this.dropMod = -1;
+      return true;
+    }
+
+    if (this.tab === 'BUILD') {
+      if (this._inPalette(bx, by)) {
+        this.palettePending = {
+          chip: this._paletteChip(bx),
+          x: bx,
+          y: by,
+          scroll0: this.opts.buildScroll || 0,
+        };
+        return true;
+      }
+      const c = this._cell(bx, by);
+      if (c) {
+        const mi = moduleAt(this.ship, Math.floor(c.col), Math.floor(c.row));
+        if (mi >= 0) {
+          const m = this.ship[mi];
+          this.buildDrag = { type: m.type, w: m.w, h: m.h, fromIdx: mi };
+          return true;
+        }
+      }
+      this.drag = { x: bx, y: by, vx: this.view.x, vy: this.view.y, moved: false };
+      return true;
+    }
+
+    // CREW mode
+    if (this._inStrip(bx, by)) {
+      this.stripPending = {
+        slot: this._stripSlot(bx),
+        x: bx,
+        y: by,
+        scroll0: this.opts.portraitScroll || 0,
+      };
+      return true;
+    }
+    const c = this._cell(bx, by);
+    if (c) {
+      const i = crewAt(this.crew, c.col, c.row);
+      if (i >= 0) {
+        this._pickUp(i, c);
+        return true;
+      }
+    }
+    this.drag = { x: bx, y: by, vx: this.view.x, vy: this.view.y, moved: false };
+    return true;
+  }
+
+  pointerMove(bx, by) {
+    this._pt = { x: bx, y: by };
+    if (!this.active) return;
+
+    // BUILD: settle a palette touch — drag up = pick to place; sideways = scroll
+    if (this.palettePending) {
+      const dx = bx - this.palettePending.x,
+        dy = by - this.palettePending.y;
+      if (-dy > 8 && -dy > Math.abs(dx)) {
+        if (this.palettePending.chip >= 0) {
+          const def = MODULES[MODULE_KEYS[this.palettePending.chip]];
+          this.buildDrag = {
+            type: MODULE_KEYS[this.palettePending.chip],
+            w: def.w || def.base,
+            h: def.h || def.base,
+            fromIdx: -1,
+          };
+        }
+        this.palettePending = null;
+      } else if (Math.abs(dx) > 8) {
+        this.paletteDrag = { x: this.palettePending.x, scroll0: this.palettePending.scroll0 };
+        this.palettePending = null;
+      } else return;
+    }
+    if (this.paletteDrag) {
+      const dx = bx - this.paletteDrag.x;
+      const pl = this.opts.layout && this.opts.layout.palette;
+      const max = pl ? Math.max(0, pl.contentW - pl.viewW) : 0;
+      this.opts.buildScroll = Math.max(0, Math.min(max, this.paletteDrag.scroll0 - dx));
+      return;
+    }
+    if (this.buildDrag) {
+      if (this.buildDrag.fromIdx >= 0 && this._inPalette(bx, by)) {
+        this.buildGhost = null;
+        this.removeHint = true;
+        return;
+      }
+      this.removeHint = false;
+      const c = this._cell(bx, by);
+      if (c) {
+        const gc = Math.round(c.col - this.buildDrag.w / 2);
+        const gr = Math.round(c.row - this.buildDrag.h / 2);
+        this.buildGhost = {
+          col: gc,
+          row: gr,
+          w: this.buildDrag.w,
+          h: this.buildDrag.h,
+          valid: placeValid(
+            this.ship,
+            gc,
+            gr,
+            this.buildDrag.w,
+            this.buildDrag.h,
+            this.buildDrag.fromIdx,
+          ),
+        };
+      }
+      return;
+    }
+
+    // CREW strip settle / scroll
+    if (this.stripPending) {
+      const dx = bx - this.stripPending.x,
+        dy = by - this.stripPending.y;
+      if (-dy > 8 && -dy > Math.abs(dx)) {
+        if (this.stripPending.slot >= 0)
+          this._pickUp(this.stripPending.slot, this._cell(bx, by) || { col: 0, row: 0 });
+        this.stripPending = null;
+        return;
+      } else if (Math.abs(dx) > 8) {
+        this.stripDrag = { x: this.stripPending.x, scroll0: this.stripPending.scroll0 };
+        this.stripPending = null;
+      } else return;
+    }
+    if (this.stripDrag) {
+      const dx = bx - this.stripDrag.x;
+      const s = this.opts.layout && this.opts.layout.strip;
+      const max = s ? Math.max(0, s.contentW - s.viewW) : 0;
+      this.opts.portraitScroll = Math.max(0, Math.min(max, this.stripDrag.scroll0 - dx));
+      return;
+    }
+    if (this.carry >= 0) {
+      const c = this._cell(bx, by);
+      if (c) {
+        this.carryPt = { col: c.col, row: c.row };
+        this.dropMod = this._dropTarget(c);
+      }
+      this.opts.storeHint = this._inStrip(bx, by);
+      return;
+    }
+    if (!this.drag) return;
+    const dx = bx - this.drag.x,
+      dy = by - this.drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) this.drag.moved = true;
+    this.view.x = this.drag.vx + dx;
+    this.view.y = this.drag.vy + dy;
+  }
+
+  pointerUp() {
+    const bx = this._pt.x,
+      by = this._pt.y;
+    if (this.palettePending) {
+      this.palettePending = null;
+      return;
+    }
+    if (this.paletteDrag) {
+      this.paletteDrag = null;
+      return;
+    }
+    if (this.buildDrag) {
+      // drop a placed module on the shelf → remove it (if the ship stays whole)
+      if (this.buildDrag.fromIdx >= 0 && this._inPalette(bx, by)) {
+        const idx = this.buildDrag.fromIdx;
+        if (removeValid(this.ship, idx)) {
+          this.ship.splice(idx, 1);
+          for (const k of this.crew) {
+            if (k.stored) continue;
+            if (k.home === idx) storeCrew(k);
+            else if (k.home > idx) k.home -= 1;
+          }
+        }
+      } else if (this.buildGhost && this.buildGhost.valid) {
+        if (this.buildDrag.fromIdx >= 0) {
+          this.ship[this.buildDrag.fromIdx].col = this.buildGhost.col;
+          this.ship[this.buildDrag.fromIdx].row = this.buildGhost.row;
+        } else {
+          this.ship.push({
+            type: this.buildDrag.type,
+            col: this.buildGhost.col,
+            row: this.buildGhost.row,
+            w: this.buildDrag.w,
+            h: this.buildDrag.h,
+          });
+        }
+      }
+      this.buildDrag = null;
+      this.buildGhost = null;
+      this.removeHint = false;
+      return;
+    }
+    if (this.stripPending) {
+      this.stripPending = null;
+      return;
+    }
+    if (this.stripDrag) {
+      this.stripDrag = null;
+      return;
+    }
+    if (this.carry >= 0) {
+      if (this.dropMod >= 0) placeCrew(this.crew[this.carry], this.ship, this.dropMod);
+      else if (this._inStrip(bx, by)) storeCrew(this.crew[this.carry]);
+      this.carry = -1;
+      this.carryPt = null;
+      this.carryLift = null;
+      this.dropMod = -1;
+      this.opts.storeHint = false;
+      return;
+    }
+    // pan release — no open/close toggle here (the SHIP bay owns open/close)
+    this.drag = null;
+  }
+}

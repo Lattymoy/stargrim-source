@@ -25,6 +25,7 @@ import {
   DEFAULT_CFG,
 } from './cockpitHud.js';
 import { renderDescendPanel } from './descendPanel.js';
+import { ShipPanelController } from './shipPanelController.js';
 import { getSchematicBundle } from '../space/map/schematicRender.js';
 import { GLYPH_H } from './pixelText.js';
 
@@ -43,6 +44,7 @@ export class CockpitHud {
     this._descendBundle = null;
     this._descendAvailable = false; // is the top bar currently tappable to descend?
     this._descendOpen = false; // is the descend panel currently open?
+    this._ship = new ShipPanelController(); // the in-game SHIP menu (panel + BUILD)
   }
 
   _cfg(W, scale = 1) {
@@ -117,6 +119,8 @@ export class CockpitHud {
         bundle: this._descendBundle,
       });
     }
+    // the SHIP menu (expandable panel) renders over the scene, beneath the bar
+    this._ship.render(ctx, W, H, cfg);
     renderCockpitHud(ctx, W, H, cfg, {
       active: st.active || '',
       context: st.context || 'other',
@@ -182,23 +186,41 @@ export class CockpitHud {
       this._press = { id: bay, x: bx, y: by, moved: 0 };
       return true; // the bar swallows the tap even on its dead zones (no scene pan)
     }
+    // SHIP menu open → it claims all non-bar input (pan / crew / build)
+    if (this._ship.active) {
+      this._ship.pointerDown(bx, by);
+      return true;
+    }
     return false;
   }
 
   pointerMove(scene, bx, by) {
-    if (!this._press) return;
-    this._press.moved += Math.abs(bx - this._press.x) + Math.abs(by - this._press.y);
-    this._press.x = bx;
-    this._press.y = by;
+    if (this._press) {
+      this._press.moved += Math.abs(bx - this._press.x) + Math.abs(by - this._press.y);
+      this._press.x = bx;
+      this._press.y = by;
+      return;
+    }
+    if (this._ship.active) this._ship.pointerMove(bx, by);
   }
 
   pointerUp(scene) {
     const p = this._press;
     this._press = null;
-    if (!p || p.moved > 8 || p.id === 'BAR') return;
-    if (!scene || !scene.hudAction) return;
-    if (p.id === 'VISOR')
-      scene.hudAction('visor'); // tap the top bar to descend/retract
-    else scene.hudAction('bay:' + p.id.toLowerCase());
+    if (p) {
+      if (p.moved <= 8 && p.id !== 'BAR') {
+        if (p.id === 'SHIP') {
+          this._ship.toggle(); // the SHIP bay toggles the menu (was inert)
+          return;
+        }
+        if (scene && scene.hudAction) {
+          if (p.id === 'VISOR')
+            scene.hudAction('visor'); // tap the top bar to descend/retract
+          else scene.hudAction('bay:' + p.id.toLowerCase());
+        }
+      }
+      return;
+    }
+    if (this._ship.active) this._ship.pointerUp();
   }
 }
