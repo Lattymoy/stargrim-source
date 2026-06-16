@@ -1,20 +1,20 @@
 // ─────────────────────────────────────────────────────────────
 // Starfarer codename generator
 //
-// ONE-WORD operator codenames (a handle, not a first/last name): "Vorn",
-// "Krios", "Kredos". Fully procedural — a phonotactic syllable engine, no word
-// lists. Deterministic + seeded (same seed -> same codename) so a starfarer's
-// handle is part of its stable identity, matching the rest of the generator
-// (see ./generator.js, docs/bible/03-Systems/Starfarers.md).
+// ONE-WORD operator codenames (a handle, not a first/last name): "Reaper",
+// "Viper", "Frost". A curated pool of real, recognisable words, assigned
+// PROCEDURALLY by seed — deterministic (same seed -> same handle) with roster
+// dedup, so a starfarer's codename is part of its stable identity and a crew
+// never repeats. See ./generator.js, docs/bible/03-Systems/Starfarers.md.
 //
 // mixSeed is kept local (the same avalanche the starfarer/ship generators use)
-// so neighbouring identity seeds diverge instead of collapsing onto one handle.
+// so neighbouring identity seeds land on different handles instead of clustering.
 // ─────────────────────────────────────────────────────────────
 
 import { makeRng } from '../space/rng.js';
 
 // Avalanche-mix the seed before the LCG (a plain LCG's first output barely
-// depends on the low seed bits — sequential seeds would collide otherwise).
+// depends on the low seed bits — sequential seeds would cluster otherwise).
 function mixSeed(x) {
   x = (x ^ 0x5e1f) >>> 0;
   x = Math.imul(x ^ (x >>> 16), 2246822507) >>> 0;
@@ -22,183 +22,47 @@ function mixSeed(x) {
   return (x ^ (x >>> 16)) >>> 0;
 }
 
-const pick = (arr, r) => arr[(r() * arr.length) | 0];
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-
-// ── phonotactics ──
-// Syllable onsets / nuclei / medials (syllable joiners) / codas. Repeated
-// entries weight toward the cleaner, harder-edged sounds.
-const ONSET = [
-  'b',
-  'd',
-  'f',
-  'g',
-  'h',
-  'k',
-  'k',
-  'l',
-  'm',
-  'n',
-  'p',
-  'r',
-  'r',
-  's',
-  's',
-  't',
-  't',
-  'v',
-  'v',
-  'z',
-  'br',
-  'dr',
-  'dr',
-  'fr',
-  'gr',
-  'kr',
-  'kr',
-  'pr',
-  'tr',
-  'tr',
-  'vr',
-  'bl',
-  'cl',
-  'fl',
-  'gl',
-  'sl',
-  'sk',
-  'sn',
-  'sp',
-  'st',
-  'st',
-  'sw',
-  'sh',
-  'th',
-  'kh',
-  'vl',
+// The codename pool — real, recognisable single words with an operator / merc
+// edge. Grouped only for readability; it is one flat pool. Prune or extend freely.
+export const CODENAMES = [
+  // predators
+  'Viper', 'Cobra', 'Mamba', 'Adder', 'Asp', 'Python', 'Krait', 'Hawk', 'Falcon',
+  'Kestrel', 'Osprey', 'Raven', 'Crow', 'Shrike', 'Wolf', 'Jackal', 'Coyote', 'Lynx',
+  'Panther', 'Cougar', 'Jaguar', 'Shark', 'Mako', 'Wasp', 'Hornet', 'Scorpion',
+  'Mantis', 'Vulture', 'Condor', 'Wolverine', 'Boar', 'Mongoose', 'Drake', 'Stingray',
+  'Barracuda', 'Piranha', 'Kite', 'Magpie', 'Badger', 'Bull', 'Stag', 'Hyena', 'Rhino',
+  // weather / earth
+  'Storm', 'Tempest', 'Cyclone', 'Typhoon', 'Squall', 'Gale', 'Thunder', 'Frost',
+  'Blizzard', 'Tundra', 'Glacier', 'Avalanche', 'Sleet', 'Rime', 'Ash', 'Ember',
+  'Cinder', 'Smoke', 'Haze', 'Flint', 'Scorch', 'Static', 'Surge', 'Drift', 'Quake',
+  'Tremor', 'Magma', 'Inferno', 'Dust', 'Hail', 'Monsoon',
+  // menace / abstract
+  'Reaper', 'Wraith', 'Ghost', 'Shadow', 'Phantom', 'Specter', 'Shade', 'Omen', 'Hex',
+  'Vex', 'Bane', 'Ruin', 'Dread', 'Grim', 'Wrath', 'Malice', 'Havoc', 'Venom', 'Spite',
+  'Mayhem', 'Riot', 'Carnage', 'Fury', 'Rampage', 'Menace', 'Scourge', 'Plague',
+  'Blight', 'Toxin', 'Hazard', 'Doom', 'Dirge', 'Chaos',
+  // weapons / hard
+  'Razor', 'Blade', 'Edge', 'Saber', 'Dagger', 'Spike', 'Cleaver', 'Hatchet', 'Shiv',
+  'Steel', 'Iron', 'Hammer', 'Anvil', 'Bolt', 'Tracer', 'Salvo', 'Recoil', 'Breach',
+  'Sledge', 'Maul', 'Pike', 'Lance', 'Gauge', 'Flak', 'Kevlar', 'Tungsten', 'Cobalt',
+  'Chrome', 'Carbon', 'Onyx', 'Obsidian', 'Granite', 'Basalt', 'Magnum', 'Bullet',
+  // personas
+  'Maverick', 'Nomad', 'Saint', 'Outlaw', 'Bandit', 'Renegade', 'Vandal', 'Pariah',
+  'Exile', 'Rogue', 'Drifter', 'Stray', 'Gambit', 'Ace', 'Cipher', 'Enigma', 'Oracle',
+  'Judge', 'Warden', 'Sentinel', 'Vanguard', 'Ranger', 'Striker', 'Hunter', 'Stalker',
+  'Raider', 'Marauder', 'Zealot', 'Outcast', 'Savage', 'Mauler', 'Enforcer', 'Sniper',
+  'Recon', 'Scout',
+  // celestial / space
+  'Nova', 'Comet', 'Quasar', 'Pulsar', 'Vega', 'Orion', 'Polaris', 'Halo', 'Eclipse',
+  'Zenith', 'Apex', 'Nadir', 'Vesper', 'Corona', 'Helix', 'Meteor', 'Nebula', 'Rift',
+  'Void', 'Abyss', 'Pulse', 'Flare', 'Umbra', 'Atlas', 'Titan', 'Solar', 'Lunar',
+  // mythic
+  'Hydra', 'Goliath', 'Kraken', 'Banshee', 'Valkyrie', 'Fenrir', 'Gorgon', 'Chimera',
+  'Basilisk', 'Phoenix', 'Griffin', 'Cerberus', 'Medusa', 'Siren', 'Nemesis', 'Wendigo',
+  'Harpy',
+  // colours / terse
+  'Slate', 'Sable', 'Ebony', 'Crimson', 'Scarlet', 'Indigo', 'Rust', 'Jet', 'Coal',
 ];
-const NUC = ['a', 'a', 'e', 'e', 'i', 'i', 'o', 'o', 'u'];
-const MED = [
-  'r',
-  'r',
-  'r',
-  'l',
-  'l',
-  'n',
-  'n',
-  's',
-  's',
-  'v',
-  'v',
-  'd',
-  'd',
-  'k',
-  't',
-  'm',
-  'th',
-  'rr',
-  'll',
-  'nn',
-  'rn',
-  'rk',
-];
-const CODA = [
-  'n',
-  'r',
-  'l',
-  'k',
-  's',
-  'x',
-  'rn',
-  'rk',
-  'll',
-  'ss',
-  'th',
-  'sk',
-  'nd',
-  'rd',
-  'rt',
-  'nt',
-  'lk',
-  'ne',
-  'ke',
-  'le',
-];
-const CODA_LIGHT = ['n', 'r', 'l', 'k', 's', 'rn', 'rk', '', '', ''];
-
-// Conservative substring blocklist — keeps invented handles clean (no accidental
-// profanity / slurs). Applied to the lowercased candidate.
-const BANNED = [
-  'fuk',
-  'fuc',
-  'fck',
-  'fag',
-  'sht',
-  'shi',
-  'cnt',
-  'cun',
-  'nig',
-  'rap',
-  'ass',
-  'tit',
-  'sex',
-  'cum',
-  'dik',
-  'dic',
-  'jiz',
-  'jis',
-  'kkk',
-  'gay',
-  'jew',
-  'nazi',
-  'piss',
-  'damn',
-  'hell',
-  'anal',
-  'butt',
-  'fap',
-  'pee',
-  'poo',
-  'kill',
-  'die',
-  'fux',
-  'fuq',
-  'kok',
-  'koq',
-  'vag',
-  'dyk',
-  'phu',
-];
-
-function valid(s) {
-  const t = s.toLowerCase();
-  if (t.length < 3 || t.length > 9) return false;
-  if (/(.)\1\1/.test(t)) return false; // no triple-repeated char
-  if (/[aeiou]{3,}/.test(t)) return false; // no 3+ vowels in a row
-  if (/[^aeiouy]{4,}/.test(t)) return false; // no 4+ consonants in a row
-  for (const b of BANNED) if (t.includes(b)) return false;
-  return true;
-}
-
-function buildOnce(r) {
-  let s = pick(ONSET, r) + pick(NUC, r);
-  if (r() < 0.55) {
-    // two syllables: medial consonant + nucleus, optional light coda
-    s += pick(MED, r) + pick(NUC, r);
-    if (r() < 0.5) s += pick(CODA_LIGHT, r);
-  } else {
-    // one syllable: needs a coda for weight
-    s += pick(CODA, r);
-  }
-  return cap(s);
-}
-
-function build(r) {
-  for (let i = 0; i < 16; i++) {
-    const n = buildOnce(r);
-    if (valid(n)) return n;
-  }
-  return 'Vorn'; // phonotactic fallback (effectively never hit)
-}
 
 /**
  * Deterministic one-word codename for a seed.
@@ -207,23 +71,23 @@ function build(r) {
  * @param {Set<string>} [opts.used] - lowercased handles already taken; if the
  *        rolled handle collides, re-rolls (varying the seed) so a roster stays
  *        unique. Pass the same Set across a roster's generations.
- * @returns {string} a capitalised single-word codename
+ * @returns {string} a single-word codename from the pool
  */
 export function codename(seed, opts = {}) {
   const base = (seed | 0) >>> 0 || 1;
   const used = opts.used || null;
-  for (let a = 0; a < 32; a++) {
+  for (let a = 0; a < 48; a++) {
     const r = makeRng(mixSeed((base + a * 0x9e3779b1) >>> 0 || 1));
-    const n = build(r);
+    const n = CODENAMES[(r() * CODENAMES.length) | 0];
     const key = n.toLowerCase();
     if (!used || !used.has(key)) {
       if (used) used.add(key);
       return n;
     }
   }
-  // Larger roster than the local search could disambiguate (extremely unlikely):
-  // accept a repeat rather than mangle the handle with a numeral.
-  return build(makeRng(mixSeed(base || 1)));
+  // Roster larger than the pool (every handle taken) — accept a repeat.
+  const r = makeRng(mixSeed(base || 1));
+  return CODENAMES[(r() * CODENAMES.length) | 0];
 }
 
 /**
