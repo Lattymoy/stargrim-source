@@ -147,6 +147,10 @@
         <h2>Device</h2>
         <div class="modes" id="modes"></div>
       </div>
+      <div class="panel">
+        <h2>View</h2>
+        <div class="modes" id="viewToggle"></div>
+      </div>
       <div class="stage"><canvas id="cv"></canvas></div>
       <div class="panel">
         <h2>Active tab (preview)</h2>
@@ -177,6 +181,12 @@
         <h2>Geometry — <span id="modeName">desktop</span></h2>
         <div id="sliders"></div>
       </div>
+      <div class="panel" id="surfacePanel" style="display: none">
+        <h2>Surface HUD</h2>
+        <div class="tabs" id="surfBody"></div>
+        <div class="tabs" id="surfHostile"></div>
+        <div id="surfSliders"></div>
+      </div>
       <div class="panel export">
         <h2>Export</h2>
         <button id="bExport">generate cfg</button>
@@ -198,9 +208,25 @@
       import { getSchematicBundle, drawSchematic, fitView, THEME } from '../src/space/map/schematicRender.js';
       import { layoutSystem } from '../src/space/map/schematicLayout.js';
       import { generateSystem } from '../src/space/systemGenerator.js';
+      import {
+        SURFACE_HUD_CFG,
+        deriveHazard,
+        renderSurfaceTopBar,
+      } from '../src/ui/surfaceHud.js';
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       let mode = 'desktop';
+      let view = new URLSearchParams(location.search).get('view') === 'surface' ? 'surface' : 'cockpit';
+      const scfg = JSON.parse(JSON.stringify(SURFACE_HUD_CFG));
+      const SURF_SAMPLES = [
+        { name: 'EIDA PRIME', type: 'Temperate', biome: 'temperate' },
+        { name: 'KORVAX', type: 'Barren', biome: 'barren' },
+        { name: 'HALEN', type: 'Ice', biome: 'ice' },
+        { name: 'PYRE IX', type: 'Scorched', biome: 'scorched' },
+        { name: 'VESK MINOR', type: 'Barren', biome: 'barren' },
+      ];
+      let surfIdx = 0;
+      let surfHostile = false;
       const state = { active: 'MAP', context: 'other', t: 0 };
       const popup = { progress: 0, open: false, scale: 'system' };
       // Schematic panel: a top-anchored console that DESCENDS from the top edge.
@@ -453,6 +479,13 @@
           cv.style.maxWidth = '760px';
           cv.style.height = '';
           cv.style.aspectRatio = '16 / 9';
+        } else if (view === 'surface') {
+          // surface mobile preview: a realistic phone CSS width (the in-game
+          // canvas is full viewport) so the HUD layout matches a real device.
+          cv.style.width = '360px';
+          cv.style.maxWidth = '100%';
+          cv.style.height = '640px';
+          cv.style.aspectRatio = '';
         } else {
           cv.style.width = '';
           cv.style.maxWidth = '';
@@ -473,6 +506,10 @@
         const ctx = cv.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.imageSmoothingEnabled = false;
+        if (view === 'surface') {
+          drawSurfaceScene(ctx, W, H);
+          return;
+        }
         drawScene(ctx, W, H);
         renderVisorHud(ctx, W, H, cfg[mode], LOCATIONS[popup.scale] || LOCATIONS.system);
         const sc = SCALES[popup.scale] || SCALES.system;
@@ -501,6 +538,117 @@
           };
           host.appendChild(b);
         });
+      }
+
+      function setView(v) {
+        view = v;
+        document.getElementById('surfacePanel').style.display = v === 'surface' ? '' : 'none';
+        buildView();
+        if (v === 'surface') buildSurfaceControls();
+        applyMode();
+        requestAnimationFrame(render);
+      }
+
+      function buildView() {
+        const host = document.getElementById('viewToggle');
+        host.innerHTML = '';
+        [
+          ['cockpit', 'COCKPIT'],
+          ['surface', 'SURFACE'],
+        ].forEach(([v, lbl]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (v === view) b.className = 'on';
+          b.onclick = () => setView(v);
+          host.appendChild(b);
+        });
+      }
+
+      function surfSlider(k, mn, mx, step, fixed) {
+        const c = scfg[mode];
+        const row = document.createElement('div');
+        row.className = 'row';
+        const lab = document.createElement('label');
+        lab.textContent = k;
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = mn;
+        inp.max = mx;
+        inp.step = step;
+        inp.value = c[k];
+        const val = document.createElement('span');
+        val.className = 'val';
+        val.textContent = (+c[k]).toFixed(fixed);
+        inp.oninput = () => {
+          c[k] = +inp.value;
+          val.textContent = (+inp.value).toFixed(fixed);
+          render();
+        };
+        row.append(lab, inp, val);
+        return row;
+      }
+
+      function buildSurfaceControls() {
+        const bh = document.getElementById('surfBody');
+        bh.innerHTML = '';
+        SURF_SAMPLES.forEach((sBody, i) => {
+          const b = document.createElement('button');
+          b.textContent = sBody.type;
+          if (i === surfIdx) b.className = 'on';
+          b.onclick = () => {
+            surfIdx = i;
+            buildSurfaceControls();
+            render();
+          };
+          bh.appendChild(b);
+        });
+        const hh = document.getElementById('surfHostile');
+        hh.innerHTML = '';
+        [
+          [false, 'SYSTEM: NORMAL'],
+          [true, 'SYSTEM: HOSTILE'],
+        ].forEach(([k, lbl]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (k === surfHostile) b.className = 'on';
+          b.onclick = () => {
+            surfHostile = k;
+            buildSurfaceControls();
+            render();
+          };
+          hh.appendChild(b);
+        });
+        const sh = document.getElementById('surfSliders');
+        sh.innerHTML = '';
+        sh.appendChild(surfSlider('topPad', 4, 40, 1, 0));
+        sh.appendChild(surfSlider('labelScale', 1, 3, 1, 0));
+        sh.appendChild(surfSlider('pipW', 3, 14, 1, 0));
+        sh.appendChild(surfSlider('pipH', 3, 14, 1, 0));
+        sh.appendChild(surfSlider('pipGap', 0, 8, 1, 0));
+        sh.appendChild(surfSlider('glow', 0, 3, 0.1, 1));
+      }
+
+      function drawSurfaceScene(ctx, W, H) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#241a10');
+        g.addColorStop(1, '#1a1208');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalAlpha = 0.05;
+        ctx.fillStyle = '#7a5a30';
+        for (let i = 0; i < 80; i++) {
+          const rx = (i * 9301 + 49297) % W;
+          const ry = (i * 2333 + 1013) % H;
+          ctx.fillRect(rx, ry, 3, 3);
+        }
+        ctx.globalAlpha = 1;
+        const sBody = SURF_SAMPLES[surfIdx];
+        const info = {
+          name: sBody.name,
+          type: sBody.type,
+          hazard: deriveHazard(sBody.biome, surfHostile),
+        };
+        renderSurfaceTopBar(ctx, W, H, scfg[mode], info);
       }
 
       function buildTabs() {
@@ -695,11 +843,13 @@
             .map((k) => '    ' + k + ': ' + o[k] + ',')
             .join('\n') +
           '\n  }';
+        const src = view === 'surface' ? scfg : cfg;
+        const nm = view === 'surface' ? 'SURFACE_HUD_CFG' : 'DEFAULT_CFG';
         const txt =
-          'export const DEFAULT_CFG = {\n  desktop: ' +
-          fmt(cfg.desktop) +
+          'export const ' + nm + ' = {\n  desktop: ' +
+          fmt(src.desktop) +
           ',\n  mobile: ' +
-          fmt(cfg.mobile) +
+          fmt(src.mobile) +
           ',\n};\n';
         const el = document.getElementById('out');
         el.value = txt;
@@ -708,6 +858,11 @@
       };
 
       buildModes();
+      buildView();
+      if (view === 'surface') {
+        document.getElementById('surfacePanel').style.display = '';
+        buildSurfaceControls();
+      }
       buildTabs();
       buildContext();
       buildPopupToggle();
