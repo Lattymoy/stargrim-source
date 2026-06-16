@@ -460,6 +460,26 @@ export class GalaxyMap {
       fillBase: false,
     });
     ctx.imageSmoothingEnabled = false;
+    // route links (the warp graph): faint additive lines under the system dots
+    if (this.galaxy.edges) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(120,150,210,0.16)';
+      ctx.lineWidth = 1;
+      const gnodes = this.galaxy.nodes;
+      for (let e = 0; e < this.galaxy.edges.length; e++) {
+        const ed = this.galaxy.edges[e];
+        const a = gnodes[ed[0]];
+        const b = gnodes[ed[1]];
+        const [ax, ay] = this.project(a.x, a.y);
+        const [bx, by] = this.project(b.x, b.y);
+        if ((ax < 0 && bx < 0) || (ax > W && bx > W) || (ay < 0 && by < 0) || (ay > H && by > H))
+          continue;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+    }
     ctx.globalCompositeOperation = 'lighter';
     const baseGlow = Math.max(3, Math.round(2 + this.cam.zoom * 1.5));
     for (const n of this.galaxy.nodes) {

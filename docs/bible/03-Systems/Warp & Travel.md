@@ -104,7 +104,7 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 | ------------------------------------------------ | ------------------------------------------- |
 | Solar → galaxy warp (orbit star → WARP → map)    | **IN-RUNTIME** (`vesselScene.js`)           |
 | Universe galaxy↔galaxy link web                  | **IN-RUNTIME** (`universeRender.js` `BG_LINKS`) |
-| Galaxy system↔system link-graph + lines          | **OPEN — to build** (mirror the universe)   |
+| Galaxy system↔system link-graph + lines          | **IN-RUNTIME** (`linkGraph.js`, MST + loops) |
 | Galaxy → universe gate (galactic core)           | **OPEN**                                    |
 | Warp Cores (item, sources, cost, carry)          | **OPEN — design locked, unbuilt**           |
 | Fog of war + Piloting reveal                     | **OPEN**                                    |

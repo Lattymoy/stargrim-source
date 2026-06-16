@@ -16,6 +16,7 @@
 
 import { makeRng, childSeed } from './cosmosSeeds.js';
 import { pickStarClass } from '../systemGenerator.js';
+import { buildLinkGraph } from './linkGraph.js';
 // galaxyDensity is a pure fn of {type, params, orientation}. galaxyRender imports
 // this module, so this is a cycle — safe because it's only called inside functions
 // (generateGalaxy), never at module-eval time.
@@ -227,7 +228,8 @@ export function generateGalaxyLite(galaxySeed, forceType = null) {
  * @returns {{
  *   seed: number, name: string, type: string, orientation: number,
  *   hasBlackHole: boolean, params: object, nodeCount: number,
- *   nodes: Array<{ x: number, y: number, systemSeed: number, starClass: string, mag: number }>
+ *   nodes: Array<{ x: number, y: number, systemSeed: number, starClass: string, mag: number }>,
+ *   edges: Array<[number, number]>, adj: number[][]
  * }}
  */
 export function generateGalaxy(galaxySeed, forceType = null) {
@@ -257,6 +259,10 @@ export function generateGalaxy(galaxySeed, forceType = null) {
     nodes.push({ x, y, systemSeed, starClass, mag });
   }
 
+  // The warp route network over the systems: an MST backbone (every system
+  // reachable) + a few loops. See linkGraph.js / [[Warp & Travel]].
+  const graph = buildLinkGraph(nodes);
+
   return {
     seed,
     name: `PCG-${seed.toString(36).toUpperCase()}`,
@@ -266,5 +272,7 @@ export function generateGalaxy(galaxySeed, forceType = null) {
     params,
     nodeCount: nodes.length,
     nodes,
+    edges: graph.edges,
+    adj: graph.adj,
   };
 }
