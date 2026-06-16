@@ -237,10 +237,12 @@ The destruction sequence (morph Integrity → critical):
   in-run purpose. (How it's called / cost / cooldown — TBD.)
 - **Storage-spill pickup** — destroyed-morph cargo becomes a field pickup.
 
-**⏸ PARKED (Mac: "talk about this later"):** **Starfarers DEGRADE with planetary
-conditions** while on foot (and maybe in-morph) — pointing at a **"suit"
-equipment** that protects against exposure, tying the on-foot vulnerability into
-[[Surface Survival]]'s existing hostility → temp/O₂ system. Its own conversation.
+**✅ RESOLVED (2026-06-16):** **exposure tolerance is a Starfarer stat —
+`Survivability`** ([[Surface Survival]]), the `tolerance` term in the drain
+formula (maps to the stubbed `tol`). **No "suit" item, no morph buffer** —
+survival is purely the pilot's, in their own lane. The morph stays combat +
+carry only. (Broader Starfarer "degradation" beyond exposure is not a thing
+unless raised later; the full Starfarer stat model stays parked, Q4.)
 
 ### Starfarer appearance on the morph (Q8 — SETTLED)
 The pilot's look shows in **two contexts, never layered on the morph** (the morph
@@ -350,8 +352,6 @@ list below — each its own conversation, none blocking — plus the eventual co
   extraction (Q6).
 - **Extraction-defend mode** — defend sub-mode, maybe chance-triggered (Q6).
 - **Vessel morph call-in details** — how it's called, cost, cooldown (Q7).
-- **Starfarer degradation + "suit" equipment** — on-foot/in-morph exposure, suit
-  as protection, ties into [[Surface Survival]] (Q7).
 - **Starfarer stat model** — the real (non-stubbed) specialization stats (Q4).
 
 ### Doc reconciliation flags (for a later bible pass)

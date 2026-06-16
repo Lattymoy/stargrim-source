@@ -29,6 +29,14 @@ fiction). Decisions:
   next section), so readouts feel like instruments and differ per world.
 - **Land-but-bleed, not a hard gate** — you can always descend; without enough
   suit you take exposure (drain). Suits are a clock you race / extend, not a wall.
+> **Reconciliation (2026-06-16):** after the morph-combat pivot, exposure
+> tolerance is the **Starfarer's `Survivability` stat** — NOT a suit item. There
+> is **no suit** and **no morph buffer**: survival is purely the pilot's, in their
+> own lane (the morph is combat + carry only). Survivability maps onto the stubbed
+> `tol` in `src/starfarer/`. Read every "suit" / "SUIT REQUIRED" below as the pilot
+> needing high Survivability for that world. The hostility model and drain formula
+> are unchanged; only the `tolerance` source moved from gear to a stat.
+
 ## The model: one hostility value, two readouts (LOCKED 2026-06-02)
 
 Each world has **one internal `hostility` value** (0 = shirtsleeve, →1 = lethal)
@@ -66,11 +74,11 @@ scorched world hugging the star is lethal.
   verdict — **SHIRTSLEEVE** or **SUIT REQUIRED** — so you decide before committing.
 - **On the surface**: TEMP / O₂ sit in the HUD; if hostile, an **exposure /
   thermal-integrity bar** drains at the rate hostility sets (mild world = slow
-  trickle, lethal = burns down fast). A better suit widens tolerance → previously
-  lethal worlds become survivable (progression for free).
+  trickle, lethal = burns down fast). Higher **Survivability** widens tolerance →
+  previously lethal worlds become survivable (progression via the pilot you bring).
 
 ```
-drain/sec = max(0, hostility - suit.tolerance) * RATE   # empties integrity -> damage / forced off-surface
+drain/sec = max(0, hostility - survivability) * RATE   # survivability = Starfarer stat (was suit.tolerance); empties integrity -> damage / forced off-surface
 ```
 
 **Land model:** land-but-bleed (you can always descend; without enough suit you
