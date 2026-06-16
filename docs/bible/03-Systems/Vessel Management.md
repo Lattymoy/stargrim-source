@@ -79,7 +79,7 @@ Two functional lanes plus the structural pieces. The **work pose** is the
 | --- | --- | --- | --- | --- |
 | **COMMAND** | helm — fly the ship | Piloting | 3×4 (LOCKED) | console (`tinker`) |
 | **ENGINE** | propulsion (carries the nozzles) | Engineering | 2×2 | `fixing` |
-| **REACTOR** | power core (sim deferred — a room for now) | Engineering | 2×2 | `fixing` |
+| **REACTOR** | warp power core — Engineering sets the warp cost | Engineering | 4×4 (LOCKED) | `fixing` |
 | **GUNNERY** | weapons control | Gunnery | 2×2 | `shoot` |
 | **SENSORS** | scan the system, find bodies/POIs | Wayfaring | 2×2 | console (`tinker`) |
 
@@ -124,11 +124,13 @@ UI-interface refresh pass before moving to the next.
 - **Starfarer slots:** 1.
 - **Required for traversal:** YES — no pilot in the COMMAND slot, no flight.
 - **Aptitude:** Piloting only (Wayfaring removed from COMMAND).
-- **Function:** the pilot's **Piloting** stat sets **ship speed**, which sets how
-  fast you cross **AU distances**. Travel is **abstract / map-select** — you pick a
-  destination and your speed resolves the crossing, not real-time stick-flying.
-- **Note:** fuel/range is a SEPARATE system (speed = how fast, fuel = how far) —
-  not COMMAND's, picked up when that system is reached.
+- **Function:** the pilot's **Piloting** stat extends how far out the **branching
+  warp pathways** on the map are visible — more lookahead into the route tree
+  ahead. (Piloting **NO LONGER** sets ship speed; that earlier role is retired,
+  2026-06-16.)
+- **Travel between systems** is **WARP**, which is the REACTOR's job — costed in
+  **Warp Cores** and modulated by the REACTOR Starfarer's **Engineering** (see the
+  REACTOR section below). This supersedes the old speed/fuel framing.
 - **UI refresh:** the SHIP panel (the whole CREW/BUILD menu) is now **in-game** —
   it opens from the SHIP bay and COMMAND places at 3×4 there. Its **bridge interior**
   (`rCommand` in `src/ui/shipRooms.js`) is reworked for the tall room (2026-06-16):
@@ -142,6 +144,27 @@ UI-interface refresh pass before moving to the next.
   whole), driven by how close the nearest **walking** crew is to that corner (shut
   otherwise). Generic in `drawHull`, so any module gets it as it is built out.
   Pathing crew specifically through the door cells is a later refinement.
+
+### REACTOR (LOCKED 2026-06-16)
+
+- **Size:** 4×4. (Like COMMAND, supersedes the 2×2 in the catalog/starter
+  description above — the "starting ship = four 2×2 modules" line is now stale for
+  REACTOR as well; the exact starter loadout stays OPEN.)
+- **Starfarer slots:** 1.
+- **Required for traversal:** YES.
+- **Aptitude:** Engineering.
+- **Function — WARP:** the REACTOR powers **warp** between systems. Each warp
+  **consumes Warp Cores**, and the REACTOR Starfarer's **Engineering** sets that
+  cost — higher Engineering → cheaper warp (fewer cores per jump).
+- **Warp Cores:** a consumable resource (the warp "fuel"). Where they come from
+  (mined / bought / crafted) is **OPEN**.
+- **Split from COMMAND:** Piloting (COMMAND) governs how far out the **branching
+  warp pathways** are visible — where you *can* go; REACTOR (Engineering + Warp
+  Cores) is the *cost* of actually warping there. Piloting no longer touches ship
+  speed.
+- **Interior:** the room art (`rReactor`, `src/ui/shipRooms.js`) is the next build
+  step — designed with Mac one-by-one, and it inherits the hull connector doors
+  automatically.
 
 ---
 
