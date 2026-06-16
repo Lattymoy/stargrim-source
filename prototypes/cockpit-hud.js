@@ -107,24 +107,33 @@ function corners(ctx, x, y, w, h, len, color, lw) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const L = Math.min(len, w * 0.4, h * 0.45);
+  const r = Math.min(L * 0.7, 6);
+  // top-left
   ctx.beginPath();
   ctx.moveTo(x, y + L);
-  ctx.lineTo(x, y);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
   ctx.lineTo(x + L, y);
   ctx.stroke();
+  // top-right
   ctx.beginPath();
   ctx.moveTo(x + w - L, y);
-  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
   ctx.lineTo(x + w, y + L);
   ctx.stroke();
+  // bottom-left
   ctx.beginPath();
   ctx.moveTo(x, y + h - L);
-  ctx.lineTo(x, y + h);
+  ctx.lineTo(x, y + h - r);
+  ctx.arcTo(x, y + h, x + r, y + h, r);
   ctx.lineTo(x + L, y + h);
   ctx.stroke();
+  // bottom-right
   ctx.beginPath();
   ctx.moveTo(x + w - L, y + h);
-  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + w - r, y + h);
+  ctx.arcTo(x + w, y + h, x + w, y + h - r, r);
   ctx.lineTo(x + w, y + h - L);
   ctx.stroke();
 }
@@ -216,23 +225,28 @@ function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, labels, glow, gp) {
     if (active) {
       const uy = bot - 2;
       const hw = w * 0.28;
+      const ur = Math.max(2, Math.round(cfg.barH * 0.09)); // rounded-corner radius
+      const underline = () => {
+        ctx.beginPath();
+        ctx.moveTo(cx - hw, uy - ur);
+        ctx.arcTo(cx - hw, uy, cx - hw + ur, uy, ur);
+        ctx.lineTo(cx + hw - ur, uy);
+        ctx.arcTo(cx + hw, uy, cx + hw, uy - ur, ur);
+      };
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       if (glow > 0) {
         ctx.save();
         ctx.strokeStyle = P.accent;
         ctx.globalAlpha = 0.3 * glow * gp;
         ctx.lineWidth = Math.max(2, cfg.barH * 0.07);
-        ctx.beginPath();
-        ctx.moveTo(cx - hw, uy);
-        ctx.lineTo(cx + hw, uy);
+        underline();
         ctx.stroke();
         ctx.restore();
       }
       ctx.strokeStyle = P.accentBright;
       ctx.lineWidth = Math.max(1, cfg.barH * 0.028);
-      ctx.beginPath();
-      ctx.moveTo(cx - hw, uy);
-      ctx.lineTo(cx + hw, uy);
+      underline();
       ctx.stroke();
       ctx.lineCap = 'butt';
     }
