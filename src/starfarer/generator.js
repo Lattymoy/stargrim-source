@@ -14,11 +14,11 @@
 // ─────────────────────────────────────────────────────────────
 
 import { makeRng } from '../space/rng.js';
+import { codename } from './codename.js';
 import {
   STAT_KEYS,
   GRADES,
   DEFAULT_GRADE,
-  NAMES,
   GENDERS,
   PERSONALITIES,
   MARKS_BORN,
@@ -86,7 +86,7 @@ export function generate(seed, options = {}) {
   }
   const gradeDef = GRADES[grade];
 
-  const name = pick(NAMES);
+  const name = codename(seed);
 
   // Gender (weighted).
   const gRoll = r() * 100;
