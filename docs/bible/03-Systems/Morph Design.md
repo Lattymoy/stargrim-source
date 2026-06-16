@@ -1,10 +1,11 @@
 # Morph Design — what Morphs ARE in the game
 
-**Status:** FIRST-PASS COMPLETE (2026-06-15). The core morph spec is settled (Q1-8
-below). Remaining work is the parked sub-system conversations (none blocking) +
-the eventual code. The procedural genome (`[[Procedural Morphs]]`) is now
-understood as **cosmetic-only** — it dresses morphs, the systems here are what
-make morphs a GAME. Built through conversation, one question at a time.
+**Status:** SPEC COMPLETE — core settled (Q1-8, 2026-06-15) + the difficulty
+model and the suit→Survivability resolution LOCKED (2026-06-16). Remaining work is
+the few parked sub-system conversations (none blocking) + the eventual code. The
+procedural genome (`[[Procedural Morphs]]`) is now understood as **cosmetic-only**
+— it dresses morphs; the systems here are what make morphs a GAME. Built through
+conversation, one question at a time.
 
 This doc records DECISIONS as they're settled (one question at a time). Open
 questions sit in the queue at the bottom. Nothing here is code yet.
@@ -156,7 +157,7 @@ their specific names/meanings, and do NOT pull the "how specialization weights
 things" thread yet. The Starfarer stat model is a separate, later conversation.
 Settled here is only the *relationship*: separate lanes, all can pilot.
 
-### Enemy Starfarers + morphs (Q5 — SETTLED, one piece parked)
+### Enemy Starfarers + morphs (Q5 — SETTLED)
 **Enemies field the SAME 3 classes** the player can pilot (an enemy Bantam =
 fast/fragile attacker, Magnum = slow/armored bruiser, Amalgam = rare elite). No
 separate enemy taxonomy — the classes ARE the enemy types. Coherent (the world is
@@ -178,11 +179,10 @@ genome), and **faction** (color identity, NPC-only).
 rare balanced class, a rare enemy Amalgam reads as an elite encounter — a free
 payoff from the rarity already defined.
 
-**⏸ PARKED for its own discussion — encounter difficulty / DANGER LEVELS:** Mac
-wants difficulty scaling handled separately, thinking in terms of **danger levels
-for planetoid bodies** (the body you land on carries a danger rating driving
-what/how-many you face). Not designed here. (Likely connects to [[Surface
-Survival]]'s per-body hostility + [[Universe Objects]] orbital bands.)
+**Encounter difficulty → now LOCKED** (see _Difficulty model — LOCKED_ below):
+one authored 0..1 danger scalar per body (`galaxyDanger`) derives enemy count,
+class mix, elite chance, and loot. (This was parked when Q5 was first written;
+resolved 2026-06-16.)
 
 ### Found + claimed morphs — the field loop (Q6 — core SETTLED, deeper ideas parked)
 Morphs (Starship / Chassis / Rover) exist as **physical props in the field** —
