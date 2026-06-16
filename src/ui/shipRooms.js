@@ -66,6 +66,54 @@ function console2(ctx, x, fy, w, h, t, seed) {
   ctx.stroke();
 }
 
+// a proper control console (centred at cx, base at baseY): cabinet, two lit
+// readout panels flanking the operator, a slanted control surface, indicator lights
+function consolePro(ctx, cx, baseY, w, h, t) {
+  const l = cx - w / 2;
+  const top = baseY - h;
+  // cabinet body
+  ctx.fillStyle = warm(0.85);
+  ctx.fillRect(l, top, w, h);
+  ctx.strokeStyle = A(0.5);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(l + 0.5, top + 0.5, w - 1, h - 1);
+  // two lit readout panels on the front, flanking where the operator stands
+  const pw = w * 0.22;
+  const ph = h * 0.5;
+  const py = top + h * 0.22;
+  for (const px of [l + w * 0.06, l + w * 0.72]) {
+    const g = ctx.createLinearGradient(0, py, 0, py + ph);
+    g.addColorStop(0, AB(0.45 + 0.3 * pulse(t, 3, px)));
+    g.addColorStop(1, A(0.16));
+    ctx.fillStyle = g;
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = AB(0.55);
+    ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+    const ly = py + 1 + ((t * 12 + px) % Math.max(1, ph - 2));
+    ctx.strokeStyle = AB(0.4);
+    ctx.beginPath();
+    ctx.moveTo(px + 1, ly);
+    ctx.lineTo(px + pw - 1, ly);
+    ctx.stroke();
+  }
+  // slanted lit control surface across the top
+  ctx.fillStyle = AB(0.3 + 0.3 * pulse(t, 4, 2));
+  ctx.beginPath();
+  ctx.moveTo(l, top);
+  ctx.lineTo(l + w, top);
+  ctx.lineTo(l + w - 3, top - h * 0.3);
+  ctx.lineTo(l + 3, top - h * 0.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = AB(0.55);
+  ctx.stroke();
+  // indicator lights along the control surface
+  for (let d = 0; d < 5; d++) {
+    ctx.fillStyle = AB(0.35 + 0.5 * pulse(t, 5, d * 1.3));
+    ctx.fillRect(l + 3 + d * ((w - 6) / 5), top - h * 0.22, 2, 2);
+  }
+}
+
 // a soft light pool cast on the deck by a glowing fixture
 function floorGlow(ctx, cxp, floorY, rw, intensity, t, seed) {
   const f = 0.55 + 0.45 * pulse(t, 3, seed);
@@ -81,40 +129,152 @@ function floorGlow(ctx, cxp, floorY, rw, intensity, t, seed) {
 // ── room interiors ────────────────────────────────────────────────────────
 
 function rReactor(ctx, x, y, w, h, fy, t) {
-  // central core with a pulsing bloom + containment rings
-  const cxp = x + w * 0.42;
-  const cyp = y + h * 0.5;
+  const cxp = x + w * 0.5;
+  const cyp = y + h * 0.4;
   const R = Math.min(w, h) * 0.26;
-  const f = pulse(t, 2.2, 0);
-  const g = ctx.createRadialGradient(cxp, cyp, 1, cxp, cyp, R * 2.1);
-  g.addColorStop(0, AB(0.5 + 0.4 * f));
-  g.addColorStop(0.5, A(0.32 * (0.6 + 0.4 * f)));
-  g.addColorStop(1, A(0));
-  ctx.fillStyle = g;
+  const f = pulse(t, 1.8, 0);
+  const HOT = (a) => 'rgba(255,247,228,' + a.toFixed(3) + ')';
+
+  // room bloom thrown by the core
+  const bg = ctx.createRadialGradient(cxp, cyp, 1, cxp, cyp, R * 3);
+  bg.addColorStop(0, AB(0.5 + 0.3 * f));
+  bg.addColorStop(0.5, A(0.22 * (0.6 + 0.4 * f)));
+  bg.addColorStop(1, A(0));
+  ctx.fillStyle = bg;
   ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = AB(0.7 + 0.3 * f);
+
+  // mount — braces from the ceiling corners to the ring, a stem to the console
+  ctx.strokeStyle = A(0.5);
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(cxp, cyp, R * (0.55 + 0.06 * f), 0, TAU);
+  ctx.moveTo(x + w * 0.14, y + h * 0.12);
+  ctx.lineTo(cxp - R * 0.62, cyp - R * 0.95);
+  ctx.moveTo(x + w * 0.86, y + h * 0.12);
+  ctx.lineTo(cxp + R * 0.62, cyp - R * 0.95);
+  ctx.stroke();
+  const stemTop = cyp + R * 1.05;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cxp, stemTop);
+  ctx.lineTo(cxp, fy);
+  ctx.stroke();
+  for (let p = 0; p < 4; p++) {
+    const fr = (t * 0.7 + p / 4) % 1;
+    const py = stemTop + fr * (fy - stemTop);
+    ctx.fillStyle = HOT(0.85 * (1 - fr * 0.5));
+    ctx.fillRect(cxp - 2, py, 4, 5);
+  }
+
+  // core body — a glowing orb
+  const core = ctx.createRadialGradient(cxp, cyp, 1, cxp, cyp, R);
+  core.addColorStop(0, AB(0.92));
+  core.addColorStop(0.55, A(0.6));
+  core.addColorStop(1, A(0.38));
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(cxp, cyp, R, 0, TAU);
   ctx.fill();
-  for (let i = 0; i < 3; i++) {
-    ctx.strokeStyle = A(0.5 - i * 0.1);
-    ctx.lineWidth = 1.4;
+  // corona striations (rotating, flicker)
+  const NUM = 24;
+  for (let i = 0; i < NUM; i++) {
+    const a = (i / NUM) * TAU + t * 0.12;
+    const len = R * (0.5 + 0.45 * pulse(t, 1.1, i * 1.7));
+    ctx.strokeStyle = AB(0.6 * (0.4 + 0.6 * pulse(t, 0.9, i)));
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(cxp, cyp, R * (1 + i * 0.34), 0, TAU);
+    ctx.moveTo(cxp + Math.cos(a) * R * 0.34, cyp + Math.sin(a) * R * 0.34);
+    ctx.lineTo(cxp + Math.cos(a) * len, cyp + Math.sin(a) * len);
     ctx.stroke();
   }
-  // conduits down to the deck
-  ctx.strokeStyle = A(0.45);
-  ctx.lineWidth = 2;
+  // searing hot centre (concentrated)
+  const hot = ctx.createRadialGradient(cxp, cyp, 0.5, cxp, cyp, R * 0.48);
+  hot.addColorStop(0, HOT(1));
+  hot.addColorStop(0.4, AB(0.95));
+  hot.addColorStop(1, A(0));
+  ctx.fillStyle = hot;
   ctx.beginPath();
-  ctx.moveTo(cxp - R, cyp + R * 0.6);
-  ctx.lineTo(cxp - R, fy);
-  ctx.moveTo(cxp + R, cyp + R * 0.6);
-  ctx.lineTo(cxp + R, fy);
-  ctx.stroke();
+  ctx.arc(cxp, cyp, R * 0.48, 0, TAU);
+  ctx.fill();
+
+  // heavy containment ring (segmented torus) around the core
+  const RR = R * 1.1;
+  const SEG = 8;
+  ctx.lineWidth = R * 0.22;
+  ctx.strokeStyle = warm(0.82);
+  for (let s = 0; s < SEG; s++) {
+    const a0 = (s / SEG) * TAU + 0.09;
+    const a1 = ((s + 1) / SEG) * TAU - 0.09;
+    ctx.beginPath();
+    ctx.arc(cxp, cyp, RR, a0, a1);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = AB(0.4);
+  for (let s = 0; s < SEG; s++) {
+    const a0 = (s / SEG) * TAU + 0.12;
+    const a1 = ((s + 1) / SEG) * TAU - 0.12;
+    ctx.beginPath();
+    ctx.arc(cxp, cyp, RR - R * 0.1, a0, a1);
+    ctx.stroke();
+  }
+  ctx.fillStyle = AB(0.7);
+  for (let s = 0; s < SEG; s++) {
+    const a = (s / SEG) * TAU;
+    ctx.beginPath();
+    ctx.arc(cxp + Math.cos(a) * RR, cyp + Math.sin(a) * RR, 1.7, 0, TAU);
+    ctx.fill();
+  }
+
+  // crackling arcs bridging the core rim across the ring (flicker) — on top
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 8; i++) {
+    if (pulse(t, 0.32 + i * 0.08, i * 4.3) < 0.55) continue;
+    const a = (i / 8) * TAU + t * 0.25;
+    const r0 = R * 0.9;
+    const r1 = RR + R * 0.06;
+    const x0 = cxp + Math.cos(a) * r0;
+    const y0 = cyp + Math.sin(a) * r0;
+    const x1 = cxp + Math.cos(a) * r1;
+    const y1 = cyp + Math.sin(a) * r1;
+    const xm = (x0 + x1) * 0.5 + Math.cos(a + 1.5) * 3.5;
+    const ym = (y0 + y1) * 0.5 + Math.sin(a + 1.5) * 3.5;
+    ctx.strokeStyle = HOT(0.9);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(xm, ym);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  }
+
   deck(ctx, x, fy, w);
-  floorGlow(ctx, cxp, fy, R * 1.7, 1, t, 0);
-  console2(ctx, x + w * 0.74, fy, w * 0.2, h * 0.22, t, 3);
+
+  // a small raised dais keeps the operator off the walkway; the control console
+  // sits on it. The operator stands on the lit top (lifted in drawCrewLayer).
+  const platTop = y + h * 0.8;
+  const ptw = w * 0.44;
+  const pl = cxp - ptw / 2;
+  const pr = cxp + ptw / 2;
+  ctx.fillStyle = warm(0.85);
+  ctx.fillRect(pl, platTop, ptw, fy - platTop);
+  ctx.strokeStyle = A(0.5);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pl + 0.5, platTop + 0.5, ptw - 1, fy - platTop - 1);
+  const stepH = h * 0.04;
+  ctx.fillStyle = warm(0.82);
+  ctx.fillRect(pl - w * 0.05, fy - stepH, ptw + w * 0.1, stepH);
+  ctx.strokeStyle = AB(0.4);
+  ctx.beginPath();
+  ctx.moveTo(pl - w * 0.05, fy - stepH + 0.5);
+  ctx.lineTo(pr + w * 0.05, fy - stepH + 0.5);
+  ctx.stroke();
+  ctx.strokeStyle = AB(0.78);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(pl - 2, platTop);
+  ctx.lineTo(pr + 2, platTop);
+  ctx.stroke();
+  floorGlow(ctx, cxp, fy, w * 0.38, 0.7, t, 3);
+  consolePro(ctx, cxp, platTop, ptw * 0.92, h * 0.12, t);
 }
 
 function rEngine(ctx, x, y, w, h, fy, t) {

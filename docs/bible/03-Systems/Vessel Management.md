@@ -164,9 +164,15 @@ UI-interface refresh pass before moving to the next.
   warp pathways** are visible — where you *can* go; REACTOR (Engineering + Warp
   Cores) is the *cost* of actually warping there. Piloting no longer touches ship
   speed.
-- **Interior:** the room art (`rReactor`, `src/ui/shipRooms.js`) is the next build
-  step — designed with Mac one-by-one, and it inherits the hull connector doors
-  automatically.
+- **Interior (LOCKED 2026-06-16):** `rReactor` (`src/ui/shipRooms.js`) — a large
+  searing plasma core (corona + hot centre, pulsing) wrapped in a heavy segmented
+  containment ring with bolted joints, arcs crackling across the gap, energy pulsing
+  down a stem to the console. The Engineering operator works it **back-on** (the
+  `tinker` / CONSOLE pose at `heading: 0`), lifted onto a **compact two-tier dais**
+  so the deck/walkway stays clear for crew passing through — at a control console
+  (`consolePro`) with lit readout panels flanking the operator + a slanted control
+  surface + indicator lights. Inherits the hull connector doors. Before/after:
+  `public/visual-changes/reactor/`.
 
 ---
 

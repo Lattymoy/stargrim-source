@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — REACTOR interior (visual changes)</title>
+    <style>
+      body {
+        background: #0a0805;
+        color: #f7b34d;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 32px;
+        color: #ffd584;
+      }
+      p {
+        color: #d8b884;
+        max-width: 760px;
+      }
+      .meta {
+        color: #aa7434;
+        font-size: 11px;
+      }
+      .pill {
+        display: inline-block;
+        background: #1a1409;
+        color: #ffd584;
+        padding: 2px 8px;
+        border-radius: 3px;
+        font-size: 11px;
+      }
+      .pair {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin: 12px 0 8px;
+      }
+      figure {
+        margin: 0;
+        flex: 1 1 320px;
+      }
+      figcaption {
+        color: #aa7434;
+        font-size: 11px;
+        margin-bottom: 6px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      img {
+        width: 100%;
+        border: 1px solid #3a2a12;
+        image-rendering: pixelated;
+        display: block;
+      }
+      code {
+        background: #161009;
+        padding: 1px 4px;
+        border-radius: 2px;
+        color: #ffe4a8;
+      }
+      a {
+        color: #ffd584;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>REACTOR interior</h1>
+      <p class="meta">
+        Locked: 2026-06-16 &nbsp;·&nbsp;
+        <span class="pill">SHIP PANEL — 4×4 module</span> &nbsp;·&nbsp; In-game: tap
+        the SHIP bay → CREW tab. Renderers: <code>src/ui/shipRooms.js</code>
+        (<code>rReactor</code> / <code>consolePro</code>),
+        <code>src/ui/shipPanel.js</code> (crew layer).
+      </p>
+
+      <p>
+        REACTOR went from a placeholder (a flat off-centre glowing disc with thin
+        rings and a plain deck-level desk) to its locked interior: a searing plasma
+        core throwing corona, wrapped in a heavy segmented containment ring with
+        bolted joints, arcs crackling across the gap, energy pulsing down the stem.
+        The operator works it back-on (the <code>tinker</code> / CONSOLE pose at
+        <code>heading: 0</code>), lifted onto a compact two-tier dais so the deck
+        stays clear for crew walking through — at a control console with lit readout
+        panels flanking the operator and a slanted control surface.
+      </p>
+
+      <div class="pair">
+        <figure>
+          <figcaption>Before — placeholder</figcaption>
+          <img src="before.png" alt="Old REACTOR placeholder" />
+        </figure>
+        <figure>
+          <figcaption>After — locked</figcaption>
+          <img src="after.png" alt="New REACTOR interior" />
+        </figure>
+      </div>
+    </div>
+  </body>
+</html>

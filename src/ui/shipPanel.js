@@ -209,6 +209,12 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
       const fx = cx(m.col + m.w / 2);
       const platTop = cy(m.row) + m.h * cs * 0.79;
       drawCrewFigure(ctx, { ...k, heading: 0 }, fx, platTop, cs * 0.088, 2);
+    } else if (m && m.type === 'reactor' && k.state === 'work') {
+      // REACTOR, AT STATION: back-on at the console, lifted onto the small dais
+      // (platTop mirrors rReactor's 0.8) so the walkway/deck stays clear.
+      const fx = cx(m.col + m.w / 2);
+      const platTop = cy(m.row) + m.h * cs * 0.8;
+      drawCrewFigure(ctx, { ...k, heading: 0 }, fx, platTop, cs * 0.088, 2);
     } else {
       drawCrewFigure(ctx, k, cx(k.cc), cy(k.cr + 1) - inset, cs * 0.088, 2);
     }
