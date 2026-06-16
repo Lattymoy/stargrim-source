@@ -59,17 +59,23 @@
         display: block;
         image-rendering: pixelated;
         width: auto;
-        height: 70vh;
-        max-height: 640px;
+        height: 48vh;
+        max-height: 460px;
         aspect-ratio: 360 / 640;
         box-shadow: 0 0 0 1px #11203a;
       }
-      /* sticky control bar */
-      .bar {
+      /* the viewer (buttons + canvas) stays pinned while the sliders scroll */
+      .viewer {
         position: sticky;
         top: 0;
-        z-index: 5;
+        z-index: 10;
         background: #05060c;
+        padding-bottom: 10px;
+        margin-bottom: 2px;
+        box-shadow: 0 6px 10px -6px #05060c;
+      }
+      /* control bar (inside the pinned viewer) */
+      .bar {
         padding: 8px 0;
         display: flex;
         gap: 8px;
@@ -100,10 +106,22 @@
         border-color: #3a6adf;
         color: #cfe0ff;
       }
+      .tuning-head {
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        color: #f5deb0;
+        padding: 6px 0 4px;
+        border-top: 1px solid #2a3a5e;
+      }
+      .tuning-head span {
+        color: #5f6b88;
+        letter-spacing: 0.04em;
+      }
       #sliders {
         display: flex;
         flex-direction: column;
         gap: 4px;
+        padding-bottom: 40vh;
       }
       .grp {
         margin-top: 12px;
@@ -175,15 +193,18 @@
       </p>
     </header>
     <div class="wrap">
-      <div class="bar">
-        <button id="play">PLAY WARP</button>
-        <button id="loop">LOOP</button>
-        <button id="variant">WITH SHIP (sys→gal)</button>
-        <button id="tier">LABEL: HEADER</button>
-        <button id="mute">SOUND</button>
-        <button id="copy">COPY TUNING</button>
+      <div class="viewer">
+        <div class="bar">
+          <button id="play">PLAY WARP</button>
+          <button id="loop">LOOP</button>
+          <button id="variant">WITH SHIP (sys→gal)</button>
+          <button id="tier">LABEL: HEADER</button>
+          <button id="mute">SOUND</button>
+          <button id="copy">COPY TUNING</button>
+        </div>
+        <div class="stage"><canvas id="stage"></canvas></div>
       </div>
-      <div class="stage"><canvas id="stage"></canvas></div>
+      <div class="tuning-head">TUNING <span>— scroll; the view stays pinned</span></div>
       <div id="sliders"></div>
     </div>
     <script type="module" src="./warp-sequence.js"></script>
