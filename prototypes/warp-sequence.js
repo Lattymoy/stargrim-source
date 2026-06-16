@@ -1,125 +1,359 @@
 // ─────────────────────────────────────────────────────────────
-// Warp Sequence — solo-tune prototype (Stargrim)
+// Warp Sequence — solo-tune prototype v2 (Stargrim)
 //
-// Tunes the tier-warp transition choreography in isolation, before any
-// runtime integration. The same sequence plays on System<->Galaxy and
-// Galaxy<->Universe (Option B: every tier crossing is a discrete warp); the
-// only difference is whether the player ship is present.
+// Deep immersive pass. The tier-warp (Option B) is one continuous experience:
+// you are sitting in the cockpit, the drive spools, space tears, you punch
+// through, you arrive. Built to FEEL right at the defaults — the sliders are a
+// bonus, not a dependency.
 //
-// Beats (each independently tunable):
-//   1 IDLE      — the source view (system: star+orbit+ship; galaxy: field)
-//   2 CHARGE    — burnT ramps (the LOCKED aft-burn plume builds), hull energy
-//                 glow builds, the ship squares up toward the tear vector
-//   3 COUNTDOWN — "WARP ENGAGING" then 3 / 2 / 1, pulsing in the Title face
-//   4 LAUNCH    — a tear opens ahead; the ship accelerates + recedes into it
-//   5 DISTORT   — the SCREEN (world view) distorts (slice displacement + amber
-//                 warm/cool split + bloom) cross-fading to the destination
-//   6 SETTLE    — distortion eases out, the destination resolves, visor flips
+// Immersion layers (all authored + tuned here, grounded in the house language):
+//   • AUDIO   — procedural Web Audio in the synth.js idiom (no files): a rising
+//               drive whine, countdown ticks, a sub-bass rip, a transit roar,
+//               an arrival boom. iOS-safe (context created/resumed on the tap).
+//   • CANOPY  — baked scanlines + vignette + edge curvature + faint flicker over
+//               the whole frame, so it always reads as looking through glass.
+//   • FTL     — the starfield stretches toward the warp vector as energy builds.
+//   • TEAR    — fracture cracks spread, the rift opens, a shockwave rings out.
+//   • TUNNEL  — radial warp streaks during transit; the cockpit UI itself
+//               distorts through the punch (the original vision), then snaps back.
+//   • ARRIVAL — the destination overshoots into frame and the HUD reboots.
 //
-// REAL assets (not faked): the mothership (renderVesselInto + the burn
-// envelope), the cockpit frame (renderCockpitHud / renderVisorHud), the Title
-// + Header display faces. The star-system + galaxy BACKDROPS are credible
-// stand-ins for tuning the transition; integration swaps in renderStar /
-// renderGalaxy. The tear + distortion are the authored VFX under tune here.
+// REAL assets: the mothership (renderVesselInto + the burn envelope), the
+// cockpit frame (renderCockpitHud / renderVisorHud), the Title + Header faces.
+// Star-system + galaxy backdrops are credible stand-ins (integration swaps in
+// renderStar / renderGalaxy). The warp VFX + audio are the authored work.
 // ─────────────────────────────────────────────────────────────
 
-import {
-  PALETTE,
-  DEFAULT_CFG,
-  renderCockpitHud,
-  renderVisorHud,
-} from './cockpit-hud.js';
+import { PALETTE, DEFAULT_CFG, renderCockpitHud, renderVisorHud } from './cockpit-hud.js';
 import { renderVesselInto, applyPaint } from '../src/vessel/vessel.js';
 import { TITLE, glyphRows as titleRows, glyphWidth as titleW } from './title-font-data.js';
 import { HEADER, glyphRows as headerRows, glyphWidth as headerW } from './header-font-data.js';
 
-// render resolution (portrait, mobile-first; CSS scales up, pixelated)
 const RW = 360;
 const RH = 640;
 
-// ── tuning defaults (every field is slider-bound; COPY TUNING dumps this) ──
+// ── tuning (defaults are dialed for feel; COPY TUNING dumps them) ──
 const TUNE = {
   // CHARGE
-  chargeDur: 1200, // ms the engines spool before the countdown
-  burnPeak: 1.0, // plume drive at full charge (0..1.4)
-  energyGlow: 0.8, // hull energy-build bloom (0..1.5)
-  preShake: 0.6, // screen tremble during charge (0..2 px)
-  squareUp: 0.7, // how hard the ship turns to face the tear during charge (0..1)
+  chargeDur: 1500,
+  burnPeak: 1.15,
+  energyGlow: 1.0,
+  filaments: 1, // hull energy arcs (0/1)
+  preShake: 0.7,
 
   // COUNTDOWN
-  labelHold: 700, // ms "WARP ENGAGING" holds before the digits
-  tick: 600, // ms per digit (3, 2, 1)
-  pulseDepth: 0.22, // scale-pulse amount per tick (0..0.5)
-  pulseRate: 9, // pulse speed
-  labelTier: 'header', // 'header' | 'title' — the face for "WARP ENGAGING"
-  labelScale: 3, // px-per-cell for "WARP ENGAGING"
-  digitScale: 9, // px-per-cell for the big 3/2/1
-  textGlow: 1.0, // amber bloom behind the text (0..2)
+  labelHold: 760,
+  tick: 640,
+  pulseDepth: 0.26,
+  pulseRate: 11,
+  labelTier: 'header',
+  digitScale: 10,
+  textGlow: 1.1,
+  telemetry: 1, // system sub-labels (0/1)
 
   // LAUNCH + TEAR
-  tearOpen: 320, // ms for the tear to split fully open
-  tearLen: 0.42, // tear length as a fraction of view height (0.1..0.9)
-  tearWidth: 26, // tear max half-width at the belly (px)
-  tearJag: 0.5, // edge raggedness (0..1)
-  tearGlow: 1.1, // tear bloom + light spill (0..2)
-  tearCore: 1.0, // white-hot core intensity (0..1.5)
-  shipLaunch: 380, // ms for the ship to fly into the tear
-  shipRecede: 0.9, // how small the ship shrinks into the tear (0..1)
+  tearOpen: 300,
+  crackLead: 220, // ms cracks spread BEFORE the rift opens
+  tearLen: 0.46,
+  tearWidth: 28,
+  tearJag: 0.55,
+  tearGlow: 1.2,
+  tearCore: 1.1,
+  shockwave: 1.0, // ring burst on full-open (0..1.5)
+  shipLaunch: 420,
+  shipRecede: 0.92,
+  shipStreak: 1.0, // motion trail length (0..2)
 
-  // DISTORT
-  distortDur: 520, // ms the screen-distortion crossover runs
-  distortAmp: 28, // max horizontal slice displacement (px)
-  distortRows: 64, // number of horizontal slices (more = finer)
-  distortFreq: 7, // vertical wave frequency of the displacement
-  chromaSplit: 6, // amber warm/cool split offset at peak (px)
-  whiteFlash: 0.7, // bloom-to-white at the crossover peak (0..1)
-  rippleChrome: 0, // 0 = chrome stays a steady frame, 1 = chrome ripples too
+  // FTL STREAKS
+  streakCount: 240,
+  streakLen: 1.0, // length multiplier (0..2)
+  streakGlow: 1.0,
 
-  // SETTLE
-  settleDur: 480, // ms for the destination to resolve clean
+  // TRANSIT / DISTORT
+  distortDur: 560,
+  distortAmp: 26,
+  distortRows: 56,
+  distortFreq: 7,
+  radialWarp: 1.0, // barrel/zoom pulse strength (0..2)
+  chromaSplit: 6,
+  whiteFlash: 0.8,
+  chromeRipple: 1, // the cockpit UI distorts through the punch (0/1)
+
+  // ARRIVAL
+  settleDur: 620,
+  overshoot: 1.0, // destination zoom-overshoot on arrival (0..2)
+  hudReboot: 1, // visor glitch-in on arrival (0/1)
+
+  // CANOPY (always on)
+  scanline: 0.5, // scanline darkness (0..1)
+  vignette: 0.9, // edge darkening (0..1.5)
+  flicker: 0.5, // canopy luminance flicker (0..1)
+
+  // AUDIO
+  volume: 0.8,
 };
 
-// ── variant / direction state ──
 const STATE = {
-  withShip: true, // true = system->galaxy (ship present); false = entering a galaxy
+  withShip: true,
   loop: false,
+  muted: false,
   phase: 'idle',
-  clock: 0, // ms within the current phase
-  t: 0, // global seconds (animates backdrops + plume)
-  digit: 3, // current countdown digit
+  prevPhase: 'idle',
+  clock: 0,
+  t: 0,
+  digit: 3,
+  lastDigit: 0,
+  ringPulse: -1, // seconds since last countdown tick (for the ring), <0 = none
 };
 
-// ── canvases ──
+// ── canvases / buffers ──
 let canvas, ctx;
-let worldBuf, worldCtx; // the "screen" / world view (gets distorted)
-let destBuf, destCtx; // the destination view, rendered ahead for the crossover
-let vbuf, vbctx, vid, vzbuf; // the real-ship raster target (z-buffered)
-let shipCached = false; // true once the parked-pose ship frame is rastered (idle reuse)
+let worldBuf, worldCtx;
+let destBuf, destCtx;
+let chromeBuf, chromeCtx; // cockpit UI rendered here so it can distort
+let vbuf, vbctx, vid, vzbuf;
+let shipCached = false;
+let chromeLoc = ''; // cache key for the chrome buffer
+let sysBakeBuf, galBakeBuf, glassBuf;
+let stars = []; // FTL streak field (computed once)
 
-// ── pixel display-text (amber, scaled, glow) using the real authored faces ──
-function faceFor(tier) {
-  return tier === 'title'
-    ? { map: TITLE, rows: titleRows, w: titleW, cellH: 10 }
-    : { map: HEADER, rows: headerRows, w: headerW, cellH: 9 };
+// ════════════════════════ AUDIO (synth.js idiom) ════════════════════════
+let _actx = null;
+let _master = null;
+let _charge = null; // sustained drive-whine handle
+let _transit = null; // sustained roar handle
+
+function audioCtx() {
+  if (_actx) return _actx;
+  if (typeof window === 'undefined') return null;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  _actx = new AC();
+  _master = _actx.createGain();
+  _master.gain.value = TUNE.volume;
+  _master.connect(_actx.destination);
+  return _actx;
+}
+function audioResume() {
+  const c = audioCtx();
+  if (c && c.state === 'suspended' && c.resume) c.resume();
+}
+function noiseSource(c, dur) {
+  const len = Math.floor(c.sampleRate * dur);
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const s = c.createBufferSource();
+  s.buffer = buf;
+  return s;
+}
+function stopVoice(v, when) {
+  if (!v) return;
+  const c = _actx;
+  if (!c) return;
+  const t = c.currentTime;
+  try {
+    v.gain.gain.cancelScheduledValues(t);
+    v.gain.gain.setValueAtTime(v.gain.gain.value, t);
+    v.gain.gain.linearRampToValueAtTime(0.0001, t + (when || 0.18));
+    v.nodes.forEach((n) => {
+      try {
+        n.stop(t + (when || 0.18) + 0.02);
+      } catch (e) {
+        void e;
+      }
+    });
+  } catch (e) {
+    void e;
+  }
 }
 
+// rising drive whine: detuned saws sweeping up + a noise swell through an
+// opening lowpass — the engines spooling toward the jump.
+function startCharge(durSec) {
+  const c = audioCtx();
+  if (!c || STATE.muted) return;
+  audioResume();
+  const t = c.currentTime;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.16, t + durSec * 0.9);
+  g.connect(_master);
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(300, t);
+  lp.frequency.exponentialRampToValueAtTime(2600, t + durSec);
+  lp.connect(g);
+  const o1 = c.createOscillator();
+  o1.type = 'sawtooth';
+  o1.frequency.setValueAtTime(70, t);
+  o1.frequency.exponentialRampToValueAtTime(720, t + durSec);
+  const o2 = c.createOscillator();
+  o2.type = 'sawtooth';
+  o2.detune.value = 11;
+  o2.frequency.setValueAtTime(70, t);
+  o2.frequency.exponentialRampToValueAtTime(720, t + durSec);
+  const n = noiseSource(c, durSec + 0.5);
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.09, t + durSec);
+  o1.connect(lp);
+  o2.connect(lp);
+  n.connect(ng);
+  ng.connect(lp);
+  o1.start(t);
+  o2.start(t);
+  n.start(t);
+  _charge = { gain: g, nodes: [o1, o2, n] };
+}
+function tickBeep(hz, strong) {
+  const c = audioCtx();
+  if (!c || STATE.muted) return;
+  audioResume();
+  const t = c.currentTime;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(strong ? 0.22 : 0.14, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + (strong ? 0.4 : 0.16));
+  g.connect(_master);
+  const o = c.createOscillator();
+  o.type = strong ? 'triangle' : 'square';
+  o.frequency.setValueAtTime(hz, t);
+  if (strong) o.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 0.08);
+  o.connect(g);
+  o.start(t);
+  o.stop(t + 0.5);
+}
+// the rip: sub-bass drop + a downsweeping bandpassed noise burst.
+function tearHit() {
+  const c = audioCtx();
+  if (!c || STATE.muted) return;
+  audioResume();
+  const t = c.currentTime;
+  const sg = c.createGain();
+  sg.gain.setValueAtTime(0.0001, t);
+  sg.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+  sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+  sg.connect(_master);
+  const so = c.createOscillator();
+  so.type = 'sine';
+  so.frequency.setValueAtTime(140, t);
+  so.frequency.exponentialRampToValueAtTime(34, t + 0.5);
+  so.connect(sg);
+  so.start(t);
+  so.stop(t + 1.0);
+  const n = noiseSource(c, 1.0);
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 0.7;
+  bp.frequency.setValueAtTime(2200, t);
+  bp.frequency.exponentialRampToValueAtTime(180, t + 0.6);
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(0.3, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+  n.connect(bp);
+  bp.connect(ng);
+  ng.connect(_master);
+  n.start(t);
+}
+// sustained transit roar: moving filtered noise + a low drone.
+function startTransit(durSec) {
+  const c = audioCtx();
+  if (!c || STATE.muted) return;
+  audioResume();
+  const t = c.currentTime;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.2, t + 0.08);
+  g.gain.setValueAtTime(0.2, t + durSec * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + durSec);
+  g.connect(_master);
+  const n = noiseSource(c, durSec + 0.5);
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 800;
+  const lfo = c.createOscillator();
+  lfo.type = 'sine';
+  lfo.frequency.value = 6;
+  const lfoG = c.createGain();
+  lfoG.gain.value = 500;
+  lfo.connect(lfoG);
+  lfoG.connect(lp.frequency);
+  const drone = c.createOscillator();
+  drone.type = 'sawtooth';
+  drone.frequency.value = 48;
+  const dg = c.createGain();
+  dg.gain.value = 0.5;
+  drone.connect(dg);
+  dg.connect(g);
+  n.connect(lp);
+  lp.connect(g);
+  n.start(t);
+  lfo.start(t);
+  drone.start(t);
+  _transit = { gain: g, nodes: [n, lfo, drone] };
+}
+// arrival: a low boom + a settling bright shimmer.
+function arrivalHit() {
+  const c = audioCtx();
+  if (!c || STATE.muted) return;
+  audioResume();
+  const t = c.currentTime;
+  const bg = c.createGain();
+  bg.gain.setValueAtTime(0.0001, t);
+  bg.gain.exponentialRampToValueAtTime(0.4, t + 0.03);
+  bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+  bg.connect(_master);
+  const bo = c.createOscillator();
+  bo.type = 'sine';
+  bo.frequency.setValueAtTime(90, t);
+  bo.frequency.exponentialRampToValueAtTime(50, t + 0.8);
+  bo.connect(bg);
+  bo.start(t);
+  bo.stop(t + 1.2);
+  [523, 784, 1046].forEach((hz, i) => {
+    const g = c.createGain();
+    const st = t + 0.04 + i * 0.05;
+    g.gain.setValueAtTime(0.0001, st);
+    g.gain.exponentialRampToValueAtTime(0.06, st + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, st + 0.6);
+    g.connect(_master);
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = hz;
+    o.connect(g);
+    o.start(st);
+    o.stop(st + 0.7);
+  });
+}
+function stopAllAudio() {
+  stopVoice(_charge, 0.1);
+  stopVoice(_transit, 0.1);
+  _charge = null;
+  _transit = null;
+}
+
+// ════════════════════════ display text (real faces) ════════════════════════
+function faceFor(tier) {
+  return tier === 'title'
+    ? { rows: titleRows, w: titleW, cellH: 10 }
+    : { rows: headerRows, w: headerW, cellH: 9 };
+}
 function measureDisplay(str, tier, scale) {
   const f = faceFor(tier);
   let w = 0;
   for (const ch of str) w += (f.w(ch) + 1) * scale;
   return { w: w - scale, h: f.cellH * scale };
 }
-
 function drawDisplay(c, str, cx, cy, { tier, scale, color, glow }) {
   const f = faceFor(tier);
   const m = measureDisplay(str, tier, scale);
-  let x = Math.round(cx - m.w / 2);
+  const x = Math.round(cx - m.w / 2);
   const y = Math.round(cy - m.h / 2);
-  // amber bloom pass (offset blurry copies underneath)
   if (glow > 0) {
     c.save();
     c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = 0.14 * glow;
+    c.globalAlpha = 0.13 * glow;
     for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [0, 0]]) {
       paintGlyphs(c, str, f, x + dx, y + dy, scale, PALETTE.accent);
     }
@@ -128,7 +362,6 @@ function drawDisplay(c, str, cx, cy, { tier, scale, color, glow }) {
   paintGlyphs(c, str, f, x, y, scale, color || PALETTE.labelActive);
   return m;
 }
-
 function paintGlyphs(c, str, f, x, y, scale, color) {
   c.fillStyle = color;
   let px = x;
@@ -144,13 +377,7 @@ function paintGlyphs(c, str, f, x, y, scale, color) {
   }
 }
 
-// ── credible STAND-IN backdrops, BAKED once (see bakeBackdrops). The starfields
-// + orbit rings + the whole galaxy field are static, so they're rendered into
-// offscreen buffers a single time; the per-frame path blits the buffer and only
-// redraws the cheap animated bits (star pulse, planet). This turns ~1700
-// fillRects + thousands of Math.sin PER FRAME into one drawImage. ──
-let sysBakeBuf, galBakeBuf;
-
+// ════════════════════════ baked backdrops + canopy ════════════════════════
 function bakeStarfield(c, W, H, seed, density) {
   for (let i = 0; i < density; i++) {
     const x = pseudo(seed + i * 2.13) * W;
@@ -160,12 +387,8 @@ function bakeStarfield(c, W, H, seed, density) {
     c.fillRect(x, y, 1, 1);
   }
 }
-
 function bakeBackdrops(W, H) {
-  // system: starfield + orbit rings (static layers only)
-  sysBakeBuf = document.createElement('canvas');
-  sysBakeBuf.width = W;
-  sysBakeBuf.height = H;
+  sysBakeBuf = mkBuf(W, H);
   const s = sysBakeBuf.getContext('2d');
   s.fillStyle = '#05060c';
   s.fillRect(0, 0, W, H);
@@ -178,10 +401,7 @@ function bakeBackdrops(W, H) {
     s.stroke();
   }
 
-  // galaxy: the entire field + core (fully static)
-  galBakeBuf = document.createElement('canvas');
-  galBakeBuf.width = W;
-  galBakeBuf.height = H;
+  galBakeBuf = mkBuf(W, H);
   const g = galBakeBuf.getContext('2d');
   g.fillStyle = '#04040a';
   g.fillRect(0, 0, W, H);
@@ -212,12 +432,53 @@ function bakeBackdrops(W, H) {
   g.arc(cx, cy, 90, 0, Math.PI * 2);
   g.fill();
 }
+// the cockpit canopy: scanlines + vignette + edge curvature + two faint glass
+// reflection streaks. Baked once; the per-frame path blits it + a luminance
+// flicker, so the whole view reads as "through glass" at near-zero cost.
+function bakeGlass(W, H) {
+  glassBuf = mkBuf(W, H);
+  const c = glassBuf.getContext('2d');
+  // scanlines
+  c.fillStyle = `rgba(0,0,0,${(0.22 * TUNE.scanline).toFixed(3)})`;
+  for (let y = 0; y < H; y += 2) c.fillRect(0, y, W, 1);
+  // vignette + edge curvature
+  const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.72);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, `rgba(0,0,0,${(0.62 * TUNE.vignette).toFixed(3)})`);
+  c.fillStyle = v;
+  c.fillRect(0, 0, W, H);
+  // a faint amber inner rim (canopy frame glow)
+  c.strokeStyle = 'rgba(255,196,99,0.05)';
+  c.lineWidth = 6;
+  c.strokeRect(3, 3, W - 6, H - 6);
+  // two diagonal glass reflection streaks
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = 0.04;
+  c.fillStyle = '#bcd2ff';
+  c.translate(W * 0.3, 0);
+  c.rotate(0.5);
+  c.fillRect(-12, -H, 10, H * 3);
+  c.fillRect(28, -H, 4, H * 3);
+  c.restore();
+}
+function drawGlass(c, W, H) {
+  c.drawImage(glassBuf, 0, 0);
+  // luminance flicker (cheap, per-frame): a faint additive/!subtractive pulse
+  const fl = TUNE.flicker * (0.5 + 0.5 * Math.sin(STATE.t * 60 + Math.sin(STATE.t * 13)));
+  if (fl > 0.01) {
+    c.save();
+    c.globalAlpha = 0.03 * fl;
+    c.fillStyle = '#fff1d8';
+    c.fillRect(0, 0, W, H);
+    c.restore();
+  }
+}
 
 function drawStarSystem(c, W, H) {
   c.drawImage(sysBakeBuf, 0, 0);
   const sx = W * 0.5;
   const sy = H * 0.42;
-  // animated star pulse + planet (cheap, per-frame on top of the bake)
   const pulse = 0.9 + 0.1 * Math.sin(STATE.t * 1.4);
   const g = c.createRadialGradient(sx, sy, 0, sx, sy, 60 * pulse);
   g.addColorStop(0, '#fff6e2');
@@ -244,12 +505,84 @@ function drawStarSystem(c, W, H) {
   c.arc(px + 2.5, py - 1, 8, 0, Math.PI * 2);
   c.fill();
 }
-
 function drawGalaxy(c) {
   c.drawImage(galBakeBuf, 0, 0);
 }
 
-// ── the tear: a jagged almond rift that splits open, white-hot core + amber spill ──
+// ════════════════════════ FTL star-streaks ════════════════════════
+function buildStars(W, H) {
+  stars = [];
+  for (let i = 0; i < 320; i++) {
+    stars.push({
+      x: pseudo(i * 1.31 + 0.2) * W,
+      y: pseudo(i * 2.77 + 0.6) * H,
+      b: 0.4 + pseudo(i * 4.1) * 0.6,
+    });
+  }
+}
+// energy 0..1 drives the streak length; vp = the vanishing point we rush toward.
+function drawStreaks(c, W, H, energy, vpx, vpy) {
+  if (energy <= 0.02) return;
+  const n = Math.min(stars.length, TUNE.streakCount | 0);
+  const maxLen = 220 * TUNE.streakLen * energy * energy;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const s = stars[i];
+    // radial-from-vanishing-point direction; periphery streaks hardest
+    let dx = s.x - vpx;
+    let dy = s.y - vpy;
+    const d = Math.hypot(dx, dy) || 1;
+    dx /= d;
+    dy /= d;
+    const reach = (0.25 + 0.75 * (d / (Math.hypot(W, H) * 0.5))) * maxLen;
+    // the star also drifts outward as we accelerate (the rush)
+    const drift = energy * energy * d * 0.35;
+    const hx = s.x + dx * drift;
+    const hy = s.y + dy * drift;
+    const a = Math.min(1, s.b * (0.4 + energy)) * TUNE.streakGlow;
+    c.strokeStyle = `rgba(255,${Math.round(232 - 40 * energy)},${Math.round(196 - 90 * energy)},${a.toFixed(3)})`;
+    c.lineWidth = 0.6 + energy * 1.4;
+    c.beginPath();
+    c.moveTo(hx, hy);
+    c.lineTo(hx + dx * reach, hy + dy * reach);
+    c.stroke();
+  }
+  c.restore();
+}
+
+// ════════════════════════ tear (fracture → rift → shockwave) ════════════════════════
+function drawCracks(c, cx, cy, angle, lead, len) {
+  // branching fractures that race out along the warp axis before the rift opens
+  c.save();
+  c.translate(cx, cy);
+  c.rotate(angle);
+  c.globalCompositeOperation = 'lighter';
+  const reach = len * 0.6 * lead;
+  for (let side = -1; side <= 1; side += 2) {
+    let y = 0;
+    let x = 0;
+    c.beginPath();
+    c.moveTo(0, 0);
+    const steps = 7;
+    for (let i = 1; i <= steps; i++) {
+      y = side * (i / steps) * reach;
+      x = (pseudo(i * 3.7 + side * 2) - 0.5) * 10 * lead;
+      c.lineTo(x, y);
+      // a short branch
+      if (i % 2 === 0) {
+        c.moveTo(x, y);
+        c.lineTo(x + (side > 0 ? 8 : -8) * lead, y + side * 6);
+        c.moveTo(x, y);
+      }
+    }
+    c.strokeStyle = `rgba(255,248,235,${(0.7 * lead).toFixed(3)})`;
+    c.lineWidth = 1.4;
+    c.stroke();
+  }
+  c.restore();
+}
 function drawTear(c, cx, cy, angle, openK, scale) {
   if (openK <= 0) return;
   const len = TUNE.tearLen * RH * openK * scale;
@@ -257,121 +590,63 @@ function drawTear(c, cx, cy, angle, openK, scale) {
   c.save();
   c.translate(cx, cy);
   c.rotate(angle);
-  // outer amber glow spill
   const gg = c.createRadialGradient(0, 0, 0, 0, 0, len * 0.7);
   gg.addColorStop(0, `rgba(255,213,132,${(0.5 * TUNE.tearGlow).toFixed(3)})`);
   gg.addColorStop(1, 'rgba(255,196,99,0)');
   c.globalCompositeOperation = 'lighter';
   c.fillStyle = gg;
   c.beginPath();
-  c.ellipse(0, 0, wid * 2.4, len * 0.62, 0, 0, Math.PI * 2);
+  c.ellipse(0, 0, wid * 2.6, len * 0.62, 0, 0, Math.PI * 2);
   c.fill();
-  // the rift body — a jagged lens
   c.globalCompositeOperation = 'source-over';
   c.beginPath();
-  const segs = 14;
+  const segs = 16;
   for (let i = 0; i <= segs; i++) {
     const u = i / segs;
     const yy = (u - 0.5) * len;
     const belly = Math.cos((u - 0.5) * Math.PI);
     const jag = (pseudo(i * 3.1 + 0.5) - 0.5) * TUNE.tearJag * wid;
-    const xx = belly * wid + jag;
-    if (i === 0) c.moveTo(xx, yy);
-    else c.lineTo(xx, yy);
+    if (i === 0) c.moveTo(belly * wid + jag, yy);
+    else c.lineTo(belly * wid + jag, yy);
   }
   for (let i = segs; i >= 0; i--) {
     const u = i / segs;
     const yy = (u - 0.5) * len;
     const belly = Math.cos((u - 0.5) * Math.PI);
     const jag = (pseudo(i * 3.1 + 9.5) - 0.5) * TUNE.tearJag * wid;
-    const xx = -belly * wid + jag;
-    c.lineTo(xx, yy);
+    c.lineTo(-belly * wid + jag, yy);
   }
   c.closePath();
   const lg = c.createLinearGradient(-wid, 0, wid, 0);
-  lg.addColorStop(0, 'rgba(255,196,99,0.0)');
+  lg.addColorStop(0, 'rgba(255,196,99,0)');
   lg.addColorStop(0.5, `rgba(255,250,235,${(0.95 * TUNE.tearCore).toFixed(3)})`);
-  lg.addColorStop(1, 'rgba(255,196,99,0.0)');
+  lg.addColorStop(1, 'rgba(255,196,99,0)');
   c.fillStyle = lg;
   c.fill();
-  // white-hot centreline
   c.globalCompositeOperation = 'lighter';
   c.fillStyle = `rgba(255,255,255,${(0.9 * TUNE.tearCore).toFixed(3)})`;
   c.fillRect(-1.5, -len / 2, 3, len);
   c.restore();
 }
-
-// ── the screen distortion: per-row slice displacement (direct strip draws) +
-// a cheap whole-image amber warm/cool split. No per-row canvas round-trips
-// (the old path did ~8 canvas ops PER ROW; this is ~rows + 4 total). ──
-function drawDistorted(c, src, W, H, k) {
-  const rows = Math.max(8, TUNE.distortRows | 0);
-  const sh = H / rows;
-  const amp = TUNE.distortAmp * Math.sin(Math.PI * k); // peaks mid-crossover
-  const split = TUNE.chromaSplit * Math.sin(Math.PI * k);
-  // base: displaced horizontal strips, drawn directly
-  for (let i = 0; i < rows; i++) {
-    const sy = i * sh;
-    const phase = (i / rows) * Math.PI * 2 * TUNE.distortFreq + STATE.t * 6;
-    const dx = Math.sin(phase) * amp + (pseudo(i * 2.7 + k * 3) - 0.5) * amp * 0.6;
-    c.drawImage(src, 0, sy, W, sh, dx, sy, W, sh);
-  }
-  // amber warm/cool split: two pre-tinted whole-image passes, offset (cheap)
-  if (split > 0.3) {
-    const warm = tintWhole(src, W, H, '#ffd584', 0);
-    const cool = tintWhole(src, W, H, '#b9742e', 1);
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = 0.4;
-    c.drawImage(warm, split, 0);
-    c.drawImage(cool, -split, 0);
-    c.restore();
-  }
-  // bloom-to-white at the peak
-  const flash = TUNE.whiteFlash * Math.sin(Math.PI * k);
-  if (flash > 0.01) {
-    c.save();
-    c.globalAlpha = flash;
-    c.fillStyle = '#fff3e0';
-    c.fillRect(0, 0, W, H);
-    c.restore();
-  }
+function drawShockwave(c, cx, cy, k) {
+  // an expanding ring at the instant of full-open
+  if (k <= 0 || k >= 1 || TUNE.shockwave <= 0) return;
+  const r = 10 + k * 220;
+  const a = (1 - k) * 0.5 * TUNE.shockwave;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.strokeStyle = `rgba(255,236,200,${a.toFixed(3)})`;
+  c.lineWidth = 2 + (1 - k) * 4;
+  c.beginPath();
+  c.arc(cx, cy, r, 0, Math.PI * 2);
+  c.stroke();
+  c.restore();
 }
 
-// two reusable whole-canvas tint buffers (slot 0 = warm, slot 1 = cool)
-const tintBufs = [];
-function tintWhole(src, W, H, tint, slot) {
-  let b = tintBufs[slot];
-  if (!b) {
-    const cv = document.createElement('canvas');
-    b = tintBufs[slot] = { cv, cx: cv.getContext('2d') };
-  }
-  if (b.cv.width !== W || b.cv.height !== H) {
-    b.cv.width = W;
-    b.cv.height = H;
-  }
-  const x = b.cx;
-  x.globalCompositeOperation = 'source-over';
-  x.clearRect(0, 0, W, H);
-  x.drawImage(src, 0, 0);
-  x.globalCompositeOperation = 'multiply';
-  x.fillStyle = tint;
-  x.fillRect(0, 0, W, H);
-  x.globalCompositeOperation = 'source-over';
-  return b.cv;
-}
-
-// ── the real mothership, rasterized into the z-buffered target ──
-// Re-rastering the full software 3D model + clearing the ~1.1M-element buffers
-// every frame is the single heaviest op. The ship only changes while a beat is
-// animating (charge/countdown/launch); in idle the pose is fixed, so we raster
-// ONCE and reuse the cached buffer (shipCached is reset on entering idle / on a
-// variant flip so the parked frame re-renders fresh exactly once).
-function drawShip(c, W, H, cx, cy, scale, headingRad, burnT) {
+// ════════════════════════ the mothership (cached) + launch streak ════════════════════════
+function drawShip(c, W, H, cx, cy, scale, headingRad, burnT, streakK) {
   if (!vbuf) {
-    vbuf = document.createElement('canvas');
-    vbuf.width = W;
-    vbuf.height = H;
+    vbuf = mkBuf(W, H);
     vbctx = vbuf.getContext('2d');
     vbctx.imageSmoothingEnabled = false;
     vid = vbctx.createImageData(W, H);
@@ -383,177 +658,176 @@ function drawShip(c, W, H, cx, cy, scale, headingRad, burnT) {
     vzbuf.fill(0);
     renderVesselInto(
       { bctx: vbctx, id: vid, zbuf: vzbuf, BW: W, BH: H },
-      {
-        yawRad: 0,
-        headingRad,
-        pitchRad: 0.26,
-        scale,
-        sunAngleDeg: 50,
-        cx,
-        cy,
-      },
+      { yawRad: 0, headingRad, pitchRad: 0.26, scale, sunAngleDeg: 50, cx, cy },
       STATE.t,
       burnT,
     );
     shipCached = true;
   }
+  // motion trail: a few fading copies stretched along the travel vector
+  if (streakK > 0 && TUNE.shipStreak > 0) {
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const trail = 4;
+    for (let i = trail; i >= 1; i--) {
+      c.globalAlpha = 0.12 * streakK * (i / trail);
+      c.drawImage(vbuf, 0, i * 6 * streakK * TUNE.shipStreak);
+    }
+    c.restore();
+  }
   c.drawImage(vbuf, 0, 0);
 }
 
-// ── render one composite frame for the current phase ──
-function renderFrame() {
-  const W = RW;
-  const H = RH;
-  const src = STATE.withShip ? 'system' : 'galaxy';
-  const dst = STATE.withShip ? 'galaxy' : 'system';
-
-  // 1) build the WORLD view into worldBuf (this is the "screen" that distorts)
-  if (src === 'system') drawStarSystem(worldCtx, W, H);
-  else drawGalaxy(worldCtx, W, H);
-
-  const sysCx = W * 0.5;
-  const sysCy = H * 0.42;
-  // ship lives between the star and the bottom; warp vector points downward
-  // (out of the system); the tear opens along that vector ahead of the ship.
-  const warpAngle = Math.PI / 2; // travel = +Y (down-screen)
-  let shipCx = W * 0.5;
-  let shipCy = H * 0.66;
-  let shipScale = 0.17;
-  let burnT = 0;
-  let tearK = 0;
-  let phaseTrem = 0;
-
-  if (STATE.phase === 'charge') {
-    const k = clamp01(STATE.clock / TUNE.chargeDur);
-    burnT = ease(k) * TUNE.burnPeak;
-    phaseTrem = TUNE.preShake * k;
-  } else if (STATE.phase === 'countdown') {
-    burnT = TUNE.burnPeak;
-    phaseTrem = TUNE.preShake * 0.6;
-  } else if (STATE.phase === 'launch') {
-    const k = clamp01(STATE.clock / TUNE.shipLaunch);
-    tearK = clamp01(STATE.clock / TUNE.tearOpen);
-    burnT = TUNE.burnPeak * (1 + 0.4 * k);
-    // the ship flies toward the tear belly and recedes into it
-    const tearCy = shipCy - 4; // tear opens just ahead (overlapping the ship)
-    shipCy = lerp(shipCy, tearCy, ease(k));
-    shipScale = 0.17 * (1 - TUNE.shipRecede * ease(k));
-    phaseTrem = TUNE.preShake * 0.8 * (1 - k);
-  } else if (STATE.phase === 'distort' || STATE.phase === 'settle') {
-    // ship is gone (through the tear); the screen itself takes over
-    burnT = 0;
+// ════════════════════════ transit warp-tunnel ════════════════════════
+function drawTunnel(c, W, H, k) {
+  // radial light streaks rushing outward from centre during the punch
+  const cx = W / 2;
+  const cy = H * 0.46;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const beams = 60;
+  for (let i = 0; i < beams; i++) {
+    const ang = (i / beams) * Math.PI * 2 + STATE.t * 0.6;
+    const inner = 20 + k * 60;
+    const outer = inner + (60 + k * 320) * (0.5 + pseudo(i * 2.3) * 0.6);
+    const a = 0.04 + 0.18 * Math.sin(Math.PI * k) * pseudo(i * 5.1);
+    c.strokeStyle = `rgba(255,236,200,${a.toFixed(3)})`;
+    c.lineWidth = 0.6 + 1.4 * Math.sin(Math.PI * k);
+    c.beginPath();
+    c.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner);
+    c.lineTo(cx + Math.cos(ang) * outer, cy + Math.sin(ang) * outer);
+    c.stroke();
   }
-
-  // draw the ship + tear into the WORLD buffer so they distort with the view
-  if (STATE.withShip && (STATE.phase === 'idle' || STATE.phase === 'charge' || STATE.phase === 'countdown' || STATE.phase === 'launch')) {
-    const heading = warpAngle - Math.PI / 2; // model nose (+Y) onto travel
-    // energy-build glow on the hull during charge/countdown
-    if (burnT > 0 && TUNE.energyGlow > 0 && STATE.phase !== 'launch') {
-      worldCtx.save();
-      worldCtx.globalCompositeOperation = 'lighter';
-      const eg = worldCtx.createRadialGradient(shipCx, shipCy, 0, shipCx, shipCy, 46);
-      const a = 0.22 * TUNE.energyGlow * burnT * (0.8 + 0.2 * Math.sin(STATE.t * 12));
-      eg.addColorStop(0, `rgba(255,213,132,${a.toFixed(3)})`);
-      eg.addColorStop(1, 'rgba(255,196,99,0)');
-      worldCtx.fillStyle = eg;
-      worldCtx.beginPath();
-      worldCtx.arc(shipCx, shipCy, 46, 0, Math.PI * 2);
-      worldCtx.fill();
-      worldCtx.restore();
-    }
-    if (tearK > 0) drawTear(worldCtx, shipCx, shipCy - 4, warpAngle, tearK, 1);
-    drawShip(worldCtx, W, H, shipCx, shipCy, shipScale, heading, burnT);
-  } else if (!STATE.withShip && (STATE.phase === 'launch')) {
-    // entering a galaxy: no ship — the tear opens centre-screen as a pure rift
-    if (tearK > 0) drawTear(worldCtx, W * 0.5, H * 0.46, 0, tearK, 1.25);
-  }
-
-  // prepare the DESTINATION buffer for the crossover
-  if (STATE.phase === 'distort' || STATE.phase === 'settle') {
-    if (dst === 'system') drawStarSystem(destCtx, W, H);
-    else drawGalaxy(destCtx, W, H);
-  }
-
-  // 2) blit world -> screen, with distortion + crossover during the warp-through
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, W, H);
-  const trem = phaseTrem ? (Math.random() - 0.5) * phaseTrem * 2 : 0;
-  ctx.save();
-  ctx.translate(trem, trem * 0.4);
-
-  if (STATE.phase === 'distort') {
-    const k = clamp01(STATE.clock / TUNE.distortDur);
-    // crossfade source -> destination, both distorted together
-    ctx.globalAlpha = 1;
-    drawDistorted(ctx, worldBuf, W, H, k);
-    ctx.globalAlpha = Math.pow(k, 1.4);
-    drawDistorted(ctx, destBuf, W, H, k);
-    ctx.globalAlpha = 1;
-  } else if (STATE.phase === 'settle') {
-    const k = clamp01(STATE.clock / TUNE.settleDur);
-    ctx.drawImage(destBuf, 0, 0);
-    // a last easing shimmer
-    if (k < 1) drawDistorted(ctx, destBuf, W, H, (1 - k) * 0.4);
-  } else {
-    ctx.drawImage(worldBuf, 0, 0);
-  }
-  ctx.restore();
-
-  // 3) cockpit chrome — a steady frame on top (optionally rippled)
-  const cfg = DEFAULT_CFG.mobile;
-  const onGalaxy =
-    (STATE.withShip && (STATE.phase === 'distort' || STATE.phase === 'settle')) ||
-    (!STATE.withShip && STATE.phase === 'idle');
-  const loc = onGalaxy
-    ? { icon: 'galaxy', name: 'PERSEUS REACH', sub: 'UNCHARTED' }
-    : { icon: 'system', name: 'KEPLER-442', sub: 'ALLIANCE SPACE' };
-  const hudState = { active: null, context: STATE.withShip ? 'orbit_star' : 'galaxy' };
-  renderVisorHud(ctx, W, H, cfg, loc);
-  renderCockpitHud(ctx, W, H, cfg, hudState);
-
-  // 4) countdown overlay (drawn over chrome, in the real Title/Header faces)
-  if (STATE.phase === 'countdown') {
-    drawCountdownOverlay(ctx, W, H);
-  }
-
-  void sysCx;
-  void sysCy;
+  c.restore();
 }
 
-function drawCountdownOverlay(c, W, H) {
+// ════════════════════════ screen distortion ════════════════════════
+const tintBufs = [];
+function tintWhole(src, W, H, tint, slot) {
+  let b = tintBufs[slot];
+  if (!b) {
+    const cv = mkBuf(W, H);
+    b = tintBufs[slot] = { cv, cx: cv.getContext('2d') };
+  }
+  const x = b.cx;
+  x.globalCompositeOperation = 'source-over';
+  x.clearRect(0, 0, W, H);
+  x.drawImage(src, 0, 0);
+  x.globalCompositeOperation = 'multiply';
+  x.fillStyle = tint;
+  x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'source-over';
+  return b.cv;
+}
+// per-row slice displacement + a radial zoom/barrel pulse + amber split.
+function drawDistorted(c, src, W, H, k, radial) {
+  const rows = Math.max(8, TUNE.distortRows | 0);
+  const sh = H / rows;
+  const amp = TUNE.distortAmp * Math.sin(Math.PI * k);
+  const split = TUNE.chromaSplit * Math.sin(Math.PI * k);
+  const zoom = 1 + radial * 0.18 * TUNE.radialWarp * Math.sin(Math.PI * k);
   const cx = W / 2;
-  if (STATE.clock < TUNE.labelHold) {
-    // "WARP ENGAGING" intro
-    const k = clamp01(STATE.clock / 180);
+  const cyc = H * 0.46;
+  for (let i = 0; i < rows; i++) {
+    const sy = i * sh;
+    const phase = (i / rows) * Math.PI * 2 * TUNE.distortFreq + STATE.t * 6;
+    const dx = Math.sin(phase) * amp + (pseudo(i * 2.7 + k * 3) - 0.5) * amp * 0.6;
+    // radial barrel: rows further from centre shift outward as we zoom
+    const ry = sy + sh / 2 - cyc;
+    const szoom = 1 + (zoom - 1) * (Math.abs(ry) / (H * 0.5));
+    const dh = sh * szoom;
+    const dyc = cyc + ry * szoom - sh / 2;
+    const dw = W * szoom;
+    const dxc = cx - dw / 2 + dx;
+    c.drawImage(src, 0, sy, W, sh, dxc, dyc, dw, dh);
+  }
+  if (split > 0.3) {
+    const warm = tintWhole(src, W, H, '#ffd584', 0);
+    const cool = tintWhole(src, W, H, '#b9742e', 1);
     c.save();
-    c.globalAlpha = k;
-    drawDisplay(c, 'WARP ENGAGING', cx, H * 0.32, {
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.4;
+    c.drawImage(warm, split, 0);
+    c.drawImage(cool, -split, 0);
+    c.restore();
+  }
+  const flash = TUNE.whiteFlash * Math.pow(Math.sin(Math.PI * k), 2);
+  if (flash > 0.01) {
+    c.save();
+    c.globalAlpha = flash;
+    c.fillStyle = '#fff3e0';
+    c.fillRect(0, 0, W, H);
+    c.restore();
+  }
+}
+
+// ════════════════════════ cockpit chrome (cached, distortable) ════════════════════════
+function renderChrome(W, H, loc, hudState) {
+  if (!chromeBuf) {
+    chromeBuf = mkBuf(W, H);
+    chromeCtx = chromeBuf.getContext('2d');
+  }
+  const key = loc.name + '|' + hudState.context;
+  if (key !== chromeLoc) {
+    chromeCtx.clearRect(0, 0, W, H);
+    renderVisorHud(chromeCtx, W, H, DEFAULT_CFG.mobile, loc);
+    renderCockpitHud(chromeCtx, W, H, DEFAULT_CFG.mobile, hudState);
+    chromeLoc = key;
+  }
+  return chromeBuf;
+}
+
+// ════════════════════════ countdown HUD ════════════════════════
+function drawCountdown(c, W, H) {
+  const cx = W / 2;
+  const intoLabel = STATE.clock;
+  // telemetry sub-labels through the spool
+  if (TUNE.telemetry) {
+    const lines = ['DRIVE SPOOLING', 'VECTOR LOCKED', 'ALIGNMENT 100%'];
+    const li = Math.min(2, Math.floor(intoLabel / 280));
+    c.save();
+    c.globalAlpha = 0.7;
+    drawDisplay(c, lines[li], cx, H * 0.18, {
+      tier: 'header',
+      scale: 2,
+      color: PALETTE.accent,
+      glow: 0.4,
+    });
+    c.restore();
+  }
+  if (STATE.clock < TUNE.labelHold) {
+    const k = clamp01(STATE.clock / 200);
+    // a flicker-in like a booting system
+    const flick = STATE.clock < 120 ? (pseudo(Math.floor(STATE.t * 40)) > 0.3 ? 1 : 0.3) : 1;
+    c.save();
+    c.globalAlpha = k * flick;
+    drawDisplay(c, 'WARP ENGAGING', cx, H * 0.3, {
       tier: TUNE.labelTier,
-      scale: TUNE.labelScale,
+      scale: 3,
       color: PALETTE.accentBright,
       glow: TUNE.textGlow,
     });
     c.restore();
+    drawChargeGauge(c, W, H, clamp01(STATE.clock / (TUNE.labelHold + TUNE.tick * 3)));
     return;
   }
-  // the big pulsing digit
   const into = STATE.clock - TUNE.labelHold;
-  const idx = Math.floor(into / TUNE.tick);
-  const digit = 3 - idx;
+  const digit = 3 - Math.floor(into / TUNE.tick);
+  drawChargeGauge(c, W, H, clamp01(STATE.clock / (TUNE.labelHold + TUNE.tick * 3)));
   if (digit < 1) return;
   STATE.digit = digit;
-  const local = (into % TUNE.tick) / TUNE.tick; // 0..1 within this digit
-  const pop = 1 + TUNE.pulseDepth * Math.exp(-local * 6) * Math.cos(local * TUNE.pulseRate); // snap-in pulse
+  const local = (into % TUNE.tick) / TUNE.tick;
+  const pop = 1 + TUNE.pulseDepth * Math.exp(-local * 6) * Math.cos(local * TUNE.pulseRate);
   const fade = local < 0.85 ? 1 : 1 - (local - 0.85) / 0.15;
   c.save();
-  c.globalAlpha = fade;
-  // keep the WARP ENGAGING label small up top through the count
-  drawDisplay(c, 'WARP ENGAGING', cx, H * 0.26, {
+  c.globalAlpha = 0.85;
+  drawDisplay(c, 'WARP ENGAGING', cx, H * 0.24, {
     tier: TUNE.labelTier,
-    scale: Math.max(2, TUNE.labelScale - 1),
+    scale: 2,
     color: PALETTE.accent,
     glow: TUNE.textGlow * 0.5,
   });
+  c.globalAlpha = fade;
   drawDisplay(c, String(digit), cx, H * 0.46, {
     tier: 'title',
     scale: TUNE.digitScale * pop,
@@ -561,9 +835,235 @@ function drawCountdownOverlay(c, W, H) {
     glow: TUNE.textGlow,
   });
   c.restore();
+  // ring-pulse emanating on each tick
+  if (STATE.ringPulse >= 0) {
+    const rk = STATE.ringPulse / 0.5;
+    if (rk < 1) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = `rgba(255,213,132,${((1 - rk) * 0.5).toFixed(3)})`;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(cx, H * 0.46, 30 + rk * 90, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
+  }
+}
+function drawChargeGauge(c, W, H, fill) {
+  // a bracketed charge bar under the countdown
+  const bw = W * 0.5;
+  const x0 = (W - bw) / 2;
+  const y = H * 0.6;
+  c.save();
+  c.strokeStyle = PALETTE.edgeDim;
+  c.lineWidth = 1;
+  c.strokeRect(x0 - 3, y - 3, bw + 6, 8);
+  c.fillStyle = PALETTE.accent;
+  c.fillRect(x0, y, bw * clamp01(fill), 2);
+  // end brackets
+  c.strokeStyle = PALETTE.edge;
+  c.beginPath();
+  c.moveTo(x0 - 5, y - 5);
+  c.lineTo(x0 - 5, y + 7);
+  c.moveTo(x0 + bw + 5, y - 5);
+  c.lineTo(x0 + bw + 5, y + 7);
+  c.stroke();
+  c.restore();
 }
 
-// ── phase machine ──
+// ════════════════════════ frame compose ════════════════════════
+// a single energy scalar drives streaks + audio + feel across the beats
+function warpEnergy() {
+  switch (STATE.phase) {
+    case 'charge':
+      return 0.5 * ease(STATE.clock / TUNE.chargeDur);
+    case 'countdown':
+      return 0.5 + 0.18 * clamp01(STATE.clock / (TUNE.labelHold + TUNE.tick * 3));
+    case 'launch':
+      return 0.68 + 0.32 * clamp01(STATE.clock / TUNE.shipLaunch);
+    case 'distort':
+      return 1;
+    case 'settle':
+      return 1 - clamp01(STATE.clock / TUNE.settleDur);
+    default:
+      return 0;
+  }
+}
+
+function renderFrame() {
+  const W = RW;
+  const H = RH;
+  const src = STATE.withShip ? 'system' : 'galaxy';
+  const dst = STATE.withShip ? 'galaxy' : 'system';
+  const energy = warpEnergy();
+
+  // warp vanishing point: the tear (ship) or screen centre (minus ship)
+  const shipCx = W * 0.5;
+  let shipCy = H * 0.66;
+  const warpAngle = Math.PI / 2;
+  const vpx = STATE.withShip ? shipCx : W * 0.5;
+  const vpy = STATE.withShip ? shipCy - 4 : H * 0.46;
+
+  // ── 1. world buffer ──
+  if (src === 'system') drawStarSystem(worldCtx, W, H);
+  else drawGalaxy(worldCtx);
+
+  // FTL streaks layer (over the backdrop)
+  drawStreaks(worldCtx, W, H, energy, vpx, vpy);
+
+  // ship + charge effects + tear, per phase
+  let burnT = 0;
+  let tearK = 0;
+  let crackLead = 0;
+  let shipScale = 0.17;
+  let launchK = 0;
+  if (STATE.phase === 'charge') {
+    burnT = ease(STATE.clock / TUNE.chargeDur) * TUNE.burnPeak;
+  } else if (STATE.phase === 'countdown') {
+    burnT = TUNE.burnPeak;
+  } else if (STATE.phase === 'launch') {
+    launchK = clamp01(STATE.clock / TUNE.shipLaunch);
+    crackLead = clamp01(STATE.clock / TUNE.crackLead);
+    tearK = clamp01((STATE.clock - TUNE.crackLead) / TUNE.tearOpen);
+    burnT = TUNE.burnPeak * (1 + 0.4 * launchK);
+    shipCy = lerp(shipCy, shipCy - 6, ease(launchK));
+    shipScale = 0.17 * (1 - TUNE.shipRecede * ease(launchK));
+  }
+
+  if (STATE.withShip && ['idle', 'charge', 'countdown', 'launch'].includes(STATE.phase)) {
+    const heading = warpAngle - Math.PI / 2;
+    if (burnT > 0 && TUNE.energyGlow > 0 && STATE.phase !== 'launch') {
+      const a = 0.22 * TUNE.energyGlow * burnT * (0.8 + 0.2 * Math.sin(STATE.t * 12));
+      const eg = worldCtx.createRadialGradient(shipCx, shipCy, 0, shipCx, shipCy, 46);
+      eg.addColorStop(0, `rgba(255,213,132,${a.toFixed(3)})`);
+      eg.addColorStop(1, 'rgba(255,196,99,0)');
+      worldCtx.save();
+      worldCtx.globalCompositeOperation = 'lighter';
+      worldCtx.fillStyle = eg;
+      worldCtx.beginPath();
+      worldCtx.arc(shipCx, shipCy, 46, 0, Math.PI * 2);
+      worldCtx.fill();
+      worldCtx.restore();
+      if (TUNE.filaments) drawFilaments(worldCtx, shipCx, shipCy, burnT);
+    }
+    if (crackLead > 0 && tearK <= 0) drawCracks(worldCtx, shipCx, shipCy - 4, warpAngle, crackLead, TUNE.tearLen * RH);
+    if (tearK > 0) {
+      drawTear(worldCtx, shipCx, shipCy - 4, warpAngle, tearK, 1);
+      drawShockwave(worldCtx, shipCx, shipCy - 4, tearK);
+    }
+    drawShip(worldCtx, W, H, shipCx, shipCy, shipScale, heading, burnT, launchK);
+  } else if (!STATE.withShip && STATE.phase === 'launch') {
+    crackLead = clamp01(STATE.clock / TUNE.crackLead);
+    tearK = clamp01((STATE.clock - TUNE.crackLead) / TUNE.tearOpen);
+    if (crackLead > 0 && tearK <= 0) drawCracks(worldCtx, W * 0.5, H * 0.46, 0, crackLead, TUNE.tearLen * RH);
+    if (tearK > 0) {
+      drawTear(worldCtx, W * 0.5, H * 0.46, 0, tearK, 1.25);
+      drawShockwave(worldCtx, W * 0.5, H * 0.46, tearK);
+    }
+  }
+
+  // destination buffer for the crossover
+  if (STATE.phase === 'distort' || STATE.phase === 'settle') {
+    if (dst === 'system') drawStarSystem(destCtx, W, H);
+    else drawGalaxy(destCtx);
+    drawStreaks(destCtx, W, H, energy * 0.7, W / 2, H * 0.46);
+  }
+
+  // ── 2. blit world → screen with distortion / crossover ──
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+
+  // camera feel: tremble builds in charge/countdown, jolts on launch, settles
+  let trem = 0;
+  if (STATE.phase === 'charge') trem = TUNE.preShake * ease(STATE.clock / TUNE.chargeDur);
+  else if (STATE.phase === 'countdown') trem = TUNE.preShake * 0.7;
+  else if (STATE.phase === 'launch') trem = TUNE.preShake * (1.6 - launchK);
+  else if (STATE.phase === 'distort') trem = 1.2 * Math.sin(Math.PI * clamp01(STATE.clock / TUNE.distortDur));
+  // idle breathing
+  const breath = STATE.phase === 'idle' ? Math.sin(STATE.t * 0.8) * 0.6 : 0;
+  const tx = (trem ? (Math.random() - 0.5) * trem * 2 : 0) + breath;
+  const ty = (trem ? (Math.random() - 0.5) * trem * 1.4 : 0) + breath * 0.5;
+  ctx.save();
+  ctx.translate(tx, ty);
+
+  if (STATE.phase === 'distort') {
+    const k = clamp01(STATE.clock / TUNE.distortDur);
+    drawDistorted(ctx, worldBuf, W, H, k, 1);
+    drawTunnel(ctx, W, H, k);
+    ctx.globalAlpha = Math.pow(k, 1.5);
+    drawDistorted(ctx, destBuf, W, H, k, 1);
+    ctx.globalAlpha = 1;
+  } else if (STATE.phase === 'settle') {
+    const k = clamp01(STATE.clock / TUNE.settleDur);
+    // destination overshoots in then settles
+    const os = 1 + TUNE.overshoot * 0.12 * (1 - ease(k)) - (1 - ease(k)) * 0;
+    const dw = W * os;
+    const dh = H * os;
+    ctx.drawImage(destBuf, (W - dw) / 2, H * 0.46 - (dh * 0.46), dw, dh);
+    if (k < 1) drawDistorted(ctx, destBuf, W, H, (1 - k) * 0.35, 0.4);
+  } else {
+    ctx.drawImage(worldBuf, 0, 0);
+  }
+  ctx.restore();
+
+  // ── 3. cockpit chrome (can distort through the punch) ──
+  const onGalaxy =
+    (STATE.withShip && (STATE.phase === 'distort' || STATE.phase === 'settle')) ||
+    (!STATE.withShip && STATE.phase === 'idle');
+  const loc = onGalaxy
+    ? { icon: 'galaxy', name: 'PERSEUS REACH', sub: 'UNCHARTED' }
+    : { icon: 'system', name: 'KEPLER-442', sub: 'ALLIANCE SPACE' };
+  const hudState = { active: null, context: STATE.withShip ? 'orbit_star' : 'galaxy' };
+  const chrome = renderChrome(W, H, loc, hudState);
+  if (STATE.phase === 'distort' && TUNE.chromeRipple) {
+    const k = clamp01(STATE.clock / TUNE.distortDur);
+    drawDistorted(ctx, chrome, W, H, k * 0.8, 0.6);
+  } else if (STATE.phase === 'settle' && TUNE.hudReboot) {
+    // HUD glitch-reboot: flicker the chrome in over the first third
+    const k = clamp01(STATE.clock / TUNE.settleDur);
+    const on = k > 0.33 ? 1 : pseudo(Math.floor(STATE.t * 30)) > 0.4 ? 1 : 0;
+    ctx.save();
+    ctx.globalAlpha = on * Math.min(1, k * 3);
+    if (k <= 0.5) ctx.drawImage(chrome, (pseudo(Math.floor(STATE.t * 22)) - 0.5) * 6, 0);
+    else ctx.drawImage(chrome, 0, 0);
+    ctx.restore();
+  } else {
+    ctx.drawImage(chrome, 0, 0);
+  }
+
+  // ── 4. countdown overlay ──
+  if (STATE.phase === 'countdown') drawCountdown(ctx, W, H);
+
+  // ── 5. canopy glass (over everything) ──
+  drawGlass(ctx, W, H);
+}
+
+function drawFilaments(c, cx, cy, burnT) {
+  // amber energy arcs crackling around the hull, converging to the engines
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const n = 5;
+  for (let i = 0; i < n; i++) {
+    const seed = Math.floor(STATE.t * 18) * 7 + i * 13;
+    const ang = pseudo(seed) * Math.PI * 2;
+    const r0 = 10 + pseudo(seed + 1) * 8;
+    const r1 = 22 + pseudo(seed + 2) * 16;
+    const x0 = cx + Math.cos(ang) * r0;
+    const y0 = cy + Math.sin(ang) * r0;
+    c.strokeStyle = `rgba(255,224,182,${(0.5 * burnT).toFixed(3)})`;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(x0, y0);
+    const mx = cx + Math.cos(ang) * r1 + (pseudo(seed + 3) - 0.5) * 14;
+    const my = cy + Math.sin(ang) * r1 + (pseudo(seed + 4) - 0.5) * 14;
+    c.lineTo(mx, my);
+    c.stroke();
+  }
+  c.restore();
+}
+
+// ════════════════════════ phase machine ════════════════════════
 const SEQUENCE = ['charge', 'countdown', 'launch', 'distort', 'settle'];
 function phaseDur(p) {
   switch (p) {
@@ -572,7 +1072,7 @@ function phaseDur(p) {
     case 'countdown':
       return TUNE.labelHold + TUNE.tick * 3;
     case 'launch':
-      return Math.max(TUNE.shipLaunch, TUNE.tearOpen);
+      return Math.max(TUNE.shipLaunch, TUNE.crackLead + TUNE.tearOpen);
     case 'distort':
       return TUNE.distortDur;
     case 'settle':
@@ -581,37 +1081,70 @@ function phaseDur(p) {
       return 0;
   }
 }
+function onEnterPhase(p) {
+  if (p === 'charge') {
+    const total = (TUNE.chargeDur + TUNE.labelHold + TUNE.tick * 3) / 1000;
+    startCharge(total);
+  } else if (p === 'launch') {
+    tickBeep(990, true); // the "go"
+    tearHit();
+    stopVoice(_charge, 0.15);
+    _charge = null;
+  } else if (p === 'distort') {
+    startTransit(TUNE.distortDur / 1000);
+  } else if (p === 'settle') {
+    arrivalHit();
+    stopVoice(_transit, 0.2);
+    _transit = null;
+  }
+}
 
 function advance(dt) {
   STATE.t += dt / 1000;
+  if (STATE.ringPulse >= 0) STATE.ringPulse += dt / 1000;
   if (STATE.phase === 'idle') return;
   STATE.clock += dt;
+
+  // countdown tick detection (for ring pulse + beeps)
+  if (STATE.phase === 'countdown' && STATE.clock >= TUNE.labelHold) {
+    const into = STATE.clock - TUNE.labelHold;
+    const digit = 3 - Math.floor(into / TUNE.tick);
+    if (digit >= 1 && digit !== STATE.lastDigit) {
+      STATE.lastDigit = digit;
+      STATE.ringPulse = 0;
+      tickBeep(660, false);
+    }
+  }
+
   if (STATE.clock >= phaseDur(STATE.phase)) {
     const i = SEQUENCE.indexOf(STATE.phase);
     if (i < SEQUENCE.length - 1) {
       STATE.phase = SEQUENCE[i + 1];
       STATE.clock = 0;
+      onEnterPhase(STATE.phase);
     } else {
-      // done
-      if (STATE.loop) {
-        play();
-      } else {
-        STATE.phase = 'idle';
-        STATE.clock = 0;
-        shipCached = false; // re-render the parked ship once on return to idle
-        setPlayLabel('PLAY WARP');
-      }
+      STATE.phase = 'idle';
+      STATE.clock = 0;
+      STATE.lastDigit = 0;
+      shipCached = false;
+      stopAllAudio();
+      setPlayLabel('PLAY WARP');
     }
   }
 }
-
 function play() {
+  audioResume();
+  stopAllAudio();
   STATE.phase = 'charge';
   STATE.clock = 0;
+  STATE.lastDigit = 0;
+  STATE.ringPulse = -1;
+  shipCached = false;
+  onEnterPhase('charge');
   setPlayLabel('WARPING…');
 }
 
-// ── helpers ──
+// ════════════════════════ helpers ════════════════════════
 function clamp01(x) {
   return x < 0 ? 0 : x > 1 ? 1 : x;
 }
@@ -625,25 +1158,28 @@ function pseudo(n) {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
+function mkBuf(w, h) {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  return cv;
+}
 
-// ── boot ──
+// ════════════════════════ boot ════════════════════════
 function boot() {
   canvas = document.getElementById('stage');
   canvas.width = RW;
   canvas.height = RH;
   ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  worldBuf = document.createElement('canvas');
-  worldBuf.width = RW;
-  worldBuf.height = RH;
+  worldBuf = mkBuf(RW, RH);
   worldCtx = worldBuf.getContext('2d');
-  destBuf = document.createElement('canvas');
-  destBuf.width = RW;
-  destBuf.height = RH;
+  destBuf = mkBuf(RW, RH);
   destCtx = destBuf.getContext('2d');
-  applyPaint(0); // BASE coat mothership (seed 0)
-  bakeBackdrops(RW, RH); // render the static starfield/galaxy layers ONCE
-
+  applyPaint(0);
+  bakeBackdrops(RW, RH);
+  bakeGlass(RW, RH);
+  buildStars(RW, RH);
   wireControls();
 
   let last = performance.now();
@@ -657,15 +1193,17 @@ function boot() {
   requestAnimationFrame(frame);
 }
 
-// ── controls ──
+// ════════════════════════ controls ════════════════════════
 let playBtn;
 function setPlayLabel(s) {
   if (playBtn) playBtn.textContent = s;
 }
-
 function wireControls() {
   playBtn = document.getElementById('play');
-  playBtn.onclick = () => play();
+  playBtn.onclick = () => {
+    audioResume();
+    play();
+  };
   document.getElementById('loop').onclick = (e) => {
     STATE.loop = !STATE.loop;
     e.target.classList.toggle('on', STATE.loop);
@@ -676,11 +1214,18 @@ function wireControls() {
     STATE.phase = 'idle';
     STATE.clock = 0;
     shipCached = false;
+    stopAllAudio();
     setPlayLabel('PLAY WARP');
   };
   document.getElementById('tier').onclick = (e) => {
     TUNE.labelTier = TUNE.labelTier === 'title' ? 'header' : 'title';
     e.target.textContent = 'LABEL: ' + TUNE.labelTier.toUpperCase();
+  };
+  document.getElementById('mute').onclick = (e) => {
+    STATE.muted = !STATE.muted;
+    e.target.classList.toggle('on', STATE.muted);
+    e.target.textContent = STATE.muted ? 'MUTED' : 'SOUND';
+    if (STATE.muted) stopAllAudio();
   };
   document.getElementById('copy').onclick = () => {
     navigator.clipboard.writeText(JSON.stringify(TUNE, null, 2));
@@ -690,25 +1235,28 @@ function wireControls() {
     setTimeout(() => (b.textContent = t), 1100);
   };
 
-  // build sliders from the TUNE schema
   const panel = document.getElementById('sliders');
   const groups = {
-    CHARGE: ['chargeDur', 'burnPeak', 'energyGlow', 'preShake', 'squareUp'],
-    COUNTDOWN: ['labelHold', 'tick', 'pulseDepth', 'pulseRate', 'labelScale', 'digitScale', 'textGlow'],
-    TEAR: ['tearOpen', 'tearLen', 'tearWidth', 'tearJag', 'tearGlow', 'tearCore', 'shipLaunch', 'shipRecede'],
-    DISTORT: ['distortDur', 'distortAmp', 'distortRows', 'distortFreq', 'chromaSplit', 'whiteFlash', 'rippleChrome'],
-    SETTLE: ['settleDur'],
+    CHARGE: ['chargeDur', 'burnPeak', 'energyGlow', 'filaments', 'preShake'],
+    COUNTDOWN: ['labelHold', 'tick', 'pulseDepth', 'pulseRate', 'digitScale', 'textGlow', 'telemetry'],
+    TEAR: ['tearOpen', 'crackLead', 'tearLen', 'tearWidth', 'tearJag', 'tearGlow', 'tearCore', 'shockwave'],
+    SHIP: ['shipLaunch', 'shipRecede', 'shipStreak'],
+    STREAKS: ['streakCount', 'streakLen', 'streakGlow'],
+    TRANSIT: ['distortDur', 'distortAmp', 'distortRows', 'distortFreq', 'radialWarp', 'chromaSplit', 'whiteFlash', 'chromeRipple'],
+    ARRIVAL: ['settleDur', 'overshoot', 'hudReboot'],
+    CANOPY: ['scanline', 'vignette', 'flicker'],
+    AUDIO: ['volume'],
   };
   const ranges = {
-    chargeDur: [200, 3000, 50], burnPeak: [0, 1.4, 0.02], energyGlow: [0, 1.5, 0.05],
-    preShake: [0, 2, 0.05], squareUp: [0, 1, 0.05],
-    labelHold: [0, 1600, 50], tick: [200, 1200, 50], pulseDepth: [0, 0.5, 0.01],
-    pulseRate: [2, 20, 0.5], labelScale: [1, 6, 1], digitScale: [3, 16, 1], textGlow: [0, 2, 0.05],
-    tearOpen: [80, 800, 20], tearLen: [0.1, 0.9, 0.02], tearWidth: [6, 60, 1], tearJag: [0, 1, 0.02],
-    tearGlow: [0, 2, 0.05], tearCore: [0, 1.5, 0.05], shipLaunch: [120, 900, 20], shipRecede: [0, 1, 0.02],
-    distortDur: [150, 1200, 20], distortAmp: [0, 60, 1], distortRows: [8, 120, 4], distortFreq: [1, 16, 0.5],
-    chromaSplit: [0, 20, 0.5], whiteFlash: [0, 1, 0.02], rippleChrome: [0, 1, 1],
-    settleDur: [120, 1200, 20],
+    chargeDur: [200, 3000, 50], burnPeak: [0, 1.4, 0.02], energyGlow: [0, 1.5, 0.05], filaments: [0, 1, 1], preShake: [0, 2, 0.05],
+    labelHold: [0, 1600, 50], tick: [200, 1200, 50], pulseDepth: [0, 0.5, 0.01], pulseRate: [2, 20, 0.5], digitScale: [3, 16, 1], textGlow: [0, 2, 0.05], telemetry: [0, 1, 1],
+    tearOpen: [80, 800, 20], crackLead: [0, 600, 20], tearLen: [0.1, 0.9, 0.02], tearWidth: [6, 60, 1], tearJag: [0, 1, 0.02], tearGlow: [0, 2, 0.05], tearCore: [0, 1.5, 0.05], shockwave: [0, 1.5, 0.05],
+    shipLaunch: [120, 900, 20], shipRecede: [0, 1, 0.02], shipStreak: [0, 2, 0.05],
+    streakCount: [0, 320, 10], streakLen: [0, 2, 0.05], streakGlow: [0, 2, 0.05],
+    distortDur: [150, 1200, 20], distortAmp: [0, 60, 1], distortRows: [8, 120, 4], distortFreq: [1, 16, 0.5], radialWarp: [0, 2, 0.05], chromaSplit: [0, 20, 0.5], whiteFlash: [0, 1, 0.02], chromeRipple: [0, 1, 1],
+    settleDur: [120, 1200, 20], overshoot: [0, 2, 0.05], hudReboot: [0, 1, 1],
+    scanline: [0, 1, 0.05], vignette: [0, 1.5, 0.05], flicker: [0, 1, 0.05],
+    volume: [0, 1, 0.05],
   };
   for (const [title, keys] of Object.entries(groups)) {
     const h = document.createElement('div');
@@ -732,6 +1280,8 @@ function wireControls() {
       input.oninput = () => {
         TUNE[key] = parseFloat(input.value);
         val.textContent = TUNE[key];
+        if (key === 'volume' && _master) _master.gain.value = TUNE.volume;
+        if (['scanline', 'vignette'].includes(key)) bakeGlass(RW, RH);
       };
       row.appendChild(name);
       row.appendChild(val);
