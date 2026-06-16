@@ -267,37 +267,48 @@ now cosmetic-only.)
 
 ## Open questions (the queue)
 
-> ### ⏭ NEXT SESSION — resume here (paused 2026-06-15, mid-difficulty discussion)
-> The 8 core morph questions are DONE (spec complete above). We then opened the
-> first parked thread — **danger / difficulty** — and got partway. State of that
-> conversation:
->
-> **What we established (not yet written as a formal decision):**
-> - Difficulty's first input ALREADY EXISTS + is built/tested: `galaxyDanger(nx,
->   ny, g)` in `src/space/map/galaxyField.js` → a 0..1 value (core-ward gradient +
->   neutron-region warps). Its GAMEPLAY COUPLING was deliberately deferred — which
->   is exactly the seam we're now at.
-> - Also canon ([[Universe Objects]]): the nested 3-tier model (galaxy black-hole
->   gradient → neutron regions → star-class habitable band), and body-type tiers
->   (moon = safer/medium, inherits from parent planet/gas-giant).
-> - Leaning toward **ONE danger axis, not two** (a dangerous world is harsh in
->   BOTH exposure AND enemies, together — no separate "weather dial" vs "enemy
->   dial"; rare per-body twists can be a someday-maybe add-on). NOT yet locked.
->
-> **The open fork to resume on (Mac's live concern: "difficulty has to take a lot
-> into account"):** is difficulty —
-> - **(more authoring)** the planet described by MORE numbers, or
-> - **(one fans out)** the single built 0..1 danger value FANS OUT to derive
->   everything else — enemy count, class mix (Bantam/Magnum/Amalgam), faction,
->   elites (rare Amalgam), loot — with the planet authoring only that one number?
->
-> Claude's lean: the latter — one AUTHORED input (the existing danger field),
-> everything else DERIVED from it; and the player's OWN strength (morph class +
-> weapon + Starfarer condition) is NOT part of the planet's difficulty — it's the
-> counterweight you bring. That's "accounts for a lot" without over-authoring.
-> **Resume by answering that fork, then formalize the difficulty model + how the
-> 4 factions relate to it.** (This is still a PARKED-topic conversation; the core
-> morph spec does not depend on it.)
+### ✅ Difficulty model — LOCKED (2026-06-16)
+
+**One authored number per body. Everything else derived.** A planetoid's
+difficulty is authored as a SINGLE 0..1 danger scalar — the already-built,
+already-tested `galaxyDanger(nx, ny, g)` in `src/space/map/galaxyField.js`. The
+planet authors nothing else. From that one value we DERIVE:
+- **enemy count**
+- **class mix** (Bantam / Magnum / Amalgam — higher danger pulls the mix up)
+- **elite chance** (rare Amalgam)
+- **loot tier**
+
+The scalar is never a naked number: it is read IN CONTEXT of the already-canon
+3-tier model ([[Universe Objects]]) — body type (moon < planet/gas-giant), star
+class, neutron-region warp all bend the effective value. That context is where
+world-to-world variety comes from, for free, with zero per-planet authoring.
+
+**Resolved sub-questions (the things that made this hard):**
+- **NPC survivability is NOT a separate dial.** It falls out of the class mix —
+  a tougher world pulls toward higher-HP classes, so "harder to kill" is already
+  expressed. No survivability number.
+- **Environment hazard = the survival clock ONLY.** Exposure is the temp/O₂
+  hostility value [[Surface Survival]] already owns. It is NOT a combat-math
+  modifier.
+- **NO environmental combat-damage modifier in v1.** Combat math is consistent
+  on every world so every fight stays legible. If play proves it thin, a
+  damage-feel change enters LATER as a RARE, hand-authored per-body twist (flavor
+  on one specific planet — e.g. heavy-grav, everyone hits harder), never a dial
+  derived from danger. That per-body twist hook is also the escape valve for a
+  deliberate "swarm world vs. duel world" if one is ever genuinely needed.
+- **Faction is a SEPARATE territorial axis, not derived from danger.** Which of
+  the 4 colors controls a body is a region-level property of the map (painted
+  like neutron regions), so the hardest worlds are not all one color. Keeps
+  variety independent of intensity.
+- **Player strength is the counterweight, not part of planet difficulty.** Morph
+  class + weapon + Starfarer condition is what you BRING; the planet's number
+  describes only the planet.
+
+**Why this and not more knobs:** a per-planet shape-knob (count↔strength) was
+considered and rejected as over-engineering — a second authored input + a second
+thing to balance, solving a problem we can't even confirm exists until the
+derived model is running. The model is fully reversible: every cut piece returns
+later as an additive flavor twist, never a teardown.
 
 
 1. ✅ What IS a morph — settled.
@@ -316,7 +327,8 @@ now cosmetic-only.)
 > *connections*.
 
 5. ✅ Enemy Starfarers + morphs (same 3 classes; 4 color-coded factions; player
-   not a faction; Amalgam = elite) — settled. Difficulty/danger-levels PARKED.
+   not a faction; Amalgam = elite) — settled. Difficulty/danger model LOCKED
+   (see above): one authored danger scalar per body, all else derived.
 6. ✅ Found + claimed morphs (field props; functional → on-foot swap at one-hit
    risk; husk → loot; ownership = extract with it; morphs carry inventory via the
    Storage stat) — core settled; deeper ideas parked.
@@ -334,7 +346,6 @@ list below — each its own conversation, none blocking — plus the eventual co
 (the integration arc + the naming rename) once Mac wants to build.
 
 ### Parked topics (their own conversations, not lost)
-- **Danger levels for planetoid bodies** — encounter difficulty per body (Q5).
 - **Fate of the OLD morph on field-swap** — autonomy augment, or safe/defend-based
   extraction (Q6).
 - **Extraction-defend mode** — defend sub-mode, maybe chance-triggered (Q6).
