@@ -34,18 +34,34 @@ export class CockpitHud {
     this._H = 0;
     this._press = null;
     this._popup = 0; // eased open/closed progress of the destination popup
+    this._scale = 1; // HUD size scale (full-res scenes pass >1; see render)
   }
 
-  _cfg(W) {
-    return DEFAULT_CFG[W < 560 ? 'mobile' : 'desktop'];
+  _cfg(W, scale = 1) {
+    const base = DEFAULT_CFG[W < 560 ? 'mobile' : 'desktop'];
+    if (!scale || Math.abs(scale - 1) < 0.001) return base;
+    // Full-res scenes hand us a >1 scale so the HUD stays the same on-screen size
+    // as on the fixed virtual buffer. Scale pixel fields (fractions track W on
+    // their own); round labelScale so the bitfont stays crisp.
+    return {
+      ...base,
+      barH: base.barH * scale,
+      centerRise: base.centerRise * scale,
+      accentW: base.accentW * scale,
+      popupH: base.popupH * scale,
+      visorTop: base.visorTop * scale,
+      padX: base.padX * scale,
+      labelScale: Math.max(1, Math.round(base.labelScale * scale)),
+    };
   }
 
-  render(ctx, W, H, scene) {
+  render(ctx, W, H, scene, scale = 1) {
     this._t += 0.016;
     this._W = W;
     this._H = H;
+    this._scale = scale;
     const st = (scene.hudState && scene.hudState()) || { level: 'system', name: '', sub: '' };
-    const cfg = this._cfg(W);
+    const cfg = this._cfg(W, scale);
 
     // ease the destination popup open/closed (prototype's curve, cockpit-hud.html)
     const dest = st.dest;
@@ -77,7 +93,7 @@ export class CockpitHud {
   _bayAt(bx, by) {
     const W = this._W;
     const H = this._H;
-    const c = this._cfg(W);
+    const c = this._cfg(W, this._scale);
     const wingTopY = Math.round(H - c.barH);
     const cw = W * c.centerWidthFrac;
     const cStart = Math.round(W / 2 - cw / 2);

@@ -219,8 +219,14 @@ export class Runtime {
 
     active.render(this.ctx, this.W, this.H, this.game);
 
-    // the persistent cockpit HUD rides on top of any scene that opts in
-    if (active && active.hud) this._hud.render(this.ctx, this.W, this.H, active);
+    // the persistent cockpit HUD rides on top of any scene that opts in.
+    // Full-res scenes (map/galaxy/universe) use the whole viewport buffer while
+    // virtual-buffer scenes are fixed at VIRTUAL_H; scale the HUD by the buffer
+    // height so it stays the same on-screen size everywhere (=1 for VIRTUAL_H).
+    if (active && active.hud) {
+      const hudScale = this.H / RUNTIME_TUNING.VIRTUAL_H;
+      this._hud.render(this.ctx, this.W, this.H, active, hudScale);
+    }
 
     // fade overlay (outgoing frame dissolving out over the new scene)
     if (this._fade) {
