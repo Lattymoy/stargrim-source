@@ -48,7 +48,6 @@ System exists as a prototype but is not in the live runtime yet.
 | --- | --- |
 | `prototypes/ship-panel.html`, `prototypes/cargo-panel.html`, `prototypes/log-panel.html` | The cockpit SHIP / CARGO / LOG bays render but are inert in the runtime; panel logic lives only in `prototypes/` (not extracted to `src/`). |
 | `prototypes/title-font.html`, `prototypes/header-font.html` | Title + Header faces authored, not yet wired into the live UI (the title screen / section headers will adopt them). |
-| `prototypes/crew-rig-prototype.html`, `prototypes/movement-prototype.html`, `prototypes/weapon-stance-prototype.html`, `prototypes/walk-cycle-studio.html` | Humanoid figure rig + locomotion / stance. The figure shares `src/crew-rig.mjs` (via `starfarer/outfits.js`), but on-foot movement / stance is not a live game mechanic. `[confirm]` |
 | `prototypes/rover-tuner.html`, `prototypes/buggy-modeler.html` | Rover / buggy model tuners. The model itself is integrated via `morph/rover.js`, but these pages are self-contained and predate that extraction — `morpher-editor.html` is the current editor. `[confirm]` |
 
 ## Deprecated — superseded
@@ -58,3 +57,4 @@ System exists as a prototype but is not in the live runtime yet.
 | `prototypes/inventory-prototype.html` | The grid (Tetris) inventory model; replaced by the slot model (`cargo-panel`). `src/inventory/grid.js` + `items.js` are flagged orphaned. |
 | `prototypes/arena.html` | Early standalone combat; superseded by `space/combatCore.js` + the surface-view combat. |
 | `prototypes/space-flight-prototype.html` | The forward-perspective flight view ("the vision"); retired in favour of the top-down VesselScene. Its celestial / ship sub-systems are integrated; the view approach is dead. |
+| `prototypes/crew-rig-prototype.html`, `prototypes/movement-prototype.html`, `prototypes/weapon-stance-prototype.html`, `prototypes/walk-cycle-studio.html` | The crew rig — a procedural humanoid figure + its locomotion / stance / walk explorations. Deprecated. The canonical starfarer look is the in-world voxel figure + the crew-portrait pool. (`src/crew-rig.mjs` is still imported by `starfarer/outfits.js`.) |
