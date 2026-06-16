@@ -102,7 +102,11 @@ export function renderDescendPanel(ctx, W, H, cf, opts = {}) {
       pad: SCHEM_PANEL.pad,
       panPxX: 0,
     });
-    drawSchematic(ctx, bundle, view, holoW, holoH, { selectedId: null, backdrop: false });
+    drawSchematic(ctx, bundle, view, holoW, holoH, {
+      selectedId: null,
+      backdrop: false,
+      bandFill: true,
+    });
     ctx.restore();
     // faint frame so the holo field reads as a defined area
     ctx.globalAlpha = eased;
