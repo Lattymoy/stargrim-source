@@ -109,6 +109,22 @@ viewport `900×1000` `deviceScaleFactor:2`, the crew strip clips at roughly
 
 ---
 
+## Gotchas
+
+- **Flat near-black tops dissolve into the field.** A subject whose clothing or top is flat
+  near-black with no collar, jacket or hood texture gets crushed to zero amber by the
+  percentile stretch and vanishes into the synthetic dark field; the chin then reads as a
+  *missing neck* (hit on `32.png`). Fix **per-image, before baking**: lift the dark clothing
+  to a visible dark tone. Mask the region below the neckline and take `max(tone, ~0.30 to
+  0.42)` with a slight top-to-bottom gradient plus a little noise, so it screens as a
+  shoulder mass. Tops with collar, jacket or hood texture screen fine and need no lift.
+- **ChatGPT halftone exports are opaque RGBA** (alpha all-255) on a cream background, so the
+  bake forces `has_alpha = False` to take the light-bg path (isolate then synthesize the
+  field) instead of the alpha path. Already handled in the bake; just do not assume a
+  transparent export.
+
+---
+
 ## Key constants / files
 
 - `AMBERB = [255, 213, 132]` — phosphor (matches `console-panel.js` / `ship-panel.js`).
@@ -131,4 +147,7 @@ viewport `900×1000` `deviceScaleFactor:2`, the crew strip clips at roughly
 - **Orange/mid-luminance sources screened dim** → percentile levels-stretch lifts the
   subject to full glow.
 - Earlier explorations (procedural faces, real-photo hybrids) were tried and **abandoned**
-  in favour of generated halftones baked to amber.
+  in favour of generated halftones baked to amber. That includes a from-scratch procedural
+  face engine re-explored and killed 2026-06-16 (see [[abandoned-explorations]]): analytic
+  geometry plateaus at a CG mannequin, while the pool reads real because the source detail
+  is photographic.

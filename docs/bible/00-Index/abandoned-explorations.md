@@ -71,3 +71,25 @@ LASTING YIELD: the shared combat law -- the extraction of surface-view's combat
 constants/formulas into `src/space/combatCore.js` (holdsString, turnToward, stepInAdvance,
 applyHit, spawnBolt, updateBolts, the hitstop table) with 19 contract tests -- survives as
 live surface-view infrastructure.
+
+## Procedural face-portrait engine (the from-scratch "limitless faces" grind)
+
+**What:** A procedural engine that generates unique crew faces from math, chasing the
+"limitless believable generations" goal. Two lineages. v4 (`prototypes/portrait.js`): a
+relief face model with 8-axis per-side asymmetry, independent face-shape profiles,
+age-scaled wrinkles, strand-ish hair, six beard styles, glasses, plus its own amber dot
+screen. And a from-scratch rebuild this session: a sculpted anatomical depth field, a
+macro-form blur for cavity AO, a key light with skin specular and layered skin, with
+strand hair, a follicle beard and real eyes planned as later subsystems. Mac chose this
+"option 4", the photoreal grind, over a deliberately stylized direction.
+
+**Why killed (2026-06-16):** Every analytic-geometry pass, v4 and the new sculpt
+iterations alike, read as a smooth CG mannequin far below the generated reference pool.
+The references read as real because of photographic high-frequency detail (hair strands,
+skin, beard texture) that pure procedural math does not reproduce; a smooth lit relief
+plateaus at "clay dummy" no matter how it is lit or detailed. Decisive point: Mac noticed
+the generated pool renders much better in-game (at slot size, under the halftone) than the
+raw PNG smoothness suggested, and called it, "the portrait pool is the best method." The
+generated-to-amber pool ([[Crew Portraits]]) is the shipped path. `prototypes/portrait.js`
++ `prototypes/portrait-tuner.html` remain in-tree but shelved (deletable on request); all
+the rebuild work was scratch and never committed.
