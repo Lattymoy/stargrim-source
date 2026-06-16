@@ -184,7 +184,7 @@ one authored 0..1 danger scalar per body (`galaxyDanger`) derives enemy count,
 class mix, elite chance, and loot. (This was parked when Q5 was first written;
 resolved 2026-06-16.)
 
-### Found + claimed morphs — the field loop (Q6 — core SETTLED, deeper ideas parked)
+### Found + claimed morphs — the field loop (Q6 — SETTLED; old-morph fate resolved via extraction device, extraction-defend deferred)
 Morphs (Starship / Chassis / Rover) exist as **physical props in the field** —
 buried or parked on a body's surface. Finding one is a read-on-approach gamble:
 
@@ -208,13 +208,26 @@ own → store.
 full inventory; extracting a *loaded* morph is how a haul comes home — so the
 choice of which morph to extract carries both the machine AND its cargo.
 
-**⏸ PARKED (Mac: "talk about this later" — promising, not decided):**
-- **Fate of your OLD morph when you swap.** Open ideas: a **morph-autonomy
-  augment** (the abandoned morph acts on its own / follows), or a **safe-extraction
-  mechanic** to recover it — possibly a **defend-based extraction**. Its own design.
-- **Extraction-defend mode** — a defend-the-point sub-mode, possibly
-  **chance-triggered** when extracting a loaded morph (extra risk for the haul).
-  Its own design conversation.
+**✅ RESOLVED (2026-06-16) — old-morph fate = the EXTRACTION DEVICE.** The
+autonomy/follower idea is dropped (no companion AI, no blurring "you pilot one
+morph"). Instead:
+- **A consumable EXTRACTION DEVICE.** Deploy it on a **functional** morph — your
+  abandoned old one, or any found functional morph — and it extracts straight to
+  your hangar with its cargo intact. A clean pull, **no defend**.
+- **Without a device, swapping ABANDONS the old morph** (forfeit — chassis + any
+  cargo left in it), as before. With one, you keep both.
+- **It generalizes the field loop:** devices let you claim **extra** functional
+  morphs found in a run, gated by how many you carry. Extracted morphs land in the
+  capacity-limited hangar; husks stay loot popups. Destroyed/critical morphs are
+  NOT device-extractable — the chassis is gone, you only recover the Storage spill
+  (Q7).
+- The device is a one-use item carried in inventory ([[Inventory]]; the item-kinds
+  taxonomy is parked, but it slots in like any consumable regardless).
+
+**⏸ DEFERRED — extraction-defend mode.** The device decision decoupled it from
+field-swap (extraction is now a clean pull). Kept as a future idea, NOT abandoned —
+may still earn a place on its own (e.g. a chance-triggered haul-risk when
+extracting loaded cargo). Revisit later; do not build unprompted.
 
 ### Permanent destruction (Q7 — core SETTLED, degradation parked)
 The destruction sequence (morph Integrity → critical):
@@ -348,9 +361,6 @@ list below — each its own conversation, none blocking — plus the eventual co
 (the integration arc + the naming rename) once Mac wants to build.
 
 ### Parked topics (their own conversations, not lost)
-- **Fate of the OLD morph on field-swap** — autonomy augment, or safe/defend-based
-  extraction (Q6).
-- **Extraction-defend mode** — defend sub-mode, maybe chance-triggered (Q6).
 - **Vessel morph call-in details** — how it's called, cost, cooldown (Q7).
 - **Starfarer stat model** — the real (non-stubbed) specialization stats (Q4).
 
