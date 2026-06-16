@@ -1,0 +1,121 @@
+# Sound (Stargrim)
+
+**Status:** DESIGN — the **direction is LOCKED** (AI-generated, grim + cinematic);
+the **palette is being generated + auditioned**; the **playback / mixer engine is
+OPEN / unbuilt**. Started 2026-06-16.
+
+How the game sounds, and how sounds get made. The game shipped with **no audio
+files** — only `src/starfarer/synth.js`, a small procedural combat-SFX set wired
+into `weapons.js`. This doc is the plan that replaces that ad-hoc state with a
+real, deliberate sound bed.
+
+> Labels: **AS-BUILT** = shipped in code. **LOCKED** = settled with Mac.
+> **PROPOSED** = drafted, change freely. **OPEN** = unresolved, do not invent past it.
+
+---
+
+## Direction (LOCKED)
+
+**AI-generated audio, grim + cinematic + weighty.** Not peppy, not horror-dread.
+Sounds are generated from text prompts (ElevenLabs SFX), not synthesised at
+runtime. A procedural-synthesis pass was tried first and **abandoned** — it read
+as horror/dread, not the powerful cinematic weight the game wants (see
+[[abandoned-explorations]]). The legacy `synth.js` combat voices predate this
+call; whether they are replaced by generated samples or kept as-is is **OPEN**.
+
+The prompt language that landed: cinematic, deep, sub-bass, heavy, metallic,
+ominous, sci-fi — leaning into **weight and awe**, since "powerful" was the gap
+the first (dread-y) attempt missed.
+
+---
+
+## Generation pipeline (AS-BUILT, this is how sounds are made)
+
+ElevenLabs **Sound Effects** API (text-to-effect):
+
+- `POST https://api.elevenlabs.io/v1/sound-generation`, header `xi-api-key`
+  (key **on file**, not stored here), `Content-Type: application/json`.
+- Body: `{ text, duration_seconds (0.5–30), prompt_influence (0–1, default 0.5),
+  loop (default false) }`. Returns `audio/mpeg` (mp3 44.1kHz 128k by default).
+- Charged **per second of audio** — keep one-shots short, beds ~20s, watch spend.
+- `prompt_influence` low (~0.35) for atmospheric beds (more creative freedom),
+  higher (~0.5–0.55) for literal one-shot cues.
+- **Always verify generated files are non-silent** (`ffmpeg volumedetect`;
+  silence reads ~−91 dB) + correct duration before shipping.
+
+Assets live in **`public/audio/signature/`**. The audition prototype is
+**`prototypes/ai-sound-lab.html`** (registered in vite as `aiSoundLab`): plays
+the palette grouped by event category, beds loop-toggle, one-shots tap-to-play,
+each row labelled with its in-game moment. It is an **audition surface only** —
+no fades, ducking, or variation; sounds are heard rawer there than in-game.
+
+---
+
+## The sound-event taxonomy (the spec for what the game needs)
+
+Grounded in the canonical loop ([[Surface Loop]]: land → mine + loot → survive →
+extract) and the object verbs ([[Universe Objects]]: land, scavenge, mine, dock,
+fight, recruit, refuel, investigate). Every sound has a real moment:
+
+- **Atmosphere (beds, loop):** SPACE (between stars) · SURFACE (a hostile dead
+  world) · INTERIOR (caverns & derelict hulls).
+- **Surface loop:** LAND (touchdown) · **MORPH SHIFT** (rover/chassis/starship
+  transform — the *signature* sound) · MINE (working a node) · SCAVENGE (loot
+  pickup) · TAKEOFF (extract with the haul).
+- **Combat:** WEAPON (you fire) · HIT (your shot connects) · TAKE DAMAGE (your
+  hull / you, hit) · ENEMY DOWN (a foe destroyed).
+- **Space / vessel:** WARP (FTL jump — the transition, see [[Warp & Travel]]) ·
+  DOCK (orbit / station latch).
+- **Threat:** DANGER SWELL (rising under `galaxyDanger`, see [[Morph Design]]) ·
+  ALERT (hazard / combat alarm) · CRITICAL (low health, dire).
+- **UI / cockpit:** TICK (navigate) · CONFIRM (accept) · DENY (blocked) · PANEL
+  (cockpit menu opens) · NOTIFY (discovery / log).
+- **Run:** DEATH (run ends — death or ship lost) · RECRUIT (a starfarer joins).
+
+**Held back on purpose:** the continuous **engine / traverse loops** (buggy
+drive, mech step, ship hover) — they want the morph movement feel locked first,
+then layered.
+
+---
+
+## Playback / mixer engine (PROPOSED — the build after the palette locks)
+
+The audition page is files-only; the real system is an engine that wraps every
+trigger. This is where the raw edges and flow come from — **not** baked into the
+files:
+
+- **Per-trigger attack/release fades** so nothing hard-cuts in or out. Caveat:
+  impacts (WEAPON, HIT, TAKE DAMAGE) *should* hit sharp — keep their transient.
+- **Bus structure:** master → **sfx** + **ambient** (sketched in the procedural
+  lab, carries forward). Ducking: the bed drops under combat.
+- **Bed crossfades:** SPACE → SURFACE on landing instead of a hard swap; beds
+  regenerated as **seamless loops** (loop point doesn't click).
+- **Danger swell** fades in under everything as `galaxyDanger` climbs.
+- **A sound-event API:** gameplay fires named events (`weapon`, `land`,
+  `take_damage`…); the engine owns voice selection, mixing, and the rules below.
+- iOS-safe context throughout (resume on gesture + on background→foreground —
+  see the in-repo iOS audio gotcha).
+
+## Anti-repetition (PROPOSED)
+
+- **Variation pools** for high-frequency sounds (WEAPON, HIT, TAKE DAMAGE, MINE,
+  ENEMY DOWN): 4–5 generated takes each (ElevenLabs varies every generation),
+  **round-robin, never the same take twice running**.
+- **Per-trigger pitch + volume jitter** so even within a pool no two fire
+  identically.
+- **Bed scatter layer:** the 20s loop + sparse random groans/gusts over it, so
+  the loop point is never clocked.
+- **UI stays identical by design** — a tick that varies feels broken.
+- **Rare sounds** (DEATH, WARP, DOCK, LAND, TAKEOFF, RECRUIT) need no pool — not
+  heard often enough to fatigue.
+
+---
+
+## Open
+
+- Which generated takes become **final** (Mac auditions the current batch first).
+- Some UI/event one-shots came out **subtle** (DENY, RECRUIT, DOCK ~−27 to
+  −30 dB) — boost or re-prompt.
+- The **engine / traverse loops** (deferred until morph movement locks).
+- Fate of the legacy `synth.js` combat voices (replace vs keep).
+- Economy of credit spend vs how many variation takes per pool.

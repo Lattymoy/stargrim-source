@@ -93,3 +93,19 @@ raw PNG smoothness suggested, and called it, "the portrait pool is the best meth
 generated-to-amber pool ([[Crew Portraits]]) is the shipped path. `prototypes/portrait.js`
 + `prototypes/portrait-tuner.html` remain in-tree but shelved (deletable on request); all
 the rebuild work was scratch and never committed.
+
+## Procedural runtime sound synthesis (the grim sound lab)
+
+**What:** A from-scratch procedural audio direction — runtime-synthesised voices
+in the `synth.js` idiom (oscillator / noise / biquad / envelope, no files): an
+ambient bed (sub drone + dissonant pad + filtered-noise wind + sparse metallic
+groans, with a live DANGER knob), a heavy weapon, a hull impact, a cold UI set,
+and an alert, with a live spectrum scope. Built as a solo-tune lab
+(`prototypes/sound-lab.html` + `sound-lab.js`).
+
+**Why killed (2026-06-16):** Mac — "wrong vibe entirely." The procedural result
+read as horror / dread, not the powerful cinematic weight the game wants.
+Pivoted to AI-generated audio (ElevenLabs SFX) — see [[Sound]]. The lab files
+stay in-tree (shelved); procedural-as-the-direction will not be revisited. The
+bus sketch (master → sfx + ambient) and the iOS-safe context pattern carry
+forward into the real engine.
