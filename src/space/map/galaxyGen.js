@@ -260,8 +260,8 @@ export function generateGalaxy(galaxySeed, forceType = null) {
   }
 
   // The warp route network over the systems: an MST backbone (every system
-  // reachable) + a few loops. See linkGraph.js / [[Warp & Travel]].
-  const graph = buildLinkGraph(nodes);
+  // reachable) + a few loops, and a few spokes into the core. See linkGraph.js.
+  const graph = buildLinkGraph(nodes, { coreSpokes: 4 });
 
   return {
     seed,

@@ -14,8 +14,11 @@
 /**
  * Build the route graph over `nodes` (each carrying {x, y}).
  * @param {Array<{x:number,y:number}>} nodes
- * @param {{ loopFrac?: number }} [opts]  loopFrac = extra loop edges as a
- *        fraction of node count (default 0.08 — a few loops over the tree).
+ * @param {{ loopFrac?: number, coreSpokes?: number, coreIndex?: number }} [opts]
+ *        loopFrac = extra loop edges as a fraction of node count (default 0.08).
+ *        coreSpokes = min degree to guarantee for the core node (default 0 = off) —
+ *        tops it up by linking its nearest unconnected nodes. coreIndex = which
+ *        node is the core (default 0).
  * @returns {{ edges: Array<[number, number]>, adj: number[][] }}
  *        edges as [i, j] index pairs (i < j); adj = neighbour-index lists per node.
  */
@@ -92,6 +95,25 @@ export function buildLinkGraph(nodes, opts = {}) {
     for (let t = 0; t < cand.length && added < K; t++) {
       addEdge(cand[t][1], cand[t][2]);
       added++;
+    }
+  }
+
+  // ── Core spokes: give a designated centre node a few approach routes (the
+  // galactic-core system — the galaxy→universe gateway). Top its degree up to
+  // `coreSpokes` by linking its nearest still-unconnected nodes. ──
+  const coreSpokes = opts.coreSpokes != null ? opts.coreSpokes : 0;
+  const coreIdx = opts.coreIndex != null ? opts.coreIndex : 0;
+  if (coreSpokes > 0 && coreIdx < n && adj[coreIdx].length < coreSpokes) {
+    const key = (i, j) => (i < j ? i * n + j : j * n + i);
+    const linked = new Set(edges.map(([a, b]) => key(a, b)));
+    const order = [];
+    for (let j = 0; j < n; j++) if (j !== coreIdx) order.push([d2(coreIdx, j), j]);
+    order.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    for (let t = 0; t < order.length && adj[coreIdx].length < coreSpokes; t++) {
+      const j = order[t][1];
+      if (linked.has(key(coreIdx, j))) continue;
+      addEdge(coreIdx, j);
+      linked.add(key(coreIdx, j));
     }
   }
 

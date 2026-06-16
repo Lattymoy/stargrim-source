@@ -460,12 +460,12 @@ export class GalaxyMap {
       fillBase: false,
     });
     ctx.imageSmoothingEnabled = false;
-    // route links (the warp graph): faint additive lines under the system dots
+    // route links (the warp graph): a faint continuous lane with crisp pixel
+    // "travel" pips marching along it — a star-chart hyperlane, not a plain line.
     if (this.galaxy.edges) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(120,150,210,0.16)';
-      ctx.lineWidth = 1;
       const gnodes = this.galaxy.nodes;
+      const PIP_GAP = 6; // px between pips
       for (let e = 0; e < this.galaxy.edges.length; e++) {
         const ed = this.galaxy.edges[e];
         const a = gnodes[ed[0]];
@@ -474,10 +474,23 @@ export class GalaxyMap {
         const [bx, by] = this.project(b.x, b.y);
         if ((ax < 0 && bx < 0) || (ax > W && bx > W) || (ay < 0 && by < 0) || (ay > H && by > H))
           continue;
+        // faint continuous lane (just enough to read as connected)
+        ctx.strokeStyle = 'rgba(110,140,205,0.07)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(bx, by);
         ctx.stroke();
+        // crisp pixel pips along the lane (skip the star endpoints)
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.hypot(dx, dy);
+        const steps = Math.floor(len / PIP_GAP);
+        ctx.fillStyle = 'rgba(150,195,245,0.62)';
+        for (let s = 1; s < steps; s++) {
+          const t = s / steps;
+          ctx.fillRect((ax + dx * t) | 0, (ay + dy * t) | 0, 1, 1);
+        }
       }
     }
     ctx.globalCompositeOperation = 'lighter';
