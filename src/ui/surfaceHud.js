@@ -3,13 +3,16 @@
 //
 // The surface scene's own HUD, in the same amber language as the cockpit HUD
 // (it reuses cockpitHud's PALETTE and the Techno pixel font). Built one
-// component at a time, tuned in the Surface tab of prototypes/cockpit-hud.html:
-//   1. TOP BAR  - body NAME / TYPE / HAZARD, tappable (opens a settings dropdown).
-//   2. JOYSTICK - a transparent floating stick visual (input already exists).
-//   3. CHARGE   - a bottom-right charge-up attack circle.
+// component at a time, tuned in the SURFACE tab of prototypes/cockpit-hud.html:
+//   1. TOP BAR        body NAME / TYPE / HAZARD, tappable (opens the settings menu).
+//   2. JOYSTICK       a transparent floating stick visual (input already exists).
+//   3. ACTION BUTTON  a bottom-right combat / idle circle: a charge ring + the
+//                     equipped weapon's icon (weaponIcons.js) in combat.
+//   4. SETTINGS MENU  the top bar expanding downward (mirrors the descend panel).
 //
-// This file currently holds component 1. Pure render helpers: the caller supplies
-// the data and the per-frame config; nothing here owns state.
+// All four are live in src/space/surfaceScene.js (see [[Surface HUD]]). Pure
+// render helpers: the caller supplies the data and the per-frame config; nothing
+// here owns state.
 // ─────────────────────────────────────────────────────────────
 
 import { PALETTE } from './cockpitHud.js';
