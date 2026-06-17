@@ -32,8 +32,8 @@ Galaxy and universe are the **same component** (seeded node field + pan/zoom
 
 `spiral`, `barred` (Milky Way), `elliptical`, `lenticular`, `irregular`,
 `ring`. The type drives node distribution (arms / bulge / bar / smooth blob
-/ clumps / annulus) and the small sprite. Central black hole for all but
-~half of irregulars.
+/ clumps / annulus) and the small sprite. Central black hole in every galaxy
+(as-built 2026-06-17: was a ~50% roll on irregulars). See [[Universe Objects]].
 
 ## Module dependency graph
 

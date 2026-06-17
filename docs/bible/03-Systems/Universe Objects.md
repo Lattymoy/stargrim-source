@@ -135,9 +135,12 @@ hot-spot flares, bloom and a warm heat-haze; the void occludes bodies behind it
 while the disk adds light; the surrounding starfield bends around it
 (`lensBackgroundPoint`); and bodies orbit much faster (`CORE_ORBIT_RATE`,
 currently 4x for the steep gravity well, on a separate orbit clock so the
-ship/transit stay real-time). The core is detected by its deterministic seed
-(`childSeed(galaxySeed, 0xc04e)`, the same seed `galaxyGen` tags the core node
-with), gated on the galaxy's `hasBlackHole`. The void size is `VOID_FRAC` (0.2 of
+ship/transit stay real-time). The core is detected by the shared
+`isCoreSystem(galaxySeed, systemSeed)` helper (`galaxyGen`): the core's
+deterministic seed (`childSeed(galaxySeed, CORE_SALT)`, 0xc04e, the seed
+`galaxyGen` tags the core node with) gated on the galaxy's `hasBlackHole`. This
+one helper is the single source used by the in-system render, the map VIEW, and
+the schematic static. The void size is `VOID_FRAC` (0.2 of
 the star draw size); both it and the rate are one-line tunables. Navigation is
 unaffected: the black hole sits static at center (always reachable), and even at
 4x the fastest planet (~90 world u/s) is well under the ship's 420 u/s cruise, so
