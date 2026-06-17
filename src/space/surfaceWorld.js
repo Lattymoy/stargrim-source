@@ -1474,6 +1474,47 @@ function occluded(sx, sy, relY, baseH) {
   const i = ty * terBuf.width + tx;
   return depthBuf[i] > relY + 1.5 && heightBuf[i] > baseH + HOCC;
 }
+// ── action-button toggle icon: an amber silhouette of the REAL sprite (the
+//    figure to step out to, the rover to climb back into). Rendered at 2x then
+//    blitted down so the silhouette edges smooth out. Cached. ──
+let _iconFig = null,
+  _iconRover = null;
+function getToggleIcon(footMode) {
+  if (footMode && _iconRover) return _iconRover;
+  if (!footMode && _iconFig) return _iconFig;
+  if (!roverBuf) sizeMorphBuffers();
+  const N = 160;
+  const b = document.createElement('canvas');
+  b.width = N;
+  b.height = N;
+  const c = b.getContext('2d');
+  if (footMode) {
+    renderRoverSprite(b, roverFaces, RC, {
+      heading: 0,
+      scale: 1.9,
+      sun: 60,
+      bands: 4,
+      anchorY: N * 0.55,
+    });
+  } else {
+    if (!FIG_PAL) FIG_PAL = figurePalette();
+    renderRoverSprite(b, buildFigure(FIG_PAL, {}), FIG_PAL, {
+      heading: 0,
+      scale: 5.0,
+      sun: 60,
+      bands: 4,
+      anchorY: N * 0.78,
+    });
+  }
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = '#ffd584'; // HUD accentBright
+  c.fillRect(0, 0, N, N);
+  c.globalCompositeOperation = 'source-over';
+  if (footMode) _iconRover = b;
+  else _iconFig = b;
+  return b;
+}
+
 // ── on-foot drive: the joystick walks / runs the figure (no morph physics);
 //    it faces its travel and the gait turns over with speed.
 function driveFigure(dt, joy) {
@@ -4692,6 +4733,7 @@ export {
   setPlayerWeapon,
   requestSmash,
   getCombatHud,
+  getToggleIcon,
   isOnFoot,
   exitMorph,
   enterMorph,

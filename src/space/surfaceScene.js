@@ -33,6 +33,7 @@ import {
   morphInput,
   requestSmash,
   getCombatHud,
+  getToggleIcon,
   isOnFoot,
   exitMorph,
   enterMorph,
@@ -288,6 +289,7 @@ export class SurfaceScene extends Scene {
       charge: c.smash,
       weapon: c.weapon,
       onFoot: isOnFoot(),
+      iconBuf: c.inCombat ? null : getToggleIcon(isOnFoot()),
     });
 
     if (this._menuProg > 0.001) {

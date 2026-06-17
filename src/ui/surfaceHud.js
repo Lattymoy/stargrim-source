@@ -307,61 +307,6 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
   ctx.globalAlpha = 1;
 }
 
-// ── morph-toggle glyph: a clean log-in / log-out door + arrow (the standard
-//    account-icon convention). EXIT = arrow out of the door (in the morph);
-//    ENTER = arrow into the door (on foot). ──
-function gRoundRect(c, x, y, w, h, r) {
-  c.beginPath();
-  c.moveTo(x + r, y);
-  c.arcTo(x + w, y, x + w, y + h, r);
-  c.arcTo(x + w, y + h, x, y + h, r);
-  c.arcTo(x, y + h, x, y, r);
-  c.arcTo(x, y, x + w, y, r);
-  c.closePath();
-}
-function drawToggleGlyph(c, into, cx, cy, R, P) {
-  const amber = P.accentBright;
-  c.save();
-  c.translate(cx, cy);
-  c.strokeStyle = amber;
-  c.fillStyle = amber;
-  c.lineJoin = 'round';
-  c.lineCap = 'round';
-  c.lineWidth = Math.max(2.4, R * 0.13);
-  const side = into ? 1 : -1; // door on right (enter) / left (exit)
-  const dw = R * 0.62,
-    dh = R * 1.18,
-    dx = side * R * 0.52;
-  gRoundRect(c, dx - dw / 2, -dh / 2, dw, dh, R * 0.14);
-  c.stroke();
-  // door knob, on the latch edge
-  const knobX = dx + (into ? dw / 2 - R * 0.16 : -dw / 2 + R * 0.16);
-  c.beginPath();
-  c.arc(knobX, 0, R * 0.07, 0, Math.PI * 2);
-  c.fill();
-  // bold arrow through the threshold, pointing right
-  c.lineWidth = Math.max(2.6, R * 0.15);
-  let tip, tail;
-  if (into) {
-    tip = dx - R * 0.02;
-    tail = -R * 0.62;
-  } else {
-    tip = R * 0.6;
-    tail = dx + R * 0.06;
-  }
-  c.beginPath();
-  c.moveTo(tail, 0);
-  c.lineTo(tip, 0);
-  c.stroke();
-  const hs = R * 0.2;
-  c.beginPath();
-  c.moveTo(tip - hs, -hs);
-  c.lineTo(tip, 0);
-  c.lineTo(tip - hs, hs);
-  c.stroke();
-  c.restore();
-}
-
 /**
  * Action button (bottom-right). Dual purpose:
  *  - in combat: a charge meter that fills as the player lands hits; a fire core
@@ -374,7 +319,7 @@ function drawToggleGlyph(c, into, cx, cy, R, P) {
  * @param {object} cfg one profile of SURFACE_HUD_CFG
  * @param {number} cx button center x
  * @param {number} cy button center y
- * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string, onFoot?: boolean }} opts
+ * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string, onFoot?: boolean, iconBuf?: HTMLCanvasElement }} opts
  */
 export function renderActionButton(ctx, cfg, cx, cy, opts) {
   const P = PALETTE;
@@ -440,11 +385,13 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
       ctx.arc(cx, cy, R * 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else {
-    // out of combat: the morph toggle, a crafted exit/enter sign (a figure passing
-    // through a hatch). On foot you ENTER the morph; in the morph you EXIT.
+  } else if (opts && opts.iconBuf) {
+    // out of combat: the morph toggle, an amber silhouette of what a tap turns you
+    // into (the figure to step out to / the rover to climb back into)
+    const s = R * 2.0;
     ctx.globalAlpha = baseA;
-    drawToggleGlyph(ctx, !!(opts && opts.onFoot), cx, cy, R, P);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(opts.iconBuf, cx - s / 2, cy - s / 2, s, s);
   }
   ctx.globalAlpha = 1;
 }
