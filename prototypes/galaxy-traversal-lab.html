@@ -128,8 +128,8 @@
     <div class="stage">
       <canvas id="c"></canvas>
       <div class="hint">
-        Stage 1 — vessel orbits a system at galaxy scale; camera <b>tracks the vessel</b>,
-        <b>drag to pan</b> around it. Transit between systems is Stage 2.
+        Stage 2 — <b>tap a system</b> to fly there; the vessel cruises along a curved
+        path and parks in orbit on arrival. Camera tracks the vessel, <b>drag to pan</b>.
       </div>
     </div>
     <div class="panel">
@@ -144,7 +144,13 @@
 
     <script type="module">
       import { GalaxyMap } from '../src/space/map/galaxyMap.js';
-      import { startOrbit, stepTransit, vesselPose, TRANSIT_TUNING } from '../src/vessel/transit.js';
+      import {
+        startOrbit,
+        selectTarget,
+        stepTransit,
+        vesselPose,
+        TRANSIT_TUNING,
+      } from '../src/vessel/transit.js';
 
       const RW = 390,
         RH = 694;
@@ -154,14 +160,15 @@
       const ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
 
-      // ── tuning (live via sliders) ──
+      // ── tuning (Stage 1 locked; Stage 2 adds cruise speed) ──
       const T = {
-        orbitR: 0.05, // galaxy-world orbit radius around the system
-        orbitSpeed: 0.35, // rad/s parked drift
-        zoom: 4.5, // camera zoom into the system
-        followEase: 0.1, // camera ease toward the vessel (low = system-centred, 1 = vessel-locked)
-        panClamp: 0.55, // max drag-pan offset (world units)
-        vesselSize: 7, // vessel marker px
+        orbitR: 0.01,
+        orbitSpeed: 0.05,
+        zoom: 7.5,
+        followEase: 1,
+        panClamp: 0.5,
+        vesselSize: 9.5,
+        cruiseSpeed: 0.2, // galaxy-world units/s for transit (dur = dist/speed, clamped)
       };
       const SPEC = [
         ['orbitR', 0.01, 0.14, 0.005, 'orbit radius'],
@@ -170,35 +177,48 @@
         ['followEase', 0.02, 1, 0.02, 'camera follow'],
         ['panClamp', 0.1, 1.6, 0.05, 'pan clamp'],
         ['vesselSize', 3, 16, 0.5, 'vessel size'],
+        ['cruiseSpeed', 0.05, 0.6, 0.01, 'cruise speed'],
       ];
 
       // ── galaxy ──
       let seed = 0x51a2b;
-      let gm, nodes, sysNode, vessel;
+      let gm,
+        nodes,
+        vessel;
       let camX = 0,
         camY = 0,
         panOffX = 0,
         panOffY = 0;
 
       function gtune() {
-        return { ...TRANSIT_TUNING, ORBIT_MIN_R: T.orbitR, ORBIT_ANG_SPEED: T.orbitSpeed };
+        return {
+          ...TRANSIT_TUNING,
+          ORBIT_MIN_R: T.orbitR,
+          ORBIT_ANG_SPEED: T.orbitSpeed,
+          CRUISE_SPEED: T.cruiseSpeed,
+        };
       }
-      const posOf = () => ({ x: sysNode.x, y: sysNode.y, r: 0 });
+      // systems are addressed by node index; r = 0 -> orbit ring = ORBIT_MIN_R
+      const posOf = (id) => {
+        const n = nodes[id];
+        return n ? { x: n.x, y: n.y, r: 0 } : { x: 0, y: 0, r: 0 };
+      };
 
       function pickSystem() {
-        // a mid-disk system (skip the dense core), prefer brighter + ~0.4 out
-        let best = null,
+        // index of a mid-disk system (skip the dense core); prefer brighter + ~0.4 out
+        let best = 0,
           bestScore = -1e9;
-        for (const n of nodes) {
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
           const d = Math.hypot(n.x, n.y);
           if (d < 0.16) continue;
           const score = (n.mag || 0.5) - Math.abs(d - 0.4) - Math.random() * 0.25;
           if (score > bestScore) {
             bestScore = score;
-            best = n;
+            best = i;
           }
         }
-        return best || nodes[0];
+        return best;
       }
 
       function buildGalaxy() {
@@ -208,19 +228,18 @@
         nodes = gm.galaxy.nodes;
         orbitSystem(pickSystem());
       }
-      function orbitSystem(node) {
-        sysNode = node;
-        vessel = startOrbit('sys', posOf, 0, gtune());
-        camX = node.x;
-        camY = node.y;
+      function orbitSystem(idx) {
+        vessel = startOrbit(idx, posOf, 0, gtune());
+        const n = nodes[idx];
+        camX = n.x;
+        camY = n.y;
         panOffX = panOffY = 0;
       }
 
-      // ── vessel marker (a small directional craft + glow) ──
-      function drawVessel(c, x, y, heading, size) {
+      // ── vessel marker (directional craft + glow; plume grows with burn) ──
+      function drawVessel(c, x, y, heading, size, burn) {
         c.save();
         c.translate(x, y);
-        // soft glow
         const g = c.createRadialGradient(0, 0, 0, 0, 0, size * 2.6);
         g.addColorStop(0, 'rgba(150,225,255,0.55)');
         g.addColorStop(1, 'rgba(150,225,255,0)');
@@ -229,10 +248,17 @@
         c.arc(0, 0, size * 2.6, 0, Math.PI * 2);
         c.fill();
         c.rotate(heading);
-        // engine glow at the tail
-        c.fillStyle = 'rgba(120,200,255,0.8)';
+        // engine plume: a base glow plus a streak that grows with the burn envelope
+        const plume = size * (0.45 + 1.8 * (burn || 0));
+        const pg = c.createLinearGradient(-size * 0.5, 0, -size * 0.5 - plume * 2.4, 0);
+        pg.addColorStop(0, 'rgba(150,210,255,0.85)');
+        pg.addColorStop(1, 'rgba(150,210,255,0)');
+        c.fillStyle = pg;
         c.beginPath();
-        c.arc(-size * 0.8, 0, size * 0.45, 0, Math.PI * 2);
+        c.moveTo(-size * 0.5, -plume * 0.5);
+        c.lineTo(-size * 0.5 - plume * 2.4, 0);
+        c.lineTo(-size * 0.5, plume * 0.5);
+        c.closePath();
         c.fill();
         // hull (nose along +x)
         c.fillStyle = '#eaf6ff';
@@ -252,10 +278,10 @@
         const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
         last = now;
         const t = now / 1000;
-        vessel.r = T.orbitR; // honour the live orbit-radius slider
+        if (vessel.mode === 'orbit') vessel.r = T.orbitR; // live orbit-radius (orbit only)
         vessel = stepTransit(vessel, dt, posOf, t, gtune());
         const pose = vesselPose(vessel, posOf, t, gtune());
-        // camera eases toward the vessel; low ease keeps the system framed, high locks to the craft
+        // camera eases toward the vessel (followEase 1 = locked to the craft)
         camX += (pose.x - camX) * T.followEase;
         camY += (pose.y - camY) * T.followEase;
         const pc = T.panClamp;
@@ -265,12 +291,31 @@
         gm.cam.panY = camY + panOffY;
         gm.cam.zoom = T.zoom;
         gm.render(ctx, RW, RH, false);
+        // destination cue while travelling: a faint route + a ring on the target
+        if (vessel.mode === 'transit') {
+          const d = nodes[vessel.toId];
+          const [dx, dy] = gm.project(d.x, d.y);
+          const [vx, vy] = gm.project(pose.x, pose.y);
+          ctx.strokeStyle = 'rgba(150,210,255,0.3)';
+          ctx.setLineDash([4, 5]);
+          ctx.beginPath();
+          ctx.moveTo(vx, vy);
+          ctx.lineTo(dx, dy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = 'rgba(150,210,255,0.8)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(dx, dy, 11, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        }
         const [sx, sy] = gm.project(pose.x, pose.y);
-        drawVessel(ctx, sx, sy, pose.heading, T.vesselSize);
+        drawVessel(ctx, sx, sy, pose.heading, T.vesselSize, pose.burn);
         requestAnimationFrame(frame);
       }
 
-      // ── drag to pan (offset around the tracked vessel) ──
+      // ── pointer: tap a system to fly there; drag to pan around the vessel ──
       let drag = null;
       const toCanvas = (e) => {
         const r = canvas.getBoundingClientRect();
@@ -278,7 +323,7 @@
       };
       canvas.addEventListener('pointerdown', (e) => {
         const [x, y] = toCanvas(e);
-        drag = { x, y };
+        drag = { x, y, sx: x, sy: y, moved: 0 };
         canvas.setPointerCapture(e.pointerId);
       });
       canvas.addEventListener('pointermove', (e) => {
@@ -287,9 +332,26 @@
         const s = (RH / 2) * T.zoom;
         panOffX -= (x - drag.x) / s;
         panOffY -= (y - drag.y) / s;
-        drag = { x, y };
+        drag.moved += Math.hypot(x - drag.x, y - drag.y);
+        drag.x = x;
+        drag.y = y;
       });
       const endDrag = () => {
+        if (drag && drag.moved < 8) {
+          // a tap: free-flight to the nearest system
+          const [wx, wy] = gm.unproject(drag.sx, drag.sy);
+          let best = -1,
+            bestD = 1e9;
+          for (let i = 0; i < nodes.length; i++) {
+            const d = Math.hypot(nodes[i].x - wx, nodes[i].y - wy);
+            if (d < bestD) {
+              bestD = d;
+              best = i;
+            }
+          }
+          if (best >= 0)
+            vessel = selectTarget(vessel, best, posOf, performance.now() / 1000, gtune(), null);
+        }
         drag = null;
       };
       canvas.addEventListener('pointerup', endDrag);
@@ -329,7 +391,8 @@
           'const GALAXY_TRAVERSAL = {\n' +
           SPEC.map(([k]) => `  ${k}: ${T[k]},`).join('\n') +
           '\n};';
-        if (navigator.clipboard) navigator.clipboard.writeText(lit).catch(() => prompt('tuning', lit));
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(lit).catch(() => prompt('tuning', lit));
         else prompt('tuning', lit);
       };
 
