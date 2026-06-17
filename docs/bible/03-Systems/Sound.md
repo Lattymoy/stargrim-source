@@ -60,8 +60,10 @@ fight, recruit, refuel, investigate). Every sound has a real moment:
 - **Atmosphere (beds, loop):** SPACE (between stars) · SURFACE (a hostile dead
   world) · INTERIOR (caverns & derelict hulls).
 - **Surface loop:** LAND (touchdown) · **MORPH SHIFT** (rover/chassis/starship
-  transform — the *signature* sound) · MINE (working a node) · SCAVENGE (loot
-  pickup) · TAKEOFF (extract with the haul).
+  transform — the *signature* sound) · MINE (working a node) · **OPEN CONTAINER**
+  (downed morphs / chests / caches — loot is container-based; the item pickup
+  itself reuses UI sounds, no dedicated acquire sound) · TAKEOFF (extract with
+  the haul).
 - **Combat:** WEAPON (you fire) · HIT (your shot connects) · TAKE DAMAGE (your
   hull / you, hit) · ENEMY DOWN (a foe destroyed).
 - **Space / vessel:** WARP (FTL jump — the transition, see [[Warp & Travel]]) ·

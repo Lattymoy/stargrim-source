@@ -24,7 +24,10 @@ spec to build, now against the morph surface rather than the deleted on-foot sce
 alive.** Extraction-lite: getting the haul out matters — dying or cooking on the
 surface costs what you were carrying. The three pressures:
 
-- **Reward:** mineable materials + scattered loot on the surface.
+- **Reward:** mineable materials + loot from **openable containers** (downed
+  morphs, chests, caches — not bare ground pickups). Opening a container is the
+  loot moment and carries its own sound; the item entering inventory reuses UI
+  sounds (see [[Sound]]).
 - **Cost:** exposure (the [[Surface Survival]] drain) ticking the whole time,
   plus threats (wild creatures, enemies).
 - **The out:** extract — get back to the ship with the haul before you die.
