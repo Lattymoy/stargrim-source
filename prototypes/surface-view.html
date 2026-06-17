@@ -1172,6 +1172,91 @@
         const surround = (fbm(wx * 0.012, wy * 0.012, 3) - 0.5) * 22;
         return p.floor + (surround - p.floor) * canyonStep((d - p.half) / CANYON_WALL);
       }
+      // ── SURFACE CAVE MOUTH: a placed hill/canyon hosting a front-facing dark opening (the
+      // entrance to a separate interior scene). The host shape adds to elevAt + the renderer's
+      // inline height; the opening is a darkness override on the shaded rock. The field is single
+      // height (no real tunnel) -- the opening reads as a throat receding to black, and driving
+      // into it fires the interior transition. The front face points +Y (toward the camera). The
+      // look was locked in prototypes/cave-mouth.html (Mac's tuning). ──
+      const DEBUG_CAVE = true;
+      const CAVE_MOUTHS = DEBUG_CAVE ? [{ x: 0, y: -60, host: 'hill', a: Math.PI / 4 }] : [];
+      const CM = {
+        RX: 36,
+        RY_BACK: 44,
+        FRONT_FOOT: 24,
+        HILL_H: 35,
+        WALL: 10,
+        MOUTH_W: 40,
+        MOUTH_H: 27,
+      };
+      function caveMouthHostH(wx, wy) {
+        let h = 0;
+        for (let i = 0; i < CAVE_MOUTHS.length; i++) {
+          const m = CAVE_MOUTHS[i];
+          const a = m.a !== undefined ? m.a : Math.PI / 2; // facing: world dir the front points
+          const phi = Math.PI / 2 - a;
+          const cs = Math.cos(phi),
+            sn = Math.sin(phi);
+          const lx = wx - m.x,
+            ly = wy - m.y;
+          const dx = lx * cs - ly * sn,
+            dy = lx * sn + ly * cs;
+          let widthFall;
+          if (m.host === 'canyon') {
+            widthFall = 1; // continuous wall across the width
+          } else {
+            const aw = Math.abs(dx);
+            if (aw > CM.RX) continue;
+            widthFall = 1 - ss(CM.RX * 0.5, CM.RX, aw); // freestanding, rounds at the sides
+          }
+          let depthFall;
+          if (dy > CM.FRONT_FOOT) continue; // flat ground in front of the face
+          else if (dy > CM.FRONT_FOOT - CM.WALL) depthFall = ss(CM.FRONT_FOOT, CM.FRONT_FOOT - CM.WALL, dy);
+          else depthFall = 1 - ss(CM.RY_BACK * 0.3, CM.RY_BACK * 1.2, -dy);
+          if (depthFall <= 0) continue;
+          let hh = CM.HILL_H * widthFall * depthFall;
+          const k = Math.min(1, hh / 5);
+          const wallMid = CM.FRONT_FOOT - CM.WALL * 0.5;
+          const inWall = Math.max(0, 1 - Math.abs(dy - wallMid) / (CM.WALL * 0.5 + 5));
+          const cragK = k * (1 - 0.7 * inWall); // ease crag on the steep face (no streaking)
+          hh += (fbm(wx * 0.05 + 3, wy * 0.05 + 9, 131) - 0.5) * 10 * cragK;
+          hh += (fbm(wx * 0.12 + 21, wy * 0.12 + 5, 133) - 0.5) * 5 * cragK;
+          hh += (fbm(wx * 0.27 + 7, wy * 0.27 + 19, 137) - 0.5) * 2.5 * cragK;
+          if (hh > h) h = hh;
+        }
+        return h > 0 ? h : 0;
+      }
+      function caveMouthDark(wx, wy) {
+        let md = 0;
+        for (let i = 0; i < CAVE_MOUTHS.length; i++) {
+          const m = CAVE_MOUTHS[i];
+          const a = m.a !== undefined ? m.a : Math.PI / 2;
+          const phi = Math.PI / 2 - a;
+          const cs = Math.cos(phi),
+            sn = Math.sin(phi);
+          const lx = wx - m.x,
+            ly = wy - m.y;
+          const dx = lx * cs - ly * sn,
+            dy = lx * sn + ly * cs;
+          const hw = CM.MOUTH_W / 2;
+          if (Math.abs(dx) > hw) continue;
+          const baseY = CM.FRONT_FOOT + (fbm(wx * 0.18 + 5, 9, 139) - 0.5) * 4;
+          if (dy > baseY) continue; // lit ground in front of the cave
+          const hAbove = caveMouthHostH(wx, wy); // height up the face
+          if (hAbove < -1) continue;
+          const irr = 0.88 + 0.2 * fbm(wx * 0.12 + 40, 17, 141);
+          const archTop = CM.MOUTH_H * irr * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(dx) / hw, 3)));
+          if (hAbove > archTop) continue;
+          const nx = dx / hw;
+          const ny = hAbove / Math.max(2, archTop);
+          const cy = ny - 0.55;
+          let deep = 1 - Math.sqrt(nx * nx + cy * cy * 1.4);
+          if (deep < 0) deep = 0;
+          const v = 0.72 + 0.28 * deep; // defined opening that recedes to black at its centre
+          if (v > md) md = v;
+        }
+        return md;
+      }
       function elevAt(wx, wy) {
         let z = baseElev(wx, wy);
         if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
@@ -1183,6 +1268,7 @@
         if (tempAmt > 0) z += temperateField(wx, wy);
         const cy = canyonShape(wx, wy);
         if (cy !== null) z = cy; // the canyon overrides the terrain inside its footprint
+        if (CAVE_MOUTHS.length) z += caveMouthHostH(wx, wy);
         return z;
       }
       const tracks = [];
@@ -1449,7 +1535,7 @@
                 ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)
                 : 0;
             const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
-            const wz = baseZ + cvEff;
+            const wz = baseZ + cvEff + (CAVE_MOUTHS.length ? caveMouthHostH(wx, wy) : 0);
             // TEMPERATE water: below sea level the visible surface is the flat water plane, not the
             // terrain (which becomes the lake/sea bed driving the water's depth colour).
             const underwater = tempAmt > 0 && wz < WATER_LVL;
@@ -1642,6 +1728,8 @@
                 fogT *= 0.9;
               }
               if (sY < 0) sY = 0;
+              const _cmd = CAVE_MOUTHS.length ? caveMouthDark(wx, wy) : 0; // cave-mouth opening (0..1)
+              const _hostH = CAVE_MOUTHS.length ? caveMouthHostH(wx, wy) : 0; // cave-host height here
               if (rockW > 0.4 && yhigh - sY > 5) {
                 // ROCK FACE (tall, clearly rock): band the span by real height into sedimentary
                 // beds, each its own shade -> true vertical strata on cliffs/canyon walls.
@@ -1664,6 +1752,17 @@
                     R += (HZ[0] - R) * fogT;
                     G += (HZ[1] - G) * fogT;
                     B += (HZ[2] - B) * fogT;
+                  }
+                  if (_hostH > 3) {
+                    const fl = 58; // fill so the cave host never reads as pure shadow (findable)
+                    if (R < fl) R += (fl - R) * 0.55;
+                    if (G < fl) G += (fl - G) * 0.55;
+                    if (B < fl) B += (fl * 1.04 - B) * 0.55;
+                  }
+                  if (_cmd > 0) {
+                    R = R * (1 - _cmd) + 5 * _cmd;
+                    G = G * (1 - _cmd) + 5 * _cmd;
+                    B = B * (1 - _cmd) + 8 * _cmd;
                   }
                   R |= 0;
                   G |= 0;
@@ -1754,6 +1853,17 @@
                   R += (LAVA_BASE[0] + (LAVA_HOT[0] - LAVA_BASE[0]) * hh - R) * lavaG;
                   G += (LAVA_BASE[1] + (LAVA_HOT[1] - LAVA_BASE[1]) * hh * hh - G) * lavaG;
                   B += (LAVA_BASE[2] + (LAVA_HOT[2] - LAVA_BASE[2]) * hh * hh * hh - B) * lavaG;
+                }
+                if (_hostH > 3) {
+                  const fl = 58;
+                  if (R < fl) R += (fl - R) * 0.55;
+                  if (G < fl) G += (fl - G) * 0.55;
+                  if (B < fl) B += (fl * 1.04 - B) * 0.55;
+                }
+                if (_cmd > 0) {
+                  R = R * (1 - _cmd) + 5 * _cmd;
+                  G = G * (1 - _cmd) + 5 * _cmd;
+                  B = B * (1 - _cmd) + 8 * _cmd;
                 }
                 R |= 0;
                 G |= 0;
