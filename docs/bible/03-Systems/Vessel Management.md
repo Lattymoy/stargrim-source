@@ -182,8 +182,11 @@ UI-interface refresh pass before moving to the next.
 - **Aptitude:** Engineering.
 - **Function — morph storage:** the HANGAR stores the player's **morph fleet**.
   Engineering sets the **capacity** — **max 6** stored morphs. (The render currently
-  shows the full bay; wiring the live count to the Engineering stat is pending a stat
-  consumer — no such stat/count exists in the data model yet.)
+  shows the full bay. The **ENG aptitude exists** ([[Starfarers]] / `data.js`,
+  Engineer seat), but nothing reads it onto a manned seat yet — the
+  seat→Starfarer→stat read is unbuilt, so no module consumes an aptitude. **Wiring
+  the live count is DEFERRED until the module-design pass is done** (Mac's call
+  2026-06-16); then map ENG → count.)
 - **Interior (LOCKED 2026-06-16):** `rHangar` (`src/ui/shipRooms.js`) — six bots
   hang **holstered from two overhead crane rails** (three per row), front-facing,
   each drawn as the **actual walker sprite** (`buildWalker`, `m:1`) rendered in the
