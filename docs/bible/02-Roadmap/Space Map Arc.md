@@ -379,7 +379,15 @@ via `stepTransit`, not wall-clock) so the fly-start pose matches the rendered po
   haze is bright, a `GalaxyMap` render characteristic at high zoom, not the traversal
   code). Mac's eye.
 
-**Next:** the real ship renderer in the galaxy (the chevron is a placeholder -- port
-the vessel view's ship); **Stage 4** -- the universe pan clamp (drag-to-pan bounded,
-not endless). Re-entry galaxy<-universe snaps the camera to the vessel (followEase 1,
-instant) -- fine, notable if a softer re-entry is wanted.
+**Real ship -- DONE (`8a09627`).** The placeholder chevron is replaced by the real
+in-system mothership (`renderVesselInto`) at galaxy scale, solo-tuned in the lab then
+ported into `MapScene._drawShip` (offscreen pixel/z buffer composited at the vessel's
+spot, a faint glow so the small ship reads against the haze). Mac-locked tuning:
+SHIP_SCALE 0.099, SHIP_PITCH 0.26 (the in-system 3/4), SHIP_SUN 45, SHIP_GLOW 0.1,
+zoom 7.4. Livery: `applyPaint` mutates the global ship coat (the warp resets it to
+BASE), so the ship re-applies the orbited system's livery once per enter (apply-once
+flag, reset in enter); per-system-as-you-fly vs a fixed personal ship is still OPEN.
+
+**Next:** **Stage 4** -- the universe pan clamp (drag-to-pan bounded, not endless).
+Re-entry galaxy<-universe snaps the camera to the vessel (followEase 1, instant) --
+fine, notable if a softer re-entry is wanted.
