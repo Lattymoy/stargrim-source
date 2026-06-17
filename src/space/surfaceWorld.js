@@ -1524,17 +1524,21 @@ function renderFigure() {
     bands: 4,
     anchorY: N * 0.92,
   });
-  // soft contact shadow grounds the figure on the terrain
+  // soft contact shadow UNDER the figure: destination-over fills it in behind the
+  // figure (renderRoverSprite's putImageData would erase a pre-drawn shadow), so the
+  // single depthClipDraw below occludes the shadow together with the figure's feet.
   const shR = FIG_PX * 0.42;
-  const sg = gctx.createRadialGradient(sx, sy, 0, sx, sy, shR);
+  const fx = N / 2,
+    fy = N * 0.92; // feet anchor in buffer space (maps to sx, sy on screen)
+  const sg = fc.createRadialGradient(fx, fy, 0, fx, fy, shR);
   sg.addColorStop(0, 'rgba(5,7,14,0.42)');
   sg.addColorStop(1, 'rgba(5,7,14,0)');
-  gctx.save();
-  gctx.fillStyle = sg;
-  gctx.beginPath();
-  gctx.ellipse(sx, sy, shR, shR * 0.45, 0, 0, Math.PI * 2);
-  gctx.fill();
-  gctx.restore();
+  fc.globalCompositeOperation = 'destination-over';
+  fc.fillStyle = sg;
+  fc.beginPath();
+  fc.ellipse(fx, fy, shR, shR * 0.45, 0, 0, Math.PI * 2);
+  fc.fill();
+  fc.globalCompositeOperation = 'source-over';
   gctx.imageSmoothingEnabled = false;
   const relY = buggy.y - cam.y;
   depthClipDraw(
@@ -1555,6 +1559,10 @@ function exitMorph() {
   if (arena || onFoot) return false;
   onFoot = true;
   buggy.vx = buggy.vy = buggy.vz = 0; // park at rest so it does not lurch on re-entry
+  // neutralize the morph-driven camera offsets: updateMorph (which recomputes them
+  // each frame) is skipped on foot, so without this an exit while moving freezes a
+  // small bob/shake offset on the figure view. resetMorphState zeros the same set.
+  camVert = camShX = camBob = camShakeAmp = camKickX = camKickY = 0;
   return true;
 }
 function enterMorph() {
