@@ -109,7 +109,7 @@
         </div>
         <div class="row">
           <label>face steep</label
-          ><input id="st" type="range" min="8" max="26" value="13" /><span
+          ><input id="st" type="range" min="10" max="30" value="19" /><span
             class="val"
             id="stV"
           ></span>
@@ -171,29 +171,41 @@
       // the hill sits ahead of the camera; its +Y (camera-facing) side is the steep FRONT FACE
       // the mouth is cut into.
       const HX = 0,
-        HY = -52; // hill centre (ahead, down -Y)
-      const RX = 34, // hill half-width
-        RY_BACK = 46; // gentle back/side falloff
-      let HILL_H = 44, // hill peak height
-        FACE_STEEP = 13, // front falloff radius (smaller = steeper cliff face)
+        HY = -52; // hill/ridge centre (ahead, down -Y)
+      const RX = 36, // hill half-width (rock to the sides of the mouth)
+        RY_BACK = 44, // gentle back falloff
+        FRONT_FOOT = 24; // dy where the steep front face meets the ground (the cave threshold)
+      let HILL_H = 46, // face/peak height
+        WALL = 11, // front-face run (smaller = steeper, more wall-like)
         MOUTH_W = 22,
         MOUTH_H = 22;
 
+      function ramp(x, a, b) {
+        const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+      }
       function groundZ(wx, wy) {
         return (fbm(wx * 0.025 + 11, wy * 0.025 + 7) - 0.5) * 7; // low rolling rock
       }
+      // the hill presents a STEEP rock face to the camera; the mouth is cut into that face,
+      // with rock framing it above + to the sides, so it reads as part of the hill.
       function hillZ(wx, wy) {
         const dx = wx - HX,
           dy = wy - HY;
-        const ry = dy > 0 ? FACE_STEEP : RY_BACK; // steep toward the camera, gentle behind
-        const r2 = (dx * dx) / (RX * RX) + (dy * dy) / (ry * ry);
-        if (r2 > 6) return 0;
-        let h = HILL_H * Math.exp(-r2);
-        // rocky relief so it reads as a craggy rock hill, not a smooth dome
+        const aw = Math.abs(dx);
+        if (aw > RX) return 0;
+        const widthFall = 1 - ramp(aw, RX * 0.5, RX); // tall across the ridge, rounding at the sides
+        let depthFall;
+        if (dy > FRONT_FOOT) return 0; // flat ground in front of the face
+        else if (dy > FRONT_FOOT - WALL)
+          depthFall = ramp(dy, FRONT_FOOT, FRONT_FOOT - WALL); // the steep front face (0..1)
+        else depthFall = 1 - ramp(-dy, RY_BACK * 0.3, RY_BACK * 1.2); // body, then gentle back
+        if (depthFall <= 0) return 0;
+        let h = HILL_H * widthFall * depthFall;
         const k = Math.min(1, h / 5);
-        h += (fbm(wx * 0.05 + 3, wy * 0.05 + 9) - 0.5) * 15 * k;
-        h += (fbm(wx * 0.12 + 21, wy * 0.12 + 5) - 0.5) * 8 * k;
-        h += (fbm(wx * 0.27 + 7, wy * 0.27 + 19) - 0.5) * 3.5 * k;
+        h += (fbm(wx * 0.05 + 3, wy * 0.05 + 9) - 0.5) * 10 * k;
+        h += (fbm(wx * 0.12 + 21, wy * 0.12 + 5) - 0.5) * 5 * k;
+        h += (fbm(wx * 0.27 + 7, wy * 0.27 + 19) - 0.5) * 2.5 * k;
         return Math.max(0, h);
       }
       function elevAt(wx, wy) {
@@ -207,7 +219,7 @@
         const dx = wx - HX;
         const hw = MOUTH_W / 2;
         if (Math.abs(dx) > hw) return 0;
-        const baseY = HY + FACE_STEEP * 2.0 + (fbm(wx * 0.18 + 5, 9) - 0.5) * 4; // wavy threshold
+        const baseY = HY + FRONT_FOOT + (fbm(wx * 0.18 + 5, 9) - 0.5) * 4; // wavy threshold at the foot
         if (wy > baseY) return 0; // lit ground in front of the cave
         const gz = groundZ(wx, wy);
         const hAbove = wz - gz; // height up the face above local ground
@@ -375,9 +387,9 @@
       bind('mw', (v) => (MOUTH_W = v));
       bind('mh', (v) => (MOUTH_H = v));
       bind('hh', (v) => (HILL_H = v));
-      bind('st', (v) => (FACE_STEEP = v));
+      bind('st', (v) => (WALL = v));
       document.getElementById('copy').onclick = () => {
-        const s = `tod:${tod.toFixed(2)} MOUTH_W:${MOUTH_W} MOUTH_H:${MOUTH_H} HILL_H:${HILL_H} FACE_STEEP:${FACE_STEEP}`;
+        const s = `tod:${tod.toFixed(2)} MOUTH_W:${MOUTH_W} MOUTH_H:${MOUTH_H} HILL_H:${HILL_H} WALL:${WALL}`;
         navigator.clipboard?.writeText(s).then(
           () => alert('copied: ' + s),
           () => prompt('tuning:', s),
