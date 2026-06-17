@@ -4384,6 +4384,7 @@ function updateMorph(dt, joy) {
 // seed the rover at the landing point (world origin), matching the prototype's boot:
 // buggy.z = elevAt(0,0); camZ = buggy.z; everything else at rest. Called from createSurface.
 function resetMorphState() {
+  onFoot = false; // always seed a fresh surface in the morph, never on foot
   buggy.x = 0;
   buggy.y = 0;
   buggy.vx = 0;
@@ -4531,6 +4532,7 @@ function walkerLaunchBlast() {
   camBobV += 3;
 }
 function morphInput(dir) {
+  if (onFoot) return; // no form change while on foot (you are out of the morph)
   if (arena) {
     // COMBAT LOCK: no transformation inside a sealed arena — you fight in the form you brought.
     // A red blip + a nudge says locked. (proto 5264-5269)
