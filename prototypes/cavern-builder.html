@@ -117,6 +117,11 @@
         <button id="modeErase">ERASE</button>
       </div>
       <div class="grp">
+        <button id="modeEntrance">ENTRANCE</button>
+        <button id="modeExit">EXIT</button>
+        <button id="modeCombat">COMBAT</button>
+      </div>
+      <div class="grp">
         <label>brush</label><input id="brush" type="range" min="1" max="14" value="5" />
       </div>
       <div class="grp">
@@ -257,7 +262,13 @@
         let sh = AMB + DIR * lam;
         const hfac = (z - FLOORMIN) / (ROCK - FLOORMIN);
         sh *= 0.74 + 0.26 * smooth(hfac);
-        return [ROCKCOL[0] * sh * (LCOL[0] / 255), ROCKCOL[1] * sh * (LCOL[1] / 255), ROCKCOL[2] * sh * (LCOL[2] / 255)];
+        const col = [ROCKCOL[0] * sh * (LCOL[0] / 255), ROCKCOL[1] * sh * (LCOL[1] / 255), ROCKCOL[2] * sh * (LCOL[2] / 255)];
+        if (z < -2 && combatAt(wx, wy)) {
+          col[0] = Math.min(255, col[0] + 20); // warm wash marks the combat floor
+          col[1] *= 0.84;
+          col[2] *= 0.76;
+        }
+        return col;
       }
 
       // ---------------- player on the floor ----------------
@@ -382,6 +393,8 @@
           }
         }
         vctx.putImageData(frame, 0, 0);
+        if (entrance) drawPad(entrance, '#5fe08a');
+        if (exit) drawPad(exit, '#e0a85f');
         drawPlayer();
         if (stick) drawStick();
       }
@@ -413,9 +426,14 @@
             if (isNaN(d)) continue;
             const t = (d - FLOORMIN) / (-2 - FLOORMIN); // deeper -> darker
             const v = 70 + 70 * t;
-            const r2 = (v * 0.92) | 0,
+            let r2 = (v * 0.92) | 0,
               g2 = (v * 0.9) | 0,
               b2 = v | 0;
+            if (combat[gy * GW + gx]) {
+              r2 = Math.min(255, r2 + 60);
+              g2 = (g2 * 0.66) | 0;
+              b2 = (b2 * 0.55) | 0;
+            }
             pbctx.fillStyle = 'rgb(' + r2 + ',' + g2 + ',' + b2 + ')';
             pbctx.fillRect(gx * cwpx, gy * chpx, cwpx + 0.8, chpx + 0.8);
           }
@@ -430,21 +448,81 @@
         pctx.beginPath();
         pctx.arc(ppx, ppy, 5, 0, Math.PI * 2);
         pctx.fill();
-        if (cursor) {
-          pctx.strokeStyle = erasing ? 'rgba(230,140,140,0.85)' : 'rgba(200,230,224,0.85)';
+        if (entrance) drawPlanMarker(entrance, '#5fe08a', 'IN');
+        if (exit) drawPlanMarker(exit, '#e0a85f', 'OUT');
+        if (cursor && (mode === 'paint' || mode === 'erase' || mode === 'combat')) {
+          pctx.strokeStyle =
+            mode === 'erase'
+              ? 'rgba(230,140,140,0.85)'
+              : mode === 'combat'
+                ? 'rgba(235,150,90,0.9)'
+                : 'rgba(200,230,224,0.85)';
           pctx.lineWidth = 1.5;
           pctx.beginPath();
           pctx.arc(cursor.x, cursor.y, brush * CELL * (PW / (WXMAX - WXMIN)), 0, Math.PI * 2);
           pctx.stroke();
         }
       }
+      function drawPlanMarker(p, col, label) {
+        const mx = ((p.x - WXMIN) / (WXMAX - WXMIN)) * PW;
+        const my = ((p.y - WYMIN) / (WYMAX - WYMIN)) * PH;
+        pctx.fillStyle = col;
+        pctx.beginPath();
+        pctx.arc(mx, my, 9, 0, Math.PI * 2);
+        pctx.fill();
+        pctx.fillStyle = '#0a0b0f';
+        pctx.font = 'bold 9px ui-monospace, monospace';
+        pctx.textAlign = 'center';
+        pctx.textBaseline = 'middle';
+        pctx.fillText(label, mx, my);
+      }
 
       // ---------------- painting ----------------
       let brush = 5,
         brushDepth = -13,
-        erasing = false,
+        mode = 'paint',
         painting = false,
-        needsHF = false;
+        needsHF = false,
+        needsPlan = false;
+      let entrance = null,
+        exit = null;
+      const combat = new Uint8Array(GW * GH);
+
+      function combatAt(wx, wy) {
+        const gx = Math.round((wx - WXMIN) / CELL),
+          gy = Math.round((wy - WYMIN) / CELL);
+        if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) return 0;
+        return combat[gy * GW + gx];
+      }
+      function drawPad(p, col) {
+        const z = hfAt(p.x, p.y);
+        const fx = projX(p.x) | 0,
+          fy = projY(p.y, z) | 0;
+        vctx.save();
+        vctx.globalAlpha = 0.22;
+        vctx.fillStyle = col;
+        vctx.beginPath();
+        vctx.ellipse(fx, fy, 17, 7, 0, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.globalAlpha = 0.7;
+        vctx.beginPath();
+        vctx.ellipse(fx, fy, 10, 4, 0, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.restore();
+      }
+      function seedCombat(wx, wy, rCells) {
+        const cgx = Math.round((wx - WXMIN) / CELL),
+          cgy = Math.round((wy - WYMIN) / CELL);
+        for (let dy = -rCells; dy <= rCells; dy++)
+          for (let dx = -rCells; dx <= rCells; dx++) {
+            if (dx * dx + dy * dy > rCells * rCells) continue;
+            const gx = cgx + dx,
+              gy = cgy + dy;
+            if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) continue;
+            const i = gy * GW + gx;
+            if (!isNaN(depth[i])) combat[i] = 1;
+          }
+      }
       function paintAt(px, py) {
         const [wx, wy] = planToWorld(px, py);
         const cgx = Math.round((wx - WXMIN) / CELL),
@@ -456,10 +534,19 @@
             const gx = cgx + dx,
               gy = cgy + dy;
             if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) continue;
-            depth[gy * GW + gx] = erasing ? NaN : brushDepth;
+            const idx = gy * GW + gx;
+            if (mode === 'erase') {
+              depth[idx] = NaN;
+              combat[idx] = 0;
+            } else if (mode === 'combat') {
+              if (!isNaN(depth[idx])) combat[idx] = 1; // mark combat on floor only
+            } else {
+              depth[idx] = brushDepth;
+            }
           }
         }
-        needsHF = true;
+        if (mode === 'combat') needsPlan = true;
+        else needsHF = true;
       }
       function planEvt(e) {
         const r = plan.getBoundingClientRect();
@@ -468,11 +555,21 @@
         return { px, py };
       }
       plan.addEventListener('pointerdown', (e) => {
-        painting = true;
         const { px, py } = planEvt(e);
         cursor = { x: px, y: py };
-        paintAt(px, py);
-        plan.setPointerCapture(e.pointerId);
+        if (mode === 'paint' || mode === 'erase' || mode === 'combat') {
+          painting = true;
+          paintAt(px, py);
+          plan.setPointerCapture(e.pointerId);
+        } else if (mode === 'entrance') {
+          const [wx, wy] = planToWorld(px, py);
+          entrance = { x: wx, y: wy };
+          player.x = wx; // the explorer spawns at the entrance
+          player.y = wy;
+        } else if (mode === 'exit') {
+          const [wx, wy] = planToWorld(px, py);
+          exit = { x: wx, y: wy };
+        }
       });
       plan.addEventListener('pointermove', (e) => {
         const { px, py } = planEvt(e);
@@ -483,31 +580,45 @@
       plan.addEventListener('pointerleave', () => (cursor = null));
 
       // ---------------- controls ----------------
-      const bPaint = document.getElementById('modePaint'),
-        bErase = document.getElementById('modeErase');
-      bPaint.onclick = () => {
-        erasing = false;
-        bPaint.classList.add('on');
-        bErase.classList.remove('on');
+      const modeBtns = {
+        paint: document.getElementById('modePaint'),
+        erase: document.getElementById('modeErase'),
+        entrance: document.getElementById('modeEntrance'),
+        exit: document.getElementById('modeExit'),
+        combat: document.getElementById('modeCombat'),
       };
-      bErase.onclick = () => {
-        erasing = true;
-        bErase.classList.add('on');
-        bPaint.classList.remove('on');
-      };
+      function setMode(m) {
+        mode = m;
+        for (const k in modeBtns) modeBtns[k].classList.toggle('on', k === m);
+      }
+      for (const k in modeBtns) modeBtns[k].onclick = () => setMode(k);
       document.getElementById('brush').oninput = (e) => (brush = +e.target.value);
       document.getElementById('depth').oninput = (e) => (brushDepth = +e.target.value);
       document.getElementById('clear').onclick = () => {
         depth.fill(NaN);
+        combat.fill(0);
+        entrance = null;
+        exit = null;
         recomputeHF();
         redrawPlanBuf();
       };
       document.getElementById('export').onclick = () => {
         const cells = Array.from(depth, (d) => (isNaN(d) ? null : Math.round(d * 10) / 10));
-        const out = JSON.stringify({ GW, GH, CELL, WXMIN, WYMIN, ROCK, cells });
+        const out = JSON.stringify({
+          GW,
+          GH,
+          CELL,
+          WXMIN,
+          WYMIN,
+          ROCK,
+          cells,
+          combat: Array.from(combat),
+          entrance,
+          exit,
+        });
         navigator.clipboard?.writeText(out).then(
-          () => alert('Sculpt copied to clipboard (' + out.length + ' chars)'),
-          () => prompt('Copy sculpt JSON:', out),
+          () => alert('Dungeon copied to clipboard (' + out.length + ' chars)'),
+          () => prompt('Copy dungeon JSON:', out),
         );
       };
 
@@ -529,6 +640,10 @@
       seedDab(0, -640, 33, -20); // deep boss arena
       for (let wx = 0; wx <= 300; wx += 9) seedDab(wx, -400, 6, -13); // branch corridor
       seedDab(340, -400, 23, -16); // side arena
+      entrance = { x: 0, y: -200 }; // arrive here from the surface
+      exit = { x: 0, y: -640 }; // leave from the boss arena
+      seedCombat(0, -640, 30); // mark the boss arena as combat (example)
+      seedCombat(340, -400, 20); // and the side arena
       recomputeHF();
       redrawPlanBuf();
 
@@ -537,6 +652,10 @@
           recomputeHF();
           redrawPlanBuf();
           needsHF = false;
+          needsPlan = false;
+        } else if (needsPlan) {
+          redrawPlanBuf();
+          needsPlan = false;
         }
         update();
         renderView();
