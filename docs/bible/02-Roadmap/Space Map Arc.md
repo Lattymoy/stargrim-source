@@ -403,6 +403,16 @@ it now renders into a fixed **256x256** buffer (`SHIP_BUF`) blitted at an offset
 5x less pixel work on mobile, ~56x on a maximized desktop. Behaviour-preserving aside from
 the corrected livery; check + build green.
 
-**Next:** **Stage 4** -- the universe pan clamp (drag-to-pan bounded, not endless).
+**Stage 4 -- DONE (`aa5a75d`).** The universe tier's drag-pan is **left infinite**
+(Mac's call: bounding it felt wrong). Instead a **RECENTER** control returns the camera:
+`mapScene._updateRecenter` drives a RECENTER button (shares `#map-controls` with DESCEND,
+mutually exclusive by tier) that surfaces once the home galaxy projects > 0.35 of min(W,H)
+from screen centre, and on tap eases `uni.pan` back to home over ~0.3s (`RECENTER_EASE`
+0.18); any canvas touch cancels the ease. `GalaxyMap.universeProject(wx,wy)` maps a
+universe point to viewport space (the same `ppu` the render + pan use) for the off-centre
+test, verified against the half-res-upscaled universe render. Crossing galaxy->universe
+already re-centres on home, so RECENTER is purely for after you've panned away.
+`RECENTER_EASE` / `RECENTER_SHOW` + the label are tunable. The arc's staged build
+(1 orbit, 2 transit, 3 live integration + real ship, 4 universe recenter) is now COMPLETE.
 Re-entry galaxy<-universe snaps the camera to the vessel (followEase 1, instant) --
 fine, notable if a softer re-entry is wanted.
