@@ -83,7 +83,7 @@
         border: 1px solid #20242e;
       }
       #view {
-        height: calc(100vh - 110px);
+        height: 56vh;
         width: auto;
         image-rendering: pixelated;
         touch-action: none;
@@ -139,11 +139,11 @@
     </div>
     <script>
       // ---------------- world + grid ----------------
-      const WXMIN = -150,
-        WXMAX = 150,
-        WYMIN = -400,
-        WYMAX = 60;
-      const CELL = 5;
+      const WXMIN = -500,
+        WXMAX = 500,
+        WYMIN = -900,
+        WYMAX = 300;
+      const CELL = 6;
       const GW = Math.round((WXMAX - WXMIN) / CELL),
         GH = Math.round((WYMAX - WYMIN) / CELL);
       const ROCK = 7,
@@ -261,7 +261,7 @@
       }
 
       // ---------------- player on the floor ----------------
-      const player = { x: 0, y: -150 };
+      const player = { x: 0, y: -200 };
       const SPEED = 1.0;
       function walkable(x, y) {
         if (x < WXMIN + 8 || x > WXMAX - 8 || y < WYMIN + 8 || y > WYMAX - 8) return false;
@@ -354,10 +354,11 @@
         }
         const STEP = 2.0;
         const vigStart = RH - 72;
+        const farEdge = Math.max(WYMIN - 6, camY - 580); // only march what the camera can see
         for (let sx = 0; sx < RW; sx++) {
           const wx = camX + (sx - RW / 2) / ZV;
           let sil = RH;
-          for (let wy = camY + 20; wy >= WYMIN - 6; wy -= STEP) {
+          for (let wy = camY + 20; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
             let top = projY(wy, z) | 0;
             if (top < sil) {
@@ -386,7 +387,7 @@
       // ---------------- top-down plan ----------------
       const plan = document.getElementById('plan');
       const pctx = plan.getContext('2d');
-      const PW = 300,
+      const PW = 480,
         PH = Math.round((PW * (WYMAX - WYMIN)) / (WXMAX - WXMIN));
       plan.width = PW;
       plan.height = PH;
@@ -396,10 +397,14 @@
         return [WXMIN + (px / PW) * (WXMAX - WXMIN), WYMIN + (py / PH) * (WYMAX - WYMIN)];
       }
       let cursor = null;
+      const planBuf = document.createElement('canvas');
+      planBuf.width = PW;
+      planBuf.height = PH;
+      const pbctx = planBuf.getContext('2d');
 
-      function drawPlan() {
-        pctx.fillStyle = '#15171e';
-        pctx.fillRect(0, 0, PW, PH);
+      function redrawPlanBuf() {
+        pbctx.fillStyle = '#15171e';
+        pbctx.fillRect(0, 0, PW, PH);
         for (let gy = 0; gy < GH; gy++) {
           for (let gx = 0; gx < GW; gx++) {
             const d = depth[gy * GW + gx];
@@ -409,20 +414,22 @@
             const r2 = (v * 0.92) | 0,
               g2 = (v * 0.9) | 0,
               b2 = v | 0;
-            pctx.fillStyle = 'rgb(' + r2 + ',' + g2 + ',' + b2 + ')';
-            pctx.fillRect(gx * cwpx, gy * chpx, cwpx + 0.6, chpx + 0.6);
+            pbctx.fillStyle = 'rgb(' + r2 + ',' + g2 + ',' + b2 + ')';
+            pbctx.fillRect(gx * cwpx, gy * chpx, cwpx + 0.8, chpx + 0.8);
           }
         }
-        // player marker
+      }
+
+      function drawPlan() {
+        pctx.drawImage(planBuf, 0, 0);
         const ppx = ((player.x - WXMIN) / (WXMAX - WXMIN)) * PW;
         const ppy = ((player.y - WYMIN) / (WYMAX - WYMIN)) * PH;
         pctx.fillStyle = '#6fd3c0';
         pctx.beginPath();
-        pctx.arc(ppx, ppy, 4, 0, Math.PI * 2);
+        pctx.arc(ppx, ppy, 5, 0, Math.PI * 2);
         pctx.fill();
-        // brush cursor
         if (cursor) {
-          pctx.strokeStyle = erasing ? 'rgba(230,140,140,0.8)' : 'rgba(200,230,224,0.8)';
+          pctx.strokeStyle = erasing ? 'rgba(230,140,140,0.85)' : 'rgba(200,230,224,0.85)';
           pctx.lineWidth = 1.5;
           pctx.beginPath();
           pctx.arc(cursor.x, cursor.y, brush * CELL * (PW / (WXMAX - WXMIN)), 0, Math.PI * 2);
@@ -434,7 +441,8 @@
       let brush = 5,
         brushDepth = -13,
         erasing = false,
-        painting = false;
+        painting = false,
+        needsHF = false;
       function paintAt(px, py) {
         const [wx, wy] = planToWorld(px, py);
         const cgx = Math.round((wx - WXMIN) / CELL),
@@ -449,7 +457,7 @@
             depth[gy * GW + gx] = erasing ? NaN : brushDepth;
           }
         }
-        recomputeHF();
+        needsHF = true;
       }
       function planEvt(e) {
         const r = plan.getBoundingClientRect();
@@ -490,6 +498,7 @@
       document.getElementById('clear').onclick = () => {
         depth.fill(NaN);
         recomputeHF();
+        redrawPlanBuf();
       };
       document.getElementById('export').onclick = () => {
         const cells = Array.from(depth, (d) => (isNaN(d) ? null : Math.round(d * 10) / 10));
@@ -513,14 +522,20 @@
             depth[gy * GW + gx] = d;
           }
       }
-      seedDab(0, -250, 22, -20); // big far arena
-      seedDab(0, -150, 9, -13); // corridor stretch
-      seedDab(0, -150, 9, -13);
-      for (let wy = -230; wy <= -90; wy += 8) seedDab(0, wy, 6, -12); // corridor
-      seedDab(0, -70, 14, -10); // near arena
+      seedDab(0, -200, 24, -12); // near arena (player starts here)
+      for (let wy = -230; wy >= -560; wy -= 9) seedDab(0, wy, 7, -14); // main corridor down
+      seedDab(0, -640, 33, -20); // deep boss arena
+      for (let wx = 0; wx <= 300; wx += 9) seedDab(wx, -400, 6, -13); // branch corridor
+      seedDab(340, -400, 23, -16); // side arena
       recomputeHF();
+      redrawPlanBuf();
 
       function loop() {
+        if (needsHF) {
+          recomputeHF();
+          redrawPlanBuf();
+          needsHF = false;
+        }
         update();
         renderView();
         drawPlan();
