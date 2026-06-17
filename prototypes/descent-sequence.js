@@ -316,29 +316,54 @@ function drawTrail(c, pts, width, hot) {
   if (pts.length < 2) return;
   c.save();
   c.globalCompositeOperation = 'lighter';
+  // soft heat bloom underlay (wide, faint)
   for (let i = pts.length - 1; i > 0; i--) {
-    const f = i / pts.length; // 0 near head .. 1 tail
+    const f = i / pts.length;
     const p = pts[i],
       q = pts[i - 1];
-    const w = width * (1 - f) + 0.5;
-    const col = mix(TUNE.plasma, TUNE.heat, f);
-    c.strokeStyle = rgba(col, (1 - f) * 0.6 * hot);
-    c.lineWidth = w;
+    c.strokeStyle = rgba(mix(TUNE.plasma, TUNE.heat, f), (1 - f) * 0.18 * hot);
+    c.lineWidth = (width * (1 - f) + 0.5) * 3.2;
     c.lineCap = 'round';
     c.beginPath();
     c.moveTo(p.x, p.y);
     c.lineTo(q.x, q.y);
     c.stroke();
   }
+  // bright core
+  for (let i = pts.length - 1; i > 0; i--) {
+    const f = i / pts.length;
+    const p = pts[i],
+      q = pts[i - 1];
+    c.strokeStyle = rgba(mix([255, 250, 235], TUNE.heat, f), (1 - f) * 0.7 * hot);
+    c.lineWidth = width * (1 - f) + 0.5;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(p.x, p.y);
+    c.lineTo(q.x, q.y);
+    c.stroke();
+  }
+  // embers shedding off the burn
+  for (let i = 1; i < pts.length; i++) {
+    const f = i / pts.length;
+    if (hash(i, (STATE.t * 30) | 0) > 0.45 - f * 0.3) continue;
+    const p = pts[i];
+    const jx = (hash(i, 7) - 0.5) * width * 3 * (0.4 + f);
+    const jy = (hash(i, 13) - 0.5) * width * 2;
+    const er = (0.7 + hash(i, 5) * 1.3) * (1 - f * 0.6);
+    c.fillStyle = rgba(mix(TUNE.plasma, [255, 120, 50], f), (1 - f) * 0.9 * hot);
+    c.beginPath();
+    c.arc(p.x + jx, p.y + jy, er, 0, Math.PI * 2);
+    c.fill();
+  }
   // bright head
   const head = pts[0];
-  const hg = c.createRadialGradient(head.x, head.y, 0, head.x, head.y, width * 1.6);
-  hg.addColorStop(0, rgba([255, 255, 245], 0.9 * hot));
-  hg.addColorStop(0.5, rgba(TUNE.plasma, 0.5 * hot));
+  const hg = c.createRadialGradient(head.x, head.y, 0, head.x, head.y, width * 2.0);
+  hg.addColorStop(0, rgba([255, 255, 248], 0.95 * hot));
+  hg.addColorStop(0.45, rgba(TUNE.plasma, 0.55 * hot));
   hg.addColorStop(1, rgba(TUNE.heat, 0));
   c.fillStyle = hg;
   c.beginPath();
-  c.arc(head.x, head.y, width * 1.6, 0, Math.PI * 2);
+  c.arc(head.x, head.y, width * 2.0, 0, Math.PI * 2);
   c.fill();
   c.restore();
 }
@@ -349,21 +374,38 @@ function drawTrail(c, pts, width, hot) {
 let cloudPuffs = [];
 function initClouds() {
   cloudPuffs = [];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 40; i++) {
     cloudPuffs.push({
-      x: Math.random(),
-      y: Math.random(),
-      z: Math.random(), // depth 0 far .. 1 near
-      s: Math.random() * 0.5 + 0.5,
-      seed: Math.random() * 100,
+      lx: Math.random() * 2 - 1, // lateral from the vanishing point
+      ly: Math.random() * 2 - 1, // vertical spread
+      zp: Math.random(), // depth phase 0..1
+      s: Math.random() * 0.7 + 0.55, // size
+      seed: Math.random() * 1000,
     });
   }
 }
+// a voluminous cloud: several offset soft lobes, lit from the sun side
+function drawCloudBlob(c, x, y, r, alpha, tint, lit, seed) {
+  for (let i = 0; i < 4; i++) {
+    const a = seed * 0.7 + i * 1.9;
+    const ox = Math.cos(a) * r * 0.45;
+    const oy = Math.sin(a * 1.4) * r * 0.3;
+    const rr = r * (0.45 + 0.55 * hash(seed, i));
+    const g = c.createRadialGradient(x + ox + rr * 0.22, y + oy - rr * 0.26, 0, x + ox, y + oy, rr);
+    g.addColorStop(0, rgba(lit, alpha * 0.7));
+    g.addColorStop(0.5, rgba(tint, alpha * 0.4));
+    g.addColorStop(1, rgba(tint, 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x + ox, y + oy, rr, 0, Math.PI * 2);
+    c.fill();
+  }
+}
 function drawAtmosphere(c, k, heat) {
-  // sky gradient: thins from entry-orange at top to deep blue, to pale haze low
-  const topC = mix(TUNE.heat, [70, 120, 190], clamp01(k * 1.6));
-  const midC = mix([70, 120, 190], [150, 196, 236], k);
-  const lowC = mix([150, 196, 236], [206, 224, 240], k);
+  // sky gradient: entry-orange high -> blue -> pale haze low, lifting with k
+  const topC = mix(TUNE.heat, [60, 110, 185], clamp01(k * 1.5));
+  const midC = mix([72, 128, 196], [150, 196, 236], k);
+  const lowC = mix([150, 196, 236], [210, 228, 242], k);
   const sky = c.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, `rgb(${topC.map(Math.round).join(',')})`);
   sky.addColorStop(0.5, `rgb(${midC.map(Math.round).join(',')})`);
@@ -371,75 +413,110 @@ function drawAtmosphere(c, k, heat) {
   c.fillStyle = sky;
   c.fillRect(0, 0, W, H);
 
-  // entry-heat wash at the top edge, cooling as we sink
+  // volumetric god-rays from a sun upper-right
+  const sunX = W * 0.78,
+    sunY = H * 0.14;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const sun = c.createRadialGradient(sunX, sunY, 0, sunX, sunY, H * 0.55);
+  sun.addColorStop(0, rgba(mix([255, 240, 210], TUNE.heat, heat * 0.6), 0.5 * (1 - k * 0.3)));
+  sun.addColorStop(1, rgba([255, 240, 210], 0));
+  c.fillStyle = sun;
+  c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9; i++) {
+    const ang = -2.4 + i * 0.16 + Math.sin(STATE.t * 0.3 + i) * 0.02;
+    const a = (0.05 + 0.05 * Math.sin(STATE.t * 1.3 + i * 2)) * (1 - k * 0.4);
+    c.strokeStyle = rgba([255, 238, 200], a);
+    c.lineWidth = 8 + 14 * hash(i, 2);
+    c.beginPath();
+    c.moveTo(sunX, sunY);
+    c.lineTo(sunX + Math.cos(ang) * H * 1.3, sunY + Math.sin(ang) * H * 1.3);
+    c.stroke();
+  }
+  c.restore();
+
+  // entry-heat wash at the top, cooling as we sink
   if (heat > 0) {
-    const hot = c.createLinearGradient(0, 0, 0, H * 0.5);
-    hot.addColorStop(0, rgba(TUNE.heat, 0.55 * heat));
+    const hot = c.createLinearGradient(0, 0, 0, H * 0.55);
+    hot.addColorStop(0, rgba(TUNE.heat, 0.6 * heat));
     hot.addColorStop(1, rgba(TUNE.heat, 0));
     c.globalCompositeOperation = 'lighter';
     c.fillStyle = hot;
-    c.fillRect(0, 0, W, H * 0.5);
+    c.fillRect(0, 0, W, H * 0.55);
     c.globalCompositeOperation = 'source-over';
   }
 
-  // clouds rushing toward + past the camera (parallax by depth, looping)
-  const speed = 0.55 + 0.9 * k;
-  for (const p of cloudPuffs) {
-    let z = (p.z + STATE.t * speed * (0.3 + p.z)) % 1;
-    const scale = lerp(0.25, 2.6, z * z); // near clouds huge
-    const alpha = lerp(0.04, 0.5, z) * (1 - z * 0.15);
-    const px = (p.x - 0.5) * W * lerp(0.4, 2.4, z) + W * 0.5;
-    const py = ((p.y + z * 1.2) % 1.4) * H - H * 0.2;
-    const r = 70 * scale * p.s;
-    const g = c.createRadialGradient(px, py, 0, px, py, r);
-    const tint = mix(TUNE.cloudTint, [180, 205, 230], 0.4);
-    g.addColorStop(0, rgba(tint, alpha));
-    g.addColorStop(0.6, rgba(tint, alpha * 0.5));
-    g.addColorStop(1, rgba(tint, 0));
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(px, py, r, 0, Math.PI * 2);
-    c.fill();
+  // clouds rushing PAST the camera: depth-sorted, parallax from a vanishing point
+  const vpx = W * 0.5,
+    vpy = H * 0.38;
+  const speed = 0.1 + 0.3 * k;
+  const litCol = mix([255, 255, 255], TUNE.heat, heat * 0.5);
+  const tint = mix(TUNE.cloudTint, [170, 198, 226], 0.45);
+  let fog = 0;
+  const drawn = cloudPuffs
+    .map((p) => ({ p, z: (p.zp + STATE.t * speed) % 1 }))
+    .sort((a, b) => a.z - b.z);
+  for (const { p, z } of drawn) {
+    const ez = z * z * z; // hard acceleration toward the camera
+    const scale = lerp(0.15, 5.5, ez) * p.s;
+    const px = vpx + p.lx * W * lerp(0.15, 2.2, ez);
+    const py = vpy + p.ly * H * 0.5 * lerp(0.25, 2.4, ez) + ez * H * 0.25;
+    const fade = Math.sin(clamp01(z) * Math.PI);
+    const alpha = fade * lerp(0.35, 0.8, z);
+    drawCloudBlob(c, px, py, 70 * scale, alpha, tint, litCol, p.seed);
+    if (z > 0.86) fog += ((z - 0.86) / 0.14) * 0.5 * p.s; // punching through cloud
+  }
+  if (fog > 0.02) {
+    c.fillStyle = rgba(mix([245, 250, 255], TUNE.heat, heat * 0.4), clamp01(fog) * 0.6);
+    c.fillRect(0, 0, W, H);
   }
 
-  // speed streaks (vertical motion lines, stronger with k)
+  // speed streaks firing radially out of the vanishing point (the dive)
   c.save();
   c.globalCompositeOperation = 'lighter';
-  c.strokeStyle = rgba([235, 245, 255], 0.12 + 0.1 * k);
-  c.lineWidth = 1;
-  for (let i = 0; i < 30; i++) {
-    const sx = hash(i, 3) * W;
-    const len = 40 + 120 * k * hash(i, 9);
-    const sy = ((hash(i, 7) + STATE.t * (1.5 + 2 * k)) % 1.3) * H - 80;
-    c.globalAlpha = 0.1 + 0.12 * k;
+  for (let i = 0; i < 40; i++) {
+    const ang = hash(i, 3) * Math.PI * 2;
+    const zz = (hash(i, 7) + STATE.t * (1.0 + 2.5 * k)) % 1;
+    const r0 = lerp(10, 200, zz * zz);
+    const r1 = r0 + lerp(20, 160, zz) * (0.5 + k);
+    const a = (0.04 + 0.14 * k) * Math.sin(zz * Math.PI);
+    c.strokeStyle = rgba([240, 248, 255], a);
+    c.lineWidth = 1 + zz * 1.5;
     c.beginPath();
-    c.moveTo(sx, sy);
-    c.lineTo(sx, sy + len);
+    c.moveTo(vpx + Math.cos(ang) * r0, vpy + Math.sin(ang) * r0);
+    c.lineTo(vpx + Math.cos(ang) * r1, vpy + Math.sin(ang) * r1);
     c.stroke();
   }
   c.restore();
   c.globalAlpha = 1;
 
-  // the surface growing below, resolving from haze as k -> 1
-  if (k > 0.35) {
-    const sk = ease(clamp01((k - 0.35) / 0.65));
-    const horY = lerp(H * 1.1, H * 0.62, sk);
+  // the surface growing below, resolving from haze, with a subtle bank tilt
+  if (k > 0.4) {
+    const sk = ease(clamp01((k - 0.4) / 0.6));
+    const horY = lerp(H * 1.15, H * 0.6, sk);
+    const tilt = Math.sin(STATE.t * 0.8) * 0.04 * (1 - sk);
+    c.save();
+    c.translate(W / 2, horY);
+    c.rotate(tilt);
+    c.translate(-W / 2, -horY);
     const grd = c.createLinearGradient(0, horY, 0, H);
-    const g0 = mix([150, 196, 236], [120, 150, 120], sk);
-    const g1 = mix([150, 196, 236], [70, 92, 70], sk);
-    grd.addColorStop(0, `rgba(${g0.map(Math.round).join(',')},${(0.5 * sk).toFixed(2)})`);
-    grd.addColorStop(1, `rgba(${g1.map(Math.round).join(',')},${(0.85 * sk).toFixed(2)})`);
+    const g0 = mix([150, 196, 236], [126, 156, 122], sk);
+    const g1 = mix([150, 196, 236], [66, 88, 64], sk);
+    grd.addColorStop(0, `rgba(${g0.map(Math.round).join(',')},${(0.55 * sk).toFixed(2)})`);
+    grd.addColorStop(1, `rgba(${g1.map(Math.round).join(',')},${(0.9 * sk).toFixed(2)})`);
     c.fillStyle = grd;
-    c.fillRect(0, horY, W, H - horY);
-    // ground texture hints
-    c.globalAlpha = 0.25 * sk;
-    for (let i = 0; i < 40; i++) {
+    c.fillRect(-40, horY, W + 80, H - horY + 40);
+    c.fillStyle = rgba([220, 235, 248], 0.5 * sk); // horizon haze line
+    c.fillRect(-40, horY - 2, W + 80, 4);
+    c.globalAlpha = 0.3 * sk;
+    for (let i = 0; i < 50; i++) {
       const gx = hash(i, 2) * W;
       const gy = horY + hash(i, 5) * (H - horY);
       const n = fbm(gx * 0.05, gy * 0.05 + STATE.t, 2);
-      c.fillStyle = rgba([40, 60, 40], n * 0.4);
-      c.fillRect(gx, gy, 3 + n * 6, 2);
+      c.fillStyle = rgba([38, 56, 38], n * 0.5);
+      c.fillRect(gx, gy, 3 + n * 7, 2);
     }
+    c.restore();
     c.globalAlpha = 1;
   }
 }
