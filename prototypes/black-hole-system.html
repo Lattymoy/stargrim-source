@@ -5,233 +5,256 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <title>Black Hole — System Distortion</title>
     <style>
-      :root { --bg: #04050a; --panel: #0c1018; --ink: #cfe0f2; --accent: #6ec3ff; }
+      :root { --bg: #04050a; --panel: #0a0e16; --ink: #cfe0f2; --accent: #6ec3ff; }
       * { box-sizing: border-box; }
       html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
         font-family: ui-monospace, Menlo, Consolas, monospace; -webkit-text-size-adjust: 100%; }
       body { display: flex; flex-direction: column; }
-      #stage { position: relative; width: 100%; aspect-ratio: 3 / 4; background: #000; }
+      #stage { flex: 0 0 auto; height: 54vh; position: relative; background: #000; overflow: hidden; }
       canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
-      #label { position: absolute; top: 8px; left: 10px; font-size: 11px; letter-spacing: .08em;
-        color: #8fb6e0; text-shadow: 0 1px 2px #000; pointer-events: none; }
-      #controls { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid #1b2433;
-        padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
-      .row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
-      .row label { flex: 0 0 78px; font-size: 11px; color: #9fb8d4; letter-spacing: .04em; }
+      #label { position: absolute; top: 8px; left: 10px; font-size: 10px; letter-spacing: .1em;
+        color: #7ea8d6; text-shadow: 0 1px 2px #000; pointer-events: none; }
+      #controls { flex: 1 1 auto; overflow-y: auto; background: var(--panel); border-top: 1px solid #1b2433;
+        padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+      .row { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
+      .row label { flex: 0 0 70px; font-size: 11px; color: #9fb8d4; letter-spacing: .03em; }
       .row input[type="range"] { flex: 1; height: 26px; -webkit-appearance: none; background: transparent; }
       .row input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: #243044; border-radius: 3px; }
-      .row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px;
-        margin-top: -11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #04101c; }
+      .row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px;
+        margin-top: -10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #04101c; }
       .row input[type="range"]::-moz-range-track { height: 4px; background: #243044; border-radius: 3px; }
-      .row input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: none; border-radius: 50%;
-        background: var(--accent); }
-      .row .val { flex: 0 0 48px; text-align: right; font-size: 11px; color: var(--accent); }
+      .row input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: none; border-radius: 50%; background: var(--accent); }
+      .row .val { flex: 0 0 46px; text-align: right; font-size: 11px; color: var(--accent); }
       .bar { display: flex; gap: 8px; margin-top: 10px; }
-      .bar button { flex: 1; min-height: 44px; border: 1px solid #2a3a52; background: #14202f;
+      .bar button { flex: 1; min-height: 42px; border: 1px solid #2a3a52; background: #14202f;
         color: var(--ink); border-radius: 8px; font: inherit; font-size: 12px; letter-spacing: .05em; }
       .bar button:active { background: #1d2c40; }
       #out { margin-top: 8px; font-size: 10px; color: #6f87a3; white-space: pre-wrap; word-break: break-all; min-height: 14px; }
     </style>
   </head>
   <body>
-    <div id="stage">
-      <canvas id="c"></canvas>
-      <div id="label">BLACK HOLE — SYSTEM DISTORTION</div>
-    </div>
+    <div id="stage"><canvas id="c"></canvas><div id="label">BLACK HOLE — SYSTEM DISTORTION</div></div>
     <div id="controls">
-      <div class="row"><label>hole R</label><input id="HOLE" type="range" min="14" max="160" step="1" /><span class="val" id="HOLE_v"></span></div>
+      <div class="row"><label>hole R</label><input id="HOLE" type="range" min="22" max="120" step="1" /><span class="val" id="HOLE_v"></span></div>
+      <div class="row"><label>tilt</label><input id="TILT" type="range" min="42" max="90" step="1" /><span class="val" id="TILT_v"></span></div>
+      <div class="row"><label>spin</label><input id="SPIN" type="range" min="0" max="2.5" step="0.05" /><span class="val" id="SPIN_v"></span></div>
+      <div class="row"><label>doppler</label><input id="DOPPLER" type="range" min="0" max="2" step="0.05" /><span class="val" id="DOPPLER_v"></span></div>
+      <div class="row"><label>glow</label><input id="GLOW" type="range" min="0.2" max="3" step="0.05" /><span class="val" id="GLOW_v"></span></div>
       <div class="row"><label>lens</label><input id="LENS" type="range" min="0" max="4" step="0.05" /><span class="val" id="LENS_v"></span></div>
-      <div class="row"><label>swirl</label><input id="SWIRL" type="range" min="0" max="3" step="0.05" /><span class="val" id="SWIRL_v"></span></div>
-      <div class="row"><label>smear</label><input id="SMEAR" type="range" min="0" max="2.5" step="0.05" /><span class="val" id="SMEAR_v"></span></div>
-      <div class="row"><label>ring</label><input id="RING" type="range" min="0" max="6" step="0.5" /><span class="val" id="RING_v"></span></div>
-      <div class="row"><label>glow</label><input id="GLOW" type="range" min="0" max="2.5" step="0.05" /><span class="val" id="GLOW_v"></span></div>
-      <div class="row"><label>stars</label><input id="STARS" type="range" min="120" max="1200" step="20" /><span class="val" id="STARS_v"></span></div>
-      <div class="row"><label>spin</label><input id="SPIN" type="range" min="0" max="2" step="0.05" /><span class="val" id="SPIN_v"></span></div>
-      <div class="bar">
-        <button id="reseed">RESEED</button>
-        <button id="copy">COPY TUNING</button>
-      </div>
+      <div class="row"><label>ring</label><input id="RING" type="range" min="0" max="5" step="0.25" /><span class="val" id="RING_v"></span></div>
+      <div class="row"><label>jets</label><input id="JET" type="range" min="0" max="2" step="0.05" /><span class="val" id="JET_v"></span></div>
+      <div class="row"><label>bloom</label><input id="BLOOM" type="range" min="0" max="1.5" step="0.05" /><span class="val" id="BLOOM_v"></span></div>
+      <div class="row"><label>stars</label><input id="STARS" type="range" min="200" max="1600" step="40" /><span class="val" id="STARS_v"></span></div>
+      <div class="bar"><button id="reseed">RESEED</button><button id="copy">COPY TUNING</button></div>
       <div id="out"></div>
     </div>
 
     <script type="module">
-      const T = { HOLE: 58, LENS: 2.3, SWIRL: 1.3, SMEAR: 1.1, STARS: 720, SPIN: 0.5, RING: 2, GLOW: 1.0 };
+      const T = { HOLE: 52, TILT: 68, SPIN: 0.9, DOPPLER: 1.0, GLOW: 1.4, LENS: 1.2, RING: 2.5, JET: 0, BLOOM: 0.8, STARS: 900 };
       let SEED = 7;
 
       const cv = document.getElementById('c');
       const ctx = cv.getContext('2d');
-      ctx.imageSmoothingEnabled = false;
+      const off = document.createElement('canvas');
+      const offCtx = off.getContext('2d');
+      const bloomC = document.createElement('canvas');
+      const bloomCtx = bloomC.getContext('2d');
 
-      let W = 0, H = 0, DPR = 1;
+      let W = 0, H = 0, BW = 0, BH = 0, accum = null, imgData = null;
       function resize() {
         const r = cv.getBoundingClientRect();
-        DPR = Math.min(2, window.devicePixelRatio || 1);
-        W = Math.max(2, Math.round(r.width * DPR));
-        H = Math.max(2, Math.round(r.height * DPR));
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        W = Math.max(2, Math.round(r.width * dpr));
+        H = Math.max(2, Math.round(r.height * dpr));
         cv.width = W; cv.height = H;
+        BW = 480; BH = Math.max(2, Math.round(BW * H / W));
+        off.width = BW; off.height = BH;
+        bloomC.width = Math.round(BW / 4); bloomC.height = Math.round(BH / 4);
+        accum = new Float32Array(BW * BH * 3);
+        imgData = offCtx.createImageData(BW, BH);
         ctx.imageSmoothingEnabled = false;
       }
       window.addEventListener('resize', resize);
 
-      // seeded field
       function mkRnd(seed) {
         let s = seed >>> 0;
         return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s);
           t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       }
-      let stars = [], bodies = [];
+
+      let stars = [], disk = [];
       function buildField() {
         const r = mkRnd(SEED ^ 0x9e3779b9);
         stars = [];
-        for (let i = 0; i < T.STARS; i++) {
-          stars.push({ ux: r(), uy: r(), b: 38 + r() * 150, big: r() < 0.12 });
-        }
-        // a few orbiting bodies so the warp reads on the system, not just stars
-        const cols = [[150, 180, 235], [210, 150, 110], [120, 200, 170], [200, 200, 220]];
-        bodies = [];
-        const n = 3 + ((r() * 2) | 0);
-        for (let i = 0; i < n; i++) {
-          bodies.push({ orb: 0.16 + r() * 0.4, ph: r() * 6.283, w: (0.12 + r() * 0.18) * (r() < 0.5 ? -1 : 1),
-            rad: 3 + r() * 4, col: cols[(r() * cols.length) | 0] });
+        for (let i = 0; i < T.STARS; i++) stars.push({ ux: r(), uy: r(), b: 0.18 + r() * 0.5, big: r() < 0.1 });
+        const r2 = mkRnd(SEED ^ 0x85ebca6b);
+        disk = [];
+        const NS = 15000;
+        for (let i = 0; i < NS; i++) {
+          const u = r2();
+          disk.push({ rho: 1.28 + (4.7 - 1.28) * Math.pow(u, 1.7), phi0: r2() * 6.2831853, tw: r2(), fl: r2() });
         }
       }
 
-      // gravitational lens of a screen point about (cx,cy)
-      function lens(px, py, cx, cy) {
-        const dx = px - cx, dy = py - cy;
-        let r = Math.hypot(dx, dy);
-        if (r < 0.5) r = 0.5;
-        const Rh = T.HOLE;
-        if (r < Rh) return null; // swallowed by the horizon
-        let ang = Math.atan2(dy, dx);
-        const rp = r + T.LENS * Rh * Rh / r;       // radial bend (ring pile-up)
-        ang += T.SWIRL * (Rh / r);                 // frame-drag swirl
-        const arc = T.SMEAR * (Rh / r) * Rh * 0.5; // tangential smear length (px)
-        return { x: cx + rp * Math.cos(ang), y: cy + rp * Math.sin(ang), ang, arc, r };
+      function splat(x, y, r, g, b) {
+        const xi = x | 0, yi = y | 0;
+        if (xi < 0 || yi < 0 || xi >= BW || yi >= BH) return;
+        const j = (yi * BW + xi) * 3;
+        accum[j] += r; accum[j + 1] += g; accum[j + 2] += b;
       }
 
       const t0 = performance.now();
       function frame(now) {
         const time = (now - t0) / 1000;
-        const cx = W / 2, cy = H / 2;
-        ctx.fillStyle = '#04050a';
-        ctx.fillRect(0, 0, W, H);
+        accum.fill(0);
+        const cx = BW / 2, cy = BH / 2;
+        const RH = T.HOLE;
 
-        // --- lensed star field (piles into a luminous Einstein ring) ---
+        // ---- lensed star field (Einstein ring) ----
         for (const st of stars) {
-          const sx = st.ux * W, sy = st.uy * H;
-          const L = lens(sx, sy, cx, cy);
-          if (!L) continue;
-          const close = Math.max(0, 1 - L.r / (T.HOLE * 3.2)); // 0 far .. 1 at the shadow
-          const glow = close * close;
-          const b = Math.min(255, (st.b + glow * 180) | 0);
-          ctx.fillStyle = `rgb(${b},${Math.min(255, (b * 0.97) | 0)},${Math.min(255, (b * 1.05 + glow * 24) | 0)})`;
-          if (L.arc > 1.2 && close > 0.03) {
-            // smear into a tangential arc — the lensed ring of starlight
-            const tx = -Math.sin(L.ang), ty = Math.cos(L.ang);
-            const half = Math.min(L.arc, 30);
-            ctx.globalAlpha = 0.45 + 0.55 * glow;
-            for (let k = -half; k <= half; k += 1) ctx.fillRect((L.x + tx * k) | 0, (L.y + ty * k) | 0, 1, 1);
-            ctx.globalAlpha = 1;
+          let dx = st.ux * BW - cx, dy = st.uy * BH - cy;
+          let rr = Math.hypot(dx, dy); if (rr < 0.5) rr = 0.5;
+          if (rr < RH * 0.25) continue;
+          let ang = Math.atan2(dy, dx);
+          const rp = Math.sqrt(rr * rr + (T.LENS * RH) * (T.LENS * RH));
+          ang += T.SPIN * 0.5 * (RH / rr);
+          const close = Math.max(0, 1 - rr / (RH * 3.4));
+          const glow = (st.b + close * close * 1.4);
+          const x = cx + rp * Math.cos(ang), y = cy + rp * Math.sin(ang);
+          const arc = T.LENS * (RH / rr) * RH * 0.35;
+          if (arc > 1.4 && close > 0.02) {
+            const tx = -Math.sin(ang), ty = Math.cos(ang);
+            const half = Math.min(arc, 22);
+            for (let k = -half; k <= half; k++) splat(x + tx * k, y + ty * k, glow * 0.18, glow * 0.2, glow * 0.27);
           } else {
-            ctx.fillRect(L.x | 0, L.y | 0, st.big ? 2 : 1, 1);
+            splat(x, y, glow * 0.2, glow * 0.23, glow * 0.3);
+            if (st.big) splat(x + 1, y, glow * 0.15, glow * 0.17, glow * 0.24);
           }
         }
 
-        // --- lensed orbiting bodies (clean discs; bent into arcs near the well) ---
-        for (const bd of bodies) {
-          const orR = bd.orb * Math.min(W, H);
-          const a = bd.ph + bd.w * time;
-          const bx = cx + orR * Math.cos(a), by = cy + orR * Math.sin(a);
-          const L = lens(bx, by, cx, cy);
-          if (!L) continue;
-          const [r, g, b] = bd.col;
-          const rad = bd.rad * DPR;
-          const stretch = Math.pow(Math.min(1, T.HOLE / Math.max(1, L.r * 0.7)), 1.5);
-          ctx.save();
-          ctx.translate(L.x, L.y);
-          ctx.rotate(L.ang + Math.PI / 2);
-          ctx.scale(1 + stretch * 4, 1);
-          ctx.fillStyle = `rgb(${r},${g},${b})`;
-          ctx.beginPath(); ctx.arc(0, 0, rad, 0, 6.283); ctx.fill();
-          ctx.restore();
+        // ---- gravitationally lensed accretion disk ----
+        const incl = T.TILT * Math.PI / 180;
+        const sinI = Math.sin(incl), cosI = Math.cos(incl);
+        const diskIn = 1.28, diskOut = 4.7;
+        for (let i = 0; i < disk.length; i++) {
+          const d = disk[i];
+          const rho = d.rho * RH;
+          const omega = T.SPIN * 1.7 * Math.pow(d.rho, -1.5);
+          const phi = d.phi0 + omega * time;
+          const c = Math.cos(phi), s = Math.sin(phi);
+          let sx = rho * c, zz = rho * s;
+          let sy = -zz * cosI;
+          const depth = zz * sinI;
+          // gravitational lensing: push apparent position outward near the hole
+          let b = Math.hypot(sx, sy) + 1e-3;
+          const rp = Math.sqrt(b * b + (T.LENS * RH) * (T.LENS * RH));
+          const sc = rp / b;
+          sx *= sc; sy *= sc; b = rp;
+          if (depth > 0 && b < RH * 1.04) continue; // far side hidden behind the shadow
+          // relativistic Doppler beaming
+          const speed = Math.min(0.86, 0.5 * T.DOPPLER * Math.pow(d.rho, -0.5) * 1.7);
+          const los = speed * (-c); // approaching at phi=pi
+          const delta = 1 / (1 - los + 1e-2);
+          const beam = Math.pow(delta < 0.05 ? 0.05 : delta, 3);
+          // emission profile + spiral turbulence
+          const tt = (d.rho - diskIn) / (diskOut - diskIn);
+          const radial = Math.pow(1 - tt, 1.5) + 0.3 * Math.exp(-tt * 9);
+          const spiral = 0.5 + 0.5 * Math.sin(phi * 2 - Math.log(d.rho) * 5.5 + d.tw * 6.2831853);
+          const turb = 0.45 + 0.55 * Math.abs(Math.sin(d.tw * 41.7 + time * 1.7 + d.rho * 2.3));
+          const emit = radial * (0.5 + 0.5 * spiral) * turb * beam * T.GLOW * 1.3;
+          // colour by temperature, shifted by Doppler
+          const hot = 1 - tt;
+          let cr = 1.0, cg = 0.32 + 0.6 * hot, cb = 0.1 + 0.85 * hot * hot;
+          cr += -los * 0.25; cg += los * 0.05; cb += los * 0.5;
+          splat(cx + sx, cy + sy, cr * emit, cg * emit, cb * emit);
         }
 
-        // ---- the black hole, drawn LIVE (no sprite) ----
-        const Rh = T.HOLE;
-
-        // accretion halo: warm glow hugging the void (the heat of bent light)
-        const ao = Rh * 2.7;
-        const ag = ctx.createRadialGradient(cx, cy, Rh * 0.92, cx, cy, ao);
-        ag.addColorStop(0, `rgba(255,228,196,${0.45 * T.GLOW})`);
-        ag.addColorStop(0.22, `rgba(255,150,70,${0.34 * T.GLOW})`);
-        ag.addColorStop(1, 'rgba(120,40,18,0)');
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = ag;
-        ctx.beginPath(); ctx.arc(cx, cy, ao, 0, 6.283); ctx.fill();
-
-        // swirling infalling matter: tangential streaks, inner faster, Doppler-bright
-        const NS = 84;
-        ctx.lineWidth = 2 * DPR;
-        for (let i = 0; i < NS; i++) {
-          const seedF = (i * 0.61803398875) % 1;
-          const rr = Rh * (1.04 + 1.5 * seedF);
-          const spd = (0.6 + T.SPIN) * (Rh / rr) * 2.4; // Keplerian-ish (inner faster)
-          const ang = i * 0.7773 + time * spd;
-          const dop = 0.3 + 0.7 * (0.5 + 0.5 * Math.cos(ang - 1.4)); // approaching side bright
-          const fl = 0.55 + 0.45 * Math.sin(i * 12.9 + time * 3.1);
-          const x = cx + rr * Math.cos(ang), y = cy + rr * Math.sin(ang);
-          const tx = -Math.sin(ang), ty = Math.cos(ang);
-          const len = (3 + 11 * dop) * DPR;
-          const g = (150 + 95 * dop) | 0, b = (45 + 75 * dop) | 0;
-          ctx.strokeStyle = `rgba(255,${g},${b},${0.11 * T.GLOW * dop * Math.max(0, fl)})`;
-          ctx.beginPath();
-          ctx.moveTo(x - tx * len, y - ty * len);
-          ctx.lineTo(x + tx * len, y + ty * len);
-          ctx.stroke();
-        }
-        ctx.globalCompositeOperation = 'source-over';
-
-        // event horizon: the void
-        ctx.fillStyle = '#000';
-        ctx.beginPath(); ctx.arc(cx, cy, Rh, 0, 6.283); ctx.fill();
-
-        // photon ring: brilliant, Doppler-asymmetric, shimmering
+        // ---- photon ring ----
         if (T.RING > 0) {
+          const PN = 900;
+          for (let i = 0; i < PN; i++) {
+            const a = i / PN * 6.2831853;
+            const dop = 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(a - Math.PI));
+            const v = T.RING * 0.42 * dop * (0.9 + 0.1 * Math.sin(i * 2.3 + time * 5));
+            splat(cx + RH * 1.04 * Math.cos(a), cy + RH * 1.04 * Math.sin(a), v, v * 0.97, v * 0.92);
+          }
+        }
+
+        // ---- tonemap accum -> offscreen ----
+        const d8 = imgData.data;
+        const EXP = 1.15;
+        for (let i = 0, p = 0; i < BW * BH; i++, p += 4) {
+          const j = i * 3;
+          const r = accum[j] * EXP, g = accum[j + 1] * EXP, bb = accum[j + 2] * EXP;
+          d8[p] = 255 * (r / (r + 1)); d8[p + 1] = 255 * (g / (g + 1)); d8[p + 2] = 255 * (bb / (bb + 1)); d8[p + 3] = 255;
+        }
+        offCtx.putImageData(imgData, 0, 0);
+        // guarantee a clean void
+        offCtx.globalCompositeOperation = 'source-over';
+        offCtx.fillStyle = '#000';
+        offCtx.beginPath(); offCtx.arc(cx, cy, RH * 0.995, 0, 6.2831853); offCtx.fill();
+
+        // ---- composite to main ----
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#04050a'; ctx.fillRect(0, 0, W, H);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(off, 0, 0, W, H);
+
+        // ---- bloom (downscale -> blur -> add) ----
+        if (T.BLOOM > 0) {
+          bloomCtx.clearRect(0, 0, bloomC.width, bloomC.height);
+          bloomCtx.imageSmoothingEnabled = true;
+          bloomCtx.drawImage(off, 0, 0, bloomC.width, bloomC.height);
+          ctx.imageSmoothingEnabled = true;
           ctx.globalCompositeOperation = 'lighter';
-          const shimmer = 0.85 + 0.15 * Math.sin(time * 4);
-          ctx.strokeStyle = `rgba(255,244,222,${0.5 * shimmer})`;
-          ctx.lineWidth = Math.max(1, T.RING * DPR * 0.5);
-          ctx.beginPath(); ctx.arc(cx, cy, Rh * 1.015, 0, 6.283); ctx.stroke();
-          ctx.strokeStyle = `rgba(255,250,236,${0.95 * shimmer})`;
-          ctx.lineWidth = Math.max(1, T.RING * DPR);
-          ctx.beginPath(); ctx.arc(cx, cy, Rh * 1.015, 0.4, 2.4); ctx.stroke();
+          ctx.globalAlpha = T.BLOOM;
+          ctx.drawImage(bloomC, 0, 0, W, H);
+          ctx.globalAlpha = T.BLOOM * 0.6;
+          ctx.drawImage(bloomC, -W * 0.01, 0, W * 1.02, H * 1.02);
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.imageSmoothingEnabled = false;
+        }
+
+        // ---- polar jets (thin bright beams) ----
+        if (T.JET > 0) {
+          const CX = W / 2, CY = H / 2, RHm = RH * (W / BW);
+          ctx.globalCompositeOperation = 'lighter';
+          for (const dir of [-1, 1]) {
+            const len = RHm * 11, w0 = RHm * 0.06;
+            const fl = 0.75 + 0.25 * Math.sin(time * 7 + dir * 1.3);
+            // bright narrow core
+            const g = ctx.createLinearGradient(CX, CY, CX, CY + dir * len);
+            g.addColorStop(0, `rgba(225,242,255,${0.97 * T.JET * fl})`);
+            g.addColorStop(0.35, `rgba(150,195,255,${0.3 * T.JET * fl})`);
+            g.addColorStop(1, 'rgba(90,140,255,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(CX - w0, CY); ctx.lineTo(CX + w0, CY);
+            ctx.lineTo(CX + w0 * 0.05, CY + dir * len); ctx.lineTo(CX - w0 * 0.05, CY + dir * len);
+            ctx.closePath(); ctx.fill();
+          }
           ctx.globalCompositeOperation = 'source-over';
         }
+
+        // ---- vignette ----
+        const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.72);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, 'rgba(0,0,6,0.45)');
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
 
         requestAnimationFrame(frame);
       }
 
-      // controls
-      const ids = ['HOLE', 'LENS', 'SWIRL', 'SMEAR', 'RING', 'GLOW', 'STARS', 'SPIN'];
-      function syncUI() {
-        for (const id of ids) {
-          const el = document.getElementById(id);
-          el.value = T[id];
-          document.getElementById(id + '_v').textContent = T[id];
-        }
-      }
-      for (const id of ids) {
-        document.getElementById(id).addEventListener('input', (e) => {
-          T[id] = parseFloat(e.target.value);
-          document.getElementById(id + '_v').textContent = T[id];
-          if (id === 'STARS') buildField();
-        });
-      }
+      const ids = ['HOLE', 'TILT', 'SPIN', 'DOPPLER', 'GLOW', 'LENS', 'RING', 'JET', 'BLOOM', 'STARS'];
+      function syncUI() { for (const id of ids) { document.getElementById(id).value = T[id]; document.getElementById(id + '_v').textContent = T[id]; } }
+      for (const id of ids) document.getElementById(id).addEventListener('input', (e) => {
+        T[id] = parseFloat(e.target.value); document.getElementById(id + '_v').textContent = T[id];
+        if (id === 'STARS') buildField();
+      });
       document.getElementById('reseed').addEventListener('click', () => { SEED = (Math.random() * 1e9) | 0; buildField(); });
       document.getElementById('copy').addEventListener('click', () => {
-        const txt = JSON.stringify(T);
-        document.getElementById('out').textContent = txt;
+        const txt = JSON.stringify(T); document.getElementById('out').textContent = txt;
         if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
       });
 
