@@ -26,6 +26,24 @@ const TAU = 6.2831853;
 // ── fixed disk sample set (seeded once; in void-radius units, so one set fits
 //    any hole size). rho (void-R units), phi0, turbulence seed. ──
 let _samples = null;
+
+// Photon-ring geometry, stride 3: [cos(a), sin(a), doppler]. The ring angles +
+// Doppler asymmetry are time-independent, so precompute them once; the per-frame
+// loop only applies the radius (zoom) and the time shimmer.
+const RING_N = 720;
+let _ring = null;
+function getRing() {
+  if (_ring) return _ring;
+  const a = new Float32Array(RING_N * 3);
+  for (let i = 0; i < RING_N; i++) {
+    const ang = (i / RING_N) * TAU;
+    a[i * 3] = Math.cos(ang);
+    a[i * 3 + 1] = Math.sin(ang);
+    a[i * 3 + 2] = 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(ang - Math.PI));
+  }
+  _ring = a;
+  return a;
+}
 function mkRnd(seed) {
   let s = seed >>> 0;
   return () => {
@@ -35,14 +53,30 @@ function mkRnd(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+// Per-sample data, stride 8: [rhoU, phi0, spinRate, speed, radial, hot,
+// spiralPhase, turbPhase]. Everything that depends only on the sample (not on
+// time) is precomputed ONCE here so the per-frame disk loop does no pow/exp/log.
+const SAMP_STRIDE = 8;
 function getSamples() {
   if (_samples) return _samples;
   const r = mkRnd(0x51ed);
-  const a = new Float32Array(NSAMP * 3);
+  const a = new Float32Array(NSAMP * SAMP_STRIDE);
+  const span = DISK_OUT - DISK_IN;
   for (let i = 0; i < NSAMP; i++) {
-    a[i * 3] = DISK_IN + (DISK_OUT - DISK_IN) * Math.pow(r(), 1.7);
-    a[i * 3 + 1] = r() * TAU;
-    a[i * 3 + 2] = r();
+    const o = i * SAMP_STRIDE;
+    // r() call order preserved (rhoU, phi0, tw) so the disk is byte-identical
+    const rhoU = DISK_IN + span * Math.pow(r(), 1.7);
+    const phi0 = r() * TAU;
+    const tw = r();
+    const tt = (rhoU - DISK_IN) / span;
+    a[o] = rhoU;
+    a[o + 1] = phi0;
+    a[o + 2] = SPIN * 1.7 * Math.pow(rhoU, -1.5); // spinRate (phi = phi0 + time*spinRate)
+    a[o + 3] = Math.min(0.86, 0.5 * DOPPLER * Math.pow(rhoU, -0.5) * 1.7); // beaming speed
+    a[o + 4] = Math.pow(1 - tt, 1.5) + 0.3 * Math.exp(-tt * 9); // radial falloff
+    a[o + 5] = 1 - tt; // hot (colour temperature)
+    a[o + 6] = -Math.log(rhoU) * 5.5 + tw * TAU; // spiral phase constant
+    a[o + 7] = tw * 41.7 + rhoU * 2.3; // turbulence phase constant
   }
   _samples = a;
   return a;
@@ -129,34 +163,38 @@ export function renderBlackHoleField(ctx, cx, cy, voidR, time) {
   const samp = getSamples();
 
   // ── gravitationally lensed accretion disk ──
+  const S = SAMP_STRIDE;
   for (let i = 0; i < NSAMP; i++) {
-    const rhoU = samp[i * 3],
-      phi0 = samp[i * 3 + 1],
-      tw = samp[i * 3 + 2];
+    const o = i * S;
+    const rhoU = samp[o],
+      phi0 = samp[o + 1],
+      spinRate = samp[o + 2],
+      speed = samp[o + 3],
+      radial = samp[o + 4],
+      hot = samp[o + 5],
+      spiralPhase = samp[o + 6],
+      turbPhase = samp[o + 7];
     const rho = rhoU * RH;
-    const phi = phi0 + time * SPIN * 1.7 * Math.pow(rhoU, -1.5);
+    const phi = phi0 + time * spinRate;
     const cs = Math.cos(phi),
       sn = Math.sin(phi);
     let sx = rho * cs;
     const zz = rho * sn;
     let sy = -zz * cosI;
     const depth = zz * sinI;
-    let b = Math.hypot(sx, sy) + 1e-3;
+    let b = Math.sqrt(sx * sx + sy * sy) + 1e-3;
     const sc = Math.sqrt(b * b + lensK * lensK) / b;
     sx *= sc;
     sy *= sc;
     b *= sc;
     if (depth > 0 && b < RH * 1.04) continue; // far side hidden behind the shadow
-    const speed = Math.min(0.86, 0.5 * DOPPLER * Math.pow(rhoU, -0.5) * 1.7);
     const los = speed * -cs;
     const delta = 1 / (1 - los + 1e-2);
-    const beam = Math.pow(delta < 0.05 ? 0.05 : delta, 3);
-    const tt = (rhoU - DISK_IN) / (DISK_OUT - DISK_IN);
-    const radial = Math.pow(1 - tt, 1.5) + 0.3 * Math.exp(-tt * 9);
-    const spiral = 0.5 + 0.5 * Math.sin(phi * 2 - Math.log(rhoU) * 5.5 + tw * TAU);
-    const turb = 0.45 + 0.55 * Math.abs(Math.sin(tw * 41.7 + time * 1.7 + rhoU * 2.3));
+    const dc = delta < 0.05 ? 0.05 : delta;
+    const beam = dc * dc * dc;
+    const spiral = 0.5 + 0.5 * Math.sin(phi * 2 + spiralPhase);
+    const turb = 0.45 + 0.55 * Math.abs(Math.sin(turbPhase + time * 1.7));
     const emit = radial * (0.5 + 0.5 * spiral) * turb * beam * GLOW * 1.3;
-    const hot = 1 - tt;
     const cr = 1.0 - los * 0.25,
       cg = 0.32 + 0.6 * hot + los * 0.05,
       cb = 0.1 + 0.85 * hot * hot + los * 0.5;
@@ -195,13 +233,12 @@ export function renderBlackHoleField(ctx, cx, cy, voidR, time) {
   }
 
   // ── photon ring (bright primary + faint inner echo), Doppler-asymmetric ──
-  const PN = 720;
-  for (let i = 0; i < PN; i++) {
-    const a = (i / PN) * TAU;
-    const dop = 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(a - Math.PI));
+  const ring = getRing();
+  for (let i = 0; i < RING_N; i++) {
+    const ca = ring[i * 3],
+      sa = ring[i * 3 + 1],
+      dop = ring[i * 3 + 2];
     const v = RING * 0.42 * dop * (0.9 + 0.1 * Math.sin(i * 2.3 + time * 5));
-    const ca = Math.cos(a),
-      sa = Math.sin(a);
     splat(c + RH * 1.04 * ca, c + RH * 1.04 * sa, v, v * 0.97, v * 0.92);
     splat(c + RH * 1.0 * ca, c + RH * 1.0 * sa, v * 0.4, v * 0.4, v * 0.38);
   }
