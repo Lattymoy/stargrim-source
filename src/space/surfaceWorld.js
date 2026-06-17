@@ -30,7 +30,9 @@ import {
 import { figurePalette, buildFigure } from '../ui/figure.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
-  parkY = 0;
+  parkY = 0,
+  parkHeading = 0; // the morph's facing when parked, so re-entry does not snap-rotate it
+const MOUNT_RANGE = 18; // how close the figure must be to the parked morph to climb back in
 let figureBuf = null,
   FIG_PAL = null;
 const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
@@ -1609,6 +1611,7 @@ function exitMorph() {
   onFoot = true;
   parkX = buggy.x; // snapshot the morph's spot; it stays parked + visible while on foot
   parkY = buggy.y;
+  parkHeading = buggy.heading;
   buggy.vx = buggy.vy = buggy.vz = 0; // park at rest so it does not lurch on re-entry
   // neutralize the morph-driven camera offsets: updateMorph (which recomputes them
   // each frame) is skipped on foot, so without this an exit while moving freezes a
@@ -1618,8 +1621,14 @@ function exitMorph() {
 }
 function enterMorph() {
   if (arena || !onFoot) return false;
+  // climb back into the parked morph: the figure has to be standing at it (it stays put;
+  // no teleport-to-you). Out of range, the tap is a no-op and you walk back to it.
+  if (Math.hypot(buggy.x - parkX, buggy.y - parkY) > MOUNT_RANGE) return false;
   onFoot = false;
-  // re-ground at the figure's spot so the morph does not fall or pop to a stale height
+  // re-take the morph exactly where + how it was parked, matching the frozen parked sprite
+  buggy.x = parkX;
+  buggy.y = parkY;
+  buggy.heading = parkHeading;
   buggy.z = elevAt(buggy.x, buggy.y);
   buggy.vz = 0;
   buggy.air = false;
@@ -4511,7 +4520,7 @@ function updateMorph(dt, joy) {
 // buggy.z = elevAt(0,0); camZ = buggy.z; everything else at rest. Called from createSurface.
 function resetMorphState() {
   onFoot = false; // always seed a fresh surface in the morph, never on foot
-  parkX = parkY = 0;
+  parkX = parkY = parkHeading = 0;
   figMov = figPhase = figRun = 0;
   buggy.x = 0;
   buggy.y = 0;
