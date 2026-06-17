@@ -164,6 +164,25 @@ exit) so the live morph matches the frozen parked sprite with no teleport-to-you
 snap-rotate. The proximity gate also means no camera jump, since you are standing at the
 morph when you enter.
 
+## Audit + exit gate / mount cue (2026-06-17, commit `6e8a31a`)
+
+Comprehensive static-analysis audit of the parked-morph + mount/dismount system passed:
+`renderParkedMorph` replicates the live rest blit term-for-term, the frozen `roverBuf` /
+`shadowBuf` are untouched on foot, `updateMorph` skips the arena trigger on foot, and the
+full cycle is clean across all four biomes (12 suites green). Two surfaced edges fixed:
+
+- Exit gate: `exitMorph` returns false unless the morph is grounded + settled
+  (`!buggy.air && buggy.morphS <= 0.05 && Math.abs(buggy.morph - buggy.form) <= 0.02`),
+  so stepping out mid-jump or mid-transformation (rover<->walker on the `morph` axis, or
+  ground<->ship on the `morphS` axis) cannot freeze a non-rest pose in the parked sprite.
+- Mount cue: `renderParkedMorph` draws a soft amber pulsing ground ring under the parked
+  morph when the figure is within `MOUNT_RANGE`, so the enter action is legible (out of
+  range the tap is a no-op). First-pass visual, tunable.
+
+Edges left (Mac's call): parked-on-water uses the land blit (no bob / submerge); the
+parked sprite + shadow shape are frozen at the exit sun (only the shadow alpha tracks the
+live sun), so they can drift slightly over a long on-foot stint.
+
 ## Open decisions
 
 The weapon (per-starfarer rifle / pistol roll), the no-mode-change-in-combat rule,
