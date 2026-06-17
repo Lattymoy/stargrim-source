@@ -41,6 +41,8 @@ import { Scene } from '../game/Scene.js';
 import { generateSystem } from './systemGenerator.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { renderBody } from './celestial/index.js';
+import { renderBlackHoleField, lensBackgroundPoint } from './celestial/blackHoleField.js';
+import { childSeed } from './map/cosmosSeeds.js';
 import { worldRadius, scaleFor } from './scale.js';
 import { renderVesselInto, applyPaint } from '../vessel/vessel.js';
 import { CELESTIAL_TO_BIOME } from './biomePalettes.js';
@@ -104,6 +106,14 @@ const CAM = {
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
 };
 
+// Galactic-core systems are a supermassive black hole, detected by the core
+// node's deterministic seed (childSeed(galaxySeed, CORE_SALT) — must match
+// galaxyGen.js). The central body renders as the live black-hole field
+// (blackHoleField.js) and bodies orbit much faster (the steep gravity well).
+const CORE_SALT = 0xc04e; // matches the core node seed in galaxyGen.js
+const CORE_ORBIT_RATE = 4; // orbit-clock multiplier inside a black-hole system
+const VOID_FRAC = 0.2; // event-horizon radius as a fraction of the star draw size
+
 function hashStr(s) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < s.length; i++) {
@@ -119,7 +129,10 @@ export class VesselScene extends Scene {
     this.hud = true; // the persistent cockpit HUD rides this scene
     this._sys = null;
     this._transit = null;
-    this._elapsed = 0; // system clock (s) driving orbits
+    this._elapsed = 0; // system clock (s) driving the ship/transit + render time
+    this._orbitElapsed = 0; // separate clock for orbit positions (sped up in cores)
+    this._isCore = false; // this system is a galactic-core black hole
+    this._hole = null; // black-hole screen centre + void radius (per frame)
     this._controls = null;
     this._dpr = 1;
     // ── live debug tuners (standard adjustments) — defaults are Mac's
@@ -148,6 +161,10 @@ export class VesselScene extends Scene {
         ? this._seedOverride >>> 0
         : (this._location && this._location.systemSeed) >>> 0;
     this._seed = seed;
+    this._isCore =
+      !!this._location &&
+      this._location.galaxySeed != null &&
+      childSeed(this._location.galaxySeed >>> 0, CORE_SALT) >>> 0 === seed >>> 0;
     this._buildSystem();
 
     // the camera centre (world) + a FIXED zoom (no zoom in this view). The
@@ -262,7 +279,7 @@ export class VesselScene extends Scene {
   // star orbit, reframe the camera. Size tuner needs no rebuild (read live).
   _rebuild({ refit = true } = {}) {
     this._buildSystem();
-    this._objs = computeOrbits(this._sys, this._elapsed);
+    this._objs = computeOrbits(this._sys, this._orbitElapsed);
     if (this._cam) {
       this._cam.x = this._sys.center.x;
       this._cam.y = this._sys.center.y;
@@ -352,9 +369,10 @@ export class VesselScene extends Scene {
     void game;
     const s = (dt > 50 ? 50 : dt) / 1000;
     this._elapsed += s;
+    this._orbitElapsed += s * (this._isCore ? CORE_ORBIT_RATE : 1);
 
     // live body positions this frame (destinations move under the transit)
-    this._objs = computeOrbits(this._sys, this._elapsed);
+    this._objs = computeOrbits(this._sys, this._orbitElapsed);
 
     // advance the transit (orbit drift, or the authored journey)
     this._transit = stepTransit(this._transit, s, (id) => this._bodyPos(id), this._elapsed);
@@ -414,6 +432,17 @@ export class VesselScene extends Scene {
     // backdrop: deep space + a stable starfield (seeded by the system)
     ctx.fillStyle = '#05060a';
     ctx.fillRect(0, 0, W, H);
+    // black-hole central body: its screen centre + void radius, so the backdrop
+    // can lens around it and the body pass can render the live field.
+    this._hole = null;
+    if (this._isCore && this._objs) {
+      const so = this._objs.find((o) => o.type === 'star');
+      if (so) {
+        const [hsx, hsy] = this._project(so.worldX, so.worldY);
+        const hd = Math.max(2, this._bodyWorldRadius(so) * cam.zoom * CAM.BODY_PX);
+        this._hole = { cx: hsx, cy: hsy, voidR: hd * VOID_FRAC };
+      }
+    }
     this._drawStars(ctx, W, H);
 
     // orbit rings (faint) — drawn under the bodies for legibility of the layout
@@ -467,13 +496,17 @@ export class VesselScene extends Scene {
       const { o, sx, sy, d } = item;
       const lightAngle =
         o.type === 'star' ? null : (Math.atan2(starSy - sy, starSx - sx) * 180) / Math.PI;
-      const res = renderBody(this._bodySpec(o, lightAngle));
-      if (res && res.canvas) {
-        ctx.drawImage(res.canvas, Math.round(sx - d / 2), Math.round(sy - d / 2), d, d);
-        // the target's true silhouette radius on screen: surfaceR scaled by the
-        // sprite's draw scale (d / N). Lets the reticle hug the actual edge.
-        if (o.id === targetId && res.N) {
-          this._targetSil = { x: sx, y: sy, r: (res.surfaceR * d) / res.N };
+      if (o.type === 'star' && this._isCore) {
+        renderBlackHoleField(ctx, sx, sy, d * VOID_FRAC, this._elapsed);
+      } else {
+        const res = renderBody(this._bodySpec(o, lightAngle));
+        if (res && res.canvas) {
+          ctx.drawImage(res.canvas, Math.round(sx - d / 2), Math.round(sy - d / 2), d, d);
+          // the target's true silhouette radius on screen: surfaceR scaled by the
+          // sprite's draw scale (d / N). Lets the reticle hug the actual edge.
+          if (o.id === targetId && res.N) {
+            this._targetSil = { x: sx, y: sy, r: (res.surfaceR * d) / res.N };
+          }
         }
       }
     }
@@ -639,12 +672,19 @@ export class VesselScene extends Scene {
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    const hole = this._hole;
     for (let i = 0; i < 160; i++) {
-      const sx = rnd() * W,
+      let sx = rnd() * W,
         sy = rnd() * H;
       const b = 40 + rnd() * 130;
+      const big = rnd() < 0.15 ? 2 : 1;
+      if (hole) {
+        const p = lensBackgroundPoint(hole.cx, hole.cy, hole.voidR, sx, sy);
+        sx = p[0];
+        sy = p[1];
+      }
       ctx.fillStyle = `rgb(${b | 0},${b | 0},${(b * 1.1) | 0})`;
-      ctx.fillRect(sx | 0, sy | 0, rnd() < 0.15 ? 2 : 1, 1);
+      ctx.fillRect(sx | 0, sy | 0, big, 1);
     }
   }
 
