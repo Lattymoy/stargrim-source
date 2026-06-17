@@ -1,8 +1,10 @@
 # Sound (Stargrim)
 
-**Status:** DESIGN — the **direction is LOCKED** (AI-generated, grim + cinematic);
-the **palette is being generated + auditioned**; the **playback / mixer engine is
-OPEN / unbuilt**. Started 2026-06-16.
+**Status:** DESIGN — **direction LOCKED** (AI-generated, grim + cinematic). The
+first event-mapped **palette is generated + deployed for audition**; Mac's
+per-sound keep/kill/re-prompt pass is **IN PROGRESS, PAUSED 2026-06-16** (to
+return to the warp/transition work). The **playback / mixer engine is OPEN /
+unbuilt**. Started 2026-06-16.
 
 How the game sounds, and how sounds get made. The game shipped with **no audio
 files** — only `src/starfarer/synth.js`, a small procedural combat-SFX set wired
@@ -112,6 +114,25 @@ files:
   heard often enough to fatigue.
 
 ---
+
+## Where this is paused (2026-06-16) — resume here
+
+The palette is live at `prototypes/ai-sound-lab.html`; the per-sound audition got
+**one** note before we switched back to the warp work. To resume:
+
+1. **OPEN CONTAINER take not chosen yet.** Three takes are live under SURFACE
+   LOOP — **A** chest/cache unlatch, **B** downed-morph wreck crack, **C** powered
+   hatch (A/B came out quiet). Mac picks one → it becomes the sound, the others
+   are removed. (This replaced SCAVENGE after the container-loot call.)
+2. **The rest of the palette is unjudged.** Only SCAVENGE was reviewed (it drove
+   the container-loot decision). Still to do: the full keep/kill/re-prompt pass
+   over every sound — **MORPH SHIFT** and **TAKE DAMAGE** matter most (fire
+   constantly) — and the **three-bed pick** (space / surface / interior).
+3. Then **boost or re-prompt the subtle one-shots** (DENY, RECRUIT, DOCK, and
+   the quiet OPEN CONTAINER takes).
+4. Then **build the playback / mixer engine** + variation pools (the section
+   above) — that is where edges, flow, and anti-repetition come from.
+5. Then the held-back **engine / traverse loops**.
 
 ## Open
 
