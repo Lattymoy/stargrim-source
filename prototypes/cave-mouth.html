@@ -115,6 +115,7 @@
           ></span>
         </div>
         <div class="row" style="margin-top: 8px">
+          <button id="hostBtn">HOST: HILL</button>
           <button id="copy">COPY TUNING</button>
         </div>
       </div>
@@ -179,6 +180,7 @@
         WALL = 10, // front-face run (smaller = steeper, more wall-like)
         MOUTH_W = 40,
         MOUTH_H = 27;
+      let host = 'hill'; // 'hill' (freestanding) or 'canyon' (continuous wall)
 
       function ramp(x, a, b) {
         const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -187,14 +189,20 @@
       function groundZ(wx, wy) {
         return (fbm(wx * 0.025 + 11, wy * 0.025 + 7) - 0.5) * 7; // low rolling rock
       }
-      // the hill presents a STEEP rock face to the camera; the mouth is cut into that face,
-      // with rock framing it above + to the sides, so it reads as part of the hill.
-      function hillZ(wx, wy) {
+      // shared landform: the hill rounds off at its sides (freestanding); the canyon wall is
+      // continuous rock spanning the view (a wall you're standing below). both present the same
+      // steep front face the mouth is cut into.
+      function landformZ(wx, wy, wall) {
         const dx = wx - HX,
           dy = wy - HY;
-        const aw = Math.abs(dx);
-        if (aw > RX) return 0;
-        const widthFall = 1 - ramp(aw, RX * 0.5, RX); // tall across the ridge, rounding at the sides
+        let widthFall;
+        if (wall) {
+          widthFall = 1; // canyon: a continuous wall across the width
+        } else {
+          const aw = Math.abs(dx);
+          if (aw > RX) return 0;
+          widthFall = 1 - ramp(aw, RX * 0.5, RX); // hill: freestanding, rounding at the sides
+        }
         let depthFall;
         if (dy > FRONT_FOOT) return 0; // flat ground in front of the face
         else if (dy > FRONT_FOOT - WALL)
@@ -203,8 +211,7 @@
         if (depthFall <= 0) return 0;
         let h = HILL_H * widthFall * depthFall;
         const k = Math.min(1, h / 5);
-        // ease crag on the steep front face: a near-vertical face streaks when the per-sample
-        // normal varies column-to-column, so keep the face smoother while the rest stays craggy
+        // ease crag on the steep front face so it shades clean instead of streaking
         const wallMid = FRONT_FOOT - WALL * 0.5;
         const inWall = Math.max(0, 1 - Math.abs(dy - wallMid) / (WALL * 0.5 + 5));
         const cragK = k * (1 - 0.7 * inWall);
@@ -213,8 +220,14 @@
         h += (fbm(wx * 0.27 + 7, wy * 0.27 + 19) - 0.5) * 2.5 * cragK;
         return Math.max(0, h);
       }
+      function hillZ(wx, wy) {
+        return landformZ(wx, wy, false);
+      }
+      function canyonZ(wx, wy) {
+        return landformZ(wx, wy, true);
+      }
       function elevAt(wx, wy) {
-        return groundZ(wx, wy) + hillZ(wx, wy);
+        return groundZ(wx, wy) + (host === 'canyon' ? canyonZ(wx, wy) : hillZ(wx, wy));
       }
 
       // how deep inside the mouth a face point is: 0 = solid rock, 1 = deep dark.
@@ -398,6 +411,13 @@
       bind('mh', (v) => (MOUTH_H = v));
       bind('hh', (v) => (HILL_H = v));
       bind('st', (v) => (WALL = v));
+      const hostBtn = document.getElementById('hostBtn');
+      hostBtn.onclick = () => {
+        host = host === 'hill' ? 'canyon' : 'hill';
+        hostBtn.textContent = 'HOST: ' + host.toUpperCase();
+        hostBtn.classList.toggle('on', host === 'canyon');
+        render();
+      };
       document.getElementById('copy').onclick = () => {
         const s = `tod:${tod.toFixed(2)} MOUTH_W:${MOUTH_W} MOUTH_H:${MOUTH_H} HILL_H:${HILL_H} WALL:${WALL}`;
         navigator.clipboard?.writeText(s).then(
