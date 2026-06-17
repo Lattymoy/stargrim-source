@@ -1602,12 +1602,29 @@ function renderParkedMorph() {
     gzr,
     undefined,
   );
+  // in-range cue: a soft amber ground ring pulses under the parked morph when the figure is
+  // close enough to climb in, so the enter action is legible (tapping out of range is a no-op)
+  if (Math.hypot(buggy.x - parkX, buggy.y - parkY) <= MOUNT_RANGE) {
+    const pulse = 0.5 + 0.5 * Math.sin(nowT * 0.005);
+    const rx = baseW * ZV * 0.46 * (0.93 + 0.07 * pulse);
+    gctx.save();
+    gctx.globalAlpha = 0.22 + 0.32 * pulse;
+    gctx.strokeStyle = 'rgba(255, 198, 116, 1)';
+    gctx.lineWidth = 2;
+    gctx.beginPath();
+    gctx.ellipse(sgx, groundSY, rx, rx * 0.4, 0, 0, Math.PI * 2);
+    gctx.stroke();
+    gctx.restore();
+  }
 }
 
 // ── morph <-> on-foot toggle (the action button's out-of-combat job). No mode
 //    change during a sealed fight.
 function exitMorph() {
   if (arena || onFoot) return false;
+  // only step out of a grounded, settled morph: not mid-jump (#1), and not mid rover<->walker
+  // transform or mid ground<->ship morph (#5), so the frozen parked sprite is a clean rest pose
+  if (buggy.air || buggy.morphS > 0.05 || Math.abs(buggy.morph - buggy.form) > 0.02) return false;
   onFoot = true;
   parkX = buggy.x; // snapshot the morph's spot; it stays parked + visible while on foot
   parkY = buggy.y;
