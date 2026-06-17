@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Galaxy Traversal Lab — Stage 1 (orbit + camera)</title>
+    <style>
+      :root {
+        --bg: #05070d;
+        --panel: #0c1119;
+        --edge: #1d2738;
+        --ink: #cfe2ff;
+        --dim: #6f86a6;
+        --accent: #5fd0ff;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overscroll-behavior: none;
+      }
+      .stage {
+        width: 100%;
+        max-width: 520px;
+        margin: 0 auto;
+        padding: 8px 8px 0;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 390 / 694;
+        background: #000;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      .hint {
+        color: var(--dim);
+        padding: 6px 2px 2px;
+      }
+      .hint b {
+        color: var(--accent);
+      }
+      .panel {
+        position: sticky;
+        bottom: 0;
+        background: linear-gradient(180deg, transparent, var(--bg) 14px);
+        padding: 8px 8px 12px;
+        max-width: 520px;
+        margin: 0 auto;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding-bottom: 8px;
+        scrollbar-width: none;
+      }
+      .row::-webkit-scrollbar {
+        display: none;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 14px;
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        font: inherit;
+      }
+      button:active {
+        border-color: var(--accent);
+      }
+      .sld {
+        background: var(--panel);
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-top: 8px;
+      }
+      .sld label {
+        display: flex;
+        justify-content: space-between;
+        color: var(--dim);
+      }
+      .sld label b {
+        color: var(--ink);
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        margin: 12px 0 2px;
+        background: #111a28;
+        border-radius: 4px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #06223a;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #06223a;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <canvas id="c"></canvas>
+      <div class="hint">
+        Stage 1 — vessel orbits a system at galaxy scale; camera <b>tracks the vessel</b>,
+        <b>drag to pan</b> around it. Transit between systems is Stage 2.
+      </div>
+    </div>
+    <div class="panel">
+      <div class="row">
+        <button id="randSys">RANDOM SYSTEM</button>
+        <button id="newGalaxy">NEW GALAXY</button>
+        <button id="resetPan">RECENTER</button>
+        <button id="copy">COPY TUNING</button>
+      </div>
+      <div id="sliders"></div>
+    </div>
+
+    <script type="module">
+      import { GalaxyMap } from '../src/space/map/galaxyMap.js';
+      import { startOrbit, stepTransit, vesselPose, TRANSIT_TUNING } from '../src/vessel/transit.js';
+
+      const RW = 390,
+        RH = 694;
+      const canvas = document.getElementById('c');
+      canvas.width = RW;
+      canvas.height = RH;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      // ── tuning (live via sliders) ──
+      const T = {
+        orbitR: 0.05, // galaxy-world orbit radius around the system
+        orbitSpeed: 0.35, // rad/s parked drift
+        zoom: 4.5, // camera zoom into the system
+        followEase: 0.1, // camera ease toward the vessel (low = system-centred, 1 = vessel-locked)
+        panClamp: 0.55, // max drag-pan offset (world units)
+        vesselSize: 7, // vessel marker px
+      };
+      const SPEC = [
+        ['orbitR', 0.01, 0.14, 0.005, 'orbit radius'],
+        ['orbitSpeed', 0.05, 1.2, 0.05, 'orbit speed'],
+        ['zoom', 1.5, 11, 0.1, 'camera zoom'],
+        ['followEase', 0.02, 1, 0.02, 'camera follow'],
+        ['panClamp', 0.1, 1.6, 0.05, 'pan clamp'],
+        ['vesselSize', 3, 16, 0.5, 'vessel size'],
+      ];
+
+      // ── galaxy ──
+      let seed = 0x51a2b;
+      let gm, nodes, sysNode, vessel;
+      let camX = 0,
+        camY = 0,
+        panOffX = 0,
+        panOffY = 0;
+
+      function gtune() {
+        return { ...TRANSIT_TUNING, ORBIT_MIN_R: T.orbitR, ORBIT_ANG_SPEED: T.orbitSpeed };
+      }
+      const posOf = () => ({ x: sysNode.x, y: sysNode.y, r: 0 });
+
+      function pickSystem() {
+        // a mid-disk system (skip the dense core), prefer brighter + ~0.4 out
+        let best = null,
+          bestScore = -1e9;
+        for (const n of nodes) {
+          const d = Math.hypot(n.x, n.y);
+          if (d < 0.16) continue;
+          const score = (n.mag || 0.5) - Math.abs(d - 0.4) - Math.random() * 0.25;
+          if (score > bestScore) {
+            bestScore = score;
+            best = n;
+          }
+        }
+        return best || nodes[0];
+      }
+
+      function buildGalaxy() {
+        gm = new GalaxyMap({ universeSeed: seed });
+        gm.setViewport(RW, RH);
+        gm.buildGalaxy();
+        nodes = gm.galaxy.nodes;
+        orbitSystem(pickSystem());
+      }
+      function orbitSystem(node) {
+        sysNode = node;
+        vessel = startOrbit('sys', posOf, 0, gtune());
+        camX = node.x;
+        camY = node.y;
+        panOffX = panOffY = 0;
+      }
+
+      // ── vessel marker (a small directional craft + glow) ──
+      function drawVessel(c, x, y, heading, size) {
+        c.save();
+        c.translate(x, y);
+        // soft glow
+        const g = c.createRadialGradient(0, 0, 0, 0, 0, size * 2.6);
+        g.addColorStop(0, 'rgba(150,225,255,0.55)');
+        g.addColorStop(1, 'rgba(150,225,255,0)');
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(0, 0, size * 2.6, 0, Math.PI * 2);
+        c.fill();
+        c.rotate(heading);
+        // engine glow at the tail
+        c.fillStyle = 'rgba(120,200,255,0.8)';
+        c.beginPath();
+        c.arc(-size * 0.8, 0, size * 0.45, 0, Math.PI * 2);
+        c.fill();
+        // hull (nose along +x)
+        c.fillStyle = '#eaf6ff';
+        c.beginPath();
+        c.moveTo(size, 0);
+        c.lineTo(-size * 0.7, size * 0.62);
+        c.lineTo(-size * 0.4, 0);
+        c.lineTo(-size * 0.7, -size * 0.62);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+
+      // ── loop ──
+      let last = 0;
+      function frame(now) {
+        const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+        last = now;
+        const t = now / 1000;
+        vessel.r = T.orbitR; // honour the live orbit-radius slider
+        vessel = stepTransit(vessel, dt, posOf, t, gtune());
+        const pose = vesselPose(vessel, posOf, t, gtune());
+        // camera eases toward the vessel; low ease keeps the system framed, high locks to the craft
+        camX += (pose.x - camX) * T.followEase;
+        camY += (pose.y - camY) * T.followEase;
+        const pc = T.panClamp;
+        panOffX = Math.max(-pc, Math.min(pc, panOffX));
+        panOffY = Math.max(-pc, Math.min(pc, panOffY));
+        gm.cam.panX = camX + panOffX;
+        gm.cam.panY = camY + panOffY;
+        gm.cam.zoom = T.zoom;
+        gm.render(ctx, RW, RH, false);
+        const [sx, sy] = gm.project(pose.x, pose.y);
+        drawVessel(ctx, sx, sy, pose.heading, T.vesselSize);
+        requestAnimationFrame(frame);
+      }
+
+      // ── drag to pan (offset around the tracked vessel) ──
+      let drag = null;
+      const toCanvas = (e) => {
+        const r = canvas.getBoundingClientRect();
+        return [((e.clientX - r.left) / r.width) * RW, ((e.clientY - r.top) / r.height) * RH];
+      };
+      canvas.addEventListener('pointerdown', (e) => {
+        const [x, y] = toCanvas(e);
+        drag = { x, y };
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const [x, y] = toCanvas(e);
+        const s = (RH / 2) * T.zoom;
+        panOffX -= (x - drag.x) / s;
+        panOffY -= (y - drag.y) / s;
+        drag = { x, y };
+      });
+      const endDrag = () => {
+        drag = null;
+      };
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      // ── sliders ──
+      const host = document.getElementById('sliders');
+      for (const [key, min, max, step, label] of SPEC) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sld';
+        wrap.innerHTML =
+          `<label>${label} <b id="v_${key}"></b></label>` +
+          `<input type="range" id="s_${key}" min="${min}" max="${max}" step="${step}" value="${T[key]}">`;
+        host.appendChild(wrap);
+        const inp = wrap.querySelector('input');
+        const val = wrap.querySelector('b');
+        const sync = () => {
+          val.textContent = (+inp.value).toString();
+        };
+        sync();
+        inp.addEventListener('input', () => {
+          T[key] = +inp.value;
+          sync();
+        });
+      }
+
+      document.getElementById('randSys').onclick = () => orbitSystem(pickSystem());
+      document.getElementById('newGalaxy').onclick = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        buildGalaxy();
+      };
+      document.getElementById('resetPan').onclick = () => {
+        panOffX = panOffY = 0;
+      };
+      document.getElementById('copy').onclick = () => {
+        const lit =
+          'const GALAXY_TRAVERSAL = {\n' +
+          SPEC.map(([k]) => `  ${k}: ${T[k]},`).join('\n') +
+          '\n};';
+        if (navigator.clipboard) navigator.clipboard.writeText(lit).catch(() => prompt('tuning', lit));
+        else prompt('tuning', lit);
+      };
+
+      buildGalaxy();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

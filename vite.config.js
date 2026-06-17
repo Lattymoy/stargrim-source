@@ -30,6 +30,7 @@ export default defineConfig({
         roverTuner: resolve(__dirname, 'prototypes/rover-tuner.html'),
         surfaceView: resolve(__dirname, 'prototypes/surface-view.html'),
         cavernView: resolve(__dirname, 'prototypes/cavern-view.html'),
+        galaxyTraversalLab: resolve(__dirname, 'prototypes/galaxy-traversal-lab.html'),
         cavernScene: resolve(__dirname, 'prototypes/cavern-scene.html'),
         surfaceCombat: resolve(__dirname, 'prototypes/surface-combat.html'),
         buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
