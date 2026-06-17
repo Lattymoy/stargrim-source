@@ -131,7 +131,13 @@ floating-hull rest line (`roverGroundH < WATER_LVL - MAX_WADE`, `MAX_WADE = DRAF
 the rover move and the on-foot figure move apply it per-axis (slide along the shoreline, zero
 the velocity into the wall). Lava biomes carry `tempAmt = 0`, so they are never gated. The
 shallow band depth is tunable via `MAX_WADE`. Verified: the rover wades to the deep boundary
-and stops, never floating out onto open ocean.
+and stops, never floating out onto open ocean. The combat combo step-in lunge is gated the same
+way (no lunging into ocean if an arena overlaps a shore); the arena-confine clamp stays ungated
+by design (it only pulls inward toward the on-land zone centre, and the movers are all gated, so
+it never pushes into deeper water). Water-safe spawn: if a water biome's surface origin lands in
+the ocean, `createSurface` spirals out to the nearest dry land and re-seats the rover + camera
+(non-water biomes are never relocated, so a lunar crater-floor origin is left alone). Currently
+defensive: the VERDANT origin is always a hill, so it does not fire in present seeds.
 
 ## Open questions
 
