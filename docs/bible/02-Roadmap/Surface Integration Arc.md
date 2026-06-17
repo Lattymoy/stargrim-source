@@ -202,6 +202,44 @@ separately pixel-traced).
 
 ---
 
+## Surface HUD (2026-06-17)
+
+The amber surface HUD was built and ported into the live scene. It is documented
+in full in [[Surface HUD]]; this is the milestone summary.
+
+Built one component at a time, each solo-tuned in the SURFACE tab of
+`prototypes/cockpit-hud.html` and locked by Mac's eye:
+
+- **Top bar** (`renderSurfaceTopBar`): body NAME / TYPE / hazard, rounded
+  brackets, tappable. Hazard is derived from the biome plus the star's hostile
+  flag (`deriveHazard`).
+- **Floating joystick** (`renderFloatingStick`): a transparent stick visual drawn
+  at the live touch point (the drag input already existed).
+- **Action button** (`renderActionButton`) + **weapon-type icons**
+  (`weaponIcons.js`): the bottom-right circle. COMBAT shows the SMASH meter as a
+  charge ring with the weapon's icon at the center; IDLE shows a 2x2 glyph. The
+  greatsword and heavy-bolt icons are solid silhouettes traced from the
+  `rover.js` rigs.
+- **Settings menu** (`renderSettingsMenu`): the top bar expanding downward like
+  the descend panel, INVENTORY / SETTINGS / EXIT GAME in a bordered field over the
+  terrain.
+
+**The live port (`1257a79`).** All four render in `src/space/surfaceScene.js`
+over the real terrain (`_renderHud`), and taps route in the pointer handlers (HUD
+hit rects claimed before the joystick / flick, client converted to buffer via
+`setSceneDpr`). `surfaceWorld` gained `getCombatHud()` (in-combat / smash /
+weapon). The old blue weapon / smash / takeoff DOM controls are gone:
+**weapon-swap is removed** (not a thing; weapon is the loadout default) and
+**extraction will live in worldspace**, not the HUD. TAKE OFF is parked as an
+amber DOM button. Verified in a harness mounting the real scene over real terrain
+(no runtime errors).
+
+NEXT on the arc: the out-of-combat button becomes interactions / exiting the suit
+to the on-foot voxel npc; re-skin the `surfaceWorld` combat readouts (HP bar,
+enemies-left) into amber; TAKE OFF's permanent home.
+
+---
+
 ## Deferred / cut
 
 - **Scatter — CUT (2026-06-14, Mac's call).** The prototype's grouped surface

@@ -33,6 +33,13 @@ identity and is **never rolled**.
 
 New types are added by hand, one at a time. Small roster by design.
 
+**HUD icon (per type).** Each weapon type has a solid amber silhouette icon for
+the [[Surface HUD]] action button, traced from the weapon's `rover.js` rig so the
+icon IS the in-game weapon (greatsword: a broad slab blade with a counterweight
+pommel, no crossguard; heavy bolt: the drum-fed cannon with its rotary drum mag).
+Lives in `src/ui/weaponIcons.js` (`drawWeaponIcon`). A new type adds its icon
+alongside its attack string.
+
 ### Instance — rolled on drop
 
 On top of its type, each dropped weapon rolls:

@@ -62,9 +62,20 @@ lob is a charged ballistic shell (solved to land on the mark in 0.9s) whose
 **blast** is the launching AoE finisher. *(2026-06-12: bolts replaced the
 original hitscan tracer lines — Mac's call, and the right one.)*
 The cannon **tracks** (heading ease ×30 vs the sword's weighty ×12) so the
-bore is on target by the shot frame. Weapon switch lives on the toolbar
-(GREATSWORD | HEAVY BOLT | ⚙ debug drawer); a mid-fight swap re-arms the
-string; **morphing is combat-locked** (you fight in the form you brought).
+bore is on target by the shot frame. In the surface-view prototype, weapon
+switch lived on a toolbar (GREATSWORD | HEAVY BOLT | ⚙ debug drawer) and a
+mid-fight swap re-armed the string; **morphing is combat-locked** (you fight in
+the form you brought).
+
+**Weapon selection + controls in the live game (2026-06-17).** Weapon-swap is
+not a thing: the live scene has no swap toggle (the old DOM button is removed).
+Both weapon strings remain in the code and `setPlayerWeapon` can still set the
+equipped weapon, but the player does not choose it in the UI; it stays the
+loadout default (greatsword) until a loadout system sets it. The equipped weapon
+shows as the [[Surface HUD]] action button's center icon, and the SMASH coup de
+grace is fired by that action button in combat (a tap when the meter is full),
+not a separate SMASH button. Extraction will live in worldspace, not the HUD.
+See [[Surface HUD]].
 
 ### The feel layer (surface-view)
 

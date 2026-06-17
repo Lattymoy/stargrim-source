@@ -15,6 +15,10 @@ Surfaces three existing systems: cargo → [[Inventory]], ship → [[Vessel
 Management]] / [[Ships]], log → discoveries + [[Starfarers]] faction standing.
 Text renders in the [[Typography]] Body face.
 
+The surface scene has its **own** HUD in this same amber language, documented
+separately in [[Surface HUD]]: its top bar echoes this location visor, and its
+settings menu echoes the descend panel below.
+
 > Labels (as elsewhere): **AS-BUILT** = shipped in the prototype, the recorded
 > behaviour. **LOCKED** = settled with Mac. **PROPOSED** = drafted, change freely.
 > **OPEN** = unresolved, do not invent past it.
