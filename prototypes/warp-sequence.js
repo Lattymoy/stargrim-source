@@ -49,9 +49,10 @@ const TUNE = {
   labelTier: 'header',
   digitScale: 10,
   textGlow: 1.1,
-  telemetry: 1, // system sub-labels (0/1)
+  telemetry: 0, // system sub-labels (0/1); simplified off
 
   // LAUNCH + TEAR
+  tear: 0, // master toggle for rift-tear / cracks / shockwave (0/1); simplified off
   tearOpen: 300,
   crackLead: 220, // ms cracks spread BEFORE the rift opens
   tearLen: 0.46,
@@ -75,9 +76,10 @@ const TUNE = {
   distortRows: 56,
   distortFreq: 7,
   radialWarp: 1.0, // barrel/zoom pulse strength (0..2)
-  chromaSplit: 6,
+  chromaSplit: 3,
   whiteFlash: 0.8,
-  chromeRipple: 1, // the cockpit UI distorts through the punch (0/1)
+  chromeRipple: 0, // cockpit UI distorts through the punch (0/1); simplified off
+  tunnel: 0, // radial warp-tunnel streaks during transit (0/1); simplified off
 
   // ARRIVAL
   settleDur: 620,
@@ -947,19 +949,23 @@ function renderFrame() {
       worldCtx.restore();
       if (TUNE.filaments) drawFilaments(worldCtx, shipCx, shipCy, burnT);
     }
-    if (crackLead > 0 && tearK <= 0) drawCracks(worldCtx, shipCx, shipCy - 4, warpAngle, crackLead, TUNE.tearLen * RH);
-    if (tearK > 0) {
-      drawTear(worldCtx, shipCx, shipCy - 4, warpAngle, tearK, 1);
-      drawShockwave(worldCtx, shipCx, shipCy - 4, tearK);
+    if (TUNE.tear) {
+      if (crackLead > 0 && tearK <= 0) drawCracks(worldCtx, shipCx, shipCy - 4, warpAngle, crackLead, TUNE.tearLen * RH);
+      if (tearK > 0) {
+        drawTear(worldCtx, shipCx, shipCy - 4, warpAngle, tearK, 1);
+        drawShockwave(worldCtx, shipCx, shipCy - 4, tearK);
+      }
     }
     drawShip(worldCtx, W, H, shipCx, shipCy, shipScale, heading, burnT, launchK);
   } else if (!STATE.withShip && STATE.phase === 'launch') {
     crackLead = clamp01(STATE.clock / TUNE.crackLead);
     tearK = clamp01((STATE.clock - TUNE.crackLead) / TUNE.tearOpen);
-    if (crackLead > 0 && tearK <= 0) drawCracks(worldCtx, W * 0.5, H * 0.46, 0, crackLead, TUNE.tearLen * RH);
-    if (tearK > 0) {
-      drawTear(worldCtx, W * 0.5, H * 0.46, 0, tearK, 1.25);
-      drawShockwave(worldCtx, W * 0.5, H * 0.46, tearK);
+    if (TUNE.tear) {
+      if (crackLead > 0 && tearK <= 0) drawCracks(worldCtx, W * 0.5, H * 0.46, 0, crackLead, TUNE.tearLen * RH);
+      if (tearK > 0) {
+        drawTear(worldCtx, W * 0.5, H * 0.46, 0, tearK, 1.25);
+        drawShockwave(worldCtx, W * 0.5, H * 0.46, tearK);
+      }
     }
   }
 
@@ -990,7 +996,7 @@ function renderFrame() {
   if (STATE.phase === 'distort') {
     const k = clamp01(STATE.clock / TUNE.distortDur);
     drawDistorted(ctx, worldBuf, W, H, k, 1);
-    drawTunnel(ctx, W, H, k);
+    if (TUNE.tunnel) drawTunnel(ctx, W, H, k);
     ctx.globalAlpha = Math.pow(k, 1.5);
     drawDistorted(ctx, destBuf, W, H, k, 1);
     ctx.globalAlpha = 1;
@@ -1239,10 +1245,10 @@ function wireControls() {
   const groups = {
     CHARGE: ['chargeDur', 'burnPeak', 'energyGlow', 'filaments', 'preShake'],
     COUNTDOWN: ['labelHold', 'tick', 'pulseDepth', 'pulseRate', 'digitScale', 'textGlow', 'telemetry'],
-    TEAR: ['tearOpen', 'crackLead', 'tearLen', 'tearWidth', 'tearJag', 'tearGlow', 'tearCore', 'shockwave'],
+    TEAR: ['tear', 'tearOpen', 'crackLead', 'tearLen', 'tearWidth', 'tearJag', 'tearGlow', 'tearCore', 'shockwave'],
     SHIP: ['shipLaunch', 'shipRecede', 'shipStreak'],
     STREAKS: ['streakCount', 'streakLen', 'streakGlow'],
-    TRANSIT: ['distortDur', 'distortAmp', 'distortRows', 'distortFreq', 'radialWarp', 'chromaSplit', 'whiteFlash', 'chromeRipple'],
+    TRANSIT: ['distortDur', 'distortAmp', 'distortRows', 'distortFreq', 'radialWarp', 'chromaSplit', 'whiteFlash', 'chromeRipple', 'tunnel'],
     ARRIVAL: ['settleDur', 'overshoot', 'hudReboot'],
     CANOPY: ['scanline', 'vignette', 'flicker'],
     AUDIO: ['volume'],
@@ -1250,10 +1256,10 @@ function wireControls() {
   const ranges = {
     chargeDur: [200, 3000, 50], burnPeak: [0, 1.4, 0.02], energyGlow: [0, 1.5, 0.05], filaments: [0, 1, 1], preShake: [0, 2, 0.05],
     labelHold: [0, 1600, 50], tick: [200, 1200, 50], pulseDepth: [0, 0.5, 0.01], pulseRate: [2, 20, 0.5], digitScale: [3, 16, 1], textGlow: [0, 2, 0.05], telemetry: [0, 1, 1],
-    tearOpen: [80, 800, 20], crackLead: [0, 600, 20], tearLen: [0.1, 0.9, 0.02], tearWidth: [6, 60, 1], tearJag: [0, 1, 0.02], tearGlow: [0, 2, 0.05], tearCore: [0, 1.5, 0.05], shockwave: [0, 1.5, 0.05],
+    tear: [0, 1, 1], tearOpen: [80, 800, 20], crackLead: [0, 600, 20], tearLen: [0.1, 0.9, 0.02], tearWidth: [6, 60, 1], tearJag: [0, 1, 0.02], tearGlow: [0, 2, 0.05], tearCore: [0, 1.5, 0.05], shockwave: [0, 1.5, 0.05],
     shipLaunch: [120, 900, 20], shipRecede: [0, 1, 0.02], shipStreak: [0, 2, 0.05],
     streakCount: [0, 320, 10], streakLen: [0, 2, 0.05], streakGlow: [0, 2, 0.05],
-    distortDur: [150, 1200, 20], distortAmp: [0, 60, 1], distortRows: [8, 120, 4], distortFreq: [1, 16, 0.5], radialWarp: [0, 2, 0.05], chromaSplit: [0, 20, 0.5], whiteFlash: [0, 1, 0.02], chromeRipple: [0, 1, 1],
+    distortDur: [150, 1200, 20], distortAmp: [0, 60, 1], distortRows: [8, 120, 4], distortFreq: [1, 16, 0.5], radialWarp: [0, 2, 0.05], chromaSplit: [0, 20, 0.5], whiteFlash: [0, 1, 0.02], chromeRipple: [0, 1, 1], tunnel: [0, 1, 1],
     settleDur: [120, 1200, 20], overshoot: [0, 2, 0.05], hudReboot: [0, 1, 1],
     scanline: [0, 1, 0.05], vignette: [0, 1.5, 0.05], flicker: [0, 1, 0.05],
     volume: [0, 1, 0.05],
