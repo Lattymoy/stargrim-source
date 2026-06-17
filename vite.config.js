@@ -39,7 +39,6 @@ export default defineConfig({
         shell: resolve(__dirname, 'prototypes/shell.html'),
         flightPlaytest: resolve(__dirname, 'prototypes/flight-playtest.html'),
         classEditor: resolve(__dirname, 'editors/class-editor.html'),
-        starfarerEditor: resolve(__dirname, 'editors/starfarer-editor.html'),
         pixelFontSpecimen: resolve(__dirname, 'prototypes/pixel-font-specimen.html'),
         bodyFontTuner: resolve(__dirname, 'prototypes/body-font.html'),
         titleFontSpecimen: resolve(__dirname, 'prototypes/title-font.html'),
