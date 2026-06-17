@@ -17,6 +17,18 @@
 import { Scene } from '../../game/Scene.js';
 import { GalaxyMap } from './galaxyMap.js';
 import { isCoreSystem } from './galaxyGen.js';
+import { startOrbit, stepTransit, vesselPose, TRANSIT_TUNING } from '../../vessel/transit.js';
+
+// galaxy-scale ship-traversal tuning, locked in prototypes/galaxy-traversal-lab.html.
+// followEase 1 = camera pinned to the vessel; the galaxy drifts past it.
+const TRAVERSAL = {
+  ZOOM: 7.5,
+  FOLLOW_EASE: 1,
+  ORBIT_R: 0.01,
+  ORBIT_SPEED: 0.05,
+  CRUISE_SPEED: 0.2,
+  VESSEL_K: 9.5 / 694, // vessel px as a fraction of view height (matches the prototype)
+};
 
 export class MapScene extends Scene {
   constructor() {
@@ -27,6 +39,11 @@ export class MapScene extends Scene {
     this._dpr = 1;
     this._descend = false; // descend (top-bar schematic) open?
     this._selectedName = null;
+    // galaxy ship-traversal: the vessel orbits / flies between systems (transit.js)
+    this._vessel = null;
+    this._pose = null;
+    this._vHeading = null; // eased render heading (smooths the orbit handoff)
+    this._vBurn = 0; // eased plume
   }
 
   enter(game, ctx, W, H) {
@@ -56,6 +73,7 @@ export class MapScene extends Scene {
     } else {
       this.map.buildGalaxy();
     }
+    this._orbitSystem(this._currentSystemIdx(game));
     this._buildControls();
   }
 
@@ -65,8 +83,109 @@ export class MapScene extends Scene {
     if (this.map) this.map.setViewport(this.map._W, this.map._H, this._dpr);
   }
 
-  update() {
-    // the map has no time-based sim; rendering reflects camera state directly
+  // ── galaxy traversal ──────────────────────────────────────────────────────
+  _gtune() {
+    return {
+      ...TRANSIT_TUNING,
+      ORBIT_MIN_R: TRAVERSAL.ORBIT_R,
+      ORBIT_ANG_SPEED: TRAVERSAL.ORBIT_SPEED,
+      CRUISE_SPEED: TRAVERSAL.CRUISE_SPEED,
+    };
+  }
+  // systems are addressed by node index; r = 0 -> orbit ring = ORBIT_MIN_R
+  _posOf(id) {
+    const ns = this.map && this.map.galaxy ? this.map.galaxy.nodes : null;
+    const n = ns && ns[id];
+    return n ? { x: n.x, y: n.y, r: 0 } : { x: 0, y: 0, r: 0 };
+  }
+  // the node the player is currently at (by systemSeed), else the one nearest centre
+  _currentSystemIdx(game) {
+    const ns = this.map && this.map.galaxy ? this.map.galaxy.nodes : null;
+    if (!ns || !ns.length) return 0;
+    const seed = game && game.location ? game.location.systemSeed : null;
+    if (seed != null) {
+      const i = ns.findIndex((n) => n.systemSeed >>> 0 === seed >>> 0);
+      if (i >= 0) return i;
+    }
+    let best = 0;
+    let bd = 1e9;
+    for (let i = 0; i < ns.length; i++) {
+      const d = Math.hypot(ns[i].x, ns[i].y);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+  _orbitSystem(idx) {
+    const T = this._gtune();
+    this._vessel = startOrbit(idx, (id) => this._posOf(id), 0, T);
+    this._pose = vesselPose(this._vessel, (id) => this._posOf(id), 0, T);
+    this._vHeading = null;
+    const n = this.map.galaxy.nodes[idx];
+    if (n) {
+      this.map.cam.panX = n.x;
+      this.map.cam.panY = n.y;
+    }
+    this.map.cam.zoom = TRAVERSAL.ZOOM;
+    this.map.mode = 'galaxy';
+  }
+
+  update(dt, game) {
+    void game;
+    if (!this.map || !this._vessel) return;
+    const T = this._gtune();
+    this._vessel = stepTransit(this._vessel, dt, (id) => this._posOf(id), 0, T);
+    const pose = vesselPose(this._vessel, (id) => this._posOf(id), 0, T);
+    // ease the rendered heading + plume so the transit<->orbit handoff turns and
+    // ramps smoothly instead of snapping (matches the system view).
+    if (this._vHeading == null) this._vHeading = pose.heading;
+    else {
+      let dh = pose.heading - this._vHeading;
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      this._vHeading += dh * Math.min(1, dt * 2.5);
+    }
+    this._vBurn += (pose.burn - this._vBurn) * Math.min(1, dt * 6);
+    // follow the vessel while in galaxy view; universe view stays free-pan, no ship
+    if (this.map.mode === 'galaxy') {
+      this.map.cam.panX += (pose.x - this.map.cam.panX) * TRAVERSAL.FOLLOW_EASE;
+      this.map.cam.panY += (pose.y - this.map.cam.panY) * TRAVERSAL.FOLLOW_EASE;
+    }
+    this._pose = pose;
+  }
+
+  _drawVessel(c, x, y, heading, size, burn) {
+    c.save();
+    c.translate(x, y);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, size * 2.6);
+    g.addColorStop(0, 'rgba(150,225,255,0.55)');
+    g.addColorStop(1, 'rgba(150,225,255,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(0, 0, size * 2.6, 0, Math.PI * 2);
+    c.fill();
+    c.rotate(heading);
+    const plume = size * (0.45 + 1.8 * (burn || 0));
+    const pg = c.createLinearGradient(-size * 0.5, 0, -size * 0.5 - plume * 2.4, 0);
+    pg.addColorStop(0, 'rgba(150,210,255,0.85)');
+    pg.addColorStop(1, 'rgba(150,210,255,0)');
+    c.fillStyle = pg;
+    c.beginPath();
+    c.moveTo(-size * 0.5, -plume * 0.5);
+    c.lineTo(-size * 0.5 - plume * 2.4, 0);
+    c.lineTo(-size * 0.5, plume * 0.5);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#eaf6ff';
+    c.beginPath();
+    c.moveTo(size, 0);
+    c.lineTo(-size * 0.7, size * 0.62);
+    c.lineTo(-size * 0.4, 0);
+    c.lineTo(-size * 0.7, -size * 0.62);
+    c.closePath();
+    c.fill();
+    c.restore();
   }
 
   render(ctx, W, H, game) {
@@ -74,6 +193,12 @@ export class MapScene extends Scene {
     // hud=false: the cockpit visor (drawn by the runtime overlay) replaces
     // GalaxyMap's built-in top-left location text.
     this.map.render(ctx, W, H, false);
+    if (this._vessel && this._pose && this.map.mode === 'galaxy') {
+      const [sx, sy] = this.map.project(this._pose.x, this._pose.y);
+      const size = H * TRAVERSAL.VESSEL_K;
+      const heading = this._vHeading != null ? this._vHeading : this._pose.heading;
+      this._drawVessel(ctx, sx, sy, heading, size, this._vBurn);
+    }
     void game;
   }
 
