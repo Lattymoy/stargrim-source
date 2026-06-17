@@ -128,6 +128,7 @@
         <label>depth</label><input id="depth" type="range" min="-26" max="-4" value="-13" />
       </div>
       <div class="grp">
+        <button id="toggleZones" class="on">ZONES</button>
         <button id="clear">CLEAR</button>
         <button id="export">EXPORT</button>
       </div>
@@ -279,7 +280,7 @@
         const hfac = (z - FLOORMIN) / (ROCK - FLOORMIN);
         sh *= 0.74 + 0.26 * smooth(hfac);
         const col = [ROCKCOL[0] * sh * (LCOL[0] / 255), ROCKCOL[1] * sh * (LCOL[1] / 255), ROCKCOL[2] * sh * (LCOL[2] / 255)];
-        if (z < -2 && combatAt(wx, wy)) {
+        if (showZones && z < -2 && combatAt(wx, wy)) {
           col[0] = Math.min(255, col[0] + 20); // warm wash marks the combat floor
           col[1] *= 0.84;
           col[2] *= 0.76;
@@ -498,6 +499,7 @@
       let entrance = null,
         exit = null;
       const combat = new Uint8Array(GW * GH);
+      let showZones = true; // editor overlay only; the live scene sets this false (export carries just the mask)
 
       function combatAt(wx, wy) {
         const gx = Math.round((wx - WXMIN) / CELL),
@@ -641,6 +643,10 @@
         exit = null;
         recomputeHF();
         redrawPlanBuf();
+      };
+      document.getElementById('toggleZones').onclick = (e) => {
+        showZones = !showZones;
+        e.target.classList.toggle('on', showZones);
       };
       document.getElementById('export').onclick = () => {
         const cells = Array.from(depth, (d) => (isNaN(d) ? null : Math.round(d * 10) / 10));
