@@ -227,9 +227,14 @@
         const irr = 0.88 + 0.2 * fbm(wx * 0.12 + 40, 17); // gently irregular rocky edge
         const archTop = MOUTH_H * irr * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(dx) / hw, 3)));
         if (hAbove > archTop) return 0; // lit rock above the arch = the overhang
-        const edgeX = 1 - Math.abs(dx) / hw; // 0 at the sides, 1 at centre
-        const into = Math.min(1, (baseY - wy) / 12); // 0 at the lip, 1 deeper in
-        return Math.min(1, 0.45 + 0.55 * edgeX) * (0.5 + 0.5 * into);
+        // smooth concave throat: recedes to near-black at the deep centre, easing to a dim
+        // rim that blends into the rock. (the cave interior itself is the separate scene.)
+        const nx = dx / hw; // -1 .. 1
+        const ny = hAbove / Math.max(2, archTop); // 0 floor .. 1 crown
+        const cy = ny - 0.55;
+        let deep = 1 - Math.sqrt(nx * nx + cy * cy * 1.4); // recession: 0 at rim .. 1 deep centre
+        if (deep < 0) deep = 0;
+        return 0.72 + 0.28 * deep; // a clearly dark opening that recedes to black at its centre
       }
 
       // ---------------- sun + shading ----------------
@@ -336,12 +341,12 @@
                 gC = base[1],
                 b = base[2];
               if (md > 0) {
-                // the mouth: drop toward black, faint cool inner glow so it is not a flat hole
-                const k2 = 1 - md;
-                const inner = 6 + 10 * k2; // never pure black
-                r = r * k2 * 0.5 + inner;
-                gC = gC * k2 * 0.5 + inner;
-                b = b * k2 * 0.5 + inner * 1.15;
+                // recede smoothly into darkness: lerp the lit rock toward a near-black core,
+                // so the rim blends into rock and the deep centre goes black
+                const inner = 5;
+                r = r * (1 - md) + inner * md;
+                gC = gC * (1 - md) + inner * md;
+                b = b * (1 - md) + (inner + 3) * md;
               }
               // continuous vertical shading: blend this depth step's colour down to the
               // previous (nearer) step's, so adjacent slabs merge instead of banding.
