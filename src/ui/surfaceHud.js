@@ -307,6 +307,118 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
   ctx.globalAlpha = 1;
 }
 
+// ── morph-toggle glyph: a crafted exit/enter sign in the weapon-icon silhouette
+//    style. A ball-and-segment figure striding through a detailed hatch frame
+//    (posts, lintel, chunky threshold, depth bevel, corner bolts). EXIT = figure
+//    out of the hatch; ENTER = figure into it. ──
+function gSeg(c, A, B, w) {
+  const ax = A[0],
+    ay = A[1],
+    bx = B[0],
+    by = B[1];
+  const dx = bx - ax,
+    dy = by - ay,
+    L = Math.hypot(dx, dy) || 1,
+    px = (-dy / L) * (w / 2),
+    py = (dx / L) * (w / 2);
+  c.beginPath();
+  c.moveTo(ax + px, ay + py);
+  c.lineTo(bx + px, by + py);
+  c.lineTo(bx - px, by - py);
+  c.lineTo(ax - px, ay - py);
+  c.closePath();
+  c.fill();
+}
+function gBall(c, A, r) {
+  c.beginPath();
+  c.arc(A[0], A[1], r, 0, Math.PI * 2);
+  c.fill();
+}
+function gRunner(c, cx, cy, R, main) {
+  c.save();
+  c.translate(cx, cy);
+  c.scale(R, R);
+  c.fillStyle = main;
+  const J = {
+    pel: [0, 0.02],
+    nk: [0.05, -0.42],
+    hd: [0.09, -0.62],
+    fSh: [0.05, -0.4],
+    fEl: [0.27, -0.24],
+    fHa: [0.33, -0.04],
+    rSh: [0.02, -0.4],
+    rEl: [-0.16, -0.27],
+    rHa: [-0.27, -0.42],
+    fHip: [0.02, 0.02],
+    fKn: [0.2, 0.24],
+    fFt: [0.13, 0.47],
+    rHip: [-0.02, 0.02],
+    rKn: [-0.15, 0.2],
+    rFt: [-0.3, 0.36],
+  };
+  const wL = 0.11,
+    wT = 0.15,
+    jr = 0.065;
+  gSeg(c, J.rSh, J.rEl, wL);
+  gSeg(c, J.rEl, J.rHa, wL * 0.85);
+  gBall(c, J.rEl, jr);
+  gBall(c, J.rHa, jr * 0.8);
+  gSeg(c, J.rHip, J.rKn, wL * 1.1);
+  gSeg(c, J.rKn, J.rFt, wL);
+  gBall(c, J.rKn, jr);
+  gBall(c, J.rFt, jr * 0.85);
+  gSeg(c, J.pel, J.nk, wT);
+  gBall(c, J.nk, jr * 1.1);
+  gBall(c, J.pel, jr * 1.2);
+  gBall(c, J.hd, 0.15);
+  gSeg(c, J.fSh, J.fEl, wL);
+  gSeg(c, J.fEl, J.fHa, wL * 0.85);
+  gBall(c, J.fEl, jr);
+  gBall(c, J.fHa, jr * 0.8);
+  gSeg(c, J.fHip, J.fKn, wL * 1.1);
+  gSeg(c, J.fKn, J.fFt, wL);
+  gBall(c, J.fKn, jr);
+  gBall(c, J.fFt, jr * 0.85);
+  c.restore();
+}
+function gHatch(c, dcx, cy, R, main, bevel, ink, bolt) {
+  const dh = R * 0.82,
+    hw = R * 0.42,
+    fr = R * 0.13,
+    top = cy - dh,
+    bot = cy + dh,
+    L = dcx - hw,
+    Rt = dcx + hw;
+  c.fillStyle = main;
+  c.fillRect(L - fr, top - fr, fr, 2 * dh + 2 * fr);
+  c.fillRect(Rt, top - fr, fr, 2 * dh + 2 * fr);
+  c.fillRect(L - fr, top - fr, 2 * hw + 2 * fr, fr);
+  c.fillRect(L - fr, bot, 2 * hw + 2 * fr, fr * 1.25);
+  c.fillStyle = ink;
+  c.fillRect(L, top, 2 * hw, 2 * dh);
+  c.fillStyle = bevel;
+  c.fillRect(L, top, R * 0.05, 2 * dh);
+  c.fillStyle = bolt;
+  const bs = fr * 0.62;
+  const corners = [
+    [L - fr * 0.78, top - fr * 0.78],
+    [Rt + fr * 0.16, top - fr * 0.78],
+    [L - fr * 0.78, bot + fr * 0.2],
+    [Rt + fr * 0.16, bot + fr * 0.2],
+  ];
+  for (const [bx, by] of corners) c.fillRect(bx, by, bs, bs);
+}
+function drawToggleGlyph(c, into, cx, cy, Rbtn, P) {
+  const g = Rbtn * 0.66; // fit the crafted glyph inside the button ring
+  const main = P.accentBright,
+    bevel = P.accent,
+    ink = '#160f04',
+    bolt = '#ffe7b0';
+  const side = into ? 1 : -1;
+  gHatch(c, cx + side * g * 0.6, cy, g, main, bevel, ink, bolt);
+  gRunner(c, cx + (into ? -g * 0.22 : g * 0.18), cy + g * 0.06, g * 0.74, main);
+}
+
 /**
  * Action button (bottom-right). Dual purpose:
  *  - in combat: a charge meter that fills as the player lands hits; a fire core
@@ -386,55 +498,10 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
       ctx.fill();
     }
   } else {
-    // out of combat: the morph toggle. A doorway with depth + a bold filled arrow:
-    // on foot you ENTER the morph (arrow into the door), in the morph you EXIT.
-    const into = !!(opts && opts.onFoot);
-    const amber = P.accentBright;
-    const dim = '#1b1305';
-    const dh = R * 0.64; // doorway half-height
-    const wall = Math.max(2.6, R * 0.16); // doorway wall thickness
-    const post = R * 0.66; // center -> back wall
-    const reach = R * 0.5; // how far the top/bottom walls come inward
-    const sh = R * 0.13; // arrow shaft half-thickness
-    const hh = R * 0.26; // arrow head half-height
-    const hl = R * 0.28; // arrow head length
+    // out of combat: the morph toggle, a crafted exit/enter sign (a figure passing
+    // through a hatch). On foot you ENTER the morph; in the morph you EXIT.
     ctx.globalAlpha = baseA;
-    const side = into ? 1 : -1; // door on the right (enter) / left (exit)
-    const bx = cx + side * post; // back-wall x
-    // back wall
-    ctx.fillStyle = amber;
-    ctx.fillRect(Math.min(bx, bx - side * wall), cy - dh, wall, 2 * dh);
-    // top + bottom walls reaching toward the opening
-    const ix = bx - side * wall;
-    ctx.fillRect(Math.min(ix, ix - side * reach), cy - dh, reach, wall);
-    ctx.fillRect(Math.min(ix, ix - side * reach), cy + dh - wall, reach, wall);
-    // depth: a dim inner face just inside the back wall
-    ctx.fillStyle = dim;
-    ctx.fillRect(
-      Math.min(ix, ix - side * wall * 0.6),
-      cy - dh + wall,
-      wall * 0.6,
-      2 * dh - 2 * wall,
-    );
-    // bold filled arrow, pointing right
-    ctx.fillStyle = amber;
-    let tipX, tailX;
-    if (into) {
-      // ENTER: from outside-left into the doorway
-      tipX = cx + R * 0.34;
-      tailX = cx - R * 0.6;
-    } else {
-      // EXIT: from the doorway out to the right
-      tipX = cx + R * 0.62;
-      tailX = cx - R * 0.22;
-    }
-    ctx.fillRect(tailX, cy - sh, tipX - tailX, 2 * sh);
-    ctx.beginPath();
-    ctx.moveTo(tipX, cy - hh);
-    ctx.lineTo(tipX + hl, cy);
-    ctx.lineTo(tipX, cy + hh);
-    ctx.closePath();
-    ctx.fill();
+    drawToggleGlyph(ctx, !!(opts && opts.onFoot), cx, cy, R, P);
   }
   ctx.globalAlpha = 1;
 }
