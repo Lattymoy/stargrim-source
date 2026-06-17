@@ -53,6 +53,7 @@ const TUNE = {
 
   // LAUNCH + TEAR
   tear: 0, // master toggle for rift-tear / cracks / shockwave (0/1); simplified off
+  rip: 1, // detailed FTL rip the ship punches through (0/1)
   tearOpen: 300,
   crackLead: 220, // ms cracks spread BEFORE the rift opens
   tearLen: 0.46,
@@ -61,7 +62,7 @@ const TUNE = {
   tearGlow: 1.2,
   tearCore: 1.1,
   shockwave: 1.0, // ring burst on full-open (0..1.5)
-  shipLaunch: 420,
+  shipLaunch: 900,
   shipRecede: 0.5,
   shipStreak: 1.0, // motion trail length (0..2)
 
@@ -127,7 +128,9 @@ let _actx = null;
 let _master = null;
 let _charge = null; // sustained drive-whine handle
 let _transit = null; // sustained roar handle
-let _warpBuf = null; // decoded AI warp.mp3
+let _warpBuf = null; // decoded AI warp.mp3 (the jump)
+let _chargeBuf = null; // decoded AI warp-charge.mp3 (the buildup)
+let _chargeSrc = null; // playing buildup handle
 let _warpLoading = false;
 
 function audioCtx() {
@@ -146,19 +149,45 @@ function audioResume() {
   if (c && c.state === 'suspended' && c.resume) c.resume();
 }
 async function loadWarpAudio() {
-  if (_warpBuf || _warpLoading) return;
+  if ((_warpBuf && _chargeBuf) || _warpLoading) return;
   _warpLoading = true;
   try {
     const c = audioCtx();
     if (!c) return;
-    const res = await fetch('../audio/signature/warp.mp3');
-    const arr = await res.arrayBuffer();
-    _warpBuf = await c.decodeAudioData(arr);
+    const grab = async (f) => c.decodeAudioData(await (await fetch(f)).arrayBuffer());
+    if (!_warpBuf) _warpBuf = await grab('../audio/signature/warp.mp3');
+    if (!_chargeBuf) _chargeBuf = await grab('../audio/signature/warp-charge.mp3');
   } catch (e) {
     void e;
   } finally {
     _warpLoading = false;
   }
+}
+function playWarpCharge() {
+  const c = audioCtx();
+  if (!c || !_chargeBuf) return;
+  stopWarpCharge(0.05);
+  const src = c.createBufferSource();
+  src.buffer = _chargeBuf;
+  const g = c.createGain();
+  g.gain.value = 1;
+  src.connect(g);
+  g.connect(_master);
+  src.start();
+  _chargeSrc = { src, g };
+}
+function stopWarpCharge(when) {
+  if (!_chargeSrc || !_actx) return;
+  const t = _actx.currentTime;
+  try {
+    _chargeSrc.g.gain.cancelScheduledValues(t);
+    _chargeSrc.g.gain.setValueAtTime(_chargeSrc.g.gain.value, t);
+    _chargeSrc.g.gain.linearRampToValueAtTime(0.0001, t + (when || 0.2));
+    _chargeSrc.src.stop(t + (when || 0.2) + 0.05);
+  } catch (e) {
+    void e;
+  }
+  _chargeSrc = null;
 }
 function playWarpAi() {
   const c = audioCtx();
@@ -555,6 +584,66 @@ function buildStars(W, H) {
     });
   }
 }
+// ── detailed FTL rip: a hot energy tear the ship punches through ──
+function drawWarpRip(c, cx, cy, k, energy) {
+  if (k <= 0) return;
+  const len = 70 + 80 * k; // vertical half-length of the tear
+  const w = 3 + 11 * k; // core bulge width
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  // outer glow halo (cool energy)
+  const glow = c.createRadialGradient(cx, cy, 0, cx, cy, len * 0.95);
+  glow.addColorStop(0, `rgba(190,215,255,${(0.34 * k).toFixed(3)})`);
+  glow.addColorStop(0.5, `rgba(120,165,255,${(0.13 * k).toFixed(3)})`);
+  glow.addColorStop(1, 'rgba(90,130,255,0)');
+  c.fillStyle = glow;
+  c.beginPath();
+  c.ellipse(cx, cy, w * 2.4, len * 0.95, 0, 0, Math.PI * 2);
+  c.fill();
+  // hot white core slit, tapered top and bottom
+  const core = c.createLinearGradient(cx, cy - len, cx, cy + len);
+  core.addColorStop(0, 'rgba(255,255,255,0)');
+  core.addColorStop(0.5, `rgba(246,251,255,${(0.95 * k).toFixed(3)})`);
+  core.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = core;
+  c.beginPath();
+  c.moveTo(cx, cy - len);
+  c.quadraticCurveTo(cx + w, cy, cx, cy + len);
+  c.quadraticCurveTo(cx - w, cy, cx, cy - len);
+  c.fill();
+  // crackling energy arcs branching off the seam (animated)
+  c.lineCap = 'round';
+  const arcs = 10;
+  for (let i = 0; i < arcs; i++) {
+    const tt = (i / (arcs - 1) - 0.5) * 2;
+    let x = cx + (pseudo(i * 1.7) - 0.5) * w;
+    let y = cy + tt * len * 0.82;
+    const dir = i % 2 ? 1 : -1;
+    c.strokeStyle = `rgba(205,228,255,${(0.55 * k * (0.6 + 0.4 * pseudo(i + STATE.t * 3))).toFixed(3)})`;
+    c.lineWidth = 0.8 + k * 0.8;
+    c.beginPath();
+    c.moveTo(x, y);
+    const segs = 3 + (i % 3);
+    for (let j = 0; j < segs; j++) {
+      x += dir * (5 + pseudo(i * 3.1 + j + STATE.t * 5) * (10 + 16 * k));
+      y += (pseudo(i * 7.7 + j + STATE.t * 2) - 0.5) * 16;
+      c.lineTo(x, y);
+    }
+    c.stroke();
+  }
+  // bright center flare, blowing open near the punch-through
+  const fr = 16 + 46 * k * k;
+  const fl = c.createRadialGradient(cx, cy, 0, cx, cy, fr);
+  fl.addColorStop(0, `rgba(255,255,255,${(0.55 * k * k).toFixed(3)})`);
+  fl.addColorStop(0.4, `rgba(200,225,255,${(0.3 * k * k).toFixed(3)})`);
+  fl.addColorStop(1, 'rgba(170,205,255,0)');
+  c.fillStyle = fl;
+  c.beginPath();
+  c.arc(cx, cy, fr, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+
 // ── real background stars streaked into warp lines (directional, body-masked) ──
 function bodyMasked(x, y, bodies, pad) {
   for (let k = 0; k < bodies.length; k++) {
@@ -580,7 +669,7 @@ function drawStarStreaks(c, W, H, energy, bgStars, bodies) {
   if (energy <= 0.02 || !bgStars || !bgStars.length) return;
   const vpx = W * 0.5;
   const vpy = -H * 0.35; // well ahead / above the frame
-  const maxLen = 260 * energy * energy;
+  const maxLen = 170 * energy * energy;
   c.save();
   c.globalCompositeOperation = 'lighter';
   c.lineCap = 'round';
@@ -597,9 +686,9 @@ function drawStarStreaks(c, W, H, energy, bgStars, bodies) {
     const ey = st.y + dy * reach;
     if (bodyMasked((st.x + ex) / 2, (st.y + ey) / 2, bodies, 4)) continue;
     if (bodyMasked(ex, ey, bodies, 4)) continue;
-    const a = Math.min(1, st.b * (0.5 + energy)) * 0.9;
+    const a = Math.min(0.7, st.b * (0.35 + 0.5 * energy)) * 0.55;
     c.strokeStyle = `rgba(255,${Math.round(236 - 30 * energy)},${Math.round(206 - 70 * energy)},${a.toFixed(3)})`;
-    c.lineWidth = 0.6 + energy * 1.1;
+    c.lineWidth = 0.5 + energy * 0.7;
     c.beginPath();
     c.moveTo(st.x, st.y);
     c.lineTo(ex, ey);
@@ -760,7 +849,7 @@ function drawShip(c, W, H, cx, cy, scale, headingRad, burnT, streakK) {
     const lead = 26;
     for (let i = 1; i <= lead; i++) {
       const f = i / lead;
-      c.globalAlpha = 0.11 * streakK * (1 - f * 0.8);
+      c.globalAlpha = 0.07 * streakK * (1 - f * 0.8);
       c.drawImage(vbuf, 0, -reach * f);
     }
     for (let i = 1; i <= 6; i++) {
@@ -1082,6 +1171,7 @@ function renderFrame() {
         drawShockwave(worldCtx, shipCx, shipCy - 4, tearK);
       }
     }
+    if (TUNE.rip && launchK > 0) drawWarpRip(worldCtx, shipCx, shipCy - 20, launchK, energy);
     drawShip(worldCtx, W, H, shipCx, shipCy, shipScale, heading, burnT, launchK);
   } else if (!STATE.withShip && STATE.phase === 'launch') {
     crackLead = clamp01(STATE.clock / TUNE.crackLead);
@@ -1220,12 +1310,14 @@ function phaseDur(p) {
 function onEnterPhase(p) {
   if (p === 'charge') {
     const total = (TUNE.chargeDur + TUNE.labelHold + TUNE.tick * 3) / 1000;
-    startCharge(total);
     loadWarpAudio();
+    if (TUNE.aiAudio) playWarpCharge();
+    else startCharge(total);
   } else if (p === 'launch') {
     tickBeep(990, true); // the "go"
     if (TUNE.aiAudio) playWarpAi();
     else tearHit();
+    stopWarpCharge(0.18);
     stopVoice(_charge, 0.15);
     _charge = null;
   } else if (p === 'distort') {
@@ -1318,6 +1410,7 @@ function boot() {
   bakeBackdrops(RW, RH);
   bakeGlass(RW, RH);
   buildStars(RW, RH);
+  loadWarpAudio();
   wireControls();
 
   let last = performance.now();
@@ -1377,7 +1470,7 @@ function wireControls() {
   const groups = {
     CHARGE: ['chargeDur', 'burnPeak', 'energyGlow', 'filaments', 'preShake'],
     COUNTDOWN: ['labelHold', 'tick', 'pulseDepth', 'pulseRate', 'digitScale', 'textGlow', 'telemetry'],
-    TEAR: ['tear', 'tearOpen', 'crackLead', 'tearLen', 'tearWidth', 'tearJag', 'tearGlow', 'tearCore', 'shockwave'],
+    TEAR: ['tear', 'rip', 'tearOpen', 'crackLead', 'tearLen', 'tearWidth', 'tearJag', 'tearGlow', 'tearCore', 'shockwave'],
     SHIP: ['shipLaunch', 'shipRecede', 'shipStreak'],
     STREAKS: ['streakCount', 'streakLen', 'streakGlow'],
     TRANSIT: ['distortDur', 'distortAmp', 'distortRows', 'distortFreq', 'radialWarp', 'chromaSplit', 'whiteFlash', 'chromeRipple', 'tunnel'],
@@ -1388,7 +1481,7 @@ function wireControls() {
   const ranges = {
     chargeDur: [200, 3000, 50], burnPeak: [0, 1.4, 0.02], energyGlow: [0, 1.5, 0.05], filaments: [0, 1, 1], preShake: [0, 2, 0.05],
     labelHold: [0, 1600, 50], tick: [200, 1200, 50], pulseDepth: [0, 0.5, 0.01], pulseRate: [2, 20, 0.5], digitScale: [3, 16, 1], textGlow: [0, 2, 0.05], telemetry: [0, 1, 1],
-    tear: [0, 1, 1], tearOpen: [80, 800, 20], crackLead: [0, 600, 20], tearLen: [0.1, 0.9, 0.02], tearWidth: [6, 60, 1], tearJag: [0, 1, 0.02], tearGlow: [0, 2, 0.05], tearCore: [0, 1.5, 0.05], shockwave: [0, 1.5, 0.05],
+    tear: [0, 1, 1], rip: [0, 1, 1], tearOpen: [80, 800, 20], crackLead: [0, 600, 20], tearLen: [0.1, 0.9, 0.02], tearWidth: [6, 60, 1], tearJag: [0, 1, 0.02], tearGlow: [0, 2, 0.05], tearCore: [0, 1.5, 0.05], shockwave: [0, 1.5, 0.05],
     shipLaunch: [120, 900, 20], shipRecede: [0, 1, 0.02], shipStreak: [0, 2, 0.05],
     streakCount: [0, 320, 10], streakLen: [0, 2, 0.05], streakGlow: [0, 2, 0.05],
     distortDur: [150, 1200, 20], distortAmp: [0, 60, 1], distortRows: [8, 120, 4], distortFreq: [1, 16, 0.5], radialWarp: [0, 2, 0.05], chromaSplit: [0, 20, 0.5], whiteFlash: [0, 1, 0.02], chromeRipple: [0, 1, 1], tunnel: [0, 1, 1],
