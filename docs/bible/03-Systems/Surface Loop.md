@@ -122,6 +122,17 @@ band test as planets, a contained first world to learn on.
 
 ---
 
+## Terrain traversal: water + lava (LOCKED 2026-06-17)
+
+Deep ocean is **impassable**. Only **shallow water** (the rover wades / floats near shore)
+and **lava** (the rover sinks in, `lavaSink`) are traversable. The barrier is in
+`surfaceWorld.js`: `inDeepWater(x, y)` is true where a water biome's seabed sits below the
+floating-hull rest line (`roverGroundH < WATER_LVL - MAX_WADE`, `MAX_WADE = DRAFT`), and both
+the rover move and the on-foot figure move apply it per-axis (slide along the shoreline, zero
+the velocity into the wall). Lava biomes carry `tempAmt = 0`, so they are never gated. The
+shallow band depth is tunable via `MAX_WADE`. Verified: the rover wades to the deep boundary
+and stops, never floating out onto open ocean.
+
 ## Open questions
 
 - **Mining:** a node you stand at and hold to extract? A tool/weapon-slot action?
