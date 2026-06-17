@@ -98,7 +98,6 @@ const TUNE = {
 };
 
 const STATE = {
-  withShip: true,
   loop: false,
   muted: false,
   phase: 'idle',
@@ -1125,8 +1124,6 @@ function warpEnergy() {
 function renderFrame() {
   const W = warpW;
   const H = RH;
-  const src = STATE.withShip ? 'system' : 'galaxy';
-  const dst = STATE.withShip ? 'galaxy' : 'system';
   const energy = warpEnergy();
 
   let shipCx = W * 0.5;
@@ -1135,7 +1132,7 @@ function renderFrame() {
   // ease the ship from where it actually was on screen (the scene pose, injected at
   // warp start) to the launch anchor over the charge, so it glides in rather than
   // snapping to centre. Settled (=1) by countdown, so the launch/rip stay centred.
-  if (STATE.withShip && _shipStart) {
+  if (_shipStart) {
     let settleK = 1;
     if (STATE.phase === 'idle') settleK = 0;
     else if (STATE.phase === 'charge') settleK = ease(clamp01(STATE.clock / TUNE.chargeDur));
@@ -1150,8 +1147,7 @@ function renderFrame() {
 
   // ── 1. world buffer ──
   if (_fromBackdrop) worldCtx.drawImage(_fromBackdrop, 0, 0, W, H);
-  else if (src === 'system') drawStarSystem(worldCtx, W, H);
-  else drawGalaxy(worldCtx);
+  else drawStarSystem(worldCtx, W, H);
 
   // warp lines from the real background stars, masked off the bodies
   drawStarStreaks(
@@ -1159,8 +1155,8 @@ function renderFrame() {
     W,
     H,
     energy,
-    _injStars || (src === 'system' ? bgStarsSys : bgStarsGal),
-    _injBodies || (src === 'system' ? systemBodies(W, H) : galaxyBodies(W, H)),
+    _injStars || bgStarsSys,
+    _injBodies || systemBodies(W, H),
   );
 
   // ship + charge effects + tear, per phase
@@ -1182,7 +1178,7 @@ function renderFrame() {
     shipScale = 0.17 * (1 - TUNE.shipRecede * ease(launchK));
   }
 
-  if (STATE.withShip && ['idle', 'charge', 'countdown', 'launch'].includes(STATE.phase)) {
+  if (['idle', 'charge', 'countdown', 'launch'].includes(STATE.phase)) {
     const heading = warpAngle - Math.PI / 2;
     if (burnT > 0 && TUNE.energyGlow > 0 && STATE.phase !== 'launch') {
       const a = 0.22 * TUNE.energyGlow * burnT * (0.8 + 0.2 * Math.sin(STATE.t * 12));
@@ -1208,32 +1204,13 @@ function renderFrame() {
     }
     if (TUNE.rip && launchK > 0) drawWarpRip(worldCtx, shipCx, shipCy - 20, launchK);
     drawShip(worldCtx, W, H, shipCx, shipCy, shipScale, heading, burnT, launchK);
-  } else if (!STATE.withShip && STATE.phase === 'launch') {
-    crackLead = clamp01(STATE.clock / TUNE.crackLead);
-    tearK = clamp01((STATE.clock - TUNE.crackLead) / TUNE.tearOpen);
-    if (TUNE.tear) {
-      if (crackLead > 0 && tearK <= 0)
-        drawCracks(worldCtx, W * 0.5, H * 0.46, 0, crackLead, TUNE.tearLen * RH);
-      if (tearK > 0) {
-        drawTear(worldCtx, W * 0.5, H * 0.46, 0, tearK, 1.25);
-        drawShockwave(worldCtx, W * 0.5, H * 0.46, tearK);
-      }
-    }
   }
 
   // destination buffer for the crossover
   if (STATE.phase === 'distort' || STATE.phase === 'settle') {
     if (_toFrame) destCtx.drawImage(_toFrame, 0, 0, W, H);
-    else if (dst === 'system') drawStarSystem(destCtx, W, H);
     else drawGalaxy(destCtx);
-    drawStarStreaks(
-      destCtx,
-      W,
-      H,
-      energy * 0.7,
-      dst === 'system' ? bgStarsSys : bgStarsGal,
-      dst === 'system' ? systemBodies(W, H) : galaxyBodies(W, H),
-    );
+    drawStarStreaks(destCtx, W, H, energy * 0.7, bgStarsGal, galaxyBodies(W, H));
   }
 
   // ── 2. blit world → screen with distortion / crossover ──
@@ -1275,13 +1252,11 @@ function renderFrame() {
   ctx.restore();
 
   // ── 3. cockpit chrome (can distort through the punch) ──
-  const onGalaxy =
-    (STATE.withShip && (STATE.phase === 'distort' || STATE.phase === 'settle')) ||
-    (!STATE.withShip && STATE.phase === 'idle');
+  const onGalaxy = STATE.phase === 'distort' || STATE.phase === 'settle';
   const loc = onGalaxy
     ? _toLoc || { icon: 'galaxy', name: 'PERSEUS REACH', sub: 'UNCHARTED' }
     : _fromLoc || { icon: 'system', name: 'KEPLER-442', sub: 'ALLIANCE SPACE' };
-  const hudState = { active: null, context: STATE.withShip ? 'orbit_star' : 'galaxy' };
+  const hudState = { active: null, context: 'orbit_star' };
   const chrome = renderChrome(W, H, loc, hudState);
   if (STATE.phase === 'distort' && TUNE.chromeRipple) {
     const k = clamp01(STATE.clock / TUNE.distortDur);
@@ -1532,7 +1507,6 @@ export function startWarp(opts = {}) {
   _fromLoc = opts.fromLoc || null;
   _toLoc = opts.toLoc || null;
   _shipStart = opts.shipStart || null;
-  STATE.withShip = true;
   shipCached = false;
   _running = true;
   audioResume();
