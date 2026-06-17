@@ -208,8 +208,11 @@ jumps only.)
   effect:'warp'}`) currently uses the galaxy-expand fallback (MapScene has no
   `warpContext`). Give MapScene a `warpContext` for the inward cinematic if
   wanted.
-- **loc/HUD:** the module renders stand-in names (KEPLER-442 etc.); inject the
-  real `loc`/`hudState` (or layer the real persistent HUD) so in-game shows the
-  real system/galaxy names.
+- **loc/HUD names — DONE (2026-06-17):** the warp chrome pulls real from/to
+  location labels from the scenes' `hudState()` (origin system early -> dest
+  galaxy at arrival); verified in-game (E82-VERTEX -> PCG-1OIFDIA, no stand-ins;
+  in-game sub is null, so name-only, matching the real HUD). Stand-ins kept only
+  as a fallback. The HUD-overlay option that would also remove the brief
+  chrome-vs-realHUD swap at the warp boundaries is still open if wanted.
 - **Glow-mask tuning:** the star body-r ×1.8 padding may want a tweak once Mac
   eyes a live warp (streaks clipping the sun glow).

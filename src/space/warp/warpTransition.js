@@ -130,6 +130,8 @@ let _injStars = null; // origin star positions [{x,y,b}] for the warp lines
 let _injBodies = null; // origin body positions [{x,y,r}] streaks mask off
 let _mode = 'full'; // 'full' | 'condensed'
 let _onComplete = null;
+let _fromLoc = null; // origin location label {icon,name,sub} for the chrome (early phase)
+let _toLoc = null; // destination location label (arrival phase)
 let _ready = false; // canvas/buffers built
 let _running = false; // a warp is in progress
 let warpW = RW; // dynamic render width (= RH * viewport aspect); height stays RH
@@ -1260,8 +1262,8 @@ function renderFrame() {
     (STATE.withShip && (STATE.phase === 'distort' || STATE.phase === 'settle')) ||
     (!STATE.withShip && STATE.phase === 'idle');
   const loc = onGalaxy
-    ? { icon: 'galaxy', name: 'PERSEUS REACH', sub: 'UNCHARTED' }
-    : { icon: 'system', name: 'KEPLER-442', sub: 'ALLIANCE SPACE' };
+    ? _toLoc || { icon: 'galaxy', name: 'PERSEUS REACH', sub: 'UNCHARTED' }
+    : _fromLoc || { icon: 'system', name: 'KEPLER-442', sub: 'ALLIANCE SPACE' };
   const hudState = { active: null, context: STATE.withShip ? 'orbit_star' : 'galaxy' };
   const chrome = renderChrome(W, H, loc, hudState);
   if (STATE.phase === 'distort' && TUNE.chromeRipple) {
@@ -1501,6 +1503,8 @@ export function startWarp(opts = {}) {
   _injBodies = opts.bodies || null;
   _mode = opts.mode === 'condensed' ? 'condensed' : 'full';
   _onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
+  _fromLoc = opts.fromLoc || null;
+  _toLoc = opts.toLoc || null;
   STATE.withShip = true;
   shipCached = false;
   _running = true;

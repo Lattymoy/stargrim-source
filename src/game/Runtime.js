@@ -106,6 +106,7 @@ export class Runtime {
     this._fade = null;
     this._warp = null;
     let warpCtx = null;
+    let warpFromHud = null;
     if (opts.effect === 'fade' && prev) {
       const snap = document.createElement('canvas');
       snap.width = this.canvas.width;
@@ -117,6 +118,7 @@ export class Runtime {
         // the cinematic warp: capture the origin (ship-less) + its star and body
         // screen positions at the warp's render size, BEFORE the scene tears down.
         warpCtx = prev.warpContext(warpWidthFor(vpW, vpH), WARP_REF_H);
+        warpFromHud = prev.hudState ? prev.hudState() : null;
       } else {
         // fallback: the galaxy-expand gate (scenes without a warp context). The
         // new scene scales up from a bright point as the outgoing frame fades.
@@ -142,6 +144,7 @@ export class Runtime {
       this._warpDest.width = this.W;
       this._warpDest.height = this.H;
       next.render(this._warpDest.getContext('2d'), this.W, this.H, this.game);
+      const warpToHud = next.hudState ? next.hudState() : null;
       startWarp({
         fromBackdrop: warpCtx.backdrop,
         stars: warpCtx.stars,
@@ -150,6 +153,12 @@ export class Runtime {
         mode: opts.warpMode === 'condensed' ? 'condensed' : 'full',
         viewW: vpW,
         viewH: vpH,
+        fromLoc: warpFromHud
+          ? { icon: warpFromHud.level, name: warpFromHud.name, sub: warpFromHud.sub }
+          : null,
+        toLoc: warpToHud
+          ? { icon: warpToHud.level, name: warpToHud.name, sub: warpToHud.sub }
+          : null,
         onComplete: () => {
           this._warpModule = false;
         },
