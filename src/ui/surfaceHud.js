@@ -319,7 +319,7 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
  * @param {object} cfg one profile of SURFACE_HUD_CFG
  * @param {number} cx button center x
  * @param {number} cy button center y
- * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string, onFoot?: boolean, iconBuf?: HTMLCanvasElement }} opts
+ * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string }} opts
  */
 export function renderActionButton(ctx, cfg, cx, cy, opts) {
   const P = PALETTE;
@@ -385,13 +385,6 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
       ctx.arc(cx, cy, R * 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (opts && opts.iconBuf) {
-    // out of combat: the morph toggle, an amber silhouette of what a tap turns you
-    // into (the figure to step out to / the rover to climb back into)
-    const s = R * 2.0;
-    ctx.globalAlpha = baseA;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(opts.iconBuf, cx - s / 2, cy - s / 2, s, s);
   }
   ctx.globalAlpha = 1;
 }
