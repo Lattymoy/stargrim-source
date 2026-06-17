@@ -140,3 +140,14 @@ plus a perf win) → [[Interior Scenes Arc]]. The gauntlet _shape_ (corridor →
 → boss) and the combat-seal design carry over to the cavern interior; only the
 carve-into-terrain delivery is abandoned. The carve code still sits in
 `surface-view.html` (committed `da9bc4c`) pending Mac's call to revert it.
+
+## Bending / re-lighting the surface renderer for the cavern interior
+
+`prototypes/cavern-view.html` (committed `a20c671`). The first stab at the interior
+_look_ tried to reuse the surface's voxel renderer directly — bend it into a cavern
+and swap its lighting. It read **dark** anyway: the surface renderer's structure
+(sun, sky tint, distance haze) fought the re-light the same way the carve did, one
+layer up. Replaced by a **separate compact voxel renderer written from scratch**
+(`prototypes/cavern-scene.html`, Mac-approved) that reuses only the depth-march
+technique and carries its own cavern lighting (no sun/sky/haze). The bent-surface
+file stays in-tree, unused → see the [[Interior Scenes Arc]] as-built notes.

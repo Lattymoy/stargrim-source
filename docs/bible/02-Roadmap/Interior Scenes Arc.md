@@ -162,6 +162,84 @@ destination you weigh against the safer extraction runs.
 
 ---
 
+## As-built — the prototyping pass (2026-06-17)
+
+Everything below is **standalone prototype HTMLs only**. Nothing is wired into the
+runtime: `src/game/startRuntime.js` and the `src/` tree are untouched, the interior
+renderer does not run in-game, and the one piece of seal logic that exists in code
+(`src/space/encounterZones.js`) predates this arc and is **not** connected to it.
+This is proving-ground work — the look and the authoring tool, validated before any
+integration.
+
+**Build-order status:**
+
+1. **Interior scene proof — DONE.** `prototypes/cavern-scene.html`: a dark-walled
+   cavern, walkable (explorer + touch joystick + WASD + follow-cam). Mac approved the
+   look ("this is IT").
+2. **Seamless transition — NOT STARTED.** (The parked warp-transition prototype may
+   feed it.)
+3. **Cavern editor — IN PROGRESS.** `prototypes/cavern-builder.html`: the main
+   artifact of this pass (Mac: "this builder could be our key for future
+   development"). Paint-to-sculpt + live walkable preview + the marker tools.
+4. **Content + combat seal — NOT STARTED.**
+5. **Loop integration — NOT STARTED.**
+
+**Two corrections to the plan above (decided in build, supersede the prose):**
+
+- **Renderer.** The plan said caverns reuse "the same voxel renderer the surface
+  uses." In build, the proof is a **separate compact voxel renderer written from
+  scratch** — it reuses the _technique_ (a per-screen-column depth-march painting a
+  voxel-relief silhouette front-to-back) but not the surface code, because porting the
+  surface renderer dragged in its sun / sky / haze (the dark-pit cause). It carries its
+  own cavern lighting (overhead cool key, ambient + directional, no sun/sky/haze). An
+  earlier attempt to _bend and re-light the surface renderer_ (`cavern-view.html`) read
+  dark and was abandoned → [[abandoned-explorations]].
+- **Editor home.** Built as `prototypes/cavern-builder.html`, **not** in `editors/`.
+  It is a self-contained tool; whether it graduates to `editors/` is an integration
+  question, not settled.
+
+**The builder (`cavern-builder.html`) as it stands:**
+
+- **Sculpt** — a top-down PAINT / ERASE brush paints floor into a 2D heightfield
+  (1000×1200 world at CELL 6, ~167×200 grid); walls ramp up around the painted floor
+  via a blurred heightfield. A live 3/4 **walkable 3D preview** (the same compact
+  renderer as the proof) shows what you sculpt, drivable with WASD / drag.
+- **Transition zones** — ENTRANCE / EXIT modes drop markers (green IN / orange OUT)
+  by clicking the plan. Per Mac's rule they **snap to the nearest of the dungeon's
+  left, right, or bottom edge — never the top / far edge** (the back is enclosed).
+  Shown on the plan and as glowing pads in the 3D preview.
+- **Combat areas** — a COMBAT **paint brush** marks arena floor. It is a brush, not
+  click-a-room flood-fill, _because_ rooms connect through corridors — a flood would
+  bleed into the whole dungeon. Painting the arenas and leaving corridors clear means
+  each combat blob reads as its own **seal zone**, with the corridors as the gates.
+  The mask is a 0/1 grid.
+- **No sky** — the top fills with a **dim rock ceiling** (precomputed gradient +
+  grain, blitted per frame) instead of the void, so the cavern reads enclosed. Where
+  floor or walls already reach the top, the ceiling sits behind them.
+- **Editor-only overlay** — the combat wash is a **render-time overlay of the mask**,
+  gated by a `showZones` flag (a ZONES toggle; on in the builder, off in the live scene
+  → plain floor). The export carries only the mask, never the colour.
+- **Export** — JSON of the sculpt (`cells`), the `combat` mask, and `entrance` /
+  `exit`. **Import / load is not built** — export only.
+
+**Renderer fixes worth keeping (root-caused, not patched):**
+
+- **Bottom distortion** (the recurring one) — the near floor was drawn _edge-on_, so
+  the nearest screen column stretched into a tall bar at the bottom; earlier passes
+  (including a vignette) only darkened it. The real fix: drop the floor reference to the
+  bottom edge (HORIZON = render height) so the near floor **recedes off the bottom**
+  instead of standing up as a bar. Band-aid removed.
+- **Top-wall flicker** — the follow-camera lerp never settled, jittering sub-pixel
+  forever and flipping the high-contrast rock / void edge each frame. Fixed by snapping
+  the camera to target once it is within a hair, so a still scene renders identically.
+
+**Open (carried forward, builder-specific):** import / load (round-trip the export);
+the marker-behaviour questions (combat brush vs click-a-room; one entrance / exit vs
+many; whether a transition carries a target scene); the ceiling is a flat backdrop,
+not real sloped roof geometry.
+
+---
+
 ## Open decisions
 
 - **Content model:** fully-authored one-time set-pieces, OR author a **room
