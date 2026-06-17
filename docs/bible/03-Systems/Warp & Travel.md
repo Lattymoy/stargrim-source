@@ -162,5 +162,7 @@ off, preShake 2, shipStreak 2 for the long lance, flicker 0.1, the tear set).
 **Re-tuning this requires Mac's approval.**
 
 **Still OPEN (integration):** the star + galaxy **backdrops are stand-ins** —
-wire the real `renderStar` / `renderGalaxy` then; and the **Option B** tier
-restructure (every crossing its own discrete warp) lands at integration.
+wire the real `renderStar` / `renderGalaxy` then. (**Option B dropped 2026-06-17,
+Mac's call** — galaxy↔universe keeps the seamless **continuous zoom-out** [the
+home galaxy shrinking to its universe sprite]; the warp transition is for the
+**discrete jumps** only: solar↔galaxy, plus the lateral core-cost jumps.)

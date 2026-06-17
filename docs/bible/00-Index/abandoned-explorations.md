@@ -109,3 +109,14 @@ Pivoted to AI-generated audio (ElevenLabs SFX) — see [[Sound]]. The lab files
 stay in-tree (shelved); procedural-as-the-direction will not be revisited. The
 bus sketch (master → sfx + ambient) and the iOS-safe context pattern carry
 forward into the real engine.
+
+## Option B — every tier crossing as a discrete warp
+
+**What:** Restructure the continuous-zoom GalaxyMap so galaxy<->universe becomes
+a discrete warp (a separate universe view) like solar<->galaxy, so every tier
+boundary plays the locked warp transition.
+
+**Why killed (2026-06-17):** Mac — keep the current seamless zoom-out. The
+galaxy->universe continuous zoom (the home galaxy shrinking to its universe
+sprite) is worth keeping; the warp transition stays for the **discrete jumps**
+only (solar<->galaxy + lateral core-cost jumps). See [[Warp & Travel]].
