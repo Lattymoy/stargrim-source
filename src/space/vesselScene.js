@@ -423,7 +423,7 @@ export class VesselScene extends Scene {
     return [this.W / 2 + dx, this.H / 2 + dy];
   }
 
-  render(ctx, W, H, game) {
+  render(ctx, W, H, game, opts = {}) {
     void game;
     this.W = W;
     this.H = H;
@@ -443,7 +443,7 @@ export class VesselScene extends Scene {
         this._hole = { cx: hsx, cy: hsy, voidR: hd * VOID_FRAC };
       }
     }
-    this._drawStars(ctx, W, H);
+    this._drawStars(ctx, W, H, opts.collectStars);
 
     // orbit rings (faint) — drawn under the bodies for legibility of the layout
     ctx.save();
@@ -521,7 +521,36 @@ export class VesselScene extends Scene {
 
     // ── the vessel: z-buffered render at the projected pose. Its yaw is its
     // world heading (nose-forward along travel); no view-rotation term. ──
-    this._drawVessel(ctx, W, H);
+    if (!opts.skipVessel) this._drawVessel(ctx, W, H);
+  }
+
+  // Snapshot for the warp transition: the system rendered WITHOUT the vessel
+  // (the warp owns its own ship) at W x H, plus the real background-star + body
+  // screen positions so the warp's streaks come from this field and mask off the
+  // bodies. Rendered at the warp's size so positions align with the transition.
+  warpContext(W, H) {
+    if (!this._wcBuf || this._wcBuf.width !== W || this._wcBuf.height !== H) {
+      this._wcBuf = document.createElement('canvas');
+      this._wcBuf.width = W;
+      this._wcBuf.height = H;
+    }
+    const bctx = this._wcBuf.getContext('2d');
+    bctx.imageSmoothingEnabled = false;
+    const sw = this.W;
+    const sh = this.H;
+    const stars = [];
+    this.render(bctx, W, H, this._game, { skipVessel: true, collectStars: stars });
+    const cam = this._cam;
+    const bodies = [];
+    for (const o of this._objs || []) {
+      if (o.type !== 'star' && o.type !== 'planet') continue;
+      const [bx, by] = this._project(o.worldX, o.worldY);
+      const base = Math.max(2, this._bodyWorldRadius(o) * cam.zoom * CAM.BODY_PX);
+      bodies.push({ x: bx, y: by, r: base * (o.type === 'star' ? 1.8 : 1.3) });
+    }
+    this.W = sw;
+    this.H = sh;
+    return { backdrop: this._wcBuf, stars, bodies };
   }
 
   // Two distinct elements while traveling (mode 'transit'), cleared on arrival:
@@ -666,7 +695,7 @@ export class VesselScene extends Scene {
     ctx.stroke();
   }
 
-  _drawStars(ctx, W, H) {
+  _drawStars(ctx, W, H, collect) {
     // a cheap stable field, seeded by the system (parallax-free; the camera
     // pans little). Re-derived each frame — no allocation churn beyond locals.
     let s = (this._seed ^ 0x9e3779b9) >>> 0;
@@ -689,6 +718,7 @@ export class VesselScene extends Scene {
       }
       ctx.fillStyle = `rgb(${b | 0},${b | 0},${(b * 1.1) | 0})`;
       ctx.fillRect(sx | 0, sy | 0, big, 1);
+      if (collect) collect.push({ x: sx, y: sy, b: b / 190 });
     }
   }
 

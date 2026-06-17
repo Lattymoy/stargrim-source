@@ -167,10 +167,15 @@ async function loadWarpAudio() {
   try {
     const c = audioCtx();
     if (!c) return;
-    const grab = async (f) => c.decodeAudioData(await (await fetch(f)).arrayBuffer());
-    if (!_warpBuf) _warpBuf = await grab('../audio/signature/warp.mp3');
-    if (!_chargeBuf) _chargeBuf = await grab('../audio/signature/warp-charge.mp3');
-    if (!_arrivalBuf) _arrivalBuf = await grab('../audio/signature/warp-arrival.mp3');
+    // resolve audio against the app base (Vite injects BASE_URL = the deploy
+    // base, e.g. '/project-pace/'); a page-relative '../audio' path breaks when
+    // the runtime is served from the site root instead of /prototypes/.
+    const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+    const grab = async (f) =>
+      c.decodeAudioData(await (await fetch(`${base}audio/signature/${f}`)).arrayBuffer());
+    if (!_warpBuf) _warpBuf = await grab('warp.mp3');
+    if (!_chargeBuf) _chargeBuf = await grab('warp-charge.mp3');
+    if (!_arrivalBuf) _arrivalBuf = await grab('warp-arrival.mp3');
   } catch (e) {
     void e;
   } finally {

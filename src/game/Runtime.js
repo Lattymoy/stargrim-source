@@ -25,6 +25,14 @@
 import { isScene } from './Scene.js';
 import { setLocation } from './gameState.js';
 import { CockpitHud } from '../ui/cockpitHudController.js';
+import {
+  startWarp,
+  tickWarp,
+  renderWarp,
+  warpDone,
+  warpWidthFor,
+  WARP_REF_H,
+} from '../space/warp/warpTransition.js';
 
 export const RUNTIME_TUNING = {
   VIRTUAL_H: 568, // fixed virtual height (matches flight/combat); width tracks aspect
@@ -59,6 +67,7 @@ export class Runtime {
     // transition state
     this._fade = null; // { from: canvas, t, dur } during a fade
     this._warp = null; // { from: canvas, t, dur } during a stargate warp-in
+    this._warpModule = false; // true while the cinematic warp module owns the frame
 
     // input: forward client coords + dpr to the active scene
     this._boundResize = () => this.resize();
@@ -88,24 +97,30 @@ export class Runtime {
     if (!next) throw new Error(`Runtime.goto: no scene "${key}"`);
     const prev = this.active;
 
-    // snapshot the outgoing frame for a fade/warp BEFORE teardown
-    if ((opts.effect === 'fade' || opts.effect === 'warp') && prev) {
+    // effect setup BEFORE teardown
+    this._fade = null;
+    this._warp = null;
+    let warpCtx = null;
+    if (opts.effect === 'fade' && prev) {
       const snap = document.createElement('canvas');
       snap.width = this.canvas.width;
       snap.height = this.canvas.height;
       snap.getContext('2d').drawImage(this.canvas, 0, 0);
-      if (opts.effect === 'warp') {
-        // galaxy-expand: the new scene scales up from a bright point as the
-        // outgoing white frame fades — the gate opening into the galaxy.
-        this._warp = { from: snap, t: 0, dur: RUNTIME_TUNING.WARP_MS };
-        this._fade = null;
+      this._fade = { from: snap, t: 0, dur: RUNTIME_TUNING.FADE_MS };
+    } else if (opts.effect === 'warp' && prev) {
+      if (prev.warpContext) {
+        // the cinematic warp: capture the origin (ship-less) + its star and body
+        // screen positions at the warp's render size, BEFORE the scene tears down.
+        warpCtx = prev.warpContext(warpWidthFor(this.W, this.H), WARP_REF_H);
       } else {
-        this._fade = { from: snap, t: 0, dur: RUNTIME_TUNING.FADE_MS };
-        this._warp = null;
+        // fallback: the galaxy-expand gate (scenes without a warp context). The
+        // new scene scales up from a bright point as the outgoing frame fades.
+        const snap = document.createElement('canvas');
+        snap.width = this.canvas.width;
+        snap.height = this.canvas.height;
+        snap.getContext('2d').drawImage(this.canvas, 0, 0);
+        this._warp = { from: snap, t: 0, dur: RUNTIME_TUNING.WARP_MS };
       }
-    } else {
-      this._fade = null;
-      this._warp = null;
     }
 
     if (prev) prev.exit(this.game);
@@ -114,6 +129,28 @@ export class Runtime {
     this.active = next;
     this.resize(); // size the buffer for this scene (full-res opt-out honoured)
     next.enter(this.game, this.ctx, this.W, this.H);
+
+    if (warpCtx) {
+      // capture the destination frame (live size; the module scales it uniformly,
+      // same aspect) and launch the cinematic warp through to it.
+      if (!this._warpDest) this._warpDest = document.createElement('canvas');
+      this._warpDest.width = this.W;
+      this._warpDest.height = this.H;
+      next.render(this._warpDest.getContext('2d'), this.W, this.H, this.game);
+      startWarp({
+        fromBackdrop: warpCtx.backdrop,
+        stars: warpCtx.stars,
+        bodies: warpCtx.bodies,
+        toFrame: this._warpDest,
+        mode: opts.warpMode === 'condensed' ? 'condensed' : 'full',
+        viewW: this.W,
+        viewH: this.H,
+        onComplete: () => {
+          this._warpModule = false;
+        },
+      });
+      this._warpModule = true;
+    }
   }
 
   // ── display ──
@@ -173,7 +210,12 @@ export class Runtime {
       // morph surface scene is mid-arc and not yet mounted): warn + ignore rather
       // than crash the loop. A direct goto() with a bad key still throws (dev guard).
       if (this.scenes.has(req.to)) {
-        this.goto(req.to, { location: req.location, effect: req.effect, data: req.data });
+        this.goto(req.to, {
+          location: req.location,
+          effect: req.effect,
+          warpMode: req.warpMode,
+          data: req.data,
+        });
       } else {
         console.warn(`Runtime: ignoring transition to unregistered scene "${req.to}"`);
       }
@@ -181,6 +223,14 @@ export class Runtime {
     }
 
     const active = this.active;
+
+    // Cinematic warp transition (module-driven): owns the frame while running.
+    if (this._warpModule) {
+      tickWarp(dt);
+      renderWarp(this.ctx, this.W, this.H);
+      if (warpDone()) this._warpModule = false;
+      return;
+    }
 
     // Warp-in (galaxy-expand): render the new scene to an offscreen buffer, then
     // blit it scaled up from a small bright point at centre while the outgoing

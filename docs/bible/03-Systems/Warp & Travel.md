@@ -170,31 +170,46 @@ standalone. The prototype stays the locked tuner. (**Option B dropped** — gala
 ↔universe keeps the seamless continuous zoom-out; the warp plays at the discrete
 jumps only.)
 
-**Wiring plan (the remaining integration, resumable):**
-- **Aspect (resolved — parity, no letterbox; verified 2026-06-17):** the warp
-  renders at a **dynamic width** (`warpW = RH × viewport aspect`, height fixed at
-  `RH=640`). 9:16 portrait is exactly 360×640 (the lock, untouched); wider aspects
-  widen the field (sun centred, streaks + cockpit HUD fill the extra width). The
-  blit fills the viewport uniformly — no bars, no distortion, mobile or desktop.
-  Module exports `warpWidthFor(viewW, viewH)` + `WARP_REF_H` so `warpContext` +
-  the dest render at the SAME `warpW × RH`.
-- **`VesselScene.warpContext()`** (new): render the system **ship-less** at
-  360×640 (add a `skipVessel` flag to `render()` skipping the `renderVesselInto`
-  at ~735) + collect the starfield positions (add a `collect` array to
-  `_drawStars`, the seeded 160-star loop at ~675, pushing `{x,y,b}`) + project the
-  star + planets to `{x,y,r}` (via `_project` + `_bodyWorldRadius`·zoom·BODY_PX).
-  Returns `{backdrop, stars, bodies}`.
-- **MapScene** (dest): render the galaxy at 360×640 for the `toFrame` (its
-  `render(ctx, 360, 640, game)`, captured once at warp start).
-- **Runtime** (`src/game/Runtime.js`): replace the 620ms galaxy-expand `_warp`
-  block (~188-218) — in `goto(effect:'warp')` grab `prev.warpContext()` + capture
-  the dest at 360×640, then `startWarp(...)`; in `_tick`, drive `tickWarp(dt)` +
-  letterboxed `renderWarp`, end on `warpDone`/`onComplete`. Import the module.
-- **Routing:** solar↔galaxy = `full`; system→system + galaxy→galaxy = `condensed`
-  (pass `mode` in the transition request; `VesselScene` already requests
-  `{to:'map', effect:'warp'}` at ~845/1034/1050).
-- **loc/HUD (follow-up):** the module renders its own cockpit chrome with
-  stand-in names (KEPLER-442 etc.); inject the real `loc`/`hudState` (or layer the
-  real persistent HUD) so in-game shows real system/galaxy names.
-- **Verify:** in-game parity — drive a real solar↔galaxy warp headlessly,
-  screenshot vs the locked frames.
+**Integration status (2026-06-17):**
+
+**DONE + verified in-game** (the vessel→map vertical cinematic):
+- **Aspect — parity, no letterbox:** the warp renders at a **dynamic width**
+  (`warpW = RH × viewport aspect`, height fixed at `RH=640`). 9:16 portrait is
+  exactly 360×640 (the lock); wider aspects widen the field (sun centred, streaks
+  + cockpit HUD fill the width); the blit fills the viewport uniformly — no bars,
+  no distortion, mobile or desktop. Exports `warpWidthFor(viewW, viewH)` +
+  `WARP_REF_H` so the scene context + dest render at the matching size.
+- **`VesselScene.warpContext(W, H)`:** renders the system **ship-less** at W×H
+  (`render()` takes `opts = {skipVessel, collectStars}`; `_drawVessel` is skipped;
+  `_drawStars` pushes `{x,y,b}`) and projects the star + planets to `{x,y,r}`
+  (star r ×1.8, planet ×1.3 for the glow margin). Returns
+  `{backdrop, stars, bodies}`. The warp owns its lancing ship; the scene supplies
+  a ship-less backdrop.
+- **Runtime** (`src/game/Runtime.js`): `goto(effect:'warp')` captures
+  `prev.warpContext(warpWidthFor(W,H), WARP_REF_H)` BEFORE teardown, then after
+  `next.enter` captures the dest at live size (the module scales it uniformly —
+  same aspect) and calls `startWarp(...)`; `_tick` drives the module
+  (`tickWarp`/`renderWarp`, ends on `warpDone`). The old 620ms galaxy-expand is
+  KEPT as the fallback for scenes WITHOUT `warpContext`. `_warpModule` flag.
+- **Audio:** the module resolves audio against the Vite base
+  (`import.meta.env.BASE_URL` → `…/audio/signature/…`), so the 3-sound arc loads
+  in-game; a page-relative `../audio` path 404'd from the site root (fixed).
+- **Verified:** drove a real `flight → goto('map', effect:'warp')` headlessly
+  (390×844 portrait): the locked composition renders over the REAL system (sun +
+  planets, ship-less), audio loads (no 404), the sequence completes to the map,
+  no runtime errors.
+
+**REMAINING:**
+- **Lateral jumps (condensed):** system→system + galaxy→galaxy pass
+  `warpMode:'condensed'` in the transition request (the Runtime + module already
+  honour it; `pendingTransition` forwards `req.warpMode`). Wire the triggers in
+  `GalaxyMap`/`mapScene`. Solar↔galaxy stays `full` (the default).
+- **map→flight (inward) cinematic:** `mapScene.js:45` (`{to:'flight',
+  effect:'warp'}`) currently uses the galaxy-expand fallback (MapScene has no
+  `warpContext`). Give MapScene a `warpContext` for the inward cinematic if
+  wanted.
+- **loc/HUD:** the module renders stand-in names (KEPLER-442 etc.); inject the
+  real `loc`/`hudState` (or layer the real persistent HUD) so in-game shows the
+  real system/galaxy names.
+- **Glow-mask tuning:** the star body-r ×1.8 padding may want a tweak once Mac
+  eyes a live warp (streaks clipping the sun glow).
