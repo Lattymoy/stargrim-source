@@ -68,14 +68,11 @@ export const SURFACE_HUD_CFG = {
 const HAZARD_LABELS = ['SAFE', 'LOW', 'MODERATE', 'HIGH', 'EXTREME'];
 const HAZARD_PIPS = 4;
 const BIOME_HAZARD = {
-  temperate: 0,
-  barren: 1,
-  rocky: 1,
-  ice: 2,
-  scorched: 3,
-  lava: 3,
-  gas: 4,
-  gas_giant: 4,
+  VERDANT: 0, // temperate
+  BARREN: 1,
+  LUNAR: 1, // moon
+  ICE: 2,
+  SCORCHED: 3,
 };
 
 /**

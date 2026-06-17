@@ -1,28 +1,25 @@
 // ─────────────────────────────────────────────────────────────
-// SurfaceScene — the ground you land on (Surface Integration Arc, phase 2a).
+// SurfaceScene: the ground you land on (Surface Integration Arc).
 //
-// This is the flight->surface half of the loop made real in memory: FlightScene's
-// LAND fires requestTransition({to:'surface'}) carrying game.location (systemSeed +
-// bodyId); the runtime swaps to this scene, which REBUILDS the body from that spine
-// address — exactly the seed-derived discipline in gameState.js (nothing about the
-// surface is persisted; it is regenerated from location every landing).
+// FlightScene's LAND fires requestTransition({to:'surface'}) carrying
+// game.location (systemSeed + bodyId); the runtime swaps to this scene, which
+// REBUILDS the body from that spine address (nothing about the surface is
+// persisted, it is regenerated from location every landing). Resolution mirrors
+// FlightScene.loadSystem: getSystem(systemSeed) -> computeOrbits -> find the body
+// by id -> its biome (moon type, else planetType) via CELESTIAL_TO_BIOME ->
+// bodyVariant(systemSeed, bodyId, biome) into BIOME_VARIANTS. That variant's
+// palette is what the terrain paints with.
 //
-// Resolution mirrors FlightScene.loadSystem: getSystem(systemSeed) -> computeOrbits
-// -> find the body by id -> its biome (moon type, else planetType) via
-// CELESTIAL_TO_BIOME -> bodyVariant(systemSeed, bodyId, biome) into BIOME_VARIANTS.
-// That variant's palette is what the terrain will paint with.
+// AS-BUILT: the faithful top-down terrain render (ported from
+// prototypes/surface-view.html) fills the screen (renderSurface), the landed
+// morph drives over it via the floating joystick + flick-to-morph input, and the
+// amber surface HUD renders on top (top bar, joystick visual, action button,
+// settings menu; see [[Surface HUD]]). The runtime owns the canvas, loop, and
+// input; this scene owns the render + the pointer routing. Leaving the surface
+// (extraction) will be a worldspace interaction; the scene has no DOM controls.
 //
-// SCOPE (2a — integration spine): close the round-trip and prove the resolution on
-// screen (the landed body's biome + variant). The faithful top-down terrain render
-// ported from prototypes/surface-view.html (noise -> elevation fields -> renderTerrain
-// + the landed morph) lands in the NEXT commit on top of this — the surface view is a
-// top-down terrain fill (no sky), so that render IS the port and gets its own pass.
-// TAKE OFF returns to flight.
-//
-// Built on the FlightScene pattern: a Scene subclass with DOM controls created on
-// enter / removed on exit; the runtime owns the canvas, loop, and input.
 // See src/game/Scene.js, src/game/Runtime.js, src/space/flightScene.js,
-// src/space/biomePalettes.js, [[Surface Integration Arc]].
+// src/space/surfaceWorld.js, src/ui/surfaceHud.js, [[Surface Integration Arc]].
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
@@ -50,7 +47,6 @@ export class SurfaceScene extends Scene {
   constructor() {
     super('surface');
     this._resolved = null; // { systemSeed, bodyId, body, biome, variantIdx, variant }
-    this._controls = null;
     this._t = 0; // scene clock (seconds) — terrain/morph animation hangs off this next
     // floating joystick: drag anywhere on the canvas to drive (ported from the prototype)
     this._joy = { x: 0, y: 0 };
@@ -114,14 +110,12 @@ export class SurfaceScene extends Scene {
     this._hudClaimed.clear();
     this._resolved = this._resolveBody(game);
     if (this._resolved.biome) createSurface(this._resolved.biome, this._resolved.variant);
-    this._buildControls();
     void ctx;
     void W;
     void H;
   }
 
   exit() {
-    this._teardownControls();
     this._touchId = null;
     this._swipes.clear();
     this._joy.x = 0;
@@ -310,43 +304,5 @@ export class SurfaceScene extends Scene {
   // settings rows — INVENTORY (not built yet), SETTINGS + EXIT GAME (deferred stubs).
   _onMenuItem(id) {
     void id;
-  }
-
-  // TAKE OFF → back to flight (the surface->flight half; flight re-derives the system).
-  _requestTakeoff() {
-    this.requestTransition({ to: 'flight', effect: 'fade' });
-  }
-
-  // ── DOM controls: built on enter, removed on exit (keeps the canvas + other scenes
-  // clean), mirroring FlightScene._buildControls. 2b adds the on-canvas drive controls.
-  _buildControls() {
-    if (typeof document === 'undefined' || this._controls) return;
-    if (!document.getElementById('surface-scene-style')) {
-      const st = document.createElement('style');
-      st.id = 'surface-scene-style';
-      st.textContent = `
-        #surface-controls{position:absolute;top:34px;right:6px;z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
-        #surface-controls button{font:600 13px monospace;padding:8px 10px;min-height:40px;min-width:88px;background:#160f06ee;color:#ffd27a;border:1px solid #6a4a22;border-radius:5px;text-align:center;letter-spacing:1px;}`;
-      document.head.appendChild(st);
-    }
-    const wrap = document.createElement('div');
-    wrap.id = 'surface-controls';
-    // TAKE OFF stays a button for now (extraction proper lives in worldspace later).
-    const b = document.createElement('button');
-    b.textContent = 'TAKE OFF';
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this._requestTakeoff();
-    });
-    wrap.appendChild(b);
-    document.body.appendChild(wrap);
-    this._controls = wrap;
-  }
-
-  _teardownControls() {
-    if (this._controls && this._controls.parentNode) {
-      this._controls.parentNode.removeChild(this._controls);
-    }
-    this._controls = null;
   }
 }

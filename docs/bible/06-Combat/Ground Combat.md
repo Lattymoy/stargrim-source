@@ -74,8 +74,10 @@ equipped weapon, but the player does not choose it in the UI; it stays the
 loadout default (greatsword) until a loadout system sets it. The equipped weapon
 shows as the [[Surface HUD]] action button's center icon, and the SMASH coup de
 grace is fired by that action button in combat (a tap when the meter is full),
-not a separate SMASH button. Extraction will live in worldspace, not the HUD.
-See [[Surface HUD]].
+not a separate SMASH button; the old on-canvas SMASH meter bar was removed too,
+so the button's charge ring is the only smash readout. Extraction will live in
+worldspace, not the HUD (and the TAKE OFF button is gone, so the surface has no
+DOM controls). See [[Surface HUD]].
 
 ### The feel layer (surface-view)
 

@@ -2837,22 +2837,8 @@ function renderMorph() {
       gctx.fillStyle = '#ff8a7a';
       gctx.fillText(left + ' LEFT', W - pad, pad + 11);
       gctx.textAlign = 'left';
-      // SMASH meter (bottom-right): fills with kills, gold + "READY" when full
-      const mw = Math.min(200, W * 0.34),
-        mx = W - pad - mw,
-        my = H - pad - 64;
-      gctx.fillStyle = 'rgba(6,10,16,0.7)';
-      gctx.fillRect(mx - 3, my - 3, mw + 6, barH + 6);
-      gctx.fillStyle = '#2a2436';
-      gctx.fillRect(mx, my, mw, barH);
-      const full = smashMeter >= 1;
-      gctx.fillStyle = full ? '#ffd34a' : '#9a6cf0';
-      gctx.fillRect(mx, my, mw * smashMeter, barH);
-      gctx.fillStyle = full ? '#ffe27a' : '#b9a0f0';
-      gctx.font = '11px monospace';
-      gctx.textAlign = 'right';
-      gctx.fillText(full ? 'SMASH READY — TAP' : 'SMASH', W - pad, my - 6);
-      gctx.textAlign = 'left';
+      // (the SMASH meter is now the surface HUD action button's charge ring, see
+      // [[Surface HUD]]; HP + enemies-left stay here pending an amber re-skin.)
     }
   }
 }

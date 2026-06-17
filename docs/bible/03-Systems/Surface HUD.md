@@ -134,16 +134,16 @@ Combat hooks: `surfaceWorld` exposes `getCombatHud()` returning
 drives off `inCombat`, `smash`, and `weapon`. See [[Ground Combat]] for the
 Smash / Grow model the meter belongs to.
 
-Removed / parked:
+Removed:
 
 - Weapon-swap: removed (the GREATSWORD / HEAVY BOLT toggle DOM button is gone).
-- Extraction: will live in worldspace, not the HUD.
-- TAKE OFF: parked as a single amber-styled DOM button for now, until it gets a
-  permanent HUD home. The old blue weapon / smash / takeoff DOM controls are
-  otherwise gone.
-- The combat readouts drawn inside `surfaceWorld` (HP bar, enemies-left, and the
-  on-canvas smash meter) are unchanged this pass; re-skinning them into the amber
-  HUD is queued.
+- The whole DOM control layer is gone, including TAKE OFF. The surface now has NO
+  DOM controls. Extraction (leaving the surface) will be a worldspace interaction,
+  not a HUD or DOM button, so there is no surface exit until that lands.
+- The old on-canvas SMASH meter in `surfaceWorld` was removed: the action button's
+  charge ring is the only smash readout now. The remaining `surfaceWorld` combat
+  readouts (HP bar, enemies-left) are unchanged this pass; re-skinning them into
+  the amber HUD is queued.
 
 ## The tuner, `prototypes/cockpit-hud.html` SURFACE tab
 
@@ -173,7 +173,8 @@ Live, with the icons and the settings menu locked by Mac's eye. Queued, in order
    on-foot voxel npc.
 2. Re-skin the `surfaceWorld` combat readouts (HP bar, enemies-left) into the
    amber HUD.
-3. TAKE OFF's permanent home.
+3. The worldspace extraction (the surface exit), now that the TAKE OFF button is
+   gone.
 4. Optional: scale the cfg to the live buffer if the unscaled size difference
    reads wrong on-device.
 
