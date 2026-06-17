@@ -61,6 +61,7 @@ const STATE = {
   lastTick: 0, // countdown digit last announced
   flash: 0, // white-flash energy 0..1, decays
   shake: 0, // current shake amplitude (px)
+  touched: false, // arrival: has the ship touched down yet
   muted: false,
 };
 
@@ -616,45 +617,81 @@ function roundRect(c, x, y, w, h, r) {
 }
 
 // a simple resolved surface (procedural) for the landed beat
-function drawSurface(c, k) {
+// the surface arrival scene: resolving ground, the ship descending on a retro-burn,
+// and a dust billow that expands + settles on touchdown. shipH = px above the pad
+// (0 = landed); dustAge = -1 before touch, else 0..1 settling.
+function drawSurfaceScene(c, reveal, shipH, dustAge) {
   const horY = H * 0.46;
   const sky = c.createLinearGradient(0, 0, 0, horY);
   sky.addColorStop(0, '#9ec2dc');
-  sky.addColorStop(1, '#cfe0e8');
+  sky.addColorStop(1, '#d6e6ee');
   c.fillStyle = sky;
   c.fillRect(0, 0, W, horY);
+  c.fillStyle = rgba([216, 232, 242], 0.7); // horizon haze band
+  c.fillRect(0, horY - 7, W, 11);
   const grd = c.createLinearGradient(0, horY, 0, H);
   grd.addColorStop(0, '#7e9b6e');
-  grd.addColorStop(1, '#465c3a');
+  grd.addColorStop(1, '#3e5234');
   c.fillStyle = grd;
   c.fillRect(0, horY, W, H - horY);
-  // relief
-  c.globalAlpha = 0.4;
-  for (let i = 0; i < 120; i++) {
+  c.globalAlpha = 0.45;
+  for (let i = 0; i < 140; i++) {
     const gx = hash(i, 12) * W;
     const gy = horY + hash(i, 21) * (H - horY);
     const n = fbm(gx * 0.04, gy * 0.04, 3);
-    c.fillStyle = rgba([40, 60, 38], n * 0.5);
-    c.fillRect(gx, gy, 2 + n * 5, 2);
+    c.fillStyle = rgba([38, 56, 36], n * 0.55);
+    c.fillRect(gx, gy, 2 + n * 6, 2);
   }
   c.globalAlpha = 1;
-  // the landed craft, small, centre-ish, with settling dust
+
   const lx = W * 0.5,
     ly = horY + (H - horY) * 0.42;
-  if (k < 0.6) {
+  const near = clamp01(1 - shipH / 240);
+  // contact shadow tightens as the ship nears
+  c.fillStyle = rgba([18, 28, 16], 0.4 * near);
+  c.beginPath();
+  c.ellipse(lx, ly + 6, lerp(5, 24, near), lerp(2, 7, near), 0, 0, Math.PI * 2);
+  c.fill();
+
+  // descending ship + retro burn underneath
+  const sy = ly - shipH;
+  const sc = lerp(1.3, 2.0, near);
+  const burn = shipH > 2 ? 0.25 + 0.75 * clamp01(shipH / 200) : 0;
+  if (burn > 0) {
     c.save();
-    c.globalAlpha = (1 - k / 0.6) * 0.5;
-    const dr = 30 + k * 40;
-    const dg = c.createRadialGradient(lx, ly + 8, 0, lx, ly + 8, dr);
-    dg.addColorStop(0, rgba([210, 200, 170], 0.6));
-    dg.addColorStop(1, rgba([210, 200, 170], 0));
-    c.fillStyle = dg;
+    c.globalCompositeOperation = 'lighter';
+    const by = sy + 15 * sc;
+    const bl = c.createRadialGradient(lx, by, 0, lx, by, 24 * sc);
+    bl.addColorStop(0, rgba([190, 224, 255], 0.85 * burn));
+    bl.addColorStop(0.4, rgba([120, 180, 255], 0.4 * burn));
+    bl.addColorStop(1, rgba([90, 150, 255], 0));
+    c.fillStyle = bl;
     c.beginPath();
-    c.ellipse(lx, ly + 10, dr, dr * 0.4, 0, 0, Math.PI * 2);
+    c.ellipse(lx, by, 13 * sc, 26 * sc, 0, 0, Math.PI * 2);
     c.fill();
     c.restore();
   }
-  drawCraft(c, lx, ly, 2.0, 0, { glow: 0 });
+  drawCraft(c, lx, sy, sc, 0, { glow: burn > 0 ? 0.6 : 0 });
+
+  // touchdown dust billow: expands + settles
+  if (dustAge >= 0) {
+    const a = 1 - dustAge;
+    const spread = easeOut(dustAge);
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + hash(i, 2);
+      const dist = lerp(8, 92, spread) * (0.6 + hash(i, 3) * 0.6);
+      const dx = Math.cos(ang) * dist;
+      const dy = Math.sin(ang) * dist * 0.32 - spread * 6;
+      const r = lerp(8, 30, spread) * (0.6 + hash(i, 4) * 0.5);
+      const g = c.createRadialGradient(lx + dx, ly + dy, 0, lx + dx, ly + dy, r);
+      g.addColorStop(0, rgba([214, 202, 172], 0.5 * a));
+      g.addColorStop(1, rgba([214, 202, 172], 0));
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(lx + dx, ly + dy, r, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
 }
 
 // ════════════════════════════ countdown / titles ════════════════════════════
@@ -833,14 +870,27 @@ function renderFrame() {
     drawTrail(ctx, podTrail, 3.5, heat * 0.8 + 0.2);
     drawCraft(ctx, cxp, cyp, sc, 0.08 * Math.sin(STATE.t * 1.5), { glow: 1, heat });
   } else if (ph === 'arrival' || ph === 'landed') {
-    const k = ph === 'arrival' ? ease(clamp01(cl / TUNE.arriveDur)) : 1;
-    // cross-fade the dive haze into the resolved surface
-    if (k < 1) drawAtmosphere(ctx, 1, 0);
-    ctx.globalAlpha = ph === 'landed' ? 1 : ease(clamp01((k - 0.2) / 0.8));
-    drawSurface(ctx, ph === 'landed' ? 1 : clamp01(k * 1.4));
-    ctx.globalAlpha = 1;
-    const slide = ph === 'landed' ? 1 : ease(clamp01((k - 0.55) / 0.45));
-    drawSurfaceUI(ctx, slide);
+    const landed = ph === 'landed';
+    const TD = TUNE.arriveDur * 0.68; // touchdown moment
+    const reveal = landed ? 1 : ease(clamp01(cl / (TUNE.arriveDur * 0.4)));
+    const descentK = landed ? 1 : easeOut(clamp01(cl / TD));
+    const shipH = lerp(240, 0, descentK);
+    const dustAge = landed ? -1 : cl >= TD ? clamp01((cl - TD) / (TUNE.arriveDur - TD)) : -1;
+    const bob =
+      !landed && cl >= TD
+        ? Math.sin(((cl - TD) / 300) * Math.PI) * 7 * clamp01(1 - (cl - TD) / 620)
+        : 0;
+    const hudSlide = landed
+      ? 1
+      : ease(clamp01((cl - TUNE.arriveDur * 0.72) / (TUNE.arriveDur * 0.28)));
+    // cross-fade the dive haze into the resolving surface
+    if (reveal < 1) drawAtmosphere(ctx, 1, 0);
+    ctx.save();
+    ctx.globalAlpha = reveal;
+    ctx.translate(0, bob);
+    drawSurfaceScene(ctx, reveal, shipH, dustAge);
+    ctx.restore();
+    drawSurfaceUI(ctx, hudSlide);
   }
 
   ctx.restore();
@@ -952,11 +1002,12 @@ function onEnterPhase(ph) {
     initClouds();
     STATE.shake = TUNE.shakeAtmo;
   } else if (ph === 'arrival') {
-    play('land', { gain: 0.9 });
+    // land impact fires at touchdown (in advance), not at phase entry
+    STATE.touched = false;
     stopBed();
     bedSrc = play('surface', { gain: 0.0, loop: true });
     if (bedSrc) bedSrc.g.gain.linearRampToValueAtTime(0.4, actx.currentTime + 1.5);
-    STATE.shake = 3;
+    STATE.shake = 1;
   } else if (ph === 'landed') {
     STATE.shake = 0;
     rail.classList.remove('hide');
@@ -987,8 +1038,20 @@ function advance(dt) {
     const k = STATE.clock / TUNE.atmoDur;
     STATE.shake = TUNE.shakeAtmo * (1 - k * 0.5) * (0.7 + 0.3 * Math.sin(STATE.t * 9));
   }
-  if (STATE.phase === 'arrival')
-    STATE.shake = 3 * (1 - clamp01(STATE.clock / (TUNE.arriveDur * 0.4)));
+  if (STATE.phase === 'arrival') {
+    const TD = TUNE.arriveDur * 0.68;
+    if (STATE.clock < TD) {
+      // descent rumble, easing as the ship nears the pad
+      STATE.shake = 1.2 * (1 - clamp01(STATE.clock / TD));
+    } else {
+      if (!STATE.touched) {
+        STATE.touched = true;
+        play('land', { gain: 0.95 });
+        STATE.shake = 5; // contact kick
+      }
+      STATE.shake = 5 * clamp01(1 - (STATE.clock - TD) / 520);
+    }
+  }
 
   // countdown ticks
   if (STATE.phase === 'countdown') {
@@ -1024,6 +1087,7 @@ function reset() {
   STATE.clock = 0;
   STATE.shake = 0;
   STATE.flash = 0;
+  STATE.touched = false;
   podTrail = [];
   rail.classList.remove('hide');
   hint.classList.remove('hide');
