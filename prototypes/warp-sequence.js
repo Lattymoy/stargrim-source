@@ -62,7 +62,7 @@ const TUNE = {
   tearCore: 1.1,
   shockwave: 1.0, // ring burst on full-open (0..1.5)
   shipLaunch: 420,
-  shipRecede: 0.92,
+  shipRecede: 0.5,
   shipStreak: 1.0, // motion trail length (0..2)
 
   // FTL STREAKS
@@ -92,6 +92,7 @@ const TUNE = {
   flicker: 0.5, // canopy luminance flicker (0..1)
 
   // AUDIO
+  aiAudio: 1, // use the AI-generated warp.mp3 for the jump (0/1)
   volume: 0.8,
 };
 
@@ -118,12 +119,16 @@ let shipCached = false;
 let chromeLoc = ''; // cache key for the chrome buffer
 let sysBakeBuf, galBakeBuf, glassBuf;
 let stars = []; // FTL streak field (computed once)
+let bgStarsSys = []; // real background-star positions (system backdrop)
+let bgStarsGal = []; // real background-star positions (galaxy backdrop)
 
 // ════════════════════════ AUDIO (synth.js idiom) ════════════════════════
 let _actx = null;
 let _master = null;
 let _charge = null; // sustained drive-whine handle
 let _transit = null; // sustained roar handle
+let _warpBuf = null; // decoded AI warp.mp3
+let _warpLoading = false;
 
 function audioCtx() {
   if (_actx) return _actx;
@@ -139,6 +144,32 @@ function audioCtx() {
 function audioResume() {
   const c = audioCtx();
   if (c && c.state === 'suspended' && c.resume) c.resume();
+}
+async function loadWarpAudio() {
+  if (_warpBuf || _warpLoading) return;
+  _warpLoading = true;
+  try {
+    const c = audioCtx();
+    if (!c) return;
+    const res = await fetch('../audio/signature/warp.mp3');
+    const arr = await res.arrayBuffer();
+    _warpBuf = await c.decodeAudioData(arr);
+  } catch (e) {
+    void e;
+  } finally {
+    _warpLoading = false;
+  }
+}
+function playWarpAi() {
+  const c = audioCtx();
+  if (!c || !_warpBuf) return;
+  const src = c.createBufferSource();
+  src.buffer = _warpBuf;
+  const g = c.createGain();
+  g.gain.value = 1;
+  src.connect(g);
+  g.connect(_master);
+  src.start();
 }
 function noiseSource(c, dur) {
   const len = Math.floor(c.sampleRate * dur);
@@ -380,13 +411,15 @@ function paintGlyphs(c, str, f, x, y, scale, color) {
 }
 
 // ════════════════════════ baked backdrops + canopy ════════════════════════
-function bakeStarfield(c, W, H, seed, density) {
+function bakeStarfield(c, W, H, seed, density, out) {
+  if (out) out.length = 0;
   for (let i = 0; i < density; i++) {
     const x = pseudo(seed + i * 2.13) * W;
     const y = pseudo(seed + i * 7.71) * H;
     const b = 0.3 + pseudo(seed + i * 3.3) * 0.6;
     c.fillStyle = `rgba(255,238,210,${b.toFixed(3)})`;
     c.fillRect(x, y, 1, 1);
+    if (out) out.push({ x, y, b });
   }
 }
 function bakeBackdrops(W, H) {
@@ -394,7 +427,7 @@ function bakeBackdrops(W, H) {
   const s = sysBakeBuf.getContext('2d');
   s.fillStyle = '#05060c';
   s.fillRect(0, 0, W, H);
-  bakeStarfield(s, W, H, 11, 130);
+  bakeStarfield(s, W, H, 11, 130, bgStarsSys);
   s.strokeStyle = 'rgba(170,116,52,0.28)';
   s.lineWidth = 1;
   for (const rr of [70, 116, 168]) {
@@ -407,7 +440,7 @@ function bakeBackdrops(W, H) {
   const g = galBakeBuf.getContext('2d');
   g.fillStyle = '#04040a';
   g.fillRect(0, 0, W, H);
-  bakeStarfield(g, W, H, 91, 90);
+  bakeStarfield(g, W, H, 91, 90, bgStarsGal);
   const cx = W * 0.5;
   const cy = H * 0.44;
   g.save();
@@ -522,6 +555,59 @@ function buildStars(W, H) {
     });
   }
 }
+// ── real background stars streaked into warp lines (directional, body-masked) ──
+function bodyMasked(x, y, bodies, pad) {
+  for (let k = 0; k < bodies.length; k++) {
+    const b = bodies[k];
+    if ((x - b.x) ** 2 + (y - b.y) ** 2 < (b.r + pad) ** 2) return true;
+  }
+  return false;
+}
+function systemBodies(W, H) {
+  const sx = W * 0.5;
+  const sy = H * 0.42;
+  const pa = STATE.t * 0.25;
+  const px = sx + Math.cos(pa) * 116;
+  const py = sy + Math.sin(pa) * 116 * 0.86;
+  return [{ x: sx, y: sy, r: 62 }, { x: px, y: py, r: 12 }];
+}
+function galaxyBodies(W, H) {
+  return [{ x: W * 0.5, y: H * 0.44, r: 92 }];
+}
+// stars stretch toward a point AHEAD of the ship (not a burst around it); any
+// star sitting on, or whose streak would cross, a body is skipped.
+function drawStarStreaks(c, W, H, energy, bgStars, bodies) {
+  if (energy <= 0.02 || !bgStars || !bgStars.length) return;
+  const vpx = W * 0.5;
+  const vpy = -H * 0.35; // well ahead / above the frame
+  const maxLen = 260 * energy * energy;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.lineCap = 'round';
+  for (let i = 0; i < bgStars.length; i++) {
+    const st = bgStars[i];
+    if (bodyMasked(st.x, st.y, bodies, 6)) continue;
+    let dx = st.x - vpx;
+    let dy = st.y - vpy;
+    const d = Math.hypot(dx, dy) || 1;
+    dx /= d;
+    dy /= d;
+    const reach = (0.3 + 0.7 * (st.y / H)) * maxLen * (0.6 + 0.4 * st.b);
+    const ex = st.x + dx * reach;
+    const ey = st.y + dy * reach;
+    if (bodyMasked((st.x + ex) / 2, (st.y + ey) / 2, bodies, 4)) continue;
+    if (bodyMasked(ex, ey, bodies, 4)) continue;
+    const a = Math.min(1, st.b * (0.5 + energy)) * 0.9;
+    c.strokeStyle = `rgba(255,${Math.round(236 - 30 * energy)},${Math.round(206 - 70 * energy)},${a.toFixed(3)})`;
+    c.lineWidth = 0.6 + energy * 1.1;
+    c.beginPath();
+    c.moveTo(st.x, st.y);
+    c.lineTo(ex, ey);
+    c.stroke();
+  }
+  c.restore();
+}
+
 // energy 0..1 drives the streak length; vp = the vanishing point we rush toward.
 function drawStreaks(c, W, H, energy, vpx, vpy) {
   if (energy <= 0.02) return;
@@ -666,15 +752,51 @@ function drawShip(c, W, H, cx, cy, scale, headingRad, burnT, streakK) {
     );
     shipCached = true;
   }
-  // motion trail: a few fading copies stretched along the travel vector
+  // warp: the hull stretches forward into a light-lance (directional, not radial)
   if (streakK > 0 && TUNE.shipStreak > 0) {
+    const reach = 112 * streakK * TUNE.shipStreak; // forward smear (px, up = -Y)
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const trail = 4;
-    for (let i = trail; i >= 1; i--) {
-      c.globalAlpha = 0.12 * streakK * (i / trail);
-      c.drawImage(vbuf, 0, i * 6 * streakK * TUNE.shipStreak);
+    const lead = 26;
+    for (let i = 1; i <= lead; i++) {
+      const f = i / lead;
+      c.globalAlpha = 0.11 * streakK * (1 - f * 0.8);
+      c.drawImage(vbuf, 0, -reach * f);
     }
+    for (let i = 1; i <= 6; i++) {
+      const f = i / 6;
+      c.globalAlpha = 0.05 * streakK * (1 - f);
+      c.drawImage(vbuf, 0, reach * 0.32 * f);
+    }
+    c.restore();
+    const tipY = cy - reach;
+    const fr = 34 * streakK;
+    const fl = c.createRadialGradient(cx, tipY, 0, cx, tipY, fr);
+    fl.addColorStop(0, `rgba(226,238,255,${(0.55 * streakK).toFixed(3)})`);
+    fl.addColorStop(0.5, `rgba(150,195,255,${(0.22 * streakK).toFixed(3)})`);
+    fl.addColorStop(1, 'rgba(120,170,255,0)');
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = fl;
+    c.beginPath();
+    c.arc(cx, tipY, fr, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+  // engine core: a hot bloom that intensifies with the burn
+  if (burnT > 0) {
+    const er = 26 + 10 * burnT;
+    const ea = Math.min(0.6, 0.3 * burnT + 0.4 * streakK);
+    const ec = c.createRadialGradient(cx, cy, 0, cx, cy, er);
+    ec.addColorStop(0, `rgba(255,246,226,${ea.toFixed(3)})`);
+    ec.addColorStop(0.4, `rgba(255,210,150,${(ea * 0.5).toFixed(3)})`);
+    ec.addColorStop(1, 'rgba(255,180,90,0)');
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = ec;
+    c.beginPath();
+    c.arc(cx, cy, er, 0, Math.PI * 2);
+    c.fill();
     c.restore();
   }
   c.drawImage(vbuf, 0, 0);
@@ -911,8 +1033,12 @@ function renderFrame() {
   if (src === 'system') drawStarSystem(worldCtx, W, H);
   else drawGalaxy(worldCtx);
 
-  // FTL streaks layer (over the backdrop)
-  drawStreaks(worldCtx, W, H, energy, vpx, vpy);
+  // warp lines from the real background stars, masked off the bodies
+  drawStarStreaks(
+    worldCtx, W, H, energy,
+    src === 'system' ? bgStarsSys : bgStarsGal,
+    src === 'system' ? systemBodies(W, H) : galaxyBodies(W, H),
+  );
 
   // ship + charge effects + tear, per phase
   let burnT = 0;
@@ -973,7 +1099,11 @@ function renderFrame() {
   if (STATE.phase === 'distort' || STATE.phase === 'settle') {
     if (dst === 'system') drawStarSystem(destCtx, W, H);
     else drawGalaxy(destCtx);
-    drawStreaks(destCtx, W, H, energy * 0.7, W / 2, H * 0.46);
+    drawStarStreaks(
+      destCtx, W, H, energy * 0.7,
+      dst === 'system' ? bgStarsSys : bgStarsGal,
+      dst === 'system' ? systemBodies(W, H) : galaxyBodies(W, H),
+    );
   }
 
   // ── 2. blit world → screen with distortion / crossover ──
@@ -1091,13 +1221,15 @@ function onEnterPhase(p) {
   if (p === 'charge') {
     const total = (TUNE.chargeDur + TUNE.labelHold + TUNE.tick * 3) / 1000;
     startCharge(total);
+    loadWarpAudio();
   } else if (p === 'launch') {
     tickBeep(990, true); // the "go"
-    tearHit();
+    if (TUNE.aiAudio) playWarpAi();
+    else tearHit();
     stopVoice(_charge, 0.15);
     _charge = null;
   } else if (p === 'distort') {
-    startTransit(TUNE.distortDur / 1000);
+    if (!TUNE.aiAudio) startTransit(TUNE.distortDur / 1000);
   } else if (p === 'settle') {
     arrivalHit();
     stopVoice(_transit, 0.2);
@@ -1251,7 +1383,7 @@ function wireControls() {
     TRANSIT: ['distortDur', 'distortAmp', 'distortRows', 'distortFreq', 'radialWarp', 'chromaSplit', 'whiteFlash', 'chromeRipple', 'tunnel'],
     ARRIVAL: ['settleDur', 'overshoot', 'hudReboot'],
     CANOPY: ['scanline', 'vignette', 'flicker'],
-    AUDIO: ['volume'],
+    AUDIO: ['aiAudio', 'volume'],
   };
   const ranges = {
     chargeDur: [200, 3000, 50], burnPeak: [0, 1.4, 0.02], energyGlow: [0, 1.5, 0.05], filaments: [0, 1, 1], preShake: [0, 2, 0.05],
@@ -1262,7 +1394,7 @@ function wireControls() {
     distortDur: [150, 1200, 20], distortAmp: [0, 60, 1], distortRows: [8, 120, 4], distortFreq: [1, 16, 0.5], radialWarp: [0, 2, 0.05], chromaSplit: [0, 20, 0.5], whiteFlash: [0, 1, 0.02], chromeRipple: [0, 1, 1], tunnel: [0, 1, 1],
     settleDur: [120, 1200, 20], overshoot: [0, 2, 0.05], hudReboot: [0, 1, 1],
     scanline: [0, 1, 0.05], vignette: [0, 1.5, 0.05], flicker: [0, 1, 0.05],
-    volume: [0, 1, 0.05],
+    aiAudio: [0, 1, 1], volume: [0, 1, 0.05],
   };
   for (const [title, keys] of Object.entries(groups)) {
     const h = document.createElement('div');
