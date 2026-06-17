@@ -17,7 +17,13 @@
 import { Scene } from '../../game/Scene.js';
 import { GalaxyMap } from './galaxyMap.js';
 import { isCoreSystem } from './galaxyGen.js';
-import { startOrbit, stepTransit, vesselPose, TRANSIT_TUNING } from '../../vessel/transit.js';
+import {
+  startOrbit,
+  selectTarget,
+  stepTransit,
+  vesselPose,
+  TRANSIT_TUNING,
+} from '../../vessel/transit.js';
 
 // galaxy-scale ship-traversal tuning, locked in prototypes/galaxy-traversal-lab.html.
 // followEase 1 = camera pinned to the vessel; the galaxy drifts past it.
@@ -44,6 +50,7 @@ export class MapScene extends Scene {
     this._pose = null;
     this._vHeading = null; // eased render heading (smooths the orbit handoff)
     this._vBurn = 0; // eased plume
+    this._pd = null; // pointer tracker for tap-to-fly (down pos, move dist, multi-touch)
   }
 
   enter(game, ctx, W, H) {
@@ -153,6 +160,24 @@ export class MapScene extends Scene {
       this.map.cam.panY += (pose.y - this.map.cam.panY) * TRAVERSAL.FOLLOW_EASE;
     }
     this._pose = pose;
+
+    // descend affordance: while orbiting a system in galaxy view, that system is
+    // the descend target (drives the visor + the DESCEND button). Transiting, or in
+    // the universe view, there is nothing to descend into.
+    if (this.map.mode === 'galaxy' && this._vessel.mode === 'orbit') {
+      const n = this.map.galaxy ? this.map.galaxy.nodes[this._vessel.bodyId] : null;
+      if (n) {
+        this._selectedLocation = this.map.locationOf(n);
+        this._selectedName = this.map.systemName(n);
+        this._selectedIsCore = this._selectedLocation
+          ? isCoreSystem(this._selectedLocation.galaxySeed, this._selectedLocation.systemSeed)
+          : false;
+      }
+      if (this._warpBtn) this._warpBtn.classList.remove('hidden');
+    } else {
+      if (this.map.mode === 'galaxy') this._selectedLocation = null;
+      if (this._warpBtn) this._warpBtn.classList.add('hidden');
+    }
   }
 
   _drawVessel(c, x, y, heading, size, burn) {
@@ -303,11 +328,19 @@ export class MapScene extends Scene {
     const wrap = document.createElement('div');
     wrap.id = 'map-controls';
     const warp = document.createElement('button');
-    warp.textContent = 'WARP';
+    warp.textContent = 'DESCEND';
     warp.classList.add('hidden');
     warp.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (this.map) this.map.triggerTravel();
+      // descend (condensed warp) into the system the vessel is orbiting
+      if (!this._selectedLocation) return;
+      warp.textContent = 'DESCENDING…';
+      this.requestTransition({
+        to: 'flight',
+        location: this._selectedLocation,
+        effect: 'warp',
+        warpMode: 'condensed',
+      });
     });
     wrap.appendChild(warp);
     document.body.appendChild(wrap);
@@ -322,17 +355,68 @@ export class MapScene extends Scene {
     this._warpBtn = null;
   }
 
-  // ── input forwarding ──
+  // ── input ── pointer events still drive GalaxyMap (pinch-zoom, the galaxy<->
+  // universe crossover, pointer bookkeeping). Layered on top: a single-finger tap
+  // in galaxy view flies the vessel to the nearest system (the traversal model).
+  // GalaxyMap's own tap-select still fires but is overridden by the orbit-driven
+  // state each frame, so it has no visible effect.
   pointerDown(id, x, y) {
     if (this.map) this.map.pointerDown(id, x, y);
+    if (this._pd && this._pd.id != null) {
+      this._pd.multi = true; // a second finger -> pinch, not a tap
+      return;
+    }
+    this._pd = { id, downX: x, downY: y, lastX: x, lastY: y, moved: 0, multi: false };
   }
   pointerMove(id, x, y) {
     if (this.map) this.map.pointerMove(id, x, y);
+    const pd = this._pd;
+    if (pd && id === pd.id) {
+      pd.moved += Math.hypot(x - pd.lastX, y - pd.lastY);
+      pd.lastX = x;
+      pd.lastY = y;
+    }
   }
   pointerUp(id) {
+    const pd = this._pd;
+    const tap = !!pd && id === pd.id && !pd.multi && pd.moved < 8;
+    const dx = pd ? pd.downX : 0;
+    const dy = pd ? pd.downY : 0;
     if (this.map) this.map.pointerUp(id);
+    if (pd && id === pd.id) {
+      if (tap && this.map && this.map.mode === 'galaxy') this._flyToward(dx, dy);
+      this._pd = null;
+    }
   }
   wheel(deltaY) {
     if (this.map) this.map.applyZoom(deltaY < 0 ? 1.12 : 1 / 1.12);
+  }
+
+  // fly the vessel to the system nearest the tapped point. No radius gate, so taps
+  // are forgiving; selectTarget no-ops if already orbiting / heading there. tSec is
+  // 0 to match the rest of the scene (the orbit drifts via stepTransit, not clock).
+  _flyToward(cx, cy) {
+    const ns = this.map.galaxy ? this.map.galaxy.nodes : null;
+    if (!ns || !ns.length || !this._vessel) return;
+    const [wx, wy] = this.map.unproject(cx * (this._dpr || 1), cy * (this._dpr || 1));
+    let best = -1;
+    let bestD = 1e9;
+    for (let i = 0; i < ns.length; i++) {
+      const d = Math.hypot(ns[i].x - wx, ns[i].y - wy);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best >= 0) {
+      this._vessel = selectTarget(
+        this._vessel,
+        best,
+        (id) => this._posOf(id),
+        0,
+        this._gtune(),
+        null,
+      );
+    }
   }
 }
