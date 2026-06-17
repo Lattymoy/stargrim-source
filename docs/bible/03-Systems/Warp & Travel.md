@@ -240,7 +240,10 @@ jumps only.)
 **Module ↔ prototype divergence (note):** `src/space/warp/warpTransition.js` (the
 runtime module) has diverged from `prototypes/warp-sequence.js` (the locked LOOK
 reference): the module added responsive `warpW`, `fromLoc`/`toLoc` injection, and
-the audio preload + `stopAllAudio` completion — none of which are in the prototype.
+the audio preload + `stopAllAudio` completion, and a ship-pose ease (the ship
+glides from its actual scene position to the launch anchor over the charge instead
+of snapping to centre; `warpContext` returns `shipStart`, threaded via Runtime to
+`startWarp`) — none of which are in the prototype.
 The module is the source of truth for the integrated warp. A future LOOK re-tune
 should happen in the prototype with the *visual* delta ported INTO the module, not
 a wholesale re-extract (that would drop the integration changes).

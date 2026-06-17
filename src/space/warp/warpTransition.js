@@ -131,6 +131,7 @@ let _injBodies = null; // origin body positions [{x,y,r}] streaks mask off
 let _mode = 'full'; // 'full' | 'condensed'
 let _onComplete = null;
 let _fromLoc = null; // origin location label {icon,name,sub} for the chrome (early phase)
+let _shipStart = null; // origin ship screen pose {x,y,heading} so the ship eases from it, not a snap
 let _toLoc = null; // destination location label (arrival phase)
 let _ready = false; // canvas/buffers built
 let _running = false; // a warp is in progress
@@ -1128,9 +1129,24 @@ function renderFrame() {
   const dst = STATE.withShip ? 'galaxy' : 'system';
   const energy = warpEnergy();
 
-  const shipCx = W * 0.5;
+  let shipCx = W * 0.5;
   let shipCy = H * 0.66;
-  const warpAngle = Math.PI / 2;
+  let warpAngle = Math.PI / 2;
+  // ease the ship from where it actually was on screen (the scene pose, injected at
+  // warp start) to the launch anchor over the charge, so it glides in rather than
+  // snapping to centre. Settled (=1) by countdown, so the launch/rip stay centred.
+  if (STATE.withShip && _shipStart) {
+    let settleK = 1;
+    if (STATE.phase === 'idle') settleK = 0;
+    else if (STATE.phase === 'charge') settleK = ease(clamp01(STATE.clock / TUNE.chargeDur));
+    if (settleK < 1) {
+      shipCx = lerp(_shipStart.x, shipCx, settleK);
+      shipCy = lerp(_shipStart.y, shipCy, settleK);
+      let dh = warpAngle - _shipStart.heading;
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      warpAngle = _shipStart.heading + dh * settleK;
+    }
+  }
 
   // ── 1. world buffer ──
   if (_fromBackdrop) worldCtx.drawImage(_fromBackdrop, 0, 0, W, H);
@@ -1515,6 +1531,7 @@ export function startWarp(opts = {}) {
   _onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
   _fromLoc = opts.fromLoc || null;
   _toLoc = opts.toLoc || null;
+  _shipStart = opts.shipStart || null;
   STATE.withShip = true;
   shipCached = false;
   _running = true;

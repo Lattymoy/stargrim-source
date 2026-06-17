@@ -153,6 +153,7 @@ export class Runtime {
         fromBackdrop: warpCtx.backdrop,
         stars: warpCtx.stars,
         bodies: warpCtx.bodies,
+        shipStart: warpCtx.shipStart || null,
         toFrame: this._warpDest,
         mode: opts.warpMode === 'condensed' ? 'condensed' : 'full',
         viewW: vpW,

@@ -548,9 +548,20 @@ export class VesselScene extends Scene {
       const base = Math.max(2, this._bodyWorldRadius(o) * cam.zoom * CAM.BODY_PX);
       bodies.push({ x: bx, y: by, r: base * (o.type === 'star' ? 1.8 : 1.3) });
     }
+    // the ship's screen pose at the warp's render size, so the warp can ease the
+    // ship from where it actually is instead of snapping it to the launch anchor.
+    let shipStart = null;
+    if (this._pose) {
+      const [psx, psy] = this._project(this._pose.x, this._pose.y);
+      shipStart = {
+        x: psx,
+        y: psy,
+        heading: this._heading != null ? this._heading : this._pose.heading,
+      };
+    }
     this.W = sw;
     this.H = sh;
-    return { backdrop: this._wcBuf, stars, bodies };
+    return { backdrop: this._wcBuf, stars, bodies, shipStart };
   }
 
   // Two distinct elements while traveling (mode 'transit'), cleared on arrival:
