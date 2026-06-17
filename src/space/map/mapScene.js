@@ -45,6 +45,10 @@ const TRAVERSAL = {
   SHIP_GLOW: 0.1, // glow opacity behind the ship (reads it against the haze)
 };
 
+// offscreen ship-render size; the ship is small (~35px at SHIP_SCALE) + always
+// screen-centered, so a fixed small buffer beats a full-window one (esp. on desktop).
+const SHIP_BUF = 256;
+
 export class MapScene extends Scene {
   constructor() {
     super('map');
@@ -66,8 +70,7 @@ export class MapScene extends Scene {
     this._shipCtx = null;
     this._shipId = null;
     this._shipZ = null;
-    this._liveryApplied = false; // applyPaint(seed) is global; (re)apply once per enter
-    this._shipSeed = 0;
+    this._shipSeed = 0; // the ship's livery seed (the orbited system); see _drawShip
   }
 
   enter(game, ctx, W, H) {
@@ -85,11 +88,10 @@ export class MapScene extends Scene {
       this.map.buildGalaxy();
     }
     this._orbitSystem(this._currentSystemIdx(game));
-    // the ship wears the orbited system's livery; the warp resets the global coat, so
-    // _drawShip (re)applies it on the first frame after this enter.
+    // the ship wears the orbited system's livery; the warp mutates the global coat, so
+    // _drawShip repaints it every frame.
     this._shipSeed =
       game.location && game.location.systemSeed != null ? game.location.systemSeed >>> 0 : 0;
-    this._liveryApplied = false;
     this._buildControls();
   }
 
@@ -189,28 +191,26 @@ export class MapScene extends Scene {
     }
   }
 
-  _ensureShipBuf(W, H) {
-    if (!this._shipBuf || this._shipBuf.width !== W || this._shipBuf.height !== H) {
-      this._shipBuf = document.createElement('canvas');
-      this._shipBuf.width = W;
-      this._shipBuf.height = H;
-      this._shipCtx = this._shipBuf.getContext('2d');
-      this._shipCtx.imageSmoothingEnabled = false;
-      this._shipId = this._shipCtx.createImageData(W, H);
-      this._shipZ = new Float32Array(W * H);
-    }
+  _ensureShipBuf() {
+    if (this._shipBuf) return;
+    this._shipBuf = document.createElement('canvas');
+    this._shipBuf.width = SHIP_BUF;
+    this._shipBuf.height = SHIP_BUF;
+    this._shipCtx = this._shipBuf.getContext('2d');
+    this._shipCtx.imageSmoothingEnabled = false;
+    this._shipId = this._shipCtx.createImageData(SHIP_BUF, SHIP_BUF);
+    this._shipZ = new Float32Array(SHIP_BUF * SHIP_BUF);
   }
 
   // the player vessel at galaxy scale: the real in-system mothership (renderVesselInto)
   // rasterized into the offscreen buffer + composited, with a faint glow so it reads
   // against the galaxy haze. heading turns the MODEL (nose +Y -> travel), not the camera.
-  _drawShip(ctx, sx, sy, heading, burn, W, H) {
-    this._ensureShipBuf(W, H);
-    if (!this._liveryApplied) {
-      applyPaint(this._shipSeed); // global faces coat; the warp resets it, so (re)apply here
-      this._liveryApplied = true;
-    }
-    // a faint glow so the small ship reads against the galaxy haze
+  _drawShip(ctx, sx, sy, heading, burn) {
+    this._ensureShipBuf();
+    // repaint every frame: applyPaint mutates the global ship coat and the warp resets
+    // it to BASE, so a paint-once flag would leave the ship BASE after a warp.
+    applyPaint(this._shipSeed);
+    // a faint glow so the small ship reads against the galaxy haze (on the main canvas)
     const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, TRAVERSAL.SHIP_SCALE * 1100);
     gr.addColorStop(0, `rgba(150,210,255,${TRAVERSAL.SHIP_GLOW})`);
     gr.addColorStop(1, 'rgba(150,210,255,0)');
@@ -218,24 +218,27 @@ export class MapScene extends Scene {
     ctx.beginPath();
     ctx.arc(sx, sy, TRAVERSAL.SHIP_SCALE * 1100, 0, Math.PI * 2);
     ctx.fill();
-    // rasterize the mothership into the offscreen buffer, composite at (sx, sy)
+    // rasterize the mothership into a small offscreen buffer (it is tiny + always
+    // screen-centered, so a full-window buffer is wasteful), then blit it centered so
+    // the ship's centre lands at (sx, sy).
+    const h = SHIP_BUF / 2;
     this._shipId.data.fill(0);
     this._shipZ.fill(0);
     renderVesselInto(
-      { bctx: this._shipCtx, id: this._shipId, zbuf: this._shipZ, BW: W, BH: H },
+      { bctx: this._shipCtx, id: this._shipId, zbuf: this._shipZ, BW: SHIP_BUF, BH: SHIP_BUF },
       {
         yawRad: 0, // fixed turntable; heading turns the model, not the camera
         headingRad: heading - Math.PI / 2, // nose +Y -> travel
         pitchRad: TRAVERSAL.SHIP_PITCH,
         scale: TRAVERSAL.SHIP_SCALE,
         sunAngleDeg: TRAVERSAL.SHIP_SUN,
-        cx: sx,
-        cy: sy,
+        cx: h,
+        cy: h,
       },
       performance.now() / 1000,
       burn,
     );
-    ctx.drawImage(this._shipBuf, 0, 0);
+    ctx.drawImage(this._shipBuf, sx - h, sy - h);
   }
 
   render(ctx, W, H, game) {
@@ -246,7 +249,7 @@ export class MapScene extends Scene {
     if (this._vessel && this._pose && this.map.mode === 'galaxy') {
       const [sx, sy] = this.map.project(this._pose.x, this._pose.y);
       const heading = this._vHeading != null ? this._vHeading : this._pose.heading;
-      this._drawShip(ctx, sx, sy, heading, this._vBurn, W, H);
+      this._drawShip(ctx, sx, sy, heading, this._vBurn);
     }
     void game;
   }
