@@ -4,7 +4,7 @@
 > Mac's to name (cf. the unnamed "Morph + Dock = ?" hub). "Interior Scenes" /
 > "caverns" are placeholders until he sets them.
 
-**Status:** OPEN (2026-06-17). Mac's mandate: deeper, structured combat moves OFF
+**Status:** ON ICE (2026-06-17) — parked as **out of scope** per Mac; the dark-walled proof (`prototypes/cavern-scene.html`) + the dungeon builder (`prototypes/cavern-builder.html`) stay in-tree, unwired, for when it returns. The surface entrance was settled first (a recolored variant of the existing combat ring — see the Update note below) before the arc was shelved. Originally OPEN (2026-06-17). Mac's mandate: deeper, structured combat moves OFF
 the surface and into **separate interior scenes** entered through openings on the
 surface. The surface itself is **untouched** — it stays the exploration +
 extraction layer (points of interest, the run home). A cave mouth is the first
