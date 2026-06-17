@@ -30,9 +30,13 @@ import {
 import { figurePalette, buildFigure } from '../ui/figure.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let figureBuf = null,
-  figureFaces = null,
   FIG_PAL = null;
 const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
+let figMov = 0, // eased gait intensity 0..1 (on foot)
+  figPhase = 0, // gait cycle phase
+  figRun = 0; // eased run blend 0..1
+const FIG_RUN_SPEED = 32; // world-u/s at full stick (tunable feel)
+const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import {
   GREATSWORD_COMBO,
@@ -1470,6 +1474,32 @@ function occluded(sx, sy, relY, baseH) {
   const i = ty * terBuf.width + tx;
   return depthBuf[i] > relY + 1.5 && heightBuf[i] > baseH + HOCC;
 }
+// ── on-foot drive: the joystick walks / runs the figure (no morph physics);
+//    it faces its travel and the gait turns over with speed.
+function driveFigure(dt, joy) {
+  const jx = (joy && joy.x) || 0,
+    jy = (joy && joy.y) || 0;
+  const mag = Math.min(1, Math.hypot(jx, jy));
+  let tgtMov = 0,
+    tgtRun = 0;
+  if (mag > 0.12) {
+    const dir = Math.atan2(jy, jx);
+    buggy.heading = dir;
+    const speed = mag * FIG_RUN_SPEED;
+    buggy.x += Math.cos(dir) * speed * dt;
+    buggy.y += Math.sin(dir) * speed * dt;
+    tgtMov = Math.min(1, mag * 1.4);
+    tgtRun = mag > 0.6 ? Math.min(1, (mag - 0.6) / 0.3) : 0;
+  }
+  const k = Math.min(1, dt * 10);
+  figMov += (tgtMov - figMov) * k;
+  figRun += (tgtRun - figRun) * k;
+  if (figMov > 0.01) figPhase += dt * FIG_GAIT_RATE * (1 + 1.5 * figRun);
+  // camera tracks the figure (the morph's own follow is skipped on foot)
+  cam.x += (buggy.x - cam.x) * Math.min(1, dt * 8);
+  cam.y += (buggy.y - cam.y) * Math.min(1, dt * 8);
+}
+
 // ── on-foot: paint the piloted starfarer (the npc-editor figure) at the morph's
 //    ground spot, at the locked height, through the same voxel renderer the morph uses.
 function renderFigure() {
@@ -1478,7 +1508,6 @@ function renderFigure() {
     figureBuf.width = 64;
     figureBuf.height = 64;
     FIG_PAL = figurePalette();
-    figureFaces = buildFigure(FIG_PAL, {});
   }
   const e = elevAt(buggy.x, buggy.y);
   const sx = projX(buggy.x),
@@ -1486,8 +1515,9 @@ function renderFigure() {
   const N = figureBuf.width;
   const fc = figureBuf.getContext('2d');
   fc.clearRect(0, 0, N, N);
-  renderRoverSprite(figureBuf, figureFaces, FIG_PAL, {
-    heading: buggy.heading,
+  const faces = buildFigure(FIG_PAL, { mov: figMov, phase: figPhase, run: figRun });
+  renderRoverSprite(figureBuf, faces, FIG_PAL, {
+    heading: buggy.heading - Math.PI / 2, // the figure model faces a quarter-turn off the rover's; align it to travel
     scale: FIG_PX / 16,
     sun: (SUN.az * 180) / Math.PI,
     bands: 4,
@@ -2998,7 +3028,10 @@ function drawCombatEnemies(back) {
 //    mech/ship/walker morphs are later slices.
 function updateMorph(dt, joy) {
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
-  if (onFoot) return; // parked while on foot; figure driving lands in step 3
+  if (onFoot) {
+    driveFigure(dt, joy);
+    return;
+  }
   // HITSTOP: while the timer runs, WORLD time crawls to ~8% — a landed finisher/coup hangs the
   // frame for weight. Real time still decays the timer, the shake, and the kicks (proto 2067-2069).
   dtReal = dt;
@@ -4385,6 +4418,7 @@ function updateMorph(dt, joy) {
 // buggy.z = elevAt(0,0); camZ = buggy.z; everything else at rest. Called from createSurface.
 function resetMorphState() {
   onFoot = false; // always seed a fresh surface in the morph, never on foot
+  figMov = figPhase = figRun = 0;
   buggy.x = 0;
   buggy.y = 0;
   buggy.vx = 0;
