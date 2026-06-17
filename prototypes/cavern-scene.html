@@ -140,7 +140,6 @@
         let sh = AMB + DIR * lam;
         const hf = (z - FLOORMIN) / (ROCK - FLOORMIN); // 0 deep .. 1 rock
         sh *= 0.74 + 0.26 * smooth(hf); // mild recess: the gauntlet floor reads as sunk
-        sh *= 0.9 + hash2(Math.floor(wx), Math.floor(wy)) * 0.18; // grain
         return [
           ROCKCOL[0] * sh * (LCOL[0] / 255),
           ROCKCOL[1] * sh * (LCOL[1] / 255),
@@ -269,11 +268,25 @@
         ctx.fill();
       }
 
+      // cheap 2D hash (no trig) for per-pixel grain
+      function ihash(x, y) {
+        let n = (x * 374761393 + y * 668265263) | 0;
+        n = Math.imul(n ^ (n >>> 13), 1274126177) | 0;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+      }
+      const frame = ctx.createImageData(RW, RH);
+      const fb = frame.data;
+
       function render() {
-        ctx.fillStyle = '#070809'; // the cave's darkness (behind the rock)
-        ctx.fillRect(0, 0, RW, RH);
+        for (let i = 0; i < fb.length; i += 4) {
+          fb[i] = 7;
+          fb[i + 1] = 8;
+          fb[i + 2] = 9;
+          fb[i + 3] = 255;
+        }
         const STEP = 2.0;
-        // per screen column: march front -> back, paint the slab above the silhouette
+        // per screen column: march front -> back, fill the slab above the silhouette
+        // per pixel -> 2D grain + a darkening down each face kills the vertical streak.
         for (let sx = 0; sx < RW; sx++) {
           const wx = camX + (sx - RW / 2) / ZV;
           let sil = RH;
@@ -282,14 +295,22 @@
             let top = projY(wy, z) | 0;
             if (top < sil) {
               if (top < 0) top = 0;
-              const c = shadeRGB(wx, wy, z);
-              ctx.fillStyle = 'rgb(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ')';
-              ctx.fillRect(sx, top, 1, sil - top);
+              const base = shadeRGB(wx, wy, z);
+              const slabH = sil - top || 1;
+              for (let yy = top; yy < sil; yy++) {
+                const t = (yy - top) / slabH; // 0 top .. 1 base of the slab
+                const f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16); // AO * grain
+                const idx = (yy * RW + sx) * 4;
+                fb[idx] = base[0] * f;
+                fb[idx + 1] = base[1] * f;
+                fb[idx + 2] = base[2] * f;
+              }
               sil = top;
               if (sil <= 0) break;
             }
           }
         }
+        ctx.putImageData(frame, 0, 0);
         drawPlayer();
         if (stick) drawStick();
       }
