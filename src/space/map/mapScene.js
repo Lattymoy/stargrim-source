@@ -1,17 +1,22 @@
 // ─────────────────────────────────────────────────────────────
-// MapScene — the galaxy/universe map as a runtime Scene (Shell Arc).
+// MapScene -- the galaxy/universe map as a runtime Scene (Shell Arc).
 //
 // Thin adapter over GalaxyMap (src/space/map/galaxyMap.js), which was
-// already built DOM/RAF/canvas-agnostic, so this mostly forwards the
-// Scene lifecycle/input to it. It:
-//   - runs full-res (fullRes = true) — the map wants the whole viewport
-//   - on enter, binds the map to game.location's galaxy (so flying out to
-//     the map shows the galaxy you're in), else its default home
-//   - on a system TRAVEL, requests a transition to the flight scene with
-//     the selected system's CosmosLocation (in-memory, no page reload)
+// already built DOM/RAF/canvas-agnostic, so this forwards the Scene
+// lifecycle/input to it. On top, it drives the galaxy ship-traversal:
+// the vessel orbits a system and you tap to fly it between systems (the
+// in-system transit.js core at galaxy scale). It:
+//   - runs full-res (fullRes = true): the map wants the whole viewport
+//   - on enter, binds the map to game.location's galaxy + spawns the
+//     vessel orbiting that system (so warping out resolves into orbit)
+//   - a tap in galaxy view flies the vessel to the nearest system; on
+//     arrival it parks in orbit and that becomes the DESCEND target
+//     (DESCEND = a condensed warp down into the orbited system)
+//   - the universe tier (zoomed out past Z_CROSS) carries no ship
 //   - persists the player's current galaxy back onto game on exit
 //
-// See src/game/Scene.js, src/game/Runtime.js, [[Shell Arc]].
+// See src/game/Scene.js, src/game/Runtime.js, [[Shell Arc]],
+// [[Space Map Arc]] (Galaxy ship-traversal).
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../../game/Scene.js';
@@ -54,25 +59,12 @@ export class MapScene extends Scene {
   }
 
   enter(game, ctx, W, H) {
-    this.map = new GalaxyMap({
-      onSelect: (node) => {
-        // WARP affordance shows only when a system is selected; opening the
-        // schematic (DESCEND) is the bar's contextual center, not a DOM button.
-        if (this._warpBtn) this._warpBtn.classList.toggle('hidden', !node);
-        // remember the selected system's location so DESCEND can open its schematic
-        this._selectedLocation = node && this.map ? this.map.locationOf(node) : null;
-        this._selectedIsCore = this._selectedLocation
-          ? isCoreSystem(this._selectedLocation.galaxySeed, this._selectedLocation.systemSeed)
-          : false;
-        this._selectedName = node && this.map ? this.map.systemName(node) : null;
-        this._descend = false; // a new/cleared selection retracts the descend panel
-      },
-      onTravel: (node, location) => {
-        // in-memory transition to flight at the picked system (real galaxy+system)
-        if (this._warpBtn) this._warpBtn.textContent = 'WARPING…';
-        this.requestTransition({ to: 'flight', location, effect: 'warp', warpMode: 'condensed' });
-      },
-    });
+    // The vessel-traversal state (orbit / fly / descend) drives selection now, so
+    // GalaxyMap needs no onSelect / onTravel callbacks: update() rewrites the descend
+    // target + button from the orbit state every frame, and DESCEND calls
+    // requestTransition directly. GalaxyMap's own tap-select still fires but is
+    // overridden each frame, so it has no visible effect.
+    this.map = new GalaxyMap();
     this.map.setViewport(W, H, this._dpr);
     // bind to the galaxy the player is in, if the location carries one
     if (game.location && game.location.galaxySeed != null) {
@@ -173,10 +165,10 @@ export class MapScene extends Scene {
           ? isCoreSystem(this._selectedLocation.galaxySeed, this._selectedLocation.systemSeed)
           : false;
       }
-      if (this._warpBtn) this._warpBtn.classList.remove('hidden');
+      if (this._descendBtn) this._descendBtn.classList.remove('hidden');
     } else {
       if (this.map.mode === 'galaxy') this._selectedLocation = null;
-      if (this._warpBtn) this._warpBtn.classList.add('hidden');
+      if (this._descendBtn) this._descendBtn.classList.add('hidden');
     }
   }
 
@@ -264,9 +256,10 @@ export class MapScene extends Scene {
     return { backdrop: this._wcBuf, stars, bodies: [] };
   }
 
-  // ── persistent cockpit HUD hooks. The visor shows the occupied galaxy. With a
-  // system selected, the bar's center becomes DESCEND (open the schematic viewer);
-  // otherwise it's MENU. WARP (fly to the system) stays its own control. ──
+  // ── persistent cockpit HUD hooks. The visor shows the occupied galaxy; tapping
+  // it (hudAction) opens / retracts a schematic view of the system the vessel is
+  // orbiting. Flying down INTO that system is the separate DESCEND button (a
+  // condensed warp), built in _buildControls. ──
   hudState() {
     const g = this.map && this.map.galaxy;
     const sel = this._selectedLocation;
@@ -311,9 +304,9 @@ export class MapScene extends Scene {
     this._teardownControls();
   }
 
-  // ── DOM control: WARP, shown when a system is selected — flies to that system
-  // (warp is unchanged; only the label is WARP now). Opening the schematic is the
-  // bar's DESCEND center, not a button. Built on enter, removed on exit.
+  // ── DOM control: DESCEND, shown while the vessel is orbiting a system -- flies
+  // you down into it (a condensed warp -> flight). update() drives its visibility +
+  // the target from the orbit state. Built on enter, removed on exit.
   _buildControls() {
     if (typeof document === 'undefined' || this._controls) return;
     if (!document.getElementById('map-scene-style')) {
@@ -327,14 +320,14 @@ export class MapScene extends Scene {
     }
     const wrap = document.createElement('div');
     wrap.id = 'map-controls';
-    const warp = document.createElement('button');
-    warp.textContent = 'DESCEND';
-    warp.classList.add('hidden');
-    warp.addEventListener('click', (e) => {
+    const descendBtn = document.createElement('button');
+    descendBtn.textContent = 'DESCEND';
+    descendBtn.classList.add('hidden');
+    descendBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       // descend (condensed warp) into the system the vessel is orbiting
       if (!this._selectedLocation) return;
-      warp.textContent = 'DESCENDING…';
+      descendBtn.textContent = 'DESCENDING…';
       this.requestTransition({
         to: 'flight',
         location: this._selectedLocation,
@@ -342,17 +335,17 @@ export class MapScene extends Scene {
         warpMode: 'condensed',
       });
     });
-    wrap.appendChild(warp);
+    wrap.appendChild(descendBtn);
     document.body.appendChild(wrap);
     this._controls = wrap;
-    this._warpBtn = warp;
+    this._descendBtn = descendBtn;
   }
 
   _teardownControls() {
     if (this._controls && this._controls.parentNode)
       this._controls.parentNode.removeChild(this._controls);
     this._controls = null;
-    this._warpBtn = null;
+    this._descendBtn = null;
   }
 
   // ── input ── pointer events still drive GalaxyMap (pinch-zoom, the galaxy<->
@@ -409,6 +402,7 @@ export class MapScene extends Scene {
       }
     }
     if (best >= 0) {
+      this._descend = false; // flying retracts the schematic panel (we are leaving)
       this._vessel = selectTarget(
         this._vessel,
         best,
