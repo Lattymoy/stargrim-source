@@ -68,8 +68,9 @@ fight, recruit, refuel, investigate). Every sound has a real moment:
   the haul).
 - **Combat:** WEAPON (you fire) · HIT (your shot connects) · TAKE DAMAGE (your
   hull / you, hit) · ENEMY DOWN (a foe destroyed).
-- **Space / vessel:** WARP (FTL jump — the transition, see [[Warp & Travel]]) ·
-  DOCK (orbit / station latch).
+- **Space / vessel:** WARP (FTL jump — **LOCKED 2026-06-17**: three AI sounds
+  wired in the prototype, buildup `warp-charge` + jump `warp` + arrival
+  `warp-arrival`; see [[Warp & Travel]]) · DOCK (orbit / station latch).
 - **Threat:** DANGER SWELL (rising under `galaxyDanger`, see [[Morph Design]]) ·
   ALERT (hazard / combat alarm) · CRITICAL (low health, dire).
 - **UI / cockpit:** TICK (navigate) · CONFIRM (accept) · DENY (blocked) · PANEL

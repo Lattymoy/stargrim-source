@@ -1,7 +1,8 @@
 # Warp & Travel (Stargrim)
 
 **Status:** DESIGN — the **model is LOCKED** and **both route webs are AS-BUILT**
-(galaxy + universe, the pixel-hyperlane look, 2026-06-16). Still **OPEN**: the economy
+(galaxy + universe, the pixel-hyperlane look, 2026-06-16). The **warp transition
+(visual + audio) is LOCKED** (prototype, 2026-06-17). Still **OPEN**: the economy
 numbers, the galaxy→universe gate, Warp Cores, and the fog/cost wiring. The solar→galaxy
 warp is **IN-RUNTIME**. Started 2026-06-16.
 
@@ -126,3 +127,40 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 placeholder pull while the game systems develop. The warp _mechanics_ (cost, cores,
 stats) can be built without the _motivation_ locked; the "why" lands as the loop
 fills in.
+
+---
+
+## The warp transition — visual + audio (LOCKED 2026-06-17)
+
+The look + sound of a jump, locked to Mac's eye. Prototype:
+`prototypes/warp-sequence.html` (vite `warpSequence`). Tier-agnostic — one
+treatment serves every crossing.
+
+**Shape (simplified):** charge -> punch -> arrive. The old busy layers (the
+full-screen fracture-tear, warp-tunnel, cockpit-UI warp, chroma fringing,
+telemetry) are OFF; the recognisable flow + pacing stay.
+
+**Streaks:** the **real background stars** (captured positions, not a synthetic
+field) stretched directionally toward a point AHEAD of the ship — **no radial
+burst around the ship** — and **masked off every body** (sun / planet / galaxy
+core), so a streak never crosses a body.
+
+**Ship warp:** an engine-core bloom that builds with the burn, the hull
+stretching forward into a blue-white **light-lance**, and a detailed **FTL rip**
+(hot core + glow halo + crackling arcs + punch-through flare) the ship lances
+into. Launch window ~900ms so the tear has room; streaks thinned so the additive
+bloom does not flood it.
+
+**AI audio (ElevenLabs, in `public/audio/signature/`):** the full arc —
+**buildup** `warp-charge.mp3` (spool-up through the charge) -> **jump**
+`warp.mp3` (the punch) -> **arrival** `warp-arrival.mp3` (drop-out resolve on
+settle). All preloaded at init; the `aiAudio` toggle gates the old procedural
+voices off.
+
+**Tuning:** Mac's COPY TUNING is folded into the prototype defaults (filaments
+off, preShake 2, shipStreak 2 for the long lance, flicker 0.1, the tear set).
+**Re-tuning this requires Mac's approval.**
+
+**Still OPEN (integration):** the star + galaxy **backdrops are stand-ins** —
+wire the real `renderStar` / `renderGalaxy` then; and the **Option B** tier
+restructure (every crossing its own discrete warp) lands at integration.
