@@ -136,9 +136,10 @@ const PCY = H * 1.18; // centre well below screen
 const PR = H * 0.98;
 function drawPlanet(c, rot, atmoBoost) {
   const cx = W * 0.5;
+  const ldir = [0.628, -0.778]; // light from upper-right
   // soft outer atmosphere halo (drawn before the disc)
-  const halo = c.createRadialGradient(cx, PCY, PR * 0.97, cx, PCY, PR * 1.14);
-  halo.addColorStop(0, rgba(TUNE.atmoColor, 0.0));
+  const halo = c.createRadialGradient(cx, PCY, PR * 0.97, cx, PCY, PR * 1.15);
+  halo.addColorStop(0, rgba(TUNE.atmoColor, 0));
   halo.addColorStop(0.4, rgba(TUNE.atmoColor, 0.16 + 0.25 * atmoBoost));
   halo.addColorStop(1, rgba(TUNE.atmoColor, 0));
   c.fillStyle = halo;
@@ -153,52 +154,87 @@ function drawPlanet(c, rot, atmoBoost) {
   const lx = cx + PR * 0.5,
     ly = PCY - PR * 0.62;
   const base = c.createRadialGradient(lx, ly, PR * 0.05, cx, PCY, PR * 1.25);
-  const lit = mix(TUNE.planetTint, [255, 255, 255], 0.35);
-  const dark = mix(TUNE.planetTint, [4, 8, 18], 0.78);
+  const lit = mix(TUNE.planetTint, [255, 255, 255], 0.38);
+  const dark = mix(TUNE.planetTint, [3, 6, 16], 0.82);
   base.addColorStop(0, `rgb(${lit.map(Math.round).join(',')})`);
   base.addColorStop(0.45, `rgb(${TUNE.planetTint.map(Math.round).join(',')})`);
   base.addColorStop(1, `rgb(${dark.map(Math.round).join(',')})`);
   c.fillStyle = base;
   c.fillRect(0, 0, W, H);
 
-  // cloud bands — fbm streaks scrolling in longitude
-  c.globalAlpha = 0.5;
+  // swirled cloud bands, lit only on the day side
   const step = 5;
   for (let y = PCY - PR; y < H + step; y += step) {
     if (y < -step) continue;
     for (let x = 0; x < W; x += step) {
-      const n = fbm((x + rot * 80) * 0.012, y * 0.02, 4);
+      const dx = x - cx,
+        dy = y - PCY,
+        d = Math.hypot(dx, dy);
+      if (d > PR) continue;
+      const litf = clamp01((dx / d) * ldir[0] + (dy / d) * ldir[1] + 0.25);
+      const wx = fbm(x * 0.006 + rot, y * 0.01, 2);
+      const n = fbm((x + rot * 80) * 0.012 + wx * 2.5, y * 0.02 + wx * 1.6, 4);
       const band = fbm(x * 0.004 + 11, y * 0.03, 2);
       const cl = clamp01((n + band - 0.95) * 2.2);
       if (cl > 0.02) {
-        c.fillStyle = rgba(TUNE.cloudTint, cl * 0.5);
+        c.fillStyle = rgba(TUNE.cloudTint, cl * 0.6 * litf);
         c.fillRect(x, y, step + 1, step + 1);
       }
     }
   }
-  c.globalAlpha = 1;
+
+  // night-side city lights on the shadowed hemisphere, twinkling
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 150; i++) {
+    const px = hash(i, 1) * W;
+    const py = PCY - PR + hash(i, 2) * (PR * 0.85);
+    const dx = px - cx,
+      dy = py - PCY,
+      d = Math.hypot(dx, dy);
+    if (d > PR * 0.992) continue;
+    const lf = (dx / d) * ldir[0] + (dy / d) * ldir[1];
+    if (lf > -0.04) continue; // dark side only
+    const tw = 0.45 + 0.55 * Math.sin(STATE.t * (2 + hash(i, 4) * 4) + i * 1.7);
+    const a = clamp01((-lf - 0.04) * 1.6) * Math.max(0, tw) * hash(i, 5) * 0.85;
+    if (a < 0.02) continue;
+    c.fillStyle = rgba([255, 206, 138], a);
+    c.fillRect(px, py, 1.3, 1.3);
+  }
+  c.globalCompositeOperation = 'source-over';
 
   // terminator darkening on the far (lower-left) side
   const term = c.createLinearGradient(cx + PR * 0.4, PCY - PR * 0.4, cx - PR * 0.7, PCY + PR * 0.5);
   term.addColorStop(0, 'rgba(0,0,0,0)');
-  term.addColorStop(0.6, 'rgba(0,0,0,0)');
-  term.addColorStop(1, 'rgba(2,4,10,0.7)');
+  term.addColorStop(0.55, 'rgba(0,0,0,0)');
+  term.addColorStop(1, 'rgba(2,4,10,0.72)');
   c.fillStyle = term;
   c.fillRect(0, 0, W, H);
   c.restore();
 
-  // atmosphere limb: a luminous rim hugging the lit upper edge
+  // atmosphere limb: graded bright on the sunward edge, fading into night
   c.save();
-  c.lineWidth = 3.2;
-  c.strokeStyle = rgba(mix(TUNE.atmoColor, [255, 255, 255], 0.4), 0.7 + 0.3 * atmoBoost);
-  c.beginPath();
-  c.arc(cx, PCY, PR + 1, Math.PI * 1.18, Math.PI * 1.92);
-  c.stroke();
-  c.lineWidth = 8;
-  c.strokeStyle = rgba(TUNE.atmoColor, 0.25 + 0.3 * atmoBoost);
-  c.beginPath();
-  c.arc(cx, PCY, PR + 4, Math.PI * 1.15, Math.PI * 1.95);
-  c.stroke();
+  const a0 = Math.PI * 1.12,
+    a1 = Math.PI * 1.96,
+    segs = 22;
+  for (let i = 0; i < segs; i++) {
+    const t0 = i / segs,
+      t1 = (i + 1) / segs;
+    const ang = a0 + (a1 - a0) * ((t0 + t1) / 2);
+    const litf = clamp01(Math.cos(ang) * ldir[0] + Math.sin(ang) * ldir[1] + 0.45);
+    c.strokeStyle = rgba(
+      mix(TUNE.atmoColor, [255, 255, 255], 0.45),
+      (0.32 + 0.5 * litf) * (0.7 + 0.3 * atmoBoost),
+    );
+    c.lineWidth = 2.4 + 2.4 * litf;
+    c.beginPath();
+    c.arc(cx, PCY, PR + 1, a0 + (a1 - a0) * t0, a0 + (a1 - a0) * t1);
+    c.stroke();
+    c.strokeStyle = rgba(TUNE.atmoColor, (0.12 + 0.28 * litf) * (0.7 + 0.3 * atmoBoost));
+    c.lineWidth = 7 + 4 * litf;
+    c.beginPath();
+    c.arc(cx, PCY, PR + 4, a0 + (a1 - a0) * t0, a0 + (a1 - a0) * t1);
+    c.stroke();
+  }
   c.restore();
 }
 
@@ -743,20 +779,47 @@ function renderFrame() {
       drawCraft(ctx, p.x, p.y, sc, p.ang, { glow: 1, heat: Math.max(0, (k - 0.7) / 0.3) });
     }
   } else if (ph === 'entry') {
-    // hard plasma bloom at the atmospheric interface
+    // violent atmospheric interface: shockwave rings + flung debris + plasma bloom
     const k = clamp01(cl / TUNE.entryDur);
     drawAtmosphere(ctx, 0.02, 1);
-    const p = podAt(1);
-    drawCraft(ctx, W * 0.42, H * 0.5, lerp(0.8, 1.2, k), 0.1, { glow: 1, heat: 1 });
-    // bloom
+    const ix = W * 0.42,
+      iy = H * 0.5;
+    drawCraft(ctx, ix, iy, lerp(0.85, 1.25, k), 0.1, { glow: 1, heat: 1 });
+    ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const bg = ctx.createRadialGradient(W * 0.42, H * 0.5, 0, W * 0.42, H * 0.5, 240 * (0.4 + k));
-    bg.addColorStop(0, rgba([255, 255, 245], 0.5 * (1 - k * 0.4)));
-    bg.addColorStop(0.4, rgba(TUNE.plasma, 0.3));
+    // expanding shockwave rings (staggered)
+    for (let r = 0; r < 2; r++) {
+      const kk = clamp01(k * 1.2 - r * 0.25);
+      if (kk <= 0) continue;
+      const rad = easeOut(kk) * 300 + 20;
+      ctx.strokeStyle = rgba(mix([255, 255, 245], TUNE.plasma, 0.5), (1 - kk) * 0.85);
+      ctx.lineWidth = (1 - kk) * 8 + 1.5;
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, rad, rad * 0.78, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // debris + sparks flung from the impact
+    for (let i = 0; i < 26; i++) {
+      const ang = hash(i, 1) * Math.PI * 2;
+      const sp = (60 + hash(i, 2) * 220) * easeOut(k);
+      const dx = Math.cos(ang) * sp,
+        dy = Math.sin(ang) * sp * 0.85;
+      const len = 4 + hash(i, 4) * 10;
+      ctx.strokeStyle = rgba(mix(TUNE.plasma, [255, 130, 60], hash(i, 5)), (1 - k) * hash(i, 3));
+      ctx.lineWidth = 1 + hash(i, 6) * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ix + dx, iy + dy);
+      ctx.lineTo(ix + dx * (1 - len / sp), iy + dy * (1 - len / sp));
+      ctx.stroke();
+    }
+    // core bloom
+    const bg = ctx.createRadialGradient(ix, iy, 0, ix, iy, 260 * (0.4 + k));
+    bg.addColorStop(0, rgba([255, 255, 245], 0.4 * (1 - k * 0.4)));
+    bg.addColorStop(0.4, rgba(TUNE.plasma, 0.24));
     bg.addColorStop(1, rgba(TUNE.heat, 0));
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
   } else if (ph === 'atmosphere') {
     const k = ease(clamp01(cl / TUNE.atmoDur));
     const heat = Math.max(0, 1 - cl / (TUNE.atmoDur * 0.4));
