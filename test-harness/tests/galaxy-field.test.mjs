@@ -43,16 +43,16 @@ ok('core apex highest, falls off outward (black-hole galaxy)', () => {
   return core >= galaxyDanger(0.5, 0, g) && galaxyDanger(0.5, 0, g) >= galaxyDanger(0.99, 0, g);
 });
 
-// no black hole -> no core-ward gradient (a node-free spot reads ~0)
+// no black hole -> no core-ward gradient. Black-hole-less galaxies no longer
+// occur naturally (every galaxy now carries a central core black hole), but
+// galaxyDanger still honours the flag, so build a synthetic no-BH galaxy from a
+// real one's nodes: the core apex exists only WITH a black hole, so the no-BH
+// centre is never hotter than the with-BH centre over the same nodes.
 ok('no black hole -> no core gradient', () => {
-  let g = null;
-  for (let s = 0; s < 3000 && !g; s++) {
-    const cand = generateGalaxy(s * 7 + 5);
-    if (!cand.hasBlackHole) g = cand;
-  }
-  // center, but only valid if no influencer node sits on it; the core gradient
-  // itself must contribute nothing without a black hole
-  return galaxyDanger(0, 0, g) <= galaxyDanger(0, 0, { hasBlackHole: false, nodes: g.nodes });
+  const real = generateGalaxy(12345);
+  const noBH = { hasBlackHole: false, nodes: real.nodes };
+  const withBH = { hasBlackHole: true, nodes: real.nodes };
+  return galaxyDanger(0, 0, noBH) <= galaxyDanger(0, 0, withBH);
 });
 
 // neutron regional warp: a neutron node far from the core elevates its

@@ -196,7 +196,13 @@ function galaxyShape(galaxySeed, forceType) {
   if (forceType && GALAXY_TYPES.includes(forceType)) type = forceType;
   const orientation = rng() * Math.PI * 2;
   const params = buildParams(type, rng);
-  const hasBlackHole = type === 'irregular' ? rng() < 0.5 : true;
+  // Every galaxy carries a central black hole (the core is the galaxy-exit gate
+  // you descend through, so it should always be the dramatic one). The irregular
+  // roll is still DRAWN (not removed) so the downstream rng sequence — node
+  // count, placement, classes, links — stays byte-identical for irregular
+  // galaxies; only the black-hole presence is forced on.
+  if (type === 'irregular') rng();
+  const hasBlackHole = true;
   return { seed, rng, type, orientation, params, hasBlackHole };
 }
 
