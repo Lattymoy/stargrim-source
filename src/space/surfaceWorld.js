@@ -1524,6 +1524,17 @@ function renderFigure() {
     bands: 4,
     anchorY: N * 0.92,
   });
+  // soft contact shadow grounds the figure on the terrain
+  const shR = FIG_PX * 0.42;
+  const sg = gctx.createRadialGradient(sx, sy, 0, sx, sy, shR);
+  sg.addColorStop(0, 'rgba(5,7,14,0.42)');
+  sg.addColorStop(1, 'rgba(5,7,14,0)');
+  gctx.save();
+  gctx.fillStyle = sg;
+  gctx.beginPath();
+  gctx.ellipse(sx, sy, shR, shR * 0.45, 0, 0, Math.PI * 2);
+  gctx.fill();
+  gctx.restore();
   gctx.imageSmoothingEnabled = false;
   gctx.drawImage(figureBuf, Math.round(sx - N / 2), Math.round(sy - N * 0.92), N, N);
 }
