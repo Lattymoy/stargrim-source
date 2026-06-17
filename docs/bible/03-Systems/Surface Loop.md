@@ -39,6 +39,14 @@ more haul = more risk of not making it back.
 
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
+> **SUPERSEDED (2026-06-17) by [[Interior Scenes Arc]].** Interiors are now
+> **separate scenes** entered by a **seamless scene-swap** (push-in → darken →
+> swap renderers → pull-out), NOT a same-scene downward camera pan — and the first
+> interior is **combat caverns**, not shelter. The camera-pan mechanic below is
+> historical. The shelter/mining intent (`shelterFactor`, caves vs buildings) may
+> re-home onto the framework as other interior _types_ later, but the transition
+> mechanic described here is replaced.
+
 > **No prototype (removed 2026-06-13).** The old `interior-prototype.html` feel-prototype was deleted — very old, unused. The mechanic described below is design intent only: not built, and to be re-grounded on the morph surface if/when interiors are built. Mining / loot / interior generation / threats-inside remain open.
 
 The world is **vertically stacked**: the exterior surface on top, an interior

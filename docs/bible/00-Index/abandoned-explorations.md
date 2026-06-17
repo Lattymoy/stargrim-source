@@ -120,3 +120,23 @@ boundary plays the locked warp transition.
 galaxy->universe continuous zoom (the home galaxy shrinking to its universe
 sprite) is worth keeping; the warp transition stays for the **discrete jumps**
 only (solar<->galaxy + lateral core-cost jumps). See [[Warp & Travel]].
+
+## Canyon dungeon carved into the surface height field
+
+**What:** The first approach to deep-combat dungeons — a descending corridor/arena
+gauntlet carved DOWN into the surface `elevAt` (a slot override: keypointed floor
+depth + half-width + steep walls), prototyped in `surface-view.html`, so the
+existing voxel renderer drew it with no new tech. The sun-shadow march
+(`roverGroundH`) was made canyon-aware so the rover + cast shadows read the carved
+floor instead of phantom flat ground.
+
+**Why killed (2026-06-17):** It read as a **dark pit**, not a walled dungeon. A deep
+carve sits in the surface renderer's sun-shadow AND its atmospheric depth-fade AND
+elevation occlusion, so the interior goes dark _wherever_ it sits — fixing the
+false-shadow, forcing noon, and reframing the morph inside an arena all left it
+dark. The darkness was the signal that **combat doesn't belong on the surface**.
+Replaced by separate **interior scenes** (own lighting, own camera, own dressing,
+plus a perf win) → [[Interior Scenes Arc]]. The gauntlet _shape_ (corridor → arena
+→ boss) and the combat-seal design carry over to the cavern interior; only the
+carve-into-terrain delivery is abandoned. The carve code still sits in
+`surface-view.html` (committed `da9bc4c`) pending Mac's call to revert it.
