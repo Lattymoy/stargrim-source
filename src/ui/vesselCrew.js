@@ -33,7 +33,7 @@ export function spawnCrew(ship, modIdx) {
   const m = ship[modIdx];
   const wc = workCell(m);
   const pose = MODULES[m.type].pose; // null for structural
-  return {
+  const k = {
     cc: wc.col + 0.5, // fractional cell position (centre)
     cr: wc.row,
     heading: -Math.PI / 2, // face right
@@ -44,6 +44,21 @@ export function spawnCrew(ship, modIdx) {
     pi: 0, // index into path
     state: pose ? 'work' : 'idle',
   };
+  // HANGAR: the tech works a console on each side of the deck and walks between
+  // them (set up the two stations + start at the left one).
+  if (m.type === 'hangar') {
+    const fr = m.row + m.h - 1;
+    k.stations = [
+      { col: m.col + 1.3, row: fr },
+      { col: m.col + 3.7, row: fr },
+    ];
+    k.si = 0;
+    k.dwell = 2 + Math.random() * 2;
+    k.cc = k.stations[0].col + 0.5;
+    k.cr = fr;
+    k.heading = 0; // back-on while working a console
+  }
+  return k;
 }
 
 // one crew at each non-structural module
@@ -74,6 +89,7 @@ export function stepCrew(crew, dt, carryIdx = -1) {
         if (k.pi >= k.path.length) {
           k.state = k.pose ? 'work' : 'idle';
           k.path = null;
+          if (k.stations) k.heading = 0; // back-on to work the console
         }
       } else {
         k.cc += (dx / d) * step;
@@ -83,6 +99,19 @@ export function stepCrew(crew, dt, carryIdx = -1) {
       k.phase += dt * GAIT;
     } else {
       k.phase += dt * 1.5;
+      // station patrol (HANGAR tech): dwell at the current console, then walk to
+      // the next one
+      if (k.stations && k.state === 'work') {
+        k.dwell -= dt;
+        if (k.dwell <= 0) {
+          k.si = (k.si + 1) % k.stations.length;
+          const s = k.stations[k.si];
+          k.path = [{ col: s.col, row: s.row }];
+          k.pi = 0;
+          k.state = 'walk';
+          k.dwell = 3 + Math.random() * 2;
+        }
+      }
     }
   });
 }

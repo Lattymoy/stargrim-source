@@ -43,7 +43,15 @@ export const MODULES = {
   galley: { name: 'GALLEY', base: 2, color: '#d8a85a', pose: 'cooking', lane: 'support' },
   medbay: { name: 'MEDBAY', base: 2, color: '#7fd8c0', pose: 'fixing', lane: 'support' },
   cargo: { name: 'CARGO', base: 2, color: '#b89a6a', pose: 'fixing', lane: 'support' },
-  morphbay: { name: 'MORPH BAY', base: 3, color: '#9a86e0', pose: 'tinker', lane: 'support' },
+  hangar: {
+    name: 'HANGAR',
+    base: 3,
+    w: 6,
+    h: 6,
+    color: '#9a86e0',
+    pose: 'tinker',
+    lane: 'support',
+  },
   corridor: { name: 'CORRIDOR', base: 1, color: '#566782', pose: null, lane: 'structural' },
   lift: { name: 'LIFT', base: 1, color: '#8a9ab0', pose: null, lane: 'structural' },
 };

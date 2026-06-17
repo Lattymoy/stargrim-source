@@ -13,6 +13,7 @@
  */
 
 import { PALETTE } from './cockpitHud.js';
+import { makePalette, buildWalker, renderRoverSprite } from '../morph/rover.js';
 
 const _P = PALETTE;
 const TAU = Math.PI * 2;
@@ -659,55 +660,179 @@ function rCargo(ctx, x, y, w, h, fy, t) {
   ctx.fillRect(x + w * 0.1 + s * 0.5 + 1.5 + s * 0.4, fy - s * 2 - 3 + s * 0.4, 2, 2);
 }
 
-function rMorph(ctx, x, y, w, h, fy, t) {
-  deck(ctx, x, fy, w);
-  // a docking cradle holding a morph (the vehicle), overhead service arm
-  const dx = x + w * 0.18;
-  const dw = w * 0.52;
-  ctx.strokeStyle = A(0.55);
-  ctx.lineWidth = 1.4;
-  // cradle arms
-  ctx.beginPath();
-  ctx.moveTo(dx, fy);
-  ctx.lineTo(dx, fy - h * 0.12);
-  ctx.lineTo(dx + dw * 0.18, fy - h * 0.2);
-  ctx.moveTo(dx + dw, fy);
-  ctx.lineTo(dx + dw, fy - h * 0.12);
-  ctx.lineTo(dx + dw - dw * 0.18, fy - h * 0.2);
-  ctx.stroke();
-  // morph silhouette (a low pod/buggy)
-  const f = pulse(t, 2, 0);
-  ctx.fillStyle = A(0.14 + 0.1 * f);
-  ctx.beginPath();
-  ctx.moveTo(dx + dw * 0.12, fy - h * 0.2);
-  ctx.lineTo(dx + dw * 0.3, fy - h * 0.36);
-  ctx.lineTo(dx + dw * 0.7, fy - h * 0.36);
-  ctx.lineTo(dx + dw * 0.88, fy - h * 0.2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = AB(0.7);
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-  ctx.fillStyle = AB(0.4 + 0.4 * f);
-  ctx.fillRect(dx + dw * 0.34, fy - h * 0.32, dw * 0.32, h * 0.08); // canopy glow
-  // overhead service arm (jointed)
-  const aa = Math.sin(t * 1.2) * 0.3;
-  ctx.strokeStyle = AB(0.7);
-  ctx.lineWidth = 1.6;
+// ── morph forms shown in the HANGAR (the actual sprites, in CRT amber) ──
+// Rendered with the same amber phosphor + bloom + scanline treatment as the crew
+// NPCs (buildCrtSprite), so a stored morph reads on the same CRT as everything
+// else. Generic over the form's faces, so future shape variations drop in.
+function amberize(c) {
+  const L = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+  const k = Math.min(1, 0.32 + 0.78 * L);
+  return [Math.round(255 * k), Math.round(213 * k), Math.round(132 * k)];
+}
+let _amberPal = null;
+function amberPal() {
+  if (_amberPal) return _amberPal;
+  const base = makePalette('ALLIANCE');
+  const p = {};
+  for (const k in base) p[k] = amberize(base[k]);
+  if (p.light) p.light = [255, 236, 182]; // glow stays bright
+  _amberPal = p;
+  return _amberPal;
+}
+let _scanPat = null;
+function scanPattern(ctx) {
+  if (_scanPat) return _scanPat;
+  const sc = document.createElement('canvas');
+  sc.width = 1;
+  sc.height = 2;
+  const s = sc.getContext('2d');
+  s.fillStyle = 'rgba(0,0,0,0.34)';
+  s.fillRect(0, 1, 1, 1);
+  _scanPat = ctx.createPattern(sc, 'repeat');
+  return _scanPat;
+}
+// amber bloom halo + sharp phosphor + masked scanlines — matches crew buildCrtSprite
+function crtPost(b, N, pix) {
+  const W = N * pix;
+  const o = document.createElement('canvas');
+  o.width = W;
+  o.height = W;
+  const ox = o.getContext('2d');
+  ox.imageSmoothingEnabled = true;
+  ox.globalCompositeOperation = 'lighter';
+  ox.globalAlpha = 0.5;
+  ox.filter = `blur(${(pix * 1.3).toFixed(1)}px)`;
+  ox.drawImage(b, 0, 0, N, N, 0, 0, W, W);
+  ox.filter = 'none';
+  ox.globalAlpha = 1;
+  ox.globalCompositeOperation = 'source-over';
+  ox.imageSmoothingEnabled = false;
+  ox.drawImage(b, 0, 0, N, N, 0, 0, W, W);
+  ox.globalCompositeOperation = 'source-atop';
+  ox.fillStyle = scanPattern(ox);
+  ox.fillRect(0, 0, W, W);
+  ox.globalCompositeOperation = 'source-over';
+  return o;
+}
+// build + cache a CRT-amber morph sprite, cropped tight to its content
+const _morphCache = new Map();
+function crtMorphSprite(key, makeFaces, heading, scale, pix) {
+  let s = _morphCache.get(key);
+  if (s) return s;
+  const C = amberPal();
+  const faces = makeFaces(C);
+  const N = Math.ceil(58 * scale) + 16;
+  const b = document.createElement('canvas');
+  b.width = N;
+  b.height = N;
+  renderRoverSprite(b, faces, C, { heading, scale, sun: 55, anchorY: N - 8 });
+  const post = crtPost(b, N, pix);
+  const W = N * pix;
+  const id = post.getContext('2d').getImageData(0, 0, W, W).data;
+  let x0 = W,
+    y0 = W,
+    x1 = 0,
+    y1 = 0;
+  for (let py = 0; py < W; py++)
+    for (let px = 0; px < W; px++)
+      if (id[(py * W + px) * 4 + 3] > 8) {
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+      }
+  const cw = Math.max(1, x1 - x0 + 1);
+  const ch = Math.max(1, y1 - y0 + 1);
+  const c = document.createElement('canvas');
+  c.width = cw;
+  c.height = ch;
+  c.getContext('2d').drawImage(post, x0, y0, cw, ch, 0, 0, cw, ch);
+  s = { canvas: c, w: cw, h: ch };
+  _morphCache.set(key, s);
+  return s;
+}
+// draw a cached morph sprite centred on cx; anchor its 'top' / 'center' / bottom at y
+function drawMorph(ctx, s, cx, y, anchor) {
+  ctx.imageSmoothingEnabled = false;
+  const dx = Math.round(cx - s.w / 2);
+  const dy =
+    anchor === 'top'
+      ? Math.round(y)
+      : anchor === 'center'
+        ? Math.round(y - s.h / 2)
+        : Math.round(y - s.h);
+  ctx.drawImage(s.canvas, dx, dy);
+}
+const botFaces = (C) => buildWalker(C, { m: 1, mov: 0, phase: 0, t: 0 });
+
+// a flat, front-on control terminal (no faked 3/4 top) — cabinet + lit screen
+// with readout bars + a blinking cursor + a button row, all square to the viewer
+// so it sits in the same elevation as the front-facing bots.
+function hangarConsole(ctx, cx, fy, w, h, t, seed) {
+  const top = fy - h;
+  ctx.fillStyle = warm(0.88);
+  ctx.fillRect(cx - w / 2, top, w, h);
+  ctx.strokeStyle = A(0.5);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(cx - w / 2 + 0.5, top + 0.5, w - 1, h - 1);
+  // screen
+  const sw = w * 0.78;
+  const sh = h * 0.5;
+  const sx = cx - sw / 2;
+  const sy = top + h * 0.1;
+  ctx.fillStyle = 'rgba(12,9,4,0.96)';
+  ctx.fillRect(sx, sy, sw, sh);
+  ctx.strokeStyle = AB(0.4);
+  ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
   ctx.save();
-  ctx.translate(dx + dw * 0.5, y + h * 0.1);
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.rotate(0.4 + aa);
-  ctx.lineTo(0, h * 0.16);
-  ctx.stroke();
-  ctx.translate(0, h * 0.16);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.rotate(-0.8 - aa);
-  ctx.lineTo(0, h * 0.12);
-  ctx.stroke();
+  ctx.rect(sx + 1, sy + 1, sw - 2, sh - 2);
+  ctx.clip();
+  const rows = 4;
+  for (let i = 0; i < rows; i++) {
+    const ly = sy + 2 + i * ((sh - 3) / rows);
+    ctx.fillStyle = A(0.45);
+    ctx.fillRect(sx + 2, ly, (sw - 4) * (0.35 + 0.5 * pulse(t, 1.5 + i * 0.6, seed + i)), 1);
+  }
+  if (Math.sin(t * 3 + seed) > 0) {
+    ctx.fillStyle = AB(0.8);
+    ctx.fillRect(sx + sw - 4, sy + sh - 4, 2, 2);
+  }
   ctx.restore();
+  // button row under the screen
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = AB(0.3 + 0.5 * pulse(t, 2.5, seed + i * 2));
+    ctx.fillRect(cx - w * 0.28 + i * w * 0.26, top + h * 0.72, w * 0.16, 2);
+  }
+}
+
+function rHangar(ctx, x, y, w, h, fy, t) {
+  // two crane rows of three holstered bots each (6 stored, front-facing)
+  const botS = crtMorphSprite('bot', botFaces, Math.PI / 2, 1.5, 2);
+  for (let row = 0; row < 2; row++) {
+    const railY = y + h * (0.11 + row * 0.36);
+    ctx.fillStyle = warm(0.7);
+    ctx.fillRect(x + w * 0.05, railY - 2, w * 0.9, 4);
+    ctx.strokeStyle = A(0.5);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + w * 0.05, railY - 2, w * 0.9, 4);
+    for (let i = 0; i < 3; i++) {
+      const bx = x + w * (0.24 + i * 0.26);
+      ctx.strokeStyle = AB(0.5);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(bx, railY + 2);
+      ctx.lineTo(bx, railY + h * 0.03);
+      ctx.stroke();
+      ctx.fillStyle = warm(0.8);
+      ctx.fillRect(bx - 5, railY + h * 0.03, 10, 4); // clamp
+      drawMorph(ctx, botS, bx, railY + h * 0.03 + 3, 'top');
+    }
+  }
+  deck(ctx, x, fy, w);
+  // a console on each side (front-on terminals) for the tech to work + walk between
+  hangarConsole(ctx, x + w * 0.3, fy, w * 0.16, h * 0.14, t, 0);
+  hangarConsole(ctx, x + w * 0.7, fy, w * 0.16, h * 0.14, t, 3);
 }
 
 function rCorridor(ctx, x, y, w, h, fy, t) {
@@ -741,7 +866,7 @@ const ROOMS = {
   galley: rGalley,
   medbay: rMedbay,
   cargo: rCargo,
-  morphbay: rMorph,
+  hangar: rHangar,
   corridor: rCorridor,
 };
 

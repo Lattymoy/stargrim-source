@@ -92,7 +92,7 @@ Two functional lanes plus the structural pieces. The **work pose** is the
 | **MEDBAY** | heal injured crew; treat the blood-mark spiral ([[Starfarers]]) | 2×2 | `fixing` |
 | **TRAINING** | drill room; crew grow aptitudes over time | 2×2 | (training pose — a candidate new pose) |
 | **CARGO HOLD** | the ship-hold stash grid made physical ([[Inventory]]) | 2×2 | `fixing` |
-| **MORPH BAY** | the morph docks here; **LAUNCH a surface run** — the hub→runs hinge | 3×3 | console |
+| **HANGAR** | the morph-fleet bay — 6 bots in two crane rows, Engineering sets capacity (max 6); **LAUNCH a surface run** (hub→runs hinge) | 6×6 (LOCKED) | console (`tinker`) |
 
 ### Structural
 
@@ -173,6 +173,31 @@ UI-interface refresh pass before moving to the next.
   (`consolePro`) with lit readout panels flanking the operator + a slanted control
   surface + indicator lights. Inherits the hull connector doors. Before/after:
   `public/visual-changes/reactor/`.
+
+### HANGAR (LOCKED 2026-06-16)
+
+- **Size:** 6×6. (Replaces the old 3×3 MORPH BAY in the catalog above.)
+- **Starfarer slots:** 1.
+- **Required:** YES.
+- **Aptitude:** Engineering.
+- **Function — morph storage:** the HANGAR stores the player's **morph fleet**.
+  Engineering sets the **capacity** — **max 6** stored morphs. (The render currently
+  shows the full bay; wiring the live count to the Engineering stat is pending a stat
+  consumer — no such stat/count exists in the data model yet.)
+- **Interior (LOCKED 2026-06-16):** `rHangar` (`src/ui/shipRooms.js`) — six bots
+  hang **holstered from two overhead crane rails** (three per row), front-facing,
+  each drawn as the **actual walker sprite** (`buildWalker`, `m:1`) rendered in the
+  **same amber CRT phosphor as the crew**: `crtMorphSprite` re-tints the morph
+  palette to amber by luminance (`amberize`) and applies the crew bloom + scanline
+  post (`crtPost`), tight-cropped + cached. It is **generic over the form's faces**,
+  so future shape variations drop straight in. A **flat, front-on control terminal**
+  (`hangarConsole` — cabinet + lit readout screen + button row, square to the viewer,
+  no faked 3/4 top) sits on **each side of the deck**. The tech **works one console
+  back-on** (`heading: 0`), then **walks** (profile, left/right only) to the other and
+  back — a two-station patrol (`stations` on the crew, stepped in
+  `vesselCrew.stepCrew`; the crew renders at its live position via the default crew
+  layer). Inherits the hull connector doors. Before/after:
+  `public/visual-changes/hangar/`.
 
 ---
 
