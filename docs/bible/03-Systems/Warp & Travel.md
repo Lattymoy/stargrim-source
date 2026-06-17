@@ -194,6 +194,16 @@ jumps only.)
 - **Audio:** the module resolves audio against the Vite base
   (`import.meta.env.BASE_URL` → `…/audio/signature/…`), so the 3-sound arc loads
   in-game; a page-relative `../audio` path 404'd from the site root (fixed).
+- **Audio hardening (2026-06-17 audit):** the warp audio is now preloaded the
+  moment a warp-capable scene (one exposing `warpContext`) enters — the Runtime
+  calls `preloadWarpAudio()` after `next.enter`, so the first warp's charge
+  buildup is not silent. (`loadWarpAudio` was only called at the charge phase, and
+  it decodes async while the charge sound fires synchronously at phase start, so
+  on the first warp the buffer did not yet exist.) `stopAllAudio()` now also stops
+  `_chargeSrc` (the buildup buffer source); it previously stopped only the synth
+  voices, so an interrupted warp could leave the buildup playing. Verified: the 3
+  signature mp3s fetch on the first warp-capable scene entry, before any warp;
+  both warp directions still complete clean, no errors.
 - **Verified:** drove a real `flight → goto('map', effect:'warp')` headlessly
   (390×844 portrait): the locked composition renders over the REAL system (sun +
   planets, ship-less), audio loads (no 404), the sequence completes to the map,
@@ -226,5 +236,13 @@ jumps only.)
   in-game sub is null, so name-only, matching the real HUD). Stand-ins kept only
   as a fallback. The HUD-overlay option that would also remove the brief
   chrome-vs-realHUD swap at the warp boundaries is still open if wanted.
+
+**Module ↔ prototype divergence (note):** `src/space/warp/warpTransition.js` (the
+runtime module) has diverged from `prototypes/warp-sequence.js` (the locked LOOK
+reference): the module added responsive `warpW`, `fromLoc`/`toLoc` injection, and
+the audio preload + `stopAllAudio` completion — none of which are in the prototype.
+The module is the source of truth for the integrated warp. A future LOOK re-tune
+should happen in the prototype with the *visual* delta ported INTO the module, not
+a wholesale re-extract (that would drop the integration changes).
 - **Glow-mask tuning:** the star body-r ×1.8 padding may want a tweak once Mac
   eyes a live warp (streaks clipping the sun glow).

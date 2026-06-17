@@ -421,6 +421,7 @@ function arrivalHit() {
   });
 }
 function stopAllAudio() {
+  stopWarpCharge(0.1); // the buildup is a stored source too (stopVoice misses it)
   stopVoice(_charge, 0.1);
   stopVoice(_transit, 0.1);
   _charge = null;
@@ -1479,6 +1480,15 @@ function ensureCanvas() {
 const playBtn = null; // runtime: no DOM control; setPlayLabel is a no-op
 function setPlayLabel(s) {
   if (playBtn) playBtn.textContent = s;
+}
+
+// Preload the warp audio buffers so the first warp's charge is not silent: the
+// buffers decode async, and the charge sound fires synchronously at phase start,
+// so without a preload it plays before the buffer exists. Idempotent (loadWarpAudio
+// early-returns once cached). Decode works on a suspended context; startWarp
+// resumes it on the warp gesture.
+export function preloadWarpAudio() {
+  loadWarpAudio();
 }
 
 /**

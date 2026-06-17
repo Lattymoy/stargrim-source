@@ -32,6 +32,7 @@ import {
   warpDone,
   warpWidthFor,
   WARP_REF_H,
+  preloadWarpAudio,
 } from '../space/warp/warpTransition.js';
 
 export const RUNTIME_TUNING = {
@@ -136,6 +137,9 @@ export class Runtime {
     this.active = next;
     this.resize(); // size the buffer for this scene (full-res opt-out honoured)
     next.enter(this.game, this.ctx, this.W, this.H);
+    // warp-capable scenes (those exposing warpContext) can warp out; preload the
+    // warp audio now so the first warp's charge buildup is not silent.
+    if (next.warpContext) preloadWarpAudio();
 
     if (warpCtx) {
       // capture the destination frame (live size; the module scales it uniformly,
