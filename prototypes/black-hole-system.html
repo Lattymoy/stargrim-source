@@ -39,11 +39,12 @@
       <div id="label">BLACK HOLE — SYSTEM DISTORTION</div>
     </div>
     <div id="controls">
-      <div class="row"><label>core px</label><input id="CORE" type="range" min="60" max="420" step="2" /><span class="val" id="CORE_v"></span></div>
       <div class="row"><label>hole R</label><input id="HOLE" type="range" min="14" max="160" step="1" /><span class="val" id="HOLE_v"></span></div>
       <div class="row"><label>lens</label><input id="LENS" type="range" min="0" max="4" step="0.05" /><span class="val" id="LENS_v"></span></div>
       <div class="row"><label>swirl</label><input id="SWIRL" type="range" min="0" max="3" step="0.05" /><span class="val" id="SWIRL_v"></span></div>
       <div class="row"><label>smear</label><input id="SMEAR" type="range" min="0" max="2.5" step="0.05" /><span class="val" id="SMEAR_v"></span></div>
+      <div class="row"><label>ring</label><input id="RING" type="range" min="0" max="6" step="0.5" /><span class="val" id="RING_v"></span></div>
+      <div class="row"><label>glow</label><input id="GLOW" type="range" min="0" max="2.5" step="0.05" /><span class="val" id="GLOW_v"></span></div>
       <div class="row"><label>stars</label><input id="STARS" type="range" min="120" max="1200" step="20" /><span class="val" id="STARS_v"></span></div>
       <div class="row"><label>spin</label><input id="SPIN" type="range" min="0" max="2" step="0.05" /><span class="val" id="SPIN_v"></span></div>
       <div class="bar">
@@ -54,9 +55,7 @@
     </div>
 
     <script type="module">
-      import { renderBlackHole } from '../src/space/celestial/blackHole.js';
-
-      const T = { CORE: 300, HOLE: 58, LENS: 2.3, SWIRL: 1.3, SMEAR: 1.1, STARS: 720, SPIN: 0.5 };
+      const T = { HOLE: 58, LENS: 2.3, SWIRL: 1.3, SMEAR: 1.1, STARS: 720, SPIN: 0.5, RING: 2, GLOW: 1.0 };
       let SEED = 7;
 
       const cv = document.getElementById('c');
@@ -158,24 +157,63 @@
           ctx.restore();
         }
 
-        // --- faint accretion haze blending the core into the warped field ---
-        const hazeR = T.CORE * DPR * 0.6;
-        const hg = ctx.createRadialGradient(cx, cy, T.HOLE * 0.8, cx, cy, hazeR);
-        hg.addColorStop(0, 'rgba(255,140,60,0.12)');
-        hg.addColorStop(1, 'rgba(255,140,60,0)');
-        ctx.fillStyle = hg;
-        ctx.fillRect((cx - hazeR) | 0, (cy - hazeR) | 0, (hazeR * 2) | 0, (hazeR * 2) | 0);
+        // ---- the black hole, drawn LIVE (no sprite) ----
+        const Rh = T.HOLE;
 
-        // --- locked black-hole core sprite at center ---
-        const spr = renderBlackHole({ seed: SEED, rotation: time * T.SPIN }).canvas;
-        const D = T.CORE * DPR;
-        ctx.drawImage(spr, (cx - D / 2) | 0, (cy - D / 2) | 0, D | 0, D | 0);
+        // accretion halo: warm glow hugging the void (the heat of bent light)
+        const ao = Rh * 2.7;
+        const ag = ctx.createRadialGradient(cx, cy, Rh * 0.92, cx, cy, ao);
+        ag.addColorStop(0, `rgba(255,228,196,${0.45 * T.GLOW})`);
+        ag.addColorStop(0.22, `rgba(255,150,70,${0.34 * T.GLOW})`);
+        ag.addColorStop(1, 'rgba(120,40,18,0)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = ag;
+        ctx.beginPath(); ctx.arc(cx, cy, ao, 0, 6.283); ctx.fill();
+
+        // swirling infalling matter: tangential streaks, inner faster, Doppler-bright
+        const NS = 84;
+        ctx.lineWidth = 2 * DPR;
+        for (let i = 0; i < NS; i++) {
+          const seedF = (i * 0.61803398875) % 1;
+          const rr = Rh * (1.04 + 1.5 * seedF);
+          const spd = (0.6 + T.SPIN) * (Rh / rr) * 2.4; // Keplerian-ish (inner faster)
+          const ang = i * 0.7773 + time * spd;
+          const dop = 0.3 + 0.7 * (0.5 + 0.5 * Math.cos(ang - 1.4)); // approaching side bright
+          const fl = 0.55 + 0.45 * Math.sin(i * 12.9 + time * 3.1);
+          const x = cx + rr * Math.cos(ang), y = cy + rr * Math.sin(ang);
+          const tx = -Math.sin(ang), ty = Math.cos(ang);
+          const len = (3 + 11 * dop) * DPR;
+          const g = (150 + 95 * dop) | 0, b = (45 + 75 * dop) | 0;
+          ctx.strokeStyle = `rgba(255,${g},${b},${0.11 * T.GLOW * dop * Math.max(0, fl)})`;
+          ctx.beginPath();
+          ctx.moveTo(x - tx * len, y - ty * len);
+          ctx.lineTo(x + tx * len, y + ty * len);
+          ctx.stroke();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+
+        // event horizon: the void
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.arc(cx, cy, Rh, 0, 6.283); ctx.fill();
+
+        // photon ring: brilliant, Doppler-asymmetric, shimmering
+        if (T.RING > 0) {
+          ctx.globalCompositeOperation = 'lighter';
+          const shimmer = 0.85 + 0.15 * Math.sin(time * 4);
+          ctx.strokeStyle = `rgba(255,244,222,${0.5 * shimmer})`;
+          ctx.lineWidth = Math.max(1, T.RING * DPR * 0.5);
+          ctx.beginPath(); ctx.arc(cx, cy, Rh * 1.015, 0, 6.283); ctx.stroke();
+          ctx.strokeStyle = `rgba(255,250,236,${0.95 * shimmer})`;
+          ctx.lineWidth = Math.max(1, T.RING * DPR);
+          ctx.beginPath(); ctx.arc(cx, cy, Rh * 1.015, 0.4, 2.4); ctx.stroke();
+          ctx.globalCompositeOperation = 'source-over';
+        }
 
         requestAnimationFrame(frame);
       }
 
       // controls
-      const ids = ['CORE', 'HOLE', 'LENS', 'SWIRL', 'SMEAR', 'STARS', 'SPIN'];
+      const ids = ['HOLE', 'LENS', 'SWIRL', 'SMEAR', 'RING', 'GLOW', 'STARS', 'SPIN'];
       function syncUI() {
         for (const id of ids) {
           const el = document.getElementById(id);
