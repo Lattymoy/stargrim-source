@@ -142,9 +142,12 @@ the star draw size); both it and the rate are one-line tunables. Navigation is
 unaffected: the black hole sits static at center (always reachable), and even at
 4x the fastest planet (~90 world u/s) is well under the ship's 420 u/s cruise, so
 every body stays catchable with large headroom. The galaxy-MAP marker still uses
-the older `blackHole.js` sprite; the in-system field is the cinematic one. KNOWN
-GAP: the side-on schematic view (VIEW from the map) still draws the core as a
-plain star (a separate renderer, `schematicRender.js`, not yet ported).
+the older `blackHole.js` sprite; the in-system field is the cinematic one. The side-on
+schematic view (VIEW from the map) and the in-flight descend panel render a core
+system's readout as **PURE STATIC** (amber-phosphor snow): the black hole
+corrupts the signal, so you cannot scope a core system out before committing to
+it (`drawSchematic` draw-time flag, gated on the shared `isCoreSystem`). This
+turns the renderer mismatch into the lore: the core is the great unknowable.
 
 **Neutron star (CANON):** the MOST DANGEROUS class and RARE. Exists at two
 scales - a generatable star class with its own no-habitable-band hostile system

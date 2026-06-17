@@ -41,6 +41,7 @@ export class CockpitHud {
     this._scale = 1; // HUD size scale (full-res scenes pass >1; see render)
     this._descend = 0; // eased open/closed progress of the descend (top-bar) panel
     this._descendSeed = null; // system seed the cached schematic bundle is built for
+    this._descendIsCore = false; // is the descended system a galactic core (static readout)?
     this._descendBundle = null;
     this._descendAvailable = false; // is the top bar currently tappable to descend?
     this._descendOpen = false; // is the descend panel currently open?
@@ -83,6 +84,7 @@ export class CockpitHud {
     // ease the descend panel (the top bar expanding) open/closed; build (and
     // cache) the selected system's schematic bundle when it opens on a new seed.
     const desc = st.descend;
+    this._descendIsCore = !!(desc && desc.isCore);
     const dtgt = desc && desc.open ? 1 : 0;
     this._descend += (dtgt - this._descend) * (1 - Math.exp(-0.016 / 0.09));
     if (Math.abs(this._descend - dtgt) < 0.0008) this._descend = dtgt;
@@ -119,6 +121,7 @@ export class CockpitHud {
         progress: this._descend,
         bundle: this._descendBundle,
         pan: this._descendPan,
+        isCore: this._descendIsCore,
       });
     } else {
       // closed → reset the pan so each descend opens centred

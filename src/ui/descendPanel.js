@@ -134,6 +134,7 @@ export function renderDescendPanel(ctx, W, H, cf, opts = {}) {
       selectedId: null,
       backdrop: false,
       bandFill: true,
+      isCore: opts.isCore,
     });
     ctx.restore();
     // faint frame so the holo field reads as a defined area

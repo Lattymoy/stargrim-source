@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — Galactic-core schematic = pure static</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; line-height:1.5; margin:0; padding:24px; }
+      .wrap { max-width:1080px; margin:0 auto; }
+      h1 { font-size:18px; letter-spacing:0.08em; text-transform:uppercase; }
+      p { color:#d8b884; max-width:780px; }
+      img { width:100%; height:auto; border:1px solid #6e4aa5; border-radius:6px; margin-top:16px; image-rendering:pixelated; }
+      .meta { color:#aa7434; font-size:11px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Galactic-core schematic = pure static</h1>
+      <p>
+        Every galaxy's core is now a black hole. When you VIEW a core system from the
+        galaxy map, or open the in-flight descend panel on one, the schematic reads as
+        PURE STATIC: the black hole corrupts the readout, so you cannot scope the core
+        system out before committing to it. The panel frame stays; only the readout is
+        snow. Detection is the shared <code>isCoreSystem</code> (galaxyGen); the static
+        is a draw-time flag in <code>drawSchematic</code>, animated each frame.
+      </p>
+      <p class="meta">2026-06-17. Left: a normal system schematic. Right: a galactic core.</p>
+      <img src="before-after.png" alt="normal schematic vs galactic-core pure static" />
+    </div>
+  </body>
+</html>

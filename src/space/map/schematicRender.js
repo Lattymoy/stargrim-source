@@ -425,6 +425,37 @@ function rgba(c, a) {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
 
+// Pure animated static (amber-phosphor snow) for a galactic-core schematic: the
+// readout is corrupted by the black hole, so nothing is legible. Drawn through an
+// offscreen buffer so it respects the caller's translate + clip (putImageData
+// would ignore both). Reused + resized; fresh noise each call reads as live
+// interference (the panel re-renders every frame).
+let _staticCv = null,
+  _staticCx = null,
+  _staticImg = null;
+function drawSchematicStatic(ctx, W, H) {
+  if (typeof document === 'undefined') return;
+  const w = Math.max(1, Math.round(W)),
+    h = Math.max(1, Math.round(H));
+  if (!_staticCv || _staticCv.width !== w || _staticCv.height !== h) {
+    _staticCv = document.createElement('canvas');
+    _staticCv.width = w;
+    _staticCv.height = h;
+    _staticCx = _staticCv.getContext('2d');
+    _staticImg = _staticCx.createImageData(w, h);
+  }
+  const d = _staticImg.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (Math.random() * 235) | 0;
+    d[i] = v; // amber phosphor: warm-white snow tinted to the CRT
+    d[i + 1] = (v * 0.74) | 0;
+    d[i + 2] = (v * 0.22) | 0;
+    d[i + 3] = 255;
+  }
+  _staticCx.putImageData(_staticImg, 0, 0);
+  ctx.drawImage(_staticCv, 0, 0);
+}
+
 /**
  * Draw the schematic (backdrop + band wash + spine + bodies + labels), plus the
  * selection focus ring and survival info panel when a body is selected.
@@ -442,6 +473,15 @@ export function drawSchematic(ctx, bundle, view, W, H, opts = {}) {
   // the schematic can render over another surface.
   const backdrop = opts.backdrop !== false;
   ctx.imageSmoothingEnabled = false;
+
+  // Galactic-core systems read as PURE STATIC: the black hole at the core is so
+  // extreme it corrupts the readout, so you cannot scope the core system out
+  // before committing to it (the great unknowable, see [[Universe Objects]]).
+  // Draw-time flag (not baked into the seed-cached bundle) so it is always right.
+  if (opts.isCore) {
+    drawSchematicStatic(ctx, W, H);
+    return;
+  }
 
   if (backdrop) drawBackdrop(ctx, W, H, bundle.sys.seed);
 

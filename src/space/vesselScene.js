@@ -42,8 +42,7 @@ import { generateSystem } from './systemGenerator.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { renderBody } from './celestial/index.js';
 import { renderBlackHoleField, lensBackgroundPoint } from './celestial/blackHoleField.js';
-import { childSeed } from './map/cosmosSeeds.js';
-import { generateGalaxyLite } from './map/galaxyGen.js';
+import { isCoreSystem } from './map/galaxyGen.js';
 import { worldRadius, scaleFor } from './scale.js';
 import { renderVesselInto, applyPaint } from '../vessel/vessel.js';
 import { CELESTIAL_TO_BIOME } from './biomePalettes.js';
@@ -107,11 +106,9 @@ const CAM = {
   PITCH: 0.62, // top-down view foreshortening (y-squash), matches a slight tilt
 };
 
-// Galactic-core systems are a supermassive black hole, detected by the core
-// node's deterministic seed (childSeed(galaxySeed, CORE_SALT) — must match
-// galaxyGen.js). The central body renders as the live black-hole field
-// (blackHoleField.js) and bodies orbit much faster (the steep gravity well).
-const CORE_SALT = 0xc04e; // matches the core node seed in galaxyGen.js
+// Galactic-core systems are a supermassive black hole (isCoreSystem). The
+// central body renders as the live black-hole field (blackHoleField.js) and
+// bodies orbit much faster (the steep gravity well).
 const CORE_ORBIT_RATE = 4; // orbit-clock multiplier inside a black-hole system
 const VOID_FRAC = 0.2; // event-horizon radius as a fraction of the star draw size
 
@@ -210,19 +207,12 @@ export class VesselScene extends Scene {
   // so the band tuner moves the whole layout consistently. Paints the vessel
   // from the seed (deterministic, cosmetic).
   _buildSystem() {
-    // Galactic-core detection: this system IS the core node (its seed equals
-    // childSeed(galaxySeed, CORE_SALT)) AND the galaxy actually carries a black
-    // hole — irregulars only ~50% do, so a black-hole-less core stays a normal
-    // star, in step with the galaxy map (galaxyRender/galaxyField gate on the
-    // same hasBlackHole). Computed here (not just enter) so the debug
-    // seed-switcher, which calls _rebuild, tracks it too. generateGalaxyLite
-    // runs only for the one matching seed (the && short-circuits).
+    // Galactic-core detection (single source: galaxyGen.isCoreSystem) — the
+    // system seed matches the core node AND the galaxy carries a black hole.
+    // Computed here (not just enter) so the debug seed-switcher, which calls
+    // _rebuild, tracks it too.
     const loc = this._location;
-    this._isCore =
-      !!loc &&
-      loc.galaxySeed != null &&
-      childSeed(loc.galaxySeed >>> 0, CORE_SALT) >>> 0 === this._seed >>> 0 &&
-      !!generateGalaxyLite(loc.galaxySeed >>> 0).hasBlackHole;
+    this._isCore = isCoreSystem(loc && loc.galaxySeed, this._seed);
     const sys = generateSystem(this._seed);
     const om = this._orbitMul || 1;
     const mm = this._moonMul || 1;
@@ -1068,7 +1058,12 @@ export class VesselScene extends Scene {
       dest,
       // tap the top bar to pull the occupied system's schematic down (always
       // available in-system; seed may legitimately be 0, hence the flag).
-      descend: { open: this._descend, seed: (this._seed || 0) >>> 0, available: true },
+      descend: {
+        open: this._descend,
+        seed: (this._seed || 0) >>> 0,
+        available: true,
+        isCore: this._isCore,
+      },
     };
   }
 

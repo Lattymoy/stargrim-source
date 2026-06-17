@@ -15,6 +15,10 @@
 // ─────────────────────────────────────────────────────────────
 
 import { makeRng, childSeed } from './cosmosSeeds.js';
+
+// Salt for the galactic-core system seed (the centre node). Shared so the core
+// node here and the in-system / schematic core detection all agree on one value.
+export const CORE_SALT = 0xc04e;
 import { pickStarClass } from '../systemGenerator.js';
 import { buildLinkGraph } from './linkGraph.js';
 // galaxyDensity is a pure fn of {type, params, orientation}. galaxyRender imports
@@ -228,6 +232,21 @@ export function generateGalaxyLite(galaxySeed, forceType = null) {
 }
 
 /**
+ * Is this system the galaxy's core black hole? True only when the system seed
+ * matches the core node's deterministic seed (childSeed(galaxySeed, CORE_SALT))
+ * AND the galaxy actually carries a black hole. Single source of truth for core
+ * detection: the in-system render, the schematic static, and the map all call this.
+ * @param {number} galaxySeed
+ * @param {number} systemSeed
+ * @returns {boolean}
+ */
+export function isCoreSystem(galaxySeed, systemSeed) {
+  if (galaxySeed == null || systemSeed == null) return false;
+  if (childSeed(galaxySeed >>> 0, CORE_SALT) >>> 0 !== systemSeed >>> 0) return false;
+  return !!generateGalaxyLite(galaxySeed >>> 0).hasBlackHole;
+}
+
+/**
  * Generate a deterministic galaxy from a seed.
  * @param {number} galaxySeed
  * @param {string|null} forceType  optional: override the rolled type (tuning)
@@ -246,7 +265,7 @@ export function generateGalaxy(galaxySeed, forceType = null) {
 
   // Galactic-core system: a single node at the centre (a real, selectable system —
   // NOT the black-hole sprite). Tagged core:true so the map can mark it.
-  const coreSeed = childSeed(seed, 0xc04e);
+  const coreSeed = childSeed(seed, CORE_SALT);
   nodes.push({
     x: 0,
     y: 0,

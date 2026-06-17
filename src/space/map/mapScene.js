@@ -16,6 +16,7 @@
 
 import { Scene } from '../../game/Scene.js';
 import { GalaxyMap } from './galaxyMap.js';
+import { isCoreSystem } from './galaxyGen.js';
 
 export class MapScene extends Scene {
   constructor() {
@@ -36,6 +37,9 @@ export class MapScene extends Scene {
         if (this._warpBtn) this._warpBtn.classList.toggle('hidden', !node);
         // remember the selected system's location so DESCEND can open its schematic
         this._selectedLocation = node && this.map ? this.map.locationOf(node) : null;
+        this._selectedIsCore = this._selectedLocation
+          ? isCoreSystem(this._selectedLocation.galaxySeed, this._selectedLocation.systemSeed)
+          : false;
         this._selectedName = node && this.map ? this.map.systemName(node) : null;
         this._descend = false; // a new/cleared selection retracts the descend panel
       },
@@ -89,7 +93,7 @@ export class MapScene extends Scene {
         sub: null,
         context: 'other',
         dest: { open: false },
-        descend: { open: true, seed },
+        descend: { open: true, seed, isCore: !!this._selectedIsCore },
       };
     }
     return {

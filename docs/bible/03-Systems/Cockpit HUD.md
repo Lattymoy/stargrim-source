@@ -68,9 +68,13 @@ into a centred holo field. No header, no top edge — the visor is the top of th
 box; side rails hand off from its brackets to a lit bottom edge. Tap the panel
 again (without dragging) to retract.
 
-- **Renderer** `renderDescendPanel(ctx, W, H, cf, { progress, bundle, pan })`
+- **Renderer** `renderDescendPanel(ctx, W, H, cf, { progress, bundle, pan, isCore })`
   (`src/ui/descendPanel.js`). `SCHEM_PANEL` is the frozen panel tuning (the Tuner's
-  `schemCfg`, locked). The schematic comes from `getSchematicBundle(seed)`.
+  `schemCfg`, locked). The schematic comes from `getSchematicBundle(seed)`. When the
+  descended system is a galactic core (`isCore`, the shared `isCoreSystem`), the
+  readout is **pure amber static** instead of the orbital diagram: the black hole
+  corrupts the signal, so a core cannot be scoped out before entering (see
+  [[Universe Objects]]).
 - **Owner** `CockpitHud` (`src/ui/cockpitHudController.js`) eases `progress` 0→1,
   caches the system bundle per seed, holds the pan state, and routes pointer input.
   Availability + open/close ride on the scene's `hudState().descend`.
