@@ -27,6 +27,12 @@ import {
   roverRotate,
   ROVER,
 } from '../morph/rover.js';
+import { figurePalette, buildFigure } from '../ui/figure.js';
+let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
+let figureBuf = null,
+  figureFaces = null,
+  FIG_PAL = null;
+const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import {
   GREATSWORD_COMBO,
@@ -1464,8 +1470,55 @@ function occluded(sx, sy, relY, baseH) {
   const i = ty * terBuf.width + tx;
   return depthBuf[i] > relY + 1.5 && heightBuf[i] > baseH + HOCC;
 }
+// ── on-foot: paint the piloted starfarer (the npc-editor figure) at the morph's
+//    ground spot, at the locked height, through the same voxel renderer the morph uses.
+function renderFigure() {
+  if (!figureBuf) {
+    figureBuf = document.createElement('canvas');
+    figureBuf.width = 64;
+    figureBuf.height = 64;
+    FIG_PAL = figurePalette();
+    figureFaces = buildFigure(FIG_PAL, {});
+  }
+  const e = elevAt(buggy.x, buggy.y);
+  const sx = projX(buggy.x),
+    sy = projY(buggy.y, e);
+  const N = figureBuf.width;
+  const fc = figureBuf.getContext('2d');
+  fc.clearRect(0, 0, N, N);
+  renderRoverSprite(figureBuf, figureFaces, FIG_PAL, {
+    heading: buggy.heading,
+    scale: FIG_PX / 16,
+    sun: (SUN.az * 180) / Math.PI,
+    bands: 4,
+    anchorY: N * 0.92,
+  });
+  gctx.imageSmoothingEnabled = false;
+  gctx.drawImage(figureBuf, Math.round(sx - N / 2), Math.round(sy - N * 0.92), N, N);
+}
+
+// ── morph <-> on-foot toggle (the action button's out-of-combat job). No mode
+//    change during a sealed fight.
+function exitMorph() {
+  if (arena || onFoot) return false;
+  onFoot = true;
+  return true;
+}
+function enterMorph() {
+  if (arena || !onFoot) return false;
+  onFoot = false;
+  return true;
+}
+function isOnFoot() {
+  return onFoot;
+}
+
 function renderMorph() {
   if (!roverBuf) sizeMorphBuffers();
+  if (onFoot) {
+    renderFigure();
+    return;
+  }
   const chhB = Math.cos(buggy.heading),
     shhB = Math.sin(buggy.heading);
   const hlOnB = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
@@ -2945,6 +2998,7 @@ function drawCombatEnemies(back) {
 //    mech/ship/walker morphs are later slices.
 function updateMorph(dt, joy) {
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
+  if (onFoot) return; // parked while on foot; figure driving lands in step 3
   // HITSTOP: while the timer runs, WORLD time crawls to ~8% — a landed finisher/coup hangs the
   // frame for weight. Real time still decays the timer, the shake, and the kicks (proto 2067-2069).
   dtReal = dt;
@@ -4575,4 +4629,7 @@ export {
   setPlayerWeapon,
   requestSmash,
   getCombatHud,
+  isOnFoot,
+  exitMorph,
+  enterMorph,
 };

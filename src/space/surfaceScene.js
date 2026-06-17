@@ -33,6 +33,9 @@ import {
   morphInput,
   requestSmash,
   getCombatHud,
+  isOnFoot,
+  exitMorph,
+  enterMorph,
 } from './surfaceWorld.js';
 import {
   SURFACE_HUD_CFG,
@@ -298,7 +301,13 @@ export class SurfaceScene extends Scene {
   // full); out of combat it's a placeholder for interactions / exiting the suit.
   _onActionButton() {
     const c = getCombatHud();
-    if (c.inCombat) requestSmash();
+    if (c.inCombat) {
+      if (!isOnFoot()) requestSmash(); // morph-combat: the charged coup. On foot: no ability.
+      return;
+    }
+    // out of combat: the morph <-> on-foot toggle (exit the suit / climb back in)
+    if (isOnFoot()) enterMorph();
+    else exitMorph();
   }
 
   // settings rows — INVENTORY (not built yet), SETTINGS + EXIT GAME (deferred stubs).
