@@ -188,6 +188,9 @@
         <div id="surfSliders"></div>
         <div class="tabs" id="surfStick"></div>
         <div id="surfStickSliders"></div>
+        <div class="tabs" id="surfBtnMode"></div>
+        <div class="tabs" id="surfWeapon"></div>
+        <div id="surfBtnSliders"></div>
       </div>
       <div class="panel export">
         <h2>Export</h2>
@@ -215,6 +218,7 @@
         deriveHazard,
         renderSurfaceTopBar,
         renderFloatingStick,
+        renderActionButton,
       } from '../src/ui/surfaceHud.js';
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
@@ -231,6 +235,9 @@
       let surfIdx = 0;
       let surfHostile = false;
       let surfPush = true;
+      let btnMode = 'combat';
+      let btnCharge = 0.6;
+      let btnWeapon = 'greatsword';
       const state = { active: 'MAP', context: 'other', t: 0 };
       const popup = { progress: 0, open: false, scale: 'system' };
       // Schematic panel: a top-anchored console that DESCENDS from the top edge.
@@ -654,6 +661,64 @@
         ss.appendChild(surfSlider('stickBaseA', 0, 1, 0.05, 2));
         ss.appendChild(surfSlider('stickKnobA', 0, 1, 0.05, 2));
         ss.appendChild(surfSlider('stickGlow', 0, 3, 0.1, 1));
+        const bm = document.getElementById('surfBtnMode');
+        bm.innerHTML = '';
+        [
+          ['combat', 'BTN: COMBAT'],
+          ['idle', 'BTN: INVENTORY'],
+        ].forEach(([k, lbl]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (k === btnMode) b.className = 'on';
+          b.onclick = () => {
+            btnMode = k;
+            buildSurfaceControls();
+            render();
+          };
+          bm.appendChild(b);
+        });
+        const wp = document.getElementById('surfWeapon');
+        wp.innerHTML = '';
+        [
+          ['greatsword', 'GREATSWORD'],
+          ['heavybolt', 'HEAVY BOLT'],
+        ].forEach(([k, lbl]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (k === btnWeapon) b.className = 'on';
+          b.onclick = () => {
+            btnWeapon = k;
+            buildSurfaceControls();
+            render();
+          };
+          wp.appendChild(b);
+        });
+        const bs = document.getElementById('surfBtnSliders');
+        bs.innerHTML = '';
+        const cr = document.createElement('div');
+        cr.className = 'row';
+        const crl = document.createElement('label');
+        crl.textContent = 'charge';
+        const cri = document.createElement('input');
+        cri.type = 'range';
+        cri.min = 0;
+        cri.max = 1;
+        cri.step = 0.05;
+        cri.value = btnCharge;
+        const crv = document.createElement('span');
+        crv.className = 'val';
+        crv.textContent = btnCharge.toFixed(2);
+        cri.oninput = () => {
+          btnCharge = +cri.value;
+          crv.textContent = (+cri.value).toFixed(2);
+          render();
+        };
+        cr.append(crl, cri, crv);
+        bs.appendChild(cr);
+        bs.appendChild(surfSlider('btnR', 16, 48, 1, 0));
+        bs.appendChild(surfSlider('btnRingW', 2, 10, 1, 0));
+        bs.appendChild(surfSlider('btnBaseA', 0, 1, 0.05, 2));
+        bs.appendChild(surfSlider('btnGlow', 0, 3, 0.1, 1));
       }
 
       function drawSurfaceScene(ctx, W, H) {
@@ -691,6 +756,13 @@
         const oy = Math.round(H - (mode === 'desktop' ? 120 : 160));
         const dfl = surfPush ? { x: 0.55, y: -0.5 } : { x: 0, y: 0 };
         renderFloatingStick(ctx, scfg[mode], ox, oy, dfl.x, dfl.y);
+        const bx = W - (mode === 'desktop' ? 74 : 58);
+        const by = oy;
+        renderActionButton(ctx, scfg[mode], bx, by, {
+          mode: btnMode,
+          charge: btnCharge,
+          weapon: btnWeapon,
+        });
       }
 
       function buildTabs() {

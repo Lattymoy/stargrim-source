@@ -14,6 +14,7 @@
 
 import { PALETTE } from './cockpitHud.js';
 import { drawText, measureText, GLYPH_H } from './pixelText.js';
+import { drawWeaponIcon } from './weaponIcons.js';
 
 // Tunable geometry, independent desktop / mobile profiles (mirrors the cockpit
 // HUD's DEFAULT_CFG shape so the Surface tab tunes it the same way).
@@ -32,6 +33,10 @@ export const SURFACE_HUD_CFG = {
     stickBaseA: 0.05,
     stickKnobA: 0.06,
     stickGlow: 1.4,
+    btnR: 34,
+    btnRingW: 5,
+    btnBaseA: 0.85,
+    btnGlow: 1.2,
   },
   mobile: {
     topPad: 10,
@@ -47,6 +52,10 @@ export const SURFACE_HUD_CFG = {
     stickBaseA: 0.05,
     stickKnobA: 0.06,
     stickGlow: 1.4,
+    btnR: 30,
+    btnRingW: 4,
+    btnBaseA: 0.85,
+    btnGlow: 1.2,
   },
 };
 
@@ -293,5 +302,98 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
   ctx.beginPath();
   ctx.arc(knobX, knobY, knobR, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Action button (bottom-right). Dual purpose:
+ *  - in combat: a charge meter that fills as the player lands hits; a fire core
+ *    sits in the middle and the rim glows when the charge is full (ready).
+ *  - out of combat: the inventory button (a grid glyph, no charge ring).
+ * The fill level and mode are caller-supplied; wiring hits -> charge and taps ->
+ * fire / open-inventory lives with the combat + inventory systems.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {object} cfg one profile of SURFACE_HUD_CFG
+ * @param {number} cx button center x
+ * @param {number} cy button center y
+ * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string }} opts
+ */
+export function renderActionButton(ctx, cfg, cx, cy, opts) {
+  const P = PALETTE;
+  const R = cfg.btnR || 30;
+  const ringW = cfg.btnRingW || 4;
+  const baseA = cfg.btnBaseA != null ? cfg.btnBaseA : 0.85;
+  const glow = cfg.btnGlow != null ? cfg.btnGlow : 1;
+  const mode = (opts && opts.mode) || 'idle';
+  const charge = Math.max(0, Math.min(1, (opts && opts.charge) || 0));
+  const ready = mode === 'combat' && charge >= 1;
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // bloom (stronger when ready)
+  if (glow > 0) {
+    ctx.globalAlpha = (ready ? 0.3 : 0.12) * glow;
+    ctx.fillStyle = ready ? P.accentBright : P.accent;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + ringW + 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // button body (faint dark disc) + rim
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = P.panelTop;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = baseA * 0.8;
+  ctx.strokeStyle = P.accent;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (mode === 'combat') {
+    const tr = R + ringW * 0.5 + 2; // charge track radius
+    // faint full track
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = P.accent;
+    ctx.lineWidth = ringW;
+    ctx.beginPath();
+    ctx.arc(cx, cy, tr, 0, Math.PI * 2);
+    ctx.stroke();
+    // charge fill, from top clockwise
+    if (charge > 0) {
+      const a0 = -Math.PI / 2;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = ready ? P.accentBright : P.accent;
+      ctx.lineWidth = ringW;
+      ctx.beginPath();
+      ctx.arc(cx, cy, tr, a0, a0 + charge * Math.PI * 2);
+      ctx.stroke();
+    }
+    // center: weapon icon if one is equipped, else a plain fire core
+    const drew =
+      opts && opts.weapon ? drawWeaponIcon(ctx, opts.weapon, cx, cy, R * 1.55, P) : false;
+    if (!drew) {
+      ctx.globalAlpha = ready ? 1 : 0.9;
+      ctx.fillStyle = ready ? P.accentBright : P.accent;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // inventory glyph: 2x2 grid
+    const q = R * 0.32;
+    const off = (q + R * 0.12) / 2;
+    ctx.globalAlpha = baseA;
+    ctx.fillStyle = P.accentBright;
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        ctx.fillRect(cx + sx * off - q / 2, cy + sy * off - q / 2, q, q);
+      }
+    }
+  }
   ctx.globalAlpha = 1;
 }
