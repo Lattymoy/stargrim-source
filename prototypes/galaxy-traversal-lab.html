@@ -177,14 +177,15 @@
       const T = {
         orbitR: 0.01,
         orbitSpeed: 0.05,
-        zoom: 7.5,
+        zoom: 7.4,
         followEase: 1,
         panClamp: 0.5,
         vesselSize: 9.5,
         cruiseSpeed: 0.2, // galaxy-world units/s for transit (dur = dist/speed, clamped)
-        shipScale: 0.02, // real-ship size at galaxy scale (renderVesselInto cam.scale)
+        shipScale: 0.099, // real-ship size at galaxy scale (renderVesselInto cam.scale)
         shipPitch: 0.26, // real-ship view tilt (matches the in-system 3/4)
         shipSun: 45, // real-ship sun angle (the map carries no sun)
+        shipGlow: 0.12, // real-ship glow opacity (0 = off); reads the ship against the haze
       };
       const SPEC = [
         ['orbitR', 0.01, 0.14, 0.005, 'orbit radius'],
@@ -197,6 +198,7 @@
         ['shipScale', 0.005, 0.1, 0.002, 'ship scale (real)'],
         ['shipPitch', 0, 0.7, 0.02, 'ship tilt (real)'],
         ['shipSun', 0, 360, 5, 'ship sun (real)'],
+        ['shipGlow', 0, 0.5, 0.02, 'ship glow (real)'],
       ];
 
       // ── galaxy ──
@@ -296,7 +298,7 @@
       function drawRealVessel(sx, sy, heading, burn, t) {
         // a faint glow so the small ship reads against the galaxy haze
         const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, T.shipScale * 1100);
-        gr.addColorStop(0, 'rgba(150,210,255,0.4)');
+        gr.addColorStop(0, `rgba(150,210,255,${T.shipGlow})`);
         gr.addColorStop(1, 'rgba(150,210,255,0)');
         ctx.fillStyle = gr;
         ctx.beginPath();
