@@ -161,8 +161,37 @@ voices off.
 off, preShake 2, shipStreak 2 for the long lance, flicker 0.1, the tear set).
 **Re-tuning this requires Mac's approval.**
 
-**Still OPEN (integration):** the star + galaxy **backdrops are stand-ins** —
-wire the real `renderStar` / `renderGalaxy` then. (**Option B dropped 2026-06-17,
-Mac's call** — galaxy↔universe keeps the seamless **continuous zoom-out** [the
-home galaxy shrinking to its universe sprite]; the warp transition is for the
-**discrete jumps** only: solar↔galaxy, plus the lateral core-cost jumps.)
+**Extracted to a runtime module (2026-06-17):** `src/space/warp/warpTransition.js`
+is the locked sequence as a parameterized module — `startWarp({fromBackdrop,
+toFrame, stars, bodies, mode, onComplete})` / `tickWarp` / `renderWarp` /
+`warpDone`, `full` + `condensed` modes, AI-audio arc, deps on the real `src/ui`
+HUD + promoted Title/Header fonts. Gate-passing; verified to reproduce the lock
+standalone. The prototype stays the locked tuner. (**Option B dropped** — galaxy
+↔universe keeps the seamless continuous zoom-out; the warp plays at the discrete
+jumps only.)
+
+**Wiring plan (the remaining integration, resumable):**
+- **Aspect (resolved, lock-preserving):** the warp renders at its native
+  360×640 (the exact locked composition); `renderWarp` letterboxes the blit
+  (fit-to-height, centred) onto the viewport. Portrait fills; landscape gets side
+  bars. The lock is untouched. So `warpContext` renders everything at 360×640.
+- **`VesselScene.warpContext()`** (new): render the system **ship-less** at
+  360×640 (add a `skipVessel` flag to `render()` skipping the `renderVesselInto`
+  at ~735) + collect the starfield positions (add a `collect` array to
+  `_drawStars`, the seeded 160-star loop at ~675, pushing `{x,y,b}`) + project the
+  star + planets to `{x,y,r}` (via `_project` + `_bodyWorldRadius`·zoom·BODY_PX).
+  Returns `{backdrop, stars, bodies}`.
+- **MapScene** (dest): render the galaxy at 360×640 for the `toFrame` (its
+  `render(ctx, 360, 640, game)`, captured once at warp start).
+- **Runtime** (`src/game/Runtime.js`): replace the 620ms galaxy-expand `_warp`
+  block (~188-218) — in `goto(effect:'warp')` grab `prev.warpContext()` + capture
+  the dest at 360×640, then `startWarp(...)`; in `_tick`, drive `tickWarp(dt)` +
+  letterboxed `renderWarp`, end on `warpDone`/`onComplete`. Import the module.
+- **Routing:** solar↔galaxy = `full`; system→system + galaxy→galaxy = `condensed`
+  (pass `mode` in the transition request; `VesselScene` already requests
+  `{to:'map', effect:'warp'}` at ~845/1034/1050).
+- **loc/HUD (follow-up):** the module renders its own cockpit chrome with
+  stand-in names (KEPLER-442 etc.); inject the real `loc`/`hudState` (or layer the
+  real persistent HUD) so in-game shows real system/galaxy names.
+- **Verify:** in-game parity — drive a real solar↔galaxy warp headlessly,
+  screenshot vs the locked frames.
