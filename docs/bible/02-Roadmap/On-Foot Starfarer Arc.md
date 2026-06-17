@@ -61,21 +61,30 @@ deliberate portrait-vs-gameplay-sprite split.
 
 ## Build sequence (one piece at a time, Mac's eye locks each)
 
-1. **Driver study + figure on the ground (static).** Read `figure-anim.js` and
-   how `npc-editor.html` wires the poses. Then slot `buildFigure` into
-   `surfaceWorld` as a new actor and render it through `renderRoverSprite` at a
-   fixed surface spot + heading. Goal: the figure stands on the terrain, reads at
-   the surface scale, lit by the same sun.
-2. **Mode + exit / enter.** A morph-vs-foot state. The action button (out of
-   combat) exits the morph: spawn the figure at the morph's position, park the
-   morph there. Tapping again on foot dives back into the morph. Available any
-   time.
+1. **DONE - figure on the ground.** `buildFigure` + `figurePalette` (the
+   `src/ui/figure.js` game copy) render through the surface's own
+   `renderRoverSprite`, lit by the same sun, rotating with heading. Scale locked
+   with Mac at **20px** blit height (`scale = 20 / 16`); a 38px first pass read
+   too large once integrated. `figure-anim.js` is the editor's pose state machine
+   and stays prototype-only; the game drives the figure's pose opt directly.
+2. **DONE - mode + exit / enter** (commit `83f72f5`). `surfaceWorld` carries an
+   `onFoot` flag; `renderMorph` paints the figure at the morph's ground spot and
+   bails when on foot, `updateMorph` freezes the morph there (driving is step 3).
+   `exitMorph` / `enterMorph` / `isOnFoot` (all blocked while a fight is sealed)
+   are driven by `surfaceScene._onActionButton`: out of combat it toggles the
+   suit, in combat it stays the smash (morph) or does nothing (foot). No separate
+   visible parked-morph object yet (a later polish), and the figure has no shadow
+   and no terrain occlusion yet (a plain blit, not `depthClipDraw`) - address both
+   when driving moves it across relief.
 3. **Drive the figure.** Joystick to `mov` / `phase` gait + heading, mirroring the
    morph driver (deadzone, run when pushed). The figure walks / runs and faces its
    travel.
-4. **Auto-shoot combat.** When an enemy enters range the figure auto-fires the
-   `shoot` (rifle) pose: projectiles + hit detection (its ranged attack), reusing
-   the wave + the combat-state read. The combat ring shows; no smash.
+4. **Auto-shoot combat.** When an enemy enters range the figure auto-fires its
+   rolled weapon's pose (`shoot` rifle / `pistol`): projectiles + hit detection,
+   reusing the wave. The combat ring shows; no smash. NOTE: the arena trigger and
+   enemy render currently live inside `updateMorph` / `renderMorph`, both skipped
+   on foot, so the figure needs its OWN in-range trigger + render path in the
+   on-foot branch (see Audit follow-ups).
 5. **One-hit-kill + death.** Any enemy hit drops the figure (`dead` pose) and ends
    the on-foot life. Interim consequence until the [[Starfarers]] death roll
    exists (a down + back-in-morph, or a simple respawn). Diving back into the
@@ -83,6 +92,31 @@ deliberate portrait-vs-gameplay-sprite split.
 6. **Wear the starfarer.** Map a starfarer's palette onto `figure.js` so the
    on-foot body shows that pilot's colors. Can start from the generic look and
    layer this in.
+
+## Terminology (avoid the collision)
+
+"On foot" here means **the starfarer figure**: you have left the morph entirely
+for the small voxel humanoid. This is NOT the morph's **walker form** (the bipedal
+mech), whose surface fights ([[Ground Combat]]: greatsword / heavybolt + the smash
+coup) are confusingly also called "on-foot combat" in older notes. The walker is a
+morph FORM; the starfarer is OUT of the morph.
+
+## Reconciliation with [[Interior Scenes Arc]]
+
+That arc moves **deep, structured** combat OFF the surface into separate interior
+scenes; the surface keeps only **light** encounters. So step 4 above (auto-shoot
+the surface wave) is the surface-LIGHT tier. The starfarer figure is plausibly the
+body you also control INSIDE those interior scenes (open: confirm when that arc
+reaches combat). The two arcs share the figure; keep them cross-linked.
+
+## Audit follow-ups (2026-06-17, found post step-2, not yet fixed)
+
+- **`resetMorphState` does not reset `onFoot`.** Exit on one surface, leave, land
+  on another, and you respawn on foot with the morph parked at the new landing
+  point. Fix: reset `onFoot = false` on surface seed.
+- **`morphInput` is not gated on `onFoot`.** A morph-form swipe while on foot still
+  queues a `buggy.form` change (frozen, then applied on re-entry: the parked morph
+  silently morphs). Fix: bail from `morphInput` when on foot.
 
 ## Open decisions
 

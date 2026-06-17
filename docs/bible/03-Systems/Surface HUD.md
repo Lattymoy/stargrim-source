@@ -66,9 +66,11 @@ The bottom-right circle: a bloom, a faint disc, and a rim, in one of two states.
 - COMBAT: a charge-fill arc around the rim (brightening to accentBright when
   full) with the equipped weapon's icon at the center. The arc tracks the SMASH
   meter; a tap when full fires the coup de grace.
-- IDLE: a 2x2 inventory-style glyph at the center, a placeholder. Out of combat
-  the button will become interactions / exiting the suit to the on-foot voxel
-  npc (queued).
+- IDLE: a 2x2 glyph at the center (a placeholder icon). Out of combat the button
+  now **toggles the morph**: tap to exit the suit to the on-foot starfarer figure,
+  tap again to climb back in (`exitMorph` / `enterMorph` in `surfaceWorld`, both
+  blocked while a fight is sealed). See [[On-Foot Starfarer Arc]]. The icon does
+  not yet change to signal the toggle.
 
 ### Weapon-type icons, `weaponIcons.js`, `drawWeaponIcon`
 
@@ -122,8 +124,9 @@ never also drives the walker:
 
 1. if the menu is open, a tap on a row selects it and any tap closes the menu;
 2. else a tap on the top bar opens the menu;
-3. else a tap on the action button fires (combat: `requestSmash`, consumed when
-   the meter is full; idle: placeholder);
+3. else a tap on the action button: in combat fires `requestSmash` (morph only,
+   consumed when the meter is full); out of combat toggles the morph
+   (`exitMorph` / `enterMorph`);
 4. else the joystick / flick takes the pointer as before.
 
 Claimed pointers are tracked in a set so `pointerMove` and `pointerUp` skip them
@@ -138,8 +141,10 @@ Removed:
 
 - Weapon-swap: removed (the GREATSWORD / HEAVY BOLT toggle DOM button is gone).
 - The whole DOM control layer is gone, including TAKE OFF. The surface now has NO
-  DOM controls. Extraction (leaving the surface) will be a worldspace interaction,
-  not a HUD or DOM button, so there is no surface exit until that lands.
+  DOM controls. Extraction (leaving the PLANET, back to orbit) will be a worldspace
+  interaction, not a HUD or DOM button, and is still pending. This is distinct from
+  exiting the SUIT (the morph), which the action button now does out of combat -
+  see [[On-Foot Starfarer Arc]].
 - The old on-canvas SMASH meter in `surfaceWorld` was removed: the action button's
   charge ring is the only smash readout now. The remaining `surfaceWorld` combat
   readouts (HP bar, enemies-left) are unchanged this pass; re-skinning them into
@@ -169,8 +174,8 @@ The tab remains the tuning surface for the cfg and the component look.
 
 Live, with the icons and the settings menu locked by Mac's eye. Queued, in order:
 
-1. The out-of-combat action button becomes interactions / exiting the suit to the
-   on-foot voxel npc.
+1. DONE (commit `83f72f5`): the out-of-combat action button exits the suit to the
+   on-foot starfarer figure and back. See [[On-Foot Starfarer Arc]].
 2. Re-skin the `surfaceWorld` combat readouts (HP bar, enemies-left) into the
    amber HUD.
 3. The worldspace extraction (the surface exit), now that the TAKE OFF button is

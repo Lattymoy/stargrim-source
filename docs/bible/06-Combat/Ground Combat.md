@@ -18,6 +18,15 @@ the foundation; the firing INPUT and enemy roster are what's new.
 > the separate [[Combat Prototype]] scene and the enemy-roster questions it left
 > open.
 
+> **DISAMBIGUATION (2026-06-17):** "on-foot" in this doc has historically meant the
+> morph's OWN surface fighting (Surface Combat v2 above: the walker form, the smash
+> coup, greatsword / heavybolt on the action button). That is SEPARATE from the
+> **on-foot starfarer** - leaving the morph entirely for the small voxel figure,
+> which auto-shoots a per-starfarer rolled rifle / pistol and has NO smash. That
+> figure and its combat are the [[On-Foot Starfarer Arc]] (the figure + exit /
+> enter shipped 2026-06-17; its auto-shoot is step 4, not yet built). Where this
+> doc says "on-foot combat" it means the morph / walker, not the starfarer figure.
+
 ---
 
 ## SURFACE COMBAT v2 — AS BUILT (2026-06-11 → 12)
