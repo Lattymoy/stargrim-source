@@ -1119,7 +1119,58 @@
             (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
         if (tempAmt > 0) z += temperateField(wx, wy);
+        const cy = canyonShape(wx, wy);
+        if (cy !== null) z = cy; // the canyon carves the ground the rover + sun-shadow march see
         return z;
+      }
+      // ── CANYON DUNGEON (v1 carve) — a slot cut DOWN into the terrain: a descending
+      //    corridor/arena gauntlet (mouth -> corridor -> arena -> corridor -> boss).
+      //    Hand-placed at the origin for shape tuning; the exit ramp + procedural
+      //    placement (avoiding water/rivers/lava) come later. The floor steps deeper as
+      //    it runs in; the walls rise steeply from the floor back to the surrounding land.
+      const CANYON_CX = 0,
+        CANYON_WALL = 8; // wall thickness (steep + sheer)
+      // ascending wy; the mouth sits ~40u AHEAD of the morph (which starts on flat
+      // ground at the origin), and the canyon descends away into -y. [wy, half, floor]
+      const CANYON_KP = [
+        [-540, 95, -30], // boss arena: widest + deepest (far end)
+        [-400, 95, -30], // boss arena body
+        [-330, 24, -26], // corridor
+        [-250, 24, -23], // corridor
+        [-200, 65, -20], // arena 1 (far side)
+        [-110, 65, -20], // arena 1: spacious
+        [-70, 22, -12], // corridor (near)
+        [-40, 20, -2], // mouth: a drivable opening ~40u ahead of the morph's start
+      ];
+      function canyonStep(t) {
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        return t * t * (3 - 2 * t);
+      }
+      function canyonProfile(wy) {
+        const kp = CANYON_KP;
+        if (wy < kp[0][0] || wy > kp[kp.length - 1][0]) return null;
+        for (let i = 0; i < kp.length - 1; i++) {
+          if (wy >= kp[i][0] && wy <= kp[i + 1][0]) {
+            const t = canyonStep((wy - kp[i][0]) / (kp[i + 1][0] - kp[i][0]));
+            return {
+              half: kp[i][1] + (kp[i + 1][1] - kp[i][1]) * t,
+              floor: kp[i][2] + (kp[i + 1][2] - kp[i][2]) * t,
+            };
+          }
+        }
+        return null;
+      }
+      // returns the carved elevation at (wx,wy), or null outside the canyon footprint
+      function canyonShape(wx, wy) {
+        if (Math.abs(wx - CANYON_CX) > 130) return null; // fast reject (> max half + wall)
+        const p = canyonProfile(wy);
+        if (!p) return null;
+        const d = Math.abs(wx - CANYON_CX);
+        if (d > p.half + CANYON_WALL) return null;
+        if (d <= p.half) return p.floor; // flat floor
+        // wall: rise steeply from the floor up to the surrounding land
+        const surround = (fbm(wx * 0.012, wy * 0.012, 3) - 0.5) * 22;
+        return p.floor + (surround - p.floor) * canyonStep((d - p.half) / CANYON_WALL);
       }
       function elevAt(wx, wy) {
         let z = baseElev(wx, wy);
@@ -1130,6 +1181,8 @@
             (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
         if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
         if (tempAmt > 0) z += temperateField(wx, wy);
+        const cy = canyonShape(wx, wy);
+        if (cy !== null) z = cy; // the canyon overrides the terrain inside its footprint
         return z;
       }
       const tracks = [];
