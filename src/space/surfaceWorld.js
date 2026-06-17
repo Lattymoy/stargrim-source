@@ -726,6 +726,14 @@ function roverGroundH(wx, wy) {
   return z;
 }
 
+// deep ocean is impassable to the rover AND the figure: the seabed sits below WATER_FLOOR (where a
+// floating hull would rest), so only shallow water wades in and lava sinks. Lava biomes carry
+// tempAmt = 0, so this never gates them. MAX_WADE is the shallow band's depth (tunable).
+const MAX_WADE = DRAFT; // shallow water this deep is passable; deeper seabed walls off
+function inDeepWater(x, y) {
+  return tempAmt > 0 && roverGroundH(x, y) < WATER_LVL - MAX_WADE;
+}
+
 // ── offscreen terrain buffers (lazy; browser-only) ──
 let BW = 0,
   BH = 0;
@@ -1490,8 +1498,10 @@ function driveFigure(dt, joy) {
     const dir = Math.atan2(jy, jx);
     buggy.heading = dir;
     const speed = mag * FIG_RUN_SPEED;
-    buggy.x += Math.cos(dir) * speed * dt;
-    buggy.y += Math.sin(dir) * speed * dt;
+    const fnx = buggy.x + Math.cos(dir) * speed * dt;
+    const fny = buggy.y + Math.sin(dir) * speed * dt;
+    if (!inDeepWater(fnx, buggy.y)) buggy.x = fnx; // shallow water wades, deep ocean walls off
+    if (!inDeepWater(buggy.x, fny)) buggy.y = fny;
     tgtMov = Math.min(1, mag * 1.4);
     tgtRun = mag > 0.6 ? Math.min(1, (mag - 0.6) / 0.3) : 0;
   }
@@ -3296,8 +3306,16 @@ function updateMorph(dt, joy) {
   const fr = Math.max(0, 1 - FRIC * dt * (jx || jy ? 0.4 : 1));
   buggy.vx *= fr;
   buggy.vy *= fr;
-  buggy.x += buggy.vx * dt;
-  buggy.y += buggy.vy * dt;
+  // deep ocean is a wall: move per-axis so the rover slides along the shoreline instead of
+  // sticking, and zero the velocity INTO the wall so it does not keep pressing
+  {
+    const mnx = buggy.x + buggy.vx * dt;
+    const mny = buggy.y + buggy.vy * dt;
+    if (inDeepWater(mnx, buggy.y)) buggy.vx = 0;
+    else buggy.x = mnx;
+    if (inDeepWater(buggy.x, mny)) buggy.vy = 0;
+    else buggy.y = mny;
+  }
   const speed = Math.hypot(buggy.vx, buggy.vy);
   if (Math.abs(buggy.vx) > 6) buggy.facing = buggy.vx > 0 ? 1 : -1;
   // heading eases toward the commanded direction (vehicle arc); idle holds the travel heading
