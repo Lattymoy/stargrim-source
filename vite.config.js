@@ -12,6 +12,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
+        blackHoleSystem: resolve(__dirname, 'prototypes/black-hole-system.html'),
         warpSequence: resolve(__dirname, 'prototypes/warp-sequence.html'),
         soundLab: resolve(__dirname, 'prototypes/sound-lab.html'),
         aiSoundLab: resolve(__dirname, 'prototypes/ai-sound-lab.html'),

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Black Hole — System Distortion</title>
+    <style>
+      :root { --bg: #04050a; --panel: #0c1018; --ink: #cfe0f2; --accent: #6ec3ff; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+        font-family: ui-monospace, Menlo, Consolas, monospace; -webkit-text-size-adjust: 100%; }
+      body { display: flex; flex-direction: column; }
+      #stage { position: relative; width: 100%; aspect-ratio: 3 / 4; background: #000; }
+      canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
+      #label { position: absolute; top: 8px; left: 10px; font-size: 11px; letter-spacing: .08em;
+        color: #8fb6e0; text-shadow: 0 1px 2px #000; pointer-events: none; }
+      #controls { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid #1b2433;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+      .row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+      .row label { flex: 0 0 78px; font-size: 11px; color: #9fb8d4; letter-spacing: .04em; }
+      .row input[type="range"] { flex: 1; height: 26px; -webkit-appearance: none; background: transparent; }
+      .row input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: #243044; border-radius: 3px; }
+      .row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px;
+        margin-top: -11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #04101c; }
+      .row input[type="range"]::-moz-range-track { height: 4px; background: #243044; border-radius: 3px; }
+      .row input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: none; border-radius: 50%;
+        background: var(--accent); }
+      .row .val { flex: 0 0 48px; text-align: right; font-size: 11px; color: var(--accent); }
+      .bar { display: flex; gap: 8px; margin-top: 10px; }
+      .bar button { flex: 1; min-height: 44px; border: 1px solid #2a3a52; background: #14202f;
+        color: var(--ink); border-radius: 8px; font: inherit; font-size: 12px; letter-spacing: .05em; }
+      .bar button:active { background: #1d2c40; }
+      #out { margin-top: 8px; font-size: 10px; color: #6f87a3; white-space: pre-wrap; word-break: break-all; min-height: 14px; }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="c"></canvas>
+      <div id="label">BLACK HOLE — SYSTEM DISTORTION</div>
+    </div>
+    <div id="controls">
+      <div class="row"><label>core px</label><input id="CORE" type="range" min="60" max="420" step="2" /><span class="val" id="CORE_v"></span></div>
+      <div class="row"><label>hole R</label><input id="HOLE" type="range" min="14" max="160" step="1" /><span class="val" id="HOLE_v"></span></div>
+      <div class="row"><label>lens</label><input id="LENS" type="range" min="0" max="4" step="0.05" /><span class="val" id="LENS_v"></span></div>
+      <div class="row"><label>swirl</label><input id="SWIRL" type="range" min="0" max="3" step="0.05" /><span class="val" id="SWIRL_v"></span></div>
+      <div class="row"><label>smear</label><input id="SMEAR" type="range" min="0" max="2.5" step="0.05" /><span class="val" id="SMEAR_v"></span></div>
+      <div class="row"><label>stars</label><input id="STARS" type="range" min="120" max="1200" step="20" /><span class="val" id="STARS_v"></span></div>
+      <div class="row"><label>spin</label><input id="SPIN" type="range" min="0" max="2" step="0.05" /><span class="val" id="SPIN_v"></span></div>
+      <div class="bar">
+        <button id="reseed">RESEED</button>
+        <button id="copy">COPY TUNING</button>
+      </div>
+      <div id="out"></div>
+    </div>
+
+    <script type="module">
+      import { renderBlackHole } from '../src/space/celestial/blackHole.js';
+
+      const T = { CORE: 300, HOLE: 58, LENS: 2.3, SWIRL: 1.3, SMEAR: 1.1, STARS: 720, SPIN: 0.5 };
+      let SEED = 7;
+
+      const cv = document.getElementById('c');
+      const ctx = cv.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      let W = 0, H = 0, DPR = 1;
+      function resize() {
+        const r = cv.getBoundingClientRect();
+        DPR = Math.min(2, window.devicePixelRatio || 1);
+        W = Math.max(2, Math.round(r.width * DPR));
+        H = Math.max(2, Math.round(r.height * DPR));
+        cv.width = W; cv.height = H;
+        ctx.imageSmoothingEnabled = false;
+      }
+      window.addEventListener('resize', resize);
+
+      // seeded field
+      function mkRnd(seed) {
+        let s = seed >>> 0;
+        return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      }
+      let stars = [], bodies = [];
+      function buildField() {
+        const r = mkRnd(SEED ^ 0x9e3779b9);
+        stars = [];
+        for (let i = 0; i < T.STARS; i++) {
+          stars.push({ ux: r(), uy: r(), b: 38 + r() * 150, big: r() < 0.12 });
+        }
+        // a few orbiting bodies so the warp reads on the system, not just stars
+        const cols = [[150, 180, 235], [210, 150, 110], [120, 200, 170], [200, 200, 220]];
+        bodies = [];
+        const n = 3 + ((r() * 2) | 0);
+        for (let i = 0; i < n; i++) {
+          bodies.push({ orb: 0.16 + r() * 0.4, ph: r() * 6.283, w: (0.12 + r() * 0.18) * (r() < 0.5 ? -1 : 1),
+            rad: 3 + r() * 4, col: cols[(r() * cols.length) | 0] });
+        }
+      }
+
+      // gravitational lens of a screen point about (cx,cy)
+      function lens(px, py, cx, cy) {
+        const dx = px - cx, dy = py - cy;
+        let r = Math.hypot(dx, dy);
+        if (r < 0.5) r = 0.5;
+        const Rh = T.HOLE;
+        if (r < Rh) return null; // swallowed by the horizon
+        let ang = Math.atan2(dy, dx);
+        const rp = r + T.LENS * Rh * Rh / r;       // radial bend (ring pile-up)
+        ang += T.SWIRL * (Rh / r);                 // frame-drag swirl
+        const arc = T.SMEAR * (Rh / r) * Rh * 0.5; // tangential smear length (px)
+        return { x: cx + rp * Math.cos(ang), y: cy + rp * Math.sin(ang), ang, arc, r };
+      }
+
+      const t0 = performance.now();
+      function frame(now) {
+        const time = (now - t0) / 1000;
+        const cx = W / 2, cy = H / 2;
+        ctx.fillStyle = '#04050a';
+        ctx.fillRect(0, 0, W, H);
+
+        // --- lensed star field (piles into a luminous Einstein ring) ---
+        for (const st of stars) {
+          const sx = st.ux * W, sy = st.uy * H;
+          const L = lens(sx, sy, cx, cy);
+          if (!L) continue;
+          const close = Math.max(0, 1 - L.r / (T.HOLE * 3.2)); // 0 far .. 1 at the shadow
+          const glow = close * close;
+          const b = Math.min(255, (st.b + glow * 180) | 0);
+          ctx.fillStyle = `rgb(${b},${Math.min(255, (b * 0.97) | 0)},${Math.min(255, (b * 1.05 + glow * 24) | 0)})`;
+          if (L.arc > 1.2 && close > 0.03) {
+            // smear into a tangential arc — the lensed ring of starlight
+            const tx = -Math.sin(L.ang), ty = Math.cos(L.ang);
+            const half = Math.min(L.arc, 30);
+            ctx.globalAlpha = 0.45 + 0.55 * glow;
+            for (let k = -half; k <= half; k += 1) ctx.fillRect((L.x + tx * k) | 0, (L.y + ty * k) | 0, 1, 1);
+            ctx.globalAlpha = 1;
+          } else {
+            ctx.fillRect(L.x | 0, L.y | 0, st.big ? 2 : 1, 1);
+          }
+        }
+
+        // --- lensed orbiting bodies (clean discs; bent into arcs near the well) ---
+        for (const bd of bodies) {
+          const orR = bd.orb * Math.min(W, H);
+          const a = bd.ph + bd.w * time;
+          const bx = cx + orR * Math.cos(a), by = cy + orR * Math.sin(a);
+          const L = lens(bx, by, cx, cy);
+          if (!L) continue;
+          const [r, g, b] = bd.col;
+          const rad = bd.rad * DPR;
+          const stretch = Math.pow(Math.min(1, T.HOLE / Math.max(1, L.r * 0.7)), 1.5);
+          ctx.save();
+          ctx.translate(L.x, L.y);
+          ctx.rotate(L.ang + Math.PI / 2);
+          ctx.scale(1 + stretch * 4, 1);
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.beginPath(); ctx.arc(0, 0, rad, 0, 6.283); ctx.fill();
+          ctx.restore();
+        }
+
+        // --- faint accretion haze blending the core into the warped field ---
+        const hazeR = T.CORE * DPR * 0.6;
+        const hg = ctx.createRadialGradient(cx, cy, T.HOLE * 0.8, cx, cy, hazeR);
+        hg.addColorStop(0, 'rgba(255,140,60,0.12)');
+        hg.addColorStop(1, 'rgba(255,140,60,0)');
+        ctx.fillStyle = hg;
+        ctx.fillRect((cx - hazeR) | 0, (cy - hazeR) | 0, (hazeR * 2) | 0, (hazeR * 2) | 0);
+
+        // --- locked black-hole core sprite at center ---
+        const spr = renderBlackHole({ seed: SEED, rotation: time * T.SPIN }).canvas;
+        const D = T.CORE * DPR;
+        ctx.drawImage(spr, (cx - D / 2) | 0, (cy - D / 2) | 0, D | 0, D | 0);
+
+        requestAnimationFrame(frame);
+      }
+
+      // controls
+      const ids = ['CORE', 'HOLE', 'LENS', 'SWIRL', 'SMEAR', 'STARS', 'SPIN'];
+      function syncUI() {
+        for (const id of ids) {
+          const el = document.getElementById(id);
+          el.value = T[id];
+          document.getElementById(id + '_v').textContent = T[id];
+        }
+      }
+      for (const id of ids) {
+        document.getElementById(id).addEventListener('input', (e) => {
+          T[id] = parseFloat(e.target.value);
+          document.getElementById(id + '_v').textContent = T[id];
+          if (id === 'STARS') buildField();
+        });
+      }
+      document.getElementById('reseed').addEventListener('click', () => { SEED = (Math.random() * 1e9) | 0; buildField(); });
+      document.getElementById('copy').addEventListener('click', () => {
+        const txt = JSON.stringify(T);
+        document.getElementById('out').textContent = txt;
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+      });
+
+      resize(); buildField(); syncUI(); requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
