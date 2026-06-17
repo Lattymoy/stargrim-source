@@ -72,9 +72,10 @@ deliberate portrait-vs-gameplay-sprite split.
    bails when on foot, `updateMorph` freezes the morph there (driving is step 3).
    `exitMorph` / `enterMorph` / `isOnFoot` (all blocked while a fight is sealed)
    are driven by `surfaceScene._onActionButton`: out of combat it toggles the
-   suit, in combat it stays the smash (morph) or does nothing (foot). No separate
-   visible parked-morph object yet (a later polish). The figure's contact shadow and
-   terrain occlusion (`depthClipDraw`) landed in the step-3 polish pass.
+   suit, in combat it stays the smash (morph) or does nothing (foot). The morph now
+   stays parked + visible where you step out (commit `d348867`, see Parked morph
+   below). The figure's contact shadow and terrain occlusion (`depthClipDraw`) landed
+   in the step-3 polish pass.
 3. **DONE - drive the figure** (commit `3152706`). Joystick to `mov` / `phase` gait
    + heading, mirroring the morph driver (deadzone, run when pushed): the figure
    walks / runs and faces its travel, and the camera tracks it (`cam` + `camZ`, since
@@ -140,6 +141,26 @@ the audit found are now FIXED (commit `d4a2329`):
   moving no longer freezes a small bob/shake offset on the figure view. (`updateMorph`,
   which recomputes them each frame, is skipped on foot; `resetMorphState` already
   zeroed the same set on a fresh surface.)
+
+## Parked morph (2026-06-17, commit `d348867`)
+
+Per Mac: the morph stays parked + visible where you step out instead of vanishing.
+`renderMorph` previously early-returned to just the figure on foot. Now `exitMorph`
+snapshots the exit spot (`parkX` / `parkY`) and a new `renderParkedMorph` re-blits the
+morph's last-rendered sprite + cast shadow (frozen in `roverBuf` / `shadowBuf`) at that
+spot each frame, projected through the live camera so it recedes + occludes with terrain
+as the figure walks off. Surgical by design: no position decoupling (the figure still
+drives `buggy.x/y`) and no running the ~1388-line morph block on foot. It replays the
+rest blit the live render uses (`sq` = 0, no tilt / lift, `ZV` frozen at the exit form's
+scale, `roverGroundH` for the ground), draws back-to-front against the figure by depth
+(`parkY` vs `buggy.y`), with an off-screen cull. A static pose is correct for a parked
+machine; the frozen sprite carries the exit form + heading. Harness-verified on LUNAR.
+
+OPEN (Mac's call): the enter behavior. Entering still re-activates the morph at the
+figure's current spot (the parked one vanishes, the live morph appears at you, a
+teleport) the same as before, just now visible while walking. Options: keep as-is, walk
+back to the parked morph to enter (proximity gate), or morph-stays-parked + camera
+returns.
 
 ## Open decisions
 
