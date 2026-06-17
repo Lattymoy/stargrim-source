@@ -49,6 +49,11 @@ const TRAVERSAL = {
 // screen-centered, so a fixed small buffer beats a full-window one (esp. on desktop).
 const SHIP_BUF = 256;
 
+// Universe RECENTER: the pan stays infinite, but tapping RECENTER eases the camera back
+// to the home galaxy; the button surfaces once home has been panned off-centre.
+const RECENTER_EASE = 0.18; // per-frame ease toward home
+const RECENTER_SHOW = 0.35; // show once home is > this fraction of min(W,H) from centre
+
 export class MapScene extends Scene {
   constructor() {
     super('map');
@@ -57,6 +62,7 @@ export class MapScene extends Scene {
     this.map = null;
     this._dpr = 1;
     this._descend = false; // descend (top-bar schematic) open?
+    this._recentering = false; // universe RECENTER ease running (eases uni cam -> home)
     this._selectedName = null;
     // galaxy ship-traversal: the vessel orbits / flies between systems (transit.js)
     this._vessel = null;
@@ -189,6 +195,36 @@ export class MapScene extends Scene {
       if (this.map.mode === 'galaxy') this._selectedLocation = null;
       if (this._descendBtn) this._descendBtn.classList.add('hidden');
     }
+    this._updateRecenter();
+  }
+
+  // Universe tier: the pan stays infinite (no clamp), but RECENTER eases the camera back
+  // to the home galaxy once it has drifted off-centre. Driven each frame from update().
+  _updateRecenter() {
+    const btn = this._recenterBtn;
+    if (!this.map || this.map.mode !== 'universe') {
+      this._recentering = false;
+      if (btn) btn.classList.add('hidden');
+      return;
+    }
+    const home = this.map.home;
+    const hwx = home ? (home.wx != null ? home.wx : home.x) : 0;
+    const hwy = home ? (home.wy != null ? home.wy : home.y) : 0;
+    const u = this.map.uni;
+    if (this._recentering) {
+      u.panX += (hwx - u.panX) * RECENTER_EASE;
+      u.panY += (hwy - u.panY) * RECENTER_EASE;
+      if (Math.abs(hwx - u.panX) < 1e-4 && Math.abs(hwy - u.panY) < 1e-4) {
+        u.panX = hwx;
+        u.panY = hwy;
+        this._recentering = false;
+      }
+    }
+    const [hx, hy] = this.map.universeProject(hwx, hwy);
+    const off =
+      Math.hypot(hx - this.map._W / 2, hy - this.map._H / 2) >
+      Math.min(this.map._W, this.map._H) * RECENTER_SHOW;
+    if (btn) btn.classList.toggle('hidden', !off);
   }
 
   _ensureShipBuf() {
@@ -371,9 +407,18 @@ export class MapScene extends Scene {
       });
     });
     wrap.appendChild(descendBtn);
+    const recenterBtn = document.createElement('button');
+    recenterBtn.textContent = 'RECENTER';
+    recenterBtn.classList.add('hidden');
+    recenterBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._recentering = true; // _updateRecenter eases the universe camera back to home
+    });
+    wrap.appendChild(recenterBtn);
     document.body.appendChild(wrap);
     this._controls = wrap;
     this._descendBtn = descendBtn;
+    this._recenterBtn = recenterBtn;
   }
 
   _teardownControls() {
@@ -381,6 +426,7 @@ export class MapScene extends Scene {
       this._controls.parentNode.removeChild(this._controls);
     this._controls = null;
     this._descendBtn = null;
+    this._recenterBtn = null;
   }
 
   // ── input ── pointer events still drive GalaxyMap (pinch-zoom, the galaxy<->
@@ -389,6 +435,7 @@ export class MapScene extends Scene {
   // GalaxyMap's own tap-select still fires but is overridden by the orbit-driven
   // state each frame, so it has no visible effect.
   pointerDown(id, x, y) {
+    this._recentering = false; // any canvas touch cancels an in-progress recenter ease
     if (this.map) this.map.pointerDown(id, x, y);
     if (this._pd && this._pd.id != null) {
       this._pd.multi = true; // a second finger -> pinch, not a tap

@@ -228,6 +228,16 @@ export class GalaxyMap {
     return [(px - this._W / 2) / s + this.cam.panX, (py - this._H / 2) / s + this.cam.panY];
   }
 
+  // Project a universe-world point to viewport (screen) space via the universe camera
+  // (uni.pan + the zoom-mapped pixels-per-unit). Mirrors the universe render mapping;
+  // galaxy-mode project() above uses cam. Lets a host tell when the home galaxy has
+  // been panned off-centre.
+  universeProject(wx, wy) {
+    const span = UNIVERSE_RENDER_TUNING.SPAN || 6;
+    const ppu = (this._H * this.uZoomOf(this.cam.zoom)) / span;
+    return [this._W / 2 + (wx - this.uni.panX) * ppu, this._H / 2 + (wy - this.uni.panY) * ppu];
+  }
+
   _emitSelect() {
     if (this.onSelect) this.onSelect(this.selectedNode());
   }
