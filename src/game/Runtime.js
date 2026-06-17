@@ -96,6 +96,11 @@ export class Runtime {
     const next = this.scenes.get(key);
     if (!next) throw new Error(`Runtime.goto: no scene "${key}"`);
     const prev = this.active;
+    // viewport dims for a warp: invariant across the scene swap + resize below,
+    // so warpContext (pre-resize) and startWarp (post-resize) derive the SAME
+    // render width instead of drifting a pixel through double-rounding.
+    const vpW = window.innerWidth || 1;
+    const vpH = window.innerHeight || 1;
 
     // effect setup BEFORE teardown
     this._fade = null;
@@ -111,7 +116,7 @@ export class Runtime {
       if (prev.warpContext) {
         // the cinematic warp: capture the origin (ship-less) + its star and body
         // screen positions at the warp's render size, BEFORE the scene tears down.
-        warpCtx = prev.warpContext(warpWidthFor(this.W, this.H), WARP_REF_H);
+        warpCtx = prev.warpContext(warpWidthFor(vpW, vpH), WARP_REF_H);
       } else {
         // fallback: the galaxy-expand gate (scenes without a warp context). The
         // new scene scales up from a bright point as the outgoing frame fades.
@@ -143,8 +148,8 @@ export class Runtime {
         bodies: warpCtx.bodies,
         toFrame: this._warpDest,
         mode: opts.warpMode === 'condensed' ? 'condensed' : 'full',
-        viewW: this.W,
-        viewH: this.H,
+        viewW: vpW,
+        viewH: vpH,
         onComplete: () => {
           this._warpModule = false;
         },
@@ -198,28 +203,35 @@ export class Runtime {
   _tick(dt) {
     const s = this.active;
     if (!s) return;
-    s.W = this.W;
-    s.H = this.H;
-    s.update(dt, this.game);
 
-    // honour a transition the scene requested during update()
-    if (s.pendingTransition) {
-      const req = s.pendingTransition;
-      s.clearTransition();
-      // Guard a request for a scene that isn't registered (e.g. LAND while the
-      // morph surface scene is mid-arc and not yet mounted): warn + ignore rather
-      // than crash the loop. A direct goto() with a bad key still throws (dev guard).
-      if (this.scenes.has(req.to)) {
-        this.goto(req.to, {
-          location: req.location,
-          effect: req.effect,
-          warpMode: req.warpMode,
-          data: req.data,
-        });
-      } else {
-        console.warn(`Runtime: ignoring transition to unregistered scene "${req.to}"`);
+    // A warp transition owns the frame: freeze the scene underneath it (no
+    // update, no input-driven transition) until it completes. Without this the
+    // destination scene stays live for the whole transition and a tap could fire
+    // a transition mid-warp, or queue a stale one that lands the instant it ends.
+    if (!this._warpModule && !this._warp) {
+      s.W = this.W;
+      s.H = this.H;
+      s.update(dt, this.game);
+
+      // honour a transition the scene requested during update()
+      if (s.pendingTransition) {
+        const req = s.pendingTransition;
+        s.clearTransition();
+        // Guard a request for a scene that isn't registered (e.g. LAND while the
+        // morph surface scene is mid-arc and not yet mounted): warn + ignore rather
+        // than crash the loop. A direct goto() with a bad key still throws (dev guard).
+        if (this.scenes.has(req.to)) {
+          this.goto(req.to, {
+            location: req.location,
+            effect: req.effect,
+            warpMode: req.warpMode,
+            data: req.data,
+          });
+        } else {
+          console.warn(`Runtime: ignoring transition to unregistered scene "${req.to}"`);
+        }
+        // render the freshly-entered scene this frame
       }
-      // render the freshly-entered scene this frame
     }
 
     const active = this.active;
@@ -301,6 +313,7 @@ export class Runtime {
     };
     c.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (this._warpModule || this._warp) return; // input frozen during a warp
       try {
         c.setPointerCapture(e.pointerId);
       } catch (err) {
@@ -322,6 +335,7 @@ export class Runtime {
       }
     });
     c.addEventListener('pointermove', (e) => {
+      if (this._warpModule || this._warp) return;
       if (this._hudPointers.has(e.pointerId)) {
         this._hud.pointerMove(this.active, e.clientX * this._dpr(), e.clientY * this._dpr());
         return;
@@ -330,6 +344,7 @@ export class Runtime {
         this.active.pointerMove(e.pointerId, e.clientX, e.clientY);
     });
     const up = (e) => {
+      if (this._warpModule || this._warp) return;
       if (this._hudPointers.has(e.pointerId)) {
         this._hudPointers.delete(e.pointerId);
         this._hud.pointerUp(this.active);
@@ -343,6 +358,7 @@ export class Runtime {
       'wheel',
       (e) => {
         e.preventDefault();
+        if (this._warpModule || this._warp) return;
         if (this.active && this.active.wheel) {
           ensureDpr();
           this.active.wheel(e.deltaY, e.clientX, e.clientY);
@@ -351,9 +367,11 @@ export class Runtime {
       { passive: false },
     );
     window.addEventListener('keydown', (e) => {
+      if (this._warpModule || this._warp) return;
       if (this.active && this.active.keyInput) this.active.keyInput('down', e.code);
     });
     window.addEventListener('keyup', (e) => {
+      if (this._warpModule || this._warp) return;
       if (this.active && this.active.keyInput) this.active.keyInput('up', e.code);
     });
     window.addEventListener('resize', this._boundResize);
