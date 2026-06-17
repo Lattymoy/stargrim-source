@@ -311,7 +311,7 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
  * Action button (bottom-right). Dual purpose:
  *  - in combat: a charge meter that fills as the player lands hits; a fire core
  *    sits in the middle and the rim glows when the charge is full (ready).
- *  - out of combat: the inventory button (a grid glyph, no charge ring).
+ *  - out of combat: the morph toggle (a figure / vehicle glyph, no charge ring).
  * The fill level and mode are caller-supplied; wiring hits -> charge and taps ->
  * fire / open-inventory lives with the combat + inventory systems.
  *
@@ -319,7 +319,7 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
  * @param {object} cfg one profile of SURFACE_HUD_CFG
  * @param {number} cx button center x
  * @param {number} cy button center y
- * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string }} opts
+ * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string, onFoot?: boolean }} opts
  */
 export function renderActionButton(ctx, cfg, cx, cy, opts) {
   const P = PALETTE;
@@ -386,16 +386,55 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
       ctx.fill();
     }
   } else {
-    // inventory glyph: 2x2 grid
-    const q = R * 0.32;
-    const off = (q + R * 0.12) / 2;
+    // out of combat: the morph toggle. A doorway with depth + a bold filled arrow:
+    // on foot you ENTER the morph (arrow into the door), in the morph you EXIT.
+    const into = !!(opts && opts.onFoot);
+    const amber = P.accentBright;
+    const dim = '#1b1305';
+    const dh = R * 0.64; // doorway half-height
+    const wall = Math.max(2.6, R * 0.16); // doorway wall thickness
+    const post = R * 0.66; // center -> back wall
+    const reach = R * 0.5; // how far the top/bottom walls come inward
+    const sh = R * 0.13; // arrow shaft half-thickness
+    const hh = R * 0.26; // arrow head half-height
+    const hl = R * 0.28; // arrow head length
     ctx.globalAlpha = baseA;
-    ctx.fillStyle = P.accentBright;
-    for (const sx of [-1, 1]) {
-      for (const sy of [-1, 1]) {
-        ctx.fillRect(cx + sx * off - q / 2, cy + sy * off - q / 2, q, q);
-      }
+    const side = into ? 1 : -1; // door on the right (enter) / left (exit)
+    const bx = cx + side * post; // back-wall x
+    // back wall
+    ctx.fillStyle = amber;
+    ctx.fillRect(Math.min(bx, bx - side * wall), cy - dh, wall, 2 * dh);
+    // top + bottom walls reaching toward the opening
+    const ix = bx - side * wall;
+    ctx.fillRect(Math.min(ix, ix - side * reach), cy - dh, reach, wall);
+    ctx.fillRect(Math.min(ix, ix - side * reach), cy + dh - wall, reach, wall);
+    // depth: a dim inner face just inside the back wall
+    ctx.fillStyle = dim;
+    ctx.fillRect(
+      Math.min(ix, ix - side * wall * 0.6),
+      cy - dh + wall,
+      wall * 0.6,
+      2 * dh - 2 * wall,
+    );
+    // bold filled arrow, pointing right
+    ctx.fillStyle = amber;
+    let tipX, tailX;
+    if (into) {
+      // ENTER: from outside-left into the doorway
+      tipX = cx + R * 0.34;
+      tailX = cx - R * 0.6;
+    } else {
+      // EXIT: from the doorway out to the right
+      tipX = cx + R * 0.62;
+      tailX = cx - R * 0.22;
     }
+    ctx.fillRect(tailX, cy - sh, tipX - tailX, 2 * sh);
+    ctx.beginPath();
+    ctx.moveTo(tipX, cy - hh);
+    ctx.lineTo(tipX + hl, cy);
+    ctx.lineTo(tipX, cy + hh);
+    ctx.closePath();
+    ctx.fill();
   }
   ctx.globalAlpha = 1;
 }
