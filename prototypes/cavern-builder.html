@@ -231,6 +231,22 @@
       vctx.imageSmoothingEnabled = false;
       const frame = vctx.createImageData(RW, RH);
       const fb = frame.data;
+      // dark-rock ceiling fill so the cavern reads enclosed (no open sky); built once, blitted per frame
+      const bgFill = new Uint8ClampedArray(RW * RH * 4);
+      for (let yy = 0; yy < RH; yy++) {
+        const tg = yy / RH; // 0 top .. 1 bottom
+        const cr = 52 + 18 * tg,
+          cg = 49 + 17 * tg,
+          cb = 64 + 21 * tg; // dim rock roof, darker as it recedes up
+        for (let sx = 0; sx < RW; sx++) {
+          const g = 0.8 + ihash(sx, yy) * 0.35;
+          const i = (yy * RW + sx) * 4;
+          bgFill[i] = cr * g;
+          bgFill[i + 1] = cg * g;
+          bgFill[i + 2] = cb * g;
+          bgFill[i + 3] = 255;
+        }
+      }
 
       const ZV = 1.32,
         T_CT = 0.6,
@@ -361,12 +377,7 @@
       }
 
       function renderView() {
-        for (let i = 0; i < fb.length; i += 4) {
-          fb[i] = 7;
-          fb[i + 1] = 8;
-          fb[i + 2] = 9;
-          fb[i + 3] = 255;
-        }
+        fb.set(bgFill);
         const STEP = 2.0;
         const farEdge = Math.max(WYMIN - 6, camY - 620); // only march what the camera can see
         for (let sx = 0; sx < RW; sx++) {
@@ -554,6 +565,37 @@
         const py = ((e.clientY - r.top) / r.height) * PH;
         return { px, py };
       }
+      function dungeonBBox() {
+        let minx = Infinity,
+          maxx = -Infinity,
+          miny = Infinity,
+          maxy = -Infinity;
+        for (let gy = 0; gy < GH; gy++)
+          for (let gx = 0; gx < GW; gx++) {
+            if (isNaN(depth[gy * GW + gx])) continue;
+            const wx = WXMIN + gx * CELL,
+              wy = WYMIN + gy * CELL;
+            if (wx < minx) minx = wx;
+            if (wx > maxx) maxx = wx;
+            if (wy < miny) miny = wy;
+            if (wy > maxy) maxy = wy;
+          }
+        return { minx, maxx, miny, maxy };
+      }
+      function snapEdge(wx, wy) {
+        // entrances/exits live on the left, right, or bottom edge only (never the top/far)
+        const b = dungeonBBox();
+        if (!isFinite(b.minx)) return { x: wx, y: wy };
+        const cx = (v) => Math.max(b.minx, Math.min(b.maxx, v));
+        const cy = (v) => Math.max(b.miny, Math.min(b.maxy, v));
+        const dL = wx - b.minx,
+          dR = b.maxx - wx,
+          dB = b.maxy - wy;
+        const m = Math.min(dL, dR, dB);
+        if (m === dB) return { x: cx(wx), y: b.maxy };
+        if (m === dL) return { x: b.minx, y: cy(wy) };
+        return { x: b.maxx, y: cy(wy) };
+      }
       plan.addEventListener('pointerdown', (e) => {
         const { px, py } = planEvt(e);
         cursor = { x: px, y: py };
@@ -563,12 +605,10 @@
           plan.setPointerCapture(e.pointerId);
         } else if (mode === 'entrance') {
           const [wx, wy] = planToWorld(px, py);
-          entrance = { x: wx, y: wy };
-          player.x = wx; // the explorer spawns at the entrance
-          player.y = wy;
+          entrance = snapEdge(wx, wy);
         } else if (mode === 'exit') {
           const [wx, wy] = planToWorld(px, py);
-          exit = { x: wx, y: wy };
+          exit = snapEdge(wx, wy);
         }
       });
       plan.addEventListener('pointermove', (e) => {
@@ -640,8 +680,8 @@
       seedDab(0, -640, 33, -20); // deep boss arena
       for (let wx = 0; wx <= 300; wx += 9) seedDab(wx, -400, 6, -13); // branch corridor
       seedDab(340, -400, 23, -16); // side arena
-      entrance = { x: 0, y: -200 }; // arrive here from the surface
-      exit = { x: 0, y: -640 }; // leave from the boss arena
+      entrance = snapEdge(0, 9999); // bottom edge of the dungeon
+      exit = snapEdge(9999, -400); // right edge, by the side arena
       seedCombat(0, -640, 30); // mark the boss arena as combat (example)
       seedCombat(340, -400, 20); // and the side arena
       recomputeHF();
