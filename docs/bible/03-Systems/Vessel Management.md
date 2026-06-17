@@ -52,13 +52,16 @@ silhouette is the union of them, outlined with a hull skin. You start small and
 **grow the ship by adding modules.**
 
 - A **build grid** (currently **14 × 8**) — the buildable area, with room to grow.
-- **Modules** are rectangular rooms at sizes **1×1 / 2×2 / 3×3 / 4×4** (Mac). A
-  bigger module = a bigger/upgraded room. A placed module carries its own `w/h`,
-  so a type can be installed or upgraded at any of those sizes.
-- The **starting ship** is **four 2×2 modules in a flat row** (Mac): **ENGINE**
-  (aft, with the exhaust nozzles), two in the middle (**REACTOR**, **QUARTERS**
-  — the starter loadout, tunable), and **COMMAND** (forward). A flat block —
-  **no taper / no cone.**
+- **Modules** are rectangular rooms; each placed module carries its own `w/h`.
+  Free-build footprints are **1×1 / 2×2 / 3×3 / 4×4**, but the **designed modules now
+  have fixed, purpose-built footprints** — some non-square, some larger: COMMAND
+  **3×4**, REACTOR **4×4**, HANGAR **6×6**, CARGO **2×2**. A bigger module = a
+  bigger/upgraded room.
+- The **starting ship** was specced as **four 2×2 modules in a flat row** (ENGINE aft
+  with the nozzles, REACTOR + QUARTERS mid, COMMAND forward), but the **designed sizes
+  have since grown** (COMMAND 3×4, REACTOR 4×4), so the **exact starter loadout is
+  OPEN** — settled as the modules lock one-by-one. Still a flat block — **no taper / no
+  cone.**
 - Modules render as cutaway **rooms** — a recessed interior with a per-type colour
   wash + accent bar, an internal floor grid (the crew walk surface), a label, and
   a room border. The whole assembly gets a bright **hull skin** traced around its
@@ -67,9 +70,11 @@ silhouette is the union of them, outlined with a hull skin. You start small and
 
 ---
 
-## Module catalog (PROPOSED — design first, stubs OK)
+## Module catalog (design first; locking one-by-one)
 
-Two functional lanes plus the structural pieces. The **work pose** is the
+**LOCKED so far:** COMMAND, REACTOR, HANGAR, CARGO — full specs under *Module specs —
+locked one-by-one* below; the rest are stubs pending design. Two functional lanes plus
+the structural pieces. The **work pose** is the
 [[NPC Figures]] pose an assigned crew member plays — all already exist. Default
 `base` size is the starter footprint; upgrades grow it.
 
@@ -220,6 +225,30 @@ UI-interface refresh pass before moving to the next.
   capacity. Replaces the old loose X-braced crate stack + its operator. Before/after:
   `public/visual-changes/cargo/`.
 
+### Cross-cutting (as built across the locked interiors)
+
+These hold for every module interior, not just one:
+
+- **Crew-driven hull doors.** Every module's hull outline (`drawHull`) carries
+  doorways at its bottom-left + bottom-right corners — the hull line itself recedes
+  UP to open, driven by how close a **walking** crew is to that corner (shut
+  otherwise; stationed/idle crew don't trigger it). Generic, so any module gets them;
+  walkable modules (corridor, CARGO) rely on this for pass-through.
+- **Crew spawn per seat.** A crew spawns for any module with a **work pose**
+  (`MODULES[type].pose` truthy), not per lane (`vesselCrew.initCrew`) — seatless
+  functional modules (CARGO) and structural pieces get none. (Behaviour-identical for
+  every existing crewed module; all non-structural ones have a pose.)
+- **Console interaction is back-on; walking is profile.** An operator working a
+  console faces **back-on** (`heading: 0`); while walking it faces **left/right**
+  (profile). The HANGAR tech runs a **two-station patrol** — works one console
+  back-on, walks to the other, repeats (`stations` on the crew, stepped in
+  `stepCrew`).
+- **One amber CRT for everything.** Crew figures (`drawCrewFigure`) and stored morphs
+  (`crtMorphSprite`) render on the **same amber phosphor** — voxel sprite + bloom halo
+  + scanlines. `crtMorphSprite` is **generic over a form's faces** (`amberize` the
+  morph palette + the crew `crtPost`, cropped + cached), so future morph shapes drop
+  straight into the HANGAR.
+
 ---
 
 ## Connectivity = crew pathing (CANON)
@@ -265,8 +294,9 @@ you balance yet.
   **LIFT** shafts place as 1-wide × N ladder columns. Validity + connectivity live
   in `vessel.js` (`placeValid` / `removeValid` / `connected`, flood-fill).
 - **Slice 3 — pathing + crew (SHIPPED 2026-06-14).** A **BUILD / CREW** sub-mode
-  toggle. In CREW: figures live in the ship (one per non-structural module,
-  playing that module's work pose), and a **CARRY-to-assign** — drag a crew member
+  toggle. In CREW: figures live in the ship (one per **crewed seat** — any module with
+  a work pose; seatless modules like CARGO get none, updated 2026-06-16 — playing that
+  module's work pose), and a **CARRY-to-assign** — drag a crew member
   onto a workable module and they **path there and start working**. Crew walk
   horizontally along a deck and change rows **only through a LIFT** (vertical
   movement needs a lift built between the decks — the connectivity rule made
@@ -291,7 +321,7 @@ console panel — the same theme as the HUD (shared `PALETTE` from
 `src/ui/cockpitHud.js`: warm `#1c1409`→`#0c0904` material, `#ffc463` lit edge,
 `#f7b34d`/`#ffd584` amber, bracket corners, glow). Inside, the ship renders as an **amber schematic** — module rooms + a glowing
 hull outline, **no engine/exhaust**, 
-Each room also carries a **detailed side-view interior** (`src/ui/shipRooms.js`): distinctive equipment per type — a pulsing reactor core, an engine turbine, a captain's console + viewport, bunks, a cannon + shells, a sweeping radar scope, a galley range with steam, a med bed with a vitals trace, cargo crates, a morph cradle — everything animated off a shared clock so the ship reads as alive. A depth pass adds **energy coursing around the hull** (a bright wave travelling the outline), **ambient dust**, **equipment light-pools** cast on the decks, amber-monochrome with intensity tiers (systems brightest, support mid, structural
+Each room also carries a **detailed side-view interior** (`src/ui/shipRooms.js`): distinctive equipment per type — a pulsing reactor core, an engine turbine, a captain's console + viewport, bunks, a cannon + shells, a sweeping radar scope, a galley range with steam, a med bed with a vitals trace, a CARGO shelf rack, a HANGAR of holstered morphs — everything animated off a shared clock so the ship reads as alive. A depth pass adds **energy coursing around the hull** (a bright wave travelling the outline), **ambient dust**, **equipment light-pools** cast on the decks, amber-monochrome with intensity tiers (systems brightest, support mid, structural
 dim) instead of the editor's per-type colours. Pure renderer in
 `src/ui/shipPanel.js` (`renderShipPanel`), reusing the [[Vessel Management]]
 model (`src/vessel/moduleModel.js`) + the pixel font. **Wired into the live runtime** via `src/ui/shipPanelController.js` — the CockpitHud opens it from the SHIP bay (the controller holds the ship/crew/view + the CREW/BUILD subtab, renders the panel under the bar, routes input). Still solo-tunes in `prototypes/ship-panel.html`.
@@ -355,10 +385,17 @@ bake pipeline + the "add a portrait" workflow are specced in [[Crew Portraits]].
   crew on the console CRT + the **bottom starfarer portrait roster** (vessel starts
   empty; deploy a starfarer by dragging its portrait onto a module, store it by
   dragging the figure back; deployed portraits name their module).
-- **Open:** slice 4 (polish), the module catalog ratification, and the deferred
-  sim. The figure/Starfarer relationship (which record the crew here come from,
-  how appearance/aptitude flow in) ties into the [[Starfarers]] "appearance not
-  persisted" gap and the [[NPC Figures]] runtime-wiring open item.
+- **Module interiors — locking one-by-one (2026-06-16):** COMMAND (3×4), REACTOR
+  (4×4), HANGAR (6×6 — the morph fleet in two crane bays + side consoles), CARGO (2×2
+  — the no-seat capacity module) are **locked** (see *Module specs* + *Cross-cutting*
+  above). Remaining types keep placeholder interiors.
+- **Open:** slice 4 (polish), the rest of the module catalog (locking one-by-one), and
+  the deferred sim. **Stat consumers are unbuilt** — no module yet reads an assigned
+  Starfarer's aptitude, so HANGAR capacity (ENG) and REACTOR warp cost are designed but
+  not live; wiring is **deferred until the module pass is done**. The figure/Starfarer
+  relationship (which record the crew here come from, how appearance/aptitude flow in)
+  ties into the [[Starfarers]] "appearance not persisted" gap and the [[NPC Figures]]
+  runtime-wiring open item.
 
 
 Both surfaces run the **same crew sim** (`src/ui/vesselCrew.js` — `spawnCrew` / `stepCrew` / `crewAt` / `placeCrew` / `storeCrew` / `assignCrew` / `drawCrewFigure`): one source, no duplicate logic. The crew are the actual voxel figures (buildFigure + renderRoverSprite), play each station's work pose, and show the green drop-target highlight while carried — the npc-editor **walks** them to a module, the SHIP panel **deploys/stores** them from the roster.
