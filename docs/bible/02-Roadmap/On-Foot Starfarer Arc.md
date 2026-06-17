@@ -156,11 +156,13 @@ scale, `roverGroundH` for the ground), draws back-to-front against the figure by
 (`parkY` vs `buggy.y`), with an off-screen cull. A static pose is correct for a parked
 machine; the frozen sprite carries the exit form + heading. Harness-verified on LUNAR.
 
-OPEN (Mac's call): the enter behavior. Entering still re-activates the morph at the
-figure's current spot (the parked one vanishes, the live morph appears at you, a
-teleport) the same as before, just now visible while walking. Options: keep as-is, walk
-back to the parked morph to enter (proximity gate), or morph-stays-parked + camera
-returns.
+Mount (commit `38ddb61`): you walk back to the parked morph and climb in where it sits.
+`enterMorph` gates on `Math.hypot(figure - park) <= MOUNT_RANGE` (18 world units, the
+figure overlapping-to-touching the morph body; out of range the tap is a no-op so you
+walk back) and re-takes the morph at its parked spot + heading (`parkHeading`, snapped on
+exit) so the live morph matches the frozen parked sprite with no teleport-to-you and no
+snap-rotate. The proximity gate also means no camera jump, since you are standing at the
+morph when you enter.
 
 ## Open decisions
 
