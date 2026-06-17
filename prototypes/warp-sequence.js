@@ -38,8 +38,8 @@ const TUNE = {
   chargeDur: 1500,
   burnPeak: 1.15,
   energyGlow: 1.0,
-  filaments: 1, // hull energy arcs (0/1)
-  preShake: 0.7,
+  filaments: 0, // hull energy arcs (0/1)
+  preShake: 2,
 
   // COUNTDOWN
   labelHold: 760,
@@ -54,17 +54,17 @@ const TUNE = {
   // LAUNCH + TEAR
   tear: 0, // master toggle for rift-tear / cracks / shockwave (0/1); simplified off
   rip: 1, // detailed FTL rip the ship punches through (0/1)
-  tearOpen: 300,
-  crackLead: 220, // ms cracks spread BEFORE the rift opens
-  tearLen: 0.46,
-  tearWidth: 28,
-  tearJag: 0.55,
-  tearGlow: 1.2,
-  tearCore: 1.1,
+  tearOpen: 80,
+  crackLead: 180, // ms cracks spread BEFORE the rift opens
+  tearLen: 0.1,
+  tearWidth: 6,
+  tearJag: 1,
+  tearGlow: 1.4,
+  tearCore: 0.25,
   shockwave: 1.0, // ring burst on full-open (0..1.5)
   shipLaunch: 900,
   shipRecede: 0.5,
-  shipStreak: 1.0, // motion trail length (0..2)
+  shipStreak: 2, // motion trail length (0..2)
 
   // FTL STREAKS
   streakCount: 240,
@@ -90,7 +90,7 @@ const TUNE = {
   // CANOPY (always on)
   scanline: 0.5, // scanline darkness (0..1)
   vignette: 0.9, // edge darkening (0..1.5)
-  flicker: 0.5, // canopy luminance flicker (0..1)
+  flicker: 0.1, // canopy luminance flicker (0..1)
 
   // AUDIO
   aiAudio: 1, // use the AI-generated warp.mp3 for the jump (0/1)
@@ -129,6 +129,7 @@ let _master = null;
 let _charge = null; // sustained drive-whine handle
 let _transit = null; // sustained roar handle
 let _warpBuf = null; // decoded AI warp.mp3 (the jump)
+let _arrivalBuf = null; // decoded AI warp-arrival.mp3 (completion)
 let _chargeBuf = null; // decoded AI warp-charge.mp3 (the buildup)
 let _chargeSrc = null; // playing buildup handle
 let _warpLoading = false;
@@ -149,7 +150,7 @@ function audioResume() {
   if (c && c.state === 'suspended' && c.resume) c.resume();
 }
 async function loadWarpAudio() {
-  if ((_warpBuf && _chargeBuf) || _warpLoading) return;
+  if ((_warpBuf && _chargeBuf && _arrivalBuf) || _warpLoading) return;
   _warpLoading = true;
   try {
     const c = audioCtx();
@@ -157,6 +158,7 @@ async function loadWarpAudio() {
     const grab = async (f) => c.decodeAudioData(await (await fetch(f)).arrayBuffer());
     if (!_warpBuf) _warpBuf = await grab('../audio/signature/warp.mp3');
     if (!_chargeBuf) _chargeBuf = await grab('../audio/signature/warp-charge.mp3');
+    if (!_arrivalBuf) _arrivalBuf = await grab('../audio/signature/warp-arrival.mp3');
   } catch (e) {
     void e;
   } finally {
@@ -194,6 +196,17 @@ function playWarpAi() {
   if (!c || !_warpBuf) return;
   const src = c.createBufferSource();
   src.buffer = _warpBuf;
+  const g = c.createGain();
+  g.gain.value = 1;
+  src.connect(g);
+  g.connect(_master);
+  src.start();
+}
+function playWarpArrival() {
+  const c = audioCtx();
+  if (!c || !_arrivalBuf) return;
+  const src = c.createBufferSource();
+  src.buffer = _arrivalBuf;
   const g = c.createGain();
   g.gain.value = 1;
   src.connect(g);
@@ -1323,7 +1336,8 @@ function onEnterPhase(p) {
   } else if (p === 'distort') {
     if (!TUNE.aiAudio) startTransit(TUNE.distortDur / 1000);
   } else if (p === 'settle') {
-    arrivalHit();
+    if (TUNE.aiAudio) playWarpArrival();
+    else arrivalHit();
     stopVoice(_transit, 0.2);
     _transit = null;
   }
