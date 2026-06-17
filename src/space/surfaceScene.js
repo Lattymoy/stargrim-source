@@ -34,9 +34,17 @@ import {
   renderSurface,
   updateMorph,
   morphInput,
-  setPlayerWeapon,
   requestSmash,
+  getCombatHud,
 } from './surfaceWorld.js';
+import {
+  SURFACE_HUD_CFG,
+  deriveHazard,
+  renderSurfaceTopBar,
+  renderFloatingStick,
+  renderActionButton,
+  renderSettingsMenu,
+} from '../ui/surfaceHud.js';
 
 export class SurfaceScene extends Scene {
   constructor() {
@@ -54,6 +62,21 @@ export class SurfaceScene extends Scene {
     // (the prototype's `swipes` multi-touch model). Single-touch tracking lost
     // this — you couldn't swipe-to-transform while moving.
     this._swipes = new Map();
+    // amber HUD: dpr (set by the runtime), the settings-menu state, and the
+    // last-frame hit rects (buffer space) the pointer handlers route taps against.
+    this._dpr = 1;
+    this._menuOpen = false;
+    this._menuProg = 0;
+    this._hudClaimed = new Set();
+    this._barHit = null;
+    this._btnHit = null;
+    this._menuItems = null;
+  }
+
+  // the runtime pushes buffer-px-per-client-px before each pointer event; the HUD
+  // renders in buffer space, so taps convert client -> buffer with this.
+  setSceneDpr(dpr) {
+    this._dpr = dpr || 1;
   }
 
   // Rebuild the landed body from game.location (the spine address). Pure + deterministic:
@@ -63,8 +86,10 @@ export class SurfaceScene extends Scene {
     const systemSeed = (loc.systemSeed != null ? loc.systemSeed : 0) >>> 0;
     const bodyId = loc.bodyId != null ? loc.bodyId : null;
     let body = null;
+    let hostile = false;
     if (bodyId != null) {
       const system = getSystem(systemSeed);
+      hostile = !!(system && system.star && system.star.hostile);
       const bodies = computeOrbits(system, 0);
       body = bodies.find((b) => b.id === bodyId) || null;
     }
@@ -73,7 +98,7 @@ export class SurfaceScene extends Scene {
     const biome = celestialKey ? CELESTIAL_TO_BIOME[celestialKey] : null;
     const variantIdx = biome ? bodyVariant(systemSeed, bodyId, biome) : 0;
     const variant = biome && BIOME_VARIANTS[biome] ? BIOME_VARIANTS[biome][variantIdx] : null;
-    return { systemSeed, bodyId, body, biome, variantIdx, variant };
+    return { systemSeed, bodyId, body, biome, variantIdx, variant, hostile };
   }
 
   // ── Scene lifecycle ──
@@ -84,6 +109,9 @@ export class SurfaceScene extends Scene {
     this._swipes.clear();
     this._joy.x = 0;
     this._joy.y = 0;
+    this._menuOpen = false;
+    this._menuProg = 0;
+    this._hudClaimed.clear();
     this._resolved = this._resolveBody(game);
     if (this._resolved.biome) createSurface(this._resolved.biome, this._resolved.variant);
     this._buildControls();
@@ -104,11 +132,40 @@ export class SurfaceScene extends Scene {
     const dts = (dt > 50 ? 50 : dt) / 1000;
     this._t += dts;
     if (this._resolved && this._resolved.biome) updateMorph(dts, this._joy);
+    const target = this._menuOpen ? 1 : 0;
+    this._menuProg += (target - this._menuProg) * Math.min(1, dts * 12);
+    if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
   }
 
   // ── floating joystick: first finger/cursor owns the stick; drag vector (radius 46 client
   //    px, magnitude-clamped, deadzone 0.12) -> joy in [-1,1]. Verbatim from the prototype. ──
   pointerDown(id, x, y) {
+    // HUD taps (buffer-space hit rects from the last frame) are claimed before the
+    // joystick/flick, so tapping the bar/button/menu never also drives the walker.
+    const d = this._dpr || 1;
+    const bx = x * d;
+    const by = y * d;
+    const inRect = (rc) => rc && bx >= rc.x && bx <= rc.x + rc.w && by >= rc.y && by <= rc.y + rc.h;
+    if (this._menuOpen) {
+      // a tap on a row selects it; any tap closes the menu
+      const hit = (this._menuItems || []).find(
+        (it) => bx >= it.x && bx <= it.x + it.w && by >= it.y && by <= it.y + it.h,
+      );
+      if (hit) this._onMenuItem(hit.id);
+      this._menuOpen = false;
+      this._hudClaimed.add(id);
+      return;
+    }
+    if (inRect(this._barHit)) {
+      this._menuOpen = true;
+      this._hudClaimed.add(id);
+      return;
+    }
+    if (inRect(this._btnHit)) {
+      this._onActionButton();
+      this._hudClaimed.add(id);
+      return;
+    }
     // record EVERY pointer for flick detection; bind the joystick only to the
     // first finger down (others stay free to flick-to-morph while it drives).
     this._swipes.set(id, { x0: x, y0: y, t0: Date.now(), x, y });
@@ -120,6 +177,7 @@ export class SurfaceScene extends Scene {
   }
 
   pointerMove(id, x, y) {
+    if (this._hudClaimed.has(id)) return;
     const sw = this._swipes.get(id);
     if (sw) {
       sw.x = x;
@@ -146,6 +204,10 @@ export class SurfaceScene extends Scene {
   }
 
   pointerUp(id) {
+    if (this._hudClaimed.has(id)) {
+      this._hudClaimed.delete(id);
+      return;
+    }
     // flick-check the RELEASED pointer (proto flickCheck): a quick flick morphs —
     // < 300ms, > 55px, dominantly vertical. Down toggles the ground forms; up
     // (the ship) is filtered inside morphInput. Each finger is checked on its own
@@ -181,6 +243,7 @@ export class SurfaceScene extends Scene {
       // faithful voxel terrain (height + render layers in surfaceWorld). Camera is the
       // module's establishing default until the traversal slice adds drive controls.
       renderSurface(ctx, W, H, { time: this._t * 1000 });
+      this._renderHud(ctx, W, H, r);
     } else {
       ctx.fillStyle = '#0a0a0e';
       ctx.fillRect(0, 0, W, H);
@@ -194,6 +257,59 @@ export class SurfaceScene extends Scene {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
     }
+  }
+
+  // ── amber surface HUD: top bar (taps open the settings menu), the floating
+  //    joystick drawn at the live touch point, and the bottom-right action button
+  //    (combat charge ring / idle). Hit rects are stashed for the pointer router. ──
+  _renderHud(ctx, W, H, r) {
+    const portrait = W < H;
+    const cfg = portrait ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
+    const body = r.body || {};
+    const type =
+      body.type === 'moon'
+        ? 'MOON'
+        : String(body.planetType || '')
+            .replace(/_/g, ' ')
+            .toUpperCase();
+    const info = { name: body.name || 'UNKNOWN', type, hazard: deriveHazard(r.biome, r.hostile) };
+
+    this._barHit = renderSurfaceTopBar(ctx, W, H, cfg, info);
+
+    if (this._touchId !== null) {
+      const d = this._dpr || 1;
+      renderFloatingStick(ctx, cfg, this._jx0 * d, this._jy0 * d, this._joy.x, this._joy.y);
+    }
+
+    const c = getCombatHud();
+    const bx = W - (portrait ? 58 : 74);
+    const by = H - (portrait ? 96 : 88);
+    const tapR = cfg.btnR + 8;
+    this._btnHit = { x: bx - tapR, y: by - tapR, w: tapR * 2, h: tapR * 2 };
+    renderActionButton(ctx, cfg, bx, by, {
+      mode: c.inCombat ? 'combat' : 'idle',
+      charge: c.smash,
+      weapon: c.weapon,
+    });
+
+    if (this._menuProg > 0.001) {
+      const res = renderSettingsMenu(ctx, W, H, cfg, { progress: this._menuProg });
+      this._menuItems = res ? res.items : null;
+    } else {
+      this._menuItems = null;
+    }
+  }
+
+  // action button: in a fight, request the coup (consumed when the smash meter is
+  // full); out of combat it's a placeholder for interactions / exiting the suit.
+  _onActionButton() {
+    const c = getCombatHud();
+    if (c.inCombat) requestSmash();
+  }
+
+  // settings rows — INVENTORY (not built yet), SETTINGS + EXIT GAME (deferred stubs).
+  _onMenuItem(id) {
+    void id;
   }
 
   // TAKE OFF → back to flight (the surface->flight half; flight re-derives the system).
@@ -210,31 +326,12 @@ export class SurfaceScene extends Scene {
       st.id = 'surface-scene-style';
       st.textContent = `
         #surface-controls{position:absolute;top:34px;right:6px;z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px;}
-        #surface-controls button{font:600 13px monospace;padding:8px 10px;min-height:40px;min-width:88px;background:#182234ee;color:#cfe3ff;border:1px solid #2a3a52;border-radius:5px;text-align:center;}`;
+        #surface-controls button{font:600 13px monospace;padding:8px 10px;min-height:40px;min-width:88px;background:#160f06ee;color:#ffd27a;border:1px solid #6a4a22;border-radius:5px;text-align:center;letter-spacing:1px;}`;
       document.head.appendChild(st);
     }
     const wrap = document.createElement('div');
     wrap.id = 'surface-controls';
-    // weapon toggle: greatsword <-> heavy bolt (the equipped weapon shows on the walker; the
-    // combo fires it when stopped in a fight)
-    this._weapon = 'greatsword';
-    const wb = document.createElement('button');
-    wb.textContent = '⚔ GREATSWORD';
-    wb.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this._weapon = this._weapon === 'greatsword' ? 'heavybolt' : 'greatsword';
-      setPlayerWeapon(this._weapon);
-      wb.textContent = this._weapon === 'greatsword' ? '⚔ GREATSWORD' : '◎ HEAVY BOLT';
-    });
-    wrap.appendChild(wb);
-    // SMASH: the coup-de-grace — fires when the smash meter (shown on-canvas) is full
-    const sb = document.createElement('button');
-    sb.textContent = '✸ SMASH';
-    sb.addEventListener('click', (e) => {
-      e.stopPropagation();
-      requestSmash();
-    });
-    wrap.appendChild(sb);
+    // TAKE OFF stays a button for now (extraction proper lives in worldspace later).
     const b = document.createElement('button');
     b.textContent = 'TAKE OFF';
     b.addEventListener('click', (e) => {

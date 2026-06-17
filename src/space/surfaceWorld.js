@@ -4574,6 +4574,11 @@ export function createSurface(biome, variant) {
   };
 }
 
+// HUD snapshot for the surface UI: in-combat flag + smash charge + equipped weapon.
+function getCombatHud() {
+  return { inCombat: !!arena, hp: arenaPlayerHP, smash: smashMeter, weapon: playerWeapon };
+}
+
 export {
   elevAt,
   BIOME_FEATURE,
@@ -4583,4 +4588,5 @@ export {
   morphInput,
   setPlayerWeapon,
   requestSmash,
+  getCombatHud,
 };
