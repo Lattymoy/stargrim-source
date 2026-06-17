@@ -16,6 +16,14 @@ Galaxy and universe are the **same component** (seeded node field + pan/zoom
 
 - target-a-node + pilot-across), differing only in node sprite and scale.
 
+**Update (2026-06-17, galaxy ship-traversal):** the "pilot-across" idea is now built
+for the galaxy tier, but NOT as the old free-pan-+-select map. The galaxy is a
+**vessel-traversal space**: your ship orbits a system and you tap to fly it between
+systems (the in-system `transit.js` core at galaxy scale). The **universe** tier
+diverges: **abstract pan only, no ship** (Mac's locked call). They stay the same
+`GalaxyMap` render/zoom component, but the *interaction* now splits at the `Z_CROSS`
+crossover. See **Galaxy ship-traversal** at the end of this doc.
+
 ## Two load-bearing ideas
 
 1. **Nested seeds = one persistent deterministic cosmos.** `universeSeed`
@@ -300,3 +308,78 @@ flight-entered galaxy is NOT yet a specific universe node — zooming out lands 
 universe at origin rather than at "this galaxy's place in the universe". Unifying the
 seed spaces (make a system's galaxy be a real universe node) is the clean fix and
 should happen as part of wiring travel both ways.
+
+---
+
+## Galaxy ship-traversal: vessel piloted through the live map (2026-06-17)
+
+The galaxy map became a **ship-traversal space**, replacing the old free-pan +
+select-a-node + WARP-button model. The loop: **warp out** of a system (flight->map,
+the full cinematic warp) drops you **orbiting that system at galaxy scale** -> **tap
+any system** to fly the vessel there (free-flight, a curved cruise, not lane-locked)
+-> it **parks in orbit** on arrival -> **DESCEND** drops you into the orbited system
+(the condensed warp -> flight). Zooming out hands off to the **universe** tier (the
+existing seamless `Z_CROSS` zoom), which carries **no ship** -- abstract pan only.
+
+This reuses the same `transit.js` core the in-system vessel view runs (orbit <->
+transit <-> orbit), now driven at galaxy scale, and the same continuous
+galaxy<->universe zoom the map already had. No new "system->system" or
+"galaxy->galaxy" jump exists -- the only discrete scene jumps are still flight<->map
+(see [[Warp & Travel]]).
+
+**Prototype (locked):** `prototypes/galaxy-traversal-lab.html` (`galaxyTraversalLab`).
+Stage 1 (vessel orbit + camera) and Stage 2 (free-flight transit between systems)
+were tuned + locked there. Mac's locked tuning: `orbitR 0.01, orbitSpeed 0.05, zoom
+7.5, followEase 1, panClamp 0.5, vesselSize 9.5, cruiseSpeed 0.2` (followEase 1 =
+camera pinned to the vessel, the galaxy drifts past it).
+
+**As-built -- Stage 3, integrated into the live `MapScene` (`src/space/map/mapScene.js`):**
+
+- **Piece 1a -- arrival + orbit + follow (`d5aa672`).** `MapScene` owns a vessel
+  (transit state). `enter` spawns it orbiting `game.location`'s system (found by
+  `systemSeed`, else the node nearest galaxy centre) and sets the camera to it at the
+  locked zoom -- so the warp-out resolves *into* the orbit view (enter runs before the
+  warp captures its destination frame). `update` steps the vessel, eases the rendered
+  heading + plume (the same smoothing the system view uses), and the camera
+  **follows** the vessel in galaxy view. The vessel renders on top (a placeholder
+  chevron) in galaxy view only; universe view stays free-pan, no ship. Purely additive.
+- **Piece 1b -- tap-to-fly + descend-from-orbit (`80bd22f`).** A single-finger **tap**
+  in galaxy view flies the vessel to the nearest system (`selectTarget`, no radius
+  gate so taps are forgiving; no-ops if already orbiting / heading there). On arrival
+  the vessel parks in orbit and that system becomes the **descend target**, driving
+  the repurposed **DESCEND** button -- tapping it fires the existing condensed warp
+  into the orbited system. Transiting, or in the universe view, the target clears and
+  the button hides.
+
+**Architecture (lowest-risk integration).** `MapScene` keeps forwarding all pointer
+events to `GalaxyMap`, so pinch-zoom, the galaxy<->universe crossover, and pointer
+bookkeeping are unchanged. The tap-to-fly is **layered on top**; `GalaxyMap`'s own
+tap-select still fires but is harmlessly **overridden by the orbit-driven state** each
+frame. The camera-follow **neutralises** `GalaxyMap`'s galaxy-pan -- which IS the
+intended "fly, don't pan" model. The locked prototype tuning is copied into a
+`TRAVERSAL` const in `mapScene.js`. `tSec` is held at 0 everywhere (the orbit drifts
+via `stepTransit`, not wall-clock) so the fly-start pose matches the rendered pose.
+
+**Verified in-game:** warp out -> vessel orbiting the system you left, centred at zoom
+7.5; tap a system -> cruise -> park in orbit there (descend target updates); DESCEND
+-> condensed warp into it; zoom out -> universe, ship + button hidden; no errors.
+
+**Tech debt / follow-ups (surfaced, not yet actioned):**
+
+- `onSelect` + `onTravel` (the old select->WARP-button->travel callbacks) are now
+  **redundant** with the orbit-driven state -- `update` authoritatively re-writes
+  `_selectedLocation` + the button every frame, so `onSelect`'s writes flicker <=1
+  frame (invisible). Candidate cleanup: gut them, or guard to a future universe-mode
+  select.
+- Several `mapScene.js` **comments are stale** -- the header, `onSelect`, `hudState`,
+  and `_buildControls` still describe the old "WARP = fly to the selected system"
+  affordance (the button is now DESCEND-from-orbit). Flagged, not changed (comment
+  edits out of this pass's scope).
+- The galaxy view reads **washed-out / bright at zoom 7.5** (this galaxy's haze is
+  bright -- a `GalaxyMap` render characteristic at high zoom, not the traversal code).
+  Mac's eye.
+
+**Next:** the real ship renderer in the galaxy (the chevron is a placeholder -- port
+the vessel view's ship); **Stage 4** -- the universe pan clamp (drag-to-pan bounded,
+not endless). Re-entry galaxy<-universe snaps the camera to the vessel (followEase 1,
+instant) -- fine, notable if a softer re-entry is wanted.

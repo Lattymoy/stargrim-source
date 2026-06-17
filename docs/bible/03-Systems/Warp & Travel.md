@@ -223,13 +223,16 @@ jumps only.)
   countdown reads as "prepare to launch", which fits leaving, not arriving);
   flipping to `full` (symmetric with the outward warp + the solar↔galaxy=full
   framing) is a one-line change in `mapScene.js` — OPEN for Mac's pacing lock.
-  Other knobs: ship-less (`STATE.withShip`) or stream the galaxy's real system
-  nodes instead of the generated field.
+  Other knob: stream the galaxy's real system nodes instead of the generated field.
+  (The `STATE.withShip` ship-less knob was **removed** -- `f1f2c85` -- with its dead
+  branches + direction labels collapsed; the warp always carries the ship now.)
 - **Navigation reality:** the only discrete scene jumps are flight↔map. There is
   no separate "system→system" / "galaxy→galaxy" transition — picking a system on
   the galaxy map and warping in IS the map→flight descend (above). Galaxy→galaxy
   would need universe-level travel that isn't built (see the Galaxy→universe gate,
-  OPEN).
+  OPEN). Note (2026-06-17): the map itself is now a **piloted vessel space** -- you
+  orbit a system, fly the ship between systems, and DESCEND in (that descend IS the
+  map->flight warp); see [[Space Map Arc]] § Galaxy ship-traversal.
 - **loc/HUD names — DONE (2026-06-17):** the warp chrome pulls real from/to
   location labels from the scenes' `hudState()` (origin system early -> dest
   galaxy at arrival); verified in-game (E82-VERTEX -> PCG-1OIFDIA, no stand-ins;
