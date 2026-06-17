@@ -188,7 +188,9 @@
       let camX = 0,
         camY = 0,
         panOffX = 0,
-        panOffY = 0;
+        panOffY = 0,
+        vHeading = null,
+        vBurn = 0;
 
       function gtune() {
         return {
@@ -234,6 +236,7 @@
         camX = n.x;
         camY = n.y;
         panOffX = panOffY = 0;
+        vHeading = null;
       }
 
       // ── vessel marker (directional craft + glow; plume grows with burn) ──
@@ -281,6 +284,15 @@
         if (vessel.mode === 'orbit') vessel.r = T.orbitR; // live orbit-radius (orbit only)
         vessel = stepTransit(vessel, dt, posOf, t, gtune());
         const pose = vesselPose(vessel, posOf, t, gtune());
+        // ease the rendered heading + plume so the transit<->orbit handoff turns and
+        // ramps smoothly instead of snapping ~90deg (matches the system view).
+        if (vHeading == null) vHeading = pose.heading;
+        else {
+          let dh = pose.heading - vHeading;
+          dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          vHeading += dh * Math.min(1, dt * 2.5);
+        }
+        vBurn += (pose.burn - vBurn) * Math.min(1, dt * 6);
         // camera eases toward the vessel (followEase 1 = locked to the craft)
         camX += (pose.x - camX) * T.followEase;
         camY += (pose.y - camY) * T.followEase;
@@ -311,7 +323,7 @@
           ctx.lineWidth = 1;
         }
         const [sx, sy] = gm.project(pose.x, pose.y);
-        drawVessel(ctx, sx, sy, pose.heading, T.vesselSize, pose.burn);
+        drawVessel(ctx, sx, sy, vHeading, T.vesselSize, vBurn);
         requestAnimationFrame(frame);
       }
 
