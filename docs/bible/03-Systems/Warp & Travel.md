@@ -25,7 +25,7 @@ current structure to ascend:
 
 - **Solar → galaxy:** orbit a star. **IN-RUNTIME** (the vessel view's WARP leaves
   the system to the map).
-- **Galaxy → universe:** sit at the **galactic core**. **OPEN** (gate not built).
+- **Galaxy → universe:** sit at the **galactic core** (now always a black hole: the in-system core body you descend toward, see [[Universe Objects]]). **OPEN** (gate not built).
 
 No item, no cost — purely where you are.
 

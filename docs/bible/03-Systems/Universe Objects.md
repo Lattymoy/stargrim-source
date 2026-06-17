@@ -121,6 +121,31 @@ A system's final danger/reward context = galaxy gradient at its radius + any
 nearby neutron-region influence; then its own star class decides what's livable
 inside it. Bands nest galaxy -> region -> system.
 
+**Core black hole, AS-BUILT (2026-06-17):** Every galaxy carries a central black
+hole at its core node (`galaxyShape.hasBlackHole` is always true: the core is the
+galaxy-exit gate you descend through, and astronomically nearly every large
+galaxy has a central supermassive black hole; only small irregulars are the
+real-life gray area). It shows two ways. On the **galaxy map** it is the core
+marker plus the core-ward danger apex (`galaxyRender` sprite + `galaxyField`
+gradient, both gated on `hasBlackHole`). **In-system** (descend into the core),
+`vesselScene` renders it live as the central body via
+`src/space/celestial/blackHoleField.js`: a software-rendered, gravitationally
+lensed, Doppler-beamed tilted accretion disk with a double photon ring, orbiting
+hot-spot flares, bloom and a warm heat-haze; the void occludes bodies behind it
+while the disk adds light; the surrounding starfield bends around it
+(`lensBackgroundPoint`); and bodies orbit much faster (`CORE_ORBIT_RATE`,
+currently 4x for the steep gravity well, on a separate orbit clock so the
+ship/transit stay real-time). The core is detected by its deterministic seed
+(`childSeed(galaxySeed, 0xc04e)`, the same seed `galaxyGen` tags the core node
+with), gated on the galaxy's `hasBlackHole`. The void size is `VOID_FRAC` (0.2 of
+the star draw size); both it and the rate are one-line tunables. Navigation is
+unaffected: the black hole sits static at center (always reachable), and even at
+4x the fastest planet (~90 world u/s) is well under the ship's 420 u/s cruise, so
+every body stays catchable with large headroom. The galaxy-MAP marker still uses
+the older `blackHole.js` sprite; the in-system field is the cinematic one. KNOWN
+GAP: the side-on schematic view (VIEW from the map) still draws the core as a
+plain star (a separate renderer, `schematicRender.js`, not yet ported).
+
 **Neutron star (CANON):** the MOST DANGEROUS class and RARE. Exists at two
 scales - a generatable star class with its own no-habitable-band hostile system
 (radiation, pulsar sweeps; rare high-value reward), and a galaxy-level regional
@@ -129,8 +154,8 @@ hostile orbit table so a neutron system is never temperate - scorched/barren/ice
 only, damageRadius 90; appears as galaxy nodes via the shared `pickStarClass`).
 The REGIONAL INFLUENCE band is now BUILT, together with the galaxy danger/reward
 gradient, as one pure field: `src/space/map/galaxyField.js` -> `galaxyDanger(nx, ny,
-g)` returns a 0..1 intensity = core-ward gradient (black-hole apex, only when the
-galaxy has its core black hole) + a sum of regional warps from influencer nodes
+g)` returns a 0..1 intensity = core-ward gradient (black-hole apex; every galaxy
+now carries its core black hole, so this term always applies) + a sum of regional warps from influencer nodes
 (Gaussian falloff). Influencers live in `REGIONAL_INFLUENCE` keyed by starClass
 (neutron_star seeded); adding a class there gives it a regional warp automatically -
 future-proofing for the classes still to come. Consumer: the galaxy map draws it as

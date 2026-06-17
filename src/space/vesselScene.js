@@ -508,6 +508,10 @@ export class VesselScene extends Scene {
         o.type === 'star' ? null : (Math.atan2(starSy - sy, starSx - sx) * 180) / Math.PI;
       if (o.type === 'star' && this._isCore) {
         renderBlackHoleField(ctx, sx, sy, d * VOID_FRAC, this._elapsed);
+        // the black hole is a selectable destination (the galaxy-exit core), so
+        // give it a targeting silhouette at the event horizon — the nav reticle +
+        // route beam then show when it is the transit target, like any other body.
+        if (o.id === targetId) this._targetSil = { x: sx, y: sy, r: d * VOID_FRAC };
       } else {
         const res = renderBody(this._bodySpec(o, lightAngle));
         if (res && res.canvas) {
