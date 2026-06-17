@@ -29,6 +29,7 @@ export default defineConfig({
         spaceFlightPrototype: resolve(__dirname, 'prototypes/space-flight-prototype.html'),
         roverTuner: resolve(__dirname, 'prototypes/rover-tuner.html'),
         surfaceView: resolve(__dirname, 'prototypes/surface-view.html'),
+        cavernView: resolve(__dirname, 'prototypes/cavern-view.html'),
         surfaceCombat: resolve(__dirname, 'prototypes/surface-combat.html'),
         buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
         shell: resolve(__dirname, 'prototypes/shell.html'),
