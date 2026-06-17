@@ -3994,8 +3994,10 @@ function updateMorph(dt, joy) {
         if (!animNow.idle) {
           const adv = stepInAdvance(w, animNow.at, Math.sqrt(nearD), dt);
           if (adv > 0) {
-            buggy.x += Math.cos(combatFace) * adv;
-            buggy.y += Math.sin(combatFace) * adv;
+            const lnx = buggy.x + Math.cos(combatFace) * adv;
+            const lny = buggy.y + Math.sin(combatFace) * adv;
+            if (!inDeepWater(lnx, buggy.y)) buggy.x = lnx; // do not lunge into deep ocean
+            if (!inDeepWater(buggy.x, lny)) buggy.y = lny;
           }
         }
       }
@@ -4770,6 +4772,33 @@ export function createSurface(biome, variant) {
     surf = surfaceProfile(feature, variant);
   }
   resetMorphState(); // seed the rover at the landing point (boot state) for this surface
+  // water-safe spawn: the surface origin can land in the ocean (impassable / floating). If so,
+  // spiral out to the nearest dry land and re-seat the rover, ground height, and camera there.
+  if (tempAmt > 0 && roverGroundH(buggy.x, buggy.y) < WATER_LVL) {
+    let sx = buggy.x,
+      sy = buggy.y,
+      found = false;
+    for (let r = 10; r <= 600 && !found; r += 10) {
+      for (let a = 0; a < 360; a += 20) {
+        const rad = (a * Math.PI) / 180;
+        const x = Math.cos(rad) * r,
+          y = Math.sin(rad) * r;
+        if (roverGroundH(x, y) >= WATER_LVL) {
+          sx = x;
+          sy = y;
+          found = true;
+          break;
+        }
+      }
+    }
+    buggy.x = sx;
+    buggy.y = sy;
+    buggy.z = elevAt(sx, sy);
+    buggy.prevGz = buggy.z;
+    camZ = buggy.z;
+    cam.x = sx;
+    cam.y = sy;
+  }
   // reset the adaptive render-scale controller for a fresh landing: baseline RS,
   // settled EMAs, fresh cooldown so the EMAs settle before it may act.
   RS = RS_BASE;
