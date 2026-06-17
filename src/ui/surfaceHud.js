@@ -307,116 +307,59 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
   ctx.globalAlpha = 1;
 }
 
-// ── morph-toggle glyph: a crafted exit/enter sign in the weapon-icon silhouette
-//    style. A ball-and-segment figure striding through a detailed hatch frame
-//    (posts, lintel, chunky threshold, depth bevel, corner bolts). EXIT = figure
-//    out of the hatch; ENTER = figure into it. ──
-function gSeg(c, A, B, w) {
-  const ax = A[0],
-    ay = A[1],
-    bx = B[0],
-    by = B[1];
-  const dx = bx - ax,
-    dy = by - ay,
-    L = Math.hypot(dx, dy) || 1,
-    px = (-dy / L) * (w / 2),
-    py = (dx / L) * (w / 2);
+// ── morph-toggle glyph: a clean log-in / log-out door + arrow (the standard
+//    account-icon convention). EXIT = arrow out of the door (in the morph);
+//    ENTER = arrow into the door (on foot). ──
+function gRoundRect(c, x, y, w, h, r) {
   c.beginPath();
-  c.moveTo(ax + px, ay + py);
-  c.lineTo(bx + px, by + py);
-  c.lineTo(bx - px, by - py);
-  c.lineTo(ax - px, ay - py);
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
   c.closePath();
-  c.fill();
 }
-function gBall(c, A, r) {
-  c.beginPath();
-  c.arc(A[0], A[1], r, 0, Math.PI * 2);
-  c.fill();
-}
-function gRunner(c, cx, cy, R, main) {
+function drawToggleGlyph(c, into, cx, cy, R, P) {
+  const amber = P.accentBright;
   c.save();
   c.translate(cx, cy);
-  c.scale(R, R);
-  c.fillStyle = main;
-  const J = {
-    pel: [0, 0.02],
-    nk: [0.05, -0.42],
-    hd: [0.09, -0.62],
-    fSh: [0.05, -0.4],
-    fEl: [0.27, -0.24],
-    fHa: [0.33, -0.04],
-    rSh: [0.02, -0.4],
-    rEl: [-0.16, -0.27],
-    rHa: [-0.27, -0.42],
-    fHip: [0.02, 0.02],
-    fKn: [0.2, 0.24],
-    fFt: [0.13, 0.47],
-    rHip: [-0.02, 0.02],
-    rKn: [-0.15, 0.2],
-    rFt: [-0.3, 0.36],
-  };
-  const wL = 0.11,
-    wT = 0.15,
-    jr = 0.065;
-  gSeg(c, J.rSh, J.rEl, wL);
-  gSeg(c, J.rEl, J.rHa, wL * 0.85);
-  gBall(c, J.rEl, jr);
-  gBall(c, J.rHa, jr * 0.8);
-  gSeg(c, J.rHip, J.rKn, wL * 1.1);
-  gSeg(c, J.rKn, J.rFt, wL);
-  gBall(c, J.rKn, jr);
-  gBall(c, J.rFt, jr * 0.85);
-  gSeg(c, J.pel, J.nk, wT);
-  gBall(c, J.nk, jr * 1.1);
-  gBall(c, J.pel, jr * 1.2);
-  gBall(c, J.hd, 0.15);
-  gSeg(c, J.fSh, J.fEl, wL);
-  gSeg(c, J.fEl, J.fHa, wL * 0.85);
-  gBall(c, J.fEl, jr);
-  gBall(c, J.fHa, jr * 0.8);
-  gSeg(c, J.fHip, J.fKn, wL * 1.1);
-  gSeg(c, J.fKn, J.fFt, wL);
-  gBall(c, J.fKn, jr);
-  gBall(c, J.fFt, jr * 0.85);
+  c.strokeStyle = amber;
+  c.fillStyle = amber;
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  c.lineWidth = Math.max(2.4, R * 0.13);
+  const side = into ? 1 : -1; // door on right (enter) / left (exit)
+  const dw = R * 0.62,
+    dh = R * 1.18,
+    dx = side * R * 0.52;
+  gRoundRect(c, dx - dw / 2, -dh / 2, dw, dh, R * 0.14);
+  c.stroke();
+  // door knob, on the latch edge
+  const knobX = dx + (into ? dw / 2 - R * 0.16 : -dw / 2 + R * 0.16);
+  c.beginPath();
+  c.arc(knobX, 0, R * 0.07, 0, Math.PI * 2);
+  c.fill();
+  // bold arrow through the threshold, pointing right
+  c.lineWidth = Math.max(2.6, R * 0.15);
+  let tip, tail;
+  if (into) {
+    tip = dx - R * 0.02;
+    tail = -R * 0.62;
+  } else {
+    tip = R * 0.6;
+    tail = dx + R * 0.06;
+  }
+  c.beginPath();
+  c.moveTo(tail, 0);
+  c.lineTo(tip, 0);
+  c.stroke();
+  const hs = R * 0.2;
+  c.beginPath();
+  c.moveTo(tip - hs, -hs);
+  c.lineTo(tip, 0);
+  c.lineTo(tip - hs, hs);
+  c.stroke();
   c.restore();
-}
-function gHatch(c, dcx, cy, R, main, bevel, ink, bolt) {
-  const dh = R * 0.82,
-    hw = R * 0.42,
-    fr = R * 0.13,
-    top = cy - dh,
-    bot = cy + dh,
-    L = dcx - hw,
-    Rt = dcx + hw;
-  c.fillStyle = main;
-  c.fillRect(L - fr, top - fr, fr, 2 * dh + 2 * fr);
-  c.fillRect(Rt, top - fr, fr, 2 * dh + 2 * fr);
-  c.fillRect(L - fr, top - fr, 2 * hw + 2 * fr, fr);
-  c.fillRect(L - fr, bot, 2 * hw + 2 * fr, fr * 1.25);
-  c.fillStyle = ink;
-  c.fillRect(L, top, 2 * hw, 2 * dh);
-  c.fillStyle = bevel;
-  c.fillRect(L, top, R * 0.05, 2 * dh);
-  c.fillStyle = bolt;
-  const bs = fr * 0.62;
-  const corners = [
-    [L - fr * 0.78, top - fr * 0.78],
-    [Rt + fr * 0.16, top - fr * 0.78],
-    [L - fr * 0.78, bot + fr * 0.2],
-    [Rt + fr * 0.16, bot + fr * 0.2],
-  ];
-  for (const [bx, by] of corners) c.fillRect(bx, by, bs, bs);
-}
-function drawToggleGlyph(c, into, cx, cy, Rbtn, P) {
-  const g = Rbtn * 0.66; // fit the crafted glyph inside the button ring
-  const main = P.accentBright,
-    bevel = P.accent,
-    ink = '#160f04',
-    bolt = '#ffe7b0';
-  const side = into ? 1 : -1;
-  gHatch(c, cx + side * g * 0.6, cy, g, main, bevel, ink, bolt);
-  gRunner(c, cx + (into ? -g * 0.22 : g * 0.18), cy + g * 0.06, g * 0.74, main);
 }
 
 /**
