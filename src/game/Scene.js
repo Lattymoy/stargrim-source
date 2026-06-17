@@ -36,6 +36,7 @@
  * @property {string} to                 target scene key ('map'|'flight'|'surface'|...)
  * @property {object} [location]         CosmosLocation to set before entering `to`
  * @property {string} [effect]           transition effect ('cut'|'fade'|'warp'); default 'cut'
+ * @property {string} [warpMode]         warp pacing when effect is 'warp' ('full'|'condensed'); default 'full'
  * @property {object} [data]             scene-specific handoff data
  */
 

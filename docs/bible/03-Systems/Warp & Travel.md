@@ -200,14 +200,26 @@ jumps only.)
   no runtime errors.
 
 **REMAINING:**
-- **Lateral jumps (condensed):** system→system + galaxy→galaxy pass
-  `warpMode:'condensed'` in the transition request (the Runtime + module already
-  honour it; `pendingTransition` forwards `req.warpMode`). Wire the triggers in
-  `GalaxyMap`/`mapScene`. Solar↔galaxy stays `full` (the default).
-- **map→flight (inward) cinematic:** `mapScene.js:45` (`{to:'flight',
-  effect:'warp'}`) currently uses the galaxy-expand fallback (MapScene has no
-  `warpContext`). Give MapScene a `warpContext` for the inward cinematic if
-  wanted.
+- **map→flight descend — DONE (2026-06-17):** the inward jump plays the locked
+  warp as a CONDENSED cinematic (~2s, no countdown) instead of the galaxy-expand
+  fallback. MapScene gained a `warpContext`: renders the ship-less galaxy view at
+  the warp's render size (viewport restored after; `render()` only touches
+  `_W/_H`, so `cam`/`mode` are safe), plus a seeded per-galaxy streak field; no
+  large bodies to mask at galaxy scale, so `bodies: []`. `mapScene.js` requests
+  `warpMode:'condensed'`. The chrome's from→to name transition reads
+  galaxy→destination-system for this direction. Verified in-game (galaxy
+  PCG-1OIFDIA → system KS6-OBSIDIAN; uses the module not the fallback; arrives at
+  flight; no errors). PACING: condensed was chosen for an arrival feel (a
+  countdown reads as "prepare to launch", which fits leaving, not arriving);
+  flipping to `full` (symmetric with the outward warp + the solar↔galaxy=full
+  framing) is a one-line change in `mapScene.js` — OPEN for Mac's pacing lock.
+  Other knobs: ship-less (`STATE.withShip`) or stream the galaxy's real system
+  nodes instead of the generated field.
+- **Navigation reality:** the only discrete scene jumps are flight↔map. There is
+  no separate "system→system" / "galaxy→galaxy" transition — picking a system on
+  the galaxy map and warping in IS the map→flight descend (above). Galaxy→galaxy
+  would need universe-level travel that isn't built (see the Galaxy→universe gate,
+  OPEN).
 - **loc/HUD names — DONE (2026-06-17):** the warp chrome pulls real from/to
   location labels from the scenes' `hudState()` (origin system early -> dest
   galaxy at arrival); verified in-game (E82-VERTEX -> PCG-1OIFDIA, no stand-ins;

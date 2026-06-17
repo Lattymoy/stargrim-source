@@ -46,7 +46,7 @@ export class MapScene extends Scene {
       onTravel: (node, location) => {
         // in-memory transition to flight at the picked system (real galaxy+system)
         if (this._warpBtn) this._warpBtn.textContent = 'WARPING…';
-        this.requestTransition({ to: 'flight', location, effect: 'warp' });
+        this.requestTransition({ to: 'flight', location, effect: 'warp', warpMode: 'condensed' });
       },
     });
     this.map.setViewport(W, H, this._dpr);
@@ -75,6 +75,43 @@ export class MapScene extends Scene {
     // GalaxyMap's built-in top-left location text.
     this.map.render(ctx, W, H, false);
     void game;
+  }
+
+  // Ship-less galaxy backdrop + a streak starfield for the cinematic warp the
+  // runtime plays on descend (map -> flight). The galaxy map carries no ship, so
+  // the warp module supplies the lancing vessel; this hands it the galaxy view
+  // (at the warp's render size) plus a dense star layer for the FTL streaks. No
+  // large bodies to mask at galaxy scale, so bodies is empty.
+  warpContext(W, H) {
+    if (!this.map) return null;
+    if (!this._wcBuf || this._wcBuf.width !== W || this._wcBuf.height !== H) {
+      this._wcBuf = document.createElement('canvas');
+      this._wcBuf.width = W;
+      this._wcBuf.height = H;
+    }
+    const bctx = this._wcBuf.getContext('2d');
+    bctx.imageSmoothingEnabled = false;
+    // render the galaxy at the warp size, then restore the live viewport (the map
+    // is torn down right after a descend, but keep it coherent regardless).
+    const sw = this.map._W;
+    const sh = this.map._H;
+    this.map.render(bctx, W, H, false);
+    this.map.setViewport(sw, sh);
+    // a seeded star layer for the streaks (stable per galaxy). The galaxy's own
+    // dots ride in the backdrop; this is the dense FTL field the streaks stretch.
+    let t = this.map.seed >>> 0 || 0x9e3779b9;
+    const rnd = () => {
+      t += 0x6d2b79f5;
+      let x = t;
+      x = Math.imul(x ^ (x >>> 15), x | 1);
+      x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+    const stars = [];
+    for (let i = 0; i < 170; i++) {
+      stars.push({ x: rnd() * W, y: rnd() * H, b: 0.25 + rnd() * 0.7 });
+    }
+    return { backdrop: this._wcBuf, stars, bodies: [] };
   }
 
   // ── persistent cockpit HUD hooks. The visor shows the occupied galaxy. With a
