@@ -18,8 +18,36 @@ import { drawText, measureText, GLYPH_H } from './pixelText.js';
 // Tunable geometry, independent desktop / mobile profiles (mirrors the cockpit
 // HUD's DEFAULT_CFG shape so the Surface tab tunes it the same way).
 export const SURFACE_HUD_CFG = {
-  desktop: { topPad: 16, labelScale: 2, accentW: 1.5, glow: 1.6, pipW: 7, pipH: 7, pipGap: 3 },
-  mobile: { topPad: 10, labelScale: 1, accentW: 1.5, glow: 1.6, pipW: 5, pipH: 5, pipGap: 2 },
+  desktop: {
+    topPad: 16,
+    labelScale: 2,
+    accentW: 1.5,
+    glow: 1.6,
+    pipW: 7,
+    pipH: 7,
+    pipGap: 3,
+    stickR: 60,
+    stickRingW: 2,
+    stickKnobR: 22,
+    stickBaseA: 0.05,
+    stickKnobA: 0.06,
+    stickGlow: 1.4,
+  },
+  mobile: {
+    topPad: 10,
+    labelScale: 1,
+    accentW: 1.5,
+    glow: 1.6,
+    pipW: 5,
+    pipH: 5,
+    pipGap: 2,
+    stickR: 50,
+    stickRingW: 2,
+    stickKnobR: 18,
+    stickBaseA: 0.05,
+    stickKnobA: 0.06,
+    stickGlow: 1.4,
+  },
 };
 
 // ── hazard model ──
@@ -177,4 +205,93 @@ export function renderSurfaceTopBar(ctx, W, H, cfg, info) {
   // tappable region: the framed top strip
   const top = pad - 4;
   return { x: pad, y: top, w: W - 2 * pad, h: ry + cap - top };
+}
+
+/**
+ * Floating joystick visual: a transparent amber well (ring) centered at the
+ * touch origin (ox, oy) with a knob offset by the joy vector (jx, jy in
+ * [-1, 1], clamped to the well). In game this is drawn only while a finger
+ * drives; the input itself already lives in surfaceScene. The caller supplies
+ * the origin and the live joy vector.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {object} cfg one profile of SURFACE_HUD_CFG
+ * @param {number} ox well center x
+ * @param {number} oy well center y
+ * @param {number} jx joy x in [-1, 1]
+ * @param {number} jy joy y in [-1, 1]
+ */
+export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
+  const P = PALETTE;
+  const R = cfg.stickR || 52;
+  const ringW = cfg.stickRingW || 2;
+  const knobR = cfg.stickKnobR || 20;
+  const baseA = cfg.stickBaseA != null ? cfg.stickBaseA : 0.22;
+  const knobA = cfg.stickKnobA != null ? cfg.stickKnobA : 0.5;
+  const glow = cfg.stickGlow != null ? cfg.stickGlow : 1;
+
+  // clamp the knob inside the well
+  const mag = Math.hypot(jx, jy);
+  let kx = jx;
+  let ky = jy;
+  if (mag > 1) {
+    kx /= mag;
+    ky /= mag;
+  }
+  const knobX = ox + kx * R;
+  const knobY = oy + ky * R;
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // well bloom
+  if (glow > 0) {
+    ctx.globalAlpha = 0.03 * glow;
+    ctx.fillStyle = P.accent;
+    ctx.beginPath();
+    ctx.arc(ox, oy, R + ringW * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // well ring
+  ctx.globalAlpha = baseA;
+  ctx.strokeStyle = P.accent;
+  ctx.lineWidth = ringW;
+  ctx.beginPath();
+  ctx.arc(ox, oy, R, 0, Math.PI * 2);
+  ctx.stroke();
+  // center pip
+  ctx.globalAlpha = baseA * 1.3;
+  ctx.fillStyle = P.accent;
+  ctx.beginPath();
+  ctx.arc(ox, oy, 2, 0, Math.PI * 2);
+  ctx.fill();
+  // connector center -> knob
+  ctx.globalAlpha = baseA;
+  ctx.strokeStyle = P.accentBright;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(ox, oy);
+  ctx.lineTo(knobX, knobY);
+  ctx.stroke();
+  // knob bloom
+  if (glow > 0) {
+    ctx.globalAlpha = 0.05 * glow;
+    ctx.fillStyle = P.accentBright;
+    ctx.beginPath();
+    ctx.arc(knobX, knobY, knobR + 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // knob fill + ring
+  ctx.globalAlpha = knobA;
+  ctx.fillStyle = P.accentBright;
+  ctx.beginPath();
+  ctx.arc(knobX, knobY, knobR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = Math.min(1, knobA + 0.1);
+  ctx.strokeStyle = P.edge;
+  ctx.lineWidth = ringW;
+  ctx.beginPath();
+  ctx.arc(knobX, knobY, knobR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 }

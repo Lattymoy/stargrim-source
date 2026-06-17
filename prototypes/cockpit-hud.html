@@ -186,6 +186,8 @@
         <div class="tabs" id="surfBody"></div>
         <div class="tabs" id="surfHostile"></div>
         <div id="surfSliders"></div>
+        <div class="tabs" id="surfStick"></div>
+        <div id="surfStickSliders"></div>
       </div>
       <div class="panel export">
         <h2>Export</h2>
@@ -212,6 +214,7 @@
         SURFACE_HUD_CFG,
         deriveHazard,
         renderSurfaceTopBar,
+        renderFloatingStick,
       } from '../src/ui/surfaceHud.js';
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
@@ -227,6 +230,7 @@
       ];
       let surfIdx = 0;
       let surfHostile = false;
+      let surfPush = true;
       const state = { active: 'MAP', context: 'other', t: 0 };
       const popup = { progress: 0, open: false, scale: 'system' };
       // Schematic panel: a top-anchored console that DESCENDS from the top edge.
@@ -626,20 +630,54 @@
         sh.appendChild(surfSlider('pipH', 3, 14, 1, 0));
         sh.appendChild(surfSlider('pipGap', 0, 8, 1, 0));
         sh.appendChild(surfSlider('glow', 0, 3, 0.1, 1));
+        const dh = document.getElementById('surfStick');
+        dh.innerHTML = '';
+        [
+          [false, 'STICK: RESTING'],
+          [true, 'STICK: PUSHED'],
+        ].forEach(([k, lbl]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (k === surfPush) b.className = 'on';
+          b.onclick = () => {
+            surfPush = k;
+            buildSurfaceControls();
+            render();
+          };
+          dh.appendChild(b);
+        });
+        const ss = document.getElementById('surfStickSliders');
+        ss.innerHTML = '';
+        ss.appendChild(surfSlider('stickR', 30, 90, 1, 0));
+        ss.appendChild(surfSlider('stickKnobR', 10, 36, 1, 0));
+        ss.appendChild(surfSlider('stickRingW', 1, 5, 1, 0));
+        ss.appendChild(surfSlider('stickBaseA', 0, 1, 0.05, 2));
+        ss.appendChild(surfSlider('stickKnobA', 0, 1, 0.05, 2));
+        ss.appendChild(surfSlider('stickGlow', 0, 3, 0.1, 1));
       }
 
       function drawSurfaceScene(ctx, W, H) {
-        const g = ctx.createLinearGradient(0, 0, 0, H);
-        g.addColorStop(0, '#241a10');
-        g.addColorStop(1, '#1a1208');
-        ctx.fillStyle = g;
+        const base = ctx.createLinearGradient(0, 0, 0, H);
+        base.addColorStop(0, '#3c2e1a');
+        base.addColorStop(1, '#281d11');
+        ctx.fillStyle = base;
         ctx.fillRect(0, 0, W, H);
-        ctx.globalAlpha = 0.05;
-        ctx.fillStyle = '#7a5a30';
-        for (let i = 0; i < 80; i++) {
-          const rx = (i * 9301 + 49297) % W;
-          const ry = (i * 2333 + 1013) % H;
-          ctx.fillRect(rx, ry, 3, 3);
+        // soft warm terrain mottle so HUD transparency reads against it
+        let sd = 1234;
+        const rnd = () => {
+          sd = (sd * 1103515245 + 12345) & 0x7fffffff;
+          return sd / 0x7fffffff;
+        };
+        for (let i = 0; i < 150; i++) {
+          const bx = rnd() * W;
+          const by = rnd() * H;
+          const br = 6 + rnd() * 28;
+          const v = rnd();
+          ctx.globalAlpha = 0.06 + v * 0.1;
+          ctx.fillStyle = v > 0.5 ? '#9a7440' : '#1a1209';
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.globalAlpha = 1;
         const sBody = SURF_SAMPLES[surfIdx];
@@ -649,6 +687,10 @@
           hazard: deriveHazard(sBody.biome, surfHostile),
         };
         renderSurfaceTopBar(ctx, W, H, scfg[mode], info);
+        const ox = Math.round(W / 2);
+        const oy = Math.round(H - (mode === 'desktop' ? 120 : 160));
+        const dfl = surfPush ? { x: 0.55, y: -0.5 } : { x: 0, y: 0 };
+        renderFloatingStick(ctx, scfg[mode], ox, oy, dfl.x, dfl.y);
       }
 
       function buildTabs() {
