@@ -364,20 +364,20 @@ via `stepTransit`, not wall-clock) so the fly-start pose matches the rendered po
 7.5; tap a system -> cruise -> park in orbit there (descend target updates); DESCEND
 -> condensed warp into it; zoom out -> universe, ship + button hidden; no errors.
 
-**Tech debt / follow-ups (surfaced, not yet actioned):**
+**Tech debt / follow-ups:**
 
-- `onSelect` + `onTravel` (the old select->WARP-button->travel callbacks) are now
-  **redundant** with the orbit-driven state -- `update` authoritatively re-writes
-  `_selectedLocation` + the button every frame, so `onSelect`'s writes flicker <=1
-  frame (invisible). Candidate cleanup: gut them, or guard to a future universe-mode
-  select.
-- Several `mapScene.js` **comments are stale** -- the header, `onSelect`, `hudState`,
-  and `_buildControls` still describe the old "WARP = fly to the selected system"
-  affordance (the button is now DESCEND-from-orbit). Flagged, not changed (comment
-  edits out of this pass's scope).
-- The galaxy view reads **washed-out / bright at zoom 7.5** (this galaxy's haze is
-  bright -- a `GalaxyMap` render characteristic at high zoom, not the traversal code).
-  Mac's eye.
+- **DONE (`55afe45`)** -- removed the redundant `onSelect` + `onTravel` callbacks (the
+  old select->WARP-button->travel plumbing). `update` already rewrites the descend
+  target + button from the orbit state every frame, so they only flickered <=1 frame;
+  `onTravel` was dead (DESCEND calls `requestTransition` directly). `onSelect`'s one
+  live effect (retracting the schematic panel) moved into `_flyToward`. GalaxyMap
+  guards both callbacks, so passing none is safe.
+- **DONE (`55afe45`)** -- refreshed the stale `mapScene.js` comments (header /
+  `hudState` / `_buildControls`) that described the old "WARP = fly to the selected
+  system" affordance, and renamed the misleading `_warpBtn` -> `_descendBtn`.
+- **OPEN** -- the galaxy view reads **washed-out / bright at zoom 7.5** (this galaxy's
+  haze is bright, a `GalaxyMap` render characteristic at high zoom, not the traversal
+  code). Mac's eye.
 
 **Next:** the real ship renderer in the galaxy (the chevron is a placeholder -- port
 the vessel view's ship); **Stage 4** -- the universe pan clamp (drag-to-pan bounded,
