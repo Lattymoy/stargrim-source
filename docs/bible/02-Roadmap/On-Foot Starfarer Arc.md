@@ -73,12 +73,14 @@ deliberate portrait-vs-gameplay-sprite split.
    `exitMorph` / `enterMorph` / `isOnFoot` (all blocked while a fight is sealed)
    are driven by `surfaceScene._onActionButton`: out of combat it toggles the
    suit, in combat it stays the smash (morph) or does nothing (foot). No separate
-   visible parked-morph object yet (a later polish), and the figure has no shadow
-   and no terrain occlusion yet (a plain blit, not `depthClipDraw`) - address both
-   when driving moves it across relief.
-3. **Drive the figure.** Joystick to `mov` / `phase` gait + heading, mirroring the
-   morph driver (deadzone, run when pushed). The figure walks / runs and faces its
-   travel.
+   visible parked-morph object yet (a later polish). The figure's contact shadow and
+   terrain occlusion (`depthClipDraw`) landed in the step-3 polish pass.
+3. **DONE - drive the figure** (commit `3152706`). Joystick to `mov` / `phase` gait
+   + heading, mirroring the morph driver (deadzone, run when pushed): the figure
+   walks / runs and faces its travel, and the camera tracks it (`cam` + `camZ`, since
+   the morph's own follow is skipped on foot). A polish pass added the contact shadow
+   + terrain occlusion. Feel constants `FIG_RUN_SPEED` / `FIG_GAIT_RATE` are
+   live-tunable.
 4. **Auto-shoot combat.** When an enemy enters range the figure auto-fires its
    rolled weapon's pose (`shoot` rifle / `pistol`): projectiles + hit detection,
    reusing the wave. The combat ring shows; no smash. NOTE: the arena trigger and
@@ -109,14 +111,31 @@ the surface wave) is the surface-LIGHT tier. The starfarer figure is plausibly t
 body you also control INSIDE those interior scenes (open: confirm when that arc
 reaches combat). The two arcs share the figure; keep them cross-linked.
 
-## Audit follow-ups (2026-06-17, found post step-2, not yet fixed)
+## Audit follow-ups (2026-06-17)
 
-- **`resetMorphState` does not reset `onFoot`.** Exit on one surface, leave, land
-  on another, and you respawn on foot with the morph parked at the new landing
-  point. Fix: reset `onFoot = false` on surface seed.
-- **`morphInput` is not gated on `onFoot`.** A morph-form swipe while on foot still
-  queues a `buggy.form` change (frozen, then applied on re-entry: the parked morph
-  silently morphs). Fix: bail from `morphInput` when on foot.
+FIXED (commit `208ea7c`):
+
+- **`resetMorphState` now resets `onFoot`** (+ `figMov` / `figPhase` / `figRun`), so
+  a fresh surface always seeds in the morph, never on foot.
+- **`morphInput` now bails when on foot**, so a morph-form swipe no longer queues a
+  parked-morph `buggy.form` change.
+
+Integration audit (2026-06-17, post step-3 polish): every on-foot seam verified
+correct in static analysis - the combat-gated toggle, the render path (`renderMorph`
+-> `renderFigure` with shadow + `depthClipDraw` occlusion), the update path
+(`updateMorph` -> `driveFigure` + early return, which correctly skips the morph
+physics AND the arena trigger), the camera follow, and the lifecycle reset
+(`resetMorphState`, wired from `createSurface`). All 10 `onFoot` touchpoints
+accounted for; the dropped-icon experiment code is fully removed. Two minor seams
+left open:
+
+- The figure's contact shadow draws unoccluded: the body clips behind a terrain
+  crest but its shadow ellipse does not, so the shadow can show through behind high
+  relief.
+- `exitMorph` does not zero the morph-driven camera offsets (`camVert` / `camShX` /
+  `camShakeAmp`). Out of combat at rest these are ~0 so it is invisible, but exiting
+  while moving freezes a small rumble offset until re-entry. (`resetMorphState` does
+  zero them, so fresh surfaces are clean.)
 
 ## Open decisions
 

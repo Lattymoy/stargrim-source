@@ -66,11 +66,13 @@ The bottom-right circle: a bloom, a faint disc, and a rim, in one of two states.
 - COMBAT: a charge-fill arc around the rim (brightening to accentBright when
   full) with the equipped weapon's icon at the center. The arc tracks the SMASH
   meter; a tap when full fires the coup de grace.
-- IDLE: a 2x2 glyph at the center (a placeholder icon). Out of combat the button
-  now **toggles the morph**: tap to exit the suit to the on-foot starfarer figure,
-  tap again to climb back in (`exitMorph` / `enterMorph` in `surfaceWorld`, both
-  blocked while a fight is sealed). See [[On-Foot Starfarer Arc]]. The icon does
-  not yet change to signal the toggle.
+- IDLE: a blank center (the disc + rim only, no glyph). Out of combat the button
+  **toggles the morph**: tap to exit the suit to the on-foot starfarer figure, tap
+  again to climb back in (`exitMorph` / `enterMorph` in `surfaceWorld`, both blocked
+  while a fight is sealed). See [[On-Foot Starfarer Arc]]. The toggle carries no idle
+  icon by Mac's call: an icon pass (figure / rover amber silhouettes, then door /
+  arrow log-in/log-out glyphs, then a figure-through-a-hatch) was tried and dropped
+  for the clean blank button (see [[abandoned-explorations]]).
 
 ### Weapon-type icons, `weaponIcons.js`, `drawWeaponIcon`
 

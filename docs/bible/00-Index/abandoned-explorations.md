@@ -151,3 +151,18 @@ layer up. Replaced by a **separate compact voxel renderer written from scratch**
 (`prototypes/cavern-scene.html`, Mac-approved) that reuses only the depth-march
 technique and carries its own cavern lighting (no sun/sky/haze). The bent-surface
 file stays in-tree, unused → see the [[Interior Scenes Arc]] as-built notes.
+## On-foot toggle button: figure / rover icons, door-arrow glyphs
+
+**What:** An idle icon for the out-of-combat morph-toggle action button (the button
+that swaps the morph for the on-foot figure and back). Tried, in order: amber
+SILHOUETTES of the real sprites (the figure for step-out, the rover for climb-in,
+`source-in` recolored, rendered at 2x to smooth the edges); a hand-drawn figure /
+vehicle glyph pair; door + arrow LOG-IN / LOG-OUT glyphs (thin line, then a bold
+filled version, on the standard account-icon convention); and a crafted
+figure-through-a-hatch exit/enter sign in the weapon-icon silhouette style.
+
+**Why killed (2026-06-17):** None held Mac's bar - the rover silhouette mushed at
+button size and the glyphs read as generic stock logout icons. Mac's call: leave the
+button BLANK out of combat (disc + rim only). Combat keeps the smash charge ring +
+weapon icon; the toggle is discoverable by tap, not by an icon. All icon code
+(`getToggleIcon`, the glyph helpers) removed from `surfaceWorld` / `surfaceHud`.
