@@ -91,7 +91,7 @@ Two functional lanes plus the structural pieces. The **work pose** is the
 | **GALLEY** | mess; food | 2×2 | `cooking` |
 | **MEDBAY** | heal injured crew; treat the blood-mark spiral ([[Starfarers]]) | 2×2 | `fixing` |
 | **TRAINING** | drill room; crew grow aptitudes over time | 2×2 | (training pose — a candidate new pose) |
-| **CARGO HOLD** | the ship-hold stash grid made physical ([[Inventory]]) | 2×2 | `fixing` |
+| **CARGO** | vessel storage capacity — the ship-hold stash made physical ([[Inventory]]); **no seat**, **build multiple** to expand | 2×2 | — (no operator) |
 | **HANGAR** | the morph-fleet bay — 6 bots in two crane rows, Engineering sets capacity (max 6); **LAUNCH a surface run** (hub→runs hinge) | 6×6 (LOCKED) | console (`tinker`) |
 
 ### Structural
@@ -201,6 +201,24 @@ UI-interface refresh pass before moving to the next.
   `vesselCrew.stepCrew`; the crew renders at its live position via the default crew
   layer). Inherits the hull connector doors. Before/after:
   `public/visual-changes/hangar/`.
+
+### CARGO (LOCKED 2026-06-16)
+
+- **Size:** 2×2.
+- **Starfarer slots:** None — **no seat, no operator** (the first capacity-only
+  module). Crew now spawn per **work seat** (`MODULES[type].pose` is truthy), not per
+  lane, so a seatless functional module gets no crew (`vesselCrew.initCrew`). Behaves
+  identically for every existing module (all non-structural ones have a pose).
+- **Required:** No. **Build multiple** to expand vessel storage — more CARGO = more
+  capacity.
+- **Function:** the ship-hold stash made physical ([[Inventory]]); each module adds
+  storage capacity.
+- **Walkable:** crew path straight through, so it keeps the crew-driven hull
+  connector doors (inherited from `drawHull`).
+- **Interior (LOCKED 2026-06-16):** `rCargo` (`src/ui/shipRooms.js`) — a packed shelf
+  rack (uprights + three shelves of labeled amber-lit containers) reading as organized
+  capacity. Replaces the old loose X-braced crate stack + its operator. Before/after:
+  `public/visual-changes/cargo/`.
 
 ---
 

@@ -42,7 +42,7 @@ export const MODULES = {
   sensors: { name: 'SENSORS', base: 2, color: '#4fc8d8', pose: 'tinker', lane: 'systems' },
   galley: { name: 'GALLEY', base: 2, color: '#d8a85a', pose: 'cooking', lane: 'support' },
   medbay: { name: 'MEDBAY', base: 2, color: '#7fd8c0', pose: 'fixing', lane: 'support' },
-  cargo: { name: 'CARGO', base: 2, color: '#b89a6a', pose: 'fixing', lane: 'support' },
+  cargo: { name: 'CARGO', base: 2, color: '#b89a6a', pose: null, lane: 'support' },
   hangar: {
     name: 'HANGAR',
     base: 3,

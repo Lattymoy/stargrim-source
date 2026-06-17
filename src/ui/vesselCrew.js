@@ -65,7 +65,9 @@ export function spawnCrew(ship, modIdx) {
 export function initCrew(ship) {
   const crew = [];
   ship.forEach((m, i) => {
-    if (MODULES[m.type].lane !== 'structural') crew.push(spawnCrew(ship, i));
+    // a crew spawns for any module with a work seat (a pose); seatless modules —
+    // structural pieces and capacity-only modules like STORAGE — get none.
+    if (MODULES[m.type].pose) crew.push(spawnCrew(ship, i));
   });
   return crew;
 }

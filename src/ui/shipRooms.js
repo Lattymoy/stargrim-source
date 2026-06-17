@@ -634,30 +634,49 @@ function rMedbay(ctx, x, y, w, h, fy, t) {
   floorGlow(ctx, sx + sw * 0.5, fy, sw * 0.7, 0.6, t, 3);
 }
 
+// CARGO — the vessel's storage hold. A capacity-only module (no seat): a packed
+// shelf rack of labeled containers. Build multiple to add storage capacity.
+// Walkable, so it keeps the crew-driven hull doors.
 function rCargo(ctx, x, y, w, h, fy, t) {
   deck(ctx, x, fy, w);
-  // stacked crates with X-bracing
-  const crate = (cx0, cy0, s) => {
-    ctx.fillStyle = warm(0.65);
-    ctx.fillRect(cx0, cy0, s, s);
-    ctx.strokeStyle = A(0.6);
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(cx0 + 0.5, cy0 + 0.5, s - 1, s - 1);
-    ctx.strokeStyle = A(0.32);
+  const rl = x + w * 0.14;
+  const rr = x + w * 0.86;
+  const rw = rr - rl;
+  const top = y + h * 0.2;
+  const shelves = 3;
+  const sh = (fy - top) / shelves;
+  // rack uprights
+  ctx.strokeStyle = warm(0.7);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(rl, top);
+  ctx.lineTo(rl, fy);
+  ctx.moveTo(rr, top);
+  ctx.lineTo(rr, fy);
+  ctx.stroke();
+  // shelves packed with labeled containers
+  for (let s = 0; s < shelves; s++) {
+    const sy = top + s * sh;
+    ctx.strokeStyle = A(0.5);
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(cx0, cy0);
-    ctx.lineTo(cx0 + s, cy0 + s);
-    ctx.moveTo(cx0 + s, cy0);
-    ctx.lineTo(cx0, cy0 + s);
+    ctx.moveTo(rl, sy + sh);
+    ctx.lineTo(rr, sy + sh);
     ctx.stroke();
-  };
-  const s = Math.min(w, h) * 0.26;
-  crate(x + w * 0.1, fy - s, s);
-  crate(x + w * 0.1 + s + 3, fy - s, s);
-  crate(x + w * 0.1 + s * 0.5 + 1.5, fy - s * 2 - 3, s);
-  const bl = pulse(t, 3, 1);
-  ctx.fillStyle = AB(0.4 + 0.5 * bl);
-  ctx.fillRect(x + w * 0.1 + s * 0.5 + 1.5 + s * 0.4, fy - s * 2 - 3 + s * 0.4, 2, 2);
+    const n = 3;
+    const cw = (rw - 4) / n;
+    for (let i = 0; i < n; i++) {
+      const bx = rl + 2 + i * cw;
+      const bh = sh * 0.72;
+      ctx.fillStyle = warm(0.6);
+      ctx.fillRect(bx, sy + sh - bh, cw - 2, bh);
+      ctx.strokeStyle = A(0.5);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, sy + sh - bh + 0.5, cw - 3, bh - 1);
+      ctx.fillStyle = AB(0.25 + 0.35 * pulse(t, 4, s * 3 + i));
+      ctx.fillRect(bx + 2, sy + sh - bh + 2, cw - 6, 1.5);
+    }
+  }
 }
 
 // ── morph forms shown in the HANGAR (the actual sprites, in CRT amber) ──

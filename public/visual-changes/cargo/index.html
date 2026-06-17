@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — CARGO interior (visual changes)</title>
+    <style>
+      body {
+        background: #0a0805;
+        color: #f7b34d;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 32px;
+        color: #ffd584;
+      }
+      p {
+        color: #d8b884;
+        max-width: 760px;
+      }
+      .meta {
+        color: #aa7434;
+        font-size: 11px;
+      }
+      .pill {
+        display: inline-block;
+        background: #1a1409;
+        color: #ffd584;
+        padding: 2px 8px;
+        border-radius: 3px;
+        font-size: 11px;
+      }
+      .pair {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin: 12px 0 8px;
+      }
+      figure {
+        margin: 0;
+        flex: 1 1 320px;
+      }
+      figcaption {
+        color: #aa7434;
+        font-size: 11px;
+        margin-bottom: 6px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      img {
+        width: 100%;
+        border: 1px solid #3a2a12;
+        image-rendering: pixelated;
+        display: block;
+      }
+      code {
+        background: #161009;
+        padding: 1px 4px;
+        border-radius: 2px;
+        color: #ffe4a8;
+      }
+      a {
+        color: #ffd584;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>CARGO interior</h1>
+      <p class="meta">
+        Locked: 2026-06-16 &nbsp;·&nbsp;
+        <span class="pill">SHIP PANEL — 2×2 module</span> &nbsp;·&nbsp; In-game: tap
+        the SHIP bay → CREW tab. Renderers: <code>src/ui/shipRooms.js</code> (<code>rCargo</code>),
+        <code>src/vessel/moduleModel.js</code> (no-seat catalog entry),
+        <code>src/ui/vesselCrew.js</code> (crew spawn keyed off a work seat).
+      </p>
+
+      <p>
+        CARGO is now the vessel's <strong>capacity-only</strong> module — no seat, no
+        operator; <strong>build multiple</strong> to expand storage. The interior went
+        from a small loose stack of X-braced crates (with an operator) to a
+        <strong>packed shelf rack</strong>: uprights plus three shelves of labeled
+        amber-lit containers, reading as organized capacity. It is walkable, so crew
+        path straight through and it keeps the crew-driven hull connector doors. (The
+        crew-spawn rule moved from per-lane to per-seat — a module gets crew only if it
+        has a work pose — so a seatless functional module like this gets none.)
+      </p>
+
+      <div class="pair">
+        <figure>
+          <figcaption>Before — loose crates + operator</figcaption>
+          <img src="before.png" alt="Old loose-crate CARGO" />
+        </figure>
+        <figure>
+          <figcaption>After — CARGO (locked)</figcaption>
+          <img src="after.png" alt="New CARGO interior" />
+        </figure>
+      </div>
+    </div>
+  </body>
+</html>
