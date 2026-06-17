@@ -29,6 +29,8 @@ import {
 } from '../morph/rover.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
+let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
+  parkY = 0;
 let figureBuf = null,
   FIG_PAL = null;
 const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
@@ -1553,11 +1555,60 @@ function renderFigure() {
   );
 }
 
+// ── on-foot: the morph stays parked + visible where you stepped out. Re-blit the
+//    rover's last-rendered sprite + cast shadow (frozen in roverBuf / shadowBuf) at the
+//    snapshotted spot, projected through the live camera so it recedes and occludes with
+//    terrain as the figure walks off. A static pose is right for a parked machine.
+function renderParkedMorph() {
+  if (!roverBuf || !shadowBuf) return;
+  if (Math.abs(parkY - cam.y) > BH * 1.5 || Math.abs(parkX - cam.x) > BW * 1.5) return;
+  let gzr = roverGroundH(parkX, parkY);
+  if (tempAmt > 0 && gzr < WATER_FLOOR) gzr = WATER_FLOOR;
+  const sgx = projX(parkX);
+  const groundSY = projY(parkY, gzr);
+  const relY = parkY - cam.y;
+  // cast shadow (shadowBuf already carries the ROVER_SCALE * ZV scale)
+  const sbw = shadowBuf.width,
+    sbh = shadowBuf.height;
+  const sox = sbw * 0.5,
+    soy = sbh * 0.62;
+  const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
+  const tEl = Math.max(0.32, SUN.dir[2] / hz);
+  const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6));
+  if (shA > 0.012) {
+    gctx.globalAlpha = shA;
+    depthClipDraw(
+      shadowBuf,
+      Math.round(sgx - sox),
+      Math.round(groundSY + 1 - soy),
+      sbw,
+      sbh,
+      relY,
+      gzr,
+    );
+    gctx.globalAlpha = 1;
+  }
+  // body sprite at the rest blit the live render uses (sq = 0, no tilt / lift)
+  const baseW = roverBuf.width;
+  depthClipDraw(
+    roverBuf,
+    Math.round(sgx - (baseW * ZV) / 2),
+    Math.round(groundSY - ROVER_ANCHOR * ZV),
+    Math.round(baseW * ZV),
+    Math.round(roverBuf.height * ZV),
+    relY,
+    gzr,
+    undefined,
+  );
+}
+
 // ── morph <-> on-foot toggle (the action button's out-of-combat job). No mode
 //    change during a sealed fight.
 function exitMorph() {
   if (arena || onFoot) return false;
   onFoot = true;
+  parkX = buggy.x; // snapshot the morph's spot; it stays parked + visible while on foot
+  parkY = buggy.y;
   buggy.vx = buggy.vy = buggy.vz = 0; // park at rest so it does not lurch on re-entry
   // neutralize the morph-driven camera offsets: updateMorph (which recomputes them
   // each frame) is skipped on foot, so without this an exit while moving freezes a
@@ -1581,7 +1632,14 @@ function isOnFoot() {
 function renderMorph() {
   if (!roverBuf) sizeMorphBuffers();
   if (onFoot) {
-    renderFigure();
+    // the parked morph stays visible; draw it and the figure back-to-front by depth
+    if (parkY >= buggy.y) {
+      renderParkedMorph();
+      renderFigure();
+    } else {
+      renderFigure();
+      renderParkedMorph();
+    }
     return;
   }
   const chhB = Math.cos(buggy.heading),
@@ -4453,6 +4511,7 @@ function updateMorph(dt, joy) {
 // buggy.z = elevAt(0,0); camZ = buggy.z; everything else at rest. Called from createSurface.
 function resetMorphState() {
   onFoot = false; // always seed a fresh surface in the morph, never on foot
+  parkX = parkY = 0;
   figMov = figPhase = figRun = 0;
   buggy.x = 0;
   buggy.y = 0;
