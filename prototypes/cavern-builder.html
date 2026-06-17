@@ -213,7 +213,7 @@
         return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
       }
       function elev(wx, wy) {
-        return hfAt(wx, wy) + (hash2(Math.floor(wx * 0.3), Math.floor(wy * 0.3)) - 0.5) * 1.3;
+        return hfAt(wx, wy) + (hash2(Math.floor(wx * 0.3), Math.floor(wy * 0.3)) - 0.5) * 0.9;
       }
 
       // ---------------- preview renderer (the locked voxel look) ----------------
@@ -234,7 +234,7 @@
         camY = 0;
       const camZ = -12,
         CAM_BACK = 120,
-        HORIZON = RH * 0.9;
+        HORIZON = RH;
       const LIGHT = norm3(0.16, 0.2, 0.97);
       const AMB = 0.32,
         DIR = 0.78;
@@ -301,8 +301,12 @@
           ny = player.y + my * SPEED;
         if (walkable(nx, player.y)) player.x = nx; // slide along walls per-axis
         if (walkable(player.x, ny)) player.y = ny;
-        camX += (player.x - camX) * 0.14;
-        camY += (player.y + CAM_BACK - camY) * 0.14;
+        const tcx = player.x,
+          tcy = player.y + CAM_BACK;
+        camX += (tcx - camX) * 0.14;
+        camY += (tcy - camY) * 0.14;
+        if (Math.abs(tcx - camX) < 0.05) camX = tcx; // settle exactly so a still scene stops flickering
+        if (Math.abs(tcy - camY) < 0.05) camY = tcy;
       }
 
       function drawPlayer() {
@@ -353,12 +357,11 @@
           fb[i + 3] = 255;
         }
         const STEP = 2.0;
-        const vigStart = RH - 72;
-        const farEdge = Math.max(WYMIN - 6, camY - 580); // only march what the camera can see
+        const farEdge = Math.max(WYMIN - 6, camY - 620); // only march what the camera can see
         for (let sx = 0; sx < RW; sx++) {
           const wx = camX + (sx - RW / 2) / ZV;
           let sil = RH;
-          for (let wy = camY + 20; wy >= farEdge; wy -= STEP) {
+          for (let wy = camY; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
             let top = projY(wy, z) | 0;
             if (top < sil) {
@@ -367,8 +370,7 @@
               const slabH = sil - top || 1;
               for (let yy = top; yy < sil; yy++) {
                 const t = (yy - top) / slabH;
-                let f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
-                if (yy > vigStart) f *= 1 - 0.74 * ((yy - vigStart) / 72);
+                const f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
                 const idx = (yy * RW + sx) * 4;
                 fb[idx] = base[0] * f;
                 fb[idx + 1] = base[1] * f;
