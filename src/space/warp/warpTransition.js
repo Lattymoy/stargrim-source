@@ -132,6 +132,8 @@ let _mode = 'full'; // 'full' | 'condensed'
 let _onComplete = null;
 let _ready = false; // canvas/buffers built
 let _running = false; // a warp is in progress
+let warpW = RW; // dynamic render width (= RH * viewport aspect); height stays RH
+let _builtW = 0; // width the buffers were last built at
 
 // ════════════════════════ AUDIO (synth.js idiom) ════════════════════════
 let _actx = null;
@@ -1112,7 +1114,7 @@ function warpEnergy() {
 }
 
 function renderFrame() {
-  const W = RW;
+  const W = warpW;
   const H = RH;
   const src = STATE.withShip ? 'system' : 'galaxy';
   const dst = STATE.withShip ? 'galaxy' : 'system';
@@ -1445,18 +1447,25 @@ function mkBuf(w, h) {
 // ════════════════════════ boot ════════════════════════
 
 function ensureCanvas() {
-  if (_ready) return;
-  canvas = mkBuf(RW, RH);
+  if (_ready && _builtW === warpW) return;
+  canvas = mkBuf(warpW, RH);
   ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  worldBuf = mkBuf(RW, RH);
+  worldBuf = mkBuf(warpW, RH);
   worldCtx = worldBuf.getContext('2d');
-  destBuf = mkBuf(RW, RH);
+  destBuf = mkBuf(warpW, RH);
   destCtx = destBuf.getContext('2d');
   applyPaint(0);
-  bakeBackdrops(RW, RH);
-  bakeGlass(RW, RH);
-  buildStars(RW, RH);
+  bakeBackdrops(warpW, RH);
+  bakeGlass(warpW, RH);
+  buildStars(warpW, RH);
+  // force the lazily-sized buffers to rebuild at the new width
+  vbuf = null;
+  shipCached = false;
+  chromeBuf = null;
+  chromeLoc = '';
+  tintBufs.length = 0;
+  _builtW = warpW;
   _ready = true;
 }
 
@@ -1477,6 +1486,9 @@ function setPlayLabel(s) {
  *   onComplete    called once when the sequence finishes
  */
 export function startWarp(opts = {}) {
+  const vw = opts.viewW || RW;
+  const vh = opts.viewH || RH;
+  warpW = Math.max(240, Math.min(1920, Math.round(RH * (vw / vh))));
   ensureCanvas();
   _fromBackdrop = opts.fromBackdrop || null;
   _toFrame = opts.toFrame || null;
@@ -1499,9 +1511,16 @@ export function renderWarp(targetCtx, W, H) {
   if (!_ready) return;
   renderFrame();
   targetCtx.imageSmoothingEnabled = false;
-  targetCtx.drawImage(canvas, 0, 0, RW, RH, 0, 0, W, H);
+  targetCtx.drawImage(canvas, 0, 0, warpW, RH, 0, 0, W, H);
 }
 
 export function warpDone() {
   return !_running;
 }
+
+// the render width the warp uses for a given viewport (height is always RH);
+// the Runtime renders warpContext + the dest frame at this size so they align.
+export function warpWidthFor(viewW, viewH) {
+  return Math.max(240, Math.min(1920, Math.round(RH * (viewW / viewH))));
+}
+export const WARP_REF_H = RH;

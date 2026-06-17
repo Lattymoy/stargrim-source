@@ -171,10 +171,13 @@ standalone. The prototype stays the locked tuner. (**Option B dropped** — gala
 jumps only.)
 
 **Wiring plan (the remaining integration, resumable):**
-- **Aspect (resolved, lock-preserving):** the warp renders at its native
-  360×640 (the exact locked composition); `renderWarp` letterboxes the blit
-  (fit-to-height, centred) onto the viewport. Portrait fills; landscape gets side
-  bars. The lock is untouched. So `warpContext` renders everything at 360×640.
+- **Aspect (resolved — parity, no letterbox; verified 2026-06-17):** the warp
+  renders at a **dynamic width** (`warpW = RH × viewport aspect`, height fixed at
+  `RH=640`). 9:16 portrait is exactly 360×640 (the lock, untouched); wider aspects
+  widen the field (sun centred, streaks + cockpit HUD fill the extra width). The
+  blit fills the viewport uniformly — no bars, no distortion, mobile or desktop.
+  Module exports `warpWidthFor(viewW, viewH)` + `WARP_REF_H` so `warpContext` +
+  the dest render at the SAME `warpW × RH`.
 - **`VesselScene.warpContext()`** (new): render the system **ship-less** at
   360×640 (add a `skipVessel` flag to `render()` skipping the `renderVesselInto`
   at ~735) + collect the starfield positions (add a `collect` array to
