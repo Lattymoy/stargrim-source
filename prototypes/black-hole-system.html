@@ -97,10 +97,15 @@
       }
 
       function splat(x, y, r, g, b) {
-        const xi = x | 0, yi = y | 0;
-        if (xi < 0 || yi < 0 || xi >= BW || yi >= BH) return;
-        const j = (yi * BW + xi) * 3;
-        accum[j] += r; accum[j + 1] += g; accum[j + 2] += b;
+        if (x < 0 || y < 0 || x >= BW - 1 || y >= BH - 1) return;
+        const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi;
+        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+        let j = (yi * BW + xi) * 3;
+        accum[j] += r * w00; accum[j + 1] += g * w00; accum[j + 2] += b * w00;
+        accum[j + 3] += r * w10; accum[j + 4] += g * w10; accum[j + 5] += b * w10;
+        j = ((yi + 1) * BW + xi) * 3;
+        accum[j] += r * w01; accum[j + 1] += g * w01; accum[j + 2] += b * w01;
+        accum[j + 3] += r * w11; accum[j + 4] += g * w11; accum[j + 5] += b * w11;
       }
 
       const t0 = performance.now();
@@ -169,14 +174,40 @@
           splat(cx + sx, cy + sy, cr * emit, cg * emit, cb * emit);
         }
 
-        // ---- photon ring ----
+        // ---- orbiting hot spots (infalling flares) ----
+        for (let h = 0; h < 3; h++) {
+          const hrho = 1.55 + h * 0.85;
+          const phi = h * 2.1 + time * T.SPIN * 1.7 * Math.pow(hrho, -1.5);
+          const c = Math.cos(phi), s = Math.sin(phi);
+          let sx = hrho * RH * c, zz = hrho * RH * s;
+          let sy = -zz * cosI; const depth = zz * sinI;
+          let b = Math.hypot(sx, sy) + 1e-3;
+          const sc = Math.sqrt(b * b + (T.LENS * RH) * (T.LENS * RH)) / b;
+          sx *= sc; sy *= sc; b *= sc;
+          if (depth > 0 && b < RH * 1.04) continue;
+          const speed = Math.min(0.86, 0.5 * T.DOPPLER * Math.pow(hrho, -0.5) * 1.7);
+          const los = speed * (-c);
+          const delta = 1 / (1 - los + 1e-2);
+          const beam = Math.pow(delta < 0.05 ? 0.05 : delta, 3);
+          const bri = beam * (0.55 + 0.45 * Math.sin(time * 3.3 + h * 2)) * T.GLOW * 2.0;
+          const R = 6;
+          for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++) {
+            const d2 = ox * ox + oy * oy; if (d2 > R * R) continue;
+            const w = Math.exp(-d2 / (R * 0.8)) * bri * 0.12;
+            splat(cx + sx + ox, cy + sy + oy, w, w * (0.72 + 0.22 * los), w * (0.42 + 0.5 * los + 0.25));
+          }
+        }
+
+        // ---- photon ring (bright primary + faint inner echo) ----
         if (T.RING > 0) {
           const PN = 900;
           for (let i = 0; i < PN; i++) {
             const a = i / PN * 6.2831853;
             const dop = 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(a - Math.PI));
             const v = T.RING * 0.42 * dop * (0.9 + 0.1 * Math.sin(i * 2.3 + time * 5));
-            splat(cx + RH * 1.04 * Math.cos(a), cy + RH * 1.04 * Math.sin(a), v, v * 0.97, v * 0.92);
+            const ca = Math.cos(a), sa = Math.sin(a);
+            splat(cx + RH * 1.04 * ca, cy + RH * 1.04 * sa, v, v * 0.97, v * 0.92);
+            splat(cx + RH * 1.0 * ca, cy + RH * 1.0 * sa, v * 0.4, v * 0.4, v * 0.38);
           }
         }
 
@@ -236,6 +267,18 @@
           }
           ctx.globalCompositeOperation = 'source-over';
         }
+
+        // ---- volumetric heat-haze halo ----
+        const RHm2 = RH * (W / BW);
+        const halo = ctx.createRadialGradient(W / 2, H / 2, RHm2 * 0.6, W / 2, H / 2, RHm2 * 7);
+        halo.addColorStop(0, 'rgba(255,170,100,0)');
+        halo.addColorStop(0.18, 'rgba(255,140,80,0.07)');
+        halo.addColorStop(0.5, 'rgba(180,90,160,0.035)');
+        halo.addColorStop(1, 'rgba(40,20,60,0)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = halo;
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-over';
 
         // ---- vignette ----
         const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.72);
