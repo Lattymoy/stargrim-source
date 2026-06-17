@@ -128,8 +128,8 @@
     <div class="stage">
       <canvas id="c"></canvas>
       <div class="hint">
-        Stage 2 — <b>tap a system</b> to fly there; the vessel cruises along a curved
-        path and parks in orbit on arrival. Camera tracks the vessel, <b>drag to pan</b>.
+        Stage 2 — <b>tap a system</b> to fly there; the vessel cruises along a curved path and parks
+        in orbit on arrival. Camera tracks the vessel, <b>drag to pan</b>.
       </div>
     </div>
     <div class="panel">
@@ -151,6 +151,7 @@
         vesselPose,
         TRANSIT_TUNING,
       } from '../src/vessel/transit.js';
+      import { renderVesselInto, applyPaint } from '../src/vessel/vessel.js';
 
       const RW = 390,
         RH = 694;
@@ -159,6 +160,18 @@
       canvas.height = RH;
       const ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
+
+      // real-ship render: an offscreen pixel/z buffer for renderVesselInto (the
+      // in-system mothership rasterizer), composited at the vessel's screen spot.
+      const vbuf = document.createElement('canvas');
+      vbuf.width = RW;
+      vbuf.height = RH;
+      const vbctx = vbuf.getContext('2d');
+      vbctx.imageSmoothingEnabled = false;
+      const vid = vbctx.createImageData(RW, RH);
+      const vzbuf = new Float32Array(RW * RH);
+      applyPaint(0x51a2b >>> 0); // fixed livery (the player's ship); per-system is a later call
+      let useRealShip = true;
 
       // ── tuning (Stage 1 locked; Stage 2 adds cruise speed) ──
       const T = {
@@ -169,6 +182,9 @@
         panClamp: 0.5,
         vesselSize: 9.5,
         cruiseSpeed: 0.2, // galaxy-world units/s for transit (dur = dist/speed, clamped)
+        shipScale: 0.02, // real-ship size at galaxy scale (renderVesselInto cam.scale)
+        shipPitch: 0.26, // real-ship view tilt (matches the in-system 3/4)
+        shipSun: 45, // real-ship sun angle (the map carries no sun)
       };
       const SPEC = [
         ['orbitR', 0.01, 0.14, 0.005, 'orbit radius'],
@@ -178,13 +194,14 @@
         ['panClamp', 0.1, 1.6, 0.05, 'pan clamp'],
         ['vesselSize', 3, 16, 0.5, 'vessel size'],
         ['cruiseSpeed', 0.05, 0.6, 0.01, 'cruise speed'],
+        ['shipScale', 0.005, 0.1, 0.002, 'ship scale (real)'],
+        ['shipPitch', 0, 0.7, 0.02, 'ship tilt (real)'],
+        ['shipSun', 0, 360, 5, 'ship sun (real)'],
       ];
 
       // ── galaxy ──
       let seed = 0x51a2b;
-      let gm,
-        nodes,
-        vessel;
+      let gm, nodes, vessel;
       let camX = 0,
         camY = 0,
         panOffX = 0,
@@ -275,6 +292,36 @@
         c.restore();
       }
 
+      // ── real ship: the in-system mothership at galaxy scale (renderVesselInto) ──
+      function drawRealVessel(sx, sy, heading, burn, t) {
+        // a faint glow so the small ship reads against the galaxy haze
+        const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, T.shipScale * 1100);
+        gr.addColorStop(0, 'rgba(150,210,255,0.4)');
+        gr.addColorStop(1, 'rgba(150,210,255,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.arc(sx, sy, T.shipScale * 1100, 0, Math.PI * 2);
+        ctx.fill();
+        // rasterize the mothership into the offscreen buffer, composite at (sx, sy)
+        vid.data.fill(0);
+        vzbuf.fill(0);
+        renderVesselInto(
+          { bctx: vbctx, id: vid, zbuf: vzbuf, BW: RW, BH: RH },
+          {
+            yawRad: 0, // fixed turntable; heading turns the model, not the camera
+            headingRad: heading - Math.PI / 2, // nose +Y -> travel
+            pitchRad: T.shipPitch,
+            scale: T.shipScale,
+            sunAngleDeg: T.shipSun,
+            cx: sx,
+            cy: sy,
+          },
+          t,
+          burn,
+        );
+        ctx.drawImage(vbuf, 0, 0);
+      }
+
       // ── loop ──
       let last = 0;
       function frame(now) {
@@ -323,7 +370,8 @@
           ctx.lineWidth = 1;
         }
         const [sx, sy] = gm.project(pose.x, pose.y);
-        drawVessel(ctx, sx, sy, vHeading, T.vesselSize, vBurn);
+        if (useRealShip) drawRealVessel(sx, sy, vHeading, vBurn, t);
+        else drawVessel(ctx, sx, sy, vHeading, T.vesselSize, vBurn);
         requestAnimationFrame(frame);
       }
 
@@ -389,6 +437,15 @@
           sync();
         });
       }
+
+      // SHIP render toggle: the real mothership vs the marker chevron
+      const shipToggle = document.createElement('button');
+      shipToggle.textContent = 'SHIP: real';
+      shipToggle.onclick = () => {
+        useRealShip = !useRealShip;
+        shipToggle.textContent = useRealShip ? 'SHIP: real' : 'SHIP: marker';
+      };
+      host.appendChild(shipToggle);
 
       document.getElementById('randSys').onclick = () => orbitSystem(pickSystem());
       document.getElementById('newGalaxy').onclick = () => {
