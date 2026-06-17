@@ -43,6 +43,7 @@ import { computeOrbits } from './orbitalMechanics.js';
 import { renderBody } from './celestial/index.js';
 import { renderBlackHoleField, lensBackgroundPoint } from './celestial/blackHoleField.js';
 import { childSeed } from './map/cosmosSeeds.js';
+import { generateGalaxyLite } from './map/galaxyGen.js';
 import { worldRadius, scaleFor } from './scale.js';
 import { renderVesselInto, applyPaint } from '../vessel/vessel.js';
 import { CELESTIAL_TO_BIOME } from './biomePalettes.js';
@@ -161,10 +162,6 @@ export class VesselScene extends Scene {
         ? this._seedOverride >>> 0
         : (this._location && this._location.systemSeed) >>> 0;
     this._seed = seed;
-    this._isCore =
-      !!this._location &&
-      this._location.galaxySeed != null &&
-      childSeed(this._location.galaxySeed >>> 0, CORE_SALT) >>> 0 === seed >>> 0;
     this._buildSystem();
 
     // the camera centre (world) + a FIXED zoom (no zoom in this view). The
@@ -213,6 +210,19 @@ export class VesselScene extends Scene {
   // so the band tuner moves the whole layout consistently. Paints the vessel
   // from the seed (deterministic, cosmetic).
   _buildSystem() {
+    // Galactic-core detection: this system IS the core node (its seed equals
+    // childSeed(galaxySeed, CORE_SALT)) AND the galaxy actually carries a black
+    // hole — irregulars only ~50% do, so a black-hole-less core stays a normal
+    // star, in step with the galaxy map (galaxyRender/galaxyField gate on the
+    // same hasBlackHole). Computed here (not just enter) so the debug
+    // seed-switcher, which calls _rebuild, tracks it too. generateGalaxyLite
+    // runs only for the one matching seed (the && short-circuits).
+    const loc = this._location;
+    this._isCore =
+      !!loc &&
+      loc.galaxySeed != null &&
+      childSeed(loc.galaxySeed >>> 0, CORE_SALT) >>> 0 === this._seed >>> 0 &&
+      !!generateGalaxyLite(loc.galaxySeed >>> 0).hasBlackHole;
     const sys = generateSystem(this._seed);
     const om = this._orbitMul || 1;
     const mm = this._moonMul || 1;
