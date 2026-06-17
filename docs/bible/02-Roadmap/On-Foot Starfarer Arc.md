@@ -126,16 +126,20 @@ correct in static analysis - the combat-gated toggle, the render path (`renderMo
 (`updateMorph` -> `driveFigure` + early return, which correctly skips the morph
 physics AND the arena trigger), the camera follow, and the lifecycle reset
 (`resetMorphState`, wired from `createSurface`). All 10 `onFoot` touchpoints
-accounted for; the dropped-icon experiment code is fully removed. Two minor seams
-left open:
+accounted for; the dropped-icon experiment code is fully removed. Both minor seams
+the audit found are now FIXED (commit `d4a2329`):
 
-- The figure's contact shadow draws unoccluded: the body clips behind a terrain
-  crest but its shadow ellipse does not, so the shadow can show through behind high
-  relief.
-- `exitMorph` does not zero the morph-driven camera offsets (`camVert` / `camShX` /
-  `camShakeAmp`). Out of combat at rest these are ~0 so it is invisible, but exiting
-  while moving freezes a small rumble offset until re-entry. (`resetMorphState` does
-  zero them, so fresh surfaces are clean.)
+- The figure's contact shadow is now occluded by terrain. It is drawn into the figure
+  buffer with `destination-over` (behind the figure, since `renderRoverSprite`'s
+  `putImageData` would erase a pre-drawn shadow), so the single `depthClipDraw` that
+  occludes the figure's feet now occludes the shadow with them. Verified
+  pixel-identical to the old shadow on open ground across ~29 captured frames (the
+  render only differs behind a crest, the case the fix targets).
+- `exitMorph` now zeros the morph-driven camera offsets (`camVert` / `camShX` /
+  `camBob` / `camShakeAmp` / `camKickX` / `camKickY`), so exiting the morph while
+  moving no longer freezes a small bob/shake offset on the figure view. (`updateMorph`,
+  which recomputes them each frame, is skipped on foot; `resetMorphState` already
+  zeroed the same set on a fresh surface.)
 
 ## Open decisions
 
