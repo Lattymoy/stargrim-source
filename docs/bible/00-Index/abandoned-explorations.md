@@ -166,3 +166,23 @@ button size and the glyphs read as generic stock logout icons. Mac's call: leave
 button BLANK out of combat (disc + rim only). Combat keeps the smash charge ring +
 weapon icon; the toggle is discoverable by tap, not by an icon. All icon code
 (`getToggleIcon`, the glyph helpers) removed from `surfaceWorld` / `surfaceHud`.
+## Front-facing cave/canyon "mouth" rendered into the surface heightfield
+
+**What:** A surface entrance to interiors as a front-facing dark opening cut into a
+raised HILL or carved CANYON wall, rendered directly in the voxel surface heightfield.
+Locked the treatment in a focused look-lab (`prototypes/cave-mouth.html`, Mac's tuning:
+tod 0.85, MOUTH_W 40, MOUTH_H 27, HILL_H 35, WALL 10) -- a steep front rock face with a
+defined arch receding to black, in both a freestanding-hill and a continuous-canyon-wall
+host. Then ported into the surface renderer (`prototypes/surface-view.html`, debug-gated):
+host shape added to elevAt + the inline column height, the opening as a darkness override
+on the shaded rock, a per-mouth facing angle, and a readability fill.
+
+**Why killed (2026-06-17):** Too much machinery for an entrance, and it fought the real
+renderer. A single-height field can't carve a true overhang/tunnel (the opening is only a
+shaded recession); the renderer crushes steep faces angled away from the sun to black (so
+the mouth only reads facing the afternoon sun, needing a fill); and the host's rock never
+matched the surrounding ground texture. Mac's call: drop it. The entrance becomes a
+**recolored variant of the existing surface combat ring** (`encounterZones.js` zones,
+already placed/drawn/triggered in `surfaceWorld.js`) -- drive into the differently-coloured
+ring to drop into the interior. Lab deleted; the surface-view port reverted. The interior
+itself (the dungeon you enter) is the live focus -- see [[Interior Scenes Arc]].

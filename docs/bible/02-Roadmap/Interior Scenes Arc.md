@@ -12,6 +12,14 @@ kind of entrance; the **same machinery** later serves derelicts, structures,
 downed morphs — anything you go _inside_. Build the door once, build rooms
 forever.
 
+> **Update (2026-06-17): the entrance is settled and simple.** Rather than render a
+> cave mouth into the surface, the entrance is a **recolored variant of the existing
+> surface combat ring** (`encounterZones.js`, already placed/drawn/triggered in
+> `surfaceWorld.js`) — drive into the differently-coloured ring to drop into the
+> interior. The front-facing cave/canyon mouth was prototyped + ported into the surface
+> renderer, then dropped (too much machinery, fought the renderer's lighting + ground
+> texture) — see [[abandoned-explorations]]. Focus is now the **interiors themselves**.
+
 This is one of the bigger additions: a new scene layer, the transition tech, and
 the dungeon content all at once. It reshapes how combat and dungeons work, which
 is why it earns its own arc + docs.

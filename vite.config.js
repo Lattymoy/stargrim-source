@@ -33,7 +33,6 @@ export default defineConfig({
         galaxyTraversalLab: resolve(__dirname, 'prototypes/galaxy-traversal-lab.html'),
         cavernScene: resolve(__dirname, 'prototypes/cavern-scene.html'),
         cavernBuilder: resolve(__dirname, 'prototypes/cavern-builder.html'),
-        caveMouth: resolve(__dirname, 'prototypes/cave-mouth.html'),
         surfaceCombat: resolve(__dirname, 'prototypes/surface-combat.html'),
         buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
         shell: resolve(__dirname, 'prototypes/shell.html'),
