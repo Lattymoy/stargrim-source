@@ -416,3 +416,17 @@ already re-centres on home, so RECENTER is purely for after you've panned away.
 (1 orbit, 2 transit, 3 live integration + real ship, 4 universe recenter) is now COMPLETE.
 Re-entry galaxy<-universe snaps the camera to the vessel (followEase 1, instant) --
 fine, notable if a softer re-entry is wanted.
+
+**Stage 4 audit (2026-06-17).** RECENTER traced correct + well-isolated: `_updateRecenter`
+is reached every frame (update early-returns only on a missing map/vessel, both always set
+post-enter), runs universe-only (galaxy mode just hides the button + clears the flag, so no
+impact on the traversal / descend flows), and `universeProject` re-verified against both the
+universe render's `pxPerUnit` and the pan's `ppu` (viewport-space, centre `_W/2,_H/2`). The
+infinite pan is untouched (`_clampCam` still bails in universe). Cancel-on-touch is order-safe
+(input dispatch precedes update); no NaN (`home.wx` is always set); no idle flicker (the
+universe is static when not panned). **Tech debt:** the recenter ease is a fixed 0.18/frame
+while the scene's other eases (heading, plume) are `dt`-scaled, so it runs slower on a low-fps
+device -- `dt`-scale it for consistency. **Notes (Mac's eye, not bugs):** the off-centre
+trigger is a circle of radius `0.35*min(W,H)`, so vertical drift trips it sooner relative to
+the taller edge; and there is no direction hint to off-screen home (a possible arrow/chevron
+enhancement).
