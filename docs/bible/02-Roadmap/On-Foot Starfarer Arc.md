@@ -12,8 +12,10 @@ on-foot mode itself.
   renders at any heading through `renderRoverSprite` (the surface's own renderer).
 - **Weapons come from the figure's pose layers**, not `src/starfarer/weapons.js`
   (DEPRECATED). On foot the weapon is the editor's `shoot` (two-handed rifle) or
-  `pistol` (handgun) pose, nothing else. Default to one fixed weapon (rifle) for
-  now; loadout-driven rifle / pistol selection arrives with pick-a-starfarer.
+  `pistol` (handgun) pose, nothing else. **Each starfarer rolls a random weapon
+  (rifle or pistol) at generation** (a field on the starfarer record, added to
+  the generator); the on-foot figure uses the piloted starfarer's roll. Until
+  pick-a-starfarer exists, a stand-in starfarer's roll is used.
 - **Combat is auto-shoot, same as the morph.** The figure fires automatically
   when an enemy comes into range, mirroring the morph's auto-combo trigger. No
   tap-to-fire.
@@ -21,11 +23,14 @@ on-foot mode itself.
   but there is no smash ability behind it on foot.
 - **One-hit-kill.** Any enemy hit drops the starfarer. With the morph you have an
   HP buffer; on foot you spend real risk. This aligns with the [[Starfarers]]
-  permadeath spine (the death roll / blood marks), though that system is specced,
-  not yet coded, so the death consequence starts as an interim.
-- **Exit any time.** You can leave the morph, or dive back in, whenever,
-  including mid-combat. Leaving the morph is the action button's out-of-combat
-  job; leaving the PLANET (extraction) is a separate worldspace thing.
+  permadeath spine (the death roll / blood marks); that system is not yet coded,
+  so the on-foot death starts as an **interim** (drop + respawn / back in the
+  morph) and gets wired to the real death roll when [[Starfarers]] lands.
+- **No mode change during combat.** The morph / foot toggle is the action
+  button's OUT-OF-COMBAT job: morph + no combat = exit-suit, on foot + no combat =
+  enter-morph. In combat you are committed to your current mode (morph + combat =
+  smash on the button; on foot + combat = no button ability, the ring is just a
+  state read). Leaving the PLANET (extraction) is a separate worldspace thing.
 
 ## What already exists (build ON this, do not rebuild)
 
@@ -79,18 +84,13 @@ deliberate portrait-vs-gameplay-sprite split.
    on-foot body shows that pilot's colors. Can start from the generic look and
    layer this in.
 
-## Open decisions (settle in-flight, do not invent past)
+## Open decisions
 
-- **Weapon default:** rifle fixed for now; rifle-vs-pistol by loadout lands with
-  pick-a-starfarer. Confirm rifle is the right default.
-- **Action button across states:** morph + combat = smash (current); morph + no
-  combat = exit-suit; on foot = enter-morph (no smash). Exiting DURING
-  morph-combat (where the button is smash) needs a small decision: a separate
-  gesture, or the rule that you re-enter only out of combat.
-- **Death stakes:** the interim on-foot death (step 5) vs wiring the full
-  permadeath roll when [[Starfarers]] lands.
+The weapon (per-starfarer rifle / pistol roll), the no-mode-change-in-combat rule,
+and the interim death are all settled above. Remaining:
+
 - **Figure fidelity:** the simplified `figure.js` body (right colors, generic
-  silhouette) vs investing in more faithful on-foot looks.
+  silhouette) vs investing in more faithful on-foot looks. Revisit at step 6.
 
 ## Deferred
 
