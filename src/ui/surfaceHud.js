@@ -90,9 +90,11 @@ export function deriveHazard(biome, hostile) {
 
 // Corner bracket (an L opening by (sx, sy)) - matches cockpitHud's cornerTick.
 function cornerTick(ctx, x, y, len, sx, sy) {
+  const r = Math.min(9, Math.abs(len) * 0.5);
   ctx.beginPath();
   ctx.moveTo(x, y + sy * len);
-  ctx.lineTo(x, y);
+  ctx.lineTo(x, y + sy * r);
+  ctx.arcTo(x, y, x + sx * r, y, r);
   ctx.lineTo(x + sx * len, y);
   ctx.stroke();
 }
@@ -396,4 +398,251 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
     }
   }
   ctx.globalAlpha = 1;
+}
+
+// ── Settings menu: the top bar expanding downward (mirrors the descend panel) ──
+// Shares the top-bar frame — the bracket arms continue down as side rails to a
+// lit rounded bottom edge; the body grows from the arms over a dark scrim with
+// the rows sliding down + fading in. No top edge: the top bar is the top.
+
+const MENU_ITEMS = [
+  { id: 'inventory', label: 'INVENTORY' },
+  { id: 'settings', label: 'SETTINGS', deferred: true },
+  { id: 'exit', label: 'EXIT GAME', deferred: true },
+];
+
+const MENU_VOID = '#0a0806';
+
+function menuSmooth(t) {
+  return t * t * (3 - 2 * t);
+}
+function menuClamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+// Square top, rounded bottom corners (the panel hangs off the top bar).
+function roundBottomRect(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, Math.max(0, h));
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.closePath();
+}
+
+// Small amber row icons: a 2x2 inventory grid, a settings gear, an exit arrow.
+function drawMenuIcon(ctx, id, cx, cy, s, P) {
+  const r = s / 2;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (id === 'inventory') {
+    const q = s * 0.4;
+    const g = s * 0.14;
+    ctx.fillStyle = P.accent;
+    for (const dx of [-1, 1])
+      for (const dy of [-1, 1]) {
+        const x = cx + (dx < 0 ? -q - g / 2 : g / 2);
+        const y = cy + (dy < 0 ? -q - g / 2 : g / 2);
+        ctx.fillRect(x, y, q, q);
+      }
+  } else if (id === 'settings') {
+    ctx.strokeStyle = P.accent;
+    ctx.lineWidth = Math.max(1.5, s * 0.13);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = P.accent;
+    const teeth = 8;
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      const tx = cx + Math.cos(a) * r * 0.8;
+      const ty = cy + Math.sin(a) * r * 0.8;
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(a);
+      ctx.fillRect(-s * 0.085, -s * 0.085, s * 0.17, s * 0.17);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.19, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (id === 'exit') {
+    ctx.strokeStyle = P.accent;
+    ctx.lineWidth = Math.max(1.5, s * 0.13);
+    const dl = cx - r * 0.65;
+    const dt = cy - r * 0.72;
+    const db = cy + r * 0.72;
+    const dm = cx - r * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(dm, dt);
+    ctx.lineTo(dl, dt);
+    ctx.lineTo(dl, db);
+    ctx.lineTo(dm, db);
+    ctx.stroke();
+    const ax1 = cx + r * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.2, cy);
+    ctx.lineTo(ax1, cy);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ax1 - r * 0.34, cy - r * 0.32);
+    ctx.lineTo(ax1, cy);
+    ctx.lineTo(ax1 - r * 0.34, cy + r * 0.32);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Settings menu — the top bar expanding downward (mirrors renderDescendPanel):
+ * a full-width body growing from the visor's bracket arms over a scrim, side
+ * rails + a lit rounded bottom edge, with INVENTORY / SETTINGS / EXIT GAME rows
+ * sliding down + fading in. Returns the per-item hit rects for tap routing.
+ *
+ * @param {object} cfg one profile of SURFACE_HUD_CFG
+ * @param {{ progress?: number, active?: string }} [opts] expand 0..1 + pressed id
+ */
+export function renderSettingsMenu(ctx, W, H, cfg, opts = {}) {
+  const prog = opts.progress != null ? opts.progress : 1;
+  if (prog <= 0.001) return null;
+  const P = PALETTE;
+  const ts = cfg.labelScale || 1;
+  const cap = GLYPH_H * ts;
+  const pad = Math.max(8, Math.round(cfg.topPad || 14));
+  const aw = Math.max(1, cfg.accentW || 1.5);
+  const glow = cfg.glow != null ? cfg.glow : 1;
+  const trk = 2;
+  const active = opts.active || null;
+  const eased = menuSmooth(menuClamp01(prog));
+  const rad = 9;
+
+  // align to the top-bar frame; grow from where the bracket arms end
+  const fl = Math.max(18, Math.round(cap * 2.0));
+  const x0 = pad;
+  const w = W - pad * 2;
+  const topY = pad + fl;
+
+  // an inner content FIELD inset within the panel (the descend's holo field), so
+  // the rows sit in a bordered box, not edge-to-edge on a flat black fill
+  const fieldMargin = Math.round(cap * 0.7);
+  const fieldMarginX = Math.round(cap * 1.0);
+  // dropdown (panel) inner height — frozen so it does NOT shrink with the field
+  const dropH =
+    fieldMargin * 2 +
+    Math.max(28, Math.round(cap * 2.7)) * MENU_ITEMS.length +
+    Math.round(cap * 0.45) * 2;
+  const botFull = topY + dropH;
+  // inner content field — shorter rows, centred vertically in the dropdown
+  const rowH = Math.max(22, Math.round(cap * 2.1));
+  const fieldPadY = Math.round(cap * 0.4);
+  const fieldH = rowH * MENU_ITEMS.length + fieldPadY * 2;
+  const fieldX = x0 + fieldMarginX;
+  const fieldW = w - fieldMarginX * 2;
+  const fieldY = topY + Math.round((dropH - fieldH) / 2);
+  const panelBot = Math.round(topY + (botFull - topY) * eased);
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  ctx.save();
+  roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
+  ctx.clip();
+  ctx.translate(0, panelBot - botFull);
+
+  // the dark stays INSIDE the bordered field; the margin shows the scene through
+  // the frame, so the panel doesn't read as a solid black slab
+  const fg = ctx.createLinearGradient(0, fieldY, 0, fieldY + fieldH);
+  fg.addColorStop(0, P.panelTop);
+  fg.addColorStop(1, P.panelBot);
+  ctx.globalAlpha = eased * 0.72;
+  ctx.fillStyle = MENU_VOID;
+  ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
+  ctx.globalAlpha = eased * 0.6;
+  ctx.fillStyle = fg;
+  ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(fieldX + 0.5, fieldY + 0.5, fieldW - 1, fieldH - 1);
+
+  // rows inside the field
+  const ico = Math.round(cap * 1.25);
+  const padX = Math.round(cap * 1.0);
+  const gapIco = Math.round(cap * 0.9);
+  const items = [];
+  const dy = panelBot - botFull;
+  let y0 = fieldY + fieldPadY;
+  for (let i = 0; i < MENU_ITEMS.length; i++) {
+    const it = MENU_ITEMS[i];
+    if (active === it.id) {
+      ctx.fillStyle = P.accent;
+      ctx.globalAlpha = eased * 0.16;
+      ctx.fillRect(fieldX + 1, y0, fieldW - 2, rowH);
+      ctx.globalAlpha = eased;
+    }
+    const icx = fieldX + padX + ico / 2;
+    const icy = Math.round(y0 + rowH / 2);
+    drawMenuIcon(ctx, it.id, icx, icy, ico, P);
+    drawText(ctx, it.label, fieldX + padX + ico + gapIco, icy - Math.round((GLYPH_H * ts) / 2), {
+      scale: ts,
+      color: P.labelActive,
+      align: 'left',
+      baseline: 'top',
+      tracking: trk,
+    });
+    if (i < MENU_ITEMS.length - 1) {
+      ctx.strokeStyle = P.divider;
+      ctx.globalAlpha = eased * 0.4;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(fieldX + padX, y0 + rowH + 0.5);
+      ctx.lineTo(fieldX + fieldW - padX, y0 + rowH + 0.5);
+      ctx.stroke();
+      ctx.globalAlpha = eased;
+    }
+    items.push({ id: it.id, deferred: !!it.deferred, x: fieldX, y: y0 + dy, w: fieldW, h: rowH });
+    y0 += rowH;
+  }
+  ctx.restore();
+
+  // frame: lit rounded bottom edge + side rails continuing the bracket arms down
+  const botEdge = () => {
+    ctx.beginPath();
+    ctx.moveTo(x0, panelBot - rad);
+    ctx.arcTo(x0, panelBot, x0 + rad, panelBot, rad);
+    ctx.lineTo(x0 + w - rad, panelBot);
+    ctx.arcTo(x0 + w, panelBot, x0 + w, panelBot - rad, rad);
+  };
+  if (glow > 0) {
+    ctx.strokeStyle = P.accent;
+    ctx.globalAlpha = eased * 0.14 * glow;
+    ctx.lineWidth = 7;
+    botEdge();
+    ctx.stroke();
+    ctx.globalAlpha = eased * 0.24 * glow;
+    ctx.lineWidth = 3;
+    botEdge();
+    ctx.stroke();
+  }
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.edge;
+  ctx.lineWidth = aw;
+  botEdge();
+  ctx.stroke();
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = eased;
+  ctx.beginPath();
+  ctx.moveTo(x0 + 0.5, topY);
+  ctx.lineTo(x0 + 0.5, panelBot - rad);
+  ctx.moveTo(x0 + w - 0.5, topY);
+  ctx.lineTo(x0 + w - 0.5, panelBot - rad);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  return { x: x0, y: topY, w, h: panelBot - topY, items };
 }

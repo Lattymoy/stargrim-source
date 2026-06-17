@@ -140,7 +140,9 @@
   <body>
     <header>
       <h1>STARGRIM · COCKPIT HUD TUNER</h1>
-      <p>Frame B · underline tabs · amber. Independent desktop/mobile profiles — tune each to parity.</p>
+      <p>
+        Frame B · underline tabs · amber. Independent desktop/mobile profiles — tune each to parity.
+      </p>
     </header>
     <div class="wrap">
       <div class="panel">
@@ -186,6 +188,7 @@
         <div class="tabs" id="surfBody"></div>
         <div class="tabs" id="surfHostile"></div>
         <div id="surfSliders"></div>
+        <div class="tabs" id="surfMenuTab"></div>
         <div class="tabs" id="surfStick"></div>
         <div id="surfStickSliders"></div>
         <div class="tabs" id="surfBtnMode"></div>
@@ -195,7 +198,11 @@
       <div class="panel export">
         <h2>Export</h2>
         <button id="bExport">generate cfg</button>
-        <textarea id="out" readonly placeholder="Press generate, then paste DEFAULT_CFG into prototypes/cockpit-hud.js"></textarea>
+        <textarea
+          id="out"
+          readonly
+          placeholder="Press generate, then paste DEFAULT_CFG into prototypes/cockpit-hud.js"
+        ></textarea>
       </div>
     </div>
 
@@ -210,7 +217,12 @@
       } from './cockpit-hud.js';
       import { smooth, clamp01 } from './console-panel.js';
       import { drawText, GLYPH_H } from '../src/ui/pixelText.js';
-      import { getSchematicBundle, drawSchematic, fitView, THEME } from '../src/space/map/schematicRender.js';
+      import {
+        getSchematicBundle,
+        drawSchematic,
+        fitView,
+        THEME,
+      } from '../src/space/map/schematicRender.js';
       import { layoutSystem } from '../src/space/map/schematicLayout.js';
       import { generateSystem } from '../src/space/systemGenerator.js';
       import {
@@ -219,11 +231,13 @@
         renderSurfaceTopBar,
         renderFloatingStick,
         renderActionButton,
+        renderSettingsMenu,
       } from '../src/ui/surfaceHud.js';
 
       const cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
       let mode = 'desktop';
-      let view = new URLSearchParams(location.search).get('view') === 'surface' ? 'surface' : 'cockpit';
+      let view =
+        new URLSearchParams(location.search).get('view') === 'surface' ? 'surface' : 'cockpit';
       const scfg = JSON.parse(JSON.stringify(SURFACE_HUD_CFG));
       const SURF_SAMPLES = [
         { name: 'EIDA PRIME', type: 'Temperate', biome: 'temperate' },
@@ -234,6 +248,7 @@
       ];
       let surfIdx = 0;
       let surfHostile = false;
+      let surfMenu = false;
       let surfPush = true;
       let btnMode = 'combat';
       let btnCharge = 0.6;
@@ -629,6 +644,22 @@
           };
           hh.appendChild(b);
         });
+        const mt = document.getElementById('surfMenuTab');
+        mt.innerHTML = '';
+        [
+          [false, 'MENU: CLOSED'],
+          [true, 'MENU: OPEN'],
+        ].forEach(([k, lbl]) => {
+          const b = document.createElement('button');
+          b.textContent = lbl;
+          if (k === surfMenu) b.className = 'on';
+          b.onclick = () => {
+            surfMenu = k;
+            buildSurfaceControls();
+            render();
+          };
+          mt.appendChild(b);
+        });
         const sh = document.getElementById('surfSliders');
         sh.innerHTML = '';
         sh.appendChild(surfSlider('topPad', 4, 40, 1, 0));
@@ -763,6 +794,7 @@
           charge: btnCharge,
           weapon: btnWeapon,
         });
+        if (surfMenu) renderSettingsMenu(ctx, W, H, scfg[mode], {});
       }
 
       function buildTabs() {
@@ -960,7 +992,9 @@
         const src = view === 'surface' ? scfg : cfg;
         const nm = view === 'surface' ? 'SURFACE_HUD_CFG' : 'DEFAULT_CFG';
         const txt =
-          'export const ' + nm + ' = {\n  desktop: ' +
+          'export const ' +
+          nm +
+          ' = {\n  desktop: ' +
           fmt(src.desktop) +
           ',\n  mobile: ' +
           fmt(src.mobile) +
