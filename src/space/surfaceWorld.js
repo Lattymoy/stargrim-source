@@ -1498,6 +1498,7 @@ function driveFigure(dt, joy) {
   // camera tracks the figure (the morph's own follow is skipped on foot)
   cam.x += (buggy.x - cam.x) * Math.min(1, dt * 8);
   cam.y += (buggy.y - cam.y) * Math.min(1, dt * 8);
+  camZ += (elevAt(buggy.x, buggy.y) - camZ) * Math.min(1, dt * 5); // track ground height so the figure does not drift vertically over relief
 }
 
 // ── on-foot: paint the piloted starfarer (the npc-editor figure) at the morph's
@@ -1532,11 +1533,16 @@ function renderFigure() {
 function exitMorph() {
   if (arena || onFoot) return false;
   onFoot = true;
+  buggy.vx = buggy.vy = buggy.vz = 0; // park at rest so it does not lurch on re-entry
   return true;
 }
 function enterMorph() {
   if (arena || !onFoot) return false;
   onFoot = false;
+  // re-ground at the figure's spot so the morph does not fall or pop to a stale height
+  buggy.z = elevAt(buggy.x, buggy.y);
+  buggy.vz = 0;
+  buggy.air = false;
   return true;
 }
 function isOnFoot() {
