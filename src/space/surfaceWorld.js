@@ -1536,7 +1536,17 @@ function renderFigure() {
   gctx.fill();
   gctx.restore();
   gctx.imageSmoothingEnabled = false;
-  gctx.drawImage(figureBuf, Math.round(sx - N / 2), Math.round(sy - N * 0.92), N, N);
+  const relY = buggy.y - cam.y;
+  depthClipDraw(
+    figureBuf,
+    Math.round(sx - N / 2),
+    Math.round(sy - N * 0.92),
+    N,
+    N,
+    relY,
+    e,
+    undefined,
+  );
 }
 
 // ── morph <-> on-foot toggle (the action button's out-of-combat job). No mode
