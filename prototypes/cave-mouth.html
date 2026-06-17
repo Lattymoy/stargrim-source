@@ -82,34 +82,34 @@
       <div class="cap">FRONT-FACING CAVE MOUTH — the surface entrance you walk into</div>
       <div id="ctrls">
         <div class="row">
-          <label>sun time</label><input id="sun" type="range" min="15" max="85" value="40" /><span
+          <label>sun time</label><input id="sun" type="range" min="15" max="85" value="85" /><span
             class="val"
             id="sunV"
           ></span>
         </div>
         <div class="row">
-          <label>mouth width</label><input id="mw" type="range" min="10" max="40" value="22" /><span
+          <label>mouth width</label><input id="mw" type="range" min="10" max="40" value="40" /><span
             class="val"
             id="mwV"
           ></span>
         </div>
         <div class="row">
           <label>mouth height</label
-          ><input id="mh" type="range" min="10" max="40" value="22" /><span
+          ><input id="mh" type="range" min="10" max="40" value="27" /><span
             class="val"
             id="mhV"
           ></span>
         </div>
         <div class="row">
           <label>hill height</label
-          ><input id="hh" type="range" min="20" max="70" value="44" /><span
+          ><input id="hh" type="range" min="20" max="70" value="35" /><span
             class="val"
             id="hhV"
           ></span>
         </div>
         <div class="row">
           <label>face steep</label
-          ><input id="st" type="range" min="10" max="30" value="19" /><span
+          ><input id="st" type="range" min="10" max="30" value="10" /><span
             class="val"
             id="stV"
           ></span>
@@ -175,10 +175,10 @@
       const RX = 36, // hill half-width (rock to the sides of the mouth)
         RY_BACK = 44, // gentle back falloff
         FRONT_FOOT = 24; // dy where the steep front face meets the ground (the cave threshold)
-      let HILL_H = 46, // face/peak height
-        WALL = 11, // front-face run (smaller = steeper, more wall-like)
-        MOUTH_W = 22,
-        MOUTH_H = 22;
+      let HILL_H = 35, // face/peak height
+        WALL = 10, // front-face run (smaller = steeper, more wall-like)
+        MOUTH_W = 40,
+        MOUTH_H = 27;
 
       function ramp(x, a, b) {
         const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -203,9 +203,14 @@
         if (depthFall <= 0) return 0;
         let h = HILL_H * widthFall * depthFall;
         const k = Math.min(1, h / 5);
-        h += (fbm(wx * 0.05 + 3, wy * 0.05 + 9) - 0.5) * 10 * k;
-        h += (fbm(wx * 0.12 + 21, wy * 0.12 + 5) - 0.5) * 5 * k;
-        h += (fbm(wx * 0.27 + 7, wy * 0.27 + 19) - 0.5) * 2.5 * k;
+        // ease crag on the steep front face: a near-vertical face streaks when the per-sample
+        // normal varies column-to-column, so keep the face smoother while the rest stays craggy
+        const wallMid = FRONT_FOOT - WALL * 0.5;
+        const inWall = Math.max(0, 1 - Math.abs(dy - wallMid) / (WALL * 0.5 + 5));
+        const cragK = k * (1 - 0.7 * inWall);
+        h += (fbm(wx * 0.05 + 3, wy * 0.05 + 9) - 0.5) * 10 * cragK;
+        h += (fbm(wx * 0.12 + 21, wy * 0.12 + 5) - 0.5) * 5 * cragK;
+        h += (fbm(wx * 0.27 + 7, wy * 0.27 + 19) - 0.5) * 2.5 * cragK;
         return Math.max(0, h);
       }
       function elevAt(wx, wy) {
@@ -238,7 +243,7 @@
       }
 
       // ---------------- sun + shading ----------------
-      let tod = 0.4;
+      let tod = 0.85;
       const SUN = { dir: [0, 0, 1], amb: 0.32, day: 1 };
       function computeSun() {
         const t = tod;
