@@ -21,7 +21,7 @@ for the galaxy tier, but NOT as the old free-pan-+-select map. The galaxy is a
 **vessel-traversal space**: your ship orbits a system and you tap to fly it between
 systems (the in-system `transit.js` core at galaxy scale). The **universe** tier
 diverges: **abstract pan only, no ship** (Mac's locked call). They stay the same
-`GalaxyMap` render/zoom component, but the *interaction* now splits at the `Z_CROSS`
+`GalaxyMap` render/zoom component, but the _interaction_ now splits at the `Z_CROSS`
 crossover. See **Galaxy ship-traversal** at the end of this doc.
 
 ## Two load-bearing ideas
@@ -254,6 +254,7 @@ of truth). `prototypes/galaxy-overworld.html` is now a 159-line thin shell wirin
 DOM -> GalaxyMap (was 578 lines). This is the component the flight prototype will mount.
 
 ### Bugs found + fixed this arc (all in motion / on real viewports, invisible to
+
 static desktop testing)
 
 - **Galaxy texture clipped to a centred square** on wide screens (rendered into a
@@ -264,7 +265,7 @@ static desktop testing)
   width floored to 220 while the height kept scaling, breaking the canvas aspect so the
   W×H blit stretched vertically (390x844 -> 12.8%, 360x640 -> 22%). Desktop 16:9 stayed
   above the clamp on both axes, so it ONLY showed on mobile. Fixed: clamp height-res
-  only, derive width = round(nh*W/H) so the canvas aspect is always exactly W:H.
+  only, derive width = round(nh\*W/H) so the canvas aspect is always exactly W:H.
 - **Universe stars missing left/right** on wide screens: the cell-hash backdrop layer
   computed a single square half-width (`span/2zoom`) for both axes, so cells beyond it
   in X were never generated. Fixed: X half-extent scales by `w/h`.
@@ -338,7 +339,7 @@ camera pinned to the vessel, the galaxy drifts past it).
 - **Piece 1a -- arrival + orbit + follow (`d5aa672`).** `MapScene` owns a vessel
   (transit state). `enter` spawns it orbiting `game.location`'s system (found by
   `systemSeed`, else the node nearest galaxy centre) and sets the camera to it at the
-  locked zoom -- so the warp-out resolves *into* the orbit view (enter runs before the
+  locked zoom -- so the warp-out resolves _into_ the orbit view (enter runs before the
   warp captures its destination frame). `update` steps the vessel, eases the rendered
   heading + plume (the same smoothing the system view uses), and the camera
   **follows** the vessel in galaxy view. The vessel renders on top (a placeholder
@@ -385,8 +386,22 @@ ported into `MapScene._drawShip` (offscreen pixel/z buffer composited at the ves
 spot, a faint glow so the small ship reads against the haze). Mac-locked tuning:
 SHIP_SCALE 0.099, SHIP_PITCH 0.26 (the in-system 3/4), SHIP_SUN 45, SHIP_GLOW 0.1,
 zoom 7.4. Livery: `applyPaint` mutates the global ship coat (the warp resets it to
-BASE), so the ship re-applies the orbited system's livery once per enter (apply-once
-flag, reset in enter); per-system-as-you-fly vs a fixed personal ship is still OPEN.
+BASE), so `_drawShip` repaints the orbited system's livery **every frame** (the port's
+apply-once flag was defeated by the warp -- see the post-port audit below); the livery
+**semantic** (origin-system, fixed per visit) vs per-system-as-you-fly vs a fixed
+personal ship is still OPEN.
+
+**Post-port audit -- 2 fixes (`f7f0ecc`).** A comprehensive audit of the port traced
+the warp sequence and found two issues, both fixed. (1) **Livery bug:** the apply-once
+flag was spent by the warp's destination-frame capture (`next.render` runs `_drawShip`),
+then the warp's one-time `applyPaint(0)` reset the global coat to BASE and never restored
+it, so the steady map ship rendered BASE after the **first** warp (the intended livery
+only on later warps); `_drawShip` now repaints the coat **every frame** (`applyPaint` is a
+cheap faces loop). (2) **Perf:** `_drawShip` cleared + `putImageData`'d + composited a
+**full-window** pixel buffer every frame; the ship is ~35px and always screen-centered, so
+it now renders into a fixed **256x256** buffer (`SHIP_BUF`) blitted at an offset -- roughly
+5x less pixel work on mobile, ~56x on a maximized desktop. Behaviour-preserving aside from
+the corrected livery; check + build green.
 
 **Next:** **Stage 4** -- the universe pan clamp (drag-to-pan bounded, not endless).
 Re-entry galaxy<-universe snaps the camera to the vessel (followEase 1, instant) --
