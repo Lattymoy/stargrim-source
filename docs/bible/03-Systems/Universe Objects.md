@@ -67,7 +67,7 @@ seeded modifiers that vary an instance's function/influence (a star can be
 | **Stars** | yellow dwarf, red dwarf, white dwarf, blue giant, red giant | System anchor + light source; sets the ecosystem gradient + system hazard |
 | **Worlds** | scorched, rocky, temperate, ice, gas giant (+ moons) | Survival surfaces: where you land, scavenge, fight, and nearly die |
 | **Minor bodies** | asteroid / field, comet, cracked planetoid | Raw + volatile resources; navigation hazards; ambush/anomaly sites |
-| **Structures** | station, derelict, stargate | Player-facing function nodes: trade/recruit/repair, scavenge, travel |
+| **Structures** | station, derelict | Player-facing function nodes: trade/recruit/repair, scavenge |
 | **Phenomena** | neutron star, black hole, rings | Extreme-challenge + endgame mystery; resource/hazard bands |
 | **Ambience** | backdrop / panorama | Non-interactive mood + lore (never a target) |
 
@@ -140,7 +140,7 @@ scaling) deliberately deferred until those systems exist, so the curve is fitted
 real use rather than guessed.
 
 - **Object-local:** hazard/benefit fields with a radius (star heat + flare
-  radiation, black-hole pull, neutron pulsar sweep, stargate safe corridor).
+  radiation, black-hole pull, neutron pulsar sweep).
 - **Universe:** which galaxies are reachable / themed (later).
 
 ---
@@ -167,7 +167,6 @@ polish pass should add so the function reads at a glance.
 | **Cracked planetoid** | High-risk extraction of exposed core riches | Catastrophe site; molten hazard; possible anomaly | Molten rift, lava plumes |
 | **Station** | Trade, **recruit allies**, repair/refuel ship, missions | Safe harbour or faction node; rare civilisation | Blinking lights, docking glow = "alive/safe" |
 | **Derelict** | **Scavenge gear + ship parts** (early "hope for a ship"); danger aboard | Wreck; may harbour horrors; lore | Powered flicker vs dead-dark; breaches |
-| **Stargate** | **Fast-travel / system exit** (the network) | Connects systems; gates progression; safe corridor | Portal energy; per-destination colour |
 | **Neutron star** | Endgame-tier system: brave the hazard for rare loot | Whole-system radiation; no habitable band (DRAFT) | Pulsar beams, magnetic arcs = menace |
 | **Black hole** | Galaxy-centre mystery; greatest risk + secrets (DRAFT) | Anchors the galaxy; gravitational menace; endgame | Accretion + lensing; deepest dread |
 | **Rings** | Skim for resources; hazard band | Resource/debris band around a giant | Density waves, shepherd gaps |

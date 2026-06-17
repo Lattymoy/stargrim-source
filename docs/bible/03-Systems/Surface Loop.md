@@ -47,7 +47,7 @@ playspace **below it**. A doorway / cavern mouth on the exterior walk line is th
 exterior scrolls up out of frame, the interior comes up from below, and once
 inside the exterior is no longer viewable. Walk back to the exit → the camera pans
 **up** and you're back outside. **The pan IS the transition** — continuous motion,
-no hard cut, no load screen (conceptually like the stargate warp: an animated
+no hard cut, no load screen (conceptually like a warp transition: an animated
 camera transform, NOT a scene swap — same scene, same canvas, same walk-line
 model, just a camera Y move + a "which band am I in" check).
 

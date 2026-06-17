@@ -103,7 +103,7 @@ before the registry grows long.
 - **Crew** (Pillar 1): the ship houses and shields the crew; capacity is a ship
   attribute (not yet modeled). Ship condition and crew safety are coupled.
 - **Traverse:** the ship is the thing that moves between [[Universe Objects]];
-  stargates gate the longer hops.
+  warp ([[Warp & Travel]]) gates the longer hops.
 - **Scale anchor:** `SHIP_LENGTH_M = 30` pins the universe's relative sizes
   ([[Universe Objects]]).
 
