@@ -16,30 +16,32 @@
       }
       #wrap {
         display: flex;
-        flex-direction: column;
         align-items: center;
+        justify-content: center;
         height: 100%;
       }
       #view {
-        width: 100%;
-        max-width: 460px;
-        aspect-ratio: 270 / 480;
-        image-rendering: pixelated;
         display: block;
+        width: min(100vw, calc(100vh * 270 / 480));
+        height: min(100vh, calc(100vw * 480 / 270));
+        image-rendering: pixelated;
         touch-action: none;
       }
       .lab {
-        padding: 7px 10px;
+        position: fixed;
+        top: 6px;
+        left: 8px;
         font-size: 11px;
         letter-spacing: 2px;
         color: #5c6470;
+        pointer-events: none;
       }
     </style>
   </head>
   <body>
     <div id="wrap">
       <canvas id="view"></canvas>
-      <div class="lab">INTERIOR CAVERN &mdash; PROOF</div>
+      <div class="lab">INTERIOR CAVERN &mdash; WASD / DRAG TO MOVE</div>
     </div>
     <script>
       const cv = document.getElementById('view');
@@ -285,6 +287,7 @@
           fb[i + 3] = 255;
         }
         const STEP = 2.0;
+        const vigStart = RH - 72; // immediate foreground fades to shadow (hides edge-on stretch)
         // per screen column: march front -> back, fill the slab above the silhouette
         // per pixel -> 2D grain + a darkening down each face kills the vertical streak.
         for (let sx = 0; sx < RW; sx++) {
@@ -299,7 +302,8 @@
               const slabH = sil - top || 1;
               for (let yy = top; yy < sil; yy++) {
                 const t = (yy - top) / slabH; // 0 top .. 1 base of the slab
-                const f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16); // AO * grain
+                let f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16); // AO * grain
+                if (yy > vigStart) f *= 1 - 0.74 * ((yy - vigStart) / 72); // foreground shadow
                 const idx = (yy * RW + sx) * 4;
                 fb[idx] = base[0] * f;
                 fb[idx + 1] = base[1] * f;
