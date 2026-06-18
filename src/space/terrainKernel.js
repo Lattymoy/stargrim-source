@@ -118,3 +118,32 @@ export function mixc(a, b, t) {
     Math.round(a[2] + (b[2] - a[2]) * t),
   ];
 }
+
+// ── terrain constants (moved verbatim from surfaceWorld; single source for both threads) ──
+export const CCS = 150; // average crater spacing
+export const MCCS = 700; // mega-crater grid spacing (rare, far apart)
+export const GCCS = 1700; // giant-crater grid spacing -- very rare, very large impacts
+export const VCS = 1250, // volcano cell spacing (large, spread out)
+  VPOOL = 0.4, // lava-lake radius as a fraction of the cone radius (broad, visible)
+  VRIM = 0.48, // crater rim position as a fraction of the cone radius
+  VAPRON = 1.5; // cone skirt extends to this * R, melting into the plains (0 height + 0 slope)
+export const RVF = 0.0016, // river noise frequency (low -> sparse, long meanders)
+  RV_LAVA = 22, // half-width of the glowing lava surface
+  RV_RIM = 30, // half-width to the raised levee crest (steep inner bank LAVA..RIM)
+  RV_OUT = 52, // half-width to the outer foot of the levee
+  RV_LVL = -5, // lava surface height: slightly recessed but clearly visible obliquely
+  RV_BANK = 9; // levee crest height above the surrounding ground
+export const PEAK_H = 64, // mountain ranges rise up to ~this above the flatland
+  PIT_D = 56; // pits / caverns drop up to ~this below
+export const WATER_LVL = -6, // sea level (z): terrain below this is underwater
+  DRAFT = 3.4, // z units the rover sits below the surface when afloat
+  WATER_FLOOR = WATER_LVL - DRAFT, // resting z of a floating rover (proto WATER_FLOOR)
+  WATER_DRAG = 2.2, // horizontal drag while afloat (felt slowdown; proto 1042)
+  BOB_AMP = 0.7, // gentle idle bob of a floating rover (z; proto 1040)
+  BOB_SPD = 0.0022, // bob speed (proto 1041)
+  T_PEAK = 80, // mountain-range height
+  T_BASIN = 34; // hilly-basin depression depth
+export const RVF_T = 0.0013, // temperate river frequency (sparse meanders)
+  RV_W = 15, // river channel half-width
+  RV_BANKW = 20, // bank ramp width
+  RV_DEPTH = 17; // channel cut depth (deep enough that lowland reaches dip below sea level)
