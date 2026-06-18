@@ -120,10 +120,10 @@ branch — **everything below comes free** (the bounce-and-fade dynamic Mac
 called out lives here, so future roster work builds on it, not beside it):
 
 - **Fields:** `x y z · vx vy vz · heading walkPh · hp hitT · dead deadT
-  fadeT · kind · launched hitCd` (+ per-kind: `hop hopCd · teleT teleX teleY
-  lungeT`). `ENEMY_HP 60 · ENEMY_R 6`; spawn ring 0.45–0.85 × arena radius,
-  ~1 in 4 telegraph; every spawn fires a seal beacon (red = tele, amber =
-  hopper).
+  fadeT · kind · launched hitCd · hop hopCd` (+ MELEE: `slamT slamX slamY
+  slamRec`; + RANGED: `chargeT shotsLeft fireT muzzleT aimX aimY volleyCd
+  strafeSign`). `ENEMY_HP 60 · ENEMY_R 6`; spawn ring 0.45–0.85 × arena
+  radius, **~1 in 3 ranged**; every spawn fires a red seal beacon.
 - **Hit reaction:** a hit sets `hitT` (slug 0.14 / melee 0.18 / blast 0.22)
   → white flash + a recoil **flinch** pitch (−0.5 · hitT/0.18) in the body
   draw; knockback adds straight into `vx/vy`.
@@ -144,11 +144,60 @@ called out lives here, so future roster work builds on it, not beside it):
   wall bounces FIRST, then fades over **0.4s** (body + shadow alpha
   1 − fadeT/0.4). The wave clears only when every corpse has faded > 0.4 —
   the arena release never pops visible bodies.
-- **Kinds today:** `hop` (slime hopper — approach leaps from threat range
-  with an amber blip, settle hops when adjacent, contact bite) and `tele`
-  (telegraph attacker — commits a 0.65s ground-disc wind-up at the player's
-  CURRENT spot with a red beacon, lunges, 1.7s cooldown). The Smash/Grow
-  read: dash off the disc, punish the recovery.
+- **Kinds today:** `melee` (booster-slam morph) and `ranged` (Lancer) -- the
+  two combat morphs detailed in the next section. (They replaced the
+  prototype-era `hop` slime + `tele` lunger, 2026-06-18.)
+
+### The two combat morphs -- AS BUILT (2026-06-18)
+
+The wave is two enemy kinds, both **morphs that carry a weapon** (bench parity:
+the same articulated rig + greatsword / heavybolt as the player). Built + tuned
+in `surface-view.html`, then ported 1-to-1 into the runtime
+(`src/space/surfaceWorld.js`, `a462b99`). Roughly **1 in 3 is a Lancer**; the
+rest are melee slammers.
+
+**MELEE slammer** (the heavy-hit morph): booster-hops in from range (`vz 56`,
+the dramatic approach), closes the final gap on the ground, and at `d < 16`
+ROOTS to commit a **booster-slam** -- the greatsword's seq-2 finisher played at
+natural speed. A **growing red circle** (radius `SLAM_R 30`) telegraphs at your
+spot: a fixed full-radius boundary ring with a fill that grows to meet it over
+the wind-up (`SLAM_TOTAL` = a 0.7s lead + the rocket-up). Step off the circle
+before the fill lands. The crash (the seq-2 strike frame) hits for **18**
+in-radius, knocks you back (175 impulse), freezes (the slam's hitstop), and
+pulses the get-hit vignette; then a recovery tail (`SLAM_REC`) plays out, still
+rooted, before it acts again (1.7s cooldown). The Smash/Grow read: clear the
+circle, punish the rooted recovery.
+
+**RANGED Lancer** (the ranged-threat morph): carries the **heavy bolt**, faces
+you the whole time. It booster-hops to **hold a mid-range band** (`0.62R-0.95R`:
+retreat when crowded, close when too far, strafe across in-band), then ROOTS and
+**charges a 3-round volley**. The charge (0.7s) LOCKS the aim onto your spot at
+ignition and draws a **long aim-lane telegraph**: a fixed faint full beam from
+the bore down the locked firing line to the arena wall, plus a bright charge fill
+that races along it to the wall as the wind-up completes. It fires the instant
+the fill lands. The volley is **3 rounds, 0.16s apart, straight down the locked
+lane** (no per-shot re-tracking, no lead), so the lane is honest: clear it during
+the charge to dodge, exactly like stepping out of the slam circle. Each round is
+a real projectile (`dmg 9`, knock 70; the player's bolt via `spawnBolt` /
+`updateBolts`); then it reloads (`volleyCd 1.7-2.3s`) and kites again. The rooted
+charge is the punish window.
+
+**Why the locked lane (not a lead).** The Lancer used to re-track + lead each
+shot; the lane telegraph is the analog of the slam circle done as a LINE -- a
+fixed boundary that a growing fill races to meet. Firing down the locked aim
+makes the telegraph truthful: where the beam shows is where the rounds go, so the
+dodge is "clear the lane during the charge," not "juke at fire time vs a tracking
+lead." (Locked + approved 2026-06-18.)
+
+**FX (both carry the player's combat-FX vocabulary, recolored hostile).**
+Per-enemy booster plumes (orange stacked-flame columns under feet + fists, riding
+the live joints, firing on hops + the slam's boost channel); the slam circle +
+the aim-lane telegraphs; the Lancer's swelling bore **charge orb** + a hard
+**muzzle flash** per round; **red bolts** in flight (the player's slug draw in
+hostile red). Enemy rounds run the same `updateBolts` law against a
+**player-shaped target adapter** (HP is a scalar in combat), so a hit deals
+damage + knock + the sharp red **get-hit edge-vignette**; rounds that leave the
+ring are dropped. Weapon split: Lancer = `heavybolt`, slammer = `greatsword`.
 
 ### Encounters (`src/space/encounterZones.js`)
 
@@ -243,6 +292,11 @@ enemy. The facing gate (turn-to-face before firing) still applies.
 ---
 
 ## Enemy types (LOCKED 2026-06-02)
+
+> **As-built (2026-06-18):** the live wave is the two combat morphs (melee
+> slammer + ranged Lancer) documented under SURFACE COMBAT v2 above. The
+> Fodder / Boss framing below is the original design intent -- the slammer is
+> the close threat, the Lancer the telegraphed ranged threat.
 
 Two forms:
 
