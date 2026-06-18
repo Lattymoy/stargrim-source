@@ -2849,6 +2849,8 @@
                 shotsLeft: 0, // ranged: rounds left in the current volley
                 fireT: 0, // ranged: gap between rounds
                 muzzleT: 0, // ranged: muzzle-flash hang
+                aimX: 0, // ranged: locked lane direction (set at charge start)
+                aimY: 0,
                 volleyCd: ranged ? 0.8 + Math.random() * 0.8 : 0, // ranged: reload before charging
                 strafeSign: Math.random() < 0.5 ? -1 : 1, // ranged: strafe direction
               });
@@ -3087,17 +3089,12 @@
                   e.fireT = 0;
                 }
               } else if (e.shotsLeft > 0) {
-                e.fireT -= dt; // FIRING: rooted, one round per gap
+                e.fireT -= dt; // FIRING: rooted, one round per gap, straight down the locked lane
                 if (e.fireT <= 0) {
-                  const dd2 = Math.hypot(dx, dy) || 1;
-                  const ox = e.x + (dx / dd2) * 8, // leave the bore, not the chest
-                    oy = e.y + (dy / dd2) * 8,
+                  const ox = e.x + e.aimX * 8, // leave the bore along the telegraphed lane
+                    oy = e.y + e.aimY * 8,
                     oz = 9;
-                  const tof = dd2 / BOLT_SPEED;
-                  const ax = buggy.x + buggy.vx * tof * 0.6 - ox, // a partial lead
-                    ay = buggy.y + buggy.vy * tof * 0.6 - oy;
-                  const al = Math.hypot(ax, ay) || 1;
-                  enemyBolts.push({ ...spawnBolt(ox, oy, ax / al, ay / al, LANCER_BOLT), z: oz });
+                  enemyBolts.push({ ...spawnBolt(ox, oy, e.aimX, e.aimY, LANCER_BOLT), z: oz });
                   e.muzzleT = 0.09; // muzzle flash hang
                   e.shotsLeft -= 1;
                   e.fireT = 0.16; // gap between rounds
@@ -3136,9 +3133,12 @@
                   e.hopCd = 0.55 + Math.random() * 0.4;
                 }
               } else {
-                // reloaded + grounded: plant and charge the next volley
+                // reloaded + grounded: LOCK the aim lane onto your spot, then charge the volley
+                const ld = Math.hypot(dx, dy) || 1;
+                e.aimX = dx / ld;
+                e.aimY = dy / ld;
                 e.chargeT = 0.7;
-                spawnEventMarker(e.x, e.y, '255,150,60', 0.7, 14); // CHARGING tell at the bore
+                spawnEventMarker(e.x, e.y, '255,150,60', 0.6, 12); // charge ignition at the bore
               }
             }
             // separation so a grounded pack fans instead of stacking
@@ -4497,6 +4497,31 @@
               gctx.globalCompositeOperation = 'lighter';
               if (e.chargeT > 0) {
                 const ck = Math.max(0, Math.min(1, 1 - e.chargeT / 0.7));
+                // LONG AIM-LANE telegraph: a red beam from the bore straight down the LOCKED
+                // firing line to the arena wall, brightening + thickening as the charge fills.
+                // The ranged analog of the slam circle -- clear the lane before it fires.
+                const rmx = e.x + e.aimX * 8 - arena.x, // ray from the bore along the locked aim
+                  rmy = e.y + e.aimY * 8 - arena.y;
+                const rb = rmx * e.aimX + rmy * e.aimY;
+                const rc = rmx * rmx + rmy * rmy - arena.radius * arena.radius;
+                const rt = -rb + Math.sqrt(Math.max(0, rb * rb - rc)); // forward wall hit
+                const [lsx, lsy] = w2sG(e.x + e.aimX * 8, e.y + e.aimY * 8); // start at the bore
+                const [lex, ley] = w2sG(e.x + e.aimX * (8 + rt), e.y + e.aimY * (8 + rt)); // wall
+                const boreZ = 9 * T_HS * ZV;
+                gctx.lineCap = 'round';
+                gctx.strokeStyle = 'rgba(255,70,55,' + (0.09 + 0.34 * ck).toFixed(3) + ')';
+                gctx.lineWidth = (6 + 9 * ck) * (ZV / 2.2);
+                gctx.beginPath();
+                gctx.moveTo(lsx, lsy - boreZ);
+                gctx.lineTo(lex, ley - boreZ);
+                gctx.stroke();
+                gctx.strokeStyle = 'rgba(255,205,185,' + (0.12 + 0.55 * ck).toFixed(3) + ')';
+                gctx.lineWidth = (1 + 1.8 * ck) * (ZV / 2.2);
+                gctx.beginPath();
+                gctx.moveTo(lsx, lsy - boreZ);
+                gctx.lineTo(lex, ley - boreZ);
+                gctx.stroke();
+                // the swelling charge orb at the bore
                 const rad = (3 + 8 * ck) * (ZV / 2.2);
                 eGlow(mx, my, rad, '255,110,70', 0.3 + 0.5 * ck); // swelling red charge
                 eGlow(mx, my, rad * 0.45, '255,230,200', 0.45 + 0.5 * ck); // hot core
