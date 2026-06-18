@@ -140,6 +140,21 @@ function fbm(x, y, s) {
     vnoise(x * 4.3, y * 4.3, s + 17) * 0.1
   );
 }
+// extra-octave fbm for the arrival cloud billow (terrain fbm stays 3-octave)
+function fbmC(x, y, s, oct) {
+  let v = 0,
+    amp = 0.55,
+    f = 1,
+    norm = 0;
+  for (let i = 0; i < oct; i++) {
+    v += vnoise(x * f, y * f, s + i * 7) * amp;
+    norm += amp;
+    amp *= 0.5;
+    f *= 2.07;
+  }
+  return v / norm;
+}
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // ridged noise: peaks (=1) along the v=0.5 contours -> connected ridgelines, valleys between
 function ridged(x, y, s) {
   return 1 - Math.abs(vnoise(x, y, s) - 0.5) * 2;
@@ -568,6 +583,39 @@ let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (
 let arrivalAtmo = true; // false on airless bodies (moons): no cloud/haze deck during the descent
 const ARRIVAL_DUR = 5.2; // seconds for the descent from drop altitude down to the normal hover
 const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop-in)
+// ── arrival atmosphere: layered noise-cloud planes (tuned in prototypes/cloud-lab) ──
+// One shape recipe for every world; only the palette changes per biome, and the planet
+// seed varies the actual field. Each plane is a horizontal noise-cloud sheet warped
+// through the affine projection, so descending slides it past eye level: lit tops above,
+// whiteout passing through, shaded undersides below.
+const CLOUD = {
+  layers: 4,
+  topAlt: 560,
+  botAlt: 70,
+  span: 1600,
+  noiseScale: 120,
+  coverage: 0.5,
+  softness: 0.04,
+  posterize: 5,
+  octaves: 6,
+  windX: 7,
+  windY: 2,
+  parallax: 0.45,
+  band: 64,
+  fade: 600,
+  light: 0.55,
+  underShade: 0,
+  haze: 0.8,
+  res: 220,
+};
+const CLOUD_PAL = {
+  temperate: { skyTop: [10, 14, 28], skyBot: [150, 174, 208], cloud: [240, 246, 252] },
+  ice: { skyTop: [14, 22, 36], skyBot: [184, 204, 224], cloud: [234, 242, 250] },
+  lava: { skyTop: [22, 10, 8], skyBot: [128, 60, 38], cloud: [214, 150, 120] },
+  barren: { skyTop: [16, 14, 16], skyBot: [120, 104, 96], cloud: [214, 200, 188] },
+};
+let cloudLayers = null; // built lazily on the first arrival frame (needs a fresh SUN)
+let cloudSeed = 1;
 let camBob = 0, // landing-bob spring (kicked by touchdown impact in updateMorph)
   camBobV = 0;
 let camShX = 0; // horizontal shake: 0 in traversal; combat footstep/strike shake + kick drive it
@@ -1188,35 +1236,162 @@ function renderTerrain() {
 // ── arrival atmosphere: a biome-tinted cloud + haze layer over the scene, keyed to how high the
 //    camera is above the ground. Socked-in at drop altitude, parts as the ship descends to land.
 //    (The terrain itself has no sky/horizon; this is a screen-space deck on top of it.) ──
-function renderArrivalAtmo(ctx, w, h) {
-  if (!arrivalAtmo || arrivalT == null) return; // airless body, or not in the arrival descent
-  const camAlt = camZ - elevAt(cam.x, cam.y);
-  if (camAlt < 16) return;
-  const k = Math.min(1, (camAlt - 16) / 300); // 0 clear .. 1 socked in
-  const sky = SUN.skyCol;
-  const cloud = mixc(sky, [255, 255, 255], lavaAmt > 0 ? 0.12 : craterAmt > 0 ? 0.05 : 0.6);
-  ctx.save();
-  ctx.imageSmoothingEnabled = true;
-  const scroll = nowT * 0.018;
-  for (let i = 0; i < 16; i++) {
-    let fx = (hash(i, 3, 1) * 1.5 - scroll * (0.4 + hash(i, 7, 1))) % 1.5;
-    fx = ((fx % 1.5) + 1.5) % 1.5;
-    const x = fx * (w * 1.4) - w * 0.2;
-    let fy = (hash(i, 11, 1) + nowT * 0.00003 * (1 + (i % 3))) % 1;
-    fy = ((fy % 1) + 1) % 1;
-    const y = fy * h;
-    const r = 44 + hash(i, 5, 1) * 96;
-    const a = k * (0.22 + 0.4 * hash(i, 9, 1));
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(${cloud[0]},${cloud[1]},${cloud[2]},${a.toFixed(3)})`);
-    g.addColorStop(1, `rgba(${cloud[0]},${cloud[1]},${cloud[2]},0)`);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+// ── arrival cloud textures: cel-shaded noise mass, sun-lit from the noise gradient ──
+function buildCloudTex(seed) {
+  const res = CLOUD.res;
+  const buf = document.createElement('canvas');
+  buf.width = res;
+  buf.height = res;
+  const bx = buf.getContext('2d');
+  const img = bx.createImageData(res, res);
+  const dat = img.data;
+  const cell = res / (CLOUD.span / CLOUD.noiseScale);
+  const cov = CLOUD.coverage,
+    soft = CLOUD.softness;
+  const steps = Math.max(2, CLOUD.posterize || 4);
+  const dn = new Float32Array(res * res);
+  for (let py = 0; py < res; py++)
+    for (let px = 0; px < res; px++) {
+      const nx = px / cell,
+        ny = py / cell;
+      const d = fbmC(nx, ny, seed, CLOUD.octaves);
+      const macro = fbmC(nx * 0.45, ny * 0.45, seed + 51, 3);
+      dn[py * res + px] = d * 0.7 + macro * 0.55 - 0.12;
+    }
+  // light direction from the star's real azimuth, biased to come from above
+  let lx = Math.cos(SUN.az),
+    ly = -Math.abs(Math.sin(SUN.az)) - 0.35;
+  const ll = Math.hypot(lx, ly) || 1;
+  lx /= ll;
+  ly /= ll;
+  for (let py = 0; py < res; py++)
+    for (let px = 0; px < res; px++) {
+      const i = py * res + px;
+      const d = dn[i];
+      let mass = ss(cov - soft, cov + soft, d);
+      const ex = Math.min(px, res - px) / (res * 0.14);
+      const ey = Math.min(py, res - py) / (res * 0.14);
+      mass *= clamp01(ex) * clamp01(ey);
+      const xm = dn[py * res + Math.max(0, px - 1)],
+        xp = dn[py * res + Math.min(res - 1, px + 1)];
+      const ym = dn[Math.max(0, py - 1) * res + px],
+        yp = dn[Math.min(res - 1, py + 1) * res + px];
+      let shade = 0.6 - ((xp - xm) * lx + (yp - ym) * ly) * 5.5 + (d - cov) * 0.5;
+      shade = clamp01(shade);
+      shade = Math.round(shade * steps) / steps;
+      const o = i * 4;
+      dat[o] = (150 + 105 * shade) | 0;
+      dat[o + 1] = (158 + 97 * shade) | 0;
+      dat[o + 2] = (172 + 83 * shade) | 0;
+      dat[o + 3] = (clamp01(mass) * 255) | 0;
+    }
+  bx.putImageData(img, 0, 0);
+  return buf;
+}
+// pre-bake the atmospheric + top/underside tint into the texture (keeps per-frame cheap)
+function tintCloudTex(base, alt, pal, above) {
+  const res = base.width;
+  const c = document.createElement('canvas');
+  c.width = res;
+  c.height = res;
+  const x = c.getContext('2d');
+  x.drawImage(base, 0, 0);
+  const hi = ss(40, 540, alt);
+  const sky = mixc(pal.skyBot, pal.skyTop, hi * 0.55);
+  const atmo = clamp01(0.1 + hi * 0.38 + CLOUD.haze * 0.25);
+  x.globalCompositeOperation = 'source-atop';
+  x.fillStyle = `rgba(${sky[0]},${sky[1]},${sky[2]},${atmo.toFixed(3)})`;
+  x.fillRect(0, 0, res, res);
+  if (above) {
+    x.fillStyle = `rgba(255,238,210,${(CLOUD.light * 0.28).toFixed(3)})`;
+  } else {
+    const us = mixc(pal.skyTop, [22, 28, 46], 0.4);
+    x.fillStyle = `rgba(${us[0]},${us[1]},${us[2]},${(CLOUD.underShade * 0.72).toFixed(3)})`;
   }
-  ctx.fillStyle = `rgba(${cloud[0]},${cloud[1]},${cloud[2]},${(0.46 * k * k).toFixed(3)})`;
-  ctx.fillRect(0, 0, w, h);
+  x.fillRect(0, 0, res, res);
+  x.globalCompositeOperation = 'source-over';
+  return c;
+}
+function cloudPalette() {
+  return lavaAmt > 0
+    ? CLOUD_PAL.lava
+    : iceAmt > 0
+      ? CLOUD_PAL.ice
+      : barrenAmt > 0 || craterAmt > 0
+        ? CLOUD_PAL.barren
+        : CLOUD_PAL.temperate;
+}
+function buildArrivalClouds() {
+  const pal = cloudPalette();
+  const n = CLOUD.layers;
+  cloudLayers = [];
+  for (let i = 0; i < n; i++) {
+    const k = n === 1 ? 0.5 : i / (n - 1);
+    const alt = CLOUD.botAlt + (CLOUD.topAlt - CLOUD.botAlt) * k;
+    const base = buildCloudTex(cloudSeed + i * 13);
+    cloudLayers.push({
+      alt,
+      par: 1.3 + (0.55 - 1.3) * k, // lower planes scroll a touch faster (parallax)
+      texTop: tintCloudTex(base, alt, pal, true),
+      texUnder: tintCloudTex(base, alt, pal, false),
+    });
+  }
+}
+// the arrival atmosphere: cloud planes warped through the projection + altitude haze
+function renderArrivalAtmo(ctx, w, h) {
+  if (!arrivalAtmo || arrivalT == null) return; // airless body, or not in the descent
+  if (!cloudLayers) buildArrivalClouds();
+  const pal = cloudPalette();
+  const camAlt = camZ - elevAt(cam.x, cam.y);
+  const t = nowT / 1000;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalAlpha = 1;
+  // planes far -> near so nearer decks read on top
+  const order = cloudLayers
+    .map((L) => ({ L, d: Math.abs(L.alt - camAlt) }))
+    .sort((a, b) => b.d - a.d);
+  for (let oi = 0; oi < order.length; oi++) {
+    const L = order[oi].L;
+    const dZ = L.alt - camAlt; // + = plane above the camera
+    const above = camAlt > L.alt;
+    const dist = Math.abs(dZ);
+    let op = 1;
+    if (!above) op *= clamp01(1 - (dist - CLOUD.band) / CLOUD.fade);
+    op *= clamp01(1.18 - dist / (CLOUD.fade * 1.7));
+    const inside = clamp01(1 - dist / CLOUD.band);
+    if (op <= 0.004 && inside <= 0.004) continue;
+    const tex = above ? L.texTop : L.texUnder;
+    const span = CLOUD.span;
+    const texelW = span / tex.width;
+    const sa = ZV * texelW;
+    const sd = T_CT * ZV * texelW;
+    const sx = CLOUD.windX * t * L.par;
+    const sy = CLOUD.windY * t * L.par;
+    const e = BW / 2 + ZV * (sx - span / 2 - camShX);
+    const f = HORIZON - (dZ - camVert) * T_HS * ZV + T_CT * ZV * (sy - span / 2);
+    if (op > 0.004 && f + sd * tex.height > -30 && f < h + 30) {
+      ctx.save();
+      ctx.globalAlpha = clamp01(op);
+      ctx.transform(sa, 0, 0, sd, e, f); // compose the affine onto the scene transform
+      ctx.drawImage(tex, 0, 0);
+      ctx.restore();
+    }
+    if (inside > 0.01) {
+      const wc = mixc([246, 249, 252], pal.cloud, 0.18);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = `rgba(${wc[0]},${wc[1]},${wc[2]},${(inside * 0.92).toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+  // atmospheric haze, densest high (sits over the planes, clears as you drop)
+  const hk = ss(30, 560, camAlt);
+  if (hk > 0.01) {
+    const hz = mixc(pal.skyBot, pal.cloud, 0.4);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgba(${hz[0]},${hz[1]},${hz[2]},${(CLOUD.haze * hk).toFixed(3)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
   ctx.restore();
 }
 function renderSurface(ctx, w, h, opts) {
@@ -4849,6 +5024,13 @@ export function createSurface(biome, variant, arrival = true) {
   lavaAmt = feature === 'lava' ? 1 : 0;
   tempAmt = feature === 'temperate' ? 1 : 0;
   arrivalAtmo = biome !== 'LUNAR'; // moons (LUNAR) are airless: no arrival atmosphere
+  cloudLayers = null; // rebuilt on the first arrival frame, seeded per world below
+  {
+    const s = String(biome) + ':' + String(variant);
+    let hh = 2166136261;
+    for (let i = 0; i < s.length; i++) hh = Math.imul(hh ^ s.charCodeAt(i), 16777619);
+    cloudSeed = (hh >>> 0) % 100000 || 1;
+  }
   if (variant) {
     applyVariant(variant);
     surf = surfaceProfile(feature, variant);
