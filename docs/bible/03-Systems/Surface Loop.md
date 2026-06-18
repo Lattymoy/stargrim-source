@@ -49,12 +49,13 @@ projection already flies the morpher in ship form at altitude with the camera
 following it (the `flightFloor`/`hoverZ`/`shipLock` flight, landing-assist, retro).
 The arrival is that system started from a high drop. `createSurface(biome, variant,
 arrival=true)` (the default now, so every landing spawns via the ship) seeds ship
-form at `ARRIVAL_ALT` (620) above the floor. The arrival runs in two phases: a **fly-in**
-over `ARRIVAL_ENTRY` (1.15s) where the ship streaks in from offscreen and banks onto the
-landing column, then a scripted smootherstep **descent** over `ARRIVAL_DUR` (5.2s) that
-eases the hover down to the normal altitude and hands back to live flight, ending in ship
-form under player control. The camera follows the descent down, so the ground rises into
-frame: the atmosphere is the surface seen from ship height, not a separate render.
+form at `ARRIVAL_ALT` (620) above the floor. It is **one continuous descending glide** over
+`ARRIVAL_GLIDE` (5.5s): the ship enters from offscreen, the camera picks it up as it reaches
+frame centre, and it KEEPS FLYING FORWARD while it descends, the forward speed decaying to
+zero by touchdown so it hands to live flight without a stop, ending in ship form under player
+control. There is no pause at a column and no vertical drop. The camera follows the glide
+down, so the ground rises into frame: the atmosphere is the surface seen from ship height,
+not a separate render.
 
 **Atmosphere (clouds):** a layered, biome-tinted, cel-shaded cloud system (`const CLOUD`
 tuning, two layers). Textures are pre-baked per-world (`buildCloudTex` shades value-noise
@@ -84,20 +85,20 @@ The two decks behave differently:
   which lurched the deck (the terrain render uses smooth `camZ`, so only the clouds jumped),
   whereas the flight floor glides, so the deck keeps a steady altitude over varied relief.
 
-**The fly-in:** the arrival opens with the ship offscreen. `startArrival` captures the
-landing column, anchors the camera on it, and places the ship about 1.1 view-widths to the
-side already banked (`ARRIVAL_ENTRY_BANK` -0.72). Over `ARRIVAL_ENTRY` the ship eases onto
-the column (smoothstep) while the camera holds (its follow is gated during the fly-in), so
-it streaks in from the edge and rolls level as it settles, then the descent takes over. The
-offscreen distance scales with the view width (so it clears any screen size); the entry bank
-shares the descent weave's sign convention (lateral motion into the roll), so flipping one
-flips both. It comes from the left by default.
-
-**The descent flies, it does not drop:** through the arrival the ship banks and weaves (a
-scripted sinusoidal lateral weave plus a matching bank, settling level for touchdown) so it
-reads as actively flying it down, and the clouds parallax with the weave. (The steering
-otherwise eases `bankS` to zero while input is locked, which is why the arrival sets the
-bank target itself.)
+**The glide:** `startArrival` captures the spawn, anchors the camera on it, and places the
+ship about 1.1 view-widths offscreen-left at `ARRIVAL_ALT`, already banked
+(`ARRIVAL_ENTRY_BANK` 0.72) and already moving (`buggy.vx = ARRIVAL_SPEED`, 240 u/s). Each
+frame the arrival flies it forward (`buggy.x += spd*dt`) with `spd` decaying via smootherstep
+(`ARRIVAL_SPEED * (1 - smootherstep(g))`, full on the run-in, 0 by touchdown) while the hover
+altitude eases down the same curve, so the ship glides a continuous diagonal into the world.
+The camera holds on the spawn until the ship reaches frame centre (`buggy.x >= arrivalColX`),
+then follows it through the rest of the descent, so it enters from the edge and is tracked as
+it flies forward and down. The bank levels off into the straight glide over the first 40% of
+the arrival. The two knobs are `ARRIVAL_SPEED` (forward speed, hence how far it travels) and
+`ARRIVAL_GLIDE` (total duration). The offscreen distance scales with the view width (so it
+clears any screen size); the entry bank shares the steering weave's sign convention (lateral
+motion into the roll). It comes from the left and flies right by default; negate the
+offscreen-offset sign and the bank sign to mirror it.
 
 **Morph-aware fade:** the deck fades with the morph transition (`morphS`) so switching
 between the ship and a ground form eases the clouds out and in instead of snapping at the
@@ -109,9 +110,9 @@ flick on `isArriving()` (exported from `surfaceWorld`) so a stray flick cannot m
 the ship out of ship form mid-drop. The amber surface HUD is held back through the
 descent and fades in once down.
 
-Code: `src/space/surfaceWorld.js` (`startArrival`, the arrival branch in `updateMorph`
-(fly-in + descent), the bank target in the steering block, the camera-follow gate during
-the fly-in, `buildCloudTex`, `buildArrivalClouds`, `renderArrivalAtmo`, the tileable noise
+Code: `src/space/surfaceWorld.js` (`startArrival`, the continuous-glide arrival branch in
+`updateMorph`, the bank target in the steering block, the position-based camera-follow gate,
+`buildCloudTex`, `buildArrivalClouds`, `renderArrivalAtmo`, the tileable noise
 `vnoiseT`/`fbmT`, `isArriving`) and
 `src/space/surfaceScene.js` (the HUD fade and input gate). Distinct from the **New-game
 start** below (waking sheltered in a moon interior), which is a separate onboarding spawn.
