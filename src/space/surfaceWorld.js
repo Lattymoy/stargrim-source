@@ -1430,7 +1430,11 @@ function renderArrivalAtmo(ctx, w, h) {
   if (!arrivalAtmo || onFoot || buggy.morphS <= 0.5) return;
   if (!cloudLayers) buildArrivalClouds();
   const pal = cloudPalette();
-  const camAlt = camZ - elevAt(cam.x, cam.y);
+  // anchor the deck to the EASED flight floor, not the raw terrain under the camera: elevAt jumps
+  // as you fly over ridges/cliffs, which lurched the deck (the terrain render uses smooth camZ, so
+  // only the clouds jumped). flightFloor glides, so the deck holds a steady altitude. During the
+  // arrival flightFloor == the landing-column floor, so the descent is unchanged.
+  const camAlt = camZ - buggy.flightFloor;
   // fade the deck to clear by idle/hover altitude so settling drops below it onto the surface
   // and rising lifts back into it. During the arrival, camZ eases down behind the descent timer
   // and can lag, so the progress term also forces the deck to 0 exactly when arrivalT nulls.
@@ -5381,6 +5385,27 @@ function startArrival() {
 function isArriving() {
   return arrivalT != null;
 }
+// read-only flight diagnostics for the surface-flight test harness (prototypes/surface-flight).
+// no behaviour change; just surfaces the state that drives the cloud deck so the harness can
+// trace sporadic motion frame-by-frame.
+function flightDebug() {
+  return {
+    x: buggy.x,
+    y: buggy.y,
+    z: buggy.z,
+    vx: buggy.vx,
+    vy: buggy.vy,
+    vz: buggy.vz,
+    cx: cam.x,
+    cy: cam.y,
+    cz: camZ,
+    cvert: camVert,
+    alt: camZ - elevAt(cam.x, cam.y),
+    floor: buggy.flightFloor,
+    morphS: buggy.morphS,
+    arriving: arrivalT != null,
+  };
+}
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
 // The bot<->ship routing + swipe-up (the ship) land with slice 2. The easing + crossover burst
 // live in updateMorph; here we only set the target form + the kinetic-morph leap. (proto 5287-5294)
@@ -5570,6 +5595,7 @@ export {
   getCombatHud,
   isOnFoot,
   isArriving,
+  flightDebug,
   exitMorph,
   enterMorph,
 };

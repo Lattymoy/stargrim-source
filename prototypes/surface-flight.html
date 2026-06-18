@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Surface Flight Harness</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0a0e16;
+        color: #cfe;
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        overflow: hidden;
+      }
+      #wrap {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      #stage {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      #cv {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        image-rendering: pixelated;
+        touch-action: none;
+        background: #000;
+        display: block;
+      }
+      #hint {
+        position: absolute;
+        left: 10px;
+        bottom: 10px;
+        font-size: 11px;
+        color: #9bf;
+        pointer-events: none;
+        text-shadow: 0 1px 2px #000;
+      }
+      #joy {
+        position: absolute;
+        right: 18px;
+        bottom: 18px;
+        width: 124px;
+        height: 124px;
+        border-radius: 50%;
+        background: rgba(40, 60, 90, 0.35);
+        border: 1px solid #2c4368;
+        touch-action: none;
+      }
+      #nub {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 50px;
+        height: 50px;
+        margin: -25px;
+        border-radius: 50%;
+        background: rgba(120, 180, 255, 0.7);
+      }
+      #ctrls {
+        flex: 0 0 auto;
+        padding: 8px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        align-items: center;
+        background: #0d1320;
+      }
+      button {
+        flex: 0 0 auto;
+        background: #1a2740;
+        color: #cfe;
+        border: 1px solid #2c4368;
+        border-radius: 8px;
+        padding: 10px 12px;
+        min-height: 44px;
+        font: inherit;
+      }
+      button.on {
+        background: #2ad07a;
+        color: #022;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div id="stage">
+        <canvas id="cv"></canvas>
+        <div id="hint">drag the pad to fly &middot; fly fast to climb into the deck</div>
+        <div id="joy"><div id="nub"></div></div>
+      </div>
+      <div id="ctrls">
+        <button id="b_VERDANT" class="biome on">Temperate</button>
+        <button id="b_ICE" class="biome">Ice</button>
+        <button id="b_SCORCHED" class="biome">Lava</button>
+        <button id="b_BARREN" class="biome">Barren</button>
+        <button id="respawn">Respawn</button>
+      </div>
+    </div>
+    <script type="module" src="./surface-flight.js"></script>
+  </body>
+</html>
