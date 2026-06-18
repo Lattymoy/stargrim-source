@@ -133,6 +133,16 @@ terrain), deck-bob, and burn-ribbon-at-speed fixes were each verified frame-by-f
 
 ---
 
+## Exit: TAKE OFF back to orbit (NOT BUILT -- next)
+
+There is currently **no surface -> orbit transition**. The old blue takeoff DOM control was
+removed in the amber-HUD port (`1257a79`) and never re-added to the new settings menu, which
+holds INVENTORY / SETTINGS / EXIT GAME stubs over a no-op `_onMenuItem`. The runtime ships a
+`'descent'` effect (orbit -> surface, needs `prev.landContext`) but no ascent, and no scene
+requests an exit, so once you land you cannot leave. Re-implementing the TAKE OFF (a surface ->
+orbit transition: the inverse of the descent -- a launch/ascent that hands back to the vessel /
+orbit scene at the body you landed on, carrying the same `location`) is the next surface slice.
+
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
 > **SUPERSEDED (2026-06-17) by [[Interior Scenes Arc]].** Interiors are now
