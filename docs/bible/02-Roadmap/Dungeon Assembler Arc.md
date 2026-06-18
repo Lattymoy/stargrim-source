@@ -274,6 +274,20 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   reaches all rooms through the generated connectors (6145-cell region). This is the
   interactive sibling of phase 4's recipe-driven auto-generation: hand-built layouts now,
   recipes later. Awaiting Mac building a layout.
+
+  **Phase 4 GEN LAYOUT shipped (2026-06-18):** the recipe-driven auto-generator, added to
+  the layout builder. A rooms slider (3 to 10) + GEN LAYOUT button: clears the canvas, picks
+  rooms from the library (random middles, the largest-area room reserved for the boss slot),
+  places them in a jinking vertical chain (JINK 160 alternating per the assembler's pattern,
+  GAP 100 between rooms) and auto-links each room's B port to the next room's T port, so a
+  full gauntlet drops in one tap, then BAKE / WALK as usual. Reuses the layout builder's
+  connector routing verbatim (the jink is exactly the offset-port case already verified).
+  **Headless-verified** (not intuition): 5 random 6-room gauntlets all bake fully connected
+  (every room reachable from the entrance via the generated connectors). This is the
+  interactive-or-automatic split closing: hand-place rooms, or press GEN LAYOUT. Next levers
+  if Mac wants them: branches off HUB L/R ports, loops, seeded reproducibility, recipe
+  constraints (room-type weighting, length curves). Awaiting Mac reacting to generated
+  gauntlets.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 

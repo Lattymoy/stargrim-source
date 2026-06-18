@@ -123,6 +123,13 @@
         <button id="toWalk">WALK</button>
       </div>
       <div class="grp" style="border-left: 1px solid #2c3340; padding-left: 8px">
+        <label>rooms</label><input id="genRooms" type="range" min="3" max="10" value="6" /><span
+          id="genRoomsV"
+          >6</span
+        >
+        <button id="genLayout">GEN LAYOUT</button>
+      </div>
+      <div class="grp" style="border-left: 1px solid #2c3340; padding-left: 8px">
         <button id="genSet">GEN SET</button>
         <button id="clearLayout">CLEAR</button>
         <button id="exportLayout">EXPORT</button>
@@ -828,6 +835,45 @@
         });
       }
 
+      // ---------------- recipe-driven auto-layout (phase 4) ----------------
+      const GAP = 100,
+        JINK = 160,
+        JINK_PATTERN = [0, 1, -0.85, 0.6, -0.4, 0.3, -0.55, 0.45];
+      let genRooms = 6;
+      function portIdx(block, edge) {
+        const k = block.ports.findIndex((p) => p.edge === edge);
+        return k >= 0 ? k : 0;
+      }
+      function generateLayout(count) {
+        let pool = Object.values(loadLib());
+        if (!pool.length) {
+          genSet();
+          pool = Object.values(loadLib());
+        }
+        instances.length = 0;
+        connectors.length = 0;
+        sel = null;
+        cascade = 0;
+        // boss = the largest-area room in the library, saved for the final slot
+        const boss = pool.reduce((a, b) => (b.gw * b.gh > a.gw * a.gh ? b : a), pool[0]);
+        let yc = 0;
+        for (let i = 0; i < count; i++) {
+          const b = i === count - 1 ? boss : pool[Math.floor(Math.random() * pool.length)];
+          const x = snap(JINK_PATTERN[i % JINK_PATTERN.length] * JINK),
+            y = snap(yc + (b.gh * CELL) / 2);
+          instances.push({ block: b, x, y, fp: makeFootprint(b) });
+          if (i > 0)
+            connectors.push({
+              ai: i - 1,
+              ap: portIdx(instances[i - 1].block, 'B'),
+              bi: i,
+              bp: portIdx(b, 'T'),
+            });
+          yc = y + (b.gh * CELL) / 2 + GAP;
+        }
+        drawLayout();
+      }
+
       // ---------------- bake (blit rooms + carve connectors + blur) ----------------
       function bake() {
         let minx = 1e9,
@@ -1020,6 +1066,14 @@
       // ---------------- boot ----------------
       // the genSet button id collides with the function name; rebind cleanly
       document.getElementById('genSet').onclick = genSet;
+      document.getElementById('genRooms').oninput = (e) => {
+        genRooms = +e.target.value;
+        document.getElementById('genRoomsV').textContent = e.target.value;
+      };
+      document.getElementById('genLayout').onclick = () => {
+        if (viewMode !== 'layout') showLayout();
+        generateLayout(genRooms);
+      };
       if (!Object.keys(loadLib()).length) genSet(); // seed a starter set so the palette is never empty
       renderPalette();
       showLayout();
