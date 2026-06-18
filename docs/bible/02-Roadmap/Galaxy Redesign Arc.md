@@ -42,12 +42,14 @@ Render-only. In `renderGalaxy` (visual brightness/colour), at the per-pixel core
   (coreRadius 0) still carve.
 
 Field integration, in `galaxyMap`'s core block: the old **dark clearing is removed** (the carve
-provides the dark centre, and the clearing would have hidden the carve's bright ring). The field's
-`voidR` is sized off the **same carve metric** --
-`voidR = coreRadius * VOID * viewScale() / 4.7` -- so the field's accretion disc (DISK_OUT = 4.7x)
-meets the bulge ring and the two read as one structure. Both the carve (rendered at `cam.zoom`) and
-the field (`voidR` via `viewScale = (H/2)*cam.zoom`) scale together, so the composition holds at any
-zoom.
+provides the dark centre, and the clearing would have hidden the carve's bright ring). The core
+renders **diskless** -- `renderBlackHoleField(ctx, bx, by, voidR, t, { diskless: true })` draws just
+the dark void (the shadow) + the photon ring, no accretion disc / hot-spot flares / heat-haze -- so
+it reads as a clean dark sphere ringed with light that blends into the galaxy rather than a gold disc
+competing with the bulge. `diskless` is an opt-in flag (default off), so the in-system core
+(`vesselScene`) keeps its full accretion disc, byte-identical. The void is sized
+`voidR = coreRadius * VOID * viewScale() * 0.4` so the void + photon ring sit inside the carved dark
+centre, well within the bulge ring, scaling with the carve at any zoom (`viewScale = (H/2)*cam.zoom`).
 
 Verified across spiral / barred / elliptical (`prototypes/galaxy-redesign.html`) and against the
 live `GalaxyMap` at the core (warp-planner at the default zoom). Build green.
@@ -55,7 +57,7 @@ live `GalaxyMap` at the core (warp-planner at the default zoom). Build green.
 **Solo-tune:** `prototypes/galaxy-redesign.html` (VOID / RIM / RIM_POS / RIM_W sliders, type
 buttons, COPY TUNING). Gallery: `public/visual-changes/galaxy-redesign/black-hole-core-carve/`.
 
-**Perf note:** the field's `voidR` now grows with the carve, so zooming deep into the core renders a
-large field (its lensing is a `getImageData`/`putImageData` over the disc). The common view
-(`cam.zoom` ~1) is small + cheap; the large case is the intentional zoom-into-the-core view. Cap if
-it bites.
+**Perf note:** the galaxy-map core renders diskless (void + photon ring only), so the heavy disc
+loop (NSAMP samples + per-sample lensing) is skipped -- it is far cheaper than the full in-system
+field. `voidR` still grows with the carve, so zooming deep into the core renders a large void + ring;
+the common view (`cam.zoom` ~1) is small. Cap if it ever bites.

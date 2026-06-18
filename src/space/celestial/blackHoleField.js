@@ -118,8 +118,12 @@ function ensureBufs(side) {
  * @param {number} voidR
  * @param {number} time
  */
-export function renderBlackHoleField(ctx, cx, cy, voidR, time) {
+export function renderBlackHoleField(ctx, cx, cy, voidR, time, opts) {
   if (!(voidR > 1) || typeof document === 'undefined') return;
+  // diskless: draw just the void + photon ring (no accretion disc / flares / heat-haze),
+  // so the galaxy-map core reads as a clean dark sphere + ring that blends into the
+  // galaxy. The in-system core (vesselScene) passes nothing here -> full field, unchanged.
+  const diskless = !!(opts && opts.diskless);
   const side = Math.max(64, Math.min(360, Math.round(2 * EXTENT * voidR)));
   ensureBufs(side);
   const acc = _acc;
@@ -164,7 +168,7 @@ export function renderBlackHoleField(ctx, cx, cy, voidR, time) {
 
   // ── gravitationally lensed accretion disk ──
   const S = SAMP_STRIDE;
-  for (let i = 0; i < NSAMP; i++) {
+  for (let i = 0; !diskless && i < NSAMP; i++) {
     const o = i * S;
     const rhoU = samp[o],
       phi0 = samp[o + 1],
@@ -202,7 +206,7 @@ export function renderBlackHoleField(ctx, cx, cy, voidR, time) {
   }
 
   // ── orbiting hot-spot flares (infalling matter) ──
-  for (let h = 0; h < 3; h++) {
+  for (let h = 0; !diskless && h < 3; h++) {
     const hrho = 1.55 + h * 0.85;
     const phi = h * 2.1 + time * SPIN * 1.7 * Math.pow(hrho, -1.5);
     const cs = Math.cos(phi),
@@ -284,14 +288,16 @@ export function renderBlackHoleField(ctx, cx, cy, voidR, time) {
     ctx.globalAlpha = 1;
   }
 
-  // warm heat-haze
-  const halo = ctx.createRadialGradient(cx, cy, voidR * 0.6, cx, cy, voidR * 7);
-  halo.addColorStop(0, 'rgba(255,170,100,0)');
-  halo.addColorStop(0.18, 'rgba(255,140,80,0.06)');
-  halo.addColorStop(0.5, 'rgba(180,90,160,0.03)');
-  halo.addColorStop(1, 'rgba(40,20,60,0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(ox, oy, screenSide, screenSide);
+  // warm heat-haze (disk's glow; skipped when diskless)
+  if (!diskless) {
+    const halo = ctx.createRadialGradient(cx, cy, voidR * 0.6, cx, cy, voidR * 7);
+    halo.addColorStop(0, 'rgba(255,170,100,0)');
+    halo.addColorStop(0.18, 'rgba(255,140,80,0.06)');
+    halo.addColorStop(0.5, 'rgba(180,90,160,0.03)');
+    halo.addColorStop(1, 'rgba(40,20,60,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(ox, oy, screenSide, screenSide);
+  }
 
   ctx.restore();
 }

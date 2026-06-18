@@ -544,21 +544,21 @@ export class GalaxyMap {
     // Its void occludes the bright bulge; the disk/ring/flares add light.
     if (coreNode) {
       const [bx, by] = this.project(coreNode.x, coreNode.y);
-      // The black-hole field fills the dark void carved into the galaxy texture at
-      // the centre. Size it off the SAME carve metric (coreRadius * VOID * viewScale)
-      // so the field's accretion disc meets the bulge ring carved around the void --
-      // they scale together at any zoom and read as one structure. No dark clearing
-      // is needed now (the carve provides the dark centre). galaxyDensity / node
-      // layout are untouched; this is render-only.
+      // The black-hole core renders DISKLESS in the galaxy map: just the dark void
+      // (the shadow) + the photon ring, so it reads as a clean dark sphere ringed with
+      // light that blends into the galaxy (no accretion disc competing with the bulge).
+      // Sized off the carve metric (coreRadius * VOID * viewScale) so the void + ring
+      // sit inside the carved dark centre, well within the bulge ring; scales with the
+      // carve at any zoom. galaxyDensity / node layout are untouched (render-only).
       const coreR = Math.max(0.05, this.galaxy.params.coreRadius || 0.12);
       const voidR = Math.max(
         4,
-        Math.round((coreR * GALAXY_RENDER_TUNING.VOID * this._viewScale()) / 4.7),
+        Math.round(coreR * GALAXY_RENDER_TUNING.VOID * this._viewScale() * 0.4),
       );
-      const reach = voidR * 7; // the field's halo reaches ~7x the void radius
+      const reach = voidR * 7;
       if (bx > -reach && bx < W + reach && by > -reach && by < H + reach) {
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
-        renderBlackHoleField(ctx, bx, by, voidR, t);
+        renderBlackHoleField(ctx, bx, by, voidR, t, { diskless: true });
       }
     }
 
