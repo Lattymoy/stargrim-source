@@ -34,6 +34,7 @@ import {
   requestSmash,
   getCombatHud,
   isOnFoot,
+  isArriving,
   exitMorph,
   enterMorph,
 } from './surfaceWorld.js';
@@ -111,6 +112,7 @@ export class SurfaceScene extends Scene {
     this._menuOpen = false;
     this._menuProg = 0;
     this._hudClaimed.clear();
+    this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);
     if (this._resolved.biome) createSurface(this._resolved.biome, this._resolved.variant);
     void ctx;
@@ -129,6 +131,8 @@ export class SurfaceScene extends Scene {
     const dts = (dt > 50 ? 50 : dt) / 1000;
     this._t += dts;
     if (this._resolved && this._resolved.biome) updateMorph(dts, this._joy);
+    // the surface HUD is held back through the arrival descent, then fades in
+    this._arrFade = isArriving() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
     const target = this._menuOpen ? 1 : 0;
     this._menuProg += (target - this._menuProg) * Math.min(1, dts * 12);
     if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
@@ -240,7 +244,13 @@ export class SurfaceScene extends Scene {
       // faithful voxel terrain (height + render layers in surfaceWorld). Camera is the
       // module's establishing default until the traversal slice adds drive controls.
       renderSurface(ctx, W, H, { time: this._t * 1000 });
-      this._renderHud(ctx, W, H, r);
+      const hf = this._arrFade == null ? 1 : this._arrFade; // hidden through arrival, fades in
+      if (hf > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = hf;
+        this._renderHud(ctx, W, H, r);
+        ctx.restore();
+      }
     } else {
       ctx.fillStyle = '#0a0a0e';
       ctx.fillRect(0, 0, W, H);

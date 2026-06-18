@@ -564,6 +564,44 @@ export class VesselScene extends Scene {
     return { backdrop: this._wcBuf, stars, bodies, shipStart };
   }
 
+  // Land context for the descent transition (vessel → surface): the parked vessel
+  // frame WITH the ship (the mothership stays; the morpher pod departs), the ship's
+  // screen pose (the pod's launch origin), and the orbited body's screen position
+  // (the pod's aim). Mirrors warpContext's save/render/project/restore shape.
+  landContext(W, H) {
+    if (!this._lcBuf || this._lcBuf.width !== W || this._lcBuf.height !== H) {
+      this._lcBuf = document.createElement('canvas');
+      this._lcBuf.width = W;
+      this._lcBuf.height = H;
+    }
+    const bctx = this._lcBuf.getContext('2d');
+    bctx.imageSmoothingEnabled = false;
+    const sw = this.W;
+    const sh = this.H;
+    this.render(bctx, W, H, this._game);
+    let shipStart = null;
+    if (this._pose) {
+      const [psx, psy] = this._project(this._pose.x, this._pose.y);
+      shipStart = {
+        x: psx,
+        y: psy,
+        heading: this._heading != null ? this._heading : this._pose.heading,
+      };
+    }
+    let target = null;
+    const tr = this._transit;
+    const bid = tr && tr.mode === 'orbit' ? tr.bodyId : null;
+    const o = bid != null ? (this._objs || []).find((b) => b.id === bid) : null;
+    if (o) {
+      const [bx, by] = this._project(o.worldX, o.worldY);
+      const r = Math.max(3, this._bodyWorldRadius(o) * this._cam.zoom * CAM.BODY_PX);
+      target = { x: bx, y: by, r };
+    }
+    this.W = sw;
+    this.H = sh;
+    return { backdrop: this._lcBuf, shipStart, target };
+  }
+
   // Two distinct elements while traveling (mode 'transit'), cleared on arrival:
   //   1) a SILHOUETTE-LOCKED targeting reticle that hugs the target's actual
   //      edge — arc brackets with gaps + a fine outline + cardinal ticks, slowly
@@ -949,7 +987,7 @@ export class VesselScene extends Scene {
       this.requestTransition({
         to: 'surface',
         location: { ...(this._location || {}), bodyId },
-        effect: 'fade',
+        effect: 'descent',
       });
     });
     wrap.appendChild(land);
@@ -1132,7 +1170,7 @@ export class VesselScene extends Scene {
           this.requestTransition({
             to: 'surface',
             location: { ...(this._location || {}), bodyId },
-            effect: 'fade',
+            effect: 'descent',
           });
         }
       }

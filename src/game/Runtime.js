@@ -34,6 +34,12 @@ import {
   WARP_REF_H,
   preloadWarpAudio,
 } from '../space/warp/warpTransition.js';
+import {
+  startDescent,
+  tickDescent,
+  renderDescent,
+  descentDone,
+} from '../space/descentTransition.js';
 
 export const RUNTIME_TUNING = {
   VIRTUAL_H: 568, // fixed virtual height (matches flight/combat); width tracks aspect
@@ -69,6 +75,7 @@ export class Runtime {
     this._fade = null; // { from: canvas, t, dur } during a fade
     this._warp = null; // { from: canvas, t, dur } during a stargate warp-in
     this._warpModule = false; // true while the cinematic warp module owns the frame
+    this._descentModule = false; // true while the descent launch module owns the frame
 
     // input: forward client coords + dpr to the active scene
     this._boundResize = () => this.resize();
@@ -106,14 +113,20 @@ export class Runtime {
     // effect setup BEFORE teardown
     this._fade = null;
     this._warp = null;
+    this._descentModule = false;
     let warpCtx = null;
     let warpFromHud = null;
+    let landCtx = null;
     if (opts.effect === 'fade' && prev) {
       const snap = document.createElement('canvas');
       snap.width = this.canvas.width;
       snap.height = this.canvas.height;
       snap.getContext('2d').drawImage(this.canvas, 0, 0);
       this._fade = { from: snap, t: 0, dur: RUNTIME_TUNING.FADE_MS };
+    } else if (opts.effect === 'descent' && prev && prev.landContext) {
+      // the launch: capture the parked vessel frame + the ship's screen pose + the
+      // orbited body's screen position, so the pod fires from where the ship is.
+      landCtx = prev.landContext(this.W, this.H);
     } else if (opts.effect === 'warp' && prev) {
       if (prev.warpContext) {
         // the cinematic warp: capture the origin (ship-less) + its star and body
@@ -170,6 +183,24 @@ export class Runtime {
       });
       this._warpModule = true;
     }
+
+    if (landCtx) {
+      // capture the surface scene's first (arrival) frame, then launch the descent;
+      // the flash masks this swap and the surface plays the descent once revealed.
+      if (!this._descentDest) this._descentDest = document.createElement('canvas');
+      this._descentDest.width = this.W;
+      this._descentDest.height = this.H;
+      next.render(this._descentDest.getContext('2d'), this.W, this.H, this.game);
+      startDescent({
+        backdrop: landCtx.backdrop,
+        shipStart: landCtx.shipStart,
+        target: landCtx.target,
+        toFrame: this._descentDest,
+        viewW: this.W,
+        viewH: this.H,
+      });
+      this._descentModule = true;
+    }
   }
 
   // ── display ──
@@ -222,7 +253,7 @@ export class Runtime {
     // update, no input-driven transition) until it completes. Without this the
     // destination scene stays live for the whole transition and a tap could fire
     // a transition mid-warp, or queue a stale one that lands the instant it ends.
-    if (!this._warpModule && !this._warp) {
+    if (!this._warpModule && !this._warp && !this._descentModule) {
       s.W = this.W;
       s.H = this.H;
       s.update(dt, this.game);
@@ -255,6 +286,15 @@ export class Runtime {
       tickWarp(dt);
       renderWarp(this.ctx, this.W, this.H);
       if (warpDone()) this._warpModule = false;
+      return;
+    }
+
+    // Descent launch (module-driven): owns the frame through the pod-fire + flash,
+    // then reveals the surface arrival frame; the surface plays on once released.
+    if (this._descentModule) {
+      tickDescent(dt);
+      renderDescent(this.ctx, this.W, this.H);
+      if (descentDone()) this._descentModule = false;
       return;
     }
 
@@ -327,7 +367,7 @@ export class Runtime {
     };
     c.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (this._warpModule || this._warp) return; // input frozen during a warp
+      if (this._warpModule || this._warp || this._descentModule) return; // input frozen during a warp
       try {
         c.setPointerCapture(e.pointerId);
       } catch (err) {
@@ -349,7 +389,7 @@ export class Runtime {
       }
     });
     c.addEventListener('pointermove', (e) => {
-      if (this._warpModule || this._warp) return;
+      if (this._warpModule || this._warp || this._descentModule) return;
       if (this._hudPointers.has(e.pointerId)) {
         this._hud.pointerMove(this.active, e.clientX * this._dpr(), e.clientY * this._dpr());
         return;
@@ -358,7 +398,7 @@ export class Runtime {
         this.active.pointerMove(e.pointerId, e.clientX, e.clientY);
     });
     const up = (e) => {
-      if (this._warpModule || this._warp) return;
+      if (this._warpModule || this._warp || this._descentModule) return;
       if (this._hudPointers.has(e.pointerId)) {
         this._hudPointers.delete(e.pointerId);
         this._hud.pointerUp(this.active);
@@ -372,7 +412,7 @@ export class Runtime {
       'wheel',
       (e) => {
         e.preventDefault();
-        if (this._warpModule || this._warp) return;
+        if (this._warpModule || this._warp || this._descentModule) return;
         if (this.active && this.active.wheel) {
           ensureDpr();
           this.active.wheel(e.deltaY, e.clientX, e.clientY);
@@ -381,11 +421,11 @@ export class Runtime {
       { passive: false },
     );
     window.addEventListener('keydown', (e) => {
-      if (this._warpModule || this._warp) return;
+      if (this._warpModule || this._warp || this._descentModule) return;
       if (this.active && this.active.keyInput) this.active.keyInput('down', e.code);
     });
     window.addEventListener('keyup', (e) => {
-      if (this._warpModule || this._warp) return;
+      if (this._warpModule || this._warp || this._descentModule) return;
       if (this.active && this.active.keyInput) this.active.keyInput('up', e.code);
     });
     window.addEventListener('resize', this._boundResize);
