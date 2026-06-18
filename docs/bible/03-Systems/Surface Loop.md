@@ -133,15 +133,30 @@ terrain), deck-bob, and burn-ribbon-at-speed fixes were each verified frame-by-f
 
 ---
 
-## Exit: TAKE OFF back to orbit (NOT BUILT -- next)
+## Exit: TAKE OFF back to orbit (slice 1 -- BUILT 2026-06-18)
 
-There is currently **no surface -> orbit transition**. The old blue takeoff DOM control was
-removed in the amber-HUD port (`1257a79`) and never re-added to the new settings menu, which
-holds INVENTORY / SETTINGS / EXIT GAME stubs over a no-op `_onMenuItem`. The runtime ships a
-`'descent'` effect (orbit -> surface, needs `prev.landContext`) but no ascent, and no scene
-requests an exit, so once you land you cannot leave. Re-implementing the TAKE OFF (a surface ->
-orbit transition: the inverse of the descent -- a launch/ascent that hands back to the vessel /
-orbit scene at the body you landed on, carrying the same `location`) is the next surface slice.
+In ship flight a second swipe-up arms a **TAKE OFF confirm** modal (centered amber panel,
+CANCEL / CONFIRM, fades in). CONFIRM begins the surface exit, which is the **inverse of the
+arrival**. From hover the ship powers up, pitches nose-up, climbs from ~30 to `ARRIVAL_ALT`
+(620) over `EXIT_DUR` (2.6 s, smootherstep) and accelerates forward to `ARRIVAL_SPEED` (240)
+out to the right. The camera holds X (frozen) so the ship flies out the right edge while camZ
+keeps following the climb: it lags the fast ascent, so the ship rises up the frame, the ground
+falls away, and the cloud deck reappears (the descent's right-and-down glide replayed as a
+right-and-up climb-out). When the ascent completes the scene hands back to the vessel / orbit
+scene via `requestTransition({to:'flight', location, effect:'fade'})`, carrying the landed
+`location` so the vessel re-parks at the body.
+
+Surface side lives in `surfaceWorld.js`: the `exitT` timer, the ascent branch (sibling of the
+arrival glide), the `canTakeOff()` / `isExiting()` / `startSurfaceExit()` getters, and the cam-X
+freeze during the exit. The modal is `surfaceHud.renderExitConfirm` (returns the CONFIRM /
+CANCEL hit rects in buffer space). Wiring + the transition are in `surfaceScene`: the up-swipe
+arms the modal, tap routing runs CONFIRM / dismiss, the `isExiting()` falling edge fires the
+transition, and input + the HUD are held through the ascent (like the arrival). Verified in
+`surface-flight.html` (`window.__fly.exit()` triggers the ascent; trace + altitude-keyed frames).
+
+**Slice 2 (next): the pod-return cinematic** -- a runtime `'ascent'` effect (the inverse of
+`'descent'`) plus the vessel scene flying the pod back up and re-docking (reverse of
+`descentTransition.js`), replacing slice 1's plain `'fade'` handoff.
 
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
