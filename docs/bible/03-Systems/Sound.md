@@ -3,8 +3,9 @@
 **Status:** DESIGN — **direction LOCKED** (AI-generated, grim + cinematic). The
 first event-mapped **palette is generated + deployed for audition**; Mac's
 per-sound keep/kill/re-prompt pass is **IN PROGRESS, PAUSED 2026-06-16** (to
-return to the warp/transition work). The **playback / mixer engine is OPEN /
-unbuilt**. Started 2026-06-16.
+return to the warp/transition work). The **playback / mixer engine is OPEN** -- but its
+**first slice is built**: the SPACE ambient bed now plays live in-game
+(`src/audio/ambience.js`, wired 2026-06-17). Started 2026-06-16.
 
 How the game sounds, and how sounds get made. The game shipped with **no audio
 files** — only `src/starfarer/synth.js`, a small procedural combat-SFX set wired
@@ -38,7 +39,7 @@ ElevenLabs **Sound Effects** API (text-to-effect):
 - `POST https://api.elevenlabs.io/v1/sound-generation`, header `xi-api-key`
   (key **on file**, not stored here), `Content-Type: application/json`.
 - Body: `{ text, duration_seconds (0.5–30), prompt_influence (0–1, default 0.5),
-  loop (default false) }`. Returns `audio/mpeg` (mp3 44.1kHz 128k by default).
+loop (default false) }`. Returns `audio/mpeg` (mp3 44.1kHz 128k by default).
 - Charged **per second of audio** — keep one-shots short, beds ~20s, watch spend.
 - `prompt_influence` low (~0.35) for atmospheric beds (more creative freedom),
   higher (~0.5–0.55) for literal one-shot cues.
@@ -62,7 +63,7 @@ fight, recruit, refuel, investigate). Every sound has a real moment:
 - **Atmosphere (beds, loop):** SPACE (between stars) · SURFACE (a hostile dead
   world) · INTERIOR (caverns & derelict hulls).
 - **Surface loop:** LAND (touchdown) · **MORPH SHIFT** (rover/chassis/starship
-  transform — the *signature* sound) · MINE (working a node) · **OPEN CONTAINER**
+  transform — the _signature_ sound) · MINE (working a node) · **OPEN CONTAINER**
   (downed morphs / chests / caches — loot is container-based; the item pickup
   itself reuses UI sounds, no dedicated acquire sound) · TAKEOFF (extract with
   the haul).
@@ -85,12 +86,23 @@ then layered.
 
 ## Playback / mixer engine (PROPOSED — the build after the palette locks)
 
+**Built so far (2026-06-17, `9971dbc`):** the ambient-bed layer. `src/audio/ambience.js`
+owns a looping-bed player (its own `AudioContext` + master gain, the warpTransition idiom).
+`Runtime.goto` calls `onScene(key)` on every scene swap, which plays / crossfades the bed
+mapped to that scene (`SCENE_BED`: flight + map -> `bed-cinematic`, the SPACE bed; other
+scenes fade it out). flight <-> map share the bed so it never restarts crossing them. The
+bed fades in (1.5s) / out (1.0s), is `BASE_URL`-resolved, and the canvas pointerdown calls
+`resumeAmbience()` so iOS unlocks the context. Tunable consts: `BED_GAIN`, `FADE_IN`,
+`FADE_OUT`. Still open below: the rest of the engine (sfx voices, danger swell, the bus
+structure, anti-repetition) layers onto this; the surface / interior beds wire in the same
+way once their scenes want them.
+
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
 files:
 
 - **Per-trigger attack/release fades** so nothing hard-cuts in or out. Caveat:
-  impacts (WEAPON, HIT, TAKE DAMAGE) *should* hit sharp — keep their transient.
+  impacts (WEAPON, HIT, TAKE DAMAGE) _should_ hit sharp — keep their transient.
 - **Bus structure:** master → **sfx** + **ambient** (sketched in the procedural
   lab, carries forward). Ducking: the bed drops under combat.
 - **Bed crossfades:** SPACE → SURFACE on landing instead of a hard swap; beds
