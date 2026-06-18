@@ -46,6 +46,23 @@ const TRAVERSAL = {
   SHIP_GLOW: 0.1, // glow opacity behind the ship (reads it against the haze)
 };
 
+// Warp-route PLANNING look (tuned in prototypes/warp-planner.html -> WARP_PLAN): the
+// transparent ghost ship parked at the destination + the colored route over the lanes.
+const PLAN = {
+  GHOST_ALPHA: 0.4,
+  GHOST_PULSE: 0.3,
+  PATH_HUE: 200,
+  PATH_SAT: 90,
+  PATH_ALPHA: 0.8,
+  PATH_WIDTH: 1.5,
+  PATH_GLOW: 4,
+  PIP_SPEED: 1.4,
+  PIP_GAP: 8,
+  PIP_SIZE: 1.4,
+  TARGET_RING: 0.85,
+  START_RING: 0.45,
+};
+
 // offscreen ship-render size; the ship is small (~35px at SHIP_SCALE) + always
 // screen-centered, so a fixed small buffer beats a full-window one (esp. on desktop).
 const SHIP_BUF = 256;
@@ -68,6 +85,7 @@ export class MapScene extends Scene {
     // galaxy ship-traversal: the vessel orbits / flies between systems (transit.js)
     this._vessel = null;
     this._route = null; // queued multi-hop waypoints (node indices) for graph traversal
+    this._plan = null; // { target, path }: the previewed warp route (ghost + lane), not flown
     this._pose = null;
     this._vHeading = null; // eased render heading (smooths the orbit handoff)
     this._vBurn = 0; // eased plume
@@ -213,6 +231,11 @@ export class MapScene extends Scene {
       if (this.map.mode === 'galaxy') this._selectedLocation = null;
       if (this._descendBtn) this._descendBtn.classList.add('hidden');
     }
+    if (this._warpBtn)
+      this._warpBtn.classList.toggle(
+        'hidden',
+        !this._plan || !this._vessel || this._vessel.mode !== 'orbit',
+      );
     this._updateRecenter(s);
   }
 
@@ -260,14 +283,14 @@ export class MapScene extends Scene {
   // the player vessel at galaxy scale: the real in-system mothership (renderVesselInto)
   // rasterized into the offscreen buffer + composited, with a faint glow so it reads
   // against the galaxy haze. heading turns the MODEL (nose +Y -> travel), not the camera.
-  _drawShip(ctx, sx, sy, heading, burn) {
+  _drawShip(ctx, sx, sy, heading, burn, alpha = 1) {
     this._ensureShipBuf();
     // repaint every frame: applyPaint mutates the global ship coat and the warp resets
     // it to BASE, so a paint-once flag would leave the ship BASE after a warp.
     applyPaint(this._shipSeed);
     // a faint glow so the small ship reads against the galaxy haze (on the main canvas)
     const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, TRAVERSAL.SHIP_SCALE * 1100);
-    gr.addColorStop(0, `rgba(150,210,255,${TRAVERSAL.SHIP_GLOW})`);
+    gr.addColorStop(0, `rgba(150,210,255,${TRAVERSAL.SHIP_GLOW * alpha})`);
     gr.addColorStop(1, 'rgba(150,210,255,0)');
     ctx.fillStyle = gr;
     ctx.beginPath();
@@ -293,7 +316,10 @@ export class MapScene extends Scene {
       performance.now() / 1000,
       burn,
     );
+    ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.drawImage(this._shipBuf, sx - h, sy - h);
+    ctx.restore();
   }
 
   render(ctx, W, H, game) {
@@ -302,11 +328,84 @@ export class MapScene extends Scene {
     // GalaxyMap's built-in top-left location text.
     this.map.render(ctx, W, H, false);
     if (this._vessel && this._pose && this.map.mode === 'galaxy') {
+      if (this._plan && this._plan.path && this._plan.path.length >= 2) this._drawPlan(ctx);
       const [sx, sy] = this.map.project(this._pose.x, this._pose.y);
       const heading = this._vHeading != null ? this._vHeading : this._pose.heading;
       this._drawShip(ctx, sx, sy, heading, this._vBurn);
     }
     void game;
+  }
+
+  // Draw the previewed warp route: a colored lane over the path edges with pips
+  // marching toward the target, rings on the parked + destination systems, and a
+  // transparent ghost ship parked at the destination. Ported from warp-planner.html.
+  _drawPlan(ctx) {
+    const nodes = this.map.galaxy.nodes;
+    const path = this._plan.path;
+    const t = performance.now() / 1000;
+    const pts = path.map((i) => this.map.project(nodes[i].x, nodes[i].y));
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = PLAN.PATH_WIDTH;
+    ctx.strokeStyle = `hsla(${PLAN.PATH_HUE}, ${PLAN.PATH_SAT}%, 62%, ${PLAN.PATH_ALPHA})`;
+    if (PLAN.PATH_GLOW > 0) {
+      ctx.shadowColor = `hsla(${PLAN.PATH_HUE}, ${PLAN.PATH_SAT}%, 62%, 0.9)`;
+      ctx.shadowBlur = PLAN.PATH_GLOW;
+    }
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // marching pips that flow from the parked node toward the target
+    const gap = PLAN.PIP_GAP;
+    const phase = gap > 0 ? (t * PLAN.PIP_SPEED * gap) % gap : 0;
+    ctx.fillStyle = `hsla(${PLAN.PATH_HUE}, ${PLAN.PATH_SAT}%, 78%, 1)`;
+    let g = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const ax = pts[i][0],
+        ay = pts[i][1],
+        bx = pts[i + 1][0],
+        by = pts[i + 1][1];
+      const seg = Math.hypot(bx - ax, by - ay);
+      if (seg < 0.001) continue;
+      const ux = (bx - ax) / seg,
+        uy = (by - ay) / seg;
+      let local = (((phase - g) % gap) + gap) % gap;
+      for (; local <= seg; local += gap) {
+        ctx.beginPath();
+        ctx.arc(ax + ux * local, ay + uy * local, PLAN.PIP_SIZE, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      g += seg;
+    }
+    ctx.restore();
+    this._planRing(ctx, pts[0], 9, PLAN.START_RING);
+    this._planRing(ctx, pts[pts.length - 1], 11, PLAN.TARGET_RING);
+    // ghost ship parked at the destination, facing along the final hop
+    const a = nodes[path[path.length - 2]];
+    const b = nodes[this._plan.target];
+    const gh = Math.atan2(b.y - a.y, b.x - a.x);
+    const pulse = 1 - PLAN.GHOST_PULSE * 0.5 * (1 + Math.sin(t * 3));
+    this._drawShip(
+      ctx,
+      pts[pts.length - 1][0],
+      pts[pts.length - 1][1],
+      gh,
+      0,
+      Math.max(0, PLAN.GHOST_ALPHA * pulse),
+    );
+  }
+
+  _planRing(ctx, pt, rpx, intensity) {
+    if (intensity <= 0) return;
+    ctx.strokeStyle = `hsla(${PLAN.PATH_HUE}, ${PLAN.PATH_SAT}%, 66%, ${intensity})`;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(pt[0], pt[1], rpx, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
   }
 
   // Ship-less galaxy backdrop + a streak starfield for the cinematic warp the
@@ -436,10 +535,22 @@ export class MapScene extends Scene {
       this._recentering = true; // _updateRecenter eases the universe camera back to home
     });
     wrap.appendChild(recenterBtn);
+    const warpBtn = document.createElement('button');
+    warpBtn.textContent = 'WARP';
+    warpBtn.classList.add('hidden');
+    warpBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!this._plan) return;
+      this._flyRouteTo(this._plan.target); // commit: the piece-1 multi-hop flight
+      this._plan = null;
+      warpBtn.classList.add('hidden');
+    });
+    wrap.appendChild(warpBtn);
     document.body.appendChild(wrap);
     this._controls = wrap;
     this._descendBtn = descendBtn;
     this._recenterBtn = recenterBtn;
+    this._warpBtn = warpBtn;
   }
 
   _teardownControls() {
@@ -505,9 +616,24 @@ export class MapScene extends Scene {
       }
     }
     if (best >= 0) {
-      this._descend = false; // flying retracts the schematic panel (we are leaving)
-      this._flyRouteTo(best);
+      this._descend = false; // planning a route retracts the schematic panel
+      this._planTo(best);
     }
+  }
+
+  // Tapping a system PLANS a warp route (it does not fly): preview the shortest path
+  // from the parked system with a ghost + colored lane. WARP commits it. Only while
+  // orbiting -- taps are ignored mid-flight. Tapping the parked system clears the plan.
+  _planTo(target) {
+    if (!this._vessel || this._vessel.mode !== 'orbit') return;
+    const cur = this._vessel.bodyId;
+    const g = this.map.galaxy;
+    if (target < 0 || target === cur || !g || !g.adj || !g.nodes) {
+      this._plan = null;
+      return;
+    }
+    const path = shortestPath(g.adj, g.nodes, cur, target);
+    this._plan = path && path.length >= 2 ? { target, path } : null;
   }
 
   // Route the vessel to node `best` along the link graph (multi-hop) rather than a
