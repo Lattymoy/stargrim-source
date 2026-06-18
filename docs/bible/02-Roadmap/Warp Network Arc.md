@@ -40,9 +40,9 @@ land on a **random outer-rim system** of that galaxy.
 
 ## Build plan (one piece at a time)
 
-1. **Connectivity + pathfinding** (within a galaxy): enforce `galaxy.adj`, compute the
-   multi-hop route (BFS/Dijkstra over adj) current -> target. Kills the "fly to
-   unconnected nodes" bug. Pure logic, node-testable.
+1. **Connectivity + pathfinding** (within a galaxy) -- **DONE (`c9d0a0c`).** `shortestPath`
+   (Dijkstra over `galaxy.adj`, edge-length weighted, deterministic) + the map walks the
+   route hop by hop. Kills the "fly to unconnected nodes" bug. Pure logic, node-tested.
 2. **Planning UI** (within a galaxy): transparent ghost ship + colored branching path
    that recolors on selection; commit to fly. Solo-tuned in a prototype first.
 3. **Black-hole gate:** orbit the core -> warp -> auto-transition to universe view; make
@@ -53,6 +53,12 @@ land on a **random outer-rim system** of that galaxy.
 
 ## Done so far
 
+- **Piece 1: graph traversal (`c9d0a0c`).** Tapping a system routes the ship along the
+  hyperlane graph (multi-hop) instead of a straight cut. `shortestPath` in `linkGraph.js`
+  (Dijkstra over `adj`, edge-length weighted, deterministic); `mapScene` queues the
+  waypoints (`_route`) and advances on each orbit-arrival, re-routing on a fresh tap.
+  Verified in node: 1183 path pairs across 7 galaxies + 48 end-to-end traversals against
+  the real transit core (the ship orbits exactly the path nodes in order; re-route converges).
 - **Arrival HUD flicker fixed (`13874f1`).** Tangential but found while auditing this:
   `hudReboot` strobed the cockpit chrome on/off with jitter over the settle (read as the
   solar-system view "flickering in and out" after warping); softened to a clean fade-in.
