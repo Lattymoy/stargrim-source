@@ -125,6 +125,12 @@ which holds for `CLOUD.layers >= 2` (locked at 2). Per-frame cloud cost is GPU b
 cruise field is one full-screen pattern fill, less than the arrival's two drawImages); the
 only real cost is the one-time per-world texture build, masked under the arrival flash.
 
+The arrival, the cloud deck, and ship flight are exercised headless via the
+`prototypes/surface-flight` harness, which boots the real `surfaceWorld` into the arrival and
+then free ship flight; `window.__fly.joy` drives it and `window.__fly.dbg()` reads it, backed
+by a read-only `flightDebug()` export. It is how the cloud-anchor (deck no longer lurches over
+terrain), deck-bob, and burn-ribbon-at-speed fixes were each verified frame-by-frame.
+
 ---
 
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)

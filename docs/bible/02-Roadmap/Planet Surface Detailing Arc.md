@@ -469,6 +469,13 @@ squash pulse + dust ring at the crossover; fully reversible).
   inversion. Bot steps add slight horizontal camShX shake (amp 0.55+0.55run, decay dt*9) fed
   to projX and the terrain x-map. NOTE for new draw code: any world->screen site must consume
   ZV (and camShX if x-mapped) or it will detach under zoom.
+- **Ship v27 (burn ribbon continuous at speed)**: the ribbon wrote one point per frame at the
+  bell and rendered every-3rd-point additive bloom, so the on-screen bloom spacing grew with speed
+  (and with frame time) and the streak broke into separated blobs at high speed. The write now
+  fills between the last bell and this one with interpolated points a fixed WORLD distance apart
+  (2.5u), so the bloom spacing stays constant and the streak reads continuous at any speed; the
+  point cap rose to 160 so the age fade (not the cap) governs length. Verified flying the
+  `prototypes/surface-flight` harness at speed.
 - **Ship v26 (glued burn / decoupled flight / no hitch)**: ribbon spawn moved to the RENDER
   pass (lampPos + shipTilt rotation about the sprite center + exact world inversion); lamp pose
   now mirrors the sprite pose (was missing ship attitude -- all emitters drifted in flight).
