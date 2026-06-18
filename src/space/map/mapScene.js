@@ -51,7 +51,7 @@ const SHIP_BUF = 256;
 
 // Universe RECENTER: the pan stays infinite, but tapping RECENTER eases the camera back
 // to the home galaxy; the button surfaces once home has been panned off-centre.
-const RECENTER_EASE = 0.18; // per-frame ease toward home
+const RECENTER_RATE = 11; // ease-toward-home rate (per second; ~matches the old 0.18/frame at 60fps)
 const RECENTER_SHOW = 0.35; // show once home is > this fraction of min(W,H) from centre
 
 export class MapScene extends Scene {
@@ -203,12 +203,12 @@ export class MapScene extends Scene {
       if (this.map.mode === 'galaxy') this._selectedLocation = null;
       if (this._descendBtn) this._descendBtn.classList.add('hidden');
     }
-    this._updateRecenter();
+    this._updateRecenter(s);
   }
 
   // Universe tier: the pan stays infinite (no clamp), but RECENTER eases the camera back
   // to the home galaxy once it has drifted off-centre. Driven each frame from update().
-  _updateRecenter() {
+  _updateRecenter(s) {
     const btn = this._recenterBtn;
     if (!this.map || this.map.mode !== 'universe') {
       this._recentering = false;
@@ -220,8 +220,9 @@ export class MapScene extends Scene {
     const hwy = home ? (home.wy != null ? home.wy : home.y) : 0;
     const u = this.map.uni;
     if (this._recentering) {
-      u.panX += (hwx - u.panX) * RECENTER_EASE;
-      u.panY += (hwy - u.panY) * RECENTER_EASE;
+      const k = Math.min(1, s * RECENTER_RATE);
+      u.panX += (hwx - u.panX) * k;
+      u.panY += (hwy - u.panY) * k;
       if (Math.abs(hwx - u.panX) < 1e-4 && Math.abs(hwy - u.panY) < 1e-4) {
         u.panX = hwx;
         u.panY = hwy;

@@ -35,7 +35,7 @@ import {
 /**
  * Boot the runtime on the given canvas with all scenes registered.
  * @param {HTMLCanvasElement} canvas
- * @param {object} [opts]  { start?: keyof scene map (default 'map'), game? }
+ * @param {object} [opts]  { start?: keyof scene map (default 'flight'), game? }
  * @returns {{ runtime: Runtime, game: object }}
  */
 export function startRuntime(canvas, opts = {}) {
