@@ -1343,6 +1343,12 @@ function renderArrivalAtmo(ctx, w, h) {
   if (!cloudLayers) buildArrivalClouds();
   const pal = cloudPalette();
   const camAlt = camZ - elevAt(cam.x, cam.y);
+  // fade the whole deck out over the final stretch so it never pops when the timer clears.
+  // camAlt drives the spatial fade, but camZ eases down behind the arrival timer and can lag,
+  // so the progress term guarantees the deck reaches 0 exactly when arrivalT nulls (k -> 1).
+  const k = clamp01(arrivalT / ARRIVAL_DUR);
+  const gFade = Math.min(clamp01((camAlt - 30) / 40), clamp01((1 - k) / 0.15));
+  if (gFade <= 0) return;
   const t = nowT / 1000;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -1359,7 +1365,8 @@ function renderArrivalAtmo(ctx, w, h) {
     let op = 1;
     if (!above) op *= clamp01(1 - (dist - CLOUD.band) / CLOUD.fade);
     op *= clamp01(1.18 - dist / (CLOUD.fade * 1.7));
-    const inside = clamp01(1 - dist / CLOUD.band);
+    op *= gFade;
+    const inside = clamp01(1 - dist / CLOUD.band) * gFade;
     if (op <= 0.004 && inside <= 0.004) continue;
     const tex = above ? L.texTop : L.texUnder;
     const span = CLOUD.span;
@@ -1389,7 +1396,7 @@ function renderArrivalAtmo(ctx, w, h) {
   if (hk > 0.01) {
     const hz = mixc(pal.skyBot, pal.cloud, 0.4);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = `rgba(${hz[0]},${hz[1]},${hz[2]},${(CLOUD.haze * hk).toFixed(3)})`;
+    ctx.fillStyle = `rgba(${hz[0]},${hz[1]},${hz[2]},${(CLOUD.haze * hk * gFade).toFixed(3)})`;
     ctx.fillRect(0, 0, w, h);
   }
   ctx.restore();
