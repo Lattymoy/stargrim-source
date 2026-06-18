@@ -471,5 +471,4 @@ search. **Still open:** the recenter ease is frame-rate-dependent (`dt`-scale it
 (the picked node's `x/y`). `setHomeBySeed` uses it to skip the `+/-60` search; locations
 without it fall back to the search (back-compatible). Verified the carried position equals what
 the search would have returned, so the universe-tier home placement is unchanged -- just the
-~31ms hitch gone per map entry. (Still open: the recenter ease `dt`-scale + the startRuntime
-JSDoc.)
+~31ms hitch gone per map entry. (Both follow-ups now done in `7c227a9`: the recenter ease is `dt`-scaled (`Math.min(1, s * RECENTER_RATE)`, rate 11/s) and the startRuntime `start` JSDoc corrected to 'flight'. Space Map Arc fully closed.)
