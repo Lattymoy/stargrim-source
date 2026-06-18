@@ -80,6 +80,7 @@ node-testable):
      until commit** -- planning must not move the real ship.
    - Build + solo-tune the ghost look + path colors in a NEW prototype HTML at repo root first
      (register it in `vite.config.js` rollupOptions.input or it 404s on gh-pages).
+     **Prototype up: `prototypes/warp-planner.html` (`warpPlanner`) -- awaiting solo-tune; not locked.**
 3. **Black-hole gate** -- fixes bugs #2 + #3. `galaxyMap._updateMode` (`:340-365`) currently
    re-homes on zoom-in: the universe->galaxy branch (`:347-360`) calls `pickHomeNear(uni.pan)`
    and switches `seed` + regenerates if it is a different galaxy. Make zoom-out **view-only**

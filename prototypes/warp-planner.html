@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Warp Planner — ghost ship + route preview (piece 2)</title>
+    <style>
+      :root {
+        --bg: #05070d;
+        --panel: #0c1119;
+        --edge: #1d2738;
+        --ink: #cfe2ff;
+        --dim: #6f86a6;
+        --accent: #5fd0ff;
+        --go: #5fffb0;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overscroll-behavior: none;
+      }
+      .stage {
+        width: 100%;
+        max-width: 520px;
+        margin: 0 auto;
+        padding: 8px 8px 0;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 390 / 694;
+        background: #000;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      .hint {
+        color: var(--dim);
+        padding: 6px 2px 2px;
+      }
+      .hint b {
+        color: var(--accent);
+      }
+      .panel {
+        position: sticky;
+        bottom: 0;
+        background: linear-gradient(180deg, transparent, var(--bg) 14px);
+        padding: 8px 8px 12px;
+        max-width: 520px;
+        margin: 0 auto;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding-bottom: 8px;
+        scrollbar-width: none;
+      }
+      .row::-webkit-scrollbar {
+        display: none;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 14px;
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        font: inherit;
+      }
+      button:active {
+        border-color: var(--accent);
+      }
+      #go {
+        color: var(--go);
+        border-color: #1c3a2c;
+      }
+      #go:disabled {
+        color: var(--dim);
+        opacity: 0.5;
+      }
+      .sld {
+        background: var(--panel);
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-top: 8px;
+      }
+      .sld label {
+        display: flex;
+        justify-content: space-between;
+        color: var(--dim);
+      }
+      .sld label b {
+        color: var(--ink);
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        margin: 12px 0 2px;
+        background: #111a28;
+        border-radius: 4px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #06223a;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #06223a;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <canvas id="c"></canvas>
+      <div class="hint">
+        <b>Tap a system</b> to plan a route. The real ship stays parked while a <b>ghost</b> and the
+        <b>colored path</b> preview the trip (routed along the lanes). <b>GO</b> commits and the
+        ship flies it. <b>Drag</b> to pan.
+      </div>
+    </div>
+    <div class="panel">
+      <div class="row">
+        <button id="go" disabled>GO</button>
+        <button id="cancel">CANCEL</button>
+        <button id="randSys">PARK ELSEWHERE</button>
+        <button id="newGalaxy">NEW GALAXY</button>
+        <button id="copy">COPY TUNING</button>
+      </div>
+      <div id="sliders"></div>
+    </div>
+
+    <script type="module">
+      import { GalaxyMap } from '../src/space/map/galaxyMap.js';
+      import {
+        startOrbit,
+        selectTarget,
+        stepTransit,
+        vesselPose,
+        TRANSIT_TUNING,
+      } from '../src/vessel/transit.js';
+      import { renderVesselInto, applyPaint } from '../src/vessel/vessel.js';
+      import { shortestPath } from '../src/space/map/linkGraph.js';
+
+      const RW = 390,
+        RH = 694;
+      const canvas = document.getElementById('c');
+      canvas.width = RW;
+      canvas.height = RH;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      // offscreen pixel/z buffer for renderVesselInto (real ship + the ghost)
+      const vbuf = document.createElement('canvas');
+      vbuf.width = RW;
+      vbuf.height = RH;
+      const vbctx = vbuf.getContext('2d');
+      vbctx.imageSmoothingEnabled = false;
+      const vid = vbctx.createImageData(RW, RH);
+      const vzbuf = new Float32Array(RW * RH);
+      applyPaint(0x51a2b >>> 0);
+
+      // galaxy + camera are LOCKED here (from galaxy-traversal-lab) -- this lab tunes the
+      // PLANNING look only: the ghost ship + the colored route path.
+      const LOCK = {
+        orbitR: 0.01,
+        orbitSpeed: 0.05,
+        zoom: 7.4,
+        followEase: 1,
+        cruiseSpeed: 0.2,
+        shipScale: 0.099,
+        shipPitch: 0.26,
+        shipSun: 45,
+        shipGlow: 0.1,
+      };
+
+      // ── planning tuning ──
+      const T = {
+        ghostAlpha: 0.4, // ghost ship opacity
+        ghostPulse: 0.3, // ghost opacity pulse (0 = steady)
+        ghostGlow: 0.06, // ghost halo opacity
+        pathHue: 200, // route colour (hue)
+        pathSat: 90, // route saturation
+        pathAlpha: 0.8, // route lane opacity
+        pathWidth: 1.5, // route lane width (px)
+        pathGlow: 4, // route lane glow (shadow blur px)
+        pipSpeed: 1.4, // marching-pip speed
+        pipGap: 8, // px between pips
+        pipSize: 1.4, // pip radius
+        targetRing: 0.85, // ring on the destination node
+        startRing: 0.45, // ring on the parked (start) node
+      };
+      const SPEC = [
+        ['ghostAlpha', 0.1, 0.85, 0.05, 'ghost opacity'],
+        ['ghostPulse', 0, 1, 0.05, 'ghost pulse'],
+        ['ghostGlow', 0, 0.3, 0.01, 'ghost halo'],
+        ['pathHue', 150, 330, 5, 'path hue'],
+        ['pathSat', 30, 100, 5, 'path saturation'],
+        ['pathAlpha', 0.2, 1, 0.05, 'path opacity'],
+        ['pathWidth', 0.5, 4, 0.25, 'path width'],
+        ['pathGlow', 0, 14, 1, 'path glow'],
+        ['pipSpeed', 0, 3, 0.1, 'pip speed'],
+        ['pipGap', 4, 22, 1, 'pip spacing'],
+        ['pipSize', 0.5, 3, 0.1, 'pip size'],
+        ['targetRing', 0, 1, 0.05, 'target ring'],
+        ['startRing', 0, 1, 0.05, 'start ring'],
+      ];
+
+      // ── state ──
+      let seed = 0x51a2b;
+      let gm, nodes, adj;
+      let vessel; // real ship transit state (orbits `current`, or flies a committed route)
+      let current = 0; // node the real ship is parked at / departed from
+      let route = null; // committed multi-hop queue (node indices), piece-1 style
+      let plan = null; // { target, path } -- the previewed route (ghost + colour). Not flown.
+      let camX = 0,
+        camY = 0,
+        panOffX = 0,
+        panOffY = 0,
+        vHeading = null,
+        vBurn = 0;
+
+      function gtune() {
+        return {
+          ...TRANSIT_TUNING,
+          ORBIT_MIN_R: LOCK.orbitR,
+          ORBIT_ANG_SPEED: LOCK.orbitSpeed,
+          CRUISE_SPEED: LOCK.cruiseSpeed,
+        };
+      }
+      const posOf = (id) => {
+        const n = nodes[id];
+        return n ? { x: n.x, y: n.y, r: 0 } : { x: 0, y: 0, r: 0 };
+      };
+
+      function pickSystem() {
+        let best = 0,
+          bestScore = -1e9;
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          const d = Math.hypot(n.x, n.y);
+          if (d < 0.16) continue;
+          const score = (n.mag || 0.5) - Math.abs(d - 0.4) - Math.random() * 0.25;
+          if (score > bestScore) {
+            bestScore = score;
+            best = i;
+          }
+        }
+        return best;
+      }
+
+      function buildGalaxy() {
+        gm = new GalaxyMap({ universeSeed: seed });
+        gm.setViewport(RW, RH);
+        gm.buildGalaxy();
+        nodes = gm.galaxy.nodes;
+        adj = gm.galaxy.adj;
+        plan = null;
+        route = null;
+        parkAt(pickSystem());
+        syncGo();
+      }
+      function parkAt(idx) {
+        current = idx;
+        vessel = startOrbit(idx, posOf, 0, gtune());
+        camX = nodes[idx].x;
+        camY = nodes[idx].y;
+        panOffX = panOffY = 0;
+        vHeading = null;
+      }
+
+      // ── ship sprite (real + ghost) via the in-system rasterizer, composited at alpha ──
+      function drawShip(sx, sy, heading, burn, t, alpha, glow) {
+        if (glow > 0) {
+          const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, LOCK.shipScale * 1100);
+          gr.addColorStop(0, `rgba(150,210,255,${glow})`);
+          gr.addColorStop(1, 'rgba(150,210,255,0)');
+          ctx.fillStyle = gr;
+          ctx.beginPath();
+          ctx.arc(sx, sy, LOCK.shipScale * 1100, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        vid.data.fill(0);
+        vzbuf.fill(0);
+        renderVesselInto(
+          { bctx: vbctx, id: vid, zbuf: vzbuf, BW: RW, BH: RH },
+          {
+            yawRad: 0,
+            headingRad: heading - Math.PI / 2,
+            pitchRad: LOCK.shipPitch,
+            scale: LOCK.shipScale,
+            sunAngleDeg: LOCK.shipSun,
+            cx: sx,
+            cy: sy,
+          },
+          t,
+          burn,
+        );
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(vbuf, 0, 0);
+        ctx.restore();
+      }
+
+      function ringAt(nodeIdx, rpx, intensity) {
+        if (intensity <= 0) return;
+        const [x, y] = gm.project(nodes[nodeIdx].x, nodes[nodeIdx].y);
+        ctx.strokeStyle = `hsla(${T.pathHue}, ${T.pathSat}%, 66%, ${intensity})`;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(x, y, rpx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+
+      // the colored branching path: a bright lane over each route edge + pips marching
+      // toward the target. `path` = node indices [current, ..., target].
+      function drawPath(path, t) {
+        if (!path || path.length < 2) return;
+        const pts = path.map((i) => gm.project(nodes[i].x, nodes[i].y));
+        const stroke = `hsla(${T.pathHue}, ${T.pathSat}%, 62%, ${T.pathAlpha})`;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = T.pathWidth;
+        ctx.strokeStyle = stroke;
+        if (T.pathGlow > 0) {
+          ctx.shadowColor = `hsla(${T.pathHue}, ${T.pathSat}%, 62%, 0.9)`;
+          ctx.shadowBlur = T.pathGlow;
+        }
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        // marching pips: walk the polyline placing a dot every pipGap px, phase-animated
+        // so they flow from the parked node toward the target (the travel direction).
+        const gap = T.pipGap;
+        const phase = gap > 0 ? (t * T.pipSpeed * gap) % gap : 0;
+        ctx.fillStyle = `hsla(${T.pathHue}, ${T.pathSat}%, 78%, 1)`;
+        let g = 0;
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const ax = pts[i][0],
+            ay = pts[i][1],
+            bx = pts[i + 1][0],
+            by = pts[i + 1][1];
+          const seg = Math.hypot(bx - ax, by - ay);
+          if (seg < 0.001) continue;
+          const ux = (bx - ax) / seg,
+            uy = (by - ay) / seg;
+          let local = (((phase - g) % gap) + gap) % gap;
+          for (; local <= seg; local += gap) {
+            ctx.beginPath();
+            ctx.arc(ax + ux * local, ay + uy * local, T.pipSize, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          g += seg;
+        }
+        ctx.restore();
+      }
+
+      // ── loop ──
+      let last = 0;
+      function frame(now) {
+        const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+        last = now;
+        const t = now / 1000;
+        if (vessel.mode === 'orbit') vessel.r = LOCK.orbitR;
+        const wasTransit = vessel.mode === 'transit';
+        vessel = stepTransit(vessel, dt, posOf, t, gtune());
+        // committed multi-hop: advance the queue when a hop lands (piece-1 logic)
+        if (wasTransit && vessel.mode === 'orbit') {
+          if (route && route.length) {
+            const next = route.shift();
+            if (!route.length) route = null;
+            vessel = selectTarget(vessel, next, posOf, t, gtune(), null);
+          } else {
+            current = vessel.bodyId; // arrived: this is the new parked node
+            syncGo();
+          }
+        }
+        const pose = vesselPose(vessel, posOf, t, gtune());
+        if (vHeading == null) vHeading = pose.heading;
+        else {
+          let dh = pose.heading - vHeading;
+          dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          vHeading += dh * Math.min(1, dt * 2.5);
+        }
+        vBurn += (pose.burn - vBurn) * Math.min(1, dt * 6);
+        camX += (pose.x - camX) * LOCK.followEase;
+        camY += (pose.y - camY) * LOCK.followEase;
+        gm.cam.panX = camX + panOffX;
+        gm.cam.panY = camY + panOffY;
+        gm.cam.zoom = LOCK.zoom;
+        gm.render(ctx, RW, RH, false);
+
+        // ── planning overlay: the previewed route + the ghost at its destination ──
+        if (plan && plan.path && plan.path.length >= 2) {
+          drawPath(plan.path, t);
+          ringAt(current, 9, T.startRing);
+          ringAt(plan.target, 11, T.targetRing);
+          // ghost ship parked at the target, facing along the final hop
+          const a = nodes[plan.path[plan.path.length - 2]];
+          const b = nodes[plan.target];
+          const gh = Math.atan2(b.y - a.y, b.x - a.x);
+          const [gx, gy] = gm.project(b.x, b.y);
+          const pulse = 1 - T.ghostPulse * 0.5 * (1 + Math.sin(t * 3));
+          drawShip(gx, gy, gh, 0, t, Math.max(0, T.ghostAlpha * pulse), T.ghostGlow);
+        }
+
+        // ── the real ship ──
+        const [sx, sy] = gm.project(pose.x, pose.y);
+        drawShip(sx, sy, vHeading, vBurn, t, 1, LOCK.shipGlow);
+        requestAnimationFrame(frame);
+      }
+
+      // ── pointer: tap a system to PLAN a route (real ship stays parked); drag to pan ──
+      let drag = null;
+      const toCanvas = (e) => {
+        const r = canvas.getBoundingClientRect();
+        return [((e.clientX - r.left) / r.width) * RW, ((e.clientY - r.top) / r.height) * RH];
+      };
+      function nearestNode(cx, cy) {
+        const [wx, wy] = gm.unproject(cx, cy);
+        let best = -1,
+          bestD = 1e9;
+        for (let i = 0; i < nodes.length; i++) {
+          const d = Math.hypot(nodes[i].x - wx, nodes[i].y - wy);
+          if (d < bestD) {
+            bestD = d;
+            best = i;
+          }
+        }
+        return best;
+      }
+      function planTo(target) {
+        if (target < 0 || target === current) {
+          plan = null;
+          syncGo();
+          return;
+        }
+        const path = shortestPath(adj, nodes, current, target);
+        plan = path && path.length >= 2 ? { target, path } : null;
+        syncGo();
+      }
+      canvas.addEventListener('pointerdown', (e) => {
+        const [x, y] = toCanvas(e);
+        drag = { x, y, sx: x, sy: y, moved: 0 };
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const [x, y] = toCanvas(e);
+        const s = (RH / 2) * LOCK.zoom;
+        panOffX -= (x - drag.x) / s;
+        panOffY -= (y - drag.y) / s;
+        drag.moved += Math.hypot(x - drag.x, y - drag.y);
+        drag.x = x;
+        drag.y = y;
+      });
+      const endDrag = () => {
+        if (drag && drag.moved < 8) {
+          // a tap: plan a route only while parked (not mid-flight)
+          if (!route) planTo(nearestNode(drag.sx, drag.sy));
+        }
+        drag = null;
+      };
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      // ── controls ──
+      function syncGo() {
+        document.getElementById('go').disabled = !plan || !!route;
+      }
+      document.getElementById('go').onclick = () => {
+        if (!plan || route) return;
+        route = plan.path.slice(1); // hops after the parked node
+        const next = route.shift();
+        if (!route.length) route = null;
+        vessel = selectTarget(vessel, next, posOf, performance.now() / 1000, gtune(), null);
+        plan = null;
+        syncGo();
+      };
+      document.getElementById('cancel').onclick = () => {
+        plan = null;
+        syncGo();
+      };
+      document.getElementById('randSys').onclick = () => {
+        if (route) return;
+        parkAt(pickSystem());
+        plan = null;
+        syncGo();
+      };
+      document.getElementById('newGalaxy').onclick = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        buildGalaxy();
+      };
+
+      // ── sliders ──
+      const host = document.getElementById('sliders');
+      for (const [key, min, max, step, label] of SPEC) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sld';
+        wrap.innerHTML =
+          `<label>${label} <b id="v_${key}"></b></label>` +
+          `<input type="range" id="s_${key}" min="${min}" max="${max}" step="${step}" value="${T[key]}">`;
+        host.appendChild(wrap);
+        const inp = wrap.querySelector('input');
+        const val = wrap.querySelector('b');
+        const sync = () => {
+          val.textContent = (+inp.value).toString();
+        };
+        sync();
+        inp.addEventListener('input', () => {
+          T[key] = +inp.value;
+          sync();
+        });
+      }
+      document.getElementById('copy').onclick = () => {
+        const lit =
+          'const WARP_PLAN = {\n' + SPEC.map(([k]) => `  ${k}: ${T[k]},`).join('\n') + '\n};';
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(lit).catch(() => prompt('tuning', lit));
+        else prompt('tuning', lit);
+      };
+
+      buildGalaxy();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

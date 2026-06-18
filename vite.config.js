@@ -34,6 +34,7 @@ export default defineConfig({
         surfaceView: resolve(__dirname, 'prototypes/surface-view.html'),
         cavernView: resolve(__dirname, 'prototypes/cavern-view.html'),
         galaxyTraversalLab: resolve(__dirname, 'prototypes/galaxy-traversal-lab.html'),
+        warpPlanner: resolve(__dirname, 'prototypes/warp-planner.html'),
         cavernScene: resolve(__dirname, 'prototypes/cavern-scene.html'),
         cavernBuilder: resolve(__dirname, 'prototypes/cavern-builder.html'),
         surfaceCombat: resolve(__dirname, 'prototypes/surface-combat.html'),
