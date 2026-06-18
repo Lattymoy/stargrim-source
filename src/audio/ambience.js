@@ -22,7 +22,7 @@ const SCENE_BED = {
   map: 'bed-cinematic',
 };
 
-const BED_GAIN = 0.5; // bed level (ambience sits under gameplay; tune to taste)
+const BED_GAIN = 0.3; // bed level (ambience sits under gameplay; tune to taste)
 const FADE_IN = 1.5; // seconds, bed swelling in
 const FADE_OUT = 1.0; // seconds, bed fading out / swapping
 
