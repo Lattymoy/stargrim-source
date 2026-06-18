@@ -131,6 +131,54 @@
         background: var(--accent);
         border: 2px solid #06223a;
       }
+
+      /* Desktop: the portrait canvas is sized to the viewport height with the
+         controls in a scrollable side column (mobile layout above is untouched). */
+      @media (min-width: 820px) {
+        body {
+          display: flex;
+          flex-direction: row;
+          justify-content: center;
+          align-items: flex-start;
+          gap: 18px;
+          height: 100vh;
+          padding: 14px;
+          overflow: hidden;
+        }
+        .stage {
+          width: auto;
+          max-width: none;
+          margin: 0;
+          padding: 0;
+          flex: 0 0 auto;
+          display: flex;
+          flex-direction: column;
+          height: 100%;
+        }
+        .stage canvas {
+          width: auto;
+          height: calc(100vh - 64px);
+          max-height: calc(100vh - 64px);
+        }
+        .panel {
+          position: static;
+          bottom: auto;
+          margin: 0;
+          padding: 0;
+          background: none;
+          flex: 1 1 380px;
+          max-width: 440px;
+          height: 100vh;
+          overflow-y: auto;
+        }
+        .panel .row {
+          position: sticky;
+          top: 0;
+          z-index: 1;
+          background: var(--bg);
+          padding-top: 2px;
+        }
+      }
     </style>
   </head>
   <body>
