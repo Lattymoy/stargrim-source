@@ -215,8 +215,8 @@ export class MapScene extends Scene {
     this._pose = pose;
 
     // descend affordance: while orbiting a system in galaxy view, that system is
-    // the descend target (drives the visor + the DESCEND button). Transiting, or in
-    // the universe view, there is nothing to descend into.
+    // the descend target (drives the visor + the MENU descend action). Transiting, or
+    // in the universe view, there is nothing to descend into.
     if (this.map.mode === 'galaxy' && this._vessel.mode === 'orbit') {
       const n = this.map.galaxy ? this.map.galaxy.nodes[this._vessel.bodyId] : null;
       if (n) {
@@ -226,16 +226,9 @@ export class MapScene extends Scene {
           ? isCoreSystem(this._selectedLocation.galaxySeed, this._selectedLocation.systemSeed)
           : false;
       }
-      if (this._descendBtn) this._descendBtn.classList.remove('hidden');
-    } else {
-      if (this.map.mode === 'galaxy') this._selectedLocation = null;
-      if (this._descendBtn) this._descendBtn.classList.add('hidden');
+    } else if (this.map.mode === 'galaxy') {
+      this._selectedLocation = null;
     }
-    if (this._warpBtn)
-      this._warpBtn.classList.toggle(
-        'hidden',
-        !this._plan || !this._vessel || this._vessel.mode !== 'orbit',
-      );
     this._updateRecenter(s);
   }
 
@@ -476,9 +469,26 @@ export class MapScene extends Scene {
   }
 
   hudAction(id) {
-    // tap the top bar (visor) to descend into / retract from the selected system
+    // tap the top bar (visor) to open / retract the system schematic
     if (id === 'visor' && this._selectedLocation) {
       this._descend = !this._descend;
+      return;
+    }
+    // The cockpit MENU center button is the context action in the map: commit a
+    // planned warp route if one is active, else drop into the orbited system (the
+    // condensed warp -> flight). No separate WARP/DESCEND buttons.
+    if (id === 'bay:menu') {
+      if (this._plan) {
+        this._flyRouteTo(this._plan.target);
+        this._plan = null;
+      } else if (this._selectedLocation && this._vessel && this._vessel.mode === 'orbit') {
+        this.requestTransition({
+          to: 'flight',
+          location: this._selectedLocation,
+          effect: 'warp',
+          warpMode: 'condensed',
+        });
+      }
     }
   }
 
@@ -495,9 +505,8 @@ export class MapScene extends Scene {
     this._teardownControls();
   }
 
-  // ── DOM control: DESCEND, shown while the vessel is orbiting a system -- flies
-  // you down into it (a condensed warp -> flight). update() drives its visibility +
-  // the target from the orbit state. Built on enter, removed on exit.
+  // ── DOM control: RECENTER only (universe view). DESCEND + WARP are NOT DOM buttons;
+  // both are the cockpit MENU center button (see hudAction). Built on enter, removed on exit.
   _buildControls() {
     if (typeof document === 'undefined' || this._controls) return;
     if (!document.getElementById('map-scene-style')) {
@@ -511,22 +520,6 @@ export class MapScene extends Scene {
     }
     const wrap = document.createElement('div');
     wrap.id = 'map-controls';
-    const descendBtn = document.createElement('button');
-    descendBtn.textContent = 'DESCEND';
-    descendBtn.classList.add('hidden');
-    descendBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      // descend (condensed warp) into the system the vessel is orbiting
-      if (!this._selectedLocation) return;
-      descendBtn.textContent = 'DESCENDING…';
-      this.requestTransition({
-        to: 'flight',
-        location: this._selectedLocation,
-        effect: 'warp',
-        warpMode: 'condensed',
-      });
-    });
-    wrap.appendChild(descendBtn);
     const recenterBtn = document.createElement('button');
     recenterBtn.textContent = 'RECENTER';
     recenterBtn.classList.add('hidden');
@@ -535,29 +528,15 @@ export class MapScene extends Scene {
       this._recentering = true; // _updateRecenter eases the universe camera back to home
     });
     wrap.appendChild(recenterBtn);
-    const warpBtn = document.createElement('button');
-    warpBtn.textContent = 'WARP';
-    warpBtn.classList.add('hidden');
-    warpBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!this._plan) return;
-      this._flyRouteTo(this._plan.target); // commit: the piece-1 multi-hop flight
-      this._plan = null;
-      warpBtn.classList.add('hidden');
-    });
-    wrap.appendChild(warpBtn);
     document.body.appendChild(wrap);
     this._controls = wrap;
-    this._descendBtn = descendBtn;
     this._recenterBtn = recenterBtn;
-    this._warpBtn = warpBtn;
   }
 
   _teardownControls() {
     if (this._controls && this._controls.parentNode)
       this._controls.parentNode.removeChild(this._controls);
     this._controls = null;
-    this._descendBtn = null;
     this._recenterBtn = null;
   }
 
