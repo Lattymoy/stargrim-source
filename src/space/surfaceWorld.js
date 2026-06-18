@@ -564,6 +564,9 @@ function applyVariant(v) {
 const cam = { x: 0, y: 0 };
 let camZ = 0; // eased to the rover's ground height by updateMorph
 let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
+let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
+const ARRIVAL_DUR = 5.2; // seconds for the descent from drop altitude down to the normal hover
+const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop-in)
 let camBob = 0, // landing-bob spring (kicked by touchdown impact in updateMorph)
   camBobV = 0;
 let camShX = 0; // horizontal shake: 0 in traversal; combat footstep/strike shake + kick drive it
@@ -1181,6 +1184,39 @@ function renderTerrain() {
 // Render the configured surface into the scene context. opts.time drives the
 // lava/foam animation phase (defaults to a still frame). The camera (cam / camZ /
 // camVert) is driven by updateMorph; this just renders the current state.
+// ── arrival atmosphere: a biome-tinted cloud + haze layer over the scene, keyed to how high the
+//    camera is above the ground. Socked-in at drop altitude, parts as the ship descends to land.
+//    (The terrain itself has no sky/horizon; this is a screen-space deck on top of it.) ──
+function renderArrivalAtmo(ctx, w, h) {
+  const camAlt = camZ - elevAt(cam.x, cam.y);
+  if (camAlt < 16) return;
+  const k = Math.min(1, (camAlt - 16) / 300); // 0 clear .. 1 socked in
+  const sky = SUN.skyCol;
+  const cloud = mixc(sky, [255, 255, 255], lavaAmt > 0 ? 0.12 : craterAmt > 0 ? 0.05 : 0.6);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  const scroll = nowT * 0.018;
+  for (let i = 0; i < 16; i++) {
+    let fx = (hash(i, 3, 1) * 1.5 - scroll * (0.4 + hash(i, 7, 1))) % 1.5;
+    fx = ((fx % 1.5) + 1.5) % 1.5;
+    const x = fx * (w * 1.4) - w * 0.2;
+    let fy = (hash(i, 11, 1) + nowT * 0.00003 * (1 + (i % 3))) % 1;
+    fy = ((fy % 1) + 1) % 1;
+    const y = fy * h;
+    const r = 44 + hash(i, 5, 1) * 96;
+    const a = k * (0.22 + 0.4 * hash(i, 9, 1));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${cloud[0]},${cloud[1]},${cloud[2]},${a.toFixed(3)})`);
+    g.addColorStop(1, `rgba(${cloud[0]},${cloud[1]},${cloud[2]},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = `rgba(${cloud[0]},${cloud[1]},${cloud[2]},${(0.46 * k * k).toFixed(3)})`;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
 function renderSurface(ctx, w, h, opts) {
   if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
   nowT = (opts && opts.time) || 0;
@@ -1200,6 +1236,7 @@ function renderSurface(ctx, w, h, opts) {
   ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
   gctx = ctx;
   renderMorph();
+  renderArrivalAtmo(ctx, w, h); // cloud + haze layer when descending from altitude
 
   // measure render cost (EMA), then step RS under the prototype's thresholds.
   const _renderMs = (window.performance ? window.performance.now() : Date.now()) - _t0;
@@ -3167,6 +3204,7 @@ function updateMorph(dt, joy) {
   if (hitstopT > 0) hitstopT -= dtReal;
   dt = hitstopT > 0 ? dtReal * 0.08 : dtReal;
   dtScene = dt;
+  if (arrivalT != null) joy = { x: 0, y: 0 }; // arrival descent is automated; ignore control
   const jx = (joy && joy.x) || 0,
     jy = (joy && joy.y) || 0;
   // ── transformation: ease the morph toward the target form; sparks at the seams, a burst at
@@ -3450,13 +3488,30 @@ function updateMorph(dt, joy) {
         (rawFloor - buggy.flightFloor) *
         Math.min(1, dt * (rawFloor > buggy.flightFloor ? 2.6 : 0.8));
       const floorZ = buggy.flightFloor;
-      const hovTgt = 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
-      buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
-      const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
-      const zTgt = floorZ + buggy.hoverZ + hovBob;
-      buggy.climbS = buggy.climbS + ((zTgt - buggy.z) * 0.045 - buggy.climbS) * Math.min(1, dt * 4);
-      buggy.z += (zTgt - buggy.z) * Math.min(1, dt * 3.2);
-      buggy.vz = 0;
+      if (arrivalT != null) {
+        // ── ARRIVAL: scripted descent from the orbit drop-in altitude down to the normal hover,
+        //    then control returns to flight. camZ follows buggy.z down, so the ground rises into
+        //    frame through the oblique projection — the atmosphere is the surface seen from height. ──
+        arrivalT += dt;
+        const k = Math.min(1, arrivalT / ARRIVAL_DUR);
+        const ke = k * k * k * (k * (k * 6 - 15) + 10); // smootherstep: gentle entry + settle
+        buggy.hoverZ = ARRIVAL_ALT + (30 - ARRIVAL_ALT) * ke;
+        const zTgt = floorZ + buggy.hoverZ;
+        buggy.vz = dt > 0 ? Math.max(-220, (zTgt - buggy.z) / dt) : 0; // real descent velocity (retro pose)
+        buggy.climbS += (-14 * (1 - ke) - buggy.climbS) * Math.min(1, dt * 4); // nose-trim on the way down
+        buggy.z = zTgt;
+        buggy.gearS += ((k > 0.62 ? 1 : 0) - buggy.gearS) * Math.min(1, dt * 2.5); // gear drops late
+        if (k >= 1) arrivalT = null;
+      } else {
+        const hovTgt = 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
+        buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
+        const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
+        const zTgt = floorZ + buggy.hoverZ + hovBob;
+        buggy.climbS =
+          buggy.climbS + ((zTgt - buggy.z) * 0.045 - buggy.climbS) * Math.min(1, dt * 4);
+        buggy.z += (zTgt - buggy.z) * Math.min(1, dt * 3.2);
+        buggy.vz = 0;
+      }
     } else {
       buggy.hoverZ = 0;
       buggy.flightFloor = null; // next takeoff starts from fresh ground
@@ -4654,6 +4709,30 @@ function resetMorphState() {
   T_HS = 1.25;
   buggy.rippleT = 0;
 }
+// ── ship arrival: seed the morpher in SHIP form at the orbit drop-in altitude so it descends
+//    into the surface under the existing flight + camera. Called by createSurface (arrival on). ──
+function startArrival() {
+  const fl = tempAmt > 0 ? Math.max(elevAt(buggy.x, buggy.y), WATER_LVL) : elevAt(buggy.x, buggy.y);
+  buggy.form = 0;
+  buggy.morph = 0;
+  buggy.morphRoute = null;
+  buggy.formS = 1;
+  buggy.morphS = 1; // already in ship form on entry
+  buggy.flightFloor = fl;
+  buggy.hoverZ = ARRIVAL_ALT;
+  buggy.z = fl + ARRIVAL_ALT;
+  buggy.vz = 0;
+  buggy.air = false;
+  buggy.gearS = 0; // gear stowed at altitude, drops near touchdown
+  buggy.bankS = 0;
+  buggy.climbS = 0;
+  camZ = buggy.z;
+  camVert = 0;
+  arrivalT = 0;
+}
+function isArriving() {
+  return arrivalT != null;
+}
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
 // The bot<->ship routing + swipe-up (the ship) land with slice 2. The easing + crossover burst
 // live in updateMorph; here we only set the target form + the kinetic-morph leap. (proto 5287-5294)
@@ -4760,7 +4839,7 @@ function setPlayerWeapon(w) {
 function requestSmash() {
   wantSmash = true;
 }
-export function createSurface(biome, variant) {
+export function createSurface(biome, variant, arrival = true) {
   const feature = BIOME_FEATURE[biome] || 'craters';
   craterAmt = feature === 'craters' ? 1 : 0;
   barrenAmt = feature === 'peaks' ? 1 : 0;
@@ -4807,6 +4886,7 @@ export function createSurface(biome, variant) {
   qCooldown = 120;
   _lastRenderTime = 0;
   if (terBuf && BW && BH) sizeBuffers(BW, BH);
+  if (arrival) startArrival(); // spawn descending in the ship from orbit altitude
   return {
     biome,
     variant,
@@ -4833,6 +4913,7 @@ export {
   requestSmash,
   getCombatHud,
   isOnFoot,
+  isArriving,
   exitMorph,
   enterMorph,
 };

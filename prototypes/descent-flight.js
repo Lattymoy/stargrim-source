@@ -1,4 +1,9 @@
-import { createSurface, renderSurface, updateMorph } from '../src/space/surfaceWorld.js';
+import {
+  createSurface,
+  renderSurface,
+  updateMorph,
+  isArriving,
+} from '../src/space/surfaceWorld.js';
 import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -147,23 +152,22 @@ const STATE = {
   time: 0,
 };
 
-// the real top-down surface, rendered to an offscreen buffer (atmosphere sits over it)
+// after the speck-into-planet flash, the surface portion drives the REAL surfaceWorld arrival:
+// the actual morpher ship descending from altitude into the real surface, camera following.
 const GAME_BIOME = { temperate: 'VERDANT', scorched: 'SCORCHED', ice: 'ICE', lunar: 'LUNAR' };
-const surfBuf = document.createElement('canvas');
-surfBuf.width = W;
-surfBuf.height = H;
-const surfCtx = surfBuf.getContext('2d');
-let surfReady = false;
-function buildSurface(biome) {
-  const gb = GAME_BIOME[biome] || 'VERDANT';
+const FLASH_T = 0.45; // handoff point: speck enters planet -> surface arrival
+const SPACE_DUR = 9000; // ms to play the space intro (orbit -> speck -> flash)
+let arrivalMode = false;
+let transFlash = 0; // white flash fading out as the surface arrival takes over
+let hudT = 0; // HUD ramp once the ship is down
+let arrivalBiome = null;
+function seedArrival() {
+  const gb = GAME_BIOME[STATE.biome] || 'VERDANT';
   try {
-    createSurface(gb, BIOME_VARIANTS[gb][0]);
-    for (let i = 0; i < 40; i++) updateMorph(16.7, {});
-    renderSurface(surfCtx, W, H, { time: 1200 });
-    surfReady = true;
+    createSurface(gb, BIOME_VARIANTS[gb][0], true); // arrival ON: spawn descending in the ship
+    arrivalBiome = STATE.biome;
   } catch (e) {
-    surfReady = false;
-    console.warn('surface build failed', e);
+    console.warn('arrival seed failed', e);
   }
 }
 
@@ -740,6 +744,7 @@ function shakeAmt(t) {
   return 0;
 }
 function render(t) {
+  // SPACE intro only: orbit -> the morph fires as a speck into the planet -> flash.
   const B = BIOMES[STATE.biome];
   const sa = shakeAmt(t);
   const sx = sa ? (Math.random() - 0.5) * sa : 0;
@@ -748,83 +753,26 @@ function render(t) {
   ctx.translate(sx, sy);
   ctx.fillStyle = '#03040a';
   ctx.fillRect(-12, -12, W + 24, H + 24);
-
-  if (t < 0.45) {
-    // ── top-down regime: orbit, then the morph fires as a speck into the planet ──
-    drawOrbit(ctx, B, t);
-    drawSpeck(ctx, B, t);
-  } else {
-    // ── top-down regime: the atmosphere is a higher layer over the surface scene ──
-    const alt = 1 - ease(clamp01((t - 0.45) / 0.55)); // 1 = high in cloud, 0 = on the ground
-    const heat = clamp01(1 - (t - 0.45) / 0.14);
-    const land = ease(clamp01((t - 0.9) / 0.1));
-
-    // GROUND: the real top-down surface, with a slight approach zoom as we drop
-    if (surfReady) {
-      const zoom = lerp(0.9, 1, 1 - alt);
-      const dw = W * zoom,
-        dh = H * zoom;
-      ctx.drawImage(surfBuf, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    } else {
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, rgb(B.groundFar));
-      g.addColorStop(1, rgb(B.groundNear));
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    }
-    // haze tint over the ground, heavy high
-    ctx.fillStyle = rgba(B.haze, 0.4 * alt);
-    ctx.fillRect(0, 0, W, H);
-
-    // the morph descending onto the surface (top-down): shadow converges, hull grows.
-    // fades into the rover that's already in the surface render at touchdown.
-    const cx = W * 0.5,
-      cy = H * 0.46;
-    const mscale = lerp(0.42, 0.95, 1 - alt);
-    const fade = 1 - ease(clamp01((t - 0.92) / 0.05));
-    if (fade > 0) {
-      const shX = cx + alt * 26,
-        shY = cy + alt * 18;
-      ctx.save();
-      ctx.globalAlpha = fade * (0.12 + 0.45 * (1 - alt));
-      ctx.fillStyle = '#05070c';
-      ctx.beginPath();
-      ctx.ellipse(shX, shY, 13 * mscale, 6.5 * mscale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      drawTopMorph(ctx, cx, cy, mscale, heat, fade);
-    }
-    // touchdown dust ring
-    if (land > 0) {
-      for (let i = 0; i < 14; i++) {
-        const a2 = (i / 14) * Math.PI * 2 + hash(i, 2);
-        const dist = lerp(8, 70, easeOut(land)) * (0.6 + hash(i, 3) * 0.5);
-        const dx = Math.cos(a2) * dist,
-          dy = Math.sin(a2) * dist;
-        const r = lerp(6, 22, easeOut(land)) * (0.6 + hash(i, 4) * 0.5);
-        const gg = ctx.createRadialGradient(cx + dx, cy + dy, 0, cx + dx, cy + dy, r);
-        gg.addColorStop(0, rgba(mix(B.groundNear, [220, 210, 180], 0.5), 0.45 * (1 - land)));
-        gg.addColorStop(1, rgba(B.groundNear, 0));
-        ctx.fillStyle = gg;
-        ctx.beginPath();
-        ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    // CLOUD DECK above us: socked-in high, parts as we descend, puffs streaming past
-    drawCloudDeck(ctx, B, alt, STATE.scroll);
-    // surface HUD slides in at the end
-    drawHUD(ctx, land);
-  }
-
+  drawOrbit(ctx, B, t);
+  drawSpeck(ctx, B, t);
   ctx.restore();
-
-  // entry flash where the speck enters the planet
   const flash = clamp01(1 - Math.abs(t - 0.45) / 0.05);
   if (flash > 0) {
     ctx.fillStyle = rgba([255, 252, 245], flash * 0.85);
     ctx.fillRect(0, 0, W, H);
   }
+  vignette(ctx);
+}
+
+// SURFACE arrival: the REAL surfaceWorld render, ship descending from altitude into the world.
+function renderArrival(dt) {
+  renderSurface(ctx, W, H, { time: STATE.time * 1000 });
+  if (transFlash > 0) {
+    ctx.fillStyle = rgba([255, 252, 245], transFlash * 0.85);
+    ctx.fillRect(0, 0, W, H);
+    transFlash -= dt / 1000 / 0.45;
+  }
+  drawHUD(ctx, clamp01(hudT / 0.5)); // surface HUD slides in once the ship is down
   vignette(ctx);
 }
 
@@ -834,19 +782,29 @@ function frame(now) {
   const dt = Math.min(50, now - last);
   last = now;
   STATE.time += dt / 1000;
-  // forward motion through the atmosphere (drives cloud + ground scroll)
-  STATE.scroll += dt * (0.05 + 1.4 * ease(clamp01((STATE.t - 0.45) / 0.45)));
-  STATE.cloudRise += dt * (0.06 + 0.9 * ease(clamp01((STATE.t - 0.45) / 0.5)));
-  if (STATE.playing) {
-    STATE.t = Math.min(1, STATE.t + dt / 12000);
-    scrub.value = String((STATE.t * 1000) | 0);
-    if (STATE.t >= 1) {
-      STATE.playing = false;
-      playBtn.textContent = 'Replay';
-    }
+  // mode handoff at the flash: space intro -> real surface arrival
+  if (STATE.t >= FLASH_T && !arrivalMode) {
+    arrivalMode = true;
+    transFlash = 1;
+    hudT = 0;
+    seedArrival();
+  } else if (STATE.t < FLASH_T && arrivalMode) {
+    arrivalMode = false;
   }
-  phaseLbl.textContent = phaseName(STATE.t);
-  render(STATE.t);
+  if (arrivalMode) {
+    if (STATE.biome !== arrivalBiome) seedArrival(); // re-seed if biome switched
+    updateMorph(dt / 1000, { x: 0, y: 0 });
+    if (!isArriving()) hudT += dt / 1000;
+    renderArrival(dt);
+    phaseLbl.textContent = isArriving() ? 'descending' : 'surface';
+  } else {
+    if (STATE.playing) {
+      STATE.t = Math.min(FLASH_T, STATE.t + dt / SPACE_DUR);
+      scrub.value = String((STATE.t * 1000) | 0);
+    }
+    render(STATE.t);
+    phaseLbl.textContent = phaseName(STATE.t);
+  }
   requestAnimationFrame(frame);
 }
 scrub.addEventListener('input', () => {
@@ -855,8 +813,14 @@ scrub.addEventListener('input', () => {
   playBtn.textContent = 'Play';
 });
 playBtn.addEventListener('click', () => {
-  if (STATE.t >= 1) STATE.t = 0;
-  STATE.playing = !STATE.playing;
+  if (arrivalMode) {
+    STATE.t = 0;
+    arrivalMode = false;
+    STATE.playing = true;
+  } else {
+    if (STATE.t >= FLASH_T) STATE.t = 0;
+    STATE.playing = !STATE.playing;
+  }
   playBtn.textContent = STATE.playing ? 'Pause' : 'Play';
 });
 muteBtn.addEventListener('click', () => {
@@ -869,7 +833,6 @@ for (const key of Object.keys(BIOMES)) {
   if (key === STATE.biome) b.classList.add('on');
   b.addEventListener('click', () => {
     STATE.biome = key;
-    buildSurface(key);
     [...biomesRow.children].forEach((c) => c.classList.remove('on'));
     b.classList.add('on');
   });
@@ -877,13 +840,13 @@ for (const key of Object.keys(BIOMES)) {
 }
 
 initStars();
-buildSurface(STATE.biome);
 requestAnimationFrame(frame);
 window.__descent = {
   set(t, biome) {
     STATE.t = t;
     if (biome) STATE.biome = biome;
     STATE.time = 2;
+    if (t < FLASH_T) arrivalMode = false;
   },
   STATE,
 };
