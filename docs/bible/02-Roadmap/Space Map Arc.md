@@ -440,3 +440,13 @@ vesselScene); the inter-system cruise now runs at the prototype-tuned speed too.
 sits at screen centre because the camera follows the vessel (`FOLLOW_EASE` 1) -- that read
 as "the centre of the galaxy," not a system-resolution bug (the `systemSeed` round-trip via
 `locationOf` is sound).
+
+**Start-state fix (`5a0535d`).** That bugfix exposed a deeper one: the game boots straight
+into flight with a **bare** location (just the universe seed -- gameState's initial
+`location` is `universeLocation()` only), so flight fell back to system seed `0` (not a node
+of any galaxy) and warping out had nothing real to orbit -> the core fallback again. Now
+`startRuntime` seeds a coherent start when `game.location.systemSeed` is null: a **random
+galaxy** within the universe search band + a **random outer-rim system** (a galaxy node far
+from centre, never the core), random per new game + fixed for the session. So `game.location`
+carries `{universeSeed, galaxySeed, systemSeed}` from boot and warping out orbits the real
+system. Verified the picked system resolves in the regenerated galaxy.
