@@ -176,8 +176,16 @@
         <button id="exportLib">EXPORT</button>
         <button id="importLib">IMPORT</button>
       </div>
+      <div class="grp" style="border-left: 1px solid #2c3340; padding-left: 12px">
+        <label>gen size</label><input id="genSize" type="range" min="22" max="78" value="40" />
+        <label>rough</label><input id="genRough" type="range" min="0" max="100" value="40" />
+        <button id="generate">GENERATE</button>
+        <button id="genBatch">GEN&rarr;LIB &times;6</button>
+      </div>
     </div>
-    <div id="lib"><span class="empty">library empty — sculpt a room, place ports, SAVE</span></div>
+    <div id="lib">
+      <span class="empty">library empty — GENERATE a room or sculpt one, then SAVE</span>
+    </div>
     <div id="stage">
       <div class="panel">
         <canvas id="plan"></canvas>
@@ -684,7 +692,7 @@
         const names = Object.keys(lib);
         if (!names.length) {
           el.innerHTML =
-            '<span class="empty">library empty — sculpt a room, place ports, SAVE</span>';
+            '<span class="empty">library empty — GENERATE a room or sculpt one, then SAVE</span>';
           return;
         }
         el.innerHTML = '';
@@ -751,10 +759,7 @@
         renderLibList();
         alert('saved "' + name + '" (' + cgw + 'x' + cgh + ', ' + cport.length + ' ports)');
       }
-      function loadBlock(name) {
-        const lib = loadLib();
-        const blk = lib[name];
-        if (!blk) return;
+      function placeBlock(blk) {
         depth.fill(NaN);
         ports = [];
         const baseGX = Math.round((0 - WXMIN) / CELL) - Math.round(blk.gw / 2);
@@ -790,6 +795,96 @@
         player.y = -40;
         recomputeHF();
         redrawPlanBuf();
+      }
+      function loadBlock(name) {
+        const blk = loadLib()[name];
+        if (blk) placeBlock(blk);
+      }
+
+      // ---------------- procedural block generator (cellular-automata cave rooms) ----------------
+      const PORT_CELLS = 16; // generated spine / port width in cells (~the locked corridor width)
+      function genRoom(size, rough) {
+        const rnd = Math.random;
+        const gw = size + Math.floor(rnd() * size * 0.4);
+        const gh = size + Math.floor(rnd() * size * 0.6);
+        let g = new Uint8Array(gw * gh); // 1 = floor
+        const fill = 0.4 + rough * 0.12;
+        for (let y = 0; y < gh; y++)
+          for (let x = 0; x < gw; x++) {
+            const border = x === 0 || y === 0 || x === gw - 1 || y === gh - 1;
+            g[y * gw + x] = border ? 0 : rnd() > fill ? 1 : 0;
+          }
+        const passes = 4 + Math.round(rough * 2);
+        for (let p = 0; p < passes; p++) {
+          const n = new Uint8Array(gw * gh);
+          for (let y = 0; y < gh; y++)
+            for (let x = 0; x < gw; x++) {
+              let wall = 0;
+              for (let dy = -1; dy <= 1; dy++)
+                for (let dx = -1; dx <= 1; dx++) {
+                  if (!dx && !dy) continue;
+                  const nx = x + dx,
+                    ny = y + dy;
+                  if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) {
+                    wall++;
+                    continue;
+                  }
+                  if (!g[ny * gw + nx]) wall++;
+                }
+              n[y * gw + x] = wall >= 5 ? 0 : 1;
+            }
+          g = n;
+        }
+        // central spine: a full-height floor column so the T/B ports connect through the room
+        const cx = gw >> 1,
+          hs = PORT_CELLS >> 1;
+        for (let y = 0; y < gh; y++)
+          for (let x = cx - hs; x <= cx + hs; x++) if (x >= 0 && x < gw) g[y * gw + x] = 1;
+        // keep only the spine-connected floor (discard isolated pockets)
+        const out = new Uint8Array(gw * gh);
+        const st = [[cx, 0]];
+        out[cx] = 1;
+        while (st.length) {
+          const [x, y] = st.pop();
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            const nx = x + dx,
+              ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+            if (g[ny * gw + nx] && !out[ny * gw + nx]) {
+              out[ny * gw + nx] = 1;
+              st.push([nx, ny]);
+            }
+          }
+        }
+        return {
+          type: blockType,
+          gw,
+          gh,
+          floor: FLOOR,
+          cells: Array.from(out),
+          ports: [
+            { edge: 'T', pos: cx, width: PORT_CELLS },
+            { edge: 'B', pos: cx, width: PORT_CELLS },
+          ],
+        };
+      }
+      let genSize = 40,
+        genRough = 0.4;
+      function genToLib(n) {
+        const lib = loadLib();
+        for (let i = 0; i < n; i++) {
+          const blk = genRoom(genSize, genRough);
+          const name = 'gen-' + Date.now().toString(36).slice(-3) + i;
+          lib[name] = { ...blk, name };
+        }
+        saveLib(lib);
+        renderLibList();
+        alert('generated ' + n + ' blocks into the library');
       }
 
       // ---------------- controls ----------------
@@ -852,6 +947,10 @@
           alert('bad JSON: ' + e.message);
         }
       };
+      document.getElementById('genSize').oninput = (e) => (genSize = +e.target.value);
+      document.getElementById('genRough').oninput = (e) => (genRough = +e.target.value / 100);
+      document.getElementById('generate').onclick = () => placeBlock(genRoom(genSize, genRough));
+      document.getElementById('genBatch').onclick = () => genToLib(6);
 
       // ---------------- starter block ----------------
       function seedDab(wx, wy, rCells) {

@@ -242,8 +242,17 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   The saved block format is `{ name, type, gw, gh, floor, cells (floor mask), ports
   [{edge, pos, width}] }`, which is what the assembler will consume in phase 4.
   Headless-verified: save-crop then load-place preserves the floor mask exactly and lands
-  every port on its correct edge. Awaiting Mac authoring a block or two and reacting to the
-  tool.
+  every port on its correct edge. **Procedural generator added (2026-06-18):** rather than
+  hand-sculpt every room, a cellular-automata cave generator (random fill, smoothing
+  passes, a guaranteed central spine so the T/B ports always connect, keep the
+  spine-connected region) produces varied Stargrim-native cave rooms with ports auto-placed.
+  GENERATE drops a fresh room into the editor (walk it, tweak, save); GEN&rarr;LIB x6
+  batch-fills the library; size and rough sliders control it. Daggerfall's own blocks were
+  rejected for this: they are 3D / multi-level / medieval, with no clean 2D-top-down
+  conversion, and the only thing worth taking (the assembly system) was already taken.
+  Headless-verified: generated rooms are connected, have real cave body beyond the spine,
+  and the ports land on floor. The block builder is now generate-the-bulk plus
+  hand-craft-the-special (a boss, a set-piece). Awaiting Mac trying it.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
