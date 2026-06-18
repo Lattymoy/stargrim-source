@@ -3865,14 +3865,15 @@ function updateMorph(dt, joy) {
   const fr = Math.max(0, 1 - FRIC * dt * (jx || jy ? 0.4 : 1));
   buggy.vx *= fr;
   buggy.vy *= fr;
-  // deep ocean is a wall: move per-axis so the rover slides along the shoreline instead of
-  // sticking, and zero the velocity INTO the wall so it does not keep pressing
+  // deep ocean is a wall for GROUND traversal: move per-axis so the rover slides along the
+  // shoreline instead of sticking, and zero the velocity INTO the wall so it does not keep
+  // pressing. The ship flies (shipLock), so it passes over deep water freely.
   {
     const mnx = buggy.x + buggy.vx * dt;
     const mny = buggy.y + buggy.vy * dt;
-    if (inDeepWater(mnx, buggy.y)) buggy.vx = 0;
+    if (!shipLock && inDeepWater(mnx, buggy.y)) buggy.vx = 0;
     else buggy.x = mnx;
-    if (inDeepWater(buggy.x, mny)) buggy.vy = 0;
+    if (!shipLock && inDeepWater(buggy.x, mny)) buggy.vy = 0;
     else buggy.y = mny;
   }
   const speed = Math.hypot(buggy.vx, buggy.vy);
