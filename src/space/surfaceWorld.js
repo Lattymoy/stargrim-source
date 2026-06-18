@@ -155,6 +155,39 @@ function fbmC(x, y, s, oct) {
   return v / norm;
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+// tileable value noise: the integer lattice wraps modulo P, so the field repeats seamlessly every P cells
+function vnoiseT(x, y, s, P) {
+  const x0 = Math.floor(x),
+    y0 = Math.floor(y);
+  const fx = x - x0,
+    fy = y - y0;
+  const xa = ((x0 % P) + P) % P,
+    xb = (((x0 + 1) % P) + P) % P;
+  const ya = ((y0 % P) + P) % P,
+    yb = (((y0 + 1) % P) + P) % P;
+  const a = hash(xa, ya, s),
+    b = hash(xb, ya, s),
+    c = hash(xa, yb, s),
+    d = hash(xb, yb, s);
+  const sx = fx * fx * (3 - 2 * fx),
+    sy = fy * fy * (3 - 2 * fy);
+  return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
+}
+// tileable fbm over a texture W cells wide: integer frequency doubling keeps every octave periodic
+function fbmT(x, y, s, oct, W) {
+  let v = 0,
+    amp = 0.6,
+    freq = 0.5,
+    norm = 0;
+  for (let i = 0; i < oct; i++) {
+    const P = Math.max(1, Math.round(W * freq));
+    v += vnoiseT(x * freq, y * freq, s + i * 7, P) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return v / norm;
+}
 // ridged noise: peaks (=1) along the v=0.5 contours -> connected ridgelines, valleys between
 function ridged(x, y, s) {
   return 1 - Math.abs(vnoise(x, y, s) - 0.5) * 2;
@@ -1237,7 +1270,7 @@ function renderTerrain() {
 //    camera is above the ground. Socked-in at drop altitude, parts as the ship descends to land.
 //    (The terrain itself has no sky/horizon; this is a screen-space deck on top of it.) ──
 // ── arrival cloud textures: cel-shaded noise mass, sun-lit from the noise gradient ──
-function buildCloudTex(seed) {
+function buildCloudTex(seed, tiled) {
   const res = CLOUD.res;
   const buf = document.createElement('canvas');
   buf.width = res;
@@ -1245,7 +1278,8 @@ function buildCloudTex(seed) {
   const bx = buf.getContext('2d');
   const img = bx.createImageData(res, res);
   const dat = img.data;
-  const cell = res / (CLOUD.span / CLOUD.noiseScale);
+  const W = 14; // texture width in noise cells (integer -> tileable)
+  const cell = tiled ? res / W : res / (CLOUD.span / CLOUD.noiseScale);
   const cov = CLOUD.coverage,
     soft = CLOUD.softness;
   const steps = Math.max(2, CLOUD.posterize || 4);
@@ -1254,9 +1288,15 @@ function buildCloudTex(seed) {
     for (let px = 0; px < res; px++) {
       const nx = px / cell,
         ny = py / cell;
-      const d = fbmC(nx, ny, seed, CLOUD.octaves);
-      const macro = fbmC(nx * 0.45, ny * 0.45, seed + 51, 3);
-      dn[py * res + px] = d * 0.7 + macro * 0.55 - 0.12;
+      let v;
+      if (tiled) {
+        v = fbmT(nx, ny, seed, CLOUD.octaves, W) * 1.25 - 0.25;
+      } else {
+        const d = fbmC(nx, ny, seed, CLOUD.octaves);
+        const macro = fbmC(nx * 0.45, ny * 0.45, seed + 51, 3);
+        v = d * 0.7 + macro * 0.55 - 0.12;
+      }
+      dn[py * res + px] = v;
     }
   // light direction from the star's real azimuth, biased to come from above
   let lx = Math.cos(SUN.az),
@@ -1269,13 +1309,20 @@ function buildCloudTex(seed) {
       const i = py * res + px;
       const d = dn[i];
       let mass = ss(cov - soft, cov + soft, d);
-      const ex = Math.min(px, res - px) / (res * 0.14);
-      const ey = Math.min(py, res - py) / (res * 0.14);
-      mass *= clamp01(ex) * clamp01(ey);
-      const xm = dn[py * res + Math.max(0, px - 1)],
-        xp = dn[py * res + Math.min(res - 1, px + 1)];
-      const ym = dn[Math.max(0, py - 1) * res + px],
-        yp = dn[Math.min(res - 1, py + 1) * res + px];
+      if (!tiled) {
+        // soft border fade for the finite arrival patch; the tiled cruise field must repeat, so no fade
+        const ex = Math.min(px, res - px) / (res * 0.14);
+        const ey = Math.min(py, res - py) / (res * 0.14);
+        mass *= clamp01(ex) * clamp01(ey);
+      }
+      const pxm = tiled ? (px - 1 + res) % res : Math.max(0, px - 1);
+      const pxp = tiled ? (px + 1) % res : Math.min(res - 1, px + 1);
+      const pym = tiled ? (py - 1 + res) % res : Math.max(0, py - 1);
+      const pyp = tiled ? (py + 1) % res : Math.min(res - 1, py + 1);
+      const xm = dn[py * res + pxm],
+        xp = dn[py * res + pxp];
+      const ym = dn[pym * res + px],
+        yp = dn[pyp * res + px];
       let shade = 0.6 - ((xp - xm) * lx + (yp - ym) * ly) * 5.5 + (d - cov) * 0.5;
       shade = clamp01(shade);
       shade = Math.round(shade * steps) / steps;
@@ -1328,13 +1375,20 @@ function buildArrivalClouds() {
   for (let i = 0; i < n; i++) {
     const k = n === 1 ? 0.5 : i / (n - 1);
     const alt = CLOUD.botAlt + (CLOUD.topAlt - CLOUD.botAlt) * k;
-    const base = buildCloudTex(cloudSeed + i * 13);
-    cloudLayers.push({
+    const base = buildCloudTex(cloudSeed + i * 13, false);
+    const layer = {
       alt,
       par: 1.3 + (0.55 - 1.3) * k, // lower planes scroll a touch faster (parallax)
       texTop: tintCloudTex(base, alt, pal, true),
       texUnder: tintCloudTex(base, alt, pal, false),
-    });
+    };
+    if (i === 0) {
+      // the persistent cruise deck is an infinite tiled field -> seamless (tileable) texture
+      const baseT = buildCloudTex(cloudSeed + i * 13, true);
+      layer.texTiledTop = tintCloudTex(baseT, alt, pal, true);
+      layer.texTiledUnder = tintCloudTex(baseT, alt, pal, false);
+    }
+    cloudLayers.push(layer);
   }
 }
 // the arrival atmosphere: cloud planes warped through the projection + altitude haze
@@ -1372,21 +1426,38 @@ function renderArrivalAtmo(ctx, w, h) {
     op *= gFade;
     const inside = clamp01(1 - dist / CLOUD.band) * gFade;
     if (op <= 0.004 && inside <= 0.004) continue;
-    const tex = above ? L.texTop : L.texUnder;
+    const cruise = arrivalT == null; // persistent deck -> infinite tiled field (seamless, no runout)
+    const tex = cruise ? (above ? L.texTiledTop : L.texTiledUnder) : above ? L.texTop : L.texUnder;
     const span = CLOUD.span;
     const texelW = span / tex.width;
     const sa = ZV * texelW;
     const sd = T_CT * ZV * texelW;
     const sx = CLOUD.windX * t * L.par;
     const sy = CLOUD.windY * t * L.par;
-    const cpar = arrivalT != null ? L.par : 0; // camera parallax: descent drop only (cruise deck needs tiling)
-    const e = BW / 2 + ZV * (sx - span / 2 - camShX - cam.x * cpar);
-    const f = HORIZON - (dZ - camVert) * T_HS * ZV + T_CT * ZV * (sy - span / 2 - cam.y * cpar);
-    if (op > 0.004 && f + sd * tex.height > -30 && f < h + 30) {
+    // parallax: the deck slides with camera movement like the surface. The cruise field tiles
+    // (repeating pattern) so it never runs off-screen; the arrival patch only rides the small weave.
+    const e = BW / 2 + ZV * (sx - span / 2 - camShX - cam.x * L.par);
+    const f = HORIZON - (dZ - camVert) * T_HS * ZV + T_CT * ZV * (sy - span / 2 - cam.y * L.par);
+    if (op > 0.004) {
       ctx.save();
       ctx.globalAlpha = clamp01(op);
       ctx.transform(sa, 0, 0, sd, e, f); // compose the affine onto the scene transform
-      ctx.drawImage(tex, 0, 0);
+      if (cruise) {
+        let pat = above ? L.patTop : L.patUnder;
+        if (!pat) {
+          pat = ctx.createPattern(tex, 'repeat');
+          if (above) L.patTop = pat;
+          else L.patUnder = pat;
+        }
+        if (pat) {
+          ctx.fillStyle = pat;
+          const tx0 = -e / sa,
+            ty0 = -f / sd;
+          ctx.fillRect(tx0 - 2, ty0 - 2, w / sa + 4, h / sd + 4); // tile across the whole view
+        }
+      } else if (f + sd * tex.height > -30 && f < h + 30) {
+        ctx.drawImage(tex, 0, 0);
+      }
       ctx.restore();
     }
     if (inside > 0.01 && arrivalT != null) {
