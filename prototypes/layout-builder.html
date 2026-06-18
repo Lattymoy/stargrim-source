@@ -348,6 +348,7 @@
       }
       // per-biome surface treatment layered onto the ramp colour
       function treat(kind, wx, wy, z, sh, lam, col, tint) {
+        const floor = z < -2;
         if (kind === 'rock' || kind === 'strata') {
           // sedimentary strata: brightness banding up the wall (z) + faint mottle
           const amp = kind === 'strata' ? 0.12 : 0.06;
@@ -356,8 +357,17 @@
           col[0] *= f;
           col[1] *= f;
           col[2] *= f;
-        } else if (kind === 'lava' && z < -2 && tint) {
-          // molten veins on the floor: bright emissive ridges where the crack field peaks
+          if (floor) {
+            // grit / rubble speckle scattered on the ground
+            const g = 1 + (vn(wx * 0.55, wy * 0.55) - 0.5) * 0.22;
+            col[0] *= g;
+            col[1] *= g;
+            col[2] *= g;
+          }
+        } else if (kind === 'lava' && floor && tint) {
+          // floor: broad molten pools + bright veins, emissive
+          const pool = vn(wx * 0.02, wy * 0.02);
+          if (pool > 0.62) mix3(col, tint, Math.min(1, (pool - 0.62) * 3) * 0.85);
           const n = vn(wx * 0.06, wy * 0.06);
           const vein = 1 - Math.min(1, Math.abs(n - 0.5) / 0.07);
           if (vein > 0) mix3(col, tint, vein * vein * 0.92);
@@ -372,10 +382,21 @@
             col[1] *= d;
             col[2] *= d;
           }
-        } else if (kind === 'moss' && lam > 0.3 && tint) {
-          // lichen patches on the lit upper rock
-          const n = vn(wx * 0.03, wy * 0.03);
-          if (n > 0.55) mix3(col, tint, Math.min(1, (n - 0.55) * 2) * 0.5);
+          if (floor && tint) {
+            // frost flecks scattered on the ice floor
+            const fp = vn(wx * 0.42, wy * 0.42);
+            if (fp > 0.6) mix3(col, tint, (fp - 0.6) * 0.6);
+          }
+        } else if (kind === 'moss' && tint) {
+          // lichen on lit upper rock, denser ground cover on the floor
+          if (lam > 0.3) {
+            const n = vn(wx * 0.03, wy * 0.03);
+            if (n > 0.55) mix3(col, tint, Math.min(1, (n - 0.55) * 2) * 0.5);
+          }
+          if (floor) {
+            const m = vn(wx * 0.045, wy * 0.045);
+            if (m > 0.45) mix3(col, tint, Math.min(1, (m - 0.45) * 2) * 0.6);
+          }
         }
       }
       function projX(wx) {
@@ -1067,6 +1088,12 @@
               connectors.push({ ai: hi, ap: portIdx(h.block, edge), bi, bp: portIdx(branch, 'T') });
             }
           });
+        // roll this dungeon's planet (biome) from the same seed: type, then a variant of it
+        const types = [...new Set(BIOMES.map((b) => b.type))];
+        const ptype = types[Math.floor(rnd() * types.length)];
+        const ofType = BIOMES.filter((b) => b.type === ptype);
+        activeBiome = ofType[Math.floor(rnd() * ofType.length)];
+        biomeEl.value = BIOMES.indexOf(activeBiome);
         drawLayout();
       }
 

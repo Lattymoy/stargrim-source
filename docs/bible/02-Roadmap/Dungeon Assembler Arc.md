@@ -349,6 +349,19 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   `grass`, Ice `accent`). So the dungeon walls now cover every planet colour variant in the
   game, in sync with the surface + orbital renderers, with zero drift (no duplicated data).
   Vite bundles the palette into its own chunk; gates green. Awaiting Mac reacting.
+
+  **Floor treatments + auto-biome added (2026-06-18):** the treatment pass now gives the
+  FLOOR its own biome detail (z < -2 branch), not just the walls: Scorched gets broad
+  emissive molten POOLS plus the veins; Ice gets scattered frost flecks on the cracked floor;
+  rock/strata gets grit/rubble speckle on the ground; Verdant gets denser moss ground cover.
+  And GEN LAYOUT now rolls the dungeon's PLANET from the same seed: after building the layout
+  it picks a biome type then a variant of that type from the seeded RNG and sets the selector,
+  so each generated dungeon arrives pre-skinned with a planet-appropriate biome (reproducible:
+  the seed fixes layout + planet together; the biome roll is appended after the layout picks
+  so existing layout reproducibility is unchanged). The manual selector still overrides. This
+  closes the texture pass: every planet colour, per-biome wall + floor treatments, and the
+  biome auto-picked per dungeon. Gates green. The remaining texture nicety is propagating the
+  biome system to the block builder's walk view. Awaiting Mac reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
