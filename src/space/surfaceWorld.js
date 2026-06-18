@@ -1482,8 +1482,13 @@ function renderArrivalAtmo(ctx, w, h) {
     if (op > 0.004) {
       ctx.save();
       ctx.globalAlpha = clamp01(op);
-      ctx.transform(sa, 0, 0, sd, e, f); // compose the affine onto the scene transform
       if (cruise) {
+        // snap the field's screen origin to whole pixels. The tiled pattern is nearest-neighbour
+        // sampled (pixelArt), so a sub-pixel scroll re-quantises the texels every frame and
+        // shimmers; whole-pixel steps keep the sampling stable between steps, killing the flicker.
+        const ex = Math.round(e),
+          fy = Math.round(f);
+        ctx.transform(sa, 0, 0, sd, ex, fy); // compose the affine onto the scene transform
         let pat = above ? L.patTop : L.patUnder;
         if (!pat) {
           pat = ctx.createPattern(tex, 'repeat');
@@ -1492,12 +1497,13 @@ function renderArrivalAtmo(ctx, w, h) {
         }
         if (pat) {
           ctx.fillStyle = pat;
-          const tx0 = -e / sa,
-            ty0 = -f / sd;
+          const tx0 = -ex / sa,
+            ty0 = -fy / sd;
           ctx.fillRect(tx0 - 2, ty0 - 2, w / sa + 4, h / sd + 4); // tile across the whole view
         }
-      } else if (f + sd * tex.height > -30 && f < h + 30) {
-        ctx.drawImage(tex, 0, 0);
+      } else {
+        ctx.transform(sa, 0, 0, sd, e, f); // compose the affine onto the scene transform
+        if (f + sd * tex.height > -30 && f < h + 30) ctx.drawImage(tex, 0, 0);
       }
       ctx.restore();
     }
