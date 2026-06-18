@@ -164,7 +164,7 @@ export class SurfaceScene extends Scene {
           systemSeed: this._resolved ? this._resolved.systemSeed : 0,
           bodyId: this._resolved ? this._resolved.bodyId : null,
         },
-        effect: 'fade',
+        effect: 'ascent',
       });
     }
     this._wasExiting = exiting;
