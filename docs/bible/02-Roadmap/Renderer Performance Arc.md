@@ -177,8 +177,10 @@ physics/walkable/zones) and passes extra returns through module-global scratch v
 lava-damage check at L3937), so the terrain parity gate (pixels only) does not cover it.
 Staged: **A** move the pure-noise base (hash/vnoise/fbm/ridged/ihash/ss/cellEdge/mixc) -- DONE,
 byte-identical, imported, parity green; **B** refactor the scratch side-channels into elevAt
-RETURNS (out-param for the ~3 readers; the other 51 callers unchanged) + a kernel per-surface
-`configure()` for biome amounts + noise seeds -- needs a physics check beyond the pixel gate;
+RETURNS (out-param for the ~3 readers; the other 51 callers unchanged) -- B1 DONE: one reusable
+`_terrAux` object replaces the 4 module globals, verified by diff (faithful 1:1 substitution) +
+a 12-world biome sweep (lava/temp/barren/ice all zero-diff); next is B2, move elevAt + the field
+fns into the kernel + a per-surface `configure()` for biome amounts + noise seeds;
 **C** move renderTerrain threading the per-frame params (ZV/T_CT/T_HS/BH/HORIZON are per-frame
 MUTABLE, not bakeable); **D** the worker. Verification is two-pronged: a TEXT-DIFF of moved
 code (byte-identity -> correct for ALL inputs, covering branches a runtime sweep misses) PLUS a

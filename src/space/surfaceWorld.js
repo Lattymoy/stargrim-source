@@ -122,9 +122,10 @@ let craterAmt = 0,
   lavaAmt = 0,
   tempAmt = 0;
 let _lastBE = 0;
-let _riverLava = 0,
-  _riverSpill = 0,
-  _contElev = 0;
+// reusable elevation aux: the explicit out-param the field fns (riverField/temperateField/
+// lavaHeat) write into, replacing the old module-global scratch side-channels. callers that
+// need the extra outputs pass this and read it; z-only callers pass nothing (writes skipped).
+const _terrAux = { riverLava: 0, riverSpill: 0, lavaSpill: 0, contElev: 0 };
 
 // ── noise + helpers (faithful) ──
 // extra-octave fbm for the arrival cloud billow (terrain fbm stays 3-octave)
@@ -350,9 +351,11 @@ function volcanoField(wx, wy) {
   }
   return z;
 }
-function riverField(wx, wy) {
-  _riverLava = 0;
-  _riverSpill = 0;
+function riverField(wx, wy, aux) {
+  if (aux) {
+    aux.riverLava = 0;
+    aux.riverSpill = 0;
+  }
   const n = fbm(wx * RVF, wy * RVF, 91);
   const e = 7;
   const nx = (fbm((wx + e) * RVF, wy * RVF, 91) - n) / e;
@@ -361,13 +364,15 @@ function riverField(wx, wy) {
   const dist = Math.abs(n - 0.5) / g; // ~world-units distance to the river centreline
   if (dist > RV_OUT) return 0;
   if (dist < RV_LAVA) {
-    _riverLava = 1 - 0.25 * (dist / RV_LAVA); // hot, a touch cooler toward the bank
-    _riverSpill = 1;
+    if (aux) {
+      aux.riverLava = 1 - 0.25 * (dist / RV_LAVA); // hot, a touch cooler toward the bank
+      aux.riverSpill = 1;
+    }
     return RV_LVL; // flat glowing lava surface
   }
   if (dist < RV_RIM) {
     const t = (dist - RV_LAVA) / (RV_RIM - RV_LAVA); // 0 lava edge, 1 levee crest
-    _riverSpill = 1 - t; // inner bank near the lava catches its light
+    if (aux) aux.riverSpill = 1 - t; // inner bank near the lava catches its light
     return RV_LVL + (RV_BANK - RV_LVL) * (t * t * (3 - 2 * t)); // steep inner bank
   }
   const t = (dist - RV_RIM) / (RV_OUT - RV_RIM); // 0 crest, 1 outer foot
@@ -456,11 +461,11 @@ function riverCarve(wx, wy, preH) {
   const t = (dist - effW) / (effBank + 1e-6); // 0 bed edge, 1 outer bank foot
   return -RV_DEPTH * (1 - t * t * (3 - 2 * t)); // bank rises back to ground (0 slope at foot)
 }
-function temperateField(wx, wy) {
+function temperateField(wx, wy, aux) {
   // continental macro (very low freq): land above sea, broad ocean basins below.
   const cont = fbm(wx * 0.0006, wy * 0.0006, 53);
   const contElev = (cont - 0.375) * 76; // >0 land (most of the map); <0 the rarer seas
-  _contElev = contElev; // stashed so the render can tell open ocean (macro-low) from inland water
+  if (aux) aux.contElev = contElev; // stashed so the render can tell open ocean (macro-low) from inland water
   let h = contElev;
   // gentle rolling plains + rounded hills on the land (no harsh micro-noise: temperate is
   // eroded and vegetated, not rugged like BARREN).
@@ -686,9 +691,8 @@ function surfPhase(wx, wy) {
 }
 
 // ── render-support fields (deterministic) ──
-let _lavaSpill = 0;
-function lavaHeat(wx, wy) {
-  _lavaSpill = 0;
+function lavaHeat(wx, wy, aux) {
+  if (aux) aux.lavaSpill = 0;
   const ci = Math.floor(wx / VCS),
     cj = Math.floor(wy / VCS);
   const lx = wx - ci * VCS,
@@ -717,24 +721,24 @@ function lavaHeat(wx, wy) {
       const u = Math.sqrt(d2) / (R * wob);
       const lakeHalo = 1 - ss(VPOOL, VRIM + 0.08, u); // lake lights its inner rim/lip
       if (u < VPOOL) {
-        _lavaSpill = 1;
+        if (aux) aux.lavaSpill = 1;
         const e = u / VPOOL; // 0 centre .. 1 lake edge
         return 1 - e * e; // hot lake centre
       }
-      if (lakeHalo > 0) _lavaSpill = lakeHalo;
+      if (lakeHalo > 0 && aux) aux.lavaSpill = lakeHalo;
       return 0;
     }
   }
   return 0;
 }
 
-function roverGroundH(wx, wy) {
+function roverGroundH(wx, wy, aux) {
   let z = baseElev(wx, wy);
   if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
   if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
   if (craterAmt > 0)
     z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
-  if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
+  if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy, aux);
   if (tempAmt > 0) z += temperateField(wx, wy);
   return z;
 }
@@ -884,15 +888,15 @@ function renderTerrain() {
       shTick = true; // march on alternate depth steps, reuse between (depth coherence)
     for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
       const wy = cam.y + relY;
-      const rvH = lavaAmt > 0 ? riverField(wx, wy) : 0;
-      const rvLava = _riverLava; // capture now; dzx's elevAt call clobbers the scratch vars
-      const rvSpill = _riverSpill;
+      const rvH = lavaAmt > 0 ? riverField(wx, wy, _terrAux) : 0;
+      const rvLava = _terrAux.riverLava;
+      const rvSpill = _terrAux.riverSpill;
       const baseZ =
         baseElev(wx, wy) +
         (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
         (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0) +
         (lavaAmt > 0 ? volcanoField(wx, wy) : 0) +
-        (tempAmt > 0 ? temperateField(wx, wy) : 0) +
+        (tempAmt > 0 ? temperateField(wx, wy, _terrAux) : 0) +
         rvH;
       const cv =
         craterAmt > 0
@@ -983,8 +987,8 @@ function renderTerrain() {
         let lavaG = 0,
           lavaSpill = 0;
         if (lavaAmt > 0) {
-          lavaG = lavaHeat(wx, wy); // crater lake
-          lavaSpill = _lavaSpill;
+          lavaG = lavaHeat(wx, wy, _terrAux); // crater lake
+          lavaSpill = _terrAux.lavaSpill;
           if (rvLava > lavaG) lavaG = rvLava; // river-bottom lava
           if (rvSpill > lavaSpill) lavaSpill = rvSpill;
           if (lavaG > 0) {
@@ -1043,11 +1047,11 @@ function renderTerrain() {
             cg += (DIRT[1] + dv * 16 - cg) * dirtW * 0.5;
             cb += (DIRT[2] + dv * 12 - cb) * dirtW * 0.5;
           }
-          // shore treatment: OCEANS (coastal lowland, _contElev near/below the macro sea) get
+          // shore treatment: OCEANS (coastal lowland, contElev near/below the macro sea) get
           // a sand beach leading into the water; inland lakes/ponds/rivers get only a thin
           // damp line, no sand.
           const aboveW = wz - WATER_LVL;
-          if (_contElev < WATER_LVL + 10) {
+          if (_terrAux.contElev < WATER_LVL + 10) {
             const beach = 1 - ss(0, 11, aboveW); // sand band on the coastal approach
             if (beach > 0) {
               const sv = vnoise(wx * 0.05, wy * 0.05, 131) - 0.5;
@@ -1138,7 +1142,7 @@ function renderTerrain() {
           let B = W_SHALLOW[2] + (W_DEEP[2] - W_SHALLOW[2]) * dd;
           // ocean (the macro sea) shows a sandy bottom through its shallows; inland lakes/ponds
           // do not (they keep the clear teal -> blue gradient).
-          if (_contElev < WATER_LVL && depth < 10) {
+          if (_terrAux.contElev < WATER_LVL && depth < 10) {
             const sw = (1 - depth / 10) * 0.7; // sand seen through the shallow water
             R += (150 - R) * sw;
             G += (160 - G) * sw;
@@ -1743,6 +1747,16 @@ if (typeof window !== 'undefined')
   window['__combat'] = () => ({
     arena: !!arena,
     enemies: enemies.filter((e) => !e.dead).length,
+  });
+// dev/test: read the active terrain biome (which feature is driving the raster) so a parity
+// sweep can confirm it covers each branch.
+if (typeof window !== 'undefined')
+  window['__biome'] = () => ({
+    lava: lavaAmt,
+    temp: tempAmt,
+    barren: barrenAmt,
+    ice: iceAmt,
+    crater: craterAmt,
   });
 // ── driving constants. ACCEL/MAX/FRIC are now per-form (set in updateMorph: the walker drives
 //    ARCADE — sharp in, quick stop, low top speed); the slope/camera/air constants are shared. ──
@@ -3871,8 +3885,8 @@ function updateMorph(dt, joy) {
   let lavaUnder = 0;
   if (lavaAmt > 0) {
     lavaUnder = lavaHeat(buggy.x, buggy.y);
-    roverGroundH(buggy.x, buggy.y); // refresh _riverLava at the rover
-    if (_riverLava > lavaUnder) lavaUnder = _riverLava;
+    roverGroundH(buggy.x, buggy.y, _terrAux); // refresh riverLava at the rover
+    if (_terrAux.riverLava > lavaUnder) lavaUnder = _terrAux.riverLava;
   }
   const inLava = lavaUnder > 0.25;
   const lavaContact = inLava && !buggy.air && !shipLock;
@@ -5640,8 +5654,13 @@ export function createSurface(biome, variant, arrival = true) {
     variant,
     feature,
     elevAt,
-    // shade signals set during the most recent elevAt sample (the renderer reads these)
-    shade: () => ({ riverLava: _riverLava, riverSpill: _riverSpill, contElev: _contElev }),
+    // shade signals at the rover, computed fresh (river lava/spill + continental elevation)
+    shade: () => {
+      const a = { riverLava: 0, riverSpill: 0, contElev: 0 };
+      if (lavaAmt > 0) riverField(buggy.x, buggy.y, a);
+      if (tempAmt > 0) temperateField(buggy.x, buggy.y, a);
+      return a;
+    },
   };
 }
 
