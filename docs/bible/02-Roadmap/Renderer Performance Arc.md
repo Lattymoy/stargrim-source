@@ -84,9 +84,37 @@ For a fixed (seed, camera, time, scene), capture the framebuffer **before** a ch
 
 We attack the measured top cost, not the assumed one. The order below is the hypothesis.
 
+### BASELINE (measured 2026-06-18) -- this REORDERS the plan
+
+First profiler run, driven headlessly to a real planet surface (seed 110762612, planet_0,
+no combat), smoothed over ~108 frames via `window.__perf`:
+
+| pass | ms | share |
+| --- | --- | --- |
+| terrain (computeSun + renderTerrain) | 19.3 | **93%** |
+| morph (sprites + FX) | 1.4 | 7% |
+| blit (upscale) | 0.03 | ~0 |
+| atmo (cloud deck) | 0.05 | ~0 |
+| total | 20.8 | -- |
+
+Caveats: headless container CPU, NOT target hardware, so the absolute ms, the fps (43), and
+the governor's RS=3 coarsening are container-relative, not a desktop/phone reading. What is
+load-bearing is the RANKING, and it is architecture-bound (terrain is a full per-pixel
+software raster; morph is a handful of sprites), so it holds on real hardware -- at full
+RS=1 terrain dominates harder still. Morph here is combat-free; even a heavy FX-glow load
+(~16 radial gradients, bounded well under ~5ms) stays far below terrain.
+
+**Conclusion (measure-first):** terrain is the work order, not the FX glows. The glow cache
+would polish 7% while ignoring 93%. So the order below is reordered: the terrain worker
+(was Piece 3) is promoted to **Piece 1**; the glow + actor caches drop to low priority
+(7% combined ceiling). The terrain worker is also the piece that carries the one open
+behavioral question (1-frame terrain latency) -- prototype it and prove the desync invisible
+before committing.
+
 **Piece 0 -- Verification rigs + baseline.** Build A + B; capture the baseline profile on
 target. Deliverable: the per-pass cost table + a working zero-diff parity gate.
-*Lossless: harness-only, touches no render path. Decides the order of 1-4.*
+*Lossless: harness-only, touches no render path. Decides the order of 1-4.* DONE for the
+profiler + the headless baseline (above); the parity gate is the remaining P0 deliverable.
 
 **Piece 1 -- Glow-sprite cache (FX).** Replace the inline per-frame `createRadialGradient`
 calls with a small set of **pre-baked soft-glow sprites** (a white radial-falloff disc
