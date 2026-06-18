@@ -345,25 +345,25 @@ export class GalaxyMap {
       this.uni.panY = this.home ? (this.home.wy != null ? this.home.wy : this.home.y) : 0;
       this.uni.zoom = this.cam.zoom;
     } else if (this.mode === 'universe' && this.cam.zoom >= Z_CROSS) {
-      const h = this.pickHomeNear(this.uni.panX, this.uni.panY);
-      if (h) {
-        this.home = { galaxySeed: h.galaxySeed, wx: h.x, wy: h.y, r: h.radius, type: h.type };
-        if (h.galaxySeed >>> 0 !== this.seed >>> 0) {
-          this.seed = h.galaxySeed >>> 0;
-          this.galaxy = generateGalaxy(this.seed, null);
-          this._texKey = '';
-          // selection belonged to the old galaxy
-          if (this.selectedId != null) {
-            this.selectedId = null;
-            this._emitSelect();
-          }
-        }
-      }
+      // Zoom-out is VIEW-ONLY: zooming back in always returns to the home galaxy and
+      // never adopts whatever galaxy was panned over (that free galaxy-switch was the
+      // bug). Inter-galaxy travel is the black-hole-core warp, not a zoom-in.
       this.mode = 'galaxy';
       this.cam.panX = 0;
       this.cam.panY = 0;
     }
     if (this.mode === 'universe') this.uni.zoom = this.cam.zoom;
+  }
+
+  // Black-hole-core warp: jump to the universe view centred on the home galaxy. The
+  // ship is not drawn at the universe tier (that, plus inter-galaxy travel, is piece 4);
+  // this opens the universe view as the gateway out of the galaxy.
+  enterUniverse() {
+    this.mode = 'universe';
+    this.cam.zoom = GALAXY_MAP_TUNING.Z_CROSS * 0.5; // clearly into the universe view
+    this.uni.zoom = this.cam.zoom;
+    this.uni.panX = this.home ? (this.home.wx != null ? this.home.wx : this.home.x) : 0;
+    this.uni.panY = this.home ? (this.home.wy != null ? this.home.wy : this.home.y) : 0;
   }
 
   _clampCam() {

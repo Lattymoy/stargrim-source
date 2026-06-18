@@ -86,6 +86,7 @@ export class MapScene extends Scene {
     this._vessel = null;
     this._route = null; // queued multi-hop waypoints (node indices) for graph traversal
     this._plan = null; // { target, path }: the previewed warp route (ghost + lane), not flown
+    this._lastMode = null; // last galaxyMap mode, to detect the universe->galaxy return
     this._pose = null;
     this._vHeading = null; // eased render heading (smooths the orbit handoff)
     this._vBurn = 0; // eased plume
@@ -207,6 +208,12 @@ export class MapScene extends Scene {
       this._vHeading += dh * Math.min(1, s * 2.5);
     }
     this._vBurn += (pose.burn - this._vBurn) * Math.min(1, s * 6);
+    // returning from the universe view (a zoom-in) restores the galaxy zoom so the
+    // galaxy isn't left tiny; the follow below recentres on the ship.
+    if (this.map.mode === 'galaxy' && this._lastMode === 'universe') {
+      this.map.cam.zoom = TRAVERSAL.ZOOM;
+    }
+    this._lastMode = this.map.mode;
     // follow the vessel while in galaxy view; universe view stays free-pan, no ship
     if (this.map.mode === 'galaxy') {
       this.map.cam.panX += (pose.x - this.map.cam.panX) * TRAVERSAL.FOLLOW_EASE;
@@ -481,6 +488,8 @@ export class MapScene extends Scene {
       if (this._plan) {
         this._flyRouteTo(this._plan.target);
         this._plan = null;
+      } else if (this._vessel && this._vessel.mode === 'orbit' && this._selectedIsCore) {
+        this.map.enterUniverse(); // black-hole-core warp -> the universe view
       } else if (this._selectedLocation && this._vessel && this._vessel.mode === 'orbit') {
         this.requestTransition({
           to: 'flight',
