@@ -124,15 +124,20 @@ export class GalaxyMap {
   /** Bind to a specific galaxy seed, positioning home at the universe node that
    *  carries it if present near the seed's implied location (used by the flight
    *  handoff: the system's galaxy). Falls back to a standalone galaxy. */
-  setHomeBySeed(galaxySeed) {
+  setHomeBySeed(galaxySeed, galaxyX, galaxyY) {
     const gs = galaxySeed >>> 0;
-    // try to find this exact galaxy as a universe node within a wide search so
-    // the tiers stay the same object; else bind a standalone galaxy at origin.
-    const found = this._findUniverseNodeForSeed(gs);
-    if (found) {
-      this.home = { galaxySeed: gs, wx: found.x, wy: found.y, r: found.radius, type: found.type };
+    if (galaxyX != null && galaxyY != null) {
+      // position carried in the location (the descend + boot start stash it) -> no search
+      this.home = { galaxySeed: gs, wx: galaxyX, wy: galaxyY };
     } else {
-      this.home = { galaxySeed: gs, wx: 0, wy: 0, r: 0.18, type: null };
+      // else find this galaxy as a universe node within a wide search so the tiers stay
+      // coherent; failing that, bind a standalone galaxy at origin.
+      const found = this._findUniverseNodeForSeed(gs);
+      if (found) {
+        this.home = { galaxySeed: gs, wx: found.x, wy: found.y, r: found.radius, type: found.type };
+      } else {
+        this.home = { galaxySeed: gs, wx: 0, wy: 0, r: 0.18, type: null };
+      }
     }
     this.buildGalaxy();
   }
@@ -192,7 +197,10 @@ export class GalaxyMap {
    *  galaxy (a real universe node) + the node's systemSeed. So a host (the flight
    *  scene) gets the real place, never re-deriving the galaxy from the system. */
   locationOf(node) {
-    const loc = withGalaxy(universeLocation(this.universeSeed), this.seed >>> 0);
+    // stash the galaxy's universe position so a re-entry (warp back) skips the node search
+    const gx = this.home && this.home.wx != null ? this.home.wx : null;
+    const gy = this.home && this.home.wy != null ? this.home.wy : null;
+    const loc = withGalaxy(universeLocation(this.universeSeed), this.seed >>> 0, gx, gy);
     return node ? withSystem(loc, node.systemSeed) : loc;
   }
 

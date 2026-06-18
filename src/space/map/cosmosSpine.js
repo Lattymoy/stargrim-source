@@ -46,6 +46,8 @@ export const DEFAULT_UNIVERSE_SEED = 0x5eed;
  * @property {number} [galaxySeed]  a real universe node's galaxy seed
  * @property {number} [systemSeed]  a galaxy node's system seed
  * @property {string} [bodyId]      a system body id (planet/moon/station id)
+ * @property {number} [galaxyX]     the galaxy's universe x (cached so a re-entry skips the node search)
+ * @property {number} [galaxyY]     the galaxy's universe y
  */
 
 /**
@@ -61,10 +63,17 @@ export function universeLocation(universeSeed = DEFAULT_UNIVERSE_SEED) {
  * Descend a location to a specific galaxy (a real universe node's seed).
  * @param {CosmosLocation} loc
  * @param {number} galaxySeed  taken from a universe node (node.galaxySeed)
+ * @param {number} [galaxyX]   the node's universe x (stashed so a re-entry skips the search)
+ * @param {number} [galaxyY]   the node's universe y
  * @returns {CosmosLocation}
  */
-export function withGalaxy(loc, galaxySeed) {
-  return { universeSeed: loc.universeSeed >>> 0, galaxySeed: galaxySeed >>> 0 };
+export function withGalaxy(loc, galaxySeed, galaxyX, galaxyY) {
+  const out = { universeSeed: loc.universeSeed >>> 0, galaxySeed: galaxySeed >>> 0 };
+  if (galaxyX != null && galaxyY != null) {
+    out.galaxyX = galaxyX;
+    out.galaxyY = galaxyY;
+  }
+  return out;
 }
 
 /**
@@ -78,11 +87,16 @@ export function withSystem(loc, systemSeed) {
   if (loc.galaxySeed == null) {
     throw new Error('withSystem: location has no galaxySeed (a system is a child of a galaxy)');
   }
-  return {
+  const out = {
     universeSeed: loc.universeSeed >>> 0,
     galaxySeed: loc.galaxySeed >>> 0,
     systemSeed: systemSeed >>> 0,
   };
+  if (loc.galaxyX != null && loc.galaxyY != null) {
+    out.galaxyX = loc.galaxyX;
+    out.galaxyY = loc.galaxyY;
+  }
+  return out;
 }
 
 /**
@@ -95,12 +109,17 @@ export function withBody(loc, bodyId) {
   if (loc.systemSeed == null) {
     throw new Error('withBody: location has no systemSeed (a body is part of a system)');
   }
-  return {
+  const out = {
     universeSeed: loc.universeSeed >>> 0,
     galaxySeed: loc.galaxySeed >>> 0,
     systemSeed: loc.systemSeed >>> 0,
     bodyId,
   };
+  if (loc.galaxyX != null && loc.galaxyY != null) {
+    out.galaxyX = loc.galaxyX;
+    out.galaxyY = loc.galaxyY;
+  }
+  return out;
 }
 
 /**

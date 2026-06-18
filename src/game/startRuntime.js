@@ -84,5 +84,8 @@ function randomOuterRimStart(universeSeed) {
     .sort((a, b) => b.r - a.r);
   const rim = ranked.slice(0, Math.max(1, Math.ceil(ranked.length * 0.25)));
   const pick = rim[Math.floor(Math.random() * rim.length)];
-  return withSystem(withGalaxy(universeLocation(universeSeed), gal.galaxySeed >>> 0), pick.seed);
+  return withSystem(
+    withGalaxy(universeLocation(universeSeed), gal.galaxySeed >>> 0, gal.x, gal.y),
+    pick.seed,
+  );
 }

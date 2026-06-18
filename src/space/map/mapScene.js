@@ -89,7 +89,11 @@ export class MapScene extends Scene {
     this.map.setViewport(W, H, this._dpr);
     // bind to the galaxy the player is in, if the location carries one
     if (game.location && game.location.galaxySeed != null) {
-      this.map.setHomeBySeed(game.location.galaxySeed >>> 0);
+      this.map.setHomeBySeed(
+        game.location.galaxySeed >>> 0,
+        game.location.galaxyX,
+        game.location.galaxyY,
+      );
     } else {
       this.map.buildGalaxy();
     }
@@ -374,6 +378,8 @@ export class MapScene extends Scene {
       game.location = {
         ...game.location,
         galaxySeed: this.map.home.galaxySeed >>> 0,
+        galaxyX: this.map.home.wx,
+        galaxyY: this.map.home.wy,
       };
     }
     this._teardownControls();
