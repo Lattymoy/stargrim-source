@@ -625,14 +625,12 @@ function vignette(c) {
 
 // ════════════════════════════ master render ════════════════════════════
 function phaseName(t) {
-  if (t < 0.12) return 'orbit';
-  if (t < 0.3) return 'descent engaged';
+  if (t < 0.3) return 'orbit';
   if (t < 0.45) return 'launch';
   if (t < 0.86) return 'atmosphere';
   return 'surface';
 }
 function shakeAmt(t) {
-  if (t > 0.12 && t < 0.3) return 1.6 + 1.2 * ease((t - 0.12) / 0.18); // countdown build
   if (t >= 0.3 && t < 0.45) return 4.2 * (1 - (t - 0.3) / 0.15); // launch kick
   if (t >= 0.44 && t < 0.5) return 6 * (1 - (t - 0.44) / 0.06); // entry
   if (t >= 0.97) return 3 * (1 - (t - 0.97) / 0.03); // touchdown
@@ -649,16 +647,9 @@ function render(t) {
   ctx.fillRect(-12, -12, W + 24, H + 24);
 
   if (t < 0.45) {
-    // ── top-down regime: orbit, countdown, launch speck ──
+    // ── top-down regime: orbit, then the morph fires as a speck into the planet ──
     drawOrbit(ctx, B, t);
     drawSpeck(ctx, B, t);
-    if (t > 0.12 && t < 0.3) {
-      const into = (t - 0.12) / 0.18;
-      drawTitle(ctx, 'DESCENT ENGAGED', H * 0.2, 21, ease(clamp01(into * 3)), [255, 206, 150]);
-      const seg = into * 3; // 3 digits across the window
-      const digit = 3 - Math.min(2, Math.floor(seg));
-      drawCountdown(ctx, digit, seg - Math.floor(seg));
-    }
   } else {
     // ── side-on regime: atmosphere == surface plane ──
     const alt = 1 - ease(clamp01((t - 0.45) / 0.55));
