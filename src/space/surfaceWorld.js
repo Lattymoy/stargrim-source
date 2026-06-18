@@ -616,6 +616,10 @@ let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (
 let arrivalAtmo = true; // false on airless bodies (moons): no cloud/haze deck during the descent
 const ARRIVAL_DUR = 5.2; // seconds for the descent from drop altitude down to the normal hover
 const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop-in)
+const ARRIVAL_ENTRY = 1.15; // fly-in: the ship streaks in from offscreen onto the descent column before the drop
+const ARRIVAL_ENTRY_BANK = -0.72; // banked while sweeping in (matches the weave bank-into-motion sign), rolls level onto the column
+let arrivalColX = 0,
+  arrivalColY = 0; // the descent column; the camera holds here while the ship flies in from offscreen
 // ── arrival atmosphere: layered noise-cloud planes (tuned in prototypes/cloud-lab) ──
 // One shape recipe for every world; only the palette changes per biome, and the planet
 // seed varies the actual field. Each plane is a horizontal noise-cloud sheet warped
@@ -1415,7 +1419,11 @@ function renderArrivalAtmo(ctx, w, h) {
   // and rising lifts back into it. During the arrival, camZ eases down behind the descent timer
   // and can lag, so the progress term also forces the deck to 0 exactly when arrivalT nulls.
   let gFade = clamp01((camAlt - 30) / 40);
-  if (arrivalT != null) gFade = Math.min(gFade, clamp01((1 - arrivalT / ARRIVAL_DUR) / 0.15));
+  if (arrivalT != null) {
+    // force the deck to 0 as the DESCENT completes (after the fly-in), not at a fixed arrival time
+    const dprog = Math.max(0, arrivalT - ARRIVAL_ENTRY) / ARRIVAL_DUR;
+    gFade = Math.min(gFade, clamp01((1 - dprog) / 0.15));
+  }
   gFade *= clamp01((buggy.morphS - 0.5) / 0.4); // ease with the morph so the deck doesn't snap out/in
   if (gFade <= 0) return;
   const t = nowT / 1000;
@@ -3960,20 +3968,35 @@ function updateMorph(dt, joy) {
         Math.min(1, dt * (rawFloor > buggy.flightFloor ? 2.6 : 0.8));
       const floorZ = buggy.flightFloor;
       if (arrivalT != null) {
-        // ── ARRIVAL: scripted descent from the orbit drop-in altitude down to the normal hover,
-        //    then control returns to flight. camZ follows buggy.z down, so the ground rises into
-        //    frame through the oblique projection — the atmosphere is the surface seen from height. ──
         arrivalT += dt;
-        const k = Math.min(1, arrivalT / ARRIVAL_DUR);
-        const ke = k * k * k * (k * (k * 6 - 15) + 10); // smootherstep: gentle entry + settle
-        buggy.hoverZ = ARRIVAL_ALT + (30 - ARRIVAL_ALT) * ke;
-        const zTgt = floorZ + buggy.hoverZ;
-        buggy.vz = dt > 0 ? Math.max(-220, (zTgt - buggy.z) / dt) : 0; // real descent velocity (retro pose)
-        buggy.climbS += (-14 * (1 - ke) - buggy.climbS) * Math.min(1, dt * 4); // nose-trim on the way down
-        buggy.x += Math.sin(arrivalT * 1.2) * (1 - ke) * 30 * dt; // weave: reads as actively flying it down
-        buggy.z = zTgt;
-        buggy.gearS += ((k > 0.62 ? 1 : 0) - buggy.gearS) * Math.min(1, dt * 2.5); // gear drops late
-        if (k >= 1) arrivalT = null;
+        if (arrivalT < ARRIVAL_ENTRY) {
+          // ── FLY-IN: the ship streaks in from offscreen to the side onto the descent column.
+          //    The camera holds on the column (its follow is gated below), so the ship enters frame. ──
+          const ep = arrivalT / ARRIVAL_ENTRY;
+          const ee = ep * ep * (3 - 2 * ep); // smoothstep
+          buggy.x = arrivalColX + (BW / ZV) * 1.1 * (1 - ee); // ease in from ~1.1 view-widths to the side
+          buggy.y = arrivalColY;
+          buggy.hoverZ = ARRIVAL_ALT;
+          buggy.z = floorZ + ARRIVAL_ALT;
+          buggy.vz = 0;
+          buggy.vx = 0;
+          buggy.climbS += (0 - buggy.climbS) * Math.min(1, dt * 4); // level on the run-in
+          buggy.gearS += (0 - buggy.gearS) * Math.min(1, dt * 3); // gear stowed
+        } else {
+          // ── DESCENT: scripted drop from the drop-in altitude to the normal hover (after the fly-in).
+          //    camZ follows buggy.z down, so the ground rises into frame through the oblique projection. ──
+          const dt2 = arrivalT - ARRIVAL_ENTRY;
+          const k = Math.min(1, dt2 / ARRIVAL_DUR);
+          const ke = k * k * k * (k * (k * 6 - 15) + 10); // smootherstep: gentle entry + settle
+          buggy.hoverZ = ARRIVAL_ALT + (30 - ARRIVAL_ALT) * ke;
+          const zTgt = floorZ + buggy.hoverZ;
+          buggy.vz = dt > 0 ? Math.max(-220, (zTgt - buggy.z) / dt) : 0; // real descent velocity (retro pose)
+          buggy.climbS += (-14 * (1 - ke) - buggy.climbS) * Math.min(1, dt * 4); // nose-trim on the way down
+          buggy.x += Math.sin(dt2 * 1.2) * (1 - ke) * 30 * dt; // weave: reads as actively flying it down
+          buggy.z = zTgt;
+          buggy.gearS += ((k > 0.62 ? 1 : 0) - buggy.gearS) * Math.min(1, dt * 2.5); // gear drops late
+        }
+        if (arrivalT >= ARRIVAL_ENTRY + ARRIVAL_DUR) arrivalT = null;
       } else {
         const hovTgt = 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
         buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
@@ -4037,8 +4060,15 @@ function updateMorph(dt, joy) {
   buggy.gearS += ((shipLock && speed > 8 ? 0 : 1) - buggy.gearS) * Math.min(1, dt * 3);
   let bankTgt = 0;
   if (arrivalT != null) {
-    // scripted descent: bank into the weave so the ship reads as flying, not dropping flat
-    bankTgt = Math.sin(arrivalT * 1.2) * Math.max(0, 1 - arrivalT / ARRIVAL_DUR) * 0.55;
+    if (arrivalT < ARRIVAL_ENTRY) {
+      // banked while sweeping into frame, rolls level onto the column
+      const ep = arrivalT / ARRIVAL_ENTRY;
+      bankTgt = ARRIVAL_ENTRY_BANK * (1 - ep * ep * (3 - 2 * ep));
+    } else {
+      // scripted descent: bank into the weave so the ship reads as flying, not dropping flat
+      const dt2 = arrivalT - ARRIVAL_ENTRY;
+      bankTgt = Math.sin(dt2 * 1.2) * Math.max(0, 1 - dt2 / ARRIVAL_DUR) * 0.55;
+    }
   } else if (shipLock) {
     const jm = Math.hypot(jx, jy);
     if (jm > 0.12) {
@@ -5169,8 +5199,11 @@ function updateMorph(dt, joy) {
   // camera follows the buggy + a velocity look-ahead (proto 2716-2720)
   const lookX = buggy.vx * LOOK_K,
     lookY = buggy.vy * LOOK_K;
-  cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
-  cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
+  if (!(arrivalT != null && arrivalT < ARRIVAL_ENTRY)) {
+    // during the fly-in the camera holds on the descent column so the ship enters from offscreen
+    cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
+    cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
+  }
 }
 
 // seed the rover at the landing point (world origin), matching the prototype's boot:
@@ -5285,14 +5318,20 @@ function startArrival() {
   buggy.formS = 1;
   buggy.morphS = 1; // already in ship form on entry
   buggy.flightFloor = fl;
+  arrivalColX = buggy.x; // the landing column: the camera holds here, the ship flies into it
+  arrivalColY = buggy.y;
   buggy.hoverZ = ARRIVAL_ALT;
   buggy.z = fl + ARRIVAL_ALT;
+  buggy.x = arrivalColX + (BW > 0 ? (BW / ZV) * 1.1 : 700); // start offscreen to the side (the fly-in eases it in)
   buggy.vz = 0;
+  buggy.vx = 0;
   buggy.air = false;
   buggy.gearS = 0; // gear stowed at altitude, drops near touchdown
-  buggy.bankS = 0;
+  buggy.bankS = ARRIVAL_ENTRY_BANK; // already banked as it sweeps into frame
   buggy.climbS = 0;
   camZ = buggy.z;
+  cam.x = arrivalColX; // hold the camera on the column so the ship enters from offscreen
+  cam.y = arrivalColY;
   camVert = 0;
   arrivalT = 0;
 }
