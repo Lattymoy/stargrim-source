@@ -147,8 +147,8 @@
         <input id="sL" type="range" min="60" max="320" step="4" value="316" />
       </div>
       <div class="row">
-        <div class="lab"><span>JINK (bend)</span><b id="vJ">0</b></div>
-        <input id="sJ" type="range" min="0" max="200" step="4" value="0" />
+        <div class="lab"><span>JINK (bend)</span><b id="vJ">160</b></div>
+        <input id="sJ" type="range" min="0" max="200" step="4" value="160" />
       </div>
       <div class="btns">
         <button id="bZones" class="on">ZONES</button>
@@ -167,7 +167,7 @@
       // ---------------- tuning (live) ----------------
       let corridorWidth = 98, // world units, the channel + the room openings (Mac-locked)
         corridorLength = 316, // world units, the gap between blocks (Mac-locked)
-        jink = 0; // world units, side-to-side bend of the gauntlet spine (0 = straight)
+        jink = 160; // world units, side-to-side bend of the gauntlet spine (Mac-locked; 0 = straight)
       let showZones = true;
 
       // ---------------- block library (hardcoded for phase 1) ----------------

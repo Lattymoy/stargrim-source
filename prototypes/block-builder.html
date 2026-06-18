@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Block Builder</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0a0b0f;
+        color: #8a909c;
+        font-family: ui-monospace, monospace;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      #bar {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+        padding: 8px 12px;
+        background: #13151d;
+        border-bottom: 1px solid #20242e;
+        font-size: 12px;
+        letter-spacing: 1px;
+      }
+      #bar .grp {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #bar label {
+        color: #5c6470;
+      }
+      #bar input[type='range'] {
+        width: 92px;
+      }
+      #bar button {
+        background: #1f2430;
+        color: #9aa2b0;
+        border: 1px solid #2c3340;
+        border-radius: 4px;
+        padding: 5px 10px;
+        font: inherit;
+        letter-spacing: 1px;
+        cursor: pointer;
+      }
+      #bar button.on {
+        background: #2d5e57;
+        color: #cfeee7;
+        border-color: #3c7d74;
+      }
+      #lib {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 12px;
+        background: #0f1118;
+        border-bottom: 1px solid #20242e;
+        overflow-x: auto;
+        min-height: 40px;
+      }
+      #lib .libitem {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        flex: 0 0 auto;
+      }
+      #lib .libitem button {
+        background: #1a1f2b;
+        color: #9aa2b0;
+        border: 1px solid #2c3340;
+        padding: 5px 9px;
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      #lib .libitem button:first-child {
+        border-radius: 4px 0 0 4px;
+      }
+      #lib .libitem button.del {
+        border-radius: 0 4px 4px 0;
+        border-left: 0;
+        color: #c66;
+        padding: 5px 7px;
+      }
+      #lib .empty {
+        color: #4a5260;
+        font-size: 11px;
+      }
+      #stage {
+        flex: 1;
+        display: flex;
+        gap: 12px;
+        padding: 12px;
+        min-height: 0;
+        justify-content: center;
+      }
+      .panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: 0;
+      }
+      .panel canvas {
+        background: #000;
+        flex: 0 0 auto;
+      }
+      #plan {
+        height: calc(100vh - 150px);
+        width: auto;
+        cursor: crosshair;
+        border: 1px solid #20242e;
+      }
+      #view {
+        height: 50vh;
+        width: auto;
+        image-rendering: pixelated;
+        touch-action: none;
+        border: 1px solid #20242e;
+      }
+      .cap {
+        font-size: 10px;
+        letter-spacing: 2px;
+        color: #5c6470;
+        padding-top: 6px;
+      }
+      @media (max-width: 820px) {
+        #stage {
+          flex-direction: column;
+          overflow: auto;
+          align-items: center;
+        }
+        #plan,
+        #view {
+          height: auto;
+          width: min(94vw, 460px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <div class="grp">
+        <button id="modePaint" class="on">PAINT</button>
+        <button id="modeErase">ERASE</button>
+        <button id="modePort">PORT</button>
+      </div>
+      <div class="grp">
+        <label>type</label>
+        <button id="typeArena" class="on">ARENA</button>
+        <button id="typeBoss">BOSS</button>
+        <button id="typeJunction">JUNCTION</button>
+      </div>
+      <div class="grp">
+        <label>brush</label><input id="brush" type="range" min="1" max="16" value="6" />
+      </div>
+      <div class="grp">
+        <label>port w</label><input id="portW" type="range" min="3" max="40" value="16" /><span
+          id="portWv"
+          >16</span
+        >
+      </div>
+      <div class="grp">
+        <button id="toggleZones" class="on">ZONES</button>
+        <button id="newBlock">NEW</button>
+        <button id="saveBlock">SAVE</button>
+        <button id="exportLib">EXPORT</button>
+        <button id="importLib">IMPORT</button>
+      </div>
+    </div>
+    <div id="lib"><span class="empty">library empty — sculpt a room, place ports, SAVE</span></div>
+    <div id="stage">
+      <div class="panel">
+        <canvas id="plan"></canvas>
+        <div class="cap">PLAN — paint floor, place ports on edges</div>
+      </div>
+      <div class="panel">
+        <canvas id="view"></canvas>
+        <div class="cap">PREVIEW — WASD / drag</div>
+      </div>
+    </div>
+    <script>
+      // ---------------- world + grid (lifted from cavern-builder) ----------------
+      const WXMIN = -500,
+        WXMAX = 500,
+        WYMIN = -900,
+        WYMAX = 300;
+      const CELL = 6;
+      const GW = Math.round((WXMAX - WXMIN) / CELL),
+        GH = Math.round((WYMAX - WYMIN) / CELL);
+      const ROCK = 7,
+        FLOORMIN = -30,
+        FLOOR = -13;
+      const depth = new Float32Array(GW * GH).fill(NaN);
+      const hf = new Float32Array(GW * GH);
+
+      function smooth(t) {
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        return t * t * (3 - 2 * t);
+      }
+      function hash2(x, y) {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        return s - Math.floor(s);
+      }
+      function ihash(x, y) {
+        let n = (x * 374761393 + y * 668265263) | 0;
+        n = Math.imul(n ^ (n >>> 13), 1274126177) | 0;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+      }
+      function norm3(x, y, z) {
+        const m = Math.hypot(x, y, z) || 1;
+        return [x / m, y / m, z / m];
+      }
+
+      let tmp = new Float32Array(GW * GH);
+      function recomputeHF() {
+        for (let i = 0; i < GW * GH; i++) hf[i] = isNaN(depth[i]) ? ROCK : depth[i];
+        for (let pass = 0; pass < 2; pass++) {
+          for (let gy = 0; gy < GH; gy++) {
+            for (let gx = 0; gx < GW; gx++) {
+              let s = 0,
+                n = 0;
+              for (let dy = -1; dy <= 1; dy++) {
+                const y = gy + dy;
+                if (y < 0 || y >= GH) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                  const x = gx + dx;
+                  if (x < 0 || x >= GW) continue;
+                  s += hf[y * GW + x];
+                  n++;
+                }
+              }
+              tmp[gy * GW + gx] = s / n;
+            }
+          }
+          const t = hf.slice();
+          hf.set(tmp);
+          tmp = t;
+        }
+      }
+      function hfAt(wx, wy) {
+        const fx = (wx - WXMIN) / CELL,
+          fy = (wy - WYMIN) / CELL;
+        if (fx < 0 || fx >= GW - 1 || fy < 0 || fy >= GH - 1) return ROCK;
+        const gx = fx | 0,
+          gy = fy | 0,
+          tx = fx - gx,
+          ty = fy - gy;
+        const a = hf[gy * GW + gx],
+          b = hf[gy * GW + gx + 1],
+          c = hf[(gy + 1) * GW + gx],
+          d = hf[(gy + 1) * GW + gx + 1];
+        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+      }
+      function elev(wx, wy) {
+        return hfAt(wx, wy) + (hash2(Math.floor(wx * 0.3), Math.floor(wy * 0.3)) - 0.5) * 0.9;
+      }
+
+      // ---------------- block type drives the seal-zone (combat) mask ----------------
+      let blockType = 'arena';
+      function combatAt(wx, wy) {
+        if (blockType === 'junction') return 0;
+        const gx = Math.round((wx - WXMIN) / CELL),
+          gy = Math.round((wy - WYMIN) / CELL);
+        if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) return 0;
+        return isNaN(depth[gy * GW + gx]) ? 0 : 1; // arena / boss: all floor is the seal zone
+      }
+
+      // ---------------- preview renderer (the locked voxel look, lifted) ----------------
+      const view = document.getElementById('view');
+      const vctx = view.getContext('2d');
+      const RW = 270,
+        RH = 480;
+      view.width = RW;
+      view.height = RH;
+      vctx.imageSmoothingEnabled = false;
+      const frame = vctx.createImageData(RW, RH);
+      const fb = frame.data;
+      const bgFill = new Uint8ClampedArray(RW * RH * 4);
+      for (let yy = 0; yy < RH; yy++) {
+        const tg = yy / RH;
+        const cr = 52 + 18 * tg,
+          cg = 49 + 17 * tg,
+          cb = 64 + 21 * tg;
+        for (let sx = 0; sx < RW; sx++) {
+          const g = 0.8 + ihash(sx, yy) * 0.35;
+          const i = (yy * RW + sx) * 4;
+          bgFill[i] = cr * g;
+          bgFill[i + 1] = cg * g;
+          bgFill[i + 2] = cb * g;
+          bgFill[i + 3] = 255;
+        }
+      }
+      const ZV = 1.32,
+        T_CT = 0.6,
+        T_HS = 0.86;
+      let camX = 0,
+        camY = 0;
+      const camZ = -12,
+        CAM_BACK = 120,
+        HORIZON = RH;
+      const LIGHT = norm3(0.16, 0.2, 0.97);
+      const AMB = 0.32,
+        DIR = 0.78;
+      const LCOL = [205, 211, 232],
+        ROCKCOL = [118, 112, 130];
+      function projX(wx) {
+        return RW / 2 + (wx - camX) * ZV;
+      }
+      function projY(wy, z) {
+        return HORIZON + (wy - camY) * T_CT * ZV - (z - camZ) * T_HS * ZV;
+      }
+      function shadeRGB(wx, wy, z) {
+        const e = 1.3;
+        const zx = elev(wx + e, wy) - elev(wx - e, wy);
+        const zy = elev(wx, wy + e) - elev(wx, wy - e);
+        const n = norm3(-zx / (2 * e), -zy / (2 * e), 1);
+        let lam = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2];
+        if (lam < 0) lam = 0;
+        let sh = AMB + DIR * lam;
+        const hfac = (z - FLOORMIN) / (ROCK - FLOORMIN);
+        sh *= 0.74 + 0.26 * smooth(hfac);
+        const col = [
+          ROCKCOL[0] * sh * (LCOL[0] / 255),
+          ROCKCOL[1] * sh * (LCOL[1] / 255),
+          ROCKCOL[2] * sh * (LCOL[2] / 255),
+        ];
+        if (showZones && z < -2 && combatAt(wx, wy)) {
+          col[0] = Math.min(255, col[0] + 20);
+          col[1] *= 0.84;
+          col[2] *= 0.76;
+        }
+        return col;
+      }
+      function drawPad(p, col) {
+        const z = hfAt(p.x, p.y);
+        const fx = projX(p.x) | 0,
+          fy = projY(p.y, z) | 0;
+        const r = Math.max(10, (p.w * CELL * ZV) / 2);
+        vctx.save();
+        vctx.globalAlpha = 0.22;
+        vctx.fillStyle = col;
+        vctx.beginPath();
+        vctx.ellipse(fx, fy, r, r * 0.4, 0, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.globalAlpha = 0.7;
+        vctx.beginPath();
+        vctx.ellipse(fx, fy, r * 0.6, r * 0.24, 0, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.restore();
+      }
+
+      // ---------------- player (lifted) ----------------
+      const player = { x: 0, y: -120 };
+      const SPEED = 1.0;
+      function walkable(x, y) {
+        if (x < WXMIN + 8 || x > WXMAX - 8 || y < WYMIN + 8 || y > WYMAX - 8) return false;
+        return hfAt(x, y) < -2;
+      }
+      const keys = {};
+      addEventListener('keydown', (e) => (keys[e.key.toLowerCase()] = true));
+      addEventListener('keyup', (e) => (keys[e.key.toLowerCase()] = false));
+      let stick = null;
+      function vpt(e) {
+        const t = e.changedTouches ? e.changedTouches[0] : e;
+        return { x: t.clientX, y: t.clientY };
+      }
+      view.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          const p = vpt(e);
+          stick = { sx: p.x, sy: p.y, dx: 0, dy: 0 };
+        },
+        { passive: false },
+      );
+      view.addEventListener(
+        'touchmove',
+        (e) => {
+          e.preventDefault();
+          if (!stick) return;
+          const p = vpt(e);
+          const dx = p.x - stick.sx,
+            dy = p.y - stick.sy;
+          const m = Math.hypot(dx, dy) || 1;
+          const c = Math.min(m, 44) / 44;
+          stick.dx = (dx / m) * c;
+          stick.dy = (dy / m) * c;
+        },
+        { passive: false },
+      );
+      const drop = (e) => {
+        e.preventDefault();
+        stick = null;
+      };
+      view.addEventListener('touchend', drop, { passive: false });
+      view.addEventListener('touchcancel', drop, { passive: false });
+      function update() {
+        let mx = 0,
+          my = 0;
+        if (keys['a'] || keys['arrowleft']) mx -= 1;
+        if (keys['d'] || keys['arrowright']) mx += 1;
+        if (keys['w'] || keys['arrowup']) my -= 1;
+        if (keys['s'] || keys['arrowdown']) my += 1;
+        if (stick) {
+          mx += stick.dx;
+          my += stick.dy;
+        }
+        const m = Math.hypot(mx, my);
+        if (m > 1) {
+          mx /= m;
+          my /= m;
+        }
+        const nx = player.x + mx * SPEED,
+          ny = player.y + my * SPEED;
+        if (walkable(nx, player.y)) player.x = nx;
+        if (walkable(player.x, ny)) player.y = ny;
+        camX += (player.x - camX) * 0.14;
+        camY += (player.y + CAM_BACK - camY) * 0.14;
+        if (Math.abs(player.x - camX) < 0.05) camX = player.x;
+        if (Math.abs(player.y + CAM_BACK - camY) < 0.05) camY = player.y + CAM_BACK;
+      }
+      function drawPlayer() {
+        const z = hfAt(player.x, player.y);
+        const fx = projX(player.x) | 0,
+          fy = projY(player.y, z) | 0;
+        const H = 27,
+          W = 11;
+        vctx.fillStyle = 'rgba(0,0,0,0.42)';
+        vctx.beginPath();
+        vctx.ellipse(fx, fy, W * 0.78, W * 0.3, 0, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.fillStyle = '#39496a';
+        vctx.fillRect(fx - W / 2, fy - H, W, H - 3);
+        vctx.fillStyle = '#6fd3c0';
+        vctx.fillRect(fx - 2, fy - H * 0.62, 4, 3);
+        vctx.fillStyle = '#c9d4ea';
+        vctx.beginPath();
+        vctx.arc(fx, fy - H + 4, 5, 0, Math.PI * 2);
+        vctx.fill();
+      }
+      function drawStick() {
+        const r = view.getBoundingClientRect();
+        const bx = ((stick.sx - r.left) / r.width) * RW,
+          by = ((stick.sy - r.top) / r.height) * RH;
+        vctx.strokeStyle = 'rgba(200,212,234,0.32)';
+        vctx.lineWidth = 2;
+        vctx.beginPath();
+        vctx.arc(bx, by, 30, 0, Math.PI * 2);
+        vctx.stroke();
+        vctx.fillStyle = 'rgba(200,212,234,0.5)';
+        vctx.beginPath();
+        vctx.arc(bx + stick.dx * 30, by + stick.dy * 30, 12, 0, Math.PI * 2);
+        vctx.fill();
+      }
+      function renderView() {
+        fb.set(bgFill);
+        const STEP = 2.0;
+        const farEdge = Math.max(WYMIN - 6, camY - 620);
+        for (let sx = 0; sx < RW; sx++) {
+          const wx = camX + (sx - RW / 2) / ZV;
+          let sil = RH;
+          for (let wy = camY; wy >= farEdge; wy -= STEP) {
+            const z = elev(wx, wy);
+            let top = projY(wy, z) | 0;
+            if (top < sil) {
+              if (top < 0) top = 0;
+              const base = shadeRGB(wx, wy, z);
+              const slabH = sil - top || 1;
+              for (let yy = top; yy < sil; yy++) {
+                const t = (yy - top) / slabH;
+                const f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
+                const idx = (yy * RW + sx) * 4;
+                fb[idx] = base[0] * f;
+                fb[idx + 1] = base[1] * f;
+                fb[idx + 2] = base[2] * f;
+              }
+              sil = top;
+              if (sil <= 0) break;
+            }
+          }
+        }
+        vctx.putImageData(frame, 0, 0);
+        for (const p of ports) drawPad(p, '#6fd3c0');
+        drawPlayer();
+        if (stick) drawStick();
+      }
+
+      // ---------------- plan (top-down, lifted) ----------------
+      const plan = document.getElementById('plan');
+      const pctx = plan.getContext('2d');
+      const PW = 360,
+        PH = Math.round((PW * (WYMAX - WYMIN)) / (WXMAX - WXMIN));
+      plan.width = PW;
+      plan.height = PH;
+      const cwpx = PW / GW,
+        chpx = PH / GH;
+      function planToWorld(px, py) {
+        return [WXMIN + (px / PW) * (WXMAX - WXMIN), WYMIN + (py / PH) * (WYMAX - WYMIN)];
+      }
+      function w2plan(wx, wy) {
+        return [((wx - WXMIN) / (WXMAX - WXMIN)) * PW, ((wy - WYMIN) / (WYMAX - WYMIN)) * PH];
+      }
+      let cursor = null;
+      const planBuf = document.createElement('canvas');
+      planBuf.width = PW;
+      planBuf.height = PH;
+      const pbctx = planBuf.getContext('2d');
+      function redrawPlanBuf() {
+        pbctx.fillStyle = '#15171e';
+        pbctx.fillRect(0, 0, PW, PH);
+        const arena = blockType !== 'junction';
+        for (let gy = 0; gy < GH; gy++) {
+          for (let gx = 0; gx < GW; gx++) {
+            if (isNaN(depth[gy * GW + gx])) continue;
+            let r2 = 116,
+              g2 = 112,
+              b2 = 132;
+            if (arena) {
+              r2 = 150;
+              g2 = 96;
+              b2 = 70;
+            }
+            pbctx.fillStyle = 'rgb(' + r2 + ',' + g2 + ',' + b2 + ')';
+            pbctx.fillRect(gx * cwpx, gy * chpx, cwpx + 0.8, chpx + 0.8);
+          }
+        }
+      }
+      function drawPort(p) {
+        const [mx, my] = w2plan(p.x, p.y);
+        const len = p.w * cwpx;
+        pctx.strokeStyle = '#6fd3c0';
+        pctx.lineWidth = 4;
+        pctx.lineCap = 'round';
+        pctx.beginPath();
+        if (p.edge === 'T' || p.edge === 'B') {
+          pctx.moveTo(mx - len / 2, my);
+          pctx.lineTo(mx + len / 2, my);
+        } else {
+          pctx.moveTo(mx, my - len / 2);
+          pctx.lineTo(mx, my + len / 2);
+        }
+        pctx.stroke();
+        pctx.fillStyle = '#0a0b0f';
+        pctx.font = 'bold 9px ui-monospace, monospace';
+        pctx.textAlign = 'center';
+        pctx.textBaseline = 'middle';
+        pctx.fillStyle = '#cfeee7';
+        pctx.fillText(p.edge, mx, my - 8);
+      }
+      function drawPlan() {
+        pctx.drawImage(planBuf, 0, 0);
+        for (const p of ports) drawPort(p);
+        const [ppx, ppy] = w2plan(player.x, player.y);
+        pctx.fillStyle = '#c9d4ea';
+        pctx.beginPath();
+        pctx.arc(ppx, ppy, 4, 0, Math.PI * 2);
+        pctx.fill();
+        if (cursor && (mode === 'paint' || mode === 'erase')) {
+          pctx.strokeStyle = mode === 'erase' ? 'rgba(230,140,140,0.85)' : 'rgba(200,230,224,0.85)';
+          pctx.lineWidth = 1.5;
+          pctx.beginPath();
+          pctx.arc(cursor.x, cursor.y, brush * CELL * (PW / (WXMAX - WXMIN)), 0, Math.PI * 2);
+          pctx.stroke();
+        }
+      }
+
+      // ---------------- painting + ports ----------------
+      let brush = 6,
+        mode = 'paint',
+        painting = false,
+        needsHF = false;
+      let ports = [],
+        portW = 16;
+      let showZones = true;
+      function paintAt(px, py) {
+        const [wx, wy] = planToWorld(px, py);
+        const cgx = Math.round((wx - WXMIN) / CELL),
+          cgy = Math.round((wy - WYMIN) / CELL);
+        const r = brush;
+        for (let dy = -r; dy <= r; dy++)
+          for (let dx = -r; dx <= r; dx++) {
+            if (dx * dx + dy * dy > r * r) continue;
+            const gx = cgx + dx,
+              gy = cgy + dy;
+            if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) continue;
+            depth[gy * GW + gx] = mode === 'erase' ? NaN : FLOOR;
+          }
+        needsHF = true;
+      }
+      function planEvt(e) {
+        const r = plan.getBoundingClientRect();
+        return {
+          px: ((e.clientX - r.left) / r.width) * PW,
+          py: ((e.clientY - r.top) / r.height) * PH,
+        };
+      }
+      function bbox() {
+        let minx = Infinity,
+          maxx = -Infinity,
+          miny = Infinity,
+          maxy = -Infinity;
+        for (let gy = 0; gy < GH; gy++)
+          for (let gx = 0; gx < GW; gx++) {
+            if (isNaN(depth[gy * GW + gx])) continue;
+            const wx = WXMIN + gx * CELL,
+              wy = WYMIN + gy * CELL;
+            if (wx < minx) minx = wx;
+            if (wx > maxx) maxx = wx;
+            if (wy < miny) miny = wy;
+            if (wy > maxy) maxy = wy;
+          }
+        return { minx, maxx, miny, maxy };
+      }
+      function snapEdge4(wx, wy) {
+        const b = bbox();
+        if (!isFinite(b.minx)) return null;
+        const cx = (v) => Math.max(b.minx, Math.min(b.maxx, v)),
+          cy = (v) => Math.max(b.miny, Math.min(b.maxy, v));
+        const dT = wy - b.miny,
+          dB = b.maxy - wy,
+          dL = wx - b.minx,
+          dR = b.maxx - wx;
+        const m = Math.min(dT, dB, dL, dR);
+        if (m === dT) return { edge: 'T', x: cx(wx), y: b.miny, w: portW };
+        if (m === dB) return { edge: 'B', x: cx(wx), y: b.maxy, w: portW };
+        if (m === dL) return { edge: 'L', x: b.minx, y: cy(wy), w: portW };
+        return { edge: 'R', x: b.maxx, y: cy(wy), w: portW };
+      }
+      plan.addEventListener('pointerdown', (e) => {
+        const { px, py } = planEvt(e);
+        cursor = { x: px, y: py };
+        if (mode === 'paint' || mode === 'erase') {
+          painting = true;
+          paintAt(px, py);
+          plan.setPointerCapture(e.pointerId);
+        } else if (mode === 'port') {
+          const [wx, wy] = planToWorld(px, py);
+          // remove a nearby port, else add one snapped to the nearest edge
+          const hit = ports.findIndex((p) => Math.hypot(p.x - wx, p.y - wy) < 28);
+          if (hit >= 0) ports.splice(hit, 1);
+          else {
+            const np = snapEdge4(wx, wy);
+            if (np) ports.push(np);
+          }
+        }
+      });
+      plan.addEventListener('pointermove', (e) => {
+        const { px, py } = planEvt(e);
+        cursor = { x: px, y: py };
+        if (painting) paintAt(px, py);
+      });
+      plan.addEventListener('pointerup', () => (painting = false));
+      plan.addEventListener('pointerleave', () => (cursor = null));
+
+      // ---------------- library (localStorage; persists on the deployed page) ----------------
+      const LIB_KEY = 'blockLib_v1';
+      function loadLib() {
+        try {
+          return JSON.parse(localStorage.getItem(LIB_KEY)) || {};
+        } catch {
+          return {};
+        }
+      }
+      function saveLib(o) {
+        try {
+          localStorage.setItem(LIB_KEY, JSON.stringify(o));
+        } catch (e) {
+          alert('library save failed: ' + e.message);
+        }
+      }
+      function renderLibList() {
+        const lib = loadLib();
+        const el = document.getElementById('lib');
+        const names = Object.keys(lib);
+        if (!names.length) {
+          el.innerHTML =
+            '<span class="empty">library empty — sculpt a room, place ports, SAVE</span>';
+          return;
+        }
+        el.innerHTML = '';
+        for (const name of names) {
+          const wrap = document.createElement('div');
+          wrap.className = 'libitem';
+          const b = lib[name];
+          const load = document.createElement('button');
+          load.textContent = name + ' · ' + b.type[0].toUpperCase() + ' · ' + b.ports.length + 'p';
+          load.onclick = () => loadBlock(name);
+          const del = document.createElement('button');
+          del.className = 'del';
+          del.textContent = '×';
+          del.onclick = () => {
+            const l = loadLib();
+            delete l[name];
+            saveLib(l);
+            renderLibList();
+          };
+          wrap.appendChild(load);
+          wrap.appendChild(del);
+          el.appendChild(wrap);
+        }
+      }
+      function saveBlock() {
+        const b = bbox();
+        if (!isFinite(b.minx)) {
+          alert('paint a room first');
+          return;
+        }
+        const name = prompt('block name:');
+        if (!name) return;
+        const pad = 4;
+        const gx0 = Math.floor((b.minx - WXMIN) / CELL) - pad,
+          gx1 = Math.ceil((b.maxx - WXMIN) / CELL) + pad;
+        const gy0 = Math.floor((b.miny - WYMIN) / CELL) - pad,
+          gy1 = Math.ceil((b.maxy - WYMIN) / CELL) + pad;
+        const cgw = gx1 - gx0 + 1,
+          cgh = gy1 - gy0 + 1;
+        const mask = new Array(cgw * cgh).fill(0);
+        for (let y = 0; y < cgh; y++)
+          for (let x = 0; x < cgw; x++) {
+            const sgx = gx0 + x,
+              sgy = gy0 + y;
+            if (sgx >= 0 && sgx < GW && sgy >= 0 && sgy < GH && !isNaN(depth[sgy * GW + sgx]))
+              mask[y * cgw + x] = 1;
+          }
+        const cport = ports.map((p) => {
+          const cgxP = Math.round((p.x - WXMIN) / CELL) - gx0,
+            cgyP = Math.round((p.y - WYMIN) / CELL) - gy0;
+          return { edge: p.edge, pos: p.edge === 'T' || p.edge === 'B' ? cgxP : cgyP, width: p.w };
+        });
+        const lib = loadLib();
+        lib[name] = {
+          name,
+          type: blockType,
+          gw: cgw,
+          gh: cgh,
+          floor: FLOOR,
+          cells: mask,
+          ports: cport,
+        };
+        saveLib(lib);
+        renderLibList();
+        alert('saved "' + name + '" (' + cgw + 'x' + cgh + ', ' + cport.length + ' ports)');
+      }
+      function loadBlock(name) {
+        const lib = loadLib();
+        const blk = lib[name];
+        if (!blk) return;
+        depth.fill(NaN);
+        ports = [];
+        const baseGX = Math.round((0 - WXMIN) / CELL) - Math.round(blk.gw / 2);
+        const baseGY = Math.round((0 - WYMIN) / CELL) - Math.round(blk.gh / 2);
+        for (let y = 0; y < blk.gh; y++)
+          for (let x = 0; x < blk.gw; x++) {
+            if (blk.cells[y * blk.gw + x]) {
+              const gx = baseGX + x,
+                gy = baseGY + y;
+              if (gx >= 0 && gx < GW && gy >= 0 && gy < GH) depth[gy * GW + gx] = blk.floor;
+            }
+          }
+        ports = blk.ports.map((p) => {
+          let gx, gy;
+          if (p.edge === 'T') {
+            gx = baseGX + p.pos;
+            gy = baseGY;
+          } else if (p.edge === 'B') {
+            gx = baseGX + p.pos;
+            gy = baseGY + blk.gh - 1;
+          } else if (p.edge === 'L') {
+            gx = baseGX;
+            gy = baseGY + p.pos;
+          } else {
+            gx = baseGX + blk.gw - 1;
+            gy = baseGY + p.pos;
+          }
+          return { edge: p.edge, x: WXMIN + gx * CELL, y: WYMIN + gy * CELL, w: p.width };
+        });
+        blockType = blk.type;
+        syncType();
+        player.x = 0;
+        player.y = -40;
+        recomputeHF();
+        redrawPlanBuf();
+      }
+
+      // ---------------- controls ----------------
+      const modeBtns = {
+        paint: document.getElementById('modePaint'),
+        erase: document.getElementById('modeErase'),
+        port: document.getElementById('modePort'),
+      };
+      function setMode(m) {
+        mode = m;
+        for (const k in modeBtns) modeBtns[k].classList.toggle('on', k === m);
+      }
+      for (const k in modeBtns) modeBtns[k].onclick = () => setMode(k);
+      const typeBtns = {
+        arena: document.getElementById('typeArena'),
+        boss: document.getElementById('typeBoss'),
+        junction: document.getElementById('typeJunction'),
+      };
+      function syncType() {
+        for (const k in typeBtns) typeBtns[k].classList.toggle('on', k === blockType);
+        redrawPlanBuf();
+      }
+      for (const k in typeBtns)
+        typeBtns[k].onclick = () => {
+          blockType = k;
+          syncType();
+        };
+      document.getElementById('brush').oninput = (e) => (brush = +e.target.value);
+      document.getElementById('portW').oninput = (e) => {
+        portW = +e.target.value;
+        document.getElementById('portWv').textContent = e.target.value;
+      };
+      document.getElementById('toggleZones').onclick = (e) => {
+        showZones = !showZones;
+        e.target.classList.toggle('on', showZones);
+      };
+      document.getElementById('newBlock').onclick = () => {
+        depth.fill(NaN);
+        ports = [];
+        recomputeHF();
+        redrawPlanBuf();
+      };
+      document.getElementById('saveBlock').onclick = saveBlock;
+      document.getElementById('exportLib').onclick = () => {
+        const out = JSON.stringify(loadLib());
+        navigator.clipboard?.writeText(out).then(
+          () => alert('library copied (' + out.length + ' chars)'),
+          () => prompt('copy library JSON:', out),
+        );
+      };
+      document.getElementById('importLib').onclick = () => {
+        const txt = prompt('paste library JSON:');
+        if (!txt) return;
+        try {
+          const o = JSON.parse(txt);
+          saveLib(o);
+          renderLibList();
+          alert('imported ' + Object.keys(o).length + ' blocks');
+        } catch (e) {
+          alert('bad JSON: ' + e.message);
+        }
+      };
+
+      // ---------------- starter block ----------------
+      function seedDab(wx, wy, rCells) {
+        const cgx = Math.round((wx - WXMIN) / CELL),
+          cgy = Math.round((wy - WYMIN) / CELL);
+        for (let dy = -rCells; dy <= rCells; dy++)
+          for (let dx = -rCells; dx <= rCells; dx++) {
+            if (dx * dx + dy * dy > rCells * rCells) continue;
+            const gx = cgx + dx,
+              gy = cgy + dy;
+            if (gx >= 0 && gx < GW && gy >= 0 && gy < GH) depth[gy * GW + gx] = FLOOR;
+          }
+      }
+      seedDab(0, -120, 26);
+      ports.push({ edge: 'B', x: 0, y: -120 + 26 * CELL, w: portW }); // out (near)
+      ports.push({ edge: 'T', x: 0, y: -120 - 26 * CELL, w: portW }); // in (far)
+      recomputeHF();
+      redrawPlanBuf();
+      renderLibList();
+
+      function loop() {
+        if (needsHF) {
+          recomputeHF();
+          redrawPlanBuf();
+          needsHF = false;
+        }
+        update();
+        renderView();
+        drawPlan();
+        requestAnimationFrame(loop);
+      }
+      loop();
+    </script>
+  </body>
+</html>

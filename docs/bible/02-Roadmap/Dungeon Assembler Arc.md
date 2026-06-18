@@ -228,9 +228,24 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   Mac dials the bend up. Asymmetric world bounds track the snaking layout. COPY TUNING now
   emits `{ corridorWidth, corridorLength, jink }`. Headless-verified by flood-fill: the
   boss is reachable from the entrance through the bent corridors at JINK 0 / 110 / 200.
-  Awaiting Mac's eye on the bend amount.
-- Next after Mac locks JINK: phase 3 (block authoring in the builder: typed ports, a block
-  library, auto-crop).
+  **Phase 2 LOCKED 2026-06-18: jink 160 (Mac).** Baked as the prototype default.
+- **Phase 3 (block authoring): tool shipped (2026-06-18).** `prototypes/block-builder.html`
+  (registered `blockBuilder`), a focused block-authoring tool built separately so the
+  working `cavern-builder.html` is untouched (the whole-dungeon model, entrance/exit
+  forbidden on the top edge, does not map onto blocks, which need ports on any edge). It
+  lifts the builder's sculpt + 2-pass blur + compact renderer + plan verbatim and adds:
+  a 4-edge PORT system (place ports on T/B/L/R with a width, tap to add, tap a port to
+  remove), a TYPE selector (ARENA / BOSS / JUNCTION, which auto-derives the seal-zone mask:
+  all floor for arena/boss, none for junction), a walkable preview with port pads, and a
+  block LIBRARY in localStorage (SAVE crops to the painted bounding box plus a margin and
+  rebases ports to cropped cells; LOAD / DELETE / NEW; EXPORT / IMPORT the library JSON).
+  The saved block format is `{ name, type, gw, gh, floor, cells (floor mask), ports
+  [{edge, pos, width}] }`, which is what the assembler will consume in phase 4.
+  Headless-verified: save-crop then load-place preserves the floor mask exactly and lands
+  every port on its correct edge. Awaiting Mac authoring a block or two and reacting to the
+  tool.
+- Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
+  consumes the authored library, seeded gauntlet generation).
 
 See [[Interior Scenes Arc]] (the parent: entrance, transition, interior scene),
 [[abandoned-explorations]] (the retired surface carve), [[Ground Combat]] (the combat
