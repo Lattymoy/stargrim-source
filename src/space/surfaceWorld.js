@@ -3974,7 +3974,7 @@ function updateMorph(dt, joy) {
           //    The camera holds on the column (its follow is gated below), so the ship enters frame. ──
           const ep = arrivalT / ARRIVAL_ENTRY;
           const ee = ep * ep * (3 - 2 * ep); // smoothstep
-          buggy.x = arrivalColX + (BW / ZV) * 1.1 * (1 - ee); // ease in from ~1.1 view-widths to the side
+          buggy.x = arrivalColX + (BW > 0 ? (BW / ZV) * 1.1 : 700) * (1 - ee); // ease in from ~1.1 view-widths to the side (fallback if BW not yet sized on the first frame)
           buggy.y = arrivalColY;
           buggy.hoverZ = ARRIVAL_ALT;
           buggy.z = floorZ + ARRIVAL_ALT;
