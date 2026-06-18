@@ -78,7 +78,11 @@ The two decks behave differently:
   affine field it is full immersion: broken cloud across the whole view with no horizon line.
   As distant atmosphere the deck **ignores `camVert`** (the speed rumble / landing bob) so it
   holds steady instead of bobbing with the ship, and its screen origin is **snapped to whole
-  pixels** so the nearest-neighbour (pixelArt) tiling does not shimmer as it scrolls.
+  pixels** so the nearest-neighbour (pixelArt) tiling does not shimmer as it scrolls. Its
+  altitude reference is the **eased flight floor** (`camZ - buggy.flightFloor`), not the raw
+  terrain under the camera (`elevAt`): the terrain height jumps as you fly over ridges/cliffs,
+  which lurched the deck (the terrain render uses smooth `camZ`, so only the clouds jumped),
+  whereas the flight floor glides, so the deck keeps a steady altitude over varied relief.
 
 **The fly-in:** the arrival opens with the ship offscreen. `startArrival` captures the
 landing column, anchors the camera on it, and places the ship about 1.1 view-widths to the
