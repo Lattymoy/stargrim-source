@@ -564,6 +564,8 @@
       const eventMarkers = []; // glowing-tip event beacons {x,y(world), color, age, life, peakH}
       const zoneWalkCache = new Map(); // zone key -> fightable-terrain verdict (terrain is static)
       const bolts = []; // heavy-bolt SLUGS in flight {x,y,z, dx,dy, sp, traveled, range, dmg, knock}
+      const enemyBolts = []; // Lancer rounds in flight, aimed at the player (same shape as bolts)
+      const LANCER_BOLT = { dmg: 9, range: 260, knock: 70 }; // the Lancer's basic round
       const impactFlashes = []; // small hot pops where a round lands {x,y,z,age,life}
       let ringR = 0, // the attack indicator's eased reach (tracks the LIVE step)
         ringArc = 0.35; // the bolt lane's eased half-angle
@@ -2818,8 +2820,9 @@
               const rr = sealed.radius * (0.45 + 0.4 * hash(sealed.cj, sealed.ci, n + 7));
               const ex = sealed.x + Math.cos(a) * rr;
               const ey = sealed.y + Math.sin(a) * rr;
-              // every unit is a MELEE morph for now: booster-hop in, then a growing-circle
-              // SLAM at your spot. (the ranged Lancer lands next; the spawn then splits the wave.)
+              // the wave splits MELEE (booster-hop slammers) and RANGED Lancers (kite, then a
+              // charged 3-round volley). Roughly 1 in 3 is a Lancer.
+              const ranged = hash(sealed.ci, sealed.cj, n + 13) < 0.34;
               enemies.push({
                 x: ex,
                 y: ey,
@@ -2833,7 +2836,7 @@
                 hitT: 0,
                 dead: false,
                 deadT: 0,
-                kind: 'melee',
+                kind: ranged ? 'ranged' : 'melee',
                 hop: Math.random() * 6.283, // hop phase
                 hopCd: 0.3 + Math.random() * 0.5,
                 slamT: 0, // slam wind-up timer (0 = not winding)
@@ -2842,6 +2845,12 @@
                 slamRec: 0, // slam recovery timer (the crash + settle tail)
                 launched: 0, // > 0 while flying from a hit (pinball state)
                 hitCd: 0,
+                chargeT: 0, // ranged: bore wind-up timer (0 = idle)
+                shotsLeft: 0, // ranged: rounds left in the current volley
+                fireT: 0, // ranged: gap between rounds
+                muzzleT: 0, // ranged: muzzle-flash hang
+                volleyCd: ranged ? 0.8 + Math.random() * 0.8 : 0, // ranged: reload before charging
+                strafeSign: Math.random() < 0.5 ? -1 : 1, // ranged: strafe direction
               });
               spawnEventMarker(ex, ey, '255,70,60', 0.85, 30); // wave-spawn beacon
             }
@@ -3064,6 +3073,73 @@
                 mvx = (dx / d) * 30;
                 mvy = (dy / d) * 30;
               }
+            } else if (e.kind === 'ranged') {
+              // RANGED Lancer: booster-hop to HOLD a mid-range band, then ROOT, charge the
+              // bore, and fire a 3-round volley at your spot (slight lead). Keep moving to
+              // dodge; the rooted charge is the punish window. It faces you the whole time.
+              if (e.muzzleT > 0) e.muzzleT -= dt;
+              const KMIN = arena.radius * 0.62, // crowded -> hop away
+                KMAX = arena.radius * 0.95; // too far -> hop in
+              if (e.chargeT > 0) {
+                e.chargeT -= dt; // CHARGE: rooted, the bore winds up (telegraph)
+                if (e.chargeT <= 0) {
+                  e.shotsLeft = 3; // volley begins
+                  e.fireT = 0;
+                }
+              } else if (e.shotsLeft > 0) {
+                e.fireT -= dt; // FIRING: rooted, one round per gap
+                if (e.fireT <= 0) {
+                  const dd2 = Math.hypot(dx, dy) || 1;
+                  const ox = e.x + (dx / dd2) * 8, // leave the bore, not the chest
+                    oy = e.y + (dy / dd2) * 8,
+                    oz = 9;
+                  const tof = dd2 / BOLT_SPEED;
+                  const ax = buggy.x + buggy.vx * tof * 0.6 - ox, // a partial lead
+                    ay = buggy.y + buggy.vy * tof * 0.6 - oy;
+                  const al = Math.hypot(ax, ay) || 1;
+                  enemyBolts.push({ ...spawnBolt(ox, oy, ax / al, ay / al, LANCER_BOLT), z: oz });
+                  e.muzzleT = 0.09; // muzzle flash hang
+                  e.shotsLeft -= 1;
+                  e.fireT = 0.16; // gap between rounds
+                  if (e.shotsLeft <= 0) e.volleyCd = 1.7 + Math.random() * 0.6; // reload
+                }
+              } else if (e.z > 0 || e.vz > 0) {
+                // airborne kite-hop arc
+                e.x += e.vx * dt;
+                e.y += e.vy * dt;
+                e.z += e.vz * dt;
+                e.vz -= GRAV * dt;
+                if (e.z <= 0) {
+                  e.z = 0;
+                  e.vz = 0;
+                  e.vx = 0;
+                  e.vy = 0;
+                }
+              } else if (e.volleyCd > 0) {
+                e.volleyCd -= dt; // RELOADING: kite the band, holding distance
+                e.hopCd -= dt;
+                if (e.hopCd <= 0) {
+                  let hx, hy;
+                  if (d < KMIN) {
+                    hx = -dx / d; // retreat
+                    hy = -dy / d;
+                  } else if (d > KMAX) {
+                    hx = dx / d; // close in
+                    hy = dy / d;
+                  } else {
+                    hx = (-dy / d) * e.strafeSign; // strafe across
+                    hy = (dx / d) * e.strafeSign;
+                  }
+                  e.vx = hx * 44;
+                  e.vy = hy * 44;
+                  e.vz = 52; // booster leap
+                  e.hopCd = 0.55 + Math.random() * 0.4;
+                }
+              } else {
+                // reloaded + grounded: plant and charge the next volley
+                e.chargeT = 0.7;
+                spawnEventMarker(e.x, e.y, '255,150,60', 0.7, 14); // CHARGING tell at the bore
+              }
             }
             // separation so a grounded pack fans instead of stacking
             if (e.z <= 0.5) {
@@ -3086,7 +3162,9 @@
             e.x = cf.x;
             e.y = cf.y;
             const sp = Math.hypot(e.vx, e.vy);
-            if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
+            if (e.kind === 'ranged')
+              e.heading = Math.atan2(dy, dx); // the Lancer keeps the bore on you
+            else if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
             else e.heading = Math.atan2(dy, dx); // face the player when still
             e.walkPh += (Math.max(sp, e.z > 0 ? 30 : 0) / 30) * dt * 9;
           }
@@ -3364,6 +3442,47 @@
           for (const fz of boltRes.fizzles)
             impactFlashes.push({ x: fz.x, y: fz.y, z: 6, age: 0, life: 0.08 });
 
+          // ── LANCER BOLTS in flight: the enemy's rounds, aimed at YOU. Same law, with a
+          // player-shaped target adapter (HP is a scalar here). Impact = damage + knock +
+          // the sharp get-hit pulse; rounds that leave the ring are dropped. ──
+          const pTarget = {
+            x: buggy.x,
+            y: buggy.y,
+            hp: arenaPlayerHP,
+            vx: buggy.vx,
+            vy: buggy.vy,
+            hitT: 0,
+            dead: arenaPlayerHP <= 0,
+          };
+          const eBoltRes = updateBolts(enemyBolts, dt, [pTarget], null);
+          arenaPlayerHP = Math.max(0, pTarget.hp);
+          buggy.vx = pTarget.vx;
+          buggy.vy = pTarget.vy;
+          for (const { bolt: bo } of eBoltRes.impacts) {
+            floaters.push({
+              x: buggy.x,
+              y: buggy.y,
+              z: 20,
+              vy: 30,
+              age: 0,
+              life: 0.7,
+              text: '' + bo.dmg,
+              c: '255,80,64',
+              big: false,
+            });
+            playerHitFlash = 0.25; // the sharp red edge-pulse: a round bit
+            camShakeAmp = Math.min(8, camShakeAmp + 2.2);
+            impactFlashes.push({ x: buggy.x, y: buggy.y, z: 9, age: 0, life: 0.12 });
+            hitstopT = Math.max(hitstopT, 0.04);
+          }
+          for (const fz of eBoltRes.fizzles)
+            impactFlashes.push({ x: fz.x, y: fz.y, z: 6, age: 0, life: 0.08 });
+          for (let i = enemyBolts.length - 1; i >= 0; i--) {
+            const bo = enemyBolts[i];
+            if (Math.hypot(bo.x - arena.x, bo.y - arena.y) > arena.radius + 8)
+              enemyBolts.splice(i, 1);
+          }
+
           // ── MORTAR SHELLS in flight: ballistic on world time; the landing
           // is the cannon's pinball beat -- shock ring, radial damage, the
           // FULL LAUNCH, a flash, and the heaviest gun hitstop. ──
@@ -3507,6 +3626,7 @@
             playerGun = null;
             comboActive = false;
             bolts.length = 0;
+            enemyBolts.length = 0;
             impactFlashes.length = 0;
             lobShells.length = 0;
             aoeRings.length = 0;
@@ -4264,7 +4384,7 @@
             air: e.z > 1 ? Math.min(1, e.z / 14) : 0, // airborne pose while hopping/launched
             fall: 0,
             run: 0,
-            weapon: 'greatsword', // bots always carry their weapon (bench parity)
+            weapon: e.kind === 'ranged' ? 'heavybolt' : 'greatsword', // Lancer = gun, melee = blade
             ...(slamAtk ? { atk: slamAtk } : {}),
           });
           // the seq-2 booster-slam rockets the body up (atkLift), exactly like the player's slam
@@ -4801,6 +4921,46 @@
             const lg = gctx.createRadialGradient(bx2, byz, 0, bx2, byz, 5.5);
             lg.addColorStop(0, 'rgba(255,248,224,0.9)');
             lg.addColorStop(1, 'rgba(255,156,64,0)');
+            gctx.fillStyle = lg;
+            gctx.beginPath();
+            gctx.arc(bx2, byz, 5.5, 0, 6.283);
+            gctx.fill();
+            gctx.restore();
+          }
+          // LANCER ROUNDS: the same slug draw in hostile RED, so incoming fire reads instantly
+          for (const bo of enemyBolts) {
+            const [bx2, by2] = w2sG(bo.x, bo.y);
+            const byz = by2 - bo.z * T_HS * ZV;
+            const LEN = 9 * ZV;
+            const tx2 = bx2 - bo.dx * LEN,
+              ty2 = byz - bo.dy * LEN * T_CT;
+            gctx.save();
+            for (let t2 = 1; t2 <= 2; t2++) {
+              gctx.globalAlpha = 0.28 / t2;
+              gctx.strokeStyle = '#ff5038';
+              gctx.lineWidth = 3.2 - t2 * 0.8;
+              gctx.beginPath();
+              gctx.moveTo(bx2 - bo.dx * LEN * t2, byz - bo.dy * LEN * t2 * T_CT);
+              gctx.lineTo(bx2 - bo.dx * LEN * (t2 + 0.7), byz - bo.dy * LEN * (t2 + 0.7) * T_CT);
+              gctx.stroke();
+            }
+            gctx.globalAlpha = 0.95;
+            gctx.strokeStyle = '#ff6a4a';
+            gctx.lineWidth = 3.6;
+            gctx.lineCap = 'round';
+            gctx.beginPath();
+            gctx.moveTo(bx2, byz);
+            gctx.lineTo(tx2, ty2);
+            gctx.stroke();
+            gctx.strokeStyle = '#ffe0d0';
+            gctx.lineWidth = 1.4;
+            gctx.beginPath();
+            gctx.moveTo(bx2, byz);
+            gctx.lineTo(tx2, ty2);
+            gctx.stroke();
+            const lg = gctx.createRadialGradient(bx2, byz, 0, bx2, byz, 5.5);
+            lg.addColorStop(0, 'rgba(255,230,216,0.9)');
+            lg.addColorStop(1, 'rgba(255,80,56,0)');
             gctx.fillStyle = lg;
             gctx.beginPath();
             gctx.arc(bx2, byz, 5.5, 0, 6.283);
