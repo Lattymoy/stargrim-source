@@ -1432,12 +1432,17 @@ function renderArrivalAtmo(ctx, w, h) {
     const texelW = span / tex.width;
     const sa = ZV * texelW;
     const sd = T_CT * ZV * texelW;
-    const sx = CLOUD.windX * t * L.par;
-    const sy = CLOUD.windY * t * L.par;
-    // parallax: the deck slides with camera movement like the surface. The cruise field tiles
-    // (repeating pattern) so it never runs off-screen; the arrival patch only rides the small weave.
-    const e = BW / 2 + ZV * (sx - span / 2 - camShX - cam.x * L.par);
-    const f = HORIZON - (dZ - camVert) * T_HS * ZV + T_CT * ZV * (sy - span / 2 - cam.y * L.par);
+    // wind + camera parallax as one world-space scroll. The cruise field tiles, so its offset
+    // wraps over one texture span: same image (the field is periodic) but the fill coords stay
+    // bounded when flying far. The arrival patch keeps the raw offset (its travel is tiny).
+    let scrollX = CLOUD.windX * t * L.par - cam.x * L.par;
+    let scrollY = CLOUD.windY * t * L.par - cam.y * L.par;
+    if (cruise) {
+      scrollX %= span;
+      scrollY %= span;
+    }
+    const e = BW / 2 + ZV * (scrollX - span / 2 - camShX);
+    const f = HORIZON - (dZ - camVert) * T_HS * ZV + T_CT * ZV * (scrollY - span / 2);
     if (op > 0.004) {
       ctx.save();
       ctx.globalAlpha = clamp01(op);
