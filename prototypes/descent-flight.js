@@ -504,20 +504,21 @@ function vignette(c) {
 function phaseName(t) {
   if (t < 0.12) return 'orbit';
   if (t < 0.4) return 'descent';
-  if (t < 0.6) return 'atmospheric entry';
+  if (t < 0.49) return 'atmospheric entry';
+  if (t < 0.74) return 'entering atmosphere';
   if (t < 0.9) return 'atmospheric flight';
   return 'surface';
 }
 function render(t) {
   const B = BIOMES[STATE.biome];
-  const zoomK = ease(clamp01((t - 0.12) / 0.26));
-  const pitchK = ease(clamp01((t - 0.4) / 0.28));
-  const descK = ease(clamp01((t - 0.5) / 0.5));
-  const horizonY = lerp(-H * 0.5, H * 0.3, pitchK);
-  const camH = lerp(1000, 90, descK);
-  const heat = clamp01(1 - Math.abs(t - 0.46) / 0.16);
-  const spaceA = 1 - ease(clamp01((t - 0.3) / 0.18));
-  const atmoA = ease(clamp01((t - 0.38) / 0.16));
+  const zoomK = ease(clamp01((t - 0.12) / 0.28));
+  const pitchK = ease(clamp01((t - 0.49) / 0.25));
+  const descK = ease(clamp01((t - 0.62) / 0.38));
+  const horizonY = lerp(-H * 0.18, H * 0.3, pitchK);
+  const camH = lerp(1200, 90, descK);
+  const heat = clamp01(1 - Math.abs(t - 0.44) / 0.14);
+  const spaceA = 1 - ease(clamp01((t - 0.4) / 0.07));
+  const atmoA = ease(clamp01((t - 0.42) / 0.07));
 
   ctx.fillStyle = '#03040a';
   ctx.fillRect(0, 0, W, H);
@@ -538,9 +539,9 @@ function render(t) {
   }
   drawDescender(ctx, B, t, pitchK, descK, heat);
 
-  const flash = clamp01(1 - Math.abs(t - 0.45) / 0.05);
+  const flash = clamp01(1 - Math.abs(t - 0.44) / 0.08);
   if (flash > 0) {
-    ctx.fillStyle = rgba([255, 252, 245], flash * 0.7);
+    ctx.fillStyle = rgba([255, 252, 245], flash * 0.85);
     ctx.fillRect(0, 0, W, H);
   }
   vignette(ctx);
