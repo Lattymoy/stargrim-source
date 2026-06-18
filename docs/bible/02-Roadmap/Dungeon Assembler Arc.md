@@ -242,17 +242,20 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   The saved block format is `{ name, type, gw, gh, floor, cells (floor mask), ports
   [{edge, pos, width}] }`, which is what the assembler will consume in phase 4.
   Headless-verified: save-crop then load-place preserves the floor mask exactly and lands
-  every port on its correct edge. **Procedural generator added (2026-06-18):** rather than
-  hand-sculpt every room, a cellular-automata cave generator (random fill, smoothing
-  passes, a guaranteed central spine so the T/B ports always connect, keep the
-  spine-connected region) produces varied Stargrim-native cave rooms with ports auto-placed.
-  GENERATE drops a fresh room into the editor (walk it, tweak, save); GEN&rarr;LIB x6
-  batch-fills the library; size and rough sliders control it. Daggerfall's own blocks were
-  rejected for this: they are 3D / multi-level / medieval, with no clean 2D-top-down
-  conversion, and the only thing worth taking (the assembly system) was already taken.
-  Headless-verified: generated rooms are connected, have real cave body beyond the spine,
-  and the ports land on floor. The block builder is now generate-the-bulk plus
-  hand-craft-the-special (a boss, a set-piece). Awaiting Mac trying it.
+  every port on its correct edge. **Procedural generator added (2026-06-18), then expanded
+  to distinct room modules (per Mac):** rather than hand-sculpt every room, six module
+  generators produce varied Stargrim-native rooms, each a recognizable archetype: CAVE
+  (cellular-automata organic cavern), WARREN (CA, less smoothing, fragmented pockets),
+  CHAMBER (smooth perturbed-ellipse open hall), HALL (wide perturbed-ellipse), RIFT (tall
+  jagged fissure), HUB (round 4-way junction with T/B/L/R ports). All carry the guaranteed
+  spine so ports connect; ports auto-placed (T/B, plus L/R for HUB), width ~16 cells = the
+  locked corridor width. A module selector + size + rough sliders drive GENERATE (drop one
+  into the editor to walk / tweak / save); GEN ALL->LIB fills the library with one of each
+  module in a tap. Daggerfall's own blocks were rejected for this (3D / multi-level /
+  medieval, no clean 2D conversion; the assembly system was the only worth-taking part,
+  already taken). Headless-verified: every module comes out connected with real body and
+  all ports on floor. The block builder is now generate-the-bulk plus hand-craft-the-special.
+  Awaiting Mac trying the modules.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
