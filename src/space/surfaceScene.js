@@ -161,6 +161,7 @@ export class SurfaceScene extends Scene {
       this.requestTransition({
         to: 'flight',
         location: {
+          ...(this._game && this._game.location),
           systemSeed: this._resolved ? this._resolved.systemSeed : 0,
           bodyId: this._resolved ? this._resolved.bodyId : null,
         },
@@ -271,6 +272,7 @@ export class SurfaceScene extends Scene {
           // up-swipe: in ship flight it arms the TAKE OFF confirm; otherwise it morphs up as before
           if (canTakeOff()) {
             this._exitConfirm = true;
+            this._menuOpen = false; // the modal owns the frame; never leave the settings menu behind it
             this._joy.x = 0; // drop the stick -- the modal owns the frame, nothing drifts into the ascent
             this._joy.y = 0;
             this._touchId = null;
