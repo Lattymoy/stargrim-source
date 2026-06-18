@@ -133,7 +133,7 @@ terrain), deck-bob, and burn-ribbon-at-speed fixes were each verified frame-by-f
 
 ---
 
-## Exit: TAKE OFF back to orbit (slice 1 -- BUILT 2026-06-18)
+## Exit: TAKE OFF back to orbit (BUILT 2026-06-18, slices 1 + 2)
 
 In ship flight a second swipe-up arms a **TAKE OFF confirm** modal (centered amber panel,
 CANCEL / CONFIRM, fades in). CONFIRM begins the surface exit, which is the **inverse of the
@@ -154,9 +154,21 @@ arms the modal, tap routing runs CONFIRM / dismiss, the `isExiting()` falling ed
 transition, and input + the HUD are held through the ascent (like the arrival). Verified in
 `surface-flight.html` (`window.__fly.exit()` triggers the ascent; trace + altitude-keyed frames).
 
-**Slice 2 (next): the pod-return cinematic** -- a runtime `'ascent'` effect (the inverse of
-`'descent'`) plus the vessel scene flying the pod back up and re-docking (reverse of
-`descentTransition.js`), replacing slice 1's plain `'fade'` handoff.
+**Slice 2 -- the pod-return cinematic (BUILT 2026-06-18).** The plain `'fade'` handoff is replaced
+by an `'ascent'` transition (`src/space/ascentTransition.js`), the inverse of `descentTransition`'s
+pod-fire. Phase 1 (BLAST, 0.32 s): the surface exit frame flares white as the ship blasts to orbit.
+Phase 2 (RETURN, 0.62 s): the vessel frame is revealed and the morpher pod streaks from the body
+back up to the parked mothership and docks (decelerating into the dock, a flaming trail behind),
+the blast flash fading off. The flash masks the surface->vessel swap. Wired additively in
+`Runtime.js`: an `'ascent'` effect snapshots the surface frame for the blast, mounts the vessel
+scene, then reads its `landContext` -- the mothership (`shipStart`) and body (`target`) screen
+positions, the descent's endpoints reversed -- for the pod path, and drives the module (its own
+`_ascentModule` state + gates, mirroring `_descentModule`; descent/warp/fade untouched). The vessel
+scene already parks orbiting the landed `bodyId` on re-entry (its `enter` names this TAKE OFF
+round-trip), so the dock + body positions are valid. The take-off carries the **full**
+`game.location` (not just `systemSeed`/`bodyId`) so `galaxySeed` survives -- without it a core-system
+body re-rendered as a plain star system on return. The cinematic can't be headless-tested (the full
+runtime does not boot headless); it was verified standalone (both phases) + by reading the wiring.
 
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
