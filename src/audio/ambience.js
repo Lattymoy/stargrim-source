@@ -93,6 +93,16 @@ function fadeOutCurrent(seconds) {
     gain.gain.cancelScheduledValues(now);
     gain.gain.setValueAtTime(gain.gain.value, now);
     gain.gain.linearRampToValueAtTime(0, now + seconds);
+    // release the gain from the master bus once the source stops, so faded-out
+    // beds do not accumulate dead nodes across scene changes. Attach the handler
+    // before stop() so it is wired no matter when the stop fires.
+    src.onended = () => {
+      try {
+        gain.disconnect();
+      } catch (e2) {
+        void e2;
+      }
+    };
     src.stop(now + seconds + 0.05);
   } catch (e) {
     void e;
