@@ -54,6 +54,13 @@ node-testable):
 
 ## As-built
 
+- **Piece 2: planning UI wired into the map (`902d1ec`).** Tap a system -> ghost + colored
+  route preview, real ship parked; WARP commits to the multi-hop flight. `_planTo` previews
+  `shortestPath`; `_drawPlan` renders the lane + pips + rings + the ghost (`_drawShip` gained an
+  `alpha`); the `PLAN` const holds the look (the `WARP_PLAN` defaults). Look ported from the
+  approved `prototypes/warp-planner.html`. Note: the galaxy camera is locked to the parked vessel
+  (no pan while orbiting), so you can only tap on-screen systems; far travel is multi-hop via
+  nearer systems. Revisit if planning needs free pan.
 - **Piece 1: graph traversal (`c9d0a0c`).** Tapping a system routes the ship along the
   link graph, multi-hop, instead of a straight cut. Fixes bug #1 (could fly to unconnected
   nodes).
@@ -71,16 +78,13 @@ node-testable):
 
 ## Build plan (one piece at a time; solo-tune visuals in a prototype before wiring)
 
-2. **Planning UI** (within a galaxy) -- NEXT. Transparent ghost ship + colored branching
-   path that recolors on selection; the real vessel stays orbiting; commit to fly.
-   - Hooks: `shortestPath` for the route; the hyperlane loop (`galaxyMap.js:483+`) is where
-     the route edges get a bright overlay over the faint base; the ship draw (`mapScene` ~304)
-     is where the translucent ghost draws; the target is the hovered/selected node (`selectedId`
-     or a tap-to-preview). Commit calls the existing `_flyRouteTo`. **Do NOT call `_flyRouteTo`
-     until commit** -- planning must not move the real ship.
-   - Build + solo-tune the ghost look + path colors in a NEW prototype HTML at repo root first
-     (register it in `vite.config.js` rollupOptions.input or it 404s on gh-pages).
-     **Prototype up: `prototypes/warp-planner.html` (`warpPlanner`) -- awaiting solo-tune; not locked.**
+2. **Planning UI** (within a galaxy) -- **DONE (`902d1ec`).** Tapping a system PLANS a route
+   (it no longer flies immediately): `mapScene._planTo` previews `shortestPath` from the parked
+   node as a transparent ghost ship + a colored lane with marching pips + rings on the parked +
+   destination systems (`_drawPlan`; look lives in the `PLAN` const = the `WARP_PLAN` defaults;
+   `_drawShip` took an `alpha` for the ghost). The real vessel stays orbiting; a **WARP** button
+   (shown while a plan is active, hidden mid-flight) commits via the piece-1 `_flyRouteTo`. Look
+   ported 1:1 from + solo-tuned in `prototypes/warp-planner.html` (`warpPlanner`).
 3. **Black-hole gate** -- fixes bugs #2 + #3. `galaxyMap._updateMode` (`:340-365`) currently
    re-homes on zoom-in: the universe->galaxy branch (`:347-360`) calls `pickHomeNear(uni.pan)`
    and switches `seed` + regenerates if it is a different galaxy. Make zoom-out **view-only**
