@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — Galaxy Redesign: Universe Sprites (visual changes)</title>
+    <style>
+      body {
+        background: #0a0a0a;
+        color: #d0d0d8;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 32px;
+        color: #b0c8e0;
+      }
+      p {
+        color: #b8b8c0;
+        max-width: 880px;
+      }
+      .meta {
+        color: #707078;
+        font-size: 11px;
+      }
+      .pill {
+        display: inline-block;
+        background: #1a2030;
+        color: #8caee0;
+        padding: 2px 8px;
+        border-radius: 3px;
+        font-size: 11px;
+      }
+      img {
+        width: 100%;
+        max-width: 1280px;
+        border: 1px solid #222;
+        image-rendering: auto;
+        display: block;
+        margin: 8px 0 16px;
+      }
+      code {
+        background: #15151c;
+        padding: 1px 5px;
+        border-radius: 3px;
+        color: #c8b890;
+      }
+      a {
+        color: #8caee0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Galaxy Redesign — Universe Sprites (clarity pass)</h1>
+      <p class="meta">
+        Arc: Galaxy Redesign &middot; <span class="pill">render-only</span>
+        <span class="pill">no game-systems change</span>
+        <span class="pill">no per-frame cost</span>
+      </p>
+      <p>
+        In the universe view, each galaxy is a small cached sprite (rendered once per seed + size
+        bucket via <code>renderGalaxy</code>, then reused). Those sprites had three problems: they were
+        upscaled nearest-neighbour (<code>imageSmoothingEnabled = false</code>) so they read blocky;
+        they baked in star-dust dots (<code>POINTS: 0.5</code>) that looked like stray nodes; and the
+        universe tuning inherited <code>BH_SIZE: 0.18</code>, so each one drew a black-hole sprite in
+        its centre (the galaxy-view texture zeroes this; the universe sprites never did).
+      </p>
+      <p>
+        Now the sprites are smooth-scaled and rendered at a resolution bucket near their on-screen size
+        (20-80px buckets &rarr; 32-280px), so they read crisp instead of pixelated. The star-dust
+        points are off, the black-hole sprite is off, and the carve is disabled
+        (<code>VOID: 0</code>), so universe galaxies are clean glowing cores. The galaxy-view core
+        treatment (carve + diskless field) stays galaxy-tier only.
+      </p>
+      <p>
+        Cost is unchanged per frame: the sprites are cached, so a smooth blit of a higher-res cached
+        sprite costs the same as the blocky one did, and dropping the dots / sprite / carve makes the
+        one-time render cheaper. Only memory and first-render tick up slightly (bigger sprites), both
+        capped (14 new renders/frame, 400-sprite LRU).
+      </p>
+
+      <h2>Before / After</h2>
+      <img src="pair.png" alt="before/after: pixelated dotted black-hole sprite vs clean smooth galaxy" />
+
+      <h2>Core close-up (2&times;)</h2>
+      <img src="crop-before.png" alt="before core crop: blocky, black-hole sprite" />
+      <img src="crop-after.png" alt="after core crop: clean glowing core" />
+
+      <h2>Full frames</h2>
+      <img src="before.png" alt="before full frame" />
+      <img src="after.png" alt="after full frame" />
+
+      <p class="meta">
+        Changed: <code>src/space/map/universeRender.js</code> (smoothing, buckets, sprite tuning) and a
+        small guard in <code>src/space/map/galaxyRender.js</code> so <code>VOID &le; 0</code> disables
+        the carve cleanly.
+      </p>
+    </div>
+  </body>
+</html>

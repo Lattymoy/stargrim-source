@@ -46,7 +46,7 @@ const TYPE_TINT = {
 // one canvas, so we copy into our own keepable canvas).
 const _spriteCache = new Map();
 function bucketFor(apx) {
-  return apx <= 20 ? 20 : apx <= 36 ? 36 : apx <= 56 ? 56 : 80;
+  return apx <= 32 ? 32 : apx <= 64 ? 64 : apx <= 110 ? 110 : apx <= 180 ? 180 : 280;
 }
 function spriteKey(galaxySeed, apx) {
   return galaxySeed + ':' + bucketFor(apx);
@@ -61,7 +61,14 @@ function galaxySprite(galaxySeed, apx) {
     const res = renderGalaxy({
       galaxy: generateGalaxyLite(galaxySeed),
       rotation: 0,
-      tuning: { ...GALAXY_RENDER_TUNING, NATIVE: bucket, POINTS: 0.5, TURB: 0.4 },
+      tuning: {
+        ...GALAXY_RENDER_TUNING,
+        NATIVE: bucket,
+        POINTS: 0,
+        TURB: 0.4,
+        VOID: 0,
+        BH_SIZE: 0,
+      },
     });
     c = document.createElement('canvas');
     c.width = bucket;
@@ -171,7 +178,11 @@ export function renderUniverse(spec) {
   // Big galaxies last so they sit on top.
   nodes.sort((a, b) => a.radius - b.radius);
 
-  cctx.imageSmoothingEnabled = false;
+  // Galaxy sprites are smooth nebular haze, not pixel art -- smooth-scale them so
+  // they read crisp at any size instead of nearest-neighbour blocky. (Dots/links
+  // below use fillRect, which smoothing does not affect.)
+  cctx.imageSmoothingEnabled = true;
+  cctx.imageSmoothingQuality = 'high';
   let genBudget = 14; // cap NEW sprite renders per frame; uncached -> dot for now
   for (const n of nodes) {
     const sx = cxp + (n.x - panX) * pxPerUnit;

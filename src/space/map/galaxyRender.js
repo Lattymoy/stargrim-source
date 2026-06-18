@@ -287,11 +287,12 @@ export function renderGalaxy(spec) {
       // accretion glow) instead of a solid white blob. This reshapes rendered
       // brightness/colour ONLY -- galaxyDensity (which positions the star systems)
       // is never consulted here, so node layout + navigation stay identical. ──
-      const vr = core * T.VOID; // event-horizon radius (galaxy units)
-      const horizon = smooth(vr * 0.45, vr, r); // 0 inside the void, 1 outside it
+      const vr = core * T.VOID; // event-horizon radius (galaxy units); <=0 disables the carve
+      const carved = vr > 1e-6;
+      const horizon = carved ? smooth(vr * 0.45, vr, r) : 1; // 0 inside the void, 1 outside it
       const rimR = vr * (1 + T.RIM_POS); // hot accretion accent hugging the void
       const rimW = Math.max(1e-4, vr * T.RIM_W);
-      const rim = Math.exp(-((r - rimR) * (r - rimR)) / (2 * rimW * rimW));
+      const rim = carved ? Math.exp(-((r - rimR) * (r - rimR)) / (2 * rimW * rimW)) : 0;
       const bloom = T.CORE * Math.exp(-(r * r) / (2 * (core * 1.4) * (core * 1.4)));
       b = clamp01((b + bloom * 0.6) * horizon + rim * T.RIM);
       const coreMix = clamp01(Math.exp(-(r * r) / (2 * core * core)) * 1.25) * horizon;

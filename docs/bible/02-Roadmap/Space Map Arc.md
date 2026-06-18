@@ -34,7 +34,13 @@ crossover. See **Galaxy ship-traversal** at the end of this doc.
    it is endless but cheap and reproducible.
 2. **Self-similarity.** A galaxy rendered small _is_ a universe node sprite.
    One galaxy renderer serves the galaxy tier (full screen) and the universe
-   node (tiny).
+   node (tiny). The universe sprite is a stripped, cached render of that galaxy:
+   no system nodes, no star-dust points, no carve, and no black-hole sprite --
+   just the smooth haze, smooth-scaled (not nearest-neighbour) and rendered at a
+   resolution bucket near its on-screen size so it reads crisp rather than
+   pixelated. The galaxy-view core treatment (carve + diskless field) is
+   galaxy-tier only; universe galaxies are clean glowing cores.
+   (uni-sprite clarity pass 2026-06-18.)
 
 ## Galaxy types (real morphologies)
 
