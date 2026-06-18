@@ -3229,15 +3229,32 @@ function renderMorph() {
       const zA = buggy.z + rB[2] * SCl;
       const wx = cam.x + camShX + (bx2 - BW / 2) / ZV;
       const wy = cam.y + (by2 - HORIZON + (zA - camZ - camVert) * T_HS * ZV) / (T_CT * ZV);
-      jetTrail.push({
-        x: wx,
-        y: wy,
-        zAbs: zA,
-        age: 0,
-        life: 0.7 + tt * 0.35,
-        w: (3.0 + tt * 2.0) * ZV,
-      });
-      if (jetTrail.length > 110) jetTrail.shift();
+      const life = 0.7 + tt * 0.35;
+      const w = (3.0 + tt * 2.0) * ZV;
+      // Distance-based fill: the per-frame bell step grows with speed (and with frame time), so at
+      // speed the every-3rd-point bloom spread into separated blobs and the streak broke up. Insert
+      // interpolated points a fixed WORLD distance apart between the last bell and this one, so the
+      // bloom spacing on screen stays constant and the ribbon reads continuous at any speed.
+      const lastTp = jetTrail[jetTrail.length - 1];
+      if (lastTp) {
+        const dx = wx - lastTp.x,
+          dy = wy - lastTp.y,
+          dz = zA - lastTp.zAbs;
+        const steps = Math.min(24, Math.floor(Math.hypot(dx, dy) / 2.5));
+        for (let k = 1; k <= steps; k++) {
+          const f = k / (steps + 1);
+          jetTrail.push({
+            x: lastTp.x + dx * f,
+            y: lastTp.y + dy * f,
+            zAbs: lastTp.zAbs + dz * f,
+            age: 0,
+            life,
+            w,
+          });
+        }
+      }
+      jetTrail.push({ x: wx, y: wy, zAbs: zA, age: 0, life, w });
+      while (jetTrail.length > 160) jetTrail.shift();
     }
   }
   // ── TELEGRAPH BEACONS: a tapered beam springs up from the ground with a pulsing glowing tip —
