@@ -288,6 +288,19 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   if Mac wants them: branches off HUB L/R ports, loops, seeded reproducibility, recipe
   constraints (room-type weighting, length curves). Awaiting Mac reacting to generated
   gauntlets.
+
+  **Branches off hub rooms added to GEN LAYOUT (2026-06-18):** when the library has a hub
+  module, GEN LAYOUT now seeds 1-2 hub rooms into the middle of the spine (1 for 5-7 rooms,
+  2 for 8+) and branches a side room off each hub's free L and R ports. Side rooms are placed
+  beside the hub and pushed further out (in 60-unit steps, up to 10 tries) until an AABB
+  overlap test clears them of every room already placed, so branches never collide with the
+  spine or each other; if a side can't be cleared it's skipped. The hub's L/R port links to
+  the branch room's T port via the same connector routing (the L-route wraps around to the
+  branch's top). Layouts are now non-linear: a spine with cross-junction pockets, not just a
+  straight chain. **Headless-verified** (not intuition): 6 random 8-room layouts each grew 4
+  branches (2 hubs x 2 sides) for 12 rooms, with zero room overlaps and every room reachable
+  from the entrance. Next levers still open: loops (connect a branch back to the spine),
+  seeded reproducibility, recipe constraints. Awaiting Mac reacting to branched layouts.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 

@@ -844,6 +844,20 @@
         const k = block.ports.findIndex((p) => p.edge === edge);
         return k >= 0 ? k : 0;
       }
+      function halfW(b, axis) {
+        return ((axis === 'x' ? b.gw : b.gh) * CELL) / 2;
+      }
+      function overlapInst(cx, cy, blk, inst, m) {
+        const ax1 = cx - halfW(blk, 'x') - m,
+          ax2 = cx + halfW(blk, 'x') + m,
+          ay1 = cy - halfW(blk, 'y') - m,
+          ay2 = cy + halfW(blk, 'y') + m;
+        const bx1 = inst.x - halfW(inst.block, 'x'),
+          bx2 = inst.x + halfW(inst.block, 'x'),
+          by1 = inst.y - halfW(inst.block, 'y'),
+          by2 = inst.y + halfW(inst.block, 'y');
+        return ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
+      }
       function generateLayout(count) {
         let pool = Object.values(loadLib());
         if (!pool.length) {
@@ -854,14 +868,27 @@
         connectors.length = 0;
         sel = null;
         cascade = 0;
+        const isHub = (b) => b.ports.some((p) => p.edge === 'L' || p.edge === 'R');
+        const hubBlock = pool.find(isHub);
+        const nonHub = pool.filter((b) => !isHub(b));
+        const midPool = nonHub.length ? nonHub : pool;
+        const pickMid = () => midPool[Math.floor(Math.random() * midPool.length)];
         // boss = the largest-area room in the library, saved for the final slot
         const boss = pool.reduce((a, b) => (b.gw * b.gh > a.gw * a.gh ? b : a), pool[0]);
+        // designate middle slots as hubs (branch points), if the library has a hub module
+        const nHubs = hubBlock ? (count >= 8 ? 2 : count >= 5 ? 1 : 0) : 0;
+        const hubSlots = new Set();
+        for (let h = 0; h < nHubs; h++)
+          hubSlots.add(
+            Math.max(1, Math.min(count - 2, Math.round((count * (h + 1)) / (nHubs + 1)))),
+          );
+        // main spine: jinking vertical chain, B -> T linked
         let yc = 0;
         for (let i = 0; i < count; i++) {
-          const b = i === count - 1 ? boss : pool[Math.floor(Math.random() * pool.length)];
+          const b = i === count - 1 ? boss : hubSlots.has(i) ? hubBlock : pickMid();
           const x = snap(JINK_PATTERN[i % JINK_PATTERN.length] * JINK),
             y = snap(yc + (b.gh * CELL) / 2);
-          instances.push({ block: b, x, y, fp: makeFootprint(b) });
+          instances.push({ block: b, x, y, fp: makeFootprint(b), hub: hubSlots.has(i) });
           if (i > 0)
             connectors.push({
               ai: i - 1,
@@ -871,6 +898,33 @@
             });
           yc = y + (b.gh * CELL) / 2 + GAP;
         }
+        // branches off each hub's free L/R ports, pushed clear of everything already placed
+        instances
+          .filter((x) => x.hub)
+          .forEach((h) => {
+            const hi = instances.indexOf(h);
+            for (const edge of ['L', 'R']) {
+              const branch = pickMid(),
+                dir = edge === 'L' ? -1 : 1;
+              let bx = h.x + dir * (halfW(h.block, 'x') + GAP + halfW(branch, 'x')),
+                by = h.y,
+                tries = 0;
+              while (instances.some((b) => overlapInst(bx, by, branch, b, GAP / 2)) && tries < 10) {
+                bx += dir * 60;
+                tries++;
+              }
+              if (instances.some((b) => overlapInst(bx, by, branch, b, GAP / 2))) continue;
+              const bi = instances.length;
+              instances.push({
+                block: branch,
+                x: snap(bx),
+                y: snap(by),
+                fp: makeFootprint(branch),
+                hub: false,
+              });
+              connectors.push({ ai: hi, ap: portIdx(h.block, edge), bi, bp: portIdx(branch, 'T') });
+            }
+          });
         drawLayout();
       }
 
