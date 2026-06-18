@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Layout Builder</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #0d0f14;
+        color: #c8d0de;
+        font:
+          13px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overscroll-behavior: none;
+      }
+      #bar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 8px;
+        background: #12151c;
+        border-bottom: 1px solid #222833;
+      }
+      .grp {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+      }
+      label {
+        color: #6b7382;
+        font-size: 11px;
+      }
+      button {
+        background: #1f2430;
+        color: #9aa2b0;
+        border: 1px solid #2c3340;
+        border-radius: 5px;
+        padding: 9px 11px;
+        font: inherit;
+        min-height: 44px;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button.on {
+        background: #2d6cdf;
+        color: #fff;
+        border-color: #2d6cdf;
+      }
+      #palette {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px;
+        background: #0f1219;
+        border-bottom: 1px solid #1c222c;
+        min-height: 44px;
+      }
+      #palette button {
+        min-height: 38px;
+        padding: 6px 10px;
+      }
+      #palette .empty {
+        color: #5a6270;
+        font-size: 11px;
+        align-self: center;
+      }
+      #hint {
+        padding: 6px 10px;
+        color: #7b8390;
+        font-size: 11px;
+        background: #0d1016;
+      }
+      #stage {
+        padding: 10px;
+        display: flex;
+        justify-content: center;
+      }
+      canvas {
+        image-rendering: pixelated;
+        touch-action: none;
+        max-width: 100%;
+        border: 1px solid #222833;
+        border-radius: 6px;
+      }
+      #view {
+        display: none;
+        width: 100%;
+        max-width: 380px;
+        background: #2f2c40;
+      }
+      #layout {
+        width: 100%;
+        max-width: 620px;
+        background: #0a0c11;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <div class="grp">
+        <button id="modePlace" class="on">PLACE</button>
+        <button id="modeConnect">CONNECT</button>
+        <button id="modeDelete">DELETE</button>
+      </div>
+      <div class="grp" style="border-left: 1px solid #2c3340; padding-left: 8px">
+        <button id="toLayout" class="on">LAYOUT</button>
+        <button id="toWalk">WALK</button>
+      </div>
+      <div class="grp" style="border-left: 1px solid #2c3340; padding-left: 8px">
+        <button id="genSet">GEN SET</button>
+        <button id="clearLayout">CLEAR</button>
+        <button id="exportLayout">EXPORT</button>
+      </div>
+    </div>
+    <div id="palette"><span class="empty">loading library...</span></div>
+    <div id="hint">
+      PLACE: tap a room above to add it, drag to position. CONNECT: tap a port, then another. WALK:
+      bake and explore.
+    </div>
+    <div id="stage">
+      <canvas id="layout"></canvas>
+      <canvas id="view"></canvas>
+    </div>
+    <script>
+      // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
+      const CELL = 6;
+      const ROCK = 7,
+        FLOORMIN = -30,
+        FLOOR = -13;
+      const PORT_CELLS = 16;
+      const LIB_KEY = 'blockLib_v1';
+      function smooth(t) {
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        return t * t * (3 - 2 * t);
+      }
+      function hash2(x, y) {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        return s - Math.floor(s);
+      }
+      function ihash(x, y) {
+        let n = (x * 374761393 + y * 668265263) | 0;
+        n = Math.imul(n ^ (n >>> 13), 1274126177) | 0;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+      }
+      function norm3(x, y, z) {
+        const m = Math.hypot(x, y, z) || 1;
+        return [x / m, y / m, z / m];
+      }
+
+      // ---------------- dynamic composite (computed at bake from the layout) ----------------
+      let WXMIN = -500,
+        WXMAX = 500,
+        WYMIN = -500,
+        WYMAX = 500,
+        GW = 1,
+        GH = 1;
+      let cells = new Float32Array(1),
+        combat = new Uint8Array(1),
+        hf = new Float32Array(1);
+      const showZones = true;
+
+      function hfAt(wx, wy) {
+        const fx = (wx - WXMIN) / CELL,
+          fy = (wy - WYMIN) / CELL;
+        if (fx < 0 || fx >= GW - 1 || fy < 0 || fy >= GH - 1) return ROCK;
+        const gx = fx | 0,
+          gy = fy | 0,
+          tx = fx - gx,
+          ty = fy - gy;
+        const a = hf[gy * GW + gx],
+          b = hf[gy * GW + gx + 1],
+          c = hf[(gy + 1) * GW + gx],
+          d = hf[(gy + 1) * GW + gx + 1];
+        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+      }
+      function elev(wx, wy) {
+        return hfAt(wx, wy) + (hash2(Math.floor(wx * 0.3), Math.floor(wy * 0.3)) - 0.5) * 0.9;
+      }
+      function combatAt(wx, wy) {
+        const gx = Math.round((wx - WXMIN) / CELL),
+          gy = Math.round((wy - WYMIN) / CELL);
+        if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) return 0;
+        return combat[gy * GW + gx];
+      }
+
+      // ---------------- walk renderer (the locked voxel look, lifted) ----------------
+      const view = document.getElementById('view');
+      const vctx = view.getContext('2d');
+      const RW = 270,
+        RH = 480;
+      view.width = RW;
+      view.height = RH;
+      vctx.imageSmoothingEnabled = false;
+      const frame = vctx.createImageData(RW, RH);
+      const fb = frame.data;
+      const bgFill = new Uint8ClampedArray(RW * RH * 4);
+      for (let yy = 0; yy < RH; yy++) {
+        const tg = yy / RH;
+        const cr = 52 + 18 * tg,
+          cg = 49 + 17 * tg,
+          cb = 64 + 21 * tg;
+        for (let sx = 0; sx < RW; sx++) {
+          const g = 0.8 + ihash(sx, yy) * 0.35;
+          const i = (yy * RW + sx) * 4;
+          bgFill[i] = cr * g;
+          bgFill[i + 1] = cg * g;
+          bgFill[i + 2] = cb * g;
+          bgFill[i + 3] = 255;
+        }
+      }
+      const ZV = 1.32,
+        T_CT = 0.6,
+        T_HS = 0.86;
+      let camX = 0,
+        camY = 0;
+      const camZ = -12,
+        CAM_BACK = 120,
+        HORIZON = RH;
+      const LIGHT = norm3(0.16, 0.2, 0.97);
+      const AMB = 0.32,
+        DIR = 0.78;
+      const LCOL = [205, 211, 232],
+        ROCKCOL = [118, 112, 130];
+      function projX(wx) {
+        return RW / 2 + (wx - camX) * ZV;
+      }
+      function projY(wy, z) {
+        return HORIZON + (wy - camY) * T_CT * ZV - (z - camZ) * T_HS * ZV;
+      }
+      function shadeRGB(wx, wy, z) {
+        const e = 1.3;
+        const zx = elev(wx + e, wy) - elev(wx - e, wy);
+        const zy = elev(wx, wy + e) - elev(wx, wy - e);
+        const n = norm3(-zx / (2 * e), -zy / (2 * e), 1);
+        let lam = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2];
+        if (lam < 0) lam = 0;
+        let sh = AMB + DIR * lam;
+        const hfac = (z - FLOORMIN) / (ROCK - FLOORMIN);
+        sh *= 0.74 + 0.26 * smooth(hfac);
+        const col = [
+          ROCKCOL[0] * sh * (LCOL[0] / 255),
+          ROCKCOL[1] * sh * (LCOL[1] / 255),
+          ROCKCOL[2] * sh * (LCOL[2] / 255),
+        ];
+        if (showZones && z < -2 && combatAt(wx, wy)) {
+          col[0] = Math.min(255, col[0] + 20);
+          col[1] *= 0.84;
+          col[2] *= 0.76;
+        }
+        return col;
+      }
+      const player = { x: 0, y: 0 };
+      const SPEED = 1.0;
+      function walkable(x, y) {
+        if (x < WXMIN + 8 || x > WXMAX - 8 || y < WYMIN + 8 || y > WYMAX - 8) return false;
+        return hfAt(x, y) < -2;
+      }
+      const keys = {};
+      addEventListener('keydown', (e) => (keys[e.key.toLowerCase()] = true));
+      addEventListener('keyup', (e) => (keys[e.key.toLowerCase()] = false));
+      let stick = null;
+      function vpt(e) {
+        const t = e.changedTouches ? e.changedTouches[0] : e;
+        return { x: t.clientX, y: t.clientY };
+      }
+      view.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          const p = vpt(e);
+          stick = { sx: p.x, sy: p.y, dx: 0, dy: 0 };
+        },
+        { passive: false },
+      );
+      view.addEventListener(
+        'touchmove',
+        (e) => {
+          e.preventDefault();
+          if (!stick) return;
+          const p = vpt(e);
+          const dx = p.x - stick.sx,
+            dy = p.y - stick.sy;
+          const m = Math.hypot(dx, dy) || 1;
+          const c = Math.min(m, 44) / 44;
+          stick.dx = (dx / m) * c;
+          stick.dy = (dy / m) * c;
+        },
+        { passive: false },
+      );
+      const drop = (e) => {
+        e.preventDefault();
+        stick = null;
+      };
+      view.addEventListener('touchend', drop, { passive: false });
+      view.addEventListener('touchcancel', drop, { passive: false });
+      function update() {
+        let mx = 0,
+          my = 0;
+        if (keys['a'] || keys['arrowleft']) mx -= 1;
+        if (keys['d'] || keys['arrowright']) mx += 1;
+        if (keys['w'] || keys['arrowup']) my -= 1;
+        if (keys['s'] || keys['arrowdown']) my += 1;
+        if (stick) {
+          mx += stick.dx;
+          my += stick.dy;
+        }
+        const m = Math.hypot(mx, my);
+        if (m > 1) {
+          mx /= m;
+          my /= m;
+        }
+        const nx = player.x + mx * SPEED,
+          ny = player.y + my * SPEED;
+        if (walkable(nx, player.y)) player.x = nx;
+        if (walkable(player.x, ny)) player.y = ny;
+        camX += (player.x - camX) * 0.14;
+        camY += (player.y + CAM_BACK - camY) * 0.14;
+      }
+      function drawPlayer() {
+        const z = hfAt(player.x, player.y);
+        const fx = projX(player.x) | 0,
+          fy = projY(player.y, z) | 0;
+        const H = 27,
+          W = 11;
+        vctx.fillStyle = 'rgba(0,0,0,0.42)';
+        vctx.beginPath();
+        vctx.ellipse(fx, fy, W * 0.78, W * 0.3, 0, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.fillStyle = '#39496a';
+        vctx.fillRect(fx - W / 2, fy - H, W, H - 3);
+        vctx.fillStyle = '#6fd3c0';
+        vctx.fillRect(fx - 2, fy - H * 0.62, 4, 3);
+        vctx.fillStyle = '#c9d4ea';
+        vctx.beginPath();
+        vctx.arc(fx, fy - H + 4, 5, 0, Math.PI * 2);
+        vctx.fill();
+      }
+      function drawStick() {
+        const r = view.getBoundingClientRect();
+        const bx = ((stick.sx - r.left) / r.width) * RW,
+          by = ((stick.sy - r.top) / r.height) * RH;
+        vctx.strokeStyle = 'rgba(200,212,234,0.32)';
+        vctx.lineWidth = 2;
+        vctx.beginPath();
+        vctx.arc(bx, by, 30, 0, Math.PI * 2);
+        vctx.stroke();
+        vctx.fillStyle = 'rgba(200,212,234,0.5)';
+        vctx.beginPath();
+        vctx.arc(bx + stick.dx * 30, by + stick.dy * 30, 12, 0, Math.PI * 2);
+        vctx.fill();
+      }
+      function renderView() {
+        fb.set(bgFill);
+        const STEP = 2.0;
+        const farEdge = Math.max(WYMIN - 6, camY - 620);
+        for (let sx = 0; sx < RW; sx++) {
+          const wx = camX + (sx - RW / 2) / ZV;
+          let sil = RH;
+          for (let wy = camY; wy >= farEdge; wy -= STEP) {
+            const z = elev(wx, wy);
+            let top = projY(wy, z) | 0;
+            if (top < sil) {
+              if (top < 0) top = 0;
+              const base = shadeRGB(wx, wy, z);
+              const slabH = sil - top || 1;
+              for (let yy = top; yy < sil; yy++) {
+                const t = (yy - top) / slabH;
+                const f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
+                const idx = (yy * RW + sx) * 4;
+                fb[idx] = base[0] * f;
+                fb[idx + 1] = base[1] * f;
+                fb[idx + 2] = base[2] * f;
+              }
+              sil = top;
+              if (sil <= 0) break;
+            }
+          }
+        }
+        vctx.putImageData(frame, 0, 0);
+        drawPlayer();
+        if (stick) drawStick();
+      }
+
+      // ---------------- room module generators (lifted from block-builder) ----------------
+      const MODULES = ['cave', 'warren', 'chamber', 'hall', 'rift', 'hub'];
+      function carveSpines(g, gw, gh, edges) {
+        const cx = gw >> 1,
+          cy = gh >> 1,
+          hs = PORT_CELLS >> 1;
+        if (edges.includes('T') || edges.includes('B'))
+          for (let y = 0; y < gh; y++)
+            for (let x = cx - hs; x <= cx + hs; x++) if (x >= 0 && x < gw) g[y * gw + x] = 1;
+        if (edges.includes('L') || edges.includes('R'))
+          for (let x = 0; x < gw; x++)
+            for (let y = cy - hs; y <= cy + hs; y++) if (y >= 0 && y < gh) g[y * gw + x] = 1;
+      }
+      function keepConn(g, gw, gh) {
+        const cx = gw >> 1,
+          cy = gh >> 1,
+          out = new Uint8Array(gw * gh);
+        if (!g[cy * gw + cx]) return out;
+        const st = [[cx, cy]];
+        out[cy * gw + cx] = 1;
+        while (st.length) {
+          const [x, y] = st.pop();
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            const nx = x + dx,
+              ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+            if (g[ny * gw + nx] && !out[ny * gw + nx]) {
+              out[ny * gw + nx] = 1;
+              st.push([nx, ny]);
+            }
+          }
+        }
+        return out;
+      }
+      function portsFor(edges, gw, gh) {
+        const cx = gw >> 1,
+          cy = gh >> 1,
+          ps = [];
+        if (edges.includes('T')) ps.push({ edge: 'T', pos: cx, width: PORT_CELLS });
+        if (edges.includes('B')) ps.push({ edge: 'B', pos: cx, width: PORT_CELLS });
+        if (edges.includes('L')) ps.push({ edge: 'L', pos: cy, width: PORT_CELLS });
+        if (edges.includes('R')) ps.push({ edge: 'R', pos: cy, width: PORT_CELLS });
+        return ps;
+      }
+      function pack(g, gw, gh, edges, type) {
+        carveSpines(g, gw, gh, edges);
+        return {
+          type,
+          gw,
+          gh,
+          floor: FLOOR,
+          cells: Array.from(keepConn(g, gw, gh)),
+          ports: portsFor(edges, gw, gh),
+        };
+      }
+      function caRoom(gw, gh, fill, passes, edges, type) {
+        let g = new Uint8Array(gw * gh);
+        for (let y = 0; y < gh; y++)
+          for (let x = 0; x < gw; x++) {
+            const b = x === 0 || y === 0 || x === gw - 1 || y === gh - 1;
+            g[y * gw + x] = b ? 0 : Math.random() > fill ? 1 : 0;
+          }
+        for (let p = 0; p < passes; p++) {
+          const n = new Uint8Array(gw * gh);
+          for (let y = 0; y < gh; y++)
+            for (let x = 0; x < gw; x++) {
+              let w = 0;
+              for (let dy = -1; dy <= 1; dy++)
+                for (let dx = -1; dx <= 1; dx++) {
+                  if (!dx && !dy) continue;
+                  const nx = x + dx,
+                    ny = y + dy;
+                  if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) {
+                    w++;
+                    continue;
+                  }
+                  if (!g[ny * gw + nx]) w++;
+                }
+              n[y * gw + x] = w >= 5 ? 0 : 1;
+            }
+          g = n;
+        }
+        return pack(g, gw, gh, edges, type);
+      }
+      function blobRoom(gw, gh, noiseAmt, edges, type) {
+        const g = new Uint8Array(gw * gh),
+          cx = gw / 2,
+          cy = gh / 2,
+          rx = gw / 2 - 2,
+          ry = gh / 2 - 2;
+        const ph = Math.random() * 6.28,
+          ph2 = Math.random() * 6.28;
+        for (let y = 0; y < gh; y++)
+          for (let x = 0; x < gw; x++) {
+            const a = Math.atan2(y - cy, x - cx);
+            const wob = 1 + noiseAmt * (0.6 * Math.sin(a * 3 + ph) + 0.4 * Math.sin(a * 5 + ph2));
+            const dx = (x - cx) / (rx * wob),
+              dy = (y - cy) / (ry * wob);
+            g[y * gw + x] = dx * dx + dy * dy <= 1 ? 1 : 0;
+          }
+        return pack(g, gw, gh, edges, type);
+      }
+      function riftRoom(gw, gh, rough, type) {
+        const g = new Uint8Array(gw * gh),
+          cx = gw / 2,
+          base = gw * 0.16,
+          amp = gw * 0.16 * (0.6 + rough);
+        const ph = Math.random() * 6.28,
+          ph2 = Math.random() * 6.28;
+        for (let y = 0; y < gh; y++) {
+          const t = y / gh;
+          const half =
+            base + amp * (0.5 + 0.5 * (0.5 * Math.sin(t * 9 + ph) + 0.5 * Math.sin(t * 17 + ph2)));
+          for (let x = 0; x < gw; x++) if (Math.abs(x - cx) <= half) g[y * gw + x] = 1;
+        }
+        return pack(g, gw, gh, ['T', 'B'], type);
+      }
+      function hubRoom(size, type) {
+        const gw = size,
+          gh = size,
+          g = new Uint8Array(gw * gh),
+          cx = gw / 2,
+          cy = gh / 2,
+          r = size * 0.4,
+          ph = Math.random() * 6.28;
+        for (let y = 0; y < gh; y++)
+          for (let x = 0; x < gw; x++) {
+            const a = Math.atan2(y - cy, x - cx);
+            const wob = 1 + 0.18 * Math.sin(a * 4 + ph);
+            if (Math.hypot(x - cx, y - cy) <= r * wob) g[y * gw + x] = 1;
+          }
+        return pack(g, gw, gh, ['T', 'B', 'L', 'R'], type);
+      }
+      function genModuleRoom(kind, size, rough) {
+        const t = kind === 'hub' ? 'junction' : 'arena';
+        if (kind === 'cave')
+          return caRoom(size, size, 0.4, 4 + Math.round(rough * 2), ['T', 'B'], t);
+        if (kind === 'warren')
+          return caRoom(size, size, 0.48, 2 + Math.round(rough * 2), ['T', 'B'], t);
+        if (kind === 'chamber')
+          return blobRoom(
+            Math.round(size * 1.4),
+            Math.round(size * 1.3),
+            0.22 + rough * 0.2,
+            ['T', 'B'],
+            t,
+          );
+        if (kind === 'hall')
+          return blobRoom(
+            Math.round(size * 1.7),
+            Math.round(size * 0.9),
+            0.16 + rough * 0.16,
+            ['T', 'B'],
+            t,
+          );
+        if (kind === 'rift')
+          return riftRoom(Math.round(size * 0.55), Math.round(size * 1.8), rough, t);
+        return hubRoom(Math.round(size * 1.2), t);
+      }
+
+      // ---------------- shared library (same localStorage as the block builder) ----------------
+      function loadLib() {
+        try {
+          return JSON.parse(localStorage.getItem(LIB_KEY) || '{}');
+        } catch (e) {
+          return {};
+        }
+      }
+      function saveLib(o) {
+        localStorage.setItem(LIB_KEY, JSON.stringify(o));
+      }
+      function genSet() {
+        const lib = loadLib();
+        MODULES.forEach((kind, i) => {
+          const blk = genModuleRoom(kind, 44, 0.4);
+          lib['gen-' + kind + '-' + Date.now().toString(36).slice(-3) + i] = { ...blk, name: kind };
+        });
+        saveLib(lib);
+        renderPalette();
+      }
+
+      // ---------------- layout state ----------------
+      const instances = []; // { block, x, y, fp }  (x,y = world center, snapped to CELL)
+      const connectors = []; // { ai, ap, bi, bp }
+      let mode = 'place'; // place | connect | delete
+      let viewMode = 'layout'; // layout | walk
+      let sel = null; // { i, p } first port picked in connect mode
+      let drag = null;
+      let cascade = 0;
+      const snap = (v) => Math.round(v / CELL) * CELL;
+
+      const TYPE_TINT = { arena: '#3a4d72', boss: '#6a3a52', junction: '#3a6a55' };
+      function makeFootprint(block) {
+        const c = document.createElement('canvas');
+        c.width = block.gw;
+        c.height = block.gh;
+        const x = c.getContext('2d');
+        const img = x.createImageData(block.gw, block.gh);
+        const tint = TYPE_TINT[block.type] || TYPE_TINT.arena;
+        const r = parseInt(tint.slice(1, 3), 16),
+          g = parseInt(tint.slice(3, 5), 16),
+          b = parseInt(tint.slice(5, 7), 16);
+        for (let i = 0; i < block.gw * block.gh; i++) {
+          if (block.cells[i]) {
+            img.data[i * 4] = r;
+            img.data[i * 4 + 1] = g;
+            img.data[i * 4 + 2] = b;
+            img.data[i * 4 + 3] = 255;
+          }
+        }
+        x.putImageData(img, 0, 0);
+        return c;
+      }
+
+      // ---------------- layout canvas (top-down editor) ----------------
+      const layout = document.getElementById('layout');
+      const lctx = layout.getContext('2d');
+      const LHALF = 1200,
+        LSPAN = LHALF * 2;
+      const LC = 760;
+      layout.width = LC;
+      layout.height = LC;
+      lctx.imageSmoothingEnabled = false;
+      const lscale = LC / LSPAN;
+      const w2cx = (wx) => (wx + LHALF) * lscale;
+      const w2cy = (wy) => (wy + LHALF) * lscale;
+      function c2w(px, py) {
+        const r = layout.getBoundingClientRect();
+        const cx = ((px - r.left) / r.width) * LC,
+          cy = ((py - r.top) / r.height) * LC;
+        return [cx / lscale - LHALF, cy / lscale - LHALF];
+      }
+      function portWorld(inst, p) {
+        const gw = inst.block.gw,
+          gh = inst.block.gh,
+          wl = inst.x - (gw * CELL) / 2,
+          wt = inst.y - (gh * CELL) / 2;
+        if (p.edge === 'T') return { x: wl + p.pos * CELL, y: wt, dir: [0, -1], w: p.width };
+        if (p.edge === 'B')
+          return { x: wl + p.pos * CELL, y: wt + gh * CELL, dir: [0, 1], w: p.width };
+        if (p.edge === 'L') return { x: wl, y: wt + p.pos * CELL, dir: [-1, 0], w: p.width };
+        return { x: wl + gw * CELL, y: wt + p.pos * CELL, dir: [1, 0], w: p.width };
+      }
+      function drawLayout() {
+        lctx.fillStyle = '#0a0c11';
+        lctx.fillRect(0, 0, LC, LC);
+        // grid
+        lctx.strokeStyle = '#141a24';
+        lctx.lineWidth = 1;
+        for (let w = -LHALF; w <= LHALF; w += 200) {
+          const x = w2cx(w),
+            y = w2cy(w);
+          lctx.beginPath();
+          lctx.moveTo(x, 0);
+          lctx.lineTo(x, LC);
+          lctx.moveTo(0, y);
+          lctx.lineTo(LC, y);
+          lctx.stroke();
+        }
+        // connectors (preview the stub + L corridor route)
+        for (const con of connectors) {
+          const A = portWorld(instances[con.ai], instances[con.ai].block.ports[con.ap]);
+          const B = portWorld(instances[con.bi], instances[con.bi].block.ports[con.bp]);
+          const STUB = 48;
+          const ao = { x: A.x + A.dir[0] * STUB, y: A.y + A.dir[1] * STUB };
+          const bo = { x: B.x + B.dir[0] * STUB, y: B.y + B.dir[1] * STUB };
+          lctx.strokeStyle = 'rgba(111,211,192,0.6)';
+          lctx.lineWidth = Math.max(3, Math.min(A.w, B.w) * CELL * lscale);
+          lctx.lineCap = 'round';
+          lctx.lineJoin = 'round';
+          lctx.beginPath();
+          lctx.moveTo(w2cx(A.x), w2cy(A.y));
+          lctx.lineTo(w2cx(ao.x), w2cy(ao.y));
+          lctx.lineTo(w2cx(bo.x), w2cy(ao.y));
+          lctx.lineTo(w2cx(bo.x), w2cy(bo.y));
+          lctx.lineTo(w2cx(B.x), w2cy(B.y));
+          lctx.stroke();
+        }
+        // rooms
+        instances.forEach((inst, i) => {
+          const gw = inst.block.gw,
+            gh = inst.block.gh;
+          const sx = w2cx(inst.x - (gw * CELL) / 2),
+            sy = w2cy(inst.y - (gh * CELL) / 2);
+          const w = gw * CELL * lscale,
+            h = gh * CELL * lscale;
+          lctx.drawImage(inst.fp, sx, sy, w, h);
+          lctx.strokeStyle = 'rgba(150,165,190,0.35)';
+          lctx.lineWidth = 1;
+          lctx.strokeRect(sx, sy, w, h);
+          lctx.fillStyle = 'rgba(180,195,220,0.85)';
+          lctx.font = '11px ui-monospace, monospace';
+          lctx.fillText((inst.block.name || inst.block.type) + ' #' + i, sx + 2, sy - 3);
+          // port dots
+          inst.block.ports.forEach((p, pi) => {
+            const pw = portWorld(inst, p);
+            const isSel = sel && sel.i === i && sel.p === pi;
+            lctx.fillStyle = isSel ? '#ffd36f' : '#6fd3c0';
+            lctx.beginPath();
+            lctx.arc(w2cx(pw.x), w2cy(pw.y), isSel ? 9 : 6, 0, Math.PI * 2);
+            lctx.fill();
+            lctx.strokeStyle = '#0a0c11';
+            lctx.lineWidth = 2;
+            lctx.stroke();
+          });
+        });
+      }
+
+      // ---------------- hit tests + pointer ----------------
+      function hitPort(wx, wy) {
+        const tol = 16 / lscale;
+        for (let i = instances.length - 1; i >= 0; i--) {
+          const ps = instances[i].block.ports;
+          for (let pi = 0; pi < ps.length; pi++) {
+            const pw = portWorld(instances[i], ps[pi]);
+            if (Math.hypot(pw.x - wx, pw.y - wy) < tol) return { i, p: pi };
+          }
+        }
+        return null;
+      }
+      function hitInstance(wx, wy) {
+        for (let i = instances.length - 1; i >= 0; i--) {
+          const inst = instances[i],
+            gw = inst.block.gw,
+            gh = inst.block.gh;
+          if (
+            wx > inst.x - (gw * CELL) / 2 &&
+            wx < inst.x + (gw * CELL) / 2 &&
+            wy > inst.y - (gh * CELL) / 2 &&
+            wy < inst.y + (gh * CELL) / 2
+          )
+            return i;
+        }
+        return -1;
+      }
+      function hitConnector(wx, wy) {
+        const tol = 14 / lscale;
+        for (let k = connectors.length - 1; k >= 0; k--) {
+          const con = connectors[k];
+          const A = portWorld(instances[con.ai], instances[con.ai].block.ports[con.ap]);
+          const B = portWorld(instances[con.bi], instances[con.bi].block.ports[con.bp]);
+          const mx = (A.x + B.x) / 2,
+            my = (A.y + B.y) / 2;
+          if (Math.hypot(mx - wx, my - wy) < tol) return k;
+        }
+        return -1;
+      }
+      function removeInstance(i) {
+        instances.splice(i, 1);
+        for (let k = connectors.length - 1; k >= 0; k--) {
+          const c = connectors[k];
+          if (c.ai === i || c.bi === i) connectors.splice(k, 1);
+          else {
+            if (c.ai > i) c.ai--;
+            if (c.bi > i) c.bi--;
+          }
+        }
+        sel = null;
+      }
+      layout.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const [wx, wy] = c2w(e.clientX, e.clientY);
+        if (mode === 'place') {
+          const i = hitInstance(wx, wy);
+          if (i >= 0) drag = { i, ox: wx - instances[i].x, oy: wy - instances[i].y };
+        } else if (mode === 'connect') {
+          const hp = hitPort(wx, wy);
+          if (hp) {
+            if (!sel) sel = hp;
+            else if (sel.i !== hp.i) {
+              connectors.push({ ai: sel.i, ap: sel.p, bi: hp.i, bp: hp.p });
+              sel = null;
+            } else sel = hp;
+            drawLayout();
+          }
+        } else if (mode === 'delete') {
+          const k = hitConnector(wx, wy);
+          if (k >= 0) connectors.splice(k, 1);
+          else {
+            const i = hitInstance(wx, wy);
+            if (i >= 0) removeInstance(i);
+          }
+          drawLayout();
+        }
+      });
+      layout.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        e.preventDefault();
+        const [wx, wy] = c2w(e.clientX, e.clientY);
+        instances[drag.i].x = snap(wx - drag.ox);
+        instances[drag.i].y = snap(wy - drag.oy);
+        drawLayout();
+      });
+      layout.addEventListener('pointerup', () => (drag = null));
+      layout.addEventListener('pointercancel', () => (drag = null));
+
+      // ---------------- palette ----------------
+      function addInstance(block) {
+        cascade = (cascade + 1) % 6;
+        instances.push({
+          block,
+          x: snap(cascade * 70 - 200),
+          y: snap(cascade * 70 - 200),
+          fp: makeFootprint(block),
+        });
+        drawLayout();
+      }
+      function renderPalette() {
+        const pal = document.getElementById('palette');
+        const lib = loadLib();
+        const names = Object.keys(lib);
+        pal.innerHTML = '';
+        if (!names.length) {
+          pal.innerHTML =
+            '<span class="empty">no blocks - tap GEN SET, or make rooms in the block builder</span>';
+          return;
+        }
+        names.forEach((name) => {
+          const b = document.createElement('button');
+          b.textContent =
+            (lib[name].name || lib[name].type) + ' ' + lib[name].gw + 'x' + lib[name].gh;
+          b.onclick = () => addInstance(lib[name]);
+          pal.appendChild(b);
+        });
+      }
+
+      // ---------------- bake (blit rooms + carve connectors + blur) ----------------
+      function bake() {
+        let minx = 1e9,
+          maxx = -1e9,
+          miny = 1e9,
+          maxy = -1e9;
+        for (const inst of instances) {
+          const gw = inst.block.gw,
+            gh = inst.block.gh;
+          minx = Math.min(minx, inst.x - (gw * CELL) / 2);
+          maxx = Math.max(maxx, inst.x + (gw * CELL) / 2);
+          miny = Math.min(miny, inst.y - (gh * CELL) / 2);
+          maxy = Math.max(maxy, inst.y + (gh * CELL) / 2);
+        }
+        const M = 120;
+        WXMIN = minx - M;
+        WYMIN = miny - M;
+        WXMAX = maxx + M;
+        WYMAX = maxy + M;
+        GW = Math.round((WXMAX - WXMIN) / CELL);
+        GH = Math.round((WYMAX - WYMIN) / CELL);
+        cells = new Float32Array(GW * GH).fill(ROCK);
+        combat = new Uint8Array(GW * GH);
+        for (const inst of instances) {
+          const b = inst.block,
+            gw = b.gw,
+            gh = b.gh;
+          const bgx = Math.round((inst.x - (gw * CELL) / 2 - WXMIN) / CELL),
+            bgy = Math.round((inst.y - (gh * CELL) / 2 - WYMIN) / CELL);
+          const cb = b.type !== 'junction' ? 1 : 0;
+          for (let r = 0; r < gh; r++)
+            for (let c = 0; c < gw; c++)
+              if (b.cells[r * gw + c]) {
+                const gx = bgx + c,
+                  gy = bgy + r;
+                if (gx >= 0 && gx < GW && gy >= 0 && gy < GH) {
+                  cells[gy * GW + gx] = FLOOR;
+                  combat[gy * GW + gx] = cb;
+                }
+              }
+        }
+        const STUB = 48;
+        function seg(x1, y1, x2, y2, w) {
+          const hw = w / 2;
+          const gxa = Math.floor((Math.min(x1, x2) - hw - WXMIN) / CELL),
+            gxb = Math.ceil((Math.max(x1, x2) + hw - WXMIN) / CELL),
+            gya = Math.floor((Math.min(y1, y2) - hw - WYMIN) / CELL),
+            gyb = Math.ceil((Math.max(y1, y2) + hw - WYMIN) / CELL);
+          for (let gy = gya; gy <= gyb; gy++)
+            for (let gx = gxa; gx <= gxb; gx++)
+              if (gx >= 0 && gx < GW && gy >= 0 && gy < GH) {
+                cells[gy * GW + gx] = FLOOR;
+                combat[gy * GW + gx] = 0; // corridors are gates, never seal-zones
+              }
+        }
+        for (const con of connectors) {
+          const A = portWorld(instances[con.ai], instances[con.ai].block.ports[con.ap]);
+          const B = portWorld(instances[con.bi], instances[con.bi].block.ports[con.bp]);
+          const ao = { x: A.x + A.dir[0] * STUB, y: A.y + A.dir[1] * STUB };
+          const bo = { x: B.x + B.dir[0] * STUB, y: B.y + B.dir[1] * STUB };
+          const w = Math.min(A.w, B.w) * CELL;
+          seg(A.x, A.y, ao.x, ao.y, w);
+          seg(ao.x, ao.y, bo.x, ao.y, w);
+          seg(bo.x, ao.y, bo.x, bo.y, w);
+          seg(bo.x, bo.y, B.x, B.y, w);
+        }
+        // blur -> heightfield (walls ramp up)
+        hf = cells.slice();
+        let tmp = new Float32Array(GW * GH);
+        for (let pass = 0; pass < 2; pass++) {
+          for (let gy = 0; gy < GH; gy++)
+            for (let gx = 0; gx < GW; gx++) {
+              let s = 0,
+                n = 0;
+              for (let dy = -1; dy <= 1; dy++) {
+                const y = gy + dy;
+                if (y < 0 || y >= GH) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                  const x = gx + dx;
+                  if (x < 0 || x >= GW) continue;
+                  s += hf[y * GW + x];
+                  n++;
+                }
+              }
+              tmp[gy * GW + gx] = s / n;
+            }
+          const t = hf;
+          hf = tmp;
+          tmp = t;
+        }
+      }
+
+      // ---------------- view toggle + loop ----------------
+      let running = false;
+      function loop() {
+        if (viewMode !== 'walk') {
+          running = false;
+          return;
+        }
+        update();
+        renderView();
+        requestAnimationFrame(loop);
+      }
+      function setActive() {
+        modePlace.classList.toggle('on', mode === 'place');
+        modeConnect.classList.toggle('on', mode === 'connect');
+        modeDelete.classList.toggle('on', mode === 'delete');
+        toLayout.classList.toggle('on', viewMode === 'layout');
+        toWalk.classList.toggle('on', viewMode === 'walk');
+      }
+      const hint = document.getElementById('hint');
+      function setHint() {
+        if (viewMode === 'walk')
+          hint.textContent = 'WALK: drag anywhere to move (or WASD). Tap LAYOUT to keep editing.';
+        else if (mode === 'place')
+          hint.textContent = 'PLACE: tap a room above to add it, drag to position.';
+        else if (mode === 'connect')
+          hint.textContent =
+            'CONNECT: tap a port, then a port on another room. A corridor is generated.';
+        else
+          hint.textContent =
+            'DELETE: tap a room to remove it, or tap a corridor midpoint to remove it.';
+      }
+      function showLayout() {
+        viewMode = 'layout';
+        view.style.display = 'none';
+        layout.style.display = 'block';
+        setActive();
+        setHint();
+        drawLayout();
+      }
+      function showWalk() {
+        if (!instances.length) {
+          alert('place some rooms first');
+          return;
+        }
+        bake();
+        player.x = instances[0].x;
+        player.y = instances[0].y;
+        camX = player.x;
+        camY = player.y + CAM_BACK;
+        viewMode = 'walk';
+        layout.style.display = 'none';
+        view.style.display = 'block';
+        setActive();
+        setHint();
+        if (!running) {
+          running = true;
+          requestAnimationFrame(loop);
+        }
+      }
+      function setMode(m) {
+        mode = m;
+        sel = null;
+        if (viewMode !== 'layout') showLayout();
+        else {
+          setActive();
+          setHint();
+          drawLayout();
+        }
+      }
+      modePlace.onclick = () => setMode('place');
+      modeConnect.onclick = () => setMode('connect');
+      modeDelete.onclick = () => setMode('delete');
+      toLayout.onclick = showLayout;
+      toWalk.onclick = showWalk;
+      document.getElementById('clearLayout').onclick = () => {
+        instances.length = 0;
+        connectors.length = 0;
+        sel = null;
+        cascade = 0;
+        drawLayout();
+      };
+      document.getElementById('exportLayout').onclick = () => {
+        const out = {
+          instances: instances.map((i) => ({
+            name: i.block.name || i.block.type,
+            x: i.x,
+            y: i.y,
+            block: i.block,
+          })),
+          connectors,
+        };
+        const txt = JSON.stringify(out);
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(txt).then(() => alert('layout copied to clipboard'));
+        else prompt('layout JSON:', txt);
+      };
+
+      // ---------------- boot ----------------
+      // the genSet button id collides with the function name; rebind cleanly
+      document.getElementById('genSet').onclick = genSet;
+      if (!Object.keys(loadLib()).length) genSet(); // seed a starter set so the palette is never empty
+      renderPalette();
+      showLayout();
+    </script>
+  </body>
+</html>

@@ -256,6 +256,24 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   already taken). Headless-verified: every module comes out connected with real body and
   all ports on floor. The block builder is now generate-the-bulk plus hand-craft-the-special.
   Awaiting Mac trying the modules.
+
+  **Layout builder + connector generation added (2026-06-18):** `prototypes/layout-builder.html`
+  (registered `layoutBuilder`). The piece that turns blocks into dungeons. Reads the same
+  localStorage library the block builder fills (auto-seeds a starter module set if empty).
+  A top-down layout canvas: tap a library room to drop an instance, drag to position
+  (snapped to the cell grid), tap two ports on different rooms to link them. Each link
+  auto-generates a **connector corridor**: a stub out of each port along its edge-normal
+  (T->north, B->south, L->west, R->east) then an L-route between the stub ends, carved as
+  cell-wide channels (width = the narrower port) into the composite; corridors are always
+  gates (never seal-zones). BAKE composites every room mask plus every connector, blurs the
+  walls up, and drops you into the locked cavern renderer to WALK the whole assembled
+  dungeon; LAYOUT returns to editing. PLACE / CONNECT / DELETE modes; CLEAR; EXPORT (layout
+  as JSON). General port-to-port routing (any edges, any placement) unlocks branching and
+  hub layouts, not just the assembler's vertical-only Z. **Headless-verified** (not
+  intuition): placed 3 rooms in an L, linked B->T ports, baked, flood-fill from room 1
+  reaches all rooms through the generated connectors (6145-cell region). This is the
+  interactive sibling of phase 4's recipe-driven auto-generation: hand-built layouts now,
+  recipes later. Awaiting Mac building a layout.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
