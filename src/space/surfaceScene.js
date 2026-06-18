@@ -141,6 +141,7 @@ export class SurfaceScene extends Scene {
   // ── floating joystick: first finger/cursor owns the stick; drag vector (radius 46 client
   //    px, magnitude-clamped, deadzone 0.12) -> joy in [-1,1]. Verbatim from the prototype. ──
   pointerDown(id, x, y) {
+    if (isArriving()) return; // no control (joystick / flick-to-morph) during the descent
     // HUD taps (buffer-space hit rects from the last frame) are claimed before the
     // joystick/flick, so tapping the bar/button/menu never also drives the walker.
     const d = this._dpr || 1;
@@ -178,6 +179,7 @@ export class SurfaceScene extends Scene {
   }
 
   pointerMove(id, x, y) {
+    if (isArriving()) return;
     if (this._hudClaimed.has(id)) return;
     const sw = this._swipes.get(id);
     if (sw) {
@@ -205,6 +207,7 @@ export class SurfaceScene extends Scene {
   }
 
   pointerUp(id) {
+    if (isArriving()) return; // no flick-to-morph mid-descent
     if (this._hudClaimed.has(id)) {
       this._hudClaimed.delete(id);
       return;
