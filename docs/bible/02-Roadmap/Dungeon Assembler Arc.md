@@ -313,6 +313,19 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   an empty library auto-seeds). Verified: same seed reproduces the pick sequence exactly,
   different seeds diverge. Next levers still open: loops (branch back to spine), recipe
   constraints (room-type weighting, length curves). Awaiting Mac reacting to seeded runs.
+
+  **Biome wall textures wired into the builder (2026-06-18):** the layout builder's cavern
+  walls now paint through a planet biome's ground ramp instead of one fixed rock colour. A
+  biome selector drives it; the 6-stop ramps are lifted from `src/space/biomePalettes.js`
+  (the single source of truth shared by the surface renderer and the orbital celestial
+  bodies), so a dungeon's walls match the planet it sits on: Lunar, Barren, Red Mesa, Ice,
+  Methane Ice, Scorched, Verdant. In `shadeRGB` the lit-to-shadow shading value now indexes
+  the ramp (dark stop = shadow, light stop = lit face) rather than tinting a constant
+  ROCKCOL, so the existing voxel lighting/relief is preserved and just re-coloured per biome.
+  This is the "implement the surface textures into the builder" ask: the planet surface
+  palettes become the dungeon wall textures. Next: richer per-biome wall treatments beyond
+  recolour (strata, material cues like scorched lava veins / icy sheen), and propagating the
+  biome ramp to the block builder's walk view. Awaiting Mac reacting to biome walls.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 

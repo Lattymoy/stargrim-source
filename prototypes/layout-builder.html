@@ -123,6 +123,21 @@
         <button id="toWalk">WALK</button>
       </div>
       <div class="grp" style="border-left: 1px solid #2c3340; padding-left: 8px">
+        <label>biome</label>
+        <select
+          id="biome"
+          style="
+            background: #1f2430;
+            color: #9aa2b0;
+            border: 1px solid #2c3340;
+            border-radius: 5px;
+            padding: 8px;
+            font: inherit;
+            min-height: 44px;
+          "
+        ></select>
+      </div>
+      <div class="grp" style="border-left: 1px solid #2c3340; padding-left: 8px">
         <label>rooms</label><input id="genRooms" type="range" min="3" max="10" value="6" /><span
           id="genRoomsV"
           >6</span
@@ -259,8 +274,52 @@
       const LIGHT = norm3(0.16, 0.2, 0.97);
       const AMB = 0.32,
         DIR = 0.78;
-      const LCOL = [205, 211, 232],
-        ROCKCOL = [118, 112, 130];
+      // ---------------- biome wall textures (ground ramps, from biomePalettes.js) ----------------
+      const BIOMES = [
+        {
+          label: 'Lunar',
+          ramp: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'],
+        },
+        {
+          label: 'Barren',
+          ramp: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'],
+        },
+        {
+          label: 'Red Mesa',
+          ramp: ['#1c1008', '#3a1e12', '#5e3220', '#864c30', '#b06e44', '#d49460'],
+        },
+        { label: 'Ice', ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'] },
+        {
+          label: 'Methane Ice',
+          ramp: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'],
+        },
+        {
+          label: 'Scorched',
+          ramp: ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'],
+        },
+        {
+          label: 'Verdant',
+          ramp: ['#23211a', '#34301f', '#4a4326', '#5e5630', '#746a3c', '#8c8150'],
+        },
+      ];
+      function hexRGB(h) {
+        return [
+          parseInt(h.slice(1, 3), 16),
+          parseInt(h.slice(3, 5), 16),
+          parseInt(h.slice(5, 7), 16),
+        ];
+      }
+      BIOMES.forEach((b) => (b.rgb = b.ramp.map(hexRGB)));
+      let activeBiome = BIOMES[0];
+      function rampRGB(rgb, t) {
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const f = t * (rgb.length - 1),
+          i = Math.floor(f),
+          fr = f - i;
+        const a = rgb[i],
+          b = rgb[Math.min(i + 1, rgb.length - 1)];
+        return [a[0] + (b[0] - a[0]) * fr, a[1] + (b[1] - a[1]) * fr, a[2] + (b[2] - a[2]) * fr];
+      }
       function projX(wx) {
         return RW / 2 + (wx - camX) * ZV;
       }
@@ -277,11 +336,8 @@
         let sh = AMB + DIR * lam;
         const hfac = (z - FLOORMIN) / (ROCK - FLOORMIN);
         sh *= 0.74 + 0.26 * smooth(hfac);
-        const col = [
-          ROCKCOL[0] * sh * (LCOL[0] / 255),
-          ROCKCOL[1] * sh * (LCOL[1] / 255),
-          ROCKCOL[2] * sh * (LCOL[2] / 255),
-        ];
+        // paint the wall/floor through the active biome ramp (shadow -> lit maps dark -> light stop)
+        const col = rampRGB(activeBiome.rgb, (sh - 0.25) / 0.85);
         if (showZones && z < -2 && combatAt(wx, wy)) {
           col[0] = Math.min(255, col[0] + 20);
           col[1] *= 0.84;
@@ -1162,6 +1218,16 @@
         runGen();
       };
       seedEl.value = Math.floor(Math.random() * 1e9); // fresh seed each load
+      const biomeEl = document.getElementById('biome');
+      BIOMES.forEach((b, i) => {
+        const o = document.createElement('option');
+        o.value = i;
+        o.textContent = b.label;
+        biomeEl.appendChild(o);
+      });
+      biomeEl.onchange = (e) => {
+        activeBiome = BIOMES[+e.target.value];
+      };
       if (!Object.keys(loadLib()).length) genSet(); // seed a starter set so the palette is never empty
       renderPalette();
       showLayout();
