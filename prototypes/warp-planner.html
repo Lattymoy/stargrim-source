@@ -134,19 +134,32 @@
 
       /* Desktop: the portrait canvas is sized to the viewport height with the
          controls in a scrollable side column (mobile layout above is untouched). */
+      /* Sliders flow into columns once there's width, so the tuner panel isn't a
+         single tall stack. */
+      @media (min-width: 560px) {
+        #sliders {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+          gap: 0 8px;
+          align-content: start;
+        }
+      }
+
+      /* Desktop: portrait canvas sized to the viewport height, controls in a
+         scrollable side column (mobile layout above is untouched). */
       @media (min-width: 820px) {
         body {
           display: flex;
           flex-direction: row;
           justify-content: center;
           align-items: flex-start;
-          gap: 18px;
+          gap: 16px;
           height: 100vh;
-          padding: 14px;
+          padding: 12px;
           overflow: hidden;
         }
         .stage {
-          width: auto;
+          width: calc((100vh - 88px) * 390 / 694);
           max-width: none;
           margin: 0;
           padding: 0;
@@ -154,11 +167,12 @@
           display: flex;
           flex-direction: column;
           height: 100%;
+          min-width: 0;
         }
         .stage canvas {
-          width: auto;
-          height: calc(100vh - 64px);
-          max-height: calc(100vh - 64px);
+          width: 100%;
+          height: calc(100vh - 88px);
+          max-height: calc(100vh - 88px);
         }
         .panel {
           position: static;
@@ -166,8 +180,9 @@
           margin: 0;
           padding: 0;
           background: none;
-          flex: 1 1 380px;
-          max-width: 440px;
+          flex: 1 1 auto;
+          min-width: 300px;
+          max-width: 600px;
           height: 100vh;
           overflow-y: auto;
         }
@@ -176,6 +191,7 @@
           top: 0;
           z-index: 1;
           background: var(--bg);
+          flex-wrap: wrap;
           padding-top: 2px;
         }
       }
