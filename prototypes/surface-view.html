@@ -3077,8 +3077,9 @@
               }
             } else if (e.kind === 'ranged') {
               // RANGED Lancer: booster-hop to HOLD a mid-range band, then ROOT, charge the
-              // bore, and fire a 3-round volley at your spot (slight lead). Keep moving to
-              // dodge; the rooted charge is the punish window. It faces you the whole time.
+              // bore, and fire a 3-round volley straight down a LOCKED aim-lane at your spot.
+              // Keep moving to dodge; the rooted charge is the punish window. It faces you the
+              // whole time.
               if (e.muzzleT > 0) e.muzzleT -= dt;
               const KMIN = arena.radius * 0.62, // crowded -> hop away
                 KMAX = arena.radius * 0.95; // too far -> hop in
