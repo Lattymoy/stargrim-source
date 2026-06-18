@@ -1,16 +1,17 @@
 // ─────────────────────────────────────────────────────────────────────────
-// DESCENT — continuous orbit → atmosphere → surface, with a per-biome
-// atmospheric flight view (reused later for atmospheric combat).
+// DESCENT — vessel to surface.
 //
-// The whole thing hangs off ONE descent parameter t (0 = top-down orbit, 1 =
-// side-on surface). A pitch-driven horizon rotates the camera continuously from
-// looking straight down at the planet to looking across its surface, so the
-// real top-down space view and the real side-on surface view are bridged by a
-// single move instead of a cut. The atmosphere (sky, cloud, ground, light,
-// particles) is keyed per planet type.
+// Flow (to the original scope):
+//   1. Top-down orbit. DESCENT ENGAGED + 3·2·1, vessel + screen shake.
+//   2. The morph fires from the vessel as a SPECK, arcing into the planet on a
+//      flaming trail. No zoom. The speck hits the planet -> screen flash.
+//   3. Atmosphere + surface are ONE side-on plane. The morph is a profile ship
+//      descending through haze and cloud (no horizon-vista sky), and it keeps
+//      descending in that same plane until the cloud breaks onto the ground and
+//      the surface UI slides in.
 //
-// This pass builds the perspective spine + the biome atmosphere model. Countdown,
-// launch, audio, and the real-asset swap layer on after the camera is locked.
+// Atmosphere is per-biome (sky, ground, cloud, light, particles) so each planet
+// type reads differently and the view is reusable for atmospheric combat.
 // ─────────────────────────────────────────────────────────────────────────
 
 const cv = document.getElementById('cv');
@@ -66,22 +67,18 @@ function fbm(x, y, o = 4) {
 }
 
 // ════════════════════════════ biome atmospheres ════════════════════════════
-// Each planet type owns its full atmospheric look. This is the model that gets
-// reused for atmospheric combat: sky band, ground band, cloud character, light,
-// and per-type particles (embers, snow, dust, thin-air stars).
 const BIOMES = {
   temperate: {
     label: 'TEMPERATE',
-    disc: [74, 132, 150], // planet seen from orbit
+    disc: [74, 132, 150],
     discLand: [92, 150, 96],
-    skyHigh: [42, 92, 168],
-    skyLow: [150, 200, 238],
-    haze: [186, 212, 234],
-    groundFar: [128, 156, 120],
-    groundNear: [60, 84, 52],
-    cloud: [242, 248, 255],
-    cloudDensity: 0.8,
-    cloudSoft: 1.0,
+    skyHigh: [60, 116, 186],
+    skyLow: [156, 200, 236],
+    haze: [196, 218, 236],
+    groundFar: [120, 150, 116],
+    groundNear: [58, 82, 50],
+    cloud: [244, 249, 255],
+    cloudDensity: 1.0,
     light: [255, 246, 220],
     heat: [255, 150, 70],
     particle: null,
@@ -91,14 +88,13 @@ const BIOMES = {
     label: 'SCORCHED',
     disc: [150, 72, 46],
     discLand: [120, 56, 38],
-    skyHigh: [54, 18, 26],
-    skyLow: [204, 92, 50],
-    haze: [232, 138, 78],
-    groundFar: [120, 60, 40],
-    groundNear: [38, 18, 14],
-    cloud: [126, 74, 62],
-    cloudDensity: 0.55,
-    cloudSoft: 0.7,
+    skyHigh: [48, 16, 22],
+    skyLow: [196, 92, 52],
+    haze: [226, 134, 76],
+    groundFar: [118, 58, 38],
+    groundNear: [36, 17, 13],
+    cloud: [150, 92, 74],
+    cloudDensity: 0.8,
     light: [255, 198, 138],
     heat: [255, 110, 36],
     particle: 'ember',
@@ -108,14 +104,13 @@ const BIOMES = {
     label: 'ICE',
     disc: [150, 182, 206],
     discLand: [196, 214, 230],
-    skyHigh: [110, 146, 190],
-    skyLow: [212, 230, 242],
-    haze: [228, 238, 248],
-    groundFar: [202, 216, 232],
-    groundNear: [146, 168, 196],
-    cloud: [236, 244, 252],
-    cloudDensity: 0.7,
-    cloudSoft: 1.3,
+    skyHigh: [120, 156, 196],
+    skyLow: [216, 232, 244],
+    haze: [230, 240, 248],
+    groundFar: [200, 214, 230],
+    groundNear: [142, 164, 192],
+    cloud: [238, 245, 252],
+    cloudDensity: 0.95,
     light: [228, 240, 255],
     heat: [188, 206, 255],
     particle: 'snow',
@@ -126,106 +121,81 @@ const BIOMES = {
     disc: [120, 120, 128],
     discLand: [96, 96, 104],
     skyHigh: [2, 3, 9],
-    skyLow: [22, 24, 34],
-    haze: [54, 56, 68],
-    groundFar: [96, 96, 104],
-    groundNear: [42, 42, 50],
+    skyLow: [26, 28, 40],
+    haze: [60, 62, 76],
+    groundFar: [98, 98, 108],
+    groundNear: [40, 40, 48],
     cloud: [70, 70, 80],
-    cloudDensity: 0.06, // almost no atmosphere
-    cloudSoft: 0.5,
+    cloudDensity: 0.12,
     light: [240, 240, 248],
     heat: [120, 120, 150],
     particle: 'dust',
-    star: true, // stars stay visible through the thin air
+    star: true,
   },
 };
 
-const STATE = {
-  t: 0,
-  playing: false,
-  scroll: 0,
-  biome: 'temperate',
-  muted: false,
-  time: 0,
-};
+const STATE = { t: 0, playing: false, scroll: 0, biome: 'temperate', muted: false, time: 0 };
 
 // ════════════════════════════ starfield ════════════════════════════
 let stars = [];
 function initStars() {
   stars = [];
-  for (let i = 0; i < 160; i++)
+  for (let i = 0; i < 170; i++)
     stars.push({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.2 + 0.3 });
 }
 function drawStars(c, alpha, maxY) {
+  if (alpha <= 0) return;
   for (const s of stars) {
     if (maxY != null && s.y > maxY) continue;
     const tw = 0.6 + 0.4 * Math.sin(STATE.time * 3 + s.x);
-    c.globalAlpha = alpha * tw * 0.8;
+    c.globalAlpha = alpha * tw * 0.85;
     c.fillStyle = '#dce8ff';
     c.fillRect(s.x, s.y, s.r, s.r);
   }
   c.globalAlpha = 1;
 }
 
-// ════════════════════════════ space / orbit (top-down) ════════════════════════════
-// The real framing: star + orbit rings on the left, the planet on its ring, the
-// vessel beside it. As the dive begins we zoom toward the planet until its disc
-// fills the screen and the atmosphere takes over.
-function drawSpace(c, B, zoomK, t) {
-  drawStars(c, 1 - zoomK * 0.5);
-  const sunA = 1 - ease(clamp01(zoomK * 1.4));
-  // star + orbit rings (fade as we dive)
-  if (sunA > 0.01) {
-    c.save();
-    c.globalAlpha = sunA;
-    const sx = W * 0.14,
-      sy = H * 0.52;
-    c.strokeStyle = 'rgba(120,130,150,0.3)';
-    c.lineWidth = 1;
-    for (let r = 1; r <= 2; r++) {
-      c.beginPath();
-      c.ellipse(sx, sy, 230 * r * 0.7, 150 * r * 0.7, 0, 0, Math.PI * 2);
-      c.stroke();
-    }
-    const sg = c.createRadialGradient(sx, sy, 0, sx, sy, 64);
-    sg.addColorStop(0, '#fff2c0');
-    sg.addColorStop(0.5, '#f4a72a');
-    sg.addColorStop(1, 'rgba(244,120,30,0)');
-    c.fillStyle = sg;
+// ════════════════════════════ top-down orbit (the real framing) ════════════════════════════
+const ORBIT = { px: W * 0.6, py: H * 0.5, pr: 34, vx: W * 0.46, vy: H * 0.485 };
+function drawOrbit(c, B, t) {
+  drawStars(c, 1);
+  // star + orbit rings on the left
+  const sx = W * 0.13,
+    sy = H * 0.52;
+  c.strokeStyle = 'rgba(120,130,150,0.28)';
+  c.lineWidth = 1;
+  for (let r = 1; r <= 2; r++) {
     c.beginPath();
-    c.arc(sx, sy, 64, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
+    c.ellipse(sx, sy, 220 * r * 0.7, 150 * r * 0.7, 0, 0, Math.PI * 2);
+    c.stroke();
   }
-  // the planet disc — grows + recentres as we zoom in
-  const px = lerp(W * 0.62, W * 0.5, zoomK);
-  const py = lerp(H * 0.52, H * 0.5, zoomK);
-  const pr = lerp(30, H * 1.0, easeIn(zoomK));
-  drawDisc(c, B, px, py, pr, zoomK);
-  // vessel beside the planet, diving toward it
-  const vA = 1 - ease(clamp01((zoomK - 0.3) / 0.4));
-  if (vA > 0.01) {
-    const vx = lerp(W * 0.5, px, clamp01(zoomK * 1.5));
-    const vy = lerp(H * 0.49, py - pr * 0.4, clamp01(zoomK * 1.5));
+  const sg = c.createRadialGradient(sx, sy, 0, sx, sy, 60);
+  sg.addColorStop(0, '#fff2c0');
+  sg.addColorStop(0.5, '#f4a72a');
+  sg.addColorStop(1, 'rgba(244,120,30,0)');
+  c.fillStyle = sg;
+  c.beginPath();
+  c.arc(sx, sy, 60, 0, Math.PI * 2);
+  c.fill();
+  // the planet on its ring
+  drawDisc(c, B, ORBIT.px, ORBIT.py, ORBIT.pr);
+  // the vessel beside it (recoils slightly as it fires the morph)
+  const launchK = clamp01((t - 0.3) / 0.15);
+  const recoil = Math.sin(launchK * Math.PI) * 3;
+  drawVessel(c, ORBIT.vx - recoil * 0.6, ORBIT.vy - recoil, 1);
+  // ORBITING label
+  if (t < 0.3) {
     c.save();
-    c.globalAlpha = vA;
-    drawVessel(c, vx, vy, lerp(1, 0.5, zoomK));
-    c.restore();
-  }
-  // ORBITING label at the very top of the descent
-  if (zoomK < 0.2) {
-    c.save();
-    c.globalAlpha = (1 - zoomK / 0.2) * 0.85;
+    c.globalAlpha = 0.85;
     c.textAlign = 'center';
     c.font = '700 15px ui-monospace, monospace';
     c.fillStyle = '#9fd0ff';
-    c.fillText('O R B I T I N G   ' + B.label, W / 2, H * 0.08);
+    c.fillText('O R B I T I N G   ' + B.label, W / 2, H * 0.085);
     c.textAlign = 'left';
     c.restore();
   }
 }
-function drawDisc(c, B, cx, cy, r, zoomK) {
-  // lit sphere in the biome's orbital colour, with an atmosphere limb
+function drawDisc(c, B, cx, cy, r) {
   const lx = cx + r * 0.45,
     ly = cy - r * 0.5;
   const g = c.createRadialGradient(lx, ly, r * 0.05, cx, cy, r * 1.2);
@@ -238,236 +208,28 @@ function drawDisc(c, B, cx, cy, r, zoomK) {
   c.clip();
   c.fillStyle = g;
   c.fillRect(cx - r, cy - r, r * 2, r * 2);
-  // surface mottling
   c.globalAlpha = 0.4;
-  const step = Math.max(4, r * 0.02);
-  for (let y = cy - r; y < cy + r; y += step)
-    for (let x = cx - r; x < cx + r; x += step) {
-      const n = fbm(x * 0.02 + STATE.scroll * 0.02, y * 0.02, 3);
+  for (let y = cy - r; y < cy + r; y += 4)
+    for (let x = cx - r; x < cx + r; x += 4) {
+      const n = fbm(x * 0.04 + STATE.scroll * 0.01, y * 0.04, 3);
       if (n > 0.62) {
-        c.fillStyle = rgba(mix(B.discLand, B.groundNear, 0.5), (n - 0.62) * 1.5);
-        c.fillRect(x, y, step, step);
+        c.fillStyle = rgba(mix(B.discLand, B.groundNear, 0.5), (n - 0.62) * 1.4);
+        c.fillRect(x, y, 4, 4);
       }
     }
   c.globalAlpha = 1;
   c.restore();
-  // atmosphere limb
-  if (zoomK < 0.85) {
-    c.save();
-    c.globalAlpha = 1 - zoomK / 0.85;
-    c.lineWidth = Math.max(2, r * 0.012);
-    c.strokeStyle = rgba(mix(B.skyLow, [255, 255, 255], 0.4), 0.7);
-    c.beginPath();
-    c.arc(cx, cy, r + 1, 0, Math.PI * 2);
-    c.stroke();
-    c.restore();
-  }
-}
-
-// ════════════════════════════ sky (side-on, per biome) ════════════════════════════
-function drawSky(c, B, horizonY, heat) {
-  const hy = Math.max(0, horizonY);
-  if (hy > 0) {
-    const g = c.createLinearGradient(0, 0, 0, hy);
-    g.addColorStop(0, rgb(B.skyHigh));
-    g.addColorStop(1, rgb(B.skyLow));
-    c.fillStyle = g;
-    c.fillRect(0, 0, W, hy);
-    if (B.star) drawStars(c, 0.5, hy * 0.7);
-  }
-  // haze hugging the horizon
-  if (horizonY > -40 && horizonY < H) {
-    const hg = c.createLinearGradient(0, horizonY - 70, 0, horizonY + 6);
-    hg.addColorStop(0, rgba(B.haze, 0));
-    hg.addColorStop(1, rgba(B.haze, 0.85));
-    c.fillStyle = hg;
-    c.fillRect(0, Math.max(0, horizonY - 70), W, 80);
-  }
-  // entry heat wash at the top as we punch through
-  if (heat > 0) {
-    const g = c.createLinearGradient(0, 0, 0, H * 0.55);
-    g.addColorStop(0, rgba(B.heat, 0.6 * heat));
-    g.addColorStop(1, rgba(B.heat, 0));
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.fillStyle = g;
-    c.fillRect(0, 0, W, H * 0.55);
-    c.restore();
-  }
-}
-
-// ════════════════════════════ ground (Mode-7-ish, receding) ════════════════════════════
-function drawRidge(c, B, baseY, off, h, col, fillDown) {
-  c.fillStyle = rgb(col);
+  c.lineWidth = 1.5;
+  c.strokeStyle = rgba(mix(B.skyLow, [255, 255, 255], 0.4), 0.7);
   c.beginPath();
-  c.moveTo(0, baseY);
-  for (let x = 0; x <= W; x += 6) {
-    const n = fbm((x + off) * 0.012, 7.3, 3);
-    c.lineTo(x, baseY - n * h);
-  }
-  c.lineTo(W, baseY + fillDown);
-  c.lineTo(0, baseY + fillDown);
-  c.closePath();
-  c.fill();
-}
-function drawGround(c, B, horizonY, camH, scroll, descK) {
-  if (horizonY >= H) return;
-  const top = Math.max(0, Math.floor(horizonY));
-  const g = c.createLinearGradient(0, Math.max(horizonY, 0), 0, H);
-  g.addColorStop(0, rgb(mix(B.groundFar, B.haze, 0.55)));
-  g.addColorStop(0.4, rgb(B.groundFar));
-  g.addColorStop(1, rgb(B.groundNear));
-  c.fillStyle = g;
-  c.fillRect(0, top, W, H - top);
-  // mountain ridgelines at the horizon (matches the surface view's wavy skyline)
-  if (horizonY > -20 && horizonY < H - 4) {
-    drawRidge(c, B, horizonY + 2, scroll * 0.15, 16, mix(B.groundFar, B.haze, 0.35), 26);
-    drawRidge(c, B, horizonY + 26, scroll * 0.32, 13, mix(B.groundFar, B.groundNear, 0.5), 40);
-  }
-  // scrolling surface relief, denser + larger toward the bottom (perspective)
-  if (descK > 0.05 && horizonY < H) {
-    const FOCAL = 200;
-    c.globalAlpha = 0.5;
-    for (let i = 0; i < 90; i++) {
-      let dz = ((((i * 26 - scroll) % 1400) + 1400) % 1400) + 16;
-      const py = (camH * FOCAL) / dz;
-      const yy = horizonY + py;
-      if (yy < horizonY + 4 || yy > H) continue;
-      const sp = clamp01(py / (H - horizonY));
-      const x = hash(i, 2) * W;
-      const n = fbm(x * 0.02, dz * 0.01, 2);
-      c.fillStyle = rgba(mix(B.groundFar, B.groundNear, sp), n * 0.5 * sp);
-      c.fillRect(x - sp * 4, yy, 3 + sp * 10, 1 + sp * 4);
-    }
-    c.globalAlpha = 1;
-  }
-}
-
-// ════════════════════════════ clouds (per biome) ════════════════════════════
-let clouds = [];
-function initClouds() {
-  clouds = [];
-  for (let i = 0; i < 46; i++)
-    clouds.push({
-      lx: Math.random() * 2 - 1,
-      ly: Math.random() * 2 - 1,
-      zp: Math.random(),
-      s: Math.random() * 0.7 + 0.55,
-      seed: Math.random() * 1000,
-    });
-}
-function cloudBlob(c, x, y, r, alpha, tint, lit) {
-  for (let i = 0; i < 4; i++) {
-    const ox = Math.cos(i * 1.9) * r * 0.45,
-      oy = Math.sin(i * 2.4) * r * 0.3;
-    const rr = r * (0.45 + 0.5 * hash(i, (x | 0) + i));
-    const g = c.createRadialGradient(x + ox + rr * 0.2, y + oy - rr * 0.25, 0, x + ox, y + oy, rr);
-    g.addColorStop(0, rgba(lit, alpha * 0.75));
-    g.addColorStop(0.5, rgba(tint, alpha * 0.4));
-    g.addColorStop(1, rgba(tint, 0));
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(x + ox, y + oy, rr, 0, Math.PI * 2);
-    c.fill();
-  }
-}
-function drawClouds(c, B, pitchK, descK, heat) {
-  const presence = ease(clamp01(pitchK * 1.4)) * B.cloudDensity;
-  if (presence < 0.02) return;
-  const vpx = W * 0.5,
-    vpy = lerp(-H * 0.2, H * 0.34, pitchK);
-  const speed = 0.12 + 0.34 * descK;
-  const tint = mix(B.cloud, B.skyLow, 0.25);
-  const lit = mix(B.cloud, B.heat, heat * 0.4);
-  const drawn = clouds
-    .map((p) => ({ p, z: (p.zp + STATE.time * speed) % 1 }))
-    .sort((a, b) => a.z - b.z);
-  for (const { p, z } of drawn) {
-    const ez = z * z * z;
-    const scale = lerp(0.15, 5.2, ez) * p.s * B.cloudSoft;
-    const px = vpx + p.lx * W * lerp(0.15, 2.1, ez);
-    const py = vpy + p.ly * H * 0.45 * lerp(0.25, 2.3, ez) + ez * H * 0.28;
-    const fade = Math.sin(clamp01(z) * Math.PI);
-    cloudBlob(c, px, py, 64 * scale, fade * lerp(0.3, 0.78, z) * presence, tint, lit);
-  }
-  // biome particles streaming past
-  drawParticles(c, B, descK);
-}
-function drawParticles(c, B, descK) {
-  if (!B.particle) return;
-  c.save();
-  if (B.particle === 'ember') c.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 36; i++) {
-    const x = (((hash(i, 1) + STATE.time * (0.05 + hash(i, 4) * 0.1)) % 1) * W + W) % W;
-    const fall = B.particle === 'ember' ? -1 : 1;
-    const y = (((hash(i, 2) + STATE.time * (0.5 + descK) * fall) % 1.2) * H + H) % H;
-    if (B.particle === 'ember') {
-      c.fillStyle = rgba(mix([255, 180, 80], [255, 90, 40], hash(i, 3)), 0.6);
-      c.fillRect(x, y, 1.6, 1.6);
-    } else if (B.particle === 'snow') {
-      c.fillStyle = rgba([235, 244, 252], 0.7);
-      c.fillRect(x, y, 1.8, 1.8);
-    } else {
-      c.fillStyle = rgba([150, 145, 130], 0.4);
-      c.fillRect(x, y, 1.4, 1.4);
-    }
-  }
-  c.restore();
-}
-
-// ════════════════════════════ descender craft ════════════════════════════
-function drawCraft(c, x, y, scale, angle, heat) {
-  c.save();
-  c.translate(x, y);
-  c.rotate(angle);
-  c.scale(scale, scale);
-  if (heat > 0) {
-    const cap = c.createRadialGradient(0, -8, 0, 0, -2, 24);
-    cap.addColorStop(0, rgba([255, 255, 245], 0.9 * heat));
-    cap.addColorStop(0.4, rgba([255, 206, 150], 0.7 * heat));
-    cap.addColorStop(1, rgba([255, 150, 70], 0));
-    c.globalCompositeOperation = 'lighter';
-    c.fillStyle = cap;
-    c.beginPath();
-    c.ellipse(0, -6, 16 * (0.8 + 0.4 * heat), 21 * (0.8 + 0.5 * heat), 0, 0, Math.PI * 2);
-    c.fill();
-    c.globalCompositeOperation = 'source-over';
-  }
-  const eg = c.createRadialGradient(0, 9, 0, 0, 9, 14);
-  eg.addColorStop(0, 'rgba(255,246,220,0.8)');
-  eg.addColorStop(0.5, 'rgba(255,200,120,0.4)');
-  eg.addColorStop(1, 'rgba(255,170,80,0)');
-  c.globalCompositeOperation = 'lighter';
-  c.fillStyle = eg;
-  c.beginPath();
-  c.arc(0, 9, 14, 0, Math.PI * 2);
-  c.fill();
-  c.globalCompositeOperation = 'source-over';
-  c.fillStyle = '#1a2740';
-  c.beginPath();
-  c.moveTo(0, -13);
-  c.lineTo(7, 7);
-  c.lineTo(3, 10);
-  c.lineTo(-3, 10);
-  c.lineTo(-7, 7);
-  c.closePath();
-  c.fill();
-  c.fillStyle = '#3a5a78';
-  c.beginPath();
-  c.moveTo(0, -13);
-  c.lineTo(7, 7);
-  c.lineTo(0, 5);
-  c.closePath();
-  c.fill();
-  c.fillStyle = 'rgba(150,210,255,0.9)';
-  c.fillRect(-1, -6, 2, 4);
-  c.restore();
+  c.arc(cx, cy, r + 1, 0, Math.PI * 2);
+  c.stroke();
 }
 function drawVessel(c, x, y, scale) {
   c.save();
   c.translate(x, y);
   c.scale(scale, scale);
-  c.fillStyle = '#27374f';
+  c.fillStyle = '#2b3c56';
   c.beginPath();
   c.moveTo(-16, 0);
   c.lineTo(10, -4);
@@ -475,23 +237,356 @@ function drawVessel(c, x, y, scale) {
   c.lineTo(10, 4);
   c.closePath();
   c.fill();
+  c.fillStyle = '#43608a';
+  c.beginPath();
+  c.moveTo(-16, 0);
+  c.lineTo(10, -4);
+  c.lineTo(18, 0);
+  c.closePath();
+  c.fill();
   c.fillStyle = 'rgba(150,210,255,0.85)';
   for (let i = 0; i < 4; i++) c.fillRect(-10 + i * 5, -1, 1.5, 1.5);
   c.restore();
 }
-function drawDescender(c, B, t, pitchK, descK, heat) {
-  // pod fired in space, descends through the atmosphere, settles near the surface
-  if (t < 0.16) return;
-  const k = clamp01((t - 0.16) / 0.84);
-  const bank = Math.sin(STATE.time * 1.3) * 0.06 * ease(pitchK);
-  const x = W * 0.5 + Math.sin(STATE.time * 0.7) * 24 * ease(pitchK);
-  const y = lerp(H * 0.4, H * 0.56, ease(pitchK));
-  const sc = lerp(0.8, 1.5, descK);
-  drawCraft(c, x, y, sc, bank, heat);
-  void k;
+
+// the morph fired as a speck from the vessel into the planet (top-down), on a trail
+let speckTrail = [];
+function drawSpeck(c, B, t) {
+  if (t < 0.3) {
+    speckTrail = [];
+    return;
+  }
+  const k = ease(clamp01((t - 0.3) / 0.15));
+  // from the vessel toward the planet centre
+  const x = lerp(ORBIT.vx, ORBIT.px, k);
+  const y = lerp(ORBIT.vy, ORBIT.py, k);
+  speckTrail.unshift({ x, y });
+  if (speckTrail.length > 22) speckTrail.pop();
+  // flaming trail
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  for (let i = speckTrail.length - 1; i > 0; i--) {
+    const f = i / speckTrail.length;
+    const p = speckTrail[i],
+      q = speckTrail[i - 1];
+    c.strokeStyle = rgba(mix([255, 240, 200], B.heat, f), (1 - f) * 0.7);
+    c.lineWidth = (1 - f) * 3 + 0.5;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(p.x, p.y);
+    c.lineTo(q.x, q.y);
+    c.stroke();
+  }
+  // the speck itself, shrinking into the planet
+  const sz = lerp(2.6, 0.6, k);
+  const hg = c.createRadialGradient(x, y, 0, x, y, sz * 3);
+  hg.addColorStop(0, 'rgba(255,255,245,0.95)');
+  hg.addColorStop(0.5, rgba(B.heat, 0.5));
+  hg.addColorStop(1, rgba(B.heat, 0));
+  c.fillStyle = hg;
+  c.beginPath();
+  c.arc(x, y, sz * 3, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#fff';
+  c.beginPath();
+  c.arc(x, y, sz, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
 }
 
-// ════════════════════════════ overlays ════════════════════════════
+// ════════════════════════════ side-on world (atmosphere == surface plane) ════════════════════════════
+// alt: 1 = high in the atmosphere (in cloud), 0 = on the surface. As we descend the
+// cloud thins and the ground rises into the same view.
+function drawWorld(c, B, alt, scroll, heat) {
+  const clear = ease(1 - alt); // 0 = socked-in cloud, 1 = clear surface
+  const horizonY = lerp(H * 1.32, H * 0.46, clear);
+
+  // sky (biome) — full screen behind
+  const top = mix(B.skyHigh, B.skyLow, clear * 0.35);
+  const sky = c.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, rgb(top));
+  sky.addColorStop(1, rgb(mix(B.skyLow, B.haze, 0.35)));
+  c.fillStyle = sky;
+  c.fillRect(0, 0, W, H);
+  if (B.star) drawStars(c, 0.45 * alt, Math.min(H, horizonY));
+
+  // entry heat wash near the top as we punch in
+  if (heat > 0) {
+    const g = c.createLinearGradient(0, 0, 0, H * 0.6);
+    g.addColorStop(0, rgba(B.heat, 0.6 * heat));
+    g.addColorStop(1, rgba(B.heat, 0));
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H * 0.6);
+    c.restore();
+  }
+
+  // FAR cloud band (behind the morph)
+  drawCloudLayer(c, B, alt, scroll, 0.35, 0.45);
+
+  // the ground, risen into view as we descend
+  if (horizonY < H) drawGroundSide(c, B, horizonY, scroll, clear);
+}
+function cloudPuff(c, x, y, r, alpha, tint, lit) {
+  for (let i = 0; i < 4; i++) {
+    const ox = Math.cos(i * 1.9) * r * 0.5,
+      oy = Math.sin(i * 2.3) * r * 0.28;
+    const rr = r * (0.5 + 0.5 * hash(i, (x | 0) + i));
+    const g = c.createRadialGradient(x + ox + rr * 0.2, y + oy - rr * 0.22, 0, x + ox, y + oy, rr);
+    g.addColorStop(0, rgba(lit, alpha * 0.8));
+    g.addColorStop(0.5, rgba(tint, alpha * 0.42));
+    g.addColorStop(1, rgba(tint, 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x + ox, y + oy, rr, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+function drawCloudLayer(c, B, alt, scroll, depth, speed, front) {
+  const presence = B.cloudDensity * (0.18 + 0.82 * alt); // thick high, breaks low
+  if (presence < 0.02) return;
+  const n = Math.round(13 * B.cloudDensity);
+  const tint = mix(B.cloud, B.skyLow, 0.22);
+  const lit = mix(B.cloud, B.heat, 0); // cool clouds; heat handled in sky
+  const band = front ? [0.0, 0.85] : [0.05, 0.7];
+  for (let i = 0; i < n; i++) {
+    const sp = scroll * 0.01 * speed * (0.5 + depth);
+    let fx = (hash(i, (depth * 97) | 0) + i * 0.13 - sp) % 1.6;
+    fx = ((fx % 1.6) + 1.6) % 1.6;
+    const x = fx * (W * 1.5) - W * 0.25;
+    const drift = (STATE.time * 4 * (0.3 + depth)) % (H * 1.4);
+    let fy = (hash(i, 7 + ((depth * 13) | 0)) * (band[1] - band[0]) + band[0]) * H + drift;
+    fy = (((fy % (H * 1.4)) + H * 1.4) % (H * 1.4)) - H * 0.2;
+    const r = lerp(48, 130, depth) * (0.6 + hash(i, 3) * 0.7);
+    cloudPuff(c, x, fy, r, presence * lerp(0.4, 0.85, depth), tint, lit);
+  }
+  if (front) drawParticles(c, B, 1 - alt);
+}
+function drawGroundSide(c, B, horizonY, scroll, clear) {
+  const top = Math.max(0, Math.floor(horizonY));
+  // distant haze line at the horizon
+  c.fillStyle = rgba(B.haze, 0.7);
+  c.fillRect(0, Math.max(0, horizonY - 4), W, 8);
+  const g = c.createLinearGradient(0, Math.max(horizonY, 0), 0, H);
+  g.addColorStop(0, rgb(mix(B.groundFar, B.haze, 0.5)));
+  g.addColorStop(0.45, rgb(B.groundFar));
+  g.addColorStop(1, rgb(B.groundNear));
+  c.fillStyle = g;
+  c.fillRect(0, top, W, H - top);
+  // mountain skyline (parallax), matching the surface view's wavy ridge
+  drawRidge(c, horizonY + 1, scroll * 0.06, 16, mix(B.groundFar, B.haze, 0.4));
+  drawRidge(c, horizonY + 22, scroll * 0.12, 13, mix(B.groundFar, B.groundNear, 0.45));
+  // near-ground relief, growing as we settle in
+  if (clear > 0.4) {
+    c.globalAlpha = (clear - 0.4) / 0.6;
+    for (let i = 0; i < 80; i++) {
+      const x = (((hash(i, 2) * W - scroll * 0.5) % W) + W) % W;
+      const y = horizonY + 40 + hash(i, 5) * (H - horizonY - 40);
+      const sp = clamp01((y - horizonY) / (H - horizonY));
+      const nn = fbm(x * 0.03, y * 0.03, 2);
+      c.fillStyle = rgba(mix(B.groundFar, B.groundNear, sp), nn * 0.5 * sp);
+      c.fillRect(x, y, 3 + sp * 8, 1 + sp * 3);
+    }
+    c.globalAlpha = 1;
+  }
+}
+function drawRidge(c, baseY, off, h, col) {
+  if (baseY < -10 || baseY > H) return;
+  c.fillStyle = rgb(col);
+  c.beginPath();
+  c.moveTo(0, baseY);
+  for (let x = 0; x <= W; x += 6) c.lineTo(x, baseY - fbm((x + off) * 0.012, 7.3, 3) * h);
+  c.lineTo(W, baseY + 34);
+  c.lineTo(0, baseY + 34);
+  c.closePath();
+  c.fill();
+}
+function drawParticles(c, B, descK) {
+  if (!B.particle) return;
+  c.save();
+  if (B.particle === 'ember') c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 34; i++) {
+    const x = (((hash(i, 1) - STATE.scroll * 0.004 * (0.5 + hash(i, 8))) % 1) * W + W) % W;
+    const dir = B.particle === 'ember' ? -1 : 1;
+    const y = (((hash(i, 2) + STATE.time * (0.5 + descK) * dir) % 1.2) * H + H) % H;
+    if (B.particle === 'ember')
+      c.fillStyle = rgba(mix([255, 180, 80], [255, 90, 40], hash(i, 3)), 0.6);
+    else if (B.particle === 'snow') c.fillStyle = 'rgba(235,244,252,0.7)';
+    else c.fillStyle = 'rgba(150,145,130,0.4)';
+    c.fillRect(x, y, 1.7, 1.7);
+  }
+  c.restore();
+}
+
+// ════════════════════════════ the morph, in profile ════════════════════════════
+function drawMorph(c, x, y, scale, angle, glow, heat, retro) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle);
+  c.scale(scale, scale);
+  // entry plasma cap ahead of the nose
+  if (heat > 0) {
+    const cap = c.createRadialGradient(16, 0, 0, 20, 0, 22);
+    cap.addColorStop(0, rgba([255, 255, 245], 0.9 * heat));
+    cap.addColorStop(0.4, rgba([255, 206, 150], 0.7 * heat));
+    cap.addColorStop(1, rgba([255, 150, 70], 0));
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = cap;
+    c.beginPath();
+    c.ellipse(18, 0, 20 * (0.8 + 0.4 * heat), 15 * (0.8 + 0.4 * heat), 0, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+  }
+  // engine bloom at the back
+  if (glow > 0) {
+    const eg = c.createRadialGradient(-16, 0, 0, -16, 0, 16);
+    eg.addColorStop(0, rgba([255, 246, 220], 0.85 * glow));
+    eg.addColorStop(0.5, rgba([255, 200, 120], 0.4 * glow));
+    eg.addColorStop(1, rgba([255, 170, 80], 0));
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = eg;
+    c.beginPath();
+    c.arc(-16, 0, 16, 0, Math.PI * 2);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+  }
+  // swept wing (behind)
+  c.fillStyle = '#1c2942';
+  c.beginPath();
+  c.moveTo(-2, 2);
+  c.lineTo(-13, 12);
+  c.lineTo(-17, 12);
+  c.lineTo(-9, 1);
+  c.closePath();
+  c.fill();
+  // hull
+  c.fillStyle = '#28384f';
+  c.beginPath();
+  c.moveTo(17, 0);
+  c.lineTo(2, -5);
+  c.lineTo(-14, -4);
+  c.lineTo(-16, 0);
+  c.lineTo(-14, 4);
+  c.lineTo(3, 4);
+  c.closePath();
+  c.fill();
+  // lit top facet
+  c.fillStyle = '#4a6488';
+  c.beginPath();
+  c.moveTo(17, 0);
+  c.lineTo(2, -5);
+  c.lineTo(-14, -4);
+  c.lineTo(-11, -1);
+  c.closePath();
+  c.fill();
+  // cockpit
+  c.fillStyle = 'rgba(150,210,255,0.9)';
+  c.beginPath();
+  c.ellipse(6, -2, 3, 1.8, 0, 0, Math.PI * 2);
+  c.fill();
+  // engine nozzle
+  c.fillStyle = glow > 0 ? 'rgba(255,230,170,0.95)' : '#0c1322';
+  c.fillRect(-17, -2.5, 3, 5);
+  // retro burn (downward) for the landing
+  if (retro > 0) {
+    const rg = c.createRadialGradient(0, 8, 0, 0, 14, 18);
+    rg.addColorStop(0, rgba([190, 224, 255], 0.85 * retro));
+    rg.addColorStop(0.4, rgba([120, 180, 255], 0.4 * retro));
+    rg.addColorStop(1, rgba([90, 150, 255], 0));
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = rg;
+    c.beginPath();
+    c.ellipse(0, 14, 9, 18, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+
+// ════════════════════════════ surface HUD (slides in) ════════════════════════════
+function drawHUD(c, slide) {
+  if (slide <= 0) return;
+  const off = (1 - slide) * 60;
+  c.save();
+  c.globalAlpha = slide;
+  c.fillStyle = 'rgba(10,16,26,0.62)';
+  roundRect(c, 14, 18 - off, 150, 40, 7);
+  c.fill();
+  c.fillStyle = '#ffce8a';
+  c.font = '700 11px ui-monospace, monospace';
+  c.fillText('STARFARER', 24, 33 - off);
+  c.fillStyle = 'rgba(255,255,255,0.15)';
+  roundRect(c, 24, 40 - off, 130, 6, 3);
+  c.fill();
+  c.fillStyle = '#ffb347';
+  roundRect(c, 24, 40 - off, 130 * 0.78, 6, 3);
+  c.fill();
+  c.fillStyle = 'rgba(10,16,26,0.62)';
+  roundRect(c, W - 78, 18 - off, 60, 60, 8);
+  c.fill();
+  c.strokeStyle = 'rgba(255,179,71,0.5)';
+  c.lineWidth = 1;
+  c.stroke();
+  c.fillStyle = '#ffb347';
+  c.beginPath();
+  c.arc(W - 48, 48 - off, 3, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = 'rgba(255,179,71,0.9)';
+  c.beginPath();
+  c.arc(W - 52, H - 70 + off, 30, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#05070e';
+  c.font = '700 10px ui-monospace, monospace';
+  c.textAlign = 'center';
+  c.fillText('EXIT', W - 52, H - 66 + off);
+  c.textAlign = 'left';
+  c.restore();
+}
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+// ════════════════════════════ titles + overlays ════════════════════════════
+function drawTitle(c, str, y, size, alpha, col) {
+  c.save();
+  c.globalAlpha = alpha;
+  c.textAlign = 'center';
+  c.font = `700 ${size}px ui-monospace, monospace`;
+  c.shadowColor = rgba(col, 0.8);
+  c.shadowBlur = size * 0.6;
+  c.fillStyle = rgb(col);
+  c.fillText(str.split('').join('\u200a'), W / 2, y);
+  c.shadowBlur = 0;
+  c.textAlign = 'left';
+  c.restore();
+}
+function drawCountdown(c, digit, k) {
+  c.save();
+  c.translate(W / 2, H * 0.36);
+  c.scale(lerp(1.5, 0.85, easeOut(k)), lerp(1.5, 0.85, easeOut(k)));
+  c.globalAlpha = 1 - easeIn(k) * 0.6;
+  c.textAlign = 'center';
+  c.font = '800 86px ui-monospace, monospace';
+  c.shadowColor = 'rgba(255,206,150,0.9)';
+  c.shadowBlur = 38;
+  c.fillStyle = '#fff3df';
+  c.fillText(String(digit), 0, 30);
+  c.shadowBlur = 0;
+  c.globalAlpha = (1 - k) * 0.6;
+  c.strokeStyle = 'rgba(255,206,150,0.8)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(0, 0, 58 + k * 56, 0, Math.PI * 2);
+  c.stroke();
+  c.textAlign = 'left';
+  c.restore();
+}
 function vignette(c) {
   const v = c.createRadialGradient(W / 2, H * 0.45, H * 0.3, W / 2, H * 0.5, H * 0.78);
   v.addColorStop(0, 'rgba(0,0,0,0)');
@@ -503,43 +598,92 @@ function vignette(c) {
 // ════════════════════════════ master render ════════════════════════════
 function phaseName(t) {
   if (t < 0.12) return 'orbit';
-  if (t < 0.4) return 'descent';
-  if (t < 0.49) return 'atmospheric entry';
-  if (t < 0.74) return 'entering atmosphere';
-  if (t < 0.9) return 'atmospheric flight';
+  if (t < 0.3) return 'descent engaged';
+  if (t < 0.45) return 'launch';
+  if (t < 0.86) return 'atmosphere';
   return 'surface';
+}
+function shakeAmt(t) {
+  if (t > 0.12 && t < 0.3) return 1.6 + 1.2 * ease((t - 0.12) / 0.18); // countdown build
+  if (t >= 0.3 && t < 0.45) return 4.2 * (1 - (t - 0.3) / 0.15); // launch kick
+  if (t >= 0.44 && t < 0.5) return 6 * (1 - (t - 0.44) / 0.06); // entry
+  if (t >= 0.97) return 3 * (1 - (t - 0.97) / 0.03); // touchdown
+  return 0;
 }
 function render(t) {
   const B = BIOMES[STATE.biome];
-  const zoomK = ease(clamp01((t - 0.12) / 0.28));
-  const pitchK = ease(clamp01((t - 0.49) / 0.25));
-  const descK = ease(clamp01((t - 0.62) / 0.38));
-  const horizonY = lerp(-H * 0.18, H * 0.3, pitchK);
-  const camH = lerp(1200, 90, descK);
-  const heat = clamp01(1 - Math.abs(t - 0.44) / 0.14);
-  const spaceA = 1 - ease(clamp01((t - 0.4) / 0.07));
-  const atmoA = ease(clamp01((t - 0.42) / 0.07));
-
+  const sa = shakeAmt(t);
+  const sx = sa ? (Math.random() - 0.5) * sa : 0;
+  const sy = sa ? (Math.random() - 0.5) * sa : 0;
+  ctx.save();
+  ctx.translate(sx, sy);
   ctx.fillStyle = '#03040a';
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(-12, -12, W + 24, H + 24);
 
-  if (atmoA > 0.01) {
-    ctx.save();
-    ctx.globalAlpha = atmoA;
-    drawSky(ctx, B, horizonY, heat);
-    drawGround(ctx, B, horizonY, camH, STATE.scroll, descK);
-    drawClouds(ctx, B, pitchK, descK, heat);
-    ctx.restore();
+  if (t < 0.45) {
+    // ── top-down regime: orbit, countdown, launch speck ──
+    drawOrbit(ctx, B, t);
+    drawSpeck(ctx, B, t);
+    if (t > 0.12 && t < 0.3) {
+      const into = (t - 0.12) / 0.18;
+      drawTitle(ctx, 'DESCENT ENGAGED', H * 0.2, 21, ease(clamp01(into * 3)), [255, 206, 150]);
+      const seg = into * 3; // 3 digits across the window
+      const digit = 3 - Math.min(2, Math.floor(seg));
+      drawCountdown(ctx, digit, seg - Math.floor(seg));
+    }
+  } else {
+    // ── side-on regime: atmosphere == surface plane ──
+    const alt = 1 - ease(clamp01((t - 0.45) / 0.55));
+    const heat = clamp01(1 - (t - 0.45) / 0.14);
+    const descK = 1 - alt;
+    drawWorld(ctx, B, alt, STATE.scroll, heat);
+    // the morph descending through the same plane (profile, nose down-forward)
+    const land = ease(clamp01((t - 0.9) / 0.1));
+    const mx = W * 0.46 + Math.sin(STATE.time * 0.6) * 10 * alt;
+    const my =
+      lerp(H * 0.4, H * 0.52, descK) -
+      land * 0 +
+      lerp(0, 6, Math.sin(STATE.time * 1.4) * 0.5 + 0.5) * alt;
+    const ang = lerp(0.5, 0.06, descK) - land * 0.06; // nose-down on entry, levels out
+    drawMorph(
+      ctx,
+      mx,
+      my * (1 - land) + (H * 0.46 - 14) * land,
+      lerp(0.9, 1.5, descK),
+      ang * (1 - land),
+      1,
+      heat,
+      land,
+    );
+    // touchdown dust
+    if (land > 0) {
+      const lx = mx,
+        ly = H * 0.46 - 6;
+      for (let i = 0; i < 12; i++) {
+        const ang2 = (i / 12) * Math.PI * 2 + hash(i, 2);
+        const dist = lerp(6, 80, easeOut(land)) * (0.6 + hash(i, 3) * 0.5);
+        const dx = Math.cos(ang2) * dist,
+          dy = Math.sin(ang2) * dist * 0.3;
+        const r = lerp(6, 26, easeOut(land)) * (0.6 + hash(i, 4) * 0.5);
+        const gg = ctx.createRadialGradient(lx + dx, ly + dy, 0, lx + dx, ly + dy, r);
+        gg.addColorStop(0, rgba(mix(B.groundNear, [220, 210, 180], 0.5), 0.5 * (1 - land)));
+        gg.addColorStop(1, rgba(B.groundNear, 0));
+        ctx.fillStyle = gg;
+        ctx.beginPath();
+        ctx.arc(lx + dx, ly + dy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // near cloud in front of the morph
+    drawCloudLayer(ctx, B, alt, STATE.scroll, 0.92, 1.0, true);
+    // surface HUD slides in at the end
+    drawHUD(ctx, ease(clamp01((t - 0.9) / 0.1)));
   }
-  if (spaceA > 0.01) {
-    ctx.save();
-    ctx.globalAlpha = spaceA;
-    drawSpace(ctx, B, zoomK, t);
-    ctx.restore();
-  }
-  drawDescender(ctx, B, t, pitchK, descK, heat);
 
-  const flash = clamp01(1 - Math.abs(t - 0.44) / 0.08);
+  ctx.restore();
+
+  // entry flash where the speck enters the planet
+  const flash = clamp01(1 - Math.abs(t - 0.45) / 0.05);
   if (flash > 0) {
     ctx.fillStyle = rgba([255, 252, 245], flash * 0.85);
     ctx.fillRect(0, 0, W, H);
@@ -553,9 +697,10 @@ function frame(now) {
   const dt = Math.min(50, now - last);
   last = now;
   STATE.time += dt / 1000;
-  STATE.scroll += dt * (0.04 + 0.5 * ease(clamp01((STATE.t - 0.5) / 0.5)));
+  // forward motion through the atmosphere (drives cloud + ground scroll)
+  STATE.scroll += dt * (0.05 + 1.4 * ease(clamp01((STATE.t - 0.45) / 0.45)));
   if (STATE.playing) {
-    STATE.t = Math.min(1, STATE.t + dt / 11000);
+    STATE.t = Math.min(1, STATE.t + dt / 12000);
     scrub.value = String((STATE.t * 1000) | 0);
     if (STATE.t >= 1) {
       STATE.playing = false;
@@ -566,7 +711,6 @@ function frame(now) {
   render(STATE.t);
   requestAnimationFrame(frame);
 }
-
 scrub.addEventListener('input', () => {
   STATE.t = +scrub.value / 1000;
   STATE.playing = false;
@@ -589,15 +733,12 @@ for (const key of Object.keys(BIOMES)) {
     STATE.biome = key;
     [...biomesRow.children].forEach((c) => c.classList.remove('on'));
     b.classList.add('on');
-    initClouds();
   });
   biomesRow.appendChild(b);
 }
 
 initStars();
-initClouds();
 requestAnimationFrame(frame);
-
 window.__descent = {
   set(t, biome) {
     STATE.t = t;
