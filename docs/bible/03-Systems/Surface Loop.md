@@ -84,7 +84,7 @@ the column (smoothstep) while the camera holds (its follow is gated during the f
 it streaks in from the edge and rolls level as it settles, then the descent takes over. The
 offscreen distance scales with the view width (so it clears any screen size); the entry bank
 shares the descent weave's sign convention (lateral motion into the roll), so flipping one
-flips both. It comes from the right by default.
+flips both. It comes from the left by default.
 
 **The descent flies, it does not drop:** through the arrival the ship banks and weaves (a
 scripted sinusoidal lateral weave plus a matching bank, settling level for touchdown) so it
