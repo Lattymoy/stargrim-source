@@ -486,10 +486,22 @@ window.__lab = {
 };
 
 function resize() {
-  const rect = cv.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  cv.width = Math.round(rect.width * dpr);
-  cv.height = Math.round(rect.width * dpr * (H / W));
+  let dispW, dispH;
+  if (window.innerWidth >= 760) {
+    // desktop: cap by height so the tall portrait canvas fits the viewport
+    dispH = Math.min(window.innerHeight - 40, 840);
+    dispW = dispH * (W / H);
+  } else {
+    // mobile: fill the stage width
+    const stage = document.getElementById('stage');
+    dispW = stage.clientWidth - 12;
+    dispH = dispW * (H / W);
+  }
+  cv.style.width = dispW + 'px';
+  cv.style.height = dispH + 'px';
+  cv.width = Math.round(dispW * dpr);
+  cv.height = Math.round(dispH * dpr);
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   ctx.imageSmoothingEnabled = false;
 }
