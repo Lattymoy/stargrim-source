@@ -1126,23 +1126,17 @@ function renderFrame() {
   const H = RH;
   const energy = warpEnergy();
 
+  // Warp from the ship's actual orbit position: pin the ship to the captured scene
+  // pose (injected at warp start) for the whole charge / countdown / launch, so the
+  // rift opens where the ship is rather than gliding it to a centre anchor in front
+  // of the star. Falls back to the centre anchor when there is no captured pose.
   let shipCx = W * 0.5;
   let shipCy = H * 0.66;
   let warpAngle = Math.PI / 2;
-  // ease the ship from where it actually was on screen (the scene pose, injected at
-  // warp start) to the launch anchor over the charge, so it glides in rather than
-  // snapping to centre. Settled (=1) by countdown, so the launch/rip stay centred.
   if (_shipStart) {
-    let settleK = 1;
-    if (STATE.phase === 'idle') settleK = 0;
-    else if (STATE.phase === 'charge') settleK = ease(clamp01(STATE.clock / TUNE.chargeDur));
-    if (settleK < 1) {
-      shipCx = lerp(_shipStart.x, shipCx, settleK);
-      shipCy = lerp(_shipStart.y, shipCy, settleK);
-      let dh = warpAngle - _shipStart.heading;
-      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-      warpAngle = _shipStart.heading + dh * settleK;
-    }
+    shipCx = _shipStart.x;
+    shipCy = _shipStart.y;
+    warpAngle = _shipStart.heading;
   }
 
   // ── 1. world buffer ──
