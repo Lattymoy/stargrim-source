@@ -67,6 +67,11 @@ node-testable):
   the celestial-index sprite) -- swapped to the field. Note `_ensureGalaxyTex` renders the galaxy
   texture with `BH_SIZE:0` + `POINTS:0`, so the texture has no black hole and nodes are drawn by
   galaxyMap's own loop -- that loop special-cases node 0.
+  - **Superseded 2026-06-18 by the [[Galaxy Redesign Arc]]** (galaxy-map core look only; the
+    warp-gate role is unchanged): the galaxy now renders black-hole-first -- `galaxyRender` carves a
+    dark event-horizon void at the core, so the dark radial clearing above is **removed** (the carve
+    provides the dark centre) and `voidR` is resized off the carve. The field renders **diskless**
+    there (void + photon ring, no accretion disc).
 
 - **Piece 3: black-hole gate (`12c075f`).** Zoom-out is view-only -- `galaxyMap._updateMode`
   no longer adopts a panned-over galaxy on zoom-in (fixes bugs #2 + #3); the return restores the

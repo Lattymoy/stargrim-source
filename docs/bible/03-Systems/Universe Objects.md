@@ -121,13 +121,22 @@ A system's final danger/reward context = galaxy gradient at its radius + any
 nearby neutron-region influence; then its own star class decides what's livable
 inside it. Bands nest galaxy -> region -> system.
 
-**Core black hole, AS-BUILT (2026-06-17):** Every galaxy carries a central black
+**Core black hole, AS-BUILT (2026-06-17; galaxy-map redesigned 2026-06-18):** Every
+galaxy carries a central black
 hole at its core node (`galaxyShape.hasBlackHole` is always true: the core is the
 galaxy-exit gate you descend through, and astronomically nearly every large
 galaxy has a central supermassive black hole; only small irregulars are the
-real-life gray area). It shows two ways. On the **galaxy map** it is the core
-marker plus the core-ward danger apex (`galaxyRender` sprite + `galaxyField`
-gradient, both gated on `hasBlackHole`). **In-system** (descend into the core),
+real-life gray area). It shows two ways. On the **galaxy map** (2026-06-18
+black-hole-first redesign), the galaxy renders around its hole: `galaxyRender`
+carves a dark event-horizon void at the galactic centre so the bulge light
+gathers into a hot ring around it (an Einstein-ring / accretion glow), instead of
+a solid white bulge. This is a **visual** brightness/colour remap only --
+`galaxyDensity`, which places the star nodes, is never touched, so node layout +
+navigation are byte-identical. The live `blackHoleField` then renders **diskless**
+in that carved centre (just the dark void + photon ring, no accretion disc) as
+the core marker -- a clean dark sphere ringed with light that blends into the
+galaxy. The core-ward danger apex (`galaxyField` gradient) still applies. Both are
+gated on `hasBlackHole`. **In-system** (descend into the core),
 `vesselScene` renders it live as the central body via
 `src/space/celestial/blackHoleField.js`: a software-rendered, gravitationally
 lensed, Doppler-beamed tilted accretion disk with a double photon ring, orbiting
@@ -144,8 +153,11 @@ the schematic static. The void size is `VOID_FRAC` (0.2 of
 the star draw size); both it and the rate are one-line tunables. Navigation is
 unaffected: the black hole sits static at center (always reachable), and even at
 4x the fastest planet (~90 world u/s) is well under the ship's 420 u/s cruise, so
-every body stays catchable with large headroom. The galaxy-MAP marker still uses
-the older `blackHole.js` sprite; the in-system field is the cinematic one. The side-on
+every body stays catchable with large headroom. The galaxy-map core now uses the
+same `blackHoleField` (diskless: dark void + photon ring) as a clean dark sphere
+ringed with light; the in-system core uses the full field (disc + flares +
+heat-haze). The older `blackHole.js` sprite is no longer used for the galaxy-map
+core (kept only as the celestial-index exotic sprite). The side-on
 schematic view (VIEW from the map) and the in-flight descend panel render a core
 system's readout as **PURE STATIC** (amber-phosphor snow): the black hole
 corrupts the signal, so you cannot scope a core system out before committing to
