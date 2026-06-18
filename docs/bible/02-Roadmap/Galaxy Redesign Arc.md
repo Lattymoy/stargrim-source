@@ -10,7 +10,9 @@ white bulge. Mac gave full creative lead with one hard constraint -- **do not af
 uses it to **place the star nodes** (positions validated where density >= 0.06). It is **never
 touched**. The entire redesign lives in `renderGalaxy`'s **visual** brightness/colour remap, so node
 layout, navigation, and gameplay stay byte-for-byte identical. `renderGalaxy`'s output is a texture
-consumed only by `galaxyMap`, `universeRender`, and `warpTransition` (all visual).
+consumed by `galaxyMap` (the galaxy-view backdrop + core) and `universeRender` (the universe-node
+sprites) -- both visual. (`warpTransition` draws a baked stand-in galaxy today, not `renderGalaxy`;
+it swaps `renderGalaxy` in at integration.)
 
 ## Pieces (1-by-1, solo-tuned, Mac locks each)
 
@@ -18,11 +20,18 @@ consumed only by `galaxyMap`, `universeRender`, and `warpTransition` (all visual
    gathers into a hot ring around it; the live black-hole field fills the void as the core.
    **SHIPPED (this session).**
 2. **Lensed starfield** -- stars arc around the void (the in-system look), via the committed
-   `lensBackgroundPoint`. Not started.
-3. **Bend the inner arms** -- now there is real structure within reach, curve the inner arms into
-   the ring instead of running straight. Not started.
-4. **Integrate + final tune** -- the carve, field, starfield, and arms tuned as one composition.
-   Not started.
+   `lensBackgroundPoint`. **ABANDONED 2026-06-18.** Tried twice (normal blend -> stars read as
+   dark specks over the bright bulge; additive blend -> stars only add light but the lensing arc
+   is too subtle to read). The carved dark region around the void is too small and the bright
+   bulge sits exactly where the Einstein ring would form, so the effect never reads -- the same
+   wall the earlier in-map lensing exploration hit. The clean diskless core is better without it.
+   See [[abandoned-explorations]].
+3. **Bend the inner arms** -- curve the inner arms into the ring instead of running straight.
+   **Not pursued.** With the carve + diskless core the black-hole-first goal is met (Mac: "solid"),
+   and bending the *visual* arms risks pulling the haze off the star nodes (`galaxyDensity` places
+   nodes on the arm structure) for a marginal gain. Parked unless revisited.
+4. **Integrate + final tune** -- moot: the composition is the carve + diskless core, locked. The
+   arc's active work after Piece 1 became the universe-sprite clarity pass (As-built below).
 
 ## As-built -- Piece 1: the carve (SHIPPED 2026-06-18)
 
@@ -61,3 +70,28 @@ buttons, COPY TUNING). Gallery: `public/visual-changes/galaxy-redesign/black-hol
 loop (NSAMP samples + per-sample lensing) is skipped -- it is far cheaper than the full in-system
 field. `voidR` still grows with the carve, so zooming deep into the core renders a large void + ring;
 the common view (`cam.zoom` ~1) is small. Cap if it ever bites.
+
+## As-built -- Universe-sprite clarity pass (SHIPPED 2026-06-18)
+
+The universe-view galaxy sprites (`universeRender.js` `galaxySprite`, cached per seed + size
+bucket) read pixelated and showed stray dots + a black hole. Three fixes, all render-only:
+
+- **De-pixelate:** the sprites were upscaled nearest-neighbour (`imageSmoothingEnabled = false`),
+  so they read blocky. Now smooth-scaled (`imageSmoothingEnabled = true`, quality high) and
+  rendered at a resolution bucket near their on-screen size (buckets 20-80px -> 32-280px), so
+  there is far less to upscale.
+- **No dots ("nodes"):** the tuning baked in star-dust points (`POINTS: 0.5`). Off (`POINTS: 0`).
+- **No black hole:** the tuning inherited `BH_SIZE: 0.18` from `GALAXY_RENDER_TUNING`, so each
+  sprite drew a black-hole sprite (the galaxy-view texture zeroes this; the universe sprites never
+  did). Off (`BH_SIZE: 0`); the carve is also off (`VOID: 0`), so universe galaxies are clean
+  glowing cores. The carve + diskless field stay galaxy-tier only.
+
+A `VOID <= 0` guard was added to `renderGalaxy`'s carve so disabling it is clean (no NaN at r=0).
+**Cost is unchanged per frame:** the sprites are cached (rendered once, reused), so a smooth blit
+of a higher-res cached sprite costs the same as the blocky one, and dropping the dots / sprite /
+carve makes the one-time render cheaper; only memory + first-render tick up slightly (bigger
+sprites), both capped (14 new renders/frame, 400-sprite LRU). Note: both `renderGalaxy` consumers
+(`_ensureGalaxyTex` and `galaxySprite`) now zero `BH_SIZE`, so the BH-sprite path inside
+`renderGalaxy` -- and its `renderBlackHole` import -- is dead in the live render (cleanup candidate).
+
+Gallery: `public/visual-changes/galaxy-redesign/universe-sprites/`. Commit `7488935`.

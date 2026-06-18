@@ -208,3 +208,22 @@ matched the surrounding ground texture. Mac's call: drop it. The entrance become
 already placed/drawn/triggered in `surfaceWorld.js`) -- drive into the differently-coloured
 ring to drop into the interior. Lab deleted; the surface-view port reverted. The interior
 itself (the dungeon you enter) is the live focus -- see [[Interior Scenes Arc]].
+
+## Lensed starfield arcing around the galaxy-map black hole
+
+**What:** Galaxy Redesign Arc Piece 2 -- a faint background starfield gravitationally lensed around
+the galaxy-map core void, so stars near the black hole bend outward onto an Einstein-ring arc just
+outside the photon ring (the in-system look, via the committed `lensBackgroundPoint`). Built in
+`galaxyMap` (`_drawCoreLensedStars`: a seeded star field around the core, each point run through
+`lensBackgroundPoint`, drawn under the diskless field).
+
+**Why killed (2026-06-18):** Tried twice and neither read. Normal blend: the lensed stars are
+darker than the bright bulge they sit over, so they render as dark specks (noise), not stars.
+Additive blend (`globalCompositeOperation = 'lighter'`): fixes the dark specks (stars only add
+light) but the arc is too subtle to read -- it looks like a faint star sprinkle over the inner
+galaxy, not stars bending around the void. The root problem is structural: the carved dark region
+around the void is small and the bright bulge sits exactly where the Einstein ring would form, so
+there is no dark field for the arc to read against -- the same wall an earlier in-map lensing
+exploration hit. Reverted (`git checkout galaxyMap.js`); the diskless core is cleaner without it.
+Mac's call after seeing the core: the carve + diskless core nails black-hole-first, so the
+redesign's active work moved to the universe-sprite clarity pass. See [[Galaxy Redesign Arc]].
