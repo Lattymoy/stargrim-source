@@ -3,8 +3,9 @@
 Connected-node traversal with a path-planning UI, and inter-galaxy travel gated
 behind the black-hole core. Builds on [[Space Map Arc]] (the three-tier map) and
 [[Warp & Travel]] (the warp model travels the route graph). **Design LOCKED with
-Mac 2026-06-18.** Pieces 1-2 shipped (warp is committed from the cockpit MENU center
-button now -- no DOM placeholder buttons); pieces 3-4 pending. This doc is written to be
+Mac 2026-06-18.** Pieces 1-3 shipped (warp committed from the cockpit MENU center button; zoom-out is
+view-only + the black-hole core warps to the universe view); piece 4 (inter-galaxy
+travel) pending. This doc is written to be
 resumable cold -- every claim is anchored to current code.
 
 ## Vision (Mac, confirmed twice -- "absolutely correct")
@@ -55,6 +56,12 @@ node-testable):
 
 ## As-built
 
+- **Piece 3: black-hole gate (`12c075f`).** Zoom-out is view-only -- `galaxyMap._updateMode`
+  no longer adopts a panned-over galaxy on zoom-in (fixes bugs #2 + #3); the return restores the
+  galaxy zoom (`mapScene._lastMode`). Orbiting the core + the MENU button warps to the universe
+  view (`galaxyMap.enterUniverse`, `cam.zoom = Z_CROSS * 0.5`). No ship is drawn at the universe
+  tier yet, and there is no travel FROM the universe view -- both are piece 4.
+
 - **Map controls -- MENU button for warp (`620253c`).** No DESCEND/WARP DOM buttons. The
   cockpit MENU center button is the map's context action via `mapScene.hudAction('bay:menu')`:
   commit a planned warp if one is active, else descend (condensed warp) into the orbited system.
@@ -92,11 +99,12 @@ node-testable):
    `_drawShip` took an `alpha` for the ghost). The real vessel stays orbiting; a **WARP** button
    (shown while a plan is active, hidden mid-flight) commits via the piece-1 `_flyRouteTo`. Look
    ported 1:1 from + solo-tuned in `prototypes/warp-planner.html` (`warpPlanner`).
-3. **Black-hole gate** -- fixes bugs #2 + #3. `galaxyMap._updateMode` (`:340-365`) currently
-   re-homes on zoom-in: the universe->galaxy branch (`:347-360`) calls `pickHomeNear(uni.pan)`
-   and switches `seed` + regenerates if it is a different galaxy. Make zoom-out **view-only**
-   (stop switching the active galaxy on the crossover). The ONLY galaxy change = orbit the core
-   (`mapScene._selectedIsCore`, set ~`:207`) -> warp -> auto universe view.
+3. **Black-hole gate** -- **DONE (`12c075f`).** Fixed bugs #2 + #3: `galaxyMap._updateMode` no
+   longer re-homes on zoom-in (the universe->galaxy branch dropped `pickHomeNear` + the seed
+   swap), so zoom-out is view-only and zooming back in always returns to the home galaxy.
+   Returning restores the galaxy zoom (`mapScene._lastMode` -> `cam.zoom = TRAVERSAL.ZOOM`). The
+   gate: orbit the core (`mapScene._selectedIsCore`) + the MENU button -> `galaxyMap.enterUniverse()`
+   opens the universe view. Inter-galaxy TRAVEL from there is piece 4.
 4. **Universe pathways** -- the same planning UI over `rngEdges` at galaxy scale (already
    rendered by `universeRender`); select -> warp -> land on a random outer-rim system. NOTE the
    RNG edges are per-window/local, so inter-galaxy pathfinding needs a consistent edge set over
