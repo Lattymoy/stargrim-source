@@ -40,6 +40,7 @@ import {
   renderDescent,
   descentDone,
 } from '../space/descentTransition.js';
+import { onScene as setAmbienceScene, resumeAmbience } from '../audio/ambience.js';
 
 export const RUNTIME_TUNING = {
   VIRTUAL_H: 568, // fixed virtual height (matches flight/combat); width tracks aspect
@@ -153,6 +154,7 @@ export class Runtime {
     // warp-capable scenes (those exposing warpContext) can warp out; preload the
     // warp audio now so the first warp's charge buildup is not silent.
     if (next.warpContext) preloadWarpAudio();
+    setAmbienceScene(key); // swap the atmosphere bed for the new scene
 
     if (warpCtx) {
       // capture the destination frame (live size; the module scales it uniformly,
@@ -367,6 +369,7 @@ export class Runtime {
     };
     c.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      resumeAmbience(); // iOS: unlock / re-resume the audio context on any tap
       if (this._warpModule || this._warp || this._descentModule) return; // input frozen during a warp
       try {
         c.setPointerCapture(e.pointerId);
