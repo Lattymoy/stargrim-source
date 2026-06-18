@@ -1,0 +1,166 @@
+# Renderer Performance Arc
+
+**Status:** PLANNING -> EXECUTION, opened 2026-06-18. The dedicated performance arc:
+make the raw-canvas runtime faster **without changing a single pixel of what stands**.
+Mac's mandate, verbatim: zero quality change, zero guesswork, only provably-best
+changes. Claude leads; Mac approves each piece.
+
+**Decided against a WebGL rewrite** (rationale in [[Rendering & Display]]): the renderer
+is a mature CPU software rasterizer whose look is hand-locked piece by piece, so a GPU
+rewrite is high-cost + high-look-risk (you would be reimplementing a procedural look in
+a different paradigm, pixel-for-pixel, with no abstraction layer to slot into). This arc
+instead extracts the wins available **inside the current architecture**, each proven
+lossless.
+
+## The two non-negotiables (the gate every piece passes)
+
+1. **Look-parity is law.** Every change produces pixel-identical output, proven by an
+   automated before/after framebuffer diff on a fixed (seed, camera, time, scene). A
+   piece does not ship until the diff is **zero**. Where a change is lossless by
+   construction (same rasterizer code, a gradient baked once), the proof is a direct
+   A==B buffer diff. Nothing alters the look. Full stop.
+2. **Measure first, never guess.** No optimization is written on a hunch. Every piece
+   starts from a **measured baseline** (per-pass cost on the target device) and ships
+   only with a **measured delta** proving it actually got faster. If the profiler says a
+   suspected hot path is cheap, we skip it and attack the measured top cost instead.
+
+Supporting rules: one piece at a time (baseline -> implement -> parity proof -> perf
+delta -> lock -> next; no bulk); each change isolated + reversible (clean commit, push
+to main); the existing adaptive render-scale stays the safety net, untouched unless a
+piece is explicitly about it.
+
+## What the renderer is (grounded, 2026-06-18)
+
+A CPU software rasterizer, already well-optimized -- the obvious wins are spent, so this
+arc is the subtle ones:
+
+- **Terrain:** the voxel heightmap rasterizes per-column/per-pixel into one ImageData via
+  a `Uint32Array` view (packed 32-bit writes), typed `Float32Array` depth/height buffers,
+  one `putImageData`/frame, upscaled nearest-neighbor from a `1/RS` buffer.
+- **Adaptive render-scale (RS):** measures frame interval + render cost (EMA) every frame;
+  coarsens terrain resolution when sustained <~42fps, refines on headroom. The safety net
+  + the reason terrain is the swing cost.
+- **Sprites (rover / walker / enemies):** per-pixel z-buffered scanline fill into ImageData,
+  one `putImageData` each. Re-rasterized every frame, per actor.
+- **FX:** ~16 inline `createRadialGradient` sites, several in per-particle hot loops
+  (booster plumes, bolts, impacts, muzzle flashes). **Not cached.**
+- **Scale:** ~44.5k LOC, ~2,600 direct 2D context calls, 61 offscreen 2D buffers, no
+  renderer abstraction.
+- **Camera:** axis-aligned (no rotation in `projX`/`projY`); the surface camera pans + a
+  fixed oblique tilt, `camZ` follows terrain height. (This is what makes a terrain
+  scroll-cache *possible* but not trivial.)
+
+Full architecture in [[Rendering & Display]]; long-horizon engine direction in
+[[World Architecture Roadmap]].
+
+## The verification rigs (Piece 0 -- they ARE what kill the guesswork)
+
+Nothing else starts until these exist, because they are how every later piece proves
+both "faster" and "identical."
+
+### A. Profiling harness (the baseline + each piece's perf delta)
+Instrument per-pass cost: `renderTerrain`, the upscale-blit, `renderMorph` (split: sprites
+vs FX), and the JS update -- each wall-clock-timed + EMA'd, exposed on `window.__perf`.
+Run against a **fixed representative scene** (a seeded surface + a forced combat wave at a
+fixed camera, reusing `__runtime.goto('surface')` + a `__dbgCombat`-style force-wave from
+the combat-port verification) so numbers are comparable run-to-run. Read on the **target
+phone**, not just desktop -- the mobile budget is the one that matters. Output: a baseline
+table of where the frame ms actually goes, which **picks the work order** for the arc.
+
+### B. Pixel-parity harness (the look-parity gate)
+For a fixed (seed, camera, time, scene), capture the framebuffer **before** a change and
+**after**, diff pixel-for-pixel. Gate: **zero diff**.
+- Determinism: the FX use `Math.random` flicker, so the harness **seeds RNG** (a
+  deterministic `Math.random` shim) so frames reproduce; the deterministic passes (terrain,
+  sprites) diff full-frame to zero.
+- Lossless-by-construction changes (the worker runs the same code; a cached glow is the
+  same gradient baked once) also get a direct **A==B isolation diff** (gradient vs baked
+  sprite -> zero) on top of the full-frame diff.
+- No bit-exact-impossible change is planned. If one ever arises, it does not ship on a
+  number -- it goes to Mac as a side-by-side, his eye decides.
+
+## Build plan (expected ROI order; Piece 0's baseline can REORDER it)
+
+We attack the measured top cost, not the assumed one. The order below is the hypothesis.
+
+**Piece 0 -- Verification rigs + baseline.** Build A + B; capture the baseline profile on
+target. Deliverable: the per-pass cost table + a working zero-diff parity gate.
+*Lossless: harness-only, touches no render path. Decides the order of 1-4.*
+
+**Piece 1 -- Glow-sprite cache (FX).** Replace the inline per-frame `createRadialGradient`
+calls with a small set of **pre-baked soft-glow sprites** (a white radial-falloff disc
+rendered once to an offscreen canvas at a few radii), drawn with `globalAlpha` + a tint
+where each glow is needed. Hottest in combat (booster plumes = ~4 gradients/emitter across
+feet+fists/walker/frame, + per-bolt / impact / muzzle). **Lossless proof:** the baked sprite
+diffs against the gradient it replaces -> zero, then the composite uses the proven sprite.
+**Expected win:** kills hundreds of gradient allocs/combat-frame (frame time + GC stutter).
+*Low risk.*
+
+**Piece 2 -- Lossless sprite cache (actors).** Each actor (player + each enemy) re-rasterizes
+its sprite + shadow every frame. Cache keyed on the pose so a buffer is reused **only when
+the rasterized pixels are provably identical** (idle / rooted / sub-pixel-step poses collapse
+losslessly; a walking actor whose pixels actually change re-rasterizes). Shadows reuse almost
+always. **Lossless proof:** a cache hit must equal a fresh raster bit-for-bit (asserted over
+many poses in the harness). **Expected win:** scales with wave size (6 enemies = up to 12
+rasters/frame saved when idle/rooted). *Medium; the hit rate is whatever the lossless
+constraint allows -- measured, not assumed.*
+
+**Piece 3 -- Terrain rasterization off the main thread (OffscreenCanvas + Worker).** The
+terrain re-rasterizes fully every frame on the main thread and is the swing cost. The camera
+is axis-aligned + the pass is self-contained given (camera, sun, heightmap), so it moves to a
+worker: rasterize there, transfer the bitmap back, composite on main. **Lossless by
+construction** (same rasterizer code + inputs -> identical bitmap; proven by an A==B diff of
+worker-vs-main output). **Expected win:** unblocks the main thread -> roughly halves
+main-thread frame time on a 2-core phone, *keeping the exact look*. **The one tradeoff to
+MEASURE, not assume:** a **1-frame terrain latency** (terrain composites one frame behind the
+camera). Slow pan = invisible; fast pan could desync terrain from sprites by a frame.
+**Gate:** capture fast-pan frames, check for visible desync; if visible, mitigate (advance the
+worker's camera one frame on the predicted pan); if it cannot be made invisible, it does not
+ship as-is. *Medium-high effort, low look-risk, explicit latency gate.*
+
+**Piece 4 -- Terrain scroll/reproject cache (ONLY if still the ceiling after P3).** Static
+terrain + a panning camera -> rasterize wider than the screen + reuse across frames,
+re-rasterizing only newly-revealed strips. Gated on the profiler still flagging terrain after
+the worker. Harder: the oblique projection + `camZ`-follows-terrain means a pan is not a pure
+screen translation, so the reproject + the reveal seams need care, and the live rover
+occlusion still needs the per-frame depth pass. **Lossless proof:** the reused+reprojected
+region diffs zero vs a full re-raster. *High effort, gated, only if measured necessary.*
+
+**Out of scope for "zero quality change" (a SEPARATE decision):** smoothing the adaptive-RS
+pops (a look-ahead so RS coarsens *before* frames drop). That *improves* perceived quality but
+*changes* visible behavior (when resolution shifts), so it is not part of a "change nothing
+visible" arc -- raise it on its own if wanted.
+
+## Open questions / decisions (raise with Mac)
+- **Target device:** which phone is the budget? Picks the profiling baseline + defines "fast
+  enough." Without it, P0's absolute numbers are unanchored (desktop gives only relative deltas).
+- **Worker latency (P3):** is a 1-frame terrain lag acceptable if the desync is shown invisible
+  at normal pan speeds? The one place the arc touches behavior.
+- **The "done" bar:** a fixed 60fps floor on target, or maximize headroom / minimize the
+  adaptive-RS coarsening? Defines when a piece is enough.
+
+## Verifying without running the game (the test approach)
+The runtime can't be playtested headless past the flight scene easily (no real landed body
+without the descent flow), but the surface scene **can** be reached for capture via
+`__runtime.goto('surface')` + a forced wave (the `__dbgCombat`-style hook from the combat
+port). Both harnesses build on that: parity = capture-and-diff there; profiling = the per-pass
+readout there. Desktop headless gives relative deltas; the absolute budget is read on the phone.
+
+## Key files + anchors
+- `src/space/surfaceWorld.js` -- `renderTerrain` (~876), `sizeBuffers` / `terData32` Uint32 view
+  (~857-871), the adaptive-RS governor (~1500-1530), `depthClipDraw` (~1557), `renderMorph`, the
+  FX gradient sites (grep `createRadialGradient`).
+- `src/morph/rover.js` -- `renderRoverSprite` (~571, the per-pixel z-buffer), `renderRoverShadow`
+  (~527).
+- Verification hooks: `__runtime.goto('surface')`, a temp `__dbgCombat`-style force-wave (from the
+  combat-port session), `window.__perf` (added in P0).
+- [[Rendering & Display]] (renderer architecture), [[World Architecture Roadmap]] (engine direction).
+
+## Resume cold (checklist)
+1. Read this doc + the Dashboard row.
+2. Is Piece 0 (the harnesses) built? If not, that is the start -- nothing else is valid without the
+   baseline + the parity gate.
+3. Read the baseline table -> attack the measured top cost (the P1-P4 order is the hypothesis, not
+   a fixed sequence).
+4. Per piece: baseline -> implement -> **zero-diff parity proof** -> measured perf delta -> gates
+   green -> lock -> next.
