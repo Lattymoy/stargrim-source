@@ -134,7 +134,15 @@ const BIOMES = {
   },
 };
 
-const STATE = { t: 0, playing: false, scroll: 0, biome: 'temperate', muted: false, time: 0 };
+const STATE = {
+  t: 0,
+  playing: false,
+  scroll: 0,
+  cloudRise: 0,
+  biome: 'temperate',
+  muted: false,
+  time: 0,
+};
 
 // ════════════════════════════ starfield ════════════════════════════
 let stars = [];
@@ -322,8 +330,9 @@ function drawWorld(c, B, alt, scroll, heat) {
     c.restore();
   }
 
-  // FAR cloud band (behind the morph)
-  drawCloudLayer(c, B, alt, scroll, 0.35, 0.45);
+  // cloud layers behind the morph (far drifts, mid streams faster)
+  drawCloudLayer(c, B, alt, 0.3);
+  drawCloudLayer(c, B, alt, 0.62);
 
   // the ground, risen into view as we descend
   if (horizonY < H) drawGroundSide(c, B, horizonY, scroll, clear);
@@ -343,23 +352,22 @@ function cloudPuff(c, x, y, r, alpha, tint, lit) {
     c.fill();
   }
 }
-function drawCloudLayer(c, B, alt, scroll, depth, speed, front) {
-  const presence = B.cloudDensity * (0.18 + 0.82 * alt); // thick high, breaks low
+function drawCloudLayer(c, B, alt, depth, front) {
+  const presence = B.cloudDensity * (0.15 + 0.85 * alt); // thick high, breaks low
   if (presence < 0.02) return;
-  const n = Math.round(13 * B.cloudDensity);
+  const n = Math.round(11 * B.cloudDensity * (0.7 + depth));
   const tint = mix(B.cloud, B.skyLow, 0.22);
-  const lit = mix(B.cloud, B.heat, 0); // cool clouds; heat handled in sky
-  const band = front ? [0.0, 0.85] : [0.05, 0.7];
+  const lit = mix(B.cloud, [255, 255, 255], 0.3);
+  const SPAN = H * 1.6;
+  const vp = STATE.cloudRise * (0.25 + depth * depth * 1.5); // clouds stream UP past us, near = fast
+  const hp = STATE.scroll * 0.012 * (0.3 + depth); // horizontal parallax
   for (let i = 0; i < n; i++) {
-    const sp = scroll * 0.01 * speed * (0.5 + depth);
-    let fx = (hash(i, (depth * 97) | 0) + i * 0.13 - sp) % 1.6;
+    let fx = (hash(i, (depth * 97) | 0) * 1.6 - hp) % 1.6;
     fx = ((fx % 1.6) + 1.6) % 1.6;
     const x = fx * (W * 1.5) - W * 0.25;
-    const drift = (STATE.time * 4 * (0.3 + depth)) % (H * 1.4);
-    let fy = (hash(i, 7 + ((depth * 13) | 0)) * (band[1] - band[0]) + band[0]) * H + drift;
-    fy = (((fy % (H * 1.4)) + H * 1.4) % (H * 1.4)) - H * 0.2;
-    const r = lerp(48, 130, depth) * (0.6 + hash(i, 3) * 0.7);
-    cloudPuff(c, x, fy, r, presence * lerp(0.4, 0.85, depth), tint, lit);
+    let y = ((((hash(i, 7 + ((depth * 13) | 0)) * SPAN - vp) % SPAN) + SPAN) % SPAN) - H * 0.3;
+    const r = lerp(40, 155, depth) * (0.5 + hash(i, 3) * 0.8);
+    cloudPuff(c, x, y, r, presence * lerp(0.32, 0.92, depth), tint, lit);
   }
   if (front) drawParticles(c, B, 1 - alt);
 }
@@ -420,6 +428,26 @@ function drawParticles(c, B, descK) {
 }
 
 // ════════════════════════════ the morph, in profile ════════════════════════════
+let morphTrail = [];
+function drawMorphTrail(c, B, pts, heat, land) {
+  if (pts.length < 2 || land >= 1) return;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  for (let i = pts.length - 1; i > 0; i--) {
+    const f = i / pts.length;
+    const p = pts[i],
+      q = pts[i - 1];
+    const col = heat > 0.3 ? mix([255, 240, 210], B.heat, f) : [236, 244, 252];
+    c.strokeStyle = rgba(col, (1 - f) * (0.35 + heat * 0.45) * (1 - land));
+    c.lineWidth = (1 - f) * (4 + heat * 5) + 0.5;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(p.x, p.y);
+    c.lineTo(q.x, q.y);
+    c.stroke();
+  }
+  c.restore();
+}
 function drawMorph(c, x, y, scale, angle, glow, heat, retro) {
   c.save();
   c.translate(x, y);
@@ -636,28 +664,31 @@ function render(t) {
     const alt = 1 - ease(clamp01((t - 0.45) / 0.55));
     const heat = clamp01(1 - (t - 0.45) / 0.14);
     const descK = 1 - alt;
-    drawWorld(ctx, B, alt, STATE.scroll, heat);
-    // the morph descending through the same plane (profile, nose down-forward)
     const land = ease(clamp01((t - 0.9) / 0.1));
-    const mx = W * 0.46 + Math.sin(STATE.time * 0.6) * 10 * alt;
-    const my =
-      lerp(H * 0.4, H * 0.52, descK) -
-      land * 0 +
-      lerp(0, 6, Math.sin(STATE.time * 1.4) * 0.5 + 0.5) * alt;
-    const ang = lerp(0.5, 0.06, descK) - land * 0.06; // nose-down on entry, levels out
-    drawMorph(
-      ctx,
-      mx,
-      my * (1 - land) + (H * 0.46 - 14) * land,
-      lerp(0.9, 1.5, descK),
-      ang * (1 - land),
-      1,
-      heat,
-      land,
-    );
+    drawWorld(ctx, B, alt, STATE.scroll, heat);
+
+    // morph arc: enters upper-left nose-down, arcs down-forward to the landing spot,
+    // levels + drops onto the pad. profile sprite with banking life + a vapor trail.
+    const arcK = ease(descK);
+    const padX = W * 0.5,
+      padY = H * 0.46 - 14;
+    const baseX = lerp(W * 0.33, padX, arcK) + Math.sin(STATE.time * 0.5) * 7 * alt;
+    const baseY = lerp(H * 0.28, padY, arcK) + Math.sin(STATE.time * 1.3) * 6 * alt;
+    const mx = baseX * (1 - land) + padX * land;
+    const my = baseY * (1 - land) + padY * land;
+    const pitch = lerp(0.6, 0.05, arcK);
+    const bank = Math.sin(STATE.time * 0.9) * 0.12 * alt;
+    const ang = (pitch + bank) * (1 - land);
+    const sc = lerp(0.82, 1.5, descK);
+    if (land < 1) {
+      morphTrail.unshift({ x: mx, y: my });
+      if (morphTrail.length > 18) morphTrail.pop();
+    } else morphTrail = [];
+    drawMorphTrail(ctx, B, morphTrail, heat, land);
+    drawMorph(ctx, mx, my, sc, ang, 1, heat, land);
     // touchdown dust
     if (land > 0) {
-      const lx = mx,
+      const lx = padX,
         ly = H * 0.46 - 6;
       for (let i = 0; i < 12; i++) {
         const ang2 = (i / 12) * Math.PI * 2 + hash(i, 2);
@@ -674,10 +705,10 @@ function render(t) {
         ctx.fill();
       }
     }
-    // near cloud in front of the morph
-    drawCloudLayer(ctx, B, alt, STATE.scroll, 0.92, 1.0, true);
+    // near cloud rushing past in front of the morph
+    drawCloudLayer(ctx, B, alt, 0.95, true);
     // surface HUD slides in at the end
-    drawHUD(ctx, ease(clamp01((t - 0.9) / 0.1)));
+    drawHUD(ctx, land);
   }
 
   ctx.restore();
@@ -699,6 +730,7 @@ function frame(now) {
   STATE.time += dt / 1000;
   // forward motion through the atmosphere (drives cloud + ground scroll)
   STATE.scroll += dt * (0.05 + 1.4 * ease(clamp01((STATE.t - 0.45) / 0.45)));
+  STATE.cloudRise += dt * (0.06 + 0.9 * ease(clamp01((STATE.t - 0.45) / 0.5)));
   if (STATE.playing) {
     STATE.t = Math.min(1, STATE.t + dt / 12000);
     scrub.value = String((STATE.t * 1000) | 0);
