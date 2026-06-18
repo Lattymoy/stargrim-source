@@ -4082,14 +4082,19 @@ function updateMorph(dt, joy) {
         const spd = ARRIVAL_SPEED * ge; // 0 -> fast (mirror of the arrival's fast -> 0)
         buggy.vx = spd;
         buggy.vy = 0;
-        buggy.heading = 0; // facing the exit direction (+x, out to the right)
+        let dh = 0 - buggy.heading; // ease the facing to the exit direction (+x): the ship pivots to launch
+        while (dh > Math.PI) dh -= 2 * Math.PI;
+        while (dh < -Math.PI) dh += 2 * Math.PI;
+        buggy.heading += dh * Math.min(1, dt * 6);
         buggy.x += spd * dt;
         buggy.hoverZ = 30 + (ARRIVAL_ALT - 30) * ge; // climb: hover -> drop-in altitude
         const zTgt = floorZ + buggy.hoverZ;
         buggy.vz = dt > 0 ? Math.min(260, (zTgt - buggy.z) / dt) : 0; // climbing (positive vz)
         buggy.climbS += (14 * ge - buggy.climbS) * Math.min(1, dt * 4); // nose UP on the climb-out
         buggy.z = zTgt;
-        if (exitT >= EXIT_DUR) exitT = null;
+        // hand off the moment the ship clears the right edge (it has climbed + flown out of frame),
+        // with the full duration as a fallback -- avoids a dead beat of empty surface after it leaves
+        if ((BW > 0 && (buggy.x - cam.x) * ZV > BW / 2 + 70) || exitT >= EXIT_DUR) exitT = null;
       } else {
         const hovTgt = 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
         buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
@@ -4156,6 +4161,8 @@ function updateMorph(dt, joy) {
     // banked while sweeping in, levels off into the straight glide over the first part of the arrival
     const be = Math.min(1, arrivalT / (ARRIVAL_GLIDE * 0.4));
     bankTgt = ARRIVAL_ENTRY_BANK * (1 - be * be * (3 - 2 * be));
+  } else if (exitT != null) {
+    // level climb-out: the heading ease orients the ship; no joystick bank during the exit
   } else if (shipLock) {
     const jm = Math.hypot(jx, jy);
     if (jm > 0.12) {

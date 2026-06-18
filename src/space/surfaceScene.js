@@ -269,8 +269,12 @@ export class SurfaceScene extends Scene {
       ) {
         if (dy < 0) {
           // up-swipe: in ship flight it arms the TAKE OFF confirm; otherwise it morphs up as before
-          if (canTakeOff()) this._exitConfirm = true;
-          else morphInput('up');
+          if (canTakeOff()) {
+            this._exitConfirm = true;
+            this._joy.x = 0; // drop the stick -- the modal owns the frame, nothing drifts into the ascent
+            this._joy.y = 0;
+            this._touchId = null;
+          } else morphInput('up');
         } else morphInput('down');
       }
       this._swipes.delete(id);
