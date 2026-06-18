@@ -42,6 +42,7 @@ let figMov = 0, // eased gait intensity 0..1 (on foot)
 const FIG_RUN_SPEED = 32; // world-u/s at full stick (tunable feel)
 const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
+import { SUN, computeSun } from './terrainKernel.js';
 import {
   GREATSWORD_COMBO,
   HEAVYBOLT_COMBO,
@@ -729,35 +730,9 @@ let smashFlash = 0; // the coup's screen-flash timer (also blocks the string + e
 let slamFlash = 0; // white frame-wide contact flash on the heavy melee finisher + the mortar blast
 let ringR = 0; // the attack-indicator ring's eased reach (tracks the LIVE combo step)
 let ringArc = 0.35; // the bolt firing-lane's eased half-angle
-// ── SUN: one source of truth. time-of-day drives azimuth/elevation/colour ──
-const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk
-const SUN = {
-  dir: [0, 0, 1],
-  az: 0,
-  el: 1,
-  day: 1,
-  intensity: 1,
-  ambient: 0.3,
-  lightCol: [255, 255, 255],
-  skyCol: [18, 20, 30],
-};
-function computeSun() {
-  const t = tod < 0 ? 0 : tod > 1 ? 1 : tod;
-  const day = Math.sin(t * Math.PI);
-  SUN.day = day;
-  const el = 0.12 + day * 1.26;
-  const az = (t - 0.5) * 2.1;
-  const ce = Math.cos(el),
-    se = Math.sin(el);
-  SUN.dir = [Math.cos(az) * ce, Math.sin(az) * ce, se];
-  SUN.az = az;
-  SUN.el = el;
-  SUN.intensity = 0.5 + 0.6 * day;
-  SUN.ambient = 0.2 + 0.16 * day;
-  SUN.lightCol = [255, (160 + 95 * day) | 0, (110 + 140 * day) | 0];
-  const w = 1 - day;
-  SUN.skyCol = [(16 + 46 * w) | 0, (20 + 22 * w + 10 * day) | 0, (32 + 10 * w + 24 * day) | 0];
-}
+// ── SUN: one source of truth (now in terrainKernel.js). time-of-day drives the lighting ──
+const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk; passed to computeSun(tod)
+// SUN + computeSun moved to ./terrainKernel.js (shared with the off-thread terrain worker).
 
 // ── project a world point (wx,wy,wz) to frame space ──
 
@@ -889,6 +864,11 @@ function sizeBuffers(w, h) {
   heightBuf = new Float32Array(terBuf.width * terBuf.height);
   terImg = terCtx.createImageData(terBuf.width, terBuf.height);
   terData32 = new Uint32Array(terImg.data.buffer);
+  // dev/test seam: expose the raw terrain buffer (pre-upscale, pre-sprite) so the parity
+  // gate can fingerprint terrain in isolation. Re-pointed here because terData32 is rebuilt
+  // on every resize / render-scale change. Read-only use; no effect on rendering.
+  if (typeof window !== 'undefined')
+    window['__terrain'] = { buf: terData32, w: terBuf.width, h: terBuf.height };
 }
 
 // ── the terrain draw (faithful; the final composite is split out into renderSurface) ──
@@ -1546,7 +1526,7 @@ function renderSurface(ctx, w, h, opts) {
   const _pp = __perf.on; // gate: when false every _now below is skipped (zero cost)
   const _now = () => (window.performance ? window.performance.now() : Date.now());
   const _tp0 = _pp ? _now() : 0;
-  computeSun();
+  computeSun(tod);
   renderTerrain();
   const _ptTer = _pp ? _now() : 0;
   ctx.imageSmoothingEnabled = false;
