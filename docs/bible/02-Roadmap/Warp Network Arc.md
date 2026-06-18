@@ -56,6 +56,15 @@ node-testable):
 
 ## As-built
 
+- **Core renders as its black hole (`6fff302`).** In the galaxy view the central core node
+  (node 0, at (0,0)) draws as its black-hole model instead of a star: node 0's star glow is
+  skipped and the cached `renderBlackHole` sprite is drawn at the node over a dark radial
+  backing (suppresses the bright galactic bulge so the shadow + photon ring + disk read). Fits
+  the core being the warp-out gate, not a descendable system. Sprite cached per galaxy seed
+  (renderBlackHole reuses a shared canvas, so copied to a dedicated one); `bs = max(40, zoom*10)`.
+  Note `_ensureGalaxyTex` renders the galaxy texture with `BH_SIZE:0` + `POINTS:0`, so the texture
+  has no black hole and nodes are drawn by galaxyMap's own loop -- that loop special-cases node 0.
+
 - **Piece 3: black-hole gate (`12c075f`).** Zoom-out is view-only -- `galaxyMap._updateMode`
   no longer adopts a panned-over galaxy on zoom-in (fixes bugs #2 + #3); the return restores the
   galaxy zoom (`mapScene._lastMode`). Orbiting the core + the MENU button warps to the universe
