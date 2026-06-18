@@ -2804,9 +2804,8 @@
               const rr = sealed.radius * (0.45 + 0.4 * hash(sealed.cj, sealed.ci, n + 7));
               const ex = sealed.x + Math.cos(a) * rr;
               const ey = sealed.y + Math.sin(a) * rr;
-              // ~1 in 4 is a TELEGRAPH attacker (winds up a red-marked lunge you
-              // dash off); the rest are SLIME HOPPERS that bounce toward you.
-              const tele = hash(sealed.ci + n, sealed.cj, 91) > 0.74;
+              // every unit is a MELEE morph for now: booster-hop in, then a growing-circle
+              // SLAM at your spot. (the ranged Lancer lands next; the spawn then splits the wave.)
               enemies.push({
                 x: ex,
                 y: ey,
@@ -2820,24 +2819,16 @@
                 hitT: 0,
                 dead: false,
                 deadT: 0,
-                kind: tele ? 'tele' : 'hop',
-                hop: Math.random() * 6.283, // slime hop phase
+                kind: 'melee',
+                hop: Math.random() * 6.283, // hop phase
                 hopCd: 0.3 + Math.random() * 0.5,
-                teleT: 0, // telegraph wind-up timer (0 = not winding)
-                teleX: 0,
-                teleY: 0,
+                slamT: 0, // slam wind-up timer (0 = not winding)
+                slamX: 0,
+                slamY: 0,
                 launched: 0, // > 0 while flying from a hit (pinball state)
                 hitCd: 0,
               });
-              // wave-spawn beacon over each enemy: red = telegraph attacker
-              // (the heavy hits to watch), amber = slime hopper.
-              spawnEventMarker(
-                ex,
-                ey,
-                tele ? '255,70,60' : '255,150,50',
-                tele ? 0.9 : 0.8,
-                tele ? 34 : 26,
-              );
+              spawnEventMarker(ex, ey, '255,70,60', 0.85, 30); // wave-spawn beacon
             }
           }
         }
@@ -2989,55 +2980,33 @@
             // ── grounded AI ──
             let mvx = 0,
               mvy = 0;
-            if (e.kind === 'tele') {
-              // TELEGRAPH attacker: close to lunge range, wind up a RED-MARKED
-              // dash, then strike the marked spot. You read the marker and move.
-              if (e.teleT > 0) {
-                e.teleT -= dt; // winding up: rooted, the marker grows
-                if (e.teleT <= 0) {
-                  const ld = Math.hypot(e.teleX - e.x, e.teleY - e.y) || 1;
-                  e.vx = ((e.teleX - e.x) / ld) * 150;
-                  e.vy = ((e.teleY - e.y) / ld) * 150;
-                  e.lungeT = 0.32;
+            if (e.kind === 'melee') {
+              // MELEE morph: booster-hop toward the player, then root and wind up a
+              // growing red SLAM circle at your spot. Step off the circle before it lands.
+              if (e.slamT > 0) {
+                e.slamT -= dt; // rooted, the circle grows
+                if (e.slamT <= 0) {
+                  const sd = Math.hypot(e.slamX - buggy.x, e.slamY - buggy.y);
+                  if (sd < 18 && smashFlash <= 0) {
+                    arenaPlayerHP = Math.max(0, arenaPlayerHP - 16); // caught in the slam
+                    floaters.push({
+                      x: buggy.x,
+                      y: buggy.y,
+                      z: 20,
+                      vy: 30,
+                      age: 0,
+                      life: 0.7,
+                      text: '16',
+                      c: '255,90,74',
+                      big: true,
+                    });
+                  }
+                  camShakeAmp = Math.min(5, camShakeAmp + 2.2); // the slam jolt (lands either way)
+                  spawnEventMarker(e.slamX, e.slamY, '255,60,50', 0.95, 19); // impact burst
+                  e.hitCd = 1.2;
                 }
-              } else if (e.lungeT > 0) {
-                e.lungeT -= dt; // the lunge: a fast committed dash
-                e.x += e.vx * dt;
-                e.y += e.vy * dt;
-                e.vx *= Math.exp(-dt * 4);
-                e.vy *= Math.exp(-dt * 4);
-                if (d < ENEMY_R + 9 && e.hitCd <= 0 && smashFlash <= 0) {
-                  arenaPlayerHP = Math.max(0, arenaPlayerHP - 14); // the lunge bites hard
-                  camShakeAmp = Math.min(4, camShakeAmp + 1.4);
-                  floaters.push({
-                    x: buggy.x,
-                    y: buggy.y,
-                    z: 20,
-                    vy: 30,
-                    age: 0,
-                    life: 0.7,
-                    text: '14',
-                    c: '255,90,74',
-                    big: true,
-                  });
-                  e.hitCd = 1.4;
-                }
-              } else if (d > 64) {
-                mvx = (dx / d) * 24; // close the gap
-                mvy = (dy / d) * 24;
-              } else if (e.hitCd <= 0) {
-                e.teleT = 0.65; // commit a telegraph at the player's CURRENT spot
-                e.teleX = buggy.x;
-                e.teleY = buggy.y;
-                e.hitCd = 1.7;
-                spawnEventMarker(e.x, e.y, '255,70,60', 0.68, 32); // INCOMING: danger beacon
-              } else {
-                mvx = (-dy / d) * 16; // strafe while on cooldown
-                mvy = (dx / d) * 16;
-              }
-            } else {
-              // SLIME HOP: bounce toward the player in arcs (the DQ slime read)
-              if (e.z > 0 || e.vz > 0) {
+              } else if (e.z > 0 || e.vz > 0) {
+                // airborne booster-hop arc
                 e.x += e.vx * dt;
                 e.y += e.vy * dt;
                 e.z += e.vz * dt;
@@ -3048,33 +3017,23 @@
                   e.vx = 0;
                   e.vy = 0;
                 }
+              } else if (d < 34 && e.hitCd <= 0) {
+                // in range, grounded, off cooldown -> commit the slam at the player's spot
+                e.slamT = 0.7;
+                e.slamX = buggy.x;
+                e.slamY = buggy.y;
+                e.hitCd = 1.7;
+                spawnEventMarker(e.x, e.y, '255,70,60', 0.7, 30); // INCOMING beacon
               } else {
+                // booster-hop toward the player (chase)
                 e.hopCd -= dt;
                 if (e.hopCd <= 0) {
-                  const sp = d > 14 ? 30 : 10; // hop in; small settle-hops when adjacent
+                  const sp = d > 24 ? 48 : 16; // big hops in, settle-hops when close
                   e.vx = (dx / d) * sp;
                   e.vy = (dy / d) * sp;
-                  e.vz = 40;
-                  e.hopCd = 0.55 + Math.random() * 0.4;
-                  // a hopper leaping IN from threat range gets a quick beacon
-                  if (d > 14 && d < 52) spawnEventMarker(e.x, e.y, '255,150,50', 0.5, 20);
+                  e.vz = 56; // booster launch
+                  e.hopCd = 0.5 + Math.random() * 0.35;
                 }
-              }
-              if (d < ENEMY_R + 7 && e.hitCd <= 0 && smashFlash <= 0) {
-                arenaPlayerHP = Math.max(0, arenaPlayerHP - 6);
-                camShakeAmp = Math.min(4, camShakeAmp + 0.7);
-                floaters.push({
-                  x: buggy.x,
-                  y: buggy.y,
-                  z: 20,
-                  vy: 30,
-                  age: 0,
-                  life: 0.6,
-                  text: '6',
-                  c: '255,90,74',
-                  big: false,
-                });
-                e.hitCd = 0.85;
               }
             }
             // separation so a grounded pack fans instead of stacking
@@ -4223,14 +4182,15 @@
             }
             gctx.restore();
           }
-          // TELEGRAPH markers first: red ground discs that GROW through a
-          // tele attacker's wind-up, under the bodies -- floor warnings you
-          // read and dash off of (the Smash/Grow red-marker dodge).
+          // SLAM markers first: red ground discs that GROW through a melee
+          // morph's wind-up, under the bodies -- the floor warning you read and
+          // step off (the Smash/Grow red-marker dodge). The outline is the hit
+          // radius; the fill grows to time the slam.
           for (const e of enemies) {
-            if (e.dead || e.kind !== 'tele' || e.teleT <= 0) continue;
-            const grow = Math.max(0, Math.min(1, 1 - e.teleT / 0.65));
-            const [mx, my] = w2sG(e.teleX, e.teleY);
-            const wR = 13;
+            if (e.dead || e.kind !== 'melee' || e.slamT <= 0) continue;
+            const grow = Math.max(0, Math.min(1, 1 - e.slamT / 0.7));
+            const [mx, my] = w2sG(e.slamX, e.slamY);
+            const wR = 18; // SLAM radius -- must match the hit check in the melee AI
             const rx = wR * ZV,
               ry = wR * ZV * T_CT;
             gctx.save();
@@ -4256,7 +4216,7 @@
           const liftZ = e.z * T_HS * ZV; // hop / launch height -> screen px
           if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) return;
           const espd = Math.hypot(e.vx, e.vy);
-          const winding = e.kind === 'tele' && e.teleT > 0;
+          const winding = e.kind === 'melee' && e.slamT > 0;
           const eFaces = buildWalker(ENEMY_PAL, {
             phase: e.walkPh,
             mov: Math.min(1, espd / 26),
@@ -5093,9 +5053,9 @@
             // ISOLATE the occlusion test without clearing the arena: keep all
             // enemies ALIVE (dead would empty the arena), shove the others far
             // off-screen, and sit ONE live enemy overlapping the player from
-            // BEHIND. kind 'hop' + huge hopCd => no hop; no neighbours => no
-            // separation, so it holds put. The player must occlude its lower
-            // half if the depth split is right.
+            // BEHIND. kind 'melee' + huge hopCd/hitCd => no hop, no slam; no
+            // neighbours => no separation, so it holds put. The player must
+            // occlude its lower half if the depth split is right.
             enemies.forEach((e, k) => {
               if (k > 0) {
                 e.x = buggy.x + 6000;
@@ -5106,12 +5066,13 @@
             });
             const e0 = enemies[0];
             if (e0) {
-              e0.kind = 'hop';
+              e0.kind = 'melee';
               e0.x = buggy.x;
               e0.y = buggy.y - 4;
-              e0.z = e0.vx = e0.vy = e0.vz = e0.launched = e0.teleT = 0;
+              e0.z = e0.vx = e0.vy = e0.vz = e0.launched = e0.slamT = 0;
               e0.hop = 0;
               e0.hopCd = 99;
+              e0.hitCd = 99; // no slam -- hold put for the occlusion test
             }
           },
           debug: () => {
