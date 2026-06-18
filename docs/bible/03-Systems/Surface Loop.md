@@ -98,9 +98,10 @@ the bank target in the steering block, `buildCloudTex`, `buildArrivalClouds`,
 `src/space/surfaceScene.js` (the HUD fade and input gate). Distinct from the **New-game
 start** below (waking sheltered in a moon interior), which is a separate onboarding spawn.
 
-As-built notes (2026-06-18 audit): `CLOUD.parallax` (0.45) is dead config, the real
-parallax is the per-layer `L.par` (1.3 near, 0.55 far) set in `buildArrivalClouds`. The
-cruise field assumes the `i=0` layer sits at `botAlt` and only it gets the tiled textures,
+As-built notes (2026-06-18 audit): cloud parallax is the per-layer `L.par` (1.3 near, 0.55
+far) set in `buildArrivalClouds` (a stray unused `CLOUD.parallax` key was removed in the
+audit). The cruise field assumes the `i=0` layer sits at `botAlt` and only it gets the tiled
+textures,
 which holds for `CLOUD.layers >= 2` (locked at 2). Per-frame cloud cost is GPU blits (the
 cruise field is one full-screen pattern fill, less than the arrival's two drawImages); the
 only real cost is the one-time per-world texture build, masked under the arrival flash.

@@ -633,7 +633,6 @@ const CLOUD = {
   octaves: 6,
   windX: 7,
   windY: 2,
-  parallax: 0.45,
   band: 64,
   fade: 600,
   light: 0.55,
