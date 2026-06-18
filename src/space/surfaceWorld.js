@@ -565,6 +565,7 @@ const cam = { x: 0, y: 0 };
 let camZ = 0; // eased to the rover's ground height by updateMorph
 let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
 let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
+let arrivalAtmo = true; // false on airless bodies (moons): no cloud/haze deck during the descent
 const ARRIVAL_DUR = 5.2; // seconds for the descent from drop altitude down to the normal hover
 const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop-in)
 let camBob = 0, // landing-bob spring (kicked by touchdown impact in updateMorph)
@@ -1188,6 +1189,7 @@ function renderTerrain() {
 //    camera is above the ground. Socked-in at drop altitude, parts as the ship descends to land.
 //    (The terrain itself has no sky/horizon; this is a screen-space deck on top of it.) ──
 function renderArrivalAtmo(ctx, w, h) {
+  if (!arrivalAtmo) return; // airless body (moon): bare descent, no clouds
   const camAlt = camZ - elevAt(cam.x, cam.y);
   if (camAlt < 16) return;
   const k = Math.min(1, (camAlt - 16) / 300); // 0 clear .. 1 socked in
@@ -4846,6 +4848,7 @@ export function createSurface(biome, variant, arrival = true) {
   iceAmt = feature === 'ice' ? 1 : 0;
   lavaAmt = feature === 'lava' ? 1 : 0;
   tempAmt = feature === 'temperate' ? 1 : 0;
+  arrivalAtmo = biome !== 'LUNAR'; // moons (LUNAR) are airless: no arrival atmosphere
   if (variant) {
     applyVariant(variant);
     surf = surfaceProfile(feature, variant);
