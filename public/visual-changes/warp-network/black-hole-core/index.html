@@ -57,10 +57,10 @@
       <p>
         Every galaxy's centre node is its black hole and the galaxy-exit gate (you orbit it and warp
         out to the universe view; it is no longer a descendable system). So in the galaxy view the
-        core node now draws as its black-hole model instead of a star: the star glow is skipped for
-        node 0 and the cached black-hole sprite is drawn at the node, over a dark radial backing
-        that suppresses the bright galactic bulge so the event-horizon shadow, photon ring, and
-        accretion disk read.
+        core node now draws as the SAME live black-hole field the player sees in-system
+        (renderBlackHoleField) instead of a star: node 0's star glow is skipped and the field is
+        drawn at the node, over a dark radial clearing (the galactic bulge is near-white at the
+        core) so its edge-on accretion disk, photon ring, and flares read instead of washing out.
       </p>
 
       <h2>Before / after (full frame)</h2>
@@ -71,8 +71,8 @@
 
       <p class="meta">
         Captured on the warp-planner prototype (real GalaxyMap render) with the camera centred on
-        the core. Sprite from src/space/celestial/blackHole.js (renderBlackHole), cached per galaxy
-        seed.
+        the core. Field from src/space/celestial/blackHoleField.js (renderBlackHoleField), the same
+        renderer vesselScene uses for the in-system core body; drawn live (animated), not cached.
       </p>
       <p><a href="../../index.html">&larr; all visual changes</a></p>
     </div>

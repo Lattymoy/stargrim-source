@@ -56,14 +56,17 @@ node-testable):
 
 ## As-built
 
-- **Core renders as its black hole (`6fff302`).** In the galaxy view the central core node
-  (node 0, at (0,0)) draws as its black-hole model instead of a star: node 0's star glow is
-  skipped and the cached `renderBlackHole` sprite is drawn at the node over a dark radial
-  backing (suppresses the bright galactic bulge so the shadow + photon ring + disk read). Fits
-  the core being the warp-out gate, not a descendable system. Sprite cached per galaxy seed
-  (renderBlackHole reuses a shared canvas, so copied to a dedicated one); `bs = max(40, zoom*10)`.
-  Note `_ensureGalaxyTex` renders the galaxy texture with `BH_SIZE:0` + `POINTS:0`, so the texture
-  has no black hole and nodes are drawn by galaxyMap's own loop -- that loop special-cases node 0.
+- **Core renders as its black hole (`6fff302`, corrected to the live field).** In the galaxy
+  view the central core node (node 0, at (0,0)) draws as the SAME live black-hole field the
+  player sees in-system (`renderBlackHoleField` in `src/space/celestial/blackHoleField.js`, the
+  renderer `vesselScene` uses for the core body) instead of a star: node 0's star glow is skipped
+  and the field is drawn live at the node (animated, time from `performance.now()`), over a dark
+  radial clearing (radius `5*voidR`) because the galactic bulge is near-white at the core and the
+  field's bright disk would otherwise wash out. `voidR = max(5, zoom*1.2)`. Fits the core being the
+  warp-out gate, not a descendable system. The first pass used the wrong renderer (`renderBlackHole`,
+  the celestial-index sprite) -- swapped to the field. Note `_ensureGalaxyTex` renders the galaxy
+  texture with `BH_SIZE:0` + `POINTS:0`, so the texture has no black hole and nodes are drawn by
+  galaxyMap's own loop -- that loop special-cases node 0.
 
 - **Piece 3: black-hole gate (`12c075f`).** Zoom-out is view-only -- `galaxyMap._updateMode`
   no longer adopts a panned-over galaxy on zoom-in (fixes bugs #2 + #3); the return restores the
