@@ -97,6 +97,30 @@ bed fades in (1.5s) / out (1.0s), is `BASE_URL`-resolved, and the canvas pointer
 structure, anti-repetition) layers onto this; the surface / interior beds wire in the same
 way once their scenes want them.
 
+**Audit (2026-06-17, of `9971dbc`).** Integration verified sound: `onScene` fires on every
+scene swap (the single `goto` path; the frame loop dispatches each queued `pendingTransition`
+through `goto`), so warp / descent / land / takeoff all update the bed at the swap moment and
+flight <-> map keep it running (no restart). The `startBed` race guards hold (a stale async
+load bails on `_wanted`; a double-start bails on "already sounding"). Missing or unreadable
+files fail silent (no crash). All three beds are valid 20s loops (`bed-cinematic` -11 dB,
+`bed-surface` -17 dB, `bed-derelict` -26 dB). Open findings (candidates, not yet actioned):
+
+- **Gain cleanup (minor leak).** `fadeOutCurrent` ramps the bed to 0 and stops the source but
+  never disconnects its gain from `_master`, so one stopped-source gain lingers per
+  transition. One-line fix (`src.onended = () => gain.disconnect()`). Recommended.
+- **Uneven bed levels.** The three beds differ by ~15 dB mean, so a single `BED_GAIN` plays
+  them at different loudness. Per-bed gain trim (or file normalize) needed when surface /
+  interior wire in. No effect now (only SPACE is wired).
+- **Two AudioContexts.** Warp and ambience each own a context. Fine at this scale, but the
+  mixer should unify them (one context + master / sfx / ambient buses) so the bed can duck
+  under the warp -- it currently plays through at constant level (the warp's own sounds
+  dominate, acceptable for the slice).
+- **Context unlock.** Only the canvas pointerdown resumes the context. Not triggerable in
+  practice (the player taps the canvas -- the HUD is canvas-drawn -- before reaching the
+  map's DOM-only buttons), but a document-level resume would be belt-and-suspenders.
+- **Tuning + tests.** `BED_GAIN` 0.5 and the fades are blind defaults pending Mac's ear on
+  the deploy; the scene -> bed decision tree has no harness test yet (a node sim exists).
+
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
 files:
