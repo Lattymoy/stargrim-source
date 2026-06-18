@@ -137,7 +137,7 @@ dropped (a running frame is not reproducible: camera drift + the `nowT` clock + 
 render-scale governor); the in-frame differential needs nothing pinned. Harness:
 `test-harness/surface-perf.mjs`.
 
-**Piece 1 -- Glow-sprite cache (FX).** Replace the inline per-frame `createRadialGradient`
+**Piece 2 -- Glow-sprite cache (FX).** Replace the inline per-frame `createRadialGradient`
 calls with a small set of **pre-baked soft-glow sprites** (a white radial-falloff disc
 rendered once to an offscreen canvas at a few radii), drawn with `globalAlpha` + a tint
 where each glow is needed. Hottest in combat (booster plumes = ~4 gradients/emitter across
@@ -146,7 +146,7 @@ diffs against the gradient it replaces -> zero, then the composite uses the prov
 **Expected win:** kills hundreds of gradient allocs/combat-frame (frame time + GC stutter).
 *Low risk.*
 
-**Piece 2 -- Lossless sprite cache (actors).** Each actor (player + each enemy) re-rasterizes
+**Piece 3 -- Lossless sprite cache (actors).** Each actor (player + each enemy) re-rasterizes
 its sprite + shadow every frame. Cache keyed on the pose so a buffer is reused **only when
 the rasterized pixels are provably identical** (idle / rooted / sub-pixel-step poses collapse
 losslessly; a walking actor whose pixels actually change re-rasterizes). Shadows reuse almost
@@ -155,7 +155,8 @@ many poses in the harness). **Expected win:** scales with wave size (6 enemies =
 rasters/frame saved when idle/rooted). *Medium; the hit rate is whatever the lossless
 constraint allows -- measured, not assumed.*
 
-**Piece 3 -- Terrain rasterization off the main thread (OffscreenCanvas + Worker).** The
+**Piece 1 -- Terrain rasterization off the main thread (OffscreenCanvas + Worker).** (Listed
+in original-draft position below; promoted to Piece 1 by the in-combat re-rank above.) The
 terrain re-rasterizes fully every frame on the main thread and is the swing cost. The camera
 is axis-aligned + the pass is self-contained given (camera, sun, heightmap), so it moves to a
 worker: rasterize there, transfer the bitmap back, composite on main. **Lossless by
@@ -169,7 +170,21 @@ camera). Slow pan = invisible; fast pan could desync terrain from sprites by a f
 worker's camera one frame on the predicted pan); if it cannot be made invisible, it does not
 ship as-is. *Medium-high effort, low look-risk, explicit latency gate.*
 
-**Piece 4 -- Terrain scroll/reproject cache (ONLY if still the ceiling after P3).** Static
+*Execution (audit-locked, root-cause, no band-aids).* The extraction is NOT a clean function
+move: `renderTerrain` (L897-1298) leans on `elevAt`, which has 54 call sites (52 in
+physics/walkable/zones) and passes extra returns through module-global scratch vars
+(`_riverLava`/`_riverSpill`/`_lavaSpill`/`_contElev`) that GAMEPLAY reads (the rover
+lava-damage check at L3937), so the terrain parity gate (pixels only) does not cover it.
+Staged: **A** move the pure-noise base (hash/vnoise/fbm/ridged/ihash/ss/cellEdge/mixc) -- DONE,
+byte-identical, imported, parity green; **B** refactor the scratch side-channels into elevAt
+RETURNS (out-param for the ~3 readers; the other 51 callers unchanged) + a kernel per-surface
+`configure()` for biome amounts + noise seeds -- needs a physics check beyond the pixel gate;
+**C** move renderTerrain threading the per-frame params (ZV/T_CT/T_HS/BH/HORIZON are per-frame
+MUTABLE, not bakeable); **D** the worker. Verification is two-pronged: a TEXT-DIFF of moved
+code (byte-identity -> correct for ALL inputs, covering branches a runtime sweep misses) PLUS a
+5-biome parity sweep (lunar/barren/ice/lava/temperate).
+
+**Piece 4 -- Terrain scroll/reproject cache (ONLY if still the ceiling after the worker).** Static
 terrain + a panning camera -> rasterize wider than the screen + reuse across frames,
 re-rasterizing only newly-revealed strips. Gated on the profiler still flagging terrain after
 the worker. Harder: the oblique projection + `camZ`-follows-terrain means a pan is not a pure
