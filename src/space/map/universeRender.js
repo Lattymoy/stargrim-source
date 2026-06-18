@@ -67,7 +67,6 @@ function galaxySprite(galaxySeed, apx) {
         POINTS: 0,
         TURB: 0.4,
         VOID: 0,
-        BH_SIZE: 0,
       },
     });
     c = document.createElement('canvas');

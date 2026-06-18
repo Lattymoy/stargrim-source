@@ -14,7 +14,6 @@
 
 import { fbm } from '../celestial/noise.js';
 import { GALAXY_PALETTES, STAR_RAMPS, hexRgb } from '../celestial/palette.js';
-import { renderBlackHole } from '../celestial/blackHole.js';
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { getStarClass } from '../systemGenerator.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
@@ -30,7 +29,6 @@ export const GALAXY_RENDER_TUNING = {
   DUST: 0.6, // dust-lane darkening (spiral/barred)
   TURB: 0.5, // haze break-up
   POINTS: 1.0, // star-dust point density
-  BH_SIZE: 0.18, // black-hole sprite size (fraction of native)
   // ── Black-hole core carve (visual only): the galactic centre renders as a dark
   // event-horizon void with the bulge light gathered into a hot accretion rim,
   // instead of a solid white bulge. galaxyDensity (node placement) is untouched. ──
@@ -426,23 +424,6 @@ export function renderGalaxy(spec) {
       const oy = cy + (wy - panY) * zoom * half;
       const knot = d > 0.8 && dr() > 0.82;
       cctx.fillRect(ox | 0, oy | 0, knot ? 2 : 1, knot ? 2 : 1);
-    }
-  }
-
-  // ── Central black hole (sprite at large N, bright core dot when tiny).
-  //    Skipped when BH_SIZE <= 0. ──
-  if (g.hasBlackHole && T.BH_SIZE > 0) {
-    const [bx, by] = project(0, 0);
-    if (N >= 100) {
-      const bh = renderBlackHole({ seed: g.seed, rotation: rot * 2 });
-      const bs = Math.max(12, Math.round(N * T.BH_SIZE * zoom));
-      if (bx > -bs && bx < N + bs && by > -bs && by < N + bs) {
-        cctx.imageSmoothingEnabled = false;
-        cctx.drawImage(bh.canvas, bx - bs / 2, by - bs / 2, bs, bs);
-      }
-    } else {
-      cctx.fillStyle = '#fffef2';
-      cctx.fillRect(Math.round(bx) - 1, Math.round(by) - 1, 2, 2);
     }
   }
 

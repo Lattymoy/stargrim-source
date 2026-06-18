@@ -409,7 +409,6 @@ export class GalaxyMap {
         ...GALAXY_RENDER_TUNING,
         NATIVE: T.HAZE_N,
         NATIVE_W: hazeW,
-        BH_SIZE: 0,
         BG_HALO: 0,
         POINTS: 0,
       },
