@@ -3,7 +3,8 @@
 Connected-node traversal with a path-planning UI, and inter-galaxy travel gated
 behind the black-hole core. Builds on [[Space Map Arc]] (the three-tier map) and
 [[Warp & Travel]] (the warp model travels the route graph). **Design LOCKED with
-Mac 2026-06-18.** Piece 1 shipped; pieces 2-4 pending. This doc is written to be
+Mac 2026-06-18.** Pieces 1-2 shipped (warp is committed from the cockpit MENU center
+button now -- no DOM placeholder buttons); pieces 3-4 pending. This doc is written to be
 resumable cold -- every claim is anchored to current code.
 
 ## Vision (Mac, confirmed twice -- "absolutely correct")
@@ -54,6 +55,12 @@ node-testable):
 
 ## As-built
 
+- **Map controls -- MENU button for warp (`620253c`).** No DESCEND/WARP DOM buttons. The
+  cockpit MENU center button is the map's context action via `mapScene.hudAction('bay:menu')`:
+  commit a planned warp if one is active, else descend (condensed warp) into the orbited system.
+  RECENTER (universe view) stays a DOM button. (`bay:menu` was previously inert in the map, so
+  nothing else changed.) The center button renders as the shared HUD core dot -- no WARP/DESCEND
+  label yet (would need a `surfaceHud` change; flag if wanted).
 - **Piece 2: planning UI wired into the map (`902d1ec`).** Tap a system -> ghost + colored
   route preview, real ship parked; WARP commits to the multi-hop flight. `_planTo` previews
   `shortestPath`; `_drawPlan` renders the lane + pips + rings + the ghost (`_drawShip` gained an
