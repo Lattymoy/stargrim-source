@@ -22,6 +22,7 @@
 import { Scene } from '../../game/Scene.js';
 import { GalaxyMap } from './galaxyMap.js';
 import { isCoreSystem } from './galaxyGen.js';
+import { shortestPath } from './linkGraph.js';
 import {
   startOrbit,
   selectTarget,
@@ -66,6 +67,7 @@ export class MapScene extends Scene {
     this._selectedName = null;
     // galaxy ship-traversal: the vessel orbits / flies between systems (transit.js)
     this._vessel = null;
+    this._route = null; // queued multi-hop waypoints (node indices) for graph traversal
     this._pose = null;
     this._vHeading = null; // eased render heading (smooths the orbit handoff)
     this._vBurn = 0; // eased plume
@@ -168,7 +170,15 @@ export class MapScene extends Scene {
     // (twirling) and the heading/plume eases clamp to 1 (snap on every frame).
     const s = (dt > 50 ? 50 : dt) / 1000;
     const T = this._gtune();
+    const wasTransit = this._vessel.mode === 'transit';
     this._vessel = stepTransit(this._vessel, s, (id) => this._posOf(id), 0, T);
+    // multi-hop routing: a hop just landed -> advance the queued route to the next
+    // waypoint, so the ship walks the link graph instead of halting at the first hop.
+    if (wasTransit && this._vessel.mode === 'orbit' && this._route && this._route.length) {
+      const next = this._route.shift();
+      if (!this._route.length) this._route = null;
+      this._vessel = selectTarget(this._vessel, next, (id) => this._posOf(id), 0, T, null);
+    }
     const pose = vesselPose(this._vessel, (id) => this._posOf(id), 0, T);
     // ease the rendered heading + plume so the transit<->orbit handoff turns and
     // ramps smoothly instead of snapping (matches the system view).
@@ -496,14 +506,36 @@ export class MapScene extends Scene {
     }
     if (best >= 0) {
       this._descend = false; // flying retracts the schematic panel (we are leaving)
-      this._vessel = selectTarget(
-        this._vessel,
-        best,
-        (id) => this._posOf(id),
-        0,
-        this._gtune(),
-        null,
-      );
+      this._flyRouteTo(best);
+    }
+  }
+
+  // Route the vessel to node `best` along the link graph (multi-hop) rather than a
+  // straight cut: shortest path from where the ship is (orbiting) or is heading
+  // (transiting), queue the hops, start the first. update() advances the queue on each
+  // arrival. Falls back to a direct hop if the galaxy graph is somehow absent.
+  _flyRouteTo(best) {
+    const g = this.map.galaxy;
+    const posOf = (id) => this._posOf(id);
+    const T = this._gtune();
+    const anchor = this._vessel.mode === 'orbit' ? this._vessel.bodyId : this._vessel.toId;
+    const path = g && g.adj && g.nodes ? shortestPath(g.adj, g.nodes, anchor, best) : null;
+    if (!path) {
+      this._route = null; // no graph / unreachable -> direct hop (old behaviour)
+      this._vessel = selectTarget(this._vessel, best, posOf, 0, T, null);
+      return;
+    }
+    if (path.length < 2) {
+      this._route = null; // already at the target
+      return;
+    }
+    this._route = path.slice(1); // hops after the anchor: [w1, ..., best]
+    if (this._vessel.mode === 'orbit') {
+      // orbiting -> kick the first hop now; transiting -> the in-flight hop to `anchor`
+      // (its toId) finishes first, then update() advances the queue.
+      const next = this._route.shift();
+      if (!this._route.length) this._route = null;
+      this._vessel = selectTarget(this._vessel, next, posOf, 0, T, null);
     }
   }
 }

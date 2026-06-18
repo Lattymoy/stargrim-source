@@ -187,3 +187,58 @@ export function rngEdges(nodes, opts = {}) {
   }
   return edges;
 }
+
+/**
+ * Shortest route from node `from` to node `to` along the graph's edges, weighted
+ * by Euclidean edge length (the geometrically shortest path the ship can follow,
+ * never a straight cut across unconnected space). Dijkstra, O(n^2) — fine for the
+ * tens-to-low-hundreds of nodes here. Deterministic (ties break by lowest index).
+ * @param {number[][]} adj  neighbour-index lists (from buildLinkGraph)
+ * @param {Array<{x:number,y:number}>} nodes  node positions (edge weights)
+ * @param {number} from  start node index
+ * @param {number} to    destination node index
+ * @returns {number[]|null} the path [from, ..., to] inclusive, or null if unreachable
+ *          or an index is out of range. [from] when from === to.
+ */
+export function shortestPath(adj, nodes, from, to) {
+  const n = adj.length;
+  if (from < 0 || from >= n || to < 0 || to >= n) return null;
+  if (from === to) return [from];
+  const dist = new Float64Array(n);
+  const prev = new Int32Array(n);
+  const visited = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    dist[i] = Infinity;
+    prev[i] = -1;
+  }
+  dist[from] = 0;
+  for (let iter = 0; iter < n; iter++) {
+    let u = -1;
+    let ud = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (!visited[i] && dist[i] < ud) {
+        ud = dist[i];
+        u = i;
+      }
+    }
+    if (u === -1 || u === to) break;
+    visited[u] = 1;
+    const nb = adj[u];
+    for (let t = 0; t < nb.length; t++) {
+      const v = nb[t];
+      if (visited[v]) continue;
+      const dx = nodes[u].x - nodes[v].x;
+      const dy = nodes[u].y - nodes[v].y;
+      const w = Math.sqrt(dx * dx + dy * dy);
+      if (dist[u] + w < dist[v]) {
+        dist[v] = dist[u] + w;
+        prev[v] = u;
+      }
+    }
+  }
+  if (dist[to] === Infinity) return null; // unreachable (cannot happen in a connected graph)
+  const path = [];
+  for (let at = to; at !== -1; at = prev[at]) path.push(at);
+  path.reverse();
+  return path;
+}
