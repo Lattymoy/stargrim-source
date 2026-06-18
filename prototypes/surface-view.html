@@ -614,6 +614,12 @@
       let gravIdx = 2, // 'Normal' = Mac's tuned default
         GRAV = GRAV_BASE,
         GSLOPE = GSLOPE_BASE;
+      // ── MELEE SLAM tuning (the enemy's greatsword-3 booster slam). Shared by the
+      //    AI (commit + crash) and the render (the growing circle + the seq-2 anim). ──
+      const SLAM_WINDUP = 1.0, // wind-up: rear up while the circle grows to full (slow = readable)
+        SLAM_REC = 0.34, // the crash + settle tail after the hit lands
+        SLAM_R = 26, // circle / hit radius in world units (the larger telegraph)
+        SLAM_STRIKE = 0.55; // the seq-2 strike frame (greatsword 3rd attack strikeAt)
       function applyGravity() {
         const m = GRAV_PRESETS[gravIdx].m;
         GRAV = GRAV_BASE * m;
@@ -2825,6 +2831,7 @@
                 slamT: 0, // slam wind-up timer (0 = not winding)
                 slamX: 0,
                 slamY: 0,
+                slamRec: 0, // slam recovery timer (the crash + settle tail)
                 launched: 0, // > 0 while flying from a hit (pinball state)
                 hitCd: 0,
               });
@@ -2981,13 +2988,15 @@
             let mvx = 0,
               mvy = 0;
             if (e.kind === 'melee') {
-              // MELEE morph: booster-hop toward the player, then root and wind up a
-              // growing red SLAM circle at your spot. Step off the circle before it lands.
+              // MELEE morph: booster-hop toward the player, then root and rear up the
+              // greatsword booster-slam (seq 2) over a growing red circle at your spot.
+              // Step off the circle before the crash. Hit = the slam's strike frame.
               if (e.slamT > 0) {
-                e.slamT -= dt; // rooted, the circle grows
+                e.slamT -= dt; // WIND-UP: rooted, rear up while the circle grows
                 if (e.slamT <= 0) {
+                  // CRASH: the slam lands (the seq-2 strike frame)
                   const sd = Math.hypot(e.slamX - buggy.x, e.slamY - buggy.y);
-                  if (sd < 18 && smashFlash <= 0) {
+                  if (sd < SLAM_R && smashFlash <= 0) {
                     arenaPlayerHP = Math.max(0, arenaPlayerHP - 16); // caught in the slam
                     floaters.push({
                       x: buggy.x,
@@ -3001,10 +3010,13 @@
                       big: true,
                     });
                   }
-                  camShakeAmp = Math.min(5, camShakeAmp + 2.2); // the slam jolt (lands either way)
-                  spawnEventMarker(e.slamX, e.slamY, '255,60,50', 0.95, 19); // impact burst
-                  e.hitCd = 1.2;
+                  camShakeAmp = Math.min(6, camShakeAmp + 2.8); // the slam jolt (lands either way)
+                  spawnEventMarker(e.slamX, e.slamY, '255,60,50', 1.0, SLAM_R + 1); // impact burst
+                  e.slamRec = SLAM_REC; // the crash + settle tail of the animation
+                  e.hitCd = 1.4;
                 }
+              } else if (e.slamRec > 0) {
+                e.slamRec -= dt; // RECOVERY: the crash + settle plays out, still rooted
               } else if (e.z > 0 || e.vz > 0) {
                 // airborne booster-hop arc
                 e.x += e.vx * dt;
@@ -3017,9 +3029,9 @@
                   e.vx = 0;
                   e.vy = 0;
                 }
-              } else if (d < 34 && e.hitCd <= 0) {
+              } else if (d < SLAM_R + 12 && e.hitCd <= 0) {
                 // in range, grounded, off cooldown -> commit the slam at the player's spot
-                e.slamT = 0.7;
+                e.slamT = SLAM_WINDUP;
                 e.slamX = buggy.x;
                 e.slamY = buggy.y;
                 e.hitCd = 1.7;
@@ -4188,9 +4200,9 @@
           // radius; the fill grows to time the slam.
           for (const e of enemies) {
             if (e.dead || e.kind !== 'melee' || e.slamT <= 0) continue;
-            const grow = Math.max(0, Math.min(1, 1 - e.slamT / 0.7));
+            const grow = Math.max(0, Math.min(1, 1 - e.slamT / SLAM_WINDUP));
             const [mx, my] = w2sG(e.slamX, e.slamY);
-            const wR = 18; // SLAM radius -- must match the hit check in the melee AI
+            const wR = SLAM_R; // SLAM radius -- the larger telegraph (matches the hit check)
             const rx = wR * ZV,
               ry = wR * ZV * T_CT;
             gctx.save();
@@ -4217,6 +4229,14 @@
           if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) return;
           const espd = Math.hypot(e.vx, e.vy);
           const winding = e.kind === 'melee' && e.slamT > 0;
+          // the slam plays the greatsword booster-slam (seq 2): rear up over the wind-up
+          // (t 0..strike), then the crash + settle over the recovery (t strike..1).
+          let slamAtk = null;
+          if (e.kind === 'melee' && e.slamT > 0) {
+            slamAtk = { seq: 2, t: SLAM_STRIKE * (1 - e.slamT / SLAM_WINDUP) };
+          } else if (e.kind === 'melee' && e.slamRec > 0) {
+            slamAtk = { seq: 2, t: SLAM_STRIKE + (1 - SLAM_STRIKE) * (1 - e.slamRec / SLAM_REC) };
+          }
           const eFaces = buildWalker(ENEMY_PAL, {
             phase: e.walkPh,
             mov: Math.min(1, espd / 26),
@@ -4226,6 +4246,7 @@
             fall: 0,
             run: 0,
             weapon: 'greatsword', // bots always carry their weapon (bench parity)
+            ...(slamAtk ? { atk: slamAtk } : {}),
           });
           // shadow stays on the GROUND; it shrinks + fades as the body rises
           const hk = Math.max(0, 1 - e.z / 30);
