@@ -4497,30 +4497,46 @@
               gctx.globalCompositeOperation = 'lighter';
               if (e.chargeT > 0) {
                 const ck = Math.max(0, Math.min(1, 1 - e.chargeT / 0.7));
-                // LONG AIM-LANE telegraph: a red beam from the bore straight down the LOCKED
-                // firing line to the arena wall, brightening + thickening as the charge fills.
-                // The ranged analog of the slam circle -- clear the lane before it fires.
+                // LONG AIM-LANE telegraph: a fixed faint beam marks the full LOCKED firing line
+                // (bore -> wall), and a bright charge FILL grows along it from the bore to the
+                // far end as the wind-up completes -- the SAME charge-up as the slam circle (a
+                // fixed boundary that a growing fill races to meet), but a line. It fires the
+                // instant the fill lands. Clear the lane before then.
                 const rmx = e.x + e.aimX * 8 - arena.x, // ray from the bore along the locked aim
                   rmy = e.y + e.aimY * 8 - arena.y;
                 const rb = rmx * e.aimX + rmy * e.aimY;
                 const rc = rmx * rmx + rmy * rmy - arena.radius * arena.radius;
                 const rt = -rb + Math.sqrt(Math.max(0, rb * rb - rc)); // forward wall hit
-                const [lsx, lsy] = w2sG(e.x + e.aimX * 8, e.y + e.aimY * 8); // start at the bore
-                const [lex, ley] = w2sG(e.x + e.aimX * (8 + rt), e.y + e.aimY * (8 + rt)); // wall
                 const boreZ = 9 * T_HS * ZV;
+                const [lsx, lsy0] = w2sG(e.x + e.aimX * 8, e.y + e.aimY * 8); // bore
+                const [lex, ley0] = w2sG(e.x + e.aimX * (8 + rt), e.y + e.aimY * (8 + rt)); // wall
+                const lsy = lsy0 - boreZ,
+                  ley = ley0 - boreZ;
+                const fex = lsx + (lex - lsx) * ck, // the growing fill's leading edge
+                  fey = lsy + (ley - lsy) * ck;
                 gctx.lineCap = 'round';
-                gctx.strokeStyle = 'rgba(255,70,55,' + (0.09 + 0.34 * ck).toFixed(3) + ')';
-                gctx.lineWidth = (6 + 9 * ck) * (ZV / 2.2);
+                // 1) FIXED full lane -- faint, marks where the rounds will travel (the boundary)
+                gctx.strokeStyle = 'rgba(255,70,55,0.16)';
+                gctx.lineWidth = 7 * (ZV / 2.2);
                 gctx.beginPath();
-                gctx.moveTo(lsx, lsy - boreZ);
-                gctx.lineTo(lex, ley - boreZ);
+                gctx.moveTo(lsx, lsy);
+                gctx.lineTo(lex, ley);
                 gctx.stroke();
-                gctx.strokeStyle = 'rgba(255,205,185,' + (0.12 + 0.55 * ck).toFixed(3) + ')';
-                gctx.lineWidth = (1 + 1.8 * ck) * (ZV / 2.2);
+                // 2) GROWING charge fill -- a bright beam racing down the lane to the wall
+                gctx.strokeStyle = 'rgba(255,95,62,' + (0.32 + 0.4 * ck).toFixed(3) + ')';
+                gctx.lineWidth = 7 * (ZV / 2.2);
                 gctx.beginPath();
-                gctx.moveTo(lsx, lsy - boreZ);
-                gctx.lineTo(lex, ley - boreZ);
+                gctx.moveTo(lsx, lsy);
+                gctx.lineTo(fex, fey);
                 gctx.stroke();
+                // 3) hot core + a bright cap at the fill's leading edge (the charge front)
+                gctx.strokeStyle = 'rgba(255,215,195,' + (0.4 + 0.5 * ck).toFixed(3) + ')';
+                gctx.lineWidth = 1.8 * (ZV / 2.2);
+                gctx.beginPath();
+                gctx.moveTo(lsx, lsy);
+                gctx.lineTo(fex, fey);
+                gctx.stroke();
+                eGlow(fex, fey, (2.5 + 2 * ck) * (ZV / 2.2), '255,210,180', 0.5 + 0.4 * ck);
                 // the swelling charge orb at the bore
                 const rad = (3 + 8 * ck) * (ZV / 2.2);
                 eGlow(mx, my, rad, '255,110,70', 0.3 + 0.5 * ck); // swelling red charge
