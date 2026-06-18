@@ -1,3 +1,6 @@
+import { createSurface, renderSurface, updateMorph } from '../src/space/surfaceWorld.js';
+import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
+
 // ─────────────────────────────────────────────────────────────────────────
 // DESCENT — vessel to surface.
 //
@@ -143,6 +146,26 @@ const STATE = {
   muted: false,
   time: 0,
 };
+
+// the real top-down surface, rendered to an offscreen buffer (atmosphere sits over it)
+const GAME_BIOME = { temperate: 'VERDANT', scorched: 'SCORCHED', ice: 'ICE', lunar: 'LUNAR' };
+const surfBuf = document.createElement('canvas');
+surfBuf.width = W;
+surfBuf.height = H;
+const surfCtx = surfBuf.getContext('2d');
+let surfReady = false;
+function buildSurface(biome) {
+  const gb = GAME_BIOME[biome] || 'VERDANT';
+  try {
+    createSurface(gb, BIOME_VARIANTS[gb][0]);
+    for (let i = 0; i < 40; i++) updateMorph(16.7, {});
+    renderSurface(surfCtx, W, H, { time: 1200 });
+    surfReady = true;
+  } catch (e) {
+    surfReady = false;
+    console.warn('surface build failed', e);
+  }
+}
 
 // ════════════════════════════ starfield ════════════════════════════
 let stars = [];
@@ -624,6 +647,86 @@ function vignette(c) {
 }
 
 // ════════════════════════════ master render ════════════════════════════
+function drawTopMorph(c, x, y, scale, heat, alpha) {
+  c.save();
+  c.translate(x, y);
+  c.scale(scale, scale);
+  c.globalAlpha = alpha;
+  c.globalCompositeOperation = 'lighter';
+  // engine glow at the tail
+  const eg = c.createRadialGradient(0, 12, 0, 0, 12, 13);
+  eg.addColorStop(0, 'rgba(255,246,220,0.9)');
+  eg.addColorStop(0.5, 'rgba(255,200,120,0.4)');
+  eg.addColorStop(1, 'rgba(255,170,80,0)');
+  c.fillStyle = eg;
+  c.beginPath();
+  c.arc(0, 12, 13, 0, Math.PI * 2);
+  c.fill();
+  // entry plasma at the nose when hot
+  if (heat > 0) {
+    const cap = c.createRadialGradient(0, -16, 0, 0, -18, 16);
+    cap.addColorStop(0, rgba([255, 255, 245], 0.9 * heat));
+    cap.addColorStop(0.5, rgba([255, 206, 150], 0.6 * heat));
+    cap.addColorStop(1, rgba([255, 150, 70], 0));
+    c.fillStyle = cap;
+    c.beginPath();
+    c.ellipse(0, -16, 14 * (0.8 + 0.4 * heat), 16 * (0.8 + 0.4 * heat), 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+  // hull (top-down: nose up, swept wings)
+  c.fillStyle = '#283a52';
+  c.beginPath();
+  c.moveTo(0, -17);
+  c.lineTo(6, -2);
+  c.lineTo(14, 10);
+  c.lineTo(5, 8);
+  c.lineTo(3, 14);
+  c.lineTo(-3, 14);
+  c.lineTo(-5, 8);
+  c.lineTo(-14, 10);
+  c.lineTo(-6, -2);
+  c.closePath();
+  c.fill();
+  // lit spine
+  c.fillStyle = '#4a6488';
+  c.beginPath();
+  c.moveTo(0, -17);
+  c.lineTo(3, 6);
+  c.lineTo(-3, 6);
+  c.closePath();
+  c.fill();
+  // cockpit
+  c.fillStyle = 'rgba(150,210,255,0.9)';
+  c.beginPath();
+  c.ellipse(0, -6, 2.4, 4, 0, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+function drawCloudDeck(c, B, alt, scroll) {
+  const tint = mix(B.cloud, B.skyLow, 0.12);
+  const lit = mix(B.cloud, [255, 255, 255], 0.3);
+  if (B.cloudDensity > 0.05) {
+    const n = Math.round(18 * B.cloudDensity);
+    for (let i = 0; i < n; i++) {
+      const sp = 0.5 + hash(i, 3);
+      let fx = (hash(i, 11) * 1.6 - scroll * 0.018 * sp) % 1.6;
+      fx = ((fx % 1.6) + 1.6) % 1.6;
+      const x = fx * (W * 1.5) - W * 0.25;
+      let fy = (hash(i, 17) * 1.6 - scroll * 0.01 * sp) % 1.6;
+      fy = ((fy % 1.6) + 1.6) % 1.6;
+      const y = fy * (H * 1.4) - H * 0.2;
+      const r = lerp(45, 150, hash(i, 5));
+      cloudPuff(c, x, y, r, alt * (0.35 + 0.5 * hash(i, 7)), tint, lit);
+    }
+  }
+  const deck = alt * alt; // socked-in high, clears as we descend
+  if (deck > 0.01) {
+    c.fillStyle = rgba(mix(B.cloud, B.haze, 0.4), deck * 0.6);
+    c.fillRect(0, 0, W, H);
+  }
+  drawParticles(c, B, 1 - alt);
+}
 function phaseName(t) {
   if (t < 0.3) return 'orbit';
   if (t < 0.45) return 'launch';
@@ -651,53 +754,65 @@ function render(t) {
     drawOrbit(ctx, B, t);
     drawSpeck(ctx, B, t);
   } else {
-    // ── side-on regime: atmosphere == surface plane ──
-    const alt = 1 - ease(clamp01((t - 0.45) / 0.55));
+    // ── top-down regime: the atmosphere is a higher layer over the surface scene ──
+    const alt = 1 - ease(clamp01((t - 0.45) / 0.55)); // 1 = high in cloud, 0 = on the ground
     const heat = clamp01(1 - (t - 0.45) / 0.14);
-    const descK = 1 - alt;
     const land = ease(clamp01((t - 0.9) / 0.1));
-    drawWorld(ctx, B, alt, STATE.scroll, heat);
 
-    // morph arc: enters upper-left nose-down, arcs down-forward to the landing spot,
-    // levels + drops onto the pad. profile sprite with banking life + a vapor trail.
-    const arcK = ease(descK);
-    const padX = W * 0.5,
-      padY = H * 0.46 - 14;
-    const baseX = lerp(W * 0.33, padX, arcK) + Math.sin(STATE.time * 0.5) * 7 * alt;
-    const baseY = lerp(H * 0.28, padY, arcK) + Math.sin(STATE.time * 1.3) * 6 * alt;
-    const mx = baseX * (1 - land) + padX * land;
-    const my = baseY * (1 - land) + padY * land;
-    const pitch = lerp(0.6, 0.05, arcK);
-    const bank = Math.sin(STATE.time * 0.9) * 0.12 * alt;
-    const ang = (pitch + bank) * (1 - land);
-    const sc = lerp(0.82, 1.5, descK);
-    if (land < 1) {
-      morphTrail.unshift({ x: mx, y: my });
-      if (morphTrail.length > 18) morphTrail.pop();
-    } else morphTrail = [];
-    drawMorphTrail(ctx, B, morphTrail, heat, land);
-    drawMorph(ctx, mx, my, sc, ang, 1, heat, land);
-    // touchdown dust
+    // GROUND: the real top-down surface, with a slight approach zoom as we drop
+    if (surfReady) {
+      const zoom = lerp(0.9, 1, 1 - alt);
+      const dw = W * zoom,
+        dh = H * zoom;
+      ctx.drawImage(surfBuf, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, rgb(B.groundFar));
+      g.addColorStop(1, rgb(B.groundNear));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    // haze tint over the ground, heavy high
+    ctx.fillStyle = rgba(B.haze, 0.4 * alt);
+    ctx.fillRect(0, 0, W, H);
+
+    // the morph descending onto the surface (top-down): shadow converges, hull grows.
+    // fades into the rover that's already in the surface render at touchdown.
+    const cx = W * 0.5,
+      cy = H * 0.46;
+    const mscale = lerp(0.42, 0.95, 1 - alt);
+    const fade = 1 - ease(clamp01((t - 0.92) / 0.05));
+    if (fade > 0) {
+      const shX = cx + alt * 26,
+        shY = cy + alt * 18;
+      ctx.save();
+      ctx.globalAlpha = fade * (0.12 + 0.45 * (1 - alt));
+      ctx.fillStyle = '#05070c';
+      ctx.beginPath();
+      ctx.ellipse(shX, shY, 13 * mscale, 6.5 * mscale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      drawTopMorph(ctx, cx, cy, mscale, heat, fade);
+    }
+    // touchdown dust ring
     if (land > 0) {
-      const lx = padX,
-        ly = H * 0.46 - 6;
-      for (let i = 0; i < 12; i++) {
-        const ang2 = (i / 12) * Math.PI * 2 + hash(i, 2);
-        const dist = lerp(6, 80, easeOut(land)) * (0.6 + hash(i, 3) * 0.5);
-        const dx = Math.cos(ang2) * dist,
-          dy = Math.sin(ang2) * dist * 0.3;
-        const r = lerp(6, 26, easeOut(land)) * (0.6 + hash(i, 4) * 0.5);
-        const gg = ctx.createRadialGradient(lx + dx, ly + dy, 0, lx + dx, ly + dy, r);
-        gg.addColorStop(0, rgba(mix(B.groundNear, [220, 210, 180], 0.5), 0.5 * (1 - land)));
+      for (let i = 0; i < 14; i++) {
+        const a2 = (i / 14) * Math.PI * 2 + hash(i, 2);
+        const dist = lerp(8, 70, easeOut(land)) * (0.6 + hash(i, 3) * 0.5);
+        const dx = Math.cos(a2) * dist,
+          dy = Math.sin(a2) * dist;
+        const r = lerp(6, 22, easeOut(land)) * (0.6 + hash(i, 4) * 0.5);
+        const gg = ctx.createRadialGradient(cx + dx, cy + dy, 0, cx + dx, cy + dy, r);
+        gg.addColorStop(0, rgba(mix(B.groundNear, [220, 210, 180], 0.5), 0.45 * (1 - land)));
         gg.addColorStop(1, rgba(B.groundNear, 0));
         ctx.fillStyle = gg;
         ctx.beginPath();
-        ctx.arc(lx + dx, ly + dy, r, 0, Math.PI * 2);
+        ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
-    // near cloud rushing past in front of the morph
-    drawCloudLayer(ctx, B, alt, 0.95, true);
+    // CLOUD DECK above us: socked-in high, parts as we descend, puffs streaming past
+    drawCloudDeck(ctx, B, alt, STATE.scroll);
     // surface HUD slides in at the end
     drawHUD(ctx, land);
   }
@@ -754,6 +869,7 @@ for (const key of Object.keys(BIOMES)) {
   if (key === STATE.biome) b.classList.add('on');
   b.addEventListener('click', () => {
     STATE.biome = key;
+    buildSurface(key);
     [...biomesRow.children].forEach((c) => c.classList.remove('on'));
     b.classList.add('on');
   });
@@ -761,6 +877,7 @@ for (const key of Object.keys(BIOMES)) {
 }
 
 initStars();
+buildSurface(STATE.biome);
 requestAnimationFrame(frame);
 window.__descent = {
   set(t, biome) {
