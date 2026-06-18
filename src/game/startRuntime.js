@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { Runtime } from './Runtime.js';
-import { createGameState } from './gameState.js';
+import { createGameState, setLocation } from './gameState.js';
 import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
 // The in-system view is FlightScene — the ORIGINAL forward-perspective scene
@@ -23,6 +23,14 @@ import { MapScene } from '../space/map/mapScene.js';
 // SystemScene stay in-tree, retired.
 import { VesselScene } from '../space/vesselScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
+import { queryUniverse } from '../space/map/universeGen.js';
+import { generateGalaxy } from '../space/map/galaxyGen.js';
+import {
+  universeLocation,
+  withGalaxy,
+  withSystem,
+  DEFAULT_UNIVERSE_SEED,
+} from '../space/map/cosmosSpine.js';
 
 /**
  * Boot the runtime on the given canvas with all scenes registered.
@@ -41,6 +49,15 @@ export function startRuntime(canvas, opts = {}) {
   // The cockpit HUD is now a PERSISTENT OVERLAY (src/ui/cockpitHudController),
   // drawn over the scenes that opt in — not a standalone scene. Boot into the
   // system view (the HUD rides it); the bar's MAP takes you out to the galaxy.
+  // The boot location is just the universe seed (no galaxy / system). Drop the player into
+  // a real, coherent place -- a random galaxy, an outer-rim system -- so the flight view has a
+  // true location and warping out orbits the system they are actually in (otherwise the map
+  // cannot resolve it and falls back to the galactic core).
+  if (game.location && game.location.systemSeed == null) {
+    const uSeed =
+      game.location.universeSeed != null ? game.location.universeSeed : DEFAULT_UNIVERSE_SEED;
+    setLocation(game, randomOuterRimStart(uSeed));
+  }
   runtime.goto(opts.start || 'flight');
   runtime.start();
 
@@ -49,4 +66,23 @@ export function startRuntime(canvas, opts = {}) {
   window['__game'] = game;
 
   return { runtime, game };
+}
+
+// Pick a coherent random start: a random galaxy within the map's universe search band, then
+// a random outer-rim system within it (a node far from centre, so never the galactic core).
+function randomOuterRimStart(universeSeed) {
+  const cx = (Math.random() * 2 - 1) * 40;
+  const cy = (Math.random() * 2 - 1) * 40;
+  let gals = queryUniverse(universeSeed, cx - 4, cy - 4, cx + 4, cy + 4, 1);
+  if (!gals.length) gals = queryUniverse(universeSeed, -8, -8, 8, 8, 1);
+  if (!gals.length) return universeLocation(universeSeed); // no galaxies found (should not happen)
+  const gal = gals[Math.floor(Math.random() * gals.length)];
+  const nodes = generateGalaxy(gal.galaxySeed >>> 0, null).nodes;
+  if (!nodes.length) return universeLocation(universeSeed);
+  const ranked = nodes
+    .map((n) => ({ seed: n.systemSeed >>> 0, r: Math.hypot(n.x, n.y) }))
+    .sort((a, b) => b.r - a.r);
+  const rim = ranked.slice(0, Math.max(1, Math.ceil(ranked.length * 0.25)));
+  const pick = rim[Math.floor(Math.random() * rim.length)];
+  return withSystem(withGalaxy(universeLocation(universeSeed), gal.galaxySeed >>> 0), pick.seed);
 }
