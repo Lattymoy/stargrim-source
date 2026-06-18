@@ -122,6 +122,17 @@ files fail silent (no crash). All three beds are valid 20s loops (`bed-cinematic
 - **Tuning + tests.** `BED_GAIN` 0.5 and the fades are blind defaults pending Mac's ear on
   the deploy; the scene -> bed decision tree has no harness test yet (a node sim exists).
 
+**Tuning pass (2026-06-17, `2828697`).** Mac on the deploy: bed too loud + a slight crackle.
+
+- **Level:** `BED_GAIN` 0.5 -> 0.3.
+- **Crackle:** `bed-cinematic` looped with a ~2% FS discontinuity at the seam (770/32767 on the
+  right channel) -> a tick every 20s. Fixed with a 200ms equal-power wrap-around crossfade (the
+  end flows into the start; seam jump now 0.27% FS, inaudible), re-exported at 320k (transparent).
+  19.8s loop, level unchanged. Old 128k take is in git history.
+- If a _continuous_ crackle remains after this, the cause is the source 128k mp3 compression on
+  the ambience texture (not the seam); the fix there is regenerating the bed at higher fidelity
+  (a fresh take). Pending Mac's ear.
+
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
 files:
