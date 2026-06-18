@@ -1256,13 +1256,12 @@ function renderFrame() {
     const k = clamp01(STATE.clock / TUNE.distortDur);
     drawDistorted(ctx, chrome, W, H, k * 0.8, 0.6);
   } else if (STATE.phase === 'settle' && TUNE.hudReboot) {
-    // HUD glitch-reboot: flicker the chrome in over the first third
+    // HUD reboot: a clean fade-in of the chrome (no strobe / jitter) over the first
+    // third of the settle, so the cockpit returns smoothly instead of flickering.
     const k = clamp01(STATE.clock / TUNE.settleDur);
-    const on = k > 0.33 ? 1 : pseudo(Math.floor(STATE.t * 30)) > 0.4 ? 1 : 0;
     ctx.save();
-    ctx.globalAlpha = on * Math.min(1, k * 3);
-    if (k <= 0.5) ctx.drawImage(chrome, (pseudo(Math.floor(STATE.t * 22)) - 0.5) * 6, 0);
-    else ctx.drawImage(chrome, 0, 0);
+    ctx.globalAlpha = Math.min(1, k * 3);
+    ctx.drawImage(chrome, 0, 0);
     ctx.restore();
   } else {
     ctx.drawImage(chrome, 0, 0);
