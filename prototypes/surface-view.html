@@ -624,7 +624,7 @@
       const SLAM_DUR = _slamStep.dur, // seq 2's native duration -- played at natural speed
         SLAM_STRIKE = _slamStep.strikeAt, // the crash frame within seq 2
         SLAM_LEAD = 0.7, // slow telegraph (rooted, circle growing) before the rocket-up
-        SLAM_R = 26; // circle / hit radius in world units
+        SLAM_R = 30; // circle / hit radius in world units
       const SLAM_ROCKET = SLAM_STRIKE * SLAM_DUR, // rocket-up real time (natural)
         SLAM_TOTAL = SLAM_LEAD + SLAM_ROCKET, // wind-up total: slamT starts here, crash at 0
         SLAM_REC = (1 - SLAM_STRIKE) * SLAM_DUR; // crash-through + settle (natural)
