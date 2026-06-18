@@ -250,10 +250,10 @@ not real sloped roof geometry.
 
 ## Open decisions
 
-- **Content model:** fully-authored one-time set-pieces, OR author a **room
-  library** the game stitches into a gauntlet per dive (variety on repeat dives).
-  Depends on whether caverns are **re-run**. Shapes the editor's unit (a whole
-  dungeon vs a room).
+- **Content model: RESOLVED (2026-06-18) -> assembled room library.** Caverns are an
+  assembled block library, not one-off set-pieces (Daggerfall's modular block model:
+  blocks stitched into a gauntlet per dive). Built out in [[Dungeon Assembler Arc]].
+  The editor's unit becomes a block, not a whole dungeon.
 - **Seal visual:** what blocks the corridor mouths on combat — rockfall, an energy
   barrier, a stone slab, the walls pinching shut. Mac's aesthetic call.
 - **Names:** the arc, the system, the interior types. Mac's to set.
