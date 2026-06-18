@@ -1189,7 +1189,7 @@ function renderTerrain() {
 //    camera is above the ground. Socked-in at drop altitude, parts as the ship descends to land.
 //    (The terrain itself has no sky/horizon; this is a screen-space deck on top of it.) ──
 function renderArrivalAtmo(ctx, w, h) {
-  if (!arrivalAtmo) return; // airless body (moon): bare descent, no clouds
+  if (!arrivalAtmo || arrivalT == null) return; // airless body, or not in the arrival descent
   const camAlt = camZ - elevAt(cam.x, cam.y);
   if (camAlt < 16) return;
   const k = Math.min(1, (camAlt - 16) / 300); // 0 clear .. 1 socked in
