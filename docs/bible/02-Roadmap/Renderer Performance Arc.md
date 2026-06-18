@@ -101,20 +101,41 @@ Caveats: headless container CPU, NOT target hardware, so the absolute ms, the fp
 the governor's RS=3 coarsening are container-relative, not a desktop/phone reading. What is
 load-bearing is the RANKING, and it is architecture-bound (terrain is a full per-pixel
 software raster; morph is a handful of sprites), so it holds on real hardware -- at full
-RS=1 terrain dominates harder still. Morph here is combat-free; even a heavy FX-glow load
-(~16 radial gradients, bounded well under ~5ms) stays far below terrain.
+RS=1 terrain dominates harder still.
 
-**Conclusion (measure-first):** terrain is the work order, not the FX glows. The glow cache
-would polish 7% while ignoring 93%. So the order below is reordered: the terrain worker
-(was Piece 3) is promoted to **Piece 1**; the glow + actor caches drop to low priority
-(7% combined ceiling). The terrain worker is also the piece that carries the one open
-behavioral question (1-frame terrain latency) -- prototype it and prove the desync invisible
-before committing.
+This first baseline was combat-FREE, which UNDERSTATED the morph/FX pass (the glow/actor
+caches' target -- combat FX are not even present idle). Re-measured IN COMBAT (a forced 6-enemy
+wave via the `__forceWave` test hook, seed 2024/planet_0, walker form, smoothed over ~35
+frames):
+
+| pass (in combat) | ms | share |
+| --- | --- | --- |
+| terrain | 50.7 | **76%** |
+| morph + FX (6 enemies, glows, telegraphs, arena wall) | 16.1 | **24%** |
+| blit + atmo | ~0.1 | ~0 |
+| total | 66.9 | -- |
+
+The FX pass is **24% in combat, not the 7%** the idle baseline showed (an 11x jump from
+1.4ms). (Confound: combat reframes the camera tilt AND it is a different planet, so the
+absolute terrain ms also rose; the robust, hardware-independent takeaway is the FX SHARE,
+7% -> 24%.)
+
+**Conclusion (measure-first):** terrain is still the work order (76% in combat, 93% idle), so
+the terrain worker (was Piece 3) is promoted to **Piece 1**. The glow + actor FX caches are
+**Piece 2** -- NOT dismissed as a "7% ceiling" (that was the idle misread); in combat they are
+a real ~quarter of the render. The terrain worker carries the one open behavioral question
+(1-frame terrain latency) -- prototype it and prove the desync invisible before committing.
 
 **Piece 0 -- Verification rigs + baseline.** Build A + B; capture the baseline profile on
 target. Deliverable: the per-pass cost table + a working zero-diff parity gate.
-*Lossless: harness-only, touches no render path. Decides the order of 1-4.* DONE for the
-profiler + the headless baseline (above); the parity gate is the remaining P0 deliverable.
+*Lossless: harness-only + flag-gated, touches no render path. Decides the order of 1-4.*
+DONE: the profiler, the headless baseline (idle + in-combat, above), AND the parity gate -- a
+flag-gated `window.__terrainParity` dual-render (terrain rendered twice on the same frame,
+diffed byte-for-byte across pixels + depth + height). Validated on an animated world: 57 frames
+zero diff + a 1-pixel sensitivity probe caught every frame. The earlier "saved golden" plan is
+dropped (a running frame is not reproducible: camera drift + the `nowT` clock + the
+render-scale governor); the in-frame differential needs nothing pinned. Harness:
+`test-harness/surface-perf.mjs`.
 
 **Piece 1 -- Glow-sprite cache (FX).** Replace the inline per-frame `createRadialGradient`
 calls with a small set of **pre-baked soft-glow sprites** (a white radial-falloff disc

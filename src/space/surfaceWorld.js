@@ -841,6 +841,28 @@ const __perf = {
   n: 0, // frames sampled since .on flipped true
 };
 if (typeof window !== 'undefined') window['__perf'] = __perf;
+// gated terrain-parity gate. when on, terrain is rendered a SECOND time into throwaway buffers
+// (SAME frame inputs) and diffed byte-for-byte against the live render -- proving the terrain
+// raster is deterministic per input, and (once the kernel/worker land) that they stay
+// pixel-identical. off by default -> zero cost (one branch check). a saved golden is NOT
+// reproducible (idle camera drift + the nowT lava/foam clock + the render-scale governor all
+// move a running frame), so this in-frame differential is the practical losslessness gate.
+// lossless: the second render targets throwaway buffers and the visible frame is untouched.
+const __terrainParity = {
+  on: false,
+  perturb: false, // debug: flip one alt pixel to confirm the gate actually detects a diff
+  frames: 0, // frames checked since .on flipped true
+  diffFrames: 0, // frames where ANY of the three buffers differed (must stay 0)
+  pixDiff: 0, // worst-frame differing-pixel count
+  depthDiff: 0, // worst-frame differing depth-sample count
+  heightDiff: 0, // worst-frame differing height-sample count
+  sample: -1, // first differing pixel index across the run (-1 = none)
+};
+if (typeof window !== 'undefined') window['__terrainParity'] = __terrainParity;
+let __altPix = null,
+  __altDepth = null,
+  __altHeight = null,
+  __altN = 0;
 let terBuf = null,
   terCtx = null,
   depthBuf = null,
@@ -1552,6 +1574,49 @@ function renderSurface(ctx, w, h, opts) {
     __perf.fps = dtEMA > 0 ? 1000 / dtEMA : 0;
     __perf.n++;
   }
+  if (__terrainParity.on) {
+    // render terrain AGAIN into throwaway buffers with this frame's exact inputs; deterministic
+    // -> byte-identical to the live render. (the live terData32 is intact: renderMorph reads but
+    // never writes it, and the second render's putImageData re-blits the untouched terImg.)
+    const _tn = terBuf.width * terBuf.height;
+    if (__altN !== _tn) {
+      __altPix = new Uint32Array(_tn);
+      __altDepth = new Float32Array(_tn);
+      __altHeight = new Float32Array(_tn);
+      __altN = _tn;
+    }
+    const _rp = terData32,
+      _rd = depthBuf,
+      _rh = heightBuf;
+    terData32 = __altPix;
+    depthBuf = __altDepth;
+    heightBuf = __altHeight;
+    renderTerrain();
+    terData32 = _rp;
+    depthBuf = _rd;
+    heightBuf = _rh;
+    if (__terrainParity.perturb && __altPix.length) __altPix[0] ^= 0xffffff; // sensitivity probe
+    let pd = 0,
+      dd = 0,
+      hd = 0,
+      first = -1;
+    for (let i = 0; i < _tn; i++) {
+      if (terData32[i] !== __altPix[i]) {
+        pd++;
+        if (first < 0) first = i;
+      }
+      if (depthBuf[i] !== __altDepth[i]) dd++;
+      if (heightBuf[i] !== __altHeight[i]) hd++;
+    }
+    __terrainParity.frames++;
+    if (pd || dd || hd) {
+      __terrainParity.diffFrames++;
+      if (pd > __terrainParity.pixDiff) __terrainParity.pixDiff = pd;
+      if (dd > __terrainParity.depthDiff) __terrainParity.depthDiff = dd;
+      if (hd > __terrainParity.heightDiff) __terrainParity.heightDiff = hd;
+      if (__terrainParity.sample < 0) __terrainParity.sample = first;
+    }
+  }
   if (qCooldown > 0) {
     qCooldown--;
   } else if (dtEMA > 24 && RS < RS_MAX) {
@@ -1708,6 +1773,40 @@ const buggy = {
   climbS: 0, // ship flight: eased climb rate (feeds the nose-trim pitch)
   gearS: 1, // landing gear 0 up .. 1 down (eases by taxi speed)
 };
+// dev/test: teleport the player onto the nearest encounter zone so the normal seal path fires
+// next update (forces a combat wave for in-combat perf/parity measurement). no-op if no walkable
+// zone is in range. side-effect only -- the real seal + spawn run through the live update path.
+if (typeof window !== 'undefined')
+  window['__forceWave'] = () => {
+    // the seal only fires in the grounded, fully-morphed WALKER form -> force it
+    buggy.form = 1;
+    buggy.morph = 1;
+    buggy.morphS = 0;
+    buggy.air = false;
+    const walk = (x, y) => {
+      const z = elevAt(x, y);
+      if (tempAmt > 0 && z < WATER_LVL + 2) return false;
+      const gx = elevAt(x + 6, y) - elevAt(x - 6, y);
+      const gy = elevAt(x, y + 6) - elevAt(x, y - 6);
+      return Math.hypot(gx, gy) < 10;
+    };
+    const near = zonesNear(buggy.x, buggy.y, ZONE_CELL, SEED, walk, 8);
+    if (near && near.length) {
+      buggy.x = near[0].x;
+      buggy.y = near[0].y;
+      buggy.z = elevAt(buggy.x, buggy.y);
+      buggy.vz = 0;
+      return true;
+    }
+    return false;
+  };
+// dev/test: read live combat state (arena sealed? how many enemies alive?) for in-combat
+// perf/parity measurement.
+if (typeof window !== 'undefined')
+  window['__combat'] = () => ({
+    arena: !!arena,
+    enemies: enemies.filter((e) => !e.dead).length,
+  });
 // ── driving constants. ACCEL/MAX/FRIC are now per-form (set in updateMorph: the walker drives
 //    ARCADE — sharp in, quick stop, low top speed); the slope/camera/air constants are shared. ──
 const GSLOPE = 130, // gravity along the grade (base gravity; body-gravity scaling is later)
