@@ -675,9 +675,20 @@ const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fi
 const zoneWalkCache = new Map(); // zone key -> fightable-terrain verdict; terrain is static within a surface, cleared on surface change
 const enemies = []; // the live wave { x,y,vx,vy,z,vz,heading,walkPh,hp,hitT,dead,deadT,kind,... }
 const ENEMY_HP = 60; // proto 488
+// ── MELEE SLAM (booster-slam = greatsword seq 2): timing pulled from the combo so the enemy's
+//    rocket-up-and-crash plays at the weapon's natural speed (proto 625-632) ──
+const _slamStep = GREATSWORD_COMBO.steps[2];
+const SLAM_DUR = _slamStep.dur,
+  SLAM_STRIKE = _slamStep.strikeAt,
+  SLAM_LEAD = 0.7, // slow telegraph (rooted, circle growing) before the rocket-up
+  SLAM_R = 30; // circle / hit radius in world units
+const SLAM_ROCKET = SLAM_STRIKE * SLAM_DUR,
+  SLAM_TOTAL = SLAM_LEAD + SLAM_ROCKET, // wind-up total: slamT starts here, crash at 0
+  SLAM_REC = (1 - SLAM_STRIKE) * SLAM_DUR; // crash-through + settle
 let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
 let defeatT = 0; // > 0 while DOWNED (HP hit 0): counts down, freezes the fight, then releases
 let defeatFlash = 0; // the red knockout screen wash
+let playerHitFlash = 0; // get-hit: a sharp red edge-vignette pulse the moment a hit lands
 // ── player STOP-TO-ATTACK state: the greatsword combo string runs only while stopped with an
 //    enemy in reach (the heavy-bolt weapon + the coup-de-grace land in the next sub-slices). ──
 let playerWeapon = 'greatsword'; // 'greatsword' | 'heavybolt' — the toolbar swap (setPlayerWeapon)
@@ -686,6 +697,8 @@ let playerAtk = null; // { seq, t } fed to the player's buildWalker while a mele
 let playerGun = null; // { aim, fire? } — the heavy-bolt pose payload (the mortar lob lands next)
 let gunAim = 0; // the aim raise 0..1: low ready out of combat, leveled in a fight
 const bolts = []; // heavy-bolt SLUGS in flight: { x, y, z, dx, dy, sp, traveled, range, dmg, knock }
+const enemyBolts = []; // LANCER rounds in flight, aimed at the player (same shape as bolts)
+const LANCER_BOLT = { dmg: 9, range: 260, knock: 70 }; // the Lancer's basic round
 const lobShells = []; // mortar SHELLS in flight: { x, y, z, vx, vy, vz, dmg } (ballistic on world time)
 const aoeRings = []; // blast shock rings: { x, y, age }
 const sparks = []; // combat hit / bounce particles (screen-space): { x, y, vx, vy, life, c, sz }
@@ -1533,6 +1546,9 @@ function projX(wx) {
 }
 function projY(wy, wz) {
   return HORIZON + (wy - cam.y) * T_CT * ZV - (wz - camZ - camVert) * T_HS * ZV;
+}
+function w2sG(wx, wy) {
+  return [projX(wx), projY(wy, elevAt(wx, wy))]; // world ground point -> screen
 }
 // ── voxel-column heightmap terrain: real relief + occlusion at the rover's tilt ──
 
@@ -2641,11 +2657,10 @@ function renderMorph() {
   }
   if (arena) {
     for (const e of enemies) {
-      if (e.dead || e.kind !== 'tele' || e.teleT <= 0) continue;
-      const grow = Math.max(0, Math.min(1, 1 - e.teleT / 0.65));
-      const mx = projX(e.teleX),
-        my = projY(e.teleY, elevAt(e.teleX, e.teleY));
-      const wR = 13;
+      if (e.dead || e.kind !== 'melee' || e.slamT <= 0) continue;
+      const grow = Math.max(0, Math.min(1, 1 - e.slamT / SLAM_TOTAL));
+      const [mx, my] = w2sG(e.slamX, e.slamY);
+      const wR = SLAM_R; // SLAM radius -- the larger telegraph (matches the hit check)
       const rx = wR * ZV,
         ry = wR * ZV * T_CT;
       gctx.save();
@@ -3047,6 +3062,46 @@ function renderMorph() {
       gctx.fill();
       gctx.restore();
     }
+    // LANCER ROUNDS: the same slug draw in hostile RED, so incoming fire reads instantly (proto 5001)
+    for (const bo of enemyBolts) {
+      const [bx2, by2] = w2sG(bo.x, bo.y);
+      const byz = by2 - bo.z * T_HS * ZV;
+      const LEN = 9 * ZV;
+      const tx2 = bx2 - bo.dx * LEN,
+        ty2 = byz - bo.dy * LEN * T_CT;
+      gctx.save();
+      for (let t2 = 1; t2 <= 2; t2++) {
+        gctx.globalAlpha = 0.28 / t2;
+        gctx.strokeStyle = '#ff5038';
+        gctx.lineWidth = 3.2 - t2 * 0.8;
+        gctx.beginPath();
+        gctx.moveTo(bx2 - bo.dx * LEN * t2, byz - bo.dy * LEN * t2 * T_CT);
+        gctx.lineTo(bx2 - bo.dx * LEN * (t2 + 0.7), byz - bo.dy * LEN * (t2 + 0.7) * T_CT);
+        gctx.stroke();
+      }
+      gctx.globalAlpha = 0.95;
+      gctx.strokeStyle = '#ff6a4a';
+      gctx.lineWidth = 3.6;
+      gctx.lineCap = 'round';
+      gctx.beginPath();
+      gctx.moveTo(bx2, byz);
+      gctx.lineTo(tx2, ty2);
+      gctx.stroke();
+      gctx.strokeStyle = '#ffe0d0';
+      gctx.lineWidth = 1.4;
+      gctx.beginPath();
+      gctx.moveTo(bx2, byz);
+      gctx.lineTo(tx2, ty2);
+      gctx.stroke();
+      const lg = gctx.createRadialGradient(bx2, byz, 0, bx2, byz, 5.5);
+      lg.addColorStop(0, 'rgba(255,230,216,0.9)');
+      lg.addColorStop(1, 'rgba(255,80,56,0)');
+      gctx.fillStyle = lg;
+      gctx.beginPath();
+      gctx.arc(bx2, byz, 5.5, 0, 6.283);
+      gctx.fill();
+      gctx.restore();
+    }
   }
   // ── IMPACT POPS: a hot radial flash where each round lands (or fizzles out). (proto 4695-4714) ──
   if (arena || impactFlashes.length) {
@@ -3302,9 +3357,21 @@ function renderMorph() {
   }
   // ── coup-de-grace screen flash + the SMASH meter readout. The HP bar, the enemies-left count,
   //    and the on-canvas button glow land with the win/lose HUD. (proto 4895-4960) ──
-  if (arena || smashFlash > 0 || defeatFlash > 0) {
+  if (arena || smashFlash > 0 || defeatFlash > 0 || playerHitFlash > 0) {
     const W = BW,
       H = BH;
+    // GET-HIT vignette: a SHARP red edge-pulse the instant a hit lands -- distinct from the white
+    // finisher pop; front-loaded so it punches then fades fast. Decays on REAL time right here so it
+    // can never persist. (proto 5244)
+    if (playerHitFlash > 0) {
+      const hk2 = Math.pow(Math.min(1, playerHitFlash / 0.25), 1.6);
+      const vg = gctx.createRadialGradient(W / 2, H / 2, H * 0.22, W / 2, H / 2, H * 0.72);
+      vg.addColorStop(0, 'rgba(170,20,16,0)');
+      vg.addColorStop(1, 'rgba(170,20,16,' + (0.62 * hk2).toFixed(3) + ')');
+      gctx.fillStyle = vg;
+      gctx.fillRect(0, 0, W, H);
+      playerHitFlash -= dtReal;
+    }
     // SLAM CONTACT FLASH: a frame-wide white pop the instant the finisher lands — it decays on REAL
     // time so it burns through the hitstop freeze and releases with it.
     if (slamFlash > 0) {
@@ -3368,7 +3435,17 @@ function drawEnemyActor(e) {
   const liftZ = e.z * T_HS * ZV; // hop / launch height -> screen px
   if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) return;
   const espd = Math.hypot(e.vx, e.vy);
-  const winding = e.kind === 'tele' && e.teleT > 0;
+  // the slam plays the greatsword booster-slam (seq 2) at NATURAL speed (1-to-1 with the
+  // player): a slow LEAD (rooted, the circle grows) telegraphs, then the rocket-up (t 0..strike),
+  // the crash, and the settle (t strike..1). (proto 4368)
+  const leading = e.kind === 'melee' && e.slamT > SLAM_ROCKET; // the telegraph lead
+  let slamAtk = null;
+  if (e.kind === 'melee' && e.slamT > 0 && e.slamT <= SLAM_ROCKET) {
+    slamAtk = { seq: 2, t: SLAM_STRIKE * (1 - e.slamT / SLAM_ROCKET) }; // rocket up, natural speed
+  } else if (e.kind === 'melee' && e.slamRec > 0) {
+    slamAtk = { seq: 2, t: SLAM_STRIKE + (1 - SLAM_STRIKE) * (1 - e.slamRec / SLAM_REC) }; // crash + settle
+  }
+  const winding = leading; // the red glow + rear-back tell during the lead
   const eFaces = buildWalker(ENEMY_PAL, {
     phase: e.walkPh,
     mov: Math.min(1, espd / 26),
@@ -3377,8 +3454,19 @@ function drawEnemyActor(e) {
     air: e.z > 1 ? Math.min(1, e.z / 14) : 0, // airborne pose while hopping/launched
     fall: 0,
     run: 0,
-    weapon: 'greatsword', // bots always carry their weapon (bench parity)
+    weapon: e.kind === 'ranged' ? 'heavybolt' : 'greatsword', // Lancer = gun, melee = blade
+    ...(slamAtk ? { atk: slamAtk } : {}),
   });
+  // the seq-2 booster-slam rockets the body up (atkLift), exactly like the player's slam
+  const eLift = slamAtk ? (walkerPose.atkLift || 0) * T_HS * ZV : 0;
+  // snapshot the morph's live joints + boost NOW -- walkerPose is shared and the body render
+  // (and the next enemy) will clobber it before the booster plumes draw below
+  const eFeet = (walkerPose.feet || []).map((f) => [f[0], f[1], f[2]]);
+  const eFists = (walkerPose.fists || []).map((f) => [f[0], f[1], f[2]]);
+  const eAtkB = walkerPose.atkBoost || 0;
+  const eMuzzle = walkerPose.muzzle
+    ? [walkerPose.muzzle[0], walkerPose.muzzle[1], walkerPose.muzzle[2]]
+    : null; // the bore joint (Lancer only) for the charge orb + muzzle flash
   // shadow stays on the GROUND; it shrinks + fades as the body rises
   const hk = Math.max(0, 1 - e.z / 30);
   const esbw = enemyShadowBuf.width,
@@ -3411,9 +3499,128 @@ function drawEnemyActor(e) {
   });
   const ew = enemyBuf.width * ZV,
     ehh = enemyBuf.height * ZV;
-  const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ);
+  const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ - eLift);
   gctx.globalAlpha = e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1;
   gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
+  // ── EMITTER FX (boosters + the Lancer's bore), all pose-projected onto the live joints so
+  //    they sit on the rig exactly like the player's. (proto 4439) ──
+  if (!e.dead) {
+    const eSC = ROVER_SCALE * ZV,
+      eSTl = Math.sin(0.92);
+    const ePose = {
+      heading: e.heading,
+      pitch: (winding ? -0.22 : 0) - (e.hitT > 0 ? 0.5 * (e.hitT / 0.18) : 0),
+      roll: 0,
+    };
+    const eLampPos = (m) => {
+      const r = roverRotate(ePose, m[0], m[1], m[2]);
+      return [esx + r[0] * eSC, esy - liftZ - eLift + (r[1] * T_CT - r[2] * eSTl) * eSC];
+    };
+    const eGlow = (x, y, rad, rgb, a) => {
+      if (a <= 0.012) return;
+      const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      gctx.fillStyle = g;
+      gctx.beginPath();
+      gctx.arc(x, y, rad, 0, 6.283);
+      gctx.fill();
+    };
+    // BOOSTER PLUMES: the player walker's jet boosters -- orange stacked-flame columns under each
+    // FOOT (the lift) and FIST (gauntlet jets). Ascent thrust + a retro-burn brake + the slam's
+    // own boost channel.
+    const eBoost = e.vz > -4 ? Math.max(0, Math.min(1, (e.vz + 6) / 18)) : 0;
+    const eRetro = e.vz < -11 && e.z < 16 ? Math.max(0, Math.min(1, (-e.vz - 8) / 16)) : 0;
+    const eAtkFire = slamAtk ? Math.min(1.4, eAtkB) : 0;
+    const eFire = Math.max(eBoost, eRetro * 0.95, eAtkFire);
+    if (eFire > 0.03) {
+      const ePlume = (bx, by, len, w, a) => {
+        const flick = 0.85 + Math.random() * 0.3; // living flame flicker
+        eGlow(bx, by + 1, w * 0.55, '255,244,210', a * 0.95); // white-hot core
+        eGlow(bx, by + 2 + 2.6 * len * flick, w, '255,168,70', a * 0.8); // orange
+        eGlow(bx, by + 2 + 5.4 * len * flick, w * 0.8, '255,120,40', a * 0.6); // deep orange
+        eGlow(bx, by + 2 + 8.4 * len * flick, w * 0.55, '230,80,30', a * 0.38); // tail
+      };
+      gctx.save();
+      gctx.globalCompositeOperation = 'lighter';
+      for (const ft of eFeet) {
+        const [bx, by] = eLampPos([ft[0], ft[1], ft[2] - 0.9]);
+        ePlume(bx, by, 1, 4.6, eFire); // sole columns: the lift
+      }
+      for (const fs of eFists) {
+        const [bx, by] = eLampPos([fs[0], fs[1], fs[2] - 1.6]);
+        ePlume(bx, by, 0.55, 3.0, eFire * 0.8); // gauntlet jets: shorter, sharper
+      }
+      gctx.restore();
+    }
+    // LANCER BORE: a swelling charge orb + the growing aim-lane while the bore winds up, then a
+    // hard muzzle flash on each round -- the player's heavy-bolt flash, in hostile red. All ride
+    // the projected bore, so they sit on the gun.
+    if (e.kind === 'ranged' && eMuzzle) {
+      const [mx, my] = eLampPos(eMuzzle);
+      gctx.save();
+      gctx.globalCompositeOperation = 'lighter';
+      if (e.chargeT > 0) {
+        const ck = Math.max(0, Math.min(1, 1 - e.chargeT / 0.7));
+        // LONG AIM-LANE telegraph: a fixed faint beam marks the full LOCKED firing line (bore ->
+        // wall), and a bright charge FILL grows along it from the bore to the far end as the
+        // wind-up completes -- the SAME charge-up as the slam circle (a fixed boundary that a
+        // growing fill races to meet), but a line. It fires the instant the fill lands.
+        const rmx = e.x + e.aimX * 8 - arena.x, // ray from the bore along the locked aim
+          rmy = e.y + e.aimY * 8 - arena.y;
+        const rb = rmx * e.aimX + rmy * e.aimY;
+        const rc = rmx * rmx + rmy * rmy - arena.radius * arena.radius;
+        const rt = -rb + Math.sqrt(Math.max(0, rb * rb - rc)); // forward wall hit
+        const boreZ = 9 * T_HS * ZV;
+        const [lsx, lsy0] = w2sG(e.x + e.aimX * 8, e.y + e.aimY * 8); // bore
+        const [lex, ley0] = w2sG(e.x + e.aimX * (8 + rt), e.y + e.aimY * (8 + rt)); // wall
+        const lsy = lsy0 - boreZ,
+          ley = ley0 - boreZ;
+        const fex = lsx + (lex - lsx) * ck, // the growing fill's leading edge
+          fey = lsy + (ley - lsy) * ck;
+        gctx.lineCap = 'round';
+        // 1) FIXED full lane -- faint, marks where the rounds will travel (the boundary)
+        gctx.strokeStyle = 'rgba(255,70,55,0.16)';
+        gctx.lineWidth = 7 * (ZV / 2.2);
+        gctx.beginPath();
+        gctx.moveTo(lsx, lsy);
+        gctx.lineTo(lex, ley);
+        gctx.stroke();
+        // 2) GROWING charge fill -- a bright beam racing down the lane to the wall
+        gctx.strokeStyle = 'rgba(255,95,62,' + (0.32 + 0.4 * ck).toFixed(3) + ')';
+        gctx.lineWidth = 7 * (ZV / 2.2);
+        gctx.beginPath();
+        gctx.moveTo(lsx, lsy);
+        gctx.lineTo(fex, fey);
+        gctx.stroke();
+        // 3) hot core + a bright cap at the fill's leading edge (the charge front)
+        gctx.strokeStyle = 'rgba(255,215,195,' + (0.4 + 0.5 * ck).toFixed(3) + ')';
+        gctx.lineWidth = 1.8 * (ZV / 2.2);
+        gctx.beginPath();
+        gctx.moveTo(lsx, lsy);
+        gctx.lineTo(fex, fey);
+        gctx.stroke();
+        eGlow(fex, fey, (2.5 + 2 * ck) * (ZV / 2.2), '255,210,180', 0.5 + 0.4 * ck);
+        // the swelling charge orb at the bore
+        const rad = (3 + 8 * ck) * (ZV / 2.2);
+        eGlow(mx, my, rad, '255,110,70', 0.3 + 0.5 * ck); // swelling red charge
+        eGlow(mx, my, rad * 0.45, '255,230,200', 0.45 + 0.5 * ck); // hot core
+      }
+      if (e.muzzleT > 0) {
+        const k = Math.min(1, e.muzzleT / 0.08);
+        const rad = 20 * (ZV / 2.2) * (0.7 + 0.5 * k);
+        const g2 = gctx.createRadialGradient(mx, my, 0, mx, my, rad);
+        g2.addColorStop(0, 'rgba(255,242,228,' + (0.95 * k).toFixed(2) + ')');
+        g2.addColorStop(0.35, 'rgba(255,120,80,' + (0.72 * k).toFixed(2) + ')');
+        g2.addColorStop(1, 'rgba(255,70,50,0)');
+        gctx.fillStyle = g2;
+        gctx.beginPath();
+        gctx.arc(mx, my, rad, 0, 6.283);
+        gctx.fill();
+      }
+      gctx.restore();
+    }
+  }
   // hit flash + a winding-up red glow (telegraph tell on the body too)
   if ((e.hitT > 0 || winding) && !e.dead) {
     gctx.save();
@@ -3937,17 +4144,17 @@ function updateMorph(dt, joy) {
       arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
       arenaPlayerHP = 100; // every encounter starts at full
       camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
-      // spawn the wave on a ring inside the wall, on walkable tiles. ~1 in 4 is a TELEGRAPH
-      // attacker (winds up a red-marked lunge you dash off); the rest are SLIME HOPPERS that
-      // bounce toward you. The spawn-beacon event-markers are deferred (surfaceWorld has no marker
-      // system) — each enemy's own threat chevron reads the wave. (proto 2745-2789)
+      // spawn the wave on a ring inside the wall. The wave splits MELEE (booster-hop slammers
+      // that root and crash a growing-circle SLAM at your spot) and RANGED Lancers (kite a band,
+      // then a charged 3-round volley down a locked aim-lane). Roughly 1 in 3 is a Lancer.
+      // (proto 2821-2846)
       enemies.length = 0;
       for (let n = 0; n < sealed.wave; n++) {
         const a = (n / sealed.wave) * 6.283 + hash(sealed.ci, sealed.cj, n) * 0.6;
         const rr = sealed.radius * (0.45 + 0.4 * hash(sealed.cj, sealed.ci, n + 7));
         const ex = sealed.x + Math.cos(a) * rr;
         const ey = sealed.y + Math.sin(a) * rr;
-        const tele = hash(sealed.ci + n, sealed.cj, 91) > 0.74;
+        const ranged = hash(sealed.ci, sealed.cj, n + 13) < 0.34;
         enemies.push({
           x: ex,
           y: ey,
@@ -3961,24 +4168,25 @@ function updateMorph(dt, joy) {
           hitT: 0,
           dead: false,
           deadT: 0,
-          kind: tele ? 'tele' : 'hop',
-          hop: Math.random() * 6.283, // slime hop phase
+          kind: ranged ? 'ranged' : 'melee',
+          hop: Math.random() * 6.283, // hop phase
           hopCd: 0.3 + Math.random() * 0.5,
-          teleT: 0, // telegraph wind-up timer (0 = not winding)
-          teleX: 0,
-          teleY: 0,
+          slamT: 0, // slam wind-up timer (0 = not winding)
+          slamX: 0,
+          slamY: 0,
+          slamRec: 0, // slam recovery timer (the crash + settle tail)
           launched: 0, // > 0 while flying from a hit (pinball state)
           hitCd: 0,
+          chargeT: 0, // ranged: bore wind-up timer (0 = idle)
+          shotsLeft: 0, // ranged: rounds left in the current volley
+          fireT: 0, // ranged: gap between rounds
+          muzzleT: 0, // ranged: muzzle-flash hang
+          aimX: 0, // ranged: locked lane direction (set at charge start)
+          aimY: 0,
+          volleyCd: ranged ? 0.8 + Math.random() * 0.8 : 0, // ranged: reload before charging
+          strafeSign: Math.random() < 0.5 ? -1 : 1, // ranged: strafe direction
         });
-        // wave-spawn beacon over each enemy: red = telegraph attacker (the heavy hits to watch),
-        // amber = slime hopper
-        spawnEventMarker(
-          ex,
-          ey,
-          tele ? '255,70,60' : '255,150,50',
-          tele ? 0.9 : 0.8,
-          tele ? 34 : 26,
-        );
+        spawnEventMarker(ex, ey, '255,70,60', 0.85, 30); // wave-spawn beacon
       }
     }
   }
@@ -4141,55 +4349,44 @@ function updateMorph(dt, joy) {
       // ── grounded AI ──
       let mvx = 0,
         mvy = 0;
-      if (e.kind === 'tele') {
-        // TELEGRAPH attacker: at lunge range, wind up a RED-MARKED dash, then strike the marked
-        // spot. You read the marker and move off it.
-        if (e.teleT > 0) {
-          e.teleT -= dt; // winding up: rooted, the marker grows
-          if (e.teleT <= 0) {
-            const ld = Math.hypot(e.teleX - e.x, e.teleY - e.y) || 1;
-            e.vx = ((e.teleX - e.x) / ld) * 150;
-            e.vy = ((e.teleY - e.y) / ld) * 150;
-            e.lungeT = 0.32;
+      if (e.kind === 'melee') {
+        // MELEE morph: booster-hop toward the player, then root and rear up the
+        // greatsword booster-slam (seq 2) over a growing red circle at your spot.
+        // Step off the circle before the crash. Hit = the slam's strike frame. (proto 3009)
+        if (e.slamT > 0) {
+          e.slamT -= dt; // WIND-UP: rooted (slow telegraph lead, then the rocket-up)
+          if (e.slamT <= 0) {
+            // CRASH: the seq-2 strike frame lands -- a heavy, weighty hit
+            const sd = Math.hypot(e.slamX - buggy.x, e.slamY - buggy.y);
+            if (sd < SLAM_R && smashFlash <= 0) {
+              arenaPlayerHP = Math.max(0, arenaPlayerHP - 18); // a big bite -- it's a SLAM
+              const kd = Math.max(5, sd);
+              buggy.vx += ((buggy.x - e.slamX) / kd) * 175; // shoved back by the impact
+              buggy.vy += ((buggy.y - e.slamY) / kd) * 175;
+              floaters.push({
+                x: buggy.x,
+                y: buggy.y,
+                z: 20,
+                vy: 30,
+                age: 0,
+                life: 0.8,
+                text: '18',
+                c: '255,80,64',
+                big: true,
+              });
+              playerHitFlash = 0.25; // a sharp red edge-pulse: you took the slam
+              camShakeAmp = Math.min(8, camShakeAmp + 2.5); // a connect kicks harder
+            }
+            hitstopT = Math.max(hitstopT, hitstopFor(_slamStep)); // the impact FREEZE (weight)
+            camShakeAmp = Math.min(7, camShakeAmp + 4.2); // a heavy jolt
+            spawnEventMarker(e.slamX, e.slamY, '255,75,55', 1.0, SLAM_R + 3); // impact shock
+            e.slamRec = SLAM_REC; // the crash-through + settle tail
+            e.hitCd = 1.7;
           }
-        } else if (e.lungeT > 0) {
-          e.lungeT -= dt; // the lunge: a fast committed dash
-          e.x += e.vx * dt;
-          e.y += e.vy * dt;
-          e.vx *= Math.exp(-dt * 4);
-          e.vy *= Math.exp(-dt * 4);
-          if (d < ENEMY_R + 9 && e.hitCd <= 0 && smashFlash <= 0) {
-            arenaPlayerHP = Math.max(0, arenaPlayerHP - 14); // the lunge bites hard
-            camShakeAmp = Math.min(4, camShakeAmp + 1.4);
-            floaters.push({
-              x: buggy.x,
-              y: buggy.y,
-              z: 20,
-              vy: 30,
-              age: 0,
-              life: 0.7,
-              text: '14',
-              c: '255,90,74',
-              big: true,
-            });
-            e.hitCd = 1.4;
-          }
-        } else if (d > 64) {
-          mvx = (dx / d) * 24; // close the gap
-          mvy = (dy / d) * 24;
-        } else if (e.hitCd <= 0) {
-          e.teleT = 0.65; // commit a telegraph at the player's CURRENT spot
-          e.teleX = buggy.x;
-          e.teleY = buggy.y;
-          e.hitCd = 1.7;
-          spawnEventMarker(e.x, e.y, '255,70,60', 0.68, 32); // INCOMING: danger beacon
-        } else {
-          mvx = (-dy / d) * 16; // strafe while on cooldown
-          mvy = (dx / d) * 16;
-        }
-      } else {
-        // SLIME HOP: bounce toward the player in arcs (the DQ slime read)
-        if (e.z > 0 || e.vz > 0) {
+        } else if (e.slamRec > 0) {
+          e.slamRec -= dt; // RECOVERY: the crash + settle plays out, still rooted
+        } else if (e.z > 0 || e.vz > 0) {
+          // airborne booster-hop arc
           e.x += e.vx * dt;
           e.y += e.vy * dt;
           e.z += e.vz * dt;
@@ -4200,33 +4397,91 @@ function updateMorph(dt, joy) {
             e.vx = 0;
             e.vy = 0;
           }
-        } else {
+        } else if (d < 16 && e.hitCd <= 0) {
+          // close in -> commit the slam centered on the player's spot (you must run clear)
+          e.slamT = SLAM_TOTAL;
+          e.slamX = buggy.x;
+          e.slamY = buggy.y;
+          e.hitCd = 1.7;
+          spawnEventMarker(buggy.x, buggy.y, '255,70,60', 0.7, 30); // INCOMING beacon
+        } else if (d > 40) {
+          // far: booster-hop in (the dramatic approach)
           e.hopCd -= dt;
           if (e.hopCd <= 0) {
-            const sp = d > 14 ? 30 : 10; // hop in; small settle-hops when adjacent
-            e.vx = (dx / d) * sp;
-            e.vy = (dy / d) * sp;
-            e.vz = 40;
-            e.hopCd = 0.55 + Math.random() * 0.4;
-            // a hopper leaping IN from threat range gets a quick beacon
-            if (d > 14 && d < 52) spawnEventMarker(e.x, e.y, '255,150,50', 0.5, 20);
+            e.vx = (dx / d) * 48;
+            e.vy = (dy / d) * 48;
+            e.vz = 56; // booster leap
+            e.hopCd = 0.5 + Math.random() * 0.35;
           }
+        } else {
+          // close the final gap on the ground (no hop overshoot) until slam range
+          mvx = (dx / d) * 30;
+          mvy = (dy / d) * 30;
         }
-        if (d < ENEMY_R + 7 && e.hitCd <= 0 && smashFlash <= 0) {
-          arenaPlayerHP = Math.max(0, arenaPlayerHP - 6);
-          camShakeAmp = Math.min(4, camShakeAmp + 0.7);
-          floaters.push({
-            x: buggy.x,
-            y: buggy.y,
-            z: 20,
-            vy: 30,
-            age: 0,
-            life: 0.6,
-            text: '6',
-            c: '255,90,74',
-            big: false,
-          });
-          e.hitCd = 0.85;
+      } else if (e.kind === 'ranged') {
+        // RANGED Lancer: booster-hop to HOLD a mid-range band, then ROOT, charge the bore, and
+        // fire a 3-round volley down a LOCKED aim-lane at your spot. Keep moving to dodge; the
+        // rooted charge is the punish window. It faces you the whole time. (proto 3078)
+        if (e.muzzleT > 0) e.muzzleT -= dt;
+        const KMIN = arena.radius * 0.62, // crowded -> hop away
+          KMAX = arena.radius * 0.95; // too far -> hop in
+        if (e.chargeT > 0) {
+          e.chargeT -= dt; // CHARGE: rooted, the bore winds up (telegraph)
+          if (e.chargeT <= 0) {
+            e.shotsLeft = 3; // volley begins
+            e.fireT = 0;
+          }
+        } else if (e.shotsLeft > 0) {
+          e.fireT -= dt; // FIRING: rooted, one round per gap, straight down the locked lane
+          if (e.fireT <= 0) {
+            const ox = e.x + e.aimX * 8, // leave the bore along the telegraphed lane
+              oy = e.y + e.aimY * 8,
+              oz = 9;
+            enemyBolts.push({ ...spawnBolt(ox, oy, e.aimX, e.aimY, LANCER_BOLT), z: oz });
+            e.muzzleT = 0.09; // muzzle flash hang
+            e.shotsLeft -= 1;
+            e.fireT = 0.16; // gap between rounds
+            if (e.shotsLeft <= 0) e.volleyCd = 1.7 + Math.random() * 0.6; // reload
+          }
+        } else if (e.z > 0 || e.vz > 0) {
+          // airborne kite-hop arc
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          e.z += e.vz * dt;
+          e.vz -= GRAV * dt;
+          if (e.z <= 0) {
+            e.z = 0;
+            e.vz = 0;
+            e.vx = 0;
+            e.vy = 0;
+          }
+        } else if (e.volleyCd > 0) {
+          e.volleyCd -= dt; // RELOADING: kite the band, holding distance
+          e.hopCd -= dt;
+          if (e.hopCd <= 0) {
+            let hx, hy;
+            if (d < KMIN) {
+              hx = -dx / d; // retreat
+              hy = -dy / d;
+            } else if (d > KMAX) {
+              hx = dx / d; // close in
+              hy = dy / d;
+            } else {
+              hx = (-dy / d) * e.strafeSign; // strafe across
+              hy = (dx / d) * e.strafeSign;
+            }
+            e.vx = hx * 44;
+            e.vy = hy * 44;
+            e.vz = 52; // booster leap
+            e.hopCd = 0.55 + Math.random() * 0.4;
+          }
+        } else {
+          // reloaded + grounded: LOCK the aim lane onto your spot, then charge the volley
+          const ld = Math.hypot(dx, dy) || 1;
+          e.aimX = dx / ld;
+          e.aimY = dy / ld;
+          e.chargeT = 0.7;
+          spawnEventMarker(e.x, e.y, '255,150,60', 0.6, 12); // charge ignition at the bore
         }
       }
       // separation so a grounded pack fans out instead of stacking
@@ -4250,7 +4505,9 @@ function updateMorph(dt, joy) {
       e.x = cf.x;
       e.y = cf.y;
       const sp = Math.hypot(e.vx, e.vy);
-      if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
+      if (e.kind === 'ranged')
+        e.heading = Math.atan2(dy, dx); // the Lancer keeps the bore on you
+      else if (sp > 1) e.heading = Math.atan2(e.vy, e.vx);
       else e.heading = Math.atan2(dy, dx); // face the player when still
       e.walkPh += (Math.max(sp, e.z > 0 ? 30 : 0) / 30) * dt * 9;
     }
@@ -4526,6 +4783,45 @@ function updateMorph(dt, joy) {
     }
     for (const fz of boltRes.fizzles)
       impactFlashes.push({ x: fz.x, y: fz.y, z: 6, age: 0, life: 0.08 });
+    // ── LANCER BOLTS in flight: the enemy's rounds, aimed at YOU. Same law, with a player-shaped
+    //    target adapter (HP is a scalar here). Impact = damage + knock + the sharp get-hit pulse;
+    //    rounds that leave the ring are dropped. (proto 3445) ──
+    const pTarget = {
+      x: buggy.x,
+      y: buggy.y,
+      hp: arenaPlayerHP,
+      vx: buggy.vx,
+      vy: buggy.vy,
+      hitT: 0,
+      dead: arenaPlayerHP <= 0,
+    };
+    const eBoltRes = updateBolts(enemyBolts, dt, [pTarget], null);
+    arenaPlayerHP = Math.max(0, pTarget.hp);
+    buggy.vx = pTarget.vx;
+    buggy.vy = pTarget.vy;
+    for (const { bolt: bo } of eBoltRes.impacts) {
+      floaters.push({
+        x: buggy.x,
+        y: buggy.y,
+        z: 20,
+        vy: 30,
+        age: 0,
+        life: 0.7,
+        text: '' + bo.dmg,
+        c: '255,80,64',
+        big: false,
+      });
+      playerHitFlash = 0.25; // the sharp red edge-pulse: a round bit
+      camShakeAmp = Math.min(8, camShakeAmp + 2.2);
+      impactFlashes.push({ x: buggy.x, y: buggy.y, z: 9, age: 0, life: 0.12 });
+      hitstopT = Math.max(hitstopT, 0.04);
+    }
+    for (const fz of eBoltRes.fizzles)
+      impactFlashes.push({ x: fz.x, y: fz.y, z: 6, age: 0, life: 0.08 });
+    for (let i = enemyBolts.length - 1; i >= 0; i--) {
+      const bo = enemyBolts[i];
+      if (Math.hypot(bo.x - arena.x, bo.y - arena.y) > arena.radius + 8) enemyBolts.splice(i, 1);
+    }
     // ── MORTAR SHELLS in flight: ballistic on world time; the landing is the cannon's pinball
     //    beat — a shock ring, radial falloff damage, the FULL LAUNCH, and the heaviest gun hitstop.
     //    (proto 3327-3399; the shell-trail / blast sparks, the floaters, and the slam flash are
@@ -4661,6 +4957,7 @@ function updateMorph(dt, joy) {
       playerGun = null;
       comboActive = false;
       bolts.length = 0;
+      enemyBolts.length = 0;
       impactFlashes.length = 0;
       lobShells.length = 0;
       aoeRings.length = 0;
@@ -4944,6 +5241,7 @@ function resetMorphState() {
   playerGun = null;
   gunAim = 0;
   bolts.length = 0;
+  enemyBolts.length = 0;
   lobShells.length = 0;
   aoeRings.length = 0;
   sparks.length = 0;
