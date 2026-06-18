@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Descent — continuous orbit to surface</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        color: #cfe0ff;
+      }
+      #stage {
+        position: fixed;
+        inset: 0 0 132px 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #000;
+      }
+      #cv {
+        display: block;
+        height: 100%;
+        max-width: 100%;
+        aspect-ratio: 9 / 16;
+        image-rendering: auto;
+      }
+      #panel {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+        background: linear-gradient(0deg, rgba(2, 4, 9, 0.96), rgba(2, 4, 9, 0.75));
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        align-items: center;
+      }
+      .row::-webkit-scrollbar {
+        display: none;
+      }
+      button {
+        font:
+          600 11px/1 ui-monospace,
+          monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #ffce8a;
+        background: transparent;
+        border: 1px solid rgba(255, 179, 71, 0.45);
+        border-radius: 999px;
+        padding: 11px 15px;
+        min-height: 42px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      button.solid {
+        color: #05070e;
+        background: #ffb347;
+        border-color: #ffb347;
+      }
+      button.on {
+        color: #05070e;
+        background: #8fd0ff;
+        border-color: #8fd0ff;
+      }
+      label {
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: rgba(150, 180, 230, 0.6);
+        min-width: 58px;
+      }
+      input[type='range'] {
+        flex: 1;
+        height: 30px;
+        accent-color: #ffb347;
+      }
+      #scrubRow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas id="cv"></canvas></div>
+    <div id="panel">
+      <div id="scrubRow">
+        <label id="phaseLbl">orbit</label>
+        <input id="scrub" type="range" min="0" max="1000" value="0" />
+      </div>
+      <div class="row">
+        <button id="play" class="solid">Play</button>
+        <button id="mute">Sound on</button>
+        <span style="flex: 1"></span>
+      </div>
+      <div class="row" id="biomes"></div>
+    </div>
+    <script type="module" src="./descent-flight.js"></script>
+  </body>
+</html>
