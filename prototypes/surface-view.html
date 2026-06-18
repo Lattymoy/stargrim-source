@@ -614,12 +614,19 @@
       let gravIdx = 2, // 'Normal' = Mac's tuned default
         GRAV = GRAV_BASE,
         GSLOPE = GSLOPE_BASE;
-      // ── MELEE SLAM tuning (the enemy's greatsword-3 booster slam). Shared by the
-      //    AI (commit + crash) and the render (the growing circle + the seq-2 anim). ──
-      const SLAM_WINDUP = 1.0, // wind-up: rear up while the circle grows to full (slow = readable)
-        SLAM_REC = 0.34, // the crash + settle tail after the hit lands
-        SLAM_R = 26, // circle / hit radius in world units (the larger telegraph)
-        SLAM_STRIKE = 0.55; // the seq-2 strike frame (greatsword 3rd attack strikeAt)
+      // ── MELEE SLAM tuning. The enemy plays the greatsword 3rd attack (seq 2, the booster
+      //    slam) 1-to-1 with the player: the timing comes straight from GREATSWORD_COMBO and
+      //    plays at NATURAL speed, so it reads identically. A slow LEAD grows the telegraph
+      //    circle (rooted) before the rocket-up; the crash lands on the strike frame. Shared
+      //    by the AI (commit/crash) + the render (the circle + the seq-2 pose + lift). ──
+      const _slamStep = GREATSWORD_COMBO.steps[2];
+      const SLAM_DUR = _slamStep.dur, // seq 2's native duration -- played at natural speed
+        SLAM_STRIKE = _slamStep.strikeAt, // the crash frame within seq 2
+        SLAM_LEAD = 0.5, // slow telegraph (rooted, circle growing) before the rocket-up
+        SLAM_R = 26; // circle / hit radius in world units
+      const SLAM_ROCKET = SLAM_STRIKE * SLAM_DUR, // rocket-up real time (natural)
+        SLAM_TOTAL = SLAM_LEAD + SLAM_ROCKET, // wind-up total: slamT starts here, crash at 0
+        SLAM_REC = (1 - SLAM_STRIKE) * SLAM_DUR; // crash-through + settle (natural)
       function applyGravity() {
         const m = GRAV_PRESETS[gravIdx].m;
         GRAV = GRAV_BASE * m;
@@ -2992,28 +2999,32 @@
               // greatsword booster-slam (seq 2) over a growing red circle at your spot.
               // Step off the circle before the crash. Hit = the slam's strike frame.
               if (e.slamT > 0) {
-                e.slamT -= dt; // WIND-UP: rooted, rear up while the circle grows
+                e.slamT -= dt; // WIND-UP: rooted (slow telegraph lead, then the rocket-up)
                 if (e.slamT <= 0) {
-                  // CRASH: the slam lands (the seq-2 strike frame)
+                  // CRASH: the seq-2 strike frame lands -- a heavy, weighty hit
                   const sd = Math.hypot(e.slamX - buggy.x, e.slamY - buggy.y);
                   if (sd < SLAM_R && smashFlash <= 0) {
-                    arenaPlayerHP = Math.max(0, arenaPlayerHP - 16); // caught in the slam
+                    arenaPlayerHP = Math.max(0, arenaPlayerHP - 18); // a big bite -- it's a SLAM
+                    const kd = Math.max(5, sd);
+                    buggy.vx += ((buggy.x - e.slamX) / kd) * 175; // shoved back by the impact
+                    buggy.vy += ((buggy.y - e.slamY) / kd) * 175;
                     floaters.push({
                       x: buggy.x,
                       y: buggy.y,
                       z: 20,
                       vy: 30,
                       age: 0,
-                      life: 0.7,
-                      text: '16',
-                      c: '255,90,74',
+                      life: 0.8,
+                      text: '18',
+                      c: '255,80,64',
                       big: true,
                     });
                   }
-                  camShakeAmp = Math.min(6, camShakeAmp + 2.8); // the slam jolt (lands either way)
-                  spawnEventMarker(e.slamX, e.slamY, '255,60,50', 1.0, SLAM_R + 1); // impact burst
-                  e.slamRec = SLAM_REC; // the crash + settle tail of the animation
-                  e.hitCd = 1.4;
+                  hitstopT = Math.max(hitstopT, hitstopFor(_slamStep)); // the impact FREEZE (weight)
+                  camShakeAmp = Math.min(7, camShakeAmp + 4.2); // a heavy jolt
+                  spawnEventMarker(e.slamX, e.slamY, '255,75,55', 1.0, SLAM_R + 3); // impact shock
+                  e.slamRec = SLAM_REC; // the crash-through + settle tail
+                  e.hitCd = 1.7;
                 }
               } else if (e.slamRec > 0) {
                 e.slamRec -= dt; // RECOVERY: the crash + settle plays out, still rooted
@@ -3029,23 +3040,26 @@
                   e.vx = 0;
                   e.vy = 0;
                 }
-              } else if (d < SLAM_R + 12 && e.hitCd <= 0) {
-                // in range, grounded, off cooldown -> commit the slam at the player's spot
-                e.slamT = SLAM_WINDUP;
+              } else if (d < 16 && e.hitCd <= 0) {
+                // close in -> commit the slam centered on the player's spot (you must run clear)
+                e.slamT = SLAM_TOTAL;
                 e.slamX = buggy.x;
                 e.slamY = buggy.y;
                 e.hitCd = 1.7;
-                spawnEventMarker(e.x, e.y, '255,70,60', 0.7, 30); // INCOMING beacon
-              } else {
-                // booster-hop toward the player (chase)
+                spawnEventMarker(buggy.x, buggy.y, '255,70,60', 0.7, 30); // INCOMING beacon
+              } else if (d > 40) {
+                // far: booster-hop in (the dramatic approach)
                 e.hopCd -= dt;
                 if (e.hopCd <= 0) {
-                  const sp = d > 24 ? 48 : 16; // big hops in, settle-hops when close
-                  e.vx = (dx / d) * sp;
-                  e.vy = (dy / d) * sp;
-                  e.vz = 56; // booster launch
+                  e.vx = (dx / d) * 48;
+                  e.vy = (dy / d) * 48;
+                  e.vz = 56; // booster leap
                   e.hopCd = 0.5 + Math.random() * 0.35;
                 }
+              } else {
+                // close the final gap on the ground (no hop overshoot) until slam range
+                mvx = (dx / d) * 30;
+                mvy = (dy / d) * 30;
               }
             }
             // separation so a grounded pack fans instead of stacking
@@ -4200,7 +4214,7 @@
           // radius; the fill grows to time the slam.
           for (const e of enemies) {
             if (e.dead || e.kind !== 'melee' || e.slamT <= 0) continue;
-            const grow = Math.max(0, Math.min(1, 1 - e.slamT / SLAM_WINDUP));
+            const grow = Math.max(0, Math.min(1, 1 - e.slamT / SLAM_TOTAL));
             const [mx, my] = w2sG(e.slamX, e.slamY);
             const wR = SLAM_R; // SLAM radius -- the larger telegraph (matches the hit check)
             const rx = wR * ZV,
@@ -4228,15 +4242,17 @@
           const liftZ = e.z * T_HS * ZV; // hop / launch height -> screen px
           if (esx < -60 || esx > BW + 60 || esy < -60 || esy > BH + 60) return;
           const espd = Math.hypot(e.vx, e.vy);
-          const winding = e.kind === 'melee' && e.slamT > 0;
-          // the slam plays the greatsword booster-slam (seq 2): rear up over the wind-up
-          // (t 0..strike), then the crash + settle over the recovery (t strike..1).
+          // the slam plays the greatsword booster-slam (seq 2) at NATURAL speed (1-to-1 with
+          // the player): a slow LEAD (rooted, the circle grows) telegraphs, then the rocket-up
+          // (t 0..strike), the crash, and the settle (t strike..1).
+          const leading = e.kind === 'melee' && e.slamT > SLAM_ROCKET; // the telegraph lead
           let slamAtk = null;
-          if (e.kind === 'melee' && e.slamT > 0) {
-            slamAtk = { seq: 2, t: SLAM_STRIKE * (1 - e.slamT / SLAM_WINDUP) };
+          if (e.kind === 'melee' && e.slamT > 0 && e.slamT <= SLAM_ROCKET) {
+            slamAtk = { seq: 2, t: SLAM_STRIKE * (1 - e.slamT / SLAM_ROCKET) }; // rocket up, natural speed
           } else if (e.kind === 'melee' && e.slamRec > 0) {
-            slamAtk = { seq: 2, t: SLAM_STRIKE + (1 - SLAM_STRIKE) * (1 - e.slamRec / SLAM_REC) };
+            slamAtk = { seq: 2, t: SLAM_STRIKE + (1 - SLAM_STRIKE) * (1 - e.slamRec / SLAM_REC) }; // crash + settle
           }
+          const winding = leading; // the red glow + rear-back tell during the lead
           const eFaces = buildWalker(ENEMY_PAL, {
             phase: e.walkPh,
             mov: Math.min(1, espd / 26),
@@ -4248,6 +4264,8 @@
             weapon: 'greatsword', // bots always carry their weapon (bench parity)
             ...(slamAtk ? { atk: slamAtk } : {}),
           });
+          // the seq-2 booster-slam rockets the body up (atkLift), exactly like the player's slam
+          const eLift = slamAtk ? (walkerPose.atkLift || 0) * T_HS * ZV : 0;
           // shadow stays on the GROUND; it shrinks + fades as the body rises
           const hk = Math.max(0, 1 - e.z / 30);
           const esbw = enemyShadowBuf.width,
@@ -4284,7 +4302,7 @@
           });
           const ew = enemyBuf.width * ZV,
             ehh = enemyBuf.height * ZV;
-          const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ);
+          const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ - eLift);
           gctx.globalAlpha = e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1;
           gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
           // hit flash + a winding-up red glow (telegraph tell on the body too)
