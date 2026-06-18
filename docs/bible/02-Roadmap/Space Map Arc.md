@@ -450,3 +450,17 @@ galaxy** within the universe search band + a **random outer-rim system** (a gala
 from centre, never the core), random per new game + fixed for the session. So `game.location`
 carries `{universeSeed, galaxySeed, systemSeed}` from boot and warping out orbits the real
 system. Verified the picked system resolves in the regenerated galaxy.
+
+**Warp-out fixes audit (2026-06-17).** Both fixes verified correct + complete + test-safe:
+the dt fix's only `dt` use is the `s = dt/1000` conversion (every ease now reads seconds); the
+random start lives in `startRuntime` (not `createGameState`, which stays bare) so the
+game-state test still passes + no test boots the runtime; the start galaxy is within the map's
++/-60 search band so the universe tier stays coherent; and the picked system resolves in the
+regenerated galaxy (round-trip tested). **Perf finding (pre-existing, now hot):**
+`GalaxyMap._findUniverseNodeForSeed` runs `queryUniverse(+/-60)` on every map entry --
+**~31ms, 2116 galaxies generated in full before the linear scan** -- purely to position home at
+its real universe coordinate (cosmetic; falls back to origin if not found). Now that warp-out
+resolves correctly, this hitch lands on every warp-out. Cleanest fix: carry the galaxy's
+universe `wx/wy` in `game.location` (the descend already knows it) so `setHomeBySeed` skips the
+search. **Still open:** the recenter ease is frame-rate-dependent (`dt`-scale it); startRuntime's
+`@param start` JSDoc says 'map' but the code defaults to 'flight'.
