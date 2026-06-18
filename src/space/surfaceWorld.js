@@ -1478,7 +1478,9 @@ function renderArrivalAtmo(ctx, w, h) {
       scrollY %= span;
     }
     const e = BW / 2 + ZV * (scrollX - span / 2 - camShX);
-    const f = HORIZON - (dZ - camVert) * T_HS * ZV + T_CT * ZV * (scrollY - span / 2);
+    // the deck is distant atmosphere: it ignores camVert (the speed rumble / landing bob) so it
+    // stays steady instead of bobbing with the ship. camVert is ~0 during the arrival anyway.
+    const f = HORIZON - dZ * T_HS * ZV + T_CT * ZV * (scrollY - span / 2);
     if (op > 0.004) {
       ctx.save();
       ctx.globalAlpha = clamp01(op);
