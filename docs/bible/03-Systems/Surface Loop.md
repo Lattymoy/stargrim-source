@@ -76,6 +76,9 @@ The two decks behave differently:
   never running off-screen however far you fly. It fades to clear at idle altitude (you
   settle below it) and fades back in as you climb into it by flying fast. Being an infinite
   affine field it is full immersion: broken cloud across the whole view with no horizon line.
+  As distant atmosphere the deck **ignores `camVert`** (the speed rumble / landing bob) so it
+  holds steady instead of bobbing with the ship, and its screen origin is **snapped to whole
+  pixels** so the nearest-neighbour (pixelArt) tiling does not shimmer as it scrolls.
 
 **The fly-in:** the arrival opens with the ship offscreen. `startArrival` captures the
 landing column, anchors the camera on it, and places the ship about 1.1 view-widths to the
