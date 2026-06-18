@@ -274,32 +274,46 @@
       const LIGHT = norm3(0.16, 0.2, 0.97);
       const AMB = 0.32,
         DIR = 0.78;
-      // ---------------- biome wall textures (ground ramps, from biomePalettes.js) ----------------
+      // ---------------- biome wall textures (ground ramps + per-biome treatment) ----------------
       const BIOMES = [
         {
           label: 'Lunar',
           ramp: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'],
+          treat: 'rock',
         },
         {
           label: 'Barren',
           ramp: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'],
+          treat: 'rock',
         },
         {
           label: 'Red Mesa',
           ramp: ['#1c1008', '#3a1e12', '#5e3220', '#864c30', '#b06e44', '#d49460'],
+          treat: 'strata',
         },
-        { label: 'Ice', ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'] },
+        {
+          label: 'Ice',
+          ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'],
+          treat: 'ice',
+          tintHex: '#e6f2f6',
+        },
         {
           label: 'Methane Ice',
           ramp: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'],
+          treat: 'ice',
+          tintHex: '#e0eefa',
         },
         {
           label: 'Scorched',
           ramp: ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'],
+          treat: 'lava',
+          tintHex: '#ffa235',
         },
         {
           label: 'Verdant',
           ramp: ['#23211a', '#34301f', '#4a4326', '#5e5630', '#746a3c', '#8c8150'],
+          treat: 'moss',
+          tintHex: '#3a6e28',
         },
       ];
       function hexRGB(h) {
@@ -309,7 +323,10 @@
           parseInt(h.slice(5, 7), 16),
         ];
       }
-      BIOMES.forEach((b) => (b.rgb = b.ramp.map(hexRGB)));
+      BIOMES.forEach((b) => {
+        b.rgb = b.ramp.map(hexRGB);
+        b.tint = b.tintHex ? hexRGB(b.tintHex) : null;
+      });
       let activeBiome = BIOMES[0];
       function rampRGB(rgb, t) {
         t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -319,6 +336,57 @@
         const a = rgb[i],
           b = rgb[Math.min(i + 1, rgb.length - 1)];
         return [a[0] + (b[0] - a[0]) * fr, a[1] + (b[1] - a[1]) * fr, a[2] + (b[2] - a[2]) * fr];
+      }
+      // cheap bilinear value noise (hash2 is [0,1))
+      function vn(x, y) {
+        const xi = Math.floor(x),
+          yi = Math.floor(y),
+          xf = x - xi,
+          yf = y - yi;
+        const u = xf * xf * (3 - 2 * xf),
+          v = yf * yf * (3 - 2 * yf);
+        const a = hash2(xi, yi),
+          b = hash2(xi + 1, yi),
+          c = hash2(xi, yi + 1),
+          d = hash2(xi + 1, yi + 1);
+        return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
+      }
+      function mix3(col, t, g) {
+        col[0] = col[0] * (1 - g) + t[0] * g;
+        col[1] = col[1] * (1 - g) + t[1] * g;
+        col[2] = col[2] * (1 - g) + t[2] * g;
+      }
+      // per-biome surface treatment layered onto the ramp colour
+      function treat(kind, wx, wy, z, sh, lam, col, tint) {
+        if (kind === 'rock' || kind === 'strata') {
+          // sedimentary strata: brightness banding up the wall (z) + faint mottle
+          const amp = kind === 'strata' ? 0.12 : 0.06;
+          const band = Math.sin(z * 0.85 + vn(wx * 0.04, wy * 0.04) * 3.2);
+          const f = 1 + band * amp + (vn(wx * 0.25, wy * 0.25) - 0.5) * 0.05;
+          col[0] *= f;
+          col[1] *= f;
+          col[2] *= f;
+        } else if (kind === 'lava' && z < -2 && tint) {
+          // molten veins on the floor: bright emissive ridges where the crack field peaks
+          const n = vn(wx * 0.06, wy * 0.06);
+          const vein = 1 - Math.min(1, Math.abs(n - 0.5) / 0.07);
+          if (vein > 0) mix3(col, tint, vein * vein * 0.92);
+        } else if (kind === 'ice') {
+          // sheen on lit faces + thin darker fracture grooves
+          if (sh > 0.72 && tint) mix3(col, tint, (sh - 0.72) * 0.5);
+          const n = vn(wx * 0.045, wy * 0.045);
+          const fr = 1 - Math.min(1, Math.abs(n - 0.5) / 0.045);
+          if (fr > 0) {
+            const d = 1 - fr * 0.28;
+            col[0] *= d;
+            col[1] *= d;
+            col[2] *= d;
+          }
+        } else if (kind === 'moss' && lam > 0.3 && tint) {
+          // lichen patches on the lit upper rock
+          const n = vn(wx * 0.03, wy * 0.03);
+          if (n > 0.55) mix3(col, tint, Math.min(1, (n - 0.55) * 2) * 0.5);
+        }
       }
       function projX(wx) {
         return RW / 2 + (wx - camX) * ZV;
@@ -338,6 +406,7 @@
         sh *= 0.74 + 0.26 * smooth(hfac);
         // paint the wall/floor through the active biome ramp (shadow -> lit maps dark -> light stop)
         const col = rampRGB(activeBiome.rgb, (sh - 0.25) / 0.85);
+        treat(activeBiome.treat, wx, wy, z, sh, lam, col, activeBiome.tint);
         if (showZones && z < -2 && combatAt(wx, wy)) {
           col[0] = Math.min(255, col[0] + 20);
           col[1] *= 0.84;

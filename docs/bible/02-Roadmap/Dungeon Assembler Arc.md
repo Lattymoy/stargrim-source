@@ -326,6 +326,17 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   palettes become the dungeon wall textures. Next: richer per-biome wall treatments beyond
   recolour (strata, material cues like scorched lava veins / icy sheen), and propagating the
   biome ramp to the block builder's walk view. Awaiting Mac reacting to biome walls.
+
+  **Per-biome wall treatments added (2026-06-18):** beyond the recolour, each biome now
+  layers procedural surface detail onto the ramp in `shadeRGB`, via a cheap bilinear
+  value-noise (`vn`, on the existing `hash2`) and a `treat(kind, ...)` dispatcher: rock/strata
+  = brightness banding up the wall face by height plus faint mottle (Red Mesa stronger); lava
+  = bright emissive molten veins on the floor where a crack field peaks (Scorched, lavaHot
+  tint); ice = a sheen on lit faces plus thin darker fracture grooves (Ice / Methane Ice);
+  moss = lichen patches on the lit upper rock (Verdant, grass tint). Subtle, sits under the
+  combat-zone wash, locked voxel lighting/relief untouched, so additive detail not a re-tune.
+  The "develop new wall textures" half. Gates green. Next: propagate to the block builder
+  walk view; optional auto-pick biome from a layout's planet. Awaiting Mac reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
