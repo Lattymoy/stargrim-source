@@ -18,6 +18,7 @@
 
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
+import { renderBlackHole } from '../celestial/blackHole.js';
 import { renderUniverse, UNIVERSE_RENDER_TUNING } from './universeRender.js';
 import { queryUniverse, CHUNK } from './universeGen.js';
 import { universeLocation, withGalaxy, withSystem } from './cosmosSpine.js';
@@ -366,6 +367,22 @@ export class GalaxyMap {
     this.uni.panY = this.home ? (this.home.wy != null ? this.home.wy : this.home.y) : 0;
   }
 
+  // Render + cache the core's black-hole sprite (the galaxy-exit gate). renderBlackHole
+  // reuses a shared canvas, so copy into a dedicated one and rebuild only when the
+  // galaxy (seed) changes.
+  _ensureCoreBh() {
+    const seed = this.seed >>> 0;
+    if (this._coreBhSeed === seed && this._coreBhTex) return;
+    const bh = renderBlackHole({ seed, rotation: 0.6 });
+    if (!this._coreBhTex) this._coreBhTex = document.createElement('canvas');
+    this._coreBhTex.width = bh.canvas.width;
+    this._coreBhTex.height = bh.canvas.height;
+    const c = this._coreBhTex.getContext('2d');
+    c.clearRect(0, 0, this._coreBhTex.width, this._coreBhTex.height);
+    c.drawImage(bh.canvas, 0, 0);
+    this._coreBhSeed = seed;
+  }
+
   _clampCam() {
     if (this.mode === 'universe') return; // endless field
     const m = 1.1;
@@ -513,7 +530,9 @@ export class GalaxyMap {
     }
     ctx.globalCompositeOperation = 'lighter';
     const baseGlow = Math.max(3, Math.round(2 + this.cam.zoom * 1.5));
+    const coreNode = this.galaxy.hasBlackHole ? this.galaxy.nodes[0] : null;
     for (const n of this.galaxy.nodes) {
+      if (n === coreNode) continue; // the core renders as its black hole, drawn below
       const [px, py] = this.project(n.x, n.y);
       const glow = baseGlow * (0.7 + 0.6 * n.mag);
       if (px < -glow || px > W + glow || py < -glow || py > H + glow) continue;
@@ -535,6 +554,27 @@ export class GalaxyMap {
       ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
+
+    // the galactic core is the galaxy-exit gate -- render it as its black hole, not a star
+    if (coreNode) {
+      this._ensureCoreBh();
+      const [bx, by] = this.project(coreNode.x, coreNode.y);
+      const bs = Math.max(40, Math.round(this.cam.zoom * 10));
+      if (bx > -bs && bx < W + bs && by > -bs && by < H + bs) {
+        // suppress the bright galactic bulge under the hole so the shadow reads dark
+        const vr = bs * 0.6;
+        const grd = ctx.createRadialGradient(bx, by, 0, bx, by, vr);
+        grd.addColorStop(0, 'rgba(3,3,8,1)');
+        grd.addColorStop(0.7, 'rgba(3,3,8,0.92)');
+        grd.addColorStop(1, 'rgba(3,3,8,0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(bx, by, vr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(this._coreBhTex, bx - bs / 2, by - bs / 2, bs, bs);
+      }
+    }
 
     if (this.selectedId != null) {
       const n = this.nodeById(this.selectedId);

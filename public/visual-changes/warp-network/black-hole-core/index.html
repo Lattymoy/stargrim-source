@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — galaxy-map core = black hole (visual changes)</title>
+    <style>
+      body {
+        background: #05060d;
+        color: #9cc8f0;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #cfe6ff;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 32px;
+        color: #7df2c0;
+      }
+      p {
+        color: #b8d4ee;
+        max-width: 760px;
+      }
+      .meta {
+        color: #5a708a;
+        font-size: 11px;
+      }
+      img {
+        max-width: 100%;
+        display: block;
+        border: 1px solid #16243a;
+        margin: 10px 0 4px;
+      }
+      a {
+        color: #7df2c0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Galaxy map: the core renders as its black hole</h1>
+      <p class="meta">Warp Network arc &middot; 2026-06-18 &middot; src/space/map/galaxyMap.js</p>
+      <p>
+        Every galaxy's centre node is its black hole and the galaxy-exit gate (you orbit it and warp
+        out to the universe view; it is no longer a descendable system). So in the galaxy view the
+        core node now draws as its black-hole model instead of a star: the star glow is skipped for
+        node 0 and the cached black-hole sprite is drawn at the node, over a dark radial backing
+        that suppresses the bright galactic bulge so the event-horizon shadow, photon ring, and
+        accretion disk read.
+      </p>
+
+      <h2>Before / after (full frame)</h2>
+      <img src="pair_full.png" alt="before/after full frame" />
+
+      <h2>Before / after (core, 2x)</h2>
+      <img src="pair_crop_2x.png" alt="before/after core crop 2x" />
+
+      <p class="meta">
+        Captured on the warp-planner prototype (real GalaxyMap render) with the camera centred on
+        the core. Sprite from src/space/celestial/blackHole.js (renderBlackHole), cached per galaxy
+        seed.
+      </p>
+      <p><a href="../../index.html">&larr; all visual changes</a></p>
+    </div>
+  </body>
+</html>
