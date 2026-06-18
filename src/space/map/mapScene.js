@@ -159,8 +159,12 @@ export class MapScene extends Scene {
   update(dt, game) {
     void game;
     if (!this.map || !this._vessel) return;
+    // dt arrives in ms; the transit core + the eases below are tuned in seconds (matches
+    // vesselScene + the prototype). Without this the parked orbit spins ~60x too fast
+    // (twirling) and the heading/plume eases clamp to 1 (snap on every frame).
+    const s = (dt > 50 ? 50 : dt) / 1000;
     const T = this._gtune();
-    this._vessel = stepTransit(this._vessel, dt, (id) => this._posOf(id), 0, T);
+    this._vessel = stepTransit(this._vessel, s, (id) => this._posOf(id), 0, T);
     const pose = vesselPose(this._vessel, (id) => this._posOf(id), 0, T);
     // ease the rendered heading + plume so the transit<->orbit handoff turns and
     // ramps smoothly instead of snapping (matches the system view).
@@ -168,9 +172,9 @@ export class MapScene extends Scene {
     else {
       let dh = pose.heading - this._vHeading;
       dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-      this._vHeading += dh * Math.min(1, dt * 2.5);
+      this._vHeading += dh * Math.min(1, s * 2.5);
     }
-    this._vBurn += (pose.burn - this._vBurn) * Math.min(1, dt * 6);
+    this._vBurn += (pose.burn - this._vBurn) * Math.min(1, s * 6);
     // follow the vessel while in galaxy view; universe view stays free-pan, no ship
     if (this.map.mode === 'galaxy') {
       this.map.cam.panX += (pose.x - this.map.cam.panX) * TRAVERSAL.FOLLOW_EASE;
