@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Dungeon Assembler — phase 1</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0a0b0f;
+        color: #c9d4ea;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 420px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .cap {
+        font-size: 11px;
+        line-height: 1.45;
+        color: #9aa6c2;
+        text-align: center;
+      }
+      .cap b {
+        color: #6fd3c0;
+      }
+      #view {
+        width: 100%;
+        aspect-ratio: 270 / 480;
+        image-rendering: pixelated;
+        touch-action: none;
+        border: 1px solid #1c1f2a;
+        border-radius: 6px;
+        background: #15171e;
+      }
+      .panel {
+        position: sticky;
+        bottom: 0;
+        background: #0c0e14;
+        border-top: 1px solid #1c1f2a;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: 100%;
+        max-width: 420px;
+      }
+      .row {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .row .lab {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #9aa6c2;
+      }
+      .row .lab b {
+        color: #6fd3c0;
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 8px;
+        border-radius: 4px;
+        background: #232838;
+        outline: none;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #6fd3c0;
+        border: 2px solid #0a0b0f;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #6fd3c0;
+        border: 2px solid #0a0b0f;
+      }
+      .btns {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 16px;
+        font: inherit;
+        font-size: 12px;
+        color: #c9d4ea;
+        background: #1c2030;
+        border: 1px solid #2a3146;
+        border-radius: 6px;
+        white-space: nowrap;
+      }
+      button:active {
+        background: #252b40;
+      }
+      button.on {
+        border-color: #6fd3c0;
+        color: #6fd3c0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="cap">
+        A 5-room gauntlet <b>stitched + baked at load</b> from a block library, walkable in the
+        locked cavern renderer. Drag / WASD to move (push up to go deeper). The corridors are
+        <b>generated</b>: drag the width slider to set how wide they run.
+      </div>
+      <canvas id="view"></canvas>
+    </div>
+    <div class="panel">
+      <div class="row">
+        <div class="lab"><span>CORRIDOR WIDTH</span><b id="vW">110</b></div>
+        <input id="sW" type="range" min="30" max="260" step="2" value="110" />
+      </div>
+      <div class="row">
+        <div class="lab"><span>CORRIDOR LENGTH</span><b id="vL">160</b></div>
+        <input id="sL" type="range" min="60" max="320" step="4" value="160" />
+      </div>
+      <div class="btns">
+        <button id="bZones" class="on">ZONES</button>
+        <button id="bReset">RESET</button>
+        <button id="bCopy">COPY TUNING</button>
+      </div>
+    </div>
+    <script>
+      // ---------------- constants (renderer lifted verbatim from cavern-builder) ----------------
+      const CELL = 6;
+      const ROCK = 7,
+        FLOOR = -13,
+        FLOORMIN = -30;
+      const MARGIN = 90; // rock border around the composite, world units
+
+      // ---------------- tuning (live) ----------------
+      let corridorWidth = 110, // world units, the channel + the room openings
+        corridorLength = 160; // world units, the gap between blocks
+      let showZones = true;
+
+      // ---------------- block library (hardcoded for phase 1) ----------------
+      // a block is a footprint in block-local world coords (lx in [0,w], ly in [0,h]).
+      // floorAt = the room shape OR a central spine of width = corridorWidth, so the
+      // top-center and bottom-center ports always connect through the room.
+      function circ(lx, ly, cx, cy, r) {
+        const dx = lx - cx,
+          dy = ly - cy;
+        return dx * dx + dy * dy <= r * r;
+      }
+      function ellipse(lx, ly, w, h, m) {
+        const dx = (lx - w / 2) / (w / 2 - m),
+          dy = (ly - h / 2) / (h / 2 - m);
+        return dx * dx + dy * dy <= 1;
+      }
+      function rrect(lx, ly, w, h, pad, r) {
+        const cx = w / 2,
+          cy = h / 2,
+          hx = w / 2 - pad,
+          hy = h / 2 - pad;
+        const qx = Math.abs(lx - cx) - (hx - r),
+          qy = Math.abs(ly - cy) - (hy - r);
+        if (Math.abs(lx - cx) > hx || Math.abs(ly - cy) > hy) return false;
+        if (qx <= 0 || qy <= 0) return true;
+        return qx * qx + qy * qy <= r * r;
+      }
+      function blob(lx, ly, w, h) {
+        const s = Math.min(w, h);
+        return (
+          circ(lx, ly, w * 0.5, h * 0.5, s * 0.34) ||
+          circ(lx, ly, w * 0.33, h * 0.4, s * 0.24) ||
+          circ(lx, ly, w * 0.68, h * 0.62, s * 0.26)
+        );
+      }
+      const LIB = [
+        {
+          id: 'round',
+          type: 'arena',
+          w: 360,
+          h: 300,
+          shape: (x, y, w, h) => ellipse(x, y, w, h, 28),
+        },
+        {
+          id: 'hall',
+          type: 'arena',
+          w: 470,
+          h: 250,
+          shape: (x, y, w, h) => rrect(x, y, w, h, 26, 48),
+        },
+        { id: 'blob', type: 'arena', w: 410, h: 340, shape: (x, y, w, h) => blob(x, y, w, h) },
+        {
+          id: 'long',
+          type: 'arena',
+          w: 300,
+          h: 380,
+          shape: (x, y, w, h) => rrect(x, y, w, h, 24, 40),
+        },
+        {
+          id: 'boss',
+          type: 'boss',
+          w: 560,
+          h: 430,
+          shape: (x, y, w, h) => ellipse(x, y, w, h, 34),
+        },
+      ];
+      // recipe = the descending gauntlet (hardcoded; the recipe system is a later phase)
+      const RECIPE = ['round', 'hall', 'blob', 'long', 'boss'];
+
+      function floorAt(b, lx, ly) {
+        return b.shape(lx, ly, b.w, b.h) || Math.abs(lx - b.w / 2) <= corridorWidth / 2;
+      }
+
+      // ---------------- the assembler: layout -> rasterize -> bake ----------------
+      let placed = [],
+        corridors = [];
+      let WXMIN, WXMAX, WYMIN, WYMAX, GW, GH;
+      let cells, hf, combat, entrance, exit;
+
+      function layout() {
+        placed = [];
+        corridors = [];
+        let y = 0, // first block's north edge (Y_TOP)
+          maxW = 0;
+        RECIPE.forEach((id, i) => {
+          const b = LIB.find((x) => x.id === id);
+          placed.push({ b, northY: y });
+          maxW = Math.max(maxW, b.w);
+          const southY = y - b.h;
+          if (i < RECIPE.length - 1) {
+            const nextNorthY = southY - corridorLength;
+            corridors.push({ y0: nextNorthY, y1: southY }); // gap between this block and the next
+            y = nextNorthY;
+          } else {
+            y = southY;
+          }
+        });
+        const minY = y;
+        WXMIN = -(maxW / 2 + MARGIN);
+        WXMAX = maxW / 2 + MARGIN;
+        WYMIN = minY - MARGIN;
+        WYMAX = MARGIN;
+        GW = Math.round((WXMAX - WXMIN) / CELL);
+        GH = Math.round((WYMAX - WYMIN) / CELL);
+        entrance = { x: 0, y: -4 };
+        exit = { x: 0, y: minY + 4 };
+      }
+
+      function rasterize() {
+        cells = new Float32Array(GW * GH);
+        combat = new Uint8Array(GW * GH);
+        for (let gy = 0; gy < GH; gy++) {
+          const wy = WYMIN + gy * CELL;
+          for (let gx = 0; gx < GW; gx++) {
+            const wx = WXMIN + gx * CELL;
+            let fl = false,
+              cb = false;
+            for (let k = 0; k < placed.length; k++) {
+              const p = placed[k],
+                b = p.b;
+              if (wx >= -b.w / 2 && wx <= b.w / 2 && wy <= p.northY && wy >= p.northY - b.h) {
+                if (floorAt(b, wx + b.w / 2, p.northY - wy)) {
+                  fl = true;
+                  cb = true; // arena / boss floor is a seal zone
+                }
+                break; // blocks are stacked, a given wy sits in at most one
+              }
+            }
+            if (!fl) {
+              for (let k = 0; k < corridors.length; k++) {
+                const c = corridors[k];
+                if (Math.abs(wx) <= corridorWidth / 2 && wy >= c.y0 && wy <= c.y1) {
+                  fl = true; // corridors are gates, not seal zones (cb stays false)
+                  break;
+                }
+              }
+            }
+            cells[gy * GW + gx] = fl ? FLOOR : ROCK;
+            combat[gy * GW + gx] = cb ? 1 : 0;
+          }
+        }
+      }
+
+      function bake() {
+        // 2 box-blur passes -> walls ramp up around the floor (the builder's recompute)
+        hf = cells.slice();
+        let tmp = new Float32Array(GW * GH);
+        for (let pass = 0; pass < 2; pass++) {
+          for (let gy = 0; gy < GH; gy++) {
+            for (let gx = 0; gx < GW; gx++) {
+              let s = 0,
+                n = 0;
+              for (let dy = -1; dy <= 1; dy++) {
+                const y = gy + dy;
+                if (y < 0 || y >= GH) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                  const x = gx + dx;
+                  if (x < 0 || x >= GW) continue;
+                  s += hf[y * GW + x];
+                  n++;
+                }
+              }
+              tmp[gy * GW + gx] = s / n;
+            }
+          }
+          const t = hf;
+          hf = tmp;
+          tmp = t;
+        }
+      }
+
+      let dirty = true,
+        relayout = true;
+      function rebuild() {
+        if (relayout) layout();
+        rasterize();
+        bake();
+        if (!walkable(player.x, player.y)) {
+          player.x = entrance.x;
+          player.y = entrance.y - 180;
+        }
+        dirty = false;
+        relayout = false;
+      }
+
+      // ---------------- field sampling (lifted) ----------------
+      function hash2(x, y) {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        return s - Math.floor(s);
+      }
+      function ihash(x, y) {
+        let n = (x * 374761393 + y * 668265263) | 0;
+        n = Math.imul(n ^ (n >>> 13), 1274126177) | 0;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+      }
+      function smooth(t) {
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        return t * t * (3 - 2 * t);
+      }
+      function norm3(x, y, z) {
+        const m = Math.hypot(x, y, z) || 1;
+        return [x / m, y / m, z / m];
+      }
+      function hfAt(wx, wy) {
+        const fx = (wx - WXMIN) / CELL,
+          fy = (wy - WYMIN) / CELL;
+        if (fx < 0 || fx >= GW - 1 || fy < 0 || fy >= GH - 1) return ROCK;
+        const gx = fx | 0,
+          gy = fy | 0,
+          tx = fx - gx,
+          ty = fy - gy;
+        const a = hf[gy * GW + gx],
+          b = hf[gy * GW + gx + 1],
+          c = hf[(gy + 1) * GW + gx],
+          d = hf[(gy + 1) * GW + gx + 1];
+        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+      }
+      function combatAt(wx, wy) {
+        const gx = Math.round((wx - WXMIN) / CELL),
+          gy = Math.round((wy - WYMIN) / CELL);
+        if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) return 0;
+        return combat[gy * GW + gx];
+      }
+      function elev(wx, wy) {
+        return hfAt(wx, wy) + (hash2(Math.floor(wx * 0.3), Math.floor(wy * 0.3)) - 0.5) * 0.9;
+      }
+
+      // ---------------- renderer (the locked voxel look, lifted) ----------------
+      const view = document.getElementById('view');
+      const vctx = view.getContext('2d');
+      const RW = 270,
+        RH = 480;
+      view.width = RW;
+      view.height = RH;
+      vctx.imageSmoothingEnabled = false;
+      const frame = vctx.createImageData(RW, RH);
+      const fb = frame.data;
+      const bgFill = new Uint8ClampedArray(RW * RH * 4);
+      for (let yy = 0; yy < RH; yy++) {
+        const tg = yy / RH;
+        const cr = 52 + 18 * tg,
+          cg = 49 + 17 * tg,
+          cb = 64 + 21 * tg;
+        for (let sx = 0; sx < RW; sx++) {
+          const g = 0.8 + ihash(sx, yy) * 0.35;
+          const i = (yy * RW + sx) * 4;
+          bgFill[i] = cr * g;
+          bgFill[i + 1] = cg * g;
+          bgFill[i + 2] = cb * g;
+          bgFill[i + 3] = 255;
+        }
+      }
+      const ZV = 1.32,
+        T_CT = 0.6,
+        T_HS = 0.86;
+      let camX = 0,
+        camY = 0;
+      const camZ = -12,
+        CAM_BACK = 120,
+        HORIZON = RH;
+      const LIGHT = norm3(0.16, 0.2, 0.97);
+      const AMB = 0.32,
+        DIR = 0.78;
+      const LCOL = [205, 211, 232],
+        ROCKCOL = [118, 112, 130];
+      function projX(wx) {
+        return RW / 2 + (wx - camX) * ZV;
+      }
+      function projY(wy, z) {
+        return HORIZON + (wy - camY) * T_CT * ZV - (z - camZ) * T_HS * ZV;
+      }
+      function shadeRGB(wx, wy, z) {
+        const e = 1.3;
+        const zx = elev(wx + e, wy) - elev(wx - e, wy);
+        const zy = elev(wx, wy + e) - elev(wx, wy - e);
+        const n = norm3(-zx / (2 * e), -zy / (2 * e), 1);
+        let lam = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2];
+        if (lam < 0) lam = 0;
+        let sh = AMB + DIR * lam;
+        const hfac = (z - FLOORMIN) / (ROCK - FLOORMIN);
+        sh *= 0.74 + 0.26 * smooth(hfac);
+        const col = [
+          ROCKCOL[0] * sh * (LCOL[0] / 255),
+          ROCKCOL[1] * sh * (LCOL[1] / 255),
+          ROCKCOL[2] * sh * (LCOL[2] / 255),
+        ];
+        if (showZones && z < -2 && combatAt(wx, wy)) {
+          col[0] = Math.min(255, col[0] + 20);
+          col[1] *= 0.84;
+          col[2] *= 0.76;
+        }
+        return col;
+      }
+
+      // ---------------- player (lifted) ----------------
+      const player = { x: 0, y: -180 };
+      const SPEED = 1.0;
+      function walkable(x, y) {
+        if (x < WXMIN + 8 || x > WXMAX - 8 || y < WYMIN + 8 || y > WYMAX - 8) return false;
+        return hfAt(x, y) < -2;
+      }
+      const keys = {};
+      addEventListener('keydown', (e) => (keys[e.key.toLowerCase()] = true));
+      addEventListener('keyup', (e) => (keys[e.key.toLowerCase()] = false));
+      let stick = null;
+      function vpt(e) {
+        const t = e.changedTouches ? e.changedTouches[0] : e;
+        return { x: t.clientX, y: t.clientY };
+      }
+      view.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          const p = vpt(e);
+          stick = { sx: p.x, sy: p.y, dx: 0, dy: 0 };
+        },
+        { passive: false },
+      );
+      view.addEventListener(
+        'touchmove',
+        (e) => {
+          e.preventDefault();
+          if (!stick) return;
+          const p = vpt(e);
+          const dx = p.x - stick.sx,
+            dy = p.y - stick.sy;
+          const m = Math.hypot(dx, dy) || 1;
+          const c = Math.min(m, 44) / 44;
+          stick.dx = (dx / m) * c;
+          stick.dy = (dy / m) * c;
+        },
+        { passive: false },
+      );
+      const drop = (e) => {
+        e.preventDefault();
+        stick = null;
+      };
+      view.addEventListener('touchend', drop, { passive: false });
+      view.addEventListener('touchcancel', drop, { passive: false });
+      function update() {
+        let mx = 0,
+          my = 0;
+        if (keys['a'] || keys['arrowleft']) mx -= 1;
+        if (keys['d'] || keys['arrowright']) mx += 1;
+        if (keys['w'] || keys['arrowup']) my -= 1;
+        if (keys['s'] || keys['arrowdown']) my += 1;
+        if (stick) {
+          mx += stick.dx;
+          my += stick.dy;
+        }
+        const m = Math.hypot(mx, my);
+        if (m > 1) {
+          mx /= m;
+          my /= m;
+        }
+        const nx = player.x + mx * SPEED,
+          ny = player.y + my * SPEED;
+        if (walkable(nx, player.y)) player.x = nx;
+        if (walkable(player.x, ny)) player.y = ny;
+        const tcx = player.x,
+          tcy = player.y + CAM_BACK;
+        camX += (tcx - camX) * 0.14;
+        camY += (tcy - camY) * 0.14;
+        if (Math.abs(tcx - camX) < 0.05) camX = tcx;
+        if (Math.abs(tcy - camY) < 0.05) camY = tcy;
+      }
+      function drawPlayer() {
+        const z = hfAt(player.x, player.y);
+        const fx = projX(player.x) | 0,
+          fy = projY(player.y, z) | 0;
+        const H = 27,
+          W = 11;
+        vctx.fillStyle = 'rgba(0,0,0,0.42)';
+        vctx.beginPath();
+        vctx.ellipse(fx, fy, W * 0.78, W * 0.3, 0, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.fillStyle = '#39496a';
+        vctx.fillRect(fx - W / 2, fy - H, W, H - 3);
+        vctx.fillStyle = '#070809';
+        vctx.fillRect(fx - 1, fy - H * 0.4, 2, H * 0.4 - 1);
+        vctx.fillStyle = '#6fd3c0';
+        vctx.fillRect(fx - 2, fy - H * 0.62, 4, 3);
+        vctx.fillStyle = '#c9d4ea';
+        vctx.beginPath();
+        vctx.arc(fx, fy - H + 4, 5, 0, Math.PI * 2);
+        vctx.fill();
+        vctx.fillStyle = '#16263d';
+        vctx.fillRect(fx - 3, fy - H + 2, 6, 4);
+        vctx.fillStyle = 'rgba(180,202,236,0.5)';
+        vctx.fillRect(fx - W / 2, fy - H, 2, H - 3);
+      }
+      function drawStick() {
+        const r = view.getBoundingClientRect();
+        const bx = ((stick.sx - r.left) / r.width) * RW,
+          by = ((stick.sy - r.top) / r.height) * RH;
+        vctx.strokeStyle = 'rgba(200,212,234,0.32)';
+        vctx.lineWidth = 2;
+        vctx.beginPath();
+        vctx.arc(bx, by, 30, 0, Math.PI * 2);
+        vctx.stroke();
+        vctx.fillStyle = 'rgba(200,212,234,0.5)';
+        vctx.beginPath();
+        vctx.arc(bx + stick.dx * 30, by + stick.dy * 30, 12, 0, Math.PI * 2);
+        vctx.fill();
+      }
+      function renderView() {
+        fb.set(bgFill);
+        const STEP = 2.0;
+        const farEdge = Math.max(WYMIN - 6, camY - 620);
+        for (let sx = 0; sx < RW; sx++) {
+          const wx = camX + (sx - RW / 2) / ZV;
+          let sil = RH;
+          for (let wy = camY; wy >= farEdge; wy -= STEP) {
+            const z = elev(wx, wy);
+            let top = projY(wy, z) | 0;
+            if (top < sil) {
+              if (top < 0) top = 0;
+              const base = shadeRGB(wx, wy, z);
+              const slabH = sil - top || 1;
+              for (let yy = top; yy < sil; yy++) {
+                const t = (yy - top) / slabH;
+                const f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
+                const idx = (yy * RW + sx) * 4;
+                fb[idx] = base[0] * f;
+                fb[idx + 1] = base[1] * f;
+                fb[idx + 2] = base[2] * f;
+              }
+              sil = top;
+              if (sil <= 0) break;
+            }
+          }
+        }
+        vctx.putImageData(frame, 0, 0);
+        drawPlayer();
+        if (stick) drawStick();
+      }
+
+      // ---------------- controls ----------------
+      const sW = document.getElementById('sW'),
+        sL = document.getElementById('sL'),
+        vW = document.getElementById('vW'),
+        vL = document.getElementById('vL');
+      sW.addEventListener('input', () => {
+        corridorWidth = +sW.value;
+        vW.textContent = sW.value;
+        dirty = true;
+      }); // width keeps layout, keep player
+      sL.addEventListener('input', () => {
+        corridorLength = +sL.value;
+        vL.textContent = sL.value;
+        dirty = true;
+        relayout = true;
+      });
+      document.getElementById('bZones').addEventListener('click', (e) => {
+        showZones = !showZones;
+        e.target.classList.toggle('on', showZones);
+      });
+      document.getElementById('bReset').addEventListener('click', () => {
+        player.x = entrance.x;
+        player.y = entrance.y - 180;
+      });
+      document.getElementById('bCopy').addEventListener('click', () => {
+        const txt = `const ASSEMBLER_TUNE = { corridorWidth: ${corridorWidth}, corridorLength: ${corridorLength} };`;
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(txt).catch(() => prompt('copy:', txt));
+        else prompt('copy:', txt);
+      });
+
+      rebuild();
+      player.x = entrance.x;
+      player.y = entrance.y - 180;
+      (function loop() {
+        if (dirty) rebuild();
+        update();
+        renderView();
+        requestAnimationFrame(loop);
+      })();
+    </script>
+  </body>
+</html>

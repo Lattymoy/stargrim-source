@@ -205,7 +205,21 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
 
 - Foundation proven: `prototypes/seam-demo.html` (walkable, the locked renderer) and the
   seam numbers (minimum port width 2 cells).
-- None of the assembler is built yet. Phase 0 (format lock) is next, then phase 1.
+- **Phase 0 (format lock): DONE.** The block data contract above is realized in code by
+  the phase 1 prototype.
+- **Phase 1 (assembler core): prototype shipped for tuning (2026-06-18).**
+  `prototypes/dungeon-assembler.html` (registered `dungeonAssembler`). Stitches a
+  hardcoded 5-room gauntlet (round, hall, blob, long, boss) from a block library into a
+  baked composite and renders it walkable in the locked compact renderer. Blocks are
+  footprint functions plus a central spine of width = corridor width, so the
+  top-center / bottom-center ports always connect; the assembler lays them along the
+  descending axis, carves straight wide corridors on the spine, rasterizes one composite
+  `cells` plus `combat` mask, and runs the existing 2-pass blur. A live CORRIDOR WIDTH
+  slider sets how wide the corridors run (Mac's eye), plus CORRIDOR LENGTH, a ZONES
+  toggle (the seal-zone wash), RESET, and COPY TUNING. Headless-verified: the central
+  spine is continuously walkable end to end at every corridor width (zero gaps, tightest
+  point hf -9.3 vs the -2 threshold). Awaiting Mac's eye on the corridor width.
+- Next after Mac locks the width: phase 2 (corridor shaping, bends for offset ports).
 
 See [[Interior Scenes Arc]] (the parent: entrance, transition, interior scene),
 [[abandoned-explorations]] (the retired surface carve), [[Ground Combat]] (the combat
