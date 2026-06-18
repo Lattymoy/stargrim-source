@@ -5,6 +5,28 @@ work stays in its originating system doc with a status flag instead.
 
 See parent: [[Dashboard]].
 
+## Descent cinematic: side-on flight + top-down fake composite
+
+**What:** Two approaches to the orbit-to-surface descent before the one that
+shipped. (1) A SIDE-ON descent: the morph profile flying down a synthetic sky with
+parallax cloud layers and a side ground/ridge horizon (`drawWorld`, `drawCloudLayer`,
+`drawGroundSide`, `drawRidge`, `drawMorph`, `drawMorphTrail` in the `descent-flight`
+prototype). (2) A TOP-DOWN FAKE COMPOSITE: the real surface rendered once to an
+offscreen buffer with hand-drawn clouds and a faked descending morph composited over
+it (`drawTopMorph`, `drawCloudDeck`, a `surfBuf` static render).
+
+**Why killed (2026-06-18):** Both faked a view the surface scene already produces.
+Mac kept course-correcting toward "the atmosphere is a higher layer of the surface
+scene": the surface is an oblique 2.5D projection that ALREADY flies the morpher in
+ship form at altitude with the camera following it (height lifts toward the horizon),
+so the descent is just that flight entered from a high drop, not a separate render.
+The fakes could never match the real projection/camera, and `buggy` is module-internal
+to `surfaceWorld` so the standalone prototype could not drive the real flight. The
+shipped arrival lives IN `surfaceWorld` (see [[Surface Loop]], *Arrival*) and the
+descent transition in [[Warp & Travel]]; the prototype was rewired to drive the real
+arrival. The side-on and top-down draw functions above are now dead code in
+`prototypes/descent-flight.js` (slated for removal).
+
 ## Star: solar flares (prominence loops) + binary system
 
 **What:** Two cosmetic star detail features. (1) Animated prominence loops erupting

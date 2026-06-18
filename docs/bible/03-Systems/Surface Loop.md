@@ -37,6 +37,44 @@ more haul = more risk of not making it back.
 
 ---
 
+## Arrival: descending in the ship from orbit (LOCKED 2026-06-18)
+
+You enter a surface by **dropping in from orbit and flying the ship down through
+the atmosphere onto the ground**. The spawn IS a descent, in the ship, not a parked
+buggy. The space-side launch (the pod firing from the ship, the flash) is the
+[[Warp & Travel]] descent transition; this is the surface side.
+
+**It is the surface scene's own flight, entered high.** The oblique 2.5D surface
+projection already flies the morpher in ship form at altitude with the camera
+following it (the `flightFloor`/`hoverZ`/`shipLock` flight, landing-assist, retro).
+The arrival is that system started from a high drop. `createSurface(biome, variant,
+arrival=true)` (the default now, so every landing spawns via the ship) seeds ship
+form at `ARRIVAL_ALT` (620) above the floor; a scripted smootherstep descent over
+`ARRIVAL_DUR` (5.2s) eases the hover down to the normal altitude then hands back to
+live flight, ending in ship form under player control. The camera follows it down,
+so the ground rises into frame: the atmosphere is the surface seen from ship height,
+not a separate render.
+
+**Atmosphere (clouds):** a biome-tinted (`SUN.skyCol`) cloud and haze deck over the
+scene, keyed to camera altitude. Socked-in at the drop, parting as the ship
+descends. Gated to the arrival descent only (`arrivalT != null`), so normal high
+flight after landing is clear. **Moons are airless: no atmosphere.** `arrivalAtmo`
+is false for the LUNAR biome (which maps only from `moon` bodies in
+`CELESTIAL_TO_BIOME`), so a moon arrival is a bare descent onto the cratered surface.
+
+**No control during the descent:** player input is locked while arriving. The launch
+module freezes input, and the surface scene gates its pointer handlers and the morph
+flick on `isArriving()` (exported from `surfaceWorld`) so a stray flick cannot morph
+the ship out of ship form mid-drop. The amber surface HUD is held back through the
+descent and fades in once down.
+
+Code: `src/space/surfaceWorld.js` (`startArrival`, the arrival branch in
+`updateMorph`, `renderArrivalAtmo`, `isArriving`) and `src/space/surfaceScene.js`
+(the HUD fade and input gate). Distinct from the **New-game start** below (waking
+sheltered in a moon interior), which is a separate onboarding spawn.
+
+---
+
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
 > **SUPERSEDED (2026-06-17) by [[Interior Scenes Arc]].** Interiors are now

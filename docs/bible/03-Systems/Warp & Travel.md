@@ -252,3 +252,50 @@ should happen in the prototype with the *visual* delta ported INTO the module, n
 a wholesale re-extract (that would drop the integration changes).
 - **Glow-mask tuning:** the star body-r ×1.8 padding may want a tweak once Mac
   eyes a live warp (streaks clipping the sun glow).
+
+## The descent transition: vessel to surface (LOCKED 2026-06-18)
+
+The space-side beat of an arrival. LAND from the parked vessel no longer cuts
+straight to the surface; it launches. A sibling of the warp transition above, built
+on the same Runtime machinery. Look reference and standalone player:
+`prototypes/descent-flight.html` (vite `descentFlight`). The runtime module is
+`src/space/descentTransition.js`.
+
+**Shape:** orbit, LAND, the morpher pod fires from the ship into the body, flash,
+then the surface arrival is revealed and plays the descent. Over the parked vessel
+frame the pod streaks from the ship's ACTUAL screen position toward the body it is
+orbiting (flaming trail, white-hot head); a flash masks the scene swap; then the
+surface scene's arrival descent takes over under its own flight. The pod is the
+morpher leaving the mothership, which stays in orbit.
+
+**Pod fires from the ship (Mac, locked):** the launch origin is the ship's real
+pose, not a fixed anchor. `vesselScene.landContext(W, H)` (mirrors `warpContext`)
+renders the parked frame WITH the ship and returns `{backdrop, shipStart, target}`:
+`shipStart` from `_pose`/`_project` is the launch origin, `target` is the orbited
+body's screen position (`_landableBodyId`, `_objs`, `_project`), the pod's aim.
+
+**Module** (`src/space/descentTransition.js`): `startDescent({backdrop, shipStart,
+target, toFrame, viewW, viewH})`, `tickDescent`, `renderDescent`, `descentDone`:
+the same start/tick/render/done shape as `warpTransition`. Two phases over ~1.05s.
+LAUNCH (~0.55s): the pod-fire over the backdrop, the flash building. Reveal
+(~0.5s): the captured surface frame with the flash fading out. The Runtime owns the
+frame while it runs (scene and input frozen underneath), like the warp module.
+
+**Runtime** (`src/game/Runtime.js`): a `'descent'` effect mirroring the warp path.
+`goto` captures `prev.landContext(W,H)` BEFORE teardown, swaps to the surface scene,
+captures its first (arrival) frame as `toFrame`, then `startDescent(...)`; `_tick`
+drives the module (`tickDescent`/`renderDescent`, ends on `descentDone`); the
+`_descentModule` flag freezes the scene and the six pointer guards. Both LAND paths
+in `vesselScene` switched `effect:'fade'` to `'descent'`. TAKE OFF (surface to
+orbit) stays the instant transition for now, with no reverse-launch.
+
+**Surface handoff:** the surface arrival is the existing ship-flight at a high drop
+altitude (see [[Surface Loop]], *Arrival*). The flash masks the cut from "pod
+entering the body" to "ship high in the atmosphere"; the surface is frozen through
+the module so its first live frame matches the revealed one.
+
+**Verified (2026-06-18):** the module render (pod, flash, reveal) and the full
+`goto('surface',{effect:'descent'})` path via a mock-scene wiring test (swap on
+LAND, module owns the frame ~1.05s, hands off clean to the live scene); check and
+build green; Mac confirmed the live in-game LAND. **Re-tuning the launch (timing,
+pod read, flash) is a quick dial; the look is not yet hard-locked.**
