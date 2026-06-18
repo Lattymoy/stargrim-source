@@ -301,6 +301,18 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   branches (2 hubs x 2 sides) for 12 rooms, with zero room overlaps and every room reachable
   from the entrance. Next levers still open: loops (connect a branch back to the spine),
   seeded reproducibility, recipe constraints. Awaiting Mac reacting to branched layouts.
+
+  **Seeded runs added to GEN LAYOUT (2026-06-18):** a seed number field + a dice button sit
+  next to GEN LAYOUT. GEN LAYOUT's room picks (spine middles and branch rooms) now draw from
+  a mulberry32 RNG seeded by that field instead of `Math.random`, so the same seed plus the
+  same library reproduces the exact same layout: jot a seed to get a dungeon back, share a
+  seed, or reproduce a bug on a fixed layout. The dice button rolls a fresh random seed and
+  regenerates; the field starts on a random seed each load. Note the room shapes still come
+  from the persistent library (the asset pool); the seed fixes the arrangement, not the
+  module geometry (the module generators stay on `Math.random`, only relevant the first time
+  an empty library auto-seeds). Verified: same seed reproduces the pick sequence exactly,
+  different seeds diverge. Next levers still open: loops (branch back to spine), recipe
+  constraints (room-type weighting, length curves). Awaiting Mac reacting to seeded runs.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
