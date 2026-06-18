@@ -464,3 +464,12 @@ resolves correctly, this hitch lands on every warp-out. Cleanest fix: carry the 
 universe `wx/wy` in `game.location` (the descend already knows it) so `setHomeBySeed` skips the
 search. **Still open:** the recenter ease is frame-rate-dependent (`dt`-scale it); startRuntime's
 `@param start` JSDoc says 'map' but the code defaults to 'flight'.
+
+**Perf fix (`87fecc5`).** Done: the galaxy's universe coordinate now rides `game.location`
+(`withGalaxy(loc, seed, gx, gy)` -> `galaxyX/galaxyY`, preserved through `withSystem` +
+`withBody`), stashed by both the descend (`locationOf` uses `home.wx/wy`) and the boot start
+(the picked node's `x/y`). `setHomeBySeed` uses it to skip the `+/-60` search; locations
+without it fall back to the search (back-compatible). Verified the carried position equals what
+the search would have returned, so the universe-tier home placement is unchanged -- just the
+~31ms hitch gone per map entry. (Still open: the recenter ease `dt`-scale + the startRuntime
+JSDoc.)
