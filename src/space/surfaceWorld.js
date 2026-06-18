@@ -1350,6 +1350,7 @@ function renderArrivalAtmo(ctx, w, h) {
   // and can lag, so the progress term also forces the deck to 0 exactly when arrivalT nulls.
   let gFade = clamp01((camAlt - 30) / 40);
   if (arrivalT != null) gFade = Math.min(gFade, clamp01((1 - arrivalT / ARRIVAL_DUR) / 0.15));
+  gFade *= clamp01((buggy.morphS - 0.5) / 0.4); // ease with the morph so the deck doesn't snap out/in
   if (gFade <= 0) return;
   const t = nowT / 1000;
   ctx.save();
@@ -1378,8 +1379,9 @@ function renderArrivalAtmo(ctx, w, h) {
     const sd = T_CT * ZV * texelW;
     const sx = CLOUD.windX * t * L.par;
     const sy = CLOUD.windY * t * L.par;
-    const e = BW / 2 + ZV * (sx - span / 2 - camShX);
-    const f = HORIZON - (dZ - camVert) * T_HS * ZV + T_CT * ZV * (sy - span / 2);
+    const cpar = arrivalT != null ? L.par : 0; // camera parallax: descent drop only (cruise deck needs tiling)
+    const e = BW / 2 + ZV * (sx - span / 2 - camShX - cam.x * cpar);
+    const f = HORIZON - (dZ - camVert) * T_HS * ZV + T_CT * ZV * (sy - span / 2 - cam.y * cpar);
     if (op > 0.004 && f + sd * tex.height > -30 && f < h + 30) {
       ctx.save();
       ctx.globalAlpha = clamp01(op);
@@ -3686,6 +3688,7 @@ function updateMorph(dt, joy) {
         const zTgt = floorZ + buggy.hoverZ;
         buggy.vz = dt > 0 ? Math.max(-220, (zTgt - buggy.z) / dt) : 0; // real descent velocity (retro pose)
         buggy.climbS += (-14 * (1 - ke) - buggy.climbS) * Math.min(1, dt * 4); // nose-trim on the way down
+        buggy.x += Math.sin(arrivalT * 1.2) * (1 - ke) * 30 * dt; // weave: reads as actively flying it down
         buggy.z = zTgt;
         buggy.gearS += ((k > 0.62 ? 1 : 0) - buggy.gearS) * Math.min(1, dt * 2.5); // gear drops late
         if (k >= 1) arrivalT = null;
@@ -3751,7 +3754,10 @@ function updateMorph(dt, joy) {
   //    deliberate turn slams to full bank and holds, straight flight is dead level. ──
   buggy.gearS += ((shipLock && speed > 8 ? 0 : 1) - buggy.gearS) * Math.min(1, dt * 3);
   let bankTgt = 0;
-  if (shipLock) {
+  if (arrivalT != null) {
+    // scripted descent: bank into the weave so the ship reads as flying, not dropping flat
+    bankTgt = Math.sin(arrivalT * 1.2) * Math.max(0, 1 - arrivalT / ARRIVAL_DUR) * 0.55;
+  } else if (shipLock) {
     const jm = Math.hypot(jx, jy);
     if (jm > 0.12) {
       const latDir = (-Math.sin(buggy.heading) * jx + Math.cos(buggy.heading) * jy) / jm;
