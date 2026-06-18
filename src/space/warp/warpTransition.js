@@ -36,8 +36,8 @@ const RH = 640;
 const TUNE = {
   // CHARGE
   chargeDur: 1500,
-  burnPeak: 1.15,
-  energyGlow: 1.0,
+  burnPeak: 0,
+  energyGlow: 0,
   filaments: 0, // hull energy arcs (0/1)
   preShake: 2,
 
@@ -53,34 +53,34 @@ const TUNE = {
 
   // LAUNCH + TEAR
   tear: 0, // master toggle for rift-tear / cracks / shockwave (0/1); simplified off
-  rip: 1, // detailed FTL rip the ship punches through (0/1)
+  rip: 0, // detailed FTL rip the ship punches through (0/1)
   tearOpen: 80,
-  crackLead: 180, // ms cracks spread BEFORE the rift opens
+  crackLead: 0, // ms cracks spread BEFORE the rift opens
   tearLen: 0.1,
   tearWidth: 6,
-  tearJag: 1,
-  tearGlow: 1.4,
-  tearCore: 0.25,
-  shockwave: 1.0, // ring burst on full-open (0..1.5)
-  shipLaunch: 900,
+  tearJag: 0,
+  tearGlow: 0,
+  tearCore: 0,
+  shockwave: 0, // ring burst on full-open (0..1.5)
+  shipLaunch: 120,
   shipRecede: 0.5,
-  shipStreak: 2, // motion trail length (0..2)
+  shipStreak: 0, // motion trail length (0..2)
 
   // FTL STREAKS
-  streakCount: 240,
-  streakLen: 1.0, // length multiplier (0..2)
-  streakGlow: 1.0,
+  streakCount: 0,
+  streakLen: 0, // length multiplier (0..2)
+  streakGlow: 0,
 
   // TRANSIT / DISTORT
-  distortDur: 560,
-  distortAmp: 26,
-  distortRows: 56,
+  distortDur: 510,
+  distortAmp: 6,
+  distortRows: 52,
   distortFreq: 7,
-  radialWarp: 1.0, // barrel/zoom pulse strength (0..2)
+  radialWarp: 0.5, // barrel/zoom pulse strength (0..2)
   chromaSplit: 3,
   whiteFlash: 0.8,
-  chromeRipple: 0, // cockpit UI distorts through the punch (0/1); simplified off
-  tunnel: 0, // radial warp-tunnel streaks during transit (0/1); simplified off
+  chromeRipple: 1, // cockpit UI distorts through the punch (0/1)
+  tunnel: 1, // radial warp-tunnel streaks during transit (0/1)
 
   // ARRIVAL
   settleDur: 620,
@@ -94,7 +94,7 @@ const TUNE = {
 
   // AUDIO
   aiAudio: 1, // use the AI-generated warp.mp3 for the jump (0/1)
-  volume: 0.8,
+  volume: 0.25,
 };
 
 const STATE = {
