@@ -589,7 +589,7 @@ const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop
 // through the affine projection, so descending slides it past eye level: lit tops above,
 // whiteout passing through, shaded undersides below.
 const CLOUD = {
-  layers: 4,
+  layers: 2,
   topAlt: 560,
   botAlt: 70,
   span: 1600,
@@ -1339,15 +1339,17 @@ function buildArrivalClouds() {
 }
 // the arrival atmosphere: cloud planes warped through the projection + altitude haze
 function renderArrivalAtmo(ctx, w, h) {
-  if (!arrivalAtmo || arrivalT == null) return; // airless body, or not in the descent
+  // cloud deck on cloud-bearing biomes whenever the ship is airborne: the lowest layer is the
+  // persistent surface-flight deck, the high layer + whiteout only show during the arrival drop.
+  if (!arrivalAtmo || onFoot || buggy.morphS <= 0.5) return;
   if (!cloudLayers) buildArrivalClouds();
   const pal = cloudPalette();
   const camAlt = camZ - elevAt(cam.x, cam.y);
-  // fade the whole deck out over the final stretch so it never pops when the timer clears.
-  // camAlt drives the spatial fade, but camZ eases down behind the arrival timer and can lag,
-  // so the progress term guarantees the deck reaches 0 exactly when arrivalT nulls (k -> 1).
-  const k = clamp01(arrivalT / ARRIVAL_DUR);
-  const gFade = Math.min(clamp01((camAlt - 30) / 40), clamp01((1 - k) / 0.15));
+  // fade the deck to clear by idle/hover altitude so settling drops below it onto the surface
+  // and rising lifts back into it. During the arrival, camZ eases down behind the descent timer
+  // and can lag, so the progress term also forces the deck to 0 exactly when arrivalT nulls.
+  let gFade = clamp01((camAlt - 30) / 40);
+  if (arrivalT != null) gFade = Math.min(gFade, clamp01((1 - arrivalT / ARRIVAL_DUR) / 0.15));
   if (gFade <= 0) return;
   const t = nowT / 1000;
   ctx.save();
@@ -1359,6 +1361,7 @@ function renderArrivalAtmo(ctx, w, h) {
     .sort((a, b) => b.d - a.d);
   for (let oi = 0; oi < order.length; oi++) {
     const L = order[oi].L;
+    if (arrivalT == null && L.alt > CLOUD.botAlt + 1) continue; // high decks: arrival drop only
     const dZ = L.alt - camAlt; // + = plane above the camera
     const above = camAlt > L.alt;
     const dist = Math.abs(dZ);
@@ -1384,7 +1387,7 @@ function renderArrivalAtmo(ctx, w, h) {
       ctx.drawImage(tex, 0, 0);
       ctx.restore();
     }
-    if (inside > 0.01) {
+    if (inside > 0.01 && arrivalT != null) {
       const wc = mixc([246, 249, 252], pal.cloud, 0.18);
       ctx.globalAlpha = 1;
       ctx.fillStyle = `rgba(${wc[0]},${wc[1]},${wc[2]},${(inside * 0.92).toFixed(3)})`;
@@ -1419,8 +1422,8 @@ function renderSurface(ctx, w, h, opts) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
   gctx = ctx;
+  renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
   renderMorph();
-  renderArrivalAtmo(ctx, w, h); // cloud + haze layer when descending from altitude
 
   // measure render cost (EMA), then step RS under the prototype's thresholds.
   const _renderMs = (window.performance ? window.performance.now() : Date.now()) - _t0;
