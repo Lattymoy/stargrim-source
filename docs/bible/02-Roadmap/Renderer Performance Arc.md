@@ -20,7 +20,7 @@ lossless.
    construction (same rasterizer code, a gradient baked once), the proof is a direct
    A==B buffer diff. Nothing alters the look. Full stop.
 2. **Measure first, never guess.** No optimization is written on a hunch. Every piece
-   starts from a **measured baseline** (per-pass cost on the target device) and ships
+   starts from a **measured baseline** (per-pass cost on target hardware, desktop + mobile) and ships
    only with a **measured delta** proving it actually got faster. If the profiler says a
    suspected hot path is cheap, we skip it and attack the measured top cost instead.
 
@@ -63,8 +63,9 @@ Instrument per-pass cost: `renderTerrain`, the upscale-blit, `renderMorph` (spli
 vs FX), and the JS update -- each wall-clock-timed + EMA'd, exposed on `window.__perf`.
 Run against a **fixed representative scene** (a seeded surface + a forced combat wave at a
 fixed camera, reusing `__runtime.goto('surface')` + a `__dbgCombat`-style force-wave from
-the combat-port verification) so numbers are comparable run-to-run. Read on the **target
-phone**, not just desktop -- the mobile budget is the one that matters. Output: a baseline
+the combat-port verification) so numbers are comparable run-to-run. Read on **both desktop
+and mobile** -- the budget has to hold on both (mobile the tighter constraint, desktop the
+wider headroom; neither is the sole target). Output: a baseline
 table of where the frame ms actually goes, which **picks the work order** for the arc.
 
 ### B. Pixel-parity harness (the look-parity gate)
@@ -110,8 +111,9 @@ terrain re-rasterizes fully every frame on the main thread and is the swing cost
 is axis-aligned + the pass is self-contained given (camera, sun, heightmap), so it moves to a
 worker: rasterize there, transfer the bitmap back, composite on main. **Lossless by
 construction** (same rasterizer code + inputs -> identical bitmap; proven by an A==B diff of
-worker-vs-main output). **Expected win:** unblocks the main thread -> roughly halves
-main-thread frame time on a 2-core phone, *keeping the exact look*. **The one tradeoff to
+worker-vs-main output). **Expected win:** unblocks the main thread -> a real main-thread
+frame-time cut on both desktop and mobile (most pronounced where cores are scarce, e.g. a
+2-core phone), *keeping the exact look*. **The one tradeoff to
 MEASURE, not assume:** a **1-frame terrain latency** (terrain composites one frame behind the
 camera). Slow pan = invisible; fast pan could desync terrain from sprites by a frame.
 **Gate:** capture fast-pan frames, check for visible desync; if visible, mitigate (advance the
@@ -132,8 +134,9 @@ pops (a look-ahead so RS coarsens *before* frames drop). That *improves* perceiv
 visible" arc -- raise it on its own if wanted.
 
 ## Open questions / decisions (raise with Mac)
-- **Target device:** which phone is the budget? Picks the profiling baseline + defines "fast
-  enough." Without it, P0's absolute numbers are unanchored (desktop gives only relative deltas).
+- **The budget per platform:** what is the fps floor on desktop and on mobile (they differ in
+  headroom)? Picks the baseline + defines "fast enough" on each; a piece is done only when it
+  holds the bar on the tighter platform (mobile), with desktop confirming headroom.
 - **Worker latency (P3):** is a 1-frame terrain lag acceptable if the desync is shown invisible
   at normal pan speeds? The one place the arc touches behavior.
 - **The "done" bar:** a fixed 60fps floor on target, or maximize headroom / minimize the
@@ -144,7 +147,8 @@ The runtime can't be playtested headless past the flight scene easily (no real l
 without the descent flow), but the surface scene **can** be reached for capture via
 `__runtime.goto('surface')` + a forced wave (the `__dbgCombat`-style hook from the combat
 port). Both harnesses build on that: parity = capture-and-diff there; profiling = the per-pass
-readout there. Desktop headless gives relative deltas; the absolute budget is read on the phone.
+readout there. Profile on both desktop and a representative mobile device; the tighter mobile
+budget is the binding bar, desktop confirms the headroom.
 
 ## Key files + anchors
 - `src/space/surfaceWorld.js` -- `renderTerrain` (~876), `sizeBuffers` / `terData32` Uint32 view
