@@ -55,12 +55,36 @@ live flight, ending in ship form under player control. The camera follows it dow
 so the ground rises into frame: the atmosphere is the surface seen from ship height,
 not a separate render.
 
-**Atmosphere (clouds):** a biome-tinted (`SUN.skyCol`) cloud and haze deck over the
-scene, keyed to camera altitude. Socked-in at the drop, parting as the ship
-descends. Gated to the arrival descent only (`arrivalT != null`), so normal high
-flight after landing is clear. **Moons are airless: no atmosphere.** `arrivalAtmo`
-is false for the LUNAR biome (which maps only from `moon` bodies in
-`CELESTIAL_TO_BIOME`), so a moon arrival is a bare descent onto the cratered surface.
+**Atmosphere (clouds):** a layered, biome-tinted, cel-shaded cloud system (`const CLOUD`
+tuning, two layers). Textures are pre-baked per-world (`buildCloudTex` shades value-noise
+into chunky cel clouds, `tintCloudTex` skies them by altitude), seeded per-world
+(`cloudSeed`), built lazily on the first arrival frame, and rebuilt on each new surface.
+The ship always draws OVER the deck (clouds render before the morph). **Moons are airless:
+no atmosphere** (`arrivalAtmo` false for the LUNAR biome, which maps only from `moon`
+bodies in `CELESTIAL_TO_BIOME`), so a moon arrival is a bare descent onto the craters.
+
+The two decks behave differently:
+- The **high deck** (`topAlt` 560) and the whiteout veil are **arrival-only**: socked-in
+  at the drop, parting as the ship falls past. Drawn as finite edge-faded patches through
+  the oblique projection, so a deck slides off as you pass its altitude (the punch-through).
+- The **low deck** (`botAlt` 70) is the **persistent cruise deck**: it stays through normal
+  surface flight, not just the arrival. While arriving it is the same finite patch. In open
+  flight it is drawn as an **infinite tiled field** (a seamless tileable texture, built by
+  `buildCloudTex(seed, true)` with wrapping noise and no border fade, drawn as a repeating
+  pattern) that fills the view and **parallaxes with camera movement like the surface**,
+  never running off-screen however far you fly. It fades to clear at idle altitude (you
+  settle below it) and fades back in as you climb into it by flying fast. Being an infinite
+  affine field it is full immersion: broken cloud across the whole view with no horizon line.
+
+**The descent flies, it does not drop:** through the arrival the ship banks and weaves (a
+scripted sinusoidal lateral weave plus a matching bank, settling level for touchdown) so it
+reads as actively flying it down, and the clouds parallax with the weave. (The steering
+otherwise eases `bankS` to zero while input is locked, which is why the arrival sets the
+bank target itself.)
+
+**Morph-aware fade:** the deck fades with the morph transition (`morphS`) so switching
+between the ship and a ground form eases the clouds out and in instead of snapping at the
+form threshold.
 
 **No control during the descent:** player input is locked while arriving. The launch
 module freezes input, and the surface scene gates its pointer handlers and the morph
@@ -68,10 +92,18 @@ flick on `isArriving()` (exported from `surfaceWorld`) so a stray flick cannot m
 the ship out of ship form mid-drop. The amber surface HUD is held back through the
 descent and fades in once down.
 
-Code: `src/space/surfaceWorld.js` (`startArrival`, the arrival branch in
-`updateMorph`, `renderArrivalAtmo`, `isArriving`) and `src/space/surfaceScene.js`
-(the HUD fade and input gate). Distinct from the **New-game start** below (waking
-sheltered in a moon interior), which is a separate onboarding spawn.
+Code: `src/space/surfaceWorld.js` (`startArrival`, the arrival branch in `updateMorph`,
+the bank target in the steering block, `buildCloudTex`, `buildArrivalClouds`,
+`renderArrivalAtmo`, the tileable noise `vnoiseT`/`fbmT`, `isArriving`) and
+`src/space/surfaceScene.js` (the HUD fade and input gate). Distinct from the **New-game
+start** below (waking sheltered in a moon interior), which is a separate onboarding spawn.
+
+As-built notes (2026-06-18 audit): `CLOUD.parallax` (0.45) is dead config, the real
+parallax is the per-layer `L.par` (1.3 near, 0.55 far) set in `buildArrivalClouds`. The
+cruise field assumes the `i=0` layer sits at `botAlt` and only it gets the tiled textures,
+which holds for `CLOUD.layers >= 2` (locked at 2). Per-frame cloud cost is GPU blits (the
+cruise field is one full-screen pattern fill, less than the arrival's two drawImages); the
+only real cost is the one-time per-world texture build, masked under the arrival flash.
 
 ---
 
