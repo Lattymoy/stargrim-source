@@ -850,6 +850,22 @@ let dtEMA = 16.7, // smoothed wall-clock frame interval (ms) → detects dropped
   renderEMA = 10, // smoothed render() cost (ms, not vsync-capped) → detects headroom
   qCooldown = 120; // frames before the quality controller may act (let the EMAs settle)
 let _lastRenderTime = 0; // wall-clock of the previous renderSurface call (for the dt EMA)
+
+// gated per-pass render profiler. off by default -> zero production cost (a single branch
+// check per pass). flip window.__perf.on = true in a console to start sampling, then read
+// window.__perf for smoothed per-pass ms. lossless: pure measurement, never alters output.
+const __perf = {
+  on: false,
+  terrain: 0, // computeSun + renderTerrain (the per-pixel software raster)
+  blit: 0, // upscale drawImage from the 1/RS buffer to the display canvas
+  atmo: 0, // renderArrivalAtmo cloud deck
+  morph: 0, // renderMorph (rover/enemy sprites + all FX glows)
+  total: 0, // whole render() cost (tracks renderEMA)
+  rs: 1, // current render scale at sample time
+  fps: 0, // smoothed wall-clock fps (from dtEMA)
+  n: 0, // frames sampled since .on flipped true
+};
+if (typeof window !== 'undefined') window['__perf'] = __perf;
 let terBuf = null,
   terCtx = null,
   depthBuf = null,
@@ -1515,17 +1531,35 @@ function renderSurface(ctx, w, h, opts) {
   }
   _lastRenderTime = _t0;
 
+  const _pp = __perf.on; // gate: when false every _now below is skipped (zero cost)
+  const _now = () => (window.performance ? window.performance.now() : Date.now());
+  const _tp0 = _pp ? _now() : 0;
   computeSun();
   renderTerrain();
+  const _ptTer = _pp ? _now() : 0;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
+  const _ptBlit = _pp ? _now() : 0;
   gctx = ctx;
   renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
+  const _ptAtmo = _pp ? _now() : 0;
   renderMorph();
+  const _ptMorph = _pp ? _now() : 0;
 
   // measure render cost (EMA), then step RS under the prototype's thresholds.
   const _renderMs = (window.performance ? window.performance.now() : Date.now()) - _t0;
   renderEMA += (_renderMs - renderEMA) * 0.1;
+  if (_pp) {
+    const _k = 0.1; // same smoothing as renderEMA so the splits track the total
+    __perf.terrain += (_ptTer - _tp0 - __perf.terrain) * _k;
+    __perf.blit += (_ptBlit - _ptTer - __perf.blit) * _k;
+    __perf.atmo += (_ptAtmo - _ptBlit - __perf.atmo) * _k;
+    __perf.morph += (_ptMorph - _ptAtmo - __perf.morph) * _k;
+    __perf.total += (_renderMs - __perf.total) * _k;
+    __perf.rs = RS;
+    __perf.fps = dtEMA > 0 ? 1000 / dtEMA : 0;
+    __perf.n++;
+  }
   if (qCooldown > 0) {
     qCooldown--;
   } else if (dtEMA > 24 && RS < RS_MAX) {

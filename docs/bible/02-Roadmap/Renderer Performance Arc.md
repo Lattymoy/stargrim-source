@@ -139,8 +139,9 @@ visible" arc -- raise it on its own if wanted.
   holds the bar on the tighter platform (mobile), with desktop confirming headroom.
 - **Worker latency (P3):** is a 1-frame terrain lag acceptable if the desync is shown invisible
   at normal pan speeds? The one place the arc touches behavior.
-- **The "done" bar:** a fixed 60fps floor on target, or maximize headroom / minimize the
-  adaptive-RS coarsening? Defines when a piece is enough.
+- **The "done" bar:** DECIDED -- a hard 60fps floor on **both desktop and mobile**. A piece is
+  enough when it holds 60 on the tighter platform (mobile) without regressing desktop; headroom
+  beyond 60 is a bonus, not the target. (Mac, 2026-06-18.)
 
 ## Verifying without running the game (the test approach)
 The runtime can't be playtested headless past the flight scene easily (no real landed body
