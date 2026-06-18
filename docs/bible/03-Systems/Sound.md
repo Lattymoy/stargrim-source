@@ -105,9 +105,10 @@ load bails on `_wanted`; a double-start bails on "already sounding"). Missing or
 files fail silent (no crash). All three beds are valid 20s loops (`bed-cinematic` -11 dB,
 `bed-surface` -17 dB, `bed-derelict` -26 dB). Open findings (candidates, not yet actioned):
 
-- **Gain cleanup (minor leak).** `fadeOutCurrent` ramps the bed to 0 and stops the source but
-  never disconnects its gain from `_master`, so one stopped-source gain lingers per
-  transition. One-line fix (`src.onended = () => gain.disconnect()`). Recommended.
+- **Gain cleanup (minor leak).** ~~`fadeOutCurrent` left the faded bed's gain connected to
+  `_master` after the source stopped, so a dead gain lingered per transition.~~ **Fixed
+  (`b585c4a`):** `src.onended` disconnects the gain on source end (handler attached before the
+  stop). Verified in node (each fade-out stops the source and disconnects its gain).
 - **Uneven bed levels.** The three beds differ by ~15 dB mean, so a single `BED_GAIN` plays
   them at different loudness. Per-bed gain trim (or file normalize) needed when surface /
   interior wire in. No effect now (only SPACE is wired).
