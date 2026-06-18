@@ -12,6 +12,9 @@ import {
   updateMorph,
   isArriving,
   flightDebug,
+  startSurfaceExit,
+  isExiting,
+  canTakeOff,
 } from '../src/space/surfaceWorld.js';
 import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
 
@@ -37,6 +40,9 @@ const fly = {
   joy: { x: 0, y: 0 },
   ready: false,
   dbg: () => flightDebug(),
+  exit: () => startSurfaceExit(),
+  exiting: () => isExiting(),
+  canExit: () => canTakeOff(),
   get biome() {
     return biome;
   },
@@ -103,7 +109,7 @@ function frame(now) {
   last = now;
   stime += dt / 1000;
   const arriving = isArriving();
-  updateMorph(dt / 1000, arriving ? { x: 0, y: 0 } : fly.joy);
+  updateMorph(dt / 1000, arriving || isExiting() ? { x: 0, y: 0 } : fly.joy);
   renderSurface(ctx, W, H, { time: stime * 1000 });
   fly.ready = booted && !arriving;
 

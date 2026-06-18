@@ -614,11 +614,13 @@ const cam = { x: 0, y: 0 };
 let camZ = 0; // eased to the rover's ground height by updateMorph
 let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
 let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
+let exitT = null; // surface-exit ascent timer (s); null when not taking off (inverse of arrivalT)
 let arrivalAtmo = true; // false on airless bodies (moons): no cloud/haze deck during the descent
 const ARRIVAL_GLIDE = 5.5; // total arrival (s): one continuous descending glide -- fly in, then keep flying forward while descending
 const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop-in)
 const ARRIVAL_SPEED = 240; // forward glide velocity (world u/s) at the start; decays to 0 by touchdown so it hands to flight without a stop
 const ARRIVAL_ENTRY_BANK = 0.72; // banked while sweeping in (matches the weave bank-into-motion sign), levels into the straight glide
+const EXIT_DUR = 2.6; // surface-exit ascent (s): power up from hover, climb + fly out to the right (reuses ARRIVAL_ALT + ARRIVAL_SPEED)
 let arrivalColX = 0,
   arrivalColY = 0; // the spawn: the camera holds here until the ship glides in to it, then follows
 // ── arrival atmosphere: layered noise-cloud planes (tuned in prototypes/cloud-lab) ──
@@ -4133,6 +4135,26 @@ function updateMorph(dt, joy) {
         buggy.z = zTgt;
         buggy.gearS += ((g > 0.7 ? 1 : 0) - buggy.gearS) * Math.min(1, dt * 2.5); // gear drops late
         if (arrivalT >= ARRIVAL_GLIDE) arrivalT = null;
+      } else if (exitT != null) {
+        // ── EXIT: the inverse of the arrival. From hover the ship powers up, pitches up, climbs, and
+        //    flies out to the upper-right. camZ follows the fast climb (it lags, so the ship rises up
+        //    the frame, the ground falls away, and the deck reappears) while the camera holds X (gated
+        //    below) so the ship exits the right edge. The scene watches isExiting() fall, then fires
+        //    the transition back to orbit. ──
+        exitT += dt;
+        const g = Math.min(1, exitT / EXIT_DUR);
+        const ge = g * g * g * (g * (g * 6 - 15) + 10); // smootherstep
+        const spd = ARRIVAL_SPEED * ge; // 0 -> fast (mirror of the arrival's fast -> 0)
+        buggy.vx = spd;
+        buggy.vy = 0;
+        buggy.heading = 0; // facing the exit direction (+x, out to the right)
+        buggy.x += spd * dt;
+        buggy.hoverZ = 30 + (ARRIVAL_ALT - 30) * ge; // climb: hover -> drop-in altitude
+        const zTgt = floorZ + buggy.hoverZ;
+        buggy.vz = dt > 0 ? Math.min(260, (zTgt - buggy.z) / dt) : 0; // climbing (positive vz)
+        buggy.climbS += (14 * ge - buggy.climbS) * Math.min(1, dt * 4); // nose UP on the climb-out
+        buggy.z = zTgt;
+        if (exitT >= EXIT_DUR) exitT = null;
       } else {
         const hovTgt = 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
         buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
@@ -5329,9 +5351,10 @@ function updateMorph(dt, joy) {
   // camera follows the buggy + a velocity look-ahead (proto 2716-2720)
   const lookX = buggy.vx * LOOK_K,
     lookY = buggy.vy * LOOK_K;
-  if (!(arrivalT != null && buggy.x < arrivalColX)) {
+  if (!(arrivalT != null && buggy.x < arrivalColX) && exitT == null) {
     // the camera holds on the spawn until the ship glides in to frame centre, then follows it through
-    // the rest of the descending glide
+    // the rest of the descending glide. During the exit it holds X (frozen here) so the ship flies out
+    // the right edge while camZ keeps following the climb.
     cam.x += (buggy.x + lookX - cam.x) * Math.min(1, dt * 5);
     cam.y += (buggy.y + lookY - cam.y) * Math.min(1, dt * 5);
   }
@@ -5491,6 +5514,22 @@ function flightDebug() {
     morphS: buggy.morphS,
     arriving: arrivalT != null,
   };
+}
+function isExiting() {
+  return exitT != null;
+}
+// can the player arm a TAKE OFF right now? -- stable ship flight, not on foot, not mid-combat, not
+// already arriving or exiting. The surface scene gates the up-swipe -> exit-confirm on this.
+function canTakeOff() {
+  return buggy.morphS > 0.5 && !onFoot && !arena && arrivalT == null && exitT == null;
+}
+// begin the surface exit (the exit-confirm CONFIRM calls this): the inverse-arrival ascent runs in
+// updateMorph; isExiting() gates input + holds the HUD until it completes, then the scene transitions.
+function startSurfaceExit() {
+  if (!canTakeOff()) return;
+  buggy.heading = 0;
+  buggy.vy = 0;
+  exitT = 0;
 }
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
 // The bot<->ship routing + swipe-up (the ship) land with slice 2. The easing + crossover burst
@@ -5682,6 +5721,9 @@ export {
   isOnFoot,
   isArriving,
   flightDebug,
+  isExiting,
+  canTakeOff,
+  startSurfaceExit,
   exitMorph,
   enterMorph,
 };

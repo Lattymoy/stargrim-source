@@ -635,3 +635,103 @@ export function renderSettingsMenu(ctx, W, H, cfg, opts = {}) {
   ctx.restore();
   return { x: x0, y: topY, w, h: panelBot - topY, items };
 }
+
+// ── Exit confirm: a centered modal asking to confirm TAKE OFF (leave the surface, return to orbit).
+//    Mirrors the amber HUD. Returns the CONFIRM / CANCEL hit rects in buffer space for the scene's
+//    tap routing (same coordinate space as the settings-menu rects). ──
+export function renderExitConfirm(ctx, W, H, cfg, opts = {}) {
+  const prog = opts.progress != null ? opts.progress : 1;
+  if (prog <= 0.001) return null;
+  const P = PALETTE;
+  const e = Math.min(1, Math.max(0, prog));
+  const eased = e * e * (3 - 2 * e);
+  const ts = cfg.labelScale || 1;
+
+  ctx.save();
+  // scrim over the whole frame
+  ctx.globalAlpha = eased * 0.6;
+  ctx.fillStyle = '#05060a';
+  ctx.fillRect(0, 0, W, H);
+
+  // centered panel (slides up a touch as it fades in)
+  const pw = Math.min(300, Math.round(W * 0.8));
+  const ph = Math.round(pw * 0.54);
+  const px = Math.round((W - pw) / 2);
+  const pad = Math.round(pw * 0.07);
+  const slide = Math.round((1 - eased) * 10);
+  const py = Math.round((H - ph) / 2) + slide;
+
+  const grad = ctx.createLinearGradient(0, py, 0, py + ph);
+  grad.addColorStop(0, P.panelTop);
+  grad.addColorStop(1, P.panelBot);
+  ctx.globalAlpha = eased * 0.97;
+  ctx.fillStyle = '#0a0806';
+  ctx.fillRect(px, py, pw, ph);
+  ctx.globalAlpha = eased * 0.92;
+  ctx.fillStyle = grad;
+  ctx.fillRect(px, py, pw, ph);
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.edge;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+  ctx.globalAlpha = eased * 0.5;
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px + 3.5, py + 3.5, pw - 7, ph - 7);
+
+  // title + subtitle
+  ctx.globalAlpha = eased;
+  const titleScale = ts + 1;
+  drawText(ctx, 'TAKE OFF', px + pw / 2, py + Math.round(ph * 0.2), {
+    scale: titleScale,
+    tracking: 2,
+    color: P.accentBright,
+    align: 'center',
+  });
+  drawText(
+    ctx,
+    'RETURN TO ORBIT',
+    px + pw / 2,
+    py + Math.round(ph * 0.2) + GLYPH_H * titleScale + 8,
+    { scale: ts, tracking: 1, color: P.label, align: 'center' },
+  );
+
+  // buttons: CANCEL (dim) | CONFIRM (amber)
+  const bh = Math.max(44, Math.round(ph * 0.26));
+  const bw = Math.round((pw - pad * 3) / 2);
+  const byB = py + ph - pad - bh;
+  const cancel = { x: px + pad, y: byB, w: bw, h: bh };
+  const confirm = { x: px + pad * 2 + bw, y: byB, w: bw, h: bh };
+
+  ctx.globalAlpha = eased * 0.85;
+  ctx.fillStyle = '#0c0904';
+  ctx.fillRect(cancel.x, cancel.y, cancel.w, cancel.h);
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(cancel.x + 0.5, cancel.y + 0.5, cancel.w - 1, cancel.h - 1);
+  drawText(ctx, 'CANCEL', cancel.x + cancel.w / 2, cancel.y + cancel.h / 2 - (GLYPH_H * ts) / 2, {
+    scale: ts,
+    tracking: 1,
+    color: P.label,
+    align: 'center',
+  });
+
+  ctx.globalAlpha = eased * 0.2;
+  ctx.fillStyle = P.accent;
+  ctx.fillRect(confirm.x, confirm.y, confirm.w, confirm.h);
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.accentBright;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(confirm.x + 0.5, confirm.y + 0.5, confirm.w - 1, confirm.h - 1);
+  drawText(
+    ctx,
+    'CONFIRM',
+    confirm.x + confirm.w / 2,
+    confirm.y + confirm.h / 2 - (GLYPH_H * ts) / 2,
+    { scale: ts, tracking: 1, color: P.accentBright, align: 'center' },
+  );
+
+  ctx.restore();
+  return { confirm, cancel };
+}

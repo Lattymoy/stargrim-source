@@ -35,6 +35,9 @@ import {
   getCombatHud,
   isOnFoot,
   isArriving,
+  canTakeOff,
+  isExiting,
+  startSurfaceExit,
   exitMorph,
   enterMorph,
 } from './surfaceWorld.js';
@@ -45,6 +48,7 @@ import {
   renderFloatingStick,
   renderActionButton,
   renderSettingsMenu,
+  renderExitConfirm,
 } from '../ui/surfaceHud.js';
 
 export class SurfaceScene extends Scene {
@@ -71,6 +75,13 @@ export class SurfaceScene extends Scene {
     this._barHit = null;
     this._btnHit = null;
     this._menuItems = null;
+    // TAKE OFF confirm modal: armed by an up-swipe in ship flight, drives the surface exit on
+    // CONFIRM. _exitRect holds the last-frame CONFIRM/CANCEL hit rects (buffer space); _wasExiting
+    // edge-detects the ascent finishing so the scene hands back to orbit.
+    this._exitConfirm = false;
+    this._exitProg = 0;
+    this._exitRect = null;
+    this._wasExiting = false;
   }
 
   // the runtime pushes buffer-px-per-client-px before each pointer event; the HUD
@@ -111,6 +122,9 @@ export class SurfaceScene extends Scene {
     this._joy.y = 0;
     this._menuOpen = false;
     this._menuProg = 0;
+    this._exitConfirm = false;
+    this._exitProg = 0;
+    this._wasExiting = false;
     this._hudClaimed.clear();
     this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);
@@ -131,23 +145,49 @@ export class SurfaceScene extends Scene {
     const dts = (dt > 50 ? 50 : dt) / 1000;
     this._t += dts;
     if (this._resolved && this._resolved.biome) updateMorph(dts, this._joy);
-    // the surface HUD is held back through the arrival descent, then fades in
-    this._arrFade = isArriving() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
+    // the surface HUD is held back through the arrival descent AND the exit ascent, then fades in
+    this._arrFade = isArriving() || isExiting() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
     const target = this._menuOpen ? 1 : 0;
     this._menuProg += (target - this._menuProg) * Math.min(1, dts * 12);
     if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
+    // TAKE OFF confirm modal fade
+    const etgt = this._exitConfirm ? 1 : 0;
+    this._exitProg += (etgt - this._exitProg) * Math.min(1, dts * 12);
+    if (Math.abs(etgt - this._exitProg) < 0.01) this._exitProg = etgt;
+    // the surface ascent finishing (isExiting() falling edge) hands back to orbit, carrying the
+    // landed body so the vessel re-parks where it left.
+    const exiting = isExiting();
+    if (this._wasExiting && !exiting) {
+      this.requestTransition({
+        to: 'flight',
+        location: {
+          systemSeed: this._resolved ? this._resolved.systemSeed : 0,
+          bodyId: this._resolved ? this._resolved.bodyId : null,
+        },
+        effect: 'fade',
+      });
+    }
+    this._wasExiting = exiting;
   }
 
   // ── floating joystick: first finger/cursor owns the stick; drag vector (radius 46 client
   //    px, magnitude-clamped, deadzone 0.12) -> joy in [-1,1]. Verbatim from the prototype. ──
   pointerDown(id, x, y) {
-    if (isArriving()) return; // no control (joystick / flick-to-morph) during the descent
+    if (isArriving() || isExiting()) return; // no control during the descent or the exit ascent
     // HUD taps (buffer-space hit rects from the last frame) are claimed before the
     // joystick/flick, so tapping the bar/button/menu never also drives the walker.
     const d = this._dpr || 1;
     const bx = x * d;
     const by = y * d;
     const inRect = (rc) => rc && bx >= rc.x && bx <= rc.x + rc.w && by >= rc.y && by <= rc.y + rc.h;
+    if (this._exitConfirm) {
+      // the TAKE OFF modal owns every tap: CONFIRM starts the exit, anything else dismisses it
+      const r = this._exitRect;
+      if (r && inRect(r.confirm)) startSurfaceExit();
+      this._exitConfirm = false;
+      this._hudClaimed.add(id);
+      return;
+    }
     if (this._menuOpen) {
       // a tap on a row selects it; any tap closes the menu
       const hit = (this._menuItems || []).find(
@@ -179,7 +219,7 @@ export class SurfaceScene extends Scene {
   }
 
   pointerMove(id, x, y) {
-    if (isArriving()) return;
+    if (isArriving() || isExiting()) return;
     if (this._hudClaimed.has(id)) return;
     const sw = this._swipes.get(id);
     if (sw) {
@@ -207,7 +247,7 @@ export class SurfaceScene extends Scene {
   }
 
   pointerUp(id) {
-    if (isArriving()) return; // no flick-to-morph mid-descent
+    if (isArriving() || isExiting()) return; // no flick-to-morph mid-descent or mid-exit
     if (this._hudClaimed.has(id)) {
       this._hudClaimed.delete(id);
       return;
@@ -221,8 +261,18 @@ export class SurfaceScene extends Scene {
       const dtl = Date.now() - sw.t0;
       const dy = sw.y - sw.y0;
       const dx = sw.x - sw.x0;
-      if (dtl < 300 && Math.abs(dy) > 55 && Math.abs(dy) > 1.8 * Math.abs(dx))
-        morphInput(dy < 0 ? 'up' : 'down');
+      if (
+        dtl < 300 &&
+        Math.abs(dy) > 55 &&
+        Math.abs(dy) > 1.8 * Math.abs(dx) &&
+        !this._exitConfirm
+      ) {
+        if (dy < 0) {
+          // up-swipe: in ship flight it arms the TAKE OFF confirm; otherwise it morphs up as before
+          if (canTakeOff()) this._exitConfirm = true;
+          else morphInput('up');
+        } else morphInput('down');
+      }
       this._swipes.delete(id);
     }
     if (id === this._touchId) {
@@ -253,6 +303,13 @@ export class SurfaceScene extends Scene {
         ctx.globalAlpha = hf;
         this._renderHud(ctx, W, H, r);
         ctx.restore();
+      }
+      // the TAKE OFF confirm modal renders above the HUD at full alpha (it owns the frame while open)
+      if (this._exitProg > 0.001) {
+        const cfg = W < H ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
+        this._exitRect = renderExitConfirm(ctx, W, H, cfg, { progress: this._exitProg });
+      } else {
+        this._exitRect = null;
       }
     } else {
       ctx.fillStyle = '#0a0a0e';
