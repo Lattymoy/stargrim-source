@@ -617,7 +617,7 @@ let arrivalAtmo = true; // false on airless bodies (moons): no cloud/haze deck d
 const ARRIVAL_DUR = 5.2; // seconds for the descent from drop altitude down to the normal hover
 const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop-in)
 const ARRIVAL_ENTRY = 1.15; // fly-in: the ship streaks in from offscreen onto the descent column before the drop
-const ARRIVAL_ENTRY_BANK = -0.72; // banked while sweeping in (matches the weave bank-into-motion sign), rolls level onto the column
+const ARRIVAL_ENTRY_BANK = 0.72; // banked while sweeping in (matches the weave bank-into-motion sign), rolls level onto the column
 let arrivalColX = 0,
   arrivalColY = 0; // the descent column; the camera holds here while the ship flies in from offscreen
 // ── arrival atmosphere: layered noise-cloud planes (tuned in prototypes/cloud-lab) ──
@@ -4008,7 +4008,7 @@ function updateMorph(dt, joy) {
           //    The camera holds on the column (its follow is gated below), so the ship enters frame. ──
           const ep = arrivalT / ARRIVAL_ENTRY;
           const ee = ep * ep * (3 - 2 * ep); // smoothstep
-          buggy.x = arrivalColX + (BW > 0 ? (BW / ZV) * 1.1 : 700) * (1 - ee); // ease in from ~1.1 view-widths to the side (fallback if BW not yet sized on the first frame)
+          buggy.x = arrivalColX - (BW > 0 ? (BW / ZV) * 1.1 : 700) * (1 - ee); // ease in from ~1.1 view-widths to the side (fallback if BW not yet sized on the first frame)
           buggy.y = arrivalColY;
           buggy.hoverZ = ARRIVAL_ALT;
           buggy.z = floorZ + ARRIVAL_ALT;
@@ -5356,7 +5356,7 @@ function startArrival() {
   arrivalColY = buggy.y;
   buggy.hoverZ = ARRIVAL_ALT;
   buggy.z = fl + ARRIVAL_ALT;
-  buggy.x = arrivalColX + (BW > 0 ? (BW / ZV) * 1.1 : 700); // start offscreen to the side (the fly-in eases it in)
+  buggy.x = arrivalColX - (BW > 0 ? (BW / ZV) * 1.1 : 700); // start offscreen to the side (the fly-in eases it in)
   buggy.vz = 0;
   buggy.vx = 0;
   buggy.air = false;
