@@ -2857,7 +2857,6 @@
           if (defeatT > 0) {
             defeatT -= dtReal;
             if (defeatFlash > 0) defeatFlash -= dtReal;
-            if (playerHitFlash > 0) playerHitFlash -= dtReal;
             if (defeatT <= 0) {
               zoneRt.clearActive();
               arena = null;
@@ -3021,7 +3020,7 @@
                       c: '255,80,64',
                       big: true,
                     });
-                    playerHitFlash = 0.4; // a red edge-pulse: you took the slam
+                    playerHitFlash = 0.25; // a sharp red edge-pulse: you took the slam
                     camShakeAmp = Math.min(8, camShakeAmp + 2.5); // a connect kicks harder
                   }
                   hitstopT = Math.max(hitstopT, hitstopFor(_slamStep)); // the impact FREEZE (weight)
@@ -4270,6 +4269,11 @@
           });
           // the seq-2 booster-slam rockets the body up (atkLift), exactly like the player's slam
           const eLift = slamAtk ? (walkerPose.atkLift || 0) * T_HS * ZV : 0;
+          // snapshot the morph's live joints + boost NOW -- walkerPose is shared and the body
+          // render (and the next enemy) will clobber it before the booster plumes draw below
+          const eFeet = (walkerPose.feet || []).map((f) => [f[0], f[1], f[2]]);
+          const eFists = (walkerPose.fists || []).map((f) => [f[0], f[1], f[2]]);
+          const eAtkB = walkerPose.atkBoost || 0;
           // shadow stays on the GROUND; it shrinks + fades as the body rises
           const hk = Math.max(0, 1 - e.z / 30);
           const esbw = enemyShadowBuf.width,
@@ -4293,44 +4297,6 @@
             Math.round(esy - esbh * 0.62),
           );
           gctx.globalAlpha = 1;
-          // ── booster flame: a blue-white jet plume under the morph on hops AND on the
-          //    slam rocket-up (its joint boosters firing, exactly like the player's launch).
-          //    Intensity rides the upward velocity on a hop and the buildWalker boost on a
-          //    slam; plumes DOWN from the lifted base toward the ground. ──
-          if (!e.dead) {
-            const hopFi = e.vz > 8 ? Math.max(0, Math.min(1, (e.vz + 6) / (JUMP_V + 6))) : 0;
-            const slamFi = slamAtk ? Math.max(0, Math.min(1, walkerPose.atkBoost || 0)) : 0;
-            const ffi = Math.max(hopFi, slamFi);
-            if (ffi > 0.05) {
-              const flick = 0.82 + Math.random() * 0.36;
-              const flen = (12 * ffi + 5) * flick * ZV;
-              const fwid = (3.4 * ffi + 1.6) * ZV;
-              const ftY = esy - liftZ - eLift + 1; // the lifted base -- plume from the feet down
-              gctx.save();
-              gctx.globalCompositeOperation = 'lighter';
-              gctx.fillStyle = 'rgba(90,150,255,' + (0.4 * ffi).toFixed(3) + ')';
-              gctx.beginPath();
-              gctx.ellipse(esx, ftY + flen * 0.4, fwid * 1.8, flen * 0.6, 0, 0, 6.283);
-              gctx.fill();
-              gctx.fillStyle = 'rgba(255,236,200,' + (0.85 * ffi).toFixed(3) + ')';
-              gctx.beginPath();
-              gctx.moveTo(esx - fwid, ftY);
-              gctx.lineTo(esx + fwid, ftY);
-              gctx.lineTo(esx + fwid * 0.3, ftY + flen * 0.7);
-              gctx.lineTo(esx, ftY + flen);
-              gctx.lineTo(esx - fwid * 0.3, ftY + flen * 0.7);
-              gctx.closePath();
-              gctx.fill();
-              gctx.fillStyle = 'rgba(255,255,255,' + (0.9 * ffi).toFixed(3) + ')';
-              gctx.beginPath();
-              gctx.moveTo(esx - fwid * 0.5, ftY);
-              gctx.lineTo(esx + fwid * 0.5, ftY);
-              gctx.lineTo(esx, ftY + flen * 0.6);
-              gctx.closePath();
-              gctx.fill();
-              gctx.restore();
-            }
-          }
           // body (lifted by height; tele attacker rears back while winding up)
           renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
             heading: e.heading,
@@ -4347,6 +4313,59 @@
           const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ - eLift);
           gctx.globalAlpha = e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1;
           gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
+          // ── BOOSTER PLUMES: the SAME jet boosters the player walker fires -- orange
+          //    stacked-flame columns under each FOOT (the lift) and each FIST (gauntlet
+          //    jets), pose-projected onto the live animated joints. Ascent thrust on the
+          //    hop, a retro-burn braking the landing, and the slam's own boost channel on
+          //    the rocket-up -- the channels matched 1-to-1 to the player. ──
+          if (!e.dead) {
+            const eBoost = e.vz > -4 ? Math.max(0, Math.min(1, (e.vz + 6) / 18)) : 0; // hop ascent
+            const eRetro =
+              e.vz < -11 && e.z < 16 ? Math.max(0, Math.min(1, (-e.vz - 8) / 16)) : 0; // land brake
+            const eAtkFire = slamAtk ? Math.min(1.4, eAtkB) : 0; // the slam rides its boosters
+            const eFire = Math.max(eBoost, eRetro * 0.95, eAtkFire);
+            if (eFire > 0.03) {
+              const eSC = ROVER_SCALE * ZV,
+                eSTl = Math.sin(0.92);
+              const ePose = {
+                heading: e.heading,
+                pitch: (winding ? -0.22 : 0) - (e.hitT > 0 ? 0.5 * (e.hitT / 0.18) : 0),
+                roll: 0,
+              };
+              const eLampPos = (m) => {
+                const r = roverRotate(ePose, m[0], m[1], m[2]);
+                return [esx + r[0] * eSC, esy - liftZ - eLift + (r[1] * T_CT - r[2] * eSTl) * eSC];
+              };
+              const eGlow = (x, y, rad, rgb, a) => {
+                if (a <= 0.012) return;
+                const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
+                g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+                g.addColorStop(1, 'rgba(' + rgb + ',0)');
+                gctx.fillStyle = g;
+                gctx.beginPath();
+                gctx.arc(x, y, rad, 0, 6.283);
+                gctx.fill();
+              };
+              const ePlume = (bx, by, len, w, a) => {
+                const flick = 0.85 + Math.random() * 0.3; // living flame flicker
+                eGlow(bx, by + 1, w * 0.55, '255,244,210', a * 0.95); // white-hot core
+                eGlow(bx, by + 2 + 2.6 * len * flick, w, '255,168,70', a * 0.8); // orange
+                eGlow(bx, by + 2 + 5.4 * len * flick, w * 0.8, '255,120,40', a * 0.6); // deep orange
+                eGlow(bx, by + 2 + 8.4 * len * flick, w * 0.55, '230,80,30', a * 0.38); // tail
+              };
+              gctx.save();
+              gctx.globalCompositeOperation = 'lighter';
+              for (const ft of eFeet) {
+                const [bx, by] = eLampPos([ft[0], ft[1], ft[2] - 0.9]);
+                ePlume(bx, by, 1, 4.6, eFire); // sole columns: the lift
+              }
+              for (const fs of eFists) {
+                const [bx, by] = eLampPos([fs[0], fs[1], fs[2] - 1.6]);
+                ePlume(bx, by, 0.55, 3.0, eFire * 0.8); // gauntlet jets: shorter, sharper
+              }
+              gctx.restore();
+            }
+          }
           // hit flash + a winding-up red glow (telegraph tell on the body too)
           if ((e.hitT > 0 || winding) && !e.dead) {
             gctx.save();
@@ -4994,12 +5013,15 @@
           // GET-HIT vignette: a red edge-pulse the instant a hit lands -- distinct from
           // the white finisher pop; this one reads as "that hurt" without a full wash.
           if (playerHitFlash > 0) {
-            const hk2 = Math.min(1, playerHitFlash / 0.4);
-            const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, H * 0.72);
-            vg.addColorStop(0, 'rgba(160,22,18,0)');
-            vg.addColorStop(1, 'rgba(160,22,18,' + (0.55 * hk2).toFixed(3) + ')');
+            // a SHARP red edge-pulse on the hit, front-loaded so it punches then fades fast;
+            // it decays on REAL time right here, so it can never persist
+            const hk2 = Math.pow(Math.min(1, playerHitFlash / 0.25), 1.6);
+            const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.22, W / 2, H / 2, H * 0.72);
+            vg.addColorStop(0, 'rgba(170,20,16,0)');
+            vg.addColorStop(1, 'rgba(170,20,16,' + (0.62 * hk2).toFixed(3) + ')');
             ctx.fillStyle = vg;
             ctx.fillRect(0, 0, W, H);
+            playerHitFlash -= dtReal;
           }
           // SLAM CONTACT FLASH: a frame-wide white pop the instant the
           // finisher lands -- it decays on REAL time so it burns through the
