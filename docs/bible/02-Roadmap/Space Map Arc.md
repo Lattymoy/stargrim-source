@@ -430,3 +430,13 @@ device -- `dt`-scale it for consistency. **Notes (Mac's eye, not bugs):** the of
 trigger is a circle of radius `0.35*min(W,H)`, so vertical drift trips it sooner relative to
 the taller edge; and there is no direction hint to off-screen home (a possible arrow/chevron
 enhancement).
+
+**Post-deploy bugfix (`450c0c2`).** Warping out put the vessel into a manic "twirling"
+orbit: `mapScene.update` fed the raw **ms** `dt` straight into `stepTransit` + the
+heading/plume eases, while vesselScene + the prototype convert to **seconds** first. So the
+parked orbit drifted ~60x too fast and the eases (`dt*2.5`, `dt*6`) clamped to 1 (snap).
+Fixed by converting `dt -> seconds` at the top of update (`(dt>50?50:dt)/1000`, matching
+vesselScene); the inter-system cruise now runs at the prototype-tuned speed too. The orbit
+sits at screen centre because the camera follows the vessel (`FOLLOW_EASE` 1) -- that read
+as "the centre of the galaxy," not a system-resolution bug (the `systemSeed` round-trip via
+`locationOf` is sound).
