@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Galaxy Redesign — Black-Hole Core</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #05060c;
+        color: #d7dcea;
+        font:
+          13px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: #05060cdd;
+        backdrop-filter: blur(6px);
+        padding: 10px 12px;
+        border-bottom: 1px solid #1a2030;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 8px;
+        letter-spacing: 0.04em;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 38px;
+        padding: 0 12px;
+        background: #131a2a;
+        color: #cfd6e6;
+        border: 1px solid #283248;
+        border-radius: 8px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button.on {
+        background: #2a3f6e;
+        border-color: #3f5da0;
+        color: #fff;
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      main {
+        padding: 12px;
+        display: grid;
+        gap: 14px;
+      }
+      .canvases {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+      }
+      figure figcaption {
+        margin: 4px 2px 0;
+        color: #8a93a8;
+        font-size: 11px;
+      }
+      canvas {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        display: block;
+        background: #03040a;
+        border: 1px solid #161d2c;
+        border-radius: 10px;
+        image-rendering: pixelated;
+      }
+      .ctrl {
+        display: grid;
+        gap: 3px;
+      }
+      .ctrl label {
+        display: flex;
+        justify-content: space-between;
+        color: #aab2c6;
+      }
+      .ctrl label b {
+        color: #fff;
+        font-weight: 600;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 30px;
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 5px;
+        border-radius: 3px;
+        background: #283248;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 26px;
+        height: 26px;
+        margin-top: -11px;
+        border-radius: 50%;
+        background: #5b7fd6;
+        border: 2px solid #0a0f1a;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #5b7fd6;
+        border: 2px solid #0a0f1a;
+      }
+      .note {
+        color: #6f788c;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>GALAXY REDESIGN · BLACK-HOLE CORE</h1>
+      <div class="row" id="typeRow">
+        <button data-type="" class="on">mixed</button>
+        <button data-type="spiral">spiral</button>
+        <button data-type="barred">barred</button>
+        <button data-type="elliptical">elliptical</button>
+        <button id="reseed">↻ seeds</button>
+        <button id="copy">⧉ copy tuning</button>
+      </div>
+    </header>
+    <main>
+      <div class="canvases" id="canvases"></div>
+      <div id="controls"></div>
+      <p class="note">
+        Visual carve only. galaxyDensity (star-system placement) is untouched, so node layout +
+        navigation are unchanged. The hot ring is the galaxy's own bulge light gathered around the
+        carved event-horizon void; the live black-hole field renders on top of this in-game.
+      </p>
+    </main>
+
+    <script type="module">
+      import { renderGalaxy, GALAXY_RENDER_TUNING } from '../src/space/map/galaxyRender.js';
+      import { generateGalaxy } from '../src/space/map/galaxyGen.js';
+
+      const CARVE = {
+        VOID: GALAXY_RENDER_TUNING.VOID,
+        RIM: GALAXY_RENDER_TUNING.RIM,
+        RIM_POS: GALAXY_RENDER_TUNING.RIM_POS,
+        RIM_W: GALAXY_RENDER_TUNING.RIM_W,
+      };
+      const SPEC = [
+        {
+          key: 'VOID',
+          min: 0.1,
+          max: 1.6,
+          step: 0.02,
+          label: 'VOID (event-horizon radius / core)',
+        },
+        { key: 'RIM', min: 0, max: 1.6, step: 0.02, label: 'RIM (accretion-rim brightness)' },
+        {
+          key: 'RIM_POS',
+          min: 0,
+          max: 0.8,
+          step: 0.01,
+          label: 'RIM_POS (rim offset outside void)',
+        },
+        { key: 'RIM_W', min: 0.1, max: 1.2, step: 0.02, label: 'RIM_W (rim thickness / void)' },
+      ];
+
+      let forceType = '';
+      let seedBase = 0x51a4;
+      const NATIVE = 420;
+
+      const canvasesEl = document.getElementById('canvases');
+      const tiles = [];
+      function buildTiles() {
+        canvasesEl.innerHTML = '';
+        tiles.length = 0;
+        for (let i = 0; i < 4; i++) {
+          const fig = document.createElement('figure');
+          const cv = document.createElement('canvas');
+          cv.width = NATIVE;
+          cv.height = NATIVE;
+          const cap = document.createElement('figcaption');
+          fig.appendChild(cv);
+          fig.appendChild(cap);
+          canvasesEl.appendChild(fig);
+          tiles.push({ cv, cap });
+        }
+      }
+
+      function renderAll() {
+        for (let i = 0; i < tiles.length; i++) {
+          const seed = (seedBase + i * 0x9e37) >>> 0;
+          const galaxy = generateGalaxy(seed, forceType || null);
+          const res = renderGalaxy({
+            galaxy,
+            seed,
+            zoom: 1,
+            panX: 0,
+            panY: 0,
+            rotation: 0,
+            backdrop: true,
+            tuning: {
+              ...GALAXY_RENDER_TUNING,
+              NATIVE,
+              BH_SIZE: 0,
+              POINTS: 1.0,
+              VOID: CARVE.VOID,
+              RIM: CARVE.RIM,
+              RIM_POS: CARVE.RIM_POS,
+              RIM_W: CARVE.RIM_W,
+            },
+          });
+          const ctx = tiles[i].cv.getContext('2d');
+          ctx.clearRect(0, 0, NATIVE, NATIVE);
+          ctx.drawImage(res.canvas, 0, 0);
+          tiles[i].cap.textContent = `${galaxy.type} · seed ${seed.toString(16)}`;
+        }
+      }
+
+      // controls
+      const controlsEl = document.getElementById('controls');
+      for (const s of SPEC) {
+        const wrap = document.createElement('div');
+        wrap.className = 'ctrl';
+        const lab = document.createElement('label');
+        const valB = document.createElement('b');
+        valB.textContent = CARVE[s.key].toFixed(2);
+        lab.append(s.label, valB);
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = s.min;
+        inp.max = s.max;
+        inp.step = s.step;
+        inp.value = CARVE[s.key];
+        inp.addEventListener('input', () => {
+          CARVE[s.key] = parseFloat(inp.value);
+          valB.textContent = CARVE[s.key].toFixed(2);
+          renderAll();
+        });
+        wrap.append(lab, inp);
+        controlsEl.appendChild(wrap);
+      }
+
+      document.getElementById('typeRow').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-type]');
+        if (!b) return;
+        forceType = b.dataset.type;
+        document
+          .querySelectorAll('#typeRow button[data-type]')
+          .forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+        renderAll();
+      });
+      document.getElementById('reseed').addEventListener('click', () => {
+        seedBase = (Math.random() * 0xffffffff) >>> 0;
+        renderAll();
+      });
+      document.getElementById('copy').addEventListener('click', () => {
+        const txt =
+          `VOID: ${CARVE.VOID},\n` +
+          `RIM: ${CARVE.RIM},\n` +
+          `RIM_POS: ${CARVE.RIM_POS},\n` +
+          `RIM_W: ${CARVE.RIM_W},`;
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(txt).catch(() => prompt('tuning', txt));
+        else prompt('tuning', txt);
+      });
+
+      buildTiles();
+      renderAll();
+    </script>
+  </body>
+</html>

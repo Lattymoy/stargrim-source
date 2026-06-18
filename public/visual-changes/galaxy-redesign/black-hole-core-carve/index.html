@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Pace — Galaxy Redesign: Black-Hole Core (visual changes)</title>
+    <style>
+      body {
+        background: #0a0a0a;
+        color: #d0d0d8;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        margin: 0;
+        padding: 24px;
+      }
+      .wrap {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 32px;
+        color: #b0c8e0;
+      }
+      p {
+        color: #b8b8c0;
+        max-width: 880px;
+      }
+      .meta {
+        color: #707078;
+        font-size: 11px;
+      }
+      .pill {
+        display: inline-block;
+        background: #1a2030;
+        color: #8caee0;
+        padding: 2px 8px;
+        border-radius: 3px;
+        font-size: 11px;
+      }
+      img {
+        width: 100%;
+        max-width: 1280px;
+        border: 1px solid #222;
+        image-rendering: pixelated;
+        display: block;
+        margin: 8px 0 16px;
+      }
+      code {
+        background: #15151c;
+        padding: 1px 5px;
+        border-radius: 3px;
+        color: #c8b890;
+      }
+      a {
+        color: #8caee0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Galaxy Redesign — Black-Hole Core (piece 1: the carve)</h1>
+      <p class="meta">
+        Arc: Galaxy Redesign &middot; <span class="pill">render-only</span>
+        <span class="pill">no game-systems change</span>
+      </p>
+      <p>
+        Galaxies are now rendered black-hole-first. Instead of a solid white bulge peaking at the
+        centre, <code>renderGalaxy</code> carves a dark event-horizon void at the galactic centre, so
+        the bright bulge light gathers into a hot ring around it (an Einstein-ring / accretion glow).
+        The live animated black-hole field (<code>renderBlackHoleField</code>) then fills that void as
+        the galactic core, sized off the same carve metric so its accretion disc meets the bulge ring
+        and the two read as one structure at any zoom.
+      </p>
+      <p>
+        This is a pure visual remap of brightness/colour. <code>galaxyDensity</code>, which positions
+        the star systems, is never touched, so node layout, navigation, and gameplay are byte-for-byte
+        identical. The old dark clearing (a workaround for the blown-out bulge) is removed; the carve
+        provides the dark centre.
+      </p>
+
+      <h2>Before / After</h2>
+      <img src="pair.png" alt="before/after: blown-out bulge vs carved void with Gargantua core" />
+
+      <h2>Core close-up (2&times;)</h2>
+      <img src="crop-before.png" alt="before core crop" />
+      <img src="crop-after.png" alt="after core crop" />
+
+      <h2>Full frames</h2>
+      <img src="before.png" alt="before full frame" />
+      <img src="after.png" alt="after full frame" />
+
+      <p class="meta">
+        Tune live: <code>prototypes/galaxy-redesign.html</code> (VOID / RIM / RIM_POS / RIM_W sliders
+        across spiral, barred, elliptical). Next pieces: lensed starfield arcing around the void;
+        inner arms bending into the ring.
+      </p>
+    </div>
+  </body>
+</html>

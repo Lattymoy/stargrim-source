@@ -31,6 +31,13 @@ export const GALAXY_RENDER_TUNING = {
   TURB: 0.5, // haze break-up
   POINTS: 1.0, // star-dust point density
   BH_SIZE: 0.18, // black-hole sprite size (fraction of native)
+  // ── Black-hole core carve (visual only): the galactic centre renders as a dark
+  // event-horizon void with the bulge light gathered into a hot accretion rim,
+  // instead of a solid white bulge. galaxyDensity (node placement) is untouched. ──
+  VOID: 1.1, // event-horizon void radius (fraction of coreRadius)
+  RIM: 0.95, // accretion-rim brightness gain
+  RIM_POS: 0.18, // rim radius offset outside the void (rimR = vr * (1 + RIM_POS))
+  RIM_W: 0.52, // rim thickness (fraction of void radius)
   BG_BRIGHT: 1.0, // backdrop brightness (galaxy view only)
   BG_DUST: 1.0, // far intergalactic starfield density
   BG_CLUSTERS: 8, // distant galaxy-cluster smudges in the background
@@ -275,9 +282,19 @@ export function renderGalaxy(spec) {
         }
       }
 
-      const coreMix = clamp01(Math.exp(-(r * r) / (2 * core * core)) * 1.25);
+      // ── Black-hole core (visual only): carve a dark event-horizon void at the
+      // galactic centre so the bright bulge forms a hot ring around it (the
+      // accretion glow) instead of a solid white blob. This reshapes rendered
+      // brightness/colour ONLY -- galaxyDensity (which positions the star systems)
+      // is never consulted here, so node layout + navigation stay identical. ──
+      const vr = core * T.VOID; // event-horizon radius (galaxy units)
+      const horizon = smooth(vr * 0.45, vr, r); // 0 inside the void, 1 outside it
+      const rimR = vr * (1 + T.RIM_POS); // hot accretion accent hugging the void
+      const rimW = Math.max(1e-4, vr * T.RIM_W);
+      const rim = Math.exp(-((r - rimR) * (r - rimR)) / (2 * rimW * rimW));
       const bloom = T.CORE * Math.exp(-(r * r) / (2 * (core * 1.4) * (core * 1.4)));
-      b = clamp01(b + bloom * 0.6);
+      b = clamp01((b + bloom * 0.6) * horizon + rim * T.RIM);
+      const coreMix = clamp01(Math.exp(-(r * r) / (2 * core * core)) * 1.25) * horizon;
 
       // ── HII / star-forming knots (rich path): soft diffuse emission blobs in
       // the brighter disc — high-density × a clumpy high-freq field, thresholded
@@ -394,6 +411,7 @@ export function renderGalaxy(spec) {
       const [gx, gy] = rot2(wx, wy, -rot);
       const r = Math.hypot(gx, gy);
       if (r > 1.04) continue;
+      if (r < core * T.VOID * 0.92) continue; // no star-dust inside the event-horizon void
       const d = galaxyDensity(gx, gy, g);
       if (dr() > Math.min(1, d * 1.15)) continue;
       placed++;
