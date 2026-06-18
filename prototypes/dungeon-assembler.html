@@ -131,19 +131,24 @@
     <div class="wrap">
       <div class="cap">
         A 5-room gauntlet <b>stitched + baked at load</b> from a block library, walkable in the
-        locked cavern renderer. Drag / WASD to move (push up to go deeper). The corridors are
-        <b>generated</b>: drag the width slider to set how wide they run.
+        locked cavern renderer. Drag / WASD to move (push up to go deeper). Corridors are
+        <b>generated</b>: WIDTH sets how wide they run, <b>JINK</b> bends the gauntlet side to side
+        (the corridors become Z-channels).
       </div>
       <canvas id="view"></canvas>
     </div>
     <div class="panel">
       <div class="row">
-        <div class="lab"><span>CORRIDOR WIDTH</span><b id="vW">110</b></div>
-        <input id="sW" type="range" min="30" max="260" step="2" value="110" />
+        <div class="lab"><span>CORRIDOR WIDTH</span><b id="vW">98</b></div>
+        <input id="sW" type="range" min="30" max="260" step="2" value="98" />
       </div>
       <div class="row">
-        <div class="lab"><span>CORRIDOR LENGTH</span><b id="vL">160</b></div>
-        <input id="sL" type="range" min="60" max="320" step="4" value="160" />
+        <div class="lab"><span>CORRIDOR LENGTH</span><b id="vL">316</b></div>
+        <input id="sL" type="range" min="60" max="320" step="4" value="316" />
+      </div>
+      <div class="row">
+        <div class="lab"><span>JINK (bend)</span><b id="vJ">0</b></div>
+        <input id="sJ" type="range" min="0" max="200" step="4" value="0" />
       </div>
       <div class="btns">
         <button id="bZones" class="on">ZONES</button>
@@ -160,8 +165,9 @@
       const MARGIN = 90; // rock border around the composite, world units
 
       // ---------------- tuning (live) ----------------
-      let corridorWidth = 110, // world units, the channel + the room openings
-        corridorLength = 160; // world units, the gap between blocks
+      let corridorWidth = 98, // world units, the channel + the room openings (Mac-locked)
+        corridorLength = 316, // world units, the gap between blocks (Mac-locked)
+        jink = 0; // world units, side-to-side bend of the gauntlet spine (0 = straight)
       let showZones = true;
 
       // ---------------- block library (hardcoded for phase 1) ----------------
@@ -241,38 +247,45 @@
       let WXMIN, WXMAX, WYMIN, WYMAX, GW, GH;
       let cells, hf, combat, entrance, exit;
 
+      const JINK_PATTERN = [0, 1, -0.85, 0.6, -0.4]; // per-block spine offset, scaled by jink (block 0 stays on 0 = spawn)
       function layout() {
         placed = [];
         corridors = [];
-        let y = 0, // first block's north edge (Y_TOP)
-          maxW = 0;
+        let y = 0; // first block's north edge (Y_TOP)
+        let minX = Infinity,
+          maxX = -Infinity;
         RECIPE.forEach((id, i) => {
           const b = LIB.find((x) => x.id === id);
-          placed.push({ b, northY: y });
-          maxW = Math.max(maxW, b.w);
+          const bx = (JINK_PATTERN[i] || 0) * jink;
+          placed.push({ b, northY: y, x: bx });
+          minX = Math.min(minX, bx - b.w / 2);
+          maxX = Math.max(maxX, bx + b.w / 2);
           const southY = y - b.h;
           if (i < RECIPE.length - 1) {
+            const nbx = (JINK_PATTERN[i + 1] || 0) * jink;
             const nextNorthY = southY - corridorLength;
-            corridors.push({ y0: nextNorthY, y1: southY }); // gap between this block and the next
+            // exit of this block -> entrance of the next; a Z-channel when the two are offset
+            corridors.push({ ax: bx, ay: southY, bx: nbx, by: nextNorthY });
             y = nextNorthY;
           } else {
             y = southY;
           }
         });
         const minY = y;
-        WXMIN = -(maxW / 2 + MARGIN);
-        WXMAX = maxW / 2 + MARGIN;
+        WXMIN = minX - MARGIN;
+        WXMAX = maxX + MARGIN;
         WYMIN = minY - MARGIN;
         WYMAX = MARGIN;
         GW = Math.round((WXMAX - WXMIN) / CELL);
         GH = Math.round((WYMAX - WYMIN) / CELL);
-        entrance = { x: 0, y: -4 };
-        exit = { x: 0, y: minY + 4 };
+        entrance = { x: placed[0].x, y: -4 };
+        exit = { x: placed[placed.length - 1].x, y: minY + 4 };
       }
 
       function rasterize() {
         cells = new Float32Array(GW * GH);
         combat = new Uint8Array(GW * GH);
+        const hw = corridorWidth / 2;
         for (let gy = 0; gy < GH; gy++) {
           const wy = WYMIN + gy * CELL;
           for (let gx = 0; gx < GW; gx++) {
@@ -282,8 +295,13 @@
             for (let k = 0; k < placed.length; k++) {
               const p = placed[k],
                 b = p.b;
-              if (wx >= -b.w / 2 && wx <= b.w / 2 && wy <= p.northY && wy >= p.northY - b.h) {
-                if (floorAt(b, wx + b.w / 2, p.northY - wy)) {
+              if (
+                wx >= p.x - b.w / 2 &&
+                wx <= p.x + b.w / 2 &&
+                wy <= p.northY &&
+                wy >= p.northY - b.h
+              ) {
+                if (floorAt(b, wx - p.x + b.w / 2, p.northY - wy)) {
                   fl = true;
                   cb = true; // arena / boss floor is a seal zone
                 }
@@ -293,7 +311,15 @@
             if (!fl) {
               for (let k = 0; k < corridors.length; k++) {
                 const c = corridors[k];
-                if (Math.abs(wx) <= corridorWidth / 2 && wy >= c.y0 && wy <= c.y1) {
+                const midY = (c.ay + c.by) / 2;
+                // Z-channel: down from the exit, across at mid, down to the next entrance
+                const inV1 = Math.abs(wx - c.ax) <= hw && wy <= c.ay && wy >= midY;
+                const inV2 = Math.abs(wx - c.bx) <= hw && wy <= midY && wy >= c.by;
+                const inH =
+                  Math.abs(wy - midY) <= hw &&
+                  wx >= Math.min(c.ax, c.bx) - hw &&
+                  wx <= Math.max(c.ax, c.bx) + hw;
+                if (inV1 || inV2 || inH) {
                   fl = true; // corridors are gates, not seal zones (cb stays false)
                   break;
                 }
@@ -602,8 +628,10 @@
       // ---------------- controls ----------------
       const sW = document.getElementById('sW'),
         sL = document.getElementById('sL'),
+        sJ = document.getElementById('sJ'),
         vW = document.getElementById('vW'),
-        vL = document.getElementById('vL');
+        vL = document.getElementById('vL'),
+        vJ = document.getElementById('vJ');
       sW.addEventListener('input', () => {
         corridorWidth = +sW.value;
         vW.textContent = sW.value;
@@ -615,6 +643,12 @@
         dirty = true;
         relayout = true;
       });
+      sJ.addEventListener('input', () => {
+        jink = +sJ.value;
+        vJ.textContent = sJ.value;
+        dirty = true;
+        relayout = true; // offsets move the blocks, so re-lay
+      });
       document.getElementById('bZones').addEventListener('click', (e) => {
         showZones = !showZones;
         e.target.classList.toggle('on', showZones);
@@ -624,7 +658,7 @@
         player.y = entrance.y - 180;
       });
       document.getElementById('bCopy').addEventListener('click', () => {
-        const txt = `const ASSEMBLER_TUNE = { corridorWidth: ${corridorWidth}, corridorLength: ${corridorLength} };`;
+        const txt = `const ASSEMBLER_TUNE = { corridorWidth: ${corridorWidth}, corridorLength: ${corridorLength}, jink: ${jink} };`;
         if (navigator.clipboard)
           navigator.clipboard.writeText(txt).catch(() => prompt('copy:', txt));
         else prompt('copy:', txt);

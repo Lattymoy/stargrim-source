@@ -218,8 +218,19 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   slider sets how wide the corridors run (Mac's eye), plus CORRIDOR LENGTH, a ZONES
   toggle (the seal-zone wash), RESET, and COPY TUNING. Headless-verified: the central
   spine is continuously walkable end to end at every corridor width (zero gaps, tightest
-  point hf -9.3 vs the -2 threshold). Awaiting Mac's eye on the corridor width.
-- Next after Mac locks the width: phase 2 (corridor shaping, bends for offset ports).
+  point hf -9.3 vs the -2 threshold). **Phase 1 LOCKED 2026-06-18: corridor width 98,
+  length 316 (Mac, via COPY TUNING).** Baked as the prototype defaults.
+- **Phase 2 (corridor shaping): prototype shipped for tuning (2026-06-18),** in the same
+  `prototypes/dungeon-assembler.html`. Blocks now take a per-position spine offset scaled
+  by a JINK control, so consecutive ports go off-axis and the corridor carve becomes a
+  Z-channel (down from the exit, across at mid, down to the next entrance). At JINK 0 the
+  Z collapses to a straight column (the locked phase-1 look), so JINK 0 is the default and
+  Mac dials the bend up. Asymmetric world bounds track the snaking layout. COPY TUNING now
+  emits `{ corridorWidth, corridorLength, jink }`. Headless-verified by flood-fill: the
+  boss is reachable from the entrance through the bent corridors at JINK 0 / 110 / 200.
+  Awaiting Mac's eye on the bend amount.
+- Next after Mac locks JINK: phase 3 (block authoring in the builder: typed ports, a block
+  library, auto-crop).
 
 See [[Interior Scenes Arc]] (the parent: entrance, transition, interior scene),
 [[abandoned-explorations]] (the retired surface carve), [[Ground Combat]] (the combat
