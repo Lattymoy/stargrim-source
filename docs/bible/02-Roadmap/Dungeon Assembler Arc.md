@@ -337,6 +337,18 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   combat-zone wash, locked voxel lighting/relief untouched, so additive detail not a re-tune.
   The "develop new wall textures" half. Gates green. Next: propagate to the block builder
   walk view; optional auto-pick biome from a layout's planet. Awaiting Mac reacting.
+
+  **Full colour-variant set wired (2026-06-18):** the builder no longer hardcodes a handful
+  of biome ramps. The layout-builder prototype is now an ES module that imports
+  `BIOME_VARIANTS` from `src/space/biomePalettes.js` (the source of truth) and builds the
+  whole biome list at load: **all 58 variants across the five planet types** (Lunar 12,
+  Barren 12, Ice 12, Scorched 11, Verdant 11), including the alien/exotic tiers. The selector
+  groups them by type (optgroups) with the tier shown. Each variant carries its own 6-stop
+  ramp + the treatment for its type (Lunar rock, Barren strata, Ice ice, Scorched lava,
+  Verdant moss), and the treatment tint is pulled per variant (Scorched `lavaHot`, Verdant
+  `grass`, Ice `accent`). So the dungeon walls now cover every planet colour variant in the
+  game, in sync with the surface + orbital renderers, with zero drift (no duplicated data).
+  Vite bundles the palette into its own chunk; gates green. Awaiting Mac reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 

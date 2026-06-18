@@ -176,7 +176,8 @@
       <canvas id="layout"></canvas>
       <canvas id="view"></canvas>
     </div>
-    <script>
+    <script type="module">
+      import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
       const CELL = 6;
       const ROCK = 7,
@@ -274,48 +275,8 @@
       const LIGHT = norm3(0.16, 0.2, 0.97);
       const AMB = 0.32,
         DIR = 0.78;
-      // ---------------- biome wall textures (ground ramps + per-biome treatment) ----------------
-      const BIOMES = [
-        {
-          label: 'Lunar',
-          ramp: ['#1a1a1e', '#34343a', '#52525a', '#74747e', '#9a9aa4', '#c6c6ce'],
-          treat: 'rock',
-        },
-        {
-          label: 'Barren',
-          ramp: ['#1c1610', '#352a1e', '#54442f', '#7a6446', '#a48a64', '#cdb48c'],
-          treat: 'rock',
-        },
-        {
-          label: 'Red Mesa',
-          ramp: ['#1c1008', '#3a1e12', '#5e3220', '#864c30', '#b06e44', '#d49460'],
-          treat: 'strata',
-        },
-        {
-          label: 'Ice',
-          ramp: ['#1c2a36', '#33485a', '#54707f', '#7c9aa6', '#a8c4cc', '#e6f2f6'],
-          treat: 'ice',
-          tintHex: '#e6f2f6',
-        },
-        {
-          label: 'Methane Ice',
-          ramp: ['#16203a', '#283c64', '#40608e', '#6088b4', '#92b6d8', '#e0eefa'],
-          treat: 'ice',
-          tintHex: '#e0eefa',
-        },
-        {
-          label: 'Scorched',
-          ramp: ['#0c0a0a', '#1c1614', '#2e2420', '#443630', '#5e4a40', '#7a6052'],
-          treat: 'lava',
-          tintHex: '#ffa235',
-        },
-        {
-          label: 'Verdant',
-          ramp: ['#23211a', '#34301f', '#4a4326', '#5e5630', '#746a3c', '#8c8150'],
-          treat: 'moss',
-          tintHex: '#3a6e28',
-        },
-      ];
+      // ---------------- biome wall textures: every colour variant per planet type ----------------
+      // Pulled live from biomePalettes.js (source of truth). Treatment is keyed by type.
       function hexRGB(h) {
         return [
           parseInt(h.slice(1, 3), 16),
@@ -323,10 +284,39 @@
           parseInt(h.slice(5, 7), 16),
         ];
       }
-      BIOMES.forEach((b) => {
-        b.rgb = b.ramp.map(hexRGB);
-        b.tint = b.tintHex ? hexRGB(b.tintHex) : null;
-      });
+      const TYPE_TREAT = {
+        LUNAR: 'rock',
+        BARREN: 'strata',
+        ICE: 'ice',
+        SCORCHED: 'lava',
+        VERDANT: 'moss',
+      };
+      const TYPE_NAME = {
+        LUNAR: 'Lunar',
+        BARREN: 'Barren',
+        ICE: 'Ice',
+        SCORCHED: 'Scorched',
+        VERDANT: 'Verdant',
+      };
+      const BIOMES = [];
+      for (const [type, variants] of Object.entries(BIOME_VARIANTS)) {
+        const tr = TYPE_TREAT[type] || 'rock';
+        for (const v of variants) {
+          let tintHex = null;
+          if (tr === 'lava') tintHex = v.lavaHot || v.accent;
+          else if (tr === 'ice') tintHex = v.accent;
+          else if (tr === 'moss') tintHex = v.grass || v.accent;
+          BIOMES.push({
+            type,
+            typeName: TYPE_NAME[type] || type,
+            name: v.name,
+            tier: v.tier || 'normal',
+            rgb: v.ramp.map(hexRGB),
+            treat: tr,
+            tint: tintHex ? hexRGB(tintHex) : null,
+          });
+        }
+      }
       let activeBiome = BIOMES[0];
       function rampRGB(rgb, t) {
         t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -1288,11 +1278,19 @@
       };
       seedEl.value = Math.floor(Math.random() * 1e9); // fresh seed each load
       const biomeEl = document.getElementById('biome');
+      let lastType = null,
+        grp = null;
       BIOMES.forEach((b, i) => {
+        if (b.type !== lastType) {
+          grp = document.createElement('optgroup');
+          grp.label = b.typeName;
+          biomeEl.appendChild(grp);
+          lastType = b.type;
+        }
         const o = document.createElement('option');
         o.value = i;
-        o.textContent = b.label;
-        biomeEl.appendChild(o);
+        o.textContent = b.name + (b.tier !== 'normal' ? ' (' + b.tier + ')' : '');
+        grp.appendChild(o);
       });
       biomeEl.onchange = (e) => {
         activeBiome = BIOMES[+e.target.value];
