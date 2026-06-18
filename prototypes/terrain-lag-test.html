@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Terrain Lag Test - worker latency feel</title>
+    <style>
+      :root {
+        --bg: #07090f;
+        --panel: #11151f;
+        --line: #232b3a;
+        --ink: #cdd6e6;
+        --dim: #6c778c;
+        --cyan: #36d6c4;
+        --amber: #f0a23c;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace;
+        overscroll-behavior: none;
+      }
+      .wrap {
+        max-width: 480px;
+        margin: 0 auto;
+        padding: 8px 8px 0;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 4px 2px 2px;
+        letter-spacing: 0.02em;
+      }
+      .blurb {
+        color: var(--dim);
+        margin: 0 2px 8px;
+        font-size: 11.5px;
+      }
+      canvas {
+        width: 100%;
+        aspect-ratio: 9 / 16;
+        display: block;
+        background: #04060b;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      .hud {
+        display: flex;
+        gap: 6px;
+        margin: 6px 0;
+        flex-wrap: wrap;
+      }
+      .chip {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        padding: 4px 8px;
+        font-size: 11px;
+        color: var(--dim);
+      }
+      .chip b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .chip.hot b {
+        color: var(--amber);
+      }
+      .controls {
+        position: sticky;
+        bottom: 0;
+        background: linear-gradient(180deg, transparent, var(--bg) 14%);
+        padding: 8px 2px 14px;
+      }
+      .ab {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .ab button {
+        flex: 1;
+        min-height: 46px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--dim);
+        border-radius: 7px;
+        font: 600 13px ui-monospace, monospace;
+        letter-spacing: 0.03em;
+      }
+      .ab button.on[data-mode='sync'] {
+        border-color: var(--cyan);
+        color: var(--cyan);
+        box-shadow: inset 0 0 0 1px var(--cyan);
+      }
+      .ab button.on[data-mode='worker'] {
+        border-color: var(--amber);
+        color: var(--amber);
+        box-shadow: inset 0 0 0 1px var(--amber);
+      }
+      .row {
+        margin: 9px 0;
+      }
+      .row label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--dim);
+        margin-bottom: 3px;
+      }
+      .row label b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        width: 100%;
+        height: 28px;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 4px;
+        background: var(--line);
+        border-radius: 2px;
+      }
+      input[type='range']::-moz-range-track {
+        height: 4px;
+        background: var(--line);
+        border-radius: 2px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 28px;
+        height: 28px;
+        margin-top: -12px;
+        border-radius: 50%;
+        background: var(--cyan);
+        border: 3px solid var(--bg);
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--cyan);
+        border: 3px solid var(--bg);
+      }
+      .hint {
+        color: var(--dim);
+        font-size: 10.5px;
+        margin: 2px 2px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Terrain Lag Test</h1>
+      <p class="blurb">
+        The terrain layer renders some frames behind the camera, simulating the off-thread
+        OffscreenCanvas worker. The player sprite + reticle stay on the current frame. Pan
+        (auto-sweep or drag/flick), flip SYNCED vs WORKER, and judge whether the lag reads.
+      </p>
+      <canvas id="c"></canvas>
+      <div class="hud">
+        <div class="chip">pan <b id="hPan">0</b> px/frame</div>
+        <div class="chip hot">terrain lag <b id="hLag">0</b> px</div>
+        <div class="chip">fps <b id="hFps">0</b></div>
+      </div>
+      <div class="controls">
+        <div class="ab">
+          <button data-mode="sync" id="bSync">SYNCED (main thread)</button>
+          <button data-mode="worker" id="bWorker">WORKER (lag)</button>
+        </div>
+        <div class="row">
+          <label>auto-pan speed <b id="vSpeed">280 px/s</b></label>
+          <input type="range" id="sSpeed" min="0" max="900" step="10" value="280" />
+        </div>
+        <div class="row">
+          <label>terrain lag <b id="vLag">1 frame</b></label>
+          <input type="range" id="sLag" min="0" max="3" step="1" value="1" />
+        </div>
+        <div class="row">
+          <label>terrain refresh (worker throughput) <b id="vRef">60 fps</b></label>
+          <input type="range" id="sRef" min="24" max="60" step="2" value="60" />
+        </div>
+        <p class="hint">
+          Refresh below 60 simulates terrain taking longer than a frame (a slow device): the
+          ground steps less often than the foreground. SYNCED forces lag 0 / refresh 60.
+        </p>
+      </div>
+    </div>
+
+    <script>
+      const cv = document.getElementById('c');
+      const ctx = cv.getContext('2d', { alpha: false });
+
+      // virtual buffer (matches the real surface aspect/scale feel)
+      const BW = 180,
+        BH = 320;
+      cv.width = BW;
+      cv.height = BH;
+
+      // projection constants ported from the real surface (orthographic tilt)
+      const ZV = 1.25,
+        T_HS = 1.25,
+        T_CT = 0.52, // cos(camTilt) ~ 58 deg
+        HORIZON = BH * 0.46;
+
+      function projX(wx, cx) {
+        return BW / 2 + (wx - cx) * ZV;
+      }
+      function projY(wy, wz, cy) {
+        return HORIZON + (wy - cy) * T_CT * ZV - wz * T_HS * ZV;
+      }
+
+      // ---- world content: a scrolling grid + scattered rocks + a couple of mounds ----
+      const TILE = 40;
+      function rng(seed) {
+        let s = seed >>> 0;
+        return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+      }
+      const rocks = [];
+      {
+        const r = rng(91173);
+        for (let i = 0; i < 90; i++) {
+          rocks.push({
+            x: (r() - 0.5) * 1600,
+            y: (r() - 0.5) * 1600,
+            s: 2 + r() * 4,
+            t: r(),
+          });
+        }
+      }
+      const mounds = [];
+      {
+        const r = rng(5521);
+        for (let i = 0; i < 7; i++) {
+          mounds.push({
+            x: (r() - 0.5) * 1200,
+            y: (r() - 0.5) * 1200,
+            rx: 60 + r() * 70,
+            h: 26 + r() * 34,
+          });
+        }
+      }
+
+      // ---- camera (follows the player; player is screen-centre) ----
+      const cam = { x: 0, y: 0 };
+      let vx = 0,
+        vy = 0; // drag/fling velocity (world units/sec)
+      let sweepDir = 1;
+      const SWEEP = 700; // world half-range for auto-sweep
+
+      // camera history for the lag simulation
+      const hist = [];
+      let terCam = { x: 0, y: 0 };
+      let lastRefresh = 0;
+
+      // ---- controls ----
+      const ui = {
+        speed: 280,
+        lag: 1,
+        ref: 60,
+        mode: 'worker', // 'sync' | 'worker'
+      };
+      const $ = (id) => document.getElementById(id);
+      function bindRange(id, vid, fmt, key) {
+        const s = $(id);
+        s.addEventListener('input', () => {
+          ui[key] = +s.value;
+          $(vid).textContent = fmt(+s.value);
+        });
+      }
+      bindRange('sSpeed', 'vSpeed', (v) => v + ' px/s', 'speed');
+      bindRange('sLag', 'vLag', (v) => v + (v === 1 ? ' frame' : ' frames'), 'lag');
+      bindRange('sRef', 'vRef', (v) => v + ' fps', 'ref');
+
+      function setMode(m) {
+        ui.mode = m;
+        $('bSync').classList.toggle('on', m === 'sync');
+        $('bWorker').classList.toggle('on', m === 'worker');
+      }
+      $('bSync').addEventListener('click', () => setMode('sync'));
+      $('bWorker').addEventListener('click', () => setMode('worker'));
+      setMode('worker');
+
+      // ---- drag / flick to pan manually ----
+      let dragging = false,
+        lastPX = 0,
+        lastPY = 0,
+        lastT = 0;
+      function toWorldScale() {
+        return cv.clientWidth / BW; // css px per buffer px
+      }
+      cv.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastPX = e.clientX;
+        lastPY = e.clientY;
+        lastT = performance.now();
+        vx = vy = 0;
+        cv.setPointerCapture(e.pointerId);
+      });
+      cv.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const sc = toWorldScale() * ZV;
+        const dx = (e.clientX - lastPX) / sc;
+        const dy = (e.clientY - lastPY) / (sc * T_CT);
+        cam.x -= dx;
+        cam.y -= dy;
+        const now = performance.now();
+        const dt = Math.max(1, now - lastT) / 1000;
+        vx = -dx / dt;
+        vy = -dy / dt;
+        lastPX = e.clientX;
+        lastPY = e.clientY;
+        lastT = now;
+      });
+      const endDrag = () => {
+        dragging = false;
+      };
+      cv.addEventListener('pointerup', endDrag);
+      cv.addEventListener('pointercancel', endDrag);
+
+      // ---- render helpers ----
+      function drawGround(cx, cy) {
+        ctx.fillStyle = '#0d1622';
+        ctx.fillRect(0, 0, BW, BH);
+        // vertical grid lines (constant world x -> vertical screen line)
+        ctx.lineWidth = 1;
+        const x0 = Math.floor((cx - BW / ZV) / TILE) * TILE;
+        const x1 = cx + BW / ZV;
+        for (let wx = x0; wx <= x1; wx += TILE) {
+          const sx = projX(wx, cx);
+          if (sx < -2 || sx > BW + 2) continue;
+          ctx.strokeStyle = wx === 0 ? '#2f6f6a' : '#17202e';
+          ctx.beginPath();
+          ctx.moveTo(sx + 0.5, 0);
+          ctx.lineTo(sx + 0.5, BH);
+          ctx.stroke();
+        }
+        // horizontal grid lines (constant world y -> horizontal screen line)
+        const y0 = Math.floor((cy - BH / (ZV * T_CT)) / TILE) * TILE;
+        const y1 = cy + BH / (ZV * T_CT);
+        for (let wy = y0; wy <= y1; wy += TILE) {
+          const sy = projY(wy, 0, cy);
+          if (sy < -2 || sy > BH + 2) continue;
+          ctx.strokeStyle = wy === 0 ? '#2f6f6a' : '#17202e';
+          ctx.beginPath();
+          ctx.moveTo(0, sy + 0.5);
+          ctx.lineTo(BW, sy + 0.5);
+          ctx.stroke();
+        }
+        // mounds (raised relief)
+        for (const m of mounds) {
+          const sx = projX(m.x, cx);
+          const sy = projY(m.y, 0, cy);
+          if (sx < -120 || sx > BW + 120 || sy < -120 || sy > BH + 120) continue;
+          const rx = m.rx * ZV,
+            ry = m.rx * ZV * T_CT;
+          const g = ctx.createRadialGradient(sx, sy - m.h * 0.4, 2, sx, sy, rx);
+          g.addColorStop(0, '#27384a');
+          g.addColorStop(1, 'rgba(13,22,34,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, rx, ry, 0, 0, 6.283);
+          ctx.fill();
+        }
+        // rocks (world-anchored point features)
+        for (const k of rocks) {
+          const sx = projX(k.x, cx);
+          const sy = projY(k.y, 0, cy);
+          if (sx < -4 || sx > BW + 4 || sy < -4 || sy > BH + 4) continue;
+          ctx.fillStyle = k.t > 0.5 ? '#3a4a5e' : '#46566b';
+          ctx.fillRect(Math.round(sx - k.s / 2), Math.round(sy - k.s / 2), k.s, k.s);
+          ctx.fillStyle = '#5d7088';
+          ctx.fillRect(Math.round(sx - k.s / 2), Math.round(sy - k.s / 2), 1, 1);
+        }
+      }
+
+      function drawPlayer() {
+        // player is locked to screen centre (camera follows it); current frame
+        const cx = BW / 2,
+          cy = HORIZON;
+        ctx.fillStyle = '#0a0d14';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 5, 7, 3, 0, 0, 6.283);
+        ctx.fill(); // shadow
+        ctx.fillStyle = '#e8b34a';
+        ctx.fillRect(cx - 4, cy - 9, 8, 11);
+        ctx.fillStyle = '#fff0cf';
+        ctx.fillRect(cx - 4, cy - 9, 8, 2);
+        ctx.fillStyle = '#7a5320';
+        ctx.fillRect(cx - 4, cy - 1, 8, 1);
+        // reticle (exact screen centre, current frame)
+        ctx.strokeStyle = 'rgba(54,214,196,0.9)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - 11, cy + 0.5);
+        ctx.lineTo(cx - 5, cy + 0.5);
+        ctx.moveTo(cx + 5, cy + 0.5);
+        ctx.lineTo(cx + 11, cy + 0.5);
+        ctx.moveTo(cx + 0.5, cy - 11);
+        ctx.lineTo(cx + 0.5, cy - 16);
+        ctx.stroke();
+      }
+
+      // ---- loop ----
+      let last = performance.now();
+      let fpsEMA = 60,
+        frame = 0;
+      function tick(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        frame++;
+        fpsEMA += (1000 / Math.max(1, now - (tick._p || now)) - fpsEMA) * 0.1;
+        tick._p = now;
+
+        const lag = ui.mode === 'sync' ? 0 : ui.lag;
+        const refMs = ui.mode === 'sync' ? 0 : 1000 / ui.ref;
+
+        // camera update: auto-sweep + fling momentum
+        const prevX = cam.x;
+        if (!dragging) {
+          if (ui.speed > 0) {
+            cam.x += sweepDir * ui.speed * dt;
+            if (cam.x > SWEEP) {
+              cam.x = SWEEP;
+              sweepDir = -1;
+            } else if (cam.x < -SWEEP) {
+              cam.x = -SWEEP;
+              sweepDir = 1;
+            }
+          }
+          // fling decay
+          cam.x += vx * dt;
+          cam.y += vy * dt;
+          vx *= 0.9;
+          vy *= 0.9;
+          if (Math.abs(vx) < 1) vx = 0;
+          if (Math.abs(vy) < 1) vy = 0;
+        }
+
+        // history + lagged/held terrain camera
+        hist.push({ x: cam.x, y: cam.y });
+        if (hist.length > 12) hist.shift();
+        const tgt = hist[Math.max(0, hist.length - 1 - lag)] || cam;
+        if (now - lastRefresh >= refMs) {
+          terCam = { x: tgt.x, y: tgt.y };
+          lastRefresh = now;
+        }
+
+        // draw: terrain at the lagged camera, foreground at the current camera
+        drawGround(terCam.x, terCam.y);
+        drawPlayer();
+
+        // readouts
+        const panPxF = Math.abs((cam.x - prevX) * ZV);
+        const lagPx = Math.abs((cam.x - terCam.x) * ZV);
+        $('hPan').textContent = panPxF.toFixed(1);
+        $('hLag').textContent = lagPx.toFixed(1);
+        $('hFps').textContent = fpsEMA.toFixed(0);
+
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>
