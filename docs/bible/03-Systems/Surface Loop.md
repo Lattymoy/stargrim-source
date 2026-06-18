@@ -209,17 +209,20 @@ band test as planets, a contained first world to learn on.
 
 ## Terrain traversal: water + lava (LOCKED 2026-06-17)
 
-Deep ocean is **impassable**. Only **shallow water** (the rover wades / floats near shore)
-and **lava** (the rover sinks in, `lavaSink`) are traversable. The barrier is in
+Deep ocean is **impassable to ground traversal**: the rover, walker, and on-foot figure
+cannot cross it. The **flying ship passes over it freely** (the wall is gated `!shipLock`).
+Only **shallow water** (the rover wades / floats near shore) and **lava** (the rover sinks
+in, `lavaSink`) are traversable on the ground. The barrier is in
 `surfaceWorld.js`: `inDeepWater(x, y)` is true where a water biome's seabed sits below the
-floating-hull rest line (`roverGroundH < WATER_LVL - MAX_WADE`, `MAX_WADE = DRAFT`), and both
-the rover move and the on-foot figure move apply it per-axis (slide along the shoreline, zero
-the velocity into the wall). Lava biomes carry `tempAmt = 0`, so they are never gated. The
-shallow band depth is tunable via `MAX_WADE`. Verified: the rover wades to the deep boundary
-and stops, never floating out onto open ocean. The combat combo step-in lunge is gated the same
-way (no lunging into ocean if an arena overlaps a shore); the arena-confine clamp stays ungated
-by design (it only pulls inward toward the on-land zone centre, and the movers are all gated, so
-it never pushes into deeper water). Water-safe spawn: if a water biome's surface origin lands in
+floating-hull rest line (`roverGroundH < WATER_LVL - MAX_WADE`, `MAX_WADE = DRAFT`); the
+ground morph move (gated `!shipLock`) and the on-foot figure move apply it per-axis (slide
+along the shoreline, zero the velocity into the wall). Lava biomes carry `tempAmt = 0`, so
+they are never gated. The shallow band depth is tunable via `MAX_WADE`. Verified: the rover
+wades to the deep boundary and stops, never floating out onto open ocean. The combat combo
+step-in lunge is gated the same way (no lunging into ocean if an arena overlaps a shore); the
+arena-confine clamp stays ungated by design (it only pulls inward toward the on-land zone
+centre, and the movers are all gated, so it never pushes into deeper water). Water-safe spawn:
+if a water biome's surface origin lands in
 the ocean, `createSurface` spirals out to the nearest dry land and re-seats the rover + camera
 (non-water biomes are never relocated, so a lunar crater-floor origin is left alone). Currently
 defensive: the VERDANT origin is always a hill, so it does not fire in present seeds.
