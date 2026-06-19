@@ -185,6 +185,13 @@ later removed, 2026-06-18; the universe is now reached via the black-hole-core w
   match, the 640-vs-568 reference gap) + `chromeW = this.W` (the destination buffer width, the
   `mobile`/`desktop` profile match); the chrome builds its cfg via the same `cfgFor(chromeW,
   chromeScale)` the live HUD uses. See [[Cockpit HUD]] (Scaling).
+- **Pinch lens around the ship (`8aa2242`):** a subtle wormhole-style bend -- the backdrop +
+  star-streaks compress radially inward within a disc on the hull as the drive charges, so space
+  appears to draw toward the ship. `drawPinchLens` (concentric scaled slices, same family as
+  `drawDistorted`) reads a pre-ship snapshot of the field (`lensBuf`) and warps it; the ship +
+  its glow/tear draw crisp on top. Ramps in on charge, holds through countdown, releases on
+  launch (`lensK`); off in idle/distort/settle. Tuned values live in the `WARP_LENS` const
+  (set in `prototypes/warp-lens.html`: radius / strength / edge softness / ring count).
 - **`VesselScene.warpContext(W, H)`:** renders the system **ship-less** at W×H
   (`render()` takes `opts = {skipVessel, collectStars}`; `_drawVessel` is skipped;
   `_drawStars` pushes `{x,y,b}`) and projects the star + planets to `{x,y,r}`
