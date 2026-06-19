@@ -34,6 +34,7 @@ export default defineConfig({
         inventoryPrototype: resolve(__dirname, 'prototypes/inventory-prototype.html'),
         weaponStancePrototype: resolve(__dirname, 'prototypes/weapon-stance-prototype.html'),
         fpsHands: resolve(__dirname, 'prototypes/fps-hands.html'),
+        shipBoost: resolve(__dirname, 'prototypes/ship-boost.html'),
         shipEditor: resolve(__dirname, 'editors/ship-editor.html'),
         shipTuner: resolve(__dirname, 'editors/ship-tuner.html'),
         shipSideTuner: resolve(__dirname, 'prototypes/ship-side-tuner.html'),

@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Ship Booster &mdash; flame tuner</title>
+    <style>
+      :root {
+        --amber: #ffb24a;
+        --bg: #06070d;
+        --panel: #11131d;
+        --line: #2a2e3e;
+        --txt: #d8dbe8;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--txt);
+        font:
+          13px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+      }
+      .wrap {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 10px 12px 28px;
+      }
+      h1 {
+        font-size: 14px;
+        letter-spacing: 0.5px;
+        margin: 4px 0 10px;
+        color: var(--amber);
+      }
+      canvas {
+        width: 100%;
+        aspect-ratio: 360 / 480;
+        display: block;
+        image-rendering: pixelated;
+        background: #000;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .controls {
+        position: sticky;
+        top: 0;
+        background: var(--bg);
+        padding-top: 10px;
+        z-index: 5;
+      }
+      .row {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 9px 11px;
+        margin: 8px 0;
+      }
+      .row label {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 7px;
+        font-size: 12px;
+      }
+      .row label b {
+        color: var(--amber);
+        font-weight: 600;
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 3px;
+        background: #2a2e3e;
+        outline: none;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--amber);
+        border: 2px solid #1a1c26;
+        cursor: pointer;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--amber);
+        border: 2px solid #1a1c26;
+        cursor: pointer;
+      }
+      .btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button {
+        flex: 1 1 auto;
+        min-height: 44px;
+        min-width: 92px;
+        border: 1px solid var(--line);
+        background: #171a26;
+        color: var(--txt);
+        border-radius: 6px;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      button.on {
+        border-color: var(--amber);
+        color: var(--amber);
+      }
+      button:active {
+        background: #202433;
+      }
+      .sec {
+        color: var(--amber);
+        font-size: 10px;
+        letter-spacing: 1.5px;
+        opacity: 0.8;
+        margin: 13px 3px 1px;
+        text-transform: uppercase;
+        border-top: 1px solid var(--line);
+        padding-top: 9px;
+      }
+      .hint {
+        opacity: 0.55;
+        font-size: 11px;
+        margin: 4px 2px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>SHIP BOOSTER &mdash; blue flame tuner</h1>
+      <canvas id="c" width="360" height="480"></canvas>
+
+      <div class="controls">
+        <div class="row btns">
+          <button id="anim" class="on">Animate: on</button>
+          <button id="night">Night</button>
+          <button id="copy">Copy tuning</button>
+        </div>
+
+        <div class="sec">Preview</div>
+        <div class="row">
+          <label>Thrust <b id="vthrust">0.90</b></label>
+          <input id="thrust" type="range" min="0" max="1" value="0.9" step="0.02" />
+        </div>
+
+        <div class="sec">Size</div>
+        <div class="row">
+          <label>Length gain <b id="vlenG">17</b></label>
+          <input id="lenG" type="range" min="5" max="40" value="17" step="1" />
+        </div>
+        <div class="row">
+          <label>Length base <b id="vlenB">7</b></label>
+          <input id="lenB" type="range" min="0" max="20" value="7" step="1" />
+        </div>
+        <div class="row">
+          <label>Width gain <b id="vwidG">3.4</b></label>
+          <input id="widG" type="range" min="1" max="10" value="3.4" step="0.1" />
+        </div>
+        <div class="row">
+          <label>Width base <b id="vwidB">1.7</b></label>
+          <input id="widB" type="range" min="0" max="6" value="1.7" step="0.1" />
+        </div>
+
+        <div class="sec">Blue glow</div>
+        <div class="row">
+          <label>Glow size <b id="vglowS">1.00</b></label>
+          <input id="glowS" type="range" min="0.3" max="2.5" value="1.0" step="0.05" />
+        </div>
+        <div class="row">
+          <label>Glow alpha <b id="vglowA">0.42</b></label>
+          <input id="glowA" type="range" min="0" max="1" value="0.42" step="0.02" />
+        </div>
+        <div class="row">
+          <label>Glow R <b id="vglowR">90</b></label>
+          <input id="glowR" type="range" min="0" max="255" value="90" step="1" />
+        </div>
+        <div class="row">
+          <label>Glow G <b id="vglowG">150</b></label>
+          <input id="glowG" type="range" min="0" max="255" value="150" step="1" />
+        </div>
+        <div class="row">
+          <label>Glow B <b id="vglowB">255</b></label>
+          <input id="glowB" type="range" min="0" max="255" value="255" step="1" />
+        </div>
+
+        <div class="sec">Flame</div>
+        <div class="row">
+          <label>Body alpha <b id="vbodyA">0.85</b></label>
+          <input id="bodyA" type="range" min="0" max="1" value="0.85" step="0.02" />
+        </div>
+        <div class="row">
+          <label>Core alpha <b id="vcoreA">0.90</b></label>
+          <input id="coreA" type="range" min="0" max="1" value="0.9" step="0.02" />
+        </div>
+        <div class="row">
+          <label>Flicker <b id="vflick">0.36</b></label>
+          <input id="flick" type="range" min="0" max="0.8" value="0.36" step="0.02" />
+        </div>
+        <div class="row">
+          <label>Fire threshold <b id="vthr">0.08</b></label>
+          <input id="thr" type="range" min="0" max="0.4" value="0.08" step="0.01" />
+        </div>
+        <p class="hint">
+          The flame shape/colour matches the game draw exactly. Tune to taste, hit Copy, and the
+          values bake straight into the ship booster. (Length/width are in native units &times; the
+          live zoom, same as in-game.)
+        </p>
+      </div>
+    </div>
+
+    <script type="module">
+      // ════════════════════════════════════════════════════════════════════
+      // SHIP BOOSTER flame tuner. Draws the exact flame the game draws on the
+      // ship bell (blue glow haze + warm tapered body + white-hot core), here
+      // at a fixed aft-down orientation over a representative scene, so the
+      // look knobs can be dialed and baked into surfaceWorld.js.
+      // ════════════════════════════════════════════════════════════════════
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const CW = canvas.width,
+        CH = canvas.height;
+      const PREVIEW = 2.4; // display zoom (params stay native; in-game uses ZV)
+      const $ = (id) => document.getElementById(id);
+
+      const els = {};
+      [
+        'thrust',
+        'lenG',
+        'lenB',
+        'widG',
+        'widB',
+        'glowS',
+        'glowA',
+        'glowR',
+        'glowG',
+        'glowB',
+        'bodyA',
+        'coreA',
+        'flick',
+        'thr',
+      ].forEach((k) => (els[k] = $(k)));
+
+      let animate = true,
+        night = false,
+        t0 = performance.now();
+
+      // a simple top-down ship silhouette (nose up, nozzle at the tail), drawn
+      // in native units centred at the origin -- just context for the flame.
+      function drawShip() {
+        ctx.lineJoin = 'round';
+        // fuselage
+        ctx.fillStyle = '#586474';
+        ctx.beginPath();
+        ctx.moveTo(0, -22);
+        ctx.lineTo(4, -6);
+        ctx.lineTo(4.5, 14);
+        ctx.lineTo(-4.5, 14);
+        ctx.lineTo(-4, -6);
+        ctx.closePath();
+        ctx.fill();
+        // swept wings
+        ctx.fillStyle = '#48505e';
+        ctx.beginPath();
+        ctx.moveTo(3.5, -4);
+        ctx.lineTo(15, 10);
+        ctx.lineTo(15, 13);
+        ctx.lineTo(3.5, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-3.5, -4);
+        ctx.lineTo(-15, 10);
+        ctx.lineTo(-15, 13);
+        ctx.lineTo(-3.5, 6);
+        ctx.closePath();
+        ctx.fill();
+        // tail fins
+        ctx.fillStyle = '#39414e';
+        ctx.beginPath();
+        ctx.moveTo(2.5, 8);
+        ctx.lineTo(6.5, 17);
+        ctx.lineTo(2.5, 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-2.5, 8);
+        ctx.lineTo(-6.5, 17);
+        ctx.lineTo(-2.5, 15);
+        ctx.closePath();
+        ctx.fill();
+        // canopy
+        ctx.fillStyle = '#7fd0e0';
+        ctx.beginPath();
+        ctx.ellipse(0, -8, 2, 5, 0, 0, 6.283);
+        ctx.fill();
+        // nozzle housing at the tail
+        ctx.fillStyle = '#23272f';
+        ctx.beginPath();
+        ctx.ellipse(0, 15, 3.2, 2.2, 0, 0, 6.283);
+        ctx.fill();
+      }
+
+      // EXACT game flame: nx,ny = bell mouth; (dirX,dirY) = aft unit; tt = thrust.
+      function drawFlame(nx, ny, dirX, dirY, tt, P) {
+        const px = -dirY,
+          py = dirX; // perpendicular (plume width)
+        const flick = 0.82 + (animate ? Math.random() : 0.5) * P.flick;
+        const len = (P.lenG * tt + P.lenB) * flick;
+        const wid = P.widG * tt + P.widB;
+        const tipX = nx + dirX * len,
+          tipY = ny + dirY * len;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        // blue glow haze
+        const gx = nx + dirX * len * 0.42,
+          gy = ny + dirY * len * 0.42;
+        const gr = Math.max(wid * 2.0, len * 0.5) * P.glowS;
+        const gg = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+        gg.addColorStop(0, `rgba(${P.glowR},${P.glowG},${P.glowB},${(P.glowA * tt).toFixed(3)})`);
+        gg.addColorStop(1, `rgba(${P.glowR},${P.glowG},${P.glowB},0)`);
+        ctx.fillStyle = gg;
+        ctx.beginPath();
+        ctx.arc(gx, gy, gr, 0, 6.283);
+        ctx.fill();
+        // warm flame body (tapered)
+        ctx.fillStyle = `rgba(255,236,200,${(P.bodyA * tt).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(nx + px * wid, ny + py * wid);
+        ctx.lineTo(nx - px * wid, ny - py * wid);
+        ctx.lineTo(
+          nx + dirX * len * 0.7 + px * wid * 0.32,
+          ny + dirY * len * 0.7 + py * wid * 0.32,
+        );
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(
+          nx + dirX * len * 0.7 - px * wid * 0.32,
+          ny + dirY * len * 0.7 - py * wid * 0.32,
+        );
+        ctx.closePath();
+        ctx.fill();
+        // white-hot core
+        ctx.fillStyle = `rgba(255,255,255,${(P.coreA * tt).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(nx + px * wid * 0.5, ny + py * wid * 0.5);
+        ctx.lineTo(nx - px * wid * 0.5, ny - py * wid * 0.5);
+        ctx.lineTo(nx + dirX * len * 0.6, ny + dirY * len * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function background() {
+        if (night) {
+          const g = ctx.createLinearGradient(0, 0, 0, CH);
+          g.addColorStop(0, '#0a0c12');
+          g.addColorStop(1, '#05060a');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, CW, CH);
+        } else {
+          // representative muted terrain so the additive flame reads as in-game
+          const g = ctx.createLinearGradient(0, 0, 0, CH);
+          g.addColorStop(0, '#33402f');
+          g.addColorStop(0.6, '#2a3528');
+          g.addColorStop(1, '#222b20');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, CW, CH);
+          // faint mottling
+          ctx.globalAlpha = 0.06;
+          ctx.fillStyle = '#0c100a';
+          for (let i = 0; i < 60; i++) {
+            const x = (i * 137.5) % CW,
+              y = (i * 311.7) % CH;
+            ctx.fillRect(x, y, 14, 10);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function frame(now) {
+        const t = (now - t0) / 1000;
+        const P = {
+          lenG: +els.lenG.value,
+          lenB: +els.lenB.value,
+          widG: +els.widG.value,
+          widB: +els.widB.value,
+          glowS: +els.glowS.value,
+          glowA: +els.glowA.value,
+          glowR: +els.glowR.value | 0,
+          glowG: +els.glowG.value | 0,
+          glowB: +els.glowB.value | 0,
+          bodyA: +els.bodyA.value,
+          coreA: +els.coreA.value,
+          flick: +els.flick.value,
+        };
+        const tt = +els.thrust.value;
+        const thr = +els.thr.value;
+        // spans
+        $('vthrust').textContent = tt.toFixed(2);
+        $('vlenG').textContent = els.lenG.value;
+        $('vlenB').textContent = els.lenB.value;
+        $('vwidG').textContent = (+els.widG.value).toFixed(1);
+        $('vwidB').textContent = (+els.widB.value).toFixed(1);
+        $('vglowS').textContent = (+els.glowS.value).toFixed(2);
+        $('vglowA').textContent = (+els.glowA.value).toFixed(2);
+        $('vglowR').textContent = els.glowR.value;
+        $('vglowG').textContent = els.glowG.value;
+        $('vglowB').textContent = els.glowB.value;
+        $('vbodyA').textContent = (+els.bodyA.value).toFixed(2);
+        $('vcoreA').textContent = (+els.coreA.value).toFixed(2);
+        $('vflick').textContent = (+els.flick.value).toFixed(2);
+        $('vthr').textContent = thr.toFixed(2);
+
+        background();
+        const bob = animate ? Math.sin(t * 1.6) * 3 : 0;
+        ctx.save();
+        ctx.translate(CW / 2, CH * 0.42 + bob);
+        ctx.scale(PREVIEW, PREVIEW);
+        // flame first (under the ship so the bell occludes its own root), aft = +y (down)
+        if (tt > thr) drawFlame(0, 15, 0, 1, tt, P);
+        drawShip();
+        ctx.restore();
+        requestAnimationFrame(frame);
+      }
+
+      $('anim').onclick = (e) => {
+        animate = !animate;
+        e.target.classList.toggle('on', animate);
+        e.target.textContent = 'Animate: ' + (animate ? 'on' : 'off');
+      };
+      $('night').onclick = (e) => {
+        night = !night;
+        e.target.classList.toggle('on', night);
+      };
+      $('copy').onclick = () => {
+        const s = [
+          'ship-boost tuning',
+          `size: lenGain=${els.lenG.value} lenBase=${els.lenB.value} widGain=${(+els.widG.value).toFixed(1)} widBase=${(+els.widB.value).toFixed(1)}`,
+          `glow: size=${(+els.glowS.value).toFixed(2)} alpha=${(+els.glowA.value).toFixed(2)} rgb=${els.glowR.value},${els.glowG.value},${els.glowB.value}`,
+          `flame: bodyAlpha=${(+els.bodyA.value).toFixed(2)} coreAlpha=${(+els.coreA.value).toFixed(2)} flicker=${(+els.flick.value).toFixed(2)} fireThreshold=${(+els.thr.value).toFixed(2)}`,
+        ].join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(s).then(
+            () => alert('Copied:\n' + s),
+            () => prompt('Copy tuning:', s),
+          );
+        } else {
+          prompt('Copy tuning:', s);
+        }
+      };
+
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
