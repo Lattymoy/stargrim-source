@@ -33,6 +33,18 @@ identity and is **never rolled**.
 
 New types are added by hand, one at a time. Small roster by design.
 
+**As-built (2026-06-19):** both types are live combat weapons. Their 3-key strings
+run in `combatCore.js` (`GREATSWORD_COMBO` / `HEAVYBOLT_COMBO`), and each is a
+`kind:'weapon'` item in `src/inventory/items.js` that lives in the ship's CARGO and
+equips via the cockpit CARGO panel's **WEAPON slot** ([[Inventory]]); the equipped
+choice (`gameState.ship.weapon`) seeds combat on the next landing
+(`surfaceScene` → `setPlayerWeapon`). Adding a new type touches **all of**: the attack
+string + charge ([[Ground Combat]] / `combatCore.js`, plus the weapon→combo map in
+`surfaceWorld.js`'s `setPlayerWeapon` — an unmapped id currently falls back to the
+greatsword combo), the `rover.js` pose (the `m > 0.5` heavy-bolt branch is the
+template), the `weaponIcons.js` HUD icon, and the `items.js` entry (so it can be
+carried + equipped). Rarity + modifiers (below) remain design-only — not yet built.
+
 **HUD icon (per type).** Each weapon type has a solid amber silhouette icon for
 the [[Surface HUD]] action button, traced from the weapon's `rover.js` rig so the
 icon IS the in-game weapon (greatsword: a broad slab blade with a counterweight

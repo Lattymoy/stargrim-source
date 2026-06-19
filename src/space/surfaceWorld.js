@@ -317,7 +317,7 @@ let defeatFlash = 0; // the red knockout screen wash
 let playerHitFlash = 0; // get-hit: a sharp red edge-vignette pulse the moment a hit lands
 // ── player STOP-TO-ATTACK state: the greatsword combo string runs only while stopped with an
 //    enemy in reach (the heavy-bolt weapon + the coup-de-grace land in the next sub-slices). ──
-let playerWeapon = 'greatsword'; // 'greatsword' | 'heavybolt' — the toolbar swap (setPlayerWeapon)
+let playerWeapon = 'greatsword'; // 'greatsword' | 'heavybolt' -- equipped combat weapon; setPlayerWeapon seeds it from gameState.ship.weapon (the cockpit CARGO panel) on landing
 let PLAYER_COMBO = GREATSWORD_COMBO; // the live combo string (tracks playerWeapon)
 let playerAtk = null; // { seq, t } fed to the player's buildWalker while a melee combo swings
 let playerGun = null; // { aim, fire? } — the heavy-bolt pose payload (the mortar lob lands next)
