@@ -267,7 +267,9 @@ budget is the binding bar, desktop confirms the headroom.
 - `src/space/terrainWorkerHost.js` -- the main-thread host (Step D). Owns the Worker + a
   double-buffered transfer pool (`tick` submits a frame when the worker is idle and returns the ready
   set to blit; `needsSyncFrame`/`notePrimed` handle the render-scale-change resync; `gen` drops a
-  stale-sized render; `dispose` tears the worker down when the flag is toggled off).
+  stale-sized render; `invalidate` (called in createSurface) drops the held terrain on surface entry
+  so a persisted worker never blits the previous surface for a frame; `dispose` tears the worker down
+  when the flag is toggled off). Audited 2026-06-19 (byte-identity proven, lifecycle sound).
 - `src/morph/rover.js` -- `renderRoverSprite` (~571, the per-pixel z-buffer), `renderRoverShadow`.
 - Verification hooks (all on `window`): `__perf` (profiler), `__terrainParity` (the look-parity
   gate) + `__forceWave` + `__combat`, `__biome` (active biome amounts -- tags a parity sweep),
