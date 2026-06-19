@@ -163,7 +163,7 @@ SPACE bed is no longer one loop: `ambience.js` now plays the set `bed-space-{voi
 (mastered to ~-18 LUFS via loudnorm, per-bed trim to a match; seams verified, gravity + hull got a 250ms wrap-around crossfade and the other three loop clean), holding one ~56s then equal-power crossfading ~18s to a
 random different one (jittered cadence, no immediate repeat). Deep space evolves and no loop is ever clocked.
 `bed-cinematic` is no longer the SPACE bed but stays in-tree (still used by `descent-sequence.js` + the audition page). Audition the evolving mix via the
-DRIFT button in `prototypes/space-bed-lab.html`. Mac approved the sound; seams + levels polished, ready to lock.
+DRIFT button in `prototypes/space-bed-lab.html`. Mac approved the sound; seams + levels polished, integrated. The rotation engine (crossfades, no immediate repeat, scene transitions, and no node leak over a long session) is covered by `test-harness/tests/ambience.test.mjs`, which drives the real module against a mocked Web Audio API + a virtual clock.
 
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
