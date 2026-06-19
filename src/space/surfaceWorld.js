@@ -238,19 +238,11 @@ let arrivalColX = 0,
 // seed varies the actual field. Each plane is a horizontal noise-cloud sheet warped
 // through the affine projection, so descending slides it past eye level: lit tops above,
 // whiteout passing through, shaded undersides below.
-// gas-giant cloud bands: a depth-stacked backdrop the ship cruises through. Each band is a full-width
-// slab in a ramp tone (ci = colour index into gasRamp, 1=dark .. 5=light) with drifting swirl lobes on
-// top. Nearer/lower bands scroll faster (horizontal parallax = par) and read denser (op). y is the
-// screen-height fraction of the band centre; half is its vertical reach in px. Tuned by eye on deploy.
-const GAS_BANDS = [
-  { y: 0.06, half: 26, ci: 5, par: 0.1, op: 0.3, lobes: 3 },
-  { y: 0.17, half: 24, ci: 4, par: 0.16, op: 0.34, lobes: 3 },
-  { y: 0.29, half: 30, ci: 4, par: 0.24, op: 0.36, lobes: 4 },
-  { y: 0.42, half: 30, ci: 3, par: 0.34, op: 0.4, lobes: 4 },
-  { y: 0.55, half: 34, ci: 3, par: 0.46, op: 0.42, lobes: 4 },
-  { y: 0.68, half: 36, ci: 2, par: 0.62, op: 0.48, lobes: 5 },
-  { y: 0.82, half: 42, ci: 1, par: 0.82, op: 0.52, lobes: 5 },
-];
+// gas-giant flight: cruise altitude (inside the cloud band 70..560 so the ship flies among the decks,
+// not below them) + how many cloud decks to stack (more than the 2-deck surface deck so the atmosphere
+// reads as layered cloud to fly through). Tuned on deploy.
+const GAS_CRUISE = 280;
+const GAS_CLOUD_LAYERS = 5;
 
 const CLOUD = {
   layers: 2,
@@ -649,7 +641,17 @@ function tintCloudTex(base, alt, pal, above) {
   x.globalCompositeOperation = 'source-over';
   return c;
 }
+function gasCloudPalette() {
+  const R = gasRamp || GAS_RAMPS.jovian;
+  const rgb = (hx) => {
+    const n = parseInt(hx.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  // deep tone up high -> mid tone low for the sky behind the decks; clouds tinted to a bright band tone
+  return { skyTop: rgb(R[0]), skyBot: rgb(R[3]), cloud: rgb(R[4]) };
+}
 function cloudPalette() {
+  if (gasGiantMode) return gasCloudPalette();
   return lavaAmt > 0
     ? CLOUD_PAL.lava
     : iceAmt > 0
@@ -660,7 +662,7 @@ function cloudPalette() {
 }
 function buildArrivalClouds() {
   const pal = cloudPalette();
-  const n = CLOUD.layers;
+  const n = gasGiantMode ? GAS_CLOUD_LAYERS : CLOUD.layers;
   cloudLayers = [];
   for (let i = 0; i < n; i++) {
     const k = n === 1 ? 0.5 : i / (n - 1);
@@ -672,8 +674,9 @@ function buildArrivalClouds() {
       texTop: tintCloudTex(base, alt, pal, true),
       texUnder: tintCloudTex(base, alt, pal, false),
     };
-    if (i === 0) {
-      // the persistent cruise deck is an infinite tiled field -> seamless (tileable) texture
+    if (i === 0 || gasGiantMode) {
+      // the persistent cruise deck is an infinite tiled field -> seamless (tileable) texture. Gas
+      // giants make EVERY deck persistent (you cruise among them all), so all of them get the field.
       const baseT = buildCloudTex(cloudSeed + i * 13, true);
       layer.texTiledTop = tintCloudTex(baseT, alt, pal, true);
       layer.texTiledUnder = tintCloudTex(baseT, alt, pal, false);
@@ -703,6 +706,7 @@ function renderArrivalAtmo(ctx, w, h) {
     gFade = Math.min(gFade, clamp01((1 - dprog) / 0.15));
   }
   gFade *= clamp01((buggy.morphS - 0.5) / 0.4); // ease with the morph so the deck doesn't snap out/in
+  if (gasGiantMode) gFade = 1; // gas giant: the cloud deck IS the environment -- never fade it out
   if (gFade <= 0) return;
   const t = nowT / 1000;
   ctx.save();
@@ -714,7 +718,7 @@ function renderArrivalAtmo(ctx, w, h) {
     .sort((a, b) => b.d - a.d);
   for (let oi = 0; oi < order.length; oi++) {
     const L = order[oi].L;
-    if (arrivalT == null && L.alt > CLOUD.botAlt + 1) continue; // high decks: arrival drop only
+    if (!gasGiantMode && arrivalT == null && L.alt > CLOUD.botAlt + 1) continue; // high decks: arrival drop only (gas keeps all)
     const dZ = L.alt - camAlt; // + = plane above the camera
     const above = camAlt > L.alt;
     const dist = Math.abs(dZ);
@@ -788,12 +792,11 @@ function renderArrivalAtmo(ctx, w, h) {
   }
   ctx.restore();
 }
-// ── gas-giant atmosphere: the terrain-free render. A vertical gas-gradient sky, depth-stacked cloud
-//    bands with horizontal parallax + drifting swirl lobes, and a luminous core glow rising from below
-//    (no floor). The ship (renderMorph) composites on top, cruising through it. ──
-function renderGasAtmosphere(ctx, w, h) {
+// ── gas-giant sky: the terrain-free BACKDROP behind the (reused) cloud deck. A vertical gas-gradient
+//    sky and a luminous core glow rising from below (no floor). renderArrivalAtmo paints the real cloud
+//    planes on top, then renderMorph the ship. ──
+function renderGasSky(ctx, w, h) {
   const R = gasRamp || GAS_RAMPS.jovian; // R[0] darkest .. R[5] lightest
-  const t = nowT / 1000;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha = 1;
@@ -807,33 +810,7 @@ function renderGasAtmosphere(ctx, w, h) {
   sky.addColorStop(1, R[0]);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
-  // bands: each a soft slab with lighter swirl lobes drifting across it. The lobes scroll with the
-  // ship's lateral travel (cam.x) + a wind term, scaled by the band's parallax so nearer bands rush
-  // past faster. A small altitude term lets the shallow climb/dip nudge the stack vertically.
-  const fl = buggy.flightFloor == null ? buggy.z : buggy.flightFloor;
-  const drift = (camZ - fl - 40) * 0.6;
-  const span = w + 160;
-  for (let i = 0; i < GAS_BANDS.length; i++) {
-    const B = GAS_BANDS[i];
-    const cy = B.y * h + drift * (0.4 + B.par);
-    ctx.globalAlpha = B.op;
-    ctx.fillStyle = R[B.ci];
-    ctx.fillRect(0, cy - B.half, w, B.half * 2);
-    const scroll = (CLOUD.windX * t - cam.x) * B.par * 0.5;
-    ctx.fillStyle = R[Math.min(5, B.ci + 1)];
-    for (let k = 0; k < B.lobes; k++) {
-      let lx = ((k + 0.5) / B.lobes) * span + scroll;
-      lx = (((lx % span) + span) % span) - 80;
-      const lw = 60 + ((i * 7 + k * 13) % 5) * 14;
-      const lh = B.half * (0.7 + ((k * 5 + i) % 3) * 0.12);
-      ctx.globalAlpha = B.op * 0.5;
-      ctx.beginPath();
-      ctx.ellipse(lx, cy - B.half * 0.2, lw, lh, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
   // core glow: the gas giant's luminous interior, rising from below the frame (no floor to cut it)
-  ctx.globalAlpha = 1;
   const glow = ctx.createRadialGradient(w * 0.5, h * 1.04, h * 0.06, w * 0.5, h * 1.04, h * 0.62);
   glow.addColorStop(0, R[5] + 'e6');
   glow.addColorStop(0.45, R[5] + '55');
@@ -861,7 +838,8 @@ function renderSurface(ctx, w, h, opts) {
     // so the adaptive terrain render-scale controller is bypassed (RS stays at baseline).
     HORIZON = Math.round(BH * 0.62);
     computeSun(tod);
-    renderGasAtmosphere(ctx, w, h);
+    renderGasSky(ctx, w, h); // gas-gradient sky + core glow backdrop (no terrain)
+    renderArrivalAtmo(ctx, w, h); // the reused cloud deck IS the atmosphere -- all decks, no fade
     gctx = ctx;
     renderMorph();
     const _gms = (window.performance ? window.performance.now() : Date.now()) - _t0;
@@ -3469,7 +3447,7 @@ function updateMorph(dt, joy) {
         buggy.x += spd * dt;
         buggy.y = arrivalColY;
         // descent: ease the altitude down over the glide, leveling into the hover at the end
-        buggy.hoverZ = ARRIVAL_ALT + (30 - ARRIVAL_ALT) * ge;
+        buggy.hoverZ = ARRIVAL_ALT + ((gasGiantMode ? GAS_CRUISE : 30) - ARRIVAL_ALT) * ge;
         const zTgt = floorZ + buggy.hoverZ;
         buggy.vz = dt > 0 ? Math.max(-220, (zTgt - buggy.z) / dt) : 0; // real descent velocity (retro pose)
         buggy.climbS += (-14 * (1 - ge) - buggy.climbS) * Math.min(1, dt * 4); // nose-trim on the way down
@@ -3493,7 +3471,8 @@ function updateMorph(dt, joy) {
         while (dh < -Math.PI) dh += 2 * Math.PI;
         buggy.heading += dh * Math.min(1, dt * 6);
         buggy.x += spd * dt;
-        buggy.hoverZ = 30 + (ARRIVAL_ALT - 30) * ge; // climb: hover -> drop-in altitude
+        buggy.hoverZ =
+          (gasGiantMode ? GAS_CRUISE : 30) + (ARRIVAL_ALT - (gasGiantMode ? GAS_CRUISE : 30)) * ge; // climb: hover -> drop-in altitude
         const zTgt = floorZ + buggy.hoverZ;
         buggy.vz = dt > 0 ? Math.min(260, (zTgt - buggy.z) / dt) : 0; // climbing (positive vz)
         buggy.climbS += (14 * ge - buggy.climbS) * Math.min(1, dt * 4); // nose UP on the climb-out
@@ -3502,7 +3481,9 @@ function updateMorph(dt, joy) {
         // with the full duration as a fallback -- avoids a dead beat of empty surface after it leaves
         if ((BW > 0 && (buggy.x - cam.x) * ZV > BW / 2 + 70) || exitT >= EXIT_DUR) exitT = null;
       } else {
-        const hovTgt = 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
+        const hovTgt = gasGiantMode
+          ? GAS_CRUISE + Math.min(30, speed * 0.18) // gas: cruise inside the cloud band
+          : 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
         buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
         const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
         const zTgt = floorZ + buggy.hoverZ + hovBob;
@@ -4998,7 +4979,7 @@ export function createSurface(biome, variant, arrival = true) {
     lavaAmt: !gas && feature === 'lava' ? 1 : 0,
     tempAmt: !gas && feature === 'temperate' ? 1 : 0,
   });
-  arrivalAtmo = !gas && biome !== 'LUNAR'; // moons (LUNAR) airless; gas giants paint their own atmosphere
+  arrivalAtmo = biome !== 'LUNAR'; // moons (LUNAR) airless; gas giants reuse the deck as their atmosphere
   cloudLayers = null; // rebuilt on the first arrival frame, seeded per world below
   {
     const s = String(biome) + ':' + String(variant);
