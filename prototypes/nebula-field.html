@@ -319,25 +319,25 @@
       const T = {
         palette: 'emberveil',
         palRand: true,
-        count: 0.55,
-        cell: 520,
-        smin: 110,
-        smax: 380,
-        freq: 2.6,
-        warp: 1.8,
-        warp2: 0.9,
-        ridge: 1.0,
-        filf: 1.9,
-        dust: 0.5,
-        hot: 0.55,
-        wisp: 0.4,
-        dens: 1.4,
-        thr: 0.42,
-        soft: 0.18,
-        fall: 1.4,
-        bri: 1.0,
-        zoom: 0.4,
-        stars: 0.8,
+        count: 0.6,
+        cell: 900,
+        smin: 210,
+        smax: 595,
+        freq: 0.8,
+        warp: 0.75,
+        warp2: 0,
+        ridge: 1.1,
+        filf: 3.1,
+        dust: 1.2,
+        hot: 0.66,
+        wisp: 0.26,
+        dens: 1.3,
+        thr: 0.36,
+        soft: 0.4,
+        fall: 4,
+        bri: 1.38,
+        zoom: 0.12,
+        stars: 1.6,
       };
       let camX = 0,
         camY = 0,
@@ -677,10 +677,10 @@
       document.getElementById('reset').onclick = () => {
         camX = 0;
         camY = 0;
-        T.zoom = 0.4;
+        T.zoom = 0.12;
         const ze = document.getElementById('zoom');
-        ze.value = 0.4;
-        document.getElementById('zoom_v').textContent = '0.40';
+        ze.value = 0.12;
+        document.getElementById('zoom_v').textContent = '0.12';
         requestRender();
       };
       document.getElementById('reroll').onclick = () => {
