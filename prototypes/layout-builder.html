@@ -270,6 +270,7 @@
       let camX = 0,
         camY = 0;
       let tNow = 0; // seconds, for derelict-light flicker
+      let doors = []; // { x, y, dx, dy, w } per connected port, for entrance/door detail
       const camZ = -12,
         CAM_BACK = 120,
         HORIZON = RH;
@@ -529,7 +530,49 @@
           col[1] *= 0.84;
           col[2] *= 0.76;
         }
+        if (doors.length)
+          doorDetail(wx, wy, z, col, activeBiome.type === 'STATION', activeBiome.glow);
         return col;
+      }
+      // entrance / door detail at each connected port: glowing bulkhead doors + hazard
+      // thresholds for stations, shadowed rocky mouths for caves
+      function doorDetail(wx, wy, z, col, building, glow) {
+        const floorHere = z < -2;
+        for (let i = 0; i < doors.length; i++) {
+          const d = doors[i],
+            rx = wx - d.x,
+            ry = wy - d.y;
+          const v = rx * d.dx + ry * d.dy; // along the outward normal (>0 = corridor side)
+          if (v < -8 || v > 22) continue; // only near the wall plane
+          const u = rx * -d.dy + ry * d.dx, // along the edge
+            half = d.w / 2,
+            au = Math.abs(u);
+          if (au > half + 6) continue; // outside the opening + frame
+          if (building) {
+            if (!floorHere && au > half - 3 && au < half + 5) {
+              // glowing bulkhead door frame post
+              if (glow) mix3(col, glow, 0.5);
+              else {
+                col[0] *= 1.3;
+                col[1] *= 1.3;
+                col[2] *= 1.3;
+              }
+            } else if (floorHere && au < half) {
+              // hazard threshold across the doorway
+              if (((Math.floor((u + v) / 6) % 2) + 2) % 2 === 0) mix3(col, [228, 198, 48], 0.5);
+            }
+          } else if (floorHere && au < half) {
+            // cave mouth: shadowed opening
+            col[0] *= 0.66;
+            col[1] *= 0.66;
+            col[2] *= 0.66;
+          } else if (!floorHere && au > half - 3 && au < half + 6) {
+            // lit rocky jamb framing the mouth
+            col[0] *= 1.14;
+            col[1] *= 1.14;
+            col[2] *= 1.14;
+          }
+        }
       }
       const player = { x: 0, y: 0 };
       const SPEED = 1.0;
@@ -1272,6 +1315,14 @@
           seg(ao.x, ao.y, bo.x, ao.y, w);
           seg(bo.x, ao.y, bo.x, bo.y, w);
           seg(bo.x, bo.y, B.x, B.y, w);
+        }
+        // door list: each connected port is an opening (entrance / doorway)
+        doors = [];
+        for (const con of connectors) {
+          const A = portWorld(instances[con.ai], instances[con.ai].block.ports[con.ap]);
+          const B = portWorld(instances[con.bi], instances[con.bi].block.ports[con.bp]);
+          doors.push({ x: A.x, y: A.y, dx: A.dir[0], dy: A.dir[1], w: A.w * CELL });
+          doors.push({ x: B.x, y: B.y, dx: B.dir[0], dy: B.dir[1], w: B.w * CELL });
         }
         // blur -> heightfield, then steepen the wall profile by dungeon type:
         // caves keep rounded walls (a little steeper); buildings get sheer vertical walls.

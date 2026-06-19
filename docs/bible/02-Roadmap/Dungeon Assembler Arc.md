@@ -410,6 +410,17 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   superset of the organic floor mask, so nothing that connected can disconnect). Caught and
   fixed a duplicate `const building` in bake() that briefly broke the rollup build before this
   shipped. Build + hard gates green. Awaiting Mac reacting.
+
+  **Entrance / door detail at every connected port (2026-06-18, Mac: "detailed cave
+  entrances/exits and station doors, actual detail"):** bake now builds a `doors` list (each
+  connector contributes both of its ports as openings, with world position + outward normal +
+  width). `doorDetail()` runs in the shader on top of the biome shading, transforming local
+  door coords (u along the edge, v along the normal): STATION openings get **glowing bulkhead
+  door-frame posts** (in the variant's emergency glow) flanking the opening plus a **yellow
+  hazard threshold** across the doorway floor; CAVE openings get a **shadowed rocky mouth**
+  (darkened opening) framed by **lit rock jambs**. Cheap per-pixel (a dot-product early-out
+  skips all but door-zone pixels; gated to dungeons that actually have connectors). Rebuilt
+  every bake, so it follows cave<->building. Build + hard gates green. Awaiting Mac reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
