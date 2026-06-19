@@ -138,6 +138,7 @@ export class VesselScene extends Scene {
     this._transit = null;
     this._elapsed = 0; // system clock (s) driving the ship/transit + render time
     this._orbitElapsed = 0; // separate clock for orbit positions (sped up in cores)
+    this._camFollowId = null; // body the camera tracks while parked (returned-from-surface focus)
     this._isCore = false; // this system is a galactic-core black hole
     this._hole = null; // black-hole screen centre + void radius (per frame)
     this._controls = null;
@@ -211,6 +212,7 @@ export class VesselScene extends Scene {
     // TAKE OFF return: focus the camera on the body we came back from, framed so the pod's return
     // to the orbiting mothership is the subject (the reverse of the descent's pod-fire). Only on
     // the surface round-trip -- map/warp entries keep the star-centred system view.
+    this._camFollowId = null; // reset per entry; only the surface round-trip below locks a body
     if (
       this._location &&
       this._location.fromSurface &&
@@ -219,10 +221,11 @@ export class VesselScene extends Scene {
     ) {
       const bp = this._bodyPos(resumeId);
       if (bp) {
-        // Centre the camera on the body at the NORMAL system zoom -- pan only, no zoom in.
-        // update() recomputes cam.x/y as star + pan each frame; also set cam.x/y directly because
-        // landContext renders the cinematic frame WITHOUT update(), so pan alone would leave that
-        // frame star-centred and snap to the planet on the live handoff.
+        // Lock onto the returned body and TRACK it (update() refreshes the pan from its live orbit
+        // each frame), so it stays focused instead of drifting out of a fixed pan. Also set cam.x/y
+        // directly because landContext renders the cinematic frame WITHOUT update(), so pan alone
+        // would leave that frame star-centred and snap to the planet on the live handoff.
+        this._camFollowId = resumeId;
         this._cam.panX = bp.x - this._sys.center.x;
         this._cam.panY = bp.y - this._sys.center.y;
         this._cam.x = bp.x;
@@ -444,6 +447,17 @@ export class VesselScene extends Scene {
     // drifts. Zoom is fixed (no zoom in this view). Centre = star + the
     // drag-to-scroll pan offset (clamped in pointerMove).
     const cam = this._cam;
+    // While locked onto a returned body, TRACK it: refresh the pan from its live orbit position
+    // each frame so it stays centred instead of drifting out of a fixed pan. Released on a real
+    // drag / on selecting a new destination (then pan is the manual offset). Star-orbit + transit
+    // keep the static star-centred frame.
+    if (this._camFollowId && this._camFollowId !== this._sys.center.id) {
+      const fb = this._bodyPos(this._camFollowId);
+      if (fb) {
+        cam.panX = fb.x - this._sys.center.x;
+        cam.panY = fb.y - this._sys.center.y;
+      }
+    }
     cam.x = this._sys.center.x + (cam.panX || 0);
     cam.y = this._sys.center.y + (cam.panY || 0);
 
@@ -942,6 +956,9 @@ export class VesselScene extends Scene {
     const dx = (x - this._drag.x) * this._dpr;
     const dy = (y - this._drag.y) * this._dpr;
     this._drag.moved += Math.abs(dx) + Math.abs(dy);
+    // a real drag-scroll hands camera control to the user: drop the returned-body lock so the pan
+    // below sticks (a tap barely moves, so the lock survives a tap and its select handles release).
+    if (this._drag.moved >= 8) this._camFollowId = null;
     // DRAG-TO-SCROLL: move the camera by the drag (screen delta → world delta).
     // Dragging right pulls the view right (camera moves left), like grabbing the
     // map. Clamped to the system's outer-orbit extent so it can't scroll into
@@ -978,6 +995,7 @@ export class VesselScene extends Scene {
       const pt = this._lastPt || { x: drag.downX, y: drag.downY };
       const hit = this._bodyAtScreen(pt.x, pt.y);
       if (hit) {
+        this._camFollowId = null; // selecting a new destination ends the returned-body focus
         this._transit = selectTarget(
           this._transit,
           hit.id,
