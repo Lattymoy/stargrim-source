@@ -33,6 +33,10 @@ const RW = 360;
 const RH = 640;
 
 // ── tuning (defaults are dialed for feel; COPY TUNING dumps them) ──
+// Pinch lens around the warp ship (Mac-tuned in prototypes/warp-lens.html): a radial inward
+// bend of the backdrop within a disc on the hull -- the wormhole forming as the drive charges.
+const WARP_LENS = { radius: 62, strength: 0.45, softness: 0.44, rings: 15 };
+
 const TUNE = {
   // CHARGE
   chargeDur: 1500,
@@ -113,6 +117,7 @@ const STATE = {
 let canvas, ctx;
 let worldBuf, worldCtx;
 let destBuf, destCtx;
+let lensBuf, lensCtx; // backdrop snapshot the pinch lens reads from (can't scale a canvas onto itself)
 let chromeBuf, chromeCtx; // cockpit UI rendered here so it can distort
 let vbuf, vbctx, vid, vzbuf;
 let shipCached = false;
@@ -993,6 +998,39 @@ function drawDistorted(c, src, W, H, k, radial) {
   }
 }
 
+// Pinch lens: a radial inward bend of `src` within a disc of radius R about (cx,cy), drawn
+// into `dctx`. Concentric annular slices each draw the source scaled toward the centre, so the
+// field compresses inward (a gravitational-lens / wormhole feel); softness eases the bend off
+// to nothing at the rim so there is no hard circle. Same slice family as drawDistorted, cheap.
+function drawPinchLens(dctx, src, cx, cy, R, strength, soft, rings) {
+  const TAU = Math.PI * 2;
+  for (let i = 0; i < rings; i++) {
+    const ri = (R * i) / rings;
+    const ro = (R * (i + 1)) / rings;
+    const t = (i + 0.5) / rings; // 0..1 mid-radius
+    let f = Math.pow(t, strength);
+    if (soft > 0) {
+      const edge = 1 - soft;
+      if (t > edge) {
+        const u = (t - edge) / soft;
+        const e = u * u * (3 - 2 * u); // smoothstep -> 1 at the rim
+        f = f * (1 - e) + e;
+      }
+    }
+    f = Math.max(0.05, Math.min(1, f));
+    dctx.save();
+    dctx.beginPath();
+    dctx.arc(cx, cy, ro, 0, TAU);
+    dctx.arc(cx, cy, ri, 0, TAU, true);
+    dctx.clip('evenodd');
+    dctx.translate(cx, cy);
+    dctx.scale(f, f);
+    dctx.translate(-cx, -cy);
+    dctx.drawImage(src, 0, 0);
+    dctx.restore();
+  }
+}
+
 // ════════════════════════ cockpit chrome (cached, distortable) ════════════════════════
 function renderChrome(W, H, loc, hudState) {
   if (!chromeBuf) {
@@ -1178,6 +1216,29 @@ function renderFrame() {
     burnT = TUNE.burnPeak * (1 + 0.4 * launchK);
     shipCy = lerp(shipCy, shipCy - 6, ease(launchK));
     shipScale = 0.17 * (1 - TUNE.shipRecede * ease(launchK));
+  }
+
+  // pinch lens: bend the backdrop inward toward the charging ship -- the wormhole forming.
+  // Snapshot the field (backdrop + streaks, pre-ship) and warp it within a disc on the hull;
+  // the ship + its glow/tear draw crisp on top below. The bend ramps in with the charge, holds
+  // through the countdown, and releases as the ship lances out on launch.
+  let lensK = 0;
+  if (STATE.phase === 'charge') lensK = ease(STATE.clock / TUNE.chargeDur);
+  else if (STATE.phase === 'countdown') lensK = 1;
+  else if (STATE.phase === 'launch') lensK = 1 - ease(launchK);
+  if (lensK > 0.002 && WARP_LENS.strength > 0) {
+    lensCtx.clearRect(0, 0, W, H);
+    lensCtx.drawImage(worldBuf, 0, 0);
+    drawPinchLens(
+      worldCtx,
+      lensBuf,
+      shipCx,
+      shipCy,
+      WARP_LENS.radius,
+      WARP_LENS.strength * lensK,
+      WARP_LENS.softness,
+      WARP_LENS.rings,
+    );
   }
 
   if (['idle', 'charge', 'countdown', 'launch'].includes(STATE.phase)) {
@@ -1455,6 +1516,8 @@ function ensureCanvas() {
   worldCtx = worldBuf.getContext('2d');
   destBuf = mkBuf(warpW, RH);
   destCtx = destBuf.getContext('2d');
+  lensBuf = mkBuf(warpW, RH);
+  lensCtx = lensBuf.getContext('2d');
   applyPaint(0);
   bakeBackdrops(warpW, RH);
   bakeGlass(warpW, RH);
