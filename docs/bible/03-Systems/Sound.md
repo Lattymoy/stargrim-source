@@ -65,8 +65,8 @@ Grounded in the canonical loop ([[Surface Loop]]: land → mine + loot → survi
 extract) and the object verbs ([[Universe Objects]]: land, scavenge, mine, dock,
 fight, recruit, refuel, investigate). Every sound has a real moment:
 
-- **Atmosphere (beds, loop):** SPACE (between stars) · SURFACE (a hostile dead
-  world) · INTERIOR (caverns & derelict hulls).
+- **Atmosphere (beds, loop):** SPACE (between stars) · SURFACE (per landed biome:
+  lunar / barren / ice / scorched / verdant) · INTERIOR (caverns & derelict hulls).
 - **Surface loop:** LAND (touchdown) · **MORPH SHIFT** (rover/chassis/starship
   transform — the _signature_ sound) · MINE (working a node) · **OPEN CONTAINER**
   (downed morphs / chests / caches — loot is container-based; the item pickup
@@ -164,6 +164,8 @@ SPACE bed is no longer one loop: `ambience.js` now plays the set `bed-space-{voi
 random different one (jittered cadence, no immediate repeat). Deep space evolves and no loop is ever clocked.
 `bed-cinematic` is no longer the SPACE bed but stays in-tree (still used by `descent-sequence.js` + the audition page). Audition the evolving mix via the
 DRIFT button in `prototypes/space-bed-lab.html`. Mac approved the sound; seams + levels polished, integrated. The rotation engine (crossfades, no immediate repeat, scene transitions, and no node leak over a long session) is covered by `test-harness/tests/ambience.test.mjs`, which drives the real module against a mocked Web Audio API + a virtual clock.
+
+**SURFACE beds -> per biome (2026-06-18, deployed, `711867c`).** The surface is not one world. The scene resolves the landed body's biome (LUNAR / BARREN / ICE / SCORCHED / VERDANT) via `CELESTIAL_TO_BIOME`, so each world gets its own bed instead of a single "dead world" loop. `ambience.js` holds `SURFACE_BEDS` (biome -> a one-bed set that reuses the rotation machinery but never rotates, since `scheduleRotate` bails for length < 2); the runtime passes `next.ambienceBiome()` (the surface scene's resolved biome) into `onScene`. Five purpose-built beds -- lunar (airless near-silence), barren (desert wind), ice (glacier), scorched (lava), verdant (a living atmosphere) -- mastered to -18 LUFS and trimmed per world (lunar quiet, scorched full; all tunable). The four drones loop clean; verdant is a busy living atmosphere whose single-sample seam metric false-triggers, so its loop is judged by ear. Audition: `prototypes/surface-bed-lab.html`. `ambience.test.mjs` extends to the biome-keyed single bed (no rotation), biome switching, surface <-> space handoff, and an unknown biome fading out.
 
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
