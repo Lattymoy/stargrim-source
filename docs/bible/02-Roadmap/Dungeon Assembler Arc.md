@@ -241,27 +241,36 @@ bulkhead doors + hazard thresholds for stations, shadowed rocky mouths for caves
 REAL morph-bot figure (`renderFigure` from `src/ui/figure.js`) with gait + heading, in place
 of the placeholder.
 
-### Top tech debt (action needed) — builder divergence + generator drift
+### Top tech debt — builder divergence + generator drift — RESOLVED (2026-06-18)
 
-The two builders have DIVERGED and the shared module generators have DRIFTED:
+The two builders had DIVERGED and the shared module generators had DRIFTED. **Decision taken
+(Claude, "decide and lead" from Mac):** dedupe the generators into one shared module; formally
+accept the split roles; do NOT extract the big walk renderer (block-builder's preview only
+needs room shape + walkability, so a large renderer refactor buys nothing).
 
-1. **block-builder is stale on the old renderer.** Its WALK view is single-rock `ROCKCOL`
-   plus the placeholder stick-figure (`drawPad` ports, `fillRect` body); it has NONE of the
-   biome textures, station treatment, wall-profile-by-type, door detail, or real figure that
-   layout-builder gained this arc. Authoring a room there previews it in a look the final
-   tool no longer uses.
-2. **The 6 module generators are duplicated AND drifted.** `caRoom` / `genModuleRoom` exist
-   in BOTH files; layout-builder's copy added a `type` param (`caRoom(...,type)`) that
-   block-builder's (`caRoom(...,edges)`) lacks. Two copies of the asset-generation logic
-   that can silently diverge further.
+What was done:
 
-**Recommendation (Mac to decide — design/scope call, NOT auto-merged):** either (a) extract
-the shared module generators + the walk renderer/texture/figure stack into one shared ES
-module both prototypes import (single source of truth), or (b) formally split roles —
-block-builder = room authoring only (and drop its walk preview, or have it import
-layout-builder's renderer), layout-builder = the layout/texture/walk tool — and dedupe the
-generators regardless. Surfacing rather than merging, since collapsing two prototypes is a
-structural decision.
+1. **Generators deduped into `prototypes/dungeonModules.js`** — the single source of truth for
+   the whole generation subsystem (`carveSpines`, `keepConn`, `portsFor`, `pack`, `caRoom`,
+   `blobRoom`, `riftRoom`, `hubRoom`, `genModuleRoom`) plus the block-shaping constants `FLOOR`
+   + `PORT_CELLS` + the `MODULES` list. Both builders now `import` it; their inline copies are
+   gone. `genModuleRoom(kind, size, rough, typeOverride)` defaults type by kind (hub→junction,
+   else arena); block-builder passes its UI `blockType` as the override, so its generated-block
+   typing is unchanged. block-builder was converted to a `<script type="module">` to import
+   (it had zero inline `on*=` handlers, so the conversion is behaviour-neutral).
+2. **Roles formally split:** block-builder = room AUTHORING (sculpt + ports + type + library +
+   the shared generators) with a plain geometry WALK preview (intentionally NOT the biome/door/
+   figure stack — it only needs to check shape + walkability). layout-builder = the layout /
+   texture / walk tool carrying the shipping look. This split is now intended, not drift.
+
+**Verified:** a seeded cross-check generates all 6 module types from the shared module and from
+the pre-dedup code and asserts them BYTE-IDENTICAL (plus structural validity: cells length =
+gw·gh, all 0/1, ports present, floor = FLOOR, correct type; and determinism). All deploy gates
+green; both prototypes build.
+
+The original finding, for the record: block-builder was stale on the old single-rock renderer +
+placeholder figure, and `caRoom`/`genModuleRoom` were duplicated in both files with the
+layout-builder copy having a `type` param block-builder's lacked.
 
 ### Integration status
 
