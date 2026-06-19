@@ -49,6 +49,7 @@ export default defineConfig({
         blockBuilder: resolve(__dirname, 'prototypes/block-builder.html'),
         layoutBuilder: resolve(__dirname, 'prototypes/layout-builder.html'),
         nebulaField: resolve(__dirname, 'prototypes/nebula-field.html'),
+        nebulaFlow: resolve(__dirname, 'prototypes/nebula-flow.html'),
         surfaceCombat: resolve(__dirname, 'prototypes/surface-combat.html'),
         buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
         shell: resolve(__dirname, 'prototypes/shell.html'),

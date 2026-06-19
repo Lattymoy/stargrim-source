@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Nebula Flow Harness</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #05060a;
+        color: #cfd6e6;
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      #wrap {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 8px;
+      }
+      .stage {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: #05060a;
+        padding-bottom: 6px;
+      }
+      canvas {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        display: block;
+        border: 1px solid #1b2233;
+        border-radius: 6px;
+        background: #03040a;
+        touch-action: none;
+        image-rendering: auto;
+      }
+      #hud {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #7e8aa3;
+        padding: 4px 2px 0;
+      }
+      .btns {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding: 6px 0;
+        -webkit-overflow-scrolling: touch;
+      }
+      button {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 0 14px;
+        background: #141b2b;
+        color: #cfd6e6;
+        border: 1px solid #283349;
+        border-radius: 6px;
+        font: inherit;
+        font-weight: 600;
+      }
+      button:active {
+        background: #1d2740;
+      }
+      .grp {
+        border: 1px solid #161d2d;
+        border-radius: 6px;
+        padding: 6px 8px;
+        margin: 6px 0;
+      }
+      .grp > h4 {
+        margin: 2px 0 6px;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #6f7c96;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 7px 0;
+      }
+      .row > label {
+        flex: 0 0 96px;
+        font-size: 12px;
+        color: #aab4c8;
+      }
+      .row > input[type='range'] {
+        flex: 1 1 auto;
+        width: 100%;
+        height: 26px;
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+      }
+      .row > input[type='range']::-webkit-slider-runnable-track {
+        height: 4px;
+        background: #2a3550;
+        border-radius: 3px;
+      }
+      .row > input[type='range']::-moz-range-track {
+        height: 4px;
+        background: #2a3550;
+        border-radius: 3px;
+      }
+      .row > input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 26px;
+        height: 26px;
+        margin-top: -11px;
+        background: #5b7cc4;
+        border: 2px solid #cdd8ee;
+        border-radius: 50%;
+      }
+      .row > input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        background: #5b7cc4;
+        border: 2px solid #cdd8ee;
+        border-radius: 50%;
+      }
+      .row > .v {
+        flex: 0 0 52px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        color: #8fd0ff;
+        font-size: 12px;
+      }
+      .row > select {
+        flex: 1 1 auto;
+        min-height: 36px;
+        background: #141b2b;
+        color: #cfd6e6;
+        border: 1px solid #283349;
+        border-radius: 6px;
+        font: inherit;
+      }
+      .chk {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 7px 0;
+        font-size: 12px;
+        color: #aab4c8;
+      }
+      .chk input {
+        width: 22px;
+        height: 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div class="stage">
+        <canvas id="cv"></canvas>
+        <div id="hud"><span>drag to pan · wheel to zoom</span><span id="stat"></span></div>
+        <div class="btns">
+          <button id="copy">COPY TUNING</button>
+          <button id="reroll">REROLL</button>
+          <button id="reset">RESET</button>
+        </div>
+      </div>
+
+      <div class="grp">
+        <h4>Flow (cohesion)</h4>
+        <div class="row">
+          <label>flow freq</label
+          ><input id="flowFreq" type="range" min="0.02" max="1.2" step="0.01" /><span
+            class="v"
+            id="flowFreq_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>flow amt</label
+          ><input id="flowAmt" type="range" min="0" max="40" step="0.5" /><span
+            class="v"
+            id="flowAmt_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>flow iters</label
+          ><input id="flowIter" type="range" min="0" max="4" step="1" /><span
+            class="v"
+            id="flowIter_v"
+          ></span>
+        </div>
+      </div>
+
+      <div class="grp">
+        <h4>Envelope (big forms + voids)</h4>
+        <div class="row">
+          <label>env freq</label
+          ><input id="envFreq" type="range" min="0.02" max="0.8" step="0.005" /><span
+            class="v"
+            id="envFreq_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>void cut</label
+          ><input id="envLo" type="range" min="0" max="0.7" step="0.01" /><span
+            class="v"
+            id="envLo_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>fill point</label
+          ><input id="envHi" type="range" min="0.1" max="1" step="0.01" /><span
+            class="v"
+            id="envHi_v"
+          ></span>
+        </div>
+      </div>
+
+      <div class="grp">
+        <h4>Structure (filaments + dust)</h4>
+        <div class="row">
+          <label>fil freq</label
+          ><input id="filFreq" type="range" min="0.3" max="6" step="0.05" /><span
+            class="v"
+            id="filFreq_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>ridge</label><input id="ridge" type="range" min="0" max="2.5" step="0.02" /><span
+            class="v"
+            id="ridge_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>dust</label><input id="dust" type="range" min="0" max="6" step="0.05" /><span
+            class="v"
+            id="dust_v"
+          ></span>
+        </div>
+      </div>
+
+      <div class="grp">
+        <h4>Emission + colour</h4>
+        <div class="row">
+          <label>threshold</label><input id="thr" type="range" min="0" max="0.8" step="0.01" /><span
+            class="v"
+            id="thr_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>softness</label
+          ><input id="soft" type="range" min="0.05" max="0.8" step="0.01" /><span
+            class="v"
+            id="soft_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>density</label
+          ><input id="dens" type="range" min="0.4" max="2.6" step="0.02" /><span
+            class="v"
+            id="dens_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>hot cores</label><input id="hot" type="range" min="0" max="1.5" step="0.02" /><span
+            class="v"
+            id="hot_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>brightness</label
+          ><input id="bri" type="range" min="0.3" max="2.6" step="0.02" /><span
+            class="v"
+            id="bri_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>palette</label
+          ><select id="palette">
+            <option value="emberveil">emberveil</option>
+            <option value="oxide">oxide</option>
+            <option value="auric">auric</option>
+            <option value="abyss">abyss</option>
+          </select>
+        </div>
+        <div class="chk">
+          <input id="palRand" type="checkbox" /><span>blend palettes by region</span>
+        </div>
+      </div>
+
+      <div class="grp">
+        <h4>Camera</h4>
+        <div class="row">
+          <label>zoom</label><input id="zoom" type="range" min="4" max="120" step="1" /><span
+            class="v"
+            id="zoom_v"
+          ></span>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { fbm, randSeed } from '../src/space/celestial/noise.js';
+      import { NEBULA_PALETTES } from '../src/space/celestial/palette.js';
+
+      const PAL_KEYS = Object.keys(NEBULA_PALETTES);
+
+      // ── tuning ──────────────────────────────────────────────────────────────
+      const DEFAULT = {
+        flowFreq: 0.1,
+        flowAmt: 14,
+        flowIter: 2,
+        envFreq: 0.09,
+        envLo: 0.2,
+        envHi: 0.38,
+        filFreq: 0.8,
+        ridge: 1.4,
+        dust: 1.5,
+        thr: 0.1,
+        soft: 0.18,
+        dens: 1.6,
+        hot: 0.5,
+        bri: 1.6,
+        palette: 'emberveil',
+        palRand: true,
+        zoom: 6,
+      };
+      const T = { ...DEFAULT };
+      let seed = 1337;
+      let camX = 0,
+        camY = 0;
+
+      const _bg = [3, 4, 11];
+      const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+      // ── continuous field shader (worldspace) ────────────────────────────────
+      // The cohesion comes from a curl-noise FLOW that streams the sample position
+      // along flow lines (so the gas connects + swirls), plus a low-freq density
+      // ENVELOPE that defines the big forms and the voids between them. Ridged
+      // filaments + dust lanes ride the flowed coords. One field, not N blobs.
+      function flowVec(x, y, f) {
+        const e = 0.6;
+        const n1 = fbm(x * f, (y + e) * f, seed + 91, 2),
+          n2 = fbm(x * f, (y - e) * f, seed + 91, 2);
+        const n3 = fbm((x + e) * f, y * f, seed + 91, 2),
+          n4 = fbm((x - e) * f, y * f, seed + 91, 2);
+        return [n1 - n2, -(n3 - n4)]; // ∝ curl of a noise potential (divergence-free)
+      }
+
+      function paletteAt(x, y) {
+        if (!T.palRand) return NEBULA_PALETTES[T.palette];
+        const k = fbm(x * 0.05, y * 0.05, seed + 200, 2);
+        return NEBULA_PALETTES[PAL_KEYS[Math.min(PAL_KEYS.length - 1, (k * PAL_KEYS.length) | 0)]];
+      }
+
+      function field(wx, wy, out) {
+        // 1. flow warp — stream the coords along the curl field (the cohesion). The
+        // raw curl gradient is small, so scale it up (×6) to get visible streaming at
+        // sane flowAmt values.
+        let x = wx,
+          y = wy;
+        for (let i = 0; i < T.flowIter; i++) {
+          const v = flowVec(x, y, T.flowFreq);
+          x += v[0] * T.flowAmt * 6;
+          y += v[1] * T.flowAmt * 6;
+        }
+        // 2. envelope — big forms vs voids
+        let env = fbm(x * T.envFreq, y * T.envFreq, seed + 1, 4);
+        env = clamp01((env - T.envLo) / Math.max(0.02, T.envHi - T.envLo));
+        env = env * env * (3 - 2 * env);
+        if (env <= 0.002) {
+          out[0] = _bg[0];
+          out[1] = _bg[1];
+          out[2] = _bg[2];
+          return;
+        }
+        // 3. mid density + ridged filaments riding the flowed coords
+        const base = fbm(x * (T.envFreq * 3.4), y * (T.envFreq * 3.4), seed + 10, 5);
+        const rn = fbm(x * T.filFreq, y * T.filFreq, seed + 20, 5);
+        const fil = Math.pow(1 - Math.abs(2 * rn - 1), 3);
+        let dens = (base * 0.9 + fil * T.ridge) * env;
+        // 4. dust lanes carve dark channels
+        const du = fbm(x * (T.filFreq * 0.7) + 13, y * (T.filFreq * 0.7) + 7, seed + 40, 3);
+        dens *= Math.max(0, 1 - Math.max(0, du - 0.5) * T.dust);
+        // 5. emission shaping
+        let e = (dens - T.thr) / Math.max(0.02, T.soft);
+        e = clamp01(e);
+        e = e * e * (3 - 2 * e);
+        const inten = e * T.dens;
+        if (inten <= 0.002) {
+          out[0] = _bg[0];
+          out[1] = _bg[1];
+          out[2] = _bg[2];
+          return;
+        }
+        // 6. palette ramp (cool→warm by intensity) + hot cores
+        const cols = paletteAt(wx, wy);
+        const tt = Math.min(1, inten / 0.9);
+        let cr, cg, cb;
+        if (tt < 0.5) {
+          const k = tt / 0.5;
+          cr = cols[0][0] + (cols[1][0] - cols[0][0]) * k;
+          cg = cols[0][1] + (cols[1][1] - cols[0][1]) * k;
+          cb = cols[0][2] + (cols[1][2] - cols[0][2]) * k;
+        } else {
+          const k = (tt - 0.5) / 0.5;
+          cr = cols[1][0] + (cols[2][0] - cols[1][0]) * k;
+          cg = cols[1][1] + (cols[2][1] - cols[1][1]) * k;
+          cb = cols[1][2] + (cols[2][2] - cols[1][2]) * k;
+        }
+        const h = Math.max(0, inten - 0.7) * T.hot;
+        cr += (255 - cr) * h;
+        cg += (245 - cg) * h;
+        cb += (225 - cb) * h;
+        const a = Math.min(1, inten * T.bri);
+        out[0] = Math.min(255, _bg[0] + cr * a);
+        out[1] = Math.min(255, _bg[1] + cg * a);
+        out[2] = Math.min(255, _bg[2] + cb * a);
+      }
+
+      // ── render: row-chunked, double-buffered ────────────────────────────────
+      const cv = document.getElementById('cv');
+      const ctx = cv.getContext('2d');
+      const stat = document.getElementById('stat');
+      const RES = 340;
+      const bufA = document.createElement('canvas');
+      const bufB = document.createElement('canvas');
+      bufA.width = bufA.height = bufB.width = bufB.height = RES;
+      const ctxA = bufA.getContext('2d');
+      const ctxB = bufB.getContext('2d');
+      let displayBuf = bufA,
+        displayCtx = ctxA,
+        renderBuf = bufB,
+        renderCtx = ctxB;
+      let img = renderCtx.createImageData(RES, RES);
+      let renderRow = RES; // RES = idle/done
+      let firstDone = false;
+      const _o = [0, 0, 0];
+
+      function restart() {
+        img = renderCtx.createImageData(RES, RES);
+        renderRow = 0;
+      }
+
+      function pump(budgetMs) {
+        if (renderRow >= RES) return;
+        const t0 = performance.now();
+        const z = T.zoom;
+        const data = img.data;
+        while (renderRow < RES && performance.now() - t0 < budgetMs) {
+          const py = renderRow;
+          const wy = camY + (py - RES / 2) / z;
+          for (let px = 0; px < RES; px++) {
+            const wx = camX + (px - RES / 2) / z;
+            field(wx, wy, _o);
+            const o = (py * RES + px) * 4;
+            data[o] = _o[0];
+            data[o + 1] = _o[1];
+            data[o + 2] = _o[2];
+            data[o + 3] = 255;
+          }
+          renderRow++;
+        }
+        renderCtx.putImageData(img, 0, 0);
+        if (renderRow >= RES) {
+          // swap: the just-finished render becomes the displayed (complete) buffer
+          const tb = displayBuf,
+            tc = displayCtx;
+          displayBuf = renderBuf;
+          displayCtx = renderCtx;
+          renderBuf = tb;
+          renderCtx = tc;
+          firstDone = true;
+        }
+      }
+
+      function frame() {
+        pump(7);
+        // always show the last COMPLETE buffer (no half-rendered flicker); before the
+        // first render finishes, show the in-progress one so boot isn't blank.
+        const src = firstDone ? displayBuf : renderBuf;
+        ctx.imageSmoothingEnabled = true;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(src, 0, 0, cv.width, cv.height);
+        stat.textContent =
+          renderRow < RES
+            ? `rendering ${((100 * renderRow) / RES) | 0}%`
+            : `z${T.zoom} (${camX | 0},${camY | 0})`;
+        requestAnimationFrame(frame);
+      }
+
+      function resize() {
+        const w = Math.round(cv.clientWidth);
+        cv.width = w;
+        cv.height = w;
+        restart();
+      }
+
+      // ── camera (drag pan + wheel zoom) ──────────────────────────────────────
+      let drag = null;
+      cv.addEventListener('pointerdown', (e) => {
+        drag = { x: e.clientX, y: e.clientY, cx: camX, cy: camY };
+        cv.setPointerCapture(e.pointerId);
+      });
+      cv.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const z = T.zoom;
+        camX = drag.cx - (e.clientX - drag.x) / (z * (cv.clientWidth / 340));
+        camY = drag.cy - (e.clientY - drag.y) / (z * (cv.clientWidth / 340));
+        restart();
+      });
+      const endDrag = () => (drag = null);
+      cv.addEventListener('pointerup', endDrag);
+      cv.addEventListener('pointercancel', endDrag);
+      cv.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+          T.zoom = Math.max(4, Math.min(120, T.zoom * f));
+          syncSlider('zoom');
+          restart();
+        },
+        { passive: false },
+      );
+
+      // ── slider wiring ───────────────────────────────────────────────────────
+      const SLIDERS = [
+        'flowFreq',
+        'flowAmt',
+        'flowIter',
+        'envFreq',
+        'envLo',
+        'envHi',
+        'filFreq',
+        'ridge',
+        'dust',
+        'thr',
+        'soft',
+        'dens',
+        'hot',
+        'bri',
+        'zoom',
+      ];
+      function fmt(id, v) {
+        if (id === 'flowIter' || id === 'zoom') return String(v | 0);
+        return (+v).toFixed(2);
+      }
+      function syncSlider(id) {
+        const el = document.getElementById(id);
+        el.value = T[id];
+        document.getElementById(id + '_v').textContent = fmt(id, T[id]);
+      }
+      SLIDERS.forEach((id) => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', () => {
+          T[id] = id === 'flowIter' || id === 'zoom' ? el.value | 0 : +el.value;
+          document.getElementById(id + '_v').textContent = fmt(id, T[id]);
+          restart();
+        });
+      });
+      const palSel = document.getElementById('palette');
+      palSel.addEventListener('change', () => {
+        T.palette = palSel.value;
+        restart();
+      });
+      const palChk = document.getElementById('palRand');
+      palChk.addEventListener('change', () => {
+        T.palRand = palChk.checked;
+        restart();
+      });
+
+      function syncAll() {
+        SLIDERS.forEach(syncSlider);
+        palSel.value = T.palette;
+        palChk.checked = T.palRand;
+      }
+
+      document.getElementById('copy').addEventListener('click', () => {
+        const out = JSON.stringify({ ...T, seed }, null, 2);
+        if (navigator.clipboard) navigator.clipboard.writeText(out).catch(() => {});
+        prompt('nebula tuning', out);
+      });
+      document.getElementById('reroll').addEventListener('click', () => {
+        seed = (Math.random() * 1e6) | 0;
+        restart();
+      });
+      document.getElementById('reset').addEventListener('click', () => {
+        Object.assign(T, DEFAULT);
+        camX = camY = 0;
+        syncAll();
+        restart();
+      });
+
+      // ── boot ────────────────────────────────────────────────────────────────
+      syncAll();
+      window.addEventListener('resize', resize);
+      resize();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
