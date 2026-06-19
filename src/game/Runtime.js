@@ -186,8 +186,10 @@ export class Runtime {
         viewW: vpW,
         viewH: vpH,
         // the warp renders its chrome at WARP_REF_H; the live HUD is sized for VIRTUAL_H.
-        // hand the warp the ratio so its cockpit HUD matches the live overlay's on-screen size.
+        // hand the warp the ratio + the destination buffer width so its cockpit HUD matches the
+        // live overlay's on-screen size AND its mobile/desktop profile.
         chromeScale: WARP_REF_H / RUNTIME_TUNING.VIRTUAL_H,
+        chromeW: this.W,
         fromLoc: warpFromHud
           ? { icon: warpFromHud.level, name: warpFromHud.name, sub: warpFromHud.sub }
           : null,

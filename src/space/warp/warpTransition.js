@@ -24,13 +24,7 @@
 // renderStar / renderGalaxy). The warp VFX + audio are the authored work.
 // ─────────────────────────────────────────────────────────────
 
-import {
-  PALETTE,
-  DEFAULT_CFG,
-  renderCockpitHud,
-  renderVisorHud,
-  scaleCfg,
-} from '../../ui/cockpitHud.js';
+import { PALETTE, renderCockpitHud, renderVisorHud, cfgFor } from '../../ui/cockpitHud.js';
 import { renderVesselInto, applyPaint } from '../../vessel/vessel.js';
 import { glyphRows as titleRows, glyphWidth as titleW } from '../../ui/titleFont.js';
 import { glyphRows as headerRows, glyphWidth as headerW } from '../../ui/headerFont.js';
@@ -139,6 +133,7 @@ let _fromLoc = null; // origin location label {icon,name,sub} for the chrome (ea
 let _shipStart = null; // origin ship screen pose {x,y,heading} so the ship eases from it, not a snap
 let _toLoc = null; // destination location label (arrival phase)
 let _chromeScale = 1; // cockpit-chrome cfg scale (RH/VIRTUAL_H from the host) so the warp HUD matches the live overlay size
+let _chromeW = RW; // the host buffer width the live HUD picks its profile from, so the warp chrome matches mobile/desktop
 let _ready = false; // canvas/buffers built
 let _running = false; // a warp is in progress
 let warpW = RW; // dynamic render width (= RH * viewport aspect); height stays RH
@@ -1004,14 +999,15 @@ function renderChrome(W, H, loc, hudState) {
     chromeBuf = mkBuf(W, H);
     chromeCtx = chromeBuf.getContext('2d');
   }
-  const key = loc.name + '|' + hudState.context;
+  const key = loc.name + '|' + hudState.context + '|' + _chromeW;
   if (key !== chromeLoc) {
     chromeCtx.clearRect(0, 0, W, H);
     // The cockpit HUD is designed for the VIRTUAL_H flight buffer; the warp frame is RH tall,
     // so scale the cfg up by the host-supplied chromeScale (RH/VIRTUAL_H) to keep the HUD the
-    // same on-screen size as the live overlay -- otherwise it renders ~11% small and the UI
-    // visibly shrinks the moment a warp starts.
-    const cfg = scaleCfg(DEFAULT_CFG.mobile, _chromeScale);
+    // same on-screen size as the live overlay. Pick the same mobile/desktop profile the live
+    // HUD picks (by the host buffer width) so the chrome inherits desktop too -- otherwise it
+    // renders small / the wrong profile and the UI visibly changes the moment a warp starts.
+    const cfg = cfgFor(_chromeW, _chromeScale);
     renderVisorHud(chromeCtx, W, H, cfg, loc);
     renderCockpitHud(chromeCtx, W, H, cfg, hudState);
     chromeLoc = key;
@@ -1512,6 +1508,7 @@ export function startWarp(opts = {}) {
   _fromLoc = opts.fromLoc || null;
   _toLoc = opts.toLoc || null;
   _chromeScale = opts.chromeScale || 1;
+  _chromeW = opts.chromeW || warpW;
   _shipStart = opts.shipStart || null;
   shipCached = false;
   _running = true;

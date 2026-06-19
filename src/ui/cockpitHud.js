@@ -81,6 +81,13 @@ export function scaleCfg(base, scale) {
   };
 }
 
+// Pick the device cfg profile for a render width, then scale its pixel fields (scaleCfg).
+// The single home for the mobile/desktop threshold so the live HUD and the warp chrome
+// resolve to the same profile (and so the warp inherits desktop, not just mobile).
+export function cfgFor(W, scale = 1) {
+  return scaleCfg(DEFAULT_CFG[W < 560 ? 'mobile' : 'desktop'], scale);
+}
+
 export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 'LOG'] };
 
 // Center button = context action. Falls back to MENU ("stubbed for other").

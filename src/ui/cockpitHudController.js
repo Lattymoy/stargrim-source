@@ -18,13 +18,7 @@
 // prototypes/cockpit-hud.html (the reference).
 // ─────────────────────────────────────────────────────────────
 
-import {
-  renderCockpitHud,
-  renderVisorHud,
-  renderDestinationPopup,
-  DEFAULT_CFG,
-  scaleCfg,
-} from './cockpitHud.js';
+import { renderCockpitHud, renderVisorHud, renderDestinationPopup, cfgFor } from './cockpitHud.js';
 import { renderDescendPanel } from './descendPanel.js';
 import { ShipPanelController } from './shipPanelController.js';
 import { getSchematicBundle } from '../space/map/schematicRender.js';
@@ -51,7 +45,7 @@ export class CockpitHud {
   }
 
   _cfg(W, scale = 1) {
-    return scaleCfg(DEFAULT_CFG[W < 560 ? 'mobile' : 'desktop'], scale);
+    return cfgFor(W, scale);
   }
 
   render(ctx, W, H, scene, scale = 1) {
