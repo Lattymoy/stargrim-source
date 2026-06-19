@@ -158,6 +158,13 @@ its own context) and (2) the warp module (`warpTransition.js`: `warp` + `warp-ch
 - **Both audition pages deploy** (`sound-lab` = the shelved *procedural* lab, all oscillators;
   `ai-sound-lab` = the file palette). `synth.js` stays shelved in-tree per [[abandoned-explorations]].
 
+**SPACE bed -> evolving set (2026-06-18, deployed).** Mac liked all five space-bed candidates, so the
+SPACE bed is no longer one loop: `ambience.js` now plays the set `bed-space-{void,hull,awe,ominous,gravity}`
+(mastered to ~-18 LUFS, per-bed trim to a match), holding one ~56s then equal-power crossfading ~18s to a
+random different one (jittered cadence, no immediate repeat). Deep space evolves and no loop is ever clocked.
+`bed-cinematic` is superseded (still in-tree; remove once the set locks). Audition the evolving mix via the
+DRIFT button in `prototypes/space-bed-lab.html`. Pending Mac's ear on the deploy.
+
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
 files:

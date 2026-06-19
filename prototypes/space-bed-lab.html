@@ -31,7 +31,6 @@
         color: var(--text);
         font-family: ui-monospace, 'SF Mono', Menlo, monospace;
         -webkit-text-size-adjust: 100%;
-        /* the void: a faint cold core glow behind everything */
         background-image: radial-gradient(120% 60% at 50% -10%, #0a1426 0%, #05060c 60%);
       }
       header {
@@ -62,8 +61,6 @@
         max-width: 640px;
         margin: 0 auto;
       }
-
-      /* now-playing: the signature live spectrum */
       .now {
         position: sticky;
         top: 0;
@@ -93,16 +90,51 @@
         color: var(--ice);
         font-weight: 600;
       }
-
+      .driftrow {
+        padding: 12px 12px 0;
+      }
+      .drift {
+        width: 100%;
+        min-height: 50px;
+        border: 1px solid var(--ice-dim);
+        border-radius: 11px;
+        background: #0a1622;
+        color: var(--ice);
+        font-family: inherit;
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          box-shadow 0.15s;
+      }
+      .drift.on {
+        background: var(--ice);
+        color: #04060a;
+        box-shadow: 0 0 26px -8px var(--ice);
+      }
+      .drift small {
+        display: block;
+        font-size: 9px;
+        letter-spacing: 0.06em;
+        opacity: 0.7;
+        margin-top: 2px;
+      }
+      .sep {
+        padding: 14px 12px 4px;
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        color: var(--ice-dim);
+      }
       .list {
-        padding: 12px;
+        padding: 0 12px 4px;
       }
       .bed {
         display: flex;
         align-items: center;
         gap: 12px;
         padding: 13px 12px;
-        min-height: 66px;
+        min-height: 64px;
         border: 1px solid var(--line);
         border-radius: 11px;
         background: var(--panel);
@@ -163,24 +195,14 @@
         margin-top: 3px;
         line-height: 1.35;
       }
-      .right {
-        flex: 0 0 auto;
-        text-align: right;
-      }
-      .lvl {
-        font-size: 10px;
-        color: var(--dim);
-        font-variant-numeric: tabular-nums;
-      }
       .tag {
-        display: block;
+        flex: 0 0 auto;
         font-size: 9px;
         letter-spacing: 0.14em;
         color: var(--ice);
-        margin-top: 4px;
-        min-height: 11px;
+        min-width: 52px;
+        text-align: right;
       }
-
       .stopbar {
         position: sticky;
         bottom: 0;
@@ -207,7 +229,6 @@
       .stop:not(:disabled):active {
         background: #111a2e;
       }
-
       footer {
         padding: 2px 14px 20px;
         font-size: 10px;
@@ -222,16 +243,26 @@
         <div class="eyebrow">STARGRIM · AUDIO</div>
         <h1>SPACE BED <span>// PREVIEW</span></h1>
         <p>
-          Five candidates for the between-the-stars bed. Tap one to audition: it loops gaplessly,
-          the way the in-game bed runs. Tapping again stops it.
+          The between-the-stars bed is all five, loudness-matched. DRIFT plays them the way the game
+          will: one bed, slow-crossfading to a random next so deep space never sounds the same
+          twice. Or tap a single bed to hear it alone.
         </p>
       </header>
 
       <div class="now">
         <canvas id="spectrum"></canvas>
-        <div class="nowlabel" id="nowlabel">select a bed to audition</div>
+        <div class="nowlabel" id="nowlabel">select a bed, or hit DRIFT</div>
       </div>
 
+      <div class="driftrow">
+        <button class="drift" id="drift">
+          DRIFT &nbsp;//&nbsp; AUTO-MIX ALL FIVE<small
+            >evolving crossfade (sped up here; calmer in-game)</small
+          >
+        </button>
+      </div>
+
+      <div class="sep">OR AUDITION ONE</div>
       <div class="list" id="list"></div>
 
       <div class="stopbar">
@@ -239,52 +270,55 @@
       </div>
 
       <footer>
-        Levels are shown as generated (B came out quiet by design). Whichever you pick gets
-        normalized to the bed level and a seamless-seam crossfade pass before it is wired in.
+        All five mastered to the same loudness, so crossfades never jump. In-game the bed holds ~56s
+        then crossfades ~18s to a random other; here it is faster so you hear the transitions. The
+        seam relies on loop-mode generation plus the constant evolution; if a click shows up we add
+        a wrap crossfade.
       </footer>
     </div>
 
     <script>
-      const BASE = '../audio/candidates/space/';
+      const BASE = '../audio/signature/';
       const BEDS = [
         {
-          id: 'space-bed-A-void-drone',
+          id: 'bed-space-void',
           tag: 'A',
           name: 'Void drone',
           desc: 'pure deep sustained drone, vast and cold',
-          db: '-13.6 dB',
+          trim: 1.0,
         },
         {
-          id: 'space-bed-B-hull-resonance',
+          id: 'bed-space-hull',
           tag: 'B',
           name: 'Hull resonance',
           desc: 'low metallic hull groan, creaking steel',
-          db: '-26.9 dB',
+          trim: 1.18,
         },
         {
-          id: 'space-bed-C-cosmic-awe',
+          id: 'bed-space-awe',
           tag: 'C',
           name: 'Cosmic awe',
           desc: 'deep foundation under a faint shimmer',
-          db: '-13.1 dB',
+          trim: 1.0,
         },
         {
-          id: 'space-bed-D-ominous-void',
+          id: 'bed-space-ominous',
           tag: 'D',
           name: 'Ominous void',
           desc: 'stellar wind over a heavy drone',
-          db: '-12.3 dB',
+          trim: 1.0,
         },
         {
-          id: 'space-bed-E-gravity-swell',
+          id: 'bed-space-gravity',
           tag: 'E',
           name: 'Gravity swell',
           desc: 'slow heavy sub-bass swells, pressure',
-          db: '-15.9 dB',
+          trim: 0.81,
         },
       ];
+      const PREV_DWELL = 13,
+        PREV_XFADE = 9; // seconds (faster than the in-game 56/18)
 
-      // ---- build the card list ----
       const list = document.getElementById('list');
       for (const b of BEDS) {
         const el = document.createElement('div');
@@ -299,25 +333,27 @@
           '</div><div class="desc">' +
           b.desc +
           '</div></div>' +
-          '<div class="right"><div class="lvl">' +
-          b.db +
-          '</div><span class="tag"></span></div>';
-        el.addEventListener('click', () => play(b.id));
+          '<div class="tag"></div>';
+        el.addEventListener('click', () => playSingle(b.id));
         list.appendChild(el);
       }
       const stopBtn = document.getElementById('stop');
+      const driftBtn = document.getElementById('drift');
       const nowLabel = document.getElementById('nowlabel');
-      stopBtn.addEventListener('click', stop);
+      stopBtn.addEventListener('click', stopAll);
+      driftBtn.addEventListener('click', () => (driftOn ? stopAll() : startDrift()));
 
-      // ---- audio graph (built lazily on the first gesture, iOS-safe) ----
       let actx = null,
         master = null,
         analyser = null,
         freq = null;
-      let curSource = null,
-        curId = null;
-      const buffers = {};
-      const loading = {};
+      const buffers = {},
+        loadingP = {};
+      const voices = []; // { id, src, gain }
+      let mode = 'idle'; // idle | single | drift
+      let singleId = null,
+        driftIdx = -1,
+        driftTimer = null;
 
       function ensureCtx() {
         if (!actx) {
@@ -331,18 +367,16 @@
           analyser.smoothingTimeConstant = 0.82;
           freq = new Uint8Array(analyser.frequencyBinCount);
           master.connect(actx.destination);
-          master.connect(analyser); // tap for the visualizer
-          // iOS opens contexts suspended even inside a gesture.
+          master.connect(analyser);
           if (actx.state === 'suspended' && actx.resume) actx.resume();
         } else if (actx.state === 'suspended' && actx.resume) {
-          actx.resume(); // iOS drifts back across background / foreground
+          actx.resume();
         }
         return actx;
       }
-
       function loadBed(id) {
         if (buffers[id]) return Promise.resolve(buffers[id]);
-        if (loading[id]) return loading[id];
+        if (loadingP[id]) return loadingP[id];
         const c = ensureCtx();
         if (!c) return Promise.resolve(null);
         const p = (async () => {
@@ -355,69 +389,159 @@
             void e;
             return null;
           } finally {
-            delete loading[id];
+            delete loadingP[id];
           }
         })();
-        loading[id] = p;
+        loadingP[id] = p;
         return p;
       }
-
-      function stop() {
-        if (curSource) {
-          try {
-            curSource.stop();
-          } catch (e) {
-            void e;
-          }
-          curSource = null;
+      function eqCurve(from, to) {
+        const n = 48,
+          a = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const t = i / (n - 1);
+          a[i] = Math.sqrt(from * from * (1 - t) + to * to * t);
         }
-        curId = null;
-        render();
+        return a;
       }
-
-      async function play(id) {
-        ensureCtx();
-        if (curId === id) {
-          stop();
-          return; // tap the playing bed to stop
-        }
-        stop();
-        curId = id;
-        render(); // shows LOADING until the buffer is ready
-        const buf = await loadBed(id);
-        if (!buf || curId !== id) return; // failed, or switched while decoding
-        const src = actx.createBufferSource();
+      function startVoice(id, trim, fadeSec) {
+        const c = actx,
+          buf = buffers[id];
+        if (!c || !buf) return null;
+        const src = c.createBufferSource();
         src.buffer = buf;
         src.loop = true;
-        const g = actx.createGain();
-        g.gain.value = 1;
+        const g = c.createGain();
         src.connect(g);
         g.connect(master);
+        const now = c.currentTime;
+        g.gain.setValueAtTime(0, now);
+        g.gain.setValueCurveAtTime(eqCurve(0, trim), now, Math.max(0.05, fadeSec));
         src.start();
-        curSource = src;
+        const v = { id, src, gain: g };
+        voices.push(v);
+        return v;
+      }
+      function fadeVoice(v, fadeSec) {
+        if (!v || !actx) return;
+        const i = voices.indexOf(v);
+        if (i >= 0) voices.splice(i, 1);
+        const now = actx.currentTime,
+          cur = v.gain.gain.value;
+        try {
+          v.gain.gain.cancelScheduledValues(now);
+          v.gain.gain.setValueAtTime(cur, now);
+          v.gain.gain.setValueCurveAtTime(eqCurve(cur, 0), now, Math.max(0.05, fadeSec));
+          v.src.onended = () => {
+            try {
+              v.gain.disconnect();
+            } catch (e) {
+              void e;
+            }
+          };
+          v.src.stop(now + fadeSec + 0.1);
+        } catch (e) {
+          void e;
+        }
+      }
+      function trimOf(id) {
+        const b = BEDS.find((x) => x.id === id);
+        return b ? b.trim : 1;
+      }
+
+      function stopAll() {
+        if (driftTimer) {
+          clearTimeout(driftTimer);
+          driftTimer = null;
+        }
+        for (const v of voices.slice()) fadeVoice(v, 0.4);
+        mode = 'idle';
+        singleId = null;
+        driftIdx = -1;
         render();
+      }
+      async function playSingle(id) {
+        ensureCtx();
+        if (mode === 'single' && singleId === id) {
+          stopAll();
+          return;
+        }
+        stopAll();
+        mode = 'single';
+        singleId = id;
+        render();
+        const buf = await loadBed(id);
+        if (!buf || singleId !== id) return;
+        startVoice(id, trimOf(id), 0.5);
+        render();
+      }
+      async function startDrift() {
+        ensureCtx();
+        stopAll();
+        mode = 'drift';
+        render();
+        for (const b of BEDS) loadBed(b.id);
+        driftIdx = Math.floor(Math.random() * BEDS.length);
+        const id = BEDS[driftIdx].id;
+        const buf = await loadBed(id);
+        if (!buf || mode !== 'drift') return;
+        startVoice(id, trimOf(id), 1.2);
+        render();
+        scheduleDrift();
+      }
+      function scheduleDrift() {
+        if (driftTimer) clearTimeout(driftTimer);
+        driftTimer = setTimeout(driftStep, PREV_DWELL * 1000);
+      }
+      function driftStep() {
+        driftTimer = null;
+        if (mode !== 'drift' || voices.length === 0) return;
+        let n = driftIdx;
+        while (n === driftIdx) n = Math.floor(Math.random() * BEDS.length);
+        const id = BEDS[n].id;
+        const go = () => {
+          if (mode !== 'drift') return;
+          const v = startVoice(id, trimOf(id), PREV_XFADE);
+          if (v) {
+            for (const o of voices.filter((x) => x !== v)) fadeVoice(o, PREV_XFADE);
+            driftIdx = n;
+          }
+          render();
+          scheduleDrift();
+        };
+        if (buffers[id]) go();
+        else loadBed(id).then((b) => (b ? go() : scheduleDrift()));
       }
 
       function render() {
         document.querySelectorAll('.bed').forEach((el) => {
-          const on = el.dataset.id === curId;
+          const on = mode === 'single' && el.dataset.id === singleId;
           el.classList.toggle('playing', on);
-          el.querySelector('.tag').textContent = on ? (buffers[curId] ? 'LOOPING' : 'LOADING') : '';
+          el.querySelector('.tag').textContent = on
+            ? buffers[singleId]
+              ? 'LOOPING'
+              : 'LOADING'
+            : '';
         });
-        const bed = BEDS.find((b) => b.id === curId);
-        nowLabel.innerHTML = bed
-          ? '&#9656; <b>' +
-            bed.name +
-            '</b> &nbsp;·&nbsp; ' +
-            (buffers[bed.id] ? 'looping' : 'loading')
-          : 'select a bed to audition';
-        stopBtn.disabled = !curId;
-        stopBtn.textContent = curId ? 'STOP' : 'STOP';
+        driftBtn.classList.toggle('on', mode === 'drift');
+        stopBtn.disabled = mode === 'idle';
+        if (mode === 'drift') {
+          const b = BEDS[driftIdx];
+          nowLabel.innerHTML = b
+            ? '&#9656; <b>drifting</b> &nbsp;·&nbsp; ' + b.name
+            : '&#9656; <b>drifting</b>';
+        } else if (mode === 'single') {
+          const b = BEDS.find((x) => x.id === singleId);
+          nowLabel.innerHTML = b
+            ? '&#9656; <b>' + b.name + '</b> &nbsp;·&nbsp; looping'
+            : 'loading';
+        } else {
+          nowLabel.textContent = 'select a bed, or hit DRIFT';
+        }
       }
 
-      // ---- the live spectrum (low end, where these beds live) ----
-      const cv = document.getElementById('spectrum');
-      const g2 = cv.getContext('2d');
+      const cv = document.getElementById('spectrum'),
+        g2 = cv.getContext('2d');
       let dpr = 1,
         barGrad = null;
       function sizeCanvas() {
@@ -430,14 +554,12 @@
       }
       window.addEventListener('resize', sizeCanvas);
       sizeCanvas();
-
       function draw() {
         requestAnimationFrame(draw);
         const w = cv.width,
           h = cv.height;
         g2.clearRect(0, 0, w, h);
-        if (!curSource || !analyser) {
-          // idle: a quiet flat baseline (the void)
+        if (voices.length === 0 || !analyser) {
           g2.strokeStyle = '#16223c';
           g2.lineWidth = Math.max(1, dpr);
           g2.beginPath();
@@ -447,15 +569,15 @@
           return;
         }
         analyser.getByteFrequencyData(freq);
-        const bins = Math.floor(freq.length * 0.42); // low + low-mid only
-        const n = 52;
-        const bw = w / n;
+        const bins = Math.floor(freq.length * 0.42),
+          n = 52,
+          bw = w / n;
         g2.fillStyle = barGrad;
         for (let i = 0; i < n; i++) {
-          const t = i / (n - 1);
-          const idx = Math.min(bins - 1, Math.floor(t * t * bins)); // more resolution down low
-          const v = freq[idx] / 255;
-          const bh = Math.max(dpr, v * v * h); // square it: punchier, less floor noise
+          const t = i / (n - 1),
+            idx = Math.min(bins - 1, Math.floor(t * t * bins));
+          const v = freq[idx] / 255,
+            bh = Math.max(dpr, v * v * h);
           g2.fillRect(i * bw + bw * 0.16, h - bh, bw * 0.68, bh);
         }
       }

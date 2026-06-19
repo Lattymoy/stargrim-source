@@ -1,37 +1,52 @@
 // ─────────────────────────────────────────────────────────────
 // ambience — the looping atmosphere bed tied to the active scene.
 //
-// The first real slice of the audio engine: a single bed (the SPACE
-// ambience, bed-cinematic) that fades in while the player is in a space
-// scene (flight / map) and fades out elsewhere. Owns its own AudioContext
-// + master gain in the warpTransition idiom; the playback / mixer engine
-// (sfx voices, danger swell, bus structure, anti-repetition) grows from here.
+// The SPACE bed (between the stars: flight + map) is not one loop but a SET that
+// evolves: it plays one bed, then equal-power crossfades to a random different one
+// every ~ROTATE_DWELL seconds (jittered), so it never feels cyclic and no single
+// loop is ever clocked -- deep space never sounds the same twice. Other scenes fade
+// the bed out. Owns its own AudioContext + master gain (the warpTransition idiom);
+// the rest of the mixer engine (sfx voices, danger swell, buses) grows from here.
 //
-// The runtime drives it: Runtime.goto() calls onScene(key) on every scene
-// swap, and the canvas pointerdown calls resumeAmbience() so iOS can unlock
-// the context on a user gesture.
+// The runtime drives it: Runtime.goto() calls onScene(key) on every scene swap, and
+// the canvas pointerdown calls resumeAmbience() so iOS can unlock the context.
 //
 // See docs/bible/03-Systems/Sound.md (Atmosphere beds), src/game/Runtime.js.
 // ─────────────────────────────────────────────────────────────
 
-// scene key -> bed file (basename under /audio/signature). Scenes not listed
-// fade the bed out. flight + map are "between the stars" -> the SPACE bed.
-/** @type {Record<string, string>} */
+// SPACE bed set. Each file is mastered to ~-18 LUFS; `gain` is the final loudness
+// trim that matches them exactly so a crossfade never jumps in level.
+const SPACE_SET = [
+  { file: 'bed-space-void', gain: 1.0 },
+  { file: 'bed-space-hull', gain: 1.18 },
+  { file: 'bed-space-awe', gain: 1.0 },
+  { file: 'bed-space-ominous', gain: 1.0 },
+  { file: 'bed-space-gravity', gain: 0.81 },
+];
+
+// scene key -> bed set (an array). flight + map are "between the stars" -> SPACE.
+// Scenes not listed fade the bed out. A single-bed scene would be a 1-element set.
+/** @type {Record<string, {file:string,gain:number}[]>} */
 const SCENE_BED = {
-  flight: 'bed-cinematic',
-  map: 'bed-cinematic',
+  flight: SPACE_SET,
+  map: SPACE_SET,
 };
 
-const BED_GAIN = 0.3; // bed level (ambience sits under gameplay; tune to taste)
-const FADE_IN = 1.5; // seconds, bed swelling in
-const FADE_OUT = 1.0; // seconds, bed fading out / swapping
+const BED_GAIN = 0.3; // master bed level (ambience sits under gameplay; tune to taste)
+const FADE_IN = 1.5; // seconds, the first bed swelling in on entering a set
+const FADE_OUT = 1.0; // seconds, the whole set fading out on leaving
+const ROTATE_DWELL = 56; // seconds a bed holds before the next crossfade
+const ROTATE_JITTER = 18; // +/- random seconds on each dwell, so the cadence never ticks
+const ROTATE_XFADE = 18; // seconds, equal-power crossfade from one bed to the next
 
 let _ctx = null;
 let _master = null;
 const _buffers = new Map(); // file -> decoded AudioBuffer
 const _loading = new Map(); // file -> in-flight decode Promise
-let _current = null; // { file, src, gain } currently sounding, or null
-let _wanted = null; // the bed we want sounding (guards async load races)
+let _set = null; // the active bed-set array, or null
+let _idx = -1; // index in _set of the bed currently held / fading in
+const _voices = []; // sounding voices: { file, src, gain }
+let _rotTimer = null; // setTimeout handle for the next crossfade
 
 function ensureCtx() {
   if (typeof window === 'undefined') return null;
@@ -81,67 +96,134 @@ function loadBed(file) {
   return p;
 }
 
-function fadeOutCurrent(seconds) {
-  if (!_current || !_ctx) {
-    _current = null;
-    return;
+// Equal-power gain ramp between two levels: power (gain^2) moves linearly, so two
+// voices crossfading through it hold constant total power (no dip at the midpoint).
+function eqPowerCurve(from, to) {
+  const n = 48;
+  const a = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    a[i] = Math.sqrt(from * from * (1 - t) + to * to * t);
   }
-  const { src, gain } = _current;
-  _current = null;
+  return a;
+}
+
+// Start one bed of the active set looping, fading in over `fadeSec`. Pushes the
+// voice and returns it (or null if its buffer is not decoded yet).
+function startVoice(idx, fadeSec) {
+  const c = _ctx;
+  if (!c || !_set || !_set[idx]) return null;
+  const { file, gain: trim } = _set[idx];
+  const buf = _buffers.get(file);
+  if (!buf) return null;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const g = c.createGain();
+  src.connect(g);
+  g.connect(_master);
+  const target = BED_GAIN * trim;
+  const now = c.currentTime;
+  g.gain.setValueAtTime(0, now);
+  g.gain.setValueCurveAtTime(eqPowerCurve(0, target), now, Math.max(0.05, fadeSec));
+  src.start();
+  const voice = { file, src, gain: g };
+  _voices.push(voice);
+  return voice;
+}
+
+// Fade a voice out over `fadeSec`, stop its source, and release its gain from the
+// bus when the source ends (so faded-out beds never accumulate dead nodes).
+function fadeOutVoice(voice, fadeSec) {
+  if (!voice || !_ctx) return;
+  const { src, gain: g } = voice;
+  const i = _voices.indexOf(voice);
+  if (i >= 0) _voices.splice(i, 1);
   const now = _ctx.currentTime;
+  const cur = g.gain.value;
   try {
-    gain.gain.cancelScheduledValues(now);
-    gain.gain.setValueAtTime(gain.gain.value, now);
-    gain.gain.linearRampToValueAtTime(0, now + seconds);
-    // release the gain from the master bus once the source stops, so faded-out
-    // beds do not accumulate dead nodes across scene changes. Attach the handler
-    // before stop() so it is wired no matter when the stop fires.
+    g.gain.cancelScheduledValues(now);
+    g.gain.setValueAtTime(cur, now);
+    g.gain.setValueCurveAtTime(eqPowerCurve(cur, 0), now, Math.max(0.05, fadeSec));
     src.onended = () => {
       try {
-        gain.disconnect();
+        g.disconnect();
       } catch (e2) {
         void e2;
       }
     };
-    src.stop(now + seconds + 0.05);
+    src.stop(now + fadeSec + 0.1);
   } catch (e) {
     void e;
   }
 }
 
-async function startBed(file) {
-  const c = ensureCtx();
-  if (!c) return;
-  const buf = await loadBed(file);
-  // a newer onScene may have changed our mind while the bed decoded.
-  if (!buf || _wanted !== file) return;
-  if (_current && _current.file === file) return; // already sounding
-  fadeOutCurrent(FADE_OUT);
-  const src = c.createBufferSource();
-  src.buffer = buf;
-  src.loop = true;
-  const gain = c.createGain();
-  src.connect(gain);
-  gain.connect(_master);
-  const now = c.currentTime;
-  gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(BED_GAIN, now + FADE_IN);
-  src.start();
-  _current = { file, src, gain };
+function scheduleRotate() {
+  if (_rotTimer) {
+    clearTimeout(_rotTimer);
+    _rotTimer = null;
+  }
+  if (!_set || _set.length < 2) return; // a single-bed set never rotates
+  const ms = (ROTATE_DWELL + (Math.random() * 2 - 1) * ROTATE_JITTER) * 1000;
+  _rotTimer = setTimeout(rotate, Math.max(8000, ms));
+}
+
+// Crossfade the active set to a random different bed, then schedule the next.
+function rotate() {
+  _rotTimer = null;
+  if (!_set || _voices.length === 0) return;
+  const set = _set;
+  let nidx = _idx;
+  if (set.length > 1) {
+    while (nidx === _idx) nidx = Math.floor(Math.random() * set.length);
+  }
+  const begin = () => {
+    if (_set !== set) return; // left the set while the next bed decoded
+    const v = startVoice(nidx, ROTATE_XFADE);
+    if (v) {
+      for (const o of _voices.filter((x) => x !== v)) fadeOutVoice(o, ROTATE_XFADE);
+      _idx = nidx;
+    }
+    scheduleRotate();
+  };
+  const file = set[nidx].file;
+  if (_buffers.has(file)) begin();
+  else
+    loadBed(file).then((b) => {
+      if (b) begin();
+      else scheduleRotate();
+    });
 }
 
 /**
- * Play / crossfade the bed mapped to a scene (or fade out if the scene has
- * none). Called by the runtime on every scene change.
+ * Play / evolve the bed set mapped to a scene (or fade out if the scene has none).
+ * Called by the runtime on every scene change.
  * @param {string} sceneKey
  */
 export function onScene(sceneKey) {
-  const file = SCENE_BED[sceneKey] || null;
-  _wanted = file;
-  if (!file) {
-    fadeOutCurrent(FADE_OUT);
-    return;
+  const set = SCENE_BED[sceneKey] || null;
+  if (set === _set) return; // same set still active (e.g. flight <-> map) -> keep evolving
+  if (_rotTimer) {
+    clearTimeout(_rotTimer);
+    _rotTimer = null;
   }
-  if (_current && _current.file === file) return; // bed already sounding (e.g. flight <-> map)
-  startBed(file);
+  for (const o of _voices.slice()) fadeOutVoice(o, FADE_OUT);
+  _set = set;
+  _idx = -1;
+  if (!set) return;
+  ensureCtx();
+  for (const b of set) loadBed(b.file); // preload so crossfades are instant
+  const start = Math.floor(Math.random() * set.length);
+  const begin = () => {
+    if (_set !== set) return; // scene changed again while decoding
+    const v = startVoice(start, FADE_IN);
+    if (v) _idx = start;
+    scheduleRotate();
+  };
+  const file = set[start].file;
+  if (_buffers.has(file)) begin();
+  else
+    loadBed(file).then((b) => {
+      if (b) begin();
+    });
 }
