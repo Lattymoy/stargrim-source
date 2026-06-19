@@ -4210,7 +4210,11 @@ function updateMorph(dt, joy) {
           if (e.dead || e.launched > 0) continue;
           const ex = e.x - buggy.x,
             ey = e.y - buggy.y;
-          if (!inStrikeCone(ex, ey, w.range, combatFace, w.arc)) continue;
+          // hit reach = w.range + ENEMY_R so the blade tip (w.range) contacts the enemy's near
+          // edge -- matches the aim ring (~2086) + the swing visual (~4204) + comboReach engage;
+          // the old bare-range-vs-center test left a 6u dead shell where an in-ring enemy was
+          // slashed-at but never hit (the "in range but no hit" + non-registration whiffs).
+          if (!inStrikeCone(ex, ey, w.range + ENEMY_R, combatFace, w.arc)) continue;
           hitAny = true;
           const dd = Math.hypot(ex, ey) || 1;
           const nx = ex / dd,
