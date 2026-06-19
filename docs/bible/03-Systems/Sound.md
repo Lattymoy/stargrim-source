@@ -8,9 +8,12 @@ return to the warp/transition work). The **playback / mixer engine is OPEN** -- 
 (`src/audio/ambience.js`, wired 2026-06-17). Started 2026-06-16.
 
 How the game sounds, and how sounds get made. The game shipped with **no audio
-files** — only `src/starfarer/synth.js`, a small procedural combat-SFX set wired
-into `weapons.js`. This doc is the plan that replaces that ad-hoc state with a
-real, deliberate sound bed.
+files** — only `src/starfarer/synth.js`, a small procedural combat-SFX set then wired
+into `weapons.js`. **That wiring is gone:** `weapons.js` was removed (deprecated,
+zero refs -- `fa027ea` / `36029c0`) and `synth.js` is shelved in-tree but imported by
+nothing, so **combat currently fires no sound** (the generated combat samples are not
+wired in either; only the bed + warp play, see below). This doc is the plan that
+replaces that ad-hoc state with a real, deliberate sound bed.
 
 > Labels: **AS-BUILT** = shipped in code. **LOCKED** = settled with Mac.
 > **PROPOSED** = drafted, change freely. **OPEN** = unresolved, do not invent past it.
@@ -24,7 +27,9 @@ Sounds are generated from text prompts (ElevenLabs SFX), not synthesised at
 runtime. A procedural-synthesis pass was tried first and **abandoned** — it read
 as horror/dread, not the powerful cinematic weight the game wants (see
 [[abandoned-explorations]]). The legacy `synth.js` combat voices predate this
-call; whether they are replaced by generated samples or kept as-is is **OPEN**.
+call and are **already disconnected** (the `weapons.js` that drove them was removed), so
+combat is currently silent; whether it gets re-wired from generated samples or from those
+shelved procedural voices is **OPEN**.
 
 The prompt language that landed: cinematic, deep, sub-bass, heavy, metallic,
 ominous, sci-fi — leaning into **weight and awe**, since "powerful" was the gap
@@ -70,7 +75,8 @@ fight, recruit, refuel, investigate). Every sound has a real moment:
 - **Combat:** WEAPON (you fire) · HIT (your shot connects) · TAKE DAMAGE (your
   hull / you, hit) · ENEMY DOWN (a foe destroyed).
 - **Space / vessel:** WARP (FTL jump — **LOCKED 2026-06-17**: three AI sounds
-  wired in the prototype, buildup `warp-charge` + jump `warp` + arrival
+  wired in-game (the `warpTransition` module, used by the warp + descent + ascent
+  transitions), buildup `warp-charge` + jump `warp` + arrival
   `warp-arrival`; see [[Warp & Travel]]) · DOCK (orbit / station latch).
 - **Threat:** DANGER SWELL (rising under `galaxyDanger`, see [[Morph Design]]) ·
   ALERT (hazard / combat alarm) · CRITICAL (low health, dire).
@@ -133,6 +139,25 @@ files fail silent (no crash). All three beds are valid 20s loops (`bed-cinematic
   the ambience texture (not the seam); the fix there is regenerating the bed at higher fidelity
   (a fresh take). Pending Mac's ear.
 
+**Full audio audit (2026-06-18).** As-built map of every audio path: in-game audio is exactly
+TWO live paths -- (1) the ambience bed (`ambience.js`: `bed-cinematic` on flight + map, iOS-safe,
+its own context) and (2) the warp module (`warpTransition.js`: `warp` + `warp-charge` +
+`warp-arrival`, wired live via the warp / descent / ascent transitions, its own context). Findings:
+
+- **Combat is silent.** `synth.js` (the procedural combat voices) is imported by nothing -- the
+  `weapons.js` that drove it was removed (`fa027ea` / `36029c0`) and `combatCore.js` is pure logic
+  with no audio. The generated combat samples (`weapon` / `hit` / `impact` / `enemy-down`) are not
+  wired either, so weapons currently fire no sound. (Reconciled the intro + Open list, which still
+  framed `synth.js` as live legacy audio.)
+- **24 of 28 palette files are unwired** (only `bed-cinematic` + the 3 warp sounds play). The other
+  two beds (`bed-surface` / `bed-derelict`), every UI / combat / threat one-shot, MORPH, and the
+  open-a/b/c takes all await the mixer engine -- the paused-arc state, not a regression.
+- **Two AudioContexts** (ambience + warp), no shared bus -- as already flagged above; the mixer
+  should unify them so the bed can duck.
+- **Assets are clean:** all 28 files map onto the taxonomy (no orphans, no missing-file references).
+- **Both audition pages deploy** (`sound-lab` = the shelved *procedural* lab, all oscillators;
+  `ai-sound-lab` = the file palette). `synth.js` stays shelved in-tree per [[abandoned-explorations]].
+
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
 files:
@@ -189,5 +214,5 @@ The palette is live at `prototypes/ai-sound-lab.html`; the per-sound audition go
 - Some UI/event one-shots came out **subtle** (DENY, RECRUIT, DOCK ~−27 to
   −30 dB) — boost or re-prompt.
 - The **engine / traverse loops** (deferred until morph movement locks).
-- Fate of the legacy `synth.js` combat voices (replace vs keep).
+- **Combat audio is unwired** (the `synth.js` voices were dropped when `weapons.js` was removed; the generated combat samples are not wired either) -- wire it up, from generated samples or by re-wiring the shelved procedural voices.
 - Economy of credit spend vs how many variation takes per pool.
