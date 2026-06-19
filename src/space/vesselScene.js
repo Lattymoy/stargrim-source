@@ -600,6 +600,19 @@ export class VesselScene extends Scene {
       }
     }
 
+    // The target can be panned off-screen, where it is culled from drawList above and the
+    // silhouette never captures -- recompute it here so the nav route beam keeps pointing at it.
+    // Approx radius (half the draw size); the exact silhouette only matters on-screen, where the
+    // loop already set it (this runs only when _targetSil is still null, i.e. the target is off).
+    if (!this._targetSil && targetId != null) {
+      const tgt = this._objs.find((o) => o.id === targetId);
+      if (tgt) {
+        const [tx, ty] = this._project(tgt.worldX, tgt.worldY);
+        const td = Math.max(2, this._bodyWorldRadius(tgt) * cam.zoom * CAM.BODY_PX);
+        this._targetSil = { x: tx, y: ty, r: td / 2 };
+      }
+    }
+
     // ── nav target: an amber ring around the selected body + a dashed amber
     // path the ship is following, shown from selection until arrival. ──
     this._drawNavTarget(ctx);
