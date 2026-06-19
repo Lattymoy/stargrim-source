@@ -8,7 +8,7 @@
 
 let D = null;
 
-const LAUNCH = 0.55; // s — pod streaks from the ship into the body
+const LAUNCH = 0.85; // s — pod streaks from the ship into the body (slowed from 0.55 for a calmer drop)
 const FLASH_DUR = 0.5; // s — the flash fades out, revealing the surface start
 const TOTAL = LAUNCH + FLASH_DUR;
 

@@ -9,7 +9,7 @@
 let A = null;
 
 const BLAST = 0.32; // s — the surface flares white as the ship blasts to orbit (flash builds)
-const RETURN = 0.62; // s — the vessel revealed; the pod streaks back to it + docks (flash fades)
+const RETURN = 0.95; // s — the vessel revealed; the pod streaks back to it + docks (slowed from 0.62)
 const TOTAL = BLAST + RETURN;
 
 function smooth(a, b, x) {
