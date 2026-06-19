@@ -435,11 +435,13 @@ function sizeBuffers(w, h) {
 }
 
 // ── the terrain draw (faithful; the final composite is split out into renderSurface) ──
-// Step D: off-thread terrain raster, flag-gated OFF by default (live game unchanged). Evaluate it
-// via `?worker=1` in the URL (mobile-friendly) or window.__terrainWorker(true) in a console.
+// Step D: off-thread terrain raster, ON by default (Mac approved 2026-06-19 after feel-testing).
+// Falls back to the sync path where Worker is unavailable; disable per-load via `?worker=0`, or at
+// runtime via window.__terrainWorker(false).
 let USE_WORKER =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('worker') === '1';
+  typeof Worker !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('worker') !== '0';
 if (typeof window !== 'undefined')
   window['__terrainWorker'] = (on) => {
     USE_WORKER = on !== false;
