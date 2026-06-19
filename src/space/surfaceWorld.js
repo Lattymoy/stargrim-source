@@ -66,10 +66,17 @@ import {
   volcanoField,
   riverField,
   barrenField,
-  iceBase,
   iceField,
   temperateField,
   lavaHeat,
+  elevAt,
+  roverGroundH,
+  configure,
+  craterAmt,
+  barrenAmt,
+  iceAmt,
+  lavaAmt,
+  tempAmt,
 } from './terrainKernel.js';
 import {
   GREATSWORD_COMBO,
@@ -106,12 +113,8 @@ const BIOME_FEATURE = {
 // terrain constants now live in terrainKernel.js (imported above) -- single source so the
 // off-thread worker and the main thread share identical values.
 
-// ── feature flags + shade side-channels (module state; set/written below) ──
-let craterAmt = 0,
-  barrenAmt = 0,
-  iceAmt = 0,
-  lavaAmt = 0,
-  tempAmt = 0;
+// feature flags (biome amounts) + elevAt/roverGroundH now in terrainKernel.js; amounts are set
+// per-surface via the kernel's configure() (called in createSurface below) and imported above.
 // reusable elevation aux: the explicit out-param the field fns (riverField/temperateField/
 // lavaHeat) write into, replacing the old module-global scratch side-channels. callers that
 // need the extra outputs pass this and read it; z-only callers pass nothing (writes skipped).
@@ -170,16 +173,6 @@ function fbmT(x, y, s, oct, W) {
 // elevation fields (baseElev, crater/volcano/river/barren/ice/temperate) now in terrainKernel.js (imported above)
 
 // ── composite height ──
-function elevAt(wx, wy) {
-  let z = baseElev(wx, wy);
-  if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
-  if (iceAmt > 0) z += iceField(wx, wy) * iceAmt;
-  if (craterAmt > 0)
-    z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
-  if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
-  if (tempAmt > 0) z += temperateField(wx, wy);
-  return z;
-}
 
 // Configure the surface for a landed body's biome and return its height API.
 // (Module state is a singleton — one active surface, matching the prototype.)
@@ -365,17 +358,6 @@ function surfPhase(wx, wy) {
 }
 
 // render-support fields (lavaHeat) now in terrainKernel.js (imported above)
-
-function roverGroundH(wx, wy, aux) {
-  let z = baseElev(wx, wy);
-  if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
-  if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
-  if (craterAmt > 0)
-    z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
-  if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy, aux);
-  if (tempAmt > 0) z += temperateField(wx, wy);
-  return z;
-}
 
 // deep ocean is impassable to the rover AND the figure: the seabed sits below WATER_FLOOR (where a
 // floating hull would rest), so only shallow water wades in and lava sinks. Lava biomes carry
@@ -5229,11 +5211,13 @@ function requestSmash() {
 }
 export function createSurface(biome, variant, arrival = true) {
   const feature = BIOME_FEATURE[biome] || 'craters';
-  craterAmt = feature === 'craters' ? 1 : 0;
-  barrenAmt = feature === 'peaks' ? 1 : 0;
-  iceAmt = feature === 'ice' ? 1 : 0;
-  lavaAmt = feature === 'lava' ? 1 : 0;
-  tempAmt = feature === 'temperate' ? 1 : 0;
+  configure({
+    craterAmt: feature === 'craters' ? 1 : 0,
+    barrenAmt: feature === 'peaks' ? 1 : 0,
+    iceAmt: feature === 'ice' ? 1 : 0,
+    lavaAmt: feature === 'lava' ? 1 : 0,
+    tempAmt: feature === 'temperate' ? 1 : 0,
+  });
   arrivalAtmo = biome !== 'LUNAR'; // moons (LUNAR) are airless: no arrival atmosphere
   cloudLayers = null; // rebuilt on the first arrival frame, seeded per world below
   {

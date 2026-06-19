@@ -508,3 +508,39 @@ export function lavaHeat(wx, wy, aux) {
   }
   return 0;
 }
+
+// ── per-surface biome amounts: set by configure() in createSurface, read by elevAt/roverGroundH ──
+export let craterAmt = 0,
+  barrenAmt = 0,
+  iceAmt = 0,
+  lavaAmt = 0,
+  tempAmt = 0;
+export function configure(cfg) {
+  craterAmt = cfg.craterAmt;
+  barrenAmt = cfg.barrenAmt;
+  iceAmt = cfg.iceAmt;
+  lavaAmt = cfg.lavaAmt;
+  tempAmt = cfg.tempAmt;
+}
+
+// ── composite height ──
+export function elevAt(wx, wy) {
+  let z = baseElev(wx, wy);
+  if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
+  if (iceAmt > 0) z += iceField(wx, wy) * iceAmt;
+  if (craterAmt > 0)
+    z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
+  if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
+  if (tempAmt > 0) z += temperateField(wx, wy);
+  return z;
+}
+export function roverGroundH(wx, wy, aux) {
+  let z = baseElev(wx, wy);
+  if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
+  if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
+  if (craterAmt > 0)
+    z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
+  if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy, aux);
+  if (tempAmt > 0) z += temperateField(wx, wy);
+  return z;
+}

@@ -179,8 +179,11 @@ Staged: **A** move the pure-noise base (hash/vnoise/fbm/ridged/ihash/ss/cellEdge
 byte-identical, imported, parity green; **B** refactor the scratch side-channels into elevAt
 RETURNS (out-param for the ~3 readers; the other 51 callers unchanged) -- B1 DONE: one reusable
 `_terrAux` object replaces the 4 module globals, verified by diff (faithful 1:1 substitution) +
-a 12-world biome sweep (lava/temp/barren/ice all zero-diff); next is B2, move elevAt + the field
-fns into the kernel + a per-surface `configure()` for biome amounts + noise seeds;
+a 12-world biome sweep (lava/temp/barren/ice all zero-diff). B2 DONE: the 27 terrain constants,
+the 12 leaf field fns + the baseElev cache, and elevAt + roverGroundH + the 5 biome amounts all
+moved into the kernel (byte-identical), amounts set per-surface via the kernel's `configure()`
+with surfaceWorld importing them as live bindings; verified by the biome sweep (correct tags +
+zero-diff). The kernel now owns the whole terrain compute except renderTerrain;
 **C** move renderTerrain threading the per-frame params (ZV/T_CT/T_HS/BH/HORIZON are per-frame
 MUTABLE, not bakeable); **D** the worker. Verification is two-pronged: a TEXT-DIFF of moved
 code (byte-identity -> correct for ALL inputs, covering branches a runtime sweep misses) PLUS a
