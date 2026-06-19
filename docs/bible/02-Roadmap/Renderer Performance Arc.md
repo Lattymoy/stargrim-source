@@ -220,6 +220,20 @@ pops (a look-ahead so RS coarsens *before* frames drop). That *improves* perceiv
 *changes* visible behavior (when resolution shifts), so it is not part of a "change nothing
 visible" arc -- raise it on its own if wanted.
 
+**Piece 1 close-out profile (2026-06-19):** with terrain off-thread, a forced 6-enemy wave runs
+~44fps -- terrain 0.07ms (done), morph ~17ms (essentially the whole frame now: enemy sprites + FX
+glows). This confirms the in-combat re-rank above: the glows (RS-independent, the bulk of morph)
+are the ceiling, so Piece 2 (the glow cache) is the gated next move -- pending Mac's call on whether
+~44fps in the heaviest 6-enemy fight is acceptable or worth pushing to a locked 60.
+
+**Adaptive-RS governor, pinned at RS_BASE when the worker is on (`2c32c82`):** with terrain
+off-thread, RS barely moves the main-thread cost (only the crest-occlusion scan in renderMorph
+scales with RS -- it walks the BH/RS x BW/RS depth/height buffers, a small slice; the glows dominate
+and are RS-independent), so the governor (raising RS on dtEMA/fps) was ratcheting RS to RS_MAX in
+fights -- blocky terrain for ~no fps gain, stuck because `renderEMA<7` could not refire under a
+~17ms morph. It now holds RS_BASE while the worker is on (snaps back if a worker-off stretch left it
+cranked; worker-off path unchanged). Distinct from the look-ahead smoothing above (still out of scope).
+
 ## Open questions / decisions (raise with Mac)
 - **The budget per platform:** what is the fps floor on desktop and on mobile (they differ in
   headroom)? Picks the baseline + defines "fast enough" on each; a piece is done only when it
