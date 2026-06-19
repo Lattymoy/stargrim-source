@@ -853,7 +853,15 @@ function renderSurface(ctx, w, h, opts) {
       if (__terrainParity.sample < 0) __terrainParity.sample = first;
     }
   }
-  if (qCooldown > 0) {
+  if (USE_WORKER) {
+    // terrain raster is off-thread, so RS no longer affects the main-thread frame time: the
+    // res-vs-speed governor is moot. Hold the tuned RS_BASE; snap back in one step if a prior
+    // worker-off stretch left RS cranked (toggling the worker on at runtime).
+    if (RS !== RS_BASE) {
+      RS = RS_BASE;
+      sizeBuffers(BW, BH);
+    }
+  } else if (qCooldown > 0) {
     qCooldown--;
   } else if (dtEMA > 24 && RS < RS_MAX) {
     RS++; // sustained <~42fps → coarsen
