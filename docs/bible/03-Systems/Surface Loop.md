@@ -192,6 +192,60 @@ scene with a `fromSurface` return and plays the real ascent cinematic, then the 
 FOCUS on/off (centred-on-body vs star-centred), body + seed pickers, and a transition scrubber. It's the eyeball check for the return + camera without booting the whole game
 (the surface frame is a stand-in gradient, flashed white in the blast; everything else is real).
 
+## Gas giants: atmosphere flight dive, no surface (BUILT 2026-06-19, harness)
+
+Canon: a gas giant has **no surface** ([[Universe Objects]]) — you fly a dive
+through its atmosphere and never land. Long deferred as a "flight dive" in the
+[[Surface Integration Arc]]; now built. See [[Gas Giant Arc]] for the staged plan.
+
+**It reuses the surface scene's own flight + cloud deck — no new render.**
+`createSurface('GAS', <rampKey>)` sets `gasGiantMode`, which:
+
+- **Skips the terrain entirely.** `renderGasSky` paints the backdrop only: a
+  vertical gas-gradient sky (from `gasRamp`, the body variant's 6-tone ramp — one
+  of jovian / saturn / neptune / jade) + a luminous core glow rising from below
+  the frame (no floor to cut it).
+- **Reuses the arrival cloud deck AS the atmosphere.** `renderArrivalAtmo` runs on
+  top, gas-tinted (`gasCloudPalette` from `gasRamp`), with **all decks persistent**
+  (no high-deck cull) and the **altitude fade-out disabled** — the clouds never
+  clear because they ARE the environment. `GAS_CLOUD_LAYERS` (5) stacks more decks
+  than the 2-deck surface deck, all tileable, so there is real layering to weave
+  through.
+- **Locks the morph to the ship.** No ground forms, no stepping out to foot
+  (`morphInput` + `exitMorph` early-return on `gasGiantMode`); a benign zeroed
+  `surf` FX profile keeps `updateMorph` safe with no terrain.
+
+**Flight is a horizontal cruise (v1).** The ship levels off INSIDE the cloud band
+at `GAS_CRUISE` (~280, within the 70–560 deck range) at arrival / cruise / take-off
+rather than at the ~30 surface hover. The hover band is shallow (`hoverZ` ~30–75
+above the floor) so free flight is essentially horizontal at a fixed altitude — you
+cannot climb / descend through the layers, so v1 is a horizontal cruise with the
+decks as a layered backdrop. **True vertical descent through the layers would be a
+flight-model change** (raise / unlock the hover), reserved for a later iteration.
+The arrival glide (camAlt ~590 → ~280) shrinks the deck drift on the way in, reading
+as "dropping through the clouds"; take-off mirrors it (climb ~280 → 620 → out).
+
+**No ground combat, so no combat markers.** A fight seals only in the grounded
+walker form (`canFight` needs `morphS < 0.1`), which a ship-locked gas dive never
+reaches — combat can never start. The encounter-zone landmarks (ring + beacon) are
+skipped on gas giants, and the cast shadow is suppressed (no ground to cast onto).
+See [[Ground Combat]].
+
+**Flicker fix (2026-06-19):** `depthClipDraw` clips the ship sprite against the
+terrain depth/height buffers (crest occlusion). In gas mode those buffers are never
+refreshed (`renderTerrain` is skipped), so the stale crest math produced spurious
+clips that shifted as the ship banked through a turn. No terrain = no occlusion, so
+the sprite draws whole in gas mode.
+
+**Orbital body:** gas giants also draw enlarged in the vessel scene (1.82× a normal
+planet, via `DRAW_CLAMP.gasGiant`; Piece 1, `f603080`) so the dive target reads as a
+giant.
+
+**Status:** built + flyable in `prototypes/surface-flight.html` (the **Gas** button
+enters jovian; repeat taps cycle the ramps). **Not yet wired into the live game** —
+the vessel-scene ENTER ATMOSPHERE entry + the full orbit → dive → take-off → orbit
+round-trip are the remaining pieces ([[Gas Giant Arc]]).
+
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
 > **SUPERSEDED (2026-06-17) by [[Interior Scenes Arc]].** Interiors are now

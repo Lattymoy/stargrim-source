@@ -5,7 +5,7 @@ rocky, temperate, ice, gas giant); the `prototypes/surface-view.html` `PLANETS` 
 that map onto them. Surface looks done + LOCKED: scorched, rocky (the LUNAR craters + BARREN peaks
 treatments), ice (the `ice` feature), temperate (LOCKED 2026-06-09, the VERDANT `temperate` feature
 -- composed terrain + grass/dirt + a full water system, below). No rover surface type is left
-undetailed; gas giant is a flight dive, not a rover surface. A COLOUR-VARIANT pass (2026-06-09) then
+undetailed; gas giant is a flight dive, not a rover surface (now built — see [[Gas Giant Arc]]). A COLOUR-VARIANT pass (2026-06-09) then
 made each surface a TYPE with switchable palettes (see "Colour variants" below). Per-surface deeper
 variation + procedural detail across all worlds is a separate LATER pass on Mac's timeline. LUNAR shipped: crater bowls + bowl ambient occlusion + the occasional massive crater + a drop-launch off steep rims. Surface-scatter boulders were tried then removed (Mac: no debris). General rover-rendering systems shipped alongside (depth occlusion w/ bilinear anti-pop crest, raycast headlights, beam-lit dust).
 

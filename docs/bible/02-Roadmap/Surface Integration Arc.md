@@ -249,6 +249,7 @@ enemies-left) into amber; TAKE OFF's permanent home.
   stay (they're for future ground vegetation, not scatter). The scatter system
   remains in `prototypes/surface-view.html` only as dormant reference.
 - **Gas giants** (flight dive) + **stations** (dock) — not landable in this arc.
+  (Gas giants now built as an atmosphere flight dive — see [[Gas Giant Arc]].)
 - **Surface gameplay loop** (exposure / mining / loot / interiors / extract) —
   [[Surface Loop]] + [[Surface Survival]] were designed for the on-foot scene;
   re-grounding that design on the morph is a separate, later question.

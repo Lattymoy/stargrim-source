@@ -1,0 +1,62 @@
+# Gas Giant Arc
+
+Opened 2026-06-19 (Piece 1 landed slightly earlier). Mac's directive: **enlarge the
+bodies of gas giants and wire in ONLY starship traversal in their atmosphere — no
+surface.** A gas giant is a **flight dive**, not a rover/walker surface: you drop in,
+fly the ship through the banded atmosphere, and take off again. This was the long-
+deferred "flight dive" from the [[Surface Integration Arc]]. Canon that gas giants
+have no surface is in [[Universe Objects]]; the as-built system is in [[Surface Loop]].
+
+## Hard shape
+
+- **No surface, no ground forms, no combat.** You are ship-locked the whole time.
+- **Reuse, don't reinvent (Mac's call).** The atmosphere IS the existing arrival
+  cloud deck (`renderArrivalAtmo`), repurposed — not a bespoke band render. The
+  first cut (`36f5d6a`) built hand-made `GAS_BANDS`; Mac redirected to reuse the
+  cloud system, so that was gutted to just a sky/glow backdrop and the real deck
+  replaced it (`48c8529`).
+- **Non-gas path stays byte-identical.** Every gas branch is gated on `gasGiantMode`.
+
+## Pieces (1-by-1, solo-tuned, Mac locks each)
+
+1. **Enlarge the orbital body** — gas giants draw **1.82× a normal planet** (40 vs 22
+   in `DRAW_CLAMP.gasGiant`, `vesselScene._bodyWorldRadius`) so the dive target reads
+   as a giant. **SHIPPED `f603080`.** (40 is tunable; planet 22, star 34.)
+2. **Atmosphere flight mode (harness)** — `gasGiantMode` in `surfaceWorld`: skip
+   terrain, `renderGasSky` backdrop (gas-gradient sky + core glow), reuse the cloud
+   deck gas-tinted (`gasCloudPalette` from `gasRamp`) with all decks persistent +
+   fade-off + `GAS_CLOUD_LAYERS`(5), ship-locked morph, level off inside the cloud
+   band at `GAS_CRUISE`(~280) on arrival/cruise/take-off. **SHIPPED `48c8529`** (built
+   on `36f5d6a`, reworked). Follow-ups same day: ship-turn **flicker fix** (`c0690af`,
+   skip terrain crest occlusion in gas), **cast-shadow suppressed** in gas, and
+   encounter-zone **landmarks gated** to grounded-only + skipped on gas (`fc57dbc`).
+   Flyable in `prototypes/surface-flight.html` (the **Gas** button enters jovian;
+   repeat taps cycle saturn/neptune/jade). Mac: "Oh I love this."
+   - **v1 is a HORIZONTAL cruise.** The hover band is shallow (~30–75 above the
+     floor), so free flight is horizontal at a fixed altitude — you weave through the
+     decks, you do not descend through them. **Vertical descent through the layers is
+     a flight-model change** (raise/unlock the hover) reserved for a later iteration —
+     open for Mac's call.
+3. **Vessel-scene ENTER ATMOSPHERE entry** — *PENDING.* Add `gas_giant -> 'GAS'` to
+   `CELESTIAL_TO_BIOME` (this also makes `_landableBodyId` return gas giants, so the
+   action button must read **ENTER ATMOSPHERE** for gas, not LAND), route the
+   transition into the gas dive, and have `surfaceScene` call `createSurface('GAS',
+   <rampKey>, true)`. Needs a **gas-giant seed -> ramp-key mapping** (which of the 4
+   ramps a given body flies as — check how `gasGiant.js` / `systemGenerator` pick the
+   orbital ramp so the atmosphere matches the body).
+4. **Full round-trip + polish** — *PENDING.* orbit → ENTER ATMOSPHERE → fly → TAKE
+   OFF → orbit (with the planet-focus return), plus any entry/exit cinematic polish.
+
+## Tunables (Mac's eye, on deploy)
+
+`GAS_CRUISE` (cruise altitude inside the band), `GAS_CLOUD_LAYERS` (deck count),
+`gasCloudPalette` (sky/cloud tint from the ramp), and `DRAW_CLAMP.gasGiant` (orbital
+size). All in `src/space/surfaceWorld.js` except the last in `src/space/vesselScene.js`.
+
+## Open questions
+
+- Vertical descent through the cloud layers — wanted (flight-model change), or is the
+  horizontal cruise the intended feel?
+- The beacon: landmarks are currently hidden until grounded (ring + beacon both). Keep
+  the beacon as a from-air fight spotter (gate only the ground ring), or leave both
+  grounded-only? (Flagged to Mac 2026-06-19.)
