@@ -161,7 +161,7 @@ async function advance(sec) {
   await flush();
 }
 
-const { onScene, resumeAmbience } = await import('../../src/audio/ambience.js');
+const { onScene, resumeAmbience, setMovement } = await import('../../src/audio/ambience.js');
 
 // ---- 1. enter SPACE ----
 onScene('flight');
@@ -254,6 +254,55 @@ assert(playOrder[playOrder.length - 1] === 'bed-surface-gas', 'the GAS bed plays
 onScene('surface', { biome: 'NONSUCH' });
 await advance(3);
 assert(voiceCount() === 0, 'an unknown biome plays nothing');
+
+// ---- 11. movement drive: the ship's engine OVER the bed, enveloped on motion ----
+// (no bed is active after the unknown biome -- the only voice now is the drive)
+assert(voiceCount() === 0, 'no bed voice before the movement tests');
+setMovement('vessel', false);
+await flush();
+assert(voiceCount() === 1, 'starting the vessel drive plays one movement voice');
+assert(playOrder[playOrder.length - 1] === 'travel-vessel', 'the vessel track is the drive');
+const mg = [...connected].find((g) => g._dest instanceof Gain);
+const idleRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
+assert(idleRamp && idleRamp[1] > 0, 'the drive swells in to a low idle level');
+const idleGain = idleRamp[1];
+
+setMovement('vessel', true);
+await flush();
+const fullRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
+assert(fullRamp && fullRamp[1] > idleGain, 'moving ramps the drive up above idle');
+assert(voiceCount() === 1, 'moving does not add a voice (same drive, louder)');
+
+setMovement('vessel', false);
+await flush();
+const backRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
+assert(backRamp && backRamp[1] === idleGain, 'stopping ramps the drive back to the idle level');
+
+// unchanged motion must not re-ramp every frame (per-frame calls are cheap)
+const callsBefore = mg.gain.calls.length;
+setMovement('vessel', false);
+setMovement('vessel', false);
+await flush();
+assert(
+  mg.gain.calls.length === callsBefore,
+  'unchanged motion adds no gain calls (no per-frame thrash)',
+);
+
+// ---- 12. switching ship crossfades the drive, never accumulating ----
+const playsBeforeShip = playOrder.length;
+setMovement('starship', true);
+await flush();
+assert(
+  playOrder.length > playsBeforeShip && playOrder[playOrder.length - 1] === 'travel-starship',
+  'switching to the starship plays its track',
+);
+await advance(2); // the old vessel voice fades out + releases
+assert(voiceCount() === 1, 'after the crossfade only the starship drive remains (no accumulation)');
+
+// ---- 13. no ship fades the drive out ----
+setMovement(null, false);
+await advance(2);
+assert(voiceCount() === 0, 'a scene with no ship fades the drive out');
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

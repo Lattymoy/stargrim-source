@@ -40,6 +40,7 @@ import {
   startSurfaceExit,
   exitMorph,
   enterMorph,
+  shipFlightMotion,
 } from './surfaceWorld.js';
 import {
   SURFACE_HUD_CFG,
@@ -95,6 +96,16 @@ export class SurfaceScene extends Scene {
   // (read by the runtime when it swaps ambience). Null before enter() resolves.
   ambienceBiome() {
     return this._resolved ? this._resolved.biome : null;
+  }
+
+  // The movement-audio motion for this scene: the Morpher's starship drive, but
+  // ONLY in ship form (morphS > 0.5). In rover / on-foot there is no starship
+  // drive; hovering idles it low, flying swells it to full. Read each frame by
+  // the runtime -> ambience.setMovement. 15 world-u/s sits just above a hover.
+  shipMotion() {
+    const m = shipFlightMotion();
+    if (!m.flying) return null;
+    return { ship: 'starship', moving: m.speed > 15 };
   }
 
   // the same location always yields the same biome/variant, so nothing needs persisting.

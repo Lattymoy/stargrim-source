@@ -181,6 +181,14 @@ export class MapScene extends Scene {
     this.map.mode = 'galaxy';
   }
 
+  // Movement-audio motion: the mothership's drive plays here (galaxy traversal),
+  // idling between systems and swelling to full in transit. Read each frame by
+  // the runtime -> ambience.setMovement.
+  shipMotion() {
+    if (!this._vessel) return null;
+    return { ship: 'vessel', moving: this._vessel.mode === 'transit' };
+  }
+
   update(dt, game) {
     void game;
     if (!this.map || !this._vessel) return;

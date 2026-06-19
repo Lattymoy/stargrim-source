@@ -41,7 +41,7 @@ import {
   descentDone,
 } from '../space/descentTransition.js';
 import { startAscent, tickAscent, renderAscent, ascentDone } from '../space/ascentTransition.js';
-import { onScene as setAmbienceScene, resumeAmbience } from '../audio/ambience.js';
+import { onScene as setAmbienceScene, resumeAmbience, setMovement } from '../audio/ambience.js';
 
 export const RUNTIME_TUNING = {
   VIRTUAL_H: 568, // fixed virtual height (matches flight/combat); width tracks aspect
@@ -292,6 +292,11 @@ export class Runtime {
       s.W = this.W;
       s.H = this.H;
       s.update(dt, this.game);
+
+      // movement-audio drive: the active ship's engine, gain-enveloped on its
+      // motion. Cheap per-frame -- ambience only re-ramps when the state changes.
+      const sm = s.shipMotion ? s.shipMotion() : null;
+      setMovement(sm ? sm.ship : null, sm ? !!sm.moving : false);
 
       // honour a transition the scene requested during update()
       if (s.pendingTransition) {

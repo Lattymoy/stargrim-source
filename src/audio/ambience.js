@@ -253,3 +253,105 @@ export function onScene(sceneKey, opts) {
       if (b) begin();
     });
 }
+
+// ─────────────────────────────────────────────────────────────
+// Movement drive — the ship's engine OVER the bed, its gain an envelope on
+// motion: a low idle when parked / hovering that swells to full while moving.
+// The track is the active scene's ship: the mothership's drive in flight + map,
+// the Morpher's starship form on the surface. The runtime calls setMovement()
+// each frame from the active scene's shipMotion(); ship === null (a scene with no
+// ship, or none active) fades it out. One voice, swapped with a short crossfade
+// when the ship changes -- it never accumulates.
+// ─────────────────────────────────────────────────────────────
+const MOVE_TRACKS = { vessel: 'travel-vessel', starship: 'travel-starship' };
+const MOVE_GAIN_IDLE = 0.12; // parked / hovering -- the drive idling quiet
+const MOVE_GAIN_FULL = 0.4; // in transit / flying -- full
+const MOVE_RAMP = 0.7; // seconds, the gain swells between idle and full
+const MOVE_XFADE = 0.8; // seconds, swap the drive when the ship changes / fade out
+
+let _moveVoice = null; // { file, src, gain } or null
+let _moveShip = null; // active ship key ('vessel' | 'starship') or null
+let _moveOn = false; // last applied motion state for the active ship
+
+function startMoveVoice(file) {
+  const c = _ctx;
+  const buf = _buffers.get(file);
+  if (!c || !buf) return null;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const g = c.createGain();
+  src.connect(g);
+  g.connect(_master);
+  g.gain.setValueAtTime(0, c.currentTime); // swells in via the first rampMove
+  src.start();
+  return { file, src, gain: g };
+}
+
+function rampMove(g, to) {
+  if (!g || !_ctx) return;
+  const now = _ctx.currentTime;
+  g.gain.cancelScheduledValues(now);
+  g.gain.setValueAtTime(g.gain.value, now);
+  g.gain.linearRampToValueAtTime(to, now + MOVE_RAMP);
+}
+
+function fadeOutMove(voice) {
+  if (!voice || !_ctx) return;
+  const { src, gain: g } = voice;
+  const now = _ctx.currentTime;
+  try {
+    g.gain.cancelScheduledValues(now);
+    g.gain.setValueAtTime(g.gain.value, now);
+    g.gain.linearRampToValueAtTime(0, now + MOVE_XFADE);
+    src.onended = () => {
+      try {
+        g.disconnect();
+      } catch (e2) {
+        void e2;
+      }
+    };
+    src.stop(now + MOVE_XFADE + 0.1);
+  } catch (e) {
+    void e;
+  }
+}
+
+/**
+ * Drive the movement layer from the active scene each frame.
+ * @param {('vessel'|'starship'|null)} ship  which ship's drive (null = none)
+ * @param {boolean} moving  true = in motion (full gain), false = idle (low gain)
+ */
+export function setMovement(ship, moving) {
+  if (!ensureCtx()) return;
+  ship = ship || null;
+  if (ship !== _moveShip) {
+    if (_moveVoice) {
+      fadeOutMove(_moveVoice);
+      _moveVoice = null;
+    }
+    _moveShip = ship;
+    _moveOn = !!moving;
+    const file = ship && MOVE_TRACKS[ship];
+    if (!file) {
+      _moveShip = null;
+      return;
+    }
+    const begin = () => {
+      if (_moveShip !== ship || _moveVoice) return; // changed again while decoding
+      _moveVoice = startMoveVoice(file);
+      if (_moveVoice) rampMove(_moveVoice.gain, _moveOn ? MOVE_GAIN_FULL : MOVE_GAIN_IDLE);
+    };
+    if (_buffers.has(file)) begin();
+    else
+      loadBed(file).then((b) => {
+        if (b) begin();
+      });
+    return;
+  }
+  // same ship: only re-ramp when the motion state actually flips (no per-frame thrash)
+  if (!!moving !== _moveOn) {
+    _moveOn = !!moving;
+    if (_moveVoice) rampMove(_moveVoice.gain, _moveOn ? MOVE_GAIN_FULL : MOVE_GAIN_IDLE);
+  }
+}

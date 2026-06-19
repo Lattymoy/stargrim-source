@@ -5082,6 +5082,13 @@ function getCombatHud() {
   return { inCombat: !!arena, hp: arenaPlayerHP, smash: smashMeter, weapon: playerWeapon };
 }
 
+// The Morpher's starship-form flight motion, for the movement-audio layer:
+// `flying` once the ship axis has locked (morphS > 0.5), `speed` its horizontal
+// velocity. Read each frame by surfaceScene.shipMotion() -> ambience.setMovement.
+function shipFlightMotion() {
+  return { flying: buggy.morphS > 0.5, speed: Math.hypot(buggy.vx, buggy.vy) };
+}
+
 export {
   elevAt,
   BIOME_FEATURE,
@@ -5100,4 +5107,5 @@ export {
   startSurfaceExit,
   exitMorph,
   enterMorph,
+  shipFlightMotion,
 };

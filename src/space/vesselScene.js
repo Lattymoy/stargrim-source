@@ -330,6 +330,13 @@ export class VesselScene extends Scene {
     }
   }
 
+  // Movement-audio motion: the mothership's drive plays here (in-system), idling
+  // in orbit and swelling to full in transit. Read each frame by the runtime ->
+  // ambience.setMovement.
+  shipMotion() {
+    return { ship: 'vessel', moving: !!(this._transit && this._transit.mode === 'transit') };
+  }
+
   // the runtime pushes the buffer-px-per-client-px ratio here (GalaxyMap
   // pattern); without it client taps scale wrong on a 2x screen.
   setSceneDpr(dpr) {
