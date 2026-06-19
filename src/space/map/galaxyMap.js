@@ -436,6 +436,7 @@ export class GalaxyMap {
       zoom: this.uZoomOf(this.cam.zoom),
       panX: this.uni.panX,
       panY: this.uni.panY,
+      moving: this._drag.active,
       tuning: { ...UNIVERSE_RENDER_TUNING, NATIVE: nh, NATIVE_W: nw },
     });
     ctx.imageSmoothingEnabled = false;

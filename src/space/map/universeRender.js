@@ -31,7 +31,8 @@ export const UNIVERSE_RENDER_TUNING = {
   BG_WEB: 0, // cosmic-web backdrop off — galaxies are linked directly instead
   NEB_GAIN: 1.0, // master-field nebula brightness behind the galaxies (0 = off)
   NEB_SCALE: FIELD_PER_U, // universe-units per field-unit; the canonical cross-scale anchor mapping (see nebulaField)
-  NEB_RES: 128, // nebula render width (capped + cached; the soft field upscales fine)
+  NEB_RES: 128, // nebula render width when settled (capped + cached; the soft field upscales fine)
+  NEB_RES_MOVING: 72, // reduced render width while the camera is actively dragged (sharpens on release)
   BG_LINKS: 1, // faint lines connecting nearby galaxies
   ROT_SPEED: 0,
 };
@@ -107,11 +108,14 @@ function ensureCanvas() {
 let _nebCanvas = null,
   _nebCtx = null,
   _nebKey = '';
-function ensureNebula(uSeed, panX, panY, zoom, span, NW, N, T) {
+function ensureNebula(uSeed, panX, panY, zoom, span, NW, N, T, moving) {
   const gain = T.NEB_GAIN || 0;
   if (gain <= 0) return null;
   const scale = T.NEB_SCALE || 14;
-  const nebW = Math.max(32, Math.min(NW, Math.round(T.NEB_RES || 128)));
+  // Reduced render width while the camera is moving (the static field re-renders every
+  // drag frame as the pan changes; full res only needs to land once the camera settles).
+  const res = moving ? T.NEB_RES_MOVING || 72 : T.NEB_RES || 128;
+  const nebW = Math.max(32, Math.min(NW, Math.round(res)));
   const nebH = Math.max(32, Math.round((nebW * N) / NW));
   const key = `${uSeed}:${panX.toFixed(3)}:${panY.toFixed(3)}:${zoom.toFixed(4)}:${nebW}x${nebH}:${gain}:${scale}`;
   if (key === _nebKey && _nebCanvas) return _nebCanvas;
@@ -168,7 +172,7 @@ export function renderUniverse(spec) {
   drawUniverseBackdrop(cctx, N, { seed: uSeed, panX, panY, zoom, span, tuning: T, w: NW, h: N });
 
   // Master-field nebula over the backdrop, behind the galaxy sprites + links.
-  const nebCv = ensureNebula(uSeed, panX, panY, zoom, span, NW, N, T);
+  const nebCv = ensureNebula(uSeed, panX, panY, zoom, span, NW, N, T, spec.moving);
   if (nebCv) {
     cctx.save();
     cctx.globalCompositeOperation = 'lighter';
