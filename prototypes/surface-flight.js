@@ -26,10 +26,12 @@ cv.width = W;
 cv.height = H;
 
 let biome = 'VERDANT';
+let gasVariant = 'jovian';
 let booted = false;
 function boot() {
   try {
-    createSurface(biome, BIOME_VARIANTS[biome][0], true); // arrival ON -> ends in free ship flight
+    const variant = biome === 'GAS' ? gasVariant : BIOME_VARIANTS[biome][0];
+    createSurface(biome, variant, true); // arrival ON -> ends in free ship flight
     booted = true;
   } catch (e) {
     console.warn('boot failed', e);
@@ -99,6 +101,18 @@ for (const b of ['VERDANT', 'ICE', 'SCORCHED', 'BARREN']) {
       el.classList.add('on');
     });
 }
+const GAS_RAMP_KEYS = ['jovian', 'saturn', 'neptune', 'jade'];
+const gasBtn = document.getElementById('b_GAS');
+if (gasBtn)
+  gasBtn.addEventListener('click', () => {
+    if (biome === 'GAS')
+      gasVariant = GAS_RAMP_KEYS[(GAS_RAMP_KEYS.indexOf(gasVariant) + 1) % GAS_RAMP_KEYS.length];
+    biome = 'GAS';
+    boot();
+    document.querySelectorAll('.biome').forEach((x) => x.classList.remove('on'));
+    gasBtn.classList.add('on');
+    gasBtn.textContent = 'Gas: ' + gasVariant;
+  });
 document.getElementById('respawn').addEventListener('click', boot);
 
 // ── loop ──

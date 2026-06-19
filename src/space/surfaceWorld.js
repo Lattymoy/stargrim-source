@@ -28,6 +28,7 @@ import {
   ROVER,
 } from '../morph/rover.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
+import { GAS_RAMPS } from './celestial/palette.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
   parkY = 0,
@@ -220,6 +221,11 @@ let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMo
 let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
 let exitT = null; // surface-exit ascent timer (s); null when not taking off (inverse of arrivalT)
 let arrivalAtmo = true; // false on airless bodies (moons): no cloud/haze deck during the descent
+// gas-giant atmosphere flight: no terrain (renderGasAtmosphere replaces it), the morph is locked to
+// the ship, and there is no surface to land on. gasRamp is the active gas-giant colour ramp (6 tones,
+// dark -> light) the bands + sky are painted from. Set by createSurface('GAS', <rampKey>).
+let gasGiantMode = false;
+let gasRamp = null;
 const ARRIVAL_GLIDE = 5.5; // total arrival (s): one continuous descending glide -- fly in, then keep flying forward while descending
 const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop-in)
 const ARRIVAL_SPEED = 240; // forward glide velocity (world u/s) at the start; decays to 0 by touchdown so it hands to flight without a stop
@@ -232,6 +238,20 @@ let arrivalColX = 0,
 // seed varies the actual field. Each plane is a horizontal noise-cloud sheet warped
 // through the affine projection, so descending slides it past eye level: lit tops above,
 // whiteout passing through, shaded undersides below.
+// gas-giant cloud bands: a depth-stacked backdrop the ship cruises through. Each band is a full-width
+// slab in a ramp tone (ci = colour index into gasRamp, 1=dark .. 5=light) with drifting swirl lobes on
+// top. Nearer/lower bands scroll faster (horizontal parallax = par) and read denser (op). y is the
+// screen-height fraction of the band centre; half is its vertical reach in px. Tuned by eye on deploy.
+const GAS_BANDS = [
+  { y: 0.06, half: 26, ci: 5, par: 0.1, op: 0.3, lobes: 3 },
+  { y: 0.17, half: 24, ci: 4, par: 0.16, op: 0.34, lobes: 3 },
+  { y: 0.29, half: 30, ci: 4, par: 0.24, op: 0.36, lobes: 4 },
+  { y: 0.42, half: 30, ci: 3, par: 0.34, op: 0.4, lobes: 4 },
+  { y: 0.55, half: 34, ci: 3, par: 0.46, op: 0.42, lobes: 4 },
+  { y: 0.68, half: 36, ci: 2, par: 0.62, op: 0.48, lobes: 5 },
+  { y: 0.82, half: 42, ci: 1, par: 0.82, op: 0.52, lobes: 5 },
+];
+
 const CLOUD = {
   layers: 2,
   topAlt: 560,
@@ -768,6 +788,61 @@ function renderArrivalAtmo(ctx, w, h) {
   }
   ctx.restore();
 }
+// ── gas-giant atmosphere: the terrain-free render. A vertical gas-gradient sky, depth-stacked cloud
+//    bands with horizontal parallax + drifting swirl lobes, and a luminous core glow rising from below
+//    (no floor). The ship (renderMorph) composites on top, cruising through it. ──
+function renderGasAtmosphere(ctx, w, h) {
+  const R = gasRamp || GAS_RAMPS.jovian; // R[0] darkest .. R[5] lightest
+  const t = nowT / 1000;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalAlpha = 1;
+  // sky: light up high, deepening toward the core far below
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, R[5]);
+  sky.addColorStop(0.18, R[4]);
+  sky.addColorStop(0.42, R[3]);
+  sky.addColorStop(0.66, R[2]);
+  sky.addColorStop(0.86, R[1]);
+  sky.addColorStop(1, R[0]);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  // bands: each a soft slab with lighter swirl lobes drifting across it. The lobes scroll with the
+  // ship's lateral travel (cam.x) + a wind term, scaled by the band's parallax so nearer bands rush
+  // past faster. A small altitude term lets the shallow climb/dip nudge the stack vertically.
+  const fl = buggy.flightFloor == null ? buggy.z : buggy.flightFloor;
+  const drift = (camZ - fl - 40) * 0.6;
+  const span = w + 160;
+  for (let i = 0; i < GAS_BANDS.length; i++) {
+    const B = GAS_BANDS[i];
+    const cy = B.y * h + drift * (0.4 + B.par);
+    ctx.globalAlpha = B.op;
+    ctx.fillStyle = R[B.ci];
+    ctx.fillRect(0, cy - B.half, w, B.half * 2);
+    const scroll = (CLOUD.windX * t - cam.x) * B.par * 0.5;
+    ctx.fillStyle = R[Math.min(5, B.ci + 1)];
+    for (let k = 0; k < B.lobes; k++) {
+      let lx = ((k + 0.5) / B.lobes) * span + scroll;
+      lx = (((lx % span) + span) % span) - 80;
+      const lw = 60 + ((i * 7 + k * 13) % 5) * 14;
+      const lh = B.half * (0.7 + ((k * 5 + i) % 3) * 0.12);
+      ctx.globalAlpha = B.op * 0.5;
+      ctx.beginPath();
+      ctx.ellipse(lx, cy - B.half * 0.2, lw, lh, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // core glow: the gas giant's luminous interior, rising from below the frame (no floor to cut it)
+  ctx.globalAlpha = 1;
+  const glow = ctx.createRadialGradient(w * 0.5, h * 1.04, h * 0.06, w * 0.5, h * 1.04, h * 0.62);
+  glow.addColorStop(0, R[5] + 'e6');
+  glow.addColorStop(0.45, R[5] + '55');
+  glow.addColorStop(1, R[5] + '00');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, h * 0.5, w, h * 0.5);
+  ctx.restore();
+}
+
 function renderSurface(ctx, w, h, opts) {
   if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
   nowT = (opts && opts.time) || 0;
@@ -780,6 +855,19 @@ function renderSurface(ctx, w, h, opts) {
     dtEMA += (frameMs - dtEMA) * 0.1;
   }
   _lastRenderTime = _t0;
+
+  if (gasGiantMode) {
+    // gas giant: no terrain. Paint the banded atmosphere, then the ship on top. Fixed-cost render,
+    // so the adaptive terrain render-scale controller is bypassed (RS stays at baseline).
+    HORIZON = Math.round(BH * 0.62);
+    computeSun(tod);
+    renderGasAtmosphere(ctx, w, h);
+    gctx = ctx;
+    renderMorph();
+    const _gms = (window.performance ? window.performance.now() : Date.now()) - _t0;
+    renderEMA += (_gms - renderEMA) * 0.1;
+    return;
+  }
 
   const _pp = __perf.on; // gate: when false every _now below is skipped (zero cost)
   const _now = () => (window.performance ? window.performance.now() : Date.now());
@@ -1335,6 +1423,7 @@ function renderParkedMorph() {
 // ── morph <-> on-foot toggle (the action button's out-of-combat job). No mode
 //    change during a sealed fight.
 function exitMorph() {
+  if (gasGiantMode) return false; // no surface to step out onto inside a gas giant
   if (arena || onFoot) return false;
   // only step out of a grounded, settled morph: not mid-jump (#1), and not mid rover<->walker
   // transform or mid ground<->ship morph (#5), so the frozen parked sprite is a clean rest pose
@@ -4842,6 +4931,7 @@ function walkerLaunchBlast() {
   camBobV += 3;
 }
 function morphInput(dir) {
+  if (gasGiantMode) return; // gas-giant flight is ship-locked: no morph to the ground forms
   if (onFoot) return; // no form change while on foot (you are out of the morph)
   if (arena) {
     // COMBAT LOCK: no transformation inside a sealed arena — you fight in the form you brought.
@@ -4897,15 +4987,18 @@ function requestSmash() {
   wantSmash = true;
 }
 export function createSurface(biome, variant, arrival = true) {
-  const feature = BIOME_FEATURE[biome] || 'craters';
+  const gas = biome === 'GAS';
+  gasGiantMode = gas;
+  gasRamp = gas ? GAS_RAMPS[variant] || GAS_RAMPS.jovian : null;
+  const feature = gas ? 'flat' : BIOME_FEATURE[biome] || 'craters';
   configure({
-    craterAmt: feature === 'craters' ? 1 : 0,
-    barrenAmt: feature === 'peaks' ? 1 : 0,
-    iceAmt: feature === 'ice' ? 1 : 0,
-    lavaAmt: feature === 'lava' ? 1 : 0,
-    tempAmt: feature === 'temperate' ? 1 : 0,
+    craterAmt: !gas && feature === 'craters' ? 1 : 0,
+    barrenAmt: !gas && feature === 'peaks' ? 1 : 0,
+    iceAmt: !gas && feature === 'ice' ? 1 : 0,
+    lavaAmt: !gas && feature === 'lava' ? 1 : 0,
+    tempAmt: !gas && feature === 'temperate' ? 1 : 0,
   });
-  arrivalAtmo = biome !== 'LUNAR'; // moons (LUNAR) are airless: no arrival atmosphere
+  arrivalAtmo = !gas && biome !== 'LUNAR'; // moons (LUNAR) airless; gas giants paint their own atmosphere
   cloudLayers = null; // rebuilt on the first arrival frame, seeded per world below
   {
     const s = String(biome) + ':' + String(variant);
@@ -4913,11 +5006,30 @@ export function createSurface(biome, variant, arrival = true) {
     for (let i = 0; i < s.length; i++) hh = Math.imul(hh ^ s.charCodeAt(i), 16777619);
     cloudSeed = (hh >>> 0) % 100000 || 1;
   }
-  if (variant) {
+  if (!gas && variant) {
     applyVariant(variant);
     surf = surfaceProfile(feature, variant);
   }
   resetMorphState(); // seed the rover at the landing point (boot state) for this surface
+  if (gas) {
+    buggy.formS = 1;
+    buggy.morphS = 1; // gas-giant flight is always the ship (arrival or not)
+    // benign FX profile: no terrain means no dust/tracks/embers (amounts 0), but updateMorph still
+    // reads surf each frame, so it must be a well-formed object (not the terrain-only null).
+    surf = {
+      trackCol: '#000000',
+      trackAlpha: 0,
+      treadCol: '#000000',
+      treadAlpha: 0,
+      dustCol: gasRamp[4],
+      dustAmt: 0,
+      dustRise: 0,
+      dustGrav: 30,
+      ember: false,
+      emberCol: gasRamp[5],
+      glint: false,
+    };
+  }
   // water-safe spawn: the surface origin can land in the ocean (impassable / floating). If so,
   // spiral out to the nearest dry land and re-seat the rover, ground height, and camera there.
   if (tempAmt > 0 && roverGroundH(buggy.x, buggy.y) < WATER_LVL) {
