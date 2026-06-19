@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Warp Pinch Lens -- tuner</title>
+    <style>
+      :root {
+        --amber: #ffb24a;
+        --bg: #07080f;
+        --panel: #11131d;
+        --line: #2a2e3e;
+        --txt: #d8dbe8;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--txt);
+        font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace;
+      }
+      .wrap {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 10px 12px 28px;
+      }
+      h1 {
+        font-size: 14px;
+        letter-spacing: 0.5px;
+        margin: 4px 0 10px;
+        color: var(--amber);
+      }
+      canvas {
+        width: 100%;
+        aspect-ratio: 360 / 480;
+        display: block;
+        image-rendering: pixelated;
+        background: #000;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .controls {
+        position: sticky;
+        top: 0;
+        background: var(--bg);
+        padding-top: 10px;
+        z-index: 5;
+      }
+      .row {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 9px 11px;
+        margin: 8px 0;
+      }
+      .row label {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 7px;
+        font-size: 12px;
+      }
+      .row label b {
+        color: var(--amber);
+        font-weight: 600;
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 3px;
+        background: #2a2e3e;
+        outline: none;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--amber);
+        border: 2px solid #1a1c26;
+        cursor: pointer;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--amber);
+        border: 2px solid #1a1c26;
+        cursor: pointer;
+      }
+      .btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button {
+        flex: 1 1 auto;
+        min-height: 44px;
+        min-width: 110px;
+        border: 1px solid var(--line);
+        background: #171a26;
+        color: var(--txt);
+        border-radius: 6px;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      button.on {
+        border-color: var(--amber);
+        color: var(--amber);
+      }
+      button:active {
+        background: #20243300;
+      }
+      .hint {
+        font-size: 11px;
+        color: #7b8095;
+        margin: 2px 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>WARP PINCH LENS -- tuner</h1>
+      <canvas id="c" width="360" height="480"></canvas>
+
+      <div class="controls">
+        <div class="row">
+          <label>Radius <b><span id="vRadius"></span> px</b></label>
+          <input id="radius" type="range" min="16" max="220" step="1" value="110" />
+        </div>
+        <div class="row">
+          <label>Pinch strength <b><span id="vStrength"></span></b></label>
+          <input id="strength" type="range" min="0" max="3" step="0.05" value="1.1" />
+          <p class="hint">0 = flat, higher = space bends inward harder toward the hull.</p>
+        </div>
+        <div class="row">
+          <label>Edge softness <b><span id="vSoft"></span></b></label>
+          <input id="soft" type="range" min="0" max="1" step="0.02" value="0.45" />
+          <p class="hint">Eases the bend off to nothing at the rim so there is no hard circle.</p>
+        </div>
+        <div class="row">
+          <label>Ring count (quality) <b><span id="vRings"></span></b></label>
+          <input id="rings" type="range" min="8" max="56" step="1" value="36" />
+        </div>
+        <div class="btns">
+          <button id="anim">Pulse: off</button>
+          <button id="regen">New starfield</button>
+          <button id="copy">Copy tuning</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const TAU = Math.PI * 2;
+      const cv = document.getElementById('c');
+      const ctx = cv.getContext('2d');
+      const W = cv.width,
+        H = cv.height;
+      const CX = W / 2,
+        CY = Math.round(H * 0.52);
+
+      // ── starfield backdrop (cached offscreen) ──
+      const bg = document.createElement('canvas');
+      bg.width = W;
+      bg.height = H;
+      const bgx = bg.getContext('2d');
+      let seed = 1;
+      const rnd = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      function buildField() {
+        const g = bgx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#0a0c18');
+        g.addColorStop(0.55, '#070612');
+        g.addColorStop(1, '#04050d');
+        bgx.fillStyle = g;
+        bgx.fillRect(0, 0, W, H);
+        // faint nebula blooms
+        for (let i = 0; i < 5; i++) {
+          const x = rnd() * W,
+            y = rnd() * H,
+            r = 60 + rnd() * 120;
+          const rg = bgx.createRadialGradient(x, y, 0, x, y, r);
+          const hue = rnd() < 0.5 ? '90,120,210' : '150,90,180';
+          rg.addColorStop(0, `rgba(${hue},0.10)`);
+          rg.addColorStop(1, 'rgba(0,0,0,0)');
+          bgx.fillStyle = rg;
+          bgx.fillRect(0, 0, W, H);
+        }
+        // stars
+        for (let i = 0; i < 520; i++) {
+          const x = rnd() * W,
+            y = rnd() * H;
+          const b = rnd();
+          const s = b > 0.96 ? 2 : 1;
+          const tint = rnd();
+          const col =
+            tint > 0.85
+              ? `rgba(255,200,140,${0.5 + b * 0.5})`
+              : tint < 0.18
+                ? `rgba(150,190,255,${0.5 + b * 0.5})`
+                : `rgba(235,240,255,${0.35 + b * 0.6})`;
+          bgx.fillStyle = col;
+          bgx.fillRect(x | 0, y | 0, s, s);
+          if (s === 2) {
+            // a soft cross-glint on the brightest
+            bgx.globalAlpha = 0.25;
+            bgx.fillRect((x | 0) - 1, y | 0, 4, 1);
+            bgx.fillRect(x | 0, (y | 0) - 1, 1, 4);
+            bgx.globalAlpha = 1;
+          }
+        }
+      }
+
+      function drawShip(x, y) {
+        // a simple crisp starship chevron, nose up
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = '#ffce8a';
+        ctx.strokeStyle = '#1a1206';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, -11);
+        ctx.lineTo(7, 8);
+        ctx.lineTo(0, 4);
+        ctx.lineTo(-7, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // engine glow
+        ctx.fillStyle = 'rgba(120,190,255,0.85)';
+        ctx.fillRect(-2, 5, 4, 4);
+        ctx.restore();
+      }
+
+      // ── the pinch lens: concentric scaled slices of the backdrop ──
+      // ring at normalised radius t (0..1) shows source content from a larger radius,
+      // so the starfield is compressed inward toward the hull. scale f = t^strength;
+      // softness blends f toward 1 near the rim so the disc edge is seamless.
+      function drawLens(R, strength, soft, rings) {
+        for (let i = 0; i < rings; i++) {
+          const ri = (R * i) / rings;
+          const ro = (R * (i + 1)) / rings;
+          const t = (i + 0.5) / rings; // 0..1 mid-radius
+          let f = Math.pow(t, strength);
+          // ease off near the rim: lerp f -> 1 as t crosses (1 - soft)..1
+          if (soft > 0) {
+            const edge = 1 - soft;
+            if (t > edge) {
+              const u = (t - edge) / soft; // 0..1
+              const e = u * u * (3 - 2 * u); // smoothstep
+              f = f * (1 - e) + 1 * e;
+            }
+          }
+          f = Math.max(0.05, Math.min(1, f));
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(CX, CY, ro, 0, TAU);
+          ctx.arc(CX, CY, ri, 0, TAU, true);
+          ctx.clip('evenodd');
+          ctx.translate(CX, CY);
+          ctx.scale(f, f);
+          ctx.translate(-CX, -CY);
+          ctx.drawImage(bg, 0, 0);
+          ctx.restore();
+        }
+      }
+
+      // ── state + ui ──
+      const $ = (id) => document.getElementById(id);
+      const radiusEl = $('radius'),
+        strengthEl = $('strength'),
+        softEl = $('soft'),
+        ringsEl = $('rings');
+      let pulse = false,
+        pulseT = 0;
+
+      function frame() {
+        const R = +radiusEl.value;
+        const strBase = +strengthEl.value;
+        const soft = +softEl.value;
+        const rings = +ringsEl.value;
+        $('vRadius').textContent = R;
+        $('vStrength').textContent = strBase.toFixed(2);
+        $('vSoft').textContent = soft.toFixed(2);
+        $('vRings').textContent = rings;
+
+        let strength = strBase;
+        if (pulse) {
+          pulseT += 0.018;
+          const k = 0.5 - 0.5 * Math.cos(pulseT * TAU); // 0..1..0 loop
+          strength = strBase * k;
+        }
+
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, W, H);
+        ctx.drawImage(bg, 0, 0); // un-lensed field everywhere
+        if (strength > 0.001) drawLens(R, strength, soft, rings);
+        drawShip(CX, CY);
+        requestAnimationFrame(frame);
+      }
+
+      [radiusEl, strengthEl, softEl, ringsEl].forEach((el) =>
+        el.addEventListener('input', () => {}),
+      );
+      $('anim').addEventListener('click', (e) => {
+        pulse = !pulse;
+        pulseT = 0;
+        e.target.classList.toggle('on', pulse);
+        e.target.textContent = 'Pulse: ' + (pulse ? 'on' : 'off');
+      });
+      $('regen').addEventListener('click', () => {
+        seed = (Math.random() * 1e9) >>> 0;
+        buildField();
+      });
+      $('copy').addEventListener('click', () => {
+        const s = `pinch lens -> radius=${radiusEl.value} strength=${(+strengthEl.value).toFixed(2)} softness=${(+softEl.value).toFixed(2)} rings=${ringsEl.value}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(s).then(
+            () => alert('Copied:\n' + s),
+            () => prompt('Copy tuning:', s),
+          );
+        } else {
+          prompt('Copy tuning:', s);
+        }
+      });
+
+      buildField();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

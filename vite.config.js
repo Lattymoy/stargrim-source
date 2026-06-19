@@ -14,6 +14,7 @@ export default defineConfig({
         main: resolve(__dirname, 'index.html'),
         blackHoleSystem: resolve(__dirname, 'prototypes/black-hole-system.html'),
         warpSequence: resolve(__dirname, 'prototypes/warp-sequence.html'),
+        warpLens: resolve(__dirname, 'prototypes/warp-lens.html'),
         descentSequence: resolve(__dirname, 'prototypes/descent-sequence.html'),
         descentFlight: resolve(__dirname, 'prototypes/descent-flight.html'),
         surfaceFlight: resolve(__dirname, 'prototypes/surface-flight.html'),
