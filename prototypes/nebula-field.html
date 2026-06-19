@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Nebula Field — universe scale</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #06070e;
+        color: #cdd6ec;
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        overflow: hidden;
+        height: 100%;
+      }
+      #wrap {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      #view {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        background: #02030a;
+        touch-action: none;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        cursor: grab;
+      }
+      canvas.drag {
+        cursor: grabbing;
+      }
+      #hint {
+        position: absolute;
+        top: 6px;
+        left: 8px;
+        font-size: 11px;
+        color: #6b7596;
+        pointer-events: none;
+      }
+      #panel {
+        flex: 0 0 auto;
+        max-height: 47%;
+        overflow-y: auto;
+        background: #0b0d18;
+        border-top: 1px solid #1c2236;
+        padding: 8px 10px 14px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 7px 0;
+      }
+      .row label {
+        flex: 0 0 84px;
+        font-size: 11px;
+        color: #8a93b4;
+      }
+      .row input[type='range'] {
+        flex: 1 1 auto;
+        -webkit-appearance: none;
+        appearance: none;
+        height: 5px;
+        border-radius: 3px;
+        background: #232a40;
+        outline: none;
+      }
+      .row input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #5a86c8;
+        border: 2px solid #0b0d18;
+        cursor: pointer;
+      }
+      .row input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #5a86c8;
+        border: 2px solid #0b0d18;
+        cursor: pointer;
+      }
+      .row .val {
+        flex: 0 0 46px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        color: #aeb7d6;
+      }
+      .seg {
+        margin: 9px 0 3px;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #5d678a;
+        border-bottom: 1px solid #161b2c;
+        padding-bottom: 3px;
+      }
+      .btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      button,
+      select {
+        min-height: 40px;
+        padding: 0 14px;
+        border-radius: 8px;
+        border: 1px solid #2b3550;
+        background: #16203a;
+        color: #cdd6ec;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      select {
+        flex: 1 1 auto;
+      }
+      .chk {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid #2b3550;
+        background: #16203a;
+      }
+      .chk input {
+        width: 20px;
+        height: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div id="view">
+        <canvas id="c"></canvas>
+        <div id="hint">drag to pan · zoom slider to fly in</div>
+      </div>
+      <div id="panel">
+        <div class="row">
+          <label>palette</label>
+          <select id="pal">
+            <option value="emberveil">emberveil</option>
+            <option value="oxide">oxide</option>
+            <option value="auric">auric</option>
+            <option value="abyss">abyss</option>
+          </select>
+          <div class="chk"><input type="checkbox" id="palRand" checked /><span>vary</span></div>
+        </div>
+
+        <div class="seg">scatter (the field)</div>
+        <div class="row">
+          <label>count</label><input type="range" id="count" min="0.05" max="1" step="0.01" /><span
+            class="val"
+            id="count_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>spacing</label><input type="range" id="cell" min="220" max="1100" step="10" /><span
+            class="val"
+            id="cell_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>size min</label><input type="range" id="smin" min="40" max="400" step="5" /><span
+            class="val"
+            id="smin_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>size max</label><input type="range" id="smax" min="80" max="900" step="5" /><span
+            class="val"
+            id="smax_v"
+          ></span>
+        </div>
+
+        <div class="seg">cloud (the look)</div>
+        <div class="row">
+          <label>scale</label><input type="range" id="freq" min="0.8" max="5" step="0.05" /><span
+            class="val"
+            id="freq_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>warp</label><input type="range" id="warp" min="0" max="3" step="0.05" /><span
+            class="val"
+            id="warp_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>density</label
+          ><input type="range" id="dens" min="0.3" max="2.4" step="0.02" /><span
+            class="val"
+            id="dens_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>threshold</label
+          ><input type="range" id="thr" min="0.1" max="0.55" step="0.01" /><span
+            class="val"
+            id="thr_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>softness</label
+          ><input type="range" id="soft" min="0.04" max="0.4" step="0.01" /><span
+            class="val"
+            id="soft_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>layer spread</label
+          ><input type="range" id="spread" min="0.1" max="0.9" step="0.02" /><span
+            class="val"
+            id="spread_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>edge falloff</label
+          ><input type="range" id="fall" min="0.6" max="4" step="0.05" /><span
+            class="val"
+            id="fall_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>brightness</label
+          ><input type="range" id="bri" min="0.3" max="2.2" step="0.02" /><span
+            class="val"
+            id="bri_v"
+          ></span>
+        </div>
+
+        <div class="seg">camera</div>
+        <div class="row">
+          <label>zoom</label><input type="range" id="zoom" min="0.12" max="6" step="0.01" /><span
+            class="val"
+            id="zoom_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>stars</label><input type="range" id="stars" min="0" max="1.6" step="0.05" /><span
+            class="val"
+            id="stars_v"
+          ></span>
+        </div>
+
+        <div class="btns">
+          <button id="reset">RESET VIEW</button>
+          <button id="reroll">REROLL FIELD</button>
+          <button id="copy">COPY TUNING</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { fbm, randSeed } from '../src/space/celestial/noise.js';
+      import { NEBULA_PALETTES } from '../src/space/celestial/palette.js';
+
+      const PAL_KEYS = Object.keys(NEBULA_PALETTES);
+      const cv = document.getElementById('c');
+      const ctx = cv.getContext('2d');
+      const DS = 2; // nebula buffer downscale (perf)
+
+      // ---- tunables (defaults mirror the celestial/backdrop nebula DNA) ----
+      const T = {
+        palette: 'emberveil',
+        palRand: true,
+        count: 0.55, // spawn probability per cell
+        cell: 520, // world units between cells
+        smin: 110,
+        smax: 380,
+        freq: 2.4,
+        warp: 1.6,
+        dens: 1.1,
+        thr: 0.3,
+        soft: 0.16,
+        spread: 0.45,
+        fall: 1.6,
+        bri: 1.0,
+        zoom: 0.4,
+        stars: 0.8,
+      };
+      // camera world center + a field seed offset (REROLL shifts the scatter)
+      let camX = 0,
+        camY = 0,
+        fieldSeed = 1337;
+
+      let W = 0,
+        H = 0,
+        nebBuf = null,
+        nctx = null;
+      function resize() {
+        const r = cv.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        W = Math.max(2, Math.round(r.width * dpr));
+        H = Math.max(2, Math.round(r.height * dpr));
+        cv.width = W;
+        cv.height = H;
+        nebBuf = document.createElement('canvas');
+        nebBuf.width = Math.ceil(W / DS);
+        nebBuf.height = Math.ceil(H / DS);
+        nctx = nebBuf.getContext('2d');
+        render();
+      }
+
+      function cellSeed(gx, gy) {
+        return (((gx * 73856093) ^ (gy * 19349663) ^ (fieldSeed * 83492791)) >>> 0) % 1000000;
+      }
+
+      // accumulate one localized nebula cloud into the float buffer (additive)
+      function renderNebula(acc, nw, nh, nx, ny, size, seed, cols) {
+        const z = T.zoom;
+        const sx = W / 2 + (nx - camX) * z,
+          sy = H / 2 + (ny - camY) * z,
+          sr = size * z;
+        if (sr < 0.6) return;
+        // octave level-of-detail: more octaves as a cloud magnifies, so detail holds
+        const oct = Math.max(3, Math.min(7, Math.round(3 + Math.log2(Math.max(1, sr / 90)))));
+        const bx0 = Math.max(0, Math.floor((sx - sr) / DS)),
+          bx1 = Math.min(nw - 1, Math.ceil((sx + sr) / DS)),
+          by0 = Math.max(0, Math.floor((sy - sr) / DS)),
+          by1 = Math.min(nh - 1, Math.ceil((sy + sr) / DS));
+        for (let by = by0; by <= by1; by++) {
+          for (let bx = bx0; bx <= bx1; bx++) {
+            const lx = (bx * DS - sx) / sr,
+              ly = (by * DS - sy) / sr;
+            const rr = Math.hypot(lx, ly);
+            if (rr > 1) continue;
+            const fx = lx * T.freq,
+              fy = ly * T.freq;
+            const wx = fx + T.warp * fbm(fx * 0.8, fy * 0.8, seed + 1, 3);
+            const wy = fy + T.warp * fbm(fx * 0.8 + 5, fy * 0.8 + 5, seed + 2, 3);
+            let r = 0,
+              g = 0,
+              b = 0;
+            for (let li = 0; li < 3; li++) {
+              const n = fbm(
+                wx * (0.8 + li * T.spread),
+                wy * (0.8 + li * T.spread),
+                seed + 10 + li * 7,
+                oct,
+              );
+              const m = Math.max(0, (n - T.thr) / T.soft);
+              const inten = Math.min(1, Math.pow(m, 1.5)) * (0.5 - li * 0.1) * T.dens;
+              r += cols[li][0] * inten;
+              g += cols[li][1] * inten;
+              b += cols[li][2] * inten;
+            }
+            const fo = Math.pow(Math.max(0, 1 - rr), T.fall) * T.bri;
+            const o = (by * nw + bx) * 3;
+            acc[o] += r * fo;
+            acc[o + 1] += g * fo;
+            acc[o + 2] += b * fo;
+          }
+        }
+      }
+
+      function drawStars() {
+        if (T.stars <= 0) return;
+        const z = T.zoom;
+        const wl = camX - W / 2 / z,
+          wt = camY - H / 2 / z;
+        const SC = 34 / z; // world size of a star cell (keeps on-screen density ~constant)
+        const gx0 = Math.floor(wl / SC),
+          gy0 = Math.floor(wt / SC),
+          nx = Math.ceil(W / z / SC) + 1,
+          ny = Math.ceil(H / z / SC) + 1;
+        let drawn = 0;
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const gx = gx0 + i,
+              gy = gy0 + j;
+            const s = (((gx * 12289) ^ (gy * 6151) ^ 0x9e37) >>> 0) % 100000;
+            if (randSeed(s, 7) > 0.5) continue;
+            const px = (gx + randSeed(s, 1)) * SC,
+              py = (gy + randSeed(s, 2)) * SC;
+            const sx = (W / 2 + (px - camX) * z) | 0,
+              sy = (H / 2 + (py - camY) * z) | 0;
+            if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
+            const a = (0.12 + randSeed(s, 3) * 0.7) * T.stars;
+            const warm = randSeed(s, 4);
+            const col =
+              warm > 0.85
+                ? `rgba(255,220,190,${a.toFixed(3)})`
+                : warm < 0.18
+                  ? `rgba(200,218,255,${a.toFixed(3)})`
+                  : `rgba(245,247,255,${a.toFixed(3)})`;
+            ctx.fillStyle = col;
+            ctx.fillRect(sx, sy, 1, 1);
+            if (++drawn > 1400) return;
+          }
+        }
+      }
+
+      function render() {
+        // deep-space base
+        const grd = ctx.createLinearGradient(0, 0, 0, H);
+        grd.addColorStop(0, '#05060f');
+        grd.addColorStop(1, '#020308');
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, W, H);
+        ctx.imageSmoothingEnabled = false;
+        drawStars();
+
+        // nebula field -> float accumulation buffer
+        const nw = nebBuf.width,
+          nh = nebBuf.height;
+        const acc = new Float32Array(nw * nh * 3);
+        const z = T.zoom;
+        const wl = camX - W / 2 / z,
+          wr = camX + W / 2 / z,
+          wt = camY - H / 2 / z,
+          wb = camY + H / 2 / z;
+        const pad = T.smax;
+        const gx0 = Math.floor((wl - pad) / T.cell),
+          gx1 = Math.floor((wr + pad) / T.cell),
+          gy0 = Math.floor((wt - pad) / T.cell),
+          gy1 = Math.floor((wb + pad) / T.cell);
+        for (let gy = gy0; gy <= gy1; gy++) {
+          for (let gx = gx0; gx <= gx1; gx++) {
+            const s = cellSeed(gx, gy);
+            if (randSeed(s, 0) > T.count) continue;
+            const nx = (gx + randSeed(s, 1)) * T.cell,
+              ny = (gy + randSeed(s, 2)) * T.cell;
+            const size = T.smin + randSeed(s, 3) * Math.max(0, T.smax - T.smin);
+            const cols = T.palRand
+              ? NEBULA_PALETTES[PAL_KEYS[Math.floor(randSeed(s, 5) * PAL_KEYS.length)]]
+              : NEBULA_PALETTES[T.palette];
+            renderNebula(acc, nw, nh, nx, ny, size, s, cols);
+          }
+        }
+        // float buffer -> image, draw additively (lighter) over the base + stars
+        const img = nctx.createImageData(nw, nh);
+        const d = img.data;
+        for (let i = 0; i < nw * nh; i++) {
+          d[i * 4] = Math.min(255, acc[i * 3]);
+          d[i * 4 + 1] = Math.min(255, acc[i * 3 + 1]);
+          d[i * 4 + 2] = Math.min(255, acc[i * 3 + 2]);
+          d[i * 4 + 3] = 255;
+        }
+        nctx.putImageData(img, 0, 0);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(nebBuf, 0, 0, nw, nh, 0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+
+      // ---- controls ----
+      const bind = (id, key, fmt) => {
+        const el = document.getElementById(id),
+          out = document.getElementById(id + '_v');
+        el.value = T[key];
+        if (out) out.textContent = fmt ? fmt(T[key]) : T[key];
+        el.addEventListener('input', () => {
+          T[key] = parseFloat(el.value);
+          if (out) out.textContent = fmt ? fmt(T[key]) : T[key];
+          render();
+        });
+      };
+      const i0 = (v) => Math.round(v).toString();
+      const i2 = (v) => v.toFixed(2);
+      bind('count', 'count', i2);
+      bind('cell', 'cell', i0);
+      bind('smin', 'smin', i0);
+      bind('smax', 'smax', i0);
+      bind('freq', 'freq', i2);
+      bind('warp', 'warp', i2);
+      bind('dens', 'dens', i2);
+      bind('thr', 'thr', i2);
+      bind('soft', 'soft', i2);
+      bind('spread', 'spread', i2);
+      bind('fall', 'fall', i2);
+      bind('bri', 'bri', i2);
+      bind('zoom', 'zoom', i2);
+      bind('stars', 'stars', i2);
+
+      const palEl = document.getElementById('pal');
+      palEl.value = T.palette;
+      palEl.addEventListener('change', () => {
+        T.palette = palEl.value;
+        render();
+      });
+      const palRandEl = document.getElementById('palRand');
+      palRandEl.checked = T.palRand;
+      palRandEl.addEventListener('change', () => {
+        T.palRand = palRandEl.checked;
+        render();
+      });
+
+      document.getElementById('reset').onclick = () => {
+        camX = 0;
+        camY = 0;
+        T.zoom = 0.4;
+        document.getElementById('zoom').value = 0.4;
+        document.getElementById('zoom_v').textContent = '0.40';
+        render();
+      };
+      document.getElementById('reroll').onclick = () => {
+        fieldSeed = (Math.random() * 1e6) | 0;
+        render();
+      };
+      document.getElementById('copy').onclick = () => {
+        const out = JSON.stringify(T, null, 2);
+        if (navigator.clipboard) navigator.clipboard.writeText(out).catch(() => {});
+        prompt('nebula tuning', out);
+      };
+
+      // drag to pan
+      let drag = null;
+      cv.addEventListener('pointerdown', (e) => {
+        drag = { x: e.clientX, y: e.clientY };
+        cv.setPointerCapture(e.pointerId);
+        cv.classList.add('drag');
+      });
+      cv.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        camX -= ((e.clientX - drag.x) * dpr) / T.zoom;
+        camY -= ((e.clientY - drag.y) * dpr) / T.zoom;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        render();
+      });
+      const endDrag = () => {
+        drag = null;
+        cv.classList.remove('drag');
+      };
+      cv.addEventListener('pointerup', endDrag);
+      cv.addEventListener('pointercancel', endDrag);
+      // wheel zoom (desktop)
+      cv.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const f = Math.exp(-e.deltaY * 0.0012);
+          T.zoom = Math.max(0.12, Math.min(6, T.zoom * f));
+          const ze = document.getElementById('zoom');
+          ze.value = T.zoom;
+          document.getElementById('zoom_v').textContent = T.zoom.toFixed(2);
+          render();
+        },
+        { passive: false },
+      );
+
+      window.addEventListener('resize', resize);
+      resize();
+    </script>
+  </body>
+</html>
