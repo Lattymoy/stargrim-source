@@ -121,16 +121,17 @@ exit-persist are byte-identical; the removed universe branches were never reacha
 (vestigial universe-view fields). Full gates green; full test suite passes except two pre-existing
 unrelated terrain failures (VERDANT, SCORCHED).
 
-**OPEN finding (flagged, not yet actioned — awaiting go):** re-entry to a descended galaxy runs a
-universe-wide node search (`_findUniverseNodeForSeed`, ~2100 nodes, ~7ms / ~15–20ms mobile) that
-always misses (a descended seed isn't a universe node) before falling to the standalone bind. It's a
-one-time-per-map-enter hitch on the now-primary path. **Root-cause fix (verified safe):**
-`setHomeBySeed(seed, null, null)` is reached ONLY by descended galaxies (universe galaxies always carry
-their position via `locationOf`, and the initial galaxy has no `galaxySeed` so it binds via
-`buildGalaxy`/`pickHomeNear`), so the null-position branch should bind standalone directly and drop the
-dead search. Behavior-identical (the search never succeeds for descended seeds; `home.r`/`home.type`
-are dead). Side note: the same null-position handling would fix `cycleType` (a debug type-cycler that
-reads the now-undefined `home.x` and no-ops on descended galaxies).
+**RESOLVED (`8d42347`):** re-entry to a descended galaxy used to run a universe-wide node search
+(`_findUniverseNodeForSeed`, ~2100 nodes, ~7ms / ~15–20ms mobile) that always missed before falling to
+the standalone bind — a one-time hitch on the now-primary path. Fixed at the source:
+`setHomeBySeed`'s null-position branch now binds standalone directly (the search is removed and
+`_findUniverseNodeForSeed` deleted). Provably behavior-identical: that branch is reached only by
+descended galaxies (universe galaxies carry their position via `locationOf`; the initial location has
+no `galaxySeed` so it binds via `buildGalaxy`/`pickHomeNear`), the search never succeeded for a
+descended seed, and the dropped `home.r`/`home.type` are read nowhere — so descent and re-entry now
+produce the identical home object `{ galaxySeed, wx:null, wy:null }`. Gates + full suite green
+(bar the 2 pre-existing terrain fails). (Minor leftover: `cycleType`, a debug type-cycler, still reads
+the undefined `home.x` on descended galaxies and no-ops there — harmless, debug-only.)
 
 ## Open questions (the queue — settle one at a time)
 
