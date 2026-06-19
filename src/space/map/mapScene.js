@@ -427,6 +427,19 @@ export class MapScene extends Scene {
     const sw = this.map._W;
     const sh = this.map._H;
     this.map.render(bctx, W, H, false);
+    // the ship's screen pose at the warp render size (the map viewport is W,H here,
+    // before the restore below), so the warp eases the ship from where it actually
+    // sits on the map instead of snapping it to the launch anchor. Mirrors the live
+    // render: project the pose, use the eased heading.
+    let shipStart = null;
+    if (this._vessel && this._pose && this.map.mode === 'galaxy') {
+      const [psx, psy] = this.map.project(this._pose.x, this._pose.y);
+      shipStart = {
+        x: psx,
+        y: psy,
+        heading: this._vHeading != null ? this._vHeading : this._pose.heading,
+      };
+    }
     this.map.setViewport(sw, sh);
     // a seeded star layer for the streaks (stable per galaxy). The galaxy's own
     // dots ride in the backdrop; this is the dense FTL field the streaks stretch.
@@ -442,7 +455,7 @@ export class MapScene extends Scene {
     for (let i = 0; i < 170; i++) {
       stars.push({ x: rnd() * W, y: rnd() * H, b: 0.25 + rnd() * 0.7 });
     }
-    return { backdrop: this._wcBuf, stars, bodies: [] };
+    return { backdrop: this._wcBuf, stars, bodies: [], shipStart };
   }
 
   // ── persistent cockpit HUD hooks. The visor shows the occupied galaxy; tapping
