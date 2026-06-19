@@ -190,7 +190,9 @@ later removed, 2026-06-18; the universe is now reached via the black-hole-core w
   appears to draw toward the ship. `drawPinchLens` (concentric scaled slices, same family as
   `drawDistorted`) reads a pre-ship snapshot of the field (`lensBuf`) and warps it; the ship +
   its glow/tear draw crisp on top. Ramps in on charge, holds through countdown, releases on
-  launch (`lensK`); off in idle/distort/settle. Tuned values live in the `WARP_LENS` const
+  launch (`lensK`); off in idle/distort/settle. Both warp modes carry it -- the full sequence
+  holds it through the countdown, the condensed sequence (no countdown) is a quick charge ->
+  launch pulse. Tuned values live in the `WARP_LENS` const
   (set in `prototypes/warp-lens.html`: radius / strength / edge softness / ring count).
 - **`VesselScene.warpContext(W, H)`:** renders the system **ship-less** at W×H
   (`render()` takes `opts = {skipVessel, collectStars}`; `_drawVessel` is skipped;
