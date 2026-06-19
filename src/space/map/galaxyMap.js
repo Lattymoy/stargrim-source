@@ -1,21 +1,18 @@
 // ─────────────────────────────────────────────────────────────
-// GalaxyMap — the interactive galaxy + universe nav map, as a
-// mountable component (no DOM-by-id, no RAF, no canvas ownership).
+// GalaxyMap — the interactive galaxy nav map, as a mountable
+// component (no DOM-by-id, no RAF, no canvas ownership).
 //
-// Two tiers, but zoom only drives the galaxy one:
-//   galaxy view  -> inside one galaxy (selectable systems); zoom floors at Z_CROSS,
-//                   the full-galaxy frame -- you CANNOT zoom out into the universe.
-//   universe view -> the endless galaxy field; reached ONLY through the black-hole
-//                    warp (enterUniverse), never by zooming out. The universe is a
-//                    deliberate mystery: what awaits beyond the black hole. Zooming
-//                    back in past Z_CROSS returns you to the home galaxy.
-// (Earlier the zoom crossed seamlessly into the universe; that free preview was
-// removed so the universe stays hidden until you go through the hole.)
+// One tier now: the galaxy view -> inside one galaxy (selectable systems);
+// zoom floors at Z_CROSS (the full-galaxy frame) -- you cannot zoom out.
+// The old universe browse tier was removed (the Core Descent direction): the
+// galactic-core black hole now drops you into a fresh galaxy (mapScene's
+// _descendThroughCore -> bindStandaloneGalaxy), not a navigable universe.
+// `mode` is retained (always 'galaxy') only because mapScene reads it.
 //
 // Both the standalone overworld prototype and the flight prototype mount this,
 // so there is one source of truth. The host owns the canvas + sizing + loop and
 // calls: render(ctx, W, H) each frame, and forwards pointer/wheel events.
-// See [[Space Map Arc]].
+// See [[Space Map Arc]] + [[Core Descent Arc]].
 // ─────────────────────────────────────────────────────────────
 
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
