@@ -189,7 +189,8 @@ per-frame inputs (camera/projection/render-scale), the per-surface palette, and 
 threaded in via a ctx object; surfPhase + a kernel-side nowT moved with it; the blit stays on the
 main thread, so renderTerrain is now a thin wrapper -- build ctx, raster, blit). The kernel now owns
 the ENTIRE terrain pipeline (compute + raster); surfaceWorld only feeds inputs and blits.
-**D DONE (flag-gated OFF, `7ccc19c`).** The worker: rasterTerrain runs on a Web Worker
+**D DONE + SHIPPED ON (`7ccc19c` built flag-off, `dd728bb` flipped the default ON after Mac's
+feel-test).** The worker: rasterTerrain runs on a Web Worker
 (`terrainWorker.js`); the main thread ships the per-frame inputs + palette as plain data and the
 output buffers as transferred ArrayBuffers, and blits the most-recent completed terrain. The host
 (`terrainWorkerHost.js`) double-buffers the transfer pool (one set is with the worker while the
@@ -197,9 +198,11 @@ other is held + blitted, ownership ping-pongs on reply); a gen counter drops a s
 after a render-scale change, and a render-scale change renders that one frame synchronously to
 avoid a blank flash. SUN is reproduced via `computeSun(tod)` and amounts via `configure()`, so no
 lighting/amount serialization. The depth + height buffers round-trip back so the rover still
-occludes against terrain. Flag OFF by default (live game unchanged); evaluate via `?worker=1`
-(mobile) or `window.__terrainWorker(true)` (console). Verified: loads with no errors, terrain
-matches the sync path (no structural diff), main-thread terrain drops to ~0.1ms at 60fps.
+occludes against terrain. ON by default (falls back to the sync path where Worker is unavailable);
+`?worker=0` disables per-load, `window.__terrainWorker(false)` at runtime. Verified side-by-side on
+a heavy world: default (worker) 60fps / main-thread terrain 0.09ms vs `?worker=0` (sync) 25fps /
+28.7ms -- the raster is off the critical path, no errors, terrain matches the sync path (no
+structural diff).
 Verification across the arc is two-pronged: a TEXT-DIFF of moved code (byte-identity -> correct for ALL
 inputs, covering branches a runtime sweep misses) PLUS a 5-biome parity sweep
 (lunar/barren/ice/lava/temperate); C2 also got a true old-vs-new screenshot (no structural diff).
@@ -221,12 +224,12 @@ visible" arc -- raise it on its own if wanted.
 - **The budget per platform:** what is the fps floor on desktop and on mobile (they differ in
   headroom)? Picks the baseline + defines "fast enough" on each; a piece is done only when it
   holds the bar on the tighter platform (mobile), with desktop confirming headroom.
-- **Worker latency (Piece 1 Step D -- BUILT, awaiting Mac's feel-test):** NOT a fixed 1-frame lag.
+- **Worker latency (Piece 1 Step D -- DECIDED, shipped ON `dd728bb`):** NOT a fixed 1-frame lag.
   The worker produces terrain at its OWN render rate, so in light scenes it keeps up (~60fps terrain,
   indistinguishable) but in heavy combat the terrain trails the smooth-60fps foreground (terrain
-  updates at ~its render rate while rover/FX/UI stay 60). The real decision: is
-  smooth-foreground-with-trailing-background better than uniformly-choppy? Flag-gated OFF until Mac
-  feels it via `?worker=1`. The one place the arc touches behavior.
+  updates at ~its render rate while rover/FX/UI stay 60). Mac felt the live build and shipped it ON
+  by default ("so crisp"): smooth-foreground-with-trailing-background beats uniformly-choppy.
+  `?worker=0` is the escape hatch. This was the one place the arc touched behavior.
 - **The "done" bar:** DECIDED -- a hard 60fps floor on **both desktop and mobile**. A piece is
   enough when it holds 60 on the tighter platform (mobile) without regressing desktop; headroom
   beyond 60 is a bonus, not the target. (Mac, 2026-06-18.)
