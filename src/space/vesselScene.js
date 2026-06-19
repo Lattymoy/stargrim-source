@@ -113,6 +113,7 @@ function clampBand(r, b) {
 // a hard cap, zoom out past the framed system to fade up to the galaxy.
 const CAM = {
   START_ZOOM: 0.7, // unified view scale (× BASE_ZOOM) for desktop + mobile — purely a framing choice; ship-clears-star is structural (ORBIT_PAD ratio), independent of this
+  ZOOM_OUT: 0.4, // pinch-zoom-out floor: min zoom as a fraction of the framed default (0.4 → pull back to ~2.5× wider). The framed default is the zoom-IN cap; pinch only pulls back from it.
   PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
   BODY_PX: 5.6, // body draw-size boost (size = cosmetic radius × zoom × this) — scales WITH zoom so bodies+orbits shrink together to fit any screen
   BASE_ZOOM: 0.09, // FIXED world→screen scale for orbit positions (drag-to-pan to see past the viewport)
@@ -150,6 +151,8 @@ export class VesselScene extends Scene {
     this._hole = null; // black-hole screen centre + void radius (per frame)
     this._controls = null;
     this._dpr = 1;
+    this._pointers = new Map(); // active pointers by id (for two-finger pinch-zoom)
+    this._pinchDist = 0; // last two-finger distance (px), 0 when not pinching
     // ── live debug tuners (standard adjustments) — defaults are Mac's
     // dialed-in standard values; the sliders still adjust from here. ──
     this._sizeMul = 5.85; // planetoid (planet/moon) draw-size multiplier
@@ -220,6 +223,9 @@ export class VesselScene extends Scene {
     // to the orbiting mothership is the subject (the reverse of the descent's pod-fire). Only on
     // the surface round-trip -- map/warp entries keep the star-centred system view.
     this._camFollowId = null; // reset per entry; only the surface round-trip below locks a body
+    this._pointers.clear(); // drop any stale pointers/pinch from a prior mount
+    this._pinchDist = 0;
+    this._drag = null;
     if (
       this._location &&
       this._location.fromSurface &&
@@ -984,13 +990,26 @@ export class VesselScene extends Scene {
   // Drag does nothing (view rotation removed). No thrust, no free flight —
   // the vessel is driven only by selection. ──
   pointerDown(id, x, y) {
-    void id;
+    this._pointers.set(id, { x, y });
+    if (this._pointers.size === 2) {
+      // a second finger starts a pinch — end the pan/tap in progress
+      this._pinchDist = this._twoFingerDist();
+      this._drag = null;
+      return;
+    }
     this._drag = { x, y, moved: 0, downX: x, downY: y };
     this._lastPt = { x, y };
   }
 
   pointerMove(id, x, y) {
-    void id;
+    if (this._pointers.has(id)) this._pointers.set(id, { x, y });
+    if (this._pointers.size === 2) {
+      // PINCH-ZOOM (out): scale the camera zoom by the change in finger spacing.
+      const d = this._twoFingerDist();
+      if (this._pinchDist > 0 && d > 0) this._applyZoom(d / this._pinchDist);
+      this._pinchDist = d;
+      return;
+    }
     this._lastPt = { x, y };
     if (!this._drag) return;
     const dx = (x - this._drag.x) * this._dpr;
@@ -1015,6 +1034,26 @@ export class VesselScene extends Scene {
     this._drag.y = y;
   }
 
+  // Distance between the two active pointers (px), for pinch-zoom.
+  _twoFingerDist() {
+    const pts = [...this._pointers.values()];
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
+  // Pinch-zoom-OUT: scale cam.zoom about the screen centre (the framed point stays put),
+  // clamped so the framed default is the zoom-IN cap and CAM.ZOOM_OUT is the pull-back floor.
+  _applyZoom(factor) {
+    const cam = this._cam;
+    if (!cam || !cam.fit) return;
+    const zMax = cam.fit * CAM.START_ZOOM; // the framed default — no zooming in past it
+    const zMin = zMax * CAM.ZOOM_OUT;
+    cam.zoom = Math.max(zMin, Math.min(zMax, cam.zoom * factor));
+    const lim = this._panLimit();
+    cam.panX = Math.max(-lim, Math.min(lim, cam.panX));
+    cam.panY = Math.max(-lim, Math.min(lim, cam.panY));
+  }
+
   // pan clamp: the star can be dragged to roughly the system's outer-orbit
   // radius from centre, so the outermost ring stays reachable but the system
   // never scrolls fully out of view.
@@ -1024,7 +1063,16 @@ export class VesselScene extends Scene {
     return outer * CAM.PAN_LIMIT;
   }
 
-  pointerUp() {
+  pointerUp(id) {
+    this._pointers.delete(id);
+    if (this._pointers.size < 2) this._pinchDist = 0;
+    if (this._pointers.size === 1) {
+      // one finger remains after a pinch: resume panning from it (moved high → not a tap)
+      const [, p] = [...this._pointers.entries()][0];
+      this._drag = { x: p.x, y: p.y, moved: 999, downX: p.x, downY: p.y };
+      this._lastPt = { x: p.x, y: p.y };
+      return;
+    }
     const drag = this._drag;
     this._drag = null;
     if (!drag) return;
@@ -1048,10 +1096,11 @@ export class VesselScene extends Scene {
     }
   }
 
-  wheel() {
-    // Zoom removed from the solar-system view (Mac's call): the camera sits at a
-    // fixed scale, no wheel/pinch zoom and no zoom-out-to-galaxy. WARP leaves the
-    // system; the galaxy is reached from the map, not by zooming out here.
+  wheel(deltaY) {
+    // Desktop parity for the pinch-zoom-out: scroll down zooms out, scroll up eases back
+    // toward the framed default (the zoom-in cap). WARP leaves the system; the galaxy is
+    // reached from the map, not by zooming out here.
+    this._applyZoom(deltaY > 0 ? 0.9 : 1.1);
   }
 
   // nearest selectable body to a CLIENT-px tap (scaled to buffer space)
