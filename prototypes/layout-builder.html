@@ -269,6 +269,7 @@
         T_HS = 0.86;
       let camX = 0,
         camY = 0;
+      let tNow = 0; // seconds, for derelict-light flicker
       const camZ = -12,
         CAM_BACK = 120,
         HORIZON = RH;
@@ -323,16 +324,19 @@
           name: 'Derelict',
           ramp: ['#14161a', '#22262e', '#333a44', '#48515e', '#646f7e', '#8a95a4'],
           rust: '#7a4a2a',
+          glow: '#ff9a3c',
         },
         {
           name: 'Rusthulk',
           ramp: ['#171310', '#2a2018', '#40301f', '#5a4530', '#7a5d40', '#9c7c55'],
           rust: '#b5642a',
+          glow: '#ff5a3c',
         },
         {
           name: 'Frostbound',
           ramp: ['#14181c', '#222a30', '#34424c', '#4a5e6a', '#688290', '#92aab6'],
           rust: '#5a7a86',
+          glow: '#5ad0e6',
         },
       ];
       STATIONS.forEach((s) =>
@@ -344,6 +348,7 @@
           rgb: s.ramp.map(hexRGB),
           treat: 'station',
           tint: hexRGB(s.rust),
+          glow: hexRGB(s.glow),
         }),
       );
       let activeBiome = BIOMES[0];
@@ -382,7 +387,7 @@
         return d < w ? d / w : 1;
       }
       // per-biome surface treatment layered onto the ramp colour
-      function treat(kind, wx, wy, z, sh, lam, col, tint) {
+      function treat(kind, wx, wy, z, sh, lam, col, tint, glow) {
         const floor = z < -2;
         if (kind === 'rock' || kind === 'strata') {
           // sedimentary strata: brightness banding up the wall (z) + faint mottle
@@ -433,29 +438,70 @@
             if (m > 0.45) mix3(col, tint, Math.min(1, (m - 0.45) * 2) * 0.6);
           }
         } else if (kind === 'station') {
-          // man-made hull: panel seam grid (tighter deck grating on the floor) + per-panel
-          // shade variation + rust patches + scorched battle damage (derelict)
-          const P = floor ? 18 : 36,
-            sw = floor ? 2 : 2.8;
-          const seam = Math.min(seamF(wx, P, sw), seamF(wy, P, sw));
-          const sf = 0.5 + 0.5 * seam; // darker grooves between plates
+          // man-made hull: plating + structure that reads as a ship interior
+          const P = floor ? 16 : 30;
+          // panel-seam grid (tighter deck grating on the floor)
+          const seam = Math.min(seamF(wx, P, floor ? 1.8 : 2.6), seamF(wy, P, floor ? 1.8 : 2.6));
+          const sf = 0.45 + 0.55 * seam;
           col[0] *= sf;
           col[1] *= sf;
           col[2] *= sf;
-          const pv = 1 + (hash2(Math.floor(wx / P), Math.floor(wy / P)) - 0.5) * 0.12;
+          // per-plate shade variation
+          const pv = 1 + (hash2(Math.floor(wx / P), Math.floor(wy / P)) - 0.5) * 0.1;
           col[0] *= pv;
           col[1] *= pv;
           col[2] *= pv;
+          // rivets: dark bolt dots at the plate corners
+          if (seamF(wx, P, 2.4) < 0.6 && seamF(wy, P, 2.4) < 0.6) {
+            col[0] *= 0.74;
+            col[1] *= 0.74;
+            col[2] *= 0.74;
+          }
+          // rust streaks
           if (tint) {
             const r = vn(wx * 0.03, wy * 0.03);
-            if (r > 0.55) mix3(col, tint, Math.min(1, (r - 0.55) * 2) * 0.45);
+            if (r > 0.55) mix3(col, tint, Math.min(1, (r - 0.55) * 2) * 0.4);
           }
+          // scorched battle damage
           const sc = vn(wx * 0.05 + 19, wy * 0.05 + 7);
           if (sc > 0.66) {
-            const d = 1 - Math.min(1, (sc - 0.66) * 3) * 0.42;
+            const d = 1 - Math.min(1, (sc - 0.66) * 3) * 0.45;
             col[0] *= d;
             col[1] *= d;
             col[2] *= d;
+          }
+          if (!floor) {
+            // bulkhead ribs: brighter vertical structural frames at wide intervals
+            const rib = seamF(wx, 84, 5.5);
+            if (rib < 1) {
+              const b = 1 + (1 - rib) * 0.42;
+              col[0] *= b;
+              col[1] *= b;
+              col[2] *= b;
+            }
+            if (glow) {
+              // emergency light strip low on the wall, with dead + flickering segments (derelict)
+              if (z > -7.5 && z < -5.5) {
+                const seg = Math.floor(wx / 46);
+                if (hash2(seg, 3) >= 0.22) {
+                  const fl = 0.55 + 0.45 * Math.sin(tNow * (2.2 + hash2(seg, 9) * 3) + seg * 1.7);
+                  const flick = hash2(seg, 5) < 0.32 ? fl : 0.9;
+                  mix3(col, glow, 0.72 * flick);
+                }
+              }
+              // console / status lights: rare bright dots still drawing power, blinking
+              const cgx = Math.floor(wx / 22),
+                cgy = Math.floor(z * 1.5);
+              if (hash2(cgx, cgy * 7 + 13) > 0.93 && seamF(wx, 22, 3) > 0.4) {
+                const blink = Math.sin(tNow * 4 + cgx) > 0.2 ? 1 : 0.15;
+                mix3(col, glow, 0.85 * blink);
+              }
+            }
+          } else {
+            // deck: occasional yellow hazard chevron bands
+            if (((Math.floor(wy / 70) % 5) + 5) % 5 === 0) {
+              if (((Math.floor((wx + wy) / 8) % 2) + 2) % 2 === 0) mix3(col, [228, 198, 48], 0.5);
+            }
           }
         }
       }
@@ -477,7 +523,7 @@
         sh *= 0.74 + 0.26 * smooth(hfac);
         // paint the wall/floor through the active biome ramp (shadow -> lit maps dark -> light stop)
         const col = rampRGB(activeBiome.rgb, (sh - 0.25) / 0.85);
-        treat(activeBiome.treat, wx, wy, z, sh, lam, col, activeBiome.tint);
+        treat(activeBiome.treat, wx, wy, z, sh, lam, col, activeBiome.tint, activeBiome.glow);
         if (showZones && z < -2 && combatAt(wx, wy)) {
           col[0] = Math.min(255, col[0] + 20);
           col[1] *= 0.84;
@@ -1257,6 +1303,7 @@
           running = false;
           return;
         }
+        tNow = performance.now() / 1000;
         update();
         renderView();
         requestAnimationFrame(loop);

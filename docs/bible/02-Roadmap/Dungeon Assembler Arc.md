@@ -375,6 +375,18 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   Gates green (lint/format/typecheck/build). NOTE: `test:fast` has a PRE-EXISTING unrelated
   failure `class-editor-audit galaxy.BH_SIZE: slider has no tuning value` from the parallel
   galaxy-map black-hole work (8129b16), not this change. Awaiting Mac reacting.
+
+  **Derelict station pushed to read as a real ship interior (2026-06-18, Mac: "make it feel
+  like an actual ship inside"):** the first pass was a metal-painted cave; this adds built
+  structure on top of the plating. Walls now carry vertical **bulkhead ribs** (brighter
+  structural frames at wide intervals), a low **emergency light strip** that runs around the
+  room in the variant's glow colour with **dead and flickering segments** (per-segment hash +
+  a `tNow` time source set each frame in the walk loop, so derelict lights actually flicker),
+  **rivets** (dark bolt dots at every plate corner), and rare **console / status lights**
+  (bright blinking dots still drawing power). Floors get **yellow hazard chevron bands** on the
+  deck grating. Each station variant has its own emergency glow (Derelict amber, Rusthulk red,
+  Frostbound cyan). The flicker animates continuously in WALK. Build + hard gates green (the
+  only test:fast red is the pre-existing galaxy.BH_SIZE). Awaiting Mac reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
