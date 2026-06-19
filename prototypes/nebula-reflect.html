@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Nebula Cross-Scale Reflect — preview</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #04050a;
+        color: #cfe;
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 8px 10px 4px;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 14px;
+        letter-spacing: 0.3px;
+      }
+      header p {
+        margin: 3px 0 0;
+        color: #8aa;
+        font-size: 11px;
+      }
+      .stage {
+        padding: 6px 10px;
+      }
+      canvas {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 4/3;
+        display: block;
+        border: 1px solid #1b2740;
+        border-radius: 6px;
+        background: #05060a;
+        image-rendering: auto;
+      }
+      .frame {
+        text-align: center;
+        font-size: 12px;
+        letter-spacing: 1px;
+        color: #9fd;
+        padding: 4px 0 0;
+        min-height: 18px;
+      }
+      .controls {
+        position: sticky;
+        bottom: 0;
+        background: #070a12;
+        border-top: 1px solid #16223a;
+        padding: 8px 10px 12px;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 6px;
+        -webkit-overflow-scrolling: touch;
+      }
+      button,
+      select {
+        min-height: 44px;
+        flex: 0 0 auto;
+        background: #122038;
+        color: #cfe;
+        border: 1px solid #25395e;
+        border-radius: 6px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+      button:active {
+        background: #1d3358;
+      }
+      button.on {
+        background: #21507a;
+        border-color: #3a78b0;
+      }
+      .slider {
+        margin: 6px 0;
+      }
+      .slider label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #9ab;
+        margin-bottom: 2px;
+      }
+      .slider label b {
+        color: #cfe;
+        font-variant-numeric: tabular-nums;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 26px;
+        -webkit-appearance: none;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 4px;
+        background: #25395e;
+        border-radius: 3px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        margin-top: -11px;
+        border-radius: 50%;
+        background: #4d9fe0;
+        border: 2px solid #cfe;
+      }
+      input[type='range']::-moz-range-track {
+        height: 4px;
+        background: #25395e;
+        border-radius: 3px;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #4d9fe0;
+        border: 2px solid #cfe;
+      }
+      .zrow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .zrow input[type='range'] {
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Nebula cross-scale reflect — preview</h1>
+      <p>
+        One master field, sampled at three nested scales. Scrub the zoom to fall from the universe
+        framing, through the galaxy, into a single system — the same gas magnifies. Rings mark the
+        region that becomes the next view in.
+      </p>
+    </header>
+    <div class="stage">
+      <canvas id="cv"></canvas>
+      <div class="frame" id="frameLbl">UNIVERSE</div>
+    </div>
+
+    <div class="controls">
+      <div class="zrow">
+        <input id="zoomT" type="range" min="0" max="1000" value="0" />
+        <button id="play">▶ Play</button>
+      </div>
+      <div class="row">
+        <button data-snap="0">Universe</button>
+        <button data-snap="0.5">Galaxy</button>
+        <button data-snap="1">System</button>
+        <button id="reroll">⟳ Region</button>
+      </div>
+
+      <div class="slider">
+        <label>universe→galaxy zoom (M1) <b id="m1v">8.0</b></label>
+        <input id="m1" type="range" min="2" max="30" step="0.1" value="8" />
+      </div>
+      <div class="slider">
+        <label>galaxy→system zoom (M2) <b id="m2v">8.0</b></label>
+        <input id="m2" type="range" min="2" max="30" step="0.1" value="8" />
+      </div>
+      <div class="slider">
+        <label>universe framing width (field units) <b id="uwv">200</b></label>
+        <input id="uw" type="range" min="60" max="600" step="5" value="200" />
+      </div>
+
+      <div class="row">
+        <select id="pal">
+          <option value="abyss">abyss</option>
+          <option value="emberveil">emberveil</option>
+          <option value="oxide">oxide</option>
+          <option value="auric">auric</option>
+        </select>
+        <button id="rings" class="on">Rings: on</button>
+        <button id="copy">⧉ Copy tuning</button>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+
+    <script type="module">
+      import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED } from '../src/space/map/nebulaField.js';
+      import { randSeed } from '../src/space/celestial/noise.js';
+
+      const cv = document.getElementById('cv');
+      const W = 420,
+        H = 315;
+      cv.width = W;
+      cv.height = H;
+      const ctx = cv.getContext('2d');
+      const buf = document.createElement('canvas');
+      const bctx = buf.getContext('2d');
+
+      const D = {
+        zoomT: 0, // 0..1
+        M1: 8,
+        M2: 8,
+        UNI_W: 200,
+        pal: 'abyss',
+        rings: true,
+        anchorSeed: 1337,
+      };
+
+      // anchor (the chosen galaxy's position in the master field)
+      function anchor() {
+        return [randSeed(D.anchorSeed >>> 0, 7) * 6000, randSeed(D.anchorSeed >>> 0, 11) * 6000];
+      }
+
+      const logLerp = (a, b, t) => a * Math.pow(b / a, t);
+      function widthAt(t) {
+        const GAL = D.UNI_W / D.M1;
+        const SYS = GAL / D.M2;
+        return t <= 0.5 ? logLerp(D.UNI_W, GAL, t / 0.5) : logLerp(GAL, SYS, (t - 0.5) / 0.5);
+      }
+
+      function frameName(t) {
+        if (t < 0.02) return 'UNIVERSE';
+        if (t < 0.48) return 'UNIVERSE → GALAXY';
+        if (t < 0.52) return 'GALAXY';
+        if (t < 0.98) return 'GALAXY → SYSTEM';
+        return 'SYSTEM (in-system skybox)';
+      }
+
+      function renderField(res) {
+        const bw = res,
+          bh = Math.round((res * H) / W);
+        buf.width = bw;
+        buf.height = bh;
+        const [ax, ay] = anchor();
+        const w = widthAt(D.zoomT);
+        const wy = (w * H) / W;
+        const T = { ...NEBULA_TUNING, palette: D.pal };
+        const img = bctx.createImageData(bw, bh);
+        const d = img.data;
+        for (let py = 0; py < bh; py++) {
+          const fy = ay + ((py + 0.5) / bh - 0.5) * 2 * wy;
+          for (let px = 0; px < bw; px++) {
+            const fx = ax + ((px + 0.5) / bw - 0.5) * 2 * w;
+            const n = sampleNebula(fx, fy, NEB_FIELD_SEED, T);
+            const o = (py * bw + px) * 4;
+            d[o] = Math.min(255, 5 + n[0]);
+            d[o + 1] = Math.min(255, 6 + n[1]);
+            d[o + 2] = Math.min(255, 10 + n[2]);
+            d[o + 3] = 255;
+          }
+        }
+        bctx.putImageData(img, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.clearRect(0, 0, W, H);
+        ctx.drawImage(buf, 0, 0, W, H);
+        if (D.rings) drawRings(w);
+      }
+
+      function ring(r, label, col) {
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = col;
+        ctx.font = '11px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, W / 2, H / 2 - r - 4);
+        ctx.restore();
+      }
+      function drawRings(w) {
+        const GAL = D.UNI_W / D.M1;
+        const SYS = GAL / D.M2;
+        const gr = (GAL / w) * (W / 2);
+        if (gr > 7 && gr < W * 0.96) ring(gr, 'GALAXY', 'rgba(120,200,255,0.85)');
+        const sr = (SYS / w) * (W / 2);
+        if (sr > 7 && sr < W * 0.96) ring(sr, 'SYSTEM', 'rgba(255,200,120,0.9)');
+      }
+
+      // adaptive res: low while interacting, high when idle
+      let idleTimer = null;
+      function draw(interacting) {
+        document.getElementById('frameLbl').textContent = frameName(D.zoomT);
+        renderField(interacting ? 150 : 150);
+        if (idleTimer) clearTimeout(idleTimer);
+        if (interacting)
+          idleTimer = setTimeout(() => {
+            if (!playing) renderField(360);
+          }, 180);
+      }
+
+      // ── controls ──
+      const $ = (id) => document.getElementById(id);
+      function syncLabels() {
+        $('m1v').textContent = D.M1.toFixed(1);
+        $('m2v').textContent = D.M2.toFixed(1);
+        $('uwv').textContent = D.UNI_W;
+        $('zoomT').value = String(Math.round(D.zoomT * 1000));
+      }
+
+      $('zoomT').addEventListener('input', (e) => {
+        D.zoomT = +e.target.value / 1000;
+        draw(true);
+      });
+      document.querySelectorAll('[data-snap]').forEach((b) =>
+        b.addEventListener('click', () => {
+          D.zoomT = +b.dataset.snap;
+          syncLabels();
+          draw(true);
+        }),
+      );
+      $('m1').addEventListener('input', (e) => {
+        D.M1 = +e.target.value;
+        syncLabels();
+        draw(true);
+      });
+      $('m2').addEventListener('input', (e) => {
+        D.M2 = +e.target.value;
+        syncLabels();
+        draw(true);
+      });
+      $('uw').addEventListener('input', (e) => {
+        D.UNI_W = +e.target.value;
+        syncLabels();
+        draw(true);
+      });
+      $('pal').addEventListener('change', (e) => {
+        D.pal = e.target.value;
+        draw(true);
+      });
+      $('rings').addEventListener('click', () => {
+        D.rings = !D.rings;
+        $('rings').textContent = 'Rings: ' + (D.rings ? 'on' : 'off');
+        $('rings').classList.toggle('on', D.rings);
+        draw(true);
+      });
+      $('reroll').addEventListener('click', () => {
+        D.anchorSeed = (Math.random() * 1e9) >>> 0;
+        draw(true);
+      });
+      $('reset').addEventListener('click', () => {
+        Object.assign(D, { zoomT: 0, M1: 8, M2: 8, UNI_W: 200, pal: 'abyss', anchorSeed: 1337 });
+        $('m1').value = 8;
+        $('m2').value = 8;
+        $('uw').value = 200;
+        $('pal').value = 'abyss';
+        syncLabels();
+        draw(true);
+      });
+      $('copy').addEventListener('click', () => {
+        const t = JSON.stringify(
+          { M1: D.M1, M2: D.M2, UNI_W: D.UNI_W, palette: D.pal, anchorSeed: D.anchorSeed },
+          null,
+          0,
+        );
+        if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => prompt('tuning', t));
+        else prompt('tuning', t);
+      });
+
+      // ── play (auto zoom in then out, looping) ──
+      let playing = false,
+        raf = 0,
+        dir = 1;
+      function loop() {
+        D.zoomT += dir * 0.006;
+        if (D.zoomT >= 1) {
+          D.zoomT = 1;
+          dir = -1;
+        } else if (D.zoomT <= 0) {
+          D.zoomT = 0;
+          dir = 1;
+        }
+        syncLabels();
+        draw(true);
+        if (playing) raf = requestAnimationFrame(loop);
+      }
+      $('play').addEventListener('click', () => {
+        playing = !playing;
+        $('play').textContent = playing ? '⏸ Pause' : '▶ Play';
+        $('play').classList.toggle('on', playing);
+        if (playing) raf = requestAnimationFrame(loop);
+        else {
+          cancelAnimationFrame(raf);
+          draw(true);
+        }
+      });
+
+      syncLabels();
+      draw(false);
+    </script>
+  </body>
+</html>
