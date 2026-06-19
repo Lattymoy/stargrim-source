@@ -221,13 +221,23 @@ readout there. Profile on both desktop and a representative mobile device; the t
 budget is the binding bar, desktop confirms the headroom.
 
 ## Key files + anchors
-- `src/space/surfaceWorld.js` -- `renderTerrain` (~876), `sizeBuffers` / `terData32` Uint32 view
-  (~857-871), the adaptive-RS governor (~1500-1530), `depthClipDraw` (~1557), `renderMorph`, the
-  FX gradient sites (grep `createRadialGradient`).
-- `src/morph/rover.js` -- `renderRoverSprite` (~571, the per-pixel z-buffer), `renderRoverShadow`
-  (~527).
-- Verification hooks: `__runtime.goto('surface')`, a temp `__dbgCombat`-style force-wave (from the
-  combat-port session), `window.__perf` (added in P0).
+- `src/space/terrainKernel.js` -- the terrain compute, extracted here (Piece 1 Steps A + B1 + B2):
+  `computeSun` + 8 noise helpers (hash/vnoise/fbm/ridged/ihash/ss/cellEdge/mixc), the 27 terrain
+  constants, the 14 field/elevation fns (baseElev, the crater/volcano/river/barren/ice fields,
+  temperateField, lavaHeat, elevAt, roverGroundH), and `configure({craterAmt,barrenAmt,iceAmt,
+  lavaAmt,tempAmt})` which surfaceWorld calls per-surface to set the biome amounts. surfaceWorld
+  imports the amounts back as LIVE bindings. The kernel imports nothing from surfaceWorld (no
+  cycle). riverCarve + iceBase are kernel-internal (only temperateField/roverGroundH call them).
+  renderTerrain + surfPhase + nowT land here in Step C; the worker wraps it in Step D.
+- `src/space/surfaceWorld.js` -- `renderTerrain` (~454, calls the kernel fields + reads `_terrAux`),
+  `sizeBuffers` / `terData32` Uint32 view, the adaptive-RS governor, `depthClipDraw`, `renderMorph`,
+  the FX gradient sites (grep `createRadialGradient`). The reusable `_terrAux` aux object (the B1
+  out-param that replaced the 4 module-global terrain scratch vars) is declared at ~121.
+- `src/morph/rover.js` -- `renderRoverSprite` (~571, the per-pixel z-buffer), `renderRoverShadow`.
+- Verification hooks (all on `window`): `__perf` (profiler), `__terrainParity` (the look-parity
+  gate) + `__forceWave` + `__combat`, `__biome` (active biome amounts -- tags a parity sweep),
+  `__terrain` (raw buffer). Harness: `test-harness/surface-perf.mjs` (in-combat baseline + parity
+  gate); the throwaway multi-biome sweep pattern is in the Step B commits.
 - [[Rendering & Display]] (renderer architecture), [[World Architecture Roadmap]] (engine direction).
 
 ## Resume cold (checklist)
