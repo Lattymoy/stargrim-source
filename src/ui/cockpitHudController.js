@@ -21,13 +21,14 @@
 import { renderCockpitHud, renderVisorHud, renderDestinationPopup, cfgFor } from './cockpitHud.js';
 import { renderDescendPanel } from './descendPanel.js';
 import { ShipPanelController } from './shipPanelController.js';
+import { CargoPanelController } from './cargoPanelController.js';
 import { getSchematicBundle } from '../space/map/schematicRender.js';
 import { GLYPH_H } from './pixelText.js';
 
 const ICON_FOR = { system: 'system', galaxy: 'galaxy', sector: 'sector', universe: 'sector' };
 
 export class CockpitHud {
-  constructor() {
+  constructor(game) {
     this._t = 0;
     this._W = 0;
     this._H = 0;
@@ -42,6 +43,7 @@ export class CockpitHud {
     this._descendOpen = false; // is the descend panel currently open?
     this._descendPan = { x: 0, y: 0, field: null }; // schematic drag-to-pan state + field rect
     this._ship = new ShipPanelController(); // the in-game SHIP menu (panel + BUILD)
+    this._cargo = new CargoPanelController(game); // the CARGO panel (weapon swap)
   }
 
   _cfg(W, scale = 1) {
@@ -112,6 +114,7 @@ export class CockpitHud {
     }
     // the SHIP menu (expandable panel) renders over the scene, beneath the bar
     this._ship.render(ctx, W, H, cfg);
+    this._cargo.render(ctx, W, H, cfg);
     renderCockpitHud(ctx, W, H, cfg, {
       active: st.active || '',
       context: st.context || 'other',
@@ -191,9 +194,13 @@ export class CockpitHud {
       this._press = { id: bay, x: bx, y: by, moved: 0 };
       return true; // the bar swallows the tap even on its dead zones (no scene pan)
     }
-    // SHIP menu open → it claims all non-bar input (pan / crew / build)
+    // SHIP / CARGO menu open → it claims all non-bar input (pan / crew / build / stash)
     if (this._ship.active) {
       this._ship.pointerDown(bx, by);
+      return true;
+    }
+    if (this._cargo.active) {
+      this._cargo.pointerDown(bx, by);
       return true;
     }
     return false;
@@ -213,6 +220,7 @@ export class CockpitHud {
       return;
     }
     if (this._ship.active) this._ship.pointerMove(bx, by);
+    if (this._cargo.active) this._cargo.pointerMove(bx, by);
   }
 
   pointerUp(scene) {
@@ -226,7 +234,15 @@ export class CockpitHud {
           return;
         }
         if (p.id === 'SHIP') {
+          const wasOpen = this._ship.active;
           this._ship.toggle(); // the SHIP bay toggles the menu (was inert)
+          if (!wasOpen) this._cargo.close(); // SHIP and CARGO panels are mutually exclusive
+          return;
+        }
+        if (p.id === 'CARGO') {
+          const wasOpen = this._cargo.active;
+          this._cargo.toggle(); // the CARGO bay toggles the panel (was inert)
+          if (!wasOpen) this._ship.close(); // SHIP and CARGO panels are mutually exclusive
           return;
         }
         if (scene && scene.hudAction) {
@@ -238,5 +254,6 @@ export class CockpitHud {
       return;
     }
     if (this._ship.active) this._ship.pointerUp();
+    if (this._cargo.active) this._cargo.pointerUp();
   }
 }

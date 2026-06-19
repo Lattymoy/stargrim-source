@@ -70,7 +70,7 @@ export class Runtime {
     // the persistent cockpit HUD overlay, drawn on top of any scene that opts
     // in (scene.hud === true); _hudPointers tracks pointers the HUD claimed so
     // their move/up route to the HUD, not the scene.
-    this._hud = new CockpitHud();
+    this._hud = new CockpitHud(this.game);
     this._hudPointers = new Set();
 
     // transition state
