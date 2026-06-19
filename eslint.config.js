@@ -26,6 +26,14 @@ export default [
         fetch: 'readonly',
         Image: 'readonly',
         Audio: 'readonly',
+        ImageData: 'readonly',
+        Worker: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+        // Web Worker context (terrainWorker.js)
+        self: 'readonly',
+        postMessage: 'readonly',
+        onmessage: 'writable',
         // Phaser global if loaded via script tag; harmless when imported.
         Phaser: 'readonly',
       },

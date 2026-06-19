@@ -67,6 +67,12 @@ import {
   tempAmt,
 } from './terrainKernel.js';
 import {
+  tick as workerTick,
+  needsSyncFrame as workerNeedsSync,
+  notePrimed as workerNotePrimed,
+  dispose as workerDispose,
+} from './terrainWorkerHost.js';
+import {
   GREATSWORD_COMBO,
   HEAVYBOLT_COMBO,
   comboReach,
@@ -429,7 +435,23 @@ function sizeBuffers(w, h) {
 }
 
 // ── the terrain draw (faithful; the final composite is split out into renderSurface) ──
+// Step D: off-thread terrain raster, flag-gated OFF by default (live game unchanged). Evaluate it
+// via `?worker=1` in the URL (mobile-friendly) or window.__terrainWorker(true) in a console.
+let USE_WORKER =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('worker') === '1';
+if (typeof window !== 'undefined')
+  window['__terrainWorker'] = (on) => {
+    USE_WORKER = on !== false;
+    if (!USE_WORKER) workerDispose();
+    return USE_WORKER;
+  };
+
 function renderTerrain() {
+  if (USE_WORKER) {
+    renderTerrainWorker();
+    return;
+  }
   rasterTerrain({
     cam,
     camZ,
@@ -457,6 +479,55 @@ function renderTerrain() {
     heightBuf,
   });
   terCtx.putImageData(terImg, 0, 0);
+}
+
+// Off-thread path: the worker fills the terrain buffers; the main thread blits the most-recent
+// completed set (so terrain trails the foreground by the worker's render time). A render-scale
+// change reallocates the pool, so that frame renders synchronously to avoid a blank flash.
+function renderTerrainWorker() {
+  const w = terBuf.width,
+    h = terBuf.height;
+  const ctxData = {
+    cam,
+    camZ,
+    camVert,
+    camShX,
+    nowT,
+    RS,
+    ZV,
+    HORIZON,
+    T_CT,
+    T_HS,
+    BH,
+    pRamp,
+    W_SHALLOW,
+    W_DEEP,
+    W_FOAM,
+    SAND,
+    GRASS,
+    DIRT,
+    LAVA_BASE,
+    LAVA_HOT,
+  };
+  if (workerNeedsSync(w, h)) {
+    rasterTerrain({ ...ctxData, terBuf, terData32, depthBuf, heightBuf });
+    terCtx.putImageData(terImg, 0, 0);
+    workerNotePrimed(w, h);
+    return;
+  }
+  const ready = workerTick({
+    ctx: ctxData,
+    amounts: { craterAmt, barrenAmt, iceAmt, lavaAmt, tempAmt },
+    tod,
+    w,
+    h,
+  });
+  if (ready) {
+    terCtx.putImageData(new ImageData(new Uint8ClampedArray(ready.pixels), ready.w, ready.h), 0, 0);
+    depthBuf = new Float32Array(ready.depth);
+    heightBuf = new Float32Array(ready.height);
+  }
+  // else: the worker is still rendering -> terBuf holds the last terrain (valid, same size)
 }
 
 // Render the configured surface into the scene context. opts.time drives the
