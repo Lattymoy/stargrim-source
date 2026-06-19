@@ -964,6 +964,13 @@ function w2sG(wx, wy) {
 // ── blit a rover-attached buffer, clearing each column from the crest of any
 //    nearer + higher terrain down (terrain depth-occlusion; faithful) ──
 function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
+  if (gasGiantMode) {
+    // gas giant: no terrain, so no crest occlusion. The depth/height buffers aren't refreshed on this
+    // path (renderTerrain is skipped), and clipping the sprite against their stale contents is exactly
+    // what made the ship flicker as it banked through a turn. Draw it whole.
+    gctx.drawImage(buf, 0, 0, buf.width, buf.height, destX, destY, dW, dH);
+    return;
+  }
   const bw = buf.width,
     bh = buf.height;
   const TBWp = terBuf.width,
