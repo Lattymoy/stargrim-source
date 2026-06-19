@@ -170,6 +170,13 @@ round-trip), so the dock + body positions are valid. The take-off carries the **
 body re-rendered as a plain star system on return. The cinematic can't be headless-tested (the full
 runtime does not boot headless); it was verified standalone (both phases) + by reading the wiring.
 
+The return is **planet-focused**: the take-off carries a `fromSurface` tag, and the vessel scene,
+on re-parking orbit at that body, pans the camera onto it and zooms in to frame the pod's return to
+the orbiting mothership (`extent = 1.7 * max(orbit radius, body radius)`, fit to the screen) rather
+than revealing the star-centred system view. This frames both the cinematic and the live vessel view
+it hands to. Map/warp entries keep the system view. (Edge case: panning onto the *outermost* body
+exceeds the drag clamp, so the first manual drag there snaps slightly toward the star.)
+
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
 > **SUPERSEDED (2026-06-17) by [[Interior Scenes Arc]].** Interiors are now
