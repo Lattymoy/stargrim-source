@@ -23,6 +23,7 @@ import {
   renderVisorHud,
   renderDestinationPopup,
   DEFAULT_CFG,
+  scaleCfg,
 } from './cockpitHud.js';
 import { renderDescendPanel } from './descendPanel.js';
 import { ShipPanelController } from './shipPanelController.js';
@@ -50,21 +51,7 @@ export class CockpitHud {
   }
 
   _cfg(W, scale = 1) {
-    const base = DEFAULT_CFG[W < 560 ? 'mobile' : 'desktop'];
-    if (!scale || Math.abs(scale - 1) < 0.001) return base;
-    // Full-res scenes hand us a >1 scale so the HUD stays the same on-screen size
-    // as on the fixed virtual buffer. Scale pixel fields (fractions track W on
-    // their own); round labelScale so the bitfont stays crisp.
-    return {
-      ...base,
-      barH: base.barH * scale,
-      centerRise: base.centerRise * scale,
-      accentW: base.accentW * scale,
-      popupH: base.popupH * scale,
-      visorTop: base.visorTop * scale,
-      padX: base.padX * scale,
-      labelScale: Math.max(1, Math.round(base.labelScale * scale)),
-    };
+    return scaleCfg(DEFAULT_CFG[W < 560 ? 'mobile' : 'desktop'], scale);
   }
 
   render(ctx, W, H, scene, scale = 1) {

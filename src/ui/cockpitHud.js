@@ -63,6 +63,24 @@ export const DEFAULT_CFG = {
   },
 };
 
+// Scale a cfg profile's pixel fields by `scale` (the fractional fields track W on their
+// own; labelScale rounds so the bitfont stays crisp). Used wherever the HUD is drawn into
+// a buffer whose height differs from the virtual reference -- full-res scenes (the live
+// controller) and the warp chrome -- so it keeps the same on-screen size everywhere.
+export function scaleCfg(base, scale) {
+  if (!scale || Math.abs(scale - 1) < 0.001) return base;
+  return {
+    ...base,
+    barH: base.barH * scale,
+    centerRise: base.centerRise * scale,
+    accentW: base.accentW * scale,
+    popupH: base.popupH * scale,
+    visorTop: base.visorTop * scale,
+    padX: base.padX * scale,
+    labelScale: Math.max(1, Math.round(base.labelScale * scale)),
+  };
+}
+
 export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 'LOG'] };
 
 // Center button = context action. Falls back to MENU ("stubbed for other").

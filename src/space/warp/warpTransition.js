@@ -24,7 +24,13 @@
 // renderStar / renderGalaxy). The warp VFX + audio are the authored work.
 // ─────────────────────────────────────────────────────────────
 
-import { PALETTE, DEFAULT_CFG, renderCockpitHud, renderVisorHud } from '../../ui/cockpitHud.js';
+import {
+  PALETTE,
+  DEFAULT_CFG,
+  renderCockpitHud,
+  renderVisorHud,
+  scaleCfg,
+} from '../../ui/cockpitHud.js';
 import { renderVesselInto, applyPaint } from '../../vessel/vessel.js';
 import { glyphRows as titleRows, glyphWidth as titleW } from '../../ui/titleFont.js';
 import { glyphRows as headerRows, glyphWidth as headerW } from '../../ui/headerFont.js';
@@ -132,6 +138,7 @@ let _onComplete = null;
 let _fromLoc = null; // origin location label {icon,name,sub} for the chrome (early phase)
 let _shipStart = null; // origin ship screen pose {x,y,heading} so the ship eases from it, not a snap
 let _toLoc = null; // destination location label (arrival phase)
+let _chromeScale = 1; // cockpit-chrome cfg scale (RH/VIRTUAL_H from the host) so the warp HUD matches the live overlay size
 let _ready = false; // canvas/buffers built
 let _running = false; // a warp is in progress
 let warpW = RW; // dynamic render width (= RH * viewport aspect); height stays RH
@@ -1000,8 +1007,13 @@ function renderChrome(W, H, loc, hudState) {
   const key = loc.name + '|' + hudState.context;
   if (key !== chromeLoc) {
     chromeCtx.clearRect(0, 0, W, H);
-    renderVisorHud(chromeCtx, W, H, DEFAULT_CFG.mobile, loc);
-    renderCockpitHud(chromeCtx, W, H, DEFAULT_CFG.mobile, hudState);
+    // The cockpit HUD is designed for the VIRTUAL_H flight buffer; the warp frame is RH tall,
+    // so scale the cfg up by the host-supplied chromeScale (RH/VIRTUAL_H) to keep the HUD the
+    // same on-screen size as the live overlay -- otherwise it renders ~11% small and the UI
+    // visibly shrinks the moment a warp starts.
+    const cfg = scaleCfg(DEFAULT_CFG.mobile, _chromeScale);
+    renderVisorHud(chromeCtx, W, H, cfg, loc);
+    renderCockpitHud(chromeCtx, W, H, cfg, hudState);
     chromeLoc = key;
   }
   return chromeBuf;
@@ -1499,6 +1511,7 @@ export function startWarp(opts = {}) {
   _onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
   _fromLoc = opts.fromLoc || null;
   _toLoc = opts.toLoc || null;
+  _chromeScale = opts.chromeScale || 1;
   _shipStart = opts.shipStart || null;
   shipCached = false;
   _running = true;
