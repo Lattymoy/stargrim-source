@@ -273,31 +273,33 @@ const fullRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
 assert(fullRamp && fullRamp[1] > idleGain, 'moving ramps the drive up above idle');
 assert(voiceCount() === 1, 'moving does not add a voice (same drive, louder)');
 
-setMovement('vessel', false);
+// ---- 12. both ships share one drive -- switching ship does NOT re-voice ----
+const playsBeforeShip = playOrder.length;
+setMovement('starship', true); // same track as vessel, still moving
+await flush();
+assert(
+  playOrder.length === playsBeforeShip && voiceCount() === 1,
+  'switching vessel -> starship keeps the same drive (shared track, no re-voice)',
+);
+assert(
+  [...connected].find((g) => g._dest instanceof Gain) === mg,
+  'the movement voice is unchanged across the ship switch',
+);
+
+setMovement('starship', false); // motion flips -> ramp back to idle
 await flush();
 const backRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
 assert(backRamp && backRamp[1] === idleGain, 'stopping ramps the drive back to the idle level');
 
-// unchanged motion must not re-ramp every frame (per-frame calls are cheap)
+// unchanged motion -- even across a ship label change -- must not re-ramp each frame
 const callsBefore = mg.gain.calls.length;
-setMovement('vessel', false);
+setMovement('starship', false);
 setMovement('vessel', false);
 await flush();
 assert(
   mg.gain.calls.length === callsBefore,
   'unchanged motion adds no gain calls (no per-frame thrash)',
 );
-
-// ---- 12. switching ship crossfades the drive, never accumulating ----
-const playsBeforeShip = playOrder.length;
-setMovement('starship', true);
-await flush();
-assert(
-  playOrder.length > playsBeforeShip && playOrder[playOrder.length - 1] === 'travel-starship',
-  'switching to the starship plays its track',
-);
-await advance(2); // the old vessel voice fades out + releases
-assert(voiceCount() === 1, 'after the crossfade only the starship drive remains (no accumulation)');
 
 // ---- 13. no ship fades the drive out ----
 setMovement(null, false);

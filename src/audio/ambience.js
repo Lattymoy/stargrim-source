@@ -257,23 +257,24 @@ export function onScene(sceneKey, opts) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Movement drive — the ship's engine OVER the bed, its gain an envelope on
+// Movement drive -- the ship's engine OVER the bed, its gain an envelope on
 // motion: a low idle when parked / hovering that swells to full while moving.
-// The track is the active scene's ship: the mothership's drive in flight + map,
-// the Morpher's starship form on the surface. The runtime calls setMovement()
-// each frame from the active scene's shipMotion(); ship === null (a scene with no
-// ship, or none active) fades it out. One voice, swapped with a short crossfade
-// when the ship changes -- it never accumulates.
+// Both ships currently share ONE drive (the vessel's layered take, Mac's call),
+// so the voice keys off the resolved FILE: switching between ships that map to
+// the same track never re-voices. The runtime calls setMovement() each frame
+// from the active scene's shipMotion(); ship === null (a scene with no ship, or
+// none active) fades it out. One voice, swapped with a short crossfade only when
+// the FILE changes -- it never accumulates.
 // ─────────────────────────────────────────────────────────────
-const MOVE_TRACKS = { vessel: 'travel-vessel', starship: 'travel-starship' };
+const MOVE_TRACKS = { vessel: 'travel-vessel', starship: 'travel-vessel' };
 const MOVE_GAIN_IDLE = 0.12; // parked / hovering -- the drive idling quiet
 const MOVE_GAIN_FULL = 0.4; // in transit / flying -- full
 const MOVE_RAMP = 0.7; // seconds, the gain swells between idle and full
-const MOVE_XFADE = 0.8; // seconds, swap the drive when the ship changes / fade out
+const MOVE_XFADE = 0.8; // seconds, swap the drive when the file changes / fade out
 
 let _moveVoice = null; // { file, src, gain } or null
-let _moveShip = null; // active ship key ('vessel' | 'starship') or null
-let _moveOn = false; // last applied motion state for the active ship
+let _moveFile = null; // active drive file, or null
+let _moveOn = false; // last applied motion state for the active drive
 
 function startMoveVoice(file) {
   const c = _ctx;
@@ -326,21 +327,19 @@ function fadeOutMove(voice) {
  */
 export function setMovement(ship, moving) {
   if (!ensureCtx()) return;
-  ship = ship || null;
-  if (ship !== _moveShip) {
+  // Resolve the ship to its drive file; key the voice off the FILE so two ships
+  // that share a track never re-voice when you switch between them.
+  const file = (ship && MOVE_TRACKS[ship]) || null;
+  if (file !== _moveFile) {
     if (_moveVoice) {
       fadeOutMove(_moveVoice);
       _moveVoice = null;
     }
-    _moveShip = ship;
+    _moveFile = file;
     _moveOn = !!moving;
-    const file = ship && MOVE_TRACKS[ship];
-    if (!file) {
-      _moveShip = null;
-      return;
-    }
+    if (!file) return;
     const begin = () => {
-      if (_moveShip !== ship || _moveVoice) return; // changed again while decoding
+      if (_moveFile !== file || _moveVoice) return; // changed again while decoding
       _moveVoice = startMoveVoice(file);
       if (_moveVoice) rampMove(_moveVoice.gain, _moveOn ? MOVE_GAIN_FULL : MOVE_GAIN_IDLE);
     };
@@ -351,7 +350,7 @@ export function setMovement(ship, moving) {
       });
     return;
   }
-  // same ship: only re-ramp when the motion state actually flips (no per-frame thrash)
+  // same drive: only re-ramp when the motion state actually flips (no per-frame thrash)
   if (!!moving !== _moveOn) {
     _moveOn = !!moving;
     if (_moveVoice) rampMove(_moveVoice.gain, _moveOn ? MOVE_GAIN_FULL : MOVE_GAIN_IDLE);

@@ -155,9 +155,9 @@
       <div class="eyebrow">STARGRIM · AUDIO</div>
       <h1>Vessel + starship</h1>
       <p>
-        New direction for the starship: it's heard flying through atmosphere on a surface, so these
-        are atmospheric flyers -- jet turbine and hover, with real air movement, lighter than the
-        vessel. Flip '+ space bed' and tell me which lands.
+        Both ships now share one drive: the vessel's layered DRIVING take, wired and live for the
+        vessel (flight + galaxy map) and the starship (surface flight). Flip '+ space bed' to hear
+        it over the bed.
       </p>
 
       <button class="bedtoggle" id="bedtoggle">
@@ -166,8 +166,7 @@
 
       <div id="list"></div>
       <footer>
-        Vessel (DRIVING) is wired and live. These three are the starship -- pick one, or say if the
-        atmospheric direction is wrong and I'll go another way.
+        One drive for both ships -- the layered reactor + cruise take, -18 LUFS, wired and live.
       </footer>
     </div>
 
@@ -177,24 +176,10 @@
       const BED_GAIN = 0.4;
       const MOVES = [
         {
-          id: 'travel-starship-jet',
-          nm: 'STARSHIP JET',
-          ds: 'jet turbine + rushing air',
-          ac: '#b89ae8',
-          gain: 0.85,
-        },
-        {
-          id: 'travel-starship-hover',
-          nm: 'STARSHIP HOVER',
-          ds: 'hover drive + electric shimmer',
-          ac: '#b89ae8',
-          gain: 0.85,
-        },
-        {
-          id: 'travel-starship-cruise',
-          nm: 'STARSHIP CRUISE',
-          ds: 'jet hum + smooth shimmer',
-          ac: '#b89ae8',
+          id: 'travel-vessel',
+          nm: 'SHIP DRIVE',
+          ds: 'vessel + starship -- the layered drive (live)',
+          ac: '#7fb0e0',
           gain: 0.85,
         },
       ];
