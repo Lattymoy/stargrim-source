@@ -61,7 +61,10 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
       spec: sanitizeSpec(randomShipSpec(seed)),
       hull: 1, // 0..1 fraction; persistent damage
       fuel: 1, // 0..1 fraction
-      cargo: [], // [{ id, qty }]
+      cargo: [
+        { id: 'greatsword', qty: 1 },
+        { id: 'heavybolt', qty: 1 },
+      ], // [{ id, qty }] — starts with both weapons; the WEAPON slot equips one, the other sits in the stash
       weapon: 'greatsword', // equipped weapon id (greatsword | heavybolt); swapped by the cockpit cargo panel
     },
     crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks

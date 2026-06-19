@@ -57,6 +57,30 @@ const LIST = [
     range: 34,
   },
 
+  // ── current combat weapons (the greatsword + heavy bolt the cargo panel swaps) ──
+  {
+    id: 'greatsword',
+    name: 'Greatsword',
+    kind: 'weapon',
+    w: 1,
+    h: 1,
+    stack: 1,
+    value: 30,
+    damage: 32,
+    range: 36,
+  },
+  {
+    id: 'heavybolt',
+    name: 'Heavy Bolt',
+    kind: 'weapon',
+    w: 1,
+    h: 1,
+    stack: 1,
+    value: 40,
+    damage: 26,
+    range: 95,
+  },
+
   // ── ammo (itemized, stacks high; ammoType links to a weapon) ──
   {
     id: 'ammo_light',
