@@ -314,9 +314,16 @@ export class Runtime {
     // Cinematic warp transition (module-driven): owns the frame while running.
     if (this._warpModule) {
       tickWarp(dt);
-      renderWarp(this.ctx, this.W, this.H);
-      if (warpDone()) this._warpModule = false;
-      return;
+      if (warpDone()) {
+        // The warp completed on this tick: its phase is now 'idle', whose composite
+        // redraws the ORIGIN frame (worldBuf). Rendering it here would flash the system
+        // we just left for one frame, so skip renderWarp and fall through to the live
+        // destination scene (active.render below) for a seamless handoff.
+        this._warpModule = false;
+      } else {
+        renderWarp(this.ctx, this.W, this.H);
+        return;
+      }
     }
 
     // Descent launch (module-driven): owns the frame through the pod-fire + flash,
