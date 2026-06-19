@@ -38,6 +38,14 @@
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
+import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED } from './map/nebulaField.js';
+import { randSeed } from './celestial/noise.js';
+
+// In-system deep-space nebula (the shared field, same DNA as the galaxy / universe
+// views). A per-system skybox: anchored to the system seed, sized to the screen (not
+// the orbital plane, so the distant gas isn't squashed by the camera pitch), cached
+// per system + size (the scene re-renders every frame; this backdrop is static).
+const VESSEL_NEB = { GAIN: 1.0, SPAN: 110, RES: 130 };
 import { generateSystem } from './systemGenerator.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { renderBody } from './celestial/index.js';
@@ -454,6 +462,43 @@ export class VesselScene extends Scene {
     return [this.W / 2 + dx, this.H / 2 + dy];
   }
 
+  // Per-system nebula skybox (cached). Anchored to the system seed into the shared
+  // master field; sized to the screen so the distant gas isn't pitched with the plane.
+  _ensureNebula(W, H) {
+    if (VESSEL_NEB.GAIN <= 0) return null;
+    const rw = Math.max(32, Math.min(W, VESSEL_NEB.RES));
+    const rh = Math.max(32, Math.round((rw * H) / W));
+    const key = `${this._seed >>> 0}:${rw}x${rh}:${VESSEL_NEB.GAIN}:${VESSEL_NEB.SPAN}`;
+    if (key === this._nebKey && this._nebCv) return this._nebCv;
+    if (!this._nebCv) {
+      this._nebCv = document.createElement('canvas');
+      this._nebCx = /** @type {CanvasRenderingContext2D} */ (this._nebCv.getContext('2d'));
+    }
+    this._nebCv.width = rw;
+    this._nebCv.height = rh;
+    const aX = randSeed(this._seed >>> 0, 311) * 1e4,
+      aY = randSeed(this._seed >>> 0, 312) * 1e4;
+    const span = VESSEL_NEB.SPAN,
+      spanY = (span * rh) / rw;
+    const img = this._nebCx.createImageData(rw, rh);
+    const d = img.data;
+    for (let py = 0; py < rh; py++) {
+      const wy = aY + ((py + 0.5) / rh - 0.5) * spanY;
+      for (let px = 0; px < rw; px++) {
+        const wx = aX + ((px + 0.5) / rw - 0.5) * span;
+        const neb = sampleNebula(wx, wy, NEB_FIELD_SEED, NEBULA_TUNING);
+        const o = (py * rw + px) * 4;
+        d[o] = Math.min(255, neb[0] * VESSEL_NEB.GAIN);
+        d[o + 1] = Math.min(255, neb[1] * VESSEL_NEB.GAIN);
+        d[o + 2] = Math.min(255, neb[2] * VESSEL_NEB.GAIN);
+        d[o + 3] = 255;
+      }
+    }
+    this._nebCx.putImageData(img, 0, 0);
+    this._nebKey = key;
+    return this._nebCv;
+  }
+
   render(ctx, W, H, game, opts = {}) {
     void game;
     this.W = W;
@@ -463,6 +508,15 @@ export class VesselScene extends Scene {
     // backdrop: deep space + a stable starfield (seeded by the system)
     ctx.fillStyle = '#05060a';
     ctx.fillRect(0, 0, W, H);
+    // shared nebula field behind the system (additive over the deep-space base)
+    const nebCv = this._ensureNebula(W, H);
+    if (nebCv) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(nebCv, 0, 0, W, H);
+      ctx.restore();
+    }
     // black-hole central body: its screen centre + void radius, so the backdrop
     // can lens around it and the body pass can render the live field.
     this._hole = null;
