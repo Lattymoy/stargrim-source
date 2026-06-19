@@ -36,23 +36,25 @@
         width: 100%;
         height: 100%;
         display: block;
-        image-rendering: pixelated;
         cursor: grab;
       }
       canvas.drag {
         cursor: grabbing;
       }
-      #hint {
+      #hud {
         position: absolute;
         top: 6px;
         left: 8px;
+        right: 8px;
+        display: flex;
+        justify-content: space-between;
         font-size: 11px;
         color: #6b7596;
         pointer-events: none;
       }
       #panel {
         flex: 0 0 auto;
-        max-height: 47%;
+        max-height: 48%;
         overflow-y: auto;
         background: #0b0d18;
         border-top: 1px solid #1c2236;
@@ -65,7 +67,7 @@
         margin: 7px 0;
       }
       .row label {
-        flex: 0 0 84px;
+        flex: 0 0 88px;
         font-size: 11px;
         color: #8a93b4;
       }
@@ -151,7 +153,7 @@
     <div id="wrap">
       <div id="view">
         <canvas id="c"></canvas>
-        <div id="hint">drag to pan · zoom slider to fly in</div>
+        <div id="hud"><span>drag to pan · zoom to fly in</span><span id="stat"></span></div>
       </div>
       <div id="panel">
         <div class="row">
@@ -191,7 +193,7 @@
           ></span>
         </div>
 
-        <div class="seg">cloud (the look)</div>
+        <div class="seg">structure (the detail)</div>
         <div class="row">
           <label>scale</label><input type="range" id="freq" min="0.8" max="5" step="0.05" /><span
             class="val"
@@ -204,6 +206,42 @@
             id="warp_v"
           ></span>
         </div>
+        <div class="row">
+          <label>warp fold</label
+          ><input type="range" id="warp2" min="0" max="2.5" step="0.05" /><span
+            class="val"
+            id="warp2_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>filaments</label
+          ><input type="range" id="ridge" min="0" max="2.5" step="0.05" /><span
+            class="val"
+            id="ridge_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>dust lanes</label
+          ><input type="range" id="dust" min="0" max="1.2" step="0.02" /><span
+            class="val"
+            id="dust_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>hot cores</label><input type="range" id="hot" min="0" max="1.6" step="0.02" /><span
+            class="val"
+            id="hot_v"
+          ></span>
+        </div>
+        <div class="row">
+          <label>edge wisp</label
+          ><input type="range" id="wisp" min="0" max="0.9" step="0.02" /><span
+            class="val"
+            id="wisp_v"
+          ></span>
+        </div>
+
+        <div class="seg">tone (the look)</div>
         <div class="row">
           <label>density</label
           ><input type="range" id="dens" min="0.3" max="2.4" step="0.02" /><span
@@ -276,108 +314,175 @@
       const PAL_KEYS = Object.keys(NEBULA_PALETTES);
       const cv = document.getElementById('c');
       const ctx = cv.getContext('2d');
-      const DS = 2; // nebula buffer downscale (perf)
+      const statEl = document.getElementById('stat');
 
-      // ---- tunables (defaults mirror the celestial/backdrop nebula DNA) ----
       const T = {
         palette: 'emberveil',
         palRand: true,
-        count: 0.55, // spawn probability per cell
-        cell: 520, // world units between cells
+        count: 0.55,
+        cell: 520,
         smin: 110,
         smax: 380,
-        freq: 2.4,
-        warp: 1.6,
-        dens: 1.1,
-        thr: 0.3,
-        soft: 0.16,
-        spread: 0.45,
-        fall: 1.6,
+        freq: 2.6,
+        warp: 1.8,
+        warp2: 0.9,
+        ridge: 1.0,
+        filf: 1.9,
+        dust: 0.5,
+        hot: 0.55,
+        wisp: 0.4,
+        dens: 1.4,
+        thr: 0.42,
+        soft: 0.18,
+        fall: 1.4,
         bri: 1.0,
         zoom: 0.4,
         stars: 0.8,
       };
-      // camera world center + a field seed offset (REROLL shifts the scatter)
       let camX = 0,
         camY = 0,
-        fieldSeed = 1337;
+        fieldSeed = 1337,
+        tuneVersion = 0; // bumped on any structural change -> archetype sprites re-bake
 
-      let W = 0,
-        H = 0,
-        nebBuf = null,
-        nctx = null;
-      function resize() {
-        const r = cv.getBoundingClientRect();
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        W = Math.max(2, Math.round(r.width * dpr));
-        H = Math.max(2, Math.round(r.height * dpr));
-        cv.width = W;
-        cv.height = H;
-        nebBuf = document.createElement('canvas');
-        nebBuf.width = Math.ceil(W / DS);
-        nebBuf.height = Math.ceil(H / DS);
-        nctx = nebBuf.getContext('2d');
-        render();
+      // ---- archetype sprites: a small pool of detailed clouds baked ONCE, instanced ----
+      // per cloud with rotation / scale / palette for variety. Sprites are emissive RGBA
+      // (alpha = emission) and blitted with 'lighter'. Baking is ROW-CHUNKED across frames
+      // under a time budget, so it never drops a frame.
+      const NSHAPES = 12,
+        SRES = 144;
+      const sprites = new Map(); // "shape:pal" -> { cv, ver }
+      const jobQueue = [];
+      const queued = new Set();
+      let bakeJob = null;
+      const archSeed = (i) => (i * 1013 + 17) >>> 0;
+
+      function needSprite(shape, pal) {
+        const key = shape + ':' + pal;
+        const s = sprites.get(key);
+        if (s && s.ver === tuneVersion) return; // fresh
+        if (!queued.has(key)) {
+          queued.add(key);
+          jobQueue.push({ key, shape, pal });
+        }
       }
 
-      function cellSeed(gx, gy) {
-        return (((gx * 73856093) ^ (gy * 19349663) ^ (fieldSeed * 83492791)) >>> 0) % 1000000;
+      // shade one pixel of an archetype (local u,v in [-1,1]); returns [r,g,b,alpha]
+      function shade(u, v, seed, cols) {
+        const rr = Math.hypot(u, v);
+        if (rr > 1.1) return 0;
+        const px = u * T.freq,
+          py = v * T.freq;
+        const q1 = fbm(px * 0.75, py * 0.75, seed + 1, 3),
+          q2 = fbm(px * 0.75 + 5, py * 0.75 + 9, seed + 2, 3);
+        let wx = px + T.warp * q1,
+          wy = py + T.warp * q2;
+        const r1 = fbm(wx * 0.9 + 3, wy * 0.9 + 7, seed + 3, 3),
+          r2 = fbm(wx * 0.9 + 8, wy * 0.9 + 2, seed + 4, 3);
+        wx += T.warp2 * r1;
+        wy += T.warp2 * r2;
+        const base = fbm(wx, wy, seed + 10, 5);
+        const rn = fbm(wx * T.filf + 4, wy * T.filf + 6, seed + 20, 5);
+        const fil = Math.pow(1 - Math.abs(2 * rn - 1), 3); // sharp filament threads
+        let dens = base + T.ridge * 0.6 * fil;
+        let e = (dens - T.thr) / Math.max(0.02, T.soft);
+        e = Math.max(0, Math.min(1, e));
+        e = e * e * (3 - 2 * e); // smoothstep emission boundary
+        let inten = e * T.dens;
+        const du = fbm(wx * 0.8 + 15, wy * 0.8 + 25, seed + 40, 4); // dust lanes
+        inten *= Math.max(0, 1 - Math.max(0, du - 0.52) * T.dust * 7);
+        const tt = Math.min(1, inten / 0.9); // colour ramp through the palette
+        let cr, cg, cb;
+        if (tt < 0.5) {
+          const k = tt / 0.5;
+          cr = cols[0][0] + (cols[1][0] - cols[0][0]) * k;
+          cg = cols[0][1] + (cols[1][1] - cols[0][1]) * k;
+          cb = cols[0][2] + (cols[1][2] - cols[0][2]) * k;
+        } else {
+          const k = (tt - 0.5) / 0.5;
+          cr = cols[1][0] + (cols[2][0] - cols[1][0]) * k;
+          cg = cols[1][1] + (cols[2][1] - cols[1][1]) * k;
+          cb = cols[1][2] + (cols[2][2] - cols[1][2]) * k;
+        }
+        const h = Math.max(0, inten - 0.7) * T.hot; // hot cores -> warm white
+        cr += (255 - cr) * h;
+        cg += (245 - cg) * h;
+        cb += (225 - cb) * h;
+        const en = fbm(wx * 0.6 + 30, wy * 0.6 + 40, seed + 50, 3);
+        const edge = 1 - rr + T.wisp * (en - 0.5); // noise-ragged edge
+        const fall = Math.max(0, Math.min(1, edge / 0.45));
+        const a = Math.pow(fall, T.fall) * inten * T.bri;
+        return [cr, cg, cb, Math.min(1, a)];
       }
 
-      // accumulate one localized nebula cloud into the float buffer (additive)
-      function renderNebula(acc, nw, nh, nx, ny, size, seed, cols) {
-        const z = T.zoom;
-        const sx = W / 2 + (nx - camX) * z,
-          sy = H / 2 + (ny - camY) * z,
-          sr = size * z;
-        if (sr < 0.6) return;
-        // octave level-of-detail: more octaves as a cloud magnifies, so detail holds
-        const oct = Math.max(3, Math.min(7, Math.round(3 + Math.log2(Math.max(1, sr / 90)))));
-        const bx0 = Math.max(0, Math.floor((sx - sr) / DS)),
-          bx1 = Math.min(nw - 1, Math.ceil((sx + sr) / DS)),
-          by0 = Math.max(0, Math.floor((sy - sr) / DS)),
-          by1 = Math.min(nh - 1, Math.ceil((sy + sr) / DS));
-        for (let by = by0; by <= by1; by++) {
-          for (let bx = bx0; bx <= bx1; bx++) {
-            const lx = (bx * DS - sx) / sr,
-              ly = (by * DS - sy) / sr;
-            const rr = Math.hypot(lx, ly);
-            if (rr > 1) continue;
-            const fx = lx * T.freq,
-              fy = ly * T.freq;
-            const wx = fx + T.warp * fbm(fx * 0.8, fy * 0.8, seed + 1, 3);
-            const wy = fy + T.warp * fbm(fx * 0.8 + 5, fy * 0.8 + 5, seed + 2, 3);
-            let r = 0,
-              g = 0,
-              b = 0;
-            for (let li = 0; li < 3; li++) {
-              const n = fbm(
-                wx * (0.8 + li * T.spread),
-                wy * (0.8 + li * T.spread),
-                seed + 10 + li * 7,
-                oct,
-              );
-              const m = Math.max(0, (n - T.thr) / T.soft);
-              const inten = Math.min(1, Math.pow(m, 1.5)) * (0.5 - li * 0.1) * T.dens;
-              r += cols[li][0] * inten;
-              g += cols[li][1] * inten;
-              b += cols[li][2] * inten;
+      function bakeRows(job, y0, y1) {
+        const d = job.img.data,
+          R = SRES;
+        for (let y = y0; y < y1; y++) {
+          for (let x = 0; x < R; x++) {
+            const o = (y * R + x) * 4;
+            const px = shade((x / R) * 2 - 1, (y / R) * 2 - 1, job.seed, job.cols);
+            if (px === 0) {
+              d[o + 3] = 0;
+              continue;
             }
-            const fo = Math.pow(Math.max(0, 1 - rr), T.fall) * T.bri;
-            const o = (by * nw + bx) * 3;
-            acc[o] += r * fo;
-            acc[o + 1] += g * fo;
-            acc[o + 2] += b * fo;
+            d[o] = Math.min(255, px[0]);
+            d[o + 1] = Math.min(255, px[1]);
+            d[o + 2] = Math.min(255, px[2]);
+            d[o + 3] = Math.min(255, px[3] * 255);
           }
         }
       }
 
+      function pumpBakes(budgetMs) {
+        const t0 = performance.now();
+        while (performance.now() - t0 < budgetMs) {
+          if (!bakeJob) {
+            let nj = null;
+            while (jobQueue.length) {
+              const j = jobQueue.shift();
+              queued.delete(j.key);
+              const ex = sprites.get(j.key);
+              if (ex && ex.ver === tuneVersion) continue;
+              nj = j;
+              break;
+            }
+            if (!nj) break;
+            const c2 = document.createElement('canvas');
+            c2.width = SRES;
+            c2.height = SRES;
+            const cc = c2.getContext('2d');
+            bakeJob = {
+              key: nj.key,
+              seed: archSeed(nj.shape),
+              cols: NEBULA_PALETTES[nj.pal],
+              ver: tuneVersion,
+              y: 0,
+              img: cc.createImageData(SRES, SRES),
+              cv: c2,
+              cc,
+            };
+          }
+          const j = bakeJob,
+            yend = Math.min(SRES, j.y + 8);
+          bakeRows(j, j.y, yend);
+          j.y = yend;
+          if (j.y >= SRES) {
+            j.cc.putImageData(j.img, 0, 0);
+            sprites.set(j.key, { cv: j.cv, ver: j.ver });
+            if (sprites.size > 120) sprites.delete(sprites.keys().next().value);
+            bakeJob = null;
+          }
+        }
+        return !!bakeJob || jobQueue.length > 0;
+      }
+
+      // ---- starfield (worldspace, capped) ----
       function drawStars() {
         if (T.stars <= 0) return;
         const z = T.zoom;
         const wl = camX - W / 2 / z,
           wt = camY - H / 2 / z;
-        const SC = 34 / z; // world size of a star cell (keeps on-screen density ~constant)
+        const SC = 34 / z;
         const gx0 = Math.floor(wl / SC),
           gy0 = Math.floor(wt / SC),
           nx = Math.ceil(W / z / SC) + 1,
@@ -389,28 +494,31 @@
               gy = gy0 + j;
             const s = (((gx * 12289) ^ (gy * 6151) ^ 0x9e37) >>> 0) % 100000;
             if (randSeed(s, 7) > 0.5) continue;
-            const px = (gx + randSeed(s, 1)) * SC,
-              py = (gy + randSeed(s, 2)) * SC;
-            const sx = (W / 2 + (px - camX) * z) | 0,
-              sy = (H / 2 + (py - camY) * z) | 0;
+            const sx = (W / 2 + ((gx + randSeed(s, 1)) * SC - camX) * z) | 0,
+              sy = (H / 2 + ((gy + randSeed(s, 2)) * SC - camY) * z) | 0;
             if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
-            const a = (0.12 + randSeed(s, 3) * 0.7) * T.stars;
-            const warm = randSeed(s, 4);
-            const col =
+            const a = (0.12 + randSeed(s, 3) * 0.7) * T.stars,
+              warm = randSeed(s, 4);
+            ctx.fillStyle =
               warm > 0.85
                 ? `rgba(255,220,190,${a.toFixed(3)})`
                 : warm < 0.18
                   ? `rgba(200,218,255,${a.toFixed(3)})`
                   : `rgba(245,247,255,${a.toFixed(3)})`;
-            ctx.fillStyle = col;
             ctx.fillRect(sx, sy, 1, 1);
-            if (++drawn > 1400) return;
+            if (++drawn > 1100) return;
           }
         }
       }
 
+      const cellSeed = (gx, gy) =>
+        (((gx * 73856093) ^ (gy * 19349663) ^ (fieldSeed * 83492791)) >>> 0) % 1000000;
+
+      // ---- frame: collect visible clouds, pump some bakes, blit ----
+      let W = 0,
+        H = 0;
       function render() {
-        // deep-space base
+        const t0 = performance.now();
         const grd = ctx.createLinearGradient(0, 0, 0, H);
         grd.addColorStop(0, '#05060f');
         grd.addColorStop(1, '#020308');
@@ -419,20 +527,17 @@
         ctx.imageSmoothingEnabled = false;
         drawStars();
 
-        // nebula field -> float accumulation buffer
-        const nw = nebBuf.width,
-          nh = nebBuf.height;
-        const acc = new Float32Array(nw * nh * 3);
         const z = T.zoom;
         const wl = camX - W / 2 / z,
           wr = camX + W / 2 / z,
           wt = camY - H / 2 / z,
-          wb = camY + H / 2 / z;
-        const pad = T.smax;
+          wb = camY + H / 2 / z,
+          pad = T.smax;
         const gx0 = Math.floor((wl - pad) / T.cell),
           gx1 = Math.floor((wr + pad) / T.cell),
           gy0 = Math.floor((wt - pad) / T.cell),
           gy1 = Math.floor((wb + pad) / T.cell);
+        const draws = [];
         for (let gy = gy0; gy <= gy1; gy++) {
           for (let gx = gx0; gx <= gx1; gx++) {
             const s = cellSeed(gx, gy);
@@ -440,29 +545,85 @@
             const nx = (gx + randSeed(s, 1)) * T.cell,
               ny = (gy + randSeed(s, 2)) * T.cell;
             const size = T.smin + randSeed(s, 3) * Math.max(0, T.smax - T.smin);
-            const cols = T.palRand
-              ? NEBULA_PALETTES[PAL_KEYS[Math.floor(randSeed(s, 5) * PAL_KEYS.length)]]
-              : NEBULA_PALETTES[T.palette];
-            renderNebula(acc, nw, nh, nx, ny, size, s, cols);
+            const diam = size * 2.2 * z;
+            if (diam < 3) continue;
+            const sx = W / 2 + (nx - camX) * z,
+              sy = H / 2 + (ny - camY) * z;
+            if (sx + diam < 0 || sy + diam < 0 || sx - diam > W || sy - diam > H) continue;
+            const shape = Math.floor(randSeed(s, 6) * NSHAPES) % NSHAPES;
+            const pal = T.palRand
+              ? PAL_KEYS[Math.floor(randSeed(s, 5) * PAL_KEYS.length)]
+              : T.palette;
+            needSprite(shape, pal);
+            draws.push({
+              sx,
+              sy,
+              diam,
+              rot: randSeed(s, 8) * 6.283,
+              flip: randSeed(s, 9) > 0.5 ? -1 : 1,
+              key: shape + ':' + pal,
+            });
           }
         }
-        // float buffer -> image, draw additively (lighter) over the base + stars
-        const img = nctx.createImageData(nw, nh);
-        const d = img.data;
-        for (let i = 0; i < nw * nh; i++) {
-          d[i * 4] = Math.min(255, acc[i * 3]);
-          d[i * 4 + 1] = Math.min(255, acc[i * 3 + 1]);
-          d[i * 4 + 2] = Math.min(255, acc[i * 3 + 2]);
-          d[i * 4 + 3] = 255;
-        }
-        nctx.putImageData(img, 0, 0);
+        const more = pumpBakes(4);
         ctx.globalCompositeOperation = 'lighter';
         ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(nebBuf, 0, 0, nw, nh, 0, 0, W, H);
+        let drawn = 0;
+        for (const d of draws) {
+          const s = sprites.get(d.key);
+          if (!s) continue; // not baked yet -> appears next frame
+          const sc = d.diam / SRES;
+          ctx.save();
+          ctx.translate(d.sx, d.sy);
+          ctx.rotate(d.rot);
+          ctx.scale(sc * d.flip, sc);
+          ctx.drawImage(s.cv, -SRES / 2, -SRES / 2);
+          ctx.restore();
+          drawn++;
+        }
         ctx.globalCompositeOperation = 'source-over';
+        statEl.textContent = `${drawn}/${draws.length} clouds · ${(performance.now() - t0).toFixed(1)}ms${more ? ' · baking…' : ''}`;
+        if (more) requestRender(); // keep baking on following frames
+      }
+
+      // ---- rAF coalescing ----
+      let dirty = false;
+      function requestRender() {
+        if (dirty) return;
+        dirty = true;
+        requestAnimationFrame(() => {
+          dirty = false;
+          render();
+        });
+      }
+
+      let nebDPR = 1;
+      function resize() {
+        const r = cv.getBoundingClientRect();
+        nebDPR = Math.min(2, window.devicePixelRatio || 1);
+        W = Math.max(2, Math.round(r.width * nebDPR));
+        H = Math.max(2, Math.round(r.height * nebDPR));
+        cv.width = W;
+        cv.height = H;
+        requestRender();
       }
 
       // ---- controls ----
+      const LOOK = new Set([
+        'freq',
+        'warp',
+        'warp2',
+        'ridge',
+        'filf',
+        'dust',
+        'hot',
+        'wisp',
+        'dens',
+        'thr',
+        'soft',
+        'fall',
+        'bri',
+      ]);
       const bind = (id, key, fmt) => {
         const el = document.getElementById(id),
           out = document.getElementById(id + '_v');
@@ -471,50 +632,60 @@
         el.addEventListener('input', () => {
           T[key] = parseFloat(el.value);
           if (out) out.textContent = fmt ? fmt(T[key]) : T[key];
-          render();
+          if (LOOK.has(key)) tuneVersion++; // invalidate sprites -> lazy re-bake
+          requestRender();
         });
       };
-      const i0 = (v) => Math.round(v).toString();
-      const i2 = (v) => v.toFixed(2);
-      bind('count', 'count', i2);
-      bind('cell', 'cell', i0);
-      bind('smin', 'smin', i0);
-      bind('smax', 'smax', i0);
-      bind('freq', 'freq', i2);
-      bind('warp', 'warp', i2);
-      bind('dens', 'dens', i2);
-      bind('thr', 'thr', i2);
-      bind('soft', 'soft', i2);
-      bind('spread', 'spread', i2);
-      bind('fall', 'fall', i2);
-      bind('bri', 'bri', i2);
-      bind('zoom', 'zoom', i2);
-      bind('stars', 'stars', i2);
+      const i0 = (v) => Math.round(v).toString(),
+        i2 = (v) => v.toFixed(2);
+      [
+        ['count', i2],
+        ['cell', i0],
+        ['smin', i0],
+        ['smax', i0],
+        ['freq', i2],
+        ['warp', i2],
+        ['warp2', i2],
+        ['ridge', i2],
+        ['filf', i2],
+        ['dust', i2],
+        ['hot', i2],
+        ['wisp', i2],
+        ['dens', i2],
+        ['thr', i2],
+        ['soft', i2],
+        ['fall', i2],
+        ['bri', i2],
+        ['zoom', i2],
+        ['stars', i2],
+      ].forEach(([id, f]) => bind(id, id, f));
 
       const palEl = document.getElementById('pal');
       palEl.value = T.palette;
       palEl.addEventListener('change', () => {
         T.palette = palEl.value;
-        render();
+        tuneVersion++;
+        requestRender();
       });
       const palRandEl = document.getElementById('palRand');
       palRandEl.checked = T.palRand;
       palRandEl.addEventListener('change', () => {
         T.palRand = palRandEl.checked;
-        render();
+        requestRender();
       });
 
       document.getElementById('reset').onclick = () => {
         camX = 0;
         camY = 0;
         T.zoom = 0.4;
-        document.getElementById('zoom').value = 0.4;
+        const ze = document.getElementById('zoom');
+        ze.value = 0.4;
         document.getElementById('zoom_v').textContent = '0.40';
-        render();
+        requestRender();
       };
       document.getElementById('reroll').onclick = () => {
         fieldSeed = (Math.random() * 1e6) | 0;
-        render();
+        requestRender();
       };
       document.getElementById('copy').onclick = () => {
         const out = JSON.stringify(T, null, 2);
@@ -522,7 +693,6 @@
         prompt('nebula tuning', out);
       };
 
-      // drag to pan
       let drag = null;
       cv.addEventListener('pointerdown', (e) => {
         drag = { x: e.clientX, y: e.clientY };
@@ -531,12 +701,11 @@
       });
       cv.addEventListener('pointermove', (e) => {
         if (!drag) return;
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        camX -= ((e.clientX - drag.x) * dpr) / T.zoom;
-        camY -= ((e.clientY - drag.y) * dpr) / T.zoom;
+        camX -= ((e.clientX - drag.x) * nebDPR) / T.zoom;
+        camY -= ((e.clientY - drag.y) * nebDPR) / T.zoom;
         drag.x = e.clientX;
         drag.y = e.clientY;
-        render();
+        requestRender();
       });
       const endDrag = () => {
         drag = null;
@@ -544,17 +713,15 @@
       };
       cv.addEventListener('pointerup', endDrag);
       cv.addEventListener('pointercancel', endDrag);
-      // wheel zoom (desktop)
       cv.addEventListener(
         'wheel',
         (e) => {
           e.preventDefault();
-          const f = Math.exp(-e.deltaY * 0.0012);
-          T.zoom = Math.max(0.12, Math.min(6, T.zoom * f));
+          T.zoom = Math.max(0.12, Math.min(6, T.zoom * Math.exp(-e.deltaY * 0.0012)));
           const ze = document.getElementById('zoom');
           ze.value = T.zoom;
           document.getElementById('zoom_v').textContent = T.zoom.toFixed(2);
-          render();
+          requestRender();
         },
         { passive: false },
       );
