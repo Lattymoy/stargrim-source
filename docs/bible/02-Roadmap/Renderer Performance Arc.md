@@ -233,6 +233,13 @@ and are RS-independent), so the governor (raising RS on dtEMA/fps) was ratchetin
 fights -- blocky terrain for ~no fps gain, stuck because `renderEMA<7` could not refire under a
 ~17ms morph. It now holds RS_BASE while the worker is on (snaps back if a worker-off stretch left it
 cranked; worker-off path unchanged). Distinct from the look-ahead smoothing above (still out of scope).
+AUDITED 2026-06-19: worker-off branches are byte-identical to the pre-change governor; RS is written
+in only 4 places (decl, governor x3, createSurface), all consistent; toggling the worker on snaps RS
+4->2 (verified), toggling it off resumes the governor (RS climbs 2->3->4, verified). One benign
+caveat: `qCooldown` freezes while the worker is on (the worker-on branch never decrements it), so the
+*runtime* `__terrainWorker(false)` toggle takes a few seconds to start cranking RS; the shipped
+`?worker=0`-at-load path is unaffected (qCooldown drains normally from createSurface). Dev-only, not
+worth a change unless the toggle's resume lag ever matters.
 
 ## Open questions / decisions (raise with Mac)
 - **The budget per platform:** what is the fps floor on desktop and on mobile (they differ in
