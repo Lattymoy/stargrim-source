@@ -81,7 +81,8 @@ const DRAW_CLAMP = {
   // body of a type renders at exactly this size in EVERY system — no per-type,
   // per-class, or per-system variation. The generator math (orbits, types,
   // classes) can vary freely; the drawn size never does.
-  planet: { lo: 22.4, hi: 100.4, min: 22, max: 22 }, // all planets identical
+  planet: { lo: 22.4, hi: 100.4, min: 22, max: 22 }, // all planets identical (gas giants excepted, below)
+  gasGiant: { lo: 22.4, hi: 100.4, min: 40, max: 40 }, // gas giants: enlarged -- the atmospheric worlds you fly into
   moon: { lo: 15.6, hi: 15.6, min: 12, max: 12 }, // all moons identical, < planets
   station: { lo: 0.4, hi: 0.4, min: 9, max: 9 }, // all stations identical
   asteroid: { lo: 1, hi: 1, min: 6, max: 6 }, // all belt rocks identical
@@ -365,6 +366,7 @@ export class VesselScene extends Scene {
     else if (obj.type === 'moon') r = clampBand(raw, DRAW_CLAMP.moon);
     else if (obj.type === 'station') r = clampBand(raw, DRAW_CLAMP.station);
     else if (obj.type === 'asteroid') r = clampBand(raw, DRAW_CLAMP.asteroid);
+    else if (obj.planetType === 'gas_giant') r = clampBand(raw, DRAW_CLAMP.gasGiant);
     else r = clampBand(raw, DRAW_CLAMP.planet); // planets
     // separate size tuners: star, station, and planets/moons each scale on
     // their own multiplier.
