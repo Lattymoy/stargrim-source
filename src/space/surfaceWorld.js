@@ -5272,13 +5272,6 @@ export function createSurface(biome, variant, arrival = true) {
     variant,
     feature,
     elevAt,
-    // shade signals at the rover, computed fresh (river lava/spill + continental elevation)
-    shade: () => {
-      const a = { riverLava: 0, riverSpill: 0, contElev: 0 };
-      if (lavaAmt > 0) riverField(buggy.x, buggy.y, a);
-      if (tempAmt > 0) temperateField(buggy.x, buggy.y, a);
-      return a;
-    },
   };
 }
 

@@ -387,7 +387,7 @@ export function barrenField(wx, wy) {
   }
   return h;
 }
-export function iceBase(wx, wy) {
+function iceBase(wx, wy) {
   // flat sheet + the occasional rare gentle hill (crack-free -- cheap, used for shadows)
   let h = (fbm(wx * 0.0016, wy * 0.0016, 23) - 0.5) * 4;
   h += ss(0.72, 0.96, fbm(wx * 0.001, wy * 0.001, 29)) * 20;
@@ -408,7 +408,7 @@ export function iceField(wx, wy) {
   if (sub > 0) h -= Math.pow(sub, 0.7) * 7;
   return h;
 }
-export function riverCarve(wx, wy, preH) {
+function riverCarve(wx, wy, preH) {
   // meandering channel: the gradient-normalised iso-contour of a low-freq noise (as SCORCHED),
   // here a NEGATIVE carve. Only cut where the resulting bed sits below sea level, so the
   // channel is always water-filled (no dry trenches) and drains to the sea; on higher ground
