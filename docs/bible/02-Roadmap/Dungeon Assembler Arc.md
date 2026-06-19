@@ -201,6 +201,96 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
 
 ---
 
+## System audit (2026-06-18)
+
+A full pass over the dungeon-assembler system as it stands. Reflects the current tree, not
+the chronological log below.
+
+### Prototype inventory (all registered in `vite.config.js`)
+
+- **`prototypes/cavern-builder.html`** (714 lines) — the LOCKED voxel renderer, source of
+  truth for the cavern look (world bounds, CELL=6, ROCK/FLOOR, 2-pass blur, per-column
+  depth-march, lighting). Untouched all arc. Reference only.
+- **`prototypes/seam-demo.html`** (406 lines) — the original walkable seam proof (minimum
+  port width = 2 cells). Reference only; superseded by the live builders for authoring.
+- **`prototypes/dungeon-assembler.html`** (678 lines) — phase 1-2 gauntlet stitcher
+  (hardcoded 5-room spine, CORRIDOR WIDTH / LENGTH / JINK sliders). Superseded for
+  day-to-day use by layout-builder's GEN LAYOUT, but retained as the locked phase-1/2
+  tuning reference (corridor width 98, length 316).
+- **`prototypes/block-builder.html`** (1095 lines) — room/module AUTHORING: sculpt + 4-edge
+  typed ports + ARENA/BOSS/JUNCTION type + the `blockLib_v1` library, PLUS the 6 procedural
+  room modules (CAVE/WARREN/CHAMBER/HALL/RIFT/HUB). **On the OLD renderer** (see divergence).
+- **`prototypes/layout-builder.html`** (1530 lines) — THE primary tool. Place library rooms
+  top-down, port-link them into auto-generated Manhattan corridors, GEN LAYOUT for seeded
+  auto-gauntlets, BAKE + WALK in the locked renderer with the full texture + figure stack.
+
+### What layout-builder does now (the primary tool)
+
+Placement/linking (PLACE/CONNECT/DELETE, drag-snap, tap-two-ports → stubbed L-route
+connector); GEN LAYOUT (seeded mulberry32, rooms 3-10, jinking vertical spine, 1-2 mid-spine
+HUB rooms with overlap-cleared side branches, reserves the largest room as boss); BAKE
+(room masks + connectors + 2-pass blur → heightfield); WALK in the locked depth-march
+renderer. On top of the locked look: all 58 biome colour variants from `biomePalettes.js`
+(5 planet types, grouped selector) driving the wall ramp; per-type wall + floor treatments
+(rock/strata/ice/lava/moss); a STATION group (3 derelict metal variants) with a full ship
+interior treatment (bulkhead ribs, flickering emergency strip, rivets, console lights,
+hazard chevrons); auto-biome roll from the layout seed; wall GEOMETRY by type (rounded-
+steeper caves k=1.3 vs sheer vertical buildings k=6.5); rectangular building compartments
+(orthogonal walls, no outward angles); entrance/door detail per connected port (glowing
+bulkhead doors + hazard thresholds for stations, shadowed rocky mouths for caves); and the
+REAL morph-bot figure (`renderFigure` from `src/ui/figure.js`) with gait + heading, in place
+of the placeholder.
+
+### Top tech debt (action needed) — builder divergence + generator drift
+
+The two builders have DIVERGED and the shared module generators have DRIFTED:
+
+1. **block-builder is stale on the old renderer.** Its WALK view is single-rock `ROCKCOL`
+   plus the placeholder stick-figure (`drawPad` ports, `fillRect` body); it has NONE of the
+   biome textures, station treatment, wall-profile-by-type, door detail, or real figure that
+   layout-builder gained this arc. Authoring a room there previews it in a look the final
+   tool no longer uses.
+2. **The 6 module generators are duplicated AND drifted.** `caRoom` / `genModuleRoom` exist
+   in BOTH files; layout-builder's copy added a `type` param (`caRoom(...,type)`) that
+   block-builder's (`caRoom(...,edges)`) lacks. Two copies of the asset-generation logic
+   that can silently diverge further.
+
+**Recommendation (Mac to decide — design/scope call, NOT auto-merged):** either (a) extract
+the shared module generators + the walk renderer/texture/figure stack into one shared ES
+module both prototypes import (single source of truth), or (b) formally split roles —
+block-builder = room authoring only (and drop its walk preview, or have it import
+layout-builder's renderer), layout-builder = the layout/texture/walk tool — and dedupe the
+generators regardless. Surfacing rather than merging, since collapsing two prototypes is a
+structural decision.
+
+### Integration status
+
+Prototype-only. NONE of the dungeon system is wired into the game runtime
+(`src/game/startRuntime.js` / the raw-canvas runtime). Runtime integration, the scene
+transition, the perf gate, and the combat-seal lifecycle belong to the parent
+[[Interior Scenes Arc]] (its steps 2/4/5, unstarted) per the Scope boundary above. The
+shared library lives in browser `localStorage` (`blockLib_v1`), not in the repo.
+
+### Verification status
+
+Headless-verified this arc: connector/bake connectivity (flood-fill) across random
+gauntlets; branch placement (zero overlaps); seeded determinism; both wall-profile steepen
+factors keep every room connected (vertical building steepen does not seal throats);
+rectangular rooms are connectivity-safe by construction (superset of the organic mask). NOT
+verifiable headlessly and flagged for Mac's eye: the morph-bot figure scale (2.1) / heading
+offset / gait rate, and every visual/texture judgement (Mac's eye is the spec).
+
+### Build / gate health
+
+All deploy gates GREEN: `npm run lint`, `npm run typecheck`, `npm run format:check`,
+`npm run build`. Pre-existing `test:fast` failures, NONE caused by this arc and NONE in the
+dungeon prototypes (which have no tests): `class-editor-audit galaxy.BH_SIZE` (galaxy
+black-hole work) and two surface-world cases (`VERDANT … continental elevation`,
+`SCORCHED lava river … shade signals`) from parallel surface/renderer sessions in
+`src/space/surfaceWorld.js`. test:fast does not gate the commit hook.
+
+---
+
 ## Resume / state
 
 - Foundation proven: `prototypes/seam-demo.html` (walkable, the locked renderer) and the
