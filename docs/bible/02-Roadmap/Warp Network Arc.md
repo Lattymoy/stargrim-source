@@ -116,6 +116,10 @@ node-testable):
    `_drawShip` took an `alpha` for the ghost). The real vessel stays orbiting; a **WARP** button
    (shown while a plan is active, hidden mid-flight) commits via the piece-1 `_flyRouteTo`. Look
    ported 1:1 from + solo-tuned in `prototypes/warp-planner.html` (`warpPlanner`).
+   _(2026-06-19 `d88d013`: that commit affordance is now the cockpit center medallion -- the
+   standalone button was folded into the HUD bar -- and it reads **PLAN** while a route is staged
+   (`CENTER_BY_CONTEXT.plan`, set when `_plan` is non-null); before that it fell through to the
+   generic MENU, which is the quirk that prompted the fix. See [[Cockpit HUD]].)_
 3. **Black-hole gate** -- **DONE (`12c075f`).** Fixed bugs #2 + #3: `galaxyMap._updateMode` no
    longer re-homes on zoom-in (the universe->galaxy branch dropped `pickHomeNear` + the seed
    swap), so zoom-out is view-only and zooming back in always returns to the home galaxy.

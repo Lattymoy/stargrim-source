@@ -45,7 +45,9 @@ The persistent HUD frame, present over the world and under any open panel.
   pinned to the bottom. `LAYOUT = { left: ['MAP','CARGO'], center: 'MENU', right:
   ['SHIP','LOG'] }` — two bays per wing split into equal slots, plus a raised
   central **MENU** medallion. `state.active` highlights the open bay; `state.context`
-  selects the medallion glyph (`CENTER_BY_CONTEXT`).
+  selects the medallion label + glyph (`CENTER_BY_CONTEXT`): `orbit_planet` /
+  `view_system` -> **EMBARK**, `orbit_star` -> **WARP**, `plan` -> **PLAN** (a staged
+  galaxy-map route, [[Warp Network Arc]]), `descending` -> **RETRACT**, else **MENU**.
 - **The visor** (`renderVisorHud(ctx, W, H, cfg, loc)`): a top-of-screen location
   readout — a scale icon (`system`/`galaxy`/`sector`) + the occupied location name
   + faction sub. `loc = { icon, name, sub }`.
@@ -57,6 +59,39 @@ Bar geometry (for pointer hit-testing the bays): `wingTopY = round(H - barH)`;
 `cStart/cEnd` from `centerWidthFrac` about the middle; `ramp = round(W·rampFrac)`;
 `lWingEnd = cStart - ramp`, `rWingStart = cEnd + ramp`; each wing's `[x0,x1]` splits
 into `n` equal slots. The medallion rises to `centerTopY = wingTopY - centerRise`.
+
+### Scaling -- the live bar + the warp chrome (AS-BUILT)
+
+The bar draws into a buffer whose height is `VIRTUAL_H` (568) for virtual scenes (flight,
+combat) or the full client viewport for full-res scenes (map / galaxy / universe). The
+runtime hands the controller `hudScale = bufferH / VIRTUAL_H` so the bar holds the same
+on-screen size everywhere (= 1 on the virtual buffer). One helper resolves both profile and
+scale: `cfgFor(W, scale)` = `scaleCfg(DEFAULT_CFG[W < 560 ? 'mobile' : 'desktop'], scale)`,
+where `scaleCfg` multiplies the pixel fields (`barH`, `centerRise`, `accentW`, `popupH`,
+`visorTop`, `padX`, `labelScale`) by the scale and the fractional fields track `W` on their
+own. `W` is client px -- `window.innerWidth` for full-res, `568·aspect` for virtual.
+
+The **warp** (`src/space/warp/warpTransition.js`) renders its OWN cockpit chrome at the
+`WARP_REF_H` (640) frame, then blits that frame to the live buffer height. So it must
+reconcile with the live bar, or the cockpit visibly changes when a warp starts. The runtime
+hands `startWarp` two values: `chromeScale = WARP_REF_H / VIRTUAL_H` (the size match) and
+`chromeW = this.W` (the profile match, the destination buffer width); the chrome then builds
+its cfg with the SAME `cfgFor(chromeW, chromeScale)`. Without them it rendered `568/640 ~0.89x`
+small and locked to `mobile` on every device. `cfgFor` is the single home for the `< 560`
+threshold, so the live bar and the warp chrome can never diverge. The chrome buffer is keyed
+on `loc.name | context | chromeW` and rebuilt (with `chromeLoc` reset in `ensureCanvas`) when
+the warp width changes, so a rotate / resize re-renders at the right size + profile.
+
+**Known edge:** the profile threshold reads the render width, which differs between virtual
+(`568·aspect`) and full-res (client `vw`) scenes. On a device where these straddle 560 (a
+~768px-wide tablet in portrait: `vw` 768 -> desktop, `568·0.75 ~426` -> mobile) flight and the
+map pick different profiles, so the live bar itself differs between those scenes and a
+flight <-> map warp can jump on the START side (the warp matches the DESTINATION, so the
+hand-off END is clean). Not a warp bug; a HUD-consistency item if it ever matters.
+
+Live: `src/ui/cockpitHud.js` (`cfgFor` / `scaleCfg` / `DEFAULT_CFG` / `CENTER_BY_CONTEXT`),
+`src/ui/cockpitHudController.js` (applies `hudScale`), `src/game/Runtime.js` (picks the
+buffer + feeds the warp), `src/space/warp/warpTransition.js` (`renderChrome`).
 
 ---
 
@@ -224,6 +259,9 @@ The cockpit bar is the **hub** that opens the panels. One harness wires it all:
 - `c0a8a50` crossfade between the panel tabs (offscreen-composited)
 - `c88d4da` cargo hit-test accounts for the grow translation
 - `f99d3fe` **in-game HUB scene** — cockpit + LAND/ORBIT in the runtime, panels deferred
+- `d88d013` `CENTER_BY_CONTEXT.plan` -> the **PLAN** medallion for a staged galaxy-map route
+- `770c879` warp chrome matches the live bar size (`scaleCfg` + `chromeScale`) -- no shrink on warp
+- `f16f066` warp chrome inherits the live `mobile`/`desktop` profile (`cfgFor` + `chromeW`)
 
 See [[Inventory]], [[Vessel Management]], [[Ships]], [[Starfarers]], [[Typography]],
 [[Dashboard]].

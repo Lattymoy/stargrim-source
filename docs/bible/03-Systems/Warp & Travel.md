@@ -179,6 +179,12 @@ later removed, 2026-06-18; the universe is now reached via the black-hole-core w
   + cockpit HUD fill the width); the blit fills the viewport uniformly — no bars,
   no distortion, mobile or desktop. Exports `warpWidthFor(viewW, viewH)` +
   `WARP_REF_H` so the scene context + dest render at the matching size.
+- **Cockpit chrome matches the live bar (`770c879` + `f16f066`):** the warp draws its OWN
+  cockpit HUD at the `RH=640` frame, so to stop the bar shrinking / switching profile the moment
+  a warp starts, the Runtime hands `startWarp` `chromeScale = WARP_REF_H / VIRTUAL_H` (the size
+  match, the 640-vs-568 reference gap) + `chromeW = this.W` (the destination buffer width, the
+  `mobile`/`desktop` profile match); the chrome builds its cfg via the same `cfgFor(chromeW,
+  chromeScale)` the live HUD uses. See [[Cockpit HUD]] (Scaling).
 - **`VesselScene.warpContext(W, H)`:** renders the system **ship-less** at W×H
   (`render()` takes `opts = {skipVessel, collectStars}`; `_drawVessel` is skipped;
   `_drawStars` pushes `{x,y,b}`) and projects the star + planets to `{x,y,r}`
