@@ -402,6 +402,8 @@ export class GalaxyMap {
     const res = renderGalaxy({
       galaxy: this.galaxy,
       seed: this.seed >>> 0,
+      galaxyX: this.home ? this.home.wx : null,
+      galaxyY: this.home ? this.home.wy : null,
       zoom: c.zoom,
       panX: c.panX,
       panY: c.panY,

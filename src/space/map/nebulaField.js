@@ -20,6 +20,13 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // seed so the structure is one field across scales (the cross-scale reflect).
 export const NEB_FIELD_SEED = 0x9e3b71;
 
+// Canonical universe-unit -> field-unit scale: the ONE mapping that places a galaxy
+// at its universe coordinate inside the master field. The cross-scale reflect depends
+// on the universe view, the galaxy-view anchor, and the system-view anchor all using
+// THIS value, so they sample the same point as you warp in. Tune the universe form
+// scale here (all scales follow, which is what keeps the reflect locked).
+export const FIELD_PER_U = 14;
+
 /**
  * LOCKED continuous-field tuning (Mac, 2026-06-19) — the canonical nebula look: soft
  * flowing nebulosity, abyss palette, ridged filaments + dust off (the flow + envelope +

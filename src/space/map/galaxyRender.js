@@ -18,7 +18,7 @@ import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { getStarClass } from '../systemGenerator.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
 import { galaxyDanger } from './galaxyField.js';
-import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED } from './nebulaField.js';
+import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED, FIELD_PER_U } from './nebulaField.js';
 
 /** Visual tuning (structure comes from the galaxy; this is the look). */
 export const GALAXY_RENDER_TUNING = {
@@ -212,14 +212,17 @@ export function renderGalaxy(spec) {
   // outskirts ARE the background (one continuous surface). Matches the backdrop fill.
   const _bg = [3, 4, 11];
 
-  // Nebula backdrop: sample the shared worldspace field around a per-galaxy anchor, so
-  // each galaxy sits in a different region of the same field. Anchor varies per galaxy
-  // (seed-derived now; will be the galaxy's universe position once that is plumbed for
-  // the universe<->galaxy reflect). Gated to the full galaxy view (backdrop mode).
+  // Nebula backdrop: sample the shared worldspace field around the galaxy's REAL universe
+  // position (galaxyX/Y × FIELD_PER_U) — the same point the universe view samples for this
+  // galaxy, so warping universe -> galaxy magnifies the SAME gas (the cross-scale reflect).
+  // Falls back to a seed-derived anchor when the universe position isn't supplied (e.g. the
+  // universe-view galaxy sprites, where the nebula is gated off anyway). Gated to backdrop mode.
   const nebOn = (T.NEB_GAIN || 0) > 0;
   const nebScale = T.NEB_SCALE || 42;
-  const nebAnchorX = randSeed(g.seed >>> 0, 101) * 1e4;
-  const nebAnchorY = randSeed(g.seed >>> 0, 102) * 1e4;
+  const nebAnchorX =
+    spec.galaxyX != null ? spec.galaxyX * FIELD_PER_U : randSeed(g.seed >>> 0, 101) * 1e4;
+  const nebAnchorY =
+    spec.galaxyY != null ? spec.galaxyY * FIELD_PER_U : randSeed(g.seed >>> 0, 102) * 1e4;
 
   // ── Haze + core bloom (per pixel, in galaxy frame) ──
   for (let py = 0; py < N; py++) {

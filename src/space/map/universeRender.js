@@ -15,7 +15,7 @@ import { rngEdges } from './linkGraph.js';
 import { generateGalaxyLite } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 import { drawUniverseBackdrop } from './mapBackdrop.js';
-import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED } from './nebulaField.js';
+import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED, FIELD_PER_U } from './nebulaField.js';
 
 /** Visual tuning. */
 export const UNIVERSE_RENDER_TUNING = {
@@ -30,7 +30,7 @@ export const UNIVERSE_RENDER_TUNING = {
   BG_PARALLAX: 1.0, // backdrop parallax strength
   BG_WEB: 0, // cosmic-web backdrop off — galaxies are linked directly instead
   NEB_GAIN: 1.0, // master-field nebula brightness behind the galaxies (0 = off)
-  NEB_SCALE: 14, // nebula-units per universe-unit (sets the form scale on screen)
+  NEB_SCALE: FIELD_PER_U, // universe-units per field-unit; the canonical cross-scale anchor mapping (see nebulaField)
   NEB_RES: 128, // nebula render width (capped + cached; the soft field upscales fine)
   BG_LINKS: 1, // faint lines connecting nearby galaxies
   ROT_SPEED: 0,
