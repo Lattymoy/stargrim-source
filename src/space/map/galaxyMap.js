@@ -21,7 +21,6 @@
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 import { renderBlackHoleField } from '../celestial/blackHoleField.js';
-import { UNIVERSE_RENDER_TUNING } from './universeRender.js';
 import { queryUniverse, CHUNK } from './universeGen.js';
 import { universeLocation, withGalaxy, withSystem } from './cosmosSpine.js';
 import { drawGalaxyBackdrop } from './mapBackdrop.js';
@@ -60,9 +59,8 @@ export class GalaxyMap {
     this.cam = { panX: 0, panY: 0, zoom: 1 };
     this.selectedId = null;
 
-    this.mode = 'galaxy'; // 'galaxy' | 'universe'
+    this.mode = 'galaxy'; // always 'galaxy' now (universe view removed); mapScene reads it
     this.home = null; // { galaxySeed, wx, wy, r, type }
-    this.uni = { panX: 0, panY: 0 };
 
     // input state
     this._pointers = new Map();
@@ -77,10 +75,6 @@ export class GalaxyMap {
     this._W = 0;
     this._H = 0;
     this._dpr = 1; // buffer px per client px (host sets via setViewport)
-  }
-
-  uZoomOf(z) {
-    return z * GALAXY_MAP_TUNING.UZK;
   }
 
   // ── Home-galaxy binding ─────────────────────────────────────────────────
@@ -111,8 +105,6 @@ export class GalaxyMap {
     if (this.home) {
       this.seed = this.home.galaxySeed >>> 0;
       this.galaxy = generateGalaxy(this.seed, null);
-      this.uni.panX = this.home.wx != null ? this.home.wx : this.home.x;
-      this.uni.panY = this.home.wy != null ? this.home.wy : this.home.y;
     } else {
       const forceType = this.typeIdx >= 0 ? GALAXY_TYPES[this.typeIdx] : null;
       this.galaxy = generateGalaxy(this.seed >>> 0, forceType);
@@ -241,16 +233,6 @@ export class GalaxyMap {
     return [(px - this._W / 2) / s + this.cam.panX, (py - this._H / 2) / s + this.cam.panY];
   }
 
-  // Project a universe-world point to viewport (screen) space via the universe camera
-  // (uni.pan + the zoom-mapped pixels-per-unit). Mirrors the universe render mapping;
-  // galaxy-mode project() above uses cam. Lets a host tell when the home galaxy has
-  // been panned off-centre.
-  universeProject(wx, wy) {
-    const span = UNIVERSE_RENDER_TUNING.SPAN || 6;
-    const ppu = (this._H * this.uZoomOf(this.cam.zoom)) / span;
-    return [this._W / 2 + (wx - this.uni.panX) * ppu, this._H / 2 + (wy - this.uni.panY) * ppu];
-  }
-
   _emitSelect() {
     if (this.onSelect) this.onSelect(this.selectedNode());
   }
@@ -267,12 +249,9 @@ export class GalaxyMap {
 
   applyZoom(factor) {
     const T = GALAXY_MAP_TUNING;
-    // The galaxy view bottoms out at the full-galaxy frame (Z_CROSS): you cannot zoom
-    // OUT into the universe -- it stays hidden until you go through the black hole.
-    // Only the universe view (entered via the warp) zooms down to Z_MIN.
-    const zMin = this.mode === 'universe' ? T.Z_MIN : T.Z_CROSS;
+    // The galaxy view bottoms out at the full-galaxy frame (Z_CROSS): you cannot zoom out.
+    const zMin = T.Z_CROSS;
     this.cam.zoom = Math.max(zMin, Math.min(T.Z_MAX, this.cam.zoom * factor));
-    this._updateMode();
     this._clampCam();
   }
 
@@ -313,12 +292,7 @@ export class GalaxyMap {
     drag.lastX = clientX;
     drag.lastY = clientY;
     drag.moved += Math.abs(dx) + Math.abs(dy);
-    if (this.mode === 'universe') {
-      const span = UNIVERSE_RENDER_TUNING.SPAN || 6;
-      const ppu = (this._H * this.uZoomOf(this.cam.zoom)) / span;
-      this.uni.panX -= dx / ppu;
-      this.uni.panY -= dy / ppu;
-    } else {
+    {
       const s = this._viewScale();
       this.cam.panX -= dx / s;
       this.cam.panY -= dy / s;
@@ -346,19 +320,6 @@ export class GalaxyMap {
     drag.id = null;
   }
 
-  _updateMode() {
-    const Z_CROSS = GALAXY_MAP_TUNING.Z_CROSS;
-    // The galaxy cannot zoom out into the universe (applyZoom floors it at Z_CROSS);
-    // the universe is reached only through the black-hole warp (enterUniverse). So the
-    // only zoom-driven mode change is the return from the universe to the home galaxy
-    // when you zoom back in past the crossover.
-    if (this.mode === 'universe' && this.cam.zoom >= Z_CROSS) {
-      this.mode = 'galaxy';
-      this.cam.panX = 0;
-      this.cam.panY = 0;
-    }
-  }
-
   // Black-hole-core descent: drop into a fresh STANDALONE galaxy (the new direction —
   // no universe browse). No universe node, no position search: a new galaxy you fell
   // into. Camera positioning (the outer-rim arrival) is the caller's (mapScene).
@@ -377,7 +338,6 @@ export class GalaxyMap {
   }
 
   _clampCam() {
-    if (this.mode === 'universe') return; // endless field
     const m = 1.1;
     this.cam.panX = Math.max(-m, Math.min(m, this.cam.panX));
     this.cam.panY = Math.max(-m, Math.min(m, this.cam.panY));

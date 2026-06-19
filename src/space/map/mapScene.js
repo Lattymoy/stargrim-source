@@ -67,11 +67,6 @@ const PLAN = {
 // screen-centered, so a fixed small buffer beats a full-window one (esp. on desktop).
 const SHIP_BUF = 256;
 
-// Universe RECENTER: the pan stays infinite, but tapping RECENTER eases the camera back
-// to the home galaxy; the button surfaces once home has been panned off-centre.
-const RECENTER_RATE = 11; // ease-toward-home rate (per second; ~matches the old 0.18/frame at 60fps)
-const RECENTER_SHOW = 0.35; // show once home is > this fraction of min(W,H) from centre
-
 export class MapScene extends Scene {
   constructor() {
     super('map');
@@ -80,13 +75,11 @@ export class MapScene extends Scene {
     this.map = null;
     this._dpr = 1;
     this._descend = false; // descend (top-bar schematic) open?
-    this._recentering = false; // universe RECENTER ease running (eases uni cam -> home)
     this._selectedName = null;
     // galaxy ship-traversal: the vessel orbits / flies between systems (transit.js)
     this._vessel = null;
     this._route = null; // queued multi-hop waypoints (node indices) for graph traversal
     this._plan = null; // { target, path }: the previewed warp route (ghost + lane), not flown
-    this._lastMode = null; // last galaxyMap mode, to detect the universe->galaxy return
     this._pose = null;
     this._vHeading = null; // eased render heading (smooths the orbit handoff)
     this._vBurn = 0; // eased plume
@@ -124,7 +117,6 @@ export class MapScene extends Scene {
     // _drawShip repaints it every frame.
     this._shipSeed =
       game.location && game.location.systemSeed != null ? game.location.systemSeed >>> 0 : 0;
-    this._buildControls();
   }
 
   setSceneDpr(dpr) {
@@ -240,13 +232,7 @@ export class MapScene extends Scene {
       this._vHeading += dh * Math.min(1, s * 2.5);
     }
     this._vBurn += (pose.burn - this._vBurn) * Math.min(1, s * 6);
-    // returning from the universe view (a zoom-in) restores the galaxy zoom so the
-    // galaxy isn't left tiny; the follow below recentres on the ship.
-    if (this.map.mode === 'galaxy' && this._lastMode === 'universe') {
-      this.map.cam.zoom = TRAVERSAL.ZOOM;
-    }
-    this._lastMode = this.map.mode;
-    // follow the vessel while in galaxy view; universe view stays free-pan, no ship
+    // follow the vessel (galaxy view is the only view now)
     if (this.map.mode === 'galaxy') {
       this.map.cam.panX += (pose.x - this.map.cam.panX) * TRAVERSAL.FOLLOW_EASE;
       this.map.cam.panY += (pose.y - this.map.cam.panY) * TRAVERSAL.FOLLOW_EASE;
@@ -268,37 +254,6 @@ export class MapScene extends Scene {
     } else if (this.map.mode === 'galaxy') {
       this._selectedLocation = null;
     }
-    this._updateRecenter(s);
-  }
-
-  // Universe tier: the pan stays infinite (no clamp), but RECENTER eases the camera back
-  // to the home galaxy once it has drifted off-centre. Driven each frame from update().
-  _updateRecenter(s) {
-    const btn = this._recenterBtn;
-    if (!this.map || this.map.mode !== 'universe') {
-      this._recentering = false;
-      if (btn) btn.classList.add('hidden');
-      return;
-    }
-    const home = this.map.home;
-    const hwx = home ? (home.wx != null ? home.wx : home.x) : 0;
-    const hwy = home ? (home.wy != null ? home.wy : home.y) : 0;
-    const u = this.map.uni;
-    if (this._recentering) {
-      const k = Math.min(1, s * RECENTER_RATE);
-      u.panX += (hwx - u.panX) * k;
-      u.panY += (hwy - u.panY) * k;
-      if (Math.abs(hwx - u.panX) < 1e-4 && Math.abs(hwy - u.panY) < 1e-4) {
-        u.panX = hwx;
-        u.panY = hwy;
-        this._recentering = false;
-      }
-    }
-    const [hx, hy] = this.map.universeProject(hwx, hwy);
-    const off =
-      Math.hypot(hx - this.map._W / 2, hy - this.map._H / 2) >
-      Math.min(this.map._W, this.map._H) * RECENTER_SHOW;
-    if (btn) btn.classList.toggle('hidden', !off);
   }
 
   _ensureShipBuf() {
@@ -492,8 +447,8 @@ export class MapScene extends Scene {
 
   // ── persistent cockpit HUD hooks. The visor shows the occupied galaxy; tapping
   // it (hudAction) opens / retracts a schematic view of the system the vessel is
-  // orbiting. Flying down INTO that system is the separate DESCEND button (a
-  // condensed warp), built in _buildControls. ──
+  // orbiting. Flying down INTO that system is the cockpit MENU action (a condensed
+  // warp; see hudAction). ──
   hudState() {
     const g = this.map && this.map.galaxy;
     const sel = this._selectedLocation;
@@ -564,42 +519,6 @@ export class MapScene extends Scene {
         galaxyY: this.map.home.wy,
       };
     }
-    this._teardownControls();
-  }
-
-  // ── DOM control: RECENTER only (universe view). DESCEND + WARP are NOT DOM buttons;
-  // both are the cockpit MENU center button (see hudAction). Built on enter, removed on exit.
-  _buildControls() {
-    if (typeof document === 'undefined' || this._controls) return;
-    if (!document.getElementById('map-scene-style')) {
-      const st = document.createElement('style');
-      st.id = 'map-scene-style';
-      st.textContent = `
-        #map-controls{position:absolute;left:50%;bottom:max(86px,calc(env(safe-area-inset-bottom) + 74px));transform:translateX(-50%);z-index:6;display:flex;gap:10px;}
-        #map-controls button{font:600 15px monospace;letter-spacing:1px;padding:12px 26px;min-height:48px;background:#1d3c63ee;color:#dff1ff;border:1px solid #3a6ea5;border-radius:8px;}
-        #map-controls button.hidden{display:none;}`;
-      document.head.appendChild(st);
-    }
-    const wrap = document.createElement('div');
-    wrap.id = 'map-controls';
-    const recenterBtn = document.createElement('button');
-    recenterBtn.textContent = 'RECENTER';
-    recenterBtn.classList.add('hidden');
-    recenterBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this._recentering = true; // _updateRecenter eases the universe camera back to home
-    });
-    wrap.appendChild(recenterBtn);
-    document.body.appendChild(wrap);
-    this._controls = wrap;
-    this._recenterBtn = recenterBtn;
-  }
-
-  _teardownControls() {
-    if (this._controls && this._controls.parentNode)
-      this._controls.parentNode.removeChild(this._controls);
-    this._controls = null;
-    this._recenterBtn = null;
   }
 
   // ── input ── pointer events still drive GalaxyMap (pinch-zoom, the galaxy<->
@@ -608,7 +527,6 @@ export class MapScene extends Scene {
   // GalaxyMap's own tap-select still fires but is overridden by the orbit-driven
   // state each frame, so it has no visible effect.
   pointerDown(id, x, y) {
-    this._recentering = false; // any canvas touch cancels an in-progress recenter ease
     if (this.map) this.map.pointerDown(id, x, y);
     if (this._pd && this._pd.id != null) {
       this._pd.multi = true; // a second finger -> pinch, not a tap
