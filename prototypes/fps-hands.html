@@ -127,6 +127,16 @@
         font-size: 11px;
         margin: 2px 2px 0;
       }
+      .sec {
+        color: var(--amber);
+        font-size: 10px;
+        letter-spacing: 1.5px;
+        opacity: 0.8;
+        margin: 13px 3px 1px;
+        text-transform: uppercase;
+        border-top: 1px solid var(--line);
+        padding-top: 9px;
+      }
     </style>
   </head>
   <body>
@@ -141,17 +151,61 @@
         </div>
         <div class="row btns">
           <button id="sway" class="on">Sway: on</button>
-          <button id="grid">Floor: on</button>
+          <button id="grid" class="on">Floor: on</button>
           <button id="copy">Copy tuning</button>
         </div>
+
+        <div class="sec">Weapon pose &mdash; per weapon</div>
+        <div class="row">
+          <label>Pos X &nbsp;left/right <b id="vpx">0.60</b></label>
+          <input id="px" type="range" min="-2" max="2" value="0.6" step="0.02" />
+        </div>
+        <div class="row">
+          <label>Pos Y &nbsp;up/down <b id="vpy">-1.00</b></label>
+          <input id="py" type="range" min="-2.5" max="0.5" value="-1.0" step="0.02" />
+        </div>
+        <div class="row">
+          <label>Pos Z &nbsp;distance <b id="vpz">1.92</b></label>
+          <input id="pz" type="range" min="0.8" max="3.5" value="1.92" step="0.02" />
+        </div>
+        <div class="row">
+          <label>Yaw <b id="vpyaw">-9</b>&deg;</label>
+          <input id="pyaw" type="range" min="-60" max="60" value="-9" step="1" />
+        </div>
+        <div class="row">
+          <label>Pitch <b id="vppitch">2</b>&deg;</label>
+          <input id="ppitch" type="range" min="-45" max="45" value="2" step="1" />
+        </div>
+        <div class="row">
+          <label>Roll &nbsp;cant <b id="vproll">-9</b>&deg;</label>
+          <input id="proll" type="range" min="-45" max="45" value="-9" step="1" />
+        </div>
+        <div class="row">
+          <label>Hand size <b id="vphand">1.20</b></label>
+          <input id="phand" type="range" min="0.7" max="1.8" value="1.2" step="0.02" />
+        </div>
+
+        <div class="sec">Camera</div>
         <div class="row">
           <label>Field of view <b id="vfov">182</b></label>
           <input id="fov" type="range" min="120" max="260" value="182" step="1" />
         </div>
         <div class="row">
+          <label>View height <b id="vviewh">0.40</b></label>
+          <input id="viewh" type="range" min="0.25" max="0.55" value="0.4" step="0.01" />
+        </div>
+        <div class="row">
           <label>Light angle <b id="vlight">215</b>&deg;</label>
           <input id="light" type="range" min="0" max="360" value="215" step="1" />
         </div>
+
+        <div class="sec">Arms</div>
+        <div class="row">
+          <label>Forearm spread <b id="vspread">1.00</b></label>
+          <input id="spread" type="range" min="0.4" max="1.8" value="1.0" step="0.02" />
+        </div>
+
+        <div class="sec">Inspect &mdash; 0 / 0 is the FPS shot</div>
         <div class="row">
           <label>Orbit yaw <b id="vyaw">0</b>&deg;</label>
           <input id="yaw" type="range" min="-70" max="70" value="0" step="1" />
@@ -161,8 +215,8 @@
           <input id="pitch" type="range" min="-45" max="45" value="0" step="1" />
         </div>
         <p class="hint">
-          Orbit spins the held weapon in place to inspect the voxel form &mdash; 0/0 is the true FPS
-          framing.
+          Pose sliders adjust the ACTIVE weapon and reload when you switch. Copy tuning exports both
+          weapons + camera so the values can be baked as defaults.
         </p>
       </div>
     </div>
@@ -487,16 +541,20 @@
         }));
       }
 
+      // ── tunable per-weapon pose state (the sliders read/write these) ──
+      const poses = {
+        rifle: { x: 0.6, y: -1.0, z: 1.92, yaw: -0.157, pitch: 0.035, roll: -0.157, hand: 1.2 },
+        pistol: { x: 0.0, y: -0.9, z: 1.72, yaw: -0.035, pitch: 0.087, roll: 0.017, hand: 1.18 },
+      };
+      let forearmSpread = 1.0; // global; scales how wide the elbows enter
+      let viewHeight = 0.4; // optical-centre fraction (look up/down framing)
+
       function assemble(kind) {
         const out = [];
         const build = kind === 'pistol' ? buildPistol() : buildRifle();
-        // pose: rotate the weapon, then drop it to its anchor in view space
-        const pose =
-          kind === 'pistol'
-            ? { rot: rotEuler(-0.03, 0.08, 0.01), pos: [0.0, -0.9, 1.72] }
-            : { rot: rotEuler(-0.16, 0.03, -0.15), pos: [0.6, -1.0, 1.92] };
-        const R = pose.rot,
-          T = pose.pos;
+        const ps = poses[kind];
+        const R = rotEuler(ps.yaw, ps.pitch, ps.roll);
+        const T = [ps.x, ps.y, ps.z];
         const place = (pLocal) => add(R(pLocal), T);
 
         out.push(...xformFaces(build.faces, R, T));
@@ -511,7 +569,7 @@
           fwd: R(gr.fwd),
           axis: R(gr.axis),
           wrapSign: 1,
-          size: 1.22,
+          size: ps.hand,
           color: P.skin,
           colorL: P.skinL,
           curl: 0.95,
@@ -521,17 +579,19 @@
           fwd: R(gl.fwd),
           axis: R(gl.axis),
           wrapSign: kind === 'pistol' ? -1 : 1,
-          size: gl.support ? 1.12 : 1.18,
+          size: gl.support ? ps.hand * 0.94 : ps.hand,
           color: P.skin,
           colorL: P.skinL,
           curl: gl.support ? 0.8 : 0.92,
         });
 
         // forearms to off-frame elbows (bottom corners, near the camera)
-        const rElbow = kind === 'pistol' ? [1.1, -2.9, 0.7] : [1.52, -2.95, 0.95];
-        const lElbow = kind === 'pistol' ? [-1.1, -2.9, 0.7] : [-1.45, -2.95, 1.7];
-        forearm(out, rElbow, rW, 0.34, 0.27, P.sleeve, P.sleeveD, P.cuff);
-        forearm(out, lElbow, lW, 0.34, 0.27, P.sleeve, P.sleeveD, P.cuff);
+        const baseRE = kind === 'pistol' ? [1.1, -2.9, 0.7] : [1.52, -2.95, 0.95];
+        const baseLE = kind === 'pistol' ? [-1.1, -2.9, 0.7] : [-1.45, -2.95, 1.7];
+        const rE = [baseRE[0] * forearmSpread, baseRE[1], baseRE[2]];
+        const lE = [baseLE[0] * forearmSpread, baseLE[1], baseLE[2]];
+        forearm(out, rE, rW, 0.34, 0.27, P.sleeve, P.sleeveD, P.cuff);
+        forearm(out, lE, lW, 0.34, 0.27, P.sleeve, P.sleeveD, P.cuff);
 
         return out;
       }
@@ -632,8 +692,7 @@
       }
 
       const FOCAL = { v: 182 };
-      const CXp = BW / 2,
-        CYp = BH * 0.4; // optical centre high -> slight downward FPS gaze
+      const CXp = BW / 2; // optical centre x; CYp is computed per-frame from viewHeight
 
       function renderVoxels(faces, yaw, pitch, lightDir) {
         const V = viewRot(yaw, pitch);
@@ -641,6 +700,7 @@
         const d = idata.data;
         for (let i = 0; i < d.length; i += 4) d[i + 3] = 0; // clear alpha
         const f = FOCAL.v;
+        const CYp = BH * viewHeight;
 
         for (const fc of faces) {
           // world-space lighting (stable as the weapon turns)
@@ -737,16 +797,41 @@
       const $ = (id) => document.getElementById(id);
       const fovEl = $('fov'),
         lightEl = $('light'),
+        viewhEl = $('viewh'),
+        spreadEl = $('spread'),
         yawEl = $('yaw'),
-        pitchEl = $('pitch');
+        pitchEl = $('pitch'),
+        pxEl = $('px'),
+        pyEl = $('py'),
+        pzEl = $('pz'),
+        pyawEl = $('pyaw'),
+        ppitchEl = $('ppitch'),
+        prollEl = $('proll'),
+        phandEl = $('phand');
+
+      const DEG = 180 / Math.PI;
+
+      function updateSpans() {
+        $('vfov').textContent = fovEl.value;
+        $('vviewh').textContent = (+viewhEl.value).toFixed(2);
+        $('vlight').textContent = lightEl.value;
+        $('vspread').textContent = (+spreadEl.value).toFixed(2);
+        $('vyaw').textContent = yawEl.value;
+        $('vpitch').textContent = pitchEl.value;
+        $('vpx').textContent = (+pxEl.value).toFixed(2);
+        $('vpy').textContent = (+pyEl.value).toFixed(2);
+        $('vpz').textContent = (+pzEl.value).toFixed(2);
+        $('vpyaw').textContent = pyawEl.value;
+        $('vppitch').textContent = ppitchEl.value;
+        $('vproll').textContent = prollEl.value;
+        $('vphand').textContent = (+phandEl.value).toFixed(2);
+      }
 
       function frame(now) {
         const t = (now - t0) / 1000;
         FOCAL.v = +fovEl.value;
-        $('vfov').textContent = fovEl.value;
-        $('vlight').textContent = lightEl.value;
-        $('vyaw').textContent = yawEl.value;
-        $('vpitch').textContent = pitchEl.value;
+        viewHeight = +viewhEl.value;
+        updateSpans();
 
         const la = (+lightEl.value * Math.PI) / 180;
         const lightDir = norm([Math.cos(la) * 0.72, 0.6, Math.sin(la) * 0.72]);
@@ -767,14 +852,46 @@
       }
 
       // ── ui ──
+      // load the active weapon's pose into the pose sliders
+      function syncPoseSliders() {
+        const ps = poses[weapon];
+        pxEl.value = ps.x;
+        pyEl.value = ps.y;
+        pzEl.value = ps.z;
+        pyawEl.value = Math.round(ps.yaw * DEG);
+        ppitchEl.value = Math.round(ps.pitch * DEG);
+        prollEl.value = Math.round(ps.roll * DEG);
+        phandEl.value = ps.hand;
+      }
+      // write the pose sliders back into the active weapon + rebuild
+      function readPoseSliders() {
+        const ps = poses[weapon];
+        ps.x = +pxEl.value;
+        ps.y = +pyEl.value;
+        ps.z = +pzEl.value;
+        ps.yaw = +pyawEl.value / DEG;
+        ps.pitch = +ppitchEl.value / DEG;
+        ps.roll = +prollEl.value / DEG;
+        ps.hand = +phandEl.value;
+        faces = assemble(weapon);
+      }
+
       function setWeapon(w) {
         weapon = w;
+        syncPoseSliders();
         faces = assemble(w);
         $('wRifle').classList.toggle('on', w === 'rifle');
         $('wPistol').classList.toggle('on', w === 'pistol');
       }
       $('wRifle').onclick = () => setWeapon('rifle');
       $('wPistol').onclick = () => setWeapon('pistol');
+      [pxEl, pyEl, pzEl, pyawEl, ppitchEl, prollEl, phandEl].forEach((el) =>
+        el.addEventListener('input', readPoseSliders),
+      );
+      spreadEl.addEventListener('input', () => {
+        forearmSpread = +spreadEl.value;
+        faces = assemble(weapon);
+      });
       $('sway').onclick = (e) => {
         sway = !sway;
         e.target.classList.toggle('on', sway);
@@ -785,9 +902,16 @@
         e.target.classList.toggle('on', showGrid);
         e.target.textContent = 'Floor: ' + (showGrid ? 'on' : 'off');
       };
-      $('grid').classList.add('on');
       $('copy').onclick = () => {
-        const s = `fps-hands -> weapon=${weapon} fov=${fovEl.value} light=${lightEl.value} yaw=${yawEl.value} pitch=${pitchEl.value}`;
+        const deg = (r) => Math.round(r * DEG);
+        const fmt = (p) =>
+          `x=${p.x.toFixed(2)} y=${p.y.toFixed(2)} z=${p.z.toFixed(2)} yaw=${deg(p.yaw)} pitch=${deg(p.pitch)} roll=${deg(p.roll)} hand=${p.hand.toFixed(2)}`;
+        const s = [
+          'fps-hands tuning',
+          `camera: fov=${fovEl.value} viewHeight=${(+viewhEl.value).toFixed(2)} light=${lightEl.value} spread=${(+spreadEl.value).toFixed(2)}`,
+          `rifle:  ${fmt(poses.rifle)}`,
+          `pistol: ${fmt(poses.pistol)}`,
+        ].join('\n');
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(s).then(
             () => alert('Copied:\n' + s),
