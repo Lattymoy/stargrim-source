@@ -1,6 +1,6 @@
 # Inventory (Stargrim)
 
-**Status:** RECONCILED 2026-06-16 to the as-built model. The earlier
+**Status:** RECONCILED 2026-06-16 to the as-built model; the CARGO panel was WIRED into the runtime 2026-06-19 -- the weapon swap is live (see the changelog). The earlier
 extraction-grid + Starfarer-gear design (DRAFT 2026-06-04) is SUPERSEDED by the
 morph-combat pivot — see *Superseded model* at the foot. Companion to [[Weapons]]
 (the armament axis), [[Morph Design]] (the Storage stat + the combat unit),
@@ -13,10 +13,14 @@ morph-combat pivot — see *Superseded model* at the foot. Companion to [[Weapon
 
 ---
 
-## The model (LOCKED 2026-06-16 — as built in `prototypes/cargo-panel.js`)
+## The model (LOCKED 2026-06-16 — as built; WIRED into the runtime 2026-06-19)
 
-Inventory is **slot-based**, not spatial. The cockpit CARGO bay is the live
-reference, and the **same view represents the surface** (Mac):
+Inventory is **slot-based**, not spatial. The cockpit CARGO bay opens the panel
+in-game: renderer `src/ui/cargoPanel.js` (ported from `prototypes/cargo-panel.js`),
+driven by `src/ui/cargoPanelController.js` off the live `gameState`. The WEAPON slot
+holds the equipped weapon; tapping a weapon in the stash equips it (writes
+`gameState.ship.weapon`, which the surface seeds into combat on the next landing).
+The **same view represents the surface** (Mac):
 
 - **Every item is one slot.** No footprints, no rotation, no Tetris packing, no
   weight. Empties read as open slots. Capacity is a **slot count**.
@@ -76,9 +80,9 @@ suit grid + backpack), five equipped gear slots
 combat is fought in the morph, carry is the morph's Storage stat, weapons own
 their power via [[Weapons]], and survival is a pilot stat.
 
-**Built code from that model still exists and is now orphaned** (flag for
-housekeeping, not part of the current model): `src/inventory/grid.js` (the Tetris
-grid), `src/inventory/items.js` (old catalog with ammo/suit/backpack),
-`prototypes/inventory-prototype.html`, and the harnesses
-`inventory-grid.test.mjs` + `inventory-items.test.mjs` (both currently in
-`test:fast`). Their fate — port to the slot model vs delete — is a later pass.
+**Built code from that model still exists** (flag for housekeeping). Orphaned:
+`src/inventory/grid.js` (the Tetris grid), `prototypes/inventory-prototype.html`, and
+`inventory-grid.test.mjs`. `src/inventory/items.js` is now WIRED — the cargo panel reads
+it via `getItem` for the live greatsword + heavy bolt — but it still carries the old
+superseded entries (rifle/machete/ammo/suit/backpack); a catalog cleanup is a later pass.
+The `inventory-items.test.mjs` harness (still in `test:fast`) exercises the old schema.
