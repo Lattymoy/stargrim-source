@@ -1663,12 +1663,16 @@ function renderMorph() {
     }
   }
   gctx.globalAlpha = 1;
-  // ── ENCOUNTER-ZONE LANDMARKS: every undiscovered (idle) zone shows a holo ground ring at its arena
-  //    bounds + a pulsing beacon at its centre. Shown ONLY when down on the surface (a grounded form or
-  //    on foot) -- hidden during flight/arrival (they would otherwise sit over the cloud deck) and never
-  //    on gas giants (no ground combat there). Sealed/cleared zones drop theirs (the live fight has the
-  //    energy wall; a cleared site goes dark). (proto 3707-3768) ──
-  if (!gasGiantMode && (onFoot || buggy.morphS <= 0.5)) {
+  // ── ENCOUNTER-ZONE LANDMARKS: every undiscovered (idle) zone shows a holo ground RING at its arena
+  //    bounds + a tall pulsing BEACON at its centre, split by where you are. The RING shows only when
+  //    down on the surface (a grounded form or on foot) -- it is a ground ellipse that would sit over
+  //    the cloud deck in flight. The BEACON shows only during free flight (ship form, NOT arriving or
+  //    taking off) so fights stay spottable from the air without cluttering the scripted descent/ascent.
+  //    Neither shows on gas giants (no ground combat there). Sealed/cleared zones drop theirs (the live
+  //    fight has the energy wall; a cleared site goes dark). (proto 3707-3768) ──
+  const lmGround = !gasGiantMode && (onFoot || buggy.morphS <= 0.5);
+  const lmFlight = !gasGiantMode && buggy.morphS > 0.5 && arrivalT == null && exitT == null;
+  if (lmGround || lmFlight) {
     const zNear = zonesNear(cam.x, cam.y, ZONE_CELL, SEED, null, 3);
     for (const z of zNear) {
       if (zoneRt.stateOf(z.key) !== 'idle') continue;
@@ -1690,39 +1694,43 @@ function renderMorph() {
       if (zx < -rx - 40 || zx > BW + rx + 40 || zy < -ry - 60 || zy > BH + ry + 60) continue;
       const pulse = 0.5 + 0.5 * Math.sin(nowT / 600 + (z.key % 7));
       gctx.save();
-      // the holo bounds ring: a quiet cyan ellipse breathing at the arena's true radius
-      gctx.globalAlpha = 0.3 + 0.18 * pulse;
-      gctx.strokeStyle = '#7de8f3';
-      gctx.lineWidth = 1.5;
-      gctx.beginPath();
-      gctx.ellipse(zx, zy, rx, ry, 0, 0, 6.283);
-      gctx.stroke();
-      // the BEACON: a tall tapered column + glowing tip at the centre, sized in world units so it
-      // reads as a landmark from ship altitude
-      const h = 84 * T_HS * ZV * (1 + 0.05 * pulse);
-      const tipY = zy - h;
-      const grad = gctx.createLinearGradient(zx, zy, zx, tipY);
-      grad.addColorStop(0, 'rgba(125,232,243,0)');
-      grad.addColorStop(1, 'rgba(125,232,243,' + (0.75 + 0.25 * pulse).toFixed(2) + ')');
-      gctx.strokeStyle = grad;
-      gctx.lineWidth = 2;
-      gctx.beginPath();
-      gctx.moveTo(zx, zy);
-      gctx.lineTo(zx, tipY);
-      gctx.stroke();
-      const r = 5.5 + 2.5 * pulse;
-      const og = gctx.createRadialGradient(zx, tipY, 0, zx, tipY, r * 2.6);
-      og.addColorStop(0, 'rgba(125,232,243,' + (0.85 + 0.15 * pulse).toFixed(2) + ')');
-      og.addColorStop(0.5, 'rgba(125,232,243,0.3)');
-      og.addColorStop(1, 'rgba(125,232,243,0)');
-      gctx.fillStyle = og;
-      gctx.beginPath();
-      gctx.arc(zx, tipY, r * 2.6, 0, 6.283);
-      gctx.fill();
-      gctx.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * pulse).toFixed(2) + ')';
-      gctx.beginPath();
-      gctx.arc(zx, tipY, 1.6, 0, 6.283);
-      gctx.fill();
+      if (lmGround) {
+        // the holo bounds ring: a quiet cyan ellipse breathing at the arena's true radius
+        gctx.globalAlpha = 0.3 + 0.18 * pulse;
+        gctx.strokeStyle = '#7de8f3';
+        gctx.lineWidth = 1.5;
+        gctx.beginPath();
+        gctx.ellipse(zx, zy, rx, ry, 0, 0, 6.283);
+        gctx.stroke();
+      }
+      if (lmFlight) {
+        // the BEACON: a tall tapered column + glowing tip at the centre, sized in world units so it
+        // reads as a landmark from ship altitude
+        const h = 84 * T_HS * ZV * (1 + 0.05 * pulse);
+        const tipY = zy - h;
+        const grad = gctx.createLinearGradient(zx, zy, zx, tipY);
+        grad.addColorStop(0, 'rgba(125,232,243,0)');
+        grad.addColorStop(1, 'rgba(125,232,243,' + (0.75 + 0.25 * pulse).toFixed(2) + ')');
+        gctx.strokeStyle = grad;
+        gctx.lineWidth = 2;
+        gctx.beginPath();
+        gctx.moveTo(zx, zy);
+        gctx.lineTo(zx, tipY);
+        gctx.stroke();
+        const r = 5.5 + 2.5 * pulse;
+        const og = gctx.createRadialGradient(zx, tipY, 0, zx, tipY, r * 2.6);
+        og.addColorStop(0, 'rgba(125,232,243,' + (0.85 + 0.15 * pulse).toFixed(2) + ')');
+        og.addColorStop(0.5, 'rgba(125,232,243,0.3)');
+        og.addColorStop(1, 'rgba(125,232,243,0)');
+        gctx.fillStyle = og;
+        gctx.beginPath();
+        gctx.arc(zx, tipY, r * 2.6, 0, 6.283);
+        gctx.fill();
+        gctx.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * pulse).toFixed(2) + ')';
+        gctx.beginPath();
+        gctx.arc(zx, tipY, 1.6, 0, 6.283);
+        gctx.fill();
+      }
       gctx.restore();
     }
   }
