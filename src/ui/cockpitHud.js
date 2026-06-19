@@ -67,9 +67,9 @@ export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 
 
 // Center button = context action. Falls back to MENU ("stubbed for other").
 export const CENTER_BY_CONTEXT = {
-  orbit_planet: { label: 'DESCEND', icon: 'land' },
+  orbit_planet: { label: 'EMBARK', icon: 'land' },
   orbit_star: { label: 'WARP', icon: 'warp' },
-  view_system: { label: 'DESCEND', icon: 'land' },
+  view_system: { label: 'EMBARK', icon: 'land' },
   other: { label: 'MENU', icon: 'menu' },
   descending: { label: 'RETRACT', icon: 'retract' },
 };

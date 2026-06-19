@@ -945,7 +945,7 @@ export class VesselScene extends Scene {
   }
 
   // ── DOM controls: WARP (leave the system → galaxy map, the gate's old role)
-  // + a status label (orbiting <body> / → <body>). LAND is deferred this arc. ──
+  // + a status label (orbiting <body> / → <body>) + EMBARK (descend to a body). ──
   _buildControls() {
     // The persistent cockpit HUD now provides the in-game UI — the visor (status),
     // LAND (contextual), and MAP/WARP (the bar). The old DOM status/buttons +
@@ -996,13 +996,14 @@ export class VesselScene extends Scene {
     });
     wrap.appendChild(warp);
 
-    // LAND: descend to the surface of the body we're orbiting. Only shown when
+    // EMBARK: descend to the surface (or, for a gas giant, into its atmosphere) of the
+    // body we're orbiting -- the button reads ENTER for a gas giant. Only shown when
     // parked at a landable body (see _landableBodyId + _refreshStatus). Carries
     // the body in game.location (systemSeed is already there; we add bodyId) so
     // SurfaceScene rebuilds that body's biome terrain. TAKE OFF returns here.
     const land = document.createElement('button');
     land.id = 'vessel-land';
-    land.textContent = 'LAND ⇲';
+    land.textContent = 'EMBARK ⇲';
     land.style.display = 'none';
     land.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1235,7 +1236,7 @@ export class VesselScene extends Scene {
       if (bodyId != null) {
         const o = (this._objs || []).find((b) => b.id === bodyId);
         // a gas giant has no surface -- you ENTER its atmosphere rather than LAND on it
-        this._land.textContent = o && o.planetType === 'gas_giant' ? 'ENTER ⇲' : 'LAND ⇲';
+        this._land.textContent = o && o.planetType === 'gas_giant' ? 'ENTER ⇲' : 'EMBARK ⇲';
       }
     }
   }

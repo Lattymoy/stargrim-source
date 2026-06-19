@@ -466,14 +466,22 @@ export class MapScene extends Scene {
     const g = this.map && this.map.galaxy;
     const sel = this._selectedLocation;
     const seed = sel ? sel.systemSeed >>> 0 : 0;
-    // Descend is driven by tapping the top bar (the visor), not a bottom button,
-    // so the center stays MENU. While descended the visor reads the system.
+    // The center medallion drops into the orbited system (see hudAction), so it reads EMBARK while
+    // that is available -- orbiting a selected, non-core system with no warp route pending -- and the
+    // generic MENU otherwise. Descend itself is driven by tapping the top bar (the visor).
+    const canEmbark =
+      !this._plan &&
+      !!this._vessel &&
+      this._vessel.mode === 'orbit' &&
+      !!sel &&
+      !this._selectedIsCore;
+    const ctx = canEmbark ? 'view_system' : 'other';
     if (this._descend && sel) {
       return {
         level: 'system',
         name: this._selectedName || '',
         sub: null,
-        context: 'other',
+        context: ctx,
         dest: { open: false },
         descend: { open: true, seed, isCore: !!this._selectedIsCore },
       };
@@ -482,7 +490,7 @@ export class MapScene extends Scene {
       level: 'galaxy',
       name: g ? g.name : '',
       sub: null,
-      context: 'other',
+      context: ctx,
       dest: { open: false },
       descend: { open: false, seed },
     };
