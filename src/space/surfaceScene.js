@@ -28,6 +28,7 @@ import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME, BIOME_VARIANTS, bodyVariant } from './biomePalettes.js';
 import {
   createSurface,
+  setPlayerWeapon,
   renderSurface,
   updateMorph,
   morphInput,
@@ -146,6 +147,7 @@ export class SurfaceScene extends Scene {
     this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);
     if (this._resolved.biome) createSurface(this._resolved.biome, this._resolved.variant);
+    setPlayerWeapon((game.ship && game.ship.weapon) || 'greatsword'); // seed combat weapon from the persisted loadout
     void ctx;
     void W;
     void H;

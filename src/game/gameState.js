@@ -62,6 +62,7 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
       hull: 1, // 0..1 fraction; persistent damage
       fuel: 1, // 0..1 fraction
       cargo: [], // [{ id, qty }]
+      weapon: 'greatsword', // equipped weapon id (greatsword | heavybolt); swapped by the cockpit cargo panel
     },
     crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks
     progress: {
