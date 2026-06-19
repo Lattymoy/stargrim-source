@@ -183,11 +183,16 @@ a 12-world biome sweep (lava/temp/barren/ice all zero-diff). B2 DONE: the 27 ter
 the 12 leaf field fns + the baseElev cache, and elevAt + roverGroundH + the 5 biome amounts all
 moved into the kernel (byte-identical), amounts set per-surface via the kernel's `configure()`
 with surfaceWorld importing them as live bindings; verified by the biome sweep (correct tags +
-zero-diff). The kernel now owns the whole terrain compute except renderTerrain;
-**C** move renderTerrain threading the per-frame params (ZV/T_CT/T_HS/BH/HORIZON are per-frame
-MUTABLE, not bakeable); **D** the worker. Verification is two-pronged: a TEXT-DIFF of moved
-code (byte-identity -> correct for ALL inputs, covering branches a runtime sweep misses) PLUS a
-5-biome parity sweep (lunar/barren/ice/lava/temperate).
+zero-diff). C DONE: renderTerrain's per-pixel raster moved into the kernel as `rasterTerrain(ctx)`
+(C1 the render palette + surf-animation constants; C2 the raster body byte-identical, with the
+per-frame inputs (camera/projection/render-scale), the per-surface palette, and the output buffers
+threaded in via a ctx object; surfPhase + a kernel-side nowT moved with it; the blit stays on the
+main thread, so renderTerrain is now a thin wrapper -- build ctx, raster, blit). The kernel now owns
+the ENTIRE terrain pipeline (compute + raster); surfaceWorld only feeds inputs and blits.
+**D** the worker (OffscreenCanvas: run rasterTerrain off-thread, transfer the buffers, 1-frame-late
+blit). Verification is two-pronged: a TEXT-DIFF of moved code (byte-identity -> correct for ALL
+inputs, covering branches a runtime sweep misses) PLUS a 5-biome parity sweep
+(lunar/barren/ice/lava/temperate); C2 also got a true old-vs-new screenshot (no structural diff).
 
 **Piece 4 -- Terrain scroll/reproject cache (ONLY if still the ceiling after the worker).** Static
 terrain + a panning camera -> rasterize wider than the screen + reuse across frames,
@@ -221,15 +226,18 @@ readout there. Profile on both desktop and a representative mobile device; the t
 budget is the binding bar, desktop confirms the headroom.
 
 ## Key files + anchors
-- `src/space/terrainKernel.js` -- the terrain compute, extracted here (Piece 1 Steps A + B1 + B2):
+- `src/space/terrainKernel.js` -- the terrain pipeline, extracted here (Piece 1 Steps A + B1 + B2 + C):
   `computeSun` + 8 noise helpers (hash/vnoise/fbm/ridged/ihash/ss/cellEdge/mixc), the 27 terrain
   constants, the 14 field/elevation fns (baseElev, the crater/volcano/river/barren/ice fields,
   temperateField, lavaHeat, elevAt, roverGroundH), and `configure({craterAmt,barrenAmt,iceAmt,
   lavaAmt,tempAmt})` which surfaceWorld calls per-surface to set the biome amounts. surfaceWorld
   imports the amounts back as LIVE bindings. The kernel imports nothing from surfaceWorld (no
   cycle). riverCarve + iceBase are kernel-internal (only temperateField/roverGroundH call them).
-  renderTerrain + surfPhase + nowT land here in Step C; the worker wraps it in Step D.
-- `src/space/surfaceWorld.js` -- `renderTerrain` (~454, calls the kernel fields + reads `_terrAux`),
+  Step C added `rasterTerrain(ctx)` (the per-pixel raster, reading per-frame inputs + the palette +
+  the output buffers off `ctx`), the kernel-internal `surfPhase`, and a kernel-side `nowT` set per
+  frame from `ctx.nowT`; the worker wraps rasterTerrain in Step D.
+- `src/space/surfaceWorld.js` -- `renderTerrain` (~454, now a thin wrapper: builds the ctx and calls
+  the kernel's `rasterTerrain`, then blits the result with `putImageData`),
   `sizeBuffers` / `terData32` Uint32 view, the adaptive-RS governor, `depthClipDraw`, `renderMorph`,
   the FX gradient sites (grep `createRadialGradient`). The reusable `_terrAux` aux object (the B1
   out-param that replaced the 4 module-global terrain scratch vars) is declared at ~121.
