@@ -15,6 +15,7 @@ import { rngEdges } from './linkGraph.js';
 import { generateGalaxyLite } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 import { drawUniverseBackdrop } from './mapBackdrop.js';
+import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED } from './nebulaField.js';
 
 /** Visual tuning. */
 export const UNIVERSE_RENDER_TUNING = {
@@ -28,6 +29,9 @@ export const UNIVERSE_RENDER_TUNING = {
   BG_FAR: 1.0, // distant (unreachable) galaxy-smudge density
   BG_PARALLAX: 1.0, // backdrop parallax strength
   BG_WEB: 0, // cosmic-web backdrop off — galaxies are linked directly instead
+  NEB_GAIN: 1.0, // master-field nebula brightness behind the galaxies (0 = off)
+  NEB_SCALE: 14, // nebula-units per universe-unit (sets the form scale on screen)
+  NEB_RES: 128, // nebula render width (capped + cached; the soft field upscales fine)
   BG_LINKS: 1, // faint lines connecting nearby galaxies
   ROT_SPEED: 0,
 };
@@ -94,6 +98,51 @@ function ensureCanvas() {
   return _ctx;
 }
 
+// Master-field nebula behind the galaxies. The universe re-renders every frame, and a
+// per-pixel procedural field is far too costly for that, so it is rendered once to a
+// capped-res cache keyed by camera + tuning and re-rendered only when that changes;
+// each frame just composites the cached canvas ('lighter'). Sampled in the REAL
+// universe worldspace (× NEB_SCALE), so the nebula is anchored to the galaxy positions
+// and the same field the galaxy view shares (the cross-scale reflect).
+let _nebCanvas = null,
+  _nebCtx = null,
+  _nebKey = '';
+function ensureNebula(uSeed, panX, panY, zoom, span, NW, N, T) {
+  const gain = T.NEB_GAIN || 0;
+  if (gain <= 0) return null;
+  const scale = T.NEB_SCALE || 14;
+  const nebW = Math.max(32, Math.min(NW, Math.round(T.NEB_RES || 128)));
+  const nebH = Math.max(32, Math.round((nebW * N) / NW));
+  const key = `${uSeed}:${panX.toFixed(3)}:${panY.toFixed(3)}:${zoom.toFixed(4)}:${nebW}x${nebH}:${gain}:${scale}`;
+  if (key === _nebKey && _nebCanvas) return _nebCanvas;
+  if (!_nebCanvas) {
+    _nebCanvas = document.createElement('canvas');
+    _nebCtx = /** @type {CanvasRenderingContext2D} */ (_nebCanvas.getContext('2d'));
+  }
+  _nebCanvas.width = nebW;
+  _nebCanvas.height = nebH;
+  const img = _nebCtx.createImageData(nebW, nebH);
+  const d = img.data;
+  const pxPerUnit = (N * zoom) / span;
+  const vwW = NW / pxPerUnit,
+    vwH = N / pxPerUnit; // view world dimensions
+  for (let ny = 0; ny < nebH; ny++) {
+    const wy = (panY + vwH * ((ny + 0.5) / nebH - 0.5)) * scale;
+    for (let nx = 0; nx < nebW; nx++) {
+      const wx = (panX + vwW * ((nx + 0.5) / nebW - 0.5)) * scale;
+      const neb = sampleNebula(wx, wy, NEB_FIELD_SEED, NEBULA_TUNING);
+      const o = (ny * nebW + nx) * 4;
+      d[o] = Math.min(255, neb[0] * gain);
+      d[o + 1] = Math.min(255, neb[1] * gain);
+      d[o + 2] = Math.min(255, neb[2] * gain);
+      d[o + 3] = 255;
+    }
+  }
+  _nebCtx.putImageData(img, 0, 0);
+  _nebKey = key;
+  return _nebCanvas;
+}
+
 /**
  * Render the universe field top-down.
  * @param {object} spec { seed, zoom?, panX?, panY?, tuning? }
@@ -117,6 +166,16 @@ export function renderUniverse(spec) {
 
   // Parallax deep-field backdrop (base fill + vignette + far layers).
   drawUniverseBackdrop(cctx, N, { seed: uSeed, panX, panY, zoom, span, tuning: T, w: NW, h: N });
+
+  // Master-field nebula over the backdrop, behind the galaxy sprites + links.
+  const nebCv = ensureNebula(uSeed, panX, panY, zoom, span, NW, N, T);
+  if (nebCv) {
+    cctx.save();
+    cctx.globalCompositeOperation = 'lighter';
+    cctx.imageSmoothingEnabled = true;
+    cctx.drawImage(nebCv, 0, 0, NW, N);
+    cctx.restore();
+  }
 
   const pxPerUnit = (N * zoom) / span;
   const spanW = (span * (NW / N)) / zoom; // wider X extent on a wide canvas

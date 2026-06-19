@@ -18,11 +18,7 @@ import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { getStarClass } from '../systemGenerator.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
 import { galaxyDanger } from './galaxyField.js';
-import { sampleNebula, NEBULA_TUNING } from './nebulaField.js';
-
-// Fixed seed for the shared nebula worldspace; per-galaxy anchors index into it (the
-// universe view will share this field for the cross-scale reflect).
-const NEB_FIELD_SEED = 0x9e3b71;
+import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED } from './nebulaField.js';
 
 /** Visual tuning (structure comes from the galaxy; this is the look). */
 export const GALAXY_RENDER_TUNING = {

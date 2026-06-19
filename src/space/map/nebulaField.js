@@ -15,6 +15,11 @@ import { NEBULA_PALETTES } from '../celestial/palette.js';
 const PAL_KEYS = Object.keys(NEBULA_PALETTES);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+// Shared seed for the one master worldspace field. The universe view samples it in
+// universe worldspace; the galaxy view samples it around a per-galaxy anchor — same
+// seed so the structure is one field across scales (the cross-scale reflect).
+export const NEB_FIELD_SEED = 0x9e3b71;
+
 /**
  * LOCKED continuous-field tuning (Mac, 2026-06-19) — the canonical nebula look: soft
  * flowing nebulosity, abyss palette, ridged filaments + dust off (the flow + envelope +
