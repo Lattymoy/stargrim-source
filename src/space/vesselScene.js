@@ -199,6 +199,27 @@ export class VesselScene extends Scene {
     this._burn = 0; // eased plume drive
     this._heading = this._pose ? this._pose.heading : 0; // eased render heading (smooths orbit insertion)
 
+    // TAKE OFF return: focus the camera on the body we came back from, framed so the pod's return
+    // to the orbiting mothership is the subject (the reverse of the descent's pod-fire). Only on
+    // the surface round-trip -- map/warp entries keep the star-centred system view.
+    if (
+      this._location &&
+      this._location.fromSurface &&
+      resumeId !== this._sys.center.id &&
+      this._pose
+    ) {
+      const bp = this._bodyPos(resumeId);
+      if (bp) {
+        // pan centres on the body (cam.x/y are recomputed as star + pan each frame)
+        this._cam.panX = bp.x - this._sys.center.x;
+        this._cam.panY = bp.y - this._sys.center.y;
+        // zoom to frame the body + the mothership's orbit (the pod's whole return path), with margin
+        const dist = Math.hypot(this._pose.x - bp.x, this._pose.y - bp.y);
+        const extent = 1.7 * Math.max(dist, bp.r);
+        this._cam.zoom = Math.min((W * 0.5) / extent, (H * 0.5) / (extent * CAM.PITCH));
+      }
+    }
+
     this._buildControls();
   }
 

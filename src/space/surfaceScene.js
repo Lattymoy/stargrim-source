@@ -164,6 +164,7 @@ export class SurfaceScene extends Scene {
           ...(this._game && this._game.location),
           systemSeed: this._resolved ? this._resolved.systemSeed : 0,
           bodyId: this._resolved ? this._resolved.bodyId : null,
+          fromSurface: true,
         },
         effect: 'ascent',
       });
