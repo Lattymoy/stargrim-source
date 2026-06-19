@@ -421,6 +421,20 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   (darkened opening) framed by **lit rock jambs**. Cheap per-pixel (a dot-product early-out
   skips all but door-zone pixels; gated to dungeons that actually have connectors). Rebuilt
   every bake, so it follows cave<->building. Build + hard gates green. Awaiting Mac reacting.
+
+  **Real morph-bot figure wired into the walker (2026-06-18, Mac: "integrate the real morph
+  bot model and animations"):** the WALK view's placeholder stick-figure is replaced with the
+  game's actual figure rig. The prototype (already an ES module) now imports `figurePalette` +
+  `renderFigure` from `src/ui/figure.js` (which pulls in the dependency-free `src/morph/rover.js`
+  / `renderRoverSprite`); both bundle into their own chunks. `drawPlayer` renders the posed
+  figure into a 64x64 offscreen canvas via `renderFigure(buf, P, {phase, mov, t, heading, scale,
+  sun, bands, anchorY})` and blits it feet-anchored at the projected player position, exactly
+  the surfaceWorld pattern. `update` drives the animation: `figMov` smooths 0..1 from input
+  speed, the gait `figPhase` advances with movement (and stops when idle), and `figHeading`
+  tracks travel direction (rendered as `heading - PI/2` like the surface scene). Scale 2.1,
+  tune-able. NOTE: scale / heading offset / gait rate are eyeball params; flagged for Mac to
+  dial (can't verify a procedural rig headlessly). Build + hard gates green. Awaiting Mac
+  reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 

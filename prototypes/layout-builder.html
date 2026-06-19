@@ -178,6 +178,7 @@
     </div>
     <script type="module">
       import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
+      import { figurePalette, renderFigure } from '../src/ui/figure.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
       const CELL = 6;
       const ROCK = 7,
@@ -576,6 +577,13 @@
       }
       const player = { x: 0, y: 0 };
       const SPEED = 1.0;
+      // real morph-bot figure (from src/ui/figure.js), animated by gait phase + heading
+      let figBuf = null,
+        FIG_PAL = null,
+        figPhase = 0,
+        figMov = 0,
+        figHeading = 0;
+      const FIG_SCALE = 2.1;
       function walkable(x, y) {
         if (x < WXMIN + 8 || x > WXMAX - 8 || y < WYMIN + 8 || y > WYMAX - 8) return false;
         return hfAt(x, y) < -2;
@@ -638,27 +646,45 @@
           ny = player.y + my * SPEED;
         if (walkable(nx, player.y)) player.x = nx;
         if (walkable(player.x, ny)) player.y = ny;
+        // morph-bot animation: mov 0..1 smooths, gait phase advances with movement,
+        // heading tracks the travel direction
+        const speed = Math.min(1, Math.hypot(mx, my));
+        figMov += (speed - figMov) * 0.3;
+        if (figMov > 0.02) figPhase += 0.18 + 0.55 * figMov;
+        if (speed > 0.05) figHeading = Math.atan2(my, mx);
         camX += (player.x - camX) * 0.14;
         camY += (player.y + CAM_BACK - camY) * 0.14;
       }
       function drawPlayer() {
+        if (!figBuf) {
+          figBuf = document.createElement('canvas');
+          figBuf.width = 64;
+          figBuf.height = 64;
+          FIG_PAL = figurePalette();
+        }
         const z = hfAt(player.x, player.y);
         const fx = projX(player.x) | 0,
           fy = projY(player.y, z) | 0;
-        const H = 27,
-          W = 11;
-        vctx.fillStyle = 'rgba(0,0,0,0.42)';
+        const N = 64;
+        const fc = figBuf.getContext('2d');
+        fc.clearRect(0, 0, N, N);
+        renderFigure(figBuf, FIG_PAL, {
+          phase: figPhase,
+          mov: figMov,
+          t: tNow,
+          heading: figHeading - Math.PI / 2, // align model facing to travel
+          scale: FIG_SCALE,
+          sun: 55,
+          bands: 4,
+          anchorY: N * 0.92,
+        });
+        // soft contact shadow under the feet
+        vctx.fillStyle = 'rgba(0,0,0,0.4)';
         vctx.beginPath();
-        vctx.ellipse(fx, fy, W * 0.78, W * 0.3, 0, 0, Math.PI * 2);
+        vctx.ellipse(fx, fy, 9, 3.4, 0, 0, Math.PI * 2);
         vctx.fill();
-        vctx.fillStyle = '#39496a';
-        vctx.fillRect(fx - W / 2, fy - H, W, H - 3);
-        vctx.fillStyle = '#6fd3c0';
-        vctx.fillRect(fx - 2, fy - H * 0.62, 4, 3);
-        vctx.fillStyle = '#c9d4ea';
-        vctx.beginPath();
-        vctx.arc(fx, fy - H + 4, 5, 0, Math.PI * 2);
-        vctx.fill();
+        vctx.imageSmoothingEnabled = false;
+        vctx.drawImage(figBuf, Math.round(fx - N / 2), Math.round(fy - N * 0.92));
       }
       function drawStick() {
         const r = view.getBoundingClientRect();
