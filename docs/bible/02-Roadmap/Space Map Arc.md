@@ -21,8 +21,10 @@ for the galaxy tier, but NOT as the old free-pan-+-select map. The galaxy is a
 **vessel-traversal space**: your ship orbits a system and you tap to fly it between
 systems (the in-system `transit.js` core at galaxy scale). The **universe** tier
 diverges: **abstract pan only, no ship** (Mac's locked call). They stay the same
-`GalaxyMap` render/zoom component, but the _interaction_ now splits at the `Z_CROSS`
-crossover. See **Galaxy ship-traversal** at the end of this doc.
+`GalaxyMap` render/zoom component, but the galaxy zoom now floors at `Z_CROSS`: you
+cannot zoom out into the universe, which is reached only through the black-hole-core warp
+(the zoom-out preview was removed 2026-06-18). See **Galaxy ship-traversal** at the end of
+this doc.
 
 ## Two load-bearing ideas
 
@@ -314,8 +316,8 @@ gate, with a RETURN back to flight.
 already derived in the flight prototype's `buildSky`) is in a DIFFERENT seed space than
 universe galaxy-nodes, so `setHomeBySeed` will take the standalone path (binds at
 origin, r=0.18, verified to render + zoom-to-universe safely). That means a
-flight-entered galaxy is NOT yet a specific universe node — zooming out lands in the
-universe at origin rather than at "this galaxy's place in the universe". Unifying the
+flight-entered galaxy is NOT yet a specific universe node, so the black-hole-core warp opens
+the universe at origin rather than at "this galaxy's place in the universe". Unifying the
 seed spaces (make a system's galaxy be a real universe node) is the clean fix and
 should happen as part of wiring travel both ways.
 
@@ -372,7 +374,8 @@ via `stepTransit`, not wall-clock) so the fly-start pose matches the rendered po
 
 **Verified in-game:** warp out -> vessel orbiting the system you left, centred at zoom
 7.5; tap a system -> cruise -> park in orbit there (descend target updates); DESCEND
--> condensed warp into it; zoom out -> universe, ship + button hidden; no errors.
+-> condensed warp into it; zoom out -> stops at the full-galaxy frame (universe is reached
+via the black-hole-core warp, where ship + button are hidden); no errors.
 
 **Tech debt / follow-ups:**
 

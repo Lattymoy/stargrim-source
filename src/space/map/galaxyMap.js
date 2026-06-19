@@ -30,11 +30,13 @@ import { drawText } from '../../ui/pixelText.js';
 
 export const GALAXY_MAP_TUNING = {
   UNIVERSE_SEED: 0x5eed,
-  Z_CROSS: 0.6, // galaxy view bottoms out here; below = universe
+  Z_CROSS: 0.6, // galaxy zoom floors here; the universe (below) is warp-only
   Z_MIN: 0.04, // most-zoomed-out (universe)
   Z_MAX: 6,
-  // Universe-zoom scale: at zoom == Z_CROSS the home galaxy (~0.3 world diameter)
-  // ~fills the view, so the handoff is continuous (no jump to a dense dot-field).
+  // Universe-zoom scale (sizes the universe galaxy-sprites): uZoom = cam.zoom * UZK.
+  // Originally tuned so the home galaxy ~filled the view at the Z_CROSS zoom handoff;
+  // that handoff was removed 2026-06-18 (universe is warp-only), but the scale still
+  // sets the sprite sizes.
   UZK: 33,
   HAZE_N: 96, // low-res unified-field resolution (height); upscaled smooth
 };

@@ -20,12 +20,12 @@ How the player crosses space. **There is no fuel** in Stargrim (Mac's call) —
 
 Travel is two different kinds of move:
 
-**Vertical — zoom out a tier. Free, position-gated.** Return to the centre of your
+**Vertical — ascend a tier. Free, position-gated.** Return to the centre of your
 current structure to ascend:
 
 - **Solar → galaxy:** orbit a star. **IN-RUNTIME** (the vessel view's WARP leaves
   the system to the map).
-- **Galaxy → universe:** sit at the **galactic core** (now always a black hole: the in-system core body you descend toward, see [[Universe Objects]]). **OPEN** (gate not built).
+- **Galaxy → universe:** sit at the **galactic core** (now always a black hole: the in-system core body you descend toward, see [[Universe Objects]]) and warp. **WIRED** as an instant view-switch (`enterUniverse`, fired from the bay menu when orbiting the core); this is the sole access since the zoom-out preview was removed 2026-06-18. The polished cinematic gate (matching solar→galaxy) is still **OPEN**.
 
 No item, no cost — purely where you are.
 
@@ -114,7 +114,7 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 | Solar → galaxy warp (orbit star → WARP → map)    | **IN-RUNTIME** (`vesselScene.js`)           |
 | Universe galaxy↔galaxy link web                  | **IN-RUNTIME** (`linkGraph.rngEdges` RNG, hyperlane look) |
 | Galaxy system↔system link-graph + lines          | **IN-RUNTIME** (`linkGraph.js`, MST + loops + 4 core spokes) |
-| Galaxy → universe gate (galactic core)           | **OPEN**                                    |
+| Galaxy → universe gate (galactic core)           | **WIRED** (instant `enterUniverse` switch); cinematic gate **OPEN** |
 | Warp Cores (item, sources, cost, carry)          | **OPEN — design locked, unbuilt**           |
 | Fog of war + Piloting reveal                     | **OPEN**                                    |
 | Engineering cost factor                          | **OPEN**                                    |
@@ -166,9 +166,9 @@ is the locked sequence as a parameterized module — `startWarp({fromBackdrop,
 toFrame, stars, bodies, mode, onComplete})` / `tickWarp` / `renderWarp` /
 `warpDone`, `full` + `condensed` modes, AI-audio arc, deps on the real `src/ui`
 HUD + promoted Title/Header fonts. Gate-passing; verified to reproduce the lock
-standalone. The prototype stays the locked tuner. (**Option B dropped** — galaxy
-↔universe keeps the seamless continuous zoom-out; the warp plays at the discrete
-jumps only.)
+standalone. The prototype stays the locked tuner. (**Option B dropped** — the warp plays
+at the discrete jumps only. NB: the galaxy↔universe seamless zoom-out this references was
+later removed, 2026-06-18; the universe is now reached via the black-hole-core warp.)
 
 **Integration status (2026-06-17):**
 

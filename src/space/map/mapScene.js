@@ -12,7 +12,7 @@
 //   - a tap in galaxy view flies the vessel to the nearest system; on
 //     arrival it parks in orbit and that becomes the DESCEND target
 //     (DESCEND = a condensed warp down into the orbited system)
-//   - the universe tier (zoomed out past Z_CROSS) carries no ship
+//   - the universe tier (reached via the black-hole-core warp) carries no ship
 //   - persists the player's current galaxy back onto game on exit
 //
 // See src/game/Scene.js, src/game/Runtime.js, [[Shell Arc]],
