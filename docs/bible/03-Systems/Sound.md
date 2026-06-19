@@ -155,15 +155,15 @@ its own context) and (2) the warp module (`warpTransition.js`: `warp` + `warp-ch
 - **Two AudioContexts** (ambience + warp), no shared bus -- as already flagged above; the mixer
   should unify them so the bed can duck.
 - **Assets are clean:** all 28 files map onto the taxonomy (no orphans, no missing-file references).
-- **Both audition pages deploy** (`sound-lab` = the shelved *procedural* lab, all oscillators;
+- **Both audition pages deploy** (`sound-lab` = the shelved _procedural_ lab, all oscillators;
   `ai-sound-lab` = the file palette). `synth.js` stays shelved in-tree per [[abandoned-explorations]].
 
 **SPACE bed -> evolving set (2026-06-18, deployed).** Mac liked all five space-bed candidates, so the
 SPACE bed is no longer one loop: `ambience.js` now plays the set `bed-space-{void,hull,awe,ominous,gravity}`
-(mastered to ~-18 LUFS, per-bed trim to a match), holding one ~56s then equal-power crossfading ~18s to a
+(mastered to ~-18 LUFS via loudnorm, per-bed trim to a match; seams verified, gravity + hull got a 250ms wrap-around crossfade and the other three loop clean), holding one ~56s then equal-power crossfading ~18s to a
 random different one (jittered cadence, no immediate repeat). Deep space evolves and no loop is ever clocked.
-`bed-cinematic` is superseded (still in-tree; remove once the set locks). Audition the evolving mix via the
-DRIFT button in `prototypes/space-bed-lab.html`. Pending Mac's ear on the deploy.
+`bed-cinematic` is no longer the SPACE bed but stays in-tree (still used by `descent-sequence.js` + the audition page). Audition the evolving mix via the
+DRIFT button in `prototypes/space-bed-lab.html`. Mac approved the sound; seams + levels polished, ready to lock.
 
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
