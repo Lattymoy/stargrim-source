@@ -1661,11 +1661,12 @@ function renderMorph() {
     }
   }
   gctx.globalAlpha = 1;
-  // ── ENCOUNTER-ZONE LANDMARKS: every undiscovered (idle) zone shows a holo ground ring at its
-  //    arena bounds + a tall pulsing beacon at its centre -- ALWAYS rendered, every form, so you can
-  //    SPOT fights from the air and fly/drive to them. Sealed/cleared zones drop theirs (the live
-  //    fight has the energy wall; a cleared site goes dark). (proto 3707-3768) ──
-  {
+  // ── ENCOUNTER-ZONE LANDMARKS: every undiscovered (idle) zone shows a holo ground ring at its arena
+  //    bounds + a pulsing beacon at its centre. Shown ONLY when down on the surface (a grounded form or
+  //    on foot) -- hidden during flight/arrival (they would otherwise sit over the cloud deck) and never
+  //    on gas giants (no ground combat there). Sealed/cleared zones drop theirs (the live fight has the
+  //    energy wall; a cleared site goes dark). (proto 3707-3768) ──
+  if (!gasGiantMode && (onFoot || buggy.morphS <= 0.5)) {
     const zNear = zonesNear(cam.x, cam.y, ZONE_CELL, SEED, null, 3);
     for (const z of zNear) {
       if (zoneRt.stateOf(z.key) !== 'idle') continue;
