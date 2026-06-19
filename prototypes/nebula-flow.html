@@ -304,6 +304,19 @@
           ></span>
         </div>
       </div>
+
+      <div class="grp">
+        <h4>Scale reference (overlay only)</h4>
+        <div class="chk">
+          <input id="showRef" type="checkbox" /><span>show galaxy disk + grid + scale bar</span>
+        </div>
+        <div class="row">
+          <label>galaxy ⌀</label><input id="galSize" type="range" min="4" max="120" step="1" /><span
+            class="v"
+            id="galSize_v"
+          ></span>
+        </div>
+      </div>
     </div>
 
     <script type="module">
@@ -336,6 +349,8 @@
       let seed = 1337;
       let camX = 0,
         camY = 0;
+      let showRef = false,
+        galSize = 26; // scale-reference overlay (display only, not nebula tuning)
 
       const _bg = [3, 4, 11];
       const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -489,11 +504,88 @@
         ctx.imageSmoothingEnabled = true;
         ctx.clearRect(0, 0, cv.width, cv.height);
         ctx.drawImage(src, 0, 0, cv.width, cv.height);
+        if (showRef) drawRef();
         stat.textContent =
           renderRow < RES
             ? `rendering ${((100 * renderRow) / RES) | 0}%`
             : `z${T.zoom} (${camX | 0},${camY | 0})`;
         requestAnimationFrame(frame);
+      }
+
+      // Scale reference: a grid, a galaxy disk anchored at world origin, and a scale
+      // bar — so the nebula's feature sizes can be judged against a galaxy and against
+      // world units. Overlay only; never part of the field, never in COPY TUNING.
+      function niceStep(world) {
+        const raw = world / 6;
+        const p = Math.pow(10, Math.floor(Math.log10(raw)));
+        const n = raw / p;
+        return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p;
+      }
+      function drawRef() {
+        const W = cv.width,
+          H = cv.height;
+        const zpx = T.zoom * (W / RES); // display px per world unit
+        const sx = (wx) => W / 2 + (wx - camX) * zpx;
+        const sy = (wy) => H / 2 + (wy - camY) * zpx;
+        const viewW = W / zpx;
+        const step = niceStep(viewW);
+        ctx.save();
+        ctx.font = '10px system-ui';
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(140,160,210,0.16)';
+        const x0 = Math.ceil((camX - viewW / 2) / step) * step;
+        for (let wx = x0; sx(wx) < W; wx += step) {
+          const px = sx(wx);
+          ctx.beginPath();
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px, H);
+          ctx.stroke();
+        }
+        const y0 = Math.ceil((camY - H / zpx / 2) / step) * step;
+        for (let wy = y0; sy(wy) < H; wy += step) {
+          const py = sy(wy);
+          ctx.beginPath();
+          ctx.moveTo(0, py);
+          ctx.lineTo(W, py);
+          ctx.stroke();
+        }
+        // galaxy disk at world origin
+        const gx = sx(0),
+          gy = sy(0),
+          gr = Math.max(1, (galSize / 2) * zpx);
+        const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+        grad.addColorStop(0, 'rgba(225,230,255,0.5)');
+        grad.addColorStop(0.45, 'rgba(150,170,235,0.2)');
+        grad.addColorStop(1, 'rgba(70,95,180,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(gx, gy, gr, 0, 6.2832);
+        ctx.fill();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = 'rgba(190,205,255,0.6)';
+        ctx.beginPath();
+        ctx.arc(gx, gy, gr, 0, 6.2832);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(205,218,255,0.85)';
+        ctx.fillText('galaxy ⌀ ' + galSize + 'u', gx - 28, gy - gr - 5);
+        // scale bar (bottom-left) — one grid step
+        const barPx = step * zpx,
+          bx = 12,
+          by = H - 14;
+        ctx.strokeStyle = 'rgba(220,230,255,0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + barPx, by);
+        ctx.moveTo(bx, by - 4);
+        ctx.lineTo(bx, by + 4);
+        ctx.moveTo(bx + barPx, by - 4);
+        ctx.lineTo(bx + barPx, by + 4);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(220,230,255,0.9)';
+        ctx.fillText(step + ' u', bx + barPx + 6, by + 4);
+        ctx.restore();
       }
 
       function resize() {
@@ -577,10 +669,24 @@
         restart();
       });
 
+      // scale-reference controls: overlay only, so they never trigger a re-render
+      const refChk = document.getElementById('showRef');
+      refChk.addEventListener('change', () => {
+        showRef = refChk.checked;
+      });
+      const galEl = document.getElementById('galSize');
+      galEl.addEventListener('input', () => {
+        galSize = galEl.value | 0;
+        document.getElementById('galSize_v').textContent = galSize;
+      });
+
       function syncAll() {
         SLIDERS.forEach(syncSlider);
         palSel.value = T.palette;
         palChk.checked = T.palRand;
+        refChk.checked = showRef;
+        galEl.value = galSize;
+        document.getElementById('galSize_v').textContent = galSize;
       }
 
       document.getElementById('copy').addEventListener('click', () => {
