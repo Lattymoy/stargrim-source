@@ -26,50 +26,6 @@ import { childSeed } from './cosmosSeeds.js';
 import { layoutSystem } from './schematicLayout.js';
 import { classifyOrbit } from '../ecosystem.js';
 import { drawText, measureText, CELL_H } from '../../ui/pixelText.js';
-import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED } from './nebulaField.js';
-import { randSeed } from '../celestial/noise.js';
-
-// Subtle nebula behind the schematic (the shared field, same DNA as the galaxy /
-// universe views). Per-system anchor into the master field; rendered once to a cache
-// (the panel re-renders every frame but this backdrop is static per system).
-const SCHEM_NEB = { GAIN: 0.6, SPAN: 78, RES: 120 };
-let _snebCv = null,
-  _snebCx = null,
-  _snebKey = '';
-function ensureSchematicNebula(seed, W, H) {
-  if (SCHEM_NEB.GAIN <= 0) return null;
-  const rw = Math.max(32, Math.min(W, SCHEM_NEB.RES));
-  const rh = Math.max(32, Math.round((rw * H) / W));
-  const key = `${seed >>> 0}:${rw}x${rh}:${SCHEM_NEB.GAIN}:${SCHEM_NEB.SPAN}`;
-  if (key === _snebKey && _snebCv) return _snebCv;
-  if (!_snebCv) {
-    _snebCv = document.createElement('canvas');
-    _snebCx = /** @type {CanvasRenderingContext2D} */ (_snebCv.getContext('2d'));
-  }
-  _snebCv.width = rw;
-  _snebCv.height = rh;
-  const aX = randSeed(seed >>> 0, 211) * 1e4,
-    aY = randSeed(seed >>> 0, 212) * 1e4;
-  const span = SCHEM_NEB.SPAN,
-    spanY = (span * rh) / rw;
-  const img = _snebCx.createImageData(rw, rh);
-  const d = img.data;
-  for (let py = 0; py < rh; py++) {
-    const wy = aY + ((py + 0.5) / rh - 0.5) * spanY;
-    for (let px = 0; px < rw; px++) {
-      const wx = aX + ((px + 0.5) / rw - 0.5) * span;
-      const neb = sampleNebula(wx, wy, NEB_FIELD_SEED, NEBULA_TUNING);
-      const o = (py * rw + px) * 4;
-      d[o] = Math.min(255, neb[0] * SCHEM_NEB.GAIN);
-      d[o + 1] = Math.min(255, neb[1] * SCHEM_NEB.GAIN);
-      d[o + 2] = Math.min(255, neb[2] * SCHEM_NEB.GAIN);
-      d[o + 3] = 255;
-    }
-  }
-  _snebCx.putImageData(img, 0, 0);
-  _snebKey = key;
-  return _snebCv;
-}
 
 export const THEME = {
   void: '#070509',
@@ -424,15 +380,6 @@ function drawBackdrop(ctx, W, H, seed) {
     const c = t > 0.85 ? THEME.star1 : t > 0.6 ? THEME.star2 : THEME.star3;
     ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a})`;
     ctx.fillRect(x, y, 1, 1);
-  }
-  // shared nebula field (subtle), additive over the void + stars
-  const sneb = ensureSchematicNebula(seed, W, H);
-  if (sneb) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(sneb, 0, 0, W, H);
-    ctx.restore();
   }
   // vignette — darken the edges so the projection reads as contained
   const vg = ctx.createRadialGradient(
