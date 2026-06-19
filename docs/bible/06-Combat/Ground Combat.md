@@ -206,16 +206,16 @@ ring are dropped. Weapon split: Lancer = `heavybolt`, slammer = `greatsword`.
   can never **stack** (min centre distance ≥ max radius; stacking tripped the
   one-fight-at-a-time stress invariant and meant back-to-back fights with no
   travel).
-- Every undiscovered zone shows a landmark — a breathing holo ring at the true
-  arena bounds + a tall pulsing cyan beacon — but **only once you are down on the
-  surface** (a grounded form or on foot: `!gasGiantMode && (onFoot || morphS <=
-  0.5)`), and **never on gas giants** (no ground combat there). Gated 2026-06-19:
-  it had been drawn in every form so fights could be spotted from the air, but
-  flying in (especially through a gas giant's cloud deck) it sat over the clouds;
-  the deck has faded by the time you are grounded, so the landmark no longer
-  overlaps clouds. Unfightable centres (water / cliff) never advertise;
-  sealed/cleared zones go dark. The seal stays walker-only by design: land →
-  morph → step in.
+- Every undiscovered zone shows a landmark — a breathing holo ring + a tall
+  pulsing cyan beacon — **split by where you are** (2026-06-19), and **never on gas
+  giants** (no ground combat). The **ring** (the arena bounds, a ground ellipse)
+  shows only when **grounded** (`onFoot || morphS <= 0.5`) — it would otherwise sit
+  over the cloud deck in flight. The **beacon** shows only in **free flight**
+  (`morphS > 0.5 && arrivalT == null && exitT == null`), so fights stay **spottable
+  from the air** while you cruise, but it stays out of the scripted arrival /
+  take-off (no clutter over the cloudy descent/ascent). Unfightable centres (water /
+  cliff) never advertise; sealed/cleared zones go dark. The seal stays walker-only
+  by design: spot from the air → land → morph → step in.
 
 ### Animation engineering (rover.js — the rules that hold it together)
 

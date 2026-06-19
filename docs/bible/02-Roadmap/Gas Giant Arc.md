@@ -57,6 +57,7 @@ size). All in `src/space/surfaceWorld.js` except the last in `src/space/vesselSc
 
 - Vertical descent through the cloud layers — wanted (flight-model change), or is the
   horizontal cruise the intended feel?
-- The beacon: landmarks are currently hidden until grounded (ring + beacon both). Keep
-  the beacon as a from-air fight spotter (gate only the ground ring), or leave both
-  grounded-only? (Flagged to Mac 2026-06-19.)
+- ~~The beacon: keep it as a from-air spotter, or grounded-only?~~ **RESOLVED 2026-06-19
+  (Mac):** the beacon is spottable from the air but only during **free flight**
+  (`morphS > 0.5 && arrivalT == null && exitT == null`); the ground ring stays
+  grounded-only; neither shows on gas giants. (`74f3555`)
