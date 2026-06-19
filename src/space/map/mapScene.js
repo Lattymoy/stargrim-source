@@ -101,6 +101,7 @@ export class MapScene extends Scene {
   }
 
   enter(game, ctx, W, H) {
+    this._game = game; // stashed so hudAction (no game arg) can drive the core descent
     // The vessel-traversal state (orbit / fly / descend) drives selection now, so
     // GalaxyMap needs no onSelect / onTravel callbacks: update() rewrites the descend
     // target + button from the orbit state every frame, and DESCEND calls
@@ -179,6 +180,29 @@ export class MapScene extends Scene {
     }
     this.map.cam.zoom = TRAVERSAL.ZOOM;
     this.map.mode = 'galaxy';
+  }
+
+  // Black-hole-core descent (replaces the removed universe view): drop into a NEW random
+  // galaxy and arrive at its OUTER RIM, orbiting the outermost system. One-way deeper; the
+  // run KEEPs its accumulation. (Depth-ramped core influence + a cinematic gate come later.)
+  _descendThroughCore(game) {
+    const newSeed = (Math.random() * 0xffffffff) >>> 0;
+    this.map.bindStandaloneGalaxy(newSeed);
+    const ns = this.map.galaxy.nodes;
+    let rim = 0,
+      rimR = -1;
+    for (let i = 0; i < ns.length; i++) {
+      const r = Math.hypot(ns[i].x, ns[i].y);
+      if (r > rimR) {
+        rimR = r;
+        rim = i;
+      }
+    }
+    game.location = this.map.locationOf(ns[rim]); // standalone galaxy + the rim system
+    this._orbitSystem(rim);
+    this._shipSeed = ns[rim].systemSeed >>> 0;
+    this._plan = null;
+    this._descend = false;
   }
 
   // Movement-audio motion: the mothership's drive plays here (galaxy traversal),
@@ -518,7 +542,7 @@ export class MapScene extends Scene {
         this._flyRouteTo(this._plan.target);
         this._plan = null;
       } else if (this._vessel && this._vessel.mode === 'orbit' && this._selectedIsCore) {
-        this.map.enterUniverse(); // black-hole-core warp -> the universe view
+        this._descendThroughCore(this._game); // black-hole-core warp -> drop into a new galaxy at its rim
       } else if (this._selectedLocation && this._vessel && this._vessel.mode === 'orbit') {
         this.requestTransition({
           to: 'flight',

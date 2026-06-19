@@ -21,7 +21,7 @@
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 import { renderBlackHoleField } from '../celestial/blackHoleField.js';
-import { renderUniverse, UNIVERSE_RENDER_TUNING } from './universeRender.js';
+import { UNIVERSE_RENDER_TUNING } from './universeRender.js';
 import { queryUniverse, CHUNK } from './universeGen.js';
 import { universeLocation, withGalaxy, withSystem } from './cosmosSpine.js';
 import { drawGalaxyBackdrop } from './mapBackdrop.js';
@@ -141,7 +141,7 @@ export class GalaxyMap {
       if (found) {
         this.home = { galaxySeed: gs, wx: found.x, wy: found.y, r: found.radius, type: found.type };
       } else {
-        this.home = { galaxySeed: gs, wx: 0, wy: 0, r: 0.18, type: null };
+        this.home = { galaxySeed: gs, wx: null, wy: null, r: 0.18, type: null };
       }
     }
     this.buildGalaxy();
@@ -359,14 +359,21 @@ export class GalaxyMap {
     }
   }
 
-  // Black-hole-core warp: jump to the universe view centred on the home galaxy. The
-  // ship is not drawn at the universe tier (that, plus inter-galaxy travel, is piece 4);
-  // this opens the universe view as the gateway out of the galaxy.
-  enterUniverse() {
-    this.mode = 'universe';
-    this.cam.zoom = GALAXY_MAP_TUNING.Z_CROSS * 0.5; // clearly into the universe view
-    this.uni.panX = this.home ? (this.home.wx != null ? this.home.wx : this.home.x) : 0;
-    this.uni.panY = this.home ? (this.home.wy != null ? this.home.wy : this.home.y) : 0;
+  // Black-hole-core descent: drop into a fresh STANDALONE galaxy (the new direction —
+  // no universe browse). No universe node, no position search: a new galaxy you fell
+  // into. Camera positioning (the outer-rim arrival) is the caller's (mapScene).
+  bindStandaloneGalaxy(seed) {
+    const gs = seed >>> 0;
+    this.home = { galaxySeed: gs, wx: null, wy: null };
+    this.seed = gs;
+    this.galaxy = generateGalaxy(gs, null);
+    this.cam.panX = 0;
+    this.cam.panY = 0;
+    this.cam.zoom = 1;
+    this.mode = 'galaxy';
+    this.selectedId = null;
+    this._texKey = '';
+    this._emitSelect();
   }
 
   _clampCam() {
@@ -426,45 +433,11 @@ export class GalaxyMap {
     this._texKey = key;
   }
 
-  _renderUniverse(ctx) {
-    const W = this._W;
-    const H = this._H;
-    const nh = Math.max(220, Math.round(H * 0.5));
-    const nw = Math.round((nh * W) / H);
-    const res = renderUniverse({
-      seed: this.universeSeed,
-      zoom: this.uZoomOf(this.cam.zoom),
-      panX: this.uni.panX,
-      panY: this.uni.panY,
-      moving: this._drag.active,
-      tuning: { ...UNIVERSE_RENDER_TUNING, NATIVE: nh, NATIVE_W: nw },
-    });
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(res.canvas, 0, 0, W, H);
-  }
-
   /** Draw the map for the current camera. Host calls this each frame.
    *  @param {boolean} [hud=true] draw the text overlay (host may suppress). */
   render(ctx, W, H, hud = true) {
     this.setViewport(W, H);
     if (!this.galaxy) this.buildGalaxy();
-
-    if (this.mode === 'universe') {
-      this._renderUniverse(ctx);
-      if (hud) {
-        const sc = W < 360 ? 1 : 2;
-        drawText(ctx, 'UNIVERSE  —  galaxies', 4, 4, { scale: sc, color: '#9cc8f0' });
-        drawText(ctx, `IN: ${this.galaxy.name} (home galaxy)`, 4, 4 + (sc === 2 ? 16 : 10), {
-          scale: 1,
-          color: '#7df2c0',
-        });
-        drawText(ctx, 'DRAG pan  SCROLL zoom  (zoom in to enter a galaxy)', 4, H - 14, {
-          scale: 1,
-          color: '#5a708a',
-        });
-      }
-      return;
-    }
 
     this._ensureGalaxyTex();
     ctx.fillStyle = '#03040b';
