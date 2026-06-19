@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim · Space Bed Preview</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05060c;
+        --panel: #090d17;
+        --line: #16203a;
+        --line2: #1f2c4a;
+        --text: #aeb8d0;
+        --name: #cdd6e8;
+        --dim: #5f6b88;
+        --ice: #7fe6ff;
+        --ice-dim: #2b6f86;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        -webkit-text-size-adjust: 100%;
+        /* the void: a faint cold core glow behind everything */
+        background-image: radial-gradient(120% 60% at 50% -10%, #0a1426 0%, #05060c 60%);
+      }
+      header {
+        padding: 14px 12px 10px;
+      }
+      .eyebrow {
+        font-size: 10px;
+        letter-spacing: 0.22em;
+        color: var(--ice-dim);
+      }
+      header h1 {
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--name);
+        margin-top: 4px;
+      }
+      header h1 span {
+        color: var(--ice);
+      }
+      header p {
+        font-size: 11px;
+        color: var(--dim);
+        margin-top: 5px;
+        line-height: 1.5;
+      }
+      .wrap {
+        max-width: 640px;
+        margin: 0 auto;
+      }
+
+      /* now-playing: the signature live spectrum */
+      .now {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        padding: 10px 12px 11px;
+        background: linear-gradient(var(--bg), rgba(5, 6, 12, 0.82));
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        -webkit-backdrop-filter: blur(5px);
+        backdrop-filter: blur(5px);
+      }
+      canvas {
+        width: 100%;
+        height: 58px;
+        display: block;
+      }
+      .nowlabel {
+        font-size: 11px;
+        color: var(--dim);
+        margin-top: 7px;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .nowlabel b {
+        color: var(--ice);
+        font-weight: 600;
+      }
+
+      .list {
+        padding: 12px;
+      }
+      .bed {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 13px 12px;
+        min-height: 66px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--panel);
+        margin-bottom: 10px;
+        cursor: pointer;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          border-color 0.15s,
+          box-shadow 0.15s,
+          transform 0.05s;
+      }
+      .bed:active {
+        transform: scale(0.992);
+      }
+      .bed.playing {
+        border-color: var(--ice-dim);
+        box-shadow:
+          0 0 0 1px var(--ice-dim),
+          0 0 26px -8px var(--ice);
+      }
+      .badge {
+        flex: 0 0 36px;
+        width: 36px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--line2);
+        border-radius: 9px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--dim);
+        transition:
+          background 0.15s,
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .bed.playing .badge {
+        background: var(--ice);
+        color: #04060a;
+        border-color: var(--ice);
+      }
+      .meta {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .name {
+        font-size: 13px;
+        color: var(--name);
+        letter-spacing: 0.02em;
+      }
+      .bed.playing .name {
+        color: var(--ice);
+      }
+      .desc {
+        font-size: 11px;
+        color: var(--dim);
+        margin-top: 3px;
+        line-height: 1.35;
+      }
+      .right {
+        flex: 0 0 auto;
+        text-align: right;
+      }
+      .lvl {
+        font-size: 10px;
+        color: var(--dim);
+        font-variant-numeric: tabular-nums;
+      }
+      .tag {
+        display: block;
+        font-size: 9px;
+        letter-spacing: 0.14em;
+        color: var(--ice);
+        margin-top: 4px;
+        min-height: 11px;
+      }
+
+      .stopbar {
+        position: sticky;
+        bottom: 0;
+        padding: 10px 12px 14px;
+        background: linear-gradient(rgba(5, 6, 12, 0), var(--bg) 32%);
+      }
+      .stop {
+        width: 100%;
+        min-height: 46px;
+        border: 1px solid var(--line2);
+        border-radius: 11px;
+        background: #0c1322;
+        color: var(--text);
+        font-family: inherit;
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        cursor: pointer;
+        transition: opacity 0.15s;
+      }
+      .stop:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+      .stop:not(:disabled):active {
+        background: #111a2e;
+      }
+
+      footer {
+        padding: 2px 14px 20px;
+        font-size: 10px;
+        line-height: 1.6;
+        color: #45506e;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div class="eyebrow">STARGRIM · AUDIO</div>
+        <h1>SPACE BED <span>// PREVIEW</span></h1>
+        <p>
+          Five candidates for the between-the-stars bed. Tap one to audition: it loops gaplessly,
+          the way the in-game bed runs. Tapping again stops it.
+        </p>
+      </header>
+
+      <div class="now">
+        <canvas id="spectrum"></canvas>
+        <div class="nowlabel" id="nowlabel">select a bed to audition</div>
+      </div>
+
+      <div class="list" id="list"></div>
+
+      <div class="stopbar">
+        <button class="stop" id="stop" disabled>STOP</button>
+      </div>
+
+      <footer>
+        Levels are shown as generated (B came out quiet by design). Whichever you pick gets
+        normalized to the bed level and a seamless-seam crossfade pass before it is wired in.
+      </footer>
+    </div>
+
+    <script>
+      const BASE = '../audio/candidates/space/';
+      const BEDS = [
+        {
+          id: 'space-bed-A-void-drone',
+          tag: 'A',
+          name: 'Void drone',
+          desc: 'pure deep sustained drone, vast and cold',
+          db: '-13.6 dB',
+        },
+        {
+          id: 'space-bed-B-hull-resonance',
+          tag: 'B',
+          name: 'Hull resonance',
+          desc: 'low metallic hull groan, creaking steel',
+          db: '-26.9 dB',
+        },
+        {
+          id: 'space-bed-C-cosmic-awe',
+          tag: 'C',
+          name: 'Cosmic awe',
+          desc: 'deep foundation under a faint shimmer',
+          db: '-13.1 dB',
+        },
+        {
+          id: 'space-bed-D-ominous-void',
+          tag: 'D',
+          name: 'Ominous void',
+          desc: 'stellar wind over a heavy drone',
+          db: '-12.3 dB',
+        },
+        {
+          id: 'space-bed-E-gravity-swell',
+          tag: 'E',
+          name: 'Gravity swell',
+          desc: 'slow heavy sub-bass swells, pressure',
+          db: '-15.9 dB',
+        },
+      ];
+
+      // ---- build the card list ----
+      const list = document.getElementById('list');
+      for (const b of BEDS) {
+        const el = document.createElement('div');
+        el.className = 'bed';
+        el.dataset.id = b.id;
+        el.innerHTML =
+          '<div class="badge">' +
+          b.tag +
+          '</div>' +
+          '<div class="meta"><div class="name">' +
+          b.name +
+          '</div><div class="desc">' +
+          b.desc +
+          '</div></div>' +
+          '<div class="right"><div class="lvl">' +
+          b.db +
+          '</div><span class="tag"></span></div>';
+        el.addEventListener('click', () => play(b.id));
+        list.appendChild(el);
+      }
+      const stopBtn = document.getElementById('stop');
+      const nowLabel = document.getElementById('nowlabel');
+      stopBtn.addEventListener('click', stop);
+
+      // ---- audio graph (built lazily on the first gesture, iOS-safe) ----
+      let actx = null,
+        master = null,
+        analyser = null,
+        freq = null;
+      let curSource = null,
+        curId = null;
+      const buffers = {};
+      const loading = {};
+
+      function ensureCtx() {
+        if (!actx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          actx = new AC();
+          master = actx.createGain();
+          master.gain.value = 1;
+          analyser = actx.createAnalyser();
+          analyser.fftSize = 1024;
+          analyser.smoothingTimeConstant = 0.82;
+          freq = new Uint8Array(analyser.frequencyBinCount);
+          master.connect(actx.destination);
+          master.connect(analyser); // tap for the visualizer
+          // iOS opens contexts suspended even inside a gesture.
+          if (actx.state === 'suspended' && actx.resume) actx.resume();
+        } else if (actx.state === 'suspended' && actx.resume) {
+          actx.resume(); // iOS drifts back across background / foreground
+        }
+        return actx;
+      }
+
+      function loadBed(id) {
+        if (buffers[id]) return Promise.resolve(buffers[id]);
+        if (loading[id]) return loading[id];
+        const c = ensureCtx();
+        if (!c) return Promise.resolve(null);
+        const p = (async () => {
+          try {
+            const res = await fetch(BASE + id + '.mp3');
+            const buf = await c.decodeAudioData(await res.arrayBuffer());
+            buffers[id] = buf;
+            return buf;
+          } catch (e) {
+            void e;
+            return null;
+          } finally {
+            delete loading[id];
+          }
+        })();
+        loading[id] = p;
+        return p;
+      }
+
+      function stop() {
+        if (curSource) {
+          try {
+            curSource.stop();
+          } catch (e) {
+            void e;
+          }
+          curSource = null;
+        }
+        curId = null;
+        render();
+      }
+
+      async function play(id) {
+        ensureCtx();
+        if (curId === id) {
+          stop();
+          return; // tap the playing bed to stop
+        }
+        stop();
+        curId = id;
+        render(); // shows LOADING until the buffer is ready
+        const buf = await loadBed(id);
+        if (!buf || curId !== id) return; // failed, or switched while decoding
+        const src = actx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const g = actx.createGain();
+        g.gain.value = 1;
+        src.connect(g);
+        g.connect(master);
+        src.start();
+        curSource = src;
+        render();
+      }
+
+      function render() {
+        document.querySelectorAll('.bed').forEach((el) => {
+          const on = el.dataset.id === curId;
+          el.classList.toggle('playing', on);
+          el.querySelector('.tag').textContent = on ? (buffers[curId] ? 'LOOPING' : 'LOADING') : '';
+        });
+        const bed = BEDS.find((b) => b.id === curId);
+        nowLabel.innerHTML = bed
+          ? '&#9656; <b>' +
+            bed.name +
+            '</b> &nbsp;·&nbsp; ' +
+            (buffers[bed.id] ? 'looping' : 'loading')
+          : 'select a bed to audition';
+        stopBtn.disabled = !curId;
+        stopBtn.textContent = curId ? 'STOP' : 'STOP';
+      }
+
+      // ---- the live spectrum (low end, where these beds live) ----
+      const cv = document.getElementById('spectrum');
+      const g2 = cv.getContext('2d');
+      let dpr = 1,
+        barGrad = null;
+      function sizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cv.width = Math.floor(cv.clientWidth * dpr);
+        cv.height = Math.floor(58 * dpr);
+        barGrad = g2.createLinearGradient(0, cv.height, 0, 0);
+        barGrad.addColorStop(0, '#235c70');
+        barGrad.addColorStop(1, '#7fe6ff');
+      }
+      window.addEventListener('resize', sizeCanvas);
+      sizeCanvas();
+
+      function draw() {
+        requestAnimationFrame(draw);
+        const w = cv.width,
+          h = cv.height;
+        g2.clearRect(0, 0, w, h);
+        if (!curSource || !analyser) {
+          // idle: a quiet flat baseline (the void)
+          g2.strokeStyle = '#16223c';
+          g2.lineWidth = Math.max(1, dpr);
+          g2.beginPath();
+          g2.moveTo(0, h * 0.5);
+          g2.lineTo(w, h * 0.5);
+          g2.stroke();
+          return;
+        }
+        analyser.getByteFrequencyData(freq);
+        const bins = Math.floor(freq.length * 0.42); // low + low-mid only
+        const n = 52;
+        const bw = w / n;
+        g2.fillStyle = barGrad;
+        for (let i = 0; i < n; i++) {
+          const t = i / (n - 1);
+          const idx = Math.min(bins - 1, Math.floor(t * t * bins)); // more resolution down low
+          const v = freq[idx] / 255;
+          const bh = Math.max(dpr, v * v * h); // square it: punchier, less floor noise
+          g2.fillRect(i * bw + bw * 0.16, h - bh, bw * 0.68, bh);
+        }
+      }
+      draw();
+    </script>
+  </body>
+</html>
