@@ -317,6 +317,35 @@
           });
         }
       }
+      // Derelict station: man-made interiors (not a planet biome). Metal ramps + a rust tint.
+      const STATIONS = [
+        {
+          name: 'Derelict',
+          ramp: ['#14161a', '#22262e', '#333a44', '#48515e', '#646f7e', '#8a95a4'],
+          rust: '#7a4a2a',
+        },
+        {
+          name: 'Rusthulk',
+          ramp: ['#171310', '#2a2018', '#40301f', '#5a4530', '#7a5d40', '#9c7c55'],
+          rust: '#b5642a',
+        },
+        {
+          name: 'Frostbound',
+          ramp: ['#14181c', '#222a30', '#34424c', '#4a5e6a', '#688290', '#92aab6'],
+          rust: '#5a7a86',
+        },
+      ];
+      STATIONS.forEach((s) =>
+        BIOMES.push({
+          type: 'STATION',
+          typeName: 'Derelict Station',
+          name: s.name,
+          tier: 'normal',
+          rgb: s.ramp.map(hexRGB),
+          treat: 'station',
+          tint: hexRGB(s.rust),
+        }),
+      );
       let activeBiome = BIOMES[0];
       function rampRGB(rgb, t) {
         t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -345,6 +374,12 @@
         col[0] = col[0] * (1 - g) + t[0] * g;
         col[1] = col[1] * (1 - g) + t[1] * g;
         col[2] = col[2] * (1 - g) + t[2] * g;
+      }
+      // distance to the nearest panel-grid line (1 = mid-panel, 0 = on the seam)
+      function seamF(v, P, w) {
+        const m = ((v % P) + P) % P,
+          d = Math.min(m, P - m);
+        return d < w ? d / w : 1;
       }
       // per-biome surface treatment layered onto the ramp colour
       function treat(kind, wx, wy, z, sh, lam, col, tint) {
@@ -396,6 +431,31 @@
           if (floor) {
             const m = vn(wx * 0.045, wy * 0.045);
             if (m > 0.45) mix3(col, tint, Math.min(1, (m - 0.45) * 2) * 0.6);
+          }
+        } else if (kind === 'station') {
+          // man-made hull: panel seam grid (tighter deck grating on the floor) + per-panel
+          // shade variation + rust patches + scorched battle damage (derelict)
+          const P = floor ? 18 : 36,
+            sw = floor ? 2 : 2.8;
+          const seam = Math.min(seamF(wx, P, sw), seamF(wy, P, sw));
+          const sf = 0.5 + 0.5 * seam; // darker grooves between plates
+          col[0] *= sf;
+          col[1] *= sf;
+          col[2] *= sf;
+          const pv = 1 + (hash2(Math.floor(wx / P), Math.floor(wy / P)) - 0.5) * 0.12;
+          col[0] *= pv;
+          col[1] *= pv;
+          col[2] *= pv;
+          if (tint) {
+            const r = vn(wx * 0.03, wy * 0.03);
+            if (r > 0.55) mix3(col, tint, Math.min(1, (r - 0.55) * 2) * 0.45);
+          }
+          const sc = vn(wx * 0.05 + 19, wy * 0.05 + 7);
+          if (sc > 0.66) {
+            const d = 1 - Math.min(1, (sc - 0.66) * 3) * 0.42;
+            col[0] *= d;
+            col[1] *= d;
+            col[2] *= d;
           }
         }
       }
@@ -1089,7 +1149,8 @@
             }
           });
         // roll this dungeon's planet (biome) from the same seed: type, then a variant of it
-        const types = [...new Set(BIOMES.map((b) => b.type))];
+        // (stations are man-made, not a planet roll; pick them manually)
+        const types = [...new Set(BIOMES.map((b) => b.type))].filter((t) => t !== 'STATION');
         const ptype = types[Math.floor(rnd() * types.length)];
         const ofType = BIOMES.filter((b) => b.type === ptype);
         activeBiome = ofType[Math.floor(rnd() * ofType.length)];

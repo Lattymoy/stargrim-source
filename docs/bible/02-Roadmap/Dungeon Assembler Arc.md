@@ -362,6 +362,19 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   closes the texture pass: every planet colour, per-biome wall + floor treatments, and the
   biome auto-picked per dungeon. Gates green. The remaining texture nicety is propagating the
   biome system to the block builder's walk view. Awaiting Mac reacting.
+
+  **Derelict station wall + floor textures added (2026-06-18):** the first man-made interior
+  texture (not a planet biome). A new `STATION` group in the selector with three metal
+  variants (Derelict gunmetal, Rusthulk heavy-rust brown, Frostbound cold blue), each a metal
+  ramp + a rust tint, driving a new `station` treatment: a panel-seam grid (darker grooves
+  between hull plates, a tighter deck-grating scale on the floor via the z < -2 branch), a
+  per-plate shade variation (hash by panel index), rust patches (low-freq noise toward the
+  rust tint), and scorched battle-damage darkening (derelict). Stations are excluded from
+  GEN LAYOUT's auto planet-roll (man-made, picked manually), but a station-skinned dungeon
+  walks like any other. So the builder now spans organic planet caves AND wrecked stations.
+  Gates green (lint/format/typecheck/build). NOTE: `test:fast` has a PRE-EXISTING unrelated
+  failure `class-editor-audit galaxy.BH_SIZE: slider has no tuning value` from the parallel
+  galaxy-map black-hole work (8129b16), not this change. Awaiting Mac reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
