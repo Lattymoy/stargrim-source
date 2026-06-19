@@ -328,7 +328,8 @@ should happen as part of wiring travel both ways.
 The galaxy map became a **ship-traversal space**, replacing the old free-pan +
 select-a-node + WARP-button model. The loop: **warp out** of a system (flight->map,
 the full cinematic warp) drops you **orbiting that system at galaxy scale** -> **tap
-any system** to fly the vessel there (free-flight, a curved cruise, not lane-locked)
+any system** to stage a multi-hop route there (originally a free-flight curved cruise;
+now a staged route along link-graph lanes, see [[Warp Network Arc]] + Piece 1b below)
 -> it **parks in orbit** on arrival -> **DESCEND** drops you into the orbited system
 (the condensed warp -> flight). _(2026-06-19 `3957a69`: this action's label now reads
 **EMBARK**, unified with the orbit-view land action; the mechanic is unchanged.)_ Zooming
@@ -364,6 +365,10 @@ camera pinned to the vessel, the galaxy drifts past it).
   the repurposed **DESCEND** button -- tapping it fires the existing condensed warp
   into the orbited system. Transiting, or in the universe view, the target clears and
   the button hides.
+  - **Superseded (tap-to-fly half only) by [[Warp Network Arc]]:** a tap no longer flies
+    straight to the nearest node. It now **stages** a multi-hop route along the link-graph
+    lanes (`_planTo` -> ghost + colored lane; the cockpit medallion reads **PLAN**), and the
+    medallion commits it (`_flyRouteTo`). The descend-from-orbit half above still stands.
 
 **Architecture (lowest-risk integration).** `MapScene` keeps forwarding all pointer
 events to `GalaxyMap`, so pinch-zoom, the galaxy<->universe crossover, and pointer
