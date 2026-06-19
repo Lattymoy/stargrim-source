@@ -70,6 +70,7 @@ import {
   tick as workerTick,
   needsSyncFrame as workerNeedsSync,
   notePrimed as workerNotePrimed,
+  invalidate as workerInvalidate,
   dispose as workerDispose,
 } from './terrainWorkerHost.js';
 import {
@@ -4944,6 +4945,7 @@ export function createSurface(biome, variant, arrival = true) {
   qCooldown = 120;
   _lastRenderTime = 0;
   if (terBuf && BW && BH) sizeBuffers(BW, BH);
+  workerInvalidate(); // drop any persisted worker terrain so the first frame renders this surface
   if (arrival) startArrival(); // spawn descending in the ship from orbit altitude
   return {
     biome,

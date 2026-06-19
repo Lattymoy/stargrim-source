@@ -139,3 +139,14 @@ export function dispose() {
   poolH = 0;
   gen++;
 }
+
+// Drop the held terrain and force the next frame to render synchronously (needsSyncFrame -> true).
+// Called on surface entry: a worker that persisted from a previous surface would otherwise blit
+// that surface's terrain for one frame when the new buffer size happens to match. gen++ also drops
+// any in-flight render from the previous surface when it returns.
+export function invalidate() {
+  readyIdx = -1;
+  poolW = 0;
+  poolH = 0;
+  gen++;
+}
