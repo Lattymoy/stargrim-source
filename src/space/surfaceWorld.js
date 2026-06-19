@@ -77,6 +77,12 @@ import {
   iceAmt,
   lavaAmt,
   tempAmt,
+  ROCK,
+  ROCK_LO,
+  ROCK_HI,
+  SURF_SPD,
+  SURF_KX,
+  SURF_KY,
 } from './terrainKernel.js';
 import {
   GREATSWORD_COMBO,
@@ -191,9 +197,6 @@ const hex = (h) => [
   parseInt(h.slice(5, 7), 16),
 ];
 
-const ROCK = [96, 92, 98],
-  ROCK_LO = 0.28, // slope where rock starts (flats below this stay dust)
-  ROCK_HI = 0.85; // slope at which faces are full rock
 let W_SHALLOW = [76, 138, 138], // muted teal shallows (recede vs land)
   W_DEEP = [20, 54, 92], // deep blue
   W_FOAM = [202, 226, 228], // shoreline foam
@@ -203,9 +206,6 @@ let GRASS = [58, 110, 40], // temperate grass base
   LAVA_BASE = [40, 12, 8], // lava crust (coolest)
   LAVA_HOT = [255, 162, 53]; // lava peak (hottest)
 let pRamp = null; // active albedo ramp ([r,g,b] x6)
-const SURF_SPD = 0.0016,
-  SURF_KX = 0.02,
-  SURF_KY = 0.028;
 
 // pull the active variant's palette into the render cache (adapted: takes the
 // resolved variant object directly instead of the dev PLANETS[idx] picker;

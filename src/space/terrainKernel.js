@@ -544,3 +544,11 @@ export function roverGroundH(wx, wy, aux) {
   if (tempAmt > 0) z += temperateField(wx, wy);
   return z;
 }
+
+// ── render palette + surf-animation constants (moved from surfaceWorld for Step C) ──
+export const ROCK = [96, 92, 98],
+  ROCK_LO = 0.28, // slope where rock starts (flats below this stay dust)
+  ROCK_HI = 0.85; // slope at which faces are full rock
+export const SURF_SPD = 0.0016,
+  SURF_KX = 0.02,
+  SURF_KY = 0.028;
