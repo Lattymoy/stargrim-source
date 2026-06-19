@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Stargrim · Surface Bed Preview</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0c0806;
+        --panel: #160f0a;
+        --line: #2e1d12;
+        --line2: #3f2818;
+        --text: #c8b6a4;
+        --name: #e6d4c2;
+        --dim: #8a7059;
+        --amber: #e8a35c;
+        --amber-dim: #8a5a30;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        -webkit-text-size-adjust: 100%;
+        background-image: radial-gradient(120% 60% at 50% -10%, #2a160c 0%, #0c0806 60%);
+      }
+      header {
+        padding: 14px 12px 10px;
+      }
+      .eyebrow {
+        font-size: 10px;
+        letter-spacing: 0.22em;
+        color: var(--amber-dim);
+      }
+      header h1 {
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--name);
+        margin-top: 4px;
+      }
+      header h1 span {
+        color: var(--amber);
+      }
+      header p {
+        font-size: 11px;
+        color: var(--dim);
+        margin-top: 5px;
+        line-height: 1.5;
+      }
+      .wrap {
+        max-width: 640px;
+        margin: 0 auto;
+      }
+      .now {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        padding: 10px 12px 11px;
+        background: linear-gradient(var(--bg), rgba(12, 8, 6, 0.82));
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        -webkit-backdrop-filter: blur(5px);
+        backdrop-filter: blur(5px);
+      }
+      canvas {
+        width: 100%;
+        height: 58px;
+        display: block;
+      }
+      .nowlabel {
+        font-size: 11px;
+        color: var(--dim);
+        margin-top: 7px;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .nowlabel b {
+        color: var(--amber);
+        font-weight: 600;
+      }
+      .driftrow {
+        padding: 12px 12px 0;
+      }
+      .drift {
+        width: 100%;
+        min-height: 50px;
+        border: 1px solid var(--amber-dim);
+        border-radius: 11px;
+        background: #1a1009;
+        color: var(--amber);
+        font-family: inherit;
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          box-shadow 0.15s;
+      }
+      .drift.on {
+        background: var(--amber);
+        color: #100a06;
+        box-shadow: 0 0 26px -8px var(--amber);
+      }
+      .drift small {
+        display: block;
+        font-size: 9px;
+        letter-spacing: 0.06em;
+        opacity: 0.7;
+        margin-top: 2px;
+      }
+      .sep {
+        padding: 14px 12px 4px;
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        color: var(--amber-dim);
+      }
+      .list {
+        padding: 0 12px 4px;
+      }
+      .bed {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 13px 12px;
+        min-height: 64px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--panel);
+        margin-bottom: 10px;
+        cursor: pointer;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          border-color 0.15s,
+          box-shadow 0.15s,
+          transform 0.05s;
+      }
+      .bed:active {
+        transform: scale(0.992);
+      }
+      .bed.playing {
+        border-color: var(--amber-dim);
+        box-shadow:
+          0 0 0 1px var(--amber-dim),
+          0 0 26px -8px var(--amber);
+      }
+      .badge {
+        flex: 0 0 36px;
+        width: 36px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--line2);
+        border-radius: 9px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--dim);
+        transition:
+          background 0.15s,
+          color 0.15s,
+          border-color 0.15s;
+      }
+      .bed.playing .badge {
+        background: var(--amber);
+        color: #100a06;
+        border-color: var(--amber);
+      }
+      .meta {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .name {
+        font-size: 13px;
+        color: var(--name);
+        letter-spacing: 0.02em;
+      }
+      .bed.playing .name {
+        color: var(--amber);
+      }
+      .desc {
+        font-size: 11px;
+        color: var(--dim);
+        margin-top: 3px;
+        line-height: 1.35;
+      }
+      .tag {
+        flex: 0 0 auto;
+        font-size: 9px;
+        letter-spacing: 0.14em;
+        color: var(--amber);
+        min-width: 52px;
+        text-align: right;
+      }
+      .stopbar {
+        position: sticky;
+        bottom: 0;
+        padding: 10px 12px 14px;
+        background: linear-gradient(rgba(12, 8, 6, 0), var(--bg) 32%);
+      }
+      .stop {
+        width: 100%;
+        min-height: 46px;
+        border: 1px solid var(--line2);
+        border-radius: 11px;
+        background: #160f0a;
+        color: var(--text);
+        font-family: inherit;
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        cursor: pointer;
+        transition: opacity 0.15s;
+      }
+      .stop:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+      .stop:not(:disabled):active {
+        background: #1c130b;
+      }
+      footer {
+        padding: 2px 14px 20px;
+        font-size: 10px;
+        line-height: 1.6;
+        color: #5a4636;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div class="eyebrow">STARGRIM · AUDIO</div>
+        <h1>SURFACE BED <span>// PREVIEW</span></h1>
+        <p>
+          The dead-world surface bed is all five, loudness-matched. DRIFT plays them the way the
+          game will: one bed, slow-crossfading to a random next so the ground you land on never
+          sounds the same twice. Or tap a single bed to hear it alone.
+        </p>
+      </header>
+
+      <div class="now">
+        <canvas id="spectrum"></canvas>
+        <div class="nowlabel" id="nowlabel">select a bed, or hit DRIFT</div>
+      </div>
+
+      <div class="driftrow">
+        <button class="drift" id="drift">
+          DRIFT &nbsp;//&nbsp; AUTO-MIX ALL FIVE<small
+            >evolving crossfade (sped up here; calmer in-game)</small
+          >
+        </button>
+      </div>
+
+      <div class="sep">OR AUDITION ONE</div>
+      <div class="list" id="list"></div>
+
+      <div class="stopbar">
+        <button class="stop" id="stop" disabled>STOP</button>
+      </div>
+
+      <footer>
+        All five mastered to the same loudness, so crossfades never jump. In-game the bed holds ~56s
+        then crossfades ~18s to a random other; here it is faster so you hear the transitions. Loops
+        are seam-checked clean (under 1% jump at the join).
+      </footer>
+    </div>
+
+    <script>
+      const BASE = '../audio/signature/';
+      const BEDS = [
+        {
+          id: 'bed-surface-dust',
+          tag: 'A',
+          name: 'Dust plain',
+          desc: 'thin cold wind hissing over barren dust',
+          trim: 1.01,
+        },
+        {
+          id: 'bed-surface-geo',
+          tag: 'B',
+          name: 'Tectonic groan',
+          desc: 'deep geological tremors under a sub-bass drone',
+          trim: 0.86,
+        },
+        {
+          id: 'bed-surface-toxic',
+          tag: 'C',
+          name: 'Toxic air',
+          desc: 'a thin toxic atmosphere seething and hissing',
+          trim: 1.22,
+        },
+        {
+          id: 'bed-surface-dead',
+          tag: 'D',
+          name: 'Dead expanse',
+          desc: 'a deep mournful drone over still cold air',
+          trim: 0.91,
+        },
+        {
+          id: 'bed-surface-storm',
+          tag: 'E',
+          name: 'Dust storm',
+          desc: 'a distant storm rolling in, low rumbling wind',
+          trim: 0.96,
+        },
+      ];
+      const PREV_DWELL = 13,
+        PREV_XFADE = 9; // seconds (faster than the in-game 56/18)
+
+      const list = document.getElementById('list');
+      for (const b of BEDS) {
+        const el = document.createElement('div');
+        el.className = 'bed';
+        el.dataset.id = b.id;
+        el.innerHTML =
+          '<div class="badge">' +
+          b.tag +
+          '</div>' +
+          '<div class="meta"><div class="name">' +
+          b.name +
+          '</div><div class="desc">' +
+          b.desc +
+          '</div></div>' +
+          '<div class="tag"></div>';
+        el.addEventListener('click', () => playSingle(b.id));
+        list.appendChild(el);
+      }
+      const stopBtn = document.getElementById('stop');
+      const driftBtn = document.getElementById('drift');
+      const nowLabel = document.getElementById('nowlabel');
+      stopBtn.addEventListener('click', stopAll);
+      driftBtn.addEventListener('click', () => (mode === 'drift' ? stopAll() : startDrift()));
+
+      let actx = null,
+        master = null,
+        analyser = null,
+        freq = null;
+      const buffers = {},
+        loadingP = {};
+      const voices = []; // { id, src, gain }
+      let mode = 'idle'; // idle | single | drift
+      let singleId = null,
+        driftIdx = -1,
+        driftTimer = null;
+
+      function ensureCtx() {
+        if (!actx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          actx = new AC();
+          master = actx.createGain();
+          master.gain.value = 1;
+          analyser = actx.createAnalyser();
+          analyser.fftSize = 1024;
+          analyser.smoothingTimeConstant = 0.82;
+          freq = new Uint8Array(analyser.frequencyBinCount);
+          master.connect(actx.destination);
+          master.connect(analyser);
+          if (actx.state === 'suspended' && actx.resume) actx.resume();
+        } else if (actx.state === 'suspended' && actx.resume) {
+          actx.resume();
+        }
+        return actx;
+      }
+      function loadBed(id) {
+        if (buffers[id]) return Promise.resolve(buffers[id]);
+        if (loadingP[id]) return loadingP[id];
+        const c = ensureCtx();
+        if (!c) return Promise.resolve(null);
+        const p = (async () => {
+          try {
+            const res = await fetch(BASE + id + '.mp3');
+            const buf = await c.decodeAudioData(await res.arrayBuffer());
+            buffers[id] = buf;
+            return buf;
+          } catch (e) {
+            void e;
+            return null;
+          } finally {
+            delete loadingP[id];
+          }
+        })();
+        loadingP[id] = p;
+        return p;
+      }
+      function eqCurve(from, to) {
+        const n = 48,
+          a = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const t = i / (n - 1);
+          a[i] = Math.sqrt(from * from * (1 - t) + to * to * t);
+        }
+        return a;
+      }
+      function startVoice(id, trim, fadeSec) {
+        const c = actx,
+          buf = buffers[id];
+        if (!c || !buf) return null;
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const g = c.createGain();
+        src.connect(g);
+        g.connect(master);
+        const now = c.currentTime;
+        g.gain.setValueAtTime(0, now);
+        g.gain.setValueCurveAtTime(eqCurve(0, trim), now, Math.max(0.05, fadeSec));
+        src.start();
+        const v = { id, src, gain: g };
+        voices.push(v);
+        return v;
+      }
+      function fadeVoice(v, fadeSec) {
+        if (!v || !actx) return;
+        const i = voices.indexOf(v);
+        if (i >= 0) voices.splice(i, 1);
+        const now = actx.currentTime,
+          cur = v.gain.gain.value;
+        try {
+          v.gain.gain.cancelScheduledValues(now);
+          v.gain.gain.setValueAtTime(cur, now);
+          v.gain.gain.setValueCurveAtTime(eqCurve(cur, 0), now, Math.max(0.05, fadeSec));
+          v.src.onended = () => {
+            try {
+              v.gain.disconnect();
+            } catch (e) {
+              void e;
+            }
+          };
+          v.src.stop(now + fadeSec + 0.1);
+        } catch (e) {
+          void e;
+        }
+      }
+      function trimOf(id) {
+        const b = BEDS.find((x) => x.id === id);
+        return b ? b.trim : 1;
+      }
+
+      function stopAll() {
+        if (driftTimer) {
+          clearTimeout(driftTimer);
+          driftTimer = null;
+        }
+        for (const v of voices.slice()) fadeVoice(v, 0.4);
+        mode = 'idle';
+        singleId = null;
+        driftIdx = -1;
+        render();
+      }
+      async function playSingle(id) {
+        ensureCtx();
+        if (mode === 'single' && singleId === id) {
+          stopAll();
+          return;
+        }
+        stopAll();
+        mode = 'single';
+        singleId = id;
+        render();
+        const buf = await loadBed(id);
+        if (!buf || singleId !== id) return;
+        startVoice(id, trimOf(id), 0.5);
+        render();
+      }
+      async function startDrift() {
+        ensureCtx();
+        stopAll();
+        mode = 'drift';
+        render();
+        for (const b of BEDS) loadBed(b.id);
+        driftIdx = Math.floor(Math.random() * BEDS.length);
+        const id = BEDS[driftIdx].id;
+        const buf = await loadBed(id);
+        if (!buf || mode !== 'drift') return;
+        startVoice(id, trimOf(id), 1.2);
+        render();
+        scheduleDrift();
+      }
+      function scheduleDrift() {
+        if (driftTimer) clearTimeout(driftTimer);
+        driftTimer = setTimeout(driftStep, PREV_DWELL * 1000);
+      }
+      function driftStep() {
+        driftTimer = null;
+        if (mode !== 'drift' || voices.length === 0) return;
+        let n = driftIdx;
+        while (n === driftIdx) n = Math.floor(Math.random() * BEDS.length);
+        const id = BEDS[n].id;
+        const go = () => {
+          if (mode !== 'drift') return;
+          const v = startVoice(id, trimOf(id), PREV_XFADE);
+          if (v) {
+            for (const o of voices.filter((x) => x !== v)) fadeVoice(o, PREV_XFADE);
+            driftIdx = n;
+          }
+          render();
+          scheduleDrift();
+        };
+        if (buffers[id]) go();
+        else loadBed(id).then((b) => (b ? go() : scheduleDrift()));
+      }
+
+      function render() {
+        document.querySelectorAll('.bed').forEach((el) => {
+          const on = mode === 'single' && el.dataset.id === singleId;
+          el.classList.toggle('playing', on);
+          el.querySelector('.tag').textContent = on
+            ? buffers[singleId]
+              ? 'LOOPING'
+              : 'LOADING'
+            : '';
+        });
+        driftBtn.classList.toggle('on', mode === 'drift');
+        stopBtn.disabled = mode === 'idle';
+        if (mode === 'drift') {
+          const b = BEDS[driftIdx];
+          nowLabel.innerHTML = b
+            ? '&#9656; <b>drifting</b> &nbsp;·&nbsp; ' + b.name
+            : '&#9656; <b>drifting</b>';
+        } else if (mode === 'single') {
+          const b = BEDS.find((x) => x.id === singleId);
+          nowLabel.innerHTML = b
+            ? '&#9656; <b>' + b.name + '</b> &nbsp;·&nbsp; looping'
+            : 'loading';
+        } else {
+          nowLabel.textContent = 'select a bed, or hit DRIFT';
+        }
+      }
+
+      const cv = document.getElementById('spectrum'),
+        g2 = cv.getContext('2d');
+      let dpr = 1,
+        barGrad = null;
+      function sizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cv.width = Math.floor(cv.clientWidth * dpr);
+        cv.height = Math.floor(58 * dpr);
+        barGrad = g2.createLinearGradient(0, cv.height, 0, 0);
+        barGrad.addColorStop(0, '#6e3f1c');
+        barGrad.addColorStop(1, '#e8a35c');
+      }
+      window.addEventListener('resize', sizeCanvas);
+      sizeCanvas();
+      function draw() {
+        requestAnimationFrame(draw);
+        const w = cv.width,
+          h = cv.height;
+        g2.clearRect(0, 0, w, h);
+        if (voices.length === 0 || !analyser) {
+          g2.strokeStyle = '#2e1d12';
+          g2.lineWidth = Math.max(1, dpr);
+          g2.beginPath();
+          g2.moveTo(0, h * 0.5);
+          g2.lineTo(w, h * 0.5);
+          g2.stroke();
+          return;
+        }
+        analyser.getByteFrequencyData(freq);
+        const bins = Math.floor(freq.length * 0.42),
+          n = 52,
+          bw = w / n;
+        g2.fillStyle = barGrad;
+        for (let i = 0; i < n; i++) {
+          const t = i / (n - 1),
+            idx = Math.min(bins - 1, Math.floor(t * t * bins));
+          const v = freq[idx] / 255,
+            bh = Math.max(dpr, v * v * h);
+          g2.fillRect(i * bw + bw * 0.16, h - bh, bw * 0.68, bh);
+        }
+      }
+      draw();
+    </script>
+  </body>
+</html>
