@@ -305,11 +305,12 @@ const ENEMY_HP = 60; // proto 488
 const _slamStep = GREATSWORD_COMBO.steps[2];
 const SLAM_DUR = _slamStep.dur,
   SLAM_STRIKE = _slamStep.strikeAt,
-  SLAM_LEAD = 0.7, // slow telegraph (rooted, circle growing) before the rocket-up
+  SLAM_LEAD = 1.0, // slow telegraph (rooted, circle growing) before the rocket-up
   SLAM_R = 30; // circle / hit radius in world units
 const SLAM_ROCKET = SLAM_STRIKE * SLAM_DUR,
   SLAM_TOTAL = SLAM_LEAD + SLAM_ROCKET, // wind-up total: slamT starts here, crash at 0
   SLAM_REC = (1 - SLAM_STRIKE) * SLAM_DUR; // crash-through + settle
+const LANCER_CHARGE = 1.0; // ranged charge wind-up: rooted bore wind-up + aim-lane fill before the volley (set + render read this one value)
 let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
 let defeatT = 0; // > 0 while DOWNED (HP hit 0): counts down, freezes the fight, then releases
 let defeatFlash = 0; // the red knockout screen wash
@@ -3051,7 +3052,7 @@ function drawEnemyActor(e) {
       gctx.save();
       gctx.globalCompositeOperation = 'lighter';
       if (e.chargeT > 0) {
-        const ck = Math.max(0, Math.min(1, 1 - e.chargeT / 0.7));
+        const ck = Math.max(0, Math.min(1, 1 - e.chargeT / LANCER_CHARGE));
         // LONG AIM-LANE telegraph: a fixed faint beam marks the full LOCKED firing line (bore ->
         // wall), and a bright charge FILL grows along it from the bore to the far end as the
         // wind-up completes -- the SAME charge-up as the slam circle (a fixed boundary that a
@@ -4010,7 +4011,7 @@ function updateMorph(dt, joy) {
           const ld = Math.hypot(dx, dy) || 1;
           e.aimX = dx / ld;
           e.aimY = dy / ld;
-          e.chargeT = 0.7;
+          e.chargeT = LANCER_CHARGE;
           spawnEventMarker(e.x, e.y, '255,150,60', 0.6, 12); // charge ignition at the bore
         }
       }
