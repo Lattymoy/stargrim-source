@@ -15,7 +15,12 @@
 
 import { PALETTE } from './cockpitHud.js';
 import { GLYPH_H } from './pixelText.js';
-import { fitView, drawSchematic, THEME } from '../space/map/schematicRender.js';
+import {
+  fitView,
+  drawSchematic,
+  drawSchematicNebula,
+  THEME,
+} from '../space/map/schematicRender.js';
 
 // Frozen panel tuning (the Tuner's schemCfg, locked).
 export const SCHEM_PANEL = {
@@ -123,6 +128,9 @@ export function renderDescendPanel(ctx, W, H, cf, opts = {}) {
     ctx.rect(holoX, holoY, holoW, holoH);
     ctx.clip();
     ctx.translate(holoX, holoY);
+    // shared nebula behind the schematic (the panel draws the schematic backdrop-free
+    // over THEME.void, so the nebula is composited here in the holo field)
+    if (!opts.isCore) drawSchematicNebula(ctx, holoW, holoH, bundle.sys.seed);
     const view = fitView(bundle.layout.bounds, holoW, holoH, {
       zoom: SCHEM_PANEL.zoom,
       align: 'left',

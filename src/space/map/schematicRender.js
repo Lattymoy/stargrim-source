@@ -32,7 +32,7 @@ import { randSeed } from '../celestial/noise.js';
 // Subtle nebula behind the schematic (the shared field, same DNA as the galaxy /
 // universe views). Per-system anchor into the master field; rendered once to a cache
 // (the panel re-renders every frame but this backdrop is static per system).
-const SCHEM_NEB = { GAIN: 0.6, SPAN: 78, RES: 120 };
+const SCHEM_NEB = { GAIN: 0.85, SPAN: 78, RES: 120 };
 let _snebCv = null,
   _snebCx = null,
   _snebKey = '';
@@ -69,6 +69,19 @@ function ensureSchematicNebula(seed, W, H) {
   _snebCx.putImageData(img, 0, 0);
   _snebKey = key;
   return _snebCv;
+}
+
+/** Composite the (cached) shared nebula additively into the current transform's
+ *  W×H field. The descend panel draws the schematic backdrop-free over its own
+ *  holo field, so it calls this for the nebula; drawBackdrop uses it too. */
+export function drawSchematicNebula(ctx, W, H, seed) {
+  const c = ensureSchematicNebula(seed, W, H);
+  if (!c) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(c, 0, 0, W, H);
+  ctx.restore();
 }
 
 export const THEME = {
@@ -426,14 +439,7 @@ function drawBackdrop(ctx, W, H, seed) {
     ctx.fillRect(x, y, 1, 1);
   }
   // shared nebula field (subtle), additive over the void + stars
-  const sneb = ensureSchematicNebula(seed, W, H);
-  if (sneb) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(sneb, 0, 0, W, H);
-    ctx.restore();
-  }
+  drawSchematicNebula(ctx, W, H, seed);
   // vignette — darken the edges so the projection reads as contained
   const vg = ctx.createRadialGradient(
     W / 2,
