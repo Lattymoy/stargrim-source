@@ -91,7 +91,7 @@ then layered.
 
 ---
 
-## Playback / mixer engine (PROPOSED — the build after the palette locks)
+## Playback / mixer engine (bed + movement layers AS-BUILT + wired; the sfx/combat mixer is PROPOSED -- the build after the palette locks)
 
 **Built so far (2026-06-17, `9971dbc`):** the ambient-bed layer. `src/audio/ambience.js`
 owns a looping-bed player (its own `AudioContext` + master gain, the warpTransition idiom).
@@ -172,6 +172,8 @@ DRIFT button in `prototypes/space-bed-lab.html`. Mac approved the sound; seams +
 
 **Vessel + starship movement audio -- candidates up (2026-06-19).** Two ship sounds, distinct from the beds and played OVER them. (1) The **VESSEL** -- the mothership that orbits + traverses the system/galaxy/universe (`travel-vessel`, a 1:1 merge of a sublight-cruise + an interstellar-drive take); ONE audio across all scales, NOT per-scale (Mac's call). (2) The **STARSHIP** -- the Morpher's flight form / pod (`travel-starship`, a 1:1 blend of a soaring take + a cosmic-engine take). Both -18 LUFS, seams clean. Each is a single continuous loop with a gain envelope: a low idle when parked/orbiting that rises to full with motion ('lower volume when not moving'). Movement model (grepped): the vessel/mothership flies via the `transit.js` core in `VesselScene` ('flight') + `MapScene` ('map'), hook `mode === 'transit'` (orbit = idle, transit = moving); the universe tier is pan-only (no ship). Audition both at `prototypes/flight-audio-lab.html` (+space-bed toggle); sources kept for re-merge (`travel-system/galaxy`, `travel-universe-b/c`). WIRED (`3434995`): a movement layer in `ambience.js` (`setMovement`) plays one drive over the bed, gain-enveloped on motion. `Runtime._tick` feeds it the active scene's `shipMotion()` each frame -- the VESSEL in flight + galaxy map (moving = `transit.js` `mode === 'transit'`), the STARSHIP on the surface (gated on ship form `morphS > 0.5`, moving = ground speed > 15). It crossfades the voice on ship change and never accumulates. Gains (idle 0.12, full 0.4) are tunable; covered by ambience.test.mjs (79 assertions). Legacy `bed-surface.mp3` (the pre-biome single bed) is kept only for `descent-sequence.js` + `ai-sound-lab.html`.
 
+**Full audio audit (2026-06-19) -- the as-built map after the movement wiring.** Live audio is two AudioContexts. (1) `ambience.js` now runs TWO layers on one context: the evolving SPACE bed set + per-biome SURFACE beds (`onScene`), and the per-ship MOVEMENT drive (`setMovement`, fed each frame by `Runtime._tick`); both iOS-safe. (2) The warp module (`warpTransition.js`): `warp` + `warp-charge` + `warp-arrival`. WIRED signature files (16): 5 space beds (`bed-space-{void,hull,awe,ominous,gravity}`), 6 surface beds (`bed-surface-{lunar,barren,ice,scorched,verdant,gas}`), 2 movement drives (`travel-vessel`, `travel-starship`), 3 warp. Kept but not directly wired: the 4 movement merge-sources (`travel-system/galaxy`, `travel-universe-b/c`) and `bed-surface` + `bed-cinematic` (the descent-sequence + audition pages). STILL UNWIRED -- the paused-arc backlog: the SFX palette (every UI / combat / threat one-shot, MORPH, the open-a/b/c takes -- ~22 files), the interior bed (`bed-derelict`), and `synth.js` (the shelved procedural combat voices, imported by nothing). Beds + movement are covered by `ambience.test.mjs` (79 assertions); the sfx/combat mixer + variation pools (below) are the next build. Supersedes the 2026-06-18 'two paths / 24-of-28' counts now that movement is a live layer.
+
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
 files:
@@ -223,13 +225,13 @@ The palette is live at `prototypes/ai-sound-lab.html`; the per-sound audition go
    the quiet OPEN CONTAINER takes).
 4. Then **build the playback / mixer engine** + variation pools (the section
    above) — that is where edges, flow, and anti-repetition come from.
-5. Then the held-back **engine / traverse loops**.
+5. ~~Then the held-back **engine / traverse loops**.~~ DONE (`3434995`): the vessel + starship movement drives are wired (the movement entry above).
 
 ## Open
 
 - Which generated takes become **final** (Mac auditions the current batch first).
 - Some UI/event one-shots came out **subtle** (DENY, RECRUIT, DOCK ~−27 to
   −30 dB) — boost or re-prompt.
-- The **engine / traverse loops** (deferred until morph movement locks).
+- ~~The **engine / traverse loops** (deferred until morph movement locks).~~ DONE -- the vessel + starship movement drives are wired (`3434995`).
 - **Combat audio is unwired** (the `synth.js` voices were dropped when `weapons.js` was removed; the generated combat samples are not wired either) -- wire it up, from generated samples or by re-wiring the shelved procedural voices.
 - Economy of credit spend vs how many variation takes per pool.

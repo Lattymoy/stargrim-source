@@ -8,8 +8,10 @@
 // the bed out. Owns its own AudioContext + master gain (the warpTransition idiom);
 // the rest of the mixer engine (sfx voices, danger swell, buses) grows from here.
 //
-// The runtime drives it: Runtime.goto() calls onScene(key) on every scene swap, and
-// the canvas pointerdown calls resumeAmbience() so iOS can unlock the context.
+// The runtime drives it: Runtime.goto() calls onScene(key) on every scene swap (the
+// bed); Runtime._tick calls setMovement(ship, moving) each frame (the ship-drive layer
+// over the bed); and the canvas pointerdown calls resumeAmbience() so iOS unlocks the
+// context.
 //
 // See docs/bible/03-Systems/Sound.md (Atmosphere beds), src/game/Runtime.js.
 // ─────────────────────────────────────────────────────────────
