@@ -466,16 +466,16 @@ export class MapScene extends Scene {
     const g = this.map && this.map.galaxy;
     const sel = this._selectedLocation;
     const seed = sel ? sel.systemSeed >>> 0 : 0;
-    // The center medallion drops into the orbited system (see hudAction), so it reads EMBARK while
-    // that is available -- orbiting a selected, non-core system with no warp route pending -- and the
-    // generic MENU otherwise. Descend itself is driven by tapping the top bar (the visor).
+    // The center medallion: PLAN when a warp route is staged (tapping a node previews it -- the
+    // button commits it), else EMBARK while a drop-into-system is available (orbiting a selected,
+    // non-core system), else the generic MENU. Descend is driven by tapping the top bar (the visor).
     const canEmbark =
       !this._plan &&
       !!this._vessel &&
       this._vessel.mode === 'orbit' &&
       !!sel &&
       !this._selectedIsCore;
-    const ctx = canEmbark ? 'view_system' : 'other';
+    const ctx = this._plan ? 'plan' : canEmbark ? 'view_system' : 'other';
     if (this._descend && sel) {
       return {
         level: 'system',

@@ -70,6 +70,7 @@ export const CENTER_BY_CONTEXT = {
   orbit_planet: { label: 'EMBARK', icon: 'land' },
   orbit_star: { label: 'WARP', icon: 'warp' },
   view_system: { label: 'EMBARK', icon: 'land' },
+  plan: { label: 'PLAN', icon: 'warp' },
   other: { label: 'MENU', icon: 'menu' },
   descending: { label: 'RETRACT', icon: 'retract' },
 };
