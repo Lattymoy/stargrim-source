@@ -221,9 +221,11 @@ let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMo
 let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
 let exitT = null; // surface-exit ascent timer (s); null when not taking off (inverse of arrivalT)
 let arrivalAtmo = true; // false on airless bodies (moons): no cloud/haze deck during the descent
-// gas-giant atmosphere flight: no terrain (renderGasAtmosphere replaces it), the morph is locked to
-// the ship, and there is no surface to land on. gasRamp is the active gas-giant colour ramp (6 tones,
-// dark -> light) the bands + sky are painted from. Set by createSurface('GAS', <rampKey>).
+// gas-giant atmosphere flight: no terrain. renderGasSky paints the gas-gradient backdrop + core glow,
+// and the existing arrival cloud deck (renderArrivalAtmo) is reused -- gas-tinted, all decks persistent,
+// fade-out off -- as the atmosphere you fly inside. The morph is locked to the ship; there is no surface
+// to land on. gasRamp is the active gas-giant colour ramp (6 tones, dark -> light). Set by
+// createSurface('GAS', <rampKey>).
 let gasGiantMode = false;
 let gasRamp = null;
 const ARRIVAL_GLIDE = 5.5; // total arrival (s): one continuous descending glide -- fly in, then keep flying forward while descending
@@ -1843,6 +1845,7 @@ function renderMorph() {
     if (overWater) subM = 0;
     else if (buggy.lavaSink > 0.5) subM = Math.max(0, 1 - buggy.lavaSink / 9);
   }
+  if (gasGiantMode) subM = 0; // gas giant: no ground/surface to cast a shadow onto
   const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6)) * shK * subM;
   if (shA > 0.012) {
     // over water the shadow sits on the sea surface (WATER_LVL), not the submerged hull line;
