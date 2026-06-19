@@ -12,12 +12,17 @@
 // external light). galaxyDensity is pure. See [[Space Map Arc]].
 // ─────────────────────────────────────────────────────────────
 
-import { fbm } from '../celestial/noise.js';
+import { fbm, randSeed } from '../celestial/noise.js';
 import { GALAXY_PALETTES, STAR_RAMPS, hexRgb } from '../celestial/palette.js';
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { getStarClass } from '../systemGenerator.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
 import { galaxyDanger } from './galaxyField.js';
+import { sampleNebula, NEBULA_TUNING } from './nebulaField.js';
+
+// Fixed seed for the shared nebula worldspace; per-galaxy anchors index into it (the
+// universe view will share this field for the cross-scale reflect).
+const NEB_FIELD_SEED = 0x9e3b71;
 
 /** Visual tuning (structure comes from the galaxy; this is the look). */
 export const GALAXY_RENDER_TUNING = {
@@ -40,6 +45,8 @@ export const GALAXY_RENDER_TUNING = {
   BG_DUST: 1.0, // far intergalactic starfield density
   BG_CLUSTERS: 8, // distant galaxy-cluster smudges in the background
   BG_PARALLAX: 1.0, // backdrop parallax strength vs camera
+  NEB_GAIN: 1.5, // nebula-field brightness in the deep-space backdrop (0 = off)
+  NEB_SCALE: 850, // worldspace units per galaxy unit (sets nebula cloud size/density)
   DANGER_TINT: 0.62, // danger/reward overlay strength (spec.dangerOverlay)
   ROT_SPEED: 0.15,
 };
@@ -209,6 +216,15 @@ export function renderGalaxy(spec) {
   // outskirts ARE the background (one continuous surface). Matches the backdrop fill.
   const _bg = [3, 4, 11];
 
+  // Nebula backdrop: sample the shared worldspace field around a per-galaxy anchor, so
+  // each galaxy sits in a different region of the same field. Anchor varies per galaxy
+  // (seed-derived now; will be the galaxy's universe position once that is plumbed for
+  // the universe<->galaxy reflect). Gated to the full galaxy view (backdrop mode).
+  const nebOn = (T.NEB_GAIN || 0) > 0;
+  const nebScale = T.NEB_SCALE || 850;
+  const nebAnchorX = randSeed(g.seed >>> 0, 101) * 1e6;
+  const nebAnchorY = randSeed(g.seed >>> 0, 102) * 1e6;
+
   // ── Haze + core bloom (per pixel, in galaxy frame) ──
   for (let py = 0; py < N; py++) {
     for (let px = 0; px < NW; px++) {
@@ -217,13 +233,31 @@ export function renderGalaxy(spec) {
       const syn = (py - cy) / half;
       const wx = panX + sxn / zoom;
       const wy = panY + syn / zoom;
+      // Deep-space base, with the shared nebula field added so it is the backdrop
+      // EVERYWHERE — it shows through the corners AND the thin galaxy outskirts, and is
+      // overwhelmed where the galaxy is bright. Computed once per pixel; the disc blend
+      // below reuses this same base (no seam at the disc edge).
+      let nbR = _bg[0],
+        nbG = _bg[1],
+        nbB = _bg[2];
+      if (nebOn && (spec.backdrop || spec.hazeOnly)) {
+        const neb = sampleNebula(
+          nebAnchorX + wx * nebScale,
+          nebAnchorY + wy * nebScale,
+          NEB_FIELD_SEED,
+          NEBULA_TUNING,
+        );
+        nbR = Math.min(255, nbR + neb[0] * T.NEB_GAIN);
+        nbG = Math.min(255, nbG + neb[1] * T.NEB_GAIN);
+        nbB = Math.min(255, nbB + neb[2] * T.NEB_GAIN);
+      }
       const [gx, gy] = rot2(wx, wy, -rot);
       const r = Math.hypot(gx, gy);
       if (r > 1.06) {
         if (spec.backdrop || spec.hazeOnly) {
-          data[o] = _bg[0];
-          data[o + 1] = _bg[1];
-          data[o + 2] = _bg[2];
+          data[o] = nbR;
+          data[o + 1] = nbG;
+          data[o + 2] = nbB;
           data[o + 3] = 255;
         } else {
           data[o + 3] = 0;
@@ -364,10 +398,10 @@ export function renderGalaxy(spec) {
       }
       let aOut = spec.backdrop || spec.hazeOnly ? 1 : b * 0.7 + (b > 0.02 ? 0.3 : 0);
       if (spec.backdrop || spec.hazeOnly) {
-        // opaque blend over the deep-space base colour (the d→0 floor)
-        rr = _bg[0] * (1 - intensity) + Math.min(255, cr) * intensity;
-        gg = _bg[1] * (1 - intensity) + Math.min(255, cg) * intensity;
-        bbv = _bg[2] * (1 - intensity) + Math.min(255, cb) * intensity;
+        // opaque blend over the deep-space base (now nebula-enhanced; the d→0 floor)
+        rr = nbR * (1 - intensity) + Math.min(255, cr) * intensity;
+        gg = nbG * (1 - intensity) + Math.min(255, cg) * intensity;
+        bbv = nbB * (1 - intensity) + Math.min(255, cb) * intensity;
       }
       // danger/reward field overlay (three-tier; opt-in, non-destructive). Blends
       // a hot tint by intensity and lifts alpha so the gradient + neutron warps
