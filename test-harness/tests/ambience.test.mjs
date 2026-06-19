@@ -100,7 +100,7 @@ class Src {
   start() {
     liveSources.add(this);
     const f = this.buffer && this.buffer._file;
-    playOrder.push(f ? f.split('/').pop().replace('.mp3', '') : '?');
+    playOrder.push(f ? f.split('/').pop().replace(/\.(wav|mp3)$/, '') : '?');
   }
   stop(w) {
     this._stop = w == null ? now : w;

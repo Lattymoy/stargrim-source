@@ -97,7 +97,10 @@ function loadBed(file) {
   const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
   const p = (async () => {
     try {
-      const res = await fetch(`${base}audio/signature/${file}.mp3`);
+      // WAV (not mp3): a looping mp3 carries encoder-delay padding the browser
+      // can't trim without a gapless header, so it clicks at every loop seam. WAV
+      // decodes to exact PCM -- gapless. All 12 ambience loops (beds + drive) are WAV.
+      const res = await fetch(`${base}audio/signature/${file}.wav`);
       const buf = await c.decodeAudioData(await res.arrayBuffer());
       _buffers.set(file, buf);
       return buf;
