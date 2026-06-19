@@ -155,9 +155,9 @@
       <div class="eyebrow">STARGRIM · AUDIO</div>
       <h1>Vessel + starship</h1>
       <p>
-        Round two: each drive is now TWO ElevenLabs takes layered -- a deep engine body plus a
-        gritty or bright detail -- and pushed harder (more literal engine, less pad). Two per ship:
-        HEAVY (more grind) and DRIVING (more push). Flip '+ space bed' to check each over the bed.
+        Vessel locked: DRIVING is live in-game. Now the STARSHIP (the Morpher's flight form) -- two
+        layered takes, HEAVY (core + plasma grit) or DRIVING (core + bright whoosh). Flip '+ space
+        bed' and tell me which one.
       </p>
 
       <button class="bedtoggle" id="bedtoggle">
@@ -166,8 +166,8 @@
 
       <div id="list"></div>
       <footer>
-        Layered for body + grit so they sit apart from the drones. All -18 LUFS, seams fixed. Tell
-        me which VESSEL and which STARSHIP and I'll wire them in, or which way to push next.
+        The vessel drive (DRIVING) is wired and live. Pick the starship and I'll wire it too, or say
+        which way to push it.
       </footer>
     </div>
 
@@ -176,20 +176,6 @@
       const BED = 'bed-space-void'; // the layer demo bed
       const BED_GAIN = 0.4;
       const MOVES = [
-        {
-          id: 'travel-vessel-heavy',
-          nm: 'VESSEL HEAVY',
-          ds: 'deep reactor + mechanical grind',
-          ac: '#7fb0e0',
-          gain: 0.85,
-        },
-        {
-          id: 'travel-vessel-driving',
-          nm: 'VESSEL DRIVING',
-          ds: 'deep reactor + driving cruise',
-          ac: '#7fb0e0',
-          gain: 0.85,
-        },
         {
           id: 'travel-starship-heavy',
           nm: 'STARSHIP HEAVY',
