@@ -26,6 +26,7 @@ export default defineConfig({
         surfaceBedLab: resolve(__dirname, 'prototypes/surface-bed-lab.html'),
         flightAudioLab: resolve(__dirname, 'prototypes/flight-audio-lab.html'),
         spaceSynthLab: resolve(__dirname, 'prototypes/space-synth-lab.html'),
+        sfxBench: resolve(__dirname, 'prototypes/sfx-bench.html'),
         galaxyRedesign: resolve(__dirname, 'prototypes/galaxy-redesign.html'),
         crewRigPrototype: resolve(__dirname, 'prototypes/crew-rig-prototype.html'),
         walkCycleStudio: resolve(__dirname, 'prototypes/walk-cycle-studio.html'),
