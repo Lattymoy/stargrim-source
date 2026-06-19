@@ -17,6 +17,7 @@ export default defineConfig({
         descentSequence: resolve(__dirname, 'prototypes/descent-sequence.html'),
         descentFlight: resolve(__dirname, 'prototypes/descent-flight.html'),
         surfaceFlight: resolve(__dirname, 'prototypes/surface-flight.html'),
+        vesselCinematic: resolve(__dirname, 'prototypes/vessel-cinematic.html'),
         cloudLab: resolve(__dirname, 'prototypes/cloud-lab.html'),
         soundLab: resolve(__dirname, 'prototypes/sound-lab.html'),
         aiSoundLab: resolve(__dirname, 'prototypes/ai-sound-lab.html'),
