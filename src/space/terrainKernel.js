@@ -552,3 +552,439 @@ export const ROCK = [96, 92, 98],
 export const SURF_SPD = 0.0016,
   SURF_KX = 0.02,
   SURF_KY = 0.028;
+
+// ── terrain raster: the per-pixel terrain render, moved from surfaceWorld (Step C). The blit
+//    (putImageData) stays on the main thread; this fills terData32/depthBuf/heightBuf. Per-frame
+//    inputs + the per-surface palette + output buffers arrive via ctx (worker-ready). ──
+let nowT = 0; // animation clock (lava crust / foam drift), set per frame from ctx.nowT
+const _terrAux = { riverLava: 0, riverSpill: 0, lavaSpill: 0, contElev: 0 };
+function surfPhase(wx, wy) {
+  return 0.5 + 0.5 * Math.sin(wx * SURF_KX + wy * SURF_KY - nowT * SURF_SPD);
+}
+export function rasterTerrain(ctx) {
+  const {
+    cam,
+    camZ,
+    camVert,
+    camShX,
+    RS,
+    ZV,
+    HORIZON,
+    T_CT,
+    T_HS,
+    BH,
+    pRamp,
+    W_SHALLOW,
+    W_DEEP,
+    W_FOAM,
+    SAND,
+    GRASS,
+    DIRT,
+    LAVA_BASE,
+    LAVA_HOT,
+    terBuf,
+    terData32,
+    depthBuf,
+    heightBuf,
+  } = ctx;
+  nowT = ctx.nowT;
+  const TBW = terBuf.width,
+    TBH = terBuf.height;
+  const ramp = pRamp;
+  const dir = SUN.dir,
+    day = SUN.day;
+  const w = 1 - day;
+  const ltR = 1 + 0.2 * w,
+    ltG = 1 - 0.03 * w,
+    ltB = 1 - 0.34 * w;
+  const shR = 0.88,
+    shG = 0.93,
+    shB = 1.12;
+  const horiz = Math.hypot(dir[0], dir[1]) || 1e-4;
+  const sux = dir[0] / horiz,
+    suy = dir[1] / horiz;
+  const tanEl = dir[2] / horiz;
+  const flat = dir[2]; // diffuse on flat ground (relief reference)
+  const bright = 0.6 + 0.4 * day; // overall brightness: dusk dimmer
+  // distance haze: the terrain's own mid-tone, lit by the current time of day and
+  // nudged toward the atmosphere colour. The receding landscape fogs into this so the
+  // world fills the whole screen -- no sky, no horizon line.
+  const midC = ramp[3];
+  const htl = 0.55;
+  const HZ = mixc(
+    [
+      (midC[0] * (shR + (ltR - shR) * htl) * bright) | 0,
+      (midC[1] * (shG + (ltG - shG) * htl) * bright) | 0,
+      (midC[2] * (shB + (ltB - shB) * htl) * bright) | 0,
+    ],
+    SUN.skyCol,
+    0.4,
+  );
+  // far/haze base fill (opaque): R=HZ0,G=HZ1,B=HZ2,A=255 packed little-endian into the Uint32 view
+  terData32.fill(((255 << 24) | (HZ[2] << 16) | (HZ[1] << 8) | HZ[0]) >>> 0);
+  depthBuf.fill(-1e9); // sky/far: never occludes the rover
+  heightBuf.fill(-1e9);
+  const HORs = HORIZON / RS,
+    CTs = (T_CT / RS) * ZV,
+    HS = (T_HS / RS) * ZV;
+  const NEARr = (BH - HORIZON) / (T_CT * ZV) + 14;
+  const FARr = -HORIZON / (T_CT * ZV) - 120 / ZV;
+  const FOGINV = 1 / -FARr;
+  const e = 2.2;
+  for (let sx = 0; sx < TBW; sx++) {
+    const wx = cam.x + camShX + ((sx - TBW / 2) * RS) / ZV;
+    let yhigh = TBH;
+    let step = 2.0;
+    let prevWz = elevAt(wx, cam.y + NEARr + step);
+    let lastShf = 1,
+      shTick = true; // march on alternate depth steps, reuse between (depth coherence)
+    for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
+      const wy = cam.y + relY;
+      const rvH = lavaAmt > 0 ? riverField(wx, wy, _terrAux) : 0;
+      const rvLava = _terrAux.riverLava;
+      const rvSpill = _terrAux.riverSpill;
+      const baseZ =
+        baseElev(wx, wy) +
+        (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
+        (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0) +
+        (lavaAmt > 0 ? volcanoField(wx, wy) : 0) +
+        (tempAmt > 0 ? temperateField(wx, wy, _terrAux) : 0) +
+        rvH;
+      const cv =
+        craterAmt > 0
+          ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)
+          : 0;
+      const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
+      const wz = baseZ + cvEff;
+      // TEMPERATE water: below sea level the visible surface is the flat water plane, not the
+      // terrain (which becomes the lake/sea bed driving the water's depth colour).
+      const underwater = tempAmt > 0 && wz < WATER_LVL;
+      const surfH = underwater ? WATER_LVL : wz;
+      let sY = (HORs + relY * CTs - (surfH - camZ - camVert) * HS) | 0;
+      if (sY < yhigh) {
+        const dzx = (elevAt(wx + e, wy) - wz) / e;
+        const dzy = (prevWz - wz) / step;
+        const nl = Math.hypot(dzx, dzy, 1);
+        let diff = (-dzx * dir[0] - dzy * dir[1] + dir[2]) / nl;
+        if (diff < 0) diff = 0;
+        let shf = 1;
+        if (tanEl < 2.2) {
+          if (shTick) {
+            let md = 4;
+            for (let k = 0; k < 3; k++) {
+              if (roverGroundH(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
+                shf = 0.4;
+                break;
+              }
+              md += 7 + k * 7;
+            }
+            lastShf = shf;
+          } else {
+            shf = lastShf;
+          }
+          shTick = !shTick;
+        }
+        let lum = (0.52 + (diff - flat) * 2.0) * shf;
+        if (shf < 1 && lum > 0.28) lum = 0.28;
+        if (lum < 0) lum = 0;
+        if (lum > 1) lum = 1;
+        let bi = (lum * 5.99) | 0;
+        if (bi > 5) bi = 5;
+        const c = ramp[bi];
+        let cr = c[0],
+          cg = c[1],
+          cb = c[2];
+        // slope-based rock vs dust: steep BARREN faces read as exposed rock; flats dusty.
+        let rockW = 0,
+          texC = 1,
+          warp = 0;
+        if (barrenAmt > 0) {
+          rockW = ss(ROCK_LO, ROCK_HI, Math.hypot(dzx, dzy));
+          if (rockW > 0) {
+            cr += (ROCK[0] - cr) * rockW;
+            cg += (ROCK[1] - cg) * rockW;
+            cb += (ROCK[2] - cb) * rockW;
+            // per-column rock detail (constant down the span): grain + fractures
+            const grain =
+              vnoise(wx * 0.13, wy * 0.13, 87) * 0.6 + vnoise(wx * 0.33, wy * 0.33, 89) * 0.4;
+            const ck = ridged(wx * 0.045 + 2.0, wy * 0.045 - 1.0, 99);
+            const fissure = ck > 0.85 ? (ck - 0.85) / 0.15 : 0;
+            texC = 0.9 + (grain - 0.5) * 0.16 - fissure * 0.46;
+            warp = (vnoise(wx * 0.012, wy * 0.012, 95) - 0.5) * 11; // bed tilt/wave
+          }
+        }
+        // ── ICE material: frost / clear-ice mottle + a glossy sparkling sheen ──
+        let iceSpec = 0;
+        if (iceAmt > 0) {
+          const frost = vnoise(wx * 0.06, wy * 0.06, 61);
+          const fw = (frost - 0.45) * 0.24;
+          if (fw > 0) {
+            // frostier patches: whiter
+            cr += (250 - cr) * fw;
+            cg += (251 - cg) * fw;
+            cb += (255 - cb) * fw;
+          } else {
+            // clearer ice: slightly deeper / bluer
+            cr += fw * 16;
+            cg += fw * 9;
+          }
+          // glossy sheen: bright where lit, glinting on frost crystals (sparkle noise).
+          // Fades out with distance: at the far horizon each pixel spans many world units, so
+          // the high-freq sparkle would alias and flicker -- wash it into the distance.
+          const sparkle = 0.5 + 0.5 * vnoise(wx * 0.18, wy * 0.18, 63);
+          const sheenFade = relY > 0 ? 1 : Math.max(0, 1 + relY / 70);
+          iceSpec = Math.pow(diff, 3) * 60 * sparkle * shf * sheenFade;
+        }
+        // ── SCORCHED: molten lava glow (lakes + flows) and fissured basalt plains ──
+        let lavaG = 0,
+          lavaSpill = 0;
+        if (lavaAmt > 0) {
+          lavaG = lavaHeat(wx, wy, _terrAux); // crater lake
+          lavaSpill = _terrAux.lavaSpill;
+          if (rvLava > lavaG) lavaG = rvLava; // river-bottom lava
+          if (rvSpill > lavaSpill) lavaSpill = rvSpill;
+          if (lavaG > 0) {
+            // crusting: dark basalt skin drifts across the molten lava, brightest in the gaps
+            const crust = vnoise(wx * 0.05 + nowT * 0.00004, wy * 0.05, 71);
+            lavaG *= 0.66 + 0.34 * ss(0.35, 0.75, crust + lavaG * 0.4);
+          } else {
+            // basalt plate texture (rough dark rock)
+            const rock = vnoise(wx * 0.05, wy * 0.05, 81) - 0.5;
+            cr += rock * 12;
+            cg += rock * 9;
+            cb += rock * 7;
+            // fissure network on flat ground only: thin cracks where molten rock glows
+            // through from below (visual only -- thin seams are not a sink hazard).
+            const slope = Math.hypot(dzx, dzy);
+            const flat = 1 - ss(0.3, 0.8, slope);
+            if (flat > 0.05) {
+              const crack = 1 - ss(0, 6, cellEdge(wx, wy, 170, 137));
+              const seam = ss(0.5, 0.92, crack); // only the inner crack is molten
+              if (seam > 0) {
+                const flick = 0.6 + 0.4 * vnoise(wx * 0.1, wy * 0.1 + nowT * 0.0002, 73);
+                lavaG = seam * flat * 0.7 * flick;
+              }
+              // charred crust ring darkens the rock just beside each fissure
+              const edge = ss(0.12, 0.5, crack) * (1 - seam) * flat;
+              cr -= edge * 14;
+              cg -= edge * 11;
+              cb -= edge * 9;
+              // the fissure also casts a faint warm light onto the surrounding basalt
+              if (crack > 0.12) lavaSpill = Math.max(lavaSpill, ss(0.12, 0.9, crack) * flat * 0.6);
+            }
+          }
+        }
+        // ── TEMPERATE land material: grasslands vs dirtlands ──
+        if (tempAmt > 0 && !underwater) {
+          const slope = Math.hypot(dzx, dzy);
+          // grass thins on steep faces (exposed dirt), in drier regions, and high on peaks;
+          // it is lushest on gentle, moist, low ground.
+          const grassSlope = 1 - ss(0.42, 0.92, slope);
+          const moist = ss(0.34, 0.66, fbm(wx * 0.0008, wy * 0.0008, 113)); // grassland regions
+          const elevF = 1 - ss(44, 98, wz);
+          let grassW = grassSlope * (0.25 + 0.75 * moist) * elevF;
+          if (grassW > 1) grassW = 1;
+          if (grassW > 0) {
+            const gv = vnoise(wx * 0.02, wy * 0.02, 117) - 0.5; // broad green variation
+            const clump = vnoise(wx * 0.07, wy * 0.07, 119) - 0.5; // finer grass clumping
+            cr += (GRASS[0] + gv * 24 + clump * 13 - cr) * grassW;
+            cg += (GRASS[1] + gv * 30 + clump * 16 - cg) * grassW;
+            cb += (GRASS[2] + gv * 16 + clump * 8 - cb) * grassW;
+          }
+          // dirtlands: dry / steep / high ground pulls toward a soil brown, distinct from grass
+          const dirtW = (1 - grassW) * (0.5 + 0.5 * (1 - moist));
+          if (dirtW > 0) {
+            const dv = vnoise(wx * 0.05, wy * 0.05, 121) - 0.5;
+            cr += (DIRT[0] + dv * 22 - cr) * dirtW * 0.5;
+            cg += (DIRT[1] + dv * 16 - cg) * dirtW * 0.5;
+            cb += (DIRT[2] + dv * 12 - cb) * dirtW * 0.5;
+          }
+          // shore treatment: OCEANS (coastal lowland, contElev near/below the macro sea) get
+          // a sand beach leading into the water; inland lakes/ponds/rivers get only a thin
+          // damp line, no sand.
+          const aboveW = wz - WATER_LVL;
+          if (_terrAux.contElev < WATER_LVL + 10) {
+            const beach = 1 - ss(0, 11, aboveW); // sand band on the coastal approach
+            if (beach > 0) {
+              const sv = vnoise(wx * 0.05, wy * 0.05, 131) - 0.5;
+              cr += (SAND[0] + sv * 16 - cr) * beach * 0.85;
+              cg += (SAND[1] + sv * 14 - cg) * beach * 0.85;
+              cb += (SAND[2] + sv * 10 - cb) * beach * 0.85;
+            }
+            // surf wash: a THIN foam lip that runs up the sand and back -- just the moving
+            // wave edge, no broad wet-darkening (that pulsed a wide band of beach).
+            const lipPos = 0.5 + 1.7 * surfPhase(wx, wy); // wave edge height on the beach
+            const fd = Math.abs(aboveW - lipPos);
+            if (fd < 0.8) {
+              const ft = vnoise(wx * 0.4, wy * 0.46, 23);
+              const lip = (1 - fd / 0.8) * (0.45 + 0.4 * ft);
+              cr += (W_FOAM[0] - cr) * lip * 0.6;
+              cg += (W_FOAM[1] - cg) * lip * 0.6;
+              cb += (W_FOAM[2] - cb) * lip * 0.6;
+            }
+          } else {
+            const damp = 1 - ss(0, 4, aboveW); // wet edge only, no sand
+            if (damp > 0) {
+              cr += (94 - cr) * damp * 0.4;
+              cg += (88 - cg) * damp * 0.4;
+              cb += (72 - cb) * damp * 0.4;
+            }
+          }
+        }
+        const litness = shf < 1 ? 0 : diff;
+        const tr = (shR + (ltR - shR) * litness) * bright;
+        const tg = (shG + (ltG - shG) * litness) * bright;
+        const tb = (shB + (ltB - shB) * litness) * bright;
+        // crater-bowl ambient occlusion: bowl interiors lose sky light with depth, rims
+        // catch a faint extra highlight -- reads as genuine depth, not just slope shading.
+        let ao = 1;
+        if (cvEff < 0) ao = 0.62 + 0.38 * Math.max(0, 1 + cvEff * 0.05);
+        else if (cvEff > 0.6) ao = Math.min(1.06, 1 + cvEff * 0.012);
+        let fogT = 0;
+        if (relY < 0) {
+          fogT = -relY * FOGINV;
+          if (fogT > 1) fogT = 1;
+          fogT *= 0.9;
+        }
+        if (sY < 0) sY = 0;
+        if (rockW > 0.4 && yhigh - sY > 5) {
+          // ROCK FACE (tall, clearly rock): band the span by real height into sedimentary
+          // beds, each its own shade -> true vertical strata on cliffs/canyon walls.
+          const invHS = 1 / HS;
+          const BED = 0.12; // ~8 world units per bed
+          let yy = sY;
+          while (yy < yhigh) {
+            const bed = Math.floor((wz - (yy - sY) * invHS + warp) * BED);
+            // next bed boundary (height decreases down the face) computed directly
+            let ye = Math.ceil(sY + (wz + warp - bed / BED) * HS);
+            if (ye <= yy) ye = yy + 1;
+            if (ye > yhigh) ye = yhigh;
+            const ls = ihash(bed, 7, 95); // per-bed shade [0,1]
+            const tm = 1 + (texC * (0.76 + ls * 0.4) - 1) * rockW;
+            const hue = (ls - 0.5) * 13 * rockW; // faint per-bed mineral shift
+            let R = (cr * tm + hue) * tr * ao,
+              G = cg * tm * tg * ao,
+              B = (cb * tm - hue) * tb * ao;
+            if (fogT > 0) {
+              R += (HZ[0] - R) * fogT;
+              G += (HZ[1] - G) * fogT;
+              B += (HZ[2] - B) * fogT;
+            }
+            R |= 0;
+            G |= 0;
+            B |= 0;
+            if (R > 255) R = 255;
+            else if (R < 0) R = 0;
+            if (G > 255) G = 255;
+            else if (G < 0) G = 0;
+            if (B > 255) B = 255;
+            else if (B < 0) B = 0;
+            const _col = ((255 << 24) | (B << 16) | (G << 8) | R) >>> 0;
+            const _yb1 = ye > TBH ? TBH : ye;
+            for (let _py = yy < 0 ? 0 : yy; _py < _yb1; _py++) terData32[_py * TBW + sx] = _col;
+            yy = ye;
+          }
+        } else if (underwater) {
+          // TEMPERATE water surface: flat sea/lake/river plane, coloured by depth (turquoise
+          // shallows -> deep blue), foam at the shore, a calm animated sheen, day-lit + fogged.
+          const depth = WATER_LVL - wz;
+          const dd = depth > 40 ? 1 : depth / 40;
+          let R = W_SHALLOW[0] + (W_DEEP[0] - W_SHALLOW[0]) * dd;
+          let G = W_SHALLOW[1] + (W_DEEP[1] - W_SHALLOW[1]) * dd;
+          let B = W_SHALLOW[2] + (W_DEEP[2] - W_SHALLOW[2]) * dd;
+          // ocean (the macro sea) shows a sandy bottom through its shallows; inland lakes/ponds
+          // do not (they keep the clear teal -> blue gradient).
+          if (_terrAux.contElev < WATER_LVL && depth < 10) {
+            const sw = (1 - depth / 10) * 0.7; // sand seen through the shallow water
+            R += (150 - R) * sw;
+            G += (160 - G) * sw;
+            B += (126 - B) * sw;
+          }
+          // surf foam: a THIN shore band broken up by a fine, slowly-drifting foam texture.
+          // the extent is static (no broad depth swing) and the texture is high-frequency, so
+          // it reads as foam shimmering at the edge, never a broad area pulsing wet/dry.
+          if (depth < 2.2) {
+            const ft = vnoise(wx * 0.4, wy * 0.46 - nowT * 0.016, 23); // fine foam drifting shoreward
+            const edge = 1 - depth / 2.2;
+            let f = edge * edge * (0.3 + 0.85 * Math.max(0, ft - 0.4));
+            if (f > 0.7) f = 0.7;
+            R += (W_FOAM[0] - R) * f;
+            G += (W_FOAM[1] - G) * f;
+            B += (W_FOAM[2] - B) * f;
+          }
+          // sky sheen: a fine high-frequency sparkle (sparse glints), NOT a broad moving wash --
+          // a low-frequency drifting sheen reads as random splotches on open water.
+          const rip = vnoise(wx * 0.45, wy * 0.5 + nowT * 0.018, 19);
+          const sheen = Math.max(0, rip - 0.62) * Math.max(0, dir[2]) * 24; // sparse glints, calm
+          R = R * bright + sheen;
+          G = G * bright + sheen;
+          B = B * bright + sheen * 1.05;
+          if (fogT > 0) {
+            R += (HZ[0] - R) * fogT;
+            G += (HZ[1] - G) * fogT;
+            B += (HZ[2] - B) * fogT;
+          }
+          R |= 0;
+          G |= 0;
+          B |= 0;
+          if (R > 255) R = 255;
+          else if (R < 0) R = 0;
+          if (G > 255) G = 255;
+          else if (G < 0) G = 0;
+          if (B > 255) B = 255;
+          else if (B < 0) B = 0;
+          const _col = ((255 << 24) | (B << 16) | (G << 8) | R) >>> 0;
+          const _yb2 = yhigh > TBH ? TBH : yhigh;
+          for (let _py = sY < 0 ? 0 : sY; _py < _yb2; _py++) terData32[_py * TBW + sx] = _col;
+        } else {
+          const tm = rockW > 0 ? 1 + (texC - 1) * rockW : 1;
+          let R = cr * tm * tr * ao + iceSpec * 0.92,
+            G = cg * tm * tg * ao + iceSpec * 0.97,
+            B = cb * tm * tb * ao + iceSpec;
+          if (fogT > 0) {
+            R += (HZ[0] - R) * fogT;
+            G += (HZ[1] - G) * fogT;
+            B += (HZ[2] - B) * fogT;
+          }
+          if (lavaSpill > 0) {
+            // lava casts warm light on the rock around it (crater rim, beside flows/fissures)
+            const s = lavaSpill * (1 - (lavaG < 1 ? lavaG : 1)) * 42;
+            R += s;
+            G += s * 0.4;
+            B += s * 0.12;
+          }
+          if (lavaG > 0) {
+            // emissive molten lava: dark-red crust -> orange -> yellow-white at the hottest,
+            // with a slow pulse. Overrides shading/fog (it emits its own light).
+            const pulse = 0.86 + 0.14 * Math.sin(nowT * 0.004 + (wx + wy) * 0.04);
+            const hh = lavaG * pulse;
+            R += (LAVA_BASE[0] + (LAVA_HOT[0] - LAVA_BASE[0]) * hh - R) * lavaG;
+            G += (LAVA_BASE[1] + (LAVA_HOT[1] - LAVA_BASE[1]) * hh * hh - G) * lavaG;
+            B += (LAVA_BASE[2] + (LAVA_HOT[2] - LAVA_BASE[2]) * hh * hh * hh - B) * lavaG;
+          }
+          R |= 0;
+          G |= 0;
+          B |= 0;
+          if (R > 255) R = 255;
+          else if (R < 0) R = 0;
+          if (G > 255) G = 255;
+          else if (G < 0) G = 0;
+          if (B > 255) B = 255;
+          else if (B < 0) B = 0;
+          const _col = ((255 << 24) | (B << 16) | (G << 8) | R) >>> 0;
+          const _yb3 = yhigh > TBH ? TBH : yhigh;
+          for (let _py = sY < 0 ? 0 : sY; _py < _yb3; _py++) terData32[_py * TBW + sx] = _col;
+        }
+        for (let yy = sY; yy < yhigh; yy++) {
+          depthBuf[yy * TBW + sx] = relY;
+          heightBuf[yy * TBW + sx] = surfH;
+        }
+        yhigh = sY;
+      }
+      prevWz = surfH;
+      if (relY < -25) step = 3.0;
+      if (relY < -80) step = 5.0;
+      if (relY < -170) step = 9.0;
+    }
+  }
+}
