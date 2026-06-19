@@ -1,9 +1,17 @@
 # Renderer Performance Arc
 
-**Status:** PLANNING -> EXECUTION, opened 2026-06-18. The dedicated performance arc:
-make the raw-canvas runtime faster **without changing a single pixel of what stands**.
-Mac's mandate, verbatim: zero quality change, zero guesswork, only provably-best
-changes. Claude leads; Mac approves each piece.
+**Status:** PAUSED 2026-06-19 at a clean stopping point (Mac's call). Opened 2026-06-18.
+The dedicated performance arc: make the raw-canvas runtime faster **without changing a
+single pixel of what stands**. Mac's mandate, verbatim: zero quality change, zero
+guesswork, only provably-best changes. Claude leads; Mac approves each piece.
+
+**Where it stopped:** SHIPPED -- Piece 1 (terrain raster moved off the main thread onto a Web
+Worker, ON by default, audited byte-identical to the sync path), the surface-entry flash fix,
+and the RS-pin governor. Combat went from ~20fps to ~44fps and terrain is off the critical path
+(0.07ms). RE-ENTRY if wanted: Piece 2 (the glow/FX cache) is the next move -- morph (FX glows +
+enemy sprites, ~17ms) is the remaining ceiling to a locked 60 in heavy fights. Pieces 2-4 stay
+specced below, each gated on the profiler still flagging a ceiling. The first step on return is
+to profile *inside* morph (glows vs sprites vs the occlusion scan) before writing any cache.
 
 **Decided against a WebGL rewrite** (rationale in [[Rendering & Display]]): the renderer
 is a mature CPU software rasterizer whose look is hand-locked piece by piece, so a GPU
