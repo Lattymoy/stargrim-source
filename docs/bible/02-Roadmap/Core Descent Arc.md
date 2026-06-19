@@ -83,6 +83,55 @@ The idea is cheap because the architecture already leans this way:
 - **The galaxy↔galaxy lateral Warp Core sink.** Cores still pay for **system↔system** lateral jumps
   inside a galaxy; the descent is a vertical move (free, or its own gate — see OPEN).
 
+## As-built — first step + byte-level audit (2026-06-19)
+
+The first implementation step shipped and was audited byte-level (behavior `1c6d548`, dead-plumbing
+sweep `0e2c809`, header/comment hygiene `c97c69e`).
+
+**Wired:** the galactic-core black hole + cockpit MENU now calls `mapScene._descendThroughCore` (was
+`galaxyMap.enterUniverse`). It picks a new random galaxy seed → `galaxyMap.bindStandaloneGalaxy` (a
+standalone galaxy: no universe node, null position → a varied seed-patch nebula) → finds the
+OUTERMOST node (the rim) → sets `game.location` via `locationOf` (standalone) → orbits that rim
+system (vessel + camera). The universe browse VIEW is removed: `enterUniverse` + `_renderUniverse` +
+the render dispatch + the mapScene RECENTER button / overlay / `_updateRecenter` / `_lastMode`
+subsystem + the galaxyMap universe-camera math (`uni` / `uZoomOf` / `universeProject` / `_updateMode`)
+are all gone. `mode` is retained (always `'galaxy'`) only because mapScene reads it. `universeRender.js`
+is kept solely because the class-editor's universe-tuning panel imports it — the game no longer does.
+
+**Descent properties (verified headless):**
+- Galaxies are dense (≥59 systems across samples). The core is an unconditional node at (0,0) tagged
+  `core:true`, so a galaxy always has ≥1 node (no empty-galaxy crash, even theoretically) and exactly
+  one core.
+- The descent is **repeatable**: every galaxy has a core that `isCoreSystem` detects, so you fly to it
+  and descend again, deeper (verified across 12 random galaxies).
+- The rim arrival is **never** the core (core r=0, rim r≈0.9): you always land at the galaxy edge and
+  must traverse inward toward the next black hole. This is the descent loop.
+- Re-entry is **deterministic + coherent**: returning to the map rebuilds the identical galaxy from
+  the seed and re-orbits the rim system.
+- The in-system nebula reflect holds for descended galaxies (galaxy view + `vesselScene` both anchor
+  via `galaxyFieldAnchor`, which falls back to a seed-patch for the null position).
+
+**Byte-level finding — the galaxy view is preserved exactly.** Every change to `galaxyMap.js` /
+`mapScene.js` classifies as: universe-removal (provably dead — nothing sets `mode='universe'` anywhere
+in the tree), the descent add, a comment, or the one intentional behavior change (`setHomeBySeed`'s
+standalone fallback → null position, which only affects the descent path). **No galaxy-view logic line
+was altered** — the zoom floor (`Z_CROSS`), drag-pan, vessel-follow, selection, enter-binding, and
+exit-persist are byte-identical; the removed universe branches were never reachable (`mode` is always
+`'galaxy'`), so peeling them off is behavior-preserving. `home.r` / `home.type` are now read nowhere
+(vestigial universe-view fields). Full gates green; full test suite passes except two pre-existing
+unrelated terrain failures (VERDANT, SCORCHED).
+
+**OPEN finding (flagged, not yet actioned — awaiting go):** re-entry to a descended galaxy runs a
+universe-wide node search (`_findUniverseNodeForSeed`, ~2100 nodes, ~7ms / ~15–20ms mobile) that
+always misses (a descended seed isn't a universe node) before falling to the standalone bind. It's a
+one-time-per-map-enter hitch on the now-primary path. **Root-cause fix (verified safe):**
+`setHomeBySeed(seed, null, null)` is reached ONLY by descended galaxies (universe galaxies always carry
+their position via `locationOf`, and the initial galaxy has no `galaxySeed` so it binds via
+`buildGalaxy`/`pickHomeNear`), so the null-position branch should bind standalone directly and drop the
+dead search. Behavior-identical (the search never succeeds for descended seeds; `home.r`/`home.type`
+are dead). Side note: the same null-position handling would fix `cycleType` (a debug type-cycler that
+reads the now-undefined `home.x` and no-ops on descended galaxies).
+
 ## Open questions (the queue — settle one at a time)
 
 1. **Does the descent cost anything?** Vertical moves are free + position-gated today (reach the
