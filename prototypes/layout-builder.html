@@ -1227,6 +1227,7 @@
         GH = Math.round((WYMAX - WYMIN) / CELL);
         cells = new Float32Array(GW * GH).fill(ROCK);
         combat = new Uint8Array(GW * GH);
+        const building = activeBiome.type === 'STATION';
         for (const inst of instances) {
           const b = inst.block,
             gw = b.gw,
@@ -1236,7 +1237,9 @@
           const cb = b.type !== 'junction' ? 1 : 0;
           for (let r = 0; r < gh; r++)
             for (let c = 0; c < gw; c++)
-              if (b.cells[r * gw + c]) {
+              // buildings: rectangular compartments (fill the whole footprint -> straight,
+              // axis-aligned walls, no outward angles). caves: the organic mask.
+              if (building || b.cells[r * gw + c]) {
                 const gx = bgx + c,
                   gy = bgy + r;
                 if (gx >= 0 && gx < GW && gy >= 0 && gy < GH) {
@@ -1296,7 +1299,6 @@
           tmp = t;
         }
         // steepen around the floor/rock midpoint: k>1 sharpens the wall face.
-        const building = activeBiome.type === 'STATION';
         const k = building ? 6.5 : 1.3;
         const C = (FLOOR + ROCK) / 2;
         for (let i = 0; i < GW * GH; i++) {

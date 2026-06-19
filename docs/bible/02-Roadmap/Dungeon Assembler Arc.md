@@ -399,6 +399,17 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   so the profile follows cave<->building live. **Headless-verified**: both profiles keep every
   room connected across 6 random gauntlets (the vertical building steepen does not seal
   connector throats). Build + hard gates green. Awaiting Mac reacting.
+
+  **Building rooms now bake as rectangular compartments (2026-06-18, Mac: "derelict walls
+  always straight, no outward angles"):** with vertical wall faces but organic blob
+  floorplans, station walls still ran at diagonals and bulged out. So for STATION dungeons the
+  bake fills each room's whole footprint rectangle instead of its organic mask (caves keep the
+  mask), giving straight axis-aligned walls and right-angle corners only. The connectors were
+  already Manhattan, so a building is now fully orthogonal: rectangular rooms + straight
+  corridors + sheer vertical walls. Connectivity is safe by construction (the rectangle is a
+  superset of the organic floor mask, so nothing that connected can disconnect). Caught and
+  fixed a duplicate `const building` in bake() that briefly broke the rollup build before this
+  shipped. Build + hard gates green. Awaiting Mac reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
