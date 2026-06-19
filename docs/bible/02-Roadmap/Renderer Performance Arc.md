@@ -189,8 +189,18 @@ per-frame inputs (camera/projection/render-scale), the per-surface palette, and 
 threaded in via a ctx object; surfPhase + a kernel-side nowT moved with it; the blit stays on the
 main thread, so renderTerrain is now a thin wrapper -- build ctx, raster, blit). The kernel now owns
 the ENTIRE terrain pipeline (compute + raster); surfaceWorld only feeds inputs and blits.
-**D** the worker (OffscreenCanvas: run rasterTerrain off-thread, transfer the buffers, 1-frame-late
-blit). Verification is two-pronged: a TEXT-DIFF of moved code (byte-identity -> correct for ALL
+**D DONE (flag-gated OFF, `7ccc19c`).** The worker: rasterTerrain runs on a Web Worker
+(`terrainWorker.js`); the main thread ships the per-frame inputs + palette as plain data and the
+output buffers as transferred ArrayBuffers, and blits the most-recent completed terrain. The host
+(`terrainWorkerHost.js`) double-buffers the transfer pool (one set is with the worker while the
+other is held + blitted, ownership ping-pongs on reply); a gen counter drops a stale-sized render
+after a render-scale change, and a render-scale change renders that one frame synchronously to
+avoid a blank flash. SUN is reproduced via `computeSun(tod)` and amounts via `configure()`, so no
+lighting/amount serialization. The depth + height buffers round-trip back so the rover still
+occludes against terrain. Flag OFF by default (live game unchanged); evaluate via `?worker=1`
+(mobile) or `window.__terrainWorker(true)` (console). Verified: loads with no errors, terrain
+matches the sync path (no structural diff), main-thread terrain drops to ~0.1ms at 60fps.
+Verification across the arc is two-pronged: a TEXT-DIFF of moved code (byte-identity -> correct for ALL
 inputs, covering branches a runtime sweep misses) PLUS a 5-biome parity sweep
 (lunar/barren/ice/lava/temperate); C2 also got a true old-vs-new screenshot (no structural diff).
 
@@ -211,8 +221,12 @@ visible" arc -- raise it on its own if wanted.
 - **The budget per platform:** what is the fps floor on desktop and on mobile (they differ in
   headroom)? Picks the baseline + defines "fast enough" on each; a piece is done only when it
   holds the bar on the tighter platform (mobile), with desktop confirming headroom.
-- **Worker latency (P3):** is a 1-frame terrain lag acceptable if the desync is shown invisible
-  at normal pan speeds? The one place the arc touches behavior.
+- **Worker latency (Piece 1 Step D -- BUILT, awaiting Mac's feel-test):** NOT a fixed 1-frame lag.
+  The worker produces terrain at its OWN render rate, so in light scenes it keeps up (~60fps terrain,
+  indistinguishable) but in heavy combat the terrain trails the smooth-60fps foreground (terrain
+  updates at ~its render rate while rover/FX/UI stay 60). The real decision: is
+  smooth-foreground-with-trailing-background better than uniformly-choppy? Flag-gated OFF until Mac
+  feels it via `?worker=1`. The one place the arc touches behavior.
 - **The "done" bar:** DECIDED -- a hard 60fps floor on **both desktop and mobile**. A piece is
   enough when it holds 60 on the tighter platform (mobile) without regressing desktop; headroom
   beyond 60 is a bonus, not the target. (Mac, 2026-06-18.)
@@ -235,12 +249,22 @@ budget is the binding bar, desktop confirms the headroom.
   cycle). riverCarve + iceBase are kernel-internal (only temperateField/roverGroundH call them).
   Step C added `rasterTerrain(ctx)` (the per-pixel raster, reading per-frame inputs + the palette +
   the output buffers off `ctx`), the kernel-internal `surfPhase`, and a kernel-side `nowT` set per
-  frame from `ctx.nowT`; the worker wraps rasterTerrain in Step D.
-- `src/space/surfaceWorld.js` -- `renderTerrain` (~454, now a thin wrapper: builds the ctx and calls
-  the kernel's `rasterTerrain`, then blits the result with `putImageData`),
+  frame from `ctx.nowT`; the worker (Step D) runs rasterTerrain off-thread -- see `terrainWorker.js`.
+- `src/space/surfaceWorld.js` -- `renderTerrain` (~440, now a flag-gated dispatcher: when the worker
+  flag is off it builds the ctx, calls the kernel's `rasterTerrain`, and blits with `putImageData`
+  -- the byte-identical sync path; when on, `renderTerrainWorker` submits to the host and blits the
+  most-recent completed terrain). The `USE_WORKER` flag (~441) reads `?worker=1` and is also
+  toggleable via `window.__terrainWorker(on)`.
   `sizeBuffers` / `terData32` Uint32 view, the adaptive-RS governor, `depthClipDraw`, `renderMorph`,
   the FX gradient sites (grep `createRadialGradient`). The reusable `_terrAux` aux object (the B1
   out-param that replaced the 4 module-global terrain scratch vars) is declared at ~121.
+- `src/space/terrainWorker.js` -- the Web Worker (Step D). Imports rasterTerrain/configure/computeSun
+  from the kernel; per message it reproduces SUN (computeSun(tod)) + amounts (configure), rebuilds
+  typed-array views over the transferred buffers, runs rasterTerrain, and transfers the buffers back.
+- `src/space/terrainWorkerHost.js` -- the main-thread host (Step D). Owns the Worker + a
+  double-buffered transfer pool (`tick` submits a frame when the worker is idle and returns the ready
+  set to blit; `needsSyncFrame`/`notePrimed` handle the render-scale-change resync; `gen` drops a
+  stale-sized render; `dispose` tears the worker down when the flag is toggled off).
 - `src/morph/rover.js` -- `renderRoverSprite` (~571, the per-pixel z-buffer), `renderRoverShadow`.
 - Verification hooks (all on `window`): `__perf` (profiler), `__terrainParity` (the look-parity
   gate) + `__forceWave` + `__combat`, `__biome` (active biome amounts -- tags a parity sweep),
