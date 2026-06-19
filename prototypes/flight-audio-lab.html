@@ -155,9 +155,9 @@
       <div class="eyebrow">STARGRIM · AUDIO</div>
       <h1>Vessel + starship</h1>
       <p>
-        Vessel locked: DRIVING is live in-game. Now the STARSHIP (the Morpher's flight form) -- two
-        layered takes, HEAVY (core + plasma grit) or DRIVING (core + bright whoosh). Flip '+ space
-        bed' and tell me which one.
+        New direction for the starship: it's heard flying through atmosphere on a surface, so these
+        are atmospheric flyers -- jet turbine and hover, with real air movement, lighter than the
+        vessel. Flip '+ space bed' and tell me which lands.
       </p>
 
       <button class="bedtoggle" id="bedtoggle">
@@ -166,8 +166,8 @@
 
       <div id="list"></div>
       <footer>
-        The vessel drive (DRIVING) is wired and live. Pick the starship and I'll wire it too, or say
-        which way to push it.
+        Vessel (DRIVING) is wired and live. These three are the starship -- pick one, or say if the
+        atmospheric direction is wrong and I'll go another way.
       </footer>
     </div>
 
@@ -177,16 +177,23 @@
       const BED_GAIN = 0.4;
       const MOVES = [
         {
-          id: 'travel-starship-heavy',
-          nm: 'STARSHIP HEAVY',
-          ds: 'thruster core + plasma grit',
+          id: 'travel-starship-jet',
+          nm: 'STARSHIP JET',
+          ds: 'jet turbine + rushing air',
           ac: '#b89ae8',
           gain: 0.85,
         },
         {
-          id: 'travel-starship-driving',
-          nm: 'STARSHIP DRIVING',
-          ds: 'thruster core + bright whoosh',
+          id: 'travel-starship-hover',
+          nm: 'STARSHIP HOVER',
+          ds: 'hover drive + electric shimmer',
+          ac: '#b89ae8',
+          gain: 0.85,
+        },
+        {
+          id: 'travel-starship-cruise',
+          nm: 'STARSHIP CRUISE',
+          ds: 'jet hum + smooth shimmer',
           ac: '#b89ae8',
           gain: 0.85,
         },
