@@ -227,3 +227,15 @@ there is no dark field for the arc to read against -- the same wall an earlier i
 exploration hit. Reverted (`git checkout galaxyMap.js`); the diskless core is cleaner without it.
 Mac's call after seeing the core: the carve + diskless core nails black-hole-first, so the
 redesign's active work moved to the universe-sprite clarity pass. See [[Galaxy Redesign Arc]].
+
+## Nebula scatter field
+
+The first [[Nebula Field Arc]] approach built the map-background nebula as a worldspace SCATTER of
+localized clouds (cell grid + jitter, each cloud its own seed / palette / size; an archetype-pool
+shader with row-chunked baking in `prototypes/nebula-field.html`, shipped into `galaxyRender.js` via
+`nebulaField.js` `sampleNebula`). The universe-scale scatter look was even tuned + locked. Killed by
+Mac on sight in the galaxy view: it reads as **disconnected clumps**, because every cloud fades to
+nothing at its own edge, so they never cohere into a single nebula no matter how dense the scatter or
+how big the clouds. Structural, not a tuning miss. Replaced by ONE continuous flow-warped field
+(`prototypes/nebula-flow.html`) where cohesion comes from a curl-noise flow + a low-freq envelope; the
+scatter game path is removed at integration. See [[Nebula Field Arc]].
