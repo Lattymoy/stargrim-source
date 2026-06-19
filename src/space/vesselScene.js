@@ -38,7 +38,14 @@
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
-import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED } from './map/nebulaField.js';
+import {
+  sampleNebula,
+  NEBULA_TUNING,
+  NEB_FIELD_SEED,
+  FIELD_PER_GAL,
+  galaxyFieldAnchor,
+} from './map/nebulaField.js';
+import { generateGalaxy } from './map/galaxyGen.js';
 import { randSeed } from './celestial/noise.js';
 
 // In-system deep-space nebula (the shared field, same DNA as the galaxy / universe
@@ -476,6 +483,40 @@ export class VesselScene extends Scene {
     return [this.W / 2 + dx, this.H / 2 + dy];
   }
 
+  // The system's anchor in the shared master field (the reflect, inner half): the galaxy's
+  // field anchor (its universe position when known) PLUS the system's galaxy-local position
+  // scaled by FIELD_PER_GAL -- the same point the galaxy view drew this system at, so warping
+  // galaxy -> system magnifies the same gas. No location -> a stable per-system patch (old
+  // behaviour). Memoised per system; the galaxy node list is generated once.
+  _systemFieldAnchor() {
+    if (this._sfaSeed === this._seed >>> 0 && this._sfa) return this._sfa;
+    const loc = this._location;
+    let ax, ay;
+    if (loc && loc.galaxySeed != null) {
+      const [gax, gay] = galaxyFieldAnchor(loc.galaxySeed, loc.galaxyX, loc.galaxyY);
+      let psx = 0,
+        psy = 0;
+      try {
+        const nodes = generateGalaxy(loc.galaxySeed >>> 0).nodes;
+        const node = nodes.find((n) => n.systemSeed >>> 0 === this._seed >>> 0);
+        if (node) {
+          psx = node.x;
+          psy = node.y;
+        }
+      } catch {
+        /* no node match -> the galaxy-centre anchor stands */
+      }
+      ax = gax + psx * FIELD_PER_GAL;
+      ay = gay + psy * FIELD_PER_GAL;
+    } else {
+      ax = randSeed(this._seed >>> 0, 311) * 1e4;
+      ay = randSeed(this._seed >>> 0, 312) * 1e4;
+    }
+    this._sfa = [ax, ay];
+    this._sfaSeed = this._seed >>> 0;
+    return this._sfa;
+  }
+
   // Per-system nebula skybox (cached). Anchored to the system seed into the shared
   // master field; sized to the screen so the distant gas isn't pitched with the plane.
   _ensureNebula(W, H) {
@@ -490,8 +531,7 @@ export class VesselScene extends Scene {
     }
     this._nebCv.width = rw;
     this._nebCv.height = rh;
-    const aX = randSeed(this._seed >>> 0, 311) * 1e4,
-      aY = randSeed(this._seed >>> 0, 312) * 1e4;
+    const [aX, aY] = this._systemFieldAnchor();
     const span = VESSEL_NEB.SPAN,
       spanY = (span * rh) / rw;
     const img = this._nebCx.createImageData(rw, rh);

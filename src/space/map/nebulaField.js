@@ -9,7 +9,7 @@
 // filaments + dust lanes ride the flowed coords. Emissive: `sampleNebula` returns the
 // additive [r,g,b] to lay over the deep-space base.
 
-import { fbm } from '../celestial/noise.js';
+import { fbm, randSeed } from '../celestial/noise.js';
 import { NEBULA_PALETTES } from '../celestial/palette.js';
 
 const PAL_KEYS = Object.keys(NEBULA_PALETTES);
@@ -26,6 +26,29 @@ export const NEB_FIELD_SEED = 0x9e3b71;
 // THIS value, so they sample the same point as you warp in. Tune the universe form
 // scale here (all scales follow, which is what keeps the reflect locked).
 export const FIELD_PER_U = 14;
+
+// Canonical galaxy-local-unit -> field-unit scale: the galaxy view samples the field at
+// (galaxyAnchor + localCoord * FIELD_PER_GAL), so a system at galaxy-local position Ps
+// sits at field (galaxyAnchor + Ps * FIELD_PER_GAL). The system-view skybox centres on
+// THAT point, so warping galaxy -> system magnifies the same gas (the reflect, inner half).
+export const FIELD_PER_GAL = 42;
+
+/**
+ * The shared field anchor for a galaxy. Both the galaxy view and the system-view skybox
+ * derive the galaxy's position in the master field from this ONE function, so they agree.
+ * When the galaxy's universe coordinate is known, the anchor is position-correct (it sits
+ * where the universe view drew the galaxy); otherwise it falls back to a stable per-galaxy
+ * seed-derived patch (still self-consistent across the galaxy + its systems).
+ * @param {number} galaxySeed
+ * @param {number} [galaxyX]  the galaxy's universe x
+ * @param {number} [galaxyY]  the galaxy's universe y
+ * @returns {[number, number]} field-space anchor
+ */
+export function galaxyFieldAnchor(galaxySeed, galaxyX, galaxyY) {
+  if (galaxyX != null && galaxyY != null) return [galaxyX * FIELD_PER_U, galaxyY * FIELD_PER_U];
+  const s = galaxySeed >>> 0;
+  return [randSeed(s, 101) * 1e4, randSeed(s, 102) * 1e4];
+}
 
 /**
  * LOCKED continuous-field tuning (Mac, 2026-06-19) — the canonical nebula look: soft

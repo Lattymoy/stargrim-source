@@ -12,13 +12,19 @@
 // external light). galaxyDensity is pure. See [[Space Map Arc]].
 // ─────────────────────────────────────────────────────────────
 
-import { fbm, randSeed } from '../celestial/noise.js';
+import { fbm } from '../celestial/noise.js';
 import { GALAXY_PALETTES, STAR_RAMPS, hexRgb } from '../celestial/palette.js';
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
 import { getStarClass } from '../systemGenerator.js';
 import { makeRng, childSeed } from './cosmosSeeds.js';
 import { galaxyDanger } from './galaxyField.js';
-import { sampleNebula, NEBULA_TUNING, NEB_FIELD_SEED, FIELD_PER_U } from './nebulaField.js';
+import {
+  sampleNebula,
+  NEBULA_TUNING,
+  NEB_FIELD_SEED,
+  FIELD_PER_GAL,
+  galaxyFieldAnchor,
+} from './nebulaField.js';
 
 /** Visual tuning (structure comes from the galaxy; this is the look). */
 export const GALAXY_RENDER_TUNING = {
@@ -42,7 +48,7 @@ export const GALAXY_RENDER_TUNING = {
   BG_CLUSTERS: 8, // distant galaxy-cluster smudges in the background
   BG_PARALLAX: 1.0, // backdrop parallax strength vs camera
   NEB_GAIN: 1.0, // nebula-field brightness in the deep-space backdrop (0 = off)
-  NEB_SCALE: 42, // worldspace units per galaxy unit (sets the nebula form scale on screen)
+  NEB_SCALE: FIELD_PER_GAL, // field-units per galaxy-local-unit; shared so systems anchor consistently (see nebulaField)
   DANGER_TINT: 0.62, // danger/reward overlay strength (spec.dangerOverlay)
   ROT_SPEED: 0.15,
 };
@@ -212,17 +218,13 @@ export function renderGalaxy(spec) {
   // outskirts ARE the background (one continuous surface). Matches the backdrop fill.
   const _bg = [3, 4, 11];
 
-  // Nebula backdrop: sample the shared worldspace field around the galaxy's REAL universe
-  // position (galaxyX/Y × FIELD_PER_U) — the same point the universe view samples for this
-  // galaxy, so warping universe -> galaxy magnifies the SAME gas (the cross-scale reflect).
-  // Falls back to a seed-derived anchor when the universe position isn't supplied (e.g. the
-  // universe-view galaxy sprites, where the nebula is gated off anyway). Gated to backdrop mode.
+  // Nebula backdrop: sample the shared field around the galaxy's anchor (its real universe
+  // position when known, via galaxyFieldAnchor) — the same point the universe view samples
+  // for this galaxy, so warping universe -> galaxy magnifies the SAME gas (the cross-scale
+  // reflect). The system-view skybox reuses this same anchor for its half. Gated to backdrop.
   const nebOn = (T.NEB_GAIN || 0) > 0;
-  const nebScale = T.NEB_SCALE || 42;
-  const nebAnchorX =
-    spec.galaxyX != null ? spec.galaxyX * FIELD_PER_U : randSeed(g.seed >>> 0, 101) * 1e4;
-  const nebAnchorY =
-    spec.galaxyY != null ? spec.galaxyY * FIELD_PER_U : randSeed(g.seed >>> 0, 102) * 1e4;
+  const nebScale = T.NEB_SCALE || FIELD_PER_GAL;
+  const [nebAnchorX, nebAnchorY] = galaxyFieldAnchor(g.seed, spec.galaxyX, spec.galaxyY);
 
   // ── Haze + core bloom (per pixel, in galaxy frame) ──
   for (let py = 0; py < N; py++) {
