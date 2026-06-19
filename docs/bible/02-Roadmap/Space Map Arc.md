@@ -330,7 +330,9 @@ select-a-node + WARP-button model. The loop: **warp out** of a system (flight->m
 the full cinematic warp) drops you **orbiting that system at galaxy scale** -> **tap
 any system** to fly the vessel there (free-flight, a curved cruise, not lane-locked)
 -> it **parks in orbit** on arrival -> **DESCEND** drops you into the orbited system
-(the condensed warp -> flight). Zooming out hands off to the **universe** tier (the
+(the condensed warp -> flight). _(2026-06-19 `3957a69`: this action's label now reads
+**EMBARK**, unified with the orbit-view land action; the mechanic is unchanged.)_ Zooming
+out hands off to the **universe** tier (the
 existing seamless `Z_CROSS` zoom), which carries **no ship** -- abstract pan only.
 
 This reuses the same `transit.js` core the in-system vessel view runs (orbit <->

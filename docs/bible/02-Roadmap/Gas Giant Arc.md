@@ -47,8 +47,12 @@ have no surface is in [[Universe Objects]]; the as-built system is in [[Surface 
    is the same as planets.
 4. **Full round-trip** — **WORKING `02a105e`.** orbit → ENTER → fly the atmosphere → TAKE OFF →
    orbit, reusing the planet entrance/exit wholesale (`canTakeOff` is true in the ship-locked gas
-   flight, so take-off works unchanged). Remaining polish: a gas-giant **atmosphere ambience bed**
-   (`SURFACE_BEDS.GAS` is unset, so the dive is currently silent), plus any entry/exit cinematic
+   flight, so take-off works unchanged). **Audit 2026-06-19 (verdict: clean):** entry/exit wiring
+   is solid end to end -- the ramp match, the ENTER label, the robust `createSurface`, and the
+   take-off all verified. The **atmosphere ambience bed** is now shipped (`SURFACE_BEDS.GAS ->
+   bed-surface-gas`, `dcc7182`), so the dive is no longer silent. Sole open item: `BIOME_HAZARD.GAS`
+   is a placeholder rating (cosmetic -- you never disembark; revisit when ship combat lands). Any
+   entry/exit cinematic
    flourish if wanted.
 
 ## Tunables (Mac's eye, on deploy)
