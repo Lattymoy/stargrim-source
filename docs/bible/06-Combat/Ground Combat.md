@@ -175,7 +175,7 @@ the dramatic approach), closes the final gap on the ground, and at `d < 16`
 ROOTS to commit a **booster-slam** -- the greatsword's seq-2 finisher played at
 natural speed. A **growing red circle** (radius `SLAM_R 30`) telegraphs at your
 spot: a fixed full-radius boundary ring with a fill that grows to meet it over
-the wind-up (`SLAM_TOTAL` = a 0.7s lead + the rocket-up). Step off the circle
+the wind-up (`SLAM_TOTAL` = a 1.0s lead + the rocket-up). Step off the circle
 before the fill lands. The crash (the seq-2 strike frame) hits for **18**
 in-radius, knocks you back (175 impulse), freezes (the slam's hitstop), and
 pulses the get-hit vignette; then a recovery tail (`SLAM_REC`) plays out, still
@@ -185,7 +185,7 @@ circle, punish the rooted recovery.
 **RANGED Lancer** (the ranged-threat morph): carries the **heavy bolt**, faces
 you the whole time. It booster-hops to **hold a mid-range band** (`0.62R-0.95R`:
 retreat when crowded, close when too far, strafe across in-band), then ROOTS and
-**charges a 3-round volley**. The charge (0.7s) LOCKS the aim onto your spot at
+**charges a 3-round volley**. The charge (1.0s) LOCKS the aim onto your spot at
 ignition and draws a **long aim-lane telegraph**: a fixed faint full beam from
 the bore down the locked firing line to the arena wall, plus a bright charge fill
 that races along it to the wall as the wind-up completes. It fires the instant
