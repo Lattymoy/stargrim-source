@@ -121,17 +121,14 @@ export class GalaxyMap {
   setHomeBySeed(galaxySeed, galaxyX, galaxyY) {
     const gs = galaxySeed >>> 0;
     if (galaxyX != null && galaxyY != null) {
-      // position carried in the location (the descend + boot start stash it) -> no search
+      // position carried in the location (a universe galaxy; locationOf always stashes it) -> bind there
       this.home = { galaxySeed: gs, wx: galaxyX, wy: galaxyY };
     } else {
-      // else find this galaxy as a universe node within a wide search so the tiers stay
-      // coherent; failing that, bind a standalone galaxy at origin.
-      const found = this._findUniverseNodeForSeed(gs);
-      if (found) {
-        this.home = { galaxySeed: gs, wx: found.x, wy: found.y, r: found.radius, type: found.type };
-      } else {
-        this.home = { galaxySeed: gs, wx: null, wy: null, r: 0.18, type: null };
-      }
+      // no position -> a descended/standalone galaxy. The only caller (mapScene.enter) passes
+      // null galaxyX/Y solely for these now (universe galaxies carry their position, the initial
+      // location has no galaxySeed so it binds via buildGalaxy). Bind standalone directly; the old
+      // universe-node search always missed here (a descended seed is not a universe node).
+      this.home = { galaxySeed: gs, wx: null, wy: null };
     }
     this.buildGalaxy();
   }
@@ -141,14 +138,6 @@ export class GalaxyMap {
     const h = this.pickHomeNear(wx, wy);
     if (h) this.home = { galaxySeed: h.galaxySeed, wx: h.x, wy: h.y, r: h.radius, type: h.type };
     this.buildGalaxy();
-  }
-
-  // search a band of chunks for a node matching the seed (best-effort)
-  _findUniverseNodeForSeed(gs) {
-    const span = 60;
-    const ns = queryUniverse(this.universeSeed, -span, -span, span, span, 1);
-    for (const n of ns) if (n.galaxySeed >>> 0 === gs) return n;
-    return null;
   }
 
   // ── Host-facing actions (NEW / TYPE buttons) ────────────────────────────
