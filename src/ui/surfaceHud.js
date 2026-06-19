@@ -73,6 +73,7 @@ const BIOME_HAZARD = {
   LUNAR: 1, // moon
   ICE: 2,
   SCORCHED: 3,
+  GAS: 3, // gas giant: a dive through a hostile atmosphere (placeholder rating; you never disembark)
 };
 
 /**

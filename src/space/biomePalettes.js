@@ -21,6 +21,15 @@
 
 /** Ordered colour variants per surface biome type. variant[0] = locked look. */
 export const BIOME_VARIANTS = {
+  // gas giants have no terrain -- the "variant" is the atmosphere's colour ramp (a key into GAS_RAMPS),
+  // listed in the SAME order as GAS_VARIANTS so bodyVariant(seed) % 4 selects the ramp the orbital body
+  // already renders (the dive matches the planet you entered).
+  GAS: [
+    { name: 'Jovian', key: 'jovian' },
+    { name: 'Saturn', key: 'saturn' },
+    { name: 'Neptune', key: 'neptune' },
+    { name: 'Jade', key: 'jade' },
+  ],
   LUNAR: [
     {
       name: 'Regolith',
@@ -501,6 +510,7 @@ export const CELESTIAL_TO_BIOME = {
   ice: 'ICE',
   scorched: 'SCORCHED',
   temperate: 'VERDANT',
+  gas_giant: 'GAS', // atmosphere flight dive (no surface); the variant is the body's gas ramp
 };
 
 /** Number of colour variants a biome type has. */

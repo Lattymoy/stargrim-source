@@ -4989,7 +4989,9 @@ function requestSmash() {
 export function createSurface(biome, variant, arrival = true) {
   const gas = biome === 'GAS';
   gasGiantMode = gas;
-  gasRamp = gas ? GAS_RAMPS[variant] || GAS_RAMPS.jovian : null;
+  // variant is a ramp-key string (harness) or a { key } variant object (the scene's BIOME_VARIANTS)
+  const gasKey = typeof variant === 'string' ? variant : variant && variant.key;
+  gasRamp = gas ? GAS_RAMPS[gasKey] || GAS_RAMPS.jovian : null;
   const feature = gas ? 'flat' : BIOME_FEATURE[biome] || 'craters';
   configure({
     craterAmt: !gas && feature === 'craters' ? 1 : 0,

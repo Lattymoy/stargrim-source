@@ -1230,7 +1230,13 @@ export class VesselScene extends Scene {
     }
     // LAND shows only when parked at a body with a surface to land on.
     if (this._land) {
-      this._land.style.display = this._landableBodyId() != null ? '' : 'none';
+      const bodyId = this._landableBodyId();
+      this._land.style.display = bodyId != null ? '' : 'none';
+      if (bodyId != null) {
+        const o = (this._objs || []).find((b) => b.id === bodyId);
+        // a gas giant has no surface -- you ENTER its atmosphere rather than LAND on it
+        this._land.textContent = o && o.planetType === 'gas_giant' ? 'ENTER ⇲' : 'LAND ⇲';
+      }
     }
   }
 }
