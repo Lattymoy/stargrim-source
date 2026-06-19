@@ -37,15 +37,19 @@ have no surface is in [[Universe Objects]]; the as-built system is in [[Surface 
      decks, you do not descend through them. **Vertical descent through the layers is
      a flight-model change** (raise/unlock the hover) reserved for a later iteration —
      open for Mac's call.
-3. **Vessel-scene ENTER ATMOSPHERE entry** — *PENDING.* Add `gas_giant -> 'GAS'` to
-   `CELESTIAL_TO_BIOME` (this also makes `_landableBodyId` return gas giants, so the
-   action button must read **ENTER ATMOSPHERE** for gas, not LAND), route the
-   transition into the gas dive, and have `surfaceScene` call `createSurface('GAS',
-   <rampKey>, true)`. Needs a **gas-giant seed -> ramp-key mapping** (which of the 4
-   ramps a given body flies as — check how `gasGiant.js` / `systemGenerator` pick the
-   orbital ramp so the atmosphere matches the body).
-4. **Full round-trip + polish** — *PENDING.* orbit → ENTER ATMOSPHERE → fly → TAKE
-   OFF → orbit (with the planet-focus return), plus any entry/exit cinematic polish.
+3. **Vessel-scene ENTER entry** — **SHIPPED `02a105e`.** `CELESTIAL_TO_BIOME` `gas_giant ->
+   'GAS'` makes gas giants landable (the orbit button shows); `BIOME_VARIANTS.GAS` lists the 4
+   ramps in `GAS_VARIANTS` order so `surfaceScene`'s `bodyVariant(seed)%4` picks the SAME ramp
+   the orbital body renders (the dive matches the body you entered); the orbit button reads
+   **ENTER** (not LAND) for a gas giant; `BIOME_HAZARD.GAS` placeholder rating. `surfaceScene`
+   is biome-generic, so `LAND -> descent -> createSurface('GAS', variant)` routes itself
+   (`createSurface` accepts the `{ key }` variant object or a key string). The descent cinematic
+   is the same as planets.
+4. **Full round-trip** — **WORKING `02a105e`.** orbit → ENTER → fly the atmosphere → TAKE OFF →
+   orbit, reusing the planet entrance/exit wholesale (`canTakeOff` is true in the ship-locked gas
+   flight, so take-off works unchanged). Remaining polish: a gas-giant **atmosphere ambience bed**
+   (`SURFACE_BEDS.GAS` is unset, so the dive is currently silent), plus any entry/exit cinematic
+   flourish if wanted.
 
 ## Tunables (Mac's eye, on deploy)
 

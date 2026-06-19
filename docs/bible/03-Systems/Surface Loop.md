@@ -241,10 +241,15 @@ the sprite draws whole in gas mode.
 planet, via `DRAW_CLAMP.gasGiant`; Piece 1, `f603080`) so the dive target reads as a
 giant.
 
-**Status:** built + flyable in `prototypes/surface-flight.html` (the **Gas** button
-enters jovian; repeat taps cycle the ramps). **Not yet wired into the live game** —
-the vessel-scene ENTER ATMOSPHERE entry + the full orbit → dive → take-off → orbit
-round-trip are the remaining pieces ([[Gas Giant Arc]]).
+**Status:** wired into the live game (`02a105e`). Gas giants are enterable from orbit
+through the same flow as planets: the orbit action reads **ENTER** (not LAND) for a gas
+giant, descends via the normal descent cinematic, and `surfaceScene` routes
+`createSurface('GAS', variant)` itself (`CELESTIAL_TO_BIOME` `gas_giant -> 'GAS'`,
+`BIOME_VARIANTS.GAS` = the 4 ramps so the dive matches the body's orbital ramp); take-off
+returns to orbit unchanged. Also flyable solo in `prototypes/surface-flight.html` (the
+**Gas** button enters jovian; repeat taps cycle the ramps). Remaining: a gas-giant
+atmosphere ambience bed (currently silent) and the vertical-descent question (see
+[[Gas Giant Arc]]).
 
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)
 
