@@ -997,10 +997,10 @@ export class VesselScene extends Scene {
     wrap.appendChild(warp);
 
     // EMBARK: descend to the surface (or, for a gas giant, into its atmosphere) of the
-    // body we're orbiting -- the button reads ENTER for a gas giant. Only shown when
-    // parked at a landable body (see _landableBodyId + _refreshStatus). Carries
-    // the body in game.location (systemSeed is already there; we add bodyId) so
-    // SurfaceScene rebuilds that body's biome terrain. TAKE OFF returns here.
+    // body we're orbiting. Only shown when parked at a landable body (see
+    // _landableBodyId + _refreshStatus). Carries the body in game.location (systemSeed
+    // is already there; we add bodyId) so SurfaceScene rebuilds that body's biome terrain.
+    // TAKE OFF returns here.
     const land = document.createElement('button');
     land.id = 'vessel-land';
     land.textContent = 'EMBARK ⇲';
@@ -1229,15 +1229,9 @@ export class VesselScene extends Scene {
     } else {
       this._status.textContent = `→ ${idName(this._transit.toId)}`.toUpperCase();
     }
-    // LAND shows only when parked at a body with a surface to land on.
+    // EMBARK shows only when parked at a body that resolves to a surface/atmosphere.
     if (this._land) {
-      const bodyId = this._landableBodyId();
-      this._land.style.display = bodyId != null ? '' : 'none';
-      if (bodyId != null) {
-        const o = (this._objs || []).find((b) => b.id === bodyId);
-        // a gas giant has no surface -- you ENTER its atmosphere rather than LAND on it
-        this._land.textContent = o && o.planetType === 'gas_giant' ? 'ENTER ⇲' : 'EMBARK ⇲';
-      }
+      this._land.style.display = this._landableBodyId() != null ? '' : 'none';
     }
   }
 }
