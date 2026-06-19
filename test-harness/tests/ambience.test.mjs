@@ -241,6 +241,15 @@ await advance(3);
 assert(voiceCount() === 1 && timers.length === 0, 'landing on VERDANT plays its bed, no rotation');
 assert(playOrder[playOrder.length - 1] === 'bed-surface-verdant', 'the VERDANT bed plays');
 
+// GAS (gas-giant flight-dive) resolves to its own bed too, also single + no rotation
+onScene('surface', { biome: 'GAS' });
+await advance(3);
+assert(
+  voiceCount() === 1 && timers.length === 0,
+  'GAS (gas-giant dive) plays its bed, no rotation',
+);
+assert(playOrder[playOrder.length - 1] === 'bed-surface-gas', 'the GAS bed plays');
+
 // ---- 10. an unknown biome has no bed and fades out ----
 onScene('surface', { biome: 'NONSUCH' });
 await advance(3);

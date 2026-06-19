@@ -43,6 +43,7 @@ const SURFACE_BEDS = {
   ICE: [{ file: 'bed-surface-ice', gain: 0.9 }],
   SCORCHED: [{ file: 'bed-surface-scorched', gain: 1.0 }],
   VERDANT: [{ file: 'bed-surface-verdant', gain: 0.95 }],
+  GAS: [{ file: 'bed-surface-gas', gain: 0.95 }],
 };
 
 const BED_GAIN = 0.3; // master bed level (ambience sits under gameplay; tune to taste)
