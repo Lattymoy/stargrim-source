@@ -45,8 +45,16 @@ export const GALAXY_RENDER_TUNING = {
   BG_DUST: 1.0, // far intergalactic starfield density
   BG_CLUSTERS: 8, // distant galaxy-cluster smudges in the background
   BG_PARALLAX: 1.0, // backdrop parallax strength vs camera
-  NEB_GAIN: 1.5, // nebula-field brightness in the deep-space backdrop (0 = off)
-  NEB_SCALE: 850, // worldspace units per galaxy unit (sets nebula cloud size/density)
+  NEB_GAIN: 1.0, // nebula-field brightness in the deep-space backdrop (0 = off)
+  NEB_SCALE: 1700, // worldspace units per galaxy unit (sets nebula cloud size on screen)
+  // Galaxy-scale scatter: DENSER + bigger than the locked universe field so the
+  // backdrop actually fills at this zoom (the universe field is sparse — built to read
+  // as many clouds at once when zoomed out; here you only see a few). Same cloud look
+  // (shader + palettes), different density. Tune to taste.
+  NEB_COUNT: 1.0, // cloud spawn probability per cell
+  NEB_CELL: 640, // worldspace units between clouds
+  NEB_SMIN: 360, // cloud radius range
+  NEB_SMAX: 760,
   DANGER_TINT: 0.62, // danger/reward overlay strength (spec.dangerOverlay)
   ROT_SPEED: 0.15,
 };
@@ -221,7 +229,14 @@ export function renderGalaxy(spec) {
   // (seed-derived now; will be the galaxy's universe position once that is plumbed for
   // the universe<->galaxy reflect). Gated to the full galaxy view (backdrop mode).
   const nebOn = (T.NEB_GAIN || 0) > 0;
-  const nebScale = T.NEB_SCALE || 850;
+  const nebScale = T.NEB_SCALE || 1700;
+  const nebCfg = {
+    ...NEBULA_TUNING,
+    count: T.NEB_COUNT,
+    cell: T.NEB_CELL,
+    smin: T.NEB_SMIN,
+    smax: T.NEB_SMAX,
+  };
   const nebAnchorX = randSeed(g.seed >>> 0, 101) * 1e6;
   const nebAnchorY = randSeed(g.seed >>> 0, 102) * 1e6;
 
@@ -245,7 +260,7 @@ export function renderGalaxy(spec) {
           nebAnchorX + wx * nebScale,
           nebAnchorY + wy * nebScale,
           NEB_FIELD_SEED,
-          NEBULA_TUNING,
+          nebCfg,
         );
         nbR = Math.min(255, nbR + neb[0] * T.NEB_GAIN);
         nbG = Math.min(255, nbG + neb[1] * T.NEB_GAIN);
