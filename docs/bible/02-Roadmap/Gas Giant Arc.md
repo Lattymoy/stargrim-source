@@ -37,18 +37,18 @@ have no surface is in [[Universe Objects]]; the as-built system is in [[Surface 
      decks, you do not descend through them. **Vertical descent through the layers is
      a flight-model change** (raise/unlock the hover) reserved for a later iteration —
      open for Mac's call.
-3. **Vessel-scene ENTER entry** — **SHIPPED `02a105e`.** `CELESTIAL_TO_BIOME` `gas_giant ->
+3. **Vessel-scene EMBARK entry** — **SHIPPED `02a105e`.** `CELESTIAL_TO_BIOME` `gas_giant ->
    'GAS'` makes gas giants landable (the orbit button shows); `BIOME_VARIANTS.GAS` lists the 4
    ramps in `GAS_VARIANTS` order so `surfaceScene`'s `bodyVariant(seed)%4` picks the SAME ramp
    the orbital body renders (the dive matches the body you entered); the orbit button reads
-   **ENTER** (not LAND) for a gas giant; `BIOME_HAZARD.GAS` placeholder rating. `surfaceScene`
+   **EMBARK** (not LAND) for a gas giant; `BIOME_HAZARD.GAS` placeholder rating. `surfaceScene`
    is biome-generic, so `LAND -> descent -> createSurface('GAS', variant)` routes itself
    (`createSurface` accepts the `{ key }` variant object or a key string). The descent cinematic
    is the same as planets.
-4. **Full round-trip** — **WORKING `02a105e`.** orbit → ENTER → fly the atmosphere → TAKE OFF →
+4. **Full round-trip** — **WORKING `02a105e`.** orbit → EMBARK → fly the atmosphere → TAKE OFF →
    orbit, reusing the planet entrance/exit wholesale (`canTakeOff` is true in the ship-locked gas
    flight, so take-off works unchanged). **Audit 2026-06-19 (verdict: clean):** entry/exit wiring
-   is solid end to end -- the ramp match, the ENTER label, the robust `createSurface`, and the
+   is solid end to end -- the ramp match, the EMBARK label, the robust `createSurface`, and the
    take-off all verified. The **atmosphere ambience bed** is now shipped (`SURFACE_BEDS.GAS ->
    bed-surface-gas`, `dcc7182`), so the dive is no longer silent. Sole open item: `BIOME_HAZARD.GAS`
    is a placeholder rating (cosmetic -- you never disembark; revisit when ship combat lands). Any
