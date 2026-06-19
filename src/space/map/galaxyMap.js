@@ -62,7 +62,7 @@ export class GalaxyMap {
 
     this.mode = 'galaxy'; // 'galaxy' | 'universe'
     this.home = null; // { galaxySeed, wx, wy, r, type }
-    this.uni = { panX: 0, panY: 0, zoom: 1 };
+    this.uni = { panX: 0, panY: 0 };
 
     // input state
     this._pointers = new Map();
@@ -357,7 +357,6 @@ export class GalaxyMap {
       this.cam.panX = 0;
       this.cam.panY = 0;
     }
-    if (this.mode === 'universe') this.uni.zoom = this.cam.zoom;
   }
 
   // Black-hole-core warp: jump to the universe view centred on the home galaxy. The
@@ -366,7 +365,6 @@ export class GalaxyMap {
   enterUniverse() {
     this.mode = 'universe';
     this.cam.zoom = GALAXY_MAP_TUNING.Z_CROSS * 0.5; // clearly into the universe view
-    this.uni.zoom = this.cam.zoom;
     this.uni.panX = this.home ? (this.home.wx != null ? this.home.wx : this.home.x) : 0;
     this.uni.panY = this.home ? (this.home.wy != null ? this.home.wy : this.home.y) : 0;
   }
