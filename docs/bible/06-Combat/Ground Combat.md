@@ -109,6 +109,20 @@ DOM controls). See [[Surface HUD]].
   live step's range + arc (a circle was the wrong shape; slugs only hit the
   lane), widening + lengthening on the lob beat. String pips sit at a fixed
   south offset.
+- **Hit reach = the per-step ring you aim with** (`range + ENEMY_R`; fixed
+  2026-06-19, `6404843`): the cone hit (`surfaceWorld` ~4213) tested the enemy
+  CENTER against bare `w.range`, while the ring (above) + the swing visual both
+  reach `range + ENEMY_R` -- a 6u dead shell where an enemy inside the ring,
+  visibly under the blade, took no hit (the "in range but no hit" finisher
+  whiffs + the general melee non-registration). Now the hit reaches `range +
+  ENEMY_R`, matching the per-step ring + visual and consistent with the
+  `comboReach` engage (the max step's `range + ENEMY_R`). The greatsword has one
+  melee damage site (`applyHit` ~4222 behind that cone), so this also covers the
+  heavy finisher (its launch is downstream of the same hit). _Audit ruled out
+  knockback as a co-factor:_ a knock deviation relaxes toward the enemy's
+  approach at 8/s (tau ~0.13s, ~12-14u max shove) and the AI re-closes (ground
+  30u/s, hop-in past 40u, hop-land zeroes velocity) -- the dead shell was the
+  cause.
 - Glowing-tip **event markers**: spawn burst per enemy at the seal (red =
   telegraph attacker, amber = hopper), hopper approach-leap blips, telegraph
   wind-up beacons.
