@@ -153,10 +153,11 @@
   <body>
     <div class="wrap">
       <div class="eyebrow">STARGRIM · AUDIO</div>
-      <h1>Vessel movement</h1>
+      <h1>Vessel + starship</h1>
       <p>
-        The drive you hear while the ship is travelling, by scale. Tap one to hear it loop. Flip the
-        toggle to layer it over the space bed, the way it plays in flight.
+        Two ship sounds: the mothership's drive and the Morpher's starship flight form. Each idles
+        low and swells when moving. Tap to hear it loop; flip the toggle to layer it over the space
+        bed.
       </p>
 
       <button class="bedtoggle" id="bedtoggle">
@@ -165,8 +166,9 @@
 
       <div id="list"></div>
       <footer>
-        System + galaxy fly the same transit core. The universe is a blend of takes B and C. Levels
-        are loudness-matched; the layer balance over the bed is tuned when wired.
+        VESSEL = the mothership (system + galaxy merged), heard across system/galaxy/universe
+        travel. STARSHIP = the Morpher flight form (the cosmic blend). Each gets a low idle that
+        rises with motion. Levels loudness-matched; balance tuned when wired.
       </footer>
     </div>
 
@@ -176,23 +178,16 @@
       const BED_GAIN = 0.4;
       const MOVES = [
         {
-          id: 'travel-system',
-          nm: 'SYSTEM',
-          ds: 'sublight cruise -- flying between planets',
-          ac: '#5fc6d6',
+          id: 'travel-vessel',
+          nm: 'VESSEL',
+          ds: 'the mothership drive -- system + galaxy merged',
+          ac: '#7fb0e0',
           gain: 0.85,
         },
         {
-          id: 'travel-galaxy',
-          nm: 'GALAXY',
-          ds: 'interstellar drive -- flying between stars',
-          ac: '#7f9fe8',
-          gain: 0.85,
-        },
-        {
-          id: 'travel-universe',
-          nm: 'UNIVERSE',
-          ds: 'B + C merged -- soaring over a cosmic engine',
+          id: 'travel-starship',
+          nm: 'STARSHIP',
+          ds: 'the Morpher flight form -- soaring, cosmic',
           ac: '#b89ae8',
           gain: 0.85,
         },
