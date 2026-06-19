@@ -210,21 +210,24 @@ composite (`ensureHaze`/`_haze`) is gone.
   (NATIVE_W absent) so the universe sprite path + class-editor are byte-identical
   (sprite hashes `194714409` / `2530356191`, universe-square `2028988260`).
 
-### Seamless galaxy <-> universe transition
+### Galaxy zoom floors at the full-galaxy frame (universe is warp-only)
 
-One continuous `cam.zoom` spans both tiers (`Z_MIN 0.04 .. Z_MAX 6`). At/above
-`Z_CROSS=0.6` you are in the galaxy (unified field + selectable system nodes); below it
-hands off to the universe field. The galaxy you're inside ("home") is a real universe
-node, so:
+`cam.zoom` no longer spans both tiers. In the galaxy the zoom floors at `Z_CROSS=0.6`
+(`applyZoom` clamps the galaxy-mode minimum to `Z_CROSS`; only the universe mode reaches
+`Z_MIN 0.04`), so you can zoom out to your full galaxy but **not** out into the universe.
 
-- **Continuity via a universe-zoom scale** (`UZK=33`): `uZoom = cam.zoom * UZK`, tuned
-  so the home galaxy ~fills the view at `Z_CROSS`. Zooming out from a galaxy shrinks it
-  to exactly its universe sprite among its neighbours (no jump to a dense dot-field);
-  zooming in re-enters the galaxy nearest the universe camera (rebinds home -> seed ->
-  `generateGalaxy`). Pan converts through the same mapped ppu.
-- **Hard cut at the crossover** (the cross-fade was removed per Mac): `render()`
-  branches purely on `mode`, which flips at `Z_CROSS`, so the galaxy field and the
-  universe galaxy-sprite are NEVER shown together.
+- **Universe is reached only through the black-hole warp** (`enterUniverse`), never by
+  zooming out. Removed 2026-06-18 (Mac): the free zoom-out preview spoiled the mystery of
+  what awaits beyond the black hole. The old seamless-crossover machinery (mapping the
+  galaxy pan/scale onto the universe sprite at `Z_CROSS`) is moot -- and it never lined up
+  cleanly anyway (the sprite scales with the galaxy's universe radius `home.r`, the galaxy
+  view is a fixed screen size, so the home galaxy popped bigger as you crossed).
+- **Returning:** in the universe view (entered via the warp), zooming back in past
+  `Z_CROSS` returns to the home galaxy (`_updateMode`; re-centres on the home seed, never
+  adopts a panned-over galaxy -- inter-galaxy travel is the warp, not a zoom-in). The
+  universe-zoom scale (`UZK=33`) still sizes the universe sprites.
+- **Hard cut** (the cross-fade was removed per Mac): `render()` branches purely on `mode`,
+  so the galaxy field and the universe galaxy-sprites are NEVER shown together.
 - **Pinch-to-zoom (mobile):** the pointer handler tracks a pointer map — two fingers =
   pinch zoom (distance ratio), one = pan, lifting one finger after a pinch resumes pan
   (no stray tap). Wheel zoom shares the same `applyZoom`.

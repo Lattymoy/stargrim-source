@@ -2,13 +2,15 @@
 // GalaxyMap — the interactive galaxy + universe nav map, as a
 // mountable component (no DOM-by-id, no RAF, no canvas ownership).
 //
-// One continuous zoom spans both tiers:
-//   zoom >= Z_CROSS  -> galaxy view (inside one galaxy; selectable systems)
-//   zoom <  Z_CROSS  -> universe view (the endless galaxy field)
-// The galaxy you're inside ("home") is a real node in the universe, so zooming
-// out shrinks it to exactly its universe sprite (seamless). Hard cut at the
-// crossover (mode flips), so the galaxy field and the universe sprite are never
-// shown together.
+// Two tiers, but zoom only drives the galaxy one:
+//   galaxy view  -> inside one galaxy (selectable systems); zoom floors at Z_CROSS,
+//                   the full-galaxy frame -- you CANNOT zoom out into the universe.
+//   universe view -> the endless galaxy field; reached ONLY through the black-hole
+//                    warp (enterUniverse), never by zooming out. The universe is a
+//                    deliberate mystery: what awaits beyond the black hole. Zooming
+//                    back in past Z_CROSS returns you to the home galaxy.
+// (Earlier the zoom crossed seamlessly into the universe; that free preview was
+// removed so the universe stays hidden until you go through the hole.)
 //
 // Both the standalone overworld prototype and the flight prototype mount this,
 // so there is one source of truth. The host owns the canvas + sizing + loop and
@@ -263,7 +265,11 @@ export class GalaxyMap {
 
   applyZoom(factor) {
     const T = GALAXY_MAP_TUNING;
-    this.cam.zoom = Math.max(T.Z_MIN, Math.min(T.Z_MAX, this.cam.zoom * factor));
+    // The galaxy view bottoms out at the full-galaxy frame (Z_CROSS): you cannot zoom
+    // OUT into the universe -- it stays hidden until you go through the black hole.
+    // Only the universe view (entered via the warp) zooms down to Z_MIN.
+    const zMin = this.mode === 'universe' ? T.Z_MIN : T.Z_CROSS;
+    this.cam.zoom = Math.max(zMin, Math.min(T.Z_MAX, this.cam.zoom * factor));
     this._updateMode();
     this._clampCam();
   }
@@ -340,15 +346,11 @@ export class GalaxyMap {
 
   _updateMode() {
     const Z_CROSS = GALAXY_MAP_TUNING.Z_CROSS;
-    if (this.mode === 'galaxy' && this.cam.zoom < Z_CROSS) {
-      this.mode = 'universe';
-      this.uni.panX = this.home ? (this.home.wx != null ? this.home.wx : this.home.x) : 0;
-      this.uni.panY = this.home ? (this.home.wy != null ? this.home.wy : this.home.y) : 0;
-      this.uni.zoom = this.cam.zoom;
-    } else if (this.mode === 'universe' && this.cam.zoom >= Z_CROSS) {
-      // Zoom-out is VIEW-ONLY: zooming back in always returns to the home galaxy and
-      // never adopts whatever galaxy was panned over (that free galaxy-switch was the
-      // bug). Inter-galaxy travel is the black-hole-core warp, not a zoom-in.
+    // The galaxy cannot zoom out into the universe (applyZoom floors it at Z_CROSS);
+    // the universe is reached only through the black-hole warp (enterUniverse). So the
+    // only zoom-driven mode change is the return from the universe to the home galaxy
+    // when you zoom back in past the crossover.
+    if (this.mode === 'universe' && this.cam.zoom >= Z_CROSS) {
       this.mode = 'galaxy';
       this.cam.panX = 0;
       this.cam.panY = 0;
