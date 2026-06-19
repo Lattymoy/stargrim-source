@@ -155,9 +155,9 @@
       <div class="eyebrow">STARGRIM · AUDIO</div>
       <h1>Vessel + starship</h1>
       <p>
-        Two ship sounds: the mothership's drive and the Morpher's starship flight form. Each idles
-        low and swells when moving. Tap to hear it loop; flip the toggle to layer it over the space
-        bed.
+        Fresh, more mechanical takes on each drive -- engine character, not ambient pad. Three for
+        the VESSEL (the mothership), three for the STARSHIP (the Morpher flight form). Flip '+ space
+        bed' to hear each OVER the bed, where the blending showed. Pick the best of each.
       </p>
 
       <button class="bedtoggle" id="bedtoggle">
@@ -166,9 +166,8 @@
 
       <div id="list"></div>
       <footer>
-        VESSEL = the mothership (system + galaxy merged), heard across system/galaxy/universe
-        travel. STARSHIP = the Morpher flight form (the cosmic blend). Each gets a low idle that
-        rises with motion. Levels loudness-matched; balance tuned when wired.
+        These lean propulsive (turbines, plasma, thrust) to sit apart from the ambient drones. All
+        -18 LUFS, seams fixed. Tell me which VESSEL and which STARSHIP and I'll wire them in.
       </footer>
     </div>
 
@@ -178,16 +177,44 @@
       const BED_GAIN = 0.4;
       const MOVES = [
         {
-          id: 'travel-vessel',
-          nm: 'VESSEL',
-          ds: 'the mothership drive -- system + galaxy merged',
+          id: 'travel-vessel-a',
+          nm: 'VESSEL A',
+          ds: 'turbine drive -- heavy, mechanical',
           ac: '#7fb0e0',
           gain: 0.85,
         },
         {
-          id: 'travel-starship',
-          nm: 'STARSHIP',
-          ds: 'the Morpher flight form -- soaring, cosmic',
+          id: 'travel-vessel-b',
+          nm: 'VESSEL B',
+          ds: 'engine-room rumble -- forceful',
+          ac: '#7fb0e0',
+          gain: 0.85,
+        },
+        {
+          id: 'travel-vessel-c',
+          nm: 'VESSEL C',
+          ds: 'harmonic cruise -- driving throb',
+          ac: '#7fb0e0',
+          gain: 0.85,
+        },
+        {
+          id: 'travel-starship-a',
+          nm: 'STARSHIP A',
+          ds: 'plasma thruster -- bright, fast',
+          ac: '#b89ae8',
+          gain: 0.85,
+        },
+        {
+          id: 'travel-starship-b',
+          nm: 'STARSHIP B',
+          ds: 'harmonic thrust -- energetic',
+          ac: '#b89ae8',
+          gain: 0.85,
+        },
+        {
+          id: 'travel-starship-c',
+          nm: 'STARSHIP C',
+          ds: 'punchy drive -- light, quick',
           ac: '#b89ae8',
           gain: 0.85,
         },
