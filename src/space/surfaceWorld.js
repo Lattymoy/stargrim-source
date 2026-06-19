@@ -2600,13 +2600,13 @@ function renderMorph() {
       gctx.restore();
     }
   }
-  // ── ship BLUE BOOSTER: a blue flame plume off the main bell, fired under thrust in the rover's
-  //    blue-flame style (blue glow + warm body + white-hot core), aimed aft. Replaces the old orange
-  //    ember exhaust + jet-ribbon contrail. Ship form only; positioned on the rendered bell exactly
-  //    like the old ribbon spawn (pose-matched + the whole-sprite tilt rotation). ──
+  // ── ship BOOSTER: a flame plume off the main bell, fired under thrust (tuned glow + warm body +
+  //    white-hot core), aimed aft. Replaces the old orange ember exhaust + jet-ribbon contrail. Ship
+  //    form only; positioned on the rendered bell exactly like the old ribbon spawn (pose-matched +
+  //    the whole-sprite tilt rotation). Look tuned via prototypes/ship-boost.html. ──
   if (isShip && buggy.morphS > 0.7) {
     const tt = Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 70);
-    if (tt > 0.08) {
+    if (tt > 0.14) {
       const SCl = ROVER_SCALE * ZV,
         STl = Math.sin(0.92);
       const pose = {
@@ -2640,26 +2640,26 @@ function renderMorph() {
       dy /= dl; // aft unit (screen)
       const px = -dy,
         py = dx; // perpendicular (plume width)
-      const flick = 0.82 + Math.random() * 0.36;
-      const len = (17 * tt + 7) * flick * ZV;
-      const wid = (3.4 * tt + 1.7) * ZV;
+      const flick = 0.82 + Math.random() * 0.34;
+      const len = (20 * tt + 6) * flick * ZV;
+      const wid = (3.6 * tt + 0.9) * ZV;
       const tipX = pN[0] + dx * len,
         tipY = pN[1] + dy * len;
       gctx.save();
       gctx.globalCompositeOperation = 'lighter';
-      // blue glow haze around the plume
+      // glow haze around the plume
       const gx = pN[0] + dx * len * 0.42,
         gy = pN[1] + dy * len * 0.42;
-      const gr = Math.max(wid * 2.0, len * 0.5);
+      const gr = Math.max(wid * 2.0, len * 0.5) * 1.1;
       const gg = gctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
-      gg.addColorStop(0, 'rgba(90,150,255,' + (0.42 * tt).toFixed(3) + ')');
-      gg.addColorStop(1, 'rgba(90,150,255,0)');
+      gg.addColorStop(0, 'rgba(255,145,160,' + (0.34 * tt).toFixed(3) + ')');
+      gg.addColorStop(1, 'rgba(255,145,160,0)');
       gctx.fillStyle = gg;
       gctx.beginPath();
       gctx.arc(gx, gy, gr, 0, 6.283);
       gctx.fill();
       // warm flame body (tapered)
-      gctx.fillStyle = 'rgba(255,236,200,' + (0.85 * tt).toFixed(3) + ')';
+      gctx.fillStyle = 'rgba(255,236,200,' + (0.58 * tt).toFixed(3) + ')';
       gctx.beginPath();
       gctx.moveTo(pN[0] + px * wid, pN[1] + py * wid);
       gctx.lineTo(pN[0] - px * wid, pN[1] - py * wid);
@@ -2675,7 +2675,7 @@ function renderMorph() {
       gctx.closePath();
       gctx.fill();
       // white-hot core
-      gctx.fillStyle = 'rgba(255,255,255,' + (0.9 * tt).toFixed(3) + ')';
+      gctx.fillStyle = 'rgba(255,255,255,' + (1 * tt).toFixed(3) + ')';
       gctx.beginPath();
       gctx.moveTo(pN[0] + px * wid * 0.5, pN[1] + py * wid * 0.5);
       gctx.lineTo(pN[0] - px * wid * 0.5, pN[1] - py * wid * 0.5);
