@@ -170,33 +170,26 @@ round-trip), so the dock + body positions are valid. The take-off carries the **
 body re-rendered as a plain star system on return. The cinematic can't be headless-tested (the full
 runtime does not boot headless); it was verified standalone (both phases) + by reading the wiring.
 
-The return is **planet-focused**: the take-off carries a `fromSurface` tag, and the vessel scene,
-on re-parking orbit at that body, pans the camera onto it and zooms in to frame the pod's return to
-the orbiting mothership (`extent = 1.7 * max(orbit radius, body radius)`, fit to the screen) rather
-than revealing the star-centred system view. It sets `cam.x/y` directly *and* `panX/panY` -- the
-cinematic frame is rendered via `landContext` WITHOUT running `update()` (which is what recomputes
-`cam.x/y` from `star + pan`), so setting only the pan would leave the cinematic star-centred and snap
-to the planet on the live handoff; setting the centre too keeps both frames on the body. This frames
-both the cinematic and the live vessel view it hands to. Map/warp entries keep the system view
+The return is **planet-centred**: the take-off carries a `fromSurface` tag, and the vessel scene,
+on re-parking orbit at that body, pans the camera onto it -- at the **normal system zoom** (the same
+fixed scale every entry uses), so the body sits centred in the usual view rather than the star being
+centred. It is pan-only: NO zoom in. It sets both `panX/panY` and `cam.x/y` directly -- the cinematic
+frame is rendered via `landContext` WITHOUT running `update()` (which is what recomputes `cam.x/y`
+from `star + pan`), so setting only the pan would leave the cinematic star-centred and snap to the
+planet on the live handoff; setting the centre too keeps both frames on the body. This frames both
+the cinematic and the live vessel view it hands to. Map/warp entries keep the star-centred view
 (the focus is gated on `fromSurface`).
 
-Two consequences of the focus, both stemming from the vessel view being **fixed-zoom** (no
-wheel/pinch zoom, Mac's call) with a pan clamp tuned for the system-fit scale:
-- **The focus zoom persists.** There is no zoom-out, so after a return the player stays zoomed in on
-  the body (can pan + tap-navigate at that scale) until they leave the system via warp/map, which
-  re-sets the camera to the system-fit view. Settling back to the system view after the cinematic
-  would need an eased zoom/pan-out added to `update()` (open design call, not built).
-- **Outermost-body drag-snap.** The focus pan is set unclamped; the drag clamp is `0.8 * outer-orbit
-  radius`. The outermost body's orbit ≈ that radius, so its focus pan exceeds the clamp and the first
-  manual drag snaps ~`0.2 * outer` toward the star. Inner bodies are within the clamp (no snap).
-
-`fromSurface` is sticky in `game.location` (the descent spreads it forward) but harmless: only the
-take-off enters the vessel scene with it set, since warp/map entries replace the location wholesale.
+Edge case: the focus pan is set unclamped, but the drag clamp is `0.8 * outer-orbit radius`. The
+outermost body's orbit ≈ that radius, so its focus pan exceeds the clamp and the first manual drag
+there snaps ~`0.2 * outer` toward the star (a small shift at the system zoom). Inner bodies are within
+the clamp (no snap). `fromSurface` is sticky in `game.location` (the descent spreads it forward) but
+harmless: only the take-off enters the vessel scene with it set, since warp/map entries replace the
+location wholesale.
 
 **Harness:** `prototypes/vessel-cinematic.html` (registered `vesselCinematic`) boots just the vessel
 scene with a `fromSurface` return and plays the real ascent cinematic, then the live vessel view --
-FOCUS on/off, body + seed pickers, a transition scrubber, and a framing-zoom tuner (the `1.7`
-multiplier, with COPY). It's the eyeball check for the return + camera without booting the whole game
+FOCUS on/off (centred-on-body vs star-centred), body + seed pickers, and a transition scrubber. It's the eyeball check for the return + camera without booting the whole game
 (the surface frame is a stand-in gradient, flashed white in the blast; everything else is real).
 
 ## Interiors: vertically stacked, entered by a downward camera pan (LOCKED 2026-06-02)

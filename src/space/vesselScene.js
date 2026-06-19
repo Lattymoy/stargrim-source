@@ -210,18 +210,14 @@ export class VesselScene extends Scene {
     ) {
       const bp = this._bodyPos(resumeId);
       if (bp) {
-        // pan centres on the body (update() recomputes cam.x/y as star + pan each frame).
-        // Also set cam.x/y directly: landContext renders WITHOUT update(), so without this the
-        // cinematic frame would render star-centred (un-recomputed) and only the live view would
-        // apply the focus -- a snap from the star to the planet.
+        // Centre the camera on the body at the NORMAL system zoom -- pan only, no zoom in.
+        // update() recomputes cam.x/y as star + pan each frame; also set cam.x/y directly because
+        // landContext renders the cinematic frame WITHOUT update(), so pan alone would leave that
+        // frame star-centred and snap to the planet on the live handoff.
         this._cam.panX = bp.x - this._sys.center.x;
         this._cam.panY = bp.y - this._sys.center.y;
         this._cam.x = bp.x;
         this._cam.y = bp.y;
-        // zoom to frame the body + the mothership's orbit (the pod's whole return path), with margin
-        const dist = Math.hypot(this._pose.x - bp.x, this._pose.y - bp.y);
-        const extent = 1.7 * Math.max(dist, bp.r);
-        this._cam.zoom = Math.min((W * 0.5) / extent, (H * 0.5) / (extent * CAM.PITCH));
       }
     }
 
