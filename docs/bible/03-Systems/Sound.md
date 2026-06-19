@@ -66,7 +66,8 @@ extract) and the object verbs ([[Universe Objects]]: land, scavenge, mine, dock,
 fight, recruit, refuel, investigate). Every sound has a real moment:
 
 - **Atmosphere (beds, loop):** SPACE (between stars) · SURFACE (per landed biome:
-  lunar / barren / ice / scorched / verdant) · INTERIOR (caverns & derelict hulls).
+  lunar / barren / ice / scorched / verdant) · INTERIOR (caverns & derelict hulls)
+  · GAS (gas-giant flight-dive -- coming, see [[Gas Giant Arc]]).
 - **Surface loop:** LAND (touchdown) · **MORPH SHIFT** (rover/chassis/starship
   transform — the _signature_ sound) · MINE (working a node) · **OPEN CONTAINER**
   (downed morphs / chests / caches — loot is container-based; the item pickup
@@ -167,6 +168,8 @@ DRIFT button in `prototypes/space-bed-lab.html`. Mac approved the sound; seams +
 
 **SURFACE beds -> per biome (2026-06-18, deployed, `711867c`).** The surface is not one world. The scene resolves the landed body's biome (LUNAR / BARREN / ICE / SCORCHED / VERDANT) via `CELESTIAL_TO_BIOME`, so each world gets its own bed instead of a single "dead world" loop. `ambience.js` holds `SURFACE_BEDS` (biome -> a one-bed set that reuses the rotation machinery but never rotates, since `scheduleRotate` bails for length < 2); the runtime passes `next.ambienceBiome()` (the surface scene's resolved biome) into `onScene`. Five purpose-built beds -- lunar (airless near-silence), barren (desert wind), ice (glacier), scorched (lava), verdant (a living atmosphere) -- mastered to -18 LUFS and trimmed per world (lunar quiet, scorched full; all tunable). The four drones loop clean; verdant is a busy living atmosphere whose single-sample seam metric false-triggers, so its loop is judged by ear. Audition: `prototypes/surface-bed-lab.html`. `ambience.test.mjs` extends to the biome-keyed single bed (no rotation), biome switching, surface <-> space handoff, and an unknown biome fading out.
 
+**Surface audit + the GAS forward-dependency (2026-06-19).** Audited the biome surface beds end to end. The `SURFACE_BEDS` keys match `CELESTIAL_TO_BIOME` and `BIOME_VARIANTS` exactly (LUNAR / BARREN / ICE / SCORCHED / VERDANT); `_landableBodyId()` offers LAND only on bodies that resolve to one of those biomes ("never the star / station / asteroid"), so no live landing is ever silent. All five beds measure -18.26 to -18.29 LUFS (tight), file peaks and bus levels (`BED_GAIN` x trim) sit at -12 dBFS or lower (ample headroom, no clip), and the previewer trims match `SURFACE_BEDS`. `ambienceBiome()` is unique to the surface scene, so the runtime's null-guard holds for every other scene. **Forward-dependency:** `createSurface` already keys gas giants off a `'GAS'` biome (-> `gasGiantMode`, the ship flight-dive from the parallel [[Gas Giant Arc]]), but `CELESTIAL_TO_BIOME` has no `gas_giant` entry yet, so the dive is unreachable from the live LAND flow and stays a harness-only path. When that arc wires `gas_giant -> 'GAS'`, a dive will resolve `'GAS'` with no `SURFACE_BEDS` entry and play silent -- and that dive wants its own atmosphere bed anyway (ship in banded cloud, not a ground loop). So a `SURFACE_BEDS.GAS` (or a dedicated dive bed) is the next surface-audio piece, to land WITH the Gas Giant Arc, not before. Legacy `bed-surface.mp3` (the pre-biome single bed) is kept only for `descent-sequence.js` + `ai-sound-lab.html`.
+
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
 files:
@@ -175,8 +178,10 @@ files:
   impacts (WEAPON, HIT, TAKE DAMAGE) _should_ hit sharp — keep their transient.
 - **Bus structure:** master → **sfx** + **ambient** (sketched in the procedural
   lab, carries forward). Ducking: the bed drops under combat.
-- **Bed crossfades:** SPACE → SURFACE on landing instead of a hard swap; beds
-  regenerated as **seamless loops** (loop point doesn't click).
+- **Bed crossfades:** scene bed handoffs are **live** -- SPACE (the evolving set)
+  equal-power crossfades to the landed biome bed and back through `onScene`, no hard
+  swap. Loops are generated in loop mode; a click on any single bed gets a per-file
+  wrap fix.
 - **Danger swell** fades in under everything as `galaxyDanger` climbs.
 - **A sound-event API:** gameplay fires named events (`weapon`, `land`,
   `take_damage`…); the engine owns voice selection, mixing, and the rules below.
@@ -210,7 +215,8 @@ The palette is live at `prototypes/ai-sound-lab.html`; the per-sound audition go
 2. **The rest of the palette is unjudged.** Only SCAVENGE was reviewed (it drove
    the container-loot decision). Still to do: the full keep/kill/re-prompt pass
    over every sound — **MORPH SHIFT** and **TAKE DAMAGE** matter most (fire
-   constantly) — and the **three-bed pick** (space / surface / interior).
+   constantly) — and the **bed picks**: space (the evolving set) + surface
+   (per-biome beds) are shipped; interior + a GAS flight-dive bed remain.
 3. Then **boost or re-prompt the subtle one-shots** (DENY, RECRUIT, DOCK, and
    the quiet OPEN CONTAINER takes).
 4. Then **build the playback / mixer engine** + variation pools (the section
