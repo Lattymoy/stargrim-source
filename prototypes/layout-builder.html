@@ -1270,7 +1270,8 @@
           seg(bo.x, ao.y, bo.x, bo.y, w);
           seg(bo.x, bo.y, B.x, B.y, w);
         }
-        // blur -> heightfield (walls ramp up)
+        // blur -> heightfield, then steepen the wall profile by dungeon type:
+        // caves keep rounded walls (a little steeper); buildings get sheer vertical walls.
         hf = cells.slice();
         let tmp = new Float32Array(GW * GH);
         for (let pass = 0; pass < 2; pass++) {
@@ -1293,6 +1294,16 @@
           const t = hf;
           hf = tmp;
           tmp = t;
+        }
+        // steepen around the floor/rock midpoint: k>1 sharpens the wall face.
+        const building = activeBiome.type === 'STATION';
+        const k = building ? 6.5 : 1.3;
+        const C = (FLOOR + ROCK) / 2;
+        for (let i = 0; i < GW * GH; i++) {
+          let v = C + (hf[i] - C) * k;
+          if (v < FLOOR) v = FLOOR;
+          else if (v > ROCK) v = ROCK;
+          hf[i] = v;
         }
       }
 
@@ -1429,6 +1440,8 @@
       });
       biomeEl.onchange = (e) => {
         activeBiome = BIOMES[+e.target.value];
+        // wall profile (rounded cave vs vertical building) is baked, so re-bake if walking
+        if (viewMode === 'walk' && instances.length) bake();
       };
       if (!Object.keys(loadLib()).length) genSet(); // seed a starter set so the palette is never empty
       renderPalette();

@@ -387,6 +387,18 @@ a seal zone, the corridors are the gates, matching the builder's mask and the ex
   deck grating. Each station variant has its own emergency glow (Derelict amber, Rusthulk red,
   Frostbound cyan). The flicker animates continuously in WALK. Build + hard gates green (the
   only test:fast red is the pre-existing galaxy.BH_SIZE). Awaiting Mac reacting.
+
+  **Wall geometry now varies by dungeon type (2026-06-18, Mac: "caves get rounded walls a
+  little steeper; derelict / future buildings get no curvature"):** the bake's heightfield
+  step is steepened around the floor/rock midpoint by a factor keyed to type after the 2-pass
+  AA blur. Caves use k=1.3 (rounded walls, a little steeper than the old flat 2-pass profile);
+  buildings (STATION type) use k=6.5, which compresses the floor->rock transition to roughly
+  sub-cell, giving sheer vertical walls so a station reads as built structure, not an organic
+  cavern. The blur still runs first for anti-aliasing, then the steepen, clamped to
+  [FLOOR, ROCK] so wall height stays consistent. Switching the biome while walking re-bakes,
+  so the profile follows cave<->building live. **Headless-verified**: both profiles keep every
+  room connected across 6 random gauntlets (the vertical building steepen does not seal
+  connector throats). Build + hard gates green. Awaiting Mac reacting.
 - Next after Mac is happy with authoring: phase 4 (recipe plus generation: the assembler
   consumes the authored library, seeded gauntlet generation).
 
