@@ -32,6 +32,19 @@ const SCENE_BED = {
   map: SPACE_SET,
 };
 
+// Surface beds: one per biome. On landing, the surface scene resolves the body's
+// biome and the runtime hands it here, so each world gets its own loop. A single-bed
+// "set" reuses the set machinery (it simply never rotates). Each file is mastered to
+// ~-18 LUFS; `gain` trims it per world -- lunar sits sparse and quiet, scorched full.
+/** @type {Record<string, {file:string,gain:number}[]>} */
+const SURFACE_BEDS = {
+  LUNAR: [{ file: 'bed-surface-lunar', gain: 0.6 }],
+  BARREN: [{ file: 'bed-surface-barren', gain: 0.9 }],
+  ICE: [{ file: 'bed-surface-ice', gain: 0.9 }],
+  SCORCHED: [{ file: 'bed-surface-scorched', gain: 1.0 }],
+  VERDANT: [{ file: 'bed-surface-verdant', gain: 0.95 }],
+};
+
 const BED_GAIN = 0.3; // master bed level (ambience sits under gameplay; tune to taste)
 const FADE_IN = 1.5; // seconds, the first bed swelling in on entering a set
 const FADE_OUT = 1.0; // seconds, the whole set fading out on leaving
@@ -195,13 +208,25 @@ function rotate() {
     });
 }
 
+// Resolve the bed-set for a scene. The surface scene picks per the landed body's
+// biome (handed in via opts); every other scene maps straight off SCENE_BED.
+function bedSetFor(sceneKey, opts) {
+  if (sceneKey === 'surface') {
+    const biome = opts && opts.biome;
+    return (biome && SURFACE_BEDS[biome]) || null;
+  }
+  return SCENE_BED[sceneKey] || null;
+}
+
 /**
- * Play / evolve the bed set mapped to a scene (or fade out if the scene has none).
- * Called by the runtime on every scene change.
+ * Play / evolve the bed mapped to a scene (or fade out if the scene has none).
+ * Called by the runtime on every scene change. For the surface scene, the bed is
+ * chosen by the landed body's biome, passed in opts.
  * @param {string} sceneKey
+ * @param {{biome?: string}} [opts]
  */
-export function onScene(sceneKey) {
-  const set = SCENE_BED[sceneKey] || null;
+export function onScene(sceneKey, opts) {
+  const set = bedSetFor(sceneKey, opts);
   if (set === _set) return; // same set still active (e.g. flight <-> map) -> keep evolving
   if (_rotTimer) {
     clearTimeout(_rotTimer);

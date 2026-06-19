@@ -12,6 +12,9 @@
 //      and disconnect, so nothing accumulates across a long session (no leak).
 //   5. Leaving the set fades everything out and stops the rotation timer; re-
 //      entering restarts cleanly.
+//   6. The surface scene picks a bed by the landed body's biome: that one bed
+//      loops without rotating, switching biome crossfades to the new world, and
+//      an unknown biome plays nothing. surface <-> space hands off cleanly.
 // ═══════════════════════════════════════════════════════════════════════
 
 let passed = 0,
@@ -200,7 +203,7 @@ assert(new Set(playOrder).size >= 4, 'the rotation visits at least four of the f
 
 // ---- 5. leave the set, then re-enter ----
 onScene('title'); // not a bed scene
-await advance(4); // past FADE_OUT (+ release)
+await advance(22); // past FADE_OUT and any in-flight ROTATE_XFADE tail, so every node releases
 assert(voiceCount() === 0, 'leaving SPACE fades every voice out and releases it');
 assert(timers.length === 0, 'the rotation timer is cleared on leave');
 onScene('flight');
@@ -208,6 +211,40 @@ await flush();
 assert(voiceCount() === 1 && timers.length === 1, 're-entering SPACE restarts cleanly');
 resumeAmbience(); // must not throw
 assert(true, 'resumeAmbience() is safe to call');
+
+// ---- 7. surface: a biome picks one bed, which loops without rotating ----
+onScene('surface', { biome: 'BARREN' });
+await advance(3); // space fades out, the barren bed fades in
+assert(voiceCount() === 1, 'landing on BARREN plays exactly one surface voice');
+assert(timers.length === 0, 'a single-bed biome set schedules no rotation');
+assert(
+  playOrder[playOrder.length - 1] === 'bed-surface-barren',
+  'the BARREN bed is the one playing',
+);
+const playsAfterLand = playOrder.length;
+await advance(400); // a long stay
+assert(playOrder.length === playsAfterLand, 'the surface bed never rotates -- it just loops');
+assert(voiceCount() === 1, 'still exactly one voice after a long stay');
+
+// ---- 8. changing biome crossfades to the new world's bed ----
+onScene('surface', { biome: 'ICE' });
+await advance(3);
+assert(voiceCount() === 1, 'switching biome settles to one voice');
+assert(playOrder[playOrder.length - 1] === 'bed-surface-ice', 'now the ICE bed plays');
+
+// ---- 9. surface <-> space ----
+onScene('flight');
+await advance(3);
+assert(voiceCount() === 1 && timers.length === 1, 'back in space: one voice, rotation resumes');
+onScene('surface', { biome: 'VERDANT' });
+await advance(3);
+assert(voiceCount() === 1 && timers.length === 0, 'landing on VERDANT plays its bed, no rotation');
+assert(playOrder[playOrder.length - 1] === 'bed-surface-verdant', 'the VERDANT bed plays');
+
+// ---- 10. an unknown biome has no bed and fades out ----
+onScene('surface', { biome: 'NONSUCH' });
+await advance(3);
+assert(voiceCount() === 0, 'an unknown biome plays nothing');
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

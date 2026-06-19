@@ -91,6 +91,12 @@ export class SurfaceScene extends Scene {
   }
 
   // Rebuild the landed body from game.location (the spine address). Pure + deterministic:
+  // The biome of the body currently landed on, for the surface atmosphere bed
+  // (read by the runtime when it swaps ambience). Null before enter() resolves.
+  ambienceBiome() {
+    return this._resolved ? this._resolved.biome : null;
+  }
+
   // the same location always yields the same biome/variant, so nothing needs persisting.
   _resolveBody(game) {
     const loc = (game && game.location) || {};

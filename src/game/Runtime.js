@@ -166,7 +166,7 @@ export class Runtime {
     // warp-capable scenes (those exposing warpContext) can warp out; preload the
     // warp audio now so the first warp's charge buildup is not silent.
     if (next.warpContext) preloadWarpAudio();
-    setAmbienceScene(key); // swap the atmosphere bed for the new scene
+    setAmbienceScene(key, { biome: next.ambienceBiome ? next.ambienceBiome() : null }); // swap the atmosphere bed for the new scene
 
     if (warpCtx) {
       // capture the destination frame (live size; the module scales it uniformly,
