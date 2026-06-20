@@ -214,10 +214,10 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        Deeper starship options, plus the new MOBILE EQ toggle: with it on you hear these the way your phone
-        plays them in-game (sub high-passed, body + clarity lifted). The deep candidates differ mostly below
-        120Hz -- on a phone with the EQ off they sound identical; toggle the EQ to judge the real difference.
-        Best of all on desktop / headphones. Tap a track to loop, ride the throttle for hover vs full.
+        A different direction for the starship engine -- away from the fighter/deep family. Mech is a
+        rhythmic industrial chug; plasma is a streaming energy drive. Both carry on a phone (real midrange),
+        with the MOBILE EQ toggle below. Surge (the wired fighter throb) is in to compare. Tap to loop, ride
+        the throttle for hover vs full.
       </div>
     </header>
 
@@ -251,31 +251,30 @@
 
     <div id="root"></div>
     <div class="note">
-      These candidates differ almost entirely in sub-bass (deepx-a 92% under 120Hz, deepx-b 94%, surge 65%),
-      which a phone speaker can't reproduce -- so on a phone with the EQ OFF they collapse to the same thing.
-      That is why the depth kept flipping too-deep / too-high. The EQ (now live in-game too) high-passes the
-      dead sub and lifts the audible body + clarity. Tell me which works with the EQ on, and I'll wire it.
+      Two new directions to react to: mech (mechanical, rhythmic, gritty) and plasma (energy, bright,
+      flowing). If one feels right I'll refine it; if you want yet another flavour -- pulsing electronic,
+      organic, warp-hum -- say so and I'll generate it. The wired surge stays live until you pick.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-deepx-a',
-          name: 'Deeper · gap point',
-          path: '../audio/candidates/starship-deepx-a.mp3',
-          desc: 'between too-high and too-deep · 92% under 120Hz, a hint of roar',
+          id: 'starship-mech',
+          name: 'Mech · industrial',
+          path: '../audio/candidates/starship-mech.mp3',
+          desc: 'rhythmic mechanical chug, pistons + whirring parts · full-spectrum, dynamic',
         },
         {
-          id: 'starship-deepx-b',
-          name: 'Deeper · gap point 2',
-          path: '../audio/candidates/starship-deepx-b.mp3',
-          desc: 'a touch deeper · 94% under 120Hz',
+          id: 'starship-plasma',
+          name: 'Plasma · energy stream',
+          path: '../audio/candidates/starship-plasma.mp3',
+          desc: 'streaming ionized energy with electric shimmer · bright, otherworldly',
         },
         {
           id: 'starship-surge',
           name: 'Surge · current (compare)',
           path: '../audio/candidates/starship-surge.mp3',
-          desc: 'the wired drive · 65% under 120Hz',
+          desc: 'the wired fighter throb · for reference',
         },
       ];
 
