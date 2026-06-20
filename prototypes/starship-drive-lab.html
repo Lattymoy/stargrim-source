@@ -214,9 +214,8 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        The surface vessel's engine -- real fighter-jet engines now, a full broadband roar (that's the
-        substance the tonal versions lacked). Three points weighty to aggressive. The grit is roar, not a
-        tonal screech. Tap to loop, ride the throttle for hover vs full.
+        The surface vessel's engine -- fighter engines with movement now, not a flat held tone. They surge
+        and breathe instead of sitting monotone. Tap to loop, ride the throttle for hover vs full.
       </div>
     </header>
 
@@ -228,31 +227,30 @@
 
     <div id="root"></div>
     <div class="note">
-      These are generated fighter-jet engines, not built from a tonal drone -- a full-bodied roar across low,
-      mid, and air, which is the substance that was missing. Heavy has the most low body, raw the most grit
-      and edge, jet sits between. If the top-end air is too much, I can roll it back; if you want more weight
-      or more bite, say so. Name one and I wire it.
+      The last batch was a flat held roar -- monotone. These move: alive has an organic surge layered on the
+      full fighter roar so it breathes; snarl moves more subtly on its own; surge has a heavier low throb.
+      Tell me which movement feels right, or "more movement" / "calmer", and I'll dial it, then wire.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-heavy',
-          name: 'Heavy fighter',
-          path: '../audio/candidates/starship-heavy.mp3',
-          desc: 'full fighter roar + heavy sub-bass body · 48% low, weighty',
+          id: 'starship-alive',
+          name: 'Alive · surging',
+          path: '../audio/candidates/starship-alive.mp3',
+          desc: 'full fighter roar with an organic surge -- breathes and moves',
         },
         {
-          id: 'starship-jet',
-          name: 'Jet · balanced',
-          path: '../audio/candidates/starship-jet.mp3',
-          desc: 'full fighter roar, body through to air · 14% low',
+          id: 'starship-snarl',
+          name: 'Snarl · natural',
+          path: '../audio/candidates/starship-snarl.mp3',
+          desc: 'full fighter roar, subtler natural movement · 50% low',
         },
         {
-          id: 'starship-raw',
-          name: 'Raw · aggressive',
-          path: '../audio/candidates/starship-raw.mp3',
-          desc: 'grittiest, most edge · 37% in 800-2k',
+          id: 'starship-surge',
+          name: 'Surge · weighty throb',
+          path: '../audio/candidates/starship-surge.mp3',
+          desc: 'heavier body with a low throb · 78% low',
         },
       ];
 
