@@ -24,6 +24,7 @@ import { drawWeaponIcon } from './weaponIcons.js';
 export const SURFACE_HUD_CFG = {
   desktop: {
     topPad: 16,
+    barH: 38, // inventory panel bottom margin (consoleLayout); mirrors the cockpit
     labelScale: 2,
     accentW: 1.5,
     glow: 1.6,
@@ -43,6 +44,7 @@ export const SURFACE_HUD_CFG = {
   },
   mobile: {
     topPad: 10,
+    barH: 28, // inventory panel bottom margin (consoleLayout); mirrors the cockpit
     labelScale: 1,
     accentW: 1.5,
     glow: 1.6,

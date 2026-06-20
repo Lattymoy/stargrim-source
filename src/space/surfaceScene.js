@@ -243,8 +243,8 @@ export class SurfaceScene extends Scene {
       return;
     }
     if (this._cargo && this._cargo.active) {
-      // the INVENTORY panel owns input while open; a tap on the top bar dismisses it
-      if (inRect(this._barHit)) this._cargo.close();
+      // the INVENTORY panel owns input while open; a tap outside it (or on the top bar) dismisses it
+      if (!this._cargo.contains(bx, by) || inRect(this._barHit)) this._cargo.close();
       else this._cargo.pointerDown(bx, by);
       this._hudClaimed.add(id);
       return;

@@ -10,6 +10,7 @@
 // matching renderCargoPanel's W/H space, so cargoHitTest uses them directly.
 
 import { renderCargoPanel, cargoHitTest } from './cargoPanel.js';
+import { consoleLayout } from './consolePanel.js';
 import { getItem } from '../inventory/items.js';
 
 // a short stat line under the equipped weapon name (display only)
@@ -45,6 +46,14 @@ export class CargoPanelController {
   close() {
     this._open = false;
     this._press = null;
+  }
+
+  // is a buffer-space point inside the panel's outer rect? used for tap-outside-to-close.
+  // returns true (assume inside) before the first render sets bounds, to avoid a spurious close.
+  contains(bx, by) {
+    if (!this._cfg) return true;
+    const L = consoleLayout(this._W, this._H, this._cfg, 1);
+    return bx >= L.x0 && bx <= L.x0 + L.w && by >= L.panelTop && by <= L.barEdge;
   }
   toggle() {
     this._open = !this._open;
