@@ -34,8 +34,9 @@ the foundation; the firing INPUT and enemy roster are what's new.
 **Status:** LIVE in surface-view. The Dragon Quest **Smash/Grow** model, built
 ground-up across one arc: _you only attack when stopped; moving cancels the
 string; movement is survival, standing still is damage._ Encounter zones seal a
-hard energy-wall arena; the wave fights inside; the finisher launches bodies
-into **pinball** off the wall; kills charge the **SMASH meter** for a
+hard energy-wall arena; the wave fights inside; a **killing blow** launches the
+body into **pinball** off the wall (survivors hold position -- knockback is a
+kill effect now, not a per-hit shove); kills charge the **SMASH meter** for a
 screen-clearing coup de grâce; HP 0 is a DOWNED beat that releases the seal.
 
 ### The string contract (`src/space/combatCore.js`)
@@ -58,7 +59,7 @@ duration — not a uniform cycle:
 **Greatsword** (engages ~40u): RISING CUT 0.46s → **BOOSTER AERIAL CUT** 0.52s
 (leap, descending sweep crosses mid-air in 8% of the move) → **BOOSTER SLAM**
 0.8s (rocket up, apex hang at full lift, the crash drives through in 10% into
-the deepest plant in the kit — the launching pinball beat).
+the deepest plant in the kit -- the pinball beat, now a launch **on a kill only**).
 
 **Heavy bolt** (engages ~100u — a real ranged identity): SLUG 0.55s → SLUG →
 **MORTAR LOB** 0.95s. Slugs fire **LONG BOLTS — real projectiles** (340 u/s)
@@ -68,7 +69,9 @@ hopping target meets the round; the bolt **carries the punch** — damage, knock
 along its line, the impact pop, and the hitstop bite land **on arrival** (the
 lob's grammar), and a clean miss flies the lane and fizzles at max range. The
 lob is a charged ballistic shell (solved to land on the mark in 0.9s) whose
-**blast** is the launching AoE finisher. *(2026-06-12: bolts replaced the
+**blast** is the AoE finisher; like every attack it now **launches only the
+enemies it kills** -- survivors in the radius take the damage but hold position.
+*(2026-06-12: bolts replaced the
 original hitscan tracer lines — Mac's call, and the right one.)*
 The cannon **tracks** (heading ease ×30 vs the sword's weighty ×12) so the
 bore is on target by the shot frame. In the surface-view prototype, weapon
@@ -135,22 +138,30 @@ called out lives here, so future roster work builds on it, not beside it):
 
 - **Fields:** `x y z · vx vy vz · heading walkPh · hp hitT · dead deadT
   fadeT · kind · launched hitCd · hop hopCd` (+ MELEE: `slamT slamX slamY
-  slamRec`; + RANGED: `chargeT shotsLeft fireT muzzleT aimX aimY volleyCd
-  strafeSign`). `ENEMY_HP 60 · ENEMY_R 6`; spawn ring 0.45–0.85 × arena
+  slamRec`; + RANGED: `chargeT shotsLeft fireT muzzleT aimX aimY volleyCd`).
+  `ENEMY_HP 60 · ENEMY_R 6`; spawn ring 0.45–0.85 × arena
   radius, **~1 in 3 ranged**; every spawn fires a red seal beacon.
 - **Hit reaction:** a hit sets `hitT` (slug 0.14 / melee 0.18 / blast 0.22)
   → white flash + a recoil **flinch** pitch (−0.5 · hitT/0.18) in the body
-  draw; knockback adds straight into `vx/vy`.
-- **LAUNCHED (the pinball):** `launched > 0` means **physics owns the body
-  — the AI is suspended**. It arcs on `vz` under gravity, drags out at
-  e^(−1.7t), **tumbles** (heading += 11/s), and **bounces off the energy
-  wall** via `bounceInArena` (restitution 0.6, a spark burst + camera shake,
-  z popped ≥ 3 so the ricochet reads airborne). A flying body **bowls
-  through the pack**: any grounded enemy within 2.2 × R takes a 90-impulse
-  radial shove + 0.4 × the carrier's velocity, is itself launched (0.7s,
-  vz 28), eats 8 chip damage (chain kills charge SMASH), and the carrier
-  keeps 0.6× — the momentum chain. It **settles** (grounded + speed < 9) and
-  the AI resumes.
+  draw. **Knockback is gated on the kill** (2026-06-19): a survivor takes the
+  damage + flash but NO velocity -- it holds position; only the killing blow
+  adds knock into `vx/vy`, and that is what carries the body into the
+  launch/pinball. `applyHit`'s `knockOnlyOnKill` flag enforces this on every
+  player attack; enemy fire vs the player still knocks on every hit.
+- **LAUNCHED (the pinball):** a body is launched **only when killed** -- every
+  kill path (melee, slug, blast, the coup, a chain kill) sets `launched` + a
+  `vz` pop; the old finisher-launches-everyone behavior is gone. While
+  `launched > 0`, **physics owns the body — the AI is suspended**. It arcs on
+  `vz` under gravity, drags out at e^(−1.7t), **tumbles** (heading += 11/s),
+  and **bounces off the energy wall** via `bounceInArena` (restitution 0.6, a
+  spark burst + camera shake, z popped ≥ 3 so the ricochet reads airborne). A
+  flying body **bowls through the pack**: any grounded enemy within 2.2 × R
+  eats 8 chip damage (chain kills charge SMASH) and the carrier keeps 0.6×. A
+  **melee** body is launched by the shove (0.7s, vz 28, a 90-impulse radial +
+  0.4 × the carrier's velocity); a **stationary Lancer holds its ground** --
+  the chain only launches it if that chip damage KILLS it (then the
+  death-pinball fires). It **settles** (grounded + speed < 9) and the AI
+  resumes.
 - **Death → the fade:** `dead = true` starts `deadT`; **corpses run no AI
   and no separation** (they hold position — the depth probe exploits this).
   The fade **waits for the body to land**: `fadeT` only accrues while
@@ -183,18 +194,22 @@ rooted, before it acts again (1.7s cooldown). The Smash/Grow read: clear the
 circle, punish the rooted recovery.
 
 **RANGED Lancer** (the ranged-threat morph): carries the **heavy bolt**, faces
-you the whole time. It booster-hops to **hold a mid-range band** (`0.62R-0.95R`:
-retreat when crowded, close when too far, strafe across in-band), then ROOTS and
-**charges a 3-round volley**. The charge (1.0s) LOCKS the aim onto your spot at
-ignition and draws a **long aim-lane telegraph**: a fixed faint full beam from
-the bore down the locked firing line to the arena wall, plus a bright charge fill
-that races along it to the wall as the wind-up completes. It fires the instant
-the fill lands. The volley is **3 rounds, 0.16s apart, straight down the locked
-lane** (no per-shot re-tracking, no lead), so the lane is honest: clear it during
-the charge to dodge, exactly like stepping out of the slam circle. Each round is
-a real projectile (`dmg 9`, knock 70; the player's bolt via `spawnBolt` /
-`updateBolts`); then it reloads (`volleyCd 1.7-2.3s`) and kites again. The rooted
-charge is the punish window.
+you the whole time, and is a **STATIONARY turret** -- it roots where it spawns
+and never repositions (changed 2026-06-19: the old booster-hop kiting to hold a
+`0.62R-0.95R` band -- retreat when crowded, close when too far, strafe in-band --
+is removed; only the bore tracks you). It **charges a 3-round volley**. The charge
+(1.0s) LOCKS the aim onto your spot at ignition and draws a **long aim-lane
+telegraph**: a fixed faint full beam from the bore down the locked firing line to
+the arena wall, plus a bright charge fill that races along it to the wall as the
+wind-up completes. It fires the instant the fill lands. The volley is **3 rounds,
+0.16s apart, straight down the locked lane** (no per-shot re-tracking, no lead),
+so the lane is honest: clear it during the charge to dodge, exactly like stepping
+out of the slam circle. Each round is a real projectile (`dmg 9`, knock 70; the
+player's bolt via `spawnBolt` / `updateBolts`); then it **reloads in place**
+(`volleyCd 1.7-2.3s`) and charges the next volley. Because it never moves it is
+also **excluded from the pack separation push** (a crowding enemy can't shove it;
+others still avoid it). You dodge by clearing the lane and breaking line; the
+Lancer holds its spot.
 
 **Why the locked lane (not a lead).** The Lancer used to re-track + lead each
 shot; the lane telegraph is the analog of the slam circle done as a LINE -- a

@@ -2,10 +2,11 @@
 //
 // Smash/Grow's defining mechanic: you ONLY attack when stopped. Moving cancels
 // the combo. Stand still with an enemy in range and the character runs a fixed
-// weapon STRING -- light, light, heavy finisher -- the finisher launching
-// enemies across the arena (the "smash"). Movement is how you survive (group,
-// kite, dodge telegraphs); standing still is how you deal damage. The tension
-// between the two is the whole game.
+// weapon STRING -- light, light, heavy finisher. A KILLING blow launches the
+// enemy across the arena into the pinball (the "smash"); survivors take the hit
+// but hold position. Movement is how you survive (group, kite, dodge
+// telegraphs); standing still is how you deal damage. The tension between the
+// two is the whole game.
 //
 // This module owns only the parts that must be deterministic and are worth
 // testing in isolation:

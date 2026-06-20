@@ -3634,9 +3634,9 @@ function updateMorph(dt, joy) {
       arenaPlayerHP = 100; // every encounter starts at full
       camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
       // spawn the wave on a ring inside the wall. The wave splits MELEE (booster-hop slammers
-      // that root and crash a growing-circle SLAM at your spot) and RANGED Lancers (kite a band,
-      // then a charged 3-round volley down a locked aim-lane). Roughly 1 in 3 is a Lancer.
-      // (proto 2821-2846)
+      // that root and crash a growing-circle SLAM at your spot) and RANGED Lancers (STATIONARY
+      // turrets that root where they spawn and fire a charged 3-round volley down a locked aim-lane).
+      // Roughly 1 in 3 is a Lancer. (proto 2821-2846)
       enemies.length = 0;
       for (let n = 0; n < sealed.wave; n++) {
         const a = (n / sealed.wave) * 6.283 + hash(sealed.ci, sealed.cj, n) * 0.6;
