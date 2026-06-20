@@ -67,6 +67,30 @@ const ROTATE_DWELL = 56; // seconds a bed holds before the next crossfade
 const ROTATE_JITTER = 18; // +/- random seconds on each dwell, so the cadence never ticks
 const ROTATE_XFADE = 18; // seconds, equal-power crossfade from one bed to the next
 
+// Mobile-only master EQ. A phone speaker can't move air in the deep sub-bass: it
+// wastes the driver's excursion and distorts, which thins + quiets everything above
+// it. On mobile we high-pass the dead sub (so the speaker stops fighting it), then
+// lift the low-mid for body and the presence band for clarity, so the mix carries on
+// a tiny driver. Desktop / headphones get the full range untouched. All tunable --
+// these are tuned by ear on-device.
+const MOBILE_EQ = true; // master switch (only ever applied on mobile)
+const MOBILE_HP_FREQ = 130; // high-pass corner: drop sub the phone can't reproduce
+const MOBILE_LOWMID_FREQ = 240; // low-mid body lift
+const MOBILE_LOWMID_GAIN = 4.5; // dB
+const MOBILE_PRESENCE_FREQ = 3200; // presence / clarity lift
+const MOBILE_PRESENCE_GAIN = 3; // dB
+
+// Phone-speaker class device? (UA covers phones/tablets; coarse pointer catches the rest.)
+function isMobileAudio() {
+  if (typeof navigator === 'undefined') return false;
+  if (/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent || '')) return true;
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
 let _ctx = null;
 let _master = null;
 const _buffers = new Map(); // file -> decoded AudioBuffer
@@ -94,7 +118,30 @@ function ensureCtx() {
     limiter.ratio.value = 20;
     limiter.attack.value = 0.003;
     limiter.release.value = 0.12;
-    _master.connect(limiter);
+    // Mobile-only EQ sits between the bus and the limiter (see MOBILE_EQ): high-pass
+    // the unplayable sub, then lift body + presence so it carries on a phone speaker.
+    let busOut = _master;
+    if (MOBILE_EQ && isMobileAudio()) {
+      const hp = _ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = MOBILE_HP_FREQ;
+      hp.Q.value = 0.7;
+      const lowmid = _ctx.createBiquadFilter();
+      lowmid.type = 'peaking';
+      lowmid.frequency.value = MOBILE_LOWMID_FREQ;
+      lowmid.Q.value = 0.8;
+      lowmid.gain.value = MOBILE_LOWMID_GAIN;
+      const presence = _ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.value = MOBILE_PRESENCE_FREQ;
+      presence.Q.value = 0.7;
+      presence.gain.value = MOBILE_PRESENCE_GAIN;
+      _master.connect(hp);
+      hp.connect(lowmid);
+      lowmid.connect(presence);
+      busOut = presence;
+    }
+    busOut.connect(limiter);
     limiter.connect(_ctx.destination);
     // iOS Safari opens new contexts suspended even inside a user gesture.
     if (_ctx.state === 'suspended' && _ctx.resume) _ctx.resume();
