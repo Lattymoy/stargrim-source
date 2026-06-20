@@ -26,4 +26,4 @@ npm run check    # lint + format:check + typecheck (CI runs all three + build)
 
 ## Deploy
 
-Push to `main`. GitHub Actions builds + deploys to https://lattymoy.github.io/project-pace/.
+Push to `main`. GitHub Actions builds + deploys to https://lattymoy.github.io/stargrim-source/.
