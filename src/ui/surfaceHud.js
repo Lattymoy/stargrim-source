@@ -309,41 +309,35 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
   ctx.globalAlpha = 1;
 }
 
-// Mount/dismount glyph for the action button's idle state: a bold arrow --
-// down to climb into the morph (on foot), up to climb out (in the morph).
+// Mount/dismount glyph for the action button's idle state: a single hollow arrow
+// outline -- down to climb into the morph (on foot), up to climb out (in it).
 function drawMorphIcon(ctx, onFoot, cx, cy, s, P) {
   const X = (x) => cx + x * s;
   const Y = (y) => cy + y * s;
-  const hsw = 0.085 * s; // half shaft width
+  const sw = 0.085; // half shaft width
+  const hw = 0.2; // half head width
+  const tip = 0.32; // centre -> tip / shaft back
+  const hb = 0.04; // head base (barbs meet the shaft)
+  // one connected outline, tip-down for mount and tip-up for dismount
+  const d = onFoot ? 1 : -1;
+  const pts = [
+    [-sw, -tip * d],
+    [sw, -tip * d],
+    [sw, hb * d],
+    [hw, hb * d],
+    [0, tip * d],
+    [-hw, hb * d],
+    [-sw, hb * d],
+  ];
   ctx.save();
-  ctx.fillStyle = P.accent;
-  // shaft: a rounded bar above the head (mount) or below it (dismount)
-  const left = X(0) - hsw;
-  const width = hsw * 2;
-  const top = onFoot ? Y(-0.3) : Y(-0.04);
-  const height = (onFoot ? Y(0.04) : Y(0.3)) - top;
-  const r = hsw;
+  ctx.lineJoin = 'miter';
+  ctx.lineWidth = 0.062 * s;
+  ctx.strokeStyle = P.accent;
   ctx.beginPath();
-  ctx.moveTo(left + r, top);
-  ctx.arcTo(left + width, top, left + width, top + height, r);
-  ctx.arcTo(left + width, top + height, left, top + height, r);
-  ctx.arcTo(left, top + height, left, top, r);
-  ctx.arcTo(left, top, left + width, top, r);
+  ctx.moveTo(X(pts[0][0]), Y(pts[0][1]));
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(X(pts[i][0]), Y(pts[i][1]));
   ctx.closePath();
-  ctx.fill();
-  // arrowhead
-  ctx.beginPath();
-  if (onFoot) {
-    ctx.moveTo(X(-0.2), Y(0.04));
-    ctx.lineTo(X(0.2), Y(0.04));
-    ctx.lineTo(X(0), Y(0.32));
-  } else {
-    ctx.moveTo(X(-0.2), Y(-0.04));
-    ctx.lineTo(X(0.2), Y(-0.04));
-    ctx.lineTo(X(0), Y(-0.32));
-  }
-  ctx.closePath();
-  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 }
 
