@@ -214,9 +214,9 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        The surface vessel's engine -- pure deep engines, no high pitch, no presence layer (all energy below
-        200Hz). Four characters within the low end. Tap to loop, ride the throttle for hover vs full. Levels
-        normalized so you judge character.
+        The surface vessel's engine -- a deep body plus warm midrange, nothing above 800Hz (no high pitch).
+        These are three points on a depth/warmth dial; pick where it should sit and I fine-tune from there.
+        Tap to loop, ride the throttle for hover vs full.
       </div>
     </header>
 
@@ -228,37 +228,31 @@
 
     <div id="root"></div>
     <div class="note">
-      All four are pure low end -- nothing above 200Hz, so no high pitch anywhere. They differ in character:
-      ominous is darkest, drive is a steady driving body, reactor pulses, gunship is the most aggressive.
-      Note these are deep enough that a phone speaker plays them quiet; they will be fuller on the actual
-      device. Tell me which, or "deeper"/"more aggressive", and I'll adjust or wire it.
+      Last time bounced from too-bright to too-low; this is the middle. All three are a deep sub-bass body
+      plus a warm 200-800Hz midrange -- nothing above 800Hz, so no high pitch, and real body so not pure
+      rumble. Deep is closest to the vessel; full has the most midrange. Tell me which point, or "more depth"
+      / "more warmth", and I'll land it exactly, then wire.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-ominous-deep',
-          name: 'Ominous · dark',
-          path: '../audio/candidates/starship-ominous-deep.mp3',
-          desc: 'deep dark rumble · 100% low, zero high pitch',
+          id: 'starship-deep',
+          name: 'Deep · body-forward',
+          path: '../audio/candidates/starship-deep.mp3',
+          desc: 'sub-bass foundation + a little warmth · 67% low, 0% high',
         },
         {
-          id: 'starship-drive-deep',
-          name: 'Drive · driving',
-          path: '../audio/candidates/starship-drive-deep.mp3',
-          desc: 'deep driving body · 100% low',
+          id: 'starship-balanced',
+          name: 'Balanced',
+          path: '../audio/candidates/starship-balanced.mp3',
+          desc: 'even depth + warm body · 41% low, 0% high',
         },
         {
-          id: 'starship-reactor-deep',
-          name: 'Reactor · pulsing',
-          path: '../audio/candidates/starship-reactor-deep.mp3',
-          desc: 'deep pulsing core · 100% low',
-        },
-        {
-          id: 'starship-gunship-deep',
-          name: 'Gunship · aggressive',
-          path: '../audio/candidates/starship-gunship-deep.mp3',
-          desc: 'deep aggressive turbine · 100% low',
+          id: 'starship-full',
+          name: 'Full · warmth-forward',
+          path: '../audio/candidates/starship-full.mp3',
+          desc: 'warm midrange body forward · 29% low, 0% high',
         },
       ];
 
