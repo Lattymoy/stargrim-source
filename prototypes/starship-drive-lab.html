@@ -214,9 +214,9 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        The surface vessel's engine -- now with the upper-mid roar that makes it carry on a phone, not just
-        sub-bass. Still capped near 2kHz so there is no high-pitch screech. Three points on a presence dial;
-        pick where it sits and I land it. Tap to loop, ride the throttle for hover vs full.
+        The surface vessel's engine -- real fighter-jet engines now, a full broadband roar (that's the
+        substance the tonal versions lacked). Three points weighty to aggressive. The grit is roar, not a
+        tonal screech. Tap to loop, ride the throttle for hover vs full.
       </div>
     </header>
 
@@ -228,31 +228,31 @@
 
     <div id="root"></div>
     <div class="note">
-      Earlier the energy was all sub-bass, which a phone barely plays, so it read as "so low". These add the
-      engine's own harmonics in 800-2kHz -- the roar that makes it present -- while keeping almost nothing
-      above 2kHz, so it carries without the high-pitch grinding. Warm has the least, roar the most. Tell me
-      which, or "more roar" / "less", and I'll land it, then wire.
+      These are generated fighter-jet engines, not built from a tonal drone -- a full-bodied roar across low,
+      mid, and air, which is the substance that was missing. Heavy has the most low body, raw the most grit
+      and edge, jet sits between. If the top-end air is too much, I can roll it back; if you want more weight
+      or more bite, say so. Name one and I wire it.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-warm',
-          name: 'Warm',
-          path: '../audio/candidates/starship-warm.mp3',
-          desc: 'body + warmth, light presence · capped at 2kHz, no screech',
+          id: 'starship-heavy',
+          name: 'Heavy fighter',
+          path: '../audio/candidates/starship-heavy.mp3',
+          desc: 'full fighter roar + heavy sub-bass body · 48% low, weighty',
         },
         {
-          id: 'starship-present',
-          name: 'Present',
-          path: '../audio/candidates/starship-present.mp3',
-          desc: 'clear upper-mid roar · 20% in 800-2k, 1% above 2k',
+          id: 'starship-jet',
+          name: 'Jet · balanced',
+          path: '../audio/candidates/starship-jet.mp3',
+          desc: 'full fighter roar, body through to air · 14% low',
         },
         {
-          id: 'starship-roar',
-          name: 'Roar',
-          path: '../audio/candidates/starship-roar.mp3',
-          desc: 'most engine roar / presence · 32% in 800-2k, 2% above 2k',
+          id: 'starship-raw',
+          name: 'Raw · aggressive',
+          path: '../audio/candidates/starship-raw.mp3',
+          desc: 'grittiest, most edge · 37% in 800-2k',
         },
       ];
 
