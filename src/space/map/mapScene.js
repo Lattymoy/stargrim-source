@@ -182,15 +182,22 @@ export class MapScene extends Scene {
     this.map.bindStandaloneGalaxy(newSeed);
     const ns = this.map.galaxy.nodes;
     let rim = 0,
-      rimR = -1;
+      rimR = -1; // outermost NON-neutron node (the arrival)
+    let anyRim = 0,
+      anyR = -1; // outermost node of ANY class (degenerate fallback)
     for (let i = 0; i < ns.length; i++) {
-      if (ns[i].starClass === 'neutron_star') continue; // never ARRIVE in a neutron (return-valve) system
       const r = Math.hypot(ns[i].x, ns[i].y);
+      if (r > anyR) {
+        anyR = r;
+        anyRim = i;
+      }
+      if (ns[i].starClass === 'neutron_star') continue; // never ARRIVE in a neutron (return-valve) system
       if (r > rimR) {
         rimR = r;
         rim = i;
       }
     }
+    if (rimR < 0) rim = anyRim; // all-neutron galaxy (unreachable at 2%): outermost of ANY class, never the core (node 0)
     game.location = this.map.locationOf(ns[rim]); // standalone galaxy + the rim system
     this._orbitSystem(rim);
     this._shipSeed = ns[rim].systemSeed >>> 0;
