@@ -46,6 +46,7 @@ import {
   resumeAmbience,
   setMovement,
   fadeOutBed,
+  playSfx,
 } from '../audio/ambience.js';
 
 export const RUNTIME_TUNING = {
@@ -230,6 +231,7 @@ export class Runtime {
         viewW: this.W,
         viewH: this.H,
       });
+      playSfx('pod-fire'); // pod-fire one-shot, timed to the launch streak
       this._descentModule = true;
     }
 

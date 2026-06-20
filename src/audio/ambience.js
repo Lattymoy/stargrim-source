@@ -298,6 +298,44 @@ export function fadeOutBed(fadeSec) {
   _idx = -1;
 }
 
+// ─────────────────────────────────────────────────────────────
+// One-shot SFX, fired through the ambience bus so they share the master limiter
+// (a loud transient stacked on a bed can't clip). Per-sfx default gains in SFX_GAIN;
+// decoded buffers are cached after first use. Fire-and-forget -- a missing file is
+// swallowed so it can never break a transition.
+// ─────────────────────────────────────────────────────────────
+const _sfxCache = new Map();
+const SFX_GAIN = { 'pod-fire': 0.7 };
+
+/**
+ * Fire a one-shot SFX by its file stem under audio/sfx/ (mp3).
+ * @param {string} name
+ * @param {number} [gain] linear gain; defaults to SFX_GAIN[name] (or 1)
+ */
+export async function playSfx(name, gain) {
+  const c = ensureCtx();
+  if (!c) return;
+  let buf = _sfxCache.get(name);
+  if (!buf) {
+    try {
+      const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+      const res = await fetch(`${base}audio/sfx/${name}.mp3`);
+      buf = await c.decodeAudioData(await res.arrayBuffer());
+      _sfxCache.set(name, buf);
+    } catch {
+      return; // missing / undecodable sfx must never break a transition
+    }
+  }
+  const dflt = SFX_GAIN[name] ?? 1;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const g = c.createGain();
+  g.gain.value = gain ?? dflt;
+  src.connect(g);
+  g.connect(_master);
+  src.start();
+}
+
 /**
  * Play / evolve the bed mapped to a scene (or fade out if the scene has none).
  * Called by the runtime on every scene change. For the surface scene, the bed is
