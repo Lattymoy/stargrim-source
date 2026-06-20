@@ -116,6 +116,7 @@ const CAM = {
   START_ZOOM: 0.7, // unified view scale (× BASE_ZOOM) for desktop + mobile — purely a framing choice; ship-clears-star is structural (ORBIT_PAD ratio), independent of this
   ZOOM_OUT: 0.4, // pinch-zoom-out floor: min zoom as a fraction of the framed default (0.4 → pull back to ~2.5× wider). The framed default is the zoom-IN cap; pinch only pulls back from it.
   PAN_LIMIT: 0.8, // drag-to-scroll clamp: max pan from centre as a fraction of the outer-orbit radius
+  FOLLOW_EASE: 6, // traversal follow: per-second rate the pan eases toward the vessel during transit (frame-time scaled, so smooth at any FPS). Higher = tighter follow.
   BODY_PX: 5.6, // body draw-size boost (size = cosmetic radius × zoom × this) — scales WITH zoom so bodies+orbits shrink together to fit any screen
   BASE_ZOOM: 0.09, // FIXED world→screen scale for orbit positions (drag-to-pan to see past the viewport)
   BAND_BASE: 1000, // innermost planet band distance (world units, before INNER/ORBIT scaling) — fixed, clears even a large (STAR-maxed) star
@@ -229,6 +230,7 @@ export class VesselScene extends Scene {
     // to the orbiting mothership is the subject (the reverse of the descent's pod-fire). Only on
     // the surface round-trip -- map/warp entries keep the star-centred system view.
     this._camFollowId = null; // reset per entry; only the surface round-trip below locks a body
+    this._followReleased = false; // traversal follow engaged until a real drag releases it (per trip)
     this._pointers.clear(); // drop any stale pointers/pinch from a prior mount
     this._pinchDist = 0;
     this._drag = null;
@@ -461,16 +463,22 @@ export class VesselScene extends Scene {
       this._bodyRot.set(o.id, prev + s * 0.25);
     }
 
-    // camera: ANCHORED ON THE STAR (system centre) — fixed, no follow. The
-    // bodies and the vessel orbit within a static frame; the camera never
-    // drifts. Zoom is fixed (no zoom in this view). Centre = star + the
-    // drag-to-scroll pan offset (clamped in pointerMove).
+    // camera: while TRAVERSING (transit), follow the vessel — ease the pan toward the
+    // ship's pose so it stays centred during the journey. A real drag releases the follow
+    // for the rest of that trip (look around); selecting a new destination re-engages it.
+    // Parked/orbiting keeps the star-centred frame (+ any manual drag pan); the
+    // returned-from-surface lock still tracks its body. Zoom is the manual pinch band.
     const cam = this._cam;
-    // While locked onto a returned body, TRACK it: refresh the pan from its live orbit position
-    // each frame so it stays centred instead of drifting out of a fixed pan. Released on a real
-    // drag / on selecting a new destination (then pan is the manual offset). Star-orbit + transit
-    // keep the static star-centred frame.
-    if (this._camFollowId && this._camFollowId !== this._sys.center.id) {
+    const moving = this._transit && this._transit.mode === 'transit';
+    if (moving && !this._followReleased) {
+      const tx = pose.x - this._sys.center.x;
+      const ty = pose.y - this._sys.center.y;
+      const k = Math.min(1, s * CAM.FOLLOW_EASE);
+      cam.panX = (cam.panX || 0) + (tx - (cam.panX || 0)) * k;
+      cam.panY = (cam.panY || 0) + (ty - (cam.panY || 0)) * k;
+    } else if (this._camFollowId && this._camFollowId !== this._sys.center.id) {
+      // While locked onto a returned body, TRACK it: refresh the pan from its live orbit
+      // position each frame so it stays centred. Released on a real drag / new destination.
       const fb = this._bodyPos(this._camFollowId);
       if (fb) {
         cam.panX = fb.x - this._sys.center.x;
@@ -1026,7 +1034,10 @@ export class VesselScene extends Scene {
     this._drag.moved += Math.abs(dx) + Math.abs(dy);
     // a real drag-scroll hands camera control to the user: drop the returned-body lock so the pan
     // below sticks (a tap barely moves, so the lock survives a tap and its select handles release).
-    if (this._drag.moved >= 8) this._camFollowId = null;
+    if (this._drag.moved >= 8) {
+      this._camFollowId = null;
+      this._followReleased = true; // a real drag breaks the traversal follow for this trip
+    }
     // DRAG-TO-SCROLL: move the camera by the drag (screen delta → world delta).
     // Dragging right pulls the view right (camera moves left), like grabbing the
     // map. Clamped to the system's outer-orbit extent so it can't scroll into
@@ -1093,6 +1104,7 @@ export class VesselScene extends Scene {
       const hit = this._bodyAtScreen(pt.x, pt.y);
       if (hit) {
         this._camFollowId = null; // selecting a new destination ends the returned-body focus
+        this._followReleased = false; // ...and re-engages the traversal follow for the new trip
         this._transit = selectTarget(
           this._transit,
           hit.id,
