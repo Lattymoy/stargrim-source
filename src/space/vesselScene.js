@@ -129,6 +129,11 @@ const CAM = {
 const CORE_ORBIT_RATE = 4; // orbit-clock multiplier inside a black-hole system
 const VOID_FRAC = 0.2; // event-horizon radius as a fraction of the star draw size
 
+// UI amber theme (matches the cockpit HUD / nav reticle) — "r, g, b" for rgba() interpolation.
+// Orbit rings + the nav reticle/beam share this so the whole view reads as one amber UI.
+const AMBER = '255, 178, 64';
+const AMBER_HOT = '255, 214, 140';
+
 function hashStr(s) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < s.length; i++) {
@@ -592,14 +597,14 @@ export class VesselScene extends Scene {
 
     // orbit rings (faint) — drawn under the bodies for legibility of the layout
     ctx.save();
-    ctx.strokeStyle = 'rgba(120,150,190,0.12)';
+    ctx.strokeStyle = `rgba(${AMBER}, 0.12)`;
     ctx.lineWidth = 1;
     for (const p of this._sys.planets) {
       this._strokeOrbit(ctx, this._sys.center.x, this._sys.center.y, p.orbitRadius);
     }
     // moon orbit rings — around each planet's CURRENT position (the moon orbits
     // the planet, not the star). Visible but a touch fainter than planet rings.
-    ctx.strokeStyle = 'rgba(120,150,190,0.18)';
+    ctx.strokeStyle = `rgba(${AMBER}, 0.18)`;
     for (const p of this._sys.planets) {
       if (!p.moon) continue;
       const pos = (this._objs || []).find((o) => o.id === p.id);
@@ -772,8 +777,6 @@ export class VesselScene extends Scene {
     const pose = this._pose;
     const sil = this._targetSil; // captured during the body draw (exact edge)
     if (!pose || !sil) return;
-    const AMBER = '255, 178, 64';
-    const AMBER_HOT = '255, 214, 140';
     const t = this._elapsed;
 
     const [sx, sy] = this._project(pose.x, pose.y);
