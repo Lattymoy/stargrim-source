@@ -308,7 +308,7 @@ export function fadeOutBed(fadeSec) {
 // swallowed so it can never break a transition.
 // ─────────────────────────────────────────────────────────────
 const _sfxCache = new Map();
-const SFX_GAIN = { 'pod-fire': 0.45 };
+const SFX_GAIN = { 'pod-fire': 0.45, descent: 0.6 };
 
 // Fetch + decode a one-shot into the cache (or return the cached buffer). Awaiting
 // this is the slow path; preloadSfx() warms it ahead of time so playSfx is instant.

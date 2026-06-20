@@ -29,6 +29,7 @@ import {
 } from '../morph/rover.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
+import { playSfx } from '../audio/ambience.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
   parkY = 0,
@@ -4843,6 +4844,7 @@ function startArrival() {
   cam.y = arrivalColY;
   camVert = 0;
   arrivalT = 0;
+  if (arrivalAtmo) playSfx('descent'); // atmospheric-entry roar (glide+windy) over the ~5.5s glide; airless moons stay silent
 }
 function isArriving() {
   return arrivalT != null;
