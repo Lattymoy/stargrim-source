@@ -44,7 +44,7 @@ import {
   NEB_FIELD_SEED,
   FIELD_PER_GAL,
   galaxyFieldAnchor,
-  galaxyPalette,
+  systemPalette,
 } from './map/nebulaField.js';
 import { generateGalaxy } from './map/galaxyGen.js';
 import { randSeed } from './celestial/noise.js';
@@ -535,11 +535,11 @@ export class VesselScene extends Scene {
     if (VESSEL_NEB.GAIN <= 0) return null;
     const rw = Math.max(32, Math.min(W, VESSEL_NEB.RES));
     const rh = Math.max(32, Math.round((rw * H) / W));
-    // the system inherits its galaxy's nebula hue (so the in-system gas matches the galaxy
-    // view); fall back to the system seed if the galaxy isn't known.
+    // the system's nebula is its galaxy's hue plus a small per-system jitter (set in
+    // nebulaField); fall back to the system seed for the galaxy hue if it isn't known.
     const loc = this._location;
     const gSeed = (loc && loc.galaxySeed != null ? loc.galaxySeed : this._seed) >>> 0;
-    const nebTuning = { ...NEBULA_TUNING, palStops: galaxyPalette(gSeed) };
+    const nebTuning = { ...NEBULA_TUNING, palStops: systemPalette(gSeed, this._seed >>> 0) };
     const key = `${this._seed >>> 0}:${gSeed}:${rw}x${rh}:${VESSEL_NEB.GAIN}:${VESSEL_NEB.SPAN}`;
     if (key === this._nebKey && this._nebCv) return this._nebCv;
     if (!this._nebCv) {

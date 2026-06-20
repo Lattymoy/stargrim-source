@@ -55,7 +55,7 @@ export function galaxyFieldAnchor(galaxySeed, galaxyX, galaxyY) {
 // read as distinct colours while keeping the locked value/flow STRUCTURE. A system
 // reuses its galaxy's seed, so the in-system gas matches the galaxy view (no
 // per-system jitter). Tuning LOCKED via the nebula-colors harness (Mac, 2026-06-19).
-const GAL_HUE = { SPREAD: 1, BASE: 182, SAT: 0.66, VAL: 1.6 };
+const GAL_HUE = { SPREAD: 0.99, BASE: 0, SAT: 0.68, VAL: 0.54, JITTER: 12 };
 
 function _rgb2hsl(r, g, b) {
   r /= 255;
@@ -106,14 +106,25 @@ function _hsl2rgb(h, s, l) {
   return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
 }
 
-/** The 3-stop nebula palette for a galaxy (hue-rotated abyss). Pass as `T.palStops`.
- *  Pass the GALAXY's seed for both the galaxy view and its systems so they match. */
-export function galaxyPalette(galaxySeed) {
-  const shift = (GAL_HUE.BASE + randSeed(galaxySeed >>> 0, 7) * GAL_HUE.SPREAD * 360) % 360;
+function _paletteForShift(shift) {
   return NEBULA_PALETTES.abyss.map(([r, g, b]) => {
     const [h, s, l] = _rgb2hsl(r, g, b);
     return _hsl2rgb(h + shift, Math.min(1, s * GAL_HUE.SAT), Math.min(1, l * GAL_HUE.VAL));
   });
+}
+const _galaxyShift = (seed) =>
+  (GAL_HUE.BASE + randSeed(seed >>> 0, 7) * GAL_HUE.SPREAD * 360) % 360;
+
+/** The galaxy's 3-stop nebula palette (hue-rotated abyss). Pass as `T.palStops`. Galaxy view. */
+export function galaxyPalette(galaxySeed) {
+  return _paletteForShift(_galaxyShift(galaxySeed));
+}
+
+/** A system's nebula palette: its galaxy's hue plus a per-system jitter, so systems read as
+ *  individual while staying in their galaxy's colour family. In-system (vessel) view. */
+export function systemPalette(galaxySeed, systemSeed) {
+  const jitter = (randSeed(systemSeed >>> 0, 9) * 2 - 1) * GAL_HUE.JITTER;
+  return _paletteForShift(_galaxyShift(galaxySeed) + jitter);
 }
 
 /**
