@@ -4844,7 +4844,9 @@ function startArrival() {
   cam.y = arrivalColY;
   camVert = 0;
   arrivalT = 0;
-  if (arrivalAtmo) playSfx('descent'); // atmospheric-entry roar (glide+windy) over the ~5.5s glide; airless moons stay silent
+  // descent roar over the ~5.5s glide: glide+windy with atmosphere; glide-only (the motion whoosh,
+  // no air/particles) on airless moons. level-matched so the moon glide sits with the atmospheric mix.
+  playSfx(arrivalAtmo ? 'descent' : 'descent-airless');
 }
 function isArriving() {
   return arrivalT != null;
