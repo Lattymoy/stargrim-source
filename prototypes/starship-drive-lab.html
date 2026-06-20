@@ -214,9 +214,10 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        Deeper than the wired surge, but not the pure sub-bass that was too deep -- these keep a little of the
-        fighter roar so there is still substance. Three points on a depth dial, plus surge to compare. Best
-        judged on desktop or headphones; the phone will not show the low end until the mobile EQ.
+        Deeper starship options, plus the new MOBILE EQ toggle: with it on you hear these the way your phone
+        plays them in-game (sub high-passed, body + clarity lifted). The deep candidates differ mostly below
+        120Hz -- on a phone with the EQ off they sound identical; toggle the EQ to judge the real difference.
+        Best of all on desktop / headphones. Tap a track to loop, ride the throttle for hover vs full.
       </div>
     </header>
 
@@ -224,14 +225,36 @@
       <label>THROTTLE <span id="thv">FULL</span></label>
       <input id="thr" type="range" min="0" max="100" value="100" />
       <div class="hint"><span>hover idle</span><span>full thrust</span></div>
+      <button
+        id="eqbtn"
+        style="
+          width: 100%;
+          min-height: 44px;
+          margin-top: 14px;
+          background: #121a25;
+          border: 1.5px solid var(--amber);
+          color: var(--amber);
+          border-radius: 12px;
+          font:
+            600 13px/1 system-ui,
+            sans-serif;
+          letter-spacing: 0.1em;
+          cursor: pointer;
+        "
+      >
+        MOBILE EQ: <span id="eqv">ON</span>
+      </button>
+      <div class="hint" style="margin-top: 6px; justify-content: center">
+        high-pass the sub a phone can't play, lift body + clarity -- what mobile gets in-game
+      </div>
     </div>
 
     <div id="root"></div>
     <div class="note">
-      Last set went too deep -- all sub-bass, no body. These step down from surge in measured amounts: deep-a
-      adds a little low weight and keeps most of the roar, deep-c is the deepest while still holding some
-      substance (none go to the pure-rumble extreme). Pick the depth that sits right, or "between a and b" /
-      "a hair deeper", and I will wire it over the surge.
+      These candidates differ almost entirely in sub-bass (deepx-a 92% under 120Hz, deepx-b 94%, surge 65%),
+      which a phone speaker can't reproduce -- so on a phone with the EQ OFF they collapse to the same thing.
+      That is why the depth kept flipping too-deep / too-high. The EQ (now live in-game too) high-passes the
+      dead sub and lifts the audible body + clarity. Tell me which works with the EQ on, and I'll wire it.
     </div>
 
     <script type="module">
@@ -269,9 +292,45 @@
       let ctx = null;
       let buffers = {};
       let current = null; // { id, src, gain, base }
+      let eqIn = null; // mobile-EQ chain input node (matches the game's ambience EQ)
+
+      // a phone-class device by default gets the EQ on (matches the in-game behaviour)
+      const isMobile =
+        /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent || '') ||
+        (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+      let eqOn = isMobile;
+
+      // Build the mobile EQ chain once: high-pass 130Hz, +4.5dB low-mid at 240, +3dB
+      // presence at 3.2k -> destination. Same curve as src/audio/ambience.js.
+      function buildEq(c) {
+        const hp = c.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 130;
+        hp.Q.value = 0.7;
+        const lm = c.createBiquadFilter();
+        lm.type = 'peaking';
+        lm.frequency.value = 240;
+        lm.Q.value = 0.8;
+        lm.gain.value = 4.5;
+        const pr = c.createBiquadFilter();
+        pr.type = 'peaking';
+        pr.frequency.value = 3200;
+        pr.Q.value = 0.7;
+        pr.gain.value = 3;
+        hp.connect(lm);
+        lm.connect(pr);
+        pr.connect(c.destination);
+        return hp;
+      }
+      function outNode() {
+        return eqOn && eqIn ? eqIn : ctx.destination;
+      }
 
       function ensureCtx() {
-        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (!ctx) {
+          ctx = new (window.AudioContext || window.webkitAudioContext)();
+          eqIn = buildEq(ctx);
+        }
         if (ctx.state === 'suspended') ctx.resume(); // iOS unlock
         return ctx;
       }
@@ -370,7 +429,7 @@
         gain.gain.setValueAtTime(0, now);
         gain.gain.linearRampToValueAtTime(base * throttleFactor(), now + 0.25);
         src.connect(gain);
-        gain.connect(c.destination);
+        gain.connect(outNode());
         src.start();
         current = { id: track.id, src, gain, base };
         setCardState(track.id, true);
@@ -388,8 +447,23 @@
         }
       });
 
-      // ---- UI ----
-      const root = document.getElementById('root');
+      // mobile EQ toggle: re-route the playing voice between the EQ chain and direct out
+      const eqBtn = document.getElementById('eqbtn');
+      const eqvEl = document.getElementById('eqv');
+      eqvEl.textContent = eqOn ? 'ON' : 'OFF';
+      eqBtn.addEventListener('click', () => {
+        eqOn = !eqOn;
+        eqvEl.textContent = eqOn ? 'ON' : 'OFF';
+        if (current) {
+          try {
+            current.gain.disconnect();
+          } catch (e) {
+            void e;
+          }
+          current.gain.connect(outNode());
+        }
+      });
+
       const cards = {};
       for (const t of TRACKS) {
         const card = document.createElement('div');
