@@ -280,32 +280,35 @@ const fullRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
 assert(fullRamp && fullRamp[1] > idleGain, 'moving ramps the drive up above idle');
 assert(voiceCount() === 1, 'moving does not add a voice (same drive, louder)');
 
-// ---- 12. both ships share one drive -- switching ship does NOT re-voice ----
-const playsBeforeShip = playOrder.length;
-setMovement('starship', true); // same track as vessel, still moving
-await flush();
-assert(
-  playOrder.length === playsBeforeShip && voiceCount() === 1,
-  'switching vessel -> starship keeps the same drive (shared track, no re-voice)',
-);
-assert(
-  [...connected].find((g) => g._dest instanceof Gain) === mg,
-  'the movement voice is unchanged across the ship switch',
-);
-
-setMovement('starship', false); // motion flips -> ramp back to idle
+// ---- 12. stopping ramps the drive back down to idle (still the vessel) ----
+setMovement('vessel', false); // motion flips off -> ramp back to idle
 await flush();
 const backRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
 assert(backRamp && backRamp[1] === idleGain, 'stopping ramps the drive back to the idle level');
 
-// unchanged motion -- even across a ship label change -- must not re-ramp each frame
+// unchanged motion must not re-ramp each frame (no per-frame thrash)
 const callsBefore = mg.gain.calls.length;
-setMovement('starship', false);
+setMovement('vessel', false);
 setMovement('vessel', false);
 await flush();
 assert(
   mg.gain.calls.length === callsBefore,
   'unchanged motion adds no gain calls (no per-frame thrash)',
+);
+
+// ---- 12b. the starship (surface craft) has NO drive of its own: it must not
+// borrow the vessel turbine (that bled into landings), so switching fades out ----
+setMovement('starship', true); // surface craft -> no mapped track
+await advance(2); // let the fade-out voice end
+assert(voiceCount() === 0, 'switching to the starship (no track) fades the drive out');
+
+// returning to the vessel in space brings the drive back
+setMovement('vessel', true);
+await flush();
+assert(voiceCount() === 1, 'returning to the vessel re-starts the drive');
+assert(
+  playOrder[playOrder.length - 1] === 'travel-vessel',
+  'the restarted drive is the vessel track',
 );
 
 // ---- 13. no ship fades the drive out ----

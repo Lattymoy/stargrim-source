@@ -331,6 +331,11 @@ export class Runtime {
       }
     }
 
+    // Landing / takeoff: the space drive must not bleed into the descent cinematic
+    // or onto the surface. The gate above skips the drive update while a descent or
+    // ascent module owns the frame, so fade the drive out explicitly here.
+    if (this._descentModule || this._ascentModule) setMovement(null, false);
+
     const active = this.active;
 
     // Cinematic warp transition (module-driven): owns the frame while running.

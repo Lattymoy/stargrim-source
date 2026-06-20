@@ -336,14 +336,15 @@ export function onScene(sceneKey, opts) {
 // ─────────────────────────────────────────────────────────────
 // Movement drive -- the ship's engine OVER the bed, its gain an envelope on
 // motion: a low idle when parked / hovering that swells to full while moving.
-// Both ships currently share ONE drive (the vessel's layered take, Mac's call),
-// so the voice keys off the resolved FILE: switching between ships that map to
-// the same track never re-voices. The runtime calls setMovement() each frame
-// from the active scene's shipMotion(); ship === null (a scene with no ship, or
-// none active) fades it out. One voice, swapped with a short crossfade only when
-// the FILE changes -- it never accumulates.
+// Only the space vessel (the mothership) maps to a drive track. 'starship' (the
+// surface craft) has none yet: it gets its own sound, and must NOT borrow the
+// vessel turbine, which used to bleed into landings and onto the surface. The
+// voice keys off the resolved FILE, so an unmapped ship (or ship === null) fades
+// it out. The runtime calls setMovement() each frame from the active scene's
+// shipMotion(), and also forces null during descent/ascent so the space drive
+// never rides into a landing. One voice, crossfaded only when the FILE changes.
 // ─────────────────────────────────────────────────────────────
-const MOVE_TRACKS = { vessel: 'travel-vessel', starship: 'travel-vessel' };
+const MOVE_TRACKS = { vessel: 'travel-vessel', starship: null }; // starship: own sound; never the turbine
 const MOVE_GAIN_IDLE = 0.15; // parked / hovering -- the drive idling quiet
 const MOVE_GAIN_FULL = 0.5; // in transit / flying -- full
 const MOVE_RAMP = 0.7; // seconds, the gain swells between idle and full
