@@ -259,12 +259,18 @@ export function stepInAdvance(w, at, dist, dt) {
 }
 
 // apply a landed hit to a target: damage, the hit flash, and the knock as a
-// DIRECT velocity add along the line (the one true knock)
-export function applyHit(target, dmgSource, nx, ny, flash) {
+// DIRECT velocity add along the line (the one true knock). When knockOnlyOnKill
+// is set (player vs enemies), survivors take NO knock and hold position -- the
+// knock becomes the killing blow's launch impulse, so the pinball is a death
+// effect, not a per-hit shove. Other callers (enemy fire vs the player) knock
+// every hit as before.
+export function applyHit(target, dmgSource, nx, ny, flash, knockOnlyOnKill = false) {
   target.hp -= dmgSource.dmg;
   target.hitT = flash;
-  target.vx += nx * dmgSource.knock;
-  target.vy += ny * dmgSource.knock;
+  if (!knockOnlyOnKill || target.hp <= 0) {
+    target.vx += nx * dmgSource.knock;
+    target.vy += ny * dmgSource.knock;
+  }
 }
 
 // a heavy-bolt slug: fast straight round at bore height; the round carries
@@ -287,7 +293,7 @@ export function spawnBolt(x, y, dx, dy, w) {
 // source of truth); returns impact records for caller-side effects. Targets
 // need {x, y, hp, vx, vy, hitT, dead}; an optional skip(t) excludes (e.g.
 // launched bodies). Hit and spent rounds are removed in place.
-export function updateBolts(bolts, dt, targets, skip) {
+export function updateBolts(bolts, dt, targets, skip, knockOnlyOnKill = false) {
   const impacts = [];
   const fizzles = [];
   for (let i = bolts.length - 1; i >= 0; i--) {
@@ -306,7 +312,7 @@ export function updateBolts(bolts, dt, targets, skip) {
       }
     }
     if (hit) {
-      applyHit(hit, bo, bo.dx, bo.dy, BOLT_HIT_FLASH);
+      applyHit(hit, bo, bo.dx, bo.dy, BOLT_HIT_FLASH, knockOnlyOnKill);
       impacts.push({ bolt: bo, target: hit });
       bolts.splice(i, 1);
       continue;

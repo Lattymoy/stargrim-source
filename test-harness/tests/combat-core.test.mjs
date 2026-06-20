@@ -280,7 +280,12 @@ for (const def of [GREATSWORD_COMBO, HEAVYBOLT_COMBO]) {
 // ── SHARED COMBAT LAW (extraction contract: drift breaks HERE, not in play) ──
 {
   assert(
-    ENEMY_R === 6 && STOP_SPEED === 7 && BOLT_SPEED === 340 && BOLT_HITSTOP === 0.05 && MELEE_HIT_FLASH === 0.18 && BOLT_HIT_FLASH === 0.14,
+    ENEMY_R === 6 &&
+      STOP_SPEED === 7 &&
+      BOLT_SPEED === 340 &&
+      BOLT_HITSTOP === 0.05 &&
+      MELEE_HIT_FLASH === 0.18 &&
+      BOLT_HIT_FLASH === 0.14,
     'law: the constants hold',
   );
   assert(
@@ -289,13 +294,69 @@ for (const def of [GREATSWORD_COMBO, HEAVYBOLT_COMBO]) {
       hitstopFor({ heavy: false, seq: 0 }) === 0.045,
     'law: hitstop table heavy/aerial/light',
   );
-  assert(comboReach({ steps: [{ range: 30 }, { range: 34 }, { range: 28 }] }) === 34 + ENEMY_R, 'law: comboReach = max range + body radius');
-  assert(holdsString({ stopped: true, blocked: false, inReach: true, active: false, graceT: 0, grace: 0.5 }), 'law: stopped + inReach runs the string');
-  assert(!holdsString({ stopped: false, blocked: false, inReach: true, active: true, graceT: 0, grace: 0.5 }), 'law: moving never runs the string');
-  assert(holdsString({ stopped: true, blocked: false, inReach: false, active: true, graceT: 0.3, grace: 0.5 }), 'law: grace bridges a target gap');
-  assert(!holdsString({ stopped: true, blocked: false, inReach: false, active: true, graceT: 0.6, grace: 0.5 }), 'law: grace expires');
-  assert(!holdsString({ stopped: true, blocked: true, inReach: true, active: true, graceT: 0, grace: 0.5 }), 'law: blocked kills the string');
-  assert(Math.abs(turnToward(0.1, -0.1, 12, 1) - -0.1) < 1e-9, 'law: turnToward reaches at the rate cap');
+  assert(
+    comboReach({ steps: [{ range: 30 }, { range: 34 }, { range: 28 }] }) === 34 + ENEMY_R,
+    'law: comboReach = max range + body radius',
+  );
+  assert(
+    holdsString({
+      stopped: true,
+      blocked: false,
+      inReach: true,
+      active: false,
+      graceT: 0,
+      grace: 0.5,
+    }),
+    'law: stopped + inReach runs the string',
+  );
+  assert(
+    !holdsString({
+      stopped: false,
+      blocked: false,
+      inReach: true,
+      active: true,
+      graceT: 0,
+      grace: 0.5,
+    }),
+    'law: moving never runs the string',
+  );
+  assert(
+    holdsString({
+      stopped: true,
+      blocked: false,
+      inReach: false,
+      active: true,
+      graceT: 0.3,
+      grace: 0.5,
+    }),
+    'law: grace bridges a target gap',
+  );
+  assert(
+    !holdsString({
+      stopped: true,
+      blocked: false,
+      inReach: false,
+      active: true,
+      graceT: 0.6,
+      grace: 0.5,
+    }),
+    'law: grace expires',
+  );
+  assert(
+    !holdsString({
+      stopped: true,
+      blocked: true,
+      inReach: true,
+      active: true,
+      graceT: 0,
+      grace: 0.5,
+    }),
+    'law: blocked kills the string',
+  );
+  assert(
+    Math.abs(turnToward(0.1, -0.1, 12, 1) - -0.1) < 1e-9,
+    'law: turnToward reaches at the rate cap',
+  );
   const wTw = turnToward(Math.PI - 0.05, -(Math.PI - 0.05), 30, 1);
   assert(Math.abs(wTw) > Math.PI - 0.06, 'law: turnToward wraps the short way', String(wTw));
   const wS = { strikeAt: 0.5, stepIn: 10, dur: 0.46, range: 30 };
@@ -305,23 +366,74 @@ for (const def of [GREATSWORD_COMBO, HEAVYBOLT_COMBO]) {
   assert(stepInAdvance(wS, 0.6, 30, 0.016) === 0, 'law: step-in off past the strike');
   const tH = { hp: 50, vx: 0, vy: 0, hitT: 0 };
   applyHit(tH, { dmg: 16, knock: 95 }, 1, 0, MELEE_HIT_FLASH);
-  assert(tH.hp === 34 && tH.vx === 95 && tH.vy === 0 && tH.hitT === MELEE_HIT_FLASH, 'law: applyHit = dmg + DIRECT knock + flash');
+  assert(
+    tH.hp === 34 && tH.vx === 95 && tH.vy === 0 && tH.hitT === MELEE_HIT_FLASH,
+    'law: applyHit = dmg + DIRECT knock + flash',
+  );
   const bo1 = spawnBolt(0, 0, 1, 0, { range: 30, dmg: 20, knock: 120 });
-  assert(bo1.sp === BOLT_SPEED && bo1.range === 30 + ENEMY_R && bo1.dmg === 20, 'law: spawnBolt carries the law');
+  assert(
+    bo1.sp === BOLT_SPEED && bo1.range === 30 + ENEMY_R && bo1.dmg === 20,
+    'law: spawnBolt carries the law',
+  );
   const boltsA = [bo1];
   const tgtA = { x: 10, y: 0, hp: 40, vx: 0, vy: 0, hitT: 0, dead: false };
   const res = updateBolts(boltsA, 0.05, [tgtA]);
   assert(
-    res.impacts.length === 1 && tgtA.hp === 20 && tgtA.vx === 120 && tgtA.hitT === BOLT_HIT_FLASH && boltsA.length === 0,
+    res.impacts.length === 1 &&
+      tgtA.hp === 20 &&
+      tgtA.vx === 120 &&
+      tgtA.hitT === BOLT_HIT_FLASH &&
+      boltsA.length === 0,
     'law: bolt flies, impacts, applies (bolt flash), removes',
   );
   const boltsB = [spawnBolt(0, 0, 1, 0, { range: 10, dmg: 5, knock: 10 })];
   const resB = updateBolts(boltsB, 1, []);
-  assert(boltsB.length === 0 && resB.fizzles.length === 1, 'law: spent rounds fizzle at range (position reported)');
+  assert(
+    boltsB.length === 0 && resB.fizzles.length === 1,
+    'law: spent rounds fizzle at range (position reported)',
+  );
   const lau = { x: 8, y: 0, hp: 40, vx: 0, vy: 0, hitT: 0, dead: false, launched: 1 };
   const boltsC = [spawnBolt(0, 0, 1, 0, { range: 40, dmg: 5, knock: 10 })];
   updateBolts(boltsC, 0.03, [lau], (t2) => t2.launched > 0);
   assert(lau.hp === 40, 'law: skip() excludes launched bodies');
+  // knock-on-kill gate: with knockOnlyOnKill set, a SURVIVOR takes no knock and
+  // holds position; only the killing blow imparts velocity (the pinball launch).
+  const surv = { hp: 50, vx: 0, vy: 0, hitT: 0 };
+  applyHit(surv, { dmg: 16, knock: 95 }, 1, 0, MELEE_HIT_FLASH, true);
+  assert(
+    surv.hp === 34 && surv.vx === 0 && surv.vy === 0,
+    'law: knockOnlyOnKill -- a survivor holds position (no knock)',
+  );
+  const lethal = { hp: 10, vx: 0, vy: 0, hitT: 0 };
+  applyHit(lethal, { dmg: 16, knock: 95 }, 1, 0, MELEE_HIT_FLASH, true);
+  assert(
+    lethal.hp === -6 && lethal.vx === 95,
+    'law: knockOnlyOnKill -- the killing blow still launches',
+  );
+  const bSurv = { x: 10, y: 0, hp: 40, vx: 0, vy: 0, hitT: 0, dead: false };
+  updateBolts(
+    [spawnBolt(0, 0, 1, 0, { range: 30, dmg: 20, knock: 120 })],
+    0.05,
+    [bSurv],
+    null,
+    true,
+  );
+  assert(
+    bSurv.hp === 20 && bSurv.vx === 0,
+    'law: knockOnlyOnKill threads through updateBolts -- survivor unmoved',
+  );
+  const bKill = { x: 10, y: 0, hp: 15, vx: 0, vy: 0, hitT: 0, dead: false };
+  updateBolts(
+    [spawnBolt(0, 0, 1, 0, { range: 30, dmg: 20, knock: 120 })],
+    0.05,
+    [bKill],
+    null,
+    true,
+  );
+  assert(
+    bKill.hp === -5 && bKill.vx === 120,
+    'law: knockOnlyOnKill -- a lethal round still launches',
+  );
 }
 
 console.log(`\ncombat-core: ${passed} passed, ${failed} failed`);

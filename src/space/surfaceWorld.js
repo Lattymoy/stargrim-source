@@ -4178,7 +4178,7 @@ function updateMorph(dt, joy) {
           const dd = Math.hypot(ex, ey) || 1;
           const nx = ex / dd,
             ny = ey / dd;
-          applyHit(e, w, nx, ny, MELEE_HIT_FLASH);
+          applyHit(e, w, nx, ny, MELEE_HIT_FLASH, true);
           // DAMAGE NUMBER: pops off the enemy, bigger + gold on the finisher
           floaters.push({
             x: e.x,
@@ -4191,19 +4191,13 @@ function updateMorph(dt, joy) {
             c: w.heavy ? '255,214,90' : '244,255,255',
             big: w.heavy,
           });
-          if (w.heavy) {
-            // the finisher LAUNCHES: airborne, into the pinball state
-            e.launched = 1.3;
-            e.vz = 64;
-          }
           if (e.hp <= 0 && !e.dead) {
             e.dead = true;
             e.deadT = 0;
             smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
-            if (w.heavy) {
-              e.launched = 1.3;
-              e.vz = 64;
-            }
+            // pinball launch on ANY kill; survivors -- including the finisher's -- hold position
+            e.launched = 1.3;
+            e.vz = 64;
           }
           // hit sparks fly along the cut — more + white-hot on the finisher
           const hsx = projX(e.x),
@@ -4239,7 +4233,7 @@ function updateMorph(dt, joy) {
     // ── BOLTS in flight: fast straight rounds at bore height. updateBolts is the one source of
     //    truth for the damage + knock; the kill and the BITE (hitstop) stay scene-side. (proto
     //    3289-3325; the impact flash + the fizzle pops are deferred to the gun-flourish sub-slice.) ──
-    const boltRes = updateBolts(bolts, dt, enemies, (e) => e.launched > 0);
+    const boltRes = updateBolts(bolts, dt, enemies, (e) => e.launched > 0, true);
     for (const { bolt: bo, target: hit } of boltRes.impacts) {
       // DAMAGE NUMBER off the struck enemy
       floaters.push({
@@ -4257,6 +4251,9 @@ function updateMorph(dt, joy) {
         hit.dead = true;
         hit.deadT = 0;
         smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+        // pinball launch on a lethal round (the killing hit imparted the knock)
+        hit.launched = 1.3;
+        hit.vz = 64;
       }
       // impact sparks spray along the bolt's line
       const hsx = projX(hit.x),
@@ -4354,11 +4351,6 @@ function updateMorph(dt, joy) {
         const fall = 1 - (nd / R) * 0.5; // centre bites hardest
         e.hp -= Math.round(L.dmg * fall);
         e.hitT = 0.22;
-        const nm = nd || 1;
-        e.vx += (dx / nm) * 240 * fall;
-        e.vy += (dy / nm) * 240 * fall;
-        e.launched = 1.3;
-        e.vz = 58 * fall;
         floaters.push({
           x: e.x,
           y: e.y,
@@ -4374,6 +4366,12 @@ function updateMorph(dt, joy) {
           e.dead = true;
           e.deadT = 0;
           smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+          // pinball launch only on a killed enemy; survivors in the blast hold position
+          const nm = nd || 1;
+          e.vx += (dx / nm) * 240 * fall;
+          e.vy += (dy / nm) * 240 * fall;
+          e.launched = 1.3;
+          e.vz = 58 * fall;
         }
       }
       // detonation burst: a spray of sparks at the impact point
