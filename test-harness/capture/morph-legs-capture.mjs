@@ -43,10 +43,40 @@ await page.$eval('#sLegHipW', (el) => {
 await page.waitForTimeout(900);
 await page.screenshot({ path: 'test-harness/output/morph-legs-all.png' });
 
+// reset, then exercise the NEW sliders: long thigh / short shin + big feet
+for (const id of ['sLegL', 'sLegT', 'sLegHipW']) {
+  await page.$eval(`#${id}`, (el) => {
+    el.value = '100';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+await page.$eval('#sLegThighL', (el) => {
+  el.value = '155';
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.$eval('#sLegShinL', (el) => {
+  el.value = '70';
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.$eval('#sLegFootL', (el) => {
+  el.value = '160';
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.$eval('#sLegFootW', (el) => {
+  el.value = '160';
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.waitForTimeout(900);
+await page.screenshot({ path: 'test-harness/output/morph-legs-segments.png' });
+
 const vals = await page.evaluate(() => ({
   legL: document.getElementById('vLegL').textContent,
   legT: document.getElementById('vLegT').textContent,
   hipW: document.getElementById('vLegHipW').textContent,
+  thighL: document.getElementById('vLegThighL').textContent,
+  shinL: document.getElementById('vLegShinL').textContent,
+  footL: document.getElementById('vLegFootL').textContent,
+  footW: document.getElementById('vLegFootW').textContent,
 }));
 
 console.log('console errors:', errors.length ? errors : 'NONE');

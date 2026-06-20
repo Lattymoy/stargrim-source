@@ -1201,6 +1201,10 @@ export function mkAnatomy(d) {
   return {
     legL,
     legT: d.legT || 1,
+    thighL: d.thighL || 1,
+    shinL: d.shinL || 1,
+    footL: d.footL || 1,
+    footW: d.footW || 1,
     hipW,
     armL: d.armL || 1,
     armT: d.armT || 1,
@@ -1636,7 +1640,13 @@ export function buildWalker(C, pose, dims, topo) {
     // LONGER segments than the hip height (9.3 reach vs 8.0 stand): the knees carry PERMANENT
     // deep flexion -- the legs are never geometrically forced straight, so every pose (stand,
     // walk, sprint crouch, air tuck) keeps a real bent-knee mech silhouette
-    const kneeD = ik2(hipD, footD, 4.8 * (A ? A.legL : 1), 4.5 * (A ? A.legL : 1), 1); // knee bends forward
+    const kneeD = ik2(
+      hipD,
+      footD,
+      4.8 * (A ? A.legL * A.thighL : 1),
+      4.5 * (A ? A.legL * A.shinL : 1),
+      1,
+    ); // knee bends forward
     // folded: thigh points back under the hull, shin folds forward (Z-fold), foot tucked mid
     const hip = LP([-2.6, side * 2.0, 2.5], hipD, wLegs);
     const knee = LP([-8.2, side * 2.0, 2.3], kneeD, wLegs);
@@ -1688,20 +1698,26 @@ export function buildWalker(C, pose, dims, topo) {
     // foot: ARTICULATED ankle once the legs lock -- a heel->toe slab pitched by the gait
     // (heel-strike lands toes-up, toe-off pushes the heel high) and by the air (toes point on
     // the rise, flex up to meet the landing). During the morph the foot stays a keyed block.
+    const fL = A ? A.footL : 1,
+      fW = A ? A.footW : 1; // foot length / width tuners (1 = unchanged)
     if (wLegs > 0.999) {
       const gaitHeel =
         fn < SFRAC ? Math.pow(Math.max(0, (fn / SFRAC - 0.68) / 0.32), 1.2) * 1.0 * gm : 0; // toe-off: heel drives up late in stance
       const gaitToe =
         fn >= SFRAC ? Math.max(0, ((fn - SFRAC) / (1 - SFRAC) - 0.55) / 0.45) * 0.6 * gm : 0; // toes up to meet the ground late in swing
       const airToe = -1.05 * tuck + 0.7 * reach; // point ballistic, flex for the ground
-      const heelP = [foot[0] - 1.8, foot[1], foot[2] + gaitHeel];
-      const toeP = [foot[0] + 2.5, foot[1], Math.max(foot[2] - 0.45, foot[2] + gaitToe + airToe)];
-      otaper(heelP, toeP, 2.55, 1.5, 1.9, 1.0, C.gun, C.gunD); // the foot: heel block tapering to the toe, pitched at the ankle
+      const heelP = [foot[0] - 1.8 * fL, foot[1], foot[2] + gaitHeel];
+      const toeP = [
+        foot[0] + 2.5 * fL,
+        foot[1],
+        Math.max(foot[2] - 0.45, foot[2] + gaitToe + airToe),
+      ];
+      otaper(heelP, toeP, 2.55 * fW, 1.5, 1.9 * fW, 1.0, C.gun, C.gunD); // the foot: heel block tapering to the toe, pitched at the ankle
       box(
-        heelP[0] - 0.4,
-        heelP[0] + 0.9,
-        foot[1] - 1.0,
-        foot[1] + 1.0,
+        heelP[0] - 0.4 * fL,
+        heelP[0] + 0.9 * fL,
+        foot[1] - 1.0 * fW,
+        foot[1] + 1.0 * fW,
         heelP[2],
         heelP[2] + 1.3,
         C.gunD,
@@ -1709,20 +1725,20 @@ export function buildWalker(C, pose, dims, topo) {
       ); // heel block
     } else {
       box(
-        foot[0] - 2.0,
-        foot[0] + 0.7,
-        foot[1] - 1.25,
-        foot[1] + 1.25,
+        foot[0] - 2.0 * fL,
+        foot[0] + 0.7 * fL,
+        foot[1] - 1.25 * fW,
+        foot[1] + 1.25 * fW,
         foot[2] - 0.55,
         foot[2] + 0.85,
         C.gun,
         C.gunD,
       );
       box(
-        foot[0] + 0.5,
-        foot[0] + 2.7,
-        foot[1] - 1.1,
-        foot[1] + 1.1,
+        foot[0] + 0.5 * fL,
+        foot[0] + 2.7 * fL,
+        foot[1] - 1.1 * fW,
+        foot[1] + 1.1 * fW,
         foot[2] - 0.55,
         foot[2] + 0.45,
         C.gun,
