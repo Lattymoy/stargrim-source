@@ -214,10 +214,11 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        Three maximally different starship characters to point you at a direction: mech (mechanical,
-        rhythmic), arc (electric, bright), organic (alive, deep). Mech + arc carry on a phone; organic is
-        deep (desktop / headphones, or EQ off). Surge = the wired fighter throb, for reference. Tap to loop,
-        ride the throttle, toggle the EQ. Tell me which lane to chase and I'll refine it.
+        Freesound finds -- real recorded/designed engine loops, not AI gen, so they sidestep the sub-bass /
+        treble extremes. Pyrite + stutter are CC0 (free to use); sci-fi is CC-BY (needs an author credit).
+        All three carry on a phone and have real movement. Surge = the wired fighter throb, for reference.
+        Tap to loop, ride the throttle, toggle the EQ. These are HQ previews; if you pick one I can pull the
+        full-quality original.
       </div>
     </header>
 
@@ -251,30 +252,31 @@
 
     <div id="root"></div>
     <div class="note">
-      These three sit far apart on purpose -- mechanical vs electric vs organic. Pick the lane that feels
-      closest (or name a reference: a film/game ship, a real engine, a word) and I'll generate variations in
-      that direction instead of spreading wide. The wired surge stays live until you choose.
+      Sources: pyrite + sci-fi by phantastonia, stutter by gerainsan (freesound.org). pyrite #320941 and
+      stutter #457045 are CC0 -- usable with no strings. sci-fi #270910 is CC-BY 4.0 -- usable if we credit
+      phantastonia in the game. Pick one and I'll grab the full-quality original, level it to the drive, and
+      wire it over surge. Want more Freesound options or a different search, say so.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-mech',
-          name: 'Mech · industrial',
-          path: '../audio/candidates/starship-mech.mp3',
-          desc: 'rhythmic mechanical chug, pistons + whirring · full-spectrum, carries on phone',
+          id: 'starship-pyrite',
+          name: 'Pyrite · CC0',
+          path: '../audio/candidates/starship-pyrite.mp3',
+          desc: 'mid-forward, restless churning movement · loud on phone, no sub · no credit needed',
         },
         {
-          id: 'starship-arc',
-          name: 'Arc · electric',
-          path: '../audio/candidates/starship-arc.mp3',
-          desc: 'crackling high-voltage energy + spark · bright, edgy',
+          id: 'starship-scifi',
+          name: 'Sci-fi · CC-BY',
+          path: '../audio/candidates/starship-scifi.mp3',
+          desc: 'balanced body + presence, alive · best all-rounder · needs a credit line',
         },
         {
-          id: 'starship-organic',
-          name: 'Organic · alive',
-          path: '../audio/candidates/starship-organic.mp3',
-          desc: 'breathing biomechanical growl, heavy movement · deep, best on desktop',
+          id: 'starship-stutter',
+          name: 'Stutter · CC0',
+          path: '../audio/candidates/starship-stutter.mp3',
+          desc: 'full-spectrum pulsing stutter · low body + airy top · no credit needed',
         },
         {
           id: 'starship-surge',
