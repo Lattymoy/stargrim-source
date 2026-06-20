@@ -61,7 +61,7 @@ import { renderBody } from './celestial/index.js';
 import { renderBlackHoleField, lensBackgroundPoint } from './celestial/blackHoleField.js';
 import { isCoreSystem } from './map/galaxyGen.js';
 import { worldRadius, scaleFor } from './scale.js';
-import { renderVesselInto, applyPaint } from '../vessel/vessel.js';
+import { renderVesselInto, paintBaseFlame } from '../vessel/vessel.js';
 import { CELESTIAL_TO_BIOME } from './biomePalettes.js';
 import {
   TRANSIT_TUNING,
@@ -328,7 +328,7 @@ export class VesselScene extends Scene {
     // the planet which already moved); its own multiplier sets that distance.
     if (sys.station) sys.station.orbitRadius = Math.round(sys.station.orbitRadius * sm);
     this._sys = sys;
-    applyPaint(this._seed);
+    paintBaseFlame(this._seed);
   }
 
   // Rebuild after a debug tuner change (seed switch / orbit-band), re-park in

@@ -12,6 +12,7 @@
 
 import { Runtime } from './Runtime.js';
 import { createGameState, setLocation } from './gameState.js';
+import { selectDesign, DESIGNS } from '../vessel/vessel.js';
 import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
 // The in-system view is FlightScene — the ORIGINAL forward-perspective scene
@@ -40,6 +41,12 @@ import {
  */
 export function startRuntime(canvas, opts = {}) {
   const game = opts.game || createGameState();
+
+  // Player hull: one of the three designs, picked from the save's root seed --
+  // random per new game, stable for a given save. Sets the shared vessel
+  // geometry + exhaust the scenes render. "For the time being" = a plain pick;
+  // a start-of-game chooser comes later.
+  selectDesign(DESIGNS[(Math.imul(game.rootSeed >>> 0, 2654435761) >>> 0) % DESIGNS.length]);
 
   const runtime = new Runtime(canvas, game);
   runtime.register(new StargazeScene());

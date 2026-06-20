@@ -455,6 +455,22 @@ export const NOZ = [
   [0, 11, 7.5],
   [17, 13, 4.2],
 ];
+// EXHAUST: per-design plume emitters [x, y, z, r] -- where renderVesselInto's
+// booster plumes spawn so the trails actually fit each hull. The freighter's
+// emit at its bell mouths (y -152.2); the destroyer's at its four aft bells;
+// the compact's at its two nacelle mouths. selectDesign() swaps curExhaust.
+const FREIGHTER_EXHAUST = NOZ.map(([nx, nz, nr]) => [nx, -152.2, nz, nr]);
+const COMBAT_EXHAUST = [
+  [-10, -118, 8, 4.6],
+  [10, -118, 8, 4.6],
+  [-10, -118, -8, 4.6],
+  [10, -118, -8, 4.6],
+];
+const COMPACT_EXHAUST = [
+  [-22, -48, 14, 4],
+  [22, -48, 14, 4],
+];
+let curExhaust = FREIGHTER_EXHAUST;
 for (const [nx, nz, nr] of NOZ) {
   prismY(nx, nz, nr * 0.8, -146, -126, 10, DARK, 0); // housing
   const segs = 10;
@@ -508,6 +524,10 @@ box(-26.4, -120, 18, -25, -118, 19.6, RUST, 1);
 box(25, -120, 18, 26.4, -118, 19.6, WINDOW, 1);
 box(-26.4, -120, -21.6, -25, -118, -20, WINDOW, 1);
 box(25, -120, -21.6, 26.4, -118, -20, RUST, 1);
+
+// snapshot the authored freighter (design #1) so selectDesign() can rebuild it
+// after a switch to a combat/compact hull cleared the shared `faces` buffer.
+const FREIGHTER_FACES = faces.slice();
 
 // ════════════════════════════════════════════════════════════════════════
 // PAINT GENOME — the geometry above is LOCKED; paint is the generated
@@ -644,6 +664,22 @@ export function applyPaint(seed) {
     else m = s; // cargo containers: not ship paint
     f.b = jitRamp(m, f.jit);
   }
+}
+
+function seedFlame(seed) {
+  const r = mulberry32((Math.imul(seed >>> 0, 40503) ^ 0x5bd1) >>> 0);
+  return pickW(r, FLAMES);
+}
+// The hull keeps its authored coat; ONLY the booster flame is seed-random. The
+// jet trail colour still varies (per system seed) while the hull livery is
+// fixed -- the game uses this instead of applyPaint() so there are no random
+// hull color schemes but the trails stay colourful.
+export function paintBaseFlame(seed) {
+  const flame = seed >>> 0 ? seedFlame(seed) : 'CLASSIC';
+  const eglow = flame === 'CLASSIC' ? EGLOW : mkRamp(FLAME_HUE[flame], 0.92, 0.22, 0.93, 0.42);
+  for (const f of faces) f.b = f.src === EGLOW ? jitRamp(eglow, f.jit) : jitRamp(f.src, f.jit);
+  curPaint = { eglow };
+  paintInfo = { cls: 'BASE', layout: 'BASE', flame };
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -999,9 +1035,9 @@ export function renderVesselInto(target, cam, tSec, burnT) {
         [9.5, 0.3, 0.11, c3],
       ];
       const nBlobs = burnT > 0.3 ? 9 : 4;
-      for (let i = 0; i < NOZ.length; i++) {
-        const [nx, nz, nr] = NOZ[i];
-        const R = rot(nx, -152.2, nz);
+      for (let i = 0; i < curExhaust.length; i++) {
+        const [nx, ny, nz, nr] = curExhaust[i];
+        const R = rot(nx, ny, nz);
         const bx = CX + R[0] * cam.scale;
         const by = CYs + (R[1] * ct - R[2] * stilt) * cam.scale;
         const flick = 1 - 0.15 + Math.random() * 0.3; // MIRROR flame stack
@@ -1126,6 +1162,8 @@ export function buildCombat() {
     [18, -14],
   ])
     box(sx - 1.5, -74, sz - 1.5, sx + 1.5, -70, sz + 1.5, EGLOW, 1); // maneuvering thruster
+
+  curExhaust = COMBAT_EXHAUST;
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -1277,5 +1315,26 @@ export function buildCompact() {
     prismY(nx, nz, 3.4, -48, -46, 10, DARK); // aft cap
   }
 
+  curExhaust = COMPACT_EXHAUST;
   applyPaint(0);
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// DESIGN DISPATCH -- the player hull is one of three. buildFreighter() rebuilds
+// the authored freighter (design #1) from its snapshot; selectDesign(id) swaps
+// the shared `faces` + curExhaust to any hull. The game picks one at startup.
+// ════════════════════════════════════════════════════════════════════════
+export const DESIGNS = ['freighter', 'combat', 'compact'];
+export function buildFreighter() {
+  faces.length = 0;
+  for (const f of FREIGHTER_FACES) {
+    f.b = f.src; // restore the authored coat
+    faces.push(f);
+  }
+  curExhaust = FREIGHTER_EXHAUST;
+}
+export function selectDesign(id) {
+  if (id === 'combat') buildCombat();
+  else if (id === 'compact') buildCompact();
+  else buildFreighter();
 }

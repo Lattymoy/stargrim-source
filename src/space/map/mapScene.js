@@ -30,7 +30,7 @@ import {
   vesselPose,
   TRANSIT_TUNING,
 } from '../../vessel/transit.js';
-import { renderVesselInto, applyPaint } from '../../vessel/vessel.js';
+import { renderVesselInto, paintBaseFlame } from '../../vessel/vessel.js';
 
 // galaxy-scale ship-traversal tuning, locked in prototypes/galaxy-traversal-lab.html.
 // followEase 1 = camera pinned to the vessel; the galaxy drifts past it.
@@ -272,9 +272,10 @@ export class MapScene extends Scene {
   // against the galaxy haze. heading turns the MODEL (nose +Y -> travel), not the camera.
   _drawShip(ctx, sx, sy, heading, burn, alpha = 1) {
     this._ensureShipBuf();
-    // repaint every frame: applyPaint mutates the global ship coat and the warp resets
-    // it to BASE, so a paint-once flag would leave the ship BASE after a warp.
-    applyPaint(this._shipSeed);
+    // repaint every frame: paintBaseFlame mutates the global ship coat and the
+    // warp resets it, so a paint-once flag would leave the ship wrong after a
+    // warp. Base hull (no random livery) + a seed-random booster flame.
+    paintBaseFlame(this._shipSeed);
     // a faint glow so the small ship reads against the galaxy haze (on the main canvas)
     const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, TRAVERSAL.SHIP_SCALE * 1100);
     gr.addColorStop(0, `rgba(150,210,255,${TRAVERSAL.SHIP_GLOW * alpha})`);
