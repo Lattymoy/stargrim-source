@@ -296,16 +296,21 @@ assert(
   'unchanged motion adds no gain calls (no per-frame thrash)',
 );
 
-// ---- 12b. the starship (surface craft) has NO drive of its own: it must not
-// borrow the vessel turbine (that bled into landings), so switching fades out ----
-setMovement('starship', true); // surface craft -> no mapped track
-await advance(2); // let the fade-out voice end
-assert(voiceCount() === 0, 'switching to the starship (no track) fades the drive out');
+// ---- 12b. the starship (surface craft) has its OWN drive: switching from the
+// vessel crossfades to the starship track -- it must NEVER borrow the vessel
+// turbine (that bled into landings before the split) ----
+setMovement('starship', true); // surface craft -> its own track
+await advance(2); // the vessel voice fades out, the starship voice loads + starts
+assert(voiceCount() === 1, 'switching to the starship plays its own drive (one voice)');
+assert(
+  playOrder[playOrder.length - 1] === 'travel-starship',
+  'the starship drive is its own track, not the vessel turbine',
+);
 
-// returning to the vessel in space brings the drive back
+// returning to the vessel in space crossfades back to the vessel track
 setMovement('vessel', true);
-await flush();
-assert(voiceCount() === 1, 'returning to the vessel re-starts the drive');
+await advance(2);
+assert(voiceCount() === 1, 'returning to the vessel crossfades back to one drive');
 assert(
   playOrder[playOrder.length - 1] === 'travel-vessel',
   'the restarted drive is the vessel track',

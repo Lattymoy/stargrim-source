@@ -400,7 +400,7 @@ export function onScene(sceneKey, opts) {
 // shipMotion(), and also forces null during descent/ascent so the space drive
 // never rides into a landing. One voice, crossfaded only when the FILE changes.
 // ─────────────────────────────────────────────────────────────
-const MOVE_TRACKS = { vessel: 'travel-vessel', starship: null }; // starship: own sound; never the turbine
+const MOVE_TRACKS = { vessel: 'travel-vessel', starship: 'travel-starship' }; // each ship its own drive
 const MOVE_GAIN_IDLE = 0.18; // parked / hovering -- the drive idling quiet
 const MOVE_GAIN_FULL = 0.6; // in transit / flying -- full
 const MOVE_RAMP = 0.7; // seconds, the gain swells between idle and full
