@@ -9,8 +9,8 @@ is a separate persistent runtime overlay that the surface scene does NOT opt int
 Built one component at a time, each solo-tuned by Mac's eye in the SURFACE tab of
 `prototypes/cockpit-hud.html`, then ported into the live `surfaceScene`.
 
-Status: AS-BUILT and live. All four components render in
-`src/space/surfaceScene.js` over the real terrain.
+Status: AS-BUILT and live. The five HUD components render in
+`src/space/surfaceScene.js` over the real terrain, plus a TAKE OFF confirm modal.
 
 ## The amber theme (shared)
 
@@ -103,9 +103,27 @@ field so the margin shows terrain through the frame, not a black slab. The field
 height is trimmed independently of the (frozen) dropdown height. Returns the
 per-item hit rects `{ items: [...] }` for tap routing.
 
-Live state: INVENTORY is the only built target (currently a stub; [[Inventory]]
-is not yet wired). SETTINGS and EXIT GAME are deferred stubs, kept visually
-uniform with INVENTORY.
+Live state: INVENTORY opens the inventory dropdown (Component 5, below). SETTINGS
+and EXIT GAME are deferred stubs, kept visually uniform with INVENTORY.
+
+## Component 5, inventory dropdown, `renderInventoryDropdown`
+
+The on-person stash, shown in the SAME top-bar dropdown as the settings menu (it
+is a sibling of `renderSettingsMenu`, not the cockpit cargo panel). Same frame: a
+full-width body growing down from the visor bracket arms, a translucent inset
+field (the margin shows terrain through the frame, not a black slab), side rails
+to a lit rounded bottom edge, content sliding down + fading in. Each row is one
+stash item -- an amber item icon (`drawItemIcon`: a gem for Glint, a hex core for
+a Warp Core, a square otherwise), the item name, and a right-aligned `x` + count.
+An empty stash shows a single EMPTY row. The panel height tracks the row count
+(unlike the menu's frozen height); the stash currently only holds Glint + Warp
+Cores, so it never exceeds two rows.
+
+It is **read only** -- there is no per-row tap target; the scene dismisses it on
+any tap. The data is `gameState.surfaceInv` (the on-person ground stash; see
+[[Economy & Loot]] / [[Inventory]]), passed in each frame. Distinct from the
+cockpit CARGO panel (`cargoPanel.js`), which is the full slot grid with weapon
+equip; the surface dropdown is just a read-only manifest of what you are carrying.
 
 ## The live integration, `surfaceScene.js` (AS-BUILT)
 
@@ -115,21 +133,29 @@ terrain, and routes taps in its pointer handlers.
 Rendering: pick the profile by aspect; draw the top bar (storing its hit rect),
 the floating stick if a finger drives, the action button bottom-right (storing a
 tap rect built from its center and radius, since `renderActionButton` returns
-nothing), and the settings menu if it is open or animating (storing the row hit
-rects). The menu eases via `_menuProg` toward `_menuOpen ? 1 : 0`.
+nothing), the settings menu if it is open or animating (storing the row hit
+rects), and the inventory dropdown if it is open or animating. The menu and the
+dropdown each ease (`_menuProg` / `_invProg`) toward their open flag
+(`_menuOpen` / `_invOpen`). `_renderHud` is gated on the HUD fade-in
+(`_arrFade`), so both are suppressed -- not drawn, no hit rects -- through the
+arrival descent and the exit ascent.
 
 Tap routing: the runtime forwards client coords plus a dpr (pushed via
 `setSceneDpr`); the HUD renders in buffer space, so a tap converts client to
 buffer (`x * dpr`). In `pointerDown`, HUD hit rects are checked BEFORE the
-joystick or flick claims the pointer, so a tap on the bar, button, or a menu row
-never also drives the walker:
+joystick or flick claims the pointer, so a tap on the bar, button, a menu row, or
+the inventory never also drives the walker. A tap is ignored entirely during the
+arrival descent or the exit ascent, then:
 
-1. if the menu is open, a tap on a row selects it and any tap closes the menu;
-2. else a tap on the top bar opens the menu;
-3. else a tap on the action button: in combat fires `requestSmash` (morph only,
+1. if the TAKE OFF confirm modal is open, CONFIRM starts the exit
+   (`startSurfaceExit`) and any other tap dismisses it;
+2. else if the inventory dropdown is open, any tap dismisses it (read only);
+3. else if the menu is open, a tap on a row selects it and any tap closes the menu;
+4. else a tap on the top bar opens the menu;
+5. else a tap on the action button: in combat fires `requestSmash` (morph only,
    consumed when the meter is full); out of combat toggles the morph
    (`exitMorph` / `enterMorph`);
-4. else the joystick / flick takes the pointer as before.
+6. else the joystick / flick takes the pointer as before.
 
 Claimed pointers are tracked in a set so `pointerMove` and `pointerUp` skip them
 (no drive, no flick).
@@ -142,11 +168,14 @@ Smash / Grow model the meter belongs to.
 Removed:
 
 - Weapon-swap: removed (the GREATSWORD / HEAVY BOLT toggle DOM button is gone).
-- The whole DOM control layer is gone, including TAKE OFF. The surface now has NO
-  DOM controls. Extraction (leaving the PLANET, back to orbit) will be a worldspace
-  interaction, not a HUD or DOM button, and is still pending. This is distinct from
-  exiting the SUIT (the morph), which the action button now does out of combat -
-  see [[On-Foot Starfarer Arc]].
+- The whole DOM control layer is gone, including the DOM TAKE OFF button. The
+  surface now has NO DOM controls. Extraction (leaving the PLANET, back to orbit)
+  is now an up-swipe in ship flight that arms a TAKE OFF confirm modal
+  (`renderExitConfirm`); CONFIRM runs the ascent (`startSurfaceExit`) and the
+  `isExiting()` falling edge hands back to orbit, stowing the on-person stash into
+  ship cargo on the way (see [[Economy & Loot]]). This is distinct from exiting
+  the SUIT (the morph), which the action button does out of combat -- see
+  [[On-Foot Starfarer Arc]].
 - The old on-canvas SMASH meter in `surfaceWorld` was removed: the action button's
   charge ring is the only smash readout now. The remaining `surfaceWorld` combat
   readouts (HP bar, enemies-left) are unchanged this pass; re-skinning them into
@@ -161,10 +190,12 @@ The tab remains the tuning surface for the cfg and the component look.
 
 ## Files
 
-- `src/ui/surfaceHud.js`: the four render helpers (`renderSurfaceTopBar`,
-  `renderFloatingStick`, `renderActionButton`, `renderSettingsMenu`) plus
-  `SURFACE_HUD_CFG` and `deriveHazard`. Pure render helpers: the caller supplies
-  the data and the per-frame cfg; nothing here owns state.
+- `src/ui/surfaceHud.js`: the render helpers (`renderSurfaceTopBar`,
+  `renderFloatingStick`, `renderActionButton`, `renderSettingsMenu`,
+  `renderInventoryDropdown` with `drawItemIcon` for the row glyphs, and
+  `renderExitConfirm`) plus `SURFACE_HUD_CFG` and `deriveHazard`. Pure render
+  helpers: the caller supplies the data and the per-frame cfg; nothing here owns
+  state.
 - `src/ui/weaponIcons.js`: `drawWeaponIcon` (the greatsword + heavy-bolt
   silhouettes) plus `ICON_ANGLE`.
 - `src/space/surfaceScene.js`: the live integration (`_renderHud`, the tap
@@ -178,11 +209,13 @@ Live, with the icons and the settings menu locked by Mac's eye. Queued, in order
 
 1. DONE (commit `83f72f5`): the out-of-combat action button exits the suit to the
    on-foot starfarer figure and back. See [[On-Foot Starfarer Arc]].
-2. Re-skin the `surfaceWorld` combat readouts (HP bar, enemies-left) into the
+2. DONE: the surface exit -- an up-swipe in ship flight arms a TAKE OFF confirm
+   modal (`renderExitConfirm`) whose CONFIRM runs the ascent.
+3. DONE: INVENTORY is wired -- the menu row opens the inventory dropdown
+   (Component 5), a read-only manifest of the on-person stash.
+4. Re-skin the `surfaceWorld` combat readouts (HP bar, enemies-left) into the
    amber HUD.
-3. The worldspace extraction (the surface exit), now that the TAKE OFF button is
-   gone.
-4. Optional: scale the cfg to the live buffer if the unscaled size difference
+5. Optional: scale the cfg to the live buffer if the unscaled size difference
    reads wrong on-device.
 
 Related: [[Cockpit HUD]], [[Surface Integration Arc]], [[Ground Combat]],

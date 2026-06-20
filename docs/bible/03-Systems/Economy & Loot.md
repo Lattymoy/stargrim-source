@@ -53,7 +53,9 @@ The shared **drop -> collect -> bank** pipeline, in the surface combat
 3. **Bank into the on-person stash.** [BUILT] `surfaceWorld` buffers the swept loot
    (`pendingLoot`) and `surfaceScene` drains it into the **ground stash**
    (`gameState.surfaceInv`, stacking items via `addStack`) -- NOT straight to cargo.
-   Loot is carried on your person until you return to the vessel.
+   Loot is carried on your person until you return to the vessel. The carried
+   stash is shown on the surface as a read-only top-bar dropdown ([[Surface HUD]]
+   Component 5, `renderInventoryDropdown`), opened from the INVENTORY menu row.
 
 ### Store + lose (the two-tier inventory)
 

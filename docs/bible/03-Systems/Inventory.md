@@ -30,6 +30,14 @@ The **same view represents the surface** (Mac):
 
 ### Where capacity lives
 
+> **As-built surface display (2026-06-20):** the cockpit CARGO bay opens this full
+> slot panel (`cargoPanel.js` + `cargoPanelController.js`). The SURFACE does NOT
+> reuse that panel: it shows the on-person stash (`gameState.surfaceInv`) in a
+> separate, read-only top-bar dropdown ([[Surface HUD]] Component 5,
+> `renderInventoryDropdown`) -- a manifest of carried items, no equip. The unified
+> slot view above is the design target; the dropdown is the current surface
+> representation.
+
 - **On a run, carry = the morph's `Storage` stat** ([[Morph Design]]). The slot
   count you can haul IS the morph's Storage; extracting a loaded morph is how a
   haul comes home, so a bigger-Storage morph carries more and risks more.
