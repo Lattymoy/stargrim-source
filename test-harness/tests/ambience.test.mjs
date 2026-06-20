@@ -176,14 +176,15 @@ assert(
 );
 assert(timers.length === 1, 'a rotation is scheduled');
 
-// ---- 2. flight <-> map share the set (no restart) ----
-const playsAfterEntry = playOrder.length;
+// ---- 2. flight -> map swaps the SPACE drone for the galaxy music bed ----
 onScene('map');
-await flush();
-assert(playOrder.length === playsAfterEntry, 'flight -> map does not restart the bed');
+await advance(3); // the SPACE drone fades out, the galaxy music bed fades in
+assert(voiceCount() === 1, 'entering map plays exactly one voice (the galaxy music bed)');
+assert(playOrder[playOrder.length - 1] === 'map-galaxy', 'the map plays the galaxy music track');
+assert(timers.length === 0, 'a single music bed schedules no rotation');
 onScene('flight');
-await flush();
-assert(playOrder.length === playsAfterEntry, 'map -> flight does not restart either');
+await advance(3); // the music fades out, the SPACE drone fades back in
+assert(voiceCount() === 1 && timers.length === 1, 'back in flight: the SPACE drone + rotation resume');
 
 // ---- 3 + 4. long session: crossfades, no immediate repeat, no node leak ----
 let maxVoices = voiceCount();

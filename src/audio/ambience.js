@@ -26,12 +26,18 @@ const SPACE_SET = [
   { file: 'bed-space-gravity', gain: 0.81 },
 ];
 
-// scene key -> bed set (an array). flight + map are "between the stars" -> SPACE.
-// Scenes not listed fade the bed out. A single-bed scene would be a 1-element set.
+// Music beds are full-length tracks, not the short WAV loops: they fetch .mp3 and
+// get their encoder-delay pad + any baked edge silence trimmed after decode so the
+// exact content loops gaplessly (see loadBed / trimEdgeSilence).
+const MUSIC_FILES = new Set(['map-galaxy']);
+
+// scene key -> bed set (an array). 'flight' (inside a solar system) is "between the
+// stars" -> the SPACE drone set; 'map' (the galaxy map) plays a single music bed.
+// Scenes not listed fade the bed out. A single-bed scene is a 1-element set.
 /** @type {Record<string, {file:string,gain:number}[]>} */
 const SCENE_BED = {
   flight: SPACE_SET,
-  map: SPACE_SET,
+  map: [{ file: 'map-galaxy', gain: 0.55 }], // galaxy-map score; replaces the drone, level-matched to it
 };
 
 // Surface beds: one per biome. On landing, the surface scene resolves the body's
@@ -87,6 +93,36 @@ export function resumeAmbience() {
   if (_ctx && _ctx.state === 'suspended' && _ctx.resume) _ctx.resume();
 }
 
+// Trim leading/trailing near-silence (an mp3's encoder-delay pad plus any baked
+// edge silence) off a decoded buffer so a full-track music bed loops seamlessly.
+// The short WAV loops are already exact PCM, so only music beds run through this.
+// No-ops on a buffer/context that can't expose channel data (e.g. test stubs).
+function trimEdgeSilence(buf, c) {
+  if (!buf || typeof buf.getChannelData !== 'function' || !c || !c.createBuffer) return buf;
+  const SIL = 0.0006; // ~-64 dBFS: silence/pad, never sustained music
+  const chs = buf.numberOfChannels;
+  const n = buf.length;
+  const data = [];
+  for (let k = 0; k < chs; k++) data.push(buf.getChannelData(k));
+  const loud = (i) => {
+    let m = 0;
+    for (let k = 0; k < chs; k++) {
+      const a = Math.abs(data[k][i]);
+      if (a > m) m = a;
+    }
+    return m;
+  };
+  let s = 0;
+  while (s < n && loud(s) < SIL) s++;
+  let e = n - 1;
+  while (e > s && loud(e) < SIL) e--;
+  if (s === 0 && e === n - 1) return buf;
+  const len = e - s + 1;
+  const out = c.createBuffer(chs, len, buf.sampleRate);
+  for (let k = 0; k < chs; k++) out.getChannelData(k).set(data[k].subarray(s, e + 1));
+  return out;
+}
+
 function loadBed(file) {
   if (_buffers.has(file)) return Promise.resolve(_buffers.get(file));
   if (_loading.has(file)) return _loading.get(file);
@@ -95,13 +131,17 @@ function loadBed(file) {
   // resolve against the deploy base (Vite injects BASE_URL, e.g. '/project-pace/');
   // a page-relative path breaks when served from the site root.
   const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+  const music = MUSIC_FILES.has(file);
   const p = (async () => {
     try {
-      // WAV (not mp3): a looping mp3 carries encoder-delay padding the browser
-      // can't trim without a gapless header, so it clicks at every loop seam. WAV
-      // decodes to exact PCM -- gapless. All 12 ambience loops (beds + drive) are WAV.
-      const res = await fetch(`${base}audio/signature/${file}.wav`);
-      const buf = await c.decodeAudioData(await res.arrayBuffer());
+      // Short loops are WAV: a looping mp3 carries encoder-delay padding the browser
+      // can't trim without a gapless header, so it clicks at every seam, and WAV
+      // decodes to exact PCM. Music beds are long full tracks (WAV would be ~30MB
+      // each), so they stay mp3 and get their silent edges trimmed after decode
+      // (trimEdgeSilence) -- that removes the same padding, so the content loops clean.
+      const res = await fetch(`${base}audio/signature/${file}.${music ? 'mp3' : 'wav'}`);
+      let buf = await c.decodeAudioData(await res.arrayBuffer());
+      if (music) buf = trimEdgeSilence(buf, c);
       _buffers.set(file, buf);
       return buf;
     } catch (e) {
