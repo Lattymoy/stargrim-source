@@ -214,11 +214,10 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        Freesound finds -- real recorded/designed engine loops, not AI gen, so they sidestep the sub-bass /
-        treble extremes. Pyrite + stutter are CC0 (free to use); sci-fi is CC-BY (needs an author credit).
-        All three carry on a phone and have real movement. Surge = the wired fighter throb, for reference.
-        Tap to loop, ride the throttle, toggle the EQ. These are HQ previews; if you pick one I can pull the
-        full-quality original.
+        Actual rocket booster roars (steady-burn, looped) -- deep weight with the crackle that lets them
+        carry on a phone. Heavy = deepest, roar = most movement, distant = most midrange (clearest on a
+        phone). All from one pack, CC-BY-NC (usable in a non-commercial game with a credit). Surge = the old
+        wired throb, for reference. Tap to loop, ride the throttle, toggle the EQ.
       </div>
     </header>
 
@@ -252,37 +251,37 @@
 
     <div id="root"></div>
     <div class="note">
-      Sources: pyrite + sci-fi by phantastonia, stutter by gerainsan (freesound.org). pyrite #320941 and
-      stutter #457045 are CC0 -- usable with no strings. sci-fi #270910 is CC-BY 4.0 -- usable if we credit
-      phantastonia in the game. Pick one and I'll grab the full-quality original, level it to the drive, and
-      wire it over surge. Want more Freesound options or a different search, say so.
+      Source: AERORckt rocket-roar pack on Freesound (#627117 / #627116 / #627112), CC-BY-NC 4.0 -- fine for
+      a free non-commercial build with a credit; would need replacing or licensing if Stargrim is ever sold.
+      HQ previews here. Pick one and I'll pull the full-quality original, level it to the drive, and wire it
+      over surge. Want a CC0 booster instead (no NC strings), or a SpaceX-specific search, say so.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-pyrite',
-          name: 'Pyrite · CC0',
-          path: '../audio/candidates/starship-pyrite.mp3',
-          desc: 'mid-forward, restless churning movement · loud on phone, no sub · no credit needed',
+          id: 'starship-booster-heavy',
+          name: 'Booster · heavy',
+          path: '../audio/candidates/starship-booster-heavy.mp3',
+          desc: 'steady rocket roar, more low end · the deepest, biggest weight',
         },
         {
-          id: 'starship-scifi',
-          name: 'Sci-fi · CC-BY',
-          path: '../audio/candidates/starship-scifi.mp3',
-          desc: 'balanced body + presence, alive · best all-rounder · needs a credit line',
+          id: 'starship-booster-roar',
+          name: 'Booster · roar',
+          path: '../audio/candidates/starship-booster-roar.mp3',
+          desc: 'steady roar with the most movement · churns + surges',
         },
         {
-          id: 'starship-stutter',
-          name: 'Stutter · CC0',
-          path: '../audio/candidates/starship-stutter.mp3',
-          desc: 'full-spectrum pulsing stutter · low body + airy top · no credit needed',
+          id: 'starship-booster-far',
+          name: 'Booster · distant',
+          path: '../audio/candidates/starship-booster-far.mp3',
+          desc: 'more midrange, distant roar · loudest + clearest on a phone',
         },
         {
           id: 'starship-surge',
-          name: 'Surge · fighter (compare)',
+          name: 'Surge · old (compare)',
           path: '../audio/candidates/starship-surge.mp3',
-          desc: 'the wired throb · for reference',
+          desc: 'the wired fighter throb · for reference',
         },
       ];
 
