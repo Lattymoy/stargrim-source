@@ -118,10 +118,11 @@ sprites (`renderBody`); the vessel is z-buffered (`renderVesselInto`); motion is
 the pure `transit.js` core (ORBIT->TRANSIT->ORBIT, harnessed, 21 assertions).
 The scene header carries the canonical summary.
 
-**Projection.** Top-down: pan by camera centre, scale by a FIXED zoom, squash Y
-by a fixed view pitch (`CAM.PITCH` 0.62). **No view rotation and no manual
-zoom** — both removed at Mac's call. Because there is no depth axis, the
-perspective bugs that killed take 3 cannot occur.
+**Projection.** Top-down: pan by camera centre, scale by zoom, squash Y
+by a fixed view pitch (`CAM.PITCH` 0.62). **No view rotation.** Manual zoom was
+later re-added as pinch/wheel zoom-**out** only: the framed scale is the zoom-IN
+cap, and a pinch pulls back to a `CAM.ZOOM_OUT` floor (0.4, ~2.5x wider). Because
+there is no depth axis, the perspective bugs that killed take 3 cannot occur.
 
 **One fixed scale, unified across devices.** `_fitZoom()` returns a fixed
 `BASE_ZOOM` (0.09); the opening scale is `BASE_ZOOM x START_ZOOM` (0.7), the
@@ -129,11 +130,43 @@ perspective bugs that killed take 3 cannot occur.
 one unified value so the layout reads identically and tunes once). There is no
 screen-fit — a wide system genuinely reads wide and you drag to explore it.
 
-**Drag-to-pan (the only manual control).** Drag scrolls the view:
+**Drag-to-pan + pinch-zoom (the manual controls).** Drag scrolls the view:
 `cam.panX/panY` is a world offset from the star, converted from the drag delta
 (screen->world, grab-the-map direction), clamped by `_panLimit()` to `PAN_LIMIT`
 (0.8) x the outer-orbit radius — so the system can be pushed to a screen edge but
 never scrolled fully out of view. A tap (movement < 8px) still selects a body.
+Pinch/wheel zoom-out (above) is the other manual control.
+
+**Camera follows the vessel on traversal (2026-06-19).** During a transit the
+camera follows the ship: each frame the pan eases toward the vessel's pose,
+`cam.panX += (pose.x - centre.x - panX) * min(1, dt * CAM.FOLLOW_EASE)`
+(`FOLLOW_EASE` 6), so the vessel stays roughly centred through the journey.
+Because it EASES (not a hard set), engaging the follow glides the camera in
+instead of snapping, and the residual lag is speed-proportional (`~ v/k`): the
+ship leads slightly toward the travel direction during cruise and re-centres as
+it slows into orbit. A real drag (`moved >= 8`) sets `_followReleased`, breaking
+the follow for the rest of that trip (look around freely); selecting a new
+destination clears it to re-engage. **Parked/orbiting is unchanged** — no transit
+means the pan simply holds (star-centred, or wherever dragged, or the
+returned-from-surface body lock via `_camFollowId`), so arrival leaves the camera
+where the vessel stopped (no snap back to the star). Zoom is independent (the
+follow only touches pan).
+
+The galaxy view (`mapScene`) follows the vessel too, but harder:
+`TRAVERSAL.FOLLOW_EASE` 1 PINS the camera to the ship every frame (zero lag) and
+always (not gated on transit), so the galaxy is always vessel-centred. The vessel
+scene eases instead, so it can keep the parked star-framing + drag between trips.
+
+**Follow audit (2026-06-19).** The only `orbit->transit` transition is
+`selectTarget` (tap-to-navigate, line ~1108), and `_followReleased` resets right
+before it, so the follow engages on exactly the right event; `startOrbit` (entry,
+surface-return) stays in orbit mode, so the follow never fires while parked.
+Numerically traced the ease across a transit: smooth glide-in (no teleport),
+bounded speed-proportional lag, convergence as the ship slows, pan holds on
+arrival. Centring checks out: when the pan reaches `pose - centre`, `cam.x = pose`,
+so `_project(pose)` lands the ship at screen centre. Drag, pinch, the parked
+star-frame, and the surface-return body lock all verified intact; the ease is
+frame-time scaled (`min(1, dt*rate)`), so it is FPS-independent.
 
 **Bodies: ONE fixed cosmetic size per type, scaling with zoom.** `DRAW_CLAMP`
 gives every body of a type a single fixed radius — planet 22, moon 12, station

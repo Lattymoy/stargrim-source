@@ -16,9 +16,10 @@
 //     and zoomed out to show the whole system;
 //   - selecting a body AUTO-NAVIGATES + AUTO-ORBITS it (no free flight),
 //     the path routing AROUND THE STAR (the one body it can't overlap);
-//   - manual control is DRAG-TO-PAN only (view rotation AND zoom both removed):
-//     a fixed world→screen scale, drag to scroll the system, clamped so it
-//     never scrolls fully out of view;
+//   - manual controls are DRAG-TO-PAN + pinch/wheel ZOOM-OUT (view rotation
+//     removed); during transit the camera FOLLOWS the vessel (eased), holding
+//     the parked star-frame between trips; pan clamped so the system never
+//     scrolls fully out of view;
 //   - WARP leaves the system (the gate's old travel role, on the ship). The
 //     galaxy is reached from the map, not by zooming out here.
 //
