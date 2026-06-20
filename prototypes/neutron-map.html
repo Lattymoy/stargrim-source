@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Neutron star on the galaxy map</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #030305;
+        color: #cdd6ec;
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 8px 10px 4px;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 14px;
+      }
+      header p {
+        margin: 3px 0 0;
+        color: #7d8aa8;
+        font-size: 11px;
+      }
+      .stage {
+        padding: 6px 10px;
+      }
+      .lbl {
+        font-size: 11px;
+        letter-spacing: 0.4px;
+        color: #8a96b4;
+        margin: 8px 0 3px;
+      }
+      canvas {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 1px solid #161c2e;
+        border-radius: 6px;
+        background: #000;
+        image-rendering: pixelated;
+      }
+      #mapCv {
+        aspect-ratio: 3/2;
+      }
+      #stripCv {
+        aspect-ratio: 5/1;
+      }
+      .controls {
+        position: sticky;
+        bottom: 0;
+        background: #06080f;
+        border-top: 1px solid #131a2c;
+        padding: 8px 10px 12px;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 6px;
+        -webkit-overflow-scrolling: touch;
+      }
+      button {
+        min-height: 44px;
+        flex: 0 0 auto;
+        background: #111c34;
+        color: #cdd6ec;
+        border: 1px solid #243757;
+        border-radius: 6px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+      button:active {
+        background: #1b2d50;
+      }
+      .slider {
+        margin: 5px 0;
+      }
+      .slider label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #8a96b4;
+        margin-bottom: 2px;
+      }
+      .slider label b {
+        color: #cdd6ec;
+        font-variant-numeric: tabular-nums;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 26px;
+        -webkit-appearance: none;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 4px;
+        background: #243757;
+        border-radius: 3px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        margin-top: -11px;
+        border-radius: 50%;
+        background: #6aa0e0;
+        border: 2px solid #cdd6ec;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #6aa0e0;
+        border: 2px solid #cdd6ec;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Neutron star on the galaxy map</h1>
+      <p>
+        The real game node render (`renderBody`) at map scale, on the real galaxy nebula, scattered
+        among regular stars. Does the neutron star read as a distinct feature? Toggle Labels to mark
+        which nodes are neutron stars. NODE SIZE = regular star px; NEUTRON x = how much bigger the
+        neutron feature is drawn (like the black-hole core stands out).
+      </p>
+    </header>
+    <div class="stage">
+      <div class="lbl">GALAXY MAP PATCH</div>
+      <canvas id="mapCv"></canvas>
+      <div class="lbl">NEUTRON STAR AT SHRINKING MAP SIZES (48 → 12 px)</div>
+      <canvas id="stripCv"></canvas>
+    </div>
+    <div class="controls">
+      <div class="row">
+        <button id="reseed">Reseed</button>
+        <button id="pause">Pause</button>
+        <button id="labels">Labels: off</button>
+      </div>
+      <div class="slider">
+        <label>NODE SIZE (regular stars)<b id="nodeV">22</b></label>
+        <input type="range" id="node" min="10" max="56" step="1" value="22" />
+      </div>
+      <div class="slider">
+        <label>NEUTRON x (feature prominence)<b id="multV">1.6</b></label>
+        <input type="range" id="mult" min="1" max="3" step="0.1" value="1.6" />
+      </div>
+      <div class="slider">
+        <label>NEBULA SCALE<b id="scaleV">2</b></label>
+        <input type="range" id="scale" min="0.5" max="5" step="0.1" value="2" />
+      </div>
+    </div>
+
+    <script type="module">
+      import { renderBody } from '../src/space/celestial/index.js';
+      import {
+        sampleNebula,
+        NEBULA_TUNING,
+        NEB_FIELD_SEED,
+        galaxyFieldAnchor,
+        galaxyPalette,
+      } from '../src/space/map/nebulaField.js';
+
+      const $ = (id) => document.getElementById(id);
+      const REGULAR = ['yellow_dwarf', 'red_giant', 'white_dwarf'];
+      const rnd = (s, k) => {
+        // small deterministic hash for layout
+        let h = (s ^ (k * 2654435761)) >>> 0;
+        h = Math.imul(h ^ (h >>> 15), 2246822519);
+        h = Math.imul(h ^ (h >>> 13), 3266489917);
+        return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+      };
+
+      const S = {
+        galaxySeed: (Math.random() * 0xffffffff) >>> 0,
+        nodeSize: 22,
+        mult: 1.6,
+        scale: 2,
+        labels: false,
+        paused: false,
+      };
+
+      // ── seeded scatter of nodes; 2 of them are neutron stars ──
+      let nodes = [];
+      function buildNodes() {
+        const g = S.galaxySeed;
+        const N = 11;
+        const neutronIdx = new Set([
+          1 + Math.floor(rnd(g, 91) * (N - 1)),
+          1 + Math.floor(rnd(g, 92) * (N - 1)),
+        ]);
+        nodes = [];
+        for (let i = 0; i < N; i++) {
+          const isNeutron = neutronIdx.has(i);
+          nodes.push({
+            x: 0.07 + rnd(g, i * 3 + 1) * 0.86,
+            y: 0.1 + rnd(g, i * 3 + 2) * 0.8,
+            seed: (g ^ (i * 0x9e37)) >>> 0,
+            classId: isNeutron ? 'neutron_star' : REGULAR[Math.floor(rnd(g, i * 3 + 3) * 3)],
+            isNeutron,
+          });
+        }
+      }
+
+      // ── nebula backdrop (cached per galaxy seed + scale) ──
+      const nbuf = document.createElement('canvas');
+      const nbx = nbuf.getContext('2d');
+      let nebKey = '';
+      function ensureNebula() {
+        const key = `${S.galaxySeed}:${S.scale.toFixed(1)}`;
+        if (key === nebKey) return;
+        nebKey = key;
+        const NW = 210,
+          NH = 140;
+        nbuf.width = NW;
+        nbuf.height = NH;
+        const img = nbx.createImageData(NW, NH);
+        const d = img.data;
+        const T = { ...NEBULA_TUNING, palStops: galaxyPalette(S.galaxySeed) };
+        const [ax, ay] = galaxyFieldAnchor(S.galaxySeed, null, null);
+        for (let py = 0; py < NH; py++) {
+          for (let px = 0; px < NW; px++) {
+            const neb = sampleNebula(ax + px * S.scale, ay + py * S.scale, NEB_FIELD_SEED, T);
+            const o = (py * NW + px) * 4;
+            d[o] = Math.min(255, 6 + neb[0]);
+            d[o + 1] = Math.min(255, 7 + neb[1]);
+            d[o + 2] = Math.min(255, 12 + neb[2]);
+            d[o + 3] = 255;
+          }
+        }
+        nbx.putImageData(img, 0, 0);
+      }
+
+      // ── regular-star sprite cache (rendered once; they don't animate here) ──
+      const starCache = new Map();
+      function regularSprite(node, px) {
+        const key = `${node.classId}:${node.seed}:${px}`;
+        let c = starCache.get(key);
+        if (!c) {
+          const res = renderBody({
+            type: 'star',
+            classId: node.classId,
+            seed: node.seed,
+            rotation: 0.3,
+          });
+          c = document.createElement('canvas');
+          c.width = res.canvas.width;
+          c.height = res.canvas.height;
+          c.getContext('2d').drawImage(res.canvas, 0, 0);
+          starCache.set(key, c);
+          if (starCache.size > 60) starCache.delete(starCache.keys().next().value);
+        }
+        return c;
+      }
+
+      const mapCv = $('mapCv');
+      const mctx = mapCv.getContext('2d');
+      let bgDots = null;
+      function drawMap(rot) {
+        ensureNebula();
+        const W = (mapCv.width = mapCv.clientWidth || 360);
+        const H = (mapCv.height = Math.round((W * 2) / 3));
+        mctx.imageSmoothingEnabled = false;
+        mctx.drawImage(nbuf, 0, 0, W, H);
+        // faint background star dots (seeded, static)
+        if (!bgDots)
+          bgDots = Array.from({ length: 90 }, (_, i) => [
+            rnd(S.galaxySeed, i + 500),
+            rnd(S.galaxySeed, i + 900),
+            rnd(S.galaxySeed, i + 1300),
+          ]);
+        mctx.globalAlpha = 1;
+        for (const [dx, dy, db] of bgDots) {
+          mctx.fillStyle = `rgba(${(180 + db * 60) | 0},${(190 + db * 50) | 0},${220},${0.25 + db * 0.5})`;
+          mctx.fillRect((dx * W) | 0, (dy * H) | 0, 1, 1);
+        }
+        // nodes
+        mctx.imageSmoothingEnabled = false;
+        for (const n of nodes) {
+          const cxp = n.x * W,
+            cyp = n.y * H;
+          const px = n.isNeutron ? S.nodeSize * S.mult : S.nodeSize;
+          let spr;
+          if (n.isNeutron) {
+            const res = renderBody({
+              type: 'star',
+              classId: 'neutron_star',
+              seed: n.seed,
+              rotation: rot,
+              drawPx: px,
+            });
+            spr = res.canvas;
+          } else {
+            spr = regularSprite(n, px);
+          }
+          mctx.drawImage(spr, cxp - px / 2, cyp - px / 2, px, px);
+          if (S.labels && n.isNeutron) {
+            mctx.strokeStyle = 'rgba(255,210,140,0.9)';
+            mctx.lineWidth = 1;
+            mctx.beginPath();
+            mctx.arc(cxp, cyp, px * 0.7, 0, 6.283);
+            mctx.stroke();
+            mctx.fillStyle = 'rgba(255,210,140,0.95)';
+            mctx.font = '9px system-ui';
+            mctx.fillText('neutron', cxp + px * 0.7 + 2, cyp + 3);
+          }
+        }
+      }
+
+      // ── size-progression strip: the neutron star shrinking ──
+      const stripCv = $('stripCv');
+      const sctx = stripCv.getContext('2d');
+      const sizes = [48, 36, 26, 18, 12];
+      function drawStrip(rot) {
+        const W = (stripCv.width = stripCv.clientWidth || 360);
+        const H = (stripCv.height = Math.round(W / 5));
+        sctx.imageSmoothingEnabled = false;
+        sctx.clearRect(0, 0, W, H);
+        sctx.fillStyle = '#05060c';
+        sctx.fillRect(0, 0, W, H);
+        const cell = W / 5;
+        for (let i = 0; i < sizes.length; i++) {
+          const px = Math.min(sizes[i], H - 6);
+          const res = renderBody({
+            type: 'star',
+            classId: 'neutron_star',
+            seed: S.galaxySeed ^ 0xbeef,
+            rotation: rot,
+            drawPx: px,
+          });
+          sctx.drawImage(res.canvas, i * cell + (cell - px) / 2, (H - px) / 2, px, px);
+        }
+      }
+
+      // ── loop ──
+      let rot = 0,
+        last = 0;
+      function frame(t) {
+        const dt = last ? Math.min(50, t - last) : 16;
+        last = t;
+        if (!S.paused) rot += dt * 0.0012;
+        drawMap(rot);
+        drawStrip(rot);
+        requestAnimationFrame(frame);
+      }
+
+      // ── controls ──
+      function bind(id, key, fmt) {
+        $(id).addEventListener('input', (e) => {
+          S[key] = parseFloat(e.target.value);
+          $(id + 'V').textContent = fmt(S[key]);
+          if (key === 'scale') nebKey = '';
+        });
+      }
+      bind('node', 'nodeSize', (v) => String(v | 0));
+      bind('mult', 'mult', (v) => v.toFixed(1));
+      bind('scale', 'scale', (v) => v.toFixed(1));
+      $('reseed').addEventListener('click', () => {
+        S.galaxySeed = (Math.random() * 0xffffffff) >>> 0;
+        nebKey = '';
+        bgDots = null;
+        starCache.clear();
+        buildNodes();
+      });
+      $('pause').addEventListener('click', (e) => {
+        S.paused = !S.paused;
+        e.target.textContent = S.paused ? 'Play' : 'Pause';
+      });
+      $('labels').addEventListener('click', (e) => {
+        S.labels = !S.labels;
+        e.target.textContent = S.labels ? 'Labels: on' : 'Labels: off';
+      });
+
+      buildNodes();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
