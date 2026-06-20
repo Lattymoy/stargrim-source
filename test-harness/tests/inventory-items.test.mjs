@@ -19,7 +19,17 @@ function ok(name, fn) {
   }
 }
 
-const KINDS = ['weapon', 'melee', 'suit', 'backpack', 'ammo', 'consumable', 'material', 'warpcore'];
+const KINDS = [
+  'weapon',
+  'melee',
+  'suit',
+  'backpack',
+  'ammo',
+  'consumable',
+  'material',
+  'warpcore',
+  'glint',
+];
 const isPosInt = (n) => Number.isInteger(n) && n > 0;
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
 const isStr = (s) => typeof s === 'string' && s.length > 0;
@@ -131,6 +141,24 @@ ok('warp cores carry only the universal block (no kind-specific fields)', () => 
     'effect',
   ];
   return itemsByKind('warpcore').every((m) => extra.every((k) => !(k in m)));
+});
+
+ok('glint carries only the universal block (no kind-specific fields)', () => {
+  const extra = [
+    'damage',
+    'fireRate',
+    'range',
+    'magSize',
+    'ammoType',
+    'slotClass',
+    'swingSpeed',
+    'envRating',
+    'defense',
+    'gridW',
+    'gridH',
+    'effect',
+  ];
+  return itemsByKind('glint').every((m) => extra.every((k) => !(k in m)));
 });
 
 // ── cross-references ──

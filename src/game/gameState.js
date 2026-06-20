@@ -36,7 +36,7 @@ import { randomShipSpec, sanitizeSpec } from '../sprite/ship/index.js';
  *   is implied by how deep this is (galaxy -> map, system -> flight, body ->
  *   surface), but `scene` is tracked explicitly for the runtime.
  * @property {string} scene   current scene key ('map' | 'flight' | 'surface' | ...)
- * @property {number} glint   soft-currency wallet (combat loot); see Economy & Loot
+ * @property {{id: string, qty: number}[]} surfaceInv on-person surface loot (stacking items), stored to cargo at the vessel + lost on death
  * @property {object} ship    persistent ship: { spec, hull, fuel, cargo, weapon }
  * @property {object} crew    persistent crew roster (from starfarer/roster)
  * @property {object} progress persistent run progress (discovered, missions, flags)
@@ -58,7 +58,7 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
     rootSeed: seed,
     location: universeLocation(DEFAULT_UNIVERSE_SEED),
     scene: 'map',
-    glint: 0, // soft currency wallet (earned from combat loot); see Economy & Loot
+    surfaceInv: [], // on-person surface loot (stacking items); stored to cargo at the vessel, lost on death
     ship: {
       spec: sanitizeSpec(randomShipSpec(seed)),
       hull: 1, // 0..1 fraction; persistent damage

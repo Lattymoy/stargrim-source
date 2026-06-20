@@ -35,6 +35,7 @@ const KIND_TIER = {
   consumable: 0.6,
   material: 0.46,
   warpcore: 0.9,
+  glint: 0.95,
 };
 const KIND_LABEL = {
   weapon: 'WEAPON',
@@ -46,6 +47,7 @@ const KIND_LABEL = {
   material: 'MATERIAL',
   morph: 'MORPH',
   warpcore: 'WARP CORE',
+  glint: 'GLINT',
 };
 // stub flavour copy (placeholder — real descriptions come later)
 const STUB_DESC = {
@@ -57,6 +59,8 @@ const STUB_DESC = {
   consumable: 'Single-use field item with an immediate effect when applied.',
   material: 'Salvage stock — traded at outposts or refined into components.',
   warpcore: 'Charged singularity cell. Folds space between linked systems; one core per jump.',
+  glint:
+    'Refined stellar glint -- the galaxy-wide salvage standard, prised from anything that falls.',
   morph: 'Combat chassis defining your frame, armour and gait in the field.',
 };
 const STAT_LABELS = {

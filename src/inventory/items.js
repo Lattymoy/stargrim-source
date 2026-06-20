@@ -91,6 +91,15 @@ const LIST = [
     stack: 99,
     value: 0,
   },
+  {
+    id: 'glint',
+    name: 'Glint',
+    kind: 'glint',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 1,
+  },
 
   // ── ammo (itemized, stacks high; ammoType links to a weapon) ──
   {

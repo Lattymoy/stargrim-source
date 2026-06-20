@@ -54,6 +54,13 @@ import {
   renderExitConfirm,
 } from '../ui/surfaceHud.js';
 
+// merge a stack into an inventory list ([{ id, qty }]): bump the qty if present, else push
+function addStack(inv, id, qty) {
+  const slot = inv.find((s) => s.id === id);
+  if (slot) slot.qty += qty;
+  else inv.push({ id, qty });
+}
+
 export class SurfaceScene extends Scene {
   constructor() {
     super('surface');
@@ -169,13 +176,10 @@ export class SurfaceScene extends Scene {
       // bank loot the wave-clear vacuum has swept to the player (surfaceWorld buffers it)
       const loot = takePendingLoot();
       if (loot && this._game) {
-        this._game.glint = (this._game.glint || 0) + loot.glint;
-        if (loot.cores && this._game.ship && this._game.ship.cargo) {
-          const cargo = this._game.ship.cargo;
-          const slot = cargo.find((c) => c.id === 'warpcore');
-          if (slot) slot.qty += loot.cores;
-          else cargo.push({ id: 'warpcore', qty: loot.cores });
-        }
+        // loot lands in the on-person stash (surfaceInv); stored to cargo back at the vessel
+        const inv = this._game.surfaceInv || (this._game.surfaceInv = []);
+        if (loot.glint) addStack(inv, 'glint', loot.glint);
+        if (loot.cores) addStack(inv, 'warpcore', loot.cores);
       }
     }
     // the surface HUD is held back through the arrival descent AND the exit ascent, then fades in
@@ -191,6 +195,12 @@ export class SurfaceScene extends Scene {
     // landed body so the vessel re-parks where it left.
     const exiting = isExiting();
     if (this._wasExiting && !exiting) {
+      // returned to the vessel: stow the on-person stash into the ship cargo
+      const g = this._game;
+      if (g && g.surfaceInv && g.surfaceInv.length && g.ship && g.ship.cargo) {
+        for (const s of g.surfaceInv) addStack(g.ship.cargo, s.id, s.qty);
+        g.surfaceInv = [];
+      }
       this.requestTransition({
         to: 'flight',
         location: {
