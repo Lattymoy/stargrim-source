@@ -2,7 +2,7 @@
 
 **Status:** PROTOTYPE / PLAYABLE (2026-05-29). Mechanics feel locked-good; **design direction is intentionally open.** What the combat is FOR - its fantasy, core loop, and what the player optimizes - is an unresolved design question we are deliberately sitting on. This doc records what is BUILT, not a committed design.
 
-**Surface:** `prototypes/combat-prototype.html` (root, registered in `vite.config.js`). Live: `https://lattymoy.github.io/project-pace/prototypes/combat-prototype.html`.
+**Surface:** `prototypes/combat-prototype.html` (root, registered in `vite.config.js`). Live: `https://lattymoy.github.io/stargrim-source/prototypes/combat-prototype.html`.
 
 See [[Rendering & Display]] for the coordinate system / buffer / render order this builds on, and [[Equipment Layering]] for the weapon-stance depth model it ports.
 

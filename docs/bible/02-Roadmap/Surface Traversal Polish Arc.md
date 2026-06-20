@@ -24,7 +24,7 @@ prototype from the on-foot surface/combat scene; this arc is only about the trav
 and look. The rover model is shared via `prototypes/rover.js` (the buggy-modeler is the
 locked authoring tool for it; `rover.js` is an acknowledged duplicate of that module).
 
-Deploy: `https://lattymoy.github.io/project-pace/prototypes/surface-view.html`
+Deploy: `https://lattymoy.github.io/stargrim-source/prototypes/surface-view.html`
 
 ### Already shipped + live (the baseline this arc polishes)
 

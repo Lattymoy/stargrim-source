@@ -2,7 +2,7 @@
 
 **Status:** PARTIAL (2026-05-28). Pack + strap rig element LIVE in the rig; holster system + tuning live in the prototype. Back-weapon mount positions still PROVISIONAL (not eye-tuned).
 
-**Tuning ground:** `prototypes/weapon-stance-prototype.html` (root, registered in `vite.config.js`). Live URL: `https://lattymoy.github.io/project-pace/prototypes/weapon-stance-prototype.html`. Views: Stance / Walk / Design / Holsters / Pack, plus Flip (toggle facing) and Lock (disable sliders so the panel scrolls without changing values).
+**Tuning ground:** `prototypes/weapon-stance-prototype.html` (root, registered in `vite.config.js`). Live URL: `https://lattymoy.github.io/stargrim-source/prototypes/weapon-stance-prototype.html`. Views: Stance / Walk / Design / Holsters / Pack, plus Flip (toggle facing) and Lock (disable sliders so the panel scrolls without changing values).
 
 See [[Critical Rules]] for the universal pixel/transform conventions and [[Locked Specs]] for the canonical palette.
 

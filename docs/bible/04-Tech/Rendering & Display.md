@@ -73,4 +73,4 @@ Trauma model, hooked on `fire()` and on melee impact:
 
 ## Key file
 
-`prototypes/combat-prototype.html` - `resize`, `sx` / `sy`, `camX`, `drawArena`, `render`, `shakeTrauma`. Live: `https://lattymoy.github.io/project-pace/prototypes/combat-prototype.html`.
+`prototypes/combat-prototype.html` - `resize`, `sx` / `sy`, `camX`, `drawArena`, `render`, `shakeTrauma`. Live: `https://lattymoy.github.io/stargrim-source/prototypes/combat-prototype.html`.

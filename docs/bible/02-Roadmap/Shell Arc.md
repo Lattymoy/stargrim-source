@@ -4,7 +4,7 @@
 prototypes (flight, ground combat, the galaxy/universe map, the system schematic) into one
 game: a single raw-canvas runtime that owns the canvas, loop, input, and persistent game
 state, with scenes that mount/swap in memory and seamless in-memory transitions (no page
-reloads). All 5 phases shipped + audited. Live: `https://lattymoy.github.io/project-pace/`.
+reloads). All 5 phases shipped + audited. Live: `https://lattymoy.github.io/stargrim-source/`.
 
 Phase status — **0** ✅ (spine/state/Scene contract, `956bde6` audit) · **1** ✅ (runtime
 harness + map, `1d4a659`) · **2** ✅ (flight scene + DOM controls + stargate warp,

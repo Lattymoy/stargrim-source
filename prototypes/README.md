@@ -2,7 +2,7 @@
 
 Every standalone page under `prototypes/` and `editors/`. All are registered in
 `vite.config.js` (`rollupOptions.input`) and deploy to
-`https://lattymoy.github.io/project-pace/<path>` — a page must be registered
+`https://lattymoy.github.io/stargrim-source/<path>` — a page must be registered
 there or it 404s on gh-pages.
 
 **Status** = whether the system is wired into the live runtime game
