@@ -24,6 +24,7 @@ export default defineConfig({
         aiSoundLab: resolve(__dirname, 'prototypes/ai-sound-lab.html'),
         spaceBedLab: resolve(__dirname, 'prototypes/space-bed-lab.html'),
         mapMusicLab: resolve(__dirname, 'prototypes/map-music-lab.html'),
+        vesselDriveLab: resolve(__dirname, 'prototypes/vessel-drive-lab.html'),
         surfaceBedLab: resolve(__dirname, 'prototypes/surface-bed-lab.html'),
         flightAudioLab: resolve(__dirname, 'prototypes/flight-audio-lab.html'),
         galaxyRedesign: resolve(__dirname, 'prototypes/galaxy-redesign.html'),
