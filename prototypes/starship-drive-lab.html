@@ -214,10 +214,10 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        A different direction for the starship engine -- away from the fighter/deep family. Mech is a
-        rhythmic industrial chug; plasma is a streaming energy drive. Both carry on a phone (real midrange),
-        with the MOBILE EQ toggle below. Surge (the wired fighter throb) is in to compare. Tap to loop, ride
-        the throttle for hover vs full.
+        Three maximally different starship characters to point you at a direction: mech (mechanical,
+        rhythmic), arc (electric, bright), organic (alive, deep). Mech + arc carry on a phone; organic is
+        deep (desktop / headphones, or EQ off). Surge = the wired fighter throb, for reference. Tap to loop,
+        ride the throttle, toggle the EQ. Tell me which lane to chase and I'll refine it.
       </div>
     </header>
 
@@ -251,9 +251,9 @@
 
     <div id="root"></div>
     <div class="note">
-      Two new directions to react to: mech (mechanical, rhythmic, gritty) and plasma (energy, bright,
-      flowing). If one feels right I'll refine it; if you want yet another flavour -- pulsing electronic,
-      organic, warp-hum -- say so and I'll generate it. The wired surge stays live until you pick.
+      These three sit far apart on purpose -- mechanical vs electric vs organic. Pick the lane that feels
+      closest (or name a reference: a film/game ship, a real engine, a word) and I'll generate variations in
+      that direction instead of spreading wide. The wired surge stays live until you choose.
     </div>
 
     <script type="module">
@@ -262,19 +262,25 @@
           id: 'starship-mech',
           name: 'Mech · industrial',
           path: '../audio/candidates/starship-mech.mp3',
-          desc: 'rhythmic mechanical chug, pistons + whirring parts · full-spectrum, dynamic',
+          desc: 'rhythmic mechanical chug, pistons + whirring · full-spectrum, carries on phone',
         },
         {
-          id: 'starship-plasma',
-          name: 'Plasma · energy stream',
-          path: '../audio/candidates/starship-plasma.mp3',
-          desc: 'streaming ionized energy with electric shimmer · bright, otherworldly',
+          id: 'starship-arc',
+          name: 'Arc · electric',
+          path: '../audio/candidates/starship-arc.mp3',
+          desc: 'crackling high-voltage energy + spark · bright, edgy',
+        },
+        {
+          id: 'starship-organic',
+          name: 'Organic · alive',
+          path: '../audio/candidates/starship-organic.mp3',
+          desc: 'breathing biomechanical growl, heavy movement · deep, best on desktop',
         },
         {
           id: 'starship-surge',
-          name: 'Surge · current (compare)',
+          name: 'Surge · fighter (compare)',
           path: '../audio/candidates/starship-surge.mp3',
-          desc: 'the wired fighter throb · for reference',
+          desc: 'the wired throb · for reference',
         },
       ];
 
