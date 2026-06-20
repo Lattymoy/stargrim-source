@@ -1,10 +1,13 @@
 # Economy & Loot (Stargrim)
 
-**Status:** BUILDING (2026-06-20, loop audited end-to-end). Pieces **1a (data
-model)** + **1b (drops on kill)** + **1c (vacuum collect + bank)** are shipped --
-the full **drop -> collect -> bank** loop works in-game. Remaining: the Glint HUD readout (2), the Warp Core
-cost (3), the real Core sprite (4). Warp Cores (the travel currency) are owned by
-[[Warp & Travel]]; this doc owns **Glint** and the loop that feeds both.
+**Status:** BUILDING (2026-06-20). The **drop -> collect -> bank** loop (1a/1b/1c)
+is shipped, and the bank now feeds a **two-tier inventory**: loot is carried in an
+on-person **ground stash** on the surface, then **stored to the vessel cargo on
+return** (extraction-style). **Glint is now a stacking ITEM**, not a wallet --
+same handling as Warp Cores. Going down drops the on-person stash. Remaining: the
+rest of the death penalty (lose the equipped weapon + the morph, which also flips
+today's knockout into a run-ender), the Warp Core cost, the real Core sprite. Warp
+Cores are owned by [[Warp & Travel]]; this doc owns **Glint** + the loot loop.
 
 Modeled on **Dragon Quest Smash/Grow** (Square Enix's mobile roguelite, released
 2026-04-21 -- the same combat reference [[Ground Combat]] is built on). In DQ S/G,
@@ -16,11 +19,15 @@ and skill upgrades. Stargrim mirrors that loop, per sealed arena.
 
 ## Two currencies
 
-- **Glint -- the soft currency.** A running total (the wallet, `gameState.glint`).
-  Earned from combat, spent on upgrades / vendors (the sinks land later). **Not an
-  inventory item** -- a number on the HUD, like DQ S/G Gold.
-- **Warp Cores -- the travel currency.** A precious cargo **item**, spent to cross
+- **Glint -- the soft currency.** A **stacking inventory item** (`id: 'glint'`,
+  stacks to 9999) -- carried, stored, and lost like any loot (revised 2026-06-20
+  from the original wallet model). Earned from combat, spent on upgrades / vendors
+  (the sinks land later).
+- **Warp Cores -- the travel currency.** A precious **item**, spent to cross
   space. Owned by [[Warp & Travel]]; sourced in part from this same combat loot.
+
+Both are stacking items, so the "wallet" is just their stack counts in whichever
+inventory holds them -- the on-person ground stash, or the vessel cargo.
 
 ---
 
@@ -40,13 +47,24 @@ The shared **drop -> collect -> bank** pipeline, in the surface combat
    generated Core sprite is piece 4.
 2. **Bulk-collect at the clear.** [BUILT -- 1c] When the wave clears -- the arena
    unseals (`alive === 0`, all corpses faded) -- every drop **vacuums to the player
-   over ~0.6s on a curved path** (not an instant sweep): Glint summed into
-   `gameState.glint`, Cores added to `ship.cargo`, with a brief floating tally
-   (`+N GLINT  +1 CORE`) reading off as loot lands. Designed + tuned in the
-   loot-drops harness (below).
-3. **Bank via the scene.** [BUILT -- 1c] `surfaceWorld` owns no gameState, so it
-   buffers the swept loot and `surfaceScene` drains it into `gameState` -- the
-   reverse of the weapon seed ([[Inventory]]).
+   over ~0.6s on a curved path** (not an instant sweep), with a brief floating tally
+   (`+N GLINT  +1 CORE`) as loot lands. Designed + tuned in the loot-drops harness
+   (below).
+3. **Bank into the on-person stash.** [BUILT] `surfaceWorld` buffers the swept loot
+   (`pendingLoot`) and `surfaceScene` drains it into the **ground stash**
+   (`gameState.surfaceInv`, stacking items via `addStack`) -- NOT straight to cargo.
+   Loot is carried on your person until you return to the vessel.
+
+### Store + lose (the two-tier inventory)
+
+- **Store at the vessel.** [BUILT] Returning to the vessel (the take-off ascent
+  completing, `surfaceScene` line ~197) merges the whole `surfaceInv` into
+  `ship.cargo` (stacks merge) and clears it. The ground stash is transient -- one
+  excursion's haul.
+- **Lose on death.** [PARTIAL] Going down drops the on-person `surfaceInv` (the
+  rising edge of `getCombatHud().dead`). The rest of the death penalty -- losing the
+  equipped weapon + the morph, which also flips today's knockout ("a sandbox
+  knockout, not a run-end") into a run-ender -- is still to wire.
 
 **Win only.** Loot banks on a CLEARED arena. The defeat path (a knockout -- "a
 sandbox knockout, not a run-end") banks nothing. Standard roguelite.
@@ -105,15 +123,18 @@ tuner-vs-game fidelity gap). COPY TUNING emits the values to port into the game.
 
 ## Build order
 
-- **1a** [DONE -- c72fdcc] Data model: `gameState.glint` wallet, the `warpcore`
-  item (kind `'warpcore'`), 3 starting Cores, cargo-panel rendering.
+- **1a** [DONE -- c72fdcc] Data model: items + cargo. (The `gameState.glint` wallet
+  shipped here was later replaced by glint-as-item; see Inventory.)
 - **1b** [DONE -- 7b7ccce] Drops on kill: Glint always + a Core on a ~8% roll,
   popping off the body + settling; placeholder flecks; the 5-site `killEnemy`
   consolidation.
-- **1c** [DONE -- `8a81a4e`] Collect + bank: the ~0.6s curved vacuum (locked
-  harness tuning) + the tally floaters; banked via surfaceScene. The defeat
-  knockout clears unswept loot (banks nothing).
-- **2** Glint HUD readout (surface top bar + cockpit).
-- **3** Warp Core cost on lateral warps (see [[Warp & Travel]] -- 1 core per solar
-  system->system and galaxy->galaxy jump, blocked at 0).
-- **4** The real Core drop sprite (placeholder -> generated).
+- **1c** [DONE -- 8a81a4e] Vacuum collect + bank: the ~0.6s curved vacuum (locked
+  harness tuning) + the tally floaters.
+- **Inventory** [DONE -- ed0822b, ed4448d] Glint converted to a stacking item; the
+  two-tier inventory -- the on-person `surfaceInv` ground stash; collect from the
+  vacuum, store to cargo on take-off, dropped on the down-edge.
+- **Death penalty** [NEXT] Lose the equipped weapon + the morph on death, flipping
+  the knockout into a run-ender (back to the vessel).
+- **Warp Core cost** 1 core per lateral warp (see [[Warp & Travel]] -- solar
+  system->system + galaxy->galaxy, blocked at 0).
+- **Core sprite** The real Core drop sprite (placeholder -> generated).
