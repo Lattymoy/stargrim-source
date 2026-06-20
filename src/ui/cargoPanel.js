@@ -360,7 +360,7 @@ export function renderCargoPanel(ctx, W, H, cfg, inv, opts = {}) {
   if (clamp01(prog) <= 0.001) return;
   const P = PALETTE;
   const view = opts.view || (opts.view = { y: 0 });
-  const L = consoleLayout(W, H, cfg, prog);
+  const L = consoleLayout(W, H, cfg, prog, { fromTop: opts.fromTop });
   const G = cargoGrid(L, inv, view);
   const items = inv.items || [];
   const maxLabel = L.ls + 1;
@@ -458,7 +458,7 @@ export function renderCargoPanel(ctx, W, H, cfg, inv, opts = {}) {
  */
 export function cargoHitTest(W, H, cfg, inv, opts, px, py) {
   const prog = opts && opts.progress != null ? opts.progress : 1;
-  const L = consoleLayout(W, H, cfg, prog);
+  const L = consoleLayout(W, H, cfg, prog, { fromTop: opts && opts.fromTop });
   // while the panel is growing, its content is drawn translated down by
   // (panelTop - panelTopFull); map the screen tap back into content space so a
   // tap mid-animation lands on the slot under the finger

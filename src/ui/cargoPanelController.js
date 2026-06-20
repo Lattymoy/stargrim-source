@@ -31,7 +31,7 @@ export class CargoPanelController {
     this._last = 0; // perf timestamp for dt
     this.view = { x: 0, y: 0 }; // stash vertical pan
     this._press = null; // active press { x, y, sy, moved }
-    this._opts = { progress: 0, view: this.view };
+    this._opts = { progress: 0, view: this.view, fromTop: this._surface }; // surface unfurls from the top
     this._W = 0;
     this._H = 0;
     this._cfg = null;

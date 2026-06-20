@@ -63,7 +63,7 @@ export function bracket(ctx, x, y, len, sx, sy, color, lw) {
  * Compute the console shell geometry for a grow progress (0..1). Content fields
  * (cvX0/cvW/cvY0/cvY1/cvH) are progress-independent; only panelTop/eased move.
  */
-export function consoleLayout(W, H, cfg, progress) {
+export function consoleLayout(W, H, cfg, progress, opts = {}) {
   const eased = smooth(clamp01(progress != null ? progress : 1));
   const ls = cfg.labelScale || 1;
   const glow = cfg.glow != null ? cfg.glow : 1;
@@ -73,7 +73,13 @@ export function consoleLayout(W, H, cfg, progress) {
   const w = W - x0 * 2;
   const rad = 9;
   const panelTopFull = Math.round(H * 0.06);
-  const panelTop = Math.round(barEdge - (barEdge - panelTopFull) * eased);
+  const fromTop = !!opts.fromTop;
+  // open direction. default: rises from the bottom bar (top edge climbs to panelTopFull, bottom
+  // pinned at barEdge). fromTop: unfurls downward from the top (top edge pinned at panelTopFull,
+  // bottom edge clipBot descends to barEdge) -- matches the surface's top-down settings menu.
+  const panelTop = fromTop ? panelTopFull : Math.round(barEdge - (barEdge - panelTopFull) * eased);
+  const clipBot = fromTop ? Math.round(panelTopFull + (barEdge - panelTopFull) * eased) : barEdge;
+  const contentShift = fromTop ? 0 : panelTop - panelTopFull;
   const titleScale = ls + 1;
   const cap = GLYPH_H * titleScale;
   const topPad = Math.max(10, Math.round(cap * 0.7));
@@ -91,6 +97,9 @@ export function consoleLayout(W, H, cfg, progress) {
     glow,
     aw,
     barEdge,
+    clipBot,
+    contentShift,
+    fromTop,
     x0,
     w,
     rad,
@@ -121,7 +130,8 @@ export function beginConsolePanel(ctx, L, opts = {}) {
     w,
     rad,
     panelTop,
-    barEdge,
+    clipBot,
+    contentShift,
     panelTopFull,
     eased,
     glow,
@@ -134,18 +144,18 @@ export function beginConsolePanel(ctx, L, opts = {}) {
 
   ctx.save();
   // warm material fill
-  roundTopRect(ctx, x0, panelTop, w, barEdge - panelTop + 2, rad);
-  const pgrad = ctx.createLinearGradient(0, panelTop, 0, barEdge);
+  roundTopRect(ctx, x0, panelTop, w, clipBot - panelTop + 2, rad);
+  const pgrad = ctx.createLinearGradient(0, panelTop, 0, clipBot);
   pgrad.addColorStop(0, P.panelTop);
   pgrad.addColorStop(1, P.panelBot);
   ctx.fillStyle = pgrad;
   ctx.fill();
 
-  // clip to the panel, shift with the rise, fade in
+  // clip to the panel, shift content (rise) or pin it (fromTop), fade in
   ctx.save();
-  roundTopRect(ctx, x0, panelTop, w, barEdge - panelTop + 2, rad);
+  roundTopRect(ctx, x0, panelTop, w, clipBot - panelTop + 2, rad);
   ctx.clip();
-  ctx.translate(0, panelTop - panelTopFull);
+  ctx.translate(0, contentShift);
   ctx.globalAlpha = eased;
 
   // header: title + right label + lit divider
@@ -194,7 +204,7 @@ export function beginConsolePanel(ctx, L, opts = {}) {
  */
 export function endConsolePanel(ctx, L) {
   const P = PALETTE;
-  const { x0, w, rad, panelTop, barEdge, eased, glow, aw, cap } = L;
+  const { x0, w, rad, panelTop, clipBot, eased, glow, aw, cap } = L;
 
   ctx.restore(); // end content clip + translate + alpha
 
@@ -224,16 +234,16 @@ export function endConsolePanel(ctx, L) {
   edgePath();
   ctx.stroke();
 
-  const rail = ctx.createLinearGradient(0, panelTop, 0, barEdge);
+  const rail = ctx.createLinearGradient(0, panelTop, 0, clipBot);
   rail.addColorStop(0, P.edgeDim);
   rail.addColorStop(1, 'rgba(170,116,52,0)');
   ctx.strokeStyle = rail;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x0 + 0.5, panelTop + rad);
-  ctx.lineTo(x0 + 0.5, barEdge);
+  ctx.lineTo(x0 + 0.5, clipBot);
   ctx.moveTo(x0 + w - 0.5, panelTop + rad);
-  ctx.lineTo(x0 + w - 0.5, barEdge);
+  ctx.lineTo(x0 + w - 0.5, clipBot);
   ctx.stroke();
 
   const bl = Math.max(10, Math.round(cap * 0.7));
