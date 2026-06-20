@@ -105,7 +105,9 @@ is kept solely because the class-editor's universe-tuning panel imports it — t
 - The descent is **repeatable**: every galaxy has a core that `isCoreSystem` detects, so you fly to it
   and descend again, deeper (verified across 12 random galaxies).
 - The rim arrival is **never** the core (core r=0, rim r≈0.9): you always land at the galaxy edge and
-  must traverse inward toward the next black hole. This is the descent loop.
+  must traverse inward toward the next black hole. This is the descent loop. (2026-06-20 `7b52962`: the
+  outermost-node pick now also skips `neutron_star` nodes, so a descent never drops you IN a neutron
+  return-valve system; the all-neutron fallback to node 0 is unreachable at the 2% weight.)
 - Re-entry is **deterministic + coherent**: returning to the map rebuilds the identical galaxy from
   the seed and re-orbits the rim system.
 - The in-system nebula reflect holds for descended galaxies (galaxy view + `vesselScene` both anchor

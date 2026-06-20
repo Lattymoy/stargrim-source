@@ -475,7 +475,9 @@ of any galaxy) and warping out had nothing real to orbit -> the core fallback ag
 galaxy** within the universe search band + a **random outer-rim system** (a galaxy node far
 from centre, never the core), random per new game + fixed for the session. So `game.location`
 carries `{universeSeed, galaxySeed, systemSeed}` from boot and warping out orbits the real
-system. Verified the picked system resolves in the regenerated galaxy.
+system. Verified the picked system resolves in the regenerated galaxy. **(2026-06-20 `7b52962`:** the rim pick
+now also filters out `neutron_star` nodes -- you never spawn IN a neutron return-valve system; a guard
+falls back to the bare universe location in the impossible all-neutron case.)
 
 **Warp-out fixes audit (2026-06-17).** Both fixes verified correct + complete + test-safe:
 the dt fix's only `dt` use is the `s = dt/1000` conversion (every ease now reads seconds); the

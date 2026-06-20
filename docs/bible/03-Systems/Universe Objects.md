@@ -169,7 +169,7 @@ scales - a generatable star class with its own no-habitable-band hostile system
 (radiation, pulsar sweeps; rare high-value reward), and a galaxy-level regional
 influencer. STATUS: the star class is BUILT (`systemGenerator`: rare 2% weight,
 hostile orbit table so a neutron system is never temperate - scorched/barren/ice
-only, damageRadius 90; appears as galaxy nodes via the shared `pickStarClass`).
+only, damageRadius 90; appears as galaxy nodes via the shared `pickStarClass`). As of 2026-06-20 a neutron system also renders as a LARGE prominent sprite on the galaxy map (the redesigned `neutronStar.js` render -- blinding core, photon ring, Doppler disk, swept beams, halo -- like the black-hole core, NOT a plain node dot; `galaxyMap` `NEUTRON_SIZE` 0.42 / `NEUTRON_CAP` 190, `fb0fbc9`), and the game NEVER auto-spawns or auto-arrives you IN one (the startup outer-rim spawn + the black-hole descent both skip neutron nodes, `7b52962`) -- you reach a neutron system only by deliberately travelling to it, ahead of its planned RETURN-VALVE role (orbit it -> warp home + reset tier).
 The REGIONAL INFLUENCE band is now BUILT, together with the galaxy danger/reward
 gradient, as one pure field: `src/space/map/galaxyField.js` -> `galaxyDanger(nx, ny,
 g)` returns a 0..1 intensity = core-ward gradient (black-hole apex; every galaxy
